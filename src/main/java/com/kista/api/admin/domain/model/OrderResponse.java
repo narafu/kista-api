@@ -6,6 +6,7 @@ import com.kista.shared.kernel.OrderTiming;
 import com.kista.shared.kernel.OrderType;
 import com.kista.shared.kernel.StrategyTicker;
 import com.kista.tradingcore.trading.domain.model.Order;
+import org.jspecify.annotations.NullMarked;
 import org.jspecify.annotations.Nullable;
 
 import java.math.BigDecimal;
@@ -13,6 +14,7 @@ import java.time.LocalDate;
 import java.util.UUID;
 
 // 관리자 거래내역의 주문 1건
+@NullMarked // 패키지에 NullMarked 기본값이 없어 타입에 직접 건다
 public record OrderResponse(
         UUID id,                    // PK
         UUID accountId,             // FK → accounts.id

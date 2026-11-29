@@ -2,6 +2,7 @@ package com.kista.api.admin.domain.model;
 
 import com.kista.shared.kernel.StrategyStatus;
 import com.kista.tradingcore.trading.domain.model.ManualTradeCorrectionResult;
+import org.jspecify.annotations.NullMarked;
 import org.jspecify.annotations.Nullable;
 
 import java.math.BigDecimal;
@@ -9,6 +10,7 @@ import java.time.LocalDate;
 import java.util.UUID;
 
 // 관리자 수동 체결 보정 결과 요약
+@NullMarked // 패키지에 NullMarked 기본값이 없어 타입에 직접 건다
 public record TradeCorrectionResponse(
         UUID userId,                    // 대상 사용자
         UUID accountId,                 // 대상 계좌

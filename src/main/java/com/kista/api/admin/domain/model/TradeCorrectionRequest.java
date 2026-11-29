@@ -6,6 +6,7 @@ import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotEmpty;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Positive;
+import org.jspecify.annotations.NullMarked;
 import org.jspecify.annotations.Nullable;
 
 import java.math.BigDecimal;
@@ -14,6 +15,7 @@ import java.util.List;
 import java.util.UUID;
 
 // 관리자 수동 체결 보정 요청 (fills 배열 순서대로 반영)
+@NullMarked // 패키지에 NullMarked 기본값이 없어 타입에 직접 건다
 public record TradeCorrectionRequest(
         @NotNull(message = "대상 사용자는 필수입니다.") UUID userId,           // 대상 사용자
         @NotNull(message = "대상 계좌는 필수입니다.") UUID accountId,        // 대상 계좌

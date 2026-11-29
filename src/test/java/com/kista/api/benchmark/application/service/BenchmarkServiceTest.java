@@ -360,7 +360,7 @@ class BenchmarkServiceTest {
                 any(), any(), any());
     }
 
-    // 소유권 검증은 investmentPointsQueryService.fetch() 내부(trading 쪽 HTTP 호출)에서 일어난다 —
+    // 소유권 검증은 investmentPointsQueryService.fetch() 내부(trading-core 직접 호출)에서 일어난다 —
     // 본체를 먼저 구하므로 인가 실패 시 환율 조회는 일어나지 않는다
     @Test
     void 소유하지_않은_전략은_예외를_전파하고_환율을_조회하지_않는다() {
@@ -743,7 +743,7 @@ class BenchmarkServiceTest {
                 LocalDate.of(2026, 1, 5), LocalDate.of(2026, 2, 23));
 
         assertThat(second.points()).isEqualTo(first.points());
-        // 본체(HTTP+DB) 조회는 캐시 hit이라 1회만 — investmentPointsQueryService/housingPriceIndexPort 둘 다 검증
+        // 본체(trading-core+DB) 조회는 캐시 hit이라 1회만 — investmentPointsQueryService/housingPriceIndexPort 둘 다 검증
         verify(investmentPointsQueryService, times(1)).fetch(any(), any(), any(), any(), any(), any());
         verify(housingPriceIndexPort, times(1)).findByMetricCodeAndRegionCodeAndBaseDateBetween(
                 anyString(), anyString(), any(), any());
@@ -798,7 +798,7 @@ class BenchmarkServiceTest {
         statsService.getHousingBenchmarkComparison(USER_ID, BenchmarkScope.PORTFOLIO, null, Currency.USD,
                 "2600000000", LocalDate.of(2026, 1, 5), LocalDate.of(2026, 2, 23));
 
-        // regionCode가 캐시 키에 포함되므로 본체(HTTP+DB)가 각각 다시 조회된다
+        // regionCode가 캐시 키에 포함되므로 본체(trading-core+DB)가 각각 다시 조회된다
         verify(investmentPointsQueryService, times(2)).fetch(any(), any(), any(), any(), any(), any());
         verify(housingPriceIndexPort, times(2)).findByMetricCodeAndRegionCodeAndBaseDateBetween(
                 anyString(), anyString(), any(), any());

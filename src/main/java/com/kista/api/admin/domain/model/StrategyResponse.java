@@ -7,8 +7,10 @@ import com.kista.shared.kernel.StrategyType;
 import com.kista.tradingcore.trading.domain.model.Strategy;
 
 import java.util.UUID;
+import org.jspecify.annotations.NullMarked;
 
 // 관리자 화면의 전략 1건
+@NullMarked // 패키지에 NullMarked 기본값이 없어 타입에 직접 건다
 public record StrategyResponse(
         UUID id,                            // PK
         UUID accountId,                     // FK → accounts.id

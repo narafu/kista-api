@@ -43,7 +43,7 @@ public class InvestmentPointsQueryService {
     private final Clock clock; // 현재 시각 기준 — 테스트에서 Clock.fixed 주입
     private final InvestmentIndexCalculator investmentIndexCalculator = new InvestmentIndexCalculator();
 
-    // 원본 BenchmarkService.buildInvestmentContext(private)를 그대로 이식 — 소유권 검증까지
+    // benchmark가 쓰는 투자 성과 시리즈 조회 — 소유권 검증까지
     // 이 메서드가 담당하므로(authorizeIfStrategyScope 대체) benchmark 쪽은 사전검증을 하지 않는다.
     public InvestmentPointsResult fetch(UUID userId, InvestmentPointsScope scope, UUID strategyId, Currency currency,
                                         LocalDate from, LocalDate to) {
