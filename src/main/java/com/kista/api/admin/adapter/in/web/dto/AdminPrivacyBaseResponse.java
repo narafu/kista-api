@@ -1,7 +1,7 @@
 package com.kista.api.admin.adapter.in.web.dto;
 
 import org.jspecify.annotations.Nullable;
-import com.kista.shared.contract.privacy.PrivacyTradeBaseResponse;
+import com.kista.api.admin.domain.model.PrivacyTradeBaseResponse;
 import com.kista.shared.kernel.Currency;
 import io.swagger.v3.oas.annotations.media.Schema;
 
@@ -54,7 +54,7 @@ public record AdminPrivacyBaseResponse(
         return Currency.USD.round(v.currentCycleStart().add(v.currentCycleRealizedPnl()).subtract(cost));
     }
 
-    // 주문 명세 행 — shared 계약 PrivacyTradeBaseResponse.OrderLine과 스키마명이 충돌해 별도 이름을 쓴다
+    // 주문 명세 행 — PrivacyTradeBaseResponse.OrderLine과 스키마명이 충돌할 수 있어 별도 이름을 고정한다(OpenAPI 스키마명 유지)
     @Schema(name = "AdminPrivacyBaseOrderLine")
     public record OrderLine(
             @Schema(description = "주문 명세 ID")

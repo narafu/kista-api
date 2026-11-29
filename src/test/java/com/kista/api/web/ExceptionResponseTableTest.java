@@ -1,6 +1,5 @@
 package com.kista.api.web;
 
-import com.kista.api.admin.domain.model.AdminPrivacyTradeConflictException;
 import com.kista.api.admin.domain.model.TradingPolicyUnavailableException;
 import com.kista.api.finance.domain.model.FinanceAccount;
 import com.kista.api.finance.domain.model.FinanceBudget;
@@ -75,7 +74,6 @@ class ExceptionResponseTableTest {
                     "TRADING_CORE_UNAVAILABLE", new TradingPolicyUnavailableException(new RuntimeException("x")).getMessage(), false),
             new Row("CandleUnavailable", () -> new CandleUnavailableException("캔들을 불러오지 못했습니다."), 503, "Broker API Error", "BROKER_UNAVAILABLE",
                     "캔들을 불러오지 못했습니다.", false),
-            new Row("AdminPrivacyTradeConflict", () -> new AdminPrivacyTradeConflictException("이미 있습니다."), 409, "Conflict", null, "이미 있습니다.", false),
             // 사용자·가계부 409
             new Row("UserAlreadyActive", User.AlreadyActiveException::new, 409, "Conflict", null, new User.AlreadyActiveException().getMessage(), false),
             new Row("BudgetOverlappingPeriod", () -> new FinanceBudget.OverlappingPeriodException("기간이 겹칩니다."), 409, "Conflict", null, "기간이 겹칩니다.", false),

@@ -1,4 +1,6 @@
-package com.kista.shared.contract.privacy;
+package com.kista.api.admin.domain.model;
+
+import com.kista.tradingcore.privacy.domain.model.PrivacyTradeBaseView;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
@@ -6,7 +8,7 @@ import java.util.List;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 
-// PRIVACY 기준 매매표 마스터 + 주문 명세 — trading-core 내부 API(/api/internal/privacy/trade-bases) 응답
+// PRIVACY 기준 매매표 마스터 + 주문 명세 — trading-core PrivacyTradeBaseView를 admin 응답 조립용으로 옮긴 값
 public record PrivacyTradeBaseResponse(
         UUID id,                             // 마스터 ID
         LocalDate releaseDate,               // DB release_date 원본 (KST 변환 없음)
@@ -24,6 +26,15 @@ public record PrivacyTradeBaseResponse(
                                     BigDecimal currentCycleRealizedPnl, @Nullable BigDecimal avgPrice, int holdings,
                                     List<OrderLine> orders) {
         this(id, releaseDate, ticker, currentCycleStart, currentCycleRealizedPnl, avgPrice, holdings, orders, null, null);
+    }
+
+    // trading-core 조회 view → admin 응답 입력으로 변환
+    public static PrivacyTradeBaseResponse from(PrivacyTradeBaseView v) {
+        List<OrderLine> orders = v.orders().stream()
+                .map(o -> new OrderLine(o.id(), o.direction(), o.orderType(), o.price(), o.quantity()))
+                .toList();
+        return new PrivacyTradeBaseResponse(v.id(), v.releaseDate(), v.ticker(), v.currentCycleStart(),
+                v.currentCycleRealizedPnl(), v.avgPrice(), v.holdings(), orders, v.cycleBoundary(), v.yearlyReset());
     }
 
     public record OrderLine(

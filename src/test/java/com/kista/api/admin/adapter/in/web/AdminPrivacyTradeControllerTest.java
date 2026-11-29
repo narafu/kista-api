@@ -4,11 +4,11 @@ import com.kista.api.admin.domain.model.PrivacyBaseCreateResult;
 import com.kista.shared.platform.security.InternalTokenAuthFilter;
 import com.kista.shared.platform.security.JwtAuthFilter;
 import com.kista.shared.platform.security.SecurityConfig;
-import com.kista.shared.contract.privacy.PrivacyTradeBaseResponse;
+import com.kista.api.admin.domain.model.PrivacyTradeBaseResponse;
 import com.kista.shared.kernel.DateRangePreset;
 import com.kista.shared.platform.page.CursorPage;
 import com.kista.shared.platform.page.PageQuery;
-import com.kista.api.admin.domain.model.AdminPrivacyTradeConflictException;
+import com.kista.tradingcore.privacy.domain.model.PrivacyTradeConflictException;
 import com.kista.api.admin.application.service.AdminPrivacyTradeService;
 import com.kista.api.admin.application.service.AdminQueryService;
 import com.kista.shared.platform.security.TokenBlacklistPort;
@@ -191,13 +191,12 @@ class AdminPrivacyTradeControllerTest {
                 .andExpect(status().isOk());
     }
 
-    // 같은 (releaseDate, ticker)에 내용이 다른 데이터가 이미 있으면 서비스가 AdminPrivacyTradeConflictException을
-    // 던진다 — ProblemDetailExceptionHandler(MAPPINGS에 등록된 own-type)가 이를 409로 변환하는 전체 왕복을 검증한다.
-    // PrivacyQueryHttpAdapterTest는 내부 API 409 응답 -> 예외 변환 절반만 검증하므로 이 테스트가 나머지 절반을 메운다.
+    // 같은 (releaseDate, ticker)에 내용이 다른 데이터가 이미 있으면 trading-core가 PrivacyTradeConflictException을 던진다 —
+    // PrivacyProblemDetails 기여가 409(title Conflict)로 변환한다.
     @Test
     void createBase_충돌하면_409를_반환한다() throws Exception {
         when(adminPrivacyTrade.createBase(eq(ADMIN_UUID), any()))
-                .thenThrow(new AdminPrivacyTradeConflictException("같은 날짜/종목에 내용이 다른 데이터가 존재합니다"));
+                .thenThrow(new PrivacyTradeConflictException("같은 날짜/종목에 내용이 다른 데이터가 존재합니다"));
 
         mockMvc.perform(post("/api/admin/privacy-trade-bases")
                         .with(authentication(adminToken(ADMIN_UUID)))

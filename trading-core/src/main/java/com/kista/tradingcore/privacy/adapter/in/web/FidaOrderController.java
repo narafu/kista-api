@@ -2,7 +2,6 @@ package com.kista.tradingcore.privacy.adapter.in.web;
 
 import com.kista.shared.contract.privacy.FidaOrderRequest;
 import com.kista.shared.contract.privacy.FidaOrderResponse;
-import com.kista.tradingcore.privacy.domain.model.FidaOrderCommand;
 import com.kista.tradingcore.privacy.domain.model.PrivacyTradeSaveResult;
 import com.kista.tradingcore.privacy.application.service.PrivacyService;
 import io.swagger.v3.oas.annotations.Operation;
@@ -17,6 +16,9 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
+
+import java.util.List;
+import java.util.UUID;
 
 @Tag(name = "내부 API", description = "서버 간 내부 호출 전용 엔드포인트 (X-Internal-Token 인증)")
 @RestController
@@ -36,12 +38,20 @@ public class FidaOrderController {
     })
     @PostMapping("/fida-orders")
     public ResponseEntity<FidaOrderResponse> placeFidaOrder(@RequestBody @Valid FidaOrderRequest request) {
-        // 요청 contract → 도메인 command 변환 후 실행, 응답은 요청 echo + 저장된 ID
-        FidaOrderCommand command = PrivacyContractMapper.toCommand(request);
-        PrivacyTradeSaveResult result = privacy.executeFidaOrder(command);
-        FidaOrderResponse body = PrivacyContractMapper.toResponse(result.id(), command);
+        // 요청 contract를 서비스가 변환·실행, 응답은 요청 echo + 저장된 ID
+        PrivacyTradeSaveResult result = privacy.executeFidaOrder(request);
+        FidaOrderResponse body = toResponse(result.id(), request);
         return result.created()
                 ? ResponseEntity.status(HttpStatus.CREATED).body(body)
                 : ResponseEntity.ok(body);
+    }
+
+    // FIDA 수신 요청 echo 응답 — 저장된 마스터 ID + 요청 값 그대로
+    private static FidaOrderResponse toResponse(UUID id, FidaOrderRequest r) {
+        List<FidaOrderResponse.OrderItem> orders = r.orders() == null ? List.of() : r.orders().stream()
+                .map(o -> new FidaOrderResponse.OrderItem(o.direction().name(), o.orderType().name(), o.quantity(), o.price()))
+                .toList();
+        return new FidaOrderResponse(id, r.releaseDate(), r.ticker(), r.currentCycleStart(),
+                r.currentCycleRealizedPnl(), r.avgPrice(), r.holdings(), orders);
     }
 }

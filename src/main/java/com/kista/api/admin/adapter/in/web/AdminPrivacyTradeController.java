@@ -9,9 +9,10 @@ import com.kista.shared.kernel.DateRangePreset;
 import com.kista.shared.platform.page.CursorPage;
 import com.kista.shared.platform.page.Items;
 import com.kista.shared.platform.page.PageQuery;
-import com.kista.shared.contract.privacy.PrivacyBaseUpdateRequest;
-import com.kista.shared.contract.privacy.PrivacyOrderAddRequest;
-import com.kista.shared.contract.privacy.PrivacyOrderUpdateRequest;
+import com.kista.api.admin.domain.model.PrivacyBaseUpdateRequest;
+import com.kista.api.admin.domain.model.PrivacyOrderAddRequest;
+import com.kista.api.admin.domain.model.PrivacyOrderUpdateRequest;
+import com.kista.shared.platform.role.EngineEndpoint;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.responses.ApiResponses;
@@ -36,6 +37,7 @@ import java.time.LocalDate;
 import java.util.UUID;
 
 @Tag(name = "Admin", description = "관리자 API")
+@EngineEndpoint // trading_ref 기준 매매표 쓰기 — 엔진(worker) 경로
 @RestController
 @RequestMapping("/api/admin/privacy-trade-bases")
 @RequiredArgsConstructor

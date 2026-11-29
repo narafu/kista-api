@@ -1,16 +1,22 @@
 package com.kista.tradingcore.privacy.application.service;
 
+import com.kista.shared.contract.privacy.FidaOrderRequest;
 import com.kista.tradingcore.privacy.application.event.PrivacyAlertRaisedEvent;
 import com.kista.tradingcore.privacy.application.port.output.PrivacyTradePort;
 import com.kista.tradingcore.privacy.domain.model.FidaOrderCommand;
+import com.kista.tradingcore.privacy.domain.model.FidaPlannedOrder;
 import com.kista.tradingcore.privacy.domain.model.PrivacyTradeSaveResult;
 import com.kista.tradingcore.privacy.domain.model.PrivacyTradeValidationReport;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.modulith.NamedInterface;
 import org.springframework.stereotype.Service;
 
+import java.util.List;
+
 @Slf4j
+@NamedInterface("api") // admin 수동 등록이 직접 호출한다
 @Service
 @RequiredArgsConstructor
 public class PrivacyService {
@@ -18,6 +24,16 @@ public class PrivacyService {
     private final PrivacyTradePort privacyTradePort;
     private final PrivacyTradeValidationService validationService;
     private final ApplicationEventPublisher eventPublisher;
+
+    // FIDA 요청 contract → 도메인 command 변환 후 실행 — FidaOrderController와 admin 수동 등록이 같은 매핑을 쓴다.
+    // command 생성자 검증(IllegalArgumentException)은 그대로 발동해 400이 된다
+    public PrivacyTradeSaveResult executeFidaOrder(FidaOrderRequest r) {
+        List<FidaPlannedOrder> orders = r.orders() == null ? null : r.orders().stream()
+                .map(o -> new FidaPlannedOrder(o.direction(), o.orderType(), o.quantity(), o.price()))
+                .toList();
+        return executeFidaOrder(new FidaOrderCommand(r.releaseDate(), r.ticker(), r.currentCycleStart(),
+                r.currentCycleRealizedPnl(), r.avgPrice(), r.holdings(), orders));
+    }
 
     // FIDA 주문 수신 처리 — 멱등 (같은 날짜+종목 동일 내용이면 200, 다른 내용이면 PrivacyTradeConflictException→409)
     public PrivacyTradeSaveResult executeFidaOrder(FidaOrderCommand command) {

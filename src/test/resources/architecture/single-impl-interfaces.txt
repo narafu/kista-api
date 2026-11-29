@@ -4,7 +4,6 @@
 com.kista.api.admin.application.port.output.AppErrorLogPort
 com.kista.api.admin.application.port.output.AuditLogPort
 com.kista.api.admin.application.port.output.PortfolioQueryPort
-com.kista.api.admin.application.port.output.PrivacyQueryPort
 com.kista.api.admin.application.port.output.RuntimeSettingsPort
 com.kista.api.admin.application.port.output.TradingPolicyPort
 com.kista.api.admin.application.port.output.TradingSchedulerCommandPort

@@ -1,6 +1,6 @@
 package com.kista.api.admin.adapter.in.web.dto;
 
-import com.kista.shared.contract.privacy.PrivacyTradeBaseResponse;
+import com.kista.api.admin.domain.model.PrivacyTradeBaseResponse;
 import org.junit.jupiter.api.Test;
 
 import java.math.BigDecimal;

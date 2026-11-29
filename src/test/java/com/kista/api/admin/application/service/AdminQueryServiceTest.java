@@ -18,12 +18,14 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import com.kista.tradingcore.account.domain.model.Account;
 import com.kista.tradingcore.account.domain.model.AccountPageQuery;
 import com.kista.tradingcore.account.application.port.output.AccountPort;
-import com.kista.api.admin.domain.model.AdminPrivacyBaseQuery;
+import com.kista.tradingcore.privacy.application.port.output.PrivacyTradePort;
+import com.kista.tradingcore.privacy.domain.model.PrivacyBasePageQuery;
+import com.kista.tradingcore.privacy.domain.model.PrivacyTradeBaseView;
 import com.kista.tradingcore.trading.application.port.output.OrderPort;
 import com.kista.tradingcore.trading.application.port.output.StrategyPort;
 import com.kista.tradingcore.trading.domain.model.AdminOrderPageQuery;
 import com.kista.tradingcore.trading.domain.model.Order;
-import com.kista.shared.contract.privacy.PrivacyTradeBaseResponse;
+import com.kista.api.admin.domain.model.PrivacyTradeBaseResponse;
 import com.kista.shared.kernel.DateRangePreset;
 import com.kista.api.admin.domain.model.OrderResponse;
 import com.kista.shared.kernel.OrderDirection;
@@ -61,7 +63,7 @@ class AdminQueryServiceTest {
     @Mock AuditLogPort auditLogPort;
     @Mock OrderPort orderPort;
     @Mock StrategyPort strategyPort;
-    @Mock PrivacyQueryPort privacyQueryPort;
+    @Mock PrivacyTradePort privacyTradePort;
     @Mock AppErrorLogPort appErrorLogPort;
 
     final Clock clock = FixedClockTestConfig.FIXED; // 고정 시각
@@ -69,7 +71,7 @@ class AdminQueryServiceTest {
 
     @BeforeEach
     void setUp() {
-        service = new AdminQueryService(userPort, accountPort, auditLogPort, orderPort, strategyPort, privacyQueryPort, appErrorLogPort, clock);
+        service = new AdminQueryService(userPort, accountPort, auditLogPort, orderPort, strategyPort, privacyTradePort, appErrorLogPort, clock);
     }
 
     @Test
@@ -100,47 +102,47 @@ class AdminQueryServiceTest {
         assertThat(result).isEqualTo(new AdminStats(5L, 0L, 5L, 0L, 0L));
     }
 
-    private static PrivacyTradeBaseResponse privacyBase(LocalDate releaseDate) {
-        return new PrivacyTradeBaseResponse(UUID.randomUUID(), releaseDate, "SOXL", new BigDecimal("10000"),
+    private static PrivacyTradeBaseView privacyBase(LocalDate releaseDate) {
+        return new PrivacyTradeBaseView(UUID.randomUUID(), releaseDate, "SOXL", new BigDecimal("10000"),
                 BigDecimal.ZERO, null, 0, List.of(), false, false);
     }
 
-    private AdminPrivacyBaseQuery capturePrivacyQuery() {
-        ArgumentCaptor<AdminPrivacyBaseQuery> captor = ArgumentCaptor.forClass(AdminPrivacyBaseQuery.class);
-        verify(privacyQueryPort).findBases(captor.capture());
+    private PrivacyBasePageQuery capturePrivacyQuery() {
+        ArgumentCaptor<PrivacyBasePageQuery> captor = ArgumentCaptor.forClass(PrivacyBasePageQuery.class);
+        verify(privacyTradePort).findPageForAdmin(captor.capture());
         return captor.getValue();
     }
 
     @Test
     void listPrivacyBases_필터없으면_전체_조건으로_size_더하기_1건을_조회한다() {
-        when(privacyQueryPort.findBases(any())).thenReturn(List.of());
+        when(privacyTradePort.findPageForAdmin(any())).thenReturn(List.of());
 
         service.listPrivacyBases(null, null, null, false, PageQuery.of(null, 30));
 
-        assertThat(capturePrivacyQuery()).isEqualTo(new AdminPrivacyBaseQuery(null, null, false, null, null, 31));
+        assertThat(capturePrivacyQuery()).isEqualTo(new PrivacyBasePageQuery(null, null, false, null, null, 31));
     }
 
     @Test
     void listPrivacyBases_range는_KST_오늘_기준_시작일로_환산하고_ALL은_하한이_없다() {
-        when(privacyQueryPort.findBases(any())).thenReturn(List.of());
+        when(privacyTradePort.findPageForAdmin(any())).thenReturn(List.of());
 
         service.listPrivacyBases(DateRangePreset.LAST_30_DAYS, null, null, false, PageQuery.of(null, null));
         assertThat(capturePrivacyQuery().from()).isEqualTo(LocalDate.now(clock).minusDays(29)); // 오늘 포함 30일
 
-        org.mockito.Mockito.clearInvocations(privacyQueryPort);
+        org.mockito.Mockito.clearInvocations(privacyTradePort);
         service.listPrivacyBases(DateRangePreset.ALL, null, null, false, PageQuery.of(null, null));
         assertThat(capturePrivacyQuery().from()).isNull();
     }
 
     @Test
     void listPrivacyBases_from_to_sinceYearlyReset을_그대로_넘긴다() {
-        when(privacyQueryPort.findBases(any())).thenReturn(List.of());
+        when(privacyTradePort.findPageForAdmin(any())).thenReturn(List.of());
         service.listPrivacyBases(null, LocalDate.of(2026, 1, 1), LocalDate.of(2026, 3, 31), false, PageQuery.of(null, null));
-        AdminPrivacyBaseQuery byDates = capturePrivacyQuery();
+        PrivacyBasePageQuery byDates = capturePrivacyQuery();
         assertThat(byDates.from()).isEqualTo(LocalDate.of(2026, 1, 1));
         assertThat(byDates.to()).isEqualTo(LocalDate.of(2026, 3, 31));
 
-        org.mockito.Mockito.clearInvocations(privacyQueryPort);
+        org.mockito.Mockito.clearInvocations(privacyTradePort);
         service.listPrivacyBases(null, null, null, true, PageQuery.of(null, null));
         assertThat(capturePrivacyQuery().sinceYearlyReset()).isTrue();
     }
@@ -164,16 +166,16 @@ class AdminQueryServiceTest {
     @Test
     void listPrivacyBases_초과분으로_hasMore를_판정하고_nextCursor로_다음_조회_조건을_복원한다() {
         var rows = List.of(privacyBase(LocalDate.of(2026, 6, 3)), privacyBase(LocalDate.of(2026, 6, 2)), privacyBase(LocalDate.of(2026, 6, 1)));
-        when(privacyQueryPort.findBases(any())).thenReturn(rows);
+        when(privacyTradePort.findPageForAdmin(any())).thenReturn(rows);
 
         CursorPage<PrivacyTradeBaseResponse> page = service.listPrivacyBases(null, null, null, false, PageQuery.of(null, 2));
 
-        assertThat(page.items()).containsExactlyElementsOf(rows.subList(0, 2));
+        assertThat(page.items()).containsExactlyElementsOf(rows.subList(0, 2).stream().map(PrivacyTradeBaseResponse::from).toList());
         assertThat(page.hasMore()).isTrue();
 
-        org.mockito.Mockito.clearInvocations(privacyQueryPort);
+        org.mockito.Mockito.clearInvocations(privacyTradePort);
         service.listPrivacyBases(null, null, null, false, PageQuery.of(page.nextCursor(), 2));
-        AdminPrivacyBaseQuery next = capturePrivacyQuery();
+        PrivacyBasePageQuery next = capturePrivacyQuery();
         assertThat(next.cursorReleaseDate()).isEqualTo(LocalDate.of(2026, 6, 2));
         assertThat(next.cursorId()).isEqualTo(rows.get(1).id());
     }
@@ -186,11 +188,11 @@ class AdminQueryServiceTest {
 
     @Test
     void listPrivacyBaseSeries_최근_5년_전량을_커서_없이_조회한다() {
-        when(privacyQueryPort.findBases(any())).thenReturn(List.of());
+        when(privacyTradePort.findPageForAdmin(any())).thenReturn(List.of());
 
         service.listPrivacyBaseSeries();
 
-        assertThat(capturePrivacyQuery()).isEqualTo(new AdminPrivacyBaseQuery(
+        assertThat(capturePrivacyQuery()).isEqualTo(new PrivacyBasePageQuery(
                 LocalDate.now(clock).minusYears(5).plusDays(1), null, false, null, null, null));
     }
 

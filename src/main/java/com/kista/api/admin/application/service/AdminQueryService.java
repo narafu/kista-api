@@ -8,11 +8,12 @@ import com.kista.api.admin.domain.model.AuditLog;
 import com.kista.api.admin.domain.model.OrderResponse;
 import com.kista.api.admin.domain.model.StrategySummaryResponse;
 import com.kista.api.admin.domain.model.StrategyResponse;
-import com.kista.shared.contract.privacy.PrivacyTradeBaseResponse;
+import com.kista.api.admin.domain.model.PrivacyTradeBaseResponse;
 import com.kista.api.admin.application.port.output.*;
-import com.kista.api.admin.domain.model.AdminPrivacyBaseQuery;
 import com.kista.tradingcore.account.application.port.output.AccountPort;
 import com.kista.tradingcore.account.domain.model.AccountPageQuery;
+import com.kista.tradingcore.privacy.application.port.output.PrivacyTradePort;
+import com.kista.tradingcore.privacy.domain.model.PrivacyBasePageQuery;
 import com.kista.tradingcore.trading.application.port.output.OrderPort;
 import com.kista.tradingcore.trading.application.port.output.StrategyPort;
 import com.kista.tradingcore.trading.domain.model.AdminOrderPageQuery;
@@ -40,8 +41,8 @@ import java.util.stream.Collectors;
 import com.kista.shared.kernel.StrategyStatus;
 import com.kista.shared.kernel.UserStatus;
 
-// 클래스 레벨 @Transactional은 두지 않는다 — privacyQueryPort가 아직 HTTP 어댑터(내부 API 호출)라
-// DB 트랜잭션 안에서 부르면 커넥션 풀 자기잠금 위험이 있다. 순수 DB 조회 메서드에만 개별로 @Transactional(readOnly = true)을 붙인다.
+// 클래스 레벨 @Transactional은 두지 않는다 — 순수 DB 조회 메서드에만 개별로 @Transactional(readOnly = true)을 붙이고,
+// privacyTradePort 조회는 어댑터가 자기 읽기 트랜잭션을 연다.
 // 관리자 조회 전용 서비스 — 통계, 계좌·거래·감사·이상 조회 통합
 @Service
 @RequiredArgsConstructor
@@ -52,7 +53,7 @@ public class AdminQueryService {
     private final AuditLogPort auditLogPort;
     private final OrderPort orderPort; // trading-core 주문 조회
     private final StrategyPort strategyPort; // trading-core 전략 조회
-    private final PrivacyQueryPort privacyQueryPort;
+    private final PrivacyTradePort privacyTradePort; // trading-core PRIVACY 기준 매매표 조회
     private final AppErrorLogPort appErrorLogPort;
     private final Clock clock; // 현재 시각 기준 — 테스트에서 Clock.fixed 주입
 
@@ -173,7 +174,7 @@ public class AdminQueryService {
         // 커서(releaseDate|id) 해석 — 첫 페이지는 null, 형식 오류는 IAE(400)
         BaseCursor cursor = page.cursor() == null ? null : KeysetCursor.decode(page.cursor(), 2,
                 p -> new BaseCursor(LocalDate.parse(p.getFirst()), UUID.fromString(p.getLast())));
-        List<PrivacyTradeBaseResponse> fetched = privacyQueryPort.findBases(new AdminPrivacyBaseQuery(
+        List<PrivacyTradeBaseResponse> fetched = findBases(new PrivacyBasePageQuery(
                 rangeFrom, to, sinceYearlyReset,
                 cursor == null ? null : cursor.releaseDate(), cursor == null ? null : cursor.id(), page.fetchSize()));
         return CursorPage.of(fetched, page.size(), b -> KeysetCursor.encode(b.releaseDate().toString(), b.id().toString()));
@@ -186,7 +187,12 @@ public class AdminQueryService {
     public List<PrivacyTradeBaseResponse> listPrivacyBaseSeries() {
         // ponytail: 5년 이전 이력은 잘린다 — 필요해지면 상한을 늘리거나 페이지형으로 전환
         LocalDate from = LocalDate.now(clock).minusYears(5).plusDays(1);
-        return privacyQueryPort.findBases(new AdminPrivacyBaseQuery(from, null, false, null, null, null));
+        return findBases(new PrivacyBasePageQuery(from, null, false, null, null, null));
+    }
+
+    // 기준 매매표 조회 view → admin 응답 입력
+    private List<PrivacyTradeBaseResponse> findBases(PrivacyBasePageQuery query) {
+        return privacyTradePort.findPageForAdmin(query).stream().map(PrivacyTradeBaseResponse::from).toList();
     }
 
     // 계좌 선택 이후 전략 선택 UI용 목록

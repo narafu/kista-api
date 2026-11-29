@@ -1,5 +1,6 @@
 package com.kista.tradingcore.privacy.application.service;
 
+import com.kista.shared.contract.privacy.FidaOrderRequest;
 import com.kista.tradingcore.privacy.domain.model.FidaOrderCommand;
 import com.kista.tradingcore.privacy.domain.model.FidaPlannedOrder;
 import com.kista.shared.kernel.OrderDirection;
@@ -68,6 +69,23 @@ class PrivacyServiceTest {
         // FIDA 수신 날짜(KST 발행일)가 변환 없이 그대로 port에 전달된다
         verify(privacyTradePort).saveBaseWithOrders(
                 argThat(r -> r.releaseDate().equals(receivedDate)));
+    }
+
+    @Test
+    void executeFidaOrder_request는_command로_매핑해_같은_경로로_저장한다() {
+        UUID baseId = UUID.randomUUID();
+        LocalDate date = LocalDate.now();
+        FidaOrderRequest req = new FidaOrderRequest(date, StrategyTicker.SOXL, new BigDecimal("500.00"),
+                BigDecimal.ZERO, null, 3,
+                List.of(new FidaOrderRequest.PlannedOrder(OrderDirection.SELL, OrderType.LOC, null, new BigDecimal("30.00"))));
+        when(privacyTradePort.saveBaseWithOrders(any())).thenReturn(new PrivacyTradeSaveResult(baseId, false));
+
+        PrivacyTradeSaveResult result = sut.executeFidaOrder(req);
+
+        assertThat(result.created()).isFalse();
+        verify(privacyTradePort).saveBaseWithOrders(new FidaOrderCommand(date, StrategyTicker.SOXL, new BigDecimal("500.00"),
+                BigDecimal.ZERO, null, 3,
+                List.of(new FidaPlannedOrder(OrderDirection.SELL, OrderType.LOC, null, new BigDecimal("30.00")))));
     }
 
     @Test

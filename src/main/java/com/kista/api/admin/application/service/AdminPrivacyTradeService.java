@@ -1,35 +1,37 @@
 package com.kista.api.admin.application.service;
 
-import com.kista.api.admin.domain.model.PrivacyBaseCreateResult;
 import com.kista.api.admin.application.port.output.AuditLogPort;
-import com.kista.api.admin.application.port.output.PrivacyQueryPort;
+import com.kista.api.admin.domain.model.PrivacyBaseCreateResult;
+import com.kista.api.admin.domain.model.PrivacyBaseUpdateRequest;
+import com.kista.api.admin.domain.model.PrivacyOrderAddRequest;
+import com.kista.api.admin.domain.model.PrivacyOrderUpdateRequest;
+import com.kista.api.admin.domain.model.PrivacyTradeBaseResponse;
 import com.kista.shared.contract.privacy.FidaOrderRequest;
-import com.kista.shared.contract.privacy.PrivacyBaseUpdateRequest;
-import com.kista.shared.contract.privacy.PrivacyOrderAddRequest;
-import com.kista.shared.contract.privacy.PrivacyOrderUpdateRequest;
-import com.kista.shared.contract.privacy.PrivacyTradeBaseResponse;
+import com.kista.tradingcore.privacy.application.port.output.PrivacyTradePort;
+import com.kista.tradingcore.privacy.application.service.PrivacyService;
+import com.kista.tradingcore.privacy.domain.model.PrivacyTradeSaveResult;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 
 import java.util.Map;
 import java.util.UUID;
 
-// 클래스 레벨 @Transactional 제거됨 — privacyQueryPort가 HTTP 어댑터(내부 API 호출)라 DB 트랜잭션
-// 안에서 호출하면 커넥션 풀 자기잠금 위험이 있다(AdminQueryService와 동일 사유, constraints.md
-// "@Transactional 내부 외부 시스템 호출 금지" 참고). 예전엔 privacyTradePort가 in-process 호출이라
-// 안전했으나 이번 전환으로 더 이상 그렇지 않다.
+// 클래스 레벨 @Transactional을 두지 않는다 — 각 쓰기는 trading-core가 자기 트랜잭션으로 커밋하고, 감사 로그는 그 뒤에 남긴다.
 // 관리자 PRIVACY 기준 매매표 수동 보정 — 등록(FIDA 오류 대응)·마스터 필드 수정·개별 주문 가격·수량 수정
 @Service
 @RequiredArgsConstructor
 public class AdminPrivacyTradeService {
 
-    // privacy.application.service.PrivacyService/PrivacyTradePort 직접 주입 대신 admin이 정의한
-    // 단일 포트로 조회+쓰기를 위임 — 등록(POST /api/internal/fida-orders 재사용)·수정 모두 이 포트 경유
-    private final PrivacyQueryPort privacyQueryPort;
+    private final PrivacyService privacyService; // FIDA 수신과 같은 등록 경로(멱등·검증)
+    private final PrivacyTradePort privacyTradePort; // 기준 매매표 단건 조회·수정
     private final AuditLogPort auditLogPort;
 
     public PrivacyBaseCreateResult createBase(UUID adminId, FidaOrderRequest command) {
-        PrivacyBaseCreateResult result = privacyQueryPort.createBase(command);
+        // FIDA 수신 경로를 그대로 재사용 — 같은 (releaseDate, ticker)에 내용이 다르면 PrivacyTradeConflictException(409)
+        PrivacyTradeSaveResult saved = privacyService.executeFidaOrder(command);
+        // 응답엔 주문 명세 id가 필요해 저장 뒤 전체 view를 재조회한다
+        PrivacyBaseCreateResult result = new PrivacyBaseCreateResult(
+                PrivacyTradeBaseResponse.from(privacyTradePort.findByIdOrThrow(saved.id())), saved.created());
         auditLogPort.log(adminId, "PRIVACY_BASE_CREATE", "PRIVACY_TRADE_BASE", result.view().id(),
                 Map.of("releaseDate", command.releaseDate().toString(),
                         "ticker", command.ticker().name(),
@@ -38,7 +40,7 @@ public class AdminPrivacyTradeService {
     }
 
     public PrivacyTradeBaseResponse updateBase(UUID adminId, UUID baseId, PrivacyBaseUpdateRequest command) {
-        PrivacyTradeBaseResponse updated = privacyQueryPort.updateBase(baseId, command);
+        PrivacyTradeBaseResponse updated = PrivacyTradeBaseResponse.from(privacyTradePort.updateBase(baseId, command.toCommand()));
         auditLogPort.log(adminId, "PRIVACY_BASE_UPDATE", "PRIVACY_TRADE_BASE", baseId,
                 Map.of("currentCycleStart", command.currentCycleStart().toString(),
                         "currentCycleRealizedPnl", command.currentCycleRealizedPnl().toString(),
@@ -47,7 +49,7 @@ public class AdminPrivacyTradeService {
     }
 
     public PrivacyTradeBaseResponse updateOrder(UUID adminId, UUID baseId, UUID orderId, PrivacyOrderUpdateRequest command) {
-        PrivacyTradeBaseResponse updated = privacyQueryPort.updateOrder(baseId, orderId, command);
+        PrivacyTradeBaseResponse updated = PrivacyTradeBaseResponse.from(privacyTradePort.updateOrder(baseId, orderId, command.toCommand()));
         auditLogPort.log(adminId, "PRIVACY_ORDER_UPDATE", "PRIVACY_TRADE_BASE_ORDER", orderId,
                 Map.of("baseId", baseId.toString(),
                         "price", command.price().toString(),
@@ -56,7 +58,7 @@ public class AdminPrivacyTradeService {
     }
 
     public PrivacyTradeBaseResponse addOrder(UUID adminId, UUID baseId, PrivacyOrderAddRequest command) {
-        PrivacyTradeBaseResponse updated = privacyQueryPort.addOrder(baseId, command);
+        PrivacyTradeBaseResponse updated = PrivacyTradeBaseResponse.from(privacyTradePort.addOrder(baseId, command.toCommand()));
         auditLogPort.log(adminId, "PRIVACY_ORDER_ADD", "PRIVACY_TRADE_BASE_ORDER", baseId,
                 Map.of("baseId", baseId.toString(),
                         "direction", command.direction().name(),
@@ -67,7 +69,7 @@ public class AdminPrivacyTradeService {
     }
 
     public PrivacyTradeBaseResponse deleteOrder(UUID adminId, UUID baseId, UUID orderId) {
-        PrivacyTradeBaseResponse updated = privacyQueryPort.deleteOrder(baseId, orderId);
+        PrivacyTradeBaseResponse updated = PrivacyTradeBaseResponse.from(privacyTradePort.deleteOrder(baseId, orderId));
         auditLogPort.log(adminId, "PRIVACY_ORDER_DELETE", "PRIVACY_TRADE_BASE_ORDER", orderId,
                 Map.of("baseId", baseId.toString()));
         return updated;

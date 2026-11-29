@@ -1,7 +1,6 @@
 package com.kista.shared.contract;
 
 import com.kista.shared.contract.privacy.FidaOrderRequest;
-import com.kista.shared.contract.privacy.PrivacyOrderAddRequest;
 import com.kista.shared.contract.stats.PortfolioCurrentResponse;
 import com.kista.shared.kernel.OrderDirection;
 import com.kista.shared.kernel.OrderType;
@@ -57,11 +56,7 @@ class ContractWireFormatTest {
         FidaOrderRequest fida = new FidaOrderRequest(LocalDate.of(2026, 9, 30), StrategyTicker.SOXL,
                 BigDecimal.TEN, BigDecimal.ONE, null, 0,
                 java.util.List.of(new FidaOrderRequest.PlannedOrder(OrderDirection.BUY, OrderType.LOC, null, BigDecimal.ONE)));
-        PrivacyOrderAddRequest add = new PrivacyOrderAddRequest(OrderDirection.BUY, OrderType.LOC, BigDecimal.ONE, null);
-
         assertThat(fida.isBuyQuantityValid()).isFalse();
-        assertThat(add.isBuyQuantityValid()).isFalse();
-        assertThat(new PrivacyOrderAddRequest(OrderDirection.SELL, OrderType.LOC, BigDecimal.ONE, null).isBuyQuantityValid()).isTrue();
     }
 
     @Test

@@ -4,6 +4,7 @@ import tools.jackson.databind.ObjectMapper;
 import com.kista.shared.platform.security.InternalTokenAuthFilter;
 import com.kista.shared.platform.security.JwtAuthFilter;
 import com.kista.shared.platform.security.SecurityConfig;
+import com.kista.shared.contract.privacy.FidaOrderRequest;
 import com.kista.tradingcore.privacy.domain.model.FidaOrderCommand;
 import com.kista.tradingcore.privacy.domain.model.FidaPlannedOrder;
 import com.kista.shared.kernel.OrderDirection;
@@ -57,7 +58,7 @@ class FidaOrderControllerTest {
                 LocalDate.now(), StrategyTicker.SOXL, new BigDecimal("500.00"),
                 BigDecimal.ZERO, new BigDecimal("25.50"), 10, List.of());
 
-        given(privacy.executeFidaOrder(any())).willReturn(new PrivacyTradeSaveResult(masterId, true));
+        given(privacy.executeFidaOrder(any(FidaOrderRequest.class))).willReturn(new PrivacyTradeSaveResult(masterId, true));
 
         mockMvc.perform(post("/api/internal/fida-orders")
                         .header("X-Internal-Token", VALID_TOKEN)
@@ -157,7 +158,7 @@ class FidaOrderControllerTest {
                 LocalDate.now(), StrategyTicker.SOXL, new BigDecimal("500.00"),
                 BigDecimal.ZERO, new BigDecimal("25.50"), 10, List.of());
 
-        given(privacy.executeFidaOrder(any())).willReturn(new PrivacyTradeSaveResult(masterId, true));
+        given(privacy.executeFidaOrder(any(FidaOrderRequest.class))).willReturn(new PrivacyTradeSaveResult(masterId, true));
 
         // releaseDate 키를 tradeDate 키로 바꿔 레거시 FIDA 송신 시뮬레이션
         String jsonWithLegacyKey = objectMapper.writeValueAsString(req)
