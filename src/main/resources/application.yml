@@ -118,8 +118,6 @@ alpaca: # marketcalendar(휴장일)·stats(백테스트 과거 일봉)·broker(�
 
 toss:
   base-url: https://openapi.tossinvest.com
-  admin-client-id: ${TOSS_ADMIN_CLIENT_ID:}
-  admin-client-secret: ${TOSS_ADMIN_CLIENT_SECRET:}
 
 meritz:
   base-url: https://openapi.imeritz.com:9443  # 앱키마다 계좌 1개 — 서버 공용 시크릿 없음

@@ -195,77 +195,6 @@ class TossHttpClientTest {
     }
 
     @Test
-    @DisplayName("공통 API(getCommon) 401도 매번 복구를 재조회하며 백오프 재시도 후 성공")
-    void getCommon_retriesTwiceAfter401_thenSucceeds() {
-        TossHttpClient client = newClient();
-        when(tossAuthApi.getAdminToken()).thenReturn("admin-token-0");
-        when(tossAuthApi.recoverAdminToken("admin-token-0", false))
-                .thenReturn(new TokenCoordinator.RecoveredToken("admin-token-1", true));
-        // 두 번째 401도 다른 값(admin-token-1)이라 forceReissue=false로 계속 복구를 재조회
-        when(tossAuthApi.recoverAdminToken("admin-token-1", false))
-                .thenReturn(new TokenCoordinator.RecoveredToken("admin-token-1", true));
-        expectGet("admin-token-0", HttpStatus.UNAUTHORIZED, "");
-        expectGet("admin-token-1", HttpStatus.UNAUTHORIZED, "");
-        expectGet("admin-token-1", HttpStatus.OK, "OK");
-
-        String result = client.getCommon(PATH, new LinkedMultiValueMap<>(), new ParameterizedTypeReference<String>() {});
-
-        assertThat(result).isEqualTo("OK");
-        verify(tossAuthApi).recoverAdminToken("admin-token-0", false);
-        verify(tossAuthApi).recoverAdminToken("admin-token-1", false);
-        verify(tossAuthApi, never()).recoverAdminToken(anyString(), eq(true));
-        verify(tossAuthApi).getAdminToken();
-        server.verify();
-    }
-
-    @Test
-    @DisplayName("공통 API 429는 백오프 후 재시도해 성공한다")
-    void getCommon_retriesAfter429_thenSucceeds() {
-        TossHttpClient client = newClient();
-        when(tossAuthApi.getAdminToken()).thenReturn("admin-token-0");
-        server.expect(requestTo(URL)).andRespond(withStatus(HttpStatus.TOO_MANY_REQUESTS).body("{\"error\":{\"code\":\"rate-limit-exceeded\"}}"));
-        expectGet("admin-token-0", HttpStatus.OK, "OK");
-
-        String result = client.getCommon(PATH, new LinkedMultiValueMap<>(), new ParameterizedTypeReference<String>() {});
-
-        assertThat(result).isEqualTo("OK");
-        verify(tossAuthApi, never()).recoverAdminToken(anyString(), anyBoolean());
-        server.verify();
-    }
-
-    @Test
-    @DisplayName("공통 API 429가 재시도 한도(2회)를 넘기면 BrokerRateLimitException")
-    void getCommon_throwsBrokerRateLimitException_when429Persists() {
-        TossHttpClient client = newClient();
-        when(tossAuthApi.getAdminToken()).thenReturn("admin-token-0");
-        for (int i = 0; i < 3; i++) {
-            server.expect(requestTo(URL)).andRespond(withStatus(HttpStatus.TOO_MANY_REQUESTS));
-        }
-
-        assertThatThrownBy(() -> client.getCommon(PATH, new LinkedMultiValueMap<>(), new ParameterizedTypeReference<String>() {}))
-                .isInstanceOf(BrokerRateLimitException.class);
-        server.verify();
-    }
-
-    @Test
-    @DisplayName("공통 API 429 백오프 대기 중 인터럽트되면 재시도 없이 확정 거절 TossApiException")
-    void getCommon_throwsRejectedTossApiException_whenInterruptedDuringBackoff() {
-        TossHttpClient client = newClient();
-        when(tossAuthApi.getAdminToken()).thenReturn("admin-token-0");
-        server.expect(requestTo(URL)).andRespond(withStatus(HttpStatus.TOO_MANY_REQUESTS));
-
-        Thread.currentThread().interrupt(); // 백오프 sleep이 즉시 InterruptedException을 던지게 한다
-        try {
-            assertThatThrownBy(() -> client.getCommon(PATH, new LinkedMultiValueMap<>(), new ParameterizedTypeReference<String>() {}))
-                    .isInstanceOfSatisfying(TossApiException.class, e -> assertThat(BrokerApiException.isRejection(e)).isTrue());
-            assertThat(Thread.currentThread().isInterrupted()).isTrue(); // 인터럽트 상태 복원
-        } finally {
-            Thread.interrupted(); // 다음 테스트에 인터럽트 상태가 새지 않게 정리
-        }
-        server.verify();
-    }
-
-    @Test
     @DisplayName("계좌 API 429는 재시도 없이 BrokerRateLimitException")
     void get_throwsBrokerRateLimitException_on429WithoutRetry() {
         TossHttpClient client = newClient();
@@ -276,37 +205,6 @@ class TossHttpClientTest {
                 .isInstanceOf(BrokerRateLimitException.class);
 
         verify(tossAuthApi, never()).recoverToken(any(), anyString(), anyString(), anyString(), anyBoolean());
-        server.verify();
-    }
-
-    @Test
-    @DisplayName("공통 API 401이 재시도 한도(MAX=3) 내내 발생하면 TossApiException")
-    void getCommon_throwsTossApiException_when401Persists() {
-        TossHttpClient client = newClient();
-        when(tossAuthApi.getAdminToken()).thenReturn("admin-token-0");
-        // 세 번의 복구가 매번 서로 다른 값을 반환 — 어느 것도 직전과 동일하지 않으므로 forceReissue는 한 번도 true가 되지 않음
-        when(tossAuthApi.recoverAdminToken("admin-token-0", false))
-                .thenReturn(new TokenCoordinator.RecoveredToken("admin-token-1", true));
-        when(tossAuthApi.recoverAdminToken("admin-token-1", false))
-                .thenReturn(new TokenCoordinator.RecoveredToken("admin-token-2", true));
-        when(tossAuthApi.recoverAdminToken("admin-token-2", false))
-                .thenReturn(new TokenCoordinator.RecoveredToken("admin-token-3", true));
-        expectGet("admin-token-0", HttpStatus.UNAUTHORIZED, "");
-        expectGet("admin-token-1", HttpStatus.UNAUTHORIZED, "");
-        expectGet("admin-token-2", HttpStatus.UNAUTHORIZED, "");
-        expectGet("admin-token-3", HttpStatus.UNAUTHORIZED, "");
-
-        assertThatThrownBy(() -> client.getCommon(PATH, new LinkedMultiValueMap<>(), new ParameterizedTypeReference<String>() {}))
-                .isInstanceOf(TossApiException.class)
-                .hasMessageContaining("토큰 재시도 실패");
-
-        verify(tossAuthApi).recoverAdminToken("admin-token-0", false);
-        verify(tossAuthApi).recoverAdminToken("admin-token-1", false);
-        verify(tossAuthApi).recoverAdminToken("admin-token-2", false);
-        // 마지막(4번째) 시도는 attempt>=MAX_RETRY_ATTEMPTS로 즉시 실패해 admin-token-3에 대한 복구는 시도되지 않음
-        verify(tossAuthApi, never()).recoverAdminToken(eq("admin-token-3"), anyBoolean());
-        verify(tossAuthApi, never()).recoverAdminToken(anyString(), eq(true));
-        verify(tossAuthApi).getAdminToken();
         server.verify();
     }
 
@@ -412,8 +310,7 @@ class TossHttpClientTest {
             }
             return textResponse(HttpStatus.OK, "C:" + authorization.substring("Bearer ".length()));
         });
-        TossAuthApi realAuthApi = new TossAuthApi(sharedClient, tokenCoordinator,
-                "admin-id", "admin-secret");
+        TossAuthApi realAuthApi = new TossAuthApi(sharedClient, tokenCoordinator);
         TossHttpClient client = new TossHttpClient(sharedClient, realAuthApi, new ObjectMapper());
 
         AtomicReference<String> requestAResult = new AtomicReference<>();
@@ -437,52 +334,6 @@ class TossHttpClientTest {
         assertThat(oauthFetchCount.get()).isOne();
     }
 
-    @Test
-    @DisplayName("늦게 시작한 관리자 요청의 token-1 401은 최근 발급 세대를 재사용")
-    void staggeredAdminRequests_reuseRecentlyIssuedTokenGeneration() throws InterruptedException {
-        CountDownLatch token1Issued = new CountDownLatch(1);
-        TossDistributedTokenCoordinator tokenCoordinator = mockAdminCoordinator("admin-token-0", token1Issued);
-        AtomicInteger oauthFetchCount = new AtomicInteger();
-        CountDownLatch requestCRejectedToken1 = new CountDownLatch(1);
-        AtomicInteger requestCToken1Calls = new AtomicInteger();
-
-        RestClient sharedClient = sharedRestClient("admin-token-", oauthFetchCount, (threadName, authorization) -> {
-            if (threadName.equals("admin-request-a") && "Bearer admin-token-0".equals(authorization)) {
-                return textResponse(HttpStatus.UNAUTHORIZED, "");
-            }
-            if (threadName.equals("admin-request-a") && "Bearer admin-token-1".equals(authorization)) {
-                await(requestCRejectedToken1);
-                return textResponse(HttpStatus.OK, "A:admin-token-1");
-            }
-            if (threadName.equals("admin-request-c") && "Bearer admin-token-1".equals(authorization)
-                    && requestCToken1Calls.incrementAndGet() == 1) {
-                requestCRejectedToken1.countDown();
-                return textResponse(HttpStatus.UNAUTHORIZED, "");
-            }
-            return textResponse(HttpStatus.OK, "C:" + authorization.substring("Bearer ".length()));
-        });
-        TossAuthApi realAuthApi = new TossAuthApi(sharedClient, tokenCoordinator,
-                "admin-id", "admin-secret");
-        TossHttpClient client = new TossHttpClient(sharedClient, realAuthApi, new ObjectMapper());
-
-        AtomicReference<String> requestAResult = new AtomicReference<>();
-        AtomicReference<String> requestCResult = new AtomicReference<>();
-        AtomicReference<Throwable> failure = new AtomicReference<>();
-        Thread requestA = startRequest("admin-request-a", failure,
-                () -> requestAResult.set(client.getCommon(PATH, new LinkedMultiValueMap<>(), new ParameterizedTypeReference<String>() {})));
-        Thread requestC = startRequest("admin-request-c", failure, () -> {
-            await(token1Issued);
-            requestCResult.set(client.getCommon(PATH, new LinkedMultiValueMap<>(), new ParameterizedTypeReference<String>() {}));
-        });
-
-        join(requestA);
-        join(requestC);
-
-        assertThat(failure.get()).isNull();
-        assertThat(requestAResult.get()).isEqualTo("A:admin-token-1");
-        assertThat(requestCResult.get()).isEqualTo("C:admin-token-1");
-        assertThat(oauthFetchCount.get()).isOne();
-    }
 
     private Thread startRequest(String name, AtomicReference<Throwable> failure, Runnable request) {
         return Thread.ofVirtual().name(name).start(() -> {
@@ -533,33 +384,6 @@ class TossHttpClientTest {
                     // 실제 신규 발급 — 전파 대기 필요
                     return new TokenCoordinator.RecoveredToken(issued, true);
                 });
-        return coordinator;
-    }
-
-    private TossDistributedTokenCoordinator mockAdminCoordinator(
-            String initialToken, CountDownLatch tokenStored) {
-        TossDistributedTokenCoordinator coordinator = org.mockito.Mockito.mock(
-                TossDistributedTokenCoordinator.class);
-        AtomicReference<String> currentToken = new AtomicReference<>(initialToken);
-        when(coordinator.getAdminToken(any())).thenAnswer(invocation -> currentToken.get());
-        when(coordinator.recoverAdminToken(anyString(), any(), anyBoolean())).thenAnswer(invocation -> {
-            String rejectedToken = invocation.getArgument(0);
-            String current = currentToken.get();
-            if (!current.equals(rejectedToken)) {
-                // 이미 다른 인스턴스가 저장해 둔 canonical 토큰 재사용 — 전파 대기 불필요
-                return new TokenCoordinator.RecoveredToken(current, false);
-            }
-            if ("admin-token-1".equals(rejectedToken)) {
-                // 최근 발급 지문 보호 구간 내 재사용 — 전파 대기 필요
-                return new TokenCoordinator.RecoveredToken(current, true);
-            }
-            TokenCoordinator.TokenIssuer issuer = invocation.getArgument(1);
-            String issued = issuer.issue().accessToken();
-            currentToken.set(issued);
-            tokenStored.countDown();
-            // 실제 신규 발급 — 전파 대기 필요
-            return new TokenCoordinator.RecoveredToken(issued, true);
-        });
         return coordinator;
     }
 

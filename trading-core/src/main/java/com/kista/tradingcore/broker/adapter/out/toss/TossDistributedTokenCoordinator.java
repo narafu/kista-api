@@ -13,13 +13,11 @@ import java.util.UUID;
 import java.util.function.Supplier;
 
 // 계좌 토큰(obtain/recover)은 TokenCoordinator를 구현해 메리츠(DbTokenCoordinator, JVM-local 락)와
-// 같은 계약을 공유한다 — 관리자(admin) 토큰은 Account가 없어 DbTokenCoordinator에 대응 개념이 없으므로 별도 public
-// 메서드로만 노출한다(→ docs/agents/vendors/toss.md "토큰·인증", docs/agents/modules/broker.md adapter/out/internal 항목).
+// 같은 계약을 공유한다(→ docs/agents/vendors/toss.md "토큰·인증", docs/agents/modules/broker.md adapter/out/internal 항목).
 @Slf4j
 @Component
 class TossDistributedTokenCoordinator implements TokenCoordinator {
 
-    private static final String ADMIN_SCOPE = "admin"; // 모든 계좌·인스턴스가 공유하는 admin 토큰 발급 lease scope
     // TossConfig의 OAuth RestClient 타임아웃(connect 3s + response 10s ≈ 13s 최악 케이스)보다
     // 여유 있게, 그러나 owner crash 시 lease가 회수 불가 상태로 남는 blast radius를 최소화하도록 짧게 설정
     private static final Duration LEASE_TTL = Duration.ofSeconds(20);
@@ -67,14 +65,6 @@ class TossDistributedTokenCoordinator implements TokenCoordinator {
     // 지문 보호를 건너뛰고 실제 재발급(lease 획득 → OAuth)을 강제한다. 호출부(TossHttpClient) 전용 오버로드.
     RecoveredToken recover(UUID accountId, String rejectedToken, TokenIssuer issuer, boolean forceReissue) {
         return getOrIssue(accountScope(accountId), rejectedToken, issuer, forceReissue);
-    }
-
-    String getAdminToken(TokenIssuer issuer) {
-        return getOrIssue(ADMIN_SCOPE, null, issuer, false).accessToken();
-    }
-
-    RecoveredToken recoverAdminToken(String rejectedToken, TokenIssuer issuer, boolean forceReissue) {
-        return getOrIssue(ADMIN_SCOPE, rejectedToken, issuer, forceReissue);
     }
 
     private RecoveredToken getOrIssue(String scope, String rejectedToken, TokenIssuer issuer, boolean forceReissue) {

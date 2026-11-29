@@ -8,7 +8,6 @@ import com.kista.tradingcore.broker.application.port.output.BrokerConnectionTest
 import com.kista.shared.kernel.Broker;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.ParameterizedTypeReference;
 import org.springframework.http.*;
 import org.springframework.stereotype.Component;
@@ -20,7 +19,7 @@ import org.springframework.web.client.RestClientException;
 import java.util.List;
 import java.util.UUID;
 
-// BrokerConnectionTestPort 구현체 — getToken/getAdminToken/recover* 는 TossHttpClient에 직접 주입되는 구체 메서드
+// BrokerConnectionTestPort 구현체 — getToken/recover* 는 TossHttpClient에 직접 주입되는 구체 메서드
 // OAuth form-encoded 호출 — tossRestClient 직접 사용 (TossHttpClient 순환 의존 회피)
 @Slf4j
 @Component
@@ -29,10 +28,6 @@ class TossAuthApi implements BrokerConnectionTestPort {
 
     private final RestClient tossRestClient; // baseUrl은 TossConfig가 빈 생성 시점에 고정 — 여기선 상대 경로만 다룬다
     private final TossDistributedTokenCoordinator tokenCoordinator;
-    @Value("${toss.admin-client-id}")
-    private final String adminClientId;         // 공통 API용 관리자 Toss client_id
-    @Value("${toss.admin-client-secret}")
-    private final String adminClientSecret;     // 공통 API용 관리자 Toss client_secret
 
     // ── 토큰 발급 / 401 복구 — TossHttpClient가 구체 타입으로 직접 주입 ─────────────
 
@@ -59,17 +54,6 @@ class TossAuthApi implements BrokerConnectionTestPort {
                 forceReissue);
     }
 
-    // ── 관리자(공통 API) 토큰 — 시세·환율·시장정보 공통 API 전용 (Account 없음, TokenCoordinator 범위 밖) ──
-
-    public String getAdminToken() {
-        return tokenCoordinator.getAdminToken(this::issueAdminToken);
-    }
-
-    // forceReissue=true — 동일 rejectedAccessToken이 반복 거절된 경우, 지문 보호 재사용을 건너뛰고 실제 재발급을 강제한다
-    public TokenCoordinator.RecoveredToken recoverAdminToken(String rejectedAccessToken, boolean forceReissue) {
-        return tokenCoordinator.recoverAdminToken(rejectedAccessToken, this::issueAdminToken, forceReissue);
-    }
-
     // ── BrokerConnectionTestPort ───────────────────────────────────────────────
 
     @Override
@@ -92,12 +76,6 @@ class TossAuthApi implements BrokerConnectionTestPort {
     }
 
     // ── private helpers ────────────────────────────────────────────────────────
-
-    private TokenCoordinator.IssuedToken issueAdminToken() {
-        TokenResponse response = issueOAuthToken(adminClientId, adminClientSecret);
-        return new TokenCoordinator.IssuedToken(
-                response.accessToken(), response.expiresIn());
-    }
 
     // Toss OAuth form-encoded 토큰 발급 (grant_type=client_credentials)
     private TokenResponse issueOAuthToken(String clientId, String clientSecret) {

@@ -21,8 +21,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.Mockito.never;
-import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
@@ -44,7 +42,7 @@ class TossPriceApiTest {
     }
 
     @Test
-    @DisplayName("계좌 토큰 현재가는 get(계좌)으로 호출하고 getCommon을 쓰지 않으며 누락 종목은 키가 없다")
+    @DisplayName("계좌 토큰 현재가는 get(계좌)으로 호출하며 누락 종목은 키가 없다")
     void currentPrices_usesAccountTokenAndOmitsMissing() {
         when(tossHttpClient.get(eq("/api/v1/prices"), eq(account), any(), any(ParameterizedTypeReference.class)))
             .thenReturn(wrap(new TossPriceApi.PriceItem("SOXL", "33.14")));
@@ -54,7 +52,6 @@ class TossPriceApiTest {
 
         assertThat(result).containsOnlyKeys(StrategyTicker.SOXL);
         assertThat(result.get(StrategyTicker.SOXL)).isEqualByComparingTo("33.14");
-        verify(tossHttpClient, never()).getCommon(any(), any(), any(ParameterizedTypeReference.class));
     }
 
     @Test

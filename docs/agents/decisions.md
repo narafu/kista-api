@@ -138,9 +138,6 @@
 ### warn 로그(`AccountTokenEvictionAdapter`)는 그대로 둔다
 이유: 스택이 필요할 가능성이 있어 판정을 보류했다. 재검토 조건: 없음. (cc6db1e64)
 
-### 토스 `getCommon` 429 재시도는 호출 람다(`retryOnTooManyRequests`) 안에 둔다
-이유: rate limit 변환을 이 위치에서 한다. 재검토 조건: 없음. (2dc6cd156)
-
 ### `BrokerCallGuard` 밖 raw catch 유지(이벤트·분기·재시도가 있는 곳)
 이유: `constraints.md`가 허용하는 예외(이벤트 발행·분기 처리)다. `TradingPreviewService` 등의 재시도·부분 실패 맵·다음 틱 재시도 분기도 여기에 해당한다. 재검토 조건: 없음. (2026-11)
 

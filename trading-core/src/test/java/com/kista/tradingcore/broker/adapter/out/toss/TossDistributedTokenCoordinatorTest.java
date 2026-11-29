@@ -89,22 +89,17 @@ class TossDistributedTokenCoordinatorTest {
     }
 
     @Test
-    @DisplayName("account와 admin canonical token TTL은 OAuth 만료보다 5분 짧다")
-    void canonicalTokens_useFiveMinuteExpiryMargin() {
+    @DisplayName("account canonical token TTL은 OAuth 만료보다 5분 짧다")
+    void canonicalToken_usesFiveMinuteExpiryMargin() {
         FakeTokenStore store = new FakeTokenStore();
         TossDistributedTokenCoordinator coordinator = coordinator(store, "owner");
 
         String account = coordinator.obtain(
                 ACCOUNT_ID, () -> new TokenCoordinator.IssuedToken("account-token", 3_600));
-        String admin = coordinator.getAdminToken(
-                () -> new TokenCoordinator.IssuedToken("admin-token", 7_200));
 
         assertThat(account).isEqualTo("account-token");
-        assertThat(admin).isEqualTo("admin-token");
         assertThat(store.ttl("account:" + ACCOUNT_ID)).isEqualTo(Duration.ofMinutes(55));
-        assertThat(store.ttl("admin")).isEqualTo(Duration.ofMinutes(115));
         assertThat(store.find("account:" + ACCOUNT_ID).orElseThrow().generation()).isEqualTo(1L);
-        assertThat(store.find("admin").orElseThrow().generation()).isEqualTo(1L);
     }
 
     @Test

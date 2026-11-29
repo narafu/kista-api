@@ -3,14 +3,10 @@ package com.kista.tradingcore.broker.adapter.out.toss;
 import com.kista.tradingcore.broker.application.port.output.BrokerAdapterPort;
 import com.kista.tradingcore.broker.application.port.output.BrokerOrderCorrectionPort;
 import com.kista.tradingcore.broker.application.port.output.BrokerPricePort;
-import com.kista.tradingcore.broker.application.port.output.BrokerStatisticsPort;
-import com.kista.tradingcore.broker.application.port.output.ExchangeRatePort;
 import com.kista.tradingcore.broker.application.port.output.ExecutionPort;
 import com.kista.tradingcore.broker.application.port.output.MarginPort;
 import com.kista.tradingcore.broker.application.port.output.PortfolioPort;
 import com.kista.tradingcore.broker.application.port.output.SellableQuantityPort;
-import com.kista.tradingcore.broker.domain.model.ExchangeRateQuote;
-import com.kista.tradingcore.broker.domain.model.toss.TossExchangeRate;
 import com.kista.shared.kernel.Broker;
 import com.kista.shared.kernel.StrategyTicker;
 import org.junit.jupiter.api.DisplayName;
@@ -83,25 +79,5 @@ class TossBrokerAdapterTest {
         assertThat(adapter).isInstanceOf(ExecutionPort.class);
         assertThat(adapter).isInstanceOf(BrokerOrderCorrectionPort.class);
         assertThat(adapter).isInstanceOf(BrokerPricePort.class);
-    }
-
-    @Test
-    @DisplayName("Toss 전용 Capability Port(환율)를 구현한다")
-    void implementsAllTossOnlyCapabilityPorts() {
-        assertThat(adapter()).isInstanceOf(ExchangeRatePort.class);
-    }
-
-    @Test
-    @DisplayName("통계 capability 묶음(BrokerStatisticsPort)을 구현한다")
-    void implementsBrokerStatisticsPort() {
-        assertThat(adapter()).isInstanceOf(BrokerStatisticsPort.class);
-    }
-
-    @Test
-    @DisplayName("Toss 응답 타입을 벤더 중립 타입으로 변환해 노출한다")
-    void statisticsPortConvertsTossTypesToNeutralTypes() {
-        when(tossHoldingsApi.getExchangeRate()).thenReturn(new TossExchangeRate(new BigDecimal("1380.5"), new BigDecimal("1375")));
-
-        assertThat(adapter().getExchangeRate()).isEqualTo(new ExchangeRateQuote(new BigDecimal("1380.5"), new BigDecimal("1375")));
     }
 }

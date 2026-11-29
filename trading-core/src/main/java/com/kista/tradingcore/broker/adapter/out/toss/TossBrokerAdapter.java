@@ -13,12 +13,12 @@ import java.util.Collection;
 import java.util.List;
 import java.util.Map;
 
-// Toss 증권사 어댑터 — 공통 6개(BrokerCapabilitiesPort) + 통계 1개(BrokerStatisticsPort, 벤더 중립 타입으로 변환해 노출) Port 구현
+// Toss 증권사 어댑터 — 공통 6개(BrokerCapabilitiesPort) Port 구현
 @Component
 @RequiredArgsConstructor
-public class TossBrokerAdapter implements BrokerCapabilitiesPort, BrokerStatisticsPort {
+public class TossBrokerAdapter implements BrokerCapabilitiesPort {
 
-    private final TossHoldingsApi tossHoldingsApi;  // portfolio/margin/sellable/exchangeRate/account
+    private final TossHoldingsApi tossHoldingsApi;  // portfolio/margin/sellable/account
     private final TossOrderApi tossOrderApi;          // cancel/place/execution
     private final TossPriceApi tossPriceApi;          // 현재가
 
@@ -57,13 +57,6 @@ public class TossBrokerAdapter implements BrokerCapabilitiesPort, BrokerStatisti
     @Override
     public OrderResult place(OrderInstruction instruction, BrokerAccountRef account) {
         return tossOrderApi.place(instruction, account);
-    }
-
-    // --- 통계 Capability (Toss 응답을 벤더 중립 타입으로 변환) ---
-
-    @Override
-    public ExchangeRateQuote getExchangeRate() {
-        return tossHoldingsApi.getExchangeRate().toExchangeRateQuote();
     }
 
     // --- BrokerPricePort ---

@@ -14,7 +14,6 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.api.parallel.Execution;
 import org.junit.jupiter.api.parallel.ExecutionMode;
-import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import java.math.BigDecimal;
@@ -27,7 +26,6 @@ import java.util.concurrent.TimeUnit;
 import org.springframework.core.ParameterizedTypeReference;
 import org.springframework.util.MultiValueMap;
 
-import static com.kista.shared.support.FixedClockTestConfig.FIXED;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
@@ -53,13 +51,12 @@ class TossHoldingsApiTest {
 
     @BeforeEach
     void setUp() {
-        tossHoldingsApi = new TossHoldingsApi(tossHttpClient, referenceRateClient, FIXED);
+        tossHoldingsApi = new TossHoldingsApi(tossHttpClient, referenceRateClient);
         // 잔고 환산용 기준율 기본값 — 개별 테스트가 필요하면 재정의
         lenient().when(referenceRateClient.usdKrw())
             .thenReturn(new ReferenceExchangeRate(new BigDecimal("1400"), LocalDate.of(2026, 1, 5), "FRANKFURTER"));
     }
 
-    // exchange-rate API는 getCommon 사용 — 개별 테스트에서 직접 stub
     private void stubNoAccountHeader() {}
 
     @Test
@@ -91,62 +88,6 @@ class TossHoldingsApiTest {
 
         assertThatThrownBy(() -> tossHoldingsApi.getUsdBuyableAmount(ACCOUNT))
             .isInstanceOf(TossApiException.class);
-    }
-
-    @Test
-    @DisplayName("현재 환율 조회: USD/KRW만 전달하고 과거 dateTime은 보내지 않는다")
-    void getExchangeRate_usesCurrentUsdKrwQueryOnly() {
-        when(tossHttpClient.getCommon(
-                eq("/api/v1/exchange-rate"), any(), any(ParameterizedTypeReference.class)))
-                .thenReturn(new TossResult<>(
-                        new TossHoldingsApi.ExchangeRateResult("1370.00", "1365.20")));
-
-        var exchangeRate = tossHoldingsApi.getExchangeRate();
-
-        @SuppressWarnings({"rawtypes", "unchecked"})
-        ArgumentCaptor<MultiValueMap<String, String>> paramsCaptor =
-                (ArgumentCaptor) ArgumentCaptor.forClass(MultiValueMap.class);
-        verify(tossHttpClient).getCommon(
-                eq("/api/v1/exchange-rate"), paramsCaptor.capture(),
-                any(ParameterizedTypeReference.class));
-        assertThat(paramsCaptor.getValue().toSingleValueMap())
-                .containsExactlyInAnyOrderEntriesOf(
-                        java.util.Map.of("baseCurrency", "USD", "quoteCurrency", "KRW"))
-                .doesNotContainKey("dateTime");
-        assertThat(exchangeRate.midRate()).isEqualByComparingTo("1365.20");
-    }
-
-    @Test
-    @DisplayName("환율 캐시 히트: 60초 내 재조회 시 HTTP 호출은 1회만 발생한다")
-    void getExchangeRate_cachedWithinTtl_callsHttpOnce() {
-        when(tossHttpClient.getCommon(
-                eq("/api/v1/exchange-rate"), any(), any(ParameterizedTypeReference.class)))
-                .thenReturn(new TossResult<>(
-                        new TossHoldingsApi.ExchangeRateResult("1400.00", "1400.00")));
-
-        var first = tossHoldingsApi.getExchangeRate();
-        var second = tossHoldingsApi.getExchangeRate();
-
-        assertThat(first.rate()).isEqualByComparingTo("1400.00");
-        assertThat(second.rate()).isEqualByComparingTo("1400.00");
-        verify(tossHttpClient, org.mockito.Mockito.times(1)).getCommon(
-                eq("/api/v1/exchange-rate"), any(), any(ParameterizedTypeReference.class));
-    }
-
-    @Test
-    @DisplayName("환율 조회 실패(ZERO 폴백)는 캐싱되지 않고 매번 재조회한다")
-    void getExchangeRate_failureNotCached_callsHttpEveryTime() {
-        when(tossHttpClient.getCommon(
-                eq("/api/v1/exchange-rate"), any(), any(ParameterizedTypeReference.class)))
-                .thenReturn(null);
-
-        var first = tossHoldingsApi.getExchangeRate();
-        var second = tossHoldingsApi.getExchangeRate();
-
-        assertThat(first.rate()).isEqualByComparingTo(BigDecimal.ZERO);
-        assertThat(second.rate()).isEqualByComparingTo(BigDecimal.ZERO);
-        verify(tossHttpClient, org.mockito.Mockito.times(2)).getCommon(
-                eq("/api/v1/exchange-rate"), any(), any(ParameterizedTypeReference.class));
     }
 
     @Test

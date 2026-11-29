@@ -65,7 +65,7 @@ class TossAuthApiNoJpaTest extends DataJpaTestBase {
         TossDistributedTokenCoordinator coordinator = new TossDistributedTokenCoordinator(
                 tokenStore, ignored -> {}, () -> "owner", 3);
         TossAuthApi api = new TossAuthApi(
-                restClient, coordinator, "admin-id", "admin-secret");
+                restClient, coordinator);
 
         int rowsBefore = brokerTokenRows(accountId);
         int activeConnectionsBefore = hikari.getHikariPoolMXBean().getActiveConnections();

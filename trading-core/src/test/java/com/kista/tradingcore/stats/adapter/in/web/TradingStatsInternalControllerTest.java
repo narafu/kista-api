@@ -1,8 +1,6 @@
 package com.kista.tradingcore.stats.adapter.in.web;
 
 import com.kista.tradingcore.stats.domain.model.InvestmentPointsScope;
-import com.kista.tradingcore.broker.domain.model.ExchangeRateQuote;
-import com.kista.tradingcore.stats.application.service.BrokerStatisticsService;
 import com.kista.tradingcore.stats.application.service.InvestmentPointsQueryService;
 import com.kista.tradingcore.stats.domain.model.InvestmentPointsResult;
 import com.kista.shared.platform.security.InternalTokenAuthFilter;
@@ -29,7 +27,6 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.BDDMockito.given;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
-import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -44,7 +41,6 @@ class TradingStatsInternalControllerTest {
     @MockitoBean JwtDecoder jwtDecoder;
     @MockitoBean TokenBlacklistPort tokenBlacklistPort; // JwtAuthFilter 블랙리스트 체크 의존성
     @MockitoBean InvestmentPointsQueryService investmentPointsQueryService;
-    @MockitoBean BrokerStatisticsService brokerStatisticsService; // 환율 조회 라우트 의존성
 
     private static final String VALID_TOKEN = "test-internal-token";
     private static final UUID USER_ID = UUID.randomUUID();
@@ -99,17 +95,6 @@ class TradingStatsInternalControllerTest {
                         .param("scope", "PORTFOLIO")
                         .param("granularity", "WEEKLY"))
                 .andExpect(status().isOk());
-    }
-
-    @Test
-    void 현재_환율은_매매기준율_단일_값을_반환한다() throws Exception {
-        given(brokerStatisticsService.currentExchangeRate())
-                .willReturn(new ExchangeRateQuote(new java.math.BigDecimal("1380.50"), new java.math.BigDecimal("1375.00")));
-
-        mockMvc.perform(get("/api/internal/trading/stats/exchange-rate")
-                        .header("X-Internal-Token", VALID_TOKEN))
-                .andExpect(status().isOk())
-                .andExpect(content().string("1375.00"));
     }
 
     @Test

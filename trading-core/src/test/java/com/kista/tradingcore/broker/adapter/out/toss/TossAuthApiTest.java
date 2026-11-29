@@ -40,26 +40,19 @@ class TossAuthApiTest {
     private static final String BASE_URL = "https://openapi.tossinvest.com";
     private static final String CLIENT_ID = "test-client-id";
     private static final String CLIENT_SECRET = "test-client-secret";
-    private static final String ADMIN_CLIENT_ID = "admin-client-id";
-    private static final String ADMIN_CLIENT_SECRET = "admin-client-secret";
 
     @BeforeEach
     void setUp() {
         // baseUrl은 이제 RestClient(=TossConfig 빈)에 고정 — 테스트도 TossConfig와 동일하게 builder에 설정
         restClientBuilder = RestClient.builder().baseUrl(BASE_URL);
         server = MockRestServiceServer.bindTo(restClientBuilder).build();
-        api = new TossAuthApi(restClientBuilder.build(), tokenCoordinator,
-                ADMIN_CLIENT_ID, ADMIN_CLIENT_SECRET);
+        api = new TossAuthApi(restClientBuilder.build(), tokenCoordinator);
         stubCoordinatorIssuance();
     }
 
     private void stubCoordinatorIssuance() {
         lenient().when(tokenCoordinator.obtain(any(), any())).thenAnswer(invocation -> {
             TokenCoordinator.TokenIssuer issuer = invocation.getArgument(1);
-            return issuer.issue().accessToken();
-        });
-        lenient().when(tokenCoordinator.getAdminToken(any())).thenAnswer(invocation -> {
-            TokenCoordinator.TokenIssuer issuer = invocation.getArgument(0);
             return issuer.issue().accessToken();
         });
     }
@@ -138,47 +131,6 @@ class TossAuthApiTest {
             assertThat(result).isEqualTo("concurrent-token");
             server.verify();
         }
-    }
-
-    @Test
-    @DisplayName("stale 관리자 401 복구는 현재 관리자 토큰을 반환")
-    void recoverAdminToken_returnsCurrentToken_whenRejectedTokenIsStale() {
-        expectOAuthToken("admin-token-1", 86400L);
-
-        String current = api.getAdminToken();
-        when(tokenCoordinator.recoverAdminToken(eq("stale-admin-token"), any(), eq(false)))
-                .thenReturn(new TokenCoordinator.RecoveredToken("admin-token-1", false));
-        TokenCoordinator.RecoveredToken recovered = api.recoverAdminToken("stale-admin-token", false);
-
-        assertThat(current).isEqualTo("admin-token-1");
-        assertThat(recovered.accessToken()).isEqualTo("admin-token-1");
-        server.verify(); // OAuth 호출 1회만 발생 — coordinator가 두 번째 호출을 캐시로 처리
-    }
-
-    @Test
-    @DisplayName("최근 발급한 관리자 토큰의 401 복구는 같은 발급 세대를 재사용")
-    void recoverAdminToken_reusesRecentlyIssuedGeneration() {
-        expectOAuthToken("admin-token-1", 86400L);
-
-        String issued = api.getAdminToken();
-        when(tokenCoordinator.recoverAdminToken(eq(issued), any(), eq(false)))
-                .thenReturn(new TokenCoordinator.RecoveredToken("admin-token-1", true));
-        TokenCoordinator.RecoveredToken recovered = api.recoverAdminToken(issued, false);
-
-        assertThat(recovered.accessToken()).isEqualTo("admin-token-1");
-        server.verify();
-    }
-
-    @Test
-    @DisplayName("관리자 토큰 복구 forceReissue=true는 coordinator에 그대로 전달")
-    void recoverAdminToken_forwardsForceReissueFlag() {
-        when(tokenCoordinator.recoverAdminToken(eq("stale-admin-token"), any(), eq(true)))
-                .thenReturn(new TokenCoordinator.RecoveredToken("admin-token-2", true));
-
-        TokenCoordinator.RecoveredToken recovered = api.recoverAdminToken("stale-admin-token", true);
-
-        assertThat(recovered.accessToken()).isEqualTo("admin-token-2");
-        verify(tokenCoordinator).recoverAdminToken(eq("stale-admin-token"), any(), eq(true));
     }
 
     @Test

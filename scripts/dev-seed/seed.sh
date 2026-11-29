@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # 로컬 dev 시드 — dev 유저(00000000-...-0001)에만 적용, 재실행 가능
 # 전제: 같은 app.jar 2 프로세스 local 프로파일 기동 — web(8080, KISTA_ROLE=web)·worker(8081, KISTA_ROLE=worker SERVER_PORT=8081),
-#       docker compose postgres 기동, application-local.yml에 toss.admin-client-id/secret 설정(MOCK 시세 피드용)
+#       docker compose postgres 기동
 #       엔진 API(accounts·trading-cycles)는 worker로만 보낸다(web은 RoleRoutingGuard가 503)
 # 1) MOCK 계좌·ACTIVE 전략은 API로 등록(계좌 컬럼 AES 암호화 때문에 SQL 직접 삽입 불가)
 # 2) 토스 [시드] 계좌(MOCK 암호문 복사)·가계부·equity-curve 스냅샷·관리자 주문 이력·사이클 성과 목록용 사이클은 dev-seed.sql
@@ -59,7 +59,7 @@ register() {
 CREDENTIAL_INVALID=0
 register INFINITE:SOXL '{"type":"INFINITE","ticker":"SOXL","initialDeposit":5000,"initialHoldings":40,"initialAvgPrice":28.15}'
 register VR:TQQQ '{"type":"VR","ticker":"TQQQ","initialDeposit":3000,"intervalWeeks":2,"bandWidth":15,"recurringAmount":0,"initialHoldings":30,"initialAvgPrice":70}'
-# MOCK 시세(Toss 관리자 키)의 OAuth 403 "IP address not allowed"도 BROKER_CREDENTIAL_INVALID(422)로 매핑된다 — 키보다 허용 IP 누락이 흔하다
+# Toss OAuth 403 "IP address not allowed"도 BROKER_CREDENTIAL_INVALID(422)로 매핑된다 — 키보다 허용 IP 누락이 흔하다
 if (( CREDENTIAL_INVALID )); then
   echo "힌트: worker 로그에 'IP address not allowed'가 있으면 Toss 허용 IP에 현재 공인 IP($(curl -fsS --max-time 3 https://api.ipify.org || echo '조회 실패'))를 추가 — 키 문제가 아님" >&2
 fi

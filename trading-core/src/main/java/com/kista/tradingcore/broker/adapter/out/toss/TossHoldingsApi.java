@@ -7,16 +7,12 @@ import com.kista.tradingcore.broker.domain.model.SellableQuantity;
 import com.kista.tradingcore.broker.domain.model.PresentBalanceResult;
 import com.kista.shared.kernel.StrategyTicker;
 import com.kista.tradingcore.broker.domain.model.toss.TossApiException;
-import com.kista.tradingcore.broker.domain.model.toss.TossExchangeRate;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.core.ParameterizedTypeReference;
 import org.springframework.stereotype.Component;
 import org.springframework.util.LinkedMultiValueMap;
 
 import java.math.BigDecimal;
-import java.math.MathContext;
-import java.time.Clock;
-import java.time.Duration;
 import java.util.List;
 import java.util.Optional;
 import java.util.concurrent.ExecutionException;
@@ -33,19 +29,14 @@ class TossHoldingsApi {
     private static final String HOLDINGS_PATH = "/api/v1/holdings";
     // Toss 매수 가능 금액 API 경로 (GET /api/v1/buying-power?currency=USD|KRW)
     private static final String BUYING_POWER_PATH = "/api/v1/buying-power";
-    // Toss 환율 API 경로 (GET /api/v1/exchange-rate?baseCurrency=USD&quoteCurrency=KRW)
-    private static final String EXCHANGE_RATE_PATH = "/api/v1/exchange-rate";
 
     private final TossHttpClient tossHttpClient;
-    // USD/KRW 환율 60초 TTL 캐시 — 계좌 무관 전역 스칼라 1개
-    private final UsdKrwRateCache exchangeRateCache;
 
     private final FrankfurterExchangeRateClient referenceRateClient; // 잔고 원화 환산용 공용 기준율
 
-    TossHoldingsApi(TossHttpClient tossHttpClient, FrankfurterExchangeRateClient referenceRateClient, Clock clock) {
+    TossHoldingsApi(TossHttpClient tossHttpClient, FrankfurterExchangeRateClient referenceRateClient) {
         this.tossHttpClient = tossHttpClient;
         this.referenceRateClient = referenceRateClient;
-        this.exchangeRateCache = new UsdKrwRateCache(Duration.ofSeconds(60), clock::instant);
     }
 
     // ── TossMarginPort ─────────────────────────────────────────────────────────
@@ -122,31 +113,6 @@ class TossHoldingsApi {
         }
     }
 
-    // ── ExchangeRatePort(TossBrokerAdapter가 변환해 노출) ───────────────────────────────────────────────────
-
-    public TossExchangeRate getExchangeRate() {
-        // 60초 TTL 캐시 경유 — 성공 값만 캐싱, ZERO 폴백·예외는 그대로 전파
-        return exchangeRateCache.getOrFetch(this::fetchExchangeRateUncached);
-    }
-
-    // 캐시 미적용 원본 환율 조회 (UsdKrwRateCache의 fetcher로만 사용)
-    private TossExchangeRate fetchExchangeRateUncached() {
-        var params = new LinkedMultiValueMap<String, String>();
-        params.add("baseCurrency", "USD");
-        params.add("quoteCurrency", "KRW");
-        // 공통 API — 관리자 토큰 사용
-        TossResult<ExchangeRateResult> wrapper = tossHttpClient.getCommon(
-                EXCHANGE_RATE_PATH, params,
-                new ParameterizedTypeReference<TossResult<ExchangeRateResult>>() {});
-        if (wrapper == null || wrapper.result() == null) {
-            return new TossExchangeRate(BigDecimal.ZERO, BigDecimal.ZERO);
-        }
-        ExchangeRateResult r = wrapper.result();
-        BigDecimal rate    = r.rate()    != null ? new BigDecimal(r.rate()).round(new MathContext(6))    : BigDecimal.ZERO;
-        BigDecimal midRate = r.midRate() != null ? new BigDecimal(r.midRate()).round(new MathContext(6)) : BigDecimal.ZERO;
-        return new TossExchangeRate(rate, midRate);
-    }
-
     // ── TossSellableQuantityPort ───────────────────────────────────────────────
 
     // 미체결 매도를 빼지 않은 보유 수량(포트 계약 — Mock과 동일). /sellable-quantity는 미체결 매도를 이미 뺀
@@ -191,11 +157,6 @@ class TossHoldingsApi {
 
     record BuyableAmountResponse(
         @JsonProperty("cashBuyingPower") String cashBuyingPower  // 현금 기반 매수 가능 금액 (미수 미발생 기준)
-    ) {}
-
-    record ExchangeRateResult(
-        @JsonProperty("rate")    String rate,    // 매수 환율 (1 USD = ? KRW)
-        @JsonProperty("midRate") String midRate  // 매매기준율
     ) {}
 
 }
