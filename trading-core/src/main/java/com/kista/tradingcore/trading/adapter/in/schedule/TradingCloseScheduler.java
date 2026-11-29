@@ -7,6 +7,7 @@ import com.kista.tradingcore.marketcalendar.application.port.output.MarketCalend
 import com.kista.tradingcore.trading.application.service.TradingExecutionFacade;
 import com.kista.tradingcore.trading.application.port.output.HeartbeatPort;
 import com.kista.tradingcore.trading.application.port.output.StrategyPort;
+import com.kista.tradingcore.trading.application.port.output.TradingUserProfilePort;
 import com.kista.tradingcore.trading.application.port.output.TradingBatchRunPort;
 import com.kista.tradingcore.trading.application.port.output.TradingErrorReportPort;
 import com.kista.tradingcore.trading.domain.model.TradingBatchJob;
@@ -40,6 +41,7 @@ public class TradingCloseScheduler {
 
     private final TradingExecutionFacade useCase;
     private final StrategyPort strategyPort;        // ACTIVE 전략 목록 조회
+    private final TradingUserProfilePort userProfilePort; // 활성 사용자 id — 전략 조회 필터
     private final SchedulerLockService schedulerLockService;
     private final BatchContextFactory contextFactory;
     private final SchedulerJobRunner jobRunner;
@@ -193,10 +195,12 @@ public class TradingCloseScheduler {
 
     // 마감 배치 대상 = ACTIVE + 정지·보관됐지만 당일 접수 주문이 있는 전략(체결 리포트 전용) — 중복은 ACTIVE 우선
     private List<Strategy> closeBatchStrategies() {
-        List<Strategy> active = strategyPort.findAllActive();
+        // 활성 사용자 id는 root 원본에서 한 번만 구해 두 조회에 같이 쓴다
+        List<UUID> activeUserIds = userProfilePort.findActiveUserIds();
+        List<Strategy> active = strategyPort.findAllActive(activeUserIds);
         Set<UUID> activeIds = active.stream().map(Strategy::id).collect(Collectors.toSet());
         return Stream.concat(active.stream(),
-                        strategyPort.findNotActiveWithReportableOrders(LocalDate.now(clock.withZone(TimeZones.KST))).stream()
+                        strategyPort.findNotActiveWithReportableOrders(LocalDate.now(clock.withZone(TimeZones.KST)), activeUserIds).stream()
                                 .filter(s -> !activeIds.contains(s.id())))
                 .toList();
     }

@@ -57,4 +57,3 @@ com.kista.tradingcore.trading.application.port.output.StrategyVrDetailPort
 com.kista.tradingcore.trading.application.port.output.TradingBatchRunPort
 com.kista.tradingcore.trading.application.port.output.TradingErrorReportPort
 com.kista.tradingcore.trading.application.port.output.TradingPolicySettingsPort
-com.kista.tradingcore.trading.application.port.output.TradingUserProfilePort

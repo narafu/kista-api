@@ -24,17 +24,6 @@ TOKEN=$(curl -fsS -X POST "$API/api/auth/dev-token" | jq -r .accessToken)
 ADMIN_TOKEN=$(curl -fsS -X POST "$API/api/auth/dev-admin-token" | jq -r .accessToken)
 AUTH=(-H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json')
 
-# dev-token이 trading-core 사용자 복제본(trading.user_notify_profile) 동기화 이벤트를 발행한다 — 복제본이 없으면
-# 전략 등록이 404("사용자를 찾을 수 없습니다"). AFTER_COMMIT 리스너가 반영하므로 최대 10초 안에 확인
-DEV_USER=00000000-0000-0000-0000-000000000001
-psql_val() { docker exec "$PG_CONTAINER" psql -Atq -U kista -d "$PG_DB" -c "$1"; }
-for _ in {1..20}; do
-  [[ $(psql_val "SELECT count(*) FROM trading.user_notify_profile WHERE user_id = '$DEV_USER'") == 1 ]] && break
-  sleep 0.5
-done
-[[ $(psql_val "SELECT count(*) FROM trading.user_notify_profile WHERE user_id = '$DEV_USER'") == 1 ]] \
-  || echo "worker 사용자 복제본 미반영 — 전략 등록이 404로 실패할 수 있음(worker 기동·Redis 확인)" >&2
-
 # MOCK 계좌 — 닉네임으로 기존 계좌 재사용
 ACCOUNT=$(curl -fsS "${AUTH[@]}" "$TRADING/api/accounts" \
   | jq -r --arg n "$MOCK_NICKNAME" '[.items[] | select(.broker == "MOCK" and .nickname == $n)][0].id // empty')

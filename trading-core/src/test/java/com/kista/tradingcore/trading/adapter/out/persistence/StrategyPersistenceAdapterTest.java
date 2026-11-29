@@ -14,6 +14,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import com.kista.tradingcore.trading.domain.model.Order;
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 import org.springframework.transaction.annotation.Propagation;
@@ -77,38 +78,37 @@ class StrategyPersistenceAdapterTest extends DataJpaTestBase {
     }
 
     @Test
-    void findAllActive_usesNotifyProfileActiveFlag_notUsersTable() {
-        // 활성 프로필 → 포함 (trading 스키마엔 users 테이블이 없어 users 비의존은 스키마가 보장한다)
+    void findAllActive_filtersByGivenActiveUserIds() {
+        // 활성 사용자 → 포함 (trading 스키마엔 users 테이블이 없어 users 비의존은 스키마가 보장한다)
         Strategy included = saveActiveStrategy(insertAccountOfUser(Boolean.TRUE), StrategyTicker.SOXL);
-        // 프로필 inactive → 제외
+        // 활성 id 목록에 없는 사용자(비활성) → 제외
         saveActiveStrategy(insertAccountOfUser(Boolean.FALSE), StrategyTicker.SOXL);
-        // 프로필 행 자체가 없음 → 제외
-        saveActiveStrategy(insertAccountOfUser(null), StrategyTicker.SOXL);
-        // 활성 프로필이지만 계좌 소프트 삭제 → 제외
+        // 활성 사용자지만 계좌 소프트 삭제 → 제외
         UUID deletedAccountId = insertAccountOfUser(Boolean.TRUE);
         saveActiveStrategy(deletedAccountId, StrategyTicker.SOXL);
         jdbcTemplate.update("UPDATE accounts SET deleted_at = now() WHERE id = ?", deletedAccountId);
-        // 활성 프로필이지만 PAUSED 전략 → 제외
+        // 활성 사용자지만 PAUSED 전략 → 제외
         strategyAdapter.save(new Strategy(null, insertAccountOfUser(Boolean.TRUE), StrategyType.INFINITE,
                 StrategyStatus.PAUSED, StrategyTicker.SOXL, StrategyCycleSeedType.NONE));
         entityManager.flush();
         entityManager.clear();
 
-        assertThat(strategyAdapter.findAllActive()).extracting(Strategy::id).containsExactly(included.id());
+        assertThat(strategyAdapter.findAllActive(activeUserIds)).extracting(Strategy::id).containsExactly(included.id());
+        // 활성 id 목록이 비면 쿼리 없이 빈 목록
+        assertThat(strategyAdapter.findAllActive(List.of())).isEmpty();
     }
 
-    // 계좌 삽입 후 accountId 반환. profileActive=null이면 프로필 행을 만들지 않는다
+    // 계좌 삽입 후 accountId 반환. profileActive가 TRUE일 때만 사용자 id를 activeUserIds에 넣는다(FALSE·null은 비활성 사용자)
+    private final List<UUID> activeUserIds = new ArrayList<>(); // 활성 사용자 id 목록(테스트 인스턴스별)
+
     private UUID insertAccountOfUser(Boolean profileActive) {
         UUID uid = UUID.randomUUID();
         UUID aid = UUID.randomUUID();
         jdbcTemplate.update(
                 "INSERT INTO accounts (id, user_id, nickname, broker, account_no, broker_account_code, app_key, secret_key, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, now(), now())",
                 aid, uid, "계좌", "TOSS", "74420614" + aid, "01", "key", "secret");
-        if (profileActive != null) {
-            jdbcTemplate.update(
-                    "INSERT INTO trading.user_notify_profile (user_id, notification_prefs, is_active, updated_at) VALUES (?, '{}', ?, now())",
-                    uid, profileActive);
-        }
+        // 활성 사용자만 id 목록에 넣는다 — 호출자(스케줄러)가 root 원본에서 구한 활성 id 목록을 흉내
+        if (Boolean.TRUE.equals(profileActive)) activeUserIds.add(uid);
         return aid;
     }
 
@@ -223,7 +223,7 @@ class StrategyPersistenceAdapterTest extends DataJpaTestBase {
     private List<UUID> notActiveIds() {
         entityManager.flush();
         entityManager.clear();
-        return strategyAdapter.findNotActiveWithReportableOrders(TRADE_DATE).stream().map(Strategy::id).toList();
+        return strategyAdapter.findNotActiveWithReportableOrders(TRADE_DATE, activeUserIds).stream().map(Strategy::id).toList();
     }
 
     @Test

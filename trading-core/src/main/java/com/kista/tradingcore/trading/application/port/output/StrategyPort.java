@@ -24,11 +24,11 @@ public interface StrategyPort {
                 () -> new NoSuchElementException("전략을 찾을 수 없습니다."));
     }
 
-    // 사용자 ACTIVE + 전략 ACTIVE 전체 조회 (스케쥴러용)
-    List<Strategy> findAllActive();
+    // 활성 사용자(activeUserIds) 소유의 ACTIVE 전략 전체 조회 (스케쥴러용) — 목록이 비면 쿼리 없이 빈 목록
+    List<Strategy> findAllActive(List<UUID> activeUserIds);
 
     // PAUSED·ARCHIVED 전략 중 tradeDate에 접수된 주문(외부번호 보유·수동 보정 제외)이 있는 전략 — 마감 리포트 전용(보관 직전 접수분 체결이 원장에 남게)
-    List<Strategy> findNotActiveWithReportableOrders(LocalDate tradeDate);
+    List<Strategy> findNotActiveWithReportableOrders(LocalDate tradeDate, List<UUID> activeUserIds);
 
     Strategy save(Strategy strategy);
 

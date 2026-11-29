@@ -43,16 +43,18 @@ class StrategyPersistenceAdapter implements StrategyPort {
     }
 
     @Override
-    public List<Strategy> findAllActive() {
-        // ACTIVE 사용자의 ACTIVE 전략 전체 조회 (스케쥴러용)
-        return jpaRepository.findAllActiveStrategies().stream()
+    public List<Strategy> findAllActive(List<UUID> activeUserIds) {
+        // 활성 사용자의 ACTIVE 전략 전체 조회 (스케쥴러용) — 빈 IN 목록은 SQL로 보내지 않는다
+        if (activeUserIds.isEmpty()) return List.of();
+        return jpaRepository.findAllActiveStrategies(activeUserIds).stream()
                 .map(this::toDomain)
                 .toList();
     }
 
     @Override
-    public List<Strategy> findNotActiveWithReportableOrders(LocalDate tradeDate) {
-        return jpaRepository.findNotActiveWithReportableOrders(tradeDate, Order.UNKNOWN_LEG).stream()
+    public List<Strategy> findNotActiveWithReportableOrders(LocalDate tradeDate, List<UUID> activeUserIds) {
+        if (activeUserIds.isEmpty()) return List.of();
+        return jpaRepository.findNotActiveWithReportableOrders(tradeDate, Order.UNKNOWN_LEG, activeUserIds).stream()
                 .map(this::toDomain)
                 .toList();
     }

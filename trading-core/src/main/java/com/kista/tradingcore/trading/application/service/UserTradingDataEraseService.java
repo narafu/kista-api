@@ -7,7 +7,6 @@ import com.kista.tradingcore.trading.application.port.output.CyclePositionPort;
 import com.kista.tradingcore.trading.application.port.output.StrategyCyclePort;
 import com.kista.tradingcore.trading.application.port.output.StrategyPort;
 import com.kista.tradingcore.trading.application.event.TradingErrorEvent;
-import com.kista.tradingcore.trading.application.port.output.TradingUserProfilePort;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.context.ApplicationEventPublisher;
@@ -32,7 +31,6 @@ public class UserTradingDataEraseService {
     private final StrategyCyclePort strategyCyclePort;
     private final StrategyPort strategyPort;
     private final AccountService accountService;                   // 계좌 목록 + 소프트 삭제·증권사 토큰 삭제 (account 모듈 소유)
-    private final TradingUserProfilePort tradingUserProfilePort;   // user_notify_profile 복제본 tombstone
 
     // 1단계: 계좌마다 전략 PAUSED + 증권사 미체결 취소(HTTP — 트랜잭션 밖). PAUSED가 먼저 기록돼 이후 정리가 실패해도 배치가 새 주문을 내지 않는다.
     // 취소 실패는 삭제를 막지 않고 accountId로 관리자에게 알린다 — 계좌가 soft-delete되면 시스템이 다시 취소할 수 없다.
@@ -54,7 +52,7 @@ public class UserTradingDataEraseService {
         }
     }
 
-    // 2단계: 한 트랜잭션에서 순서대로 정리 — cycle_position → strategy_cycle → strategy → accounts(+broker_tokens) → user_notify_profile tombstone.
+    // 2단계: 한 트랜잭션에서 순서대로 정리 — cycle_position → strategy_cycle → strategy → accounts(+broker_tokens).
     // 소프트 삭제 쿼리가 accounts를 user_id로 조인하므로 계좌는 하위 데이터 정리 뒤에 지운다. 각 단계는 이미 지운 행을 건너뛰어 멱등
     @Transactional(propagation = Propagation.REQUIRES_NEW)
     public void erase(UUID userId) {
@@ -62,6 +60,5 @@ public class UserTradingDataEraseService {
         strategyCyclePort.deleteByUserId(userId);
         strategyPort.deleteByUserId(userId);
         accountService.deleteAllByUserId(userId);
-        tradingUserProfilePort.markDeleted(userId);
     }
 }

@@ -15,6 +15,7 @@ import com.kista.tradingcore.trading.domain.model.TradingUserProfile;
 import com.kista.tradingcore.trading.application.service.TradingExecutionFacade;
 import com.kista.tradingcore.trading.application.port.output.HeartbeatPort;
 import com.kista.tradingcore.trading.application.port.output.StrategyPort;
+import com.kista.tradingcore.trading.application.port.output.TradingUserProfilePort;
 import com.kista.tradingcore.trading.application.port.output.TradingErrorReportPort;
 import com.kista.shared.kernel.TimeZones;
 import com.kista.tradingcore.support.TradingFixtures;
@@ -54,6 +55,7 @@ class TradingCloseSchedulerTest {
 
     @Mock TradingExecutionFacade useCase;
     @Mock StrategyPort strategyPort;
+    @Mock TradingUserProfilePort userProfilePort;
     @Mock SchedulerLockService schedulerLockService;
     @Mock BatchContextFactory contextFactory;
     @Mock ApplicationEventPublisher events;
@@ -71,6 +73,7 @@ class TradingCloseSchedulerTest {
     TradingCloseScheduler scheduler;
 
     private static final UUID USER_ID    = UUID.randomUUID();
+    private static final List<UUID> ACTIVE_USER_IDS = List.of(USER_ID); // 활성 사용자 id — 전략 조회에 그대로 전달돼야 한다
     private static final UUID ACCOUNT_ID = UUID.randomUUID();
     private static final UUID CYCLE_ID   = UUID.randomUUID();
 
@@ -96,7 +99,8 @@ class TradingCloseSchedulerTest {
     void setUp() throws InterruptedException {
         // SchedulerJobRunner는 실제 인스턴스로 생성 — 실행 골격(인터럽트/예외 처리)까지 검증
         SchedulerJobRunner jobRunner = new SchedulerJobRunner(events);
-        scheduler = new TradingCloseScheduler(useCase, strategyPort, schedulerLockService, contextFactory, jobRunner,
+        lenient().when(userProfilePort.findActiveUserIds()).thenReturn(ACTIVE_USER_IDS);
+        scheduler = new TradingCloseScheduler(useCase, strategyPort, userProfilePort, schedulerLockService, contextFactory, jobRunner,
                 heartbeatPort, errorReportPort, clock, calendar, batchRunPort, taskScheduler,
                 new TradingBatchSerialExecutor());
         lenient().when(clock.withZone(TimeZones.KST)).thenReturn(clock);
@@ -150,7 +154,7 @@ class TradingCloseSchedulerTest {
         TradingUserProfile user = mockUser();
         BatchContext context = new BatchContext(strategy, cycle, account, user);
 
-        when(strategyPort.findAllActive()).thenReturn(List.of(strategy));
+        when(strategyPort.findAllActive(ACTIVE_USER_IDS)).thenReturn(List.of(strategy));
         when(contextFactory.buildAll(List.of(strategy))).thenReturn(List.of(context));
 
         fire();
@@ -165,8 +169,8 @@ class TradingCloseSchedulerTest {
         Strategy pausedOnly = new Strategy(UUID.randomUUID(), ACCOUNT_ID, StrategyType.INFINITE,
                 StrategyStatus.PAUSED, StrategyTicker.TQQQ, StrategyCycleSeedType.NONE);
         Strategy pausedDuplicate = active.withStatus(StrategyStatus.PAUSED); // 두 쿼리 사이 정지된 같은 전략
-        when(strategyPort.findAllActive()).thenReturn(List.of(active));
-        when(strategyPort.findNotActiveWithReportableOrders(DATE))
+        when(strategyPort.findAllActive(ACTIVE_USER_IDS)).thenReturn(List.of(active));
+        when(strategyPort.findNotActiveWithReportableOrders(eq(DATE), eq(ACTIVE_USER_IDS)))
                 .thenReturn(List.of(pausedDuplicate, pausedOnly));
         when(contextFactory.buildAll(List.of(active, pausedOnly))).thenReturn(List.of());
 
@@ -177,7 +181,7 @@ class TradingCloseSchedulerTest {
 
     @Test
     void run_noActiveStrategies_callsExecuteBatchWithEmptyList() throws InterruptedException {
-        when(strategyPort.findAllActive()).thenReturn(List.of());
+        when(strategyPort.findAllActive(ACTIVE_USER_IDS)).thenReturn(List.of());
         when(contextFactory.buildAll(List.of())).thenReturn(List.of());
 
         fire();
@@ -191,7 +195,7 @@ class TradingCloseSchedulerTest {
         Strategy strategy = mockStrategy();
         BatchContext context = new BatchContext(strategy, mockStrategyCycle(strategy.id()), mockAccount(), mockUser());
 
-        when(strategyPort.findAllActive()).thenReturn(List.of(strategy));
+        when(strategyPort.findAllActive(ACTIVE_USER_IDS)).thenReturn(List.of(strategy));
         when(contextFactory.buildAll(any())).thenReturn(List.of(context));
         doAnswer(invocation -> {
             Thread.currentThread().interrupt();
@@ -211,7 +215,7 @@ class TradingCloseSchedulerTest {
         BatchContext context = new BatchContext(strategy, mockStrategyCycle(strategy.id()), mockAccount(), mockUser());
         RuntimeException ex = new RuntimeException("Toss API 호출 실패");
 
-        when(strategyPort.findAllActive()).thenReturn(List.of(strategy));
+        when(strategyPort.findAllActive(ACTIVE_USER_IDS)).thenReturn(List.of(strategy));
         when(contextFactory.buildAll(any())).thenReturn(List.of(context));
         doThrow(ex).when(useCase).executeBatchNow(any());
 
@@ -228,7 +232,7 @@ class TradingCloseSchedulerTest {
     @Test
     void runNow_insidePlacementWindow_runsImmediateBatch() throws InterruptedException {
         // DST 2026-10-07(수) 04:40 KST — 장마감 05:00, 접수 마감 04:50 전
-        when(strategyPort.findAllActive()).thenReturn(List.of());
+        when(strategyPort.findAllActive(ACTIVE_USER_IDS)).thenReturn(List.of());
         when(contextFactory.buildAll(any())).thenReturn(List.of());
 
         runNow(ZonedDateTime.of(2026, 10, 7, 4, 40, 0, 0, TimeZones.KST));
@@ -248,7 +252,7 @@ class TradingCloseSchedulerTest {
 
     @Test
     void runNow_windowBoundaries_dstAndNonDst() throws InterruptedException {
-        lenient().when(strategyPort.findAllActive()).thenReturn(List.of());
+        lenient().when(strategyPort.findAllActive(ACTIVE_USER_IDS)).thenReturn(List.of());
         lenient().when(contextFactory.buildAll(any())).thenReturn(List.of());
         // 경계 포함 판정: 시작(04:30) 포함, 접수 마감(장마감-10분) 미포함 — DST 장마감 05:00, 비DST 06:00
         runNow(ZonedDateTime.of(2026, 10, 7, 4, 30, 0, 0, TimeZones.KST));
@@ -281,7 +285,7 @@ class TradingCloseSchedulerTest {
 
     @Test
     void resume_takesOverCloseLock_runsFullBatch() throws InterruptedException {
-        when(strategyPort.findAllActive()).thenReturn(List.of());
+        when(strategyPort.findAllActive(ACTIVE_USER_IDS)).thenReturn(List.of());
         when(contextFactory.buildAll(any())).thenReturn(List.of());
 
         scheduler.resume();
@@ -293,7 +297,7 @@ class TradingCloseSchedulerTest {
 
     @Test
     void resumeReport_takesOverCloseLock_runsReportOnly() throws InterruptedException {
-        when(strategyPort.findAllActive()).thenReturn(List.of());
+        when(strategyPort.findAllActive(ACTIVE_USER_IDS)).thenReturn(List.of());
         when(contextFactory.buildAll(any())).thenReturn(List.of());
         when(batchRunPort.findPhase(any(), eq(DATE))).thenReturn(Optional.of(TradingBatchPhase.PLACED));
 
@@ -348,7 +352,7 @@ class TradingCloseSchedulerTest {
 
     @Test
     void reconcile_deferredReportAfterRetryWindow_runsReportResume() throws InterruptedException {
-        when(strategyPort.findAllActive()).thenReturn(List.of());
+        when(strategyPort.findAllActive(ACTIVE_USER_IDS)).thenReturn(List.of());
         when(contextFactory.buildAll(any())).thenReturn(List.of());
 
         reconcileAt(RETRY_FROM, TradingBatchPhase.PLACED);

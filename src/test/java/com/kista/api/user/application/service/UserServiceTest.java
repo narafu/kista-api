@@ -52,7 +52,6 @@ class UserServiceTest {
     @Mock RefreshTokenPort refreshTokenPort;
     @Mock ApprovalPolicyPort approvalPolicyPort;
     @Mock ObjectProvider<UserService> userServiceProvider;
-    @Mock UserNotifyProfilePublisher userNotifyProfilePublisher;
     @Mock AdminSeedPromoter adminSeedPromoter;
     @Mock FinanceGroupPort financeGroupPort; // 가입 시 개인 그룹 부트스트랩
 
@@ -62,7 +61,7 @@ class UserServiceTest {
     void setUpRuntimeSettings() {
         userService = new UserService(userPort, userCascadeDeleter, eventPublisher, bootstrapProps,
                 kakaoOAuthPort, blacklistPort, refreshTokenPort, approvalPolicyPort, userServiceProvider,
-                userNotifyProfilePublisher, adminSeedPromoter, FixedClockTestConfig.FIXED);
+                adminSeedPromoter, FixedClockTestConfig.FIXED);
         lenient().when(approvalPolicyPort.approvalRequiredForUpdate()).thenReturn(true);
         lenient().when(userServiceProvider.getObject()).thenReturn(userService);
     }
@@ -545,7 +544,6 @@ class UserServiceTest {
         assertThat(result.role()).isEqualTo(UserRole.ADMIN);
         verify(adminSeedPromoter).promote(plainUser);
         verify(userPort, never()).save(any());                      // login()이 직접 저장하지 않는다
-        verifyNoInteractions(userNotifyProfilePublisher);           // 발행도 promoter 안에서만 일어난다
     }
 
     @Test

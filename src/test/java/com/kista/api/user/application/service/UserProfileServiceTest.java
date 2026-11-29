@@ -25,7 +25,6 @@ class UserProfileServiceTest {
 
     @Mock UserPort userPort;
     @Mock TelegramBotInfoPort telegramBotInfoPort;
-    @Mock UserNotifyProfilePublisher userNotifyProfilePublisher;
 
     @InjectMocks UserProfileService userProfileService;
 
@@ -47,7 +46,6 @@ class UserProfileServiceTest {
         verify(userPort).save(argThat(u -> "bot-token".equals(u.telegramBotToken())
                 && "chat-1".equals(u.telegramChatId())
                 && u.notificationChannel() == NotificationChannel.TELEGRAM));
-        verify(userNotifyProfilePublisher).publishStatusChanged(argThat(u -> "bot-token".equals(u.telegramBotToken())));
     }
 
     @Test
@@ -60,7 +58,6 @@ class UserProfileServiceTest {
         userProfileService.removeTelegram(userId);
 
         verify(userPort).save(argThat(u -> u.telegramBotToken() == null && u.telegramChatId() == null));
-        verify(userNotifyProfilePublisher).publishStatusChanged(argThat(u -> u.telegramBotToken() == null));
     }
 
     @Test
@@ -74,7 +71,6 @@ class UserProfileServiceTest {
 
         verify(userPort).save(argThat(u -> u.notificationChannel() == NotificationChannel.FCM));
         // 매매 알림도 채널을 따르므로 kista-trading 복제본에 전달
-        verify(userNotifyProfilePublisher).publishStatusChanged(argThat(u -> u.notificationChannel() == NotificationChannel.FCM));
     }
 
     @Test

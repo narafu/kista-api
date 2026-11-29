@@ -48,6 +48,7 @@ class TradingOpenSchedulerTest {
 
     @Mock TradingExecutionFacade useCase;
     @Mock StrategyPort strategyPort;
+    @Mock TradingUserProfilePort userProfilePort;
     @Mock SchedulerLockService schedulerLockService;
     @Mock BatchContextFactory contextFactory;
     @Mock ApplicationEventPublisher events;
@@ -59,6 +60,7 @@ class TradingOpenSchedulerTest {
     TradingOpenScheduler scheduler;
 
     private static final UUID USER_ID    = UUID.randomUUID();
+    private static final List<UUID> ACTIVE_USER_IDS = List.of(USER_ID); // 활성 사용자 id — 전략 조회에 그대로 전달돼야 한다
     private static final UUID ACCOUNT_ID = UUID.randomUUID();
 
     private TradingAccount mockAccount(UUID accountId) {
@@ -84,7 +86,8 @@ class TradingOpenSchedulerTest {
         // SchedulerJobRunner는 실제 인스턴스로 생성 — 실행 골격(인터럽트/예외 처리)까지 검증
         SchedulerJobRunner jobRunner = new SchedulerJobRunner(events);
         Clock clock = Clock.fixed(Instant.parse("2026-10-05T13:00:00Z"), TimeZones.KST);
-        scheduler = new TradingOpenScheduler(useCase, strategyPort, schedulerLockService,
+        lenient().when(userProfilePort.findActiveUserIds()).thenReturn(ACTIVE_USER_IDS);
+        scheduler = new TradingOpenScheduler(useCase, strategyPort, userProfilePort, schedulerLockService,
                 contextFactory, jobRunner, heartbeatPort, closeScheduler,
                 new TradingBatchSerialExecutor(), clock, calendar, errors);
         lenient().when(calendar.findSession(any())).thenReturn(Optional.of(new MarketSessionTimes(
@@ -129,7 +132,7 @@ class TradingOpenSchedulerTest {
         BatchContext infiniteCtx = new BatchContext(infinite, mockCycle(infinite.id()), account, user);
         BatchContext privacyCtx  = new BatchContext(privacy,  mockCycle(privacy.id()),  account, user);
 
-        when(strategyPort.findAllActive()).thenReturn(List.of(infinite, privacy));
+        when(strategyPort.findAllActive(ACTIVE_USER_IDS)).thenReturn(List.of(infinite, privacy));
         when(contextFactory.buildAll(List.of(infinite, privacy))).thenReturn(List.of(infiniteCtx, privacyCtx));
 
         scheduler.run();
@@ -141,7 +144,7 @@ class TradingOpenSchedulerTest {
 
     @Test
     void run_noActiveStrategies_callsPlaceOpenOrdersWithEmptyList() throws InterruptedException {
-        when(strategyPort.findAllActive()).thenReturn(List.of());
+        when(strategyPort.findAllActive(ACTIVE_USER_IDS)).thenReturn(List.of());
         when(contextFactory.buildAll(List.of())).thenReturn(List.of());
 
         scheduler.run();
@@ -156,7 +159,7 @@ class TradingOpenSchedulerTest {
         Strategy strategy = mockStrategy(ACCOUNT_ID, StrategyType.INFINITE);
         BatchContext context = new BatchContext(strategy, mockCycle(strategy.id()), mockAccount(ACCOUNT_ID), mockUser());
 
-        when(strategyPort.findAllActive()).thenReturn(List.of(strategy));
+        when(strategyPort.findAllActive(ACTIVE_USER_IDS)).thenReturn(List.of(strategy));
         when(contextFactory.buildAll(any())).thenReturn(List.of(context));
         doAnswer(invocation -> {
             Thread.currentThread().interrupt();
@@ -180,7 +183,7 @@ class TradingOpenSchedulerTest {
         BatchContext context = new BatchContext(strategy, mockCycle(strategy.id()), mockAccount(ACCOUNT_ID), mockUser());
         RuntimeException ex = new RuntimeException("Toss API 오류");
 
-        when(strategyPort.findAllActive()).thenReturn(List.of(strategy));
+        when(strategyPort.findAllActive(ACTIVE_USER_IDS)).thenReturn(List.of(strategy));
         when(contextFactory.buildAll(any())).thenReturn(List.of(context));
         doThrow(ex).when(useCase).placeOpenOrders(any());
 
@@ -207,7 +210,7 @@ class TradingOpenSchedulerTest {
 
     @Test
     void resume_takesOverOpenLock_runsOpenBatch() throws InterruptedException {
-        when(strategyPort.findAllActive()).thenReturn(List.of());
+        when(strategyPort.findAllActive(ACTIVE_USER_IDS)).thenReturn(List.of());
         when(contextFactory.buildAll(any())).thenReturn(List.of());
 
         scheduler.resume();

@@ -5,7 +5,6 @@ import com.kista.api.user.adapter.in.web.security.JwtIssuerService;
 import com.kista.api.user.adapter.in.web.security.RefreshTokenCookieHelper;
 import com.kista.api.user.domain.model.User;
 import com.kista.api.user.application.service.TokenService;
-import com.kista.api.user.application.service.UserSettingsService;
 import com.kista.api.user.application.service.UserService;
 import com.kista.api.user.application.port.output.UserPort;
 import io.swagger.v3.oas.annotations.Operation;
@@ -47,7 +46,6 @@ public class DevAuthController {
     private final UserPort                 userPort;          // ADMIN 테스트 유저 직접 저장용
     private final TokenService             tokenService;      // RT 발급
     private final RefreshTokenCookieHelper cookieHelper;      // RT 쿠키 설정
-    private final UserSettingsService      userSettingsService; // trading-core 복제본 재동기화
 
     @Operation(summary = "[DEV] UID로 사용자 승인 — 로컬 프로파일 전용", description = "지정한 userId를 APPROVED 상태로 변경. Telegram 없이 로컬 승인 처리 시 사용.")
     @ApiResponse(responseCode = "200", description = "승인 성공")
@@ -81,14 +79,14 @@ public class DevAuthController {
     public TokenResponse devAdminToken(HttpServletRequest request, HttpServletResponse response) {
         // 고정 ADMIN 테스트 유저 자동 생성 또는 조회 후 role promote
         User admin = userPort.findById(DEV_ADMIN_UUID).orElseGet(() ->
-                // PENDING으로 저장 후 아래 approve()로 ACTIVE 전환 — 복제본 동기화 이벤트 발행 경로
+                // PENDING으로 저장 후 아래 approve()로 ACTIVE 전환
                 userPort.save(new User(DEV_ADMIN_UUID, "0", "dev-admin", null, UserStatus.PENDING, UserRole.ADMIN,
                         null, null, null, null, null, User.DEFAULT_CHANNEL)));
         // 이미 존재하지만 ADMIN이 아닌 경우 idempotent promote
         if (admin.role() != UserRole.ADMIN) {
             admin = userPort.save(admin.withRole(UserRole.ADMIN));
         }
-        activateOrResync(admin);
+        activate(admin);
         return issueTokens(admin.id(), UserRole.ADMIN, request, response);
     }
 
@@ -96,7 +94,7 @@ public class DevAuthController {
                                          HttpServletRequest request, HttpServletResponse response) {
         // 테스트 유저 생성 or 기존 유저 반환 (idempotent)
         User user = userService.register(kakaoId, nickname, userId, null);
-        activateOrResync(user);
+        activate(user);
         return issueTokens(user.id(), user.role(), request, response);
     }
 
@@ -109,10 +107,8 @@ public class DevAuthController {
         return new TokenResponse(at, "bearer", jwtIssuerService.expiresInSeconds());
     }
 
-    // ACTIVE 전환(approve가 복제본 동기화 이벤트 발행) — 이미 ACTIVE면 approve()가 409라 대신 재동기화만 한다.
-    // 로컬은 Redis 초기화·trading 스키마 재생성으로 trading.user_notify_profile이 유실될 수 있는데, 그대로 두면 전략 등록이 404
-    private void activateOrResync(User user) {
+    // ACTIVE 전환 — 이미 ACTIVE면 approve()가 409라 건너뛴다
+    private void activate(User user) {
         if (user.status() != UserStatus.ACTIVE) userService.approve(user.id());
-        else userSettingsService.resyncNotifyProfile(user.id());
     }
 }

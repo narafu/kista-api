@@ -20,7 +20,6 @@ import java.util.UUID;
 public class UserSettingsService {
 
     private final UserSettingsPort userSettingsPort;
-    private final UserNotifyProfilePublisher userNotifyProfilePublisher; // trading-core 캐시 동기화 이벤트 발행
 
     public UserSettings getByUserId(UUID userId) {
         // 저장된 설정이 없으면 기본값 반환 (빈 알림 prefs)
@@ -37,14 +36,6 @@ public class UserSettingsService {
         UserSettings updated = current.withNotificationPrefs(updatedPrefs);
         userSettingsPort.save(updated);
         log.info("[userId={}] 알림 설정 변경: type={}, enabled={}", userId, type, enabled);
-        userNotifyProfilePublisher.publishSettingsChanged(updated);
-    }
-
-    // trading-core 복제본 재동기화: 현재 상태·설정을 변경 없이 재발행
-    @Transactional
-    public void resyncNotifyProfile(UUID userId) {
-        // 저장 없이 이벤트만 — 유실된 trading.user_notify_profile 복제본을 현재 값으로 다시 채운다(upsert라 멱등)
-        userNotifyProfilePublisher.publishSettingsChanged(getByUserId(userId));
     }
 
     // 운영전략 추천 목록

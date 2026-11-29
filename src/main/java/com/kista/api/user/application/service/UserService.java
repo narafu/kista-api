@@ -47,7 +47,6 @@ public class UserService {
     private final RefreshTokenPort refreshTokenPort;        // RT 삭제 (탈퇴/거절 시 전체 세션 종료)
     private final ApprovalPolicyPort approvalPolicyPort; // 승인설정 조회 (admin RuntimeSettingsService가 구현, 포트 역전)
     private final ObjectProvider<UserService> userServiceProvider; // OAuth 이후 트랜잭션 프록시 재진입
-    private final UserNotifyProfilePublisher userNotifyProfilePublisher; // trading-core user_notify_profile 캐시 동기화
     private final AdminSeedPromoter adminSeedPromoter; // ADMIN seed promote 트랜잭션 경계 (login()이 NOT_SUPPORTED라 분리)
     private final Clock clock; // 현재 시각 기준 — 테스트에서 Clock.fixed 주입
 
@@ -92,7 +91,7 @@ public class UserService {
         }
         // ADMIN seed인데 아직 USER이면 idempotent promote (seed 목록 사후 추가 케이스 포함)
         // register()와 같은 이유로 별도 빈 경유 — 이 메서드는 NOT_SUPPORTED라 여기서 직접 저장하면
-        // 복제본 동기화 이벤트가 트랜잭션 밖에서 발행돼 재시도 없이 유실될 수 있다(AdminSeedPromoter 주석 참고)
+        // 이벤트가 트랜잭션 밖에서 발행돼 재시도 없이 유실될 수 있다(AdminSeedPromoter 주석 참고)
         if (bootstrapProps.isAdmin(user.kakaoId()) && user.role() != UserRole.ADMIN) {
             log.info("기존 사용자 ADMIN promote: kakaoId={}", user.kakaoId());
             user = adminSeedPromoter.promote(user);
@@ -125,7 +124,6 @@ public class UserService {
             log.info("[userId={}] 신규 사용자 등록: kakaoId={}", userId, kakaoId);
             // 트랜잭션 커밋 성공 후에만 알림 발송 (race condition 시 롤백된 트랜잭션은 알림 미발송)
             eventPublisher.publishEvent(new NewUserRegisteredEvent(saved.id()));
-            userNotifyProfilePublisher.publishStatusChanged(saved);
             return saved;
         });
     }
@@ -137,7 +135,6 @@ public class UserService {
         log.info("[userId={}] 사용자 승인", userId);
         // 커밋 성공 후 알림 + SSE — 롤백 시 알림 미발송
         eventPublisher.publishEvent(new UserApprovedEvent(updated.id()));
-        userNotifyProfilePublisher.publishStatusChanged(updated);
     }
 
     // reason은 optional (blank -> null 정규화는 구현체 책임)
@@ -151,7 +148,6 @@ public class UserService {
         log.info("[userId={}] 사용자 거절", userId);
         // 커밋 성공 후 알림 + SSE — 롤백 시 알림 미발송
         eventPublisher.publishEvent(new UserRejectedEvent(updated.id()));
-        userNotifyProfilePublisher.publishStatusChanged(updated);
         blacklistPort.add(userId, REJECT_BLACKLIST_TTL); // 거절 즉시 AT 차단
         refreshTokenPort.deleteAllByUserId(userId); // RT 전체 삭제 (거절된 사용자 세션 종료)
     }
@@ -178,7 +174,6 @@ public class UserService {
         } else {
             eventPublisher.publishEvent(new UserApprovedEvent(updated.id()));
         }
-        userNotifyProfilePublisher.publishStatusChanged(updated);
     }
 
     // 역할 저장 + 기존 AT 무효화 (자기 강등·마지막 ADMIN 검증은 호출자 정책)

@@ -36,9 +36,12 @@ class ApiKeyExpiryNotifierTest {
     }
 
     @Test
-    void missingProfileThrowsSoEprRetries() {
+    void missingProfileNotifiesWithChannelLessProfile() {
         when(profilePort.findByUserId(userId)).thenReturn(Optional.empty());
 
-        assertThatThrownBy(() -> notifier.onApiKeyExpiring(event)).isInstanceOf(java.util.NoSuchElementException.class);
+        notifier.onApiKeyExpiring(event);
+
+        // 탈퇴(soft-delete) 사용자 — 예외 대신 채널 없는 프로필로 넘겨 텔레그램을 건너뛴다(EPR 재시도 방지)
+        verify(notificationPort).notifyApiKeyExpiring(new TradingUserProfile(userId, Map.of(), null, null), event);
     }
 }

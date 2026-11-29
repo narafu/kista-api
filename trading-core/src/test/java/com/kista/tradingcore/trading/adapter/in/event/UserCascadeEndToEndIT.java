@@ -1,11 +1,10 @@
 package com.kista.tradingcore.trading.adapter.in.event;
 
-import com.kista.shared.kernel.NotificationChannel;
 import com.kista.shared.kernel.TimeZones;
 import com.kista.shared.kernel.UserDeletedEvent;
-import com.kista.shared.kernel.UserNotifyProfileChangedEvent;
 import com.kista.shared.platform.crypto.AesCryptoService;
 import com.kista.tradingcore.trading.application.port.output.TradingErrorReportPort;
+import com.kista.tradingcore.trading.application.port.output.TradingUserProfilePort;
 import com.kista.tradingcore.trading.application.service.UserTradingDataEraseService;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -27,9 +26,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.ObjectMapper;
 
 import java.math.BigDecimal;
-import java.time.Instant;
 import java.time.LocalDate;
-import java.util.Map;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -38,10 +35,10 @@ import static org.mockito.Mockito.atLeastOnce;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.verify;
 
-// 탈퇴 cascade 실 컨텍스트·실 DB 검증 — 단위 테스트(mock)로는 못 잡는 세 가지를 잠근다.
+// 탈퇴 cascade 실 컨텍스트·실 DB 검증 — 단위 테스트(mock)로는 못 잡는 두 가지를 잠근다.
 // (1) AFTER_COMMIT 리스너의 쓰기가 실제로 커밋되는지(재발행 트랜잭션 합류 유실 회귀),
 // (2) 정리 실패 시 event_publication이 FAILED로 남고 UserEventResubmitScheduler가 재발행·첫 실패 알림하는지(completionAttempts 실측),
-// (3) tombstone이 늦게 도착한 탈퇴 전 프로필 스냅샷을 막는지. 발행은 UserCascadeDeleter와 같은 "트랜잭션 안 publishEvent"로 재현한다
+// 발행은 UserCascadeDeleter와 같은 "트랜잭션 안 publishEvent"로 재현한다
 @Tag("integration")
 @SpringBootTest(properties = "spring.data.redis.url=redis://localhost:6379")
 // 리스너 실패를 주입하는 실 커밋 컨텍스트 — 캐시로 남아 다른 테스트에 재사용되지 않게 폐기한다
@@ -58,6 +55,7 @@ class UserCascadeEndToEndIT {
     @Autowired ObjectMapper objectMapper;
     @MockitoSpyBean UserTradingDataEraseService eraser;          // 정리 실패 주입용
     @MockitoBean TradingErrorReportPort errorReportPort;    // 관리자 텔레그램 대신 호출 검증
+    @MockitoBean TradingUserProfilePort userProfilePort;    // root 구현(api.user)이 trading-core 테스트 컨텍스트에 없어 대체
 
     private final UUID userId = UUID.randomUUID();
     private final UUID accountId = UUID.randomUUID();
@@ -67,7 +65,7 @@ class UserCascadeEndToEndIT {
 
     @BeforeEach
     void setUp() {
-        // 계좌(암호화 컬럼) → 전략 ACTIVE → 버전 → 사이클 → 오늘 PLANNED 주문(증권사 호출 없이 DB 삭제로 취소됨) → 활성 프로필 복제본
+        // 계좌(암호화 컬럼) → 전략 ACTIVE → 버전 → 사이클 → 오늘 PLANNED 주문(증권사 호출 없이 DB 삭제로 취소됨)
         jdbcTemplate.update("INSERT INTO accounts (id, user_id, nickname, broker, account_no, broker_account_code, app_key, secret_key, created_at, updated_at) "
                         + "VALUES (?, ?, ?, 'TOSS', ?, '01', ?, ?, now(), now())",
                 accountId, userId, "탈퇴IT", crypto.encrypt("74420614-01"), crypto.encrypt("key"), crypto.encrypt("secret"));
@@ -79,8 +77,6 @@ class UserCascadeEndToEndIT {
         jdbcTemplate.update("INSERT INTO orders (account_id, strategy_cycle_id, trade_date, ticker, order_type, timing, direction, order_leg, price, quantity, status, created_at, updated_at) "
                         + "VALUES (?, ?, ?, 'SOXL', 'LOC', 'AT_CLOSE', 'BUY', 'UNKNOWN', 22.00, 5, 'PLANNED', now(), now())",
                 accountId, cycleId, LocalDate.now(TimeZones.KST));
-        jdbcTemplate.update("INSERT INTO user_notify_profile (user_id, notification_prefs, is_active, updated_at, telegram_bot_token, chat_id) "
-                + "VALUES (?, '{}', true, now() - interval '1 hour', ?, 'chat')", userId, crypto.encrypt("token")); // 컨버터가 엔티티 로드 시 복호화하므로 실제 암호문이어야 한다
     }
 
     @AfterEach
@@ -90,7 +86,6 @@ class UserCascadeEndToEndIT {
         jdbcTemplate.update("DELETE FROM strategy_version WHERE id = ?", versionId);
         jdbcTemplate.update("DELETE FROM strategy WHERE id = ?", strategyId);
         jdbcTemplate.update("DELETE FROM accounts WHERE id = ?", accountId);
-        jdbcTemplate.update("DELETE FROM user_notify_profile WHERE user_id = ?", userId);
         jdbcTemplate.update("DELETE FROM event_publication WHERE serialized_event LIKE ?", "%" + userId + "%");
     }
 
@@ -108,16 +103,8 @@ class UserCascadeEndToEndIT {
         assertThat(jdbcTemplate.queryForObject("SELECT deleted_at IS NOT NULL FROM strategy WHERE id = ?", Boolean.class, strategyId)).isTrue();
         assertThat(jdbcTemplate.queryForObject("SELECT deleted_at IS NOT NULL FROM strategy_cycle WHERE id = ?", Boolean.class, cycleId)).isTrue();
         assertThat(jdbcTemplate.queryForObject("SELECT deleted_at IS NOT NULL FROM accounts WHERE id = ?", Boolean.class, accountId)).isTrue();
-        Map<String, Object> profile = jdbcTemplate.queryForMap("SELECT is_active, telegram_bot_token, chat_id FROM user_notify_profile WHERE user_id = ?", userId);
-        assertThat(profile.get("is_active")).isEqualTo(false);
-        assertThat(profile.get("telegram_bot_token")).isNull();
-        assertThat(profile.get("chat_id")).isNull();
         assertThat(cascadePublicationCount()).isZero(); // completion-mode: delete — 완료되면 행이 삭제된다
 
-        // 탈퇴 전에 만들어진 프로필 스냅샷이 늦게 도착해도 tombstone을 되살리지 않는다
-        republishInTransaction(new UserNotifyProfileChangedEvent(userId, Map.of(), true, "token", "chat",
-                NotificationChannel.ALL, Instant.now().minusSeconds(60)));
-        assertThat(jdbcTemplate.queryForObject("SELECT is_active FROM user_notify_profile WHERE user_id = ?", Boolean.class, userId)).isFalse();
     }
 
     // 계좌가 0개인 사용자(코인 계좌가 완전 삭제된 사용자 포함)의 탈퇴도 취소·정리가 0행으로 끝나고 publication이 완료된다
@@ -131,8 +118,7 @@ class UserCascadeEndToEndIT {
                     Long.class, "%" + noAccountUser + "%", "%UserCascadeListener%")).isZero(); // completion-mode: delete — 실패면 FAILED 행이 남는다
             assertThat(jdbcTemplate.queryForObject("SELECT deleted_at IS NULL FROM accounts WHERE id = ?", Boolean.class, accountId)).isTrue(); // 다른 사용자 계좌는 그대로
         } finally {
-            jdbcTemplate.update("DELETE FROM user_notify_profile WHERE user_id = ?", noAccountUser);
-            jdbcTemplate.update("DELETE FROM event_publication WHERE serialized_event LIKE ?", "%" + noAccountUser + "%");
+                jdbcTemplate.update("DELETE FROM event_publication WHERE serialized_event LIKE ?", "%" + noAccountUser + "%");
         }
     }
 
@@ -153,18 +139,6 @@ class UserCascadeEndToEndIT {
         verify(errorReportPort, atLeastOnce()).reportError(any());
         assertThat(jdbcTemplate.queryForObject("SELECT deleted_at IS NOT NULL FROM accounts WHERE id = ?", Boolean.class, accountId)).isTrue();
         assertThat(cascadePublicationCount()).isZero(); // completion-mode: delete — 완료되면 행이 삭제된다
-    }
-
-    // 프로필 동기화 쓰기 경로(UserNotifyProfileSyncListener → TradingUserProfilePort.applyChange)가 실 컨텍스트에서 커밋되는지
-    @Test
-    void 새_프로필_스냅샷이_복제본에_커밋된다() {
-        republishInTransaction(new UserNotifyProfileChangedEvent(userId, Map.of(), false, null, "chat2",
-                NotificationChannel.FCM, Instant.now()));
-
-        Map<String, Object> profile = jdbcTemplate.queryForMap("SELECT is_active, chat_id, notification_channel FROM user_notify_profile WHERE user_id = ?", userId);
-        assertThat(profile.get("is_active")).isEqualTo(false);
-        assertThat(profile.get("chat_id")).isEqualTo("chat2");
-        assertThat(profile.get("notification_channel")).isEqualTo("FCM");
     }
 
     // 구버전 trading-core가 새 필드(occurredAt 등)가 실린 payload를 받아도 앱 ObjectMapper는 모르는 필드를 무시한다

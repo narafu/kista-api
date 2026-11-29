@@ -56,7 +56,7 @@ class StrategyCreationService {
 
     private final StrategyPort strategyPort;
     private final AccountPort accountPort;
-    private final TradingUserProfilePort tradingUserProfilePort; // 사용자 복제본 존재 확인용
+    private final TradingUserProfilePort tradingUserProfilePort; // 사용자 존재 확인용(root 원본 조회)
     private final MarketDataClient marketData; // 전일종가 공용 시세
     private final StrategyCreationPolicyPort strategyCreationPolicyPort;
     private final StrategyCreationResolvers creationResolvers;
@@ -163,7 +163,7 @@ class StrategyCreationService {
 
         // 종목 중복 검증 (잔고 초과는 차단하지 않는다 — 시드 미리보기의 가용 예수금 경고로 안내)
         validateUniqueTicker(accountId, resolvedTicker);
-        // 사용자 복제본이 없으면 배치가 이 전략을 돌릴 수 없다 — 등록 단계에서 거부
+        // 사용자가 없거나 탈퇴(soft-delete)했으면 배치가 이 전략을 돌릴 수 없다 — 등록 단계에서 거부
         tradingUserProfilePort.findByUserId(userId)
                 .orElseThrow(() -> new NoSuchElementException("사용자를 찾을 수 없습니다: " + userId));
         // 예수금 — 생략(null)은 0으로 여기서 한 번만 정규화, 전 전략 공통으로 음수 거부·계좌 통화 자릿수 검증

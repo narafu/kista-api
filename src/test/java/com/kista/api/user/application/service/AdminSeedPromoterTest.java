@@ -28,14 +28,13 @@ import static org.mockito.Mockito.when;
 class AdminSeedPromoterTest {
 
     @Mock UserPort userPort;
-    @Mock UserNotifyProfilePublisher userNotifyProfilePublisher;
     @Mock ApplicationEventPublisher eventPublisher;
 
     @InjectMocks AdminSeedPromoter promoter;
 
     @Test
-    @DisplayName("ACTIVE+ADMIN으로 저장하고 저장된 값으로 복제본 동기화를 발행한다")
-    void promote_savesActiveAdminAndPublishesSyncedValue() {
+    @DisplayName("ACTIVE+ADMIN으로 저장하고 승격 이벤트를 발행한다")
+    void promote_savesActiveAdminAndPublishesEvent() {
         UUID userId = UUID.randomUUID();
         User plain = DomainFixtures.userWithStatus(userId, UserStatus.PENDING, (Instant) null);
         when(userPort.save(any(User.class))).thenAnswer(inv -> inv.getArgument(0));
@@ -45,10 +44,6 @@ class AdminSeedPromoterTest {
         assertThat(result.status()).isEqualTo(UserStatus.ACTIVE);
         assertThat(result.role()).isEqualTo(UserRole.ADMIN);
 
-        // 발행은 저장 전 원본이 아니라 저장 결과(ACTIVE)여야 한다 — 아니면 복제본이 is_active=false로 굳는다
-        ArgumentCaptor<User> captor = ArgumentCaptor.forClass(User.class);
-        verify(userNotifyProfilePublisher).publishStatusChanged(captor.capture());
-        assertThat(captor.getValue().status()).isEqualTo(UserStatus.ACTIVE);
         // 감사 로그용 승격 이벤트 발행
         verify(eventPublisher).publishEvent(new UserSeedPromotedEvent(userId));
     }

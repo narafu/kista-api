@@ -391,14 +391,6 @@ flows:
         cond: 처음 로그인하는 사용자
         state: "users → PENDING 또는 ACTIVE"
 
-      - id: replicate
-        lane: web
-        to: [worker]
-        title: 매매 엔진에 프로필 복제
-        desc: 상태(활성 여부)와 알림 설정 스냅샷 이벤트를 커밋 뒤 매매 엔진 리스너가 받아 user_notify_profile 복제본을 갱신한다. 승인·반려·재신청 때도 같은 경로로 다시 보낸다.
-        code: [UserNotifyProfilePublisher#publishStatusChanged, UserNotifyProfileSyncListener#onProfileChanged, TradingUserProfilePort#applyChange]
-        state: "user_notify_profile upsert (is_active)"
-
       - id: admin-alert
         lane: web
         to: [telegram]
@@ -582,13 +574,13 @@ flows:
         desc: >-
           리스너가 먼저 계좌마다 전략을 PAUSED로 기록하고 증권사 미체결 주문을 취소한다(트랜잭션 밖, 실패는 관리자 알림 후 계속).
           이어 한 트랜잭션에서 순서대로 정리한다 — cycle_position → strategy_cycle → strategy 소프트 삭제, 계좌의 증권사 토큰 삭제 후 계좌 소프트 삭제,
-          마지막으로 알림 프로필 복제본을 비활성 tombstone으로 바꾼다(늦게 도착한 프로필 스냅샷이 행을 되살리지 않게). 주문(orders)은 보존한다.
+          주문(orders)은 보존한다.
         code: [TradingUserCascadeListener#onUserDeleted, AccountOpenOrderCancelPort#cancelOpenOrders,
-               UserTradingDataEraseService#erase, AccountService#deleteAllByUserId, AccountTokenEvictionPort#evict, TradingUserProfilePort#markDeleted]
+               UserTradingDataEraseService#erase, AccountService#deleteAllByUserId, AccountTokenEvictionPort#evict]
         fail: >-
           정리 중 실패하면 트랜잭션 전체가 롤백되고(전략은 이미 PAUSED) public.event_publication이 FAILED로 남아
           worker가 10분마다 재발행한다(처음 발견 회차에 관리자 알림, 각 단계는 이미 지운 행을 건너뛰어 멱등).
-        state: "strategy PAUSED · cycle_position·strategy_cycle·strategy·accounts deleted_at 설정 · broker_tokens·Toss Redis 토큰 삭제 · user_notify_profile 비활성 tombstone"
+        state: "strategy PAUSED · cycle_position·strategy_cycle·strategy·accounts deleted_at 설정 · broker_tokens·Toss Redis 토큰 삭제"
 
   fida-receive:
     title: FIDA 기준표 수신
@@ -1093,20 +1085,6 @@ flows:
         code: [SettingsController#updateNotificationPref, UserSettingsService#updateNotificationPref]
         state: "user_notification_prefs → 종류별 enabled"
         fail: 알 수 없는 종류면 400.
-
-      - id: replicate
-        lane: web
-        to: [worker]
-        title: 매매 엔진에 알림 정보 복제
-        desc: >-
-          텔레그램 연결·해제, 알림 채널·알림 종류 변경은 커밋 뒤 사용자 알림 프로필 스냅샷(활성 여부·알림 종류·알림 채널·텔레그램 토큰·chat ID)
-          이벤트를 발행한다. 매매 엔진 리스너가 받아 trading.user_notify_profile 복제본을 덮어쓴다(토큰은 다시 암호화).
-          매매 엔진은 이 복제본만 보고 텔레그램을 직접 보낸다.
-        code: [UserNotifyProfilePublisher#publishStatusChanged, UserNotifyProfilePublisher#publishSettingsChanged, UserNotifyProfileSyncListener#onProfileChanged, TradingUserProfilePort#applyChange]
-        cond: 텔레그램 연결·해제, 알림 채널, 알림 종류 설정이 바뀐 때(닉네임 변경은 제외)
-        state: "trading.user_notify_profile upsert (알림 종류·알림 채널·텔레그램 토큰·chatId)"
-        fail: >-
-          반영이 실패하면 event_publication이 FAILED로 남아 worker가 10분마다 재발행한다(처음 발견 회차에 관리자 알림). 스냅샷마다 생성 시각(occurredAt)을 실어 복제본보다 옛 스냅샷은 건너뛰므로 재시도가 새 값을 덮지 않는다.
 
       - id: deliver
         lane: worker

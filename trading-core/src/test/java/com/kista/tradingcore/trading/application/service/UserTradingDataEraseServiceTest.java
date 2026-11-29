@@ -7,7 +7,6 @@ import com.kista.tradingcore.trading.application.port.output.CyclePositionPort;
 import com.kista.tradingcore.trading.application.port.output.StrategyCyclePort;
 import com.kista.tradingcore.trading.application.port.output.StrategyPort;
 import com.kista.tradingcore.trading.application.event.TradingErrorEvent;
-import com.kista.tradingcore.trading.application.port.output.TradingUserProfilePort;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.springframework.context.ApplicationEventPublisher;
@@ -38,7 +37,6 @@ class UserTradingDataEraseServiceTest {
     @Mock StrategyCyclePort strategyCyclePort;
     @Mock StrategyPort strategyPort;
     @Mock AccountService accountService;
-    @Mock TradingUserProfilePort tradingUserProfilePort;
 
     @InjectMocks UserTradingDataEraseService eraser;
 
@@ -48,13 +46,12 @@ class UserTradingDataEraseServiceTest {
     void erase_cleansUpInDependencyOrder() {
         eraser.erase(userId);
 
-        // 소프트 삭제 쿼리가 accounts를 조인하므로 계좌는 하위 데이터 뒤에, 복제본 tombstone은 마지막
-        InOrder inOrder = inOrder(cyclePositionPort, strategyCyclePort, strategyPort, accountService, tradingUserProfilePort);
+        // 소프트 삭제 쿼리가 accounts를 조인하므로 계좌는 하위 데이터 뒤에
+        InOrder inOrder = inOrder(cyclePositionPort, strategyCyclePort, strategyPort, accountService);
         inOrder.verify(cyclePositionPort).deleteByUserId(userId);
         inOrder.verify(strategyCyclePort).deleteByUserId(userId);
         inOrder.verify(strategyPort).deleteByUserId(userId);
         inOrder.verify(accountService).deleteAllByUserId(userId);
-        inOrder.verify(tradingUserProfilePort).markDeleted(userId);
     }
 
     @Test

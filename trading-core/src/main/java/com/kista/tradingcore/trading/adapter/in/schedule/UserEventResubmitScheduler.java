@@ -1,7 +1,6 @@
 package com.kista.tradingcore.trading.adapter.in.schedule;
 
 import com.kista.shared.kernel.UserDeletedEvent;
-import com.kista.shared.kernel.UserNotifyProfileChangedEvent;
 import com.kista.tradingcore.account.application.event.AccountDeletedEvent;
 import com.kista.tradingcore.trading.application.port.output.TradingErrorReportPort;
 import lombok.RequiredArgsConstructor;
@@ -16,7 +15,7 @@ import org.springframework.stereotype.Component;
 import java.time.Duration;
 import java.util.concurrent.TimeUnit;
 
-// 사용자 이벤트 리스너(TradingUserCascadeListener·UserNotifyProfileSyncListener·root finance cascade·FCM 정리·탈퇴 알림)와
+// 사용자 이벤트 리스너(TradingUserCascadeListener·root finance cascade·FCM 정리·탈퇴 알림)와
 // 계좌 삭제 cascade 리스너(AccountCascadeListener)가 실패해 FAILED로 남은 event_publication을 주기적으로 재발행한다 —
 // Modulith 기본 재발행은 재기동 시 1회뿐이라 이 잡이 유일한 재기동 전 재시도 경로다(각 리스너는 멱등).
 // 처음 실패를 발견한 회차에만 관리자에게 알린다(completionAttempts는 재발행마다 1씩 늘고 첫 실패 시 1).
@@ -44,8 +43,7 @@ class UserEventResubmitScheduler {
     // 재발행 대상 판정 — 사용자 동기화·계좌 삭제 cascade(AccountCascadeListener, soft-delete가 deleted_at IS NULL 조건이라 멱등) 이벤트면 true, 첫 실패 발견 회차면 관리자 알림도 보낸다
     boolean isCascadeOrSyncEventAndAlertOnFirstFailure(EventPublication publication) {
         Object event = publication.getEvent();
-        if (!(event instanceof UserDeletedEvent || event instanceof UserNotifyProfileChangedEvent
-                || event instanceof AccountDeletedEvent)) {
+        if (!(event instanceof UserDeletedEvent || event instanceof AccountDeletedEvent)) {
             return false;
         }
         if (publication.getCompletionAttempts() <= 1) {

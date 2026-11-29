@@ -7,6 +7,7 @@ import com.kista.tradingcore.marketcalendar.application.port.output.MarketCalend
 import com.kista.tradingcore.trading.application.service.TradingExecutionFacade;
 import com.kista.tradingcore.trading.application.port.output.HeartbeatPort;
 import com.kista.tradingcore.trading.application.port.output.StrategyPort;
+import com.kista.tradingcore.trading.application.port.output.TradingUserProfilePort;
 import com.kista.tradingcore.trading.application.port.output.TradingErrorReportPort;
 import com.kista.tradingcore.trading.domain.model.TradingBatchJob;
 import lombok.RequiredArgsConstructor;
@@ -33,6 +34,7 @@ public class TradingOpenScheduler {
 
     private final TradingExecutionFacade useCase;
     private final StrategyPort strategyPort;
+    private final TradingUserProfilePort userProfilePort; // 활성 사용자 id — 전략 조회 필터
     private final SchedulerLockService schedulerLockService;
     private final BatchContextFactory contextFactory;
     private final SchedulerJobRunner jobRunner;
@@ -57,7 +59,7 @@ public class TradingOpenScheduler {
     public void runNow() throws InterruptedException {
         serialExecutor.run(() -> schedulerLockService.tryRun(TradingBatchJob.OPEN.lockName(), LOCK_TTL, () ->
                 jobRunner.run("장 개시 스케쥴러 수동",
-                        () -> contextFactory.buildAll(strategyPort.findAllActive()),
+                        () -> contextFactory.buildAll(strategyPort.findAllActive(userProfilePort.findActiveUserIds())),
                         useCase::placeOpenOrdersNow)));
     }
 
@@ -73,7 +75,7 @@ public class TradingOpenScheduler {
     private void runLocked(LocalDate tradeDate) throws InterruptedException {
         // PRIVACY 기준표 장전 점검은 TradingService가 계획 직전에 공용 가드(PrivacyBaseGuard)로 수행한다
         boolean completed = jobRunner.run("장 개시 스케쥴러",
-                () -> contextFactory.buildAll(strategyPort.findAllActive()),
+                () -> contextFactory.buildAll(strategyPort.findAllActive(userProfilePort.findActiveUserIds())),
                 contexts -> {
                     if (!canRun(tradeDate)) throw new IllegalStateException("개장 배치 거래일 또는 시각 경과: " + tradeDate);
                     useCase.placeOpenOrders(contexts);

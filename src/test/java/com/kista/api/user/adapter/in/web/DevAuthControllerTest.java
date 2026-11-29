@@ -4,7 +4,6 @@ import com.kista.api.user.adapter.in.web.security.*;
 import com.kista.shared.platform.security.*;
 import com.kista.api.user.domain.model.User;
 import com.kista.api.user.application.service.TokenService;
-import com.kista.api.user.application.service.UserSettingsService;
 import com.kista.api.user.application.service.UserService;
 import com.kista.api.user.application.port.output.UserPort;
 import com.kista.api.support.DomainFixtures;
@@ -58,7 +57,6 @@ class DevAuthControllerTest {
     @MockitoBean UserPort userPort;
     @MockitoBean TokenService tokenService;                // RT 발급
     @MockitoBean RefreshTokenCookieHelper cookieHelper;    // RT 쿠키 설정
-    @MockitoBean UserSettingsService userSettingsService;  // 복제본 재동기화
 
     private static final UUID DEV_USER_ID  = UUID.fromString("00000000-0000-0000-0000-000000000001");
     private static final UUID DEV_ADMIN_ID = UUID.fromString("00000000-0000-0000-0000-000000000002");
@@ -97,13 +95,12 @@ class DevAuthControllerTest {
                         .with(csrf()))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.accessToken").value("tok"));
-        // 이미 ACTIVE — approve 대신 복제본 재동기화
+        // 이미 ACTIVE — approve 호출 없음
         verify(userService, never()).approve(any());
-        verify(userSettingsService).resyncNotifyProfile(DEV_USER_ID);
     }
 
     @Test
-    void devToken_신규_유저는_approve로_활성화하고_재동기화하지_않는다() throws Exception {
+    void devToken_신규_유저는_approve로_활성화한다() throws Exception {
         when(userService.register(any(), any(), any(), any()))
                 .thenReturn(DomainFixtures.userWithStatus(DEV_USER_ID, UserStatus.PENDING, UserRole.USER));
         when(jwtIssuerService.issue(any(), any())).thenReturn("tok");
@@ -112,7 +109,6 @@ class DevAuthControllerTest {
                         .with(csrf()))
                 .andExpect(status().isOk());
         verify(userService).approve(DEV_USER_ID);
-        verify(userSettingsService, never()).resyncNotifyProfile(any());
     }
 
     @Test
@@ -141,6 +137,5 @@ class DevAuthControllerTest {
                         .with(csrf()))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.accessToken").value("admin-tok"));
-        verify(userSettingsService).resyncNotifyProfile(DEV_ADMIN_ID);
     }
 }

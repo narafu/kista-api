@@ -41,29 +41,28 @@ interface StrategyJpaRepository extends JpaRepository<StrategyEntity, UUID> {
     List<StrategyEntity> findAllByAccountIdAndTicker(UUID accountId, StrategyTicker ticker);
 
     // ACTIVE 사용자의 ACTIVE 전략 전체 조회 (스케쥴러용) — 소프트 삭제 행 명시적 제외
-    // 사용자 활성 여부는 trading 소유 복제본(user_notify_profile.is_active)만 본다 — root 소유 users 비의존
+    // 사용자 활성 여부는 호출자가 root 원본에서 구한 활성 id 목록(a.user_id IN)으로 거른다 — root 소유 users 비의존
     @Query(value = """
             SELECT s.* FROM trading.strategy s
             JOIN trading.accounts a ON s.account_id = a.id
-            JOIN trading.user_notify_profile p ON p.user_id = a.user_id
-            WHERE p.is_active AND s.status = 'ACTIVE'
+            WHERE a.user_id IN (:activeUserIds) AND s.status = 'ACTIVE'
               AND s.deleted_at IS NULL AND a.deleted_at IS NULL
             """, nativeQuery = true)
-    List<StrategyEntity> findAllActiveStrategies();
+    List<StrategyEntity> findAllActiveStrategies(@Param("activeUserIds") List<UUID> activeUserIds);
 
     // 정지·보관 전략 중 진행 중 사이클(end_date null)에 당일 접수 주문(상태 무관)이 있는 전략 — 마감 배치가 체결을 원장에 반영하는 리포트 전용
     @Query(value = """
             SELECT s.* FROM trading.strategy s
             JOIN trading.accounts a ON s.account_id = a.id
-            JOIN trading.user_notify_profile p ON p.user_id = a.user_id
-            WHERE p.is_active AND s.status IN ('PAUSED', 'ARCHIVED')
+            WHERE a.user_id IN (:activeUserIds) AND s.status IN ('PAUSED', 'ARCHIVED')
               AND s.deleted_at IS NULL AND a.deleted_at IS NULL
               AND EXISTS (SELECT 1 FROM trading.orders o JOIN trading.strategy_cycle sc ON o.strategy_cycle_id = sc.id
                           WHERE sc.strategy_id = s.id AND sc.deleted_at IS NULL AND sc.end_date IS NULL
                             AND o.trade_date = :tradeDate AND o.external_order_id IS NOT NULL
                             AND o.order_leg <> :unknownLeg)
             """, nativeQuery = true)
-    List<StrategyEntity> findNotActiveWithReportableOrders(@Param("tradeDate") LocalDate tradeDate, @Param("unknownLeg") String unknownLeg);
+    List<StrategyEntity> findNotActiveWithReportableOrders(@Param("tradeDate") LocalDate tradeDate, @Param("unknownLeg") String unknownLeg,
+                                                               @Param("activeUserIds") List<UUID> activeUserIds);
 
     // 보관(ARCHIVED)은 한 방향 — 오래된 스냅샷 저장이 보관을 덮어쓰지 않도록 조건부 갱신(벌크 UPDATE는 감사 필드를 안 채우므로 updatedAt 직접 설정)
     @Modifying

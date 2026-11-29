@@ -44,9 +44,9 @@ class CycleEndedNotifierTest {
                 StrategyType.PRIVACY, StrategyTicker.SOXL, StrategyCycleSeedType.NONE);
     }
 
-    // TradingUserProfiles.requireProfile 추출 후에도 profile 미존재 시 예외 트리거 조건이 그대로인지 검증
+    // profile 미존재(탈퇴 soft-delete) 시 예외 없이 채널 없는 프로필로 넘기는지 검증
     @Test
-    void onCycleEnded_throwsWhenProfileMissing() {
+    void onCycleEnded_usesChannelLessProfileWhenProfileMissing() {
         CycleEndedNotifier notifier = new CycleEndedNotifier(userNotificationPort, userProfilePort);
         UUID userId = UUID.randomUUID();
         UUID accountId = UUID.randomUUID();
@@ -54,9 +54,9 @@ class CycleEndedNotifierTest {
         CycleEndedEvent event = new CycleEndedEvent(userId, accountId, "테스트계좌",
                 StrategyType.PRIVACY, StrategyTicker.SOXL, StrategyCycleSeedType.NONE);
 
-        assertThatThrownBy(() -> notifier.onCycleEnded(event))
-                .isInstanceOf(NoSuchElementException.class)
-                .hasMessage("user_notify_profile 없음: " + userId);
-        verifyNoInteractions(userNotificationPort);
+        notifier.onCycleEnded(event);
+
+        verify(userNotificationPort).notifyCycleCompleted(new TradingUserProfile(userId, Map.of(), null, null), "테스트계좌",
+                StrategyType.PRIVACY, StrategyTicker.SOXL, StrategyCycleSeedType.NONE);
     }
 }

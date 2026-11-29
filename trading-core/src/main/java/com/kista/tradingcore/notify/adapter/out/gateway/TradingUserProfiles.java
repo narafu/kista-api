@@ -3,7 +3,7 @@ package com.kista.tradingcore.notify.adapter.out.gateway;
 import com.kista.tradingcore.trading.application.port.output.TradingUserProfilePort;
 import com.kista.tradingcore.trading.domain.model.TradingUserProfile;
 
-import java.util.NoSuchElementException;
+import java.util.Map;
 import java.util.UUID;
 
 // 매매 알림 4종(CycleEndedNotifier/CycleLifecycleNotifier/TradingReportNotifier/TradingAlertNotifier)의
@@ -14,9 +14,9 @@ final class TradingUserProfiles {
     private TradingUserProfiles() {
     }
 
-    // ID → TradingUserProfile 재조회 (EPR 역직렬화 대응) — root UserPort.findByIdOrThrow 대체
+    // ID → TradingUserProfile 재조회 (EPR 역직렬화 대응) — 탈퇴(soft-delete) 사용자는 채널 없는 프로필(텔레그램 미발송)로 조용히 건너뛴다
     static TradingUserProfile requireProfile(TradingUserProfilePort userProfilePort, UUID userId) {
         return userProfilePort.findByUserId(userId)
-                .orElseThrow(() -> new NoSuchElementException("user_notify_profile 없음: " + userId));
+                .orElseGet(() -> new TradingUserProfile(userId, Map.of(), null, null));
     }
 }
