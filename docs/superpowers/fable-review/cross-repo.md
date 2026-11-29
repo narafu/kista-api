@@ -484,5 +484,7 @@ api `d5ecbc736`(T4, 2026-11-29 02:04Z 배포)·`1acacd448`(T5b, 06:46Z 배포). 
 |---|---|---|
 | `GET /api/stats/housing-benchmark` 응답 `currentExchangeRate`(`HousingBenchmarkCurrentExchangeRate`) | `source` 리터럴 `"TOSS_INVEST"` → `"FRANKFURTER"`. `rateDate`(LocalDate, `YYYY-MM-DD`, ECB 기준일 — 주말·휴일엔 직전 영업일) 추가. `midRate`·`fetchedAt`(응답 시각) 유지. 환율 조회 실패 시 `currentExchangeRate=null`(이전과 같음) | `gen:types` 재생성(`api-types.ts`), 테스트 픽스처 `HousingBenchmarkComparison.test.tsx`·`entities/stats/api/index.test.ts`의 `source:'TOSS_INVEST'` → `'FRANKFURTER'`와 `rateDate` 추가. 화면에 환율을 표시한다면 `rateDate`를 "기준일"로 보여 준다(하루 1회 갱신 참고 환율) |
 
+ui 반영 결과(2026-11-29, ui 세션 회신, ui 커밋 `41b30749` — 미push): ① `openapi.json`·`api-types.ts` 갱신(`source` FRANKFURTER, `rateDate` 추가) — 로컬 api가 T4 이전이라 api 빌드 스펙(spec-root.json)에서 바뀐 스키마 하나만 옮겼고 다른 스키마·경로 차이 없음 확인. ② 픽스처 2개 갱신(`useHousingBenchmarkQuery.test.tsx`는 null이라 그대로). ③ 화면 코드의 `currentExchangeRate`·`midRate` 사용처 0건이라 기준일 표시 대상 없음 — 이번 변경의 화면 영향 없음. 운영 /stats/benchmark 확인은 ui 세션이 사용자 승인 뒤 별도 회신.
+
 UI 세션 요청 문안: "kista-api 14 T4로 벤치마크 비교 응답 `currentExchangeRate.source`가 `FRANKFURTER`로 바뀌고 `rateDate`(기준일)가 추가됐다(cross-repo P절). api 배포 뒤 `gen:types` 재생성, 테스트 픽스처 2파일의 source·rateDate 갱신. 화면에 환율을 보여 주는 곳이 있으면 기준일 표시."
 
