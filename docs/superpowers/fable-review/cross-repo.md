@@ -491,9 +491,9 @@ UI 세션 요청 문안: "kista-api 14 T4로 벤치마크 비교 응답 `current
 
 ## Q. 지침서 10 T4 묶음 ③ — 관리자 목록 규약 전환·T9 가드 (2026-11-29, 로드맵 N5)
 
-봉투·파라미터가 바뀌므로 **ui와 같은 날 배포**한다. api 커밋 `971323582`(미push — ui 커밋 준비 확인 뒤 같은 날 push). 사용자 결정(2026-11-29): ① PRIVACY 차트는 별도 시계열 `/series`(전량형, 최근 5년)로 분리 ② ui의 PRIVACY 'ytd'(종목별 최근 연초 재설정 이후)는 `sinceYearlyReset=true` ③ 드롭다운용 전량은 `userId` 필터와 새 전량형 `/admin/users/{userId}/accounts`로 ④ 관리자 표 열 정렬은 서버 고정(ui 열 정렬 제거).
+봉투·파라미터가 바뀌므로 **ui와 같은 날 배포**한다. api 커밋 `971323582`. **배포 완료(2026-11-29 10:33Z api·ui 같은 시각 push, web·worker `645074c59`·ui `ff6e89c7` healthy).** 사용자 결정(2026-11-29): ① PRIVACY 차트는 별도 시계열 `/series`(전량형, 최근 5년)로 분리 ② ui의 PRIVACY 'ytd'(종목별 최근 연초 재설정 이후)는 `sinceYearlyReset=true` ③ 드롭다운용 전량은 `userId` 필터와 새 전량형 `/admin/users/{userId}/accounts`로 ④ 관리자 표 열 정렬은 서버 고정(ui 열 정렬 제거).
 
-**ui 준비됨(`ff6e89c7`, 2026-11-29, 미push)** — 로컬 api `959af16b7`로 `gen:types`·vitest 1989건·e2e 18건·a11y(관리자 0건)·visual-diff 확인. 표의 "ui가 할 일"을 모두 반영했고, 다른 것: 사용자 드롭다운 후보는 `/admin/users` 첫 페이지(`size=200`), 탈퇴 뒤엔 관리자 캐시 전체를 무효화, 오류 로그 일괄 삭제도 캐시 제거 대신 무효화(받은 행을 다 지우면 남은 페이지에 닿지 못해서). 지운 ui 필터 테스트의 서버 짝은 각 `Admin*ControllerTest`에 있다. api와 ui를 같은 날 함께 push한다.
+**ui 준비됨(`ff6e89c7`, 2026-11-29)** — 로컬 api `959af16b7`로 `gen:types`·vitest 1989건·e2e 18건·a11y(관리자 0건)·visual-diff 확인. 표의 "ui가 할 일"을 모두 반영했고, 다른 것: 사용자 드롭다운 후보는 `/admin/users` 첫 페이지(`size=200`), 탈퇴 뒤엔 관리자 캐시 전체를 무효화, 오류 로그 일괄 삭제도 캐시 제거 대신 무효화(받은 행을 다 지우면 남은 페이지에 닿지 못해서). 지운 ui 필터 테스트의 서버 짝은 각 `Admin*ControllerTest`에 있다.
 
 커서·`size`는 묶음 ②와 같다(불투명 문자열, 기본 50·1~200, 다른 엔드포인트 커서·손상 커서 400, 전체 건수 없음). 날짜 `from`·`to`는 KST 날짜 양끝 포함이고 `from>to`는 400이다. 감사·오류 로그는 이전에 UTC 자정으로 잘랐다(버그) — 이제 KST 자정이다.
 
