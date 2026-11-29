@@ -395,7 +395,7 @@
 - 결정: KST 내일부터 받는다. 메시지는 "API 키 만료일은 내일 이후여야 합니다."(IAE, ErrorCode 변경 없음). ui 날짜 입력 최솟값도 내일로 — `cross-repo.md` S7 후속.
 
 ### Q-37 05 단계 X: 자체 결정 모음 (2026-11-29)
-- 상태: 자체 결정(실행 세션이 기본값으로 정함, 계획 `2026-11-29-05-x-boundary-removal`)
+- 상태: 자체 결정(실행 세션이 기본값으로 정함, 계획 `2026-11-29-05-x-boundary-removal` — 배포 뒤 삭제, 원문은 `02f2c5a98`)
 - 내용·결정:
   - main 직접 진행, 태스크별 리뷰 뒤 컨트롤러가 커밋, 최종 전체 브랜치 리뷰 생략, 전체 스위트는 Task 9에서 1회.
   - worker 이동은 `@EngineEndpoint` 마커(빈은 두 role에 유지) + Caddy `@trading` 정규식. 지침서의 `RoleRoutes`·어댑터 수 10·"benchmark worker"는 현재 코드와 달라 현재 코드로 진행. `@ConditionalOnWorkerRole`은 web OpenAPI 스펙에서 엔드포인트를 지워 쓰지 않았다.
