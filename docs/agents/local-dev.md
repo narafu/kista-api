@@ -21,7 +21,6 @@ E2E_TOKEN=$(curl -s -X POST localhost:8080/api/auth/dev-e2e-token | jq -r .acces
 scripts/dev-seed/seed.sh   # web(8080)·worker(8081) local 기동 상태에서 실행, 재실행 가능
 ```
 - dev 유저(`...0001`)에만 적용: `[시드] 모의계좌`(MOCK) + ACTIVE INFINITE SOXL·VR TQQQ(API 등록), 가계부, TOSS `[시드] 토스 계좌`(MOCK 시드 계좌의 가짜 암호문 복사 — 등록 API는 실연결 검증이라 SQL)·INFINITE SOXL 전략(PAUSED) 일별 포지션(equity-curve — MOCK은 집계 제외)·종결 주문(관리자 주문 관리), MOCK 계좌 INFINITE MAGX·USD(PAUSED, SQL) 사이클 25건(진행 중 2·종료 23 — 사이클 성과 목록 필터·페이징)
-- `dev-token`·`dev-admin-token`·`dev-e2e-token`은 호출마다 trading-core 사용자 복제본(`trading.user_notify_profile`)을 재동기화한다 — 로컬에서 trading 스키마 재생성으로 복제본이 유실되면 전략 등록이 404가 나기 때문이며, 시드는 복제본 반영을 최대 10초 기다린다
 - Toss가 로컬 IP를 허용하지 않으면(로그 `IP address not allowed`) MOCK 전략 API 등록이 422로 실패한다 — SQL 시드(MAGX·USD 사이클 포함)는 그대로 적용된다
 - role이 worker·all이면 스케쥴러가 켜져 ACTIVE MOCK 전략이 실제로 돈다(DB 주문만 생성, 실패 시 관리자 텔레그램 알림)
 - 로컬 `application-local.yml`의 `telegram.bot-token`은 운영과 다른 테스트 봇 토큰을 쓸 것 — 운영 봇이면 로컬 알림이 운영 관리자 chat에 섞인다
@@ -32,7 +31,7 @@ scripts/dev-seed/seed.sh   # web(8080)·worker(8081) local 기동 상태에서 �
 
 
 ### 로컬 web + worker 2프로세스 부팅
-한 앱(`app.jar`)을 `KISTA_ROLE`만 달리해 **각자 다른 포트로 동시에** 띄워 web→worker 내부 API 크로스콜(`RoleRoutingGuard`·`X-Internal-Token`)을 검증할 때 사용. 매매·스케쥴러만 보면 `KISTA_ROLE=all` 한 프로세스로 충분하다. 비밀값은 `application-local.yml`(.gitignored)이 공급하므로 환경변수는 배선용만 준다:
+한 앱(`app.jar`)을 `KISTA_ROLE`만 달리해 **각자 다른 포트로 동시에** 띄워 role별 라우팅(`RoleRoutingGuard` — web의 엔진 경로는 503 `WRONG_ROLE`, worker는 200)을 검증할 때 사용. web→worker 내부 HTTP는 없다(root는 trading-core 빈을 직접 호출). 매매·스케쥴러만 보면 `KISTA_ROLE=all` 한 프로세스로 충분하다. 비밀값은 `application-local.yml`(.gitignored)이 공급하므로 환경변수는 배선용만 준다:
 ```bash
 ./gradlew bootJar                       # build/libs/app.jar (trading-core 포함)
 docker compose up -d postgres redis
@@ -40,13 +39,12 @@ docker compose up -d postgres redis
 # 빌드 타깃이 Java 25라 기본 java가 21 이하면 UnsupportedClassVersionError — Java 25 JDK의 java로 실행
 J=/path/to/jdk-25/bin/java
 
-# worker (8081) — 매매·스케쥴러. 자기 자신을 호출하므로 INTERNAL_API_BASE_URL 불필요
+# worker (8081) — 매매·스케쥴러·엔진 경로(`@EngineEndpoint`·trading-core 컨트롤러)
 KISTA_ROLE=worker SERVER_PORT=8081 SPRING_PROFILES_ACTIVE=local nohup $J -jar build/libs/app.jar > logs/local-worker-stdout.log 2>&1 &
 
-# web (8080) — INTERNAL_API_BASE_URL이 worker(8081)를 가리킴(기본값은 8080 자기 자신)
-KISTA_ROLE=web INTERNAL_API_BASE_URL=http://localhost:8081 SPRING_PROFILES_ACTIVE=local nohup $J -jar build/libs/app.jar > logs/local-web-stdout.log 2>&1 &
+# web (8080)
+KISTA_ROLE=web SPRING_PROFILES_ACTIVE=local nohup $J -jar build/libs/app.jar > logs/local-web-stdout.log 2>&1 &
 ```
 - `SPRING_PROFILES_ACTIVE=local` 누락 시 `DevAuthController`(`/api/auth/dev-token`)가 비활성화돼 404 — 두 프로세스 모두 필요
-- 같은 `application-local.yml`을 읽으므로 `internal.api.token`이 자동으로 같다. `INTERNAL_API_TOKEN` 환경변수를 줄 거면 반드시 두 프로세스에 같은 값을 준다(한쪽만 주면 내부 API 403)
 - `application-local.yml`에 비밀값이 없으면 `JWT_SIGNING_KEY`·`AES_ENCRYPTION_KEY`·`KAKAO_CLIENT_ID`·`TELEGRAM_BOT_TOKEN`·`TELEGRAM_CHAT_ID`를 환경변수로 더한다
 - 종료 시 `pkill -f "app.jar"`가 못 죽이는 경우가 있음 — `jps -l`로 PID 확인 후 `kill <pid>`

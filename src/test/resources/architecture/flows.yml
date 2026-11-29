@@ -82,7 +82,7 @@ flows:
         lane: worker
         to: [db]
         title: 대상 전략 수집
-        desc: ACTIVE 전략마다 현재 사이클·계좌·사용자 알림 프로필(복제본)을 묶어 배치 컨텍스트를 만든다.
+        desc: ACTIVE 전략마다 현재 사이클·계좌·사용자 알림 프로필(root 원본을 포트로 읽는다)을 묶어 배치 컨텍스트를 만든다.
         code: [BatchContextFactory#buildAll]
         state: "수집 직후 trading_batch_run → STARTED"
         fail: 전략 하나의 구성이 실패하면 그 전략만 빼고 관리자에게 알린다. 대상이 0건이면 DONE으로 끝낸다.
@@ -231,7 +231,7 @@ flows:
         to: [telegram]
         title: 매매 리포트 발송
         desc: >-
-          매매 결산(매수·매도 금액)을 사용자 봇으로 직접 보내고, 같은 내용의 앱 푸시 요청을 Redis Stream에 넣는다.
+          매매 결산(매수·매도 금액)을 사용자 봇으로 직접 보내고, 같은 내용의 앱 푸시 요청을 이벤트(UserPushNotificationRequestedEvent)로 발행한다.
           매매 알림(TRADING_ALERT)을 끈 사용자는 둘 다 받지 않는다. 텔레그램은 봇 토큰·chatId가 없으면 건너뛴다.
           체결 건별 실시간 이벤트(SSE)는 알림 설정과 무관하게 항상 발행한다.
         code: [TradingReportNotifier#onTradingReportReady, TradingUserNotificationAdapter#notifyTradingReport]
@@ -241,11 +241,11 @@ flows:
         to: [web]
         title: 실시간·푸시 전달
         desc: >-
-          체결 이벤트는 Redis Pub/Sub(trade.event)으로, 앱 푸시 요청은 Redis Stream으로 kista-web에 넘긴다(FCM 디바이스 토큰은 root 소유).
+          체결 이벤트는 Redis Pub/Sub(trade.event)으로 kista-web에 넘긴다. 앱 푸시 요청은 Redis를 거치지 않는다 — 발행한 같은 프로세스(kista-worker)의 root 리스너가 바로 FCM으로 보낸다(디바이스 토큰은 root 소유, 같은 DB).
           kista-web은 체결 이벤트를 접속 중인 사용자의 SSE 연결로 보내고, 같은 채널을 benchmark도 구독해 그 사용자의 벤치마크 비교 캐시를 비운다.
           trading-core 통계 캐시(summary/equity-curve)는 SSE 발행보다 먼저 리포트 이벤트로 비워지고, 투자금 추가·인출, 시드 수정, VR 재설정, 수동 체결 보정, 재개, 삭제 때도 자본 변경 이벤트(트랜잭션 안이면 커밋 후)로 비워진다. 푸시는 사용자 알림 채널에 FCM이 포함될 때만 발송한다.
         code: [RedisTradeEventPublisher#notifyTrade, RedisTradeEventSubscriber#onMessage, TradeEventBenchmarkCacheInvalidator#onMessage, TradingStatsService#onTradingReportReady, TradingStatsService#onStrategyCapitalChanged, PushNotificationRequestedListener#on, PushNotificationPort#pushIfEnabled]
-        fail: SSE는 유실을 허용한다(fire-and-forget). Stream은 5분마다 pending을 복구한다.
+        fail: SSE는 유실을 허용한다(fire-and-forget). 푸시도 유실을 허용한다(리스너가 실패를 삼키고 warn 로그만 남긴다).
 
       - id: report-ui
         lane: ui
@@ -500,10 +500,10 @@ flows:
       - id: balance
         lane: worker
         to: [broker]
-        title: 사용자 복제본 확인
-        desc: 매매 배치가 이 전략을 돌릴 수 있도록 사용자 알림·활성 복제본이 있는지 확인한다. 시드가 가용 예수금을 넘어도 막지 않는다(시드 미리보기가 경고만 한다).
+        title: 사용자 확인
+        desc: 매매 배치가 이 전략을 돌릴 수 있도록 사용자가 존재·활성인지 root 원본에서 확인한다. 시드가 가용 예수금을 넘어도 막지 않는다(시드 미리보기가 경고만 한다).
         code: [TradingUserProfilePort#findByUserId]
-        fail: 복제본이 없으면 404로 거부한다.
+        fail: 사용자가 없거나 탈퇴했으면 404로 거부한다.
 
       - id: bootstrap-price
         lane: worker
@@ -642,7 +642,7 @@ flows:
         to: [worker]
         title: 관리자 수동 보정
         desc: >-
-          수신이 실패했거나 틀렸으면 관리자가 기준표를 수동 등록하거나 마스터·주문 명세를 고친다. 수동 등록은 같은 fida-orders 내부 API를 다시 쓰므로
+          수신이 실패했거나 틀렸으면 관리자가 기준표를 수동 등록하거나 마스터·주문 명세를 고친다. 수동 등록은 FIDA 수신과 같은 서비스 진입점(PrivacyService#executeFidaOrder)을 쓰므로
           점검·멱등 규칙이 같다. 수정·추가·삭제는 저장 때 점검을 거치지 않고, 개장·마감 배치의 장전 점검이 다시 잡는다.
         code: [AdminPrivacyTradeController#createBase, AdminPrivacyTradeController#updateBase, AdminPrivacyTradeController#updateOrder,
                AdminPrivacyTradeController#addOrder, AdminPrivacyTradeController#deleteOrder]
@@ -903,19 +903,19 @@ flows:
 
       - id: admin-request
         lane: ui
-        to: [web]
+        to: [worker]
         title: 관리자 상태 변경 요청
-        desc: 관리자 계좌 화면이 PATCH /api/admin/accounts/{accountId}/strategies/{strategyId}/status에 ACTIVE(재개) 또는 PAUSED(일시중지)를 보낸다. 이 경로는 kista-web이 받는다. 삭제·보관은 관리자 화면에 없다.
+        desc: 관리자 계좌 화면이 PATCH /api/admin/accounts/{accountId}/strategies/{strategyId}/status에 ACTIVE(재개) 또는 PAUSED(일시중지)를 보낸다. 이 경로는 엔진 경로(@EngineEndpoint)라 Caddy가 kista-worker로 보낸다. 삭제·보관은 관리자 화면에 없다.
         code: [AdminAccountController#updateStrategyStatus]
         fail: ACTIVE·PAUSED 외 값(ARCHIVED 포함)이면 400.
 
       - id: admin-forward
-        lane: web
-        to: [worker, db]
-        title: 관리자 감사 기록과 내부 호출
+        lane: worker
+        to: [db]
+        title: 관리자 상태 변경 호출과 감사 기록
         desc: >-
-          kista-web이 내부 API(PATCH /api/internal/trading/accounts/{accountId}/strategies/{strategyId}/status)로 kista-worker에 위임한 뒤,
-          관리자 행위를 감사 로그(STRATEGY_PAUSE·STRATEGY_RESUME)에 남긴다. 감사 로그는 위임이 성공해야 기록한다.
+          같은 프로세스(kista-worker)에서 admin 서비스가 StrategyService를 직접 호출해 소유 검증·상태 변경을 한 뒤,
+          관리자 행위를 감사 로그(STRATEGY_PAUSE·STRATEGY_RESUME)에 남긴다. 감사 로그는 상태 변경이 성공해야 기록한다.
         code: [AdminStrategyService#pauseStrategy, AdminStrategyService#resumeStrategy, StrategyService#adminStatusChangeOwner]
         fail: 계좌나 전략이 없으면 404, 전략이 그 계좌 소속이 아니면 400.
 
@@ -978,16 +978,15 @@ flows:
     trigger: 관리자가 수동 체결 보정 API를 호출
     summary: >-
       관리자가 증권사 밖에서 체결된 거래를 장부에 반영한다.
-      브라우저 → kista-ui → kista-web(관리자 권한·감사 로그) → 내부 HTTP → kista-worker(실제 처리) 순으로 흐른다.
+      브라우저 → kista-ui → kista-worker 한 프로세스에서 관리자 권한 확인, 보정 서비스 직접 호출, 감사 로그 기록 순으로 흐른다(엔진 경로 @EngineEndpoint, 내부 HTTP 없음).
     steps:
       - id: forward
-        lane: web
-        to: [worker]
-        title: 내부 호출로 trading에 전달
+        lane: worker
+        to: [db]
+        title: 관리자 컨트롤러가 보정 서비스 호출
         desc: >-
-          kista-web의 관리자 컨트롤러는 로직 없이 요청을 trading의 내부 API(/api/internal/trading/trade-corrections)로 넘긴다.
-          쓰기 호출이라 응답 타임아웃이 긴 전용 클라이언트를 쓴다. trading이 돌려준 400·404는 관리자에게 같은 의미의 오류로 되살려 보여 준다.
-          요청은 kista-ui의 /api/admin 중계 라우트가 Caddy 규칙상 kista-web(/api/admin/**)로 보낸다.
+          관리자 컨트롤러는 로직 없이 요청을 admin 서비스로 넘기고, 서비스가 trading-core ManualTradeCorrectionService를 직접 호출한다.
+          trading이 던진 400·404 예외는 그대로 올라와 오류 응답이 된다. 이 경로(/api/admin/trades)는 @EngineEndpoint라 Caddy가 kista-worker로 보낸다.
         code: [AdminTradeController#correctManualFills, ManualTradeCorrectionService#correctManualFills]
         fail: ADMIN이 아니면 403. 계좌·전략 없음 404, 소유 불일치·검증 실패 400. 그 밖의 장애는 500.
 
@@ -998,16 +997,16 @@ flows:
         desc: >-
           계좌가 지정한 사용자 소유인지, 전략이 그 계좌 소속인지 확인한다.
         code: [SelectionChain#resolveAndValidate]
-        fail: 어긋나면 400(내부 호출이 400으로 되살아 관리자 화면에 거절 사유가 표시된다).
+        fail: 어긋나면 400(예외 메시지가 관리자 화면에 거절 사유로 표시된다).
 
       - id: audit
-        lane: web
+        lane: worker
         to: [db]
         title: 감사 로그 기록
         desc: >-
-          trading 응답이 돌아오면 kista-web이 관리자 ID와 함께 수동 체결 보정 감사 로그를 남긴다.
+          보정 호출이 끝나면 admin 서비스가 관리자 ID와 함께 수동 체결 보정 감사 로그를 남긴다.
           처리 건수·사이클 종료 여부와 체결 명세(거래일·방향·수량·가격·외부 주문번호·메모)를 남긴다.
-          trading도 같은 요청을 자체 로그에 남겨 내부 엔드포인트를 직접 호출한 경우를 놓치지 않는다.
+          감사 로그는 trading 쓰기 트랜잭션이 커밋된 뒤 별도로 기록한다(한 트랜잭션으로 묶지 않는다).
         code: [AdminTradeCorrectionService#correctManualFills]
         state: "audit_logs +1행 (TRADE_MANUAL_CORRECTION)"
 
@@ -1038,7 +1037,7 @@ flows:
   notify-settings:
     title: 알림 설정
     trigger: 사용자가 설정 화면에서 텔레그램 봇을 연결하거나, 알림 채널·알림 종류 스위치를 바꾸거나, 푸시 알림을 켠다
-    summary: 텔레그램 봇 연결, 알림 채널(끄기·푸시·텔레그램·모두), 알림 종류별 on/off, 브라우저 푸시 토큰 등록을 저장한다. 매매 엔진이 쓰는 알림 정보(봇·채널·알림 종류)는 커밋 뒤 이벤트로 복제본에 반영된다.
+    summary: 텔레그램 봇 연결, 알림 채널(끄기·푸시·텔레그램·모두), 알림 종류별 on/off, 브라우저 푸시 토큰 등록을 저장한다. 매매 엔진은 알림 정보(봇·채널·알림 종류)를 복제본 없이 root 원본에서 포트로 읽는다.
     steps:
       - id: telegram-verify
         lane: web
@@ -1088,12 +1087,11 @@ flows:
 
       - id: deliver
         lane: worker
-        to: [telegram, redis]
+        to: [telegram]
         title: 이후 알림 발송
         desc: >-
-          매매 리포트·시장 알림은 kista-worker가 복제본의 알림 종류 설정을 확인해 보내고, 텔레그램은 봇이 연결돼 있고 알림 채널에 텔레그램이 포함될 때만 복제본 토큰으로 직접 발송한다
-          (채널이 아직 복제되지 않은 행은 봇 연결만 본다 — root V4가 봇 연결 사용자의 채널을 텔레그램 포함으로 보정해 결과가 같다).
-          푸시는 kista-web에 Redis Stream으로 위임하고, kista-web이 사용자 채널에 푸시가 포함된 경우에만 등록된 기기로 보낸다.
+          매매 리포트·시장 알림은 kista-worker가 root 원본 프로필(TradingUserProfilePort)의 알림 종류 설정을 확인해 보내고, 텔레그램은 봇이 연결돼 있고 알림 채널에 텔레그램이 포함될 때만 직접 발송한다.
+          푸시는 같은 프로세스에서 이벤트로 root 리스너에 넘기고, 리스너가 사용자 채널에 푸시가 포함된 경우에만 등록된 기기로 보낸다.
           가계부 리마인더는 kista-web이 알림 종류 설정·채널을 확인해 텔레그램·푸시로 보낸다.
         code: [TradingReporter, MarketEventNotifier, TradingUserNotificationAdapter, TradingUserProfile#telegramEnabled, PushNotificationRequestedListener#on, UserPushNotificationAdapter#pushIfEnabled, UserChannelNotifier#notify]
         fail: 텔레그램·푸시 발송 실패는 서로 격리하고 경고 로그만 남긴다.
@@ -1268,28 +1266,28 @@ flows:
   admin-runtime:
     title: 런타임 매매 정책
     trigger: 관리자가 운영 설정 화면에서 가입 승인·증권사·전략 생성 정책을 저장한다
-    summary: 정책의 저장·집행 주체는 kista-worker다. kista-web은 편집 창구로서 내부 HTTP로 정책을 읽고 쓰며, 가입 승인·벤치마크 설정만 자기 DB에 둔다.
+    summary: 정책의 저장·집행 주체는 kista-worker다. 관리자 설정 화면(/api/admin/settings)은 엔진 경로라 kista-worker가 받아 정책을 직접 읽고 쓰며, 가입 승인·벤치마크 설정은 root 소유 테이블에 둔다.
     steps:
       - id: open
         lane: ui
         to: [web]
         title: 운영 설정 화면 조회
         desc: >-
-          관리자가 "운영 설정" 화면을 열면 kista-ui가 /api/admin/settings를 kista-web으로 프록시한다. 응답은 캐시하지 않는다.
-          가입 승인 필요 여부와 벤치마크는 kista-web DB에서, 증권사별 신규 등록 허용·전략 유형별 생성 정책은 kista-worker에서 가져와 한 묶음으로 보여준다.
+          관리자가 "운영 설정" 화면을 열면 kista-ui가 /api/admin/settings를 보내고 Caddy가 kista-worker(@EngineEndpoint)로 넘긴다. 응답은 캐시하지 않는다.
+          가입 승인 필요 여부와 벤치마크는 root 테이블에서, 증권사별 신규 등록 허용·전략 유형별 생성 정책은 TradingPolicyService에서 가져와 한 묶음으로 보여준다.
         code: [AdminSettingsController#getSettings, AdminSettingsService#getSettings, TradingPolicyService#getPolicy]
-        fail: kista-worker에 닿지 못하면 503으로 오류를 드러낸다. 관리자가 기본값을 실제 설정으로 오해하지 않게 하려는 것이다.
+        fail: 정책 조회가 실패하면 오류를 그대로 드러낸다. 관리자가 기본값을 실제 설정으로 오해하지 않게 하려는 것이다.
 
       - id: save-trading
-        lane: web
-        to: [worker]
-        title: 매매 정책을 kista-worker에 먼저 반영
+        lane: worker
+        to: [db]
+        title: 매매 정책을 먼저 반영
         desc: >-
-          저장 요청 전체(승인·증권사·전략)를 한 번에 교체한다. 부분 갱신은 없다. 정책의 주인은 kista-worker라
-          kista-web은 내부 HTTP(PUT /api/internal/trading/policy-settings)로 증권사 허용과 전략 유형별 생성 정책을 넘긴다.
+          저장 요청 전체(승인·증권사·전략)를 한 번에 교체한다. 부분 갱신은 없다. 정책의 주인은 trading-core라
+          admin 서비스가 TradingPolicyService로 증권사 허용과 전략 유형별 생성 정책을 직접 넘긴다.
           정책이 거절되면 가입 승인 설정은 건드리지 않는다.
         code: [AdminSettingsService#updateSettings, TradingPolicyService#replacePolicy]
-        fail: 정책 값이 잘못되면(전략·증권사 키 누락 등) 400으로 거절된다. kista-worker가 응답하지 않으면 503, 아직 정책 API가 없는 옛 버전이면 "배포 후 다시 시도" 안내와 함께 거절된다.
+        fail: 정책 값이 잘못되면(전략·증권사 키 누락 등) 400으로 거절된다. 
 
       - id: persist-trading
         lane: worker
@@ -1300,11 +1298,11 @@ flows:
         state: "trading.trading_runtime_settings → 새 정책"
 
       - id: save-root
-        lane: web
+        lane: worker
         to: [db]
         title: 가입 승인·벤치마크 설정 저장과 감사 기록
         desc: >-
-          kista-web 자기 DB의 가입 승인 필요 여부·벤치마크 설정을 같은 행 잠금 아래 갱신한다(가입 판정과 직렬화).
+          root 소유 테이블의 가입 승인 필요 여부·벤치마크 설정을 같은 행 잠금 아래 갱신한다(가입 판정과 직렬화).
           변경된 항목만 담아 관리자 감사 로그에 남긴다. 가입 승인을 끄면 대기 중 사용자 일괄 승인이 이어진다(가입·승인 흐름 참고).
         code: [RuntimeSettingsService#update, AuditLogPersistenceAdapter#log]
         state: "public.admin_runtime_settings → 새 설정 · audit_logs → RUNTIME_SETTINGS_UPDATE"
@@ -1332,18 +1330,18 @@ flows:
 
       - id: public
         lane: web
-        to: [worker]
+        to: [db]
         title: 로그인 전 화면에 공개 정책 제공
         desc: >-
           로그인·가입 화면은 /api/meta로 가입 승인 필요 여부와 증권사·전략 정책을 조회해 안내 문구를 만든다.
-          관리자 조회와 달리 kista-worker가 응답하지 않으면 기본 정책으로 대체해 보여준다. 실제 집행은 kista-worker가 하므로 화면이 잠시 기본값을 보여도 정책을 우회할 수는 없다.
+          web이 TradingPolicyService를 직접 읽는다(읽기 전용, 내부 HTTP 없음). 실제 집행은 kista-worker가 한다.
         code: [MetaController#getBundle, RuntimeConfigService#getSettings]
         cond: 사용자가 로그인 전 화면을 열 때
 
   admin-scheduler:
     title: 스케쥴러 수동 실행
     trigger: 관리자가 운영 도구에서 개장·마감 배치나 벤치마크 수집을 지금 바로 실행한다
-    summary: /api/admin/scheduler 아래는 전부 Caddy가 kista-worker로 보낸다. 개장·마감은 받은 worker가 같은 프로세스의 내부 API로 위임해 실행하고, 벤치마크 수집은 컨트롤러가 직접 실행한다.
+    summary: /api/admin/scheduler 아래는 전부 Caddy가 kista-worker로 보낸다. 개장·마감은 받은 worker가 스케줄러 빈을 직접 호출해 실행하고, 벤치마크 수집도 컨트롤러가 직접 실행한다.
     steps:
       - id: route
         lane: user
@@ -1356,15 +1354,13 @@ flows:
 
       - id: open-close-forward
         lane: worker
-        to: [worker]
-        title: 개장·마감 수동 트리거를 내부 API로 위임
+        to: [db]
+        title: 개장·마감 수동 트리거 호출
         desc: >-
-          /open·/close 컨트롤러는 worker role(@ConditionalOnWorkerRole)에만 등록된다. 컨트롤러는 직접 배치를 돌리지 않고
-          내부 HTTP(POST /api/internal/trading/scheduler/open|close)로 넘긴 뒤 202를 돌려준다.
+          /open·/close 컨트롤러는 worker role(@ConditionalOnWorkerRole)에만 등록된다. 컨트롤러는 TradingOpenScheduler·TradingCloseScheduler를
+          직접 호출하고(내부 HTTP 없음) 202를 돌려준다.
         code: [AdminSchedulerController#triggerOpen, AdminSchedulerController#triggerClose]
-        fail: >-
-          내부 토큰 누락·내부 호출 장애는 500으로 나온다(별도 변환 없음). 위임 대상 주소는 배포 compose가
-          kista-worker에 INTERNAL_API_BASE_URL=http://localhost:8080(자기 자신)로 넣는다.
+        fail: 스케줄러 실행 중 예외는 500으로 나온다(별도 변환 없음).
 
       - id: trading-run
         lane: worker

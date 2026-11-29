@@ -150,8 +150,8 @@
 ### not-found ISE를 `NoSuchElementException`으로 일괄 교체하지 않는다
 이유: ISE는 400, NSEE는 404라 상태코드가 바뀐다. 타입은 두고 메시지만 한국어 고정 문구로 둔다. 재검토 조건: 10 T7 오류 문구 정리 때 응답 표와 함께 본다. (2026-11-08)
 
-### `StrategyStatusInternalController`의 ARCHIVED 이중 검사 유지
-이유: 선검사를 지우면 ARCHIVED→ARCHIVED 요청이 400에서 200 no-op으로 바뀐다. `case ARCHIVED`는 default 없는 switch의 컴파일 가드다. 재검토 조건: 없음. (2026-11-08)
+### `StrategyService.adminStatusChangeOwner`의 ARCHIVED 이중 검사 유지
+이유: 선검사를 지우면 ARCHIVED→ARCHIVED 요청이 400에서 200 no-op으로 바뀐다. `case ARCHIVED`는 default 없는 switch의 컴파일 가드다. 재검토 조건: 없음. (2026-11-08, 단계 X로 내부 컨트롤러에서 이 서비스 메서드로 이동)
 
 ### 수정 요청에 `@Valid`를 붙이지 않는 곳 유지
 대상: `TradingCycleController` update, `AccountController` 이름 변경. 이유: `@NotNull type`, `@Pattern` 계좌번호는 등록 전용 제약이다. 별명은 서비스가 검증한다. 재검토 조건: 없음. (2026-11)
@@ -159,8 +159,8 @@
 ### DTO compact constructor의 IAE 유지(`DcaConfigRequest`·`DcaRuleRequest`)
 이유: `[field: message]` 대신 사용자 문구로 400을 낸다. 재검토 조건: 없음. (2026-11)
 
-### `UserNotifyProfilePersistenceAdapter`의 `occurredAt` 폴백, persistence SUM null→0 유지
-이유: `occurredAt`은 구버전 발행분 때문에 남긴 레거시 nullable 예외다. SUM은 매퍼가 아니라 집계 쿼리 결과 처리다. 재검토 조건: 없음. (2026-11)
+### persistence SUM null→0 유지
+이유: SUM은 매퍼가 아니라 집계 쿼리 결과 처리다. 재검토 조건: 없음. (2026-11, `UserNotifyProfilePersistenceAdapter`의 `occurredAt` 폴백은 단계 X에서 복제본과 함께 삭제)
 
 ### 조회 경로 `.orElse(DEFAULT_DIVISION_COUNT)` 폴백, 시드 미리보기 `divisionCount` `defaultValue="20"` 유지
 이유: 폴백은 null 기본값이 아니라 버전 상세 행 누락에 대한 방어다. 예외로 바꾸면 매매가 멈춘다. 미리보기 기본값은 등록 resolver로 흐르지 않는 미리보기 전용 쿼리 파라미터다. 재검토 조건: 없음. (2026-11-07 CQ-12)
@@ -174,8 +174,8 @@
 ### 소유권 검증 중복 제거 기각, 응답 코드 400/404/403 구분 유지
 이유: 소유권 검증은 이미 중앙화돼 있다. 내부 토큰 경로는 userId가 바디로 들어오므로 입력 오류 400이 맞다. 재검토 조건: 없음. (2026-07 기각, 2026-11 fable 10 재심 유지)
 
-### 내부 API(`/api/internal/**`)는 소유권을 다시 검증하지 않는다
-이유: X-Internal-Token 경로라 설계상 의도다. `TradingStatsService`·`PortfolioService`는 userId 범위 조회라 남의 accountId는 빈 결과가 된다(검증 누락이 아니다). 재검토 조건: 05 통합으로 내부 API가 사라질 때 소멸. (2026-11)
+### 내부 API 소유권 미검증 결정은 소멸했다
+단계 X(2026-11-29)가 내부 API를 지워 root가 trading-core 서비스를 직접 호출한다. 관리자 경로는 `/api/admin/**` ADMIN 권한이 소유권을 대신한다. `TradingStatsService`·`PortfolioService`는 userId 범위 조회라 남의 accountId는 빈 결과다. 남은 `/api/internal/fida-orders`는 FIDA 외부 호출이라 사용자 소유권이 없다.
 
 ### `TradingPreviewService`의 `TradingAccount.from(account).brokerRef().broker()` 우회 유지
 이유: trading application.service는 `Account` 애그리게이트를 직접 쓸 수 없다(가드 `trading_batch_path_must_not_carry_account_aggregate`). 투영을 경유하는 것이 정답이다. 재검토 조건: 없음. (2026-11-09 CQ-64)
@@ -328,10 +328,13 @@
 
 ## 5. own-type 허용 원장
 
-게이트 규칙은 `constraints.md` "모듈 경계 own-type". 요약하면 값 타입 복제는 (a) 순환 불가피 또는 (b) 외부 계약 분리일 때만 허용하고, (b)는 wire 변환 코드 소비를 grep한 file:line 증거가 필요하다. 그 밖에는 sharedkernel 승격이나 소유권 이동을 한다. 프로세스 경계를 넘는 wire 타입은 복제하지 않고 `com.kista.shared.contract`에 선언한다(가드 `InternalApiContractTest`). 05 단계 X·R이 실행되면 이 절을 다시 판정한다(contract는 FIDA를 빼고 소멸, 공개 범위는 `api`·`events`로).
+게이트 규칙은 `constraints.md` "모듈 경계 own-type". 요약하면 값 타입 복제는 (a) 순환 불가피 또는 (b) 외부 계약 분리일 때만 허용하고, (b)는 wire 변환 코드 소비를 grep한 file:line 증거가 필요하다. 그 밖에는 sharedkernel 승격이나 소유권 이동을 한다. 프로세스 경계를 넘는 wire 타입(FIDA 요청·`trade.event` payload)만 `com.kista.shared.contract`에 둔다(가드 `HexagonalArchitectureTest.contract_must_*`). 단계 X(2026-11-29)가 이 절을 재판정했다. 단계 R이 contract 위치·공개 범위(`api`·`events`)를 다시 본다.
 
-### 허용: 성격 표지 예외 `AdminBrokerCredentialException`·`AdminBrokerRateLimitException`·`AdminPrivacyTradeConflictException` (a)
-이유: 내부 API의 422/429/409를 root 공용 advice가 매핑할 수 있게 되돌리는 표지다. 값 타입이 아니라 contract 대상도 아니다.
+### 삭제됨: 성격 표지 예외 `Admin*Exception` 3종
+내부 HTTP가 사라져 trading-core 예외가 그대로 올라오므로(각 모듈 `*ProblemDetails`가 매핑) 단계 X에서 지웠다. 허용 원장 항목 아님.
+
+### 판정: `api.admin`으로 옮긴 contract 레코드는 복제가 아니다
+`OrderResponse`·`StrategyResponse`·`StrategySummaryResponse`·`TradeCorrection{Request,Response}`·`AccountSummaryResponse`·`PrivacyTradeBaseResponse`·`Privacy*Request`는 root admin이 ui에 내는 응답·요청 DTO다. trading-core 도메인 타입의 값 복제가 아니라 ui 응답 형식을 소유한 외부 계약(응답 DTO `from()`)이라 "(b) 외부 계약 분리"에 해당하며, 변환은 `from()`/`toCommand()` 한 곳이다. 근거: `AdminQueryService`·`AdminTradeCorrectionService`·`AdminPrivacyTradeService`가 변환·소비. 재검토 조건: 없음. (2026-11-29)
 
 ### 허용: narrowing projection
 이유는 공통이다. 애그리게이트의 타입 표면을 줄이는 것이 목적이고, 자격증명 은닉이 목적은 아니다(`BrokerAccountRef.toString()`만 마스킹). 대상은 아래와 같다.
@@ -347,10 +350,10 @@
 `OrderInstruction`·`OrderResult`·`CancelInstruction`·`PriceSnapshot`(broker)은 복제본이 없고 trading이 직접 소비한다. 순환은 `BrokerAccountRef`로 끊는다.
 
 ### 게이트 대상 아님: 포트 역전(DIP)
-필요한 쪽이 정의하고 가진 쪽이 구현하는 정상 설계다. 사례는 다음과 같다. `ApprovalPolicyPort`(user 정의, admin 구현), `BrokerEnabledPort`(account 정의, trading `TradingPolicyService` 구현), `AccountOpenOrderCancelPort`(account 정의, trading `AccountOpenOrderCanceller` 구현), `MockSimulationDataPort`(broker 정의, trading 구현).
+필요한 쪽이 정의하고 가진 쪽이 구현하는 정상 설계다. 사례는 다음과 같다. `ApprovalPolicyPort`(user 정의, admin 구현), `BrokerEnabledPort`(account 정의, trading `TradingPolicyService` 구현), `AccountOpenOrderCancelPort`(account 정의, trading `AccountOpenOrderCanceller` 구현), `MockSimulationDataPort`(broker 정의, trading 구현), `TradingUserProfilePort`(trading-core 정의, root `TradingUserProfileService` 구현).
 
 ### 복제본·제3자 구현을 새 설계 선례로 삼지 않는다
-이유: 제3자(정의자도 소유자도 아닌 모듈)의 구현은 선례가 될 수 없다. 모듈 간 데이터 의존은 소유자 이벤트 + 소비자 소유 복제본, 또는 내부 HTTP로 한다. 신규 복제 테이블은 마이그레이션 백필이 필수이고, 원본의 모든 쓰기 지점을 전수 확인해 발행해야 한다. 복제본이 비면 소비처마다 실패 양상이 다르다. `BatchContextFactory`는 시끄럽게 중단하고, 등록은 거부되고, `MarketEventNotifier`는 조용히 미발송한다(`user_notify_profile` 사례). 재검토 조건: 05 통합으로 프로세스 경계가 사라질 때. (2026-11)
+이유: 제3자(정의자도 소유자도 아닌 모듈)의 구현은 선례가 될 수 없다. 소유자 이벤트 + 소비자 소유 복제 테이블은 마이그레이션 백필과 원본 쓰기 지점 전수 발행이 필요하고, 복제본이 비면 소비처마다 실패 양상이 달랐다(`user_notify_profile` 사례). 단계 X(2026-11-29)가 05 통합 조건을 충족해 `user_notify_profile` 복제본을 지우고 trading-core 포트(`TradingUserProfilePort`) + root 구현(포트 역전)으로 원본을 읽게 했다. 한 컨텍스트라 모듈 간 데이터 의존은 포트 역전이나 직접 호출로 한다. 재검토 조건: 없음. (2026-11)
 
 ## 6. 사용자 결정 (2026-11 Fable 검토)
 

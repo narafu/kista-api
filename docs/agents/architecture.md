@@ -42,7 +42,7 @@ shared 외 모듈은 전부 CLOSED. 모듈 문서 경로는 `modules/api/<ID>.md
 ### Spring Modulith 모듈 구성
 모듈 모델은 하나다(`ApplicationModules.of(ApiApplication.class)`, `@Modulithic(additionalPackages = {"com.kista.shared", "com.kista.tradingcore"})`). 감지 전략은 `explicitly-annotated`라 **새 모듈은 `package-info`의 `@ApplicationModule(id = ...)`를 반드시 지정**하고 ID는 전체에서 고유해야 한다(trading-core 알림·앱셸은 `trading-notify`·`trading-web`). 문서에서는 패키지 기준 `api.notify`/`tradingcore.notify`처럼 쓴다.
 
-모듈 간 참조는 상대 모듈이 공개한 NamedInterface(도메인 타입 또는 own-type projection)만 거친다. 한 컨텍스트라 EPR 이벤트가 모듈 사이로 그대로 전달된다(`public.event_publication`). 체결 푸시(`stream:user.push-notification.requested`)·`trade.event` Pub/Sub 같은 Redis 경로만 web·worker 사이 전달용으로 남는다.
+모듈 간 참조는 상대 모듈이 공개한 NamedInterface(도메인 타입 또는 own-type projection)만 거친다. 한 컨텍스트라 EPR 이벤트가 모듈 사이로 그대로 전달된다(`public.event_publication`). `trade.event` Pub/Sub만 web·worker 사이 Redis 전달로 남는다. root→trading-core는 직접 호출(내부 HTTP 없음), 반대 방향은 trading-core 포트+root 구현(포트 역전). worker 전용 root 컨트롤러는 `@EngineEndpoint`+Caddy `@trading`.
 
 ### 웹 계층 공통
 - 컨트롤러는 `@AuthenticationPrincipal UUID userId`로 주입한다. `SecurityContextHolder` 수동 호출 금지

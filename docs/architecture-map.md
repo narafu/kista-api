@@ -41,7 +41,6 @@ flowchart TB
     CADDY -->|"@scheduler · @trading 경로<br/>admin/scheduler · accounts · orders · trading-cycles · stats/summary …"| WRK
     CADDY -->|"그 외 전부"| WEB
 
-    WEB -->|"/api/internal/** · X-Internal-Token"| WRK
     WEB & WRK <--> RD
     WEB & WRK --> PG
 
@@ -152,7 +151,7 @@ flowchart LR
 flowchart TB
     subgraph shared[":shared · outbound 0"]
         sk["sharedkernel<br/>공유 enum·이벤트"]
-        ct["contract<br/>내부 API·Redis wire 타입"]
+        ct["contract<br/>FIDA·Redis Pub/Sub wire 타입"]
         pf["platform<br/>persistence·crypto·redis·time"]
     end
 
@@ -177,36 +176,32 @@ flowchart TB
     tc --> s2
 ```
 
-- 경계 검증: `GradleModuleBoundaryTest`(Gradle 방향), `InternalApiContractTest`(wire 타입), `ModulithArchitectureTest`(모듈), `HexagonalArchitectureTest`(레이어)
+- 경계 검증: `GradleModuleBoundaryTest`(Gradle 방향), `HexagonalArchitectureTest.contract_must_*`(wire 타입), `ModulithArchitectureTest`(모듈), `HexagonalArchitectureTest`(레이어)
 
 ## L1.5 role 간 통신
 
-한 애플리케이션이라 사용자 이벤트(`UserDeletedEvent`·`UserNotifyProfileChangedEvent`)와 오류 보고(`AppErrorRaisedEvent`)는 모듈 리스너가 직접 받는다(`public.event_publication`). 내부 HTTP(web → worker)와 Redis(체결 푸시 Stream·`trade.event` Pub/Sub)는 web·worker 사이 전달용으로 남는다.
+한 애플리케이션이라 사용자 이벤트(`UserDeletedEvent`)·체결 푸시 요청(`UserPushNotificationRequestedEvent`)·오류 보고(`AppErrorRaisedEvent`)는 모듈 리스너가 직접 받는다(`public.event_publication` 또는 동기 `@EventListener`). root는 trading-core 빈을 직접 호출하고(내부 HTTP 없음), Redis는 `trade.event` Pub/Sub만 web·worker 사이 전달용으로 남는다.
 
 ```mermaid
 flowchart LR
     subgraph root["web 쪽 (kista-web)"]
-        rOut["*/adapter/out/internal<br/>*HttpAdapter"]
-        rUser["user<br/>UserDeletedEvent·UserNotifyProfileChangedEvent 발행"]
+        rUser["user<br/>UserDeletedEvent 발행<br/>TradingUserProfileService(포트 구현)"]
         rAdmin["admin<br/>AppErrorRaisedListener"]
-        rNotify["notify<br/>PushNotificationStreamConsumer<br/>RedisTradeEventSubscriber → SSE"]
+        rNotify["notify<br/>PushNotificationRequestedListener<br/>RedisTradeEventSubscriber → SSE"]
     end
 
     subgraph tc["worker 쪽 (kista-worker)"]
-        tIn["*InternalController<br/>/api/internal/**"]
-        tUser["trading<br/>TradingUserCascadeListener<br/>UserNotifyProfileSyncListener"]
+        tUser["trading<br/>TradingUserCascadeListener<br/>TradingUserProfilePort 호출"]
         tErr["tradingcore.notify<br/>TradingNotifyAdapter → AppErrorRaisedEvent"]
-        tNotify["tradingcore.notify<br/>RedisPushNotificationPublisher<br/>RedisTradeEventPublisher"]
+        tNotify["tradingcore.notify<br/>TradingUserNotificationAdapter<br/>RedisTradeEventPublisher"]
     end
 
-    rOut -->|"HTTP · contract.*"| tIn
     rUser -.->|"이벤트(같은 컨텍스트 · EPR)"| tUser
     tErr -.->|"이벤트(같은 컨텍스트)"| rAdmin
-    tNotify -->|"stream:user.push-notification.requested"| rNotify
+    tNotify -.->|"UserPushNotificationRequestedEvent(같은 프로세스 · 동기)"| rNotify
     tNotify -->|"Pub/Sub trade.event"| rNotify
 ```
 
-- Stream 공통 규약: `platform.redis.RedisStreams`, 키·그룹명: `RedisStreamConfig`
 - JWT 블랙리스트도 Redis 공유(root `RedisBlacklistAdapter` 기록 → trading-core `RedisTokenBlacklistReader` 조회)
 
 ## L2 모듈 의존 그래프 (자동 생성)

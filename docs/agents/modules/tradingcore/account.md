@@ -6,7 +6,7 @@ Spring Modulith 모듈(CLOSED) — 계좌 자격증명·브로커 연결. "domai
 - 포트 역전: `BrokerEnabledPort`(정책 소유자 trading `TradingPolicyService`가 구현), `AccountOpenOrderCancelPort`(주문 소유자 trading이 구현 — 실패 건수 > 0이면 `AccountService.delete()`가 삭제를 중단해 증권사에 주문이 남지 않게 한다).
 - 계좌 삭제는 `AccountService.delete()`(NOT_SUPPORTED — 증권사 취소 HTTP를 트랜잭션 밖에 둔다) 뒤 `AccountDeletionWriter`가 토큰 제거·소프트 삭제·`AccountDeletedEvent` 발행을 한 트랜잭션으로 묶는다. trading `AccountCascadeListener`가 AFTER_COMMIT으로 cycle_position → strategy_cycle → strategy 순으로 소프트 삭제한다. 탈퇴 정리(`deleteAllByUserId`)는 trading `UserTradingDataEraseService.erase`가 단일 트랜잭션으로 호출한다.
 - 키 교체 `updateCredentials`(NOT_SUPPORTED) 순서: 소유권 → MOCK 거부 → 메리츠 키 중복 → `verifyAccount`(Toss accountSeq 일치) → 저장·만료일 갱신 → `AccountTokenEvictionPort.evict`. 신규 등록 정책 `requireBrokerEnabled`는 적용하지 않는다. 사전 중복 검사와 저장 사이 경합의 unique 위반만 `Account.DuplicateAccountException`(409)으로 변환한다.
-- `AccountInternalController`(`/api/internal/accounts`, admin이 소비하는 읽기 전용)는 `Account`를 그대로 반환하지 않는다 — 복호화된 appKey/secretKey가 내부망 응답에 실리지 않도록 `contract.account.AccountSummaryResponse` 5필드로 컨트롤러 안에서 매핑한다.
+- 관리자 계좌 조회는 root `AdminQueryService`가 `AccountPort`를 직접 읽고 `AccountSummaryResponse`(5필드, appKey/secretKey 제외)로 좁혀 반환한다(옛 `AccountInternalController` 삭제).
 - `AccountRequest`는 register/update 공용이다. `@Valid`는 register(`AccountController` POST)에만 붙이고 update(nickname만 사용)는 `@Valid` 없이 둔다 — 등록 전용 제약(`@Pattern` 계좌번호 등)이 update에 강제되면 Breaking Change다.
 
 ### API 키 만료 점검

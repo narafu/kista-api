@@ -394,6 +394,22 @@
 - 내용: `AccountService.manualExpiry`가 KST 오늘을 허용해 KST 자정으로 저장했다. `ApiKeyExpiry`는 남은 일수 0을 EXPIRED로 보므로 저장 즉시 "API 키 재등록 필요"가 됐다.
 - 결정: KST 내일부터 받는다. 메시지는 "API 키 만료일은 내일 이후여야 합니다."(IAE, ErrorCode 변경 없음). ui 날짜 입력 최솟값도 내일로 — `cross-repo.md` S7 후속.
 
+### Q-37 05 단계 X: 자체 결정 모음 (2026-11-29)
+- 상태: 자체 결정(실행 세션이 기본값으로 정함, 계획 `2026-11-29-05-x-boundary-removal`)
+- 내용·결정:
+  - main 직접 진행, 태스크별 리뷰 뒤 컨트롤러가 커밋, 최종 전체 브랜치 리뷰 생략, 전체 스위트는 Task 9에서 1회.
+  - worker 이동은 `@EngineEndpoint` 마커(빈은 두 role에 유지) + Caddy `@trading` 정규식. 지침서의 `RoleRoutes`·어댑터 수 10·"benchmark worker"는 현재 코드와 달라 현재 코드로 진행. `@ConditionalOnWorkerRole`은 web OpenAPI 스펙에서 엔드포인트를 지워 쓰지 않았다.
+  - benchmark·텔레그램 포트폴리오·관리자 조회 화면은 05 9절 읽기 전용 기본값으로 web에서 직접 읽는다(지침서 X1의 benchmark worker와 다름).
+  - **web이 엔진 데이터를 직접 읽는 곳 전체**: `AdminQueryService`(대시보드·사용자·관측), `RuntimeConfigService`/`MetaController`·`UserService`의 정책 읽기(`TradingPolicyService`), `TelegramBotService` 포트폴리오(`PortfolioService`), `BenchmarkService` 투자 지점(`InvestmentPointsQueryService`). 9절이 전제한 `RoleBoundaryTest`가 없어 가드 신설은 단계 R/G로 미룬다.
+  - FIDA 2종·`TradeEventEnvelope`·`TradeEventMessage`는 `shared.contract`에 둔다(이동은 R). `InternalApiContractTest`는 삭제하고 의존 화이트리스트 규칙만 `HexagonalArchitectureTest.contract_must_only_depend_on_allowed_packages`로 옮겼다.
+  - X4: 새 UseCase 없이 개장·마감 수동 트리거를 `AdminSchedulerController`로 합쳤다(`interfaces_must_earn_their_keep`).
+  - X3 전략 상태 변경: 검증·소유자 반환만 `StrategyService.adminStatusChangeOwner`, pause/resume 호출은 root가 프록시로 한다(자기호출 시 pause `NOT_SUPPORTED`·resume 원자성 상실).
+  - X6: trading-core→root 컴파일 금지라 포트 역전(`TradingUserProfilePort` ← root `TradingUserProfileService`). 알림 채널 null 시 옛 값을 유지하던 복제본 결함은 원본 직접 읽기로 해소. 탈퇴 사용자는 채널 없는 프로필로 알림을 건너뛴다(EPR 재시도 방지). `findAllByUserIds`는 사용자별 조회(N+1, 활성 2명 허용).
+  - X7: kernel 이벤트 `UserPushNotificationRequestedEvent` + root 동기 `@EventListener`(실패 warn 후 삼킴, 유실 허용 유지). 스트림 인프라·`FallbackListenerPropagationIT`(vacuous) 삭제.
+  - 응답 변화(상태 동일): 원래 trading-core 예외가 그대로 올라와 `title`이 "Invalid Request"→"Invalid State"(ISE), PRIVACY IAE `detail`이 고정 문구→원문, 캔들 `BrokerApiException` title이 "<벤더> API Error"(오류 보고 유지). `/api/meta`는 정책 조회 실패 시 defaults 강등이 없어졌다(HTTP 장애용이었음). 일봉 `BrokerPermissionDeniedException`은 503으로 합쳐지나 Alpaca 경로에서 발생하지 않는다.
+  - `GET /api/admin/settings`는 클래스 단위 `@EngineEndpoint`라 worker 의존(배포 창 503) — 허용, 필요하면 PUT만 분리.
+  - 미처리 minor: `@NullMarked` 상실(Task 3), `InvestmentSeries.from` 단위 테스트 없음, BUY-null `@AssertTrue` 테스트 상실, `shared/build.gradle.kts` httpclient5 미사용이나 RestClient 기본 팩토리가 바뀔 수 있어 유지(R 판단), `deploy/server/roles`·`docker-compose.yml`의 "kista-web이 worker 내부 API를 호출" 주석은 낡았다(적용 순서는 그대로 유지).
+
 ## Fable 대기 작업 (2026-11-15 추가) — 2026-11-16 처리
 
 | 항목 | 결과 | 원본 |

@@ -50,13 +50,9 @@
 |---|---:|---:|---|
 | 가계부 등록 리마인더 (`FinanceRegistrationReminderScheduler`) | 매월 말일 21:00 KST | 30m | 이번 달 가계부 미등록 사용자 알림 |
 
-## Redis Stream 복구 (cron 아님)
-
-`RedisStreamSubscriber` 서브클래스(`PushNotificationStreamConsumer` 하나)의 `@Scheduled(fixedDelay = 5분)`이 끊긴 구독 재기동 + pending XCLAIM 복구를 한다. `@ConditionalOnWorkerRole` 게이팅이 없어 web·worker 모두에서 동작한다.
-
 ## 참고
 
-- 모든 스케줄러는 `kista.role`이 worker·all일 때만 동작한다 — 운영에서는 `kista-worker` 컨테이너만 worker다(Stream 복구 제외).
+- 모든 스케줄러는 `kista.role`이 worker·all일 때만 동작한다 — 운영에서는 `kista-worker` 컨테이너만 worker다.
 - 거래 스케줄러는 cron 시간 외에 내부 대기 로직을 추가로 가질 수 있다.
 - 실제 운영 흐름은 [docs/agents/workflow.md](workflow.md)도 함께 보면 된다.
 

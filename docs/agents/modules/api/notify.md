@@ -7,7 +7,7 @@ Spring Modulith 모듈(CLOSED) — Telegram/FCM **순수 아웃바운드 알림 
 - `TelegramAdapter.notifyError`는 발송 전 `AppErrorRaisedEvent`를 발행해 admin 리스너가 `app_error_logs`에 저장하게 한다(trading-core `TradingNotifyAdapter.notifyError`와 동일 구조). 그래서 `notify → admin` 의존은 만들지 않는다.
 - 허용되는 `notify → user` 의존: user 이벤트 4종 구독(`NewUserRegisteredEvent`/`UserApprovedEvent`/`UserRejectedEvent`/`UserReappliedEvent`), `UserPort`/`UserSettingsPort`, `TelegramBotInfoPort` 구현. `notify → finance`는 `FinanceRegistrationReminderDueEvent` 구독 1건뿐이다(`finance → notify` 의존이 없어 순환 없음).
 - `SseEmitterRegistry`/`TradeSseEmitterRegistry`는 포트 없이 구체 클래스를 직접 주입한다(호출자가 `adapter.in.web` 컨트롤러 2곳뿐이라 포트 역전 불필요). 패키지 세그먼트 `sse`를 유지해야 한다 (가드: `HexagonalArchitectureTest.sse_emitter_registry_must_not_be_used_in_application_layer`). SSE wire 타입은 `shared.contract`의 `TradeEventMessage`/`TradeEventEnvelope`이고 `TradeLegSummary`(sharedkernel)와 별개다.
-- `PushNotificationStreamConsumer`(`stream:user.push-notification.requested`, 그룹 `root`): Pub/Sub와 달리 root가 잠시 내려가도 기동 후 이어서 소비한다. 보존 상한 `RedisStreamConfig.PUSH_NOTIFICATION_MAXLEN`=10,000건.
+- `PushNotificationRequestedListener`(동기 `@EventListener`): trading-core가 발행하는 `UserPushNotificationRequestedEvent`를 같은 프로세스에서 받아 `PushNotificationPort`로 FCM 발송한다. EPR 행을 남기지 않고 실패는 warn 후 삼킨다(푸시 유실 허용). 옛 Redis Stream(`stream:user.push-notification.requested`)은 삭제됐다.
 - `SchedulerNotifier`는 trading-core 잡 이름(`TRADING_JOBS`)을 건너뛴다. 이름 목록은 `SchedulerNotifierTradingJobsTest`가 trading-core 소스와 대조한다.
 - **텔레그램 봇 명령 채널은 admin 소유** → `admin.md`. **매매 알림 6종은 `com.kista.tradingcore.notify` 소유** → `modules/tradingcore/notify.md`.
 

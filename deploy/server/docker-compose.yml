@@ -64,7 +64,7 @@ services:
     expose:
       - "8080"
     networks:
-      - shared_net   # Caddy 라우팅(엔진 경로·스케쥴러 트리거) + kista-web의 내부 API 호출 대상
+      - shared_net   # Caddy 라우팅(엔진 경로·스케쥴러 트리거)
       - data_net
     stop_grace_period: 200s   # 배치 인터럽트 → SchedulerJobRunner FAILED 이벤트 발행 + 락 해제 시도 시간 확보
                               # (spring.lifecycle.timeout-per-shutdown-phase=30s가 먼저 종료를 강제할 수 있어 200s 전체가 쓰이지 않을 수 있음)

@@ -32,7 +32,7 @@
 - 같은 하위 패키지 이름을 모듈마다 다른 뜻으로 재사용하지 않는다
 - `@Configuration`=`config`, 저장 트리거 리스너=`adapter/in/event`, `@Scheduled`=`adapter/in/schedule`(`application/service` 금지). 예외: `TradingStatsService` 캐시 무효화 `@EventListener`(EPR 행을 남기지 않으려고), 스트림 컨슈머 복구 `@Scheduled`는 `adapter/in/redis`
 - `@Aspect` 금지(가드: `no_aspects_in_codebase`). `*JpaRepository`는 package-private(가드: `persistence_jpa_repositories_must_be_package_private`). UUID PK는 v7(가드: `entity_ids_must_use_uuid_v7_generator`). `@ManyToOne`엔 `@JoinColumn(name=..., nullable=false)`
-- 모듈 간 참조가 얽히면 own-type 또는 이벤트(EPR). 프로세스 경계 wire 타입은 `shared.contract`(가드: `InternalApiContractTest`). 값 타입 복제는 (a) 순환 불가피 (b) 외부 계약 분리일 때만, (b)는 file:line 증거 필수 → 허용 원장 `decisions.md` 5절
+- 모듈 간 참조가 얽히면 own-type 또는 이벤트(EPR). 프로세스 경계 wire 타입만 `shared.contract`(가드: `contract_must_*`). 값 타입 복제는 (a) 순환 불가피 (b) 외부 계약 분리일 때만, (b)는 file:line 증거 필수 → 허용 원장 `decisions.md` 5절
 
 ### 예외 응답
 - Controller catch/rethrow 금지. advice는 `ProblemDetailExceptionHandler` 하나, 매핑은 소유 모듈 `*ProblemDetails`가 기여(중복 기여는 기동 실패) → `modules/api/web.md`
@@ -55,7 +55,7 @@
 - Ticker 추가 시 증권사 거래소 코드 레지스트리도 갱신. PRIVACY·VR 등록 ticker는 `StrategyCreationSettings.ticker()` 고정값(PRIVACY=SOXL, VR=TQQQ)
 
 ### 보안·필터
-`@Component` Filter + `addFilterBefore()`는 `FilterRegistrationBean.setEnabled(false)`. `/api/internal/**`는 `X-Internal-Token`. CORS에 PATCH. 라우트는 첫 매치 우선 → `modules/shared/platform.md`
+`@Component` Filter + `addFilterBefore()`는 `FilterRegistrationBean.setEnabled(false)`. `/api/internal/**`(FIDA 경로)는 `X-Internal-Token`. CORS에 PATCH. 라우트는 첫 매치 우선 → `modules/shared/platform.md`
 
 ### 주석·로그
 - 신규 코드는 주석을 함께 쓴다: 필드 `// 역할 한 줄`, 로직 블록 직전 단계 설명 한 줄, 코드값 `"840" // 국가코드: 미국`. Javadoc·블록 주석 금지

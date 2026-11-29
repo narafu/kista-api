@@ -201,6 +201,8 @@ T `TradingExceptionHandler`가 `@Order(HIGHEST_PRECEDENCE)`에 `@ExceptionHandle
 
 ## 5. 단계 X — 경계 코드 제거
 
+**완료(2026-11-29, 로컬 main).** 지침서 전제 정정: 내부 어댑터는 10개가 아니었고(실제 `*HttpAdapter` 포트 단위로 정리), benchmark는 worker가 아니라 web 읽기 전용 직접 호출이며, `RoleRoutes`는 없고 `@EngineEndpoint` 마커 + `@ConditionalOnWorkerRole` + Caddy `@trading`이 엔진 경로를 정한다. 결정 목록은 `questions.md` Q-37.
+
 원칙: 엔진 모듈을 부르는 컨트롤러는 worker에서 뜨므로, 내부 HTTP 어댑터는 **worker 안의 직접 호출**이 된다. 3자 매핑표(`findings/10` H-1)에 어댑터 메서드 → 내부 엔드포인트 → 실제 서비스가 전부 있다.
 
 | # | 작업 | 주의 |

@@ -1,6 +1,6 @@
 ## com.kista.api.benchmark (`:api`)
 
-Spring Modulith 모듈(CLOSED) — 주택/ETF 벤치마크 비교와 KB Land/Alpaca 지수 시세 수집만 담당한다. 계좌·Toss 통계·백테스트·포트폴리오·summary/equity-curve/cycles는 `tradingcore.stats` 소유다. 옛 이름 `stats`와 충돌을 피해 개명했으므로 HTTP 경로는 `/api/stats/**` 그대로이고, 이벤트 FQCN이 바뀐 배포 절차는 `docker-infra.md` "배포 직전 EPR 정리 런북". `BenchmarkController`는 `/api/stats/housing-benchmark{,/series,/index-series,/etf-series,/regions}` 5개만 소유한다.
+Spring Modulith 모듈(CLOSED) — 주택/ETF 벤치마크 비교와 KB Land/Alpaca 지수 시세 수집만 담당한다. 계좌·Toss 통계·백테스트·포트폴리오·summary/equity-curve/cycles는 `tradingcore.stats` 소유다. 옛 이름 `stats`와 충돌을 피해 개명했으므로 HTTP 경로는 `/api/stats/**` 그대로이고, 이벤트 FQCN이 바뀐 배포 절차는 `docker-infra.md` "배포 직전 EPR 정리 런북". `BenchmarkController`는 `/api/stats/housing-benchmark{,/series,/index-series,/etf-series,/regions}` 5개만 소유한다. 투자 지점은 trading-core `InvestmentPointsQueryService`를 직접 호출한다(읽기 전용이라 web, 내부 HTTP 없음).
 
 - `InvestmentPoint`/`StrategyRef`는 벤치마크 계산 입력용 narrowing이다. `InvestmentSeries.from()`이 trading-core `InvestmentPointsResult`에서 옮긴다(`BenchmarkService`가 `InvestmentPointsQueryService`를 직접 호출). TWR 계산은 `tradingcore.stats`의 `InvestmentIndexCalculator`가 맡고 여기는 일별 포인트만 받는다.
 - `BenchmarkService`는 비교 본체를 `TtlResultCache`에 10분 캐시하고, 체결 시 `TradeEventBenchmarkCacheInvalidator`가 Redis `trade.event`를 notify와 별도로 구독해 그 사용자 키만 비운다.

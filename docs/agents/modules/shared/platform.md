@@ -7,15 +7,13 @@
 - `UuidV7.next()`는 `@UuidGenerator`를 못 타는 native INSERT·도메인 부여 id 전용이다. DB 기본값 `gen_random_uuid()`는 v4라 native INSERT는 id를 직접 넘긴다
 - EPR 완료 행은 `spring.modulith.events.completion-mode: delete`로 지운다(`application.yml`).
 - `TtlResultCache`는 비-빈 인메모리 캐시이고 단일 인스턴스 전제다 — 소비자가 각자 `new`로 소유한다
-- Redis Stream 컨슈머(`RedisStreamSubscriber` 상속)의 실패 정책: 유실 허용 소비자(푸시)는 기본 `ackOnFailure=true`, 정합성 소비자를 새로 두면 `false` + `maxDeliveries()` + `onGiveUp` 관리자 알림으로 override한다
-- `internalapi`(root→trading-core 클라이언트)는 trading-core에서 참조 금지 (가드: `GradleModuleBoundaryTest.tradingCoreMustNotCallRootInternalApi`)
-- 내부 API 연결 단계 실패(거부·DNS·연결 타임아웃)는 `InternalApiUnreachableException`(`ResourceAccessException` 하위)이 되어 503 `ENGINE_RESTARTING`+`Retry-After: 30`(오류 보고 없음). 응답 타임아웃·도중 reset은 요청이 도달했을 수 있어 제외(기존 500)
+- `internalapi` 패키지에는 `InternalApiProperties`(FIDA 경로용 `internal.api.token`)만 남는다. root→trading-core 클라이언트(`internalApiRestClient`·`InternalApiUnreachableException` 503 `ENGINE_RESTARTING` 등)는 단계 X에서 삭제했다(`ErrorCode` 상수는 ui 계약이라 유지). Redis Stream 인프라(`RedisStreamSubscriber` 등)도 삭제됐다
 - `@EngineEndpoint`(`shared.platform.role`): root 컨트롤러를 엔진(worker) 경로로 분류하는 마커. `@ConditionalOnWorkerRole`과 달리 빈은 두 role에 다 떠 OpenAPI 스펙에 남고, web으로 온 요청만 `RoleRoutingGuard`가 503 `WRONG_ROLE`로 거절한다. 붙이면 Caddy `@trading` 정규식에 경로를 더한다(가드: `CaddyRoutingTest`)
 - `@NullMarked` record 스키마 계약 (가드: `OpenApiNullMarkedRecordContractTest`)
 
 ### 보안·필터 (SecurityConfig·JWT·내부 인증·CORS)
 - **필터 이중 등록 방지**: `@Component` Filter + `addFilterBefore()` 조합은 `FilterRegistrationBean.setEnabled(false)` 필수. `SecurityConfig`에 새 Filter를 추가하면 `@Import(SecurityConfig.class)`를 쓰는 **모든** `@WebMvcTest`에도 그 Filter를 `@Import`한다(누락 시 `NoSuchBeanDefinitionException`이 다른 테스트까지 전파)
-- **내부 인증**: `/api/internal/**`는 `X-Internal-Token`을 `INTERNAL_API_TOKEN`과 대조하고(`hasRole("INTERNAL")`, `InternalTokenAuthFilter`는 JWT 필터 뒤) 빈값이면 기동 실패한다. `@WebMvcTest` 패턴: `@Import({SecurityConfig.class, JwtAuthFilter.class, InternalTokenAuthFilter.class})` + `@TestPropertySource(properties = "internal.api.token=test-token")` + `.header("X-Internal-Token", "test-token")` (`FidaOrderControllerTest` 참고)
+- **내부 인증**: `/api/internal/**`(운영에선 FIDA `fida-orders` 하나)는 `X-Internal-Token`을 `INTERNAL_API_TOKEN`과 대조하고(`hasRole("INTERNAL")`, `InternalTokenAuthFilter`는 JWT 필터 뒤) 빈값이면 기동 실패한다. `@WebMvcTest` 패턴: `@Import({SecurityConfig.class, JwtAuthFilter.class, InternalTokenAuthFilter.class})` + `@TestPropertySource(properties = "internal.api.token=test-token")` + `.header("X-Internal-Token", "test-token")` (`FidaOrderControllerTest` 참고)
 - **JWT(ES256)**: `JwtAuthFilter`는 principal을 `UUID`로 저장하고 catch 절은 `Exception`이다(`JwtException`만 잡으면 NPE·IAE가 익명 사용자 → 403). `JwtDecoder` @Bean은 `JwtDecoderConfig`에 분리한다(`SecurityConfig`에 두면 `JwtAuthFilter` 순환 참조로 기동 실패)
 - **인증 실패 코드**: `SecurityConfig`에 `.exceptionHandling()` + `authenticationEntryPoint`를 반드시 설정한다(미설정 시 401 대신 403)
 - **CORS**: `CORS_ALLOWED_ORIGINS` 빈 목록이면 기동 실패(trading-core만 비-prod 기본값 `http://localhost:3000`). allowedMethods에 **PATCH 필수**(미포함 시 전략 중지/재개 등 PATCH 403)

@@ -95,8 +95,8 @@ gh workflow run "Server Deploy" --repo narafu/kista-api          # 수동 재배
 cd ../kista-infra
 sops edit secrets/kista-api.env      # $EDITOR로 열기 → 저장 시 바뀐 값만 재암호화 → commit/push하면 다음 배포에 반영
 ```
-- 필수/선택 키 전체 목록은 이 저장소 루트 `.env.example` 참고(JWT_SIGNING_KEY·AES_ENCRYPTION_KEY·ADMIN_KAKAO_IDS·INTERNAL_API_TOKEN·카카오 OAuth·텔레그램 봇·DB_URL/USERNAME/PASSWORD·CORS_ALLOWED_ORIGINS·HEARTBEAT_*_URL·GRAFANA_CLOUD_OTLP_* 등). `INTERNAL_API_BASE_URL`은 `.env`가 아니라 compose가 role별로 주입한다
-- `INTERNAL_API_BASE_URL`(web이 엔진 `/api/internal/**`를 호출할 base URL, 기본값 `http://localhost:8080` = 자기 자신)은 compose가 kista-web에는 `http://kista-worker:8080`, kista-worker에는 `http://localhost:8080`(개장·마감 수동 트리거가 같은 프로세스로 위임)을 준다. worker는 web을 호출하지 않는다(`GradleModuleBoundaryTest.tradingCoreMustNotCallRootInternalApi`). 프로세스 경계 Redis 경로는 `stream:user.push-notification.requested`(컨슈머 그룹 `root`)·`trade.event` Pub/Sub만 남는다. 푸시 스트림 보존 상한은 MAXLEN 10,000건(`RedisStreamConfig.PUSH_NOTIFICATION_MAXLEN`, 초과 시 오래된 것부터 근사 트리밍) — 그 이내에서만 유실 없음. 사용자 삭제·알림 프로필·앱 에러 이벤트는 한 컨텍스트라 스트림 없이 EPR로 전달된다
+- 필수/선택 키 전체 목록은 이 저장소 루트 `.env.example` 참고(JWT_SIGNING_KEY·AES_ENCRYPTION_KEY·ADMIN_KAKAO_IDS·INTERNAL_API_TOKEN·카카오 OAuth·텔레그램 봇·DB_URL/USERNAME/PASSWORD·CORS_ALLOWED_ORIGINS·HEARTBEAT_*_URL·GRAFANA_CLOUD_OTLP_* 등). 
+- 프로세스 경계 Redis 경로는 `trade.event` Pub/Sub만 남는다(체결 푸시·사용자 이벤트·알림 프로필은 한 컨텍스트라 이벤트·직접 호출). 내부 HTTP·`INTERNAL_API_BASE_URL`은 없다(단계 X 제거, `INTERNAL_API_TOKEN`은 FIDA 경로용). **배포는 kista-web·kista-worker를 같은 이미지로 함께 한다** — 단계 X가 worker 내부 엔드포인트를 지워서 옛 web 단독 롤백·SHA 어긋남은 관리자 화면·캔들·투자 지점을 실패시킨다
 - `SPRING_PROFILES_ACTIVE=prod`는 `deploy/server/docker-compose.yml`의 `environment:`에 고정
 - 편집한 시크릿은 push해야 서버에 반영된다 — kista-infra 배포 워크플로가 `/opt/kista-api/.env`를 렌더링·덮어쓰고 내용이 바뀌면 `reconcile.sh kista-api current`로 재적용한다(위 GitHub Secrets 항목)
 
