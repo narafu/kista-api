@@ -1,5 +1,11 @@
 package com.kista.api.admin.adapter.in.web;
 
+import com.kista.shared.platform.page.CursorPage;
+import com.kista.shared.platform.page.PageQuery;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import java.time.LocalDate;
+import com.kista.api.admin.application.service.AdminQueryService;
 import tools.jackson.databind.ObjectMapper;
 import com.kista.shared.platform.security.InternalTokenAuthFilter;
 import com.kista.shared.platform.security.JwtAuthFilter;
@@ -45,6 +51,7 @@ class AdminUserControllerTest {
     @MockitoBean AppErrorLogPort appErrorLogPort;
     @MockitoBean JwtDecoder jwtDecoder;         // JwtDecoderConfig 실제 빈 생성 방지
     @MockitoBean TokenBlacklistPort tokenBlacklistPort; // JwtAuthFilter 블랙리스트 체크 의존성
+    @MockitoBean AdminQueryService adminQueryService; // 사용자별 계좌 조회
     @MockitoBean AdminService adminUser;    // 컨트롤러 의존성 주입용
 
     private static final UUID ADMIN_UUID = UUID.fromString("00000000-0000-0000-0000-000000000002");
@@ -57,11 +64,29 @@ class AdminUserControllerTest {
     @Test
     void listUsers_withAdminToken_returns200() throws Exception {
         UUID userId = UUID.randomUUID();
-        when(adminUser.listAll(null, null)).thenReturn(List.of(sampleUser(userId)));
+        when(adminUser.listPage(eq(UserStatus.PENDING), eq(LocalDate.of(2026, 7, 1)), eq(null), eq(PageQuery.of("c1", 10))))
+                .thenReturn(new CursorPage<>(List.of(sampleUser(userId)), "next", true));
 
-        mockMvc.perform(get("/api/admin/users").with(authentication(adminToken(ADMIN_UUID))))
+        mockMvc.perform(get("/api/admin/users").param("status", "PENDING").param("from", "2026-07-01")
+                        .param("cursor", "c1").param("size", "10")
+                        .with(authentication(adminToken(ADMIN_UUID))))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$[0].status").value("PENDING"));
+                .andExpect(jsonPath("$.items[0].status").value("PENDING"))
+                .andExpect(jsonPath("$.nextCursor").value("next"))
+                .andExpect(jsonPath("$.hasMore").value(true));
+    }
+
+    @Test
+    void listUserAccounts_사용자의_계좌를_Items로_반환한다() throws Exception {
+        UUID userId = UUID.randomUUID();
+        when(adminQueryService.listUserAccounts(userId)).thenReturn(List.of());
+        when(adminUser.listAll()).thenReturn(List.of());
+
+        mockMvc.perform(get("/api/admin/users/{userId}/accounts", userId)
+                        .with(authentication(adminToken(ADMIN_UUID))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.items").isArray())
+                .andExpect(jsonPath("$.hasMore").doesNotExist());
     }
 
     @Test

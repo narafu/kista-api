@@ -15,8 +15,17 @@ public record PrivacyTradeBaseResponse(
         BigDecimal currentCycleRealizedPnl,  // 사이클 실현 수익($)
         @Nullable BigDecimal avgPrice,                 // 평단가 (nullable)
         int holdings,                        // 보유 수량
-        List<OrderLine> orders               // 주문 명세
+        List<OrderLine> orders,              // 주문 명세
+        @Nullable Boolean cycleBoundary,     // 직전 발표 대비 사이클 시작금액이 달라진 날 (목록 조회에서만, 단건은 null)
+        @Nullable Boolean yearlyReset        // 그 해 첫 사이클 경계이면서 시작금액 1만 달러 (목록 조회에서만, 단건은 null)
 ) {
+    // 단건 경로(플래그 없음)용
+    public PrivacyTradeBaseResponse(UUID id, LocalDate releaseDate, String ticker, BigDecimal currentCycleStart,
+                                    BigDecimal currentCycleRealizedPnl, @Nullable BigDecimal avgPrice, int holdings,
+                                    List<OrderLine> orders) {
+        this(id, releaseDate, ticker, currentCycleStart, currentCycleRealizedPnl, avgPrice, holdings, orders, null, null);
+    }
+
     public record OrderLine(
             UUID id,             // 주문 명세 ID
             String direction,    // BUY / SELL

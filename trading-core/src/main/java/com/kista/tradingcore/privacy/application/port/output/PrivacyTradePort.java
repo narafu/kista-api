@@ -18,8 +18,8 @@ public interface PrivacyTradePort {
     // 당일 기준 매매표 조회 — 미수신 일자면 empty
     Optional<PrivacyTradeBase> findTodayTrade(LocalDate today);
 
-    // 관리자 조회 — release_date(KST 발행일 원본) >= fromReleaseDate 인 기준 매매표를 주문 명세 포함, 발행일 내림차순 반환
-    List<PrivacyTradeBaseView> findBasesFromTradeDate(LocalDate fromReleaseDate);
+    // 관리자 keyset 조회 — 주문 명세 포함, release_date DESC·id DESC. 사이클 경계·연초 재설정 플래그는 종목 전체 이력 기준으로 계산해 채운다
+    List<PrivacyTradeBaseView> findPageForAdmin(PrivacyBasePageQuery query);
 
     // 관리자 단건 조회 — 없으면 NoSuchElementException(→404)
     PrivacyTradeBaseView findByIdOrThrow(UUID id);

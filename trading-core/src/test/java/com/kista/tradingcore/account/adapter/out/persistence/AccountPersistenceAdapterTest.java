@@ -33,7 +33,7 @@ class AccountPersistenceAdapterTest {
 
     @BeforeEach
     void setUp() {
-        adapter = new AccountPersistenceAdapter(accountJpaRepository, hasher, FixedClockTestConfig.FIXED);
+        adapter = new AccountPersistenceAdapter(accountJpaRepository, hasher, FixedClockTestConfig.FIXED, null);
         // 해시 lenient stub
         lenient().when(hasher.hash(anyString())).thenAnswer(inv -> "hash:" + inv.getArgument(0));
     }

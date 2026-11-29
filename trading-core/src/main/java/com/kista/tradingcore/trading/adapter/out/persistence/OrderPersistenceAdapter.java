@@ -1,6 +1,7 @@
 package com.kista.tradingcore.trading.adapter.out.persistence;
 
 import com.kista.shared.kernel.OrderStatus;
+import com.kista.tradingcore.trading.domain.model.AdminOrderPageQuery;
 import com.kista.tradingcore.trading.domain.model.Order;
 import com.kista.tradingcore.trading.domain.model.StrategyOrderFilter;
 import com.kista.tradingcore.trading.domain.model.StrategyOrderPageQuery;
@@ -151,8 +152,47 @@ class OrderPersistenceAdapter implements OrderPort {
     }
 
     @Override
-    public List<Order> findAll(LocalDate from, LocalDate to) {
-        return toDomainList(repository.findByTradeDateBetweenOrderByTradeDateDescCreatedAtDesc(from, to));
+    public List<Order> findPageForAdmin(AdminOrderPageQuery q) {
+        // 필터·커서는 있는 것만 조건으로 붙인다(조건 문자열은 고정 리터럴, 값은 전부 바인딩)
+        StringBuilder sql = new StringBuilder("SELECT o.* FROM trading.orders o WHERE 1 = 1");
+        Map<String, Object> params = new HashMap<>();
+        if (q.from() != null) {
+            sql.append(" AND o.trade_date >= :from");
+            params.put("from", q.from());
+        }
+        if (q.to() != null) {
+            sql.append(" AND o.trade_date <= :to");
+            params.put("to", q.to());
+        }
+        if (q.accountId() != null) {
+            sql.append(" AND o.account_id = :accountId");
+            params.put("accountId", q.accountId());
+        }
+        // 소유자 필터는 살아 있는 계좌만 본다 — 응답의 소유자 매핑(관리자 계좌 맵)도 삭제 계좌를 빼므로 같은 범위로 맞춘다
+        if (q.userId() != null) {
+            sql.append(" AND o.account_id IN (SELECT a.id FROM trading.accounts a WHERE a.user_id = :userId AND a.deleted_at IS NULL)");
+            params.put("userId", q.userId());
+        }
+        if (q.strategyId() != null) {
+            sql.append(" AND o.strategy_cycle_id IN (SELECT sc.id FROM trading.strategy_cycle sc WHERE sc.strategy_id = :strategyId)");
+            params.put("strategyId", q.strategyId());
+        }
+        // keyset: 정렬(trade_date DESC, id DESC)상 커서 행 다음만
+        if (q.cursorTradeDate() != null) {
+            sql.append(" AND (o.trade_date, o.id) < (:cursorDate, :cursorId)");
+            params.put("cursorDate", q.cursorTradeDate());
+            params.put("cursorId", q.cursorId());
+        }
+        sql.append(" ORDER BY o.trade_date DESC, o.id DESC");
+        if (q.limit() != null) {
+            sql.append(" LIMIT :limit");
+            params.put("limit", q.limit());
+        }
+        var query = entityManager.createNativeQuery(sql.toString(), OrderEntity.class);
+        params.forEach(query::setParameter);
+        @SuppressWarnings("unchecked")
+        List<OrderEntity> rows = query.getResultList();
+        return toDomainList(rows);
     }
 
     @Override

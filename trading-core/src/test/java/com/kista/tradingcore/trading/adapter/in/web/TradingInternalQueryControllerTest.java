@@ -17,6 +17,7 @@ import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 
+import com.kista.tradingcore.trading.domain.model.AdminOrderPageQuery;
 import java.time.LocalDate;
 import java.util.List;
 
@@ -49,11 +50,25 @@ class TradingInternalQueryControllerTest {
 
     @Test
     void listOrders_인증되면_200() throws Exception {
-        given(orderPort.findAll(LocalDate.of(2026, 1, 1), LocalDate.of(2026, 1, 31))).willReturn(List.of());
+        given(orderPort.findPageForAdmin(new AdminOrderPageQuery(LocalDate.of(2026, 1, 1), LocalDate.of(2026, 1, 31), null, null, null, null, null, null))).willReturn(List.of());
 
         mockMvc.perform(get("/api/internal/trading/orders")
                         .header("X-Internal-Token", VALID_TOKEN)
                         .param("from", "2026-01-01").param("to", "2026-01-31"))
+                .andExpect(status().isOk());
+    }
+
+    @Test
+    void listOrders_필터_커서_limit을_조회_조건으로_넘긴다() throws Exception {
+        java.util.UUID userId = java.util.UUID.randomUUID();
+        java.util.UUID cursorId = java.util.UUID.randomUUID();
+        given(orderPort.findPageForAdmin(new AdminOrderPageQuery(null, null, userId, null, null, LocalDate.of(2026, 1, 5), cursorId, 51)))
+                .willReturn(List.of());
+
+        mockMvc.perform(get("/api/internal/trading/orders")
+                        .header("X-Internal-Token", VALID_TOKEN)
+                        .param("userId", userId.toString()).param("cursorDate", "2026-01-05")
+                        .param("cursorId", cursorId.toString()).param("limit", "51"))
                 .andExpect(status().isOk());
     }
 }

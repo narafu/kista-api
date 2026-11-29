@@ -5,6 +5,10 @@ import com.kista.api.admin.adapter.in.web.dto.AdminPrivacyBaseResponse;
 import com.kista.api.admin.application.service.AdminPrivacyTradeService;
 import com.kista.api.admin.application.service.AdminQueryService;
 import com.kista.shared.contract.privacy.FidaOrderRequest;
+import com.kista.shared.kernel.DateRangePreset;
+import com.kista.shared.platform.page.CursorPage;
+import com.kista.shared.platform.page.Items;
+import com.kista.shared.platform.page.PageQuery;
 import com.kista.shared.contract.privacy.PrivacyBaseUpdateRequest;
 import com.kista.shared.contract.privacy.PrivacyOrderAddRequest;
 import com.kista.shared.contract.privacy.PrivacyOrderUpdateRequest;
@@ -14,6 +18,7 @@ import io.swagger.v3.oas.annotations.responses.ApiResponses;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
+import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.DeleteMapping;
@@ -27,7 +32,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.net.URI;
-import java.util.List;
+import java.time.LocalDate;
 import java.util.UUID;
 
 @Tag(name = "Admin", description = "관리자 API")
@@ -39,13 +44,25 @@ public class AdminPrivacyTradeController {
     private final AdminQueryService adminQueryService;
     private final AdminPrivacyTradeService adminPrivacyTrade;
 
-    // PRIVACY 기준 매매표(master) + 주문 명세(detail) 목록 — range 미전달 시 전체, 최소 30
-    @Operation(summary = "PRIVACY 기준 매매표 목록 조회", description = "기준 매매표(master)와 주문 명세(detail) 목록을 반환합니다. range 미전달 시 전체 조회, 전달 시 최소 30 이상이어야 합니다.")
+    // PRIVACY 기준 매매표(master) + 주문 명세(detail) keyset 페이지
+    @Operation(summary = "PRIVACY 기준 매매표 목록 조회", description = "[페이지형] 기준 매매표(master)와 주문 명세(detail). 정렬: 발행일 내림차순, id 내림차순. 기간 필터는 range(프리셋)·from/to(발행일, 둘 다 포함)·sinceYearlyReset(종목별 최근 연초 재설정일 이후) 중 하나만 지정할 수 있고(둘 이상이면 400), 생략하면 전체입니다. cycleBoundary·yearlyReset은 필터와 무관하게 종목 전체 이력 기준입니다. cursor는 이전 응답의 nextCursor(불투명 값)를 그대로 넘깁니다.")
     @GetMapping
-    public List<AdminPrivacyBaseResponse> listBases(@RequestParam(required = false) Integer range) {
-        if (range != null && range < 30)
-            throw new IllegalArgumentException("range는 30 이상이어야 합니다");
-        return AdminPrivacyBaseResponse.fromList(adminQueryService.listPrivacyBases(range));
+    public CursorPage<AdminPrivacyBaseResponse> listBases(
+            @RequestParam(required = false) DateRangePreset range,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to,
+            @RequestParam(defaultValue = "false") boolean sinceYearlyReset,
+            @RequestParam(required = false) String cursor,
+            @RequestParam(required = false) Integer size) {
+        return adminQueryService.listPrivacyBases(range, from, to, sinceYearlyReset, PageQuery.of(cursor, size))
+                .map(AdminPrivacyBaseResponse::from);
+    }
+
+    // 차트 시계열 — 종목 이력 누적(누적 실현손익 등)이 필요해 페이지 없이 전량
+    @Operation(summary = "PRIVACY 기준 매매표 차트 시계열 조회", description = "[전량형: 차트 시계열 — 최근 5년 상한] 최근 5년 기준 매매표 전량. 정렬: 발행일 내림차순, id 내림차순. cycleBoundary·yearlyReset은 종목 전체 이력 기준입니다.")
+    @GetMapping("/series")
+    public Items<AdminPrivacyBaseResponse> listSeries() {
+        return Items.of(adminQueryService.listPrivacyBaseSeries().stream().map(AdminPrivacyBaseResponse::from).toList());
     }
 
     // FIDA 오류 대응 수동 등록 — executeFidaOrder와 동일 멱등 규칙(동일 내용 200, 다른 내용 409)

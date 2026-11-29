@@ -1,6 +1,7 @@
 package com.kista.api.admin.adapter.out.internal;
 
 import com.kista.api.admin.application.port.output.TradingQueryPort;
+import com.kista.api.admin.domain.model.AdminTradeQuery;
 import com.kista.shared.contract.trading.OrderResponse;
 import com.kista.shared.contract.trading.StrategySummaryResponse;
 import com.kista.shared.contract.trading.StrategyResponse;
@@ -22,9 +23,21 @@ class TradingQueryHttpAdapter implements TradingQueryPort {
     private final RestClient internalApiRestClient;
 
     @Override
-    public List<OrderResponse> findAllOrders(LocalDate from, LocalDate to) {
+    public List<OrderResponse> findOrders(AdminTradeQuery q) {
         return internalApiRestClient.get()
-                .uri(b -> b.path("/api/internal/trading/orders").queryParam("from", from).queryParam("to", to).build())
+                .uri(b -> {
+                    b.path("/api/internal/trading/orders").queryParam("limit", q.limit());
+                    // 값이 있는 필터·커서만 실어 보낸다
+                    if (q.from() != null) b.queryParam("from", q.from());
+                    if (q.to() != null) b.queryParam("to", q.to());
+                    if (q.userId() != null) b.queryParam("userId", q.userId());
+                    if (q.accountId() != null) b.queryParam("accountId", q.accountId());
+                    if (q.strategyId() != null) b.queryParam("strategyId", q.strategyId());
+                    if (q.cursorTradeDate() != null) {
+                        b.queryParam("cursorDate", q.cursorTradeDate()).queryParam("cursorId", q.cursorId());
+                    }
+                    return b.build();
+                })
                 .retrieve().body(new ParameterizedTypeReference<List<OrderResponse>>() {});
     }
 

@@ -2,6 +2,10 @@ package com.kista.api.admin.adapter.out.persistence.audit;
 
 import com.kista.api.admin.domain.model.AppErrorLog;
 import com.kista.api.admin.application.port.output.AppErrorLogPort;
+import com.kista.shared.platform.page.InstantKeyset;
+import com.kista.shared.kernel.KstDateRange;
+import jakarta.persistence.EntityManager;
+import org.jspecify.annotations.Nullable;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -22,12 +26,14 @@ class AppErrorLogPersistenceAdapter implements AppErrorLogPort {
     private final AppErrorLogJpaRepository repo; // app_error_logs 테이블 JPA 저장소
     private final TransactionTemplate requiresNewTx; // 저장 전용 독립 트랜잭션(REQUIRES_NEW)
     private final Clock clock; // 현재 시각 기준 — 테스트에서 Clock.fixed 주입
+    private final EntityManager entityManager; // 기간·커서 조합 조회용
 
     private static final int MAX_STACK_LINES = 30;
 
     // AppErrorLogJpaRepository가 package-private이라 생성자도 package-private
-    AppErrorLogPersistenceAdapter(AppErrorLogJpaRepository repo, PlatformTransactionManager txManager, Clock clock) {
+    AppErrorLogPersistenceAdapter(AppErrorLogJpaRepository repo, PlatformTransactionManager txManager, Clock clock, EntityManager entityManager) {
         this.clock = clock;
+        this.entityManager = entityManager;
         this.repo = repo;
         this.requiresNewTx = new TransactionTemplate(txManager);
         this.requiresNewTx.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
@@ -68,10 +74,21 @@ class AppErrorLogPersistenceAdapter implements AppErrorLogPort {
     }
 
     @Override
-    public List<AppErrorLog> findRecent(int limit, Instant from, Instant to) {
-        return repo.findTopNByCreatedAtBetween(from, to, limit).stream()
-                .map(this::toDomain)
-                .toList();
+    public List<AppErrorLog> findPage(KstDateRange range, @Nullable InstantKeyset after, int limit) {
+        // 기간·커서는 있는 것만 조건으로 붙인다(조건 문자열은 고정 리터럴, 값은 전부 바인딩)
+        StringBuilder jpql = new StringBuilder("SELECT e FROM AppErrorLogEntity e WHERE 1 = 1 AND e.resolvedAt IS NULL");
+        if (range.from() != null) jpql.append(" AND e.createdAt >= :from");
+        if (range.toExclusive() != null) jpql.append(" AND e.createdAt < :toExclusive");
+        if (after != null) jpql.append(" AND (e.createdAt < :afterAt OR (e.createdAt = :afterAt AND e.id < :afterId))");
+        jpql.append(" ORDER BY e.createdAt DESC, e.id DESC");
+        var query = entityManager.createQuery(jpql.toString(), AppErrorLogEntity.class).setMaxResults(limit);
+        if (range.from() != null) query.setParameter("from", range.from());
+        if (range.toExclusive() != null) query.setParameter("toExclusive", range.toExclusive());
+        if (after != null) {
+            query.setParameter("afterAt", after.createdAt());
+            query.setParameter("afterId", after.id());
+        }
+        return query.getResultList().stream().map(this::toDomain).toList();
     }
 
     @Override

@@ -1,5 +1,10 @@
 package com.kista.api.admin.adapter.in.web;
 
+import com.kista.shared.platform.page.CursorPage;
+import com.kista.shared.platform.page.PageQuery;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import com.kista.shared.kernel.Broker;
 import com.kista.shared.platform.security.InternalTokenAuthFilter;
 import com.kista.shared.platform.security.JwtAuthFilter;
 import com.kista.shared.platform.security.SecurityConfig;
@@ -67,13 +72,19 @@ class AdminAccountControllerTest {
 
     @Test
     void listAccounts_adminRole_returns200() throws Exception {
-        when(adminQueryService.listAccounts(null, null)).thenReturn(List.of());
-        when(adminUser.listAll(null, null)).thenReturn(List.of());
+        UUID userId = UUID.randomUUID();
+        when(adminQueryService.listAccountPage(eq(userId), eq(Broker.TOSS), eq(StrategyType.INFINITE),
+                eq(null), eq(null), eq(PageQuery.of(null, 30))))
+                .thenReturn(new CursorPage<>(List.of(), "n", true));
+        when(adminUser.listAll()).thenReturn(List.of());
 
-        mockMvc.perform(get("/api/admin/accounts")
+        mockMvc.perform(get("/api/admin/accounts").param("userId", userId.toString())
+                        .param("broker", "TOSS").param("strategyType", "INFINITE").param("size", "30")
                         .with(authentication(adminToken(ADMIN_UUID))))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$").isArray());
+                .andExpect(jsonPath("$.items").isArray())
+                .andExpect(jsonPath("$.nextCursor").value("n"))
+                .andExpect(jsonPath("$.hasMore").value(true));
     }
 
     @Test
@@ -86,8 +97,8 @@ class AdminAccountControllerTest {
         mockMvc.perform(get("/api/admin/accounts/{accountId}/strategies", accountId)
                         .with(authentication(adminToken(ADMIN_UUID))))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$[0].type").value("PRIVACY"))
-                .andExpect(jsonPath("$[0].ticker").value("SOXL"));
+                .andExpect(jsonPath("$.items[0].type").value("PRIVACY"))
+                .andExpect(jsonPath("$.items[0].ticker").value("SOXL"));
     }
 
     @Test

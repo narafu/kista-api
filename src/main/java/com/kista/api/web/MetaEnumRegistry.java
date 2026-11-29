@@ -11,6 +11,7 @@ import com.kista.api.web.dto.EnumMeta;
 import com.kista.shared.kernel.ApiKeyExpirySource;
 import com.kista.shared.kernel.Broker;
 import com.kista.shared.kernel.Currency;
+import com.kista.shared.kernel.DateRangePreset;
 import com.kista.shared.kernel.DcaExecutionStatus;
 import com.kista.shared.kernel.DcaFrequency;
 import com.kista.shared.kernel.DcaIndicator;
@@ -89,6 +90,7 @@ public final class MetaEnumRegistry {
             new Spec<>("userRoles", UserRole.class, UserRole::getLabel),
             new Spec<>("recurringModes", RecurringMode.class, RecurringMode::getLabel),
             new Spec<>("currencies", Currency.class, Currency::getLabel),
+            new Spec<>("dateRangePresets", DateRangePreset.class, DateRangePreset::getLabel),
             new Spec<>("apiKeyExpirySources", ApiKeyExpirySource.class, ApiKeyExpirySource::getLabel),
             new Spec<>("notificationChannels", NotificationChannel.class, NotificationChannel::getLabel),
             new Spec<>("notificationTypes", NotificationType.class, NotificationType::getLabel),

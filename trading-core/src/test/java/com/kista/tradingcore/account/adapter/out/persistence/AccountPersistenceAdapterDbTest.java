@@ -3,7 +3,9 @@ package com.kista.tradingcore.account.adapter.out.persistence;
 import com.kista.shared.kernel.Broker;
 import com.kista.shared.platform.crypto.AccountNoHasher;
 import com.kista.shared.support.DataJpaTestBase;
+import com.kista.shared.kernel.StrategyType;
 import com.kista.tradingcore.account.domain.model.Account;
+import com.kista.tradingcore.account.domain.model.AccountPageQuery;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceException;
 import org.junit.jupiter.api.Test;
@@ -62,5 +64,71 @@ class AccountPersistenceAdapterDbTest extends DataJpaTestBase {
         assertThat(loaded.accountNo()).isEqualTo("74420614-01");
         assertThat(loaded.appKey()).isEqualTo("plain-app");
         assertThat(loaded.secretKey()).isEqualTo("plain-secret");
+    }
+
+    // created_at을 지정해 계좌 삽입 — keyset 경계·동률 검증용
+    private UUID insertAccountAt(UUID userId, String broker, String createdAt, boolean deleted) {
+        // 자격증명은 AES 컨버터가 필요해 어댑터로 저장한 뒤 시각·삭제 컬럼만 SQL로 덮어쓴다
+        String key = UUID.randomUUID().toString();
+        UUID id = adapter.save(new Account(null, userId, "n", "acc-" + key, key, "s", null, Broker.valueOf(broker), null, null)).id();
+        em.flush();
+        jdbc.update("UPDATE accounts SET created_at = ?::timestamptz, deleted_at = ? WHERE id = ?",
+                createdAt, deleted ? java.sql.Timestamp.from(Instant.now()) : null, id);
+        em.clear();
+        return id;
+    }
+
+    private void insertStrategy(UUID accountId, String type, String ticker, boolean deleted) {
+        jdbc.update("INSERT INTO strategy (id, account_id, type, ticker, status, cycle_seed_type, created_at, updated_at, deleted_at) "
+                        + "VALUES (?, ?, ?, ?, 'ACTIVE', 'NONE', now(), now(), ?)",
+                UUID.randomUUID(), accountId, type, ticker, deleted ? java.sql.Timestamp.from(Instant.now()) : null);
+    }
+
+    @Test
+    void findPage_필터_소프트삭제_keyset_tie_breaker() {
+        UUID owner = UUID.randomUUID();
+        UUID a = insertAccountAt(owner, "TOSS", "2026-05-10T00:00:00.123456Z", false);
+        UUID b = insertAccountAt(owner, "TOSS", "2026-05-10T00:00:00.123456Z", false); // 동률
+        UUID older = insertAccountAt(owner, "MERITZ", "2026-05-09T00:00:00Z", false);
+        insertAccountAt(owner, "TOSS", "2026-05-11T00:00:00Z", true);                   // 삭제 — 제외
+        insertAccountAt(UUID.randomUUID(), "TOSS", "2026-05-08T00:00:00Z", false);       // 다른 소유자
+
+        var first = adapter.findPage(new AccountPageQuery(owner, null, null, null, null, null, null, 2));
+        Account last = first.getLast();
+        var second = adapter.findPage(new AccountPageQuery(owner, null, null, null, null, last.createdAt(), last.id(), 2));
+        var tossOnly = adapter.findPage(new AccountPageQuery(owner, Broker.TOSS, null, null, null, null, null, null));
+
+        UUID hi = a.toString().compareTo(b.toString()) > 0 ? a : b;
+        assertThat(first).extracting(Account::id).startsWith(hi).containsExactlyInAnyOrder(a, b);
+        assertThat(second).extracting(Account::id).containsExactly(older);
+        assertThat(tossOnly).extracting(Account::id).containsExactlyInAnyOrder(a, b);
+    }
+
+    @Test
+    void findPage_strategyType은_삭제되지_않은_해당_종류_전략을_가진_계좌만() {
+        UUID owner = UUID.randomUUID();
+        UUID withInfinite = insertAccountAt(owner, "TOSS", "2026-05-10T00:00:00Z", false);
+        UUID withDeletedInfinite = insertAccountAt(owner, "TOSS", "2026-05-10T01:00:00Z", false);
+        UUID withVr = insertAccountAt(owner, "TOSS", "2026-05-10T02:00:00Z", false);
+        insertStrategy(withInfinite, "INFINITE", "SOXL", false);
+        insertStrategy(withDeletedInfinite, "INFINITE", "SOXL", true);
+        insertStrategy(withVr, "VR", "TQQQ", false);
+
+        var result = adapter.findPage(new AccountPageQuery(owner, null, StrategyType.INFINITE, null, null, null, null, null));
+
+        assertThat(result).extracting(Account::id).containsExactly(withInfinite);
+    }
+
+    @Test
+    void findPage_생성_구간은_from_포함_to_미포함() {
+        UUID owner = UUID.randomUUID();
+        insertAccountAt(owner, "TOSS", "2026-05-09T23:59:59Z", false);
+        UUID in = insertAccountAt(owner, "TOSS", "2026-05-10T00:00:00Z", false);
+        insertAccountAt(owner, "TOSS", "2026-05-11T00:00:00Z", false);
+
+        var result = adapter.findPage(new AccountPageQuery(owner, null, null,
+                Instant.parse("2026-05-10T00:00:00Z"), Instant.parse("2026-05-11T00:00:00Z"), null, null, null));
+
+        assertThat(result).extracting(Account::id).containsExactly(in);
     }
 }

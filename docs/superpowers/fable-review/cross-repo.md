@@ -488,3 +488,29 @@ ui 반영 결과(2026-11-29, ui 세션 회신, ui 커밋 `41b30749` — 2026-11-
 
 UI 세션 요청 문안: "kista-api 14 T4로 벤치마크 비교 응답 `currentExchangeRate.source`가 `FRANKFURTER`로 바뀌고 `rateDate`(기준일)가 추가됐다(cross-repo P절). api 배포 뒤 `gen:types` 재생성, 테스트 픽스처 2파일의 source·rateDate 갱신. 화면에 환율을 보여 주는 곳이 있으면 기준일 표시."
 
+
+## Q. 지침서 10 T4 묶음 ③ — 관리자 목록 규약 전환·T9 가드 (2026-11-29, 로드맵 N5)
+
+봉투·파라미터가 바뀌므로 **ui와 같은 날 배포**한다. 사용자 결정(2026-11-29): ① PRIVACY 차트는 별도 시계열 `/series`(전량형, 최근 5년)로 분리 ② ui의 PRIVACY 'ytd'(종목별 최근 연초 재설정 이후)는 `sinceYearlyReset=true` ③ 드롭다운용 전량은 `userId` 필터와 새 전량형 `/admin/users/{userId}/accounts`로 ④ 관리자 표 열 정렬은 서버 고정(ui 열 정렬 제거).
+
+커서·`size`는 묶음 ②와 같다(불투명 문자열, 기본 50·1~200, 다른 엔드포인트 커서·손상 커서 400, 전체 건수 없음). 날짜 `from`·`to`는 KST 날짜 양끝 포함이고 `from>to`는 400이다. 감사·오류 로그는 이전에 UTC 자정으로 잘랐다(버그) — 이제 KST 자정이다.
+
+| 엔드포인트 | 형식 | 파라미터 | 정렬(서버 고정) | ui가 할 일 |
+|---|---|---|---|---|
+| `GET /api/admin/trades` | 페이지형 `CursorPage<AdminTradeResponse>` | `from`·`to`(선택, **생략 = 전체** — 기본 30일 없어짐), `userId`(삭제 안 된 계좌만)·`accountId`·`strategyId`(새 서버 필터), `cursor`, `size` | `trade_date DESC, id DESC`(동순위가 `created_at`에서 id로) | `AdminTradesWorkbench`의 사용자·계좌·전략 클라이언트 필터를 서버 파라미터로, `useTradeSort`·`useClientPagination` 제거, "더 보기". 헤더 건수(`loaded.length`)는 받은 건수로만 쓸 수 있다. 사용자 드롭다운은 `/admin/users`, 계좌 드롭다운은 `/admin/users/{userId}/accounts` |
+| `GET /api/admin/users` | 페이지형 `CursorPage<AdminUserResponse>` | `status`(선택 — 승인 대기 목록은 `status=PENDING`, D2), `from`·`to`(가입일), `cursor`, `size` | `created_at DESC, id DESC` | `AdminUsersTable` 정렬·클라이언트 페이지 제거. `transitionCachedAdminUser`·`removeCachedAdminUser`의 "캐시 목록이 전량" 가정이 깨진다 — 승인·거절·삭제 뒤 무효화(refetch)로 바꾼다. "전체 N명"·대기 N명 헤더는 받은 건수가 아니므로 `/admin/dashboard/stats`의 값으로 |
+| `GET /api/admin/accounts` | 페이지형 `CursorPage<AdminAccountResponse>` | `from`·`to`(생성일), `userId`, `broker`, `strategyType`(그 유형의 삭제 안 된 전략이 있는 계좌), `cursor`, `size` | `created_at DESC, id DESC` | `accounts/page.tsx`의 owner·broker·strategyType 필터와 slice 페이지를 서버 파라미터로. 소유자 드롭다운은 `/admin/users` |
+| `GET /api/admin/users/{userId}/accounts` (신규) | 전량형 `Items<AdminAccountResponse>` | 없음 | `created_at DESC, id DESC` | `useAdminAllAccountsQuery`·`useAdminAccountsByUserQuery`(전 계좌 + `select`)를 이것으로 |
+| `GET /api/admin/accounts/{id}/strategies` | 전량형 `Items<AdminStrategyResponse>` | 그대로 | 그대로 | 배열 → `.items` |
+| `GET /api/admin/logs/audit` | 페이지형 `CursorPage<AuditLogResponse>` | `from`·`to`, `cursor`, `size`(**고정 100건 상한 없어짐**) | `created_at DESC, id DESC` | `logs/page.tsx`의 slice·"총 N건" 제거, "더 보기" |
+| `GET /api/admin/logs/errors` | 페이지형 `CursorPage<ErrorLogResponse>` | `from`·`to`, `cursor`, `size`. **`limit` 없어짐**(500 상한 포함) | `created_at DESC, id DESC`, 처리 안 된 것만(그대로) | `ERROR_LOG_LIMIT`·`limit` 파라미터·"최근 500건" 문구 제거. 일괄 삭제 뒤 캐시 제거는 그대로 써도 된다 |
+| `GET /api/admin/privacy-trade-bases` | 페이지형 `CursorPage<AdminPrivacyBaseResponse>` | `range`(`DateRangePreset` 코드 — 메타 `dateRangePresets`: `LAST_7_DAYS`·`LAST_30_DAYS`·`LAST_90_DAYS`·`LAST_180_DAYS`·`YEAR_TO_DATE`·`ALL`), `from`·`to`, `sinceYearlyReset`(true = 종목별 최근 연초 재설정일 이후, 재설정 없는 종목은 전체). 셋 중 둘 이상이면 400. 정수 `range`(일수)는 400. `LAST_N_DAYS`는 오늘 포함 N일(ui `resolveRange`의 "오늘−N"보다 하루 짧다), `YEAR_TO_DATE`는 1월 1일부터. `cursor`, `size` | `release_date DESC, id DESC` | 표의 기간 필터·`sortAdminPrivacyBases`·slice 페이지 제거, 'ytd' → `sinceYearlyReset=true`, '90d'·'180d' → `range=LAST_90_DAYS`·`LAST_180_DAYS`, 'custom' → `from`·`to`. `findOrder`·`editBase`는 받은 페이지 안에서 찾는다 |
+| `GET /api/admin/privacy-trade-bases/series` (신규) | 전량형 `Items<AdminPrivacyBaseResponse>`, 최근 5년(캔들 상한과 같음) | 없음 | `release_date DESC, id DESC` | 차트(`PrivacyBaseChart`)와 종목 드롭다운은 이것을 쓴다. `buildPrivacyChartSeries`는 스스로 오름차순 정렬하므로 그대로 |
+
+PRIVACY `cycleBoundary`·`yearlyReset`은 이제 trading-core 조회 SQL(윈도 함수)이 종목 전체 이력으로 판정한다 — 기간·커서와 무관하게 첫 행도 맞다(M절 A19 보류의 "판정을 저장 쪽으로" 해소). 단건 응답(POST·PATCH)은 여전히 null이다. `cash` 계산은 그대로.
+
+새 메타 필드: `dateRangePresets`(`EnumMeta` 목록). OpenAPI 스키마: `CursorPageAdminTradeResponse`·`CursorPageAdminUserResponse`·`CursorPageAdminAccountResponse`·`CursorPageAuditLogResponse`·`CursorPageErrorLogResponse`·`CursorPageAdminPrivacyBaseResponse`·`ItemsAdminAccountResponse`·`ItemsAdminStrategyResponse`·`ItemsAdminPrivacyBaseResponse`가 생긴다. 원소 필드 이름은 바뀌지 않았다.
+
+T9 가드(`ListEnvelopeContractTest`): 공개 API 핸들러가 배열·Collection을 그대로 반환하면 빌드 실패. 제외는 내부 API·`Map`·단일 객체 응답. ui 영향 없음.
+
+keyset 인덱스: 추가하지 않았다(운영 users 2·accounts 10·orders 3,150·audit 38·error 572·privacy 388 — `docs/agents/decisions.md` "목록 keyset 인덱스").

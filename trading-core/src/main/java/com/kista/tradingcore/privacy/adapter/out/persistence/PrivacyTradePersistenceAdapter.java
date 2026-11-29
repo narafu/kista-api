@@ -5,7 +5,10 @@ import com.kista.tradingcore.privacy.domain.model.*;
 import com.kista.shared.kernel.OrderDirection;
 import com.kista.shared.kernel.StrategyTicker;
 import com.kista.tradingcore.privacy.application.port.output.PrivacyTradePort;
+import jakarta.persistence.EntityManager;
+import jakarta.persistence.Tuple;
 import lombok.RequiredArgsConstructor;
+import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -14,12 +17,15 @@ import java.math.RoundingMode;
 import java.time.Clock;
 import java.time.LocalDate;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.NoSuchElementException;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.function.Function;
+import java.util.stream.Collectors;
 
 @Component
 @RequiredArgsConstructor
@@ -43,6 +49,7 @@ class PrivacyTradePersistenceAdapter implements PrivacyTradePort {
 
     private final PrivacyTradeBaseJpaRepository baseRepository;
     private final Clock clock; // 현재 시각 기준 — 테스트에서 Clock.fixed 주입
+    private final EntityManager entityManager; // 플래그 윈도우 함수 native 조회
 
     @Override
     @Transactional
@@ -148,11 +155,66 @@ class PrivacyTradePersistenceAdapter implements PrivacyTradePort {
                 });
     }
 
+    // 종목 전체 이력에서 사이클 경계·연초 재설정을 먼저 판정한 뒤(a→b→c→d) 바깥에서 기간·커서 필터를 건다.
+    // 경계 = 같은 종목의 직전 발표와 current_cycle_start가 다름(첫 행은 false), 연초 재설정 = 그 해 첫 경계 + 시작금액 10000
+    private static final String FLAGS_SQL = """
+            WITH a AS (
+                SELECT b.id, b.release_date, b.ticker, b.current_cycle_start,
+                       COALESCE(b.current_cycle_start <> lag(b.current_cycle_start) OVER w, false) AS boundary
+                FROM trading_ref.privacy_trade_bases b
+                WINDOW w AS (PARTITION BY b.ticker ORDER BY b.release_date)
+            ), b AS (
+                SELECT a.*, row_number() OVER (PARTITION BY a.ticker, extract(year FROM a.release_date), a.boundary
+                                               ORDER BY a.release_date) AS boundary_rank
+                FROM a
+            ), c AS (
+                SELECT b.*, (b.boundary AND b.boundary_rank = 1 AND b.current_cycle_start = 10000) AS yearly_reset
+                FROM b
+            ), d AS (
+                SELECT c.*, max(CASE WHEN c.yearly_reset THEN c.release_date END) OVER (PARTITION BY c.ticker) AS latest_reset
+                FROM c
+            )
+            SELECT d.id, d.boundary, d.yearly_reset FROM d WHERE 1 = 1""";
+
     @Override
     @Transactional(readOnly = true)
-    public List<PrivacyTradeBaseView> findBasesFromTradeDate(LocalDate fromReleaseDate) {
-        return baseRepository.findBasesFromReleaseDate(fromReleaseDate).stream()
-                .map(this::toView)
+    public List<PrivacyTradeBaseView> findPageForAdmin(PrivacyBasePageQuery q) {
+        // 필터·커서는 있는 것만 조건으로 붙인다(조건 문자열은 고정 리터럴, 값은 전부 바인딩)
+        StringBuilder sql = new StringBuilder(FLAGS_SQL);
+        Map<String, Object> params = new HashMap<>();
+        if (q.from() != null) {
+            sql.append(" AND d.release_date >= :from");
+            params.put("from", q.from());
+        }
+        if (q.to() != null) {
+            sql.append(" AND d.release_date <= :to");
+            params.put("to", q.to());
+        }
+        // 재설정 행이 없는 종목(latest_reset NULL)은 전체 유지
+        if (q.sinceYearlyReset()) {
+            sql.append(" AND (d.latest_reset IS NULL OR d.release_date >= d.latest_reset)");
+        }
+        // keyset: 정렬(release_date DESC, id DESC)상 커서 행 다음만
+        if (q.cursorReleaseDate() != null) {
+            sql.append(" AND (d.release_date, d.id) < (:cursorDate, :cursorId)");
+            params.put("cursorDate", q.cursorReleaseDate());
+            params.put("cursorId", q.cursorId());
+        }
+        sql.append(" ORDER BY d.release_date DESC, d.id DESC");
+        if (q.limit() != null) {
+            sql.append(" LIMIT :limit");
+            params.put("limit", q.limit());
+        }
+        var query = entityManager.createNativeQuery(sql.toString(), Tuple.class);
+        params.forEach(query::setParameter);
+        @SuppressWarnings("unchecked")
+        List<Tuple> rows = query.getResultList();
+        // 주문 명세는 id 목록으로 한 번에 로드(N+1 방지)한 뒤 SQL 정렬 순서대로 재조립
+        Map<UUID, PrivacyTradeBaseEntity> byId = baseRepository
+                .findWithOrdersByIdIn(rows.stream().map(r -> r.get("id", UUID.class)).toList()).stream()
+                .collect(Collectors.toMap(PrivacyTradeBaseEntity::getId, Function.identity()));
+        return rows.stream()
+                .map(r -> toView(byId.get(r.get("id", UUID.class)), r.get("boundary", Boolean.class), r.get("yearly_reset", Boolean.class)))
                 .toList();
     }
 
@@ -225,6 +287,11 @@ class PrivacyTradePersistenceAdapter implements PrivacyTradePort {
 
     // 엔티티 → 조회 뷰 변환 (관리자 표시용 — 발행일 원본 그대로, 이제 예외가 아니라 규칙)
     private PrivacyTradeBaseView toView(PrivacyTradeBaseEntity e) {
+        return toView(e, null, null);
+    }
+
+    // 목록 경로는 SQL이 계산한 플래그를 싣고, 단건 경로는 null
+    private PrivacyTradeBaseView toView(PrivacyTradeBaseEntity e, @Nullable Boolean cycleBoundary, @Nullable Boolean yearlyReset) {
         List<PrivacyTradeBaseView.OrderLine> orders = e.getOrders().stream()
                 .sorted(BASE_ORDER_SORT)
                 .map(d -> new PrivacyTradeBaseView.OrderLine(
@@ -238,6 +305,8 @@ class PrivacyTradePersistenceAdapter implements PrivacyTradePort {
                 e.getCurrentCycleRealizedPnl(),
                 e.getAvgPrice(),
                 e.getHoldings(),
-                orders);
+                orders,
+                cycleBoundary,
+                yearlyReset);
     }
 }

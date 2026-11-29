@@ -8,6 +8,8 @@ import com.kista.api.admin.domain.model.AdminAnomalies;
 import com.kista.api.user.domain.model.UserSummary;
 import com.kista.api.admin.application.service.AdminQueryService;
 import com.kista.api.admin.application.service.AdminService;
+import com.kista.shared.platform.page.CursorPage;
+import com.kista.shared.platform.page.PageQuery;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import lombok.RequiredArgsConstructor;
@@ -16,10 +18,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.*;
 
 
-import java.time.Clock;
-import java.time.Instant;
 import java.time.LocalDate;
-import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -30,44 +29,29 @@ import java.util.UUID;
 @RequiredArgsConstructor
 public class AdminObservabilityController {
 
-    private static final int MAX_LIMIT = 500;
-
     private final AdminQueryService adminQueryService;
     private final AdminService adminUser;
-    private final Clock clock; // 현재 시각 기준 — 테스트에서 Clock.fixed 주입
 
     // 감사 로그 — 관리자 액션 기록
-    @Operation(summary = "감사 로그 조회", description = "관리자 액션 기록을 기간별로 조회합니다.")
+    @Operation(summary = "감사 로그 조회", description = "[페이지형] 관리자 액션 기록. 정렬: 기록 시각 내림차순, id 내림차순. 필터 from·to(기록일 KST, 둘 다 포함)는 선택이고 생략하면 전체. cursor는 이전 응답의 nextCursor(불투명 값)를 그대로 넘긴다.")
     @GetMapping("/audit")
-    public List<AuditLogResponse> listAuditLogs(
+    public CursorPage<AuditLogResponse> listAuditLogs(
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
-            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to) {
-        Instant fromInstant = toInstantOrDefault(from, 0, null);
-        Instant toInstant   = toInstantOrDefault(to, 1, null);
-        return adminQueryService.listAuditLogs(fromInstant, toInstant).stream()
-                .map(AuditLogResponse::from)
-                .toList();
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to,
+            @RequestParam(required = false) String cursor,
+            @RequestParam(required = false) Integer size) {
+        return adminQueryService.listAuditLogs(from, to, PageQuery.of(cursor, size)).map(AuditLogResponse::from);
     }
 
     // 오류 로그 — 서버 예외 기록
-    @Operation(summary = "오류 로그 조회", description = "서버 예외 기록을 조회합니다. limit/기간 필터링이 가능합니다.")
+    @Operation(summary = "오류 로그 조회", description = "[페이지형] 미처리 서버 예외 기록. 정렬: 기록 시각 내림차순, id 내림차순. 필터 from·to(기록일 KST, 둘 다 포함)는 선택이고 생략하면 전체. cursor는 이전 응답의 nextCursor(불투명 값)를 그대로 넘긴다.")
     @GetMapping("/errors")
-    public List<ErrorLogResponse> listErrorLogs(
-            @RequestParam(defaultValue = "100") int limit,
+    public CursorPage<ErrorLogResponse> listErrorLogs(
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
-            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to) {
-        int safeLimit = Math.min(limit, MAX_LIMIT);
-        Instant fromInstant = toInstantOrDefault(from, 0, Instant.EPOCH);
-        Instant toInstant   = toInstantOrDefault(to, 1, Instant.now(clock));
-        return adminQueryService.listErrorLogs(safeLimit, fromInstant, toInstant).stream()
-                .map(ErrorLogResponse::from)
-                .toList();
-    }
-
-    // LocalDate(KST 기준 조회 파라미터) → Instant(UTC) 변환 — null이면 defaultValue 반환
-    // dayOffset: from=0(당일 자정), to=1(다음날 자정 — 당일 포함을 위한 상한 exclusive)
-    private static Instant toInstantOrDefault(LocalDate date, int dayOffset, Instant defaultValue) {
-        return date != null ? date.plusDays(dayOffset).atStartOfDay().toInstant(ZoneOffset.UTC) : defaultValue;
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to,
+            @RequestParam(required = false) String cursor,
+            @RequestParam(required = false) Integer size) {
+        return adminQueryService.listErrorLogs(from, to, PageQuery.of(cursor, size)).map(ErrorLogResponse::from);
     }
 
     // 오류 로그 소프트 삭제 — 조치 완료 처리

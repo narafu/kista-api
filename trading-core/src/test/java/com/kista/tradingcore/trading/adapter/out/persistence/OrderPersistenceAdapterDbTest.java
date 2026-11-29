@@ -1,5 +1,6 @@
 package com.kista.tradingcore.trading.adapter.out.persistence;
 
+import com.kista.tradingcore.trading.domain.model.AdminOrderPageQuery;
 import com.kista.tradingcore.trading.domain.model.Order;
 import com.kista.shared.platform.page.CursorPage;
 import com.kista.tradingcore.trading.domain.model.OrderStateConflictException;
@@ -534,5 +535,45 @@ class OrderPersistenceAdapterDbTest extends DataJpaTestBase {
         insertOrderRow(foreignCycle, day, "LOC", "BUY", "FILLED");
 
         assertThat(pageAllOrders(NO_FILTER, 1)).containsExactly(mine);
+    }
+
+    // 관리자 주문 목록 — 필터·keyset 검증 (기간 생략 = 전체)
+    @Test
+    void findPageForAdmin_필터와_keyset_두번째_페이지() {
+        LocalDate d = LocalDate.of(2026, 5, 10);
+        insertOrderForAccount(accountId, cycleId, d, "SOXL", "BUY", "PLACED", null, null);
+        insertOrderForAccount(accountId, cycleId, d, "SOXL", "SELL", "PLACED", null, null);   // 같은 날 — id tie-breaker
+        insertOrderForAccount(accountId, cycleId, d.minusDays(1), "SOXL", "BUY", "PLACED", null, null);
+        UUID otherAccount = UUID.randomUUID();
+        insertAccount(otherAccount, UUID.randomUUID(), false);
+        insertOrderForAccount(otherAccount, cycleId, d, "SOXL", "BUY", "PLACED", null, null);  // 다른 계좌 — accountId 필터로 제외
+
+        var first = adapter.findPageForAdmin(new AdminOrderPageQuery(null, null, null, accountId, null, null, null, 2));
+        Order last = first.getLast();
+        var second = adapter.findPageForAdmin(new AdminOrderPageQuery(null, null, null, accountId, null, last.tradeDate(), last.id(), 2));
+
+        assertThat(first).hasSize(2).allMatch(o -> o.tradeDate().equals(d));
+        assertThat(first.get(0).id().toString().compareTo(first.get(1).id().toString())).isPositive(); // 같은 날은 id 내림차순
+        assertThat(second).hasSize(1);
+        assertThat(second.getFirst().tradeDate()).isEqualTo(d.minusDays(1));
+    }
+
+    @Test
+    void findPageForAdmin_userId_strategyId_기간_필터() {
+        LocalDate d = LocalDate.of(2026, 5, 10);
+        insertOrderForAccount(accountId, cycleId, d, "SOXL", "BUY", "PLACED", null, null);
+        insertOrderForAccount(accountId, cycleId, d.plusDays(5), "SOXL", "BUY", "PLACED", null, null); // 기간 밖
+        UUID strategyId = jdbcTemplate.queryForObject("SELECT strategy_id FROM strategy_cycle WHERE id = ?", UUID.class, cycleId);
+        UUID otherUserAccount = UUID.randomUUID();
+        insertAccount(otherUserAccount, UUID.randomUUID(), false);
+        insertOrderForAccount(otherUserAccount, otherCycleId, d, "SOXL", "BUY", "PLACED", null, null); // 다른 소유자 (같은 전략 사이클이어도 userId로 제외)
+
+        var byUser = adapter.findPageForAdmin(new AdminOrderPageQuery(d, d.plusDays(1), userId, null, null, null, null, null));
+        var byStrategy = adapter.findPageForAdmin(new AdminOrderPageQuery(d, d, null, null, strategyId, null, null, null));
+        var byRandomStrategy = adapter.findPageForAdmin(new AdminOrderPageQuery(null, null, null, null, UUID.randomUUID(), null, null, null));
+
+        assertThat(byUser).hasSize(1);
+        assertThat(byStrategy).hasSize(2); // 같은 전략의 두 사이클 주문 모두
+        assertThat(byRandomStrategy).isEmpty();
     }
 }

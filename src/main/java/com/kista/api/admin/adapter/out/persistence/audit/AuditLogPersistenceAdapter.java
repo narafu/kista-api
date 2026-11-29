@@ -2,11 +2,14 @@ package com.kista.api.admin.adapter.out.persistence.audit;
 
 import com.kista.api.admin.domain.model.AuditLog;
 import com.kista.api.admin.application.port.output.AuditLogPort;
+import com.kista.shared.platform.page.InstantKeyset;
+import com.kista.shared.kernel.KstDateRange;
+import jakarta.persistence.EntityManager;
+import org.jspecify.annotations.Nullable;
 import lombok.AccessLevel;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
-import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.NoSuchElementException;
@@ -17,6 +20,7 @@ import java.util.UUID;
 class AuditLogPersistenceAdapter implements AuditLogPort {
 
     private final AuditLogJpaRepository repo; // audit_logs 테이블 JPA 저장소
+    private final EntityManager entityManager; // 기간·커서 조합 조회용
 
     @Override
     public void log(UUID adminId, String action, String targetType, UUID targetId, Map<String, Object> payload) {
@@ -31,18 +35,21 @@ class AuditLogPersistenceAdapter implements AuditLogPort {
     }
 
     @Override
-    public List<AuditLog> findAll() {
-        // 최신순 상위 100건 조회 후 도메인 변환
-        return repo.findTop100ByOrderByCreatedAtDesc().stream()
-                .map(this::toDomain)
-                .toList();
-    }
-
-    @Override
-    public List<AuditLog> findAll(Instant from, Instant to) {
-        return repo.findTop100ByCreatedAtBetween(from, to).stream()
-                .map(this::toDomain)
-                .toList();
+    public List<AuditLog> findPage(KstDateRange range, @Nullable InstantKeyset after, int limit) {
+        // 기간·커서는 있는 것만 조건으로 붙인다(조건 문자열은 고정 리터럴, 값은 전부 바인딩)
+        StringBuilder jpql = new StringBuilder("SELECT a FROM AuditLogEntity a WHERE 1 = 1");
+        if (range.from() != null) jpql.append(" AND a.createdAt >= :from");
+        if (range.toExclusive() != null) jpql.append(" AND a.createdAt < :toExclusive");
+        if (after != null) jpql.append(" AND (a.createdAt < :afterAt OR (a.createdAt = :afterAt AND a.id < :afterId))");
+        jpql.append(" ORDER BY a.createdAt DESC, a.id DESC");
+        var query = entityManager.createQuery(jpql.toString(), AuditLogEntity.class).setMaxResults(limit);
+        if (range.from() != null) query.setParameter("from", range.from());
+        if (range.toExclusive() != null) query.setParameter("toExclusive", range.toExclusive());
+        if (after != null) {
+            query.setParameter("afterAt", after.createdAt());
+            query.setParameter("afterId", after.id());
+        }
+        return query.getResultList().stream().map(this::toDomain).toList();
     }
 
     // 엔티티 → 도메인 record 변환 (payload는 Hibernate가 이미 Map으로 매핑)

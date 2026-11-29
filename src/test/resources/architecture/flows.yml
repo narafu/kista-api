@@ -1466,7 +1466,7 @@ flows:
         lane: ui
         to: [web, db]
         title: 운영 로그에서 조회
-        desc: 관리자가 "운영 로그" 화면의 오류 영역을 열면 기간·개수(최대 500) 조건으로 처리되지 않은(resolved_at이 빈) 오류 로그를 최신순으로 본다.
+        desc: 관리자가 "운영 로그" 화면의 오류 영역을 열면 기간(KST 날짜) 조건으로 처리되지 않은(resolved_at이 빈) 오류 로그를 최신순(created_at·id) 커서 페이지로 받아 "더 보기"로 이어 본다.
         code: [AdminObservabilityController#listErrorLogs, AdminQueryService#listErrorLogs]
 
       - id: resolve

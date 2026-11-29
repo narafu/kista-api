@@ -1,6 +1,9 @@
 package com.kista.api.admin.application.service;
 
-import com.kista.shared.kernel.TimeZones;
+import com.kista.shared.platform.page.CursorPage;
+import com.kista.shared.platform.page.InstantKeyset;
+import com.kista.shared.kernel.KstDateRange;
+import com.kista.shared.platform.page.PageQuery;
 import com.kista.api.user.domain.model.User;
 import com.kista.api.user.domain.model.UserSummary;
 import com.kista.api.user.application.service.UserService;
@@ -34,27 +37,18 @@ public class AdminService {
 
     private static final String TELEGRAM_ACTOR = "TELEGRAM_BOT"; // 텔레그램 인라인 버튼 경로 행위자 표기
 
-    // null = 전체
+    // 전량 — 응답 조립용 id→사용자 매핑 소비
     @Transactional(readOnly = true)
-    public List<UserSummary> listAll(LocalDate from, LocalDate to) {
-        return filterByDate(userSummaryPort.findAll(), from, to);
+    public List<UserSummary> listAll() {
+        return userSummaryPort.findAll();
     }
 
+    // 상태·가입일(KST, 양끝 포함) 필터 keyset 페이지 — created_at DESC, id DESC. null = 필터 없음
     @Transactional(readOnly = true)
-    public List<UserSummary> listByStatus(UserStatus status, LocalDate from, LocalDate to) {
-        return filterByDate(userSummaryPort.findAllByStatus(status), from, to);
-    }
-
-    private List<UserSummary> filterByDate(List<UserSummary> views, LocalDate from, LocalDate to) {
-        if (from == null && to == null) return views;
-        return views.stream()
-                .filter(v -> {
-                    if (v.createdAt() == null) return true;
-                    LocalDate d = v.createdAt().atZone(TimeZones.KST).toLocalDate();
-                    return (from == null || !d.isBefore(from))
-                        && (to   == null || !d.isAfter(to));
-                })
-                .toList();
+    public CursorPage<UserSummary> listPage(UserStatus status, LocalDate from, LocalDate to, PageQuery page) {
+        List<UserSummary> fetched = userSummaryPort.findPage(
+                status, KstDateRange.of(from, to), InstantKeyset.decode(page.cursor()), page.fetchSize());
+        return CursorPage.of(fetched, page.size(), u -> InstantKeyset.encode(u.createdAt(), u.id()));
     }
 
     public void approveUser(UUID adminId, UUID targetUserId) {

@@ -3,9 +3,9 @@ package com.kista.tradingcore.privacy.adapter.out.persistence;
 import com.kista.shared.kernel.StrategyTicker;
 import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
-import org.springframework.data.jpa.repository.Query;
 
 import java.time.LocalDate;
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -19,8 +19,7 @@ interface PrivacyTradeBaseJpaRepository extends JpaRepository<PrivacyTradeBaseEn
     @EntityGraph(attributePaths = "orders")
     Optional<PrivacyTradeBaseEntity> findWithOrdersByReleaseDateAndTicker(LocalDate releaseDate, StrategyTicker ticker);
 
-    // N+1 방지: 주문(orders)을 join fetch, DISTINCT로 기준 매매표 중복 제거, 발행일 내림차순
-    @Query("SELECT DISTINCT b FROM PrivacyTradeBaseEntity b LEFT JOIN FETCH b.orders "
-            + "WHERE b.releaseDate >= :fromReleaseDate ORDER BY b.releaseDate DESC")
-    List<PrivacyTradeBaseEntity> findBasesFromReleaseDate(LocalDate fromReleaseDate);
+    // N+1 방지: id 목록의 마스터를 주문(orders)과 함께 한 번에 로드
+    @EntityGraph(attributePaths = "orders")
+    List<PrivacyTradeBaseEntity> findWithOrdersByIdIn(Collection<UUID> ids);
 }

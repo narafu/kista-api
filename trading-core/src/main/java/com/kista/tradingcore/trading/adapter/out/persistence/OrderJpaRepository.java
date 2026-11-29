@@ -37,16 +37,6 @@ interface OrderJpaRepository extends JpaRepository<OrderEntity, UUID> {
     List<OrderEntity> findByStrategyCycleIdInAndTradeDateAndStatusIn(
             Collection<UUID> strategyCycleIds, LocalDate tradeDate, List<OrderStatus> statuses);
 
-    // 관리자 거래내역 — 최신순 (동일 trade_date 내 created_at DESC 2차 정렬)
-    @Query(value = """
-            SELECT * FROM trading.orders
-            WHERE trade_date BETWEEN :from AND :to
-            ORDER BY trade_date DESC, created_at DESC
-            """, nativeQuery = true)
-    List<OrderEntity> findByTradeDateBetweenOrderByTradeDateDescCreatedAtDesc(
-            @Param("from") LocalDate from,
-            @Param("to") LocalDate to);
-
     // 기간 내 distinct accountId 목록 조회 (이상징후 감지용 N+1 방지)
     @Query(value = """
             SELECT DISTINCT account_id FROM trading.orders

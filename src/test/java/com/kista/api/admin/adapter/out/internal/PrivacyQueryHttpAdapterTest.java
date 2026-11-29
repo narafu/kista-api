@@ -5,6 +5,7 @@ import com.kista.api.admin.application.port.output.PrivacyQueryPort;
 import com.kista.shared.contract.privacy.FidaOrderRequest;
 import com.kista.shared.contract.privacy.PrivacyBaseUpdateRequest;
 import com.kista.shared.contract.privacy.PrivacyOrderUpdateRequest;
+import com.kista.api.admin.domain.model.AdminPrivacyBaseQuery;
 import com.kista.shared.contract.privacy.PrivacyTradeBaseResponse;
 import com.kista.shared.kernel.OrderDirection;
 import com.kista.shared.kernel.OrderType;
@@ -44,23 +45,38 @@ class PrivacyQueryHttpAdapterTest {
     }
 
     @Test
-    void 응답을_역직렬화하고_쿼리파라미터를_전달한다() throws InterruptedException {
+    void 응답과_플래그를_역직렬화하고_있는_조건만_쿼리파라미터로_전달한다() throws InterruptedException {
         UUID id = UUID.randomUUID();
+        UUID cursorId = UUID.randomUUID();
         server.enqueue(new MockResponse.Builder()
                 .code(200).addHeader("Content-Type", "application/json")
                 .body("""
                     [{"id":"%s","releaseDate":"2026-01-01","ticker":"SOXL","currentCycleStart":100.0,
-                      "currentCycleRealizedPnl":0,"avgPrice":null,"holdings":0,"orders":[]}]
+                      "currentCycleRealizedPnl":0,"avgPrice":null,"holdings":0,"orders":[],
+                      "cycleBoundary":true,"yearlyReset":false}]
                     """.formatted(id))
                 .build());
 
-        List<PrivacyTradeBaseResponse> result = adapter.findBasesFromTradeDate(LocalDate.of(2026, 1, 1));
+        List<PrivacyTradeBaseResponse> result = adapter.findBases(new AdminPrivacyBaseQuery(
+                LocalDate.of(2026, 1, 1), LocalDate.of(2026, 3, 31), true, LocalDate.of(2026, 2, 1), cursorId, 51));
 
         assertThat(result).hasSize(1);
         assertThat(result.getFirst().id()).isEqualTo(id);
+        assertThat(result.getFirst().cycleBoundary()).isTrue();
+        assertThat(result.getFirst().yearlyReset()).isFalse();
         RecordedRequest recorded = server.takeRequest();
-        assertThat(recorded.getTarget()).contains("/api/internal/privacy/trade-bases");
-        assertThat(recorded.getTarget()).contains("fromReleaseDate=2026-01-01");
+        assertThat(recorded.getTarget()).contains("/api/internal/privacy/trade-bases")
+                .contains("fromReleaseDate=2026-01-01", "toReleaseDate=2026-03-31", "sinceYearlyReset=true",
+                        "cursorDate=2026-02-01", "cursorId=" + cursorId, "limit=51");
+    }
+
+    @Test
+    void 조건이_없으면_쿼리파라미터를_보내지_않는다() throws InterruptedException {
+        server.enqueue(new MockResponse.Builder().code(200).addHeader("Content-Type", "application/json").body("[]").build());
+
+        adapter.findBases(new AdminPrivacyBaseQuery(null, null, false, null, null, null));
+
+        assertThat(server.takeRequest().getTarget()).isEqualTo("/api/internal/privacy/trade-bases");
     }
 
     @Test

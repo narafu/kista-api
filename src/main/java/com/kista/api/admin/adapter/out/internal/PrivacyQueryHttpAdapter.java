@@ -7,6 +7,7 @@ import com.kista.shared.contract.privacy.PrivacyBaseUpdateRequest;
 import com.kista.shared.contract.privacy.PrivacyOrderAddRequest;
 import com.kista.shared.contract.privacy.PrivacyOrderUpdateRequest;
 import com.kista.shared.contract.privacy.PrivacyTradeBaseResponse;
+import com.kista.api.admin.domain.model.AdminPrivacyBaseQuery;
 import com.kista.api.admin.domain.model.AdminPrivacyTradeConflictException;
 import com.kista.api.admin.domain.model.PrivacyBaseCreateResult;
 import com.kista.shared.platform.internalapi.InternalApiErrorDetails;
@@ -17,7 +18,6 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.stereotype.Component;
 import org.springframework.web.client.RestClient;
 
-import java.time.LocalDate;
 import java.util.List;
 import java.util.UUID;
 
@@ -33,9 +33,20 @@ class PrivacyQueryHttpAdapter implements PrivacyQueryPort {
     private final RestClient internalApiWriteRestClient;
 
     @Override
-    public List<PrivacyTradeBaseResponse> findBasesFromTradeDate(LocalDate fromReleaseDate) {
+    public List<PrivacyTradeBaseResponse> findBases(AdminPrivacyBaseQuery q) {
         return internalApiRestClient.get()
-                .uri(b -> b.path("/api/internal/privacy/trade-bases").queryParam("fromReleaseDate", fromReleaseDate).build())
+                .uri(b -> {
+                    b.path("/api/internal/privacy/trade-bases");
+                    // 값이 있는 필터·커서만 실어 보낸다
+                    if (q.from() != null) b.queryParam("fromReleaseDate", q.from());
+                    if (q.to() != null) b.queryParam("toReleaseDate", q.to());
+                    if (q.sinceYearlyReset()) b.queryParam("sinceYearlyReset", true);
+                    if (q.limit() != null) b.queryParam("limit", q.limit());
+                    if (q.cursorReleaseDate() != null) {
+                        b.queryParam("cursorDate", q.cursorReleaseDate()).queryParam("cursorId", q.cursorId());
+                    }
+                    return b.build();
+                })
                 .retrieve().body(new ParameterizedTypeReference<List<PrivacyTradeBaseResponse>>() {});
     }
 

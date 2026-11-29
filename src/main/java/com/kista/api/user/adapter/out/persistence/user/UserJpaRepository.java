@@ -19,7 +19,6 @@ interface UserJpaRepository extends JpaRepository<UserEntity, UUID> {
     List<UserEntity> findAllByStatus(UserStatus status); // 상태별 조회 (관리자용)
     @Query("SELECT u.id FROM UserEntity u WHERE u.status = :status")
     List<UUID> findIdsByStatus(@Param("status") UserStatus status); // 상태별 id만 조회
-    List<UserEntity> findAllByStatusOrderByCreatedAtDesc(UserStatus status); // 상태별 최신순
     long countByRole(UserRole role); // 역할별 사용자 수 (Spring Data JPA 자동 파생)
 
     // 상태별 사용자 수 단일 GROUP BY 집계 (관리자 통계용) — countAll+countByStatus×3 직렬 호출 대체

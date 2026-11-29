@@ -18,6 +18,8 @@ import org.springframework.web.client.RestClient;
 
 import java.io.IOException;
 import java.math.BigDecimal;
+import com.kista.api.admin.domain.model.AdminTradeQuery;
+
 import java.time.LocalDate;
 import java.util.List;
 import java.util.Map;
@@ -46,26 +48,31 @@ class TradingQueryHttpAdapterTest {
     }
 
     @Test
-    void findAllOrders_요청_경로와_쿼리파라미터를_구성한다() throws InterruptedException {
+    void findOrders_요청_경로와_필터_커서_쿼리파라미터를_구성한다() throws InterruptedException {
         server.enqueue(new MockResponse.Builder()
                 .code(200).addHeader("Content-Type", "application/json").body("[]").build());
-        LocalDate from = LocalDate.of(2026, 1, 1);
-        LocalDate to = LocalDate.of(2026, 1, 31);
+        UUID userId = UUID.randomUUID();
+        UUID cursorId = UUID.randomUUID();
 
-        List<?> result = adapter.findAllOrders(from, to);
+        List<?> result = adapter.findOrders(new AdminTradeQuery(LocalDate.of(2026, 1, 1), LocalDate.of(2026, 1, 31),
+                userId, null, null, LocalDate.of(2026, 1, 20), cursorId, 51));
 
         assertThat(result).isEmpty();
         RecordedRequest recorded = server.takeRequest();
         assertThat(recorded.getTarget()).contains("/api/internal/trading/orders");
         assertThat(recorded.getTarget()).contains("from=2026-01-01");
         assertThat(recorded.getTarget()).contains("to=2026-01-31");
+        assertThat(recorded.getTarget()).contains("userId=" + userId);
+        assertThat(recorded.getTarget()).contains("cursorDate=2026-01-20").contains("cursorId=" + cursorId);
+        assertThat(recorded.getTarget()).contains("limit=51");
+        assertThat(recorded.getTarget()).doesNotContain("accountId").doesNotContain("strategyId");
     }
 
     // Order는 15필드 record + orderLeg를 재작성하는 compact 생성자를 갖고, price/filledPrice가
     // 실제 화면에 노출되는 금액 필드다 — 빈 배열([])만으로는 필드별 역직렬화·BigDecimal scale
     // 보존 여부를 전혀 검증하지 못하므로, 모든 필드를 채운 실제 주문 1건으로 왕복 검증한다.
     @Test
-    void findAllOrders_전체_필드가_채워진_주문을_필드별로_역직렬화한다() {
+    void findOrders_전체_필드가_채워진_주문을_필드별로_역직렬화한다() {
         UUID id = UUID.randomUUID();
         UUID accountId = UUID.randomUUID();
         UUID strategyCycleId = UUID.randomUUID();
@@ -79,7 +86,7 @@ class TradingQueryHttpAdapterTest {
                     """.formatted(id, accountId, strategyCycleId))
                 .build());
 
-        List<OrderResponse> result = adapter.findAllOrders(LocalDate.of(2026, 7, 1), LocalDate.of(2026, 7, 1));
+        List<OrderResponse> result = adapter.findOrders(new AdminTradeQuery(null, null, null, null, null, null, null, 51));
 
         assertThat(result).hasSize(1);
         OrderResponse order = result.getFirst();

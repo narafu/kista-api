@@ -4,6 +4,8 @@ import com.kista.api.admin.adapter.in.web.dto.AdminManualTradeCorrectionRequest;
 import com.kista.api.admin.adapter.in.web.dto.AdminTradeCorrectionResponse;
 import com.kista.api.admin.adapter.in.web.dto.AdminTradeResponse;
 import com.kista.shared.contract.account.AccountSummaryResponse;
+import com.kista.shared.platform.page.CursorPage;
+import com.kista.shared.platform.page.PageQuery;
 import com.kista.shared.contract.trading.OrderResponse;
 import com.kista.shared.contract.trading.StrategySummaryResponse;
 import com.kista.api.user.domain.model.UserSummary;
@@ -43,12 +45,19 @@ public class AdminTradeController {
     private final AdminTradeCorrectionService adminTradeCorrection; // 관리자 수동 체결 보정
 
     // 전체 거래 내역 목록 — 일괄 조회로 N+1 방지
-    @Operation(summary = "전체 거래 내역 조회", description = "일괄 조회로 N+1을 방지합니다. from/to로 기간 필터링 가능합니다.")
+    @Operation(summary = "전체 거래 내역 조회", description = "[페이지형] 전체 거래 내역. 정렬: 거래일 내림차순, id 내림차순. 필터 from·to(거래일, 둘 다 포함, 둘 다 생략하면 전체)·userId·accountId·strategyId는 전부 선택이고 서버 기본값이 없다. cursor는 이전 응답의 nextCursor(불투명 값)를 그대로 넘긴다.")
     @GetMapping("/trades")
-    public List<AdminTradeResponse> listTrades(
+    public CursorPage<AdminTradeResponse> listTrades(
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
-            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to) {
-        return toResponses(adminQueryService.listTrades(from, to));
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to,
+            @RequestParam(required = false) UUID userId,
+            @RequestParam(required = false) UUID accountId,
+            @RequestParam(required = false) UUID strategyId,
+            @RequestParam(required = false) String cursor,
+            @RequestParam(required = false) Integer size) {
+        CursorPage<OrderResponse> page = adminQueryService.listTrades(userId, accountId, strategyId, from, to, PageQuery.of(cursor, size));
+        // 계좌·사용자·전략 부가 정보는 페이지 행에만 일괄 조립
+        return new CursorPage<>(toResponses(page.items()), page.nextCursor(), page.hasMore());
     }
 
     // 관리자 수동 체결 보정 — fills 배열 순서대로 여러 건을 원자적으로 반영
@@ -63,7 +72,7 @@ public class AdminTradeController {
 
     // accountId → AccountSummaryResponse 전체 매핑 (N+1 방지용 일괄 조회)
     private Map<UUID, AccountSummaryResponse> buildAccountMap() {
-        return adminQueryService.listAccounts(null, null).stream()
+        return adminQueryService.listAccounts().stream()
                 .collect(Collectors.toMap(AccountSummaryResponse::id, Function.identity()));
     }
 

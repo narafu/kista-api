@@ -2,6 +2,8 @@ package com.kista.api.admin.adapter.out.persistence.audit;
 
 import com.kista.shared.support.DataJpaTestBase;
 import com.kista.api.admin.domain.model.AuditLog;
+import com.kista.shared.platform.page.InstantKeyset;
+import com.kista.shared.kernel.KstDateRange;
 import jakarta.persistence.EntityManager;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -11,6 +13,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.annotation.Import;
 import org.springframework.jdbc.core.JdbcTemplate;
 
+import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.NoSuchElementException;
@@ -34,7 +37,7 @@ class AuditLogPersistenceAdapterIT extends DataJpaTestBase {
 
     @BeforeEach
     void setUp() {
-        adapter = new AuditLogPersistenceAdapter(repo);
+        adapter = new AuditLogPersistenceAdapter(repo, entityManager);
     }
 
     private void insertAdmin(UUID adminId) {
@@ -57,7 +60,7 @@ class AuditLogPersistenceAdapterIT extends DataJpaTestBase {
         entityManager.clear();
 
         // findAll로 방금 저장된 행의 id를 가져옴
-        List<AuditLog> all = adapter.findAll();
+        List<AuditLog> all = adapter.findPage(new KstDateRange(null, null), null, 50);
         assertThat(all).isNotEmpty();
 
         AuditLog saved = all.getFirst();
@@ -76,16 +79,55 @@ class AuditLogPersistenceAdapterIT extends DataJpaTestBase {
     }
 
     @Test
-    @DisplayName("findAll() — 최신순 100건 반환, NUMERIC 필드 정밀도 유지")
-    void findAll_returns_list_ordered_by_created_at_desc() {
+    @DisplayName("findPage() — 최신순 반환")
+    void findPage_returns_list_ordered_by_created_at_desc() {
         UUID adminId = UUID.randomUUID();
         insertAdmin(adminId);
         adapter.log(adminId, "ACTION_A", "USER", UUID.randomUUID(), null);
         adapter.log(adminId, "ACTION_B", "USER", UUID.randomUUID(), null);
 
-        List<AuditLog> all = adapter.findAll();
+        List<AuditLog> all = adapter.findPage(new KstDateRange(null, null), null, 50);
         assertThat(all).hasSizeGreaterThanOrEqualTo(2);
         // 최신순 — ACTION_B가 더 나중에 저장됐으므로 앞에 와야 함
         assertThat(all.getFirst().action()).isEqualTo("ACTION_B");
+    }
+
+    // created_at을 지정해 행 삽입 — keyset 경계·동률 검증용
+    private UUID insertAt(String createdAt, String action) {
+        UUID id = UUID.randomUUID();
+        jdbcTemplate.update("INSERT INTO public.audit_logs (id, action, created_at) VALUES (?, ?, ?::timestamptz)", id, action, createdAt);
+        return id;
+    }
+
+    @Test
+    @DisplayName("findPage() — 기간 필터는 from 포함·to 미포함, 100건 상한 없이 limit만큼 반환")
+    void findPage_filters_range_without_fixed_limit() {
+        insertAt("2026-03-01T00:00:00Z", "BEFORE");
+        insertAt("2026-03-02T00:00:00Z", "IN_START");
+        insertAt("2026-03-03T23:59:59Z", "IN_END");
+        insertAt("2026-03-04T00:00:00Z", "AFTER");
+        KstDateRange range = new KstDateRange(Instant.parse("2026-03-02T00:00:00Z"), Instant.parse("2026-03-04T00:00:00Z"));
+
+        List<AuditLog> result = adapter.findPage(range, null, 200);
+
+        assertThat(result).extracting(AuditLog::action).containsExactly("IN_END", "IN_START");
+    }
+
+    @Test
+    @DisplayName("findPage() — keyset 두 번째 페이지는 커서 다음부터, 같은 created_at은 id 내림차순 tie-breaker")
+    void findPage_keyset_second_page_and_tie_breaker() {
+        UUID a = insertAt("2026-03-05T00:00:00.123456Z", "TIE_A");
+        UUID b = insertAt("2026-03-05T00:00:00.123456Z", "TIE_B");
+        insertAt("2026-03-04T00:00:00Z", "OLDER");
+        KstDateRange all = new KstDateRange(Instant.parse("2026-03-01T00:00:00Z"), Instant.parse("2026-03-06T00:00:00Z"));
+
+        List<AuditLog> first = adapter.findPage(all, null, 2);
+        AuditLog last = first.getLast();
+        List<AuditLog> second = adapter.findPage(all, new InstantKeyset(last.createdAt(), last.id()), 2);
+
+        // 첫 페이지는 동률 두 행(id 큰 쪽 먼저), 둘째 페이지는 그 다음 OLDER 하나
+        UUID hi = a.toString().compareTo(b.toString()) > 0 ? a : b;
+        assertThat(first).extracting(AuditLog::id).startsWith(hi).containsExactlyInAnyOrder(a, b);
+        assertThat(second).extracting(AuditLog::action).containsExactly("OLDER");
     }
 }

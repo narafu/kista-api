@@ -15,7 +15,7 @@ final class UserSummaries {
 
     // 전체 사용자를 id 기준 Map으로 변환 (닉네임 등 표시 정보 결합용)
     static Map<UUID, UserSummary> mapById(AdminService adminUser) {
-        return adminUser.listAll(null, null).stream()
+        return adminUser.listAll().stream()
                 .collect(Collectors.toMap(UserSummary::id, Function.identity()));
     }
 }

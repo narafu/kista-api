@@ -2,6 +2,8 @@ package com.kista.tradingcore.account.adapter.out.persistence;
 
 import com.kista.shared.platform.crypto.AccountNoHasher;
 import com.kista.tradingcore.account.domain.model.Account;
+import com.kista.tradingcore.account.domain.model.AccountPageQuery;
+import jakarta.persistence.EntityManager;
 import com.kista.tradingcore.account.application.port.output.AccountPort;
 import lombok.AccessLevel;
 import lombok.RequiredArgsConstructor;
@@ -9,7 +11,9 @@ import org.springframework.stereotype.Component;
 
 import java.time.Clock;
 import java.time.Instant;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -20,6 +24,7 @@ public class AccountPersistenceAdapter implements AccountPort {
     private final AccountJpaRepository jpaRepository;
     private final AccountNoHasher hasher;
     private final Clock clock; // 현재 시각 기준 — 테스트에서 Clock.fixed 주입
+    private final EntityManager entityManager; // 필터·커서 조합 native 조회용
 
     @Override
     public List<Account> findByUserId(UUID userId) {
@@ -44,6 +49,49 @@ public class AccountPersistenceAdapter implements AccountPort {
         return jpaRepository.findAllByOrderByCreatedAtDesc().stream()
                 .map(this::toDomain)
                 .toList();
+    }
+
+    @Override
+    public List<Account> findPage(AccountPageQuery q) {
+        // 필터·커서는 있는 것만 조건으로 붙인다(조건 문자열은 고정 리터럴, 값은 전부 바인딩). native라 소프트 삭제를 직접 건다
+        StringBuilder sql = new StringBuilder("SELECT a.* FROM trading.accounts a WHERE a.deleted_at IS NULL");
+        Map<String, Object> params = new HashMap<>();
+        if (q.userId() != null) {
+            sql.append(" AND a.user_id = :userId");
+            params.put("userId", q.userId());
+        }
+        if (q.broker() != null) {
+            sql.append(" AND a.broker = :broker");
+            params.put("broker", q.broker().name());
+        }
+        if (q.strategyType() != null) {
+            sql.append(" AND EXISTS (SELECT 1 FROM trading.strategy s WHERE s.account_id = a.id AND s.type = :type AND s.deleted_at IS NULL)");
+            params.put("type", q.strategyType().name());
+        }
+        if (q.from() != null) {
+            sql.append(" AND a.created_at >= :from");
+            params.put("from", q.from());
+        }
+        if (q.toExclusive() != null) {
+            sql.append(" AND a.created_at < :toExclusive");
+            params.put("toExclusive", q.toExclusive());
+        }
+        // keyset: 정렬(created_at DESC, id DESC)상 커서 행 다음만
+        if (q.cursorCreatedAt() != null) {
+            sql.append(" AND (a.created_at, a.id) < (:cursorAt, :cursorId)");
+            params.put("cursorAt", q.cursorCreatedAt());
+            params.put("cursorId", q.cursorId());
+        }
+        sql.append(" ORDER BY a.created_at DESC, a.id DESC");
+        if (q.limit() != null) {
+            sql.append(" LIMIT :limit");
+            params.put("limit", q.limit());
+        }
+        var query = entityManager.createNativeQuery(sql.toString(), AccountEntity.class);
+        params.forEach(query::setParameter);
+        @SuppressWarnings("unchecked")
+        List<AccountEntity> rows = query.getResultList();
+        return rows.stream().map(this::toDomain).toList();
     }
 
     @Override

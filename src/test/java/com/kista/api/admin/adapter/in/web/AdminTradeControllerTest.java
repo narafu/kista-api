@@ -1,5 +1,9 @@
 package com.kista.api.admin.adapter.in.web;
 
+import com.kista.shared.platform.page.CursorPage;
+import com.kista.shared.platform.page.PageQuery;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import com.kista.shared.kernel.OrderStatus;
 import com.kista.shared.kernel.Broker;
 import com.kista.shared.platform.security.InternalTokenAuthFilter;
@@ -80,14 +84,39 @@ class AdminTradeControllerTest {
 
     @Test
     void listTrades_adminRole_returns200() throws Exception {
-        when(adminQueryService.listTrades(null, null)).thenReturn(List.of());
-        when(adminQueryService.listAccounts(null, null)).thenReturn(List.of());
-        when(adminUser.listAll(null, null)).thenReturn(List.of());
+        when(adminQueryService.listTrades(any(), any(), any(), any(), any(), any(PageQuery.class)))
+                .thenReturn(new CursorPage<>(List.of(), null, false));
+        when(adminQueryService.listAccounts()).thenReturn(List.of());
+        when(adminUser.listAll()).thenReturn(List.of());
 
         mockMvc.perform(get("/api/admin/trades")
                         .with(authentication(adminToken(ADMIN_UUID))))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$").isArray());
+                .andExpect(jsonPath("$.items").isArray())
+                .andExpect(jsonPath("$.hasMore").value(false))
+                .andExpect(jsonPath("$.nextCursor").doesNotExist());
+    }
+
+    @Test
+    void listTrades_필터와_커서_size를_서비스로_전달하고_nextCursor를_싣는다() throws Exception {
+        UUID userId = UUID.randomUUID();
+        UUID accountId = UUID.randomUUID();
+        UUID strategyId = UUID.randomUUID();
+        when(adminQueryService.listTrades(eq(userId), eq(accountId), eq(strategyId), eq(LocalDate.of(2026, 7, 1)),
+                eq(LocalDate.of(2026, 7, 31)), eq(PageQuery.of("abc", 20))))
+                .thenReturn(new CursorPage<>(List.of(), "next-cursor", true));
+        when(adminQueryService.listAccounts()).thenReturn(List.of());
+        when(adminUser.listAll()).thenReturn(List.of());
+
+        mockMvc.perform(get("/api/admin/trades")
+                        .param("userId", userId.toString()).param("accountId", accountId.toString())
+                        .param("strategyId", strategyId.toString())
+                        .param("from", "2026-07-01").param("to", "2026-07-31")
+                        .param("cursor", "abc").param("size", "20")
+                        .with(authentication(adminToken(ADMIN_UUID))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.hasMore").value(true))
+                .andExpect(jsonPath("$.nextCursor").value("next-cursor"));
     }
 
     @Test
@@ -95,19 +124,19 @@ class AdminTradeControllerTest {
         UUID accountId = UUID.fromString("00000000-0000-0000-0000-000000000020");
         UUID cycleId = UUID.fromString("00000000-0000-0000-0000-000000000040");
         // 계좌 목록이 비어 accountMap에 없음 → 통화를 알 수 없어 null
-        when(adminQueryService.listAccounts(null, null)).thenReturn(List.of());
-        when(adminUser.listAll(null, null)).thenReturn(List.of());
-        when(adminQueryService.listTrades(null, null)).thenReturn(List.of(
+        when(adminQueryService.listAccounts()).thenReturn(List.of());
+        when(adminUser.listAll()).thenReturn(List.of());
+        when(adminQueryService.listTrades(any(), any(), any(), any(), any(), any(PageQuery.class))).thenReturn(new CursorPage<>(List.of(
                 new OrderResponse(UUID.fromString("00000000-0000-0000-0000-000000000050"), accountId, cycleId,
                         LocalDate.of(2026, 7, 1), StrategyTicker.SOXL, OrderType.LIMIT, OrderTiming.AT_OPEN, OrderDirection.SELL,
-                        "SELL_01", BigDecimal.valueOf(2), new BigDecimal("267.37"), OrderStatus.PLACED, "BROKER-1", null, null)));
+                        "SELL_01", BigDecimal.valueOf(2), new BigDecimal("267.37"), OrderStatus.PLACED, "BROKER-1", null, null)), null, false));
         when(adminQueryService.getStrategySummariesByCycleIds(java.util.Set.of(cycleId))).thenReturn(java.util.Map.of());
 
         mockMvc.perform(get("/api/admin/trades").with(authentication(adminToken(ADMIN_UUID))))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.length()").value(1))
-                .andExpect(jsonPath("$[0].ticker").value("SOXL"))
-                .andExpect(jsonPath("$[0].currency").doesNotExist());
+                .andExpect(jsonPath("$.items.length()").value(1))
+                .andExpect(jsonPath("$.items[0].ticker").value("SOXL"))
+                .andExpect(jsonPath("$.items[0].currency").doesNotExist());
     }
 
     @Test

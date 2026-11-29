@@ -11,6 +11,11 @@ import org.junit.jupiter.api.Test;
 import org.springframework.web.client.RestClient;
 
 import java.io.IOException;
+import com.kista.api.admin.domain.model.AdminAccountQuery;
+import com.kista.shared.kernel.StrategyType;
+import com.kista.shared.platform.page.InstantKeyset;
+
+import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.UUID;
@@ -36,11 +41,11 @@ class AccountQueryHttpAdapterTest {
     }
 
     @Test
-    void findAll_from_to_없으면_쿼리파라미터_없이_요청한다() throws InterruptedException {
+    void findAll_쿼리파라미터_없이_요청한다() throws InterruptedException {
         server.enqueue(new MockResponse.Builder()
                 .code(200).addHeader("Content-Type", "application/json").body("[]").build());
 
-        List<AccountSummaryResponse> result = adapter.findAll(null, null);
+        List<AccountSummaryResponse> result = adapter.findAll();
 
         assertThat(result).isEmpty();
         RecordedRequest recorded = server.takeRequest();
@@ -48,17 +53,32 @@ class AccountQueryHttpAdapterTest {
     }
 
     @Test
-    void findAll_from_to를_쿼리파라미터로_전달한다() throws InterruptedException {
+    void findPage_필터와_커서를_쿼리파라미터로_전달한다() throws InterruptedException {
         server.enqueue(new MockResponse.Builder()
                 .code(200).addHeader("Content-Type", "application/json").body("[]").build());
-        LocalDate from = LocalDate.of(2026, 1, 1);
-        LocalDate to = LocalDate.of(2026, 1, 31);
+        UUID userId = UUID.randomUUID();
+        UUID cursorId = UUID.randomUUID();
+        Instant cursorAt = Instant.parse("2026-01-20T01:02:03.123456Z");
 
-        adapter.findAll(from, to);
+        adapter.findPage(new AdminAccountQuery(userId, Broker.TOSS, StrategyType.INFINITE,
+                LocalDate.of(2026, 1, 1), LocalDate.of(2026, 1, 31), new InstantKeyset(cursorAt, cursorId), 51));
 
         RecordedRequest recorded = server.takeRequest();
         assertThat(recorded.getTarget()).contains("from=2026-01-01");
         assertThat(recorded.getTarget()).contains("to=2026-01-31");
+        assertThat(recorded.getTarget()).contains("userId=" + userId).contains("broker=TOSS").contains("strategyType=INFINITE");
+        assertThat(recorded.getTarget()).contains("cursorCreatedAt=2026-01-20T01:02:03.123456Z").contains("cursorId=" + cursorId);
+        assertThat(recorded.getTarget()).contains("limit=51");
+    }
+
+    @Test
+    void findPage_조건_없으면_쿼리파라미터_없이_요청한다() throws InterruptedException {
+        server.enqueue(new MockResponse.Builder()
+                .code(200).addHeader("Content-Type", "application/json").body("[]").build());
+
+        adapter.findPage(new AdminAccountQuery(null, null, null, null, null, null, null));
+
+        assertThat(server.takeRequest().getTarget()).isEqualTo("/api/internal/accounts");
     }
 
     @Test
@@ -72,7 +92,7 @@ class AccountQueryHttpAdapterTest {
                     """.formatted(id, userId))
                 .build());
 
-        List<AccountSummaryResponse> result = adapter.findAll(null, null);
+        List<AccountSummaryResponse> result = adapter.findAll();
 
         assertThat(result).hasSize(1);
         AccountSummaryResponse view = result.getFirst();

@@ -3,6 +3,8 @@ package com.kista.api.admin.adapter.out.persistence.audit;
 import com.kista.shared.support.DataJpaTestBase;
 import com.kista.shared.support.FixedClockTestConfig;
 import com.kista.api.admin.domain.model.AppErrorLog;
+import com.kista.shared.platform.page.InstantKeyset;
+import com.kista.shared.kernel.KstDateRange;
 import jakarta.persistence.EntityManager;
 import org.junit.jupiter.api.BeforeEach;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -18,6 +20,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 
 import java.time.Instant;
 import java.util.List;
+import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -37,7 +40,7 @@ class AppErrorLogPersistenceAdapterIT extends DataJpaTestBase {
 
     @BeforeEach
     void setUp() {
-        adapter = new AppErrorLogPersistenceAdapter(repo, txManager, FixedClockTestConfig.FIXED);
+        adapter = new AppErrorLogPersistenceAdapter(repo, txManager, FixedClockTestConfig.FIXED, entityManager);
     }
 
     // REQUIRES_NEW로 커밋된 행은 @DataJpaTest 롤백 대상이 아니라 별도 트랜잭션으로 정리
@@ -56,8 +59,8 @@ class AppErrorLogPersistenceAdapterIT extends DataJpaTestBase {
     }
 
     @Test
-    @DisplayName("save() — context Map을 jsonb로 저장 후 findRecent로 왕복 복원")
-    void save_and_findRecent_roundtrips_context() {
+    @DisplayName("save() — context Map을 jsonb로 저장 후 findPage로 왕복 복원")
+    void save_and_findPage_roundtrips_context() {
         Instant from = Instant.now().minusSeconds(60);
 
         adapter.save("TypeError", "cannot read property", "at foo()\nat bar()",
@@ -67,7 +70,7 @@ class AppErrorLogPersistenceAdapterIT extends DataJpaTestBase {
         entityManager.clear();
 
         Instant to = Instant.now().plusSeconds(1);
-        List<AppErrorLog> result = adapter.findRecent(50, from, to);
+        List<AppErrorLog> result = adapter.findPage(new KstDateRange(from, to), null, 50);
 
         assertThat(result).isNotEmpty();
         AppErrorLog saved = result.getFirst();
@@ -82,12 +85,12 @@ class AppErrorLogPersistenceAdapterIT extends DataJpaTestBase {
         adapter.save("TypeError", "m", "s", java.util.Map.of());
         Instant from = Instant.now().minusSeconds(60);
         Instant to = Instant.now().plusSeconds(1);
-        AppErrorLog saved = adapter.findRecent(50, from, to).getFirst();
+        AppErrorLog saved = adapter.findPage(new KstDateRange(from, to), null, 50).getFirst();
 
         inNewTx(() -> adapter.resolve(saved.id()));
         entityManager.clear();
 
-        assertThat(adapter.findRecent(50, from, to)).isEmpty();
+        assertThat(adapter.findPage(new KstDateRange(from, to), null, 50)).isEmpty();
         assertThat(jdbcTemplate.queryForObject(
                 "SELECT count(*) FROM public.app_error_logs WHERE id = ? AND resolved_at IS NOT NULL",
                 Integer.class, saved.id())).isEqualTo(1);
@@ -97,11 +100,38 @@ class AppErrorLogPersistenceAdapterIT extends DataJpaTestBase {
     @DisplayName("이미 처리된 id 재처리는 NoSuchElementException이고 시각을 덮어쓰지 않는다")
     void resolve_alreadyResolved_throwsNotFound() {
         adapter.save("TypeError", "m", "s", java.util.Map.of());
-        AppErrorLog saved = adapter.findRecent(50, Instant.now().minusSeconds(60), Instant.now().plusSeconds(1)).getFirst();
+        AppErrorLog saved = adapter.findPage(new KstDateRange(Instant.now().minusSeconds(60), Instant.now().plusSeconds(1)), null, 50).getFirst();
         inNewTx(() -> adapter.resolve(saved.id()));
         entityManager.clear();
 
         org.assertj.core.api.Assertions.assertThatThrownBy(() -> adapter.resolve(saved.id()))
                 .isInstanceOf(java.util.NoSuchElementException.class);
+    }
+
+    // created_at을 지정해 행 삽입 — keyset 경계·동률·미처리 필터 검증용
+    private UUID insertAt(String createdAt, boolean resolved) {
+        UUID id = UUID.randomUUID();
+        jdbcTemplate.update("INSERT INTO public.app_error_logs (id, error_type, created_at, resolved_at) VALUES (?, 'T', ?::timestamptz, ?)",
+                id, createdAt, resolved ? java.sql.Timestamp.from(Instant.parse(createdAt)) : null);
+        return id;
+    }
+
+    @Test
+    @DisplayName("findPage() — 처리된 행·기간 밖 행 제외, keyset 두 번째 페이지와 id tie-breaker")
+    void findPage_filters_and_keyset() {
+        UUID a = insertAt("2026-03-05T00:00:00.123456Z", false);
+        UUID b = insertAt("2026-03-05T00:00:00.123456Z", false);
+        UUID older = insertAt("2026-03-04T00:00:00Z", false);
+        insertAt("2026-03-04T12:00:00Z", true);   // 처리 완료 — 제외
+        insertAt("2026-02-01T00:00:00Z", false);  // 기간 밖 — 제외
+        KstDateRange range = new KstDateRange(Instant.parse("2026-03-01T00:00:00Z"), Instant.parse("2026-03-06T00:00:00Z"));
+
+        List<AppErrorLog> first = adapter.findPage(range, null, 2);
+        AppErrorLog last = first.getLast();
+        List<AppErrorLog> second = adapter.findPage(range, new InstantKeyset(last.createdAt(), last.id()), 2);
+
+        UUID hi = a.toString().compareTo(b.toString()) > 0 ? a : b;
+        assertThat(first).extracting(AppErrorLog::id).startsWith(hi).containsExactlyInAnyOrder(a, b);
+        assertThat(second).extracting(AppErrorLog::id).containsExactly(older);
     }
 }

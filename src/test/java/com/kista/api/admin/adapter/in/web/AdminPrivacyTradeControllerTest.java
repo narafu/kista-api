@@ -5,6 +5,9 @@ import com.kista.shared.platform.security.InternalTokenAuthFilter;
 import com.kista.shared.platform.security.JwtAuthFilter;
 import com.kista.shared.platform.security.SecurityConfig;
 import com.kista.shared.contract.privacy.PrivacyTradeBaseResponse;
+import com.kista.shared.kernel.DateRangePreset;
+import com.kista.shared.platform.page.CursorPage;
+import com.kista.shared.platform.page.PageQuery;
 import com.kista.api.admin.domain.model.AdminPrivacyTradeConflictException;
 import com.kista.api.admin.application.service.AdminPrivacyTradeService;
 import com.kista.api.admin.application.service.AdminQueryService;
@@ -26,6 +29,7 @@ import java.util.UUID;
 
 import static com.kista.shared.support.WebMvcTestSupport.*;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.verify;
@@ -68,41 +72,84 @@ class AdminPrivacyTradeControllerTest {
                 .andExpect(status().isForbidden());
     }
 
-    @Test
-    void listBases_adminRange30_returns200_andPassesDays30() throws Exception {
-        var view = new PrivacyTradeBaseResponse(UUID.randomUUID(), LocalDate.of(2026, 6, 10), "SOXL",
+    private static PrivacyTradeBaseResponse listView(Boolean boundary, Boolean reset) {
+        return new PrivacyTradeBaseResponse(UUID.randomUUID(), LocalDate.of(2026, 6, 10), "SOXL",
                 new BigDecimal("28.50"), new BigDecimal("45.20"), new BigDecimal("27.80"), 120,
-                List.of(new PrivacyTradeBaseResponse.OrderLine(UUID.randomUUID(), "BUY", "LOC", new BigDecimal("14.25"), 60)));
-        when(adminQueryService.listPrivacyBases(30)).thenReturn(List.of(view));
-
-        mockMvc.perform(get("/api/admin/privacy-trade-bases?range=30")
-                        .with(authentication(adminToken(ADMIN_UUID))))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$[0].releaseDate").value("2026-06-10"))
-                .andExpect(jsonPath("$[0].tradeDate").doesNotExist())
-                .andExpect(jsonPath("$[0].ticker").value("SOXL"))
-                .andExpect(jsonPath("$[0].orders[0].direction").value("BUY"))
-                .andExpect(jsonPath("$[0].cash").value(-3262.30)) // 28.50 + 45.20 - 27.80*120
-                .andExpect(jsonPath("$[0].cycleBoundary").value(false))
-                .andExpect(jsonPath("$[0].yearlyReset").value(false));
-        verify(adminQueryService).listPrivacyBases(30);
+                List.of(new PrivacyTradeBaseResponse.OrderLine(UUID.randomUUID(), "BUY", "LOC", new BigDecimal("14.25"), 60)),
+                boundary, reset);
     }
 
     @Test
-    void listBases_defaultRange_passesNull() throws Exception {
-        when(adminQueryService.listPrivacyBases(isNull())).thenReturn(List.of());
+    void listBases_admin_returns200_andCursorPageEnvelope() throws Exception {
+        var view = listView(true, false);
+        when(adminQueryService.listPrivacyBases(any(), any(), any(), eq(false), any()))
+                .thenReturn(new CursorPage<>(List.of(view), "next-token", true));
 
         mockMvc.perform(get("/api/admin/privacy-trade-bases")
                         .with(authentication(adminToken(ADMIN_UUID))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.items[0].releaseDate").value("2026-06-10"))
+                .andExpect(jsonPath("$.items[0].tradeDate").doesNotExist())
+                .andExpect(jsonPath("$.items[0].ticker").value("SOXL"))
+                .andExpect(jsonPath("$.items[0].orders[0].direction").value("BUY"))
+                .andExpect(jsonPath("$.items[0].cash").value(-3262.30)) // 28.50 + 45.20 - 27.80*120
+                .andExpect(jsonPath("$.items[0].cycleBoundary").value(true))
+                .andExpect(jsonPath("$.items[0].yearlyReset").value(false))
+                .andExpect(jsonPath("$.hasMore").value(true))
+                .andExpect(jsonPath("$.nextCursor").value("next-token"));
+    }
+
+    @Test
+    void listBases_params_arePassedToService() throws Exception {
+        when(adminQueryService.listPrivacyBases(any(), any(), any(), anyBoolean(), any()))
+                .thenReturn(new CursorPage<>(List.of(), null, false));
+
+        mockMvc.perform(get("/api/admin/privacy-trade-bases?range=LAST_90_DAYS&cursor=abc&size=20")
+                        .with(authentication(adminToken(ADMIN_UUID))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.nextCursor").doesNotExist());
+        verify(adminQueryService).listPrivacyBases(eq(DateRangePreset.LAST_90_DAYS), isNull(), isNull(), eq(false), eq(PageQuery.of("abc", 20)));
+
+        mockMvc.perform(get("/api/admin/privacy-trade-bases?from=2026-01-01&to=2026-03-31&sinceYearlyReset=true")
+                        .with(authentication(adminToken(ADMIN_UUID))))
                 .andExpect(status().isOk());
-        verify(adminQueryService).listPrivacyBases(isNull());
+        verify(adminQueryService).listPrivacyBases(isNull(), eq(LocalDate.of(2026, 1, 1)), eq(LocalDate.of(2026, 3, 31)), eq(true), eq(PageQuery.of(null, null)));
     }
 
     @Test
     void listBases_invalidRange_returns400() throws Exception {
-        mockMvc.perform(get("/api/admin/privacy-trade-bases?range=7")
+        mockMvc.perform(get("/api/admin/privacy-trade-bases?range=30")
                         .with(authentication(adminToken(ADMIN_UUID))))
                 .andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void listBases_mutuallyExclusiveFilters_returns400() throws Exception {
+        when(adminQueryService.listPrivacyBases(any(), any(), any(), eq(true), any()))
+                .thenThrow(new IllegalArgumentException("range, from·to, sinceYearlyReset는 동시에 지정할 수 없습니다."));
+
+        mockMvc.perform(get("/api/admin/privacy-trade-bases?range=ALL&sinceYearlyReset=true")
+                        .with(authentication(adminToken(ADMIN_UUID))))
+                .andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void listSeries_admin_returnsItemsEnvelope() throws Exception {
+        when(adminQueryService.listPrivacyBaseSeries()).thenReturn(List.of(listView(false, true)));
+
+        mockMvc.perform(get("/api/admin/privacy-trade-bases/series")
+                        .with(authentication(adminToken(ADMIN_UUID))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.items[0].yearlyReset").value(true))
+                .andExpect(jsonPath("$.items[0].cycleBoundary").value(false))
+                .andExpect(jsonPath("$.hasMore").doesNotExist());
+    }
+
+    @Test
+    void listSeries_userRole_returns403() throws Exception {
+        mockMvc.perform(get("/api/admin/privacy-trade-bases/series")
+                        .with(authentication(userTokenWithRole(USER_UUID))))
+                .andExpect(status().isForbidden());
     }
 
     @Test

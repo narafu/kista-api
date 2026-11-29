@@ -1,5 +1,7 @@
 package com.kista.api.admin.adapter.in.web;
 
+import com.kista.shared.platform.page.CursorPage;
+import com.kista.shared.platform.page.PageQuery;
 import com.kista.shared.support.FixedClockTestConfig;
 import com.kista.shared.platform.security.InternalTokenAuthFilter;
 import com.kista.shared.platform.security.JwtAuthFilter;
@@ -67,12 +69,16 @@ class AdminObservabilityControllerTest {
 
     @Test
     void listAuditLogs_adminRole_returns200() throws Exception {
-        when(adminQueryService.listAuditLogs(null, null)).thenReturn(List.of());
+        when(adminQueryService.listAuditLogs(eq(LocalDate.of(2026, 7, 1)), eq(LocalDate.of(2026, 7, 2)), eq(PageQuery.of("c", 5))))
+                .thenReturn(new CursorPage<>(List.of(), "n", true));
 
-        mockMvc.perform(get("/api/admin/logs/audit")
+        mockMvc.perform(get("/api/admin/logs/audit").param("from", "2026-07-01").param("to", "2026-07-02")
+                        .param("cursor", "c").param("size", "5")
                         .with(authentication(adminToken(ADMIN_UUID))))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$").isArray());
+                .andExpect(jsonPath("$.items").isArray())
+                .andExpect(jsonPath("$.nextCursor").value("n"))
+                .andExpect(jsonPath("$.hasMore").value(true));
     }
 
     // ── 오류 로그 ──────────────────────────────────────────────────────────
@@ -95,19 +101,21 @@ class AdminObservabilityControllerTest {
                 UUID.randomUUID(), "TossApiException", "Toss 오류", "stack...",
                 Map.of("caller", "TradingService"), Instant.now()
         );
-        when(adminQueryService.listErrorLogs(eq(100), eq(Instant.EPOCH), any(Instant.class))).thenReturn(List.of(log));
+        when(adminQueryService.listErrorLogs(eq(null), eq(null), eq(PageQuery.of(null, null))))
+                .thenReturn(new CursorPage<>(List.of(log), null, false));
 
         mockMvc.perform(get("/api/admin/logs/errors")
                         .with(authentication(adminToken(ADMIN_UUID))))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$[0].errorType").value("TossApiException"));
+                .andExpect(jsonPath("$.items[0].errorType").value("TossApiException"));
     }
 
     @Test
-    void listErrorLogs_customLimit_passedToPort() throws Exception {
-        when(adminQueryService.listErrorLogs(eq(50), eq(Instant.EPOCH), any(Instant.class))).thenReturn(List.of());
+    void listErrorLogs_size_cursor_passedToService() throws Exception {
+        when(adminQueryService.listErrorLogs(eq(null), eq(null), eq(PageQuery.of("c", 50))))
+                .thenReturn(new CursorPage<>(List.of(), null, false));
 
-        mockMvc.perform(get("/api/admin/logs/errors?limit=50")
+        mockMvc.perform(get("/api/admin/logs/errors?size=50&cursor=c")
                         .with(authentication(adminToken(ADMIN_UUID))))
                 .andExpect(status().isOk());
     }
@@ -130,7 +138,7 @@ class AdminObservabilityControllerTest {
     void getAnomalies_adminRole_returns200() throws Exception {
         when(adminQueryService.getAnomalies(7, null, null))
                 .thenReturn(new AdminAnomalies(List.of(), List.of()));
-        when(adminUser.listAll(null, null)).thenReturn(List.of());
+        when(adminUser.listAll()).thenReturn(List.of());
 
         mockMvc.perform(get("/api/admin/logs/anomalies")
                         .with(authentication(adminToken(ADMIN_UUID))))
@@ -143,7 +151,7 @@ class AdminObservabilityControllerTest {
     void getAnomalies_withDateRange_passesRangeToService() throws Exception {
         when(adminQueryService.getAnomalies(7, LocalDate.of(2026, 1, 1), LocalDate.of(2026, 6, 1)))
                 .thenReturn(new AdminAnomalies(List.of(), List.of()));
-        when(adminUser.listAll(null, null)).thenReturn(List.of());
+        when(adminUser.listAll()).thenReturn(List.of());
 
         mockMvc.perform(get("/api/admin/logs/anomalies?from=2026-01-01&to=2026-06-01")
                         .with(authentication(adminToken(ADMIN_UUID))))

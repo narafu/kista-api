@@ -28,7 +28,7 @@ final class PrivacyContractMapper {
                 .map(o -> new PrivacyTradeBaseResponse.OrderLine(o.id(), o.direction(), o.orderType(), o.price(), o.quantity()))
                 .toList();
         return new PrivacyTradeBaseResponse(v.id(), v.releaseDate(), v.ticker(), v.currentCycleStart(),
-                v.currentCycleRealizedPnl(), v.avgPrice(), v.holdings(), orders);
+                v.currentCycleRealizedPnl(), v.avgPrice(), v.holdings(), orders, v.cycleBoundary(), v.yearlyReset());
     }
 
     // FIDA 수신 요청 echo 응답 — 저장된 마스터 ID + 요청 값 그대로

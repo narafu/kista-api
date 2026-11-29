@@ -92,7 +92,7 @@ class InternalApiContractTest {
     }
 
     // 컨트롤러 클래스 레벨 @RequestMapping 경로 — 없으면 빈 접두사
-    private static String[] classPaths(JavaClass controller) {
+    static String[] classPaths(JavaClass controller) {
         return controller.tryGetAnnotationOfType(RequestMapping.class)
                 .map(a -> a.value().length > 0 ? a.value() : a.path())
                 .filter(p -> p.length > 0)
@@ -100,7 +100,7 @@ class InternalApiContractTest {
     }
 
     // 핸들러 메서드의 매핑 경로 — 매핑 어노테이션이 없으면 null(핸들러 아님), 경로 생략 시 빈 문자열
-    private static List<String> handlerPaths(Method m) {
+    static List<String> handlerPaths(Method m) {
         String[] paths;
         if (m.isAnnotationPresent(GetMapping.class)) paths = merge(m.getAnnotation(GetMapping.class).value(), m.getAnnotation(GetMapping.class).path());
         else if (m.isAnnotationPresent(PostMapping.class)) paths = merge(m.getAnnotation(PostMapping.class).value(), m.getAnnotation(PostMapping.class).path());
@@ -117,7 +117,7 @@ class InternalApiContractTest {
     }
 
     // 클래스 경로 × 메서드 경로 조합 중 하나라도 /api/internal로 시작하면 내부 API
-    private static boolean isInternal(String[] classPaths, List<String> methodPaths) {
+    static boolean isInternal(String[] classPaths, List<String> methodPaths) {
         return Arrays.stream(classPaths).anyMatch(c -> methodPaths.stream().anyMatch(m -> (c + m).startsWith(INTERNAL_PREFIX)));
     }
 

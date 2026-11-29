@@ -2,12 +2,12 @@ package com.kista.api.admin.adapter.in.web.dto;
 
 import org.jspecify.annotations.Nullable;
 import com.kista.shared.contract.privacy.PrivacyTradeBaseResponse;
+import com.kista.shared.kernel.Currency;
 import io.swagger.v3.oas.annotations.media.Schema;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.List;
-import java.util.Map;
 import java.util.UUID;
 
 // 관리자 PRIVACY 기준 매매표 응답 DTO — 마스터 + 주문 명세
@@ -35,24 +35,23 @@ public record AdminPrivacyBaseResponse(
         @Schema(description = "종목 이력 기준 연초 재설정일(그 해 첫 사이클 경계이면서 시작금액 1만 달러). 목록 조회에서만 값이 있고 단건 응답은 null")
         @Nullable Boolean yearlyReset
 ) {
-    // 단건 응답(생성·수정) — 직전 행을 모르므로 cycleBoundary·yearlyReset은 null
+    // 응답 변환 — 단건(생성·수정) 응답은 계약의 플래그가 null이라 cycleBoundary·yearlyReset도 null
     public static AdminPrivacyBaseResponse from(PrivacyTradeBaseResponse v) {
-        return of(v, null, null);
-    }
-
-    // 목록 응답 — 종목별 이력(발표일 순)으로 경계·연초 재설정을 판정하고 입력 순서를 유지한다
-    public static List<AdminPrivacyBaseResponse> fromList(List<PrivacyTradeBaseResponse> views) {
-        Map<UUID, PrivacySeriesFlags> flags = PrivacySeriesFlags.of(views);
-        return views.stream()
-                .map(v -> of(v, flags.get(v.id()).cycleBoundary(), flags.get(v.id()).yearlyReset()))
-                .toList();
-    }
-
-    private static AdminPrivacyBaseResponse of(PrivacyTradeBaseResponse v, @Nullable Boolean cycleBoundary, @Nullable Boolean yearlyReset) {
         List<OrderLine> orders = v.orders().stream().map(OrderLine::from).toList();
         return new AdminPrivacyBaseResponse(v.id(), v.releaseDate(), v.ticker(),
                 v.currentCycleStart(), v.currentCycleRealizedPnl(), v.avgPrice(), v.holdings(), orders,
-                PrivacySeriesFlags.cash(v), cycleBoundary, yearlyReset);
+                cash(v), v.cycleBoundary(), v.yearlyReset());
+    }
+
+    // 추정 현금 — 보유 중인데 평단가가 없으면 계산 불가(null). 실현손익은 현금 회수, 별도 입출금 없음 가정
+    // (kista-ui privacyChartSeries.ts cashOf 이식)
+    private static @Nullable BigDecimal cash(PrivacyTradeBaseResponse v) {
+        BigDecimal cost = BigDecimal.ZERO;
+        if (v.holdings() > 0) {
+            if (v.avgPrice() == null) return null;
+            cost = v.avgPrice().multiply(BigDecimal.valueOf(v.holdings()));
+        }
+        return Currency.USD.round(v.currentCycleStart().add(v.currentCycleRealizedPnl()).subtract(cost));
     }
 
     // 주문 명세 행 — shared 계약 PrivacyTradeBaseResponse.OrderLine과 스키마명이 충돌해 별도 이름을 쓴다

@@ -27,7 +27,7 @@ class AuditLogPersistenceAdapterTest {
 
     @BeforeEach
     void setUp() {
-        adapter = new AuditLogPersistenceAdapter(repo);
+        adapter = new AuditLogPersistenceAdapter(repo, null);
     }
 
     @Test
@@ -66,16 +66,5 @@ class AuditLogPersistenceAdapterTest {
 
         assertThatThrownBy(() -> adapter.findById(missingId))
                 .isInstanceOf(NoSuchElementException.class);
-    }
-
-    @Test
-    void findAll_returns_mapped_list() {
-        AuditLogEntity entity = new AuditLogEntity(UUID.randomUUID(), ADMIN_ID, "ACTION", "USER", TARGET_ID, null);
-        when(repo.findTop100ByOrderByCreatedAtDesc()).thenReturn(List.of(entity));
-
-        List<AuditLog> result = adapter.findAll();
-
-        assertThat(result).hasSize(1);
-        assertThat(result.getFirst().adminId()).isEqualTo(ADMIN_ID);
     }
 }

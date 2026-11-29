@@ -54,6 +54,8 @@ public record MetaBundle(
         List<EnumMeta> recurringModes,         // VR 정기 입출금 방향 목록
         @Schema(description = "통화 목록")
         List<EnumMeta> currencies,             // 통화 목록
+        @Schema(description = "목록 기간 프리셋 목록 (range 파라미터 코드)")
+        List<EnumMeta> dateRangePresets,       // 목록 기간 프리셋 목록
         @Schema(description = "API 키 만료일 출처 목록")
         List<EnumMeta> apiKeyExpirySources,    // API 키 만료일 출처 목록
         @Schema(description = "알림 채널 목록")

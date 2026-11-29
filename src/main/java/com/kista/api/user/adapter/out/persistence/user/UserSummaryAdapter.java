@@ -1,6 +1,10 @@
 package com.kista.api.user.adapter.out.persistence.user;
 
 import com.kista.api.user.domain.model.UserSummary;
+import com.kista.shared.platform.page.InstantKeyset;
+import com.kista.shared.kernel.KstDateRange;
+import jakarta.persistence.EntityManager;
+import org.jspecify.annotations.Nullable;
 import com.kista.api.user.application.port.output.UserSummaryPort;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
@@ -15,6 +19,7 @@ import com.kista.shared.kernel.UserStatus;
 class UserSummaryAdapter implements UserSummaryPort {
 
     private final UserJpaRepository jpaRepository;
+    private final EntityManager entityManager; // 필터·커서 조합 조회용
 
     @Override
     public List<UserSummary> findAll() {
@@ -24,10 +29,23 @@ class UserSummaryAdapter implements UserSummaryPort {
     }
 
     @Override
-    public List<UserSummary> findAllByStatus(UserStatus status) {
-        return jpaRepository.findAllByStatusOrderByCreatedAtDesc(status).stream()
-                .map(this::toView)
-                .toList();
+    public List<UserSummary> findPage(@Nullable UserStatus status, KstDateRange range, @Nullable InstantKeyset after, int limit) {
+        // 필터·커서는 있는 것만 조건으로 붙인다(조건 문자열은 고정 리터럴, 값은 전부 바인딩). 소프트 삭제는 엔티티 @SQLRestriction이 건다
+        StringBuilder jpql = new StringBuilder("SELECT u FROM UserEntity u WHERE 1 = 1");
+        if (status != null) jpql.append(" AND u.status = :status");
+        if (range.from() != null) jpql.append(" AND u.createdAt >= :from");
+        if (range.toExclusive() != null) jpql.append(" AND u.createdAt < :toExclusive");
+        if (after != null) jpql.append(" AND (u.createdAt < :afterAt OR (u.createdAt = :afterAt AND u.id < :afterId))");
+        jpql.append(" ORDER BY u.createdAt DESC, u.id DESC");
+        var query = entityManager.createQuery(jpql.toString(), UserEntity.class).setMaxResults(limit);
+        if (status != null) query.setParameter("status", status);
+        if (range.from() != null) query.setParameter("from", range.from());
+        if (range.toExclusive() != null) query.setParameter("toExclusive", range.toExclusive());
+        if (after != null) {
+            query.setParameter("afterAt", after.createdAt());
+            query.setParameter("afterId", after.id());
+        }
+        return query.getResultList().stream().map(this::toView).toList();
     }
 
     @Override

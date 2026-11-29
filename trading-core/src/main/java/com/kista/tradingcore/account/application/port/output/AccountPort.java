@@ -1,6 +1,7 @@
 package com.kista.tradingcore.account.application.port.output;
 
 import com.kista.tradingcore.account.domain.model.Account;
+import com.kista.tradingcore.account.domain.model.AccountPageQuery;
 
 import java.util.List;
 import java.util.NoSuchElementException;
@@ -30,5 +31,6 @@ public interface AccountPort {
     void delete(UUID id);
     void deleteByUserId(UUID userId); // 사용자 탈퇴 시 계좌 일괄 소프트 삭제
     long countAll(); // 전체 계좌 수 (대시보드 통계용)
-    List<Account> findAll(); // 전체 계좌 목록 (관리자용)
+    List<Account> findAll(); // 전체 계좌 목록 (스케줄러·배치용)
+    List<Account> findPage(AccountPageQuery query); // 관리자 목록 keyset 조회 — created_at DESC, id DESC
 }

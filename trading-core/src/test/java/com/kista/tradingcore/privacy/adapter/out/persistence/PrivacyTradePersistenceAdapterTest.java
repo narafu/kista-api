@@ -7,6 +7,7 @@ import com.kista.tradingcore.privacy.domain.model.PrivacyDates;
 import com.kista.shared.kernel.OrderDirection;
 import com.kista.shared.kernel.OrderType;
 import com.kista.shared.kernel.StrategyTicker;
+import jakarta.persistence.EntityManager;
 import org.junit.jupiter.api.Test;
 
 import java.math.BigDecimal;
@@ -24,7 +25,7 @@ import static org.mockito.Mockito.when;
 class PrivacyTradePersistenceAdapterTest {
 
     private final PrivacyTradeBaseJpaRepository baseRepository = mock(PrivacyTradeBaseJpaRepository.class);
-    private final PrivacyTradePersistenceAdapter adapter = new PrivacyTradePersistenceAdapter(baseRepository, FixedClockTestConfig.FIXED);
+    private final PrivacyTradePersistenceAdapter adapter = new PrivacyTradePersistenceAdapter(baseRepository, FixedClockTestConfig.FIXED, mock(EntityManager.class));
 
     @Test
     void findSeedPreviewBase_queries_by_release_date_for_kst_today() {
@@ -46,24 +47,6 @@ class PrivacyTradePersistenceAdapterTest {
         assertThat(result.get().currentCycleStart()).isEqualByComparingTo("14467.67");
         assertThat(result.get().tradeDate()).isEqualTo(todayKst); // 발행일 → 적용 거래일 변환 확인
         verify(baseRepository).findFirstByReleaseDateGreaterThanEqualAndTickerOrderByReleaseDateAsc(expectedReleaseDate, StrategyTicker.SOXL);
-    }
-
-    @Test
-    void findBasesFromTradeDate_returns_release_date_without_kst_conversion() {
-        LocalDate dbReleaseDate = LocalDate.of(2026, 7, 1);
-        PrivacyTradeBaseEntity base = new PrivacyTradeBaseEntity();
-        base.setReleaseDate(dbReleaseDate);
-        base.setTicker(StrategyTicker.SOXL);
-        base.setCurrentCycleStart(new BigDecimal("28.50"));
-        base.setCurrentCycleRealizedPnl(BigDecimal.ZERO);
-
-        when(baseRepository.findBasesFromReleaseDate(dbReleaseDate)).thenReturn(List.of(base));
-
-        var result = adapter.findBasesFromTradeDate(dbReleaseDate);
-
-        assertThat(result).singleElement()
-                .extracting(view -> view.releaseDate())
-                .isEqualTo(dbReleaseDate);
     }
 
     @Test

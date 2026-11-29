@@ -1,6 +1,7 @@
 package com.kista.tradingcore.trading.application.port.output;
 
 import com.kista.shared.kernel.OrderStatus;
+import com.kista.tradingcore.trading.domain.model.AdminOrderPageQuery;
 import com.kista.tradingcore.trading.domain.model.Order;
 import com.kista.tradingcore.trading.domain.model.StrategyOrderPageQuery;
 import com.kista.tradingcore.trading.domain.model.SubmittingOrder;
@@ -48,8 +49,8 @@ public interface OrderPort {
     // 사용자 스코프 기간 조회 — 전 종목 (관리자 /history — 본인 데이터만)
     List<Order> findByUser(UUID userId, LocalDate from, LocalDate to);
 
-    // 기간 내 전체 계좌 조회 ticker 필터 없음 (관리자·이상징후 감지용)
-    List<Order> findAll(LocalDate from, LocalDate to);
+    // 관리자 전체 주문 keyset 조회 — 필터·커서는 있는 것만, 정렬 trade_date DESC, id DESC
+    List<Order> findPageForAdmin(AdminOrderPageQuery query);
 
     // 기간 내 distinct accountId 목록 조회 (이상징후 감지용 N+1 방지)
     List<UUID> findDistinctAccountIdsByTradeDateBetween(LocalDate from, LocalDate to);

@@ -30,7 +30,7 @@ class AppErrorLogPersistenceAdapterTest {
 
     @BeforeEach
     void setUp() {
-        adapter = new AppErrorLogPersistenceAdapter(repo, txManager, FixedClockTestConfig.FIXED);
+        adapter = new AppErrorLogPersistenceAdapter(repo, txManager, FixedClockTestConfig.FIXED, null);
     }
 
     @Test
@@ -55,22 +55,6 @@ class AppErrorLogPersistenceAdapterTest {
 
         assertThatCode(() -> adapter.save("TypeError", "cannot read property", "at foo()", java.util.Map.of("pathname", "/login")))
                 .doesNotThrowAnyException();
-    }
-
-    @Test
-    void findRecent_returns_mapped_list() {
-        AppErrorLogEntity entity = new AppErrorLogEntity(
-                null, "TossApiException", "Toss 오류", "stack", Map.of("caller", "TradingService"), null
-        );
-        Instant from = Instant.EPOCH;
-        Instant to = Instant.now();
-        when(repo.findTopNByCreatedAtBetween(from, to, 50)).thenReturn(List.of(entity));
-
-        List<AppErrorLog> result = adapter.findRecent(50, from, to);
-
-        assertThat(result).hasSize(1);
-        assertThat(result.getFirst().errorType()).isEqualTo("TossApiException");
-        assertThat(result.getFirst().context()).containsKey("caller");
     }
 
     @Test

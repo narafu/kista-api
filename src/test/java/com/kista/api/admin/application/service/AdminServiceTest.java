@@ -179,4 +179,22 @@ class AdminServiceTest {
         verify(userService).deleteMe(targetId);
         verify(auditLogPort).log(eq(adminId), eq("USER_DELETE"), eq("USER"), eq(targetId), any());
     }
+
+    @Test
+    void listPage_가입일을_KST_구간으로_바꾸고_size_더_읽어_nextCursor를_만든다() {
+        Instant t = Instant.parse("2026-07-02T00:00:00.123456Z");
+        UserSummary u1 = new UserSummary(UUID.randomUUID(), "a", UserStatus.PENDING, UserRole.USER, t);
+        UserSummary u2 = new UserSummary(UUID.randomUUID(), "b", UserStatus.PENDING, UserRole.USER, t.minusSeconds(5));
+        when(userSummaryPort.findPage(eq(UserStatus.PENDING),
+                eq(new com.kista.shared.kernel.KstDateRange(Instant.parse("2026-06-30T15:00:00Z"), Instant.parse("2026-07-01T15:00:00Z"))),
+                eq(null), eq(2))).thenReturn(List.of(u1, u2));
+
+        var page = adminService.listPage(UserStatus.PENDING, java.time.LocalDate.of(2026, 7, 1), java.time.LocalDate.of(2026, 7, 1),
+                com.kista.shared.platform.page.PageQuery.of(null, 1));
+
+        assertThat(page.items()).containsExactly(u1);
+        assertThat(page.hasMore()).isTrue();
+        assertThat(com.kista.shared.platform.page.InstantKeyset.decode(page.nextCursor()))
+                .isEqualTo(new com.kista.shared.platform.page.InstantKeyset(t, u1.id()));
+    }
 }

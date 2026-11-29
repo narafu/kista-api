@@ -10,13 +10,23 @@ import com.kista.shared.contract.trading.StrategySummaryResponse;
 import com.kista.shared.contract.trading.StrategyResponse;
 import com.kista.shared.contract.privacy.PrivacyTradeBaseResponse;
 import com.kista.api.admin.application.port.output.*;
+import com.kista.api.admin.domain.model.AdminAccountQuery;
+import com.kista.api.admin.domain.model.AdminPrivacyBaseQuery;
+import com.kista.api.admin.domain.model.AdminTradeQuery;
+import com.kista.shared.kernel.Broker;
+import com.kista.shared.kernel.DateRangePreset;
+import com.kista.shared.kernel.StrategyType;
+import com.kista.shared.platform.page.CursorPage;
+import com.kista.shared.platform.page.InstantKeyset;
+import com.kista.shared.platform.page.KeysetCursor;
+import com.kista.shared.kernel.KstDateRange;
+import com.kista.shared.platform.page.PageQuery;
 import com.kista.api.user.application.port.output.UserPort;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Clock;
-import java.time.Instant;
 import java.time.LocalDate;
 import java.util.HashSet;
 import java.util.List;
@@ -57,27 +67,52 @@ public class AdminQueryService {
         return new AdminStats(totalUsers, pendingCount, activeCount, rejectedCount, totalAccounts);
     }
 
-    // null = 전체
-    public List<AccountSummaryResponse> listAccounts(LocalDate from, LocalDate to) {
-        // HTTP 어댑터(내부 API 호출)라 @Transactional 밖 — 필터링은 내부 API 쪽(AccountInternalController)이 수행
-        return accountQueryPort.findAll(from, to);
+    // 전량 — 응답 조립용 id→계좌 매핑 소비
+    public List<AccountSummaryResponse> listAccounts() {
+        // HTTP 어댑터(내부 API 호출)라 @Transactional 밖
+        return accountQueryPort.findAll();
     }
 
-    // null = 전체
-    public List<OrderResponse> listTrades(LocalDate from, LocalDate to) {
-        // from 미지정 시 기본값: 최근 30일 — orders 테이블 전체 로드 방지
-        LocalDate f = from != null ? from : LocalDate.now(clock).minusDays(30);
-        LocalDate t = to   != null ? to   : LocalDate.now(clock);
-        return tradingQueryPort.findAllOrders(f, t);
+    // 계좌 keyset 페이지 — created_at DESC, id DESC. 필터는 null이면 미적용, 날짜는 KST 생성일 양끝 포함
+    public CursorPage<AccountSummaryResponse> listAccountPage(UUID userId, Broker broker, StrategyType strategyType,
+                                                              LocalDate from, LocalDate to, PageQuery page) {
+        requireOrdered(from, to);
+        List<AccountSummaryResponse> fetched = accountQueryPort.findPage(new AdminAccountQuery(
+                userId, broker, strategyType, from, to, InstantKeyset.decode(page.cursor()), page.fetchSize()));
+        return CursorPage.of(fetched, page.size(), a -> InstantKeyset.encode(a.createdAt(), a.id()));
     }
 
-    // null = 전체
+    // 한 사용자의 계좌 전량 — 구조적으로 작다(사용자당 계좌 수 제한)
+    public List<AccountSummaryResponse> listUserAccounts(UUID userId) {
+        return accountQueryPort.findPage(new AdminAccountQuery(userId, null, null, null, null, null, null));
+    }
+
+    // 거래 keyset 페이지 — trade_date DESC, id DESC. 필터·기간은 null이면 미적용(기간 생략 = 전체)
+    public CursorPage<OrderResponse> listTrades(UUID userId, UUID accountId, UUID strategyId,
+                                                LocalDate from, LocalDate to, PageQuery page) {
+        requireOrdered(from, to);
+        // 커서(tradeDate|id) 해석 — 첫 페이지는 null, 형식 오류는 IAE(400)
+        TradeCursor cursor = page.cursor() == null ? null : KeysetCursor.decode(page.cursor(), 2,
+                p -> new TradeCursor(LocalDate.parse(p.getFirst()), UUID.fromString(p.getLast())));
+        List<OrderResponse> fetched = tradingQueryPort.findOrders(new AdminTradeQuery(
+                from, to, userId, accountId, strategyId,
+                cursor == null ? null : cursor.tradeDate(), cursor == null ? null : cursor.id(), page.fetchSize()));
+        return CursorPage.of(fetched, page.size(), o -> KeysetCursor.encode(o.tradeDate().toString(), o.id().toString()));
+    }
+
+    // 거래 커서 값 — tradeDate|id
+    private record TradeCursor(LocalDate tradeDate, UUID id) {}
+
+    // 감사 로그 keyset 페이지 — created_at DESC, id DESC
     @Transactional(readOnly = true)
-    public List<AuditLog> listAuditLogs(Instant from, Instant to) {
-        if (from == null && to == null) return auditLogPort.findAll();
-        Instant f = from != null ? from : Instant.EPOCH;
-        Instant t = to   != null ? to   : Instant.now(clock);
-        return auditLogPort.findAll(f, t);
+    public CursorPage<AuditLog> listAuditLogs(LocalDate from, LocalDate to, PageQuery page) {
+        List<AuditLog> fetched = auditLogPort.findPage(KstDateRange.of(from, to), InstantKeyset.decode(page.cursor()), page.fetchSize());
+        return CursorPage.of(fetched, page.size(), l -> InstantKeyset.encode(l.createdAt(), l.id()));
+    }
+
+    // 날짜 구간 검증 — 시작일이 종료일보다 늦으면 IAE(400)
+    private static void requireOrdered(LocalDate from, LocalDate to) {
+        KstDateRange.of(from, to);
     }
 
     // from/to null = inactiveDays 기준
@@ -85,7 +120,7 @@ public class AdminQueryService {
         LocalDate today = LocalDate.now(clock);
         LocalDate rangeFrom = from != null ? from : today.minusDays(inactiveDays);
         LocalDate rangeTo   = to   != null ? to   : today;
-        List<AccountSummaryResponse> allAccounts = accountQueryPort.findAll(null, null);
+        List<AccountSummaryResponse> allAccounts = accountQueryPort.findAll();
 
         // 배치 조회: 모든 계좌의 전략을 한 번에 조회 (N+1 방지)
         Map<UUID, List<StrategyResponse>> strategiesByAccountId = tradingQueryPort.findStrategiesByAccountIds(
@@ -116,13 +151,33 @@ public class AdminQueryService {
         return tradingQueryPort.findStrategySummariesByCycleIds(cycleIds);
     }
 
-    // PRIVACY 기준 매매표 목록 — days==null 이면 전체, 그 외 최근 N일
-    public List<PrivacyTradeBaseResponse> listPrivacyBases(Integer days) {
-        // days==null → 전체(EPOCH부터). 그 외 KST 기준 최근 N일 발행분 (release_date는 KST 발행일 원본)
-        LocalDate fromReleaseDate = days == null
-                ? LocalDate.EPOCH
-                : LocalDate.now(clock).minusDays(days);
-        return privacyQueryPort.findBasesFromTradeDate(fromReleaseDate);
+    // PRIVACY 기준 매매표 keyset 페이지 — release_date DESC, id DESC. range·from/to·sinceYearlyReset은 동시에 하나만(전부 null이면 전체)
+    public CursorPage<PrivacyTradeBaseResponse> listPrivacyBases(DateRangePreset range, LocalDate from, LocalDate to,
+                                                                 boolean sinceYearlyReset, PageQuery page) {
+        requireOrdered(from, to);
+        int filters = (range != null ? 1 : 0) + (from != null || to != null ? 1 : 0) + (sinceYearlyReset ? 1 : 0);
+        if (filters > 1) {
+            throw new IllegalArgumentException("range, from·to, sinceYearlyReset는 동시에 지정할 수 없습니다.");
+        }
+        // range는 KST 오늘 기준 시작일로 환산(ALL은 하한 없음)
+        LocalDate rangeFrom = range == null ? from : range.startDate(LocalDate.now(clock));
+        // 커서(releaseDate|id) 해석 — 첫 페이지는 null, 형식 오류는 IAE(400)
+        BaseCursor cursor = page.cursor() == null ? null : KeysetCursor.decode(page.cursor(), 2,
+                p -> new BaseCursor(LocalDate.parse(p.getFirst()), UUID.fromString(p.getLast())));
+        List<PrivacyTradeBaseResponse> fetched = privacyQueryPort.findBases(new AdminPrivacyBaseQuery(
+                rangeFrom, to, sinceYearlyReset,
+                cursor == null ? null : cursor.releaseDate(), cursor == null ? null : cursor.id(), page.fetchSize()));
+        return CursorPage.of(fetched, page.size(), b -> KeysetCursor.encode(b.releaseDate().toString(), b.id().toString()));
+    }
+
+    // 기준 매매표 커서 값 — releaseDate|id
+    private record BaseCursor(LocalDate releaseDate, UUID id) {}
+
+    // PRIVACY 기준 매매표 차트 시계열 — 최근 5년 전량(candles 최대 범위와 동일), release_date DESC, id DESC
+    public List<PrivacyTradeBaseResponse> listPrivacyBaseSeries() {
+        // ponytail: 5년 이전 이력은 잘린다 — 필요해지면 상한을 늘리거나 페이지형으로 전환
+        LocalDate from = LocalDate.now(clock).minusYears(5).plusDays(1);
+        return privacyQueryPort.findBases(new AdminPrivacyBaseQuery(from, null, false, null, null, null));
     }
 
     // 계좌 선택 이후 전략 선택 UI용 목록
@@ -135,10 +190,11 @@ public class AdminQueryService {
         return tradingQueryPort.findStrategiesByAccountIds(accountIds);
     }
 
-    // 앱 에러 로그 조회 / 소프트 삭제 — AdminObservabilityController 전용(from/to 기본값은 컨트롤러가 EPOCH/now로 대입)
+    // 앱 에러 로그(미처리) keyset 페이지 — created_at DESC, id DESC / 소프트 삭제
     @Transactional(readOnly = true)
-    public List<AppErrorLog> listErrorLogs(int limit, Instant from, Instant to) {
-        return appErrorLogPort.findRecent(limit, from, to);
+    public CursorPage<AppErrorLog> listErrorLogs(LocalDate from, LocalDate to, PageQuery page) {
+        List<AppErrorLog> fetched = appErrorLogPort.findPage(KstDateRange.of(from, to), InstantKeyset.decode(page.cursor()), page.fetchSize());
+        return CursorPage.of(fetched, page.size(), l -> InstantKeyset.encode(l.createdAt(), l.id()));
     }
 
     @Transactional
