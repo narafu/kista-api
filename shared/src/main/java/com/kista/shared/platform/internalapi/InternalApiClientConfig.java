@@ -1,5 +1,6 @@
 package com.kista.shared.platform.internalapi;
 
+import org.apache.hc.client5.http.ConnectTimeoutException;
 import org.apache.hc.client5.http.config.ConnectionConfig;
 import org.apache.hc.client5.http.config.RequestConfig;
 import org.apache.hc.client5.http.impl.classic.HttpClients;
@@ -9,8 +10,26 @@ import org.springframework.boot.context.properties.EnableConfigurationProperties
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
+import org.springframework.http.ProblemDetail;
+import org.springframework.http.ResponseEntity;
+import org.springframework.http.client.ClientHttpRequestInterceptor;
 import org.springframework.http.client.HttpComponentsClientHttpRequestFactory;
 import org.springframework.web.client.RestClient;
+
+import com.kista.shared.platform.web.ErrorCode;
+import com.kista.shared.platform.web.ProblemDetailMappingContributor;
+import com.kista.shared.platform.web.ProblemDetailMappings.Mapping;
+import com.kista.shared.platform.web.ProblemResponder;
+import lombok.extern.slf4j.Slf4j;
+
+import java.net.ConnectException;
+import java.net.UnknownHostException;
+import java.util.Map;
+
+import static com.kista.shared.platform.web.ProblemDetailMappings.problem;
 
 // 내부 API를 "나가는" 프로세스(root)에만 존재하는 클라이언트 빈 — internal.api.base-url이 설정된 경우에만 등록된다.
 // trading-core는 root를 호출하지 않으므로(프로세스 간 단방향 root→trading-core) base-url을 설정하지 않아 이 빈이 없다 —
@@ -18,6 +37,7 @@ import org.springframework.web.client.RestClient;
 // root의 InternalApiProperties(token @NotBlank) 등록도 이 조건에 묶이지만, base-url이 없으면 이 빈을 무조건 주입받는
 // admin.adapter.out.internal.*HttpAdapter가 기동 실패하므로 토큰 검증이 조용히 빠지는 경로는 없다.
 // trading-core는 PlatformAutoConfiguration의 @EnableConfigurationProperties로 같은 record를 등록해 토큰을 검증한다.
+@Slf4j
 @Configuration
 @ConditionalOnProperty(prefix = "internal.api", name = "base-url")
 @EnableConfigurationProperties(InternalApiProperties.class)
@@ -51,6 +71,7 @@ public class InternalApiClientConfig {
             throw new IllegalArgumentException("internal.api.base-url이 설정되지 않았습니다");
         }
         return RestClient.builder()
+                .requestInterceptor(unreachableInterceptor())
                 .baseUrl(props.baseUrl())
                 .defaultHeader(InternalApiProperties.TOKEN_HEADER, props.token())
                 .requestFactory(requestFactory)
@@ -74,5 +95,43 @@ public class InternalApiClientConfig {
                 .setDefaultRequestConfig(requestConfig)
                 .build();
         return new HttpComponentsClientHttpRequestFactory(httpClient);
+    }
+
+    // 연결 단계 실패(ConnectException·UnknownHostException·hc5 ConnectTimeoutException)만 InternalApiUnreachableException으로 바꾼다.
+    // 응답 타임아웃·요청 도중 reset은 요청이 도달했을 수 있어 그대로 둔다(재시도 안내가 쓰기 중복을 부른다)
+    static ClientHttpRequestInterceptor unreachableInterceptor() {
+        return (request, body, execution) -> {
+            try {
+                return execution.execute(request, body);
+            } catch (ConnectException | UnknownHostException | ConnectTimeoutException e) {
+                throw new InternalApiUnreachableException("내부 API 연결 실패: " + request.getURI().getPath(), e);
+            }
+        };
+    }
+
+    // 연결 실패를 Caddy handle_errors와 같은 503 ENGINE_RESTARTING으로 응답한다(오류 보고 없음)
+    @Bean
+    public ProblemDetailMappingContributor internalApiProblemDetails() {
+        return new ProblemDetailMappingContributor() {
+            @Override
+            public Map<Class<? extends Exception>, Mapping> mappings() {
+                return Map.of();
+            }
+
+            @Override
+            public Map<Class<? extends Exception>, ProblemResponder> responders() {
+                return Map.of(InternalApiUnreachableException.class, (ex, reporter) -> engineRestarting(ex));
+            }
+        };
+    }
+
+    static ResponseEntity<ProblemDetail> engineRestarting(Exception ex) {
+        log.warn("{}", ex.getMessage());
+        ProblemDetail detail = problem(HttpStatus.SERVICE_UNAVAILABLE, "Engine Restarting",
+                "매매 서버를 재시작하는 중입니다. 잠시 후 다시 시도해 주세요.", ErrorCode.ENGINE_RESTARTING);
+        return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE)
+                .header(HttpHeaders.RETRY_AFTER, "30")
+                .contentType(MediaType.APPLICATION_PROBLEM_JSON)
+                .body(detail);
     }
 }

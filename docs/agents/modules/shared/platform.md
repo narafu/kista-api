@@ -9,6 +9,7 @@
 - `TtlResultCache`는 비-빈 인메모리 캐시이고 단일 인스턴스 전제다 — 소비자가 각자 `new`로 소유한다
 - Redis Stream 컨슈머(`RedisStreamSubscriber` 상속)의 실패 정책: 유실 허용 소비자(푸시)는 기본 `ackOnFailure=true`, 정합성 소비자를 새로 두면 `false` + `maxDeliveries()` + `onGiveUp` 관리자 알림으로 override한다
 - `internalapi`(root→trading-core 클라이언트)는 trading-core에서 참조 금지 (가드: `GradleModuleBoundaryTest.tradingCoreMustNotCallRootInternalApi`)
+- 내부 API 연결 단계 실패(거부·DNS·연결 타임아웃)는 `InternalApiUnreachableException`(`ResourceAccessException` 하위)이 되어 503 `ENGINE_RESTARTING`+`Retry-After: 30`(오류 보고 없음). 응답 타임아웃·도중 reset은 요청이 도달했을 수 있어 제외(기존 500)
 - `@NullMarked` record 스키마 계약 (가드: `OpenApiNullMarkedRecordContractTest`)
 
 ### 보안·필터 (SecurityConfig·JWT·내부 인증·CORS)
