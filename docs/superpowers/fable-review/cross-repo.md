@@ -67,7 +67,7 @@ ui 지침서: `kista-ui/docs/superpowers/fable-review/guides/`. api 태스크 �
 | T5 메타 통합 — **api 완료(`e13afa115`, 2026-11-28 배포)** | ui 05 메타 소비·runtime-config 통합 | api 먼저(추가만이라 안전) |
 | T6 상태 플래그 — **api 완료(`8975b9296`, 2026-11-28 배포)** | ui 05 상태 재판정 삭제 | api 먼저 |
 | T7 오류 문구 — **api 완료(2026-11-25, 2026-11-28 배포·운영 화면 확인 완료(ui 세션 2026-11-28: T7 fieldErrors·S7 A·B·C 폼·K1 통과, 쓰기는 가드로 차단), L절)** | ui 05 오류 문구 맵 삭제, 400 `fieldErrors`를 폼 필드에 연결 | **같은 날 배포**(필드 거절 400의 `detail`이 요약 문장으로 바뀐다) |
-| T3·T4 목록 규약(가계부 → 전략 주문·체결·이력 → 관리자) — **T3·묶음 ① 가계부 배포 완료(2026-11-29 api `116edd073` 16:22Z·ui `40cdeeb0` 16:29Z, N절)**. **묶음 ② api 커밋 완료(2026-11-29 `72b509fca`, 미배포 — O절). ui 커밋 `52e30ef8` 준비 완료(미push) — 사용자 확인 뒤 같은 날 배포**. ③은 다음 세션 | ui 05 목록 페이지형(태스크 5 가계부 묶음), ui 06 DataList 페이지형 | **묶음별 같은 날 배포**(봉투가 바뀐다). ①은 ui 커밋 준비 확인 뒤 push |
+| T3·T4 목록 규약(가계부 → 전략 주문·체결·이력 → 관리자) — **T3·묶음 ① 가계부 배포 완료(2026-11-29 api `116edd073` 16:22Z·ui `40cdeeb0` 16:29Z, N절)**. **묶음 ② 배포 완료(2026-11-29 api `72b509fca`(`d5ecbc736`과 함께, Server Deploy 46213644145, worker 02:04Z)·ui `52e30ef8` 같은 시각 01:59Z push — O절)**. ③은 다음 세션 | ui 05 목록 페이지형(태스크 5 가계부 묶음), ui 06 DataList 페이지형 | **묶음별 같은 날 배포**(봉투가 바뀐다). ①은 ui 커밋 준비 확인 뒤 push |
 | T8 가계부 집계 — **api 완료(2026-11-26, 2026-11-28 배포, M절)** | ui 05 가계부 집계 삭제(태스크 6), 그 외 집계 필드 소비(태스크 7) | api 먼저(추가만) |
 | T10 검증 전용 엔드포인트 — **api 완료(`fb9f1d1b9`, 2026-11-28 배포)** | ui 05 규칙 사본 삭제, ui 04 태스크 6(전략 폼 통합, T5·T7도 필요) | api 먼저 |
 | T12 차트 지표, `reapplyAvailableAt` — **api 완료(`dc419a66b`, 2026-11-28 배포)** | ui 05 indicators.ts·localStorage 쿨다운 삭제 | api 먼저 |
@@ -454,7 +454,7 @@ keyset 인덱스: 추가하지 않았다(운영 거래 전체 815행, 근거는 
 
 ## O. 지침서 10 T4 묶음 ② — 전략 주문·체결·이력 목록 규약 전환 (2026-11-29, 로드맵 N5)
 
-봉투와 커서 형식이 바뀌므로 **ui와 같은 날 배포**한다. api 커밋 `72b509fca`(미배포). ui 커밋 `52e30ef8` 준비 완료(2026-11-29, 미push). 사용자 확인 뒤 같은 날 push한다. 결정 근거는 지침서 10 8절 "②에서 정한 것".
+봉투와 커서 형식이 바뀌므로 **ui와 같은 날 배포**한다. **배포 완료(2026-11-29)**: api `72b509fca`는 `d5ecbc736`과 함께 01:59Z push(Server Deploy 46213644145, worker 02:04Z 교체), ui `52e30ef8`도 같은 시각 01:59Z push. 결정 근거는 지침서 10 8절 "②에서 정한 것".
 
 커서: 묶음 ①과 같은 불투명 문자열(정렬값들|id를 Base64url로 감쌈, `:shared` `KeysetCursor`). ui는 `nextCursor`를 그대로 다음 요청의 `cursor`로 넘기기만 한다. 다른 엔드포인트의 커서, 손상된 커서는 400. `size`는 기본 50, 1~200으로 맞춘다. 전체 건수·페이지 수는 응답에 없다.
 
@@ -474,17 +474,17 @@ ui가 지울 코드(findings j 1-2절): L5 `StrategyOrderHistory.tsx`의 `filter
 
 keyset 인덱스: 추가하지 않았다(운영 orders 3,150행 등, 근거는 지침서 10 8절).
 
-ui 반영 결과(2026-11-29, ui 세션 회신, ui 커밋 `52e30ef8` — 미push, 사용자 확인 대기): ① 주문 상태 기본 FILLED는 ui 상태로 남아 `status=FILLED`를 보낸다. "전체" 기간은 `from`·`to` 없이 보낸다. ② 주문 빈 문구: 방향·유형이 전체이고 상태가 체결 또는 전체면 기간 문구, 그 밖이면 "조건에 맞는 주문이 없습니다."(서버 필터라 원본 유무를 모른다). ③ 커스텀 기간을 다 고르기 전에는 주문·DCA 목록을 비운다(`from`·`to` 없는 쿼리 키가 "전체" 기간과 겹친다). ④ 커서 목록 공용 훅 `useCursorInfiniteQuery`로 가계부 거래·사이클 이력·주문·DCA·사이클 성과를 통일했다. 재조회 중 "더 보기"는 재조회 뒤 새 커서로 받는다. ⑤ DCA 화면은 로컬 시드에 DCA 전략이 없어 visual-diff fixture(합성 DCA 전략)로 확인했다. `scripts/shared/seed.mjs`의 계좌별 trading-cycles도 `.items`로 풀었다(정적 수정만). 검증: typecheck·lint·knip, vitest 263파일 1983건, e2e 18건, 로컬 api(role=all) 화면 확인(주문·사이클 성과 "더 보기" cursor 전달, 계좌·대시보드 캔들·휴장일).
+ui 반영 결과(2026-11-29, ui 세션 회신, ui 커밋 `52e30ef8` — 2026-11-29 01:59Z push·배포): ① 주문 상태 기본 FILLED는 ui 상태로 남아 `status=FILLED`를 보낸다. "전체" 기간은 `from`·`to` 없이 보낸다. ② 주문 빈 문구: 방향·유형이 전체이고 상태가 체결 또는 전체면 기간 문구, 그 밖이면 "조건에 맞는 주문이 없습니다."(서버 필터라 원본 유무를 모른다). ③ 커스텀 기간을 다 고르기 전에는 주문·DCA 목록을 비운다(`from`·`to` 없는 쿼리 키가 "전체" 기간과 겹친다). ④ 커서 목록 공용 훅 `useCursorInfiniteQuery`로 가계부 거래·사이클 이력·주문·DCA·사이클 성과를 통일했다. 재조회 중 "더 보기"는 재조회 뒤 새 커서로 받는다. ⑤ DCA 화면은 로컬 시드에 DCA 전략이 없어 visual-diff fixture(합성 DCA 전략)로 확인했다. `scripts/shared/seed.mjs`의 계좌별 trading-cycles도 `.items`로 풀었다(정적 수정만). 검증: typecheck·lint·knip, vitest 263파일 1983건, e2e 18건, 로컬 api(role=all) 화면 확인(주문·사이클 성과 "더 보기" cursor 전달, 계좌·대시보드 캔들·휴장일).
 
 ## P. 지침서 14 T4 — 벤치마크 환율 출처 Frankfurter 전환 (2026-11-29, 로드맵 N19)
 
-api `d5ecbc736`(T4, 2026-11-29 02:04Z 배포)·`1acacd448`(T5b, 06:46Z 배포). ui `52e30ef8`은 T4와 같은 시각에 나갔지만 P절 변경(gen:types)은 아직 반영 전. **추가 필드 + 리터럴 변경이라 api 먼저 배포해도 ui가 깨지지 않는다**(비테스트 ui 코드에 `currentExchangeRate` 사용처 0).
+api `d5ecbc736`(T4, 2026-11-29 02:04Z 배포)·`1acacd448`(T5b, 06:46Z 배포). ui `52e30ef8`은 T4와 같은 시각에 나갔고, P절 변경은 ui `41b30749`(07:00Z push)로 반영. **추가 필드 + 리터럴 변경이라 api 먼저 배포해도 ui가 깨지지 않는다**(비테스트 ui 코드에 `currentExchangeRate` 사용처 0).
 
 | 엔드포인트 | 변경 | ui가 할 일 |
 |---|---|---|
 | `GET /api/stats/housing-benchmark` 응답 `currentExchangeRate`(`HousingBenchmarkCurrentExchangeRate`) | `source` 리터럴 `"TOSS_INVEST"` → `"FRANKFURTER"`. `rateDate`(LocalDate, `YYYY-MM-DD`, ECB 기준일 — 주말·휴일엔 직전 영업일) 추가. `midRate`·`fetchedAt`(응답 시각) 유지. 환율 조회 실패 시 `currentExchangeRate=null`(이전과 같음) | `gen:types` 재생성(`api-types.ts`), 테스트 픽스처 `HousingBenchmarkComparison.test.tsx`·`entities/stats/api/index.test.ts`의 `source:'TOSS_INVEST'` → `'FRANKFURTER'`와 `rateDate` 추가. 화면에 환율을 표시한다면 `rateDate`를 "기준일"로 보여 준다(하루 1회 갱신 참고 환율) |
 
-ui 반영 결과(2026-11-29, ui 세션 회신, ui 커밋 `41b30749` — 미push): ① `openapi.json`·`api-types.ts` 갱신(`source` FRANKFURTER, `rateDate` 추가) — 로컬 api가 T4 이전이라 api 빌드 스펙(spec-root.json)에서 바뀐 스키마 하나만 옮겼고 다른 스키마·경로 차이 없음 확인. ② 픽스처 2개 갱신(`useHousingBenchmarkQuery.test.tsx`는 null이라 그대로). ③ 화면 코드의 `currentExchangeRate`·`midRate` 사용처 0건이라 기준일 표시 대상 없음 — 이번 변경의 화면 영향 없음. 운영 /stats/benchmark 확인은 ui 세션이 사용자 승인 뒤 별도 회신.
+ui 반영 결과(2026-11-29, ui 세션 회신, ui 커밋 `41b30749` — 2026-11-29 07:00Z push): ① `openapi.json`·`api-types.ts` 갱신(`source` FRANKFURTER, `rateDate` 추가) — 로컬 api가 T4 이전이라 api 빌드 스펙(spec-root.json)에서 바뀐 스키마 하나만 옮겼고 다른 스키마·경로 차이 없음 확인. ② 픽스처 2개 갱신(`useHousingBenchmarkQuery.test.tsx`는 null이라 그대로). ③ 화면 코드의 `currentExchangeRate`·`midRate` 사용처 0건이라 기준일 표시 대상 없음 — 이번 변경의 화면 영향 없음. 운영 /stats/benchmark 확인은 ui 세션이 사용자 승인 뒤 별도 회신.
 
 UI 세션 요청 문안: "kista-api 14 T4로 벤치마크 비교 응답 `currentExchangeRate.source`가 `FRANKFURTER`로 바뀌고 `rateDate`(기준일)가 추가됐다(cross-repo P절). api 배포 뒤 `gen:types` 재생성, 테스트 픽스처 2파일의 source·rateDate 갱신. 화면에 환율을 보여 주는 곳이 있으면 기준일 표시."
 
