@@ -34,6 +34,8 @@ kista-infra 검토는 지침서 기준으로 끝났다(실행은 별도 세션).
 
 **T1·T2 완료, ui 01 시작 가능** (2026-11-13, api `1915ba682`). 생성 스펙 변화: `@NullMarked` 범위 record는 non-null 컴포넌트가 required, null 가능 컴포넌트는 optional + nullable(스칼라 `type:[x,"null"]`, enum은 `enum`에 null 포함, 객체 `$ref`는 `oneOf[$ref,{type:null}]`). BigDecimal은 전역 plain number(`1E+2` → `100`). 스키마명 `OrderLine`(관리자 PRIVACY 기준표 주문 행) → `AdminPrivacyBaseOrderLine`. 요청 스키마는 `@NotNull` 없는 primitive 11개(`MonthlyClosingRequest.completed`, `NotificationPrefRequest.enabled`, 가계부 금액 등)가 required로 바뀐다. `BenchmarkComparisonResponse.currentExchangeRate`는 키가 항상 오지만 스펙상 optional+nullable(규칙 일관성).
 
+**ui 01 실행 중 발견(2026-11-29, fable-ui S7)**: 스펙의 required·nullable 표기는 충분히 정확하다(응답 스키마의 null 없는 optional 26개). 남은 요청 두 가지 — ① enum을 string으로 내보내는 응답 필드: `AdminStrategyResponse.status`, `AdminTradeResponse.direction·orderType·status·timing`, `AssetSnapshotResponse.assetClass·market`, `Item.assetClass·market`(가계부 일괄 등록 미리보기), `BrokerMeta.apiKeyExpirySource`, `AdminPrivacyBaseOrderLine.direction·orderType`, `AccountResponse.broker`, `AccountLedgerTotalsResponse.currency`. ② `VrRampParams` 8필드가 null 없는 optional(record 컴포넌트가 non-null이면 required로). ui는 지금 `Omit & {…}`·`Required<>`로 좁혀 두었고, 표기가 들어오면 좁힘을 지운다. 급하지 않다(ui 동작 영향 없음).
+
 책임 분담 기준은 `docs/agents/ui-api-contract.md`(사용자 지시로 작성, 옛 `ui-api-principles.md` — T9로 이동). api 쪽 실행은 지침서 10.
 
 - 측정에서 확인: kista-ui는 전략·계좌·통계를 root를 거치지 않고 trading-core로 직접 프록시한다(`kista-ui/app/api/trading-cycles/[[...path]]/route.ts:3-5`). 프로세스 통합·분리 재검토(주제 05) 결론에 따라 ui 프록시 라우트 구조가 바뀐다.
