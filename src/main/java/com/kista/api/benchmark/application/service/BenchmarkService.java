@@ -2,8 +2,11 @@ package com.kista.api.benchmark.application.service;
 
 import com.kista.shared.platform.cache.TtlResultCache;
 import com.kista.shared.kernel.Currency;
+import com.kista.tradingcore.broker.adapter.out.marketdata.FrankfurterExchangeRateClient;
+import com.kista.tradingcore.broker.domain.model.ReferenceExchangeRate;
 import com.kista.api.benchmark.domain.model.*;
 import com.kista.api.benchmark.application.port.output.*;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 
 import java.time.Clock;
@@ -16,19 +19,20 @@ import java.util.function.Function;
 import java.util.function.Supplier;
 import java.util.stream.Collectors;
 
+@Slf4j
 @Service
 public class BenchmarkService {
 
     private static final String SEOUL_REGION_CODE = "1100000000";
     // 실제 KB Land 데이터는 2008-12부터 존재 — 여유 있는 안전 하한
     private static final LocalDate EARLIEST_BENCHMARK_DATE = LocalDate.of(2000, 1, 1);
-    // 벤치마크 비교 본체(사이클·포지션·벤치마크 시세 DB 조회) 캐시 TTL — 환율은 캐시 제외, 응답마다 재조회
+    // 벤치마크 비교 본체(사이클·포지션·벤치마크 시세 DB 조회) 캐시 TTL — 환율은 이 캐시 제외(클라이언트가 1시간 캐시)
     private static final Duration BENCHMARK_CACHE_TTL = Duration.ofMinutes(10);
 
     private final InvestmentPointsPort investmentPointsPort;
     private final HousingBenchmarkPricePort housingBenchmarkPricePort;
     private final HousingPriceIndexPort housingPriceIndexPort;
-    private final CurrentExchangeRatePort currentExchangeRatePort;
+    private final FrankfurterExchangeRateClient exchangeRateClient; // 공용 USD/KRW 참고 환율(in-process)
     private final IndexPricePort indexPricePort;
     private final Clock clock; // 현재 시각 기준 — 테스트에서 Clock.fixed 주입
     private final TtlResultCache statsResultCache; // 비교 본체 결과 캐시
@@ -36,12 +40,12 @@ public class BenchmarkService {
             new BenchmarkComparisonBuilder();
 
     BenchmarkService(InvestmentPointsPort investmentPointsPort, HousingBenchmarkPricePort housingBenchmarkPricePort,
-                     HousingPriceIndexPort housingPriceIndexPort, CurrentExchangeRatePort currentExchangeRatePort,
+                     HousingPriceIndexPort housingPriceIndexPort, FrankfurterExchangeRateClient exchangeRateClient,
                      IndexPricePort indexPricePort, Clock clock) {
         this.investmentPointsPort = investmentPointsPort;
         this.housingBenchmarkPricePort = housingBenchmarkPricePort;
         this.housingPriceIndexPort = housingPriceIndexPort;
-        this.currentExchangeRatePort = currentExchangeRatePort;
+        this.exchangeRateClient = exchangeRateClient;
         this.indexPricePort = indexPricePort;
         this.clock = clock;
         this.statsResultCache = new TtlResultCache(clock);
@@ -229,13 +233,15 @@ public class BenchmarkService {
         return requestedTo != null ? requestedTo : LocalDate.now(clock);
     }
 
-    // 조회 실패는 CurrentExchangeRateHttpAdapter가 null로 흡수한다
+    // 조회 실패는 null로 흡수한다(환율 없이 비교 응답은 나간다)
     private CurrentExchangeRate fetchCurrentExchangeRate() {
-        BigDecimal midRate = currentExchangeRatePort.getMidRate();
-        if (midRate == null || midRate.signum() <= 0) {
+        try {
+            ReferenceExchangeRate rate = exchangeRateClient.usdKrw();
+            return new CurrentExchangeRate(rate.rate(), Instant.now(clock), rate.rateDate(), rate.source());
+        } catch (RuntimeException e) {
+            log.warn("[benchmark] 환율 조회 실패 — 환율 없이 응답합니다: {}", e.getMessage());
             return null;
         }
-        return new CurrentExchangeRate(midRate, Instant.now(clock), "TOSS_INVEST");
     }
 
 }

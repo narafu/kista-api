@@ -1,6 +1,7 @@
 package com.kista.tradingcore.broker.adapter.out.toss;
 
 import com.fasterxml.jackson.annotation.JsonProperty;
+import com.kista.tradingcore.broker.adapter.out.marketdata.FrankfurterExchangeRateClient;
 import com.kista.tradingcore.broker.domain.model.BrokerAccountRef;
 import com.kista.tradingcore.broker.domain.model.SellableQuantity;
 import com.kista.tradingcore.broker.domain.model.PresentBalanceResult;
@@ -39,8 +40,11 @@ class TossHoldingsApi {
     // USD/KRW 환율 60초 TTL 캐시 — 계좌 무관 전역 스칼라 1개
     private final UsdKrwRateCache exchangeRateCache;
 
-    TossHoldingsApi(TossHttpClient tossHttpClient, Clock clock) {
+    private final FrankfurterExchangeRateClient referenceRateClient; // 잔고 원화 환산용 공용 기준율
+
+    TossHoldingsApi(TossHttpClient tossHttpClient, FrankfurterExchangeRateClient referenceRateClient, Clock clock) {
         this.tossHttpClient = tossHttpClient;
+        this.referenceRateClient = referenceRateClient;
         this.exchangeRateCache = new UsdKrwRateCache(Duration.ofSeconds(60), clock::instant);
     }
 
@@ -62,7 +66,7 @@ class TossHoldingsApi {
                     new ParameterizedTypeReference<TossResult<HoldingsResponse>>() {}));
             Future<BigDecimal> usdFuture = executor.submit(() -> fetchBuyingPower(account, "USD"));
             Future<BigDecimal> krwFuture = executor.submit(() -> fetchBuyingPower(account, "KRW"));
-            Future<BigDecimal> rateFuture = executor.submit(this::fetchUsdToKrwRate);
+            Future<BigDecimal> rateFuture = executor.submit(() -> fetchUsdToKrwRate(account));
 
             TossResult<HoldingsResponse> holdingsWrapper = await(holdingsFuture);
             holdingsResponse = holdingsWrapper != null ? holdingsWrapper.result() : null;
@@ -108,9 +112,14 @@ class TossHoldingsApi {
         return new BigDecimal(wrapper.result().cashBuyingPower());
     }
 
-    // USD/KRW 환율 조회 (1 USD = ? KRW) — 공통 API, 관리자 토큰 사용
-    private BigDecimal fetchUsdToKrwRate() {
-        return getExchangeRate().rate();
+    // USD/KRW 참고 환율(1 USD = ? KRW) — 실패하면 잔고 전체를 막지 않고 0(원화 환산 생략 경로)
+    private BigDecimal fetchUsdToKrwRate(BrokerAccountRef account) {
+        try {
+            return referenceRateClient.usdKrw().rate();
+        } catch (RuntimeException e) {
+            log.warn("[accountId={}] 환율 조회 실패 — 원화 환산 없이 잔고를 반환합니다: {}", account.id(), e.getMessage());
+            return BigDecimal.ZERO;
+        }
     }
 
     // ── ExchangeRatePort(TossBrokerAdapter가 변환해 노출) ───────────────────────────────────────────────────

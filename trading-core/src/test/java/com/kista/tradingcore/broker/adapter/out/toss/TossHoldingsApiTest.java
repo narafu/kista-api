@@ -1,6 +1,8 @@
 package com.kista.tradingcore.broker.adapter.out.toss;
 
+import com.kista.tradingcore.broker.adapter.out.marketdata.FrankfurterExchangeRateClient;
 import com.kista.tradingcore.broker.domain.model.BrokerAccountRef;
+import com.kista.tradingcore.broker.domain.model.ReferenceExchangeRate;
 import com.kista.shared.kernel.Currency;
 import com.kista.tradingcore.broker.domain.model.PresentBalanceResult;
 import com.kista.shared.kernel.Broker;
@@ -16,6 +18,7 @@ import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import java.math.BigDecimal;
+import java.time.LocalDate;
 import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.CyclicBarrier;
@@ -29,6 +32,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.when;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -39,6 +43,7 @@ import static org.mockito.Mockito.verify;
 class TossHoldingsApiTest {
 
     @Mock TossHttpClient tossHttpClient;
+    @Mock FrankfurterExchangeRateClient referenceRateClient;
     TossHoldingsApi tossHoldingsApi;
 
     static final BrokerAccountRef ACCOUNT = new BrokerAccountRef(
@@ -48,7 +53,10 @@ class TossHoldingsApiTest {
 
     @BeforeEach
     void setUp() {
-        tossHoldingsApi = new TossHoldingsApi(tossHttpClient, FIXED);
+        tossHoldingsApi = new TossHoldingsApi(tossHttpClient, referenceRateClient, FIXED);
+        // 잔고 환산용 기준율 기본값 — 개별 테스트가 필요하면 재정의
+        lenient().when(referenceRateClient.usdKrw())
+            .thenReturn(new ReferenceExchangeRate(new BigDecimal("1400"), LocalDate.of(2026, 1, 5), "FRANKFURTER"));
     }
 
     // exchange-rate API는 getCommon 사용 — 개별 테스트에서 직접 stub
@@ -148,8 +156,6 @@ class TossHoldingsApiTest {
             .thenReturn(new TossResult<>(new TossHoldingsApi.HoldingsResponse(List.of())));
         when(tossHttpClient.get(eq("/api/v1/buying-power"), any(), any(), any(ParameterizedTypeReference.class)))
             .thenThrow(new TossApiException("Toss 매수가능금액 조회 실패", null));
-        when(tossHttpClient.getCommon(eq("/api/v1/exchange-rate"), any(), any(ParameterizedTypeReference.class)))
-            .thenReturn(new TossResult<>(new TossHoldingsApi.ExchangeRateResult("1400.00", "1400.00")));
 
         assertThatThrownBy(() -> tossHoldingsApi.getPresentBalance(ACCOUNT))
             .isInstanceOf(TossApiException.class)
@@ -176,15 +182,30 @@ class TossHoldingsApiTest {
                 String amount = "USD".equals(currency) ? "100.00" : "140000";
                 return new TossResult<>(new TossHoldingsApi.BuyableAmountResponse(amount));
             });
-        when(tossHttpClient.getCommon(eq("/api/v1/exchange-rate"), any(), any(ParameterizedTypeReference.class)))
-            .thenAnswer(inv -> {
-                barrier.await(2, TimeUnit.SECONDS);
-                return new TossResult<>(new TossHoldingsApi.ExchangeRateResult("1400.00", "1400.00"));
-            });
+        when(referenceRateClient.usdKrw()).thenAnswer(inv -> {
+            barrier.await(2, TimeUnit.SECONDS);
+            return new ReferenceExchangeRate(new BigDecimal("1400"), LocalDate.of(2026, 1, 5), "FRANKFURTER");
+        });
 
         PresentBalanceResult result = tossHoldingsApi.getPresentBalance(ACCOUNT);
 
         assertThat(result).isNotNull();
+    }
+
+    @Test
+    @DisplayName("getPresentBalance: 환율 조회 실패는 잔고를 막지 않고 rate 0(원화 환산 생략)으로 계산한다")
+    void getPresentBalance_rateFailure_fallsBackToZeroRate() {
+        when(tossHttpClient.get(eq("/api/v1/holdings"), any(), any(), any(ParameterizedTypeReference.class)))
+            .thenReturn(new TossResult<>(new TossHoldingsApi.HoldingsResponse(List.of(
+                new TossHoldingsApi.HoldingItem("SOXL", "10", "100", "110")))));
+        when(tossHttpClient.get(eq("/api/v1/buying-power"), any(), any(), any(ParameterizedTypeReference.class)))
+            .thenReturn(new TossResult<>(new TossHoldingsApi.BuyableAmountResponse("100.00")));
+        when(referenceRateClient.usdKrw()).thenThrow(new IllegalStateException("환율 장애"));
+
+        PresentBalanceResult result = tossHoldingsApi.getPresentBalance(ACCOUNT);
+
+        assertThat(result.items()).singleElement().satisfies(i -> assertThat(i.holdings()).isEqualTo(10));
+        assertThat(result.exchangeRateKrwPerUsd()).isEqualByComparingTo("0");
     }
 
     @Test
@@ -218,8 +239,6 @@ class TossHoldingsApiTest {
             .thenReturn(new TossResult<>(new TossHoldingsApi.HoldingsResponse(List.of(soxl, tqqq))));
         when(tossHttpClient.get(eq("/api/v1/buying-power"), any(), any(), any(ParameterizedTypeReference.class)))
             .thenReturn(new TossResult<>(new TossHoldingsApi.BuyableAmountResponse("100.00")));
-        when(tossHttpClient.getCommon(eq("/api/v1/exchange-rate"), any(), any(ParameterizedTypeReference.class)))
-            .thenReturn(new TossResult<>(new TossHoldingsApi.ExchangeRateResult("1400.00", "1400.00")));
 
         assertThat(tossHoldingsApi.getSellableQuantity(StrategyTicker.SOXL, ACCOUNT).quantity()).isEqualTo(10);
         assertThat(tossHoldingsApi.getPresentBalance(ACCOUNT).items()).singleElement()

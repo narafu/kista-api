@@ -81,7 +81,8 @@ public record BenchmarkComparisonResponse(
     public record CurrentExchangeRate(
             BigDecimal midRate,
             Instant fetchedAt,
-            @Schema(allowableValues = "TOSS_INVEST") String source
+            LocalDate rateDate,
+            @Schema(allowableValues = "FRANKFURTER") String source
     ) {}
 
     @Schema(name = "HousingBenchmarkQuality")
@@ -107,7 +108,7 @@ public record BenchmarkComparisonResponse(
                 toSummary(comparison.summary()),
                 comparison.points().stream().map(BenchmarkComparisonResponse::toPoint).toList(),
                 rate == null ? null : new CurrentExchangeRate(
-                        rate.midRate(), rate.fetchedAt(), rate.source()),
+                        rate.midRate(), rate.fetchedAt(), rate.rateDate(), rate.source()),
                 isEtf
                         ? new Quality("ESTIMATED_TIME_WEIGHTED_RETURN", investmentCurrency.name(), "USD",
                                 notice(investmentCurrency, Currency.USD, ""))

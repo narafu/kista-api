@@ -4,6 +4,8 @@ import org.junit.jupiter.api.BeforeEach;
 import com.kista.shared.support.FixedClockTestConfig;
 import com.kista.api.benchmark.domain.model.*;
 import com.kista.api.benchmark.application.port.output.*;
+import com.kista.tradingcore.broker.adapter.out.marketdata.FrankfurterExchangeRateClient;
+import com.kista.tradingcore.broker.domain.model.ReferenceExchangeRate;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
@@ -34,14 +36,14 @@ class BenchmarkServiceTest {
     @Mock InvestmentPointsPort investmentPointsPort;
     @Mock HousingBenchmarkPricePort housingBenchmarkPricePort;
     @Mock HousingPriceIndexPort housingPriceIndexPort;
-    @Mock CurrentExchangeRatePort currentExchangeRatePort;
+    @Mock FrankfurterExchangeRateClient exchangeRateClient;
     @Mock IndexPricePort indexPricePort;
     BenchmarkService statsService;
 
     @BeforeEach
     void setUp() {
         statsService = new BenchmarkService(investmentPointsPort, housingBenchmarkPricePort, housingPriceIndexPort,
-                currentExchangeRatePort, indexPricePort, FixedClockTestConfig.FIXED);
+                exchangeRateClient, indexPricePort, FixedClockTestConfig.FIXED);
     }
 
     private static final UUID USER_ID = UUID.randomUUID();
@@ -51,6 +53,10 @@ class BenchmarkServiceTest {
 
     private static final StrategyRef STRATEGY = new StrategyRef(
             STRATEGY_ID, StrategyType.INFINITE, StrategyTicker.SOXL, Currency.USD);
+
+    private static ReferenceExchangeRate rate(String value) {
+        return new ReferenceExchangeRate(new BigDecimal(value), LocalDate.of(2026, 2, 20), "FRANKFURTER");
+    }
 
     private static InvestmentPoint point(String date, String index) {
         return new InvestmentPoint(LocalDate.parse(date), new BigDecimal(index), null);
@@ -116,8 +122,7 @@ class BenchmarkServiceTest {
                 anyString(), anyString(), any(), any())).thenReturn(List.of(
                 weeklyIndex(LocalDate.of(2026, 1, 5), "100"),
                 weeklyIndex(LocalDate.of(2026, 2, 23), "400")));
-        when(currentExchangeRatePort.getMidRate()).thenReturn(
-                new BigDecimal("1365.20"));
+        when(exchangeRateClient.usdKrw()).thenReturn(rate("1365.20"));
 
         BenchmarkComparison result = statsService.getHousingBenchmarkComparison(
                 USER_ID, BenchmarkScope.PORTFOLIO, null, Currency.USD, "1100000000",
@@ -140,14 +145,15 @@ class BenchmarkServiceTest {
         assertThat(result.summary().investmentAnnualizedReturn()).isNull();
         assertThat(result.summary().benchmarkAnnualizedReturn()).isNull();
         assertThat(result.currentExchangeRate().midRate()).isEqualByComparingTo("1365.20");
-        assertThat(result.currentExchangeRate().source()).isEqualTo("TOSS_INVEST");
+        assertThat(result.currentExchangeRate().source()).isEqualTo("FRANKFURTER");
+        assertThat(result.currentExchangeRate().rateDate()).isEqualTo(LocalDate.of(2026, 2, 20));
         assertThat(result.currentExchangeRate().fetchedAt()).isNotNull();
         assertThat(result.emptyReason()).isNull();
 
         verify(housingPriceIndexPort).findByMetricCodeAndRegionCodeAndBaseDateBetween(
                 HousingPriceIndex.METRIC_WEEKLY_APT_SALE_PRICE_INDEX,
                 "1100000000", LocalDate.of(2026, 1, 5), LocalDate.of(2026, 2, 23));
-        verify(currentExchangeRatePort, times(1)).getMidRate();
+        verify(exchangeRateClient, times(1)).usdKrw();
     }
 
     @Test
@@ -159,8 +165,7 @@ class BenchmarkServiceTest {
                 anyString(), anyString(), any(), any())).thenReturn(List.of(
                 weeklyIndex(LocalDate.of(2026, 1, 5), "100"),
                 weeklyIndex(LocalDate.of(2027, 1, 5), "400")));
-        when(currentExchangeRatePort.getMidRate()).thenReturn(
-                new BigDecimal("1365.20"));
+        when(exchangeRateClient.usdKrw()).thenReturn(rate("1365.20"));
 
         BenchmarkComparison result = statsService.getHousingBenchmarkComparison(
                 USER_ID, BenchmarkScope.PORTFOLIO, null, Currency.USD, "1100000000",
@@ -352,7 +357,7 @@ class BenchmarkServiceTest {
                 USER_ID, BenchmarkScope.STRATEGY, STRATEGY_ID, Currency.USD, "1100000000", FROM, TO))
                 .isInstanceOf(SecurityException.class);
 
-        verify(currentExchangeRatePort, never()).getMidRate();
+        verify(exchangeRateClient, never()).usdKrw();
     }
 
     @Test
@@ -361,7 +366,7 @@ class BenchmarkServiceTest {
                 USER_ID, BenchmarkScope.PORTFOLIO, null, Currency.USD, "1100000000", TO, FROM))
                 .isInstanceOf(IllegalArgumentException.class);
 
-        verifyNoInteractions(investmentPointsPort, housingPriceIndexPort, currentExchangeRatePort);
+        verifyNoInteractions(investmentPointsPort, housingPriceIndexPort, exchangeRateClient);
     }
 
     @Test
@@ -376,7 +381,7 @@ class BenchmarkServiceTest {
         assertThat(result.points()).isEmpty();
         assertThat(result.summary()).isNull();
         assertThat(result.emptyReason()).isEqualTo("NO_INVESTMENT_DATA");
-        verify(currentExchangeRatePort).getMidRate();
+        verify(exchangeRateClient).usdKrw();
     }
 
     @Test
@@ -584,8 +589,7 @@ class BenchmarkServiceTest {
                 new IndexPrice("SPY", LocalDate.of(2026, 1, 6), new BigDecimal("404.00")),
                 new IndexPrice("SPY", LocalDate.of(2026, 2, 27), new BigDecimal("440.00")));
         when(indexPricePort.findBySymbolAndRange(eq("SPY"), any(), any())).thenReturn(prices);
-        when(currentExchangeRatePort.getMidRate()).thenReturn(
-                new BigDecimal("1365.20"));
+        when(exchangeRateClient.usdKrw()).thenReturn(rate("1365.20"));
 
         BenchmarkComparison result = statsService.getEtfBenchmarkComparison(
                 USER_ID, BenchmarkScope.PORTFOLIO, null, Currency.USD, EtfBenchmarkSymbol.SPY, FROM, TO);
@@ -628,8 +632,7 @@ class BenchmarkServiceTest {
                 .thenReturn(new InvestmentPointsPort.Result(
                         List.of(point(today.toString(), "100.00")), today, today, null, Currency.USD));
         when(indexPricePort.findBySymbolAndRange(eq("SPY"), any(), any())).thenReturn(List.of());
-        when(currentExchangeRatePort.getMidRate()).thenReturn(
-                new BigDecimal("1365.20"));
+        when(exchangeRateClient.usdKrw()).thenReturn(rate("1365.20"));
 
         statsService.getEtfBenchmarkComparison(
                 USER_ID, BenchmarkScope.PORTFOLIO, null, Currency.USD, EtfBenchmarkSymbol.SPY, null, null);
@@ -691,18 +694,15 @@ class BenchmarkServiceTest {
                 USER_ID, BenchmarkScope.STRATEGY, null, Currency.USD, EtfBenchmarkSymbol.SPY, FROM, TO))
                 .isInstanceOf(IllegalArgumentException.class);
 
-        verifyNoInteractions(investmentPointsPort, housingBenchmarkPricePort, currentExchangeRatePort, indexPricePort);
+        verifyNoInteractions(investmentPointsPort, housingBenchmarkPricePort, exchangeRateClient, indexPricePort);
     }
 
     @Test
-    void 누락되거나_0_이하인_현재_환율은_null로_격리한다() {
+    void 환율_조회_실패는_null로_격리한다() {
         stubWeeklyPortfolioComparison("100.00", "184.20");
-        when(currentExchangeRatePort.getMidRate()).thenReturn(
-                null,
-                BigDecimal.ZERO,
-                new BigDecimal("-1"));
+        when(exchangeRateClient.usdKrw()).thenThrow(new IllegalStateException("환율 장애"));
 
-        for (int invocation = 0; invocation < 3; invocation++) {
+        for (int invocation = 0; invocation < 2; invocation++) {
             BenchmarkComparison result = statsService.getHousingBenchmarkComparison(
                     USER_ID, BenchmarkScope.PORTFOLIO, null, Currency.USD, "1100000000",
                     LocalDate.of(2026, 1, 5), LocalDate.of(2026, 2, 23));
@@ -710,7 +710,7 @@ class BenchmarkServiceTest {
             assertThat(result.points()).isNotEmpty();
         }
 
-        verify(currentExchangeRatePort, times(3)).getMidRate();
+        verify(exchangeRateClient, times(2)).usdKrw();
     }
 
     // ── 벤치마크 비교 캐시(TTL 10분) + 환율 후결합 ───────────────────────────
@@ -718,8 +718,7 @@ class BenchmarkServiceTest {
     @Test
     void 벤치마크_비교는_같은_파라미터_재조회시_본체는_캐시하고_환율은_매번_재조회한다() {
         stubWeeklyPortfolioComparison("100.00", "184.20");
-        when(currentExchangeRatePort.getMidRate()).thenReturn(
-                new BigDecimal("1365.20"));
+        when(exchangeRateClient.usdKrw()).thenReturn(rate("1365.20"));
 
         BenchmarkComparison first = statsService.getHousingBenchmarkComparison(
                 USER_ID, BenchmarkScope.PORTFOLIO, null, Currency.USD, "1100000000",
@@ -733,14 +732,14 @@ class BenchmarkServiceTest {
         verify(investmentPointsPort, times(1)).fetch(any(), any(), any(), any(), any(), any());
         verify(housingPriceIndexPort, times(1)).findByMetricCodeAndRegionCodeAndBaseDateBetween(
                 anyString(), anyString(), any(), any());
-        // 환율은 캐시 대상이 아니라 응답마다 후결합 재조회
-        verify(currentExchangeRatePort, times(2)).getMidRate();
+        // 환율은 비교 본체 캐시 대상이 아니라 응답마다 후결합(클라이언트가 자체 캐시)
+        verify(exchangeRateClient, times(2)).usdKrw();
     }
 
     @Test
     void invalidateUserCache_후_재조회시_본체를_다시_계산한다() {
         stubWeeklyPortfolioComparison("100.00", "184.20");
-        when(currentExchangeRatePort.getMidRate()).thenReturn(new BigDecimal("1365.20"));
+        when(exchangeRateClient.usdKrw()).thenReturn(rate("1365.20"));
 
         statsService.getHousingBenchmarkComparison(USER_ID, BenchmarkScope.PORTFOLIO, null, Currency.USD,
                 "1100000000", LocalDate.of(2026, 1, 5), LocalDate.of(2026, 2, 23));
@@ -761,7 +760,7 @@ class BenchmarkServiceTest {
         when(investmentPointsPort.fetch(eq(USER_ID), eq(BenchmarkScope.PORTFOLIO), isNull(), any(), any(), any()))
                 .thenAnswer(inv -> new InvestmentPointsPort.Result(
                         List.of(point("2026-01-05", "100.00"), point("2026-02-23", "110.00")), from, to, null, inv.getArgument(3)));
-        when(currentExchangeRatePort.getMidRate()).thenReturn(new BigDecimal("1365.20"));
+        when(exchangeRateClient.usdKrw()).thenReturn(rate("1365.20"));
 
         BenchmarkComparison usd = statsService.getHousingBenchmarkComparison(
                 USER_ID, BenchmarkScope.PORTFOLIO, null, Currency.USD, "1100000000", from, to);
@@ -777,8 +776,7 @@ class BenchmarkServiceTest {
     @Test
     void 벤치마크_비교는_regionCode가_다르면_별도_캐시_키로_본체를_재계산한다() {
         stubWeeklyPortfolioComparison("100.00", "184.20");
-        when(currentExchangeRatePort.getMidRate()).thenReturn(
-                new BigDecimal("1365.20"));
+        when(exchangeRateClient.usdKrw()).thenReturn(rate("1365.20"));
 
         statsService.getHousingBenchmarkComparison(USER_ID, BenchmarkScope.PORTFOLIO, null, Currency.USD,
                 "1100000000", LocalDate.of(2026, 1, 5), LocalDate.of(2026, 2, 23));

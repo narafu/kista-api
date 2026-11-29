@@ -45,7 +45,7 @@ class BenchmarkControllerTest {
         when(userStats.getHousingBenchmarkComparison(
                 USER_ID, BenchmarkScope.PORTFOLIO, null, Currency.USD, "1100000000", null, null))
                 .thenReturn(comparison(new CurrentExchangeRate(
-                        new BigDecimal("1365.20"), Instant.parse("2026-07-19T01:30:00Z"), "TOSS_INVEST")));
+                        new BigDecimal("1365.20"), Instant.parse("2026-07-19T01:30:00Z"), LocalDate.of(2026, 7, 17), "FRANKFURTER")));
 
         mockMvc.perform(get("/api/stats/housing-benchmark").with(authentication(auth())))
                 .andExpect(status().isOk())
@@ -65,7 +65,8 @@ class BenchmarkControllerTest {
                                 + "벤치마크 시점은 KB Land 주간 조사일(매주 월요일) 기준입니다."))
                 .andExpect(jsonPath("$.currentExchangeRate.midRate").value(1365.2))
                 .andExpect(jsonPath("$.currentExchangeRate.fetchedAt").value("2026-07-19T01:30:00Z"))
-                .andExpect(jsonPath("$.currentExchangeRate.source").value("TOSS_INVEST"))
+                .andExpect(jsonPath("$.currentExchangeRate.rateDate").value("2026-07-17"))
+                .andExpect(jsonPath("$.currentExchangeRate.source").value("FRANKFURTER"))
                 .andExpect(jsonPath("$.emptyReason").doesNotExist());
     }
 

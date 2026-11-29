@@ -303,7 +303,7 @@ KIS 관리자 소스(`KisAdminPriceSource`·`KisAdminTokenCoordinator` 187줄)�
 - **T2의 "메리츠 계좌 하나"**: 운영에서 활성 전략이 있는 메리츠 계좌 중 생성이 가장 이른 것. 비교 호출은 그 계좌의 토큰으로 그 계좌가 가진 종목만 부른다.
 - **T2의 판정**: 통과 기준이 숫자라 실행 세션이 판정한다. 3거래일의 비교 로그를 표로 만들어 `questions.md`에 "자체 결정"으로 적고 T3으로 간다. 어긋나면 어긋난 값의 종류로 가른다: 전일 종가·확정 종가가 어긋나면 T3을 하지 않고 표를 사용자에게 보인다(D3에서 받아들이기로 한 TQQQ 0.02달러를 넘는 차이다). 현재가만 0.5%를 넘으면 조회 시각 차이인지 로그의 시각으로 확인하고, 시각 차이로 설명되면 통과다. 마감+20분에 확정 봉이 없으면 +30분으로 한 번 더 재고 그 값으로 4-3절의 상수를 정한다.
 - **T3의 배포**: 주문 가격의 출처가 바뀐다. 배포 전 확인표(로드맵 9-4)에 T2의 표와 "분할 공시가 있는 주가 아님"을 넣는다.
-- **T4**: 기존 `FrankfurterFxRateAdapter`가 과거 날짜용이면 같은 설정·`RestClient`로 최신값 메서드를 더한다. 어댑터를 새로 만들지 않는다. 15가 `HistoricalFxRatePort`를 지워도 `FrankfurterConfig`는 남긴다.
+- **T4**: `FrankfurterFxRateAdapter`는 클래스가 없어(설정 `FrankfurterConfig`만 있었다) broker `marketdata`에 `FrankfurterExchangeRateClient`를 새로 만들었다. 15가 `HistoricalFxRatePort`를 지워도 `FrankfurterConfig`는 남긴다.
 - **T6**: 저장된 지수 값과 `feed=sip` 값이 다르면 다시 받지 않는다. 차이의 크기(최대·평균)를 커밋 메시지에 적고 새로 받는 날부터 `sip`을 쓴다. 과거 값을 고치는 것은 사용자가 요청할 때 한다.
 - **T5 뒤의 사용자 작업**: 토스 관리자 키 폐기, 운영 secret에서 `TOSS_ADMIN_*` 제거(kista-infra, `cross-repo.md`에 적는다).
 

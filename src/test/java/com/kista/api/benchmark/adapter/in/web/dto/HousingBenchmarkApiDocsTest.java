@@ -57,7 +57,7 @@ class HousingBenchmarkApiDocsTest {
         assertThat(schemas.path("HousingBenchmarkCurrentExchangeRate")
                 .path("properties").path("source").path("enum"))
                 .singleElement()
-                .satisfies(value -> assertThat(value.asString()).isEqualTo("TOSS_INVEST"));
+                .satisfies(value -> assertThat(value.asString()).isEqualTo("FRANKFURTER"));
     }
 
     @Test
