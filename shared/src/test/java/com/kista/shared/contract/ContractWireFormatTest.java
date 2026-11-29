@@ -2,7 +2,6 @@ package com.kista.shared.contract;
 
 import com.kista.shared.contract.privacy.FidaOrderRequest;
 import com.kista.shared.contract.privacy.PrivacyOrderAddRequest;
-import com.kista.shared.contract.stats.InvestmentPointsResponse;
 import com.kista.shared.contract.stats.PortfolioCurrentResponse;
 import com.kista.shared.kernel.OrderDirection;
 import com.kista.shared.kernel.OrderType;
@@ -73,19 +72,5 @@ class ContractWireFormatTest {
                 new BigDecimal("5"), BigDecimal.TEN, BigDecimal.ONE, BigDecimal.ONE);
 
         assertThat(objectMapper.writeValueAsString(response)).contains("\"holdings\":5,");
-    }
-
-    @Test
-    @DisplayName("InvestmentPointsResponse — 중첩 DTO를 포함한 JSON 왕복이 동일하다")
-    void investment_points_round_trip() {
-        InvestmentPointsResponse response = new InvestmentPointsResponse(
-                java.util.List.of(new InvestmentPointsResponse.InvestmentPointDto(
-                        LocalDate.of(2026, 9, 1), new BigDecimal("101.5"), new BigDecimal("0.015"))),
-                LocalDate.of(2026, 9, 1), LocalDate.of(2026, 9, 30),
-                com.kista.shared.kernel.Currency.KRW, null);
-
-        InvestmentPointsResponse back = objectMapper.readValue(objectMapper.writeValueAsString(response), InvestmentPointsResponse.class);
-
-        assertThat(back).isEqualTo(response);
     }
 }

@@ -16,7 +16,6 @@ com.kista.api.benchmark.application.port.output.HousingBenchmarkPricePort
 com.kista.api.benchmark.application.port.output.HousingPriceIndexPort
 com.kista.api.benchmark.application.port.output.IndexPriceFeedPort
 com.kista.api.benchmark.application.port.output.IndexPricePort
-com.kista.api.benchmark.application.port.output.InvestmentPointsPort
 com.kista.api.finance.application.port.output.AssetSnapshotPort
 com.kista.api.finance.application.port.output.FinanceAccountPort
 com.kista.api.finance.application.port.output.FinanceBudgetPort

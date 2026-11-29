@@ -18,6 +18,7 @@ import com.kista.tradingcore.stats.application.InvestmentIndexCalculator;
 import com.kista.tradingcore.stats.domain.model.InvestmentPoint;
 import com.kista.tradingcore.stats.domain.model.InvestmentPointsResult;
 import lombok.RequiredArgsConstructor;
+import org.springframework.modulith.NamedInterface;
 import org.springframework.stereotype.Service;
 
 import java.time.Instant;
@@ -28,8 +29,9 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
 
-// api의 벤치마크 비교(BenchmarkService)가 HTTP로 소비하는 내부 조회 — TradingStatsInternalController가 의존한다
+// api의 벤치마크 비교(BenchmarkService)가 직접 호출하는 투자 성과 조회
 @Service
+@NamedInterface("api")
 @RequiredArgsConstructor
 public class InvestmentPointsQueryService {
 
@@ -42,7 +44,7 @@ public class InvestmentPointsQueryService {
     private final InvestmentIndexCalculator investmentIndexCalculator = new InvestmentIndexCalculator();
 
     // 원본 BenchmarkService.buildInvestmentContext(private)를 그대로 이식 — 소유권 검증까지
-    // 이 메서드가 담당하므로(authorizeIfStrategyScope 대체) api 쪽은 사전검증을 하지 않는다.
+    // 이 메서드가 담당하므로(authorizeIfStrategyScope 대체) benchmark 쪽은 사전검증을 하지 않는다.
     public InvestmentPointsResult fetch(UUID userId, InvestmentPointsScope scope, UUID strategyId, Currency currency,
                                         LocalDate from, LocalDate to) {
         LocalDate effectiveTo = to != null ? to : LocalDate.now(clock);

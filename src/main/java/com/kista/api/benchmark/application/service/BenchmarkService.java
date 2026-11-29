@@ -6,6 +6,8 @@ import com.kista.tradingcore.broker.adapter.out.marketdata.FrankfurterExchangeRa
 import com.kista.tradingcore.broker.domain.model.ReferenceExchangeRate;
 import com.kista.api.benchmark.domain.model.*;
 import com.kista.api.benchmark.application.port.output.*;
+import com.kista.tradingcore.stats.application.service.InvestmentPointsQueryService;
+import com.kista.tradingcore.stats.domain.model.InvestmentPointsScope;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 
@@ -29,7 +31,7 @@ public class BenchmarkService {
     // 벤치마크 비교 본체(사이클·포지션·벤치마크 시세 DB 조회) 캐시 TTL — 환율은 이 캐시 제외(클라이언트가 1시간 캐시)
     private static final Duration BENCHMARK_CACHE_TTL = Duration.ofMinutes(10);
 
-    private final InvestmentPointsPort investmentPointsPort;
+    private final InvestmentPointsQueryService investmentPointsQueryService; // trading-core 투자 성과 시리즈 조회(in-process)
     private final HousingBenchmarkPricePort housingBenchmarkPricePort;
     private final HousingPriceIndexPort housingPriceIndexPort;
     private final FrankfurterExchangeRateClient exchangeRateClient; // 공용 USD/KRW 참고 환율(in-process)
@@ -39,10 +41,10 @@ public class BenchmarkService {
     private final BenchmarkComparisonBuilder comparisonBuilder =
             new BenchmarkComparisonBuilder();
 
-    BenchmarkService(InvestmentPointsPort investmentPointsPort, HousingBenchmarkPricePort housingBenchmarkPricePort,
+    BenchmarkService(InvestmentPointsQueryService investmentPointsQueryService, HousingBenchmarkPricePort housingBenchmarkPricePort,
                      HousingPriceIndexPort housingPriceIndexPort, FrankfurterExchangeRateClient exchangeRateClient,
                      IndexPricePort indexPricePort, Clock clock) {
-        this.investmentPointsPort = investmentPointsPort;
+        this.investmentPointsQueryService = investmentPointsQueryService;
         this.housingBenchmarkPricePort = housingBenchmarkPricePort;
         this.housingPriceIndexPort = housingPriceIndexPort;
         this.exchangeRateClient = exchangeRateClient;
@@ -73,8 +75,7 @@ public class BenchmarkService {
 
     private BenchmarkComparison computeHousingComparisonBody(
             UUID userId, BenchmarkScope scope, UUID strategyId, Currency currency, String regionCode, LocalDate from, LocalDate to) {
-        InvestmentPointsPort.Result ctx = investmentPointsPort.fetch(
-                userId, scope, strategyId, currency, from, effectiveTo(to));
+        InvestmentSeries ctx = fetchInvestmentSeries(userId, scope, strategyId, currency, from, to);
 
         List<HousingPriceIndex> indexRows = housingPriceIndexPort.findByMetricCodeAndRegionCodeAndBaseDateBetween(
                 HousingPriceIndex.METRIC_WEEKLY_APT_SALE_PRICE_INDEX, regionCode,
@@ -128,8 +129,7 @@ public class BenchmarkService {
 
     private BenchmarkComparison computeEtfComparisonBody(
             UUID userId, BenchmarkScope scope, UUID strategyId, Currency currency, EtfBenchmarkSymbol symbol, LocalDate from, LocalDate to) {
-        InvestmentPointsPort.Result ctx = investmentPointsPort.fetch(
-                userId, scope, strategyId, currency, from, effectiveTo(to));
+        InvestmentSeries ctx = fetchInvestmentSeries(userId, scope, strategyId, currency, from, to);
 
         // ETF는 다운샘플링 없이 거래일별 종가를 그대로 벤치마크 가격으로 사용한다.
         // IndexPrice.tradeDate는 US 거래일 원본(KST 변환은 소비처 책임 — IndexPrice 문서 참고) —
@@ -210,8 +210,8 @@ public class BenchmarkService {
     }
 
     // 자산 종류와 무관한 공통 검증 (regionCode 제외) — HOUSING은 validateComparisonRequest로 이미 검증됐고,
-    // ETF는 이 메서드가 유일한 검증 지점이다. STRATEGY scope 소유권 검증은 investmentPointsPort.fetch()
-    // 내부(trading 쪽 InvestmentPointsQueryService)에서 수행된다 — 아래 "ownership-check timing" 참고.
+    // ETF는 이 메서드가 유일한 검증 지점이다. STRATEGY scope 소유권 검증은 investmentPointsQueryService.fetch()
+    // 내부(trading-core InvestmentPointsQueryService)에서 수행된다 — 아래 "ownership-check timing" 참고.
     private static void validateScopeAndRange(
             BenchmarkScope scope, UUID strategyId, LocalDate from, LocalDate to) {
         if (scope == null) {
@@ -226,6 +226,13 @@ public class BenchmarkService {
         if (from != null && to != null && from.isAfter(to)) {
             throw new IllegalArgumentException("시작일은 종료일 이후일 수 없습니다.");
         }
+    }
+
+    // trading-core 조회(소유권 검증 포함) 결과를 benchmark 모델로 변환 — scope는 이름이 같은 enum으로 옮긴다
+    private InvestmentSeries fetchInvestmentSeries(
+            UUID userId, BenchmarkScope scope, UUID strategyId, Currency currency, LocalDate from, LocalDate to) {
+        return InvestmentSeries.from(investmentPointsQueryService.fetch(
+                userId, InvestmentPointsScope.valueOf(scope.name()), strategyId, currency, from, effectiveTo(to)));
     }
 
     // 투자 시리즈는 일별이라 clamp 없이 요청값 그대로, 미지정이면 오늘(KST)

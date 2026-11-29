@@ -92,7 +92,7 @@ dependencies {
     // Spring Modulith 테스트 지원 (ApplicationModuleTest) + 모듈 구조 다이어그램 생성
     testImplementation(libs.spring.modulith.starter.test)
     testImplementation(libs.spring.modulith.docs)
-    // InvestmentPointsHttpAdapter 등 내부 API HTTP 어댑터 테스트용
+    // admin 내부 API HTTP 어댑터 테스트용
     testImplementation(libs.okhttp.mockwebserver3)
 
     // testFixtures 소스셋 — DomainFixtures(User fixture)만 남음

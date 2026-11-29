@@ -4,6 +4,10 @@ import org.junit.jupiter.api.BeforeEach;
 import com.kista.shared.support.FixedClockTestConfig;
 import com.kista.api.benchmark.domain.model.*;
 import com.kista.api.benchmark.application.port.output.*;
+import com.kista.tradingcore.stats.application.service.InvestmentPointsQueryService;
+import com.kista.tradingcore.stats.domain.model.InvestmentPointsResult;
+import com.kista.tradingcore.stats.domain.model.InvestmentPointsScope;
+import com.kista.tradingcore.trading.domain.model.Strategy;
 import com.kista.tradingcore.broker.adapter.out.marketdata.FrankfurterExchangeRateClient;
 import com.kista.tradingcore.broker.domain.model.ReferenceExchangeRate;
 import org.junit.jupiter.api.Test;
@@ -25,15 +29,15 @@ import com.kista.shared.kernel.StrategyType;
 import com.kista.shared.kernel.Currency;
 import com.kista.shared.kernel.StrategyTicker;
 
-// Task 5 이후: BenchmarkService는 accountPort/strategyPort/strategyCyclePort/cyclePositionPort를 직접
-// 호출하지 않고 investmentPointsPort(HTTP 경유)로부터 InvestmentPoint 시리즈를 받는다. 소유권 검증·
+// BenchmarkService는 accountPort/strategyPort/strategyCyclePort/cyclePositionPort를 직접
+// 호출하지 않고 InvestmentPointsQueryService(trading-core 직접 호출)로부터 InvestmentPoint 시리즈를 받는다. 소유권 검증·
 // MOCK 계좌 필터링·InvestmentIndexCalculator 배선 등은 trading-core의 InvestmentPointsQueryService로
 // 이전됐고 그쪽 테스트(InvestmentPointsQueryServiceTest)가 커버한다 — 여기서는 BenchmarkService 자신의
 // 책임(KB 조사일 as-of 스냅, ETF 거래일 보정, 캐시+환율 후결합, 검증 fast-fail)만 검증한다.
 @ExtendWith(MockitoExtension.class)
 class BenchmarkServiceTest {
 
-    @Mock InvestmentPointsPort investmentPointsPort;
+    @Mock InvestmentPointsQueryService investmentPointsQueryService;
     @Mock HousingBenchmarkPricePort housingBenchmarkPricePort;
     @Mock HousingPriceIndexPort housingPriceIndexPort;
     @Mock FrankfurterExchangeRateClient exchangeRateClient;
@@ -42,7 +46,7 @@ class BenchmarkServiceTest {
 
     @BeforeEach
     void setUp() {
-        statsService = new BenchmarkService(investmentPointsPort, housingBenchmarkPricePort, housingPriceIndexPort,
+        statsService = new BenchmarkService(investmentPointsQueryService, housingBenchmarkPricePort, housingPriceIndexPort,
                 exchangeRateClient, indexPricePort, FixedClockTestConfig.FIXED);
     }
 
@@ -62,16 +66,27 @@ class BenchmarkServiceTest {
         return new InvestmentPoint(LocalDate.parse(date), new BigDecimal(index), null);
     }
 
+    // benchmark 모델로 쓴 시리즈를 trading-core 조회 결과로 되돌려 서비스 스텁에 쓴다(전략은 id/type/ticker만 채운다)
+    private static InvestmentPointsResult result(
+            List<InvestmentPoint> points, LocalDate from, LocalDate to, StrategyRef strategy, Currency currency) {
+        return new InvestmentPointsResult(
+                points.stream().map(p -> new com.kista.tradingcore.stats.domain.model.InvestmentPoint(
+                        p.baseDate(), p.investmentIndex(), p.periodReturn())).toList(),
+                from, to,
+                strategy == null ? null : new Strategy(strategy.id(), null, strategy.type(), null, strategy.ticker(), null),
+                currency);
+    }
+
     private void stubPortfolioWeekly(List<InvestmentPoint> points, LocalDate from, LocalDate to) {
-        when(investmentPointsPort.fetch(eq(USER_ID), eq(BenchmarkScope.PORTFOLIO), isNull(),
+        when(investmentPointsQueryService.fetch(eq(USER_ID), eq(InvestmentPointsScope.PORTFOLIO), isNull(),
                 any(), any(), any()))
-                .thenReturn(new InvestmentPointsPort.Result(points, from, to, null, Currency.USD));
+                .thenReturn(result(points, from, to, null, Currency.USD));
     }
 
     private void stubStrategyWeekly(List<InvestmentPoint> points, LocalDate from, LocalDate to) {
-        when(investmentPointsPort.fetch(eq(USER_ID), eq(BenchmarkScope.STRATEGY), eq(STRATEGY_ID),
+        when(investmentPointsQueryService.fetch(eq(USER_ID), eq(InvestmentPointsScope.STRATEGY), eq(STRATEGY_ID),
                 any(), any(), any()))
-                .thenReturn(new InvestmentPointsPort.Result(points, from, to, STRATEGY, Currency.USD));
+                .thenReturn(result(points, from, to, STRATEGY, Currency.USD));
     }
 
     // 첫 KB 조사일(01-05)~마지막(02-23)까지 이어지는 단순 포트폴리오 투자 시리즈 + KB 지수 스텁
@@ -341,15 +356,15 @@ class BenchmarkServiceTest {
         assertThat(result.strategy().id()).isEqualTo(STRATEGY_ID);
         assertThat(result.strategy().type()).isEqualTo(StrategyType.INFINITE);
         assertThat(result.strategy().ticker()).isEqualTo(StrategyTicker.SOXL);
-        verify(investmentPointsPort).fetch(eq(USER_ID), eq(BenchmarkScope.STRATEGY), eq(STRATEGY_ID),
+        verify(investmentPointsQueryService).fetch(eq(USER_ID), eq(InvestmentPointsScope.STRATEGY), eq(STRATEGY_ID),
                 any(), any(), any());
     }
 
-    // 소유권 검증은 investmentPointsPort.fetch() 내부(trading 쪽 HTTP 호출)에서 일어난다 —
+    // 소유권 검증은 investmentPointsQueryService.fetch() 내부(trading 쪽 HTTP 호출)에서 일어난다 —
     // 본체를 먼저 구하므로 인가 실패 시 환율 조회는 일어나지 않는다
     @Test
     void 소유하지_않은_전략은_예외를_전파하고_환율을_조회하지_않는다() {
-        when(investmentPointsPort.fetch(eq(USER_ID), eq(BenchmarkScope.STRATEGY), eq(STRATEGY_ID),
+        when(investmentPointsQueryService.fetch(eq(USER_ID), eq(InvestmentPointsScope.STRATEGY), eq(STRATEGY_ID),
                 any(), any(), any()))
                 .thenThrow(new SecurityException("소유하지 않은 계좌입니다"));
 
@@ -366,7 +381,7 @@ class BenchmarkServiceTest {
                 USER_ID, BenchmarkScope.PORTFOLIO, null, Currency.USD, "1100000000", TO, FROM))
                 .isInstanceOf(IllegalArgumentException.class);
 
-        verifyNoInteractions(investmentPointsPort, housingPriceIndexPort, exchangeRateClient);
+        verifyNoInteractions(investmentPointsQueryService, housingPriceIndexPort, exchangeRateClient);
     }
 
     @Test
@@ -578,9 +593,9 @@ class BenchmarkServiceTest {
     void ETF_벤치마크_비교는_다운샘플링_없이_거래일별_교집합으로_비교한다() {
         // IndexPrice.tradeDate는 US 거래일 원본이라 BenchmarkService가 KST로 +1일 보정한다.
         // 투자 시리즈는 그 보정된 KST 날짜(1/6, 1/7, 2/28)에 맞춰 배치한다.
-        when(investmentPointsPort.fetch(eq(USER_ID), eq(BenchmarkScope.PORTFOLIO), isNull(),
+        when(investmentPointsQueryService.fetch(eq(USER_ID), eq(InvestmentPointsScope.PORTFOLIO), isNull(),
                 any(), any(), any()))
-                .thenReturn(new InvestmentPointsPort.Result(List.of(
+                .thenReturn(result(List.of(
                         point("2026-01-06", "100.00"),
                         point("2026-01-07", "102.00"),
                         point("2026-02-28", "184.20")), FROM, TO, null, Currency.USD));
@@ -627,9 +642,9 @@ class BenchmarkServiceTest {
     @Test
     void ETF_비교는_to가_없으면_오늘까지_조회한다() {
         LocalDate today = LocalDate.now(FixedClockTestConfig.FIXED);
-        when(investmentPointsPort.fetch(eq(USER_ID), eq(BenchmarkScope.PORTFOLIO), isNull(),
+        when(investmentPointsQueryService.fetch(eq(USER_ID), eq(InvestmentPointsScope.PORTFOLIO), isNull(),
                 any(), any(), any()))
-                .thenReturn(new InvestmentPointsPort.Result(
+                .thenReturn(result(
                         List.of(point(today.toString(), "100.00")), today, today, null, Currency.USD));
         when(indexPricePort.findBySymbolAndRange(eq("SPY"), any(), any())).thenReturn(List.of());
         when(exchangeRateClient.usdKrw()).thenReturn(rate("1365.20"));
@@ -643,9 +658,9 @@ class BenchmarkServiceTest {
 
     @Test
     void ETF_가격_데이터가_없으면_INSUFFICIENT_COMMON_MONTHS를_반환한다() {
-        when(investmentPointsPort.fetch(eq(USER_ID), eq(BenchmarkScope.PORTFOLIO), isNull(),
+        when(investmentPointsQueryService.fetch(eq(USER_ID), eq(InvestmentPointsScope.PORTFOLIO), isNull(),
                 any(), any(), any()))
-                .thenReturn(new InvestmentPointsPort.Result(List.of(
+                .thenReturn(result(List.of(
                         point("2026-01-31", "100.00"),
                         point("2026-02-28", "184.20")), FROM, TO, null, Currency.USD));
         when(indexPricePort.findBySymbolAndRange(eq("SPY"), any(), any())).thenReturn(List.of());
@@ -660,9 +675,9 @@ class BenchmarkServiceTest {
 
     @Test
     void ETF_비교도_소유한_개별_전략만_조회하고_전략_메타데이터를_반환한다() {
-        when(investmentPointsPort.fetch(eq(USER_ID), eq(BenchmarkScope.STRATEGY), eq(STRATEGY_ID),
+        when(investmentPointsQueryService.fetch(eq(USER_ID), eq(InvestmentPointsScope.STRATEGY), eq(STRATEGY_ID),
                 any(), any(), any()))
-                .thenReturn(new InvestmentPointsPort.Result(List.of(
+                .thenReturn(result(List.of(
                         point("2026-01-31", "100.00"),
                         point("2026-02-28", "110.00")), FROM, TO, STRATEGY, Currency.USD));
         when(indexPricePort.findBySymbolAndRange(eq("QQQ"), any(), any())).thenReturn(spyPrices());
@@ -671,13 +686,13 @@ class BenchmarkServiceTest {
                 USER_ID, BenchmarkScope.STRATEGY, STRATEGY_ID, Currency.USD, EtfBenchmarkSymbol.QQQ, FROM, TO);
 
         assertThat(result.strategy().id()).isEqualTo(STRATEGY_ID);
-        verify(investmentPointsPort).fetch(eq(USER_ID), eq(BenchmarkScope.STRATEGY), eq(STRATEGY_ID),
+        verify(investmentPointsQueryService).fetch(eq(USER_ID), eq(InvestmentPointsScope.STRATEGY), eq(STRATEGY_ID),
                 any(), any(), any());
     }
 
     @Test
     void ETF_비교도_소유하지_않은_전략은_예외를_그대로_전파한다() {
-        when(investmentPointsPort.fetch(eq(USER_ID), eq(BenchmarkScope.STRATEGY), eq(STRATEGY_ID),
+        when(investmentPointsQueryService.fetch(eq(USER_ID), eq(InvestmentPointsScope.STRATEGY), eq(STRATEGY_ID),
                 any(), any(), any()))
                 .thenThrow(new SecurityException("소유하지 않은 계좌입니다"));
 
@@ -694,7 +709,7 @@ class BenchmarkServiceTest {
                 USER_ID, BenchmarkScope.STRATEGY, null, Currency.USD, EtfBenchmarkSymbol.SPY, FROM, TO))
                 .isInstanceOf(IllegalArgumentException.class);
 
-        verifyNoInteractions(investmentPointsPort, housingBenchmarkPricePort, exchangeRateClient, indexPricePort);
+        verifyNoInteractions(investmentPointsQueryService, housingBenchmarkPricePort, exchangeRateClient, indexPricePort);
     }
 
     @Test
@@ -728,8 +743,8 @@ class BenchmarkServiceTest {
                 LocalDate.of(2026, 1, 5), LocalDate.of(2026, 2, 23));
 
         assertThat(second.points()).isEqualTo(first.points());
-        // 본체(HTTP+DB) 조회는 캐시 hit이라 1회만 — investmentPointsPort/housingPriceIndexPort 둘 다 검증
-        verify(investmentPointsPort, times(1)).fetch(any(), any(), any(), any(), any(), any());
+        // 본체(HTTP+DB) 조회는 캐시 hit이라 1회만 — investmentPointsQueryService/housingPriceIndexPort 둘 다 검증
+        verify(investmentPointsQueryService, times(1)).fetch(any(), any(), any(), any(), any(), any());
         verify(housingPriceIndexPort, times(1)).findByMetricCodeAndRegionCodeAndBaseDateBetween(
                 anyString(), anyString(), any(), any());
         // 환율은 비교 본체 캐시 대상이 아니라 응답마다 후결합(클라이언트가 자체 캐시)
@@ -750,15 +765,15 @@ class BenchmarkServiceTest {
         statsService.getHousingBenchmarkComparison(USER_ID, BenchmarkScope.PORTFOLIO, null, Currency.USD,
                 "1100000000", LocalDate.of(2026, 1, 5), LocalDate.of(2026, 2, 23));
 
-        verify(investmentPointsPort, times(2)).fetch(any(), any(), any(), any(), any(), any());
+        verify(investmentPointsQueryService, times(2)).fetch(any(), any(), any(), any(), any(), any());
     }
 
     @Test
     void PORTFOLIO_벤치마크_캐시는_통화별로_분리된다() {
         LocalDate from = LocalDate.of(2026, 1, 5);
         LocalDate to = LocalDate.of(2026, 2, 23);
-        when(investmentPointsPort.fetch(eq(USER_ID), eq(BenchmarkScope.PORTFOLIO), isNull(), any(), any(), any()))
-                .thenAnswer(inv -> new InvestmentPointsPort.Result(
+        when(investmentPointsQueryService.fetch(eq(USER_ID), eq(InvestmentPointsScope.PORTFOLIO), isNull(), any(), any(), any()))
+                .thenAnswer(inv -> result(
                         List.of(point("2026-01-05", "100.00"), point("2026-02-23", "110.00")), from, to, null, inv.getArgument(3)));
         when(exchangeRateClient.usdKrw()).thenReturn(rate("1365.20"));
 
@@ -769,8 +784,8 @@ class BenchmarkServiceTest {
 
         assertThat(usd.investmentCurrency()).isEqualTo(Currency.USD);
         assertThat(krw.investmentCurrency()).isEqualTo(Currency.KRW);
-        verify(investmentPointsPort, times(1)).fetch(any(), any(), any(), eq(Currency.USD), any(), any());
-        verify(investmentPointsPort, times(1)).fetch(any(), any(), any(), eq(Currency.KRW), any(), any());
+        verify(investmentPointsQueryService, times(1)).fetch(any(), any(), any(), eq(Currency.USD), any(), any());
+        verify(investmentPointsQueryService, times(1)).fetch(any(), any(), any(), eq(Currency.KRW), any(), any());
     }
 
     @Test
@@ -784,7 +799,7 @@ class BenchmarkServiceTest {
                 "2600000000", LocalDate.of(2026, 1, 5), LocalDate.of(2026, 2, 23));
 
         // regionCode가 캐시 키에 포함되므로 본체(HTTP+DB)가 각각 다시 조회된다
-        verify(investmentPointsPort, times(2)).fetch(any(), any(), any(), any(), any(), any());
+        verify(investmentPointsQueryService, times(2)).fetch(any(), any(), any(), any(), any(), any());
         verify(housingPriceIndexPort, times(2)).findByMetricCodeAndRegionCodeAndBaseDateBetween(
                 anyString(), anyString(), any(), any());
     }

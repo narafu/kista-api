@@ -2,7 +2,7 @@
 
 Spring Modulith 모듈(CLOSED) — 주택/ETF 벤치마크 비교와 KB Land/Alpaca 지수 시세 수집만 담당한다. 계좌·Toss 통계·백테스트·포트폴리오·summary/equity-curve/cycles는 `tradingcore.stats` 소유다. 옛 이름 `stats`와 충돌을 피해 개명했으므로 HTTP 경로는 `/api/stats/**` 그대로이고, 이벤트 FQCN이 바뀐 배포 절차는 `docker-infra.md` "배포 직전 EPR 정리 런북". `BenchmarkController`는 `/api/stats/housing-benchmark{,/series,/index-series,/etf-series,/regions}` 5개만 소유한다.
 
-- `InvestmentPoint`/`StrategyRef`는 벤치마크 계산 입력용 narrowing이다. `InvestmentPointsHttpAdapter`가 내부 API 응답(`contract.stats.InvestmentPointsResponse`)에서 명시 매핑한다. TWR 계산은 `tradingcore.stats`의 `InvestmentIndexCalculator`가 맡고 여기는 일별 포인트만 받는다.
+- `InvestmentPoint`/`StrategyRef`는 벤치마크 계산 입력용 narrowing이다. `InvestmentSeries.from()`이 trading-core `InvestmentPointsResult`에서 옮긴다(`BenchmarkService`가 `InvestmentPointsQueryService`를 직접 호출). TWR 계산은 `tradingcore.stats`의 `InvestmentIndexCalculator`가 맡고 여기는 일별 포인트만 받는다.
 - `BenchmarkService`는 비교 본체를 `TtlResultCache`에 10분 캐시하고, 체결 시 `TradeEventBenchmarkCacheInvalidator`가 Redis `trade.event`를 notify와 별도로 구독해 그 사용자 키만 비운다.
 - 비교 규칙: 아파트는 KB 주간 조사일에 as-of 스냅, ETF는 US 거래일+1 KST 날짜 교집합. 1년 미만 구간은 연환산을 null로 둔다(백테스트 CAGR과 동일 기준). 투자 쪽(전략 계좌 통화)과 벤치마크(HOUSING=KRW/ETF=USD)는 현지통화 그대로 비교하며 환율 변환은 없다. PORTFOLIO는 요청 `?currency=`(기본 USD) 계좌만 합산하고 STRATEGY는 currency를 무시하며, `investmentCurrency`·notice 표기와 캐시 키에 통화가 들어간다.
 - `currentExchangeRate`는 정보성 필드일 뿐 수익률·공통월·summary에 반영하지 않는다. 출처는 broker `marketdata` NamedInterface의 `FrankfurterExchangeRateClient`(Frankfurter, 1시간 캐시)를 `BenchmarkService`가 in-process로 직접 호출한 값이며 `source=FRANKFURTER`·`rateDate`(공급자 발표일)·`fetchedAt`을 싣는다. 조회 실패는 서비스가 warn 후 null로 흡수해 비교 응답이 200으로 유지된다.

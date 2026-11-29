@@ -339,7 +339,7 @@
 - `StrategyRefLite`(broker): `MockSimulationDataPort` 확장용 초경량 뷰.
 - `StrategyCreationRequest`(trading.domain.creation, 원시값 5개): 리졸버 4종이 19필드 `RegisterStrategyCommand` 대신 필요한 필드만 받는다.
 - `FidaPlannedOrder`(privacy, 4필드): `Order`(15필드) 대신 FIDA 송수신 필드만 둔다.
-- `StrategyRef`(api.benchmark, id/type/ticker): `InvestmentPointsPort.Result.selectedStrategy`와 `BenchmarkComparison.strategy`가 공유한다.
+- `StrategyRef`(api.benchmark, id/type/ticker): `InvestmentSeries.selectedStrategy`와 `BenchmarkComparison.strategy`가 공유한다.
 - `NotificationRecipient`(api.notify, User 6필드): notify가 User를 모르게 한다. 변환은 `NotificationRecipients.from(User)`.
 - `TradingAccount`(trading, Account 4필드): 변환 `from(Account)`. 가드 `trading_batch_path_must_not_carry_account_aggregate`.
 
