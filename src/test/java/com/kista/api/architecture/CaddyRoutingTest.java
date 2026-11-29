@@ -35,7 +35,7 @@ class CaddyRoutingTest {
     private static final Path CADDY_SNIPPET = Path.of("deploy/server/caddy/kista-api.caddy");
     // 엔진 분류 기준 — RoleRoutingGuard.ENGINE_PACKAGE와 같다
     private static final String ENGINE_PACKAGE = "com.kista.tradingcore.";
-    // 외부(FIDA)가 공인 도메인으로 호출하는 엔진 internal 경로 — 나머지 /api/internal/**은 kista-web이 내부망으로 worker를 직접 호출해 Caddy를 거치지 않는다
+    // 외부(FIDA)가 공인 도메인으로 호출하는 엔진 internal 경로 — 남은 /api/internal/** 핸들러는 이것 하나다
     private static final Set<String> PUBLIC_ENGINE_INTERNAL_PATHS = Set.of("/api/internal/fida-orders");
 
     private static final Pattern TRADING_ROUTE = loadRoute("@trading");

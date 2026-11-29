@@ -1,6 +1,7 @@
 package com.kista.shared.contract;
 
 import com.kista.shared.contract.privacy.FidaOrderRequest;
+import com.kista.shared.contract.privacy.FidaOrderResponse;
 import com.kista.shared.kernel.OrderDirection;
 import com.kista.shared.kernel.OrderType;
 import com.kista.shared.kernel.StrategyTicker;
@@ -10,6 +11,7 @@ import tools.jackson.databind.ObjectMapper;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -56,5 +58,18 @@ class ContractWireFormatTest {
                 BigDecimal.TEN, BigDecimal.ONE, null, 0,
                 java.util.List.of(new FidaOrderRequest.PlannedOrder(OrderDirection.BUY, OrderType.LOC, null, BigDecimal.ONE)));
         assertThat(fida.isBuyQuantityValid()).isFalse();
+    }
+
+    @Test
+    @DisplayName("FidaOrderResponse — 마스터 ID 필드명은 id로 고정된다(외부 FIDA 소비)")
+    void fida_response_serializes_id_field() {
+        UUID id = UUID.randomUUID();
+        FidaOrderResponse response = new FidaOrderResponse(id, LocalDate.of(2026, 9, 30), StrategyTicker.SOXL,
+                BigDecimal.TEN, BigDecimal.ONE, null, 0, java.util.List.of());
+
+        var node = objectMapper.readTree(objectMapper.writeValueAsString(response));
+
+        assertThat(node.get("id").asString()).isEqualTo(id.toString());
+        assertThat(node.has("releaseDate")).isTrue();
     }
 }

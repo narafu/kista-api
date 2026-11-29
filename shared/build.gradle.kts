@@ -35,7 +35,7 @@ dependencies {
     // package-info.java의 @ApplicationModule(OPEN) 선언 — shared.kernel/platform 모두 Modulith 모듈
     implementation(libs.spring.modulith.starter.core)
 
-    // platform.persistence(JPA Auditing) + platform.internalapi(RestClient) — Spring/JPA 바인딩
+    // platform.persistence(JPA Auditing) — Spring/JPA 바인딩
     implementation(libs.spring.boot.starter.data.jpa)
     implementation(libs.spring.boot.starter.flyway) // platform.persistence(KistaFlywayConfig) — 스키마별 이력 마이그레이터
     implementation(libs.spring.boot.starter.web)
@@ -48,7 +48,7 @@ dependencies {
     implementation(libs.micrometer.prometheus)
     implementation(libs.micrometer.otlp)
 
-    // Apache HttpClient 5 — platform.internalapi(InternalApiClientConfig)
+    // Apache HttpClient 5 — 직접 사용처는 없지만 런타임 classpath에 있으면 Spring이 RestClient 기본 요청 팩토리로 고른다(제거 시 전 어댑터 동작 변경 — R 단계에서 판단)
     implementation(libs.httpclient5)
 
     // platform.redis(RedisPubSubConfig) — trade.event 채널 공통 배선

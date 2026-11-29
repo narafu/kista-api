@@ -30,7 +30,6 @@ services:
       SPRING_PROFILES_ACTIVE: prod
       KISTA_ROLE: web  # @Scheduled·수동 트리거 빈 미등록(HTTP 전용)
       REDIS_URL: redis://redis:6379  # kista-infra가 소유하는 data_net의 redis alias — depends_on 미사용 (Spring Data Redis lazy connection)
-      INTERNAL_API_BASE_URL: http://kista-worker:8080  # web→worker 내부 API(admin/stats/market/notify 어댑터) — shared_net 내부 DNS. 프로세스 간 동기 호출은 이 방향뿐(worker는 web을 호출하지 않는다)
       JAVA_OPTS: ${JAVA_OPTS:--Xmx1280m -Xms256m -XX:MaxMetaspaceSize=384m -XX:ReservedCodeCacheSize=96m -XX:+UseG1GC -XX:+UseContainerSupport -Djava.security.egd=file:/dev/./urandom}
     expose:
       - "8080"
@@ -60,7 +59,6 @@ services:
       SPRING_MODULITH_EVENTS_REPUBLISH_OUTSTANDING_EVENTS_ON_RESTART: "true"
       REDIS_URL: redis://redis:6379
       DB_POOL_MAX: "10"  # 엔진 HTTP·배치 겸용 — web 기본(5)보다 크게
-      INTERNAL_API_BASE_URL: http://localhost:8080  # worker 자신 — 개장·마감 수동 트리거가 같은 프로세스의 내부 API로 위임
       # 매매 배치 + 엔진 HTTP + 비-매매 스케쥴러(KbLand/finance/user/market) 겸용. OOM 회피가 중요(OOM-kill 시 scheduler_locks 락 2h 홀드)
       JAVA_OPTS: "-Xmx2048m -Xms256m -XX:MaxMetaspaceSize=384m -XX:ReservedCodeCacheSize=80m -XX:+UseG1GC -XX:+UseContainerSupport -Djava.security.egd=file:/dev/./urandom"
     expose:

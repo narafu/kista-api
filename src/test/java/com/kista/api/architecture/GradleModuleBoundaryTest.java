@@ -88,7 +88,7 @@ class GradleModuleBoundaryTest {
 
     // trading-core는 root 내부 API를 호출하지 않는다 — 내부 HTTP 의존은 root→trading-core 단방향이다. 과거 BrokerEnabledHttpAdapter/StrategyCreationPolicyHttpAdapter/
     // 옛 TradingExceptionHandler가 root 내부 API를 동기 호출하던 역방향 의존이 재발하지 않도록 내부 API 클라이언트 패키지
-    // (platform.internalapi — InternalApiClientConfig/RestClient 빈) 참조 자체를 컴파일 산출물 기준으로 금지한다.
+    // (platform.internalapi) 참조 자체를 컴파일 산출물 기준으로 금지한다.
     @Test
     void tradingCoreMustNotCallRootInternalApi() {
         var importedClasses = new ClassFileImporter()
