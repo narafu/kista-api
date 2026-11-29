@@ -1,7 +1,5 @@
 package com.kista.api;
 
-import com.kista.api.notify.adapter.in.redis.PushNotificationStreamConsumer;
-import com.kista.shared.platform.redis.RedisStreamSubscriber;
 import com.kista.shared.platform.security.TokenBlacklistPort;
 import com.kista.tradingcore.marketcalendar.application.port.output.MarketCalendarRefreshPort;
 import com.kista.tradingcore.trading.application.port.output.TradingErrorReportPort;
@@ -69,13 +67,6 @@ class ApplicationContextLoadTest {
         assertThat(context.getBeanNamesForType(ExceptionReporter.class)).hasSize(1);
         // JwtAuthFilter가 요구하는 블랙리스트 포트도 하나 — platform 조건부 빈과 user 어댑터가 겹치지 않는다
         assertThat(context.getBeanNamesForType(TokenBlacklistPort.class)).hasSize(1);
-    }
-
-    @Test
-    void 스트림_구독자는_푸시_알림_컨슈머_하나뿐이다() {
-        // 프로세스 경계용 user.*·app.error 스트림 경로는 합병으로 지웠다 — 남은 구독자는 체결 푸시(FCM 위임) 하나
-        assertThat(context.getBeansOfType(RedisStreamSubscriber.class).values())
-                .singleElement().isInstanceOf(PushNotificationStreamConsumer.class);
     }
 
     @Test

@@ -1,5 +1,6 @@
 package com.kista.tradingcore.notify.adapter.out.gateway;
 
+import org.springframework.context.ApplicationEventPublisher;
 import com.kista.shared.kernel.NotificationChannel;
 import com.kista.shared.kernel.OrderDirection;
 import com.kista.shared.platform.telegram.TelegramHttpClient;
@@ -30,7 +31,7 @@ class TradingUserNotificationAdapterTest {
     @Mock(answer = Answers.RETURNS_DEEP_STUBS)
     RestClient restClient;
     @Mock
-    RedisPushNotificationPublisher pushNotificationPublisher;
+    ApplicationEventPublisher pushNotificationPublisher;
 
     TradingUserNotificationAdapter adapter;
 
@@ -51,7 +52,7 @@ class TradingUserNotificationAdapterTest {
         adapter.notifyMarketOpen(LINKED_PROFILE);
 
         verify(restClient.post()).uri(contains("/bot" + "bot-token" + "/sendMessage"));
-        verify(pushNotificationPublisher).publish(new UserPushNotificationRequestedEvent(USER_ID, "장 개시", "🟢 미국 장이 열렸습니다."));
+        verify(pushNotificationPublisher).publishEvent(new UserPushNotificationRequestedEvent(USER_ID, "장 개시", "🟢 미국 장이 열렸습니다."));
     }
 
     @Test
@@ -60,7 +61,7 @@ class TradingUserNotificationAdapterTest {
         adapter.notifyMarketOpen(new TradingUserProfile(USER_ID, Map.of(), "bot-token", "chat-123", NotificationChannel.FCM));
 
         verifyNoInteractions(restClient);
-        verify(pushNotificationPublisher).publish(new UserPushNotificationRequestedEvent(USER_ID, "장 개시", "🟢 미국 장이 열렸습니다."));
+        verify(pushNotificationPublisher).publishEvent(new UserPushNotificationRequestedEvent(USER_ID, "장 개시", "🟢 미국 장이 열렸습니다."));
     }
 
     @Test
@@ -68,7 +69,7 @@ class TradingUserNotificationAdapterTest {
         adapter.notifyMarketClose(UNLINKED_PROFILE);
 
         verifyNoInteractions(restClient);
-        verify(pushNotificationPublisher).publish(new UserPushNotificationRequestedEvent(USER_ID, "장 마감", "🔴 미국 장이 마감되었습니다."));
+        verify(pushNotificationPublisher).publishEvent(new UserPushNotificationRequestedEvent(USER_ID, "장 마감", "🔴 미국 장이 마감되었습니다."));
     }
 
     @Test
@@ -180,7 +181,7 @@ class TradingUserNotificationAdapterTest {
         String text = ((Map<String, String>) captor.getValue()).get("text");
         assertThat(text).contains("&lt;i&gt;내계좌&lt;/i&gt;").doesNotContain("<i>");
         // FCM은 HTML을 렌더링하지 않아 태그를 지우고 엔티티를 되돌린 평문으로 위임한다
-        verify(pushNotificationPublisher).publish(new UserPushNotificationRequestedEvent(USER_ID, "매매 결산",
+        verify(pushNotificationPublisher).publishEvent(new UserPushNotificationRequestedEvent(USER_ID, "매매 결산",
                 "매매 결산[2026-10-14] — <i>내계좌</i>%n[INFINITE] SOXL 매수: $1.00 | 매도: $0.00".formatted()));
     }
 }

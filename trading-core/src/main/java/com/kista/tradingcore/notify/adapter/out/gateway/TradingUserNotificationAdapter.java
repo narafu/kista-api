@@ -13,11 +13,12 @@ import com.kista.tradingcore.account.application.event.ApiKeyExpiringEvent;
 import com.kista.tradingcore.trading.application.event.DcaRoundSkippedEvent;
 import com.kista.shared.kernel.OrderDirection;
 import lombok.RequiredArgsConstructor;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Component;
 
 import java.math.BigDecimal;
 
-// Telegram은 직접 발송, FCM은 root에 Redis Pub/Sub으로 위임(fcm_device_tokens가 users FK라
+// Telegram은 직접 발송, FCM은 root에 인-프로세스 이벤트로 위임(fcm_device_tokens가 users FK라
 // trading-core가 직접 조회할 수 없음). 메시지 문구는 root의 구 TelegramUserNotificationAdapter(삭제 전
 // 커밋 26a1afa1) 원문을 byte-identical하게 유지 — User→TradingUserProfile 타입/접근자만 치환했다.
 @Component
@@ -25,7 +26,7 @@ import java.math.BigDecimal;
 class TradingUserNotificationAdapter implements TradingUserNotificationPort {
 
     private final TelegramHttpClient telegramHttpClient;
-    private final RedisPushNotificationPublisher pushNotificationPublisher; // FCM 발송을 root에 위임하는 Redis 발행
+    private final ApplicationEventPublisher eventPublisher; // FCM 발송을 root 리스너에 위임하는 인프로세스 이벤트 발행
 
     @Override
     public void notifyTradingReport(TradingUserProfile profile, String accountNickname, TradingReport report) {
@@ -151,10 +152,10 @@ class TradingUserNotificationAdapter implements TradingUserNotificationPort {
     }
 
     // 계좌 닉네임(사용자 입력)·DCA 사유 상세("주문가능금액 < 1주 캡가" 등)는 parse_mode=HTML이라 이스케이프 — 미이스케이프 '<'·'&'는 텔레그램 400으로 알림 유실
-    // 텔레그램 직접 발송 + FCM은 root PushNotificationStreamConsumer(Redis Stream 구독)에 위임
+    // 텔레그램 직접 발송 + FCM은 root PushNotificationRequestedListener(동기 이벤트)에 위임
     private void notify(TradingUserProfile profile, String title, String text) {
         sendIfLinked(profile, text);
-        pushNotificationPublisher.publish(new UserPushNotificationRequestedEvent(profile.userId(), title, toPlainText(text)));
+        eventPublisher.publishEvent(new UserPushNotificationRequestedEvent(profile.userId(), title, toPlainText(text)));
     }
 
     // FCM은 HTML을 렌더링하지 않는다 — 텔레그램용 태그를 지우고 엔티티를 되돌린다(&amp;는 마지막에 — 이중 해제 방지)

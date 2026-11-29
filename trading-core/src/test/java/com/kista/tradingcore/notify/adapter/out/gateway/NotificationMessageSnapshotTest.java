@@ -19,6 +19,7 @@ import com.kista.tradingcore.trading.domain.model.TradingUserProfile;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
+import org.springframework.context.ApplicationEventPublisher;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
@@ -42,7 +43,7 @@ class NotificationMessageSnapshotTest {
     static final TradingUserProfile PROFILE = new TradingUserProfile(USER_ID, Map.of(), "tok", "chat");
 
     final TelegramHttpClient telegram = mock(TelegramHttpClient.class);
-    final RedisPushNotificationPublisher push = mock(RedisPushNotificationPublisher.class);
+    final ApplicationEventPublisher push = mock(ApplicationEventPublisher.class);
     final TradingUserNotificationAdapter adapter = new TradingUserNotificationAdapter(telegram, push);
 
     // 텔레그램 HTML 본문(발송 직전)과 FCM 제목·본문을 함께 단언한다
@@ -51,7 +52,7 @@ class NotificationMessageSnapshotTest {
         verify(telegram).sendMessage(eq("chat"), text.capture(), eq("tok"));
         assertThat(text.getValue()).isEqualTo(telegramHtml);
         ArgumentCaptor<UserPushNotificationRequestedEvent> event = ArgumentCaptor.forClass(UserPushNotificationRequestedEvent.class);
-        verify(push).publish(event.capture());
+        verify(push).publishEvent(event.capture());
         assertThat(event.getValue()).isEqualTo(new UserPushNotificationRequestedEvent(USER_ID, fcmTitle, fcmBody));
     }
 

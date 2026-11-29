@@ -244,7 +244,7 @@ flows:
           체결 이벤트는 Redis Pub/Sub(trade.event)으로, 앱 푸시 요청은 Redis Stream으로 kista-web에 넘긴다(FCM 디바이스 토큰은 root 소유).
           kista-web은 체결 이벤트를 접속 중인 사용자의 SSE 연결로 보내고, 같은 채널을 benchmark도 구독해 그 사용자의 벤치마크 비교 캐시를 비운다.
           trading-core 통계 캐시(summary/equity-curve)는 SSE 발행보다 먼저 리포트 이벤트로 비워지고, 투자금 추가·인출, 시드 수정, VR 재설정, 수동 체결 보정, 재개, 삭제 때도 자본 변경 이벤트(트랜잭션 안이면 커밋 후)로 비워진다. 푸시는 사용자 알림 채널에 FCM이 포함될 때만 발송한다.
-        code: [RedisTradeEventPublisher#notifyTrade, RedisTradeEventSubscriber#onMessage, TradeEventBenchmarkCacheInvalidator#onMessage, TradingStatsService#onTradingReportReady, TradingStatsService#onStrategyCapitalChanged, PushNotificationStreamConsumer, PushNotificationPort#pushIfEnabled]
+        code: [RedisTradeEventPublisher#notifyTrade, RedisTradeEventSubscriber#onMessage, TradeEventBenchmarkCacheInvalidator#onMessage, TradingStatsService#onTradingReportReady, TradingStatsService#onStrategyCapitalChanged, PushNotificationRequestedListener#on, PushNotificationPort#pushIfEnabled]
         fail: SSE는 유실을 허용한다(fire-and-forget). Stream은 5분마다 pending을 복구한다.
 
       - id: report-ui
@@ -1095,7 +1095,7 @@ flows:
           (채널이 아직 복제되지 않은 행은 봇 연결만 본다 — root V4가 봇 연결 사용자의 채널을 텔레그램 포함으로 보정해 결과가 같다).
           푸시는 kista-web에 Redis Stream으로 위임하고, kista-web이 사용자 채널에 푸시가 포함된 경우에만 등록된 기기로 보낸다.
           가계부 리마인더는 kista-web이 알림 종류 설정·채널을 확인해 텔레그램·푸시로 보낸다.
-        code: [TradingReporter, MarketEventNotifier, TradingUserNotificationAdapter, TradingUserProfile#telegramEnabled, PushNotificationStreamConsumer#onRecord, UserPushNotificationAdapter#pushIfEnabled, UserChannelNotifier#notify]
+        code: [TradingReporter, MarketEventNotifier, TradingUserNotificationAdapter, TradingUserProfile#telegramEnabled, PushNotificationRequestedListener#on, UserPushNotificationAdapter#pushIfEnabled, UserChannelNotifier#notify]
         fail: 텔레그램·푸시 발송 실패는 서로 격리하고 경고 로그만 남긴다.
 
   finance:

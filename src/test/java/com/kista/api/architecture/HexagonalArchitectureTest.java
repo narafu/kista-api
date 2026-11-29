@@ -46,7 +46,6 @@ import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.classes;
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.methods;
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.noClasses;
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.noFields;
-import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.noMethods;
 import static org.assertj.core.api.Assertions.assertThat;
 
 @DisplayName("Hexagonal Architecture 규칙")
@@ -297,16 +296,6 @@ class HexagonalArchitectureTest {
                 );
         // 앱셸 규칙은 운영 코드만 본다 — 테스트(IT)는 픽스처로 서비스를 직접 쓴다
         rule.check(mainClasses);
-    }
-
-    @Test
-    @DisplayName("RedisStreamSubscriber 하위 클래스는 @PostConstruct로 구독을 시작하지 않는다 — ApplicationReadyEvent 사용")
-    void stream_subscribers_must_not_start_in_post_construct() {
-        // 메서드 리스너 등록 전에 밀린 메시지를 publishEvent하면 이벤트가 유실되고 Modulith 리스너 캐시가 비어 EPR 기록이 멈춘다
-        ArchRule rule = noMethods()
-                .that().areDeclaredInClassesThat().areAssignableTo("com.kista.shared.platform.redis.RedisStreamSubscriber")
-                .should().beAnnotatedWith("jakarta.annotation.PostConstruct");
-        rule.check(classes);
     }
 
     @Test

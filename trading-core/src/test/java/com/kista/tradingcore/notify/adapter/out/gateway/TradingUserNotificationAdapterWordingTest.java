@@ -1,5 +1,6 @@
 package com.kista.tradingcore.notify.adapter.out.gateway;
 
+import org.springframework.context.ApplicationEventPublisher;
 import com.kista.shared.kernel.Broker;
 import com.kista.shared.platform.telegram.TelegramHttpClient;
 import com.kista.tradingcore.account.application.event.ApiKeyExpiringEvent;
@@ -17,7 +18,7 @@ import static org.mockito.Mockito.verify;
 class TradingUserNotificationAdapterWordingTest {
 
     TelegramHttpClient telegram = mock(TelegramHttpClient.class);
-    TradingUserNotificationAdapter adapter = new TradingUserNotificationAdapter(telegram, mock(RedisPushNotificationPublisher.class));
+    TradingUserNotificationAdapter adapter = new TradingUserNotificationAdapter(telegram, mock(ApplicationEventPublisher.class));
     TradingUserProfile profile = new TradingUserProfile(UUID.randomUUID(), Map.of(), "tok", "chat");
 
     private ApiKeyExpiringEvent event(int daysLeft) {
@@ -41,7 +42,7 @@ class TradingUserNotificationAdapterWordingTest {
         String hint = "실제 만료일과 다르면 계좌 설정에서 고칠 수 있습니다.";
         for (int days : new int[]{7, 0}) {
             TelegramHttpClient t = mock(TelegramHttpClient.class);
-            new TradingUserNotificationAdapter(t, mock(RedisPushNotificationPublisher.class)).notifyApiKeyExpiring(profile,
+            new TradingUserNotificationAdapter(t, mock(ApplicationEventPublisher.class)).notifyApiKeyExpiring(profile,
                     new ApiKeyExpiringEvent(profile.userId(), UUID.randomUUID(), "토스", Broker.TOSS, LocalDate.of(2026, 10, 25), days));
             verify(t).sendMessage(org.mockito.ArgumentMatchers.eq("chat"),
                     org.mockito.ArgumentMatchers.endsWith(" " + hint), org.mockito.ArgumentMatchers.eq("tok"));
