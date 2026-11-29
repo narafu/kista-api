@@ -491,7 +491,7 @@ UI 세션 요청 문안: "kista-api 14 T4로 벤치마크 비교 응답 `current
 
 ## Q. 지침서 10 T4 묶음 ③ — 관리자 목록 규약 전환·T9 가드 (2026-11-29, 로드맵 N5)
 
-봉투·파라미터가 바뀌므로 **ui와 같은 날 배포**한다. 사용자 결정(2026-11-29): ① PRIVACY 차트는 별도 시계열 `/series`(전량형, 최근 5년)로 분리 ② ui의 PRIVACY 'ytd'(종목별 최근 연초 재설정 이후)는 `sinceYearlyReset=true` ③ 드롭다운용 전량은 `userId` 필터와 새 전량형 `/admin/users/{userId}/accounts`로 ④ 관리자 표 열 정렬은 서버 고정(ui 열 정렬 제거).
+봉투·파라미터가 바뀌므로 **ui와 같은 날 배포**한다. api 커밋 `971323582`(미push — ui 커밋 준비 확인 뒤 같은 날 push). 사용자 결정(2026-11-29): ① PRIVACY 차트는 별도 시계열 `/series`(전량형, 최근 5년)로 분리 ② ui의 PRIVACY 'ytd'(종목별 최근 연초 재설정 이후)는 `sinceYearlyReset=true` ③ 드롭다운용 전량은 `userId` 필터와 새 전량형 `/admin/users/{userId}/accounts`로 ④ 관리자 표 열 정렬은 서버 고정(ui 열 정렬 제거).
 
 커서·`size`는 묶음 ②와 같다(불투명 문자열, 기본 50·1~200, 다른 엔드포인트 커서·손상 커서 400, 전체 건수 없음). 날짜 `from`·`to`는 KST 날짜 양끝 포함이고 `from>to`는 400이다. 감사·오류 로그는 이전에 UTC 자정으로 잘랐다(버그) — 이제 KST 자정이다.
 
