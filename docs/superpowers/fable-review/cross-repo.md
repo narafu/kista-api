@@ -475,3 +475,14 @@ ui가 지울 코드(findings j 1-2절): L5 `StrategyOrderHistory.tsx`의 `filter
 keyset 인덱스: 추가하지 않았다(운영 orders 3,150행 등, 근거는 지침서 10 8절).
 
 ui 반영 결과(2026-11-29, ui 세션 회신, ui 커밋 `52e30ef8` — 미push, 사용자 확인 대기): ① 주문 상태 기본 FILLED는 ui 상태로 남아 `status=FILLED`를 보낸다. "전체" 기간은 `from`·`to` 없이 보낸다. ② 주문 빈 문구: 방향·유형이 전체이고 상태가 체결 또는 전체면 기간 문구, 그 밖이면 "조건에 맞는 주문이 없습니다."(서버 필터라 원본 유무를 모른다). ③ 커스텀 기간을 다 고르기 전에는 주문·DCA 목록을 비운다(`from`·`to` 없는 쿼리 키가 "전체" 기간과 겹친다). ④ 커서 목록 공용 훅 `useCursorInfiniteQuery`로 가계부 거래·사이클 이력·주문·DCA·사이클 성과를 통일했다. 재조회 중 "더 보기"는 재조회 뒤 새 커서로 받는다. ⑤ DCA 화면은 로컬 시드에 DCA 전략이 없어 visual-diff fixture(합성 DCA 전략)로 확인했다. `scripts/shared/seed.mjs`의 계좌별 trading-cycles도 `.items`로 풀었다(정적 수정만). 검증: typecheck·lint·knip, vitest 263파일 1983건, e2e 18건, 로컬 api(role=all) 화면 확인(주문·사이클 성과 "더 보기" cursor 전달, 계좌·대시보드 캔들·휴장일).
+
+## P. 지침서 14 T4 — 벤치마크 환율 출처 Frankfurter 전환 (2026-11-29, 로드맵 N19)
+
+api 커밋 `d5ecbc736`(T4)·`1acacd448`(T5b), 미배포. **추가 필드 + 리터럴 변경이라 api 먼저 배포해도 ui가 깨지지 않는다**(비테스트 ui 코드에 `currentExchangeRate` 사용처 0).
+
+| 엔드포인트 | 변경 | ui가 할 일 |
+|---|---|---|
+| `GET /api/stats/housing-benchmark` 응답 `currentExchangeRate`(`HousingBenchmarkCurrentExchangeRate`) | `source` 리터럴 `"TOSS_INVEST"` → `"FRANKFURTER"`. `rateDate`(LocalDate, `YYYY-MM-DD`, ECB 기준일 — 주말·휴일엔 직전 영업일) 추가. `midRate`·`fetchedAt`(응답 시각) 유지. 환율 조회 실패 시 `currentExchangeRate=null`(이전과 같음) | `gen:types` 재생성(`api-types.ts`), 테스트 픽스처 `HousingBenchmarkComparison.test.tsx`·`entities/stats/api/index.test.ts`의 `source:'TOSS_INVEST'` → `'FRANKFURTER'`와 `rateDate` 추가. 화면에 환율을 표시한다면 `rateDate`를 "기준일"로 보여 준다(하루 1회 갱신 참고 환율) |
+
+UI 세션 요청 문안: "kista-api 14 T4로 벤치마크 비교 응답 `currentExchangeRate.source`가 `FRANKFURTER`로 바뀌고 `rateDate`(기준일)가 추가됐다(cross-repo P절). api 배포 뒤 `gen:types` 재생성, 테스트 픽스처 2파일의 source·rateDate 갱신. 화면에 환율을 보여 주는 곳이 있으면 기준일 표시."
+
