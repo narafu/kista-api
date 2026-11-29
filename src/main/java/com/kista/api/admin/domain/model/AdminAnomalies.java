@@ -1,6 +1,5 @@
 package com.kista.api.admin.domain.model;
 
-import com.kista.shared.contract.account.AccountSummaryResponse;
 
 import java.util.List;
 

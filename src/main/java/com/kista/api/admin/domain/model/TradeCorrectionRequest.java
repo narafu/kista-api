@@ -1,18 +1,19 @@
-package com.kista.shared.contract.trading;
+package com.kista.api.admin.domain.model;
 
 import com.kista.shared.kernel.OrderDirection;
+import com.kista.tradingcore.trading.domain.model.ManualTradeCorrectionCommand;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotEmpty;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Positive;
+import org.jspecify.annotations.Nullable;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.UUID;
-import org.jspecify.annotations.Nullable;
 
-// 관리자 수동 체결 보정 요청 — POST /api/internal/trading/trade-corrections body (fills 배열 순서대로 반영)
+// 관리자 수동 체결 보정 요청 (fills 배열 순서대로 반영)
 public record TradeCorrectionRequest(
         @NotNull(message = "대상 사용자는 필수입니다.") UUID userId,           // 대상 사용자
         @NotNull(message = "대상 계좌는 필수입니다.") UUID accountId,        // 대상 계좌
@@ -28,4 +29,13 @@ public record TradeCorrectionRequest(
             @Nullable String externalOrderId,             // 브로커 측 원본 주문 ID (선택)
             @Nullable String memo                         // 메모 (선택)
     ) {}
+
+    // trading-core 서비스 입력으로 변환
+    public ManualTradeCorrectionCommand toCommand() {
+        return new ManualTradeCorrectionCommand(userId, accountId, strategyId,
+                fills.stream()
+                        .map(f -> new ManualTradeCorrectionCommand.Fill(f.tradeDate(), f.direction(), f.quantity(),
+                                f.price(), f.externalOrderId(), f.memo()))
+                        .toList());
+    }
 }

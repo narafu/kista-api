@@ -924,7 +924,7 @@ flows:
         desc: >-
           kista-web이 내부 API(PATCH /api/internal/trading/accounts/{accountId}/strategies/{strategyId}/status)로 kista-worker에 위임한 뒤,
           관리자 행위를 감사 로그(STRATEGY_PAUSE·STRATEGY_RESUME)에 남긴다. 감사 로그는 위임이 성공해야 기록한다.
-        code: [AdminStrategyService#pauseStrategy, AdminStrategyService#resumeStrategy, TradingCommandHttpAdapter#updateStrategyStatus]
+        code: [AdminStrategyService#pauseStrategy, AdminStrategyService#resumeStrategy, StrategyService#adminStatusChangeOwner]
         fail: 계좌나 전략이 없으면 404, 전략이 그 계좌 소속이 아니면 400.
 
       - id: admin-apply
@@ -934,7 +934,7 @@ flows:
         desc: >-
           trading은 전략이 그 계좌 소속인지 확인하고, 이미 같은 상태면 아무것도 하지 않는다. 다른 상태면 사용자의 일시정지·재개와 같은 서비스(소유자 ID로 호출)를 쓰므로
           관리자 재개도 종료된 사이클을 다시 열어 준다. 보관 전략은 상태를 바꾸지 않고, ARCHIVED 요청과 보관 전략에 대한 ACTIVE 요청은 거부한다.
-        code: [StrategyStatusInternalController#updateStatus, StrategyService#pause, StrategyService#resume]
+        code: [StrategyService#adminStatusChangeOwner, StrategyService#pause, StrategyService#resume]
         fail: ARCHIVED 요청이거나 보관 전략에 ACTIVE 요청이면 400, 상태는 그대로다.
         state: "strategy → PAUSED / ACTIVE"
 
@@ -996,7 +996,7 @@ flows:
           kista-web의 관리자 컨트롤러는 로직 없이 요청을 trading의 내부 API(/api/internal/trading/trade-corrections)로 넘긴다.
           쓰기 호출이라 응답 타임아웃이 긴 전용 클라이언트를 쓴다. trading이 돌려준 400·404는 관리자에게 같은 의미의 오류로 되살려 보여 준다.
           요청은 kista-ui의 /api/admin 중계 라우트가 Caddy 규칙상 kista-web(/api/admin/**)로 보낸다.
-        code: [AdminTradeController#correctManualFills, TradingCommandHttpAdapter#correctManualFills, TradingInternalCommandController#correctManualFills]
+        code: [AdminTradeController#correctManualFills, ManualTradeCorrectionService#correctManualFills]
         fail: ADMIN이 아니면 403. 계좌·전략 없음 404, 소유 불일치·검증 실패 400. 그 밖의 장애는 500.
 
       - id: select-chain

@@ -1,18 +1,21 @@
 package com.kista.api.admin.application.service;
 
-import com.kista.shared.contract.account.AccountSummaryResponse;
+import com.kista.api.admin.domain.model.AccountSummaryResponse;
 import com.kista.api.admin.domain.model.AdminAnomalies;
 import com.kista.api.admin.domain.model.AdminStats;
 import com.kista.api.admin.domain.model.AppErrorLog;
 import com.kista.api.admin.domain.model.AuditLog;
-import com.kista.shared.contract.trading.OrderResponse;
-import com.kista.shared.contract.trading.StrategySummaryResponse;
-import com.kista.shared.contract.trading.StrategyResponse;
+import com.kista.api.admin.domain.model.OrderResponse;
+import com.kista.api.admin.domain.model.StrategySummaryResponse;
+import com.kista.api.admin.domain.model.StrategyResponse;
 import com.kista.shared.contract.privacy.PrivacyTradeBaseResponse;
 import com.kista.api.admin.application.port.output.*;
-import com.kista.api.admin.domain.model.AdminAccountQuery;
 import com.kista.api.admin.domain.model.AdminPrivacyBaseQuery;
-import com.kista.api.admin.domain.model.AdminTradeQuery;
+import com.kista.tradingcore.account.application.port.output.AccountPort;
+import com.kista.tradingcore.account.domain.model.AccountPageQuery;
+import com.kista.tradingcore.trading.application.port.output.OrderPort;
+import com.kista.tradingcore.trading.application.port.output.StrategyPort;
+import com.kista.tradingcore.trading.domain.model.AdminOrderPageQuery;
 import com.kista.shared.kernel.Broker;
 import com.kista.shared.kernel.DateRangePreset;
 import com.kista.shared.kernel.StrategyType;
@@ -37,54 +40,58 @@ import java.util.stream.Collectors;
 import com.kista.shared.kernel.StrategyStatus;
 import com.kista.shared.kernel.UserStatus;
 
-// 클래스 레벨 @Transactional(readOnly = true) 제거됨 — tradingQueryPort/privacyQueryPort가
-// HTTP 어댑터(내부 API 호출)라 DB 트랜잭션 안에서 호출하면 커넥션 풀 자기잠금 위험이 있다
-// (Hikari 커넥션을 쥔 채 같은 풀을 쓰는 자기 자신을 향해 새 HTTP 요청 → 풀 고갈 시 데드락).
-// "@Transactional 내부 외부 시스템 호출 금지" 규칙(constraints.md) 적용 — 순수 DB 조회 메서드에만
-// 개별로 @Transactional(readOnly = true)을 붙인다.
+// 클래스 레벨 @Transactional은 두지 않는다 — privacyQueryPort가 아직 HTTP 어댑터(내부 API 호출)라
+// DB 트랜잭션 안에서 부르면 커넥션 풀 자기잠금 위험이 있다. 순수 DB 조회 메서드에만 개별로 @Transactional(readOnly = true)을 붙인다.
 // 관리자 조회 전용 서비스 — 통계, 계좌·거래·감사·이상 조회 통합
 @Service
 @RequiredArgsConstructor
 public class AdminQueryService {
 
     private final UserPort userPort;
-    private final AccountQueryPort accountQueryPort; // 계좌 조회(contract)+countAll() — 내부 API 경유
+    private final AccountPort accountPort; // trading-core 계좌 조회 — 응답용 AccountSummaryResponse로 좁혀 반환
     private final AuditLogPort auditLogPort;
-    private final TradingQueryPort tradingQueryPort;
+    private final OrderPort orderPort; // trading-core 주문 조회
+    private final StrategyPort strategyPort; // trading-core 전략 조회
     private final PrivacyQueryPort privacyQueryPort;
     private final AppErrorLogPort appErrorLogPort;
     private final Clock clock; // 현재 시각 기준 — 테스트에서 Clock.fixed 주입
 
     public AdminStats getStats() {
-        // accountQueryPort.countAll()이 HTTP 어댑터(내부 API 호출)라 @Transactional 밖 —
         // 상태별 카운트를 단일 GROUP BY 쿼리로 조회 (countAll+countByStatus×3 직렬 호출 대체)
         Map<UserStatus, Long> byStatus = userPort.countGroupByStatus();
         long pendingCount = byStatus.getOrDefault(UserStatus.PENDING, 0L);
         long activeCount = byStatus.getOrDefault(UserStatus.ACTIVE, 0L);
         long rejectedCount = byStatus.getOrDefault(UserStatus.REJECTED, 0L);
         long totalUsers = pendingCount + activeCount + rejectedCount;
-        long totalAccounts = accountQueryPort.countAll();
+        long totalAccounts = accountPort.countAll();
         return new AdminStats(totalUsers, pendingCount, activeCount, rejectedCount, totalAccounts);
     }
 
     // 전량 — 응답 조립용 id→계좌 매핑 소비
     public List<AccountSummaryResponse> listAccounts() {
-        // HTTP 어댑터(내부 API 호출)라 @Transactional 밖
-        return accountQueryPort.findAll();
+        return findAccounts(new AccountPageQuery(null, null, null, null, null, null, null, null));
     }
 
     // 계좌 keyset 페이지 — created_at DESC, id DESC. 필터는 null이면 미적용, 날짜는 KST 생성일 양끝 포함
     public CursorPage<AccountSummaryResponse> listAccountPage(UUID userId, Broker broker, StrategyType strategyType,
                                                               LocalDate from, LocalDate to, PageQuery page) {
-        requireOrdered(from, to);
-        List<AccountSummaryResponse> fetched = accountQueryPort.findPage(new AdminAccountQuery(
-                userId, broker, strategyType, from, to, InstantKeyset.decode(page.cursor()), page.fetchSize()));
+        // 생성일(KST) 구간을 Instant 반열린 구간으로 — 역순이면 IAE(400)
+        KstDateRange range = KstDateRange.of(from, to);
+        InstantKeyset after = InstantKeyset.decode(page.cursor());
+        List<AccountSummaryResponse> fetched = findAccounts(new AccountPageQuery(
+                userId, broker, strategyType, range.from(), range.toExclusive(),
+                after == null ? null : after.createdAt(), after == null ? null : after.id(), page.fetchSize()));
         return CursorPage.of(fetched, page.size(), a -> InstantKeyset.encode(a.createdAt(), a.id()));
     }
 
     // 한 사용자의 계좌 전량 — 구조적으로 작다(사용자당 계좌 수 제한)
     public List<AccountSummaryResponse> listUserAccounts(UUID userId) {
-        return accountQueryPort.findPage(new AdminAccountQuery(userId, null, null, null, null, null, null));
+        return findAccounts(new AccountPageQuery(userId, null, null, null, null, null, null, null));
+    }
+
+    // 계좌 조회 → 응답 요약(자격증명 제외)
+    private List<AccountSummaryResponse> findAccounts(AccountPageQuery query) {
+        return accountPort.findPage(query).stream().map(AccountSummaryResponse::from).toList();
     }
 
     // 거래 keyset 페이지 — trade_date DESC, id DESC. 필터·기간은 null이면 미적용(기간 생략 = 전체)
@@ -94,9 +101,10 @@ public class AdminQueryService {
         // 커서(tradeDate|id) 해석 — 첫 페이지는 null, 형식 오류는 IAE(400)
         TradeCursor cursor = page.cursor() == null ? null : KeysetCursor.decode(page.cursor(), 2,
                 p -> new TradeCursor(LocalDate.parse(p.getFirst()), UUID.fromString(p.getLast())));
-        List<OrderResponse> fetched = tradingQueryPort.findOrders(new AdminTradeQuery(
+        List<OrderResponse> fetched = orderPort.findPageForAdmin(new AdminOrderPageQuery(
                 from, to, userId, accountId, strategyId,
-                cursor == null ? null : cursor.tradeDate(), cursor == null ? null : cursor.id(), page.fetchSize()));
+                cursor == null ? null : cursor.tradeDate(), cursor == null ? null : cursor.id(), page.fetchSize()))
+                .stream().map(OrderResponse::from).toList();
         return CursorPage.of(fetched, page.size(), o -> KeysetCursor.encode(o.tradeDate().toString(), o.id().toString()));
     }
 
@@ -120,10 +128,10 @@ public class AdminQueryService {
         LocalDate today = LocalDate.now(clock);
         LocalDate rangeFrom = from != null ? from : today.minusDays(inactiveDays);
         LocalDate rangeTo   = to   != null ? to   : today;
-        List<AccountSummaryResponse> allAccounts = accountQueryPort.findAll();
+        List<AccountSummaryResponse> allAccounts = listAccounts();
 
         // 배치 조회: 모든 계좌의 전략을 한 번에 조회 (N+1 방지)
-        Map<UUID, List<StrategyResponse>> strategiesByAccountId = tradingQueryPort.findStrategiesByAccountIds(
+        Map<UUID, List<StrategyResponse>> strategiesByAccountId = listStrategiesByAccountIds(
                 allAccounts.stream().map(AccountSummaryResponse::id).collect(Collectors.toSet()));
 
         // PAUSED 전략이 있는 계좌
@@ -134,7 +142,7 @@ public class AdminQueryService {
 
         // 범위 내 거래 있는 accountId 집합 (distinct만 필요 → 별도 쿼리로 최소 데이터 로드)
         Set<UUID> activeAccountIds = new HashSet<>(
-                tradingQueryPort.findDistinctAccountIds(rangeFrom, rangeTo));
+                orderPort.findDistinctAccountIdsByTradeDateBetween(rangeFrom, rangeTo));
 
         // ACTIVE 전략이 있지만 범위 내 거래 없는 계좌
         List<AccountSummaryResponse> inactiveAccounts = allAccounts.stream()
@@ -148,7 +156,8 @@ public class AdminQueryService {
 
     // strategy_cycle.id → strategyId + strategy.type 배치 조회 (관리자 거래내역 전략 식별용)
     public Map<UUID, StrategySummaryResponse> getStrategySummariesByCycleIds(Set<UUID> cycleIds) {
-        return tradingQueryPort.findStrategySummariesByCycleIds(cycleIds);
+        return strategyPort.findSummariesByCycleIds(cycleIds).entrySet().stream()
+                .collect(Collectors.toMap(Map.Entry::getKey, e -> StrategySummaryResponse.from(e.getValue())));
     }
 
     // PRIVACY 기준 매매표 keyset 페이지 — release_date DESC, id DESC. range·from/to·sinceYearlyReset은 동시에 하나만(전부 null이면 전체)
@@ -182,12 +191,13 @@ public class AdminQueryService {
 
     // 계좌 선택 이후 전략 선택 UI용 목록
     public List<StrategyResponse> listStrategies(UUID accountId) {
-        return tradingQueryPort.findStrategiesByAccountId(accountId);
+        return strategyPort.findByAccountId(accountId).stream().map(StrategyResponse::from).toList();
     }
 
     // 여러 계좌 ID → 전략 목록 배치 조회 (관리자 계좌 목록 전략 표시용)
     public Map<UUID, List<StrategyResponse>> listStrategiesByAccountIds(Set<UUID> accountIds) {
-        return tradingQueryPort.findStrategiesByAccountIds(accountIds);
+        return strategyPort.findByAccountIds(accountIds).entrySet().stream()
+                .collect(Collectors.toMap(Map.Entry::getKey, e -> e.getValue().stream().map(StrategyResponse::from).toList()));
     }
 
     // 앱 에러 로그(미처리) keyset 페이지 — created_at DESC, id DESC / 소프트 삭제

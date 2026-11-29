@@ -1,11 +1,13 @@
 package com.kista.api.admin.application.service;
 
 import com.kista.api.admin.application.port.output.AuditLogPort;
-import com.kista.api.admin.application.port.output.TradingCommandPort;
-import com.kista.shared.contract.trading.TradeCorrectionRequest;
-import com.kista.shared.contract.trading.TradeCorrectionResponse;
+import com.kista.api.admin.domain.model.TradeCorrectionRequest;
+import com.kista.api.admin.domain.model.TradeCorrectionResponse;
 import com.kista.shared.kernel.OrderDirection;
 import com.kista.shared.kernel.StrategyStatus;
+import com.kista.tradingcore.trading.application.service.ManualTradeCorrectionService;
+import com.kista.tradingcore.trading.domain.model.ManualTradeCorrectionCommand;
+import com.kista.tradingcore.trading.domain.model.ManualTradeCorrectionResult;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
@@ -25,11 +27,11 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-// 실제 수동 체결 보정 로직은 trading-core로 이관됨 — 이 테스트는 포트 위임과 감사 로그 호출만 검증
+// 실제 수동 체결 보정 로직은 trading-core 서비스 — 이 테스트는 위임·응답 변환과 감사 로그 호출만 검증
 @ExtendWith(MockitoExtension.class)
 class AdminTradeCorrectionServiceTest {
 
-    @Mock TradingCommandPort tradingCommandPort;
+    @Mock ManualTradeCorrectionService manualTradeCorrectionService;
     @Mock AuditLogPort auditLogPort;
 
     @InjectMocks AdminTradeCorrectionService service;
@@ -40,26 +42,42 @@ class AdminTradeCorrectionServiceTest {
     private static final UUID STRATEGY_ID = UUID.randomUUID();
 
     @Test
-    void correctManualFills_요청을_포트로_그대로_전달하고_응답을_되돌리고_감사로그를_남긴다() {
+    void correctManualFills_요청을_서비스_command로_바꿔_전달하고_응답을_되돌리고_감사로그를_남긴다() {
         TradeCorrectionRequest command = new TradeCorrectionRequest(
                 USER_ID, ACCOUNT_ID, STRATEGY_ID,
                 List.of(new TradeCorrectionRequest.Fill(
                         LocalDate.of(2026, 7, 1), OrderDirection.SELL, BigDecimal.valueOf(2),
                         new BigDecimal("267.37"), "MANUAL-1", "manual correction")));
-        TradeCorrectionResponse result = new TradeCorrectionResponse(
-                USER_ID, ACCOUNT_ID, STRATEGY_ID, 1, BigDecimal.ZERO,
+        ManualTradeCorrectionResult result = new ManualTradeCorrectionResult(
+                USER_ID, ACCOUNT_ID, STRATEGY_ID, 1, new BigDecimal("3"),
                 new BigDecimal("266.65"), new BigDecimal("7200.05"),
                 StrategyStatus.PAUSED, true, LocalDate.of(2026, 7, 1));
-        when(tradingCommandPort.correctManualFills(any())).thenReturn(result);
+        when(manualTradeCorrectionService.correctManualFills(any())).thenReturn(result);
 
         TradeCorrectionResponse response = service.correctManualFills(ADMIN_ID, command);
 
-        ArgumentCaptor<TradeCorrectionRequest> captor = ArgumentCaptor.forClass(TradeCorrectionRequest.class);
-        verify(tradingCommandPort).correctManualFills(captor.capture());
-        TradeCorrectionRequest sent = captor.getValue();
-        assertThat(sent).isEqualTo(command);
+        ArgumentCaptor<ManualTradeCorrectionCommand> captor = ArgumentCaptor.forClass(ManualTradeCorrectionCommand.class);
+        verify(manualTradeCorrectionService).correctManualFills(captor.capture());
+        ManualTradeCorrectionCommand sent = captor.getValue();
+        assertThat(sent.userId()).isEqualTo(USER_ID);
+        assertThat(sent.accountId()).isEqualTo(ACCOUNT_ID);
+        assertThat(sent.strategyId()).isEqualTo(STRATEGY_ID);
+        assertThat(sent.fills()).hasSize(1);
+        ManualTradeCorrectionCommand.Fill fill = sent.fills().getFirst();
+        assertThat(fill.tradeDate()).isEqualTo(LocalDate.of(2026, 7, 1));
+        assertThat(fill.direction()).isEqualTo(OrderDirection.SELL);
+        assertThat(fill.quantity()).isEqualByComparingTo("2");
+        assertThat(fill.price()).isEqualByComparingTo("267.37");
+        assertThat(fill.externalOrderId()).isEqualTo("MANUAL-1");
+        assertThat(fill.memo()).isEqualTo("manual correction");
 
-        assertThat(response).isEqualTo(result);
+        assertThat(response.finalHoldings()).isEqualByComparingTo("3");
+        assertThat(response.finalAvgPrice()).isEqualByComparingTo("266.65");
+        assertThat(response.finalDeposit()).isEqualByComparingTo("7200.05");
+        assertThat(response.processedCount()).isEqualTo(1);
+        assertThat(response.strategyStatus()).isEqualTo(StrategyStatus.PAUSED);
+        assertThat(response.cycleEnded()).isTrue();
+        assertThat(response.cycleEndDate()).isEqualTo(LocalDate.of(2026, 7, 1));
 
         @SuppressWarnings("unchecked")
         ArgumentCaptor<Map<String, Object>> payload = ArgumentCaptor.forClass(Map.class);

@@ -1,7 +1,7 @@
 package com.kista.api.admin.adapter.in.web.dto;
 
 import org.jspecify.annotations.Nullable;
-import com.kista.shared.contract.trading.TradeCorrectionRequest;
+import com.kista.api.admin.domain.model.TradeCorrectionRequest;
 import com.kista.shared.kernel.OrderDirection;
 import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.Valid;

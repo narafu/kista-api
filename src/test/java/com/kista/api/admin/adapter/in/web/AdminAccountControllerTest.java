@@ -8,7 +8,7 @@ import com.kista.shared.kernel.Broker;
 import com.kista.shared.platform.security.InternalTokenAuthFilter;
 import com.kista.shared.platform.security.JwtAuthFilter;
 import com.kista.shared.platform.security.SecurityConfig;
-import com.kista.shared.contract.trading.StrategyResponse;
+import com.kista.api.admin.domain.model.StrategyResponse;
 import com.kista.api.admin.application.service.AdminQueryService;
 import com.kista.api.admin.application.service.AdminStrategyService;
 import com.kista.api.admin.application.service.AdminService;

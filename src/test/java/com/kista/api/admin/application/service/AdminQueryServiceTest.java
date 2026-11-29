@@ -2,7 +2,7 @@ package com.kista.api.admin.application.service;
 
 import com.kista.shared.support.FixedClockTestConfig;
 import java.time.Clock;
-import com.kista.shared.contract.account.AccountSummaryResponse;
+import com.kista.api.admin.domain.model.AccountSummaryResponse;
 import com.kista.api.admin.domain.model.AdminStats;
 import com.kista.shared.kernel.Broker;
 import com.kista.api.admin.application.port.output.*;
@@ -15,12 +15,17 @@ import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
-import com.kista.api.admin.domain.model.AdminAccountQuery;
+import com.kista.tradingcore.account.domain.model.Account;
+import com.kista.tradingcore.account.domain.model.AccountPageQuery;
+import com.kista.tradingcore.account.application.port.output.AccountPort;
 import com.kista.api.admin.domain.model.AdminPrivacyBaseQuery;
-import com.kista.api.admin.domain.model.AdminTradeQuery;
+import com.kista.tradingcore.trading.application.port.output.OrderPort;
+import com.kista.tradingcore.trading.application.port.output.StrategyPort;
+import com.kista.tradingcore.trading.domain.model.AdminOrderPageQuery;
+import com.kista.tradingcore.trading.domain.model.Order;
 import com.kista.shared.contract.privacy.PrivacyTradeBaseResponse;
 import com.kista.shared.kernel.DateRangePreset;
-import com.kista.shared.contract.trading.OrderResponse;
+import com.kista.api.admin.domain.model.OrderResponse;
 import com.kista.shared.kernel.OrderDirection;
 import com.kista.shared.kernel.OrderStatus;
 import com.kista.shared.kernel.OrderTiming;
@@ -52,9 +57,10 @@ import com.kista.shared.kernel.UserStatus;
 class AdminQueryServiceTest {
 
     @Mock UserPort userPort;
-    @Mock AccountQueryPort accountQueryPort;
+    @Mock AccountPort accountPort;
     @Mock AuditLogPort auditLogPort;
-    @Mock TradingQueryPort tradingQueryPort;
+    @Mock OrderPort orderPort;
+    @Mock StrategyPort strategyPort;
     @Mock PrivacyQueryPort privacyQueryPort;
     @Mock AppErrorLogPort appErrorLogPort;
 
@@ -63,7 +69,7 @@ class AdminQueryServiceTest {
 
     @BeforeEach
     void setUp() {
-        service = new AdminQueryService(userPort, accountQueryPort, auditLogPort, tradingQueryPort, privacyQueryPort, appErrorLogPort, clock);
+        service = new AdminQueryService(userPort, accountPort, auditLogPort, orderPort, strategyPort, privacyQueryPort, appErrorLogPort, clock);
     }
 
     @Test
@@ -73,7 +79,7 @@ class AdminQueryServiceTest {
         byStatus.put(UserStatus.ACTIVE, 10L);
         byStatus.put(UserStatus.REJECTED, 2L);
         when(userPort.countGroupByStatus()).thenReturn(byStatus);
-        when(accountQueryPort.countAll()).thenReturn(7L);
+        when(accountPort.countAll()).thenReturn(7L);
 
         AdminStats result = service.getStats();
 
@@ -87,7 +93,7 @@ class AdminQueryServiceTest {
         Map<UserStatus, Long> byStatus = new EnumMap<>(UserStatus.class);
         byStatus.put(UserStatus.ACTIVE, 5L);
         when(userPort.countGroupByStatus()).thenReturn(byStatus);
-        when(accountQueryPort.countAll()).thenReturn(0L);
+        when(accountPort.countAll()).thenReturn(0L);
 
         AdminStats result = service.getStats();
 
@@ -188,32 +194,33 @@ class AdminQueryServiceTest {
                 LocalDate.now(clock).minusYears(5).plusDays(1), null, false, null, null, null));
     }
 
-    private static AccountSummaryResponse account(Instant createdAt) {
-        return new AccountSummaryResponse(UUID.randomUUID(), UUID.randomUUID(), "n", "1234", Broker.TOSS, createdAt);
+    private static Account account(Instant createdAt) {
+        return new Account(UUID.randomUUID(), UUID.randomUUID(), "n", "1234", "key", "secret", "code", Broker.TOSS, createdAt, null);
     }
 
     @Test
-    void listAccounts_전량_포트로_위임한다() {
-        when(accountQueryPort.findAll()).thenReturn(List.of());
+    void listAccounts_조건_없이_전량_조회하고_자격증명_없는_요약으로_좁힌다() {
+        Account a = account(Instant.parse("2026-07-01T00:00:00Z"));
+        when(accountPort.findPage(new AccountPageQuery(null, null, null, null, null, null, null, null))).thenReturn(List.of(a));
 
-        service.listAccounts();
+        List<AccountSummaryResponse> result = service.listAccounts();
 
-        verify(accountQueryPort).findAll();
+        assertThat(result).containsExactly(new AccountSummaryResponse(a.id(), a.userId(), "n", "1234", Broker.TOSS, a.createdAt()));
     }
 
     @Test
     void listAccountPage_size보다_한건_더_읽어_hasMore와_nextCursor를_만든다() {
         UUID userId = UUID.randomUUID();
-        List<AccountSummaryResponse> fetched = List.of(
+        List<Account> fetched = List.of(
                 account(Instant.parse("2026-07-03T00:00:00Z")), account(Instant.parse("2026-07-02T00:00:00.123456Z")),
                 account(Instant.parse("2026-07-01T00:00:00Z")));
-        ArgumentCaptor<AdminAccountQuery> captor = ArgumentCaptor.forClass(AdminAccountQuery.class);
-        when(accountQueryPort.findPage(captor.capture())).thenReturn(fetched);
+        ArgumentCaptor<AccountPageQuery> captor = ArgumentCaptor.forClass(AccountPageQuery.class);
+        when(accountPort.findPage(captor.capture())).thenReturn(fetched);
 
         CursorPage<AccountSummaryResponse> page = service.listAccountPage(
                 userId, Broker.TOSS, StrategyType.INFINITE, null, null, PageQuery.of(null, 2));
 
-        assertThat(captor.getValue()).isEqualTo(new AdminAccountQuery(userId, Broker.TOSS, StrategyType.INFINITE, null, null, null, 3));
+        assertThat(captor.getValue()).isEqualTo(new AccountPageQuery(userId, Broker.TOSS, StrategyType.INFINITE, null, null, null, null, 3));
         assertThat(page.items()).hasSize(2);
         assertThat(page.hasMore()).isTrue();
         // 커서는 마지막 노출 행(createdAt|id)이고 마이크로초가 보존된다
@@ -223,16 +230,28 @@ class AdminQueryServiceTest {
     }
 
     @Test
+    void listAccountPage_생성일_구간을_KST_반열린_Instant_구간으로_바꿔_전달한다() {
+        when(accountPort.findPage(any())).thenReturn(List.of());
+
+        service.listAccountPage(null, null, null, LocalDate.of(2026, 7, 1), LocalDate.of(2026, 7, 2), PageQuery.of(null, 10));
+
+        // 7/1 00:00 KST = 6/30 15:00Z, 7/2 포함이라 상한은 7/3 00:00 KST = 7/2 15:00Z(미포함)
+        verify(accountPort).findPage(new AccountPageQuery(null, null, null,
+                Instant.parse("2026-06-30T15:00:00Z"), Instant.parse("2026-07-02T15:00:00Z"), null, null, 11));
+    }
+
+    @Test
     void listAccountPage_커서를_풀어_포트에_전달하고_잘못된_커서는_IAE() {
         InstantKeyset after = new InstantKeyset(Instant.parse("2026-07-01T00:00:00Z"), UUID.randomUUID());
-        when(accountQueryPort.findPage(org.mockito.ArgumentMatchers.any())).thenReturn(List.of());
+        when(accountPort.findPage(any())).thenReturn(List.of());
 
         service.listAccountPage(null, null, null, null, null,
                 PageQuery.of(InstantKeyset.encode(after.createdAt(), after.id()), 10));
 
-        ArgumentCaptor<AdminAccountQuery> captor = ArgumentCaptor.forClass(AdminAccountQuery.class);
-        verify(accountQueryPort).findPage(captor.capture());
-        assertThat(captor.getValue().after()).isEqualTo(after);
+        ArgumentCaptor<AccountPageQuery> captor = ArgumentCaptor.forClass(AccountPageQuery.class);
+        verify(accountPort).findPage(captor.capture());
+        assertThat(captor.getValue().cursorCreatedAt()).isEqualTo(after.createdAt());
+        assertThat(captor.getValue().cursorId()).isEqualTo(after.id());
         assertThatThrownBy(() -> service.listAccountPage(null, null, null, null, null, PageQuery.of("bad!", 10)))
                 .isInstanceOf(IllegalArgumentException.class).hasMessage("커서가 올바르지 않습니다.");
     }
@@ -247,21 +266,21 @@ class AdminQueryServiceTest {
     @Test
     void listUserAccounts_사용자만_필터하고_limit_없이_전량_조회한다() {
         UUID userId = UUID.randomUUID();
-        when(accountQueryPort.findPage(new AdminAccountQuery(userId, null, null, null, null, null, null))).thenReturn(List.of());
+        when(accountPort.findPage(new AccountPageQuery(userId, null, null, null, null, null, null, null))).thenReturn(List.of());
 
         service.listUserAccounts(userId);
 
-        verify(accountQueryPort).findPage(new AdminAccountQuery(userId, null, null, null, null, null, null));
+        verify(accountPort).findPage(new AccountPageQuery(userId, null, null, null, null, null, null, null));
     }
 
     @Test
     void listTrades_기간_생략이면_30일_기본값_없이_전체_조회한다() {
-        ArgumentCaptor<AdminTradeQuery> captor = ArgumentCaptor.forClass(AdminTradeQuery.class);
-        when(tradingQueryPort.findOrders(captor.capture())).thenReturn(List.of());
+        ArgumentCaptor<AdminOrderPageQuery> captor = ArgumentCaptor.forClass(AdminOrderPageQuery.class);
+        when(orderPort.findPageForAdmin(captor.capture())).thenReturn(List.of());
 
         CursorPage<OrderResponse> page = service.listTrades(null, null, null, null, null, PageQuery.of(null, 50));
 
-        assertThat(captor.getValue()).isEqualTo(new AdminTradeQuery(null, null, null, null, null, null, null, 51));
+        assertThat(captor.getValue()).isEqualTo(new AdminOrderPageQuery(null, null, null, null, null, null, null, 51));
         assertThat(page.hasMore()).isFalse();
         assertThat(page.nextCursor()).isNull();
     }
@@ -269,16 +288,16 @@ class AdminQueryServiceTest {
     @Test
     void listTrades_커서는_tradeDate와_id이고_다음_페이지_조회에_그대로_쓰인다() {
         UUID accountId = UUID.randomUUID();
-        OrderResponse o1 = order(LocalDate.of(2026, 7, 3));
-        OrderResponse o2 = order(LocalDate.of(2026, 7, 2));
-        when(tradingQueryPort.findOrders(org.mockito.ArgumentMatchers.any())).thenReturn(List.of(o1, o2));
+        Order o1 = order(LocalDate.of(2026, 7, 3));
+        Order o2 = order(LocalDate.of(2026, 7, 2));
+        when(orderPort.findPageForAdmin(any())).thenReturn(List.of(o1, o2));
 
         CursorPage<OrderResponse> first = service.listTrades(null, accountId, null, null, null, PageQuery.of(null, 1));
         service.listTrades(null, accountId, null, null, null, PageQuery.of(first.nextCursor(), 1));
 
-        ArgumentCaptor<AdminTradeQuery> captor = ArgumentCaptor.forClass(AdminTradeQuery.class);
-        verify(tradingQueryPort, org.mockito.Mockito.times(2)).findOrders(captor.capture());
-        assertThat(first.items()).containsExactly(o1);
+        ArgumentCaptor<AdminOrderPageQuery> captor = ArgumentCaptor.forClass(AdminOrderPageQuery.class);
+        verify(orderPort, org.mockito.Mockito.times(2)).findPageForAdmin(captor.capture());
+        assertThat(first.items()).containsExactly(OrderResponse.from(o1));
         assertThat(captor.getAllValues().getLast().cursorTradeDate()).isEqualTo(o1.tradeDate());
         assertThat(captor.getAllValues().getLast().cursorId()).isEqualTo(o1.id());
         assertThat(captor.getAllValues().getLast().accountId()).isEqualTo(accountId);
@@ -303,8 +322,8 @@ class AdminQueryServiceTest {
                 new KstDateRange(Instant.parse("2026-06-30T15:00:00Z"), Instant.parse("2026-07-02T15:00:00Z")), null, 11);
     }
 
-    private static OrderResponse order(LocalDate tradeDate) {
-        return new OrderResponse(UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID(), tradeDate,
+    private static Order order(LocalDate tradeDate) {
+        return new Order(UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID(), tradeDate,
                 StrategyTicker.SOXL, OrderType.LIMIT, OrderTiming.AT_OPEN, OrderDirection.SELL,
                 "SELL_01", BigDecimal.ONE, BigDecimal.TEN, OrderStatus.PLACED, "E1", null, null);
     }

@@ -1,6 +1,6 @@
 package com.kista.api.admin.adapter.in.web.dto;
 
-import com.kista.shared.contract.account.AccountSummaryResponse;
+import com.kista.api.admin.domain.model.AccountSummaryResponse;
 import com.kista.shared.kernel.Broker;
 import org.junit.jupiter.api.Test;
 

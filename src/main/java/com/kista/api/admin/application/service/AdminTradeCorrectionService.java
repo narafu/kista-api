@@ -1,9 +1,9 @@
 package com.kista.api.admin.application.service;
 
 import com.kista.api.admin.application.port.output.AuditLogPort;
-import com.kista.api.admin.application.port.output.TradingCommandPort;
-import com.kista.shared.contract.trading.TradeCorrectionRequest;
-import com.kista.shared.contract.trading.TradeCorrectionResponse;
+import com.kista.api.admin.domain.model.TradeCorrectionRequest;
+import com.kista.api.admin.domain.model.TradeCorrectionResponse;
+import com.kista.tradingcore.trading.application.service.ManualTradeCorrectionService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 
@@ -11,19 +11,20 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.UUID;
 
-// 관리자 수동 체결 보정 — 실제 로직은 trading-core 내부 API로 이관됨, 여기는 요청/응답 전달 + 감사 로그만 담당
-// 관리자 수동 체결 보정 — 사용자/계좌/전략 선택 후 다건 체결을 원자적으로 반영
+// 관리자 수동 체결 보정 — 실제 로직은 trading-core ManualTradeCorrectionService(자체 @Transactional), 여기는 요청/응답 전달 + 커밋 뒤 감사 로그만 담당.
+// 감사 로그를 보정 트랜잭션과 묶지 않으므로 이 서비스에 @Transactional을 두지 않는다
 @Service
 @RequiredArgsConstructor
 public class AdminTradeCorrectionService {
 
     private static final String AUDIT_ACTION = "TRADE_MANUAL_CORRECTION"; // 감사 로그 액션 코드
 
-    private final TradingCommandPort tradingCommandPort;
+    private final ManualTradeCorrectionService manualTradeCorrectionService; // 보정 로직(trading-core)
     private final AuditLogPort auditLogPort;
 
     public TradeCorrectionResponse correctManualFills(UUID adminId, TradeCorrectionRequest command) {
-        TradeCorrectionResponse result = tradingCommandPort.correctManualFills(command);
+        TradeCorrectionResponse result = TradeCorrectionResponse.from(
+                manualTradeCorrectionService.correctManualFills(command.toCommand()));
 
         auditLogPort.log(adminId, AUDIT_ACTION, "STRATEGY", result.strategyId(),
                 Map.of(

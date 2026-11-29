@@ -15,6 +15,7 @@ import com.kista.tradingcore.matching.domain.model.*;
 import com.kista.tradingcore.trading.application.port.output.*;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.modulith.NamedInterface;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.context.ApplicationEventPublisher;
@@ -28,6 +29,7 @@ import java.time.LocalDate;
 import java.time.ZonedDateTime;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.UUID;
 import java.util.stream.Collectors;
 import com.kista.shared.kernel.StrategyType;
@@ -37,6 +39,7 @@ import com.kista.shared.kernel.StrategyCycleSeedType;
 
 @Slf4j
 @Service
+@NamedInterface("api")
 @RequiredArgsConstructor
 @Transactional
 public class StrategyService {
@@ -188,6 +191,22 @@ public class StrategyService {
         cycleSnapshotCreator.createCycleAndSnapshot(strategy.id(), activeVersion.id(), seed, closingPrice);
         eventPublisher.publishEvent(new StrategyCapitalChangedEvent(requesterId)); // 새 사이클 생성 — stats 캐시 무효화
         log.info("[strategyId={}] 재개 — 종료된 사이클 재오픈: seed={} ({})", strategy.id(), seed, strategy.cycleSeedType());
+    }
+
+    // 관리자 일시중지/재개 사전 검증 — 계좌·전략 조회, 소속 검사, 보관 변경 거부. 실행할 소유자 userId를 돌려주고, 이미 같은 상태면 empty(no-op)
+    // pause/resume을 여기서 부르면 self-invocation이라 각자의 트랜잭션 경계(pause는 NOT_SUPPORTED)가 사라져 호출자가 프록시로 직접 부른다
+    @Transactional(readOnly = true)
+    public Optional<UUID> adminStatusChangeOwner(UUID accountId, UUID strategyId, StrategyStatus target) {
+        Account account = accountPort.findByIdOrThrow(accountId);
+        Strategy strategy = strategyPort.findByIdOrThrow(strategyId);
+        if (!strategy.accountId().equals(account.id())) {
+            throw new IllegalArgumentException("전략이 해당 계좌에 속하지 않습니다.");
+        }
+        if (target == StrategyStatus.ARCHIVED) {
+            throw new IllegalArgumentException("보관 상태로는 변경할 수 없습니다."); // 보관은 사용자 보관 API 전용
+        }
+        if (strategy.status() == target) return Optional.empty(); // 이미 같은 상태 — 기존 동작대로 no-op
+        return Optional.of(account.userId());
     }
 
     // 로그인 사용자의 전 계좌 전략 목록 (계좌 무관 집계) — 모바일 전략 탭용

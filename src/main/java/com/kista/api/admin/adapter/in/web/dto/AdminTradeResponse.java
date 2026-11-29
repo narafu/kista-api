@@ -1,9 +1,9 @@
 package com.kista.api.admin.adapter.in.web.dto;
 
 import org.jspecify.annotations.Nullable;
-import com.kista.shared.contract.account.AccountSummaryResponse;
-import com.kista.shared.contract.trading.OrderResponse;
-import com.kista.shared.contract.trading.StrategySummaryResponse;
+import com.kista.api.admin.domain.model.AccountSummaryResponse;
+import com.kista.api.admin.domain.model.OrderResponse;
+import com.kista.api.admin.domain.model.StrategySummaryResponse;
 import com.kista.api.user.domain.model.UserSummary;
 import io.swagger.v3.oas.annotations.media.Schema;
 

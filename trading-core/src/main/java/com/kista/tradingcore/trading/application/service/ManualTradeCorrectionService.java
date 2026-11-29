@@ -28,6 +28,7 @@ import com.kista.tradingcore.trading.application.port.output.TradingBatchRunPort
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.modulith.NamedInterface;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -42,6 +43,7 @@ import java.util.stream.Collectors;
 // 관리자 수동 체결 보정 — fills 순서대로 orders/cycle_position/cycle 종료를 원자적으로 반영
 @Slf4j
 @Service
+@NamedInterface("api")
 @RequiredArgsConstructor
 @Transactional
 public class ManualTradeCorrectionService {

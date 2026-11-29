@@ -1,7 +1,5 @@
 package com.kista.api.web;
 
-import com.kista.api.admin.domain.model.AdminBrokerCredentialException;
-import com.kista.api.admin.domain.model.AdminBrokerRateLimitException;
 import com.kista.api.admin.domain.model.AdminPrivacyTradeConflictException;
 import com.kista.api.admin.domain.model.TradingPolicyUnavailableException;
 import com.kista.api.finance.domain.model.FinanceAccount;
@@ -73,11 +71,6 @@ class ExceptionResponseTableTest {
 
     static final List<Row> ROWS = List.of(
             new Row("InvalidRefreshToken", () -> new InvalidRefreshTokenException("토큰이 만료되었습니다."), 401, "Unauthorized", null, "토큰이 만료되었습니다.", false),
-            // 내부 API 응답에서 복원한 own-type
-            new Row("AdminBrokerCredential", AdminBrokerCredentialException::new, 422, "Invalid Broker Credentials", "BROKER_CREDENTIAL_INVALID",
-                    new AdminBrokerCredentialException().getMessage(), false),
-            new Row("AdminBrokerRateLimit", AdminBrokerRateLimitException::new, 429, "Broker Rate Limit", "BROKER_RATE_LIMITED",
-                    new AdminBrokerRateLimitException().getMessage(), false),
             new Row("TradingPolicyUnavailable", () -> new TradingPolicyUnavailableException(new RuntimeException("x")), 503, "Trading Core Unavailable",
                     "TRADING_CORE_UNAVAILABLE", new TradingPolicyUnavailableException(new RuntimeException("x")).getMessage(), false),
             new Row("CandleUnavailable", () -> new CandleUnavailableException("캔들을 불러오지 못했습니다."), 503, "Broker API Error", "BROKER_UNAVAILABLE",

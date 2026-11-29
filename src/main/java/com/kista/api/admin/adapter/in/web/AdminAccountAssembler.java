@@ -4,8 +4,8 @@ import com.kista.api.admin.adapter.in.web.dto.AdminAccountResponse;
 import com.kista.api.admin.application.service.AdminQueryService;
 import com.kista.api.admin.application.service.AdminService;
 import com.kista.api.user.domain.model.UserSummary;
-import com.kista.shared.contract.account.AccountSummaryResponse;
-import com.kista.shared.contract.trading.StrategyResponse;
+import com.kista.api.admin.domain.model.AccountSummaryResponse;
+import com.kista.api.admin.domain.model.StrategyResponse;
 
 import java.util.List;
 import java.util.Map;

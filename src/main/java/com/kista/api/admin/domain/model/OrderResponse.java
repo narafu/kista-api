@@ -1,17 +1,18 @@
-package com.kista.shared.contract.trading;
+package com.kista.api.admin.domain.model;
 
 import com.kista.shared.kernel.OrderDirection;
 import com.kista.shared.kernel.OrderStatus;
 import com.kista.shared.kernel.OrderTiming;
 import com.kista.shared.kernel.OrderType;
 import com.kista.shared.kernel.StrategyTicker;
+import com.kista.tradingcore.trading.domain.model.Order;
+import org.jspecify.annotations.Nullable;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.UUID;
-import org.jspecify.annotations.Nullable;
 
-// 주문 1건 — trading-core 내부 API(/api/internal/trading/orders 등) 응답
+// 관리자 거래내역의 주문 1건
 public record OrderResponse(
         UUID id,                    // PK
         UUID accountId,             // FK → accounts.id
@@ -28,4 +29,11 @@ public record OrderResponse(
         @Nullable String externalOrderId,     // 증권사 부여 주문 번호
         @Nullable BigDecimal filledQuantity,  // 체결 수량 (null=미확인)
         @Nullable BigDecimal filledPrice      // 체결 가중평균가 (null=미체결)
-) {}
+) {
+    // 도메인 Order → 관리자 응답용 주문
+    public static OrderResponse from(Order o) {
+        return new OrderResponse(o.id(), o.accountId(), o.strategyCycleId(), o.tradeDate(), o.ticker(),
+                o.orderType(), o.timing(), o.direction(), o.orderLeg(), o.quantity(), o.price(),
+                o.status(), o.externalOrderId(), o.filledQuantity(), o.filledPrice());
+    }
+}

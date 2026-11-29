@@ -1,15 +1,12 @@
 # 구현이 하나뿐이라 제거를 기다리는 UseCase·아웃바운드 포트 인터페이스(fable 지침서 01 단계 B·C).
 # 줄어들기만 한다 — 새 항목을 더하지 않는다. 인터페이스를 지우거나 구현이 늘면 그 줄을 지우고 상한도 내린다.
 # 가드: HexagonalArchitectureTest.interfaces_must_earn_their_keep
-com.kista.api.admin.application.port.output.AccountQueryPort
 com.kista.api.admin.application.port.output.AppErrorLogPort
 com.kista.api.admin.application.port.output.AuditLogPort
 com.kista.api.admin.application.port.output.PortfolioQueryPort
 com.kista.api.admin.application.port.output.PrivacyQueryPort
 com.kista.api.admin.application.port.output.RuntimeSettingsPort
-com.kista.api.admin.application.port.output.TradingCommandPort
 com.kista.api.admin.application.port.output.TradingPolicyPort
-com.kista.api.admin.application.port.output.TradingQueryPort
 com.kista.api.admin.application.port.output.TradingSchedulerCommandPort
 com.kista.api.benchmark.application.port.output.HousingBenchmarkFeedPort
 com.kista.api.benchmark.application.port.output.HousingBenchmarkPricePort

@@ -3,17 +3,18 @@ package com.kista.api.admin.adapter.in.web;
 import com.kista.api.admin.adapter.in.web.dto.AdminAccountResponse;
 import com.kista.api.admin.adapter.in.web.dto.AdminStrategyResponse;
 import com.kista.api.admin.adapter.in.web.dto.StrategyStatusRequest;
-import com.kista.shared.contract.account.AccountSummaryResponse;
+import com.kista.api.admin.domain.model.AccountSummaryResponse;
 import com.kista.shared.kernel.Broker;
 import com.kista.shared.kernel.StrategyType;
 import com.kista.shared.platform.page.CursorPage;
 import com.kista.shared.platform.page.Items;
 import com.kista.shared.platform.page.PageQuery;
 import com.kista.api.user.domain.model.UserSummary;
-import com.kista.shared.contract.trading.StrategyResponse;
+import com.kista.api.admin.domain.model.StrategyResponse;
 import com.kista.api.admin.application.service.AdminQueryService;
 import com.kista.api.admin.application.service.AdminStrategyService;
 import com.kista.api.admin.application.service.AdminService;
+import com.kista.shared.platform.role.EngineEndpoint;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import lombok.RequiredArgsConstructor;
@@ -37,6 +38,7 @@ import java.util.UUID;
 import java.util.stream.Collectors;
 
 @Tag(name = "Admin", description = "관리자 API")
+@EngineEndpoint // 전략 상태 변경이 trading 쓰기·broker에 닿는다 — worker
 @RestController
 @RequestMapping("/api/admin/accounts")
 @RequiredArgsConstructor

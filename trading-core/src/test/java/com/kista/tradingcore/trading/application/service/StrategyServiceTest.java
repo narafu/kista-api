@@ -3252,4 +3252,36 @@ lenient().when(strategyCreationPolicyPort.find(StrategyType.DCA)).thenReturn(Opt
         assertRegistrationSymmetric(
                 infinite().ticker(StrategyTicker.SOXL).divisionCount(20).holdings(BigDecimal.ZERO).avgPrice(new BigDecimal("45.50")).build(), "initialHoldings");
     }
+
+    @Test
+    @DisplayName("adminStatusChangeOwner() 다른 상태로 바꾸면 계좌 소유자 userId를 돌려준다")
+    void adminStatusChangeOwner_returns_owner_when_status_differs() {
+        when(accountPort.findByIdOrThrow(ACCOUNT_ID)).thenReturn(ownerAccount());
+        when(strategyPort.findByIdOrThrow(STRATEGY_ID)).thenReturn(ACTIVE_STRATEGY);
+
+        assertThat(strategyService.adminStatusChangeOwner(ACCOUNT_ID, STRATEGY_ID, StrategyStatus.PAUSED)).contains(USER_ID);
+    }
+
+    @Test
+    @DisplayName("adminStatusChangeOwner() 이미 같은 상태면 empty(no-op)")
+    void adminStatusChangeOwner_empty_when_same_status() {
+        when(accountPort.findByIdOrThrow(ACCOUNT_ID)).thenReturn(ownerAccount());
+        when(strategyPort.findByIdOrThrow(STRATEGY_ID)).thenReturn(ACTIVE_STRATEGY);
+
+        assertThat(strategyService.adminStatusChangeOwner(ACCOUNT_ID, STRATEGY_ID, StrategyStatus.ACTIVE)).isEmpty();
+    }
+
+    @Test
+    @DisplayName("adminStatusChangeOwner() 다른 계좌 소속 전략이거나 ARCHIVED 요청이면 IAE")
+    void adminStatusChangeOwner_rejects_foreign_strategy_and_archived_target() {
+        UUID otherAccountId = UUID.randomUUID();
+        when(accountPort.findByIdOrThrow(otherAccountId)).thenReturn(TradingFixtures.stockAccount(otherAccountId, USER_ID));
+        when(strategyPort.findByIdOrThrow(STRATEGY_ID)).thenReturn(ACTIVE_STRATEGY);
+        assertThatThrownBy(() -> strategyService.adminStatusChangeOwner(otherAccountId, STRATEGY_ID, StrategyStatus.PAUSED))
+                .isInstanceOf(IllegalArgumentException.class).hasMessage("전략이 해당 계좌에 속하지 않습니다.");
+
+        when(accountPort.findByIdOrThrow(ACCOUNT_ID)).thenReturn(ownerAccount());
+        assertThatThrownBy(() -> strategyService.adminStatusChangeOwner(ACCOUNT_ID, STRATEGY_ID, StrategyStatus.ARCHIVED))
+                .isInstanceOf(IllegalArgumentException.class).hasMessage("보관 상태로는 변경할 수 없습니다.");
+    }
 }

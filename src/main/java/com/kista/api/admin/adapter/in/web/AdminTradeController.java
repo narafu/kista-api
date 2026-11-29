@@ -3,15 +3,16 @@ package com.kista.api.admin.adapter.in.web;
 import com.kista.api.admin.adapter.in.web.dto.AdminManualTradeCorrectionRequest;
 import com.kista.api.admin.adapter.in.web.dto.AdminTradeCorrectionResponse;
 import com.kista.api.admin.adapter.in.web.dto.AdminTradeResponse;
-import com.kista.shared.contract.account.AccountSummaryResponse;
+import com.kista.api.admin.domain.model.AccountSummaryResponse;
 import com.kista.shared.platform.page.CursorPage;
 import com.kista.shared.platform.page.PageQuery;
-import com.kista.shared.contract.trading.OrderResponse;
-import com.kista.shared.contract.trading.StrategySummaryResponse;
+import com.kista.api.admin.domain.model.OrderResponse;
+import com.kista.api.admin.domain.model.StrategySummaryResponse;
 import com.kista.api.user.domain.model.UserSummary;
 import com.kista.api.admin.application.service.AdminQueryService;
 import com.kista.api.admin.application.service.AdminTradeCorrectionService;
 import com.kista.api.admin.application.service.AdminService;
+import com.kista.shared.platform.role.EngineEndpoint;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
@@ -35,6 +36,7 @@ import java.util.function.Function;
 import java.util.stream.Collectors;
 
 @Tag(name = "Admin", description = "관리자 API")
+@EngineEndpoint // 수동 체결 보정이 trading 쓰기라 같은 클래스의 조회까지 — worker
 @RestController
 @RequestMapping("/api/admin")
 @RequiredArgsConstructor

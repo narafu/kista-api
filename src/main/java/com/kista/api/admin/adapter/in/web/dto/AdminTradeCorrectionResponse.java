@@ -1,7 +1,7 @@
 package com.kista.api.admin.adapter.in.web.dto;
 
 import org.jspecify.annotations.Nullable;
-import com.kista.shared.contract.trading.TradeCorrectionResponse;
+import com.kista.api.admin.domain.model.TradeCorrectionResponse;
 import io.swagger.v3.oas.annotations.media.Schema;
 
 import java.math.BigDecimal;

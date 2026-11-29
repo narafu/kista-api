@@ -1,6 +1,6 @@
 package com.kista.api.admin.adapter.in.web.dto;
 
-import com.kista.shared.contract.trading.StrategyResponse;
+import com.kista.api.admin.domain.model.StrategyResponse;
 import io.swagger.v3.oas.annotations.media.Schema;
 
 import java.util.UUID;

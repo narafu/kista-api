@@ -73,7 +73,7 @@ class RoleRoutingGuardTest {
         @Test
         void 엔진_경로는_503() throws Exception {
             assertWrongRole("/api/trading-cycles");
-            assertWrongRole("/api/internal/accounts");
+            assertWrongRole("/api/admin/accounts"); // @EngineEndpoint 마커 컨트롤러
             assertWrongRole("/api/market/holidays"); // @EngineEndpoint 마커 컨트롤러 — 패키지는 root여도 엔진
         }
 
@@ -101,7 +101,7 @@ class RoleRoutingGuardTest {
 
         @Test
         void 엔진_경로와_헬스는_통과() throws Exception {
-            assertNotWrongRole("/api/internal/accounts");
+            assertNotWrongRole("/api/admin/accounts");
             assertNotWrongRole("/api/market/holidays"); // @EngineEndpoint 마커 컨트롤러
             call("/actuator/health/liveness").andExpect(status().isOk());
         }
