@@ -1,5 +1,7 @@
 package com.kista.api.admin.adapter.in.web.dto;
 
+import com.kista.shared.kernel.OrderDirection;
+import com.kista.shared.kernel.OrderType;
 import org.jspecify.annotations.Nullable;
 import com.kista.api.admin.domain.model.PrivacyTradeBaseResponse;
 import com.kista.shared.kernel.Currency;
@@ -60,9 +62,9 @@ public record AdminPrivacyBaseResponse(
             @Schema(description = "주문 명세 ID")
             UUID id,
             @Schema(description = "매매 방향", example = "BUY")
-            String direction,
+            OrderDirection direction,
             @Schema(description = "주문 유형", example = "LOC")
-            String orderType,
+            OrderType orderType,
             @Schema(description = "주문 가격")
             BigDecimal price,
             @Schema(description = "주문 수량 (nullable)")

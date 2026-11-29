@@ -120,9 +120,9 @@ public record NextOrdersResponse(
             @Schema(description = "거래 종목", example = "TQQQ")
             String ticker,
             @Schema(description = "매수/매도 방향", example = "BUY")
-            String direction,
+            OrderDirection direction,
             @Schema(description = "주문 유형", example = "LOC")
-            String orderType,
+            OrderType orderType,
             @Schema(description = "주문 수량")
             BigDecimal quantity,
             @Schema(description = "주문 가격")
@@ -136,8 +136,8 @@ public record NextOrdersResponse(
             return new TodayOrderItem(
                     o.id(),
                     o.ticker().name(),
-                    o.direction().name(),
-                    o.orderType().name(),
+                    o.direction(),
+                    o.orderType(),
                     o.quantity(),
                     o.price(),
                     o.status(),

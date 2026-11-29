@@ -295,7 +295,7 @@ class PrivacyTradePersistenceAdapter implements PrivacyTradePort {
         List<PrivacyTradeBaseView.OrderLine> orders = e.getOrders().stream()
                 .sorted(BASE_ORDER_SORT)
                 .map(d -> new PrivacyTradeBaseView.OrderLine(
-                        d.getId(), d.getDirection().name(), d.getOrderType().name(), d.getPrice(), d.getQuantity()))
+                        d.getId(), d.getDirection(), d.getOrderType(), d.getPrice(), d.getQuantity()))
                 .toList();
         return new PrivacyTradeBaseView(
                 e.getId(),

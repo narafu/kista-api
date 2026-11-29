@@ -1,5 +1,6 @@
 package com.kista.tradingcore.trading.adapter.in.web.dto;
 
+import com.kista.shared.kernel.StrategyCycleSeedType;
 import com.kista.tradingcore.trading.domain.model.DstInfo;
 import com.fasterxml.jackson.annotation.JsonInclude;
 import com.kista.tradingcore.trading.domain.model.Strategy;
@@ -31,7 +32,7 @@ public record TradingCycleResponse(
         @Schema(description = "사이클 시작일 (미래면 시작예정일 — 시작예정일 밤 미국장부터 매매 시작)", example = "2026-08-01")
         @Nullable LocalDate startDate,
         @Schema(description = "연속 사이클 정책", example = "NONE")
-        String cycleSeedType,
+        StrategyCycleSeedType cycleSeedType,
         @Schema(description = "분할 수 (INFINITE 전략만 non-null)", example = "20")
         @Nullable Integer divisionCount,
         @Schema(description = "리버스모드 활성 여부 (소진 후 모드)", example = "false")
@@ -124,7 +125,7 @@ public record TradingCycleResponse(
                 c.type().name(), c.status().name(),
                 c.ticker().name(), detail.initialDeposit(),
                 detail.startDate(),
-                c.cycleSeedType().name(),
+                c.cycleSeedType(),
                 detail.divisionCount(),
                 detail.isReverseMode(),
                 detail.currentRound(),

@@ -1,8 +1,11 @@
 package com.kista.tradingcore.trading.domain.creation;
 
+import org.jspecify.annotations.NullMarked;
+
 import java.math.BigDecimal;
 
 // VR 램프 파라미터 정규화 결과 — 8필드 모두 non-null (기본값 표 SSOT는 VrRampInput.withDefaults)
+@NullMarked // 패키지가 @NullMarked가 아니라 OpenAPI required 표기를 위해 record에 직접 단다
 public record VrRampParams(
         int initialGradient,             // gradient 초기값
         int gGraceWeeks,                 // gradient 램프 유예 주수

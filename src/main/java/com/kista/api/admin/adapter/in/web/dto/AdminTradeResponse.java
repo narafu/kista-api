@@ -1,5 +1,9 @@
 package com.kista.api.admin.adapter.in.web.dto;
 
+import com.kista.shared.kernel.OrderDirection;
+import com.kista.shared.kernel.OrderType;
+import com.kista.shared.kernel.OrderTiming;
+import com.kista.shared.kernel.OrderStatus;
 import org.jspecify.annotations.Nullable;
 import com.kista.api.admin.domain.model.AccountSummaryResponse;
 import com.kista.api.admin.domain.model.OrderResponse;
@@ -33,17 +37,17 @@ public record AdminTradeResponse(
         @Schema(description = "거래 종목", example = "SOXL")
         String ticker,
         @Schema(description = "매매 방향", example = "BUY")
-        String direction,        // BUY | SELL
+        OrderDirection direction,        // BUY | SELL
         @Schema(description = "주문 유형", example = "LOC")
-        String orderType,        // LOC | MOC | LIMIT
+        OrderType orderType,        // LOC | MOC | LIMIT
         @Schema(description = "접수 시점", example = "AT_OPEN")
-        String timing,           // AT_OPEN | AT_CLOSE
+        OrderTiming timing,           // AT_OPEN | AT_CLOSE
         @Schema(description = "주문 수량")
         BigDecimal quantity,
         @Schema(description = "주문 가격")
         BigDecimal price,
         @Schema(description = "주문 상태", example = "FILLED")
-        String status,           // PLACED | FILLED | FAILED
+        OrderStatus status,           // PLACED | FILLED | FAILED
         @Schema(description = "브로커 측 주문 ID")
         @Nullable String externalOrderId,
         @Schema(description = "체결 수량 (미체결 시 null)")
@@ -69,8 +73,8 @@ public record AdminTradeResponse(
                 nickname,
                 strategySummary != null ? strategySummary.strategyType().name() : null,
                 t.tradeDate(), t.ticker().name(),
-                t.direction().name(), t.orderType().name(), t.timing().name(),
-                t.quantity(), t.price(), t.status().name(),
+                t.direction(), t.orderType(), t.timing(),
+                t.quantity(), t.price(), t.status(),
                 t.externalOrderId(), t.filledQuantity(), t.filledPrice(),
                 account != null ? account.broker().getCurrency().name() : null);
     }

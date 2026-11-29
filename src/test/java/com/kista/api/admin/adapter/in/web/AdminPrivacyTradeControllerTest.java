@@ -1,6 +1,8 @@
 package com.kista.api.admin.adapter.in.web;
 
 import com.kista.api.admin.domain.model.PrivacyBaseCreateResult;
+import com.kista.shared.kernel.OrderDirection;
+import com.kista.shared.kernel.OrderType;
 import com.kista.shared.platform.security.InternalTokenAuthFilter;
 import com.kista.shared.platform.security.JwtAuthFilter;
 import com.kista.shared.platform.security.SecurityConfig;
@@ -75,7 +77,7 @@ class AdminPrivacyTradeControllerTest {
     private static PrivacyTradeBaseResponse listView(Boolean boundary, Boolean reset) {
         return new PrivacyTradeBaseResponse(UUID.randomUUID(), LocalDate.of(2026, 6, 10), "SOXL",
                 new BigDecimal("28.50"), new BigDecimal("45.20"), new BigDecimal("27.80"), 120,
-                List.of(new PrivacyTradeBaseResponse.OrderLine(UUID.randomUUID(), "BUY", "LOC", new BigDecimal("14.25"), 60)),
+                List.of(new PrivacyTradeBaseResponse.OrderLine(UUID.randomUUID(), OrderDirection.BUY, OrderType.LOC, new BigDecimal("14.25"), 60)),
                 boundary, reset);
     }
 

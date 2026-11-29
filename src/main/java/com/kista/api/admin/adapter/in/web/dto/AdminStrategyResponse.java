@@ -1,5 +1,6 @@
 package com.kista.api.admin.adapter.in.web.dto;
 
+import com.kista.shared.kernel.StrategyStatus;
 import com.kista.api.admin.domain.model.StrategyResponse;
 import io.swagger.v3.oas.annotations.media.Schema;
 
@@ -12,7 +13,7 @@ public record AdminStrategyResponse(
         @Schema(description = "전략 종류", example = "INFINITE")
         String type,
         @Schema(description = "전략 상태", example = "ACTIVE")
-        String status,
+        StrategyStatus status,
         @Schema(description = "거래 종목", example = "SOXL")
         String ticker,
         @Schema(description = "사이클 종료 후 재등록 정책", example = "NONE")
@@ -22,7 +23,7 @@ public record AdminStrategyResponse(
         return new AdminStrategyResponse(
                 strategy.id(),
                 strategy.type().name(),
-                strategy.status().name(),
+                strategy.status(),
                 strategy.ticker().name(),
                 strategy.cycleSeedType().name()
         );

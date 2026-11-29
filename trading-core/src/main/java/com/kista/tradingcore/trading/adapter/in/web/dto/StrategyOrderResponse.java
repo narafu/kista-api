@@ -1,5 +1,8 @@
 package com.kista.tradingcore.trading.adapter.in.web.dto;
 
+import com.kista.shared.kernel.OrderDirection;
+import com.kista.shared.kernel.OrderType;
+import com.kista.shared.kernel.OrderStatus;
 import com.kista.tradingcore.trading.domain.model.Order;
 import io.swagger.v3.oas.annotations.media.Schema;
 import org.jspecify.annotations.Nullable;
@@ -15,15 +18,15 @@ public record StrategyOrderResponse(
         @Schema(description = "매매일 (KST 기준)")
         LocalDate tradeDate,
         @Schema(description = "매수/매도 방향", example = "BUY")
-        String direction,
+        OrderDirection direction,
         @Schema(description = "주문 유형", example = "LOC")
-        String orderType,
+        OrderType orderType,
         @Schema(description = "주문 수량")
         BigDecimal quantity,
         @Schema(description = "주문 가격")
         BigDecimal price,
         @Schema(description = "주문 상태", example = "PLACED")
-        String status,
+        OrderStatus status,
         @Schema(description = "체결 수량 (미체결이면 null)")
         @Nullable BigDecimal filledQuantity,
         @Schema(description = "체결 가격 (미체결이면 null)")
@@ -32,8 +35,8 @@ public record StrategyOrderResponse(
     public static StrategyOrderResponse from(Order o) {
         return new StrategyOrderResponse(
                 o.id(), o.tradeDate(),
-                o.direction().name(), o.orderType().name(),
-                o.quantity(), o.price(), o.status().name(),
+                o.direction(), o.orderType(),
+                o.quantity(), o.price(), o.status(),
                 o.filledQuantity(), o.filledPrice()
         );
     }

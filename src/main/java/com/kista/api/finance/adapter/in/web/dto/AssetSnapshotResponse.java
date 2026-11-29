@@ -1,5 +1,7 @@
 package com.kista.api.finance.adapter.in.web.dto;
 
+import com.kista.api.finance.domain.model.AssetClass;
+import com.kista.api.finance.domain.model.Market;
 import org.jspecify.annotations.Nullable;
 import io.swagger.v3.oas.annotations.media.Schema;
 
@@ -31,9 +33,9 @@ public record AssetSnapshotResponse(
         @Schema(description = "기준 날짜", example = "2026-08-01")
         LocalDate entryDate,
         @Schema(description = "자산군", example = "EQUITY")
-        String assetClass,
+        AssetClass assetClass,
         @Schema(description = "시장", example = "GLOBAL")
-        String market,
+        Market market,
         @Schema(description = "운용전략", example = "VR")
         @Nullable String strategy,
         @Schema(description = "메모")

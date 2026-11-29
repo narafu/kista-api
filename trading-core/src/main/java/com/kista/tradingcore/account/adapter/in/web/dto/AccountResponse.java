@@ -21,7 +21,7 @@ public record AccountResponse(
         @Schema(description = "전체 계좌번호 (본인 계좌, 토글 표시용)", example = "74420614")
         @Nullable String accountNo,
         @Schema(description = "증권사", example = "TOSS")
-        String broker,
+        Broker broker,
         @Schema(description = "계좌 기준 통화(증권사 파생)", example = "USD")
         String currency,
         @Schema(description = "증권사 API 키 만료 시각 (토스·메리츠는 +1년·사용자 입력, 그 외 null)")
@@ -46,14 +46,13 @@ public record AccountResponse(
     // todayKst — 만료 판정 기준일(컨트롤러가 Clock으로 구한 KST 오늘)
     public static AccountResponse from(Account a, LocalDate todayKst) {
         // accountNo가 이미 전체 표시 형식 — TOSS: "131-01-001931"
-        Broker broker = a.broker();
         return new AccountResponse(
                 a.id(),
                 a.nickname(),
                 a.accountNo() != null ? AccountNumberMasker.mask(a.accountNo()) : null, // mask(null)은 "****"라 직접 분기
                 a.accountNo(),
-                broker != null ? broker.name() : null,
-                broker != null ? broker.getCurrency().name() : null,
+                a.broker(),
+                a.broker().getCurrency().name(),
                 a.apiKeyExpiresAt(),
                 ApiKeyExpiryResponse.from(ApiKeyExpiry.of(a.apiKeyExpiresAt(), todayKst))
         );

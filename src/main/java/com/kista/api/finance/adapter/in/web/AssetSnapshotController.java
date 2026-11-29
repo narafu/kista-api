@@ -200,6 +200,6 @@ public class AssetSnapshotController {
         return new AssetSnapshotResponse(
                 snapshot.id(), snapshot.groupId(), snapshot.categoryId(), rootCategoryId, category.name(),
                 snapshot.accountId(), accountName, accountInstitution, accountOwner, snapshot.entryDate(),
-                snapshot.assetClass().name(), snapshot.market().name(), snapshot.strategy(), snapshot.memo(), snapshot.amount());
+                snapshot.assetClass(), snapshot.market(), snapshot.strategy(), snapshot.memo(), snapshot.amount());
     }
 }

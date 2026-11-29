@@ -1,5 +1,6 @@
 package com.kista.api.web.dto;
 
+import com.kista.shared.kernel.ApiKeyExpirySource;
 import com.kista.shared.kernel.Broker;
 import io.swagger.v3.oas.annotations.media.Schema;
 
@@ -14,11 +15,11 @@ public record BrokerMeta(
         @Schema(description = "계좌 기준 통화", example = "USD")
         String currency,    // Currency name()
         @Schema(description = "API 키 만료일 출처 (NONE·ESTIMATED)", example = "ESTIMATED")
-        String apiKeyExpirySource, // ApiKeyExpirySource name()
+        ApiKeyExpirySource apiKeyExpirySource, // API 키 만료일 출처
         @Schema(description = "신규 계좌 등록 허용 여부 (RuntimeConfigService brokers[broker].enabled와 같은 값)")
         boolean enabled // 증권사 신규 등록 허용 여부
 ) {
     public static BrokerMeta from(Broker b, boolean enabled) {
-        return new BrokerMeta(b.name(), b.getLabel(), b.getShortLabel(), b.getCurrency().name(), b.getApiKeyExpirySource().name(), enabled);
+        return new BrokerMeta(b.name(), b.getLabel(), b.getShortLabel(), b.getCurrency().name(), b.getApiKeyExpirySource(), enabled);
     }
 }

@@ -1,5 +1,7 @@
 package com.kista.api.finance.adapter.in.web.dto;
 
+import com.kista.api.finance.domain.model.AssetClass;
+import com.kista.api.finance.domain.model.Market;
 import com.kista.api.finance.domain.model.BulkRegisterPreview;
 import org.jspecify.annotations.Nullable;
 
@@ -22,8 +24,8 @@ public record BulkRegisterPreviewResponse(
             List<PathSegment> categoryPath,
             @Nullable String memo,
             long amount,
-            @Nullable String assetClass,
-            @Nullable String market,
+            @Nullable AssetClass assetClass,
+            @Nullable Market market,
             @Nullable String strategy,
             @Nullable UUID accountId,
             @Nullable String accountName,
@@ -34,8 +36,8 @@ public record BulkRegisterPreviewResponse(
             return new Item(i.id(), i.categoryId(), i.categoryName(),
                     i.categoryPath().stream().map(s -> new PathSegment(s.id(), s.name(), s.sortOrder())).toList(),
                     i.memo(), i.amount(),
-                    i.assetClass() == null ? null : i.assetClass().name(),
-                    i.market() == null ? null : i.market().name(),
+                    i.assetClass(),
+                    i.market(),
                     i.strategy(), i.accountId(), i.accountName(), i.accountInstitution(), i.accountOwner());
         }
     }

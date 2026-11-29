@@ -1,5 +1,7 @@
 package com.kista.api.admin.domain.model;
 
+import com.kista.shared.kernel.OrderDirection;
+import com.kista.shared.kernel.OrderType;
 import com.kista.tradingcore.privacy.domain.model.PrivacyTradeBaseView;
 
 import java.math.BigDecimal;
@@ -39,8 +41,8 @@ public record PrivacyTradeBaseResponse(
 
     public record OrderLine(
             UUID id,             // 주문 명세 ID
-            String direction,    // BUY / SELL
-            String orderType,    // LOC / MOC / LIMIT
+            OrderDirection direction, // BUY / SELL
+            OrderType orderType,       // LOC / MOC / LIMIT
             BigDecimal price,    // 주문 가격
             @Nullable Integer quantity     // 주문 수량 (nullable)
     ) {}
