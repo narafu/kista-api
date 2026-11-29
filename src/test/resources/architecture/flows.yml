@@ -1299,7 +1299,7 @@ flows:
         desc: >-
           관리자가 "운영 설정" 화면을 열면 kista-ui가 /api/admin/settings를 kista-web으로 프록시한다. 응답은 캐시하지 않는다.
           가입 승인 필요 여부와 벤치마크는 kista-web DB에서, 증권사별 신규 등록 허용·전략 유형별 생성 정책은 kista-worker에서 가져와 한 묶음으로 보여준다.
-        code: [AdminSettingsController#getSettings, AdminSettingsService#getSettings, TradingPolicyHttpAdapter#load]
+        code: [AdminSettingsController#getSettings, AdminSettingsService#getSettings, TradingPolicyService#getPolicy]
         fail: kista-worker에 닿지 못하면 503으로 오류를 드러낸다. 관리자가 기본값을 실제 설정으로 오해하지 않게 하려는 것이다.
 
       - id: save-trading
@@ -1310,7 +1310,7 @@ flows:
           저장 요청 전체(승인·증권사·전략)를 한 번에 교체한다. 부분 갱신은 없다. 정책의 주인은 kista-worker라
           kista-web은 내부 HTTP(PUT /api/internal/trading/policy-settings)로 증권사 허용과 전략 유형별 생성 정책을 넘긴다.
           정책이 거절되면 가입 승인 설정은 건드리지 않는다.
-        code: [AdminSettingsService#updateSettings, TradingPolicyHttpAdapter#replace, TradingPolicyInternalController#replacePolicy]
+        code: [AdminSettingsService#updateSettings, TradingPolicyService#replacePolicy]
         fail: 정책 값이 잘못되면(전략·증권사 키 누락 등) 400으로 거절된다. kista-worker가 응답하지 않으면 503, 아직 정책 API가 없는 옛 버전이면 "배포 후 다시 시도" 안내와 함께 거절된다.
 
       - id: persist-trading
@@ -1374,7 +1374,7 @@ flows:
         desc: >-
           kista-ui에는 스케쥴러 실행 화면이 없어 운영자가 ADMIN 토큰으로 공개 도메인의 /api/admin/scheduler/** 를 직접 호출한다.
           Caddy는 이 경로 아래를 모두 kista-worker로 보내므로 개장·마감(/open·/close)도 kista-worker가 받는다.
-        code: [AdminTradingSchedulerController, AdminSchedulerController]
+        code: [AdminSchedulerController]
 
       - id: open-close-forward
         lane: worker
@@ -1383,7 +1383,7 @@ flows:
         desc: >-
           /open·/close 컨트롤러는 worker role(@ConditionalOnWorkerRole)에만 등록된다. 컨트롤러는 직접 배치를 돌리지 않고
           내부 HTTP(POST /api/internal/trading/scheduler/open|close)로 넘긴 뒤 202를 돌려준다.
-        code: [AdminTradingSchedulerController#triggerOpen, AdminTradingSchedulerController#triggerClose, TradingSchedulerCommandHttpAdapter#triggerOpen, TradingSchedulerCommandHttpAdapter#triggerClose]
+        code: [AdminSchedulerController#triggerOpen, AdminSchedulerController#triggerClose]
         fail: >-
           내부 토큰 누락·내부 호출 장애는 500으로 나온다(별도 변환 없음). 위임 대상 주소는 배포 compose가
           kista-worker에 INTERNAL_API_BASE_URL=http://localhost:8080(자기 자신)로 넣는다.
@@ -1396,7 +1396,7 @@ flows:
           kista-worker가 백그라운드 스레드에서 개장·마감 스케쥴러를 즉시 실행하고 바로 202를 돌려준다. 수동 실행은 개장·주문 시각 대기 없이 곧바로 주문을 계산·접수한다.
           마감 수동 실행은 당일 마감 접수 창(실제 마감 90분 전 ~ 10분 전)에서만 받고, 체결 리포트는 실제 장마감 후 시각까지 기다린다.
           예약 실행과 같은 분산 락 이름(trading-open·trading-close)을 쓴다.
-        code: [TradingSchedulerInternalController#triggerOpen, TradingOpenScheduler#runNow, TradingCloseScheduler#runNow, TradingExecutionFacade#placeOpenOrdersNow, TradingExecutionFacade#executeBatchNow]
+        code: [AdminSchedulerController#triggerOpen, TradingOpenScheduler#runNow, TradingCloseScheduler#runNow, TradingExecutionFacade#placeOpenOrdersNow, TradingExecutionFacade#executeBatchNow]
         state: "trading_batch_run → STARTED 이후 진행"
         fail: >-
           같은 락을 다른 실행이 쥐고 있으면(cron 배치 진행 중 등) 아무 일 없이 건너뛰고, 요청자는 202만 받는다. 마감 수동 실행이 접수 창 밖이면

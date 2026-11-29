@@ -1,14 +1,18 @@
 package com.kista.api.admin.adapter.in.telegram;
 
 import com.kista.shared.support.FixedClockTestConfig;
-import com.kista.shared.contract.stats.PortfolioCurrentResponse;
-import com.kista.shared.contract.stats.PortfolioOrderResponse;
+import com.kista.shared.kernel.OrderTiming;
+import com.kista.tradingcore.stats.application.service.PortfolioService;
+import com.kista.tradingcore.stats.domain.model.PortfolioOrder;
+import com.kista.tradingcore.stats.domain.model.PortfolioPosition;
+import com.kista.tradingcore.trading.domain.model.CyclePositionHistoryEntry;
+import com.kista.tradingcore.trading.domain.model.Order;
+import com.kista.shared.kernel.OrderStatus;
 import com.kista.shared.kernel.OrderDirection;
 import com.kista.shared.kernel.OrderType;
 import com.kista.shared.kernel.Currency;
 import com.kista.shared.kernel.StrategyTicker;
 import com.kista.shared.kernel.StrategyType;
-import com.kista.api.admin.application.port.output.PortfolioQueryPort;
 import com.kista.shared.platform.telegram.TelegramHttpClient;
 import com.kista.shared.platform.telegram.TelegramProperties;
 import com.kista.api.admin.application.service.AdminService;
@@ -36,7 +40,7 @@ import static org.mockito.Mockito.*;
 class TelegramBotServiceTest {
 
     @Mock TelegramHttpClient telegramHttpClient;
-    @Mock PortfolioQueryPort portfolioQueryPort;
+    @Mock PortfolioService portfolioService;
     @Mock UserService userService;
     @Mock AdminService adminService;
 
@@ -48,9 +52,23 @@ class TelegramBotServiceTest {
 
     @BeforeEach
     void setUp() {
-        sut = new TelegramBotService(telegramHttpClient, PROPS, portfolioQueryPort, userService, adminService, FixedClockTestConfig.FIXED);
+        sut = new TelegramBotService(telegramHttpClient, PROPS, portfolioService, userService, adminService, FixedClockTestConfig.FIXED);
         // adminChatId로 userId 조회 — status/history 명령에서만 사용, 다른 테스트에서는 미호출
         lenient().when(userService.findUserIdByTelegramChatId(String.valueOf(CHAT_ID))).thenReturn(Optional.of(USER_ID));
+    }
+
+    // 포트폴리오 현황 입력 — 표시에 쓰는 필드(전략·종목·통화·보유·평단·예수금·종가)만 채운다
+    private static PortfolioPosition position(StrategyType type, StrategyTicker ticker, Currency currency,
+                                              BigDecimal holdings, BigDecimal avgPrice, BigDecimal deposit, BigDecimal closingPrice) {
+        return new PortfolioPosition(new CyclePositionHistoryEntry(UUID.randomUUID(), UUID.randomUUID(), ticker, type,
+                deposit, closingPrice, avgPrice, holdings, null), currency);
+    }
+
+    // 거래 내역 입력 — 표시에 쓰는 필드(거래일·종목·방향·유형·수량·가격·통화)만 채운다
+    private static PortfolioOrder order(LocalDate tradeDate, StrategyTicker ticker, OrderDirection direction,
+                                        OrderType orderType, BigDecimal quantity, BigDecimal price, Currency currency) {
+        return new PortfolioOrder(new Order(null, UUID.randomUUID(), UUID.randomUUID(), tradeDate, ticker, orderType,
+                OrderTiming.AT_CLOSE, direction, quantity, price, OrderStatus.FILLED, null, null, null), currency);
     }
 
     private TelegramUpdate update(String text) {
@@ -82,10 +100,10 @@ class TelegramBotServiceTest {
 
     @Test
     void status는_전략별로_통화_표기해_출력한다() {
-        when(portfolioQueryPort.getCurrent(any())).thenReturn(List.of(
-                new PortfolioCurrentResponse(StrategyType.INFINITE, StrategyTicker.SOXL, Currency.USD,
+        when(portfolioService.getCurrent(any())).thenReturn(List.of(
+                position(StrategyType.INFINITE, StrategyTicker.SOXL, Currency.USD,
                         BigDecimal.TEN, new BigDecimal("19.5000"), new BigDecimal("1000.00"), new BigDecimal("20.00")),
-                new PortfolioCurrentResponse(StrategyType.DCA, StrategyTicker.BITO, Currency.KRW,
+                position(StrategyType.DCA, StrategyTicker.BITO, Currency.KRW,
                         new BigDecimal("0.5"), new BigDecimal("2900.00"), BigDecimal.ZERO, new BigDecimal("3000.00"))));
 
         sut.handle(update("/status"));
@@ -100,8 +118,8 @@ class TelegramBotServiceTest {
 
     @Test
     void status는_종가가_없으면_평가액_0으로_출력한다() {
-        when(portfolioQueryPort.getCurrent(any())).thenReturn(List.of(
-                new PortfolioCurrentResponse(StrategyType.VR, StrategyTicker.TQQQ, Currency.USD,
+        when(portfolioService.getCurrent(any())).thenReturn(List.of(
+                position(StrategyType.VR, StrategyTicker.TQQQ, Currency.USD,
                         BigDecimal.TEN, null, new BigDecimal("500.00"), null)));
 
         sut.handle(update("/status"));
@@ -111,7 +129,7 @@ class TelegramBotServiceTest {
 
     @Test
     void status는_빈_목록이면_데이터_없음_문구를_출력한다() {
-        when(portfolioQueryPort.getCurrent(any())).thenReturn(List.of());
+        when(portfolioService.getCurrent(any())).thenReturn(List.of());
 
         sut.handle(update("/status"));
 
@@ -120,20 +138,20 @@ class TelegramBotServiceTest {
 
     @Test
     void history_command_with_days_delegates_to_usecase() {
-        when(portfolioQueryPort.getHistory(any(), any(), any())).thenReturn(List.of());
+        when(portfolioService.getHistory(any(), any(), any())).thenReturn(List.of());
 
         sut.handle(update("/history 14"));
 
-        verify(portfolioQueryPort).getHistory(
+        verify(portfolioService).getHistory(
                 eq(USER_ID), eq(LocalDate.now(FixedClockTestConfig.FIXED).minusDays(14)), eq(LocalDate.now(FixedClockTestConfig.FIXED)));
     }
 
     @Test
     void history는_전_종목을_통화_표기해_출력한다() {
-        when(portfolioQueryPort.getHistory(any(), any(), any())).thenReturn(List.of(
-                new PortfolioOrderResponse(LocalDate.of(2026, 10, 16), StrategyTicker.TQQQ, OrderDirection.BUY,
+        when(portfolioService.getHistory(any(), any(), any())).thenReturn(List.of(
+                order(LocalDate.of(2026, 10, 16), StrategyTicker.TQQQ, OrderDirection.BUY,
                         OrderType.LOC, new BigDecimal("12"), new BigDecimal("22.5000"), Currency.USD),
-                new PortfolioOrderResponse(LocalDate.of(2026, 10, 16), StrategyTicker.BITO, OrderDirection.BUY,
+                order(LocalDate.of(2026, 10, 16), StrategyTicker.BITO, OrderDirection.BUY,
                         OrderType.MOC, new BigDecimal("0.00500000"), new BigDecimal("3000.00"), Currency.KRW)));
 
         sut.handle(update("/history 14"));

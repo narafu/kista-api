@@ -1,6 +1,6 @@
 package com.kista.api.admin.application.service;
 
-import com.kista.api.admin.application.port.output.TradingPolicyPort;
+import com.kista.tradingcore.trading.application.service.TradingPolicyService;
 import com.kista.api.admin.domain.model.RuntimeSettings;
 import com.kista.api.admin.domain.model.RuntimeSettingsBundle;
 import com.kista.shared.kernel.TradingPolicySettings;
@@ -41,7 +41,7 @@ class RuntimeSettingsApprovalConcurrencyIT {
     @Autowired UserService userService; // 실제 가입 트랜잭션
     @Autowired JdbcTemplate jdbcTemplate; // 경합 제어와 최종 상태 검증
     @Autowired PlatformTransactionManager transactionManager; // advisory lock 보유 트랜잭션
-    @MockitoBean TradingPolicyPort tradingPolicyPort; // trading-core 정책은 별도 프로세스라 대역 — 이 테스트는 root 승인 잠금만 본다
+    @MockitoBean TradingPolicyService tradingPolicyService; // trading-core 정책은 대역 — 이 테스트는 root 승인 잠금만 본다
 
     private final ExecutorService executor = Executors.newFixedThreadPool(3); // 경합 참여 스레드
     private UUID adminId; // 감사 로그 FK용 관리자
@@ -49,8 +49,8 @@ class RuntimeSettingsApprovalConcurrencyIT {
 
     @BeforeEach
     void setUp() {
-        given(tradingPolicyPort.load()).willReturn(TradingPolicySettings.defaults());
-        given(tradingPolicyPort.replace(any())).willAnswer(inv -> inv.getArgument(0));
+        given(tradingPolicyService.getPolicy()).willReturn(TradingPolicySettings.defaults());
+        given(tradingPolicyService.replacePolicy(any())).willAnswer(inv -> inv.getArgument(0));
         adminId = UUID.randomUUID();
         signupId = UUID.randomUUID();
         jdbcTemplate.update("INSERT INTO users (id, kakao_id, nickname, status, role, notification_channel, created_at, updated_at) " +

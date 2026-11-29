@@ -1,7 +1,6 @@
 package com.kista.shared.contract;
 
 import com.kista.shared.contract.privacy.FidaOrderRequest;
-import com.kista.shared.contract.stats.PortfolioCurrentResponse;
 import com.kista.shared.kernel.OrderDirection;
 import com.kista.shared.kernel.OrderType;
 import com.kista.shared.kernel.StrategyTicker;
@@ -57,15 +56,5 @@ class ContractWireFormatTest {
                 BigDecimal.TEN, BigDecimal.ONE, null, 0,
                 java.util.List.of(new FidaOrderRequest.PlannedOrder(OrderDirection.BUY, OrderType.LOC, null, BigDecimal.ONE)));
         assertThat(fida.isBuyQuantityValid()).isFalse();
-    }
-
-    @Test
-    @DisplayName("PortfolioCurrentResponse — 정수 보유수량은 \"holdings\":5로 직렬화된다")
-    void portfolio_current_holdings_serializes_as_integer() {
-        PortfolioCurrentResponse response = new PortfolioCurrentResponse(
-                com.kista.shared.kernel.StrategyType.INFINITE, StrategyTicker.SOXL, com.kista.shared.kernel.Currency.USD,
-                new BigDecimal("5"), BigDecimal.TEN, BigDecimal.ONE, BigDecimal.ONE);
-
-        assertThat(objectMapper.writeValueAsString(response)).contains("\"holdings\":5,");
     }
 }

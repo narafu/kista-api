@@ -1,15 +1,15 @@
 package com.kista.api.admin.adapter.in.telegram;
 
-import com.kista.shared.contract.stats.PortfolioCurrentResponse;
-import com.kista.shared.contract.stats.PortfolioOrderResponse;
+import com.kista.api.admin.domain.model.PortfolioCurrentResponse;
+import com.kista.api.admin.domain.model.PortfolioOrderResponse;
 import com.kista.shared.kernel.Currency;
 import com.kista.shared.kernel.Quantities;
-import com.kista.api.admin.application.port.output.PortfolioQueryPort;
 import com.kista.shared.platform.telegram.TelegramHttpClient;
 import com.kista.shared.platform.telegram.TelegramProperties;
 import com.kista.api.admin.application.service.AdminService;
 import com.kista.api.user.application.service.UserService;
 import com.kista.api.user.domain.model.User;
+import com.kista.tradingcore.stats.application.service.PortfolioService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
@@ -30,7 +30,7 @@ class TelegramBotService {
 
     private final TelegramHttpClient telegramHttpClient;
     private final TelegramProperties props;            // 관리자 봇 토큰
-    private final PortfolioQueryPort portfolioQueryPort;
+    private final PortfolioService portfolioService; // 포트폴리오 조회(읽기 전용, 직접 호출)
     private final UserService userService; // /status, /history 조회 전용
     private final AdminService adminService; // 인라인 버튼 승인/거절 + 감사 로그
     private final Clock clock; // 현재 시각 기준 — 테스트에서 Clock.fixed 주입
@@ -127,7 +127,8 @@ class TelegramBotService {
         // adminChatId로 사용자 UUID 조회 — 미설정이면 데이터 없음 메시지
         return userService.findUserIdByTelegramChatId(adminChatId())
                 .map(userId -> {
-                    List<PortfolioCurrentResponse> list = portfolioQueryPort.getCurrent(userId);
+                    List<PortfolioCurrentResponse> list = portfolioService.getCurrent(userId).stream()
+                            .map(PortfolioCurrentResponse::from).toList();
                     if (list.isEmpty()) return "포트폴리오 데이터가 없습니다.";
                     // 전략마다 블록 하나 — 블록 사이 빈 줄
                     return list.stream().map(this::statusBlock).collect(Collectors.joining("\n\n"));
@@ -153,7 +154,8 @@ class TelegramBotService {
         // adminChatId로 사용자 UUID 조회 — 미설정이면 데이터 없음 메시지
         return userService.findUserIdByTelegramChatId(adminChatId())
                 .map(userId -> {
-                    List<PortfolioOrderResponse> list = portfolioQueryPort.getHistory(userId, from, to);
+                    List<PortfolioOrderResponse> list = portfolioService.getHistory(userId, from, to).stream()
+                            .map(PortfolioOrderResponse::from).toList();
                     if (list.isEmpty()) return "최근 " + days + "일 거래 내역이 없습니다.";
                     StringBuilder sb = new StringBuilder("<b>최근 " + days + "일 거래 내역</b>\n");
                     list.forEach(h -> sb.append("%s %s %s %s %s @ %s%n".formatted(

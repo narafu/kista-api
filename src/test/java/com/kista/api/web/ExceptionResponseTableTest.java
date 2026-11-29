@@ -1,6 +1,5 @@
 package com.kista.api.web;
 
-import com.kista.api.admin.domain.model.TradingPolicyUnavailableException;
 import com.kista.api.finance.domain.model.FinanceAccount;
 import com.kista.api.finance.domain.model.FinanceBudget;
 import com.kista.api.finance.domain.model.FinanceCategory;
@@ -70,8 +69,6 @@ class ExceptionResponseTableTest {
 
     static final List<Row> ROWS = List.of(
             new Row("InvalidRefreshToken", () -> new InvalidRefreshTokenException("토큰이 만료되었습니다."), 401, "Unauthorized", null, "토큰이 만료되었습니다.", false),
-            new Row("TradingPolicyUnavailable", () -> new TradingPolicyUnavailableException(new RuntimeException("x")), 503, "Trading Core Unavailable",
-                    "TRADING_CORE_UNAVAILABLE", new TradingPolicyUnavailableException(new RuntimeException("x")).getMessage(), false),
             new Row("CandleUnavailable", () -> new CandleUnavailableException("캔들을 불러오지 못했습니다."), 503, "Broker API Error", "BROKER_UNAVAILABLE",
                     "캔들을 불러오지 못했습니다.", false),
             // 사용자·가계부 409

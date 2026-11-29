@@ -10,7 +10,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 // root 소유 런타임 설정(가입 승인·벤치마크)의 트랜잭션 경계 — 승인 판정(ApprovalPolicyPort)과 관리자 변경이 같은 행 잠금을 공유한다.
-// 증권사 등록 허용·전략 생성 정책은 trading-core 소유라 여기 없다(AdminSettingsService가 TradingPolicyPort로 위임).
+// 증권사 등록 허용·전략 생성 정책은 trading-core 소유라 여기 없다(AdminSettingsService가 TradingPolicyService로 위임).
 @Service
 @RequiredArgsConstructor
 @Transactional

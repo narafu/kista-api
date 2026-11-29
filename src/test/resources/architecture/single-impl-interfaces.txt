@@ -3,10 +3,7 @@
 # 가드: HexagonalArchitectureTest.interfaces_must_earn_their_keep
 com.kista.api.admin.application.port.output.AppErrorLogPort
 com.kista.api.admin.application.port.output.AuditLogPort
-com.kista.api.admin.application.port.output.PortfolioQueryPort
 com.kista.api.admin.application.port.output.RuntimeSettingsPort
-com.kista.api.admin.application.port.output.TradingPolicyPort
-com.kista.api.admin.application.port.output.TradingSchedulerCommandPort
 com.kista.api.benchmark.application.port.output.HousingBenchmarkFeedPort
 com.kista.api.benchmark.application.port.output.HousingBenchmarkPricePort
 com.kista.api.benchmark.application.port.output.HousingPriceIndexPort

@@ -1,7 +1,7 @@
 package com.kista.api.admin.application.service;
 
 import com.kista.api.admin.application.port.output.AuditLogPort;
-import com.kista.api.admin.application.port.output.TradingPolicyPort;
+import com.kista.tradingcore.trading.application.service.TradingPolicyService;
 import com.kista.api.admin.domain.model.RuntimeSettings;
 import com.kista.api.admin.domain.model.RuntimeSettingsBundle;
 import com.kista.shared.kernel.Broker;
@@ -35,7 +35,7 @@ import static org.mockito.Mockito.when;
 @ExtendWith(MockitoExtension.class)
 class AdminSettingsServiceTest {
 
-    @Mock TradingPolicyPort tradingPolicyPort; // trading-core 정책 위임 대역
+    @Mock TradingPolicyService tradingPolicyService; // trading-core 정책 위임 대역
     @Mock AuditLogPort auditLogPort; // 감사 로그 대역
     private final RuntimeSettingsService runtimeSettingsService = mock(RuntimeSettingsService.class); // root 설정 트랜잭션 경계 대역
 
@@ -43,7 +43,7 @@ class AdminSettingsServiceTest {
 
     @BeforeEach
     void setUp() {
-        service = new AdminSettingsService(runtimeSettingsService, tradingPolicyPort, auditLogPort);
+        service = new AdminSettingsService(runtimeSettingsService, tradingPolicyService, auditLogPort);
     }
 
     @Test
@@ -51,7 +51,7 @@ class AdminSettingsServiceTest {
         RuntimeSettings runtime = new RuntimeSettings(false, null);
         TradingPolicySettings policy = withBroker(Broker.TOSS, false);
         when(runtimeSettingsService.load()).thenReturn(runtime);
-        when(tradingPolicyPort.load()).thenReturn(policy);
+        when(tradingPolicyService.getPolicy()).thenReturn(policy);
 
         RuntimeSettingsBundle bundle = service.getSettings();
 
@@ -66,8 +66,8 @@ class AdminSettingsServiceTest {
         RuntimeSettings requestedRuntime = new RuntimeSettings(false, previousRuntime.benchmarks());
         TradingPolicySettings previousPolicy = TradingPolicySettings.defaults();
         TradingPolicySettings requestedPolicy = withBroker(Broker.TOSS, false);
-        when(tradingPolicyPort.load()).thenReturn(previousPolicy);
-        when(tradingPolicyPort.replace(requestedPolicy)).thenReturn(requestedPolicy);
+        when(tradingPolicyService.getPolicy()).thenReturn(previousPolicy);
+        when(tradingPolicyService.replacePolicy(requestedPolicy)).thenReturn(requestedPolicy);
         when(runtimeSettingsService.update(requestedRuntime, true))
                 .thenReturn(new RuntimeSettingsService.Updated(previousRuntime, requestedRuntime));
 
@@ -77,8 +77,8 @@ class AdminSettingsServiceTest {
         assertThat(saved.runtime()).isEqualTo(requestedRuntime);
         assertThat(saved.tradingPolicy()).isEqualTo(requestedPolicy);
         // 정책 소유자(trading-core) 반영이 root 저장보다 먼저 — 거절되면 root를 건드리지 않기 위한 순서
-        InOrder order = inOrder(tradingPolicyPort, runtimeSettingsService);
-        order.verify(tradingPolicyPort).replace(requestedPolicy);
+        InOrder order = inOrder(tradingPolicyService, runtimeSettingsService);
+        order.verify(tradingPolicyService).replacePolicy(requestedPolicy);
         order.verify(runtimeSettingsService).update(requestedRuntime, true);
         @SuppressWarnings("unchecked")
         ArgumentCaptor<Map<String, Object>> payload = ArgumentCaptor.forClass(Map.class);
@@ -92,8 +92,8 @@ class AdminSettingsServiceTest {
     void updateSettings_whenTradingPolicyRejected_leavesRootSettingsUntouched() {
         UUID adminId = UUID.randomUUID();
         RuntimeSettingsBundle requested = RuntimeSettingsBundle.defaults();
-        when(tradingPolicyPort.load()).thenReturn(TradingPolicySettings.defaults());
-        when(tradingPolicyPort.replace(any())).thenThrow(new IllegalArgumentException("정책 거절"));
+        when(tradingPolicyService.getPolicy()).thenReturn(TradingPolicySettings.defaults());
+        when(tradingPolicyService.replacePolicy(any())).thenThrow(new IllegalArgumentException("정책 거절"));
 
         assertThatThrownBy(() -> service.updateSettings(adminId, requested, true))
                 .isInstanceOf(IllegalArgumentException.class);

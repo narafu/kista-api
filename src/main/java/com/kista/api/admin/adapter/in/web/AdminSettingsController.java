@@ -4,6 +4,7 @@ import com.kista.api.admin.adapter.in.web.dto.AdminSettingsRequest;
 import com.kista.api.admin.adapter.in.web.dto.RuntimeSettingsResponse;
 import com.kista.api.admin.application.service.AdminSettingsService;
 import com.kista.api.admin.domain.model.RuntimeSettingsBundle;
+import com.kista.shared.platform.role.EngineEndpoint;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
@@ -22,6 +23,7 @@ import java.util.UUID;
 @Tag(name = "Admin", description = "관리자 API")
 @RestController
 @RequestMapping("/api/admin/settings")
+@EngineEndpoint // PUT이 trading 정책 쓰기에 닿는다 — worker
 @RequiredArgsConstructor
 public class AdminSettingsController {
 

@@ -8,6 +8,7 @@ import com.kista.tradingcore.stats.domain.model.PortfolioPosition;
 import com.kista.tradingcore.trading.application.port.output.CyclePositionPort;
 import com.kista.tradingcore.trading.application.port.output.OrderPort;
 import lombok.RequiredArgsConstructor;
+import org.springframework.modulith.NamedInterface;
 import org.springframework.stereotype.Service;
 
 import java.time.LocalDate;
@@ -17,6 +18,7 @@ import java.util.UUID;
 import java.util.stream.Collectors;
 
 @Service
+@NamedInterface("api") // root admin 텔레그램 봇(/status·/history)이 직접 주입한다
 @RequiredArgsConstructor
 public class PortfolioService {
 

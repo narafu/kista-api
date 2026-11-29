@@ -1,9 +1,8 @@
 package com.kista.api.admin.application.service;
 
-import com.kista.api.admin.application.port.output.TradingPolicyPort;
+import com.kista.tradingcore.trading.application.service.TradingPolicyService;
 import com.kista.api.admin.domain.model.RuntimeSettings;
 import com.kista.api.admin.domain.model.RuntimeSettingsBundle;
-import com.kista.api.admin.domain.model.TradingPolicyUnavailableException;
 import com.kista.shared.kernel.Broker;
 import com.kista.shared.kernel.BrokerSettings;
 import com.kista.shared.kernel.TradingPolicySettings;
@@ -23,14 +22,14 @@ import static org.mockito.Mockito.when;
 @ExtendWith(MockitoExtension.class)
 class RuntimeConfigServiceTest {
 
-    @Mock TradingPolicyPort tradingPolicyPort; // trading-core 정책 위임 대역
+    @Mock TradingPolicyService tradingPolicyService; // trading-core 정책 위임 대역
     private final RuntimeSettingsService runtimeSettingsService = mock(RuntimeSettingsService.class); // root 설정 대역
 
     private RuntimeConfigService service; // 테스트 대상
 
     @BeforeEach
     void setUp() {
-        service = new RuntimeConfigService(runtimeSettingsService, tradingPolicyPort);
+        service = new RuntimeConfigService(runtimeSettingsService, tradingPolicyService);
         when(runtimeSettingsService.load()).thenReturn(new RuntimeSettings(false, null));
     }
 
@@ -39,22 +38,11 @@ class RuntimeConfigServiceTest {
         Map<Broker, BrokerSettings> brokers = new EnumMap<>(TradingPolicySettings.defaults().brokers());
         brokers.put(Broker.TOSS, new BrokerSettings(false));
         TradingPolicySettings policy = new TradingPolicySettings(brokers, TradingPolicySettings.defaults().strategies());
-        when(tradingPolicyPort.load()).thenReturn(policy);
+        when(tradingPolicyService.getPolicy()).thenReturn(policy);
 
         RuntimeSettingsBundle bundle = service.getSettings();
 
         assertThat(bundle.runtime().approvalRequired()).isFalse();
         assertThat(bundle.tradingPolicy()).isEqualTo(policy);
-    }
-
-    // trading-core 장애(연결 거부·타임아웃·5xx)는 공개 엔드포인트를 500으로 무너뜨리지 않고 기본 정책으로 강등한다
-    @Test
-    void getSettings_whenTradingCoreUnreachable_fallsBackToDefaultPolicy() {
-        when(tradingPolicyPort.load()).thenThrow(new TradingPolicyUnavailableException(new RuntimeException("Connection refused")));
-
-        RuntimeSettingsBundle bundle = service.getSettings();
-
-        assertThat(bundle.runtime().approvalRequired()).isFalse();
-        assertThat(bundle.tradingPolicy()).isEqualTo(TradingPolicySettings.defaults());
     }
 }

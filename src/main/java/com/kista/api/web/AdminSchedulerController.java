@@ -3,6 +3,8 @@ package com.kista.api.web;
 import com.kista.api.benchmark.adapter.in.schedule.KbLandHousingBenchmarkScheduler;
 import com.kista.api.benchmark.adapter.in.schedule.KbLandPriceIndexScheduler;
 import com.kista.api.benchmark.adapter.in.schedule.MarketIndexPriceSyncScheduler;
+import com.kista.tradingcore.trading.adapter.in.schedule.TradingCloseScheduler;
+import com.kista.tradingcore.trading.adapter.in.schedule.TradingOpenScheduler;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import lombok.RequiredArgsConstructor;
@@ -14,11 +16,8 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
-// 2-role 배포에서 kista-scheduler에만 유효 — kista-api role(kista.role=web)에서는
-// 참조하는 3개 벤치마크 스케쥴러 빈과 동일 게이트로 이 컨트롤러 빈 자체가 등록되지 않는다(오라우팅 시 404).
-// trading 개장/마감 트리거는 admin.adapter.in.web.AdminTradingSchedulerController(내부 API 호출)로 분리됨 —
-// 같은 "/api/admin/scheduler" prefix를 공유하지만 하위 경로가 겹치지 않아 라우팅 충돌 없이 공존한다
-// (이 컨트롤러: /kbland-*, /market-index-prices, 신규 컨트롤러: /open, /close)
+// worker role에만 등록 — kista.role=web에서는 참조하는 스케쥴러 빈과 동일 게이트로 이 컨트롤러 빈 자체가 등록되지 않는다(오라우팅 시 404).
+// 벤치마크 3종과 trading 개장/마감(/open, /close)의 수동 트리거를 한 곳에 둔다 — trading 스케쥴러는 같은 프로세스 빈을 직접 호출한다.
 @Slf4j
 @RestController
 @RequestMapping("/api/admin/scheduler")
@@ -31,6 +30,8 @@ public class AdminSchedulerController {
     private final KbLandHousingBenchmarkScheduler kbLandScheduler;
     private final KbLandPriceIndexScheduler kbLandPriceIndexScheduler;
     private final MarketIndexPriceSyncScheduler marketIndexPriceSyncScheduler; // ETF 지수 종가 동기화
+    private final TradingOpenScheduler openScheduler; // 개장 매매 수동 실행
+    private final TradingCloseScheduler closeScheduler; // 마감 매매 수동 실행
 
     private interface InterruptibleAction {
         void run() throws InterruptedException;
@@ -80,5 +81,21 @@ public class AdminSchedulerController {
     @ResponseStatus(HttpStatus.ACCEPTED)
     public void triggerMarketIndexPriceSync() {
         triggerAsync("벤치마크 ETF 지수 종가 동기화 스케쥴러", marketIndexPriceSyncScheduler::runNow);
+    }
+
+    // 개장 스케쥴러 수동 트리거 — 202 반환 후 백그라운드 실행
+    @Operation(summary = "개장 스케쥴러 수동 트리거")
+    @PostMapping("/open")
+    @ResponseStatus(HttpStatus.ACCEPTED)
+    public void triggerOpen() {
+        triggerAsync("개장 스케쥴러", openScheduler::runNow);
+    }
+
+    // 마감은 접수 창 밖이면 실행 단계에서 조용히 거부하고 관리자 알림만 보낸다(개장 runNow는 창 판정 없음) — 응답은 항상 202(CQ-60 현행 유지)
+    @Operation(summary = "마감 스케쥴러 수동 트리거")
+    @PostMapping("/close")
+    @ResponseStatus(HttpStatus.ACCEPTED)
+    public void triggerClose() {
+        triggerAsync("마감 스케쥴러", closeScheduler::runNow);
     }
 }

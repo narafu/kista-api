@@ -76,7 +76,7 @@ class InternalApiContractTest {
             }
         }
         // 컨트롤러가 하나도 안 잡히면 규칙이 공허하게 통과한다 — trading-core는 root testImplementation으로 클래스패스에 있다
-        assertThat(handlerCount).as("검사 대상 내부 API 핸들러 수").isGreaterThan(7);
+        assertThat(handlerCount).as("검사 대상 내부 API 핸들러 수").isGreaterThan(1);
         assertThat(violations).as("contract 밖 타입을 wire에 노출한 핸들러").isEmpty();
     }
 

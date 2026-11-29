@@ -1,6 +1,6 @@
 package com.kista.api.web;
 
-import com.kista.api.admin.application.port.output.TradingPolicyPort;
+import com.kista.tradingcore.trading.application.service.TradingPolicyService;
 import com.kista.shared.platform.internalapi.InternalApiProperties;
 import com.kista.tradingcore.marketcalendar.application.port.output.MarketCalendarRefreshPort;
 import com.kista.tradingcore.trading.application.port.output.TradingErrorReportPort;
@@ -44,11 +44,11 @@ class RoleRoutingGuardTest {
         @Autowired MockMvc mockMvc;
         @MockitoBean MarketCalendarRefreshPort marketCalendarRefreshPort;
         @MockitoBean TradingErrorReportPort tradingErrorReportPort;
-        @MockitoBean TradingPolicyPort tradingPolicyPort; // /api/meta 런타임 값 — 로컬 8080에 떠 있는 앱으로 새지 않게
+        @MockitoBean TradingPolicyService tradingPolicyService; // /api/meta 런타임 값 — 로컬 8080에 떠 있는 앱으로 새지 않게
 
         @BeforeEach
         void stubPolicy() {
-            given(tradingPolicyPort.load()).willReturn(TradingPolicySettings.defaults()); // 기본 정책으로 고정
+            given(tradingPolicyService.getPolicy()).willReturn(TradingPolicySettings.defaults()); // 기본 정책으로 고정
         }
 
         ResultActions call(String uri) throws Exception {
