@@ -4,6 +4,7 @@ import com.kista.api.market.adapter.in.web.dto.MarketSessionResponse;
 import com.kista.api.market.adapter.in.web.dto.TossCandleResponse;
 import com.kista.api.market.application.port.output.MarketCalendarQueryPort;
 import com.kista.api.market.application.service.MarketHolidayService;
+import com.kista.shared.platform.page.Items;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
@@ -31,16 +32,16 @@ public class MarketHolidayController {
     private final MarketHolidayService marketHolidayService;
     private final MarketCalendarQueryPort marketCalendarQueryPort;
 
-    @Operation(summary = "월별 미국 시장 휴장일 조회")
+    @Operation(summary = "월별 미국 시장 휴장일 조회", description = "[전량형: 월 단위 휴장일]")
     @ApiResponse(responseCode = "200", description = "조회 성공")
     @GetMapping("/holidays")
-    public ResponseEntity<List<String>> getHolidays(
+    public ResponseEntity<Items<String>> getHolidays(
             @Parameter(description = "연도", example = "2026") @RequestParam int year,
             @Parameter(description = "월 (1-12)", example = "6") @RequestParam int month) {
         // LocalDate → ISO 문자열 변환으로 직렬화 방식 명시
         List<String> holidays = marketHolidayService.getMonthlyHolidays(year, month)
                 .stream().map(Object::toString).toList();
-        return ResponseEntity.ok().cacheControl(HOLIDAYS_CACHE).body(holidays);
+        return ResponseEntity.ok().cacheControl(HOLIDAYS_CACHE).body(Items.of(holidays));
     }
 
     // 현재 KST 거래일·휴장 여부 조회 — UI 휴장일 안내 판단에 사용
@@ -60,18 +61,18 @@ public class MarketHolidayController {
     }
 
     @Operation(summary = "종목 일봉 캔들 조회 (계좌 무관 공용 시세)",
-            description = "from·to를 함께 주면 기간(양끝 포함, 최대 5년) 조회 — 200개 한도 없음. 없으면 최신 count개(최대 600)")
+            description = "[전량형: count ≤ 600 또는 기간 ≤ 5년] from·to를 함께 주면 기간(양끝 포함, 최대 5년) 조회 — 200개 한도 없음. 없으면 최신 count개(최대 600)")
     @ApiResponse(responseCode = "200", description = "조회 성공")
     @GetMapping("/candles")
-    public List<TossCandleResponse> getCandles(
+    public Items<TossCandleResponse> getCandles(
             @Parameter(description = "종목코드", example = "QQQ") @RequestParam String ticker,
             @Parameter(description = "캔들 개수 (최대 600, 초과 시 600으로 잘림, from/to 지정 시 무시)", example = "200") @RequestParam(defaultValue = "200") int count,
             @Parameter(description = "시작일 (to와 함께 지정)", example = "2025-01-01") @RequestParam(required = false) LocalDate from,
             @Parameter(description = "종료일 (from과 함께 지정)", example = "2026-10-14") @RequestParam(required = false) LocalDate to) {
         if ((from == null) != (to == null)) throw new IllegalArgumentException("from과 to는 함께 지정해야 합니다.");
-        return TossCandleResponse.fromList(from != null
+        return Items.of(TossCandleResponse.fromList(from != null
                 ? marketHolidayService.getDailyCandles(ticker, from, to)
-                : marketHolidayService.getDailyCandles(ticker, count));
+                : marketHolidayService.getDailyCandles(ticker, count)));
     }
 
 }

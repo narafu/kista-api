@@ -1,6 +1,8 @@
 package com.kista.tradingcore.trading.adapter.out.persistence;
 
 import com.kista.tradingcore.support.TradingFixtures;
+import com.kista.shared.platform.page.CursorPage;
+import com.kista.tradingcore.trading.domain.model.CycleHistoryQuery;
 import com.kista.tradingcore.trading.domain.model.CyclePosition;
 import com.kista.tradingcore.trading.domain.model.CyclePositionHistoryEntry;
 import com.kista.tradingcore.trading.domain.model.CyclePositionInfiniteDetail;
@@ -161,12 +163,12 @@ class CyclePositionPersistenceAdapterTest extends DataJpaTestBase {
         assertThat(fractional.id()).isNotNull();
         // 이력 entry(계좌 커서 경로): holdings 정규화(5.00000000이 아니라 5) + 전략 ticker·type 채움
         assertThat(cyclePositionAdapter.findByAccountIdWithCursor(accountId,
-                Instant.EPOCH, Instant.now().plusSeconds(60), 10))
+                new CycleHistoryQuery(Instant.EPOCH, Instant.now().plusSeconds(60), null, null, 10)))
                 .isNotEmpty()
                 .extracting(CyclePositionHistoryEntry::holdings)
                 .contains(new BigDecimal("5"));
         assertThat(cyclePositionAdapter.findByAccountIdWithCursor(accountId,
-                Instant.EPOCH, Instant.now().plusSeconds(60), 10))
+                new CycleHistoryQuery(Instant.EPOCH, Instant.now().plusSeconds(60), null, null, 10)))
                 .allSatisfy(e -> {
                     assertThat(e.ticker()).isEqualTo(StrategyTicker.SOXL);
                     assertThat(e.strategyType()).isEqualTo(StrategyType.INFINITE);
@@ -621,5 +623,64 @@ class CyclePositionPersistenceAdapterTest extends DataJpaTestBase {
         insertChain(accountId, "VR", "TQQQ", false); // 스냅샷 없음
 
         assertThat(cyclePositionAdapter.findLatestPerStrategyByUser(userId)).isEmpty();
+    }
+
+    // keyset 페이지를 끝까지 따라가며 id를 모은다 — 중복·누락 판정용
+    private List<UUID> pageAll(java.util.function.Function<CycleHistoryQuery, List<CyclePositionHistoryEntry>> fetch,
+                               Instant from, Instant toExclusive, int size) {
+        List<UUID> ids = new ArrayList<>();
+        String cursor = null;
+        CursorPage<CyclePositionHistoryEntry> page;
+        do {
+            page = CursorPage.of(fetch.apply(CycleHistoryQuery.of(from, toExclusive, cursor, size + 1)), size,
+                    CycleHistoryQuery::cursorOf);
+            page.items().forEach(e -> ids.add(e.id()));
+            cursor = page.nextCursor();
+        } while (page.hasMore());
+        return ids;
+    }
+
+    // 같은 created_at 행이 여러 개여도 중복·누락 없이 (created_at DESC, id DESC)로 돌고, 상한(to)이 모든 페이지에 적용된다
+    @Test
+    void 이력_keyset은_같은_created_at이어도_중복_누락_없이_전략_계좌_모두_페이지를_돈다() {
+        Instant base = Instant.now().truncatedTo(ChronoUnit.MILLIS).minus(2, ChronoUnit.HOURS);
+        UUID cycleId = insertChain(accountId, "INFINITE", "SOXL", false);
+        UUID strategyId = jdbcTemplate.queryForObject("SELECT strategy_id FROM strategy_cycle WHERE id = ?", UUID.class, cycleId);
+        List<UUID> expected = new ArrayList<>();
+        for (int i = 0; i < 4; i++) expected.add(insertPosition(cycleId, BigDecimal.TEN, base, false)); // 동일 created_at
+        expected.add(insertPosition(cycleId, BigDecimal.TEN, base.minusSeconds(60), false)); // 더 이른 행
+        UUID late = insertPosition(cycleId, BigDecimal.TEN, base.plusSeconds(3600), false); // 상한 밖
+        UUID deleted = insertPosition(cycleId, BigDecimal.TEN, base, true); // 소프트 삭제
+        // 다른 계좌 행은 섞이지 않는다
+        UUID otherAccount = UUID.randomUUID();
+        jdbcTemplate.update(
+                "INSERT INTO accounts (id, user_id, nickname, broker, account_no, broker_account_code, app_key, secret_key, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, now(), now())",
+                otherAccount, UUID.randomUUID(), "다른계좌", "TOSS", "74420615", "01", "key", "secret");
+        UUID otherPos = insertPosition(insertChain(otherAccount, "INFINITE", "SOXL", false), BigDecimal.TEN, base, false);
+        // created_at DESC 다음 id DESC — UUID는 문자열(바이트 순)로 비교해 Postgres 순서와 맞춘다
+        Map<UUID, Instant> createdAt = Map.of(expected.get(4), base.minusSeconds(60));
+        expected.sort(java.util.Comparator
+                .comparing((UUID id) -> createdAt.getOrDefault(id, base)).reversed()
+                .thenComparing(java.util.Comparator.comparing(UUID::toString).reversed()));
+        Instant toExclusive = base.plusSeconds(60);
+
+        for (int size : new int[]{1, 2, 3, 10}) {
+            assertThat(pageAll(q -> cyclePositionAdapter.findByStrategyIdWithCursor(strategyId, q), Instant.EPOCH, toExclusive, size))
+                    .as("전략 size=%d", size).containsExactlyElementsOf(expected);
+            assertThat(pageAll(q -> cyclePositionAdapter.findByAccountIdWithCursor(accountId, q), Instant.EPOCH, toExclusive, size))
+                    .as("계좌 size=%d", size).containsExactlyElementsOf(expected)
+                    .doesNotContain(late, deleted, otherPos);
+        }
+    }
+
+    @Test
+    void 이력_keyset은_from_하한도_지킨다() {
+        Instant base = Instant.now().truncatedTo(ChronoUnit.MILLIS).minus(2, ChronoUnit.HOURS);
+        UUID cycleId = insertChain(accountId, "INFINITE", "SOXL", false);
+        insertPosition(cycleId, BigDecimal.TEN, base.minusSeconds(60), false); // from 미만
+        UUID inRange = insertPosition(cycleId, BigDecimal.TEN, base, false);
+
+        assertThat(pageAll(q -> cyclePositionAdapter.findByAccountIdWithCursor(accountId, q), base, base.plusSeconds(60), 1))
+                .containsExactly(inRange);
     }
 }

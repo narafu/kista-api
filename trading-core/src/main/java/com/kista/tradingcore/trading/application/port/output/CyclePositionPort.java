@@ -1,6 +1,7 @@
 package com.kista.tradingcore.trading.application.port.output;
 
 import com.kista.tradingcore.matching.domain.model.AccountBalance;
+import com.kista.tradingcore.trading.domain.model.CycleHistoryQuery;
 import com.kista.tradingcore.trading.domain.model.CyclePosition;
 import com.kista.tradingcore.trading.domain.model.CyclePositionHistoryEntry;
 
@@ -56,10 +57,10 @@ public interface CyclePositionPort {
     // 개별 전략 스코프 월별 수익률 계산용 — created_at 오름차순
     List<CyclePosition> findByStrategyAndRange(UUID strategyId, Instant from, Instant to);
 
-    // 커서 기반 페이지 조회 — limit건 반환 (hasMore 판단용으로 limit+1 전달 권장)
-    List<CyclePositionHistoryEntry> findByAccountIdWithCursor(UUID accountId, Instant from, Instant cursor, int limit);
+    // keyset 페이지 조회 (created_at DESC, id DESC) — query.limit건 반환 (hasMore 판단용으로 size+1 전달)
+    List<CyclePositionHistoryEntry> findByAccountIdWithCursor(UUID accountId, CycleHistoryQuery query);
 
-    List<CyclePositionHistoryEntry> findByStrategyIdWithCursor(UUID strategyId, Instant from, Instant cursor, int limit);
+    List<CyclePositionHistoryEntry> findByStrategyIdWithCursor(UUID strategyId, CycleHistoryQuery query);
 
     // 특정 포지션 행의 잔고(보유·평단·예수금) in-place 갱신 — 투자금 추가용(행·detail 유지)
     void updateBalance(UUID cyclePositionId, AccountBalance balance);

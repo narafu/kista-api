@@ -100,36 +100,44 @@ interface CyclePositionJpaRepository extends JpaRepository<CyclePositionEntity, 
     List<CyclePositionEntity> findByCycleIdsAndRange(
             @Param("cycleIds") Set<UUID> cycleIds, @Param("from") Instant from, @Param("to") Instant to);
 
-    // 계좌 기준 커서 페이지네이션 (native — strategy_cycle → strategy → accounts JOIN)
+    // 계좌 기준 keyset 페이지네이션 (native — strategy_cycle → strategy → accounts JOIN) — 상한(to)은 매 페이지, keyset은 커서가 있을 때만
     @Query(value = """
             SELECT cp.* FROM trading.cycle_position cp
             JOIN trading.strategy_cycle sc ON cp.strategy_cycle_id = sc.id
             JOIN trading.strategy s ON sc.strategy_id = s.id
             JOIN trading.accounts a ON s.account_id = a.id
             WHERE s.account_id = :accountId
-              AND cp.created_at >= :from AND cp.created_at < :cursor
+              AND cp.created_at >= :from AND cp.created_at < :toExclusive
+              AND (CAST(:afterCreatedAt AS timestamptz) IS NULL
+                   OR (cp.created_at, cp.id) < (CAST(:afterCreatedAt AS timestamptz), CAST(:afterId AS uuid)))
               AND cp.deleted_at IS NULL AND sc.deleted_at IS NULL AND s.deleted_at IS NULL AND a.deleted_at IS NULL
-            ORDER BY cp.created_at DESC
+            ORDER BY cp.created_at DESC, cp.id DESC
             """, nativeQuery = true)
     List<CyclePositionEntity> findByAccountIdWithCursor(
             @Param("accountId") UUID accountId,
             @Param("from") Instant from,
-            @Param("cursor") Instant cursor,
+            @Param("toExclusive") Instant toExclusive,
+            @Param("afterCreatedAt") Instant afterCreatedAt,
+            @Param("afterId") UUID afterId,
             Pageable pageable);
 
-    // 전략 기준 커서 페이지네이션 (native)
+    // 전략 기준 keyset 페이지네이션 (native) — 상한(to)은 매 페이지, keyset은 커서가 있을 때만
     @Query(value = """
             SELECT cp.* FROM trading.cycle_position cp
             JOIN trading.strategy_cycle sc ON cp.strategy_cycle_id = sc.id
             WHERE sc.strategy_id = :strategyId
-              AND cp.created_at >= :from AND cp.created_at < :cursor
+              AND cp.created_at >= :from AND cp.created_at < :toExclusive
+              AND (CAST(:afterCreatedAt AS timestamptz) IS NULL
+                   OR (cp.created_at, cp.id) < (CAST(:afterCreatedAt AS timestamptz), CAST(:afterId AS uuid)))
               AND cp.deleted_at IS NULL AND sc.deleted_at IS NULL
-            ORDER BY cp.created_at DESC
+            ORDER BY cp.created_at DESC, cp.id DESC
             """, nativeQuery = true)
     List<CyclePositionEntity> findByStrategyIdWithCursor(
             @Param("strategyId") UUID strategyId,
             @Param("from") Instant from,
-            @Param("cursor") Instant cursor,
+            @Param("toExclusive") Instant toExclusive,
+            @Param("afterCreatedAt") Instant afterCreatedAt,
+            @Param("afterId") UUID afterId,
             Pageable pageable);
 
     @Modifying

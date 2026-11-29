@@ -18,6 +18,10 @@ import com.kista.tradingcore.trading.domain.model.CycleCapitalEvent;
 import org.junit.jupiter.api.BeforeEach;
 import com.kista.tradingcore.trading.application.event.TradingReportReadyEvent;
 import org.junit.jupiter.api.Test;
+import com.kista.shared.platform.page.CursorPage;
+import com.kista.shared.platform.page.KeysetCursor;
+import com.kista.shared.platform.page.PageQuery;
+import com.kista.tradingcore.trading.domain.model.StrategyCyclePageQuery;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
@@ -81,6 +85,14 @@ class TradingStatsServiceTest {
     private void stubUserWithStrategy() {
         when(accountPort.findByUserId(USER_ID)).thenReturn(List.of(testAccount()));
         when(strategyPort.findByAccountIds(List.of(ACCOUNT_ID))).thenReturn(Map.of(ACCOUNT_ID, List.of(STRATEGY)));
+    }
+
+    // 사이클 성과 목록 첫 페이지 — 포트가 돌려줄 사이클(정렬 완료)과 그 전략을 stub하고 조회한다
+    private CursorPage<CyclePerformance> perfPage(List<StrategyCycle> cycles, Strategy... strategies) {
+        when(strategyCyclePort.findPageByUser(any())).thenReturn(cycles);
+        when(strategyPort.findAllByIds(any())).thenReturn(
+                java.util.Arrays.stream(strategies).collect(java.util.stream.Collectors.toMap(Strategy::id, st -> st)));
+        return statsService.getCyclePerformances(USER_ID, null, null, null, null, PageQuery.of(null, 10));
     }
 
     private static StrategyCycle closedCycle(String start, String end, String startDate, String endDate) {
@@ -172,12 +184,8 @@ class TradingStatsServiceTest {
         // 시작 금액(매매 계약)과 개장 평가를 다르게 둬 원금이 개장 평가에서 나오는지 가른다
         StrategyCycle cycle = cycleWithOpen(vrStrategyId, "1700.00", "1600.00", "1800.00");
         when(accountPort.findByUserId(USER_ID)).thenReturn(List.of(testAccount()));
-        when(strategyPort.findByAccountIds(List.of(ACCOUNT_ID))).thenReturn(Map.of(ACCOUNT_ID, List.of(vrStrategy)));
-        when(strategyCyclePort.findByStrategyIds(any())).thenReturn(List.of(cycle));
 
-        CyclePerformance performance = statsService
-                .getCyclePerformances(USER_ID, StrategyType.VR, null, null, null, 0, 10)
-                .items().getFirst();
+        CyclePerformance performance = perfPage(List.of(cycle), vrStrategy).items().getFirst();
 
         assertThat(performance.startAmount()).isEqualByComparingTo("1600.00");
         assertThat(performance.pnl()).isEqualByComparingTo("200.00");
@@ -187,14 +195,11 @@ class TradingStatsServiceTest {
 
     @Test
     void 시작예정일이_미래인_사이클의_경과일은_0이다() {
-        stubUserWithStrategy();
+        when(accountPort.findByUserId(USER_ID)).thenReturn(List.of(testAccount()));
         StrategyCycle scheduled = activeCycle(STRATEGY_ID, "1000.00",
                 LocalDate.now(FixedClockTestConfig.FIXED).plusDays(3).toString());
-        when(strategyCyclePort.findByStrategyIds(any())).thenReturn(List.of(scheduled));
 
-        CyclePerformance performance = statsService
-                .getCyclePerformances(USER_ID, null, null, null, null, 0, 10)
-                .items().getFirst();
+        CyclePerformance performance = perfPage(List.of(scheduled), STRATEGY).items().getFirst();
 
         assertThat(performance.durationDays()).isZero();
     }
@@ -243,19 +248,42 @@ class TradingStatsServiceTest {
     }
 
     @Test
-    void 사이클_성과_목록은_번호로_페이지네이션한다() {
-        stubUserWithStrategy();
-        StrategyCycle c1 = closedCycle("1000.00", "1100.00", "2026-01-01", "2026-01-31");
-        StrategyCycle c2 = closedCycle("1000.00", "1200.00", "2026-02-01", "2026-02-28");
-        when(strategyCyclePort.findByStrategyIds(any())).thenReturn(List.of(c1, c2));
+    void 사이클_성과_목록은_커서로_페이지네이션한다() {
+        when(accountPort.findByUserId(USER_ID)).thenReturn(List.of(testAccount()));
+        StrategyCycle newer = closedCycle("1000.00", "1200.00", "2026-02-01", "2026-02-28");
+        StrategyCycle older = closedCycle("1000.00", "1100.00", "2026-01-01", "2026-01-31");
+        // 포트는 size+1건(2건)까지 최신순으로 돌려준다
+        when(strategyCyclePort.findPageByUser(any())).thenReturn(List.of(newer, older));
+        when(strategyPort.findAllByIds(any())).thenReturn(Map.of(STRATEGY_ID, STRATEGY));
 
-        CyclePerformancePage page = statsService.getCyclePerformances(USER_ID, null, null, null, null, 0, 1);
+        CursorPage<CyclePerformance> page = statsService.getCyclePerformances(USER_ID, null, null, null, null, PageQuery.of(null, 1));
 
-        assertThat(page.items()).hasSize(1);
-        assertThat(page.items().getFirst().startDate()).isEqualTo(LocalDate.parse("2026-02-01")); // 최신순
-        assertThat(page.page()).isZero();
-        assertThat(page.totalElements()).isEqualTo(2);
-        assertThat(page.totalPages()).isEqualTo(2);
+        assertThat(page.items()).extracting(CyclePerformance::cycleId).containsExactly(newer.id());
+        assertThat(page.hasMore()).isTrue();
+        assertThat(page.nextCursor()).isEqualTo(StrategyCyclePageQuery.cursorOf(newer));
+        ArgumentCaptor<StrategyCyclePageQuery> captor = ArgumentCaptor.forClass(StrategyCyclePageQuery.class);
+        verify(strategyCyclePort).findPageByUser(captor.capture());
+        assertThat(captor.getValue().limit()).isEqualTo(2);
+        assertThat(captor.getValue().afterId()).isNull();
+    }
+
+    @Test
+    void 사이클_성과_목록은_커서를_풀어_다음_페이지를_조회하고_잘못된_커서는_IAE() {
+        when(strategyCyclePort.findPageByUser(any())).thenReturn(List.of());
+        UUID afterId = UUID.randomUUID();
+        String cursor = KeysetCursor.encode("2026-02-01T00:00:00Z", afterId.toString());
+
+        CursorPage<CyclePerformance> page = statsService.getCyclePerformances(USER_ID, null, null, null, null, PageQuery.of(cursor, 10));
+
+        assertThat(page.items()).isEmpty();
+        assertThat(page.hasMore()).isFalse();
+        assertThat(page.nextCursor()).isNull();
+        ArgumentCaptor<StrategyCyclePageQuery> captor = ArgumentCaptor.forClass(StrategyCyclePageQuery.class);
+        verify(strategyCyclePort).findPageByUser(captor.capture());
+        assertThat(captor.getValue().afterCreatedAt()).isEqualTo(Instant.parse("2026-02-01T00:00:00Z"));
+        assertThat(captor.getValue().afterId()).isEqualTo(afterId);
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> statsService.getCyclePerformances(USER_ID, null, null, null, null, PageQuery.of("bad", 10)))
+                .isInstanceOf(IllegalArgumentException.class).hasMessage("커서가 올바르지 않습니다.");
     }
 
     @Test
@@ -273,75 +301,32 @@ class TradingStatsServiceTest {
         assertThat(stats.avgReturnRate()).isNull(); // 0-start만 있으면 평균 수익률 없음
         assertThat(stats.realizedPnl()).isEqualByComparingTo("500.00");
 
-        CyclePerformancePage page = statsService.getCyclePerformances(USER_ID, null, null, null, null, 0, 10);
+        CursorPage<CyclePerformance> page = perfPage(List.of(closedCycle("0.00", "500.00", "2026-01-01", "2026-01-31")), STRATEGY);
 
         assertThat(page.items().getFirst().pnl()).isEqualByComparingTo("500.00");
         assertThat(page.items().getFirst().returnRate()).isNull();
     }
 
     @Test
-    void 사이클_성과_목록은_계좌와_티커로_필터링한다() {
-        UUID otherAccountId = UUID.randomUUID();
-        UUID otherStrategyId = UUID.randomUUID();
-        Strategy otherAccountStrategy = new Strategy(otherStrategyId, otherAccountId, StrategyType.INFINITE,
-                StrategyStatus.ACTIVE, StrategyTicker.TQQQ, StrategyCycleSeedType.NONE);
-        Account otherAccount = new Account(otherAccountId, USER_ID, "두번째계좌",
-                "11112222", "appKey", "appSecret", null, Broker.TOSS, null, null);
-        when(accountPort.findByUserId(USER_ID)).thenReturn(List.of(testAccount(), otherAccount));
-        when(strategyPort.findByAccountIds(List.of(ACCOUNT_ID, otherAccountId))).thenReturn(Map.of(
-                ACCOUNT_ID, List.of(STRATEGY), otherAccountId, List.of(otherAccountStrategy)));
-        StrategyCycle soxl = closedCycle("1000.00", "1100.00", "2026-01-01", "2026-01-31");
-        StrategyCycle tqqq = new StrategyCycle(UUID.randomUUID(), otherStrategyId, null,
-                new BigDecimal("1000.00"), new BigDecimal("1200.00"),
-                LocalDate.parse("2026-02-01"), LocalDate.parse("2026-02-28"),
-                Instant.parse("2026-02-01T00:00:00Z"), null);
-        when(strategyCyclePort.findByStrategyIds(any())).thenReturn(List.of(soxl, tqqq));
+    void 사이클_성과_목록은_필터를_쿼리_조건으로_넘긴다() {
+        when(strategyCyclePort.findPageByUser(any())).thenReturn(List.of());
+        UUID accountId = UUID.randomUUID();
 
-        assertThat(statsService.getCyclePerformances(USER_ID, null, otherAccountId, null, null, 0, 10).items())
-                .extracting(CyclePerformance::cycleId).containsExactly(tqqq.id());
-        assertThat(statsService.getCyclePerformances(USER_ID, null, null, StrategyTicker.SOXL, null, 0, 10).items())
-                .extracting(CyclePerformance::cycleId).containsExactly(soxl.id());
-        // AND 조합 — 계좌·티커 불일치면 빈 결과
-        assertThat(statsService.getCyclePerformances(USER_ID, null, ACCOUNT_ID, StrategyTicker.TQQQ, null, 0, 10).items())
-                .isEmpty();
-        // 타 사용자(본인 소유 아님) 계좌 ID는 빈 결과
-        assertThat(statsService.getCyclePerformances(USER_ID, null, UUID.randomUUID(), null, null, 0, 10).items())
-                .isEmpty();
-    }
+        statsService.getCyclePerformances(USER_ID, StrategyType.INFINITE, accountId, StrategyTicker.SOXL, CycleStatusFilter.CLOSED, PageQuery.of(null, 10));
+        statsService.getCyclePerformances(USER_ID, null, null, null, CycleStatusFilter.ACTIVE, PageQuery.of(null, 10));
+        statsService.getCyclePerformances(USER_ID, null, null, null, null, PageQuery.of(null, 10));
 
-    @Test
-    void 사이클_성과_목록은_요청한_페이지의_항목만_반환한다() {
-        stubUserWithStrategy();
-        StrategyCycle c1 = closedCycle("1000.00", "1100.00", "2026-01-01", "2026-01-31");
-        StrategyCycle c2 = closedCycle("1000.00", "1200.00", "2026-02-01", "2026-02-28");
-        when(strategyCyclePort.findByStrategyIds(any())).thenReturn(List.of(c1, c2));
-
-        CyclePerformancePage second = statsService.getCyclePerformances(USER_ID, null, null, null, null, 1, 1);
-        CyclePerformancePage outOfRange = statsService.getCyclePerformances(USER_ID, null, null, null, null, 5, 1);
-
-        assertThat(second.items()).extracting(CyclePerformance::cycleId).containsExactly(c1.id());
-        assertThat(second.page()).isEqualTo(1);
-        assertThat(outOfRange.items()).isEmpty();
-        assertThat(outOfRange.totalElements()).isEqualTo(2);
-        assertThat(outOfRange.totalPages()).isEqualTo(2);
-    }
-
-    @Test
-    void 사이클_성과_목록은_진행_상태로_필터링한다() {
-        stubUserWithStrategy();
-        StrategyCycle closed = closedCycle("1000.00", "1100.00", "2026-01-01", "2026-01-31");
-        StrategyCycle active = activeCycle(STRATEGY_ID, "1000.00", "2026-02-01");
-        when(strategyCyclePort.findByStrategyIds(any())).thenReturn(List.of(closed, active));
-
-        CyclePerformancePage onlyClosed = statsService.getCyclePerformances(
-                USER_ID, null, null, null, CycleStatusFilter.CLOSED, 0, 10);
-        CyclePerformancePage onlyActive = statsService.getCyclePerformances(
-                USER_ID, null, null, null, CycleStatusFilter.ACTIVE, 0, 10);
-
-        assertThat(onlyClosed.items()).extracting(CyclePerformance::cycleId).containsExactly(closed.id());
-        assertThat(onlyClosed.totalElements()).isEqualTo(1);
-        assertThat(onlyActive.items()).extracting(CyclePerformance::cycleId).containsExactly(active.id());
-        assertThat(onlyActive.totalElements()).isEqualTo(1);
+        ArgumentCaptor<StrategyCyclePageQuery> captor = ArgumentCaptor.forClass(StrategyCyclePageQuery.class);
+        verify(strategyCyclePort, times(3)).findPageByUser(captor.capture());
+        assertThat(captor.getAllValues()).extracting(StrategyCyclePageQuery::userId).containsOnly(USER_ID);
+        assertThat(captor.getAllValues().get(0)).satisfies(q -> {
+            assertThat(q.type()).isEqualTo(StrategyType.INFINITE);
+            assertThat(q.accountId()).isEqualTo(accountId);
+            assertThat(q.ticker()).isEqualTo(StrategyTicker.SOXL);
+            assertThat(q.closed()).isTrue();
+        });
+        assertThat(captor.getAllValues().get(1).closed()).isFalse();
+        assertThat(captor.getAllValues().get(2).closed()).isNull();
     }
 
     @Test
@@ -781,13 +766,8 @@ class TradingStatsServiceTest {
                 LocalDate.parse("2026-01-01"), LocalDate.parse("2026-01-31"),
                 Instant.parse("2026-01-01T00:00:00Z"), null);
         when(accountPort.findByUserId(USER_ID)).thenReturn(List.of(testAccount(), mockAccount));
-        // 사이클 성과 목록(excludeMock=false)은 모의계좌 포함 전체 accountIds로 배치 조회한다
-        when(strategyPort.findByAccountIds(argThat(ids ->
-                ids.contains(ACCOUNT_ID) && ids.contains(mockAccountId))))
-                .thenReturn(Map.of(ACCOUNT_ID, List.of(STRATEGY), mockAccountId, List.of(mockStrategy)));
-        when(strategyCyclePort.findByStrategyIds(any())).thenReturn(List.of(mockCycle));
-
-        CyclePerformancePage page = statsService.getCyclePerformances(USER_ID, null, null, null, null, 0, 10);
+        // 사이클 성과 목록은 모의계좌 사이클도 포함한다 (계좌 통화는 사용자 전체 계좌에서 읽는다)
+        CursorPage<CyclePerformance> page = perfPage(List.of(mockCycle), mockStrategy);
 
         assertThat(page.items()).extracting(CyclePerformance::accountId).containsExactly(mockAccountId);
     }
@@ -978,7 +958,7 @@ class TradingStatsServiceTest {
                         BigDecimal.ZERO, Instant.parse("2026-02-01T03:00:00Z"), null)));
 
         StatsSummary summary = statsService.getSummary(USER_ID, Currency.USD);
-        CyclePerformance perf = statsService.getCyclePerformances(USER_ID, null, null, null, null, 0, 10).items().getFirst();
+        CyclePerformance perf = perfPage(List.of(c), PRIVACY_STRATEGY).items().getFirst();
 
         assertThat(summary.totalUnrealizedPnl()).isEqualByComparingTo("-10420.44");
         assertThat(summary.activePrincipal()).isEqualByComparingTo("38289.77");
@@ -1121,11 +1101,10 @@ class TradingStatsServiceTest {
 
     @Test
     void cyclePerformances_unchangedForVrRollover() {
-        stubUserWith(VR_STRATEGY);
+        when(accountPort.findByUserId(USER_ID)).thenReturn(List.of(testAccount()));
         StrategyCycle c1 = closedCycleOf(VR_STRATEGY, "10000", "12200");
-        when(strategyCyclePort.findByStrategyIds(any())).thenReturn(List.of(c1));
 
-        CyclePerformance perf = statsService.getCyclePerformances(USER_ID, null, null, null, null, 0, 10).items().getFirst();
+        CyclePerformance perf = perfPage(List.of(c1), VR_STRATEGY).items().getFirst();
 
         assertThat(perf.pnl()).isEqualByComparingTo("2200");
     }
@@ -1189,8 +1168,7 @@ class TradingStatsServiceTest {
                 active));
 
         StrategyTypeStats infinite = statsService.getSummary(USER_ID, Currency.USD).byType().getFirst();
-        CyclePerformance activePerf = statsService.getCyclePerformances(USER_ID, null, null, null, null, 0, 10)
-                .items().getFirst();
+        CyclePerformance activePerf = perfPage(List.of(active), STRATEGY).items().getFirst();
 
         // 실현 = 종료 +100 −50 + 진행 중 매도분 50, 미실현 = 진행 중 총손익 90 − 50
         assertThat(infinite.realizedPnl()).isEqualByComparingTo("100.00");

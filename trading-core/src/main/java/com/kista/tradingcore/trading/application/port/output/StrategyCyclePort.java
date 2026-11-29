@@ -2,6 +2,7 @@ package com.kista.tradingcore.trading.application.port.output;
 
 import java.util.NoSuchElementException;
 import com.kista.tradingcore.trading.domain.model.StrategyCycle;
+import com.kista.tradingcore.trading.domain.model.StrategyCyclePageQuery;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
@@ -31,6 +32,9 @@ public interface StrategyCyclePort {
 
     // 여러 전략의 전체 사이클 배치 조회 (통계용) — deleted 제외, createdAt 오름차순
     List<StrategyCycle> findByStrategyIds(Collection<UUID> strategyIds);
+
+    // 사용자 사이클 성과 목록 keyset 페이지 (created_at DESC, id DESC) — 본인 계좌의 비삭제 전략·사이클만, 필터 AND 적용
+    List<StrategyCycle> findPageByUser(StrategyCyclePageQuery query);
 
     // 여러 전략의 현재 사이클 배치 조회 (목록 조회 N+1 방지) — strategyId 기준 최신 1건씩
     Map<UUID, StrategyCycle> findLatestByStrategyIds(Collection<UUID> strategyIds);

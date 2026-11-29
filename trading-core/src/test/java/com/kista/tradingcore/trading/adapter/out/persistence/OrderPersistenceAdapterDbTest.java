@@ -1,7 +1,10 @@
 package com.kista.tradingcore.trading.adapter.out.persistence;
 
 import com.kista.tradingcore.trading.domain.model.Order;
+import com.kista.shared.platform.page.CursorPage;
 import com.kista.tradingcore.trading.domain.model.OrderStateConflictException;
+import com.kista.tradingcore.trading.domain.model.StrategyOrderFilter;
+import com.kista.tradingcore.trading.domain.model.StrategyOrderPageQuery;
 import com.kista.shared.kernel.OrderStatus;
 import com.kista.tradingcore.matching.domain.model.PlannedOrder;
 import com.kista.shared.kernel.OrderType;
@@ -435,5 +438,101 @@ class OrderPersistenceAdapterDbTest extends DataJpaTestBase {
         // SUM(numeric)은 BigDecimal — Long 수신이면 런타임 변환 실패
         assertThat(adapter.sumPlannedOrPlacedSellQuantityByAccountAndDateAndTicker(accountId, LocalDate.now(), StrategyTicker.SOXL))
                 .isEqualTo(7);
+    }
+
+    // 지정 id·거래일·방향·유형·상태로 주문 1건 삽입
+    private UUID insertOrderRow(UUID cId, LocalDate tradeDate, String orderType, String direction, String status) {
+        UUID id = UUID.randomUUID();
+        jdbcTemplate.update(
+                "INSERT INTO orders (id, account_id, strategy_cycle_id, trade_date, ticker, order_type, timing, direction, order_leg, price, quantity, status, created_at, updated_at) "
+                        + "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, now(), now())",
+                id, accountId, cId, tradeDate, "SOXL", orderType, "AT_CLOSE",
+                direction, Order.UNKNOWN_LEG, new BigDecimal("22.00"), 5, status);
+        return id;
+    }
+
+    private UUID strategyIdOf(UUID cId) {
+        return jdbcTemplate.queryForObject("SELECT strategy_id FROM strategy_cycle WHERE id = ?", UUID.class, cId);
+    }
+
+    // keyset 페이지를 끝까지 따라가며 id를 모은다
+    private List<UUID> pageAllOrders(StrategyOrderFilter filter, int size) {
+        List<UUID> ids = new java.util.ArrayList<>();
+        String cursor = null;
+        CursorPage<Order> page;
+        do {
+            page = CursorPage.of(adapter.findPageByStrategy(
+                    StrategyOrderPageQuery.of(strategyIdOf(cycleId), filter, cursor, size + 1)), size, StrategyOrderPageQuery::cursorOf);
+            page.items().forEach(o -> ids.add(o.id()));
+            cursor = page.nextCursor();
+        } while (page.hasMore());
+        return ids;
+    }
+
+    private static final StrategyOrderFilter NO_FILTER = new StrategyOrderFilter(null, null, null, null, null);
+
+    @Test
+    void findPageByStrategy_keyset은_같은_거래일이어도_중복_누락_없이_돈다() {
+        LocalDate day = LocalDate.of(2026, 11, 20);
+        List<UUID> expected = new java.util.ArrayList<>();
+        for (int i = 0; i < 5; i++) expected.add(insertOrderRow(cycleId, day, "LOC", "BUY", "FILLED")); // 같은 날
+        expected.add(insertOrderRow(cycleId, day.minusDays(1), "LOC", "SELL", "FILLED"));
+        expected.add(insertOrderRow(otherCycleId, day.plusDays(1), "LOC", "BUY", "FILLED")); // 같은 전략의 종료 사이클도 포함
+        // trade_date DESC 다음 id DESC — UUID는 문자열(바이트 순)로 비교해 Postgres 순서와 맞춘다
+        java.util.Map<UUID, LocalDate> dates = new java.util.HashMap<>();
+        jdbcTemplate.query("SELECT id, trade_date FROM orders", rs -> {
+            dates.put(rs.getObject("id", UUID.class), rs.getObject("trade_date", LocalDate.class));
+        });
+        expected.sort(java.util.Comparator.comparing((UUID id) -> dates.get(id)).reversed()
+                .thenComparing(java.util.Comparator.comparing(UUID::toString).reversed()));
+
+        for (int size : new int[]{1, 2, 3, 20}) {
+            assertThat(pageAllOrders(NO_FILTER, size)).as("size=%d", size).containsExactlyElementsOf(expected);
+        }
+    }
+
+    @Test
+    void findPageByStrategy_필터와_기간_경계() {
+        LocalDate day = LocalDate.of(2026, 11, 20);
+        UUID buyLocFilled = insertOrderRow(cycleId, day, "LOC", "BUY", "FILLED");
+        UUID sellLocFilled = insertOrderRow(cycleId, day, "LOC", "SELL", "FILLED");
+        UUID buyMocPlaced = insertOrderRow(cycleId, day, "MOC", "BUY", "PLACED");
+        UUID early = insertOrderRow(cycleId, day.minusDays(5), "LOC", "BUY", "FILLED");
+        UUID late = insertOrderRow(cycleId, day.plusDays(5), "LOC", "BUY", "FILLED");
+
+        assertThat(pageAllOrders(new StrategyOrderFilter(null, null, OrderDirection.SELL, null, null), 1))
+                .containsExactly(sellLocFilled);
+        assertThat(pageAllOrders(new StrategyOrderFilter(null, null, null, OrderType.MOC, null), 1))
+                .containsExactly(buyMocPlaced);
+        assertThat(pageAllOrders(new StrategyOrderFilter(null, null, null, null, OrderStatus.PLACED), 1))
+                .containsExactly(buyMocPlaced);
+        assertThat(pageAllOrders(new StrategyOrderFilter(null, null, OrderDirection.BUY, OrderType.LOC, OrderStatus.FILLED), 1))
+                .containsExactlyInAnyOrder(buyLocFilled, early, late);
+        // from·to 모두 포함 경계
+        assertThat(pageAllOrders(new StrategyOrderFilter(day.minusDays(5), day, null, null, null), 2))
+                .containsExactlyInAnyOrder(buyLocFilled, sellLocFilled, buyMocPlaced, early);
+        assertThat(pageAllOrders(new StrategyOrderFilter(day, null, null, null, null), 2))
+                .containsExactlyInAnyOrder(buyLocFilled, sellLocFilled, buyMocPlaced, late);
+    }
+
+    @Test
+    void findPageByStrategy_소프트삭제된_사이클과_다른_전략은_제외() {
+        LocalDate day = LocalDate.of(2026, 11, 20);
+        UUID mine = insertOrderRow(cycleId, day, "LOC", "BUY", "FILLED");
+        // 삭제된 사이클의 주문
+        jdbcTemplate.update("UPDATE strategy_cycle SET deleted_at = now() WHERE id = ?", otherCycleId);
+        insertOrderRow(otherCycleId, day, "LOC", "BUY", "FILLED");
+        // 다른 전략의 주문
+        UUID otherStrategy = UUID.randomUUID();
+        UUID otherVersion = UUID.randomUUID();
+        UUID foreignCycle = UUID.randomUUID();
+        jdbcTemplate.update("INSERT INTO strategy (id, account_id, type, ticker, status, cycle_seed_type, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, now(), now())",
+                otherStrategy, accountId, "INFINITE", "TQQQ", "ACTIVE", "NONE");
+        jdbcTemplate.update("INSERT INTO strategy_version (id, strategy_id, version_no, created_at) VALUES (?, ?, ?, now())", otherVersion, otherStrategy, 1);
+        jdbcTemplate.update("INSERT INTO strategy_cycle (id, strategy_id, strategy_version_id, start_amount, open_amount, start_date, created_at) VALUES (?, ?, ?, ?, 0, ?, now())",
+                foreignCycle, otherStrategy, otherVersion, new BigDecimal("1000.00"), LocalDate.now());
+        insertOrderRow(foreignCycle, day, "LOC", "BUY", "FILLED");
+
+        assertThat(pageAllOrders(NO_FILTER, 1)).containsExactly(mine);
     }
 }

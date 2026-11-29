@@ -5,7 +5,10 @@ import com.kista.tradingcore.broker.domain.model.DailyTransactionResult;
 import com.kista.shared.kernel.Currency;
 import com.kista.shared.kernel.OrderDirection;
 import com.kista.shared.kernel.StrategyTicker;
-import com.kista.tradingcore.trading.domain.model.CycleHistoryPage;
+import com.kista.shared.platform.page.CursorPage;
+import com.kista.shared.platform.page.KeysetCursor;
+import com.kista.shared.platform.page.PageQuery;
+import org.mockito.ArgumentCaptor;
 import com.kista.tradingcore.stats.application.service.AccountStatisticsService;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.parallel.Execution;
@@ -16,12 +19,13 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 
 import java.math.BigDecimal;
-import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
 
 import static com.kista.shared.support.WebMvcTestSupport.*;
 import static org.mockito.ArgumentMatchers.*;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.authentication;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -40,9 +44,8 @@ class DashboardControllerTest {
 
     @Test
     void cycleHistory_returns_page_with_date_params() throws Exception {
-        var page = new CycleHistoryPage(List.of(), null, false);
-        when(accountStatistics.getByAccount(eq(ACCOUNT_ID), any(), any(), any(), isNull(), eq(50)))
-                .thenReturn(page);
+        when(accountStatistics.getByAccount(eq(ACCOUNT_ID), any(), any(), any(), any(PageQuery.class)))
+                .thenReturn(new CursorPage<>(List.of(), null, false));
 
         mockMvc.perform(get("/api/accounts/" + ACCOUNT_ID + "/cycle-history")
                         .param("from", "2024-01-01").param("to", "2024-12-31")
@@ -55,9 +58,8 @@ class DashboardControllerTest {
     @Test
     void cycleHistory_returns_page_without_date_params() throws Exception {
         // '전체' 선택 시 from/to 없어도 200 반환
-        var page = new CycleHistoryPage(List.of(), null, false);
-        when(accountStatistics.getByAccount(eq(ACCOUNT_ID), any(), isNull(), isNull(), isNull(), eq(50)))
-                .thenReturn(page);
+        when(accountStatistics.getByAccount(eq(ACCOUNT_ID), any(), isNull(), isNull(), eq(PageQuery.of(null, null))))
+                .thenReturn(new CursorPage<>(List.of(), null, false));
 
         mockMvc.perform(get("/api/accounts/" + ACCOUNT_ID + "/cycle-history")
                         .with(authentication(userToken(DEV_USER_UUID))))
@@ -66,18 +68,32 @@ class DashboardControllerTest {
     }
 
     @Test
-    void cycleHistory_returns_nextCursor_when_hasMore() throws Exception {
-        Instant cursor = Instant.parse("2024-06-01T00:00:00Z");
-        var page = new CycleHistoryPage(List.of(), cursor, true);
-        when(accountStatistics.getByAccount(eq(ACCOUNT_ID), any(), any(), any(), any(), eq(50)))
-                .thenReturn(page);
+    void cycleHistory_returns_nextCursor_and_passes_cursor_to_service() throws Exception {
+        String cursor = KeysetCursor.encode("2024-06-01T00:00:00Z", UUID.randomUUID().toString());
+        when(accountStatistics.getByAccount(eq(ACCOUNT_ID), any(), any(), any(), any(PageQuery.class)))
+                .thenReturn(new CursorPage<>(List.of(), cursor, true));
 
         mockMvc.perform(get("/api/accounts/" + ACCOUNT_ID + "/cycle-history")
-                        .param("from", "2024-01-01").param("to", "2024-12-31")
+                        .param("cursor", cursor).param("size", "10")
                         .with(authentication(userToken(DEV_USER_UUID))))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.hasMore").value(true))
-                .andExpect(jsonPath("$.nextCursor").value("2024-06-01T00:00:00Z"));
+                .andExpect(jsonPath("$.nextCursor").value(cursor));
+
+        ArgumentCaptor<PageQuery> captor = ArgumentCaptor.forClass(PageQuery.class);
+        verify(accountStatistics).getByAccount(eq(ACCOUNT_ID), any(), any(), any(), captor.capture());
+        assertThat(captor.getValue()).isEqualTo(new PageQuery(cursor, 10));
+    }
+
+    @Test
+    void cycleHistory_invalid_cursor_returns_400() throws Exception {
+        when(accountStatistics.getByAccount(eq(ACCOUNT_ID), any(), any(), any(), any(PageQuery.class)))
+                .thenThrow(new IllegalArgumentException("커서가 올바르지 않습니다."));
+
+        mockMvc.perform(get("/api/accounts/" + ACCOUNT_ID + "/cycle-history")
+                        .param("cursor", "!!!")
+                        .with(authentication(userToken(DEV_USER_UUID))))
+                .andExpect(status().isBadRequest());
     }
 
     @Test
@@ -102,5 +118,16 @@ class DashboardControllerTest {
                 .andExpect(jsonPath("$.byDate[0].byCurrency[0].buyAmount").value(90000))
                 .andExpect(jsonPath("$.byDate[0].byCurrency[0].buyCount").value(1))
                 .andExpect(jsonPath("$.byDate[0].byCurrency[0].sellCount").value(0));
+    }
+
+    @Test
+    void dailyTrades_invalid_range_returns400() throws Exception {
+        when(accountStatistics.getDailyTransactionsForUser(any(), any(), any()))
+                .thenThrow(new IllegalArgumentException("조회 기간은 최대 92일입니다."));
+
+        mockMvc.perform(get("/api/daily-trades")
+                        .param("from", "2024-01-01").param("to", "2024-12-31")
+                        .with(authentication(userToken(DEV_USER_UUID))))
+                .andExpect(status().isBadRequest());
     }
 }

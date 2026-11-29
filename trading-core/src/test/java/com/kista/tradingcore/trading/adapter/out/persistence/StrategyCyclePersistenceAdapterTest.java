@@ -1,7 +1,11 @@
 package com.kista.tradingcore.trading.adapter.out.persistence;
 
 import com.kista.tradingcore.support.TradingFixtures;
+import com.kista.shared.kernel.StrategyTicker;
+import com.kista.shared.kernel.StrategyType;
+import com.kista.shared.platform.page.CursorPage;
 import com.kista.tradingcore.trading.domain.model.StrategyCycle;
+import com.kista.tradingcore.trading.domain.model.StrategyCyclePageQuery;
 import com.kista.shared.support.DataJpaTestBase;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -175,5 +179,102 @@ class StrategyCyclePersistenceAdapterTest extends DataJpaTestBase {
 
         assertThat(cycleAdapter.findByStrategyIds(List.of(strategyId)))
                 .singleElement().extracting(StrategyCycle::strategyVersionId).isEqualTo(newVersionId);
+    }
+
+    // ── findPageByUser keyset ────────────────────────────────────────────────
+
+    private UUID insertAccount(UUID userId, boolean deleted) {
+        UUID id = UUID.randomUUID();
+        jdbcTemplate.update(
+                "INSERT INTO accounts (id, user_id, nickname, broker, account_no, broker_account_code, app_key, secret_key, created_at, updated_at, deleted_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, now(), now(), ?)",
+                id, userId, "계좌", "TOSS", UUID.randomUUID().toString().substring(0, 8), "01", "key", "secret", deleted ? Timestamp.from(Instant.now()) : null);
+        return id;
+    }
+
+    // 지정 계좌에 전략·버전을 만든다 — 종목은 계좌마다 다르게 순환
+    private UUID insertStrategyOn(UUID account, String type, String ticker, boolean deleted) {
+        UUID strategyId = UUID.randomUUID();
+        jdbcTemplate.update(
+                "INSERT INTO strategy (id, account_id, type, ticker, status, cycle_seed_type, created_at, updated_at, deleted_at) VALUES (?, ?, ?, ?, ?, ?, now(), now(), ?)",
+                strategyId, account, type, ticker, "ACTIVE", "NONE", deleted ? Timestamp.from(Instant.now()) : null);
+        jdbcTemplate.update("INSERT INTO strategy_version (id, strategy_id, version_no, created_at) VALUES (?, ?, 1, now())",
+                UUID.randomUUID(), strategyId);
+        return strategyId;
+    }
+
+    // 커서를 따라 size씩 끝까지 읽은 사이클 id — 각 페이지가 size 이하임도 확인
+    private List<UUID> pageThrough(UUID userId, StrategyType type, UUID account, StrategyTicker ticker, Boolean closed, int size) {
+        List<UUID> result = new java.util.ArrayList<>();
+        String cursor = null;
+        for (int guard = 0; guard < 100; guard++) {
+            var fetched = cycleAdapter.findPageByUser(StrategyCyclePageQuery.of(userId, type, account, ticker, closed, cursor, size + 1));
+            var page = CursorPage.of(fetched, size, StrategyCyclePageQuery::cursorOf);
+            assertThat(page.items()).hasSizeLessThanOrEqualTo(size);
+            page.items().forEach(c -> result.add(c.id()));
+            if (!page.hasMore()) return result;
+            cursor = page.nextCursor();
+        }
+        throw new AssertionError("페이지가 끝나지 않는다");
+    }
+
+    @Test
+    void findPageByUser_pagesEqualCreatedAtRowsByIdDescWithoutDuplicateOrMiss() {
+        UUID userId = UUID.randomUUID();
+        UUID acc = insertAccount(userId, false);
+        Instant same = Instant.parse("2026-03-01T00:00:00Z");
+        List<UUID> expected = new java.util.ArrayList<>();
+        // 같은 created_at 5건(서로 다른 전략: 열린 사이클 유니크 때문) + 더 오래된 1건
+        for (TradingFixtures.TickerSequence seq = new TradingFixtures.TickerSequence(); expected.size() < 5; ) {
+            UUID strategy = insertStrategyOn(acc, "INFINITE", seq.next().name(), false);
+            UUID cycle = UUID.randomUUID();
+            insertCycle(cycle, strategy, same, false);
+            expected.add(cycle);
+        }
+        UUID older = UUID.randomUUID();
+        insertCycle(older, insertStrategyOn(insertAccount(userId, false), "VR", "TQQQ", false), same.minusSeconds(60), false);
+        expected.sort(java.util.Comparator.comparing(UUID::toString).reversed()); // 동률은 id DESC (PG uuid는 바이트 순이라 문자열 순과 같다)
+        expected.add(older);
+
+        for (int size : List.of(1, 2, 3)) {
+            assertThat(pageThrough(userId, null, null, null, null, size)).containsExactlyElementsOf(expected);
+        }
+    }
+
+    @Test
+    void findPageByUser_appliesFiltersAndExcludesDeletedAndOtherUsers() {
+        UUID userId = UUID.randomUUID();
+        UUID acc = insertAccount(userId, false);
+        UUID acc2 = insertAccount(userId, false);
+        UUID deletedAcc = insertAccount(userId, true);
+        UUID other = insertAccount(UUID.randomUUID(), false);
+        Instant t = Instant.parse("2026-03-01T00:00:00Z");
+
+        UUID infSoxl = insertStrategyOn(acc, "INFINITE", "SOXL", false);
+        UUID vrTqqq = insertStrategyOn(acc2, "VR", "TQQQ", false);
+        UUID delStrategy = insertStrategyOn(acc, "INFINITE", "TQQQ", true);
+        UUID inDeletedAcc = insertStrategyOn(deletedAcc, "INFINITE", "SOXL", false);
+        UUID otherUser = insertStrategyOn(other, "INFINITE", "SOXL", false);
+        UUID closedOld = UUID.randomUUID(), openNew = UUID.randomUUID(), vr = UUID.randomUUID();
+        insertEndedCycle(closedOld, infSoxl, t.minusSeconds(10));
+        insertCycle(openNew, infSoxl, t, false);
+        insertCycle(vr, vrTqqq, t.plusSeconds(5), false);
+        UUID deletedCycle = UUID.randomUUID();
+        insertCycle(deletedCycle, insertStrategyOn(acc2, "PRIVACY", "SOXL", false), t, true);
+        insertCycle(UUID.randomUUID(), delStrategy, t, false);
+        insertCycle(UUID.randomUUID(), inDeletedAcc, t, false);
+        insertCycle(UUID.randomUUID(), otherUser, t, false);
+
+        // 전체: 삭제 전략·삭제 계좌·삭제 사이클·타 사용자 제외, created_at DESC
+        assertThat(pageThrough(userId, null, null, null, null, 2)).containsExactly(vr, openNew, closedOld);
+        assertThat(pageThrough(userId, StrategyType.VR, null, null, null, 1)).containsExactly(vr);
+        assertThat(pageThrough(userId, null, acc, null, null, 1)).containsExactly(openNew, closedOld);
+        assertThat(pageThrough(userId, null, null, StrategyTicker.TQQQ, null, 1)).containsExactly(vr);
+        // 종료 = end_amount·end_date 둘 다 기록 — 테스트 헬퍼는 end_date만 넣으므로 end_amount를 채워 종료로 만든다
+        jdbcTemplate.update("UPDATE strategy_cycle SET end_amount = 1100 WHERE id = ?", closedOld);
+        assertThat(pageThrough(userId, null, null, null, true, 1)).containsExactly(closedOld);
+        assertThat(pageThrough(userId, null, null, null, false, 1)).containsExactly(vr, openNew);
+        // AND 조합 불일치는 빈 결과, 타 사용자 계좌 id도 빈 결과
+        assertThat(pageThrough(userId, StrategyType.VR, acc, null, null, 1)).isEmpty();
+        assertThat(pageThrough(userId, null, other, null, null, 1)).isEmpty();
     }
 }

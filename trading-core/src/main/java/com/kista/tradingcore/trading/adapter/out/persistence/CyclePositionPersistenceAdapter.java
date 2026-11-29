@@ -1,6 +1,7 @@
 package com.kista.tradingcore.trading.adapter.out.persistence;
 
 import com.kista.tradingcore.matching.domain.model.AccountBalance;
+import com.kista.tradingcore.trading.domain.model.CycleHistoryQuery;
 import com.kista.tradingcore.trading.domain.model.CyclePosition;
 import com.kista.tradingcore.trading.domain.model.CyclePositionHistoryEntry;
 import com.kista.tradingcore.trading.application.port.output.StrategyPort;
@@ -113,16 +114,16 @@ class CyclePositionPersistenceAdapter implements CyclePositionPort {
     }
 
     @Override
-    public List<CyclePositionHistoryEntry> findByAccountIdWithCursor(UUID accountId, Instant from,
-                                                                      Instant cursor, int limit) {
-        return toEntries(positionRepo.findByAccountIdWithCursor(accountId, from, cursor, PageRequest.of(0, limit)));
+    public List<CyclePositionHistoryEntry> findByAccountIdWithCursor(UUID accountId, CycleHistoryQuery q) {
+        return toEntries(positionRepo.findByAccountIdWithCursor(accountId, q.from(), q.toExclusive(),
+                q.afterCreatedAt(), q.afterId(), PageRequest.of(0, q.limit())));
     }
 
     @Override
-    public List<CyclePositionHistoryEntry> findByStrategyIdWithCursor(UUID strategyId, Instant from,
-                                                                       Instant cursor, int limit) {
+    public List<CyclePositionHistoryEntry> findByStrategyIdWithCursor(UUID strategyId, CycleHistoryQuery q) {
         Strategy strategy = strategyPort.findById(strategyId).orElse(null);
-        return positionRepo.findByStrategyIdWithCursor(strategyId, from, cursor, PageRequest.of(0, limit))
+        return positionRepo.findByStrategyIdWithCursor(strategyId, q.from(), q.toExclusive(),
+                        q.afterCreatedAt(), q.afterId(), PageRequest.of(0, q.limit()))
                 .stream().map(e -> toEntry(e, strategy)).toList();
     }
 

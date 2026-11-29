@@ -35,7 +35,7 @@ class CyclePositionDcaInclusionDbTest extends DataJpaTestBase {
 
         assertThat(repo.findLatestPerStrategyByUserId(userId)).extracting(CyclePositionEntity::getId)
                 .containsExactlyInAnyOrder(infinitePos, dcaPos);
-        assertThat(repo.findByAccountIdWithCursor(accountId, from, to, PageRequest.of(0, 10)))
+        assertThat(repo.findByAccountIdWithCursor(accountId, from, to, null, null, PageRequest.of(0, 10)))
                 .extracting(CyclePositionEntity::getId).containsExactlyInAnyOrder(infinitePos, dcaPos);
     }
 
@@ -47,7 +47,7 @@ class CyclePositionDcaInclusionDbTest extends DataJpaTestBase {
 
         // 삭제 계좌의 포지션은 커서 조회에 나오지 않는다 (findLatestPerStrategyByUserId 등 같은 JOIN 쿼리와 일관)
         assertThat(repo.findByAccountIdWithCursor(accountId, Instant.EPOCH,
-                Instant.now().plusSeconds(3600), PageRequest.of(0, 10))).isEmpty();
+                Instant.now().plusSeconds(3600), null, null, PageRequest.of(0, 10))).isEmpty();
     }
 
     private UUID insertAccount(UUID userId, String broker) {

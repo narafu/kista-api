@@ -11,7 +11,7 @@ import com.kista.shared.kernel.DcaSkipReason;
 import com.kista.tradingcore.trading.application.service.DcaExecutionQueryService;
 import com.kista.tradingcore.trading.domain.model.DcaExecution;
 import com.kista.tradingcore.trading.domain.model.DcaExecutionFilter;
-import com.kista.tradingcore.trading.domain.model.DcaExecutionPage;
+import com.kista.tradingcore.trading.domain.model.DcaExecutionRow;
 import com.kista.shared.kernel.OrderDirection;
 import com.kista.shared.kernel.OrderType;
 import com.kista.shared.kernel.DcaShortfallPolicy;
@@ -24,7 +24,12 @@ import com.kista.tradingcore.trading.domain.model.DcaSummary;
 import org.mockito.ArgumentCaptor;
 import static org.assertj.core.api.Assertions.assertThat;
 import com.kista.tradingcore.trading.domain.model.CancelResult;
-import com.kista.tradingcore.trading.domain.model.CycleHistoryPage;
+import com.kista.shared.kernel.OrderStatus;
+import com.kista.shared.platform.page.CursorPage;
+import com.kista.shared.platform.page.KeysetCursor;
+import com.kista.shared.platform.page.PageQuery;
+import com.kista.tradingcore.trading.domain.model.Order;
+import com.kista.tradingcore.trading.domain.model.StrategyOrderFilter;
 import com.kista.tradingcore.trading.domain.model.Strategy;
 import com.kista.tradingcore.trading.domain.model.StrategyDetail;
 import com.kista.tradingcore.trading.domain.model.RegisterStrategyCommand;
@@ -48,7 +53,6 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 
 import java.math.BigDecimal;
-import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.NoSuchElementException;
@@ -134,9 +138,8 @@ class TradingCycleControllerTest {
 
     @Test
     void strategyHistory_returns_page_with_date_params() throws Exception {
-        var page = new CycleHistoryPage(List.of(), null, false);
-        when(tradingCycle.getByStrategy(eq(CYCLE_ID), any(), any(), any(), isNull(), eq(50)))
-                .thenReturn(page);
+        when(tradingCycle.getByStrategy(eq(CYCLE_ID), any(), any(), any(), any(PageQuery.class)))
+                .thenReturn(new CursorPage<>(List.of(), null, false));
 
         mockMvc.perform(get("/api/trading-cycles/{id}/history", CYCLE_ID)
                         .param("from", "2024-01-01").param("to", "2024-12-31")
@@ -148,9 +151,8 @@ class TradingCycleControllerTest {
 
     @Test
     void strategyHistory_returns_page_without_date_params() throws Exception {
-        var page = new CycleHistoryPage(List.of(), null, false);
-        when(tradingCycle.getByStrategy(eq(CYCLE_ID), any(), isNull(), isNull(), isNull(), eq(50)))
-                .thenReturn(page);
+        when(tradingCycle.getByStrategy(eq(CYCLE_ID), any(), isNull(), isNull(), eq(PageQuery.of(null, null))))
+                .thenReturn(new CursorPage<>(List.of(), null, false));
 
         mockMvc.perform(get("/api/trading-cycles/{id}/history", CYCLE_ID)
                         .with(authentication(userToken(USER_ID))))
@@ -203,8 +205,8 @@ class TradingCycleControllerTest {
 
         mockMvc.perform(get("/api/trading-cycles").with(authentication(userToken(USER_ID))))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$[0].id").value(CYCLE_ID.toString()))
-                .andExpect(jsonPath("$[0].status").value("ACTIVE"));
+                .andExpect(jsonPath("$.items[0].id").value(CYCLE_ID.toString()))
+                .andExpect(jsonPath("$.items[0].status").value("ACTIVE"));
     }
 
     @Test
@@ -226,18 +228,104 @@ class TradingCycleControllerTest {
     }
 
     @Test
-    void strategyHistory_returns_nextCursor_when_hasMore() throws Exception {
-        Instant cursor = Instant.parse("2024-06-01T00:00:00Z");
-        var page = new CycleHistoryPage(List.of(), cursor, true);
-        when(tradingCycle.getByStrategy(eq(CYCLE_ID), any(), any(), any(), any(), eq(50)))
-                .thenReturn(page);
+    void strategyHistory_returns_nextCursor_and_passes_cursor_to_service() throws Exception {
+        String cursor = KeysetCursor.encode("2024-06-01T00:00:00Z", UUID.randomUUID().toString());
+        when(tradingCycle.getByStrategy(eq(CYCLE_ID), any(), any(), any(), any(PageQuery.class)))
+                .thenReturn(new CursorPage<>(List.of(), cursor, true));
 
         mockMvc.perform(get("/api/trading-cycles/{id}/history", CYCLE_ID)
-                        .param("from", "2024-01-01").param("to", "2024-12-31")
+                        .param("cursor", cursor).param("size", "10")
                         .with(authentication(userToken(USER_ID))))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.hasMore").value(true))
-                .andExpect(jsonPath("$.nextCursor").value("2024-06-01T00:00:00Z"));
+                .andExpect(jsonPath("$.nextCursor").value(cursor));
+
+        ArgumentCaptor<PageQuery> captor = ArgumentCaptor.forClass(PageQuery.class);
+        verify(tradingCycle).getByStrategy(eq(CYCLE_ID), any(), any(), any(), captor.capture());
+        assertThat(captor.getValue()).isEqualTo(new PageQuery(cursor, 10));
+    }
+
+    @Test
+    void strategyHistory_invalid_cursor_returns_400() throws Exception {
+        when(tradingCycle.getByStrategy(eq(CYCLE_ID), any(), any(), any(), any(PageQuery.class)))
+                .thenThrow(new IllegalArgumentException("커서가 올바르지 않습니다."));
+
+        mockMvc.perform(get("/api/trading-cycles/{id}/history", CYCLE_ID)
+                        .param("cursor", "!!!")
+                        .with(authentication(userToken(USER_ID))))
+                .andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void strategyOrders_returns_envelope_and_passes_filters_and_cursor() throws Exception {
+        UUID orderId = UUID.fromString("00000000-0000-0000-0000-0000000000a1");
+        Order order = new Order(orderId, ACCOUNT_ID, UUID.randomUUID(), LocalDate.of(2026, 11, 20), StrategyTicker.SOXL,
+                OrderType.LOC, com.kista.shared.kernel.OrderTiming.AT_CLOSE, OrderDirection.BUY,
+                new BigDecimal("3"), new BigDecimal("10.00"), OrderStatus.FILLED, null, new BigDecimal("3"), new BigDecimal("10.00"));
+        String next = KeysetCursor.encode("2026-11-20", orderId.toString());
+        when(tradingCycle.getOrdersByStrategy(eq(CYCLE_ID), any(), any(StrategyOrderFilter.class), any(PageQuery.class)))
+                .thenReturn(new CursorPage<>(List.of(order), next, true));
+
+        mockMvc.perform(get("/api/trading-cycles/{id}/orders", CYCLE_ID)
+                        .param("from", "2026-11-01").param("direction", "BUY").param("orderType", "LOC")
+                        .param("status", "FILLED").param("cursor", next).param("size", "1")
+                        .with(authentication(userToken(USER_ID))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.items[0].id").value(orderId.toString()))
+                .andExpect(jsonPath("$.items[0].tradeDate").value("2026-11-20"))
+                .andExpect(jsonPath("$.items[0].status").value("FILLED"))
+                .andExpect(jsonPath("$.hasMore").value(true))
+                .andExpect(jsonPath("$.nextCursor").value(next))
+                .andExpect(jsonPath("$.orders").doesNotExist());
+
+        ArgumentCaptor<StrategyOrderFilter> filter = ArgumentCaptor.forClass(StrategyOrderFilter.class);
+        ArgumentCaptor<PageQuery> page = ArgumentCaptor.forClass(PageQuery.class);
+        verify(tradingCycle).getOrdersByStrategy(eq(CYCLE_ID), any(), filter.capture(), page.capture());
+        assertThat(filter.getValue()).isEqualTo(new StrategyOrderFilter(
+                LocalDate.of(2026, 11, 1), null, OrderDirection.BUY, OrderType.LOC, OrderStatus.FILLED));
+        assertThat(page.getValue()).isEqualTo(new PageQuery(next, 1));
+    }
+
+    @Test
+    void strategyOrders_without_params_has_no_server_defaults() throws Exception {
+        when(tradingCycle.getOrdersByStrategy(eq(CYCLE_ID), any(), any(StrategyOrderFilter.class), any(PageQuery.class)))
+                .thenReturn(new CursorPage<>(List.of(), null, false));
+
+        mockMvc.perform(get("/api/trading-cycles/{id}/orders", CYCLE_ID).with(authentication(userToken(USER_ID))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.items").isEmpty())
+                .andExpect(jsonPath("$.hasMore").value(false))
+                .andExpect(jsonPath("$.nextCursor").doesNotExist());
+
+        verify(tradingCycle).getOrdersByStrategy(CYCLE_ID, USER_ID, new StrategyOrderFilter(null, null, null, null, null),
+                PageQuery.of(null, null));
+    }
+
+    @Test
+    void strategyOrders_invalid_enum_filter_returns_400() throws Exception {
+        mockMvc.perform(get("/api/trading-cycles/{id}/orders", CYCLE_ID).param("status", "NOPE")
+                        .with(authentication(userToken(USER_ID))))
+                .andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void strategyOrders_invalid_cursor_returns_400() throws Exception {
+        when(tradingCycle.getOrdersByStrategy(eq(CYCLE_ID), any(), any(StrategyOrderFilter.class), any(PageQuery.class)))
+                .thenThrow(new IllegalArgumentException("커서가 올바르지 않습니다."));
+
+        mockMvc.perform(get("/api/trading-cycles/{id}/orders", CYCLE_ID).param("cursor", "!!!")
+                        .with(authentication(userToken(USER_ID))))
+                .andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void listByAccount_returns_items_envelope() throws Exception {
+        when(tradingCycle.listByAccountId(eq(ACCOUNT_ID), any())).thenReturn(List.of());
+
+        mockMvc.perform(get("/api/accounts/{accountId}/trading-cycles", ACCOUNT_ID)
+                        .with(authentication(userToken(USER_ID))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.items").isArray());
     }
 
     @Test
@@ -703,37 +791,48 @@ class TradingCycleControllerTest {
 
     @Test
     void lists_dca_executions() throws Exception {
-        when(dcaExecutionQueryService.list(eq(CYCLE_ID), any(), eq(DcaExecutionFilter.NONE), eq(0), eq(20))).thenReturn(new DcaExecutionPage(List.of(
-                new DcaExecutionPage.Row(
+        when(dcaExecutionQueryService.list(eq(CYCLE_ID), any(), eq(DcaExecutionFilter.NONE), eq(PageQuery.of(null, null)))).thenReturn(
+                new CursorPage<>(List.of(new DcaExecutionRow(
                         DcaExecution.skipped(CYCLE_ID, KEY, com.kista.shared.kernel.OrderDirection.SELL, LocalDate.of(2026, 8, 31),
                                 DcaSkipReason.CONDITION_NOT_MET, "RSI(14) 48.20 > 35", null),
-                        LocalDate.of(2026, 8, 30), null)), 0, 20, 1));
+                        LocalDate.of(2026, 8, 30), null)), "next-cursor", true));
         mockMvc.perform(get("/api/trading-cycles/{id}/dca-executions", CYCLE_ID).with(authentication(userToken(USER_ID))))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.content[0].status").value("SKIPPED"))
-                .andExpect(jsonPath("$.content[0].ruleKey").value(KEY))
-                .andExpect(jsonPath("$.content[0].direction").value("SELL"))
-                .andExpect(jsonPath("$.content[0].skipReason").value("CONDITION_NOT_MET"))
-                .andExpect(jsonPath("$.content[0].kstTradeDate").value("2026-08-31"))
-                .andExpect(jsonPath("$.content[0].usSessionDate").value("2026-08-30"))
-                .andExpect(jsonPath("$.content[0].order").value(org.hamcrest.Matchers.nullValue()))
-                .andExpect(jsonPath("$.totalElements").value(1));
+                .andExpect(jsonPath("$.items[0].status").value("SKIPPED"))
+                .andExpect(jsonPath("$.items[0].ruleKey").value(KEY))
+                .andExpect(jsonPath("$.items[0].direction").value("SELL"))
+                .andExpect(jsonPath("$.items[0].skipReason").value("CONDITION_NOT_MET"))
+                .andExpect(jsonPath("$.items[0].kstTradeDate").value("2026-08-31"))
+                .andExpect(jsonPath("$.items[0].usSessionDate").value("2026-08-30"))
+                .andExpect(jsonPath("$.items[0].order").value(org.hamcrest.Matchers.nullValue()))
+                .andExpect(jsonPath("$.nextCursor").value("next-cursor"))
+                .andExpect(jsonPath("$.hasMore").value(true))
+                .andExpect(jsonPath("$.totalElements").doesNotExist());
     }
 
     @Test
-    void lists_dca_executions_passes_filters() throws Exception {
+    void lists_dca_executions_passes_filters_and_cursor() throws Exception {
         var expected = new DcaExecutionFilter(LocalDate.of(2026, 8, 1), LocalDate.of(2026, 8, 31), com.kista.shared.kernel.OrderDirection.SELL, KEY);
-        when(dcaExecutionQueryService.list(eq(CYCLE_ID), any(), eq(expected), eq(0), eq(50))).thenReturn(new DcaExecutionPage(List.of(), 0, 50, 0));
+        when(dcaExecutionQueryService.list(eq(CYCLE_ID), any(), eq(expected), eq(PageQuery.of("abc", 25)))).thenReturn(new CursorPage<>(List.of(), null, false));
         mockMvc.perform(get("/api/trading-cycles/{id}/dca-executions", CYCLE_ID)
-                        .param("from", "2026-08-01").param("to", "2026-08-31").param("direction", "SELL").param("ruleKey", KEY).param("size", "50")
+                        .param("from", "2026-08-01").param("to", "2026-08-31").param("direction", "SELL").param("ruleKey", KEY)
+                        .param("cursor", "abc").param("size", "25")
                         .with(authentication(userToken(USER_ID))))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.totalElements").value(0));
+                .andExpect(jsonPath("$.hasMore").value(false))
+                .andExpect(jsonPath("$.nextCursor").doesNotExist());
+    }
+
+    @Test
+    void lists_dca_executions_invalid_cursor_returns400() throws Exception {
+        when(dcaExecutionQueryService.list(any(), any(), any(), any())).thenThrow(new IllegalArgumentException("커서가 올바르지 않습니다."));
+        mockMvc.perform(get("/api/trading-cycles/{id}/dca-executions", CYCLE_ID).param("cursor", "bad").with(authentication(userToken(USER_ID))))
+                .andExpect(status().isBadRequest());
     }
 
     @Test
     void lists_dca_executions_notOwner_returns403() throws Exception {
-        when(dcaExecutionQueryService.list(eq(CYCLE_ID), any(), any(), anyInt(), anyInt())).thenThrow(new SecurityException("소유권 불일치"));
+        when(dcaExecutionQueryService.list(any(), any(), any(), any())).thenThrow(new SecurityException("소유권 불일치"));
         mockMvc.perform(get("/api/trading-cycles/{id}/dca-executions", CYCLE_ID).with(authentication(userToken(USER_ID))))
                 .andExpect(status().isForbidden());
     }

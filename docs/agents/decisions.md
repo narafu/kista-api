@@ -84,13 +84,12 @@
 이유: 추출 기준(3곳 이상 + 같은 이유로 변경)에 미달한다. 대상은 아래와 같다.
 - 가격 문자열 포맷: `MeritzOrderApi`, 증권사 wire 포맷
 - 라이브·백테스트 별지점 평균: `CycleOrderComputer`·`BacktestEngine`. 공식이므로 바꿀 때 양쪽을 함께 본다
-- 페이지 슬라이싱: `StrategyHistoryQueryService`·`AccountStatisticsService`
 - 평단 필수 규칙: `BootstrapPosition`·`BacktestEngine`
 - "사용자를 찾을 수 없습니다": `BatchContextFactory`
 - `validateWithdrawalSufficiency` 호출 2곳(인자·시점이 다르다)
 - 평단 가중평균 3곳(`AccountBalance`·`CapitalInjectionService`·`VrReconfigureService`): 체결 대 투입, VR 0주 null로 의미가 다르고 공식에 닿는다
 - MAINTAIN 시드 규칙 2곳
-- `Instant.parse(cursor)`, `EquityPoint`/`BacktestPoint`(stats). `BacktestPoint`는 프론트 차트 재사용
+- `EquityPoint`/`BacktestPoint`(stats). `BacktestPoint`는 프론트 차트 재사용
 
 재검토 조건: 같은 이유로 바뀌는 세 번째 사례가 생길 때. (2026-11-01~10 감사)
 
@@ -171,9 +170,6 @@
 
 ### 엔티티 저장 패턴 두 갈래(`findOrCreate` 대 `new` + `setId`) 유지
 이유: 지금 호출처가 모두 id=null 신규 저장이라 merge 덮어쓰기가 없다. 재검토 조건: `StrategyCycle` 등에 update 경로가 생길 때. (2026-11-08)
-
-### `getStrategyOrders` 기간 기본값·size 상한(100/200) 불통일 유지
-이유: UI '전체' 프리셋이 서버 기본 30일에 의존한다. 200은 컨트롤러 3곳의 관례다. 통일하면 API 계약이 바뀐다. 재검토 조건: 10 T3·T4 목록 규약 전환 때. (2026-11-09)
 
 ### 주식 전용 `*Usd` 필드명 유지
 대상: 미리보기, `MarginPort.getUsdBuyableAmount`, `TradeLegSummary.amountUsd`, `TradingReport.totalBoughtUsd/totalSoldUsd` 등. 이유: wire 키라 개명하면 UI 파일 다수가 바뀐다. 이벤트 필드는 EPR 직렬화 대상이라 개명하려면 `@JsonAlias`가 필요하다. 재검토 조건: 없음. (2026-11-10, fable 10 재심 유지.)

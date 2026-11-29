@@ -1,6 +1,9 @@
 package com.kista.tradingcore.stats.application.service;
 
 import com.kista.shared.platform.cache.TtlResultCache;
+import com.kista.shared.platform.page.CursorPage;
+import com.kista.shared.platform.page.PageQuery;
+import com.kista.tradingcore.trading.domain.model.StrategyCyclePageQuery;
 import com.kista.shared.kernel.KstDays;
 import com.kista.shared.kernel.TimeZones;
 import com.kista.tradingcore.account.domain.model.Account;
@@ -193,31 +196,36 @@ public class TradingStatsService {
         return new EquityCurve(points);
     }
 
-    // type/accountId/ticker/status 각각 null이면 해당 조건 미적용 (AND 조합). 타 사용자 accountId는 빈 결과. page는 0-based
-    public CyclePerformancePage getCyclePerformances(UUID userId, StrategyType type, UUID accountId,
-                                                     StrategyTicker ticker, CycleStatusFilter status, int page, int size) {
-        // loadCycles가 본인 계좌로 한정하므로 타 사용자 accountId는 자연히 빈 결과
-        List<CycleView> filtered = loadCycles(userId, a -> true).stream()
-                .filter(v -> type == null || v.strategy().type() == type)
-                .filter(v -> accountId == null || v.strategy().accountId().equals(accountId))
-                .filter(v -> ticker == null || v.strategy().ticker() == ticker)
-                .filter(v -> status == null || status.matches(v.closed()))
-                // createdAt 동률이면 id로 순서 고정 — 페이지 경계에서 항목이 흔들리지 않게
-                .sorted(Comparator.comparing((CycleView v) -> v.cycle().createdAt())
-                        .thenComparing(v -> v.cycle().id()).reversed())
-                .toList();
+    // type/accountId/ticker/status 각각 null이면 해당 조건 미적용 (AND 조합). 타 사용자 accountId는 빈 결과.
+    // 결과 캐시를 타지 않는 매 요청 직접 조회 — keyset 쿼리가 페이지 행만 읽고, 원금·성과 계산도 그 행들에 대해서만 한다
+    public CursorPage<CyclePerformance> getCyclePerformances(UUID userId, StrategyType type, UUID accountId,
+                                                             StrategyTicker ticker, CycleStatusFilter status, PageQuery page) {
+        StrategyCyclePageQuery query = StrategyCyclePageQuery.of(userId, type, accountId, ticker,
+                status == null ? null : status.matches(true), page.cursor(), page.fetchSize());
+        CursorPage<StrategyCycle> cycles = CursorPage.of(strategyCyclePort.findPageByUser(query), page.size(),
+                StrategyCyclePageQuery::cursorOf);
+        if (cycles.items().isEmpty()) return new CursorPage<>(List.of(), null, false);
 
-        int totalPages = (int) Math.ceil(filtered.size() / (double) size);
-        // 범위를 벗어난 page는 빈 목록
-        int from = (int) Math.min((long) page * size, filtered.size());
-        List<CycleView> pageItems = filtered.subList(from, Math.min(from + size, filtered.size()));
-        // 미종료 사이클의 최신 포지션을 일괄 조회 (N+1 방지)
-        Set<UUID> openCycleIds = pageItems.stream().filter(v -> !v.closed())
+        // 페이지 행에 필요한 것만 일괄 조회 (N+1 방지) — 전략·계좌 통화·투자금 이력
+        Map<UUID, Strategy> strategies = strategyPort.findAllByIds(
+                cycles.items().stream().map(StrategyCycle::strategyId).collect(Collectors.toSet()));
+        Map<UUID, Currency> currencyByAccount = accountPort.findByUserId(userId).stream()
+                .collect(Collectors.toMap(Account::id, a -> a.broker().getCurrency()));
+        Map<UUID, List<CycleCapitalEvent>> eventsByCycle = cycleCapitalEventPort
+                .findByCycleIds(cycles.items().stream().map(StrategyCycle::id).toList()).stream()
+                .collect(Collectors.groupingBy(CycleCapitalEvent::strategyCycleId));
+        List<CycleView> views = cycles.items().stream().map(c -> {
+            Strategy strategy = strategies.get(c.strategyId());
+            return new CycleView(c, strategy, eventsByCycle.getOrDefault(c.id(), List.of()),
+                    currencyByAccount.get(strategy.accountId()));
+        }).toList();
+        // 미종료 사이클의 최신 포지션을 일괄 조회
+        Set<UUID> openCycleIds = views.stream().filter(v -> !v.closed())
                 .map(v -> v.cycle().id()).collect(Collectors.toSet());
         Map<UUID, CyclePosition> latestPositions = openCycleIds.isEmpty()
                 ? Map.of() : cyclePositionPort.findLatestByCycleIds(openCycleIds);
-        List<CyclePerformance> items = pageItems.stream().map(v -> toPerformance(v, latestPositions)).toList();
-        return new CyclePerformancePage(items, page, filtered.size(), totalPages);
+        return new CursorPage<>(views.stream().map(v -> toPerformance(v, latestPositions)).toList(),
+                cycles.nextCursor(), cycles.hasMore());
     }
 
     // ── private 헬퍼 ─────────────────────────────────────────────────────────

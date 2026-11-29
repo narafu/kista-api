@@ -67,7 +67,7 @@ ui 지침서: `kista-ui/docs/superpowers/fable-review/guides/`. api 태스크 �
 | T5 메타 통합 — **api 완료(`e13afa115`, 2026-11-28 배포)** | ui 05 메타 소비·runtime-config 통합 | api 먼저(추가만이라 안전) |
 | T6 상태 플래그 — **api 완료(`8975b9296`, 2026-11-28 배포)** | ui 05 상태 재판정 삭제 | api 먼저 |
 | T7 오류 문구 — **api 완료(2026-11-25, 2026-11-28 배포·운영 화면 확인 완료(ui 세션 2026-11-28: T7 fieldErrors·S7 A·B·C 폼·K1 통과, 쓰기는 가드로 차단), L절)** | ui 05 오류 문구 맵 삭제, 400 `fieldErrors`를 폼 필드에 연결 | **같은 날 배포**(필드 거절 400의 `detail`이 요약 문장으로 바뀐다) |
-| T3·T4 목록 규약(가계부 → 전략 주문·체결·이력 → 관리자) — **T3·묶음 ① 가계부 배포 완료(2026-11-29 api `116edd073` 16:22Z·ui `40cdeeb0` 16:29Z, N절)**. ②③은 다음 세션 | ui 05 목록 페이지형(태스크 5 가계부 묶음), ui 06 DataList 페이지형 | **묶음별 같은 날 배포**(봉투가 바뀐다). ①은 ui 커밋 준비 확인 뒤 push |
+| T3·T4 목록 규약(가계부 → 전략 주문·체결·이력 → 관리자) — **T3·묶음 ① 가계부 배포 완료(2026-11-29 api `116edd073` 16:22Z·ui `40cdeeb0` 16:29Z, N절)**. **묶음 ② api 커밋 완료(2026-11-29, 미배포 — O절, ui 커밋 준비 확인 뒤 같은 날 배포)**. ③은 다음 세션 | ui 05 목록 페이지형(태스크 5 가계부 묶음), ui 06 DataList 페이지형 | **묶음별 같은 날 배포**(봉투가 바뀐다). ①은 ui 커밋 준비 확인 뒤 push |
 | T8 가계부 집계 — **api 완료(2026-11-26, 2026-11-28 배포, M절)** | ui 05 가계부 집계 삭제(태스크 6), 그 외 집계 필드 소비(태스크 7) | api 먼저(추가만) |
 | T10 검증 전용 엔드포인트 — **api 완료(`fb9f1d1b9`, 2026-11-28 배포)** | ui 05 규칙 사본 삭제, ui 04 태스크 6(전략 폼 통합, T5·T7도 필요) | api 먼저 |
 | T12 차트 지표, `reapplyAvailableAt` — **api 완료(`dc419a66b`, 2026-11-28 배포)** | ui 05 indicators.ts·localStorage 쿨다운 삭제 | api 먼저 |
@@ -444,10 +444,32 @@ A19 보류: 누적 실현손익(`carry`)·연초 재설정 추정 손익·현금
 | `GET /api/finance/transactions` | 페이지형 `CursorPage<FinanceTransactionResponse>` | `from`·`to`(선택), `type`(INCOME·EXPENSE·SAVING, ASSET이면 400), `categoryId`(**하위 트리 포함**으로 뜻이 바뀜), `memo`(대소문자 무시 부분 일치), `userId`, `sort=transactionDate\|category\|memo\|amount,asc\|desc`(기본 `transactionDate,desc`, 동순위 id 같은 방향, category는 카테고리 이름, memo·category 값 없는 행은 방향과 무관하게 맨 뒤, 잘못된 값 400), `cursor`, `size` | 유형·기간·카테고리 하위트리·메모 검색·열 정렬·`useClientPagination`을 지우고 서버 파라미터만 넘긴다. "더 보기"/무한 스크롤은 `nextCursor`. 정렬을 바꾸면 커서를 버리고 첫 페이지부터 다시 받는다(커서는 sort를 담은 불투명 문자열 — 다른 sort의 커서는 400). 미분류 건수(`unclassifiedCount`)는 목록에서 셀 수 없게 된다 — 필요하면 집계 요청으로 올린다 |
 | `GET /api/finance/asset-snapshots` | **전량형**(월 필수) `Items<AssetSnapshotResponse>` | `month=yyyy-MM`(필수, 없으면 400), `categoryId`(하위 트리 포함), `assetClass`, `market`, `userId`. `from`·`to`는 없어졌다. 순서는 기준일 최신순·id 역순 | 전 기간 전량 수신을 그 달만 받도록 바꾼다. 월·카테고리·자산군·시장 필터는 서버 파라미터로, 9키 열 정렬은 전량형이라 ui가 받은 한 달 안에서 한다(사용자 결정 2026-11-29). `useClientPagination`은 지워도 되고 한 달치 클라이언트 페이지로 남겨도 규약 위반은 아니다 |
 | `GET /api/finance/accounts`·`/categories`·`/budgets`·`/monthly-closings`·`/groups`·`/groups/{id}/members`, `GET /api/admin/finance/categories` | 전량형 `Items<…>` | 그대로 | 배열 → `.items` |
-| `GET /api/trading-cycles/{id}/history`, `GET /api/accounts/{id}/cycle-history` | 페이지형(T3 이전, **와이어 불변**) | 그대로(커서는 ISO Instant 문자열 그대로) | 없음. OpenAPI 스키마 이름만 `CycleHistoryPageResponse` → `CursorPageCycleHistoryResponse`로 바뀐다 — `gen:types` 재생성 뒤 타입 이름 참조를 고친다 |
+| `GET /api/trading-cycles/{id}/history`, `GET /api/accounts/{id}/cycle-history` | 페이지형(T3 이전, **와이어 불변**) | 그대로(커서는 ISO Instant 문자열 그대로 — **묶음 ②에서 불투명 커서로 바뀜, O절**) | 없음. OpenAPI 스키마 이름만 `CycleHistoryPageResponse` → `CursorPageCycleHistoryResponse`로 바뀐다 — `gen:types` 재생성 뒤 타입 이름 참조를 고친다 |
 
 ui 05 태스크 5 가계부 묶음에서 지울 것: `useClientPagination`(가계부 두 목록 사용처), `entities/finance/lib/period.ts`의 `windowRange`(12개월 윈도우 키 `financeKeys.transactions(from, to)` 포함 — 목록은 커서, 요약·추이는 T8 집계), `FinanceRecordList`의 `filterByType`·기간 재필터·하위트리·메모·정렬 코드, `AssetRecordList`의 필터 코드.
 
 ui 반영 결과(2026-11-29, ui 세션 회신): ① 자산 기록 메모 검색은 api에 `memo` 파라미터가 없어 ui가 받은 한 달 안에서 거른다(전량형 안 즉시 필터 — 규약 안). ② 자산 편집·복제 링크는 단건 GET이 없어 `?month=`를 싣는다. ③ 거래 탭 "분류할 수 없는 내역 N건" 안내는 서버 `type` 필터가 삭제 카테고리 거래를 빼므로 없앴다.
 
 keyset 인덱스: 추가하지 않았다(운영 거래 전체 815행, 근거는 지침서 10 8절).
+
+## O. 지침서 10 T4 묶음 ② — 전략 주문·체결·이력 목록 규약 전환 (2026-11-29, 로드맵 N5)
+
+봉투와 커서 형식이 바뀌므로 **ui와 같은 날 배포**한다. api 커밋은 아래 표 기준이고 미배포다. ui 커밋 준비를 사용자가 확인하기 전에는 push하지 않는다. 결정 근거는 지침서 10 8절 "②에서 정한 것".
+
+커서: 묶음 ①과 같은 불투명 문자열(정렬값들|id를 Base64url로 감쌈, `:shared` `KeysetCursor`). ui는 `nextCursor`를 그대로 다음 요청의 `cursor`로 넘기기만 한다. 다른 엔드포인트의 커서, 손상된 커서는 400. `size`는 기본 50, 1~200으로 맞춘다. 전체 건수·페이지 수는 응답에 없다.
+
+| 엔드포인트 | 형식 | 파라미터 | 정렬(서버 고정) | ui가 할 일 |
+|---|---|---|---|---|
+| `GET /api/trading-cycles/{id}/orders` | 페이지형 `CursorPage<StrategyOrderResponse>` (옛 `{orders:[...]}` 제거) | `from`·`to`(선택, **생략하면 전체** — 기본 30일 없어짐, from>to 400), `direction`(BUY·SELL), `orderType`(LOC·MOC·LIMIT·MOO·LIMIT_VWAP), `status`(OrderStatus 7값, **서버 기본값 없음** — 생략 = 전체), `cursor`, `size` | `trade_date DESC, id DESC` | `StrategyOrderHistory`의 방향·유형·상태 클라이언트 필터와 `slice` 페이징을 지우고 서버 파라미터로 넘긴다(상태 기본 FILLED는 ui 상태로 남아 `status=FILLED`를 보낸다). "더 보기"는 `nextCursor`. 필터·기간을 바꾸면 커서를 버린다. "전체" 프리셋은 `from`·`to`를 빼고 보낸다 |
+| `GET /api/trading-cycles/{id}/dca-executions` | 페이지형 `CursorPage<DcaExecutionResponse>` (옛 `{content,page,size,totalElements}` 제거) | `from`·`to`·`direction`·`ruleKey`(그대로), `cursor`, `size`(**기본 20 → 50**, 상한 100 → 200). `page`는 없어졌다 | `trade_date DESC, 현재 버전 규칙 순서 ASC(삭제된 규칙은 그날 맨 뒤), id DESC` | `DcaExecutionHistory`의 페이지 안 재정렬(`ponytail: 페이지 단위 정렬` 주석 부분)과 page 번호 UI를 지우고 커서로. `totalElements` 참조 삭제 |
+| `GET /api/stats/cycles` | 페이지형 `CursorPage<CyclePerformanceResponse>` (옛 `{items,page,totalElements,totalPages}` 제거) | `type`·`accountId`·`ticker`·`status`(ACTIVE·CLOSED, 그대로), `cursor`, `size`. `page`는 없어졌다 | `created_at DESC, id DESC`(이전과 같음) | `CyclePerformanceList`의 page 번호·`totalPages` 페이지네이션을 커서 "더 보기"로 |
+| `GET /api/trading-cycles/{id}/history`, `GET /api/accounts/{id}/cycle-history` | 페이지형(응답 모양 그대로) | 그대로 | `created_at DESC, id DESC`(id tie-breaker 추가) | 코드 변경 없음(`nextCursor`를 그대로 넘긴다). **커서 문자열이 ISO Instant에서 불투명 문자열로 바뀐다** — 배포 순간 이어 받던 페이지 요청 한 번이 400이 될 수 있다(새로고침으로 회복) |
+| `GET /api/daily-trades` | 전량형(모양 그대로 `{items, byDate}`) | `from`·`to` 필수, **from>to 또는 92일(양끝 포함) 초과는 400** | 그대로 | 주간 캘린더 3주 요청은 그대로 통과. 코드 변경 없음 |
+| `GET /api/accounts`, `GET /api/trading-cycles`(`includeArchived`), `GET /api/accounts/{id}/trading-cycles`, `GET /api/market/holidays`, `GET /api/market/candles` | 전량형 `Items<…>` | 그대로 | 그대로 | 배열 → `.items` |
+| `GET /api/accounts/{id}/trading-cycles/previews` | 그대로(전략 id → 미리보기 JSON 객체) | 그대로 | — | 없음 |
+
+OpenAPI 스키마 이름(`gen:types` 재생성 뒤 참조 수정): 없어짐 `StrategyOrdersResponse`·`StrategyOrderItem`·`DcaExecutionPageResponse`·`DcaExecutionItem`·`CyclePerformancePageResponse`·`CyclePerformanceItem`. 새로 생김 `StrategyOrderResponse`·`CursorPageStrategyOrderResponse`·`DcaExecutionResponse`·`CursorPageDcaExecutionResponse`·`CyclePerformanceResponse`·`CursorPageCyclePerformanceResponse`·`Items…`(계좌·전략·휴장일·캔들). 원소 필드 이름은 바뀌지 않았다.
+
+ui가 지울 코드(findings j 1-2절): L5 `StrategyOrderHistory.tsx`의 `filteredOrders`·`slice`·`totalPages`, L6 `DcaExecutionHistory.tsx`의 페이지 안 재정렬, L7 `CyclePerformanceList`의 번호 페이지네이션. 전량형 5개는 `.items` 접근만 바뀐다.
+
+keyset 인덱스: 추가하지 않았다(운영 orders 3,150행 등, 근거는 지침서 10 8절).

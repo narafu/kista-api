@@ -51,7 +51,7 @@ class AccountControllerTest {
         mockMvc.perform(get("/api/accounts")
                         .with(authentication(userToken(UUID.fromString(USER_ID)))))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$").isArray());
+                .andExpect(jsonPath("$.items").isArray());
     }
 
     @Test
@@ -310,8 +310,8 @@ class AccountControllerTest {
         mockMvc.perform(get("/api/accounts")
                         .with(authentication(userToken(UUID.fromString(USER_ID)))))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$[0].apiKeyExpiry.status").value("EXPIRING"))
-                .andExpect(jsonPath("$[0].apiKeyExpiry.expiresOn").value("2026-01-12"))
-                .andExpect(jsonPath("$[0].apiKeyExpiry.daysLeft").value(6));
+                .andExpect(jsonPath("$.items[0].apiKeyExpiry.status").value("EXPIRING"))
+                .andExpect(jsonPath("$.items[0].apiKeyExpiry.expiresOn").value("2026-01-12"))
+                .andExpect(jsonPath("$.items[0].apiKeyExpiry.daysLeft").value(6));
     }
 }

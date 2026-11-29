@@ -1,7 +1,8 @@
 package com.kista.tradingcore.trading.application.port.output;
 
 import com.kista.tradingcore.trading.domain.model.DcaExecution;
-import com.kista.tradingcore.trading.domain.model.DcaExecutionFilter;
+import com.kista.tradingcore.trading.domain.model.DcaExecutionPageQuery;
+import com.kista.tradingcore.trading.domain.model.DcaExecutionRanked;
 
 import com.kista.shared.kernel.DcaSkipReason;
 
@@ -26,9 +27,6 @@ public interface DcaExecutionPort {
     // 전략×규칙별 최신 회차 1건 (배치 조회) — strategyId → ruleKey → 최신 회차
     Map<UUID, Map<String, DcaExecution>> findLatestByStrategyIds(Collection<UUID> strategyIds);
 
-    // 회차 이력 페이지 (trade_date DESC) — 필터 AND 적용
-    List<DcaExecution> findPage(UUID strategyId, DcaExecutionFilter filter, int page, int size);
-
-    // 필터 적용 회차 이력 총 건수
-    long count(UUID strategyId, DcaExecutionFilter filter);
+    // 회차 이력 keyset 페이지 (trade_date DESC, 현재 버전 규칙 순위 ASC·삭제 규칙은 맨 뒤, id DESC) — 필터 AND 적용
+    List<DcaExecutionRanked> findPage(DcaExecutionPageQuery query);
 }

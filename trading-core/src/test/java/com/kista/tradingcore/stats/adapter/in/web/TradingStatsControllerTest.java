@@ -2,6 +2,8 @@ package com.kista.tradingcore.stats.adapter.in.web;
 
 import com.kista.tradingcore.stats.domain.model.*;
 import com.kista.tradingcore.stats.application.service.TradingStatsService;
+import com.kista.shared.platform.page.CursorPage;
+import com.kista.shared.platform.page.PageQuery;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.parallel.Execution;
 import org.junit.jupiter.api.parallel.ExecutionMode;
@@ -109,37 +111,46 @@ class TradingStatsControllerTest {
     }
 
     @Test
-    void cycles는_계좌와_티커_필터를_전달한다() throws Exception {
+    void cycles는_계좌와_티커_필터와_커서를_전달한다() throws Exception {
         var accountId = UUID.randomUUID();
-        when(tradingStats.getCyclePerformances(any(), any(), any(), any(), any(), anyInt(), anyInt()))
-                .thenReturn(new CyclePerformancePage(List.of(), 0, 0, 0));
+        when(tradingStats.getCyclePerformances(any(), any(), any(), any(), any(), any()))
+                .thenReturn(new CursorPage<>(List.of(), null, false));
 
         mockMvc.perform(get("/api/stats/cycles")
                         .param("type", "INFINITE").param("accountId", accountId.toString()).param("ticker", "SOXL")
-                        .param("status", "ACTIVE").param("page", "2")
+                        .param("status", "ACTIVE").param("cursor", "abc").param("size", "25")
                         .with(authentication(userToken(USER_ID))))
                 .andExpect(status().isOk());
 
         verify(tradingStats).getCyclePerformances(
-                USER_ID, StrategyType.INFINITE, accountId, StrategyTicker.SOXL, CycleStatusFilter.ACTIVE, 2, 50);
+                USER_ID, StrategyType.INFINITE, accountId, StrategyTicker.SOXL, CycleStatusFilter.ACTIVE, PageQuery.of("abc", 25));
     }
 
     @Test
-    void cycles를_페이지_정보와_함께_반환한다() throws Exception {
-        when(tradingStats.getCyclePerformances(eq(USER_ID), isNull(), isNull(), isNull(), isNull(), eq(0), eq(50)))
-                .thenReturn(new CyclePerformancePage(
+    void cycles를_커서_봉투로_반환한다() throws Exception {
+        when(tradingStats.getCyclePerformances(eq(USER_ID), isNull(), isNull(), isNull(), isNull(), eq(PageQuery.of(null, null))))
+                .thenReturn(new CursorPage<>(
                         List.of(new CyclePerformance(UUID.randomUUID(), UUID.randomUUID(), StrategyType.INFINITE,
                                 StrategyTicker.SOXL, LocalDate.parse("2026-01-01"),
                                 LocalDate.parse("2026-01-31"), new BigDecimal("1000.00"),
                                 new BigDecimal("1100.00"), new BigDecimal("100.00"),
                                 new BigDecimal("0.1000"), 30, true)),
-                        0, 51, 2));
+                        "next-cursor", true));
 
         mockMvc.perform(get("/api/stats/cycles").with(authentication(userToken(USER_ID))))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.items[0].closed").value(true))
-                .andExpect(jsonPath("$.page").value(0))
-                .andExpect(jsonPath("$.totalElements").value(51))
-                .andExpect(jsonPath("$.totalPages").value(2));
+                .andExpect(jsonPath("$.nextCursor").value("next-cursor"))
+                .andExpect(jsonPath("$.hasMore").value(true))
+                .andExpect(jsonPath("$.totalElements").doesNotExist());
+    }
+
+    @Test
+    void cycles_잘못된_커서는_400() throws Exception {
+        when(tradingStats.getCyclePerformances(any(), any(), any(), any(), any(), any()))
+                .thenThrow(new IllegalArgumentException("커서가 올바르지 않습니다."));
+
+        mockMvc.perform(get("/api/stats/cycles").param("cursor", "bad").with(authentication(userToken(USER_ID))))
+                .andExpect(status().isBadRequest());
     }
 }

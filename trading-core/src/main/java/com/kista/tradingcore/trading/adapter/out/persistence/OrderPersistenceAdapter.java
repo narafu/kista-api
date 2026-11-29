@@ -2,6 +2,8 @@ package com.kista.tradingcore.trading.adapter.out.persistence;
 
 import com.kista.shared.kernel.OrderStatus;
 import com.kista.tradingcore.trading.domain.model.Order;
+import com.kista.tradingcore.trading.domain.model.StrategyOrderFilter;
+import com.kista.tradingcore.trading.domain.model.StrategyOrderPageQuery;
 import com.kista.tradingcore.trading.domain.model.SubmittingOrder;
 import com.kista.tradingcore.trading.domain.model.OrderStateConflictException;
 import com.kista.shared.kernel.OrderTiming;
@@ -19,6 +21,7 @@ import org.springframework.transaction.annotation.Transactional;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.Collection;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -219,6 +222,52 @@ class OrderPersistenceAdapter implements OrderPort {
     public List<Order> findByStrategyId(UUID strategyId, LocalDate from, LocalDate to) {
         return toDomainList(repository.findByStrategyIdAndTradeDateBetweenOrderByTradeDateDesc(
                 strategyId, from, to));
+    }
+
+    @Override
+    public List<Order> findPageByStrategy(StrategyOrderPageQuery q) {
+        // 필터·커서는 있는 것만 조건으로 붙인다(조건 문자열은 고정 리터럴, 값은 전부 바인딩)
+        StringBuilder sql = new StringBuilder("""
+                SELECT o.* FROM trading.orders o
+                JOIN trading.strategy_cycle sc ON o.strategy_cycle_id = sc.id
+                WHERE sc.strategy_id = :strategyId AND sc.deleted_at IS NULL
+                """);
+        StrategyOrderFilter f = q.filter();
+        Map<String, Object> params = new HashMap<>();
+        params.put("strategyId", q.strategyId());
+        if (f.from() != null) {
+            sql.append(" AND o.trade_date >= :from");
+            params.put("from", f.from());
+        }
+        if (f.to() != null) {
+            sql.append(" AND o.trade_date <= :to");
+            params.put("to", f.to());
+        }
+        if (f.direction() != null) {
+            sql.append(" AND o.direction = :direction");
+            params.put("direction", f.direction().name());
+        }
+        if (f.orderType() != null) {
+            sql.append(" AND o.order_type = :orderType");
+            params.put("orderType", f.orderType().name());
+        }
+        if (f.status() != null) {
+            sql.append(" AND o.status = :status");
+            params.put("status", f.status().name());
+        }
+        // keyset: 정렬(trade_date DESC, id DESC)상 커서 행 다음만
+        if (q.cursorTradeDate() != null) {
+            sql.append(" AND (o.trade_date, o.id) < (:cursorDate, :cursorId)");
+            params.put("cursorDate", q.cursorTradeDate());
+            params.put("cursorId", q.cursorId());
+        }
+        sql.append(" ORDER BY o.trade_date DESC, o.id DESC LIMIT :limit");
+        params.put("limit", q.limit());
+        var query = entityManager.createNativeQuery(sql.toString(), OrderEntity.class);
+        params.forEach(query::setParameter);
+        @SuppressWarnings("unchecked")
+        List<OrderEntity> rows = query.getResultList();
+        return toDomainList(rows);
     }
 
     @Override

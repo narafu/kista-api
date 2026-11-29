@@ -1,7 +1,9 @@
 package com.kista.tradingcore.trading.adapter.out.persistence;
 
 import com.kista.tradingcore.trading.domain.model.StrategyCycle;
+import com.kista.tradingcore.trading.domain.model.StrategyCyclePageQuery;
 import com.kista.tradingcore.trading.application.port.output.StrategyCyclePort;
+import jakarta.persistence.EntityManager;
 import lombok.AccessLevel;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
@@ -11,6 +13,7 @@ import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.Collection;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -23,6 +26,7 @@ import java.util.stream.Collectors;
 class StrategyCyclePersistenceAdapter implements StrategyCyclePort {
 
     private final StrategyCycleJpaRepository jpaRepository;
+    private final EntityManager entityManager; // 동적 조건 native 조회
     private final Clock clock; // 현재 시각 기준 — 테스트에서 Clock.fixed 주입
 
     @Override
@@ -85,6 +89,51 @@ class StrategyCyclePersistenceAdapter implements StrategyCyclePort {
         if (strategyIds.isEmpty()) return List.of();
         return jpaRepository.findByStrategyIdInAndDeletedAtIsNullOrderByCreatedAtAsc(strategyIds)
                 .stream().map(this::toDomain).toList();
+    }
+
+    @Override
+    public List<StrategyCycle> findPageByUser(StrategyCyclePageQuery q) {
+        // native는 @SQLRestriction이 적용되지 않아 사이클·전략·계좌 deleted_at을 직접 건다
+        StringBuilder sql = new StringBuilder("""
+                SELECT sc.* FROM trading.strategy_cycle sc
+                JOIN trading.strategy s ON sc.strategy_id = s.id AND s.deleted_at IS NULL
+                JOIN trading.accounts a ON s.account_id = a.id AND a.deleted_at IS NULL
+                WHERE a.user_id = :userId AND sc.deleted_at IS NULL
+                """);
+        Map<String, Object> params = new HashMap<>();
+        params.put("userId", q.userId());
+        // 필터는 있는 것만 조건으로 붙인다(조건 문자열은 고정 리터럴, 값은 전부 바인딩)
+        if (q.type() != null) {
+            sql.append(" AND s.type = :type");
+            params.put("type", q.type().name());
+        }
+        if (q.accountId() != null) {
+            sql.append(" AND s.account_id = :accountId");
+            params.put("accountId", q.accountId());
+        }
+        if (q.ticker() != null) {
+            sql.append(" AND s.ticker = :ticker");
+            params.put("ticker", q.ticker().name());
+        }
+        // 종료 = end_amount·end_date 둘 다 기록 (CycleView.closed()와 같은 정의)
+        if (q.closed() != null) {
+            sql.append(q.closed()
+                    ? " AND sc.end_amount IS NOT NULL AND sc.end_date IS NOT NULL"
+                    : " AND (sc.end_amount IS NULL OR sc.end_date IS NULL)");
+        }
+        // keyset: 정렬(created_at DESC, id DESC)상 커서 행 다음만
+        if (q.afterCreatedAt() != null) {
+            sql.append(" AND (sc.created_at, sc.id) < (:afterCreatedAt, :afterId)");
+            params.put("afterCreatedAt", q.afterCreatedAt());
+            params.put("afterId", q.afterId());
+        }
+        sql.append(" ORDER BY sc.created_at DESC, sc.id DESC LIMIT :limit");
+        params.put("limit", q.limit());
+        var query = entityManager.createNativeQuery(sql.toString(), StrategyCycleEntity.class);
+        params.forEach(query::setParameter);
+        @SuppressWarnings("unchecked")
+        List<StrategyCycleEntity> rows = query.getResultList();
+        return rows.stream().map(this::toDomain).toList();
     }
 
     @Override

@@ -1,7 +1,9 @@
 package com.kista.tradingcore.stats.adapter.in.web;
 
 import com.kista.tradingcore.stats.application.service.TradingStatsService;
-import com.kista.tradingcore.stats.adapter.in.web.dto.CyclePerformancePageResponse;
+import com.kista.shared.platform.page.CursorPage;
+import com.kista.shared.platform.page.PageQuery;
+import com.kista.tradingcore.stats.adapter.in.web.dto.CyclePerformanceResponse;
 import com.kista.tradingcore.stats.adapter.in.web.dto.EquityCurveResponse;
 import com.kista.tradingcore.stats.adapter.in.web.dto.StatsSummaryResponse;
 import com.kista.tradingcore.stats.domain.model.CycleStatusFilter;
@@ -48,18 +50,17 @@ class TradingStatsController {
     }
 
     @Operation(summary = "사이클 성과 목록",
-            description = "종료·진행 중 사이클의 손익/수익률/소요일 (번호 페이지네이션, page 0-based). type/accountId/ticker/status는 AND 조합(status 생략 시 전체), 타 사용자 accountId는 빈 결과.")
+            description = "[페이지형] 종료·진행 중 사이클의 손익/수익률/소요일. 정렬: 사이클 생성 시각 내림차순, id 내림차순. type/accountId/ticker/status는 AND 조합(status 생략 시 전체), 타 사용자 accountId는 빈 결과. cursor는 이전 응답의 nextCursor(불투명 값)를 그대로 넘긴다.")
     @GetMapping("/cycles")
-    public CyclePerformancePageResponse getCycles(
+    public CursorPage<CyclePerformanceResponse> getCycles(
             @AuthenticationPrincipal UUID userId,
             @RequestParam(required = false) StrategyType type,
             @RequestParam(required = false) UUID accountId,
             @RequestParam(required = false) StrategyTicker ticker,
             @RequestParam(required = false) CycleStatusFilter status,
-            @RequestParam(defaultValue = "0") int page,
-            @RequestParam(defaultValue = "50") int size) {
-        return CyclePerformancePageResponse.from(
-                tradingStats.getCyclePerformances(userId, type, accountId, ticker, status,
-                        Math.max(page, 0), Math.clamp(size, 1, 200)));
+            @RequestParam(required = false) String cursor,
+            @RequestParam(required = false) Integer size) {
+        return tradingStats.getCyclePerformances(userId, type, accountId, ticker, status, PageQuery.of(cursor, size))
+                .map(CyclePerformanceResponse::from);
     }
 }

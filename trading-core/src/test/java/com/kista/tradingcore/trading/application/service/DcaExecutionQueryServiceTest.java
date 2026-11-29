@@ -1,6 +1,9 @@
 package com.kista.tradingcore.trading.application.service;
 
 import com.kista.shared.kernel.*;
+import com.kista.shared.platform.page.CursorPage;
+import com.kista.shared.platform.page.KeysetCursor;
+import com.kista.shared.platform.page.PageQuery;
 import com.kista.tradingcore.account.application.port.output.AccountPort;
 import com.kista.tradingcore.marketcalendar.application.port.output.MarketCalendarPort;
 import com.kista.tradingcore.trading.application.port.output.DcaExecutionPort;
@@ -8,7 +11,9 @@ import com.kista.tradingcore.trading.application.port.output.OrderPort;
 import com.kista.tradingcore.trading.application.port.output.StrategyPort;
 import com.kista.tradingcore.trading.domain.model.DcaExecution;
 import com.kista.tradingcore.trading.domain.model.DcaExecutionFilter;
-import com.kista.tradingcore.trading.domain.model.DcaExecutionPage;
+import com.kista.tradingcore.trading.domain.model.DcaExecutionPageQuery;
+import com.kista.tradingcore.trading.domain.model.DcaExecutionRanked;
+import com.kista.tradingcore.trading.domain.model.DcaExecutionRow;
 import com.kista.tradingcore.trading.domain.model.Order;
 import com.kista.tradingcore.trading.domain.model.Strategy;
 import org.junit.jupiter.api.Test;
@@ -21,7 +26,6 @@ import java.util.UUID;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
@@ -36,42 +40,86 @@ class DcaExecutionQueryServiceTest {
     MarketCalendarPort calendar = mock(MarketCalendarPort.class);
     DcaExecutionQueryService service = new DcaExecutionQueryService(strategyPort, accountPort, executionPort, orderPort, calendar);
 
-    @Test
-    void joins_orders_and_us_session_dates() {
-        UUID strategyId = UUID.randomUUID();
+    // 팩토리가 id를 비워 두므로 커서 인코딩용으로 id를 채운 사본을 만든다
+    private static DcaExecution withId(DcaExecution e) {
+        return new DcaExecution(UUID.randomUUID(), e.strategyId(), e.ruleKey(), e.direction(), e.tradeDate(), e.status(), e.skipReason(),
+                e.orderId(), e.quantity(), e.referencePrice(), e.detail(), e.createdAt());
+    }
+
+    private Strategy dca(UUID strategyId) {
         Strategy dca = new Strategy(strategyId, UUID.randomUUID(), StrategyType.DCA, StrategyStatus.ACTIVE,
                 StrategyTicker.UPRO, StrategyCycleSeedType.NONE);
         when(strategyPort.findByIdOrThrow(strategyId)).thenReturn(dca);
+        return dca;
+    }
+
+    @Test
+    void joins_orders_and_us_session_dates() {
+        UUID strategyId = UUID.randomUUID();
+        Strategy dca = dca(strategyId);
         UUID orderId = UUID.randomUUID();
-        DcaExecution ordered = DcaExecution.ordered(strategyId, "buy-key", com.kista.shared.kernel.OrderDirection.BUY, LocalDate.of(2026, 9, 30), orderId, BigDecimal.valueOf(3), null);
-        DcaExecution skipped = DcaExecution.skipped(strategyId, "sell-key", com.kista.shared.kernel.OrderDirection.BUY, LocalDate.of(2026, 8, 31), DcaSkipReason.CONDITION_NOT_MET, "x", null);
-        DcaExecution removed = DcaExecution.skipped(strategyId, "removed-key", com.kista.shared.kernel.OrderDirection.BUY, LocalDate.of(2026, 8, 30), DcaSkipReason.CONDITION_NOT_MET, "x", null);
-        when(executionPort.findPage(strategyId, DcaExecutionFilter.NONE, 0, 20)).thenReturn(List.of(ordered, skipped, removed));
-        when(executionPort.count(strategyId, DcaExecutionFilter.NONE)).thenReturn(3L);
+        DcaExecution ordered = DcaExecution.ordered(strategyId, "buy-key", OrderDirection.BUY, LocalDate.of(2026, 9, 30), orderId, BigDecimal.valueOf(3), null);
+        DcaExecution skipped = DcaExecution.skipped(strategyId, "sell-key", OrderDirection.BUY, LocalDate.of(2026, 8, 31), DcaSkipReason.CONDITION_NOT_MET, "x", null);
+        DcaExecution removed = DcaExecution.skipped(strategyId, "removed-key", OrderDirection.BUY, LocalDate.of(2026, 8, 30), DcaSkipReason.CONDITION_NOT_MET, "x", null);
+        when(executionPort.findPage(any())).thenReturn(List.of(new DcaExecutionRanked(ordered, 0), new DcaExecutionRanked(skipped, 1), new DcaExecutionRanked(removed, DcaExecutionPageQuery.RANK_REMOVED)));
         when(calendar.usSessionDateOf(any())).thenAnswer(inv -> inv.<LocalDate>getArgument(0).minusDays(1));
         Order order = new Order(orderId, dca.accountId(), UUID.randomUUID(), LocalDate.of(2026, 9, 30), StrategyTicker.UPRO,
                 OrderType.MOO, OrderTiming.AT_OPEN, OrderDirection.BUY, BigDecimal.valueOf(3), null, OrderStatus.FILLED, "E1", BigDecimal.valueOf(3), new BigDecimal("80"));
         when(orderPort.findAllByIds(List.of(orderId))).thenReturn(List.of(order));
 
-        DcaExecutionPage page = service.list(strategyId, UUID.randomUUID(), DcaExecutionFilter.NONE, 0, 20);
+        CursorPage<DcaExecutionRow> page = service.list(strategyId, UUID.randomUUID(), DcaExecutionFilter.NONE, PageQuery.of(null, 50));
 
-        assertThat(page.totalElements()).isEqualTo(3);
-        assertThat(page.content().get(0).order()).isEqualTo(order);
-        assertThat(page.content().get(0).usSessionDate()).isEqualTo(LocalDate.of(2026, 9, 29));
-        assertThat(page.content().get(1).order()).isNull();
+        assertThat(page.hasMore()).isFalse();
+        assertThat(page.nextCursor()).isNull();
+        assertThat(page.items().get(0).order()).isEqualTo(order);
+        assertThat(page.items().get(0).usSessionDate()).isEqualTo(LocalDate.of(2026, 9, 29));
+        assertThat(page.items().get(1).order()).isNull();
         // 방향은 기록 시점 값 — 규칙 삭제 여부와 무관하게 설정 조회 없이 이력 행에서 나온다
-        assertThat(page.content()).extracting(r -> r.execution().direction()).doesNotContainNull();
+        assertThat(page.items()).extracting(r -> r.execution().direction()).doesNotContainNull();
     }
 
     @Test
-    void clamps_size() {
+    void next_cursor_carries_rank_from_query_row() {
         UUID strategyId = UUID.randomUUID();
-        when(strategyPort.findByIdOrThrow(strategyId)).thenReturn(new Strategy(strategyId, UUID.randomUUID(),
-                StrategyType.DCA, StrategyStatus.ACTIVE, StrategyTicker.UPRO, StrategyCycleSeedType.NONE));
-        when(executionPort.findPage(strategyId, DcaExecutionFilter.NONE, 0, 100)).thenReturn(List.of());
+        dca(strategyId);
+        LocalDate day = LocalDate.of(2026, 9, 30);
+        DcaExecution first = withId(DcaExecution.skipped(strategyId, "k1", OrderDirection.BUY, day, DcaSkipReason.CONDITION_NOT_MET, "x", null));
+        DcaExecution extra = withId(DcaExecution.skipped(strategyId, "gone", OrderDirection.BUY, day, DcaSkipReason.CONDITION_NOT_MET, "x", null));
+        when(calendar.usSessionDateOf(any())).thenReturn(day);
 
-        assertThat(service.list(strategyId, UUID.randomUUID(), DcaExecutionFilter.NONE, -1, 999).size()).isEqualTo(100);
-        verify(executionPort).findPage(strategyId, DcaExecutionFilter.NONE, 0, 100);
+        // size=1에서 2건이 오면 hasMore — 커서는 첫 행(k1, 순위 1)의 tradeDate|rank|id
+        when(executionPort.findPage(any())).thenReturn(List.of(new DcaExecutionRanked(first, 1), new DcaExecutionRanked(extra, DcaExecutionPageQuery.RANK_REMOVED)));
+        CursorPage<DcaExecutionRow> page = service.list(strategyId, UUID.randomUUID(), DcaExecutionFilter.NONE, PageQuery.of(null, 1));
+        assertThat(page.hasMore()).isTrue();
+        assertThat(page.nextCursor()).isEqualTo(KeysetCursor.encode(day.toString(), "1", first.id().toString()));
+
+        // 삭제된 규칙이 마지막 행이면 순위는 Integer.MAX_VALUE
+        when(executionPort.findPage(any())).thenReturn(List.of(new DcaExecutionRanked(extra, DcaExecutionPageQuery.RANK_REMOVED), new DcaExecutionRanked(first, 1)));
+        assertThat(service.list(strategyId, UUID.randomUUID(), DcaExecutionFilter.NONE, PageQuery.of(null, 1)).nextCursor())
+                .isEqualTo(KeysetCursor.encode(day.toString(), Integer.toString(Integer.MAX_VALUE), extra.id().toString()));
+    }
+
+    @Test
+    void decodes_cursor_into_query_and_fetches_one_extra() {
+        UUID strategyId = UUID.randomUUID();
+        dca(strategyId);
+        when(executionPort.findPage(any())).thenReturn(List.of());
+        UUID cursorId = UUID.randomUUID();
+        String cursor = KeysetCursor.encode("2026-09-30", "2", cursorId.toString());
+
+        service.list(strategyId, UUID.randomUUID(), DcaExecutionFilter.NONE, PageQuery.of(cursor, 10));
+
+        verify(executionPort).findPage(new DcaExecutionPageQuery(strategyId, DcaExecutionFilter.NONE, LocalDate.of(2026, 9, 30), 2, cursorId, 11));
+    }
+
+    @Test
+    void invalid_cursor_throws_iae_without_query() {
+        UUID strategyId = UUID.randomUUID();
+        dca(strategyId);
+
+        assertThatThrownBy(() -> service.list(strategyId, UUID.randomUUID(), DcaExecutionFilter.NONE, PageQuery.of("not-a-cursor", 10)))
+                .isInstanceOf(IllegalArgumentException.class).hasMessage("커서가 올바르지 않습니다.");
+        verify(executionPort, never()).findPage(any());
     }
 
     @Test
@@ -80,7 +128,7 @@ class DcaExecutionQueryServiceTest {
         when(strategyPort.findByIdOrThrow(strategyId)).thenReturn(new Strategy(strategyId, UUID.randomUUID(),
                 StrategyType.INFINITE, StrategyStatus.ACTIVE, StrategyTicker.SOXL, StrategyCycleSeedType.NONE));
 
-        assertThatThrownBy(() -> service.list(strategyId, UUID.randomUUID(), DcaExecutionFilter.NONE, 0, 20))
+        assertThatThrownBy(() -> service.list(strategyId, UUID.randomUUID(), DcaExecutionFilter.NONE, PageQuery.of(null, null)))
                 .isInstanceOf(IllegalArgumentException.class);
     }
 
@@ -93,7 +141,7 @@ class DcaExecutionQueryServiceTest {
                 StrategyType.DCA, StrategyStatus.ACTIVE, StrategyTicker.UPRO, StrategyCycleSeedType.NONE));
         when(accountPort.requireOwnedAccount(accountId, requester)).thenThrow(new SecurityException("소유권 불일치"));
 
-        assertThatThrownBy(() -> service.list(strategyId, requester, DcaExecutionFilter.NONE, 0, 20)).isInstanceOf(SecurityException.class);
-        verify(executionPort, never()).findPage(any(), any(), anyInt(), anyInt());
+        assertThatThrownBy(() -> service.list(strategyId, requester, DcaExecutionFilter.NONE, PageQuery.of(null, null))).isInstanceOf(SecurityException.class);
+        verify(executionPort, never()).findPage(any());
     }
 }

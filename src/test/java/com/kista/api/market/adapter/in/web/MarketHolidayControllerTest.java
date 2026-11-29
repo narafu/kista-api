@@ -64,7 +64,7 @@ class MarketHolidayControllerTest {
                         .with(authentication(userTokenWithRole(USER_UUID))))
                 .andExpect(status().isOk())
                 .andExpect(header().string("Cache-Control", "max-age=3600, public"))
-                .andExpect(jsonPath("$[0]").value("2026-01-01"));
+                .andExpect(jsonPath("$.items[0]").value("2026-01-01"));
     }
 
     @Test
@@ -77,8 +77,8 @@ class MarketHolidayControllerTest {
                         .param("ticker", "SOXL").param("from", "2025-01-01").param("to", "2026-10-14")
                         .with(authentication(userTokenWithRole(USER_UUID))))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$[0].date").value("2025-01-02"))
-                .andExpect(jsonPath("$[0].close").value(10));
+                .andExpect(jsonPath("$.items[0].date").value("2025-01-02"))
+                .andExpect(jsonPath("$.items[0].close").value(10));
     }
 
     @Test

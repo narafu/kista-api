@@ -182,4 +182,13 @@ T1·T2는 다른 태스크와 독립이고 UI 01의 차단 조건이라 **가장
 - 거래 목록 keyset 인덱스는 추가하지 않았다. 운영 전체 815행이고 스코프 조건이 `(개인 AND group_id IS NULL) OR group_id = ?`라 `(date, id)` 복합 인덱스의 효용이 작다. 기존 `(user_id|group_id, transaction_date DESC)` 부분 인덱스가 기본 정렬의 앞 키를 받친다. 재검토 조건: 한 스코프의 거래가 수만 건을 넘을 때.
 - 정렬 파라미터 파싱(`FinanceTransactionSort`)과 커서 코덱은 가계부 도메인에 두었다. ②③에서 같은 형식이 둘 이상 생기면 `:shared` platform으로 올린다(추출 기준 3곳).
 
+②에서 정한 것(2026-11-29):
+- 커서 코덱을 `:shared` `KeysetCursor`로 올렸다(가계부 포함 6곳). 형식은 ①과 같다: 마지막 행의 정렬값들과 id를 `|`로 이어 Base64url로 감싼다. 가계부 커서는 이 코덱으로 옮겼고 와이어는 그대로다. 정렬은 ②의 전 엔드포인트가 서버 고정이라 `sort` 파라미터를 두지 않았다.
+- 주문 목록 정렬은 `trade_date DESC, id DESC`다. `created_at`은 도메인에 없고, 2026-10-13 이전 주문 1,624건은 v4 id라 그 날들 안의 순서만 id 순으로 바뀐다. 기본 30일 기간은 없앴다(`from`·`to` 생략 = 전체). 상태 필터에 서버 기본값을 두지 않는다(FILLED 기본은 ui 상태 — A6).
+- DCA 실행 이력 정렬은 `trade_date DESC, 현재 버전 규칙 sort_order ASC, id DESC`다. 현재 버전에 없는 규칙(삭제됨)은 맨 뒤다(A7).
+- 사이클 이력 2개는 `created_at` 하나뿐이던 keyset에 id tie-breaker를 넣었다. 운영 동순위는 0건(517행)이지만 커서 형식이 바뀌는 김에 같은 날 배포로 묶었다.
+- `daily-trades`는 기본값대로 "기간 필수 + 최대 92일 전량형"이다. ui는 주간 캘린더 3주만 받는다.
+- `previews`는 `Map`을 유지한다. 배열이 아니라 전략 id로 찾는 JSON 객체이고 응답 원소에 전략 id가 없다. ③ 끝의 컬렉션 반환 가드는 `Map`을 대상으로 삼지 않는다.
+- keyset 인덱스는 추가하지 않았다. 운영 실측(2026-11-29): orders 3,150행(전략당 최대 611), dca_execution 29행, strategy_cycle 94행, cycle_position 517행. 기존 `idx_orders_cycle_date_status`가 주문 범위를 받친다. 재검토 조건: 한 전략의 주문이 수만 건을 넘을 때.
+
 배포: T5·T6·T10·T11·T12는 필드·엔드포인트 추가라 api를 먼저 내도 된다. T4(봉투 변경)와 T7 중 응답 모양이 바뀌는 것은 kista-ui와 같은 날이다(로드맵 9-4). api만 먼저 나가면 화면이 깨지므로, ui 쪽 커밋이 준비됐다는 사용자 확인이 없으면 push를 요청하지 않는다. 문제가 생기면 api와 ui를 함께 되돌린다.

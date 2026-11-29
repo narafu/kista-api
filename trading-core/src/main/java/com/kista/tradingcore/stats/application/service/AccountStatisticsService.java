@@ -10,7 +10,9 @@ import com.kista.tradingcore.broker.domain.model.DailyTransaction;
 import com.kista.tradingcore.broker.domain.model.DailyTransactionResult;
 import com.kista.tradingcore.broker.domain.model.PresentBalanceResult;
 import com.kista.tradingcore.trading.domain.model.Order;
-import com.kista.tradingcore.trading.domain.model.CycleHistoryPage;
+import com.kista.shared.platform.page.CursorPage;
+import com.kista.shared.platform.page.PageQuery;
+import com.kista.tradingcore.trading.domain.model.CycleHistoryQuery;
 import com.kista.tradingcore.trading.domain.model.CyclePositionHistoryEntry;
 import com.kista.shared.kernel.StrategyTicker;
 import com.kista.tradingcore.account.application.port.output.AccountPort;
@@ -25,6 +27,7 @@ import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.Clock;
 import java.time.LocalDate;
+import java.time.temporal.ChronoUnit;
 import java.util.*;
 import java.util.stream.Collectors;
 
@@ -33,6 +36,8 @@ import java.util.stream.Collectors;
 @Service
 @RequiredArgsConstructor
 public class AccountStatisticsService {
+
+    private static final int DAILY_TRADES_MAX_DAYS = 92; // 일별 거래내역 조회 기간 상한(양끝 포함)
 
     private final AccountPort accountPort;
     private final CyclePositionPort cyclePositionPort;
@@ -50,6 +55,11 @@ public class AccountStatisticsService {
 
     // 유저 스코프 일별 거래내역 조회 (대시보드 위젯용 — 보유 계좌 전체 합산, 1회 조회)
     public DailyTransactionResult getDailyTransactionsForUser(UUID requesterId, LocalDate from, LocalDate to) {
+        // 기간 검증 — 시작일 ≤ 종료일, 양끝 포함 최대 92일
+        if (from.isAfter(to)) throw new IllegalArgumentException("시작일은 종료일보다 늦을 수 없습니다.");
+        if (ChronoUnit.DAYS.between(from, to) + 1 > DAILY_TRADES_MAX_DAYS) {
+            throw new IllegalArgumentException("조회 기간은 최대 " + DAILY_TRADES_MAX_DAYS + "일입니다.");
+        }
         // accountId → 계좌 통화 (Broker 견적 통화)
         Map<UUID, Currency> currencies = accountPort.findByUserId(requesterId).stream()
                 .collect(Collectors.toMap(Account::id, a -> a.broker().getCurrency()));
@@ -86,25 +96,15 @@ public class AccountStatisticsService {
         return BrokerCallGuard.wrap("전일종가 조회", () -> marketData.latestCloses(tickers));
     }
 
-    public CycleHistoryPage getByAccount(UUID accountId, UUID requesterId,
-                                          LocalDate from, LocalDate to,
-                                          Instant cursor, int size) {
+    public CursorPage<CyclePositionHistoryEntry> getByAccount(UUID accountId, UUID requesterId,
+                                          LocalDate from, LocalDate to, PageQuery page) {
         Currency currency = accountPort.requireOwnedAccount(accountId, requesterId).broker().getCurrency();
-        Instant fromInstant = resolveFrom(from);
-        Instant effectiveCursor = cursor != null ? cursor : resolveTo(to);
-        List<CyclePositionHistoryEntry> raw =
-                cyclePositionPort.findByAccountIdWithCursor(accountId, fromInstant, effectiveCursor, size + 1);
-        return toPage(raw.stream().map(e -> e.roundedTo(currency)).toList(), size); // 예수금은 계좌 통화 자릿수로 반올림
+        CycleHistoryQuery query = CycleHistoryQuery.of(resolveFrom(from), resolveTo(to), page.cursor(), page.fetchSize());
+        return CursorPage.of(cyclePositionPort.findByAccountIdWithCursor(accountId, query), page.size(),
+                CycleHistoryQuery::cursorOf).map(e -> e.roundedTo(currency)); // 예수금은 계좌 통화 자릿수로 반올림
     }
 
     // ── private 헬퍼 ─────────────────────────────────────────────────────────
-
-    private CycleHistoryPage toPage(List<CyclePositionHistoryEntry> raw, int size) {
-        boolean hasMore = raw.size() > size;
-        List<CyclePositionHistoryEntry> items = hasMore ? raw.subList(0, size) : raw;
-        Instant nextCursor = hasMore ? items.getLast().createdAt() : null;
-        return new CycleHistoryPage(items, nextCursor, hasMore);
-    }
 
     private Instant resolveFrom(LocalDate from) {
         return from != null ? from.atStartOfDay(TimeZones.KST).toInstant() : Instant.EPOCH; // KST 자정 경계

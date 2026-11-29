@@ -4,6 +4,7 @@ import com.kista.tradingcore.account.adapter.in.web.dto.AccountRequest;
 import com.kista.tradingcore.account.adapter.in.web.dto.AccountResponse;
 import com.kista.tradingcore.account.adapter.in.web.dto.CredentialsRequest;
 import com.kista.tradingcore.account.adapter.in.web.dto.TestConnectionRequest;
+import com.kista.shared.platform.page.Items;
 import com.kista.tradingcore.account.application.service.AccountService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
@@ -31,13 +32,13 @@ public class AccountController {
     private final Clock clock; // API 키 만료 판정 기준일(KST 오늘) — 테스트에서 Clock.fixed 주입
 
     // 내 계좌 목록 조회 (민감정보 마스킹)
-    @Operation(summary = "내 계좌 목록 조회", description = "로그인한 사용자의 전체 계좌 목록 반환. 계좌번호는 마지막 4자리만 노출.")
+    @Operation(summary = "내 계좌 목록 조회", description = "[전량형: 사용자의 계좌 수 — 구조적으로 작다] 로그인한 사용자의 전체 계좌 목록 반환. 계좌번호는 마지막 4자리만 노출.")
     @ApiResponse(responseCode = "200", description = "조회 성공")
     @GetMapping
-    public List<AccountResponse> list(@AuthenticationPrincipal UUID userId) {
-        return accountService.listByUser(userId).stream()
+    public Items<AccountResponse> list(@AuthenticationPrincipal UUID userId) {
+        return Items.of(accountService.listByUser(userId).stream()
                 .map(a -> AccountResponse.from(a, LocalDate.now(clock)))
-                .toList();
+                .toList());
     }
 
     // 내 계좌 단건 조회 (소유권 검증, 목록과 같은 DTO)

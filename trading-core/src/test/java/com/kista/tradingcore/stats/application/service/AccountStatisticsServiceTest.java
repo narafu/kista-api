@@ -92,6 +92,23 @@ class AccountStatisticsServiceTest {
     }
 
     @Test
+    void 일별_거래내역_기간은_양끝_포함_92일까지만_허용한다() {
+        when(accountPort.findByUserId(userId)).thenReturn(List.of());
+        when(orderPort.findFilledByUser(eq(userId), any(), any())).thenReturn(List.of());
+
+        // 2026-01-01 ~ 2026-04-02 = 92일(포함) 통과, 하루 더하면 93일 거절
+        assertThat(service.getDailyTransactionsForUser(userId, LocalDate.of(2026, 1, 1), LocalDate.of(2026, 4, 2)).items()).isEmpty();
+        assertThatThrownBy(() -> service.getDailyTransactionsForUser(userId, LocalDate.of(2026, 1, 1), LocalDate.of(2026, 4, 3)))
+                .isInstanceOf(IllegalArgumentException.class).hasMessage("조회 기간은 최대 92일입니다.");
+    }
+
+    @Test
+    void 일별_거래내역은_시작일이_종료일보다_늦으면_거절한다() {
+        assertThatThrownBy(() -> service.getDailyTransactionsForUser(userId, LocalDate.of(2026, 2, 1), LocalDate.of(2026, 1, 31)))
+                .isInstanceOf(IllegalArgumentException.class).hasMessage("시작일은 종료일보다 늦을 수 없습니다.");
+    }
+
+    @Test
     void 계좌_맵에_없는_주문은_IllegalStateException() {
         when(accountPort.findByUserId(userId)).thenReturn(List.of());
         when(orderPort.findFilledByUser(eq(userId), any(), any())).thenReturn(List.of(
