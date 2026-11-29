@@ -37,7 +37,7 @@ done
 
 # MOCK 계좌 — 닉네임으로 기존 계좌 재사용
 ACCOUNT=$(curl -fsS "${AUTH[@]}" "$TRADING/api/accounts" \
-  | jq -r --arg n "$MOCK_NICKNAME" '[.[] | select(.broker == "MOCK" and .nickname == $n)][0].id // empty')
+  | jq -r --arg n "$MOCK_NICKNAME" '[.items[] | select(.broker == "MOCK" and .nickname == $n)][0].id // empty')
 if [[ -z "$ACCOUNT" ]]; then
   # 한글 닉네임은 stdin으로 보낸다 — Windows curl은 인자 문자열을 ANSI 코드페이지로 바꿔 UTF-8이 깨진다(400)
   ACCOUNT=$(jq -n --arg n "$MOCK_NICKNAME" '{nickname: $n, broker: "MOCK"}' \
@@ -46,7 +46,7 @@ fi
 echo "MOCK 계좌: $ACCOUNT"
 
 # 전략 등록 — 같은 type:ticker가 이미 있으면 건너뜀 (MOCK 어댑터는 계좌 내 ticker당 전략 1개를 가정)
-EXISTING=$(curl -fsS "${AUTH[@]}" "$TRADING/api/accounts/$ACCOUNT/trading-cycles" | jq -r '.[] | .type + ":" + .ticker')
+EXISTING=$(curl -fsS "${AUTH[@]}" "$TRADING/api/accounts/$ACCOUNT/trading-cycles" | jq -r '.items[] | .type + ":" + .ticker')
 FAILED=0
 register() {
   local key=$1 body=$2 resp
