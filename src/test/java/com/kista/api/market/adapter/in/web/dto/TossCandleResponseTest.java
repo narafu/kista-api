@@ -1,6 +1,5 @@
 package com.kista.api.market.adapter.in.web.dto;
 
-import com.kista.shared.contract.broker.DailyCandleResponse;
 import com.kista.shared.kernel.Currency;
 import com.kista.shared.kernel.DcaFrequency;
 import com.kista.shared.kernel.DcaIndicator;
@@ -9,6 +8,7 @@ import com.kista.shared.kernel.DcaShortfallPolicy;
 import com.kista.shared.kernel.DcaSizingType;
 import com.kista.shared.kernel.OrderDirection;
 import com.kista.shared.kernel.OrderType;
+import com.kista.tradingcore.broker.domain.model.BrokerCandle;
 import com.kista.tradingcore.matching.domain.model.DcaCondition;
 import com.kista.tradingcore.matching.domain.model.DcaIndicators;
 import com.kista.tradingcore.matching.domain.model.DcaRule;
@@ -27,22 +27,22 @@ import static org.assertj.core.api.Assertions.assertThat;
 class TossCandleResponseTest {
 
     // 임의 종가 시계열 → 일봉 (300개: RSI 창 250 초과 구간 포함)
-    private static List<DailyCandleResponse> candles(int n) {
+    private static List<BrokerCandle> candles(int n) {
         Random r = new Random(42);
         double price = 100;
-        List<DailyCandleResponse> list = new ArrayList<>();
+        List<BrokerCandle> list = new ArrayList<>();
         for (int i = 0; i < n; i++) {
             price = Math.max(1, price + r.nextGaussian() * 2);
             BigDecimal p = BigDecimal.valueOf(price).setScale(2, java.math.RoundingMode.HALF_UP);
-            list.add(new DailyCandleResponse(LocalDate.of(2024, 1, 1).plusDays(i), p, p, p, p, 1000));
+            list.add(new BrokerCandle(LocalDate.of(2024, 1, 1).plusDays(i), p, p, p, p, 1000));
         }
         return list;
     }
 
     @Test
     void 각_캔들의_지표는_판정용_계산을_같은_창으로_부른_값과_같다() {
-        List<DailyCandleResponse> candles = candles(300);
-        List<BigDecimal> closes = candles.stream().map(DailyCandleResponse::close).toList();
+        List<BrokerCandle> candles = candles(300);
+        List<BigDecimal> closes = candles.stream().map(BrokerCandle::close).toList();
 
         List<TossCandleResponse> res = TossCandleResponse.fromList(candles);
 
@@ -68,8 +68,8 @@ class TossCandleResponseTest {
     @Test
     void 마지막_캔들의_지표는_DCA_판정_경로가_계산하는_값과_같다() {
         // DCA 판정은 최근 CLOSE_WINDOW개 종가를 DcaConditions에 넘긴다
-        List<DailyCandleResponse> candles = candles(300);
-        List<BigDecimal> all = candles.stream().map(DailyCandleResponse::close).toList();
+        List<BrokerCandle> candles = candles(300);
+        List<BigDecimal> all = candles.stream().map(BrokerCandle::close).toList();
         List<BigDecimal> dcaCloses = all.subList(all.size() - DcaIndicators.CLOSE_WINDOW, all.size());
         TossCandleResponse last = TossCandleResponse.fromList(candles).getLast();
 

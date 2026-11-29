@@ -1,77 +1,120 @@
 package com.kista.api.market.application.service;
 
-import com.kista.api.market.application.port.output.CandleQueryPort;
-import com.kista.api.market.application.port.output.MarketCalendarQueryPort;
-import com.kista.shared.contract.broker.DailyCandleResponse;
+import com.kista.api.market.domain.model.CandleUnavailableException;
+import com.kista.shared.kernel.TimeZones;
+import com.kista.tradingcore.broker.adapter.out.marketdata.MarketDataClient;
+import com.kista.tradingcore.broker.domain.model.BrokerCandle;
+import com.kista.tradingcore.broker.domain.model.BrokerCredentialException;
+import com.kista.tradingcore.broker.domain.model.DailyCandleQuery;
+import com.kista.tradingcore.broker.domain.model.DailyCandleQuery.Adjustment;
+import com.kista.tradingcore.marketcalendar.application.port.output.MarketCalendarPort;
+import com.kista.tradingcore.marketcalendar.domain.model.MarketSessionTimes;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 import java.math.BigDecimal;
+import java.time.Clock;
+import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
+import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
 class MarketHolidayServiceTest {
 
-    @Mock MarketCalendarQueryPort marketCalendarQueryPort;
-    @Mock CandleQueryPort candleQueryPort;
+    @Mock MarketCalendarPort marketCalendarPort;
+    @Mock MarketDataClient marketData;
 
-    @Test
-    void getMonthlyHolidays_포트에_그대로_위임한다() {
-        MarketHolidayService target = new MarketHolidayService(marketCalendarQueryPort, candleQueryPort);
-        when(marketCalendarQueryPort.findHolidaysForMonth(2026, 1))
-                .thenReturn(List.of(LocalDate.of(2026, 1, 1)));
-
-        List<LocalDate> result = target.getMonthlyHolidays(2026, 1);
-
-        assertThat(result).containsExactly(LocalDate.of(2026, 1, 1));
-        verify(marketCalendarQueryPort).findHolidaysForMonth(2026, 1);
+    // 2026-07-20(월) 12:00 KST 고정
+    private MarketHolidayService target() {
+        Clock clock = Clock.fixed(Instant.parse("2026-07-20T03:00:00Z"), TimeZones.KST);
+        return new MarketHolidayService(marketCalendarPort, marketData, clock);
     }
 
     @Test
-    void getDailyCandles_포트에_그대로_위임한다() {
-        MarketHolidayService target = new MarketHolidayService(marketCalendarQueryPort, candleQueryPort);
-        DailyCandleResponse candle = new DailyCandleResponse(LocalDate.of(2026, 1, 2), BigDecimal.TEN, BigDecimal.TEN, BigDecimal.TEN, BigDecimal.TEN, 100L);
-        when(candleQueryPort.latestDailyCandles("QQQ", 200)).thenReturn(List.of(candle));
+    void getMonthlyHolidays_포트에_그대로_위임한다() {
+        when(marketCalendarPort.findHolidaysForMonth(2026, 1)).thenReturn(List.of(LocalDate.of(2026, 1, 1)));
 
-        List<DailyCandleResponse> result = target.getDailyCandles("QQQ", 200);
+        List<LocalDate> result = target().getMonthlyHolidays(2026, 1);
+
+        assertThat(result).containsExactly(LocalDate.of(2026, 1, 1));
+    }
+
+    @Test
+    void getDailyCandles_최신_count를_RAW_조회로_위임한다() {
+        BrokerCandle candle = new BrokerCandle(LocalDate.of(2026, 1, 2), BigDecimal.TEN, BigDecimal.TEN, BigDecimal.TEN, BigDecimal.TEN, 100L);
+        when(marketData.dailyCandles("QQQ", DailyCandleQuery.latest(200, Adjustment.RAW))).thenReturn(List.of(candle));
+
+        List<BrokerCandle> result = target().getDailyCandles("QQQ", 200);
 
         assertThat(result).containsExactly(candle);
-        verify(candleQueryPort).latestDailyCandles("QQQ", 200);
+    }
+
+    @Test
+    void getDailyCandles_count는_1에서_600으로_clamp한다() {
+        target().getDailyCandles("QQQ", 5000);
+        target().getDailyCandles("QQQ", 0);
+
+        verify(marketData).dailyCandles("QQQ", DailyCandleQuery.latest(600, Adjustment.RAW));
+        verify(marketData).dailyCandles("QQQ", DailyCandleQuery.latest(1, Adjustment.RAW));
     }
 
     @Test
     void getDailyCandles_기간이_5년을_넘거나_역전이면_거절한다() {
-        MarketHolidayService target = new MarketHolidayService(marketCalendarQueryPort, candleQueryPort);
+        MarketHolidayService target = target();
         LocalDate to = LocalDate.of(2026, 10, 14);
 
-        org.assertj.core.api.Assertions.assertThatThrownBy(() -> target.getDailyCandles("SOXL", to.minusYears(5).minusDays(1), to))
+        assertThatThrownBy(() -> target.getDailyCandles("SOXL", to.minusYears(5).minusDays(1), to))
                 .isInstanceOf(IllegalArgumentException.class);
-        org.assertj.core.api.Assertions.assertThatThrownBy(() -> target.getDailyCandles("SOXL", to.plusDays(1), to))
+        assertThatThrownBy(() -> target.getDailyCandles("SOXL", to.plusDays(1), to))
                 .isInstanceOf(IllegalArgumentException.class);
         target.getDailyCandles("SOXL", to.minusYears(5), to);
-        verify(candleQueryPort).dailyCandles("SOXL", to.minusYears(5), to);
+        verify(marketData).dailyCandles("SOXL", DailyCandleQuery.range(to.minusYears(5), to, Adjustment.RAW));
     }
 
     @Test
-    void getDailyCandles_콤마가_든_종목은_포트_호출_없이_거절하고_QQQ_BRK_B는_통과한다() {
-        MarketHolidayService target = new MarketHolidayService(marketCalendarQueryPort, candleQueryPort);
+    void getDailyCandles_콤마가_든_종목은_조회_없이_거절하고_QQQ_BRK_B는_통과한다() {
+        MarketHolidayService target = target();
         LocalDate to = LocalDate.of(2026, 10, 14);
 
-        org.assertj.core.api.Assertions.assertThatThrownBy(() -> target.getDailyCandles("SOXL,TQQQ", 200))
+        assertThatThrownBy(() -> target.getDailyCandles("SOXL,TQQQ", 200))
                 .isInstanceOf(IllegalArgumentException.class).hasMessage("종목 코드 형식이 올바르지 않습니다.");
-        org.assertj.core.api.Assertions.assertThatThrownBy(() -> target.getDailyCandles("SOXL,TQQQ", to.minusDays(5), to))
+        assertThatThrownBy(() -> target.getDailyCandles("SOXL,TQQQ", to.minusDays(5), to))
                 .isInstanceOf(IllegalArgumentException.class);
-        org.mockito.Mockito.verifyNoInteractions(candleQueryPort);
+        verifyNoInteractions(marketData);
         target.getDailyCandles("QQQ", 200);
         target.getDailyCandles("BRK.B", 200);
-        verify(candleQueryPort).latestDailyCandles("QQQ", 200);
-        verify(candleQueryPort).latestDailyCandles("BRK.B", 200);
+        verify(marketData).dailyCandles("QQQ", DailyCandleQuery.latest(200, Adjustment.RAW));
+        verify(marketData).dailyCandles("BRK.B", DailyCandleQuery.latest(200, Adjustment.RAW));
+    }
+
+    @Test
+    void getDailyCandles_증권사_키_무효는_CandleUnavailableException으로_바꾼다() {
+        when(marketData.dailyCandles(any(), any())).thenThrow(new BrokerCredentialException());
+
+        assertThatThrownBy(() -> target().getDailyCandles("QQQ", 200))
+                .isInstanceOf(CandleUnavailableException.class)
+                .hasMessage("증권사 API 조회에 실패했습니다. 잠시 후 다시 시도해주세요.");
+    }
+
+    @Test
+    void currentTradeDateKst_마감_30분_전이면_오늘이고_거래일_여부는_포트에_위임한다() {
+        when(marketCalendarPort.findSession(LocalDate.of(2026, 7, 20))).thenReturn(Optional.of(new MarketSessionTimes(Instant.parse("2026-07-20T13:30:00Z"), Instant.parse("2026-07-20T20:00:00Z"))));
+        when(marketCalendarPort.isMarketOpen(LocalDate.of(2026, 7, 20))).thenReturn(true);
+        MarketHolidayService target = target();
+
+        LocalDate tradeDate = target.currentTradeDateKst();
+
+        assertThat(tradeDate).isEqualTo(LocalDate.of(2026, 7, 20));
+        assertThat(target.isTradingDay(tradeDate)).isTrue();
     }
 }

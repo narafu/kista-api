@@ -10,6 +10,7 @@
 - Redis Stream 컨슈머(`RedisStreamSubscriber` 상속)의 실패 정책: 유실 허용 소비자(푸시)는 기본 `ackOnFailure=true`, 정합성 소비자를 새로 두면 `false` + `maxDeliveries()` + `onGiveUp` 관리자 알림으로 override한다
 - `internalapi`(root→trading-core 클라이언트)는 trading-core에서 참조 금지 (가드: `GradleModuleBoundaryTest.tradingCoreMustNotCallRootInternalApi`)
 - 내부 API 연결 단계 실패(거부·DNS·연결 타임아웃)는 `InternalApiUnreachableException`(`ResourceAccessException` 하위)이 되어 503 `ENGINE_RESTARTING`+`Retry-After: 30`(오류 보고 없음). 응답 타임아웃·도중 reset은 요청이 도달했을 수 있어 제외(기존 500)
+- `@EngineEndpoint`(`shared.platform.role`): root 컨트롤러를 엔진(worker) 경로로 분류하는 마커. `@ConditionalOnWorkerRole`과 달리 빈은 두 role에 다 떠 OpenAPI 스펙에 남고, web으로 온 요청만 `RoleRoutingGuard`가 503 `WRONG_ROLE`로 거절한다. 붙이면 Caddy `@trading` 정규식에 경로를 더한다(가드: `CaddyRoutingTest`)
 - `@NullMarked` record 스키마 계약 (가드: `OpenApiNullMarkedRecordContractTest`)
 
 ### 보안·필터 (SecurityConfig·JWT·내부 인증·CORS)

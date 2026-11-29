@@ -1,7 +1,7 @@
 package com.kista.api.market.adapter.in.web.dto;
 
-import com.kista.shared.contract.broker.DailyCandleResponse;
 import com.kista.shared.kernel.DcaIndicator;
+import com.kista.tradingcore.broker.domain.model.BrokerCandle;
 import com.kista.tradingcore.matching.domain.model.DcaIndicators;
 import io.swagger.v3.oas.annotations.media.Schema;
 import org.jspecify.annotations.Nullable;
@@ -37,12 +37,12 @@ public record TossCandleResponse(
 ) {
     // 일봉 목록 → 지표 포함 응답 — SMA·RSI는 DCA 판정이 쓰는 DcaIndicators 그대로 호출
     // ponytail: 캔들마다 부분 리스트로 재계산하는 O(n·창) — 최대 600개라 충분, 느려지면 증분 계산으로
-    public static List<TossCandleResponse> fromList(List<DailyCandleResponse> candles) {
-        List<BigDecimal> closes = candles.stream().map(DailyCandleResponse::close).toList();
+    public static List<TossCandleResponse> fromList(List<BrokerCandle> candles) {
+        List<BigDecimal> closes = candles.stream().map(BrokerCandle::close).toList();
         List<Integer> periods = DcaIndicator.SMA_PERIODS; // [20, 50, 120, 200] — sma20..sma200 필드 순서와 대응
         List<TossCandleResponse> result = new ArrayList<>(candles.size());
         for (int i = 0; i < candles.size(); i++) {
-            DailyCandleResponse c = candles.get(i);
+            BrokerCandle c = candles.get(i);
             List<BigDecimal> upTo = closes.subList(0, i + 1);
             // RSI는 시작점에 민감 — DCA 판정과 같은 길이의 최근 창으로 계산
             List<BigDecimal> window = closes.subList(Math.max(0, i + 1 - DcaIndicators.CLOSE_WINDOW), i + 1);

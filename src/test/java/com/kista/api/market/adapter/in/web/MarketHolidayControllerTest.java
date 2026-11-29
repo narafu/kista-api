@@ -4,7 +4,6 @@ import com.kista.shared.platform.security.InternalTokenAuthFilter;
 import com.kista.shared.platform.security.JwtAuthFilter;
 import com.kista.shared.platform.security.SecurityConfig;
 import com.kista.shared.platform.security.TokenBlacklistPort;
-import com.kista.api.market.application.port.output.MarketCalendarQueryPort;
 import com.kista.api.market.application.service.MarketHolidayService;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.parallel.Execution;
@@ -40,7 +39,6 @@ class MarketHolidayControllerTest {
     @MockitoBean JwtDecoder jwtDecoder;
     @MockitoBean TokenBlacklistPort tokenBlacklistPort; // JwtAuthFilter 블랙리스트 체크 의존성
     @MockitoBean MarketHolidayService marketHolidayService;
-    @MockitoBean MarketCalendarQueryPort marketCalendarQueryPort;
 
     private static final UUID USER_UUID = UUID.fromString("00000000-0000-0000-0000-000000000001");
 
@@ -70,7 +68,7 @@ class MarketHolidayControllerTest {
     @Test
     void candles_from_to_지정시_기간_조회로_위임한다() throws Exception {
         when(marketHolidayService.getDailyCandles("SOXL", LocalDate.of(2025, 1, 1), LocalDate.of(2026, 10, 14)))
-                .thenReturn(List.of(new com.kista.shared.contract.broker.DailyCandleResponse(LocalDate.of(2025, 1, 2),
+                .thenReturn(List.of(new com.kista.tradingcore.broker.domain.model.BrokerCandle(LocalDate.of(2025, 1, 2),
                         java.math.BigDecimal.ONE, java.math.BigDecimal.ONE, java.math.BigDecimal.ONE, java.math.BigDecimal.TEN, 1L)));
 
         mockMvc.perform(get("/api/market/candles")
@@ -91,8 +89,8 @@ class MarketHolidayControllerTest {
 
     @Test
     void session_returns_200_without_auth() throws Exception {
-        when(marketCalendarQueryPort.currentSession())
-                .thenReturn(new com.kista.shared.contract.marketcalendar.MarketSessionResponse(java.time.LocalDate.of(2026, 7, 20), true));
+        when(marketHolidayService.currentTradeDateKst()).thenReturn(LocalDate.of(2026, 7, 20));
+        when(marketHolidayService.isTradingDay(LocalDate.of(2026, 7, 20))).thenReturn(true);
 
         // /api/market/session은 anyRequest().authenticated() 에 해당 — 인증 포함으로 테스트
         mockMvc.perform(get("/api/market/session")

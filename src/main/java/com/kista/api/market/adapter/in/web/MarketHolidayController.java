@@ -2,9 +2,9 @@ package com.kista.api.market.adapter.in.web;
 
 import com.kista.api.market.adapter.in.web.dto.MarketSessionResponse;
 import com.kista.api.market.adapter.in.web.dto.TossCandleResponse;
-import com.kista.api.market.application.port.output.MarketCalendarQueryPort;
 import com.kista.api.market.application.service.MarketHolidayService;
 import com.kista.shared.platform.page.Items;
+import com.kista.shared.platform.role.EngineEndpoint;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
@@ -21,6 +21,7 @@ import java.time.LocalDate;
 import java.util.List;
 import java.util.concurrent.TimeUnit;
 
+@EngineEndpoint // 캔들이 broker 모듈에 닿는다 — worker
 @Tag(name = "시장 캘린더", description = "미국 시장 휴장일 조회 및 세션 확인")
 @RestController
 @RequestMapping("/api/market")
@@ -30,7 +31,6 @@ public class MarketHolidayController {
     private static final CacheControl HOLIDAYS_CACHE = CacheControl.maxAge(1, TimeUnit.HOURS).cachePublic();
 
     private final MarketHolidayService marketHolidayService;
-    private final MarketCalendarQueryPort marketCalendarQueryPort;
 
     @Operation(summary = "월별 미국 시장 휴장일 조회", description = "[전량형: 월 단위 휴장일]")
     @ApiResponse(responseCode = "200", description = "조회 성공")
@@ -56,8 +56,8 @@ public class MarketHolidayController {
     @ApiResponse(responseCode = "200", description = "세션 조회 성공")
     @GetMapping("/session")
     public MarketSessionResponse getSession() {
-        var session = marketCalendarQueryPort.currentSession();
-        return new MarketSessionResponse(session.tradeDateKst(), session.tradingDay());
+        LocalDate tradeDateKst = marketHolidayService.currentTradeDateKst();
+        return new MarketSessionResponse(tradeDateKst, marketHolidayService.isTradingDay(tradeDateKst));
     }
 
     @Operation(summary = "종목 일봉 캔들 조회 (계좌 무관 공용 시세)",

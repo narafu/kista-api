@@ -22,7 +22,7 @@ import java.util.List;
 
 // worker에서는 springdoc 경로도 비엔진이라 503이다.
 // role과 맞지 않는 핸들러로 온 요청을 인증 전에 503 WRONG_ROLE로 거절한다 — web은 엔진 경로, worker는 엔진 아닌 경로가 대상(ALL은 통과).
-// 엔진 경로 = 핸들러 클래스가 com.kista.tradingcore 패키지이거나 @ConditionalOnWorkerRole이 붙은 것. 핸들러가 없거나 MVC 컨트롤러가 아니면(actuator 등) 통과
+// 엔진 경로 = 핸들러 클래스가 com.kista.tradingcore 패키지이거나 @ConditionalOnWorkerRole·@EngineEndpoint가 붙은 것. 핸들러가 없거나 MVC 컨트롤러가 아니면(actuator 등) 통과
 @Order(Ordered.HIGHEST_PRECEDENCE + 10) // Spring Security 체인(-100)보다 앞
 public class RoleRoutingGuard extends OncePerRequestFilter {
 
@@ -80,7 +80,8 @@ public class RoleRoutingGuard extends OncePerRequestFilter {
             if (handlerChain == null || !(handlerChain.getHandler() instanceof HandlerMethod handler)) return null;
             Class<?> type = ClassUtils.getUserClass(handler.getBeanType()); // 프록시 대비
             return type.getName().startsWith(ENGINE_PACKAGE)
-                    || AnnotatedElementUtils.hasAnnotation(type, ConditionalOnWorkerRole.class);
+                    || AnnotatedElementUtils.hasAnnotation(type, ConditionalOnWorkerRole.class)
+                    || AnnotatedElementUtils.hasAnnotation(type, EngineEndpoint.class);
         } catch (ServletException | RuntimeException e) {
             throw e;
         } catch (Exception e) {
