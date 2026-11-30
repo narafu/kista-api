@@ -176,6 +176,10 @@ D6 확인 답(fable-api, 2026-11-13 — 코드와 `docs/agents/workflow-batch.md
 
 infra 요청(fable-infra에 전달함): Caddy access log 켜기(ui D17 — 화면 사용 흔적을 볼 수단이 없다), 보안 헤더(HSTS·`X-Content-Type-Options`·frame 제한·`Referrer-Policy`)가 Caddy와 Next 설정 어디에도 없어 보인다(ui 11의 10-3, 운영 응답은 확인하지 않음).
 
+### fable-ui 요청 (2026-11-30, S8) — `Currency.JPY` 미사용, 삭제 후보
+
+- `shared/kernel/Currency.java`의 `JPY`는 코인 어휘 추가 커밋(`828ab16fe`, 2026-10-17)에서 들어왔고 `src/main`에서 enum 선언 말고 쓰는 곳이 없다(JPY를 내는 증권사·종목 없음). B절 ①(`70cf3ff0d`)로 `currency` 응답 필드가 enum으로 표기되면서 스펙에 `KRW|USD|JPY`가 드러났다. ui는 실제 응답에 맞춰 `Currency = USD | KRW`로 좁혀 둔다(`AccountLedgerTotals`·`DailyTransaction`·`CurrencyTradeSummary`, ui `b098842f`). api가 `JPY`를 지우면 ui의 좁힘 3곳도 지운다. 급하지 않음.
+
 ## C. 인스턴스 구성 (fable-infra, 사용자 결정 2026-11-12)
 
 상세: `kista-infra/docs/superpowers/fable-review/guides/03-instance-topology.md`.
