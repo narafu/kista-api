@@ -1,4 +1,4 @@
-## com.kista.tradingcore.trading (`:trading-core`)
+## com.kista.tradingcore.trading
 
 - 매매·VR 공식·VR 로직을 건드리기 전 `docs/agents/modules/tradingcore/trading-formulas.md`를 Read한다(자동 로드 안 됨).
 - DCA 작업 시 `docs/agents/modules/tradingcore/dca.md`를 Read한다(자동 로드 안 됨).

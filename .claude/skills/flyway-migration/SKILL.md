@@ -12,17 +12,17 @@ description: Flyway 마이그레이션 파일 생성 — 서비스별 디렉토�
 | 소유 스키마 | 소유 서비스 | 마이그레이션 위치 | 이력 테이블 |
 |---|---|---|---|
 | `public` / `finance` / `kista_ref` | root(`:api`) | `src/main/resources/db/migration` | `flyway_schema_history_api` |
-| `trading` / `trading_ref` | `:trading-core` | `trading-core/src/main/resources/db/migration-trading` | `flyway_schema_history_trading` |
+| `trading` / `trading_ref` | trading-core | `src/main/resources/db/migration-trading` | `flyway_schema_history_trading` |
 
 테이블→스키마 소유 표는 `docs/agents/flyway.md` "DB 스키마 5분리" 참고. 새 테이블은 스키마 한정 이름(`trading.orders` 등)으로 만든다.
 
 bash 명령으로 해당 서비스 디렉토리의 최신 버전 확인 후 +1:
   ls src/main/resources/db/migration/ | sort -V | tail -3                       # root
-  ls trading-core/src/main/resources/db/migration-trading/ | sort -V | tail -3  # trading
+  ls src/main/resources/db/migration-trading/ | sort -V | tail -3  # trading
 파일명: V{N+1}__<영문_설명>.sql
 
 브랜치/워크트리 간 미머지 마이그레이션 파일이 있으면 버전 번호가 충돌할 수 있다 (병렬 브랜치가 같은 버전 번호의 서로 다른 파일을 만들어 실제 배포 롤백 2회 발생). 로컬 ls뿐 아니라 아래 명령으로 다른 브랜치의 최근 마이그레이션도 함께 확인할 것:
-  git log --all --diff-filter=A -- 'src/main/resources/db/migration/*' 'trading-core/src/main/resources/db/migration-trading/*'
+  git log --all --diff-filter=A -- 'src/main/resources/db/migration/*' 'src/main/resources/db/migration-trading/*'
 
 root와 trading 마이그레이션은 `kista-web`·`kista-worker` 순차 배포 backward-compat(expand/contract)을 지켜야 한다 (→ `docs/agents/constraints.md` Flyway 절, 상세는 `docs/agents/flyway.md`).
 

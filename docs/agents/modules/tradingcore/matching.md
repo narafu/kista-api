@@ -1,4 +1,4 @@
-## com.kista.tradingcore.matching (`:trading-core`)
+## com.kista.tradingcore.matching
 
 Spring Modulith 모듈(CLOSED) — 주문생성 커널(순수 계산). `domain/model` + `domain/strategy`가 `"kernel"` NamedInterface로 병합 공개된다. outbound 엣지는 `sharedkernel`뿐이며 `com.kista..` 중 `matching`·`sharedkernel` 밖 전부를 금지한다 (가드: `HexagonalArchitectureTest.matching_must_not_depend_on_other_modules`). domain은 Spring 비의존 — 빈 배선은 trading `CycleStrategyBeanConfig`, stats `BacktestEngine`은 순수 도메인 원칙으로 직접 `new`한다. trading의 등록 정책 리졸버는 `trading/domain/creation`으로 이름을 분리했다(같은 하위 패키지명을 다른 의미로 재사용 금지).
 

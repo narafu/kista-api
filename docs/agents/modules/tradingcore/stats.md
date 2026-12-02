@@ -1,4 +1,4 @@
-## com.kista.tradingcore.stats (`:trading-core`)
+## com.kista.tradingcore.stats
 
 - trading의 공개 계약만 읽는 단방향 소비자다 — trading은 stats를 모른다 (가드: `ModulithArchitectureTest`)
 - 원금·`openAmount` 정의 → `docs/agents/modules/tradingcore/trading-formulas.md` "통계 원금". 유지 결정 → `docs/agents/decisions.md` "stats 정책"·"stats 평가액 계산 2종 유지"

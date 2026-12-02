@@ -1,4 +1,4 @@
-## com.kista.shared.platform (`:shared`)
+## com.kista.shared.platform
 
 ### 빈 등록·구성
 - 앱(root·trading-core)은 `com.kista.shared`를 컴포넌트 스캔하지 않는다. 빈은 `PlatformAutoConfiguration`의 `@Import` 목록으로만 올라간다 — **platform에 새 빈(@Component/@Configuration)을 추가하면 이 목록에도 넣는다**(누락 시 두 앱에서 조용히 빠진다). `@Import`로 등록된 빈 이름은 FQCN이다. 슬라이스 테스트 처리 → `docs/agents/testing.md`

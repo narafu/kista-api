@@ -22,17 +22,17 @@ Java 25 · Spring Boot 4 · Hexagonal Architecture · Spring Modulith · Postgre
 
 ## 구조
 
-Gradle 서브프로젝트 3개, 산출물 `app.jar` 하나, 배포 role 2개(`kista-web`·`kista-worker`).
+Gradle 프로젝트 하나, 산출물 `app.jar` 하나, 배포 role 2개(`kista-web`·`kista-worker`). 소스는 루트 패키지 셋으로 나뉜다.
 
-| 서브프로젝트 | 담당 |
+| 루트 패키지 | 담당 |
 |---|---|
-| `:api` (루트) | 앱 조립(`ApiApplication`, bootJar)·인증·사용자·관리자·가계부·알림·시장 데이터·벤치마크 |
-| `:trading-core` | 매매 실행·주문 계산·증권사 연동·계좌·통계·매매 알림 (`:api`가 의존해 같은 jar에 들어간다) |
-| `:shared` | 공용 어휘(sharedkernel)·외부 wire 계약(contract: FIDA·Pub/Sub)·인프라(platform) |
+| `com.kista.api` | 앱 조립(`ApiApplication`)·인증·사용자·관리자·가계부·알림·시장 데이터·벤치마크 |
+| `com.kista.tradingcore` | 매매 실행·주문 계산·증권사 연동·계좌·통계·매매 알림 |
+| `com.kista.shared` | 공용 어휘(sharedkernel)·외부 wire 계약(contract: FIDA·Pub/Sub)·인프라(platform) |
 
 - `KISTA_ROLE`(web·worker·all)이 한 jar의 역할을 가른다 — worker는 매매 엔진·배치·스케쥴러 수동 트리거, web은 그 외 HTTP. role과 맞지 않는 요청은 `RoleRoutingGuard`가 503 `WRONG_ROLE`로 거절한다.
-- `:api`는 `:trading-core`에 의존하지만 `:trading-core`는 `:api`를 참조하지 않는다(역방향 금지). root는 trading-core 빈을 직접 호출한다(내부 HTTP 없음). 프로세스 경계 wire 타입(FIDA 요청·`trade.event` payload)만 `:shared`의 `com.kista.shared.contract`가 선언한다. 엔진 데이터를 쓰는 root 컨트롤러는 `@EngineEndpoint`로 worker 경로가 된다.
-- 각 모듈 내부는 Hexagonal(`adapter → application → domain`) 구조다. 레이어 방향은 `HexagonalArchitectureTest`, 모듈 경계는 `ModulithArchitectureTest`(`ApplicationModules.verify()` — 모델 하나), Gradle 방향과 서브프로젝트별 루트 패키지(`com.kista.api`/`com.kista.tradingcore`/`com.kista.shared`)는 `GradleModuleBoundaryTest`가 빌드 시 강제한다.
+- `api`는 `tradingcore`에 의존하지만 `tradingcore`는 `api`를 참조하지 않는다(역방향 금지). api는 tradingcore 빈을 직접 호출한다(내부 HTTP 없음). 프로세스 경계 wire 타입(FIDA 요청·`trade.event` payload)만 `com.kista.shared.contract`가 선언한다. 엔진 데이터를 쓰는 root 컨트롤러는 `@EngineEndpoint`로 worker 경로가 된다.
+- 각 모듈 내부는 Hexagonal(`adapter → application → domain`) 구조다. 레이어 방향은 `HexagonalArchitectureTest`, 모듈 경계는 `ModulithArchitectureTest`(`ApplicationModules.verify()` — 모델 하나), 루트 패키지 방향(`com.kista.api`/`com.kista.tradingcore`/`com.kista.shared`)은 `RootPackageBoundaryTest`가 빌드 시 강제한다.
 
 구조 그림은 [`docs/architecture-map.md`](docs/architecture-map.md), 모듈·흐름·생명주기 인터랙티브 맵은 `./gradlew :test --tests '*ArchitectureMapTest'` 후 `build/architecture-map/index.html`.
 

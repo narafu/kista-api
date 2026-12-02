@@ -1,4 +1,4 @@
-## com.kista.tradingcore.account (`:trading-core`)
+## com.kista.tradingcore.account
 
 Spring Modulith 모듈(CLOSED) — 계좌 자격증명·브로커 연결. "domain"·"api"(AccountService 타입 단위)·"port"·"event" 4개 NamedInterface, 나머지 service·adapter internal. `Account`와 `Strategy`(trading 소유)는 별도 aggregate이며 계좌에는 전략 속성이 없다 → `trading.md` "Account ↔ Strategy 분리".
 

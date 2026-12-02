@@ -10,7 +10,7 @@ model: haiku
 
 ## 레이어 규칙 (HexagonalArchitectureTest 기준)
 
-패키지는 `com.kista.<module>.{domain, application, adapter}` 구조다 (모듈 목록·소속 서브프로젝트는 `docs/agents/architecture.md` "모듈 한눈에 보기").
+패키지는 `com.kista.<module>.{domain, application, adapter}` 구조다 (모듈 목록은 `docs/agents/architecture.md` "모듈 한눈에 보기").
 
 ### 허용된 의존 방향
 - `adapter.in` → `application.service`(구체 서비스 직접 — 새 UseCase 인터페이스를 만들지 않는다), 기존 `application.usecase`, `application.port.output`
@@ -40,7 +40,7 @@ model: haiku
 | `adapter.out.*` 에서 다른 `adapter.out.*` JpaRepository 직접 참조 | 해당 모듈 `application.port.output.*Port` 경유 |
 | `domain.model.*` 에 `@Component`, `@Service` 등 Spring 어노테이션 | application 또는 adapter 레이어로 이동 |
 | `adapter.in.web.dto.*` 타입을 포트 파라미터로 사용 | `domain.model.*` 로 타입 이동 |
-| 프로세스 경계(root↔trading-core)를 넘는 타입을 own-type으로 복제 | `com.kista.shared.contract`(`:shared`)에 선언 (→ `docs/agents/constraints.md` "모듈 경계 own-type") |
+| 프로세스 경계(root↔trading-core)를 넘는 타입을 own-type으로 복제 | `com.kista.shared.contract`에 선언 (→ `docs/agents/constraints.md` "모듈 경계 own-type") |
 
 ## 실행 방법
 
@@ -50,4 +50,4 @@ model: haiku
 
 ArchUnit 규칙 전체 확인:
   src/test/java/com/kista/api/architecture/HexagonalArchitectureTest.java
-  (모듈 경계: `ModulithArchitectureTest`, Gradle 경계: `GradleModuleBoundaryTest`)
+  (모듈 경계: `ModulithArchitectureTest`, 패키지 방향: `RootPackageBoundaryTest`)

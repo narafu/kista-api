@@ -6,7 +6,7 @@
 |---|---|---|
 | L0 시스템 컨텍스트 | 어떤 role·외부 시스템이 있나 | 아래 L0 |
 | L0-1 배포 구성 | 어떤 컨테이너·네트워크·볼륨에 어떻게 배포되나 | 아래 L0-1 |
-| L1 빌드·스키마 경계 | 어느 모듈이 어느 jar·DB 스키마 소속인가 | 아래 L1 |
+| L1 패키지·스키마 경계 | 어느 모듈이 어느 jar·DB 스키마 소속인가 | 아래 L1 |
 | L1.5 role 간 통신 | web ↔ worker는 무엇으로 대화하나 | 아래 L1.5 |
 | L2 모듈 의존 그래프 | 모듈끼리 누가 누구를 참조하나 | **자동 생성** — 아래 L2 |
 | 업무 흐름 맵 | 무엇이 계기가 되어 어떤 순서로 어디까지 가나·하루에 언제 무엇이 도나 | **반자동 생성** — 아래 "아키텍처 맵" |
@@ -145,21 +145,21 @@ flowchart LR
 - 시크릿: 운영 `.env` 3종은 `kista-infra/secrets/`에 sops + age 암호화로만 존재(`sops edit secrets/<이름>.env`→커밋, 서버 `.env` 직접 수정 금지) — 앱 키 목록은 이 저장소 루트 `.env.example`. OCI 백업 PEM은 서버 `/opt/kista-infra/oci_backup_key.pem`에만. GitHub Secrets: kista-infra(`SOPS_AGE_KEY`·`SERVER_*`·`TELEGRAM_*`), 앱 레포(`INFRA_APP_CLIENT_ID` 변수 + `INFRA_APP_PRIVATE_KEY`)
 - 호스트 단위 reconcile 락으로 앱끼리·infra 재적용과 교체가 겹치지 않는다. 수동 복구(exit 2)·서버 재구축 순서 → `kista-infra/README.md`
 
-## L1 빌드·스키마 경계
+## L1 패키지·스키마 경계
 
 ```mermaid
 flowchart TB
-    subgraph shared[":shared · outbound 0"]
+    subgraph shared["shared · outbound 0"]
         sk["sharedkernel<br/>공유 enum·이벤트"]
         ct["contract<br/>FIDA·Redis Pub/Sub wire 타입"]
         pf["platform<br/>persistence·crypto·redis·time"]
     end
 
-    subgraph api[":api → app.jar"]
+    subgraph api["api → app.jar"]
         user; admin; finance; notify; market; benchmark; web
     end
 
-    subgraph tc[":trading-core → app.jar에 포함"]
+    subgraph tc["tradingcore → app.jar"]
         trading; matching; broker; account; privacy
         marketcalendar; stats; notify_t["notify"]; web_t["web"]
     end
@@ -176,7 +176,7 @@ flowchart TB
     tc --> s2
 ```
 
-- 경계 검증: `GradleModuleBoundaryTest`(Gradle 방향), `HexagonalArchitectureTest.contract_must_*`(wire 타입), `ModulithArchitectureTest`(모듈), `HexagonalArchitectureTest`(레이어)
+- 경계 검증: `RootPackageBoundaryTest`(루트 패키지 방향), `HexagonalArchitectureTest.contract_must_*`(wire 타입), `ModulithArchitectureTest`(모듈), `HexagonalArchitectureTest`(레이어)
 
 ## L1.5 role 간 통신
 
@@ -225,7 +225,7 @@ flowchart LR
 # 출력: build/architecture-map/index.html (file://로 연다 — cytoscape만 CDN이라 인터넷 필요)
 ```
 
-- 탭 5개: 구조(모듈 의존 그래프 — 처음엔 `:api`·`:trading-core`·`:shared` 박스로 접혀 있고 박스 클릭·"모두 펼치기"로 모듈을 편다. 노드 클릭 → 나가는·들어오는 의존을 대상 모듈 → 의존 종류 → `소스클래스 → 타깃클래스`로, 엣지 클릭 → 두 모듈 사이 클래스 단위 의존. 의존 종류 필터·platform/sharedkernel 숨김. "흐름 오버레이"를 고르면 단계별 모듈을 강조하고 연속 단계 사이를 의존 엣지 또는 점선 가상 엣지로 이어 재생한다) / 랜드스케이프(사용자 여정은 노선도, 나머지는 카드 — 카드마다 터치 레인 스파크라인·모듈 수) / 흐름(스윔레인 — 레인 = 사용자·kista-ui·kista-web·Redis·kista-worker·DB·증권사·Telegram·외부(fida), 단계 클릭 → 업무 설명·상태 변화·실패 경로·담당 코드, ▶ 재생) / 타임라인(KST 24h 선형, 실행 role별 — cron 시각은 `CronExpression`으로 계산, `@ConditionalOnWorkerRole` 스케쥴러는 `kista-worker`, 그 외는 공용) / 생명주기(user·strategy·order·매매 배치 체크포인트 — 상태를 한 줄에 놓고 전이를 호로)
+- 탭 5개: 구조(모듈 의존 그래프 — 처음엔 루트 패키지 그룹(옛 Gradle 이름 `:api`·`:trading-core`·`:shared` 라벨 유지) 박스로 접혀 있고 박스 클릭·"모두 펼치기"로 모듈을 편다. 노드 클릭 → 나가는·들어오는 의존을 대상 모듈 → 의존 종류 → `소스클래스 → 타깃클래스`로, 엣지 클릭 → 두 모듈 사이 클래스 단위 의존. 의존 종류 필터·platform/sharedkernel 숨김. "흐름 오버레이"를 고르면 단계별 모듈을 강조하고 연속 단계 사이를 의존 엣지 또는 점선 가상 엣지로 이어 재생한다) / 랜드스케이프(사용자 여정은 노선도, 나머지는 카드 — 카드마다 터치 레인 스파크라인·모듈 수) / 흐름(스윔레인 — 레인 = 사용자·kista-ui·kista-web·Redis·kista-worker·DB·증권사·Telegram·외부(fida), 단계 클릭 → 업무 설명·상태 변화·실패 경로·담당 코드, ▶ 재생) / 타임라인(KST 24h 선형, 실행 role별 — cron 시각은 `CronExpression`으로 계산, `@ConditionalOnWorkerRole` 스케쥴러는 `kista-worker`, 그 외는 공용) / 생명주기(user·strategy·order·매매 배치 체크포인트 — 상태를 한 줄에 놓고 전이를 호로)
 - URL 해시가 전체 상태다 — `#structure/trading?flow=close-batch&step=lock`, `#flow/close-batch/lock`, `#timeline/TradingCloseScheduler%23run`, `#lifecycle/order/3`. 리뷰 메모에 링크로 남길 수 있다. 헤더 통합 검색(`/`)은 모듈·흐름·단계(제목·code)·잡·상태 enum을 한 목록에서 찾는다
 - 상세 패널 하단 "연결"이 뷰를 잇는다 — 모듈 ↔ 거치는 흐름 단계·소속 잡, 단계 ↔ 모듈·생명주기 전이·시작 잡. 단계 → 모듈은 `code:` 클래스 패키지(`com.kista.<module>`)에서 자동 도출(`ArchitectureMapExporter.stepModules`)하므로 flows.yml에 쓰지 않는다. 잡 ↔ 단계는 잡 이름(`Class#method`)이 단계 `code:` 항목과 같으면 연결된다
 - `ArchitectureMapTest`가 flows.yml의 `클래스#메서드` 참조·레인·흐름 연결을 검증하고, `lifecycles:`는 상태 enum 상수 집합이 `states`와 정확히 같은지·전이의 상태·`flow: <flowId>/<stepId>` 링크까지 검증한다 — 메서드 이름이 바뀌거나 enum 상수가 늘면 이 테스트가 깨지니 flows.yml을 같이 고친다. 스키마는 flows.yml 머리 주석이 SSOT

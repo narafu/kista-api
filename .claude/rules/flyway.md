@@ -1,7 +1,7 @@
 ---
 paths:
   - "src/main/resources/db/migration/**"
-  - "trading-core/src/main/resources/db/migration-trading/**"
+  - "src/main/resources/db/migration-trading/**"
 ---
 
 # Flyway 마이그레이션

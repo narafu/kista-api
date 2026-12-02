@@ -1,12 +1,12 @@
 # CLAUDE.md
 
 메리츠증권·토스증권 API 기반 해외주식 자동 분할매매 서비스.
-Java 25 + Spring Boot 4, Hexagonal Architecture + Spring Modulith, Gradle 서브프로젝트 `:api`·`:trading-core`·`:shared`(루트 패키지 `com.kista.api`·`com.kista.tradingcore`·`com.kista.shared`). 모듈 목록은 `docs/agents/architecture.md`가 SSOT.
+Java 25 + Spring Boot 4, Hexagonal Architecture + Spring Modulith, Gradle 프로젝트 하나, 루트 패키지 `com.kista.api`·`com.kista.tradingcore`·`com.kista.shared`. 모듈 목록은 `docs/agents/architecture.md`가 SSOT.
 
 ## 코드 철학
 
 - 재사용성·가독성·최신 문법 우선, 4-space 들여쓰기, 불변 값은 record, 생성자 주입, 가능하면 package-private
-- **리팩토링 우선순위**: 비일관성(같은 문제를 다르게 푼 코드) > 모듈 간 중복 > 보일러플레이트 > OOP 위반 > 과설계. 비일관성·중복은 주제를 정해 서브프로젝트 전체를 가로로 grep해 비교한다(파일 하나만 읽고 판단 금지)
+- **리팩토링 우선순위**: 비일관성(같은 문제를 다르게 푼 코드) > 모듈 간 중복 > 보일러플레이트 > OOP 위반 > 과설계. 비일관성·중복은 주제를 정해 루트 패키지 전체를 가로로 grep해 비교한다(파일 하나만 읽고 판단 금지)
 - **추출 기준**: 같은 로직 3곳 이상 + 같은 이유로 함께 바뀜 → 추출. 2곳이거나 바뀌는 이유가 다르면 유지. 해법이 여럿이면 기존 SSOT(constraints.md 규칙·공용 헬퍼)로 통일하고 새 패턴을 추가하지 않는다
 - **보일러플레이트 즉시 수정**: 반복 생성자 호출, 중복 null guard, `with*()` 대체 가능 코드는 제안 없이 즉시 수정. 그 외 코드 철학에 맞지 않는 코드·어색한 위치의 클래스는 개선 제안
 - **재발 방지·기록**: 반복 유형은 수정·제안과 함께 constraints.md 규칙 또는 ArchUnit 가드를 제안한다. 유지로 판단한 구조는 `decisions.md`에 이유를 남겨 재제안하지 않는다

@@ -1,10 +1,9 @@
 ## 아키텍처
 
 ### Gradle 구조
-서브프로젝트 셋: `:trading-core`(매매 실행 — trading/matching/broker/account/privacy/marketcalendar 등), `:shared`(kernel/contract/platform — outbound-zero 공용 어휘·wire 계약·인프라 leaf), 루트 `:api`(그 외, bootJar 하나). 루트는 `:trading-core`·`:shared`에, `:trading-core`는 `:shared`에 `implementation` 의존한다(`:trading-core` bootJar 없음).
-- 앱 클래스는 `ApiApplication` 하나다(한 애플리케이션 컨텍스트, `kista.role`로 kista-web·kista-worker). `com.kista.api`·`com.kista.tradingcore`를 스캔하고 shared 빈은 `PlatformAutoConfiguration`이 올린다. trading-core → api 컴파일 의존은 금지다. 모듈 간 wire 타입은 `com.kista.shared.contract`가 선언한다
-- 서브프로젝트는 자기 루트 패키지 아래에만 클래스를 둔다(가드: `GradleModuleBoundaryTest` — 역방향 의존 금지 포함. 컨텍스트 로드는 `ApplicationContextLoadTest`)
-
+Gradle 프로젝트 하나(루트 `:api`, bootJar 하나). 모든 소스가 `src/{main,test}` 아래 세 루트 패키지로 나뉜다 — `com.kista.api`(그 외), `com.kista.tradingcore`(매매 실행 — trading/matching/broker/account/privacy/marketcalendar 등), `com.kista.shared`(kernel/contract/platform — outbound-zero 공용 어휘·wire 계약·인프라 leaf).
+- 앱 클래스는 `ApiApplication` 하나다(한 애플리케이션 컨텍스트, `kista.role`로 kista-web·kista-worker). `com.kista.api`·`com.kista.tradingcore`를 스캔하고 shared 빈은 `PlatformAutoConfiguration`이 올린다. tradingcore → api 컴파일 의존은 금지다. 모듈 간 wire 타입은 `com.kista.shared.contract`가 선언한다
+- 패키지 방향은 `RootPackageBoundaryTest`가 강제한다(tradingcore main·test → api 금지, shared main → api·tradingcore 금지, api 테스트 → `tradingcore.support` 금지, 세 루트 패키지 밖 클래스 금지 — 테스트 부트스트랩 `com.kista.KistaTestApplication`만 예외). 모듈 경계는 Modulith·ArchUnit만 본다. 컨텍스트 로드는 `ApplicationContextLoadTest`
 Hexagonal Architecture(Port & Adapter) + Spring Modulith 애그리게이트 모듈. 레이어 방향은 `HexagonalArchitectureTest`, 모듈 경계는 `ModulithArchitectureTest`(`ApplicationModules.of(ApiApplication.class).verify()`)가 빌드에서 강제한다.
 
 ### DB 스키마 5분리

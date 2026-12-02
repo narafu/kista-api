@@ -21,7 +21,7 @@ user-invocable: true
 - 모듈이면 `docs/agents/modules/<루트>/<ID>.md`를 먼저 읽고 공개 NamedInterface·adapter 중심으로 목록화한다.
 - 목록을 먼저 짧게 보여주고 점검한다. 파일이 15개를 넘으면 사용자에게 좁힐지 물어본다.
 
-레이어 경계(Hexagonal·Modulith·contract)는 체크리스트에서 보지 않는다 — ArchUnit이 강제하므로 범위에 해당하는 서브프로젝트의 architecture 테스트를 1회 실행해 결과만 첨부한다(`:test --tests 'com.kista.api.architecture.*'` / `:trading-core:test --tests 'com.kista.tradingcore.architecture.*'`).
+레이어 경계(Hexagonal·Modulith·contract)는 체크리스트에서 보지 않는다 — ArchUnit이 강제하므로 architecture 테스트를 1회 실행해 결과만 첨부한다(`test --tests 'com.kista.api.architecture.*'`).
 
 ## 2. 체크리스트
 
@@ -83,4 +83,4 @@ user-invocable: true
 
 ## 4. `--fix`일 때
 
-보고 후 상/중 항목만 수정한다(하는 목록만). 공용 헬퍼(`com.kista.shared.*`, 포트 default 메서드 등)를 바꿔야 하면 먼저 그것부터 고치고 소비처를 맞춘다. Flyway 변경이 필요하면 `flyway-migration` 스킬을 따른다. 수정 후 관련 테스트만 `--tests`로 좁혀 돌리고(서브프로젝트 접두사 필수), 커밋 전 검토자 검수 규칙을 따른다.
+보고 후 상/중 항목만 수정한다(하는 목록만). 공용 헬퍼(`com.kista.shared.*`, 포트 default 메서드 등)를 바꿔야 하면 먼저 그것부터 고치고 소비처를 맞춘다. Flyway 변경이 필요하면 `flyway-migration` 스킬을 따른다. 수정 후 관련 테스트만 `--tests`로 좁혀 돌리고, 커밋 전 검토자 검수 규칙을 따른다.

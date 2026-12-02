@@ -1,4 +1,4 @@
-## com.kista.tradingcore.broker (`:trading-core`)
+## com.kista.tradingcore.broker
 
 Spring Modulith 모듈(CLOSED) — Meritz/Toss/Mock 증권사 연동. "domain"·"port"·"application" 3개 NamedInterface 공개, adapter/out은 비공개. 벤더별 사양·실측은 `docs/agents/vendors/<벤더>.md`(해당 어댑터 디렉토리 작업 시 자동 로드).
 

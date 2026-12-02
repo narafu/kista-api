@@ -1,4 +1,4 @@
-## com.kista.shared.contract (`:shared`)
+## com.kista.shared.contract
 
 com.kista.shared.contract/  ← Published Language. `@ApplicationModule(Type.OPEN)` — 프로세스 경계를 넘는 wire 타입만 둔다: 외부 FIDA 프로젝트가 호출하는 `POST /api/internal/fida-orders` body와 Redis Pub/Sub payload. 단계 X에서 root↔trading-core 내부 API 타입(trading·account·stats·나머지 privacy)은 소비 모듈(`api.admin`)로 옮겼고 contract에는 FIDA 2종과 `TradeEventEnvelope`/`TradeEventMessage`만 남는다(R 단계에서 위치 재판정). sharedkernel(도메인 어휘)과 별개 — 여기는 wire 스키마이고 **필드명이 곧 계약**이다
   규칙          ← 불변 record만. 참조 허용은 JDK + `com.kista.shared.kernel` + Jackson/Swagger/Bean Validation 어노테이션(+ package-info의 Modulith 선언)뿐 — `HexagonalArchitectureTest.contract_must_not_depend_on_other_modules`(다른 com.kista 모듈 금지)와 `contract_must_only_depend_on_allowed_packages`가 강제. 로직은 없다(예외: `TradeEventMessage.buy/sell`은 Instant.now()를 채우는 값 생성 편의)

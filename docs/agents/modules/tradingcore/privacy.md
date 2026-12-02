@@ -1,4 +1,4 @@
-## com.kista.tradingcore.privacy (`:trading-core`)
+## com.kista.tradingcore.privacy
 
 com.kista.tradingcore.privacy/   ← Spring Modulith 모듈(CLOSED) — FIDA 기준 매매표(PRIVACY 전략의 전역 SSOT 매매 계획). "domain"·"port"·"api"·"event" 4개 NamedInterface, service·adapter internal. PRIVACY *전략 실행* 로직은 matching/trading 소유 — 이 모듈은 계획 데이터만
   domain/model/       ← FidaOrderCommand/FidaPlannedOrder/PrivacyCurrentBase(`ticker`·`currentCycleStart`·`tradeDate` — 등록 미리보기용 최소 시드 입력)/PrivacyDates/PrivacyTradeBase/PrivacyTradeBaseView/PrivacyTradeConflictException/PrivacyTradeSaveResult/PrivacyTradeValidationReport 등. `PrivacyDates.releaseDateFor()/tradeDateOf()`는 FIDA 발행일↔거래일 업무 규칙 헬퍼(시간대 변환 아님). `PrivacyTradeBase.toPlan()`은 matching 커널 입력 `matching.domain.model.PrivacyPlan`(holdings·avgPrice·realizedPnl·currentCycleStart·trades)으로 변환한다 — 데이터 소유자가 커널 계약에 맞춰 주는 방향이라 privacy → matching("kernel") 단방향 엣지이고 matching은 privacy를 참조하지 않는다. 호출부: trading `CycleOrderComputer`/`CycleRotationService`, tradingcore.stats `BacktestEngine`(null-safe 삼항으로 `toPlan()` 호출)
