@@ -353,7 +353,7 @@
 필요한 쪽이 정의하고 가진 쪽이 구현하는 정상 설계다. 사례는 다음과 같다. `ApprovalPolicyPort`(user 정의, admin 구현), `BrokerEnabledPort`(account 정의, trading `TradingPolicyService` 구현), `AccountOpenOrderCancelPort`(account 정의, trading `AccountOpenOrderCanceller` 구현), `MockSimulationDataPort`(broker 정의, trading 구현), `TradingUserProfilePort`(trading-core 정의, root `TradingUserProfileService` 구현).
 
 ### 복제본·제3자 구현을 새 설계 선례로 삼지 않는다
-이유: 제3자(정의자도 소유자도 아닌 모듈)의 구현은 선례가 될 수 없다. 소유자 이벤트 + 소비자 소유 복제 테이블은 마이그레이션 백필과 원본 쓰기 지점 전수 발행이 필요하고, 복제본이 비면 소비처마다 실패 양상이 달랐다(`user_notify_profile` 사례). 단계 X(2026-11-29)가 05 통합 조건을 충족해 `user_notify_profile` 복제본을 지우고 trading-core 포트(`TradingUserProfilePort`) + root 구현(포트 역전)으로 원본을 읽게 했다. 한 컨텍스트라 모듈 간 데이터 의존은 포트 역전이나 직접 호출로 한다. 재검토 조건: 없음. (2026-11)
+이유: 제3자(정의자도 소유자도 아닌 모듈)의 구현은 선례가 될 수 없다. 소유자 이벤트 + 소비자 소유 복제 테이블은 마이그레이션 백필과 원본 쓰기 지점 전수 발행이 필요하고, 복제본이 비면 소비처마다 실패 양상이 달랐다(`user_notify_profile` 사례). 단계 X(2026-11-29)가 05 통합 조건을 충족해 `user_notify_profile` 복제본을 지우고 trading-core 포트(`TradingUserProfilePort`) + root 구현(포트 역전)으로 원본을 읽게 했다. 테이블은 2026-12 trading `V25`로 drop했다. 한 컨텍스트라 모듈 간 데이터 의존은 포트 역전이나 직접 호출로 한다. 재검토 조건: 없음. (2026-11)
 
 ## 6. 사용자 결정 (2026-11 Fable 검토)
 
