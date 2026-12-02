@@ -675,3 +675,15 @@ ssh kista-server 'docker ps -a --format "{{.Names}}\t{{.Status}}" | grep kista-'
 **M 목록 전체의 재검수는 하지 않았다.** `findings/29`의 M 목록은 2026-11-15 판정 그대로 두고, 위 "첫 작업"의 재측정에서 어긋난 것만 M 브랜치 세션이 14-4의 기본값으로 처리한다.
 
 **P4 후속 — role 기본값(M10에서 함께 고친다).** `kista.role`의 기본값이 `${KISTA_ROLE:all}`이다(root `application.yml:132`, trading-core `:116`). 운영은 prod 프로필이 기본값 없는 `${KISTA_ROLE}`이라 안전하지만, 로컬은 gitignore된 `application-local.yml`에 `kista.role: web`이 없으면 스케줄러(매매 배치 포함)가 켜진 채 뜬다. 옛 `scheduler.enabled: false`는 P4 뒤로 읽히지 않는다. 2026-11-16 이 저장소의 Windows 작업 PC에서 두 로컬 파일이 옛 키만 갖고 있어 `kista.role: web`으로 고쳤다. **다른 PC의 로컬 파일은 사용자가 확인한다**(`grep -n "role\|scheduler" src/main/resources/application-local.yml trading-core/src/main/resources/application-local.yml`). M10에서 기본값을 `web`으로 바꾸고(1-3절 "기본값은 꺼짐"), `all`이 필요한 테스트는 프로퍼티로 지정한다. `docs/agents/local-dev.md`에 "로컬 파일에 `kista.role: web`을 넣는다"를 한 줄 더한다.
+
+## 16. 4차 보정 (2026-12-03 — 6·7·14절과 다르면 이 절이 우선)
+
+**단계 순서 오류: Gradle 단일화를 R 앞(R0)으로 당긴다.** 2절은 Gradle 서브프로젝트 단일화를 R 뒤 단계 G에 두었지만, R의 목표 일부가 단일 Gradle 프로젝트를 전제한다. ⑦ `com.kista.<module>`은 `GradleModuleBoundaryTest`(서브프로젝트는 자기 루트 패키지만)와, kernel 해체의 `NotificationChannel`·`NotificationType` → user는 "trading-core → api 컴파일 의존 금지"와, notification 단일 모듈은 두 notify가 서로 다른 서브프로젝트에 있다는 사실과 부딪힌다. 13절 표가 `GradleModuleBoundaryTest`를 "패키지 문자열만 고친다"로 적어 이 의존을 놓쳤고 14-5 재확인도 수치만 다시 셌다. 사용자 결정(2026-12-03): G의 Gradle 항목을 R0로 R 맨 앞에 둔다(패키지명 불변이라 FQCN·EPR 영향 없음). G에는 UI 진입점 정리와 문서 전면 갱신만 남는다.
+
+**notification은 단일 모듈로 합친다(사용자 결정).** R0 뒤라 가능하다. 단 web↔worker Pub/Sub wire 타입 `TradeEventEnvelope`·`TradeEventMessage`는 14-5와 달리 `shared.contract`에 둔다 — 프로세스 경계 wire 타입의 자리가 contract다(`constraints.md` "신규 파일 배치").
+
+**리스너 분리.** R③(admin)·R④(notification)는 리스너를 옮기지 않는다. admin·notify 패키지의 리스너는 R⑤ 한 번의 EPR 배포로 옮긴다. 그래서 admin 패키지는 R⑤까지 리스너만 남은 채 존재한다.
+
+**선행 배포·병행 작업.** V25(`user_notify_profile` drop)는 R0보다 먼저 단독 배포한다. 13 U5(알림 발송 통로)·U7(런타임 설정 한 벌)은 R에 흡수하지 않고 R 뒤에 한다.
+
+배포 단위·재측정 표·EPR 표시는 `docs/superpowers/plans/2026-12-03-05-r-module-restructure.md`.

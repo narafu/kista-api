@@ -1,0 +1,54 @@
+# 05 단계 R — 모듈 재구성 계획 (2026-12-03)
+
+근거: 지침서 `fable-review/guides/05-modules-and-processes.md` 6절, 14-4 "단계 R", 14-5, **16절(이 계획과 함께 추가한 보정 — 6·14절과 다르면 16절 우선)**. 로드맵 N2.
+
+## 사용자 결정 (2026-12-03)
+
+1. Gradle 서브프로젝트 단일화(원래 단계 G의 첫 항목)를 **R0으로 당겨 R 앞에 둔다**. G에는 UI 진입점 정리·문서 전면 갱신만 남는다.
+2. 알림은 **단일 `notification` 모듈**로 합친다(R0 뒤라 가능).
+3. V25(`31b328ac9`, `trading.user_notify_profile` drop)는 **R보다 먼저 단독 배포**한다. R 커밋은 V25 배포 확인 뒤 main에 올린다(그 전엔 브랜치/worktree).
+4. 13 U5(N16, 알림 발송 통로)·U7(N22, 런타임 설정 한 벌)은 R에 흡수하지 않고 **R 뒤에 따로** 한다. R은 동작 보존 리팩토링만.
+
+## 14-5 전제 재측정 (X 완료 뒤, `31b328ac9` 기준)
+
+| 전제 | 현재 | 처리 |
+|---|---|---|
+| kernel 42타입, 이벤트 4 + `SchedulerLifecycleEvent` | 41타입, 이벤트 3(`AppErrorRaised`·`UserDeleted`·`UserPushNotificationRequested`) + `SchedulerLifecycleEvent`. `Market`·`CryptoTradingRules`·`UserNotifyProfileChangedEvent` 없음 | 착수 때 재측정 |
+| EPR 리스너 R 16·T 20 | `@TransactionalEventListener`/`@ApplicationModuleListener` 메서드 R 약 16·T 18 | R5 착수 때 메서드 단위 표(클래스·이벤트·EPR 행 생성 여부) |
+| 이벤트 클래스 34개 중 22개 `*.application.event` | 32개 중 27개 | R7 범위 |
+| `PENDING_REMOVAL_CEILING` 82 | 59 (`HexagonalArchitectureTest:71`) | R6에서 포트 삭제마다 함께 내림 |
+| 01 단계 B 선행 | UseCase 인터페이스 0 — 충족 | 01 단계 C 상태는 R6 착수 때 확인 |
+| X8: `TradeEventEnvelope`·`Message` → notification `events` | web↔worker Pub/Sub 프로세스 경계 wire라 constraints상 `shared.contract`가 맞다 | contract 유지(16절) |
+| ⑦ `com.kista.<module>` | 3-서브프로젝트 + `GradleModuleBoundaryTest`(자기 루트 패키지만, tc→api 금지)와 충돌 | R0로 해소 |
+| `NotificationChannel`·`NotificationType` → user | tc가 참조(tc→api 금지) | R0로 해소 |
+| `StrategyTicker`·`OrderDirection`·`OrderType`·`Currency` | `shared.contract`(FIDA·TradeEventMessage)가 참조 | R0 뒤 contract가 루트로 합쳐지면 원 소유로 이동 가능 — 착수 때 판정 |
+| `UsTradeDates`(platform) → calendar | shared `KstTradeDates`가 참조 | 둘을 함께 옮긴다 |
+| `TossPriceApi` 세션 판정 복제 | 이미 없음 | 할 일 없음 |
+| Redis에 FQCN | 전부 `StringRedisTemplate` + 명시 `writeValueAsString`, `@class` 없음 | 안전 |
+| decisions "`UserFcmCleanupListener`는 user 모듈" | 실제 `api/notify/adapter/out/gateway/` | R5에서 user로 이동(드리프트 해소) |
+
+decisions.md: 재제안 금지 — "notify는 순수 outbound", "Pub/Sub `@PostConstruct` 유지", "admin·web 셸 해체", "fida 별도 레포". 트리거 충족(재판정) — "admin 서비스 분리 구조 유지"(R3), "토스 체결 조회 날짜 US 세션일 + 1"(R2).
+
+## 배포 단위
+
+단위마다 별도 커밋 묶음·별도 배포·2거래일 관찰. web·worker는 같은 SHA로 함께. 모든 단위 공통: `flows.yml` `code:`·README·모듈 `CLAUDE.md`·`docs/agents/modules/*.md`·ArchUnit FQCN 문자열 갱신, 14-4 "단계 R" 기본값 적용.
+
+| # | 단위 | 내용 | EPR 런북 |
+|---|---|---|---|
+| 0 | V25 단독 | `31b328ac9` + 문서 커밋 push·배포·확인(push는 사용자 요청 시) | 없음 |
+| R0 | Gradle 단일화 | `:trading-core`·`:shared` 소스를 루트 프로젝트로. trading-core 테스트 전용 `TradingApplication`·`application.yml`, testFixtures, `workingDir` 특례 삭제. `GradleModuleBoundaryTest`를 패키지 방향 규칙(tradingcore → api 금지, shared → 그 밖 금지)으로 재작성 — 규칙의 뜻 유지. CI `detect-deploy-scope.sh`·Dockerfile·`commands.md`·`testing.md` 경로 정리. 패키지명 불변 → FQCN 불변 | 없음 |
+| R1 | kernel 해체(이벤트 제외) | `findings/10` I-1 원 소유: `User*`·`Notification*` → user, Strategy/Dca/Order* → trading, `Broker`·`BrokerSettings` → broker, `Currency`·`Quantities`·`TimeZones`·`AccountNumberMasker`·`KstDays`·`KstDateRange`·`DateRangePreset` → platform. 순환이 생기는 타입은 kernel 잔류(14-4) | 없음(`@Enumerated`는 상수 이름만) |
+| R2 | calendar | `marketcalendar` → `calendar`, `DstInfo`·`SessionTradeDates`·`UsTradeDates`·`KstTradeDates` 흡수. 시간 가드 허용 목록 FQCN, Toss "+1" 재판정 | 없음(리스너 없음) |
+| R3 | admin·web 해체(리스너 제외) | 관리자 컨트롤러는 소유 모듈 `Admin*Controller`(tc 쪽은 `@EngineEndpoint`·`CaddyRoutingTest`), 남는 것(런타임 설정·감사·오류 로그·텔레그램 webhook) → `ops`. `api.web` advice·보안 → platform, 조립(`MetaController` 등) → app. 빈 `trading-web` 삭제, `ExceptionResponseTableTest` 2벌 통합. **admin 패키지는 리스너 3개(`AppErrorRaisedListener`·`UserSeedPromotedAuditListener`·`AppErrorLogPersistenceAdapter`)만 남은 채 R5까지 유지** | 없음 |
+| R4 | notification 단일화(리스너 제외) | `api.notify` 발송부 + `tradingcore.notify`의 포트·어댑터·`RedisTradeEventPublisher`·`TradingUserProfiles`를 `notification` 하나로. 포트 역전(`TradingNotifyPort`·`TradingUserNotificationPort`·`TradingRealtimeNotificationPort`) 제거. Pub/Sub wire 타입은 contract 유지. **notifier 리스너는 R5까지 제자리** | 없음 |
+| R5 | ⚠ 이벤트·리스너 이동 | 남의 이벤트를 듣는 notifier → 발행 모듈, admin 리스너 → ops, `UserFcmCleanupListener` → user. 커밋에는 이동만 | **대상**: `docker-infra.md` "배포 직전 EPR 정리 런북". 직전 `public`·`trading` 미완료 0, 남으면 리스너만 이동은 `listener_id` UPDATE, 하루 넘게 남으면 행 목록과 함께 사용자 결정 |
+| R6 | 공개 범위 축소 + `allowedDependencies` | NamedInterface는 `api`·`events`만. 한 모듈씩, 깨진 참조는 호출 쪽이 `api` 서비스를 쓰게. CEILING 하향 | 없음 |
+| R7 | ⚠ `com.kista.<module>` 루트 rename | 마지막, 한 커밋·한 배포. 15·N8·N9 등 큰 작업이 열려 있으면 미룬다 | **전량 대상**(이벤트 FQCN 전부 변경) |
+
+문서 항목(R 중 해당 단위에서): `AccountBudgetLock` 주석을 "엔진 단일 프로세스 전제(05 1-1)"로(14-5), 모듈 관계도 Modulith `Documenter` 전환은 G.
+
+## 실행
+
+- 구현은 `superpowers:subagent-driven-development`, R0부터 새 세션에서.
+- 단위마다 태스크별 리뷰 → 커밋 → 사용자 push 요청 → 배포 → 2거래일 관찰 → 다음 단위.
+- 진행 상황은 로드맵 N2 칸에 적는다. 끝나면 이 파일은 삭제하고 남길 결정은 `decisions.md`로.
