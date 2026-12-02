@@ -17,10 +17,10 @@ worker=false
 while IFS= read -r f; do
   case "$f" in
     # 테스트 소스 — 산출물 무관, 검증만
-    src/test/*|src/testFixtures/*|*/src/test/*|*/src/testFixtures/*)
+    src/test/*)
       verify=true ;;
     # app.jar에 들어가는 main 소스·마이그레이션·빌드 입력 — 전부
-    src/main/*|trading-core/src/main/*|shared/src/main/*|shared/build.gradle.kts|trading-core/build.gradle.kts|build.gradle.kts|settings.gradle.kts|gradle.properties|gradle/*|gradlew|gradlew.bat|lombok.config|Dockerfile|.dockerignore)
+    src/main/*|build.gradle.kts|settings.gradle.kts|gradle.properties|gradle/*|gradlew|gradlew.bat|lombok.config|Dockerfile|.dockerignore)
       verify=true; web=true; worker=true ;;
     # Caddy 라우팅 스니펫 — verify는 CaddyRoutingTest가 이 파일의 regex를 컨트롤러 경로와 대조하기 때문
     deploy/server/caddy/*)

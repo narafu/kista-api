@@ -1,6 +1,5 @@
 plugins {
     java
-    `java-test-fixtures`
     alias(libs.plugins.spring.boot)
     alias(libs.plugins.spring.dependency.mgmt)
 }
@@ -32,9 +31,6 @@ dependencyManagement {
 }
 
 dependencies {
-    implementation(project(":shared"))
-    implementation(project(":trading-core")) // 매매 엔진 — 한 애플리케이션(ApiApplication)이 role(kista-web·kista-worker)로 나눠 띄운다
-
     // Spring Boot Core
     implementation(libs.spring.boot.starter.web)
     implementation(libs.spring.boot.starter.data.jpa)
@@ -56,8 +52,12 @@ dependencies {
     // API Documentation
     implementation(libs.springdoc.openapi.webmvc.ui)
 
-    // Observability — micrometer-prometheus/micrometer-otlp는 root에서 직접 import하지 않는다.
-    // :shared가 implementation으로 선언해 런타임 클래스패스에 전이 전파된다(MetricsConfig가 사용).
+    // Observability — shared.platform.metrics(MetricsConfig)가 사용
+    implementation(libs.micrometer.prometheus)
+    implementation(libs.micrometer.otlp)
+
+    // Apache HttpClient 5 — 직접 사용처는 없지만 런타임 classpath에 있으면 Spring이 RestClient 기본 요청 팩토리로 고른다(제거 시 전 어댑터 동작 변경 — R 단계에서 판단)
+    implementation(libs.httpclient5)
 
     // Firebase
     implementation(libs.firebase.admin)
@@ -75,13 +75,10 @@ dependencies {
     testAnnotationProcessor(libs.lombok)
 
     // Testing
-    testImplementation(testFixtures(project(":shared"))) // DataJpaTestBase/WebMvcTestSupport/application-test.yml (shared 소유)
     testImplementation(libs.spring.boot.starter.test)
     testImplementation(libs.spring.security.test)
     testImplementation(libs.spring.boot.starter.security.test)
     testImplementation(libs.archunit.junit5)
-    // Apache HttpClient 5 — root main은 미사용(:shared가 implementation으로 소유), 테스트에서만 HttpClients 직접 참조
-    testImplementation("org.apache.httpcomponents.client5:httpclient5")
     // Boot 4 기술별 테스트 슬라이스 분리 — @WebMvcTest / @DataJpaTest+@AutoConfigureTestDatabase / TestRestTemplate
     testImplementation(libs.spring.boot.starter.webmvc.test)
     testImplementation(libs.spring.boot.starter.data.jpa.test)
@@ -94,23 +91,12 @@ dependencies {
     testImplementation(libs.spring.modulith.docs)
     // admin 내부 API HTTP 어댑터 테스트용
     testImplementation(libs.okhttp.mockwebserver3)
-
-    // testFixtures 소스셋 — DomainFixtures(User fixture)만 남음
-    testFixturesImplementation(project(":shared")) // shared.kernel(UserRole/UserStatus) 접근
+    // NullMarkedRecordSpecGuard — @NullMarked record 탐색(ArchUnit)·스펙 JSON 파싱
+    testImplementation("tools.jackson.core:jackson-databind")
 }
 
 tasks.named<org.springframework.boot.gradle.tasks.bundling.BootJar>("bootJar") {
     archiveFileName.set("app.jar")
-}
-
-// 로컬에선 서브프로젝트 테스트 JVM을 한 번에 하나만 띄운다 — org.gradle.parallel로 root(힙 2g)·trading-core 테스트 JVM이
-// Gradle 데몬(2g)과 동시에 떠 개발 PC 메모리를 고갈시킨다(전체 스위트가 메모리 부족으로 강제 종료된 사례). CI(CI=true)는 제한 없음
-abstract class TestJvmSlot : BuildService<BuildServiceParameters.None>
-val testJvmSlot = gradle.sharedServices.registerIfAbsent("testJvmSlot", TestJvmSlot::class) {
-    maxParallelUsages.set(if (System.getenv("CI") == null) 1 else Int.MAX_VALUE)
-}
-allprojects {
-    tasks.withType<Test>().configureEach { usesService(testJvmSlot) }
 }
 
 tasks.named<Test>("test") {

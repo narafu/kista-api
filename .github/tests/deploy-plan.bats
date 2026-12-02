@@ -9,8 +9,8 @@ scope() { printf '%s\n' "$@" | bash "$SCRIPTS/detect-deploy-scope.sh" | tr '\n' 
   [ "$(scope docs/x.md deploy/server/README.md deploy/grafana/d.json .github/workflows/server-deploy.yml .github/scripts/plan-deploy.sh .github/tests/x.bats)" = "verify=false config=false web=false worker=false " ]
 }
 
-@test "scope: main 소스(trading-core·root·스케쥴러 빈)는 jar 하나라 web·worker 둘 다" {
-  [ "$(scope trading-core/src/main/java/A.java)" = "verify=true config=false web=true worker=true " ]
+@test "scope: main 소스(root·trading-core 패키지·스케쥴러 빈)는 jar 하나라 web·worker 둘 다" {
+  [ "$(scope src/main/java/com/kista/tradingcore/A.java)" = "verify=true config=false web=true worker=true " ]
   [ "$(scope src/main/java/com/kista/api/benchmark/adapter/in/schedule/S.java)" = "verify=true config=false web=true worker=true " ]
   [ "$(scope src/main/resources/db/migration/V2__x.sql)" = "verify=true config=false web=true worker=true " ]
 }
@@ -22,17 +22,21 @@ scope() { printf '%s\n' "$@" | bash "$SCRIPTS/detect-deploy-scope.sh" | tr '\n' 
 }
 
 @test "scope: 테스트 소스는 검증만, 빌드 공용 입력은 web·worker 둘 다" {
-  [ "$(scope src/test/java/T.java trading-core/src/testFixtures/F.java)" = "verify=true config=false web=false worker=false " ]
-  [ "$(scope Dockerfile shared/src/main/java/S.java)" = "verify=true config=false web=true worker=true " ]
+  [ "$(scope src/test/java/T.java)" = "verify=true config=false web=false worker=false " ]
+  [ "$(scope Dockerfile)" = "verify=true config=false web=true worker=true " ]
+}
+
+@test "scope: R0 식 이동(trading-core/shared 삭제 + src/main 추가)은 web·worker 둘 다" {
+  [ "$(scope trading-core/src/main/java/A.java shared/build.gradle.kts src/main/java/com/kista/tradingcore/A.java build.gradle.kts settings.gradle.kts)" = "verify=true config=false web=true worker=true " ]
 }
 
 # 임시 저장소: c1(최초) → c2(main 소스 변경) → c3(문서) → c4(Caddy 스니펫)
 make_repo() {
   cd "$BATS_TEST_TMPDIR" && git init -q repo && cd repo
   git config user.email t@t && git config user.name t
-  mkdir -p trading-core/src/main docs
-  echo 1 > trading-core/src/main/A.java && git add -A && git commit -qm c1 && C1=$(git rev-parse HEAD)
-  echo 2 > trading-core/src/main/A.java && git commit -qam c2 && C2=$(git rev-parse HEAD)
+  mkdir -p src/main docs
+  echo 1 > src/main/A.java && git add -A && git commit -qm c1 && C1=$(git rev-parse HEAD)
+  echo 2 > src/main/A.java && git commit -qam c2 && C2=$(git rev-parse HEAD)
   echo d > docs/x.md && git add -A && git commit -qm c3 && C3=$(git rev-parse HEAD)
   mkdir -p deploy/server/caddy && echo s > deploy/server/caddy/kista-api.caddy && git add -A && git commit -qm c4 && C4=$(git rev-parse HEAD)
 }

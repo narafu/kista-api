@@ -25,7 +25,7 @@ class SchedulerNotifierTradingJobsTest {
 
     @Test
     void 필터는_trading_core_잡_이름과_정확히_같다() {
-        String sources = read(Path.of("trading-core/src/main/java"));
+        String sources = read(Path.of("src/main/java/com/kista/tradingcore"));
 
         assertThat(literalJobs(sources)).isEqualTo(SchedulerNotifier.TRADING_JOBS);
         // 이름을 변수로 넘기는 호출이 늘면 위 수집이 놓친다 — 늘었으면 이 테스트와 필터를 함께 고친다
@@ -36,7 +36,7 @@ class SchedulerNotifierTradingJobsTest {
 
     @Test
     void root_잡은_필터에_걸리지_않는다() {
-        assertThat(literalJobs(read(Path.of("src/main/java")))).doesNotContainAnyElementsOf(SchedulerNotifier.TRADING_JOBS);
+        assertThat(literalJobs(read(Path.of("src/main/java/com/kista/api")))).doesNotContainAnyElementsOf(SchedulerNotifier.TRADING_JOBS);
     }
 
     private static Set<String> literalJobs(String sources) {

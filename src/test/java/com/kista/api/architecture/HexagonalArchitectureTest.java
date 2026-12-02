@@ -80,6 +80,8 @@ class HexagonalArchitectureTest {
     @BeforeAll
     static void setUp() {
         classes = new ClassFileImporter().importPackages("com.kista");
+        // classes는 tradingcore·shared 테스트까지 포함한다 — 테스트 코드는 도메인·벤더 타입을 정당하게 쓰므로
+        // 운영 구조 규칙(contract·platform 의존, Account 애그리게이트, 인프라 타입)은 mainClasses로 검사한다
         mainClasses = new ClassFileImporter().withImportOption(ImportOption.Predefined.DO_NOT_INCLUDE_TESTS).importPackages("com.kista");
     }
 
@@ -111,7 +113,7 @@ class HexagonalArchitectureTest {
     @DisplayName("contract는 shared.kernel 외 다른 com.kista 모듈에 의존하지 않는다 — Published Language 불변식")
     void contract_must_not_depend_on_other_modules() {
         // contract는 프로세스 경계를 넘는 wire 스키마(순수 record)만 담는다 — 도메인 타입을 import하는 순간
-        // trading-core가 root를(또는 그 반대를) 컴파일 타임에 알게 된다. shared.kernel(공용 어휘) 참조만 허용하고,
+        // tradingcore가 api를(또는 그 반대를) 컴파일 타임에 알게 된다. shared.kernel(공용 어휘) 참조만 허용하고,
         // 자기 자신(com.kista.shared.contract..)과 JDK·Jackson·Swagger·Bean Validation 어노테이션 외 의존은
         // contract_must_only_depend_on_allowed_packages가 별도로 잠근다.
         ArchRule rule = noClasses()
@@ -120,7 +122,7 @@ class HexagonalArchitectureTest {
                         resideInAPackage("com.kista..")
                                 .and(resideOutsideOfPackage("com.kista.shared.contract.."))
                                 .and(resideOutsideOfPackage("com.kista.shared.kernel..")));
-        rule.check(classes);
+        rule.check(mainClasses);
     }
 
     @Test
@@ -132,7 +134,7 @@ class HexagonalArchitectureTest {
                         "java..", "com.kista.shared.contract..", "com.kista.shared.kernel..",
                         "com.fasterxml.jackson..", "tools.jackson..", "io.swagger..", "jakarta.validation..", "org.jspecify..",
                         "org.springframework.modulith..") // package-info의 @ApplicationModule 선언
-                .check(classes);
+                .check(mainClasses);
     }
 
     @Test
@@ -146,7 +148,7 @@ class HexagonalArchitectureTest {
                 .should().dependOnClassesThat(
                         resideInAPackage("com.kista..")
                                 .and(resideOutsideOfPackage("com.kista.shared.platform..")));
-        rule.check(classes);
+        rule.check(mainClasses);
     }
 
     @Test
@@ -351,7 +353,7 @@ class HexagonalArchitectureTest {
         ArchRule rule = noClasses()
                 .that(isBatchPath)
                 .should().dependOnClassesThat().haveFullyQualifiedName("com.kista.tradingcore.account.domain.model.Account");
-        rule.check(classes);
+        rule.check(mainClasses);
     }
 
     @Test
@@ -388,7 +390,7 @@ class HexagonalArchitectureTest {
                 // 벤더 모델 패키지 자신은 domain 아래라 대상에서 뺀다
                 .and().resideOutsideOfPackages(VENDOR_MODEL_PACKAGES)
                 .should().dependOnClassesThat(INFRASTRUCTURE_TYPES);
-        rule.check(classes);
+        rule.check(mainClasses);
     }
 
     @Test

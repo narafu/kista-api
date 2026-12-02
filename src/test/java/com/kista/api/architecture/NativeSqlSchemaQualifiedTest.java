@@ -16,11 +16,10 @@ import java.util.stream.Stream;
 import static org.assertj.core.api.Assertions.assertThat;
 
 // 두 프로세스를 한 커넥션 풀로 합치면 search_path가 하나뿐이라 public·trading의 동명 테이블(scheduler_locks 등)이 갈린다
-// → main의 native SQL·JdbcTemplate SQL은 테이블에 스키마를 붙인다(테스트 SQL은 대상 아님). 스캔: 세 서브프로젝트 main 소스 문자열 리터럴
+// → main의 native SQL·JdbcTemplate SQL은 테이블에 스키마를 붙인다(테스트 SQL은 대상 아님). 스캔: main 소스(api·tradingcore·shared 세 루트 패키지 전체) 문자열 리터럴
 class NativeSqlSchemaQualifiedTest {
 
-    private static final List<String> SOURCE_ROOTS =
-            List.of("src/main/java", "trading-core/src/main/java", "shared/src/main/java");
+    private static final List<String> SOURCE_ROOTS = List.of("src/main/java");
     // native SQL을 쓰는 파일 표지
     private static final Pattern NATIVE_MARKER = Pattern.compile("nativeQuery\\s*=\\s*true|@NativeQuery|createNativeQuery|JdbcTemplate|JdbcClient");
     private static final Pattern TEXT_BLOCK = Pattern.compile("\"\"\"(.*?)\"\"\"", Pattern.DOTALL);

@@ -96,10 +96,9 @@ class CaddyRoutingTest {
 
     // 컨트롤러 경로(클래스 @RequestMapping × 메서드 매핑) 수집 — engine=true면 엔진 컨트롤러, false면 그 외(RoleRoutingGuard 분류와 동일)
     private static Set<String> controllerPaths(boolean engine) {
-        return Stream.of("build/classes/java/main", "trading-core/build/classes/java/main")
-                .flatMap(dir -> new ClassFileImporter()
-                        .withImportOption(ImportOption.Predefined.DO_NOT_INCLUDE_TESTS)
-                        .importPath(Path.of(dir)).stream())
+        return new ClassFileImporter()
+                .withImportOption(ImportOption.Predefined.DO_NOT_INCLUDE_TESTS)
+                .importPath(Path.of("build/classes/java/main")).stream()
                 .filter(c -> c.isAnnotatedWith(RestController.class) || c.isAnnotatedWith(Controller.class))
                 .map(JavaClass::reflect)
                 .filter(c -> isEngine(c) == engine)

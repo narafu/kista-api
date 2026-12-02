@@ -39,7 +39,7 @@ class ListEnvelopeContractTest {
         List<String> violations = new ArrayList<>();
         int handlerCount = 0;
         int envelopeCount = 0;
-        // 루트 테스트 classpath에 :trading-core main이 있어 두 서브프로젝트 컨트롤러를 함께 검사한다
+        // 한 classpath에 api·tradingcore main이 함께 있어 두 루트 패키지 컨트롤러를 함께 검사한다
         for (JavaClass controller : new ClassFileImporter()
                 .withImportOption(ImportOption.Predefined.DO_NOT_INCLUDE_TESTS)
                 .importPackages("com.kista")) {

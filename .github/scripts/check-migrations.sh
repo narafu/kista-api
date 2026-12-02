@@ -11,7 +11,7 @@
 set -euo pipefail
 
 ROOT_DIR=${ROOT_MIGRATIONS:-src/main/resources/db/migration}
-TRADING_DIR=${TRADING_MIGRATIONS:-trading-core/src/main/resources/db/migration-trading}
+TRADING_DIR=${TRADING_MIGRATIONS:-src/main/resources/db/migration-trading}
 TRADING_CHECK_AFTER=${TRADING_CHECK_AFTER:-24} # 이 버전까지는 expand/contract 도입 전 적용분
 ALL_DIRS=("$ROOT_DIR" "$TRADING_DIR")
 base=${1:-}

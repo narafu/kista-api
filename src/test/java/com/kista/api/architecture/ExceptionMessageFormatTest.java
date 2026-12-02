@@ -22,9 +22,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 // application·domain 패키지의 리터럴 메시지와 요청 DTO의 Bean Validation message가 합쇼체 완전문장("~니다.")으로 끝나는지 소스 스캔으로 고정한다.
 class ExceptionMessageFormatTest {
 
-    // 스캔 대상 소스 루트(루트 test workingDir = 루트 프로젝트)
-    private static final List<Path> SOURCE_ROOTS = List.of(
-            Path.of("src/main/java"), Path.of("trading-core/src/main/java"), Path.of("shared/src/main/java"));
+    // 스캔 대상 소스 루트(test workingDir = 프로젝트 루트) — api·tradingcore·shared 세 루트 패키지가 모두 여기 있다
+    private static final List<Path> SOURCE_ROOTS = List.of(Path.of("src/main/java"));
     // 동결된 기존 위반 목록 — 고치면 이 파일에서도 지운다(stale 항목은 실패)
     private static final Path ALLOWLIST = Path.of("src/test/resources/architecture/exception-message-allowlist.txt");
     private static final Pattern THROW_SITE = Pattern.compile("new (IllegalArgumentException|IllegalStateException|FieldRejectedException)\\(");

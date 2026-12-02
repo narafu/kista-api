@@ -11,7 +11,7 @@ import org.springframework.context.annotation.Configuration;
 import static org.assertj.core.api.Assertions.assertThat;
 
 // 필수 환경변수 누락·빈값이 기동 실패로 이어지는지 검증 — deploy-role.sh grep 검사를 앱 기동 검증으로 대체한 근거.
-// root user 모듈에 둔 이유: trading-core는 platform.internalapi 참조가 금지돼 있고(GradleModuleBoundaryTest), :shared 테스트엔 Bean Validation 구현체가 없으며,
+// root user 모듈에 둔 이유: tradingcore는 platform.internalapi 참조가 금지돼 있고(RootPackageBoundaryTest),
 // web 앱셸은 adapter.out(KakaoProperties) 의존이 금지돼 있다(HexagonalArchitectureTest)
 class RequiredPropertiesValidationTest {
 

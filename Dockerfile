@@ -8,14 +8,10 @@ ENV JAVA_TOOL_OPTIONS="-Xmx768m"
 # Gradle Wrapper 및 의존성 레이어 캐싱 (소스 변경 없을 때 재사용)
 COPY gradle/ gradle/
 COPY gradlew settings.gradle.kts build.gradle.kts lombok.config ./
-COPY trading-core/build.gradle.kts trading-core/build.gradle.kts
-COPY shared/build.gradle.kts shared/build.gradle.kts
 RUN ./gradlew dependencies --no-daemon -q || true
 
-# 소스 복사 및 JAR 빌드 — app.jar 하나(trading-core 포함). web·worker는 같은 이미지를 KISTA_ROLE로 갈라 쓴다
+# 소스 복사 및 JAR 빌드 — app.jar 하나. web·worker는 같은 이미지를 KISTA_ROLE로 갈라 쓴다
 COPY src/ src/
-COPY trading-core/src/ trading-core/src/
-COPY shared/src/ shared/src/
 RUN ./gradlew clean bootJar --no-daemon -x test
 
 # ── Stage 2: Runtime ────────────────────────────────────────────────────────────

@@ -17,10 +17,9 @@ class ArchitectureMapTest {
     @Test
     @DisplayName("flows.yml이 실제 코드·레인·흐름만 참조하고, 아키텍처 맵을 생성한다")
     void flowsReferenceExistingCodeAndExport() {
-        // 운영 코드만 — 테스트·testFixtures 클래스가 단순 이름 유일성 판정을 흐리지 않도록 제외
+        // 운영 코드만 — 테스트 클래스가 단순 이름 유일성 판정을 흐리지 않도록 제외
         var classes = new ClassFileImporter()
                 .withImportOption(ImportOption.Predefined.DO_NOT_INCLUDE_TESTS)
-                .withImportOption(location -> !location.contains("testFixtures") && !location.contains("test-fixtures"))
                 .importPackages("com.kista");
         var map = ArchitectureMapExporter.load();
 

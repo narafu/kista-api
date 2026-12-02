@@ -5,10 +5,10 @@ SCRIPT="$BATS_TEST_DIRNAME/../../deploy/hooks/epr-orphans.sh"
 
 setup() {
   cd "$BATS_TEST_TMPDIR" && git init -q repo && cd repo
-  mkdir -p trading-core/src/main/java/com/kista/trading/event trading-core/src/main/java/com/kista/tradingnotify
-  echo "public record CycleEndedEvent() {}" > trading-core/src/main/java/com/kista/trading/event/CycleEndedEvent.java
+  mkdir -p src/main/java/com/kista/trading/event src/main/java/com/kista/tradingnotify
+  echo "public record CycleEndedEvent() {}" > src/main/java/com/kista/trading/event/CycleEndedEvent.java
   printf 'class CycleEndedNotifier {\n    void onCycleEnded(CycleEndedEvent e) {}\n}\n' \
-    > trading-core/src/main/java/com/kista/tradingnotify/CycleEndedNotifier.java
+    > src/main/java/com/kista/tradingnotify/CycleEndedNotifier.java
   git add -A
   git -c user.email=t@t -c user.name=t commit -qm init
 }
@@ -42,7 +42,7 @@ check() { printf '%s\n' "$1" | bash "$SCRIPT"; }
 
 @test "EPR_REF의 트리로 판정 — 작업 트리가 아닌 배포 대상 커밋 기준" {
   old=$(git rev-parse HEAD)
-  git rm -q trading-core/src/main/java/com/kista/tradingnotify/CycleEndedNotifier.java
+  git rm -q src/main/java/com/kista/tradingnotify/CycleEndedNotifier.java
   git -c user.email=t@t -c user.name=t commit -qm rm
   row='com.kista.trading.event.CycleEndedEvent|com.kista.tradingnotify.CycleEndedNotifier.onCycleEnded(x)'
   run bash -c "printf '%s

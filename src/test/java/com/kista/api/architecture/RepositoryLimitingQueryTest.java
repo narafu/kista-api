@@ -22,7 +22,7 @@ class RepositoryLimitingQueryTest {
 
     @Test
     void derivedQueriesWithPageable_mustNotUseUnnumberedTopOrFirst() {
-        // 루트 테스트 classpath에 :trading-core main이 있어 두 서브프로젝트 리포지토리를 함께 검사한다
+        // 한 classpath에 api·tradingcore main이 함께 있어 두 루트 패키지 리포지토리를 함께 검사한다
         List<JavaMethod> derivedPageableMethods = new ClassFileImporter()
                 .withImportOption(ImportOption.Predefined.DO_NOT_INCLUDE_TESTS)
                 .importPackages("com.kista")

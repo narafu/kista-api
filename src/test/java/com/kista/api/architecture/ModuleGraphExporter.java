@@ -17,7 +17,7 @@ final class ModuleGraphExporter {
     private ModuleGraphExporter() {
     }
 
-    // project: :api / :trading-core / :shared, deps: 이 모듈이 다른 모듈을 참조하는 클래스 단위 목록
+    // project: :api / :trading-core / :shared(루트 패키지 api·tradingcore·shared 라벨), deps: 이 모듈이 다른 모듈을 참조하는 클래스 단위 목록
     record Module(String name, String project, List<String> namedInterfaces,
                   List<String> listenedEvents, List<Dependency> deps) {
     }
@@ -64,7 +64,8 @@ final class ModuleGraphExporter {
         return module.getBasePackage().getName().replaceFirst("^com\\.kista\\.", "");
     }
 
-    // 모듈 키의 루트 세그먼트로 Gradle 서브프로젝트 판별
+    // 모듈 키의 루트 세그먼트로 루트 패키지(api·tradingcore·shared) 라벨 판별 — 출력 라벨 값은 기존 그대로
+    // ponytail: 라벨은 옛 Gradle 이름을 JS 그룹 id로 유지 — 바꾸면 map/views/structure.js·map/index.html 범례와 함께 개명
     private static String project(String name) {
         return switch (name.split("\\.", 2)[0]) {
             case "tradingcore" -> ":trading-core";
