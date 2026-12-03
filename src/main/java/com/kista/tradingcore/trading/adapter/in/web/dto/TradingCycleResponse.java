@@ -41,6 +41,8 @@ public record TradingCycleResponse(
         @Nullable Double currentRound,
         @Schema(description = "최신 포지션 보유 수량", example = "0")
         @Nullable Integer currentHoldings,
+        @Schema(description = "최신 포지션 장부 평단가 (USD, 포지션 없거나 보유 0이면 null) — currentHoldings와 같은 포지션 기준, 전 유형 공통", example = "25.1234")
+        @Nullable BigDecimal avgPrice,
         @Schema(description = "VR 전략 상세 (VR 전략만 non-null)")
         @JsonInclude(JsonInclude.Include.NON_NULL)
         @Nullable VrSummary vr,
@@ -130,6 +132,7 @@ public record TradingCycleResponse(
                 detail.isReverseMode(),
                 detail.currentRound(),
                 detail.currentHoldings(),
+                detail.avgPrice(),
                 detail.vr() != null ? VrSummary.from(detail.vr()) : null,
                 detail.dca() != null ? DcaResponse.from(detail.dca()) : null,
                 detail.cycleInProgress(),

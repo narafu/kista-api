@@ -164,7 +164,7 @@ class TradingCycleControllerTest {
     void update_withSeed_returns200WithUpdatedInitialDeposit() throws Exception {
         Strategy strategy = new Strategy(CYCLE_ID, UUID.randomUUID(), StrategyType.INFINITE,
                 StrategyStatus.ACTIVE, StrategyTicker.SOXL, StrategyCycleSeedType.NONE);
-        StrategyDetail detail = new StrategyDetail(strategy, new BigDecimal("5000.00"), LocalDate.now(), 20, false, null, 0, null, null, true, null);
+        StrategyDetail detail = new StrategyDetail(strategy, new BigDecimal("5000.00"), LocalDate.now(), 20, false, null, 0, null, null, true, null, null);
         when(tradingCycle.update(eq(CYCLE_ID), any(), any())).thenReturn(detail);
 
         mockMvc.perform(put("/api/trading-cycles/{id}", CYCLE_ID)
@@ -200,7 +200,7 @@ class TradingCycleControllerTest {
                         com.kista.shared.kernel.StrategyStatus.ACTIVE,
                         com.kista.shared.kernel.StrategyTicker.SOXL,
                         com.kista.shared.kernel.StrategyCycleSeedType.NONE),
-                new java.math.BigDecimal("1000"), LocalDate.now(), 20, false, null, 0, null, null, true, null);
+                new java.math.BigDecimal("1000"), LocalDate.now(), 20, false, null, 0, null, null, true, null, null);
         when(tradingCycle.listByUserId(USER_ID, false)).thenReturn(List.of(detail));
 
         mockMvc.perform(get("/api/trading-cycles").with(authentication(userToken(USER_ID))))
@@ -386,7 +386,7 @@ class TradingCycleControllerTest {
                 new BigDecimal("1000.00"), new BigDecimal("2000.00"), new BigDecimal("0.75"), 10,
                 10, 52, 26, 10,
                 new BigDecimal("0.75"), 52, 26, new BigDecimal("0.75"), null);
-        StrategyDetail detail = new StrategyDetail(vrStrategy, new BigDecimal("2000"), LocalDate.now(), null, false, null, 0, vrSummary, null, true, null);
+        StrategyDetail detail = new StrategyDetail(vrStrategy, new BigDecimal("2000"), LocalDate.now(), null, false, null, 0, vrSummary, null, true, null, null);
         when(tradingCycle.register(any(), eq(ACCOUNT_ID), any())).thenReturn(detail);
 
         mockMvc.perform(post("/api/accounts/{accountId}/trading-cycles", ACCOUNT_ID)
@@ -416,7 +416,7 @@ class TradingCycleControllerTest {
     void register_omittedDivisionCount_passesNullToResolver() throws Exception {
         Strategy strategy = new Strategy(UUID.randomUUID(), ACCOUNT_ID, StrategyType.INFINITE,
                 StrategyStatus.ACTIVE, StrategyTicker.SOXL, StrategyCycleSeedType.NONE);
-        StrategyDetail detail = new StrategyDetail(strategy, BigDecimal.ZERO, LocalDate.now(), 30, false, 0.0, 0, null, null, true, null);
+        StrategyDetail detail = new StrategyDetail(strategy, BigDecimal.ZERO, LocalDate.now(), 30, false, 0.0, 0, null, null, true, null, null);
         when(tradingCycle.register(any(), eq(ACCOUNT_ID), any())).thenReturn(detail);
 
         mockMvc.perform(post("/api/accounts/{accountId}/trading-cycles", ACCOUNT_ID)
@@ -442,7 +442,7 @@ class TradingCycleControllerTest {
                 new BigDecimal("1500.00"), new BigDecimal("2000.00"), new BigDecimal("0.75"), 12,
                 12, 52, 26, 20,
                 new BigDecimal("0.75"), 52, 26, new BigDecimal("0.50"), LocalDate.of(2026, 12, 24));
-        StrategyDetail detail = new StrategyDetail(vrStrategy, new BigDecimal("2000"), LocalDate.now(), null, false, null, 0, vrSummary, null, true, null);
+        StrategyDetail detail = new StrategyDetail(vrStrategy, new BigDecimal("2000"), LocalDate.now(), null, false, null, 0, vrSummary, null, true, null, null);
         when(tradingCycle.getById(eq(CYCLE_ID), any())).thenReturn(detail);
 
         mockMvc.perform(put("/api/trading-cycles/{id}/vr-config", CYCLE_ID)
@@ -487,7 +487,7 @@ class TradingCycleControllerTest {
         Strategy strategy = new Strategy(CYCLE_ID, ACCOUNT_ID, StrategyType.PRIVACY, StrategyStatus.ACTIVE,
                 StrategyTicker.SOXL, StrategyCycleSeedType.NONE);
         when(tradingCycle.getById(eq(CYCLE_ID), any())).thenReturn(
-                new StrategyDetail(strategy, new BigDecimal("2000"), LocalDate.now(), null, false, null, 0, null, null, true, null));
+                new StrategyDetail(strategy, new BigDecimal("2000"), LocalDate.now(), null, false, null, 0, null, null, true, null, null));
 
         mockMvc.perform(post("/api/trading-cycles/{id}/capital-injection", CYCLE_ID)
                         .with(csrf()).with(authentication(userToken(USER_ID)))
@@ -513,14 +513,15 @@ class TradingCycleControllerTest {
         Strategy strategy = new Strategy(CYCLE_ID, ACCOUNT_ID, StrategyType.INFINITE, StrategyStatus.ACTIVE,
                 StrategyTicker.SOXL, StrategyCycleSeedType.NONE);
         when(tradingCycle.getById(eq(CYCLE_ID), any())).thenReturn(
-                new StrategyDetail(strategy, new BigDecimal("1500"), LocalDate.now(), 20, false, null, 0, null, null, true, new BigDecimal("1000.00")));
+                new StrategyDetail(strategy, new BigDecimal("1500"), LocalDate.now(), 20, false, null, 0, null, null, true, new BigDecimal("1000.00"), new BigDecimal("25.1234")));
 
         mockMvc.perform(post("/api/trading-cycles/{id}/capital-withdrawal", CYCLE_ID)
                         .with(csrf()).with(authentication(userToken(USER_ID)))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"amount\": 500.00}"))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.ledgerDeposit").value(1000.00));
+                .andExpect(jsonPath("$.ledgerDeposit").value(1000.00))
+                .andExpect(jsonPath("$.avgPrice").value(25.1234));
         verify(withdrawCapital).withdraw(eq(CYCLE_ID), eq(USER_ID), eq(new WithdrawCapitalCommand(new BigDecimal("500.00"))));
     }
 
@@ -576,7 +577,7 @@ class TradingCycleControllerTest {
                 StrategyStatus.ACTIVE, StrategyTicker.UPRO, StrategyCycleSeedType.NONE);
         return new StrategyDetail(strategy, BigDecimal.ZERO, LocalDate.of(2026, 10, 20), null, false, null, 0, null,
                 new DcaSummary(List.of(new DcaSummary.RuleSummary(rule,
-                        LocalDate.of(2026, 10, 30), LocalDate.of(2026, 10, 31), null)), new BigDecimal("2.5"), new BigDecimal("80.00")), true, null);
+                        LocalDate.of(2026, 10, 30), LocalDate.of(2026, 10, 31), null)), new BigDecimal("2.5"), new BigDecimal("80.00")), true, null, null);
     }
 
     private StrategyDetail dcaDetail() {
@@ -844,7 +845,7 @@ class TradingCycleControllerTest {
                 com.kista.shared.kernel.StrategyStatus.ACTIVE, com.kista.shared.kernel.StrategyTicker.SOXL,
                 com.kista.shared.kernel.StrategyCycleSeedType.NONE);
         when(tradingCycle.getById(CYCLE_ID, USER_ID)).thenReturn(
-                new StrategyDetail(strategy, new BigDecimal("1000"), LocalDate.of(2026, 1, 5), 20, false, 1.0, 3, null, null, true, new BigDecimal("500")));
+                new StrategyDetail(strategy, new BigDecimal("1000"), LocalDate.of(2026, 1, 5), 20, false, 1.0, 3, null, null, true, new BigDecimal("500"), null));
 
         mockMvc.perform(get("/api/trading-cycles/{id}", CYCLE_ID).with(authentication(userToken(USER_ID))))
                 .andExpect(status().isOk())

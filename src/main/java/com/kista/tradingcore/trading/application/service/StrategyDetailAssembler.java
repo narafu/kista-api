@@ -190,6 +190,7 @@ class StrategyDetailAssembler {
 
         // 장부 예수금은 내림 — 인출 상한이라 반올림하면 표시액을 그대로 요청해도 거절될 수 있다(CapitalLedgerService 인출 거절 문장과 같은 절사). 행위 판정도 이 값을 쓴다
         return new StrategyDetail(strategy, initialDeposit, startDate, divisionCount, isReverseMode, currentRound, currentHoldings, vrSummary, dcaSummary, cycleInProgress,
-                latestPosition.map(CyclePosition::deposit).map(currency::truncate).orElse(null));
+                latestPosition.map(CyclePosition::deposit).map(currency::truncate).orElse(null),
+                latestPosition.map(CyclePosition::avgPrice).orElse(null));
     }
 }

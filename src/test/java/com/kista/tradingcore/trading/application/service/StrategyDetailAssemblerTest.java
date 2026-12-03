@@ -61,6 +61,22 @@ class StrategyDetailAssemblerTest {
 
         assertThat(detail.initialDeposit()).isNull();
         assertThat(detail.ledgerDeposit()).isNull();
+        assertThat(detail.avgPrice()).isNull();
+    }
+
+    @Test
+    void detail_avgPriceComesFromSameLatestPositionAsHoldings() {
+        // 평단가는 currentHoldings와 같은 최신 포지션 행에서 읽는다 — 반올림하지 않은 원장 값
+        StrategyCycle cycle = new StrategyCycle(UUID.randomUUID(), strategy.id(), new BigDecimal("1000"), null,
+                LocalDate.of(2026, 11, 2), null, Instant.EPOCH, null);
+        when(strategyCyclePort.findLatestByStrategyId(strategy.id())).thenReturn(Optional.of(cycle));
+        when(cyclePositionPort.findLatestOneByStrategyId(strategy.id())).thenReturn(Optional.of(
+                new CyclePosition(UUID.randomUUID(), cycle.id(), new BigDecimal("500"), null, new BigDecimal("25.1234"), new BigDecimal("3"), Instant.EPOCH, null)));
+
+        StrategyDetail detail = assembler().toDetail(strategy, Currency.USD);
+
+        assertThat(detail.currentHoldings()).isEqualTo(3);
+        assertThat(detail.avgPrice()).isEqualTo(new BigDecimal("25.1234"));
     }
 
     @Test
