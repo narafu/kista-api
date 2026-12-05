@@ -66,6 +66,29 @@ class AccountPersistenceAdapterDbTest extends DataJpaTestBase {
         assertThat(loaded.secretKey()).isEqualTo("plain-secret");
     }
 
+    // 11 T6 — 계좌 삭제·탈퇴 삭제 모두 자격증명(계좌번호·키·시크릿·해시)을 비운다. 삭제 행은 @SQLRestriction에 가려져 SQL로 읽는다
+    @Test
+    void deleteAndDeleteByUserIdClearCredentials() {
+        UUID userId = UUID.randomUUID();
+        UUID single = adapter.save(new Account(null, UUID.randomUUID(), "TOSS", "111-01", "ak-1", "sk-1", "1", Broker.TOSS, null, null)).id();
+        UUID byUser = adapter.save(new Account(null, userId, "TOSS", "222-01", "ak-2", "sk-2", "2", Broker.TOSS, null, null)).id();
+        em.flush();
+
+        adapter.delete(single);
+        adapter.deleteByUserId(userId);
+        em.clear();
+
+        for (UUID id : new UUID[]{single, byUser}) {
+            var row = jdbc.queryForMap("SELECT account_no, app_key, secret_key, account_no_hash, broker_account_code, deleted_at FROM trading.accounts WHERE id = ?", id);
+            assertThat(row.get("deleted_at")).isNotNull();
+            assertThat(row.get("account_no")).isNull();
+            assertThat(row.get("app_key")).isNull();
+            assertThat(row.get("secret_key")).isNull();
+            assertThat(row.get("account_no_hash")).isNull();
+            assertThat(row.get("broker_account_code")).isNotNull(); // 자격증명이 아닌 보조 식별자는 남긴다
+        }
+    }
+
     // created_at을 지정해 계좌 삽입 — keyset 경계·동률 검증용
     private UUID insertAccountAt(UUID userId, String broker, String createdAt, boolean deleted) {
         // 자격증명은 AES 컨버터가 필요해 어댑터로 저장한 뒤 시각·삭제 컬럼만 SQL로 덮어쓴다

@@ -739,7 +739,7 @@ flows:
         desc: >-
           EditAccountForm의 "계좌 삭제" 확인 대화상자에서 영구 삭제를 누르면 DELETE /api/accounts/{id}가 먼저 이 계좌 전략들을 PAUSED로 바꾸고 미체결 주문을 정리한다
           (PLANNED는 삭제, PLACED는 증권사 취소 — 전략 삭제와 같은 규칙). 일시 장애로 취소에 실패한 주문이 있으면 삭제하지 않는다(자격증명 오류 실패는 막지 않음).
-          이어서 증권사 토큰을 지우고 계좌를 삭제 처리(소프트 삭제)한 뒤, 커밋 후 이벤트를 받아 별도 트랜잭션에서 포지션 → 사이클 → 전략 순으로 삭제 처리한다
+          이어서 증권사 토큰을 지우고 계좌를 삭제 처리(소프트 삭제 — 계좌번호·앱키·시크릿은 NULL로 비운다)한 뒤, 커밋 후 이벤트를 받아 별도 트랜잭션에서 포지션 → 사이클 → 전략 순으로 삭제 처리한다
           (실패하면 재시도 대상으로 남는다). 주문 이력(orders)은 보존한다.
         code: [AccountController#delete, AccountService#delete, AccountOpenOrderCanceller#cancelOpenOrders, AccountDeletionWriter#delete, AccountCascadeListener#onAccountDeleted]
         state: "orders PLANNED 삭제·PLACED → CANCELLED · broker_tokens·Toss Redis 토큰 삭제 · accounts → 삭제됨 · 뒤이어 cycle_position·strategy_cycle·strategy → 삭제됨"

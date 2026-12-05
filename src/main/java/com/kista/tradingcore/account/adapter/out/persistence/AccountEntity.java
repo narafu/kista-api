@@ -46,11 +46,11 @@ class AccountEntity extends BaseAuditEntity {
     private String brokerAccountCode;    // 증권사 API 보조 식별자 — TOSS: accountSeq
 
     @Convert(converter = AesStringConverter.class)
-    @Column(name = "app_key", nullable = false, length = 512)
+    @Column(name = "app_key", length = 512)
     private String appKey;            // 평문 보유 — DB에는 AES-256 암호문 저장(컨버터)
 
     @Convert(converter = AesStringConverter.class)
-    @Column(name = "secret_key", nullable = false, length = 512)
+    @Column(name = "secret_key", length = 512)
     private String secretKey;         // 평문 보유 — DB에는 AES-256 암호문 저장(컨버터)
 
     @Column(name = "account_no_hash", length = 64)
