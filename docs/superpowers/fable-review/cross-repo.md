@@ -12,8 +12,8 @@
 | A2 | `required-env` 계약 파일 폐지, compose `${VAR:?}` 필수 보간으로 대체 | `detect-deploy-scope.sh:42`의 required-env 패턴 삭제 | `deploy/server/docker-compose.yml`에 `${API_BASE_URL:?}`·`${TRADING_API_BASE_URL:?}`, required-env와 contract.bats 단언 삭제 | 완료: 1단계 infra 번들 수용(5209cb8)·2단계 api(bd1e56f80)·ui, 3단계 infra `reconcile.sh` 검사 삭제(d541047, 배포 완료) |
 | A3 | `readiness` 계약 파일 폐지: compose healthcheck를 `/actuator/health/readiness`로 바꿔 Docker healthy = 준비 완료 | compose healthcheck 변경, `Dockerfile:46-47` HEALTHCHECK 삭제 | 없음 | 완료: api `158722438`(2026-11-12, compose healthcheck readiness·`Dockerfile` HEALTHCHECK·`deploy/server/readiness` 삭제, `compose-invariants.bats`가 고정), infra gate가 Docker healthy만 본다. 운영 두 컨테이너 readiness healthcheck·healthy 확인(2026-12-06). 부작용 재검토(2026-12-06): Caddy `health_uri`는 liveness 유지, `restart: unless-stopped`이고 autoheal·`service_healthy` 없음이라 DB·Redis 장애는 재기동으로 번지지 않는다. 배포 중 장애면 게이트 실패로 롤백하고, 옛 컨테이너도 unhealthy면 exit 2(수동 복구)다. unhealthy는 infra `drift-check.sh` 텔레그램 알림 대상 |
 | A4 | Caddy 라우팅 소유 대칭화: ui도 자기 스니펫을 소유, 공용 upstream 블록은 infra Caddyfile의 named snippet 1회 정의 | api 스니펫 3회 반복 블록을 import로, `CaddyRoutingTest`가 import 문을 견디는지 확인 | `deploy/server/caddy/kista-ui.caddy` 신설 | 완료(2026-11-13, infra 01 T7). infra `09a70b7`(Caddyfile `(upstream)` snippet, caddy 마운트를 `/opt/kista-infra/routes`로), api `8af24c94b`(스니펫 3곳 `import upstream /actuator/health/liveness`, `compose-invariants.bats` 갱신. `CaddyRoutingTest`는 수정 불필요), ui `5804575f`, infra `c3894cd`(Caddyfile ui 블록 삭제, `routes/*.caddy` import). 동작 차이는 kista-scheduler·kista-trading upstream의 `keepalive off`뿐 |
-| A5 | 문서 SSOT 정리: 서버 초기 설정·백업 복구는 infra, 운영 `.env` 키 목록은 각 앱 레포 `.env.example` | `deploy/server/README.md:19-51,68-103,166-179`, `docs/agents/docker-infra.md:157-178` 삭제·링크화. `CMC_API_KEY`가 `.env.example`에 없다(코드는 trading-core `application.yml:118`에서 읽음) | 해당 구간 정리 | 후보. api 문서 정리 지침서와 묶는다 |
-| A6 | 낡은 서술 수정 | `docker-infra.md:18` "data_net은 kista-api만"(실제 3 role), `:12` config 판정 파일 목록 누락, README·docker-infra.md의 `SERVER_HOST` secret 언급 | 없음 | 문서 정리 지침서에서 처리 |
+| A5 | 문서 SSOT 정리: 서버 초기 설정·백업 복구는 infra, 운영 `.env` 키 목록은 각 앱 레포 `.env.example` | `deploy/server/README.md:19-51,68-103,166-179`, `docs/agents/docker-infra.md:157-178` 삭제·링크화. `CMC_API_KEY`가 `.env.example`에 없다(코드는 trading-core `application.yml:118`에서 읽음) | 해당 구간 정리 | 완료(2026-11-14 S8, `docker-infra.md` 159행 링크화, `CMC_API_KEY`는 코인 삭제로 제거) |
+| A6 | 낡은 서술 수정 | `docker-infra.md:18` "data_net은 kista-api만"(실제 3 role), `:12` config 판정 파일 목록 누락, README·docker-infra.md의 `SERVER_HOST` secret 언급 | 없음 | 완료(2026-11-14 S8, 지침서 09 단계 1) |
 | A7 | ui CI: 변경 경로 판정 없음(문서만 바꿔도 배포), typecheck 이중 실행, PR 단계 shellcheck·bats 없음 | 없음 | `server-deploy.yml`·`ci.yml` | fable-ui에 전달됨 |
 | A8 | 매매 시각 창 계약(fable-review 04 T7, infra 2026-11-20 전달): infra 배포와 서버 작업은 매매 시각 창(KST 월~금 22:20~23:40, 화~토 04:20~06:20)을 피한다. 판정 기준은 kista-infra `.github/scripts/trading-guard.sh <요일 1~7> <HHMM KST>`(exit 1이면 창 안) | 매매 스케줄(`scheduler-time-table.md`)을 바꾸면 이 스크립트도 함께 바꾼다 | 없음 | 계약 |
 
@@ -32,13 +32,13 @@ kista-infra 검토는 지침서 기준으로 끝났다(실행은 별도 세션).
 
 ## B. api ↔ ui 계약
 
-**T1·T2 완료, ui 01 시작 가능** (2026-11-13, api `1915ba682`). 생성 스펙 변화: `@NullMarked` 범위 record는 non-null 컴포넌트가 required, null 가능 컴포넌트는 optional + nullable(스칼라 `type:[x,"null"]`, enum은 `enum`에 null 포함, 객체 `$ref`는 `oneOf[$ref,{type:null}]`). BigDecimal은 전역 plain number(`1E+2` → `100`). 스키마명 `OrderLine`(관리자 PRIVACY 기준표 주문 행) → `AdminPrivacyBaseOrderLine`. 요청 스키마는 `@NotNull` 없는 primitive 11개(`MonthlyClosingRequest.completed`, `NotificationPrefRequest.enabled`, 가계부 금액 등)가 required로 바뀐다. `BenchmarkComparisonResponse.currentExchangeRate`는 키가 항상 오지만 스펙상 optional+nullable(규칙 일관성).
+**T1·T2 완료**(2026-11-13, api `1915ba682`), ui 01 완료(2026-11-29, ui `fd7178fa`). 생성 스펙 변화: `@NullMarked` 범위 record는 non-null 컴포넌트가 required, null 가능 컴포넌트는 optional + nullable(스칼라 `type:[x,"null"]`, enum은 `enum`에 null 포함, 객체 `$ref`는 `oneOf[$ref,{type:null}]`). BigDecimal은 전역 plain number(`1E+2` → `100`). 스키마명 `OrderLine`(관리자 PRIVACY 기준표 주문 행) → `AdminPrivacyBaseOrderLine`. 요청 스키마는 `@NotNull` 없는 primitive 11개(`MonthlyClosingRequest.completed`, `NotificationPrefRequest.enabled`, 가계부 금액 등)가 required로 바뀐다. `BenchmarkComparisonResponse.currentExchangeRate`는 키가 항상 오지만 스펙상 optional+nullable(규칙 일관성).
 
 **ui 01 실행 중 발견(2026-11-29, fable-ui S7)**: 스펙의 required·nullable 표기는 충분히 정확하다(응답 스키마의 null 없는 optional 26개). 남은 요청 두 가지 — ① enum을 string으로 내보내는 응답 필드: `AdminStrategyResponse.status`, `AdminTradeResponse.direction·orderType·status·timing`, `AssetSnapshotResponse.assetClass·market`, `Item.assetClass·market`(가계부 일괄 등록 미리보기), `BrokerMeta.apiKeyExpirySource`, `AdminPrivacyBaseOrderLine.direction·orderType`, `AccountResponse.broker`, `AccountLedgerTotalsResponse.currency`, (S7 세션 2 추가, 2026-11-30) `TradingCycleResponse.cycleSeedType`, `TodayOrderItem.direction·orderType`, `StrategyOrderResponse.direction·orderType·status`. ② `VrRampParams` 8필드가 null 없는 optional(record 컴포넌트가 non-null이면 required로). ui는 지금 `Omit & {…}`·`Required<>`로 좁혀 두었고, 표기가 들어오면 좁힘을 지운다. 급하지 않다(ui 동작 영향 없음). ①②는 2026-11-30에 모두 적용했다(와이어 값 불변, 스펙만 enum·required로 정확해짐). 빠진 필드 없음. `AccountResponse.broker`는 DB `NOT NULL`이라 null 분기를 없앴고, 관리자 PRIVACY 주문 행은 view·응답 모델까지 enum으로 바꿨다.
 
 책임 분담 기준은 `docs/agents/ui-api-contract.md`(사용자 지시로 작성, 옛 `ui-api-principles.md` — T9로 이동). api 쪽 실행은 지침서 10.
 
-- 측정에서 확인: kista-ui는 전략·계좌·통계를 root를 거치지 않고 trading-core로 직접 프록시한다(`kista-ui/app/api/trading-cycles/[[...path]]/route.ts:3-5`). 프로세스 통합·분리 재검토(주제 05) 결론에 따라 ui 프록시 라우트 구조가 바뀐다.
+- 측정에서 확인: kista-ui는 전략·계좌·통계를 root를 거치지 않고 trading-core로 직접 프록시한다(`kista-ui/app/api/trading-cycles/[[...path]]/route.ts:3-5`). 프로세스 통합·분리 재검토(주제 05) 결론에 따라 ui 프록시 라우트 구조가 바뀐다. → 완료(ui `02a9d3bd`·`b0f62523`, 2026-11-29~30)
 
 ### api가 바뀌면 줄어드는 ui 코드 (출처: fable-ui 1차, 2026-11-11)
 
@@ -63,19 +63,19 @@ ui 지침서: `kista-ui/docs/superpowers/fable-review/guides/`. api 태스크 �
 
 | api 선행 | ui 후행 | 배포 |
 |---|---|---|
-| T1 required 표기, T2 BigDecimal plain number — **T1·T2 완료(2026-11-13, api `1915ba682`), ui 01 시작 가능** | ui 01 타입 SSOT(생성 타입 직접 사용) | api 먼저, ui는 타입 재생성 후 |
+| T1 required 표기, T2 BigDecimal plain number — **T1·T2 완료(2026-11-13, api `1915ba682`), ui 01 완료(2026-11-29, ui `fd7178fa`)** | ui 01 타입 SSOT(생성 타입 직접 사용) | api 먼저, ui는 타입 재생성 후 |
 | (없음) | ui 02 데이터 층(openapi-fetch, `resolveUpstream` 한 함수) ← ui 01 | ui 단독 |
 | T11 단건 조회 — **api 완료(`198992106`, 2026-11-25, 2026-11-28 배포)**: `GET /api/accounts/{id}` | ui 02의 "목록을 받아 find" 쿼리 삭제 | api 먼저 |
 | T5 메타 통합 — **api 완료(`e13afa115`, 2026-11-28 배포)** | ui 05 메타 소비·runtime-config 통합 | api 먼저(추가만이라 안전) |
 | T6 상태 플래그 — **api 완료(`8975b9296`, 2026-11-28 배포)** | ui 05 상태 재판정 삭제 | api 먼저 |
 | T7 오류 문구 — **api 완료(2026-11-25, 2026-11-28 배포·운영 화면 확인 완료(ui 세션 2026-11-28: T7 fieldErrors·S7 A·B·C 폼·K1 통과, 쓰기는 가드로 차단), L절)** | ui 05 오류 문구 맵 삭제, 400 `fieldErrors`를 폼 필드에 연결 | **같은 날 배포**(필드 거절 400의 `detail`이 요약 문장으로 바뀐다) |
-| T3·T4 목록 규약(가계부 → 전략 주문·체결·이력 → 관리자) — **T3·묶음 ① 가계부 배포 완료(2026-11-29 api `116edd073` 16:22Z·ui `40cdeeb0` 16:29Z, N절)**. **묶음 ② 배포 완료(2026-11-29 api `72b509fca`(`d5ecbc736`과 함께, Server Deploy 46213644145, worker 02:04Z)·ui `52e30ef8` 같은 시각 01:59Z push — O절)**. ③은 다음 세션 | ui 05 목록 페이지형(태스크 5 가계부 묶음), ui 06 DataList 페이지형 | **묶음별 같은 날 배포**(봉투가 바뀐다). ①은 ui 커밋 준비 확인 뒤 push |
+| T3·T4 목록 규약(가계부 → 전략 주문·체결·이력 → 관리자) — **T3·묶음 ① 가계부 배포 완료(2026-11-29 api `116edd073` 16:22Z·ui `40cdeeb0` 16:29Z, N절)**. **묶음 ② 배포 완료(2026-11-29 api `72b509fca`(`d5ecbc736`과 함께, Server Deploy 46213644145, worker 02:04Z)·ui `52e30ef8` 같은 시각 01:59Z push — O절)**. ③ 배포 완료(2026-11-29 api `971323582`·ui `ff6e89c7`, Q절) | ui 05 목록 페이지형(태스크 5 가계부 묶음), ui 06 DataList 페이지형 | **묶음별 같은 날 배포**(봉투가 바뀐다). ①②③ 모두 배포 완료 |
 | T8 가계부 집계 — **api 완료(2026-11-26, 2026-11-28 배포, M절)** | ui 05 가계부 집계 삭제(태스크 6), 그 외 집계 필드 소비(태스크 7) | api 먼저(추가만) |
 | T10 검증 전용 엔드포인트 — **api 완료(`fb9f1d1b9`, 2026-11-28 배포)** | ui 05 규칙 사본 삭제, ui 04 태스크 6(전략 폼 통합, T5·T7도 필요) | api 먼저 |
 | T12 차트 지표, `reapplyAvailableAt` — **api 완료(`dc419a66b`, 2026-11-28 배포)** | ui 05 indicators.ts·localStorage 쿨다운 삭제 | api 먼저 |
-| 지침서 04 단계 A(KIS·업비트 삭제) | ui 05 KIS·업비트 전용 코드 삭제 | 같은 배포 묶음. api의 KIS 삭제는 완료(2026-11-15, 미배포). ui에는 KIS 언급이 41파일 남아 있다(예: `features/account/create-account/steps/AccountInfoStep.tsx:57`, `ConfirmStep.tsx:24`의 `data.broker \|\| 'KIS'`, `entities/meta/__fixtures__/testMeta.ts:10`, `e2e/ledger-budget.spec.ts:12`). 운영 secret에서 뺄 키는 없다(KIS 키는 `.env.example`·compose·deploy에 없음). **ui 제거 완료(b33118f1, 2026-11-15, 미push)** |
-| ui 05 잔존 2건(2026-11-28, api 완료 `739b755ff`·2026-11-28 배포, ui `24398d89` 미push): ① `vr.nextRolloverDate`(= 사이클 시작일 + `intervalWeeks`, `StrategyVrDetail.nextRolloverDate`를 롤오버 판정과 공용, 보관 전략·종료 사이클이면 null). 표시 날짜는 dueDate 유지 — 평일이면 그날 마감 리포트에서 교체되고, 미국 휴장일이면 직전 거래일 종가로 평가해 다음 거래일 리포트에서 교체된다(차이는 휴장일뿐이라 응답에 휴장일 조회를 붙이지 않음). ② `ledgerDeposit`을 계좌 통화 자릿수로 내림(이전엔 HALF_UP 반올림), `NO_WITHDRAWABLE_BALANCE` 판정도 내림값 기준이라 0.004 같은 잔액은 인출 막힘 + 한도 0으로 일치 | ui `vr-rollover.ts`·`floorToCents`(`capitalAdjustment.ts`) 삭제, `gen:types` 재생성 | api 먼저(추가·값 정규화만) |
-| T9 원칙 문서를 `docs/agents/ui-api-contract.md`로 이동 — **api 완료(2026-11-28, `bab931f1c` push). ui 08 태스크 10 완료(2026-11-28, kista-ui `1d7fc271`, 미push).** 컬렉션 반환 가드는 T4 끝으로 미룸 | ui 08 태스크 10(루트 CLAUDE.md가 그 경로를 가리킴) | 문서(배포 제약 없음) |
+| 지침서 04 단계 A(KIS·업비트 삭제) | ui 05 KIS·업비트 전용 코드 삭제 | 같은 배포 묶음. api의 KIS 삭제 완료(2026-11-15, `a43b5af51`, 2026-11-16 배포 `090dea39d`에 포함). ui에는 KIS 언급이 41파일 남아 있다(예: `features/account/create-account/steps/AccountInfoStep.tsx:57`, `ConfirmStep.tsx:24`의 `data.broker \|\| 'KIS'`, `entities/meta/__fixtures__/testMeta.ts:10`, `e2e/ledger-budget.spec.ts:12`). 운영 secret에서 뺄 키는 없다(KIS 키는 `.env.example`·compose·deploy에 없음). **ui 제거 완료(b33118f1, 2026-11-15, 2026-11-16 배포 `6a3e0a14`에 포함)** |
+| ui 05 잔존 2건(2026-11-28, api 완료 `739b755ff`·2026-11-28 배포, ui `24398d89` 완료(2026-11-28, 2026-11-29 배포에 포함)): ① `vr.nextRolloverDate`(= 사이클 시작일 + `intervalWeeks`, `StrategyVrDetail.nextRolloverDate`를 롤오버 판정과 공용, 보관 전략·종료 사이클이면 null). 표시 날짜는 dueDate 유지 — 평일이면 그날 마감 리포트에서 교체되고, 미국 휴장일이면 직전 거래일 종가로 평가해 다음 거래일 리포트에서 교체된다(차이는 휴장일뿐이라 응답에 휴장일 조회를 붙이지 않음). ② `ledgerDeposit`을 계좌 통화 자릿수로 내림(이전엔 HALF_UP 반올림), `NO_WITHDRAWABLE_BALANCE` 판정도 내림값 기준이라 0.004 같은 잔액은 인출 막힘 + 한도 0으로 일치 | ui `vr-rollover.ts`·`floorToCents`(`capitalAdjustment.ts`) 삭제, `gen:types` 재생성 | api 먼저(추가·값 정규화만) |
+| T9 원칙 문서를 `docs/agents/ui-api-contract.md`로 이동 — **api 완료(2026-11-28, `bab931f1c` push). ui 08 태스크 10 완료(2026-11-28, kista-ui `1d7fc271`, push됨).** 컬렉션 반환 가드(`ListEnvelopeContractTest`)는 T4 묶음 ③에서 완료(`971323582`) | ui 08 태스크 10(루트 CLAUDE.md가 그 경로를 가리킴) | 문서(배포 제약 없음) |
 
 S7 api 완료분의 ui 후속(2026-11-25, 모두 추가만, 2026-11-28 배포 완료(api `9ffa48504`·ui `bb282a50`, 운영 화면 확인 완료(ui 세션 2026-11-28: T7 fieldErrors·S7 A·B·C 폼·K1 통과, 쓰기는 가드로 차단)) — N19 관찰 뒤 api 먼저 배포, ui는 `gen:types` 재생성부터):
 
@@ -94,7 +94,7 @@ S7 후속 C(ui `72ff7d9d`·`90432a39`)의 api 요청 처리(2026-11-25, 2026-11-
 - 요청 3 `/api/runtime-config` 삭제(`5a6173d7c`): 컨트롤러·테스트·공개 경로 매처 삭제. `RuntimeConfigService`(메타 출처)와 관리자 `GET/PUT /api/admin/settings`는 그대로다. 메타 DTO `@Schema` 설명 문구도 바뀌었다. 배포 순서(2026-11-28): 운영 ui가 아직 호출해서 이 삭제는 1단계 api 배포(`9ffa48504`)에서 되돌려 두었고(`82bfc5735`), ui `bb282a50` 라이브 확인(login의 runtime-config 요청 0건) 뒤 `09f5c3588`로 다시 삭제해 배포했다.
 - 참고 Bean Validation 400 `fieldErrors`: 지침서 10 T7(로드맵 N6)로 api 완료(2026-11-25, 2026-11-28 배포) → L절. 검증 POST 3종의 200 `fieldErrors`와 같은 `{field, detail}` 모양이다.
 - **ui가 할 일**: `gen:types` 재생성(runtime-config 경로 제거·메타 설명 변경 반영), 수정 화면(보유 0·시드 수정)에서 가용 예수금 힌트·25·50·75·100% 버튼(`derived.availableCash`), 기준가(`derived.basePrice`), PRIVACY 최소 시드 판정(`derived.minSeed`)·기준표 없음 차단(`derived.skipReason`)을 update-validations derived에 다시 연결, `AVAILABLE_CASH_EXCEEDED` 경고 표시는 등록과 같은 방식으로.
-- **ui 반영 완료**(ui `1cfbbb4f`, 미push): `gen:types` 재생성(typecheck 0건). 수정 화면은 이미 derived(가용 예수금 힌트·25~100% 버튼·기준가·`AVAILABLE_CASH_EXCEEDED`)를 쓰고 있었고 `6f897f0ad`로 수정 가용 예수금 값도 맞다. 시드를 실제로 바꾸는 수정(보유 0)에서만 PRIVACY 최소 시드·`NO_PRIVACY_BASE`를 ui가 막는다(시드를 그대로 두고 다른 설정만 바꾸는 저장은 막지 않음). 등록에서 `NO_PRIVACY_BASE`가 표시만 되고 제출되던 결함(`72ff7d9d`부터)도 고쳤다. **배포 순서**: api `3b13d6c8f`·`5a6173d7c`·`6f897f0ad` 먼저, ui는 그 뒤(K1 ui `456011ec`도 같은 원칙).
+- **ui 반영 완료**(ui `1cfbbb4f`, 2026-11-28 `bb282a50` 배포에 포함): `gen:types` 재생성(typecheck 0건). 수정 화면은 이미 derived(가용 예수금 힌트·25~100% 버튼·기준가·`AVAILABLE_CASH_EXCEEDED`)를 쓰고 있었고 `6f897f0ad`로 수정 가용 예수금 값도 맞다. 시드를 실제로 바꾸는 수정(보유 0)에서만 PRIVACY 최소 시드·`NO_PRIVACY_BASE`를 ui가 막는다(시드를 그대로 두고 다른 설정만 바꾸는 저장은 막지 않음). 등록에서 `NO_PRIVACY_BASE`가 표시만 되고 제출되던 결함(`72ff7d9d`부터)도 고쳤다. **배포 순서**: api `3b13d6c8f`·`5a6173d7c`·`6f897f0ad` 먼저, ui는 그 뒤(K1 ui `456011ec`도 같은 원칙).
 
 **테스트 짝 확인**(ui 테스트를 지우기 전에 서버 테스트가 같은 케이스를 갖는지 대조한다. ui 07):
 
@@ -108,12 +108,12 @@ ui에만 있던 규칙(서버가 검증하지 않아 지금은 우회 가능한 
 
 ### 결정·정정 (2026-11-12)
 
-- D1=A 확정(사용자): api와 trading-core를 한 코드베이스로 합치고 web/worker role로 나눈다. **ui의 API 진입점은 하나가 된다** — `TRADING_API_BASE_URL`과 trading 직결 프록시 라우트는 api 지침서 05의 배포 전환 단계에서 삭제한다(fable-ui가 2026-11-12 루트 compose에 추가한 `TRADING_API_BASE_URL`도 그때 지운다). infra의 role 정의는 kista-web·kista-worker 2개가 된다.
+- D1=A 확정(사용자): api와 trading-core를 한 코드베이스로 합치고 web/worker role로 나눈다. **ui의 API 진입점은 하나가 된다** — `TRADING_API_BASE_URL`과 trading 직결 프록시 라우트는 api 지침서 05의 배포 전환 단계에서 삭제한다(fable-ui가 2026-11-12 루트 compose에 추가한 `TRADING_API_BASE_URL`도 그때 지운다). → 완료(ui `02a9d3bd`·`b0f62523`, 2026-11-29~30) infra의 role 정의는 kista-web·kista-worker 2개가 된다.
 - 토스 주문 유지(사용자). `brokers[].tradable` 메타는 만들지 않는다(전 브로커가 매매 가능).
 - 메타 `userStatuses` REJECTED 라벨은 "반려".
 - 관리자 목록·전략 주문 내역은 "더 보기" 방식. 총건수 미제공 규약에 예외 없음.
 - PRIVACY `days`/`range`: ui가 틀린 파라미터를 보낸 적은 없다. 처음부터 파라미터 없이 전량을 받았다.
-- 진입점 단일화 짝: api 지침서 05의 배포 전환 단계 ↔ ui 지침서 02 태스크 8(`resolveUpstream`이 한 호스트만 반환, `getTradingApiBaseUrl`·`TRADING_API_BASE_URL`·`NEXT_PUBLIC_TRADING_API_BASE_URL` 폴백·루트/deploy compose 값 삭제). **같은 날 배포.** 그 전까지 ui는 두 호스트 매핑을 유지한다.
+- 진입점 단일화 짝: api 지침서 05의 배포 전환 단계 ↔ ui 지침서 02 태스크 8(`resolveUpstream`이 한 호스트만 반환, `getTradingApiBaseUrl`·`TRADING_API_BASE_URL`·`NEXT_PUBLIC_TRADING_API_BASE_URL` 폴백·루트/deploy compose 값 삭제). **같은 날 배포.** 그 전까지 ui는 두 호스트 매핑을 유지한다. → 완료(ui `02a9d3bd`·`b0f62523`, 2026-11-29~30)
 - 매매 공식 변경(api 지침서 08 F1)의 ui 영향(fable-ui grep 확인): `currentRound`는 화면 3곳이 `toFixed(1)`로 표시해 자릿수가 늘어도 깨지지 않는다. `priceOffsetRate`는 표시·비교·계산 코드가 없다. 소수 2자리를 가정한 비교는 없다. 회차 표시는 소수 1자리를 유지한다(ui 변경 없음).
 
 ### fable-ui 요청 (2026-11-13) — `fieldErrors` 응답 규약, api 지침서 10의 2-5절·T7에 반영함(실행은 T7, S5 P1 뒤)
@@ -188,7 +188,7 @@ infra 요청(fable-infra에 전달함): Caddy access log 켜기(ui D17 — 화�
 - 실측(2026-11-12 11:32 KST, 매매 시간대 밖): 1번 2 OCPU·12GB 중 2.5GB 사용(api 531MiB, scheduler 452MiB, trading 551MiB, ui 80MiB, postgres 64MiB, DB 33MB). 2번은 실제로 1 OCPU·6GB. 별도 50GB 볼륨은 어디에도 붙어 있지 않다.
 - 백업을 하루 1회(KST 02:00, 매매 세션 한가운데)에서 3회(06:40, 14:00, 22:00)로.
 - fida는 KISTA에 합치든 아니든 운영 호스트로 옮긴다. 브라우저 컨테이너는 data_net에 넣지 않는다.
-- 미확인: OCI 계정이 Pay As You Go인지(Always Free 전용이면 유휴 인스턴스 회수 대상일 수 있음).
+- 미확인: OCI 계정이 Pay As You Go인지(Always Free 전용이면 유휴 인스턴스 회수 대상일 수 있음). → 확인됨(195행)
 - **2 role 전환 첫 배포의 이중 실행 위험**: api 지침서 05의 4-3절에 순서를 반영했다. `roles` 순서는 worker → web, EPR 재발행 소유는 worker.
 - JVM 힙 참고: 실사용이 각 500MiB 안팎이라 지침서 05 M14의 시작값(web 1280m, worker 2048m)은 여유가 있다.
 - Caddy 내부 리스너 실증 완료(fable-infra): api 스니펫 사이트 주소에 `http://:8080` 추가, UI는 `API_BASE_URL=http://caddy:8080` 하나. api 지침서 05의 7절, ui 지침서 02 태스크 8, infra 지침서 03 5-4절이 짝이다.
@@ -202,9 +202,9 @@ infra 요청(fable-infra에 전달함): Caddy access log 켜기(ui D17 — 화�
 - 결정: **fida는 별도 레포·별도 컨테이너 유지**(kista-api에 합치지 않는다). 운영 호스트만 kista-server로 옮긴다(C절).
 - 계약 원본은 kista 쪽이다(지침서 05 X5 이후 privacy 모듈 `api` 패키지). fida는 응답에서 `id`만 읽도록 줄인다(fida guides/02 태스크 3). 접점은 `POST /api/internal/fida-orders` 1개, 요청 7필드 + 응답 `id`.
 - kista-api 쪽 할 일 (지침서 05 X5에 함께 넣는다):
-  1. `ContractWireFormatTest`에 응답 `id` 필드명을 고정하는 단언 추가(fida가 읽는 유일한 응답 필드).
+  1. `ContractWireFormatTest`에 응답 `id` 필드명을 고정하는 단언 추가(fida가 읽는 유일한 응답 필드). ✅(`ContractWireFormatTest.java:64-72`)
   2. ✅(2026-11-13, S1 세션, `820203d13`) `FidaOrderRequest.orders`에 `@NotNull` 추가. 지금은 null이면 `PrivacyTradeValidationService.inspect`·`saveBaseWithOrders`의 `orders().stream()`에서 NPE → 500 가능(코드 추론, 재현 안 함). 400이 되게 하고 테스트로 고정.
-  3. fida가 보내는 `tradeDate`(매매표 제목의 M/D)를 kista는 `releaseDate`(발행일, 거래일 D-1)로 저장한다. 두 날짜의 의미를 kista 쪽에서 확정해 계약 타입 주석에 남긴다.
+  3. fida가 보내는 `tradeDate`(매매표 제목의 M/D)를 kista는 `releaseDate`(발행일, 거래일 D-1)로 저장한다. 두 날짜의 의미를 kista 쪽에서 확정해 계약 타입 주석에 남긴다. ✅(`FidaOrderRequest.java:21` `@JsonAlias("tradeDate")`·주석)
   4. fida의 `requireSubmittable()`은 kista `PrivacyTradeValidationService`와 일부 겹치지만 400 사전 차단이라 fida에 유지. 기준 규칙은 kista.
 - 같은 호스트로 옮긴 뒤 fida의 `KISTA_URL`을 내부 주소로 바꾸면 Caddy 경로 의존(2026-09-17 404 사고 원인)이 사라진다. fida 앱 컨테이너는 kista-worker에 닿아야 하고 playwright 컨테이너는 data_net에 넣지 않는다 — 네트워크 설계는 fable-infra.
 - 함께 승인: fida `POST /orders/from-image` 삭제, GH Actions 수동 재실행 삭제(kista 영향 없음).
@@ -214,14 +214,14 @@ infra 요청(fable-infra에 전달함): Caddy access log 켜기(ui D17 — 화�
 kista-infra에 요청:
 
 - **엔드포인트별 호출 수 수집**(지침서 12 A1). 운영에 접근 로그와 메트릭 수집이 없어 조회 전용 기능(통계·백테스트·벤치마크·코인 지표)이 쓰이는지 알 수 없다. kista-api는 Actuator `http.server.requests`를 이미 만든다. 운영에서 그것을 모아 30일 보관하는 가장 가벼운 방법을 infra가 정한다(Prometheus 한 컨테이너, 또는 Caddy 접근 로그 집계). 30일치가 쌓이면 12의 D1·D2를 다시 본다.
-- 11의 D4가 승인되면 운영 정리 SQL 2건(죽은 `scheduler_locks` 7행, 옛 `public.flyway_schema_history`)의 실행 절차는 infra 런북을 따른다.
+- 11의 D4가 승인되면 운영 정리 SQL 2건(죽은 `scheduler_locks` 7행, 옛 `public.flyway_schema_history`)의 실행 절차는 infra 런북을 따른다. → 옛 `public.flyway_schema_history`는 2026-11-16 운영에서 drop 완료(flyway.md).
 - 11 T4·T7·T5의 contract 마이그레이션(컬럼·테이블 drop)은 `check-migrations.sh`의 expand/contract 검사를 통과해야 한다. trading 스키마에도 검사가 적용되는 시점(05 D3)을 맞춘다.
 
 kista-ui에 요청·확인:
 
 - `GET /api/admin/accounts/{a}/strategies/{s}/trade-dates`는 ui 호출이 0이다. 쓸 계획이 없으면 삭제한다(12 F2).
-- 12의 D1(주택 벤치마크 삭제)이 결정되면 `/stats/benchmark`의 주택 부분을 먼저 걷어낸다. api 코드 삭제는 그 뒤, 테이블 drop은 그 다음 배포다.
-- 12의 D0이 (나)(본인·가족용 확정)면 `/pending`·`/rejected`·`/admin/pending`·`/admin/settings` 일부·`/admin/{accounts,users,trades}`가 삭제 대상이 된다. 결정 전에는 이 화면들의 리팩토링을 미룬다.
+- 12의 D1(주택 벤치마크 삭제)이 결정되면 `/stats/benchmark`의 주택 부분을 먼저 걷어낸다. api 코드 삭제는 그 뒤, 테이블 drop은 그 다음 배포다. → 해당 없음(D1 유지, 2026-11-13 결정, roadmap N24).
+- 12의 D0이 (나)(본인·가족용 확정)면 `/pending`·`/rejected`·`/admin/pending`·`/admin/settings` 일부·`/admin/{accounts,users,trades}`가 삭제 대상이 된다. 결정 전에는 이 화면들의 리팩토링을 미룬다. → 해당 없음(D0=(가), roadmap N22).
 - 13 U8: "이미 그 상태" 충돌 응답이 400에서 409로 바뀐다(`StrategyService`의 일시정지·재개·삭제). ui가 이 경우 400에 기대는 분기가 있는지 확인한다. 같은 날 배포.
 - 13 U5: 사용자 알림 문구의 금액 표기가 `Currency.format` 한 가지로 통일된다(`$1234.50` → `1,234.50 USD` 계열). 푸시 알림 본문을 파싱하는 ui 코드가 있으면 알린다.
 - 13 U1: 승인 전(PENDING) 사용자의 토큰에는 `role` 클레임이 없어지고, 승인 대기 화면이 쓰는 경로 말고는 403이 된다. 승인 대기 화면이 부르는 api 경로 목록을 ui가 확정해 준다.
@@ -241,13 +241,13 @@ fida에 확인:
 
 | # | 내용 | api | ui | 원본 |
 |---|---|---|---|---|
-| F1 | fable-ui 요청 2건(B절 2차 끝 문단)의 답. 보안 헤더는 infra `Caddyfile`의 공용 스니펫 `(site)`에 두고 앱 스니펫의 사이트 블록이 `import site <앱>` 한 줄로 받는다. `next.config.ts`에는 두지 않는다(CSP만 앱 몫). 접근 로그는 같은 스니펫에 넣는 형태·보존 30일·한계를 적었고 켤지는 ui D17이다. 순서: infra가 `(site)`를 먼저 배포 → 앱 스니펫이 import. 반대면 caddy reload가 실패해 reconcile이 롤백한다 | `deploy/server/caddy/kista-api.caddy`에 import 1줄, `CaddyRoutingTest`가 import 줄을 허용하는지 확인 | `deploy/server/caddy/kista-ui.caddy`에 import 1줄 | infra 04 2-8, T9 |
+| F1 | fable-ui 요청 2건(B절 2차 끝 문단)의 답. 보안 헤더는 infra `Caddyfile`의 공용 스니펫 `(site)`에 두고 앱 스니펫의 사이트 블록이 `import site <앱>` 한 줄로 받는다. `next.config.ts`에는 두지 않는다(CSP만 앱 몫). 접근 로그는 같은 스니펫에 넣는 형태·보존 30일·한계를 적었고 켤지는 ui D17이다. 순서: infra가 `(site)`를 먼저 배포 → 앱 스니펫이 import. 반대면 caddy reload가 실패해 reconcile이 롤백한다 | `deploy/server/caddy/kista-api.caddy`에 import 1줄, `CaddyRoutingTest`가 import 줄을 허용하는지 확인 | `deploy/server/caddy/kista-ui.caddy`에 import 1줄 | infra 04 2-8, T9. **완료**(2026-11-20, infra `7556a9c`·ui `bdc86260`·api `kista-api.caddy` `import site kista-api`) |
 | F2 | 접근 로그의 한계: Next 프리페치(`?_rsc=`)도 요청으로 잡혀 화면 조회 수보다 많이 나온다. 정확한 조회 수가 목적이면 앱 계측이 맞다 | | D17 판단 재료 | infra 04 2-8 |
 | F3 | 매매 시각 창 계약: 개장·마감 스케줄러 cron을 바꾸면 infra `.github/scripts/trading-guard.sh:13-14`의 시각 창도 바꾼다(사본이다) | 스케줄러 cron 변경 시 | | infra 04 3절 |
 | F4 | redis는 무인증이다. 조건은 `data_net`에 kista-api role만 붙는 것이다. 새 서비스를 `data_net`에 붙이지 않는다 | compose 변경 시 | | infra 04 3절 |
 | F5 | **(완료 2026-11-24, infra 5d8601a 짝 — 실제 대상은 api 5곳(`server-deploy.yml:5`·`deploy/server/README.md:40`·`docker-infra.md:11·13`(blue/green은 "결정: blue/green" 절)·`architecture-map.md:145`) + ui 3곳, 줄 번호는 아래 열과 달랐다)** infra `docs/superpowers/specs/2026-10-02-deploy-reconcile-design.md`를 `docs/design.md`로 줄인다(사용자 승인됨, infra 05 T6 — 01~05 실행이 끝난 뒤). infra가 파일을 옮기는 날 링크를 바꾼다 | `deploy/server/README.md:113`, `docs/architecture-map.md:154`, `.github/workflows/server-deploy.yml:5` | `deploy/server/README.md:41`, `.github/workflows/server-deploy.yml:115` | infra 05 2-4, T6 |
 | F6 | infra를 설명하는 문서의 어긋난 서술(A절·infra 02 8절 목록에 없던 것): `.gpg`·`scripts/env.sh`·`ENV_PASSPHRASE`·`.env.example`(sops 전환), `scripts/backup.sh`·`0 2 * * *`(경로·주기), `/opt/kista-api/caddy` 마운트(→ `/opt/kista-infra/routes`), 앱 `.env`의 `API_DOMAIN`·`UI_DOMAIN`, "롤백은 헬스 재검증 없음", App 설치 범위, 수동 롤백 명령 3벌 | ✅(2026-11-13, fable-api) `deploy/server/README.md`·`docs/agents/docker-infra.md`·`docs/architecture-map.md` 수정. 백업 서술은 infra README 링크로 바꿔 F7의 api 몫도 함께 끝냈다 | 같음 | infra 05 9절 |
-| F7 | 백업 주기를 매시간으로 바꾼다(사용자 승인됨, infra 04 T3). `docs/agents/docker-infra.md`의 백업 서술은 infra README 링크로 | `docs/agents/docker-infra.md:160-170` | | infra 04 2-4 |
+| F7 | 백업 주기를 매시간으로 바꾼다(사용자 승인됨, infra 04 T3) **완료**(2026-11-21, infra `1c6c903`). `docs/agents/docker-infra.md`의 백업 서술은 infra README 링크로 | `docs/agents/docker-infra.md:160-170` | | infra 04 2-4 |
 
 ## G. 추가 검토 2차(지침서 14·15)에서 나온 레포 간 항목 (2026-11-14, fable-api)
 
@@ -260,12 +260,12 @@ fida에 확인:
 | G1 ↳↳ | **api 15 T4 배포 완료(2026-11-16 16:19 KST, `090dea39d`).** 코인 코드·데이터 삭제(V23)와 응답 필드 삭제(`/api/market/fear-greed`의 `crypto`, `DcaRuleRequest/Response.executionHour`, 관리자 설정 `allowedIp`, `ErrorCode.BROKER_IP_NOT_ALLOWED`·`BROKER_WITHDRAWAL_ENABLED`, `DcaSkipReason` 코인 3상수, `ApiKeyExpirySource.BROKER_API`, enum 상수 BTC·ETH·MARKET·UPBIT·BINANCE·USDT). 배포 뒤 ui: `gen:types` 재생성 + `brokerCredentials.ts:16` 매핑 1줄·테스트 1건 삭제(Q-15) | ui 통지 필요 | api: 배포 완료 | 15 T4 |
 | G1 ↳↳↳ | **ui gen:types·brokerCredentials 정리 완료(kista-ui `a08e088b`, 2026-11-16).** 종목·브로커 메타 필드(`brokers[].market`·`minOrderAmount`·`amountScale`, 종목 `markets`·`market`) 참조 0건(`isStockTicker` 제거 — 11-16 회신의 "0건"과 달리 읽고 있었으나 없으면 주식 폴백이라 운영 위험 없음) — **15 T6 배포 가능** | 15 T6 진행 가능 | ui: 완료(push 전) | ui 회신 2026-11-16 |
 | G2 | `/api/meta`에서 값이 빠진다: `brokers`의 `UPBIT`·`BINANCE`, `tickers`의 `BTC`·`ETH`, `orderTypes`의 `MARKET`, DCA의 허용 종목·주문 유형. 그 뒤 2차로 `brokers[].market`·`minOrderAmount`·`amountScale` 필드 자체를 지운다(15 C4) | 15 T4, T6 | ui: 1차는 값이 없어도 깨지지 않는지 확인, 2차는 필드 참조를 먼저 제거 | 15 2-2절 |
-| G2 ↳ | **api 2차(필드 삭제) 커밋 완료(2026-11-20 `599c541df`, 미배포).** `/api/meta`에서 `brokers[].market`·`minOrderAmount`·`amountScale`과 종목 `markets`·`market`이 빠진다. 최상위 `markets`(가계부)는 남는다. ui 제품 코드의 참조가 0건인 것은 2026-11-20에 다시 확인했다(남은 곳은 생성 파일 `shared/lib/api-types.ts`뿐). api 배포 뒤 ui는 `gen:types`만 다시 돌리면 된다 | api 배포 뒤 ui 세션 | ui: `gen:types` | 15 T6 |
+| G2 ↳ | **api 2차(필드 삭제) 완료(2026-11-20 `599c541df`, 배포됨 — 운영 이미지 조상 확인).** `/api/meta`에서 `brokers[].market`·`minOrderAmount`·`amountScale`과 종목 `markets`·`market`이 빠진다. 최상위 `markets`(가계부)는 남는다. ui 제품 코드의 참조가 0건인 것은 2026-11-20에 다시 확인했다(남은 곳은 생성 파일 `shared/lib/api-types.ts`뿐). api 배포 뒤 ui는 `gen:types`만 다시 돌리면 된다 | api 배포 뒤 ui 세션 | ui: `gen:types` | 15 T6 |
 | G3 | `GET /api/market/fear-greed` 응답에서 `crypto` 필드가 사라진다(CNN만 남는다) | 15 T4 | ui: `widgets/fear-greed-card`에서 먼저 제거 | 15 2-2절 |
 | G4 | 벤치마크 비교 응답의 환율이 토스 실시간 값에서 하루 1회 갱신되는 참고 환율(Frankfurter)로 바뀐다. 출처 라벨이 `TOSS_INVEST`에서 바뀌고 환율 기준일이 함께 내려간다 | 14 T4 | ui: 출처 라벨을 값으로 분기하고 있으면 수정, "참고 환율(기준일)" 문구 | 14 4-3절 |
 | G5 | `GET /api/market/candles`는 비인증 공개 엔드포인트다. 시세 공급자 약관(재배포 제한) 때문에 로그인 필요로 바꾸려 한다. ui가 로그인 전 화면에서 차트를 쓰는지 알려 달라 | 14 D2 뒤 | ui: 회신 | 14 0절 D2 |
 | G6 | 차트 일봉의 출처가 토스에서 Alpaca로 바뀐다. 조정 방식은 지금과 같게 유지한다. 값이 달라지는 것이 확인되면 이 행에 적는다 | 14 T3 | ui: 변경 없음(예정) | 14 9절 |
-| G6 ↳ | **api 14 T3 Task 5 반영(미배포).** 차트 일봉이 공용 시세(Alpaca)로 바뀐다. 조정 방식은 토스 호출과 같은 원시가(RAW)다. 출처가 달라 거래량·장중 극값이 토스 값과 소수 단위로 다를 수 있다. 내부 `interval` 인자는 지워졌고 공개 `/api/market/candles`의 파라미터는 그대로다 | 14 T3 | ui: 변경 없음 | 14 9절 |
+| G6 ↳ | **api 14 T3 Task 5 완료(2026-11-20, 배포됨).** 차트 일봉이 공용 시세(Alpaca)로 바뀐다. 조정 방식은 토스 호출과 같은 원시가(RAW)다. 출처가 달라 거래량·장중 극값이 토스 값과 소수 단위로 다를 수 있다. 내부 `interval` 인자는 지워졌고 공개 `/api/market/candles`의 파라미터는 그대로다 | 14 T3 | ui: 변경 없음 | 14 9절 |
 | G7 | 마감 리포트와 그 알림이 마감+10분에서 마감+20분으로 늦어진다. 화면에 리포트 예정 시각을 적은 곳이 있으면 고친다. infra `trading-guard.sh`의 시각 창(F3)이 리포트 종료 시각을 포함하는지 확인한다 | 14 T3 | ui·infra: 확인 | 14 D3 |
 | G7 ↳ | **infra 완료(2026-11-21)**: `trading-guard.sh` 마감 창 화~토 04:20~06:30 KST(경계 bats 포함), infra main `b7f8dc9` — push·배포 완료(사용자 승인, infra Server Deploy 44786728303 success). T3 배포 전 조건 충족. 확정 종가 보류일의 매시 :05 재시도(마감 40분 뒤~KST 자정)는 가드 창을 넓히지 않는다(끊겨도 다음 정각에 재시도, infra 동의) | 14 T3 | infra: 완료(배포됨) | 14 11절 |
 | G8 | 운영 secret에서 뺄 키: `TOSS_ADMIN_CLIENT_ID`·`TOSS_ADMIN_CLIENT_SECRET`(**14 몫 완료 2026-11-29: api T5b `7e293373d` 배포 06:46Z 뒤 kista-infra `68ea1cf`(Server Deploy 46235776555 success 07:00:06Z)로 sops·서버 `.env`에서 제거 0건 확인, worker 06:58:58Z·web 06:59:30Z 재생성, healthy·ERROR 0**; 14 T5b 배포 뒤 — 2026-11-28 T5를 나눠 환율 전환(T4) 전에는 관리자 키를 남긴다), `CMC_API_KEY`·`HEARTBEAT_CRYPTO_URL`·업비트 관련 키(15 T4 배포 뒤). 배포 전에 빼면 기동이 실패할 수 있으니 순서를 지킨다. healthchecks.io의 코인 체크 삭제와 토스 관리자 키 폐기는 사용자 작업이다 | 배포 완료를 이 행에 표시 | infra: 완료(14·15 몫 모두) | 14 8절, 15 3절 |
@@ -275,17 +275,15 @@ fida에 확인:
 
 2026-11-14 사용자 확정: 14 D1 Alpaca·D2~D3 권고대로, 주문 경로의 현재가는 계좌 증권사(14의 3-5절), 15 C2~C5 권고대로. G5(차트 엔드포인트 인증)는 ui 회신을 받았다(아래 "ui 회신" 표). **사용자 확정(2026-11-14): 비회원 차트는 나와야 한다. `GET /api/market/candles`는 공개로 유지하고 api는 14 D2의 인증 전환을 하지 않는다(14의 11절). ui는 할 일이 없다.**
 
-fable-ui·fable-infra 세션이 떠 있지 않아(2026-11-14 새벽) SendMessage로 알리지 못했다. 다음에 그 세션을 열면 이 절부터 읽는다.
-
 ### ui 회신 (2026-11-14, fable-ui — 추가 요청 3차)
 
 근거는 kista-ui `docs/superpowers/fable-review/findings/t-guide-premises-07-11.md` 6절이다. ui 쪽 규칙은 `guides/00-roadmap.md`, 코인 제거는 `guides/12-crypto-removal.md`(신규)다.
 
 | 항목 | ui 상태 |
 |---|---|
-| G1 코인 화면 제거 | **미실행.** ui 지침서 12로 태스크를 만들었고 실행 순서의 맨 앞(S1)이다. 끝나면 이 행 아래에 "ui 제거 완료(커밋 해시, 배포일)"를 적는다. 그 기록이 없으면 15 T4를 진행하지 않는다. ui도 push 전에 운영 코인 계좌 0건을 본다(12의 T0, 15 T3의 확인 SQL) |
+| G1 코인 화면 제거 | **미실행.** ui 지침서 12로 태스크를 만들었고 실행 순서의 맨 앞(S1)이다. 끝나면 이 행 아래에 "ui 제거 완료(커밋 해시, 배포일)"를 적는다. 그 기록이 없으면 15 T4를 진행하지 않는다. ui도 push 전에 운영 코인 계좌 0건을 본다(12의 T0, 15 T3의 확인 SQL) → 완료(2026-11-16, 259행) |
 | G2 메타 값·필드 | 1차(값이 빠짐): 지금 코드도 깨지지 않는다(선택지가 비어 안 보인다). 2차(`brokers[].market`·`minOrderAmount`·`amountScale` 필드 삭제): ui 참조 제거는 12의 T4다. G1과 같은 기록으로 알린다. 지금 읽는 곳은 `entities/meta/model/{types.ts:33-42,marketRules.ts:16-17}`, `shared/lib/api-schema.ts:56-114` |
-| G3 fear-greed의 `crypto` | 12의 T1. 미실행 |
+| G3 fear-greed의 `crypto` | 12의 T1. 미실행 → 완료(2026-11-16, 259행) |
 | G4 환율 출처 라벨 | ui에 `TOSS_INVEST`나 환율 출처를 값으로 분기하는 코드가 없다(`git grep` 0건). 응답 필드 이름이 바뀌면 타입 재생성으로 드러난다 |
 | G5 `GET /api/market/candles`를 로그인 필요로 | **비회원 화면이 쓴다.** `/dashboard`는 비보호 경로이고 비회원에게도 `DashboardMarkets` → `MarketChartCard`(`widgets/dashboard/MarketChartCardInner.tsx:86`)가 차트를 그린다. 로그인 필요로 바꾸면 비회원 대시보드의 차트가 401이 되고, `clientFetch`의 전역 401 처리가 로그아웃·리로드를 되풀이할 수 있다. 바꾸려면 ui가 먼저 비회원에게 차트를 그리지 않게 해야 한다(같은 날이 아니라 ui 먼저). ui 지침서에는 이 태스크가 아직 없다. api가 14 D2를 실행하기로 하면 이 행에 적어 달라 |
 | G7 마감 리포트 시각 | 화면에 리포트 예정 시각을 적은 곳이 없다(`git grep "마감 리포트"` 제품 0건) |
@@ -345,14 +343,14 @@ ui 코드 변경은 필요 없다. ui가 부르는 `/api/auth` 경로 6개(`kaka
 
 ### I-3. 전환 뒤에 따로 할 것 (kista-infra)
 
-- (커밋 완료, push 전 — 아래 2026-11-24 줄) 엔진 대역 `lb_try_duration` 5초: 그때 `Caddyfile:9`의 `(upstream)` 스니펫이 전 대역 120초를 준다. 인자를 하나 더 받게 하거나 엔진용 스니펫을 따로 둔다(infra 지침서 03 5-5절, api 05 7절). api 스니펫의 `handle_errors`(`ENGINE_RESTARTING`)와 같은 배포.
+- (완료 — infra `03355b3`·api `476f96d8c`, 2026-11-24 push·배포, 2026-11-29 실표본 확인) 엔진 대역 `lb_try_duration` 5초: 그때 `Caddyfile:9`의 `(upstream)` 스니펫이 전 대역 120초를 준다. 인자를 하나 더 받게 하거나 엔진용 스니펫을 따로 둔다(infra 지침서 03 5-5절, api 05 7절). api 스니펫의 `handle_errors`(`ENGINE_RESTARTING`)와 같은 배포.
 - `reconcile.yml:50` 주석과 `timeout-minutes: 45`의 "role 3개" 전제 (해결 — 아래 2026-11-24 줄).
-- (2026-11-24 진행, push 전) 엔진 대역: infra `Caddyfile`에 `(upstream-stop-first)`(5초)를 추가했다(`(upstream)` 120초는 그대로, 현 스니펫 adapt 결과 동일). api 스니펫은 `@scheduler`·`@trading`이 `vars engine 1` + `import upstream-stop-first`, `handle_errors 502 503 504`가 `import site-headers` 뒤 `ENGINE_RESTARTING`을 낸다(`import site-headers`가 없으면 `(site)`의 보안 헤더가 빠진다 — 03 5-5). **배포 순서는 infra 먼저**다. api가 먼저 나가면 `upstream-stop-first`가 없어 reload가 하드 실패하고 reconcile이 스니펫을 원복한다. 옛 api release의 `import upstream`은 계속 유효하다. api가 새 스니펫을 쓰는 동안 infra를 이 변경 이전으로 되돌리면 안 된다. `ErrorCode.ENGINE_RESTARTING`은 api 세션이 476f96d8c 위 별도 커밋으로 넣었다(openapi enum에 실려 ui 타입이 code를 안다). 그 아래 미push 커밋(market 소스)이 이미 web·worker 교체를 부르므로 함께 나가면 추가 재시작은 없다. 스니펫만 config 범위로 따로 내보내려면 476f96d8c까지만 push하고 상수 커밋은 다음 코드 배포에 태운다. reconcile.yml의 "role 3개" 주석은 infra `39f71e2`에서 이미 고쳤다. 45분 산식에 worker 정지 유예(200s×2)를 더했고, 다시 계산해도 45분 안이라 값은 유지한다.
+- (2026-11-24 완료, push·배포됨) 엔진 대역: infra `Caddyfile`에 `(upstream-stop-first)`(5초)를 추가했다(`(upstream)` 120초는 그대로, 현 스니펫 adapt 결과 동일). api 스니펫은 `@scheduler`·`@trading`이 `vars engine 1` + `import upstream-stop-first`, `handle_errors 502 503 504`가 `import site-headers` 뒤 `ENGINE_RESTARTING`을 낸다(`import site-headers`가 없으면 `(site)`의 보안 헤더가 빠진다 — 03 5-5). **배포 순서는 infra 먼저**다. api가 먼저 나가면 `upstream-stop-first`가 없어 reload가 하드 실패하고 reconcile이 스니펫을 원복한다. 옛 api release의 `import upstream`은 계속 유효하다. api가 새 스니펫을 쓰는 동안 infra를 이 변경 이전으로 되돌리면 안 된다. `ErrorCode.ENGINE_RESTARTING`은 api 세션이 476f96d8c 위 별도 커밋으로 넣었다(openapi enum에 실려 ui 타입이 code를 안다). 그 아래 미push 커밋(market 소스)이 이미 web·worker 교체를 부르므로 함께 나가면 추가 재시작은 없다. 스니펫만 config 범위로 따로 내보내려면 476f96d8c까지만 push하고 상수 커밋은 다음 코드 배포에 태운다. reconcile.yml의 "role 3개" 주석은 infra `39f71e2`에서 이미 고쳤다. 45분 산식에 worker 정지 유예(200s×2)를 더했고, 다시 계산해도 45분 안이라 값은 유지한다.
 - drift-check는 전환 중에는 조용하다(옛 컨테이너를 전부 정지하므로). 무중단 변형을 고르면 `kista-api: 고아 kista-api` 알림이 한 번 온다.
 
 ### I-4. 의심 사항 (확인하지 못했다)
 
-- api `deploy/server/README.md`의 롤백 절("state를 그 SHA로 수정·커밋한 뒤 dispatch")은 `resolve-request.sh`의 로직으로는 "변경 없음"이 된다. 실행해 보지는 않았다. 맞다면 README를 "서버에서 `reconcile.sh <app> <release id>`"로 고친다(infra README의 수동 복구 절과 같게).
+- api `deploy/server/README.md`의 롤백 절("state를 그 SHA로 수정·커밋한 뒤 dispatch")은 `resolve-request.sh`의 로직으로는 "변경 없음"이 된다. 실행해 보지는 않았다. 맞다면 README를 "서버에서 `reconcile.sh <app> <release id>`"로 고친다(infra README의 수동 복구 절과 같게). → 해소(README 롤백 절이 reconcile.sh 직접 실행으로 바뀜, infra 05 15절 몫 완료).
 - 자동 배포를 잠시 끄는 스위치가 두 레포 어디에도 없다. 전환은 I-2 첫 줄로 버티지만, 다음에 role 구성이 또 바뀔 일이 있으면 워크플로 변수 하나(`DEPLOY_PAUSED`)를 두는 편이 낫다 — 지금은 만들지 않는다.
 - api `deploy/server/docker-compose.yml:80` 주석("`TradingSchedulerInternalController`가 게이팅 없이 항상 노출")은 코드와 다르다(`:21`에 게이트가 있다). `compose-invariants.bats`는 재발행 플래그를 `kista-trading`만 단언해 `constraints.md`의 서술보다 좁다. 둘 다 M의 배포 파일 수정에서 없어진다. (2026-11-15 P4: 주석은 고쳤다.)
 - P4(2026-11-15): compose `environment:`의 `SCHEDULER_ENABLED`가 `KISTA_ROLE`(kista-api=web, kista-scheduler·kista-trading=worker)로 바뀌었다. kista-infra 쪽 secrets·reconcile에는 두 키 모두 없어 할 일이 없다. M에서 role 이름이 `kista-web`·`kista-worker`로 바뀔 때 값은 그대로 따라간다.
@@ -362,7 +360,7 @@ ui 코드 변경은 필요 없다. ui가 부르는 `/api/auth` 경로 6개(`kaka
 - **I-2 표의 7개 동작은 그대로다.** 줄 번호만 옮겨졌다: `build-bundle.sh:19-23`, `reconcile.sh:144`(`--remove-orphans` 없음), `reconcile.sh:76`(자동 롤백), `resolve-request.sh:39-43`·`:70-72`·`:75-79`, `state-lib.sh:22`, `reconcile.sh:183-194`(release 5개).
 - **보정 1**: M 합병 push가 멈추는 첫 지점은 `resolve-request.sh:70-72`("state에 없는 role")이고 `build-bundle.sh`는 두 번째다. 서버는 건드리지 않는다.
 - **보정 2**: 전환 배포에서 새 role의 헬스 게이트가 실패하면 자동 롤백이 exit 2로 끝나고 실패한 새 컨테이너가 떠 있는 채로 남는다(코드 읽기 기준). 옛 role을 올리기 전에 `docker stop`이 먼저다.
-- **I-1은 시작되지 않았다.** infra 로드맵에는 있다(infra `guides/03-instance-topology.md` 5-1·T7). bats 픽스처는 실제 state를 읽지 않는다. 같이 고칠 문서: infra `README.md:30-31`, `server-deploy.yml:98,101` 주석.
+- **I-1은 시작되지 않았다.** → I-1 완료(2026-11-20, `a163fdd53` 2 role 전환, infra state roles 키 kista-worker·kista-web). infra 로드맵에는 있다(infra `guides/03-instance-topology.md` 5-1·T7). bats 픽스처는 실제 state를 읽지 않는다. 같이 고칠 문서: infra `README.md:30-31`, `server-deploy.yml:98,101` 주석.
 - **I-4 첫 항목은 맞다.** 워크플로로는 후퇴할 수 없다. 올바른 롤백: 서버에서 `nohup bash /opt/kista-infra/bin/reconcile.sh kista-api <옛 release id>` 뒤 `state/kista-api.yml`을 실제 적용 SHA로 수동 커밋(infra `README.md:64-69`). api `deploy/server/README.md`의 롤백 절은 05 단계 M의 배포 파일 수정에서 고친다(05의 15절).
 - **G7(`trading-guard.sh:13-14`)**: 개장 창 월~금 22:20~23:40 KST, 마감 창 화~토 04:20~06:20 KST, 고정 KST(서머타임·휴장·조기 마감 개념 없음). infra 배포의 compose·`.env` 해시가 바뀔 때만 적용되고 앱 reconcile에는 없다. api 답(2026-11-16 운영 `trading.scheduler_locks`): 마감 배치는 마감 30분 전에 시작해 리포트까지 한 번에 돌고, 2026-11-13 거래일은 05:30:00 → 06:10:10 KST였다(리포트 자체는 약 10초). 14 T3으로 리포트가 마감+20분이 되면 비서머타임 종료가 06:20:10쯤이라 창 상한(06:20)을 넘는다 → **14 T3 배포 전에 infra가 상한을 06:30으로 올린다**(`trading-guard.bats` 포함). 조기 마감일의 마감 배치는 그날 마감 30분 전(비서머타임 02:30 KST, 서머타임 01:30)에 시작해 창 밖이다 — 가드가 덮지 못하는 기존 공백이고 infra 배포를 그 시각에 하지 않는 것으로 버틴다. 백업 cron(06:40 KST)과는 겹치지 않는다.
 - **G8(sops `secrets/kista-api.env`)**: `KIS_*`·`UPBIT_*`·`BINANCE_*` 없음. 제거 대상 넷(`TOSS_ADMIN_CLIENT_ID`·`TOSS_ADMIN_CLIENT_SECRET` — 2026-11-29 infra `68ea1cf`, `CMC_API_KEY`·`HEARTBEAT_CRYPTO_URL` — 2026-11-16 infra `0f48c57`)은 모두 제거됐다.
@@ -389,7 +387,7 @@ api는 `TokenService.refresh`의 후계 RT를 결정적으로 유도해, 회전�
 
 | # | 변경 | api | ui | 상태 |
 |---|---|---|---|---|
-| K1 | 응답 유실 후 재시도가 안전해졌으니 세션 유지 범위를 넓힐 수 있다: `shared/lib/auth/refresh.ts`의 서버 쪽 timeout·연결 끊김·500·502도 `REFRESH_UNAVAILABLE`(세션 유지)로. 같은 파일 주석의 "60초 grace 뒤 전체 세션 폐기" 서술 갱신 | 완료(이 커밋) | ui `456011ec` 완료(미push), api 배포 뒤 ui 배포. refresh 5xx·408·429·timeout·연결 끊김·200 본문 유실은 세션 유지, 그 밖의 4xx·요청 전 TypeError는 로그아웃. `clientFetch`는 refresh 401만 로그아웃하고 그 밖은 503 한 번(재시도 없음), Route Handler timeout 5초. 받아들인 위험: 같은 RT에 api가 계속 5xx면 자동 로그아웃 없이 재로그인 안내가 남는다 | api `3efb88645`·`1e9e55fd6` 배포·라이브 확인 → ui push(옛 api면 넓힌 재시도가 60초 뒤 전체 세션 폐기) |
+| K1 | 응답 유실 후 재시도가 안전해졌으니 세션 유지 범위를 넓힐 수 있다: `shared/lib/auth/refresh.ts`의 서버 쪽 timeout·연결 끊김·500·502도 `REFRESH_UNAVAILABLE`(세션 유지)로. 같은 파일 주석의 "60초 grace 뒤 전체 세션 폐기" 서술 갱신 | 완료(이 커밋) | ui `456011ec` 완료(2026-11-28 `bb282a50` 배포에 포함, 운영 화면 확인 396행), api 배포 뒤 ui 배포. refresh 5xx·408·429·timeout·연결 끊김·200 본문 유실은 세션 유지, 그 밖의 4xx·요청 전 TypeError는 로그아웃. `clientFetch`는 refresh 401만 로그아웃하고 그 밖은 503 한 번(재시도 없음), Route Handler timeout 5초. 받아들인 위험: 같은 RT에 api가 계속 5xx면 자동 로그아웃 없이 재로그인 안내가 남는다 | api `3efb88645`·`1e9e55fd6` 배포·라이브 확인 → ui push(옛 api면 넓힌 재시도가 60초 뒤 전체 세션 폐기) → 완료(2026-11-28, 같은 날 배포) |
 
 ## L. 지침서 10 T7 — 필드 거절 400 `fieldErrors`·Bean Validation 한국어화 (2026-11-25, 로드맵 N6)
 
@@ -404,7 +402,7 @@ api 완료(2026-11-28 배포 완료, api `9ffa48504`·ui `bb282a50`, 운영 화�
 - OpenAPI에는 오류 응답 스키마가 없어(`ErrorCode`만 독립 스키마) `fieldErrors`도 생성 타입에 나오지 않는다. ui는 ProblemDetail 수기 타입에 `fieldErrors?: {field: string | null; detail: string}[]`를 더한다.
 
 **ui가 할 일**: ① 400 `fieldErrors`를 폼 필드에 붙인다(`field`의 `[0]`을 `.0`으로 바꿔 폼 이름과 대조, 맞는 필드가 없거나 `field`가 null이면 폼 버튼 위 한 줄) ② 전역 실패 토스트는 지금처럼 `detail`(요약 문장)을 그대로 띄운다 — 필드 문장을 토스트에 다시 넣지 않는다 ③ `strategy.md` "서버 검증(api T10)"의 "Bean Validation 위반은 400 ProblemDetail(`detail`만)로 와서 필드 없는 거절로 받는다"를 `fieldErrors` 처리로 바꾼다(실제 제출 400도 같은 경로) ④ 서버 문장을 다시 만드는 ui 오류 문구 맵이 있으면 지운다(ui 05). **배포 순서**: ui 커밋 준비를 사용자가 확인한 뒤 api·ui 같은 날.
-- **ui 반영 완료**(ui `d592b8dc`, 미push): ①~③ 반영(`useAppForm`이 마운트된 필드에 붙이고 안 맞거나 null이면 버튼 위 한 줄, 토스트는 요약 detail). ④ `BROKER_ERROR_MESSAGE`는 필드 거절과 무관해 ui 05 태스크 4로 남김 — 두 코드(`BROKER_PERMISSION_DENIED`·`BROKER_RATE_LIMITED`)는 서버가 고정 한국어 detail을 싣는다고 회신함. 실응답 확인·e2e는 로컬 api를 `490e8cf9b` 이후로 재기동해야 해 미검증. **push**: api `490e8cf9b`와 ui `d592b8dc`를 사용자 확인 뒤 같은 날.
+- **ui 반영 완료**(ui `d592b8dc`, 2026-11-28 `bb282a50` 배포에 포함): ①~③ 반영(`useAppForm`이 마운트된 필드에 붙이고 안 맞거나 null이면 버튼 위 한 줄, 토스트는 요약 detail). ④ `BROKER_ERROR_MESSAGE`는 필드 거절과 무관해 ui 05 태스크 4로 남김 — 두 코드(`BROKER_PERMISSION_DENIED`·`BROKER_RATE_LIMITED`)는 서버가 고정 한국어 detail을 싣는다고 회신함. 실응답·e2e는 운영 화면 확인(396행)으로 확인됨. **push** 완료(2026-11-28 같은 날 배포).
 
 ## M. 지침서 10 T8 — 가계부 집계 엔드포인트와 집계 필드 (2026-11-26, 로드맵 N6)
 
