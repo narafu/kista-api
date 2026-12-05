@@ -14,8 +14,7 @@ public record MonthlyClosingResponse(
         boolean completed,
         @Schema(description = "완료 전환 시각 (미완료면 null)")
         @Nullable Instant closedAt,
-        // findMyScope는 개인 마감(null) ∪ 현재 그룹 마감을 함께 반환한다 — 같은 month에 2건이
-        // 올 수 있어 클라이언트가 groupId로 자신의 활성 스코프 행을 골라야 서버 가드와 일치한다
+        // 응답은 쓰기 가드와 같은 범위 하나 — 그룹 소속이면 그룹 행, 아니면 개인 행. groupId는 그 행의 출처 표시
         @Schema(description = "그룹 마감이면 그룹 ID, 개인 마감이면 null")
         @Nullable UUID groupId
 ) {

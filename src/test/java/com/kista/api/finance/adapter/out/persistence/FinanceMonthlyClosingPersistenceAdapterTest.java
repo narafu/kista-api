@@ -97,25 +97,37 @@ class FinanceMonthlyClosingPersistenceAdapterTest extends DataJpaTestBase {
         assertThat(result.completed()).isTrue();
     }
 
-    // 회귀(플랜 항목 4): 개인 마감과 그룹 마감은 서로 다른 partial unique index라 같은 사용자·같은 월이라도 공존한다.
+    // 타 유저 개인 행 제외 검증용 유저 삽입
+    private UUID insertOtherUser() {
+        UUID otherId = UUID.randomUUID();
+        jdbcTemplate.update(
+                "INSERT INTO users (id, kakao_id, status, role, created_at, updated_at) VALUES (?, ?, ?, ?, now(), now())",
+                otherId, "kakao_" + otherId, "ACTIVE", "USER");
+        return otherId;
+    }
+
+    // 목록은 쓰기 가드와 같은 either/or 범위 — 그룹 소속이면 그룹 행만(개인 행·타 유저 개인 행 제외).
     @Test
-    void findMyScope_returnsPersonalUnionGroup() {
+    void findActiveScope_withGroup_returnsOnlyGroupRow() {
         adapter.upsert(null, userId, "2026-08", true);
         adapter.upsert(groupId, userId, "2026-08", false);
+        adapter.upsert(null, insertOtherUser(), "2026-08", true);
 
-        var result = adapter.findMyScope(userId, groupId);
+        var result = adapter.findActiveScope(userId, groupId);
 
-        assertThat(result).hasSize(2);
+        assertThat(result).extracting(MonthlyClosing::groupId).containsExactly(groupId);
     }
 
     @Test
-    void findMyScope_noGroup_returnsOnlyPersonal() {
+    void findActiveScope_noGroup_returnsOnlyMyPersonal() {
         adapter.upsert(null, userId, "2026-08", true);
         adapter.upsert(groupId, userId, "2026-08", false);
+        adapter.upsert(null, insertOtherUser(), "2026-08", true);
 
-        var result = adapter.findMyScope(userId, null);
+        var result = adapter.findActiveScope(userId, null);
 
         assertThat(result).extracting(MonthlyClosing::groupId).containsExactly((UUID) null);
+        assertThat(result).extracting(MonthlyClosing::userId).containsExactly(userId);
     }
 
     // ----- isMonthClosed: 현재 그룹 있으면 그룹 마감, 없으면 개인 마감 (either/or) -----

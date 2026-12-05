@@ -35,12 +35,12 @@ class MonthlyClosingServiceTest {
     void list_queriesWithCurrentGroupId() {
         when(financeGroupPort.findCurrentGroupId(userId)).thenReturn(Optional.of(groupId));
         MonthlyClosing closing = new MonthlyClosing(UUID.randomUUID(), groupId, userId, "2026-01", false, null, null);
-        when(monthlyClosingPort.findMyScope(userId, groupId)).thenReturn(List.of(closing));
+        when(monthlyClosingPort.findActiveScope(userId, groupId)).thenReturn(List.of(closing));
 
         List<MonthlyClosing> result = monthlyClosingService.list(userId);
 
         assertThat(result).hasSize(1);
-        verify(monthlyClosingPort).findMyScope(userId, groupId);
+        verify(monthlyClosingPort).findActiveScope(userId, groupId);
     }
 
     @Test

@@ -18,8 +18,8 @@ public class FinanceMonthlyClosingPersistenceAdapter implements MonthlyClosingPo
     private final FinanceMonthlyClosingJpaRepository jpaRepository;
 
     @Override
-    public List<MonthlyClosing> findMyScope(UUID userId, UUID currentGroupId) {
-        return jpaRepository.findMyScope(userId, currentGroupId).stream()
+    public List<MonthlyClosing> findActiveScope(UUID userId, UUID currentGroupId) {
+        return jpaRepository.findActiveScope(userId, currentGroupId).stream()
                 .map(FinanceMonthlyClosingEntity::toDomain)
                 .toList();
     }

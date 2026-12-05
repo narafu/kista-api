@@ -52,7 +52,7 @@ class MonthlyClosingControllerTest {
     }
 
     // 개인 마감 행은 groupId=null이 응답에 명시적으로 실려야 한다(생략 아님) — 클라이언트가
-    // findMyScope union에서 개인/그룹 행을 구분하는 근거
+    // 개인/그룹 행 출처를 구분하는 근거
     @Test
     void list_personalClosing_groupIdIsNull() throws Exception {
         MonthlyClosing personal = new MonthlyClosing(UUID.randomUUID(), null, USER_ID,

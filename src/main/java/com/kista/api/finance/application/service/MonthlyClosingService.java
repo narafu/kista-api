@@ -26,7 +26,7 @@ public class MonthlyClosingService {
     @Transactional(readOnly = true)
     public List<MonthlyClosing> list(UUID userId) {
         UUID currentGroupId = financeGroupPort.findCurrentGroupId(userId).orElse(null);
-        return monthlyClosingPort.findMyScope(userId, currentGroupId);
+        return monthlyClosingPort.findActiveScope(userId, currentGroupId);
     }
 
     public MonthlyClosing setCompleted(UUID userId, String month, boolean completed) {
