@@ -1,5 +1,7 @@
 package com.kista.api.user.adapter.in.web;
 
+import com.kista.api.user.domain.model.UserStatus;
+
 import com.kista.api.user.adapter.in.web.security.*;
 import com.kista.shared.platform.security.*;
 import com.kista.api.user.domain.auth.InvalidRefreshTokenException;
@@ -56,17 +58,18 @@ class AuthControllerTokenTest {
 
     @Test
     void refresh_validCookie_returns200AndSetsNewCookie() throws Exception {
-        var result = new TokenRefreshResult(USER_ID, UserRole.USER, "newRawRt");
+        var result = new TokenRefreshResult(USER_ID, UserRole.USER, UserStatus.ACTIVE, "newRawRt");
         User user = stubUser(USER_ID);
         given(tokenService.refresh(anyString(), any())).willReturn(result);
         given(userService.getById(any())).willReturn(user);
-        given(jwtIssuerService.issue(any(), any())).willReturn("newAt");
+        given(jwtIssuerService.issue(any(), any(), any())).willReturn("newAt");
         given(jwtIssuerService.expiresInSeconds()).willReturn(900L);
 
         mockMvc.perform(post("/api/auth/refresh")
                         .cookie(new jakarta.servlet.http.Cookie("refresh_token", "someRawRt")))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.accessToken").value("newAt"))
+                .andDo(r -> org.mockito.Mockito.verify(jwtIssuerService).issue(USER_ID, UserRole.USER, UserStatus.ACTIVE))
                 // 쿠키 수명은 RT의 DB 만료(TokenConstants.RT_TTL, 5일)와 같다
                 .andExpect(header().string(HttpHeaders.SET_COOKIE, org.hamcrest.Matchers.containsString("Max-Age=432000")));
     }

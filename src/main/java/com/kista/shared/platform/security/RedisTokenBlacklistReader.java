@@ -12,7 +12,8 @@ public class RedisTokenBlacklistReader implements TokenBlacklistPort {
 
     protected static final String KEY_PREFIX = "blacklist:user:";          // userId 단위 블랙리스트 키 접두사
     protected static final String KEY_PREFIX_JTI = "blacklist:jti:";       // jti 단위 블랙리스트 키 접두사
-    protected static final String KEY_PREFIX_ROLE = "blacklist:rolechange:"; // role 변경 시각 키 접두사
+    // 클레임(role·status) 변경 시각 키 접두사 — 값은 옛 role 전용 이름 그대로: 배포 중 web·worker가 같은 키를 읽어야 한다
+    protected static final String KEY_PREFIX_CLAIMS = "blacklist:rolechange:";
 
     protected final StringRedisTemplate redisTemplate; // 서브클래스의 쓰기 메서드도 공유
 
@@ -31,8 +32,8 @@ public class RedisTokenBlacklistReader implements TokenBlacklistPort {
     }
 
     @Override
-    public Instant roleChangedAt(UUID userId) {
-        String v = redisTemplate.opsForValue().get(KEY_PREFIX_ROLE + userId);
+    public Instant claimsChangedAt(UUID userId) {
+        String v = redisTemplate.opsForValue().get(KEY_PREFIX_CLAIMS + userId);
         return v == null ? null : Instant.ofEpochSecond(Long.parseLong(v));
     }
 }

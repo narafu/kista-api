@@ -25,23 +25,23 @@ class RedisTokenBlacklistReaderTest {
     }
 
     @Test
-    void roleChangedAt_값_없으면_null() {
+    void claimsChangedAt_값_없으면_null() {
         UUID userId = UUID.randomUUID();
         ValueOperations<String, String> ops = Mockito.mock(ValueOperations.class);
         when(redisTemplate.opsForValue()).thenReturn(ops);
         when(ops.get("blacklist:rolechange:" + userId)).thenReturn(null);
 
-        assertThat(adapter.roleChangedAt(userId)).isNull();
+        assertThat(adapter.claimsChangedAt(userId)).isNull();
     }
 
     @Test
-    void roleChangedAt_epoch_seconds_파싱() {
+    void claimsChangedAt_epoch_seconds_파싱() {
         UUID userId = UUID.randomUUID();
         Instant now = Instant.now();
         ValueOperations<String, String> ops = Mockito.mock(ValueOperations.class);
         when(redisTemplate.opsForValue()).thenReturn(ops);
         when(ops.get("blacklist:rolechange:" + userId)).thenReturn(String.valueOf(now.getEpochSecond()));
 
-        assertThat(adapter.roleChangedAt(userId)).isEqualTo(Instant.ofEpochSecond(now.getEpochSecond()));
+        assertThat(adapter.claimsChangedAt(userId)).isEqualTo(Instant.ofEpochSecond(now.getEpochSecond()));
     }
 }

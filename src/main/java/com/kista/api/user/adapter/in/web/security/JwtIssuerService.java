@@ -2,6 +2,7 @@ package com.kista.api.user.adapter.in.web.security;
 
 import com.kista.api.user.domain.auth.TokenConstants;
 import com.kista.api.user.domain.model.UserRole;
+import com.kista.api.user.domain.model.UserStatus;
 import com.nimbusds.jose.jwk.ECKey;
 import com.nimbusds.jose.jwk.JWKSet;
 import com.nimbusds.jose.jwk.source.ImmutableJWKSet;
@@ -32,14 +33,15 @@ public class JwtIssuerService {
     @Value("${jwt.signing-key}")
     private String signingJwk; // EC JWK JSON 문자열
 
-    // userId를 subject, role을 클레임으로 담은 ES256 서명 JWT 발급
-    public String issue(UUID userId, UserRole role) {
+    // userId를 subject, role·status를 클레임으로 담은 ES256 서명 JWT 발급
+    public String issue(UUID userId, UserRole role, UserStatus status) {
         Instant now = Instant.now(clock);
         JwtClaimsSet claims = JwtClaimsSet.builder()
                 .id(UUID.randomUUID().toString()) // jti — 로그아웃 시 단일 AT 차단용
                 .subject(userId.toString())
                 .claim("role", role.name()) // 역할(USER/ADMIN) 클레임 — JwtAuthFilter에서 권한 추출
-                .issuedAt(now) // iat — role 변경 시각과 비교해 stale AT 판정 (JwtAuthFilter)
+                .claim("status", status.name()) // 계정 상태 클레임 — 상태 변경 시 옛 AT는 claimsChangedAt으로 무효화
+                .issuedAt(now) // iat — role·status 변경 시각과 비교해 stale AT 판정 (JwtAuthFilter)
                 .expiresAt(now.plus(TokenConstants.AT_TTL))
                 .build();
         Jwt jwt = buildEncoder().encode(JwtEncoderParameters.from(ES256_HEADER, claims));

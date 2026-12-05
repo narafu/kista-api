@@ -144,7 +144,7 @@ api 답(2026-11-13, fable-api — 코드 확인 기준, 실행 전):
 
 | # | 답 | 근거·조건 | 실행 위치 |
 |---|---|---|---|
-| U1 | **수용.** AT에 `status` 클레임을 더한다. `role`은 이미 있다(`JwtIssuerService.java:41`). 상태가 바뀌면(승인·반려·재신청) 역할 변경과 같은 장치(`BlacklistPort.markRoleChanged` → `JwtAuthFilter.java:58-66`의 `iat` 비교)로 옛 AT를 거절한다. 거절 코드는 `TOKEN_STALE_ROLE`을 그대로 쓴다(ui가 이미 이 코드로 갱신한다. 코드를 하나 더 만들지 않는다) | 지금 장치는 역할 변경(`UserService.java:198`)에만 걸려 있다. 반려는 userId 블랙리스트(`TOKEN_BLACKLISTED`)로 막힌다 — 반려된 사용자가 `/rejected` 화면·재신청을 쓸 수 있는지는 실행 태스크에서 먼저 확인한다(미확인). ui는 클레임을 화면 분기에만 쓰고 권한 강제는 서버가 한다. 클레임 추가는 가산적이라 api가 먼저 배포하고 ui가 캐시 쿠키를 그 뒤에 지운다 | 지침서 13 U1(보안 절 처방에 반영함) |
+| U1 | **수용.** AT에 `status` 클레임을 더한다. `role`은 이미 있다(`JwtIssuerService.java:41`). 상태가 바뀌면(승인·반려·재신청) 역할 변경과 같은 장치(`BlacklistPort.markRoleChanged` → `JwtAuthFilter.java:58-66`의 `iat` 비교)로 옛 AT를 거절한다. 거절 코드는 `TOKEN_STALE_ROLE`을 그대로 쓴다(ui가 이미 이 코드로 갱신한다. 코드를 하나 더 만들지 않는다) | 지금 장치는 역할 변경(`UserService.java:198`)에만 걸려 있다. 반려는 userId 블랙리스트(`TOKEN_BLACKLISTED`)로 막힌다 — 반려된 사용자가 `/rejected` 화면·재신청을 쓸 수 있는지는 실행 태스크에서 먼저 확인한다(미확인). ui는 클레임을 화면 분기에만 쓰고 권한 강제는 서버가 한다. 클레임 추가는 가산적이라 api가 먼저 배포하고 ui가 캐시 쿠키를 그 뒤에 지운다 | 지침서 13 U1(보안 절 처방에 반영함). **→ 반영됨 — R절(2026-12-05, 미배포)** |
 | U2 | **삭제 가능.** ui가 구독을 지운 배포 뒤에 api가 `StatusStreamController`와 사용자 상태용 emitter 등록을 지운다 | 승인 1건(2026-06-17), `approvalRequired=false`. 프로세스 로컬 상태가 하나 준다(`findings/09`). `SseEmitterRegistry`를 다른 SSE가 함께 쓰는지는 삭제 태스크에서 확인한다(미확인). 지침서 13의 "SSE 컨트롤러 2개 유지" 판정은 이 답으로 1개 유지로 바뀐다 | 지침서 13 U1 뒤. 순서: ui 먼저 ui 구독 제거 커밋됨(ui `18b9a1b1`, 2026-11-30, 미배포 — ui 배포 뒤 api가 지운다) |
 | U3 | **구분한다.** 규약: `allowedActions ∪ blockedActions` = 그 전략 종류가 지원하는 동작 전체. 둘 다에 없으면 미지원(버튼 없음). `blockedActions`의 항목은 "지원하지만 지금은 불가"이고 `reasonCode`가 반드시 있다 | 판정은 도메인에 두고 "종류별 지원 동작 집합 = allowed ∪ blocked" 단위 테스트로 고정한다 | 지침서 10의 2-4절·T6(반영함) |
 | U4 | **서버 산출은 불가.** 기준표는 KISTA가 계산하는 값이 아니라 FIDA가 외부 매매표를 수집해 `POST /api/internal/fida-orders`로 넣는 원천 데이터다. KISTA에 산출 공식이 없다 | 관리자가 손으로 넣는 것이 주 경로가 아니다. 수동 등록·수정(`AdminPrivacyTradeController.java:52-102`, 5개)은 FIDA 수신 실패 대응용이고 90일 수정 11건이다(지침서 12 B5). 화면을 줄일 근거는 B5(수동 수정 원인 제거) 결과다. 그 전에는 조회 + 건별 수정이 남아야 한다 | 지침서 12 B5 조사 뒤 재판정. ui는 그때까지 화면 축소를 정하지 않는다 |
@@ -522,3 +522,13 @@ PRIVACY `cycleBoundary`·`yearlyReset`은 이제 trading-core 조회 SQL(윈도 
 T9 가드(`ListEnvelopeContractTest`): 공개 API 핸들러가 배열·Collection을 그대로 반환하면 빌드 실패. 제외는 내부 API·`Map`·단일 객체 응답. ui 영향 없음.
 
 keyset 인덱스: 추가하지 않았다(운영 users 2·accounts 10·orders 3,150·audit 38·error 572·privacy 388 — `docs/agents/decisions.md` "목록 keyset 인덱스").
+
+## R. 13 U1 — AT `status` 클레임·상태 변경 시 옛 AT 거절 (2026-12-05, kista-ui S9 묶음 4 요청)
+
+B절 U1 실행. **미배포**(커밋만 됨. 배포되면 이 줄을 고친다). PENDING 차단(`role` 클레임 제거·허용 경로 9개, E절·H절)은 이번에도 하지 않았다.
+
+- AT 클레임: `status`(`UserStatus` 이름 — `PENDING`·`ACTIVE`·`REJECTED` 등, 메타 `userStatuses`와 같은 값)를 더했다. `role`은 그대로다. 가산적이라 ui는 배포 뒤 아무 때나 읽기 시작하면 된다.
+- 승인·반려·재신청·관리자 시드 승격 때 상태 변경 시각을 기록하고, 그 시각보다 먼저 발급된 AT를 401 `TOKEN_STALE_ROLE`로 거절한다(역할 변경과 같은 장치, Redis 키 불변). 코드 이름 불변, 메시지만 "계정 상태 또는 권한이 변경되었습니다. 다시 로그인해 주세요."로 바뀌었다. ui는 지금처럼 401 → refresh → 재시도면 된다.
+- **반려 동작 변경**: 전에는 반려 즉시 userId 블랙리스트(15분)와 RT 전부 삭제라, 반려 직후 15분 동안은 재로그인해도 새 AT까지 `TOKEN_BLACKLISTED`로 막혀 `/rejected`·`/api/auth/me`를 못 썼다(147행 "미확인"의 답: 막혀 있었다). 이제 RT를 지우지 않고 블랙리스트도 걸지 않는다. 반려된 사용자의 옛 AT는 `TOKEN_STALE_ROLE` → refresh가 `status=REJECTED` AT를 내준다 → `GET /api/auth/me`·`POST /api/auth/approval-requests`를 쓸 수 있다(`RootSecurityPolicyTest.rejectedUser_freshAtReachesMeAndReapply`). ui는 반려 때 로그아웃(`token_blacklisted`)이 아니라 `/rejected`로 가게 된다.
+- 관리자 스케줄러 `{accepted, reasonCode}`(S9 묶음 3, 위 D6)는 지침서 06(판정표) 뒤로 보류했다(사용자 결정 2026-12-05).
+

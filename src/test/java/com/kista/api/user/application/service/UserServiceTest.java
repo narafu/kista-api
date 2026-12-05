@@ -23,7 +23,6 @@ import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.dao.DataIntegrityViolationException;
 
-import java.time.Duration;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.NoSuchElementException;
@@ -60,7 +59,7 @@ class UserServiceTest {
     @BeforeEach
     void setUpRuntimeSettings() {
         userService = new UserService(userPort, userCascadeDeleter, eventPublisher, bootstrapProps,
-                kakaoOAuthPort, blacklistPort, refreshTokenPort, approvalPolicyPort, userServiceProvider,
+                kakaoOAuthPort, blacklistPort, approvalPolicyPort, userServiceProvider,
                 adminSeedPromoter, FixedClockTestConfig.FIXED);
         lenient().when(approvalPolicyPort.approvalRequiredForUpdate()).thenReturn(true);
         lenient().when(userServiceProvider.getObject()).thenReturn(userService);
@@ -168,6 +167,7 @@ class UserServiceTest {
         verify(userPort).save(argThat(u ->
                 u.status() == UserStatus.PENDING && u.lastReappliedAt() != null));
         verify(eventPublisher).publishEvent(any(UserReappliedEvent.class));
+        verify(blacklistPort).markClaimsChanged(userId, TokenConstants.AT_TTL);
         verify(eventPublisher, never()).publishEvent(any(UserApprovedEvent.class));
         verify(notificationPort, never()).notifyNewUser(any());
     }
@@ -332,6 +332,7 @@ class UserServiceTest {
 
         verify(userPort).save(argThat(u -> u.status() == UserStatus.ACTIVE));
         verify(eventPublisher).publishEvent(any(UserApprovedEvent.class));
+        verify(blacklistPort).markClaimsChanged(userId, TokenConstants.AT_TTL);
         verify(notificationPort, never()).notifyApproved(any());
     }
 
@@ -375,16 +376,17 @@ class UserServiceTest {
     }
 
     @Test
-    @DisplayName("거절 시 블랙리스트 즉시 등재 (AT 만료까지 15분 차단)")
-    void reject_blacklistsUser() {
+    @DisplayName("거절 시 상태 변경 시각만 기록하고 블랙리스트·RT 삭제는 하지 않는다")
+    void reject_marksClaimsChanged_withoutBlacklistOrRtDelete() {
         UUID userId = UUID.randomUUID();
         when(userPort.findByIdOrThrow(userId)).thenReturn(pendingUser(userId));
         when(userPort.save(any())).thenAnswer(inv -> inv.getArgument(0));
 
         userService.reject(userId, null);
 
-        verify(blacklistPort).add(eq(userId), eq(Duration.ofMinutes(15)));
-        verify(refreshTokenPort).deleteAllByUserId(userId);
+        verify(blacklistPort).markClaimsChanged(userId, TokenConstants.AT_TTL);
+        verify(blacklistPort, never()).add(any(), any());
+        verify(refreshTokenPort, never()).deleteAllByUserId(any());
     }
 
     @Test
@@ -397,7 +399,7 @@ class UserServiceTest {
         userService.changeRole(userId, UserRole.ADMIN);
 
         verify(userPort).save(argThat(u -> u.role() == UserRole.ADMIN));
-        verify(blacklistPort).markRoleChanged(eq(userId), any(Instant.class), eq(TokenConstants.AT_TTL));
+        verify(blacklistPort).markClaimsChanged(userId, TokenConstants.AT_TTL);
     }
 
     @Test

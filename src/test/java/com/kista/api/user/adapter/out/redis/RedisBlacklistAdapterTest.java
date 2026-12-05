@@ -1,12 +1,15 @@
 package com.kista.api.user.adapter.out.redis;
 
+import com.kista.shared.support.FixedClockTestConfig;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
-import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.data.redis.core.ValueOperations;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 import java.time.Duration;
 import java.util.UUID;
@@ -14,13 +17,48 @@ import java.util.UUID;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 
 @ExtendWith(MockitoExtension.class)
 class RedisBlacklistAdapterTest {
 
     @Mock StringRedisTemplate redisTemplate;
     @Mock ValueOperations<String, String> valueOps;
-    @InjectMocks RedisBlacklistAdapter adapter;
+    RedisBlacklistAdapter adapter;
+
+    @BeforeEach
+    void setUp() {
+        adapter = new RedisBlacklistAdapter(redisTemplate, FixedClockTestConfig.FIXED);
+    }
+
+    @Test
+    void markClaimsChanged_동기화_비활성이면_즉시_기록() {
+        UUID userId = UUID.randomUUID();
+        given(redisTemplate.opsForValue()).willReturn(valueOps);
+
+        adapter.markClaimsChanged(userId, Duration.ofDays(1));
+
+        verify(valueOps).set("blacklist:rolechange:" + userId,
+                String.valueOf(FixedClockTestConfig.FIXED.instant().getEpochSecond()), Duration.ofDays(1));
+    }
+
+    @Test
+    void markClaimsChanged_동기화_활성이면_afterCommit에서만_기록() {
+        UUID userId = UUID.randomUUID();
+        TransactionSynchronizationManager.initSynchronization();
+        try {
+            adapter.markClaimsChanged(userId, Duration.ofDays(1));
+            verifyNoInteractions(redisTemplate); // 커밋 전에는 기록 없음
+
+            given(redisTemplate.opsForValue()).willReturn(valueOps);
+            TransactionSynchronizationManager.getSynchronizations().forEach(TransactionSynchronization::afterCommit);
+
+            verify(valueOps).set("blacklist:rolechange:" + userId,
+                    String.valueOf(FixedClockTestConfig.FIXED.instant().getEpochSecond()), Duration.ofDays(1));
+        } finally {
+            TransactionSynchronizationManager.clearSynchronization();
+        }
+    }
 
     @Test
     void add_setsKeyWithTtl() {

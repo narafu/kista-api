@@ -105,7 +105,7 @@ class RootSecurityPolicyTest {
         when(tokenBlacklistPort.isJtiBlacklisted("jti-blk")).thenReturn(true);
         when(tokenBlacklistPort.isJtiBlacklisted("jti-stale")).thenReturn(false);
         when(tokenBlacklistPort.isBlacklisted(any())).thenReturn(false);
-        when(tokenBlacklistPort.roleChangedAt(USER_ID)).thenReturn(now);
+        when(tokenBlacklistPort.claimsChangedAt(USER_ID)).thenReturn(now);
     }
 
     @Test
@@ -162,6 +162,23 @@ class RootSecurityPolicyTest {
         mockMvc.perform(post("/api/auth/logout").header("Authorization", EXPIRED)).andExpect(status().isUnauthorized());
         mockMvc.perform(post("/api/auth/logout").header("Authorization", BLACKLISTED))
                 .andExpect(status().isUnauthorized()).andExpect(jsonPath("$.error").value("TOKEN_BLACKLISTED"));
+    }
+
+    @Test
+    void rejectedUser_freshAtReachesMeAndReapply() throws Exception {
+        Instant now = Instant.now();
+        // 반려로 상태가 바뀐 뒤(claimsChangedAt=now) 발급한 REJECTED AT는 통과, 이전 AT는 TOKEN_STALE_ROLE
+        when(jwtDecoder.decode("fresh")).thenReturn(Jwt.withTokenValue("fresh").header("alg", "ES256").subject(USER_ID.toString())
+                .jti("jti-fresh").claim("status", "REJECTED").issuedAt(now).build());
+        when(jwtDecoder.decode("old")).thenReturn(jwt("old", "jti-old", now.minusSeconds(60)));
+        when(tokenBlacklistPort.isJtiBlacklisted(any())).thenReturn(false);
+        when(tokenBlacklistPort.isBlacklisted(any())).thenReturn(false);
+        when(tokenBlacklistPort.claimsChangedAt(USER_ID)).thenReturn(now);
+
+        mockMvc.perform(get("/api/auth/me").header("Authorization", "Bearer fresh")).andExpect(status().isOk());
+        mockMvc.perform(post("/api/auth/approval-requests").header("Authorization", "Bearer fresh")).andExpect(status().isOk());
+        mockMvc.perform(get("/api/auth/me").header("Authorization", "Bearer old"))
+                .andExpect(status().isUnauthorized()).andExpect(jsonPath("$.error").value("TOKEN_STALE_ROLE"));
     }
 
     @Test

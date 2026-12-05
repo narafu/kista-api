@@ -89,7 +89,7 @@ class DevAuthControllerTest {
     void devToken_returns_token() throws Exception {
         when(userService.register(any(), any(), any(), any())).thenReturn(MOCK_USER);
         doNothing().when(userService).approve(any());
-        when(jwtIssuerService.issue(any(), any())).thenReturn("tok");
+        when(jwtIssuerService.issue(any(), any(), any())).thenReturn("tok");
 
         mockMvc.perform(post("/api/auth/dev-token")
                         .with(csrf()))
@@ -103,7 +103,7 @@ class DevAuthControllerTest {
     void devToken_신규_유저는_approve로_활성화한다() throws Exception {
         when(userService.register(any(), any(), any(), any()))
                 .thenReturn(DomainFixtures.userWithStatus(DEV_USER_ID, UserStatus.PENDING, UserRole.USER));
-        when(jwtIssuerService.issue(any(), any())).thenReturn("tok");
+        when(jwtIssuerService.issue(any(), any(), any())).thenReturn("tok");
 
         mockMvc.perform(post("/api/auth/dev-token")
                         .with(csrf()))
@@ -115,7 +115,7 @@ class DevAuthControllerTest {
     void devE2eToken은_dev_유저와_다른_고정_E2E_유저로_토큰을_발급한다() throws Exception {
         when(userService.register(any(), any(), any(), any()))
                 .thenReturn(DomainFixtures.userWithStatus(DEV_E2E_ID, UserStatus.PENDING, UserRole.USER));
-        when(jwtIssuerService.issue(any(), any())).thenReturn("e2e-tok");
+        when(jwtIssuerService.issue(any(), any(), any())).thenReturn("e2e-tok");
 
         mockMvc.perform(post("/api/auth/dev-e2e-token")
                         .with(csrf()))
@@ -125,13 +125,13 @@ class DevAuthControllerTest {
         verify(userService).approve(DEV_E2E_ID);
         // dev 유저(...0001)가 아니라 E2E 유저로 RT·AT를 발급해야 한다
         verify(tokenService).issueRefreshToken(eq(DEV_E2E_ID), any());
-        verify(jwtIssuerService).issue(DEV_E2E_ID, UserRole.USER);
+        verify(jwtIssuerService).issue(DEV_E2E_ID, UserRole.USER, UserStatus.ACTIVE);
     }
 
     @Test
     void devAdminToken_returns_token() throws Exception {
         when(userPort.findById(any())).thenReturn(Optional.of(MOCK_ADMIN_USER));
-        when(jwtIssuerService.issue(any(), any())).thenReturn("admin-tok");
+        when(jwtIssuerService.issue(any(), any(), any())).thenReturn("admin-tok");
 
         mockMvc.perform(post("/api/auth/dev-admin-token")
                         .with(csrf()))

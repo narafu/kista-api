@@ -152,7 +152,7 @@ public class TokenService {
     // 새 AT 발급용 결과 조립
     private TokenRefreshResult refreshResult(UUID userId, String newRawToken) {
         User user = userPort.findByIdOrThrow(userId);
-        return new TokenRefreshResult(user.id(), user.role(), newRawToken);
+        return new TokenRefreshResult(user.id(), user.role(), user.status(), newRawToken);
     }
 
     // 재사용 공격 의심 — 해당 사용자 전체 세션 폐기 후 거부 예외 반환 (throw 용)

@@ -3,7 +3,7 @@
 Spring Modulith 모듈(CLOSED) — 가입·승인·프로필·설정 + JWT/RefreshToken/블랙리스트/카카오 OAuth. "domain"(domain.model+domain.auth 병합)·"port"·"event" NamedInterface + `UserService`(타입 단위 "api"), 나머지 service·adapter·config internal.
 
 - `NotificationChannel`은 `com.kista.shared.kernel` 소유(tradingcore가 참조해 user로 옮길 수 없다, R4 재판정). `UserRole`·`UserStatus`는 `api.user.domain.model` 소유. `User.DEFAULT_CHANNEL = NotificationChannel.NONE`을 서비스·컨트롤러에서 하드코딩하지 않는다.
-- `UserService.changeRole`은 역할 저장과 `BlacklistPort.markRoleChanged`(기존 AT 무효화)를 user가 캡슐화한다. 자기 강등·마지막 ADMIN 검증과 감사 로그는 admin `AdminService` 몫이다.
+- `UserService.changeRole`은 역할 저장과 `BlacklistPort.markClaimsChanged`(기존 AT 무효화)를 user가 캡슐화한다. 승인·반려·재신청·시드 승격(`AdminSeedPromoter`)도 같은 장치로 옛 AT를 무효화한다(AT에 `status` 클레임, 반려는 블랙리스트·RT 삭제 없이 refresh로 REJECTED AT 수령). 자기 강등·마지막 ADMIN 검증과 감사 로그는 admin `AdminService` 몫이다.
 - `ApprovalPolicyPort`(가입 승인 필요 여부 FOR UPDATE 락 조회)는 user가 정의하고 admin이 구현하는 포트 역전이다. `ApprovalRequirementDisabledEvent`는 admin이 발행하고 user `ApprovalRequirementDisabledListener`(AFTER_COMMIT, REQUIRES_NEW)가 PENDING 사용자를 `UserService.approve`로 전원 승인한다 — admin이 순수 downstream sink라 이벤트 소유를 user에 둔다.
 - `UserPort.findIdsByStatus`는 전 사용자 순회용이다(finance `UserModuleFinanceMemberAdapter`가 `FinanceMemberPort.activeMemberIds()`로 위임).
 - `UserCascadeDeleter`(`deleteMe`/`AdminService.deleteUser` 공통)는 cascade를 전부 `UserDeletedEvent`로 처리한다(직접 포트 호출 0 — user↔trading·finance·account 순환 제거, EPR 재시도 보장). trading-core 쪽 cascade는 AFTER_COMMIT 비동기 리스너라 탈퇴 HTTP 응답 시점엔 계좌 소프트 삭제가 미완료일 수 있다(최종적 일관성).

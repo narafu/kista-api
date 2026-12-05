@@ -47,22 +47,22 @@ public class JwtAuthFilter extends OncePerRequestFilter {
             Jwt jwt = jwtDecoder.decode(token);
             UUID userId = UUID.fromString(jwt.getSubject()); // sub 클레임 = 사용자 UUID
 
-            // jti 블랙리스트 체크 (로그아웃된 AT) → userId 블랙리스트 체크 (탈퇴/거절)
+            // jti 블랙리스트 체크 (로그아웃된 AT) → userId 블랙리스트 체크 (탈퇴)
             String jti = jwt.getId();
             if ((jti != null && tokenBlacklistPort.isJtiBlacklisted(jti)) || tokenBlacklistPort.isBlacklisted(userId)) {
-                log.debug("블랙리스트 차단: userId={}, jti={}", userId, jti);
+                log.debug("[userId={}] 블랙리스트 차단: jti={}", userId, jti);
                 return anonymousFallback(request) || reject(response,
                         "{\"error\":\"TOKEN_BLACKLISTED\",\"message\":\"로그아웃된 토큰입니다. 다시 로그인해 주세요.\"}");
             }
 
-            // role 변경 이전 발급 AT 차단 — 강등/승격 즉시 반영 (UI refresh가 DB role로 새 AT 발급)
+            // 클레임(role·status) 변경 이전 발급 AT 차단 — 강등/승격/승인/반려 즉시 반영 (UI refresh가 DB 값으로 새 AT 발급)
             // iat 없는 구버전 AT는 발급 시점 확인 불가 → 보수적으로 차단
-            java.time.Instant roleChangedAt = tokenBlacklistPort.roleChangedAt(userId);
-            if (roleChangedAt != null
-                    && (jwt.getIssuedAt() == null || jwt.getIssuedAt().isBefore(roleChangedAt))) {
-                log.debug("stale role AT 차단: userId={}, iat={}, roleChangedAt={}", userId, jwt.getIssuedAt(), roleChangedAt);
+            java.time.Instant claimsChangedAt = tokenBlacklistPort.claimsChangedAt(userId);
+            if (claimsChangedAt != null
+                    && (jwt.getIssuedAt() == null || jwt.getIssuedAt().isBefore(claimsChangedAt))) {
+                log.debug("[userId={}] stale claims AT 차단: iat={}, claimsChangedAt={}", userId, jwt.getIssuedAt(), claimsChangedAt);
                 return anonymousFallback(request) || reject(response,
-                        "{\"error\":\"TOKEN_STALE_ROLE\",\"message\":\"권한이 변경되었습니다. 다시 로그인해 주세요.\"}");
+                        "{\"error\":\"TOKEN_STALE_ROLE\",\"message\":\"계정 상태 또는 권한이 변경되었습니다. 다시 로그인해 주세요.\"}");
             }
 
             // role claim → ROLE_* authority 변환 (claim 없으면 빈 authorities)

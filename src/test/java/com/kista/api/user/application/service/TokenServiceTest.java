@@ -85,6 +85,7 @@ class TokenServiceTest {
         assertThat(captor.getValue().tokenHash()).isEqualTo(TokenService.sha256Hex(successor));
         assertThat(result.newRawRefreshToken()).isEqualTo(successor);
         assertThat(result.userId()).isEqualTo(USER_ID);
+        assertThat(result.userStatus()).isEqualTo(mockUser().status()); // AT status 클레임 원천
     }
 
     // 응답 유실 후 재시도: T 회전됨, 후계 미회전 존재 → 같은 후계 반환, 저장·폐기 없음
