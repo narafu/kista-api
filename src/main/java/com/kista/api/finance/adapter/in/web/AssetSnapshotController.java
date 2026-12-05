@@ -33,6 +33,7 @@ import java.net.URI;
 import java.time.YearMonth;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Locale;
 import java.util.UUID;
 
 @Tag(name = "재무")
@@ -65,7 +66,7 @@ public class AssetSnapshotController {
                 .toList());
     }
 
-    @Operation(summary = "자산 기록 CSV 내보내기", description = "목록과 같은 필터(month 필수·categoryId·assetClass·market·userId)·순서의 한 달치를 text/csv(UTF-8 BOM)로 내려줍니다. "
+    @Operation(summary = "자산 기록 CSV 내보내기", description = "목록과 같은 필터(month 필수·categoryId·assetClass·market·userId)·순서의 한 달치를 memo(선택, 앞뒤 공백 제거 후 대소문자 무시 부분 일치 — 메모 없는 행 제외, 빈 값은 필터 없음)로 거른 뒤 text/csv(UTF-8 BOM)로 내려줍니다. "
             + "열: 기준일, 카테고리, 계좌, 금융기관, 소유자, 자산군, 시장, 전략, 메모, 금액(원 정수, 금액 숨김과 무관한 원값), 공유(개인·그룹).")
     @ApiResponses({
             @ApiResponse(responseCode = "200", description = "내보내기 성공"),
@@ -78,8 +79,12 @@ public class AssetSnapshotController {
             @RequestParam(required = false) UUID categoryId,
             @RequestParam(required = false) AssetClass assetClass,
             @RequestParam(required = false) Market market,
-            @RequestParam(name = "userId", required = false) UUID filterUserId) {
+            @RequestParam(name = "userId", required = false) UUID filterUserId,
+            @RequestParam(required = false) String memo) {
+        // ui 목록의 메모 검색과 같은 규칙 — 목록 GET은 월 전량이라 ui가 거르고, 파일은 화면과 같은 행만 담는다
+        String query = memo == null ? "" : memo.replaceAll("^[\\s\\p{Zs}\\uFEFF]+|[\\s\\p{Zs}\\uFEFF]+$", "").toLowerCase(Locale.ROOT); // JS trim()처럼 NBSP·BOM까지 자른다
         List<List<?>> rows = assetSnapshotService.list(userId, month, categoryId, assetClass, market, filterUserId).stream()
+                .filter(a -> query.isEmpty() || (a.memo() != null && a.memo().toLowerCase(Locale.ROOT).contains(query)))
                 .map(this::enrich)
                 .<List<?>>map(a -> Arrays.asList(a.entryDate(), a.categoryName(), a.accountName(), a.accountInstitution(),
                         a.accountOwner(), a.assetClass().getLabel(), a.market().getLabel(), a.strategy(), a.memo(), a.amount(),

@@ -144,7 +144,7 @@ api 답(2026-11-13, fable-api — 코드 확인 기준, 실행 전):
 
 | # | 답 | 근거·조건 | 실행 위치 |
 |---|---|---|---|
-| U1 | **수용.** AT에 `status` 클레임을 더한다. `role`은 이미 있다(`JwtIssuerService.java:41`). 상태가 바뀌면(승인·반려·재신청) 역할 변경과 같은 장치(`BlacklistPort.markRoleChanged` → `JwtAuthFilter.java:58-66`의 `iat` 비교)로 옛 AT를 거절한다. 거절 코드는 `TOKEN_STALE_ROLE`을 그대로 쓴다(ui가 이미 이 코드로 갱신한다. 코드를 하나 더 만들지 않는다) | 지금 장치는 역할 변경(`UserService.java:198`)에만 걸려 있다. 반려는 userId 블랙리스트(`TOKEN_BLACKLISTED`)로 막힌다 — 반려된 사용자가 `/rejected` 화면·재신청을 쓸 수 있는지는 실행 태스크에서 먼저 확인한다(미확인). ui는 클레임을 화면 분기에만 쓰고 권한 강제는 서버가 한다. 클레임 추가는 가산적이라 api가 먼저 배포하고 ui가 캐시 쿠키를 그 뒤에 지운다 | 지침서 13 U1(보안 절 처방에 반영함). **→ 반영됨 — R절(2026-12-05, 미배포)**. **ui 반영 완료(kista-ui 브랜치 `s9-at-status-claim` `97e12616`, 2026-12-06, 미배포 — api 배포 뒤 ui)** |
+| U1 | **수용.** AT에 `status` 클레임을 더한다. `role`은 이미 있다(`JwtIssuerService.java:41`). 상태가 바뀌면(승인·반려·재신청) 역할 변경과 같은 장치(`BlacklistPort.markRoleChanged` → `JwtAuthFilter.java:58-66`의 `iat` 비교)로 옛 AT를 거절한다. 거절 코드는 `TOKEN_STALE_ROLE`을 그대로 쓴다(ui가 이미 이 코드로 갱신한다. 코드를 하나 더 만들지 않는다) | 지금 장치는 역할 변경(`UserService.java:198`)에만 걸려 있다. 반려는 userId 블랙리스트(`TOKEN_BLACKLISTED`)로 막힌다 — 반려된 사용자가 `/rejected` 화면·재신청을 쓸 수 있는지는 실행 태스크에서 먼저 확인한다(미확인). ui는 클레임을 화면 분기에만 쓰고 권한 강제는 서버가 한다. 클레임 추가는 가산적이라 api가 먼저 배포하고 ui가 캐시 쿠키를 그 뒤에 지운다 | 지침서 13 U1(보안 절 처방에 반영함). **→ 반영됨 — R절(2026-12-05 배포 완료)**. **ui 반영 완료(kista-ui 브랜치 `s9-at-status-claim` `97e12616`, 2026-12-06, 미배포 — api 배포 뒤 ui)** |
 | U2 | **삭제 가능.** ui가 구독을 지운 배포 뒤에 api가 `StatusStreamController`와 사용자 상태용 emitter 등록을 지운다 | 승인 1건(2026-06-17), `approvalRequired=false`. 프로세스 로컬 상태가 하나 준다(`findings/09`). `SseEmitterRegistry`를 다른 SSE가 함께 쓰는지는 삭제 태스크에서 확인한다(미확인). 지침서 13의 "SSE 컨트롤러 2개 유지" 판정은 이 답으로 1개 유지로 바뀐다 | 지침서 13 U1 뒤. 순서: ui 먼저 ui 구독 제거 커밋됨(ui `18b9a1b1`, 2026-11-30, 미배포 — ui 배포 뒤 api가 지운다) |
 | U3 | **구분한다.** 규약: `allowedActions ∪ blockedActions` = 그 전략 종류가 지원하는 동작 전체. 둘 다에 없으면 미지원(버튼 없음). `blockedActions`의 항목은 "지원하지만 지금은 불가"이고 `reasonCode`가 반드시 있다 | 판정은 도메인에 두고 "종류별 지원 동작 집합 = allowed ∪ blocked" 단위 테스트로 고정한다 | 지침서 10의 2-4절·T6(반영함) |
 | U4 | **서버 산출은 불가.** 기준표는 KISTA가 계산하는 값이 아니라 FIDA가 외부 매매표를 수집해 `POST /api/internal/fida-orders`로 넣는 원천 데이터다. KISTA에 산출 공식이 없다 | 관리자가 손으로 넣는 것이 주 경로가 아니다. 수동 등록·수정(`AdminPrivacyTradeController.java:52-102`, 5개)은 FIDA 수신 실패 대응용이고 90일 수정 11건이다(지침서 12 B5). 화면을 줄일 근거는 B5(수동 수정 원인 제거) 결과다. 그 전에는 조회 + 건별 수정이 남아야 한다 | 지침서 12 B5 조사 뒤 재판정. ui는 그때까지 화면 축소를 정하지 않는다 |
@@ -157,11 +157,11 @@ ui 결정에서 온 요청(fable-ui 전달 2026-11-13: 사용자가 ui 지침서
 | ui 결정 | api에 필요한 것 | 넣을 곳 |
 |---|---|---|
 | D2 `/admin/pending` 병합 | 관리자 사용자 목록의 `status` 필터 파라미터 | 지침서 10 T4 관리자 묶음 |
-| D8 "보관" 전략 | 메타의 전략 상태 라벨을 동작에 맞게 바꾼다. 보관 해제 엔드포인트는 만들지 않는다. ui 기본 문구는 "종료됨(기록 보관)"이고 api가 라벨을 정하면 그것을 따른다 **→ 완료(2026-12-05, `38276032d`, 미push).** 확정 라벨(사용자 결정): `strategyStatuses` `ARCHIVED`="종료됨(기록 보관)", `strategyActions` `ARCHIVE`="종료", `strategyActionBlockReasons` `ARCHIVED`="종료된 전략". enum 코드·`PATCH /{id}/archive`·`ErrorCode`는 불변. 사용자 노출 `detail`도 "보관"→"종료"(예: "종료된 전략은 변경할 수 없습니다.", "보유 수량을 모두 매도한 뒤 종료할 수 있습니다.") — ui가 문구를 단언하면 갱신 | 지침서 10 T5(메타) |
-| D9 VR 투자금 경로 통일 | VR 투자금 추가·인출을 재설정 요청에서 분리(다른 종류와 같은 엔드포인트) **→ expand 완료(2026-12-05, `38276032d`, 미push).** ① `POST /api/trading-cycles/{id}/capital-injection`이 VR도 받는다(요청 불변 `{depositAmount?, shares?, sharePrice?}`, 주식은 수량·단가 함께). ② `POST .../capital-withdrawal`은 `{amount?, shares?}` — `amount` 선택으로 완화, `shares`(양의 정수)는 VR 전용. 둘 다 없으면 400 `fieldErrors[{field:"amount","인출 금액은 필수입니다."}]`, 비VR에 `shares`면 400 field `shares`. ③ VR은 기존 vr-config 투자금과 같은 원장 동작이다: 미체결 주문 취소 + 새 버전 + 강제 롤오버(시작 전이면 첫 사이클 제자리 갱신), 마감 리포트 창 거절 없음. 응답은 `TradingCycleResponse`(시작 후면 새 사이클 기준). VR 거절 fieldErrors의 field는 요청 필드 이름(`shares`·`sharePrice`·`depositAmount`·`amount`). ④ VR `allowedActions`/`blockedActions`에 `INJECT_CAPITAL`·`WITHDRAW_CAPITAL`이 실린다. VR 인출 `NO_WITHDRAWABLE_BALANCE`는 장부 예수금≤0 **이고** 보유 0일 때만(주식 인출 가능). `RESET_VR`은 설정 재설정 전용으로 남는다. ⑤ 투자금+설정을 한 번에 바꾸던 조합은 두 요청(롤오버 두 번)이 된다. **contract 일정**: `PUT .../vr-config`·`vr-config-validations`의 `injectShares`·`injectSharePrice`·`injectDeposit`·`withdrawShares`·`withdrawDeposit`는 이번 배포에서 OpenAPI deprecated(동작 유지). ui S9가 새 경로로 전환·배포된 것을 확인한 뒤 다음 api 배포에서 5필드를 제거한다(지금 지우면 모르는 필드가 조용히 무시돼 옛 ui의 투자금이 400 없이 사라진다). **배포 순서**: api 먼저, ui 뒤 | 지침서 03(전략 축) 실행 때 |
+| D8 "보관" 전략 | 메타의 전략 상태 라벨을 동작에 맞게 바꾼다. 보관 해제 엔드포인트는 만들지 않는다. ui 기본 문구는 "종료됨(기록 보관)"이고 api가 라벨을 정하면 그것을 따른다 **→ 완료(2026-12-05, `38276032d`, 2026-12-05 배포 완료).** 확정 라벨(사용자 결정): `strategyStatuses` `ARCHIVED`="종료됨(기록 보관)", `strategyActions` `ARCHIVE`="종료", `strategyActionBlockReasons` `ARCHIVED`="종료된 전략". enum 코드·`PATCH /{id}/archive`·`ErrorCode`는 불변. 사용자 노출 `detail`도 "보관"→"종료"(예: "종료된 전략은 변경할 수 없습니다.", "보유 수량을 모두 매도한 뒤 종료할 수 있습니다.") — ui가 문구를 단언하면 갱신 | 지침서 10 T5(메타) |
+| D9 VR 투자금 경로 통일 | VR 투자금 추가·인출을 재설정 요청에서 분리(다른 종류와 같은 엔드포인트) **→ expand 완료(2026-12-05, `38276032d`, 2026-12-05 배포 완료).** ① `POST /api/trading-cycles/{id}/capital-injection`이 VR도 받는다(요청 불변 `{depositAmount?, shares?, sharePrice?}`, 주식은 수량·단가 함께). ② `POST .../capital-withdrawal`은 `{amount?, shares?}` — `amount` 선택으로 완화, `shares`(양의 정수)는 VR 전용. 둘 다 없으면 400 `fieldErrors[{field:"amount","인출 금액은 필수입니다."}]`, 비VR에 `shares`면 400 field `shares`. ③ VR은 기존 vr-config 투자금과 같은 원장 동작이다: 미체결 주문 취소 + 새 버전 + 강제 롤오버(시작 전이면 첫 사이클 제자리 갱신), 마감 리포트 창 거절 없음. 응답은 `TradingCycleResponse`(시작 후면 새 사이클 기준). VR 거절 fieldErrors의 field는 요청 필드 이름(`shares`·`sharePrice`·`depositAmount`·`amount`). ④ VR `allowedActions`/`blockedActions`에 `INJECT_CAPITAL`·`WITHDRAW_CAPITAL`이 실린다. VR 인출 `NO_WITHDRAWABLE_BALANCE`는 장부 예수금≤0 **이고** 보유 0일 때만(주식 인출 가능). `RESET_VR`은 설정 재설정 전용으로 남는다. ⑤ 투자금+설정을 한 번에 바꾸던 조합은 두 요청(롤오버 두 번)이 된다. **contract 일정**: `PUT .../vr-config`·`vr-config-validations`의 `injectShares`·`injectSharePrice`·`injectDeposit`·`withdrawShares`·`withdrawDeposit`는 이번 배포에서 OpenAPI deprecated(동작 유지). ui S9가 새 경로로 전환·배포된 것을 확인한 뒤 다음 api 배포에서 5필드를 제거한다(지금 지우면 모르는 필드가 조용히 무시돼 옛 ui의 투자금이 400 없이 사라진다). **배포 순서**: api 먼저, ui 뒤 | 지침서 03(전략 축) 실행 때 |
 | D10 DCA 다음 실행일(사용자 결정 2026-11-13: 다음 실행일만 보인다. 예정 금액·건너뛸 조건 미리보기는 만들지 않는다 — api 12 D4와 같다) | **api 변경 없음.** 규칙별 다음 실행일은 이미 응답에 있다: `DcaRuleResponse.nextExecution{usSessionDate, kstTradeDate}`(`DcaRuleResponse.java:28,33`, `DcaResponse.rules[]`, 보정 반영, 예정이 없으면 null). 화면에는 `kstTradeDate`를 쓴다 | 없음 |
-| D13 내보내기 | 가계부 거래·자산 기록의 `text/csv` 응답(목록과 같은 필터 파라미터) | 지침서 10 T4 가계부 묶음 뒤. **→ 반영됨(S절, 미배포)** |
-| D14 삭제 실행 취소 | 가계부 5종의 복구 엔드포인트(`POST …/{id}/restore`). 집계(T8)가 복구를 반영해야 한다 | 지침서 10 T8과 함께. **→ 반영됨(S절, 미배포) — 예산 제외 4종** |
+| D13 내보내기 | 가계부 거래·자산 기록의 `text/csv` 응답(목록과 같은 필터 파라미터) | 지침서 10 T4 가계부 묶음 뒤. **→ 반영됨(S절, 배포 완료 2026-12-05)** |
+| D14 삭제 실행 취소 | 가계부 5종의 복구 엔드포인트(`POST …/{id}/restore`). 집계(T8)가 복구를 반영해야 한다 | 지침서 10 T8과 함께. **→ 반영됨(S절, 배포 완료 2026-12-05) — 예산 제외 4종** |
 | E3·E4 (= U2·U1) | 위 "api 답" 표와 같다 | 지침서 13 U1 |
 | D6 스케줄러 수동 실행 화면(추가로 결정, 2026-11-13 2차) | 아래 "D6 확인 답"의 빈칸 둘: 감사 로그, 실행 여부를 알려 주는 응답 | 지침서 06(판정표가 생긴 뒤 — `runNow(step)`의 Decision을 응답으로 돌려준다) |
 
@@ -525,7 +525,7 @@ keyset 인덱스: 추가하지 않았다(운영 users 2·accounts 10·orders 3,1
 
 ## R. 13 U1 — AT `status` 클레임·상태 변경 시 옛 AT 거절 (2026-12-05, kista-ui S9 묶음 4 요청)
 
-B절 U1 실행. **미배포**(커밋만 됨. 배포되면 이 줄을 고친다). PENDING 차단(`role` 클레임 제거·허용 경로 9개, E절·H절)은 이번에도 하지 않았다.
+B절 U1 실행. **배포 완료**(2026-12-05 `489b0a988` 묶음, Server Deploy success). PENDING 차단(`role` 클레임 제거·허용 경로 9개, E절·H절)은 이번에도 하지 않았다.
 
 - AT 클레임: `status`(`UserStatus` 이름 — `PENDING`·`ACTIVE`·`REJECTED` 등, 메타 `userStatuses`와 같은 값)를 더했다. `role`은 그대로다. 가산적이라 ui는 배포 뒤 아무 때나 읽기 시작하면 된다.
 - 승인·반려·재신청·관리자 시드 승격 때 상태 변경 시각을 기록하고, 그 시각보다 먼저 발급된 AT를 401 `TOKEN_STALE_ROLE`로 거절한다(역할 변경과 같은 장치, Redis 키 불변). 코드 이름 불변, 메시지만 "계정 상태 또는 권한이 변경되었습니다. 다시 로그인해 주세요."로 바뀌었다. ui는 지금처럼 401 → refresh → 재시도면 된다.
@@ -535,7 +535,7 @@ B절 U1 실행. **미배포**(커밋만 됨. 배포되면 이 줄을 고친다).
 
 ## S. D13 CSV 내보내기·D14 삭제 실행 취소 (2026-12-05, kista-ui S9 묶음 2 — ui 10의 8·9)
 
-**미배포**(커밋만 됨. 배포되면 이 줄을 고친다). 모두 추가만이라 api를 먼저 내도 된다. 거래 목록에 `range`가 더해진 것도 가산적이다.
+**배포 완료**(2026-12-05 `489b0a988` 묶음, Server Deploy success). 모두 추가만이라 api를 먼저 내도 된다. 추가(2026-12-06, ui S9 요청): `GET /api/finance/asset-snapshots/export`가 선택 `memo`를 받는다 — 앞뒤 공백 제거 후 대소문자 무시 부분 일치, 메모 null 행 제외, 빈 값은 필터 없음(ui 목록 메모 검색과 같은 규칙). 목록 GET은 받지 않는다. 거래 목록에 `range`가 더해진 것도 가산적이다.
 
 **D14 복구 대상은 4종이다(사용자 결정 2026-12-05).** "가계부 5종"은 ui의 삭제 화면 5곳(거래·자산 기록·계좌·카테고리·예산)인데, 예산은 하드 삭제다(`FinanceBudgetEntity` — `finance_budgets_no_overlap` EXCLUDE 제약이 삭제 행까지 감안하면 재등록을 막아 일부러 하드 삭제). 예산은 복구가 없으니 **ui는 예산 삭제의 확인 다이얼로그를 남긴다.** 그룹 탈퇴·강퇴, 관리자 시스템 카테고리 삭제도 대상이 아니다.
 

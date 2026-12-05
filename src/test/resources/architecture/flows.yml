@@ -1200,6 +1200,7 @@ flows:
         title: CSV 내보내기
         desc: >-
           거래(GET /api/finance/transactions/export)와 자산 기록(GET /api/finance/asset-snapshots/export)을 목록과 같은 필터로 text/csv(UTF-8 BOM) 파일로 내려준다.
+          자산 기록은 ui 목록의 메모 검색과 같은 memo 필터(대소문자 무시 부분 일치, 메모 없는 행 제외)도 받는다.
           금액은 화면의 금액 숨김과 무관하게 원값이다.
         code: [FinanceTransactionController#export, AssetSnapshotController#export, FinanceTransactionService#export]
         cond: 목록의 내보내기 링크를 누를 때

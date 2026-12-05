@@ -410,4 +410,41 @@ class AssetSnapshotControllerTest {
         org.assertj.core.api.Assertions.assertThat(lines[0]).isEqualTo("\uFEFF기준일,카테고리,계좌,금융기관,소유자,자산군,시장,전략,메모,금액,공유");
         org.assertj.core.api.Assertions.assertThat(lines[1]).isEqualTo("2026-08-01,주식,,,,주식,해외,VR,,1000000,개인");
     }
+
+    @Test
+    void export_memoFiltersCaseInsensitivePartial_excludesNullMemo() throws Exception {
+        // 메모 없음·일치·불일치 3행 — 대문자·NBSP 섞인 검색어로 일치 1행만 남는지 본다
+        AssetSnapshot base = snapshot(null, null);
+        AssetSnapshot hit = new AssetSnapshot(UUID.randomUUID(), null, null, null, USER_ID, base.entryDate(),
+                AssetClass.EQUITY, Market.GLOBAL, "VR", "ISA 계좌 Rebalance", 1L, Instant.now());
+        AssetSnapshot miss = new AssetSnapshot(UUID.randomUUID(), null, null, null, USER_ID, base.entryDate(),
+                AssetClass.EQUITY, Market.GLOBAL, "VR", "연금", 2L, Instant.now());
+        when(assetSnapshotService.list(any(), any(), any(), any(), any(), any())).thenReturn(List.of(base, hit, miss));
+        when(financeCategoryPort.findByIdOrThrow(any())).thenReturn(new FinanceCategory(UUID.randomUUID(), null, null, null,
+                FinanceCategory.Type.ASSET, "주식", 0, Instant.now()));
+
+        String csv = mockMvc.perform(get("/api/finance/asset-snapshots/export").param("month", "2026-08")
+                        .param("memo", "\u00A0 REBAL ").with(authentication(userToken(USER_ID))))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString(java.nio.charset.StandardCharsets.UTF_8);
+
+        String[] lines = csv.split("\r\n");
+        org.assertj.core.api.Assertions.assertThat(lines).hasSize(2);
+        org.assertj.core.api.Assertions.assertThat(lines[1]).contains("ISA 계좌 Rebalance");
+    }
+
+    @Test
+    void export_blankMemo_noFilter() throws Exception {
+        // 공백뿐인 memo는 필터 없음 — 메모 없는 행도 남는다
+        when(assetSnapshotService.list(any(), any(), any(), any(), any(), any())).thenReturn(List.of(snapshot(null, null)));
+        when(financeCategoryPort.findByIdOrThrow(any())).thenReturn(new FinanceCategory(UUID.randomUUID(), null, null, null,
+                FinanceCategory.Type.ASSET, "주식", 0, Instant.now()));
+
+        String csv = mockMvc.perform(get("/api/finance/asset-snapshots/export").param("month", "2026-08")
+                        .param("memo", "  ").with(authentication(userToken(USER_ID))))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString(java.nio.charset.StandardCharsets.UTF_8);
+
+        org.assertj.core.api.Assertions.assertThat(csv.split("\r\n")).hasSize(2);
+    }
 }
