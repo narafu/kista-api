@@ -20,6 +20,7 @@ import com.kista.shared.platform.security.SecurityConfig;
 import com.kista.shared.platform.security.TokenBlacklistPort;
 import com.kista.shared.platform.telegram.TelegramConfig;
 import com.kista.shared.platform.telegram.TelegramProperties;
+import com.kista.shared.platform.web.ErrorCodeOpenApiCustomizer;
 import org.springframework.boot.autoconfigure.AutoConfiguration;
 import org.springframework.boot.autoconfigure.AutoConfigureOrder;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
@@ -46,6 +47,7 @@ import java.util.List;
         RedisPubSubConfig.class, TelegramConfig.class, MetricsConfig.class,
         AesCryptoService.class, AccountNoHasher.class, SchedulerJobRunner.class, SchedulerLockService.class,
         JpaAuditingConfig.class, KistaFlywayConfig.class, NullMarkedRecordModelConverter.class, PlatformJsonConfig.class,
+        ErrorCodeOpenApiCustomizer.class,
 })
 public class PlatformAutoConfiguration {
 

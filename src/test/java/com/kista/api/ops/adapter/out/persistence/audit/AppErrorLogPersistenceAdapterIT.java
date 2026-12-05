@@ -72,8 +72,8 @@ class AppErrorLogPersistenceAdapterIT extends DataJpaTestBase {
         Instant to = Instant.now().plusSeconds(1);
         List<AppErrorLog> result = adapter.findPage(new KstDateRange(from, to), null, 50);
 
-        assertThat(result).isNotEmpty();
-        AppErrorLog saved = result.getFirst();
+        // 다른 IT가 같은 시간 창에 남긴 행이 섞일 수 있어 자기 행(메시지)만 고른다
+        AppErrorLog saved = result.stream().filter(log -> "cannot read property".equals(log.message())).findFirst().orElseThrow();
         assertThat(saved.errorType()).isEqualTo("TypeError");
         assertThat(saved.message()).isEqualTo("cannot read property");
         assertThat(saved.context()).containsEntry("pathname", "/login").containsEntry("caller", "TradingService");
@@ -82,15 +82,19 @@ class AppErrorLogPersistenceAdapterIT extends DataJpaTestBase {
     @Test
     @DisplayName("resolve() 뒤 목록에서 빠지고 resolved_at이 채워진다")
     void resolve_excludesFromFindRecent() {
-        adapter.save("TypeError", "m", "s", java.util.Map.of());
+        // 다른 IT가 실시간 시계로 같은 시간 창에 오류 로그를 남길 수 있어 고유 메시지로 자기 행만 고른다
+        String marker = "resolve-" + UUID.randomUUID();
+        adapter.save("TypeError", marker, "s", java.util.Map.of());
         Instant from = Instant.now().minusSeconds(60);
         Instant to = Instant.now().plusSeconds(1);
-        AppErrorLog saved = adapter.findPage(new KstDateRange(from, to), null, 50).getFirst();
+        AppErrorLog saved = adapter.findPage(new KstDateRange(from, to), null, 50).stream()
+                .filter(log -> marker.equals(log.message())).findFirst().orElseThrow();
 
         inNewTx(() -> adapter.resolve(saved.id()));
         entityManager.clear();
 
-        assertThat(adapter.findPage(new KstDateRange(from, to), null, 50)).isEmpty();
+        assertThat(adapter.findPage(new KstDateRange(from, to), null, 50))
+                .extracting(AppErrorLog::id).doesNotContain(saved.id());
         assertThat(jdbcTemplate.queryForObject(
                 "SELECT count(*) FROM public.app_error_logs WHERE id = ? AND resolved_at IS NOT NULL",
                 Integer.class, saved.id())).isEqualTo(1);

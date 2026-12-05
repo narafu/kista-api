@@ -5,6 +5,7 @@ import com.kista.shared.kernel.Currency;
 import com.kista.shared.kernel.OrderDirection;
 import com.kista.tradingcore.trading.domain.model.OrderStatus;
 import com.kista.shared.kernel.OrderType;
+import com.kista.shared.platform.web.ErrorCode;
 import com.kista.shared.support.NullMarkedRecordSpecGuard;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.parallel.Execution;
@@ -68,6 +69,13 @@ class OpenApiNullMarkedRecordContractTest {
         assertThat(texts(enumOf(schemas, "AdminTradeResponse", "timing"))).containsExactlyInAnyOrder("AT_OPEN", "AT_CLOSE");
         assertThat(texts(enumOf(schemas, "BrokerMeta", "apiKeyExpirySource"))).containsExactlyInAnyOrder("NONE", "ESTIMATED");
         assertThat(texts(enumOf(schemas, "AssetSnapshotResponse", "market"))).containsExactlyInAnyOrder("DOMESTIC", "GLOBAL");
+    }
+
+    @Test
+    void ErrorCode_스키마가_스펙에_실린다() throws Exception {
+        // kista-ui gen:types가 ErrorCode 리터럴 유니온을 이 스키마에서 만든다 — ErrorCodeOpenApiCustomizer 빈 등록이 빠지면 여기서 실패
+        assertThat(texts(schemas().path("ErrorCode").path("enum")))
+                .containsExactlyInAnyOrderElementsOf(names(ErrorCode.values()));
     }
 
     // 받은 스펙의 components.schemas

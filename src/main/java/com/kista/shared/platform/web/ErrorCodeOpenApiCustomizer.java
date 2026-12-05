@@ -1,6 +1,5 @@
 package com.kista.shared.platform.web;
 
-import com.kista.shared.platform.web.ErrorCode;
 import io.swagger.v3.oas.models.Components;
 import io.swagger.v3.oas.models.OpenAPI;
 import io.swagger.v3.oas.models.media.StringSchema;
