@@ -1,6 +1,6 @@
 package com.kista.tradingcore.marketcalendar.adapter.out.persistence;
 
-import com.kista.shared.kernel.TimeZones;
+import com.kista.shared.platform.time.TimeZones;
 import com.kista.shared.platform.time.UsTradeDates;
 import com.kista.tradingcore.marketcalendar.application.port.output.MarketCalendarPort;
 import com.kista.tradingcore.marketcalendar.application.port.output.MarketHolidayStorePort;

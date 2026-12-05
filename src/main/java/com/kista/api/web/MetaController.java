@@ -12,7 +12,7 @@ import com.kista.shared.kernel.Broker;
 import com.kista.shared.kernel.DcaIndicator;
 import com.kista.shared.kernel.StrategyTicker;
 import com.kista.shared.kernel.StrategyType;
-import com.kista.shared.kernel.TradingPolicySettings;
+import com.kista.tradingcore.trading.domain.model.TradingPolicySettings;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import lombok.RequiredArgsConstructor;

@@ -2,7 +2,7 @@ package com.kista.api.admin.application.service;
 
 import com.kista.shared.platform.page.CursorPage;
 import com.kista.shared.platform.page.InstantKeyset;
-import com.kista.shared.kernel.KstDateRange;
+import com.kista.shared.platform.time.KstDateRange;
 import com.kista.shared.platform.page.PageQuery;
 import com.kista.api.user.domain.model.User;
 import com.kista.api.user.domain.model.UserSummary;
@@ -20,8 +20,8 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
-import com.kista.shared.kernel.UserRole;
-import com.kista.shared.kernel.UserStatus;
+import com.kista.api.user.domain.model.UserRole;
+import com.kista.api.user.domain.model.UserStatus;
 
 // 관리자 사용자 관리 — 조회 + 상태/역할 변경 + 삭제 통합
 @Slf4j

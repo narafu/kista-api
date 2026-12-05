@@ -1,7 +1,7 @@
 package com.kista.api.finance.adapter.in.schedule;
 
 import com.kista.shared.platform.scheduling.SchedulerLockService;
-import com.kista.shared.kernel.TimeZones;
+import com.kista.shared.platform.time.TimeZones;
 import com.kista.api.finance.application.service.FinanceRegistrationReminderNotifier;
 import lombok.RequiredArgsConstructor;
 import com.kista.shared.platform.role.ConditionalOnWorkerRole;

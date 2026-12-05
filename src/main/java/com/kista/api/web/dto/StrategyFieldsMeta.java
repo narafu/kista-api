@@ -1,7 +1,7 @@
 package com.kista.api.web.dto;
 
-import com.kista.shared.kernel.StrategyCreationSettings;
-import com.kista.shared.kernel.StrategyFieldSettings;
+import com.kista.tradingcore.trading.domain.model.StrategyCreationSettings;
+import com.kista.tradingcore.trading.domain.model.StrategyFieldSettings;
 import com.fasterxml.jackson.annotation.JsonInclude;
 import io.swagger.v3.oas.annotations.media.Schema;
 import org.jspecify.annotations.Nullable;

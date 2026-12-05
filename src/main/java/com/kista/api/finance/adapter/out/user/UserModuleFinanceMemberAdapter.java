@@ -1,7 +1,7 @@
 package com.kista.api.finance.adapter.out.user;
 
 import com.kista.api.finance.application.port.output.FinanceMemberPort;
-import com.kista.shared.kernel.UserStatus;
+import com.kista.api.user.domain.model.UserStatus;
 import com.kista.api.user.application.port.output.UserPort;
 import com.kista.api.user.application.port.output.UserSummaryPort;
 import com.kista.api.user.domain.model.UserSummary;

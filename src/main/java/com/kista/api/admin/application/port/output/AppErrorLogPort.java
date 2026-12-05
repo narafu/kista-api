@@ -2,7 +2,7 @@ package com.kista.api.admin.application.port.output;
 
 import com.kista.api.admin.domain.model.AppErrorLog;
 import com.kista.shared.platform.page.InstantKeyset;
-import com.kista.shared.kernel.KstDateRange;
+import com.kista.shared.platform.time.KstDateRange;
 import org.jspecify.annotations.Nullable;
 
 import java.util.List;

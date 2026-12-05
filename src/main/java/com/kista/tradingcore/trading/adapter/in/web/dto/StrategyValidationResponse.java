@@ -1,6 +1,6 @@
 package com.kista.tradingcore.trading.adapter.in.web.dto;
 
-import com.kista.shared.kernel.RecurringMode;
+import com.kista.tradingcore.trading.domain.model.RecurringMode;
 import com.kista.shared.kernel.StrategyTicker;
 import com.kista.tradingcore.trading.domain.creation.VrRampParams;
 import com.kista.tradingcore.trading.domain.model.StrategyValidation;

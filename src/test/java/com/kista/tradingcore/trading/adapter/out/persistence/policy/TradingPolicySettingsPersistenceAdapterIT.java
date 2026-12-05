@@ -1,8 +1,8 @@
 package com.kista.tradingcore.trading.adapter.out.persistence.policy;
 
 import com.kista.shared.kernel.Broker;
-import com.kista.shared.kernel.BrokerSettings;
-import com.kista.shared.kernel.TradingPolicySettings;
+import com.kista.tradingcore.broker.domain.model.BrokerSettings;
+import com.kista.tradingcore.trading.domain.model.TradingPolicySettings;
 import com.kista.shared.support.DataJpaTestBase;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;

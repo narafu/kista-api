@@ -33,7 +33,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 import com.kista.api.admin.application.port.output.AppErrorLogPort;
 import com.kista.shared.kernel.NotificationChannel;
-import com.kista.shared.kernel.UserRole;
+import com.kista.api.user.domain.model.UserRole;
 import com.kista.api.web.RootSecurityPolicy;
 
 @WebMvcTest(AuthController.class)

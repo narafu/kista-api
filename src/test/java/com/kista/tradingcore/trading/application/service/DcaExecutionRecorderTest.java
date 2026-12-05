@@ -4,8 +4,8 @@ import com.kista.shared.kernel.DcaFrequency;
 import com.kista.shared.kernel.DcaSkipReason;
 import com.kista.shared.kernel.OrderDirection;
 import com.kista.shared.kernel.OrderType;
-import com.kista.shared.kernel.StrategyCycleSeedType;
-import com.kista.shared.kernel.StrategyStatus;
+import com.kista.tradingcore.trading.domain.model.StrategyCycleSeedType;
+import com.kista.tradingcore.trading.domain.model.StrategyStatus;
 import com.kista.shared.kernel.StrategyTicker;
 import com.kista.shared.kernel.StrategyType;
 import com.kista.tradingcore.support.TradingFixtures;
@@ -82,7 +82,7 @@ class DcaExecutionRecorderTest {
         com.kista.tradingcore.trading.domain.model.Order order = new com.kista.tradingcore.trading.domain.model.Order(UUID.randomUUID(),
                 ctx.account().id(), ctx.currentCycle().id(), DAY, StrategyTicker.UPRO, OrderType.LOC,
                 com.kista.shared.kernel.OrderTiming.AT_CLOSE, OrderDirection.BUY, BigDecimal.ONE, new BigDecimal("10.00"),
-                com.kista.shared.kernel.OrderStatus.FAILED, null, null, null);
+                com.kista.tradingcore.trading.domain.model.OrderStatus.FAILED, null, null, null);
         when(port.markOrderedSkipped(any(), any(), any(), any(), any(), any())).thenReturn(true);
 
         recorder.recordOrderRejected(ctx.strategy(), ctx.account(), DAY, KEY, order, DcaSkipReason.INSUFFICIENT_BALANCE, "부족");
@@ -97,7 +97,7 @@ class DcaExecutionRecorderTest {
         com.kista.tradingcore.trading.domain.model.Order order = new com.kista.tradingcore.trading.domain.model.Order(UUID.randomUUID(),
                 ctx.account().id(), ctx.currentCycle().id(), DAY, StrategyTicker.UPRO, OrderType.LOC,
                 com.kista.shared.kernel.OrderTiming.AT_CLOSE, OrderDirection.BUY, BigDecimal.ONE, new BigDecimal("10.00"),
-                com.kista.shared.kernel.OrderStatus.FAILED, null, null, null);
+                com.kista.tradingcore.trading.domain.model.OrderStatus.FAILED, null, null, null);
         when(port.markOrderedSkipped(any(), any(), any(), any(), any(), any())).thenReturn(false);
         when(port.insertIfAbsent(any())).thenReturn(true, false);
 

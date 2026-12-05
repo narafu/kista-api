@@ -17,7 +17,7 @@ import org.springframework.web.bind.annotation.RestController;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.UUID;
-import com.kista.shared.kernel.StrategyCycleSeedType;
+import com.kista.tradingcore.trading.domain.model.StrategyCycleSeedType;
 import com.kista.shared.kernel.StrategyType;
 import com.kista.shared.kernel.StrategyTicker;
 

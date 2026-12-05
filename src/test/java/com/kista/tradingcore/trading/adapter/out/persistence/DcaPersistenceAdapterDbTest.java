@@ -96,7 +96,7 @@ class DcaPersistenceAdapterDbTest extends DataJpaTestBase {
 
         em.clear();
         DcaExecution row = executions.find(strategyId, K1, day).orElseThrow();
-        assertThat(row.status()).isEqualTo(com.kista.shared.kernel.DcaExecutionStatus.SKIPPED);
+        assertThat(row.status()).isEqualTo(com.kista.tradingcore.trading.domain.model.DcaExecutionStatus.SKIPPED);
         assertThat(row.skipReason()).isEqualTo(DcaSkipReason.INSUFFICIENT_BALANCE);
         assertThat(row.detail()).isEqualTo("부족");
     }

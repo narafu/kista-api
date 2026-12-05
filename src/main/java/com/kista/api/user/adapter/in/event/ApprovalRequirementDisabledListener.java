@@ -1,7 +1,7 @@
 package com.kista.api.user.adapter.in.event;
 
 import com.kista.api.user.application.event.ApprovalRequirementDisabledEvent;
-import com.kista.shared.kernel.UserStatus;
+import com.kista.api.user.domain.model.UserStatus;
 import com.kista.api.user.application.port.output.UserPort;
 import com.kista.api.user.application.service.UserService;
 import com.kista.api.user.domain.model.User;

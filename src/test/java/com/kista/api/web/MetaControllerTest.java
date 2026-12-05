@@ -21,7 +21,7 @@ import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import com.kista.shared.kernel.StrategyType;
 import com.kista.shared.kernel.StrategyTicker;
-import com.kista.shared.kernel.StrategyCycleSeedType;
+import com.kista.tradingcore.trading.domain.model.StrategyCycleSeedType;
 
 @WebMvcTest(MetaController.class)
 @Execution(ExecutionMode.SAME_THREAD)

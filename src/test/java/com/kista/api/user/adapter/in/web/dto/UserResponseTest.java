@@ -10,7 +10,7 @@ import org.junit.jupiter.api.Test;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import com.kista.shared.kernel.UserStatus;
+import com.kista.api.user.domain.model.UserStatus;
 
 class UserResponseTest {
 

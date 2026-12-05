@@ -36,9 +36,9 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 import com.kista.api.admin.application.port.output.AppErrorLogPort;
 import com.kista.shared.kernel.StrategyType;
-import com.kista.shared.kernel.StrategyStatus;
+import com.kista.tradingcore.trading.domain.model.StrategyStatus;
 import com.kista.shared.kernel.StrategyTicker;
-import com.kista.shared.kernel.StrategyCycleSeedType;
+import com.kista.tradingcore.trading.domain.model.StrategyCycleSeedType;
 import com.kista.api.web.RootSecurityPolicy;
 
 @WebMvcTest(AdminAccountController.class)

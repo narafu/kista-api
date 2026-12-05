@@ -35,8 +35,8 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 import com.kista.api.admin.application.port.output.AppErrorLogPort;
-import com.kista.shared.kernel.UserRole;
-import com.kista.shared.kernel.UserStatus;
+import com.kista.api.user.domain.model.UserRole;
+import com.kista.api.user.domain.model.UserStatus;
 import com.kista.api.web.RootSecurityPolicy;
 
 @WebMvcTest(DevAuthController.class)

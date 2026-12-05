@@ -1,6 +1,6 @@
 package com.kista.api.admin.domain.model;
 
-import com.kista.shared.kernel.StrategyStatus;
+import com.kista.tradingcore.trading.domain.model.StrategyStatus;
 import com.kista.tradingcore.trading.domain.model.ManualTradeCorrectionResult;
 import org.jspecify.annotations.NullMarked;
 import org.jspecify.annotations.Nullable;

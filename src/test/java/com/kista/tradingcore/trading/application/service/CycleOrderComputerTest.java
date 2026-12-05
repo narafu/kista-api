@@ -26,8 +26,8 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 import com.kista.shared.kernel.StrategyType;
-import com.kista.shared.kernel.StrategyStatus;
-import com.kista.shared.kernel.StrategyCycleSeedType;
+import com.kista.tradingcore.trading.domain.model.StrategyStatus;
+import com.kista.tradingcore.trading.domain.model.StrategyCycleSeedType;
 
 // CycleOrderComputer 단위 테스트: VR 분기 VrInputs 조립, fail-fast, 비VR null 유지
 @ExtendWith(MockitoExtension.class)
@@ -436,7 +436,7 @@ class CycleOrderComputerTest {
         Order sell = new Order(UUID.randomUUID(), ACCOUNT_ID, INFINITE_CYCLE.id(), STAR_TRADE_DATE, StrategyTicker.SOXL,
                 com.kista.shared.kernel.OrderType.LOC, com.kista.shared.kernel.OrderTiming.AT_CLOSE, OrderDirection.SELL,
                 ReverseInfiniteStrategy.LOC_SELL_LEG, BigDecimal.ONE, new BigDecimal("25.00"),
-                com.kista.shared.kernel.OrderStatus.PLANNED, null, null, null);
+                com.kista.tradingcore.trading.domain.model.OrderStatus.PLANNED, null, null, null);
 
         assertThat(starPointOfReverseDay2(List.of(sell))).isEqualTo(new BigDecimal("25.00"));
         verifyNoInteractions(alpaca);

@@ -11,8 +11,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.stream.Collectors;
-import com.kista.shared.kernel.UserRole;
-import com.kista.shared.kernel.UserStatus;
+import com.kista.api.user.domain.model.UserRole;
+import com.kista.api.user.domain.model.UserStatus;
 
 public record UserResponse(
         @Schema(description = "사용자 고유 ID", example = "a1b2c3d4-e5f6-7890-abcd-ef1234567890")

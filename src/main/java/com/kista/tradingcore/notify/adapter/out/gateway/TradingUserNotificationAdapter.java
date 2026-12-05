@@ -2,7 +2,7 @@ package com.kista.tradingcore.notify.adapter.out.gateway;
 
 import com.kista.shared.platform.telegram.TelegramHttpClient;
 import com.kista.shared.kernel.ApiKeyExpirySource;
-import com.kista.shared.kernel.StrategyCycleSeedType;
+import com.kista.tradingcore.trading.domain.model.StrategyCycleSeedType;
 import com.kista.shared.kernel.StrategyTicker;
 import com.kista.shared.kernel.StrategyType;
 import com.kista.tradingcore.trading.domain.model.TradingReport;

@@ -1,6 +1,6 @@
 package com.kista.tradingcore.trading.application.event;
 
-import com.kista.shared.kernel.TradeLegSummary;
+import com.kista.tradingcore.trading.domain.model.TradeLegSummary;
 import com.kista.tradingcore.trading.domain.model.TradingReport;
 
 import java.util.List;

@@ -8,7 +8,7 @@ import com.kista.tradingcore.trading.application.service.support.TradingBatchRun
 import com.kista.tradingcore.trading.application.port.output.TradingBatchRunPort;
 
 import com.kista.shared.kernel.Broker;
-import com.kista.shared.kernel.OrderStatus;
+import com.kista.tradingcore.trading.domain.model.OrderStatus;
 import com.kista.tradingcore.trading.application.event.TradingReportReadyEvent;
 import com.kista.tradingcore.trading.application.event.BatchInterruptedEvent;
 import com.kista.tradingcore.trading.application.event.CycleCompletedEvent;
@@ -70,8 +70,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 import com.kista.shared.kernel.StrategyType;
-import com.kista.shared.kernel.StrategyStatus;
-import com.kista.shared.kernel.StrategyCycleSeedType;
+import com.kista.tradingcore.trading.domain.model.StrategyStatus;
+import com.kista.tradingcore.trading.domain.model.StrategyCycleSeedType;
 
 @ExtendWith(MockitoExtension.class)
 class TradingServiceTest {

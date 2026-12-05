@@ -1,5 +1,9 @@
-package com.kista.shared.kernel;
+package com.kista.tradingcore.trading.domain.model;
 
+import com.kista.tradingcore.broker.domain.model.BrokerSettings;
+import com.kista.shared.kernel.Broker;
+import com.kista.shared.kernel.StrategyTicker;
+import com.kista.shared.kernel.StrategyType;
 import org.junit.jupiter.api.Test;
 
 import java.util.EnumMap;

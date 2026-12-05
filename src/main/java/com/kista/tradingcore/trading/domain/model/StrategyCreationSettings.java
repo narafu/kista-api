@@ -1,5 +1,6 @@
-package com.kista.shared.kernel;
+package com.kista.tradingcore.trading.domain.model;
 
+import com.kista.shared.kernel.StrategyTicker;
 import java.math.BigDecimal;
 
 // 전략별 신규 생성 정책 — admin RuntimeSettings.strategies() 값 타입, trading StrategyCreationResolvers가 그대로 소비
@@ -16,7 +17,7 @@ public record StrategyCreationSettings(
         if (recurringMode != null && !recurringMode.customizable()
                 && (recurringMode.defaultValue() != RecurringMode.HOLD
                 || !recurringMode.allowedValues().equals(java.util.List.of(RecurringMode.HOLD)))) {
-            throw new IllegalArgumentException("non-customizable recurringMode must allow and default to HOLD only");
+            throw new IllegalArgumentException("변경 불가 recurringMode는 HOLD만 허용하고 기본값으로 가져야 합니다.");
         }
     }
 }

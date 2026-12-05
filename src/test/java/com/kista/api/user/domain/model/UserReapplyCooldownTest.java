@@ -1,7 +1,6 @@
 package com.kista.api.user.domain.model;
 
 import com.kista.api.support.DomainFixtures;
-import com.kista.shared.kernel.UserStatus;
 import org.junit.jupiter.api.Test;
 
 import java.time.Duration;

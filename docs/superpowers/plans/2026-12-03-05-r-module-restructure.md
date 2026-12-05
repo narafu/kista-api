@@ -20,8 +20,8 @@
 | 01 단계 B 선행 | UseCase 인터페이스 0 — 충족 | 01 단계 C 상태는 R6 착수 때 확인 |
 | X8: `TradeEventEnvelope`·`Message` → notification `events` | web↔worker Pub/Sub 프로세스 경계 wire라 constraints상 `shared.contract`가 맞다 | contract 유지(16절) |
 | ⑦ `com.kista.<module>` | 3-서브프로젝트 + `GradleModuleBoundaryTest`(자기 루트 패키지만, tc→api 금지)와 충돌 | R0로 해소 |
-| `NotificationChannel`·`NotificationType` → user | tc가 참조(tc→api 금지) | R0로 해소 |
-| `StrategyTicker`·`OrderDirection`·`OrderType`·`Currency` | `shared.contract`(FIDA·TradeEventMessage)가 참조 | R0 뒤 contract가 루트로 합쳐지면 원 소유로 이동 가능 — 착수 때 판정 |
+| `NotificationChannel`·`NotificationType` → user | tc가 참조(tc→api 금지) | R0로 해소 안 됨(패키지 루트 그대로) — kernel 유지, R4(notification 단일화)에서 재판정 |
+| `StrategyTicker`·`OrderDirection`·`OrderType`·`Currency` | `shared.contract`(FIDA·TradeEventMessage)가 참조 | 이동 불가 — R0은 Gradle만 합쳤고 contract 가드가 kernel 참조만 허용, matching 가드도 같은 타입을 kernel에서만 허용(2026-12-05 실측). kernel 유지 |
 | `UsTradeDates`(platform) → calendar | shared `KstTradeDates`가 참조 | 둘을 함께 옮긴다 |
 | `TossPriceApi` 세션 판정 복제 | 이미 없음 | 할 일 없음 |
 | Redis에 FQCN | 전부 `StringRedisTemplate` + 명시 `writeValueAsString`, `@class` 없음 | 안전 |
@@ -37,7 +37,7 @@ decisions.md: 재제안 금지 — "notify는 순수 outbound", "Pub/Sub `@PostC
 |---|---|---|---|
 | 0 | V25 단독 | `31b328ac9` + 문서 커밋 push·배포·확인(push는 사용자 요청 시) | 없음 |
 | R0 ✅(2026-12-03 커밋, 배포 전) | Gradle 단일화 | `:trading-core`·`:shared` 소스를 루트 프로젝트로. trading-core 테스트 전용 `TradingApplication`·`application.yml`, testFixtures, `workingDir` 특례 삭제. `GradleModuleBoundaryTest`를 패키지 방향 규칙(tradingcore → api 금지, shared → 그 밖 금지)으로 재작성 — 규칙의 뜻 유지. CI `detect-deploy-scope.sh`·Dockerfile·`commands.md`·`testing.md` 경로 정리. 패키지명 불변 → FQCN 불변 | 없음 |
-| R1 | kernel 해체(이벤트 제외) | `findings/10` I-1 원 소유: `User*`·`Notification*` → user, Strategy/Dca/Order* → trading, `Broker`·`BrokerSettings` → broker, `Currency`·`Quantities`·`TimeZones`·`AccountNumberMasker`·`KstDays`·`KstDateRange`·`DateRangePreset` → platform. 순환이 생기는 타입은 kernel 잔류(14-4) | 없음(`@Enumerated`는 상수 이름만) |
+| R1 | kernel 해체(이벤트 제외) | `findings/10` I-1 원 소유: `UserRole`·`UserStatus` → user, 상태 enum·정책 record → trading, `BrokerSettings` → broker, `ReturnMetrics` → stats, `TimeZones`·`KstDays`·`KstDateRange`·`DateRangePreset` → platform.time, `AccountNumberMasker` → platform.text(18타입 이동, kernel 잔류 23타입). 실측으로 kernel 유지: Strategy 핵심·Dca*·Order*·`Currency`·`Quantities`·`Broker`(matching·contract 가드, Broker 필드 참조), `Notification*`(R4 재판정), `MarketSession`(R2 이월). 이유 → `modules/shared/kernel.md` | 없음(`@Enumerated`는 상수 이름만) |
 | R2 | calendar | `marketcalendar` → `calendar`, `DstInfo`·`SessionTradeDates`·`UsTradeDates`·`KstTradeDates` 흡수. 시간 가드 허용 목록 FQCN, Toss "+1" 재판정 | 없음(리스너 없음) |
 | R3 | admin·web 해체(리스너 제외) | 관리자 컨트롤러는 소유 모듈 `Admin*Controller`(tc 쪽은 `@EngineEndpoint`·`CaddyRoutingTest`), 남는 것(런타임 설정·감사·오류 로그·텔레그램 webhook) → `ops`. `api.web` advice·보안 → platform, 조립(`MetaController` 등) → app. 빈 `trading-web` 삭제, `ExceptionResponseTableTest` 2벌 통합. **admin 패키지는 리스너 3개(`AppErrorRaisedListener`·`UserSeedPromotedAuditListener`·`AppErrorLogPersistenceAdapter`)만 남은 채 R5까지 유지** | 없음 |
 | R4 | notification 단일화(리스너 제외) | `api.notify` 발송부 + `tradingcore.notify`의 포트·어댑터·`RedisTradeEventPublisher`·`TradingUserProfiles`를 `notification` 하나로. 포트 역전(`TradingNotifyPort`·`TradingUserNotificationPort`·`TradingRealtimeNotificationPort`) 제거. Pub/Sub wire 타입은 contract 유지. **notifier 리스너는 R5까지 제자리** | 없음 |

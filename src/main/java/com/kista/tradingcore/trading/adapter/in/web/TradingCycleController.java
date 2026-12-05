@@ -4,7 +4,7 @@ import com.kista.tradingcore.trading.adapter.in.web.dto.*;
 import com.kista.tradingcore.trading.application.service.DcaConfigService;
 import com.kista.tradingcore.trading.application.service.DcaExecutionQueryService;
 import com.kista.tradingcore.trading.domain.model.StrategyOrderFilter;
-import com.kista.shared.kernel.OrderStatus;
+import com.kista.tradingcore.trading.domain.model.OrderStatus;
 import com.kista.shared.kernel.OrderType;
 import com.kista.shared.platform.page.Items;
 import com.kista.tradingcore.trading.domain.model.DcaExecutionFilter;

@@ -2,7 +2,7 @@ package com.kista.tradingcore.account.adapter.in.web.dto;
 
 import com.kista.tradingcore.account.domain.model.Account;
 import com.kista.tradingcore.account.domain.model.ApiKeyExpiry;
-import com.kista.shared.kernel.AccountNumberMasker;
+import com.kista.shared.platform.text.AccountNumberMasker;
 import com.kista.shared.kernel.Broker;
 import io.swagger.v3.oas.annotations.media.Schema;
 

@@ -1,5 +1,7 @@
-package com.kista.shared.kernel;
+package com.kista.tradingcore.trading.domain.model;
 
+import com.kista.shared.kernel.OrderDirection;
+import com.kista.shared.kernel.StrategyTicker;
 import java.math.BigDecimal;
 
 // broker.domain.model.Execution의 notify 전용 narrowing — TradingReportReadyEvent.executions가

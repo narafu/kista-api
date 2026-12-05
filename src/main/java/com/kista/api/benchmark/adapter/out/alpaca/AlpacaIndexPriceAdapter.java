@@ -1,7 +1,7 @@
 package com.kista.api.benchmark.adapter.out.alpaca;
 
 import com.fasterxml.jackson.annotation.JsonProperty;
-import com.kista.shared.kernel.TimeZones;
+import com.kista.shared.platform.time.TimeZones;
 import com.kista.api.benchmark.domain.model.IndexPrice;
 import com.kista.api.benchmark.application.port.output.IndexPriceFeedPort;
 import lombok.RequiredArgsConstructor;

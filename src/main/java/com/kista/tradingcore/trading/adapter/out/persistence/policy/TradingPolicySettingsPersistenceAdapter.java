@@ -1,6 +1,6 @@
 package com.kista.tradingcore.trading.adapter.out.persistence.policy;
 
-import com.kista.shared.kernel.TradingPolicySettings;
+import com.kista.tradingcore.trading.domain.model.TradingPolicySettings;
 import com.kista.tradingcore.trading.application.port.output.TradingPolicySettingsPort;
 import lombok.AccessLevel;
 import lombok.RequiredArgsConstructor;

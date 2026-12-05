@@ -4,7 +4,7 @@ import com.kista.api.admin.application.port.output.AuditLogPort;
 import com.kista.api.admin.domain.model.TradeCorrectionRequest;
 import com.kista.api.admin.domain.model.TradeCorrectionResponse;
 import com.kista.shared.kernel.OrderDirection;
-import com.kista.shared.kernel.StrategyStatus;
+import com.kista.tradingcore.trading.domain.model.StrategyStatus;
 import com.kista.tradingcore.trading.application.service.ManualTradeCorrectionService;
 import com.kista.tradingcore.trading.domain.model.ManualTradeCorrectionCommand;
 import com.kista.tradingcore.trading.domain.model.ManualTradeCorrectionResult;

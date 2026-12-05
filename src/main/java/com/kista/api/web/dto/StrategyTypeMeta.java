@@ -5,10 +5,10 @@ import io.swagger.v3.oas.annotations.media.Schema;
 
 import java.util.List;
 import com.kista.shared.kernel.StrategyCapability;
-import com.kista.shared.kernel.RecurringMode;
-import com.kista.shared.kernel.StrategyCreationSettings;
+import com.kista.tradingcore.trading.domain.model.RecurringMode;
+import com.kista.tradingcore.trading.domain.model.StrategyCreationSettings;
 import com.kista.shared.kernel.StrategyType;
-import com.kista.shared.kernel.TradingPolicySettings;
+import com.kista.tradingcore.trading.domain.model.TradingPolicySettings;
 import com.kista.tradingcore.trading.domain.creation.VrRampInput;
 import com.kista.tradingcore.trading.domain.creation.VrRampParams;
 import org.jspecify.annotations.Nullable;

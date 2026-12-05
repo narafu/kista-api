@@ -21,7 +21,7 @@ api.benchmark   주택/ETF 벤치마크 비교                   domain/port/eve
 api.admin       관리자 조회·정정·런타임 설정             domain/port
 api.user        가입·승인·프로필·JWT 인증                domain/api/port/event
 api.web         크로스모듈 fan-out 앱셸                  (없음)
-shared.kernel   공유 enum·이벤트·순수 포트(OPEN)
+shared.kernel   공유 enum·이벤트(OPEN)
 shared.contract 프로세스 경계 wire record(OPEN)
 shared.platform 공용 인프라 leaf(OPEN)
 

@@ -1,4 +1,4 @@
-package com.kista.shared.kernel;
+package com.kista.shared.platform.text;
 
 // 계좌번호 마스킹 단일 알고리즘 — TOSS(하이픈 2개)·MOCK 합성(하이픈 1개) 포맷 모두 대응
 // 숫자 이외 문자(하이픈 등)를 모두 제거한 뒤 마지막 4자리만 노출한다.

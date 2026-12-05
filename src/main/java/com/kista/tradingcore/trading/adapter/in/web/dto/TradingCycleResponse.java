@@ -1,6 +1,6 @@
 package com.kista.tradingcore.trading.adapter.in.web.dto;
 
-import com.kista.shared.kernel.StrategyCycleSeedType;
+import com.kista.tradingcore.trading.domain.model.StrategyCycleSeedType;
 import com.kista.tradingcore.trading.domain.model.DstInfo;
 import com.fasterxml.jackson.annotation.JsonInclude;
 import com.kista.tradingcore.trading.domain.model.Strategy;

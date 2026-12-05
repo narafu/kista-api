@@ -1,7 +1,7 @@
 package com.kista.tradingcore.trading.domain.creation;
 
 import com.kista.tradingcore.trading.domain.model.FieldRejectedException;
-import com.kista.shared.kernel.StrategyCreationSettings;
+import com.kista.tradingcore.trading.domain.model.StrategyCreationSettings;
 import com.kista.shared.kernel.StrategyType;
 import com.kista.shared.kernel.StrategyTicker;
 

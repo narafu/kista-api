@@ -1,6 +1,6 @@
 package com.kista.tradingcore.broker.domain.model;
 
-import com.kista.shared.kernel.AccountNumberMasker;
+import com.kista.shared.platform.text.AccountNumberMasker;
 import com.kista.shared.kernel.Broker;
 
 import java.util.UUID;

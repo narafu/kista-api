@@ -4,7 +4,7 @@ import java.util.NoSuchElementException;
 import com.kista.tradingcore.broker.application.service.BrokerCallGuard;
 import com.kista.shared.kernel.DcaIndicator;
 import com.kista.shared.kernel.OrderDirection;
-import com.kista.shared.kernel.OrderStatus;
+import com.kista.tradingcore.trading.domain.model.OrderStatus;
 import com.kista.shared.kernel.OrderTiming;
 import com.kista.shared.kernel.StrategyTicker;
 import com.kista.tradingcore.broker.adapter.out.marketdata.MarketDataClient;

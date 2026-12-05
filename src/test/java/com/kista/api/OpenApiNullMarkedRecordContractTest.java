@@ -3,7 +3,7 @@ package com.kista.api;
 import com.kista.shared.kernel.Broker;
 import com.kista.shared.kernel.Currency;
 import com.kista.shared.kernel.OrderDirection;
-import com.kista.shared.kernel.OrderStatus;
+import com.kista.tradingcore.trading.domain.model.OrderStatus;
 import com.kista.shared.kernel.OrderType;
 import com.kista.shared.support.NullMarkedRecordSpecGuard;
 import org.junit.jupiter.api.Test;

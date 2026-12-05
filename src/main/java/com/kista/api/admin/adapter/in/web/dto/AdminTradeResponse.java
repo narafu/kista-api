@@ -3,7 +3,7 @@ package com.kista.api.admin.adapter.in.web.dto;
 import com.kista.shared.kernel.OrderDirection;
 import com.kista.shared.kernel.OrderType;
 import com.kista.shared.kernel.OrderTiming;
-import com.kista.shared.kernel.OrderStatus;
+import com.kista.tradingcore.trading.domain.model.OrderStatus;
 import org.jspecify.annotations.Nullable;
 import com.kista.api.admin.domain.model.AccountSummaryResponse;
 import com.kista.api.admin.domain.model.OrderResponse;

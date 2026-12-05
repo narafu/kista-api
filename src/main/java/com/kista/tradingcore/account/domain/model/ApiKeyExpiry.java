@@ -1,6 +1,6 @@
 package com.kista.tradingcore.account.domain.model;
 
-import com.kista.shared.kernel.TimeZones;
+import com.kista.shared.platform.time.TimeZones;
 import lombok.Getter;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;

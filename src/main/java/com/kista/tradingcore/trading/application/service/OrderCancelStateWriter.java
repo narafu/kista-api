@@ -1,6 +1,6 @@
 package com.kista.tradingcore.trading.application.service;
 
-import com.kista.shared.kernel.OrderStatus;
+import com.kista.tradingcore.trading.domain.model.OrderStatus;
 import com.kista.tradingcore.trading.application.port.output.OrderPort;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;

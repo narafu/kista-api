@@ -5,7 +5,7 @@ import com.kista.api.admin.domain.model.RuntimeSettings;
 import com.kista.api.admin.domain.model.RuntimeSettingsBundle;
 import com.kista.shared.kernel.Broker;
 import com.kista.shared.kernel.StrategyType;
-import com.kista.shared.kernel.TradingPolicySettings;
+import com.kista.tradingcore.trading.domain.model.TradingPolicySettings;
 import com.kista.tradingcore.trading.application.service.TradingPolicyService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;

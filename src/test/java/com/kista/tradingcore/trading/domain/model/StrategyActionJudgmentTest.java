@@ -1,7 +1,5 @@
 package com.kista.tradingcore.trading.domain.model;
 
-import com.kista.shared.kernel.StrategyCycleSeedType;
-import com.kista.shared.kernel.StrategyStatus;
 import com.kista.shared.kernel.StrategyTicker;
 import com.kista.shared.kernel.StrategyType;
 import com.kista.tradingcore.trading.domain.model.StrategyAction.BlockReason;

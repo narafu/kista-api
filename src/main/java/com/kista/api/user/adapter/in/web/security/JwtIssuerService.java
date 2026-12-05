@@ -1,7 +1,7 @@
 package com.kista.api.user.adapter.in.web.security;
 
 import com.kista.api.user.domain.auth.TokenConstants;
-import com.kista.shared.kernel.UserRole;
+import com.kista.api.user.domain.model.UserRole;
 import com.nimbusds.jose.jwk.ECKey;
 import com.nimbusds.jose.jwk.JWKSet;
 import com.nimbusds.jose.jwk.source.ImmutableJWKSet;

@@ -1,7 +1,7 @@
 package com.kista.tradingcore.trading.application.service;
 
 import com.kista.tradingcore.trading.domain.creation.StrategyCreationResolver.ResolvedCreation;
-import com.kista.shared.kernel.StrategyCycleSeedType;
+import com.kista.tradingcore.trading.domain.model.StrategyCycleSeedType;
 import com.kista.shared.kernel.StrategyTicker;
 import com.kista.shared.kernel.StrategyType;
 import com.kista.shared.support.DataJpaTestBase;

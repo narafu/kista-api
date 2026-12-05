@@ -1,7 +1,7 @@
 package com.kista.tradingcore.broker.adapter.out.marketdata;
 
 import com.kista.shared.kernel.StrategyTicker;
-import com.kista.shared.kernel.TimeZones;
+import com.kista.shared.platform.time.TimeZones;
 import com.kista.shared.platform.alpaca.AlpacaProperties;
 import com.kista.shared.support.FixedClockTestConfig;
 import com.kista.tradingcore.broker.domain.model.BrokerCandle;

@@ -4,7 +4,7 @@ import com.kista.tradingcore.trading.application.service.TradingPolicyService;
 import com.kista.shared.platform.internalapi.InternalApiProperties;
 import com.kista.tradingcore.marketcalendar.application.port.output.MarketCalendarRefreshPort;
 import com.kista.tradingcore.trading.application.port.output.TradingErrorReportPort;
-import com.kista.shared.kernel.TradingPolicySettings;
+import com.kista.tradingcore.trading.domain.model.TradingPolicySettings;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;

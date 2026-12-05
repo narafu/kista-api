@@ -10,7 +10,7 @@ import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
-import com.kista.shared.kernel.UserStatus;
+import com.kista.api.user.domain.model.UserStatus;
 
 @ExtendWith(MockitoExtension.class)
 class SseEmitterRegistryTest {

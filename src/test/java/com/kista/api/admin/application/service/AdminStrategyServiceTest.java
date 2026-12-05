@@ -1,7 +1,7 @@
 package com.kista.api.admin.application.service;
 
 import com.kista.api.admin.application.port.output.AuditLogPort;
-import com.kista.shared.kernel.StrategyStatus;
+import com.kista.tradingcore.trading.domain.model.StrategyStatus;
 import com.kista.tradingcore.trading.application.service.StrategyService;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;

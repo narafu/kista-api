@@ -2,9 +2,9 @@ package com.kista.tradingcore.stats.application.service;
 
 import com.kista.tradingcore.broker.application.service.BrokerCallGuard;
 import com.kista.shared.kernel.Currency;
-import com.kista.shared.kernel.KstDays;
+import com.kista.shared.platform.time.KstDays;
 import com.kista.shared.kernel.Quantities;
-import com.kista.shared.kernel.TimeZones;
+import com.kista.shared.platform.time.TimeZones;
 import com.kista.tradingcore.account.domain.model.Account;
 import com.kista.tradingcore.broker.domain.model.DailyTransaction;
 import com.kista.tradingcore.broker.domain.model.DailyTransactionResult;

@@ -5,7 +5,7 @@ import com.kista.api.admin.adapter.in.web.dto.AdminPrivacyBaseResponse;
 import com.kista.api.admin.application.service.AdminPrivacyTradeService;
 import com.kista.api.admin.application.service.AdminQueryService;
 import com.kista.shared.contract.privacy.FidaOrderRequest;
-import com.kista.shared.kernel.DateRangePreset;
+import com.kista.shared.platform.time.DateRangePreset;
 import com.kista.shared.platform.page.CursorPage;
 import com.kista.shared.platform.page.Items;
 import com.kista.shared.platform.page.PageQuery;

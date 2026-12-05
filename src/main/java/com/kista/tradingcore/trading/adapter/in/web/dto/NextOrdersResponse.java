@@ -1,6 +1,6 @@
 package com.kista.tradingcore.trading.adapter.in.web.dto;
 
-import com.kista.shared.kernel.OrderStatus;
+import com.kista.tradingcore.trading.domain.model.OrderStatus;
 import com.kista.shared.kernel.OrderTiming;
 import com.kista.tradingcore.trading.domain.model.AccountCashCheckPreview;
 import com.kista.tradingcore.trading.domain.model.AccountHoldingsCheckPreview;

@@ -1,6 +1,6 @@
 package com.kista.tradingcore.trading.application.port.output;
 
-import com.kista.shared.kernel.OrderStatus;
+import com.kista.tradingcore.trading.domain.model.OrderStatus;
 import com.kista.tradingcore.trading.domain.model.AdminOrderPageQuery;
 import com.kista.tradingcore.trading.domain.model.Order;
 import com.kista.tradingcore.trading.domain.model.StrategyOrderPageQuery;

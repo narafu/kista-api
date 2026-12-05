@@ -4,7 +4,7 @@ import com.kista.shared.platform.page.CursorPage;
 import com.kista.shared.platform.page.PageQuery;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
-import com.kista.shared.kernel.OrderStatus;
+import com.kista.tradingcore.trading.domain.model.OrderStatus;
 import com.kista.shared.kernel.Broker;
 import com.kista.shared.platform.security.InternalTokenAuthFilter;
 import com.kista.shared.platform.security.JwtAuthFilter;
@@ -45,9 +45,9 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 import com.kista.api.admin.application.port.output.AppErrorLogPort;
-import com.kista.shared.kernel.UserRole;
-import com.kista.shared.kernel.UserStatus;
-import com.kista.shared.kernel.StrategyStatus;
+import com.kista.api.user.domain.model.UserRole;
+import com.kista.api.user.domain.model.UserStatus;
+import com.kista.tradingcore.trading.domain.model.StrategyStatus;
 import com.kista.shared.kernel.StrategyTicker;
 import com.kista.api.web.RootSecurityPolicy;
 

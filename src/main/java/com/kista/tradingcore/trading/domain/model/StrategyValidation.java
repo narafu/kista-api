@@ -2,7 +2,6 @@ package com.kista.tradingcore.trading.domain.model;
 
 import org.jspecify.annotations.Nullable;
 import com.kista.shared.kernel.Currency;
-import com.kista.shared.kernel.RecurringMode;
 import com.kista.shared.kernel.StrategyTicker;
 import com.kista.tradingcore.trading.domain.creation.VrRampParams;
 import lombok.Getter;

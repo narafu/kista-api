@@ -1,6 +1,6 @@
 package com.kista.api.admin.adapter.in.web.dto;
 
-import com.kista.shared.kernel.StrategyStatus;
+import com.kista.tradingcore.trading.domain.model.StrategyStatus;
 import com.kista.api.admin.domain.model.StrategyResponse;
 import io.swagger.v3.oas.annotations.media.Schema;
 

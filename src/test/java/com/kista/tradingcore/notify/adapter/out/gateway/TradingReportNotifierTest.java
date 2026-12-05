@@ -7,7 +7,7 @@ import com.kista.tradingcore.notify.application.port.output.TradingRealtimeNotif
 import com.kista.tradingcore.notify.application.port.output.TradingUserNotificationPort;
 import com.kista.tradingcore.trading.application.event.TradingReportReadyEvent;
 import com.kista.shared.kernel.OrderDirection;
-import com.kista.shared.kernel.TradeLegSummary;
+import com.kista.tradingcore.trading.domain.model.TradeLegSummary;
 import com.kista.shared.kernel.StrategyTicker;
 import com.kista.tradingcore.trading.domain.model.TradingReport;
 import com.kista.shared.contract.notify.TradeEventMessage;

@@ -5,7 +5,6 @@ import java.time.LocalDate;
 import com.kista.shared.kernel.StrategyType;
 import com.kista.tradingcore.matching.domain.model.DcaStrategyConfig;
 import com.kista.shared.kernel.StrategyTicker;
-import com.kista.shared.kernel.StrategyCycleSeedType;
 import com.kista.tradingcore.trading.domain.creation.VrRampInput;
 
 // 전략 등록 인바운드 파라미터

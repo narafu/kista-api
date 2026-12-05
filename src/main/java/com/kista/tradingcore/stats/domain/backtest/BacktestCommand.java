@@ -2,7 +2,7 @@ package com.kista.tradingcore.stats.domain.backtest;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
-import com.kista.shared.kernel.StrategyCycleSeedType;
+import com.kista.tradingcore.trading.domain.model.StrategyCycleSeedType;
 import com.kista.shared.kernel.StrategyType;
 import com.kista.shared.kernel.StrategyTicker;
 import com.kista.tradingcore.trading.domain.creation.VrRampInput;

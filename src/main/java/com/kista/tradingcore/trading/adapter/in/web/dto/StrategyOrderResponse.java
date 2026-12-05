@@ -2,7 +2,7 @@ package com.kista.tradingcore.trading.adapter.in.web.dto;
 
 import com.kista.shared.kernel.OrderDirection;
 import com.kista.shared.kernel.OrderType;
-import com.kista.shared.kernel.OrderStatus;
+import com.kista.tradingcore.trading.domain.model.OrderStatus;
 import com.kista.tradingcore.trading.domain.model.Order;
 import io.swagger.v3.oas.annotations.media.Schema;
 import org.jspecify.annotations.Nullable;

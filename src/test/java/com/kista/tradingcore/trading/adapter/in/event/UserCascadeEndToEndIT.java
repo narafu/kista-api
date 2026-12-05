@@ -1,6 +1,6 @@
 package com.kista.tradingcore.trading.adapter.in.event;
 
-import com.kista.shared.kernel.TimeZones;
+import com.kista.shared.platform.time.TimeZones;
 import com.kista.shared.kernel.UserDeletedEvent;
 import com.kista.shared.platform.crypto.AesCryptoService;
 import com.kista.tradingcore.trading.application.port.output.TradingErrorReportPort;

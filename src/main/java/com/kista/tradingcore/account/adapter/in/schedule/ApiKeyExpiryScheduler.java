@@ -1,6 +1,6 @@
 package com.kista.tradingcore.account.adapter.in.schedule;
 
-import com.kista.shared.kernel.TimeZones;
+import com.kista.shared.platform.time.TimeZones;
 import com.kista.tradingcore.account.domain.model.ApiKeyExpiry;
 import com.kista.shared.platform.scheduling.SchedulerLockService;
 import com.kista.tradingcore.account.application.event.ApiKeyExpiringEvent;

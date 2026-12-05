@@ -1,6 +1,6 @@
 package com.kista.api.market.application.service;
 
-import com.kista.shared.kernel.TimeZones;
+import com.kista.shared.platform.time.TimeZones;
 import com.kista.shared.platform.cache.TtlResultCache;
 import com.kista.api.market.domain.model.CryptoFearGreedHistory;
 import com.kista.api.market.domain.model.FearGreedSnapshot;

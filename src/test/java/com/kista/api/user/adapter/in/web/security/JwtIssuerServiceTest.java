@@ -1,6 +1,6 @@
 package com.kista.api.user.adapter.in.web.security;
 
-import com.kista.shared.kernel.TimeZones;
+import com.kista.shared.platform.time.TimeZones;
 import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.context.annotation.Bean;
 import java.time.Clock;
@@ -28,7 +28,7 @@ import org.springframework.test.context.junit.jupiter.SpringExtension;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import com.kista.shared.kernel.UserRole;
+import com.kista.api.user.domain.model.UserRole;
 
 // 테스트용 EC P-256 JWK (비공개키 포함) — 프로덕션 키와 무관
 @ExtendWith(SpringExtension.class)

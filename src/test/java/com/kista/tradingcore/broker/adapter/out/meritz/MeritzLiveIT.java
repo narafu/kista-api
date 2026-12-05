@@ -48,7 +48,7 @@ class MeritzLiveIT {
 
     private BrokerAccountRef account;
     private MeritzAuthApi authApi;
-    private static final java.time.Clock CLOCK = java.time.Clock.system(com.kista.shared.kernel.TimeZones.KST); // 실계좌 라이브 — 시스템 시계
+    private static final java.time.Clock CLOCK = java.time.Clock.system(com.kista.shared.platform.time.TimeZones.KST); // 실계좌 라이브 — 시스템 시계
     private MeritzHttpClient http;
     private MeritzBrokerAdapter adapter;
 

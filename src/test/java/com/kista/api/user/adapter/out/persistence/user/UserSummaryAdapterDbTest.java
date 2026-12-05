@@ -1,9 +1,9 @@
 package com.kista.api.user.adapter.out.persistence.user;
 
 import com.kista.api.user.domain.model.UserSummary;
-import com.kista.shared.kernel.UserStatus;
+import com.kista.api.user.domain.model.UserStatus;
 import com.kista.shared.platform.page.InstantKeyset;
-import com.kista.shared.kernel.KstDateRange;
+import com.kista.shared.platform.time.KstDateRange;
 import com.kista.shared.support.DataJpaTestBase;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.parallel.Execution;

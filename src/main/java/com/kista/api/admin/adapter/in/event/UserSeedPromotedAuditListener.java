@@ -1,7 +1,7 @@
 package com.kista.api.admin.adapter.in.event;
 
 import com.kista.api.admin.application.port.output.AuditLogPort;
-import com.kista.shared.kernel.UserRole;
+import com.kista.api.user.domain.model.UserRole;
 import com.kista.api.user.application.event.UserSeedPromotedEvent;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;

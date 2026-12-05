@@ -4,7 +4,7 @@ import org.jspecify.annotations.Nullable;
 import com.kista.api.admin.domain.model.AccountSummaryResponse;
 import com.kista.api.user.domain.model.UserSummary;
 import com.kista.api.admin.domain.model.StrategyResponse;
-import com.kista.shared.kernel.AccountNumberMasker;
+import com.kista.shared.platform.text.AccountNumberMasker;
 import io.swagger.v3.oas.annotations.media.Schema;
 
 import java.util.List;

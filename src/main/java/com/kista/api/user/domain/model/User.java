@@ -1,8 +1,6 @@
 package com.kista.api.user.domain.model;
 
 import com.kista.shared.kernel.NotificationChannel;
-import com.kista.shared.kernel.UserRole;
-import com.kista.shared.kernel.UserStatus;
 import lombok.With;
 import org.jspecify.annotations.Nullable;
 

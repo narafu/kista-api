@@ -1,6 +1,5 @@
 package com.kista.tradingcore.trading.domain.model;
 
-import com.kista.shared.kernel.DcaExecutionStatus;
 import com.kista.shared.kernel.DcaSkipReason;
 import com.kista.shared.kernel.OrderDirection;
 import com.kista.shared.kernel.Quantities;

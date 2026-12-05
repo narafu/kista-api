@@ -1,4 +1,4 @@
-package com.kista.shared.kernel;
+package com.kista.shared.platform.time;
 
 import org.junit.jupiter.api.Test;
 

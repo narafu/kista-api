@@ -2,9 +2,9 @@ package com.kista.tradingcore.trading.application.service;
 
 import com.kista.tradingcore.account.application.port.output.BrokerEnabledPort;
 import com.kista.shared.kernel.Broker;
-import com.kista.shared.kernel.StrategyCreationSettings;
+import com.kista.tradingcore.trading.domain.model.StrategyCreationSettings;
 import com.kista.shared.kernel.StrategyType;
-import com.kista.shared.kernel.TradingPolicySettings;
+import com.kista.tradingcore.trading.domain.model.TradingPolicySettings;
 import com.kista.tradingcore.trading.application.port.output.StrategyCreationPolicyPort;
 import com.kista.tradingcore.trading.application.port.output.TradingPolicySettingsPort;
 import lombok.RequiredArgsConstructor;

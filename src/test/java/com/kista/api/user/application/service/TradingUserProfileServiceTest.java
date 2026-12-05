@@ -6,7 +6,7 @@ import com.kista.api.user.application.port.output.UserSettingsPort;
 import com.kista.api.user.domain.model.UserSettings;
 import com.kista.shared.kernel.NotificationChannel;
 import com.kista.shared.kernel.NotificationType;
-import com.kista.shared.kernel.UserStatus;
+import com.kista.api.user.domain.model.UserStatus;
 import com.kista.tradingcore.trading.domain.model.TradingUserProfile;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;

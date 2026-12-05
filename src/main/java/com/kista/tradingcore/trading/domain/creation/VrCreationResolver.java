@@ -1,8 +1,8 @@
 package com.kista.tradingcore.trading.domain.creation;
 
 import com.kista.tradingcore.trading.domain.model.FieldRejectedException;
-import com.kista.shared.kernel.RecurringMode;
-import com.kista.shared.kernel.StrategyCreationSettings;
+import com.kista.tradingcore.trading.domain.model.RecurringMode;
+import com.kista.tradingcore.trading.domain.model.StrategyCreationSettings;
 import com.kista.shared.kernel.StrategyDefaults;
 
 import java.math.BigDecimal;

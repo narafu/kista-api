@@ -26,17 +26,17 @@ import com.kista.tradingcore.trading.application.port.output.StrategyPort;
 import com.kista.tradingcore.trading.domain.model.AdminOrderPageQuery;
 import com.kista.tradingcore.trading.domain.model.Order;
 import com.kista.api.admin.domain.model.PrivacyTradeBaseResponse;
-import com.kista.shared.kernel.DateRangePreset;
+import com.kista.shared.platform.time.DateRangePreset;
 import com.kista.api.admin.domain.model.OrderResponse;
 import com.kista.shared.kernel.OrderDirection;
-import com.kista.shared.kernel.OrderStatus;
+import com.kista.tradingcore.trading.domain.model.OrderStatus;
 import com.kista.shared.kernel.OrderTiming;
 import com.kista.shared.kernel.OrderType;
 import com.kista.shared.kernel.StrategyTicker;
 import com.kista.shared.kernel.StrategyType;
 import com.kista.shared.platform.page.CursorPage;
 import com.kista.shared.platform.page.InstantKeyset;
-import com.kista.shared.kernel.KstDateRange;
+import com.kista.shared.platform.time.KstDateRange;
 import com.kista.shared.platform.page.PageQuery;
 
 import java.math.BigDecimal;
@@ -53,7 +53,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
-import com.kista.shared.kernel.UserStatus;
+import com.kista.api.user.domain.model.UserStatus;
 
 @ExtendWith(MockitoExtension.class)
 class AdminQueryServiceTest {

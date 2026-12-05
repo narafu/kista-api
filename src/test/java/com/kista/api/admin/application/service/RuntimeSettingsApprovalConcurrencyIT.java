@@ -3,7 +3,7 @@ package com.kista.api.admin.application.service;
 import com.kista.tradingcore.trading.application.service.TradingPolicyService;
 import com.kista.api.admin.domain.model.RuntimeSettings;
 import com.kista.api.admin.domain.model.RuntimeSettingsBundle;
-import com.kista.shared.kernel.TradingPolicySettings;
+import com.kista.tradingcore.trading.domain.model.TradingPolicySettings;
 import com.kista.api.user.domain.model.User;
 import com.kista.api.user.application.service.UserService;
 import org.junit.jupiter.api.AfterEach;

@@ -2,7 +2,7 @@ package com.kista.api.user.adapter.out.persistence.user;
 
 import com.kista.api.user.domain.model.UserSummary;
 import com.kista.shared.platform.page.InstantKeyset;
-import com.kista.shared.kernel.KstDateRange;
+import com.kista.shared.platform.time.KstDateRange;
 import jakarta.persistence.EntityManager;
 import org.jspecify.annotations.Nullable;
 import com.kista.api.user.application.port.output.UserSummaryPort;
@@ -12,7 +12,7 @@ import org.springframework.stereotype.Component;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
-import com.kista.shared.kernel.UserStatus;
+import com.kista.api.user.domain.model.UserStatus;
 
 @Component
 @RequiredArgsConstructor

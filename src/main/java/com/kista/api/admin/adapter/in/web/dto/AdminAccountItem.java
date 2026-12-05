@@ -2,7 +2,7 @@ package com.kista.api.admin.adapter.in.web.dto;
 
 import org.jspecify.annotations.Nullable;
 import com.kista.api.admin.domain.model.AccountSummaryResponse;
-import com.kista.shared.kernel.AccountNumberMasker;
+import com.kista.shared.platform.text.AccountNumberMasker;
 import com.kista.api.user.domain.model.UserSummary;
 import io.swagger.v3.oas.annotations.media.Schema;
 

@@ -39,7 +39,7 @@ class MetaEnumCoverageTest {
         }
 
         // 스캔이 비면 가드가 무의미하다 — 알려진 enum 하나는 잡혀야 한다
-        assertThat(found).contains(com.kista.shared.kernel.OrderStatus.class, com.kista.tradingcore.trading.domain.model.NextOrdersPreview.SkipReason.class);
+        assertThat(found).contains(com.kista.tradingcore.trading.domain.model.OrderStatus.class, com.kista.tradingcore.trading.domain.model.NextOrdersPreview.SkipReason.class);
 
         Set<Class<?>> missing = new HashSet<>(found);
         missing.removeAll(MetaEnumRegistry.carriedEnums());

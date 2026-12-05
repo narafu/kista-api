@@ -7,8 +7,8 @@ import java.util.Map;
 import java.util.NoSuchElementException;
 import java.util.Optional;
 import java.util.UUID;
-import com.kista.shared.kernel.UserRole;
-import com.kista.shared.kernel.UserStatus;
+import com.kista.api.user.domain.model.UserRole;
+import com.kista.api.user.domain.model.UserStatus;
 
 public interface UserPort {
     Optional<User> findById(UUID id);

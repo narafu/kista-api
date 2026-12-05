@@ -1,6 +1,6 @@
 package com.kista.tradingcore.trading.application.service;
 
-import com.kista.shared.kernel.TimeZones;
+import com.kista.shared.platform.time.TimeZones;
 import com.kista.shared.kernel.DcaFrequency;
 import com.kista.shared.kernel.Currency;
 import com.kista.shared.kernel.OrderDirection;

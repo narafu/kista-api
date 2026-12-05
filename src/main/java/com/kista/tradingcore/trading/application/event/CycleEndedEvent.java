@@ -2,7 +2,7 @@ package com.kista.tradingcore.trading.application.event;
 
 import com.kista.shared.kernel.StrategyType;
 import com.kista.shared.kernel.StrategyTicker;
-import com.kista.shared.kernel.StrategyCycleSeedType;
+import com.kista.tradingcore.trading.domain.model.StrategyCycleSeedType;
 
 import java.util.UUID;
 

@@ -1,5 +1,10 @@
-package com.kista.shared.kernel;
+package com.kista.tradingcore.trading.domain.model;
 
+import com.kista.shared.kernel.Broker;
+import com.kista.shared.kernel.StrategyDefaults;
+import com.kista.shared.kernel.StrategyTicker;
+import com.kista.shared.kernel.StrategyType;
+import com.kista.tradingcore.broker.domain.model.BrokerSettings;
 import java.math.BigDecimal;
 import java.util.EnumMap;
 import java.util.List;
@@ -61,7 +66,7 @@ public record TradingPolicySettings(
     private static void validateTickersWithinCapability(Map<StrategyType, StrategyCreationSettings> strategies) {
         strategies.forEach((type, settings) -> {
             if (!type.capability().availableTickers().containsAll(settings.ticker().allowedValues())) {
-                throw new IllegalArgumentException(type + " ticker allowedValues must be within capability tickers");
+                throw new IllegalArgumentException(type + " 전략의 ticker 허용값은 전략 유형이 지원하는 종목 안에 있어야 합니다.");
             }
         });
     }
@@ -72,7 +77,7 @@ public record TradingPolicySettings(
         EnumMap<K, V> copy = new EnumMap<>(keyType);
         copy.putAll(values);
         if (copy.size() != keyType.getEnumConstants().length || copy.values().stream().anyMatch(Objects::isNull)) {
-            throw new IllegalArgumentException(label + " settings must contain every known key");
+            throw new IllegalArgumentException(label + " 설정은 모든 키를 포함해야 합니다.");
         }
         return Map.copyOf(copy);
     }

@@ -1,6 +1,5 @@
 package com.kista.tradingcore.trading.domain.model;
 
-import com.kista.shared.kernel.StrategyStatus;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;

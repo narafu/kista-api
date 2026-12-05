@@ -5,7 +5,7 @@ import com.kista.tradingcore.broker.application.service.BrokerConnectionTesters;
 import com.kista.tradingcore.broker.domain.model.BrokerAccountVerification;
 import com.kista.shared.kernel.ApiKeyExpirySource;
 import com.kista.shared.kernel.Broker;
-import com.kista.shared.kernel.TimeZones;
+import com.kista.shared.platform.time.TimeZones;
 import com.kista.tradingcore.account.domain.model.Account;
 import com.kista.tradingcore.account.domain.model.RegisterAccountCommand;
 import com.kista.tradingcore.account.domain.model.UpdateAccountCommand;

@@ -1,11 +1,11 @@
 package com.kista.tradingcore.trading.application.service;
 
 import com.kista.shared.kernel.Broker;
-import com.kista.shared.kernel.BrokerSettings;
-import com.kista.shared.kernel.StrategyCreationSettings;
+import com.kista.tradingcore.broker.domain.model.BrokerSettings;
+import com.kista.tradingcore.trading.domain.model.StrategyCreationSettings;
 import com.kista.shared.kernel.StrategyDefaults;
 import com.kista.shared.kernel.StrategyType;
-import com.kista.shared.kernel.TradingPolicySettings;
+import com.kista.tradingcore.trading.domain.model.TradingPolicySettings;
 import com.kista.tradingcore.trading.application.port.output.TradingPolicySettingsPort;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;

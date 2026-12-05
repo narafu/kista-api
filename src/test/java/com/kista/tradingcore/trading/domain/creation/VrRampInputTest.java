@@ -1,6 +1,6 @@
 package com.kista.tradingcore.trading.domain.creation;
 
-import com.kista.shared.kernel.RecurringMode;
+import com.kista.tradingcore.trading.domain.model.RecurringMode;
 import com.kista.shared.kernel.StrategyType;
 import com.kista.tradingcore.matching.domain.model.StrategyVrDetail;
 import com.kista.tradingcore.trading.domain.model.RegisterStrategyCommand;

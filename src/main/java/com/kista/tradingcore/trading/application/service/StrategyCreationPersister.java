@@ -2,8 +2,8 @@ package com.kista.tradingcore.trading.application.service;
 
 import com.kista.tradingcore.matching.domain.model.DcaStrategyConfig;
 import com.kista.tradingcore.matching.domain.model.StrategyVrDetail;
-import com.kista.shared.kernel.StrategyCycleSeedType;
-import com.kista.shared.kernel.StrategyStatus;
+import com.kista.tradingcore.trading.domain.model.StrategyCycleSeedType;
+import com.kista.tradingcore.trading.domain.model.StrategyStatus;
 import com.kista.shared.kernel.StrategyType;
 import com.kista.tradingcore.trading.application.port.output.*;
 import com.kista.tradingcore.trading.domain.model.*;

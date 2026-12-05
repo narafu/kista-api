@@ -1,7 +1,7 @@
 package com.kista.api.user.application.service;
 
-import com.kista.shared.kernel.UserRole;
-import com.kista.shared.kernel.UserStatus;
+import com.kista.api.user.domain.model.UserRole;
+import com.kista.api.user.domain.model.UserStatus;
 import com.kista.api.user.application.event.UserSeedPromotedEvent;
 import com.kista.api.user.application.port.output.UserPort;
 import com.kista.api.user.domain.model.User;

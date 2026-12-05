@@ -1,4 +1,4 @@
-package com.kista.shared.kernel;
+package com.kista.tradingcore.trading.domain.model;
 
 import java.math.BigDecimal;
 import java.util.List;

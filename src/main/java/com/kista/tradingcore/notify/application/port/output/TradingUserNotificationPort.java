@@ -1,7 +1,7 @@
 package com.kista.tradingcore.notify.application.port.output;
 
 import com.kista.shared.kernel.OrderDirection;
-import com.kista.shared.kernel.StrategyCycleSeedType;
+import com.kista.tradingcore.trading.domain.model.StrategyCycleSeedType;
 import com.kista.shared.kernel.StrategyTicker;
 import com.kista.shared.kernel.StrategyType;
 import com.kista.tradingcore.trading.domain.model.TradingReport;

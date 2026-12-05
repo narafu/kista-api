@@ -1,4 +1,4 @@
-package com.kista.shared.kernel;
+package com.kista.api.user.domain.model;
 
 import lombok.Getter;
 import lombok.RequiredArgsConstructor;

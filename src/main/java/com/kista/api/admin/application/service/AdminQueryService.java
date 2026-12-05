@@ -18,12 +18,12 @@ import com.kista.tradingcore.trading.application.port.output.OrderPort;
 import com.kista.tradingcore.trading.application.port.output.StrategyPort;
 import com.kista.tradingcore.trading.domain.model.AdminOrderPageQuery;
 import com.kista.shared.kernel.Broker;
-import com.kista.shared.kernel.DateRangePreset;
+import com.kista.shared.platform.time.DateRangePreset;
 import com.kista.shared.kernel.StrategyType;
 import com.kista.shared.platform.page.CursorPage;
 import com.kista.shared.platform.page.InstantKeyset;
 import com.kista.shared.platform.page.KeysetCursor;
-import com.kista.shared.kernel.KstDateRange;
+import com.kista.shared.platform.time.KstDateRange;
 import com.kista.shared.platform.page.PageQuery;
 import com.kista.api.user.application.port.output.UserPort;
 import lombok.RequiredArgsConstructor;
@@ -38,8 +38,8 @@ import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
-import com.kista.shared.kernel.StrategyStatus;
-import com.kista.shared.kernel.UserStatus;
+import com.kista.tradingcore.trading.domain.model.StrategyStatus;
+import com.kista.api.user.domain.model.UserStatus;
 
 // 클래스 레벨 @Transactional은 두지 않는다 — 순수 DB 조회 메서드에만 개별로 @Transactional(readOnly = true)을 붙이고,
 // privacyTradePort 조회는 어댑터가 자기 읽기 트랜잭션을 연다.

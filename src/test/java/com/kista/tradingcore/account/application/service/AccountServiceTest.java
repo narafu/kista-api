@@ -15,7 +15,7 @@ import com.kista.tradingcore.broker.application.port.output.AccountTokenEviction
 import com.kista.tradingcore.broker.domain.model.BrokerAccountVerification;
 import com.kista.tradingcore.support.TradingFixtures;
 import com.kista.shared.kernel.Broker;
-import com.kista.shared.kernel.TimeZones;
+import com.kista.shared.platform.time.TimeZones;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;

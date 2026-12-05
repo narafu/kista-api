@@ -4,7 +4,7 @@ import com.kista.tradingcore.stats.domain.model.InvestmentPointsScope;
 import com.kista.tradingcore.account.application.port.output.AccountPort;
 import com.kista.tradingcore.account.domain.model.Account;
 import com.kista.shared.kernel.Broker;
-import com.kista.shared.kernel.KstDays;
+import com.kista.shared.platform.time.KstDays;
 import com.kista.tradingcore.trading.application.port.output.CycleCapitalEventPort;
 import com.kista.tradingcore.trading.application.port.output.CyclePositionPort;
 import com.kista.shared.kernel.Currency;

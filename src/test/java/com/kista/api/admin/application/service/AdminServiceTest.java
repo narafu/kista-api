@@ -27,8 +27,8 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
-import com.kista.shared.kernel.UserRole;
-import com.kista.shared.kernel.UserStatus;
+import com.kista.api.user.domain.model.UserRole;
+import com.kista.api.user.domain.model.UserStatus;
 
 @ExtendWith(MockitoExtension.class)
 class AdminServiceTest {
@@ -186,7 +186,7 @@ class AdminServiceTest {
         UserSummary u1 = new UserSummary(UUID.randomUUID(), "a", UserStatus.PENDING, UserRole.USER, t);
         UserSummary u2 = new UserSummary(UUID.randomUUID(), "b", UserStatus.PENDING, UserRole.USER, t.minusSeconds(5));
         when(userSummaryPort.findPage(eq(UserStatus.PENDING),
-                eq(new com.kista.shared.kernel.KstDateRange(Instant.parse("2026-06-30T15:00:00Z"), Instant.parse("2026-07-01T15:00:00Z"))),
+                eq(new com.kista.shared.platform.time.KstDateRange(Instant.parse("2026-06-30T15:00:00Z"), Instant.parse("2026-07-01T15:00:00Z"))),
                 eq(null), eq(2))).thenReturn(List.of(u1, u2));
 
         var page = adminService.listPage(UserStatus.PENDING, java.time.LocalDate.of(2026, 7, 1), java.time.LocalDate.of(2026, 7, 1),

@@ -2,13 +2,13 @@ package com.kista.api.user.application.port.output;
 
 import com.kista.api.user.domain.model.UserSummary;
 import com.kista.shared.platform.page.InstantKeyset;
-import com.kista.shared.kernel.KstDateRange;
+import com.kista.shared.platform.time.KstDateRange;
 import org.jspecify.annotations.Nullable;
 
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
-import com.kista.shared.kernel.UserStatus;
+import com.kista.api.user.domain.model.UserStatus;
 
 public interface UserSummaryPort {
     // 전체 사용자 요약 목록(관리자 화면용 읽기 투영)

@@ -1,7 +1,7 @@
 package com.kista.api.market.application.service;
 
 import com.kista.api.market.domain.model.CandleUnavailableException;
-import com.kista.shared.kernel.TimeZones;
+import com.kista.shared.platform.time.TimeZones;
 import com.kista.tradingcore.broker.adapter.out.marketdata.MarketDataClient;
 import com.kista.tradingcore.broker.domain.model.BrokerCandle;
 import com.kista.tradingcore.broker.domain.model.BrokerCredentialException;

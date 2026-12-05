@@ -4,7 +4,7 @@ import com.kista.shared.support.DataJpaTestBase;
 import com.kista.shared.support.FixedClockTestConfig;
 import com.kista.api.admin.domain.model.AppErrorLog;
 import com.kista.shared.platform.page.InstantKeyset;
-import com.kista.shared.kernel.KstDateRange;
+import com.kista.shared.platform.time.KstDateRange;
 import jakarta.persistence.EntityManager;
 import org.junit.jupiter.api.BeforeEach;
 import org.springframework.transaction.support.TransactionTemplate;

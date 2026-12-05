@@ -3,7 +3,7 @@ package com.kista.api.admin.adapter.out.persistence.audit;
 import com.kista.api.admin.domain.model.AppErrorLog;
 import com.kista.api.admin.application.port.output.AppErrorLogPort;
 import com.kista.shared.platform.page.InstantKeyset;
-import com.kista.shared.kernel.KstDateRange;
+import com.kista.shared.platform.time.KstDateRange;
 import jakarta.persistence.EntityManager;
 import org.jspecify.annotations.Nullable;
 import lombok.extern.slf4j.Slf4j;

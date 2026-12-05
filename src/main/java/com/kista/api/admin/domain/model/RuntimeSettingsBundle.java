@@ -1,6 +1,6 @@
 package com.kista.api.admin.domain.model;
 
-import com.kista.shared.kernel.TradingPolicySettings;
+import com.kista.tradingcore.trading.domain.model.TradingPolicySettings;
 
 import java.util.Objects;
 

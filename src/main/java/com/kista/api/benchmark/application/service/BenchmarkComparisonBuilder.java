@@ -9,10 +9,10 @@ import com.kista.api.benchmark.domain.model.StrategyRef;
 
 import com.kista.shared.kernel.Currency;
 
-import static com.kista.shared.kernel.ReturnMetrics.annualizedReturn;
-import static com.kista.shared.kernel.ReturnMetrics.cumulativeReturn;
-import static com.kista.shared.kernel.ReturnMetrics.maxDrawdown;
-import static com.kista.shared.kernel.ReturnMetrics.normalize;
+import static com.kista.tradingcore.stats.domain.model.ReturnMetrics.annualizedReturn;
+import static com.kista.tradingcore.stats.domain.model.ReturnMetrics.cumulativeReturn;
+import static com.kista.tradingcore.stats.domain.model.ReturnMetrics.maxDrawdown;
+import static com.kista.tradingcore.stats.domain.model.ReturnMetrics.normalize;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;

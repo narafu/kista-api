@@ -14,7 +14,7 @@
 - Virtual Thread: `@Async`·`CompletableFuture` 금지, 대기는 `Thread.sleep()`
 - 시간: 거래일은 KST 단일 기준, 현재 시각은 `Clock` 주입, `ZoneId.of`는 `TimeZones`만, `UsTradeDates`는 허용 어댑터만(가드: `main_code_must_not_read_system_clock_directly` 외 2개) → `modules/shared/platform.md` "시간 기준 정책"
 - 파라미터 8개 이상이거나 같은 타입이 인접해 자리 바뀜이 통과할 수 있으면 record로 묶는다(기존 `VrRampParams`·`ResolvedCreation` 등 재사용)
-- 계좌번호 마스킹은 `AccountNumberMasker.mask()`만. 상태 종속 민감 필드는 응답 DTO `from()`에서 조건부 마스킹 → `modules/api/user.md`
+- 계좌번호 마스킹은 `AccountNumberMasker.mask()`(`shared.platform.text`)만. 상태 종속 민감 필드는 응답 DTO `from()`에서 조건부 마스킹 → `modules/api/user.md`
 - 수량 이름: 보유 `holdings`, 주문/체결 `quantity`, 복합 `orderedQuantity`/`filledQuantity`(`orderedQty` 금지)
 - enum 메타는 `GET /api/meta` 단일 번들. UI에 enum 리터럴 하드코딩 금지
 
@@ -51,7 +51,7 @@
 - `application-local.yml` datasource는 `${DB_URL:...}` 형식 유지
 
 ### 공유 enum (`shared.kernel`)
-- User·Strategy·Broker·NotificationChannel enum은 kernel 독립 타입(nested 재도입 금지). `@Enumerated(STRING)` 상수명 변경 금지. 기본 알림 채널은 `User.DEFAULT_CHANNEL`
+- Strategy 핵심(`StrategyType`·`StrategyTicker` 등)·Broker·NotificationChannel enum은 kernel 독립 타입, 상태 enum(`StrategyStatus`·`OrderStatus` 등)은 `tradingcore.trading.domain.model` 소유, User enum(`UserRole`·`UserStatus`)은 `api.user.domain.model` 소유(nested 재도입 금지). `@Enumerated(STRING)` 상수명 변경 금지. 기본 알림 채널은 `User.DEFAULT_CHANNEL`
 - Ticker 추가 시 증권사 거래소 코드 레지스트리도 갱신. PRIVACY·VR 등록 ticker는 `StrategyCreationSettings.ticker()` 고정값(PRIVACY=SOXL, VR=TQQQ)
 
 ### 보안·필터

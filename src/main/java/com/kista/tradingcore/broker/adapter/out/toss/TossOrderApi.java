@@ -10,7 +10,7 @@ import com.kista.tradingcore.broker.domain.model.OrderInstruction;
 import com.kista.tradingcore.broker.domain.model.OrderResult;
 import com.kista.shared.kernel.OrderType;
 import com.kista.shared.kernel.StrategyTicker;
-import com.kista.shared.kernel.TimeZones;
+import com.kista.shared.platform.time.TimeZones;
 import com.kista.shared.platform.time.UsTradeDates;
 import com.kista.tradingcore.broker.domain.model.toss.TossApiException;
 import lombok.RequiredArgsConstructor;

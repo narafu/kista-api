@@ -7,8 +7,8 @@ import com.kista.api.admin.domain.model.BenchmarkFieldSettings;
 import com.kista.api.admin.domain.model.BenchmarkSettings;
 import com.kista.api.admin.domain.model.RuntimeSettings;
 import com.kista.api.admin.domain.model.RuntimeSettingsBundle;
-import com.kista.shared.kernel.StrategyCreationSettings;
-import com.kista.shared.kernel.StrategyFieldSettings;
+import com.kista.tradingcore.trading.domain.model.StrategyCreationSettings;
+import com.kista.tradingcore.trading.domain.model.StrategyFieldSettings;
 import com.kista.shared.kernel.StrategyType;
 import io.swagger.v3.oas.annotations.media.Schema;
 

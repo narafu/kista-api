@@ -1,4 +1,4 @@
-package com.kista.shared.kernel;
+package com.kista.tradingcore.stats.domain.model;
 
 import org.junit.jupiter.api.Test;
 

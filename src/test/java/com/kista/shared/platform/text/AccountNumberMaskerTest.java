@@ -1,4 +1,4 @@
-package com.kista.shared.kernel;
+package com.kista.shared.platform.text;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;

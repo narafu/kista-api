@@ -174,7 +174,7 @@ class HexagonalArchitectureTest {
     void zoneId_of_must_only_be_called_in_TimeZones() {
         // 인라인 ZoneId.of("America/New_York") 4벌 재발 방지(CQ-01). main 클래스만 대상 — 테스트는 동적 zone 파싱이 있어 제외
         ArchRule rule = noClasses()
-                .that().doNotHaveFullyQualifiedName("com.kista.shared.kernel.TimeZones")
+                .that().doNotHaveFullyQualifiedName("com.kista.shared.platform.time.TimeZones")
                 .should().callMethod(ZoneId.class, "of", String.class);
         rule.check(mainClasses);
     }

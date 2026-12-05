@@ -10,8 +10,8 @@ import java.time.LocalDate;
 import java.util.Collection;
 import java.util.List;
 import java.util.UUID;
-import com.kista.shared.kernel.StrategyCycleSeedType;
-import com.kista.shared.kernel.StrategyStatus;
+import com.kista.tradingcore.trading.domain.model.StrategyCycleSeedType;
+import com.kista.tradingcore.trading.domain.model.StrategyStatus;
 import com.kista.shared.kernel.StrategyTicker;
 
 interface StrategyJpaRepository extends JpaRepository<StrategyEntity, UUID> {
@@ -66,17 +66,17 @@ interface StrategyJpaRepository extends JpaRepository<StrategyEntity, UUID> {
 
     // 보관(ARCHIVED)은 한 방향 — 오래된 스냅샷 저장이 보관을 덮어쓰지 않도록 조건부 갱신(벌크 UPDATE는 감사 필드를 안 채우므로 updatedAt 직접 설정)
     @Modifying
-    @Query("UPDATE StrategyEntity s SET s.status = :status, s.updatedAt = :now WHERE s.id = :id AND s.status <> com.kista.shared.kernel.StrategyStatus.ARCHIVED")
+    @Query("UPDATE StrategyEntity s SET s.status = :status, s.updatedAt = :now WHERE s.id = :id AND s.status <> com.kista.tradingcore.trading.domain.model.StrategyStatus.ARCHIVED")
     int updateStatusUnlessArchived(@Param("id") UUID id, @Param("status") StrategyStatus status, @Param("now") Instant now);
 
     // 연속 사이클 정책만 조건부 갱신 — 보관(ARCHIVED) 행은 건드리지 않는다(벌크 UPDATE라 updatedAt 직접 설정)
     @Modifying
-    @Query("UPDATE StrategyEntity s SET s.cycleSeedType = :cycleSeedType, s.updatedAt = :now WHERE s.id = :id AND s.status <> com.kista.shared.kernel.StrategyStatus.ARCHIVED")
+    @Query("UPDATE StrategyEntity s SET s.cycleSeedType = :cycleSeedType, s.updatedAt = :now WHERE s.id = :id AND s.status <> com.kista.tradingcore.trading.domain.model.StrategyStatus.ARCHIVED")
     int updateCycleSeedTypeUnlessArchived(@Param("id") UUID id, @Param("cycleSeedType") StrategyCycleSeedType cycleSeedType, @Param("now") Instant now);
 
     // 보관 확정 — PAUSED일 때만 ARCHIVED로(마지막 확인 뒤 재개된 전략을 덮어쓰지 않는다)
     @Modifying
-    @Query("UPDATE StrategyEntity s SET s.status = com.kista.shared.kernel.StrategyStatus.ARCHIVED, s.updatedAt = :now WHERE s.id = :id AND s.status = com.kista.shared.kernel.StrategyStatus.PAUSED")
+    @Query("UPDATE StrategyEntity s SET s.status = com.kista.tradingcore.trading.domain.model.StrategyStatus.ARCHIVED, s.updatedAt = :now WHERE s.id = :id AND s.status = com.kista.tradingcore.trading.domain.model.StrategyStatus.PAUSED")
     int archiveIfPaused(@Param("id") UUID id, @Param("now") Instant now);
 
     @Modifying

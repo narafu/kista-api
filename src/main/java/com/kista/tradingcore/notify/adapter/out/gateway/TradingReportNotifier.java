@@ -11,7 +11,7 @@ import com.kista.shared.kernel.Currency;
 import com.kista.shared.contract.notify.TradeEventMessage;
 import com.kista.tradingcore.trading.application.event.TradingReportReadyEvent;
 import com.kista.shared.kernel.OrderDirection;
-import com.kista.shared.kernel.TradeLegSummary;
+import com.kista.tradingcore.trading.domain.model.TradeLegSummary;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;

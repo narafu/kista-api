@@ -1,7 +1,7 @@
 package com.kista.tradingcore.broker.adapter.out.meritz;
 
 import com.kista.shared.kernel.Broker;
-import com.kista.shared.kernel.TimeZones;
+import com.kista.shared.platform.time.TimeZones;
 import com.kista.tradingcore.broker.adapter.out.internal.DbTokenCoordinator;
 import com.kista.tradingcore.broker.adapter.out.internal.TokenCoordinator;
 import com.kista.tradingcore.broker.application.port.output.BrokerConnectionTestPort;

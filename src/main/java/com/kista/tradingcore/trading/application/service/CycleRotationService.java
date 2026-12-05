@@ -22,7 +22,7 @@ import org.springframework.stereotype.Service;
 
 import java.util.NoSuchElementException;
 import java.math.BigDecimal;
-import com.kista.shared.kernel.StrategyCycleSeedType;
+import com.kista.tradingcore.trading.domain.model.StrategyCycleSeedType;
 import com.kista.shared.kernel.StrategyDefaults;
 
 // 사이클 종료(holdings==0) 시 CycleSeedType 정책에 따라 새 StrategyCycle + 시작 스냅샷 생성

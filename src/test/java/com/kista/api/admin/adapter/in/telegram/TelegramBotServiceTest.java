@@ -7,7 +7,7 @@ import com.kista.tradingcore.stats.domain.model.PortfolioOrder;
 import com.kista.tradingcore.stats.domain.model.PortfolioPosition;
 import com.kista.tradingcore.trading.domain.model.CyclePositionHistoryEntry;
 import com.kista.tradingcore.trading.domain.model.Order;
-import com.kista.shared.kernel.OrderStatus;
+import com.kista.tradingcore.trading.domain.model.OrderStatus;
 import com.kista.shared.kernel.OrderDirection;
 import com.kista.shared.kernel.OrderType;
 import com.kista.shared.kernel.Currency;

@@ -1,6 +1,6 @@
 package com.kista.tradingcore.trading.application.port.output;
 
-import com.kista.shared.kernel.StrategyCreationSettings;
+import com.kista.tradingcore.trading.domain.model.StrategyCreationSettings;
 import com.kista.shared.kernel.StrategyType;
 
 import java.util.Optional;

@@ -1,6 +1,6 @@
 package com.kista.tradingcore.trading.application.service.support;
 
-import com.kista.shared.kernel.OrderStatus;
+import com.kista.tradingcore.trading.domain.model.OrderStatus;
 import com.kista.tradingcore.account.domain.model.Account;
 import com.kista.tradingcore.trading.domain.model.TradingAccount;
 import com.kista.shared.kernel.Broker;

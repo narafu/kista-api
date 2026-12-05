@@ -1,6 +1,6 @@
 package com.kista.tradingcore.trading.domain.model;
 
-import com.kista.shared.kernel.TimeZones;
+import com.kista.shared.platform.time.TimeZones;
 import com.kista.shared.platform.time.KstTradeDates;
 import com.kista.tradingcore.marketcalendar.domain.model.MarketSessionTimes;
 

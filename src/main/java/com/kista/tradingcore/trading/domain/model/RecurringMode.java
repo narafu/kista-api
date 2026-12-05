@@ -1,4 +1,4 @@
-package com.kista.shared.kernel;
+package com.kista.tradingcore.trading.domain.model;
 
 import lombok.Getter;
 import lombok.RequiredArgsConstructor;

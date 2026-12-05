@@ -3,7 +3,7 @@ package com.kista.api.admin.adapter.out.persistence.audit;
 import com.kista.shared.support.DataJpaTestBase;
 import com.kista.api.admin.domain.model.AuditLog;
 import com.kista.shared.platform.page.InstantKeyset;
-import com.kista.shared.kernel.KstDateRange;
+import com.kista.shared.platform.time.KstDateRange;
 import jakarta.persistence.EntityManager;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;

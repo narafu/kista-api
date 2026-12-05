@@ -6,8 +6,8 @@ import com.kista.shared.kernel.NotificationChannel;
 
 import java.time.Instant;
 import java.util.UUID;
-import com.kista.shared.kernel.UserRole;
-import com.kista.shared.kernel.UserStatus;
+import com.kista.api.user.domain.model.UserRole;
+import com.kista.api.user.domain.model.UserStatus;
 
 // 테스트 공용 도메인 fixture — User record 필드 변경 시 이 파일만 수정
 public final class DomainFixtures {

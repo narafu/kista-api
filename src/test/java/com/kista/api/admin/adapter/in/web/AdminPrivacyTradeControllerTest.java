@@ -7,7 +7,7 @@ import com.kista.shared.platform.security.InternalTokenAuthFilter;
 import com.kista.shared.platform.security.JwtAuthFilter;
 import com.kista.shared.platform.security.SecurityConfig;
 import com.kista.api.admin.domain.model.PrivacyTradeBaseResponse;
-import com.kista.shared.kernel.DateRangePreset;
+import com.kista.shared.platform.time.DateRangePreset;
 import com.kista.shared.platform.page.CursorPage;
 import com.kista.shared.platform.page.PageQuery;
 import com.kista.tradingcore.privacy.domain.model.PrivacyTradeConflictException;

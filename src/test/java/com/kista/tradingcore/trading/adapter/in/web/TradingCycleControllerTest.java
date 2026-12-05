@@ -24,7 +24,7 @@ import com.kista.tradingcore.trading.domain.model.DcaSummary;
 import org.mockito.ArgumentCaptor;
 import static org.assertj.core.api.Assertions.assertThat;
 import com.kista.tradingcore.trading.domain.model.CancelResult;
-import com.kista.shared.kernel.OrderStatus;
+import com.kista.tradingcore.trading.domain.model.OrderStatus;
 import com.kista.shared.platform.page.CursorPage;
 import com.kista.shared.platform.page.KeysetCursor;
 import com.kista.shared.platform.page.PageQuery;
@@ -72,9 +72,9 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 import com.kista.shared.kernel.StrategyType;
-import com.kista.shared.kernel.StrategyStatus;
+import com.kista.tradingcore.trading.domain.model.StrategyStatus;
 import com.kista.shared.kernel.StrategyTicker;
-import com.kista.shared.kernel.StrategyCycleSeedType;
+import com.kista.tradingcore.trading.domain.model.StrategyCycleSeedType;
 
 @Import(FixedClockTestConfig.class)
 @WebMvcTest(TradingCycleController.class)
@@ -197,9 +197,9 @@ class TradingCycleControllerTest {
                 new Strategy(
                         CYCLE_ID, UUID.randomUUID(),
                         com.kista.shared.kernel.StrategyType.INFINITE,
-                        com.kista.shared.kernel.StrategyStatus.ACTIVE,
+                        com.kista.tradingcore.trading.domain.model.StrategyStatus.ACTIVE,
                         com.kista.shared.kernel.StrategyTicker.SOXL,
-                        com.kista.shared.kernel.StrategyCycleSeedType.NONE),
+                        com.kista.tradingcore.trading.domain.model.StrategyCycleSeedType.NONE),
                 new java.math.BigDecimal("1000"), LocalDate.now(), 20, false, null, 0, null, null, true, null, null);
         when(tradingCycle.listByUserId(USER_ID, false)).thenReturn(List.of(detail));
 
@@ -842,8 +842,8 @@ class TradingCycleControllerTest {
     void get_carriesAllowedAndBlockedActions() throws Exception {
         // 보유 수량 있는 운영 중 INFINITE — 보관·시드 수정은 HAS_HOLDINGS로 막히고 재개는 ALREADY_ACTIVE
         Strategy strategy = new Strategy(CYCLE_ID, ACCOUNT_ID, com.kista.shared.kernel.StrategyType.INFINITE,
-                com.kista.shared.kernel.StrategyStatus.ACTIVE, com.kista.shared.kernel.StrategyTicker.SOXL,
-                com.kista.shared.kernel.StrategyCycleSeedType.NONE);
+                com.kista.tradingcore.trading.domain.model.StrategyStatus.ACTIVE, com.kista.shared.kernel.StrategyTicker.SOXL,
+                com.kista.tradingcore.trading.domain.model.StrategyCycleSeedType.NONE);
         when(tradingCycle.getById(CYCLE_ID, USER_ID)).thenReturn(
                 new StrategyDetail(strategy, new BigDecimal("1000"), LocalDate.of(2026, 1, 5), 20, false, 1.0, 3, null, null, true, new BigDecimal("500"), null));
 

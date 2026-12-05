@@ -1,6 +1,6 @@
 package com.kista.tradingcore.trading.adapter.out.persistence;
 
-import com.kista.shared.kernel.DcaExecutionStatus;
+import com.kista.tradingcore.trading.domain.model.DcaExecutionStatus;
 import com.kista.shared.kernel.DcaSkipReason;
 import com.kista.shared.kernel.OrderDirection;
 import com.kista.shared.platform.persistence.BaseCreatedAtEntity;
