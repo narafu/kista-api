@@ -178,7 +178,7 @@ infra 요청(fable-infra에 전달함): Caddy access log 켜기(ui D17 — 화�
 
 ### fable-ui 요청 (2026-11-30, S8) — `Currency.JPY` 미사용, 삭제 후보
 
-- `shared/kernel/Currency.java`의 `JPY`는 코인 어휘 추가 커밋(`828ab16fe`, 2026-10-17)에서 들어왔고 `src/main`에서 enum 선언 말고 쓰는 곳이 없다(JPY를 내는 증권사·종목 없음). B절 ①(`70cf3ff0d`)로 `currency` 응답 필드가 enum으로 표기되면서 스펙에 `KRW|USD|JPY`가 드러났다. ui는 실제 응답에 맞춰 `Currency = USD | KRW`로 좁혀 둔다(`AccountLedgerTotals`·`DailyTransaction`·`CurrencyTradeSummary`, ui `b098842f`). api가 `JPY`를 지우면 ui의 좁힘 3곳도 지운다. 급하지 않음. → api 삭제(2026-12-06, 이 줄을 고친 커밋). 배포 뒤 ui가 생성 타입을 다시 받고 좁힘 3곳을 지운다.
+- `shared/kernel/Currency.java`의 `JPY`는 코인 어휘 추가 커밋(`828ab16fe`, 2026-10-17)에서 들어왔고 `src/main`에서 enum 선언 말고 쓰는 곳이 없다(JPY를 내는 증권사·종목 없음). B절 ①(`70cf3ff0d`)로 `currency` 응답 필드가 enum으로 표기되면서 스펙에 `KRW|USD|JPY`가 드러났다. ui는 실제 응답에 맞춰 `Currency = USD | KRW`로 좁혀 둔다(`AccountLedgerTotals`·`DailyTransaction`·`CurrencyTradeSummary`, ui `b098842f`). api가 `JPY`를 지우면 ui의 좁힘 3곳도 지운다. 급하지 않음. → api 삭제(2026-12-06, 이 줄을 고친 커밋). 운영 배포(이미지 `ff89f8d3c`, 2026-12-06) 뒤 ui가 생성 타입을 다시 받고 좁힘 3곳을 지웠다(ui `12b995f9`, 미push).
 
 ## C. 인스턴스 구성 (fable-infra, 사용자 결정 2026-11-12)
 
