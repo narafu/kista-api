@@ -440,7 +440,7 @@ class StrategyServiceTest {
         verify(strategyPort, never()).save(any());
     }
 
-    private static final String ARCHIVED_MESSAGE = "보관된 전략은 변경할 수 없습니다.";
+    private static final String ARCHIVED_MESSAGE = "종료된 전략은 변경할 수 없습니다.";
 
     @Test
     void pause_rejects_archived_strategy() {
@@ -551,7 +551,7 @@ class StrategyServiceTest {
         when(strategyPort.archiveIfPaused(STRATEGY_ID)).thenReturn(false);
 
         assertThatThrownBy(() -> strategyService.archive(STRATEGY_ID, USER_ID))
-                .isInstanceOf(IllegalStateException.class).hasMessage("전략 상태가 바뀌어 보관하지 못했습니다. 다시 시도하시기 바랍니다.");
+                .isInstanceOf(IllegalStateException.class).hasMessage("전략 상태가 바뀌어 종료하지 못했습니다. 다시 시도하시기 바랍니다.");
     }
 
     @Test
@@ -561,7 +561,7 @@ class StrategyServiceTest {
 
         assertThatThrownBy(() -> strategyService.archive(STRATEGY_ID, USER_ID))
                 .isInstanceOf(IllegalStateException.class)
-                .hasMessage("보유 수량을 모두 매도한 뒤 보관할 수 있습니다.");
+                .hasMessage("보유 수량을 모두 매도한 뒤 종료할 수 있습니다.");
 
         verify(orderCancelService, never()).cancelOpenOrders(any(), any());
     }
@@ -586,7 +586,7 @@ class StrategyServiceTest {
 
         assertThatThrownBy(() -> strategyService.archive(STRATEGY_ID, USER_ID))
                 .isInstanceOf(IllegalStateException.class)
-                .hasMessage("오늘 접수된 주문이 마감 반영된 뒤 보관할 수 있습니다.");
+                .hasMessage("오늘 접수된 주문이 마감 반영된 뒤 종료할 수 있습니다.");
 
         verify(strategyPort, never()).save(any());
     }
@@ -602,7 +602,7 @@ class StrategyServiceTest {
 
         assertThatThrownBy(() -> strategyService.archive(STRATEGY_ID, USER_ID))
                 .isInstanceOf(IllegalStateException.class)
-                .hasMessage("오늘 접수된 주문이 마감 반영된 뒤 보관할 수 있습니다.");
+                .hasMessage("오늘 접수된 주문이 마감 반영된 뒤 종료할 수 있습니다.");
 
         verify(strategyPort, never()).save(any());
     }
@@ -620,7 +620,7 @@ class StrategyServiceTest {
 
         assertThatThrownBy(() -> strategyService.archive(STRATEGY_ID, USER_ID))
                 .isInstanceOf(IllegalStateException.class)
-                .hasMessage("오늘 접수된 주문이 마감 반영된 뒤 보관할 수 있습니다.");
+                .hasMessage("오늘 접수된 주문이 마감 반영된 뒤 종료할 수 있습니다.");
 
         verify(strategyPort, never()).archiveIfPaused(any());
     }
@@ -644,7 +644,7 @@ class StrategyServiceTest {
 
         assertThatThrownBy(() -> strategyService.archive(STRATEGY_ID, USER_ID))
                 .isInstanceOf(IllegalStateException.class)
-                .hasMessage("이미 보관된 전략입니다.");
+                .hasMessage("이미 종료된 전략입니다.");
     }
 
     @Test
@@ -657,7 +657,7 @@ class StrategyServiceTest {
 
         assertThatThrownBy(() -> strategyService.archive(STRATEGY_ID, USER_ID))
                 .isInstanceOf(IllegalStateException.class)
-                .hasMessage("증권사 주문 취소에 실패한 주문이 있어 보관할 수 없습니다. 잠시 후 다시 시도하시기 바랍니다.");
+                .hasMessage("증권사 주문 취소에 실패한 주문이 있어 종료할 수 없습니다. 잠시 후 다시 시도하시기 바랍니다.");
 
         verify(strategyPort, never()).archiveIfPaused(any());
     }
@@ -3282,6 +3282,6 @@ lenient().when(strategyCreationPolicyPort.find(StrategyType.DCA)).thenReturn(Opt
 
         when(accountPort.findByIdOrThrow(ACCOUNT_ID)).thenReturn(ownerAccount());
         assertThatThrownBy(() -> strategyService.adminStatusChangeOwner(ACCOUNT_ID, STRATEGY_ID, StrategyStatus.ARCHIVED))
-                .isInstanceOf(IllegalArgumentException.class).hasMessage("보관 상태로는 변경할 수 없습니다.");
+                .isInstanceOf(IllegalArgumentException.class).hasMessage("종료 상태로는 변경할 수 없습니다.");
     }
 }

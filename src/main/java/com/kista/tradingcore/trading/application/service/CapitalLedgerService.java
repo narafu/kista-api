@@ -15,10 +15,10 @@ import com.kista.tradingcore.trading.application.service.support.OwnedStrategy;
 import com.kista.tradingcore.trading.domain.model.CycleCapitalEvent;
 import com.kista.tradingcore.trading.domain.model.CyclePosition;
 import com.kista.tradingcore.trading.domain.model.DepositAmounts;
+import com.kista.tradingcore.trading.domain.model.FieldRejectedException;
 import com.kista.tradingcore.trading.domain.model.InjectCapitalCommand;
 import com.kista.tradingcore.trading.domain.model.Order;
 import com.kista.tradingcore.trading.domain.model.Strategy;
-import com.kista.tradingcore.trading.domain.model.StrategyAction;
 import com.kista.tradingcore.trading.domain.model.StrategyCycle;
 import com.kista.tradingcore.trading.domain.model.WithdrawCapitalCommand;
 import lombok.RequiredArgsConstructor;
@@ -39,7 +39,7 @@ import java.util.Optional;
 import java.util.NoSuchElementException;
 import java.util.UUID;
 
-// 진행 중 사이클 투자금 추가·인출 — 같은 사이클 잠금 로직을 공유한다. 인출은 장부만 차감하고 반영은 다음 주문 계산부터다(INFINITE unitAmount·PRIVACY multiple 감소, 넘친 보유분은 adjustBuyQuantities가 매수를 줄여 흡수하며 강제 매도는 없음).
+// 진행 중 사이클 투자금 추가·인출(VR 제외 — VR은 CapitalAdjustmentService가 VrReconfigureService로 보낸다) — 같은 사이클 잠금 로직을 공유한다. 인출은 장부만 차감하고 반영은 다음 주문 계산부터다(INFINITE unitAmount·PRIVACY multiple 감소, 넘친 보유분은 adjustBuyQuantities가 매수를 줄여 흡수하며 강제 매도는 없음).
 // 추가 — 사이클은 유지하고 최신 포지션 행을 in-place 갱신(append하면 리버스 판정·별점가·이력이 왜곡), startAmount에 추가분을 가산한다 (브로커 호출·주문 취소 없음)
 @Slf4j
 @Service
@@ -71,11 +71,11 @@ public class CapitalLedgerService {
     public void inject(UUID strategyId, UUID requesterId, InjectCapitalCommand cmd) {
         OwnedStrategy owned = OwnedStrategy.load(strategyPort, accountPort, strategyId, requesterId);
         Strategy strategy = owned.strategy();
+        requireNotVr(strategy);
 
         cmd.validate();
         BigDecimal deposit = cmd.depositOrZero();
         int shares = cmd.sharesOrZero();
-        requireSupportedType(strategy, StrategyAction.INJECT_CAPITAL, "투자금 추가는 PRIVACY·INFINITE·DCA 전략만 지원합니다.");
         if (strategy.isDca() && cmd.shares() != null) {
             throw new IllegalArgumentException("DCA 전략은 예수금만 추가할 수 있습니다.");
         }
@@ -108,12 +108,13 @@ public class CapitalLedgerService {
                 strategyId, deposit, shares, cmd.sharePrice(), newBalance.holdings(), newBalance.deposit());
     }
 
-    // 인출 DB 변경 본문 — CapitalWithdrawalService(트랜잭션 밖)가 전일종가 HTTP 뒤에 호출한다. 메서드는 public이어야 클래스 레벨 @Transactional 프록시가 적용된다
+    // 인출 DB 변경 본문 — CapitalAdjustmentService(트랜잭션 밖)가 전일종가 HTTP 뒤에 호출한다. 메서드는 public이어야 클래스 레벨 @Transactional 프록시가 적용된다
     public void withdraw(UUID strategyId, UUID requesterId, WithdrawCapitalCommand cmd, BigDecimal minSeed) {
         OwnedStrategy owned = OwnedStrategy.load(strategyPort, accountPort, strategyId, requesterId);
         Strategy strategy = owned.strategy();
+        requireNotVr(strategy);
         BigDecimal amount = cmd.amount();
-        requireValidWithdrawal(strategy, amount, owned.currency());
+        requireValidWithdrawal(amount, owned.currency());
         LockedCycle locked = lockActiveCycle(owned, NO_ACTIVE_CYCLE_WITHDRAW, REPORT_WINDOW_WITHDRAW);
         StrategyCycle cycle = locked.cycle();
         CyclePosition latest = locked.latest();
@@ -159,19 +160,26 @@ public class CapitalLedgerService {
                 strategyId, amount, newBalance.deposit(), newStartAmount);
     }
 
-    // 인출 입력 검증(금액 부호·지원 전략·자릿수) — HTTP 전 선검증과 트랜잭션 본문이 함께 쓴다
-    static void requireValidWithdrawal(Strategy strategy, BigDecimal amount, Currency currency) {
-        if (amount == null || amount.signum() <= 0) {
+    // 인출 입력 검증(금액 필수·부호·자릿수) — HTTP 전 선검증과 트랜잭션 본문이 함께 쓴다
+    static void requireValidWithdrawal(BigDecimal amount, Currency currency) {
+        if (amount == null) {
+            throw amountRequired();
+        }
+        if (amount.signum() <= 0) {
             throw new IllegalArgumentException("투자금 인출 금액은 0보다 커야 합니다.");
         }
-        requireSupportedType(strategy, StrategyAction.WITHDRAW_CAPITAL, "투자금 인출은 PRIVACY·INFINITE·DCA 전략만 지원합니다.");
         DepositAmounts.requireScale(amount, currency);
     }
 
-    // 지원 종류는 StrategyAction.supports가 SSOT — 응답 allowedActions 판정과 같은 기준
-    private static void requireSupportedType(Strategy strategy, StrategyAction action, String message) {
-        if (!action.supports(strategy.type())) {
-            throw new IllegalArgumentException(message);
+    // 인출 금액 누락 거절 — amount 필드에 귀속(VR은 amount·shares 둘 다 없을 때)
+    static FieldRejectedException amountRequired() {
+        return new FieldRejectedException("amount", "인출 금액은 필수입니다.");
+    }
+
+    // VR은 CapitalAdjustmentService가 VrReconfigureService로 보낸다 — 이 서비스로 직접 오면 호출 경로 오류
+    private static void requireNotVr(Strategy strategy) {
+        if (strategy.isVr()) {
+            throw new IllegalStateException("VR 전략의 투자금 추가·인출은 재설정 경로로만 처리합니다.");
         }
     }
 

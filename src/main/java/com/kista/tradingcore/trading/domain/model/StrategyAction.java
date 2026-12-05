@@ -10,7 +10,7 @@ import lombok.RequiredArgsConstructor;
 public enum StrategyAction {
     PAUSE("일시중지"),                 // PATCH /{id}/pause
     RESUME("재개"),                    // PATCH /{id}/resume
-    ARCHIVE("보관"),                   // PATCH /{id}/archive
+    ARCHIVE("종료"),                   // PATCH /{id}/archive
     DELETE("삭제"),                    // DELETE /{id}
     EDIT_SEED("시작 예수금 수정"),      // PUT /{id} newSeed
     INJECT_CAPITAL("투자금 추가"),      // POST /{id}/capital-injection
@@ -24,8 +24,8 @@ public enum StrategyAction {
     public boolean supports(StrategyType type) {
         return switch (this) {
             case PAUSE, RESUME, ARCHIVE, DELETE -> true;
-            case EDIT_SEED -> type == StrategyType.INFINITE || type == StrategyType.PRIVACY; // VR은 재설정, DCA는 투자금 추가·인출로만
-            case INJECT_CAPITAL, WITHDRAW_CAPITAL -> type == StrategyType.INFINITE || type == StrategyType.PRIVACY || type == StrategyType.DCA;
+            case EDIT_SEED -> type == StrategyType.INFINITE || type == StrategyType.PRIVACY; // VR·DCA는 투자금 추가·인출로만
+            case INJECT_CAPITAL, WITHDRAW_CAPITAL -> true; // 전 종류 — VR은 VrReconfigureService 롤오버로 처리
             case RESET_VR -> type == StrategyType.VR;
             case EDIT_DCA_CONFIG -> type == StrategyType.DCA;
         };
@@ -35,7 +35,7 @@ public enum StrategyAction {
     @Getter
     @RequiredArgsConstructor
     public enum BlockReason {
-        ARCHIVED("보관된 전략"),                        // 보관은 한 방향 — 삭제 외 모든 행위 불가
+        ARCHIVED("종료된 전략"),                        // 보관은 한 방향 — 삭제 외 모든 행위 불가
         ALREADY_PAUSED("이미 일시중지됨"),              // 일시중지 중복
         ALREADY_ACTIVE("이미 운영 중"),                 // 재개 중복
         NO_ACTIVE_CYCLE("진행 중인 사이클 없음"),        // 사이클 없음·최신 사이클 종료

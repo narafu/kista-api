@@ -15,7 +15,7 @@
 - 일반 시드 수정은 저장 전에 거부하고 VR 재설정(`PUT /api/trading-cycles/{id}/vr-config`)을 쓴다
 
 ### 투자금 추가·인출·시드 수정
-- 대상 PRIVACY·INFINITE·DCA. 사이클을 유지하고, 사이클 잠금 후 재조회한 최신 포지션 행을 in-place 갱신하며 `startAmount`도 함께 바꾼다. 원금 변화는 같은 트랜잭션에서 `cycle_capital_event`(INJECT/WITHDRAW/RESET)에 남긴다(통계 원금 → `trading-formulas.md` "통계 원금")
+- 진입은 `CapitalAdjustmentService`(NOT_SUPPORTED). VR은 `VrReconfigureService` 롤오버로 위임한다(→ `trading-formulas.md` "운영 중 재설정", 마감 리포트 창 검사 없음, 주식 수 인출은 VR만). 아래는 PRIVACY·INFINITE·DCA(`CapitalLedgerService`, VR 직접 호출은 ISE) — 사이클을 유지하고, 사이클 잠금 후 재조회한 최신 포지션 행을 in-place 갱신하며 `startAmount`도 함께 바꾼다. 원금 변화는 같은 트랜잭션에서 `cycle_capital_event`(INJECT/WITHDRAW/RESET)에 남긴다(통계 원금 → `trading-formulas.md` "통계 원금")
 - 오늘 postClose 이후 리포트 마커 전이고 리포트 대상 주문이 있으면 400(`CloseReportScope`). 수동 체결 보정도 같은 창을 거절한다
 - 인출 가능액 = 장부 예수금 − 체결 전 BUY 약정 − 리포트 전 취소 BUY의 기록 체결분(`StrategyLedgerBudget`). 강제 매도 없이 다음 주문 계산부터 반영한다. 인출 후 `startAmount ≤ 0`이거나 INFINITE 최소 시드 미만이면 400
 - 시드 수정은 비-VR 진행 중 사이클의 최신 포지션 `holdings=0`일 때만 허용, 종료 사이클이면 400(재개 후 수정)

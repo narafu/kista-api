@@ -82,7 +82,7 @@ class CapitalLedgerServiceTest {
     final CycleOrderStrategies minSeedStrategies = new CycleOrderStrategies(List.of(new InfiniteCycleOrderStrategy(null, null)));
 
     CapitalLedgerService service;
-    CapitalWithdrawalService withdrawal; // 인출 진입점(전일종가 선조회 후 service.withdraw 호출)
+    CapitalAdjustmentService withdrawal; // 인출 진입점(전일종가 선조회 후 service.withdraw 호출)
 
     private final UUID strategyId = UUID.randomUUID();
     private final UUID userId = UUID.randomUUID();
@@ -93,8 +93,8 @@ class CapitalLedgerServiceTest {
     @BeforeEach
     void setUp() {
         service = newService(FixedClockTestConfig.FIXED);
-        withdrawal = new CapitalWithdrawalService(strategyPort, accountPort,
-                new InfiniteMinSeedGuard(marketData, minSeedStrategies, strategyInfiniteDetailPort), service);
+        withdrawal = new CapitalAdjustmentService(strategyPort, accountPort,
+                new InfiniteMinSeedGuard(marketData, minSeedStrategies, strategyInfiniteDetailPort), service, null);
         stubAccount(TradingFixtures.stockAccount(accountId, userId)); // 기본: 주식(USD) 계좌
     }
 
@@ -165,7 +165,7 @@ class CapitalLedgerServiceTest {
                 new Strategy(strategyId, accountId, StrategyType.PRIVACY, StrategyStatus.ARCHIVED, StrategyTicker.SOXL, StrategyCycleSeedType.NONE));
 
         assertThatThrownBy(() -> service.inject(strategyId, userId, new InjectCapitalCommand(new BigDecimal("500.00"), null, null)))
-                .isInstanceOf(IllegalStateException.class).hasMessage("보관된 전략은 변경할 수 없습니다.");
+                .isInstanceOf(IllegalStateException.class).hasMessage("종료된 전략은 변경할 수 없습니다.");
 
         verify(strategyCyclePort, never()).lockForUpdate(any());
         verify(cyclePositionPort, never()).updateBalance(any(), any());
@@ -193,7 +193,7 @@ class CapitalLedgerServiceTest {
     void withdraw_recordsNegativeDeltas() {
         stub(StrategyType.PRIVACY, BigDecimal.TEN, new BigDecimal("100.0000"), null);
 
-        withdrawal.withdraw(strategyId, userId, new WithdrawCapitalCommand(new BigDecimal("300.00")));
+        withdrawal.withdraw(strategyId, userId, new WithdrawCapitalCommand(new BigDecimal("300.00"), null));
 
         assertEvent(savedEvent(), CycleCapitalEvent.Kind.WITHDRAW, "-300", "0", "-300");
     }
@@ -322,12 +322,15 @@ class CapitalLedgerServiceTest {
     }
 
     @Test
-    void rejects_vr() {
+    void ledger_rejects_vr_directly() {
         when(strategyPort.findByIdOrThrow(strategyId)).thenReturn(
                 new Strategy(strategyId, accountId, StrategyType.VR, StrategyStatus.ACTIVE, StrategyTicker.TQQQ, StrategyCycleSeedType.NONE));
         assertThatThrownBy(() -> service.inject(strategyId, userId, new InjectCapitalCommand(BigDecimal.ONE, null, null)))
-                .isInstanceOf(IllegalArgumentException.class).hasMessage("투자금 추가는 PRIVACY·INFINITE·DCA 전략만 지원합니다.");
+                .isInstanceOf(IllegalStateException.class);
+        assertThatThrownBy(() -> service.withdraw(strategyId, userId, new WithdrawCapitalCommand(BigDecimal.ONE, null), null))
+                .isInstanceOf(IllegalStateException.class);
         verify(cyclePositionPort, never()).save(any());
+        verify(cyclePositionPort, never()).updateBalance(any(), any());
     }
 
     @Test
@@ -378,7 +381,7 @@ class CapitalLedgerServiceTest {
     }
 
     private void withdrawRejected(String amount, Class<? extends RuntimeException> type, String message) {
-        assertThatThrownBy(() -> withdrawal.withdraw(strategyId, userId, new WithdrawCapitalCommand(new BigDecimal(amount))))
+        assertThatThrownBy(() -> withdrawal.withdraw(strategyId, userId, new WithdrawCapitalCommand(new BigDecimal(amount), null)))
                 .isInstanceOf(type).hasMessage(message);
         verify(cyclePositionPort, never()).updateBalance(any(), any());
         verify(strategyCyclePort, never()).updateStartAmount(any(), any());
@@ -388,7 +391,7 @@ class CapitalLedgerServiceTest {
     void withdraw_success_reducesDepositAndStartAmount_keepsHoldingsAndAvg() {
         stub(StrategyType.PRIVACY, BigDecimal.TEN, new BigDecimal("20.0000"), null);
 
-        withdrawal.withdraw(strategyId, userId, new WithdrawCapitalCommand(new BigDecimal("200.00")));
+        withdrawal.withdraw(strategyId, userId, new WithdrawCapitalCommand(new BigDecimal("200.00"), null));
 
         AccountBalance p = updatedBalance();
         assertThat(p.deposit()).isEqualByComparingTo("300.00");
@@ -402,7 +405,7 @@ class CapitalLedgerServiceTest {
     void withdraw_infinite_exactlyAvailable_succeeds() {
         stub(StrategyType.INFINITE, BigDecimal.TEN, new BigDecimal("20.0000"), null);
 
-        withdrawal.withdraw(strategyId, userId, new WithdrawCapitalCommand(new BigDecimal("500.00")));
+        withdrawal.withdraw(strategyId, userId, new WithdrawCapitalCommand(new BigDecimal("500.00"), null));
 
         assertThat(updatedBalance().deposit()).isEqualByComparingTo("0.00");
         verify(strategyCyclePort).updateStartAmount(cycleId, new BigDecimal("500.00"));
@@ -432,7 +435,7 @@ class CapitalLedgerServiceTest {
         stubInfiniteWithdrawal();
         when(marketData.requireLatestClose(eq(StrategyTicker.SOXL))).thenReturn(new BigDecimal("60"));
 
-        withdrawal.withdraw(strategyId, userId, new WithdrawCapitalCommand(new BigDecimal("600.00")));
+        withdrawal.withdraw(strategyId, userId, new WithdrawCapitalCommand(new BigDecimal("600.00"), null));
 
         verify(strategyCyclePort).updateStartAmount(cycleId, new BigDecimal("2400.00"));
     }
@@ -442,7 +445,7 @@ class CapitalLedgerServiceTest {
         stubInfiniteWithdrawal();
         when(marketData.requireLatestClose(eq(StrategyTicker.SOXL))).thenThrow(new RuntimeException("시세 장애"));
 
-        withdrawal.withdraw(strategyId, userId, new WithdrawCapitalCommand(new BigDecimal("1000.00")));
+        withdrawal.withdraw(strategyId, userId, new WithdrawCapitalCommand(new BigDecimal("1000.00"), null));
 
         verify(strategyCyclePort).updateStartAmount(cycleId, new BigDecimal("2000.00"));
     }
@@ -451,7 +454,7 @@ class CapitalLedgerServiceTest {
     void withdraw_infinite_invalidAmount_rejectedBeforePriceFetch() {
         stub(StrategyType.INFINITE, BigDecimal.ZERO, null, null);
 
-        assertThatThrownBy(() -> withdrawal.withdraw(strategyId, userId, new WithdrawCapitalCommand(new BigDecimal("1.234"))))
+        assertThatThrownBy(() -> withdrawal.withdraw(strategyId, userId, new WithdrawCapitalCommand(new BigDecimal("1.234"), null)))
                 .isInstanceOf(IllegalArgumentException.class).hasMessage("금액은 소수 2자리까지 입력할 수 있습니다.");
         verifyNoInteractions(marketData); // 싼 검증이 외부 시세 호출보다 먼저
     }
@@ -460,14 +463,8 @@ class CapitalLedgerServiceTest {
     void withdraw_rejects_nonPositiveAmount() {
         stub(StrategyType.PRIVACY, BigDecimal.TEN, new BigDecimal("20.0000"), null);
         withdrawRejected("0", IllegalArgumentException.class, "투자금 인출 금액은 0보다 커야 합니다.");
-        assertThatThrownBy(() -> withdrawal.withdraw(strategyId, userId, new WithdrawCapitalCommand(null)))
-                .isInstanceOf(IllegalArgumentException.class).hasMessage("투자금 인출 금액은 0보다 커야 합니다.");
-    }
-
-    @Test
-    void withdraw_rejects_vr() {
-        stub(StrategyType.VR, BigDecimal.TEN, new BigDecimal("20.0000"), null);
-        withdrawRejected("100", IllegalArgumentException.class, "투자금 인출은 PRIVACY·INFINITE·DCA 전략만 지원합니다.");
+        assertThatThrownBy(() -> withdrawal.withdraw(strategyId, userId, new WithdrawCapitalCommand(null, null)))
+                .isInstanceOf(com.kista.tradingcore.trading.domain.model.FieldRejectedException.class).hasMessage("인출 금액은 필수입니다.");
     }
 
     @Test
@@ -507,7 +504,7 @@ class CapitalLedgerServiceTest {
         // 가용 = 500 − 100 − 100 = 300
         withdrawRejected("300.01", IllegalArgumentException.class,
                 "투자금 인출 금액이 인출 가능액 $300.00를 초과합니다. 장부 예수금에서 체결 전 매수 주문 금액과 장중 취소 전에 체결된 매수 금액을 뺀 만큼 인출할 수 있습니다.");
-        withdrawal.withdraw(strategyId, userId, new WithdrawCapitalCommand(new BigDecimal("300.00")));
+        withdrawal.withdraw(strategyId, userId, new WithdrawCapitalCommand(new BigDecimal("300.00"), null));
         assertThat(updatedBalance().deposit()).isEqualByComparingTo("200.00");
     }
 
@@ -535,7 +532,7 @@ class CapitalLedgerServiceTest {
     void withdraw_locksCycleBeforeSaving() {
         stub(StrategyType.PRIVACY, BigDecimal.TEN, new BigDecimal("20.0000"), null);
 
-        withdrawal.withdraw(strategyId, userId, new WithdrawCapitalCommand(new BigDecimal("100.00")));
+        withdrawal.withdraw(strategyId, userId, new WithdrawCapitalCommand(new BigDecimal("100.00"), null));
 
         InOrder order = inOrder(strategyCyclePort, cyclePositionPort);
         order.verify(strategyCyclePort).lockForUpdate(cycleId);
@@ -568,7 +565,7 @@ class CapitalLedgerServiceTest {
 
         assertThatThrownBy(() -> service.inject(strategyId, userId, new InjectCapitalCommand(BigDecimal.ONE, null, null)))
                 .isInstanceOf(IllegalStateException.class).hasMessage(WINDOW_ADD);
-        assertThatThrownBy(() -> withdrawal.withdraw(strategyId, userId, new WithdrawCapitalCommand(BigDecimal.ONE)))
+        assertThatThrownBy(() -> withdrawal.withdraw(strategyId, userId, new WithdrawCapitalCommand(BigDecimal.ONE, null)))
                 .isInstanceOf(IllegalStateException.class).hasMessage(WINDOW_WITHDRAW);
         verify(cyclePositionPort, never()).updateBalance(any(), any());
         verify(strategyCyclePort, never()).updateStartAmount(any(), any());
@@ -588,7 +585,7 @@ class CapitalLedgerServiceTest {
         stub(StrategyType.PRIVACY, BigDecimal.TEN, new BigDecimal("20.0000"), null);
         stubTodayOrder(Order.UNKNOWN_LEG);
 
-        withdrawal.withdraw(strategyId, userId, new WithdrawCapitalCommand(new BigDecimal("100.00")));
+        withdrawal.withdraw(strategyId, userId, new WithdrawCapitalCommand(new BigDecimal("100.00"), null));
         verify(cyclePositionPort).updateBalance(eq(latestId), any());
     }
 
@@ -653,7 +650,7 @@ class CapitalLedgerServiceTest {
         when(orderPort.findPlannedOrPlacedByCycleAndDate(cycleId, date.plusDays(1))).thenReturn(List.of(
                 order(date.plusDays(1), OrderDirection.BUY, "100.00", "1").withLeg("LOC_BUY")));
 
-        assertThatThrownBy(() -> service.withdraw(strategyId, userId, new WithdrawCapitalCommand(new BigDecimal("401.00")), BigDecimal.ZERO))
+        assertThatThrownBy(() -> service.withdraw(strategyId, userId, new WithdrawCapitalCommand(new BigDecimal("401.00"), null), BigDecimal.ZERO))
                 .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("인출 가능액");
         verify(cyclePositionPort, never()).updateBalance(any(), any());
     }
@@ -678,7 +675,7 @@ class CapitalLedgerServiceTest {
         lenient(orderPort.findCancelledByCycleAndDate(cycleId, TODAY)).thenReturn(List.of(
                 cancelled(TODAY, OrderDirection.BUY, "10.00", "10", "E1", "LOC_BUY")));
 
-        withdrawal.withdraw(strategyId, userId, new WithdrawCapitalCommand(new BigDecimal("500.00")));
+        withdrawal.withdraw(strategyId, userId, new WithdrawCapitalCommand(new BigDecimal("500.00"), null));
 
         verify(orderPort, never()).findCancelledByCycleAndDate(cycleId, TODAY);
         assertThat(updatedBalance().deposit()).isEqualByComparingTo("0.00");
@@ -692,7 +689,7 @@ class CapitalLedgerServiceTest {
                 cancelled(TODAY, OrderDirection.SELL, "10.00", "10", "E1", "LOC_SELL"),          // SELL
                 cancelled(TODAY, OrderDirection.BUY, "10.00", "10", "E2", Order.UNKNOWN_LEG)));  // 수동 보정 행
 
-        withdrawal.withdraw(strategyId, userId, new WithdrawCapitalCommand(new BigDecimal("500.00")));
+        withdrawal.withdraw(strategyId, userId, new WithdrawCapitalCommand(new BigDecimal("500.00"), null));
 
         assertThat(updatedBalance().deposit()).isEqualByComparingTo("0.00");
     }

@@ -16,10 +16,17 @@ class StrategyTest {
     void requireNotArchived_throws_for_archived() {
         assertThatThrownBy(() -> strategy(StrategyStatus.ARCHIVED).requireNotArchived())
                 .isInstanceOf(IllegalStateException.class)
-                .hasMessage("보관된 전략은 변경할 수 없습니다.");
+                .hasMessage("종료된 전략은 변경할 수 없습니다.");
         assertThatCode(() -> strategy(StrategyStatus.ACTIVE).requireNotArchived()).doesNotThrowAnyException();
         assertThatCode(() -> strategy(StrategyStatus.PAUSED).requireNotArchived()).doesNotThrowAnyException();
         assertThat(strategy(StrategyStatus.ARCHIVED).isArchived()).isTrue();
+    }
+
+    @Test
+    void archived_labels_use_terminate_wording() {
+        assertThat(StrategyStatus.ARCHIVED.getLabel()).isEqualTo("종료됨(기록 보관)");
+        assertThat(StrategyAction.ARCHIVE.getLabel()).isEqualTo("종료");
+        assertThat(StrategyAction.BlockReason.ARCHIVED.getLabel()).isEqualTo("종료된 전략");
     }
 
     private static Strategy strategy(StrategyStatus status) {

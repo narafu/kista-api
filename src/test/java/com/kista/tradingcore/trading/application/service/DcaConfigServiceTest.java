@@ -92,7 +92,7 @@ class DcaConfigServiceTest {
                 StrategyStatus.ARCHIVED, StrategyTicker.UPRO, StrategyCycleSeedType.NONE));
 
         assertThatThrownBy(() -> service.updateConfig(STRATEGY_ID, USER_ID, config(KEY, OrderDirection.BUY, "500")))
-                .isInstanceOf(IllegalStateException.class).hasMessage("보관된 전략은 변경할 수 없습니다.");
+                .isInstanceOf(IllegalStateException.class).hasMessage("종료된 전략은 변경할 수 없습니다.");
 
         verify(dcaDetailPort, never()).save(any(), any());
     }

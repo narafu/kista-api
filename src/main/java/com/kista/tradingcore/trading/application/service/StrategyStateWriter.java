@@ -31,7 +31,7 @@ class StrategyStateWriter {
     public void archive(UUID strategyId) {
         // PAUSED일 때만 조건부로 확정 — 마지막 점검 뒤 재개된 전략을 ARCHIVED로 덮어쓰지 않는다
         if (!strategyPort.archiveIfPaused(strategyId)) {
-            throw new IllegalStateException("전략 상태가 바뀌어 보관하지 못했습니다. 다시 시도하시기 바랍니다.");
+            throw new IllegalStateException("전략 상태가 바뀌어 종료하지 못했습니다. 다시 시도하시기 바랍니다.");
         }
     }
 

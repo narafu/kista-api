@@ -174,8 +174,22 @@ class VrReconfigureServiceTest {
         when(accountPort.requireOwnedAccount(accountId, requesterId)).thenReturn(account);
 
         assertThatThrownBy(() -> service.reconfigure(strategyId, requesterId, reconfigureVr().bandWidth("20.00").build()))
-                .isInstanceOf(IllegalStateException.class).hasMessage("보관된 전략은 변경할 수 없습니다.");
+                .isInstanceOf(IllegalStateException.class).hasMessage("종료된 전략은 변경할 수 없습니다.");
 
+        verify(orderCancelService, never()).cancelByCycle(any(), any());
+    }
+
+    // --- 투자금 추가·인출 진입(capital-injection/withdrawal) ---
+
+    @Test
+    void archived_vr_capital_rejected() {
+        when(strategyPort.findByIdOrThrow(strategyId)).thenReturn(new Strategy(strategyId, accountId, StrategyType.VR,
+                StrategyStatus.ARCHIVED, StrategyTicker.TQQQ, StrategyCycleSeedType.NONE));
+        when(accountPort.requireOwnedAccount(accountId, requesterId)).thenReturn(account);
+
+        assertThatThrownBy(() -> service.reconfigure(strategyId, requesterId, ReconfigureVrCommand.ofWithdrawal(
+                new com.kista.tradingcore.trading.domain.model.WithdrawCapitalCommand(null, 1))))
+                .isInstanceOf(IllegalStateException.class).hasMessage("종료된 전략은 변경할 수 없습니다.");
         verify(orderCancelService, never()).cancelByCycle(any(), any());
     }
 

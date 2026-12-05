@@ -23,7 +23,7 @@ class StrategyActionJudgmentTest {
     private static final Map<StrategyType, Set<StrategyAction>> SUPPORTED = Map.of(
             StrategyType.INFINITE, EnumSet.of(PAUSE, RESUME, ARCHIVE, DELETE, EDIT_SEED, INJECT_CAPITAL, WITHDRAW_CAPITAL),
             StrategyType.PRIVACY, EnumSet.of(PAUSE, RESUME, ARCHIVE, DELETE, EDIT_SEED, INJECT_CAPITAL, WITHDRAW_CAPITAL),
-            StrategyType.VR, EnumSet.of(PAUSE, RESUME, ARCHIVE, DELETE, RESET_VR),
+            StrategyType.VR, EnumSet.of(PAUSE, RESUME, ARCHIVE, DELETE, INJECT_CAPITAL, WITHDRAW_CAPITAL, RESET_VR),
             StrategyType.DCA, EnumSet.of(PAUSE, RESUME, ARCHIVE, DELETE, INJECT_CAPITAL, WITHDRAW_CAPITAL, EDIT_DCA_CONFIG));
 
     private static final Integer[] HOLDINGS = {null, 0, 3};
@@ -101,6 +101,27 @@ class StrategyActionJudgmentTest {
         assertThat(reasonOf(detail(StrategyType.INFINITE, StrategyStatus.ACTIVE, true, 0, null), WITHDRAW_CAPITAL)).isNull();
         // 예수금 0이어도 추가는 가능
         assertThat(reasonOf(detail(StrategyType.INFINITE, StrategyStatus.ACTIVE, true, 0, BigDecimal.ZERO), INJECT_CAPITAL)).isNull();
+    }
+
+    @Test
+    void vr_supports_inject_and_withdraw() {
+        StrategyActionJudgment j = StrategyActionJudgment.of(detail(StrategyType.VR, StrategyStatus.ACTIVE, true, 5, new BigDecimal("500.00")));
+        assertThat(j.allowed()).contains(INJECT_CAPITAL, WITHDRAW_CAPITAL, RESET_VR);
+    }
+
+    @Test
+    void vr_withdraw_blocked_only_when_no_deposit_and_no_holdings() {
+        assertThat(reasonOf(detail(StrategyType.VR, StrategyStatus.ACTIVE, true, 0, BigDecimal.ZERO), WITHDRAW_CAPITAL)).isEqualTo(BlockReason.NO_WITHDRAWABLE_BALANCE);
+    }
+
+    @Test
+    void vr_withdraw_allowed_with_holdings_and_zero_deposit() {
+        assertThat(reasonOf(detail(StrategyType.VR, StrategyStatus.ACTIVE, true, 5, BigDecimal.ZERO), WITHDRAW_CAPITAL)).isNull();
+    }
+
+    @Test
+    void non_vr_withdraw_still_blocked_with_holdings_and_zero_deposit() {
+        assertThat(reasonOf(detail(StrategyType.INFINITE, StrategyStatus.ACTIVE, true, 5, BigDecimal.ZERO), WITHDRAW_CAPITAL)).isEqualTo(BlockReason.NO_WITHDRAWABLE_BALANCE);
     }
 
     @Test

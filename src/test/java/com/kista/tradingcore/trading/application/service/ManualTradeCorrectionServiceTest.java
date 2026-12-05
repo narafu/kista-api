@@ -382,7 +382,7 @@ class ManualTradeCorrectionServiceTest {
                 StrategyStatus.ARCHIVED, StrategyTicker.SOXL, StrategyCycleSeedType.NONE));
 
         assertThatThrownBy(() -> service.correctManualFills(command(sell(1, "X-1"))))
-                .isInstanceOf(IllegalStateException.class).hasMessage("보관된 전략은 변경할 수 없습니다.");
+                .isInstanceOf(IllegalStateException.class).hasMessage("종료된 전략은 변경할 수 없습니다.");
 
         verify(strategyCyclePort, never()).lockForUpdate(any());
     }

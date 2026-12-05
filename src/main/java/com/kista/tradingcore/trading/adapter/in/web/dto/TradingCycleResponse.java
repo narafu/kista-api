@@ -56,7 +56,7 @@ public record TradingCycleResponse(
         @Schema(description = "등록 응답 전용 — 오늘 시작인데 오늘 개장 배치(22:00 KST, 월~금) 이후 등록돼 오늘 밤 장 시작 주문(INFINITE 지정가 매도·VR 사다리)이 자동 생성되지 않으면 true(PRIVACY는 항상 false, 미국 휴장일엔 거짓 양성 가능). 등록 외 응답에선 생략")
         @JsonInclude(JsonInclude.Include.NON_NULL)
         @Nullable Boolean todayOpenBatchMissed,
-        @Schema(description = "지금 가능한 전략 행위 (enum 선언순). allowedActions ∪ blockedActions[].action = 이 전략 종류가 지원하는 행위 전체 — 둘 다에 없으면 미지원. 마감 리포트 창·보관 전 당일 주문 마감 반영·재개 시 원장 부족은 판정하지 않아 요청 시 거절될 수 있다")
+        @Schema(description = "지금 가능한 전략 행위 (enum 선언순). allowedActions ∪ blockedActions[].action = 이 전략 종류가 지원하는 행위 전체 — 둘 다에 없으면 미지원. 마감 리포트 창·종료 전 당일 주문 마감 반영·재개 시 원장 부족은 판정하지 않아 요청 시 거절될 수 있다")
         List<StrategyAction> allowedActions,
         @Schema(description = "지원하지만 지금 막힌 전략 행위와 사유 (사유 문구는 메타 strategyActionBlockReasons)")
         List<BlockedAction> blockedActions
@@ -103,7 +103,7 @@ public record TradingCycleResponse(
             int pStepWeeks,
             @Schema(description = "poolLimitRate 램프 하한값", example = "0.50")
             BigDecimal poolLimitFloor,
-            @Schema(description = "다음 리밸런싱(롤오버) 예정일 = 사이클 시작일 + 주기. 이 날 이후 첫 마감 리포트에서 교체된다(평가 종가는 이 날, 미국 휴장일이면 직전 거래일). 종가가 없으면 다음 매매일에 재시도하므로 교체 전까지 지난 날짜일 수 있다. 보관 전략·종료 사이클이면 null", example = "2026-12-24")
+            @Schema(description = "다음 리밸런싱(롤오버) 예정일 = 사이클 시작일 + 주기. 이 날 이후 첫 마감 리포트에서 교체된다(평가 종가는 이 날, 미국 휴장일이면 직전 거래일). 종가가 없으면 다음 매매일에 재시도하므로 교체 전까지 지난 날짜일 수 있다. 종료된 전략·종료 사이클이면 null", example = "2026-12-24")
             @Nullable LocalDate nextRolloverDate
     ) {
         // trading 소유 VrSummary(com.kista.tradingcore.trading.domain.model.VrSummary) → 응답 DTO 변환

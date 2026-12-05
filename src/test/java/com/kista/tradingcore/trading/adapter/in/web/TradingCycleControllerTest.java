@@ -38,8 +38,7 @@ import com.kista.tradingcore.trading.domain.model.StrategySeedPreview;
 import com.kista.tradingcore.trading.application.service.StrategyService;
 import com.kista.tradingcore.trading.application.service.TradingExecutionFacade;
 import com.kista.tradingcore.trading.application.service.DcaConfigService;
-import com.kista.tradingcore.trading.application.service.CapitalLedgerService;
-import com.kista.tradingcore.trading.application.service.CapitalWithdrawalService;
+import com.kista.tradingcore.trading.application.service.CapitalAdjustmentService;
 import com.kista.tradingcore.trading.domain.model.WithdrawCapitalCommand;
 import com.kista.tradingcore.trading.application.service.VrReconfigureService;
 import com.kista.tradingcore.trading.domain.model.InjectCapitalCommand;
@@ -87,8 +86,7 @@ class TradingCycleControllerTest {
     @MockitoBean StrategyService tradingCycle;
     @MockitoBean TradingExecutionFacade tradingExecution;
     @MockitoBean VrReconfigureService vrReconfigure;
-    @MockitoBean CapitalLedgerService injectCapital;
-    @MockitoBean CapitalWithdrawalService withdrawCapital;
+    @MockitoBean CapitalAdjustmentService capitalAdjustment;
     @MockitoBean DcaConfigService dcaConfig;
     @MockitoBean DcaExecutionQueryService dcaExecutionQueryService;
 
@@ -495,7 +493,7 @@ class TradingCycleControllerTest {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"depositAmount\": 500.00, \"shares\": 10, \"sharePrice\": 45.50}"))
                 .andExpect(status().isOk());
-        verify(injectCapital).inject(eq(CYCLE_ID), eq(USER_ID),
+        verify(capitalAdjustment).inject(eq(CYCLE_ID), eq(USER_ID),
                 eq(new InjectCapitalCommand(new BigDecimal("500.00"), 10, new BigDecimal("45.50"))));
     }
 
@@ -506,7 +504,7 @@ class TradingCycleControllerTest {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"depositAmount\": -1}"))
                 .andExpect(status().isBadRequest());
-        verifyNoInteractions(injectCapital);
+        verifyNoInteractions(capitalAdjustment);
     }
 
     @Test
@@ -523,7 +521,7 @@ class TradingCycleControllerTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.ledgerDeposit").value(1000.00))
                 .andExpect(jsonPath("$.avgPrice").value(25.1234));
-        verify(withdrawCapital).withdraw(eq(CYCLE_ID), eq(USER_ID), eq(new WithdrawCapitalCommand(new BigDecimal("500.00"))));
+        verify(capitalAdjustment).withdraw(eq(CYCLE_ID), eq(USER_ID), eq(new WithdrawCapitalCommand(new BigDecimal("500.00"), null)));
     }
 
     @Test
@@ -538,19 +536,19 @@ class TradingCycleControllerTest {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"depositAmount\": 0.004}"))
                 .andExpect(status().isBadRequest());
-        verifyNoInteractions(withdrawCapital, injectCapital);
+        verifyNoInteractions(capitalAdjustment);
     }
 
     @Test
-    void withdrawCapital_negativeOrMissingAmount_returns400() throws Exception {
-        for (String body : new String[]{"{\"amount\": -1}", "{}"}) {
+    void withdrawCapital_nonPositiveAmountOrShares_returns400() throws Exception {
+        for (String body : new String[]{"{\"amount\": -1}", "{\"shares\": 0}"}) {
             mockMvc.perform(post("/api/trading-cycles/{id}/capital-withdrawal", CYCLE_ID)
                             .with(csrf()).with(authentication(userToken(USER_ID)))
                             .contentType(MediaType.APPLICATION_JSON)
                             .content(body))
                     .andExpect(status().isBadRequest());
         }
-        verifyNoInteractions(withdrawCapital);
+        verifyNoInteractions(capitalAdjustment);
     }
 
     private static final String KEY = "11111111-1111-1111-1111-111111111111";

@@ -13,8 +13,7 @@ import com.kista.tradingcore.trading.domain.model.DcaExecutionFilter;
 import com.kista.shared.kernel.OrderDirection;
 import com.kista.shared.platform.page.CursorPage;
 import com.kista.shared.platform.page.PageQuery;
-import com.kista.tradingcore.trading.application.service.CapitalLedgerService;
-import com.kista.tradingcore.trading.application.service.CapitalWithdrawalService;
+import com.kista.tradingcore.trading.application.service.CapitalAdjustmentService;
 import com.kista.tradingcore.trading.application.service.StrategyService;
 import com.kista.tradingcore.trading.application.service.TradingExecutionFacade;
 import com.kista.tradingcore.trading.application.service.VrReconfigureService;
@@ -45,8 +44,7 @@ public class TradingCycleController {
     private final StrategyService tradingCycle;                  // CRUD + pause/resume + 이력·주문·시드 미리보기
     private final TradingExecutionFacade tradingExecution;      // 주문 취소
     private final VrReconfigureService vrReconfigure;            // VR 전략 운영 중 재설정
-    private final CapitalLedgerService injectCapital;           // PRIVACY·INFINITE·DCA 진행 중 사이클 투자금 추가
-    private final CapitalWithdrawalService withdrawCapital;       // PRIVACY·INFINITE·DCA 진행 중 사이클 투자금 인출
+    private final CapitalAdjustmentService capitalAdjustment;     // 진행 중 사이클 투자금 추가·인출(전 종류)
     private final DcaConfigService dcaConfig;                    // DCA 설정 수정
     private final DcaExecutionQueryService dcaExecutionQueryService;           // DCA 회차 이력 조회
     private final Clock clock;                                   // 현재 시각 기준 — 테스트에서 Clock.fixed 주입
@@ -148,25 +146,25 @@ public class TradingCycleController {
         return StrategyValidationResponse.from(vrReconfigure.validate(id, userId, request.toCommand()));
     }
 
-    // 진행 중 PRIVACY·INFINITE·DCA 사이클 투자금 추가 — 사이클 유지, 포지션 스냅샷 append
-    @Operation(summary = "진행 중 사이클 투자금 추가")
+    // 진행 중 사이클 투자금 추가 — PRIVACY·INFINITE·DCA는 사이클 유지·포지션 갱신, VR은 재설정과 같은 롤오버
+    @Operation(summary = "진행 중 사이클 투자금 추가", description = "VR 전략은 재설정(vr-config)과 같은 강제 롤오버로 처리한다")
     @PostMapping("/api/trading-cycles/{id}/capital-injection")
     public TradingCycleResponse injectCapital(
             @PathVariable UUID id,
             @AuthenticationPrincipal UUID userId,
             @Valid @RequestBody CapitalInjectionRequest request) {
-        injectCapital.inject(id, userId, request.toCommand());
+        capitalAdjustment.inject(id, userId, request.toCommand());
         return TradingCycleResponse.from(tradingCycle.getById(id, userId));
     }
 
-    // 진행 중 PRIVACY·INFINITE·DCA 사이클 투자금 인출 — 장부 예수금·startAmount 차감(브로커 호출 없음)
-    @Operation(summary = "진행 중 사이클 투자금 인출")
+    // 진행 중 사이클 투자금 인출 — PRIVACY·INFINITE·DCA는 장부 예수금·startAmount 차감(브로커 호출 없음), VR은 재설정과 같은 롤오버
+    @Operation(summary = "진행 중 사이클 투자금 인출", description = "VR 전략은 재설정(vr-config)과 같은 강제 롤오버로 처리한다")
     @PostMapping("/api/trading-cycles/{id}/capital-withdrawal")
     public TradingCycleResponse withdrawCapital(
             @PathVariable UUID id,
             @AuthenticationPrincipal UUID userId,
             @Valid @RequestBody CapitalWithdrawalRequest request) {
-        withdrawCapital.withdraw(id, userId, request.toCommand());
+        capitalAdjustment.withdraw(id, userId, request.toCommand());
         return TradingCycleResponse.from(tradingCycle.getById(id, userId));
     }
 
@@ -202,7 +200,7 @@ public class TradingCycleController {
     }
 
     // 거래 사이클 보관 (→ ARCHIVED, 해제 없음)
-    @Operation(summary = "전략 보관", description = "보유 수량이 없고 당일 접수 주문이 마감 반영된 전략만 보관한다. 미체결 주문을 정리한 뒤 ARCHIVED로 바꾸며 되돌릴 수 없다.")
+    @Operation(summary = "전략 종료", description = "보유 수량이 없고 당일 접수 주문이 마감 반영된 전략만 종료한다. 미체결 주문을 정리한 뒤 ARCHIVED로 바꾸며 되돌릴 수 없다.")
     @PatchMapping("/api/trading-cycles/{id}/archive")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void archive(

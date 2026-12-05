@@ -66,7 +66,7 @@ class StrategyUpdateWriter {
         Strategy updated = strategy.withCycleSeedType(seedType);
         // cycleSeedType 컬럼만 조건부 갱신 — save()는 status까지 덮어써 동시 보관(ARCHIVED)을 되돌릴 수 있다
         if (!strategyPort.updateCycleSeedTypeUnlessArchived(strategyId, seedType)) {
-            throw new IllegalStateException("보관된 전략은 변경할 수 없습니다."); // 사전 검사 이후 동시 보관된 경합
+            throw new IllegalStateException("종료된 전략은 변경할 수 없습니다."); // 사전 검사 이후 동시 종료된 경합
         }
 
         if (cmd.newSeed() != null) {

@@ -100,7 +100,7 @@ public class StrategyService {
         // 먼저 PAUSED로 기록해 이후 배치가 새 주문을 만들지 않게 하고, 배치가 정지 뒤 체결을 기록하지 않으므로 오늘 미체결 주문을 정리한다
         // 취소 실패분은 관리자 알림 후 PLACED로 남는다
         if (!stateWriter.pause(strategyId)) { // 읽은 뒤 보관이 커밋된 경합
-            throw new IllegalStateException("보관된 전략은 변경할 수 없습니다.");
+            throw new IllegalStateException("종료된 전략은 변경할 수 없습니다.");
         }
         CancelResult cancelled = orderCancelService.cancelOpenOrders(strategyId, account);
         log.info("[strategyId={}] 전략 일시중지: cancelledOrders={}, failedOrders={}",
@@ -113,21 +113,21 @@ public class StrategyService {
         Strategy strategy = owned.strategy();
         Account account = owned.account();
         if (strategy.isArchived()) {
-            throw new IllegalStateException("이미 보관된 전략입니다.");
+            throw new IllegalStateException("이미 종료된 전략입니다.");
         }
         // 보유 수량이 남은 전략은 보관 불가 — 보관 후엔 원장이 갱신되지 않으므로 포지션이 비어 있어야 한다(포지션 없음은 통과)
         boolean holdsShares = cyclePositionPort.findLatestOneByStrategyId(strategyId)
                 .map(position -> position.holdings().signum() != 0)
                 .orElse(false);
         if (holdsShares) {
-            throw new IllegalStateException("보유 수량을 모두 매도한 뒤 보관할 수 있습니다.");
+            throw new IllegalStateException("보유 수량을 모두 매도한 뒤 종료할 수 있습니다.");
         }
         requireTodayOrdersReported(strategyId, account);
         // PAUSED로 먼저 기록해 이후 배치가 새 주문을 만들지 않게 한 뒤 미체결 주문을 정리한다 — 취소 실패 시 PAUSED로 남는다
         stateWriter.pause(strategyId);
         CancelResult cancelled = orderCancelService.cancelOpenOrders(strategyId, account);
         if (cancelled.retryableFailedCount() > 0) {
-            throw new IllegalStateException("증권사 주문 취소에 실패한 주문이 있어 보관할 수 없습니다. 잠시 후 다시 시도하시기 바랍니다.");
+            throw new IllegalStateException("증권사 주문 취소에 실패한 주문이 있어 종료할 수 없습니다. 잠시 후 다시 시도하시기 바랍니다.");
         }
         // 첫 점검과 PAUSED 기록 사이에 접수된 주문 재점검 — 마감 반영 전이면 PAUSED로 남기고 거부
         requireTodayOrdersReported(strategyId, account);
@@ -143,7 +143,7 @@ public class StrategyService {
             boolean hasPlaced = orderPort.findByStrategyId(strategyId, date, date).stream()
                     .anyMatch(Order::isBrokerSubmitted);
             if (hasPlaced && !batchRunPort.isReported(date, strategyId)) {
-                throw new IllegalStateException("오늘 접수된 주문이 마감 반영된 뒤 보관할 수 있습니다.");
+                throw new IllegalStateException("오늘 접수된 주문이 마감 반영된 뒤 종료할 수 있습니다.");
             }
         }
     }
@@ -157,7 +157,7 @@ public class StrategyService {
         }
         reopenCycleIfEnded(strategy, requesterId);
         if (!strategyPort.updateStatusUnlessArchived(strategyId, StrategyStatus.ACTIVE)) { // 읽은 뒤 보관이 커밋된 경합 — 스냅샷 save로 덮어쓰지 않는다
-            throw new IllegalStateException("보관된 전략은 변경할 수 없습니다.");
+            throw new IllegalStateException("종료된 전략은 변경할 수 없습니다.");
         }
         log.info("[strategyId={}] 전략 재개", strategyId);
     }
@@ -204,7 +204,7 @@ public class StrategyService {
             throw new IllegalArgumentException("전략이 해당 계좌에 속하지 않습니다.");
         }
         if (target == StrategyStatus.ARCHIVED) {
-            throw new IllegalArgumentException("보관 상태로는 변경할 수 없습니다."); // 보관은 사용자 보관 API 전용
+            throw new IllegalArgumentException("종료 상태로는 변경할 수 없습니다."); // 종료는 사용자 종료 API 전용
         }
         if (strategy.status() == target) return Optional.empty(); // 이미 같은 상태 — 기존 동작대로 no-op
         return Optional.of(account.userId());

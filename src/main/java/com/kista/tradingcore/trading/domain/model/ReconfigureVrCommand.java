@@ -22,6 +22,16 @@ public record ReconfigureVrCommand(
         }
     }
 
+    // 투자금 추가 전용 — capital-injection 요청을 VR 재설정 입력으로 옮긴다(설정 필드는 현재값 유지)
+    public static ReconfigureVrCommand ofInjection(InjectCapitalCommand cmd) {
+        return new ReconfigureVrCommand(null, null, null, null, cmd.shares(), cmd.sharePrice(), cmd.depositAmount(), null, null);
+    }
+
+    // 투자금 인출 전용 — capital-withdrawal 요청을 VR 재설정 입력으로 옮긴다(설정 필드는 현재값 유지)
+    public static ReconfigureVrCommand ofWithdrawal(WithdrawCapitalCommand cmd) {
+        return new ReconfigureVrCommand(null, null, null, null, null, null, null, cmd.shares(), cmd.amount());
+    }
+
     // 투자금 조정 입력 검증 — 음수 거부, 인출은 현재 보유 수량·예수금 이내(wholeShares: 정수 보유 수량, holdings: 문구 표시용)
     public void validateCapitalAdjustment(int wholeShares, BigDecimal holdings, BigDecimal deposit) {
         if (injectSharesOrZero() < 0) {

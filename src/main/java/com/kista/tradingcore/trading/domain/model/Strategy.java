@@ -71,6 +71,6 @@ public record Strategy(
 
     // 보관된 전략은 변경 불가 — 수정 경로 진입 시 호출
     public void requireNotArchived() {
-        if (isArchived()) throw new IllegalStateException("보관된 전략은 변경할 수 없습니다.");
+        if (isArchived()) throw new IllegalStateException("종료된 전략은 변경할 수 없습니다.");
     }
 }
