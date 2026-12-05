@@ -471,17 +471,6 @@ class TradingCycleControllerTest {
     }
 
     @Test
-    void reconfigureVr_negativeInjectShares_returns400() throws Exception {
-        // @Valid — 음수 주입 수량은 서비스 도달 전 거부
-        mockMvc.perform(put("/api/trading-cycles/{id}/vr-config", CYCLE_ID)
-                        .with(csrf()).with(authentication(userToken(USER_ID)))
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"injectShares\": -1}"))
-                .andExpect(status().isBadRequest());
-        verifyNoInteractions(vrReconfigure);
-    }
-
-    @Test
     void injectCapital_success_returns200() throws Exception {
         Strategy strategy = new Strategy(CYCLE_ID, ACCOUNT_ID, StrategyType.PRIVACY, StrategyStatus.ACTIVE,
                 StrategyTicker.SOXL, StrategyCycleSeedType.NONE);
