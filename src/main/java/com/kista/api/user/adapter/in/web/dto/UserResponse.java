@@ -31,8 +31,6 @@ public record UserResponse(
         NotificationChannel notificationChannel,
         @Schema(description = "알림 타입별 on/off (예: {\"TRADING_ALERT\": true})")
         Map<String, Boolean> notificationPrefs,
-        @Schema(description = "반려 사유 (REJECTED 상태에서만 의미, null 가능)")
-        @Nullable String rejectReason,
         @Schema(description = "자산 등록 폼 운용전략 추천 목록")
         List<String> strategySuggestions,
         @Schema(description = "재신청 가능 시각 (쿨다운 중이면 해제 시각, 아니면 null)")
@@ -42,8 +40,6 @@ public record UserResponse(
         // notificationPrefs — enum key를 String으로 변환하여 JSON 직렬화
         Map<String, Boolean> prefs = settings.notificationPrefs().entrySet().stream()
                 .collect(Collectors.toMap(e -> e.getKey().name(), Map.Entry::getValue));
-        // REJECTED가 아니면 잔존 사유값을 노출하지 않도록 마스킹
-        String maskedRejectReason = user.status() == UserStatus.REJECTED ? user.rejectReason() : null;
         return new UserResponse(
                 user.id(),
                 user.nickname(),
@@ -53,7 +49,6 @@ public record UserResponse(
                 user.telegramBotUsername(),
                 user.notificationChannel(),
                 prefs,
-                maskedRejectReason,
                 settings.strategySuggestions(),
                 reapplyAvailableAt
         );

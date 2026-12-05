@@ -14,7 +14,7 @@
 - Virtual Thread: `@Async`·`CompletableFuture` 금지, 대기는 `Thread.sleep()`
 - 시간: 거래일은 KST 단일 기준, 현재 시각은 `Clock` 주입, `ZoneId.of`는 `TimeZones`만, `UsTradeDates`(`calendar.domain.model`)는 허용 어댑터만(가드: `main_code_must_not_read_system_clock_directly` 외 2개) → `modules/shared/platform.md` "시간 기준 정책"
 - 파라미터 8개 이상이거나 같은 타입이 인접해 자리 바뀜이 통과할 수 있으면 record로 묶는다(기존 `VrRampParams`·`ResolvedCreation` 등 재사용)
-- 계좌번호 마스킹은 `AccountNumberMasker.mask()`(`shared.platform.text`)만. 상태 종속 민감 필드는 응답 DTO `from()`에서 조건부 마스킹 → `modules/api/user.md`
+- 계좌번호 마스킹은 `AccountNumberMasker.mask()`(`shared.platform.text`)만.
 - 수량 이름: 보유 `holdings`, 주문/체결 `quantity`, 복합 `orderedQuantity`/`filledQuantity`(`orderedQty` 금지)
 - enum 메타는 `GET /api/meta` 단일 번들. UI에 enum 리터럴 하드코딩 금지
 

@@ -11,8 +11,7 @@ public record NotificationRecipient(
         String nickname,                      // 관리자 알림에 표시할 닉네임
         NotificationChannel notificationChannel, // 알림 수단 (채널 기반 라우팅 대상)
         String telegramBotToken,              // 사용자 텔레그램 봇 토큰 (복호화 값, null 가능)
-        String telegramChatId,                // 사용자 텔레그램 Chat ID (null 가능)
-        String rejectReason                   // 가입 거절 사유 (거절 알림에만 사용, null 가능)
+        String telegramChatId                 // 사용자 텔레그램 Chat ID (null 가능)
 ) {
     // 텔레그램 봇 토큰 + Chat ID가 모두 설정된 경우에만 true
     public boolean hasTelegramBot() {

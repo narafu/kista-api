@@ -81,7 +81,7 @@ public class DevAuthController {
         User admin = userPort.findById(DEV_ADMIN_UUID).orElseGet(() ->
                 // PENDING으로 저장 후 아래 approve()로 ACTIVE 전환
                 userPort.save(new User(DEV_ADMIN_UUID, "0", "dev-admin", null, UserStatus.PENDING, UserRole.ADMIN,
-                        null, null, null, null, null, User.DEFAULT_CHANNEL)));
+                        null, null, null, null, User.DEFAULT_CHANNEL)));
         // 이미 존재하지만 ADMIN이 아닌 경우 idempotent promote
         if (admin.role() != UserRole.ADMIN) {
             admin = userPort.save(admin.withRole(UserRole.ADMIN));

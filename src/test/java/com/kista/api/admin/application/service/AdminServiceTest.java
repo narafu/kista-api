@@ -24,6 +24,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -54,23 +55,10 @@ class AdminServiceTest {
     void rejectUser_delegatesAndLogsAudit() {
         UUID adminId = UUID.randomUUID(), targetId = UUID.randomUUID();
 
-        adminService.rejectUser(adminId, targetId, null);
+        adminService.rejectUser(adminId, targetId);
 
-        verify(userService).reject(targetId, null);
-        verify(auditLogPort).log(eq(adminId), eq("USER_REJECT"), eq("USER"), eq(targetId), any());
-    }
-
-    @Test
-    void rejectUser_withReason_passesReasonToUseCaseAndAuditLog() {
-        UUID adminId = UUID.randomUUID(), targetId = UUID.randomUUID();
-        String reason = "허위 정보 기재";
-
-        adminService.rejectUser(adminId, targetId, reason);
-
-        verify(userService).reject(targetId, reason);
-        ArgumentCaptor<Map<String, Object>> payloadCaptor = ArgumentCaptor.forClass(Map.class);
-        verify(auditLogPort).log(eq(adminId), eq("USER_REJECT"), eq("USER"), eq(targetId), payloadCaptor.capture());
-        assertThat(payloadCaptor.getValue()).containsEntry("reason", reason);
+        verify(userService).reject(targetId);
+        verify(auditLogPort).log(eq(adminId), eq("USER_REJECT"), eq("USER"), eq(targetId), isNull());
     }
 
     @Test
@@ -78,7 +66,7 @@ class AdminServiceTest {
         UUID adminId = UUID.randomUUID(), targetId = UUID.randomUUID();
         when(userService.findUserIdByTelegramChatId("777")).thenReturn(Optional.of(adminId));
         when(userPort.findById(adminId)).thenReturn(Optional.of(new User(adminId, "k", "n", null,
-                UserStatus.ACTIVE, UserRole.ADMIN, null, null, null, null, null, User.DEFAULT_CHANNEL)));
+                UserStatus.ACTIVE, UserRole.ADMIN, null, null, null, null, User.DEFAULT_CHANNEL)));
 
         adminService.approveUserByTelegram("777", targetId);
 
@@ -94,10 +82,11 @@ class AdminServiceTest {
 
         adminService.rejectUserByTelegram("777", targetId);
 
-        verify(userService).reject(targetId, null);
+        verify(userService).reject(targetId);
         ArgumentCaptor<Map<String, Object>> payloadCaptor = ArgumentCaptor.forClass(Map.class);
         verify(auditLogPort).log(eq(null), eq("USER_REJECT"), eq("USER"), eq(targetId), payloadCaptor.capture());
-        assertThat(payloadCaptor.getValue()).containsEntry("actor", "TELEGRAM_BOT").containsEntry("chatId", "777");
+        assertThat(payloadCaptor.getValue()).containsEntry("actor", "TELEGRAM_BOT").containsEntry("chatId", "777")
+                .doesNotContainKey("reason");
     }
 
     @Test
@@ -105,7 +94,7 @@ class AdminServiceTest {
         UUID userId = UUID.randomUUID(), targetId = UUID.randomUUID();
         when(userService.findUserIdByTelegramChatId("777")).thenReturn(Optional.of(userId));
         when(userPort.findById(userId)).thenReturn(Optional.of(new User(userId, "k", "n", null,
-                UserStatus.ACTIVE, UserRole.USER, null, null, null, null, null, User.DEFAULT_CHANNEL)));
+                UserStatus.ACTIVE, UserRole.USER, null, null, null, null, User.DEFAULT_CHANNEL)));
 
         adminService.approveUserByTelegram("777", targetId);
 

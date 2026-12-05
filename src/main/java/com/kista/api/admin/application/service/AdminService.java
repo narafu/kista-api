@@ -16,7 +16,6 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDate;
-import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -32,7 +31,7 @@ public class AdminService {
 
     private final UserPort userPort;
     private final UserSummaryPort userSummaryPort;   // 관리자 화면 전용 read-model
-    private final UserService userService; // 승인/거절/탈퇴 위임 (텔레그램 알림 + SSE 포함)
+    private final UserService userService; // 승인/거절/탈퇴 위임 (텔레그램·푸시 알림 포함)
     private final AuditLogPort auditLogPort;             // 감사 로그 기록
 
     private static final String TELEGRAM_ACTOR = "TELEGRAM_BOT"; // 텔레그램 인라인 버튼 경로 행위자 표기
@@ -52,17 +51,17 @@ public class AdminService {
     }
 
     public void approveUser(UUID adminId, UUID targetUserId) {
-        // UserService 위임 (텔레그램 알림 + SSE 포함)
+        // UserService 위임 (텔레그램·푸시 알림 포함)
         userService.approve(targetUserId);
         log.info("관리자 사용자 승인: adminId={}, targetUserId={}", adminId, targetUserId);
         auditLogPort.log(adminId, "USER_APPROVE", "USER", targetUserId, null);
     }
 
-    public void rejectUser(UUID adminId, UUID targetUserId, String reason) {
-        // UserService 위임 (텔레그램 알림 + SSE 포함, reason 정규화는 UserService 책임)
-        userService.reject(targetUserId, reason);
+    public void rejectUser(UUID adminId, UUID targetUserId) {
+        // UserService 위임 (텔레그램·푸시 알림 포함)
+        userService.reject(targetUserId);
         log.info("관리자 사용자 거절: adminId={}, targetUserId={}", adminId, targetUserId);
-        auditLogPort.log(adminId, "USER_REJECT", "USER", targetUserId, Map.of("reason", reason == null ? "" : reason));
+        auditLogPort.log(adminId, "USER_REJECT", "USER", targetUserId, null);
     }
 
     // 텔레그램 인라인 버튼 승인·거절 — chatId로 관리자를 찾고, 없으면 시스템 행위자(TELEGRAM_BOT)로 감사 기록
@@ -73,11 +72,9 @@ public class AdminService {
     }
 
     public void rejectUserByTelegram(String chatId, UUID targetUserId) {
-        userService.reject(targetUserId, null); // 텔레그램 인라인 버튼은 사유 입력 UI 없음
+        userService.reject(targetUserId);
         log.info("텔레그램 관리자 거절: chatId={}, targetUserId={}", chatId, targetUserId);
-        Map<String, Object> payload = new HashMap<>(telegramPayload(chatId));
-        payload.put("reason", "");
-        auditLogPort.log(resolveTelegramAdmin(chatId), "USER_REJECT", "USER", targetUserId, payload);
+        auditLogPort.log(resolveTelegramAdmin(chatId), "USER_REJECT", "USER", targetUserId, telegramPayload(chatId));
     }
 
     // chatId에 연결된 ADMIN 사용자 — 없거나 ADMIN이 아니면 null(admin_id nullable, 행위자는 payload.actor로 식별)

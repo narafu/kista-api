@@ -62,7 +62,7 @@ public class AdminUserController {
                              @AuthenticationPrincipal UUID adminId) {
         switch (body.status()) {
             case ACTIVE   -> adminUser.approveUser(adminId, userId);
-            case REJECTED -> adminUser.rejectUser(adminId, userId, body.reason());
+            case REJECTED -> adminUser.rejectUser(adminId, userId);
             default -> throw new IllegalArgumentException("허용되지 않는 status: " + body.status());
         }
     }

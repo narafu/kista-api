@@ -42,11 +42,7 @@ class TelegramUserNotificationAdapter implements UserNotificationPort {
 
     @Override
     public void notifyRejected(NotificationRecipient user) {
-        String text = "❌ 가입 신청이 거절되었습니다.";
-        if (user.rejectReason() != null && !user.rejectReason().isBlank()) {
-            text += "\n사유: %s".formatted(TelegramHttpClient.escapeHtml(user.rejectReason()));
-        }
-        sendIfLinked(user, text);
+        sendIfLinked(user, "❌ 가입 신청이 거절되었습니다.");
     }
 
     // 사용자 봇 연결 시에만 발송 — 미연결 시 조용히 skip

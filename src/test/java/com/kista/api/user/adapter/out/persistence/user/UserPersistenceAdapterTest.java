@@ -28,7 +28,7 @@ class UserPersistenceAdapterTest extends DataJpaTestBase {
 
     private User user(String email, String token) {
         return new User(UUID.randomUUID(), "kakao-" + UUID.randomUUID(), "닉네임", email, UserStatus.ACTIVE, UserRole.USER,
-                token, "chat-1", "bot-username", null, null, NotificationChannel.TELEGRAM);
+                token, "chat-1", "bot-username", null, NotificationChannel.TELEGRAM);
     }
 
     @Test

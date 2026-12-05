@@ -114,13 +114,28 @@ class AdminUserControllerTest {
 
     @Test
     void rejectUser_withAdminToken_returns204() throws Exception {
-        doNothing().when(adminUser).rejectUser(any(), any(), any());
+        doNothing().when(adminUser).rejectUser(any(), any());
 
         mockMvc.perform(patch("/api/admin/users/{id}/status", UUID.randomUUID())
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"status\":\"REJECTED\"}")
                         .with(authentication(adminToken(ADMIN_UUID))))
                 .andExpect(status().isNoContent());
+    }
+
+    @Test
+    void rejectUser_legacyReasonField_isIgnoredAndReturns204() throws Exception {
+        // 옛 관리자 ui가 reason을 보내도 모르는 필드는 무시 — 400 회귀 방지
+        UUID userId = UUID.randomUUID();
+        doNothing().when(adminUser).rejectUser(any(), any());
+
+        mockMvc.perform(patch("/api/admin/users/{id}/status", userId)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"status\":\"REJECTED\",\"reason\":\"허위 정보\"}")
+                        .with(authentication(adminToken(ADMIN_UUID))))
+                .andExpect(status().isNoContent());
+
+        verify(adminUser).rejectUser(ADMIN_UUID, userId);
     }
 
     @Test

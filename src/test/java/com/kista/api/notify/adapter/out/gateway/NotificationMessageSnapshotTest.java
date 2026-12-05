@@ -38,10 +38,10 @@ class NotificationMessageSnapshotTest {
 
     static final UUID USER_ID = UUID.fromString("00000000-0000-0000-0000-000000000001");
     static final NotificationRecipient APPROVED_USER =
-            new NotificationRecipient(USER_ID, "닉네임", NotificationChannel.ALL, "user-tok", "user-chat", null);
+            new NotificationRecipient(USER_ID, "닉네임", NotificationChannel.ALL, "user-tok", "user-chat");
 
-    private static NotificationRecipient rejected(String reason) {
-        return new NotificationRecipient(USER_ID, "닉네임", NotificationChannel.ALL, "user-tok", "user-chat", reason);
+    private static NotificationRecipient rejected() {
+        return new NotificationRecipient(USER_ID, "닉네임", NotificationChannel.ALL, "user-tok", "user-chat");
     }
 
     // ── 텔레그램 사용자 봇 (TelegramUserNotificationAdapter) ──
@@ -61,17 +61,9 @@ class NotificationMessageSnapshotTest {
     }
 
     @Test
-    @DisplayName("UserRejectedEvent → notifyRejected — 텔레그램 가입 거절, 사유 없음")
-    void telegramRejectedNoReason() {
-        assertThat(telegramText(a -> a.notifyRejected(rejected(null)))).isEqualTo("❌ 가입 신청이 거절되었습니다.");
-    }
-
-    @Test
-    @DisplayName("UserRejectedEvent → notifyRejected — 텔레그램 가입 거절, 사유 있음(HTML 이스케이프)")
-    void telegramRejectedWithReason() {
-        assertThat(telegramText(a -> a.notifyRejected(rejected("<b>서류</b> & 미비")))).isEqualTo("""
-                ❌ 가입 신청이 거절되었습니다.
-                사유: &lt;b&gt;서류&lt;/b&gt; &amp; 미비""");
+    @DisplayName("UserRejectedEvent → notifyRejected — 텔레그램 가입 거절")
+    void telegramRejected() {
+        assertThat(telegramText(a -> a.notifyRejected(rejected()))).isEqualTo("❌ 가입 신청이 거절되었습니다.");
     }
 
     // ── FCM (FcmAdapter) — 제목·본문은 Notification 내부 필드라 리플렉션으로 읽는다 ──
@@ -104,9 +96,9 @@ class NotificationMessageSnapshotTest {
     }
 
     @Test
-    @DisplayName("UserRejectedEvent → notifyRejected — FCM 가입 거절(사유가 있어도 문구에 넣지 않음)")
+    @DisplayName("UserRejectedEvent → notifyRejected — FCM 가입 거절")
     void fcmRejected() throws Exception {
-        assertThat(fcmTitleAndBody(a -> a.notifyRejected(rejected("서류 미비"))))
+        assertThat(fcmTitleAndBody(a -> a.notifyRejected(rejected())))
                 .containsExactly("KISTA 알림", "❌ 가입이 거절되었습니다.");
     }
 

@@ -289,36 +289,10 @@ class UserServiceTest {
         when(userPort.findByIdOrThrow(userId)).thenReturn(pendingUser(userId));
         when(userPort.save(any())).thenAnswer(inv -> inv.getArgument(0));
 
-        userService.reject(userId, null);
+        userService.reject(userId);
 
         verify(userPort).save(argThat(u ->
                 u.status() == UserStatus.REJECTED && u.lastReappliedAt() != null));
-    }
-
-    @Test
-    @DisplayName("거절 시 reason 저장 (trim 적용)")
-    void reject_storesTrimmedReason() {
-        UUID userId = UUID.randomUUID();
-        when(userPort.findByIdOrThrow(userId)).thenReturn(pendingUser(userId));
-        when(userPort.save(any())).thenAnswer(inv -> inv.getArgument(0));
-
-        userService.reject(userId, "  허위 정보 기재  ");
-
-        verify(userPort).save(argThat(u ->
-                u.status() == UserStatus.REJECTED && "허위 정보 기재".equals(u.rejectReason())));
-    }
-
-    @Test
-    @DisplayName("거절 시 reason blank -> null 정규화")
-    void reject_blankReason_normalizesToNull() {
-        UUID userId = UUID.randomUUID();
-        when(userPort.findByIdOrThrow(userId)).thenReturn(pendingUser(userId));
-        when(userPort.save(any())).thenAnswer(inv -> inv.getArgument(0));
-
-        userService.reject(userId, "   ");
-
-        verify(userPort).save(argThat(u ->
-                u.status() == UserStatus.REJECTED && u.rejectReason() == null));
     }
 
     @Test
@@ -368,7 +342,7 @@ class UserServiceTest {
         when(userPort.findByIdOrThrow(userId)).thenReturn(pendingUser(userId));
         when(userPort.save(any())).thenAnswer(inv -> inv.getArgument(0));
 
-        userService.reject(userId, null);
+        userService.reject(userId);
 
         verify(userPort).save(argThat(u -> u.status() == UserStatus.REJECTED));
         verify(eventPublisher).publishEvent(any(UserRejectedEvent.class));
@@ -382,7 +356,7 @@ class UserServiceTest {
         when(userPort.findByIdOrThrow(userId)).thenReturn(pendingUser(userId));
         when(userPort.save(any())).thenAnswer(inv -> inv.getArgument(0));
 
-        userService.reject(userId, null);
+        userService.reject(userId);
 
         verify(blacklistPort).markClaimsChanged(userId, TokenConstants.AT_TTL);
         verify(blacklistPort, never()).add(any(), any());
@@ -502,7 +476,7 @@ class UserServiceTest {
         String accessToken = "kakao-access-token";
         UUID existingId = UUID.randomUUID();
         User existingUser = new User(existingId, kakaoId, "기존사용자", null, UserStatus.ACTIVE, UserRole.USER,
-                null, null, null, null, null, NotificationChannel.TELEGRAM);
+                null, null, null, null, NotificationChannel.TELEGRAM);
 
         when(kakaoOAuthPort.exchangeCodeForToken(code, redirectUri)).thenReturn(accessToken);
         when(kakaoOAuthPort.getUserInfo(accessToken)).thenReturn(new KakaoOAuthPort.KakaoUserInfo(kakaoId, "기존사용자", null));
@@ -530,7 +504,7 @@ class UserServiceTest {
         String accessToken = "kakao-access-token";
         UUID existingId = UUID.randomUUID();
         User plainUser = new User(existingId, kakaoId, "승격대상", null, UserStatus.PENDING, UserRole.USER,
-                null, null, null, null, null, NotificationChannel.TELEGRAM);
+                null, null, null, null, NotificationChannel.TELEGRAM);
         User promoted = plainUser.withStatus(UserStatus.ACTIVE).withRole(UserRole.ADMIN);
 
         when(kakaoOAuthPort.exchangeCodeForToken(code, redirectUri)).thenReturn(accessToken);
@@ -559,7 +533,7 @@ class UserServiceTest {
         String kakaoEmail = "user@example.com";
         UUID existingId = UUID.randomUUID();
         User existingUser = new User(existingId, kakaoId, "기존사용자", null, UserStatus.ACTIVE, UserRole.USER,
-                null, null, null, null, null, NotificationChannel.TELEGRAM);
+                null, null, null, null, NotificationChannel.TELEGRAM);
 
         when(kakaoOAuthPort.exchangeCodeForToken(code, redirectUri)).thenReturn(accessToken);
         when(kakaoOAuthPort.getUserInfo(accessToken)).thenReturn(new KakaoOAuthPort.KakaoUserInfo(kakaoId, "기존사용자", kakaoEmail));
@@ -585,7 +559,7 @@ class UserServiceTest {
         String accessToken = "kakao-access-token";
         UUID existingId = UUID.randomUUID();
         User existingUser = new User(existingId, kakaoId, "기존사용자", "old@example.com", UserStatus.ACTIVE, UserRole.USER,
-                null, null, null, null, null, NotificationChannel.TELEGRAM);
+                null, null, null, null, NotificationChannel.TELEGRAM);
 
         when(kakaoOAuthPort.exchangeCodeForToken(code, redirectUri)).thenReturn(accessToken);
         when(kakaoOAuthPort.getUserInfo(accessToken)).thenReturn(new KakaoOAuthPort.KakaoUserInfo(kakaoId, "기존사용자", "new@example.com"));
@@ -611,7 +585,7 @@ class UserServiceTest {
         String accessToken = "kakao-access-token";
         UUID existingId = UUID.randomUUID();
         User existingUser = new User(existingId, kakaoId, "기존사용자", "same@example.com", UserStatus.ACTIVE, UserRole.USER,
-                null, null, null, null, null, NotificationChannel.TELEGRAM);
+                null, null, null, null, NotificationChannel.TELEGRAM);
 
         when(kakaoOAuthPort.exchangeCodeForToken(code, redirectUri)).thenReturn(accessToken);
         when(kakaoOAuthPort.getUserInfo(accessToken)).thenReturn(new KakaoOAuthPort.KakaoUserInfo(kakaoId, "기존사용자", "same@example.com"));
@@ -636,7 +610,7 @@ class UserServiceTest {
         String accessToken = "kakao-access-token";
         UUID existingId = UUID.randomUUID();
         User existingUser = new User(existingId, kakaoId, "경쟁사용자", null, UserStatus.PENDING, UserRole.USER,
-                null, null, null, null, null, NotificationChannel.TELEGRAM);
+                null, null, null, null, NotificationChannel.TELEGRAM);
 
         when(kakaoOAuthPort.exchangeCodeForToken(code, redirectUri)).thenReturn(accessToken);
         when(kakaoOAuthPort.getUserInfo(accessToken)).thenReturn(new KakaoOAuthPort.KakaoUserInfo(kakaoId, "경쟁사용자", null));

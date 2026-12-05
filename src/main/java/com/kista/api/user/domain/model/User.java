@@ -18,7 +18,6 @@ public record User(
         String telegramBotToken,        // 전체 계좌 텔레그램 봇 토큰 (AES-256 암호화 저장, null 가능)
         String telegramChatId,          // 전체 계좌 텔레그램 Chat ID (null 가능)
         String telegramBotUsername,     // 텔레그램 봇 username (저장 시 getMe로 취득, 평문, null 가능)
-        String rejectReason,            // 반려 사유 (REJECTED 상태에서만 의미, null 가능)
         Instant lastReappliedAt,        // nullable — 마지막 reapply()/reject() 호출 시점 (쿨다운 기준)
         @With NotificationChannel notificationChannel // 알림 수단
 ) {
@@ -59,28 +58,28 @@ public record User(
     // 상태만 교체 — 나머지 필드 보존
     public User withStatus(UserStatus newStatus) {
         return new User(id, kakaoId, nickname, email, newStatus, role,
-                telegramBotToken, telegramChatId, telegramBotUsername, rejectReason,
+                telegramBotToken, telegramChatId, telegramBotUsername,
                 lastReappliedAt, notificationChannel);
     }
 
     // 상태 + lastReappliedAt 동시 교체 (reject/reapply 용)
     public User withStatus(UserStatus newStatus, Instant newLastReappliedAt) {
         return new User(id, kakaoId, nickname, email, newStatus, role,
-                telegramBotToken, telegramChatId, telegramBotUsername, rejectReason,
+                telegramBotToken, telegramChatId, telegramBotUsername,
                 newLastReappliedAt, notificationChannel);
     }
 
-    // 거절 전용 — REJECTED 전환 + 사유 세팅(덮어쓰기) + lastReappliedAt 갱신(24h 카운트다운 시작)
-    public User withRejection(String reason, Instant now) {
+    // 거절 전용 — REJECTED 전환 + lastReappliedAt 갱신(24h 카운트다운 시작)
+    public User withRejection(Instant now) {
         return new User(id, kakaoId, nickname, email, UserStatus.REJECTED, role,
-                telegramBotToken, telegramChatId, telegramBotUsername, reason,
+                telegramBotToken, telegramChatId, telegramBotUsername,
                 now, notificationChannel);
     }
 
     // 텔레그램 설정 교체
     public User withTelegram(String botToken, String chatId, String botUsername) {
         return new User(id, kakaoId, nickname, email, status, role,
-                botToken, chatId, botUsername, rejectReason, lastReappliedAt, notificationChannel);
+                botToken, chatId, botUsername, lastReappliedAt, notificationChannel);
     }
 
     // 재신청 쿨다운 해제 시각 — 쿨다운이 걸려 있으면 그 시각, 지났거나 적용 대상이 아니면 null (reapply 판정·/me 노출 공용)

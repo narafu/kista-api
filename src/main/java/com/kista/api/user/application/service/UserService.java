@@ -115,7 +115,7 @@ public class UserService {
                     ? UserStatus.ACTIVE
                     : UserStatus.PENDING;
             User newUser = new User(userId, kakaoId, nickname, email, status, role,
-                    null, null, null, null, null, User.DEFAULT_CHANNEL);
+                    null, null, null, null, User.DEFAULT_CHANNEL);
             User saved = userPort.save(newUser);
             log.info("[userId={}] 신규 사용자 등록: kakaoId={}", userId, kakaoId);
             // 트랜잭션 커밋 성공 후에만 알림 발송 (race condition 시 롤백된 트랜잭션은 알림 미발송)
@@ -130,20 +130,17 @@ public class UserService {
         userPort.save(updated);
         blacklistPort.markClaimsChanged(userId, TokenConstants.AT_TTL); // 상태 변경 — 옛 AT 무효화
         log.info("[userId={}] 사용자 승인", userId);
-        // 커밋 성공 후 알림 + SSE — 롤백 시 알림 미발송
+        // 커밋 성공 후 알림 — 롤백 시 알림 미발송
         eventPublisher.publishEvent(new UserApprovedEvent(updated.id()));
     }
 
-    // reason은 optional (blank -> null 정규화는 구현체 책임)
-    public void reject(UUID userId, String reason) {
+    public void reject(UUID userId) {
         User user = userPort.findByIdOrThrow(userId);
-        // reason 정규화: trim 후 blank -> null
-        String normalizedReason = (reason == null || reason.isBlank()) ? null : reason.trim();
-        // REJECTED 전환 + 사유 세팅 + 24h 카운트다운 시작 (lastReappliedAt = now)
-        User updated = user.withRejection(normalizedReason, Instant.now(clock));
+        // REJECTED 전환 + 24h 카운트다운 시작 (lastReappliedAt = now)
+        User updated = user.withRejection(Instant.now(clock));
         userPort.save(updated);
         log.info("[userId={}] 사용자 거절", userId);
-        // 커밋 성공 후 알림 + SSE — 롤백 시 알림 미발송
+        // 커밋 성공 후 알림 — 롤백 시 알림 미발송
         eventPublisher.publishEvent(new UserRejectedEvent(updated.id()));
         // 세션은 유지 — 옛 AT만 무효화하고 refresh로 REJECTED AT를 받아 /rejected 화면·재신청을 쓰게 한다
         blacklistPort.markClaimsChanged(userId, TokenConstants.AT_TTL);
@@ -166,7 +163,7 @@ public class UserService {
         userPort.save(updated);
         blacklistPort.markClaimsChanged(userId, TokenConstants.AT_TTL); // 상태 변경 — 옛 AT 무효화
         log.info("[userId={}] 사용자 재신청", userId);
-        // 결과 상태에 맞춰 관리자 승인 요청 또는 사용자 승인 알림과 SSE를 한 번만 발행한다.
+        // 결과 상태에 맞춰 관리자 승인 요청 또는 사용자 승인 알림을 한 번만 발행한다.
         if (approvalRequired) {
             eventPublisher.publishEvent(new UserReappliedEvent(updated.id()));
         } else {

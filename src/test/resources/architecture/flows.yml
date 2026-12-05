@@ -431,8 +431,8 @@ flows:
         to: [db, redis, telegram]
         title: 관리자 반려
         desc: >-
-          사유와 함께 반려하면 REJECTED로 바꾸고 24시간 재신청 쿨다운을 시작한다. 상태 변경 시각을 Redis에 기록해 옛 액세스 토큰을 401(TOKEN_STALE_ROLE)로 거절한다. 세션은 유지되어 리프레시로 REJECTED 토큰을 받아 /rejected 화면으로 간다.
-          사용자에게 사유를 알린다. 대기 화면은 다음 /api/auth/me 조회에서 REJECTED를 보고 /rejected 화면으로 간다. 관리자 화면·텔레그램 버튼 모두 감사 로그(USER_REJECT)를 남긴다.
+          반려하면 REJECTED로 바꾸고 24시간 재신청 쿨다운을 시작한다. 상태 변경 시각을 Redis에 기록해 옛 액세스 토큰을 401(TOKEN_STALE_ROLE)로 거절한다. 세션은 유지되어 리프레시로 REJECTED 토큰을 받아 /rejected 화면으로 간다.
+          사용자에게 텔레그램·앱 푸시로 반려를 알린다. 대기 화면은 다음 /api/auth/me 조회에서 REJECTED를 보고 /rejected 화면으로 간다. 관리자 화면·텔레그램 버튼 모두 감사 로그(USER_REJECT)를 남긴다.
         code: [AdminService#rejectUser, AdminService#rejectUserByTelegram, UserService#reject, BlacklistPort#markClaimsChanged, CompositeUserNotificationAdapter#onUserRejected]
         cond: 반려할 때
         state: "users → REJECTED"
@@ -1565,7 +1565,7 @@ lifecycles:
       - {from: PENDING, to: ACTIVE, title: 관리자 승인, code: [AdminService#approveUser, AdminService#approveUserByTelegram, UserService#approve, User#approve], flow: signup/approve}
       - {from: REJECTED, to: ACTIVE, title: 관리자 승인, desc: 반려된 사용자도 재신청 없이 바로 승인할 수 있다., code: [AdminService#approveUser, AdminService#approveUserByTelegram, UserService#approve, User#approve], flow: signup/approve}
       - {from: PENDING, to: ACTIVE, title: 승인 설정 OFF 일괄 승인, code: [ApprovalRequirementDisabledListener#onApprovalRequirementDisabled], flow: signup/approval-off}
-      - {from: PENDING, to: REJECTED, title: 관리자 반려, desc: "사유 저장, 24시간 쿨다운 시작, 세션 종료.", code: [UserService#reject, User#withRejection], flow: signup/reject}
+      - {from: PENDING, to: REJECTED, title: 관리자 반려, desc: "24시간 쿨다운 시작, 옛 액세스 토큰 무효화(세션 유지).", code: [UserService#reject, User#withRejection], flow: signup/reject}
       - {from: PENDING, to: PENDING, title: 대기 중 재신청, desc: 1시간 쿨다운. 관리자에게 승인 버튼 알림을 다시 보낸다., code: [UserService#reapply], flow: signup/reapply}
       - {from: REJECTED, to: PENDING, title: 재신청 (승인 필요), code: [UserService#reapply], flow: signup/reapply}
       - {from: REJECTED, to: ACTIVE, title: 재신청 (승인 불필요), code: [UserService#reapply], flow: signup/reapply}
