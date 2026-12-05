@@ -7,9 +7,9 @@ import lombok.RequiredArgsConstructor;
 @Getter
 @RequiredArgsConstructor
 public enum RecurringMode {
-    DEPOSIT("정기 적립"), // 정기 적립
-    HOLD("입출금 없음"), // 정기 입출금 없음
-    WITHDRAW("정기 인출"); // 정기 인출
+    DEPOSIT("적립"), // 정기 적립
+    HOLD("거치"), // 거치(정기 입출금 없음)
+    WITHDRAW("인출"); // 정기 인출
 
     private final String label; // 한국어 표시 이름 (메타 번들)
 }

@@ -5,6 +5,7 @@ import com.kista.api.benchmark.domain.model.EtfBenchmarkSymbol;
 import com.kista.api.finance.domain.model.AssetClass;
 import com.kista.api.finance.domain.model.FinanceAccount;
 import com.kista.api.finance.domain.model.FinanceCategory;
+import com.kista.api.finance.domain.model.FinanceGroup;
 import com.kista.api.finance.domain.model.FinanceGroupInvitation;
 import com.kista.api.finance.domain.model.Market;
 import com.kista.api.web.dto.EnumMeta;
@@ -98,6 +99,7 @@ public final class MetaEnumRegistry {
             new Spec<>("benchmarkAssetTypes", BenchmarkAssetType.class, BenchmarkAssetType::getLabel),
             new Spec<>("etfBenchmarkSymbols", EtfBenchmarkSymbol.class, EtfBenchmarkSymbol::name, EtfBenchmarkSymbol::description), // 라벨=심볼, 설명=ETF 정식 명칭
             new Spec<>("financeInvitationStatuses", FinanceGroupInvitation.Status.class, FinanceGroupInvitation.Status::getLabel),
+            new Spec<>("financeGroupRoles", FinanceGroup.MemberRole.class, FinanceGroup.MemberRole::getLabel),
             new Spec<>("nextOrdersSkipReasons", NextOrdersPreview.SkipReason.class, NextOrdersPreview.SkipReason::getLabel),
             new Spec<>("strategyActions", StrategyAction.class, StrategyAction::getLabel),
             new Spec<>("strategyActionBlockReasons", StrategyAction.BlockReason.class, StrategyAction.BlockReason::getLabel),

@@ -10,7 +10,17 @@ public record FinanceGroup(
         Instant createdAt  // DB created_at, 신규 등록 시 null
 ) {
     public enum MemberRole {
-        OWNER, MEMBER
+        OWNER("소유자"), MEMBER("멤버");
+
+        private final String label; // 한국어 표시 이름 (메타 번들)
+
+        MemberRole(String label) {
+            this.label = label;
+        }
+
+        public String getLabel() {
+            return label;
+        }
     }
 
     // 1인1그룹·단일 그룹 공유 규칙과 충돌 — 이미 다른 그룹 소속이거나 다른 그룹에 공유된 항목, ProblemDetailExceptionHandler 409 매핑

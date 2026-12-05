@@ -140,7 +140,8 @@ class MetaControllerTest {
                 .andExpect(header().string("Cache-Control", "no-store"))
                 .andExpect(jsonPath("$.userStatuses[?(@.code=='REJECTED')].label").value(org.hamcrest.Matchers.contains("반려")))
                 .andExpect(jsonPath("$.userRoles.length()").value(2))
-                .andExpect(jsonPath("$.recurringModes[?(@.code=='WITHDRAW')].label").value(org.hamcrest.Matchers.contains("정기 인출")))
+                .andExpect(jsonPath("$.recurringModes[?(@.code=='WITHDRAW')].label").value(org.hamcrest.Matchers.contains("인출")))
+                .andExpect(jsonPath("$.financeGroupRoles[?(@.code=='OWNER')].label").value(org.hamcrest.Matchers.contains("소유자")))
                 .andExpect(jsonPath("$.currencies[?(@.code=='USD')].label").value(org.hamcrest.Matchers.contains("미국 달러")))
                 .andExpect(jsonPath("$.nextOrdersSkipReasons.length()").value(6))
                 .andExpect(jsonPath("$.etfBenchmarkSymbols[?(@.code=='SPY')].description").value(org.hamcrest.Matchers.contains("SPDR S&P 500 ETF Trust")));
