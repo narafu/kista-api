@@ -33,10 +33,10 @@ import static org.mockito.BDDMockito.given;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
-import com.kista.api.admin.application.port.output.AppErrorLogPort;
+import com.kista.api.ops.application.port.output.AppErrorLogPort;
 import com.kista.shared.kernel.NotificationChannel;
 import com.kista.api.user.domain.model.UserRole;
-import com.kista.api.web.RootSecurityPolicy;
+import com.kista.api.app.RootSecurityPolicy;
 
 @WebMvcTest(AuthController.class)
 @Import({SecurityConfig.class, RootSecurityPolicy.class, JwtAuthFilter.class, InternalTokenAuthFilter.class,

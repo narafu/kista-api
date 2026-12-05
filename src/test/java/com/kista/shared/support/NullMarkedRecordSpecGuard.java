@@ -116,11 +116,11 @@ public final class NullMarkedRecordSpecGuard {
                 .collect(Collectors.groupingBy(NullMarkedRecordSpecGuard::schemaName, TreeMap::new, Collectors.toList()));
     }
 
-    // 스펙에 실릴 수 있는 record — web 인바운드 어댑터 DTO, 앱셸 web 패키지, shared wire 계약(도메인·아웃바운드 벤더 record는 응답에 직접 쓰지 않는다)
+    // 스펙에 실릴 수 있는 record — web 인바운드 어댑터 DTO, 앱셸 app 패키지, shared wire 계약(도메인·아웃바운드 벤더 record는 응답에 직접 쓰지 않는다)
     private static boolean isWebFacing(Class<?> type) {
         String pkg = type.getPackageName() + ".";
         return pkg.contains(".adapter.in.web.") || pkg.startsWith("com.kista.shared.contract.")
-                || pkg.startsWith("com.kista.api.web.") || pkg.startsWith("com.kista.tradingcore.web.");
+                || pkg.startsWith("com.kista.api.app.");
     }
 
     // 클래스 자신·enclosing 클래스·패키지 중 하나에 @NullMarked가 있으면 범위 안

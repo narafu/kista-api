@@ -83,7 +83,7 @@ class RootPackageBoundaryTest {
     void schedulerRoleOnlyPackageMustNotBeReferencedFromOutside() {
         ArchRuleDefinition.noClasses()
                 .that().resideOutsideOfPackage("..adapter.in.schedule..")
-                .and().doNotHaveFullyQualifiedName("com.kista.api.web.AdminSchedulerController")
+                .and().doNotHaveFullyQualifiedName("com.kista.api.app.AdminSchedulerController")
                 .should().dependOnClassesThat().resideInAPackage("..adapter.in.schedule..")
                 .check(mainClasses());
     }

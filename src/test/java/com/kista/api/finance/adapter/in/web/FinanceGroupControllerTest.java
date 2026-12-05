@@ -5,7 +5,7 @@ import com.kista.api.finance.domain.model.FinanceGroupInvitation;
 import com.kista.api.finance.domain.model.FinanceGroupMember;
 import com.kista.api.finance.application.service.FinanceGroupService;
 import com.kista.api.finance.application.port.output.FinanceMemberPort;
-import com.kista.api.admin.application.port.output.AppErrorLogPort;
+import com.kista.api.ops.application.port.output.AppErrorLogPort;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.parallel.Execution;
 import org.junit.jupiter.api.parallel.ExecutionMode;

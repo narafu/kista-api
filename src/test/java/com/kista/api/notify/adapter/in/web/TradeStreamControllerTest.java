@@ -24,8 +24,8 @@ import static org.mockito.Mockito.when;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.authentication;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
-import com.kista.api.admin.application.port.output.AppErrorLogPort;
-import com.kista.api.web.RootSecurityPolicy;
+import com.kista.api.ops.application.port.output.AppErrorLogPort;
+import com.kista.api.app.RootSecurityPolicy;
 
 @WebMvcTest(TradeStreamController.class)
 @Import({SecurityConfig.class, RootSecurityPolicy.class, JwtAuthFilter.class, InternalTokenAuthFilter.class})

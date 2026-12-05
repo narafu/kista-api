@@ -13,7 +13,7 @@ import com.kista.api.finance.domain.model.FinanceTransactionCommand;
 import com.kista.api.finance.domain.model.FinanceTransactionPageRow;
 import com.kista.shared.support.FixedClockTestConfig;
 import com.kista.api.finance.application.service.FinanceTransactionService;
-import com.kista.api.admin.application.port.output.AppErrorLogPort;
+import com.kista.api.ops.application.port.output.AppErrorLogPort;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.parallel.Execution;
 import org.junit.jupiter.api.parallel.ExecutionMode;

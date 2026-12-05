@@ -25,12 +25,12 @@ class ModulithArchitectureTest {
         });
 
         assertThat(modules.stream().map(m -> m.getIdentifier().toString()))
-                .containsExactlyInAnyOrder("admin", "benchmark", "finance", "market", "notify", "user", "web",
+                .containsExactlyInAnyOrder("admin", "ops", "benchmark", "finance", "market", "notify", "user", "app",
                         "account", "broker", "calendar", "matching", "privacy", "trading", "stats",
-                        "trading-notify", "trading-web",
+                        "trading-notify",
                         "kernel", "contract", "platform");
 
-        // 다이어그램 이름은 모듈 ID로 — 기본값(패키지 끝 이름)은 api.web·tradingcore.web이 둘 다 "Web"이라 충돌한다
+        // 다이어그램 이름은 모듈 ID로 — 기본값(패키지 끝 이름)이 아니라 모듈 ID를 쓴다
         var diagram = Documenter.DiagramOptions.defaults().withDefaultDisplayName(m -> m.getIdentifier().toString());
         new Documenter(modules)
                 .writeModulesAsPlantUml(diagram)

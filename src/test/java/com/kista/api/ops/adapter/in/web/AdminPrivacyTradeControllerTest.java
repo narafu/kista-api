@@ -1,0 +1,268 @@
+package com.kista.api.ops.adapter.in.web;
+
+import com.kista.api.ops.domain.model.PrivacyBaseCreateResult;
+import com.kista.shared.kernel.OrderDirection;
+import com.kista.shared.kernel.OrderType;
+import com.kista.shared.platform.security.InternalTokenAuthFilter;
+import com.kista.shared.platform.security.JwtAuthFilter;
+import com.kista.shared.platform.security.SecurityConfig;
+import com.kista.api.ops.domain.model.PrivacyTradeBaseResponse;
+import com.kista.shared.platform.time.DateRangePreset;
+import com.kista.shared.support.FixedClockTestConfig;
+import com.kista.shared.platform.page.CursorPage;
+import com.kista.shared.platform.page.PageQuery;
+import com.kista.tradingcore.privacy.domain.model.PrivacyTradeConflictException;
+import com.kista.api.ops.application.service.AdminPrivacyTradeService;
+import com.kista.api.ops.application.service.AdminQueryService;
+import com.kista.shared.platform.security.TokenBlacklistPort;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.parallel.Execution;
+import org.junit.jupiter.api.parallel.ExecutionMode;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
+import org.springframework.context.annotation.Import;
+import org.springframework.security.oauth2.jwt.JwtDecoder;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.test.web.servlet.MockMvc;
+
+import java.math.BigDecimal;
+import java.time.LocalDate;
+import java.util.List;
+import java.util.UUID;
+
+import static com.kista.shared.support.WebMvcTestSupport.*;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyBoolean;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.isNull;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.authentication;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+import com.kista.api.ops.application.port.output.AppErrorLogPort;
+import com.kista.api.app.RootSecurityPolicy;
+
+@WebMvcTest(AdminPrivacyTradeController.class)
+@Import({SecurityConfig.class, RootSecurityPolicy.class, JwtAuthFilter.class, InternalTokenAuthFilter.class, FixedClockTestConfig.class})
+@Execution(ExecutionMode.SAME_THREAD)
+class AdminPrivacyTradeControllerTest {
+
+    @Autowired MockMvc mockMvc;
+    @MockitoBean AppErrorLogPort appErrorLogPort;
+    @MockitoBean JwtDecoder jwtDecoder;
+    @MockitoBean TokenBlacklistPort tokenBlacklistPort; // JwtAuthFilter 블랙리스트 체크 의존성
+    @MockitoBean AdminQueryService adminQueryService;
+    @MockitoBean AdminPrivacyTradeService adminPrivacyTrade;
+
+    private static final UUID ADMIN_UUID = UUID.fromString("00000000-0000-0000-0000-000000000002");
+    private static final UUID USER_UUID  = UUID.fromString("00000000-0000-0000-0000-000000000001");
+
+    @Test
+    void listBases_anonymous_returns401() throws Exception {
+        mockMvc.perform(get("/api/admin/privacy-trade-bases"))
+                .andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    void listBases_userRole_returns403() throws Exception {
+        mockMvc.perform(get("/api/admin/privacy-trade-bases")
+                        .with(authentication(userTokenWithRole(USER_UUID))))
+                .andExpect(status().isForbidden());
+    }
+
+    private static PrivacyTradeBaseResponse listView(Boolean boundary, Boolean reset) {
+        return new PrivacyTradeBaseResponse(UUID.randomUUID(), LocalDate.of(2026, 6, 10), "SOXL",
+                new BigDecimal("28.50"), new BigDecimal("45.20"), new BigDecimal("27.80"), 120,
+                List.of(new PrivacyTradeBaseResponse.OrderLine(UUID.randomUUID(), OrderDirection.BUY, OrderType.LOC, new BigDecimal("14.25"), 60)),
+                boundary, reset);
+    }
+
+    @Test
+    void listBases_admin_returns200_andCursorPageEnvelope() throws Exception {
+        var view = listView(true, false);
+        when(adminQueryService.listPrivacyBases(any(), any(), eq(false), any()))
+                .thenReturn(new CursorPage<>(List.of(view), "next-token", true));
+
+        mockMvc.perform(get("/api/admin/privacy-trade-bases")
+                        .with(authentication(adminToken(ADMIN_UUID))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.items[0].releaseDate").value("2026-06-10"))
+                .andExpect(jsonPath("$.items[0].tradeDate").doesNotExist())
+                .andExpect(jsonPath("$.items[0].ticker").value("SOXL"))
+                .andExpect(jsonPath("$.items[0].orders[0].direction").value("BUY"))
+                .andExpect(jsonPath("$.items[0].cash").value(-3262.30)) // 28.50 + 45.20 - 27.80*120
+                .andExpect(jsonPath("$.items[0].cycleBoundary").value(true))
+                .andExpect(jsonPath("$.items[0].yearlyReset").value(false))
+                .andExpect(jsonPath("$.hasMore").value(true))
+                .andExpect(jsonPath("$.nextCursor").value("next-token"));
+    }
+
+    @Test
+    void listBases_params_arePassedToService() throws Exception {
+        when(adminQueryService.listPrivacyBases(any(), any(), anyBoolean(), any()))
+                .thenReturn(new CursorPage<>(List.of(), null, false));
+
+        mockMvc.perform(get("/api/admin/privacy-trade-bases?range=LAST_90_DAYS&cursor=abc&size=20")
+                        .with(authentication(adminToken(ADMIN_UUID))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.nextCursor").doesNotExist());
+        verify(adminQueryService).listPrivacyBases(eq(DateRangePreset.LAST_90_DAYS.startDate(LocalDate.now(FixedClockTestConfig.FIXED))), isNull(), eq(false), eq(PageQuery.of("abc", 20)));
+
+        mockMvc.perform(get("/api/admin/privacy-trade-bases?from=2026-01-01&to=2026-03-31&sinceYearlyReset=true")
+                        .with(authentication(adminToken(ADMIN_UUID))))
+                .andExpect(status().isOk());
+        verify(adminQueryService).listPrivacyBases(eq(LocalDate.of(2026, 1, 1)), eq(LocalDate.of(2026, 3, 31)), eq(true), eq(PageQuery.of(null, null)));
+    }
+
+    @Test
+    void listBases_invalidRange_returns400() throws Exception {
+        mockMvc.perform(get("/api/admin/privacy-trade-bases?range=30")
+                        .with(authentication(adminToken(ADMIN_UUID))))
+                .andExpect(status().isBadRequest())
+                // 바인딩 실패 문장에 내부 클래스명이 새지 않는다
+                .andExpect(jsonPath("$.fieldErrors[0].field").value("range"))
+                .andExpect(jsonPath("$.fieldErrors[0].detail").value("요청 값의 형식이 올바르지 않습니다."));
+    }
+
+    @Test
+    void listBases_mutuallyExclusiveFilters_returns400() throws Exception {
+        mockMvc.perform(get("/api/admin/privacy-trade-bases?range=ALL&sinceYearlyReset=true")
+                        .with(authentication(adminToken(ADMIN_UUID))))
+                .andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void listBases_range와_from을_함께_주면_400() throws Exception {
+        mockMvc.perform(get("/api/admin/privacy-trade-bases?range=LAST_7_DAYS&from=2026-01-01")
+                        .with(authentication(adminToken(ADMIN_UUID))))
+                .andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void listBases_range_ALL은_from_null로_넘긴다() throws Exception {
+        when(adminQueryService.listPrivacyBases(any(), any(), anyBoolean(), any()))
+                .thenReturn(new CursorPage<>(List.of(), null, false));
+        mockMvc.perform(get("/api/admin/privacy-trade-bases?range=ALL")
+                        .with(authentication(adminToken(ADMIN_UUID))))
+                .andExpect(status().isOk());
+        verify(adminQueryService).listPrivacyBases(isNull(), isNull(), eq(false), any());
+    }
+
+    @Test
+    void listSeries_admin_returnsItemsEnvelope() throws Exception {
+        when(adminQueryService.listPrivacyBaseSeries()).thenReturn(List.of(listView(false, true)));
+
+        mockMvc.perform(get("/api/admin/privacy-trade-bases/series")
+                        .with(authentication(adminToken(ADMIN_UUID))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.items[0].yearlyReset").value(true))
+                .andExpect(jsonPath("$.items[0].cycleBoundary").value(false))
+                .andExpect(jsonPath("$.hasMore").doesNotExist());
+    }
+
+    @Test
+    void listSeries_userRole_returns403() throws Exception {
+        mockMvc.perform(get("/api/admin/privacy-trade-bases/series")
+                        .with(authentication(userTokenWithRole(USER_UUID))))
+                .andExpect(status().isForbidden());
+    }
+
+    @Test
+    void createBase_신규저장이면_201을_반환한다() throws Exception {
+        UUID id = UUID.randomUUID();
+        var view = new PrivacyTradeBaseResponse(id, LocalDate.of(2026, 6, 10), "SOXL",
+                new BigDecimal("28.50"), new BigDecimal("0"), null, 0, List.of());
+        when(adminPrivacyTrade.createBase(eq(ADMIN_UUID), any()))
+                .thenReturn(new PrivacyBaseCreateResult(view, true));
+
+        mockMvc.perform(post("/api/admin/privacy-trade-bases")
+                        .with(authentication(adminToken(ADMIN_UUID)))
+                        .with(csrf())
+                        .contentType("application/json")
+                        .content("""
+                            {"releaseDate":"2026-06-10","ticker":"SOXL","currentCycleStart":28.50,
+                             "currentCycleRealizedPnl":0,"avgPrice":null,"holdings":0,"orders":[]}
+                            """))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.id").value(id.toString()));
+    }
+
+    @Test
+    void createBase_기존동일데이터면_200을_반환한다() throws Exception {
+        UUID id = UUID.randomUUID();
+        var view = new PrivacyTradeBaseResponse(id, LocalDate.of(2026, 6, 10), "SOXL",
+                new BigDecimal("28.50"), new BigDecimal("0"), null, 0, List.of());
+        when(adminPrivacyTrade.createBase(eq(ADMIN_UUID), any()))
+                .thenReturn(new PrivacyBaseCreateResult(view, false));
+
+        mockMvc.perform(post("/api/admin/privacy-trade-bases")
+                        .with(authentication(adminToken(ADMIN_UUID)))
+                        .with(csrf())
+                        .contentType("application/json")
+                        .content("""
+                            {"releaseDate":"2026-06-10","ticker":"SOXL","currentCycleStart":28.50,
+                             "currentCycleRealizedPnl":0,"avgPrice":null,"holdings":0,"orders":[]}
+                            """))
+                .andExpect(status().isOk());
+    }
+
+    // 같은 (releaseDate, ticker)에 내용이 다른 데이터가 이미 있으면 trading-core가 PrivacyTradeConflictException을 던진다 —
+    // PrivacyProblemDetails 기여가 409(title Conflict)로 변환한다.
+    @Test
+    void createBase_충돌하면_409를_반환한다() throws Exception {
+        when(adminPrivacyTrade.createBase(eq(ADMIN_UUID), any()))
+                .thenThrow(new PrivacyTradeConflictException("같은 날짜/종목에 내용이 다른 데이터가 존재합니다"));
+
+        mockMvc.perform(post("/api/admin/privacy-trade-bases")
+                        .with(authentication(adminToken(ADMIN_UUID)))
+                        .with(csrf())
+                        .contentType("application/json")
+                        .content("""
+                            {"releaseDate":"2026-06-10","ticker":"SOXL","currentCycleStart":28.50,
+                             "currentCycleRealizedPnl":0,"avgPrice":null,"holdings":0,"orders":[]}
+                            """))
+                .andExpect(status().isConflict());
+    }
+
+    @Test
+    void updateBase_요청을_위임하고_결과를_반환한다() throws Exception {
+        UUID id = UUID.randomUUID();
+        var view = new PrivacyTradeBaseResponse(id, LocalDate.of(2026, 6, 10), "SOXL",
+                new BigDecimal("30.00"), new BigDecimal("5.00"), new BigDecimal("29.00"), 100, List.of());
+        when(adminPrivacyTrade.updateBase(eq(ADMIN_UUID), eq(id), any())).thenReturn(view);
+
+        mockMvc.perform(patch("/api/admin/privacy-trade-bases/{id}", id)
+                        .with(authentication(adminToken(ADMIN_UUID)))
+                        .with(csrf())
+                        .contentType("application/json")
+                        .content("""
+                            {"currentCycleStart":30.00,"currentCycleRealizedPnl":5.00,"avgPrice":29.00,"holdings":100}
+                            """))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.holdings").value(100));
+    }
+
+    @Test
+    void updateOrder_요청을_위임하고_결과를_반환한다() throws Exception {
+        UUID baseId = UUID.randomUUID();
+        UUID orderId = UUID.randomUUID();
+        var view = new PrivacyTradeBaseResponse(baseId, LocalDate.of(2026, 6, 10), "SOXL",
+                new BigDecimal("30.00"), new BigDecimal("5.00"), new BigDecimal("29.00"), 100, List.of());
+        when(adminPrivacyTrade.updateOrder(eq(ADMIN_UUID), eq(baseId), eq(orderId), any())).thenReturn(view);
+
+        mockMvc.perform(patch("/api/admin/privacy-trade-bases/{baseId}/orders/{orderId}", baseId, orderId)
+                        .with(authentication(adminToken(ADMIN_UUID)))
+                        .with(csrf())
+                        .contentType("application/json")
+                        .content("""
+                            {"price":31.00,"quantity":15}
+                            """))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.id").value(baseId.toString()));
+    }
+}

@@ -20,7 +20,7 @@ import static org.springframework.security.test.web.servlet.request.SecurityMock
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
-import com.kista.api.admin.application.port.output.AppErrorLogPort;
+import com.kista.api.ops.application.port.output.AppErrorLogPort;
 
 @WebMvcTest(FcmController.class)
 @Execution(ExecutionMode.SAME_THREAD)

@@ -251,7 +251,7 @@ class HexagonalArchitectureTest {
         // 컨트롤러가 직접 다른 프로세스를 호출하면 포트 없이 아웃바운드 I/O를 하게 되고, 호출 대상 장애가
         // 공개 엔드포인트 장애로 전파된다 — 외부 호출은 adapter.out의 *HttpAdapter(포트 구현)만 맡는다.
         ArchRule rule = noClasses()
-                .that().resideInAnyPackage("com.kista..adapter.in..", "com.kista.api.web..")
+                .that().resideInAnyPackage("com.kista..adapter.in..", "com.kista.api.app..")
                 .should().dependOnClassesThat().resideInAPackage("org.springframework.web.client..");
         rule.check(classes);
     }
@@ -282,19 +282,18 @@ class HexagonalArchitectureTest {
     }
 
     @Test
-    @DisplayName("web·tradingcore.web(앱셸)은 순수 inbound sink — application.service/adapter.out에 의존하지 않는다")
+    @DisplayName("app(앱셸)은 순수 inbound sink — application.service/adapter.out에 의존하지 않는다")
     void web_must_stay_pure_inbound_sink() {
-        // com.kista.api.web·com.kista.tradingcore.web은 패키지에 adapter/application/domain 세그먼트가 없어
+        // com.kista.api.app은 패키지에 adapter/application/domain 세그먼트가 없어
         // 위 도메인/application.service 규칙 와일드카드에 안 걸린다(미검사 표면) — 이 규칙으로 직접 강제한다.
-        // tradingcore.web은 root web과 대칭인 trading-core 앱셸이라 같은 규칙을 적용한다.
         // 예외: RuntimeConfigService — 메타 번들(MetaController)이 RuntimeConfigService와 같은 경로(기본 정책 강등 포함)로
-        // 런타임 값을 읽도록 admin이 NamedInterface("api")로 공개한 읽기 전용 조회 한 개(값 복제·강등 로직 두 벌 방지)
+        // 런타임 값을 읽도록 ops가 NamedInterface("api")로 공개한 읽기 전용 조회 한 개(값 복제·강등 로직 두 벌 방지)
         ArchRule rule = noClasses()
-                .that().resideInAnyPackage("com.kista.api.web..", "com.kista.tradingcore.web..")
+                .that().resideInAPackage("com.kista.api.app..")
                 .should().dependOnClassesThat(
                         JavaClass.Predicates.resideInAnyPackage("com.kista..application.service..", "com.kista..adapter.out..")
                                 .and(DescribedPredicate.not(JavaClass.Predicates.equivalentTo(
-                                        com.kista.api.admin.application.service.RuntimeConfigService.class)))
+                                        com.kista.api.ops.application.service.RuntimeConfigService.class)))
                 );
         // 앱셸 규칙은 운영 코드만 본다 — 테스트(IT)는 픽스처로 서비스를 직접 쓴다
         rule.check(mainClasses);

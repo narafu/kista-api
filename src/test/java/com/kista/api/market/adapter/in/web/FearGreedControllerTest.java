@@ -31,8 +31,8 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
-import com.kista.api.admin.application.port.output.AppErrorLogPort;
-import com.kista.api.web.RootSecurityPolicy;
+import com.kista.api.ops.application.port.output.AppErrorLogPort;
+import com.kista.api.app.RootSecurityPolicy;
 
 @WebMvcTest(FearGreedController.class)
 @Import({SecurityConfig.class, RootSecurityPolicy.class, JwtAuthFilter.class, InternalTokenAuthFilter.class})

@@ -9,7 +9,7 @@ import static org.mockito.ArgumentMatchers.isNull;
 import com.kista.shared.kernel.Currency;
 import com.kista.api.benchmark.domain.model.*;
 import com.kista.api.benchmark.application.service.BenchmarkService;
-import com.kista.api.admin.application.port.output.AppErrorLogPort;
+import com.kista.api.ops.application.port.output.AppErrorLogPort;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.parallel.Execution;
 import org.junit.jupiter.api.parallel.ExecutionMode;

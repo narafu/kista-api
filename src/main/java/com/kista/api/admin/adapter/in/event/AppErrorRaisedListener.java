@@ -1,6 +1,6 @@
 package com.kista.api.admin.adapter.in.event;
 
-import com.kista.api.admin.application.port.output.AppErrorLogPort;
+import com.kista.api.ops.application.port.output.AppErrorLogPort;
 import com.kista.shared.kernel.AppErrorRaisedEvent;
 import lombok.RequiredArgsConstructor;
 import org.springframework.context.event.EventListener;

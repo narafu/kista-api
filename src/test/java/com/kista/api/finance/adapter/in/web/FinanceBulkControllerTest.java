@@ -1,6 +1,6 @@
 package com.kista.api.finance.adapter.in.web;
 
-import com.kista.api.admin.application.port.output.AppErrorLogPort;
+import com.kista.api.ops.application.port.output.AppErrorLogPort;
 import com.kista.api.finance.application.service.BulkFinanceRegisterService;
 import com.kista.api.finance.domain.model.AssetClass;
 import com.kista.api.finance.domain.model.BulkRegisterPreview;

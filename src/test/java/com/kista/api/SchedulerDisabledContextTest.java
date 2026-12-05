@@ -10,7 +10,7 @@ import com.kista.api.benchmark.adapter.in.schedule.MarketIndexPriceSyncScheduler
 import com.kista.tradingcore.trading.adapter.in.schedule.TradingCloseScheduler;
 import com.kista.tradingcore.trading.adapter.in.schedule.TradingOpenScheduler;
 import com.kista.api.user.adapter.in.schedule.RefreshTokenCleanupScheduler;
-import com.kista.api.web.AdminSchedulerController;
+import com.kista.api.app.AdminSchedulerController;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.parallel.Execution;
 import org.junit.jupiter.api.parallel.ExecutionMode;
