@@ -18,7 +18,7 @@
 - **인증 실패 코드**: `SecurityConfig`에 `.exceptionHandling()` + `authenticationEntryPoint`를 반드시 설정한다(미설정 시 401 대신 403)
 - **CORS**: `CORS_ALLOWED_ORIGINS` 빈 목록이면 기동 실패(trading-core만 비-prod 기본값 `http://localhost:3000`). allowedMethods에 **PATCH 필수**(미포함 시 전략 중지/재개 등 PATCH 403)
 - **라우트 규칙 순서(첫 매치 우선)**: 공통 permitAll → `/api/internal/**` → `/api/admin/**` → 셸 기여 `SecurityRoutePolicy` → `anyRequest().authenticated()` — 셸 정책이 admin/internal을 permitAll로 뚫지 못하게. 프로세스 고유 permitAll은 `SecurityConfig`에 쓰지 말고 셸 정책으로 기여한다 (가드: `SecurityConfigOrderingTest`). permitAll 경로를 검증하는 `@WebMvcTest`는 해당 정책도 `@Import`
-- **익명 폴백**: `SecurityRoutePolicy.anonymousFallbackMatchers()` 경로에서만 무효 Bearer를 401 대신 익명으로 통과시킨다(만료 AT 쿠키가 남은 비로그인 사용자의 강제 로그아웃 방지). 로그인·갱신은 넣지 않는다. 로그아웃은 넣는다(401이면 RT가 DB에 남는다, `RootSecurityPolicyTest`)
+- **익명 폴백**: `SecurityRoutePolicy.anonymousFallbackMatchers()` 경로에서만 무효 Bearer를 401 대신 익명으로 통과시킨다(만료 AT 쿠키가 남은 비로그인 사용자 강제 로그아웃 방지). 로그인·갱신은 빼고 로그아웃은 넣는다(401이면 RT가 남는다, `RootSecurityPolicyTest`)
 - ADMIN 권한 관리(seed·`/api/admin/**`·audit_logs) → `docs/agents/modules/api/admin.md`
 
 ### AES-256 암호화 위치·컬럼 크기
