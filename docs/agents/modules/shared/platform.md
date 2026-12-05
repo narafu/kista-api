@@ -2,8 +2,9 @@
 
 ### 빈 등록·구성
 - 앱(root·trading-core)은 `com.kista.shared`를 컴포넌트 스캔하지 않는다. 빈은 `PlatformAutoConfiguration`의 `@Import` 목록으로만 올라간다 — **platform에 새 빈(@Component/@Configuration)을 추가하면 이 목록에도 넣는다**(누락 시 두 앱에서 조용히 빠진다). `@Import`로 등록된 빈 이름은 FQCN이다. 슬라이스 테스트 처리 → `docs/agents/testing.md`
+- `ErrorCodeOpenApiCustomizer`: `platform.web`.
 - `ProblemDetailAutoConfiguration`(공용 advice)은 `AutoConfiguration.imports`와 `AutoConfigureWebMvc.imports` 양쪽에 올라 `@WebMvcTest` 슬라이스에도 들어간다
-- `@Scheduled`를 쓰는 프로세스는 `@EnableScheduling` 필수 — 빠지면 에러 없이 조용히 무시된다(신규 부트 클래스 확인). 실행 시각·락 TTL → `docs/agents/scheduler-time-table.md`
+- `@Scheduled`를 쓰는 프로세스는 `@EnableScheduling` 필수 — 빠지면 조용히 무시된다. 실행 시각·락 TTL → `docs/agents/scheduler-time-table.md`
 - `UuidV7.next()`는 `@UuidGenerator`를 못 타는 native INSERT·도메인 부여 id 전용이다. DB 기본값 `gen_random_uuid()`는 v4라 native INSERT는 id를 직접 넘긴다
 - EPR 완료 행은 `spring.modulith.events.completion-mode: delete`로 지운다(`application.yml`).
 - `TtlResultCache`는 비-빈 인메모리 캐시이고 단일 인스턴스 전제다 — 소비자가 각자 `new`로 소유한다
@@ -19,7 +20,7 @@
 - **CORS**: `CORS_ALLOWED_ORIGINS` 빈 목록이면 기동 실패(trading-core만 비-prod 기본값 `http://localhost:3000`). allowedMethods에 **PATCH 필수**(미포함 시 전략 중지/재개 등 PATCH 403)
 - **라우트 규칙 순서(첫 매치 우선)**: 공통 permitAll → `/api/internal/**` → `/api/admin/**` → 셸 기여 `SecurityRoutePolicy` → `anyRequest().authenticated()` — 셸 정책이 admin/internal을 permitAll로 뚫지 못하게. 프로세스 고유 permitAll은 `SecurityConfig`에 쓰지 말고 셸 정책으로 기여한다 (가드: `SecurityConfigOrderingTest`). permitAll 경로를 검증하는 `@WebMvcTest`는 해당 정책도 `@Import`
 - **익명 폴백**: `SecurityRoutePolicy.anonymousFallbackMatchers()` 경로에서만 무효 Bearer를 401 대신 익명으로 통과시킨다(만료 AT 쿠키가 남은 비로그인 사용자 강제 로그아웃 방지). 로그인·갱신은 빼고 로그아웃은 넣는다(401이면 RT가 남는다, `RootSecurityPolicyTest`)
-- ADMIN 권한 관리(seed·`/api/admin/**`·audit_logs) → `docs/agents/modules/api/admin.md`
+- ADMIN 권한 관리(seed·`/api/admin/**`·audit_logs) → `docs/agents/modules/api/ops.md`
 
 ### AES-256 암호화 위치·컬럼 크기
 - 브로커 자격증명·계좌번호·텔레그램 봇 토큰·이메일은 엔티티 컬럼에 `@Convert(converter = AesStringConverter.class)`(autoApply 없음)를 명시해 암복호화한다. 어댑터·매퍼는 평문 복사만 하고 `AesCryptoService`를 직접 쓰지 않는다(`@DataJpaTest`는 `DataJpaTestBase`가 `AesCryptoService` 빈을 import)

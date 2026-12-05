@@ -21,7 +21,7 @@ model: haiku
 - `domain` → `application`/`adapter`/`org.springframework.stereotype`/`jakarta.persistence` (예외 없음 — 전략 구현체 Spring 배선은 `CycleStrategyBeanConfig` 팩토리가 전담)
 - `application` → `adapter.in`, `application`·`domain` → 인프라 타입(`jakarta.persistence`·Spring Data JPA·`*Entity`·`*JpaRepository`·`org.springframework.web.client`·벤더 모델) — `application_and_domain_must_not_see_infrastructure_types`. `application.service`는 `org.springframework.web`·`HttpStatus`도 금지
 - `*Store`·`*PersistenceAdapter`의 public 시그니처에 Entity 금지(`stores_expose_domain_types_only`). 아웃바운드 포트 인터페이스는 구현 2개 이상 또는 허용 목록(`interfaces_must_earn_their_keep`)
-- `adapter.in` → `adapter.out` 직접 참조는 관례상 금지(포트 경유)이며 ArchUnit은 앱셸 `web`·`tradingcore.web`에만 강제(`web_must_stay_pure_inbound_sink`)
+- `adapter.in` → `adapter.out` 직접 참조는 관례상 금지(포트 경유)이며 ArchUnit은 앱셸 `api.app`에만 강제(`web_must_stay_pure_inbound_sink`)
 - 모듈 간: 상대 모듈의 NamedInterface로 공개된 타입만 참조 (`ModulithArchitectureTest`의 `ApplicationModules.verify()`)
 - 모듈별 추가 규칙: `sharedkernel`/`contract`/`platform`/`matching`은 다른 `com.kista` 모듈 의존 금지, `notify`는 순수 아웃바운드 게이트웨이, `web`은 순수 inbound sink, `@Aspect` 금지, 벤더 모델(`broker.domain.model.toss`)은 broker 밖 유출 금지
 

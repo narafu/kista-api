@@ -37,7 +37,7 @@
 이유: 배치·미리보기·DCA 수집 3갈래가 공유한다. 재검토 조건: 06 단계 모델 적용 뒤 호출처가 1곳이 된 헬퍼는 인라인한다(06 T7). (2026-07 유지 확정, 2026-11 fable 06 재심 유지)
 
 ### admin 서비스 분리 구조 유지
-이유: 2026-07 검토에서 변경 불필요로 확정했다. 재검토 조건: 05 단계 R(admin·web 셸 해체, 사용자 결정 D4)에서 다시 판정한다. (2026-07)
+이유: R3에서 admin을 ops로 옮겼다. 관리자 엔드포인트의 소유 모듈 이동은 tradingcore → api 금지·user↔ops 순환(감사 로그·`ApprovalPolicyPort`) 때문에 ⑦ 뒤로 이월했다(05 17절). 재검토 조건: 감사 로그 자리·승인 포트 방향 설계 또는 R7 완료. (2026-07 유지, 2026-12-05 재판정)
 
 ### Redis Pub/Sub 구독자의 `@PostConstruct` 등록 유지
 이유: Pub/Sub은 백로그가 없어 기동 중 메시지는 어떤 방식이든 유실된다. 컨테이너 시작 전 리스너 등록은 무해하다. 대상: `RedisTradeEventSubscriber`, `TradeEventBenchmarkCacheInvalidator`. 재검토 조건: 없음. (2026-10-31, 2026-11 fable 05 재심 유지)
@@ -333,7 +333,7 @@
 ### 삭제됨: 성격 표지 예외 `Admin*Exception` 3종
 내부 HTTP가 사라져 trading-core 예외가 그대로 올라오므로(각 모듈 `*ProblemDetails`가 매핑) 단계 X에서 지웠다. 허용 원장 항목 아님.
 
-### 판정: `api.admin`으로 옮긴 contract 레코드는 복제가 아니다
+### 판정: `api.ops`로 옮긴 contract 레코드는 복제가 아니다
 `OrderResponse`·`StrategyResponse`·`StrategySummaryResponse`·`TradeCorrection{Request,Response}`·`AccountSummaryResponse`·`PrivacyTradeBaseResponse`·`Privacy*Request`는 root admin이 ui에 내는 응답·요청 DTO다. trading-core 도메인 타입의 값 복제가 아니라 ui 응답 형식을 소유한 외부 계약(응답 DTO `from()`)이라 "(b) 외부 계약 분리"에 해당하며, 변환은 `from()`/`toCommand()` 한 곳이다. 근거: `AdminQueryService`·`AdminTradeCorrectionService`·`AdminPrivacyTradeService`가 변환·소비. 재검토 조건: 없음. (2026-11-29)
 
 ### 허용: narrowing projection

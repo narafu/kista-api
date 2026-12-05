@@ -27,7 +27,7 @@
 모듈(`com.kista.<api|tradingcore|shared>.<module>`) 안에 `domain/model` + `application/{port/output,service}` + `adapter/{in,out}`. 공개 범위는 모듈 문서.
 - 인터페이스는 구현 2개 이상·모듈 간 역전·프로세스 계약만(새 UseCase·단일 구현 포트 금지, 가드: `interfaces_must_earn_their_keep`). 포트는 `application/port/output/`의 `*Port`, 파라미터·반환 타입과 `*Command`(`*Request` 금지)는 `domain/model/`(DTO와 겹치면 옮기고 re-import)
 - broker 밖이 쓰는 기능은 `tradingcore.broker.application.port.output`의 `*Port`로(가드: `vendor_models_must_not_leak_outside_broker`)
-- 크로스모듈 컨트롤러는 `api.web`, trading-core 전역 web은 `tradingcore.web`, 그 외 컨트롤러는 모듈 `adapter/in/web`
+- 크로스모듈 컨트롤러는 `api.app`, 그 외 컨트롤러는 모듈 `adapter/in/web`
 - 공용 인프라는 `shared.platform`, 주문생성 커널은 `tradingcore.matching`(가드: `platform_must_not_depend_on_other_modules`·`matching_must_not_depend_on_other_modules`)
 - 같은 하위 패키지 이름을 모듈마다 다른 뜻으로 재사용하지 않는다
 - `@Configuration`=`config`, 저장 트리거 리스너=`adapter/in/event`, `@Scheduled`=`adapter/in/schedule`(`application/service` 금지). 예외: `TradingStatsService` 캐시 무효화 `@EventListener`(EPR 행을 남기지 않으려고), 스트림 컨슈머 복구 `@Scheduled`는 `adapter/in/redis`
@@ -35,7 +35,7 @@
 - 모듈 간 참조가 얽히면 own-type 또는 이벤트(EPR). 프로세스 경계 wire 타입만 `shared.contract`(가드: `contract_must_*`). 값 타입 복제는 (a) 순환 불가피 (b) 외부 계약 분리일 때만, (b)는 file:line 증거 필수 → 허용 원장 `decisions.md` 5절
 
 ### 예외 응답
-- Controller catch/rethrow 금지. advice는 `ProblemDetailExceptionHandler` 하나, 매핑은 소유 모듈 `*ProblemDetails`가 기여(중복 기여는 기동 실패) → `modules/api/web.md`
+- Controller catch/rethrow 금지. advice는 `ProblemDetailExceptionHandler` 하나, 매핑은 소유 모듈 `*ProblemDetails`가 기여(중복 기여는 기동 실패) → `modules/api/app.md`
 - `detail`은 내부 정보 없는 한국어 문장, IAE/ISE 리터럴은 "~니다."로 끝(가드: `ExceptionMessageFormatTest`). `ErrorCode` 상수 이름 변경·삭제 금지(kista-ui 계약)
 
 ### 트랜잭션과 외부 호출
@@ -63,7 +63,7 @@
 - `log.error`는 예외를 마지막 인자로, `log.warn`은 `e.getMessage()`만
 
 ### 문서가 SSOT인 규칙
-Account ↔ Strategy 분리·원장 상한·런타임 매매 정책 → `modules/tradingcore/trading.md`, 매매·VR 공식 → `trading-formulas.md`(바꾸면 문서와 테스트를 함께), 런타임 설정 API → `modules/api/admin.md`, UI·API 책임 분담(목록 봉투·집계·상태 판정) → `ui-api-contract.md`.
+Account ↔ Strategy 분리·원장 상한·런타임 매매 정책 → `modules/tradingcore/trading.md`, 매매·VR 공식 → `trading-formulas.md`(바꾸면 문서와 테스트를 함께), 런타임 설정 API → `modules/api/ops.md`, UI·API 책임 분담(목록 봉투·집계·상태 판정) → `ui-api-contract.md`.
 
 ### 아키텍처 맵 flows.yml 동기화
 `src/test/resources/architecture/flows.yml`은 수기 원본이고 `ArchitectureMapTest`는 `code:` 존재와 enum 집합만 본다. 흐름 동작(`desc`·`cond`·`state`·`fail`), 통신 경로(`lane`·`to`), 상태 전이(`lifecycles`), 기능 추가·삭제(`flows`·`landscape`)를 바꾸면 같은 작업에서 갱신한다. 클래스 삭제·개명은 그 커밋에서 `code:`를 고친다. "아키텍처 맵 최신화" 점검은 마지막 수정 이후 `git log`로 대조한다.

@@ -44,7 +44,7 @@
 - orders 조회 조건을 바꾸면 `idx_orders_cycle_date_timing_status` 등 인덱스 prefix(`db/migration-trading` baseline)를 함께 확인한다
 
 ### 런타임 매매 정책 적용
-정책 원본은 `trading.trading_runtime_settings`(`TradingPolicyService` 소유), 엔드포인트 규칙 → `modules/api/admin.md` "런타임 설정 API 규칙".
+정책 원본은 `trading.trading_runtime_settings`(`TradingPolicyService` 소유), 엔드포인트 규칙 → `modules/api/ops.md` "런타임 설정 API 규칙".
 - `brokers.<broker>.enabled=false`: 신규 계좌 등록·연결 테스트만 외부 호출 전 400. 기존 계좌의 조회·수정·매매는 영향 없음
 - `strategies.<type>`: 신규 등록에만 적용한다(`enabled=false`면 400, ticker·INFINITE divisionCount·VR recurringMode/bandWidth/intervalWeeks의 생략 기본값·허용/고정값 검증). 기존 전략 수정·실행에 소급하지 않는다
 - INFINITE `divisionCount=null`은 미입력이고 `InfiniteCreationResolver`가 런타임 기본값으로 정한다(명시 0은 400). VR `recurringAmount` 생략은 `VrCreationResolver`가 정책 기본 `recurringMode`로 정한다(HOLD면 0, 그 외 400)

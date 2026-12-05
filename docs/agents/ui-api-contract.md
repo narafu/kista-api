@@ -1,6 +1,6 @@
 # UI·API 책임 분담 원칙
 
-kista-api와 kista-ui 공통 기준이다(2026-11-11 사용자 지시로 작성, 2026-11-28 상시 규칙화). kista-ui 루트 `CLAUDE.md`가 이 경로를 가리킨다. 서버 쪽 오류 응답 형식의 SSOT는 `modules/api/web.md` "ProblemDetail 계약"이다.
+kista-api와 kista-ui 공통 기준이다(2026-11-11 사용자 지시로 작성, 2026-11-28 상시 규칙화). kista-ui 루트 `CLAUDE.md`가 이 경로를 가리킨다. 서버 쪽 오류 응답 형식의 SSOT는 `modules/api/app.md` "ProblemDetail 계약"이다.
 
 ## 기본 원칙
 
@@ -20,7 +20,7 @@ kista-api와 kista-ui 공통 기준이다(2026-11-11 사용자 지시로 작성,
 | 업무 규칙 검증 | 전부. 유일한 관문이다 | 입력 형식 검증(필수, 숫자, 범위)만. 범위·기본값은 메타에서 받는다 |
 | 상태 판정(주문 가능 여부, 만료, 수정 가능 여부) | 응답에 플래그와 사유 코드로 내려준다 | 플래그를 읽어 표시한다. 다시 판정하지 않는다 |
 | enum 라벨·설명·기본값·허용 범위 | `/api/meta` | 메타를 읽는다. 코드값·라벨을 하드코딩하지 않는다 |
-| 오류 문구 | ProblemDetail `detail`·`fieldErrors`·`ErrorCode`(형식은 `modules/api/web.md` "ProblemDetail 계약") | `detail`을 그대로 보여주고 `fieldErrors`는 폼 필드에 붙인다. `ErrorCode`는 동작 분기(재로그인, 필드 강조)에만 쓴다 |
+| 오류 문구 | ProblemDetail `detail`·`fieldErrors`·`ErrorCode`(형식은 `modules/api/app.md` "ProblemDetail 계약") | `detail`을 그대로 보여주고 `fieldErrors`는 폼 필드에 붙인다. `ErrorCode`는 동작 분기(재로그인, 필드 강조)에만 쓴다 |
 | 와이어 타입 | OpenAPI 스펙이 원본. required·nullable·숫자 형식을 정확히 내보낸다 | 생성 타입을 그대로 쓴다. 수기 재선언·정규화 함수를 두지 않는다 |
 | 날짜·거래일 | KST 거래일 기준으로 계산해 내려준다 | 표시 형식과 "3분 전" 같은 상대 표시만 |
 | 권한·소유권 | 전부 | 메뉴 숨김 같은 화면 편의만. 보안 수단으로 쓰지 않는다 |
