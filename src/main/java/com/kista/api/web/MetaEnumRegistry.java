@@ -19,7 +19,7 @@ import com.kista.shared.kernel.DcaOperator;
 import com.kista.shared.kernel.DcaShortfallPolicy;
 import com.kista.shared.kernel.DcaSizingType;
 import com.kista.shared.kernel.DcaSkipReason;
-import com.kista.shared.kernel.MarketSession;
+import com.kista.tradingcore.calendar.domain.model.MarketSession;
 import com.kista.shared.kernel.NotificationChannel;
 import com.kista.shared.kernel.NotificationType;
 import com.kista.shared.kernel.OrderDirection;

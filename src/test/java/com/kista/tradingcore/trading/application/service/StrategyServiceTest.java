@@ -21,7 +21,7 @@ import com.kista.tradingcore.trading.application.port.output.StrategyCreationPol
 import com.kista.tradingcore.trading.application.port.output.StrategyPort; import com.kista.tradingcore.trading.application.port.output.*;
 import com.kista.tradingcore.broker.adapter.out.marketdata.MarketDataClient;
 import com.kista.tradingcore.broker.application.port.output.MarginPort;
-import com.kista.tradingcore.marketcalendar.application.port.output.MarketCalendarPort;
+import com.kista.tradingcore.calendar.application.port.output.MarketCalendarPort;
 import com.kista.shared.kernel.OrderDirection;
 import com.kista.shared.kernel.OrderType;
 import com.kista.tradingcore.trading.domain.model.OrderStatus;
@@ -71,7 +71,7 @@ import org.junit.jupiter.params.provider.CsvSource;
 import com.kista.shared.kernel.StrategyDefaults;
 import com.kista.shared.kernel.DcaSkipReason;
 import com.kista.tradingcore.privacy.application.port.output.PrivacyTradePort;
-import com.kista.tradingcore.trading.domain.model.DstInfo;
+import com.kista.tradingcore.calendar.domain.model.DstInfo;
 import com.kista.tradingcore.trading.domain.model.OrderCancelException;
 import java.math.RoundingMode;
 import java.time.ZonedDateTime;

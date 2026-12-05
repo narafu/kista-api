@@ -26,7 +26,7 @@ class ModulithArchitectureTest {
 
         assertThat(modules.stream().map(m -> m.getIdentifier().toString()))
                 .containsExactlyInAnyOrder("admin", "benchmark", "finance", "market", "notify", "user", "web",
-                        "account", "broker", "marketcalendar", "matching", "privacy", "trading", "stats",
+                        "account", "broker", "calendar", "matching", "privacy", "trading", "stats",
                         "trading-notify", "trading-web",
                         "kernel", "contract", "platform");
 

@@ -11,7 +11,7 @@ import org.springframework.web.client.RestClient;
 @EnableConfigurationProperties(AlpacaProperties.class)
 class AlpacaMarketDataConfig {
 
-    // 시세 API baseUrl 고정 — 어댑터는 상대 경로만 넘긴다. 빈 이름은 marketcalendar·stats의 Alpaca RestClient와 겹치지 않게 한다
+    // 시세 API baseUrl 고정 — 어댑터는 상대 경로만 넘긴다. 빈 이름은 calendar·stats의 Alpaca RestClient와 겹치지 않게 한다
     @Bean
     RestClient marketDataAlpacaRestClient(AlpacaProperties alpacaProperties) {
         return RestClients.withTimeouts(alpacaProperties.dataBaseUrl(), 3_000, 7_000); // 연결 3초, 읽기 7초

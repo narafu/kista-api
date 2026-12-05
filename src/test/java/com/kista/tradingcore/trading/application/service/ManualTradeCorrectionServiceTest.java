@@ -53,8 +53,8 @@ import com.kista.tradingcore.trading.domain.model.StrategyStatus;
 import com.kista.shared.kernel.StrategyTicker;
 import com.kista.tradingcore.trading.domain.model.StrategyCycleSeedType;
 import com.kista.tradingcore.trading.application.event.StrategyCapitalChangedEvent;
-import com.kista.tradingcore.marketcalendar.application.port.output.MarketCalendarPort;
-import com.kista.tradingcore.marketcalendar.domain.model.MarketSessionTimes;
+import com.kista.tradingcore.calendar.application.port.output.MarketCalendarPort;
+import com.kista.tradingcore.calendar.domain.model.MarketSessionTimes;
 
 @ExtendWith(MockitoExtension.class)
 class ManualTradeCorrectionServiceTest {

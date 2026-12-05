@@ -161,7 +161,7 @@ flowchart TB
 
     subgraph tc["tradingcore → app.jar"]
         trading; matching; broker; account; privacy
-        marketcalendar; stats; notify_t["notify"]; web_t["web"]
+        calendar; stats; notify_t["notify"]; web_t["web"]
     end
 
     api --> shared

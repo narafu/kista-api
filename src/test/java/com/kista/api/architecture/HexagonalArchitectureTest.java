@@ -160,12 +160,12 @@ class HexagonalArchitectureTest {
         // 향후 어댑터 테스트가 기대값 계산에 UsTradeDates를 직접 쓰면 이 규칙이 함께 걸린다 —
         // 그때는 allowlist에 추가할지 검토할 것.
         ArchRule rule = noClasses()
-                .that().doNotHaveFullyQualifiedName("com.kista.shared.platform.time.UsTradeDates")
+                .that().doNotHaveFullyQualifiedName("com.kista.tradingcore.calendar.domain.model.UsTradeDates")
                 .and().doNotHaveFullyQualifiedName("com.kista.tradingcore.broker.adapter.out.toss.TossOrderApi")
                 .and().doNotHaveFullyQualifiedName("com.kista.tradingcore.broker.adapter.out.meritz.MeritzTradingApi")
-                .and().doNotHaveFullyQualifiedName("com.kista.tradingcore.marketcalendar.adapter.out.persistence.MarketCalendarPersistenceAdapter")
+                .and().doNotHaveFullyQualifiedName("com.kista.tradingcore.calendar.adapter.out.persistence.MarketCalendarPersistenceAdapter")
                 .should().dependOnClassesThat()
-                .haveFullyQualifiedName("com.kista.shared.platform.time.UsTradeDates");
+                .haveFullyQualifiedName("com.kista.tradingcore.calendar.domain.model.UsTradeDates");
         rule.check(classes);
     }
 

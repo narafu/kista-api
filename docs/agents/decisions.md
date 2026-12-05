@@ -295,7 +295,7 @@
 이유: 회차는 INFINITE 전용 개념이다. `divisionCount`도 INFINITE에만 채운다. 재검토 조건: 없음. (2026-11-01 사용자 확정)
 
 ### 토스 체결 조회 날짜는 "US 세션일 + 1"
-이유: broker는 trading `DstInfo`를 쓸 수 없어 메리츠와 같은 규칙을 택했다. 재검토 조건: 05·06에서 calendar 모듈로 세션 판정을 모을 때. (2026-11)
+이유: 메리츠와 같은 규칙(`UsTradeDates.toKstTradeDate`)을 택했다. 재판정(2026-12-05, R2): 세션 판정을 calendar로 모으는 트리거가 충족됐다 — `TossOrderApi`는 이미 `UsTradeDates`를 경유하고 그 타입이 `tradingcore.calendar.domain.model`로 옮겨졌으므로 broker가 calendar를 통해 같은 규칙을 쓴다. 코드 변경 없음. `TossPriceApi`의 세션 판정 DST 표 복제는 남아 있다 — 삭제는 조기 마감 판정이 바뀌는 동작 변경이라 별도 커밋. (2026-11)
 
 ## 4. 트리거 조건부 보류
 

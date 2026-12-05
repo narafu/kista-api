@@ -1,5 +1,6 @@
 package com.kista.tradingcore.trading.application.service;
 
+import com.kista.tradingcore.calendar.application.service.SessionTradeDates;
 import java.util.NoSuchElementException;
 import com.kista.shared.kernel.Currency;
 import com.kista.shared.platform.page.CursorPage;

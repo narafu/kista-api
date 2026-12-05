@@ -2,7 +2,7 @@ package com.kista.api.web;
 
 import com.kista.tradingcore.trading.application.service.TradingPolicyService;
 import com.kista.shared.platform.internalapi.InternalApiProperties;
-import com.kista.tradingcore.marketcalendar.application.port.output.MarketCalendarRefreshPort;
+import com.kista.tradingcore.calendar.application.port.output.MarketCalendarRefreshPort;
 import com.kista.tradingcore.trading.application.port.output.TradingErrorReportPort;
 import com.kista.tradingcore.trading.domain.model.TradingPolicySettings;
 import org.junit.jupiter.api.BeforeEach;

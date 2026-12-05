@@ -1,6 +1,6 @@
 ## com.kista.api.market (`:api`)
 
-com.kista.api.market/    ← Spring Modulith 모듈(CLOSED, root 전용) — 공포탐욕지수(CNN/Crypto) 애그리게이트. 휴장일 캘린더는 `marketcalendar`로 분리. "domain"·"port"·"event" 3개 NamedInterface 공개, service·adapter는 internal
+com.kista.api.market/    ← Spring Modulith 모듈(CLOSED, root 전용) — 공포탐욕지수(CNN/Crypto) 애그리게이트. 휴장일 캘린더는 `tradingcore.calendar`로 분리. "domain"·"port"·"event" 3개 NamedInterface 공개, service·adapter는 internal
   domain/model/       ← FearGreedRating/FearGreedSnapshot/CryptoFearGreedHistory — "domain". 일봉은 trading-core `BrokerCandle`을 그대로 쓴다(own-type 복제 없음)
   application/port/output/ ← CnnFearGreedPort/FearGreedSnapshotPort — "port"
   application/event/  ← FearGreedFetchFailedEvent(CNN 수집 실패) — notify `AlertNotifier.onFearGreedFetchFailed`가 구독. "event"

@@ -40,7 +40,7 @@ class CycleOrderComputerTest {
     @Mock StrategyVrDetailPort strategyVrDetailPort;
     @Mock OrderPort orderPort;
     @Mock com.kista.tradingcore.broker.adapter.out.marketdata.MarketDataClient alpaca;
-    @Mock com.kista.tradingcore.marketcalendar.application.port.output.MarketCalendarPort marketCalendarPort;
+    @Mock com.kista.tradingcore.calendar.application.port.output.MarketCalendarPort marketCalendarPort;
     @Mock InfiniteStrategy infiniteStrategy;
     @Mock VrStrategy vrStrategy;
     @Mock PrivacyStrategy privacyStrategy;

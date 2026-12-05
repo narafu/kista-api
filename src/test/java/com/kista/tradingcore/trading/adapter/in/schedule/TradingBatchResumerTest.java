@@ -1,8 +1,8 @@
 package com.kista.tradingcore.trading.adapter.in.schedule;
 
 import com.kista.shared.platform.time.TimeZones;
-import com.kista.tradingcore.marketcalendar.application.port.output.MarketCalendarPort;
-import com.kista.tradingcore.marketcalendar.domain.model.MarketSessionTimes;
+import com.kista.tradingcore.calendar.application.port.output.MarketCalendarPort;
+import com.kista.tradingcore.calendar.domain.model.MarketSessionTimes;
 import com.kista.tradingcore.trading.application.port.output.TradingBatchRunPort;
 import com.kista.tradingcore.trading.application.port.output.TradingErrorReportPort;
 import com.kista.tradingcore.trading.domain.model.TradingBatchJob;

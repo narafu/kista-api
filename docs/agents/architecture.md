@@ -1,7 +1,7 @@
 ## 아키텍처
 
 ### Gradle 구조
-Gradle 프로젝트 하나(루트 `:api`, bootJar 하나). 모든 소스가 `src/{main,test}` 아래 세 루트 패키지로 나뉜다 — `com.kista.api`(그 외), `com.kista.tradingcore`(매매 실행 — trading/matching/broker/account/privacy/marketcalendar 등), `com.kista.shared`(kernel/contract/platform — outbound-zero 공용 어휘·wire 계약·인프라 leaf).
+Gradle 프로젝트 하나(루트 `:api`, bootJar 하나). 모든 소스가 `src/{main,test}` 아래 세 루트 패키지로 나뉜다 — `com.kista.api`(그 외), `com.kista.tradingcore`(매매 실행 — trading/matching/broker/account/privacy/calendar 등), `com.kista.shared`(kernel/contract/platform — outbound-zero 공용 어휘·wire 계약·인프라 leaf).
 - 앱 클래스는 `ApiApplication` 하나다(한 애플리케이션 컨텍스트, `kista.role`로 kista-web·kista-worker). `com.kista.api`·`com.kista.tradingcore`를 스캔하고 shared 빈은 `PlatformAutoConfiguration`이 올린다. tradingcore → api 컴파일 의존은 금지다. 모듈 간 wire 타입은 `com.kista.shared.contract`가 선언한다
 - 패키지 방향은 `RootPackageBoundaryTest`가 강제한다(tradingcore main·test → api 금지, shared main → api·tradingcore 금지, api 테스트 → `tradingcore.support` 금지, 세 루트 패키지 밖 클래스 금지 — 테스트 부트스트랩 `com.kista.KistaTestApplication`만 예외). 모듈 경계는 Modulith·ArchUnit만 본다. 컨텍스트 로드는 `ApplicationContextLoadTest`
 Hexagonal Architecture(Port & Adapter) + Spring Modulith 애그리게이트 모듈. 레이어 방향은 `HexagonalArchitectureTest`, 모듈 경계는 `ModulithArchitectureTest`(`ApplicationModules.of(ApiApplication.class).verify()`)가 빌드에서 강제한다.
@@ -31,7 +31,7 @@ broker          증권사 연동(메리츠·토스·Mock 등)   domain/port/appl
 trading         주문·사이클 실행·전략 설정               domain/port/schedule/event
 stats           통계·백테스트·포트폴리오 조회            domain/port
 notify          매매 알림 리스너·게이트웨이              (없음) — ID trading-notify
-marketcalendar  미국 시장 휴장일                         domain/port
+calendar        미국 시장 휴장일·세션·거래일 계산        domain/port/api
 privacy         FIDA 기준 매매표 SSOT                    domain/port/api/event
 account         계좌 자격증명·브로커 연결                domain/api/port/event
 web             전역 web 앱셸(클래스 없음)               (없음) — ID trading-web

@@ -1,0 +1,13 @@
+## com.kista.tradingcore.calendar
+
+com.kista.tradingcore.calendar/ ← Spring Modulith 모듈(CLOSED, ID `calendar`, 구 marketcalendar) — 미국 시장 휴장일 캘린더·세션·거래일 계산. "domain"·"port"·"api"(타입 단위 `SessionTradeDates`) 3개 NamedInterface, 나머지 service·adapter internal
+  domain/model/       ← MarketSessionTimes(실제 개장·마감 Instant + KST 거래일 전환 규칙 `nextTradeDate`)/MarketCalendarTradingDay(Alpaca 원본 뉴욕 현지 일자·시각)/`DstInfo`·`UsTradeDates`·`KstTradeDates`·`MarketSession`(R2에서 trading·shared로부터 흡수)
+  application/service/ ← `SessionTradeDates`(public, `@NamedInterface("api")` — trading·root market·stats가 쓰는 다음 거래일 계산이라 모듈 밖에 공개)
+  application/port/output/ ← MarketCalendarPort/MarketCalendarRefreshPort/MarketHolidayStorePort
+  (web 어댑터 없음 — root `MarketHolidayService`가 `MarketCalendarPort`·`MarketSessionTimes.nextTradeDate`를 직접 호출해 `/api/market/{holidays,session}`을 조립한다. `tradeDateKst`는 그 날짜 실제 마감 30분 전 경계, 휴장일은 04:30 폴백 — `SessionTradeDates`와 같은 규칙, 캘린더 미적재면 `findSession` 예외로 실패)
+  adapter/in/schedule/ ← MarketCalendarRefreshScheduler
+    - 초기 적재(`ApplicationReadyEvent`, 향후 3년 + 휴장일 보유 기존 연도 중 휴장일 또는 연 전체 세션 행이 빠진 연도 — 연도별 실패는 모아서 보고)와 월간(매월 1일 01:00 KST)·연간(1월 1일 00:00 KST) 갱신 크론은 `@ConditionalOnWorkerRole`로 게이팅된다. kista-worker는 항상 켜져 기동마다 초기 적재 판정이 실행된다 — 캘린더 이상 시 `kista-worker` 재기동으로 즉시 재적재
+  adapter/out/alpaca/  ← AlpacaCalendarAdapter/AlpacaConfig/AlpacaProperties — benchmark판과 빈 이름 충돌 방지를 위해 calendar판만 `marketAlpacaConfig`/`marketAlpacaRestClient`로 개명
+  adapter/out/persistence/ ← UsMarketHolidayEntity·UsMarketSessionEntity + JpaRepository + MarketCalendarPersistenceAdapter
+    - `trading_ref.us_market_sessions`(V20): 수집 범위의 **모든 날짜** 행(거래일은 `open_at`·`close_at` timestamptz, 휴장·주말은 둘 다 null) — 행 없음=미적재와 휴장을 구분한다. Alpaca `open`/`close`(뉴욕 현지)를 어댑터가 `TimeZones.NY`로 Instant 변환하고, 원본 전체를 검증한 뒤에만 휴장일·세션을 같은 트랜잭션에서 교체한다(`replaceSessionsByYear/Month`)
+    - `MarketCalendarPort.findSession(KST 거래일)`: 거래일이면 실제 세션, 휴장이면 empty, **미적재·검증 실패는 `IllegalStateException`**(마감 시각을 추정하지 않는다 — 마감 예약·접수는 fail-closed). `isMarketOpen`은 기존대로 휴장일 테이블 기준

@@ -4,7 +4,7 @@ import static com.kista.shared.support.FixedClockTestConfig.FIXED;
 import com.kista.tradingcore.broker.domain.model.BrokerCredentialException;
 import com.kista.tradingcore.trading.domain.model.OrderStatus;
 import com.kista.tradingcore.account.domain.model.Account;
-import com.kista.tradingcore.trading.domain.model.DstInfo;
+import com.kista.tradingcore.calendar.domain.model.DstInfo;
 import com.kista.tradingcore.trading.domain.model.CancelResult;
 import com.kista.tradingcore.trading.domain.model.Order;
 import com.kista.shared.kernel.OrderType;

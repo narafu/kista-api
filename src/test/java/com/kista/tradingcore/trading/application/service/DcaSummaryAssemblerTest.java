@@ -5,15 +5,15 @@ import com.kista.shared.kernel.DcaFrequency;
 import com.kista.shared.kernel.Currency;
 import com.kista.shared.kernel.OrderDirection;
 import com.kista.shared.kernel.OrderType;
-import com.kista.tradingcore.marketcalendar.application.port.output.MarketCalendarPort;
-import com.kista.tradingcore.marketcalendar.domain.model.MarketSessionTimes;
+import com.kista.tradingcore.calendar.application.port.output.MarketCalendarPort;
+import com.kista.tradingcore.calendar.domain.model.MarketSessionTimes;
 import com.kista.shared.kernel.DcaShortfallPolicy;
 import com.kista.shared.kernel.DcaSizingType;
 import com.kista.tradingcore.matching.domain.model.DcaRule;
 import com.kista.tradingcore.matching.domain.model.DcaSizing;
 import com.kista.tradingcore.trading.domain.model.DcaExecution;
 import com.kista.tradingcore.trading.domain.model.DcaSummary;
-import com.kista.tradingcore.trading.domain.model.DstInfo;
+import com.kista.tradingcore.calendar.domain.model.DstInfo;
 import org.junit.jupiter.api.Test;
 
 import java.math.BigDecimal;

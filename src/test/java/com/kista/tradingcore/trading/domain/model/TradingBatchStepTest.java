@@ -1,7 +1,7 @@
 package com.kista.tradingcore.trading.domain.model;
 
 import com.kista.shared.platform.time.TimeZones;
-import com.kista.tradingcore.marketcalendar.domain.model.MarketSessionTimes;
+import com.kista.tradingcore.calendar.domain.model.MarketSessionTimes;
 import com.kista.tradingcore.trading.domain.model.TradingBatchStep.Decision;
 import com.kista.tradingcore.trading.domain.model.TradingBatchStep.Kind;
 import com.kista.tradingcore.trading.domain.model.TradingBatchStep.Trigger;

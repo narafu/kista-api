@@ -2,7 +2,7 @@ package com.kista.api;
 
 import com.kista.api.market.adapter.in.schedule.FearGreedScheduler;
 import com.kista.tradingcore.account.adapter.in.schedule.ApiKeyExpiryScheduler;
-import com.kista.tradingcore.marketcalendar.adapter.in.schedule.MarketCalendarRefreshScheduler;
+import com.kista.tradingcore.calendar.adapter.in.schedule.MarketCalendarRefreshScheduler;
 import com.kista.tradingcore.trading.adapter.in.schedule.TradingBatchResumer;
 import com.kista.api.benchmark.adapter.in.schedule.KbLandHousingBenchmarkScheduler;
 import com.kista.api.benchmark.adapter.in.schedule.KbLandPriceIndexScheduler;

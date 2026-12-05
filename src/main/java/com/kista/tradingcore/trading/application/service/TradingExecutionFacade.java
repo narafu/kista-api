@@ -3,7 +3,7 @@ package com.kista.tradingcore.trading.application.service;
 import com.kista.tradingcore.trading.domain.model.CancelResult;
 import com.kista.tradingcore.trading.domain.model.NextOrdersPreview;
 import com.kista.tradingcore.trading.domain.model.BatchContext;
-import com.kista.tradingcore.trading.domain.model.DstInfo;
+import com.kista.tradingcore.calendar.domain.model.DstInfo;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 

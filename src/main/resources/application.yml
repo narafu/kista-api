@@ -109,7 +109,7 @@ internal:
   api:
     token: ${INTERNAL_API_TOKEN:}
 
-alpaca: # marketcalendar(휴장일)·stats(백테스트 과거 일봉)·broker(공용 시세)·benchmark 공용
+alpaca: # calendar(휴장일)·stats(백테스트 과거 일봉)·broker(공용 시세)·benchmark 공용
   base-url: https://paper-api.alpaca.markets
   api-key: ${ALPACA_API_KEY:}
   api-secret: ${ALPACA_API_SECRET:}

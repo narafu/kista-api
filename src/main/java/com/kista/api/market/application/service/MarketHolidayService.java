@@ -7,8 +7,8 @@ import com.kista.tradingcore.broker.domain.model.BrokerCandle;
 import com.kista.tradingcore.broker.domain.model.BrokerCredentialException;
 import com.kista.tradingcore.broker.domain.model.DailyCandleQuery;
 import com.kista.tradingcore.broker.domain.model.DailyCandleQuery.Adjustment;
-import com.kista.tradingcore.marketcalendar.application.port.output.MarketCalendarPort;
-import com.kista.tradingcore.marketcalendar.domain.model.MarketSessionTimes;
+import com.kista.tradingcore.calendar.application.port.output.MarketCalendarPort;
+import com.kista.tradingcore.calendar.domain.model.MarketSessionTimes;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -31,7 +31,7 @@ public class MarketHolidayService {
     private static final int MAX_LATEST_COUNT = 600; // 일봉 개수 상한 — 캐시 키·Alpaca 호출 폭주 방지
     private static final String UNAVAILABLE_DETAIL = "증권사 API 조회에 실패했습니다. 잠시 후 다시 시도해주세요."; // 503 사용자 노출 고정 문구
 
-    private final MarketCalendarPort marketCalendarPort; // 휴장일·세션 조회 (marketcalendar)
+    private final MarketCalendarPort marketCalendarPort; // 휴장일·세션 조회 (calendar)
     private final MarketDataClient marketData;           // 공용 시세 일봉 조회 (broker)
     private final Clock clock;                           // 현재 시각 기준 — 테스트에서 Clock.fixed 주입
 

@@ -11,7 +11,7 @@ import com.kista.tradingcore.broker.domain.model.OrderResult;
 import com.kista.shared.kernel.OrderType;
 import com.kista.shared.kernel.StrategyTicker;
 import com.kista.shared.platform.time.TimeZones;
-import com.kista.shared.platform.time.UsTradeDates;
+import com.kista.tradingcore.calendar.domain.model.UsTradeDates;
 import com.kista.tradingcore.broker.domain.model.toss.TossApiException;
 import lombok.RequiredArgsConstructor;
 import org.springframework.core.ParameterizedTypeReference;
