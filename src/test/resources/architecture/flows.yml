@@ -403,8 +403,8 @@ flows:
         lane: ui
         to: [user, web]
         title: 승인 대기 화면
-        desc: JWT를 발급받은 뒤 상태가 PENDING이면 /pending으로 보낸다. 화면은 /api/auth/status-stream SSE로 상태 변경을 기다린다(폴링 없음).
-        code: [StatusStreamController#statusStream, SseEmitterRegistry#connect]
+        desc: JWT를 발급받은 뒤 상태가 PENDING이면 /pending으로 보낸다. 화면은 /api/auth/me를 30초마다와 화면 복귀 시 조회해 상태 변경을 감지한다.
+        code: [AuthController#me]
         cond: PENDING일 때
 
       - id: approve
@@ -421,19 +421,18 @@ flows:
 
       - id: approve-notify
         lane: web
-        to: [telegram, ui]
+        to: [telegram]
         title: 승인 알림·화면 전환
-        desc: 사용자에게 텔레그램·앱 푸시로 승인을 알리고, 열려 있는 대기 화면에는 SSE로 ACTIVE를 보내 대시보드로 이동시킨다.
-        code: [CompositeUserNotificationAdapter#onUserApproved, SseEmitterRegistry#onUserApproved]
-        fail: 대기 화면이 닫혀 있으면 SSE는 버린다(다음 로그인 때 상태로 이동).
+        desc: 사용자에게 텔레그램·앱 푸시로 승인을 알린다. 열려 있는 대기 화면은 다음 /api/auth/me 조회에서 ACTIVE를 보고 대시보드로 이동한다.
+        code: [CompositeUserNotificationAdapter#onUserApproved]
 
       - id: reject
         lane: web
-        to: [db, redis, telegram, ui]
+        to: [db, redis, telegram]
         title: 관리자 반려
         desc: >-
           사유와 함께 반려하면 REJECTED로 바꾸고 24시간 재신청 쿨다운을 시작한다. 상태 변경 시각을 Redis에 기록해 옛 액세스 토큰을 401(TOKEN_STALE_ROLE)로 거절한다. 세션은 유지되어 리프레시로 REJECTED 토큰을 받아 /rejected 화면으로 간다.
-          사용자에게 사유를 알리고, SSE로 /rejected 화면으로 보낸다. 관리자 화면·텔레그램 버튼 모두 감사 로그(USER_REJECT)를 남긴다.
+          사용자에게 사유를 알린다. 대기 화면은 다음 /api/auth/me 조회에서 REJECTED를 보고 /rejected 화면으로 간다. 관리자 화면·텔레그램 버튼 모두 감사 로그(USER_REJECT)를 남긴다.
         code: [AdminService#rejectUser, AdminService#rejectUserByTelegram, UserService#reject, BlacklistPort#markClaimsChanged, CompositeUserNotificationAdapter#onUserRejected]
         cond: 반려할 때
         state: "users → REJECTED"

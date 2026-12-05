@@ -48,7 +48,7 @@ class SseAsyncExceptionHandlingTest {
                 .setControllerAdvice(new ProblemDetailExceptionHandler(List.of(), reporterProvider(reporter)))
                 .build();
 
-        // SseEmitterRegistry.connect() 재현 — emitter.send() 호출 없이 반환하므로 응답이 아직 커밋되지 않는다.
+        // 최초 send() 없이 반환한 emitter 재현 — 응답이 아직 커밋되지 않는다.
         MvcResult result = mockMvc.perform(get("/test/sse-uncommitted"))
                 .andExpect(request().asyncStarted())
                 .andReturn();
@@ -116,7 +116,7 @@ class SseAsyncExceptionHandlingTest {
         @GetMapping(value = "/test/sse-uncommitted", produces = MediaType.TEXT_EVENT_STREAM_VALUE)
         SseEmitter streamUncommitted() {
             uncommittedEmitter = new SseEmitter();
-            // SseEmitterRegistry.connect()와 동일하게 최초 send() 없이 반환 — 응답이 커밋되지 않은 상태를 재현한다.
+            // 최초 send() 없이 반환 — 응답이 커밋되지 않은 상태를 재현한다.
             return uncommittedEmitter;
         }
     }

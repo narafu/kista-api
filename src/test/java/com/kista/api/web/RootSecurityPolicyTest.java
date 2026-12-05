@@ -72,9 +72,6 @@ class RootSecurityPolicyTest {
         @PostMapping("/api/auth/refresh")
         String refresh() { return "refresh"; }
 
-        @GetMapping("/api/auth/status-stream")
-        String statusStream() { return "status"; }
-
         @PostMapping({"/api/auth/dev-token", "/api/auth/dev-approve/{userId}"})
         String dev() { return "dev"; }
 
@@ -126,7 +123,6 @@ class RootSecurityPolicyTest {
         }
         // 목록에 없는 /api/auth 경로는 새로 생겨도 기본이 인증 필요다
         mockMvc.perform(get("/api/auth/probe")).andExpect(status().isUnauthorized());
-        mockMvc.perform(get("/api/auth/status-stream")).andExpect(status().isUnauthorized());
         mockMvc.perform(delete("/api/auth/me")).andExpect(status().isUnauthorized());
         mockMvc.perform(get("/api/auth/refresh")).andExpect(status().isUnauthorized()); // 메서드 불일치
     }
