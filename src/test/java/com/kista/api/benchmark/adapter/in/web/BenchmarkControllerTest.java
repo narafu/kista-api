@@ -1,5 +1,11 @@
 package com.kista.api.benchmark.adapter.in.web;
 
+import com.kista.shared.support.FixedClockTestConfig;
+import com.kista.shared.platform.time.DateRangePreset;
+import org.springframework.context.annotation.Import;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.isNull;
 import com.kista.shared.kernel.Currency;
 import com.kista.api.benchmark.domain.model.*;
 import com.kista.api.benchmark.application.service.BenchmarkService;
@@ -26,6 +32,7 @@ import static org.springframework.security.test.web.servlet.request.SecurityMock
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
+@Import(FixedClockTestConfig.class)
 @WebMvcTest(BenchmarkController.class)
 @Execution(ExecutionMode.SAME_THREAD)
 class BenchmarkControllerTest {
@@ -378,5 +385,107 @@ class BenchmarkControllerTest {
                                 new BigDecimal("0.1000000000"))),
                 currentExchangeRate,
                 null);
+    }
+
+    @Test
+    void housingBenchmark_range는_고정_Clock_기준_from과_to_null을_서비스로_넘긴다() throws Exception {
+        when(userStats.getHousingBenchmarkComparison(any(), any(), any(), any(), any(), any(), any()))
+                .thenReturn(comparison(null));
+        mockMvc.perform(get("/api/stats/housing-benchmark").param("range", "LAST_7_DAYS")
+                        .with(authentication(auth())))
+                .andExpect(status().isOk());
+        verify(userStats).getHousingBenchmarkComparison(any(), any(), any(), any(), any(), eq(DateRangePreset.LAST_7_DAYS.startDate(LocalDate.now(FixedClockTestConfig.FIXED))), isNull());
+    }
+
+    @Test
+    void housingBenchmark_range와_from을_함께_주면_400() throws Exception {
+        mockMvc.perform(get("/api/stats/housing-benchmark").param("range", "LAST_7_DAYS").param("from", "2026-01-01")
+                        .with(authentication(auth())))
+                .andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void housingBenchmark_from_to는_그대로_서비스로_넘긴다() throws Exception {
+        when(userStats.getHousingBenchmarkComparison(any(), any(), any(), any(), any(), any(), any()))
+                .thenReturn(comparison(null));
+        mockMvc.perform(get("/api/stats/housing-benchmark").param("from", "2026-01-01").param("to", "2026-01-31")
+                        .with(authentication(auth())))
+                .andExpect(status().isOk());
+        verify(userStats).getHousingBenchmarkComparison(any(), any(), any(), any(), any(), eq(LocalDate.of(2026, 1, 1)), eq(LocalDate.of(2026, 1, 31)));
+    }
+
+    @Test
+    void housingSeries_range는_고정_Clock_기준_from과_to_null을_서비스로_넘긴다() throws Exception {
+        when(userStats.getHousingBenchmarkSeries(any(), any(), any())).thenReturn(List.of());
+        mockMvc.perform(get("/api/stats/housing-benchmark/series").param("range", "LAST_7_DAYS")
+                        .with(authentication(auth())))
+                .andExpect(status().isOk());
+        verify(userStats).getHousingBenchmarkSeries(eq(DateRangePreset.LAST_7_DAYS.startDate(LocalDate.now(FixedClockTestConfig.FIXED))), isNull(), isNull());
+    }
+
+    @Test
+    void housingSeries_range와_from을_함께_주면_400() throws Exception {
+        mockMvc.perform(get("/api/stats/housing-benchmark/series").param("range", "LAST_7_DAYS").param("from", "2026-01-01")
+                        .with(authentication(auth())))
+                .andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void housingSeries_from_to는_그대로_서비스로_넘긴다() throws Exception {
+        when(userStats.getHousingBenchmarkSeries(any(), any(), any())).thenReturn(List.of());
+        mockMvc.perform(get("/api/stats/housing-benchmark/series").param("from", "2026-01-01").param("to", "2026-01-31")
+                        .with(authentication(auth())))
+                .andExpect(status().isOk());
+        verify(userStats).getHousingBenchmarkSeries(eq(LocalDate.of(2026, 1, 1)), eq(LocalDate.of(2026, 1, 31)), isNull());
+    }
+
+    @Test
+    void housingIndexSeries_range는_고정_Clock_기준_from과_to_null을_서비스로_넘긴다() throws Exception {
+        when(userStats.getHousingPriceIndexSeries(any(), any(), any())).thenReturn(List.of());
+        mockMvc.perform(get("/api/stats/housing-benchmark/index-series").param("range", "LAST_7_DAYS")
+                        .with(authentication(auth())))
+                .andExpect(status().isOk());
+        verify(userStats).getHousingPriceIndexSeries(eq(DateRangePreset.LAST_7_DAYS.startDate(LocalDate.now(FixedClockTestConfig.FIXED))), isNull(), isNull());
+    }
+
+    @Test
+    void housingIndexSeries_range와_from을_함께_주면_400() throws Exception {
+        mockMvc.perform(get("/api/stats/housing-benchmark/index-series").param("range", "LAST_7_DAYS").param("from", "2026-01-01")
+                        .with(authentication(auth())))
+                .andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void housingIndexSeries_from_to는_그대로_서비스로_넘긴다() throws Exception {
+        when(userStats.getHousingPriceIndexSeries(any(), any(), any())).thenReturn(List.of());
+        mockMvc.perform(get("/api/stats/housing-benchmark/index-series").param("from", "2026-01-01").param("to", "2026-01-31")
+                        .with(authentication(auth())))
+                .andExpect(status().isOk());
+        verify(userStats).getHousingPriceIndexSeries(eq(LocalDate.of(2026, 1, 1)), eq(LocalDate.of(2026, 1, 31)), isNull());
+    }
+
+    @Test
+    void etfSeries_range는_고정_Clock_기준_from과_to_null을_서비스로_넘긴다() throws Exception {
+        when(userStats.getEtfPriceSeries(any(), any(), any())).thenReturn(List.of());
+        mockMvc.perform(get("/api/stats/housing-benchmark/etf-series").param("symbol", "SPY").param("range", "LAST_7_DAYS")
+                        .with(authentication(auth())))
+                .andExpect(status().isOk());
+        verify(userStats).getEtfPriceSeries(eq(DateRangePreset.LAST_7_DAYS.startDate(LocalDate.now(FixedClockTestConfig.FIXED))), isNull(), eq(EtfBenchmarkSymbol.SPY));
+    }
+
+    @Test
+    void etfSeries_range와_from을_함께_주면_400() throws Exception {
+        mockMvc.perform(get("/api/stats/housing-benchmark/etf-series").param("symbol", "SPY").param("range", "LAST_7_DAYS").param("from", "2026-01-01")
+                        .with(authentication(auth())))
+                .andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void etfSeries_from_to는_그대로_서비스로_넘긴다() throws Exception {
+        when(userStats.getEtfPriceSeries(any(), any(), any())).thenReturn(List.of());
+        mockMvc.perform(get("/api/stats/housing-benchmark/etf-series").param("symbol", "SPY").param("from", "2026-01-01").param("to", "2026-01-31")
+                        .with(authentication(auth())))
+                .andExpect(status().isOk());
+        verify(userStats).getEtfPriceSeries(eq(LocalDate.of(2026, 1, 1)), eq(LocalDate.of(2026, 1, 31)), eq(EtfBenchmarkSymbol.SPY));
     }
 }

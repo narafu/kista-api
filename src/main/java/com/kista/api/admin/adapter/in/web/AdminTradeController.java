@@ -4,6 +4,9 @@ import com.kista.api.admin.adapter.in.web.dto.AdminManualTradeCorrectionRequest;
 import com.kista.api.admin.adapter.in.web.dto.AdminTradeCorrectionResponse;
 import com.kista.api.admin.adapter.in.web.dto.AdminTradeResponse;
 import com.kista.api.admin.domain.model.AccountSummaryResponse;
+import com.kista.shared.platform.web.DateRangeQuery;
+import org.springdoc.core.annotations.ParameterObject;
+import java.time.Clock;
 import com.kista.shared.platform.page.CursorPage;
 import com.kista.shared.platform.page.PageQuery;
 import com.kista.api.admin.domain.model.OrderResponse;
@@ -17,7 +20,6 @@ import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
-import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -42,22 +44,23 @@ import java.util.stream.Collectors;
 @RequiredArgsConstructor
 public class AdminTradeController {
 
-    private final AdminQueryService adminQueryService;  // 거래·계좌 조회 (최근 30일 전체, accountId → userId 매핑)
+    private final AdminQueryService adminQueryService;  // 거래·계좌 조회 (기간 생략 시 전체, accountId → userId 매핑)
     private final AdminService adminUser;   // userId → nickname 매핑용
     private final AdminTradeCorrectionService adminTradeCorrection; // 관리자 수동 체결 보정
+    private final Clock clock; // 기간 프리셋 환산용 KST 오늘
 
     // 전체 거래 내역 목록 — 일괄 조회로 N+1 방지
-    @Operation(summary = "전체 거래 내역 조회", description = "[페이지형] 전체 거래 내역. 정렬: 거래일 내림차순, id 내림차순. 필터 from·to(거래일, 둘 다 포함, 둘 다 생략하면 전체)·userId·accountId·strategyId는 전부 선택이고 서버 기본값이 없다. cursor는 이전 응답의 nextCursor(불투명 값)를 그대로 넘긴다.")
+    @Operation(summary = "전체 거래 내역 조회", description = "[페이지형] 전체 거래 내역. 정렬: 거래일 내림차순, id 내림차순. 필터 from·to(거래일, 둘 다 포함, 둘 다 생략하면 전체)·userId·accountId·strategyId는 전부 선택이고 서버 기본값이 없다. 기간: range(메타 dateRangePresets) 또는 from·to, 함께 쓰면 400. cursor는 이전 응답의 nextCursor(불투명 값)를 그대로 넘긴다.")
     @GetMapping("/trades")
     public CursorPage<AdminTradeResponse> listTrades(
-            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
-            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to,
+            @ParameterObject DateRangeQuery period,
             @RequestParam(required = false) UUID userId,
             @RequestParam(required = false) UUID accountId,
             @RequestParam(required = false) UUID strategyId,
             @RequestParam(required = false) String cursor,
             @RequestParam(required = false) Integer size) {
-        CursorPage<OrderResponse> page = adminQueryService.listTrades(userId, accountId, strategyId, from, to, PageQuery.of(cursor, size));
+        var bounds = period.resolve(LocalDate.now(clock));
+        CursorPage<OrderResponse> page = adminQueryService.listTrades(userId, accountId, strategyId, bounds.from(), bounds.to(), PageQuery.of(cursor, size));
         // 계좌·사용자·전략 부가 정보는 페이지 행에만 일괄 조립
         return new CursorPage<>(toResponses(page.items()), page.nextCursor(), page.hasMore());
     }

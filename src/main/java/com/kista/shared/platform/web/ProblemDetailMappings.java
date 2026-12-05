@@ -30,6 +30,7 @@ public final class ProblemDetailMappings {
 
     public static final String CODE_PROPERTY = "code"; // ProblemDetail 확장 프로퍼티 키 — kista-ui 계약
     public static final String FIELD_ERRORS_PROPERTY = "fieldErrors"; // 필드별 거절 확장 프로퍼티 키 — kista-ui 계약
+    static final String TYPE_MISMATCH_DETAIL = "요청 값의 형식이 올바르지 않습니다."; // 바인딩 타입 변환 실패 필드 문장
     public static final String FIELD_ERRORS_SUMMARY = "입력값을 확인해 주세요."; // fieldErrors가 있는 응답의 detail(토스트) — 필드 문장은 fieldErrors에만
 
     // 필드 하나의 거절 — field는 요청 바디 경로 Spring 표기(orders[0].price), 특정 필드가 아닌 거절은 null
@@ -43,7 +44,7 @@ public final class ProblemDetailMappings {
             IllegalArgumentException.class,                new Mapping(HttpStatus.BAD_REQUEST, "Invalid Request"),
             // 아래 프레임워크 예외는 원본 메시지가 영어 내부 정보(타입명·파서 오류)라 고정 한국어 detail로 교체 — 원문은 debug 로그
             MissingServletRequestParameterException.class, new Mapping(HttpStatus.BAD_REQUEST, "Bad Request", null, "필수 요청 값이 누락되었습니다."),
-            MethodArgumentTypeMismatchException.class,     new Mapping(HttpStatus.BAD_REQUEST, "Bad Request", null, "요청 값의 형식이 올바르지 않습니다."),
+            MethodArgumentTypeMismatchException.class,     new Mapping(HttpStatus.BAD_REQUEST, "Bad Request", null, TYPE_MISMATCH_DETAIL),
             DateTimeParseException.class,                  new Mapping(HttpStatus.BAD_REQUEST, "Invalid Date Format", null, "날짜 형식이 올바르지 않습니다."),
             // 요청 바디 파싱 실패(잘못된 JSON, enum에 없는 값 등) — 매핑 누락 시 catch-all이 500으로 처리해 클라이언트 오류가 서버 오류로 잘못 보고됨
             HttpMessageNotReadableException.class,         new Mapping(HttpStatus.BAD_REQUEST, "Malformed Request", null, "요청 형식이 올바르지 않습니다."),
@@ -110,7 +111,10 @@ public final class ProblemDetailMappings {
     // Bean Validation 위반 → 필드 거절 목록 — 필드 오류는 경로 그대로, 클래스 수준 오류는 field null
     public static List<FieldRejection> fieldErrors(MethodArgumentNotValidException ex) {
         return ex.getBindingResult().getAllErrors().stream()
-                .map(e -> new FieldRejection(e instanceof FieldError f ? f.getField() : null, e.getDefaultMessage()))
+                .map(e -> e instanceof FieldError f
+                        // 타입 변환 실패(@ParameterObject 쿼리 바인딩 등)는 기본 메시지에 클래스명이 실려 고정 문구로 바꾼다
+                        ? new FieldRejection(f.getField(), f.isBindingFailure() ? TYPE_MISMATCH_DETAIL : f.getDefaultMessage())
+                        : new FieldRejection(null, e.getDefaultMessage()))
                 .toList();
     }
 }

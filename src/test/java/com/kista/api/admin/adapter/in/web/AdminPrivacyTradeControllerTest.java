@@ -8,6 +8,7 @@ import com.kista.shared.platform.security.JwtAuthFilter;
 import com.kista.shared.platform.security.SecurityConfig;
 import com.kista.api.admin.domain.model.PrivacyTradeBaseResponse;
 import com.kista.shared.platform.time.DateRangePreset;
+import com.kista.shared.support.FixedClockTestConfig;
 import com.kista.shared.platform.page.CursorPage;
 import com.kista.shared.platform.page.PageQuery;
 import com.kista.tradingcore.privacy.domain.model.PrivacyTradeConflictException;
@@ -47,7 +48,7 @@ import com.kista.api.admin.application.port.output.AppErrorLogPort;
 import com.kista.api.web.RootSecurityPolicy;
 
 @WebMvcTest(AdminPrivacyTradeController.class)
-@Import({SecurityConfig.class, RootSecurityPolicy.class, JwtAuthFilter.class, InternalTokenAuthFilter.class})
+@Import({SecurityConfig.class, RootSecurityPolicy.class, JwtAuthFilter.class, InternalTokenAuthFilter.class, FixedClockTestConfig.class})
 @Execution(ExecutionMode.SAME_THREAD)
 class AdminPrivacyTradeControllerTest {
 
@@ -84,7 +85,7 @@ class AdminPrivacyTradeControllerTest {
     @Test
     void listBases_admin_returns200_andCursorPageEnvelope() throws Exception {
         var view = listView(true, false);
-        when(adminQueryService.listPrivacyBases(any(), any(), any(), eq(false), any()))
+        when(adminQueryService.listPrivacyBases(any(), any(), eq(false), any()))
                 .thenReturn(new CursorPage<>(List.of(view), "next-token", true));
 
         mockMvc.perform(get("/api/admin/privacy-trade-bases")
@@ -103,36 +104,53 @@ class AdminPrivacyTradeControllerTest {
 
     @Test
     void listBases_params_arePassedToService() throws Exception {
-        when(adminQueryService.listPrivacyBases(any(), any(), any(), anyBoolean(), any()))
+        when(adminQueryService.listPrivacyBases(any(), any(), anyBoolean(), any()))
                 .thenReturn(new CursorPage<>(List.of(), null, false));
 
         mockMvc.perform(get("/api/admin/privacy-trade-bases?range=LAST_90_DAYS&cursor=abc&size=20")
                         .with(authentication(adminToken(ADMIN_UUID))))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.nextCursor").doesNotExist());
-        verify(adminQueryService).listPrivacyBases(eq(DateRangePreset.LAST_90_DAYS), isNull(), isNull(), eq(false), eq(PageQuery.of("abc", 20)));
+        verify(adminQueryService).listPrivacyBases(eq(DateRangePreset.LAST_90_DAYS.startDate(LocalDate.now(FixedClockTestConfig.FIXED))), isNull(), eq(false), eq(PageQuery.of("abc", 20)));
 
         mockMvc.perform(get("/api/admin/privacy-trade-bases?from=2026-01-01&to=2026-03-31&sinceYearlyReset=true")
                         .with(authentication(adminToken(ADMIN_UUID))))
                 .andExpect(status().isOk());
-        verify(adminQueryService).listPrivacyBases(isNull(), eq(LocalDate.of(2026, 1, 1)), eq(LocalDate.of(2026, 3, 31)), eq(true), eq(PageQuery.of(null, null)));
+        verify(adminQueryService).listPrivacyBases(eq(LocalDate.of(2026, 1, 1)), eq(LocalDate.of(2026, 3, 31)), eq(true), eq(PageQuery.of(null, null)));
     }
 
     @Test
     void listBases_invalidRange_returns400() throws Exception {
         mockMvc.perform(get("/api/admin/privacy-trade-bases?range=30")
                         .with(authentication(adminToken(ADMIN_UUID))))
-                .andExpect(status().isBadRequest());
+                .andExpect(status().isBadRequest())
+                // 바인딩 실패 문장에 내부 클래스명이 새지 않는다
+                .andExpect(jsonPath("$.fieldErrors[0].field").value("range"))
+                .andExpect(jsonPath("$.fieldErrors[0].detail").value("요청 값의 형식이 올바르지 않습니다."));
     }
 
     @Test
     void listBases_mutuallyExclusiveFilters_returns400() throws Exception {
-        when(adminQueryService.listPrivacyBases(any(), any(), any(), eq(true), any()))
-                .thenThrow(new IllegalArgumentException("range, from·to, sinceYearlyReset는 동시에 지정할 수 없습니다."));
-
         mockMvc.perform(get("/api/admin/privacy-trade-bases?range=ALL&sinceYearlyReset=true")
                         .with(authentication(adminToken(ADMIN_UUID))))
                 .andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void listBases_range와_from을_함께_주면_400() throws Exception {
+        mockMvc.perform(get("/api/admin/privacy-trade-bases?range=LAST_7_DAYS&from=2026-01-01")
+                        .with(authentication(adminToken(ADMIN_UUID))))
+                .andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void listBases_range_ALL은_from_null로_넘긴다() throws Exception {
+        when(adminQueryService.listPrivacyBases(any(), any(), anyBoolean(), any()))
+                .thenReturn(new CursorPage<>(List.of(), null, false));
+        mockMvc.perform(get("/api/admin/privacy-trade-bases?range=ALL")
+                        .with(authentication(adminToken(ADMIN_UUID))))
+                .andExpect(status().isOk());
+        verify(adminQueryService).listPrivacyBases(isNull(), isNull(), eq(false), any());
     }
 
     @Test

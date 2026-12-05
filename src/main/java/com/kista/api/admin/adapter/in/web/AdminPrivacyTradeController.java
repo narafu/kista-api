@@ -4,8 +4,10 @@ import com.kista.api.admin.domain.model.PrivacyBaseCreateResult;
 import com.kista.api.admin.adapter.in.web.dto.AdminPrivacyBaseResponse;
 import com.kista.api.admin.application.service.AdminPrivacyTradeService;
 import com.kista.api.admin.application.service.AdminQueryService;
+import com.kista.shared.platform.web.DateRangeQuery;
+import org.springdoc.core.annotations.ParameterObject;
+import java.time.Clock;
 import com.kista.shared.contract.privacy.FidaOrderRequest;
-import com.kista.shared.platform.time.DateRangePreset;
 import com.kista.shared.platform.page.CursorPage;
 import com.kista.shared.platform.page.Items;
 import com.kista.shared.platform.page.PageQuery;
@@ -19,7 +21,6 @@ import io.swagger.v3.oas.annotations.responses.ApiResponses;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
-import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.DeleteMapping;
@@ -45,18 +46,22 @@ public class AdminPrivacyTradeController {
 
     private final AdminQueryService adminQueryService;
     private final AdminPrivacyTradeService adminPrivacyTrade;
+    private final Clock clock; // 기간 프리셋 환산용 KST 오늘
 
     // PRIVACY 기준 매매표(master) + 주문 명세(detail) keyset 페이지
-    @Operation(summary = "PRIVACY 기준 매매표 목록 조회", description = "[페이지형] 기준 매매표(master)와 주문 명세(detail). 정렬: 발행일 내림차순, id 내림차순. 기간 필터는 range(프리셋)·from/to(발행일, 둘 다 포함)·sinceYearlyReset(종목별 최근 연초 재설정일 이후) 중 하나만 지정할 수 있고(둘 이상이면 400), 생략하면 전체입니다. cycleBoundary·yearlyReset은 필터와 무관하게 종목 전체 이력 기준입니다. cursor는 이전 응답의 nextCursor(불투명 값)를 그대로 넘깁니다.")
+    @Operation(summary = "PRIVACY 기준 매매표 목록 조회", description = "[페이지형] 기준 매매표(master)와 주문 명세(detail). 정렬: 발행일 내림차순, id 내림차순. 기간: range(메타 dateRangePresets) 또는 from·to(발행일, 둘 다 포함), 함께 쓰면 400. sinceYearlyReset(종목별 최근 연초 재설정일 이후)도 기간과 함께 쓰면 400이고, 모두 생략하면 전체입니다. cycleBoundary·yearlyReset은 필터와 무관하게 종목 전체 이력 기준입니다. cursor는 이전 응답의 nextCursor(불투명 값)를 그대로 넘깁니다.")
     @GetMapping
     public CursorPage<AdminPrivacyBaseResponse> listBases(
-            @RequestParam(required = false) DateRangePreset range,
-            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
-            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to,
+            @ParameterObject DateRangeQuery period,
             @RequestParam(defaultValue = "false") boolean sinceYearlyReset,
             @RequestParam(required = false) String cursor,
             @RequestParam(required = false) Integer size) {
-        return adminQueryService.listPrivacyBases(range, from, to, sinceYearlyReset, PageQuery.of(cursor, size))
+        // range는 resolve 후 from으로 바뀌어 ALL이 사라지므로 sinceYearlyReset 혼용은 여기서 먼저 막는다
+        if (period.range() != null && sinceYearlyReset) {
+            throw new IllegalArgumentException("sinceYearlyReset와 기간(range·from·to)은 함께 지정할 수 없습니다.");
+        }
+        var bounds = period.resolve(LocalDate.now(clock));
+        return adminQueryService.listPrivacyBases(bounds.from(), bounds.to(), sinceYearlyReset, PageQuery.of(cursor, size))
                 .map(AdminPrivacyBaseResponse::from);
     }
 

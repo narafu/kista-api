@@ -4,6 +4,9 @@ import com.kista.api.admin.adapter.in.web.dto.AdminAccountResponse;
 import com.kista.api.admin.adapter.in.web.dto.AdminStrategyResponse;
 import com.kista.api.admin.adapter.in.web.dto.StrategyStatusRequest;
 import com.kista.api.admin.domain.model.AccountSummaryResponse;
+import com.kista.shared.platform.web.DateRangeQuery;
+import org.springdoc.core.annotations.ParameterObject;
+import java.time.Clock;
 import com.kista.shared.kernel.Broker;
 import com.kista.shared.kernel.StrategyType;
 import com.kista.shared.platform.page.CursorPage;
@@ -18,7 +21,6 @@ import com.kista.shared.platform.role.EngineEndpoint;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import lombok.RequiredArgsConstructor;
-import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -47,19 +49,20 @@ public class AdminAccountController {
     private final AdminQueryService adminQueryService;  // 계좌 목록 조회
     private final AdminService adminUser;    // ownerNickname 조회용 사용자 목록
     private final AdminStrategyService adminStrategy; // 관리자 전략 상태 변경
+    private final Clock clock; // 기간 프리셋 환산용 KST 오늘
 
-    @Operation(summary = "계좌 목록 조회", description = "[페이지형] 소유자 닉네임과 전략 목록을 포함한 계좌 목록. 정렬: 생성 시각 내림차순, id 내림차순. 필터 from·to(생성일 KST, 둘 다 포함)·userId·broker·strategyType(해당 종류의 전략 보유 — 상태 무관, 삭제 제외)은 전부 선택이고 서버 기본값이 없다. cursor는 이전 응답의 nextCursor(불투명 값)를 그대로 넘긴다.")
+    @Operation(summary = "계좌 목록 조회", description = "[페이지형] 소유자 닉네임과 전략 목록을 포함한 계좌 목록. 정렬: 생성 시각 내림차순, id 내림차순. 필터 from·to(생성일 KST, 둘 다 포함)·userId·broker·strategyType(해당 종류의 전략 보유 — 상태 무관, 삭제 제외)은 전부 선택이고 서버 기본값이 없다. 기간: range(메타 dateRangePresets) 또는 from·to, 함께 쓰면 400. cursor는 이전 응답의 nextCursor(불투명 값)를 그대로 넘긴다.")
     @GetMapping
     public CursorPage<AdminAccountResponse> listAccounts(
-            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
-            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to,
+            @ParameterObject DateRangeQuery period,
             @RequestParam(required = false) UUID userId,
             @RequestParam(required = false) Broker broker,
             @RequestParam(required = false) StrategyType strategyType,
             @RequestParam(required = false) String cursor,
             @RequestParam(required = false) Integer size) {
+        var bounds = period.resolve(LocalDate.now(clock));
         CursorPage<AccountSummaryResponse> page = adminQueryService.listAccountPage(
-                userId, broker, strategyType, from, to, PageQuery.of(cursor, size));
+                userId, broker, strategyType, bounds.from(), bounds.to(), PageQuery.of(cursor, size));
         return new CursorPage<>(AdminAccountAssembler.toResponses(page.items(), adminUser, adminQueryService),
                 page.nextCursor(), page.hasMore());
     }

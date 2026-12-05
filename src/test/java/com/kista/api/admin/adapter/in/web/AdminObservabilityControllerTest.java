@@ -1,5 +1,9 @@
 package com.kista.api.admin.adapter.in.web;
 
+import com.kista.shared.platform.time.DateRangePreset;
+import static org.mockito.ArgumentMatchers.isNull;
+import static org.mockito.Mockito.verify;
+import static org.mockito.ArgumentMatchers.anyInt;
 import com.kista.shared.platform.page.CursorPage;
 import com.kista.shared.platform.page.PageQuery;
 import com.kista.shared.support.FixedClockTestConfig;
@@ -158,4 +162,90 @@ class AdminObservabilityControllerTest {
                 .andExpect(status().isOk());
     }
 
+    @Test
+    void listAuditLogs_range는_고정_Clock_기준_from과_to_null을_서비스로_넘긴다() throws Exception {
+        when(adminQueryService.listAuditLogs(any(), any(), any()))
+                .thenReturn(new CursorPage<>(List.of(), null, false));
+
+        mockMvc.perform(get("/api/admin/logs/audit").param("range", "LAST_7_DAYS")
+                        .with(authentication(adminToken(ADMIN_UUID))))
+                .andExpect(status().isOk());
+        verify(adminQueryService).listAuditLogs(eq(DateRangePreset.LAST_7_DAYS.startDate(LocalDate.now(FixedClockTestConfig.FIXED))), isNull(), any());
+    }
+
+    @Test
+    void listAuditLogs_range와_from을_함께_주면_400() throws Exception {
+        mockMvc.perform(get("/api/admin/logs/audit").param("range", "LAST_7_DAYS").param("from", "2026-01-01")
+                        .with(authentication(adminToken(ADMIN_UUID))))
+                .andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void listAuditLogs_from_to는_그대로_서비스로_넘긴다() throws Exception {
+        when(adminQueryService.listAuditLogs(any(), any(), any()))
+                .thenReturn(new CursorPage<>(List.of(), null, false));
+
+        mockMvc.perform(get("/api/admin/logs/audit").param("from", "2026-01-01").param("to", "2026-01-31")
+                        .with(authentication(adminToken(ADMIN_UUID))))
+                .andExpect(status().isOk());
+        verify(adminQueryService).listAuditLogs(eq(LocalDate.of(2026, 1, 1)), eq(LocalDate.of(2026, 1, 31)), any());
+    }
+
+    @Test
+    void listErrorLogs_range는_고정_Clock_기준_from과_to_null을_서비스로_넘긴다() throws Exception {
+        when(adminQueryService.listErrorLogs(any(), any(), any()))
+                .thenReturn(new CursorPage<>(List.of(), null, false));
+
+        mockMvc.perform(get("/api/admin/logs/errors").param("range", "LAST_7_DAYS")
+                        .with(authentication(adminToken(ADMIN_UUID))))
+                .andExpect(status().isOk());
+        verify(adminQueryService).listErrorLogs(eq(DateRangePreset.LAST_7_DAYS.startDate(LocalDate.now(FixedClockTestConfig.FIXED))), isNull(), any());
+    }
+
+    @Test
+    void listErrorLogs_range와_from을_함께_주면_400() throws Exception {
+        mockMvc.perform(get("/api/admin/logs/errors").param("range", "LAST_7_DAYS").param("from", "2026-01-01")
+                        .with(authentication(adminToken(ADMIN_UUID))))
+                .andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void listErrorLogs_from_to는_그대로_서비스로_넘긴다() throws Exception {
+        when(adminQueryService.listErrorLogs(any(), any(), any()))
+                .thenReturn(new CursorPage<>(List.of(), null, false));
+
+        mockMvc.perform(get("/api/admin/logs/errors").param("from", "2026-01-01").param("to", "2026-01-31")
+                        .with(authentication(adminToken(ADMIN_UUID))))
+                .andExpect(status().isOk());
+        verify(adminQueryService).listErrorLogs(eq(LocalDate.of(2026, 1, 1)), eq(LocalDate.of(2026, 1, 31)), any());
+    }
+
+    @Test
+    void getAnomalies_range는_고정_Clock_기준_from과_to_null을_서비스로_넘긴다() throws Exception {
+        when(adminQueryService.getAnomalies(anyInt(), any(), any()))
+                .thenReturn(new AdminAnomalies(List.of(), List.of()));
+
+        mockMvc.perform(get("/api/admin/logs/anomalies").param("range", "LAST_7_DAYS")
+                        .with(authentication(adminToken(ADMIN_UUID))))
+                .andExpect(status().isOk());
+        verify(adminQueryService).getAnomalies(eq(7), eq(DateRangePreset.LAST_7_DAYS.startDate(LocalDate.now(FixedClockTestConfig.FIXED))), isNull());
+    }
+
+    @Test
+    void getAnomalies_range와_from을_함께_주면_400() throws Exception {
+        mockMvc.perform(get("/api/admin/logs/anomalies").param("range", "LAST_7_DAYS").param("from", "2026-01-01")
+                        .with(authentication(adminToken(ADMIN_UUID))))
+                .andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void getAnomalies_from_to는_그대로_서비스로_넘긴다() throws Exception {
+        when(adminQueryService.getAnomalies(anyInt(), any(), any()))
+                .thenReturn(new AdminAnomalies(List.of(), List.of()));
+
+        mockMvc.perform(get("/api/admin/logs/anomalies").param("from", "2026-01-01").param("to", "2026-01-31")
+                        .with(authentication(adminToken(ADMIN_UUID))))
+                .andExpect(status().isOk());
+        verify(adminQueryService).getAnomalies(eq(7), eq(LocalDate.of(2026, 1, 1)), eq(LocalDate.of(2026, 1, 31)));
+    }
 }

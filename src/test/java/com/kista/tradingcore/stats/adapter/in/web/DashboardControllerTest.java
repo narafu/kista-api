@@ -1,5 +1,9 @@
 package com.kista.tradingcore.stats.adapter.in.web;
 
+import com.kista.shared.support.FixedClockTestConfig;
+import com.kista.shared.platform.time.DateRangePreset;
+import java.time.LocalDate;
+import org.springframework.context.annotation.Import;
 import com.kista.tradingcore.broker.domain.model.DailyTransaction;
 import com.kista.tradingcore.broker.domain.model.DailyTransactionResult;
 import com.kista.shared.kernel.Currency;
@@ -32,6 +36,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+@Import(FixedClockTestConfig.class)
 @WebMvcTest(DashboardController.class)
 @Execution(ExecutionMode.SAME_THREAD)
 class DashboardControllerTest {
@@ -129,5 +134,32 @@ class DashboardControllerTest {
                         .param("from", "2024-01-01").param("to", "2024-12-31")
                         .with(authentication(userToken(DEV_USER_UUID))))
                 .andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void cycleHistory_range는_고정_Clock_기준_from과_to_null을_서비스로_넘긴다() throws Exception {
+        when(accountStatistics.getByAccount(any(), any(), any(), any(), any(PageQuery.class)))
+                .thenReturn(new CursorPage<>(List.of(), null, false));
+        mockMvc.perform(get("/api/accounts/" + ACCOUNT_ID + "/cycle-history").param("range", "LAST_7_DAYS")
+                        .with(authentication(userToken(DEV_USER_UUID))))
+                .andExpect(status().isOk());
+        verify(accountStatistics).getByAccount(eq(ACCOUNT_ID), any(), eq(DateRangePreset.LAST_7_DAYS.startDate(LocalDate.now(FixedClockTestConfig.FIXED))), isNull(), any(PageQuery.class));
+    }
+
+    @Test
+    void cycleHistory_range와_from을_함께_주면_400() throws Exception {
+        mockMvc.perform(get("/api/accounts/" + ACCOUNT_ID + "/cycle-history").param("range", "LAST_7_DAYS").param("from", "2026-01-01")
+                        .with(authentication(userToken(DEV_USER_UUID))))
+                .andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void cycleHistory_from_to는_그대로_서비스로_넘긴다() throws Exception {
+        when(accountStatistics.getByAccount(any(), any(), any(), any(), any(PageQuery.class)))
+                .thenReturn(new CursorPage<>(List.of(), null, false));
+        mockMvc.perform(get("/api/accounts/" + ACCOUNT_ID + "/cycle-history").param("from", "2026-01-01").param("to", "2026-01-31")
+                        .with(authentication(userToken(DEV_USER_UUID))))
+                .andExpect(status().isOk());
+        verify(accountStatistics).getByAccount(eq(ACCOUNT_ID), any(), eq(LocalDate.of(2026, 1, 1)), eq(LocalDate.of(2026, 1, 31)), any(PageQuery.class));
     }
 }

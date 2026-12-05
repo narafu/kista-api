@@ -1,6 +1,8 @@
 package com.kista.tradingcore.trading.adapter.in.web;
 
 import com.kista.tradingcore.trading.adapter.in.web.dto.*;
+import com.kista.shared.platform.web.DateRangeQuery;
+import org.springdoc.core.annotations.ParameterObject;
 import com.kista.tradingcore.trading.application.service.DcaConfigService;
 import com.kista.tradingcore.trading.application.service.DcaExecutionQueryService;
 import com.kista.tradingcore.trading.domain.model.StrategyOrderFilter;
@@ -20,7 +22,6 @@ import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
-import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -262,51 +263,51 @@ public class TradingCycleController {
     }
 
     // 전략(사이클) 기준 거래 이력 조회 — 커서 기반 페이지네이션
-    @Operation(summary = "전략 거래 이력 조회", description = "[페이지형] 전략(사이클) 기준 거래 이력. 정렬: 기록 시각 내림차순, id 내림차순. from·to는 기록일(KST, 둘 다 포함) 필터이며 to는 모든 페이지에 적용된다. cursor는 이전 응답의 nextCursor(불투명 값)를 그대로 넘긴다.")
+    @Operation(summary = "전략 거래 이력 조회", description = "[페이지형] 전략(사이클) 기준 거래 이력. 정렬: 기록 시각 내림차순, id 내림차순. from·to는 기록일(KST, 둘 다 포함) 필터이며 to는 모든 페이지에 적용된다. 기간: range(메타 dateRangePresets) 또는 from·to, 함께 쓰면 400. cursor는 이전 응답의 nextCursor(불투명 값)를 그대로 넘긴다.")
     @GetMapping("/api/trading-cycles/{id}/history")
     public CursorPage<CycleHistoryResponse> getStrategyHistory(
             @PathVariable UUID id,
             @AuthenticationPrincipal UUID userId,
-            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
-            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to,
+            @ParameterObject DateRangeQuery period,
             @RequestParam(required = false) String cursor,
             @RequestParam(required = false) Integer size) {
         // size 기본값·상한은 PageQuery가 정하고, 커서 해석은 서비스가 한다
-        return tradingCycle.getByStrategy(id, userId, from, to, PageQuery.of(cursor, size))
+        var bounds = period.resolve(LocalDate.now(clock));
+        return tradingCycle.getByStrategy(id, userId, bounds.from(), bounds.to(), PageQuery.of(cursor, size))
                 .map(CycleHistoryResponse::from);
     }
 
     // 전략(사이클) 기준 주문 내역 조회 — 사용자 전략 상세 화면용
-    @Operation(summary = "전략 주문 내역 조회", description = "[페이지형] 전략 기준 주문 내역. 정렬: 매매일 내림차순, id 내림차순(id는 UUID v7이라 같은 날 주문은 대체로 생성 역순이며 2026-10-13 이전 v4 행은 id 순). 필터 from·to(매매일, 둘 다 포함)·direction·orderType·status는 전부 선택이고 서버 기본값이 없다. cursor는 이전 응답의 nextCursor(불투명 값)를 그대로 넘긴다.")
+    @Operation(summary = "전략 주문 내역 조회", description = "[페이지형] 전략 기준 주문 내역. 정렬: 매매일 내림차순, id 내림차순(id는 UUID v7이라 같은 날 주문은 대체로 생성 역순이며 2026-10-13 이전 v4 행은 id 순). 필터 from·to(매매일, 둘 다 포함)·direction·orderType·status는 전부 선택이고 서버 기본값이 없다. 기간: range(메타 dateRangePresets) 또는 from·to, 함께 쓰면 400. cursor는 이전 응답의 nextCursor(불투명 값)를 그대로 넘긴다.")
     @GetMapping("/api/trading-cycles/{id}/orders")
     public CursorPage<StrategyOrderResponse> getStrategyOrders(
             @PathVariable UUID id,
             @AuthenticationPrincipal UUID userId,
-            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
-            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to,
+            @ParameterObject DateRangeQuery period,
             @RequestParam(required = false) OrderDirection direction,
             @RequestParam(required = false) OrderType orderType,
             @RequestParam(required = false) OrderStatus status,
             @RequestParam(required = false) String cursor,
             @RequestParam(required = false) Integer size) {
-        StrategyOrderFilter filter = new StrategyOrderFilter(from, to, direction, orderType, status);
+        var bounds = period.resolve(LocalDate.now(clock));
+        StrategyOrderFilter filter = new StrategyOrderFilter(bounds.from(), bounds.to(), direction, orderType, status);
         return tradingCycle.getOrdersByStrategy(id, userId, filter, PageQuery.of(cursor, size))
                 .map(StrategyOrderResponse::from);
     }
 
     // DCA 회차 이력 — 거래일 DESC 커서 페이지 (미주문 사유 포함)
-    @Operation(summary = "DCA 회차 이력 조회", description = "[페이지형] DCA 회차 이력(미주문 사유 포함). 정렬: 거래일 내림차순, 같은 날은 현재 전략 버전의 규칙 순서(삭제된 규칙은 맨 뒤), id 내림차순. 필터 from·to(거래일, 둘 다 포함)·direction·ruleKey는 전부 선택. cursor는 이전 응답의 nextCursor(불투명 값)를 그대로 넘긴다.")
+    @Operation(summary = "DCA 회차 이력 조회", description = "[페이지형] DCA 회차 이력(미주문 사유 포함). 정렬: 거래일 내림차순, 같은 날은 현재 전략 버전의 규칙 순서(삭제된 규칙은 맨 뒤), id 내림차순. 필터 from·to(거래일, 둘 다 포함)·direction·ruleKey는 전부 선택. 기간: range(메타 dateRangePresets) 또는 from·to, 함께 쓰면 400. cursor는 이전 응답의 nextCursor(불투명 값)를 그대로 넘긴다.")
     @GetMapping("/api/trading-cycles/{id}/dca-executions")
     public CursorPage<DcaExecutionResponse> listDcaExecutions(
             @PathVariable UUID id,
             @AuthenticationPrincipal UUID userId,
-            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
-            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to,
+            @ParameterObject DateRangeQuery period,
             @RequestParam(required = false) OrderDirection direction,
             @RequestParam(required = false) String ruleKey,
             @RequestParam(required = false) String cursor,
             @RequestParam(required = false) Integer size) {
-        DcaExecutionFilter filter = new DcaExecutionFilter(from, to, direction, ruleKey);
+        var bounds = period.resolve(LocalDate.now(clock));
+        DcaExecutionFilter filter = new DcaExecutionFilter(bounds.from(), bounds.to(), direction, ruleKey);
         return dcaExecutionQueryService.list(id, userId, filter, PageQuery.of(cursor, size))
                 .map(DcaExecutionResponse::from);
     }

@@ -26,7 +26,6 @@ import com.kista.tradingcore.trading.application.port.output.StrategyPort;
 import com.kista.tradingcore.trading.domain.model.AdminOrderPageQuery;
 import com.kista.tradingcore.trading.domain.model.Order;
 import com.kista.api.admin.domain.model.PrivacyTradeBaseResponse;
-import com.kista.shared.platform.time.DateRangePreset;
 import com.kista.api.admin.domain.model.OrderResponse;
 import com.kista.shared.kernel.OrderDirection;
 import com.kista.tradingcore.trading.domain.model.OrderStatus;
@@ -117,49 +116,33 @@ class AdminQueryServiceTest {
     void listPrivacyBases_필터없으면_전체_조건으로_size_더하기_1건을_조회한다() {
         when(privacyTradePort.findPageForAdmin(any())).thenReturn(List.of());
 
-        service.listPrivacyBases(null, null, null, false, PageQuery.of(null, 30));
+        service.listPrivacyBases(null, null, false, PageQuery.of(null, 30));
 
         assertThat(capturePrivacyQuery()).isEqualTo(new PrivacyBasePageQuery(null, null, false, null, null, 31));
     }
 
     @Test
-    void listPrivacyBases_range는_KST_오늘_기준_시작일로_환산하고_ALL은_하한이_없다() {
-        when(privacyTradePort.findPageForAdmin(any())).thenReturn(List.of());
-
-        service.listPrivacyBases(DateRangePreset.LAST_30_DAYS, null, null, false, PageQuery.of(null, null));
-        assertThat(capturePrivacyQuery().from()).isEqualTo(LocalDate.now(clock).minusDays(29)); // 오늘 포함 30일
-
-        org.mockito.Mockito.clearInvocations(privacyTradePort);
-        service.listPrivacyBases(DateRangePreset.ALL, null, null, false, PageQuery.of(null, null));
-        assertThat(capturePrivacyQuery().from()).isNull();
-    }
-
-    @Test
     void listPrivacyBases_from_to_sinceYearlyReset을_그대로_넘긴다() {
         when(privacyTradePort.findPageForAdmin(any())).thenReturn(List.of());
-        service.listPrivacyBases(null, LocalDate.of(2026, 1, 1), LocalDate.of(2026, 3, 31), false, PageQuery.of(null, null));
+        service.listPrivacyBases(LocalDate.of(2026, 1, 1), LocalDate.of(2026, 3, 31), false, PageQuery.of(null, null));
         PrivacyBasePageQuery byDates = capturePrivacyQuery();
         assertThat(byDates.from()).isEqualTo(LocalDate.of(2026, 1, 1));
         assertThat(byDates.to()).isEqualTo(LocalDate.of(2026, 3, 31));
 
         org.mockito.Mockito.clearInvocations(privacyTradePort);
-        service.listPrivacyBases(null, null, null, true, PageQuery.of(null, null));
+        service.listPrivacyBases(null, null, true, PageQuery.of(null, null));
         assertThat(capturePrivacyQuery().sinceYearlyReset()).isTrue();
     }
 
     @Test
-    void listPrivacyBases_필터를_둘_이상_주면_IAE() {
-        assertThatThrownBy(() -> service.listPrivacyBases(DateRangePreset.ALL, null, null, true, PageQuery.of(null, null)))
-                .isInstanceOf(IllegalArgumentException.class).hasMessageEndingWith("니다.");
-        assertThatThrownBy(() -> service.listPrivacyBases(DateRangePreset.LAST_7_DAYS, LocalDate.of(2026, 1, 1), null, false, PageQuery.of(null, null)))
-                .isInstanceOf(IllegalArgumentException.class);
-        assertThatThrownBy(() -> service.listPrivacyBases(null, LocalDate.of(2026, 1, 1), null, true, PageQuery.of(null, null)))
+    void listPrivacyBases_기간과_sinceYearlyReset을_함께_주면_IAE() {
+        assertThatThrownBy(() -> service.listPrivacyBases(LocalDate.of(2026, 1, 1), null, true, PageQuery.of(null, null)))
                 .isInstanceOf(IllegalArgumentException.class);
     }
 
     @Test
     void listPrivacyBases_from이_to보다_늦으면_IAE() {
-        assertThatThrownBy(() -> service.listPrivacyBases(null, LocalDate.of(2026, 2, 1), LocalDate.of(2026, 1, 1), false, PageQuery.of(null, null)))
+        assertThatThrownBy(() -> service.listPrivacyBases(LocalDate.of(2026, 2, 1), LocalDate.of(2026, 1, 1), false, PageQuery.of(null, null)))
                 .isInstanceOf(IllegalArgumentException.class);
     }
 
@@ -168,13 +151,13 @@ class AdminQueryServiceTest {
         var rows = List.of(privacyBase(LocalDate.of(2026, 6, 3)), privacyBase(LocalDate.of(2026, 6, 2)), privacyBase(LocalDate.of(2026, 6, 1)));
         when(privacyTradePort.findPageForAdmin(any())).thenReturn(rows);
 
-        CursorPage<PrivacyTradeBaseResponse> page = service.listPrivacyBases(null, null, null, false, PageQuery.of(null, 2));
+        CursorPage<PrivacyTradeBaseResponse> page = service.listPrivacyBases(null, null, false, PageQuery.of(null, 2));
 
         assertThat(page.items()).containsExactlyElementsOf(rows.subList(0, 2).stream().map(PrivacyTradeBaseResponse::from).toList());
         assertThat(page.hasMore()).isTrue();
 
         org.mockito.Mockito.clearInvocations(privacyTradePort);
-        service.listPrivacyBases(null, null, null, false, PageQuery.of(page.nextCursor(), 2));
+        service.listPrivacyBases(null, null, false, PageQuery.of(page.nextCursor(), 2));
         PrivacyBasePageQuery next = capturePrivacyQuery();
         assertThat(next.cursorReleaseDate()).isEqualTo(LocalDate.of(2026, 6, 2));
         assertThat(next.cursorId()).isEqualTo(rows.get(1).id());
@@ -182,7 +165,7 @@ class AdminQueryServiceTest {
 
     @Test
     void listPrivacyBases_깨진_커서는_IAE() {
-        assertThatThrownBy(() -> service.listPrivacyBases(null, null, null, false, PageQuery.of("not-a-cursor", null)))
+        assertThatThrownBy(() -> service.listPrivacyBases(null, null, false, PageQuery.of("not-a-cursor", null)))
                 .isInstanceOf(IllegalArgumentException.class);
     }
 

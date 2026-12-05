@@ -10,15 +10,17 @@ import com.kista.api.benchmark.domain.model.BenchmarkScope;
 import com.kista.api.benchmark.domain.model.EtfBenchmarkSymbol;
 import com.kista.api.benchmark.application.service.BenchmarkService;
 import com.kista.shared.kernel.Currency;
+import com.kista.shared.platform.web.DateRangeQuery;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import lombok.RequiredArgsConstructor;
-import org.springframework.format.annotation.DateTimeFormat;
+import org.springdoc.core.annotations.ParameterObject;
 import org.springframework.http.CacheControl;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
 
+import java.time.Clock;
 import java.time.LocalDate;
 import java.util.UUID;
 import java.util.concurrent.TimeUnit;
@@ -32,11 +34,13 @@ public class BenchmarkController {
     private static final CacheControl HOUSING_BENCHMARK_CACHE = CacheControl.maxAge(1, TimeUnit.HOURS).cachePublic();
 
     private final BenchmarkService userStats;
+    private final Clock clock; // 기간 프리셋 환산용 KST 오늘
 
     @Operation(summary = "벤치마크 비교 (아파트 매매가격지수 · ETF)",
             description = "투자 계좌 통화 기준 성과와 벤치마크(아파트 지역 매매가격지수 또는 SPY/QQQ/QLD/IBIT/ETHA ETF)를 비교합니다. "
                     + "benchmarkType=ETF면 symbol이 필수이며 regionCode는 무시됩니다. "
-                    + "currency는 PORTFOLIO scope의 합산 통화(생략 시 USD)이며 STRATEGY scope에서는 무시됩니다.")
+                    + "currency는 PORTFOLIO scope의 합산 통화(생략 시 USD)이며 STRATEGY scope에서는 무시됩니다."
+                    + " 기간: range(메타 dateRangePresets) 또는 from·to, 함께 쓰면 400.")
     @GetMapping("/housing-benchmark")
     public BenchmarkComparisonResponse getHousingBenchmarkComparison(
             @AuthenticationPrincipal UUID userId,
@@ -46,10 +50,8 @@ public class BenchmarkController {
             @RequestParam(defaultValue = "HOUSING") BenchmarkAssetType benchmarkType,
             @RequestParam(defaultValue = "1100000000") String regionCode,
             @RequestParam(required = false) EtfBenchmarkSymbol symbol,
-            @RequestParam(required = false)
-            @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
-            @RequestParam(required = false)
-            @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to) {
+            @ParameterObject DateRangeQuery period) {
+        var bounds = period.resolve(LocalDate.now(clock));
         // 서비스도 동일 검증을 하지만 여기서 fast-fail — 잘못된 파라미터로 서비스·DB 조회를 타지 않도록 의도적 중복
         if (scope == BenchmarkScope.STRATEGY && strategyId == null) {
             throw new IllegalArgumentException("전략 비교에는 전략을 지정해야 합니다.");
@@ -62,61 +64,55 @@ public class BenchmarkController {
                 throw new IllegalArgumentException("ETF 비교에는 심볼이 필요합니다.");
             }
             return BenchmarkComparisonResponse.from(
-                    userStats.getEtfBenchmarkComparison(userId, scope, strategyId, currency, symbol, from, to));
+                    userStats.getEtfBenchmarkComparison(userId, scope, strategyId, currency, symbol, bounds.from(), bounds.to()));
         }
         if (regionCode == null || regionCode.isBlank()) {
             throw new IllegalArgumentException("지역 코드는 비어 있을 수 없습니다.");
         }
         return BenchmarkComparisonResponse.from(
                 userStats.getHousingBenchmarkComparison(
-                        userId, scope, strategyId, currency, regionCode, from, to));
+                        userId, scope, strategyId, currency, regionCode, bounds.from(), bounds.to()));
     }
 
     @Operation(summary = "KB 지역 5분위 가격 시계열",
-            description = "KB 5분위 매매평균가격 원본 시계열 (regionCode 미지정 시 서울 기본값, 투자 성과와 무관).")
+            description = "KB 5분위 매매평균가격 원본 시계열 (regionCode 미지정 시 서울 기본값, 투자 성과와 무관). 기간: range(메타 dateRangePresets) 또는 from·to, 함께 쓰면 400.")
     @GetMapping("/housing-benchmark/series")
     public ResponseEntity<HousingBenchmarkSeriesResponse> getHousingBenchmarkSeries(
-            @RequestParam(required = false)
-            @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
-            @RequestParam(required = false)
-            @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to,
+            @ParameterObject DateRangeQuery period,
             @RequestParam(required = false) String regionCode) {
+        var bounds = period.resolve(LocalDate.now(clock));
         // 서비스도 동일 검증을 하지만 여기서 fast-fail — 잘못된 파라미터로 서비스·DB 조회를 타지 않도록 의도적 중복
-        validateRange(from, to);
-        HousingBenchmarkSeriesResponse response = HousingBenchmarkSeriesResponse.from(userStats.getHousingBenchmarkSeries(from, to, regionCode));
+        validateRange(bounds.from(), bounds.to());
+        HousingBenchmarkSeriesResponse response = HousingBenchmarkSeriesResponse.from(userStats.getHousingBenchmarkSeries(bounds.from(), bounds.to(), regionCode));
         return ResponseEntity.ok().cacheControl(HOUSING_BENCHMARK_CACHE).body(response);
     }
 
     @Operation(summary = "아파트 주간 매매가격지수 시계열",
-            description = "KB Land 주간 아파트 매매가격지수 원본 시계열 (regionCode 미지정 시 서울 기본값, 투자 성과와 무관·비교 없음).")
+            description = "KB Land 주간 아파트 매매가격지수 원본 시계열 (regionCode 미지정 시 서울 기본값, 투자 성과와 무관·비교 없음). 기간: range(메타 dateRangePresets) 또는 from·to, 함께 쓰면 400.")
     @GetMapping("/housing-benchmark/index-series")
     public ResponseEntity<HousingPriceIndexSeriesResponse> getHousingPriceIndexSeries(
-            @RequestParam(required = false)
-            @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
-            @RequestParam(required = false)
-            @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to,
+            @ParameterObject DateRangeQuery period,
             @RequestParam(required = false) String regionCode) {
+        var bounds = period.resolve(LocalDate.now(clock));
         // 서비스도 동일 검증을 하지만 여기서 fast-fail — 잘못된 파라미터로 서비스·DB 조회를 타지 않도록 의도적 중복
-        validateRange(from, to);
-        HousingPriceIndexSeriesResponse response = HousingPriceIndexSeriesResponse.from(userStats.getHousingPriceIndexSeries(from, to, regionCode));
+        validateRange(bounds.from(), bounds.to());
+        HousingPriceIndexSeriesResponse response = HousingPriceIndexSeriesResponse.from(userStats.getHousingPriceIndexSeries(bounds.from(), bounds.to(), regionCode));
         return ResponseEntity.ok().cacheControl(HOUSING_BENCHMARK_CACHE).body(response);
     }
 
     @Operation(summary = "ETF 원본 종가 시계열",
-            description = "ETF(SPY/QQQ/QLD/IBIT/ETHA) 일별 종가 원본 시계열 (symbol 필수, 투자 성과와 무관·비교 없음).")
+            description = "ETF(SPY/QQQ/QLD/IBIT/ETHA) 일별 종가 원본 시계열 (symbol 필수, 투자 성과와 무관·비교 없음). 기간: range(메타 dateRangePresets) 또는 from·to, 함께 쓰면 400.")
     @GetMapping("/housing-benchmark/etf-series")
     public ResponseEntity<EtfPriceSeriesResponse> getEtfPriceSeries(
-            @RequestParam(required = false)
-            @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
-            @RequestParam(required = false)
-            @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to,
+            @ParameterObject DateRangeQuery period,
             @RequestParam(required = false) EtfBenchmarkSymbol symbol) {
+        var bounds = period.resolve(LocalDate.now(clock));
         // 서비스도 동일 검증을 하지만 여기서 fast-fail — 잘못된 파라미터로 서비스·DB 조회를 타지 않도록 의도적 중복
-        validateRange(from, to);
+        validateRange(bounds.from(), bounds.to());
         if (symbol == null) {
             throw new IllegalArgumentException("심볼이 필요합니다.");
         }
-        EtfPriceSeriesResponse response = EtfPriceSeriesResponse.from(userStats.getEtfPriceSeries(from, to, symbol));
+        EtfPriceSeriesResponse response = EtfPriceSeriesResponse.from(userStats.getEtfPriceSeries(bounds.from(), bounds.to(), symbol));
         return ResponseEntity.ok().cacheControl(HOUSING_BENCHMARK_CACHE).body(response);
     }
 

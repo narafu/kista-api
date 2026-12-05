@@ -1,5 +1,8 @@
 package com.kista.tradingcore.stats.adapter.in.web;
 
+import com.kista.shared.support.FixedClockTestConfig;
+import com.kista.shared.platform.time.DateRangePreset;
+import org.springframework.context.annotation.Import;
 import com.kista.tradingcore.stats.domain.model.*;
 import com.kista.tradingcore.stats.application.service.TradingStatsService;
 import com.kista.shared.platform.page.CursorPage;
@@ -29,6 +32,7 @@ import com.kista.shared.kernel.Currency;
 import com.kista.shared.kernel.StrategyType;
 import com.kista.shared.kernel.StrategyTicker;
 
+@Import(FixedClockTestConfig.class)
 @WebMvcTest(TradingStatsController.class)
 @Execution(ExecutionMode.SAME_THREAD)
 class TradingStatsControllerTest {
@@ -152,5 +156,30 @@ class TradingStatsControllerTest {
 
         mockMvc.perform(get("/api/stats/cycles").param("cursor", "bad").with(authentication(userToken(USER_ID))))
                 .andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void equityCurve_range는_고정_Clock_기준_from과_to_null을_서비스로_넘긴다() throws Exception {
+        when(tradingStats.getEquityCurve(any(), any(), any(), any(), any())).thenReturn(new EquityCurve(List.of()));
+        mockMvc.perform(get("/api/stats/equity-curve").param("range", "LAST_7_DAYS")
+                        .with(authentication(userToken(USER_ID))))
+                .andExpect(status().isOk());
+        verify(tradingStats).getEquityCurve(eq(USER_ID), eq(Currency.USD), isNull(), eq(DateRangePreset.LAST_7_DAYS.startDate(LocalDate.now(FixedClockTestConfig.FIXED))), isNull());
+    }
+
+    @Test
+    void equityCurve_range와_from을_함께_주면_400() throws Exception {
+        mockMvc.perform(get("/api/stats/equity-curve").param("range", "LAST_7_DAYS").param("from", "2026-01-01")
+                        .with(authentication(userToken(USER_ID))))
+                .andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void equityCurve_from_to는_그대로_서비스로_넘긴다() throws Exception {
+        when(tradingStats.getEquityCurve(any(), any(), any(), any(), any())).thenReturn(new EquityCurve(List.of()));
+        mockMvc.perform(get("/api/stats/equity-curve").param("from", "2026-01-01").param("to", "2026-01-31")
+                        .with(authentication(userToken(USER_ID))))
+                .andExpect(status().isOk());
+        verify(tradingStats).getEquityCurve(eq(USER_ID), eq(Currency.USD), isNull(), eq(LocalDate.of(2026, 1, 1)), eq(LocalDate.of(2026, 1, 31)));
     }
 }

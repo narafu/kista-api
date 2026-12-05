@@ -32,7 +32,7 @@ kista-api와 kista-ui 공통 기준이다(2026-11-11 사용자 지시로 작성,
 - **전량형**: 상한이 구조적으로 작은 것만(사용자의 계좌 목록, 전략 목록, enum성 목록). 응답 `{ "items": [...] }`(`Items<T>`).
 - **페이지형**: 시간이 지나면 늘어나는 것 전부(주문·체결 이력, 사이클 이력, 가계부 거래내역, 로그, 알림 이력). 커서(keyset) 한 형식: 요청 `?cursor=<불투명 문자열>&size=<기본 50, 최대 200>`, 응답 `{ "items": [...], "nextCursor": "...", "hasMore": true }`(`CursorPage<T>`). 전체 건수는 싣지 않는다(총계는 집계 엔드포인트가 준다).
 - 공개 API의 목록은 전부 `Items`·`CursorPage`로 전환됐다(2026-11-29, fable-review 지침서 10 T3·T4). 배열·Collection을 그대로 반환하는 핸들러는 빌드가 막는다(가드: `ListEnvelopeContractTest`). 제외는 FIDA 외부 경로(`/api/internal/fida-orders`)와 id로 찾는 `Map` 응답, 리스트 필드를 가진 단일 객체 응답이다.
-- 기간 파라미터는 `from`/`to`(KST 날짜, 양끝 포함) 또는 `range`(`DateRangePreset` 코드, 메타 `dateRangePresets`) 중 하나다. 둘이 함께 오면 400.
+- 기간 파라미터는 `from`/`to`(KST 날짜, 양끝 포함) 또는 `range`(`DateRangePreset` 코드, 메타 `dateRangePresets`) 중 하나다. 둘이 함께 오면 400. 컨트롤러는 공용 `DateRangeQuery`(`shared.platform.web`)를 `@ParameterObject`로 받아 주입된 `Clock`의 KST 오늘로 `resolve`한다 — `range`는 시작일만 정하고(오늘 포함 기간, `ALL`은 하한 없음) 종료일은 엔드포인트의 생략 기본값을 따른다. 둘 다 없으면 엔드포인트 기본 동작. 기간을 받는 목록·조회는 전부 이 규약이다(예외: 필수 기간인 `/api/daily-trades`·백테스트·캔들, 가계부).
 - **기간 상한이 있는 전량형 시계열**: 차트용 시계열은 기간 파라미터로 범위를 정하고 서버가 상한을 강제한다. 받은 범위 안의 기간 토글은 UI가 한다.
 - 페이지형을 UI가 전부 받아 놓고 클라이언트에서 자르지 않는다. 전량형에 서버 페이징 파라미터를 붙이지 않는다.
 - 페이지형에서 사용자 선택 정렬·필터·검색이 필요하면 서버 파라미터로 받는다(`sort=<필드>,<asc|desc>`, 필터는 필드명 그대로). 커서는 정렬 키를 포함한 불투명 문자열이다.

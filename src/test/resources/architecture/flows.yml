@@ -802,7 +802,7 @@ flows:
         title: 전략 상세(주문 내역·이력)
         desc: >-
           전략 상세 화면(StrategyDetailContent)은 전략·계좌와 다음 주문 미리보기를 미리 채우고, 주문 내역(StrategyOrderHistory)은 기간을 정해 GET /api/trading-cycles/{id}/orders로
-          그 전략의 주문을 상태와 함께 보여 준다. 방향·주문유형·상태 필터와 기간은 서버 파라미터이고 커서 페이지(거래일 최신순)로 읽으며, 기간을 비우면 전체다. 사이클 이력 표는 GET /api/trading-cycles/{id}/history로 일별 포지션 스냅샷을 커서로 읽는다.
+          그 전략의 주문을 상태와 함께 보여 준다. 방향·주문유형·상태 필터와 기간은 서버 파라미터이고 커서 페이지(거래일 최신순)로 읽으며, 기간은 range 프리셋(서버가 KST 오늘 기준으로 계산) 또는 from·to이고 비우면 전체다. 사이클 이력 표는 GET /api/trading-cycles/{id}/history로 일별 포지션 스냅샷을 커서로 읽는다.
         code: [TradingCycleController#getStrategyOrders, TradingCycleController#getStrategyHistory, StrategyService#getOrdersByStrategy, StrategyService#getByStrategy, StrategyHistoryQueryService#getOrdersByStrategy]
         fail: 다른 사람의 전략이면 403, 없으면 404.
 

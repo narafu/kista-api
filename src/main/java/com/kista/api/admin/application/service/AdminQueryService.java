@@ -18,7 +18,6 @@ import com.kista.tradingcore.trading.application.port.output.OrderPort;
 import com.kista.tradingcore.trading.application.port.output.StrategyPort;
 import com.kista.tradingcore.trading.domain.model.AdminOrderPageQuery;
 import com.kista.shared.kernel.Broker;
-import com.kista.shared.platform.time.DateRangePreset;
 import com.kista.shared.kernel.StrategyType;
 import com.kista.shared.platform.page.CursorPage;
 import com.kista.shared.platform.page.InstantKeyset;
@@ -161,21 +160,18 @@ public class AdminQueryService {
                 .collect(Collectors.toMap(Map.Entry::getKey, e -> StrategySummaryResponse.from(e.getValue())));
     }
 
-    // PRIVACY 기준 매매표 keyset 페이지 — release_date DESC, id DESC. range·from/to·sinceYearlyReset은 동시에 하나만(전부 null이면 전체)
-    public CursorPage<PrivacyTradeBaseResponse> listPrivacyBases(DateRangePreset range, LocalDate from, LocalDate to,
+    // PRIVACY 기준 매매표 keyset 페이지 — release_date DESC, id DESC. 기간(from·to)과 sinceYearlyReset은 동시에 지정할 수 없다(전부 null이면 전체)
+    public CursorPage<PrivacyTradeBaseResponse> listPrivacyBases(LocalDate from, LocalDate to,
                                                                  boolean sinceYearlyReset, PageQuery page) {
         requireOrdered(from, to);
-        int filters = (range != null ? 1 : 0) + (from != null || to != null ? 1 : 0) + (sinceYearlyReset ? 1 : 0);
-        if (filters > 1) {
-            throw new IllegalArgumentException("range, from·to, sinceYearlyReset는 동시에 지정할 수 없습니다.");
+        if (sinceYearlyReset && (from != null || to != null)) {
+            throw new IllegalArgumentException("sinceYearlyReset와 기간(range·from·to)은 함께 지정할 수 없습니다.");
         }
-        // range는 KST 오늘 기준 시작일로 환산(ALL은 하한 없음)
-        LocalDate rangeFrom = range == null ? from : range.startDate(LocalDate.now(clock));
         // 커서(releaseDate|id) 해석 — 첫 페이지는 null, 형식 오류는 IAE(400)
         BaseCursor cursor = page.cursor() == null ? null : KeysetCursor.decode(page.cursor(), 2,
                 p -> new BaseCursor(LocalDate.parse(p.getFirst()), UUID.fromString(p.getLast())));
         List<PrivacyTradeBaseResponse> fetched = findBases(new PrivacyBasePageQuery(
-                rangeFrom, to, sinceYearlyReset,
+                from, to, sinceYearlyReset,
                 cursor == null ? null : cursor.releaseDate(), cursor == null ? null : cursor.id(), page.fetchSize()));
         return CursorPage.of(fetched, page.size(), b -> KeysetCursor.encode(b.releaseDate().toString(), b.id().toString()));
     }

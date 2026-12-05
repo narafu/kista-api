@@ -1,6 +1,9 @@
 package com.kista.tradingcore.stats.adapter.in.web;
 
 import com.kista.tradingcore.stats.application.service.TradingStatsService;
+import com.kista.shared.platform.web.DateRangeQuery;
+import org.springdoc.core.annotations.ParameterObject;
+import java.time.Clock;
 import com.kista.shared.platform.page.CursorPage;
 import com.kista.shared.platform.page.PageQuery;
 import com.kista.tradingcore.stats.adapter.in.web.dto.CyclePerformanceResponse;
@@ -10,7 +13,6 @@ import com.kista.tradingcore.stats.domain.model.CycleStatusFilter;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import lombok.RequiredArgsConstructor;
-import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
 
@@ -30,6 +32,7 @@ import com.kista.shared.kernel.StrategyType;
 class TradingStatsController {
 
     private final TradingStatsService tradingStats;
+    private final Clock clock; // 기간 프리셋 환산용 KST 오늘
 
     @Operation(summary = "수익 통계 요약", description = "실현·미실현 손익과 전략 타입별 사이클 성과 집계.")
     @GetMapping("/summary")
@@ -38,15 +41,15 @@ class TradingStatsController {
         return StatsSummaryResponse.from(tradingStats.getSummary(userId, currency));
     }
 
-    @Operation(summary = "누적 자산 곡선", description = "일별 전략 운용 자산·원금.")
+    @Operation(summary = "누적 자산 곡선", description = "일별 전략 운용 자산·원금. 기간: range(메타 dateRangePresets) 또는 from·to, 함께 쓰면 400.")
     @GetMapping("/equity-curve")
     public EquityCurveResponse getEquityCurve(
             @AuthenticationPrincipal UUID userId,
             @RequestParam(defaultValue = "USD") Currency currency,
             @RequestParam(required = false) StrategyType type,
-            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
-            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to) {
-        return EquityCurveResponse.from(tradingStats.getEquityCurve(userId, currency, type, from, to));
+            @ParameterObject DateRangeQuery period) {
+        var bounds = period.resolve(LocalDate.now(clock));
+        return EquityCurveResponse.from(tradingStats.getEquityCurve(userId, currency, type, bounds.from(), bounds.to()));
     }
 
     @Operation(summary = "사이클 성과 목록",

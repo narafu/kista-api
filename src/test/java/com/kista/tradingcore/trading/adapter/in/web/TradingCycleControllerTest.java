@@ -1,5 +1,6 @@
 package com.kista.tradingcore.trading.adapter.in.web;
 
+import com.kista.shared.platform.time.DateRangePreset;
 import com.kista.tradingcore.trading.domain.model.StrategyValidation;
 import com.kista.shared.support.FixedClockTestConfig;
 import org.springframework.context.annotation.Import;
@@ -942,5 +943,96 @@ class TradingCycleControllerTest {
                 .andExpect(jsonPath("$.fieldErrors[0].field").value("gMax"));
 
         verify(vrReconfigure, never()).reconfigure(any(), any(), any());
+    }
+
+    @Test
+    void history_range는_고정_Clock_기준_from과_to_null을_서비스로_넘긴다() throws Exception {
+        when(tradingCycle.getByStrategy(any(), any(), any(), any(), any(PageQuery.class)))
+                .thenReturn(new CursorPage<>(List.of(), null, false));
+        mockMvc.perform(get("/api/trading-cycles/" + CYCLE_ID + "/history").param("range", "LAST_7_DAYS")
+                        .with(authentication(userToken(USER_ID))))
+                .andExpect(status().isOk());
+        verify(tradingCycle).getByStrategy(eq(CYCLE_ID), any(), eq(DateRangePreset.LAST_7_DAYS.startDate(LocalDate.now(FixedClockTestConfig.FIXED))), isNull(), any(PageQuery.class));
+    }
+
+    @Test
+    void history_range와_from을_함께_주면_400() throws Exception {
+        mockMvc.perform(get("/api/trading-cycles/" + CYCLE_ID + "/history").param("range", "LAST_7_DAYS").param("from", "2026-01-01")
+                        .with(authentication(userToken(USER_ID))))
+                .andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void history_from_to는_그대로_서비스로_넘긴다() throws Exception {
+        when(tradingCycle.getByStrategy(any(), any(), any(), any(), any(PageQuery.class)))
+                .thenReturn(new CursorPage<>(List.of(), null, false));
+        mockMvc.perform(get("/api/trading-cycles/" + CYCLE_ID + "/history").param("from", "2026-01-01").param("to", "2026-01-31")
+                        .with(authentication(userToken(USER_ID))))
+                .andExpect(status().isOk());
+        verify(tradingCycle).getByStrategy(eq(CYCLE_ID), any(), eq(LocalDate.of(2026, 1, 1)), eq(LocalDate.of(2026, 1, 31)), any(PageQuery.class));
+    }
+
+    @Test
+    void orders_range는_고정_Clock_기준_from과_to_null을_서비스로_넘긴다() throws Exception {
+        when(tradingCycle.getOrdersByStrategy(any(), any(), any(StrategyOrderFilter.class), any(PageQuery.class)))
+                .thenReturn(new CursorPage<>(List.of(), null, false));
+        mockMvc.perform(get("/api/trading-cycles/" + CYCLE_ID + "/orders").param("range", "LAST_7_DAYS")
+                        .with(authentication(userToken(USER_ID))))
+                .andExpect(status().isOk());
+        ArgumentCaptor<StrategyOrderFilter> captor = ArgumentCaptor.forClass(StrategyOrderFilter.class);
+        verify(tradingCycle).getOrdersByStrategy(eq(CYCLE_ID), any(), captor.capture(), any(PageQuery.class));
+        assertThat(captor.getValue().from()).isEqualTo(DateRangePreset.LAST_7_DAYS.startDate(LocalDate.now(FixedClockTestConfig.FIXED)));
+        assertThat(captor.getValue().to()).isNull();
+    }
+
+    @Test
+    void orders_range와_from을_함께_주면_400() throws Exception {
+        mockMvc.perform(get("/api/trading-cycles/" + CYCLE_ID + "/orders").param("range", "LAST_7_DAYS").param("from", "2026-01-01")
+                        .with(authentication(userToken(USER_ID))))
+                .andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void orders_from_to는_그대로_서비스로_넘긴다() throws Exception {
+        when(tradingCycle.getOrdersByStrategy(any(), any(), any(StrategyOrderFilter.class), any(PageQuery.class)))
+                .thenReturn(new CursorPage<>(List.of(), null, false));
+        mockMvc.perform(get("/api/trading-cycles/" + CYCLE_ID + "/orders").param("from", "2026-01-01").param("to", "2026-01-31")
+                        .with(authentication(userToken(USER_ID))))
+                .andExpect(status().isOk());
+        ArgumentCaptor<StrategyOrderFilter> captor = ArgumentCaptor.forClass(StrategyOrderFilter.class);
+        verify(tradingCycle).getOrdersByStrategy(eq(CYCLE_ID), any(), captor.capture(), any(PageQuery.class));
+        assertThat(captor.getValue().from()).isEqualTo(LocalDate.of(2026, 1, 1));
+        assertThat(captor.getValue().to()).isEqualTo(LocalDate.of(2026, 1, 31));
+    }
+
+    @Test
+    void dcaExecutions_range는_고정_Clock_기준_from과_to_null을_서비스로_넘긴다() throws Exception {
+        when(dcaExecutionQueryService.list(any(), any(), any(), any())).thenReturn(new CursorPage<>(List.of(), null, false));
+        mockMvc.perform(get("/api/trading-cycles/" + CYCLE_ID + "/dca-executions").param("range", "LAST_7_DAYS")
+                        .with(authentication(userToken(USER_ID))))
+                .andExpect(status().isOk());
+        ArgumentCaptor<DcaExecutionFilter> captor = ArgumentCaptor.forClass(DcaExecutionFilter.class);
+        verify(dcaExecutionQueryService).list(eq(CYCLE_ID), any(), captor.capture(), any(PageQuery.class));
+        assertThat(captor.getValue().from()).isEqualTo(DateRangePreset.LAST_7_DAYS.startDate(LocalDate.now(FixedClockTestConfig.FIXED)));
+        assertThat(captor.getValue().to()).isNull();
+    }
+
+    @Test
+    void dcaExecutions_range와_from을_함께_주면_400() throws Exception {
+        mockMvc.perform(get("/api/trading-cycles/" + CYCLE_ID + "/dca-executions").param("range", "LAST_7_DAYS").param("from", "2026-01-01")
+                        .with(authentication(userToken(USER_ID))))
+                .andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void dcaExecutions_from_to는_그대로_서비스로_넘긴다() throws Exception {
+        when(dcaExecutionQueryService.list(any(), any(), any(), any())).thenReturn(new CursorPage<>(List.of(), null, false));
+        mockMvc.perform(get("/api/trading-cycles/" + CYCLE_ID + "/dca-executions").param("from", "2026-01-01").param("to", "2026-01-31")
+                        .with(authentication(userToken(USER_ID))))
+                .andExpect(status().isOk());
+        ArgumentCaptor<DcaExecutionFilter> captor = ArgumentCaptor.forClass(DcaExecutionFilter.class);
+        verify(dcaExecutionQueryService).list(eq(CYCLE_ID), any(), captor.capture(), any(PageQuery.class));
+        assertThat(captor.getValue().from()).isEqualTo(LocalDate.of(2026, 1, 1));
+        assertThat(captor.getValue().to()).isEqualTo(LocalDate.of(2026, 1, 31));
     }
 }
