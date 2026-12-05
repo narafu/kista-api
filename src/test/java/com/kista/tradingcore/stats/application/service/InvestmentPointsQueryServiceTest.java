@@ -190,10 +190,10 @@ class InvestmentPointsQueryServiceTest {
         when(accountPort.findByUserId(USER_ID)).thenReturn(List.of(testAccount(USER_ID)));
 
         InvestmentPointsResult result = service.fetch(USER_ID, InvestmentPointsScope.PORTFOLIO, null,
-                Currency.JPY, LocalDate.of(2026, 1, 5), LocalDate.of(2026, 2, 23));
+                Currency.KRW, LocalDate.of(2026, 1, 5), LocalDate.of(2026, 2, 23));
 
         assertThat(result.points()).isEmpty();
-        assertThat(result.currency()).isEqualTo(Currency.JPY);
+        assertThat(result.currency()).isEqualTo(Currency.KRW);
     }
 
     @Test

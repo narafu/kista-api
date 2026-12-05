@@ -11,7 +11,6 @@ class CurrencyTest {
     @Test
     void amountScaleIsSingleSource() {
         assertThat(Currency.KRW.amountScale()).isZero();
-        assertThat(Currency.JPY.amountScale()).isZero();
         assertThat(Currency.USD.amountScale()).isEqualTo(2);
     }
 

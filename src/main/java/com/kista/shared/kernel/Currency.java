@@ -10,8 +10,7 @@ import java.util.Optional;
 // 통화 — broker(응답 통화 코드 파싱)와 계좌 응답(broker 파생 통화)이 공유하는 어휘. broker.domain.model에서 승격(복제 금지)
 public enum Currency {
     KRW("원화", 0),  // 원화
-    USD("미국 달러", 2),  // 미국 달러
-    JPY("일본 엔", 0);  // 일본 엔
+    USD("미국 달러", 2);  // 미국 달러
 
     @Getter
     private final String label; // 한국어 표시 이름 (메타 번들)
