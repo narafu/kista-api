@@ -48,3 +48,6 @@ KISTA_ROLE=web SPRING_PROFILES_ACTIVE=local nohup $J -jar build/libs/app.jar > l
 - `SPRING_PROFILES_ACTIVE=local` 누락 시 `DevAuthController`(`/api/auth/dev-token`)가 비활성화돼 404 — 두 프로세스 모두 필요
 - `application-local.yml`에 비밀값이 없으면 `JWT_SIGNING_KEY`·`AES_ENCRYPTION_KEY`·`KAKAO_CLIENT_ID`·`TELEGRAM_BOT_TOKEN`·`TELEGRAM_CHAT_ID`를 환경변수로 더한다
 - 종료 시 `pkill -f "app.jar"`가 못 죽이는 경우가 있음 — `jps -l`로 PID 확인 후 `kill <pid>`
+
+### 일회성 role override 원복
+**`KISTA_ROLE=all` 같은 일회성 override로 띄웠다가 원복했다면 재기동 후 실제 동작으로 확인한다**(예: `/api/admin/scheduler/*`가 404 — 로컬 root 기본은 `application-local.yml`의 `kista.role: web`). 검증 전에는 "원복 완료"라고 보고하지 않는다. IntelliJ MCP `execute_run_configuration` envs 등은 persist되지 않는다고 안내돼도 믿지 않는다. 로컬과 운영이 관리자 봇을 공유하고 스케줄러 락은 DB별이라, 켜 둔 채면 운영과 같은 cron이 돌아 알림이 중복 발송된다.
