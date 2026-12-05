@@ -16,8 +16,8 @@ import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.BDDMockito.given;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
-import static org.mockito.Mockito.verifyNoInteractions;
 
 @ExtendWith(MockitoExtension.class)
 class RedisBlacklistAdapterTest {
@@ -43,18 +43,19 @@ class RedisBlacklistAdapterTest {
     }
 
     @Test
-    void markClaimsChanged_동기화_활성이면_afterCommit에서만_기록() {
+    void markClaimsChanged_동기화_활성이면_커밋_전에_기록하고_afterCommit에서_덮어쓴다() {
         UUID userId = UUID.randomUUID();
+        String key = "blacklist:rolechange:" + userId;
+        String stamp = String.valueOf(FixedClockTestConfig.FIXED.instant().getEpochSecond());
+        given(redisTemplate.opsForValue()).willReturn(valueOps);
         TransactionSynchronizationManager.initSynchronization();
         try {
             adapter.markClaimsChanged(userId, Duration.ofDays(1));
-            verifyNoInteractions(redisTemplate); // 커밋 전에는 기록 없음
+            verify(valueOps, times(1)).set(key, stamp, Duration.ofDays(1)); // 커밋 전 기록(fail closed)
 
-            given(redisTemplate.opsForValue()).willReturn(valueOps);
             TransactionSynchronizationManager.getSynchronizations().forEach(TransactionSynchronization::afterCommit);
 
-            verify(valueOps).set("blacklist:rolechange:" + userId,
-                    String.valueOf(FixedClockTestConfig.FIXED.instant().getEpochSecond()), Duration.ofDays(1));
+            verify(valueOps, times(2)).set(key, stamp, Duration.ofDays(1)); // 커밋 뒤 덮어쓰기
         } finally {
             TransactionSynchronizationManager.clearSynchronization();
         }

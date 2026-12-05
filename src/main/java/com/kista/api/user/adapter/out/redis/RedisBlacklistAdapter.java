@@ -35,7 +35,9 @@ class RedisBlacklistAdapter extends RedisTokenBlacklistReader implements Blackli
 
     @Override
     public void markClaimsChanged(UUID userId, Duration ttl) {
-        // 커밋 뒤 시각으로 찍어야 커밋 전 옛 상태로 발급된 AT가 iat 비교에 걸린다(롤백 시 기록 없음)
+        // 커밋 전에 먼저 기록 — Redis 실패면 트랜잭션이 롤백돼 무효화 없이 상태만 바뀌는 일이 없다(fail closed)
+        writeClaimsChanged(userId, ttl);
+        // 커밋 뒤 시각으로 덮어써 커밋 전 옛 상태로 발급된 AT도 iat 비교에 걸리게 한다(실패해도 커밋 전 기록이 남는다)
         if (TransactionSynchronizationManager.isSynchronizationActive()) {
             TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
                 @Override
@@ -43,8 +45,6 @@ class RedisBlacklistAdapter extends RedisTokenBlacklistReader implements Blackli
                     writeClaimsChanged(userId, ttl);
                 }
             });
-        } else {
-            writeClaimsChanged(userId, ttl);
         }
     }
 
