@@ -134,6 +134,8 @@ class RootSecurityPolicyTest {
             mockMvc.perform(get("/api/meta").header("Authorization", token)).andExpect(status().isOk());
             mockMvc.perform(get("/api/market/fear-greed").header("Authorization", token)).andExpect(status().isOk());
             mockMvc.perform(post("/api/client-errors").header("Authorization", token)).andExpect(status().isOk());
+            // 로그아웃은 무효 AT여도 컨트롤러에 닿아야 RT를 지운다
+            mockMvc.perform(post("/api/auth/logout").header("Authorization", token)).andExpect(status().isOk());
         }
     }
 
@@ -155,8 +157,8 @@ class RootSecurityPolicyTest {
                 .andExpect(status().isUnauthorized()).andExpect(jsonPath("$.error").value("TOKEN_BLACKLISTED"));
         mockMvc.perform(get("/api/auth/me").header("Authorization", STALE))
                 .andExpect(status().isUnauthorized()).andExpect(jsonPath("$.error").value("TOKEN_STALE_ROLE"));
-        mockMvc.perform(post("/api/auth/logout").header("Authorization", EXPIRED)).andExpect(status().isUnauthorized());
-        mockMvc.perform(post("/api/auth/logout").header("Authorization", BLACKLISTED))
+        mockMvc.perform(post("/api/auth/refresh").header("Authorization", EXPIRED)).andExpect(status().isUnauthorized());
+        mockMvc.perform(post("/api/auth/refresh").header("Authorization", BLACKLISTED))
                 .andExpect(status().isUnauthorized()).andExpect(jsonPath("$.error").value("TOKEN_BLACKLISTED"));
     }
 

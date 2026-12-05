@@ -22,21 +22,24 @@ public class RootSecurityPolicy implements SecurityRoutePolicy {
     static final RequestMatcher CLIENT_ERRORS = PATHS.matcher(HttpMethod.POST, "/api/client-errors"); // UI 오류 리포트 — 로그인 전 화면도 호출 가능해야 함
     static final RequestMatcher MARKET = PATHS.matcher(HttpMethod.GET, "/api/market/**"); // 비인증 대시보드용 공개 엔드포인트
     static final RequestMatcher META = PATHS.matcher(HttpMethod.GET, "/api/meta"); // enum SSOT — 레이아웃 로드 시 인증 불필요
+    // 로그아웃 — 만료·차단 AT가 실려도 컨트롤러까지 가서 RT를 지운다(AT는 컨트롤러가 직접 파싱, 실패하면 RT만 삭제)
+    static final RequestMatcher LOGOUT = PATHS.matcher(HttpMethod.POST, "/api/auth/logout");
 
     @Override
     public void contribute(AuthorizeHttpRequestsConfigurer<HttpSecurity>.AuthorizationManagerRequestMatcherRegistry registry) {
         registry.requestMatchers("/telegram/webhook").permitAll();
         registry.requestMatchers(CLIENT_ERRORS).permitAll();
         // 토큰 없이 불러야 하는 인증 경로 — 로그인·갱신(RT 쿠키)·로그아웃
-        registry.requestMatchers(HttpMethod.POST, "/api/auth/kakao/callback", "/api/auth/refresh", "/api/auth/logout").permitAll();
+        registry.requestMatchers(HttpMethod.POST, "/api/auth/kakao/callback", "/api/auth/refresh").permitAll();
+        registry.requestMatchers(LOGOUT).permitAll();
         // DevAuthController(local 프로파일 전용) — 그 밖의 프로파일에는 핸들러가 없어 404
         registry.requestMatchers(HttpMethod.POST, "/api/auth/dev-*", "/api/auth/dev-approve/*").permitAll();
         registry.requestMatchers(MARKET, META).permitAll();
     }
 
-    // 공개 인증 경로(로그인·갱신·로그아웃)는 넣지 않는다 — 무효 토큰은 계속 401(TOKEN_* body)
+    // 로그인·갱신은 넣지 않는다 — 무효 토큰은 계속 401(TOKEN_* body). 로그아웃은 401이면 RT가 DB에 남으므로 넣는다
     @Override
     public List<RequestMatcher> anonymousFallbackMatchers() {
-        return List.of(CLIENT_ERRORS, MARKET, META);
+        return List.of(CLIENT_ERRORS, MARKET, META, LOGOUT);
     }
 }
