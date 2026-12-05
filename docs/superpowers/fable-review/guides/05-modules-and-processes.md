@@ -696,6 +696,6 @@ ssh kista-server 'docker ps -a --format "{{.Names}}\t{{.Status}}" | grep kista-'
 
 **platform leaf 가드.** `ApiExceptionReporter`는 kernel `AppErrorRaisedEvent`를 써서 platform으로 갈 수 없다(`platform_must_not_depend_on_other_modules`). `RootSecurityPolicy`는 앱 라우트를 담는다. 둘은 app에 둔다. advice(`ProblemDetailExceptionHandler`)는 이미 platform이다.
 
-**R3 범위 축소(사용자 결정 2026-12-05).** R3는 ops 분리(런타임 설정·감사·오류 로그·텔레그램 + 관리자 컨트롤러·서비스 전부, 새 타입 없이 이동만), `api.web` 조립 코드 → app, `ErrorCodeOpenApiCustomizer` → platform, `trading-web` 삭제, `ExceptionResponseTableTest` 통합만 한다. 관리자 엔드포인트의 소유 모듈 이동은 감사 로그 자리·승인 포트 방향 설계와 R6(포트 역전 제거)를 거친 뒤, ⑦ 이후로 이월한다.
+**R3 범위 축소(사용자 결정 2026-12-05).** R3는 ops 분리(런타임 설정·감사·오류 로그·텔레그램 + 관리자 컨트롤러·서비스 전부, 새 타입 없이 이동만), `api.web` 조립 코드 → app, `ErrorCodeOpenApiCustomizer` → platform, `trading-web` 삭제, `ExceptionResponseTableTest` 통합만 한다. `AppErrorLogPersistenceAdapter`는 계획이 리스너로 적었지만 `AppErrorLogPort` 구현체라(EPR 행 없음) 엔티티·JpaRepository와 함께 ops로 옮긴다 — admin에는 리스너 2개(`AppErrorRaisedListener`·`UserSeedPromotedAuditListener`)만 남고 R5 커밋이 리스너 이동만 담는다(사용자 결정 2026-12-05). `api.web`은 `api.app`(모듈 id `app`)으로 rename한다. 관리자 엔드포인트의 소유 모듈 이동은 감사 로그 자리·승인 포트 방향 설계와 R6(포트 역전 제거)를 거친 뒤, ⑦ 이후로 이월한다.
 
 **착수 전 확인 항목(R4~R7 공통).** 수치 재측정에 더해 "목표 위치로 옮기면 지금 가드(`RootPackageBoundaryTest`·`platform_must_not_depend_on_other_modules`·Modulith 순환)가 허용하는가"를 이동 대상 타입마다 확인한다. 막히면 그 타입은 남기고 이 절처럼 기록한다.
