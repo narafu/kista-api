@@ -14,6 +14,7 @@ import com.kista.api.finance.domain.model.MonthlyClosing;
 import com.kista.api.finance.application.port.output.FinanceCategoryPort;
 import com.kista.api.finance.application.port.output.FinanceGroupPort;
 import com.kista.api.finance.application.port.output.FinanceTransactionPort;
+import com.kista.api.finance.application.port.output.FinanceMemberPort;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -39,6 +40,7 @@ class FinanceTransactionServiceTest {
     @Mock FinanceGroupPort financeGroupPort;
     @Mock FinanceCategoryPort financeCategoryPort;
     @Mock MonthlyClosingGuard monthlyClosingGuard;
+    @Mock FinanceMemberPort financeMemberPort;
     @InjectMocks FinanceTransactionService transactionService;
 
     private static final LocalDate CLOSED_DATE = LocalDate.of(2026, 1, 15);  // personalTransaction의 transactionDate
@@ -77,7 +79,7 @@ class FinanceTransactionServiceTest {
         FinanceTransaction t1 = new FinanceTransaction(UUID.randomUUID(), null, categoryId, userId, LocalDate.of(2026, 1, 15), 10L, "a", null);
         FinanceTransaction t2 = new FinanceTransaction(UUID.randomUUID(), null, categoryId, userId, LocalDate.of(2026, 1, 14), 20L, "b", null);
         when(transactionPort.findPage(any())).thenReturn(List.of(
-                new FinanceTransactionPageRow(t1, "식비"), new FinanceTransactionPageRow(t2, "식비")));
+                new FinanceTransactionPageRow(t1, "식비", null), new FinanceTransactionPageRow(t2, "식비", null)));
 
         CursorPage<FinanceTransaction> page = transactionService.list(userId, filter(null, null, "  점심 "),
                 FinanceTransactionSort.DEFAULT, new PageQuery(null, 1));
@@ -100,7 +102,7 @@ class FinanceTransactionServiceTest {
     void list_cursorValuePerSortKey() {
         when(financeGroupPort.findCurrentGroupId(userId)).thenReturn(Optional.empty());
         FinanceTransaction t = new FinanceTransaction(UUID.randomUUID(), null, categoryId, userId, LocalDate.of(2026, 1, 15), 777L, "", null);
-        when(transactionPort.findPage(any())).thenReturn(List.of(new FinanceTransactionPageRow(t, "식비"), new FinanceTransactionPageRow(t, "식비")));
+        when(transactionPort.findPage(any())).thenReturn(List.of(new FinanceTransactionPageRow(t, "식비", null), new FinanceTransactionPageRow(t, "식비", null)));
         var amount = new FinanceTransactionSort(FinanceTransactionSort.Key.AMOUNT, true);
         var memo = new FinanceTransactionSort(FinanceTransactionSort.Key.MEMO, true);
         var cat = new FinanceTransactionSort(FinanceTransactionSort.Key.CATEGORY, false);
@@ -454,5 +456,132 @@ class FinanceTransactionServiceTest {
         assertThatThrownBy(() -> transactionService.unshare(transactionId, userId))
                 .isInstanceOf(MonthlyClosing.MonthClosedException.class);
         verify(transactionPort, never()).save(any());
+    }
+
+    // ----- restore (삭제 실행 취소) -----
+
+    @Test
+    @DisplayName("restore는 삭제된 거래를 조회해 접근·마감월 검사 후 포트 restore 호출")
+    void restore_callsPortRestore() {
+        when(transactionPort.findIncludingDeleted(transactionId)).thenReturn(Optional.of(personalTransaction()));
+        when(financeGroupPort.findCurrentGroupId(userId)).thenReturn(Optional.empty());
+
+        transactionService.restore(transactionId, userId);
+
+        verify(monthlyClosingGuard).verifyMonthOpen(any(), any(), eq(CLOSED_DATE));
+        verify(transactionPort).restore(transactionId);
+    }
+
+    @Test
+    @DisplayName("restore는 마감월이면 MonthClosedException, restore 미호출")
+    void restore_closedMonth_throwsMonthClosed() {
+        when(transactionPort.findIncludingDeleted(transactionId)).thenReturn(Optional.of(personalTransaction()));
+        when(financeGroupPort.findCurrentGroupId(userId)).thenReturn(Optional.empty());
+        doThrow(new MonthlyClosing.MonthClosedException("2026-01"))
+                .when(monthlyClosingGuard).verifyMonthOpen(any(), any(), eq(CLOSED_DATE));
+
+        assertThatThrownBy(() -> transactionService.restore(transactionId, userId))
+                .isInstanceOf(MonthlyClosing.MonthClosedException.class);
+        verify(transactionPort, never()).restore(any());
+    }
+
+    @Test
+    @DisplayName("restore는 다른 사용자 개인 거래면 SecurityException")
+    void restore_othersPersonal_throwsSecurityException() {
+        FinanceTransaction others = new FinanceTransaction(transactionId, null, categoryId, UUID.randomUUID(),
+                CLOSED_DATE, 50_000L, "점심", null);
+        when(transactionPort.findIncludingDeleted(transactionId)).thenReturn(Optional.of(others));
+        when(financeGroupPort.findCurrentGroupId(userId)).thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> transactionService.restore(transactionId, userId))
+                .isInstanceOf(SecurityException.class);
+        verify(transactionPort, never()).restore(any());
+    }
+
+    @Test
+    @DisplayName("restore는 내 그룹이 아닌 그룹 공유 거래면 SecurityException(그룹 공유 잠금)")
+    void restore_otherGroupShared_throwsSecurityException() {
+        FinanceTransaction shared = new FinanceTransaction(transactionId, UUID.randomUUID(), categoryId, UUID.randomUUID(),
+                CLOSED_DATE, 50_000L, "점심", null);
+        when(transactionPort.findIncludingDeleted(transactionId)).thenReturn(Optional.of(shared));
+        when(financeGroupPort.findCurrentGroupId(userId)).thenReturn(Optional.of(groupId));
+
+        assertThatThrownBy(() -> transactionService.restore(transactionId, userId))
+                .isInstanceOf(SecurityException.class);
+        verify(transactionPort, never()).restore(any());
+    }
+
+    @Test
+    @DisplayName("restore는 없는 id면 NoSuchElementException")
+    void restore_unknownId_throwsNoSuchElement() {
+        when(transactionPort.findIncludingDeleted(transactionId)).thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> transactionService.restore(transactionId, userId))
+                .isInstanceOf(java.util.NoSuchElementException.class);
+        verify(transactionPort, never()).restore(any());
+    }
+
+    // ----- export (CSV) -----
+
+    @Test
+    @DisplayName("export는 list와 같은 필터 해석(카테고리 하위 트리·memo trim·기간·cursor null)으로 findPage 호출")
+    void export_usesSameFilterResolutionAsList() {
+        UUID childId = UUID.randomUUID();
+        when(financeGroupPort.findCurrentGroupId(userId)).thenReturn(Optional.of(groupId));
+        when(financeCategoryPort.findSelectable(userId, groupId, null)).thenReturn(List.of(
+                category(categoryId, null, FinanceCategory.Type.EXPENSE, "식비"),
+                category(childId, categoryId, FinanceCategory.Type.EXPENSE, "외식")));
+        FinanceTransaction t = personalTransaction();
+        when(transactionPort.findPage(any())).thenReturn(List.of(new FinanceTransactionPageRow(t, "식비", FinanceCategory.Type.EXPENSE)));
+        LocalDate from = LocalDate.of(2026, 1, 1);
+        LocalDate to = LocalDate.of(2026, 1, 31);
+
+        List<FinanceTransactionPageRow> rows = transactionService.export(userId,
+                new FinanceTransactionListFilter(from, to, FinanceCategory.Type.EXPENSE, categoryId, "  점심 ", null),
+                FinanceTransactionSort.DEFAULT);
+
+        assertThat(rows).hasSize(1);
+        var captor = org.mockito.ArgumentCaptor.forClass(FinanceTransactionPageQuery.class);
+        verify(transactionPort).findPage(captor.capture());
+        FinanceTransactionPageQuery q = captor.getValue();
+        assertThat(q.categoryIds()).containsExactlyInAnyOrder(categoryId, childId);
+        assertThat(q.memo()).isEqualTo("점심");
+        assertThat(q.from()).isEqualTo(from);
+        assertThat(q.to()).isEqualTo(to);
+        assertThat(q.cursor()).isNull();
+    }
+
+    @Test
+    @DisplayName("export는 type=ASSET이면 IllegalArgumentException")
+    void export_assetType_throws() {
+        assertThatThrownBy(() -> transactionService.export(userId, filter(FinanceCategory.Type.ASSET, null, null),
+                FinanceTransactionSort.DEFAULT))
+                .isInstanceOf(IllegalArgumentException.class);
+        verify(transactionPort, never()).findPage(any());
+    }
+
+    @Test
+    @DisplayName("restore는 같은 그룹 공유 기록의 입력자가 탈퇴했으면 IllegalStateException, restore 미호출")
+    void restore_leftMemberShared_throwsIllegalState() {
+        UUID leaver = UUID.randomUUID();
+        when(transactionPort.findIncludingDeleted(transactionId)).thenReturn(Optional.of(new FinanceTransaction(
+                transactionId, groupId, categoryId, leaver, CLOSED_DATE, 50_000L, "점심", null)));
+        when(financeGroupPort.findCurrentGroupId(userId)).thenReturn(Optional.of(groupId));
+        when(financeMemberPort.exists(leaver)).thenReturn(false);
+
+        assertThatThrownBy(() -> transactionService.restore(transactionId, userId))
+                .isInstanceOf(IllegalStateException.class);
+        verify(transactionPort, never()).restore(any());
+    }
+
+    @Test
+    @DisplayName("restore는 본인 기록이면 입력자 존재 조회(exists)를 하지 않는다")
+    void restore_ownRecord_doesNotCallMemberExists() {
+        when(transactionPort.findIncludingDeleted(transactionId)).thenReturn(Optional.of(personalTransaction()));
+        when(financeGroupPort.findCurrentGroupId(userId)).thenReturn(Optional.empty());
+
+        transactionService.restore(transactionId, userId);
+
+        verify(financeMemberPort, never()).exists(any());
     }
 }

@@ -52,8 +52,8 @@ class ListEnvelopeContractTest {
                 handlerCount++;
                 Class<?> body = bodyType(reflected.getGenericReturnType());
                 if (body == Items.class || body == CursorPage.class) envelopeCount++;
-                // 배열·Iterable(List·Set·Collection 등)을 그대로 내보내면 위반
-                if (body.isArray() || Iterable.class.isAssignableFrom(body)) violations.add(method.getFullName());
+                // 배열·Iterable(List·Set·Collection 등)을 그대로 내보내면 위반 — byte[]는 파일 본문(CSV 내보내기 등)이라 제외
+                if ((body.isArray() && body != byte[].class) || Iterable.class.isAssignableFrom(body)) violations.add(method.getFullName());
             }
         }
         // 스캔이 비면 규칙이 공허하게 통과한다 — 핸들러와 봉투 사용처가 실제로 잡히는지 함께 확인

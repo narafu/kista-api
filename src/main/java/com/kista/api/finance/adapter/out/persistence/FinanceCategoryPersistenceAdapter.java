@@ -55,6 +55,16 @@ public class FinanceCategoryPersistenceAdapter implements FinanceCategoryPort {
     }
 
     @Override
+    public void restoreWithChildren(FinanceCategory category) {
+        try {
+            jpaRepository.restoreWithChildren(category.id());
+        } catch (DataIntegrityViolationException _) {
+            // 삭제 뒤 같은 부모·같은 이름 카테고리가 새로 생긴 경우(uq_finance_categories_*_parent_name)
+            throw new FinanceCategory.DuplicateNameException(category.name());
+        }
+    }
+
+    @Override
     public void softDeleteByUserId(UUID userId) {
         jpaRepository.softDeleteByUserId(userId, Instant.now(clock));
     }

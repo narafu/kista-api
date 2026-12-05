@@ -1171,6 +1171,29 @@ flows:
         state: "항목의 group_id 설정·해제"
         fail: 남의 항목을 공유하면 403, 소속 그룹이 없으면 400, 이미 다른 그룹에 공유된 항목이면 409.
 
+      - id: restore
+        lane: web
+        to: [db]
+        title: 삭제 실행 취소
+        desc: >-
+          삭제 직후 토스트의 "실행 취소"가 거래·자산 기록·계좌·카테고리의 소프트 삭제를 되돌린다(POST …/{id}/restore, 204). 삭제와 같은 접근 검사(그룹 공유 잠금)와
+          마감월 검사(거래·자산)를 거치고, 카테고리는 그때 함께 지운 하위까지 되살린다. 예산은 하드 삭제라 대상이 아니다. 집계는 매번 활성 행을 읽어 복구가 바로 반영된다.
+        code: [FinanceTransactionService#restore, AssetSnapshotService#restore, FinanceAccountService#restore, FinanceCategoryService#restore]
+        cond: 삭제 토스트에서 실행 취소를 누를 때
+        state: "deleted_at → NULL"
+        fail: 남의 항목이면 403, 마감월이면 409(MONTH_CLOSED), 삭제 뒤 같은 계좌번호·같은 이름이 새로 생겼으면 409, 상위 카테고리·연결 계좌가 삭제돼 있거나 입력자가 탈퇴했으면 400.
+
+      - id: export
+        lane: web
+        to: [db]
+        title: CSV 내보내기
+        desc: >-
+          거래(GET /api/finance/transactions/export)와 자산 기록(GET /api/finance/asset-snapshots/export)을 목록과 같은 필터로 text/csv(UTF-8 BOM) 파일로 내려준다.
+          금액은 화면의 금액 숨김과 무관하게 원값이다.
+        code: [FinanceTransactionController#export, AssetSnapshotController#export, FinanceTransactionService#export]
+        cond: 목록의 내보내기 링크를 누를 때
+        fail: 목록과 같은 파라미터 오류는 400.
+
       - id: month-check
         lane: web
         to: [db]

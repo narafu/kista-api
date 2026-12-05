@@ -10,6 +10,8 @@ import com.kista.shared.platform.page.PageQuery;
 import com.kista.api.finance.domain.model.FlowSummary;
 import com.kista.api.finance.domain.model.FlowTrendPoint;
 import com.kista.api.finance.domain.model.FinanceTransactionCommand;
+import com.kista.api.finance.domain.model.FinanceTransactionPageRow;
+import com.kista.shared.support.FixedClockTestConfig;
 import com.kista.api.finance.application.service.FinanceTransactionService;
 import com.kista.api.admin.application.port.output.AppErrorLogPort;
 import org.junit.jupiter.api.Test;
@@ -17,6 +19,7 @@ import org.junit.jupiter.api.parallel.Execution;
 import org.junit.jupiter.api.parallel.ExecutionMode;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
+import org.springframework.context.annotation.Import;
 import org.springframework.http.MediaType;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
@@ -40,6 +43,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 @WebMvcTest(FinanceTransactionController.class)
+@Import(FixedClockTestConfig.class)
 @Execution(ExecutionMode.SAME_THREAD)
 class FinanceTransactionControllerTest {
 
@@ -295,5 +299,132 @@ class FinanceTransactionControllerTest {
                 .andExpect(status().isBadRequest());
 
         verifyNoInteractions(financeTransactionService);
+    }
+
+    @Test
+    void restore_returns204AndCallsService() throws Exception {
+        UUID id = UUID.randomUUID();
+
+        mockMvc.perform(post("/api/finance/transactions/{id}/restore", id)
+                        .with(csrf()).with(authentication(userToken(USER_ID))))
+                .andExpect(status().isNoContent());
+
+        verify(financeTransactionService).restore(id, USER_ID);
+    }
+
+    @Test
+    void restore_closedMonth_returns409WithCode() throws Exception {
+        UUID id = UUID.randomUUID();
+        doThrow(new com.kista.api.finance.domain.model.MonthlyClosing.MonthClosedException("2026-01"))
+                .when(financeTransactionService).restore(id, USER_ID);
+
+        mockMvc.perform(post("/api/finance/transactions/{id}/restore", id)
+                        .with(csrf()).with(authentication(userToken(USER_ID))))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("MONTH_CLOSED"));
+    }
+
+    // ----- export (CSV) -----
+
+    private static FinanceTransactionPageRow csvRow(String memo, long amount, FinanceCategory.Type type, UUID groupId) {
+        FinanceTransaction t = new FinanceTransaction(UUID.randomUUID(), groupId, UUID.randomUUID(), USER_ID,
+                LocalDate.of(2026, 8, 1), amount, memo, Instant.now());
+        return new FinanceTransactionPageRow(t, "식비", type);
+    }
+
+    private String exportCsv(FinanceTransactionPageRow... rows) throws Exception {
+        when(financeTransactionService.export(any(), any(), any())).thenReturn(List.of(rows));
+        byte[] body = mockMvc.perform(get("/api/finance/transactions/export")
+                        .with(authentication(userToken(USER_ID))))
+                .andExpect(status().isOk())
+                .andExpect(header().string("Content-Type", "text/csv;charset=UTF-8"))
+                .andExpect(header().string("Content-Disposition", org.hamcrest.Matchers.containsString("attachment")))
+                .andReturn().getResponse().getContentAsByteArray();
+        // BOM(EF BB BF)으로 시작
+        org.assertj.core.api.Assertions.assertThat(body).startsWith((byte) 0xEF, (byte) 0xBB, (byte) 0xBF);
+        return new String(body, java.nio.charset.StandardCharsets.UTF_8);
+    }
+
+    @Test
+    void export_writesHeaderRawAmountAndLabels() throws Exception {
+        String csv = exportCsv(csvRow("점심", 1234567L, FinanceCategory.Type.EXPENSE, null),
+                csvRow("회식", 5000L, FinanceCategory.Type.EXPENSE, UUID.randomUUID()));
+
+        String[] lines = csv.split("\r\n");
+        org.assertj.core.api.Assertions.assertThat(lines[0]).isEqualTo("\uFEFF거래일,유형,카테고리,금액,메모,공유");
+        org.assertj.core.api.Assertions.assertThat(lines[1]).isEqualTo("2026-08-01,소비,식비,1234567,점심,개인");
+        org.assertj.core.api.Assertions.assertThat(lines[2]).isEqualTo("2026-08-01,소비,식비,5000,회식,그룹");
+    }
+
+    @Test
+    void export_neutralizesFormulaAndEscapesCommaQuote() throws Exception {
+        String csv = exportCsv(csvRow("=SUM(A1)", 1L, FinanceCategory.Type.EXPENSE, null),
+                csvRow("a,\"b\"", 2L, FinanceCategory.Type.EXPENSE, null));
+
+        String[] lines = csv.split("\r\n");
+        org.assertj.core.api.Assertions.assertThat(lines[1]).isEqualTo("2026-08-01,소비,식비,1,'=SUM(A1),개인");
+        org.assertj.core.api.Assertions.assertThat(lines[2]).isEqualTo("2026-08-01,소비,식비,2,\"a,\"\"b\"\"\",개인");
+    }
+
+    @Test
+    void export_nullCategoryTypeAndMemo_emptyCells() throws Exception {
+        String csv = exportCsv(csvRow(null, 7L, null, null));
+
+        org.assertj.core.api.Assertions.assertThat(csv.split("\r\n")[1]).isEqualTo("2026-08-01,,식비,7,,개인");
+    }
+
+    @Test
+    void listAndExport_sameQuery_passSameFilterToService() throws Exception {
+        UUID categoryId = UUID.randomUUID();
+        UUID filterUser = UUID.randomUUID();
+        when(financeTransactionService.list(any(), any(), any(), any())).thenReturn(new CursorPage<>(List.of(), null, false));
+        when(financeTransactionService.export(any(), any(), any())).thenReturn(List.of());
+        var query = new org.springframework.util.LinkedMultiValueMap<String, String>();
+        query.add("range", "LAST_3_MONTHS");
+        query.add("type", "EXPENSE");
+        query.add("categoryId", categoryId.toString());
+        query.add("memo", "점심");
+        query.add("userId", filterUser.toString());
+
+        mockMvc.perform(get("/api/finance/transactions").queryParams(query).with(authentication(userToken(USER_ID))))
+                .andExpect(status().isOk());
+        mockMvc.perform(get("/api/finance/transactions/export").queryParams(query).with(authentication(userToken(USER_ID))))
+                .andExpect(status().isOk());
+
+        var listFilter = org.mockito.ArgumentCaptor.forClass(com.kista.api.finance.domain.model.FinanceTransactionListFilter.class);
+        var exportFilter = org.mockito.ArgumentCaptor.forClass(com.kista.api.finance.domain.model.FinanceTransactionListFilter.class);
+        verify(financeTransactionService).list(eq(USER_ID), listFilter.capture(), any(), any());
+        verify(financeTransactionService).export(eq(USER_ID), exportFilter.capture(), eq(FinanceTransactionSort.DEFAULT));
+        // range=LAST_3_MONTHS는 고정 Clock(KST 2026-01-06)의 오늘 기준 시작일로 해석된다
+        LocalDate expectedFrom = LocalDate.now(com.kista.shared.support.FixedClockTestConfig.FIXED).minusMonths(3).plusDays(1);
+        org.assertj.core.api.Assertions.assertThat(exportFilter.getValue()).isEqualTo(listFilter.getValue());
+        org.assertj.core.api.Assertions.assertThat(exportFilter.getValue()).isEqualTo(
+                new com.kista.api.finance.domain.model.FinanceTransactionListFilter(expectedFrom, null,
+                        FinanceCategory.Type.EXPENSE, categoryId, "점심", filterUser));
+    }
+
+    @Test
+    void export_rangeWithFrom_returns400() throws Exception {
+        mockMvc.perform(get("/api/finance/transactions/export").param("range", "LAST_3_MONTHS").param("from", "2026-01-01")
+                        .with(authentication(userToken(USER_ID))))
+                .andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void list_rangeWithFrom_returns400() throws Exception {
+        mockMvc.perform(get("/api/finance/transactions").param("range", "LAST_3_MONTHS").param("from", "2026-01-01")
+                        .with(authentication(userToken(USER_ID))))
+                .andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void restore_illegalState_returns400() throws Exception {
+        UUID id = UUID.randomUUID();
+        doThrow(new IllegalStateException("탈퇴한 사용자의 기록은 복구할 수 없습니다."))
+                .when(financeTransactionService).restore(id, USER_ID);
+
+        mockMvc.perform(post("/api/finance/transactions/{id}/restore", id)
+                        .with(csrf()).with(authentication(userToken(USER_ID))))
+                .andExpect(status().isBadRequest());
     }
 }

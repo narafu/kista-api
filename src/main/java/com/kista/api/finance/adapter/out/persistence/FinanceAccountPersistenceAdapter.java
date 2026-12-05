@@ -59,6 +59,11 @@ public class FinanceAccountPersistenceAdapter implements FinanceAccountPort {
     }
 
     @Override
+    public void restore(UUID id) {
+        jpaRepository.restoreById(id);
+    }
+
+    @Override
     public void softDelete(UUID id) {
         jpaRepository.softDeleteById(id, Instant.now(clock));
     }

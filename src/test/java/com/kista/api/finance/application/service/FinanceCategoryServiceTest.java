@@ -4,6 +4,7 @@ import com.kista.api.finance.domain.model.FinanceCategory;
 import com.kista.api.finance.domain.model.FinanceCategoryCommand;
 import com.kista.api.finance.application.port.output.FinanceCategoryPort;
 import com.kista.api.finance.application.port.output.FinanceGroupPort;
+import com.kista.api.finance.application.port.output.FinanceMemberPort;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -27,6 +28,7 @@ class FinanceCategoryServiceTest {
 
     @Mock FinanceCategoryPort categoryPort;
     @Mock FinanceGroupPort financeGroupPort;
+    @Mock FinanceMemberPort financeMemberPort;
     @InjectMocks FinanceCategoryService categoryService;
 
     private final UUID userId = UUID.randomUUID();
@@ -488,5 +490,109 @@ class FinanceCategoryServiceTest {
         assertThat(result).isEqualTo(personal);
         verify(categoryPort, never()).unshareWithChildren(any());
         verify(categoryPort, never()).findByIdOrThrow(any());
+    }
+
+    // ----- restore (삭제 실행 취소) -----
+
+    @Test
+    @DisplayName("restore는 접근 검사 후 restoreWithChildren 호출(루트 카테고리는 부모 확인 생략)")
+    void restore_rootCategory_callsRestoreWithChildren() {
+        FinanceCategory category = groupCategory(groupId);
+        when(categoryPort.findByIdOrThrow(categoryId)).thenReturn(category);
+        when(financeGroupPort.findCurrentGroupId(userId)).thenReturn(Optional.of(groupId));
+
+        categoryService.restore(categoryId, userId);
+
+        verify(categoryPort).restoreWithChildren(category);
+        verify(categoryPort, never()).findActiveById(any());
+    }
+
+    @Test
+    @DisplayName("restore는 부모가 활성이면 복구")
+    void restore_activeParent_restores() {
+        UUID parentId = UUID.randomUUID();
+        FinanceCategory child = new FinanceCategory(categoryId, null, parentId, userId,
+                FinanceCategory.Type.EXPENSE, "외식", 10, null);
+        when(categoryPort.findByIdOrThrow(categoryId)).thenReturn(child);
+        when(financeGroupPort.findCurrentGroupId(userId)).thenReturn(Optional.empty());
+        when(categoryPort.findActiveById(parentId)).thenReturn(Optional.of(personalCategory()));
+
+        categoryService.restore(categoryId, userId);
+
+        verify(categoryPort).restoreWithChildren(child);
+    }
+
+    @Test
+    @DisplayName("restore는 시스템 카테고리면 SecurityException")
+    void restore_systemCategory_throwsSecurityException() {
+        when(categoryPort.findByIdOrThrow(categoryId)).thenReturn(systemCategory());
+
+        assertThatThrownBy(() -> categoryService.restore(categoryId, userId))
+                .isInstanceOf(SecurityException.class);
+        verify(categoryPort, never()).restoreWithChildren(any());
+    }
+
+    @Test
+    @DisplayName("restore는 부모가 비활성이면 IllegalStateException")
+    void restore_inactiveParent_throwsIllegalState() {
+        UUID parentId = UUID.randomUUID();
+        FinanceCategory child = new FinanceCategory(categoryId, null, parentId, userId,
+                FinanceCategory.Type.EXPENSE, "외식", 10, null);
+        when(categoryPort.findByIdOrThrow(categoryId)).thenReturn(child);
+        when(financeGroupPort.findCurrentGroupId(userId)).thenReturn(Optional.empty());
+        when(categoryPort.findActiveById(parentId)).thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> categoryService.restore(categoryId, userId))
+                .isInstanceOf(IllegalStateException.class);
+        verify(categoryPort, never()).restoreWithChildren(any());
+    }
+
+    @Test
+    @DisplayName("restore는 다른 사용자 개인 카테고리면 SecurityException")
+    void restore_othersPersonal_throwsSecurityException() {
+        FinanceCategory others = new FinanceCategory(categoryId, null, null, UUID.randomUUID(),
+                FinanceCategory.Type.EXPENSE, "식비", 10, null);
+        when(categoryPort.findByIdOrThrow(categoryId)).thenReturn(others);
+        when(financeGroupPort.findCurrentGroupId(userId)).thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> categoryService.restore(categoryId, userId))
+                .isInstanceOf(SecurityException.class);
+        verify(categoryPort, never()).restoreWithChildren(any());
+    }
+
+    @Test
+    @DisplayName("restore는 내 그룹이 아닌 그룹 공유 카테고리면 SecurityException(그룹 공유 잠금)")
+    void restore_otherGroupShared_throwsSecurityException() {
+        when(categoryPort.findByIdOrThrow(categoryId)).thenReturn(new FinanceCategory(categoryId, UUID.randomUUID(), null,
+                UUID.randomUUID(), FinanceCategory.Type.EXPENSE, "식비", 10, null));
+        when(financeGroupPort.findCurrentGroupId(userId)).thenReturn(Optional.of(groupId));
+
+        assertThatThrownBy(() -> categoryService.restore(categoryId, userId))
+                .isInstanceOf(SecurityException.class);
+        verify(categoryPort, never()).restoreWithChildren(any());
+    }
+
+    @Test
+    @DisplayName("restore는 없는 id면 NoSuchElementException")
+    void restore_unknownId_throwsNoSuchElement() {
+        when(categoryPort.findByIdOrThrow(categoryId)).thenThrow(new java.util.NoSuchElementException("없음"));
+
+        assertThatThrownBy(() -> categoryService.restore(categoryId, userId))
+                .isInstanceOf(java.util.NoSuchElementException.class);
+        verify(categoryPort, never()).restoreWithChildren(any());
+    }
+
+    @Test
+    @DisplayName("restore는 같은 그룹 공유 기록의 입력자가 탈퇴했으면 IllegalStateException, restore 미호출")
+    void restore_leftMemberShared_throwsIllegalState() {
+        UUID leaver = UUID.randomUUID();
+        when(categoryPort.findByIdOrThrow(categoryId)).thenReturn(new FinanceCategory(categoryId, groupId, null, leaver,
+                FinanceCategory.Type.EXPENSE, "식비", 10, null));
+        when(financeGroupPort.findCurrentGroupId(userId)).thenReturn(Optional.of(groupId));
+        when(financeMemberPort.exists(leaver)).thenReturn(false);
+
+        assertThatThrownBy(() -> categoryService.restore(categoryId, userId))
+                .isInstanceOf(IllegalStateException.class);
+        verify(categoryPort, never()).restoreWithChildren(any());
     }
 }

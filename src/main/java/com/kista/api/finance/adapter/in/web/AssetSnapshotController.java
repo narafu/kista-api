@@ -31,6 +31,8 @@ import org.springframework.web.bind.annotation.*;
 
 import java.net.URI;
 import java.time.YearMonth;
+import java.util.Arrays;
+import java.util.List;
 import java.util.UUID;
 
 @Tag(name = "재무")
@@ -61,6 +63,30 @@ public class AssetSnapshotController {
         return Items.of(assetSnapshotService.list(userId, month, categoryId, assetClass, market, filterUserId).stream()
                 .map(this::enrich)
                 .toList());
+    }
+
+    @Operation(summary = "자산 기록 CSV 내보내기", description = "목록과 같은 필터(month 필수·categoryId·assetClass·market·userId)·순서의 한 달치를 text/csv(UTF-8 BOM)로 내려줍니다. "
+            + "열: 기준일, 카테고리, 계좌, 금융기관, 소유자, 자산군, 시장, 전략, 메모, 금액(원 정수, 금액 숨김과 무관한 원값), 공유(개인·그룹).")
+    @ApiResponses({
+            @ApiResponse(responseCode = "200", description = "내보내기 성공"),
+            @ApiResponse(responseCode = "400", description = "month 누락 또는 형식 오류")
+    })
+    @GetMapping("/export")
+    public ResponseEntity<byte[]> export(
+            @AuthenticationPrincipal UUID userId,
+            @RequestParam @DateTimeFormat(pattern = "yyyy-MM") YearMonth month,
+            @RequestParam(required = false) UUID categoryId,
+            @RequestParam(required = false) AssetClass assetClass,
+            @RequestParam(required = false) Market market,
+            @RequestParam(name = "userId", required = false) UUID filterUserId) {
+        List<List<?>> rows = assetSnapshotService.list(userId, month, categoryId, assetClass, market, filterUserId).stream()
+                .map(this::enrich)
+                .<List<?>>map(a -> Arrays.asList(a.entryDate(), a.categoryName(), a.accountName(), a.accountInstitution(),
+                        a.accountOwner(), a.assetClass().getLabel(), a.market().getLabel(), a.strategy(), a.memo(), a.amount(),
+                        a.groupId() == null ? "개인" : "그룹"))
+                .toList();
+        return FinanceCsv.response("finance-asset-snapshots-" + month + ".csv",
+                List.of("기준일", "카테고리", "계좌", "금융기관", "소유자", "자산군", "시장", "전략", "메모", "금액", "공유"), rows);
     }
 
     @Operation(summary = "자산 월 요약", description = "month 생략 시 가장 최근 기록 월. 직전 기록 월 요약(previous)을 함께 반환합니다.")
@@ -178,6 +204,21 @@ public class AssetSnapshotController {
             @Parameter(description = "자산 기록 ID") @PathVariable UUID id,
             @AuthenticationPrincipal UUID userId) {
         assetSnapshotService.delete(id, userId);
+    }
+
+    @Operation(summary = "자산 기록 삭제 실행 취소", description = "삭제한 자산 기록을 되살립니다. 삭제와 같은 접근·마감월 검사를 거칩니다. 이미 활성이면 그대로 204입니다.")
+    @ApiResponses({
+            @ApiResponse(responseCode = "204", description = "복구 성공"),
+            @ApiResponse(responseCode = "403", description = "접근 권한 없음"),
+            @ApiResponse(responseCode = "404", description = "자산 기록을 찾을 수 없음"),
+            @ApiResponse(responseCode = "409", description = "기록 점검이 완료된 달(MONTH_CLOSED)")
+    })
+    @PostMapping("/{id}/restore")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void restore(
+            @Parameter(description = "자산 기록 ID") @PathVariable UUID id,
+            @AuthenticationPrincipal UUID userId) {
+        assetSnapshotService.restore(id, userId);
     }
 
     // 카테고리·계좌 이름을 매 행마다 조회한다(N+1) — 개인 재무 규모(수십~수백 건)에서는 무시할 수 있는 비용이라

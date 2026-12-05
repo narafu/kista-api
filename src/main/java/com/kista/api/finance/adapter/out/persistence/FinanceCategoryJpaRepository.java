@@ -29,14 +29,26 @@ interface FinanceCategoryJpaRepository extends JpaRepository<FinanceCategoryEnti
     // 쓰기 경로(update/updateSystem) 전용 — 삭제된 카테고리는 제외해 save() merge로 조용히 되살아나는 것을 막는다
     Optional<FinanceCategoryEntity> findByIdAndDeletedAtIsNull(UUID id);
 
-    // 소프트 삭제 시 모든 하위 세대(임의 depth) 동반 — recursive CTE로 전체 서브트리 조회 후 일괄 UPDATE
+    // 소프트 삭제 시 모든 하위 세대(임의 depth) 동반 — recursive CTE로 전체 서브트리 조회 후 일괄 UPDATE.
+    // 이미 삭제된 행은 시각을 덮어쓰지 않는다 — 복구가 "같은 시각에 함께 지운 행"만 되살리는 기준이다
     @Modifying
     @Query(nativeQuery = true, value = "WITH RECURSIVE descendants AS (" +
             "SELECT id FROM finance.finance_categories WHERE id = :id " +
             "UNION ALL " +
             "SELECT c.id FROM finance.finance_categories c INNER JOIN descendants d ON c.parent_id = d.id" +
-            ") UPDATE finance.finance_categories SET deleted_at = :now WHERE id IN (SELECT id FROM descendants)")
+            ") UPDATE finance.finance_categories SET deleted_at = :now WHERE id IN (SELECT id FROM descendants) AND deleted_at IS NULL")
     void softDeleteWithChildren(@Param("id") UUID id, @Param("now") Instant now);
+
+    // 삭제 실행 취소 — 서브트리 중 대상과 같은 시각에 삭제된 행만 되살린다(그 전에 따로 지운 하위는 그대로).
+    // 대상이 활성이면 deleted_at = NULL 비교가 거짓이라 아무 행도 바뀌지 않는다(멱등)
+    @Modifying
+    @Query(nativeQuery = true, value = "WITH RECURSIVE descendants AS (" +
+            "SELECT id FROM finance.finance_categories WHERE id = :id " +
+            "UNION ALL " +
+            "SELECT c.id FROM finance.finance_categories c INNER JOIN descendants d ON c.parent_id = d.id" +
+            ") UPDATE finance.finance_categories SET deleted_at = NULL WHERE id IN (SELECT id FROM descendants) " +
+            "AND deleted_at = (SELECT deleted_at FROM finance.finance_categories WHERE id = :id)")
+    void restoreWithChildren(@Param("id") UUID id);
 
     // 회원 탈퇴 시 내가 만든 그룹 카테고리만 (시스템은 userId NULL이라 자동 제외)
     @Modifying

@@ -10,6 +10,7 @@ import com.kista.api.finance.domain.model.Market;
 import com.kista.api.finance.application.port.output.AssetSnapshotPort;
 import com.kista.api.finance.application.port.output.FinanceCategoryPort;
 import com.kista.api.finance.application.port.output.FinanceGroupPort;
+import com.kista.api.finance.application.port.output.FinanceMemberPort;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.jspecify.annotations.Nullable;
@@ -27,6 +28,7 @@ import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.NoSuchElementException;
 import java.util.Optional;
 import java.util.Set;
 import java.util.TreeMap;
@@ -46,6 +48,7 @@ public class AssetSnapshotService {
     private final FinanceCategoryPort financeCategoryPort;
     private final FinanceAccountPort financeAccountPort; // 스냅샷 계좌명 조회
     private final MonthlyClosingGuard monthlyClosingGuard;
+    private final FinanceMemberPort financeMemberPort; // 복구 시 입력자 탈퇴 여부 확인
 
     @Transactional(readOnly = true)
     public List<AssetSnapshot> list(UUID userId, YearMonth month, @Nullable UUID categoryId,
@@ -107,6 +110,20 @@ public class AssetSnapshotService {
         monthlyClosingGuard.verifyMonthOpen(currentGroupId, userId, existing.entryDate());
         assetSnapshotPort.softDelete(snapshotId);
         log.info("[userId={}] 자산 스냅샷 삭제: snapshotId={}", userId, snapshotId);
+    }
+
+    // 삭제 실행 취소 — 삭제와 같은 접근(그룹 공유 잠금)·마감월 검사. 이미 활성이면 그대로(멱등)
+    public void restore(UUID snapshotId, UUID userId) {
+        AssetSnapshot existing = assetSnapshotPort.findIncludingDeleted(snapshotId)
+                .orElseThrow(() -> new NoSuchElementException("자산 기록을 찾을 수 없습니다: " + snapshotId));
+        UUID currentGroupId = FinanceAccessSupport.verifyRestorable(existing, userId, financeGroupPort, financeMemberPort);
+        monthlyClosingGuard.verifyMonthOpen(currentGroupId, userId, existing.entryDate());
+        // 계좌 삭제는 활성 스냅샷이 있으면 막힌다 — 그 뒤 스냅샷만 되살려 삭제된 계좌에 묶이지 않게 한다
+        if (existing.accountId() != null && financeAccountPort.findActiveById(existing.accountId()).isEmpty()) {
+            throw new IllegalStateException("연결된 계좌가 삭제되어 복구할 수 없습니다.");
+        }
+        assetSnapshotPort.restore(snapshotId);
+        log.info("[userId={}] 자산 스냅샷 복구: snapshotId={}", userId, snapshotId);
     }
 
     // 개인 소유 자산 기록을 소유자가 자신의 현재 그룹으로 전환한다. 본인 것만 전환 가능(그룹 멤버 전체 아님).

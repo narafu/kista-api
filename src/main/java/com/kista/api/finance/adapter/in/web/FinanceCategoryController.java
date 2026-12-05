@@ -130,4 +130,20 @@ public class FinanceCategoryController {
             @AuthenticationPrincipal UUID userId) {
         financeCategoryService.delete(id, userId);
     }
+
+    @Operation(summary = "카테고리 삭제 실행 취소", description = "삭제한 카테고리와, 그때 함께 삭제된 하위 카테고리를 되살립니다. 삭제와 같은 검사를 거칩니다. 이미 활성이면 그대로 204입니다.")
+    @ApiResponses({
+            @ApiResponse(responseCode = "204", description = "복구 성공"),
+            @ApiResponse(responseCode = "400", description = "상위 카테고리가 삭제돼 있음"),
+            @ApiResponse(responseCode = "403", description = "시스템 카테고리이거나 접근 권한 없음"),
+            @ApiResponse(responseCode = "404", description = "카테고리를 찾을 수 없음"),
+            @ApiResponse(responseCode = "409", description = "삭제 뒤 같은 이름의 카테고리가 새로 생김")
+    })
+    @PostMapping("/{id}/restore")
+    @ResponseStatus(org.springframework.http.HttpStatus.NO_CONTENT)
+    public void restore(
+            @Parameter(description = "카테고리 ID") @PathVariable UUID id,
+            @AuthenticationPrincipal UUID userId) {
+        financeCategoryService.restore(id, userId);
+    }
 }

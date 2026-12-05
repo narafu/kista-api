@@ -212,4 +212,15 @@ class FinanceAccountControllerTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.groupId").value(nullValue()));
     }
+
+    @Test
+    void restore_returns204AndCallsService() throws Exception {
+        UUID id = UUID.randomUUID();
+
+        mockMvc.perform(post("/api/finance/accounts/{id}/restore", id)
+                        .with(csrf()).with(authentication(userToken(USER_ID))))
+                .andExpect(status().isNoContent());
+
+        verify(financeAccountService).restore(id, USER_ID);
+    }
 }

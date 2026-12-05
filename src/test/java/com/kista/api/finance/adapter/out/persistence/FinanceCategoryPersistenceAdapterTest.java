@@ -210,4 +210,67 @@ class FinanceCategoryPersistenceAdapterTest extends DataJpaTestBase {
         assertThat(adapter.findActiveById(mine.id())).isEmpty();
         assertThat(adapter.findActiveById(others.id())).isPresent();
     }
+
+    private boolean isDeleted(UUID id) {
+        return jdbcTemplate.queryForObject("SELECT deleted_at IS NOT NULL FROM finance_categories WHERE id = ?", Boolean.class, id);
+    }
+
+    @Test
+    void restoreWithChildren_revivesParentAndChildrenDeletedTogether() {
+        FinanceCategory l1 = adapter.save(groupCategory(null, FinanceCategory.Type.EXPENSE, "L1"));
+        FinanceCategory l2 = adapter.save(groupCategory(l1.id(), FinanceCategory.Type.EXPENSE, "L2"));
+        adapter.softDeleteWithChildren(l1.id());
+        assertThat(isDeleted(l1.id())).isTrue();
+        assertThat(isDeleted(l2.id())).isTrue();
+
+        adapter.restoreWithChildren(l1);
+
+        assertThat(isDeleted(l1.id())).isFalse();
+        assertThat(isDeleted(l2.id())).isFalse();
+    }
+
+    // 고정 Clock이라 연속 삭제의 deleted_at이 같아져 "먼저 따로 삭제" 상황을 SQL로 하루 앞당겨 재현한다
+    @Test
+    void restoreWithChildren_keepsChildDeletedSeparatelyBeforeParentDeletion() {
+        FinanceCategory l1 = adapter.save(groupCategory(null, FinanceCategory.Type.EXPENSE, "L1"));
+        FinanceCategory early = adapter.save(groupCategory(l1.id(), FinanceCategory.Type.EXPENSE, "먼저삭제"));
+        FinanceCategory late = adapter.save(groupCategory(l1.id(), FinanceCategory.Type.EXPENSE, "함께삭제"));
+        adapter.softDeleteWithChildren(early.id());
+        jdbcTemplate.update("UPDATE finance_categories SET deleted_at = deleted_at - interval '1 day' WHERE id = ?", early.id());
+
+        adapter.softDeleteWithChildren(l1.id());
+        // 이미 삭제된 하위의 시각은 덮어쓰지 않는다
+        Boolean earlyKeptOlder = jdbcTemplate.queryForObject(
+                "SELECT e.deleted_at < p.deleted_at FROM finance_categories e, finance_categories p WHERE e.id = ? AND p.id = ?",
+                Boolean.class, early.id(), l1.id());
+        assertThat(earlyKeptOlder).isTrue();
+
+        adapter.restoreWithChildren(l1);
+
+        assertThat(isDeleted(l1.id())).isFalse();
+        assertThat(isDeleted(late.id())).isFalse();
+        assertThat(isDeleted(early.id())).isTrue();
+    }
+
+    @Test
+    void restoreWithChildren_activeTarget_isNoOp() {
+        FinanceCategory l1 = adapter.save(groupCategory(null, FinanceCategory.Type.EXPENSE, "L1"));
+        FinanceCategory l2 = adapter.save(groupCategory(l1.id(), FinanceCategory.Type.EXPENSE, "L2"));
+        adapter.softDeleteWithChildren(l2.id());
+
+        adapter.restoreWithChildren(l1);
+
+        assertThat(isDeleted(l1.id())).isFalse();
+        assertThat(isDeleted(l2.id())).isTrue();
+    }
+
+    @Test
+    void restoreWithChildren_sameParentSameNameActive_throwsDuplicateName() {
+        FinanceCategory old = adapter.save(personalCategory(userId, FinanceCategory.Type.EXPENSE, "중복이름"));
+        adapter.softDeleteWithChildren(old.id());
+        adapter.save(personalCategory(userId, FinanceCategory.Type.EXPENSE, "중복이름"));
+
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> adapter.restoreWithChildren(old))
+                .isInstanceOf(FinanceCategory.DuplicateNameException.class);
+    }
 }

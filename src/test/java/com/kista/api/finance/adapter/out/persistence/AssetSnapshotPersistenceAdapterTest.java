@@ -142,4 +142,23 @@ class AssetSnapshotPersistenceAdapterTest extends DataJpaTestBase {
         assertThat(adapter.findById(mine.id())).isEmpty();
         assertThat(adapter.findById(others.id())).isPresent();
     }
+
+    @Test
+    void softDelete_excludedFromScope_restoreBringsBack_findIncludingDeletedSeesDeleted() {
+        AssetSnapshot saved = adapter.save(personalSnapshot(userId));
+        entityManager.flush();
+
+        adapter.softDelete(saved.id());
+        entityManager.clear();
+
+        // 집계가 쓰는 findMyScope에서 빠지고, 삭제 행 조회는 가능
+        assertThat(adapter.findMyScope(userId, null, null, null, null)).extracting(AssetSnapshot::id).doesNotContain(saved.id());
+        assertThat(adapter.findIncludingDeleted(saved.id())).isPresent();
+
+        adapter.restore(saved.id());
+        entityManager.clear();
+
+        assertThat(adapter.findMyScope(userId, null, null, null, null)).extracting(AssetSnapshot::id).contains(saved.id());
+        assertThat(adapter.findById(saved.id())).isPresent();
+    }
 }

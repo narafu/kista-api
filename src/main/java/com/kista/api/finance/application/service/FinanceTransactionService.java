@@ -19,6 +19,7 @@ import com.kista.shared.platform.page.CursorPage;
 import com.kista.shared.platform.page.PageQuery;
 import com.kista.api.finance.application.port.output.FinanceCategoryPort;
 import com.kista.api.finance.application.port.output.FinanceGroupPort;
+import com.kista.api.finance.application.port.output.FinanceMemberPort;
 import com.kista.api.finance.application.port.output.FinanceTransactionPort;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -49,6 +50,7 @@ public class FinanceTransactionService {
     private final MonthlyClosingGuard monthlyClosingGuard;
     private final FinanceBudgetPort budgetPort; // 예산 조회(예산 대비 실적)
     private final Clock clock; // 집계의 "오늘" 기준 — 테스트에서 Clock.fixed 주입
+    private final FinanceMemberPort financeMemberPort; // 복구 시 입력자 탈퇴 여부 확인
 
     // 거래 집계용 카테고리 인덱스 항목 — 루트 정보는 추이 byCategory 정렬에 쓴다
     private record CategoryEntry(FinanceCategory.Type type, UUID rootId, String rootName, int rootSortOrder, String name) {}
@@ -56,21 +58,33 @@ public class FinanceTransactionService {
     @Transactional(readOnly = true)
     public CursorPage<FinanceTransaction> list(UUID userId, FinanceTransactionListFilter filter,
                                                FinanceTransactionSort sort, PageQuery page) {
+        // 커서는 같은 sort로 만든 것만 받는다
+        FinanceTransactionCursor cursor = page.cursor() == null ? null : FinanceTransactionCursor.decode(page.cursor(), sort);
+        return CursorPage.of(findRows(userId, filter, sort, cursor, page.fetchSize()), page.size(), r -> cursorOf(sort, r).encode())
+                .map(FinanceTransactionPageRow::transaction);
+    }
+
+    // CSV 내보내기 — 목록과 같은 필터·정렬로 전 건(카테고리 이름·유형 포함)
+    // ponytail: 한 번에 전량 조회, 사용자당 거래가 수만 건 규모가 되면 스트리밍으로
+    @Transactional(readOnly = true)
+    public List<FinanceTransactionPageRow> export(UUID userId, FinanceTransactionListFilter filter, FinanceTransactionSort sort) {
+        return findRows(userId, filter, sort, null, Integer.MAX_VALUE);
+    }
+
+    // 목록·내보내기 공용 조회 — 필터 해석(type·카테고리 하위 트리·메모)의 단일 지점
+    private List<FinanceTransactionPageRow> findRows(UUID userId, FinanceTransactionListFilter filter,
+                                                     FinanceTransactionSort sort, FinanceTransactionCursor cursor, int limit) {
         if (filter.type() == FinanceCategory.Type.ASSET) {
             throw new IllegalArgumentException("자산 유형은 거래 목록에 사용할 수 없습니다.");
         }
         UUID groupId = financeGroupPort.findCurrentGroupId(userId).orElse(null);
-        // 커서는 같은 sort로 만든 것만 받는다
-        FinanceTransactionCursor cursor = page.cursor() == null ? null : FinanceTransactionCursor.decode(page.cursor(), sort);
         Set<UUID> categoryIds = resolveCategoryIds(userId, groupId, filter);
         if (categoryIds != null && categoryIds.isEmpty()) {
-            return new CursorPage<>(List.of(), null, false);
+            return List.of();
         }
         String memo = filter.memo() == null || filter.memo().isBlank() ? null : filter.memo().trim();
-        FinanceTransactionPageQuery query = new FinanceTransactionPageQuery(userId, groupId, filter.from(), filter.to(),
-                categoryIds, filter.filterUserId(), memo, sort, cursor, page.fetchSize());
-        return CursorPage.of(transactionPort.findPage(query), page.size(), r -> cursorOf(sort, r).encode())
-                .map(FinanceTransactionPageRow::transaction);
+        return transactionPort.findPage(new FinanceTransactionPageQuery(userId, groupId, filter.from(), filter.to(),
+                categoryIds, filter.filterUserId(), memo, sort, cursor, limit));
     }
 
     // type·categoryId(하위 트리 포함) 교집합 — 둘 다 없으면 null(미분류 거래 포함 제한 없음)
@@ -150,6 +164,16 @@ public class FinanceTransactionService {
         monthlyClosingGuard.verifyMonthOpen(currentGroupId, userId, existing.transactionDate());
         transactionPort.softDelete(transactionId);
         log.info("[userId={}] 거래내역 삭제: transactionId={}", userId, transactionId);
+    }
+
+    // 삭제 실행 취소 — 삭제와 같은 접근(그룹 공유 잠금)·마감월 검사. 이미 활성이면 그대로(멱등)
+    public void restore(UUID transactionId, UUID userId) {
+        FinanceTransaction existing = transactionPort.findIncludingDeleted(transactionId)
+                .orElseThrow(() -> new NoSuchElementException("거래내역을 찾을 수 없습니다: " + transactionId));
+        UUID currentGroupId = FinanceAccessSupport.verifyRestorable(existing, userId, financeGroupPort, financeMemberPort);
+        monthlyClosingGuard.verifyMonthOpen(currentGroupId, userId, existing.transactionDate());
+        transactionPort.restore(transactionId);
+        log.info("[userId={}] 거래내역 복구: transactionId={}", userId, transactionId);
     }
 
     // 수입·소비·저축 기간 요약. 월간은 전월 비교, 연간은 전년 비교를 함께 계산한다.

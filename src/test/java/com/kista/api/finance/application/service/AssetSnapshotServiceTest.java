@@ -4,12 +4,15 @@ import com.kista.api.finance.domain.model.FinanceGroup;
 import com.kista.api.finance.domain.model.AssetClass;
 import com.kista.api.finance.domain.model.AssetSnapshot;
 import com.kista.api.finance.domain.model.AssetSnapshotCommand;
+import com.kista.api.finance.domain.model.FinanceAccount;
 import com.kista.api.finance.domain.model.FinanceCategory;
 import com.kista.api.finance.domain.model.Market;
 import com.kista.api.finance.domain.model.MonthlyClosing;
 import com.kista.api.finance.application.port.output.AssetSnapshotPort;
 import com.kista.api.finance.application.port.output.FinanceCategoryPort;
 import com.kista.api.finance.application.port.output.FinanceGroupPort;
+import com.kista.api.finance.application.port.output.FinanceMemberPort;
+import com.kista.api.finance.application.port.output.FinanceAccountPort;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -36,6 +39,8 @@ class AssetSnapshotServiceTest {
     @Mock FinanceGroupPort financeGroupPort;
     @Mock FinanceCategoryPort financeCategoryPort;
     @Mock MonthlyClosingGuard monthlyClosingGuard;
+    @Mock FinanceMemberPort financeMemberPort;
+    @Mock FinanceAccountPort financeAccountPort;
     @InjectMocks AssetSnapshotService assetSnapshotService;
 
     private static final LocalDate CLOSED_DATE = LocalDate.of(2026, 1, 1);   // personalSnapshot의 entryDate
@@ -432,5 +437,96 @@ class AssetSnapshotServiceTest {
         assertThatThrownBy(() -> assetSnapshotService.unshare(snapshotId, userId))
                 .isInstanceOf(MonthlyClosing.MonthClosedException.class);
         verify(assetSnapshotPort, never()).save(any());
+    }
+
+    // ----- restore (삭제 실행 취소) -----
+
+    @Test
+    @DisplayName("restore는 삭제된 기록을 조회해 접근·마감월 검사 후 포트 restore 호출")
+    void restore_callsPortRestore() {
+        when(assetSnapshotPort.findIncludingDeleted(snapshotId)).thenReturn(Optional.of(personalSnapshot()));
+        when(financeGroupPort.findCurrentGroupId(userId)).thenReturn(Optional.empty());
+        when(financeAccountPort.findActiveById(accountId)).thenReturn(Optional.of(new FinanceAccount(accountId, null, userId,
+                FinanceAccount.Type.BANK, "은행", null, null, null, null, null)));
+
+        assetSnapshotService.restore(snapshotId, userId);
+
+        verify(monthlyClosingGuard).verifyMonthOpen(any(), any(), eq(CLOSED_DATE));
+        verify(assetSnapshotPort).restore(snapshotId);
+    }
+
+    @Test
+    @DisplayName("restore는 마감월이면 MonthClosedException, restore 미호출")
+    void restore_closedMonth_throwsMonthClosed() {
+        when(assetSnapshotPort.findIncludingDeleted(snapshotId)).thenReturn(Optional.of(personalSnapshot()));
+        when(financeGroupPort.findCurrentGroupId(userId)).thenReturn(Optional.empty());
+        doThrow(new MonthlyClosing.MonthClosedException("2026-01"))
+                .when(monthlyClosingGuard).verifyMonthOpen(any(), any(), eq(CLOSED_DATE));
+
+        assertThatThrownBy(() -> assetSnapshotService.restore(snapshotId, userId))
+                .isInstanceOf(MonthlyClosing.MonthClosedException.class);
+        verify(assetSnapshotPort, never()).restore(any());
+    }
+
+    @Test
+    @DisplayName("restore는 다른 사용자 개인 기록이면 SecurityException")
+    void restore_othersPersonal_throwsSecurityException() {
+        AssetSnapshot others = new AssetSnapshot(snapshotId, null, categoryId, accountId, UUID.randomUUID(),
+                CLOSED_DATE, AssetClass.CASH, Market.DOMESTIC, null, null, 1_000_000L, null);
+        when(assetSnapshotPort.findIncludingDeleted(snapshotId)).thenReturn(Optional.of(others));
+        when(financeGroupPort.findCurrentGroupId(userId)).thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> assetSnapshotService.restore(snapshotId, userId))
+                .isInstanceOf(SecurityException.class);
+        verify(assetSnapshotPort, never()).restore(any());
+    }
+
+    @Test
+    @DisplayName("restore는 내 그룹이 아닌 그룹 공유 기록이면 SecurityException(그룹 공유 잠금)")
+    void restore_otherGroupShared_throwsSecurityException() {
+        AssetSnapshot shared = new AssetSnapshot(snapshotId, UUID.randomUUID(), categoryId, accountId, UUID.randomUUID(),
+                CLOSED_DATE, AssetClass.CASH, Market.DOMESTIC, null, null, 1_000_000L, null);
+        when(assetSnapshotPort.findIncludingDeleted(snapshotId)).thenReturn(Optional.of(shared));
+        when(financeGroupPort.findCurrentGroupId(userId)).thenReturn(Optional.of(groupId));
+
+        assertThatThrownBy(() -> assetSnapshotService.restore(snapshotId, userId))
+                .isInstanceOf(SecurityException.class);
+        verify(assetSnapshotPort, never()).restore(any());
+    }
+
+    @Test
+    @DisplayName("restore는 없는 id면 NoSuchElementException")
+    void restore_unknownId_throwsNoSuchElement() {
+        when(assetSnapshotPort.findIncludingDeleted(snapshotId)).thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> assetSnapshotService.restore(snapshotId, userId))
+                .isInstanceOf(java.util.NoSuchElementException.class);
+        verify(assetSnapshotPort, never()).restore(any());
+    }
+
+    @Test
+    @DisplayName("restore는 같은 그룹 공유 기록의 입력자가 탈퇴했으면 IllegalStateException, restore 미호출")
+    void restore_leftMemberShared_throwsIllegalState() {
+        UUID leaver = UUID.randomUUID();
+        when(assetSnapshotPort.findIncludingDeleted(snapshotId)).thenReturn(Optional.of(new AssetSnapshot(snapshotId, groupId,
+                categoryId, null, leaver, CLOSED_DATE, AssetClass.CASH, Market.DOMESTIC, null, null, 1_000_000L, null)));
+        when(financeGroupPort.findCurrentGroupId(userId)).thenReturn(Optional.of(groupId));
+        when(financeMemberPort.exists(leaver)).thenReturn(false);
+
+        assertThatThrownBy(() -> assetSnapshotService.restore(snapshotId, userId))
+                .isInstanceOf(IllegalStateException.class);
+        verify(assetSnapshotPort, never()).restore(any());
+    }
+
+    @Test
+    @DisplayName("restore는 연결 계좌가 삭제돼 있으면 IllegalStateException, restore 미호출")
+    void restore_linkedAccountDeleted_throwsIllegalState() {
+        when(assetSnapshotPort.findIncludingDeleted(snapshotId)).thenReturn(Optional.of(personalSnapshot()));
+        when(financeGroupPort.findCurrentGroupId(userId)).thenReturn(Optional.empty());
+        when(financeAccountPort.findActiveById(accountId)).thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> assetSnapshotService.restore(snapshotId, userId))
+                .isInstanceOf(IllegalStateException.class);
+        verify(assetSnapshotPort, never()).restore(any());
     }
 }

@@ -6,6 +6,7 @@ import com.kista.api.finance.domain.model.FinanceAccountCommand;
 import com.kista.api.finance.application.port.output.AssetSnapshotPort;
 import com.kista.api.finance.application.port.output.FinanceAccountPort;
 import com.kista.api.finance.application.port.output.FinanceGroupPort;
+import com.kista.api.finance.application.port.output.FinanceMemberPort;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -29,6 +30,7 @@ class FinanceAccountServiceTest {
     @Mock FinanceAccountPort accountPort;
     @Mock FinanceGroupPort financeGroupPort;
     @Mock AssetSnapshotPort assetSnapshotPort;
+    @Mock FinanceMemberPort financeMemberPort;
     @InjectMocks FinanceAccountService accountService;
 
     private final UUID userId = UUID.randomUUID();
@@ -294,5 +296,81 @@ class FinanceAccountServiceTest {
 
         assertThat(result.groupId()).isNull();
         verify(accountPort, never()).save(any());
+    }
+
+    // ----- restore (삭제 실행 취소) -----
+
+    @Test
+    @DisplayName("restore는 접근 검사 후 포트 restore 호출")
+    void restore_callsPortRestore() {
+        when(accountPort.findByIdOrThrow(accountId)).thenReturn(personalAccount());
+        when(financeGroupPort.findCurrentGroupId(userId)).thenReturn(Optional.empty());
+        when(accountPort.existsByAccountNo("1234", accountId)).thenReturn(false);
+
+        accountService.restore(accountId, userId);
+
+        verify(accountPort).restore(accountId);
+    }
+
+    @Test
+    @DisplayName("restore는 같은 계좌번호가 활성으로 있으면 DuplicateAccountNoException")
+    void restore_duplicateAccountNo_throws() {
+        when(accountPort.findByIdOrThrow(accountId)).thenReturn(personalAccount());
+        when(financeGroupPort.findCurrentGroupId(userId)).thenReturn(Optional.empty());
+        when(accountPort.existsByAccountNo("1234", accountId)).thenReturn(true);
+
+        assertThatThrownBy(() -> accountService.restore(accountId, userId))
+                .isInstanceOf(FinanceAccount.DuplicateAccountNoException.class);
+        verify(accountPort, never()).restore(any());
+    }
+
+    @Test
+    @DisplayName("restore는 다른 사용자 개인 계좌면 SecurityException")
+    void restore_othersPersonal_throwsSecurityException() {
+        FinanceAccount others = new FinanceAccount(accountId, null, UUID.randomUUID(), FinanceAccount.Type.SECURITIES,
+                "토스증권", "1234", null, null, null, null);
+        when(accountPort.findByIdOrThrow(accountId)).thenReturn(others);
+        when(financeGroupPort.findCurrentGroupId(userId)).thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> accountService.restore(accountId, userId))
+                .isInstanceOf(SecurityException.class);
+        verify(accountPort, never()).restore(any());
+    }
+
+    @Test
+    @DisplayName("restore는 내 그룹이 아닌 그룹 공유 계좌면 SecurityException(그룹 공유 잠금)")
+    void restore_otherGroupShared_throwsSecurityException() {
+        FinanceAccount shared = new FinanceAccount(accountId, UUID.randomUUID(), UUID.randomUUID(), FinanceAccount.Type.SECURITIES,
+                "토스증권", "1234", null, null, null, null);
+        when(accountPort.findByIdOrThrow(accountId)).thenReturn(shared);
+        when(financeGroupPort.findCurrentGroupId(userId)).thenReturn(Optional.of(groupId));
+
+        assertThatThrownBy(() -> accountService.restore(accountId, userId))
+                .isInstanceOf(SecurityException.class);
+        verify(accountPort, never()).restore(any());
+    }
+
+    @Test
+    @DisplayName("restore는 없는 id면 NoSuchElementException")
+    void restore_unknownId_throwsNoSuchElement() {
+        when(accountPort.findByIdOrThrow(accountId)).thenThrow(new java.util.NoSuchElementException("없음"));
+
+        assertThatThrownBy(() -> accountService.restore(accountId, userId))
+                .isInstanceOf(java.util.NoSuchElementException.class);
+        verify(accountPort, never()).restore(any());
+    }
+
+    @Test
+    @DisplayName("restore는 같은 그룹 공유 기록의 입력자가 탈퇴했으면 IllegalStateException, restore 미호출")
+    void restore_leftMemberShared_throwsIllegalState() {
+        UUID leaver = UUID.randomUUID();
+        when(accountPort.findByIdOrThrow(accountId)).thenReturn(new FinanceAccount(accountId, groupId, leaver,
+                FinanceAccount.Type.SECURITIES, "토스증권", "1234", null, null, null, null));
+        when(financeGroupPort.findCurrentGroupId(userId)).thenReturn(Optional.of(groupId));
+        when(financeMemberPort.exists(leaver)).thenReturn(false);
+
+        assertThatThrownBy(() -> accountService.restore(accountId, userId))
+                .isInstanceOf(IllegalStateException.class);
+        verify(accountPort, never()).restore(any());
     }
 }

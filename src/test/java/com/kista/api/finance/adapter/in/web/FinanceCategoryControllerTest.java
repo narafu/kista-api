@@ -188,4 +188,15 @@ class FinanceCategoryControllerTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.groupId").value(nullValue()));
     }
+
+    @Test
+    void restore_returns204AndCallsService() throws Exception {
+        UUID id = UUID.randomUUID();
+
+        mockMvc.perform(post("/api/finance/categories/{id}/restore", id)
+                        .with(csrf()).with(authentication(userToken(USER_ID))))
+                .andExpect(status().isNoContent());
+
+        verify(financeCategoryService).restore(id, USER_ID);
+    }
 }

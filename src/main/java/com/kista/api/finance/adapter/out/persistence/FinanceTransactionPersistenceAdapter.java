@@ -1,5 +1,6 @@
 package com.kista.api.finance.adapter.out.persistence;
 
+import com.kista.api.finance.domain.model.FinanceCategory;
 import com.kista.api.finance.domain.model.FinanceTransaction;
 import com.kista.api.finance.domain.model.FinanceTransactionCursor;
 import com.kista.api.finance.domain.model.FinanceTransactionPageQuery;
@@ -95,14 +96,15 @@ public class FinanceTransactionPersistenceAdapter implements FinanceTransactionP
                         + " OR (" + x + " = " + cast + " AND t.id " + op + " CAST(:cid AS uuid)))");
             }
         }
-        String sql = "SELECT t.*, c.name AS category_name FROM finance.finance_transactions t "
+        String sql = "SELECT t.*, c.name AS category_name, c.type AS category_type FROM finance.finance_transactions t "
                 + "LEFT JOIN finance.finance_categories c ON c.id = t.category_id "
                 + "WHERE t.deleted_at IS NULL AND " + String.join(" AND ", where)
                 + " ORDER BY (" + x + " IS NULL), " + x + " " + dir + ", t.id " + dir
                 + " LIMIT :limit";
         NativeQuery<?> query = entityManager.createNativeQuery(sql, Object[].class).unwrap(NativeQuery.class)
                 .addEntity("t", FinanceTransactionEntity.class)
-                .addScalar("category_name", String.class);
+                .addScalar("category_name", String.class)
+                .addScalar("category_type", String.class);
         params.forEach((k, v) -> {
             if (v instanceof java.util.Collection<?> c) {
                 query.setParameterList(k, c);
@@ -113,7 +115,8 @@ public class FinanceTransactionPersistenceAdapter implements FinanceTransactionP
         query.setParameter("limit", q.limit());
         return query.getResultList().stream()
                 .map(r -> (Object[]) r)
-                .map(r -> new FinanceTransactionPageRow(FinanceTransactionEntity.toDomain((FinanceTransactionEntity) r[0]), (String) r[1]))
+                .map(r -> new FinanceTransactionPageRow(FinanceTransactionEntity.toDomain((FinanceTransactionEntity) r[0]), (String) r[1],
+                        r[2] == null ? null : FinanceCategory.Type.valueOf((String) r[2])))
                 .toList();
     }
 
@@ -126,6 +129,16 @@ public class FinanceTransactionPersistenceAdapter implements FinanceTransactionP
     public FinanceTransaction save(FinanceTransaction transaction) {
         FinanceTransactionEntity entity = FinanceTransactionEntity.fromModel(transaction);
         return FinanceTransactionEntity.toDomain(jpaRepository.save(entity));
+    }
+
+    @Override
+    public Optional<FinanceTransaction> findIncludingDeleted(UUID id) {
+        return jpaRepository.findIncludingDeleted(id).map(FinanceTransactionEntity::toDomain);
+    }
+
+    @Override
+    public void restore(UUID id) {
+        jpaRepository.restoreById(id);
     }
 
     @Override

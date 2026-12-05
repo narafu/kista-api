@@ -4,6 +4,7 @@ import com.kista.api.finance.domain.model.FinanceCategory;
 import com.kista.api.finance.domain.model.FinanceCategoryCommand;
 import com.kista.api.finance.application.port.output.FinanceCategoryPort;
 import com.kista.api.finance.application.port.output.FinanceGroupPort;
+import com.kista.api.finance.application.port.output.FinanceMemberPort;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -21,6 +22,7 @@ public class FinanceCategoryService {
 
     private final FinanceCategoryPort categoryPort;
     private final FinanceGroupPort financeGroupPort;
+    private final FinanceMemberPort financeMemberPort; // 복구 시 입력자 탈퇴 여부 확인
 
     // 조회 스코프는 항상 호출자의 현재 소속 그룹(서버 판단) — type null이면 전체 타입. flat 목록 반환 — 트리 조립은 web 계층 책임.
     @Transactional(readOnly = true)
@@ -109,6 +111,21 @@ public class FinanceCategoryService {
         FinanceAccessSupport.verifyAccessible(existing, userId, financeGroupPort);
         categoryPort.softDeleteWithChildren(categoryId);
         log.info("[userId={}] 카테고리 삭제: categoryId={}", userId, categoryId);
+    }
+
+    // 삭제 실행 취소 — 삭제와 같은 검사(시스템 거부·그룹 공유 잠금). 함께 삭제된 하위 세대도 복구한다
+    public void restore(UUID categoryId, UUID userId) {
+        FinanceCategory existing = categoryPort.findByIdOrThrow(categoryId);
+        if (existing.isSystem()) {
+            throw new SecurityException("시스템 카테고리는 복구할 수 없습니다");
+        }
+        FinanceAccessSupport.verifyRestorable(existing, userId, financeGroupPort, financeMemberPort);
+        // 부모가 삭제돼 있으면 되살려도 선택 목록에 닿지 않는 고아가 된다
+        if (existing.parentId() != null && categoryPort.findActiveById(existing.parentId()).isEmpty()) {
+            throw new IllegalStateException("상위 카테고리가 삭제되어 복구할 수 없습니다.");
+        }
+        categoryPort.restoreWithChildren(existing);
+        log.info("[userId={}] 카테고리 복구: categoryId={}", userId, categoryId);
     }
 
     // 시스템(그룹 공용) 카테고리 admin 관리(listSystem·createSystem·updateSystem·deleteSystem) — /api/admin/finance/categories 전용, 그룹 개념이 없다.

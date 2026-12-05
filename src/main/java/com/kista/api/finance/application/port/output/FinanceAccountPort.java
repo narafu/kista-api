@@ -30,6 +30,7 @@ public interface FinanceAccountPort {
     boolean existsByAccountNo(String accountNo, UUID excludeId);
 
     FinanceAccount save(FinanceAccount account);
+    void restore(UUID id);  // 삭제 실행 취소 — 조회는 findByIdOrThrow(삭제 행 포함)
     void softDelete(UUID id);
     void softDeleteByUserId(UUID userId); // 회원 탈퇴 시 내가 만든 계좌만
 }

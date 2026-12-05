@@ -1,6 +1,7 @@
 package com.kista.api.finance.application.service;
 
 import com.kista.api.finance.application.port.output.FinanceGroupPort;
+import com.kista.api.finance.application.port.output.FinanceMemberPort;
 import com.kista.api.finance.domain.model.GroupShareable;
 
 import java.util.UUID;
@@ -27,6 +28,17 @@ final class FinanceAccessSupport {
     static <T extends GroupShareable<T>> UUID verifyAccessible(T existing, UUID userId, FinanceGroupPort financeGroupPort) {
         UUID currentGroupId = financeGroupPort.findCurrentGroupId(userId).orElse(null);
         existing.verifyAccessibleBy(userId, currentGroupId);
+        return currentGroupId;
+    }
+
+    // 삭제 실행 취소 공용 검사 — 삭제와 같은 접근 검사에 더해, 탈퇴한 사용자가 입력한 기록(탈퇴 cascade로 지워진
+    // 그룹 공유 행)은 남은 그룹 멤버가 되살리지 못하게 한다. 본인 기록이면 사용자 조회를 건너뛴다
+    static <T extends GroupShareable<T>> UUID verifyRestorable(
+            T existing, UUID userId, FinanceGroupPort financeGroupPort, FinanceMemberPort financeMemberPort) {
+        UUID currentGroupId = verifyAccessible(existing, userId, financeGroupPort);
+        if (!existing.userId().equals(userId) && !financeMemberPort.exists(existing.userId())) {
+            throw new IllegalStateException("탈퇴한 사용자의 기록은 복구할 수 없습니다.");
+        }
         return currentGroupId;
     }
 }

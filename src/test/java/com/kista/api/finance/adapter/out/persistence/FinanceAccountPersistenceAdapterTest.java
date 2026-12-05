@@ -168,4 +168,16 @@ class FinanceAccountPersistenceAdapterTest extends DataJpaTestBase {
         assertThat(adapter.findActiveById(mine.id())).isEmpty();
         assertThat(adapter.findActiveById(others.id())).isPresent();
     }
+
+    @Test
+    void restore_bringsSoftDeletedAccountBackIntoMyScope() {
+        FinanceAccount saved = adapter.save(groupAccount("삭제예정계좌", null));
+        adapter.softDelete(saved.id());
+        assertThat(adapter.findMyScope(userId, groupId)).isEmpty();
+
+        adapter.restore(saved.id());
+
+        assertThat(adapter.findMyScope(userId, groupId)).extracting(FinanceAccount::id).containsExactly(saved.id());
+        assertThat(adapter.findActiveById(saved.id())).isPresent();
+    }
 }

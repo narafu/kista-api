@@ -355,4 +355,59 @@ class AssetSnapshotControllerTest {
                         .with(authentication(userToken(USER_ID))))
                 .andExpect(status().isBadRequest());
     }
+
+    @Test
+    void restore_returns204AndCallsService() throws Exception {
+        UUID id = UUID.randomUUID();
+
+        mockMvc.perform(post("/api/finance/asset-snapshots/{id}/restore", id)
+                        .with(csrf()).with(authentication(userToken(USER_ID))))
+                .andExpect(status().isNoContent());
+
+        verify(assetSnapshotService).restore(id, USER_ID);
+    }
+
+    @Test
+    void restore_closedMonth_returns409WithCode() throws Exception {
+        UUID id = UUID.randomUUID();
+        doThrow(new com.kista.api.finance.domain.model.MonthlyClosing.MonthClosedException("2026-01"))
+                .when(assetSnapshotService).restore(id, USER_ID);
+
+        mockMvc.perform(post("/api/finance/asset-snapshots/{id}/restore", id)
+                        .with(csrf()).with(authentication(userToken(USER_ID))))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("MONTH_CLOSED"));
+    }
+
+    @Test
+    void export_monthMissing_400() throws Exception {
+        mockMvc.perform(get("/api/finance/asset-snapshots/export")
+                        .with(authentication(userToken(USER_ID))))
+                .andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void export_passesSameArgsAsList_andWritesLabels() throws Exception {
+        UUID categoryId = UUID.randomUUID();
+        UUID filterUser = UUID.randomUUID();
+        when(assetSnapshotService.list(any(), any(), any(), any(), any(), any()))
+                .thenReturn(List.of(snapshot(categoryId, null)));
+        when(financeCategoryPort.findByIdOrThrow(categoryId)).thenReturn(new FinanceCategory(categoryId, null, null, null,
+                FinanceCategory.Type.ASSET, "주식", 0, Instant.now()));
+
+        byte[] body = mockMvc.perform(get("/api/finance/asset-snapshots/export").param("month", "2026-08")
+                        .param("categoryId", categoryId.toString()).param("assetClass", "EQUITY")
+                        .param("market", "GLOBAL").param("userId", filterUser.toString())
+                        .with(authentication(userToken(USER_ID))))
+                .andExpect(status().isOk())
+                .andExpect(header().string("Content-Type", "text/csv;charset=UTF-8"))
+                .andExpect(header().string("Content-Disposition", org.hamcrest.Matchers.containsString("attachment")))
+                .andReturn().getResponse().getContentAsByteArray();
+
+        verify(assetSnapshotService).list(USER_ID, YearMonth.of(2026, 8), categoryId, AssetClass.EQUITY, Market.GLOBAL, filterUser);
+        String csv = new String(body, java.nio.charset.StandardCharsets.UTF_8);
+        String[] lines = csv.split("\r\n");
+        org.assertj.core.api.Assertions.assertThat(lines[0]).isEqualTo("\uFEFF기준일,카테고리,계좌,금융기관,소유자,자산군,시장,전략,메모,금액,공유");
+        org.assertj.core.api.Assertions.assertThat(lines[1]).isEqualTo("2026-08-01,주식,,,,주식,해외,VR,,1000000,개인");
+    }
 }

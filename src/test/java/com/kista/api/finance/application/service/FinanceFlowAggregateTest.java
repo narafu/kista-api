@@ -82,7 +82,7 @@ class FinanceFlowAggregateTest {
     void setUp() {
         Clock clock = Clock.fixed(TODAY.atTime(12, 0).atZone(ZoneId.of("Asia/Seoul")).toInstant(), ZoneId.of("Asia/Seoul"));
         service = new FinanceTransactionService(transactionPort, financeGroupPort, financeCategoryPort,
-                monthlyClosingGuard, budgetPort, clock);
+                monthlyClosingGuard, budgetPort, clock, null);
         lenient().when(financeGroupPort.findCurrentGroupId(userId)).thenReturn(Optional.empty());
         lenient().when(financeCategoryPort.findSelectable(userId, null, null))
                 .thenReturn(List.of(food, dining, lunch, dinner, grocery, transport, salary, saving));

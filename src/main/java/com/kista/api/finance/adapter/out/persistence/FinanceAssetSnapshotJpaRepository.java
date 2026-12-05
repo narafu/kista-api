@@ -8,6 +8,7 @@ import org.springframework.data.repository.query.Param;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 
 interface FinanceAssetSnapshotJpaRepository extends JpaRepository<FinanceAssetSnapshotEntity, UUID> {
@@ -28,6 +29,15 @@ interface FinanceAssetSnapshotJpaRepository extends JpaRepository<FinanceAssetSn
             @Param("from") LocalDate from, @Param("to") LocalDate to, @Param("filterUserId") UUID filterUserId);
 
     boolean existsByAccountIdAndDeletedAtIsNull(UUID accountId);
+
+    // 삭제 실행 취소용 — 엔티티 @SQLRestriction이 네이티브 쿼리엔 적용되지 않아 삭제된 행도 조회된다
+    @Query(nativeQuery = true, value = "SELECT * FROM finance.finance_asset_snapshots WHERE id = :id")
+    Optional<FinanceAssetSnapshotEntity> findIncludingDeleted(@Param("id") UUID id);
+
+    // 삭제 실행 취소 — @SQLRestriction을 피하려 네이티브 UPDATE
+    @Modifying
+    @Query(nativeQuery = true, value = "UPDATE finance.finance_asset_snapshots SET deleted_at = NULL WHERE id = :id")
+    void restoreById(@Param("id") UUID id);
 
     @Modifying
     @Query("UPDATE FinanceAssetSnapshotEntity s SET s.deletedAt = :now WHERE s.id = :id")

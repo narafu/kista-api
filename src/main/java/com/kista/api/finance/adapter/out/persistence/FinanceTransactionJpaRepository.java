@@ -8,6 +8,7 @@ import org.springframework.data.repository.query.Param;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 
 interface FinanceTransactionJpaRepository extends JpaRepository<FinanceTransactionEntity, UUID> {
@@ -28,6 +29,15 @@ interface FinanceTransactionJpaRepository extends JpaRepository<FinanceTransacti
     List<FinanceTransactionEntity> findMyScope(@Param("userId") UUID userId, @Param("currentGroupId") UUID currentGroupId,
             @Param("from") LocalDate from, @Param("to") LocalDate to,
             @Param("categoryId") UUID categoryId, @Param("filterUserId") UUID filterUserId);
+
+    // 삭제 실행 취소용 — 엔티티 @SQLRestriction이 네이티브 쿼리엔 적용되지 않아 삭제된 행도 조회된다
+    @Query(nativeQuery = true, value = "SELECT * FROM finance.finance_transactions WHERE id = :id")
+    Optional<FinanceTransactionEntity> findIncludingDeleted(@Param("id") UUID id);
+
+    // 삭제 실행 취소 — @SQLRestriction을 피하려 네이티브 UPDATE
+    @Modifying
+    @Query(nativeQuery = true, value = "UPDATE finance.finance_transactions SET deleted_at = NULL WHERE id = :id")
+    void restoreById(@Param("id") UUID id);
 
     @Modifying
     @Query("UPDATE FinanceTransactionEntity t SET t.deletedAt = :now WHERE t.id = :id")

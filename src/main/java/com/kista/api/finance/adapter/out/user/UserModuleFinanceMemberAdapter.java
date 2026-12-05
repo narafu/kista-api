@@ -29,4 +29,9 @@ class UserModuleFinanceMemberAdapter implements FinanceMemberPort {
     public Optional<String> nicknameOf(UUID userId) {
         return userSummaryPort.findById(userId).map(UserSummary::nickname);
     }
+
+    @Override
+    public boolean exists(UUID userId) {
+        return userSummaryPort.findById(userId).isPresent();
+    }
 }

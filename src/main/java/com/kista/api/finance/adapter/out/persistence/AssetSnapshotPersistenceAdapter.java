@@ -44,6 +44,16 @@ public class AssetSnapshotPersistenceAdapter implements AssetSnapshotPort {
     }
 
     @Override
+    public Optional<AssetSnapshot> findIncludingDeleted(UUID id) {
+        return jpaRepository.findIncludingDeleted(id).map(FinanceAssetSnapshotEntity::toDomain);
+    }
+
+    @Override
+    public void restore(UUID id) {
+        jpaRepository.restoreById(id);
+    }
+
+    @Override
     public void softDelete(UUID id) {
         jpaRepository.softDeleteById(id, Instant.now(clock));
     }

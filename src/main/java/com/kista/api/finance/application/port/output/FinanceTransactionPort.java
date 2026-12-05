@@ -25,6 +25,8 @@ public interface FinanceTransactionPort {
     }
 
     FinanceTransaction save(FinanceTransaction transaction);
+    Optional<FinanceTransaction> findIncludingDeleted(UUID id); // 삭제 실행 취소용 — 삭제된 행도 조회
+    void restore(UUID id);  // 삭제 실행 취소
     void softDelete(UUID id);
     void softDeleteByUserId(UUID userId); // 회원 탈퇴 시 내가 입력한 거래만
 }

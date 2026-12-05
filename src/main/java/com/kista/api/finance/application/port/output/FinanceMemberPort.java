@@ -12,4 +12,7 @@ public interface FinanceMemberPort {
 
     // 사용자 닉네임 — 탈퇴 등으로 사용자가 없으면 empty
     Optional<String> nicknameOf(UUID userId);
+
+    // 사용자가 남아 있는지 — 탈퇴(소프트 삭제)했으면 false
+    boolean exists(UUID userId);
 }

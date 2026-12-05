@@ -24,6 +24,11 @@ interface FinanceAccountJpaRepository extends JpaRepository<FinanceAccountEntity
     boolean existsByAccountNoHashAndDeletedAtIsNull(String accountNoHash);
     boolean existsByAccountNoHashAndDeletedAtIsNullAndIdNot(String accountNoHash, UUID excludeId);
 
+    // 삭제 실행 취소
+    @Modifying
+    @Query("UPDATE FinanceAccountEntity a SET a.deletedAt = NULL WHERE a.id = :id")
+    void restoreById(@Param("id") UUID id);
+
     @Modifying
     @Query("UPDATE FinanceAccountEntity a SET a.deletedAt = :now WHERE a.id = :id")
     void softDeleteById(@Param("id") UUID id, @Param("now") Instant now);

@@ -253,4 +253,41 @@ class FinanceTransactionPersistenceAdapterTest extends DataJpaTestBase {
                 .extracting(r -> r.transaction().id()).containsExactly(personal.id());
         assertThat(other.id()).isNotNull();
     }
+
+    @Test
+    void softDelete_excludedFromScope_restoreBringsBack_findIncludingDeletedSeesDeleted() {
+        FinanceTransaction saved = adapter.save(personalTransaction(CATEGORY_A, userId, LocalDate.of(2026, 5, 1), 1_000L));
+        entityManager.flush();
+
+        adapter.softDelete(saved.id());
+        entityManager.clear();
+
+        // 집계가 쓰는 findMyScope에서 빠지고, 삭제 행 조회는 가능
+        assertThat(adapter.findMyScope(userId, null, null, null, null, null)).extracting(FinanceTransaction::id).doesNotContain(saved.id());
+        assertThat(adapter.findIncludingDeleted(saved.id())).isPresent();
+
+        adapter.restore(saved.id());
+        entityManager.clear();
+
+        assertThat(adapter.findMyScope(userId, null, null, null, null, null)).extracting(FinanceTransaction::id).contains(saved.id());
+        assertThat(adapter.findById(saved.id())).isPresent();
+    }
+
+    @Test
+    void findIncludingDeleted_unknownId_returnsEmpty() {
+        assertThat(adapter.findIncludingDeleted(UUID.randomUUID())).isEmpty();
+    }
+
+    @Test
+    void findPage_fillsCategoryNameAndType() {
+        tx(CATEGORY_A, userId, "2026-08-10", 100, "m");
+        entityManager.flush();
+        entityManager.clear();
+
+        var rows = adapter.findPage(pageQuery(FinanceTransactionSort.DEFAULT, null, 10));
+
+        assertThat(rows).hasSize(1);
+        assertThat(rows.get(0).categoryName()).isEqualTo("주거비");
+        assertThat(rows.get(0).categoryType()).isEqualTo(com.kista.api.finance.domain.model.FinanceCategory.Type.EXPENSE);
+    }
 }

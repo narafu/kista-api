@@ -80,6 +80,21 @@ public class FinanceAccountController {
         financeAccountService.delete(id, userId);
     }
 
+    @Operation(summary = "계좌 삭제 실행 취소", description = "삭제한 계좌를 되살립니다. 삭제와 같은 접근 검사를 거칩니다. 이미 활성이면 그대로 204입니다.")
+    @ApiResponses({
+            @ApiResponse(responseCode = "204", description = "복구 성공"),
+            @ApiResponse(responseCode = "403", description = "접근 권한 없음"),
+            @ApiResponse(responseCode = "404", description = "계좌를 찾을 수 없음"),
+            @ApiResponse(responseCode = "409", description = "삭제 뒤 같은 계좌번호가 새로 등록됨")
+    })
+    @PostMapping("/{id}/restore")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void restore(
+            @Parameter(description = "계좌 ID") @PathVariable UUID id,
+            @AuthenticationPrincipal UUID userId) {
+        financeAccountService.restore(id, userId);
+    }
+
     @Operation(summary = "계좌 그룹 공유 전환", description = "개인 소유 계좌를 소유자의 현재 그룹으로 공유 전환합니다.")
     @ApiResponses({
             @ApiResponse(responseCode = "200", description = "전환 성공"),
