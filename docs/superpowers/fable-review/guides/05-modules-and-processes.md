@@ -687,3 +687,15 @@ ssh kista-server 'docker ps -a --format "{{.Names}}\t{{.Status}}" | grep kista-'
 **선행 배포·병행 작업.** V25(`user_notify_profile` drop)는 R0보다 먼저 단독 배포한다. 13 U5(알림 발송 통로)·U7(런타임 설정 한 벌)은 R에 흡수하지 않고 R 뒤에 한다.
 
 배포 단위·재측정 표·EPR 표시는 `docs/superpowers/plans/2026-12-03-05-r-module-restructure.md`.
+
+## 17. 5차 보정 (2026-12-05, R3 착수 전 — 6·16절과 다르면 이 절이 우선)
+
+**R3 목표가 지금 가드와 부딪힌다.** 6절 4번("관리자 엔드포인트는 데이터 소유 모듈의 `Admin*Controller`")은 ⑦ 뒤의 평평한 `com.kista.<module>`을 전제한다. R3 시점에는 `RootPackageBoundaryTest`의 tradingcore → api 금지가 살아 있어, tc 데이터 관리자 컨트롤러·서비스(Account·Trade·PrivacyTrade)가 쓰는 `AuditLogPort`·`UserSummary`(api)를 import할 수 없다. 16절이 Gradle 경계만 R0로 당기고 같은 유형의 패키지 루트 경계를 놓쳤다. 원인은 ①~⑦을 EPR 위험 순으로 정했는데 tc → api 금지를 없애는 것이 위험이 가장 큰 ⑦이라는 점이다.
+
+**끝 상태에도 남는 순환.** 감사 로그는 거의 모든 관리자 명령이 쓰고, ops로 갈 `RuntimeSettingsService`는 user의 `ApprovalPolicyPort`를 구현한다(ops → user). 관리자 사용자 엔드포인트를 user로 보내면 user → ops(`AuditLogPort`)가 생겨 순환이다. tc 쪽도 user가 `TradingUserProfilePort`를 구현하고 있어(user → tc) tc 관리자 컨트롤러의 `UserSummary` 참조는 순환이다. 감사 로그의 자리(platform 인프라 등)와 승인 정책 포트 방향은 설계 결정이고 동작 보존 범위 밖이다.
+
+**platform leaf 가드.** `ApiExceptionReporter`는 kernel `AppErrorRaisedEvent`를 써서 platform으로 갈 수 없다(`platform_must_not_depend_on_other_modules`). `RootSecurityPolicy`는 앱 라우트를 담는다. 둘은 app에 둔다. advice(`ProblemDetailExceptionHandler`)는 이미 platform이다.
+
+**R3 범위 축소(사용자 결정 2026-12-05).** R3는 ops 분리(런타임 설정·감사·오류 로그·텔레그램 + 관리자 컨트롤러·서비스 전부, 새 타입 없이 이동만), `api.web` 조립 코드 → app, `ErrorCodeOpenApiCustomizer` → platform, `trading-web` 삭제, `ExceptionResponseTableTest` 통합만 한다. 관리자 엔드포인트의 소유 모듈 이동은 감사 로그 자리·승인 포트 방향 설계와 R6(포트 역전 제거)를 거친 뒤, ⑦ 이후로 이월한다.
+
+**착수 전 확인 항목(R4~R7 공통).** 수치 재측정에 더해 "목표 위치로 옮기면 지금 가드(`RootPackageBoundaryTest`·`platform_must_not_depend_on_other_modules`·Modulith 순환)가 허용하는가"를 이동 대상 타입마다 확인한다. 막히면 그 타입은 남기고 이 절처럼 기록한다.
