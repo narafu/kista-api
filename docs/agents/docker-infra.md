@@ -82,7 +82,7 @@ gh workflow run "Server Deploy" --repo narafu/kista-api          # 수동 재배
 ```
 
 ### 외부 모니터링/알림
-컨테이너 자체 healthcheck(`docker-compose.yml`의 `healthcheck:`, `/actuator/health/readiness`)는 배포 헬스 게이트만 쓴다. unhealthy여도 재시작하지 않고(`restart: unless-stopped`) 사람에게 알리지도 않는다 — 아래 3개는 사람이 실제로 장애를 인지하기 위한 외부 계층.
+컨테이너 자체 healthcheck(`docker-compose.yml`의 `healthcheck:`, `/actuator/health/readiness`)는 배포 헬스 게이트만 쓴다. unhealthy여도 재시작하지 않는다(`restart: unless-stopped`, autoheal 금지). unhealthy 컨테이너는 kista-infra `drift-check.sh`(cron 15분)가 텔레그램으로 1회 알린다 — readiness에 DB·Redis가 있어 연결 장애가 90초(30s×3) 넘게 이어져 drift 회차에 걸리면 알림이 간다(스냅샷 검사라 짧은 장애는 놓칠 수 있다). 아래 3개는 사람이 실제로 장애를 인지하기 위한 외부 계층.
 
 - **가동 여부**: UptimeRobot(무료) → `https://api.kista-app.com/actuator/health` 5분 간격 외부 체크, 알림 채널(이메일/텔레그램) 연결
 - **스케줄러 미실행 감지(dead-man's switch)**: healthchecks.io(무료) — `HeartbeatPort`/`HeartbeatAdapter`가 `TradingOpenScheduler`(월~금 22:30 KST)·`TradingCloseScheduler`(화~토 04:30 KST) 정상 완료 시에만 ping(배치가 예외로 실패하면 미발송 — `SchedulerJobRunner.run`의 완료 여부). `HEARTBEAT_OPEN_URL`/`HEARTBEAT_CLOSE_URL` 미설정 시 핑 생략(배포 안전) — healthchecks.io 콘솔에서 각 체크 예상 주기 등록 필요
