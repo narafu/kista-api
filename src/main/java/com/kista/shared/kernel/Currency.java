@@ -5,9 +5,8 @@ import lombok.Getter;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.util.Locale;
-import java.util.Optional;
 
-// 통화 — broker(응답 통화 코드 파싱)와 계좌 응답(broker 파생 통화)이 공유하는 어휘. broker.domain.model에서 승격(복제 금지)
+// 통화 — 계좌 응답(broker 파생 통화)과 매매 이벤트가 공유하는 어휘. broker.domain.model에서 승격(복제 금지)
 public enum Currency {
     KRW("원화", 0),  // 원화
     USD("미국 달러", 2);  // 미국 달러
@@ -44,15 +43,5 @@ public enum Currency {
     // 사용자 문장용 금액 표기 — USD는 kista-ui fmtUsd와 같은 "$1,234.50", 그 외는 format()("15,000원")
     public String display(BigDecimal amount) {
         return this == USD ? "$" + String.format(Locale.ROOT, "%,.2f", round(amount)) : format(amount);
-    }
-
-    // 브로커 응답 통화 코드 → Currency 변환. 미등록 통화이면 empty 반환 (필터링 용도)
-    public static Optional<Currency> tryParse(String code) {
-        if (code == null) return Optional.empty();
-        try {
-            return Optional.of(valueOf(code.trim()));
-        } catch (IllegalArgumentException _) {
-            return Optional.empty();
-        }
     }
 }

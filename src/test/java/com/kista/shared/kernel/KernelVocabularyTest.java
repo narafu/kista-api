@@ -24,12 +24,6 @@ class KernelVocabularyTest {
     }
 
     @Test
-    void currencyLivesInKernel() {
-        assertThat(Currency.tryParse(" KRW ")).contains(Currency.KRW);
-        assertThat(Currency.tryParse("EUR")).isEmpty();
-    }
-
-    @Test
     void usdAmountScale() {
         assertThat(Currency.USD.amountScale()).isEqualTo(2);
     }
