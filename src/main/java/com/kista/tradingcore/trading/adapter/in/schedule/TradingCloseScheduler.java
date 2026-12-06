@@ -154,9 +154,10 @@ public class TradingCloseScheduler {
                 reservations.remove(tradeDate);
                 log.warn("마감 예약 변경 — 거래일 {}: {} → {}", tradeDate, existing.orderAt(), orderAt);
             }
+            if (orderAt == null) return; // 휴장 — 체크포인트 조회 불필요
             TradingBatchPhase phase = batchRunPort.findPhase(TradingBatchJob.CLOSE, tradeDate).orElse(null);
             // 접수가 끝났으면(PLACED·DONE) 접수 예약은 필요 없다 — 리포트는 registerReport가 맡는다
-            if (orderAt == null || phase == TradingBatchPhase.PLACED || phase == TradingBatchPhase.DONE) return;
+            if (phase == TradingBatchPhase.PLACED || phase == TradingBatchPhase.DONE) return;
             if (!clock.instant().isBefore(orderAt)) {
                 if (alertIfPast) alert("[마감 예약 누락] 예약 시각 경과 — 거래일 " + tradeDate);
                 return;
