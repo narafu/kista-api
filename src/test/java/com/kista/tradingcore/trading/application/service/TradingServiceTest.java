@@ -107,6 +107,7 @@ class TradingServiceTest {
     @Mock TradingBatchRunPort batchRunPort; // 재개 체크포인트 — 단계 기록·리포트 마커
     TradingBatchRunState runState; // 협조적 종료 상태 — 실인스턴스
     TradingService service;
+    TradingReporter reporter; // 리포트 입력(기준표) 검증용 spy
     @Mock com.kista.tradingcore.broker.adapter.out.marketdata.MarketDataClient marketData; // 공용 시세 — 전일종가·확정종가
     AccountBudgetLock budgetLock = spy(new AccountBudgetLock()); // 배치 allocator 경로용 실제 락 + 구간 추적
 
@@ -210,9 +211,9 @@ class TradingServiceTest {
                 cycleHistoryPort, cyclePositionInfiniteDetailPort, strategyInfiniteDetailPort,
                 strategyCyclePort, rotationService, cycleStrategies, vrRolloverService, batchRunPort,
                 org.springframework.transaction.support.TransactionOperations.withoutTransaction());
-        TradingReporter reporter = new TradingReporter(
+        reporter = spy(new TradingReporter(
                 tossExecutionPort, brokerOrderPort, orderPort,
-                positionPersistor, eventPublisher);
+                positionPersistor, eventPublisher));
         lenient().when(sellableQuantityPort.getSellableQuantity(any(), any()))
                 .thenReturn(new SellableQuantity("SOXL", 100));
         lenient().when(orderPort.sumPlannedBuyByAccountAndDate(any(), any())).thenReturn(BigDecimal.ZERO);
@@ -2315,8 +2316,8 @@ class TradingServiceTest {
         verify(tradingUserProfilePort, never()).findAllActive(); // 정지 전략만 리포트하는 날은 알림 없음
     }
 
-    @Test
-    void reportClose_unusablePrivacyBase_checksQuietlyWithoutGuardAlert() throws InterruptedException {
+    // PRIVACY 리포트 공통 — 기준표 점검 결과(report)만 달리해 리포터에 넘어가는 기준표를 비교한다
+    private PrivacyTradeBase runPrivacyReport(com.kista.tradingcore.privacy.domain.model.PrivacyTradeValidationReport inspectResult) throws InterruptedException {
         LocalDate today = LocalDate.now(FIXED);
         Strategy privacy = new Strategy(UUID.randomUUID(), ACCOUNT.id(), StrategyType.PRIVACY,
                 StrategyStatus.ACTIVE, StrategyTicker.SOXL, StrategyCycleSeedType.NONE);
@@ -2332,13 +2333,26 @@ class TradingServiceTest {
         lenient().when(marketData.confirmedBars(anyCollection(), any(LocalDate.class))).thenReturn(bars(Map.of(StrategyTicker.SOXL, PRICE)));
         lenient().when(tossExecutionPort.getExecutions(any(), any(), any(), eq(ACCOUNT_REF))).thenReturn(List.of());
         when(privacyTradePort.findTodayTrade(any())).thenReturn(Optional.of(base));
-        when(privacyValidation.inspect(base)).thenReturn(missingSellReport());
+        when(privacyValidation.inspect(base)).thenReturn(inspectResult);
 
         service.reportClose(List.of(new BatchContext(privacy, privacyCycle, ACCOUNT, USER)), TODAY, false, false);
+        return base;
+    }
 
-        verify(privacyValidation).inspect(base); // 접수 때와 같은 점검을 다시 적용하되
+    @Test
+    void reportClose_unusablePrivacyBase_passesNullBaseWithoutGuardAlert() throws InterruptedException {
+        runPrivacyReport(missingSellReport());
+
+        verify(reporter).recordAndNotify(eq(TODAY), any(), any(), any(), anyList(), isNull()); // 기준표 null로 리포트
         verify(eventPublisher, never()).publishEvent(argThat((Object e) -> e instanceof TradingErrorEvent t
-                && t.message().contains("장전 가드 발동"))); // 알림(screen)은 내지 않는다
+                && t.message().contains("장전 가드 발동"))); // screen 알림은 내지 않는다
+    }
+
+    @Test
+    void reportClose_usablePrivacyBase_passesBaseToReporter() throws InterruptedException {
+        PrivacyTradeBase base = runPrivacyReport(new com.kista.tradingcore.privacy.domain.model.PrivacyTradeValidationReport(List.of()));
+
+        verify(reporter).recordAndNotify(eq(TODAY), any(), any(), any(), anyList(), eq(base)); // 양성 대조
     }
 
     // --- 정지 전략 마감 리포트 (CQ-25) ---
