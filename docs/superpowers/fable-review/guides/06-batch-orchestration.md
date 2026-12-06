@@ -283,3 +283,12 @@ T3·T4가 표를 붙일 때 확인할 차이(표가 지금 동작과 다른 답�
 - 자동 마감의 창 경과 문구는 재개기 것(`[재개 불가] trading-close 접수 마감 경과 …`)을 썼다. 예약 콜백이 늦게 발화한 경우의 지금 문구는 `[마감 접수 불가] …`다. `[재개 경고]` 문구는 표에 없고(`warnInterrupted`만) 호출자가 고른다.
 
 기존 테스트 대응: `TradingBatchStepTest`의 각 행 이름이 옮겨 온 테스트 메서드 이름이다(`TradingBatchResumerTest` 17개, `TradingCloseSchedulerTest` 11개, `TradingOpenSchedulerTest` 2개와 테스트가 없던 수동 개장 `runNow`, 나머지 25행은 창 경계). 판정이 아니라 실행 골격이라 옮기지 않은 것: 락 획득 실패, 인터럽트 플래그 복원, 실행 예외 보고, 세션 조회 예외(`missingSession_…`, `schedule_missingData…`), 예약 중복·취소(`reservations` 맵), 대상 전략 조립(`run_adds…`, `run_includes…`, `run_noActive…`), 하트비트 4건(`heartbeatSlot_*`, 휴장일 핑). 이들은 T4에서 새 스케줄러 테스트로 간다. 변이 확인: `PLACEMENT_MARGIN`을 11분으로 바꾸면 2행이 실패한다.
+
+## 13. 실행 전 2차 보정 (2026-12-06 — 11절·본문과 다르면 이 절이 우선)
+
+11절은 05 단계 M·R과 14 T3 전에 쓴 것이다. 지금 코드(main `5a07aa4db`) 기준으로 고친다.
+
+- **리포트 시각은 이미 `closeAt + 20분`이다.** 14 T3이 06 T2보다 먼저 끝났다. `TradingBatchStep.REPORT_DELAY`(20분)와 `TradingCloseScheduler.REPORT_RETRY_AFTER`(40분, 리포트 +20분 + 확정 종가 재조회 +10분)가 있다. T2는 `CLOSE_REPORT`를 `REPORT_DELAY`로 예약하고 `+10분`을 새로 만들지 않는다. 11절의 "06 T2는 `+10분`으로 만들고 14 T3이 상수 하나를 고친다"는 폐기한다.
+- **명령·패키지 이름**: Gradle 프로젝트가 하나다. 7절 공통 완료 판정은 `./gradlew test --tests 'com.kista.tradingcore.trading.*' --tests 'com.kista.tradingcore.calendar.*' 2>&1 | grep -E "FAILED|BUILD"`, 아키텍처는 `./gradlew test --tests 'com.kista.api.architecture.*'`. `marketcalendar`는 `tradingcore.calendar`다(`DstInfo`·`KstTradeDates`는 `calendar.domain.model`). `GradleModuleBoundaryTest`는 없다(T4 가드 목록에서 뺀다 — 패키지 방향은 `RootPackageBoundaryTest`).
+- **줄 번호(2026-12-06)**: `TradingService.executeBatch` 오버로드 `:68`·`:80`. 죽은 경로는 `TradingExecutionFacade.executeBatch(contexts)`(`:28-29`)뿐이고, `executeBatchNow`(`:43-44`)는 `TradingCloseScheduler:225`가 부르는 살아 있는 경로다. 22:00은 `TradingOpenScheduler:33`(`CRON_TIME`)·`:48`(cron)·`DstInfo:114`(`OPEN_BATCH_FIRE_TIME`). 락 TTL은 `TradingOpenScheduler:31`(2시간)·`TradingCloseScheduler:58`(3시간). `ArchitectureMapTest`의 22:00 단언은 `:34`.
+- **배포 순서**: T2는 `n12-t4`(12-08 관찰 뒤)·`r3` 브랜치 배포 뒤에 단독으로 배포한다. 관찰 창(2거래일)이 다른 배포와 겹치면 9절 중단 조건을 판정할 수 없다. 그때까지 T2는 별도 브랜치에 둔다.
