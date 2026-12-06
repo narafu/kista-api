@@ -340,7 +340,7 @@ IT가 덮지 않는 재조립 경로 고유 차이(실패·드문 경로, 손실
 
 ```sql
 -- 1. 끝나지 않은 배치 체크포인트 0건 (PLACED·PLACING이 남아 있으면 그날 배포하지 않는다)
-select job_name, trade_date, phase from trading.trading_batch_run where phase <> 'DONE' and trade_date >= current_date - 3;
+select job_name, trade_date, phase from trading.trading_batch_run where phase <> 'DONE' and trade_date >= (now() at time zone 'Asia/Seoul')::date - 3;
 -- 2. 접수 결과 불명 주문 0건
 select count(*) from trading.orders where status = 'SUBMITTING';
 -- 3. 미완료 EPR 0건 (이벤트·리스너 FQCN 변경 없음 — 확인만)

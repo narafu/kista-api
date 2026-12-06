@@ -77,7 +77,7 @@ public class TradingCloseScheduler {
     // 정시 개장 및 기동 복구가 같은 거래일을 예약해도 콜백은 하나만 등록한다 — 예약 시각이 이미 지났으면 관리자 알림
     void schedule(LocalDate tradeDate) {
         register(tradeDate, true);
-        registerReport(tradeDate);
+        registerReport(tradeDate, false); // 세션 조회 실패는 register가 이미 알린다
     }
 
     // 예약 누락·마감 시각 변경 보정 — 매시 오늘·내일 예약을 다시 맞춘다(이미 지난 예약 시각은 조용히 건너뜀)
@@ -86,8 +86,8 @@ public class TradingCloseScheduler {
         LocalDate today = LocalDate.now(clock.withZone(TimeZones.KST));
         register(today, false);
         register(today.plusDays(1), false);
-        registerReport(today);
-        registerReport(today.plusDays(1));
+        registerReport(today, false);
+        registerReport(today.plusDays(1), false);
         retryDeferredReport(today);
     }
 
@@ -112,8 +112,12 @@ public class TradingCloseScheduler {
     // 재시도는 락을 인수하지 않는다(takeOver 금지) — 다른 실행이 락을 쥐고 있으면 다음 매시 보정이 다시 시도하므로 알림 없이 넘긴다
     private void reportRetryCallback(LocalDate tradeDate) {
         try {
-            serialExecutor.run(() -> schedulerLockService.tryRun(TradingBatchJob.CLOSE.lockName(), LOCK_TTL,
-                    () -> runReport(tradeDate, ReportRun.RETRY)));
+            serialExecutor.run(() -> {
+                if (!schedulerLockService.tryRun(TradingBatchJob.CLOSE.lockName(), LOCK_TTL,
+                        () -> runReport(tradeDate, ReportRun.RETRY))) {
+                    log.warn("마감 리포트 재시도 락 획득 실패 — 다음 매시 보정에 맡김 (거래일 {})", tradeDate);
+                }
+            });
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
             report("마감 리포트 재시도 인터럽트 (거래일 " + tradeDate + ")", e);
@@ -167,25 +171,28 @@ public class TradingCloseScheduler {
     }
 
     // 리포트 예약 — 판정표(TradingBatchStep CLOSE_REPORT)가 Reserve를 돌려줄 때만 마감 +20분에 등록한다. 창 안·밖 실행은 재시도·재개 경로가 맡는다
-    // 세션 조회 실패는 같은 시각의 접수 예약(register)이 이미 관리자에게 알리므로 여기서는 로그만 남긴다
-    private synchronized void registerReport(LocalDate tradeDate) {
+    // 반환: 리포트 시각 전이고 예약이 걸려 있으면 true. 실패는 alertOnFail이면 관리자 알림 — 매시 보정은 같은 세션 조회 실패를 접수 예약(register)이 이미 알리므로 로그만
+    private synchronized boolean registerReport(LocalDate tradeDate, boolean alertOnFail) {
         try {
             var decision = reportStep(tradeDate);
             Instant reportAt = decision instanceof TradingBatchStep.Decision.Reserve reserve ? reserve.fireAt() : null;
             Reservation existing = reportReservations.get(tradeDate);
             if (existing != null) {
                 // 같은 시각이거나 이미 발화(실행 중 포함)한 예약은 건드리지 않는다
-                if (existing.orderAt().equals(reportAt) || existing.future().isDone()
-                        || !clock.instant().isBefore(existing.orderAt())) return;
+                if (existing.orderAt().equals(reportAt)) return true;
+                if (existing.future().isDone() || !clock.instant().isBefore(existing.orderAt())) return false;
                 existing.future().cancel(false);
                 reportReservations.remove(tradeDate);
                 log.warn("마감 리포트 예약 변경 — 거래일 {}: {} → {}", tradeDate, existing.orderAt(), reportAt);
             }
-            if (reportAt == null) return;
+            if (reportAt == null) return false;
             bookReport(tradeDate, reportAt);
             reportReservations.entrySet().removeIf(entry -> entry.getKey().isBefore(tradeDate) && entry.getValue().future().isDone());
+            return true;
         } catch (Exception e) {
-            log.warn("마감 리포트 예약 실패 (거래일 {}): {}", tradeDate, e.getMessage());
+            if (alertOnFail) report("마감 리포트 예약 실패 (거래일 " + tradeDate + ")", e);
+            else log.warn("마감 리포트 예약 실패 (거래일 {}): {}", tradeDate, e.getMessage());
+            return false;
         }
     }
 
@@ -195,11 +202,9 @@ public class TradingCloseScheduler {
         reportReservations.put(tradeDate, new Reservation(reportAt, future));
     }
 
-    // 재기동 재개용 — 리포트 시각(마감 +20분) 전이면 예약만 하고 true
+    // 재기동 재개용 — 리포트 시각(마감 +20분) 전이고 예약이 걸렸으면 true
     boolean reserveReportIfPending(LocalDate tradeDate) {
-        if (!(reportStep(tradeDate) instanceof TradingBatchStep.Decision.Reserve)) return false;
-        registerReport(tradeDate);
-        return true;
+        return registerReport(tradeDate, true);
     }
 
     // 리포트 예약 발화 — 락을 못 잡으면(다른 실행 중) 매시 보정의 재시도가 이어받는다
@@ -244,7 +249,7 @@ public class TradingCloseScheduler {
             if (!canPlace(tradeDate, MANUAL_WINDOW)) return;
             schedulerLockService.tryRun(TradingBatchJob.CLOSE.lockName(), LOCK_TTL, () -> {
                 if (!canPlace(tradeDate, MANUAL_WINDOW)) return;
-                // 접수가 끝나 리포트를 기다리는 날(PLACED)에 다시 접수하면 STARTED가 PLACED를 덮어써, 재실행이 실패할 때 리포트가 빠진다
+                // DONE 뒤 수동 재실행은 지금처럼 허용한다(06 12절 — 슬롯 멱등). 접수가 끝나 리포트를 기다리는 날(PLACED)에 다시 접수하면 STARTED가 PLACED를 덮어써, 재실행이 실패할 때 리포트가 빠진다
                 if (batchRunPort.findPhase(TradingBatchJob.CLOSE, tradeDate).orElse(null) == TradingBatchPhase.PLACED) {
                     alert("[마감 접수 불가] 접수 완료 후 리포트 대기 중 — 거래일 " + tradeDate);
                     return;
@@ -303,7 +308,7 @@ public class TradingCloseScheduler {
             heartbeatPort.pingClose();
             return;
         }
-        registerReport(tradeDate); // 수동 실행 등으로 리포트 예약이 없을 수 있다
+        registerReport(tradeDate, true); // 수동 실행 등으로 리포트 예약이 없을 수 있다 — 접수 뒤 예약 실패는 장 마감 알림까지 빠지므로 알린다
     }
 
     // CLOSE_REPORT 실행 — 판정표가 Run이면 리포트, 거래일이 지났으면 관리자 알림, 그 밖(휴장·완료·접수 미완료·리포트 시각 전)은 넘긴다
@@ -316,7 +321,9 @@ public class TradingCloseScheduler {
             case TradingBatchStep.Decision.Run _ -> { }
             // 예약이 벽시계보다 조금 일찍 발화했으면(EARLY_FIRE_TOLERANCE와 같은 이유) 그 시각에 다시 예약한다 — 그냥 넘기면 매시 보정(+40분)까지 리포트가 밀린다
             case TradingBatchStep.Decision.Reserve reserve when run == ReportRun.SCHEDULED -> {
-                bookReport(tradeDate, reserve.fireAt());
+                // 최소 1초 뒤 — 예약기 시계와 판정 시계가 어긋나도 즉시 재발화가 반복되지 않게
+                Instant minAt = clock.instant().plusSeconds(1);
+                bookReport(tradeDate, reserve.fireAt().isBefore(minAt) ? minAt : reserve.fireAt());
                 return;
             }
             default -> {

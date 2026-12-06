@@ -396,7 +396,7 @@ class TradingCloseSchedulerTest {
     void reportCallback_firedEarly_rebooksSameFireAtWithoutReporting() throws InterruptedException {
         Runnable callback = reportCallback();
         when(batchRunPort.findPhase(any(), eq(DATE))).thenReturn(Optional.of(TradingBatchPhase.PLACED));
-        now = Instant.parse("2026-10-06T20:20:00Z").minusMillis(1); // 마감 +20분 1ms 전 조기 발화
+        now = Instant.parse("2026-10-06T20:20:00Z").minusSeconds(5); // 마감 +20분 5초 전 조기 발화(1초 하한보다 이르게)
 
         callback.run();
 
