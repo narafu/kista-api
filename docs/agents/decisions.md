@@ -18,6 +18,9 @@
 ### trading 스키마도 expand/contract를 지킨다
 이유: 통합 뒤 롤링 배포 중 옛 코드가 새 스키마를 읽는다. `check-migrations.sh`가 강제한다(이미 적용된 파일은 `TRADING_CHECK_AFTER`로 제외). 재검토 조건: 없음. (2026-11-12, fable 05 D3)
 
+### 삭제된 전략의 주문은 계좌 범위 조회에 남긴다
+일별 체결·사용자 주문 목록·예산 합계·매도 예약 합계(`OrderJpaRepository`)는 `strategy.deleted_at`으로 거르지 않는다. 이유: 체결은 실거래라 증권사 내역과 맞아야 하고, 접수 주문은 증권사에 살아 있어 빼면 과매수·과매도 쪽으로 틀린다. 고정: `DeletedStrategyVisibilityDbTest` pin_*. 재검토 조건: 없음(표시 구분은 UI). (2026-12-06, fable 11 N12)
+
 ### Spring Modulith `explicitly-annotated`와 고정 모듈 ID 유지
 이유: 모듈 ID가 문서·아키텍처 맵·가드에 박혀 있다. 재검토 조건: 없음. 05 통합 뒤 모델은 1개다. (2026-11, fable 05 11절)
 

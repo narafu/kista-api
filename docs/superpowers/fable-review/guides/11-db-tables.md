@@ -149,7 +149,7 @@ CREATE UNIQUE INDEX uq_strategy_cycle_open ON trading.strategy_cycle (strategy_i
 
 전부 실 DB 슬라이스(`*DbTest`, `DataJpaTestBase`)로 쓴다. 변이 확인(수정을 잠시 되돌려 실패하는지)을 한다.
 
-1. 삭제된 전략의 사이클·포지션·주문·자본 이벤트가 다음 조회에 나오지 않는다: 사용자 통계 적재(`CyclePositionJpaRepository`의 사용자·기간 조회), 계좌 원장 합계, 일별 체결(`OrderJpaRepository.java:93-160`), 예산 합계(`:65-87`), 활성 전략 목록(`StrategyJpaRepository.java:46-66`). 지금 코드에서 통과하는 테스트를 먼저 만들고 T3 뒤에도 통과해야 한다.
+1. 삭제된 전략의 사이클·포지션·주문·자본 이벤트가 다음 조회에 나오지 않는다: 사용자 통계 적재(`CyclePositionJpaRepository`의 사용자·기간 조회), 계좌 원장 합계, 일별 체결(`OrderJpaRepository.java:93-160`), 활성 전략 목록(`StrategyJpaRepository.java:46-66`). 지금 코드에서 통과하는 테스트를 먼저 만들고 T3 뒤에도 통과해야 한다. **정정(2026-12-06, N12)**: 일별 체결·사용자 주문 목록·예산 합계·매도 예약 합계는 지금도 삭제된 전략의 주문을 포함하고, 그대로 둔다(사용자 결정 — `decisions.md` "삭제된 전략의 주문은 계좌 범위 조회에 남긴다"). 계좌 원장 합계 쿼리는 없다(`CapitalLedgerTimeline`이 메모리에서 계산).
 2. 버전을 두 번 올린 전략에서 "현재 버전"이 가장 큰 `version_no`이고, 옛 사이클은 자기 버전의 설정을 읽는다(INFINITE·VR·DCA 각각).
 3. 같은 `(사이클, 거래일, leg)`로 PLANNED를 두 번 저장하면 두 번째가 실패한다. CANCELLED·FAILED 행이 있는 슬롯에는 새 PLANNED가 들어간다. PLANNED 지우고 다시 넣기(`deletePlannedByCycleAndDate` 뒤 `saveAll`)가 한 트랜잭션에서 통과한다.
 4. 열린 사이클이 있는 전략에 두 번째 열린 사이클 저장이 실패하고, 사이클 종료 뒤 새 사이클 저장은 통과한다(사이클 회전 경로 `VrCycleRolloverService`, INFINITE 회전 포함).
