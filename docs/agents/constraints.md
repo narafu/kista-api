@@ -47,7 +47,7 @@
 - native SQL·JdbcTemplate SQL의 테이블은 스키마 한정(`trading.orders`), 스케줄러 락 테이블은 `kista.scheduler-lock.table`(가드: `NativeSqlSchemaQualifiedTest`)
 - 적용된 마이그레이션은 주석 포함 수정 금지(checksum 크래시). expand/contract(root·trading), enum은 `VARCHAR(20)` + `@Enumerated(STRING)` → `flyway.md`
 - AES 컬럼은 `@Convert(AesStringConverter)`·`length≥512`·조건은 `*_hash`, raw INSERT는 암호문 → `modules/shared/platform.md`
-- 소프트 삭제 테이블(`users`·`accounts`·`strategy`·`strategy_cycle`·`cycle_position`)은 `@SQLRestriction("deleted_at IS NULL")`. `nativeQuery`엔 적용 안 돼 수동으로 쓴다. Cascade는 서비스가 사이클 → 계좌 → 사용자 순(DB FK CASCADE 미작동)
+- `deleted_at`은 사용자가 지우는 루트(`users`·`accounts`·`strategy`·가계부)에만 두고 `@SQLRestriction("deleted_at IS NULL")`(가계부 계정·카테고리는 예외). 자식(버전·사이클·포지션)은 루트를 따라 보이고 숨는다 — 계좌·사용자·기간을 가로지르는 `nativeQuery`만 `s.deleted_at IS NULL`(+`a.deleted_at`)을 건다. 삭제 cascade는 루트 UPDATE(전략 → 계좌 → 사용자), 현재 전략 버전은 `version_no` 최대
 - `application-local.yml` datasource는 `${DB_URL:...}` 형식 유지
 
 ### 공유 enum (`shared.kernel`)

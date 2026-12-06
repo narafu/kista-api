@@ -181,7 +181,7 @@ class CyclePositionPersistorDbTest extends DataJpaTestBase {
         Strategy strategy = new Strategy(strategyId, accountId, StrategyType.INFINITE,
                 StrategyStatus.ACTIVE, StrategyTicker.SOXL, StrategyCycleSeedType.NONE);
         StrategyCycle cycle = new StrategyCycle(cycleId, strategyId, UUID.randomUUID(),
-                new BigDecimal("1000.00"), null, TODAY, null, Instant.now(), null);
+                new BigDecimal("1000.00"), null, TODAY, null, Instant.now());
         return new BatchContext(strategy, cycle, TradingFixtures.tradingAccount(accountId, UUID.randomUUID()),
                 TradingFixtures.tradingUserProfile(UUID.randomUUID()));
     }

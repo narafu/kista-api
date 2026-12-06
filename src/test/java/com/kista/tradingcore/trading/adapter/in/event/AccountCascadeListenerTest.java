@@ -1,8 +1,6 @@
 package com.kista.tradingcore.trading.adapter.in.event;
 
 import com.kista.tradingcore.account.application.event.AccountDeletedEvent;
-import com.kista.tradingcore.trading.application.port.output.CyclePositionPort;
-import com.kista.tradingcore.trading.application.port.output.StrategyCyclePort;
 import com.kista.tradingcore.trading.application.port.output.StrategyPort;
 import com.kista.tradingcore.trading.application.event.StrategyCapitalChangedEvent;
 import org.springframework.context.ApplicationEventPublisher;
@@ -15,30 +13,24 @@ import org.mockito.junit.jupiter.MockitoExtension;
 
 import java.util.UUID;
 
-import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.verify;
 
 @ExtendWith(MockitoExtension.class)
 @DisplayName("AccountCascadeListener 단위 테스트")
 class AccountCascadeListenerTest {
 
-    @Mock CyclePositionPort cyclePositionPort;
-    @Mock StrategyCyclePort strategyCyclePort;
     @Mock StrategyPort strategyPort;
     @Mock ApplicationEventPublisher eventPublisher;
     @InjectMocks AccountCascadeListener listener;
 
     @Test
-    @DisplayName("계좌 삭제 이벤트 수신 시 포지션 → 사이클 → 전략 순으로 소프트 삭제한다")
+    @DisplayName("계좌 삭제 이벤트 수신 시 그 계좌의 전략(루트)만 소프트 삭제한다")
     void onAccountDeleted_deletesStrategiesByAccountId() {
         UUID accountId = UUID.randomUUID();
 
         listener.onAccountDeleted(new AccountDeletedEvent(accountId, UUID.randomUUID()));
 
-        var inOrder = inOrder(cyclePositionPort, strategyCyclePort, strategyPort);
-        inOrder.verify(cyclePositionPort).deleteByAccountId(accountId);
-        inOrder.verify(strategyCyclePort).deleteByAccountId(accountId);
-        inOrder.verify(strategyPort).deleteByAccountId(accountId);
+        verify(strategyPort).deleteByAccountId(accountId);
     }
 
     @Test

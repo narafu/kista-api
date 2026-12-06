@@ -98,6 +98,6 @@ final class CapitalLedgerTimeline {
     }
 
     private static CyclePosition withValues(CyclePosition r, Instant createdAt, BigDecimal deposit, BigDecimal holdings) {
-        return new CyclePosition(r.id(), r.strategyCycleId(), deposit, r.closingPrice(), r.avgPrice(), holdings, createdAt, r.deletedAt());
+        return new CyclePosition(r.id(), r.strategyCycleId(), deposit, r.closingPrice(), r.avgPrice(), holdings, createdAt);
     }
 }

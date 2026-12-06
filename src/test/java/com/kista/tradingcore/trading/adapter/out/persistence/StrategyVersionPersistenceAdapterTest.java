@@ -12,7 +12,6 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.annotation.Import;
 import org.springframework.jdbc.core.JdbcTemplate;
 
-import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -69,26 +68,14 @@ class StrategyVersionPersistenceAdapterTest extends DataJpaTestBase {
         assertThat(versionAdapter.nextVersionNo(strategyId)).isEqualTo(2);
     }
 
-    // 삭제 행 포함 MAX — 활성 버전을 먼저 소프트 삭제해도 번호를 재사용하지 않는다(uq_strategy_version_strategy_version_no 충돌 방지)
     @Test
-    void nextVersionNo_afterSoftDeletingOnlyVersion_returnsMaxPlus1() {
-        jdbcTemplate.update(
-                "INSERT INTO trading.strategy_version (id, strategy_id, version_no, created_at) VALUES (?, ?, ?, now())",
-                UUID.randomUUID(), strategyId, 1);
-
-        versionAdapter.softDeleteActiveByStrategyId(strategyId, Instant.now());
-
-        assertThat(versionAdapter.nextVersionNo(strategyId)).isEqualTo(2);
-    }
-
-    @Test
-    void findActiveByStrategyIds_returnsHighestVersionNoPerStrategyExcludingDeleted() {
+    void findActiveByStrategyIds_returnsHighestVersionNoPerStrategy() {
         UUID strategyB = insertStrategy();
         UUID otherStrategy = insertStrategy(); // 조회 대상 아님
 
         UUID v1 = UUID.randomUUID();
         UUID v2 = UUID.randomUUID(); // strategyId의 활성 최신 버전
-        UUID deletedLatestB = UUID.randomUUID(); // strategyB의 더 큰 버전번호지만 삭제됨 — 제외
+        UUID oldB = UUID.randomUUID(); // strategyB의 옛 버전 — 제외
         UUID activeB = UUID.randomUUID();
 
         jdbcTemplate.update(
@@ -99,10 +86,10 @@ class StrategyVersionPersistenceAdapterTest extends DataJpaTestBase {
                 v2, strategyId, 2);
         jdbcTemplate.update(
                 "INSERT INTO trading.strategy_version (id, strategy_id, version_no, created_at) VALUES (?, ?, ?, now())",
-                activeB, strategyB, 1);
+                oldB, strategyB, 1);
         jdbcTemplate.update(
-                "INSERT INTO trading.strategy_version (id, strategy_id, version_no, created_at, deleted_at) VALUES (?, ?, ?, now(), now())",
-                deletedLatestB, strategyB, 2);
+                "INSERT INTO trading.strategy_version (id, strategy_id, version_no, created_at) VALUES (?, ?, ?, now())",
+                activeB, strategyB, 2);
         jdbcTemplate.update(
                 "INSERT INTO trading.strategy_version (id, strategy_id, version_no, created_at) VALUES (?, ?, ?, now())",
                 UUID.randomUUID(), otherStrategy, 1);

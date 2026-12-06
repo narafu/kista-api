@@ -68,10 +68,10 @@ class StrategyDetailAssemblerTest {
     void detail_avgPriceComesFromSameLatestPositionAsHoldings() {
         // 평단가는 currentHoldings와 같은 최신 포지션 행에서 읽는다 — 반올림하지 않은 원장 값
         StrategyCycle cycle = new StrategyCycle(UUID.randomUUID(), strategy.id(), new BigDecimal("1000"), null,
-                LocalDate.of(2026, 11, 2), null, Instant.EPOCH, null);
+                LocalDate.of(2026, 11, 2), null, Instant.EPOCH);
         when(strategyCyclePort.findLatestByStrategyId(strategy.id())).thenReturn(Optional.of(cycle));
         when(cyclePositionPort.findLatestOneByStrategyId(strategy.id())).thenReturn(Optional.of(
-                new CyclePosition(UUID.randomUUID(), cycle.id(), new BigDecimal("500"), null, new BigDecimal("25.1234"), new BigDecimal("3"), Instant.EPOCH, null)));
+                new CyclePosition(UUID.randomUUID(), cycle.id(), new BigDecimal("500"), null, new BigDecimal("25.1234"), new BigDecimal("3"), Instant.EPOCH)));
 
         StrategyDetail detail = assembler().toDetail(strategy, Currency.USD);
 
@@ -83,10 +83,10 @@ class StrategyDetailAssemblerTest {
     void detail_ledgerDepositIsFlooredAndJudgedOnFlooredValue() {
         // 진행 중 사이클 + 장부 예수금 0.009 — 반올림이면 0.01로 보여 인출 가능처럼 보이지만 실제 인출 가능한 센트는 없다
         StrategyCycle cycle = new StrategyCycle(UUID.randomUUID(), strategy.id(), new BigDecimal("1000"), null,
-                LocalDate.of(2026, 11, 2), null, Instant.EPOCH, null);
+                LocalDate.of(2026, 11, 2), null, Instant.EPOCH);
         when(strategyCyclePort.findLatestByStrategyId(strategy.id())).thenReturn(Optional.of(cycle));
         when(cyclePositionPort.findLatestOneByStrategyId(strategy.id())).thenReturn(Optional.of(
-                new CyclePosition(UUID.randomUUID(), cycle.id(), new BigDecimal("0.009"), null, null, BigDecimal.ZERO, Instant.EPOCH, null)));
+                new CyclePosition(UUID.randomUUID(), cycle.id(), new BigDecimal("0.009"), null, null, BigDecimal.ZERO, Instant.EPOCH)));
 
         StrategyDetail detail = assembler().toDetail(strategy, Currency.USD);
 
@@ -101,8 +101,8 @@ class StrategyDetailAssemblerTest {
         Strategy archivedVr = new Strategy(UUID.randomUUID(), UUID.randomUUID(), StrategyType.VR, StrategyStatus.ARCHIVED,
                 StrategyTicker.TQQQ, StrategyCycleSeedType.NONE);
         StrategyCycle cycle = new StrategyCycle(UUID.randomUUID(), archivedVr.id(), new BigDecimal("1000"), null,
-                LocalDate.of(2026, 11, 2), null, Instant.EPOCH, null);
-        CyclePosition opening = new CyclePosition(UUID.randomUUID(), cycle.id(), new BigDecimal("1000"), null, null, BigDecimal.ZERO, Instant.EPOCH, null);
+                LocalDate.of(2026, 11, 2), null, Instant.EPOCH);
+        CyclePosition opening = new CyclePosition(UUID.randomUUID(), cycle.id(), new BigDecimal("1000"), null, null, BigDecimal.ZERO, Instant.EPOCH);
         when(strategyCyclePort.findLatestByStrategyId(archivedVr.id())).thenReturn(Optional.of(cycle));
         when(cyclePositionPort.findFirstOne(cycle.id())).thenReturn(Optional.of(opening));
         when(cyclePositionPort.findLatestOneByStrategyId(archivedVr.id())).thenReturn(Optional.of(opening));

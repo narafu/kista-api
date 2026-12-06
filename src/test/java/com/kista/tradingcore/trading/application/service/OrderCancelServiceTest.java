@@ -84,7 +84,7 @@ class OrderCancelServiceTest {
         cycle = new Strategy(cycleId, accountId, StrategyType.INFINITE,
                 StrategyStatus.ACTIVE, StrategyTicker.SOXL, StrategyCycleSeedType.NONE);
         currentCycle = new StrategyCycle(strategyCycleId, cycleId, BigDecimal.valueOf(1000),
-                null, LocalDate.now(FIXED), null, null, null);
+                null, LocalDate.now(FIXED), null, null);
         // @InjectMocks 대신 수동 생성 — stateWriter는 실제 인스턴스에 mock orderPort를 위임해 기존 verify(orderPort) 검증 유지
         service = new OrderCancelService(orderPort, brokerPort, accountPort, cyclePort, strategyCyclePort,
                 eventPublisher, new OrderCancelStateWriter(orderPort), awaiter, fillRecorder, FIXED);

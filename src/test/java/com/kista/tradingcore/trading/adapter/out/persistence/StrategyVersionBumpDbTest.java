@@ -30,7 +30,7 @@ import java.util.UUID;
 import static org.assertj.core.api.Assertions.assertThat;
 
 // 버전을 두 번 올린 전략(v1 -> v2 -> v3)에서 "현재 버전"은 최대 version_no이고, 옛 사이클은 자기 버전의 설정을 읽는다
-// 버전 올리기는 CycleSnapshotCreator·DcaConfigService와 같은 순서(nextVersionNo -> softDeleteActive -> save)를 bump()에 모았다 — T3에서 이 한 곳만 고친다
+// 버전 올리기는 CycleSnapshotCreator·DcaConfigService와 같은 순서(nextVersionNo -> save)를 bump()에 모았다
 @Import({
         StrategyVersionPersistenceAdapter.class,
         StrategyCyclePersistenceAdapter.class,
@@ -65,8 +65,7 @@ class StrategyVersionBumpDbTest extends DataJpaTestBase {
     // 버전 올리기 — 서비스와 같은 순서
     private UUID bump(UUID strategyId) {
         int next = versionAdapter.nextVersionNo(strategyId);
-        versionAdapter.softDeleteActiveByStrategyId(strategyId, Instant.now());
-        UUID id = versionAdapter.save(new StrategyVersion(null, strategyId, next, null, null)).id();
+        UUID id = versionAdapter.save(new StrategyVersion(null, strategyId, next, null)).id();
         em.flush();
         em.clear();
         return id;
@@ -85,7 +84,7 @@ class StrategyVersionBumpDbTest extends DataJpaTestBase {
 
     private Bumped bumpTwice(String type, String ticker) {
         UUID strategyId = insertStrategy(type, ticker);
-        UUID v1 = versionAdapter.save(new StrategyVersion(null, strategyId, 1, null, null)).id();
+        UUID v1 = versionAdapter.save(new StrategyVersion(null, strategyId, 1, null)).id();
         em.flush();
         em.clear();
         UUID v2 = bump(strategyId);

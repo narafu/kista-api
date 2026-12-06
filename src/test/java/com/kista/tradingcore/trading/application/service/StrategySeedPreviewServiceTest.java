@@ -133,7 +133,7 @@ class StrategySeedPreviewServiceTest {
         when(marginPort.getUsdBuyableAmount(any(BrokerAccountRef.class))).thenReturn(new BigDecimal("5000"));
         when(strategyPort.findByAccountId(accountId)).thenReturn(List.of(existing));
         when(cyclePositionPort.findLatestOneByStrategyId(existing.id())).thenReturn(Optional.of(
-                new CyclePosition(UUID.randomUUID(), UUID.randomUUID(), new BigDecimal("1200"), null, null, BigDecimal.ZERO, null, null)));
+                new CyclePosition(UUID.randomUUID(), UUID.randomUUID(), new BigDecimal("1200"), null, null, BigDecimal.ZERO, null)));
 
         var result = service.strategySeedPreview(accountId, userId, StrategyType.INFINITE, StrategyTicker.SOXL, 20);
 

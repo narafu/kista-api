@@ -6,16 +6,13 @@ import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
-import org.hibernate.annotations.SQLRestriction;
 import org.hibernate.annotations.UuidGenerator;
 
 import java.math.BigDecimal;
-import java.time.Instant;
 import java.util.UUID;
 
 @Entity
 @Table(name = "cycle_position", schema = "trading")
-@SQLRestriction("deleted_at IS NULL")
 @Getter
 @Setter(AccessLevel.PACKAGE)
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
@@ -40,7 +37,4 @@ class CyclePositionEntity extends BaseCreatedAtEntity {
 
     @Column(name = "holdings", nullable = false, precision = 20, scale = 8)
     private BigDecimal holdings; // 보유 수량 (소수 가능)
-
-    @Column(name = "deleted_at")
-    private Instant deletedAt; // null이면 활성, non-null이면 소프트 삭제됨
 }

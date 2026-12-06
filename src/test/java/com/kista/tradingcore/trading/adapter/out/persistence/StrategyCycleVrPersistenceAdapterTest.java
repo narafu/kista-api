@@ -64,11 +64,11 @@ class StrategyCycleVrPersistenceAdapterTest extends DataJpaTestBase {
                 StrategyStatus.ACTIVE, tickers.next(), StrategyCycleSeedType.NONE
         ));
         StrategyVersion version = strategyVersionAdapter.save(
-                new StrategyVersion(null, strategy.id(), 1, null, null));
+                new StrategyVersion(null, strategy.id(), 1, null));
         return strategyCycleAdapter.save(new StrategyCycle(
                 null, strategy.id(), version.id(),
                 new BigDecimal("10000.00"), null,
-                LocalDate.now(), null, null, null
+                LocalDate.now(), null, null
         ));
     }
 

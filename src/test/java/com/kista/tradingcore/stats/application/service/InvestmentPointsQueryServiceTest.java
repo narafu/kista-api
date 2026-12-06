@@ -77,12 +77,12 @@ class InvestmentPointsQueryServiceTest {
     private static StrategyCycle activeCycle(String start, String startDate) {
         return new StrategyCycle(UUID.randomUUID(), STRATEGY_ID, null,
                 new BigDecimal(start), null, LocalDate.parse(startDate), null,
-                Instant.parse(startDate + "T00:00:00Z"), null);
+                Instant.parse(startDate + "T00:00:00Z"));
     }
 
     private static CyclePosition depositSnapshot(UUID cycleId, String deposit, String createdAt) {
         return new CyclePosition(UUID.randomUUID(), cycleId, new BigDecimal(deposit),
-                null, null, BigDecimal.valueOf(0), Instant.parse(createdAt), null);
+                null, null, BigDecimal.valueOf(0), Instant.parse(createdAt));
     }
 
     @Test
@@ -154,7 +154,7 @@ class InvestmentPointsQueryServiceTest {
         when(accountPort.findByUserId(USER_ID)).thenReturn(List.of(testAccount(USER_ID)));
         when(strategyPort.findByAccountIds(List.of(ACCOUNT_ID))).thenReturn(Map.of(ACCOUNT_ID, List.of(STRATEGY, dca)));
         StrategyCycle cycle = new StrategyCycle(UUID.randomUUID(), dca.id(), null, BigDecimal.ZERO, null,
-                LocalDate.of(2026, 1, 5), null, Instant.parse("2026-01-05T00:00:00Z"), null);
+                LocalDate.of(2026, 1, 5), null, Instant.parse("2026-01-05T00:00:00Z"));
         ArgumentCaptor<Set<UUID>> idsCaptor = ArgumentCaptor.forClass(Set.class);
         when(strategyCyclePort.findByStrategyIds(idsCaptor.capture())).thenReturn(List.of(cycle));
         when(cyclePositionPort.findByUserAndRange(eq(USER_ID), eq(Instant.EPOCH), any())).thenReturn(List.of(
@@ -221,10 +221,10 @@ class InvestmentPointsQueryServiceTest {
         // 현재값(제자리 갱신된 행) — 11-07 행에 +100/-350 이력이 걸려 있다
         CyclePosition nov6 = new CyclePosition(UUID.randomUUID(), cycle.id(), new BigDecimal("700.00"),
                 new BigDecimal("2238.59"), new BigDecimal("2268.34"), new BigDecimal("0.26291013"),
-                Instant.parse("2026-11-06T00:10:02.630968Z"), null);
+                Instant.parse("2026-11-06T00:10:02.630968Z"));
         CyclePosition nov7 = new CyclePosition(UUID.randomUUID(), cycle.id(), new BigDecimal("350.40"),
                 new BigDecimal("2238.67"), new BigDecimal("2264.05"), new BigDecimal("0.30736563"),
-                Instant.parse("2026-11-07T00:10:03.127918Z"), null);
+                Instant.parse("2026-11-07T00:10:03.127918Z"));
         when(cyclePositionPort.findByStrategyAndRange(eq(STRATEGY_ID), eq(Instant.EPOCH), any()))
                 .thenReturn(List.of(nov6, nov7));
         when(cycleCapitalEventPort.findByCycleIds(any())).thenReturn(List.of(

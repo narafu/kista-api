@@ -18,8 +18,7 @@ public record StrategyCycle(
         BigDecimal endAmount,             // 사이클 종료 총자산 (USD, 진행 중이면 null)
         LocalDate startDate,              // 사이클 시작일자 (KST)
         LocalDate endDate,                // 사이클 종료일자 (KST, 진행 중이면 null)
-        Instant createdAt,                // 생성 시각 (null이면 DB DEFAULT)
-        Instant deletedAt                 // soft-delete (null=활성)
+        Instant createdAt                 // 생성 시각 (null이면 DB DEFAULT)
 ) {
     // 개장 평가 = 시작 금액인 사이클(PRIVACY 중간 시작 외 모든 경로) 편의 생성자
     public StrategyCycle(
@@ -30,10 +29,9 @@ public record StrategyCycle(
             BigDecimal endAmount,
             LocalDate startDate,
             LocalDate endDate,
-            Instant createdAt,
-            Instant deletedAt
+            Instant createdAt
     ) {
-        this(id, strategyId, strategyVersionId, startAmount, startAmount, endAmount, startDate, endDate, createdAt, deletedAt);
+        this(id, strategyId, strategyVersionId, startAmount, startAmount, endAmount, startDate, endDate, createdAt);
     }
 
     public StrategyCycle(
@@ -43,10 +41,9 @@ public record StrategyCycle(
             BigDecimal endAmount,
             LocalDate startDate,
             LocalDate endDate,
-            Instant createdAt,
-            Instant deletedAt
+            Instant createdAt
     ) {
-        this(id, strategyId, null, startAmount, startAmount, endAmount, startDate, endDate, createdAt, deletedAt);
+        this(id, strategyId, null, startAmount, startAmount, endAmount, startDate, endDate, createdAt);
     }
 
     // 거래일 tradeDate 기준 매매 시작 여부 — 시작예정일 당일 거래일은 아직 시작 전(배치·미리보기·VR 재설정 공용)
@@ -63,6 +60,6 @@ public record StrategyCycle(
     public static StrategyCycle start(UUID strategyId, UUID strategyVersionId, BigDecimal startAmount, BigDecimal openAmount,
                                       LocalDate startDate) {
         return new StrategyCycle(null, strategyId, strategyVersionId,
-                startAmount, openAmount, null, startDate, null, null, null);
+                startAmount, openAmount, null, startDate, null, null);
     }
 }

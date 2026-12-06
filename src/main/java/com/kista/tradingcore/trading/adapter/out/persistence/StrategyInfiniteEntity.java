@@ -9,14 +9,11 @@ import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
-import org.hibernate.annotations.SQLRestriction;
 
-import java.time.Instant;
 import java.util.UUID;
 
 @Entity
 @Table(name = "strategy_infinite_version", schema = "trading")
-@SQLRestriction("deleted_at IS NULL")
 @Getter
 @Setter(AccessLevel.PACKAGE)
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
@@ -28,7 +25,4 @@ class StrategyInfiniteEntity extends BaseAuditEntity {
 
     @Column(name = "division_count", nullable = false)
     private int divisionCount; // INFINITE 전략 분할 수 SSOT
-
-    @Column(name = "deleted_at")
-    private Instant deletedAt; // null이면 활성, non-null이면 소프트 삭제됨
 }

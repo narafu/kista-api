@@ -257,9 +257,9 @@ class StatsCurveIndexDivergenceTest {
         UUID hi = UUID.fromString("00000000-0000-7000-8000-000000000002");
         Instant same = kst("2026-03-01T00:00");
         StrategyCycle a = new StrategyCycle(lo, s, null, new BigDecimal("1000"), new BigDecimal("1100"),
-                LocalDate.parse("2026-03-01"), LocalDate.parse("2026-03-10"), same, null);
+                LocalDate.parse("2026-03-01"), LocalDate.parse("2026-03-10"), same);
         StrategyCycle b = new StrategyCycle(hi, s, null, new BigDecimal("5000"), null,
-                LocalDate.parse("2026-03-10"), null, same, null);
+                LocalDate.parse("2026-03-10"), null, same);
         Both r = run(List.of(b, a), List.of( // 사이클 목록 순서도 뒤집어 입력 순서 의존이 없음을 같이 본다
                 snap(a, "2026-03-09T12:00", "1050"), snap(b, "2026-03-10T12:00", "5000"), snap(b, "2026-03-11T12:00", "5100")), s);
 
@@ -273,13 +273,13 @@ class StatsCurveIndexDivergenceTest {
     static StrategyCycle cycle(UUID strategyId, String open, String end, String startDate, String endDate, String createdAtKst) {
         return new StrategyCycle(UUID.randomUUID(), strategyId, null, new BigDecimal(open),
                 end == null ? null : new BigDecimal(end), LocalDate.parse(startDate),
-                endDate == null ? null : LocalDate.parse(endDate), kst(createdAtKst), null);
+                endDate == null ? null : LocalDate.parse(endDate), kst(createdAtKst));
     }
 
     // holdings=0 스냅샷 — 종가가 없어도 완전평가(자산 = 예수금)라 곡선·지수 평가액이 같다
     static CyclePosition snap(StrategyCycle cycle, String atKst, String deposit) {
         return new CyclePosition(UUID.randomUUID(), cycle.id(), new BigDecimal(deposit),
-                null, null, BigDecimal.ZERO, kst(atKst), null);
+                null, null, BigDecimal.ZERO, kst(atKst));
     }
 
     static Instant kst(String localDateTime) {

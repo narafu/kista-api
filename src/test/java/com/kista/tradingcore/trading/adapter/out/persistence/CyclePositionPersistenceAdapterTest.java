@@ -80,10 +80,10 @@ class CyclePositionPersistenceAdapterTest extends DataJpaTestBase {
                 null, accountId, StrategyType.INFINITE,
                 StrategyStatus.ACTIVE, StrategyTicker.SOXL, StrategyCycleSeedType.NONE
         ));
-        StrategyVersion version = strategyVersionAdapter.save(new StrategyVersion(null, strategy.id(), 1, null, null));
+        StrategyVersion version = strategyVersionAdapter.save(new StrategyVersion(null, strategy.id(), 1, null));
         StrategyCycle cycle = strategyCycleAdapter.save(new StrategyCycle(
                 null, strategy.id(), version.id(), new BigDecimal("1000.00"),
-                null, LocalDate.now(), null, null, null
+                null, LocalDate.now(), null, null
         ));
 
         CyclePosition saved = cyclePositionAdapter.save(
@@ -101,7 +101,7 @@ class CyclePositionPersistenceAdapterTest extends DataJpaTestBase {
                 Integer.class,
                 saved.id());
         Integer auditedRows = jdbcTemplate.queryForObject(
-                "SELECT COUNT(*) FROM trading.cycle_position_infinite WHERE cycle_position_id = ? AND created_at IS NOT NULL AND deleted_at IS NULL",
+                "SELECT COUNT(*) FROM trading.cycle_position_infinite WHERE cycle_position_id = ? AND created_at IS NOT NULL",
                 Integer.class,
                 saved.id());
 
@@ -116,11 +116,11 @@ class CyclePositionPersistenceAdapterTest extends DataJpaTestBase {
         Strategy strategy = strategyAdapter.save(new Strategy(
                 null, accountId, StrategyType.INFINITE,
                 StrategyStatus.ACTIVE, StrategyTicker.SOXL, StrategyCycleSeedType.NONE));
-        StrategyVersion version = strategyVersionAdapter.save(new StrategyVersion(null, strategy.id(), 1, null, null));
+        StrategyVersion version = strategyVersionAdapter.save(new StrategyVersion(null, strategy.id(), 1, null));
         StrategyCycle cycle = strategyCycleAdapter.save(new StrategyCycle(
-                null, strategy.id(), version.id(), new BigDecimal("1000.00"), null, LocalDate.now(), null, null, null));
+                null, strategy.id(), version.id(), new BigDecimal("1000.00"), null, LocalDate.now(), null, null));
         CyclePosition saved = cyclePositionAdapter.save(new CyclePosition(
-                null, cycle.id(), new BigDecimal("900.00"), new BigDecimal("30.00"), BigDecimal.TEN, BigDecimal.valueOf(5), null, null));
+                null, cycle.id(), new BigDecimal("900.00"), new BigDecimal("30.00"), BigDecimal.TEN, BigDecimal.valueOf(5), null));
         entityManager.flush();
 
         cyclePositionAdapter.updateBalance(saved.id(), new AccountBalance(
@@ -142,14 +142,14 @@ class CyclePositionPersistenceAdapterTest extends DataJpaTestBase {
                 null, accountId, StrategyType.INFINITE,
                 StrategyStatus.ACTIVE, StrategyTicker.SOXL, StrategyCycleSeedType.NONE
         ));
-        StrategyVersion version = strategyVersionAdapter.save(new StrategyVersion(null, strategy.id(), 1, null, null));
+        StrategyVersion version = strategyVersionAdapter.save(new StrategyVersion(null, strategy.id(), 1, null));
         StrategyCycle cycle = strategyCycleAdapter.save(new StrategyCycle(
                 null, strategy.id(), version.id(), new BigDecimal("1000.00"),
-                null, LocalDate.now(), null, null, null
+                null, LocalDate.now(), null, null
         ));
         CyclePosition fractional = cyclePositionAdapter.save(new CyclePosition(
                 null, cycle.id(), new BigDecimal("900.00"), null, new BigDecimal("81300813.0081"),
-                new BigDecimal("0.00123"), null, null));
+                new BigDecimal("0.00123"), null));
         entityManager.flush();
         entityManager.clear();
         assertThat(cyclePositionAdapter.findLatestOne(cycle.id()).orElseThrow().holdings())
@@ -157,7 +157,7 @@ class CyclePositionPersistenceAdapterTest extends DataJpaTestBase {
 
         // 정수 5는 numeric(20,8) 왕복 뒤에도 5.00000000이 아니라 5로 정규화
         CyclePosition integral = cyclePositionAdapter.save(new CyclePosition(
-                null, cycle.id(), new BigDecimal("900.00"), null, BigDecimal.TEN, BigDecimal.valueOf(5), null, null));
+                null, cycle.id(), new BigDecimal("900.00"), null, BigDecimal.TEN, BigDecimal.valueOf(5), null));
         entityManager.flush();
         entityManager.clear();
         assertThat(fractional.id()).isNotNull();
@@ -186,10 +186,10 @@ class CyclePositionPersistenceAdapterTest extends DataJpaTestBase {
                 null, accountId, StrategyType.INFINITE,
                 StrategyStatus.ACTIVE, StrategyTicker.SOXL, StrategyCycleSeedType.NONE
         ));
-        StrategyVersion version = strategyVersionAdapter.save(new StrategyVersion(null, strategy.id(), 1, null, null));
+        StrategyVersion version = strategyVersionAdapter.save(new StrategyVersion(null, strategy.id(), 1, null));
         StrategyCycle cycle = strategyCycleAdapter.save(new StrategyCycle(
                 null, strategy.id(), version.id(), new BigDecimal("1000.00"),
-                null, LocalDate.now(), null, null, null
+                null, LocalDate.now(), null, null
         ));
 
         CyclePosition older = cyclePositionAdapter.save(
@@ -198,7 +198,7 @@ class CyclePositionPersistenceAdapterTest extends DataJpaTestBase {
         cyclePositionInfiniteDetailAdapter.save(new CyclePositionInfiniteDetail(older.id(), false));
         CyclePosition newer = cyclePositionAdapter.save(new CyclePosition(
                 null, cycle.id(), new BigDecimal("900.00"),
-                new BigDecimal("25.00"), new BigDecimal("24.00"), BigDecimal.valueOf(5), null, null
+                new BigDecimal("25.00"), new BigDecimal("24.00"), BigDecimal.valueOf(5), null
         ));
         cyclePositionInfiniteDetailAdapter.save(new CyclePositionInfiniteDetail(newer.id(), true));
 
@@ -215,9 +215,9 @@ class CyclePositionPersistenceAdapterTest extends DataJpaTestBase {
     @Test
     void findFirstOne_returnsOpeningPositionForCycle() {
         Instant openingAt = Instant.now().truncatedTo(ChronoUnit.MILLIS).minus(2, ChronoUnit.HOURS);
-        UUID cycleId = insertCycleChain(accountId, false, false);
-        UUID openingId = insertPosition(cycleId, new BigDecimal("1000.00"), openingAt, false);
-        insertPosition(cycleId, new BigDecimal("900.00"), openingAt.plus(1, ChronoUnit.HOURS), false);
+        UUID cycleId = insertCycleChain(accountId, false);
+        UUID openingId = insertPosition(cycleId, new BigDecimal("1000.00"), openingAt);
+        insertPosition(cycleId, new BigDecimal("900.00"), openingAt.plus(1, ChronoUnit.HOURS));
 
         Optional<CyclePosition> result = cyclePositionAdapter.findFirstOne(cycleId);
 
@@ -227,7 +227,7 @@ class CyclePositionPersistenceAdapterTest extends DataJpaTestBase {
 
     @Test
     void findFirstOne_returnsEmptyWhenCycleHasNoPositions() {
-        UUID cycleId = insertCycleChain(accountId, false, false);
+        UUID cycleId = insertCycleChain(accountId, false);
 
         Optional<CyclePosition> result = cyclePositionAdapter.findFirstOne(cycleId);
 
@@ -237,24 +237,22 @@ class CyclePositionPersistenceAdapterTest extends DataJpaTestBase {
     // ===== findFirstByCycleIds / findLatestByCycleIds — 목록 조회 배치 조회 =====
 
     @Test
-    void findFirstByCycleIds_returnsOpeningPositionPerCycleExcludingDeleted() {
+    void findFirstByCycleIds_returnsOpeningPositionPerCycle() {
         Instant base = Instant.now().truncatedTo(ChronoUnit.MILLIS).minus(2, ChronoUnit.HOURS);
-        UUID cycleA = insertCycleChain(accountId, false, false);
-        UUID cycleB = insertCycleChain(accountId, false, false);
-        UUID otherCycle = insertCycleChain(accountId, false, false); // 조회 대상 아님
+        UUID cycleA = insertCycleChain(accountId, false);
+        UUID cycleB = insertCycleChain(accountId, false);
+        UUID otherCycle = insertCycleChain(accountId, false); // 조회 대상 아님
 
-        UUID openingA = insertPosition(cycleA, new BigDecimal("1.00"), base, false);
-        insertPosition(cycleA, new BigDecimal("2.00"), base.plus(1, ChronoUnit.HOURS), false); // A의 최신 — 개장 아님
-        UUID deletedOpeningB = insertPosition(cycleB, new BigDecimal("3.00"), base, true); // 삭제된 개장 — 제외
-        UUID firstActiveB = insertPosition(cycleB, new BigDecimal("4.00"), base.plus(1, ChronoUnit.HOURS), false);
-        insertPosition(otherCycle, new BigDecimal("5.00"), base, false);
+        UUID openingA = insertPosition(cycleA, new BigDecimal("1.00"), base);
+        insertPosition(cycleA, new BigDecimal("2.00"), base.plus(1, ChronoUnit.HOURS)); // A의 최신 — 개장 아님
+        UUID firstActiveB = insertPosition(cycleB, new BigDecimal("4.00"), base.plus(1, ChronoUnit.HOURS));
+        insertPosition(otherCycle, new BigDecimal("5.00"), base);
 
         Map<UUID, CyclePosition> result = cyclePositionAdapter.findFirstByCycleIds(List.of(cycleA, cycleB));
 
         assertThat(result).hasSize(2);
         assertThat(result.get(cycleA).id()).isEqualTo(openingA);
         assertThat(result.get(cycleB).id()).isEqualTo(firstActiveB);
-        assertThat(result.get(cycleB).id()).isNotEqualTo(deletedOpeningB);
         assertThat(result).doesNotContainKey(otherCycle);
     }
 
@@ -264,15 +262,14 @@ class CyclePositionPersistenceAdapterTest extends DataJpaTestBase {
     }
 
     @Test
-    void findLatestByCycleIds_returnsMostRecentPositionPerCycleExcludingDeleted() {
+    void findLatestByCycleIds_returnsMostRecentPositionPerCycle() {
         Instant base = Instant.now().truncatedTo(ChronoUnit.MILLIS).minus(2, ChronoUnit.HOURS);
-        UUID cycleA = insertCycleChain(accountId, false, false);
-        UUID cycleB = insertCycleChain(accountId, false, false);
+        UUID cycleA = insertCycleChain(accountId, false);
+        UUID cycleB = insertCycleChain(accountId, false);
 
-        insertPosition(cycleA, new BigDecimal("1.00"), base, false);
-        UUID latestA = insertPosition(cycleA, new BigDecimal("2.00"), base.plus(1, ChronoUnit.HOURS), false);
-        UUID firstB = insertPosition(cycleB, new BigDecimal("3.00"), base, false);
-        insertPosition(cycleB, new BigDecimal("4.00"), base.plus(1, ChronoUnit.HOURS), true); // 삭제된 최신 — 제외
+        insertPosition(cycleA, new BigDecimal("1.00"), base);
+        UUID latestA = insertPosition(cycleA, new BigDecimal("2.00"), base.plus(1, ChronoUnit.HOURS));
+        UUID firstB = insertPosition(cycleB, new BigDecimal("3.00"), base);
 
         Map<UUID, CyclePosition> result = cyclePositionAdapter.findLatestByCycleIds(List.of(cycleA, cycleB));
 
@@ -289,14 +286,13 @@ class CyclePositionPersistenceAdapterTest extends DataJpaTestBase {
     // ===== findLatestByCycleId / findLatestByStrategyId — limit 만큼 최신순 반환 (별지점 5거래일 윈도우) =====
 
     @Test
-    void findLatestByCycleId_returnsUpToLimitNewestFirstExcludingDeleted() {
+    void findLatestByCycleId_returnsUpToLimitNewestFirst() {
         Instant base = Instant.now().truncatedTo(ChronoUnit.MILLIS).minus(10, ChronoUnit.HOURS);
-        UUID cycleId = insertCycleChain(accountId, false, false);
+        UUID cycleId = insertCycleChain(accountId, false);
         List<UUID> ids = new ArrayList<>();
         for (int i = 0; i < 6; i++) {
-            ids.add(insertPosition(cycleId, new BigDecimal(i + 1), base.plus(i, ChronoUnit.HOURS), false));
+            ids.add(insertPosition(cycleId, new BigDecimal(i + 1), base.plus(i, ChronoUnit.HOURS)));
         }
-        insertPosition(cycleId, new BigDecimal("99.00"), base.plus(7, ChronoUnit.HOURS), true); // 삭제된 최신 — 제외
 
         assertThat(cyclePositionAdapter.findLatestByCycleId(cycleId, 5))
                 .extracting(CyclePosition::id)
@@ -306,16 +302,16 @@ class CyclePositionPersistenceAdapterTest extends DataJpaTestBase {
     @Test
     void findLatestWithInfiniteDetailByCycleId_excludesPositionsWithoutDetail() {
         Instant base = Instant.now().truncatedTo(ChronoUnit.MILLIS).minus(10, ChronoUnit.HOURS);
-        UUID cycleId = insertCycleChain(accountId, false, false);
+        UUID cycleId = insertCycleChain(accountId, false);
         List<UUID> detailed = new ArrayList<>();
         for (int i = 0; i < 3; i++) {
-            UUID id = insertPosition(cycleId, new BigDecimal(i + 1), base.plus(i, ChronoUnit.HOURS), false);
+            UUID id = insertPosition(cycleId, new BigDecimal(i + 1), base.plus(i, ChronoUnit.HOURS));
             cyclePositionInfiniteDetailAdapter.save(new CyclePositionInfiniteDetail(id, false));
             detailed.add(id);
         }
         // 최신 2건은 수동 보정형(상세 없음) — 창에서 제외돼야 한다
-        insertPosition(cycleId, new BigDecimal("50.00"), base.plus(4, ChronoUnit.HOURS), false);
-        insertPosition(cycleId, new BigDecimal("60.00"), base.plus(5, ChronoUnit.HOURS), false);
+        insertPosition(cycleId, new BigDecimal("50.00"), base.plus(4, ChronoUnit.HOURS));
+        insertPosition(cycleId, new BigDecimal("60.00"), base.plus(5, ChronoUnit.HOURS));
 
         assertThat(cyclePositionAdapter.findLatestWithInfiniteDetailByCycleId(cycleId, 5))
                 .extracting(CyclePosition::id)
@@ -325,12 +321,12 @@ class CyclePositionPersistenceAdapterTest extends DataJpaTestBase {
     @Test
     void findLatestByStrategyId_returnsUpToLimitNewestFirst() {
         Instant base = Instant.now().truncatedTo(ChronoUnit.MILLIS).minus(10, ChronoUnit.HOURS);
-        UUID cycleId = insertCycleChain(accountId, false, false);
+        UUID cycleId = insertCycleChain(accountId, false);
         UUID strategyId = jdbcTemplate.queryForObject(
                 "SELECT strategy_id FROM trading.strategy_cycle WHERE id = ?", UUID.class, cycleId);
-        insertPosition(cycleId, new BigDecimal("1.00"), base, false);
-        UUID middle = insertPosition(cycleId, new BigDecimal("2.00"), base.plus(1, ChronoUnit.HOURS), false);
-        UUID newest = insertPosition(cycleId, new BigDecimal("3.00"), base.plus(2, ChronoUnit.HOURS), false);
+        insertPosition(cycleId, new BigDecimal("1.00"), base);
+        UUID middle = insertPosition(cycleId, new BigDecimal("2.00"), base.plus(1, ChronoUnit.HOURS));
+        UUID newest = insertPosition(cycleId, new BigDecimal("3.00"), base.plus(2, ChronoUnit.HOURS));
 
         assertThat(cyclePositionAdapter.findLatestByStrategyId(strategyId, 2))
                 .extracting(CyclePosition::id)
@@ -338,30 +334,17 @@ class CyclePositionPersistenceAdapterTest extends DataJpaTestBase {
     }
 
     @Test
-    void findFirstOne_skipsSoftDeletedOpeningPosition() {
-        Instant openingAt = Instant.now().truncatedTo(ChronoUnit.MILLIS).minus(2, ChronoUnit.HOURS);
-        UUID cycleId = insertCycleChain(accountId, false, false);
-        insertPosition(cycleId, new BigDecimal("1000.00"), openingAt, true);
-        UUID firstActiveId = insertPosition(
-                cycleId, new BigDecimal("900.00"), openingAt.plus(1, ChronoUnit.HOURS), false);
-
-        Optional<CyclePosition> result = cyclePositionAdapter.findFirstOne(cycleId);
-
-        assertThat(result).get().extracting(CyclePosition::id).isEqualTo(firstActiveId);
-    }
-
-    @Test
     void findLatestByCycleIds_skipsPositionsWithoutDetail_andKeysByCycle() {
         Instant base = Instant.now().truncatedTo(ChronoUnit.MILLIS).minus(3, ChronoUnit.HOURS);
         // 사이클 1: 오래된 상세(true) 뒤에 상세 없는 수동 보정형 포지션이 최신
-        UUID cycle1 = insertCycleChain(accountId, false, false);
-        UUID detailed = insertPosition(cycle1, new BigDecimal("1000.00"), base, false);
-        insertPosition(cycle1, new BigDecimal("900.00"), base.plus(1, ChronoUnit.HOURS), false);
+        UUID cycle1 = insertCycleChain(accountId, false);
+        UUID detailed = insertPosition(cycle1, new BigDecimal("1000.00"), base);
+        insertPosition(cycle1, new BigDecimal("900.00"), base.plus(1, ChronoUnit.HOURS));
         cyclePositionInfiniteDetailAdapter.save(new CyclePositionInfiniteDetail(detailed, true));
         // 사이클 2: 상세 2건 — 최신(false)이 선택돼야 한다
-        UUID cycle2 = insertCycleChain(accountId, false, false);
-        UUID older = insertPosition(cycle2, new BigDecimal("1000.00"), base, false);
-        UUID newer = insertPosition(cycle2, new BigDecimal("900.00"), base.plus(1, ChronoUnit.HOURS), false);
+        UUID cycle2 = insertCycleChain(accountId, false);
+        UUID older = insertPosition(cycle2, new BigDecimal("1000.00"), base);
+        UUID newer = insertPosition(cycle2, new BigDecimal("900.00"), base.plus(1, ChronoUnit.HOURS));
         cyclePositionInfiniteDetailAdapter.save(new CyclePositionInfiniteDetail(older, true));
         cyclePositionInfiniteDetailAdapter.save(new CyclePositionInfiniteDetail(newer, false));
 
@@ -397,7 +380,7 @@ class CyclePositionPersistenceAdapterTest extends DataJpaTestBase {
                 .containsExactly("deleted_at:timestamp with time zone:YES", "is_reverse_mode:boolean:NO");
     }
 
-    // ===== findByUserAndRange — raw JDBC로 FK 체인·created_at·deleted_at을 직접 통제 =====
+    // ===== findByUserAndRange — raw JDBC로 FK 체인·created_at·루트 deleted_at을 직접 통제 =====
     // createdAt은 JPA auditing(@CreatedDate) 대상이라 어댑터 경유로는 값을 지정할 수 없어
     // OrderPersistenceAdapterDbTest와 동일하게 raw INSERT로 우회한다.
 
@@ -421,7 +404,7 @@ class CyclePositionPersistenceAdapterTest extends DataJpaTestBase {
     private final TradingFixtures.TickerSequence tickers = new TradingFixtures.TickerSequence();
 
     // strategy → strategy_version → strategy_cycle 체인 삽입, cycleId 반환
-    private UUID insertCycleChain(UUID accId, boolean deletedStrategy, boolean deletedCycle) {
+    private UUID insertCycleChain(UUID accId, boolean deletedStrategy) {
         UUID strategyId = UUID.randomUUID();
         UUID versionId = UUID.randomUUID();
         UUID cycleId = UUID.randomUUID();
@@ -434,32 +417,30 @@ class CyclePositionPersistenceAdapterTest extends DataJpaTestBase {
                 "INSERT INTO trading.strategy_version (id, strategy_id, version_no, created_at) VALUES (?, ?, ?, now())",
                 versionId, strategyId, 1);
         jdbcTemplate.update(
-                "INSERT INTO trading.strategy_cycle (id, strategy_id, strategy_version_id, start_amount, open_amount, start_date, created_at, deleted_at) "
-                        + "VALUES (?, ?, ?, ?, 0, ?, now(), ?)",
-                cycleId, strategyId, versionId, new BigDecimal("1000.00"), LocalDate.now(),
-                deletedCycle ? Timestamp.from(Instant.now()) : null);
+                "INSERT INTO trading.strategy_cycle (id, strategy_id, strategy_version_id, start_amount, open_amount, start_date, created_at) "
+                        + "VALUES (?, ?, ?, ?, 0, ?, now())",
+                cycleId, strategyId, versionId, new BigDecimal("1000.00"), LocalDate.now());
         return cycleId;
     }
 
-    private UUID insertPosition(UUID cycleId, BigDecimal deposit, Instant createdAt, boolean deleted) {
+    private UUID insertPosition(UUID cycleId, BigDecimal deposit, Instant createdAt) {
         UUID positionId = UUID.randomUUID();
         jdbcTemplate.update(
-                "INSERT INTO trading.cycle_position (id, strategy_cycle_id, deposit, holdings, created_at, deleted_at) "
-                        + "VALUES (?, ?, ?, ?, ?, ?)",
-                positionId, cycleId, deposit, 0,
-                Timestamp.from(createdAt), deleted ? Timestamp.from(createdAt) : null);
+                "INSERT INTO trading.cycle_position (id, strategy_cycle_id, deposit, holdings, created_at) "
+                        + "VALUES (?, ?, ?, ?, ?)",
+                positionId, cycleId, deposit, 0, Timestamp.from(createdAt));
         return positionId;
     }
 
     @Test
     void findByUserAndRange_excludesOtherUsersPositions() {
         Instant base = Instant.now().truncatedTo(ChronoUnit.MILLIS).minus(1, ChronoUnit.HOURS);
-        UUID myCycleId = insertCycleChain(accountId, false, false);
-        insertPosition(myCycleId, new BigDecimal("111.00"), base, false);
+        UUID myCycleId = insertCycleChain(accountId, false);
+        insertPosition(myCycleId, new BigDecimal("111.00"), base);
 
         UUID otherAccountId = insertUserAndAccount(false);
-        UUID otherCycleId = insertCycleChain(otherAccountId, false, false);
-        insertPosition(otherCycleId, new BigDecimal("999.00"), base, false);
+        UUID otherCycleId = insertCycleChain(otherAccountId, false);
+        insertPosition(otherCycleId, new BigDecimal("999.00"), base);
 
         List<CyclePosition> result = cyclePositionAdapter.findByUserAndRange(
                 userId, base.minus(1, ChronoUnit.HOURS), base.plus(1, ChronoUnit.HOURS));
@@ -469,24 +450,19 @@ class CyclePositionPersistenceAdapterTest extends DataJpaTestBase {
     }
 
     @Test
-    void findByUserAndRange_excludesSoftDeletedAtAnyChainLevel() {
+    void findByUserAndRange_excludesDeletedStrategyAndAccount() {
         Instant base = Instant.now().truncatedTo(ChronoUnit.MILLIS).minus(1, ChronoUnit.HOURS);
 
-        UUID activeCycleId = insertCycleChain(accountId, false, false);
-        insertPosition(activeCycleId, new BigDecimal("1.00"), base, false); // 유일하게 살아있는 행
+        UUID activeCycleId = insertCycleChain(accountId, false);
+        insertPosition(activeCycleId, new BigDecimal("1.00"), base); // 유일하게 살아있는 행
 
-        insertPosition(activeCycleId, new BigDecimal("2.00"), base, true); // cp 자체 삭제
-
-        UUID deletedCycleId = insertCycleChain(accountId, false, true); // sc 삭제
-        insertPosition(deletedCycleId, new BigDecimal("3.00"), base, false);
-
-        UUID deletedStrategyCycleId = insertCycleChain(accountId, true, false); // s 삭제
-        insertPosition(deletedStrategyCycleId, new BigDecimal("4.00"), base, false);
+        UUID deletedStrategyCycleId = insertCycleChain(accountId, true); // s 삭제
+        insertPosition(deletedStrategyCycleId, new BigDecimal("4.00"), base);
 
         UUID deletedAccountId = UUID.randomUUID();
         insertAccountForUser(deletedAccountId, userId, true); // a 삭제
-        UUID deletedAccountCycleId = insertCycleChain(deletedAccountId, false, false);
-        insertPosition(deletedAccountCycleId, new BigDecimal("5.00"), base, false);
+        UUID deletedAccountCycleId = insertCycleChain(deletedAccountId, false);
+        insertPosition(deletedAccountCycleId, new BigDecimal("5.00"), base);
 
         List<CyclePosition> result = cyclePositionAdapter.findByUserAndRange(
                 userId, base.minus(1, ChronoUnit.HOURS), base.plus(1, ChronoUnit.HOURS));
@@ -499,16 +475,16 @@ class CyclePositionPersistenceAdapterTest extends DataJpaTestBase {
     void findByUserAndRange_ordersAscendingAndRespectsRangeBoundaries() {
         Instant from = Instant.now().truncatedTo(ChronoUnit.MILLIS).minus(3, ChronoUnit.HOURS);
         Instant to = from.plus(3, ChronoUnit.HOURS);
-        UUID cycleId = insertCycleChain(accountId, false, false);
+        UUID cycleId = insertCycleChain(accountId, false);
 
         // 등록 순서를 뒤섞어 createdAt ASC 정렬이 insert 순서가 아님을 검증
-        insertPosition(cycleId, new BigDecimal("30.00"), from.plus(2, ChronoUnit.HOURS), false);
-        insertPosition(cycleId, new BigDecimal("10.00"), from, false); // 하한 경계 포함 (>= from)
-        insertPosition(cycleId, new BigDecimal("20.00"), from.plus(1, ChronoUnit.HOURS), false);
+        insertPosition(cycleId, new BigDecimal("30.00"), from.plus(2, ChronoUnit.HOURS));
+        insertPosition(cycleId, new BigDecimal("10.00"), from); // 하한 경계 포함 (>= from)
+        insertPosition(cycleId, new BigDecimal("20.00"), from.plus(1, ChronoUnit.HOURS));
 
         // 경계 밖 — 제외되어야 함
-        insertPosition(cycleId, new BigDecimal("9.00"), from.minus(1, ChronoUnit.MILLIS), false); // from 직전
-        insertPosition(cycleId, new BigDecimal("40.00"), to, false); // 상한 경계는 제외 (< to)
+        insertPosition(cycleId, new BigDecimal("9.00"), from.minus(1, ChronoUnit.MILLIS)); // from 직전
+        insertPosition(cycleId, new BigDecimal("40.00"), to); // 상한 경계는 제외 (< to)
 
         List<CyclePosition> result = cyclePositionAdapter.findByUserAndRange(userId, from, to);
 
@@ -529,11 +505,11 @@ class CyclePositionPersistenceAdapterTest extends DataJpaTestBase {
     @Test
     void findByCycleIdsAndRange_onlyIncludesRequestedCycleIds() {
         Instant base = Instant.now().truncatedTo(ChronoUnit.MILLIS).minus(1, ChronoUnit.HOURS);
-        UUID includedCycleId = insertCycleChain(accountId, false, false);
-        insertPosition(includedCycleId, new BigDecimal("111.00"), base, false);
+        UUID includedCycleId = insertCycleChain(accountId, false);
+        insertPosition(includedCycleId, new BigDecimal("111.00"), base);
 
-        UUID excludedCycleId = insertCycleChain(accountId, false, false);
-        insertPosition(excludedCycleId, new BigDecimal("999.00"), base, false);
+        UUID excludedCycleId = insertCycleChain(accountId, false);
+        insertPosition(excludedCycleId, new BigDecimal("999.00"), base);
 
         List<CyclePosition> result = cyclePositionAdapter.findByCycleIdsAndRange(
                 Set.of(includedCycleId), base.minus(1, ChronoUnit.HOURS), base.plus(1, ChronoUnit.HOURS));
@@ -543,39 +519,19 @@ class CyclePositionPersistenceAdapterTest extends DataJpaTestBase {
     }
 
     @Test
-    void findByCycleIdsAndRange_excludesSoftDeletedAtCycleLevel() {
-        Instant base = Instant.now().truncatedTo(ChronoUnit.MILLIS).minus(1, ChronoUnit.HOURS);
-
-        UUID activeCycleId = insertCycleChain(accountId, false, false);
-        insertPosition(activeCycleId, new BigDecimal("1.00"), base, false); // 유일하게 살아있는 행
-
-        insertPosition(activeCycleId, new BigDecimal("2.00"), base, true); // cp 자체 삭제
-
-        UUID deletedCycleId = insertCycleChain(accountId, false, true); // sc 삭제
-        insertPosition(deletedCycleId, new BigDecimal("3.00"), base, false);
-
-        List<CyclePosition> result = cyclePositionAdapter.findByCycleIdsAndRange(
-                Set.of(activeCycleId, deletedCycleId),
-                base.minus(1, ChronoUnit.HOURS), base.plus(1, ChronoUnit.HOURS));
-
-        assertThat(result).extracting(CyclePosition::deposit)
-                .containsExactly(new BigDecimal("1.00"));
-    }
-
-    @Test
     void findByCycleIdsAndRange_ordersAscendingAndRespectsRangeBoundaries() {
         Instant from = Instant.now().truncatedTo(ChronoUnit.MILLIS).minus(3, ChronoUnit.HOURS);
         Instant to = from.plus(3, ChronoUnit.HOURS);
-        UUID cycleId = insertCycleChain(accountId, false, false);
+        UUID cycleId = insertCycleChain(accountId, false);
 
         // 등록 순서를 뒤섞어 createdAt ASC 정렬이 insert 순서가 아님을 검증
-        insertPosition(cycleId, new BigDecimal("30.00"), from.plus(2, ChronoUnit.HOURS), false);
-        insertPosition(cycleId, new BigDecimal("10.00"), from, false); // 하한 경계 포함 (>= from)
-        insertPosition(cycleId, new BigDecimal("20.00"), from.plus(1, ChronoUnit.HOURS), false);
+        insertPosition(cycleId, new BigDecimal("30.00"), from.plus(2, ChronoUnit.HOURS));
+        insertPosition(cycleId, new BigDecimal("10.00"), from); // 하한 경계 포함 (>= from)
+        insertPosition(cycleId, new BigDecimal("20.00"), from.plus(1, ChronoUnit.HOURS));
 
         // 경계 밖 — 제외되어야 함
-        insertPosition(cycleId, new BigDecimal("9.00"), from.minus(1, ChronoUnit.MILLIS), false); // from 직전
-        insertPosition(cycleId, new BigDecimal("40.00"), to, false); // 상한 경계는 제외 (< to)
+        insertPosition(cycleId, new BigDecimal("9.00"), from.minus(1, ChronoUnit.MILLIS)); // from 직전
+        insertPosition(cycleId, new BigDecimal("40.00"), to); // 상한 경계는 제외 (< to)
 
         List<CyclePosition> result = cyclePositionAdapter.findByCycleIdsAndRange(
                 Set.of(cycleId), from, to);
@@ -606,8 +562,8 @@ class CyclePositionPersistenceAdapterTest extends DataJpaTestBase {
     void 전략별_최신_포지션을_반환한다() {
         Instant base = Instant.now().truncatedTo(ChronoUnit.MILLIS).minus(1, ChronoUnit.HOURS);
         UUID tossCycle = insertChain(accountId, "INFINITE", "SOXL", false);
-        insertPosition(tossCycle, new BigDecimal("100.00"), base, false);
-        UUID tossLatest = insertPosition(tossCycle, new BigDecimal("200.00"), base.plusSeconds(60), false);
+        insertPosition(tossCycle, new BigDecimal("100.00"), base);
+        UUID tossLatest = insertPosition(tossCycle, new BigDecimal("200.00"), base.plusSeconds(60));
 
         List<CyclePositionHistoryEntry> result = cyclePositionAdapter.findLatestPerStrategyByUser(userId);
 
@@ -619,7 +575,7 @@ class CyclePositionPersistenceAdapterTest extends DataJpaTestBase {
     void 삭제된_전략과_스냅샷_없는_전략은_제외한다() {
         Instant base = Instant.now().truncatedTo(ChronoUnit.MILLIS).minus(1, ChronoUnit.HOURS);
         UUID deletedCycle = insertChain(accountId, "INFINITE", "SOXL", true);
-        insertPosition(deletedCycle, new BigDecimal("100.00"), base, false);
+        insertPosition(deletedCycle, new BigDecimal("100.00"), base);
         insertChain(accountId, "VR", "TQQQ", false); // 스냅샷 없음
 
         assertThat(cyclePositionAdapter.findLatestPerStrategyByUser(userId)).isEmpty();
@@ -647,16 +603,15 @@ class CyclePositionPersistenceAdapterTest extends DataJpaTestBase {
         UUID cycleId = insertChain(accountId, "INFINITE", "SOXL", false);
         UUID strategyId = jdbcTemplate.queryForObject("SELECT strategy_id FROM trading.strategy_cycle WHERE id = ?", UUID.class, cycleId);
         List<UUID> expected = new ArrayList<>();
-        for (int i = 0; i < 4; i++) expected.add(insertPosition(cycleId, BigDecimal.TEN, base, false)); // 동일 created_at
-        expected.add(insertPosition(cycleId, BigDecimal.TEN, base.minusSeconds(60), false)); // 더 이른 행
-        UUID late = insertPosition(cycleId, BigDecimal.TEN, base.plusSeconds(3600), false); // 상한 밖
-        UUID deleted = insertPosition(cycleId, BigDecimal.TEN, base, true); // 소프트 삭제
+        for (int i = 0; i < 4; i++) expected.add(insertPosition(cycleId, BigDecimal.TEN, base)); // 동일 created_at
+        expected.add(insertPosition(cycleId, BigDecimal.TEN, base.minusSeconds(60))); // 더 이른 행
+        UUID late = insertPosition(cycleId, BigDecimal.TEN, base.plusSeconds(3600)); // 상한 밖
         // 다른 계좌 행은 섞이지 않는다
         UUID otherAccount = UUID.randomUUID();
         jdbcTemplate.update(
                 "INSERT INTO trading.accounts (id, user_id, nickname, broker, account_no, broker_account_code, app_key, secret_key, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, now(), now())",
                 otherAccount, UUID.randomUUID(), "다른계좌", "TOSS", "74420615", "01", "key", "secret");
-        UUID otherPos = insertPosition(insertChain(otherAccount, "INFINITE", "SOXL", false), BigDecimal.TEN, base, false);
+        UUID otherPos = insertPosition(insertChain(otherAccount, "INFINITE", "SOXL", false), BigDecimal.TEN, base);
         // created_at DESC 다음 id DESC — UUID는 문자열(바이트 순)로 비교해 Postgres 순서와 맞춘다
         Map<UUID, Instant> createdAt = Map.of(expected.get(4), base.minusSeconds(60));
         expected.sort(java.util.Comparator
@@ -669,7 +624,7 @@ class CyclePositionPersistenceAdapterTest extends DataJpaTestBase {
                     .as("전략 size=%d", size).containsExactlyElementsOf(expected);
             assertThat(pageAll(q -> cyclePositionAdapter.findByAccountIdWithCursor(accountId, q), Instant.EPOCH, toExclusive, size))
                     .as("계좌 size=%d", size).containsExactlyElementsOf(expected)
-                    .doesNotContain(late, deleted, otherPos);
+                    .doesNotContain(late, otherPos);
         }
     }
 
@@ -677,8 +632,8 @@ class CyclePositionPersistenceAdapterTest extends DataJpaTestBase {
     void 이력_keyset은_from_하한도_지킨다() {
         Instant base = Instant.now().truncatedTo(ChronoUnit.MILLIS).minus(2, ChronoUnit.HOURS);
         UUID cycleId = insertChain(accountId, "INFINITE", "SOXL", false);
-        insertPosition(cycleId, BigDecimal.TEN, base.minusSeconds(60), false); // from 미만
-        UUID inRange = insertPosition(cycleId, BigDecimal.TEN, base, false);
+        insertPosition(cycleId, BigDecimal.TEN, base.minusSeconds(60)); // from 미만
+        UUID inRange = insertPosition(cycleId, BigDecimal.TEN, base);
 
         assertThat(pageAll(q -> cyclePositionAdapter.findByAccountIdWithCursor(accountId, q), base, base.plusSeconds(60), 1))
                 .containsExactly(inRange);

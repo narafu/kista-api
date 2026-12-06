@@ -5,7 +5,6 @@ import com.kista.tradingcore.trading.application.port.output.StrategyVersionPort
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
-import java.time.Instant;
 import java.util.Collection;
 import java.util.Map;
 import java.util.Optional;
@@ -33,7 +32,7 @@ public class StrategyVersionPersistenceAdapter implements StrategyVersionPort {
 
     @Override
     public Optional<StrategyVersion> findActiveByStrategyId(UUID strategyId) {
-        return jpaRepository.findTop1ByStrategyIdAndDeletedAtIsNullOrderByVersionNoDesc(strategyId)
+        return jpaRepository.findTop1ByStrategyIdOrderByVersionNoDesc(strategyId)
                 .map(this::toDomain);
     }
 
@@ -50,18 +49,12 @@ public class StrategyVersionPersistenceAdapter implements StrategyVersionPort {
         return jpaRepository.findMaxVersionNoByStrategyId(strategyId) + 1;
     }
 
-    @Override
-    public void softDeleteActiveByStrategyId(UUID strategyId, Instant now) {
-        jpaRepository.softDeleteActiveByStrategyId(strategyId, now);
-    }
-
     private StrategyVersion toDomain(StrategyVersionEntity entity) {
         return new StrategyVersion(
                 entity.getId(),
                 entity.getStrategyId(),
                 entity.getVersionNo(),
-                entity.getCreatedAt(),
-                entity.getDeletedAt()
+                entity.getCreatedAt()
         );
     }
 
@@ -70,7 +63,6 @@ public class StrategyVersionPersistenceAdapter implements StrategyVersionPort {
         entity.setId(version.id());
         entity.setStrategyId(version.strategyId());
         entity.setVersionNo(version.versionNo());
-        entity.setDeletedAt(version.deletedAt());
         return entity;
     }
 }

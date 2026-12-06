@@ -25,9 +25,8 @@ import java.util.Map;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import java.util.Objects;
 
-// findByStrategyIds — 통계용 여러 전략 사이클 배치 조회 검증 (raw JDBC로 created_at·deleted_at 직접 통제)
+// findByStrategyIds — 통계용 여러 전략 사이클 배치 조회 검증 (raw JDBC로 created_at 직접 통제)
 @Import({StrategyCyclePersistenceAdapter.class})
 @Execution(ExecutionMode.SAME_THREAD) // @DataJpaTest + parallel execution — 트랜잭션 경합 방지
 class StrategyCyclePersistenceAdapterTest extends DataJpaTestBase {
@@ -63,25 +62,25 @@ class StrategyCyclePersistenceAdapterTest extends DataJpaTestBase {
         return strategyId;
     }
 
-    private void insertCycle(UUID cycleId, UUID strategyId, Instant createdAt, boolean deleted) {
-        insertCycle(cycleId, strategyId, createdAt, deleted, false);
+    private void insertCycle(UUID cycleId, UUID strategyId, Instant createdAt) {
+        insertCycle(cycleId, strategyId, createdAt, false);
     }
 
     // 전략당 열린 사이클은 하나(uq_strategy_cycle_open) — 같은 전략의 옛 사이클은 종료로 넣는다
     private void insertEndedCycle(UUID cycleId, UUID strategyId, Instant createdAt) {
-        insertCycle(cycleId, strategyId, createdAt, false, true);
+        insertCycle(cycleId, strategyId, createdAt, true);
     }
 
-    private void insertCycle(UUID cycleId, UUID strategyId, Instant createdAt, boolean deleted, boolean ended) {
+    private void insertCycle(UUID cycleId, UUID strategyId, Instant createdAt, boolean ended) {
         jdbcTemplate.update(
-                "INSERT INTO trading.strategy_cycle (id, strategy_id, strategy_version_id, start_amount, open_amount, start_date, end_date, created_at, deleted_at) "
-                        + "VALUES (?, ?, (SELECT id FROM trading.strategy_version WHERE strategy_id = ?), ?, 0, ?, ?, ?, ?)",
+                "INSERT INTO trading.strategy_cycle (id, strategy_id, strategy_version_id, start_amount, open_amount, start_date, end_date, created_at) "
+                        + "VALUES (?, ?, (SELECT id FROM trading.strategy_version WHERE strategy_id = ?), ?, 0, ?, ?, ?)",
                 cycleId, strategyId, strategyId, new BigDecimal("1000.00"), LocalDate.now(), ended ? LocalDate.now() : null,
-                Timestamp.from(createdAt), deleted ? Timestamp.from(createdAt) : null);
+                Timestamp.from(createdAt));
     }
 
     @Test
-    void findByStrategyIds_returnsCyclesAcrossStrategiesOrderedByCreatedAtExcludingDeleted() {
+    void findByStrategyIds_returnsCyclesAcrossStrategiesOrderedByCreatedAt() {
         Instant base = Instant.now().truncatedTo(ChronoUnit.MILLIS).minus(1, ChronoUnit.HOURS);
         UUID strategyA = insertStrategy();
         UUID strategyB = insertStrategy();
@@ -90,21 +89,18 @@ class StrategyCyclePersistenceAdapterTest extends DataJpaTestBase {
         UUID cycleA1 = UUID.randomUUID();
         UUID cycleA2 = UUID.randomUUID();
         UUID cycleB1 = UUID.randomUUID();
-        UUID deletedCycle = UUID.randomUUID();
         UUID otherCycle = UUID.randomUUID();
 
         // 등록 순서를 뒤섞어 createdAt ASC 정렬이 insert 순서가 아님을 검증
-        insertCycle(cycleA2, strategyA, base.plus(2, ChronoUnit.HOURS), false);
+        insertCycle(cycleA2, strategyA, base.plus(2, ChronoUnit.HOURS));
         insertEndedCycle(cycleA1, strategyA, base);
-        insertCycle(cycleB1, strategyB, base.plus(1, ChronoUnit.HOURS), false);
-        insertCycle(deletedCycle, strategyA, base.plus(3, ChronoUnit.HOURS), true); // 삭제 — 제외
-        insertCycle(otherCycle, otherStrategy, base, false); // 조회 대상 전략 아님 — 제외
+        insertCycle(cycleB1, strategyB, base.plus(1, ChronoUnit.HOURS));
+        insertCycle(otherCycle, otherStrategy, base); // 조회 대상 전략 아님 — 제외
 
         List<StrategyCycle> result = cycleAdapter.findByStrategyIds(List.of(strategyA, strategyB));
 
         assertThat(result).extracting(StrategyCycle::id)
                 .containsExactly(cycleA1, cycleB1, cycleA2);
-        assertThat(result).extracting(StrategyCycle::deletedAt).allMatch(Objects::isNull);
     }
 
     @Test
@@ -134,7 +130,7 @@ class StrategyCyclePersistenceAdapterTest extends DataJpaTestBase {
     }
 
     @Test
-    void findLatestByStrategyIds_returnsOneLatestCyclePerStrategyExcludingDeleted() {
+    void findLatestByStrategyIds_returnsOneLatestCyclePerStrategy() {
         Instant base = Instant.now().truncatedTo(ChronoUnit.MILLIS).minus(1, ChronoUnit.HOURS);
         UUID strategyA = insertStrategy();
         UUID strategyB = insertStrategy();
@@ -143,14 +139,12 @@ class StrategyCyclePersistenceAdapterTest extends DataJpaTestBase {
         UUID cycleA1 = UUID.randomUUID();
         UUID cycleA2 = UUID.randomUUID(); // strategyA의 최신 사이클
         UUID cycleB1 = UUID.randomUUID();
-        UUID deletedLatestB = UUID.randomUUID(); // strategyB의 더 최신이지만 삭제됨 — 제외되어야 함
         UUID otherCycle = UUID.randomUUID();
 
         insertEndedCycle(cycleA1, strategyA, base);
-        insertCycle(cycleA2, strategyA, base.plus(2, ChronoUnit.HOURS), false);
-        insertCycle(cycleB1, strategyB, base.plus(1, ChronoUnit.HOURS), false);
-        insertCycle(deletedLatestB, strategyB, base.plus(3, ChronoUnit.HOURS), true);
-        insertCycle(otherCycle, otherStrategy, base, false);
+        insertCycle(cycleA2, strategyA, base.plus(2, ChronoUnit.HOURS));
+        insertCycle(cycleB1, strategyB, base.plus(1, ChronoUnit.HOURS));
+        insertCycle(otherCycle, otherStrategy, base);
 
         Map<UUID, StrategyCycle> result = cycleAdapter.findLatestByStrategyIds(List.of(strategyA, strategyB));
 
@@ -169,7 +163,7 @@ class StrategyCyclePersistenceAdapterTest extends DataJpaTestBase {
     void updateStrategyVersion_replacesVersionOfCycle() {
         UUID strategyId = insertStrategy();
         UUID cycleId = UUID.randomUUID();
-        insertCycle(cycleId, strategyId, Instant.now().truncatedTo(ChronoUnit.MILLIS), false);
+        insertCycle(cycleId, strategyId, Instant.now().truncatedTo(ChronoUnit.MILLIS));
         UUID newVersionId = UUID.randomUUID();
         jdbcTemplate.update(
                 "INSERT INTO trading.strategy_version (id, strategy_id, version_no, created_at) VALUES (?, ?, ?, now())",
@@ -227,11 +221,11 @@ class StrategyCyclePersistenceAdapterTest extends DataJpaTestBase {
         for (TradingFixtures.TickerSequence seq = new TradingFixtures.TickerSequence(); expected.size() < 5; ) {
             UUID strategy = insertStrategyOn(acc, "INFINITE", seq.next().name(), false);
             UUID cycle = UUID.randomUUID();
-            insertCycle(cycle, strategy, same, false);
+            insertCycle(cycle, strategy, same);
             expected.add(cycle);
         }
         UUID older = UUID.randomUUID();
-        insertCycle(older, insertStrategyOn(insertAccount(userId, false), "VR", "TQQQ", false), same.minusSeconds(60), false);
+        insertCycle(older, insertStrategyOn(insertAccount(userId, false), "VR", "TQQQ", false), same.minusSeconds(60));
         expected.sort(java.util.Comparator.comparing(UUID::toString).reversed()); // 동률은 id DESC (PG uuid는 바이트 순이라 문자열 순과 같다)
         expected.add(older);
 
@@ -256,15 +250,13 @@ class StrategyCyclePersistenceAdapterTest extends DataJpaTestBase {
         UUID otherUser = insertStrategyOn(other, "INFINITE", "SOXL", false);
         UUID closedOld = UUID.randomUUID(), openNew = UUID.randomUUID(), vr = UUID.randomUUID();
         insertEndedCycle(closedOld, infSoxl, t.minusSeconds(10));
-        insertCycle(openNew, infSoxl, t, false);
-        insertCycle(vr, vrTqqq, t.plusSeconds(5), false);
-        UUID deletedCycle = UUID.randomUUID();
-        insertCycle(deletedCycle, insertStrategyOn(acc2, "PRIVACY", "SOXL", false), t, true);
-        insertCycle(UUID.randomUUID(), delStrategy, t, false);
-        insertCycle(UUID.randomUUID(), inDeletedAcc, t, false);
-        insertCycle(UUID.randomUUID(), otherUser, t, false);
+        insertCycle(openNew, infSoxl, t);
+        insertCycle(vr, vrTqqq, t.plusSeconds(5));
+        insertCycle(UUID.randomUUID(), delStrategy, t);
+        insertCycle(UUID.randomUUID(), inDeletedAcc, t);
+        insertCycle(UUID.randomUUID(), otherUser, t);
 
-        // 전체: 삭제 전략·삭제 계좌·삭제 사이클·타 사용자 제외, created_at DESC
+        // 전체: 삭제 전략·삭제 계좌·타 사용자 제외, created_at DESC
         assertThat(pageThrough(userId, null, null, null, null, 2)).containsExactly(vr, openNew, closedOld);
         assertThat(pageThrough(userId, StrategyType.VR, null, null, null, 1)).containsExactly(vr);
         assertThat(pageThrough(userId, null, acc, null, null, 1)).containsExactly(openNew, closedOld);

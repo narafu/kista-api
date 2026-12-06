@@ -83,7 +83,7 @@ class CycleSnapshotCreator {
         return createVrCycleAndSnapshot(start);
     }
 
-    // VR 운영 중 재설정 전용(시작 후): 활성 버전 소프트삭제 + 신규 버전/VR상세 저장 + 기존 사이클 종료 + 새 사이클/스냅샷 생성을 하나의 트랜잭션으로 처리
+    // VR 운영 중 재설정 전용(시작 후): 신규 버전(다음 version_no)/VR상세 저장 + 기존 사이클 종료 + 새 사이클/스냅샷 생성을 하나의 트랜잭션으로 처리
     // 중간 실패 시 "활성 버전 없음" 또는 "사이클 종료됐지만 신규 사이클 없음" 등 고아 상태 방지 — VrReconfigureService에서 호출
     @Transactional
     StrategyCycle reconfigureVrCycle(VrReconfiguration r) {
@@ -139,14 +139,13 @@ class CycleSnapshotCreator {
         return b.deposit().add(cost);
     }
 
-    // 활성 버전 소프트삭제 후 새 버전 + VR 버전 상세 발급 (두 재설정 경로 공용)
+    // 다음 version_no로 새 버전 + VR 버전 상세 발급(현재 버전은 최대 version_no, 옛 버전은 이력으로 남김) (두 재설정 경로 공용)
     private StrategyVrDetail issueNewVersion(VrReconfiguration r) {
         UUID strategyId = r.strategyId();
         int nextVersionNo = strategyVersionPort.nextVersionNo(strategyId);
-        // 기존 활성 버전 소프트 삭제 후 새 버전 발급 (버전 이력은 계속 누적)
-        strategyVersionPort.softDeleteActiveByStrategyId(strategyId, Instant.now(clock));
+        // 새 버전 발급 — version_no 최대가 현재 버전이 된다 (버전 이력은 계속 누적)
         StrategyVersion newVersion = strategyVersionPort.save(
-                new StrategyVersion(null, strategyId, nextVersionNo, null, null));
+                new StrategyVersion(null, strategyId, nextVersionNo, null));
         // 새 램프 파라미터로 VR 버전 상세 저장
         return vrStrategyDetailService.saveVersionDetail(
                 newVersion.id(), r.intervalWeeks(), r.bandWidth(), r.recurringAmount(), r.ramp());

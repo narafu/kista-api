@@ -15,7 +15,7 @@ public interface StrategyVrDetailPort {
     // 버전 ID 기준 단건 조회
     Optional<StrategyVrDetail> findByStrategyVersionId(UUID strategyVersionId);
 
-    // 전략의 활성 버전 VR 상세 조회 (strategy_version.deleted_at IS NULL 최신 1건)
+    // 전략의 활성 버전 VR 상세 조회 (version_no 최대 버전)
     Optional<StrategyVrDetail> findActiveByStrategyId(UUID strategyId);
 
     // 여러 버전의 VR 상세 배치 조회 (목록 조회 N+1 방지) — PK(strategyVersionId) IN 조회

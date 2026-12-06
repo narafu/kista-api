@@ -2,7 +2,6 @@ package com.kista.tradingcore.trading.application.service;
 
 import com.kista.tradingcore.trading.domain.model.StrategyCycleSeedType;
 import com.kista.tradingcore.trading.domain.model.StrategyStatus;
-import static com.kista.shared.support.FixedClockTestConfig.FIXED;
 import com.kista.shared.kernel.*;
 import com.kista.tradingcore.account.application.port.output.AccountPort;
 import com.kista.tradingcore.matching.domain.model.DcaRule;
@@ -47,7 +46,7 @@ class DcaConfigServiceTest {
 
     @BeforeEach
     void setUp() {
-        service = new DcaConfigService(strategyPort, accountPort, strategyVersionPort, dcaDetailPort, FIXED);
+        service = new DcaConfigService(strategyPort, accountPort, strategyVersionPort, dcaDetailPort);
         // 시장 규칙 검증용 계좌 — 기존 테스트는 주식(Toss) 계좌
         lenient().when(accountPort.requireOwnedAccount(ACCOUNT_ID, USER_ID))
                 .thenReturn(com.kista.tradingcore.support.TradingFixtures.stockAccount(ACCOUNT_ID, USER_ID));
@@ -67,7 +66,7 @@ class DcaConfigServiceTest {
     private UUID stubNewVersion() {
         UUID newVersionId = UUID.randomUUID();
         when(strategyVersionPort.nextVersionNo(STRATEGY_ID)).thenReturn(2);
-        when(strategyVersionPort.save(any())).thenReturn(new StrategyVersion(newVersionId, STRATEGY_ID, 2, null, null));
+        when(strategyVersionPort.save(any())).thenReturn(new StrategyVersion(newVersionId, STRATEGY_ID, 2, null));
         return newVersionId;
     }
 
@@ -79,10 +78,10 @@ class DcaConfigServiceTest {
 
         service.updateConfig(STRATEGY_ID, USER_ID, config(KEY, OrderDirection.BUY, "500"));
 
-        // 버전 번호 조회는 soft delete 이전이어야 한다
+        // 다음 버전 번호로 새 버전을 저장한 뒤 그 버전에 규칙을 저장한다
         InOrder order = inOrder(strategyVersionPort, dcaDetailPort);
         order.verify(strategyVersionPort).nextVersionNo(STRATEGY_ID);
-        order.verify(strategyVersionPort).softDeleteActiveByStrategyId(eq(STRATEGY_ID), any());
+        order.verify(strategyVersionPort).save(any());
         order.verify(dcaDetailPort).save(newVersionId, config(KEY, OrderDirection.BUY, "500"));
     }
 
@@ -140,7 +139,7 @@ class DcaConfigServiceTest {
         assertThatThrownBy(() -> service.updateConfig(STRATEGY_ID, USER_ID,
                 config("22222222-2222-2222-2222-222222222222", OrderDirection.BUY, "300")))
                 .isInstanceOf(IllegalArgumentException.class).hasMessage("존재하지 않는 규칙입니다.");
-        verify(strategyVersionPort, never()).softDeleteActiveByStrategyId(any(), any());
+        verify(strategyVersionPort, never()).save(any());
     }
 
     @Test

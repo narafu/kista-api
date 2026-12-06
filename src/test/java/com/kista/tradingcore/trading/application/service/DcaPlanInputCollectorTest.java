@@ -95,7 +95,7 @@ class DcaPlanInputCollectorTest {
         Strategy strategy = new Strategy(UUID.randomUUID(), account.id(), StrategyType.DCA,
                 StrategyStatus.ACTIVE, StrategyTicker.UPRO, StrategyCycleSeedType.NONE);
         StrategyCycle cycle = new StrategyCycle(UUID.randomUUID(), strategy.id(), UUID.randomUUID(),
-                BigDecimal.ZERO, null, LocalDate.of(2026, 10, 1), null, null, null);
+                BigDecimal.ZERO, null, LocalDate.of(2026, 10, 1), null, null);
         ctx = new BatchContext(strategy, cycle, account, TradingFixtures.tradingUserProfile(account.userId()));
         when(ledgerBudget.remaining(any(), eq(TRADE_DATE))).thenReturn(new BigDecimal("100000")); // 기본: BUY 가용 충분
         when(calendar.usSessionDateOf(TRADE_DATE)).thenReturn(US_SESSION);

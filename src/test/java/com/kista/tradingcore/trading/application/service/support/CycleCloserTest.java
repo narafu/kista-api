@@ -45,7 +45,7 @@ class CycleCloserTest {
 
     private StrategyCycle currentCycle() {
         return new StrategyCycle(cycleId, strategyId, UUID.randomUUID(), BigDecimal.valueOf(1000),
-                null, LocalDate.now(), null, null, null);
+                null, LocalDate.now(), null, null);
     }
 
     @Test

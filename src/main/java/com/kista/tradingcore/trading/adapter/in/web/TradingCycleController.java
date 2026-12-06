@@ -180,7 +180,7 @@ public class TradingCycleController {
     }
 
     // 거래 사이클 삭제
-    @Operation(summary = "거래 사이클 삭제", description = "미체결 주문을 증권사에 취소한 뒤 전략·사이클·포지션을 삭제 처리(소프트 삭제). 취소에 실패한 주문이 있으면 400으로 중단.")
+    @Operation(summary = "거래 사이클 삭제", description = "미체결 주문을 증권사에 취소한 뒤 전략을 삭제 처리(소프트 삭제, 사이클·포지션·주문은 이력으로 남고 조회에서 숨김). 취소에 실패한 주문이 있으면 400으로 중단.")
     @DeleteMapping("/api/trading-cycles/{id}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void delete(

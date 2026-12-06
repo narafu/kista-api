@@ -27,7 +27,7 @@ interface StrategyJpaRepository extends JpaRepository<StrategyEntity, UUID> {
             FROM trading.strategy_cycle sc
             JOIN trading.strategy s ON sc.strategy_id = s.id
             WHERE sc.id IN :cycleIds
-              AND sc.deleted_at IS NULL AND s.deleted_at IS NULL
+              AND s.deleted_at IS NULL
             """, nativeQuery = true)
     List<CycleStrategySummaryProjection> findStrategySummariesByCycleIds(@Param("cycleIds") Collection<UUID> cycleIds);
 
@@ -57,7 +57,7 @@ interface StrategyJpaRepository extends JpaRepository<StrategyEntity, UUID> {
             WHERE a.user_id IN (:activeUserIds) AND s.status IN ('PAUSED', 'ARCHIVED')
               AND s.deleted_at IS NULL AND a.deleted_at IS NULL
               AND EXISTS (SELECT 1 FROM trading.orders o JOIN trading.strategy_cycle sc ON o.strategy_cycle_id = sc.id
-                          WHERE sc.strategy_id = s.id AND sc.deleted_at IS NULL AND sc.end_date IS NULL
+                          WHERE sc.strategy_id = s.id AND sc.end_date IS NULL
                             AND o.trade_date = :tradeDate AND o.external_order_id IS NOT NULL
                             AND o.order_leg <> :unknownLeg)
             """, nativeQuery = true)
@@ -80,7 +80,7 @@ interface StrategyJpaRepository extends JpaRepository<StrategyEntity, UUID> {
     int archiveIfPaused(@Param("id") UUID id, @Param("now") Instant now);
 
     @Modifying
-    @Query("UPDATE StrategyEntity s SET s.deletedAt = :now WHERE s.id = :id")
+    @Query("UPDATE StrategyEntity s SET s.deletedAt = :now WHERE s.id = :id AND s.deletedAt IS NULL")
     void softDeleteById(@Param("id") UUID id, @Param("now") Instant now);
 
     @Modifying

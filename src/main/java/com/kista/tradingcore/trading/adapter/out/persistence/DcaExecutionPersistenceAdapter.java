@@ -65,14 +65,14 @@ class DcaExecutionPersistenceAdapter implements DcaExecutionPort {
 
     @Override
     public List<DcaExecutionRanked> findPage(DcaExecutionPageQuery q) {
-        // 규칙 순위 = 전략 현재 버전(규칙이 있는 최신 비삭제 버전, StrategyDcaDetailPersistenceAdapter와 같은 정의)의 같은 rule_key의 sort_order, 없으면 맨 뒤
+        // 규칙 순위 = 전략 현재 버전(규칙이 있는 버전 중 version_no 최대, StrategyDcaDetailPersistenceAdapter와 같은 정의)의 같은 rule_key의 sort_order, 없으면 맨 뒤
         String rank = "COALESCE(cur.sort_order, " + DcaExecutionPageQuery.RANK_REMOVED + ")";
         StringBuilder sql = new StringBuilder("""
                 WITH cur AS (
                     SELECT r.rule_key, r.sort_order FROM trading.strategy_dca_rule r
                     WHERE r.strategy_version_id = (
                         SELECT sv.id FROM trading.strategy_version sv
-                        WHERE sv.strategy_id = :strategyId AND sv.deleted_at IS NULL
+                        WHERE sv.strategy_id = :strategyId
                           AND EXISTS (SELECT 1 FROM trading.strategy_dca_rule x WHERE x.strategy_version_id = sv.id)
                         ORDER BY sv.version_no DESC LIMIT 1)
                 )

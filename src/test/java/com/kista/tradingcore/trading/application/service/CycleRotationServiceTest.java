@@ -71,7 +71,7 @@ class CycleRotationServiceTest {
         service = new CycleRotationService(strategyPort, strategyVersionPort, strategyInfiniteDetailPort,
                 cyclePositionPort, cycleSnapshotCreator, eventPublisher, cycleStrategies);
         lenient().when(strategyVersionPort.findActiveByStrategyId(any()))
-                .thenReturn(Optional.of(new StrategyVersion(STRATEGY_VERSION_ID, null, 1, null, null)));
+                .thenReturn(Optional.of(new StrategyVersion(STRATEGY_VERSION_ID, null, 1, null)));
         lenient().when(strategyInfiniteDetailPort.findActiveByStrategyId(any()))
                 .thenReturn(Optional.of(new StrategyInfiniteDetail(STRATEGY_VERSION_ID, 20)));
     }
@@ -79,7 +79,7 @@ class CycleRotationServiceTest {
     // StrategyCycle — 현재 사이클 (MAINTAIN/MAX 시드 계산 기준)
     private StrategyCycle currentCycle(UUID strategyId, BigDecimal startAmount) {
         return new StrategyCycle(UUID.randomUUID(), strategyId, startAmount,
-                null, LocalDate.now(), null, Instant.now(), null);
+                null, LocalDate.now(), null, Instant.now());
     }
 
     private Strategy strategy(StrategyCycleSeedType seedType) {
@@ -90,7 +90,7 @@ class CycleRotationServiceTest {
 
     private void stubLedger(Strategy strategy, StrategyCycle current, String ledger) {
         when(cyclePositionPort.findLatestOneByStrategyId(strategy.id())).thenReturn(Optional.of(
-                new CyclePosition(UUID.randomUUID(), current.id(), new BigDecimal(ledger), null, null, BigDecimal.valueOf(0), null, null)));
+                new CyclePosition(UUID.randomUUID(), current.id(), new BigDecimal(ledger), null, null, BigDecimal.valueOf(0), null)));
     }
 
     @Test

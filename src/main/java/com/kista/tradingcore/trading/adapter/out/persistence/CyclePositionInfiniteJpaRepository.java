@@ -15,8 +15,6 @@ interface CyclePositionInfiniteJpaRepository extends JpaRepository<CyclePosition
             SELECT cpi.* FROM trading.cycle_position_infinite cpi
             JOIN trading.cycle_position cp ON cpi.cycle_position_id = cp.id
             WHERE cp.strategy_cycle_id = :cycleId
-              AND cp.deleted_at IS NULL
-              AND cpi.deleted_at IS NULL
             ORDER BY cp.created_at DESC, cp.id DESC
             """, nativeQuery = true)
     List<CyclePositionInfiniteEntity> findByStrategyCycleIdOrderByCreatedAtDesc(
@@ -30,8 +28,6 @@ interface CyclePositionInfiniteJpaRepository extends JpaRepository<CyclePosition
             FROM trading.cycle_position_infinite cpi
             JOIN trading.cycle_position cp ON cpi.cycle_position_id = cp.id
             WHERE cp.strategy_cycle_id IN (:cycleIds)
-              AND cp.deleted_at IS NULL
-              AND cpi.deleted_at IS NULL
             ORDER BY cp.strategy_cycle_id, cp.created_at DESC, cp.id DESC
             """, nativeQuery = true)
     List<LatestRow> findLatestByStrategyCycleIdIn(@Param("cycleIds") Collection<UUID> cycleIds);

@@ -20,7 +20,7 @@ class CapitalLedgerTimelineTest {
 
     private static CyclePosition pos(UUID id, String createdAt, long deposit, long holdings, Long avg) {
         return new CyclePosition(id, CYCLE, bd(deposit), null, avg == null ? null : bd(avg), bd(holdings),
-                Instant.parse(createdAt), null);
+                Instant.parse(createdAt));
     }
 
     private static CycleCapitalEvent ev(UUID posId, String at, long dep, long hold, long principal) {

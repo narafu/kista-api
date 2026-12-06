@@ -112,9 +112,9 @@ class CapitalLedgerServiceTest {
         when(strategyPort.findByIdOrThrow(strategyId)).thenReturn(
                 new Strategy(strategyId, accountId, type, StrategyStatus.ACTIVE, StrategyTicker.SOXL, StrategyCycleSeedType.NONE));
         lenient(strategyCyclePort.requireLatestByStrategyId(strategyId)).thenReturn(new StrategyCycle(cycleId, strategyId,
-                UUID.randomUUID(), new BigDecimal("1000.00"), null, LocalDate.of(2026, 1, 1), endDate, null, null));
+                UUID.randomUUID(), new BigDecimal("1000.00"), null, LocalDate.of(2026, 1, 1), endDate, null));
         lenient(cyclePositionPort.findLatestOne(cycleId)).thenReturn(Optional.of(new CyclePosition(latestId, cycleId,
-                new BigDecimal("500.00"), new BigDecimal("30.00"), avg, holdings, null, null)));
+                new BigDecimal("500.00"), new BigDecimal("30.00"), avg, holdings, null)));
     }
 
     private static <T> org.mockito.stubbing.OngoingStubbing<T> lenient(T call) {
@@ -260,7 +260,7 @@ class CapitalLedgerServiceTest {
         stub(StrategyType.PRIVACY, BigDecimal.TEN, new BigDecimal("20.0000"), null);
         StrategyCycle stale = strategyCyclePort.requireLatestByStrategyId(strategyId);
         StrategyCycle fresh = new StrategyCycle(cycleId, strategyId, stale.strategyVersionId(),
-                new BigDecimal("1500.00"), null, stale.startDate(), null, null, null);
+                new BigDecimal("1500.00"), null, stale.startDate(), null, null);
         when(strategyCyclePort.requireLatestByStrategyId(strategyId)).thenReturn(stale, fresh);
 
         service.inject(strategyId, userId, new InjectCapitalCommand(new BigDecimal("100.00"), null, null));
@@ -273,7 +273,7 @@ class CapitalLedgerServiceTest {
         stub(StrategyType.PRIVACY, BigDecimal.TEN, new BigDecimal("20.0000"), null);
         StrategyCycle open = strategyCyclePort.requireLatestByStrategyId(strategyId);
         StrategyCycle ended = new StrategyCycle(cycleId, strategyId, open.strategyVersionId(),
-                open.startAmount(), null, open.startDate(), LocalDate.of(2026, 2, 1), null, null);
+                open.startAmount(), null, open.startDate(), LocalDate.of(2026, 2, 1), null);
         when(strategyCyclePort.requireLatestByStrategyId(strategyId)).thenReturn(open, ended);
 
         assertThatThrownBy(() -> service.inject(strategyId, userId, new InjectCapitalCommand(BigDecimal.ONE, null, null)))
@@ -415,9 +415,9 @@ class CapitalLedgerServiceTest {
     private void stubInfiniteWithdrawal() {
         stub(StrategyType.INFINITE, BigDecimal.ZERO, null, null);
         when(strategyCyclePort.requireLatestByStrategyId(strategyId)).thenReturn(new StrategyCycle(cycleId, strategyId,
-                UUID.randomUUID(), new BigDecimal("3000.00"), null, LocalDate.of(2026, 1, 1), null, null, null));
+                UUID.randomUUID(), new BigDecimal("3000.00"), null, LocalDate.of(2026, 1, 1), null, null));
         when(cyclePositionPort.findLatestOne(cycleId)).thenReturn(Optional.of(new CyclePosition(latestId, cycleId,
-                new BigDecimal("3000.00"), new BigDecimal("30.00"), null, BigDecimal.ZERO, null, null)));
+                new BigDecimal("3000.00"), new BigDecimal("30.00"), null, BigDecimal.ZERO, null)));
         when(strategyInfiniteDetailPort.findActiveByStrategyId(strategyId))
                 .thenReturn(Optional.of(new StrategyInfiniteDetail(UUID.randomUUID(), 20)));
     }
@@ -479,7 +479,7 @@ class CapitalLedgerServiceTest {
         stub(StrategyType.PRIVACY, BigDecimal.TEN, new BigDecimal("20.0000"), null);
         StrategyCycle open = strategyCyclePort.requireLatestByStrategyId(strategyId);
         StrategyCycle ended = new StrategyCycle(cycleId, strategyId, open.strategyVersionId(),
-                open.startAmount(), null, open.startDate(), LocalDate.of(2026, 2, 1), null, null);
+                open.startAmount(), null, open.startDate(), LocalDate.of(2026, 2, 1), null);
         when(strategyCyclePort.requireLatestByStrategyId(strategyId)).thenReturn(open, ended);
         withdrawRejected("100", IllegalStateException.class, "진행 중인 사이클이 없어 투자금을 인출할 수 없습니다.");
     }
@@ -523,7 +523,7 @@ class CapitalLedgerServiceTest {
         // 장부 예수금(500)은 충분하지만 startAmount(1000)가 0 이하가 되는 경우를 만들기 위해 startAmount를 작게 둔다
         stub(StrategyType.PRIVACY, BigDecimal.TEN, new BigDecimal("20.0000"), null);
         StrategyCycle small = new StrategyCycle(cycleId, strategyId, UUID.randomUUID(), new BigDecimal("300.00"), null,
-                LocalDate.of(2026, 1, 1), null, null, null);
+                LocalDate.of(2026, 1, 1), null, null);
         when(strategyCyclePort.requireLatestByStrategyId(strategyId)).thenReturn(small);
         withdrawRejected("300.00", IllegalArgumentException.class, "투자금 인출 후 시작 금액이 0 이하가 되어 인출할 수 없습니다.");
     }

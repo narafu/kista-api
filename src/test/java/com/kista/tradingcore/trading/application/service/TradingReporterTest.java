@@ -67,7 +67,7 @@ class TradingReporterTest {
     );
     static final StrategyCycle CYCLE = new StrategyCycle(
             UUID.randomUUID(), STRATEGY.id(), UUID.randomUUID(),
-            new BigDecimal("1000.00"), null, TODAY, null, null, null
+            new BigDecimal("1000.00"), null, TODAY, null, null
     );
     static final TradingUserProfile USER = TradingFixtures.tradingUserProfile(ACCOUNT.userId());
     static final BatchContext CTX = new BatchContext(STRATEGY, CYCLE, ACCOUNT, USER);
@@ -82,7 +82,7 @@ class TradingReporterTest {
     );
     static final StrategyCycle TOSS_CYCLE = new StrategyCycle(
             UUID.randomUUID(), TOSS_STRATEGY.id(), UUID.randomUUID(),
-            new BigDecimal("1000.00"), null, TODAY, null, null, null
+            new BigDecimal("1000.00"), null, TODAY, null, null
     );
     static final TradingUserProfile TOSS_USER = TradingFixtures.tradingUserProfile(TOSS_ACCOUNT.userId());
     static final BatchContext TOSS_CTX = new BatchContext(TOSS_STRATEGY, TOSS_CYCLE, TOSS_ACCOUNT, TOSS_USER);

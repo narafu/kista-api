@@ -517,12 +517,9 @@ class OrderPersistenceAdapterDbTest extends DataJpaTestBase {
     }
 
     @Test
-    void findPageByStrategy_소프트삭제된_사이클과_다른_전략은_제외() {
+    void findPageByStrategy_다른_전략은_제외() {
         LocalDate day = LocalDate.of(2026, 11, 20);
         UUID mine = insertOrderRow(cycleId, day, "LOC", "BUY", "FILLED");
-        // 삭제된 사이클의 주문
-        jdbcTemplate.update("UPDATE trading.strategy_cycle SET deleted_at = now() WHERE id = ?", otherCycleId);
-        insertOrderRow(otherCycleId, day, "LOC", "BUY", "FILLED");
         // 다른 전략의 주문
         UUID otherStrategy = UUID.randomUUID();
         UUID otherVersion = UUID.randomUUID();

@@ -434,9 +434,9 @@ class InvestmentIndexCalculatorTest {
         // 먼저 생성된 사이클의 startDate(2/5)가 나중 생성 사이클(2/1)보다 늦다 — startDate 정렬이면 체인이 뒤집힌다
         StrategyCycle previous = new StrategyCycle(UUID.randomUUID(), strategyId, null, new BigDecimal("100"),
                 new BigDecimal("100"), LocalDate.of(2026, 2, 5), JANUARY_31,
-                at(JANUARY_1, LocalTime.MIDNIGHT), null);
+                at(JANUARY_1, LocalTime.MIDNIGHT));
         StrategyCycle next = new StrategyCycle(UUID.randomUUID(), strategyId, null, new BigDecimal("100"), null,
-                FEBRUARY_1, null, at(JANUARY_31, LocalTime.NOON), null);
+                FEBRUARY_1, null, at(JANUARY_31, LocalTime.NOON));
 
         List<InvestmentPoint> result = calculate(
                 List.of(previous, next),
@@ -529,7 +529,7 @@ class InvestmentIndexCalculatorTest {
                                        LocalDate startDate, LocalDate endDate) {
         return new StrategyCycle(UUID.randomUUID(), strategyId, null,
                 new BigDecimal(startAmount), endAmount == null ? null : new BigDecimal(endAmount),
-                startDate, endDate, at(startDate, LocalTime.MIDNIGHT), null);
+                startDate, endDate, at(startDate, LocalTime.MIDNIGHT));
     }
 
     private static CyclePosition position(StrategyCycle cycle, LocalDate date, String value) {
@@ -538,18 +538,18 @@ class InvestmentIndexCalculatorTest {
 
     private static CyclePosition position(StrategyCycle cycle, LocalDate date, LocalTime time, String value) {
         return new CyclePosition(UUID.randomUUID(), cycle.id(), new BigDecimal(value),
-                null, null, BigDecimal.valueOf(0), at(date, time), null);
+                null, null, BigDecimal.valueOf(0), at(date, time));
     }
 
     private static CyclePosition position(StrategyCycle cycle, LocalDate date, String deposit,
                                           String closingPrice, String avgPrice, int holdings) {
         return new CyclePosition(UUID.randomUUID(), cycle.id(), new BigDecimal(deposit),
-                decimal(closingPrice), decimal(avgPrice), BigDecimal.valueOf(holdings), at(date, LocalTime.NOON), null);
+                decimal(closingPrice), decimal(avgPrice), BigDecimal.valueOf(holdings), at(date, LocalTime.NOON));
     }
 
     private static CyclePosition position(StrategyCycle cycle, Instant createdAt, String value) {
         return new CyclePosition(UUID.randomUUID(), cycle.id(), new BigDecimal(value),
-                null, null, BigDecimal.valueOf(0), createdAt, null);
+                null, null, BigDecimal.valueOf(0), createdAt);
     }
 
     private static BigDecimal decimal(String value) {

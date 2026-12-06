@@ -63,11 +63,11 @@ class CycleOrderComputerTest {
     // VR 사이클 (strategyVersionId 포함)
     static final StrategyCycle VR_CYCLE = new StrategyCycle(
             UUID.randomUUID(), VR_STRATEGY.id(), STRATEGY_VERSION_ID,
-            new BigDecimal("5000.00"), null, LocalDate.now(), null, null, null);
+            new BigDecimal("5000.00"), null, LocalDate.now(), null, null);
     // INFINITE 사이클
     static final StrategyCycle INFINITE_CYCLE = new StrategyCycle(
             UUID.randomUUID(), INFINITE_STRATEGY.id(), STRATEGY_VERSION_ID,
-            new BigDecimal("5000.00"), null, LocalDate.now(), null, null, null);
+            new BigDecimal("5000.00"), null, LocalDate.now(), null, null);
 
     static final AccountBalance BALANCE = new AccountBalance(0, null, new BigDecimal("5000.00"));
     static final BigDecimal CURRENT_PRICE = new BigDecimal("22.00");
@@ -129,7 +129,7 @@ class CycleOrderComputerTest {
     void compute_vrStrategy_derivesPoolLimitFromOpeningPositionDeposit() {
         StrategyCycle rolloverCycle = new StrategyCycle(
                 UUID.randomUUID(), VR_STRATEGY.id(), STRATEGY_VERSION_ID,
-                new BigDecimal("1600.00"), null, VR_START_DATE, null, null, null);
+                new BigDecimal("1600.00"), null, VR_START_DATE, null, null);
         StrategyCycleVrDetail cycleVr = new StrategyCycleVrDetail(
                 rolloverCycle.id(), new BigDecimal("1000.00"), 10, new BigDecimal("0.50"));
         StrategyVrDetail vrDetail = new StrategyVrDetail(STRATEGY_VERSION_ID, 4, new BigDecimal("15.00"), 0,
@@ -156,7 +156,7 @@ class CycleOrderComputerTest {
     void compute_vrStrategy_roundsFractionalCentPoolLimitHalfUp() {
         StrategyCycle rolloverCycle = new StrategyCycle(
                 UUID.randomUUID(), VR_STRATEGY.id(), STRATEGY_VERSION_ID,
-                new BigDecimal("1600.00"), null, VR_START_DATE, null, null, null);
+                new BigDecimal("1600.00"), null, VR_START_DATE, null, null);
         StrategyCycleVrDetail cycleVr = new StrategyCycleVrDetail(
                 rolloverCycle.id(), new BigDecimal("1000.00"), 10, new BigDecimal("0.50"));
         StrategyVrDetail vrDetail = new StrategyVrDetail(STRATEGY_VERSION_ID, 4, new BigDecimal("15.00"), 0,
@@ -348,9 +348,9 @@ class CycleOrderComputerTest {
                 new CyclePositionInfiniteDetail(UUID.randomUUID(), true)));
         // 종가 (10.00 + 10.00 + 10.01) ÷ 3 = 10.00333 → 10.00
         when(cyclePositionPort.findLatestWithInfiniteDetailByCycleId(cycleId, 5)).thenReturn(List.of(
-                new CyclePosition(UUID.randomUUID(), cycleId, BigDecimal.ONE, new BigDecimal("10.00"), null, BigDecimal.ZERO, null, null),
-                new CyclePosition(UUID.randomUUID(), cycleId, BigDecimal.ONE, new BigDecimal("10.00"), null, BigDecimal.ZERO, null, null),
-                new CyclePosition(UUID.randomUUID(), cycleId, BigDecimal.ONE, new BigDecimal("10.01"), null, BigDecimal.ZERO, null, null)));
+                new CyclePosition(UUID.randomUUID(), cycleId, BigDecimal.ONE, new BigDecimal("10.00"), null, BigDecimal.ZERO, null),
+                new CyclePosition(UUID.randomUUID(), cycleId, BigDecimal.ONE, new BigDecimal("10.00"), null, BigDecimal.ZERO, null),
+                new CyclePosition(UUID.randomUUID(), cycleId, BigDecimal.ONE, new BigDecimal("10.01"), null, BigDecimal.ZERO, null)));
         ReverseInfiniteStrategy reverseStrategy = mock(ReverseInfiniteStrategy.class);
         CycleOrderComputer reverseComputer = new CycleOrderComputer(
                 new CycleOrderStrategies(List.of(new InfiniteCycleOrderStrategy(infiniteStrategy, reverseStrategy))),
@@ -373,7 +373,7 @@ class CycleOrderComputerTest {
         if (ledgerHasRows) {
             // 원장 행 평균 = 10.00 (일봉 평균과 다르게 잡는다)
             lenient().when(cyclePositionPort.findLatestWithInfiniteDetailByCycleId(cycleId, 5)).thenReturn(List.of(
-                    new CyclePosition(UUID.randomUUID(), cycleId, BigDecimal.ONE, new BigDecimal("10.00"), null, BigDecimal.ZERO, null, null)));
+                    new CyclePosition(UUID.randomUUID(), cycleId, BigDecimal.ONE, new BigDecimal("10.00"), null, BigDecimal.ZERO, null)));
         }
         return starPointOfReverseDay2(List.of());
     }
@@ -459,9 +459,9 @@ class CycleOrderComputerTest {
         Strategy privacy = new Strategy(UUID.randomUUID(), ACCOUNT_ID, StrategyType.PRIVACY,
                 StrategyStatus.ACTIVE, StrategyTicker.SOXL, StrategyCycleSeedType.NONE);
         StrategyCycle cycle = new StrategyCycle(UUID.randomUUID(), privacy.id(), STRATEGY_VERSION_ID,
-                new BigDecimal("5000.00"), null, LocalDate.now(), null, null, null);
+                new BigDecimal("5000.00"), null, LocalDate.now(), null, null);
         when(cyclePositionPort.findLatestOne(cycle.id())).thenReturn(Optional.of(
-                new CyclePosition(UUID.randomUUID(), cycle.id(), BigDecimal.ONE, closingPrice, null, BigDecimal.ZERO, null, null)));
+                new CyclePosition(UUID.randomUUID(), cycle.id(), BigDecimal.ONE, closingPrice, null, BigDecimal.ZERO, null)));
         when(mockStrategies.of(StrategyType.PRIVACY)).thenReturn(mockPrivacyOrderStrategy);
         CycleOrderComputer c = new CycleOrderComputer(mockStrategies, cyclePositionPort, cyclePositionInfiniteDetailPort,
                 strategyInfiniteDetailPort, strategyCycleVrPort, strategyVrDetailPort, orderPort, alpaca, marketCalendarPort);

@@ -187,7 +187,7 @@ class LedgerUniqueConstraintIT extends DataJpaTestBase {
     }
 
     private StrategyCycle openCycle() {
-        return new StrategyCycle(null, strategyId, versionId, new BigDecimal("1000.00"), null, TRADE_DATE, null, null, null);
+        return new StrategyCycle(null, strategyId, versionId, new BigDecimal("1000.00"), null, TRADE_DATE, null, null);
     }
 
     private UUID insertOrder(String status, String timing, String direction, String leg) {

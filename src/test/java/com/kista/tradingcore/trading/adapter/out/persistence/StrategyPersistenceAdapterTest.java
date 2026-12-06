@@ -125,7 +125,7 @@ class StrategyPersistenceAdapterTest extends DataJpaTestBase {
         );
 
         Strategy saved = strategyAdapter.save(strategy);
-        StrategyVersion version = strategyVersionAdapter.save(new StrategyVersion(null, saved.id(), 1, null, null));
+        StrategyVersion version = strategyVersionAdapter.save(new StrategyVersion(null, saved.id(), 1, null));
         strategyInfiniteDetailAdapter.save(new StrategyInfiniteDetail(version.id(), 20));
         entityManager.flush();
 
@@ -160,8 +160,8 @@ class StrategyPersistenceAdapterTest extends DataJpaTestBase {
         Strategy strategyB = strategyAdapter.save(new Strategy(
                 null, accountId, StrategyType.INFINITE,
                 StrategyStatus.ACTIVE, StrategyTicker.TQQQ, StrategyCycleSeedType.NONE));
-        StrategyVersion versionA = strategyVersionAdapter.save(new StrategyVersion(null, strategyA.id(), 1, null, null));
-        StrategyVersion versionB = strategyVersionAdapter.save(new StrategyVersion(null, strategyB.id(), 1, null, null));
+        StrategyVersion versionA = strategyVersionAdapter.save(new StrategyVersion(null, strategyA.id(), 1, null));
+        StrategyVersion versionB = strategyVersionAdapter.save(new StrategyVersion(null, strategyB.id(), 1, null));
         strategyInfiniteDetailAdapter.save(new StrategyInfiniteDetail(versionA.id(), 20));
         strategyInfiniteDetailAdapter.save(new StrategyInfiniteDetail(versionB.id(), 30));
 
@@ -244,13 +244,11 @@ class StrategyPersistenceAdapterTest extends DataJpaTestBase {
     }
 
     @Test
-    void findNotActiveWithReportableOrders_excludesSoftDeletedStrategyAccountAndCycle() {
+    void findNotActiveWithReportableOrders_excludesSoftDeletedStrategyAndAccount() {
         UUID deletedStrategy = seedStrategyWithOrder("PAUSED", TRADE_DATE, "ORD-1", "BUY_LOC");
         jdbcTemplate.update("UPDATE trading.strategy SET deleted_at = now() WHERE id = ?", deletedStrategy);
         UUID deletedAccount = seedStrategyWithOrder("PAUSED", TRADE_DATE, "ORD-2", "BUY_LOC");
         jdbcTemplate.update("UPDATE trading.accounts SET deleted_at = now() WHERE id = (SELECT account_id FROM trading.strategy WHERE id = ?)", deletedAccount);
-        UUID deletedCycle = seedStrategyWithOrder("PAUSED", TRADE_DATE, "ORD-3", "BUY_LOC");
-        jdbcTemplate.update("UPDATE trading.strategy_cycle SET deleted_at = now() WHERE strategy_id = ?", deletedCycle);
 
         assertThat(notActiveIds()).isEmpty();
     }

@@ -117,9 +117,8 @@ class DcaPersistenceAdapterDbTest extends DataJpaTestBase {
     @Test
     void active_config_follows_latest_version() {
         dcaDetail.save(versionId, configWith(List.of()));
-        // 새 버전 생성(기존 버전 soft delete) 후 저장 — 활성 버전 설정만 조회된다
+        // 새 버전(version_no 최대) 생성 후 저장 — 현재 버전 설정만 조회된다
         UUID v2 = UUID.randomUUID();
-        jdbc.update("UPDATE trading.strategy_version SET deleted_at = now() WHERE id = ?", versionId);
         jdbc.update("INSERT INTO trading.strategy_version (id, strategy_id, version_no, created_at) VALUES (?, ?, ?, now())", v2, strategyId, 2);
         DcaStrategyConfig next = new DcaStrategyConfig(List.of(monthlyBuy(K1, List.of()), monthlyBuy(K2, List.of())));
         dcaDetail.save(v2, next);
@@ -236,7 +235,7 @@ class DcaPersistenceAdapterDbTest extends DataJpaTestBase {
     }
 
     @Test
-    void keyset_uses_latest_non_deleted_version_with_rules_for_rank() {
+    void keyset_uses_latest_version_with_rules_for_rank() {
         // v1: K1(0) K2(1) / v2(최신): K2(0) K1(1) — 순위는 v2 기준
         dcaDetail.save(versionId, new DcaStrategyConfig(List.of(monthlyBuy(K1, List.of()), monthlyBuy(K2, List.of()))));
         UUID v2 = UUID.randomUUID();

@@ -101,7 +101,7 @@ class UserCascadeEndToEndIT {
         assertThat(jdbcTemplate.queryForObject("SELECT count(*) FROM trading.orders WHERE account_id = ?", Long.class, accountId)).isZero(); // PLANNED 삭제(취소 단계 커밋)
         assertThat(jdbcTemplate.queryForObject("SELECT status FROM trading.strategy WHERE id = ?", String.class, strategyId)).isEqualTo("PAUSED");
         assertThat(jdbcTemplate.queryForObject("SELECT deleted_at IS NOT NULL FROM trading.strategy WHERE id = ?", Boolean.class, strategyId)).isTrue();
-        assertThat(jdbcTemplate.queryForObject("SELECT deleted_at IS NOT NULL FROM trading.strategy_cycle WHERE id = ?", Boolean.class, cycleId)).isTrue();
+        assertThat(jdbcTemplate.queryForObject("SELECT deleted_at IS NOT NULL FROM trading.strategy_cycle WHERE id = ?", Boolean.class, cycleId)).isFalse(); // 자식은 찍지 않는다 — 루트(전략·계좌)만 삭제
         assertThat(jdbcTemplate.queryForObject("SELECT deleted_at IS NOT NULL FROM trading.accounts WHERE id = ?", Boolean.class, accountId)).isTrue();
         assertThat(cascadePublicationCount()).isZero(); // completion-mode: delete — 완료되면 행이 삭제된다
 

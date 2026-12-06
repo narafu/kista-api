@@ -99,25 +99,25 @@ class TradingStatsServiceTest {
         return new StrategyCycle(UUID.randomUUID(), STRATEGY_ID, null,
                 new BigDecimal(start), new BigDecimal(end),
                 LocalDate.parse(startDate), LocalDate.parse(endDate),
-                Instant.parse(startDate + "T00:00:00Z"), null);
+                Instant.parse(startDate + "T00:00:00Z"));
     }
 
     private static StrategyCycle activeCycle(String start, String startDate) {
         return new StrategyCycle(UUID.randomUUID(), STRATEGY_ID, null,
                 new BigDecimal(start), null, LocalDate.parse(startDate), null,
-                Instant.parse(startDate + "T00:00:00Z"), null);
+                Instant.parse(startDate + "T00:00:00Z"));
     }
 
     private static StrategyCycle activeCycle(UUID strategyId, String start, String startDate) {
         return new StrategyCycle(UUID.randomUUID(), strategyId, null,
                 new BigDecimal(start), null, LocalDate.parse(startDate), null,
-                Instant.parse(startDate + "T00:00:00Z"), null);
+                Instant.parse(startDate + "T00:00:00Z"));
     }
 
     // holdings=0 스냅샷 — 자산 = deposit
     private static CyclePosition depositSnapshot(UUID cycleId, String deposit, String createdAt) {
         return new CyclePosition(UUID.randomUUID(), cycleId, new BigDecimal(deposit),
-                null, null, BigDecimal.valueOf(0), Instant.parse(createdAt), null);
+                null, null, BigDecimal.valueOf(0), Instant.parse(createdAt));
     }
 
     @Test
@@ -162,12 +162,12 @@ class TradingStatsServiceTest {
         stubUserWithStrategy();
         StrategyCycle active = new StrategyCycle(UUID.randomUUID(), STRATEGY_ID, null,
                 new BigDecimal("1000.00"), null, LocalDate.parse("2026-06-01"), null,
-                Instant.parse("2026-06-01T00:00:00Z"), null);
+                Instant.parse("2026-06-01T00:00:00Z"));
         when(strategyCyclePort.findByStrategyIds(any())).thenReturn(List.of(active));
         // 자산 = 500 + 10 × 55.00 = 1050 → 미실현 +50
         when(cyclePositionPort.findLatestByCycleIds(Set.of(active.id()))).thenReturn(Map.of(active.id(),
                 new CyclePosition(UUID.randomUUID(), active.id(), new BigDecimal("500.00"),
-                        new BigDecimal("55.00"), new BigDecimal("50.00"), BigDecimal.valueOf(10), Instant.now(), null)));
+                        new BigDecimal("55.00"), new BigDecimal("50.00"), BigDecimal.valueOf(10), Instant.now())));
 
         StatsSummary summary = statsService.getSummary(USER_ID, Currency.USD);
 
@@ -209,14 +209,14 @@ class TradingStatsServiceTest {
         stubUserWithStrategy();
         StrategyCycle active = new StrategyCycle(UUID.randomUUID(), STRATEGY_ID, null,
                 new BigDecimal("1000.00"), null, LocalDate.parse("2026-06-01"), null,
-                Instant.parse("2026-06-01T00:00:00Z"), null);
+                Instant.parse("2026-06-01T00:00:00Z"));
         when(strategyCyclePort.findByStrategyIds(any())).thenReturn(List.of(active));
         // KST 2026-06-02 (UTC 06-01 20:00 / 06-01 20:30) 스냅샷 2건 — 최신 건만 반영
         when(cyclePositionPort.findByCycleIdsAndRange(any(), any(), any())).thenReturn(List.of(
                 new CyclePosition(UUID.randomUUID(), active.id(), new BigDecimal("900.00"),
-                        new BigDecimal("10.00"), null, BigDecimal.valueOf(5), Instant.parse("2026-06-01T20:00:00Z"), null),
+                        new BigDecimal("10.00"), null, BigDecimal.valueOf(5), Instant.parse("2026-06-01T20:00:00Z")),
                 new CyclePosition(UUID.randomUUID(), active.id(), new BigDecimal("800.00"),
-                        new BigDecimal("10.00"), null, BigDecimal.valueOf(20), Instant.parse("2026-06-01T20:30:00Z"), null)));
+                        new BigDecimal("10.00"), null, BigDecimal.valueOf(20), Instant.parse("2026-06-01T20:30:00Z"))));
         EquityCurve curve = statsService.getEquityCurve(USER_ID, Currency.USD, null, LocalDate.parse("2026-06-01"), LocalDate.parse("2026-06-30"));
 
         assertThat(curve.points()).hasSize(1);
@@ -395,9 +395,9 @@ class TradingStatsServiceTest {
         UUID lowId = new UUID(0L, 1L);
         UUID highId = new UUID(0L, 2L);
         StrategyCycle low = new StrategyCycle(lowId, STRATEGY_ID, null, new BigDecimal("100.00"), null,
-                LocalDate.parse("2026-06-01"), null, sameCreatedAt, null);
+                LocalDate.parse("2026-06-01"), null, sameCreatedAt);
         StrategyCycle high = new StrategyCycle(highId, STRATEGY_ID, null, new BigDecimal("200.00"), null,
-                LocalDate.parse("2026-06-01"), null, sameCreatedAt, null);
+                LocalDate.parse("2026-06-01"), null, sameCreatedAt);
         when(strategyCyclePort.findByStrategyIds(any())).thenReturn(List.of(low, high));
         when(cyclePositionPort.findByCycleIdsAndRange(any(), any(), any())).thenReturn(List.of(
                 depositSnapshot(lowId, "100.00", "2026-06-01T01:00:00Z"),
@@ -494,7 +494,7 @@ class TradingStatsServiceTest {
     private static StrategyCycle cycleOf(String start, String end, String startDate, String endDate) {
         return new StrategyCycle(UUID.randomUUID(), STRATEGY_ID, null, new BigDecimal(start),
                 end == null ? null : new BigDecimal(end), LocalDate.parse(startDate),
-                endDate == null ? null : LocalDate.parse(endDate), Instant.parse(startDate + "T00:00:00Z"), null);
+                endDate == null ? null : LocalDate.parse(endDate), Instant.parse(startDate + "T00:00:00Z"));
     }
 
     @Test
@@ -645,7 +645,7 @@ class TradingStatsServiceTest {
 
     private static CyclePosition holdingSnapshot(UUID cycleId, String closing, BigDecimal holdings, String createdAt) {
         return new CyclePosition(UUID.randomUUID(), cycleId, BigDecimal.ZERO, new BigDecimal(closing),
-                new BigDecimal(closing), holdings, Instant.parse(createdAt), null);
+                new BigDecimal(closing), holdings, Instant.parse(createdAt));
     }
 
     @Test
@@ -764,7 +764,7 @@ class TradingStatsServiceTest {
         StrategyCycle mockCycle = new StrategyCycle(UUID.randomUUID(), mockStrategyId, null,
                 new BigDecimal("500.00"), new BigDecimal("600.00"),
                 LocalDate.parse("2026-01-01"), LocalDate.parse("2026-01-31"),
-                Instant.parse("2026-01-01T00:00:00Z"), null);
+                Instant.parse("2026-01-01T00:00:00Z"));
         when(accountPort.findByUserId(USER_ID)).thenReturn(List.of(testAccount(), mockAccount));
         // 사이클 성과 목록은 모의계좌 사이클도 포함한다 (계좌 통화는 사용자 전체 계좌에서 읽는다)
         CursorPage<CyclePerformance> page = perfPage(List.of(mockCycle), mockStrategy);
@@ -846,7 +846,7 @@ class TradingStatsServiceTest {
                                           int holdings, String createdAt) {
         return new CyclePosition(id, cycleId, new BigDecimal(deposit),
                 closing != null ? new BigDecimal(closing) : null, avg != null ? new BigDecimal(avg) : null,
-                BigDecimal.valueOf(holdings), Instant.parse(createdAt), null);
+                BigDecimal.valueOf(holdings), Instant.parse(createdAt));
     }
 
     private static CycleCapitalEvent injectEvent(UUID cycleId, UUID positionId, String deposit, String occurredAt) {
@@ -856,7 +856,7 @@ class TradingStatsServiceTest {
 
     private static StrategyCycle closedCycleOf(Strategy strategy, String start, String end) {
         return new StrategyCycle(UUID.randomUUID(), strategy.id(), null, new BigDecimal(start), new BigDecimal(end),
-                LocalDate.parse("2026-01-01"), LocalDate.parse("2026-02-01"), Instant.parse("2026-01-01T00:00:00Z"), null);
+                LocalDate.parse("2026-01-01"), LocalDate.parse("2026-02-01"), Instant.parse("2026-01-01T00:00:00Z"));
     }
 
     @Test
@@ -913,7 +913,7 @@ class TradingStatsServiceTest {
         stubUserWithStrategy();
         StrategyCycle c1 = closedCycle("10000.00", "12000.00", "2026-06-01", "2026-06-10");
         StrategyCycle c2 = new StrategyCycle(UUID.randomUUID(), STRATEGY_ID, null, new BigDecimal("13000.00"), new BigDecimal("11000.00"),
-                null, LocalDate.parse("2026-06-10"), null, Instant.parse("2026-06-10T00:00:00Z"), null); // 현재 13,000 = 개장 11,000 + 이후 추가 2,000
+                null, LocalDate.parse("2026-06-10"), null, Instant.parse("2026-06-10T00:00:00Z")); // 현재 13,000 = 개장 11,000 + 이후 추가 2,000
         when(strategyCyclePort.findByStrategyIds(any())).thenReturn(List.of(c1, c2));
         UUID row = UUID.randomUUID();
         when(cyclePositionPort.findByCycleIdsAndRange(any(), any(), any())).thenReturn(List.of(
@@ -941,7 +941,7 @@ class TradingStatsServiceTest {
     private static StrategyCycle cycleWithOpen(UUID strategyId, String start, String open, String end) {
         return new StrategyCycle(UUID.randomUUID(), strategyId, null, new BigDecimal(start), new BigDecimal(open),
                 end == null ? null : new BigDecimal(end), LocalDate.parse("2026-01-01"),
-                end == null ? null : LocalDate.parse("2026-02-01"), Instant.parse("2026-01-01T00:00:00Z"), null);
+                end == null ? null : LocalDate.parse("2026-02-01"), Instant.parse("2026-01-01T00:00:00Z"));
     }
 
     private static CyclePosition pos(UUID cycleId, String deposit, String closing, String avg, int holdings, String createdAt) {
@@ -955,7 +955,7 @@ class TradingStatsServiceTest {
         when(strategyCyclePort.findByStrategyIds(any())).thenReturn(List.of(c));
         when(cyclePositionPort.findLatestByCycleIds(Set.of(c.id()))).thenReturn(Map.of(c.id(),
                 new CyclePosition(UUID.randomUUID(), c.id(), new BigDecimal("27869.33"), null, null,
-                        BigDecimal.ZERO, Instant.parse("2026-02-01T03:00:00Z"), null)));
+                        BigDecimal.ZERO, Instant.parse("2026-02-01T03:00:00Z"))));
 
         StatsSummary summary = statsService.getSummary(USER_ID, Currency.USD);
         CyclePerformance perf = perfPage(List.of(c), PRIVACY_STRATEGY).items().getFirst();

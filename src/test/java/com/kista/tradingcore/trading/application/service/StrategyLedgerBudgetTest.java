@@ -53,7 +53,7 @@ class StrategyLedgerBudgetTest {
 
     private static StrategyCycle cycle(String startAmount) {
         return new StrategyCycle(UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID(),
-                new BigDecimal(startAmount), null, DAY, null, null, null);
+                new BigDecimal(startAmount), null, DAY, null, null);
     }
 
     private static Order saved(StrategyCycle c, OrderDirection dir, OrderStatus status, int qty, String price) {
@@ -122,7 +122,7 @@ class StrategyLedgerBudgetTest {
     void remainingSubtractsSameDayCycleBuys() {
         StrategyCycle c = cycle("1000");
         when(positionPort.findLatestOne(c.id())).thenReturn(Optional.of(
-                new CyclePosition(null, c.id(), new BigDecimal("1000"), null, null, BigDecimal.ZERO, null, null)));
+                new CyclePosition(null, c.id(), new BigDecimal("1000"), null, null, BigDecimal.ZERO, null)));
         when(orderPort.findPlannedOrPlacedByCycleAndDate(c.id(), DAY)).thenReturn(List.of(
                 saved(c, OrderDirection.BUY, OrderStatus.PLACED, 3, "100"),
                 saved(c, OrderDirection.BUY, OrderStatus.SUBMITTING, 1, "100"),
@@ -138,7 +138,7 @@ class StrategyLedgerBudgetTest {
 
     private BigDecimal remainingWithCancelled(StrategyCycle c, Order... cancelled) {
         when(positionPort.findLatestOne(c.id())).thenReturn(Optional.of(
-                new CyclePosition(null, c.id(), new BigDecimal("1000"), null, null, BigDecimal.ZERO, null, null)));
+                new CyclePosition(null, c.id(), new BigDecimal("1000"), null, null, BigDecimal.ZERO, null)));
         when(orderPort.findPlannedOrPlacedByCycleAndDate(c.id(), DAY)).thenReturn(List.of());
         when(orderPort.findCancelledByCycleAndDate(c.id(), DAY)).thenReturn(List.of(cancelled));
         return budget.remaining(c, DAY);
@@ -185,7 +185,7 @@ class StrategyLedgerBudgetTest {
         StrategyCycle c = cycle("1000");
         when(batchRunPort.isReported(DAY, c.strategyId())).thenReturn(false);
         when(positionPort.findLatestOne(c.id())).thenReturn(Optional.of(
-                new CyclePosition(null, c.id(), new BigDecimal("1000"), null, null, BigDecimal.ZERO, null, null)));
+                new CyclePosition(null, c.id(), new BigDecimal("1000"), null, null, BigDecimal.ZERO, null)));
         // 원본(0 체결, 취소) + 가격만 바꾼 재주문(PLACED 100) → 약정 100만 잡힌다
         when(orderPort.findPlannedOrPlacedByCycleAndDate(c.id(), DAY)).thenReturn(List.of(saved(c, OrderDirection.BUY, OrderStatus.PLACED, 10, "10")));
         when(orderPort.findCancelledByCycleAndDate(c.id(), DAY)).thenReturn(List.of(cancelledBuy(c, 10, "10.00", "E1", "L", "0", null)));

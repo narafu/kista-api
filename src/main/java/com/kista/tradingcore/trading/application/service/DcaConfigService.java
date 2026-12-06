@@ -15,11 +15,9 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import java.time.Clock;
-import java.time.Instant;
 import java.util.UUID;
 
-// DCA 설정 수정 — 기존 사이클·주문의 strategy_version_id는 옛(soft-deleted) 버전을 그대로 가리키며, 실행 경로는 활성 버전을 직접 읽어 영향이 없다
+// DCA 설정 수정 — 기존 사이클·주문의 strategy_version_id는 옛 버전(이력으로 남음, 현재 버전은 최대 version_no)을 그대로 가리키며, 실행 경로는 현재 버전을 직접 읽어 영향이 없다
 @Service
 @RequiredArgsConstructor
 public class DcaConfigService {
@@ -28,7 +26,6 @@ public class DcaConfigService {
     private final AccountPort accountPort;
     private final StrategyVersionPort strategyVersionPort;
     private final StrategyDcaDetailPort dcaDetailPort;
-    private final Clock clock; // 현재 시각 기준 — 테스트에서 Clock.fixed 주입
 
     // DCA 규칙 설정 변경 — 새 strategy_version + 규칙 행, 사이클 유지. ruleKey null=신규 규칙, 기존 키는 보존(없는 키는 400)
     @Transactional
@@ -43,8 +40,7 @@ public class DcaConfigService {
         // ruleKey 확정 — 기존 키는 보존(같은 날 재발동 방지), null은 신규 UUID, 현재 버전에 없는 키는 400. 방향 변경도 허용(규칙 단위)
         DcaStrategyConfig config = requested.withAssignedKeys(current.ruleKeys());
         int nextVersionNo = strategyVersionPort.nextVersionNo(strategyId);
-        strategyVersionPort.softDeleteActiveByStrategyId(strategyId, Instant.now(clock));
-        StrategyVersion version = strategyVersionPort.save(new StrategyVersion(null, strategyId, nextVersionNo, null, null));
+        StrategyVersion version = strategyVersionPort.save(new StrategyVersion(null, strategyId, nextVersionNo, null));
         dcaDetailPort.save(version.id(), config);
     }
 }

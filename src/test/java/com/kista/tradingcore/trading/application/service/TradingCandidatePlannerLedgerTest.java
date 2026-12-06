@@ -60,7 +60,7 @@ class TradingCandidatePlannerLedgerTest {
         Strategy strategy = new Strategy(UUID.randomUUID(), account.id(), StrategyType.INFINITE,
                 StrategyStatus.ACTIVE, StrategyTicker.SOXL, StrategyCycleSeedType.NONE);
         StrategyCycle cycle = new StrategyCycle(UUID.randomUUID(), strategy.id(), UUID.randomUUID(),
-                new BigDecimal("100"), null, DAY.minusDays(1), null, null, null);
+                new BigDecimal("100"), null, DAY.minusDays(1), null, null);
         BatchContext ctx = new BatchContext(strategy, cycle, account, TradingFixtures.tradingUserProfile(account.userId()));
 
         // 원장 100: 슬롯 A(60)는 이미 저장됨, 신규 후보는 A(중복)+B(30) — A를 다시 세면 40 < 90으로 B까지 거절된다
@@ -72,7 +72,7 @@ class TradingCandidatePlannerLedgerTest {
                 OrderTiming.AT_CLOSE, OrderDirection.BUY, "INFINITE_BUY_01", BigDecimal.valueOf(3), new BigDecimal("20"),
                 OrderStatus.PLANNED, null, null, null);
         when(positionPort.findLatestOne(cycle.id())).thenReturn(Optional.of(
-                new CyclePosition(null, cycle.id(), new BigDecimal("100"), null, null, BigDecimal.ZERO, null, null)));
+                new CyclePosition(null, cycle.id(), new BigDecimal("100"), null, null, BigDecimal.ZERO, null)));
         when(orderPort.findPlannedOrPlacedByCycleAndDate(cycle.id(), DAY)).thenReturn(List.of(savedA));
 
         planner.saveAllocatedOrders(List.of(new TradingCandidatePlanner.CyclePlanCandidate(

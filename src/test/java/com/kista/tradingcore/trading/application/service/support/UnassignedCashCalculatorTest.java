@@ -39,7 +39,7 @@ class UnassignedCashCalculatorTest {
 
     private void deposit(Strategy s, String usd) {
         when(cyclePositionPort.findLatestOneByStrategyId(s.id())).thenReturn(Optional.of(
-                new CyclePosition(UUID.randomUUID(), UUID.randomUUID(), new BigDecimal(usd), null, null, BigDecimal.ZERO, null, null)));
+                new CyclePosition(UUID.randomUUID(), UUID.randomUUID(), new BigDecimal(usd), null, null, BigDecimal.ZERO, null)));
     }
 
     @Test
@@ -95,7 +95,7 @@ class UnassignedCashCalculatorTest {
         Strategy archived = new Strategy(UUID.randomUUID(), accountId, StrategyType.INFINITE, StrategyStatus.ARCHIVED,
                 StrategyTicker.TQQQ, StrategyCycleSeedType.NONE);
         when(cyclePositionPort.findLatestOneByStrategyId(active.id())).thenReturn(Optional.of(
-                new CyclePosition(UUID.randomUUID(), UUID.randomUUID(), new BigDecimal("100"), null, null, new BigDecimal("2"), null, null)));
+                new CyclePosition(UUID.randomUUID(), UUID.randomUUID(), new BigDecimal("100"), null, null, new BigDecimal("2"), null)));
         when(cyclePositionPort.findLatestOneByStrategyId(paused.id())).thenReturn(Optional.empty()); // 원장 없음
         when(strategyPort.findByAccountId(accountId)).thenReturn(List.of(active, paused, archived));
 

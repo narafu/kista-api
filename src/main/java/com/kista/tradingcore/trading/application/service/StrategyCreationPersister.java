@@ -47,7 +47,7 @@ class StrategyCreationPersister {
         // strategy → strategy_versions → 전략 타입별 detail 순 저장
         Strategy saved = strategyPort.save(new Strategy(null, d.accountId(), d.type(), StrategyStatus.ACTIVE, resolved.ticker(), d.seedType()));
         StrategyVersion version = strategyVersionPort.save(
-                new StrategyVersion(null, saved.id(), strategyVersionPort.nextVersionNo(saved.id()), null, null)
+                new StrategyVersion(null, saved.id(), strategyVersionPort.nextVersionNo(saved.id()), null)
         );
         // default 없는 switch 식 — StrategyType 추가 시 여기서 컴파일 오류가 나 detail 저장 누락을 막는다
         StrategyVrDetail vrDetail = switch (saved.type()) {

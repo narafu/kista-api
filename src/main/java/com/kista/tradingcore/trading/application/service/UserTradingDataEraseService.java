@@ -3,8 +3,6 @@ package com.kista.tradingcore.trading.application.service;
 import com.kista.tradingcore.account.application.port.output.AccountOpenOrderCancelPort;
 import com.kista.tradingcore.account.application.service.AccountService;
 import com.kista.tradingcore.account.domain.model.Account;
-import com.kista.tradingcore.trading.application.port.output.CyclePositionPort;
-import com.kista.tradingcore.trading.application.port.output.StrategyCyclePort;
 import com.kista.tradingcore.trading.application.port.output.StrategyPort;
 import com.kista.tradingcore.trading.application.event.TradingErrorEvent;
 import lombok.RequiredArgsConstructor;
@@ -27,8 +25,6 @@ public class UserTradingDataEraseService {
 
     private final AccountOpenOrderCancelPort openOrderCancelPort;  // 계좌별 전략 PAUSED + 증권사 미체결 취소
     private final ApplicationEventPublisher eventPublisher;      // 취소 실패 관리자 알림(TradingErrorEvent 발행)
-    private final CyclePositionPort cyclePositionPort;
-    private final StrategyCyclePort strategyCyclePort;
     private final StrategyPort strategyPort;
     private final AccountService accountService;                   // 계좌 목록 + 소프트 삭제·증권사 토큰 삭제 (account 모듈 소유)
 
@@ -52,12 +48,10 @@ public class UserTradingDataEraseService {
         }
     }
 
-    // 2단계: 한 트랜잭션에서 순서대로 정리 — cycle_position → strategy_cycle → strategy → accounts(+broker_tokens).
-    // 소프트 삭제 쿼리가 accounts를 user_id로 조인하므로 계좌는 하위 데이터 정리 뒤에 지운다. 각 단계는 이미 지운 행을 건너뛰어 멱등
+    // 2단계: 한 트랜잭션에서 루트만 지운다 — strategy → accounts(+broker_tokens). 사이클·포지션·버전은 전략을 따라 보이지 않게 된다.
+    // 전략 삭제 쿼리가 accounts를 user_id로 조인하므로 계좌는 전략 뒤에 지운다. 각 단계는 이미 지운 행을 건너뛰어 멱등
     @Transactional(propagation = Propagation.REQUIRES_NEW)
     public void erase(UUID userId) {
-        cyclePositionPort.deleteByUserId(userId);
-        strategyCyclePort.deleteByUserId(userId);
         strategyPort.deleteByUserId(userId);
         accountService.deleteAllByUserId(userId);
     }

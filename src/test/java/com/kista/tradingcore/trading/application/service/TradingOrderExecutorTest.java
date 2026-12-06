@@ -83,7 +83,7 @@ class TradingOrderExecutorTest {
 
     static final UUID STRATEGY_CYCLE_ID = UUID.randomUUID();
     static final StrategyCycle CYCLE = new StrategyCycle(STRATEGY_CYCLE_ID, UUID.randomUUID(), null,
-            new BigDecimal("1000.00"), null, TODAY, null, null, null);
+            new BigDecimal("1000.00"), null, TODAY, null, null);
 
     static final BigDecimal CURRENT_PRICE = new BigDecimal("50.00");
 

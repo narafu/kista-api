@@ -1,6 +1,7 @@
 package com.kista.tradingcore.trading.adapter.out.persistence;
 
 import com.kista.shared.kernel.StrategyTicker;
+import com.kista.tradingcore.matching.domain.model.AccountBalance;
 import com.kista.shared.support.DataJpaTestBase;
 import com.kista.tradingcore.trading.domain.model.CycleCapitalEvent;
 import com.kista.tradingcore.trading.domain.model.CycleHistoryQuery;
@@ -24,10 +25,12 @@ import java.sql.Timestamp;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
+import java.util.NoSuchElementException;
 import java.util.Set;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 // 삭제된 전략의 행이 계좌·사용자·기간을 가로지르는 조회에서 어떻게 보이는지 고정한다 (소프트 삭제 규칙 리팩토링 전 동작 보존 테스트)
 // 한 계좌에 살아 있는 전략 L, 실제 삭제 경로로 지운 D1, 전략 행만 지운 D2를 두고 같은 조회로 비교한다
@@ -73,10 +76,8 @@ class DeletedStrategyVisibilityDbTest extends DataJpaTestBase {
         deleted1 = seed("TQQQ");
         deleted2 = seed("USD");
 
-        // D1은 전략 삭제 서비스(StrategyStateWriter.delete)와 같은 순서로 지운다 — 이 경로가 T3에서 바뀌면 이 블록만 고친다
+        // D1은 전략 삭제 서비스(StrategyStateWriter.delete)와 같은 경로로 지운다 — 루트 전략 한 행만 지운다
         em.flush();
-        positionAdapter.deleteByStrategyId(deleted1.strategyId());
-        cycleAdapter.deleteByStrategyId(deleted1.strategyId());
         strategyAdapter.delete(deleted1.strategyId());
         // D2는 루트 행만 지운다 — 자식에 삭제 표시가 없어도 가로지르는 조회가 가려야 한다
         jdbc.update("UPDATE trading.strategy SET deleted_at = now() WHERE id = ?", deleted2.strategyId());
@@ -179,6 +180,22 @@ class DeletedStrategyVisibilityDbTest extends DataJpaTestBase {
                 Set.of(live.cycleId(), deleted1.cycleId(), deleted2.cycleId()));
 
         assertThat(result).containsOnlyKeys(live.cycleId());
+    }
+
+    // ===== 갱신 경로: 삭제된 전략의 사이클·포지션은 없는 것으로 본다 =====
+
+    @Test
+    void writes_onDeletedStrategyCycleOrPosition_failAsNotFound() {
+        for (Chain d : List.of(deleted1, deleted2)) {
+            assertThatThrownBy(() -> cycleAdapter.updateStartAmount(d.cycleId(), new BigDecimal("1.00")))
+                    .isInstanceOf(IllegalStateException.class);
+            assertThatThrownBy(() -> positionAdapter.updateBalance(d.positionIds().getFirst(),
+                    new AccountBalance(BigDecimal.ONE, BigDecimal.ONE, BigDecimal.ONE)))
+                    .isInstanceOf(NoSuchElementException.class);
+        }
+        // 살아 있는 전략은 그대로 갱신된다
+        cycleAdapter.updateStartAmount(live.cycleId(), new BigDecimal("1.00"));
+        positionAdapter.updateBalance(live.positionIds().getFirst(), new AccountBalance(BigDecimal.ONE, BigDecimal.ONE, BigDecimal.ONE));
     }
 
     // ===== 자본 이벤트: 어댑터는 사이클 id만 보고, 가시성은 사이클 선택 단계가 정한다 =====

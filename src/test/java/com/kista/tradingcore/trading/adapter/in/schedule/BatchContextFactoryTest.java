@@ -51,13 +51,13 @@ class BatchContextFactoryTest {
 
     private StrategyCycle mockCycle(UUID strategyId) {
         return new StrategyCycle(UUID.randomUUID(), strategyId, new BigDecimal("1000.00"),
-                null, LocalDate.now(), null, Instant.now(), null);
+                null, LocalDate.now(), null, Instant.now());
     }
 
     private StrategyCycle mockEndedCycle(UUID strategyId) {
         // mockCycle과 동일 패턴 + endAmount/endDate 채움 — 종료된 사이클
         return new StrategyCycle(UUID.randomUUID(), strategyId, new BigDecimal("1000.00"),
-                new BigDecimal("1100.00"), LocalDate.now().minusDays(7), LocalDate.now().minusDays(1), Instant.now(), null);
+                new BigDecimal("1100.00"), LocalDate.now().minusDays(7), LocalDate.now().minusDays(1), Instant.now());
     }
 
     private Account mockAccount(UUID accountId) {

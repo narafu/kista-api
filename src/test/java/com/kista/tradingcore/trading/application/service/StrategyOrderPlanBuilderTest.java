@@ -54,7 +54,7 @@ class StrategyOrderPlanBuilderTest {
     Strategy strategy = new Strategy(UUID.randomUUID(), account.id(), StrategyType.INFINITE,
             StrategyStatus.ACTIVE, StrategyTicker.SOXL, StrategyCycleSeedType.NONE);
     StrategyCycle cycle = new StrategyCycle(UUID.randomUUID(), strategy.id(), UUID.randomUUID(),
-            new BigDecimal("1000.00"), null, LocalDate.now(), null, null, null);
+            new BigDecimal("1000.00"), null, LocalDate.now(), null, null);
     LocalDate today = LocalDate.now();
 
     @BeforeEach
@@ -97,7 +97,7 @@ class StrategyOrderPlanBuilderTest {
         Strategy vrStrategy = new Strategy(UUID.randomUUID(), account.id(), StrategyType.VR,
                 StrategyStatus.ACTIVE, StrategyTicker.TQQQ, StrategyCycleSeedType.NONE);
         StrategyCycle vrCycle = new StrategyCycle(UUID.randomUUID(), vrStrategy.id(), UUID.randomUUID(),
-                new BigDecimal("1000.00"), null, today, null, null, null);
+                new BigDecimal("1000.00"), null, today, null, null);
         AccountBalance balance = new AccountBalance(0, BigDecimal.ZERO, new BigDecimal("1000.00"));
         CycleOrderStrategy vrOrderStrategy = new VrCycleOrderStrategy(new VrStrategy());
 

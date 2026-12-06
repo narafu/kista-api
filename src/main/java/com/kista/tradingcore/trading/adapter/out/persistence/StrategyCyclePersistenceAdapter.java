@@ -9,8 +9,6 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
 import java.math.BigDecimal;
-import java.time.Clock;
-import java.time.Instant;
 import java.time.LocalDate;
 import java.util.Collection;
 import java.util.HashMap;
@@ -27,7 +25,6 @@ class StrategyCyclePersistenceAdapter implements StrategyCyclePort {
 
     private final StrategyCycleJpaRepository jpaRepository;
     private final EntityManager entityManager; // 동적 조건 native 조회
-    private final Clock clock; // 현재 시각 기준 — 테스트에서 Clock.fixed 주입
 
     @Override
     public StrategyCycle save(StrategyCycle cycle) {
@@ -42,14 +39,14 @@ class StrategyCyclePersistenceAdapter implements StrategyCyclePort {
 
     @Override
     public Optional<StrategyCycle> findLatestByStrategyId(UUID strategyId) {
-        // @SQLRestriction 적용 — deleted_at IS NULL 중 createdAt 최신 1건
+        // createdAt 최신 1건
         return jpaRepository.findTop1ByStrategyIdOrderByCreatedAtDesc(strategyId)
                 .map(this::toDomain);
     }
 
     @Override
     public Optional<StrategyCycle> findFirstByStrategyId(UUID strategyId) {
-        // @SQLRestriction 적용 — deleted_at IS NULL 중 createdAt 가장 오래된 1건
+        // createdAt 가장 오래된 1건
         return jpaRepository.findTop1ByStrategyIdOrderByCreatedAtAsc(strategyId)
                 .map(this::toDomain);
     }
@@ -78,7 +75,7 @@ class StrategyCyclePersistenceAdapter implements StrategyCyclePort {
 
     // 사이클 엔티티 조회 → 변경 → 명시적 save (dirty checking 대신 명시적 저장 유지)
     private void mutate(UUID cycleId, Consumer<StrategyCycleEntity> change) {
-        StrategyCycleEntity e = jpaRepository.findById(cycleId)
+        StrategyCycleEntity e = jpaRepository.findLiveById(cycleId)
                 .orElseThrow(() -> new IllegalStateException("사이클을 찾을 수 없습니다."));
         change.accept(e);
         jpaRepository.save(e);
@@ -87,18 +84,18 @@ class StrategyCyclePersistenceAdapter implements StrategyCyclePort {
     @Override
     public List<StrategyCycle> findByStrategyIds(Collection<UUID> strategyIds) {
         if (strategyIds.isEmpty()) return List.of();
-        return jpaRepository.findByStrategyIdInAndDeletedAtIsNullOrderByCreatedAtAsc(strategyIds)
+        return jpaRepository.findByStrategyIdInOrderByCreatedAtAsc(strategyIds)
                 .stream().map(this::toDomain).toList();
     }
 
     @Override
     public List<StrategyCycle> findPageByUser(StrategyCyclePageQuery q) {
-        // native는 @SQLRestriction이 적용되지 않아 사이클·전략·계좌 deleted_at을 직접 건다
+        // 삭제 표시는 루트(전략·계좌)에만 있다 — 사이클의 가시성은 전략이 정한다
         StringBuilder sql = new StringBuilder("""
                 SELECT sc.* FROM trading.strategy_cycle sc
                 JOIN trading.strategy s ON sc.strategy_id = s.id AND s.deleted_at IS NULL
                 JOIN trading.accounts a ON s.account_id = a.id AND a.deleted_at IS NULL
-                WHERE a.user_id = :userId AND sc.deleted_at IS NULL
+                WHERE a.user_id = :userId
                 """);
         Map<String, Object> params = new HashMap<>();
         params.put("userId", q.userId());
@@ -144,26 +141,11 @@ class StrategyCyclePersistenceAdapter implements StrategyCyclePort {
                 .collect(Collectors.toMap(StrategyCycle::strategyId, c -> c));
     }
 
-    @Override
-    public void deleteByStrategyId(UUID strategyId) {
-        jpaRepository.softDeleteByStrategyId(strategyId, Instant.now(clock));
-    }
-
-    @Override
-    public void deleteByAccountId(UUID accountId) {
-        jpaRepository.softDeleteByAccountId(accountId, Instant.now(clock));
-    }
-
-    @Override
-    public void deleteByUserId(UUID userId) {
-        jpaRepository.softDeleteByUserId(userId, Instant.now(clock));
-    }
-
     private StrategyCycle toDomain(StrategyCycleEntity e) {
         return new StrategyCycle(
                 e.getId(), e.getStrategyId(), e.getStrategyVersionId(),
                 e.getStartAmount(), e.getOpenAmount(), e.getEndAmount(), e.getStartDate(), e.getEndDate(),
-                e.getCreatedAt(), e.getDeletedAt()
+                e.getCreatedAt()
         );
     }
 

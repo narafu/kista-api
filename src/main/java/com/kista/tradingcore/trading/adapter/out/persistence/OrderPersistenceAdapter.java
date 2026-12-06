@@ -270,7 +270,7 @@ class OrderPersistenceAdapter implements OrderPort {
         StringBuilder sql = new StringBuilder("""
                 SELECT o.* FROM trading.orders o
                 JOIN trading.strategy_cycle sc ON o.strategy_cycle_id = sc.id
-                WHERE sc.strategy_id = :strategyId AND sc.deleted_at IS NULL
+                WHERE sc.strategy_id = :strategyId
                 """);
         StrategyOrderFilter f = q.filter();
         Map<String, Object> params = new HashMap<>();

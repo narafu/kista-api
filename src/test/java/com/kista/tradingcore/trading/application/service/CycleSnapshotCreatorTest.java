@@ -111,7 +111,7 @@ class CycleSnapshotCreatorTest {
     void reconfigureVrCycle_injectionClosesOldCycleBeforeCapitalAndOpensNewCycleAfterCapital() {
         CyclePosition preAdjustment = new CyclePosition(
                 UUID.randomUUID(), UUID.randomUUID(), new BigDecimal("500.00"),
-                new BigDecimal("95.00"), new BigDecimal("50.00"), BigDecimal.valueOf(10), null, null);
+                new BigDecimal("95.00"), new BigDecimal("50.00"), BigDecimal.valueOf(10), null);
         AccountBalance postAdjustment = new AccountBalance(
                 12, new BigDecimal("51.6667"), new BigDecimal("700.00"));
 
@@ -125,7 +125,7 @@ class CycleSnapshotCreatorTest {
     void reconfigureVrCycle_withdrawalClosesOldCycleBeforeCapitalAndOpensNewCycleAfterCapital() {
         CyclePosition preAdjustment = new CyclePosition(
                 UUID.randomUUID(), UUID.randomUUID(), new BigDecimal("500.00"),
-                new BigDecimal("95.00"), new BigDecimal("50.00"), BigDecimal.valueOf(10), null, null);
+                new BigDecimal("95.00"), new BigDecimal("50.00"), BigDecimal.valueOf(10), null);
         AccountBalance postAdjustment = new AccountBalance(
                 6, new BigDecimal("50.00"), new BigDecimal("350.00"));
 
@@ -143,7 +143,7 @@ class CycleSnapshotCreatorTest {
         UUID newVersionId = UUID.randomUUID();
         CyclePosition latest = new CyclePosition(
                 positionId, cycleId, new BigDecimal("500.00"),
-                new BigDecimal("95.00"), new BigDecimal("50.00"), BigDecimal.valueOf(10), null, null);
+                new BigDecimal("95.00"), new BigDecimal("50.00"), BigDecimal.valueOf(10), null);
         AccountBalance postBalance = new AccountBalance(12, new BigDecimal("51.6667"), new BigDecimal("700.00"));
         StrategyVrDetail newDetail = new StrategyVrDetail(
                 newVersionId, 4, new BigDecimal("15.00"), 0,
@@ -152,7 +152,7 @@ class CycleSnapshotCreatorTest {
 
         when(cyclePositionPort.findLatestOne(cycleId)).thenReturn(Optional.of(latest));
         when(strategyVersionPort.nextVersionNo(strategyId)).thenReturn(2);
-        when(strategyVersionPort.save(any())).thenReturn(new StrategyVersion(newVersionId, strategyId, 2, null, null));
+        when(strategyVersionPort.save(any())).thenReturn(new StrategyVersion(newVersionId, strategyId, 2, null));
         when(vrStrategyDetailService.saveVersionDetail(newVersionId, 4, new BigDecimal("15.00"), 0, ramp))
                 .thenReturn(newDetail);
 
@@ -185,10 +185,10 @@ class CycleSnapshotCreatorTest {
         assertThat(vr.getValue().value()).isEqualByComparingTo("1000.00");
         assertThat(vr.getValue().gradient()).isEqualTo(newDetail.gradientAt(0));
         assertThat(vr.getValue().poolLimitRate()).isEqualByComparingTo(newDetail.poolLimitRateAt(0));
-        // nextVersionNo는 활성 버전 소프트삭제보다 먼저 — 순서 뒤집히면 번호 중복(uq 위반)
+        // 다음 버전 번호로 새 버전을 저장한다 — 최대 version_no가 현재 버전이 된다
         InOrder order = inOrder(strategyVersionPort);
         order.verify(strategyVersionPort).nextVersionNo(strategyId);
-        order.verify(strategyVersionPort).softDeleteActiveByStrategyId(eq(strategyId), any());
+        order.verify(strategyVersionPort).save(any());
     }
 
     @Test
@@ -198,14 +198,14 @@ class CycleSnapshotCreatorTest {
         UUID newVersionId = UUID.randomUUID();
         CyclePosition latest = new CyclePosition(
                 UUID.randomUUID(), cycleId, new BigDecimal("500.00"),
-                new BigDecimal("95.00"), new BigDecimal("50.00"), BigDecimal.valueOf(10), null, null);
+                new BigDecimal("95.00"), new BigDecimal("50.00"), BigDecimal.valueOf(10), null);
         StrategyVrDetail newDetail = new StrategyVrDetail(
                 newVersionId, 4, new BigDecimal("15.00"), 0,
                 10, 52, 26, 10, new BigDecimal("0.50"), 52, 26, new BigDecimal("0.50"));
         VrRampParams ramp = new VrRampParams(10, 52, 26, 10, new BigDecimal("0.50"), 52, 26, new BigDecimal("0.50"));
         when(cyclePositionPort.findLatestOne(cycleId)).thenReturn(Optional.of(latest));
         when(strategyVersionPort.nextVersionNo(strategyId)).thenReturn(2);
-        when(strategyVersionPort.save(any())).thenReturn(new StrategyVersion(newVersionId, strategyId, 2, null, null));
+        when(strategyVersionPort.save(any())).thenReturn(new StrategyVersion(newVersionId, strategyId, 2, null));
         when(vrStrategyDetailService.saveVersionDetail(newVersionId, 4, new BigDecimal("15.00"), 0, ramp)).thenReturn(newDetail);
 
         CycleSnapshotCreator creator = new CycleSnapshotCreator(
@@ -231,14 +231,14 @@ class CycleSnapshotCreatorTest {
         when(cyclePositionPort.findLatestOne(currentCycleId)).thenReturn(Optional.of(preAdjustment));
         when(strategyVersionPort.nextVersionNo(strategyId)).thenReturn(2);
         when(strategyVersionPort.save(any())).thenReturn(
-                new StrategyVersion(newVersionId, strategyId, 2, null, null));
+                new StrategyVersion(newVersionId, strategyId, 2, null));
         VrRampParams ramp = new VrRampParams(10, 52, 26, 10, new BigDecimal("0.50"), 52, 26, new BigDecimal("0.50"));
         when(vrStrategyDetailService.saveVersionDetail(newVersionId, 4, new BigDecimal("15.00"), 0, ramp))
                 .thenReturn(newDetail);
         when(strategyCyclePort.save(any())).thenAnswer(invocation -> {
             StrategyCycle cycle = invocation.getArgument(0);
             return new StrategyCycle(newCycleId, cycle.strategyId(), cycle.strategyVersionId(),
-                    cycle.startAmount(), cycle.endAmount(), cycle.startDate(), cycle.endDate(), null, null);
+                    cycle.startAmount(), cycle.endAmount(), cycle.startDate(), cycle.endDate(), null);
         });
 
         CycleSnapshotCreator creator = new CycleSnapshotCreator(

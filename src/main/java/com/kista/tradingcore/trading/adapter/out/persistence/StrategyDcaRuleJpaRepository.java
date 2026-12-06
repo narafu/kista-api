@@ -14,11 +14,11 @@ interface StrategyDcaRuleJpaRepository extends JpaRepository<StrategyDcaRuleEnti
     // 여러 버전 규칙 일괄 조회 — 입력 순서
     List<StrategyDcaRuleEntity> findByStrategyVersionIdInOrderBySortOrderAsc(Collection<UUID> strategyVersionIds);
 
-    // 전략별 활성(삭제되지 않은) 최신 버전 — 규칙이 있는 버전 중 version_no 최대
+    // 전략별 현재 DCA 버전 — 규칙이 있는 버전 중 version_no 최대 (DCA 설정은 규칙 1개 이상이라 새 버전마다 규칙이 있다)
     @Query(value = """
             SELECT DISTINCT ON (sv.strategy_id) sv.strategy_id AS strategyId, r.strategy_version_id AS strategyVersionId
             FROM trading.strategy_dca_rule r
-            JOIN trading.strategy_version sv ON sv.id = r.strategy_version_id AND sv.deleted_at IS NULL
+            JOIN trading.strategy_version sv ON sv.id = r.strategy_version_id
             WHERE sv.strategy_id IN (:strategyIds)
             ORDER BY sv.strategy_id, sv.version_no DESC
             """, nativeQuery = true)

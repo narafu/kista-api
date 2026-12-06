@@ -93,7 +93,7 @@ class TradingPreviewServiceTest {
     // startDate는 항상 과거로 고정 — LocalDate.now(FIXED)를 쓰면 KST 00:00~04:30 사이 테스트 실행 시
     // DstInfo.nextTradeDate(ZonedDateTime.now(FIXED))가 오늘 날짜를 반환해 신규 SCHEDULED_START_NOT_REACHED skip과 경합하는 flaky 테스트가 됨
     static final StrategyCycle STRATEGY_CYCLE = new StrategyCycle(
-            UUID.randomUUID(), STRATEGY.id(), UUID.randomUUID(), new BigDecimal("1000.00"), null, LocalDate.now(FIXED).minusDays(7), null, null, null);
+            UUID.randomUUID(), STRATEGY.id(), UUID.randomUUID(), new BigDecimal("1000.00"), null, LocalDate.now(FIXED).minusDays(7), null, null);
 
     @BeforeEach
     void setUp() {
@@ -169,7 +169,7 @@ class TradingPreviewServiceTest {
                 StrategyStatus.ACTIVE, StrategyTicker.TQQQ, StrategyCycleSeedType.NONE);
         StrategyCycle siblingCycle = new StrategyCycle(
                 UUID.randomUUID(), sibling.id(), UUID.randomUUID(), new BigDecimal("1000.00"),
-                null, LocalDate.now(FIXED).minusDays(7), null, null, null);
+                null, LocalDate.now(FIXED).minusDays(7), null, null);
 
         when(strategyPort.findByAccountId(ACCOUNT.id())).thenReturn(List.of(STRATEGY, sibling));
         when(strategyCyclePort.findLatestByStrategyIds(List.of(STRATEGY.id(), sibling.id())))
@@ -213,7 +213,7 @@ class TradingPreviewServiceTest {
         // 테스트 실행 시각과 무관하게 항상 시작예정일 미도래로 판정된다
         StrategyCycle futureCycle = new StrategyCycle(
                 STRATEGY_CYCLE.id(), STRATEGY.id(), STRATEGY_CYCLE.strategyVersionId(), new BigDecimal("1000.00"),
-                null, LocalDate.now(FIXED).plusDays(30), null, null, null);
+                null, LocalDate.now(FIXED).plusDays(30), null, null);
         // preview()는 previewBatch()에 위임 — 배치 조회(findLatestByStrategyIds)로 사이클을 얻는다
         when(strategyCyclePort.findLatestByStrategyIds(List.of(STRATEGY.id())))
                 .thenReturn(Map.of(STRATEGY.id(), futureCycle));
@@ -291,7 +291,7 @@ class TradingPreviewServiceTest {
         Strategy sibling = new Strategy(UUID.randomUUID(), ACCOUNT.id(), StrategyType.INFINITE,
                 StrategyStatus.ACTIVE, StrategyTicker.SOXL, StrategyCycleSeedType.NONE);
         StrategyCycle siblingCycle = new StrategyCycle(UUID.randomUUID(), sibling.id(), UUID.randomUUID(),
-                new BigDecimal("1000.00"), null, LocalDate.now(FIXED).minusDays(7), null, null, null);
+                new BigDecimal("1000.00"), null, LocalDate.now(FIXED).minusDays(7), null, null);
         when(strategyPort.findByAccountId(ACCOUNT.id())).thenReturn(List.of(STRATEGY, sibling));
         when(strategyCyclePort.findLatestByStrategyIds(List.of(STRATEGY.id(), sibling.id())))
                 .thenReturn(Map.of(STRATEGY.id(), STRATEGY_CYCLE, sibling.id(), siblingCycle));
@@ -315,7 +315,7 @@ class TradingPreviewServiceTest {
     @Test
     void preview_cycleEnded_takesPrecedenceOverMarketClosed() {
         StrategyCycle ended = new StrategyCycle(STRATEGY_CYCLE.id(), STRATEGY.id(), STRATEGY_CYCLE.strategyVersionId(),
-                new BigDecimal("1000.00"), null, LocalDate.now(FIXED).minusDays(7), LocalDate.now(FIXED).minusDays(1), null, null);
+                new BigDecimal("1000.00"), null, LocalDate.now(FIXED).minusDays(7), LocalDate.now(FIXED).minusDays(1), null);
         when(strategyCyclePort.findLatestByStrategyIds(List.of(STRATEGY.id()))).thenReturn(Map.of(STRATEGY.id(), ended));
         when(marketCalendarPort.isMarketOpen(any())).thenReturn(false);
 
@@ -424,7 +424,7 @@ class TradingPreviewServiceTest {
             // startDate는 과거로 고정 — LocalDate.now(FIXED)면 KST 00:00~04:30 사이 실행 시 DstInfo.nextTradeDate(ZonedDateTime.now(FIXED))가
             // 오늘 날짜를 반환해 SCHEDULED_START_NOT_REACHED skip과 경합하는 flaky 테스트가 됨 (58번째 줄 주석 참고)
             StrategyCycle cycle = new StrategyCycle(UUID.randomUUID(), s.id(), UUID.randomUUID(),
-                    new BigDecimal("1000.00"), null, LocalDate.now(FIXED).minusDays(1), null, null, null);
+                    new BigDecimal("1000.00"), null, LocalDate.now(FIXED).minusDays(1), null, null);
             cyclesById.put(s.id(), cycle);
             PlannedOrder sellOrder = PlannedOrder.of(LocalDate.now(FIXED), s.ticker(), OrderType.LIMIT,
                     OrderDirection.SELL, 3, new BigDecimal("25.00"));
@@ -464,7 +464,7 @@ class TradingPreviewServiceTest {
         for (Strategy s : strategies) {
             // startDate는 과거로 고정 — 위 previewBatch_callsSumPlannedBuyByAccountAndDateOnce...와 동일한 이유
             StrategyCycle cycle = new StrategyCycle(UUID.randomUUID(), s.id(), UUID.randomUUID(),
-                    new BigDecimal("1000.00"), null, LocalDate.now(FIXED).minusDays(1), null, null, null);
+                    new BigDecimal("1000.00"), null, LocalDate.now(FIXED).minusDays(1), null, null);
             cycles.put(s.id(), cycle);
 
             PlannedOrder buy = PlannedOrder.of(LocalDate.now(FIXED), s.ticker(), OrderType.LOC,
@@ -525,7 +525,7 @@ class TradingPreviewServiceTest {
     static final Strategy STOCK_DCA = new Strategy(UUID.randomUUID(), ACCOUNT.id(), StrategyType.DCA,
             StrategyStatus.ACTIVE, StrategyTicker.UPRO, StrategyCycleSeedType.NONE);
     static final StrategyCycle DCA_CYCLE = new StrategyCycle(UUID.randomUUID(), STOCK_DCA.id(), UUID.randomUUID(),
-            BigDecimal.ZERO, null, LocalDate.now(FIXED).minusDays(7), null, null, null);
+            BigDecimal.ZERO, null, LocalDate.now(FIXED).minusDays(7), null, null);
     static final String DCA_KEY = "11111111-1111-1111-1111-111111111111";
 
     private void stubDcaAccount() {
@@ -662,7 +662,7 @@ class TradingPreviewServiceTest {
         Strategy mockStrategy = new Strategy(UUID.randomUUID(), mock.id(), StrategyType.INFINITE,
                 StrategyStatus.ACTIVE, StrategyTicker.SOXL, StrategyCycleSeedType.NONE);
         StrategyCycle mockCycle = new StrategyCycle(UUID.randomUUID(), mockStrategy.id(), UUID.randomUUID(),
-                new BigDecimal("1000.00"), null, LocalDate.now(FIXED).minusDays(7), null, null, null);
+                new BigDecimal("1000.00"), null, LocalDate.now(FIXED).minusDays(7), null, null);
         when(accountPort.requireOwnedAccount(mock.id(), mock.userId())).thenReturn(mock);
         when(strategyPort.findByAccountId(mock.id())).thenReturn(List.of(mockStrategy));
         when(strategyCyclePort.findLatestByStrategyIds(List.of(mockStrategy.id()))).thenReturn(Map.of(mockStrategy.id(), mockCycle));
@@ -681,7 +681,7 @@ class TradingPreviewServiceTest {
         Strategy sibling = new Strategy(UUID.randomUUID(), ACCOUNT.id(), StrategyType.INFINITE,
                 StrategyStatus.ACTIVE, StrategyTicker.TQQQ, StrategyCycleSeedType.NONE);
         StrategyCycle siblingCycle = new StrategyCycle(UUID.randomUUID(), sibling.id(), UUID.randomUUID(),
-                new BigDecimal("1000.00"), null, LocalDate.now(FIXED).minusDays(7), null, null, null);
+                new BigDecimal("1000.00"), null, LocalDate.now(FIXED).minusDays(7), null, null);
         when(strategyPort.findByAccountId(ACCOUNT.id())).thenReturn(List.of(STRATEGY, sibling));
         when(strategyCyclePort.findLatestByStrategyIds(List.of(STRATEGY.id(), sibling.id())))
                 .thenReturn(Map.of(STRATEGY.id(), STRATEGY_CYCLE, sibling.id(), siblingCycle));
@@ -702,7 +702,7 @@ class TradingPreviewServiceTest {
         Strategy paused = new Strategy(UUID.randomUUID(), ACCOUNT.id(), StrategyType.INFINITE,
                 StrategyStatus.PAUSED, StrategyTicker.TQQQ, StrategyCycleSeedType.NONE);
         StrategyCycle pausedCycle = new StrategyCycle(UUID.randomUUID(), paused.id(), UUID.randomUUID(),
-                new BigDecimal("1000.00"), null, LocalDate.now(FIXED).minusDays(7), null, null, null);
+                new BigDecimal("1000.00"), null, LocalDate.now(FIXED).minusDays(7), null, null);
         when(strategyPort.findByAccountId(ACCOUNT.id())).thenReturn(List.of(STRATEGY, paused));
         when(strategyCyclePort.findLatestByStrategyIds(List.of(STRATEGY.id(), paused.id())))
                 .thenReturn(Map.of(STRATEGY.id(), STRATEGY_CYCLE, paused.id(), pausedCycle));
@@ -796,7 +796,7 @@ class TradingPreviewServiceTest {
         Strategy mockStrategy = new Strategy(UUID.randomUUID(), mock.id(), StrategyType.INFINITE,
                 StrategyStatus.ACTIVE, StrategyTicker.SOXL, StrategyCycleSeedType.NONE);
         StrategyCycle mockCycle = new StrategyCycle(UUID.randomUUID(), mockStrategy.id(), UUID.randomUUID(),
-                new BigDecimal("1000.00"), null, LocalDate.now(FIXED).minusDays(7), null, null, null);
+                new BigDecimal("1000.00"), null, LocalDate.now(FIXED).minusDays(7), null, null);
         when(accountPort.requireOwnedAccount(mock.id(), mock.userId())).thenReturn(mock);
         when(strategyPort.findByAccountId(mock.id())).thenReturn(List.of(mockStrategy));
         when(strategyCyclePort.findLatestByStrategyIds(List.of(mockStrategy.id()))).thenReturn(Map.of(mockStrategy.id(), mockCycle));
@@ -815,7 +815,7 @@ class TradingPreviewServiceTest {
         Strategy sibling = new Strategy(UUID.randomUUID(), ACCOUNT.id(), StrategyType.INFINITE,
                 StrategyStatus.ACTIVE, StrategyTicker.SOXL, StrategyCycleSeedType.NONE);
         StrategyCycle siblingCycle = new StrategyCycle(UUID.randomUUID(), sibling.id(), UUID.randomUUID(),
-                new BigDecimal("1000.00"), null, LocalDate.now(FIXED).minusDays(7), null, null, null);
+                new BigDecimal("1000.00"), null, LocalDate.now(FIXED).minusDays(7), null, null);
         when(strategyPort.findByAccountId(ACCOUNT.id())).thenReturn(List.of(STRATEGY, sibling));
         when(strategyCyclePort.findLatestByStrategyIds(List.of(STRATEGY.id(), sibling.id())))
                 .thenReturn(Map.of(STRATEGY.id(), STRATEGY_CYCLE, sibling.id(), siblingCycle));

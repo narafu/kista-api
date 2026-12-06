@@ -47,7 +47,7 @@ class AccountLedgerTotalsServiceTest {
     private static SeedHolder holder(UUID accountId, StrategyTicker ticker, String deposit, String holdings) {
         Strategy s = new Strategy(UUID.randomUUID(), accountId, StrategyType.INFINITE, StrategyStatus.ACTIVE, ticker, StrategyCycleSeedType.NONE);
         return new SeedHolder(s, new CyclePosition(UUID.randomUUID(), UUID.randomUUID(), new BigDecimal(deposit), null, null,
-                new BigDecimal(holdings), null, null));
+                new BigDecimal(holdings), null));
     }
 
     private Account toss() {

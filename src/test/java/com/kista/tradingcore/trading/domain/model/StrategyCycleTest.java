@@ -26,7 +26,7 @@ class StrategyCycleTest {
     void isEnded_isTrueOnlyWhenEndDateRecorded() {
         StrategyCycle open = StrategyCycle.start(UUID.randomUUID(), UUID.randomUUID(), BigDecimal.TEN, BigDecimal.TEN, LocalDate.of(2026, 1, 6));
         StrategyCycle ended = new StrategyCycle(null, open.strategyId(), open.strategyVersionId(), BigDecimal.TEN,
-                BigDecimal.ONE, open.startDate(), LocalDate.of(2026, 2, 6), null, null);
+                BigDecimal.ONE, open.startDate(), LocalDate.of(2026, 2, 6), null);
 
         assertThat(open.isEnded()).isFalse();
         assertThat(ended.isEnded()).isTrue();

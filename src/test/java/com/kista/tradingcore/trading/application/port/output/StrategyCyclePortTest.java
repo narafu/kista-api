@@ -35,7 +35,7 @@ class StrategyCyclePortTest {
             UUID.randomUUID(), STRATEGY_ID, UUID.randomUUID(),
             BigDecimal.valueOf(1000), null,
             LocalDate.of(2026, 7, 1), null,
-            null, null
+            null
     );
 
     @Test

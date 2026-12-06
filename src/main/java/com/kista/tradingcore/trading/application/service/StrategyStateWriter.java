@@ -1,8 +1,6 @@
 package com.kista.tradingcore.trading.application.service;
 
 import com.kista.tradingcore.trading.domain.model.StrategyStatus;
-import com.kista.tradingcore.trading.application.port.output.CyclePositionPort;
-import com.kista.tradingcore.trading.application.port.output.StrategyCyclePort;
 import com.kista.tradingcore.trading.application.port.output.StrategyPort;
 import com.kista.tradingcore.trading.domain.model.Strategy;
 import lombok.RequiredArgsConstructor;
@@ -18,8 +16,6 @@ import java.util.UUID;
 class StrategyStateWriter {
 
     private final StrategyPort strategyPort;
-    private final StrategyCyclePort strategyCyclePort;
-    private final CyclePositionPort cyclePositionPort;
 
     @Transactional
     public boolean pause(UUID strategyId) {
@@ -37,9 +33,7 @@ class StrategyStateWriter {
 
     @Transactional
     public void delete(UUID strategyId) {
-        // CyclePosition → StrategyCycle → Strategy 순 소프트 삭제 — 한 트랜잭션으로 원자 처리
-        cyclePositionPort.deleteByStrategyId(strategyId);
-        strategyCyclePort.deleteByStrategyId(strategyId);
+        // 루트(전략) 한 행만 소프트 삭제 — 사이클·포지션·버전은 전략을 따라 보이지 않게 된다
         strategyPort.delete(strategyId);
     }
 }

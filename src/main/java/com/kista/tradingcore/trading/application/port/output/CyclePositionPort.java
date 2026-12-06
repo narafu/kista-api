@@ -64,9 +64,4 @@ public interface CyclePositionPort {
 
     // 특정 포지션 행의 잔고(보유·평단·예수금) in-place 갱신 — 투자금 추가용(행·detail 유지)
     void updateBalance(UUID cyclePositionId, AccountBalance balance);
-
-    // 전략 삭제 시 포지션 일괄 소프트 삭제
-    void deleteByStrategyId(UUID strategyId);
-    void deleteByAccountId(UUID accountId);
-    void deleteByUserId(UUID userId);
 }
