@@ -63,7 +63,7 @@ class LedgerUniqueConstraintIT extends DataJpaTestBase {
                 strategyId, accountId, "PRIVACY", "SOXL", "ACTIVE", "NONE");
         jdbc.update("INSERT INTO trading.strategy_version (id, strategy_id, version_no, created_at) VALUES (?, ?, ?, now())",
                 versionId, strategyId, 1);
-        insertCycle(cycleId, null, false);
+        insertCycle(cycleId, null);
     }
 
     // ── orders: 같은 (사이클, 거래일, timing, direction, leg)에 살아 있는 주문은 하나 ──
@@ -173,11 +173,10 @@ class LedgerUniqueConstraintIT extends DataJpaTestBase {
     }
 
     @Test
-    void 종료된_사이클과_삭제된_사이클은_제약_밖이다() {
+    void 종료된_사이클은_제약_밖이다() {
         assertThatCode(() -> {
-            insertCycle(UUID.randomUUID(), TRADE_DATE.minusDays(30), false);
-            insertCycle(UUID.randomUUID(), TRADE_DATE.minusDays(60), false);
-            insertCycle(UUID.randomUUID(), null, true);
+            insertCycle(UUID.randomUUID(), TRADE_DATE.minusDays(30));
+            insertCycle(UUID.randomUUID(), TRADE_DATE.minusDays(60));
         }).doesNotThrowAnyException();
     }
 
@@ -197,9 +196,9 @@ class LedgerUniqueConstraintIT extends DataJpaTestBase {
         return id;
     }
 
-    private void insertCycle(UUID id, LocalDate endDate, boolean deleted) {
-        jdbc.update("INSERT INTO trading.strategy_cycle (id, strategy_id, strategy_version_id, start_amount, open_amount, start_date, end_date, created_at, deleted_at) "
-                        + "VALUES (?, ?, ?, 1000.00, 0, ?, ?, now(), CASE WHEN ? THEN now() END)",
-                id, strategyId, versionId, TRADE_DATE.minusDays(90), endDate, deleted);
+    private void insertCycle(UUID id, LocalDate endDate) {
+        jdbc.update("INSERT INTO trading.strategy_cycle (id, strategy_id, strategy_version_id, start_amount, open_amount, start_date, end_date, created_at) "
+                        + "VALUES (?, ?, ?, 1000.00, 0, ?, ?, now())",
+                id, strategyId, versionId, TRADE_DATE.minusDays(90), endDate);
     }
 }

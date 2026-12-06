@@ -138,7 +138,7 @@ class StrategyPersistenceAdapterTest extends DataJpaTestBase {
                 Integer.class,
                 version.id());
         Integer auditedRows = jdbcTemplate.queryForObject(
-                "SELECT COUNT(*) FROM trading.strategy_infinite_version WHERE strategy_version_id = ? AND created_at IS NOT NULL AND updated_at IS NOT NULL AND deleted_at IS NULL",
+                "SELECT COUNT(*) FROM trading.strategy_infinite_version WHERE strategy_version_id = ? AND created_at IS NOT NULL AND updated_at IS NOT NULL ",
                 Integer.class,
                 version.id());
 
@@ -179,23 +179,23 @@ class StrategyPersistenceAdapterTest extends DataJpaTestBase {
     }
 
     @Test
-    void strategyInfiniteSchema_followAuditConventionAndKeepDeletedHistory() throws Exception {
+    void strategyInfiniteSchema_followAuditConventionWithoutDeletedAt() throws Exception {
         assertThat(jdbcTemplate.queryForList("""
                 SELECT column_name
                 FROM information_schema.columns
                 WHERE table_schema = 'trading' AND table_name = 'strategy_infinite_version'
                 ORDER BY ordinal_position
                 """, String.class))
-                .containsExactly("strategy_version_id", "division_count", "created_at", "updated_at", "deleted_at");
+                .containsExactly("strategy_version_id", "division_count", "created_at", "updated_at");
 
         assertThat(jdbcTemplate.queryForList("""
                 SELECT column_name || ':' || data_type || ':' || is_nullable
                 FROM information_schema.columns
                 WHERE table_schema = 'trading' AND table_name = 'strategy_infinite_version'
-                  AND column_name IN ('division_count', 'deleted_at')
+                  AND column_name IN ('division_count')
                 ORDER BY column_name
                 """, String.class))
-                .containsExactly("deleted_at:timestamp with time zone:YES", "division_count:integer:NO");
+                .containsExactly("division_count:integer:NO");
     }
 
     private static final LocalDate TRADE_DATE = LocalDate.of(2026, 11, 3);

@@ -361,23 +361,23 @@ class CyclePositionPersistenceAdapterTest extends DataJpaTestBase {
     }
 
     @Test
-    void cyclePositionInfiniteSchema_followAuditConventionAndKeepDeletedHistory() throws Exception {
+    void cyclePositionInfiniteSchema_followAuditConventionWithoutDeletedAt() throws Exception {
         assertThat(jdbcTemplate.queryForList("""
                 SELECT column_name
                 FROM information_schema.columns
                 WHERE table_schema = 'trading' AND table_name = 'cycle_position_infinite'
                 ORDER BY ordinal_position
                 """, String.class))
-                .containsExactly("cycle_position_id", "is_reverse_mode", "created_at", "deleted_at");
+                .containsExactly("cycle_position_id", "is_reverse_mode", "created_at");
 
         assertThat(jdbcTemplate.queryForList("""
                 SELECT column_name || ':' || data_type || ':' || is_nullable
                 FROM information_schema.columns
                 WHERE table_schema = 'trading' AND table_name = 'cycle_position_infinite'
-                  AND column_name IN ('is_reverse_mode', 'deleted_at')
+                  AND column_name IN ('is_reverse_mode')
                 ORDER BY column_name
                 """, String.class))
-                .containsExactly("deleted_at:timestamp with time zone:YES", "is_reverse_mode:boolean:NO");
+                .containsExactly("is_reverse_mode:boolean:NO");
     }
 
     // ===== findByUserAndRange — raw JDBC로 FK 체인·created_at·루트 deleted_at을 직접 통제 =====
