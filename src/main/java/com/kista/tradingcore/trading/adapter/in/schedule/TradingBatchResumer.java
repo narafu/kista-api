@@ -95,6 +95,8 @@ public class TradingBatchResumer {
                 alert("[재개 불가] trading-close 리포트 거래일 불일치 — " + tradeDate);
                 return;
             }
+            // 리포트 시각 전이면 끊긴 것이 없다 — 알림 없이 리포트만 예약한다
+            if (closeScheduler.reserveReportIfPending(tradeDate)) return;
             alert("[재개] trading-close 접수 완료 이후 중단 — 리포트 재개 (거래일 " + tradeDate + ")");
             closeScheduler.resumeReport();
             return;

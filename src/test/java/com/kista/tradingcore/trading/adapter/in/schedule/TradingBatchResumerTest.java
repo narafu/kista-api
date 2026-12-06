@@ -104,8 +104,21 @@ class TradingBatchResumerTest {
 
         resume(kst(10, 7, 10, 0));
 
+        verify(closeScheduler).reserveReportIfPending(WED); // false(mock 기본값) → 기존 알림 + 재개
+        verify(errorReportPort).reportError(argThat(e -> e.getMessage().contains("리포트 재개")));
         verify(closeScheduler).resumeReport();
         verify(closeScheduler, never()).resume();
+    }
+
+    @Test
+    void close_placed_reportReservable_reservesWithoutAlertOrResume() throws Exception {
+        phase(TradingBatchJob.CLOSE, WED, TradingBatchPhase.PLACED);
+        when(closeScheduler.reserveReportIfPending(WED)).thenReturn(true);
+
+        resume(kst(10, 7, 4, 40));
+
+        verify(closeScheduler, never()).resumeReport();
+        verifyNoInteractions(errorReportPort);
     }
 
     @Test

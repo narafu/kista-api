@@ -63,6 +63,7 @@ import com.kista.tradingcore.broker.domain.model.BrokerCandle;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicBoolean;
 
@@ -115,6 +116,7 @@ class TradingServiceTest {
             Instant.now(FIXED).minusSeconds(7200)); // marketOpen도 과거로 설정해 대기 skip
 
     static final BigDecimal PRICE = new BigDecimal("22.00");
+    static final LocalDate TODAY = LocalDate.now(FIXED); // 마감 배치 거래일
 
     static final TradingAccount ACCOUNT = TradingFixtures.tradingAccount(UUID.randomUUID(), UUID.randomUUID());
     static final BrokerAccountRef ACCOUNT_REF = ACCOUNT.brokerRef();
@@ -250,10 +252,33 @@ class TradingServiceTest {
                 new TradingParallelRunner(0), // 순차 모드 — 기존 테스트 결정성 보존
                 batchGuard, candidatePlanner, batchRunPort, runState, balanceLoader,
                 new PrivacyBaseGuard(privacyValidation, eventPublisher), cycleStrategies, cycleHistoryPort, FIXED);
-        service.closeRetryDelay = Duration.ZERO; // 확정 종가 재조회 대기(10분) 생략
         // 기준표 장전 점검 기본값: 이슈 없음 — 가드 발동 시나리오만 개별 stub
         lenient().when(privacyValidation.inspect(any(PrivacyTradeBase.class)))
                 .thenReturn(new com.kista.tradingcore.privacy.domain.model.PrivacyTradeValidationReport(List.of()));
+    }
+
+    // 접수(placeClose) 뒤 같은 사이클의 당일 접수 주문(findPlacedByCycleAndDate stub)을 DB 재조립 입력(findByStrategyId)으로 노출해 리포트까지 이어 실행한다
+    private void placeAndReport(List<BatchContext> contexts, LocalDate tradeDate) throws InterruptedException {
+        service.placeClose(contexts, tradeDate);
+        for (BatchContext ctx : contexts) {
+            // leg 없는 픽스처 주문(UNKNOWN_LEG)은 수동 보정 행으로 취급돼 리포트에서 빠지므로 leg를 붙인다
+            List<Order> placed = orderPort.findPlacedByCycleAndDate(ctx.currentCycle().id(), tradeDate).stream()
+                    .map(o -> o.isStrategyOrder() ? o : o.withLeg("TEST_REPORT")).toList();
+            if (!placed.isEmpty()) lenient().when(orderPort.findByStrategyId(ctx.strategy().id(), tradeDate, tradeDate)).thenReturn(placed);
+        }
+        service.reportClose(contexts, tradeDate, true, true);
+    }
+
+    // 접수(placeClose) 뒤 접수 완료 주문(externalOrderId 보유)을 DB 재조립 입력(findByStrategyId)으로 stub해 리포트까지 이어 실행한다
+    private void placeAndReportSubmitted(List<BatchContext> contexts, LocalDate tradeDate) throws InterruptedException {
+        service.placeClose(contexts, tradeDate);
+        for (BatchContext ctx : contexts) {
+            Order submitted = new Order(UUID.randomUUID(), ctx.account().id(), ctx.currentCycle().id(), tradeDate, ctx.strategy().ticker(),
+                    OrderType.LOC, OrderTiming.AT_CLOSE, OrderDirection.BUY, BigDecimal.valueOf(1), PRICE, OrderStatus.PLACED, "ORD-001", null, null)
+                    .withLeg("TEST_REPORT");
+            lenient().when(orderPort.findByStrategyId(ctx.strategy().id(), tradeDate, tradeDate)).thenReturn(List.of(submitted));
+        }
+        service.reportClose(contexts, tradeDate, true, true);
     }
 
     // 후보 수집(락 밖) 이후 같은 사이클에 다른 경로가 같은 슬롯을 저장했으면 배치는 다시 저장하지 않고 그 주문을 접수한다
@@ -285,7 +310,7 @@ class TradingServiceTest {
         when(brokerOrderPort.place(any(), eq(ACCOUNT_REF))).thenReturn(brokerResult("ORD-M"));
         lenient().when(tossExecutionPort.getExecutions(any(), any(), any(), eq(ACCOUNT_REF))).thenReturn(List.of());
 
-        service.executeBatch(List.of(new BatchContext(STRATEGY, STRATEGY_CYCLE, ACCOUNT, USER)), PAST_DST);
+        service.placeClose(List.of(new BatchContext(STRATEGY, STRATEGY_CYCLE, ACCOUNT, USER)), TODAY);
 
         verify(orderPort, never()).saveAll(anyList());
         verify(orderPort).markPlaced(eq(manualId), eq("ORD-M"));
@@ -311,7 +336,7 @@ class TradingServiceTest {
         // 접수 직전 재조회 — 시작가와 동일값으로 스텁해 기존 캡 판단 결과를 그대로 유지
         when(tossPricePort.currentPrices(eq(ACCOUNT_REF), anyCollection()))
                 .thenReturn(Map.of(StrategyTicker.SOXL, startPrice));
-        when(marketData.confirmedBars(anyCollection(), any(LocalDate.class)))
+        lenient().when(marketData.confirmedBars(anyCollection(), any(LocalDate.class)))
                 .thenReturn(bars(Map.of(StrategyTicker.SOXL, PRICE))); // 종가
         when(marketCalendarPort.isMarketOpen(any())).thenReturn(true);
         when(cycleHistoryPort.findLatestOneByStrategyId(STRATEGY.id())).thenReturn(Optional.of(NORMAL_HISTORY));
@@ -322,7 +347,7 @@ class TradingServiceTest {
         when(orderPort.findPlannedByCycleAndDate(eq(STRATEGY_CYCLE.id()), any(LocalDate.class)))
                 .thenReturn(List.of(planned));
         when(brokerOrderPort.place(any(), eq(ACCOUNT_REF))).thenReturn(brokerResult(placedOrder.externalOrderId()));
-        when(tossExecutionPort.getExecutions(any(), any(), any(), eq(ACCOUNT_REF))).thenReturn(List.of());
+        lenient().when(tossExecutionPort.getExecutions(any(), any(), any(), eq(ACCOUNT_REF))).thenReturn(List.of());
         // 배정~PLANNED 저장이 계좌 예산 락 안에서 끝나야 한다 — 재캡과 live 여유분 이중 사용 방지
         AtomicBoolean held = trackLockHeld(budgetLock);
         AtomicBoolean savedInLock = new AtomicBoolean();
@@ -331,11 +356,11 @@ class TradingServiceTest {
             return null;
         }).when(orderPort).saveAll(anyList());
 
-        service.executeBatch(List.of(new BatchContext(STRATEGY, STRATEGY_CYCLE, ACCOUNT, USER)), PAST_DST);
+        placeAndReportSubmitted(List.of(new BatchContext(STRATEGY, STRATEGY_CYCLE, ACCOUNT, USER)), TODAY);
 
         assertThat(savedInLock).isTrue();
         verify(marketCalendarPort).isMarketOpen(any());
-        verify(cycleHistoryPort).findLatestOneByStrategyId(STRATEGY.id());
+        verify(cycleHistoryPort, times(2)).findLatestOneByStrategyId(STRATEGY.id()); // 계획 + 리포트 잔고 재조립 각 1회
         verify(marketData).closesBefore(anyCollection(), any(LocalDate.class)); // 전일종가(Phase A) 1회
         verify(tossPricePort, times(2)).currentPrices(eq(ACCOUNT_REF), anyCollection()); // 시작가(Phase A) + 접수 직전 재조회(Placement) 각 1회
         verify(marketData).confirmedBars(anyCollection(), any(LocalDate.class));         // 종가(PostClose) 1회
@@ -361,17 +386,17 @@ class TradingServiceTest {
                 OrderTiming.AT_CLOSE, OrderDirection.BUY, BigDecimal.valueOf(1), PRICE, OrderStatus.PLACED, "ORD-001", null, null);
 
         stubStartSnapshots(ACCOUNT_REF, Map.of(StrategyTicker.SOXL, new PriceSnapshot(PRICE, PRICE)));
-        when(marketData.confirmedBars(anyCollection(), any(LocalDate.class))).thenReturn(bars(Map.of(StrategyTicker.SOXL, PRICE)));
+        lenient().when(marketData.confirmedBars(anyCollection(), any(LocalDate.class))).thenReturn(bars(Map.of(StrategyTicker.SOXL, PRICE)));
         when(marketCalendarPort.isMarketOpen(any())).thenReturn(true);
         when(cycleHistoryPort.findLatestOneByStrategyId(STRATEGY.id())).thenReturn(Optional.of(NORMAL_HISTORY));
         // 오늘 이미 PLANNED 주문 존재 → planAndSaveOrders에서 재계산 skip
         when(orderPort.findPlannedOrPlacedByCycleAndDate(eq(STRATEGY_CYCLE.id()), any())).thenReturn(List.of(alreadyPlanned));
         when(orderPort.findPlannedByCycleAndDate(eq(STRATEGY_CYCLE.id()), any())).thenReturn(List.of(alreadyPlanned));
-        when(orderPort.findPlacedByCycleAndDate(eq(STRATEGY_CYCLE.id()), any())).thenReturn(List.of()); // 장 개시 스케쥴러 선접수 없음
+        lenient().when(orderPort.findPlacedByCycleAndDate(eq(STRATEGY_CYCLE.id()), any())).thenReturn(List.of()); // 장 개시 스케쥴러 선접수 없음
         when(brokerOrderPort.place(any(), eq(ACCOUNT_REF))).thenReturn(brokerResult(placedOrder.externalOrderId()));
-        when(tossExecutionPort.getExecutions(any(), any(), any(), eq(ACCOUNT_REF))).thenReturn(List.of());
+        lenient().when(tossExecutionPort.getExecutions(any(), any(), any(), eq(ACCOUNT_REF))).thenReturn(List.of());
 
-        service.executeBatch(List.of(new BatchContext(STRATEGY, STRATEGY_CYCLE, ACCOUNT, USER)), PAST_DST);
+        placeAndReportSubmitted(List.of(new BatchContext(STRATEGY, STRATEGY_CYCLE, ACCOUNT, USER)), TODAY);
 
         // 재계산 없음 — saveAll 미호출
         verify(orderPort, never()).saveAll(any());
@@ -385,7 +410,7 @@ class TradingServiceTest {
         // 휴장 확인이 executeBatch() 최상단으로 이동 → 가격 조회 전 조기 반환
         when(marketCalendarPort.isMarketOpen(any())).thenReturn(false);
 
-        service.executeBatch(List.of(new BatchContext(STRATEGY, STRATEGY_CYCLE, ACCOUNT, USER)), PAST_DST);
+        service.placeClose(List.of(new BatchContext(STRATEGY, STRATEGY_CYCLE, ACCOUNT, USER)), TODAY);
 
         verify(marketCalendarPort).isMarketOpen(any());
         verify(eventPublisher).publishEvent(new MarketClosedEvent());
@@ -416,7 +441,7 @@ class TradingServiceTest {
                 OrderDirection.BUY, 1, executionPrice, executionAmount, "ORD-001");
 
         stubStartSnapshots(ACCOUNT_REF, Map.of(StrategyTicker.SOXL, new PriceSnapshot(startPrice, new BigDecimal("19.00")))); // 시작가+전일종가
-        when(marketData.confirmedBars(anyCollection(), any(LocalDate.class)))
+        lenient().when(marketData.confirmedBars(anyCollection(), any(LocalDate.class)))
                 .thenReturn(bars(Map.of(StrategyTicker.SOXL, closingPrice))); // 종가
         when(marketCalendarPort.isMarketOpen(any())).thenReturn(true);
         when(cycleHistoryPort.findLatestOneByStrategyId(STRATEGY.id())).thenReturn(Optional.of(FRESH_HISTORY)); // holdings=0
@@ -425,10 +450,10 @@ class TradingServiceTest {
         when(orderPort.findPlannedByCycleAndDate(eq(STRATEGY_CYCLE.id()), any(LocalDate.class)))
                 .thenReturn(List.of(planned));
         when(brokerOrderPort.place(any(), eq(ACCOUNT_REF))).thenReturn(brokerResult(placedOrder.externalOrderId()));
-        when(tossExecutionPort.getExecutions(any(), any(), any(), eq(ACCOUNT_REF)))
+        lenient().when(tossExecutionPort.getExecutions(any(), any(), any(), eq(ACCOUNT_REF)))
                 .thenReturn(List.of(buyExecution));
 
-        service.executeBatch(List.of(new BatchContext(STRATEGY, STRATEGY_CYCLE, ACCOUNT, USER)), PAST_DST);
+        placeAndReportSubmitted(List.of(new BatchContext(STRATEGY, STRATEGY_CYCLE, ACCOUNT, USER)), TODAY);
 
         // 이력: holdings=1, avgPrice=체결가, closingPrice=종가 저장 (버그 #2 수정 검증)
         verify(cycleHistoryPort).save(argThat(h ->
@@ -869,7 +894,7 @@ class TradingServiceTest {
         when(cycleHistoryPort.findLatestOne(STRATEGY_CYCLE.id())).thenReturn(Optional.of(NORMAL_HISTORY)); // 원장 deposit=1000
         // 원장 부족: BUY $50,000 > 전략 원장 $1,000
 
-        service.executeBatch(List.of(new BatchContext(STRATEGY, STRATEGY_CYCLE, ACCOUNT, USER)), PAST_DST);
+        service.placeClose(List.of(new BatchContext(STRATEGY, STRATEGY_CYCLE, ACCOUNT, USER)), TODAY);
 
         // 알림 발송
         verify(eventPublisher).publishEvent(new InsufficientBalanceEvent(USER.userId(), ACCOUNT.id(), ACCOUNT.nickname(), 0, null, StrategyTicker.SOXL, StrategyType.INFINITE, 0, false, OrderDirection.BUY));
@@ -900,7 +925,7 @@ class TradingServiceTest {
 
         when(marketCalendarPort.isMarketOpen(any())).thenReturn(true);
         stubStartSnapshots(ACCOUNT_REF, Map.of(StrategyTicker.SOXL, new PriceSnapshot(PRICE, new BigDecimal("19.00"))));
-        when(marketData.confirmedBars(anyCollection(), any(LocalDate.class))).thenReturn(bars(Map.of(StrategyTicker.SOXL, PRICE)));
+        lenient().when(marketData.confirmedBars(anyCollection(), any(LocalDate.class))).thenReturn(bars(Map.of(StrategyTicker.SOXL, PRICE)));
         when(cycleHistoryPort.findLatestOneByStrategyId(STRATEGY.id())).thenReturn(Optional.of(NORMAL_HISTORY));
         when(infiniteStrategy.buildOrders(any(InfinitePosition.class), any(LocalDate.class)))
                 .thenReturn(List.of(originalBuy.toPlanned(), sell.toPlanned()));
@@ -912,9 +937,9 @@ class TradingServiceTest {
         // 원본 BUY $30은 통과하지만 준비된 BUY $56.20(23.10×2+10.00)은 전략 원장 $50을 초과한다.
         when(cycleHistoryPort.findLatestOne(STRATEGY_CYCLE.id())).thenReturn(Optional.of(new CyclePosition(
                 null, STRATEGY_CYCLE.id(), new BigDecimal("50.00"), PRICE, new BigDecimal("20.00"), BigDecimal.valueOf(10), null)));
-        when(tossExecutionPort.getExecutions(any(), any(), any(), eq(ACCOUNT_REF))).thenReturn(List.of());
+        lenient().when(tossExecutionPort.getExecutions(any(), any(), any(), eq(ACCOUNT_REF))).thenReturn(List.of());
 
-        service.executeBatch(List.of(new BatchContext(STRATEGY, STRATEGY_CYCLE, ACCOUNT, USER)), PAST_DST);
+        service.placeClose(List.of(new BatchContext(STRATEGY, STRATEGY_CYCLE, ACCOUNT, USER)), TODAY);
 
         verify(orderPort).saveAll(argThat(saved -> saved.size() == 1
                 && saved.getFirst().direction() == OrderDirection.SELL));
@@ -939,7 +964,7 @@ class TradingServiceTest {
         when(marketCalendarPort.isMarketOpen(any())).thenReturn(true);
         stubStartSnapshots(failingAccount.brokerRef(), Map.of(StrategyTicker.SOXL, new PriceSnapshot(new BigDecimal("500.00"), new BigDecimal("19.00"))));
         stubStartSnapshots(succeedingAccount.brokerRef(), Map.of(StrategyTicker.SOXL, new PriceSnapshot(new BigDecimal("500.00"), new BigDecimal("19.00")))); // 현재가는 계좌별 조회
-        when(marketData.confirmedBars(anyCollection(), any(LocalDate.class))).thenReturn(bars(Map.of(StrategyTicker.SOXL, PRICE)));
+        lenient().when(marketData.confirmedBars(anyCollection(), any(LocalDate.class))).thenReturn(bars(Map.of(StrategyTicker.SOXL, PRICE)));
         when(cycleHistoryPort.findLatestOneByStrategyId(failingStrategy.id())).thenReturn(Optional.of(NORMAL_HISTORY));
         when(cycleHistoryPort.findLatestOneByStrategyId(succeedingStrategy.id())).thenReturn(Optional.of(NORMAL_HISTORY));
         when(infiniteStrategy.buildOrders(any(InfinitePosition.class), any(LocalDate.class))).thenReturn(List.of(buy.toPlanned()));
@@ -952,11 +977,11 @@ class TradingServiceTest {
         when(orderPort.findPlannedByCycleAndDate(eq(succeedingCycle.id()), any())).thenReturn(List.of(succeedingPlanned));
         when(brokerOrderPort.place(eq(instructionOf(succeedingPlanned)), eq(succeedingAccount.brokerRef())))
                 .thenReturn(brokerResult("ORD-B-SUCCESS"));
-        when(tossExecutionPort.getExecutions(any(), any(), any(), eq(succeedingAccount.brokerRef()))).thenReturn(List.of());
+        lenient().when(tossExecutionPort.getExecutions(any(), any(), any(), eq(succeedingAccount.brokerRef()))).thenReturn(List.of());
 
-        service.executeBatch(List.of(
+        service.placeClose(List.of(
                 new BatchContext(failingStrategy, failingCycle, failingAccount, failingUser),
-                new BatchContext(succeedingStrategy, succeedingCycle, succeedingAccount, succeedingUser)), PAST_DST);
+                new BatchContext(succeedingStrategy, succeedingCycle, succeedingAccount, succeedingUser)), TODAY);
 
         verify(orderPort, times(2)).saveAll(anyList());
         verify(brokerOrderPort).place(eq(instructionOf(succeedingPlanned)), eq(succeedingAccount.brokerRef()));
@@ -992,9 +1017,9 @@ class TradingServiceTest {
         doThrow(new RuntimeException("secondary user notify failure"))
                 .when(eventPublisher).publishEvent(new TradingErrorEvent(failingUser.userId(), notificationFailure.getMessage()));
 
-        service.executeBatch(List.of(
+        service.placeClose(List.of(
                 new BatchContext(failingStrategy, failingCycle, failingAccount, failingUser),
-                new BatchContext(succeedingStrategy, succeedingCycle, succeedingAccount, succeedingUser)), PAST_DST);
+                new BatchContext(succeedingStrategy, succeedingCycle, succeedingAccount, succeedingUser)), TODAY);
 
         verify(eventPublisher).publishEvent(
                 new InsufficientBalanceEvent(succeedingUser.userId(), succeedingAccount.id(), succeedingAccount.nickname(), 0, null, StrategyTicker.SOXL, StrategyType.INFINITE, 0, false, OrderDirection.BUY));
@@ -1021,13 +1046,13 @@ class TradingServiceTest {
 
         when(marketCalendarPort.isMarketOpen(any())).thenReturn(true);
         stubStartSnapshots(ACCOUNT_REF, Map.of(StrategyTicker.SOXL, new PriceSnapshot(PRICE, new BigDecimal("19.00"))));
-        when(marketData.confirmedBars(anyCollection(), any(LocalDate.class))).thenReturn(bars(Map.of(StrategyTicker.SOXL, PRICE)));
+        lenient().when(marketData.confirmedBars(anyCollection(), any(LocalDate.class))).thenReturn(bars(Map.of(StrategyTicker.SOXL, PRICE)));
         when(cycleHistoryPort.findLatestOneByStrategyId(privacy.id())).thenReturn(Optional.of(history));
         when(privacyTradePort.findTodayTrade(any())).thenReturn(Optional.of(privacyBase));
         when(privacyStrategy.buildOrders(any(), any(), any())).thenReturn(List.of(buy.toPlanned(), sell.toPlanned()));
-        when(tossExecutionPort.getExecutions(any(), any(), any(), eq(ACCOUNT_REF))).thenReturn(List.of());
+        lenient().when(tossExecutionPort.getExecutions(any(), any(), any(), eq(ACCOUNT_REF))).thenReturn(List.of());
 
-        service.executeBatch(List.of(new BatchContext(privacy, privacyCycle, ACCOUNT, USER)), PAST_DST);
+        service.placeClose(List.of(new BatchContext(privacy, privacyCycle, ACCOUNT, USER)), TODAY);
 
         verify(orderPort).saveAll(argThat(saved -> saved.size() == 1
                 && saved.getFirst().direction() == OrderDirection.SELL
@@ -1048,18 +1073,18 @@ class TradingServiceTest {
 
         when(marketCalendarPort.isMarketOpen(any())).thenReturn(true);
         stubStartSnapshots(ACCOUNT_REF, Map.of(StrategyTicker.SOXL, new PriceSnapshot(PRICE, new BigDecimal("19.00"))));
-        when(marketData.confirmedBars(anyCollection(), any(LocalDate.class))).thenReturn(bars(Map.of(StrategyTicker.SOXL, PRICE)));
+        lenient().when(marketData.confirmedBars(anyCollection(), any(LocalDate.class))).thenReturn(bars(Map.of(StrategyTicker.SOXL, PRICE)));
         when(cycleHistoryPort.findLatestOneByStrategyId(STRATEGY.id())).thenReturn(Optional.of(NORMAL_HISTORY));
         when(infiniteStrategy.buildOrders(any(InfinitePosition.class), any(LocalDate.class)))
                 .thenReturn(List.of(buyTemplate.toPlanned()));
         when(orderPort.findPlannedOrPlacedByCycleAndDate(eq(STRATEGY_CYCLE.id()), any()))
                 .thenReturn(List.of(existingSell));
         when(orderPort.findPlannedByCycleAndDate(eq(STRATEGY_CYCLE.id()), any())).thenReturn(List.of(buyPlanned));
-        when(orderPort.findPlacedByCycleAndDate(eq(STRATEGY_CYCLE.id()), any())).thenReturn(List.of(existingSell));
+        lenient().when(orderPort.findPlacedByCycleAndDate(eq(STRATEGY_CYCLE.id()), any())).thenReturn(List.of(existingSell));
         when(brokerOrderPort.place(eq(instructionOf(buyPlanned)), eq(ACCOUNT_REF))).thenReturn(brokerResult("ORD-BUY-CLOSE"));
-        when(tossExecutionPort.getExecutions(any(), any(), any(), eq(ACCOUNT_REF))).thenReturn(List.of());
+        lenient().when(tossExecutionPort.getExecutions(any(), any(), any(), eq(ACCOUNT_REF))).thenReturn(List.of());
 
-        service.executeBatch(List.of(new BatchContext(STRATEGY, STRATEGY_CYCLE, ACCOUNT, USER)), PAST_DST);
+        service.placeClose(List.of(new BatchContext(STRATEGY, STRATEGY_CYCLE, ACCOUNT, USER)), TODAY);
 
         verify(orderPort).saveAll(argThat(saved -> saved.size() == 1
                 && saved.getFirst().timing() == OrderTiming.AT_CLOSE
@@ -1079,7 +1104,7 @@ class TradingServiceTest {
 
         when(marketCalendarPort.isMarketOpen(any())).thenReturn(true);
         stubStartSnapshots(ACCOUNT_REF, Map.of(StrategyTicker.SOXL, new PriceSnapshot(PRICE, PRICE)));
-        when(marketData.confirmedBars(anyCollection(), any(LocalDate.class))).thenReturn(bars(Map.of(StrategyTicker.SOXL, PRICE)));
+        lenient().when(marketData.confirmedBars(anyCollection(), any(LocalDate.class))).thenReturn(bars(Map.of(StrategyTicker.SOXL, PRICE)));
         when(cycleHistoryPort.findLatestOneByStrategyId(STRATEGY.id())).thenReturn(Optional.of(NORMAL_HISTORY));
         when(orderPort.findPlannedOrPlacedByCycleAndDate(eq(STRATEGY_CYCLE.id()), any()))
                 .thenReturn(List.of(existing));
@@ -1087,7 +1112,7 @@ class TradingServiceTest {
                 .thenReturn(List.of(avg.toPlanned(), ref.toPlanned(), correction.toPlanned()));
         when(orderPort.findPlannedByCycleAndDate(eq(STRATEGY_CYCLE.id()), any())).thenReturn(List.of(existing));
 
-        service.executeBatch(List.of(new BatchContext(STRATEGY, STRATEGY_CYCLE, ACCOUNT, USER)), PAST_DST);
+        service.placeClose(List.of(new BatchContext(STRATEGY, STRATEGY_CYCLE, ACCOUNT, USER)), TODAY);
 
         verify(orderPort).saveAll(argThat(saved -> saved.size() == 2
                 && saved.stream().map(Order::orderLeg).toList()
@@ -1119,16 +1144,16 @@ class TradingServiceTest {
 
         when(marketCalendarPort.isMarketOpen(any())).thenReturn(true);
         stubStartSnapshots(ACCOUNT_REF, Map.of(StrategyTicker.SOXL, new PriceSnapshot(PRICE, PRICE)));
-        when(marketData.confirmedBars(anyCollection(), any(LocalDate.class))).thenReturn(bars(Map.of(StrategyTicker.SOXL, PRICE)));
+        lenient().when(marketData.confirmedBars(anyCollection(), any(LocalDate.class))).thenReturn(bars(Map.of(StrategyTicker.SOXL, PRICE)));
         when(cycleHistoryPort.findLatestOneByStrategyId(STRATEGY.id())).thenReturn(Optional.of(NORMAL_HISTORY));
         when(orderPort.findPlannedOrPlacedByCycleAndDate(eq(STRATEGY_CYCLE.id()), any()))
                 .thenReturn(List.of(avg, ref, correction1, correction2, correction3));
         when(orderPort.findPlannedByCycleAndDate(eq(STRATEGY_CYCLE.id()), any()))
                 .thenReturn(List.of(avg, ref, correction1, correction2, correction3));
         when(brokerOrderPort.place(any(), eq(ACCOUNT_REF))).thenReturn(brokerResult("ORD-001"));
-        when(tossExecutionPort.getExecutions(any(), any(), any(), eq(ACCOUNT_REF))).thenReturn(List.of());
+        lenient().when(tossExecutionPort.getExecutions(any(), any(), any(), eq(ACCOUNT_REF))).thenReturn(List.of());
 
-        service.executeBatch(List.of(new BatchContext(STRATEGY, STRATEGY_CYCLE, ACCOUNT, USER)), PAST_DST);
+        placeAndReportSubmitted(List.of(new BatchContext(STRATEGY, STRATEGY_CYCLE, ACCOUNT, USER)), TODAY);
 
         verify(infiniteStrategy, never()).buildOrders(any(InfinitePosition.class), any(LocalDate.class));
         verify(brokerOrderPort, times(5)).place(any(), eq(ACCOUNT_REF));
@@ -1153,7 +1178,7 @@ class TradingServiceTest {
 
         when(marketCalendarPort.isMarketOpen(any())).thenReturn(true);
         stubStartSnapshots(ACCOUNT_REF, Map.of(StrategyTicker.SOXL, new PriceSnapshot(PRICE, PRICE)));
-        when(marketData.confirmedBars(anyCollection(), any(LocalDate.class))).thenReturn(bars(Map.of(StrategyTicker.SOXL, PRICE)));
+        lenient().when(marketData.confirmedBars(anyCollection(), any(LocalDate.class))).thenReturn(bars(Map.of(StrategyTicker.SOXL, PRICE)));
         when(cycleHistoryPort.findLatestOneByStrategyId(STRATEGY.id())).thenReturn(Optional.of(NORMAL_HISTORY));
         when(orderPort.findPlannedOrPlacedByCycleAndDate(eq(STRATEGY_CYCLE.id()), any()))
                 .thenReturn(List.of(avg, ref));
@@ -1161,7 +1186,7 @@ class TradingServiceTest {
                 .thenReturn(List.of(correction.toPlanned()));
         when(orderPort.findPlannedByCycleAndDate(eq(STRATEGY_CYCLE.id()), any())).thenReturn(List.of(avg, ref));
 
-        service.executeBatch(List.of(new BatchContext(STRATEGY, STRATEGY_CYCLE, ACCOUNT, USER)), PAST_DST);
+        service.placeClose(List.of(new BatchContext(STRATEGY, STRATEGY_CYCLE, ACCOUNT, USER)), TODAY);
 
         verify(infiniteStrategy).buildOrders(any(InfinitePosition.class), any(LocalDate.class));
         verify(orderPort).saveAll(argThat(saved -> saved.size() == 1
@@ -1223,7 +1248,7 @@ class TradingServiceTest {
         when(infiniteStrategy.buildOrders(any(InfinitePosition.class), any(LocalDate.class)))
                 .thenReturn(List.of(unknown.toPlanned()));
 
-        service.executeBatch(List.of(new BatchContext(STRATEGY, STRATEGY_CYCLE, ACCOUNT, USER)), PAST_DST);
+        service.placeClose(List.of(new BatchContext(STRATEGY, STRATEGY_CYCLE, ACCOUNT, USER)), TODAY);
 
         verify(orderPort, never()).saveAll(anyList());
         verify(eventPublisher).publishEvent(argThat((Object ev) -> ev instanceof TradingErrorEvent tee
@@ -1242,13 +1267,13 @@ class TradingServiceTest {
 
         when(marketCalendarPort.isMarketOpen(any())).thenReturn(true);
         stubStartSnapshots(ACCOUNT_REF, Map.of(StrategyTicker.SOXL, new PriceSnapshot(PRICE, PRICE)));
-        when(marketData.confirmedBars(anyCollection(), any(LocalDate.class))).thenReturn(bars(Map.of(StrategyTicker.SOXL, PRICE)));
+        lenient().when(marketData.confirmedBars(anyCollection(), any(LocalDate.class))).thenReturn(bars(Map.of(StrategyTicker.SOXL, PRICE)));
         when(cycleHistoryPort.findLatestOneByStrategyId(STRATEGY.id())).thenReturn(Optional.of(NORMAL_HISTORY));
         when(orderPort.findPlannedOrPlacedByCycleAndDate(eq(STRATEGY_CYCLE.id()), any())).thenReturn(List.of(avg));
         when(infiniteStrategy.buildOrders(any(InfinitePosition.class), any(LocalDate.class))).thenReturn(List.of(ref.toPlanned()));
         when(orderPort.findPlannedByCycleAndDate(eq(STRATEGY_CYCLE.id()), any())).thenReturn(List.of(avg));
 
-        service.executeBatch(List.of(new BatchContext(STRATEGY, STRATEGY_CYCLE, ACCOUNT, USER)), PAST_DST);
+        service.placeClose(List.of(new BatchContext(STRATEGY, STRATEGY_CYCLE, ACCOUNT, USER)), TODAY);
 
         verify(infiniteStrategy).buildOrders(any(InfinitePosition.class), any(LocalDate.class));
     }
@@ -1265,9 +1290,9 @@ class TradingServiceTest {
 
         when(marketCalendarPort.isMarketOpen(any())).thenReturn(true);
         stubStartSnapshots(ACCOUNT_REF, Map.of(StrategyTicker.SOXL, new PriceSnapshot(PRICE, PRICE)));
-        when(marketData.confirmedBars(anyCollection(), any(LocalDate.class))).thenReturn(bars(Map.of(StrategyTicker.SOXL, PRICE)));
+        lenient().when(marketData.confirmedBars(anyCollection(), any(LocalDate.class))).thenReturn(bars(Map.of(StrategyTicker.SOXL, PRICE)));
         when(cycleHistoryPort.findLatestOneByStrategyId(STRATEGY.id())).thenReturn(Optional.of(NORMAL_HISTORY));
-        when(cycleHistoryPort.findLatestByCycleId(STRATEGY_CYCLE.id(), 5)).thenReturn(List.of(NORMAL_HISTORY));
+        lenient().when(cycleHistoryPort.findLatestByCycleId(STRATEGY_CYCLE.id(), 5)).thenReturn(List.of(NORMAL_HISTORY));
         when(cyclePositionInfiniteDetailPort.findLatestByCycleId(STRATEGY_CYCLE.id(), 2))
                 .thenReturn(List.of(latestReverse, previousReverse));
         when(reverseStrategy.buildOrders(any(ReverseModePosition.class), any(LocalDate.class)))
@@ -1277,9 +1302,9 @@ class TradingServiceTest {
         when(orderPort.findPlannedByCycleAndDate(eq(STRATEGY_CYCLE.id()), any())).thenReturn(List.of(existingSell));
         when(brokerOrderPort.place(eq(instructionOf(existingSell)), eq(ACCOUNT_REF)))
                 .thenReturn(brokerResult("ORD-SELL-001"));
-        when(tossExecutionPort.getExecutions(any(), any(), any(), eq(ACCOUNT_REF))).thenReturn(List.of());
+        lenient().when(tossExecutionPort.getExecutions(any(), any(), any(), eq(ACCOUNT_REF))).thenReturn(List.of());
 
-        service.executeBatch(List.of(new BatchContext(STRATEGY, STRATEGY_CYCLE, ACCOUNT, USER)), PAST_DST);
+        service.placeClose(List.of(new BatchContext(STRATEGY, STRATEGY_CYCLE, ACCOUNT, USER)), TODAY);
 
         verify(reverseStrategy).buildOrders(any(ReverseModePosition.class), any(LocalDate.class));
         verify(orderPort).saveAll(argThat(saved -> saved.size() == 1
@@ -1301,9 +1326,9 @@ class TradingServiceTest {
 
         when(marketCalendarPort.isMarketOpen(any())).thenReturn(true);
         stubStartSnapshots(ACCOUNT_REF, Map.of(StrategyTicker.SOXL, new PriceSnapshot(PRICE, PRICE)));
-        when(marketData.confirmedBars(anyCollection(), any(LocalDate.class))).thenReturn(bars(Map.of(StrategyTicker.SOXL, PRICE)));
+        lenient().when(marketData.confirmedBars(anyCollection(), any(LocalDate.class))).thenReturn(bars(Map.of(StrategyTicker.SOXL, PRICE)));
         when(cycleHistoryPort.findLatestOneByStrategyId(STRATEGY.id())).thenReturn(Optional.of(NORMAL_HISTORY));
-        when(cycleHistoryPort.findLatestByCycleId(STRATEGY_CYCLE.id(), 5)).thenReturn(List.of(NORMAL_HISTORY));
+        lenient().when(cycleHistoryPort.findLatestByCycleId(STRATEGY_CYCLE.id(), 5)).thenReturn(List.of(NORMAL_HISTORY));
         when(cyclePositionInfiniteDetailPort.findLatestByCycleId(STRATEGY_CYCLE.id(), 2))
                 .thenReturn(List.of(latestReverse, previousReverse));
         when(reverseStrategy.buildOrders(any(ReverseModePosition.class), any(LocalDate.class)))
@@ -1313,9 +1338,9 @@ class TradingServiceTest {
         when(orderPort.findPlannedByCycleAndDate(eq(STRATEGY_CYCLE.id()), any())).thenReturn(List.of(existingBuy));
         when(brokerOrderPort.place(eq(instructionOf(existingBuy)), eq(ACCOUNT_REF)))
                 .thenReturn(brokerResult("ORD-BUY-001"));
-        when(tossExecutionPort.getExecutions(any(), any(), any(), eq(ACCOUNT_REF))).thenReturn(List.of());
+        lenient().when(tossExecutionPort.getExecutions(any(), any(), any(), eq(ACCOUNT_REF))).thenReturn(List.of());
 
-        service.executeBatch(List.of(new BatchContext(STRATEGY, STRATEGY_CYCLE, ACCOUNT, USER)), PAST_DST);
+        service.placeClose(List.of(new BatchContext(STRATEGY, STRATEGY_CYCLE, ACCOUNT, USER)), TODAY);
 
         verify(reverseStrategy).buildOrders(any(ReverseModePosition.class), any(LocalDate.class));
         verify(orderPort).saveAll(argThat(saved -> saved.size() == 1
@@ -1341,9 +1366,9 @@ class TradingServiceTest {
 
         when(marketCalendarPort.isMarketOpen(any())).thenReturn(true);
         stubStartSnapshots(ACCOUNT_REF, Map.of(StrategyTicker.SOXL, new PriceSnapshot(PRICE, PRICE)));
-        when(marketData.confirmedBars(anyCollection(), any(LocalDate.class))).thenReturn(bars(Map.of(StrategyTicker.SOXL, PRICE)));
+        lenient().when(marketData.confirmedBars(anyCollection(), any(LocalDate.class))).thenReturn(bars(Map.of(StrategyTicker.SOXL, PRICE)));
         when(cycleHistoryPort.findLatestOneByStrategyId(STRATEGY.id())).thenReturn(Optional.of(NORMAL_HISTORY));
-        when(cycleHistoryPort.findLatestByCycleId(STRATEGY_CYCLE.id(), 5)).thenReturn(List.of(NORMAL_HISTORY));
+        lenient().when(cycleHistoryPort.findLatestByCycleId(STRATEGY_CYCLE.id(), 5)).thenReturn(List.of(NORMAL_HISTORY));
         when(cyclePositionInfiniteDetailPort.findLatestByCycleId(STRATEGY_CYCLE.id(), 2))
                 .thenReturn(List.of(latestReverse, previousReverse));
         when(reverseStrategy.buildOrders(any(ReverseModePosition.class), any(LocalDate.class)))
@@ -1356,9 +1381,9 @@ class TradingServiceTest {
                 .thenReturn(brokerResult("ORD-BUY-001"));
         when(brokerOrderPort.place(eq(instructionOf(wrongDirectionSellLeg)), eq(ACCOUNT_REF)))
                 .thenReturn(brokerResult("ORD-WRONG-001"));
-        when(tossExecutionPort.getExecutions(any(), any(), any(), eq(ACCOUNT_REF))).thenReturn(List.of());
+        lenient().when(tossExecutionPort.getExecutions(any(), any(), any(), eq(ACCOUNT_REF))).thenReturn(List.of());
 
-        service.executeBatch(List.of(new BatchContext(STRATEGY, STRATEGY_CYCLE, ACCOUNT, USER)), PAST_DST);
+        service.placeClose(List.of(new BatchContext(STRATEGY, STRATEGY_CYCLE, ACCOUNT, USER)), TODAY);
 
         verify(reverseStrategy).buildOrders(any(ReverseModePosition.class), any(LocalDate.class));
         verify(orderPort).saveAll(argThat(saved -> saved.size() == 1
@@ -1381,7 +1406,7 @@ class TradingServiceTest {
 
         when(marketCalendarPort.isMarketOpen(any())).thenReturn(true);
         stubStartSnapshots(ACCOUNT_REF, Map.of(StrategyTicker.SOXL, new PriceSnapshot(PRICE, new BigDecimal("19.00"))));
-        when(marketData.confirmedBars(anyCollection(), any(LocalDate.class))).thenReturn(bars(Map.of(StrategyTicker.SOXL, PRICE)));
+        lenient().when(marketData.confirmedBars(anyCollection(), any(LocalDate.class))).thenReturn(bars(Map.of(StrategyTicker.SOXL, PRICE)));
         when(cycleHistoryPort.findLatestOneByStrategyId(privacy.id())).thenReturn(Optional.of(history));
         when(privacyTradePort.findTodayTrade(any())).thenReturn(Optional.empty());
         when(orderPort.findPlannedOrPlacedByCycleAndDate(eq(privacyCycle.id()), any()))
@@ -1389,9 +1414,9 @@ class TradingServiceTest {
         when(orderPort.findPlannedByCycleAndDate(eq(privacyCycle.id()), any())).thenReturn(List.of(existingSell));
         when(brokerOrderPort.place(eq(instructionOf(existingSell)), eq(ACCOUNT_REF)))
                 .thenReturn(brokerResult("ORD-PRIVACY-SELL"));
-        when(tossExecutionPort.getExecutions(any(), any(), any(), eq(ACCOUNT_REF))).thenReturn(List.of());
+        lenient().when(tossExecutionPort.getExecutions(any(), any(), any(), eq(ACCOUNT_REF))).thenReturn(List.of());
 
-        service.executeBatch(List.of(new BatchContext(privacy, privacyCycle, ACCOUNT, USER)), PAST_DST);
+        service.placeClose(List.of(new BatchContext(privacy, privacyCycle, ACCOUNT, USER)), TODAY);
 
         verify(orderPort, never()).saveAll(anyList());
         verify(brokerOrderPort).place(eq(instructionOf(existingSell)), eq(ACCOUNT_REF));
@@ -1415,7 +1440,7 @@ class TradingServiceTest {
 
         when(marketCalendarPort.isMarketOpen(any())).thenReturn(true);
         stubStartSnapshots(ACCOUNT_REF, Map.of(StrategyTicker.SOXL, new PriceSnapshot(PRICE, new BigDecimal("19.00"))));
-        when(marketData.confirmedBars(anyCollection(), any(LocalDate.class))).thenReturn(bars(Map.of(StrategyTicker.SOXL, PRICE)));
+        lenient().when(marketData.confirmedBars(anyCollection(), any(LocalDate.class))).thenReturn(bars(Map.of(StrategyTicker.SOXL, PRICE)));
         when(cycleHistoryPort.findLatestOneByStrategyId(privacy.id())).thenReturn(Optional.of(history));
         when(privacyTradePort.findTodayTrade(any())).thenReturn(Optional.of(missingSellBase));
         when(privacyValidation.inspect(missingSellBase)).thenReturn(missingSellReport());
@@ -1424,9 +1449,9 @@ class TradingServiceTest {
         when(orderPort.findPlannedByCycleAndDate(eq(privacyCycle.id()), any())).thenReturn(List.of(existingSell));
         when(brokerOrderPort.place(eq(instructionOf(existingSell)), eq(ACCOUNT_REF)))
                 .thenReturn(brokerResult("ORD-PRIVACY-SELL"));
-        when(tossExecutionPort.getExecutions(any(), any(), any(), eq(ACCOUNT_REF))).thenReturn(List.of());
+        lenient().when(tossExecutionPort.getExecutions(any(), any(), any(), eq(ACCOUNT_REF))).thenReturn(List.of());
 
-        service.executeBatch(List.of(new BatchContext(privacy, privacyCycle, ACCOUNT, USER)), PAST_DST);
+        placeAndReportSubmitted(List.of(new BatchContext(privacy, privacyCycle, ACCOUNT, USER)), TODAY);
 
         verify(privacyStrategy, never()).buildOrders(any(), any(), any()); // 신규 계획 없음
         verify(orderPort, never()).saveAll(anyList());
@@ -1453,7 +1478,7 @@ class TradingServiceTest {
         when(privacyValidation.inspect(missingSellBase)).thenReturn(missingSellReport());
         when(orderPort.findPlannedOrPlacedByCycleAndDate(eq(privacyCycle.id()), any())).thenReturn(List.of());
 
-        service.executeBatch(List.of(new BatchContext(privacy, privacyCycle, ACCOUNT, USER)), PAST_DST);
+        service.placeClose(List.of(new BatchContext(privacy, privacyCycle, ACCOUNT, USER)), TODAY);
 
         verify(privacyStrategy, never()).buildOrders(any(), any(), any());
         verify(orderPort, never()).saveAll(anyList());
@@ -1508,7 +1533,7 @@ class TradingServiceTest {
 
         when(marketCalendarPort.isMarketOpen(any())).thenReturn(true);
         stubStartSnapshots(ACCOUNT_REF, Map.of(StrategyTicker.SOXL, new PriceSnapshot(PRICE, new BigDecimal("19.00"))));
-        when(marketData.confirmedBars(anyCollection(), any(LocalDate.class))).thenReturn(bars(Map.of(StrategyTicker.SOXL, PRICE)));
+        lenient().when(marketData.confirmedBars(anyCollection(), any(LocalDate.class))).thenReturn(bars(Map.of(StrategyTicker.SOXL, PRICE)));
         when(cycleHistoryPort.findLatestOneByStrategyId(STRATEGY.id())).thenReturn(Optional.of(NORMAL_HISTORY));
         // 오늘 주문 이미 존재 (SELL은 PLACED, BUY는 PLANNED)
         when(orderPort.findPlannedOrPlacedByCycleAndDate(eq(STRATEGY_CYCLE.id()), any()))
@@ -1517,12 +1542,12 @@ class TradingServiceTest {
         when(orderPort.findPlannedByCycleAndDate(eq(STRATEGY_CYCLE.id()), any()))
                 .thenReturn(List.of(existingBuy)); // PLANNED BUY만
         // PLACED SELL 조회 (placeAll에서 prePlacedSells)
-        when(orderPort.findPlacedByCycleAndDate(eq(STRATEGY_CYCLE.id()), any()))
+        lenient().when(orderPort.findPlacedByCycleAndDate(eq(STRATEGY_CYCLE.id()), any()))
                 .thenReturn(List.of(existingSell));
         when(brokerOrderPort.place(any(), eq(ACCOUNT_REF))).thenReturn(brokerResult(placedBuy.externalOrderId()));
-        when(tossExecutionPort.getExecutions(any(), any(), any(), eq(ACCOUNT_REF))).thenReturn(List.of());
+        lenient().when(tossExecutionPort.getExecutions(any(), any(), any(), eq(ACCOUNT_REF))).thenReturn(List.of());
 
-        service.executeBatch(List.of(new BatchContext(STRATEGY, STRATEGY_CYCLE, ACCOUNT, USER)), PAST_DST);
+        service.placeClose(List.of(new BatchContext(STRATEGY, STRATEGY_CYCLE, ACCOUNT, USER)), TODAY);
 
         // 재계산은 했지만 saveAll은 없음
         verify(orderPort, never()).saveAll(any());
@@ -1547,21 +1572,21 @@ class TradingServiceTest {
 
         stubStartSnapshots(ACCOUNT_REF, Map.of(StrategyTicker.SOXL, new PriceSnapshot(PRICE, PRICE)));
         when(tossPricePort.currentPrices(eq(ACCOUNT_REF), anyCollection())).thenReturn(Map.of(StrategyTicker.SOXL, PRICE));
-        when(marketData.confirmedBars(anyCollection(), any(LocalDate.class))).thenReturn(bars(Map.of(StrategyTicker.SOXL, PRICE)));
+        lenient().when(marketData.confirmedBars(anyCollection(), any(LocalDate.class))).thenReturn(bars(Map.of(StrategyTicker.SOXL, PRICE)));
         when(marketCalendarPort.isMarketOpen(any())).thenReturn(true);
         when(cycleHistoryPort.findLatestOneByStrategyId(STRATEGY.id())).thenReturn(Optional.of(NORMAL_HISTORY));
         when(cycleHistoryPort.findLatestOneByStrategyId(strategy2.id())).thenReturn(Optional.of(history2));
         when(orderPort.findPlannedOrPlacedByCycleAndDate(eq(STRATEGY_CYCLE.id()), any())).thenReturn(List.of(existingFirst));
         when(orderPort.findPlannedOrPlacedByCycleAndDate(eq(cycle2.id()), any())).thenReturn(List.of(existingSecond));
         when(orderPort.findPlannedByCycleAndDate(any(), any())).thenReturn(List.of());
-        when(orderPort.findPlacedByCycleAndDate(eq(STRATEGY_CYCLE.id()), any())).thenReturn(List.of(existingFirst));
-        when(orderPort.findPlacedByCycleAndDate(eq(cycle2.id()), any())).thenReturn(List.of(existingSecond));
-        when(tossExecutionPort.getExecutions(any(), any(), any(), eq(ACCOUNT_REF))).thenReturn(List.of());
+        lenient().when(orderPort.findPlacedByCycleAndDate(eq(STRATEGY_CYCLE.id()), any())).thenReturn(List.of(existingFirst));
+        lenient().when(orderPort.findPlacedByCycleAndDate(eq(cycle2.id()), any())).thenReturn(List.of(existingSecond));
+        lenient().when(tossExecutionPort.getExecutions(any(), any(), any(), eq(ACCOUNT_REF))).thenReturn(List.of());
 
-        service.executeBatch(List.of(
+        placeAndReport(List.of(
                 new BatchContext(STRATEGY, STRATEGY_CYCLE, ACCOUNT, USER),
                 new BatchContext(strategy2, cycle2, ACCOUNT, USER)
-        ), PAST_DST);
+        ), TODAY);
 
         verify(marketData).closesBefore(anyCollection(), any(LocalDate.class)); // 전일종가(Phase A) 1회
         verify(tossPricePort, times(2)).currentPrices(eq(ACCOUNT_REF), anyCollection()); // 시작가(Phase A) + 접수 직전 재조회(Placement) 각 1회 — ticker당 1회, 사이클별 아님
@@ -1592,7 +1617,7 @@ class TradingServiceTest {
         when(tossPricePort.currentPrices(eq(ACCOUNT_REF), anyCollection()))
                 .thenReturn(Map.of(StrategyTicker.SOXL, startPrice))
                 .thenReturn(Map.of(StrategyTicker.SOXL, placementPrice));
-        when(marketData.confirmedBars(anyCollection(), any(LocalDate.class)))
+        lenient().when(marketData.confirmedBars(anyCollection(), any(LocalDate.class)))
                 .thenReturn(bars(Map.of(StrategyTicker.SOXL, PRICE)));
         when(marketCalendarPort.isMarketOpen(any())).thenReturn(true);
         when(cycleHistoryPort.findLatestOneByStrategyId(STRATEGY.id())).thenReturn(Optional.of(NORMAL_HISTORY));
@@ -1603,9 +1628,9 @@ class TradingServiceTest {
         when(orderPort.findPlannedByCycleAndDate(eq(STRATEGY_CYCLE.id()), any(LocalDate.class)))
                 .thenReturn(List.of(planned));
         when(brokerOrderPort.place(any(), eq(ACCOUNT_REF))).thenReturn(brokerResult(placedOrder.externalOrderId()));
-        when(tossExecutionPort.getExecutions(any(), any(), any(), eq(ACCOUNT_REF))).thenReturn(List.of());
+        lenient().when(tossExecutionPort.getExecutions(any(), any(), any(), eq(ACCOUNT_REF))).thenReturn(List.of());
 
-        service.executeBatch(List.of(new BatchContext(STRATEGY, STRATEGY_CYCLE, ACCOUNT, USER)), PAST_DST);
+        service.placeClose(List.of(new BatchContext(STRATEGY, STRATEGY_CYCLE, ACCOUNT, USER)), TODAY);
 
         // 시작 스냅샷 1회 + ticker당 접수 직전 재조회 1회
         verify(tossPricePort, times(2)).currentPrices(eq(ACCOUNT_REF), anyCollection());
@@ -1624,7 +1649,7 @@ class TradingServiceTest {
         Order existingSecond = placedOrder(ACCOUNT, cycle2);
 
         stubStartSnapshots(ACCOUNT_REF, Map.of(StrategyTicker.SOXL, new PriceSnapshot(PRICE, PRICE), StrategyTicker.TQQQ, new PriceSnapshot(PRICE, PRICE)));
-        when(marketData.confirmedBars(anyCollection(), any(LocalDate.class))).thenReturn(bars(Map.of(StrategyTicker.SOXL, PRICE, StrategyTicker.TQQQ, PRICE)));
+        lenient().when(marketData.confirmedBars(anyCollection(), any(LocalDate.class))).thenReturn(bars(Map.of(StrategyTicker.SOXL, PRICE, StrategyTicker.TQQQ, PRICE)));
         // STRATEGY: 잔고 조회에서 예외
         when(marketCalendarPort.isMarketOpen(any())).thenReturn(true);
         RuntimeException ex = new RuntimeException("잔고 조회 오류");
@@ -1632,41 +1657,18 @@ class TradingServiceTest {
         when(cycleHistoryPort.findLatestOneByStrategyId(strategy2.id())).thenReturn(Optional.of(history2));
         when(orderPort.findPlannedOrPlacedByCycleAndDate(eq(cycle2.id()), any())).thenReturn(List.of(existingSecond));
         when(orderPort.findPlannedByCycleAndDate(any(), any())).thenReturn(List.of());
-        when(orderPort.findPlacedByCycleAndDate(eq(cycle2.id()), any())).thenReturn(List.of(existingSecond));
-        when(tossExecutionPort.getExecutions(any(), any(), any(), eq(ACCOUNT_REF))).thenReturn(List.of());
+        lenient().when(orderPort.findPlacedByCycleAndDate(eq(cycle2.id()), any())).thenReturn(List.of(existingSecond));
+        lenient().when(tossExecutionPort.getExecutions(any(), any(), any(), eq(ACCOUNT_REF))).thenReturn(List.of());
 
-        service.executeBatch(List.of(
+        placeAndReport(List.of(
                 new BatchContext(STRATEGY, STRATEGY_CYCLE, ACCOUNT, USER),
                 new BatchContext(strategy2, cycle2, ACCOUNT, USER)
-        ), PAST_DST);
+        ), TODAY);
 
         verify(eventPublisher).publishEvent(argThat((Object ev) -> ev instanceof TradingErrorEvent tee
                 && tee.userId() == null && tee.message().equals(ex.getMessage())));
         // strategy2는 정상 실행 → cycleHistoryPort.save 호출 확인
         verify(cycleHistoryPort, atLeastOnce()).save(any());
-    }
-
-    @Test
-    void executeBatch_interruptedAtOrderWait_notifiesPlannedUserAndRethrows() {
-        // orderAt을 살짝 미래로 설정 → waitUntilOrderTime(now)이 양수 → Thread.sleep 실제 호출
-        DstInfo interruptingDst = new DstInfo(true,
-                Instant.now(FIXED).plusMillis(300),
-                Instant.now(FIXED).minusSeconds(1800),
-                Instant.now(FIXED).minusSeconds(7200));
-
-        when(marketCalendarPort.isMarketOpen(any())).thenReturn(true);
-        stubStartSnapshots(ACCOUNT_REF, Map.of(StrategyTicker.SOXL, new PriceSnapshot(PRICE, PRICE)));
-        when(cycleHistoryPort.findLatestOneByStrategyId(STRATEGY.id())).thenReturn(Optional.of(NORMAL_HISTORY));
-        when(orderPort.findPlannedOrPlacedByCycleAndDate(eq(STRATEGY_CYCLE.id()), any(LocalDate.class)))
-                .thenReturn(List.of(placedOrder(ACCOUNT, STRATEGY_CYCLE)));
-
-        // waitFor 진입 시 Thread.sleep이 즉시 InterruptedException을 던지도록 인터럽트 플래그 선-설정
-        Thread.currentThread().interrupt();
-
-        List<BatchContext> contexts = List.of(new BatchContext(STRATEGY, STRATEGY_CYCLE, ACCOUNT, USER));
-        assertThrows(InterruptedException.class, () -> service.executeBatch(contexts, interruptingDst));
-
-        verify(eventPublisher).publishEvent(new BatchInterruptedEvent(USER.userId(), ACCOUNT.id(), ACCOUNT.nickname()));
     }
 
     @Test
@@ -1676,7 +1678,7 @@ class TradingServiceTest {
         when(marketCalendarPort.isMarketOpen(any())).thenReturn(true);
         when(cycleHistoryPort.findLatestOneByStrategyId(STRATEGY.id())).thenReturn(Optional.of(FRESH_HISTORY));
 
-        service.executeBatch(List.of(new BatchContext(STRATEGY, STRATEGY_CYCLE, ACCOUNT, USER)), PAST_DST);
+        service.placeClose(List.of(new BatchContext(STRATEGY, STRATEGY_CYCLE, ACCOUNT, USER)), TODAY);
 
         verify(marketData, never()).latestPrices(any()); // 다른 출처로 대체하지 않는다
         // 시세 조회 실패 알림 1건 + 사이클 실패 알림 1건
@@ -1696,18 +1698,18 @@ class TradingServiceTest {
                 UUID.randomUUID(), maintainStrategy.id(), UUID.randomUUID(), initDeposit, null, LocalDate.now(FIXED).minusDays(1), null, null);
 
         stubStartSnapshots(ACCOUNT_REF, Map.of(StrategyTicker.SOXL, new PriceSnapshot(PRICE, PRICE)));
-        when(marketData.confirmedBars(anyCollection(), any(LocalDate.class))).thenReturn(bars(Map.of(StrategyTicker.SOXL, PRICE)));
+        lenient().when(marketData.confirmedBars(anyCollection(), any(LocalDate.class))).thenReturn(bars(Map.of(StrategyTicker.SOXL, PRICE)));
         when(marketCalendarPort.isMarketOpen(any())).thenReturn(true);
         when(cycleHistoryPort.findLatestOneByStrategyId(maintainStrategy.id())).thenReturn(Optional.of(FRESH_HISTORY));
         // 사이클 종료 판정: 이전 포지션 holdings > 0 → 진짜 청산으로 판단 (limit 무관, CycleOrderComputer=2, Reporter=1)
-        when(cycleHistoryPort.findLatestByCycleId(eq(maintainCycle.id()), anyInt())).thenReturn(List.of(NORMAL_HISTORY));
+        lenient().when(cycleHistoryPort.findLatestByCycleId(eq(maintainCycle.id()), anyInt())).thenReturn(List.of(NORMAL_HISTORY));
         when(orderPort.findPlannedOrPlacedByCycleAndDate(eq(maintainCycle.id()), any())).thenReturn(List.of(placedOrder(ACCOUNT, maintainCycle)));
         when(orderPort.findPlannedByCycleAndDate(eq(maintainCycle.id()), any())).thenReturn(List.of());
-        when(orderPort.findPlacedByCycleAndDate(eq(maintainCycle.id()), any())).thenReturn(List.of(placedOrder(ACCOUNT, maintainCycle)));
-        when(tossExecutionPort.getExecutions(any(), any(), any(), eq(ACCOUNT_REF))).thenReturn(List.of());
+        lenient().when(orderPort.findPlacedByCycleAndDate(eq(maintainCycle.id()), any())).thenReturn(List.of(placedOrder(ACCOUNT, maintainCycle)));
+        lenient().when(tossExecutionPort.getExecutions(any(), any(), any(), eq(ACCOUNT_REF))).thenReturn(List.of());
         // MAINTAIN은 Toss 실잔고 확인 필수 — initDeposit 이상이면 재등록
 
-        service.executeBatch(List.of(new BatchContext(maintainStrategy, maintainCycle, ACCOUNT, USER)), PAST_DST);
+        placeAndReport(List.of(new BatchContext(maintainStrategy, maintainCycle, ACCOUNT, USER)), TODAY);
 
         // 재등록: StrategyCycle + CyclePosition 원자 저장이 startAmount=initDeposit으로 호출됨
         verify(cycleSnapshotCreator).createCycleAndSnapshot(
@@ -1728,17 +1730,17 @@ class TradingServiceTest {
         BigDecimal expectedSeed = FRESH_HISTORY.deposit(); // 1000.00
 
         stubStartSnapshots(ACCOUNT_REF, Map.of(StrategyTicker.SOXL, new PriceSnapshot(PRICE, PRICE)));
-        when(marketData.confirmedBars(anyCollection(), any(LocalDate.class))).thenReturn(bars(Map.of(StrategyTicker.SOXL, PRICE)));
+        lenient().when(marketData.confirmedBars(anyCollection(), any(LocalDate.class))).thenReturn(bars(Map.of(StrategyTicker.SOXL, PRICE)));
         when(marketCalendarPort.isMarketOpen(any())).thenReturn(true);
         when(cycleHistoryPort.findLatestOneByStrategyId(maxStrategy.id())).thenReturn(Optional.of(FRESH_HISTORY));
         // 사이클 종료 판정: 이전 포지션 holdings > 0 → 진짜 청산으로 판단 (limit 무관, CycleOrderComputer=2, Reporter=1)
-        when(cycleHistoryPort.findLatestByCycleId(eq(maxCycle.id()), anyInt())).thenReturn(List.of(NORMAL_HISTORY));
+        lenient().when(cycleHistoryPort.findLatestByCycleId(eq(maxCycle.id()), anyInt())).thenReturn(List.of(NORMAL_HISTORY));
         when(orderPort.findPlannedOrPlacedByCycleAndDate(eq(maxCycle.id()), any())).thenReturn(List.of(placedOrder(ACCOUNT, maxCycle)));
         when(orderPort.findPlannedByCycleAndDate(eq(maxCycle.id()), any())).thenReturn(List.of());
-        when(orderPort.findPlacedByCycleAndDate(eq(maxCycle.id()), any())).thenReturn(List.of(placedOrder(ACCOUNT, maxCycle)));
-        when(tossExecutionPort.getExecutions(any(), any(), any(), eq(ACCOUNT_REF))).thenReturn(List.of());
+        lenient().when(orderPort.findPlacedByCycleAndDate(eq(maxCycle.id()), any())).thenReturn(List.of(placedOrder(ACCOUNT, maxCycle)));
+        lenient().when(tossExecutionPort.getExecutions(any(), any(), any(), eq(ACCOUNT_REF))).thenReturn(List.of());
 
-        service.executeBatch(List.of(new BatchContext(maxStrategy, maxCycle, ACCOUNT, USER)), PAST_DST);
+        placeAndReport(List.of(new BatchContext(maxStrategy, maxCycle, ACCOUNT, USER)), TODAY);
 
         // 재등록: 내부 원장(maxSeed=expectedSeed)으로 원자 저장
         verify(cycleSnapshotCreator).createCycleAndSnapshot(
@@ -1756,17 +1758,17 @@ class TradingServiceTest {
                 UUID.randomUUID(), maxStrategy.id(), UUID.randomUUID(), new BigDecimal("500.00"), null, LocalDate.now(FIXED).minusDays(1), null, null);
 
         stubStartSnapshots(ACCOUNT_REF, Map.of(StrategyTicker.SOXL, new PriceSnapshot(PRICE, PRICE)));
-        when(marketData.confirmedBars(anyCollection(), any(LocalDate.class))).thenReturn(bars(Map.of(StrategyTicker.SOXL, PRICE)));
+        lenient().when(marketData.confirmedBars(anyCollection(), any(LocalDate.class))).thenReturn(bars(Map.of(StrategyTicker.SOXL, PRICE)));
         when(marketCalendarPort.isMarketOpen(any())).thenReturn(true);
         when(cycleHistoryPort.findLatestOneByStrategyId(maxStrategy.id())).thenReturn(Optional.of(FRESH_HISTORY));
         // 사이클 종료 판정: 이전 포지션 holdings > 0 → 진짜 청산으로 판단 (limit 무관, CycleOrderComputer=2, Reporter=1)
-        when(cycleHistoryPort.findLatestByCycleId(eq(maxCycle.id()), anyInt())).thenReturn(List.of(NORMAL_HISTORY));
+        lenient().when(cycleHistoryPort.findLatestByCycleId(eq(maxCycle.id()), anyInt())).thenReturn(List.of(NORMAL_HISTORY));
         when(orderPort.findPlannedOrPlacedByCycleAndDate(eq(maxCycle.id()), any())).thenReturn(List.of(placedOrder(ACCOUNT, maxCycle)));
         when(orderPort.findPlannedByCycleAndDate(eq(maxCycle.id()), any())).thenReturn(List.of());
-        when(orderPort.findPlacedByCycleAndDate(eq(maxCycle.id()), any())).thenReturn(List.of(placedOrder(ACCOUNT, maxCycle)));
-        when(tossExecutionPort.getExecutions(any(), any(), any(), eq(ACCOUNT_REF))).thenReturn(List.of());
+        lenient().when(orderPort.findPlacedByCycleAndDate(eq(maxCycle.id()), any())).thenReturn(List.of(placedOrder(ACCOUNT, maxCycle)));
+        lenient().when(tossExecutionPort.getExecutions(any(), any(), any(), eq(ACCOUNT_REF))).thenReturn(List.of());
 
-        service.executeBatch(List.of(new BatchContext(maxStrategy, maxCycle, ACCOUNT, USER)), PAST_DST);
+        placeAndReport(List.of(new BatchContext(maxStrategy, maxCycle, ACCOUNT, USER)), TODAY);
 
         verify(cycleSnapshotCreator).createCycleAndSnapshot(
                 eq(maxStrategy.id()), any(UUID.class), eq(new BigDecimal("500.00")), eq(PRICE));
@@ -1778,17 +1780,17 @@ class TradingServiceTest {
     void executeBatch_firstDayBuyFails_doesNotEndCycle() throws InterruptedException {
         // 0회차(holdings=0) 매수 실패 — 이전 포지션이 initialSnapshot(holdings=0)이므로 사이클 종료가 아님
         stubStartSnapshots(ACCOUNT_REF, Map.of(StrategyTicker.SOXL, new PriceSnapshot(PRICE, PRICE)));
-        when(marketData.confirmedBars(anyCollection(), any(LocalDate.class))).thenReturn(bars(Map.of(StrategyTicker.SOXL, PRICE)));
+        lenient().when(marketData.confirmedBars(anyCollection(), any(LocalDate.class))).thenReturn(bars(Map.of(StrategyTicker.SOXL, PRICE)));
         when(marketCalendarPort.isMarketOpen(any())).thenReturn(true);
         when(cycleHistoryPort.findLatestOneByStrategyId(STRATEGY.id())).thenReturn(Optional.of(FRESH_HISTORY)); // holdings=0
         // 이전 포지션도 holdings=0 (initialSnapshot) — 진짜 청산 아님
-        when(cycleHistoryPort.findLatestByCycleId(eq(STRATEGY_CYCLE.id()), anyInt())).thenReturn(List.of(FRESH_HISTORY));
+        lenient().when(cycleHistoryPort.findLatestByCycleId(eq(STRATEGY_CYCLE.id()), anyInt())).thenReturn(List.of(FRESH_HISTORY));
         when(orderPort.findPlannedOrPlacedByCycleAndDate(eq(STRATEGY_CYCLE.id()), any())).thenReturn(List.of(placedOrder(ACCOUNT, STRATEGY_CYCLE)));
         when(orderPort.findPlannedByCycleAndDate(eq(STRATEGY_CYCLE.id()), any())).thenReturn(List.of());
-        when(orderPort.findPlacedByCycleAndDate(eq(STRATEGY_CYCLE.id()), any())).thenReturn(List.of(placedOrder(ACCOUNT, STRATEGY_CYCLE)));
-        when(tossExecutionPort.getExecutions(any(), any(), any(), eq(ACCOUNT_REF))).thenReturn(List.of()); // 체결 없음
+        lenient().when(orderPort.findPlacedByCycleAndDate(eq(STRATEGY_CYCLE.id()), any())).thenReturn(List.of(placedOrder(ACCOUNT, STRATEGY_CYCLE)));
+        lenient().when(tossExecutionPort.getExecutions(any(), any(), any(), eq(ACCOUNT_REF))).thenReturn(List.of()); // 체결 없음
 
-        service.executeBatch(List.of(new BatchContext(STRATEGY, STRATEGY_CYCLE, ACCOUNT, USER)), PAST_DST);
+        placeAndReport(List.of(new BatchContext(STRATEGY, STRATEGY_CYCLE, ACCOUNT, USER)), TODAY);
 
         // 0회차 매수 실패 → 사이클 종료 처리 금지
         verify(strategyCyclePort, never()).markEnded(any(), any(), any());
@@ -1842,11 +1844,11 @@ class TradingServiceTest {
         when(vrStrategy.buildOrders(any(VrPosition.class), eq(StrategyTicker.SOXL), any(), any()))
                 .thenReturn(List.of(vrBuyTemplate.toPlanned(), vrSellTemplate.toPlanned()));
         // 당일 AT_CLOSE 생성 주문 0건(AT_OPEN만 존재)이어도 마감 리포트까지 도달해야 함 — 아래 rollIfDue 검증 대상
-        when(tossExecutionPort.getExecutions(any(), any(), eq(StrategyTicker.SOXL), eq(ACCOUNT_REF))).thenReturn(List.of());
-        when(marketData.confirmedBars(anyCollection(), any(LocalDate.class)))
+        lenient().when(tossExecutionPort.getExecutions(any(), any(), eq(StrategyTicker.SOXL), eq(ACCOUNT_REF))).thenReturn(List.of());
+        lenient().when(marketData.confirmedBars(anyCollection(), any(LocalDate.class)))
                 .thenReturn(bars(Map.of(StrategyTicker.SOXL, PRICE)));
 
-        service.executeBatch(List.of(new BatchContext(vrStrat, vrCycle, ACCOUNT, USER)), PAST_DST);
+        placeAndReport(List.of(new BatchContext(vrStrat, vrCycle, ACCOUNT, USER)), TODAY);
 
         // VR 전용 포트 호출 검증 — CycleOrderComputer가 VrInputs를 올바르게 조립했음을 확인
         verify(strategyCycleVrPort).findByCycleId(vrCycle.id());
@@ -1908,7 +1910,7 @@ class TradingServiceTest {
 
         when(marketCalendarPort.isMarketOpen(any())).thenReturn(true);
 
-        service.executeBatch(List.of(new BatchContext(STRATEGY, scheduledCycle, ACCOUNT, USER)), PAST_DST);
+        service.placeClose(List.of(new BatchContext(STRATEGY, scheduledCycle, ACCOUNT, USER)), TODAY);
 
         // 시작예정일 미도래 — 잔고 조회조차 진입하지 않는다 (필터에서 조기 제외)
         verify(cycleHistoryPort, never()).findLatestOneByStrategyId(any());
@@ -1925,7 +1927,7 @@ class TradingServiceTest {
 
         when(marketCalendarPort.isMarketOpen(any())).thenReturn(true);
 
-        service.executeBatch(List.of(new BatchContext(STRATEGY, futureCycle, ACCOUNT, USER)), PAST_DST);
+        service.placeClose(List.of(new BatchContext(STRATEGY, futureCycle, ACCOUNT, USER)), TODAY);
 
         verify(cycleHistoryPort, never()).findLatestOneByStrategyId(any());
         verify(orderPort, never()).saveAll(any());
@@ -1942,14 +1944,14 @@ class TradingServiceTest {
 
         when(marketCalendarPort.isMarketOpen(any())).thenReturn(true);
         stubStartSnapshots(ACCOUNT_REF, Map.of(StrategyTicker.SOXL, new PriceSnapshot(PRICE, PRICE)));
-        when(marketData.confirmedBars(anyCollection(), any(LocalDate.class))).thenReturn(bars(Map.of(StrategyTicker.SOXL, PRICE)));
+        lenient().when(marketData.confirmedBars(anyCollection(), any(LocalDate.class))).thenReturn(bars(Map.of(StrategyTicker.SOXL, PRICE)));
         when(cycleHistoryPort.findLatestOneByStrategyId(STRATEGY.id())).thenReturn(Optional.of(NORMAL_HISTORY));
         when(infiniteStrategy.buildOrders(any(InfinitePosition.class), any(LocalDate.class)))
                 .thenReturn(List.of(template.toPlanned()));
         when(orderPort.findPlannedOrPlacedByCycleAndDate(eq(startedCycle.id()), any())).thenReturn(List.of());
-        when(tossExecutionPort.getExecutions(any(), any(), any(), eq(ACCOUNT_REF))).thenReturn(List.of());
+        lenient().when(tossExecutionPort.getExecutions(any(), any(), any(), eq(ACCOUNT_REF))).thenReturn(List.of());
 
-        service.executeBatch(List.of(new BatchContext(STRATEGY, startedCycle, ACCOUNT, USER)), PAST_DST);
+        service.placeClose(List.of(new BatchContext(STRATEGY, startedCycle, ACCOUNT, USER)), TODAY);
 
         // 필터를 통과해 잔고 조회·계획 저장까지 진행된다
         verify(cycleHistoryPort).findLatestOneByStrategyId(STRATEGY.id());
@@ -2006,16 +2008,16 @@ class TradingServiceTest {
         when(cycleHistoryPort.findLatestOneByStrategyId(STRATEGY.id())).thenReturn(Optional.of(NORMAL_HISTORY));
         when(orderPort.findPlannedOrPlacedByCycleAndDate(eq(STRATEGY_CYCLE.id()), any())).thenReturn(List.of(alreadyPlanned));
         when(orderPort.findPlannedByCycleAndDate(eq(STRATEGY_CYCLE.id()), any())).thenReturn(List.of(alreadyPlanned));
-        when(orderPort.findPlacedByCycleAndDate(eq(STRATEGY_CYCLE.id()), any())).thenReturn(List.of());
+        lenient().when(orderPort.findPlacedByCycleAndDate(eq(STRATEGY_CYCLE.id()), any())).thenReturn(List.of());
         when(brokerOrderPort.place(any(), eq(ACCOUNT_REF))).thenReturn(brokerResult("ORD-001"));
-        when(tossExecutionPort.getExecutions(any(), any(), any(), eq(ACCOUNT_REF))).thenReturn(List.of());
+        lenient().when(tossExecutionPort.getExecutions(any(), any(), any(), eq(ACCOUNT_REF))).thenReturn(List.of());
     }
 
     @Test
     void executeBatch_normalFlow_recordsPhasesInOrder() throws InterruptedException {
         stubExistingPlannedFlow();
 
-        service.executeBatch(List.of(new BatchContext(STRATEGY, STRATEGY_CYCLE, ACCOUNT, USER)), PAST_DST);
+        placeAndReportSubmitted(List.of(new BatchContext(STRATEGY, STRATEGY_CYCLE, ACCOUNT, USER)), TODAY);
 
         LocalDate today = LocalDate.now(FIXED);
         InOrder inOrder = inOrder(batchRunPort, brokerOrderPort, tossExecutionPort);
@@ -2032,7 +2034,7 @@ class TradingServiceTest {
     void executeBatch_holiday_recordsDone() throws InterruptedException {
         when(marketCalendarPort.isMarketOpen(any())).thenReturn(false);
 
-        service.executeBatch(List.of(new BatchContext(STRATEGY, STRATEGY_CYCLE, ACCOUNT, USER)), PAST_DST);
+        service.placeClose(List.of(new BatchContext(STRATEGY, STRATEGY_CYCLE, ACCOUNT, USER)), TODAY);
 
         // 시작 기록이 이전 관리자 수동 실행(runNow)의 DONE을 덮어써야 중단 시 재개 판정이 가려지지 않는다
         InOrder inOrder = inOrder(batchRunPort);
@@ -2051,32 +2053,6 @@ class TradingServiceTest {
         InOrder inOrder = inOrder(batchRunPort);
         inOrder.verify(batchRunPort).recordPhase(TradingBatchJob.OPEN, tradeDate, TradingBatchPhase.STARTED);
         inOrder.verify(batchRunPort).recordPhase(TradingBatchJob.OPEN, tradeDate, TradingBatchPhase.DONE);
-    }
-
-    @Test
-    void executeBatch_stoppingDuringOrderWait_suppressesUserNotice() {
-        stubStartSnapshots(ACCOUNT_REF, Map.of(StrategyTicker.SOXL, new PriceSnapshot(PRICE, PRICE)));
-        when(marketCalendarPort.isMarketOpen(any())).thenReturn(true);
-        when(cycleHistoryPort.findLatestOneByStrategyId(STRATEGY.id())).thenReturn(Optional.of(NORMAL_HISTORY));
-        Order alreadyPlanned = new Order(UUID.randomUUID(), ACCOUNT.id(), STRATEGY_CYCLE.id(), LocalDate.now(FIXED), StrategyTicker.SOXL,
-                OrderType.LOC, OrderTiming.AT_CLOSE, OrderDirection.BUY, BigDecimal.valueOf(1), PRICE, OrderStatus.PLANNED, null, null, null);
-        // 계획 도중(비임계 구간) 종료 요청 수신 — 이후 주문 시각 대기 진입 즉시 중단
-        when(orderPort.findPlannedOrPlacedByCycleAndDate(eq(STRATEGY_CYCLE.id()), any())).thenAnswer(invocation -> {
-            runState.requestStop(Duration.ZERO);
-            return List.of(alreadyPlanned);
-        });
-        DstInfo futureOrder = new DstInfo(true, Instant.now(FIXED).plusSeconds(3600),
-                Instant.now(FIXED).plusSeconds(7200), Instant.now(FIXED));
-
-        assertThrows(InterruptedException.class, () -> service.executeBatch(
-                List.of(new BatchContext(STRATEGY, STRATEGY_CYCLE, ACCOUNT, USER)), futureOrder));
-
-        verify(eventPublisher, never()).publishEvent(any(BatchInterruptedEvent.class));
-        verify(eventPublisher).publishEvent(argThat((Object e) -> e instanceof TradingErrorEvent t
-                && t.message().startsWith("[재기동]")));
-        verify(batchRunPort).recordPhase(TradingBatchJob.CLOSE, LocalDate.now(FIXED), TradingBatchPhase.PLANNED);
-        verify(batchRunPort, never()).recordPhase(any(), any(), eq(TradingBatchPhase.PLACING));
-        verify(brokerOrderPort, never()).place(any(), any());
     }
 
     @Test
@@ -2103,12 +2079,12 @@ class TradingServiceTest {
         when(orderPort.findByStrategyId(pendingStrategy.id(), today, today)).thenReturn(List.of(pendingOrder));
         when(orderPort.findByStrategyId(idleStrategy.id(), today, today)).thenReturn(List.of());
         stubStartSnapshots(ACCOUNT_REF, Map.of(StrategyTicker.SOXL, new PriceSnapshot(PRICE, PRICE)));
-        when(marketData.confirmedBars(anyCollection(), any(LocalDate.class))).thenReturn(bars(Map.of(StrategyTicker.SOXL, PRICE)));
+        lenient().when(marketData.confirmedBars(anyCollection(), any(LocalDate.class))).thenReturn(bars(Map.of(StrategyTicker.SOXL, PRICE)));
         when(cycleHistoryPort.findLatestOneByStrategyId(pendingStrategy.id())).thenReturn(Optional.of(new CyclePosition(
                 null, pendingCycle.id(), new BigDecimal("1000.00"), new BigDecimal("22.00"), new BigDecimal("20.00"), BigDecimal.valueOf(10), null)));
-        when(tossExecutionPort.getExecutions(any(), any(), any(), eq(ACCOUNT_REF))).thenReturn(List.of());
+        lenient().when(tossExecutionPort.getExecutions(any(), any(), any(), eq(ACCOUNT_REF))).thenReturn(List.of());
 
-        service.resumeCloseReport(List.of(reported, pending, idle), PAST_DST);
+        service.reportClose(List.of(reported, pending, idle), TODAY, false, true);
 
         verify(orderPort).markCancelled(pendingOrder.id()); // 당일 접수 주문이 리포트 입력으로 재구성됨
 
@@ -2128,55 +2104,28 @@ class TradingServiceTest {
             new BigDecimal("1000.00"), null, LocalDate.now(FIXED).minusDays(1), null, null);
     private static final String DEFER_ALERT = "[마감 리포트 보류] [TQQQ] 확정 종가 없음 — 매시 정각 5분에 리포트를 다시 시도합니다";
 
-    // SOXL(STRATEGY)·TQQQ 활성 전략 모두 기존 PLANNED 주문이 있는 정상 마감 흐름 — 종가 stub은 테스트가 정한다
-    private List<BatchContext> stubSoxlAndTqqqPlannedFlow() {
-        stubExistingPlannedFlow();
-        Order tqqqPlanned = new Order(UUID.randomUUID(), ACCOUNT.id(), TQQQ_CYCLE.id(), LocalDate.now(FIXED), StrategyTicker.TQQQ,
-                OrderType.LOC, OrderTiming.AT_CLOSE, OrderDirection.BUY, BigDecimal.valueOf(1), PRICE, OrderStatus.PLANNED, null, null, null);
-        stubStartSnapshots(ACCOUNT_REF, Map.of(StrategyTicker.SOXL, new PriceSnapshot(PRICE, PRICE),
-                StrategyTicker.TQQQ, new PriceSnapshot(PRICE, PRICE)));
-        when(cycleHistoryPort.findLatestOneByStrategyId(TQQQ_STRATEGY.id())).thenReturn(Optional.of(new CyclePosition(
-                null, TQQQ_CYCLE.id(), new BigDecimal("1000.00"), PRICE, PRICE, BigDecimal.valueOf(10), null)));
-        when(orderPort.findPlannedOrPlacedByCycleAndDate(eq(TQQQ_CYCLE.id()), any())).thenReturn(List.of(tqqqPlanned));
-        when(orderPort.findPlannedByCycleAndDate(eq(TQQQ_CYCLE.id()), any())).thenReturn(List.of(tqqqPlanned));
-        when(orderPort.findPlacedByCycleAndDate(eq(TQQQ_CYCLE.id()), any())).thenReturn(List.of());
-        return List.of(new BatchContext(STRATEGY, STRATEGY_CYCLE, ACCOUNT, USER),
-                new BatchContext(TQQQ_STRATEGY, TQQQ_CYCLE, ACCOUNT, USER));
-    }
-
+    // 첫(예약) 리포트에서 확정 종가가 빠지면 그 종목만 보류하고 반환한다 — 알림·DONE 없이 스케줄러가 재조회를 예약한다
     @Test
-    void 확정_종가가_없는_종목의_전략은_리포트하지_않고_DONE을_남기지_않는다() throws InterruptedException {
+    void 확정_종가가_없는_종목의_전략은_리포트하지_않고_알림도_DONE도_남기지_않는다() throws InterruptedException {
         LocalDate today = LocalDate.now(FIXED);
-        List<BatchContext> contexts = stubSoxlAndTqqqPlannedFlow();
-        // 1차·재조회 모두 TQQQ 확정 봉 없음
+        List<BatchContext> contexts = stubResumeWithTqqqPending();
+        // SOXL(STRATEGY)도 리포트 대상으로 만든다 — 종가는 SOXL만 있고 TQQQ 확정 봉 없음
+        when(batchRunPort.isReported(today, STRATEGY.id())).thenReturn(false);
+        when(orderPort.findByStrategyId(STRATEGY.id(), today, today)).thenReturn(List.of(new Order(UUID.randomUUID(), ACCOUNT.id(),
+                STRATEGY_CYCLE.id(), today, StrategyTicker.SOXL, OrderType.LOC, OrderTiming.AT_CLOSE, OrderDirection.BUY, "BUY_LOC",
+                BigDecimal.valueOf(1), PRICE, OrderStatus.PLACED, "ORD-S", null, null)));
+        when(cycleHistoryPort.findLatestOneByStrategyId(STRATEGY.id())).thenReturn(Optional.of(NORMAL_HISTORY));
         when(marketData.confirmedBars(anyCollection(), any(LocalDate.class))).thenReturn(bars(Map.of(StrategyTicker.SOXL, PRICE)));
 
-        service.executeBatch(contexts, PAST_DST);
+        Set<StrategyTicker> deferred = service.reportClose(contexts, TODAY, false, false);
 
+        assertThat(deferred).containsExactly(StrategyTicker.TQQQ);
         verify(batchRunPort).markReported(today, STRATEGY.id());
         verify(batchRunPort, never()).markReported(today, TQQQ_STRATEGY.id());
         verify(cycleHistoryPort, never()).save(argThat(p -> p.strategyCycleId().equals(TQQQ_CYCLE.id())));
         verify(batchRunPort, never()).recordPhase(any(), any(), eq(TradingBatchPhase.DONE));
-        // 재조회는 빠진 종목만
-        verify(marketData, times(2)).confirmedBars(anyCollection(), any(LocalDate.class));
-        verify(marketData).confirmedBars(eq(List.of(StrategyTicker.TQQQ)), any(LocalDate.class));
-        verify(eventPublisher, times(1)).publishEvent(argThat((Object e) -> e instanceof TradingErrorEvent t
-                && t.message().startsWith("[마감 리포트 보류]")));
-        verify(eventPublisher).publishEvent(new TradingErrorEvent(null, DEFER_ALERT));
-    }
-
-    @Test
-    void 재조회에서_종가가_오면_리포트하고_DONE을_남긴다() throws InterruptedException {
-        LocalDate today = LocalDate.now(FIXED);
-        List<BatchContext> contexts = stubSoxlAndTqqqPlannedFlow();
-        when(marketData.confirmedBars(anyCollection(), any(LocalDate.class)))
-                .thenReturn(bars(Map.of(StrategyTicker.SOXL, PRICE)), bars(Map.of(StrategyTicker.TQQQ, PRICE)));
-
-        service.executeBatch(contexts, PAST_DST);
-
-        verify(batchRunPort).markReported(today, STRATEGY.id());
-        verify(batchRunPort).markReported(today, TQQQ_STRATEGY.id());
-        verify(batchRunPort, times(1)).recordPhase(TradingBatchJob.CLOSE, today, TradingBatchPhase.DONE);
+        // 종가는 대상 전 종목을 한 번에 조회하고 재조회 대기는 없다(재조회는 스케줄러 몫)
+        verify(marketData, times(1)).confirmedBars(anyCollection(), any(LocalDate.class));
         verify(eventPublisher, never()).publishEvent(argThat((Object e) -> e instanceof TradingErrorEvent t
                 && t.message().startsWith("[마감 리포트 보류]")));
     }
@@ -2200,9 +2149,9 @@ class TradingServiceTest {
     void 보류된_전략은_리포트_재개에서_그_전략만_리포트한다() throws InterruptedException {
         LocalDate today = LocalDate.now(FIXED);
         List<BatchContext> contexts = stubResumeWithTqqqPending();
-        when(marketData.confirmedBars(anyCollection(), any(LocalDate.class))).thenReturn(bars(Map.of(StrategyTicker.TQQQ, PRICE)));
+        lenient().when(marketData.confirmedBars(anyCollection(), any(LocalDate.class))).thenReturn(bars(Map.of(StrategyTicker.TQQQ, PRICE)));
 
-        service.resumeCloseReport(contexts, PAST_DST);
+        service.reportClose(contexts, TODAY, false, true);
 
         verify(batchRunPort).markReported(today, TQQQ_STRATEGY.id());
         verify(batchRunPort, never()).markReported(today, STRATEGY.id());
@@ -2214,9 +2163,9 @@ class TradingServiceTest {
     void 리포트_재개에서도_종가가_없으면_DONE을_남기지_않는다() throws InterruptedException {
         LocalDate today = LocalDate.now(FIXED);
         List<BatchContext> contexts = stubResumeWithTqqqPending();
-        when(marketData.confirmedBars(anyCollection(), any(LocalDate.class))).thenReturn(Map.of());
+        lenient().when(marketData.confirmedBars(anyCollection(), any(LocalDate.class))).thenReturn(Map.of());
 
-        service.resumeCloseReport(contexts, PAST_DST);
+        service.reportClose(contexts, TODAY, false, true);
 
         verify(batchRunPort, never()).markReported(any(), any());
         verify(cycleHistoryPort, never()).save(any());
@@ -2235,17 +2184,17 @@ class TradingServiceTest {
         when(batchRunPort.isReported(today, STRATEGY.id())).thenReturn(false);
         when(orderPort.findByStrategyId(STRATEGY.id(), today, today)).thenReturn(List.of(placed));
         stubStartSnapshots(ACCOUNT_REF, Map.of(StrategyTicker.SOXL, new PriceSnapshot(PRICE, PRICE)));
-        when(marketData.confirmedBars(anyCollection(), any(LocalDate.class))).thenReturn(bars(Map.of(StrategyTicker.SOXL, PRICE)));
+        lenient().when(marketData.confirmedBars(anyCollection(), any(LocalDate.class))).thenReturn(bars(Map.of(StrategyTicker.SOXL, PRICE)));
         // X: 계획 시점 잔고(balanceLoader 경유)
         when(cycleHistoryPort.findLatestOneByStrategyId(STRATEGY.id())).thenReturn(Optional.of(new CyclePosition(
                 null, STRATEGY_CYCLE.id(), new BigDecimal("1000.00"), PRICE, PRICE, BigDecimal.valueOf(10), null)));
         // Y: 리포트 시점 최신 포지션
         when(cycleHistoryPort.findLatestOne(STRATEGY_CYCLE.id())).thenReturn(Optional.of(new CyclePosition(
                 UUID.randomUUID(), STRATEGY_CYCLE.id(), new BigDecimal("1777.00"), PRICE, PRICE, BigDecimal.valueOf(15), null)));
-        when(tossExecutionPort.getExecutions(any(), any(), any(), eq(ACCOUNT_REF))).thenReturn(List.of(
+        lenient().when(tossExecutionPort.getExecutions(any(), any(), any(), eq(ACCOUNT_REF))).thenReturn(List.of(
                 new Execution(today, StrategyTicker.SOXL, OrderDirection.BUY, 1, PRICE, PRICE, "ORD-1")));
 
-        service.resumeCloseReport(List.of(new BatchContext(STRATEGY, STRATEGY_CYCLE, ACCOUNT, USER)), PAST_DST);
+        service.reportClose(List.of(new BatchContext(STRATEGY, STRATEGY_CYCLE, ACCOUNT, USER)), TODAY, false, true);
 
         // Y(15주, 1777.00)에 이 체결(BUY 1주 × PRICE)이 얹힌다 — X(10주, 1000.00) 기준이 아님
         verify(cycleHistoryPort).save(argThat(p -> p.holdings().compareTo(BigDecimal.valueOf(16)) == 0
@@ -2263,13 +2212,13 @@ class TradingServiceTest {
         when(batchRunPort.isReported(today, STRATEGY.id())).thenReturn(false);
         when(orderPort.findByStrategyId(STRATEGY.id(), today, today)).thenReturn(List.of(filled, failed));
         stubStartSnapshots(ACCOUNT_REF, Map.of(StrategyTicker.SOXL, new PriceSnapshot(PRICE, PRICE)));
-        when(marketData.confirmedBars(anyCollection(), any(LocalDate.class))).thenReturn(bars(Map.of(StrategyTicker.SOXL, PRICE)));
+        lenient().when(marketData.confirmedBars(anyCollection(), any(LocalDate.class))).thenReturn(bars(Map.of(StrategyTicker.SOXL, PRICE)));
         when(cycleHistoryPort.findLatestOneByStrategyId(STRATEGY.id())).thenReturn(Optional.of(new CyclePosition(
                 null, STRATEGY_CYCLE.id(), new BigDecimal("1000.00"), PRICE, PRICE, BigDecimal.valueOf(10), null)));
-        when(tossExecutionPort.getExecutions(any(), any(), any(), eq(ACCOUNT_REF))).thenReturn(List.of(
+        lenient().when(tossExecutionPort.getExecutions(any(), any(), any(), eq(ACCOUNT_REF))).thenReturn(List.of(
                 new Execution(today, StrategyTicker.SOXL, OrderDirection.BUY, 2, PRICE, PRICE.multiply(BigDecimal.TWO), "ORD-F")));
 
-        service.resumeCloseReport(List.of(new BatchContext(STRATEGY, STRATEGY_CYCLE, ACCOUNT, USER)), PAST_DST);
+        service.reportClose(List.of(new BatchContext(STRATEGY, STRATEGY_CYCLE, ACCOUNT, USER)), TODAY, false, true);
 
         verify(orderPort).markFilled(filled.id(), BigDecimal.valueOf(2), PRICE.setScale(2), OrderStatus.FILLED);
         verify(orderPort, never()).markCancelled(failed.id()); // 접수 안 된(externalOrderId 없음) 주문은 제외
@@ -2291,14 +2240,14 @@ class TradingServiceTest {
         when(batchRunPort.isReported(today, STRATEGY.id())).thenReturn(false);
         when(orderPort.findByStrategyId(STRATEGY.id(), today, today)).thenReturn(List.of(own, manualWithId));
         stubStartSnapshots(ACCOUNT_REF, Map.of(StrategyTicker.SOXL, new PriceSnapshot(PRICE, PRICE)));
-        when(marketData.confirmedBars(anyCollection(), any(LocalDate.class))).thenReturn(bars(Map.of(StrategyTicker.SOXL, PRICE)));
+        lenient().when(marketData.confirmedBars(anyCollection(), any(LocalDate.class))).thenReturn(bars(Map.of(StrategyTicker.SOXL, PRICE)));
         when(cycleHistoryPort.findLatestOneByStrategyId(STRATEGY.id())).thenReturn(Optional.of(new CyclePosition(
                 null, STRATEGY_CYCLE.id(), new BigDecimal("1000.00"), PRICE, PRICE, BigDecimal.valueOf(10), null)));
-        when(tossExecutionPort.getExecutions(any(), any(), any(), eq(ACCOUNT_REF))).thenReturn(List.of(
+        lenient().when(tossExecutionPort.getExecutions(any(), any(), any(), eq(ACCOUNT_REF))).thenReturn(List.of(
                 new Execution(today, StrategyTicker.SOXL, OrderDirection.BUY, 2, PRICE, PRICE.multiply(BigDecimal.TWO), "ORD-OWN"),
                 new Execution(today, StrategyTicker.SOXL, OrderDirection.BUY, 3, PRICE, PRICE.multiply(BigDecimal.valueOf(3)), "ORD-MANUAL")));
 
-        service.resumeCloseReport(List.of(new BatchContext(STRATEGY, STRATEGY_CYCLE, ACCOUNT, USER)), PAST_DST);
+        service.reportClose(List.of(new BatchContext(STRATEGY, STRATEGY_CYCLE, ACCOUNT, USER)), TODAY, false, true);
 
         verify(orderPort).markFilled(eq(own.id()), any(), any(), eq(OrderStatus.FILLED));
         verify(orderPort, never()).markFilled(eq(manualWithId.id()), any(), any(), any());
@@ -2314,14 +2263,82 @@ class TradingServiceTest {
                 new BigDecimal("1000.00"), null, LocalDate.now(FIXED).minusDays(1), null, null);
         when(batchRunPort.isReported(today, vr.id())).thenReturn(false);
         stubStartSnapshots(ACCOUNT_REF, Map.of(StrategyTicker.TQQQ, new PriceSnapshot(PRICE, PRICE)));
-        when(marketData.confirmedBars(anyCollection(), any(LocalDate.class))).thenReturn(bars(Map.of(StrategyTicker.TQQQ, PRICE)));
+        lenient().when(marketData.confirmedBars(anyCollection(), any(LocalDate.class))).thenReturn(bars(Map.of(StrategyTicker.TQQQ, PRICE)));
         when(cycleHistoryPort.findLatestOneByStrategyId(vr.id())).thenReturn(Optional.of(new CyclePosition(
                 null, vrCycle.id(), new BigDecimal("1000.00"), PRICE, PRICE, BigDecimal.valueOf(10), null)));
-        when(tossExecutionPort.getExecutions(any(), any(), any(), eq(ACCOUNT_REF))).thenReturn(List.of());
+        lenient().when(tossExecutionPort.getExecutions(any(), any(), any(), eq(ACCOUNT_REF))).thenReturn(List.of());
 
-        service.resumeCloseReport(List.of(new BatchContext(vr, vrCycle, ACCOUNT, USER)), PAST_DST);
+        service.reportClose(List.of(new BatchContext(vr, vrCycle, ACCOUNT, USER)), TODAY, false, true);
 
         verify(vrRolloverService).rollIfDue(any(), any(), any(), eq(today));
+    }
+
+    // --- 마감 리포트(reportClose) — 장 마감 알림·기준표 점검 ---
+
+    // 활성 SOXL 전략이 당일 접수 주문을 가진 리포트 공통 stub
+    private List<BatchContext> stubActiveReportTarget() {
+        LocalDate today = LocalDate.now(FIXED);
+        lenient().when(batchRunPort.isReported(today, STRATEGY.id())).thenReturn(false);
+        lenient().when(orderPort.findByStrategyId(STRATEGY.id(), today, today)).thenReturn(List.of(new Order(UUID.randomUUID(), ACCOUNT.id(),
+                STRATEGY_CYCLE.id(), today, StrategyTicker.SOXL, OrderType.LOC, OrderTiming.AT_CLOSE, OrderDirection.BUY, "BUY_LOC",
+                BigDecimal.valueOf(1), PRICE, OrderStatus.PLACED, "ORD-A", null, null)));
+        lenient().when(cycleHistoryPort.findLatestOneByStrategyId(STRATEGY.id())).thenReturn(Optional.of(NORMAL_HISTORY));
+        lenient().when(marketData.confirmedBars(anyCollection(), any(LocalDate.class))).thenReturn(bars(Map.of(StrategyTicker.SOXL, PRICE)));
+        lenient().when(tossExecutionPort.getExecutions(any(), any(), any(), eq(ACCOUNT_REF))).thenReturn(List.of());
+        return List.of(new BatchContext(STRATEGY, STRATEGY_CYCLE, ACCOUNT, USER));
+    }
+
+    @Test
+    void reportClose_notifyCloseWithActiveTarget_notifiesMarketCloseOnce() throws InterruptedException {
+        List<BatchContext> contexts = stubActiveReportTarget();
+
+        service.reportClose(contexts, TODAY, true, false);
+
+        verify(tradingUserProfilePort, times(1)).findAllActive(); // 장 마감 알림은 사용자 목록 조회로 시작
+    }
+
+    @Test
+    void reportClose_notifyCloseFalse_doesNotNotifyMarketClose() throws InterruptedException {
+        List<BatchContext> contexts = stubActiveReportTarget();
+
+        service.reportClose(contexts, TODAY, false, false);
+
+        verify(tradingUserProfilePort, never()).findAllActive();
+    }
+
+    @Test
+    void reportClose_onlyPausedTargets_doesNotNotifyMarketClose() throws InterruptedException {
+        stubPausedReport(pausedOrder(OrderStatus.PLACED, "ORD-P", "BUY_LOC"));
+
+        service.reportClose(List.of(new BatchContext(PAUSED, PAUSED_CYCLE, ACCOUNT, USER)), TODAY, true, false);
+
+        verify(tradingUserProfilePort, never()).findAllActive(); // 정지 전략만 리포트하는 날은 알림 없음
+    }
+
+    @Test
+    void reportClose_unusablePrivacyBase_checksQuietlyWithoutGuardAlert() throws InterruptedException {
+        LocalDate today = LocalDate.now(FIXED);
+        Strategy privacy = new Strategy(UUID.randomUUID(), ACCOUNT.id(), StrategyType.PRIVACY,
+                StrategyStatus.ACTIVE, StrategyTicker.SOXL, StrategyCycleSeedType.NONE);
+        StrategyCycle privacyCycle = new StrategyCycle(UUID.randomUUID(), privacy.id(), UUID.randomUUID(),
+                new BigDecimal("1000.00"), null, today.minusDays(1), null, null);
+        PrivacyTradeBase base = new PrivacyTradeBase(
+                UUID.randomUUID(), new BigDecimal("20.00"), 10, BigDecimal.ZERO, new BigDecimal("20.00"), List.of());
+        lenient().when(batchRunPort.isReported(today, privacy.id())).thenReturn(false);
+        lenient().when(orderPort.findByStrategyId(privacy.id(), today, today)).thenReturn(List.of(new Order(UUID.randomUUID(), ACCOUNT.id(),
+                privacyCycle.id(), today, StrategyTicker.SOXL, OrderType.LOC, OrderTiming.AT_CLOSE, OrderDirection.SELL, "SELL_LOC",
+                BigDecimal.valueOf(1), PRICE, OrderStatus.PLACED, "ORD-PV", null, null)));
+        lenient().when(cycleHistoryPort.findLatestOneByStrategyId(privacy.id())).thenReturn(Optional.of(NORMAL_HISTORY));
+        lenient().when(marketData.confirmedBars(anyCollection(), any(LocalDate.class))).thenReturn(bars(Map.of(StrategyTicker.SOXL, PRICE)));
+        lenient().when(tossExecutionPort.getExecutions(any(), any(), any(), eq(ACCOUNT_REF))).thenReturn(List.of());
+        when(privacyTradePort.findTodayTrade(any())).thenReturn(Optional.of(base));
+        when(privacyValidation.inspect(base)).thenReturn(missingSellReport());
+
+        service.reportClose(List.of(new BatchContext(privacy, privacyCycle, ACCOUNT, USER)), TODAY, false, false);
+
+        verify(privacyValidation).inspect(base); // 접수 때와 같은 점검을 다시 적용하되
+        verify(eventPublisher, never()).publishEvent(argThat((Object e) -> e instanceof TradingErrorEvent t
+                && t.message().contains("장전 가드 발동"))); // 알림(screen)은 내지 않는다
     }
 
     // --- 정지 전략 마감 리포트 (CQ-25) ---
@@ -2356,10 +2373,10 @@ class TradingServiceTest {
         Order cancelled = pausedOrder(OrderStatus.CANCELLED, "ORD-C", "BUY_LOC");
         stubPausedReport(cancelled);
         when(orderPort.findCancelledByCycleAndDate(PAUSED_CYCLE.id(), today)).thenReturn(List.of(cancelled));
-        when(tossExecutionPort.getExecutions(any(), any(), any(), eq(ACCOUNT_REF))).thenReturn(List.of(
+        lenient().when(tossExecutionPort.getExecutions(any(), any(), any(), eq(ACCOUNT_REF))).thenReturn(List.of(
                 new Execution(today, StrategyTicker.TQQQ, OrderDirection.BUY, 1, PRICE, PRICE, "ORD-C")));
 
-        service.executeBatch(List.of(new BatchContext(PAUSED, PAUSED_CYCLE, ACCOUNT, USER)), PAST_DST);
+        placeAndReport(List.of(new BatchContext(PAUSED, PAUSED_CYCLE, ACCOUNT, USER)), TODAY);
 
         verify(orderPort).markFilled(cancelled.id(), BigDecimal.ONE, PRICE.setScale(2), OrderStatus.CANCELLED);
         verify(cycleHistoryPort).save(argThat(p -> p.strategyCycleId().equals(PAUSED_CYCLE.id())));
@@ -2374,7 +2391,7 @@ class TradingServiceTest {
         Order placed = pausedOrder(OrderStatus.PLACED, "ORD-A", "BUY_LOC");
         stubPausedReport(placed);
 
-        service.executeBatch(List.of(new BatchContext(archived, PAUSED_CYCLE, ACCOUNT, USER)), PAST_DST);
+        placeAndReport(List.of(new BatchContext(archived, PAUSED_CYCLE, ACCOUNT, USER)), TODAY);
 
         verify(cycleHistoryPort).save(argThat(p -> p.strategyCycleId().equals(PAUSED_CYCLE.id())));
         verify(batchRunPort).markReported(today, PAUSED_ID);
@@ -2389,10 +2406,10 @@ class TradingServiceTest {
         LocalDate today = LocalDate.now(FIXED);
         Order placed = pausedOrder(OrderStatus.PLACED, "ORD-P", "BUY_LOC");
         stubPausedReport(placed);
-        when(tossExecutionPort.getExecutions(any(), any(), any(), eq(ACCOUNT_REF))).thenReturn(List.of(
+        lenient().when(tossExecutionPort.getExecutions(any(), any(), any(), eq(ACCOUNT_REF))).thenReturn(List.of(
                 new Execution(today, StrategyTicker.TQQQ, OrderDirection.BUY, 2, PRICE, PRICE.multiply(BigDecimal.TWO), "ORD-P")));
 
-        service.executeBatch(List.of(new BatchContext(PAUSED, PAUSED_CYCLE, ACCOUNT, USER)), PAST_DST);
+        placeAndReport(List.of(new BatchContext(PAUSED, PAUSED_CYCLE, ACCOUNT, USER)), TODAY);
 
         verify(orderPort).markFilled(placed.id(), BigDecimal.valueOf(2), PRICE.setScale(2), OrderStatus.FILLED);
     }
@@ -2402,7 +2419,7 @@ class TradingServiceTest {
         LocalDate today = LocalDate.now(FIXED);
         stubPausedReport(pausedOrder(OrderStatus.PLACED, "ORD-P", "BUY_LOC"));
 
-        service.executeBatch(List.of(new BatchContext(PAUSED, PAUSED_CYCLE, ACCOUNT, USER)), PAST_DST);
+        placeAndReport(List.of(new BatchContext(PAUSED, PAUSED_CYCLE, ACCOUNT, USER)), TODAY);
 
         InOrder inOrder = inOrder(tossExecutionPort, batchRunPort);
         inOrder.verify(tossExecutionPort).getExecutions(any(), any(), any(), eq(ACCOUNT_REF));
@@ -2416,7 +2433,7 @@ class TradingServiceTest {
         stubPausedReport(pausedOrder(OrderStatus.PLACED, "ORD-P", "BUY_LOC"));
         when(batchRunPort.isReported(today, PAUSED_ID)).thenReturn(true);
 
-        service.executeBatch(List.of(new BatchContext(PAUSED, PAUSED_CYCLE, ACCOUNT, USER)), PAST_DST);
+        placeAndReport(List.of(new BatchContext(PAUSED, PAUSED_CYCLE, ACCOUNT, USER)), TODAY);
 
         verify(tossExecutionPort, never()).getExecutions(any(), any(), any(), any());
         verify(batchRunPort).recordPhase(TradingBatchJob.CLOSE, today, TradingBatchPhase.DONE);
@@ -2433,15 +2450,15 @@ class TradingServiceTest {
         lenient().when(marketData.confirmedBars(argThat(t -> t != null && !t.contains(StrategyTicker.TQQQ)), any(LocalDate.class)))
                 .thenReturn(bars(Map.of(StrategyTicker.SOXL, PRICE)));
 
-        service.executeBatch(List.of(new BatchContext(STRATEGY, STRATEGY_CYCLE, ACCOUNT, USER),
-                new BatchContext(PAUSED, PAUSED_CYCLE, ACCOUNT, USER)), PAST_DST);
+        placeAndReport(List.of(new BatchContext(STRATEGY, STRATEGY_CYCLE, ACCOUNT, USER),
+                new BatchContext(PAUSED, PAUSED_CYCLE, ACCOUNT, USER)), TODAY);
 
         // 정지 전략 포지션은 정지 대상 종가(TQQQ)로 저장된다
         verify(cycleHistoryPort).save(argThat(pos -> pos.strategyCycleId().equals(PAUSED_CYCLE.id())
                 && tqqqClose.compareTo(pos.closingPrice()) == 0));
 
-        // 활성 종가 조회(SOXL)와 별개로 정지 대상 종가 조회(TQQQ 포함)가 한 번 더 일어난다
-        verify(marketData, times(2)).confirmedBars(anyCollection(), any(LocalDate.class));
+        // 종가는 활성·정지 대상 전 종목을 한 번에 조회한다(정지 대상 TQQQ 포함)
+        verify(marketData, times(1)).confirmedBars(anyCollection(), any(LocalDate.class));
         verify(marketData).confirmedBars(argThat(t -> t.contains(StrategyTicker.TQQQ)), any(LocalDate.class));
     }
 
@@ -2449,7 +2466,7 @@ class TradingServiceTest {
     void executeBatch_holiday_noPausedReport() throws InterruptedException {
         when(marketCalendarPort.isMarketOpen(any())).thenReturn(false);
 
-        service.executeBatch(List.of(new BatchContext(PAUSED, PAUSED_CYCLE, ACCOUNT, USER)), PAST_DST);
+        service.placeClose(List.of(new BatchContext(PAUSED, PAUSED_CYCLE, ACCOUNT, USER)), TODAY);
 
         verify(orderPort, never()).findByStrategyId(any(), any(), any());
         verify(tossExecutionPort, never()).getExecutions(any(), any(), any(), any());
@@ -2467,13 +2484,13 @@ class TradingServiceTest {
         when(orderPort.findByStrategyId(pausedVr.id(), today, today)).thenReturn(List.of());
         when(orderPort.findByStrategyId(PAUSED_ID, today, today)).thenReturn(List.of(pausedOrder(OrderStatus.PLACED, "ORD-P", "BUY_LOC")));
         stubStartSnapshots(ACCOUNT_REF, Map.of(StrategyTicker.TQQQ, new PriceSnapshot(PRICE, PRICE)));
-        when(marketData.confirmedBars(anyCollection(), any(LocalDate.class))).thenReturn(bars(Map.of(StrategyTicker.TQQQ, PRICE)));
+        lenient().when(marketData.confirmedBars(anyCollection(), any(LocalDate.class))).thenReturn(bars(Map.of(StrategyTicker.TQQQ, PRICE)));
         when(cycleHistoryPort.findLatestOneByStrategyId(PAUSED_ID)).thenReturn(Optional.of(new CyclePosition(
                 null, PAUSED_CYCLE.id(), new BigDecimal("1000.00"), PRICE, PRICE, BigDecimal.valueOf(10), null)));
-        when(tossExecutionPort.getExecutions(any(), any(), any(), eq(ACCOUNT_REF))).thenReturn(List.of());
+        lenient().when(tossExecutionPort.getExecutions(any(), any(), any(), eq(ACCOUNT_REF))).thenReturn(List.of());
 
-        service.resumeCloseReport(List.of(new BatchContext(pausedVr, vrCycle, ACCOUNT, USER),
-                new BatchContext(PAUSED, PAUSED_CYCLE, ACCOUNT, USER)), PAST_DST);
+        service.reportClose(List.of(new BatchContext(pausedVr, vrCycle, ACCOUNT, USER),
+                new BatchContext(PAUSED, PAUSED_CYCLE, ACCOUNT, USER)), TODAY, false, true);
 
         verify(cycleHistoryPort).save(argThat(p -> p.strategyCycleId().equals(PAUSED_CYCLE.id())));
         verify(cycleHistoryPort, never()).save(argThat(p -> p.strategyCycleId().equals(vrCycle.id())));
@@ -2502,7 +2519,7 @@ class TradingServiceTest {
         ArgumentCaptor<LocalDate> sessionDate = ArgumentCaptor.forClass(LocalDate.class);
 
         service.placeOpenOrders(contexts, PAST_DST);
-        service.executeBatch(contexts, PAST_DST);
+        service.placeClose(contexts, TODAY);
 
         verify(marketData, times(2)).closesBefore(anyCollection(), sessionDate.capture());
         assertThat(sessionDate.getAllValues()).containsExactly(

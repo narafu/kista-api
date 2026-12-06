@@ -292,3 +292,59 @@ T3·T4가 표를 붙일 때 확인할 차이(표가 지금 동작과 다른 답�
 - **명령·패키지 이름**: Gradle 프로젝트가 하나다. 7절 공통 완료 판정은 `./gradlew test --tests 'com.kista.tradingcore.trading.*' --tests 'com.kista.tradingcore.calendar.*' 2>&1 | grep -E "FAILED|BUILD"`, 아키텍처는 `./gradlew test --tests 'com.kista.api.architecture.*'`. `marketcalendar`는 `tradingcore.calendar`다(`DstInfo`·`KstTradeDates`는 `calendar.domain.model`). `GradleModuleBoundaryTest`는 없다(T4 가드 목록에서 뺀다 — 패키지 방향은 `RootPackageBoundaryTest`).
 - **줄 번호(2026-12-06)**: `TradingService.executeBatch` 오버로드 `:68`·`:80`. 죽은 경로는 `TradingExecutionFacade.executeBatch(contexts)`(`:28-29`)뿐이고, `executeBatchNow`(`:43-44`)는 `TradingCloseScheduler:225`가 부르는 살아 있는 경로다. 22:00은 `TradingOpenScheduler:33`(`CRON_TIME`)·`:48`(cron)·`DstInfo:114`(`OPEN_BATCH_FIRE_TIME`). 락 TTL은 `TradingOpenScheduler:31`(2시간)·`TradingCloseScheduler:58`(3시간). `ArchitectureMapTest`의 22:00 단언은 `:34`.
 - **배포 순서**: T2는 `n12-t4`(12-08 관찰 뒤)·`r3` 브랜치 배포 뒤에 단독으로 배포한다. 관찰 창(2거래일)이 다른 배포와 겹치면 9절 중단 조건을 판정할 수 없다. 그때까지 T2는 별도 브랜치에 둔다.
+
+## 14. T2 실행 기록 (2026-12-06, 브랜치 `06-t2` — 배포 전)
+
+마감 배치를 `CLOSE_PLACE`(`TradingService.placeClose` — 계획·접수, PLACED까지)와 `CLOSE_REPORT`(`TradingService.reportClose` — 항상 DB 재조립)로 나눴다. `TradingCloseScheduler`가 접수 예약(마감 −30분)과 따로 리포트 예약(`registerReport`, 판정표 `TradingBatchStep` CLOSE_REPORT의 `Reserve.fireAt` = 마감 +20분)을 둔다. 죽은 경로 `TradingExecutionFacade.executeBatch(contexts)`·`TradingService.executeBatch` 두 오버로드·`resumeCloseReport`·마감용 `DstInfo` 메서드(`waitUntilOrderTime`·`waitUntilPostClose`·`forCloseSession`·`withImmediateOrder`·`immediateClose`)를 지웠다. `executeBatchNow`는 이름을 두고 접수 전용이 됐다. CLOSE_PLACE는 판정표를 붙이지 않았다(`canPlace` 유지 — 12절의 "재개 경로 1분 조기 접수" 차이는 T4 몫).
+
+### 동등성 IT 결과 (`CloseReportEquivalenceIT`, 시나리오 9개)
+
+옛 코드에서 같은 접수 상태로 정상 경로(A)와 재조립 경로(B)를 비교했다. 원장 금액·보유 수량 차이 중 설명할 수 없는 것은 없었다. A의 결과를 골든으로 박고, 분리 뒤 `placeClose → reportClose`에 같은 골든을 건다(2회 연속 통과).
+
+| 차이 | 옛 A(정상) | 옛 B(재조립) | T2 처리 |
+|---|---|---|---|
+| (a) PRIVACY 기준표가 장전 가드에 걸린 날의 로테이션 | 가드 뒤 기준표(null)로 최소금액 계산 → 알림 없음 | 가드 없이 다시 조회 → `InsufficientBalanceEvent` | 리포트가 `PrivacyBaseGuard.usable`로 알림 없이 같은 판단 — A와 같음 |
+| (b) 확정 종가 첫 조회 누락 | 10분 sleep 뒤 그 종목만 재조회 | 1회 조회, 바로 보류 알림 | 예약 실행은 보류만 하고 10분 뒤 1회 재시도 예약(알림은 재시도에서도 없을 때) — A와 같음. 차이: 종가가 있는 종목은 +20분에 먼저 리포트한다(A는 함께 +30분) |
+| (c) 장 마감 알림 | 활성 접수가 있으면 1회 | 마감 전 재개일 때만 | 예약 실행 + 활성 대상이 있을 때 1회. 재시도·재개는 보내지 않는다 |
+| (d) 접수 예외(runSafely 격리)로 placedStates에서 빠진 전략 | 리포트 안 함 → 선접수 체결이 원장에 안 들어가고 잔여 PLACED 취소도 안 함(체크포인트는 DONE이라 재개도 없음) | 당일 접수분을 다시 모아 리포트 | B로 통일 — **기존 결함 해소**(손실 방향 아님, 실패 경로에서만) |
+
+IT가 덮지 않는 재조립 경로 고유 차이(실패·드문 경로, 손실 방향 아님 — U4 기준으로 기록만): 리포트 대상이 planAll 결과가 아니라 "당일 전략 주문이 있거나 VR"이라 계획 실패 전략도 리포트된다. 리포트 주문 목록이 "방금 접수 + 같은 사이클 PLACED"가 아니라 상태 무관 당일 접수분이다(장중 사용자 취소 주문의 부분 체결은 두 경로 모두 `findCancelledByCycleAndDate`로 반영). 계획 결과 0건 + 정지 전략 있음인 날에는 AT_OPEN 주문이 있는 활성 전략도 리포트·마감 알림 대상이 된다.
+
+### 스케줄러 동작 변화
+
+- 자동 접수 예약이 PLACED를 보면 아무것도 안 한다(옛: 리포트로 진입). 수동 `runNow`가 PLACED를 보면 "[마감 접수 불가] 접수 완료 후 리포트 대기 중" 알림 후 거부(옛: 락이 리포트까지 잡혀 있어 이 상태가 없었다). DONE 뒤 수동 재실행은 그대로 허용.
+- 하트비트: 접수 단계가 DONE으로 끝난 날(리포트할 것 없음)은 접수 완료 때, 그 밖에는 리포트 완료 때 `pingClose`. 04:30 슬롯 핑은 그대로.
+- 재기동: PLACED이고 마감 +20분 전이면 알림 없이 리포트만 예약(옛: "[재개] … 리포트 재개" 알림 후 sleep). +20분 뒤면 옛처럼 알림 후 락 인수 리포트.
+- 리포트 예약이 조기 발화(`Reserve`)하면 같은 시각에 다시 예약한다.
+- 예약 리포트의 잡 이름은 "마감 리포트"(재시도·재개는 옛 "마감 리포트 재개")다. `SchedulerNotifier.TRADING_JOBS`에 더해 매매 잡 시작·완료 알림을 내지 않는 동작을 유지한다.
+- 락 TTL(3시간)·`REPORT_RETRY_AFTER`(40분) 매시 보정은 그대로(T7).
+
+### 배포 전 확인표 (로드맵 9-4)
+
+배포 순서: `n12-t4`(12-08 관찰 뒤) → `r3` → T2 단독. 두 브랜치와 겹치는 파일은 `r3`의 `trading/adapter/in/schedule/package-info.java` 주석 한 줄뿐이다 — rebase 뒤 `CloseReportEquivalenceIT`와 trading 테스트를 다시 돌린다. 배포는 KST 07:00~16:00, 관찰 2거래일이 다른 배포와 겹치지 않게.
+
+다음 거래일 단계별 예정 시각(12월 비DST, KST):
+
+| 단계 | 지금 | 변경 뒤 |
+|---|---|---|
+| 개장 | 22:00 발화 → 23:30 접수 | 같음(T3 몫) |
+| 마감 접수 | 05:30 예약 발화 → 즉시 접수 | 05:30 예약 발화 → 즉시 접수(PLACED에서 끝) |
+| 장 마감 알림·체결 리포트 | 같은 실행이 06:20까지 sleep 뒤 | 06:20 별도 예약(CLOSE_REPORT) |
+| 종가 누락 재조회 | 06:30(sleep) | 06:30 예약 |
+| 체크포인트 DONE | ≈06:20 | ≈06:20 |
+| 조기 마감일 2026-12-24(ET) = KST 12-25 03:00 마감 | 접수 02:30, 리포트 03:20 | 같음 — 관찰 창에 들면 이 날을 따로 확인 |
+
+진행 중 전략(운영 2026-12-06 조회: DCA QLD, INFINITE USD `01a1dcd7`, PRIVACY SOXL 2건, VR TQQQ ACTIVE 1·PAUSED 1)의 다음 거래일 주문: **변경 전후 같다.** 접수 단계 코드(`loadPriceContext`·`screen`·`planAll`·`reloadPlacementPrices`·`placeOrders`)와 호출 순서·시각이 그대로이고, `placeAll`에서 지운 것은 리포트에만 쓰던 선접수 주문 병합뿐이다. 그래서 Q-05식 커널 비교 대신 이 근거와 동등성 IT로 갈음한다.
+
+배포 직전 SELECT(`ssh kista-server` → `docker exec kista-postgres psql -U kista -d kistadb`)와 기대값:
+
+```sql
+-- 1. 끝나지 않은 배치 체크포인트 0건 (PLACED·PLACING이 남아 있으면 그날 배포하지 않는다)
+select job_name, trade_date, phase from trading.trading_batch_run where phase <> 'DONE' and trade_date >= current_date - 3;
+-- 2. 접수 결과 불명 주문 0건
+select count(*) from trading.orders where status = 'SUBMITTING';
+-- 3. 미완료 EPR 0건 (이벤트·리스너 FQCN 변경 없음 — 확인만)
+select count(*) from public.event_publication where completion_date is null;
+```
+
+배포 뒤 관찰(2거래일): 접수 05:30·리포트 06:20 로그(`마감 리포트 — 대상 N건`), 장 마감 알림 1회, 리포트 텔레그램이 전날과 같은 전략·건수, `trading_batch_run` CLOSE가 06:20대 DONE, healthchecks 마감 핑 정상, `[재개 경고]`·`[마감 예약 누락]`·`[마감 접수 불가]` 알림 0건.

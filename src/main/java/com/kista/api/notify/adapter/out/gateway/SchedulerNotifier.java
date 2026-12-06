@@ -20,7 +20,7 @@ public class SchedulerNotifier {
     // trading-core에 잡이 생기거나 이름이 바뀌면 SchedulerNotifierTradingJobsTest가 실패한다
     static final Set<String> TRADING_JOBS = Set.of(
             "장 개시 스케쥴러", "장 개시 스케쥴러 수동",
-            "마감 매매 스케쥴러", "마감 매매 스케쥴러 수동", "마감 리포트 재개",
+            "마감 매매 스케쥴러", "마감 매매 스케쥴러 수동", "마감 리포트", "마감 리포트 재개",
             "기동 시 캘린더 초기 적재", "연간 캘린더 갱신 스케쥴러", "월간 캘린더 갱신 스케쥴러");
 
     private final NotifyPort notifyPort;

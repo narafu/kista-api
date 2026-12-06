@@ -11,7 +11,7 @@ import java.time.LocalTime;
 import java.util.Optional;
 
 // 매매 배치 단계와 실행 판정표 — (세션, 체크포인트, 현재 시각, 트리거)만으로 지금 할 일을 정한다(Spring·DB·시계 의존 없음)
-// 규칙은 TradingOpenScheduler·TradingCloseScheduler·TradingBatchResumer의 현재 동작을 옮긴 것이고 아직 어느 스케줄러도 이 표를 쓰지 않는다
+// 규칙은 TradingOpenScheduler·TradingCloseScheduler·TradingBatchResumer의 현재 동작을 옮긴 것이다. 지금은 TradingCloseScheduler가 CLOSE_REPORT 판정에만 쓴다(06 T2)
 public record TradingBatchStep(Kind kind, LocalDate tradeDate) {
 
     static final Duration ORDER_MARGIN = Duration.ofMinutes(30);        // 마감 30분 전 접수 시작(개장 접수 창의 끝이기도 하다)

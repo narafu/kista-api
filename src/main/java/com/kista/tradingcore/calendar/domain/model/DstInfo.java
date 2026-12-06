@@ -67,14 +67,6 @@ public record DstInfo(
         return atKst(date, marketOpenTime(isDst));
     }
 
-    public Duration waitUntilOrderTime(Instant now) {
-        return Duration.between(now, orderAt);
-    }
-
-    public Duration waitUntilPostClose(Instant now) {
-        return Duration.between(now, postClose);
-    }
-
     public Duration waitUntilMarketOpen(Instant now) {
         return Duration.between(now, marketOpen);
     }
@@ -87,17 +79,6 @@ public record DstInfo(
                 atKst(date, orderTime(isDst)),
                 atKst(date, postCloseTime(isDst)),
                 atKst(date, marketOpenTime(isDst)));
-    }
-
-    // 실제 거래 세션의 마감 30분 전 주문과 마감 20분 후 리포트 시각
-    public static DstInfo forCloseSession(Instant marketOpen, Instant marketClose) {
-        return new DstInfo(resolveDst(marketOpen), marketClose.minus(Duration.ofMinutes(30)),
-                marketClose.plus(Duration.ofMinutes(20)), marketOpen);
-    }
-
-    // 수동 마감은 주문 대기만 생략하고 실제 세션의 리포트 시각을 유지한다
-    public DstInfo withImmediateOrder(Instant now) {
-        return new DstInfo(isDst, now.minusMillis(1), postClose, marketOpen);
     }
 
     // 주어진 KST 시각 기준 거래일 — 재기동 재개 등 시각을 이미 들고 있는 호출부용 (계산은 KstTradeDates SSOT)
@@ -141,14 +122,5 @@ public record DstInfo(
                 atKst(date, orderTime(isDst)),
                 atKst(date, postCloseTime(isDst)),
                 now.toInstant().minusMillis(1));
-    }
-
-    // 마감 스케쥴러 수동 트리거용: 주문 시각 대기만 스킵하고 체결 확인은 실제 마감 후 시각까지 기다린다
-    // (postClose를 과거로 두면 접수 직후 리포트가 돌아 살아 있는 LOC가 CANCELLED로 기록되고 체결 없는 포지션이 저장된다)
-    public static DstInfo immediateClose(ZonedDateTime now) {
-        boolean isDst = resolveDst(now.toInstant());
-        LocalDate date = now.toLocalDate();
-        return new DstInfo(isDst, now.toInstant().minusMillis(1),
-                atKst(date, postCloseTime(isDst)), atKst(date, marketOpenTime(isDst)));
     }
 }

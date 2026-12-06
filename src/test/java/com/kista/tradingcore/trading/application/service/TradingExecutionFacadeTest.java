@@ -5,6 +5,7 @@ import com.kista.tradingcore.trading.domain.model.CancelResult;
 import com.kista.tradingcore.trading.domain.model.NextOrdersPreview;
 import com.kista.tradingcore.trading.domain.model.BatchContext;
 import com.kista.tradingcore.calendar.domain.model.DstInfo;
+import com.kista.shared.kernel.StrategyTicker;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -18,6 +19,7 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -27,7 +29,7 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-// placeOpenOrdersNow/executeBatchNow가 각각 immediateOpen/immediateClose DstInfo로 올바른
+// placeOpenOrdersNow/executeBatchNow/reportClose가 올바른
 // TradingService 메서드에 위임되는지 검증 — 매핑이 뒤바뀌면 실매매 사고로 이어짐
 @ExtendWith(MockitoExtension.class)
 @DisplayName("TradingExecutionFacade 단위 테스트")
@@ -56,7 +58,7 @@ class TradingExecutionFacadeTest {
 
         ArgumentCaptor<DstInfo> dstCaptor = ArgumentCaptor.forClass(DstInfo.class);
         verify(tradingService).placeOpenOrders(eq(contexts), dstCaptor.capture());
-        verify(tradingService, never()).executeBatch(any(), any());
+        verify(tradingService, never()).placeClose(any(), any());
         DstInfo captured = dstCaptor.getValue();
         // immediateOpen(nowKst)은 marketOpen만 과거 시각(호출 직전)으로 설정 — now-1ms 정확값
         assertThat(captured.marketOpen()).isEqualTo(Instant.now(FIXED).minusMillis(1));
@@ -65,21 +67,28 @@ class TradingExecutionFacadeTest {
     }
 
     @Test
-    @DisplayName("executeBatchNow는 immediateClose DstInfo로 tradingService.executeBatch에 위임한다")
-    void executeBatchNow_delegatesWithImmediateClose() throws InterruptedException {
+    @DisplayName("executeBatchNow는 tradingService.placeClose에 거래일과 함께 위임한다")
+    void executeBatchNow_delegatesToPlaceClose() throws InterruptedException {
         List<BatchContext> contexts = List.of();
-        DstInfo session = DstInfo.forCloseSession(Instant.parse("2026-11-27T14:30:00Z"), Instant.parse("2026-11-27T18:00:00Z"));
-        when(tradingService.closeSession()).thenReturn(session);
+        LocalDate tradeDate = LocalDate.now(FIXED);
 
-        facade.executeBatchNow(contexts);
+        facade.executeBatchNow(contexts, tradeDate);
 
-        ArgumentCaptor<DstInfo> dstCaptor = ArgumentCaptor.forClass(DstInfo.class);
-        verify(tradingService).executeBatch(eq(contexts), dstCaptor.capture());
+        verify(tradingService).placeClose(contexts, tradeDate);
         verify(tradingService, never()).placeOpenOrders(any(), any());
-        DstInfo captured = dstCaptor.getValue();
-        // immediateClose(nowKst)는 주문 시각 대기만 스킵(orderAt=과거) — 체결 확인은 실제 마감 후 시각(postClose)까지 기다린다
-        assertThat(captured.postClose()).isEqualTo(session.postClose());
-        assertThat(captured.orderAt()).isEqualTo(Instant.now(FIXED).minusMillis(1));
+    }
+
+    @Test
+    @DisplayName("reportClose는 tradingService.reportClose에 위임하고 보류 종목을 그대로 돌려준다")
+    void reportClose_delegatesAndReturnsDeferred() throws InterruptedException {
+        List<BatchContext> contexts = List.of();
+        LocalDate tradeDate = LocalDate.now(FIXED);
+        Set<StrategyTicker> deferred = Set.of(StrategyTicker.TQQQ);
+        when(tradingService.reportClose(contexts, tradeDate, true, false)).thenReturn(deferred);
+
+        Set<StrategyTicker> result = facade.reportClose(contexts, tradeDate, true, false);
+
+        assertThat(result).isSameAs(deferred);
     }
 
     @Test

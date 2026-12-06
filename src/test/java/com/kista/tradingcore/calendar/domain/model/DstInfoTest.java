@@ -25,28 +25,6 @@ class DstInfoTest {
     private static final ZoneId KST = ZoneId.of("Asia/Seoul");
 
     @Test
-    void forCloseSession_리포트는_마감_20분_뒤() {
-        // 공용 시세 SIP 일봉은 마감 16분 뒤 정산 — 리포트는 마감 20분 뒤
-        DstInfo info = DstInfo.forCloseSession(Instant.parse("2026-11-24T14:30:00Z"), Instant.parse("2026-11-24T21:00:00Z"));
-
-        assertThat(info.postClose()).isEqualTo(Instant.parse("2026-11-24T21:20:00Z"));
-    }
-
-    @Test
-    void 조기_마감일도_마감_20분_뒤() {
-        Instant open = Instant.parse("2026-11-27T14:30:00Z");
-        Instant close = Instant.parse("2026-11-27T18:00:00Z");
-
-        DstInfo info = DstInfo.forCloseSession(open, close);
-
-        assertThat(info.isDst()).isFalse();
-        assertThat(info.orderAt()).isEqualTo(Instant.parse("2026-11-27T17:30:00Z"));
-        assertThat(info.postClose()).isEqualTo(Instant.parse("2026-11-27T18:20:00Z"));
-        assertThat(info.marketOpen()).isEqualTo(open);
-        assertThat(info.withImmediateOrder(open).postClose()).isEqualTo(info.postClose());
-    }
-
-    @Test
     @DisplayName("EDT(서머타임): orderAt=04:30 KST, postClose=05:20 KST, marketOpen=22:30 KST")
     void summer_dst() {
         // 2024-06-15 04:00 KST = 2024-06-14 19:00 UTC → NY=EDT(UTC-4) → isDst=true

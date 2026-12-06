@@ -38,12 +38,16 @@ import java.time.ZonedDateTime;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.Set;
 import java.util.concurrent.ScheduledFuture;
+import java.util.concurrent.atomic.AtomicReference;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.anyList;
+import static org.mockito.ArgumentMatchers.anyBoolean;
+import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.Mockito.*;
 import com.kista.shared.kernel.StrategyType;
 import com.kista.tradingcore.trading.domain.model.StrategyStatus;
@@ -103,6 +107,7 @@ class TradingCloseSchedulerTest {
         scheduler = new TradingCloseScheduler(useCase, strategyPort, userProfilePort, schedulerLockService, contextFactory, jobRunner,
                 heartbeatPort, errorReportPort, clock, calendar, batchRunPort, taskScheduler,
                 new TradingBatchSerialExecutor());
+        lenient().doReturn(future).when(taskScheduler).schedule(any(Runnable.class), any(Instant.class)); // 접수 뒤 리포트 예약 등록용 기본값
         lenient().when(clock.withZone(TimeZones.KST)).thenReturn(clock);
         lenient().when(clock.getZone()).thenReturn(TimeZones.KST);
         lenient().when(clock.instant()).thenAnswer(_ -> now);
@@ -136,9 +141,20 @@ class TradingCloseSchedulerTest {
         doReturn(future).when(taskScheduler).schedule(any(Runnable.class), any(Instant.class));
         scheduler.schedule(DATE);
         ArgumentCaptor<Runnable> callback = ArgumentCaptor.forClass(Runnable.class);
-        verify(taskScheduler).schedule(callback.capture(), any(Instant.class));
+        verify(taskScheduler, atLeastOnce()).schedule(callback.capture(), any(Instant.class));
         now = Instant.parse("2026-10-06T19:30:00Z");
-        callback.getValue().run();
+        callback.getAllValues().get(0).run();
+    }
+
+    // 접수가 끝나면 체크포인트가 DONE이 되는 상황(리포트할 게 없는 날) — 접수 완료 뒤 핑 검증용
+    private AtomicReference<TradingBatchPhase> phaseSetByPlace(TradingBatchPhase afterPlace) throws InterruptedException {
+        AtomicReference<TradingBatchPhase> phase = new AtomicReference<>();
+        lenient().when(batchRunPort.findPhase(any(), any())).thenAnswer(_ -> Optional.ofNullable(phase.get()));
+        doAnswer(_ -> {
+            phase.set(afterPlace);
+            return null;
+        }).when(useCase).executeBatchNow(any(), any());
+        return phase;
     }
 
     private void runNow(ZonedDateTime time) throws InterruptedException {
@@ -148,6 +164,7 @@ class TradingCloseSchedulerTest {
 
     @Test
     void run_callsExecuteBatchWithAllContexts() throws InterruptedException {
+        phaseSetByPlace(TradingBatchPhase.DONE); // 접수 단계에서 끝난 날 — 리포트 대기 없이 핑
         Strategy strategy = mockStrategy();
         StrategyCycle cycle = mockStrategyCycle(strategy.id());
         TradingAccount account = mockAccount();
@@ -159,7 +176,7 @@ class TradingCloseSchedulerTest {
 
         fire();
 
-        verify(useCase).executeBatchNow(List.of(context));
+        verify(useCase).executeBatchNow(List.of(context), DATE);
         verify(heartbeatPort).pingClose();
     }
 
@@ -181,12 +198,13 @@ class TradingCloseSchedulerTest {
 
     @Test
     void run_noActiveStrategies_callsExecuteBatchWithEmptyList() throws InterruptedException {
+        phaseSetByPlace(TradingBatchPhase.DONE); // 접수 단계에서 끝난 날 — 리포트 대기 없이 핑
         when(strategyPort.findAllActive(ACTIVE_USER_IDS)).thenReturn(List.of());
         when(contextFactory.buildAll(List.of())).thenReturn(List.of());
 
         fire();
 
-        verify(useCase).executeBatchNow(List.of());
+        verify(useCase).executeBatchNow(List.of(), DATE);
         verify(heartbeatPort).pingClose();
     }
 
@@ -200,7 +218,7 @@ class TradingCloseSchedulerTest {
         doAnswer(invocation -> {
             Thread.currentThread().interrupt();
             throw new InterruptedException("interrupted");
-        }).when(useCase).executeBatchNow(anyList());
+        }).when(useCase).executeBatchNow(anyList(), any());
 
         fire();
 
@@ -217,7 +235,7 @@ class TradingCloseSchedulerTest {
 
         when(strategyPort.findAllActive(ACTIVE_USER_IDS)).thenReturn(List.of(strategy));
         when(contextFactory.buildAll(any())).thenReturn(List.of(context));
-        doThrow(ex).when(useCase).executeBatchNow(any());
+        doThrow(ex).when(useCase).executeBatchNow(any(), any());
 
         fire();
 
@@ -237,7 +255,7 @@ class TradingCloseSchedulerTest {
 
         runNow(ZonedDateTime.of(2026, 10, 7, 4, 40, 0, 0, TimeZones.KST));
 
-        verify(useCase).executeBatchNow(List.of());
+        verify(useCase).executeBatchNow(List.of(), DATE);
         verifyNoInteractions(errorReportPort);
     }
 
@@ -260,7 +278,8 @@ class TradingCloseSchedulerTest {
         runNow(ZonedDateTime.of(2026, 10, 7, 4, 50, 0, 0, TimeZones.KST));
         runNow(ZonedDateTime.of(2026, 12, 2, 5, 50, 0, 0, TimeZones.KST));
 
-        verify(useCase, times(2)).executeBatchNow(List.of());
+        verify(useCase).executeBatchNow(List.of(), DATE);
+        verify(useCase).executeBatchNow(List.of(), LocalDate.of(2026, 12, 2));
         verify(errorReportPort, times(2)).reportError(any(IllegalStateException.class));
     }
 
@@ -285,27 +304,194 @@ class TradingCloseSchedulerTest {
 
     @Test
     void resume_takesOverCloseLock_runsFullBatch() throws InterruptedException {
+        phaseSetByPlace(TradingBatchPhase.DONE); // 접수 단계에서 끝난 날 — 리포트 대기 없이 핑
         when(strategyPort.findAllActive(ACTIVE_USER_IDS)).thenReturn(List.of());
         when(contextFactory.buildAll(any())).thenReturn(List.of());
 
         scheduler.resume();
 
         verify(schedulerLockService).takeOver(eq("trading-close"), eq(Duration.ofHours(3)), any());
-        verify(useCase).executeBatchNow(List.of());
+        verify(useCase).executeBatchNow(List.of(), DATE);
         verify(heartbeatPort).pingClose();
     }
 
     @Test
-    void resumeReport_takesOverCloseLock_runsReportOnly() throws InterruptedException {
+    void resumeReport_beforeReportTime_onlyReserves() throws InterruptedException {
+        // now 04:30 KST — 마감(05:00)+20분 전
+        doReturn(future).when(taskScheduler).schedule(any(Runnable.class), any(Instant.class));
+        when(batchRunPort.findPhase(any(), eq(DATE))).thenReturn(Optional.of(TradingBatchPhase.PLACED));
+
+        scheduler.resumeReport();
+
+        verify(taskScheduler).schedule(any(Runnable.class), eq(Instant.parse("2026-10-06T20:20:00Z")));
+        verifyNoInteractions(useCase, heartbeatPort);
+        verify(schedulerLockService, never()).takeOver(any(), any(), any());
+    }
+
+    @Test
+    void resumeReport_afterReportTime_takesOverAndReportsWithoutCloseNotice() throws InterruptedException {
+        now = Instant.parse("2026-10-06T20:30:00Z"); // 마감 +30분
         when(strategyPort.findAllActive(ACTIVE_USER_IDS)).thenReturn(List.of());
         when(contextFactory.buildAll(any())).thenReturn(List.of());
         when(batchRunPort.findPhase(any(), eq(DATE))).thenReturn(Optional.of(TradingBatchPhase.PLACED));
 
         scheduler.resumeReport();
 
-        verify(useCase).resumeCloseReport(List.of());
-        verify(useCase, never()).executeBatch(any());
+        verify(schedulerLockService).takeOver(eq("trading-close"), eq(Duration.ofHours(3)), any());
+        verify(useCase).reportClose(List.of(), DATE, false, true);
+        verify(useCase, never()).executeBatchNow(any(), any());
         verify(heartbeatPort).pingClose();
+    }
+
+    // --- CLOSE_REPORT 예약 ---
+
+    @Test
+    void schedule_registersReportReservationAtClosePlus20Minutes() {
+        now = Instant.parse("2026-10-06T13:00:00Z");
+        doReturn(future).when(taskScheduler).schedule(any(Runnable.class), any(Instant.class));
+
+        scheduler.schedule(DATE);
+
+        verify(taskScheduler).schedule(any(Runnable.class), eq(Instant.parse("2026-10-06T19:30:00Z"))); // 접수: 마감 -30분
+        verify(taskScheduler).schedule(any(Runnable.class), eq(Instant.parse("2026-10-06T20:20:00Z"))); // 리포트: 마감 +20분
+    }
+
+    @Test
+    void reconcile_registersReportReservationForToday() {
+        now = Instant.parse("2026-10-06T13:00:00Z");
+        doReturn(future).when(taskScheduler).schedule(any(Runnable.class), any(Instant.class));
+
+        scheduler.reconcile();
+
+        verify(taskScheduler).schedule(any(Runnable.class), eq(Instant.parse("2026-10-06T20:20:00Z")));
+    }
+
+    // 리포트 콜백 — 두 번째 등록(접수 콜백 다음)을 꺼내 실행한다
+    private Runnable reportCallback() {
+        now = Instant.parse("2026-10-06T13:00:00Z");
+        doReturn(future).when(taskScheduler).schedule(any(Runnable.class), any(Instant.class));
+        scheduler.schedule(DATE);
+        ArgumentCaptor<Runnable> callback = ArgumentCaptor.forClass(Runnable.class);
+        verify(taskScheduler).schedule(callback.capture(), eq(Instant.parse("2026-10-06T20:20:00Z")));
+        now = Instant.parse("2026-10-06T20:20:00Z");
+        return callback.getValue();
+    }
+
+    @Test
+    void reportCallback_placed_reportsWithCloseNoticeAndPings() throws InterruptedException {
+        when(strategyPort.findAllActive(ACTIVE_USER_IDS)).thenReturn(List.of());
+        when(contextFactory.buildAll(any())).thenReturn(List.of());
+        when(batchRunPort.findPhase(any(), eq(DATE))).thenReturn(Optional.empty());
+        Runnable callback = reportCallback();
+        when(batchRunPort.findPhase(any(), eq(DATE))).thenReturn(Optional.of(TradingBatchPhase.PLACED));
+        when(useCase.reportClose(List.of(), DATE, true, false)).thenReturn(Set.of());
+
+        callback.run();
+
+        verify(useCase).reportClose(List.of(), DATE, true, false);
+        verify(heartbeatPort).pingClose();
+    }
+
+    @Test
+    void reportCallback_firedEarly_rebooksSameFireAtWithoutReporting() throws InterruptedException {
+        Runnable callback = reportCallback();
+        when(batchRunPort.findPhase(any(), eq(DATE))).thenReturn(Optional.of(TradingBatchPhase.PLACED));
+        now = Instant.parse("2026-10-06T20:20:00Z").minusMillis(1); // 마감 +20분 1ms 전 조기 발화
+
+        callback.run();
+
+        verify(useCase, never()).reportClose(any(), any(), anyBoolean(), anyBoolean());
+        verify(taskScheduler, times(2)).schedule(any(Runnable.class), eq(Instant.parse("2026-10-06T20:20:00Z")));
+    }
+
+    @Test
+    void reportCallback_lockNotAcquired_skipsWithoutAlert() throws InterruptedException {
+        Runnable callback = reportCallback();
+        doReturn(false).when(schedulerLockService).tryRun(any(), any(), any());
+
+        callback.run();
+
+        verify(useCase, never()).reportClose(any(), any(), anyBoolean(), anyBoolean());
+        verifyNoInteractions(errorReportPort);
+    }
+
+    @Test
+    void runNow_phasePlaced_alertsWithoutPlacing() throws InterruptedException {
+        when(batchRunPort.findPhase(any(), eq(DATE))).thenReturn(Optional.of(TradingBatchPhase.PLACED));
+
+        runNow(ZonedDateTime.of(2026, 10, 7, 4, 40, 0, 0, TimeZones.KST));
+
+        verify(useCase, never()).executeBatchNow(any(), any());
+        verify(errorReportPort).reportError(argThat(e -> e.getMessage().contains("[마감 접수 불가] 접수 완료 후 리포트 대기 중 — 거래일 " + DATE)));
+    }
+
+    @Test
+    void reportCallback_deferredTickers_schedulesRetryTenMinutesLater() throws InterruptedException {
+        when(strategyPort.findAllActive(ACTIVE_USER_IDS)).thenReturn(List.of());
+        when(contextFactory.buildAll(any())).thenReturn(List.of());
+        Runnable callback = reportCallback();
+        when(batchRunPort.findPhase(any(), eq(DATE))).thenReturn(Optional.of(TradingBatchPhase.PLACED));
+        when(useCase.reportClose(List.of(), DATE, true, false)).thenReturn(Set.of(StrategyTicker.TQQQ));
+
+        callback.run();
+
+        verify(taskScheduler).schedule(any(Runnable.class), eq(now.plus(Duration.ofMinutes(10))));
+    }
+
+    @Test
+    void reportRetryCallback_reportsWithoutCloseNoticeButAlertsDeferred() throws InterruptedException {
+        when(strategyPort.findAllActive(ACTIVE_USER_IDS)).thenReturn(List.of());
+        when(contextFactory.buildAll(any())).thenReturn(List.of());
+        Runnable callback = reportCallback();
+        when(batchRunPort.findPhase(any(), eq(DATE))).thenReturn(Optional.of(TradingBatchPhase.PLACED));
+        when(useCase.reportClose(List.of(), DATE, true, false)).thenReturn(Set.of(StrategyTicker.TQQQ));
+        callback.run();
+        ArgumentCaptor<Runnable> retry = ArgumentCaptor.forClass(Runnable.class);
+        verify(taskScheduler).schedule(retry.capture(), eq(now.plus(Duration.ofMinutes(10))));
+        now = now.plus(Duration.ofMinutes(10));
+
+        retry.getValue().run();
+
+        verify(useCase).reportClose(List.of(), DATE, false, true);
+    }
+
+    @Test
+    void autoPlaceCallback_phasePlaced_runsNeitherPlaceNorReport() throws InterruptedException {
+        now = Instant.parse("2026-10-06T19:00:00Z");
+        doReturn(future).when(taskScheduler).schedule(any(Runnable.class), any(Instant.class));
+        scheduler.schedule(DATE);
+        ArgumentCaptor<Runnable> callback = ArgumentCaptor.forClass(Runnable.class);
+        verify(taskScheduler, atLeastOnce()).schedule(callback.capture(), any(Instant.class));
+        when(batchRunPort.findPhase(any(), eq(DATE))).thenReturn(Optional.of(TradingBatchPhase.PLACED));
+        now = Instant.parse("2026-10-06T19:30:00Z");
+
+        callback.getAllValues().get(0).run();
+
+        verify(useCase, never()).executeBatchNow(any(), any());
+        verify(useCase, never()).reportClose(any(), any(), anyBoolean(), anyBoolean());
+    }
+
+    @Test
+    void afterPlace_phaseDone_pings() throws InterruptedException {
+        when(strategyPort.findAllActive(ACTIVE_USER_IDS)).thenReturn(List.of());
+        when(contextFactory.buildAll(any())).thenReturn(List.of());
+        phaseSetByPlace(TradingBatchPhase.DONE);
+
+        fire();
+
+        verify(heartbeatPort).pingClose();
+    }
+
+    @Test
+    void afterPlace_phasePlaced_doesNotPingAndRegistersReport() throws InterruptedException {
+        when(strategyPort.findAllActive(ACTIVE_USER_IDS)).thenReturn(List.of());
+        when(contextFactory.buildAll(any())).thenReturn(List.of());
+        phaseSetByPlace(TradingBatchPhase.PLACED);
+
+        fire();
+
+        verify(heartbeatPort, never()).pingClose(); // 리포트 완료 핑이 대신한다
+        verify(taskScheduler, atLeastOnce()).schedule(any(Runnable.class), eq(Instant.parse("2026-10-06T20:20:00Z")));
     }
 
     @Test
@@ -332,7 +518,7 @@ class TradingCloseSchedulerTest {
 
         scheduler.reconcile();
 
-        verify(future).cancel(false);
+        verify(future, times(2)).cancel(false); // 접수 예약·리포트 예약
         verify(taskScheduler).schedule(any(Runnable.class), eq(close.minus(Duration.ofMinutes(30))));
         verify(taskScheduler).schedule(any(Runnable.class), eq(earlyClose.minus(Duration.ofMinutes(30))));
         verifyNoInteractions(errorReportPort);
@@ -359,10 +545,10 @@ class TradingCloseSchedulerTest {
 
         ArgumentCaptor<Runnable> callback = ArgumentCaptor.forClass(Runnable.class);
         verify(taskScheduler).schedule(callback.capture(), eq(RETRY_FROM));
-        callback.getValue().run();
+        callback.getAllValues().get(0).run();
         verify(schedulerLockService).tryRun(eq("trading-close"), eq(Duration.ofHours(3)), any());
-        verify(useCase).resumeCloseReport(List.of());
-        verify(useCase, never()).executeBatchNow(any());
+        verify(useCase).reportClose(List.of(), DATE, false, true);
+        verify(useCase, never()).executeBatchNow(any(), any());
         verify(schedulerLockService, never()).takeOver(any(), any(), any());
     }
 
@@ -396,7 +582,7 @@ class TradingCloseSchedulerTest {
         reconcileAt(RETRY_FROM, TradingBatchPhase.PLACED);
         ArgumentCaptor<Runnable> callback = ArgumentCaptor.forClass(Runnable.class);
         verify(taskScheduler).schedule(callback.capture(), eq(RETRY_FROM));
-        callback.getValue().run();
+        callback.getAllValues().get(0).run();
 
         verify(schedulerLockService, never()).takeOver(any(), any(), any());
         verifyNoInteractions(useCase, errorReportPort);
@@ -408,12 +594,12 @@ class TradingCloseSchedulerTest {
         doReturn(future).when(taskScheduler).schedule(any(Runnable.class), any(Instant.class));
         scheduler.schedule(DATE);
         ArgumentCaptor<Runnable> callback = ArgumentCaptor.forClass(Runnable.class);
-        verify(taskScheduler).schedule(callback.capture(), any(Instant.class));
+        verify(taskScheduler, atLeastOnce()).schedule(callback.capture(), any(Instant.class));
         now = Instant.parse("2026-10-06T19:29:30Z"); // 예약 시각(19:30Z)보다 30초 일찍 발화
 
-        callback.getValue().run();
+        callback.getAllValues().get(0).run();
 
-        verify(useCase).executeBatchNow(any());
+        verify(useCase).executeBatchNow(any(), any());
         verifyNoInteractions(errorReportPort);
     }
 
@@ -422,6 +608,7 @@ class TradingCloseSchedulerTest {
         now = Instant.parse("2026-10-06T13:00:00Z");
         LocalDate holiday = DATE.plusDays(1);
         when(calendar.findSession(holiday)).thenReturn(Optional.empty());
+        lenient().when(batchRunPort.findPhase(any(), any())).thenReturn(Optional.empty());
         when(batchRunPort.findPhase(any(), eq(DATE))).thenReturn(Optional.of(TradingBatchPhase.DONE));
 
         scheduler.schedule(holiday);
@@ -439,7 +626,7 @@ class TradingCloseSchedulerTest {
         doThrow(new IllegalStateException("rejected")).when(taskScheduler).schedule(any(Runnable.class), any(Instant.class));
         scheduler.schedule(DATE);
 
-        verify(errorReportPort, times(2)).reportError(any(IllegalStateException.class));
+        verify(errorReportPort, times(2)).reportError(any(IllegalStateException.class)); // 접수 예약 실패만 알린다(리포트 예약 실패는 로그만)
     }
 
     @Test
@@ -448,10 +635,10 @@ class TradingCloseSchedulerTest {
         doReturn(future).when(taskScheduler).schedule(any(Runnable.class), any(Instant.class));
         scheduler.schedule(DATE);
         ArgumentCaptor<Runnable> callback = ArgumentCaptor.forClass(Runnable.class);
-        verify(taskScheduler).schedule(callback.capture(), any(Instant.class));
+        verify(taskScheduler, atLeastOnce()).schedule(callback.capture(), any(Instant.class));
         now = Instant.parse("2026-10-06T19:50:00Z");
 
-        callback.getValue().run();
+        callback.getAllValues().get(0).run();
 
         verify(errorReportPort).reportError(any(IllegalStateException.class));
         verifyNoInteractions(useCase, heartbeatPort);
@@ -463,11 +650,11 @@ class TradingCloseSchedulerTest {
         doReturn(future).when(taskScheduler).schedule(any(Runnable.class), any(Instant.class));
         scheduler.schedule(DATE);
         ArgumentCaptor<Runnable> callback = ArgumentCaptor.forClass(Runnable.class);
-        verify(taskScheduler).schedule(callback.capture(), any(Instant.class));
+        verify(taskScheduler, atLeastOnce()).schedule(callback.capture(), any(Instant.class));
         when(batchRunPort.findPhase(any(), eq(DATE))).thenReturn(Optional.of(TradingBatchPhase.DONE));
         now = Instant.parse("2026-10-06T19:30:00Z");
 
-        callback.getValue().run();
+        callback.getAllValues().get(0).run();
 
         verifyNoInteractions(useCase, heartbeatPort);
     }
@@ -478,10 +665,10 @@ class TradingCloseSchedulerTest {
         doReturn(future).when(taskScheduler).schedule(any(Runnable.class), any(Instant.class));
         scheduler.schedule(DATE);
         ArgumentCaptor<Runnable> callback = ArgumentCaptor.forClass(Runnable.class);
-        verify(taskScheduler).schedule(callback.capture(), any(Instant.class));
+        verify(taskScheduler, atLeastOnce()).schedule(callback.capture(), any(Instant.class));
         doThrow(new IllegalStateException("lock failed")).when(schedulerLockService).tryRun(any(), any(), any());
 
-        callback.getValue().run();
+        callback.getAllValues().get(0).run();
 
         verify(errorReportPort).reportError(any(IllegalStateException.class));
     }

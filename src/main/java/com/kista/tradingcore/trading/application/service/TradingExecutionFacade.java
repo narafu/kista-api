@@ -3,14 +3,17 @@ package com.kista.tradingcore.trading.application.service;
 import com.kista.tradingcore.trading.domain.model.CancelResult;
 import com.kista.tradingcore.trading.domain.model.NextOrdersPreview;
 import com.kista.tradingcore.trading.domain.model.BatchContext;
+import com.kista.shared.kernel.StrategyTicker;
 import com.kista.tradingcore.calendar.domain.model.DstInfo;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 
 import java.time.Clock;
+import java.time.LocalDate;
 import java.time.ZonedDateTime;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 
 // 매매 관련 서비스 3개를 TradingExecutionFacade 단일 진입점으로 위임하는 Facade
@@ -24,11 +27,6 @@ public class TradingExecutionFacade {
     private final TradingPreviewService tradingPreviewService;
     private final Clock clock; // 현재 시각 기준 — 테스트에서 Clock.fixed 주입
 
-    // 스케쥴러 — 배치 실행
-    public void executeBatch(List<BatchContext> contexts) throws InterruptedException {
-        tradingService.executeBatch(contexts);
-    }
-
     // 개장 스케쥴러 — 전략 order 생성 + INFINITE 지정가 매도 선접수 + 예수금 부족 시 사용자 알람
     public void placeOpenOrders(List<BatchContext> contexts) throws InterruptedException {
         tradingService.placeOpenOrders(contexts);
@@ -39,14 +37,15 @@ public class TradingExecutionFacade {
         tradingService.placeOpenOrders(contexts, DstInfo.immediateOpen(ZonedDateTime.now(clock)));
     }
 
-    // 마감 스케쥴러 수동 트리거 — 주문 대기 없이 즉시 실행
-    public void executeBatchNow(List<BatchContext> contexts) throws InterruptedException {
-        tradingService.executeBatch(contexts, tradingService.closeSession().withImmediateOrder(clock.instant()));
+    // 마감 스케쥴러(예약·수동·재개) — CLOSE_PLACE: 계획·접수까지 즉시 실행, 리포트는 reportClose가 따로 한다
+    public void executeBatchNow(List<BatchContext> contexts, LocalDate tradeDate) throws InterruptedException {
+        tradingService.placeClose(contexts, tradeDate);
     }
 
-    // 재기동 재개 — 마감 배치 접수 완료 이후 중단분 리포트
-    public void resumeCloseReport(List<BatchContext> contexts) throws InterruptedException {
-        tradingService.resumeCloseReport(contexts, tradingService.closeSession());
+    // 마감 스케쥴러 — CLOSE_REPORT: 접수 주문을 DB에서 재조립해 체결 리포트, 반환은 확정 종가가 없어 보류한 종목
+    public Set<StrategyTicker> reportClose(List<BatchContext> contexts, LocalDate tradeDate,
+                                           boolean notifyClose, boolean alertDeferred) throws InterruptedException {
+        return tradingService.reportClose(contexts, tradeDate, notifyClose, alertDeferred);
     }
 
     // 전략 주문 전체 취소 (오늘 PLANNED + PLACED, best-effort)

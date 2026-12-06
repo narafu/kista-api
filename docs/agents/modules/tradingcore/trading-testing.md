@@ -1,8 +1,8 @@
 # trading 모듈 테스트 패턴
 
 ### TradingService execute() 가격 주입 패턴
-- `execute(strategy, tradingAccount, userProfile, DstInfo)`는 단건 래퍼로 `executeBatch`에 위임한다 — 현재가는 `TradingPriceFetcher`가 `BrokerPricePort`로 일괄 조회하므로 테스트는 `BrokerPricePort` mock을 stub한다. 배치 경로 테스트의 계좌는 `TradingFixtures.tradingAccount(id, userId)`·`tossTradingAccount`를 쓰고, 브로커 포트 stub 매처는 `tradingAccount.brokerRef()`를 쓴다. 소유권 검증 경로(`AccountPort.requireOwnedAccount` 등)만 `kisAccount`(Account)를 유지
-- `executeBatch(List, DstInfo)` package-private 오버로드 — DstInfo 직접 주입으로 sleep 우회
+- 마감 배치 테스트는 `placeClose(contexts, tradeDate)`(접수까지)와 `reportClose(contexts, tradeDate, notifyClose, alertDeferred)`(DB 재조립 리포트 — `orderPort.findByStrategyId`·`balanceLoader` stub 필요)를 따로 부른다 — 현재가는 `TradingPriceFetcher`가 `BrokerPricePort`로 일괄 조회하므로 테스트는 `BrokerPricePort` mock을 stub한다. 배치 경로 테스트의 계좌는 `TradingFixtures.tradingAccount(id, userId)`·`tossTradingAccount`를 쓰고, 브로커 포트 stub 매처는 `tradingAccount.brokerRef()`를 쓴다. 소유권 검증 경로(`AccountPort.requireOwnedAccount` 등)만 `kisAccount`(Account)를 유지
+- 개장 배치만 `placeOpenOrders(List, DstInfo)` package-private 오버로드로 DstInfo를 주입해 sleep을 우회한다(마감 배치에는 대기가 없다)
 
 ### TradingService·전략 테스트 패턴
 - `TradingServiceTest`는 가격의 계좌 출처를 고정하지 않는다(`TradingPriceFetcherTest`가 검증). `when(infiniteStrategy.buildOrders(any(InfinitePosition.class), any(LocalDate.class)))` 패턴 사용
