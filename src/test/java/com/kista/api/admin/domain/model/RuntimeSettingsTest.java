@@ -1,5 +1,6 @@
 package com.kista.api.admin.domain.model;
 
+import com.kista.api.benchmark.domain.model.EtfBenchmarkSymbol;
 import org.junit.jupiter.api.Test;
 
 import java.util.List;
@@ -29,7 +30,7 @@ class RuntimeSettingsTest {
 
     @Test
     void withBenchmarksReplacesOnlyBenchmarks() {
-        BenchmarkSettings custom = new BenchmarkSettings(new BenchmarkFieldSettings<>(List.of("VOO"), "VOO"));
+        BenchmarkSettings custom = new BenchmarkSettings(new BenchmarkFieldSettings<>(List.of(EtfBenchmarkSymbol.IBIT), EtfBenchmarkSymbol.IBIT));
 
         RuntimeSettings replaced = new RuntimeSettings(false, null).withBenchmarks(custom);
 

@@ -5,6 +5,7 @@ import com.kista.shared.platform.security.JwtAuthFilter;
 import com.kista.shared.platform.security.SecurityConfig;
 import com.kista.api.admin.domain.model.BenchmarkFieldSettings;
 import com.kista.api.admin.domain.model.BenchmarkSettings;
+import com.kista.api.benchmark.domain.model.EtfBenchmarkSymbol;
 import com.kista.api.admin.domain.model.RuntimeSettings;
 import com.kista.api.admin.domain.model.RuntimeSettingsBundle;
 import com.kista.tradingcore.trading.domain.model.TradingPolicySettings;
@@ -123,7 +124,7 @@ class AdminSettingsControllerTest {
     @Test
     void putSettings_savesProvidedBenchmarks() throws Exception {
         BenchmarkSettings customBenchmarks = new BenchmarkSettings(
-                new BenchmarkFieldSettings<>(List.of("SPY", "QQQ"), "QQQ"));
+                new BenchmarkFieldSettings<>(List.of(EtfBenchmarkSymbol.SPY, EtfBenchmarkSymbol.QQQ), EtfBenchmarkSymbol.QQQ));
         RuntimeSettingsBundle updated = new RuntimeSettingsBundle(
                 new RuntimeSettings(true, customBenchmarks), TradingPolicySettings.defaults());
         when(adminSettingsService.updateSettings(eq(ADMIN_ID), any(), eq(true))).thenReturn(updated);

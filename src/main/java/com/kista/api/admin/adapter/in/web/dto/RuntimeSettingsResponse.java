@@ -5,6 +5,7 @@ import com.fasterxml.jackson.annotation.JsonInclude;
 import com.kista.shared.kernel.Broker;
 import com.kista.api.admin.domain.model.BenchmarkFieldSettings;
 import com.kista.api.admin.domain.model.BenchmarkSettings;
+import com.kista.api.benchmark.domain.model.EtfBenchmarkSymbol;
 import com.kista.api.admin.domain.model.RuntimeSettings;
 import com.kista.api.admin.domain.model.RuntimeSettingsBundle;
 import com.kista.tradingcore.trading.domain.model.StrategyCreationSettings;
@@ -80,7 +81,7 @@ public record RuntimeSettingsResponse(
 
     public record BenchmarkResponse(
             @Schema(description = "ETF 벤치마크 비교 자산 설정")
-            BenchmarkFieldResponse<String> etf
+            BenchmarkFieldResponse<EtfBenchmarkSymbol> etf
     ) { // 벤치마크 비교 자산 공개 설정
         static BenchmarkResponse from(BenchmarkSettings settings) {
             return new BenchmarkResponse(BenchmarkFieldResponse.from(settings.etf()));

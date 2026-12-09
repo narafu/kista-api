@@ -154,6 +154,7 @@ class MetaControllerTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.approvalRequired").value(true))
                 .andExpect(jsonPath("$.benchmarkEtf.defaultValue").value("SPY"))
+                .andExpect(jsonPath("$.benchmarkEtf.allowedValues").value(org.hamcrest.Matchers.contains("SPY", "QQQ", "QLD", "IBIT", "ETHA")))
                 .andExpect(jsonPath("$.brokers[?(@.code=='MERITZ')].enabled").value(org.hamcrest.Matchers.contains(false)))
                 .andExpect(jsonPath("$.brokers[?(@.code=='TOSS')].enabled").value(org.hamcrest.Matchers.contains(true)))
                 .andExpect(jsonPath("$.strategyTypes[?(@.code=='DCA')].enabled").value(org.hamcrest.Matchers.contains(false)))

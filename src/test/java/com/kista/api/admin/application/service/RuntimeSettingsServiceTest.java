@@ -3,6 +3,7 @@ package com.kista.api.admin.application.service;
 import com.kista.api.admin.application.port.output.RuntimeSettingsPort;
 import com.kista.api.admin.domain.model.BenchmarkFieldSettings;
 import com.kista.api.admin.domain.model.BenchmarkSettings;
+import com.kista.api.benchmark.domain.model.EtfBenchmarkSymbol;
 import com.kista.api.admin.domain.model.RuntimeSettings;
 import com.kista.api.user.application.event.ApprovalRequirementDisabledEvent;
 import org.junit.jupiter.api.BeforeEach;
@@ -61,7 +62,7 @@ class RuntimeSettingsServiceTest {
     @Test
     void update_whenBenchmarksOmitted_keepsPreviousBenchmarks() {
         BenchmarkSettings customBenchmarks = new BenchmarkSettings(
-                new BenchmarkFieldSettings<>(List.of("VOO", "TQQQ"), "VOO"));
+                new BenchmarkFieldSettings<>(List.of(EtfBenchmarkSymbol.IBIT, EtfBenchmarkSymbol.ETHA), EtfBenchmarkSymbol.IBIT));
         RuntimeSettings previous = new RuntimeSettings(true, customBenchmarks);
         // 요청 DTO에 benchmarks가 없었던 상황을 재현 — toDomain()이 이미 null을 defaults()로 치환한 상태
         RuntimeSettings requested = new RuntimeSettings(false, null);

@@ -3,7 +3,12 @@ package com.kista.api.admin.adapter.out.persistence.settings;
 import tools.jackson.core.JacksonException;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.node.ArrayNode;
 import tools.jackson.databind.node.ObjectNode;
+import com.kista.api.benchmark.domain.model.EtfBenchmarkSymbol;
+import lombok.extern.slf4j.Slf4j;
+import java.util.Arrays;
+import java.util.List;
 import com.kista.api.admin.domain.model.RuntimeSettings;
 import com.kista.api.admin.application.port.output.RuntimeSettingsPort;
 import lombok.AccessLevel;
@@ -11,6 +16,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
 
+@Slf4j
 @Component
 @RequiredArgsConstructor(access = AccessLevel.PACKAGE)
 class RuntimeSettingsPersistenceAdapter implements RuntimeSettingsPort {
@@ -56,7 +62,7 @@ class RuntimeSettingsPersistenceAdapter implements RuntimeSettingsPort {
 
     private RuntimeSettings deserialize(String json) {
         try {
-            return objectMapper.treeToValue(dropLegacyTradingSections(objectMapper.readTree(json)), RuntimeSettings.class);
+            return objectMapper.treeToValue(dropUnsupportedEtfSymbols(dropLegacyTradingSections(objectMapper.readTree(json))), RuntimeSettings.class);
         } catch (JacksonException | IllegalArgumentException e) {
             throw new IllegalStateException("runtime settings deserialization failed", e);
         }
@@ -68,6 +74,26 @@ class RuntimeSettingsPersistenceAdapter implements RuntimeSettingsPort {
         if (root instanceof ObjectNode node) {
             node.remove("brokers");
             node.remove("strategies");
+        }
+        return root;
+    }
+
+    // EtfBenchmarkSymbol에서 빠진 심볼이 저장 행에 남아 있으면 읽기 시점에 버려 로드 실패를 막는다(저장 시 검증은 그대로).
+    private static JsonNode dropUnsupportedEtfSymbols(JsonNode root) {
+        if (!(root.path("benchmarks").path("etf") instanceof ObjectNode etf) || !(etf.get("allowedValues") instanceof ArrayNode allowed)) {
+            return root;
+        }
+        List<String> supported = Arrays.stream(EtfBenchmarkSymbol.values()).map(Enum::name).toList();
+        // 지원하지 않는 허용값 제거
+        allowed.valueStream().map(JsonNode::asString).filter(v -> !supported.contains(v))
+                .toList().forEach(v -> log.warn("[설정] 지원하지 않는 ETF 벤치마크 심볼을 버립니다: {}", v));
+        List<String> kept = allowed.valueStream().map(JsonNode::asString).filter(supported::contains).toList();
+        // 전부 사라지면 첫 심볼 하나로, 기본값이 사라졌으면 남은 첫 값으로 대체한다
+        List<String> result = kept.isEmpty() ? List.of(supported.get(0)) : kept;
+        allowed.removeAll();
+        result.forEach(allowed::add);
+        if (!result.contains(etf.path("defaultValue").asString(""))) {
+            etf.put("defaultValue", result.get(0));
         }
         return root;
     }

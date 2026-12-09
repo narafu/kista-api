@@ -9,9 +9,14 @@ import org.springframework.stereotype.Component;
 import tools.jackson.core.JacksonException;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.node.ArrayNode;
 import tools.jackson.databind.node.ObjectNode;
 
+import com.kista.shared.kernel.StrategyTicker;
+import com.kista.shared.kernel.StrategyType;
+
 import java.util.Iterator;
+import java.util.List;
 import java.util.Map;
 
 @Slf4j
@@ -50,7 +55,7 @@ class TradingPolicySettingsPersistenceAdapter implements TradingPolicySettingsPo
 
     private TradingPolicySettings deserialize(String json) {
         try {
-            JsonNode root = backfillMissingEnumKeys(objectMapper.readTree(json));
+            JsonNode root = dropUnsupportedTickers(backfillMissingEnumKeys(objectMapper.readTree(json)));
             return objectMapper.treeToValue(root, TradingPolicySettings.class);
         } catch (JacksonException | IllegalArgumentException e) {
             throw new IllegalStateException("거래 정책 역직렬화에 실패했습니다.", e);
@@ -63,6 +68,28 @@ class TradingPolicySettingsPersistenceAdapter implements TradingPolicySettingsPo
         JsonNode defaultsNode = objectMapper.valueToTree(TradingPolicySettings.defaults());
         backfillSection((ObjectNode) root, defaultsNode, "brokers");
         backfillSection((ObjectNode) root, defaultsNode, "strategies");
+        return root;
+    }
+
+    // 전략 capability에서 빠진 ticker(삭제된 enum 상수 포함)가 저장 행에 남아 있으면 읽기 시점에 버려
+    // 도메인 검증 실패로 전체 로드가 깨지지 않게 한다. 저장 시 검증(400)은 그대로다.
+    private JsonNode dropUnsupportedTickers(JsonNode root) {
+        for (StrategyType type : StrategyType.values()) {
+            JsonNode ticker = root.path("strategies").path(type.name()).path("ticker");
+            if (!(ticker instanceof ObjectNode tickerNode) || !(tickerNode.get("allowedValues") instanceof ArrayNode allowed)) continue;
+            List<String> supported = type.capability().availableTickers().stream().map(StrategyTicker::name).toList();
+            // 지원하지 않는 허용값 제거
+            allowed.valueStream().map(JsonNode::asString).filter(v -> !supported.contains(v))
+                    .toList().forEach(v -> log.warn("[정책] 지원하지 않는 ticker를 버립니다: {}.{}", type, v));
+            List<String> kept = allowed.valueStream().map(JsonNode::asString).filter(supported::contains).toList();
+            // 전부 사라지면 첫 지원 ticker 하나로, 기본값이 사라졌으면 남은 첫 값으로 대체한다
+            List<String> result = kept.isEmpty() ? List.of(supported.get(0)) : kept;
+            allowed.removeAll();
+            result.forEach(allowed::add);
+            if (!result.contains(tickerNode.path("defaultValue").asString(""))) {
+                tickerNode.put("defaultValue", result.get(0));
+            }
+        }
         return root;
     }
 

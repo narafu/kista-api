@@ -1,6 +1,8 @@
 package com.kista.tradingcore.trading.adapter.out.persistence.policy;
 
 import com.kista.shared.kernel.Broker;
+import com.kista.shared.kernel.StrategyTicker;
+import com.kista.shared.kernel.StrategyType;
 import com.kista.tradingcore.trading.domain.model.TradingPolicySettings;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -116,5 +118,44 @@ class TradingPolicySettingsPersistenceAdapterTest {
 
         assertThat(loaded).isEqualTo(TradingPolicySettings.defaults());
         assertThat(loaded.brokers().keySet()).extracting(Enum::name).doesNotContain("GONE");
+    }
+
+    // INFINITE ticker 설정을 덮어쓴 저장 행을 만들어 로드한다
+    private TradingPolicySettings loadInfiniteTicker(String allowedJson, String defaultValue) throws Exception {
+        ObjectNode root = (ObjectNode) objectMapper.valueToTree(TradingPolicySettings.defaults());
+        ObjectNode ticker = (ObjectNode) root.get("strategies").get("INFINITE").get("ticker");
+        ticker.set("allowedValues", objectMapper.readTree(allowedJson));
+        ticker.put("defaultValue", defaultValue);
+        when(repository.findById(TradingPolicySettingsPersistenceAdapter.SETTING_KEY)).thenReturn(Optional.of(
+                new TradingPolicySettingsEntity(TradingPolicySettingsPersistenceAdapter.SETTING_KEY, objectMapper.writeValueAsString(root))));
+        return adapter.load();
+    }
+
+    @Test
+    @DisplayName("capability 밖 ticker(UPRO)는 읽기 시점에 버리고 로드된다")
+    void loadDropsTickerOutsideCapability() throws Exception {
+        var ticker = loadInfiniteTicker("[\"SOXL\",\"UPRO\"]", "SOXL").strategy(StrategyType.INFINITE).ticker();
+
+        assertThat(ticker.allowedValues()).containsExactly(StrategyTicker.SOXL);
+        assertThat(ticker.defaultValue()).isEqualTo(StrategyTicker.SOXL);
+    }
+
+    @Test
+    @DisplayName("기본값이 지원 밖이라 버려지면 남은 첫 허용값이 기본값이 된다")
+    void loadFallsBackDefaultToFirstRemaining() throws Exception {
+        var ticker = loadInfiniteTicker("[\"UPRO\",\"USD\",\"SOXL\"]", "UPRO").strategy(StrategyType.INFINITE).ticker();
+
+        assertThat(ticker.allowedValues()).containsExactly(StrategyTicker.USD, StrategyTicker.SOXL);
+        assertThat(ticker.defaultValue()).isEqualTo(StrategyTicker.USD);
+    }
+
+    @Test
+    @DisplayName("허용값이 전부 지원 밖(삭제된 상수 포함)이면 capability 첫 ticker 하나로 대체된다")
+    void loadFallsBackToFirstCapabilityTickerWhenAllDropped() throws Exception {
+        var ticker = loadInfiniteTicker("[\"ZZZZ\",\"UPRO\"]", "ZZZZ").strategy(StrategyType.INFINITE).ticker();
+
+        StrategyTicker first = StrategyType.INFINITE.capability().availableTickers().iterator().next();
+        assertThat(ticker.allowedValues()).containsExactly(first);
+        assertThat(ticker.defaultValue()).isEqualTo(first);
     }
 }

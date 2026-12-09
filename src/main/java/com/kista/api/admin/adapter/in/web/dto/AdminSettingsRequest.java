@@ -147,7 +147,7 @@ public record AdminSettingsRequest(
     ) { // 벤치마크 비교 자산 관리자 입력 — EtfBenchmarkSymbol enum 직결로 시세 동기화 대상 밖 심볼 저장을 막는다
         BenchmarkSettings toDomain() {
             return new BenchmarkSettings(new BenchmarkFieldSettings<>(
-                    etf.allowedValues().stream().map(Enum::name).toList(), etf.defaultValue().name()));
+                    etf.allowedValues(), etf.defaultValue()));
         }
     }
 
