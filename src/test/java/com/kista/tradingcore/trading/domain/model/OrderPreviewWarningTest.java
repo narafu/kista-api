@@ -66,7 +66,7 @@ class OrderPreviewWarningTest {
     @Test
     void ledger_shortfall_detail_carries_amounts() {
         assertThat(OrderPreviewWarning.of(preview(List.of(BUY), List.of(), SHORT, null, null)).getFirst().detail())
-                .isEqualTo("전략 원장 예수금이 부족해 매수가 접수되지 않습니다(원장 $50.00 / 필요 $100.00).");
+                .isEqualTo("전략 원장 예수금 $50.00로는 매수 $100.00를 접수할 수 없습니다.");
     }
 
     @Test
@@ -88,15 +88,17 @@ class OrderPreviewWarningTest {
         List<OrderPreviewWarning> warnings = OrderPreviewWarning.of(preview(List.of(BUY), List.of(), null, partial, null));
         assertThat(warnings).extracting(OrderPreviewWarning::code).containsExactly(Code.ACCOUNT_CASH_PARTIAL);
         // 보정 주문 제외 금액 = 326.41 − 115.60 = 210.81
-        assertThat(warnings.getFirst().detail()).isEqualTo("계좌 예수금이 부족해 보정 주문이 거절될 수 있습니다(주문가능 $250.00 / 계좌 전체 접수 필요 $326.41 · 보정 주문 제외 $210.81).");
+        assertThat(warnings.getFirst().detail()).isEqualTo("계좌 예수금 $250.00로는 매수 $326.41를 다 접수할 수 없습니다. 보정 주문을 뺀 $210.81는 접수할 수 있어 보정 주문만 거절될 수 있습니다.");
         // 보정 주문이 없으면 제외 금액 표기도 없고 전체 부족
         List<OrderPreviewWarning> noCorrection = OrderPreviewWarning.of(preview(List.of(BUY), List.of(), null, cash("250", "326.41", "0", false), null));
         assertThat(noCorrection).extracting(OrderPreviewWarning::code).containsExactly(Code.ACCOUNT_CASH_SHORTFALL);
-        assertThat(noCorrection.getFirst().detail()).isEqualTo("계좌 예수금이 부족해 매수가 거절될 수 있습니다(주문가능 $250.00 / 계좌 전체 접수 필요 $326.41).");
+        assertThat(noCorrection.getFirst().detail()).isEqualTo("계좌 예수금 $250.00로는 매수 $326.41를 다 접수할 수 없습니다.");
         // 경계: 0.4 − 0.1 = 0.3 이면 충분(같음)으로 본다
         assertThat(codes(preview(List.of(BUY), List.of(), null, cash("0.3", "0.4", "0.1", false), null))).containsExactly(Code.ACCOUNT_CASH_PARTIAL);
         // 보정 주문을 빼도 부족하면 전체 부족
-        assertThat(codes(preview(List.of(BUY), List.of(), null, cash("200", "326.41", "115.6", false), null))).containsExactly(Code.ACCOUNT_CASH_SHORTFALL);
+        List<OrderPreviewWarning> stillShort = OrderPreviewWarning.of(preview(List.of(BUY), List.of(), null, cash("200", "326.41", "115.6", false), null));
+        assertThat(stillShort).extracting(OrderPreviewWarning::code).containsExactly(Code.ACCOUNT_CASH_SHORTFALL);
+        assertThat(stillShort.getFirst().detail()).isEqualTo("계좌 예수금 $200.00로는 매수 $326.41를 다 접수할 수 없습니다. 보정 주문을 빼도 $210.81가 필요합니다.");
         assertThat(codes(preview(List.of(BUY), List.of(), null, cash("250", "326.41", "115.6", true), null))).isEmpty();
         // 원장 거절이면 계좌 예수금 경고 자체가 없다
         assertThat(codes(preview(List.of(BUY), List.of(), SHORT, partial, null))).containsExactly(Code.LEDGER_SHORTFALL);
@@ -108,7 +110,7 @@ class OrderPreviewWarningTest {
 
         List<OrderPreviewWarning> warnings = OrderPreviewWarning.of(preview(List.of(SELL), List.of(), null, null, holdingsShort));
         assertThat(warnings).extracting(OrderPreviewWarning::code).containsExactly(Code.HOLDINGS_SHORTFALL);
-        assertThat(warnings.getFirst().detail()).isEqualTo("보유 수량이 부족해 매도가 거절될 수 있습니다(판매가능 10 / 종목 전체 필요 30).");
+        assertThat(warnings.getFirst().detail()).isEqualTo("판매 가능 수량 10주로는 매도 30주를 다 접수할 수 없습니다.");
         assertThat(codes(preview(List.of(SELL), List.of(), null, null,
                 new AccountHoldingsCheckPreview(new BigDecimal("10"), new BigDecimal("30"), true)))).isEmpty();
         // (계좌, 종목) 단위 값이라 SELL 계획이 없는 전략에는 경고를 붙이지 않는다

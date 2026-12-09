@@ -862,7 +862,7 @@ class TradingCycleControllerTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.warnings.length()").value(1))
                 .andExpect(jsonPath("$.warnings[0].code").value("LEDGER_SHORTFALL"))
-                .andExpect(jsonPath("$.warnings[0].detail").value("전략 원장 예수금이 부족해 매수가 접수되지 않습니다(원장 $50.00 / 필요 $100.00)."));
+                .andExpect(jsonPath("$.warnings[0].detail").value("전략 원장 예수금 $50.00로는 매수 $100.00를 접수할 수 없습니다."));
     }
 
     // --- 검증 전용 엔드포인트 — 통과·거절 모두 200 + {fieldErrors, warnings, derived} ---

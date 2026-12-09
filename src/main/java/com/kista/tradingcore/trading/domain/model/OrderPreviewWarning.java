@@ -50,28 +50,29 @@ public record OrderPreviewWarning(
         LedgerCheckPreview ledger = preview.ledgerCheck();
         boolean ledgerRejected = hasBuy && ledger != null && !ledger.sufficient();
         if (ledgerRejected) {
-            warnings.add(new OrderPreviewWarning(Code.LEDGER_SHORTFALL, "전략 원장 예수금이 부족해 매수가 접수되지 않습니다(원장 %s / 필요 %s)."
+            warnings.add(new OrderPreviewWarning(Code.LEDGER_SHORTFALL, "전략 원장 예수금 %s로는 매수 %s를 접수할 수 없습니다."
                     .formatted(usd(ledger.remainingLedger()), usd(ledger.requiredBuyUsd()))));
         }
         // 계좌 예수금 — 계좌 단위 값이라 BUY 계획이 있을 때만, 원장 거절이면 BUY가 나가지 않아 생략
         AccountCashCheckPreview cash = preview.accountCashCheck();
         if (hasBuy && !ledgerRejected && cash != null && !cash.sufficient()) {
-            String amounts = "주문가능 %s / 계좌 전체 접수 필요 %s".formatted(usd(cash.availableUsd()), usd(cash.requiredBuyUsd()));
-            boolean partial = false; // 부족이지만 보정 주문을 빼면 충분 — 부족·부분 부족 중 하나만 싣는다
-            if (cash.correctionBuyUsd().signum() > 0) {
+            // 숫자를 괄호에 나열하지 않고 문장으로 풀어 쓴다 — UI가 문장마다 줄을 나누므로 줄바꿈은 넣지 않는다
+            String head = "계좌 예수금 %s로는 매수 %s를 다 접수할 수 없습니다.".formatted(usd(cash.availableUsd()), usd(cash.requiredBuyUsd()));
+            if (cash.correctionBuyUsd().signum() <= 0) {
+                warnings.add(new OrderPreviewWarning(Code.ACCOUNT_CASH_SHORTFALL, head));
+            } else {
                 // 보정 주문 지정가는 접수 시 묶이지만 체결은 단위금액 안에서 끝난다 — 보정분을 빼면 충분한지로 부분 부족을 가른다
                 BigDecimal excluded = cents(cash.requiredBuyUsd()).subtract(cents(cash.correctionBuyUsd()));
-                amounts += " · 보정 주문 제외 " + usd(excluded);
-                partial = cents(cash.availableUsd()).compareTo(excluded) >= 0;
+                boolean partial = cents(cash.availableUsd()).compareTo(excluded) >= 0; // 부족·부분 부족 중 하나만 싣는다
+                warnings.add(partial
+                        ? new OrderPreviewWarning(Code.ACCOUNT_CASH_PARTIAL, head + " 보정 주문을 뺀 %s는 접수할 수 있어 보정 주문만 거절될 수 있습니다.".formatted(usd(excluded)))
+                        : new OrderPreviewWarning(Code.ACCOUNT_CASH_SHORTFALL, head + " 보정 주문을 빼도 %s가 필요합니다.".formatted(usd(excluded))));
             }
-            warnings.add(partial
-                    ? new OrderPreviewWarning(Code.ACCOUNT_CASH_PARTIAL, "계좌 예수금이 부족해 보정 주문이 거절될 수 있습니다(%s).".formatted(amounts))
-                    : new OrderPreviewWarning(Code.ACCOUNT_CASH_SHORTFALL, "계좌 예수금이 부족해 매수가 거절될 수 있습니다(%s).".formatted(amounts)));
         }
         // 보유 수량 — (계좌, 종목) 단위 값이라 SELL 계획이 있을 때만
         AccountHoldingsCheckPreview holdings = preview.accountHoldingsCheck();
         if (hasSell && holdings != null && !holdings.sufficient()) {
-            warnings.add(new OrderPreviewWarning(Code.HOLDINGS_SHORTFALL, "보유 수량이 부족해 매도가 거절될 수 있습니다(판매가능 %s / 종목 전체 필요 %s)."
+            warnings.add(new OrderPreviewWarning(Code.HOLDINGS_SHORTFALL, "판매 가능 수량 %s주로는 매도 %s주를 다 접수할 수 없습니다."
                     .formatted(holdings.availableQuantity().stripTrailingZeros().toPlainString(),
                             holdings.requiredSellQuantity().stripTrailingZeros().toPlainString())));
         }
