@@ -699,3 +699,26 @@ ssh kista-server 'docker ps -a --format "{{.Names}}\t{{.Status}}" | grep kista-'
 **R3 범위 축소(사용자 결정 2026-12-05).** R3는 ops 분리(런타임 설정·감사·오류 로그·텔레그램 + 관리자 컨트롤러·서비스 전부, 새 타입 없이 이동만), `api.web` 조립 코드 → app, `ErrorCodeOpenApiCustomizer` → platform, `trading-web` 삭제, `ExceptionResponseTableTest` 통합만 한다. `AppErrorLogPersistenceAdapter`는 계획이 리스너로 적었지만 `AppErrorLogPort` 구현체라(EPR 행 없음) 엔티티·JpaRepository와 함께 ops로 옮긴다 — admin에는 리스너 2개(`AppErrorRaisedListener`·`UserSeedPromotedAuditListener`)만 남고 R5 커밋이 리스너 이동만 담는다(사용자 결정 2026-12-05). `api.web`은 `api.app`(모듈 id `app`)으로 rename한다. 관리자 엔드포인트의 소유 모듈 이동은 감사 로그 자리·승인 포트 방향 설계와 R6(포트 역전 제거)를 거친 뒤, ⑦ 이후로 이월한다.
 
 **착수 전 확인 항목(R4~R7 공통).** 수치 재측정에 더해 "목표 위치로 옮기면 지금 가드(`RootPackageBoundaryTest`·`platform_must_not_depend_on_other_modules`·Modulith 순환)가 허용하는가"를 이동 대상 타입마다 확인한다. 막히면 그 타입은 남기고 이 절처럼 기록한다.
+
+## 18. 6차 보정 (2026-12-10, R4 착수 전 — 6·16·17절과 다르면 이 절이 우선)
+
+**R4의 "단일 `notification` 모듈"은 지금 가드에서 만들 수 없다.** 16절은 "R0 뒤라 가능하다"고 했지만 R0는 Gradle만 합쳤고 `RootPackageBoundaryTest`의 tradingcore → api 금지는 그대로다(17절과 같은 유형). `3b22c1b70` 기준으로 이동 대상마다 확인했다.
+
+| 이동 대상 | 막는 것 |
+|---|---|
+| `TradingNotifyAdapter`·`TradingUserNotificationAdapter`·`RedisTradeEventPublisher`·`TradingUserProfiles` → api | 리스너 7개가 R5까지 `tradingcore.notify`에 남아 이들을 부른다 → tradingcore → api |
+| `api.notify` 발송부 → tradingcore | `UserPort`·`UserSettingsPort`·`User`를 읽는다 → tradingcore → api. FCM 토큰 테이블은 root 소유 `public.fcm_device_tokens`(users FK)라 스키마 소유에도 어긋난다 |
+| `CompositeUserNotificationAdapter` | 발송 포트 구현이면서 EPR 리스너 4개를 가진다. 옮기면 `listener_id`가 바뀌므로 R5 몫 |
+| 모듈 이름만 `notify` → `notification` | 같은 패키지의 리스너 FQCN이 모두 바뀐다(EPR). ⑦에서 한 번에 한다 |
+| `NotificationChannel`·`NotificationType`(16절이 R4로 미룬 재판정) | `tradingcore.trading`(`TradingUserProfile`·`TradingReporter`·`MarketEventNotifier`)이 쓴다. api로 가면 tradingcore → api, `tradingcore.notify`로 가면 trading ↔ trading-notify 순환. **kernel 유지** |
+
+**`Trading*Port` 3개는 포트 역전이 아니다.** 정의·구현·소비가 모두 `tradingcore.notify` 안에 있는 단일 구현 포트였다(`DEPENDENCY_INVERSION_PORTS`에 없고 제거 대기 목록에 있었다). 모듈을 합치지 않아도 지울 수 있다.
+
+**R4 범위 축소.** R4는 포트 3개 삭제(`PENDING_REMOVAL_CEILING` 59 → 53, 대기 항목 실측 56 → 53)와 위 판정 기록만 한다. 리스너 FQCN·메서드·이벤트 타입이 그대로라 EPR 런북 대상이 아니다. 모듈 병합은 ⑦ 뒤로 이월한다(로드맵 9-3: 가드는 약화하지 않고 뒤 단계로). 병합 시점은 사용자 결정(2026-12-03)을 바꾸는 일이라 `questions.md` Q-38로 확인받는다.
+
+**병합을 ⑦ 뒤로 미뤄도 순환은 남는다 — R5 착수 전에 풀어야 한다.** 6절 규칙 6과 R5("남의 이벤트를 듣는 notifier → 발행 모듈")대로 옮기면 발행 모듈이 notify를 부르는데, notify도 그 모듈을 읽고 있다.
+- user: `UserDeletedNotifier`·`CompositeUserNotificationAdapter`의 리스너·`UserFcmCleanupListener`가 user로 가면 user → notify가 생기고, notify → user(`UserPort`·`UserSettingsPort`·`TelegramBotInfoPort`)와 순환이다.
+- trading·account: 매매 notifier가 발행 모듈로 가면 발행 모듈 → trading-notify가 생긴다. `TradingUserNotificationAdapter`가 `TradingReport`·`TradingUserProfile`·`DcaRoundSkippedEvent`·`ApiKeyExpiringEvent`를 받으므로 순환이다.
+- market·benchmark·finance: notify가 이 모듈들의 이벤트만 읽으므로 리스너를 옮기면 방향이 뒤집힐 뿐 순환은 없다(`NotifyPort`는 이미 공개, `UserChannelNotifier`는 공개가 필요하다).
+
+순환을 끊으려면 notify가 업무 타입과 user를 모르고 수신자·제목·본문만 받아야 한다. 이는 13 U5(N16, 발송 통로)의 설계다. 그래서 R5에서 옮길 수 있는 것은 market·benchmark·finance 리스너와 admin 리스너뿐이고, user·매매 리스너는 U5가 먼저다.

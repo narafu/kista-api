@@ -9,7 +9,7 @@ Spring Modulith 모듈(CLOSED) — Telegram/FCM **순수 아웃바운드 알림 
 - `TradeSseEmitterRegistry`는 포트 없이 구체 클래스를 직접 주입한다(호출자가 `adapter.in.web` `TradeStreamController`와 같은 모듈 `RedisTradeEventSubscriber`뿐이라 포트 역전 불필요). 패키지 세그먼트 `sse`를 유지해야 한다 (가드: `HexagonalArchitectureTest.sse_emitter_registry_must_not_be_used_in_application_layer`). SSE wire 타입은 `shared.contract`의 `TradeEventMessage`/`TradeEventEnvelope`이고 `TradeLegSummary`(sharedkernel)와 별개다.
 - `PushNotificationRequestedListener`(동기 `@EventListener`): trading-core가 발행하는 `UserPushNotificationRequestedEvent`를 같은 프로세스에서 받아 `PushNotificationPort`로 FCM 발송한다. EPR 행을 남기지 않고 실패는 warn 후 삼킨다(푸시 유실 허용). 옛 Redis Stream(`stream:user.push-notification.requested`)은 삭제됐다.
 - `SchedulerNotifier`는 trading-core 잡 이름(`TRADING_JOBS`)을 건너뛴다. 이름 목록은 `SchedulerNotifierTradingJobsTest`가 trading-core 소스와 대조한다.
-- **텔레그램 봇 명령 채널은 ops 소유** → `ops.md`. **매매 알림 6종은 `com.kista.tradingcore.notify` 소유** → `modules/tradingcore/notify.md`.
+- **텔레그램 봇 명령 채널은 ops 소유** → `ops.md`. **매매 알림 리스너 7종은 `com.kista.tradingcore.notify` 소유** → `modules/tradingcore/notify.md`.
 
 ### FCM 디바이스 토큰 저장 규칙
 한 사용자가 같은 플랫폼의 여러 디바이스 토큰을 가질 수 있다. 신규 토큰을 저장할 때 같은 사용자·플랫폼 토큰을 일괄 삭제하지 않는다. 동일 토큰의 기존 소유 레코드만 삭제한 뒤 현재 사용자에게 저장한다.
