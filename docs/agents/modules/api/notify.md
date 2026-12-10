@@ -17,4 +17,4 @@ Spring Modulith 모듈(CLOSED) — Telegram/FCM **순수 아웃바운드 알림 
 ### 텔레그램 전송 (`TelegramHttpClient`)
 - 텔레그램 HTTP 전송은 `com.kista.shared.platform.telegram.TelegramHttpClient` 하나로 root와 trading-core가 공용한다. 새 텔레그램 API 호출은 이 클래스에 메서드를 추가하고 notify·admin에 `RestClient`를 직접 쓰지 않는다. 사용자 botToken 호출이 필요하면 소유 모듈 포트(예: user `TelegramBotInfoPort`)를 `adapter/out/gateway` 어댑터(`TelegramBotInfoAdapter`)가 구현·위임한다.
 - `RestClient` 빈이 여러 개라 빈 이름은 `telegramRestClient`/`telegramHttpClient`다. 주입은 필드명 `telegramRestClient` 또는 `TelegramHttpClient` 타입으로만 받는다(불일치 시 `NoUniqueBeanDefinitionException`).
-- 사용자 봇 알림 규칙은 `modules/tradingcore/notify.md` "사용자 봇 발송 규칙"과 `architecture.md` "텔레그램 알림".
+- 사용자 봇 알림 규칙은 `modules/tradingcore/notify.md` "사용자 봇 발송 규칙"과 `architecture.md` "웹 계층 공통".
