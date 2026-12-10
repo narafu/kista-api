@@ -714,11 +714,11 @@ ssh kista-server 'docker ps -a --format "{{.Names}}\t{{.Status}}" | grep kista-'
 
 **`Trading*Port` 3개는 포트 역전이 아니다.** 정의·구현·소비가 모두 `tradingcore.notify` 안에 있는 단일 구현 포트였다(`DEPENDENCY_INVERSION_PORTS`에 없고 제거 대기 목록에 있었다). 모듈을 합치지 않아도 지울 수 있다.
 
-**R4 범위 축소.** R4는 포트 3개 삭제(`PENDING_REMOVAL_CEILING` 59 → 53, 대기 항목 실측 56 → 53)와 위 판정 기록만 한다. 리스너 FQCN·메서드·이벤트 타입이 그대로라 EPR 런북 대상이 아니다. 모듈 병합은 ⑦ 뒤로 이월한다(로드맵 9-3: 가드는 약화하지 않고 뒤 단계로). 병합 시점은 사용자 결정(2026-12-03)을 바꾸는 일이라 `questions.md` Q-38로 확인받는다.
+**R4 범위 축소.** R4는 포트 3개 삭제(`PENDING_REMOVAL_CEILING` 59 → 53, 대기 항목 실측 56 → 53)와 위 판정 기록만 한다. 리스너 FQCN·메서드·이벤트 타입이 그대로라 EPR 런북 대상이 아니다. 모듈 병합은 ⑦ 뒤로 이월한다(로드맵 9-3: 가드는 약화하지 않고 뒤 단계로). 병합은 ⑦ 뒤에 13 U5와 함께 한다(사용자 결정 2026-12-10, `questions.md` Q-38).
 
 **병합을 ⑦ 뒤로 미뤄도 순환은 남는다 — R5 착수 전에 풀어야 한다.** 6절 규칙 6과 R5("남의 이벤트를 듣는 notifier → 발행 모듈")대로 옮기면 발행 모듈이 notify를 부르는데, notify도 그 모듈을 읽고 있다.
 - user: `UserDeletedNotifier`·`CompositeUserNotificationAdapter`의 리스너·`UserFcmCleanupListener`가 user로 가면 user → notify가 생기고, notify → user(`UserPort`·`UserSettingsPort`·`TelegramBotInfoPort`)와 순환이다.
 - trading·account: 매매 notifier가 발행 모듈로 가면 발행 모듈 → trading-notify가 생긴다. `TradingUserNotificationAdapter`가 `TradingReport`·`TradingUserProfile`·`DcaRoundSkippedEvent`·`ApiKeyExpiringEvent`를 받으므로 순환이다.
 - market·benchmark·finance: notify가 이 모듈들의 이벤트만 읽으므로 리스너를 옮기면 방향이 뒤집힐 뿐 순환은 없다(`NotifyPort`는 이미 공개, `UserChannelNotifier`는 공개가 필요하다).
 
-순환을 끊으려면 notify가 업무 타입과 user를 모르고 수신자·제목·본문만 받아야 한다. 이는 13 U5(N16, 발송 통로)의 설계다. 그래서 R5에서 옮길 수 있는 것은 market·benchmark·finance 리스너와 admin 리스너뿐이고, user·매매 리스너는 U5가 먼저다.
+순환을 끊으려면 notify가 업무 타입과 user를 모르고 수신자·제목·본문만 받아야 한다. 이는 13 U5(N16, 발송 통로)의 설계다. 그래서 R5에서 옮길 수 있는 것은 market·benchmark·finance 리스너와 admin 리스너뿐이다. user·매매 리스너는 Q-38 결정에 따라 ⑦ 뒤 U5·모듈 병합과 함께 옮기며, 그 배포도 EPR 런북 대상이다.
