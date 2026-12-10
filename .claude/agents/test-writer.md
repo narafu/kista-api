@@ -72,7 +72,7 @@ static final CyclePositionHistoryEntry HISTORY = new CyclePositionHistoryEntry(C
 서비스에 `private final` 필드 추가 → 해당 테스트에 `@Mock` 추가 필수:
 ```java
 @Mock
-private TradingRealtimeNotificationPort realtimeNotificationPort; // 누락 시 NPE
+private TradingUserProfilePort userProfilePort; // 누락 시 NPE
 ```
 
 ## TradingService 테스트 특이사항

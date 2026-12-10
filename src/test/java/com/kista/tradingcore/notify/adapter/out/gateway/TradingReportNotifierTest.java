@@ -3,8 +3,6 @@ package com.kista.tradingcore.notify.adapter.out.gateway;
 import com.kista.shared.support.FixedClockTestConfig;
 import com.kista.tradingcore.trading.application.port.output.TradingUserProfilePort;
 import com.kista.tradingcore.trading.domain.model.TradingUserProfile;
-import com.kista.tradingcore.notify.application.port.output.TradingRealtimeNotificationPort;
-import com.kista.tradingcore.notify.application.port.output.TradingUserNotificationPort;
 import com.kista.tradingcore.trading.application.event.TradingReportReadyEvent;
 import com.kista.shared.kernel.OrderDirection;
 import com.kista.tradingcore.trading.domain.model.TradeLegSummary;
@@ -37,8 +35,8 @@ import com.kista.shared.kernel.StrategyType;
 @ExtendWith(MockitoExtension.class)
 class TradingReportNotifierTest {
 
-    @Mock TradingUserNotificationPort userNotificationPort;
-    @Mock TradingRealtimeNotificationPort realtimeNotificationPort;
+    @Mock TradingUserNotificationAdapter userNotificationAdapter;
+    @Mock RedisTradeEventPublisher tradeEventPublisher;
     @Mock TradingUserProfilePort userProfilePort;
 
     private static final UUID USER_ID = UUID.randomUUID();
@@ -65,39 +63,39 @@ class TradingReportNotifierTest {
 
     @Test
     void reportEnabled_true이면_리포트를_발송한다() {
-        TradingReportNotifier notifier = new TradingReportNotifier(userNotificationPort, realtimeNotificationPort, userProfilePort, FixedClockTestConfig.FIXED);
+        TradingReportNotifier notifier = new TradingReportNotifier(userNotificationAdapter, tradeEventPublisher, userProfilePort, FixedClockTestConfig.FIXED);
         TradingReportReadyEvent event = new TradingReportReadyEvent(USER_ID, ACCOUNT_ID, STRATEGY_ID, ACCOUNT_NICKNAME, REPORT, List.of(), true);
 
         notifier.onTradingReportReady(event);
 
-        verify(userNotificationPort).notifyTradingReport(PROFILE, ACCOUNT_NICKNAME, REPORT);
+        verify(userNotificationAdapter).notifyTradingReport(PROFILE, ACCOUNT_NICKNAME, REPORT);
     }
 
     @Test
     void reportEnabled_false이면_리포트_발송을_생략한다() {
-        TradingReportNotifier notifier = new TradingReportNotifier(userNotificationPort, realtimeNotificationPort, userProfilePort, FixedClockTestConfig.FIXED);
+        TradingReportNotifier notifier = new TradingReportNotifier(userNotificationAdapter, tradeEventPublisher, userProfilePort, FixedClockTestConfig.FIXED);
         TradingReportReadyEvent event = new TradingReportReadyEvent(USER_ID, ACCOUNT_ID, STRATEGY_ID, ACCOUNT_NICKNAME, REPORT, List.of(), false);
 
         notifier.onTradingReportReady(event);
 
-        verify(userNotificationPort, never()).notifyTradingReport(any(), any(), any());
+        verify(userNotificationAdapter, never()).notifyTradingReport(any(), any(), any());
     }
 
     @Test
     void reportEnabled_false여도_SSE_알림은_항상_발송된다() {
-        TradingReportNotifier notifier = new TradingReportNotifier(userNotificationPort, realtimeNotificationPort, userProfilePort, FixedClockTestConfig.FIXED);
+        TradingReportNotifier notifier = new TradingReportNotifier(userNotificationAdapter, tradeEventPublisher, userProfilePort, FixedClockTestConfig.FIXED);
         TradingReportReadyEvent event = new TradingReportReadyEvent(
                 USER_ID, ACCOUNT_ID, STRATEGY_ID, ACCOUNT_NICKNAME, REPORT, List.of(buyLeg(), sellLeg()), false);
 
         notifier.onTradingReportReady(event);
 
-        verify(userNotificationPort, never()).notifyTradingReport(any(), any(), any());
-        verify(realtimeNotificationPort, times(2)).notifyTrade(eq(PROFILE.userId()), any());
+        verify(userNotificationAdapter, never()).notifyTradingReport(any(), any(), any());
+        verify(tradeEventPublisher, times(2)).notifyTrade(eq(PROFILE.userId()), any());
     }
 
     @Test
     void BUY_체결_건별로_SSE_알림을_발송한다() {
-        TradingReportNotifier notifier = new TradingReportNotifier(userNotificationPort, realtimeNotificationPort, userProfilePort, FixedClockTestConfig.FIXED);
+        TradingReportNotifier notifier = new TradingReportNotifier(userNotificationAdapter, tradeEventPublisher, userProfilePort, FixedClockTestConfig.FIXED);
         TradeLegSummary buy = buyLeg();
         TradingReportReadyEvent event = new TradingReportReadyEvent(USER_ID, ACCOUNT_ID, STRATEGY_ID, ACCOUNT_NICKNAME, REPORT, List.of(buy), true);
 
@@ -105,7 +103,7 @@ class TradingReportNotifierTest {
 
         // SSE payload에 계좌·전략 ID가 실려 UI가 해당 키만 무효화할 수 있다
         ArgumentCaptor<TradeEventMessage> captor = ArgumentCaptor.forClass(TradeEventMessage.class);
-        verify(realtimeNotificationPort, times(1)).notifyTrade(eq(PROFILE.userId()), captor.capture());
+        verify(tradeEventPublisher, times(1)).notifyTrade(eq(PROFILE.userId()), captor.capture());
         assertThat(captor.getValue().accountId()).isEqualTo(ACCOUNT_ID);
         assertThat(captor.getValue().strategyId()).isEqualTo(STRATEGY_ID);
         assertThat(captor.getValue().currency()).isEqualTo(com.kista.shared.kernel.Currency.USD);
@@ -113,23 +111,23 @@ class TradingReportNotifierTest {
 
     @Test
     void SELL_체결_건별로_SSE_알림을_발송한다() {
-        TradingReportNotifier notifier = new TradingReportNotifier(userNotificationPort, realtimeNotificationPort, userProfilePort, FixedClockTestConfig.FIXED);
+        TradingReportNotifier notifier = new TradingReportNotifier(userNotificationAdapter, tradeEventPublisher, userProfilePort, FixedClockTestConfig.FIXED);
         TradeLegSummary sell = sellLeg();
         TradingReportReadyEvent event = new TradingReportReadyEvent(USER_ID, ACCOUNT_ID, STRATEGY_ID, ACCOUNT_NICKNAME, REPORT, List.of(sell), true);
 
         notifier.onTradingReportReady(event);
 
-        verify(realtimeNotificationPort, times(1)).notifyTrade(eq(PROFILE.userId()), any());
+        verify(tradeEventPublisher, times(1)).notifyTrade(eq(PROFILE.userId()), any());
     }
 
     @Test
     void BUY와_SELL이_섞이면_체결건수만큼_SSE_알림이_발송된다() {
-        TradingReportNotifier notifier = new TradingReportNotifier(userNotificationPort, realtimeNotificationPort, userProfilePort, FixedClockTestConfig.FIXED);
+        TradingReportNotifier notifier = new TradingReportNotifier(userNotificationAdapter, tradeEventPublisher, userProfilePort, FixedClockTestConfig.FIXED);
         TradingReportReadyEvent event = new TradingReportReadyEvent(
                 USER_ID, ACCOUNT_ID, STRATEGY_ID, ACCOUNT_NICKNAME, REPORT, List.of(buyLeg(), sellLeg()), true);
 
         notifier.onTradingReportReady(event);
 
-        verify(realtimeNotificationPort, times(2)).notifyTrade(eq(PROFILE.userId()), any());
+        verify(tradeEventPublisher, times(2)).notifyTrade(eq(PROFILE.userId()), any());
     }
 }
