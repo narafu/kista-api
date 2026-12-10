@@ -6,7 +6,7 @@
 - `git push`는 사용자가 명시적으로 요청할 때만, 요청하면 즉시
 - 커밋 전 author 확인: `narafu <narafu@kakao.com>`
 - 커밋 메시지는 한글, Conventional Commit 접두사(`feat(scope):`·`fix:`·`docs:`·`debug:` 등) + 명령형 제목
-- 배포 불변식: kista-worker는 단일 인스턴스·stop-first·`stop_grace_period` ≥ 200s(재개가 잔여 락을 인수해 겹침 기동은 이중 실행). EPR 재발행 플래그는 kista-worker만 true(가드: `compose-invariants.bats`; 전환 전 운영은 3 role — 05 14-3). 파이프라인 → `docker-infra.md`
+- 배포 불변식: kista-worker는 단일 인스턴스·stop-first·`stop_grace_period` ≥ 200s(재개가 잔여 락을 인수해 겹침 기동은 이중 실행). EPR 재발행 플래그는 kista-worker만 true(가드: `compose-invariants.bats`). 파이프라인 → `docker-infra.md`
 
 ### 코드 작성 기본
 - deprecated API 금지. Spring 7/Jackson 3 대체: `HttpStatus.UNPROCESSABLE_CONTENT`, `JsonNode.asString()`, `org.jspecify.annotations.Nullable`(중첩은 `Outer.@Nullable Inner`)
