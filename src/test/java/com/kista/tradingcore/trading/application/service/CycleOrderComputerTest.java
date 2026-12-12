@@ -41,6 +41,7 @@ class CycleOrderComputerTest {
     @Mock StrategyCycleVrPort strategyCycleVrPort;
     @Mock StrategyVrDetailPort strategyVrDetailPort;
     @Mock OrderPort orderPort;
+    @Mock CycleCapitalEventPort cycleCapitalEventPort;
     @Mock com.kista.tradingcore.broker.adapter.out.marketdata.MarketDataClient alpaca;
     @Mock com.kista.tradingcore.calendar.application.port.output.MarketCalendarPort marketCalendarPort;
     @Mock InfiniteStrategy infiniteStrategy;
@@ -98,7 +99,7 @@ class CycleOrderComputerTest {
         lenient().when(marketCalendarPort.usSessionDateOf(any())).thenAnswer(inv -> ((java.time.LocalDate) inv.getArgument(0)).minusDays(1)); // KST 거래일 → 미국 세션일
         computer = new CycleOrderComputer(
                 cycleStrategies, cyclePositionPort, cyclePositionInfiniteDetailPort,
-                strategyInfiniteDetailPort, strategyCycleVrPort, strategyVrDetailPort, orderPort, alpaca, marketCalendarPort);
+                strategyInfiniteDetailPort, strategyCycleVrPort, strategyVrDetailPort, orderPort, alpaca, marketCalendarPort, cycleCapitalEventPort);
     }
 
     @Test
@@ -156,6 +157,48 @@ class CycleOrderComputerTest {
         var captor = org.mockito.ArgumentCaptor.forClass(VrPosition.class);
         verify(vrStrategy).buildOrders(captor.capture(), eq(StrategyTicker.SOXL), eq(CURRENT_PRICE), eq(VR_TRADE_DATE));
         assertThat(captor.getValue().poolLimit()).isEqualByComparingTo("500.00");
+    }
+
+    @Test
+    @DisplayName("VR 전략 — 개장 행에 in-place로 들어간 현금 추가·인출은 이번 사이클 pool limit에 넣지 않는다(롤오버 당일도 다음 날과 같은 규칙)")
+    void compute_vrStrategy_cashAdjustmentOnOpeningRow_doesNotChangePoolLimit() {
+        StrategyCycle rolloverCycle = aStrategyCycle()
+                .strategyId(VR_STRATEGY.id())
+                .strategyVersionId(STRATEGY_VERSION_ID)
+                .startAmount(new BigDecimal("1600.00"))
+                .startDate(VR_START_DATE)
+                .build();
+        StrategyCycleVrDetail cycleVr = new StrategyCycleVrDetail(
+                rolloverCycle.id(), new BigDecimal("1000.00"), 10, new BigDecimal("0.50"));
+        StrategyVrDetail vrDetail = new StrategyVrDetail(STRATEGY_VERSION_ID, 4, new BigDecimal("15.00"), 0,
+                10, 52, 26, 10, new BigDecimal("0.75"), 52, 26, new BigDecimal("0.75"));
+        // 롤오버 당일: 개장 예수금 1,000 + 추가 700 − 인출 200 이 개장 행(유일한 행)에 바로 반영돼 1,500
+        UUID openingRowId = UUID.randomUUID();
+        CyclePosition openingRow = aCyclePosition().id(openingRowId).strategyCycleId(rolloverCycle.id())
+                .deposit(new BigDecimal("1500.00")).closingPrice(new BigDecimal("120.00")).holdings(BigDecimal.ZERO).build();
+        java.time.Instant at = java.time.Instant.parse("2026-12-12T00:00:00Z");
+        List<CycleCapitalEvent> events = List.of(
+                new CycleCapitalEvent(UUID.randomUUID(), rolloverCycle.id(), openingRowId, CycleCapitalEvent.Kind.INJECT,
+                        new BigDecimal("700.00"), BigDecimal.ZERO, new BigDecimal("700.00"), at),
+                new CycleCapitalEvent(UUID.randomUUID(), rolloverCycle.id(), openingRowId, CycleCapitalEvent.Kind.WITHDRAW,
+                        new BigDecimal("-200.00"), BigDecimal.ZERO, new BigDecimal("-200.00"), at),
+                // 다음 날 행에 들어간 조정은 개장 행 예수금을 바꾸지 않았으므로 되돌리지 않는다
+                new CycleCapitalEvent(UUID.randomUUID(), rolloverCycle.id(), UUID.randomUUID(), CycleCapitalEvent.Kind.INJECT,
+                        new BigDecimal("300.00"), BigDecimal.ZERO, new BigDecimal("300.00"), at));
+
+        when(strategyCycleVrPort.findByCycleId(rolloverCycle.id())).thenReturn(Optional.of(cycleVr));
+        when(strategyVrDetailPort.findByStrategyVersionId(STRATEGY_VERSION_ID)).thenReturn(Optional.of(vrDetail));
+        when(cyclePositionPort.findFirstOne(rolloverCycle.id())).thenReturn(Optional.of(openingRow));
+        lenient().when(cycleCapitalEventPort.findByCycleIds(List.of(rolloverCycle.id()))).thenReturn(events);
+        when(orderPort.sumFilledBuyAmountByCycleId(rolloverCycle.id())).thenReturn(BigDecimal.ZERO);
+        when(vrStrategy.buildOrders(any(VrPosition.class), eq(StrategyTicker.SOXL), any(), any()))
+                .thenReturn(List.of());
+
+        computer.compute(BALANCE, VR_STRATEGY, null, VR_TRADE_DATE, rolloverCycle, null, null, CURRENT_PRICE);
+
+        var captor = org.mockito.ArgumentCaptor.forClass(VrPosition.class);
+        verify(vrStrategy).buildOrders(captor.capture(), eq(StrategyTicker.SOXL), eq(CURRENT_PRICE), eq(VR_TRADE_DATE));
+        assertThat(captor.getValue().poolLimit()).isEqualByComparingTo("500.00"); // (1,500 − 700 + 200) × 0.5
     }
 
     @Test
@@ -274,7 +317,7 @@ class CycleOrderComputerTest {
         CycleOrderStrategies realCycleStrategies = new CycleOrderStrategies(List.of(realVrCycleStrategy));
         CycleOrderComputer realComputer = new CycleOrderComputer(
                 realCycleStrategies, cyclePositionPort, cyclePositionInfiniteDetailPort,
-                strategyInfiniteDetailPort, strategyCycleVrPort, strategyVrDetailPort, orderPort, alpaca, marketCalendarPort);
+                strategyInfiniteDetailPort, strategyCycleVrPort, strategyVrDetailPort, orderPort, alpaca, marketCalendarPort, cycleCapitalEventPort);
 
         // 가격 캡 트리거 픽스처:
         // holdings=1, value=10000, bandWidth=15% → lowerBand=8500, buyPrice(m=1) = 8500/1 = 8500
@@ -380,7 +423,7 @@ class CycleOrderComputerTest {
         CycleOrderComputer reverseComputer = new CycleOrderComputer(
                 new CycleOrderStrategies(List.of(new InfiniteCycleOrderStrategy(infiniteStrategy, reverseStrategy))),
                 cyclePositionPort, cyclePositionInfiniteDetailPort, strategyInfiniteDetailPort,
-                strategyCycleVrPort, strategyVrDetailPort, orderPort, alpaca, marketCalendarPort);
+                strategyCycleVrPort, strategyVrDetailPort, orderPort, alpaca, marketCalendarPort, cycleCapitalEventPort);
 
         reverseComputer.compute(BALANCE, INFINITE_STRATEGY, new BigDecimal("20.00"),
                 LocalDate.now(), INFINITE_CYCLE, null, null, CURRENT_PRICE);
@@ -418,7 +461,7 @@ class CycleOrderComputerTest {
         CycleOrderComputer reverseComputer = new CycleOrderComputer(
                 new CycleOrderStrategies(List.of(new InfiniteCycleOrderStrategy(infiniteStrategy, reverseStrategy))),
                 cyclePositionPort, cyclePositionInfiniteDetailPort, strategyInfiniteDetailPort,
-                strategyCycleVrPort, strategyVrDetailPort, orderPort, alpaca, marketCalendarPort);
+                strategyCycleVrPort, strategyVrDetailPort, orderPort, alpaca, marketCalendarPort, cycleCapitalEventPort);
         reverseComputer.compute(BALANCE, INFINITE_STRATEGY, new BigDecimal("20.00"),
                 STAR_TRADE_DATE, INFINITE_CYCLE, null, null, CURRENT_PRICE);
         var captor = org.mockito.ArgumentCaptor.forClass(ReverseModePosition.class);
@@ -510,7 +553,7 @@ class CycleOrderComputerTest {
                         .build()));
         when(mockStrategies.of(StrategyType.PRIVACY)).thenReturn(mockPrivacyOrderStrategy);
         CycleOrderComputer c = new CycleOrderComputer(mockStrategies, cyclePositionPort, cyclePositionInfiniteDetailPort,
-                strategyInfiniteDetailPort, strategyCycleVrPort, strategyVrDetailPort, orderPort, alpaca, marketCalendarPort);
+                strategyInfiniteDetailPort, strategyCycleVrPort, strategyVrDetailPort, orderPort, alpaca, marketCalendarPort, cycleCapitalEventPort);
 
         c.compute(BALANCE, privacy, prevClose, LocalDate.now(), cycle, null, ACCOUNT_ID, null);
 

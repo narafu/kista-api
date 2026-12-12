@@ -15,6 +15,7 @@ import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.stream.Stream;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -33,15 +34,17 @@ class StrategyDetailAssembler {
     private final StrategyDcaDetailPort dcaDetailPort;             // DCA 활성 설정 조회
     private final DcaExecutionPort dcaExecutionPort;               // DCA 최근 회차 조회
     private final DcaSummaryAssembler dcaSummaryAssembler;         // DCA 조회 요약 조립
+    private final CycleCapitalEventPort cycleCapitalEventPort;     // VR 개장 pool 복원(개장 행에 들어간 현금 조정 되돌림)
     private final Clock clock; // 현재 시각 기준 — 테스트에서 Clock.fixed 주입
 
     // 최신 사이클 개장금액을 조립하고, VR pool은 개장 포지션, 리버스모드는 최신 포지션에서 판단한다. (단건 경로 — 단건 port 호출로 입력 구성 후 assemble 위임)
     StrategyDetail toDetail(Strategy strategy, Currency currency) {
         var latestCycle = strategyCyclePort.findLatestByStrategyId(strategy.id());
-        Optional<CyclePosition> openingPosition = strategy.isVr()
-                ? latestCycle.map(cycle -> cyclePositionPort.findFirstOne(cycle.id())
+        // VR 개장 pool — 주문 계산(CycleOrderComputer)과 같은 규칙: 사이클 중 현금 조정은 다음 롤오버부터
+        Optional<BigDecimal> openingPool = strategy.isVr()
+                ? latestCycle.map(cycle -> VrOpeningPool.of(cyclePositionPort.findFirstOne(cycle.id())
                         .orElseThrow(() -> new IllegalStateException(
-                                "VR 시작 포지션이 없습니다.")))
+                                "VR 시작 포지션이 없습니다.")), capitalEventsOf(cycle)))
                 : Optional.empty();
 
         Integer divisionCount = strategy.isInfinite()
@@ -59,13 +62,13 @@ class StrategyDetailAssembler {
                 .map(CyclePositionInfiniteDetail::isReverseMode)
                 .orElse(false);
 
-        // VR 전략: 활성 버전 + 최신 사이클 상세를 helper가 합산(openingPosition/latestPos 재사용), 램프 시계 기준(최초 사이클 시작일)은 다음 롤오버가 남았을 때만 조회
+        // VR 전략: 활성 버전 + 최신 사이클 상세를 helper가 합산(openingPool/latestPos 재사용), 램프 시계 기준(최초 사이클 시작일)은 다음 롤오버가 남았을 때만 조회
         VrSummary vrSummary = null;
         if (strategy.isVr()) {
             LocalDate rolloverBase = rolloverBaseDate(strategy, latestCycle);
             LocalDate firstCycleStart = rolloverBase == null ? null
                     : strategyCyclePort.findFirstByStrategyId(strategy.id()).map(StrategyCycle::startDate).orElse(null);
-            vrSummary = vrStrategyDetailService.findSummary(strategy.id(), latestCycle, openingPosition, latestPos,
+            vrSummary = vrStrategyDetailService.findSummary(strategy.id(), latestCycle, openingPool, latestPos,
                     rolloverBase, firstCycleStart).orElse(null);
         }
 
@@ -77,7 +80,7 @@ class StrategyDetailAssembler {
                     .map(config -> buildDcaSummary(config, last, c, currency, latestPos))).orElse(null);
         }
 
-        return assemble(strategy, latestCycle, openingPosition, latestPos, divisionCount, isReverseMode, vrSummary, dcaSummary, currency);
+        return assemble(strategy, latestCycle, openingPool, latestPos, divisionCount, isReverseMode, vrSummary, dcaSummary, currency);
     }
 
     // DCA 요약 — 규칙별 배치가 판정 가능한 첫 거래일부터 다음 실행 예정일 계산 + 원장 보유·평단
@@ -103,6 +106,8 @@ class StrategyDetailAssembler {
                 .map(StrategyCycle::id)
                 .toList();
         Map<UUID, CyclePosition> openingPositions = cyclePositionPort.findFirstByCycleIds(vrCycleIds);
+        Map<UUID, List<CycleCapitalEvent>> vrCycleEvents = cycleCapitalEventPort.findByCycleIds(vrCycleIds).stream()
+                .collect(java.util.stream.Collectors.groupingBy(CycleCapitalEvent::strategyCycleId));
         // VR 램프 시계 기준 — VR 전략들의 최초 사이클 배치 조회(1회)
         List<UUID> vrStrategyIds = strategies.stream().filter(Strategy::isVr).map(Strategy::id).toList();
         Map<UUID, StrategyCycle> firstCycles = vrStrategyIds.isEmpty() ? Map.of() : strategyCyclePort.findFirstByStrategyIds(vrStrategyIds);
@@ -111,7 +116,15 @@ class StrategyDetailAssembler {
         Map<UUID, StrategyVersion> activeVersions = strategyVersionPort.findActiveByStrategyIds(strategyIds);
         List<UUID> versionIds = activeVersions.values().stream().map(StrategyVersion::id).toList();
         Map<UUID, StrategyInfiniteDetail> infiniteDetails = strategyInfiniteDetailPort.findByStrategyVersionIds(versionIds);
-        Map<UUID, StrategyVrDetail> vrDetails = vrStrategyDetailService.findVrDetailsByVersionIds(versionIds);
+        // VR은 현재 사이클이 열린 버전(다음 롤오버 예정일 기준)도 함께 읽는다 — 운영 중 재설정 뒤엔 활성 버전과 다르다
+        List<UUID> vrVersionIds = Stream.concat(versionIds.stream(), strategies.stream()
+                        .filter(Strategy::isVr)
+                        .map(s -> latestCycles.get(s.id()))
+                        .filter(Objects::nonNull)
+                        .map(StrategyCycle::strategyVersionId)
+                        .filter(Objects::nonNull))
+                .distinct().toList();
+        Map<UUID, StrategyVrDetail> vrDetails = vrStrategyDetailService.findVrDetailsByVersionIds(vrVersionIds);
         Map<UUID, StrategyCycleVrDetail> cycleVrDetails = vrStrategyDetailService.findCycleVrDetailsByCycleIds(cycleIds);
 
         // DCA만 설정·최근 회차 배치 조회 (각 1회)
@@ -124,10 +137,10 @@ class StrategyDetailAssembler {
 
         return strategies.stream().map(strategy -> {
             Optional<StrategyCycle> latestCycle = Optional.ofNullable(latestCycles.get(strategy.id()));
-            Optional<CyclePosition> openingPosition = strategy.isVr()
-                    ? latestCycle.map(cycle -> Optional.ofNullable(openingPositions.get(cycle.id()))
+            Optional<BigDecimal> openingPool = strategy.isVr()
+                    ? latestCycle.map(cycle -> VrOpeningPool.of(Optional.ofNullable(openingPositions.get(cycle.id()))
                             .orElseThrow(() -> new IllegalStateException(
-                                    "VR 시작 포지션이 없습니다.")))
+                                    "VR 시작 포지션이 없습니다.")), vrCycleEvents.getOrDefault(cycle.id(), List.of())))
                     : Optional.empty();
             Optional<StrategyVersion> activeVersion = Optional.ofNullable(activeVersions.get(strategy.id()));
 
@@ -150,7 +163,9 @@ class StrategyDetailAssembler {
                             .flatMap(versionId -> Optional.ofNullable(vrDetails.get(versionId)))
                             .flatMap(vrDetail -> latestCycle.flatMap(cycle -> Optional.ofNullable(cycleVrDetails.get(cycle.id())))
                                     .map(cycleVr -> vrStrategyDetailService.buildSummary(
-                                            vrDetail, cycleVr, openingPosition.map(CyclePosition::deposit).orElse(null),
+                                            vrDetail,
+                                            latestCycle.map(StrategyCycle::strategyVersionId).map(vrDetails::get).orElse(vrDetail),
+                                            cycleVr, openingPool.orElse(null),
                                             latestPos.map(CyclePosition::deposit).orElse(null),
                                             rolloverBaseDate(strategy, latestCycle),
                                             Optional.ofNullable(firstCycles.get(strategy.id())).map(StrategyCycle::startDate).orElse(null))))
@@ -163,9 +178,14 @@ class StrategyDetailAssembler {
                         latestCycle.get(), currencyByAccountId.get(strategy.accountId()), latestPos);
             }
 
-            return assemble(strategy, latestCycle, openingPosition, latestPos, divisionCount, isReverseMode, vrSummary, dcaSummary,
+            return assemble(strategy, latestCycle, openingPool, latestPos, divisionCount, isReverseMode, vrSummary, dcaSummary,
                     currencyByAccountId.get(strategy.accountId()));
         }).toList();
+    }
+
+    // 사이클 투자금 이력 — 저장 전 사이클(id 없음)은 이력이 없다
+    private List<CycleCapitalEvent> capitalEventsOf(StrategyCycle cycle) {
+        return cycle.id() == null ? List.of() : cycleCapitalEventPort.findByCycleIds(List.of(cycle.id()));
     }
 
     // 다음 롤오버 기준일 — 보관 전략·종료 사이클은 롤오버가 다시 오지 않아 null(지난 날짜를 예정일로 내보내지 않는다)
@@ -177,12 +197,12 @@ class StrategyDetailAssembler {
 
     // 이미 조회된 입력들을 조합만 하는 순수 조립 메서드 — toDetail/toDetails 공용
     private StrategyDetail assemble(Strategy strategy, Optional<StrategyCycle> latestCycle,
-                                     Optional<CyclePosition> openingPosition, Optional<CyclePosition> latestPosition,
+                                     Optional<BigDecimal> openingPool, Optional<CyclePosition> latestPosition,
                                      Integer divisionCount, boolean isReverseMode, VrSummary vrSummary,
                                      DcaSummary dcaSummary, Currency currency) {
         // 응답 금액은 계좌 통화 자릿수로 반올림 — 없으면 null 유지
         BigDecimal initialDeposit = (strategy.isVr()
-                ? openingPosition.map(CyclePosition::deposit)
+                ? openingPool
                 : latestCycle.map(StrategyCycle::startAmount)).map(currency::round).orElse(null);
         LocalDate startDate = latestCycle.map(StrategyCycle::startDate).orElse(null);
 

@@ -83,7 +83,7 @@ class CyclePositionPersistor {
 
         // 포지션 저장 직후 N주 롤오버 판정 (매일 1회 — due 미도래면 내부에서 no-op). 정지 전략은 건너뛴다 — rollIfDue가 재개 후 따라잡는다
         if (!paused && orderStrategy.requiresRolloverCheck()) {
-            vrCycleRolloverService.rollIfDue(ctx, balance, price, today);
+            vrCycleRolloverService.rollIfDue(ctx, price, today);
         }
     }
 

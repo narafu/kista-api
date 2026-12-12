@@ -5,6 +5,7 @@ import com.kista.tradingcore.privacy.domain.model.PrivacyTradeBase;
 import com.kista.shared.kernel.StrategyDefaults;
 import com.kista.tradingcore.trading.domain.model.*;
 import com.kista.tradingcore.matching.domain.model.*;
+import com.kista.tradingcore.trading.application.port.output.CycleCapitalEventPort;
 import com.kista.tradingcore.trading.application.port.output.CyclePositionPort;
 import com.kista.tradingcore.trading.application.port.output.CyclePositionInfiniteDetailPort;
 import com.kista.tradingcore.trading.application.port.output.OrderPort;
@@ -49,6 +50,7 @@ class CycleOrderComputer {
     private final OrderPort orderPort;                       // VR poolUsed 조회용
     private final MarketDataClient alpaca;            // 리버스모드 별지점용 직전 5거래일 종가(공용 시세 일봉)
     private final MarketCalendarPort marketCalendarPort; // KST 거래일 → 미국 세션일
+    private final CycleCapitalEventPort cycleCapitalEventPort; // VR 개장 pool 복원(개장 행에 들어간 현금 조정 되돌림)
 
     // 전략 계산 + 주문 유효성 검증을 묶어 계산만 수행 (부수효과 없음)
     // currentCycle: INFINITE은 리버스모드 판단에 사용
@@ -104,10 +106,11 @@ class CycleOrderComputer {
             StrategyVrDetail vrDetail = strategyVrDetailPort.findByStrategyVersionId(currentCycle.strategyVersionId())
                     .orElseThrow(() -> new IllegalStateException("VR 전략 버전 상세가 없습니다."));
             BigDecimal poolUsed = orderPort.sumFilledBuyAmountByCycleId(currentCycle.id());
-            // poolLimit(달러)은 개장 포지션의 예수금 × 고정 poolLimitRate 스냅샷
+            // poolLimit(달러)은 개장 pool × 고정 poolLimitRate 스냅샷 — 개장 행에 in-place로 들어간 현금 조정은 되돌린다(다음 롤오버부터 반영)
             CyclePosition openingPosition = cyclePositionPort.findFirstOne(currentCycle.id())
                     .orElseThrow(() -> new IllegalStateException("VR 시작 포지션이 없습니다."));
-            BigDecimal poolLimit = StrategyVrDetail.poolLimitOf(openingPosition.deposit(), cycleVr.poolLimitRate());
+            BigDecimal openingPool = VrOpeningPool.of(openingPosition, cycleCapitalEventPort.findByCycleIds(List.of(currentCycle.id())));
+            BigDecimal poolLimit = StrategyVrDetail.poolLimitOf(openingPool, cycleVr.poolLimitRate());
             // referencePrice: bootstrap·일반 사다리 캡 판정 공용 기준가 — currentPrice 없으면(preview) 전일종가로 대체
             BigDecimal vrReferencePrice = currentPrice != null ? currentPrice : prevClosePrice;
             vrInputs = new CycleOrderStrategy.PlanContext.VrInputs(
