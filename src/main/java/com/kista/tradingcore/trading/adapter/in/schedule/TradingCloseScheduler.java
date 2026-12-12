@@ -67,6 +67,7 @@ public class TradingCloseScheduler {
     private static final Duration AUTOMATIC_WINDOW = ORDER_MARGIN.plus(EARLY_FIRE_TOLERANCE); // 자동 실행 접수 창 시작
     private static final Duration MANUAL_WINDOW = Duration.ofMinutes(90);       // 수동 마감 허용 시작 — 기존 비DST 04:30(마감 90분 전)과 같은 폭
     static final Duration REPORT_RETRY_AFTER = Duration.ofMinutes(40); // 리포트(마감 +20분)와 확정 종가 재조회(+10분)가 끝난 뒤에만 보류 리포트를 재시도
+    static final String HEARTBEAT_SLOT_CRON = "0 35 4 * * TUE-SAT"; // healthchecks.io 마감 체크 슬롯(04:30) 5분 뒤 — 시계 오차에도 슬롯 전으로 세지 않게
     static final Duration CLOSE_RETRY_DELAY = Duration.ofMinutes(10);  // 예약 리포트에서 확정 종가가 빠진 종목을 다시 리포트하기까지 대기
 
     // 리포트 실행 경로 — 예약된 첫 실행만 장 마감 알림을 보내고, 보류 종목은 알리는 대신 재조회를 예약한다
@@ -127,8 +128,9 @@ public class TradingCloseScheduler {
     }
 
     // healthchecks.io 마감 체크는 cron(화~토 04:30 KST)이라 그 시각에 배치가 없는 날 핑이 끊긴다 — 휴장일(예약 없음)과 조기 마감일(02:30대 핑 뒤에도 04:30을 기대)에 대신 보낸다
+    // 슬롯 "뒤"에 온 핑만 그날 몫으로 세므로 시계 오차에도 슬롯 전으로 세지 않게 5분 뒤(04:35)에 보낸다(TradingOpenScheduler#pingHeartbeatSlot과 같은 이유)
     // 정상 거래일은 배치 완료 핑이 이 시각 이후(비DST 05:30)에 오므로 여기서는 건너뛰고, 세션 조회 실패(캘린더 미적재)도 핑을 보내지 않아 알림으로 드러낸다
-    @Scheduled(cron = "0 30 4 * * TUE-SAT", zone = TimeZones.KST_ID)
+    @Scheduled(cron = HEARTBEAT_SLOT_CRON, zone = TimeZones.KST_ID)
     public void pingHeartbeatSlot() {
         try {
             LocalDate today = LocalDate.now(clock.withZone(TimeZones.KST));

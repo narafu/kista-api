@@ -9,7 +9,9 @@ import com.kista.tradingcore.trading.application.port.output.HeartbeatPort;
 import com.kista.tradingcore.trading.application.port.output.StrategyPort;
 import com.kista.tradingcore.trading.application.port.output.TradingUserProfilePort;
 import com.kista.tradingcore.trading.application.port.output.TradingErrorReportPort;
+import com.kista.tradingcore.trading.application.port.output.TradingBatchRunPort;
 import com.kista.tradingcore.trading.domain.model.TradingBatchJob;
+import com.kista.tradingcore.trading.domain.model.TradingBatchPhase;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import com.kista.shared.platform.role.ConditionalOnWorkerRole;
@@ -45,6 +47,7 @@ public class TradingOpenScheduler {
     private final Clock clock;
     private final MarketCalendarPort marketCalendarPort;
     private final TradingErrorReportPort errorReportPort;
+    private final TradingBatchRunPort batchRunPort; // 개장 배치 체크포인트 — 하트비트 슬롯이 조기 반환 완료(DONE)를 확인
 
     @Scheduled(cron = "0 0 22 * * MON-FRI", zone = TimeZones.KST_ID) // 월~금 22:00 KST — DST 개장 30분 전, 비DST는 waitUntilMarketOpen 90분 대기
     public void run() throws InterruptedException {
@@ -84,13 +87,16 @@ public class TradingOpenScheduler {
     }
 
     // healthchecks.io 개장 체크는 cron(월~금 22:30 KST, grace 2h)이라 22:30 슬롯 "뒤"에 온 핑만 그날 몫으로 센다 — 22:00 핑은 슬롯 전이라 00:30에 DOWN이 났다(2026-11-26 추수감사절)
-    // 그래서 휴장일(다음 거래일 세션 없음) 핑은 슬롯 뒤 22:35에 보낸다. 거래일은 개장(22:30·23:30) 뒤 배치 완료 핑이 맡고, 세션 조회 실패(캘린더 미적재)는 핑을 생략해 알림으로 드러낸다
-    // 마감 체크의 휴장일 몫은 TradingCloseScheduler#pingHeartbeatSlot(04:30)이 보낸다
+    // 그래서 슬롯 뒤 22:35에 휴장일(다음 거래일 세션 없음)과, 개장 대기 전에 조기 반환해 22:00대에 DONE·핑을 마친 거래일(대상 전략 없음 등)을 대신 핑한다
+    // 개장을 기다리는 정상 배치는 아직 DONE이 아니라 건너뛰고 완료 핑에 맡긴다(실패를 덮지 않음). 세션 조회 실패(캘린더 미적재)는 핑을 생략해 알림으로 드러낸다
+    // 마감 체크의 휴장일 몫은 TradingCloseScheduler#pingHeartbeatSlot(04:35)이 보낸다
     @Scheduled(cron = HEARTBEAT_SLOT_CRON, zone = TimeZones.KST_ID)
     public void pingHeartbeatSlot() {
         try {
             LocalDate tradeDate = LocalDate.now(clock.withZone(TimeZones.KST)).plusDays(1);
-            if (marketCalendarPort.findSession(tradeDate).isEmpty()) heartbeatPort.pingOpen();
+            boolean noBatchPending = marketCalendarPort.findSession(tradeDate).isEmpty()
+                    || batchRunPort.findPhase(TradingBatchJob.OPEN, tradeDate).orElse(null) == TradingBatchPhase.DONE;
+            if (noBatchPending) heartbeatPort.pingOpen();
         } catch (RuntimeException e) {
             log.warn("개장 하트비트 판정 실패 — 핑 생략: {}", e.getMessage());
         }

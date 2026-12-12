@@ -28,6 +28,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import org.mockito.stubbing.Answer;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.scheduling.TaskScheduler;
+import org.springframework.scheduling.support.CronExpression;
 
 import java.math.BigDecimal;
 import java.time.Duration;
@@ -679,7 +680,18 @@ class TradingCloseSchedulerTest {
         verify(errorReportPort).reportError(any(IllegalStateException.class));
     }
 
-    // 04:30 하트비트 슬롯 — now는 KST DATE 04:30
+    // 04:35 하트비트 슬롯 — now는 KST DATE 04:30
+
+    @Test
+    void heartbeatSlotCron_firesAfterHealthchecksCloseSlot() {
+        // healthchecks.io 마감 체크 cron "30 4 * * 2-6"(Asia/Seoul) — 슬롯 전 핑은 그날 몫으로 세지 않는다
+        ZonedDateTime evening = ZonedDateTime.of(2026, 11, 26, 23, 0, 0, 0, TimeZones.KST); // 목 — 다음 슬롯은 금 04:30
+        ZonedDateTime fire = CronExpression.parse(TradingCloseScheduler.HEARTBEAT_SLOT_CRON).next(evening);
+        ZonedDateTime healthchecksSlot = CronExpression.parse("0 30 4 * * TUE-SAT").next(evening);
+
+        assertThat(fire).isAfter(healthchecksSlot);
+        assertThat(fire).isBefore(healthchecksSlot.plusHours(2)); // grace 2h 안
+    }
 
     @Test
     void heartbeatSlot_holidayWithoutSession_pings() {

@@ -10,6 +10,8 @@ import com.kista.tradingcore.trading.domain.model.BatchContext;
 import com.kista.tradingcore.trading.domain.model.Strategy;
 import com.kista.tradingcore.trading.domain.model.StrategyCycle;
 import com.kista.tradingcore.trading.domain.model.TradingUserProfile;
+import com.kista.tradingcore.trading.domain.model.TradingBatchJob;
+import com.kista.tradingcore.trading.domain.model.TradingBatchPhase;
 import com.kista.tradingcore.trading.application.service.TradingExecutionFacade;
 import com.kista.tradingcore.trading.application.port.output.*;
 import com.kista.tradingcore.trading.application.port.output.HeartbeatPort;
@@ -57,6 +59,7 @@ class TradingOpenSchedulerTest {
     @Mock TradingCloseScheduler closeScheduler;
     @Mock MarketCalendarPort calendar;
     @Mock TradingErrorReportPort errors;
+    @Mock TradingBatchRunPort batchRunPort;
 
     TradingOpenScheduler scheduler;
 
@@ -93,7 +96,7 @@ class TradingOpenSchedulerTest {
         lenient().when(userProfilePort.findActiveUserIds()).thenReturn(ACTIVE_USER_IDS);
         scheduler = new TradingOpenScheduler(useCase, strategyPort, userProfilePort, schedulerLockService,
                 contextFactory, jobRunner, heartbeatPort, closeScheduler,
-                new TradingBatchSerialExecutor(), clock, calendar, errors);
+                new TradingBatchSerialExecutor(), clock, calendar, errors, batchRunPort);
         lenient().when(calendar.findSession(any())).thenReturn(Optional.of(new MarketSessionTimes(
                 Instant.parse("2026-10-05T13:30:00Z"), Instant.parse("2026-10-05T20:00:00Z"))));
 
@@ -139,12 +142,23 @@ class TradingOpenSchedulerTest {
     }
 
     @Test
-    void heartbeatSlot_tradingDay_doesNotPing() {
-        // 거래일은 개장 뒤 배치 완료 핑이 대신 간다 — 실패한 배치를 슬롯 핑이 덮으면 안 된다
+    void heartbeatSlot_tradingDayBatchStillPending_doesNotPing() {
+        // 개장을 기다리는 배치는 완료 핑이 대신 간다 — 실패한 배치를 슬롯 핑이 덮으면 안 된다
+        when(batchRunPort.findPhase(TradingBatchJob.OPEN, LocalDate.of(2026, 10, 6))).thenReturn(Optional.of(TradingBatchPhase.STARTED));
 
         scheduler.pingHeartbeatSlot();
 
         verifyNoInteractions(heartbeatPort);
+    }
+
+    @Test
+    void heartbeatSlot_tradingDayBatchDoneEarly_pingsOpen() {
+        // 대상 전략 없음 등으로 개장 대기 전 조기 반환한 배치는 22:00대에 핑해 슬롯(22:30) 몫으로 세지 않는다 — 슬롯 뒤에 다시 핑
+        when(batchRunPort.findPhase(TradingBatchJob.OPEN, LocalDate.of(2026, 10, 6))).thenReturn(Optional.of(TradingBatchPhase.DONE));
+
+        scheduler.pingHeartbeatSlot();
+
+        verify(heartbeatPort).pingOpen();
     }
 
     @Test
