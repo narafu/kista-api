@@ -15,7 +15,7 @@ Hexagonal Architecture(Port & Adapter) + Spring Modulith 애그리게이트 모�
 ```
 # 한 애플리케이션(ApiApplication) — api 8 + trading-core 8 + shared 3 = 19     NamedInterface
 api.finance     가계부                                  domain/port/event
-api.notify      Telegram/FCM 아웃바운드 게이트웨이       port/domain
+api.notify      Telegram/FCM 아웃바운드 게이트웨이       port/domain/api
 api.market      공포탐욕지수                             domain/port/event
 api.benchmark   주택/ETF 벤치마크 비교                   domain/port/event/schedule
 api.ops         관리자 조회·정정·런타임 설정·감사     domain/port

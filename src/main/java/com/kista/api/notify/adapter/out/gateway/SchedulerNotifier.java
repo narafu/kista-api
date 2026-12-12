@@ -9,7 +9,7 @@ import org.springframework.transaction.event.TransactionalEventListener;
 import java.util.Set;
 
 // SchedulerJobRunner가 발행하는 생명주기 이벤트를 구독해 기존 NotifyPort로 중계한다
-// (AlertNotifier/PrivacyAlertNotifier와 동일 패턴).
+// (benchmark BenchmarkAlertNotifier·trading-core PrivacyAlertNotifier와 동일 패턴).
 // 스케쥴러는 @Transactional 밖에서 실행되므로 fallbackExecution=true로 발행 시점에 동기 실행되게 한다.
 @Component
 @RequiredArgsConstructor

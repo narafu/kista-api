@@ -10,7 +10,7 @@ import java.util.function.Supplier;
 
 // 스케쥴러 공통 실행 골격 — "STARTED 이벤트 → try(contexts 빌드 → 실행) → 인터럽트/예외 처리 → COMPLETED/FAILED 이벤트"
 // notify 직접 호출 대신 SchedulerLifecycleEvent를 발행하고 notify가 SchedulerNotifier로 구독한다
-// (모듈 순환 제거 — market/privacy/stats AlertNotifier와 동일 패턴). com.kista.shared.platform.scheduling으로 이동 예정.
+// (모듈 순환 제거 — shared.platform은 notify를 부를 수 없다).
 @Slf4j
 @Component
 @RequiredArgsConstructor
