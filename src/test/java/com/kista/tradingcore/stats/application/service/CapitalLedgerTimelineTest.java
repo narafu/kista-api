@@ -138,4 +138,32 @@ class CapitalLedgerTimelineTest {
         // 개장 평가 10,000(원본 행 장부 10,000) — 이력 5,000 제외
         assertThat(CapitalLedgerTimeline.openBasisRealized(bd(10000), List.of(first, last), events)).isEqualByComparingTo("600");
     }
+
+    @Test
+    void openBasisRealized_shareWithdrawalAtAvgCost_noFakeRealized() {
+        // 개장: 예수금 100 + 10주(평단 50, 시가 62) = 720, D = 120 → 4주를 평단 원가(200)로 인출, 매매 없음
+        UUID r = UUID.randomUUID();
+        var row = pos(r, "2026-06-10T00:00:00Z", 100, 6, 50L);
+        var events = List.of(ev(r, "2026-06-11T01:00:00Z", 0, -4, -200));
+        assertThat(CapitalLedgerTimeline.openBasisRealized(bd(720), List.of(row), events)).isEqualByComparingTo("0");
+    }
+
+    @Test
+    void openBasisRealized_withdrawAllShares_noFakeRealized() {
+        UUID r = UUID.randomUUID();
+        var row = pos(r, "2026-06-10T00:00:00Z", 100, 0, null);
+        var events = List.of(ev(r, "2026-06-11T01:00:00Z", 0, -10, -500));
+        assertThat(CapitalLedgerTimeline.openBasisRealized(bd(720), List.of(row), events)).isEqualByComparingTo("0");
+    }
+
+    @Test
+    void openBasisRealized_shareWithdrawalThenSell_onlySaleRealized() {
+        // 개장 D = 120 (10주, 주당 12) → 4주 인출(D 48 같이 빠짐) → 다음 날 6주 중 3주를 70에 매도
+        UUID r = UUID.randomUUID();
+        var open = pos(r, "2026-06-10T00:00:00Z", 100, 6, 50L);
+        var sold = pos(UUID.randomUUID(), "2026-06-12T00:00:00Z", 310, 3, 50L);
+        var events = List.of(ev(r, "2026-06-11T01:00:00Z", 0, -4, -200));
+        // 실현 = 3 × (70 − 62) = 24
+        assertThat(CapitalLedgerTimeline.openBasisRealized(bd(720), List.of(open, sold), events)).isEqualByComparingTo("24");
+    }
 }
