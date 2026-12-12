@@ -16,8 +16,8 @@ import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 
-// 매매 관련 서비스 3개를 TradingExecutionFacade 단일 진입점으로 위임하는 Facade
-// 트랜잭션 경계는 각 서비스(TradingService/OrderCancelService/TradingPreviewService)에 있으므로 이 클래스에 @Transactional 금지
+// 매매 관련 서비스 4개를 TradingExecutionFacade 단일 진입점으로 위임하는 Facade
+// 트랜잭션 경계는 각 서비스(TradingService/OrderCancelService/TradingPreviewService/PreOpenShortageWarningService)에 있으므로 이 클래스에 @Transactional 금지
 @Service
 @RequiredArgsConstructor
 public class TradingExecutionFacade {
@@ -25,6 +25,7 @@ public class TradingExecutionFacade {
     private final TradingService tradingService;
     private final OrderCancelService orderCancelService;
     private final TradingPreviewService tradingPreviewService;
+    private final PreOpenShortageWarningService preOpenShortageWarningService;
     private final Clock clock; // 현재 시각 기준 — 테스트에서 Clock.fixed 주입
 
     // 개장 스케쥴러 — 전략 order 생성 + INFINITE 지정가 매도 선접수 + 예수금 부족 시 사용자 알람
@@ -66,5 +67,10 @@ public class TradingExecutionFacade {
     // 계좌 내 전략 전체 다음 주문 미리보기 일괄 조회 (DB 저장 없음) — strategyId → preview 맵, 사이클 없는 전략은 생략
     public Map<UUID, NextOrdersPreview> previewBatch(UUID accountId, UUID requesterId) {
         return tradingPreviewService.previewBatch(accountId, requesterId);
+    }
+
+    // 개장 전 부족 경고 스케쥴러 — 미리보기와 같은 조회로 부족한 계좌에 알림만 보낸다(주문·원장 변경 없음). 반환은 경고 보낸 계좌 수
+    public int warnPreOpenShortages(LocalDate tradeDate) {
+        return preOpenShortageWarningService.warn(tradeDate);
     }
 }
