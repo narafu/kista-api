@@ -95,7 +95,7 @@ public class StrategyService {
         strategy.requireNotArchived(); // 보관 전략은 일시중지도 불가 (소유권 검증 이후 수행)
         // 중복 상태 guard — 이미 일시중지된 전략은 다시 일시중지 불가
         if (strategy.isPaused()) {
-            throw new IllegalStateException("이미 일시중지된 전략입니다.");
+            throw new StrategyStatusConflictException("이미 일시중지된 전략입니다.");
         }
         // 먼저 PAUSED로 기록해 이후 배치가 새 주문을 만들지 않게 하고, 배치가 정지 뒤 체결을 기록하지 않으므로 오늘 미체결 주문을 정리한다
         // 취소 실패분은 관리자 알림 후 PLACED로 남는다
@@ -113,7 +113,7 @@ public class StrategyService {
         Strategy strategy = owned.strategy();
         Account account = owned.account();
         if (strategy.isArchived()) {
-            throw new IllegalStateException("이미 종료된 전략입니다.");
+            throw new StrategyStatusConflictException("이미 종료된 전략입니다.");
         }
         // 보유 수량이 남은 전략은 보관 불가 — 보관 후엔 원장이 갱신되지 않으므로 포지션이 비어 있어야 한다(포지션 없음은 통과)
         boolean holdsShares = cyclePositionPort.findLatestOneByStrategyId(strategyId)
@@ -153,7 +153,7 @@ public class StrategyService {
         strategy.requireNotArchived(); // 보관은 한 방향 — 재개 불가
         // 중복 상태 guard — 이미 활성화된 전략은 재활성화 불가 (소유권 검증 이후 수행)
         if (strategy.isActive()) {
-            throw new IllegalStateException("이미 활성화된 전략입니다.");
+            throw new StrategyStatusConflictException("이미 활성화된 전략입니다.");
         }
         reopenCycleIfEnded(strategy, requesterId);
         if (!strategyPort.updateStatusUnlessArchived(strategyId, StrategyStatus.ACTIVE)) { // 읽은 뒤 보관이 커밋된 경합 — 스냅샷 save로 덮어쓰지 않는다

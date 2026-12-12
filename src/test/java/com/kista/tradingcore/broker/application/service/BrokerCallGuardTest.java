@@ -1,5 +1,6 @@
 package com.kista.tradingcore.broker.application.service;
 
+import com.kista.tradingcore.broker.domain.model.BrokerCallFailedException;
 import com.kista.tradingcore.broker.domain.model.BrokerCredentialException;
 import com.kista.tradingcore.broker.domain.model.BrokerRateLimitException;
 import org.junit.jupiter.api.DisplayName;
@@ -20,14 +21,18 @@ class BrokerCallGuardTest {
     }
 
     @Test
-    @DisplayName("Supplier가 예외를 던지면 IllegalStateException으로 래핑하고 cause를 보존한다")
-    void wrap_failure_wrapsAsIllegalStateException() {
-        RuntimeException cause = new RuntimeException("브로커 응답 실패");
+    @DisplayName("Supplier가 증권사 타입이 아닌 예외를 던지면 502 BrokerCallFailedException으로 래핑하고 cause를 보존한다")
+    void wrap_failure_wrapsAsBrokerCallFailed() {
+        RuntimeException cause = new IllegalStateException("종가를 조회하지 못했습니다.");
+        RuntimeException parse = new NumberFormatException("bad price");
 
+        assertThatThrownBy(() -> BrokerCallGuard.wrap("잔고 조회", () -> {
+            throw parse;
+        })).isExactlyInstanceOf(BrokerCallFailedException.class).hasCause(parse); // IAE 계열 파싱 실패도 원문 400이 아니라 502
         assertThatThrownBy(() -> BrokerCallGuard.wrap("전일종가 조회", () -> {
             throw cause;
         }))
-                .isInstanceOf(IllegalStateException.class)
+                .isExactlyInstanceOf(BrokerCallFailedException.class)
                 .hasMessageContaining("증권사 API")
                 .hasCause(cause);
     }
