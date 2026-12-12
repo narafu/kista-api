@@ -2053,9 +2053,9 @@ class StrategyServiceTest {
 
         strategyService.register(USER_ID, ACCOUNT_ID, cmd);
 
-        // recurringAmount=0(거치식) → initialGradient=10, gMax=20, initialPoolLimitRate=0.75, poolLimitFloor=0.5 (RAMP_DEFAULTS_BY_MODE와 동기화)
+        // recurringAmount=0(거치식) → initialGradient=10, gMax=20, initialPoolLimitRate=0.75, poolLimitFloor=0.5, gStepWeeks=52, pStepWeeks=26
         verify(strategyVrDetailPort).save(argThat(d ->
-                d.initialGradient() == 10 && d.gGraceWeeks() == 52 && d.gStepWeeks() == 26 && d.gMax() == 20
+                d.initialGradient() == 10 && d.gGraceWeeks() == 52 && d.gStepWeeks() == 52 && d.gMax() == 20
                         && d.initialPoolLimitRate().compareTo(new BigDecimal("0.75")) == 0
                         && d.pGraceWeeks() == 52 && d.pStepWeeks() == 26
                         && d.poolLimitFloor().compareTo(new BigDecimal("0.50")) == 0));

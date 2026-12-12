@@ -161,6 +161,8 @@ class MetaControllerTest {
                 .andExpect(jsonPath("$.strategyTypes[?(@.code=='VR')].fields.recurringMode.defaultValue").value(org.hamcrest.Matchers.contains("HOLD")))
                 .andExpect(jsonPath("$.strategyTypes[?(@.code=='VR')].vrRampDefaults.WITHDRAW.initialGradient").value(org.hamcrest.Matchers.contains(40)))
                 .andExpect(jsonPath("$.strategyTypes[?(@.code=='VR')].vrRampDefaults.DEPOSIT.initialPoolLimitRate").value(org.hamcrest.Matchers.contains(1)))
+                .andExpect(jsonPath("$.strategyTypes[?(@.code=='VR')].vrRampDefaults.DEPOSIT.gStepWeeks").value(org.hamcrest.Matchers.contains(52)))
+                .andExpect(jsonPath("$.strategyTypes[?(@.code=='VR')].vrRampDefaults.DEPOSIT.pStepWeeks").value(org.hamcrest.Matchers.contains(26)))
                 .andExpect(jsonPath("$.strategyTypes[0].vrRampDefaults").doesNotExist());
     }
 

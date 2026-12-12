@@ -19,9 +19,10 @@ public record VrRampInput(
     public static final VrRampInput NONE = new VrRampInput(null, null, null, null, null, null, null, null); // 전부 미지정
 
     private static final int DEFAULT_GRACE_WEEKS = 52; // 램프 유예 주수 기본값
-    private static final int DEFAULT_STEP_WEEKS = 26;  // 램프 단계 주기 기본값
+    private static final int DEFAULT_G_STEP_WEEKS = 52; // gradient 램프 단계 주기 기본값
+    private static final int DEFAULT_P_STEP_WEEKS = 26; // poolLimitRate 램프 단계 주기 기본값
 
-    // 미지정(null) 필드를 recurringAmount 부호(적립/거치/인출) 고정값 표로 채운다 (kista-ui RAMP_DEFAULTS_BY_MODE와 동기화)
+    // 미지정(null) 필드를 recurringAmount 부호(적립/거치/인출) 고정값 표로 채운다 (메타 vrRampDefaults가 defaultsFor로 그대로 내보내고 kista-ui는 그 값을 쓴다)
     // 적립(>0): gradient 10/gMax 20/rate 1.0/floor 0.5, 거치(==0): gradient 10/gMax 20/rate 0.75/floor 0.5, 인출(<0): gradient 40/gMax 50/rate 0.1/floor 0.1
     public VrRampParams withDefaults(int recurringAmount) {
         int defaultInitialGradient = recurringAmount < 0 ? 40 : 10;
@@ -33,11 +34,11 @@ public record VrRampInput(
         return new VrRampParams(
                 initialGradient != null ? initialGradient : defaultInitialGradient,
                 gGraceWeeks != null ? gGraceWeeks : DEFAULT_GRACE_WEEKS,
-                gStepWeeks != null ? gStepWeeks : DEFAULT_STEP_WEEKS,
+                gStepWeeks != null ? gStepWeeks : DEFAULT_G_STEP_WEEKS,
                 gMax != null ? gMax : defaultGMax,
                 initialPoolLimitRate != null ? initialPoolLimitRate : defaultInitialPoolLimitRate,
                 pGraceWeeks != null ? pGraceWeeks : DEFAULT_GRACE_WEEKS,
-                pStepWeeks != null ? pStepWeeks : DEFAULT_STEP_WEEKS,
+                pStepWeeks != null ? pStepWeeks : DEFAULT_P_STEP_WEEKS,
                 poolLimitFloor != null ? poolLimitFloor : defaultPoolLimitFloor);
     }
 

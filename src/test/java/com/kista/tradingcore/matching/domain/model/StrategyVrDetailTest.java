@@ -15,7 +15,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 @DisplayName("StrategyVrDetail 램프 공식 검증")
 class StrategyVrDetailTest {
 
-    // 기본 램프 파라미터: gGraceWeeks=pGraceWeeks=52, gStepWeeks=pStepWeeks=26, gMax=15, poolLimitFloor=0.50
+    // 픽스처 램프 파라미터: gGraceWeeks=pGraceWeeks=52, gStepWeeks=pStepWeeks=26, gMax=15, poolLimitFloor=0.50
     private StrategyVrDetail detail(int gGraceWeeks, int gStepWeeks, int pGraceWeeks, int pStepWeeks) {
         return new StrategyVrDetail(
                 UUID.randomUUID(), 4, new BigDecimal("15.00"), 0,

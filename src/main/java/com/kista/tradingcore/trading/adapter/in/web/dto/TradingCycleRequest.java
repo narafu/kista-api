@@ -36,12 +36,12 @@ public record TradingCycleRequest(
         @Nullable BigDecimal bandWidth,
         @Schema(description = "VR: 주기당 추가 예수금 (USD, 음수=인출, 0=없음)", example = "0")
         @Nullable Integer recurringAmount,
-        // VR 램프 파라미터 (모두 생략 가능 — 생략 시 recurringAmount 부호 파생 기본값 + 52주 유예/26주 스텝 적용)
+        // VR 램프 파라미터 (모두 생략 가능 — 생략 시 recurringAmount 부호 파생 기본값 + 52주 유예 + 단계 주기 gradient 52주/poolLimitRate 26주 적용)
         @Schema(description = "VR: 램프 시작 시점 gradient(G) 값 (생략 시 인출식=40, 그 외=10)", example = "10")
         @Nullable Integer initialGradient,
         @Schema(description = "VR: gradient 램프 시작 전 유예 주수 (생략 시 52)", example = "52")
         @Nullable Integer gGraceWeeks,
-        @Schema(description = "VR: gradient가 한 단계(1) 상승하는 주기 (생략 시 26)", example = "26")
+        @Schema(description = "VR: gradient가 한 단계(1) 상승하는 주기 (생략 시 52)", example = "52")
         @Nullable Integer gStepWeeks,
         @Schema(description = "VR: gradient 램프 상한값 (생략 시 적립식/거치식=20, 인출식=50)", example = "20")
         @Nullable Integer gMax,

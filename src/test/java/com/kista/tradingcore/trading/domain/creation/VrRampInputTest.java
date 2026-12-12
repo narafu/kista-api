@@ -18,7 +18,7 @@ class VrRampInputTest {
         VrRampParams p = VrRampInput.NONE.withDefaults(100);
         assertThat(p.initialGradient()).isEqualTo(10);
         assertThat(p.gGraceWeeks()).isEqualTo(52);
-        assertThat(p.gStepWeeks()).isEqualTo(26);
+        assertThat(p.gStepWeeks()).isEqualTo(52);
         assertThat(p.gMax()).isEqualTo(20);
         assertThat(p.initialPoolLimitRate()).isEqualByComparingTo(BigDecimal.ONE);
         assertThat(p.pGraceWeeks()).isEqualTo(52);

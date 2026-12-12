@@ -19,7 +19,7 @@ public record VrConfigRequest(
         @Nullable Integer initialGradient,
         @Schema(description = "램프: gradient 유예 주수 — 미지정 시 현재값 유지", example = "52")
         @Nullable Integer gGraceWeeks,
-        @Schema(description = "램프: gradient 단계 주기 — 미지정 시 현재값 유지", example = "26")
+        @Schema(description = "램프: gradient 단계 주기 — 미지정 시 현재값 유지", example = "52")
         @Nullable Integer gStepWeeks,
         @Schema(description = "램프: gradient 상한 — 미지정 시 현재값 유지", example = "20")
         @Nullable Integer gMax,

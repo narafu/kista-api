@@ -152,7 +152,7 @@ V' = V + pool/G + recurringAmount + (평가금 − V) / (2√G)  (scale=2 HALF_U
 | VR 밴드폭 | 허용 10/15/20, 기본 15(%) — 카페 밴드폭 백테스트의 권고와 같다(`laor/vr-velog.md` 9-1) | `TradingPolicySettings` `bandWidth` |
 | VR 램프 | 아래 표 | `VrRampInput.withDefaults()`/`VrRampValidator` |
 
-VR 램프 초기값·램프 파라미터 8개는 전략 등록 시 사용자 입력(`StrategyVrDetail`: `initialGradient/gGraceWeeks/gStepWeeks/gMax/initialPoolLimitRate/pGraceWeeks/pStepWeeks/poolLimitFloor`)이고, 생략 시 recurringMode(적립/거치/인출) 표(kista-ui `RAMP_DEFAULTS_BY_MODE`와 동기화) + 유예 52주·단계 26주로 채운다. 등록(`StrategyCreationService`)·재설정(`VrReconfigureService`, 검증만)·백테스트(tradingcore.stats `BacktestService`/`BacktestEngine`)가 공유한다.
+VR 램프 초기값·램프 파라미터 8개는 전략 등록 시 사용자 입력(`StrategyVrDetail`: `initialGradient/gGraceWeeks/gStepWeeks/gMax/initialPoolLimitRate/pGraceWeeks/pStepWeeks/poolLimitFloor`)이고, 생략 시 recurringMode(적립/거치/인출) 표 + 유예 52주·단계 gradient 52주/poolLimitRate 26주로 채운다(SSOT `VrRampInput.withDefaults`, UI는 메타 `vrRampDefaults`를 쓴다). 등록(`StrategyCreationService`)·재설정(`VrReconfigureService`, 검증만)·백테스트(tradingcore.stats `BacktestService`/`BacktestEngine`)가 공유한다.
 
 | recurringMode | initialGradient | gMax | initialPoolLimitRate | poolLimitFloor |
 |---|---|---|---|---|
@@ -160,7 +160,7 @@ VR 램프 초기값·램프 파라미터 8개는 전략 등록 시 사용자 입
 | 거치(`recurringAmount==0`) | 10 | 20 | 0.75 | 0.5 |
 | 인출(`recurringAmount<0`) | 40 | 50 | 0.1 | 0.1 |
 
-소유자 velog 글의 값과 8건 다르다(인출 시작 G 20, 거치 pool 한도 90% 등 — 표는 지침서 08 3절). 2026-11-12 사용자가 코드 값이 맞다고 확인했다. 카페 백테스트 글은 G를 "1년마다 +1"로 올리라고 하는데 KISTA는 유예 52주 뒤 26주마다 +1이다(유예 이후 두 배 빠름). 인출식 시작 G 40은 글의 "최소 /20~/30"보다 보수적이다. 둘 다 같은 확인 범위의 운영 판단 값이다.
+소유자 velog 글의 값과 8건 다르다(인출 시작 G 20, 거치 pool 한도 90% 등 — 표는 지침서 08 3절). 2026-11-12 사용자가 코드 값이 맞다고 확인했다. 카페 백테스트 글은 G를 "1년마다 +1"로 올리라고 하는데 KISTA 기본값도 유예 52주 뒤 52주마다 +1이다(2026-12-12 사용자 요청으로 gStepWeeks 기본값 26→52, pStepWeeks는 26 유지). 인출식 시작 G 40은 글의 "최소 /20~/30"보다 보수적이다. 둘 다 같은 확인 범위의 운영 판단 값이다.
 
 ## 5. 통계 원금 (매매 공식 아님)
 Stats는 `startAmount`가 아니라 `strategy_cycle.open_amount`(개장 시가 평가 — 개장 예수금 + 개장 보유분 시장가, DCA는 초기 보유 원가)에 추가·인출 이력을 더해 원금으로 쓴다(CQ-67). 매매 계산은 `open_amount`를 읽지 않는다. 개장 시점엔 두 값이 같고, 추가·인출은 `startAmount`만 바꾼다. 시드 수정·VR 시작 전 재설정도 `startAmount`만 바꾸고 `open_amount`는 그대로 두며, 원장 차액을 `cycle_capital_event` RESET으로 남긴다(CQ-69 — 원금 이중 계상 방지. VR 시작 전 재설정의 원금 차액은 원가 기준: 예수금 ± 주식 추가 수량 × 입력 단가 − 인출 수량 × 평단). 기존 행은 trading V17이 첫 스냅샷 종가로 백필했다(종가가 없거나 보유 0이면 `start_amount − 이력 합계`).
