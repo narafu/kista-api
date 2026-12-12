@@ -866,7 +866,7 @@ flows:
           증권사 취소에 실패한 주문이 있어도 정지는 유지하고 관리자에게 알린다(그 주문은 PLACED로 남는다).
         code: [StrategyService#pause, OrderCancelService#cancelOpenOrders, StrategyStateWriter#pause, StrategyPort#findAllActive]
         state: "orders PLANNED 삭제·PLACED → CANCELLED · strategy → PAUSED"
-        fail: 이미 일시중지된 전략이면 400, 내 전략이 아니면 403, 없으면 404.
+        fail: 이미 일시중지된 전략이면 409, 내 전략이 아니면 403, 없으면 404.
 
       - id: resume
         lane: worker
@@ -876,10 +876,11 @@ flows:
           이미 ACTIVE면 거부한다. VR이 아닌 전략은 사이클이 청산으로 끝나 일시정지된 경우(연속 정책 NONE 등) 최신 사이클에 종료일이 남아 있는데,
           상태만 ACTIVE로 되돌리면 배치가 "종료된 사이클"로 판단해 계속 건너뛴다. 그래서 재개할 때 새 사이클과 초기 포지션을 열고 상태를 ACTIVE로 바꾼다. 시드는 종료된 사이클의 최종 금액이고, 연속 정책 MAINTAIN이면 rotation과 같이 min(시작 시드, 최종 금액)이다(정지 중 청산된 사이클 포함).
           VR 전략은 이 재오픈에서 제외한다(VR은 청산으로 사이클이 끝나지 않고 롤오버와 시작 후 재설정이 새 사이클을 만든다 — 시작 전 재설정은 첫 사이클을 in-place 갱신한다).
+          동시 재개는 종료 사이클 행을 잠근 뒤 다시 읽어 직렬화한다 — 나중 요청은 먼저 열린 사이클을 보고 재오픈을 건너뛰고 성공한다.
         code: [StrategyService#resume, StrategyService#reopenCycleIfEnded, CycleSnapshotCreator#createCycleAndSnapshot]
         cond: 최신 사이클에 종료일이 있을 때(VR 제외)
         state: "strategy → ACTIVE · 종료 사이클이면 strategy_cycle +1 · cycle_position +1"
-        fail: 재오픈 시드가 1주 가격(최신 종가) 미만이면 400(삭제 후 재등록 안내), 이미 활성이면 400, 활성 전략 버전이 없으면 404(NoSuchElementException).
+        fail: 재오픈 시드가 1주 가격(최신 종가) 미만이면 400(삭제 후 재등록 안내), 이미 활성이면 409, 활성 전략 버전이 없으면 404(NoSuchElementException).
 
       - id: delete
         lane: worker
@@ -902,7 +903,7 @@ flows:
           일시정지와 같은 방식으로 PAUSED를 먼저 기록해 새 주문을 막고 미체결 주문을 정리한 뒤, 증권사 취소에 실패한 주문이 있으면 보관하지 않는다(PAUSED로 남는다). 정리가 끝나면 ARCHIVED로 바꾼다. 보관은 되돌릴 수 없고, 사이클·통계는 그대로 남는다.
         code: [TradingCycleController#archive, StrategyService#archive, OrderCancelService#cancelOpenOrders, StrategyStateWriter#archive]
         state: "orders PLANNED 삭제·PLACED → CANCELLED · strategy → PAUSED → ARCHIVED"
-        fail: 이미 보관된 전략이면 400, 보유 수량이 남았거나 당일 접수 주문이 마감 반영 전이면 400, 증권사 취소에 실패한 주문이 있으면 400(보관 안 됨·PAUSED 유지). 내 전략이 아니면 403, 없으면 404.
+        fail: 이미 보관된 전략이면 409, 보유 수량이 남았거나 당일 접수 주문이 마감 반영 전이면 400, 증권사 취소에 실패한 주문이 있으면 400(보관 안 됨·PAUSED 유지). 내 전략이 아니면 403, 없으면 404.
 
       - id: admin-request
         lane: ui

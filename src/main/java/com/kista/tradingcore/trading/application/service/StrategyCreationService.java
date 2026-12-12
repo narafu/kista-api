@@ -209,7 +209,7 @@ class StrategyCreationService {
     }
 
     // 중간부터 시작 시 시장가(전일종가) 조회 — startAmount·초기 포지션·VR V값을 동일 기준으로 정합
-    // 조회 실패 시 등록 자체가 실패한다 — 공용 시세 실패는 BrokerCallGuard가 IllegalStateException으로 감싸 전파한다(증권사 타입 예외면 그대로 전파해 503/422/429 매핑)
+    // 조회 실패 시 등록 자체가 실패한다 — 공용 시세 실패는 BrokerCallGuard가 BrokerCallFailedException(502)으로 감싸 전파한다(증권사 타입 예외면 그대로 전파해 503/422/429 매핑)
     private BigDecimal fetchMarketPrice(Account account, StrategyTicker ticker) {
         return BrokerCallGuard.wrap("전일종가 조회",
                 () -> marketData.requireLatestClose(ticker));
