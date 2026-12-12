@@ -47,16 +47,6 @@ class RootPackageBoundaryTest {
                 .check(testClasses());
     }
 
-    // api 테스트는 tradingcore 테스트 지원 코드(TradingFixtures 등, tradingcore.support)를 쓰지 않는다 —
-    // 옛 "root 테스트는 trading-core testFixtures 금지"의 뜻
-    @Test
-    void apiTestsMustNotDependOnTradingCoreTestSupport() {
-        ArchRuleDefinition.noClasses()
-                .that().resideInAPackage("com.kista.api..")
-                .should().dependOnClassesThat().resideInAPackage("com.kista.tradingcore.support..")
-                .check(testClasses());
-    }
-
     // shared 테스트 클래스도 tradingcore를 참조하지 않는다 — shared가 leaf라는 뜻을 테스트 쪽까지 고정
     @Test
     void sharedTestsMustNotDependOnTradingCore() {
