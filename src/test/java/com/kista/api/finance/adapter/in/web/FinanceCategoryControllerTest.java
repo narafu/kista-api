@@ -2,6 +2,7 @@ package com.kista.api.finance.adapter.in.web;
 
 import com.kista.api.finance.domain.model.FinanceCategory;
 import com.kista.api.finance.domain.model.FinanceCategoryCommand;
+import com.kista.api.finance.domain.model.FinanceCategoryNode;
 import com.kista.api.finance.application.service.FinanceCategoryService;
 import com.kista.api.ops.application.port.output.AppErrorLogPort;
 import org.junit.jupiter.api.Test;
@@ -47,7 +48,7 @@ class FinanceCategoryControllerTest {
                 FinanceCategory.Type.EXPENSE, "식비", 0, Instant.now());
         FinanceCategory l2 = new FinanceCategory(l2Id, null, l1Id, null,
                 FinanceCategory.Type.EXPENSE, "외식", 0, Instant.now());
-        when(financeCategoryService.list(any(), any())).thenReturn(List.of(l1, l2));
+        when(financeCategoryService.listTree(any(), any())).thenReturn(FinanceCategoryNode.treeOf(List.of(l1, l2)));
 
         mockMvc.perform(get("/api/finance/categories")
                         .with(authentication(userToken(USER_ID))))
@@ -68,7 +69,7 @@ class FinanceCategoryControllerTest {
                 FinanceCategory.Type.EXPENSE, "외식", 0, Instant.now());
         FinanceCategory l3 = new FinanceCategory(l3Id, null, l2Id, null,
                 FinanceCategory.Type.EXPENSE, "배달", 0, Instant.now());
-        when(financeCategoryService.list(any(), any())).thenReturn(List.of(l1, l2, l3));
+        when(financeCategoryService.listTree(any(), any())).thenReturn(FinanceCategoryNode.treeOf(List.of(l1, l2, l3)));
 
         mockMvc.perform(get("/api/finance/categories")
                         .with(authentication(userToken(USER_ID))))

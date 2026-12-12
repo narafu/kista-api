@@ -2,6 +2,7 @@ package com.kista.api.finance.application.service;
 
 import com.kista.api.finance.domain.model.FinanceCategory;
 import com.kista.api.finance.domain.model.FinanceCategoryCommand;
+import com.kista.api.finance.domain.model.FinanceCategoryNode;
 import com.kista.api.finance.application.port.output.FinanceCategoryPort;
 import com.kista.api.finance.application.port.output.FinanceGroupPort;
 import com.kista.api.finance.application.port.output.FinanceMemberPort;
@@ -24,11 +25,10 @@ public class FinanceCategoryService {
     private final FinanceGroupPort financeGroupPort;
     private final FinanceMemberPort financeMemberPort; // 복구 시 입력자 탈퇴 여부 확인
 
-    // 조회 스코프는 항상 호출자의 현재 소속 그룹(서버 판단) — type null이면 전체 타입. flat 목록 반환 — 트리 조립은 web 계층 책임.
+    // 조회 스코프는 항상 호출자의 현재 소속 그룹(서버 판단) — type null이면 전체 타입. sortOrder 순 flat 목록.
     @Transactional(readOnly = true)
     public List<FinanceCategory> list(UUID userId, FinanceCategory.Type type) {
         UUID currentGroupId = financeGroupPort.findCurrentGroupId(userId).orElse(null);
-        // 트리 중첩은 이 계층의 관심사가 아니다 — 도메인 레코드가 flat이라 web 계층 DTO에서 조립한다.
         return categoryPort.findSelectable(userId, currentGroupId, type).stream()
                 .sorted(Comparator.comparingInt(FinanceCategory::sortOrder))
                 .toList();
@@ -62,10 +62,8 @@ public class FinanceCategoryService {
             throw new SecurityException("시스템 카테고리는 수정할 수 없습니다");
         }
         FinanceAccessSupport.verifyAccessible(existing, userId, financeGroupPort);
-        // type·parentId는 생성 후 불변 — 커맨드에 값이 실려와도 무시하고 기존 값을 유지한다.
-        FinanceCategory updated = new FinanceCategory(existing.id(), existing.groupId(), existing.parentId(),
-                existing.userId(), existing.type(), command.name(), command.sortOrder(), existing.createdAt());
-        return categoryPort.save(updated);
+        // type·parentId는 생성 후 불변 — 커맨드에 값이 실려와도 무시하고 기존 값을 유지한다(FinanceCategory.with).
+        return categoryPort.save(existing.with(command));
     }
 
     // 개인 소유 카테고리를 소유자가 자신의 현재 그룹으로 전환한다. 하위 카테고리(임의 depth)도 함께 전환된다.
@@ -76,14 +74,13 @@ public class FinanceCategoryService {
         if (existing.isSystem()) {
             throw new SecurityException("시스템 카테고리는 공유할 수 없습니다");
         }
-        return GroupShareSupport.shareToGroup(existing, userId, financeGroupPort.findCurrentGroupId(userId),
-                        "본인 소유 카테고리만 그룹에 공유할 수 있습니다")
-                .map(shared -> {
+        UUID currentGroupId = financeGroupPort.findCurrentGroupId(userId).orElse(null);
+        // 하위까지 벌크 UPDATE한 뒤 다시 읽어 돌려준다(save 한 건이 아님)
+        return GroupShareSupport.share(existing, userId, currentGroupId,
+                "본인 소유 카테고리만 그룹에 공유할 수 있습니다", "카테고리(하위 포함)", shared -> {
                     categoryPort.shareToGroupWithChildren(categoryId, shared.groupId());
-                    log.info("카테고리 그룹 공유 전환(하위 포함): categoryId={}, groupId={}", categoryId, shared.groupId());
                     return categoryPort.findByIdOrThrow(categoryId);
-                })
-                .orElse(existing);
+                });
     }
 
     // 그룹 공유 카테고리를 개인 소유로 되돌린다. 하위 카테고리(임의 depth)도 함께 되돌아간다.
@@ -94,13 +91,10 @@ public class FinanceCategoryService {
             throw new SecurityException("시스템 카테고리는 공유 해제할 수 없습니다");
         }
         UUID currentGroupId = financeGroupPort.findCurrentGroupId(userId).orElse(null);
-        return GroupShareSupport.unshare(existing, userId, currentGroupId)
-                .map(personal -> {
-                    categoryPort.unshareWithChildren(categoryId);
-                    log.info("[userId={}] 카테고리 그룹 공유 해제(하위 포함): categoryId={}", userId, categoryId);
-                    return categoryPort.findByIdOrThrow(categoryId);
-                })
-                .orElse(existing);
+        return GroupShareSupport.unshare(existing, userId, currentGroupId, "카테고리(하위 포함)", personal -> {
+            categoryPort.unshareWithChildren(categoryId);
+            return categoryPort.findByIdOrThrow(categoryId);
+        });
     }
 
     public void delete(UUID categoryId, UUID userId) {
@@ -129,13 +123,25 @@ public class FinanceCategoryService {
     }
 
     // 시스템(그룹 공용) 카테고리 admin 관리(listSystem·createSystem·updateSystem·deleteSystem) — /api/admin/finance/categories 전용, 그룹 개념이 없다.
-    // type null이면 전체 타입. flat 목록 반환 — 트리 조립은 web 계층 책임.
+    // list()를 트리로 엮는다 — 사용자 카테고리 목록 API가 쓴다
+    @Transactional(readOnly = true)
+    public List<FinanceCategoryNode> listTree(UUID userId, FinanceCategory.Type type) {
+        return FinanceCategoryNode.treeOf(list(userId, type));
+    }
+
+    // type null이면 전체 타입. sortOrder 순 flat 목록.
     @Transactional(readOnly = true)
     public List<FinanceCategory> listSystem(FinanceCategory.Type type) {
         // findSelectable(null, null, type)은 (userId IS NULL AND groupId IS NULL) 조건으로 시스템만 정확히 걸러진다.
         return categoryPort.findSelectable(null, null, type).stream()
                 .sorted(Comparator.comparingInt(FinanceCategory::sortOrder))
                 .toList();
+    }
+
+    // listSystem()을 트리로 엮는다 — 관리자 시스템 카테고리 목록 API가 쓴다
+    @Transactional(readOnly = true)
+    public List<FinanceCategoryNode> listSystemTree(FinanceCategory.Type type) {
+        return FinanceCategoryNode.treeOf(listSystem(type));
     }
 
     public FinanceCategory createSystem(FinanceCategoryCommand command) {
@@ -150,10 +156,9 @@ public class FinanceCategoryService {
     public FinanceCategory updateSystem(UUID categoryId, FinanceCategoryCommand command) {
         // requireSystem()이 아닌 삭제된 카테고리를 제외하는 조회 사용 — update()와 동일한 부활 방지 이유
         FinanceCategory existing = requireSystem(categoryPort.findActiveByIdOrThrow(categoryId));
-        // type·parentId는 생성 후 불변 — update()와 동일한 정책.
-        FinanceCategory updated = new FinanceCategory(existing.id(), null, existing.parentId(),
-                null, existing.type(), command.name(), command.sortOrder(), existing.createdAt());
-        return categoryPort.save(updated);
+        // type·parentId는 생성 후 불변 — update()와 동일한 정책. 시스템 카테고리는 groupId·userId가 둘 다 null이다
+        // (requireSystem + V1 finance_categories_ownership_check)라 기존 값을 그대로 둬도 같다.
+        return categoryPort.save(existing.with(command));
     }
 
     public void deleteSystem(UUID categoryId) {
