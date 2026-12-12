@@ -112,9 +112,17 @@ class VrCycleRolloverService {
         long weeks = StrategyVrDetail.rampWeeks(firstStart, today);
 
         // 사이클 행을 잠근 뒤 잔고·V를 다시 읽어 롤오버한다 — 마감 리포트 마커 커밋 뒤 롤오버 전에 커밋된 투자금 추가·인출(CapitalLedgerService도 같은 행을 잠근다)을 반영하고,
-        // 롤오버 중 들어온 조정은 잠금을 기다렸다가 종료된 사이클을 보고 거절된다
+        // 롤오버 중 들어온 조정은 잠금을 기다렸다가 새로 열린 사이클에서 처리된다.
+        // 잠금 뒤 이 사이클이 아직 열린 최신 사이클인지 다시 본다 — 잠금을 기다리는 동안 다른 실행이 이미 롤오버했거나
+        // 사이클이 닫혔으면 건너뛴다(이중 롤오버는 uq_strategy_cycle_open도 막지만 그땐 예외로 트랜잭션이 깨진다)
         Rollover rollover = transactionOperations.execute(status -> {
             strategyCyclePort.lockForUpdate(cycle.id());
+            StrategyCycle current = strategyCyclePort.requireLatestByStrategyId(strategy.id());
+            if (current.isEnded() || !current.id().equals(cycle.id())) {
+                log.warn("[strategyId={}] VR 롤오버 건너뜀 — 잠금 뒤 사이클이 이미 바뀜(cycleId={}, latestCycleId={}, ended={})",
+                        strategy.id(), cycle.id(), current.id(), current.isEnded());
+                return Rollover.HELD;
+            }
             AccountBalance balance = cyclePositionPort.findLatestOne(cycle.id())
                     .orElseThrow(() -> new NoSuchElementException("최신 포지션 이력이 없습니다: cycleId=" + cycle.id()))
                     .toBalance();

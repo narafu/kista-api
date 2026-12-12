@@ -16,6 +16,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
+import org.mockito.InOrder;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.context.ApplicationEventPublisher;
@@ -119,6 +120,8 @@ class VrCycleRolloverServiceTest {
         lenient().when(marketData.requireConfirmedClose(any(), any())).thenReturn(CLOSING_PRICE);
         // 롤오버는 잠금 뒤 최신 포지션을 다시 읽는다 — 기본은 마감 리포트가 저장한 POST_BALANCE 그대로
         lenient().when(cyclePositionPort.findLatestOne(CYCLE_ID)).thenReturn(Optional.of(position(POST_BALANCE)));
+        // 잠금 뒤 재확인 — 기본은 이 사이클이 여전히 열린 최신 사이클
+        lenient().when(strategyCyclePort.requireLatestByStrategyId(STRATEGY_ID)).thenReturn(CYCLE);
     }
 
     @Test
@@ -686,6 +689,54 @@ class VrCycleRolloverServiceTest {
         assertThat(start.postBalance().wholeShares()).isEqualTo(6);
         // V′ = 33 + 1000/10 + (300 − 33)/(2√10) = 33 + 100 + 42.216… = 175.22
         assertThat(start.newValue()).isEqualByComparingTo("175.22");
+    }
+
+    @Test
+    @DisplayName("잠금을 기다리는 동안 다른 실행이 이미 롤오버했으면 건너뛴다(새 사이클·알림 없음)")
+    void rolledOverByAnotherRunWhileWaitingForLock_skips() {
+        LocalDate today = CYCLE_START.plusWeeks(4);
+        when(strategyCycleVrPort.findByCycleId(CYCLE_ID)).thenReturn(Optional.of(CYCLE_VR));
+        when(strategyVrDetailPort.findByStrategyVersionId(STRATEGY_VERSION_ID)).thenReturn(Optional.of(DETAIL));
+        StrategyCycle alreadyRolled = aStrategyCycle()
+                .id(UUID.randomUUID())
+                .strategyId(STRATEGY_ID)
+                .strategyVersionId(STRATEGY_VERSION_ID)
+                .startAmount(USD_DEPOSIT)
+                .startDate(today)
+                .createdAt(Instant.now())
+                .build();
+        when(strategyCyclePort.requireLatestByStrategyId(STRATEGY_ID)).thenReturn(alreadyRolled);
+
+        service.rollIfDue(ctx, CLOSING_PRICE, today);
+
+        InOrder order = inOrder(strategyCyclePort);
+        order.verify(strategyCyclePort).lockForUpdate(CYCLE_ID);
+        order.verify(strategyCyclePort).requireLatestByStrategyId(STRATEGY_ID);
+        verify(cycleSnapshotCreator, never()).rolloverVrCycle(any(), any(), any(), any());
+        verify(eventPublisher, never()).publishEvent(any(Object.class));
+    }
+
+    @Test
+    @DisplayName("잠금을 기다리는 동안 사이클이 종료됐으면 건너뛴다")
+    void cycleEndedWhileWaitingForLock_skips() {
+        LocalDate today = CYCLE_START.plusWeeks(4);
+        when(strategyCycleVrPort.findByCycleId(CYCLE_ID)).thenReturn(Optional.of(CYCLE_VR));
+        when(strategyVrDetailPort.findByStrategyVersionId(STRATEGY_VERSION_ID)).thenReturn(Optional.of(DETAIL));
+        StrategyCycle ended = aStrategyCycle()
+                .id(CYCLE_ID)
+                .strategyId(STRATEGY_ID)
+                .strategyVersionId(STRATEGY_VERSION_ID)
+                .startAmount(USD_DEPOSIT)
+                .startDate(CYCLE_START)
+                .endDate(today)
+                .createdAt(Instant.now())
+                .build();
+        when(strategyCyclePort.requireLatestByStrategyId(STRATEGY_ID)).thenReturn(ended);
+
+        service.rollIfDue(ctx, CLOSING_PRICE, today);
+
+        verify(cycleSnapshotCreator, never()).rolloverVrCycle(any(), any(), any(), any());
+        verify(eventPublisher, never()).publishEvent(any(Object.class));
     }
 
     private static CyclePosition position(AccountBalance balance) {

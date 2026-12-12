@@ -325,6 +325,81 @@ class CapitalLedgerServiceTest {
     }
 
     @Test
+    @DisplayName("잠금을 기다리는 동안 롤오버가 새 사이클을 열었으면 새 사이클을 잠가 그 위에서 추가한다")
+    void inject_rolloverOpenedNewCycleWhileWaiting_appliesToNewCycle() {
+        stub(StrategyType.PRIVACY, BigDecimal.TEN, new BigDecimal("20.0000"), null);
+        StrategyCycle old = strategyCyclePort.requireLatestByStrategyId(strategyId);
+        UUID newCycleId = UUID.randomUUID();
+        UUID newLatestId = UUID.randomUUID();
+        StrategyCycle rolled = aStrategyCycle()
+                .id(newCycleId)
+                .strategyId(strategyId)
+                .strategyVersionId(old.strategyVersionId())
+                .startAmount(new BigDecimal("1200.00"))
+                .startDate(LocalDate.of(2026, 2, 1))
+                .build();
+        when(strategyCyclePort.requireLatestByStrategyId(strategyId)).thenReturn(old, rolled, rolled);
+        when(cyclePositionPort.findLatestOne(newCycleId)).thenReturn(Optional.of(aCyclePosition()
+                .id(newLatestId).strategyCycleId(newCycleId)
+                .deposit(new BigDecimal("700.00")).holdings(BigDecimal.TEN).avgPrice(new BigDecimal("20.0000"))
+                .closingPrice(new BigDecimal("30.00")).build()));
+
+        service.inject(strategyId, userId, new InjectCapitalCommand(new BigDecimal("100.00"), null, null), null);
+
+        InOrder order = inOrder(strategyCyclePort);
+        order.verify(strategyCyclePort).lockForUpdate(cycleId);
+        order.verify(strategyCyclePort).lockForUpdate(newCycleId);
+        verify(cyclePositionPort).updateBalance(eq(newLatestId), any());
+        verify(cyclePositionPort, never()).updateBalance(eq(latestId), any());
+        verify(strategyCyclePort).updateStartAmount(newCycleId, new BigDecimal("1300.00"));
+    }
+
+    @Test
+    @DisplayName("잠금을 기다리는 동안 롤오버가 새 사이클을 열었으면 인출도 새 사이클 장부로 검증·처리한다")
+    void withdraw_rolloverOpenedNewCycleWhileWaiting_appliesToNewCycle() {
+        stub(StrategyType.PRIVACY, BigDecimal.TEN, new BigDecimal("20.0000"), null);
+        StrategyCycle old = strategyCyclePort.requireLatestByStrategyId(strategyId);
+        UUID newCycleId = UUID.randomUUID();
+        UUID newLatestId = UUID.randomUUID();
+        StrategyCycle rolled = aStrategyCycle()
+                .id(newCycleId)
+                .strategyId(strategyId)
+                .strategyVersionId(old.strategyVersionId())
+                .startAmount(new BigDecimal("1200.00"))
+                .startDate(LocalDate.of(2026, 2, 1))
+                .build();
+        when(strategyCyclePort.requireLatestByStrategyId(strategyId)).thenReturn(old, rolled, rolled);
+        when(cyclePositionPort.findLatestOne(newCycleId)).thenReturn(Optional.of(aCyclePosition()
+                .id(newLatestId).strategyCycleId(newCycleId)
+                .deposit(new BigDecimal("700.00")).holdings(BigDecimal.TEN).avgPrice(new BigDecimal("20.0000"))
+                .closingPrice(new BigDecimal("30.00")).build()));
+
+        // 옛 장부 예수금은 500이라 600은 거절됐을 금액 — 새 사이클 장부(700)로 검증한다
+        withdrawal.withdraw(strategyId, userId, new WithdrawCapitalCommand(new BigDecimal("600.00"), null));
+
+        verify(cyclePositionPort).updateBalance(eq(newLatestId), any());
+        verify(strategyCyclePort).updateStartAmount(newCycleId, new BigDecimal("600.00"));
+    }
+
+    @Test
+    @DisplayName("잠금 뒤에도 사이클이 또 바뀌면 다시 시도하라고 거절한다")
+    void inject_cycleChangedTwice_rejectsWithRetryMessage() {
+        stub(StrategyType.PRIVACY, BigDecimal.TEN, new BigDecimal("20.0000"), null);
+        StrategyCycle old = strategyCyclePort.requireLatestByStrategyId(strategyId);
+        StrategyCycle second = aStrategyCycle().id(UUID.randomUUID()).strategyId(strategyId)
+                .strategyVersionId(old.strategyVersionId()).startAmount(old.startAmount()).startDate(LocalDate.of(2026, 2, 1)).build();
+        StrategyCycle third = aStrategyCycle().id(UUID.randomUUID()).strategyId(strategyId)
+                .strategyVersionId(old.strategyVersionId()).startAmount(old.startAmount()).startDate(LocalDate.of(2026, 3, 1)).build();
+        when(strategyCyclePort.requireLatestByStrategyId(strategyId)).thenReturn(old, second, third);
+
+        assertThatThrownBy(() -> service.inject(strategyId, userId, new InjectCapitalCommand(BigDecimal.ONE, null, null), null))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessage("진행 중인 사이클이 방금 바뀌어 처리하지 못했습니다. 다시 시도하면 됩니다.");
+        verify(cyclePositionPort, never()).updateBalance(any(), any());
+        verify(strategyCyclePort, never()).updateStartAmount(any(), any());
+    }
+
+    @Test
     void locksCycleBeforeSaving() {
         stub(StrategyType.PRIVACY, BigDecimal.TEN, new BigDecimal("20.0000"), null);
 

@@ -59,6 +59,7 @@ public class CapitalLedgerService {
 
     private static final String NO_ACTIVE_CYCLE = "진행 중인 사이클이 없어 투자금을 추가할 수 없습니다.";
     private static final String NO_ACTIVE_CYCLE_WITHDRAW = "진행 중인 사이클이 없어 투자금을 인출할 수 없습니다.";
+    private static final String CYCLE_CHANGED = "진행 중인 사이클이 방금 바뀌어 처리하지 못했습니다. 다시 시도하면 됩니다.";
     private static final String REPORT_WINDOW = "오늘 마감 리포트가 끝나기 전에는 투자금을 추가할 수 없습니다.";
     private static final String REPORT_WINDOW_WITHDRAW = "오늘 마감 리포트가 끝나기 전에는 투자금을 인출할 수 없습니다.";
 
@@ -294,24 +295,38 @@ public class CapitalLedgerService {
     // 최신 사이클 종료 검사 → 행 잠금 → 재조회(잠금 대기 중 종료·startAmount 변경분 반영) → 최신 포지션 조회
     private LockedCycle lockActiveCycle(OwnedStrategy owned, String noActiveMessage, String reportWindowMessage) {
         Strategy strategy = owned.strategy();
-        UUID strategyId = strategy.id();
         strategy.requireNotArchived(); // 보관 전략은 투자금 추가·인출 불가
-        StrategyCycle first = strategyCyclePort.requireLatestByStrategyId(strategyId);
-        if (first.isEnded()) {
-            throw new IllegalStateException(noActiveMessage);
-        }
-
-        // 사이클 행 잠금 — 수동 체결 보정과 직렬화
-        strategyCyclePort.lockForUpdate(first.id());
-        // 마감 리포트의 markEnded는 마커와 한 트랜잭션이라 위 잠금과 FK 락으로 직렬화됨
-        StrategyCycle cycle = strategyCyclePort.requireLatestByStrategyId(strategyId);
-        if (cycle.isEnded() || !cycle.id().equals(first.id())) {
-            throw new IllegalStateException(noActiveMessage);
-        }
+        StrategyCycle cycle = lockLatestOpenCycle(strategy.id(), noActiveMessage);
         requireOutsideReportWindow(strategy, reportWindowMessage);
         CyclePosition latest = cyclePositionPort.findLatestOne(cycle.id())
                 .orElseThrow(() -> new NoSuchElementException("최신 포지션 이력이 없습니다: cycleId=" + cycle.id()));
         return new LockedCycle(cycle, latest);
+    }
+
+    // 최신 사이클을 잠그고 잠금 뒤 다시 읽어 아직 열려 있는 최신 사이클인지 확인한다.
+    // 잠금을 기다리는 동안 VR 롤오버가 옛 사이클을 닫고 새 사이클을 열었으면 진행 중인 사이클은 있으므로
+    // 새 사이클을 한 번 더 잠가 그 위에서 처리한다 — 잠시 뒤 다시 누른 것과 같은 결과이고, 검증은 새 사이클 잔고로 다시 한다.
+    // 사이클이 종료만 됐으면(무한매수 청산 등) 진행 중인 사이클이 없다고 거절한다
+    private StrategyCycle lockLatestOpenCycle(UUID strategyId, String noActiveMessage) {
+        StrategyCycle expected = strategyCyclePort.requireLatestByStrategyId(strategyId);
+        for (int attempt = 0; attempt < 2; attempt++) {
+            if (expected.isEnded()) {
+                throw new IllegalStateException(noActiveMessage);
+            }
+            // 사이클 행 잠금 — 수동 체결 보정·VR 롤오버와 직렬화
+            strategyCyclePort.lockForUpdate(expected.id());
+            // 마감 리포트의 markEnded는 마커와 한 트랜잭션이라 위 잠금과 FK 락으로 직렬화됨
+            StrategyCycle current = strategyCyclePort.requireLatestByStrategyId(strategyId);
+            if (current.id().equals(expected.id())) {
+                if (current.isEnded()) {
+                    throw new IllegalStateException(noActiveMessage);
+                }
+                return current;
+            }
+            expected = current; // 잠금 대기 중 새 사이클이 열렸다 — 그 사이클로 다시 잠근다
+        }
+        // 두 번 연속 사이클이 바뀌는 일은 롤오버가 하루 한 번이라 없다 — 생기면 다시 시도하게 한다
+        throw new IllegalStateException(CYCLE_CHANGED);
     }
 
     // 같은 기준: ManualTradeCorrectionService#rejectDuringReportWindow
