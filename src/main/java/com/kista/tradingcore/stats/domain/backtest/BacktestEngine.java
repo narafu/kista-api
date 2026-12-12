@@ -15,10 +15,10 @@ import com.kista.tradingcore.matching.domain.strategy.CycleOrderStrategy;
 import com.kista.tradingcore.matching.domain.strategy.PrivacyValuationException;
 import com.kista.tradingcore.matching.domain.strategy.PriceCapPolicy;
 import com.kista.tradingcore.trading.domain.creation.VrRampParams;
+import org.jspecify.annotations.Nullable;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
-import java.time.temporal.ChronoUnit;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Deque;
@@ -175,7 +175,7 @@ public class BacktestEngine {
 
         return runDays(candles, state, warnings, StrategyType.VR, (candle, nextSession) -> {
             // 롤오버 판정 — 오늘 체결까지 반영한 잔고 기준으로 판정해야 오늘 새 사이클의 첫 주문이 나온다
-            rolloverIfDue(state, command, detail, candle, warnings);
+            rolloverIfDue(state, command, detail, candle, nextSession, warnings);
             return planVrOrders(state, command, candle);
         });
     }
@@ -183,12 +183,14 @@ public class BacktestEngine {
     // VR N주 롤오버 — 운영 VrCycleRolloverService와 동일 순서
     // (인출 반영 예수금 음수면 보류 → 조정 전 예수금으로 V′ 계산 → V′≤0이면 보류 → 입출금 반영 후 새 사이클)
     private void rolloverIfDue(VrState state, BacktestCommand command, StrategyVrDetail detail,
-                               DailyCandle candle, List<String> warnings) {
+                               DailyCandle candle, @Nullable LocalDate nextSession, List<String> warnings) {
         LocalDate dueDate = state.cycleStartDate.plusWeeks(command.vrIntervalWeeks());
-        // 평가 기준 캔들 = due일(휴장이면 직전 거래일) — 운영 lastTradingDayOnOrBefore와 동일, 보류 후 재시도도 같은 캔들로 평가한다
+        // 평가 기준 캔들 = due일 이전 마지막 캔들(롤오버일) — 운영 SessionTradeDates.lastOpenOnOrBefore와 동일, 보류 후 재시도도 같은 캔들로 평가한다
         if (!candle.date().isAfter(dueDate)) state.dueEvaluationCandle = candle;
-        // due 조건: 사이클 시작일 + intervalWeeks ≤ 오늘 (당일 포함)
-        if (candle.date().isBefore(dueDate)) return;
+        // 롤오버 조건: 오늘이 due일 이후거나, 다음 캔들이 due일을 넘는다(오늘이 due일 이전 마지막 거래일) — 운영과 같이 비거래 due일은 직전 거래일에 미리 롤오버
+        // 마지막 캔들(nextSession=null)은 다음 거래일을 모르니 due일 전이면 기다린다
+        boolean lastSessionBeforeDue = nextSession != null && nextSession.isAfter(dueDate);
+        if (candle.date().isBefore(dueDate) && !lastSessionBeforeDue) return;
 
         // 인출 반영 후 예수금이 음수면 V′ 계산 전에 보류 — 운영과 동일(예수금을 0으로 깎아 진행하지 않는다)
         if (state.balance.deposit().add(BigDecimal.valueOf(command.vrRecurringAmount())).signum() < 0) {
@@ -196,8 +198,8 @@ public class BacktestEngine {
             return;
         }
 
-        // 램프 기준 경과 주수는 전략 최초 사이클 시작일(= 백테스트 시작일) 기준 — 사이클마다 리셋하지 않는다
-        long weeks = ChronoUnit.WEEKS.between(state.firstCycleStartDate, candle.date());
+        // 램프 기준 경과 주수는 전략 최초 사이클 시작일(= 백테스트 시작일)부터 due일까지 — 사이클마다 리셋하지 않고, 운영 롤오버와 같이 실행일이 아닌 due일 기준
+        long weeks = StrategyVrDetail.rampWeeks(state.firstCycleStartDate, dueDate);
         DailyCandle evaluationCandle = state.dueEvaluationCandle;
         BigDecimal evaluation = marketValue(evaluationCandle, state.balance.wholeShares());
         BigDecimal newValue = VrPosition.nextValue(state.value, state.balance.deposit(),
