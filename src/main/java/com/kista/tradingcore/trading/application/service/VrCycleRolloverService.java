@@ -42,17 +42,21 @@ class VrCycleRolloverService {
         Strategy strategy = ctx.strategy();
 
         // VR 사이클 상세 + 전략 버전 VR 설정 조회 — 미존재 시 배치 격리
+        // cycleDetail: 이 사이클이 열린 버전 — due일(주기)은 사이클이 시작할 때 정해진 값으로 본다
+        // detail: 활성(최신) 버전 — 운영 중 재설정(밴드·주기·적립금·램프)은 새 버전만 발급하고 이 롤오버부터 반영한다(없으면 사이클 버전)
         StrategyCycleVrDetail cycleVr;
+        StrategyVrDetail cycleDetail;
         StrategyVrDetail detail;
         try {
             cycleVr = strategyCycleVrPort.findByCycleId(cycle.id()).orElse(null);
-            detail = strategyVrDetailPort.findByStrategyVersionId(cycle.strategyVersionId()).orElse(null);
+            cycleDetail = strategyVrDetailPort.findByStrategyVersionId(cycle.strategyVersionId()).orElse(null);
+            detail = strategyVrDetailPort.findActiveByStrategyId(strategy.id()).orElse(cycleDetail);
         } catch (Exception e) {
             log.error("[strategyId={}] VR 롤오버 — 상세 조회 실패", strategy.id(), e);
             eventPublisher.publishEvent(new TradingErrorEvent(null, e.getMessage()));
             return;
         }
-        if (cycleVr == null || detail == null) {
+        if (cycleVr == null || cycleDetail == null || detail == null) {
             log.warn("[strategyId={}] VR 롤오버 — cycleVr 또는 detail 미존재, skip", strategy.id());
             eventPublisher.publishEvent(new TradingErrorEvent(null,
                     "VR 사이클 상세 누락 strategyId=" + strategy.id() + " cycleId=" + cycle.id()));
@@ -60,7 +64,7 @@ class VrCycleRolloverService {
         }
 
         // due 판정: startDate + intervalWeeks ≤ today (당일 포함)
-        LocalDate dueDate = detail.nextRolloverDate(cycle.startDate());
+        LocalDate dueDate = cycleDetail.nextRolloverDate(cycle.startDate());
         // 시작일 없는 사이클은 due를 정할 수 없다 — NPE로 배치를 깨지 않고 격리
         if (dueDate == null) {
             log.warn("[strategyId={}] VR 롤오버 — 사이클 시작일 없음, skip", strategy.id());
@@ -154,7 +158,7 @@ class VrCycleRolloverService {
         AccountBalance newCycleBalance = postBalance.withDeposit(adjustedPool);
         cycleSnapshotCreator.rolloverVrCycle(cycle.id(), endAmount, evaluationDate, new CycleSnapshotCreator.VrCycleStart(
                 strategy.id(),
-                cycle.strategyVersionId(),
+                detail.strategyVersionId(), // 새 사이클은 활성 버전으로 연다 — 다음 주문 밴드·다음 due 주기가 재설정값을 따른다
                 newCycleBalance,
                 evaluationClosingPrice,
                 newValue,

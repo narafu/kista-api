@@ -187,7 +187,7 @@ class StrategyServiceTest {
                 detailAssembler,
                 strategyHistoryQueryService,
                 new CycleSnapshotCreator(
-                        strategyCyclePort, cyclePositionPort, strategyCycleVrPort, strategyVersionPort, vrStrategyDetailService, cycleCapitalEventPort, FIXED),
+                        strategyCyclePort, cyclePositionPort, strategyCycleVrPort, strategyVersionPort, vrStrategyDetailService, FIXED),
                 orderCancelService,
                 eventPublisher,
                 new StrategyStateWriter(strategyPort),

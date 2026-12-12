@@ -90,7 +90,7 @@
 - 평단 필수 규칙: `BootstrapPosition`·`BacktestEngine`
 - "사용자를 찾을 수 없습니다": `BatchContextFactory`
 - `validateWithdrawalSufficiency` 호출 2곳(인자·시점이 다르다)
-- 평단 가중평균 3곳(`AccountBalance`·`CapitalInjectionService`·`VrReconfigureService`): 체결 대 투입, VR 0주 null로 의미가 다르고 공식에 닿는다
+- 평단 가중평균 3곳(`AccountBalance`·`CapitalInjectionService`·`CapitalLedgerService`): 체결 대 투입, VR 0주 null로 의미가 다르고 공식에 닿는다
 - MAINTAIN 시드 규칙 2곳
 - `EquityPoint`/`BacktestPoint`(stats). `BacktestPoint`는 프론트 차트 재사용
 
@@ -130,7 +130,7 @@
 이유: 포트·어댑터 경계의 wire 값이다. 애그리게이트 내부는 `BrokerAccountRef`가 묶는다. 재검토 조건: 없음. (2026-11)
 
 ### `TradingErrorEvent(null, ...)` 반복 유지
-이유: 생성자 한 줄이라 헬퍼를 둘 이득이 없다. `e.getMessage()`만 보내는 알림(`VrCycleRolloverService`·`VrReconfigureService`)도 그대로 둔다. 재검토 조건: 없음. (2026-11)
+이유: 생성자 한 줄이라 헬퍼를 둘 이득이 없다. `e.getMessage()`만 보내는 알림(`VrCycleRolloverService`)도 그대로 둔다. 재검토 조건: 없음. (2026-11)
 
 ### 잠금·종목·정책 단위 로그의 비표준 접두사 유지
 이유: 범위 안에 쓸 수 있는 strategyId·accountId·orderId·userId가 없다. 잠금 하나가 여러 전략을 덮는다. 재검토 조건: 없음. (2026-11-08 CQ-07)

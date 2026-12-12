@@ -67,7 +67,7 @@ import java.util.UUID;
 import com.kista.shared.kernel.StrategyType;
 import com.kista.tradingcore.trading.domain.model.StrategyStatus;
 
-// VrReconfigureService 단위 테스트 — 순수 파라미터 수정/투자금 추가/램프 시계·검증/소유권 분기 검증
+// VrReconfigureService 단위 테스트 — 파라미터 수정(시작 후 새 버전만·시작 전 in-place)/램프 시계·검증/소유권 분기 검증
 // package-private VrReconfigureService와 같은 패키지에 위치 (application.service.trading)
 @ExtendWith(MockitoExtension.class)
 @DisplayName("VrReconfigureService 단위 테스트")
@@ -80,9 +80,7 @@ class VrReconfigureServiceTest {
     @Mock StrategyCycleVrPort strategyCycleVrPort;
     @Mock CyclePositionPort cyclePositionPort;
     @Mock CycleSnapshotCreator cycleSnapshotCreator;
-    @Mock OrderCancelService orderCancelService;
     @Mock ApplicationEventPublisher eventPublisher;
-    @Mock BrokerPricePort pricePort;
     @Mock MarketCalendarPort marketCalendarPort;
 
     VrReconfigureService service;
@@ -99,14 +97,12 @@ class VrReconfigureServiceTest {
     private StrategyVrDetail currentDetail;
     private StrategyCycleVrDetail currentCycleVr;
     private CyclePosition latestPosition;
-    private StrategyCycle newCycleAfterReconfigure;
-    private BigDecimal currentPrice;
     private LocalDate today;
 
     @BeforeEach
     void setUp() {
         service = new VrReconfigureService(strategyPort, accountPort, strategyCyclePort, strategyVrDetailPort, strategyCycleVrPort,
-                cyclePositionPort, pricePort, cycleSnapshotCreator, orderCancelService, eventPublisher, marketCalendarPort, FIXED);
+                cyclePositionPort, cycleSnapshotCreator, eventPublisher, marketCalendarPort, FIXED);
         account = TradingFixtures.stockAccount(accountId, requesterId);
         vrStrategy = aStrategy()
                 .id(strategyId)
@@ -132,26 +128,17 @@ class VrReconfigureServiceTest {
                 .avgPrice(new BigDecimal("50.00"))
                 .holdings(BigDecimal.valueOf(10))
                 .build();
-        newCycleAfterReconfigure = aStrategyCycle()
-                .strategyId(strategyId)
-                .strategyVersionId(UUID.randomUUID())
-                .startAmount(BigDecimal.valueOf(500))
-                .startDate(LocalDate.now(FIXED))
-                .build();
-        currentPrice = new BigDecimal("120.00");
         // 서비스 내부와 동일한 SSOT 호출 — DstInfo.nextTradeDate(고정 시각)를 테스트에서도 그대로 재사용
         today = com.kista.tradingcore.calendar.domain.model.DstInfo.nextTradeDate(ZonedDateTime.now(FIXED));
     }
 
-    // reconfigure()가 검증을 통과해 cycleSnapshotCreator.reconfigureVrCycle까지 도달하는 공통 스텁 체인.
+    // reconfigure()가 검증을 통과해 cycleSnapshotCreator.issueVrVersion(시작 후)까지 도달하는 공통 스텁 체인.
     // 일부 테스트(램프 검증 실패)는 이 체인 중 뒷부분(findFirstByStrategyId 이후) 스텁이 실제로는 호출되지 않으므로 lenient 처리.
     private void stubHappyPathChain(LocalDate firstStartDate) {
         lenient().when(strategyPort.findByIdOrThrow(strategyId)).thenReturn(vrStrategy);
         lenient().when(accountPort.requireOwnedAccount(accountId, requesterId)).thenReturn(account);
-        lenient().when(pricePort.currentPrices(account.toBrokerRef(), List.of(StrategyTicker.TQQQ))).thenReturn(Map.of(StrategyTicker.TQQQ, currentPrice));
-        lenient().when(orderCancelService.cancelByCycle(strategyId, requesterId)).thenReturn(new CancelResult(0, 0));
         lenient().when(strategyCyclePort.requireLatestByStrategyId(strategyId)).thenReturn(currentCycle);
-        lenient().when(strategyVrDetailPort.findByStrategyVersionId(strategyVersionId)).thenReturn(Optional.of(currentDetail));
+        lenient().when(strategyVrDetailPort.findActiveByStrategyId(strategyId)).thenReturn(Optional.of(currentDetail));
         lenient().when(strategyCycleVrPort.findByCycleId(cycleId)).thenReturn(Optional.of(currentCycleVr));
         lenient().when(cyclePositionPort.findLatestOneByStrategyId(strategyId)).thenReturn(Optional.of(latestPosition));
         StrategyCycle firstCycle = aStrategyCycle()
@@ -161,27 +148,25 @@ class VrReconfigureServiceTest {
                 .startDate(firstStartDate)
                 .build();
         lenient().when(strategyCyclePort.findFirstByStrategyId(strategyId)).thenReturn(Optional.of(firstCycle));
-        lenient().when(cycleSnapshotCreator.reconfigureVrCycle(any(CycleSnapshotCreator.VrReconfiguration.class)))
-                .thenReturn(newCycleAfterReconfigure);
     }
 
     private void stubHappyPathChain() {
         stubHappyPathChain(today.minusWeeks(10));
     }
 
-    // cycleSnapshotCreator.reconfigureVrCycle(...) 호출 인자 전체를 캡처해 검증하기 위한 홀더
+    // cycleSnapshotCreator.issueVrVersion(...) 호출 인자 전체를 캡처해 검증하기 위한 홀더
     private record CapturedCall(
             UUID strategyId, UUID currentCycleId,
             Integer intervalWeeks, BigDecimal bandWidth, Integer recurringAmount,
             Integer initialGradient, Integer gGraceWeeks, Integer gStepWeeks, Integer gMax,
             BigDecimal initialPoolLimitRate, Integer pGraceWeeks, Integer pStepWeeks, BigDecimal poolLimitFloor,
-            AccountBalance postBalance, BigDecimal closingPrice, BigDecimal newValue, Long weeks) {
+            BigDecimal value, Long weeks) {
     }
 
     private CapturedCall captureReconfigureCall() {
         ArgumentCaptor<CycleSnapshotCreator.VrReconfiguration> captor =
                 ArgumentCaptor.forClass(CycleSnapshotCreator.VrReconfiguration.class);
-        verify(cycleSnapshotCreator).reconfigureVrCycle(captor.capture());
+        verify(cycleSnapshotCreator).issueVrVersion(captor.capture());
         CycleSnapshotCreator.VrReconfiguration r = captor.getValue();
         var ramp = r.ramp();
         return new CapturedCall(
@@ -189,7 +174,7 @@ class VrReconfigureServiceTest {
                 r.intervalWeeks(), r.bandWidth(), r.recurringAmount(),
                 ramp.initialGradient(), ramp.gGraceWeeks(), ramp.gStepWeeks(), ramp.gMax(),
                 ramp.initialPoolLimitRate(), ramp.pGraceWeeks(), ramp.pStepWeeks(), ramp.poolLimitFloor(),
-                r.postBalance(), r.closingPrice(), r.newValue(), r.weeks());
+                r.value(), r.weeks());
     }
 
     @Test
@@ -206,26 +191,6 @@ class VrReconfigureServiceTest {
         assertThatThrownBy(() -> service.reconfigure(strategyId, requesterId, reconfigureVr().bandWidth("20.00").build()))
                 .isInstanceOf(IllegalStateException.class).hasMessage("종료된 전략은 변경할 수 없습니다.");
 
-        verify(orderCancelService, never()).cancelByCycle(any(), any());
-    }
-
-    // --- 투자금 추가·인출 진입(capital-injection/withdrawal) ---
-
-    @Test
-    void archived_vr_capital_rejected() {
-        when(strategyPort.findByIdOrThrow(strategyId)).thenReturn(aStrategy()
-                .id(strategyId)
-                .accountId(accountId)
-                .type(StrategyType.VR)
-                .status(StrategyStatus.ARCHIVED)
-                .ticker(StrategyTicker.TQQQ)
-                .build());
-        when(accountPort.requireOwnedAccount(accountId, requesterId)).thenReturn(account);
-
-        assertThatThrownBy(() -> service.reconfigure(strategyId, requesterId, ReconfigureVrCommand.ofWithdrawal(
-                new com.kista.tradingcore.trading.domain.model.WithdrawCapitalCommand(null, 1))))
-                .isInstanceOf(IllegalStateException.class).hasMessage("종료된 전략은 변경할 수 없습니다.");
-        verify(orderCancelService, never()).cancelByCycle(any(), any());
     }
 
     // --- 1) 순수 파라미터 수정 (투자금 추가 없음) ---
@@ -251,206 +216,13 @@ class VrReconfigureServiceTest {
         assertThat(captured.pGraceWeeks()).isEqualTo(currentDetail.pGraceWeeks());
         assertThat(captured.pStepWeeks()).isEqualTo(currentDetail.pStepWeeks());
         assertThat(captured.poolLimitFloor()).isEqualByComparingTo(currentDetail.poolLimitFloor());
-        // 투자금 추가 없음 → holdings/deposit 불변, V 이월
-        assertThat(captured.postBalance().holdings()).isEqualTo(latestPosition.holdings());
-        assertThat(captured.postBalance().deposit()).isEqualByComparingTo(latestPosition.deposit());
-        assertThat(captured.newValue()).isEqualByComparingTo(currentCycleVr.value());
+        // 시작 후 재설정은 새 버전만 — 현재 사이클 V를 그대로 넘기고(시작 전 경로용), 사이클 종료·새 사이클·주문 취소·새 사이클 알림 없음
+        assertThat(captured.value()).isEqualByComparingTo(currentCycleVr.value());
+        verify(cycleSnapshotCreator, never()).reconfigureVrCycleBeforeStart(any(CycleSnapshotCreator.VrReconfiguration.class));
+        verify(strategyCyclePort, never()).markEnded(any(), any(), any());
+        verify(eventPublisher, never()).publishEvent(any(NewCycleStartedEvent.class));
 
-        verify(orderCancelService).cancelByCycle(strategyId, requesterId);
         verify(eventPublisher).publishEvent(new StrategyCapitalChangedEvent(requesterId));
-    }
-
-    // --- 2) 수량 주입 ---
-
-    @Test
-    @DisplayName("수량 주입: holdings 증가 + 평단가 가중평균 + V += 주입수량×현재가")
-    void reconfigure_injectShares_updatesHoldingsAvgPriceAndValue() {
-        stubHappyPathChain();
-        ReconfigureVrCommand cmd = reconfigureVr().injectShares(5, "60.00").build();
-
-        service.reconfigure(strategyId, requesterId, cmd);
-
-        CapturedCall captured = captureReconfigureCall();
-        // newHoldings = 기존 10 + 5 = 15
-        assertThat(captured.postBalance().wholeShares()).isEqualTo(15);
-        // 가중평균: (50.00×10 + 60.00×5) / 15 = 800.00/15 = 53.33 (scale 2 HALF_UP)
-        BigDecimal expectedAvgPrice = new BigDecimal("500.00").add(new BigDecimal("300.00"))
-                .divide(BigDecimal.valueOf(15), 2, java.math.RoundingMode.HALF_UP);
-        assertThat(captured.postBalance().avgPrice()).isEqualByComparingTo(expectedAvgPrice);
-        // V += 5 × 120.00 = 600.00 → 1000.00 + 600.00 = 1600.00
-        assertThat(captured.newValue()).isEqualByComparingTo("1600.00");
-    }
-
-    @Test
-    @DisplayName("사용자 알림 실패해도 재설정 결과는 반환되고, 관리자에게 notifyError로 별도 기록됨")
-    void reconfigure_userNotificationFails_stillReturnsResultButNotifiesAdmin() {
-        stubHappyPathChain();
-        // any()는 publishEvent(ApplicationEvent) 오버로드로 잘못 해석돼(다른 record 이벤트가 실제로 타는
-        // publishEvent(Object)와 다른 메서드) 스텁이 전혀 매칭되지 않는다 — 실패시킬 이벤트 타입을 명시해야 함.
-        // 이 이벤트 타입만 실패시켜야 카탈로그 fallback(TradingErrorEvent 발행)까지 함께 실패하지 않는다.
-        org.mockito.Mockito.doThrow(new RuntimeException("텔레그램 발송 실패"))
-                .when(eventPublisher).publishEvent(any(NewCycleStartedEvent.class));
-        // 자본 변경 이벤트는 정상 발행 — strict stubs의 인자 불일치 오탐 방지
-        org.mockito.Mockito.lenient().doNothing().when(eventPublisher)
-                .publishEvent(any(com.kista.tradingcore.trading.application.event.StrategyCapitalChangedEvent.class));
-        ReconfigureVrCommand cmd = reconfigureVr().bandWidth("20.00").build();
-
-        service.reconfigure(strategyId, requesterId, cmd);
-
-        verify(eventPublisher).publishEvent(argThat((Object ev) -> ev instanceof TradingErrorEvent));
-    }
-
-    // --- 3) 예수금 주입 ---
-
-    @Test
-    @DisplayName("예수금 주입: deposit 증가, holdings/avgPrice 불변, V 이월")
-    void reconfigure_injectDeposit_updatesDepositOnly() {
-        stubHappyPathChain();
-        ReconfigureVrCommand cmd = reconfigureVr().injectDeposit("200.00").build();
-
-        service.reconfigure(strategyId, requesterId, cmd);
-
-        CapturedCall captured = captureReconfigureCall();
-        assertThat(captured.postBalance().deposit()).isEqualByComparingTo("700.00"); // 500.00 + 200.00
-        assertThat(captured.postBalance().holdings()).isEqualTo(latestPosition.holdings());
-        assertThat(captured.postBalance().avgPrice()).isEqualByComparingTo(latestPosition.avgPrice());
-        // 수량 주입 없으므로 V 이월 (증분 없음)
-        assertThat(captured.newValue()).isEqualByComparingTo(currentCycleVr.value());
-    }
-
-    // --- 3-1) 투자금 인출 ---
-
-    @Test
-    @DisplayName("수량 인출: holdings 감소, 평단가는 그대로 유지, V × 남은/기존 수량")
-    void reconfigure_withdrawShares_reducesHoldingsKeepsAvgPriceReducesValue() {
-        stubHappyPathChain();
-        ReconfigureVrCommand cmd = reconfigureVr().withdrawShares(4).build();
-
-        service.reconfigure(strategyId, requesterId, cmd);
-
-        CapturedCall captured = captureReconfigureCall();
-        // newHoldings = 기존 10 - 4 = 6
-        assertThat(captured.postBalance().wholeShares()).isEqualTo(6);
-        // 인출은 잔여 수량의 원가를 바꾸지 않음 — 평단가 그대로
-        assertThat(captured.postBalance().avgPrice()).isEqualByComparingTo(latestPosition.avgPrice());
-        // V × 6/10 = 1000.00 × 0.6 = 600.00
-        assertThat(captured.newValue()).isEqualByComparingTo("600.00");
-    }
-
-    @Test
-    @DisplayName("수량 인출: 평가금이 V보다 커도 V가 음수가 되지 않는다(예전 V −= N×현재가는 음수)")
-    void reconfigure_withdrawShares_evaluationAboveValue_neverNegative() {
-        // V 1000 < 평가금 10×120=1200 — 예전 식이면 9주 인출 시 1000 − 9×120 = −80
-        stubHappyPathChain();
-
-        service.reconfigure(strategyId, requesterId, reconfigureVr().withdrawShares(9).build());
-
-        // V × 1/10 = 100.00, 남은 평가금 120 — V 대비 +20% 위치 유지
-        assertThat(captureReconfigureCall().newValue()).isEqualByComparingTo("100.00");
-    }
-
-    @Test
-    @DisplayName("수량 인출: 보유를 모두 인출하면 withdrawShares 거절, 주문 취소·저장 없음")
-    void reconfigure_withdrawAllShares_rejected() {
-        stubHappyPathChain();
-
-        assertThatThrownBy(() -> service.reconfigure(strategyId, requesterId, reconfigureVr().withdrawShares(10).build()))
-                .isInstanceOfSatisfying(FieldRejectedException.class, e -> assertThat(e.field()).isEqualTo("withdrawShares"));
-
-        verify(orderCancelService, never()).cancelByCycle(any(), any());
-        verify(cycleSnapshotCreator, never()).reconfigureVrCycle(any(CycleSnapshotCreator.VrReconfiguration.class));
-    }
-
-    @Test
-    @DisplayName("예수금 인출: deposit 감소, holdings/avgPrice 불변, V 이월")
-    void reconfigure_withdrawDeposit_reducesDepositOnly() {
-        stubHappyPathChain();
-        ReconfigureVrCommand cmd = reconfigureVr().withdrawDeposit("150.00").build();
-
-        service.reconfigure(strategyId, requesterId, cmd);
-
-        CapturedCall captured = captureReconfigureCall();
-        assertThat(captured.postBalance().deposit()).isEqualByComparingTo("350.00"); // 500.00 - 150.00
-        assertThat(captured.postBalance().holdings()).isEqualTo(latestPosition.holdings());
-        assertThat(captured.postBalance().avgPrice()).isEqualByComparingTo(latestPosition.avgPrice());
-        assertThat(captured.newValue()).isEqualByComparingTo(currentCycleVr.value());
-    }
-
-    @Test
-    @DisplayName("계좌 증권사 현재가가 비어 있으면 IllegalStateException, cycleSnapshotCreator 미호출")
-    void reconfigure_emptyCurrentPrices_throws() {
-        stubHappyPathChain();
-        when(pricePort.currentPrices(account.toBrokerRef(), List.of(StrategyTicker.TQQQ))).thenReturn(Map.of());
-
-        assertThatThrownBy(() -> service.reconfigure(strategyId, requesterId, reconfigureVr().bandWidth("20.00").build()))
-                .isInstanceOf(IllegalStateException.class).hasMessage("현재가를 조회하지 못했습니다.");
-
-        verify(cycleSnapshotCreator, never()).reconfigureVrCycle(any(CycleSnapshotCreator.VrReconfiguration.class));
-    }
-
-    @Test
-    @DisplayName("투자금 인출 주식 수가 보유 수량을 초과 → IllegalArgumentException, cycleSnapshotCreator 미호출")
-    void reconfigure_withdrawSharesExceedsHoldings_throws() {
-        stubHappyPathChain();
-        // latestPosition.holdings() == 10
-        ReconfigureVrCommand cmd = reconfigureVr().withdrawShares(11).build();
-
-        assertThatThrownBy(() -> service.reconfigure(strategyId, requesterId, cmd))
-                .isInstanceOf(IllegalArgumentException.class);
-
-        verify(cycleSnapshotCreator, never()).reconfigureVrCycle(any(CycleSnapshotCreator.VrReconfiguration.class));
-    }
-
-    @Test
-    @DisplayName("투자금 인출 예수금이 보유 예수금을 초과 → IllegalArgumentException, cycleSnapshotCreator 미호출")
-    void reconfigure_withdrawDepositExceedsBalance_throws() {
-        stubHappyPathChain();
-        // latestPosition.deposit() == 500.00
-        ReconfigureVrCommand cmd = reconfigureVr().withdrawDeposit("500.01").build();
-
-        assertThatThrownBy(() -> service.reconfigure(strategyId, requesterId, cmd))
-                .isInstanceOf(IllegalArgumentException.class);
-
-        verify(cycleSnapshotCreator, never()).reconfigureVrCycle(any(CycleSnapshotCreator.VrReconfiguration.class));
-    }
-
-    @Test
-    @DisplayName("수량 주입 평단가 경계: 원값 45.12495 → scale 2 HALF_UP 45.12 (4자리 선반올림 경유 금지)")
-    void reconfigure_injectShares_avgPriceRoundsDirectlyToScale2() {
-        latestPosition = aCyclePosition()
-                .strategyCycleId(cycleId)
-                .deposit(new BigDecimal("500.00"))
-                .closingPrice(new BigDecimal("95.00"))
-                .avgPrice(new BigDecimal("45.12"))
-                .holdings(BigDecimal.valueOf(199))
-                .build();
-        stubHappyPathChain();
-        ReconfigureVrCommand cmd = reconfigureVr().injectShares(1, "46.11").build();
-
-        service.reconfigure(strategyId, requesterId, cmd);
-
-        // (199×45.12 + 46.11) / 200 = 45.12495
-        assertThat(captureReconfigureCall().postBalance().avgPrice()).isEqualTo(new BigDecimal("45.12"));
-    }
-
-    @Test
-    @DisplayName("인출 후 주입: 잔여 수량 기준으로 평단가 가중평균 재계산")
-    void reconfigure_withdrawThenInject_recomputesAvgPriceFromRemainingShares() {
-        stubHappyPathChain();
-        // 기존 10주(평단가 50.00) 중 4주 인출 → 잔여 6주(원가 300.00), 이후 3주를 60.00에 주입
-        ReconfigureVrCommand cmd = reconfigureVr().injectShares(3, "60.00").withdrawShares(4).build();
-
-        service.reconfigure(strategyId, requesterId, cmd);
-
-        CapturedCall captured = captureReconfigureCall();
-        // newHoldings = (10 - 4) + 3 = 9
-        assertThat(captured.postBalance().wholeShares()).isEqualTo(9);
-        // 가중평균: (50.00×6 + 60.00×3) / 9 = (300.00+180.00)/9 = 480.00/9
-        BigDecimal expectedAvgPrice = new BigDecimal("300.00").add(new BigDecimal("180.00"))
-                .divide(BigDecimal.valueOf(9), 2, java.math.RoundingMode.HALF_UP);
-        assertThat(captured.postBalance().avgPrice()).isEqualByComparingTo(expectedAvgPrice);
-        // V: 인출 먼저 1000 × 6/10 = 600, 주입 + 3 × 120 = 960.00
-        assertThat(captured.newValue()).isEqualByComparingTo("960.00");
     }
 
     // --- 4) 비-VR 전략 ---
@@ -465,7 +237,6 @@ class VrReconfigureServiceTest {
         assertThatThrownBy(() -> service.reconfigure(strategyId, requesterId, reconfigureVr().build()))
                 .isInstanceOf(IllegalArgumentException.class);
 
-        verify(orderCancelService, never()).cancelByCycle(any(), any());
     }
 
     // --- 5) 소유권 불일치 ---
@@ -480,7 +251,6 @@ class VrReconfigureServiceTest {
         assertThatThrownBy(() -> service.reconfigure(strategyId, requesterId, reconfigureVr().build()))
                 .isInstanceOf(SecurityException.class);
 
-        verify(orderCancelService, never()).cancelByCycle(any(), any());
     }
 
     // --- 6) 램프 시계 유지 확인 ---
@@ -523,9 +293,8 @@ class VrReconfigureServiceTest {
         ArgumentCaptor<CycleSnapshotCreator.VrReconfiguration> captor =
                 ArgumentCaptor.forClass(CycleSnapshotCreator.VrReconfiguration.class);
         verify(cycleSnapshotCreator).reconfigureVrCycleBeforeStart(captor.capture());
-        verify(cycleSnapshotCreator, never()).reconfigureVrCycle(any(CycleSnapshotCreator.VrReconfiguration.class));
+        verify(cycleSnapshotCreator, never()).issueVrVersion(any(CycleSnapshotCreator.VrReconfiguration.class));
         assertThat(captor.getValue().weeks()).isZero(); // 최초 사이클도 미래 시작 → 음수 보정 0
-        verify(orderCancelService).cancelByCycle(strategyId, requesterId);
         verify(eventPublisher).publishEvent(new StrategyCapitalChangedEvent(requesterId));
         verify(eventPublisher, never()).publishEvent(any(NewCycleStartedEvent.class));
     }
@@ -572,16 +341,16 @@ class VrReconfigureServiceTest {
             Clock clock = Clock.fixed(
                     startDate.atTime(2, before ? 29 : 30).atZone(TimeZones.KST).toInstant(), TimeZones.KST);
             VrReconfigureService boundaryService = new VrReconfigureService(strategyPort, accountPort, strategyCyclePort,
-                    strategyVrDetailPort, strategyCycleVrPort, cyclePositionPort, pricePort, cycleSnapshotCreator,
-                    orderCancelService, eventPublisher, marketCalendarPort, clock);
+                    strategyVrDetailPort, strategyCycleVrPort, cyclePositionPort, cycleSnapshotCreator,
+                    eventPublisher, marketCalendarPort, clock);
 
             boundaryService.reconfigure(strategyId, requesterId, reconfigureVr().bandWidth("20.00").build());
 
             if (before) {
                 verify(cycleSnapshotCreator).reconfigureVrCycleBeforeStart(any(CycleSnapshotCreator.VrReconfiguration.class));
-                verify(cycleSnapshotCreator, never()).reconfigureVrCycle(any(CycleSnapshotCreator.VrReconfiguration.class));
+                verify(cycleSnapshotCreator, never()).issueVrVersion(any(CycleSnapshotCreator.VrReconfiguration.class));
             } else {
-                verify(cycleSnapshotCreator).reconfigureVrCycle(any(CycleSnapshotCreator.VrReconfiguration.class));
+                verify(cycleSnapshotCreator).issueVrVersion(any(CycleSnapshotCreator.VrReconfiguration.class));
             }
         }
     }
@@ -597,7 +366,7 @@ class VrReconfigureServiceTest {
         assertThatThrownBy(() -> service.reconfigure(strategyId, requesterId, cmd))
                 .isInstanceOf(IllegalArgumentException.class);
 
-        verify(cycleSnapshotCreator, never()).reconfigureVrCycle(any(CycleSnapshotCreator.VrReconfiguration.class));
+        verify(cycleSnapshotCreator, never()).issueVrVersion(any(CycleSnapshotCreator.VrReconfiguration.class));
     }
 
     @Test
@@ -609,7 +378,7 @@ class VrReconfigureServiceTest {
         assertThatThrownBy(() -> service.reconfigure(strategyId, requesterId, cmd))
                 .isInstanceOf(IllegalArgumentException.class);
 
-        verify(cycleSnapshotCreator, never()).reconfigureVrCycle(any(CycleSnapshotCreator.VrReconfiguration.class));
+        verify(cycleSnapshotCreator, never()).issueVrVersion(any(CycleSnapshotCreator.VrReconfiguration.class));
     }
 
     @Test
@@ -650,51 +419,10 @@ class VrReconfigureServiceTest {
         assertThatThrownBy(() -> service.reconfigure(strategyId, requesterId, cmd))
                 .isInstanceOf(IllegalArgumentException.class);
 
-        verify(cycleSnapshotCreator, never()).reconfigureVrCycle(any(CycleSnapshotCreator.VrReconfiguration.class));
-    }
-
-    // --- 8) 주식 주입인데 단가 누락 ---
-
-    @Test
-    @DisplayName("injectShares>0인데 injectSharePrice 누락 → IllegalArgumentException")
-    void reconfigure_injectSharesWithoutPrice_throws() {
-        stubHappyPathChain();
-        ReconfigureVrCommand cmd = reconfigureVr().injectShares(5, (BigDecimal) null).build();
-
-        assertThatThrownBy(() -> service.reconfigure(strategyId, requesterId, cmd))
-                .isInstanceOf(IllegalArgumentException.class);
-
-        verify(cycleSnapshotCreator, never()).reconfigureVrCycle(any(CycleSnapshotCreator.VrReconfiguration.class));
-    }
-
-    @Test
-    @DisplayName("수량 주입 V 증분은 USD 센트(소수 2자리) HALF_UP으로 반올림된다")
-    void reconfigure_injectShares_valueRoundedToCents() {
-        // V = 1000.00 + 5 × 120.005 = 1600.025 → 1600.03
-        currentPrice = new BigDecimal("120.005");
-        stubHappyPathChain();
-        ReconfigureVrCommand cmd = reconfigureVr().injectShares(5, "60.00").build();
-
-        service.reconfigure(strategyId, requesterId, cmd);
-
-        assertThat(captureReconfigureCall().newValue()).isEqualTo(new BigDecimal("1600.03"));
+        verify(cycleSnapshotCreator, never()).issueVrVersion(any(CycleSnapshotCreator.VrReconfiguration.class));
     }
 
     // --- 검증 전용(validate) — reconfigure와 대칭, 주문 취소·저장·이벤트 없음 ---
-
-    @Test
-    @DisplayName("검증: 인출 주식 수가 보유 수량 초과면 reconfigure와 같은 문장을 withdrawShares에 귀속하고 아무것도 쓰지 않는다")
-    void validate_withdrawSharesExceedsHoldings_symmetric() {
-        stubHappyPathChain();
-        ReconfigureVrCommand cmd = reconfigureVr().withdrawShares(11).build();
-        Throwable thrown = catchThrowable(() -> service.reconfigure(strategyId, requesterId, cmd));
-
-        StrategyValidation validation = service.validate(strategyId, requesterId, cmd);
-
-        assertThat(validation.fieldErrors()).containsExactly(new StrategyValidation.FieldError("withdrawShares", thrown.getMessage()));
-        verify(orderCancelService, never()).cancelByCycle(any(), any());
-        verifyNoInteractions(cycleSnapshotCreator, eventPublisher);
-    }
 
     @Test
     @DisplayName("검증: 램프 위반(gMax < initialGradient)은 reconfigure와 같은 문장을 gMax에 귀속한다")
@@ -721,7 +449,36 @@ class VrReconfigureServiceTest {
         assertThat(validation.derived().intervalWeeks()).isEqualTo(currentDetail.intervalWeeks());
         assertThat(validation.derived().ramp().gMax()).isEqualTo(currentDetail.gMax());
         assertThat(validation.derived().requiredWithdrawalAssets()).isNull(); // 거치식
-        verify(orderCancelService, never()).cancelByCycle(any(), any());
         verifyNoInteractions(cycleSnapshotCreator, eventPublisher);
+    }
+
+    // --- 9) 연속 재설정·인출식 최소자산 ---
+
+    @Test
+    @DisplayName("상속 기준은 활성(최신) 버전 — 롤오버 전 두 번째 재설정이 앞선 변경값을 이어받는다")
+    void reconfigure_inheritsFromActiveVersion_notCycleVersion() {
+        stubHappyPathChain();
+        StrategyVrDetail pending = new StrategyVrDetail(UUID.randomUUID(), 2, new BigDecimal("20.00"), 50,
+                10, 52, 26, 15, new BigDecimal("0.75"), 52, 26, new BigDecimal("0.50"));
+        when(strategyVrDetailPort.findActiveByStrategyId(strategyId)).thenReturn(Optional.of(pending));
+
+        service.reconfigure(strategyId, requesterId, reconfigureVr().recurringAmount(100).build());
+
+        CapturedCall captured = captureReconfigureCall();
+        assertThat(captured.bandWidth()).isEqualByComparingTo("20.00"); // 앞선 재설정값
+        assertThat(captured.intervalWeeks()).isEqualTo(2);
+        assertThat(captured.recurringAmount()).isEqualTo(100);
+        verify(strategyVrDetailPort, never()).findByStrategyVersionId(any());
+    }
+
+    @Test
+    @DisplayName("인출식으로 바꿀 때 현재 V + 예수금이 최소자산보다 작으면 거절")
+    void reconfigure_toWithdrawalPlan_belowRequiredAssets_rejected() {
+        stubHappyPathChain();
+        // 필요 자산 = 100 × 100 × 4 / 4 = 10,000 > V 1,000 + 예수금 500
+
+        assertThatThrownBy(() -> service.reconfigure(strategyId, requesterId, reconfigureVr().recurringAmount(-100).build()))
+                .isInstanceOf(IllegalArgumentException.class);
+        verifyNoInteractions(cycleSnapshotCreator);
     }
 }

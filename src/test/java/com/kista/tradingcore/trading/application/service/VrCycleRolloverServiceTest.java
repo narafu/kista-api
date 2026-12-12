@@ -222,6 +222,35 @@ class VrCycleRolloverServiceTest {
     }
 
     @Test
+    @DisplayName("운영 중 재설정으로 새 버전이 있으면 — due일은 사이클 버전 주기, 새 사이클·V′는 활성 버전 값")
+    void activeVersionDiffers_dueFromCycleVersion_newCycleUsesActiveVersion() {
+        UUID activeVersionId = UUID.randomUUID();
+        // 활성 버전: 2주 주기, 적립금 +100
+        StrategyVrDetail active = new StrategyVrDetail(activeVersionId, 2, new BigDecimal("20.00"), 100,
+                10, 52, 26, 10, new BigDecimal("0.50"), 52, 26, new BigDecimal("0.50"));
+        when(strategyCycleVrPort.findByCycleId(CYCLE_ID)).thenReturn(Optional.of(CYCLE_VR));
+        when(strategyVrDetailPort.findByStrategyVersionId(STRATEGY_VERSION_ID)).thenReturn(Optional.of(DETAIL));
+        when(strategyVrDetailPort.findActiveByStrategyId(STRATEGY_ID)).thenReturn(Optional.of(active));
+
+        // 2주 차: 활성 버전 주기로는 due지만 사이클 버전(4주) 기준 미도래 → 롤오버 없음
+        service.rollIfDue(ctx, POST_BALANCE, CLOSING_PRICE, CYCLE_START.plusWeeks(2));
+        verify(cycleSnapshotCreator, never()).rolloverVrCycle(any(), any(), any(), any());
+
+        LocalDate today = CYCLE_START.plusWeeks(4);
+        when(cycleSnapshotCreator.rolloverVrCycle(any(), any(), any(), any(CycleSnapshotCreator.VrCycleStart.class)))
+                .thenReturn(aStrategyCycle().strategyId(STRATEGY_ID).strategyVersionId(activeVersionId)
+                        .startAmount(USD_DEPOSIT).startDate(today).createdAt(Instant.now()).build());
+        service.rollIfDue(ctx, POST_BALANCE, CLOSING_PRICE, today);
+
+        CycleSnapshotCreator.VrCycleStart start = created();
+        assertThat(start.strategyVersionId()).isEqualTo(activeVersionId);
+        BigDecimal expected = VrPosition.nextValue(
+                CYCLE_VR.value(), USD_DEPOSIT, CYCLE_VR.gradient(), 100,
+                BigDecimal.valueOf(POST_BALANCE.wholeShares()).multiply(CLOSING_PRICE));
+        assertThat(start.newValue()).isEqualByComparingTo(expected);
+    }
+
+    @Test
     @DisplayName("V′ 계산값 검증 — gradient=10, recurringAmount=0, evaluation=holdings×closingPrice")
     void newValue_calculatedCorrectly() {
         // V′ = V + pool/G + recurring + (evaluation − V)/(2√G)
