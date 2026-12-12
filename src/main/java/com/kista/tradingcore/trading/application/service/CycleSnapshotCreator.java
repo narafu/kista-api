@@ -50,10 +50,12 @@ class CycleSnapshotCreator {
     }
 
     // VR 새 사이클 생성 입력 — 같은 타입 인자(BigDecimal 3·UUID 2)의 자리 바뀜을 막으려고 묶는다
+    // rampWeeks: 새 사이클의 일정상 램프 경과 주수 — gradient·poolLimitRate를 계산한 그 주수를 사이클에 함께 보관한다
     record VrCycleStart(UUID strategyId, UUID strategyVersionId, AccountBalance postBalance, BigDecimal closingPrice,
-                        BigDecimal newValue, int gradient, BigDecimal poolLimitRate, LocalDate startDate) {}
+                        BigDecimal newValue, int gradient, BigDecimal poolLimitRate, long rampWeeks, LocalDate startDate) {}
 
     // VR 재설정 입력 — 상속·검증을 마친 새 버전 값(interval/band/recurring/ramp)과 자본 조정 후 잔고
+    // weeks: 재설정 후 사이클의 램프 경과 주수(새 사이클이면 그 시작 시점, 시작 전 in-place면 현재 사이클 값 그대로) — 사이클 VR 상세에 함께 보관
     record VrReconfiguration(UUID strategyId, UUID currentCycleId,
                              Integer intervalWeeks, BigDecimal bandWidth, Integer recurringAmount, VrRampParams ramp,
                              AccountBalance postBalance, BigDecimal closingPrice, BigDecimal newValue, long weeks) {}
@@ -70,8 +72,9 @@ class CycleSnapshotCreator {
                 StrategyCycle.start(start.strategyId(), start.strategyVersionId(), startAmount, startAmount, start.startDate())); // 개장 평가 = 시작 금액(종가 평가)
         // holdings 승계 스냅샷: 이전 사이클 보유량·평단가·예수금·종가 그대로 기록
         cyclePositionPort.save(CyclePosition.tradeSnapshot(newCycle.id(), start.postBalance(), start.closingPrice()));
-        // VR 사이클 상세 저장 — V′·gradient·poolLimitRate 스냅샷
-        strategyCycleVrPort.save(new StrategyCycleVrDetail(newCycle.id(), start.newValue(), start.gradient(), start.poolLimitRate()));
+        // VR 사이클 상세 저장 — V′·gradient·poolLimitRate·램프 주수 스냅샷
+        strategyCycleVrPort.save(new StrategyCycleVrDetail(newCycle.id(), start.newValue(), start.gradient(), start.poolLimitRate(),
+                start.rampWeeks()));
         return newCycle;
     }
 
@@ -98,11 +101,11 @@ class CycleSnapshotCreator {
         strategyCyclePort.markEnded(r.currentCycleId(), totalAssets(preAdjustmentBalance, r.closingPrice()), cycleDate);
         // 새 사이클 + holdings 승계 스냅샷 원자 생성 — 램프 시계(weeks) 기준 gradient/poolLimitRate 재계산 스냅샷
         return createVrCycleAndSnapshot(new VrCycleStart(r.strategyId(), newDetail.strategyVersionId(), r.postBalance(), r.closingPrice(),
-                r.newValue(), newDetail.gradientAt(r.weeks()), newDetail.poolLimitRateAt(r.weeks()), cycleDate));
+                r.newValue(), newDetail.gradientAt(r.weeks()), newDetail.poolLimitRateAt(r.weeks()), r.weeks(), cycleDate));
     }
 
     // VR 시작 전 재설정 전용: 현재 사이클이 아직 시작 전이라 새 사이클 없이 in-place 갱신(버전 교체·startAmount·포지션·사이클 VR 상세, startDate 유지)
-    // 현재 사이클이 최초 사이클이라는 보장은 없다 — 램프 weeks는 호출부가 최초 사이클 기준으로 계산해 넘긴다
+    // 현재 사이클이 최초 사이클이라는 보장은 없다 — 램프 weeks는 호출부가 현재 사이클에 보관된 값을 넘긴다
     @Transactional
     void reconfigureVrCycleBeforeStart(VrReconfiguration r) {
         StrategyVrDetail newDetail = issueNewVersion(r);
@@ -118,7 +121,7 @@ class CycleSnapshotCreator {
         recordResetEvent(cycleId, latest, r.postBalance());
         // 사이클 VR 상세는 PK=cycleId upsert
         strategyCycleVrPort.save(new StrategyCycleVrDetail(cycleId, r.newValue(),
-                newDetail.gradientAt(r.weeks()), newDetail.poolLimitRateAt(r.weeks())));
+                newDetail.gradientAt(r.weeks()), newDetail.poolLimitRateAt(r.weeks()), r.weeks()));
     }
 
     // 재설정의 원장 차액을 RESET 이력으로 기록 — 원금 차액은 원가 기준(주식 추가는 입력 단가, 인출은 평단; VrReconfigureService.applyCapitalAdjustment와 같은 기준), 변화가 없으면 생략

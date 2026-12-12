@@ -198,8 +198,8 @@ public class BacktestEngine {
             return;
         }
 
-        // 램프 기준 경과 주수는 전략 최초 사이클 시작일(= 백테스트 시작일)부터 due일까지 — 사이클마다 리셋하지 않고, 운영 롤오버와 같이 실행일이 아닌 due일 기준
-        long weeks = StrategyVrDetail.rampWeeksAtDue(state.firstCycleStartDate, dueDate);
+        // 램프 경과 주수 = 현재 사이클의 일정상 주수 + 주기 — 운영 롤오버와 같이 앞당긴 롤오버일이 아닌 일정으로 세고, 사이클마다 리셋하지 않는다
+        long weeks = state.rampWeeks + command.vrIntervalWeeks();
         DailyCandle evaluationCandle = state.dueEvaluationCandle;
         BigDecimal evaluation = marketValue(evaluationCandle, state.balance.wholeShares());
         BigDecimal newValue = VrPosition.nextValue(state.value, state.balance.deposit(),
@@ -215,6 +215,7 @@ public class BacktestEngine {
         state.value = newValue;
         // 새 사이클 시작일 = 평가 기준일(항상 실제 거래일) — 실행일을 쓰면 휴장 due일마다 N주 스케줄이 누적해서 밀린다
         state.cycleStartDate = evaluationCandle.date();
+        state.rampWeeks = weeks;
         // 새 사이클의 poolLimit — 자본 조정까지 반영한 개장 예수금 × 램프 재계산 비율
         state.poolLimit = StrategyVrDetail.poolLimitOf(state.balance.deposit(), detail.poolLimitRateAt(weeks));
         state.poolUsed = BigDecimal.ZERO;
@@ -463,7 +464,7 @@ public class BacktestEngine {
     // VR 루프의 가변 상태 — 롤오버가 여러 값을 한꺼번에 갱신해야 해 record 대신 가변 홀더로 둔다
     private static final class VrState extends DayState {
         BigDecimal value;                      // 현재 V값
-        final LocalDate firstCycleStartDate;   // 전략 최초 사이클 시작일 — 램프 경과 주수 기준(불변)
+        long rampWeeks;                        // 현재 사이클 시작 시점의 일정상 램프 경과 주수(최초 0, 롤오버마다 +주기)
         LocalDate cycleStartDate;              // 현재 사이클 시작일 — 롤오버 도래 판정 기준
         BigDecimal poolLimit;                  // 이번 사이클 매수 상한
         BigDecimal poolUsed = BigDecimal.ZERO; // 이번 사이클 매수 체결 누계
@@ -473,7 +474,6 @@ public class BacktestEngine {
         VrState(BacktestCommand command, StrategyVrDetail detail, DailyCandle firstCandle) {
             super(command, firstCandle.close());
             this.value = initialVrValue(command, firstCandle.close());
-            this.firstCycleStartDate = firstCandle.date();
             this.cycleStartDate = firstCandle.date();
             this.poolLimit = StrategyVrDetail.poolLimitOf(command.seedOrZero(), detail.poolLimitRateAt(0));
         }

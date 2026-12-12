@@ -241,7 +241,7 @@ class StrategyServiceTest {
                     StrategyVrDetail vrDetail = invocation.getArgument(2);
                     return strategyCycleVrPort.save(new StrategyCycleVrDetail(
                             invocation.getArgument(0), initialValue != null ? initialValue : BigDecimal.ZERO,
-                            vrDetail.gradientAt(0), vrDetail.poolLimitRateAt(0)));
+                            vrDetail.gradientAt(0), vrDetail.poolLimitRateAt(0), 0L));
                 });
         // 등록 응답은 조회 경로(toDetail)로 조립된다 — 직전에 저장된 값을 조회 포트가 그대로 돌려주도록 맞춘다
         lenient().when(strategyCyclePort.findLatestByStrategyId(any()))
@@ -1722,7 +1722,7 @@ class StrategyServiceTest {
                 .build();
         // recurringAmount=0 → 기본 poolLimitRate=0.75 (거치식) — poolLimit 달러 파생은 개장 pool(2000)×0.75=1500.00
         StrategyCycleVrDetail savedCycleVr = new StrategyCycleVrDetail(
-                vrCycleId, BigDecimal.ZERO, 10, new BigDecimal("0.75"));
+                vrCycleId, BigDecimal.ZERO, 10, new BigDecimal("0.75"), 0L);
 
         when(accountPort.requireOwnedAccount(ACCOUNT_ID, USER_ID)).thenReturn(account);
         when(tradingUserProfilePort.findByUserId(USER_ID)).thenReturn(Optional.of(activeUserProfile()));
@@ -1828,7 +1828,7 @@ class StrategyServiceTest {
                 .build();
         // recurringAmount=200(적립식) → 기본 poolLimitRate=1.0, 단 개장 pool=0이므로 파생 poolLimit은 0.00
         StrategyCycleVrDetail savedCycleVr = new StrategyCycleVrDetail(
-                vrCycleId, BigDecimal.ZERO, 10, BigDecimal.ONE);
+                vrCycleId, BigDecimal.ZERO, 10, BigDecimal.ONE, 0L);
 
         when(accountPort.requireOwnedAccount(ACCOUNT_ID, USER_ID)).thenReturn(account);
         when(tradingUserProfilePort.findByUserId(USER_ID)).thenReturn(Optional.of(activeUserProfile()));
@@ -2194,7 +2194,7 @@ class StrategyServiceTest {
                 10, 52, 26, 10, new BigDecimal("0.50"), 52, 26, new BigDecimal("0.50"));
         // 총 시작금액 1600과 개장 USD pool 1000은 분리된다. poolLimit은 1000 × 0.50 = 500.00이다.
         StrategyCycleVrDetail cycleVr = new StrategyCycleVrDetail(
-                vrCycleId, new BigDecimal("3000"), 10, new BigDecimal("0.50"));
+                vrCycleId, new BigDecimal("3000"), 10, new BigDecimal("0.50"), 0L);
 
         StrategyVersion vrVersion = new StrategyVersion(vrVersionId, vrStrategyId, 1, null);
 
@@ -2339,7 +2339,7 @@ class StrategyServiceTest {
         StrategyVersion version = new StrategyVersion(versionId, strategyId, 1, null);
         StrategyVrDetail vrDetail = new StrategyVrDetail(versionId, 4, new BigDecimal("15.00"), 0,
                 10, 52, 26, 10, new BigDecimal("0.50"), 52, 26, new BigDecimal("0.50"));
-        StrategyCycleVrDetail cycleVr = new StrategyCycleVrDetail(cycleId, new BigDecimal("3000.00"), 10, new BigDecimal("0.50"));
+        StrategyCycleVrDetail cycleVr = new StrategyCycleVrDetail(cycleId, new BigDecimal("3000.00"), 10, new BigDecimal("0.50"), 0L);
 
         // 단건 경로와 배치 경로가 동일한 VrSummary를 조립해야 동등성 검증이 성립 — 두 경로 모두 같은 fixture를 stub
         VrSummary vrSummaryFixture = new VrSummary(new BigDecimal("3000.00"), new BigDecimal("15.00"), 4, 0,

@@ -249,6 +249,40 @@ class BacktestEngineTest {
     }
 
     @Test
+    @DisplayName("휴장 앞당김이 쌓여도(MLK 3일 + 성금요일 1일 = 4일) 램프 주수는 원래 일정대로 센다 — 16주째 롤오버에 G가 오른다")
+    void 휴장_앞당김이_쌓여도_램프_주수는_원래_일정대로_센다() {
+        RecordingVr recorder = new RecordingVr();
+        BacktestEngine vrEngine = new BacktestEngine(new CycleOrderStrategies(List.of(recorder)));
+
+        // 미국 세션일 기준 2026-12-21(월) 시작 = KST 12-22(화) 시작 2주 전략
+        // due 2027-01-18(MLK 휴장) → 01-15(금)에 미리 롤오버(3일 당김), 이후 금요일 사이클
+        // due 03-26(성금요일 휴장) → 03-25(목)에 미리 롤오버(1일 더, 누적 4일), 다음 due 04-08
+        // 04-08은 원래 일정상 16주째 롤오버지만 최초 시작부터 108일이라 일수 반올림으로는 15주
+        // 램프: G 10에서 16주 유예 후 +1 → 04-08 롤오버는 G 11이어야 한다
+        // pool 100·보유 10주·종가 100 평탄 — V가 1000 근처에 머물러 사다리(매수 ≤ 0.85V/10, 매도 ≥ 1.15V/10)가 체결되지 않는다
+        BacktestCommand command = new BacktestCommand(StrategyType.VR, StrategyTicker.TQQQ,
+                LocalDate.parse("2026-12-21"), LocalDate.parse("2027-04-30"), new BigDecimal("100"),
+                null, BAND_WIDTH, 2, 0, new BigDecimal("1000"), 10, new BigDecimal("100"),
+                new VrRampInput(10, 16, 52, 20, null, null, 0, null), null);
+        List<LocalDate> holidays = List.of(LocalDate.parse("2026-12-25"), LocalDate.parse("2027-01-01"),
+                LocalDate.parse("2027-01-18"), LocalDate.parse("2027-02-15"), LocalDate.parse("2027-03-26"));
+        List<DailyCandle> candles = new ArrayList<>();
+        for (LocalDate d = LocalDate.parse("2026-12-21"); !d.isAfter(LocalDate.parse("2027-04-30")); d = d.plusDays(1)) {
+            boolean weekend = d.getDayOfWeek().getValue() >= 6;
+            if (!weekend && !holidays.contains(d)) candles.add(flat(d.toString(), 100));
+        }
+
+        BacktestEngine.Output output = vrEngine.run(candles, command);
+
+        assertThat(output.tradeCount()).isZero();
+        assertThat(output.cycleStartDates()).contains(LocalDate.parse("2027-01-15"), LocalDate.parse("2027-03-25"),
+                LocalDate.parse("2027-04-08"));
+        BigDecimal expected = VrPosition.nextValue(recorder.valueOn("2027-03-25"), new BigDecimal("100"), 11, 0,
+                new BigDecimal("1000"));
+        assertThat(recorder.valueOn("2027-04-08")).isEqualByComparingTo(expected);
+    }
+
+    @Test
     @DisplayName("V′≤0이면 롤오버를 보류하고 사이클을 유지하며 경고는 보류 구간당 1건만 남긴다")
     void V프라임이_0이하면_롤오버가_보류된다() {
         // V=100, pool=2000, G=40(인출식 기본값), recurring=−1000 → 인출 반영 예수금 1000 ≥ 0이라 인출 보류는 아니고

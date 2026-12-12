@@ -56,11 +56,9 @@ public record StrategyVrDetail(
         return Math.max(0, ChronoUnit.WEEKS.between(firstCycleStart, at));
     }
 
-    // 롤오버 due일 기준 램프 주수 — 롤오버·다음 롤오버 예정값·백테스트가 공유, 가장 가까운 주로 반올림((일수+3)/7)
-    // 비거래 due일을 직전 거래일에 미리 롤오버하면 새 사이클 시작일이 1~3일 당겨져(일·월 시작 → 토, 휴장일 → 전날),
-    // 다음 due일이 최초 시작일부터 꽉 찬 주수에 며칠 모자란다(06-01 월 시작, 2주 주기 → 두 번째 due 06-27 = 26일).
-    // 내림하면 일정상 4주째 롤오버를 3주로 세 G·pool 상한이 한 사이클 늦게 바뀐다.
-    // 한계: 휴장 앞당김이 여러 번 쌓여 4일 이상 벌어지면 다시 한 주 적게 센다
+    // 램프 주수 기록(strategy_cycle_vr.ramp_weeks)이 없는 사이클 전용 대체 계산 — 롤오버·다음 롤오버 예정값이 쓴다.
+    // 평소 램프 주수는 사이클에 보관한 일정상 주수 + intervalWeeks로 세고, 이 계산은 컬럼 도입 전 이미지가 배포 사이에 만든 행에만 쓴다.
+    // 최초 시작일부터 due일까지 일수를 가장 가까운 주로 반올림((일수+3)/7) — 휴장 앞당김이 1~3일이면 일정과 같지만 4일 이상 쌓이면 한 주 적게 센다
     public static long rampWeeksAtDue(LocalDate firstCycleStart, LocalDate dueDate) {
         long days = ChronoUnit.DAYS.between(firstCycleStart, dueDate);
         return days <= 0 ? 0 : (days + 3) / 7;

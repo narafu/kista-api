@@ -43,7 +43,7 @@ class VrStrategyDetailService {
     StrategyCycleVrDetail saveInitialCycleDetail(UUID cycleId, BigDecimal initialValue, StrategyVrDetail vrDetail) {
         BigDecimal initialV = initialValue != null ? initialValue : BigDecimal.ZERO;
         return strategyCycleVrPort.save(
-                new StrategyCycleVrDetail(cycleId, initialV, vrDetail.gradientAt(0), vrDetail.poolLimitRateAt(0)));
+                new StrategyCycleVrDetail(cycleId, initialV, vrDetail.gradientAt(0), vrDetail.poolLimitRateAt(0), 0L)); // 최초 사이클 = 램프 0주
     }
 
     Optional<VrSummary> findSummary(UUID strategyId, Optional<StrategyCycle> latestCycle,
@@ -80,9 +80,14 @@ class VrStrategyDetailService {
         LocalDate dueDate = vrDetail.nextRolloverDate(rolloverBaseDate);
         LocalDate nextRolloverDate = dueDate == null ? null
                 : SessionTradeDates.lastOpenOnOrBefore(dueDate, marketCalendarPort).orElse(dueDate);
-        // 다음 롤오버 예정값 — 롤오버와 같은 램프 시계(최초 사이클 시작일부터 due일까지 경과 주수)로 미리 계산
-        Long weeksAtNext = dueDate != null && firstCycleStart != null
-                ? StrategyVrDetail.rampWeeksAtDue(firstCycleStart, dueDate) : null;
+        // 다음 롤오버 예정값 — 롤오버와 같은 램프 시계(현재 사이클 램프 주수 + 주기)로 미리 계산
+        // 램프 주수가 없는 사이클(컬럼 도입 전 이미지가 만든 행)만 최초 사이클 시작일부터 due일까지 일수 반올림으로 대신한다
+        Long weeksAtNext = null;
+        if (dueDate != null && cycleVr.rampWeeks() != null) {
+            weeksAtNext = cycleVr.rampWeeks() + vrDetail.intervalWeeks();
+        } else if (dueDate != null && firstCycleStart != null) {
+            weeksAtNext = StrategyVrDetail.rampWeeksAtDue(firstCycleStart, dueDate);
+        }
         return new VrSummary(
                 cycleVr.value(), vrDetail.bandWidth(), vrDetail.intervalWeeks(),
                 vrDetail.recurringAmount(), poolLimit, currentPool, cycleVr.poolLimitRate(), cycleVr.gradient(),
