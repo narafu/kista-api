@@ -80,7 +80,7 @@ class StrategyCycleVrPersistenceAdapterTest extends DataJpaTestBase {
     void save_andFindByCycleId_roundTrip() {
         StrategyCycle cycle = createCycle();
         StrategyCycleVrDetail detail = new StrategyCycleVrDetail(
-                cycle.id(), new BigDecimal("5000.00"), 10, new BigDecimal("0.75"));
+                cycle.id(), new BigDecimal("5000.00"), 10, new BigDecimal("0.75"), 0L);
 
         // RED → GREEN: save 후 findByCycleId 왕복 검증
         StrategyCycleVrDetail saved = cycleVrAdapter.save(detail);
@@ -92,6 +92,23 @@ class StrategyCycleVrPersistenceAdapterTest extends DataJpaTestBase {
         assertThat(saved.poolLimitRate()).isEqualByComparingTo(new BigDecimal("0.75"));
         assertThat(found).isPresent();
         assertThat(found.get()).isEqualTo(saved);
+    }
+
+    @Test
+    void rampWeeks_roundTrip_includingNullForRowsWrittenBeforeColumn() {
+        StrategyCycle scheduled = createCycle();
+        StrategyCycle legacy = createCycle();
+        cycleVrAdapter.save(new StrategyCycleVrDetail(scheduled.id(), new BigDecimal("5000.00"), 11, new BigDecimal("0.75"), 16L));
+        cycleVrAdapter.save(new StrategyCycleVrDetail(legacy.id(), new BigDecimal("5000.00"), 10, new BigDecimal("0.75"), null));
+        entityManager.flush();
+        entityManager.clear();
+
+        assertThat(cycleVrAdapter.findByCycleId(scheduled.id())).get()
+                .extracting(StrategyCycleVrDetail::rampWeeks).isEqualTo(16L);
+        assertThat(cycleVrAdapter.findByCycleId(legacy.id())).get()
+                .extracting(StrategyCycleVrDetail::rampWeeks).isNull();
+        assertThat(jdbcTemplate.queryForObject("SELECT ramp_weeks FROM trading.strategy_cycle_vr WHERE strategy_cycle_id = ?",
+                Integer.class, scheduled.id())).isEqualTo(16);
     }
 
     @Test
@@ -107,10 +124,10 @@ class StrategyCycleVrPersistenceAdapterTest extends DataJpaTestBase {
         // 동일 strategyCycleId로 재저장 시 upsert(update) 동작 — value 변경
         StrategyCycle cycle = createCycle();
         cycleVrAdapter.save(new StrategyCycleVrDetail(
-                cycle.id(), new BigDecimal("5000.00"), 10, new BigDecimal("0.75")));
+                cycle.id(), new BigDecimal("5000.00"), 10, new BigDecimal("0.75"), 0L));
 
         StrategyCycleVrDetail updated = cycleVrAdapter.save(new StrategyCycleVrDetail(
-                cycle.id(), new BigDecimal("6000.00"), 20, new BigDecimal("0.50")));
+                cycle.id(), new BigDecimal("6000.00"), 20, new BigDecimal("0.50"), 0L));
 
         Optional<StrategyCycleVrDetail> found = cycleVrAdapter.findByCycleId(cycle.id());
         assertThat(found).isPresent();
@@ -129,8 +146,8 @@ class StrategyCycleVrPersistenceAdapterTest extends DataJpaTestBase {
     void findByCycleIds_returnsDetailsKeyedByCycleId() {
         StrategyCycle cycleA = createCycle();
         StrategyCycle cycleB = createCycle();
-        cycleVrAdapter.save(new StrategyCycleVrDetail(cycleA.id(), new BigDecimal("5000.00"), 10, new BigDecimal("0.75")));
-        cycleVrAdapter.save(new StrategyCycleVrDetail(cycleB.id(), new BigDecimal("6000.00"), 20, new BigDecimal("0.50")));
+        cycleVrAdapter.save(new StrategyCycleVrDetail(cycleA.id(), new BigDecimal("5000.00"), 10, new BigDecimal("0.75"), 0L));
+        cycleVrAdapter.save(new StrategyCycleVrDetail(cycleB.id(), new BigDecimal("6000.00"), 20, new BigDecimal("0.50"), 0L));
 
         var result = cycleVrAdapter.findByCycleIds(List.of(cycleA.id(), cycleB.id(), UUID.randomUUID()));
 

@@ -46,10 +46,12 @@ class CycleSnapshotCreator {
     }
 
     // VR 새 사이클 생성 입력 — 같은 타입 인자(BigDecimal 3·UUID 2)의 자리 바뀜을 막으려고 묶는다
+    // rampWeeks: 새 사이클의 일정상 램프 경과 주수 — gradient·poolLimitRate를 계산한 그 주수를 사이클에 함께 보관한다
     record VrCycleStart(UUID strategyId, UUID strategyVersionId, AccountBalance postBalance, BigDecimal closingPrice,
-                        BigDecimal newValue, int gradient, BigDecimal poolLimitRate, LocalDate startDate) {}
+                        BigDecimal newValue, int gradient, BigDecimal poolLimitRate, long rampWeeks, LocalDate startDate) {}
 
     // VR 재설정 입력 — 상속·검증을 마친 새 버전 값(interval/band/recurring/ramp), 현재 사이클 V(시작 전 in-place 재스냅샷용), 램프 경과 주수
+    // weeks: 시작 전 in-place 재스냅샷이 쓰는 현재 사이클 램프 주수 그대로 — 사이클 VR 상세에 함께 보관
     record VrReconfiguration(UUID strategyId, UUID currentCycleId,
                              Integer intervalWeeks, BigDecimal bandWidth, Integer recurringAmount, VrRampParams ramp,
                              BigDecimal value, long weeks) {}
@@ -66,8 +68,9 @@ class CycleSnapshotCreator {
                 StrategyCycle.start(start.strategyId(), start.strategyVersionId(), startAmount, startAmount, start.startDate())); // 개장 평가 = 시작 금액(종가 평가)
         // holdings 승계 스냅샷: 이전 사이클 보유량·평단가·예수금·종가 그대로 기록
         cyclePositionPort.save(CyclePosition.tradeSnapshot(newCycle.id(), start.postBalance(), start.closingPrice()));
-        // VR 사이클 상세 저장 — V′·gradient·poolLimitRate 스냅샷
-        strategyCycleVrPort.save(new StrategyCycleVrDetail(newCycle.id(), start.newValue(), start.gradient(), start.poolLimitRate()));
+        // VR 사이클 상세 저장 — V′·gradient·poolLimitRate·램프 주수 스냅샷
+        strategyCycleVrPort.save(new StrategyCycleVrDetail(newCycle.id(), start.newValue(), start.gradient(), start.poolLimitRate(),
+                start.rampWeeks()));
         return newCycle;
     }
 
@@ -86,7 +89,7 @@ class CycleSnapshotCreator {
     }
 
     // VR 시작 전 재설정 전용: 현재 사이클이 아직 시작 전이라 새 사이클 없이 버전 교체 + 사이클 VR 상세(G·pool 상한) 재스냅샷(startDate·잔고·V 유지)
-    // 현재 사이클이 최초 사이클이라는 보장은 없다 — 램프 weeks는 호출부가 최초 사이클 기준으로 계산해 넘긴다
+    // 현재 사이클이 최초 사이클이라는 보장은 없다 — 램프 weeks는 호출부가 현재 사이클에 보관된 값을 넘긴다
     @Transactional
     void reconfigureVrCycleBeforeStart(VrReconfiguration r) {
         StrategyVrDetail newDetail = issueNewVersion(r);
@@ -94,7 +97,7 @@ class CycleSnapshotCreator {
         strategyCyclePort.updateStrategyVersion(cycleId, newDetail.strategyVersionId());
         // 사이클 VR 상세는 PK=cycleId upsert
         strategyCycleVrPort.save(new StrategyCycleVrDetail(cycleId, r.value(),
-                newDetail.gradientAt(r.weeks()), newDetail.poolLimitRateAt(r.weeks())));
+                newDetail.gradientAt(r.weeks()), newDetail.poolLimitRateAt(r.weeks()), r.weeks()));
     }
 
     // 다음 version_no로 새 버전 + VR 버전 상세 발급(현재 버전은 최대 version_no, 옛 버전은 이력으로 남김) (두 재설정 경로 공용)

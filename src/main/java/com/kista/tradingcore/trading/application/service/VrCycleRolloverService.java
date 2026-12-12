@@ -107,12 +107,15 @@ class VrCycleRolloverService {
             return;
         }
 
-        // 램프 재계산 기준: 전략 최초 사이클 시작일로부터 due일까지 경과한 주수 (스냅샷 이월 아닌 매 롤오버 시점 재계산)
-        // 실행일(today)이 아닌 due일 기준 — 앞당긴 롤오버에서 주수가 한 주 덜 세지지 않고, 다음 롤오버 미리보기(VrStrategyDetailService)와 같은 값이 된다
-        LocalDate firstStart = strategyCyclePort.findFirstByStrategyId(strategy.id())
-                .orElseThrow(() -> new NoSuchElementException("VR 최초 사이클이 없습니다: " + strategy.id()))
-                .startDate();
-        long weeks = StrategyVrDetail.rampWeeksAtDue(firstStart, dueDate);
+        // 램프 주수 = 현재 사이클의 일정상 주수 + 이 사이클이 열린 버전 주기(due일과 같은 주기) — 롤오버일(앞당긴 실제 날짜)이 아닌 일정으로 센다.
+        // 휴장 앞당김이 여러 번 쌓여도(예: MLK 3일 + 성금요일 1일) 한 주 덜 세지지 않고, 새 사이클에 이 값을 보관해 다음 롤오버가 이어 간다.
+        // 다음 롤오버 미리보기(VrStrategyDetailService)와 같은 값이다.
+        // 램프 주수가 없는 사이클(컬럼 도입 전 이미지가 만든 행)만 최초 사이클 시작일부터 due일까지 일수 반올림으로 대신한다
+        long weeks = cycleVr.rampWeeks() != null
+                ? cycleVr.rampWeeks() + cycleDetail.intervalWeeks()
+                : StrategyVrDetail.rampWeeksAtDue(strategyCyclePort.findFirstByStrategyId(strategy.id())
+                        .orElseThrow(() -> new NoSuchElementException("VR 최초 사이클이 없습니다: " + strategy.id()))
+                        .startDate(), dueDate);
 
         // 사이클 행을 잠근 뒤 잔고·V를 다시 읽어 롤오버한다 — 마감 리포트 마커 커밋 뒤 롤오버 전에 커밋된 투자금 추가·인출(CapitalLedgerService도 같은 행을 잠근다)을 반영하고,
         // 롤오버 중 들어온 조정은 잠금을 기다렸다가 새로 열린 사이클에서 처리된다.
@@ -206,6 +209,7 @@ class VrCycleRolloverService {
                 newValue,
                 detail.gradientAt(weeks),  // 램프 재계산 G (스냅샷 이월 폐기)
                 newPoolLimitRate,
+                weeks,                     // 새 사이클 램프 주수 — 다음 롤오버가 여기에 주기를 더한다
                 evaluationDate
         ));
         log.info("[strategyId={}] VR 사이클 종료·롤오버 완료: cycleId={}, newValue={}, newPoolLimitRate={}", strategy.id(), cycle.id(), newValue, newPoolLimitRate);
