@@ -72,6 +72,18 @@ r4 5커밋을 main 위로 cherry-pick한 뒤 R5 2커밋. 이벤트 클래스는 
 
 문서 항목(R 중 해당 단위에서): `AccountBudgetLock` 주석을 "엔진 단일 프로세스 전제(05 1-1)"로(14-5), 모듈 관계도 Modulith `Documenter` 전환은 G.
 
+## R7 실행 기록 (2026-12-12, 브랜치 `refactor/r7-package-rename` — R6 위, main 미반영, push만)
+
+손으로 만든 rename 커밋은 모든 브랜치와 거의 모든 파일에서 충돌한다. 그래서 R7을 셋으로 나눴다.
+
+1. **준비 커밋(동작 불변, 먼저 병합 가능)**: 루트 접두사로 엔진·web·shared를 가르던 코드를 모듈 목록으로 바꿨다. `EngineModules`(main, `RoleRoutingGuard`가 씀)·`ModuleGroups`(test), `RootPackageBoundaryTest`·`HexagonalArchitectureTest`·Caddy·아키맵·루트 문자열을 쓰던 테스트 5개. `ApiApplication` 스캔·자동구성 패키지·`@ConfigurationPropertiesScan`을 모듈 목록으로(가드 `ApplicationScanScopeTest`), `ClockConfig`를 app 모듈로. 새 모듈을 만들면 `EngineModules` 또는 `ModuleGroups`와 `ApiApplication` 목록에 넣는다(`ModulithArchitectureTest`·`ApplicationScanScopeTest`가 빠지면 실패).
+2. **스크립트** `scripts/r7/package-rename.sh`: `git mv` + 코드·설정·배포 스크립트·에이전트 문서의 FQCN·경로 치환 + `ApiApplication`을 `com.kista`로·`@Modulithic` additionalPackages 제거·`KistaTestApplication` 삭제. `docs/superpowers`(이력)·Flyway 마이그레이션은 건드리지 않는다. 코드에 옛 루트가 남으면 실패, 문서에 남으면 목록만 찍는다.
+3. **시험 실행** 브랜치 `refactor/r7-package-rename-trial`(병합하지 않는다): R6 위에서 스크립트를 돌리고 문서를 손질한 결과. test 3711·integration 63·bootJar·`.github` bats 39 통과.
+
+매핑: `com.kista.{api,tradingcore,shared}.<모듈>` → `com.kista.<모듈>`, 예외 `tradingcore.notify` → `tradingnotify`(web `notify`와 이름이 겹친다, 모듈 ID `trading-notify` 그대로 — 두 notify 병합은 ⑦ 뒤 13 U5, Q-38), 테스트 지원 → `support.{engine,web,shared}`, 모듈 문서 `docs/agents/modules/<루트>/<ID>.md` → `modules/<ID>.md`. 모듈 ID·allowedDependencies·NamedInterface는 그대로(explicitly-annotated).
+
+R7 배포 절차: (1) 05 6절 정지 조건 확인 — 15·N8(03)·N9(06 T3~T7)가 열려 있으면 미룬다 (2) 그때의 main에서 깨끗한 트리로 스크립트 실행 → 문서 남은 줄 손질 → test·integration·bootJar → 한 커밋 (3) 열린 브랜치는 R7 커밋 뒤 각자 같은 스크립트를 돌려 맞춘다(스크립트는 이미 옮긴 루트가 없으면 멈추므로 브랜치에서는 리베이스 뒤 새 파일만 손질) (4) 배포 직전 `public`·`trading` EPR 미완료 0(`docker-infra.md` 런북, `deploy/hooks/epr-orphans.sh`가 남은 row를 막는다) (5) web·worker 같은 SHA, 한 번에.
+
 ## 실행
 
 - 구현은 `superpowers:subagent-driven-development`, R0부터 새 세션에서.
