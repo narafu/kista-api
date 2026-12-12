@@ -414,7 +414,7 @@
 - 상태: 자체 결정(실행 세션 기본값), 마지막 두 항목은 사용자 승인. 바뀌는 상태 코드와 ui 요청은 `cross-repo.md` T절
 - 내용·결정:
   - "이미 그 상태" 409는 `StrategyService`의 세 줄(일시정지·재개·종료)만이다. 경합으로 보관된 전략(`stateWriter.pause`·`updateStatusUnlessArchived` 실패)과 `requireNotArchived`의 "종료된 전략은 변경할 수 없습니다."는 400으로 뒀다(같은 문장이 경합 여부로 상태 코드가 갈리지 않게).
-  - 새 예외 `StrategyStatusConflictException`·`BrokerCallFailedException`은 `IllegalStateException` 하위로 뒀다. 검증 POST 3곳(`StrategyCreationService.validate`·`VrReconfigureService.validate`·`StrategyService.validateUpdate`)이 ISE를 200 `fieldErrors`로 돌려주는 동작을 그대로 두려는 것이다(`VrReconfigureServiceTest.validate_priceCallFailure_returnsFieldError`).
+  - 새 예외 `StrategyStatusConflictException`·`BrokerCallFailedException`은 `IllegalStateException` 하위로 뒀다. 검증 POST 3곳(`StrategyCreationService.validate`·`VrReconfigureService.validate`·`StrategyService.validateUpdate`)이 ISE를 200 `fieldErrors`로 돌려주는 동작을 그대로 두려는 것이다(`StrategyServiceTest.validateRegistration_bootstrapPriceCallFailure_symmetric`. VR 재설정은 투자금 조정 통일 뒤 현재가를 조회하지 않아 이 경로가 없다).
   - `BrokerCallGuard.wrap`은 증권사 타입 예외만 그대로 던지고 나머지는 전부 502다. `IllegalArgumentException`을 면제하면 응답 파싱 실패(`NumberFormatException` 등)가 원문 400으로 샌다. 미등록 증권사 IAE(`BrokerRouter`)는 `Broker` 3개 모두 어댑터가 있어 도달하지 않는다.
   - 502 `BROKER_CALL_FAILED`는 오류 보고(`AppErrorRaisedEvent`)를 하지 않는다(전의 400과 같다, `wrap`이 warn 로그를 남긴다).
   - `OrderStateConflictException` 409는 메시지에 orderId가 실려 고정 detail로 낸다. `PrivacyValuationException` 422는 matching에 웹 어댑터가 없어 `TradingProblemDetails`가 매핑한다(지금 호출부가 모두 잡아 HTTP로 나가지 않는다).
