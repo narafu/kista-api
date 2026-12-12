@@ -16,5 +16,6 @@ public enum ErrorCode {
     COOLDOWN_ACTIVE,             // 429 재신청 대기 시간 미경과
     TRADING_CORE_UNAVAILABLE,    // 503 매매 서버(trading-core) 도달 실패
     WRONG_ROLE,                  // 503 이 서버 role이 처리하지 않는 경로로 온 요청
-    ENGINE_RESTARTING            // 503 kista-worker 재시작 중 — Caddy handle_errors(deploy/server/caddy/kista-api.caddy)
+    ENGINE_RESTARTING,           // 503 kista-worker 재시작 중 — Caddy handle_errors(deploy/server/caddy/kista-api.caddy)
+    BROKER_CALL_FAILED           // 502 증권사·시세 호출의 예상 밖 실패(BrokerCallGuard.wrap) — 재시작 안내(502·503)와 구분하는 code
 }

@@ -16,6 +16,7 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.*;
 import com.kista.tradingcore.privacy.domain.model.PrivacyCurrentBase;
 import com.kista.tradingcore.support.StubBrokerApiException;
+import com.kista.tradingcore.broker.domain.model.BrokerCallFailedException;
 
 import com.kista.tradingcore.trading.application.service.support.UnassignedCashCalculator;
 import com.kista.tradingcore.trading.domain.creation.VrRampInput;
@@ -386,13 +387,13 @@ class StrategyServiceTest {
     }
 
     @Test
-    @DisplayName("pause() 호출 시 이미 일시중지된 전략이면 주문을 건드리지 않고 IllegalStateException")
+    @DisplayName("pause() 호출 시 이미 일시중지된 전략이면 주문을 건드리지 않고 409 StrategyStatusConflictException")
     void pause_already_paused_does_not_cancel_orders() {
         when(strategyPort.findByIdOrThrow(STRATEGY_ID)).thenReturn(PAUSED_STRATEGY);
         when(accountPort.requireOwnedAccount(ACCOUNT_ID, USER_ID)).thenReturn(ownerAccount());
 
         assertThatThrownBy(() -> strategyService.pause(STRATEGY_ID, USER_ID))
-                .isInstanceOf(IllegalStateException.class);
+                .isExactlyInstanceOf(StrategyStatusConflictException.class);
 
         verify(orderCancelService, never()).cancelOpenOrders(any(), any());
     }
@@ -664,7 +665,7 @@ class StrategyServiceTest {
         stubArchivable(ARCHIVED_STRATEGY);
 
         assertThatThrownBy(() -> strategyService.archive(STRATEGY_ID, USER_ID))
-                .isInstanceOf(IllegalStateException.class)
+                .isExactlyInstanceOf(StrategyStatusConflictException.class)
                 .hasMessage("이미 종료된 전략입니다.");
     }
 
@@ -715,6 +716,19 @@ class StrategyServiceTest {
         strategyService.resume(STRATEGY_ID, USER_ID);
 
         verify(strategyPort).updateStatusUnlessArchived(STRATEGY_ID, StrategyStatus.ACTIVE);
+    }
+
+    @Test
+    @DisplayName("resume() 호출 시 이미 활성화된 전략이면 상태를 쓰지 않고 409 StrategyStatusConflictException")
+    void resume_rejects_already_active() {
+        when(strategyPort.findByIdOrThrow(STRATEGY_ID)).thenReturn(ACTIVE_STRATEGY);
+        when(accountPort.requireOwnedAccount(ACCOUNT_ID, USER_ID)).thenReturn(ownerAccount());
+
+        assertThatThrownBy(() -> strategyService.resume(STRATEGY_ID, USER_ID))
+                .isExactlyInstanceOf(StrategyStatusConflictException.class)
+                .hasMessage("이미 활성화된 전략입니다.");
+
+        verify(strategyPort, never()).updateStatusUnlessArchived(any(), any());
     }
 
     @Test
@@ -3381,6 +3395,20 @@ lenient().when(strategyCreationPolicyPort.find(StrategyType.DCA)).thenReturn(Opt
 
         StrategyValidation.FieldError error = assertRegistrationSymmetric(infiniteSeedCommand("2000"), "initialDeposit");
         assertThat(error.detail()).isEqualTo("최소 투자금 $2,400.00 이상이 필요합니다.");
+    }
+
+    @Test
+    @DisplayName("검증: 중간부터 시작의 전일종가 조회가 예상 밖으로 실패하면(등록은 502) 검증 POST는 같은 문장을 200 fieldErrors로 돌려준다")
+    void validateRegistration_bootstrapPriceCallFailure_symmetric() {
+        when(accountPort.requireOwnedAccount(ACCOUNT_ID, USER_ID)).thenReturn(ownerAccount());
+        when(tradingUserProfilePort.findByUserId(USER_ID)).thenReturn(Optional.of(activeUserProfile()));
+        when(marketData.requireLatestClose(StrategyTicker.SOXL)).thenThrow(new IllegalStateException("종가 없음"));
+        RegisterStrategyCommand cmd = infinite().ticker(StrategyTicker.SOXL).divisionCount(20)
+                .holdings(BigDecimal.valueOf(10)).avgPrice(new BigDecimal("45.50")).build();
+        assertThat(catchThrowable(() -> strategyService.register(USER_ID, ACCOUNT_ID, cmd))).isExactlyInstanceOf(BrokerCallFailedException.class);
+
+        StrategyValidation.FieldError error = assertRegistrationSymmetric(cmd, null);
+        assertThat(error.detail()).isEqualTo("증권사 API 조회에 실패했습니다. 잠시 후 다시 시도할 수 있습니다.");
     }
 
     @Test
