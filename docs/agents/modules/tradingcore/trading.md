@@ -22,7 +22,7 @@
 - 응답 `ledgerDeposit`이 UI 최대 인출 기준이다(DB `cycle_position.deposit`·도메인 `deposit`은 이름 유지). 계좌 통화 자릿수로 절사(`Currency.truncate`)해 표시액을 그대로 요청해도 통과하게 하고, `NO_WITHDRAWABLE_BALANCE` 판정도 이 내림값을 쓴다(인출 서비스 내부 계산은 원값)
 
 ### 상태 플래그·검증 엔드포인트
-- 행위 판정 SSOT: `StrategyAction.supports(type)`(종류별 지원 동작)·`StrategyActionJudgment.of(detail)`(`allowedActions`/`blockedActions{action,reasonCode}`). 불변식 allowed ∪ blocked = 지원 전체. 서비스 가드(`requireSupportedType` 등)도 `supports()`를 쓴다. 미리보기 `warnings`는 `OrderPreviewWarning`
+- 행위 판정 SSOT: `StrategyAction.supports(type)`(종류별 지원 동작)·`StrategyActionJudgment.of(detail)`(`allowedActions`/`blockedActions{action,reasonCode}`). 불변식 allowed ∪ blocked = 지원 전체. 서비스 가드(`DcaConfigService`·`StrategyUpdateWriter`·`VrReconfigureService`)도 `supports()`를 쓴다. 미리보기 `warnings`는 `OrderPreviewWarning`
 - 한계: 마감 리포트 창·당일 주문 반영 전 보관·재개 시 1주 미만 잔액은 판정 밖이라 allowed여도 400 가능
 - 검증 POST `trading-cycle-validations`·`update-validations`·`vr-config-validations`: 통과·거절 모두 200 `{fieldErrors[{field,detail}], warnings[{code,detail}], derived}`. 등록·수정·재설정과 같은 `plan()`을 저장 없이 공유(거절 순서 동일). 경고 `AVAILABLE_CASH_EXCEEDED`(금액은 계좌 통화 `Currency.display`). `update-validations`는 시드 수정(`newSeed`)이면 등록과 같은 시드 미리보기(fail-open)로 `basePrice`·`minSeed`·`skipReason`·`availableCash`를 싣는다(INFINITE `minSeed`는 활성 버전 분할 수 기준, PRIVACY 최소 시드·`NO_PRIVACY_BASE`는 거절하지 않음 — Q-35)
 
