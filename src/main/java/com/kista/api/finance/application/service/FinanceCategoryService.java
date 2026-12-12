@@ -74,14 +74,13 @@ public class FinanceCategoryService {
         if (existing.isSystem()) {
             throw new SecurityException("시스템 카테고리는 공유할 수 없습니다");
         }
-        return GroupShareSupport.shareToGroup(existing, userId, financeGroupPort.findCurrentGroupId(userId),
-                        "본인 소유 카테고리만 그룹에 공유할 수 있습니다")
-                .map(shared -> {
+        UUID currentGroupId = financeGroupPort.findCurrentGroupId(userId).orElse(null);
+        // 하위까지 벌크 UPDATE한 뒤 다시 읽어 돌려준다(save 한 건이 아님)
+        return GroupShareSupport.share(existing, userId, currentGroupId,
+                "본인 소유 카테고리만 그룹에 공유할 수 있습니다", "카테고리(하위 포함)", shared -> {
                     categoryPort.shareToGroupWithChildren(categoryId, shared.groupId());
-                    log.info("카테고리 그룹 공유 전환(하위 포함): categoryId={}, groupId={}", categoryId, shared.groupId());
                     return categoryPort.findByIdOrThrow(categoryId);
-                })
-                .orElse(existing);
+                });
     }
 
     // 그룹 공유 카테고리를 개인 소유로 되돌린다. 하위 카테고리(임의 depth)도 함께 되돌아간다.
@@ -92,13 +91,10 @@ public class FinanceCategoryService {
             throw new SecurityException("시스템 카테고리는 공유 해제할 수 없습니다");
         }
         UUID currentGroupId = financeGroupPort.findCurrentGroupId(userId).orElse(null);
-        return GroupShareSupport.unshare(existing, userId, currentGroupId)
-                .map(personal -> {
-                    categoryPort.unshareWithChildren(categoryId);
-                    log.info("[userId={}] 카테고리 그룹 공유 해제(하위 포함): categoryId={}", userId, categoryId);
-                    return categoryPort.findByIdOrThrow(categoryId);
-                })
-                .orElse(existing);
+        return GroupShareSupport.unshare(existing, userId, currentGroupId, "카테고리(하위 포함)", personal -> {
+            categoryPort.unshareWithChildren(categoryId);
+            return categoryPort.findByIdOrThrow(categoryId);
+        });
     }
 
     public void delete(UUID categoryId, UUID userId) {

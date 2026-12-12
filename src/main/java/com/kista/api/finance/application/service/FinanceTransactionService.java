@@ -391,14 +391,8 @@ public class FinanceTransactionService {
         UUID currentGroupId = financeGroupPort.findCurrentGroupId(userId).orElse(null);
         // 마감월 거래는 그룹 공유 전환도 차단
         monthlyClosingGuard.verifyMonthOpen(currentGroupId, userId, existing.transactionDate());
-        return GroupShareSupport.shareToGroup(existing, userId, Optional.ofNullable(currentGroupId),
-                        "본인 소유 거래내역만 그룹에 공유할 수 있습니다")
-                .map(shared -> {
-                    FinanceTransaction saved = transactionPort.save(shared);
-                    log.info("거래내역 그룹 공유 전환: transactionId={}, groupId={}", transactionId, saved.groupId());
-                    return saved;
-                })
-                .orElse(existing);
+        return GroupShareSupport.share(existing, userId, currentGroupId,
+                "본인 소유 거래내역만 그룹에 공유할 수 있습니다", "거래내역", transactionPort::save);
     }
 
     // 그룹 공유 거래내역을 개인 소유로 되돌린다. 소유자는 그대로 유지, groupId만 null로.
@@ -407,12 +401,6 @@ public class FinanceTransactionService {
         UUID currentGroupId = financeGroupPort.findCurrentGroupId(userId).orElse(null);
         // 마감월 거래는 귀속 해제도 차단
         monthlyClosingGuard.verifyMonthOpen(currentGroupId, userId, existing.transactionDate());
-        return GroupShareSupport.unshare(existing, userId, currentGroupId)
-                .map(personal -> {
-                    FinanceTransaction saved = transactionPort.save(personal);
-                    log.info("[userId={}] 거래내역 그룹 공유 해제: transactionId={}", userId, transactionId);
-                    return saved;
-                })
-                .orElse(existing);
+        return GroupShareSupport.unshare(existing, userId, currentGroupId, "거래내역", transactionPort::save);
     }
 }

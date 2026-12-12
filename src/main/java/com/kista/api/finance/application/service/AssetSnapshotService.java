@@ -29,7 +29,6 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.NoSuchElementException;
-import java.util.Optional;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.UUID;
@@ -129,14 +128,8 @@ public class AssetSnapshotService {
         UUID currentGroupId = financeGroupPort.findCurrentGroupId(userId).orElse(null);
         // 마감월 기록은 그룹 공유 전환도 차단
         monthlyClosingGuard.verifyMonthOpen(currentGroupId, userId, existing.entryDate());
-        return GroupShareSupport.shareToGroup(existing, userId, Optional.ofNullable(currentGroupId),
-                        "본인 소유 자산 기록만 그룹에 공유할 수 있습니다")
-                .map(shared -> {
-                    AssetSnapshot saved = assetSnapshotPort.save(shared);
-                    log.info("자산 기록 그룹 공유 전환: snapshotId={}, groupId={}", snapshotId, saved.groupId());
-                    return saved;
-                })
-                .orElse(existing);
+        return GroupShareSupport.share(existing, userId, currentGroupId,
+                "본인 소유 자산 기록만 그룹에 공유할 수 있습니다", "자산 기록", assetSnapshotPort::save);
     }
 
     // 그룹 공유 자산 기록을 개인 소유로 되돌린다. 소유자는 그대로 유지, groupId만 null로.
@@ -146,13 +139,7 @@ public class AssetSnapshotService {
         UUID currentGroupId = financeGroupPort.findCurrentGroupId(userId).orElse(null);
         // 마감월 기록은 귀속 해제도 차단
         monthlyClosingGuard.verifyMonthOpen(currentGroupId, userId, existing.entryDate());
-        return GroupShareSupport.unshare(existing, userId, currentGroupId)
-                .map(personal -> {
-                    AssetSnapshot saved = assetSnapshotPort.save(personal);
-                    log.info("[userId={}] 자산 기록 그룹 공유 해제: snapshotId={}", userId, snapshotId);
-                    return saved;
-                })
-                .orElse(existing);
+        return GroupShareSupport.unshare(existing, userId, currentGroupId, "자산 기록", assetSnapshotPort::save);
     }
 
     // ---- 집계 (UI entities/finance/lib/aggregate.ts와 같은 값) ----
