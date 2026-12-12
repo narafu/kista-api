@@ -75,8 +75,9 @@ class TossAuthApi implements BrokerConnectionTestPort {
 
     // 연결 테스트용 발급 — Toss는 같은 client_id로 재발급하면 운영 중인 토큰을 무효화하므로,
     // 이미 등록된 계좌의 키라면 진행 중인 배치의 다음 호출이 401이 된다. 발급한 토큰을 같은 client_id 캐시에 넣어
-    // 다음 API 호출이 재발급 없이 이 토큰을 쓰게 한다(B7). 발급·저장·계좌 조회는 캐시의 client_id 락 안에서 해
-    // 배치의 401 복구가 그 사이 재발급해 검증 토큰을 무효화하지 못하게 한다 → accountSeq 반환
+    // 다음 API 호출이 재발급 없이 이 토큰을 쓰게 한다(B7). 발급·저장은 캐시의 client_id 락 안에서 해
+    // 배치의 401 복구가 그 사이 재발급해 검증 토큰을 무효화하지 못하게 하고, 계좌 조회는 락 밖에서 해
+    // 배치가 검증의 외부 호출을 기다리지 않게 한다 → accountSeq 반환
     private String verifyWithFreshToken(String clientId, String clientSecret) {
         return tokenCache.issueForVerification(
                 clientId,

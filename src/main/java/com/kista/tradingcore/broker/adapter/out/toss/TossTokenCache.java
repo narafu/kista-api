@@ -69,21 +69,26 @@ class TossTokenCache {
         });
     }
 
-    // 연결 테스트·등록 검증 — 발급·캐시 저장·검증 호출을 client_id 락 하나 안에서 한다.
-    // 락 밖에서 발급하면 그 사이 401 복구가 재발급해 방금 받은 검증 토큰을 Toss에서 무효화하고,
-    // 검증은 자격 오류로 실패하며 캐시엔 무효 토큰이 '최근 발급'으로 남는다. 락을 잡는 동안 들어온 복구는
-    // 락이 풀린 뒤 캐시의 검증 토큰을 보고 재발급 없이 그것을 쓴다(recover 1번 경로).
+    // 연결 테스트·등록 검증 — 발급·캐시 저장만 client_id 락 안에서 하고, 검증 호출(계좌 조회)은 락을 푼 뒤 한다.
+    // 발급과 저장 사이에 락이 없으면 그 사이 401 복구가 재발급해 방금 받은 검증 토큰을 Toss에서 무효화하고,
+    // 검증은 자격 오류로 실패하며 캐시엔 무효 토큰이 '최근 발급'으로 남는다. 발급 중에 들어온 복구는 락이 풀린 뒤
+    // 캐시의 검증 토큰을 보고 재발급 없이 그것을 쓴다(recover 1번 경로).
+    // 계좌 조회까지 락 안에 두면 같은 키의 배치 401 복구가 외부 호출 두 번(연결 3초·읽기 10초씩, 최악 ~26초) 동안
+    // 멈춰 개장 배치 주문이 늦어진다. 락을 푼 뒤의 복구는 1번 경로라 재발급하지 않으므로 검증 토큰도 안전하다
+    // (예외: 검증 토큰 자체가 전파 대기 뒤에도 거절된 forceReissue — 그땐 검증도 같은 이유로 실패한다).
+    // 배치가 기다리는 시간은 배치 자신의 재발급과 같은 발급 1회로 줄어든다.
     // 만료가 여유분 이하라 캐시할 수 없어도 검증은 계속한다 — 같은 client_id의 이전 토큰은 이미 무효라 캐시에서 뺀다
     <T> T issueForVerification(String clientId, TokenIssuer issuer, Function<String, T> verify) {
-        return withLock(clientId, () -> {
+        String accessToken = withLock(clientId, () -> {
             IssuedToken issued = issuer.issue();
             if (isCacheable(issued)) {
                 put(clientId, issued);
             } else {
                 tokens.remove(clientId);
             }
-            return verify.apply(issued.accessToken());
+            return issued.accessToken();
         });
+        return verify.apply(accessToken);
     }
 
     private CachedToken issueAndStore(String clientId, TokenIssuer issuer) {

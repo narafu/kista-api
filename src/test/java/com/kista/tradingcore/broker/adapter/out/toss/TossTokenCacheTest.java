@@ -18,6 +18,7 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -200,6 +201,79 @@ class TossTokenCacheTest {
 
         assertThat(verified).isEqualTo("short-token");
         assertThat(cache.obtain(CLIENT_ID, issuer)).isEqualTo("token-2");
+    }
+
+    @Test
+    @DisplayName("검증 계좌 조회가 오래 걸려도 배치의 401 복구·조회는 락을 기다리지 않고 검증 토큰을 바로 쓴다")
+    void issueForVerification_slowVerify_doesNotBlockBatch() throws Exception {
+        CountingIssuer issuer = new CountingIssuer(86400);
+        String batchToken = cache.obtain(CLIENT_ID, issuer);
+        CountDownLatch inVerify = new CountDownLatch(1);
+        CountDownLatch releaseVerify = new CountDownLatch(1);
+        ExecutorService pool = Executors.newFixedThreadPool(3);
+        try {
+            Future<String> verification = pool.submit(() -> cache.issueForVerification(
+                    CLIENT_ID,
+                    () -> new IssuedToken("verification-token", 86400),
+                    token -> {
+                        inVerify.countDown();
+                        try {
+                            releaseVerify.await(); // 계좌 조회가 읽기 타임아웃까지 걸리는 상황
+                        } catch (InterruptedException e) {
+                            Thread.currentThread().interrupt();
+                        }
+                        return token;
+                    }));
+            assertThat(inVerify.await(5, TimeUnit.SECONDS)).isTrue();
+
+            // 검증 발급으로 무효가 된 배치 토큰의 401 복구, 같은 키의 다음 조회
+            Future<RecoveredToken> recovered = pool.submit(() -> cache.recover(CLIENT_ID, batchToken, issuer, false));
+            Future<String> obtained = pool.submit(() -> cache.obtain(CLIENT_ID, issuer));
+
+            assertThat(recovered.get(2, TimeUnit.SECONDS)).isEqualTo(new RecoveredToken("verification-token", false));
+            assertThat(obtained.get(2, TimeUnit.SECONDS)).isEqualTo("verification-token");
+            assertThat(issuer.count()).isEqualTo(1);
+
+            releaseVerify.countDown();
+            assertThat(verification.get(5, TimeUnit.SECONDS)).isEqualTo("verification-token");
+        } finally {
+            releaseVerify.countDown();
+            pool.shutdownNow();
+        }
+    }
+
+    @Test
+    @DisplayName("검증 발급 중 들어온 배치 401 복구는 발급이 끝날 때까지 기다렸다가 재발급 없이 검증 토큰을 쓴다")
+    void issueForVerification_recoverDuringIssue_waitsAndReusesVerificationToken() throws Exception {
+        CountingIssuer issuer = new CountingIssuer(86400);
+        String batchToken = cache.obtain(CLIENT_ID, issuer);
+        CountDownLatch inIssue = new CountDownLatch(1);
+        CountDownLatch releaseIssue = new CountDownLatch(1);
+        TokenIssuer slowVerificationIssuer = () -> {
+            inIssue.countDown();
+            try {
+                releaseIssue.await();
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+            }
+            return new IssuedToken("verification-token", 86400);
+        };
+        ExecutorService pool = Executors.newFixedThreadPool(2);
+        try {
+            Future<String> verification = pool.submit(() -> cache.issueForVerification(
+                    CLIENT_ID, slowVerificationIssuer, token -> token));
+            assertThat(inIssue.await(5, TimeUnit.SECONDS)).isTrue();
+            Future<RecoveredToken> recovered = pool.submit(() -> cache.recover(CLIENT_ID, batchToken, issuer, false));
+
+            releaseIssue.countDown();
+
+            assertThat(recovered.get(5, TimeUnit.SECONDS)).isEqualTo(new RecoveredToken("verification-token", false));
+            assertThat(verification.get(5, TimeUnit.SECONDS)).isEqualTo("verification-token");
+            assertThat(issuer.count()).isEqualTo(1);
+        } finally {
+            releaseIssue.countDown();
+            pool.shutdownNow();
+        }
     }
 
     // 테스트용 이동 가능한 시계
