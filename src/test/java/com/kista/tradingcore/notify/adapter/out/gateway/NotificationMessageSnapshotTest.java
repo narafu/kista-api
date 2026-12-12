@@ -12,6 +12,8 @@ import com.kista.shared.platform.telegram.TelegramHttpClient;
 import com.kista.tradingcore.account.application.event.ApiKeyExpiringEvent;
 import com.kista.tradingcore.notify.application.port.output.TradingNotifyPort;
 import com.kista.tradingcore.trading.application.event.DcaRoundSkippedEvent;
+import com.kista.tradingcore.trading.application.event.PreOpenShortageWarningEvent;
+import com.kista.tradingcore.trading.domain.model.OrderPreviewWarning;
 import com.kista.tradingcore.trading.application.event.TradingErrorEvent;
 import com.kista.tradingcore.trading.application.port.output.TradingUserProfilePort;
 import com.kista.tradingcore.trading.domain.model.TradingReport;
@@ -23,6 +25,7 @@ import org.springframework.context.ApplicationEventPublisher;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
@@ -199,6 +202,27 @@ class NotificationMessageSnapshotTest {
     void notifyMarketClose() {
         send(a -> a.notifyMarketClose(PROFILE));
         assertSent("🔴 미국 장이 마감되었습니다.", "장 마감", "🔴 미국 장이 마감되었습니다.");
+    }
+
+    @Test
+    @DisplayName("notifyPreOpenShortage — 개장 전 부족 경고 (계좌 줄 + 전략 줄)")
+    void notifyPreOpenShortage() {
+        send(a -> a.notifyPreOpenShortage(PROFILE, new PreOpenShortageWarningEvent(USER_ID, NICK, LocalDate.of(2026, 12, 15), List.of(
+                new PreOpenShortageWarningEvent.Line(null, null, OrderPreviewWarning.Code.ACCOUNT_CASH_SHORTFALL,
+                        "계좌 예수금 $100.00로는 매수 $250.00를 다 접수할 수 없습니다."),
+                new PreOpenShortageWarningEvent.Line(StrategyType.VR, StrategyTicker.TQQQ, OrderPreviewWarning.Code.HOLDINGS_SHORTFALL,
+                        "판매 가능 수량 3주로는 매도 5주를 다 접수할 수 없습니다.")))));
+        assertSent("""
+                ⚠️ <b>개장 전 부족 경고</b> — 내 &lt;계좌&gt; &amp; 1
+                오늘 밤 개장 배치(거래일 2026-12-15) 주문을 미리 계산해 보니 부족합니다.
+                • 계좌: 계좌 예수금 $100.00로는 매수 $250.00를 다 접수할 수 없습니다.
+                • TQQQ VR: 판매 가능 수량 3주로는 매도 5주를 다 접수할 수 없습니다.
+                개장 배치(22:00) 전에 예수금·보유 수량 확인 바랍니다.""", "개장 전 부족 경고", """
+                ⚠️ 개장 전 부족 경고 — 내 <계좌> & 1
+                오늘 밤 개장 배치(거래일 2026-12-15) 주문을 미리 계산해 보니 부족합니다.
+                • 계좌: 계좌 예수금 $100.00로는 매수 $250.00를 다 접수할 수 없습니다.
+                • TQQQ VR: 판매 가능 수량 3주로는 매도 5주를 다 접수할 수 없습니다.
+                개장 배치(22:00) 전에 예수금·보유 수량 확인 바랍니다.""");
     }
 
     @Test

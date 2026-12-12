@@ -41,12 +41,14 @@ class TradingExecutionFacadeTest {
     private OrderCancelService orderCancelService;
     @Mock
     private TradingPreviewService tradingPreviewService;
+    @Mock
+    private PreOpenShortageWarningService preOpenShortageWarningService;
 
     private TradingExecutionFacade facade;
 
     @BeforeEach
     void setUp() {
-        facade = new TradingExecutionFacade(tradingService, orderCancelService, tradingPreviewService, FIXED);
+        facade = new TradingExecutionFacade(tradingService, orderCancelService, tradingPreviewService, preOpenShortageWarningService, FIXED);
     }
 
     @Test
@@ -144,5 +146,18 @@ class TradingExecutionFacadeTest {
 
         assertThat(result).isSameAs(previews);
         verify(tradingPreviewService).previewBatch(accountId, requesterId);
+    }
+
+    @Test
+    @DisplayName("warnPreOpenShortages는 개장 전 부족 경고 서비스에 거래일을 넘기고 주문 경로는 부르지 않는다")
+    void warnPreOpenShortages_delegatesWithoutOrders() throws InterruptedException {
+        LocalDate tradeDate = LocalDate.now(FIXED);
+        when(preOpenShortageWarningService.warn(tradeDate)).thenReturn(2);
+
+        assertThat(facade.warnPreOpenShortages(tradeDate)).isEqualTo(2);
+
+        verify(preOpenShortageWarningService).warn(tradeDate);
+        verify(tradingService, never()).placeOpenOrders(any(), any());
+        verify(tradingService, never()).placeClose(any(), any());
     }
 }

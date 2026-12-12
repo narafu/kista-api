@@ -9,6 +9,7 @@ import com.kista.tradingcore.trading.domain.model.TradingUserProfile;
 
 import com.kista.tradingcore.account.application.event.ApiKeyExpiringEvent;
 import com.kista.tradingcore.trading.application.event.DcaRoundSkippedEvent;
+import com.kista.tradingcore.trading.application.event.PreOpenShortageWarningEvent;
 
 import java.math.BigDecimal;
 
@@ -38,4 +39,6 @@ public interface TradingUserNotificationPort {
     void notifyDcaRoundSkipped(TradingUserProfile profile, DcaRoundSkippedEvent event);
     // API 키 만료 임박·당일 알림
     void notifyApiKeyExpiring(TradingUserProfile profile, ApiKeyExpiringEvent event);
+    // 개장 배치 전 미리보기 판정으로 찾은 원장·계좌 예수금·보유 수량 부족 (계좌별 1건)
+    void notifyPreOpenShortage(TradingUserProfile profile, PreOpenShortageWarningEvent event);
 }

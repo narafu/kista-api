@@ -11,12 +11,14 @@ import com.kista.tradingcore.trading.domain.model.TradingUserProfile;
 import com.kista.tradingcore.notify.application.port.output.TradingUserNotificationPort;
 import com.kista.tradingcore.account.application.event.ApiKeyExpiringEvent;
 import com.kista.tradingcore.trading.application.event.DcaRoundSkippedEvent;
+import com.kista.tradingcore.trading.application.event.PreOpenShortageWarningEvent;
 import com.kista.shared.kernel.OrderDirection;
 import lombok.RequiredArgsConstructor;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Component;
 
 import java.math.BigDecimal;
+import java.util.stream.Collectors;
 
 // Telegram은 직접 발송, FCM은 root에 인-프로세스 이벤트로 위임(fcm_device_tokens가 users FK라
 // trading-core가 직접 조회할 수 없음). 메시지 문구는 root의 구 TelegramUserNotificationAdapter(삭제 전
@@ -149,6 +151,23 @@ class TradingUserNotificationAdapter implements TradingUserNotificationPort {
             text += " 실제 만료일과 다르면 계좌 설정에서 고칠 수 있습니다.";
         }
         notify(profile, "API 키 만료", text);
+    }
+
+    @Override
+    public void notifyPreOpenShortage(TradingUserProfile profile, PreOpenShortageWarningEvent e) {
+        // 줄마다 대상(계좌 단위면 "계좌", 전략이면 "종목 전략")과 미리보기 경고 문장 — 배치 부족 알림(notifyInsufficientBalance)과 같은 "종목 전략" 순서
+        String lines = e.lines().stream()
+                .map(line -> "• %s: %s".formatted(
+                        line.accountWide() ? "계좌" : line.ticker().name() + " " + line.strategyType().name(),
+                        TelegramHttpClient.escapeHtml(line.detail())))
+                .collect(Collectors.joining("\n"));
+        String text = """
+                ⚠️ <b>개장 전 부족 경고</b> — %s%n\
+                오늘 밤 개장 배치(거래일 %s) 주문을 미리 계산해 보니 부족합니다.%n\
+                %s%n\
+                개장 배치(22:00) 전에 예수금·보유 수량 확인 바랍니다.""".formatted(
+                TelegramHttpClient.escapeHtml(e.accountNickname()), e.tradeDate(), lines);
+        notify(profile, "개장 전 부족 경고", text);
     }
 
     // 계좌 닉네임(사용자 입력)·DCA 사유 상세("주문가능금액 < 1주 캡가" 등)는 parse_mode=HTML이라 이스케이프 — 미이스케이프 '<'·'&'는 텔레그램 400으로 알림 유실
