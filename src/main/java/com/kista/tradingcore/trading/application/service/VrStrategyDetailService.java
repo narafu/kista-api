@@ -54,7 +54,11 @@ class VrStrategyDetailService {
                                 .map(cycleVr -> {
                                     BigDecimal openingPool = openingPosition.map(CyclePosition::deposit).orElse(null);
                                     BigDecimal currentPool = latestPosition.map(CyclePosition::deposit).orElse(null);
-                                    return buildSummary(vrDetail, cycleVr, openingPool, currentPool, rolloverBaseDate, firstCycleStart);
+                                    // due일은 사이클이 열린 버전의 주기로 정해진다(운영 중 재설정은 다음 롤오버부터 반영)
+                                    StrategyVrDetail cycleDetail = cycle.strategyVersionId() == null || cycle.strategyVersionId().equals(vrDetail.strategyVersionId())
+                                            ? vrDetail
+                                            : strategyVrDetailPort.findByStrategyVersionId(cycle.strategyVersionId()).orElse(vrDetail);
+                                    return buildSummary(vrDetail, cycleDetail, cycleVr, openingPool, currentPool, rolloverBaseDate, firstCycleStart);
                                 })));
     }
 
@@ -66,7 +70,8 @@ class VrStrategyDetailService {
         return strategyCycleVrPort.findByCycleIds(cycleIds);
     }
 
-    VrSummary buildSummary(StrategyVrDetail vrDetail, StrategyCycleVrDetail cycleVr,
+    // vrDetail = 활성(최신) 버전 — 표시 설정·다음 롤오버 램프 값, cycleDetail = 현재 사이클이 열린 버전 — 다음 롤오버 예정일
+    VrSummary buildSummary(StrategyVrDetail vrDetail, StrategyVrDetail cycleDetail, StrategyCycleVrDetail cycleVr,
                                           BigDecimal openingPool, BigDecimal currentPool, @Nullable LocalDate rolloverBaseDate,
                                           @Nullable LocalDate firstCycleStart) {
         if (openingPool == null) {
@@ -74,7 +79,7 @@ class VrStrategyDetailService {
         }
         BigDecimal poolLimit = StrategyVrDetail.poolLimitOf(openingPool, cycleVr.poolLimitRate());
         // 다음 롤오버 예정값 — 롤오버와 같은 램프 시계(최초 사이클 시작일 기준 경과 주수)로 due일 시점 값을 미리 계산
-        LocalDate nextRolloverDate = vrDetail.nextRolloverDate(rolloverBaseDate);
+        LocalDate nextRolloverDate = cycleDetail.nextRolloverDate(rolloverBaseDate);
         Long weeksAtNext = nextRolloverDate != null && firstCycleStart != null
                 ? StrategyVrDetail.rampWeeks(firstCycleStart, nextRolloverDate) : null;
         return new VrSummary(

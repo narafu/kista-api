@@ -4,32 +4,33 @@ import com.kista.shared.kernel.StrategyTicker;
 import com.kista.shared.kernel.StrategyType;
 import com.kista.tradingcore.account.application.port.output.AccountPort;
 import com.kista.tradingcore.account.domain.model.Account;
+import com.kista.tradingcore.broker.application.port.output.BrokerPricePort;
 import com.kista.tradingcore.support.TradingFixtures;
 import com.kista.tradingcore.trading.application.port.output.StrategyPort;
 import com.kista.tradingcore.trading.domain.model.FieldRejectedException;
 import com.kista.tradingcore.trading.domain.model.InjectCapitalCommand;
-import com.kista.tradingcore.trading.domain.model.ReconfigureVrCommand;
 import com.kista.tradingcore.trading.domain.model.WithdrawCapitalCommand;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 import java.math.BigDecimal;
+import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 import static com.kista.tradingcore.support.TradingFixtures.aStrategy;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.catchThrowableOfType;
-import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
-// CapitalAdjustmentService 진입 분기 — VR은 재설정 위임, 그 외는 원장 서비스
+// CapitalAdjustmentService 진입 — 전 전략 원장 서비스로 보내고, 주식 추가 매수단가 필수/현재가 대입과 VR 현재가 전달을 정한다
 @ExtendWith(MockitoExtension.class)
 class CapitalAdjustmentServiceTest {
 
@@ -37,9 +38,10 @@ class CapitalAdjustmentServiceTest {
     @Mock AccountPort accountPort;
     @Mock InfiniteMinSeedGuard minSeedGuard;
     @Mock CapitalLedgerService capitalLedger;
-    @Mock VrReconfigureService vrReconfigure;
+    @Mock BrokerPricePort brokerPricePort;
 
     CapitalAdjustmentService service;
+    Account account;
 
     private final UUID strategyId = UUID.randomUUID();
     private final UUID userId = UUID.randomUUID();
@@ -47,125 +49,163 @@ class CapitalAdjustmentServiceTest {
 
     @BeforeEach
     void setUp() {
-        service = new CapitalAdjustmentService(strategyPort, accountPort, minSeedGuard, capitalLedger, vrReconfigure);
+        service = new CapitalAdjustmentService(strategyPort, accountPort, minSeedGuard, capitalLedger, brokerPricePort);
     }
 
-    private void stub(StrategyType type) {
-        StrategyTicker ticker = type == StrategyType.VR ? StrategyTicker.TQQQ : StrategyTicker.SOXL;
+    private StrategyTicker stub(StrategyType type) {
+        StrategyTicker ticker = switch (type) {
+            case VR -> StrategyTicker.TQQQ;
+            case DCA -> StrategyTicker.UPRO;
+            default -> StrategyTicker.SOXL;
+        };
         when(strategyPort.findByIdOrThrow(strategyId)).thenReturn(
                 aStrategy().id(strategyId).accountId(accountId).type(type).ticker(ticker).build());
-        Account account = TradingFixtures.stockAccount(accountId, userId);
+        account = TradingFixtures.stockAccount(accountId, userId);
         when(accountPort.requireOwnedAccount(accountId, userId)).thenReturn(account);
+        return ticker;
+    }
+
+    private void stubPrice(StrategyTicker ticker, String price) {
+        when(brokerPricePort.currentPrices(account.toBrokerRef(), List.of(ticker))).thenReturn(Map.of(ticker, new BigDecimal(price)));
     }
 
     @Test
-    void vr_injection_delegates_to_reconfigure() {
-        stub(StrategyType.VR);
-        InjectCapitalCommand cmd = new InjectCapitalCommand(new BigDecimal("500"), 10, new BigDecimal("45.50"));
-
-        service.inject(strategyId, userId, cmd);
-
-        verify(vrReconfigure).reconfigure(strategyId, userId, ReconfigureVrCommand.ofInjection(cmd));
-        verifyNoInteractions(capitalLedger);
-    }
-
-    @Test
-    void non_vr_injection_uses_ledger() {
+    @DisplayName("예수금만 추가 — 현재가 조회 없이 원장으로")
+    void cashInjection_usesLedgerWithoutPrice() {
         stub(StrategyType.INFINITE);
         InjectCapitalCommand cmd = new InjectCapitalCommand(new BigDecimal("500"), null, null);
 
         service.inject(strategyId, userId, cmd);
 
-        verify(capitalLedger).inject(strategyId, userId, cmd);
-        verifyNoInteractions(vrReconfigure);
+        verify(capitalLedger).inject(strategyId, userId, cmd, null);
+        verifyNoInteractions(brokerPricePort);
     }
 
     @Test
-    void vr_injection_needs_something() {
+    @DisplayName("VR 예수금만 추가도 원장 in-place — 재설정·롤오버 없음")
+    void vr_cashInjection_usesLedger() {
+        stub(StrategyType.VR);
+        InjectCapitalCommand cmd = new InjectCapitalCommand(new BigDecimal("500"), null, null);
+
+        service.inject(strategyId, userId, cmd);
+
+        verify(capitalLedger).inject(strategyId, userId, cmd, null);
+        verifyNoInteractions(brokerPricePort);
+    }
+
+    @Test
+    @DisplayName("VR 주식 추가 — 입력 단가는 그대로, V 증분용 현재가를 함께 넘긴다")
+    void vr_shareInjection_passesCurrentPrice() {
+        StrategyTicker t = stub(StrategyType.VR);
+        stubPrice(t, "50.00");
+        InjectCapitalCommand cmd = new InjectCapitalCommand(null, 10, new BigDecimal("45.50"));
+
+        service.inject(strategyId, userId, cmd);
+
+        verify(capitalLedger).inject(strategyId, userId, cmd, new BigDecimal("50.00"));
+    }
+
+    @Test
+    @DisplayName("VR 주식 추가 단가 생략 — 현재가를 단가로 넣는다")
+    void vr_shareInjection_withoutPrice_usesCurrentPrice() {
+        StrategyTicker t = stub(StrategyType.VR);
+        stubPrice(t, "50.00");
+
+        service.inject(strategyId, userId, new InjectCapitalCommand(null, 10, null));
+
+        verify(capitalLedger).inject(strategyId, userId,
+                new InjectCapitalCommand(null, 10, new BigDecimal("50.00")), new BigDecimal("50.00"));
+    }
+
+    @Test
+    @DisplayName("PRIVACY 주식 추가 단가 생략 — 현재가를 단가로, V 없음이라 현재가는 넘기지 않는다")
+    void privacy_shareInjection_withoutPrice_usesCurrentPrice() {
+        StrategyTicker t = stub(StrategyType.PRIVACY);
+        stubPrice(t, "31.20");
+
+        service.inject(strategyId, userId, new InjectCapitalCommand(null, 3, null));
+
+        verify(capitalLedger).inject(strategyId, userId, new InjectCapitalCommand(null, 3, new BigDecimal("31.20")), null);
+    }
+
+    @Test
+    @DisplayName("무한매수·DCA 주식 추가 단가 생략 — sharePrice 필드로 거절")
+    void infiniteAndDca_shareInjection_requiresPrice() {
+        for (StrategyType type : List.of(StrategyType.INFINITE, StrategyType.DCA)) {
+            org.mockito.Mockito.reset(strategyPort, accountPort);
+            stub(type);
+            FieldRejectedException e = catchThrowableOfType(FieldRejectedException.class,
+                    () -> service.inject(strategyId, userId, new InjectCapitalCommand(null, 3, null)));
+            assertThat(e.field()).isEqualTo("sharePrice");
+            assertThat(e).hasMessage("이 전략은 주식을 추가할 때 매수단가를 입력해야 합니다.");
+        }
+        verifyNoInteractions(capitalLedger, brokerPricePort);
+    }
+
+    @Test
+    @DisplayName("현재가를 못 받으면 주식 추가 거절")
+    void shareInjection_priceMissing_rejected() {
+        StrategyTicker t = stub(StrategyType.VR);
+        when(brokerPricePort.currentPrices(account.toBrokerRef(), List.of(t))).thenReturn(Map.of());
+
+        assertThatThrownBy(() -> service.inject(strategyId, userId, new InjectCapitalCommand(null, 10, new BigDecimal("45.50"))))
+                .isInstanceOf(IllegalStateException.class).hasMessage("현재가를 조회하지 못했습니다.");
+        verifyNoInteractions(capitalLedger);
+    }
+
+    @Test
+    @DisplayName("추가할 것이 없으면 시세 조회 전에 거절")
+    void injection_needs_something() {
         stub(StrategyType.VR);
 
         assertThatThrownBy(() -> service.inject(strategyId, userId, new InjectCapitalCommand(null, null, null)))
                 .isInstanceOf(IllegalArgumentException.class).hasMessage("추가할 예수금 또는 주식을 입력해야 합니다.");
-        verifyNoInteractions(vrReconfigure, capitalLedger);
+        verifyNoInteractions(capitalLedger, brokerPricePort);
     }
 
     @Test
-    void vr_withdrawal_delegates_to_reconfigure() {
+    @DisplayName("주식 인출 — 전 전략 원장으로, 최소 시드 검사값을 함께 넘긴다")
+    void shareWithdrawal_allStrategies_useLedger() {
+        stub(StrategyType.INFINITE);
+        when(minSeedGuard.minSeed(org.mockito.ArgumentMatchers.any())).thenReturn(new BigDecimal("300"));
+        WithdrawCapitalCommand cmd = new WithdrawCapitalCommand(new BigDecimal("100"), 5);
+
+        service.withdraw(strategyId, userId, cmd);
+
+        verify(capitalLedger).withdraw(strategyId, userId, cmd, new BigDecimal("300"));
+    }
+
+    @Test
+    @DisplayName("VR 인출도 원장 in-place")
+    void vr_withdrawal_usesLedger() {
         stub(StrategyType.VR);
         WithdrawCapitalCommand cmd = new WithdrawCapitalCommand(null, 5);
 
         service.withdraw(strategyId, userId, cmd);
 
-        verify(vrReconfigure).reconfigure(strategyId, userId, ReconfigureVrCommand.ofWithdrawal(cmd));
-        verifyNoInteractions(minSeedGuard, capitalLedger);
+        verify(capitalLedger).withdraw(strategyId, userId, cmd, null);
     }
 
     @Test
-    void vr_withdrawal_rejects_bad_scale() {
+    @DisplayName("인출 금액 자릿수 초과는 시세 조회 전에 거절")
+    void withdrawal_rejects_bad_scale() {
         stub(StrategyType.VR);
 
         assertThatThrownBy(() -> service.withdraw(strategyId, userId, new WithdrawCapitalCommand(new BigDecimal("1.234"), null)))
                 .isInstanceOf(IllegalArgumentException.class).hasMessage("금액은 소수 2자리까지 입력할 수 있습니다.");
-        verifyNoInteractions(vrReconfigure);
+        verifyNoInteractions(capitalLedger, minSeedGuard);
     }
 
     @Test
+    @DisplayName("예수금·주식 모두 없으면 amount 필드로 거절")
     void withdrawal_without_amount_and_shares_rejected() {
-        stub(StrategyType.VR);
+        stub(StrategyType.PRIVACY);
 
         FieldRejectedException e = catchThrowableOfType(FieldRejectedException.class,
                 () -> service.withdraw(strategyId, userId, new WithdrawCapitalCommand(null, null)));
 
         assertThat(e.field()).isEqualTo("amount");
-        assertThat(e).hasMessage("인출 금액은 필수입니다.");
-        verify(vrReconfigure, never()).reconfigure(any(), any(), any());
-    }
-
-    @Test
-    void non_vr_withdrawal_with_shares_rejected() {
-        stub(StrategyType.INFINITE);
-
-        FieldRejectedException e = catchThrowableOfType(FieldRejectedException.class,
-                () -> service.withdraw(strategyId, userId, new WithdrawCapitalCommand(new BigDecimal("100"), 5)));
-
-        assertThat(e.field()).isEqualTo("shares");
-        assertThat(e).hasMessage("주식 인출은 VR 전략만 지원합니다.");
-        verifyNoInteractions(minSeedGuard, capitalLedger, vrReconfigure);
-    }
-
-    @Test
-    void vr_withdrawal_rejection_field_is_remapped_to_request_field() {
-        stub(StrategyType.VR);
-        org.mockito.Mockito.doThrow(new FieldRejectedException("withdrawShares", "투자금 인출 주식 수는 보유 수량(10)을 초과할 수 없습니다."))
-                .when(vrReconfigure).reconfigure(any(), any(), any());
-
-        FieldRejectedException e = catchThrowableOfType(FieldRejectedException.class,
-                () -> service.withdraw(strategyId, userId, new WithdrawCapitalCommand(null, 99)));
-
-        assertThat(e.field()).isEqualTo("shares");
-        assertThat(e).hasMessage("투자금 인출 주식 수는 보유 수량(10)을 초과할 수 없습니다.");
-    }
-
-    @Test
-    void vr_injection_sharePrice_rejection_field_is_remapped() {
-        stub(StrategyType.VR);
-        org.mockito.Mockito.doThrow(new FieldRejectedException("injectSharePrice", "투자금 추가 주식의 매수단가는 0보다 커야 합니다."))
-                .when(vrReconfigure).reconfigure(any(), any(), any());
-
-        FieldRejectedException e = catchThrowableOfType(FieldRejectedException.class,
-                () -> service.inject(strategyId, userId, new InjectCapitalCommand(null, 10, new BigDecimal("45.50"))));
-
-        assertThat(e.field()).isEqualTo("sharePrice");
-    }
-
-    @Test
-    void vr_injection_pair_mismatch_is_attributed_to_sharePrice() {
-        stub(StrategyType.VR);
-
-        FieldRejectedException e = catchThrowableOfType(FieldRejectedException.class,
-                () -> service.inject(strategyId, userId, new InjectCapitalCommand(null, 10, null)));
-
-        assertThat(e.field()).isEqualTo("sharePrice");
-        verifyNoInteractions(vrReconfigure);
+        assertThat(e).hasMessage("인출할 예수금 또는 주식을 입력해야 합니다.");
+        verifyNoInteractions(capitalLedger, minSeedGuard);
     }
 }

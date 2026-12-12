@@ -12,9 +12,9 @@ import org.jspecify.annotations.Nullable;
 public record CapitalInjectionRequest(
         @Schema(description = "추가할 예수금 (USD, null=추가 없음)", example = "500.00")
         @Positive(message = "추가 예수금은 0보다 커야 합니다.") @Digits(integer = 13, fraction = 2, message = "추가 예수금은 정수 13자리, 소수 2자리 이내여야 합니다.") @Nullable BigDecimal depositAmount,
-        @Schema(description = "추가할 주식 수 (null=추가 없음, sharePrice와 함께 지정)", example = "10")
+        @Schema(description = "추가할 주식 수 (null=추가 없음)", example = "10")
         @Positive(message = "추가할 주식 수는 0보다 커야 합니다.") @Nullable Integer shares,
-        @Schema(description = "추가할 주식의 매수단가 (shares와 함께 지정)", example = "45.50")
+        @Schema(description = "추가할 주식의 매수단가 — 무한매수·DCA 필수, VR·PRIVACY는 비우면 현재가 (단독 지정 불가)", example = "45.50")
         @Positive(message = "매수 단가는 0보다 커야 합니다.") @Nullable BigDecimal sharePrice
 ) {
     public InjectCapitalCommand toCommand() {

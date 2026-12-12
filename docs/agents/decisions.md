@@ -90,7 +90,7 @@
 - 평단 필수 규칙: `BootstrapPosition`·`BacktestEngine`
 - "사용자를 찾을 수 없습니다": `BatchContextFactory`
 - `validateWithdrawalSufficiency` 호출 2곳(인자·시점이 다르다)
-- 평단 가중평균 3곳(`AccountBalance`·`CapitalInjectionService`·`VrReconfigureService`): 체결 대 투입, VR 0주 null로 의미가 다르고 공식에 닿는다
+- 평단 가중평균 3곳(`AccountBalance`·`CapitalInjectionService`·`CapitalLedgerService`): 체결 대 투입, VR 0주 null로 의미가 다르고 공식에 닿는다
 - MAINTAIN 시드 규칙 2곳
 - `EquityPoint`/`BacktestPoint`(stats). `BacktestPoint`는 프론트 차트 재사용
 
@@ -130,7 +130,7 @@
 이유: 포트·어댑터 경계의 wire 값이다. 애그리게이트 내부는 `BrokerAccountRef`가 묶는다. 재검토 조건: 없음. (2026-11)
 
 ### `TradingErrorEvent(null, ...)` 반복 유지
-이유: 생성자 한 줄이라 헬퍼를 둘 이득이 없다. `e.getMessage()`만 보내는 알림(`VrCycleRolloverService`·`VrReconfigureService`)도 그대로 둔다. 재검토 조건: 없음. (2026-11)
+이유: 생성자 한 줄이라 헬퍼를 둘 이득이 없다. `e.getMessage()`만 보내는 알림(`VrCycleRolloverService`)도 그대로 둔다. 재검토 조건: 없음. (2026-11)
 
 ### 잠금·종목·정책 단위 로그의 비표준 접두사 유지
 이유: 범위 안에 쓸 수 있는 strategyId·accountId·orderId·userId가 없다. 잠금 하나가 여러 전략을 덮는다. 재검토 조건: 없음. (2026-11-08 CQ-07)
@@ -290,6 +290,9 @@
 
 ### MAINTAIN 로테이션의 이익은 미사용 현금으로 남긴다
 이유: 의도된 동작이다. 백테스트도 idleCash로 같게 처리한다. 재검토 조건: 없음. (2026-11-11)
+
+### 인출로 시작 금액이 0 이하가 되면 INFINITE만 거절하고 나머지는 0에서 멈춘다
+이유: VR 사이클 시작 금액은 롤오버 때 시가 평가로 정해지고 인출은 평단 원가로 빼서, 가격이 내린 뒤 수익 난 전략의 주식 인출이 거절됐다. VR·DCA·PRIVACY는 시작 금액이 주문 크기를 정하지 않으므로 인출을 허용하고 시작 금액만 0으로 둔다. INFINITE는 시작 금액이 다음 사이클 시드(MAINTAIN)라 거절하고 최대 인출 원금을 알려 준다. 재검토 조건: 시작 금액을 주문 계산에 쓰는 전략이 생기면. (2026-12-12 사용자 결정, unify 리뷰 3번)
 
 ### 장중 추가·인출 시 INFINITE 지정가 매도 목표가가 하루 stale일 수 있다
 이유: 알려진 한계로 기록하고 코드는 고치지 않는다. INFINITE LOC 매도는 AT_CLOSE, 지정가 매도(목표가)는 AT_OPEN이다. 재검토 조건: 없음. (2026-11, fa18083cd)

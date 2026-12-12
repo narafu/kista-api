@@ -203,7 +203,7 @@ class VrStrategyDetailServiceTest {
         StrategyCycleVrDetail cycleVr = new StrategyCycleVrDetail(
                 cycleId, new BigDecimal("3000"), 10, new BigDecimal("0.50"));
 
-        assertThatThrownBy(() -> vrStrategyDetailService.buildSummary(vrDetail, cycleVr, null, null, null, null))
+        assertThatThrownBy(() -> vrStrategyDetailService.buildSummary(vrDetail, vrDetail, cycleVr, null, null, null, null))
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessageContaining("VR 시작 포지션이 없습니다");
     }
@@ -222,11 +222,30 @@ class VrStrategyDetailServiceTest {
 
         // 최초 사이클이 현재 사이클 — nextRolloverDate 12-26은 경과 2주라 유예 종료 첫 단계
         VrSummary summary = vrStrategyDetailService.buildSummary(
-                vrDetail, cycleVr, new BigDecimal("1000"), null, firstStart, firstStart);
+                vrDetail, vrDetail, cycleVr, new BigDecimal("1000"), null, firstStart, firstStart);
 
         assertThat(summary.nextRolloverDate()).isEqualTo(LocalDate.of(2026, 12, 26));
         assertThat(summary.nextGradient()).isEqualTo(12);
         assertThat(summary.nextPoolLimitRate()).isEqualByComparingTo("0.65");
+    }
+
+    @Test
+    @DisplayName("buildSummary() 운영 중 주기를 바꿨으면 다음 롤오버 예정일은 사이클 버전 주기, 설정·램프 예정값은 활성 버전")
+    void buildSummary_reconfiguredInterval_nextRolloverFromCycleVersion() {
+        StrategyVrDetail active = new StrategyVrDetail(UUID.randomUUID(), 4, new BigDecimal("20.00"), 0,
+                11, 2, 52, 20, new BigDecimal("0.70"), 2, 26, new BigDecimal("0.50"));
+        StrategyVrDetail cycleVersion = new StrategyVrDetail(UUID.randomUUID(), 2, new BigDecimal("15.00"), 0,
+                11, 2, 52, 20, new BigDecimal("0.70"), 2, 26, new BigDecimal("0.50"));
+        StrategyCycleVrDetail cycleVr = new StrategyCycleVrDetail(
+                UUID.randomUUID(), new BigDecimal("3000"), 11, new BigDecimal("0.70"));
+        LocalDate start = LocalDate.of(2026, 12, 12);
+
+        VrSummary summary = vrStrategyDetailService.buildSummary(
+                active, cycleVersion, cycleVr, new BigDecimal("1000"), null, start, start);
+
+        assertThat(summary.nextRolloverDate()).isEqualTo(LocalDate.of(2026, 12, 26));
+        assertThat(summary.intervalWeeks()).isEqualTo(4);
+        assertThat(summary.bandWidth()).isEqualByComparingTo("20.00");
     }
 
     @Test
@@ -238,9 +257,9 @@ class VrStrategyDetailServiceTest {
                 UUID.randomUUID(), new BigDecimal("3000"), 11, new BigDecimal("0.70"));
 
         VrSummary ended = vrStrategyDetailService.buildSummary(
-                vrDetail, cycleVr, new BigDecimal("1000"), null, null, LocalDate.of(2026, 12, 12));
+                vrDetail, vrDetail, cycleVr, new BigDecimal("1000"), null, null, LocalDate.of(2026, 12, 12));
         VrSummary noFirst = vrStrategyDetailService.buildSummary(
-                vrDetail, cycleVr, new BigDecimal("1000"), null, LocalDate.of(2026, 12, 12), null);
+                vrDetail, vrDetail, cycleVr, new BigDecimal("1000"), null, LocalDate.of(2026, 12, 12), null);
 
         assertThat(ended.nextGradient()).isNull();
         assertThat(ended.nextPoolLimitRate()).isNull();
