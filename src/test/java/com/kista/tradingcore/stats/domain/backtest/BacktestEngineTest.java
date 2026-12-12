@@ -192,12 +192,12 @@ class BacktestEngineTest {
     }
 
     @Test
-    @DisplayName("휴장 due일: 직전 거래일 종가로 평가하고 그날을 새 사이클 시작일로 잡아 N주 스케줄이 밀리지 않는다")
-    void 휴장_due일은_직전_거래일_기준으로_롤오버된다() {
+    @DisplayName("휴장 due일: 다음 거래일까지 기다리지 않고 직전 거래일에 그날 종가로 미리 롤오버하고, 그날을 새 사이클 시작일로 잡는다")
+    void 휴장_due일은_직전_거래일에_미리_롤오버된다() {
         RecordingVr recorder = new RecordingVr();
         BacktestEngine vrEngine = new BacktestEngine(new CycleOrderStrategies(List.of(recorder)));
 
-        // 2주 주기, 01-01 시작 → due 01-15(캔들 없음 = 휴장). 01-16에 롤오버하되 평가·시작일은 01-12 캔들 기준
+        // 2주 주기, 01-01 시작 → due 01-15(캔들 없음 = 휴장). 다음 캔들 01-16이 due를 넘으므로 01-12에 미리 롤오버해 평가·시작일 모두 01-12
         // 보유 10주 — 평가금 = 10 × 01-12 종가 100 = 1000 (실행일 01-16 종가 110을 쓰면 1100)
         // 사다리(매수 ≤ 85, 매도 ≥ 115)는 종가 100·110 평탄 캔들에 닿지 않아 체결 없음 → pool 2000 유지
         // V′ = 1000 + 2000/10 + (1000 − 1000)/(2√10) = 1200.00 (01-16 종가로 평가하면 1200 + 100/6.3246 = 1215.81)
@@ -212,7 +212,10 @@ class BacktestEngineTest {
                 flat("2024-01-26", 110)
         ), command);
 
+        // 01-12 주문부터 새 V′ — 늦게(01-16) 롤오버하면 01-12 주문은 옛 V(1000)로 나간다
+        assertThat(recorder.valueOn("2024-01-12")).isEqualByComparingTo("1200.00");
         assertThat(recorder.valueOn("2024-01-16")).isEqualByComparingTo("1200.00");
+        assertThat(output.cycleStartDates()).containsExactly(LocalDate.parse("2024-01-12"), LocalDate.parse("2024-01-26"));
         assertThat(output.cycleCount()).isEqualTo(3);
         assertThat(output.tradeCount()).isZero();
     }

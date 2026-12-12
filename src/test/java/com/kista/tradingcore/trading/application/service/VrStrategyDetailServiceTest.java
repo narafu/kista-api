@@ -11,6 +11,7 @@ import com.kista.tradingcore.trading.application.port.output.StrategyVrDetailPor
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import com.kista.tradingcore.calendar.application.port.output.MarketCalendarPort;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
@@ -34,6 +35,7 @@ class VrStrategyDetailServiceTest {
 
     @Mock StrategyVrDetailPort strategyVrDetailPort;
     @Mock StrategyCycleVrPort strategyCycleVrPort;
+    @Mock MarketCalendarPort marketCalendarPort; // 미스텁이면 모든 날 false → 탐색 실패라 due일 그대로
 
     @InjectMocks VrStrategyDetailService vrStrategyDetailService;
 
@@ -247,5 +249,24 @@ class VrStrategyDetailServiceTest {
         assertThat(noFirst.nextRolloverDate()).isEqualTo(LocalDate.of(2026, 12, 26));
         assertThat(noFirst.nextGradient()).isNull();
         assertThat(noFirst.nextPoolLimitRate()).isNull();
+    }
+
+    @Test
+    @DisplayName("buildSummary() 다음 롤오버 예정일은 due일이 비거래일이면 직전 거래일 — 램프 예정값은 due일 기준 그대로")
+    void buildSummary_nextRolloverDate_movesToLastTradingDay() {
+        StrategyVrDetail vrDetail = new StrategyVrDetail(UUID.randomUUID(), 2, new BigDecimal("15.00"), 0,
+                11, 2, 52, 20, new BigDecimal("0.70"), 2, 26, new BigDecimal("0.50"));
+        StrategyCycleVrDetail cycleVr = new StrategyCycleVrDetail(
+                UUID.randomUUID(), new BigDecimal("3000"), 11, new BigDecimal("0.70"));
+        LocalDate firstStart = LocalDate.of(2026, 12, 12);
+        // due 12-26(KST 토) = 미국 12-25 휴장 → 직전 거래일 12-25(KST 금)
+        when(marketCalendarPort.isMarketOpen(any())).thenAnswer(inv -> LocalDate.of(2026, 12, 25).equals(inv.getArgument(0)));
+
+        VrSummary summary = vrStrategyDetailService.buildSummary(
+                vrDetail, cycleVr, new BigDecimal("1000"), null, firstStart, firstStart);
+
+        assertThat(summary.nextRolloverDate()).isEqualTo(LocalDate.of(2026, 12, 25));
+        assertThat(summary.nextGradient()).isEqualTo(12); // 경과 1주(12-25)가 아니라 due일 2주 기준
+        assertThat(summary.nextPoolLimitRate()).isEqualByComparingTo("0.65");
     }
 }

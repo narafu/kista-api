@@ -222,6 +222,62 @@ class VrCycleRolloverServiceTest {
     }
 
     @Test
+    @DisplayName("due일이 비거래일(KST 월요일)이면 직전 거래일(토) 마감 리포트에서 그날 종가로 미리 롤오버한다 — 화요일까지 기다리지 않는다")
+    void dueDateOnNonTradingDay_rollsEarlyOnLastTradingDay() {
+        // CYCLE_START(2026-06-01, 월요일) + 2주 = due 06-15(월). KST 일·월은 비거래일, 토요일 06-13이 직전 거래일
+        LocalDate dueDate = CYCLE_START.plusWeeks(2);
+        LocalDate saturday = dueDate.minusDays(2);
+        // 램프: initialGradient 11, 2주 유예 후 G+1 — 실행일(06-13)로 세면 경과 1주(11), due일(06-15)로 세면 2주(12)
+        StrategyVrDetail twoWeekRamp = new StrategyVrDetail(STRATEGY_VERSION_ID, 2, new BigDecimal("15.00"), 0,
+                11, 2, 52, 20, new BigDecimal("0.50"), 52, 26, new BigDecimal("0.50"));
+        when(strategyCycleVrPort.findByCycleId(CYCLE_ID)).thenReturn(Optional.of(CYCLE_VR));
+        when(strategyVrDetailPort.findByStrategyVersionId(STRATEGY_VERSION_ID)).thenReturn(Optional.of(twoWeekRamp));
+        when(marketCalendarPort.isMarketOpen(dueDate)).thenReturn(false);
+        when(marketCalendarPort.isMarketOpen(dueDate.minusDays(1))).thenReturn(false);
+        BigDecimal saturdayClose = new BigDecimal("60.00");
+        when(marketData.requireConfirmedClose(StrategyTicker.TQQQ, saturday.minusDays(1))).thenReturn(saturdayClose);
+
+        service.rollIfDue(ctx, POST_BALANCE, saturdayClose, saturday);
+
+        // 평가일 = 실행일 = 토요일 — 1000 + 10 × 60 = 1600
+        verify(cycleSnapshotCreator).rolloverVrCycle(eq(CYCLE_ID), eq(new BigDecimal("1600.00")), eq(saturday), any());
+        CycleSnapshotCreator.VrCycleStart start = created();
+        assertThat(start.startDate()).isEqualTo(saturday);
+        assertThat(start.closingPrice()).isEqualByComparingTo(saturdayClose);
+        assertThat(start.gradient()).isEqualTo(12); // 램프 주수는 due일 기준
+    }
+
+    @Test
+    @DisplayName("비거래 due일의 직전 거래일 전날(금)에는 롤오버하지 않는다")
+    void dueDateOnNonTradingDay_dayBeforeRolloverDate_doesNotRoll() {
+        StrategyVrDetail twoWeekDetail = new StrategyVrDetail(STRATEGY_VERSION_ID, 2, new BigDecimal("15.00"), 0,
+                10, 52, 26, 10, new BigDecimal("0.50"), 52, 26, new BigDecimal("0.50"));
+        LocalDate dueDate = CYCLE_START.plusWeeks(2); // 06-15(월)
+        LocalDate friday = dueDate.minusDays(3);
+        when(strategyCycleVrPort.findByCycleId(CYCLE_ID)).thenReturn(Optional.of(CYCLE_VR));
+        when(strategyVrDetailPort.findByStrategyVersionId(STRATEGY_VERSION_ID)).thenReturn(Optional.of(twoWeekDetail));
+        when(marketCalendarPort.isMarketOpen(dueDate)).thenReturn(false);
+        when(marketCalendarPort.isMarketOpen(dueDate.minusDays(1))).thenReturn(false);
+
+        service.rollIfDue(ctx, POST_BALANCE, CLOSING_PRICE, friday);
+
+        verify(cycleSnapshotCreator, never()).rolloverVrCycle(any(), any(), any(), any());
+    }
+
+    @Test
+    @DisplayName("캘린더 미적재(탐색 범위에 개장일 없음)면 앞당기지 않고 due일 그대로 판정한다")
+    void calendarMissing_fallsBackToDueDate() {
+        LocalDate dueDate = CYCLE_START.plusWeeks(4);
+        when(strategyCycleVrPort.findByCycleId(CYCLE_ID)).thenReturn(Optional.of(CYCLE_VR));
+        when(strategyVrDetailPort.findByStrategyVersionId(STRATEGY_VERSION_ID)).thenReturn(Optional.of(DETAIL));
+        when(marketCalendarPort.isMarketOpen(any())).thenReturn(false);
+
+        service.rollIfDue(ctx, POST_BALANCE, CLOSING_PRICE, dueDate.minusDays(1));
+
+        verify(cycleSnapshotCreator, never()).rolloverVrCycle(any(), any(), any(), any());
+    }
+
+    @Test
     @DisplayName("V′ 계산값 검증 — gradient=10, recurringAmount=0, evaluation=holdings×closingPrice")
     void newValue_calculatedCorrectly() {
         // V′ = V + pool/G + recurring + (evaluation − V)/(2√G)
