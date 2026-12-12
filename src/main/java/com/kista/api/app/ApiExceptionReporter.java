@@ -6,7 +6,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Component;
 
-// root 프로세스의 예외 보고 — 공용 advice가 넘긴 예외를 AppErrorRaisedEvent로 발행하고 저장은 admin AppErrorRaisedListener가 한다(web은 admin 포트를 모른다)
+// root 프로세스의 예외 보고 — 공용 advice가 넘긴 예외를 AppErrorRaisedEvent로 발행하고 저장은 ops AppErrorRaisedListener가 한다(app은 ops 포트를 모른다)
 @Component
 @RequiredArgsConstructor
 class ApiExceptionReporter implements ExceptionReporter {
