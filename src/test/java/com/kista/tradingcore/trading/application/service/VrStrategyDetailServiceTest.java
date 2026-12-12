@@ -269,4 +269,19 @@ class VrStrategyDetailServiceTest {
         assertThat(summary.nextGradient()).isEqualTo(12); // 경과 1주(12-25)가 아니라 due일 2주 기준
         assertThat(summary.nextPoolLimitRate()).isEqualByComparingTo("0.65");
     }
+
+    @Test
+    @DisplayName("buildSummary() 당겨진 사이클(06-01 월 시작 → 06-13 토 사이클)의 다음 롤오버 예정 G도 일정대로 4주 기준")
+    void buildSummary_nextGradient_afterEarlyRoll_countsScheduledWeeks() {
+        StrategyVrDetail vrDetail = new StrategyVrDetail(UUID.randomUUID(), 2, new BigDecimal("15.00"), 0,
+                11, 4, 52, 20, new BigDecimal("0.70"), 4, 0, new BigDecimal("0.50"));
+        StrategyCycleVrDetail cycleVr = new StrategyCycleVrDetail(
+                UUID.randomUUID(), new BigDecimal("3000"), 11, new BigDecimal("0.70"));
+
+        VrSummary summary = vrStrategyDetailService.buildSummary(
+                vrDetail, cycleVr, new BigDecimal("1000"), null, LocalDate.of(2026, 6, 13), LocalDate.of(2026, 6, 1));
+
+        assertThat(summary.nextRolloverDate()).isEqualTo(LocalDate.of(2026, 6, 27));
+        assertThat(summary.nextGradient()).isEqualTo(12); // 최초 시작부터 26일 = 일정상 4주
+    }
 }

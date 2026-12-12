@@ -159,4 +159,16 @@ class StrategyVrDetailTest {
         assertThat(StrategyVrDetail.rampWeeks(first, first.plusDays(14))).isEqualTo(2);
         assertThat(StrategyVrDetail.rampWeeks(first, first.minusDays(7))).isZero();
     }
+
+    @Test
+    @DisplayName("rampWeeksAtDue: due일까지 일수를 가장 가까운 주로 반올림 — 1~3일 당겨진 사이클도 일정대로 센다")
+    void rampWeeksAtDue_roundsToNearestWeek() {
+        LocalDate first = LocalDate.of(2026, 6, 1); // 월요일 시작
+        assertThat(StrategyVrDetail.rampWeeksAtDue(first, LocalDate.of(2026, 6, 15))).isEqualTo(2); // 첫 due 그대로
+        assertThat(StrategyVrDetail.rampWeeksAtDue(first, LocalDate.of(2026, 6, 27))).isEqualTo(4); // 토요일로 당겨진 뒤 두 번째 due(26일)
+        assertThat(StrategyVrDetail.rampWeeksAtDue(first, first.plusDays(25))).isEqualTo(4); // 3일 당김까지 같은 주
+        assertThat(StrategyVrDetail.rampWeeksAtDue(first, first.plusDays(24))).isEqualTo(3); // 4일 당김부터는 한 주 적게(한계)
+        assertThat(StrategyVrDetail.rampWeeksAtDue(first, first)).isZero();
+        assertThat(StrategyVrDetail.rampWeeksAtDue(first, first.minusDays(7))).isZero();
+    }
 }

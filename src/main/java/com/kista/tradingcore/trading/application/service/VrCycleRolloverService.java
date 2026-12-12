@@ -103,7 +103,7 @@ class VrCycleRolloverService {
         LocalDate firstStart = strategyCyclePort.findFirstByStrategyId(strategy.id())
                 .orElseThrow(() -> new NoSuchElementException("VR 최초 사이클이 없습니다: " + strategy.id()))
                 .startDate();
-        long weeks = StrategyVrDetail.rampWeeks(firstStart, dueDate);
+        long weeks = StrategyVrDetail.rampWeeksAtDue(firstStart, dueDate);
 
         // 적립/인출 반영 pool — recurringAmount(양수=적립·음수=인출)를 실측 예수금에 실제로 더해 다음 사이클의 실 현금으로 승계
         int recurringAmount = detail.recurringAmount();
