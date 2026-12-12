@@ -3,8 +3,6 @@ package com.kista.tradingcore.notify.adapter.out.gateway;
 import com.kista.shared.kernel.OrderDirection;
 import com.kista.tradingcore.trading.application.port.output.TradingUserProfilePort;
 import com.kista.tradingcore.trading.domain.model.TradingUserProfile;
-import com.kista.tradingcore.notify.application.port.output.TradingNotifyPort;
-import com.kista.tradingcore.notify.application.port.output.TradingUserNotificationPort;
 import com.kista.shared.kernel.StrategyTicker;
 import com.kista.tradingcore.trading.application.event.BatchInterruptedEvent;
 import com.kista.tradingcore.trading.application.event.InsufficientBalanceEvent;
@@ -34,12 +32,12 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 import com.kista.shared.kernel.StrategyType;
 
-// trading이 발행하는 관리자/사용자 알림 이벤트 7종이 TradingNotifyPort/TradingUserNotificationPort로 정확히 라우팅되는지 검증
+// trading이 발행하는 관리자/사용자 알림 이벤트 7종이 TradingNotifyAdapter/TradingUserNotificationAdapter로 정확히 라우팅되는지 검증
 @ExtendWith(MockitoExtension.class)
 class TradingAlertNotifierTest {
 
-    @Mock TradingNotifyPort notifyPort;
-    @Mock TradingUserNotificationPort userNotificationPort;
+    @Mock TradingNotifyAdapter notifyAdapter;
+    @Mock TradingUserNotificationAdapter userNotificationAdapter;
     @Mock TradingUserProfilePort userProfilePort;
 
     private final UUID userId = UUID.randomUUID();
@@ -48,15 +46,15 @@ class TradingAlertNotifierTest {
     private final TradingUserProfile profile = new TradingUserProfile(userId, Map.of(), "token", "chat");
 
     private TradingAlertNotifier notifier() {
-        return new TradingAlertNotifier(notifyPort, userNotificationPort, userProfilePort);
+        return new TradingAlertNotifier(notifyAdapter, userNotificationAdapter, userProfilePort);
     }
 
     @Test
     void onTradingError_adminPath_callsNotifyPortWhenUserIsNull() {
         notifier().onTradingError(new TradingErrorEvent(null, "배치 오류"));
 
-        verify(notifyPort).notifyError(argThat(e -> "배치 오류".equals(e.getMessage())));
-        verify(userNotificationPort, never()).notifyError(any(), any());
+        verify(notifyAdapter).notifyError(argThat(e -> "배치 오류".equals(e.getMessage())));
+        verify(userNotificationAdapter, never()).notifyError(any(), any());
     }
 
     @Test
@@ -65,8 +63,8 @@ class TradingAlertNotifierTest {
 
         notifier().onTradingError(new TradingErrorEvent(userId, "사용자 매매 오류"));
 
-        verify(userNotificationPort).notifyError(eq(profile), argThat(e -> "사용자 매매 오류".equals(e.getMessage())));
-        verify(notifyPort, never()).notifyError(any());
+        verify(userNotificationAdapter).notifyError(eq(profile), argThat(e -> "사용자 매매 오류".equals(e.getMessage())));
+        verify(notifyAdapter, never()).notifyError(any());
     }
 
     @Test
@@ -76,8 +74,8 @@ class TradingAlertNotifierTest {
         notifier().onInsufficientBalance(new InsufficientBalanceEvent(null, accountId, accountNickname,
                 0, deposit, StrategyTicker.SOXL, null, 0, false, null));
 
-        verify(notifyPort).notifyInsufficientBalance(0, deposit, StrategyTicker.SOXL);
-        verify(userNotificationPort, never()).notifyInsufficientBalance(any(), any(), any(), any(), anyInt(), anyBoolean(), any());
+        verify(notifyAdapter).notifyInsufficientBalance(0, deposit, StrategyTicker.SOXL);
+        verify(userNotificationAdapter, never()).notifyInsufficientBalance(any(), any(), any(), any(), anyInt(), anyBoolean(), any());
     }
 
     @Test
@@ -87,8 +85,8 @@ class TradingAlertNotifierTest {
         notifier().onInsufficientBalance(
                 new InsufficientBalanceEvent(userId, accountId, accountNickname, 0, null, StrategyTicker.SOXL, StrategyType.INFINITE, 0, false, OrderDirection.BUY));
 
-        verify(userNotificationPort).notifyInsufficientBalance(profile, accountNickname, StrategyType.INFINITE, StrategyTicker.SOXL, 0, false, OrderDirection.BUY);
-        verify(notifyPort, never()).notifyInsufficientBalance(anyInt(), any(), any());
+        verify(userNotificationAdapter).notifyInsufficientBalance(profile, accountNickname, StrategyType.INFINITE, StrategyTicker.SOXL, 0, false, OrderDirection.BUY);
+        verify(notifyAdapter, never()).notifyInsufficientBalance(anyInt(), any(), any());
     }
 
     @Test
@@ -98,7 +96,7 @@ class TradingAlertNotifierTest {
         notifier().onInsufficientBalance(
                 new InsufficientBalanceEvent(userId, accountId, accountNickname, 0, null, StrategyTicker.SOXL, StrategyType.INFINITE, 2, true, OrderDirection.BUY));
 
-        verify(userNotificationPort).notifyInsufficientBalance(profile, accountNickname, StrategyType.INFINITE, StrategyTicker.SOXL, 2, true, OrderDirection.BUY);
+        verify(userNotificationAdapter).notifyInsufficientBalance(profile, accountNickname, StrategyType.INFINITE, StrategyTicker.SOXL, 2, true, OrderDirection.BUY);
     }
 
     @Test
@@ -108,7 +106,7 @@ class TradingAlertNotifierTest {
         notifier().onInsufficientBalance(
                 new InsufficientBalanceEvent(userId, accountId, accountNickname, 0, null, StrategyTicker.SOXL, StrategyType.INFINITE, 1, false, OrderDirection.SELL));
 
-        verify(userNotificationPort).notifyInsufficientBalance(profile, accountNickname, StrategyType.INFINITE, StrategyTicker.SOXL, 1, false, OrderDirection.SELL);
+        verify(userNotificationAdapter).notifyInsufficientBalance(profile, accountNickname, StrategyType.INFINITE, StrategyTicker.SOXL, 1, false, OrderDirection.SELL);
     }
 
     @Test
@@ -118,7 +116,7 @@ class TradingAlertNotifierTest {
         notifier().onInsufficientBalance(
                 new InsufficientBalanceEvent(userId, accountId, accountNickname, 0, null, StrategyTicker.SOXL, StrategyType.INFINITE, 1, false, null));
 
-        verify(userNotificationPort).notifyInsufficientBalance(profile, accountNickname, StrategyType.INFINITE, StrategyTicker.SOXL, 1, false, OrderDirection.BUY);
+        verify(userNotificationAdapter).notifyInsufficientBalance(profile, accountNickname, StrategyType.INFINITE, StrategyTicker.SOXL, 1, false, OrderDirection.BUY);
     }
 
     @Test
@@ -130,8 +128,8 @@ class TradingAlertNotifierTest {
         notifier().onStrategyAutoPaused(new StrategyAutoPausedEvent(
                 userId, accountId, "메인", StrategyType.INFINITE, StrategyTicker.SOXL, seed, price));
 
-        verify(userNotificationPort).notifyStrategyAutoPaused(profile, "메인", StrategyType.INFINITE, StrategyTicker.SOXL, seed, price);
-        verifyNoInteractions(notifyPort);
+        verify(userNotificationAdapter).notifyStrategyAutoPaused(profile, "메인", StrategyType.INFINITE, StrategyTicker.SOXL, seed, price);
+        verifyNoInteractions(notifyAdapter);
     }
 
     @Test
@@ -141,15 +139,15 @@ class TradingAlertNotifierTest {
         notifier().onCycleRotationFailed(new com.kista.tradingcore.trading.application.event.CycleRotationFailedEvent(
                 userId, accountId, "메인", StrategyType.INFINITE, StrategyTicker.SOXL));
 
-        verify(userNotificationPort).notifyCycleRotationFailed(profile, "메인", StrategyType.INFINITE, StrategyTicker.SOXL);
-        verifyNoInteractions(notifyPort);
+        verify(userNotificationAdapter).notifyCycleRotationFailed(profile, "메인", StrategyType.INFINITE, StrategyTicker.SOXL);
+        verifyNoInteractions(notifyAdapter);
     }
 
     @Test
     void onMarketClosed_callsNotifyPort() {
         notifier().onMarketClosed(new MarketClosedEvent());
 
-        verify(notifyPort).notifyMarketClosed();
+        verify(notifyAdapter).notifyMarketClosed();
     }
 
     @Test
@@ -158,7 +156,7 @@ class TradingAlertNotifierTest {
 
         notifier().onMarketOpen(new MarketOpenEvent(userId));
 
-        verify(userNotificationPort).notifyMarketOpen(profile);
+        verify(userNotificationAdapter).notifyMarketOpen(profile);
     }
 
     @Test
@@ -167,7 +165,7 @@ class TradingAlertNotifierTest {
 
         notifier().onMarketClose(new MarketCloseEvent(userId));
 
-        verify(userNotificationPort).notifyMarketClose(profile);
+        verify(userNotificationAdapter).notifyMarketClose(profile);
     }
 
     @Test
@@ -176,7 +174,7 @@ class TradingAlertNotifierTest {
 
         notifier().onBatchInterrupted(new BatchInterruptedEvent(userId, accountId, accountNickname));
 
-        verify(userNotificationPort).notifyBatchInterrupted(profile, accountNickname);
+        verify(userNotificationAdapter).notifyBatchInterrupted(profile, accountNickname);
     }
 
     @Test
@@ -189,6 +187,6 @@ class TradingAlertNotifierTest {
 
         notifier().onDcaRoundSkipped(event);
 
-        verify(userNotificationPort).notifyDcaRoundSkipped(profile, event);
+        verify(userNotificationAdapter).notifyDcaRoundSkipped(profile, event);
     }
 }

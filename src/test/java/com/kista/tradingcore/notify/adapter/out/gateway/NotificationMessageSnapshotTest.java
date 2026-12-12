@@ -10,7 +10,6 @@ import com.kista.shared.kernel.StrategyType;
 import com.kista.shared.kernel.UserPushNotificationRequestedEvent;
 import com.kista.shared.platform.telegram.TelegramHttpClient;
 import com.kista.tradingcore.account.application.event.ApiKeyExpiringEvent;
-import com.kista.tradingcore.notify.application.port.output.TradingNotifyPort;
 import com.kista.tradingcore.trading.application.event.DcaRoundSkippedEvent;
 import com.kista.tradingcore.trading.application.event.TradingErrorEvent;
 import com.kista.tradingcore.trading.application.port.output.TradingUserProfilePort;
@@ -168,7 +167,7 @@ class NotificationMessageSnapshotTest {
     void tradingErrorEventToUserNotifyError() {
         TradingUserProfilePort profilePort = mock(TradingUserProfilePort.class);
         when(profilePort.findByUserId(USER_ID)).thenReturn(Optional.of(PROFILE));
-        TradingAlertNotifier notifier = new TradingAlertNotifier(mock(TradingNotifyPort.class), adapter, profilePort);
+        TradingAlertNotifier notifier = new TradingAlertNotifier(mock(TradingNotifyAdapter.class), adapter, profilePort);
 
         notifier.onTradingError(new TradingErrorEvent(USER_ID, "주문 실패 <코드 & 1>"));
 

@@ -5,7 +5,7 @@
 ## 사용자 결정 (2026-12-03)
 
 1. Gradle 서브프로젝트 단일화(원래 단계 G의 첫 항목)를 **R0으로 당겨 R 앞에 둔다**. G에는 UI 진입점 정리·문서 전면 갱신만 남는다.
-2. 알림은 **단일 `notification` 모듈**로 합친다(R0 뒤라 가능).
+2. 알림은 **단일 `notification` 모듈**로 합친다(R0 뒤라 가능). → 2026-12-10 재측정으로 R4에서는 불가(05 18절). ⑦ 뒤에 13 U5와 함께 병합한다(사용자 결정 2026-12-10, Q-38).
 3. V25(`31b328ac9`, `trading.user_notify_profile` drop)는 **R보다 먼저 단독 배포**한다. R 커밋은 V25 배포 확인 뒤 main에 올린다(그 전엔 브랜치/worktree).
 4. 13 U5(N16, 알림 발송 통로)·U7(N22, 런타임 설정 한 벌)은 R에 흡수하지 않고 **R 뒤에 따로** 한다. R은 동작 보존 리팩토링만.
 
@@ -40,8 +40,8 @@ decisions.md: 재제안 금지 — "notify는 순수 outbound", "Pub/Sub `@PostC
 | R1 | kernel 해체(이벤트 제외) | `findings/10` I-1 원 소유: `UserRole`·`UserStatus` → user, 상태 enum·정책 record → trading, `BrokerSettings` → broker, `ReturnMetrics` → stats, `TimeZones`·`KstDays`·`KstDateRange`·`DateRangePreset` → platform.time, `AccountNumberMasker` → platform.text(18타입 이동, kernel 잔류 23타입). 실측으로 kernel 유지: Strategy 핵심·Dca*·Order*·`Currency`·`Quantities`·`Broker`(matching·contract 가드, Broker 필드 참조), `Notification*`(R4 재판정), `MarketSession`(R2 이월). 이유 → `modules/shared/kernel.md` | 없음(`@Enumerated`는 상수 이름만) |
 | R2 | calendar | `marketcalendar` → `calendar`, `DstInfo`·`SessionTradeDates`·`UsTradeDates`·`KstTradeDates` 흡수. 시간 가드 허용 목록 FQCN, Toss "+1" 재판정 | 없음(리스너 없음) |
 | R3 | admin·web 해체(리스너 제외) — **05 17절로 범위 축소: 관리자 컨트롤러·서비스는 ops로, 소유 모듈 이동은 ⑦ 이후 이월** | 관리자 컨트롤러는 소유 모듈 `Admin*Controller`(tc 쪽은 `@EngineEndpoint`·`CaddyRoutingTest`), 남는 것(런타임 설정·감사·오류 로그·텔레그램 webhook) → `ops`. `api.web` advice·보안 → platform, 조립(`MetaController` 등) → app. 빈 `trading-web` 삭제, `ExceptionResponseTableTest` 2벌 통합. **admin 패키지는 리스너 3개(`AppErrorRaisedListener`·`UserSeedPromotedAuditListener`·`AppErrorLogPersistenceAdapter`)만 남은 채 R5까지 유지** | 없음 |
-| R4 | notification 단일화(리스너 제외) | `api.notify` 발송부 + `tradingcore.notify`의 포트·어댑터·`RedisTradeEventPublisher`·`TradingUserProfiles`를 `notification` 하나로. 포트 역전(`TradingNotifyPort`·`TradingUserNotificationPort`·`TradingRealtimeNotificationPort`) 제거. Pub/Sub wire 타입은 contract 유지. **notifier 리스너는 R5까지 제자리** | 없음 |
-| R5 | ⚠ 이벤트·리스너 이동 | 남의 이벤트를 듣는 notifier → 발행 모듈, admin 리스너 → ops, `UserFcmCleanupListener` → user. 커밋에는 이동만 | **대상**: `docker-infra.md` "배포 직전 EPR 정리 런북". 직전 `public`·`trading` 미완료 0, 남으면 리스너만 이동은 `listener_id` UPDATE, 하루 넘게 남으면 행 목록과 함께 사용자 결정 |
+| R4 | `tradingcore.notify` 단일 구현 포트 삭제 — **05 18절로 범위 축소: 모듈 병합은 ⑦ 뒤로 이월(Q-38)** | `TradingNotifyPort`·`TradingUserNotificationPort`·`TradingRealtimeNotificationPort`를 지우고 리스너가 같은 패키지의 어댑터를 직접 주입받는다. `PENDING_REMOVAL_CEILING` 59 → 53, 대기 항목 실측 56 → 53. `NotificationChannel`·`NotificationType`은 재판정 결과 kernel 유지. 리스너 FQCN·메서드·이벤트 타입 불변 | 없음 |
+| R5 | ⚠ 이벤트·리스너 이동 | 남의 이벤트를 듣는 notifier → 발행 모듈, admin 리스너 → ops, `UserFcmCleanupListener` → user. 커밋에는 이동만. **착수 전 05 18절 확인 — user·매매 notifier는 발행 모듈로 옮기면 순환이라 R5에서 빼고 ⑦ 뒤 13 U5·모듈 병합과 함께 옮긴다(Q-38). R5는 market·benchmark·finance·admin 리스너만** | **대상**: `docker-infra.md` "배포 직전 EPR 정리 런북". 직전 `public`·`trading` 미완료 0, 남으면 리스너만 이동은 `listener_id` UPDATE, 하루 넘게 남으면 행 목록과 함께 사용자 결정 |
 | R6 | 공개 범위 축소 + `allowedDependencies` | NamedInterface는 `api`·`events`만. 한 모듈씩, 깨진 참조는 호출 쪽이 `api` 서비스를 쓰게. CEILING 하향 | 없음 |
 | R7 | ⚠ `com.kista.<module>` 루트 rename | 마지막, 한 커밋·한 배포. 15·N8·N9 등 큰 작업이 열려 있으면 미룬다 | **전량 대상**(이벤트 FQCN 전부 변경) |
 
