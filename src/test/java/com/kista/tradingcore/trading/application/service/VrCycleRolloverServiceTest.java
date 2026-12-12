@@ -320,6 +320,30 @@ class VrCycleRolloverServiceTest {
     }
 
     @Test
+    @DisplayName("V=0, holdings>0(현금 시작 bootstrap 뒤 첫 롤오버): 평가금을 기준 V로 써서 V′ = 평가금 + pool/G + 적립금")
+    void rollIfDue_valueZeroWithHoldings_usesEvaluationAsBase() {
+        StrategyCycleVrDetail zeroCycleVr = new StrategyCycleVrDetail(
+                CYCLE_ID, BigDecimal.ZERO, 10, new BigDecimal("0.75"));
+        StrategyVrDetail depositDetail = new StrategyVrDetail(
+                STRATEGY_VERSION_ID, 2, new BigDecimal("15.00"), 0,
+                10, 52, 26, 10, new BigDecimal("0.75"), 52, 26, new BigDecimal("0.75"));
+        AccountBalance postBalance = new AccountBalance(89, new BigDecimal("80.00"), new BigDecimal("2880.00"));
+        LocalDate today = CYCLE_START.plusWeeks(2);
+
+        when(strategyCycleVrPort.findByCycleId(CYCLE_ID)).thenReturn(Optional.of(zeroCycleVr));
+        when(strategyVrDetailPort.findByStrategyVersionId(STRATEGY_VERSION_ID)).thenReturn(Optional.of(depositDetail));
+
+        service.rollIfDue(ctx, postBalance, CLOSING_PRICE, today);
+
+        // 평가금 = 89 × 확정 종가, V′ = 평가금 + 2880/10 (괴리항 0)
+        BigDecimal evaluation = BigDecimal.valueOf(89).multiply(CLOSING_PRICE);
+        BigDecimal expected = evaluation.add(new BigDecimal("288")).setScale(2, java.math.RoundingMode.HALF_UP);
+        ArgumentCaptor<CycleSnapshotCreator.VrCycleStart> captor = ArgumentCaptor.forClass(CycleSnapshotCreator.VrCycleStart.class);
+        verify(cycleSnapshotCreator).rolloverVrCycle(eq(CYCLE_ID), any(), eq(today), captor.capture());
+        assertThat(captor.getValue().newValue()).isEqualByComparingTo(expected);
+    }
+
+    @Test
     @DisplayName("V=0, holdings=0인 채로 due 도래해도 nextValue 공식대로 V가 자연 성장한다 (강제 0 가드 제거)")
     void rollIfDue_valueZeroHoldingsZero_newValueGrowsNaturally() {
         StrategyCycleVrDetail zeroCycleVr = new StrategyCycleVrDetail(
