@@ -12,6 +12,7 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import java.util.function.Function;
 import java.util.stream.Collectors;
@@ -68,7 +69,7 @@ final class CapitalLedgerTimeline {
     }
 
     // 개장 시가 기준 장부 실현손익 — 개장 프리미엄 D(= 개장 평가 − 개장 장부가, 승계 보유분의 시가−평단 차)를 매도 비율만큼 줄이며 스냅샷을 재생한다.
-    // 실현 = 마지막 장부가 + 남은 D − 개장 평가 − 전체 원금 증감
+    // 실현 = 마지막 장부가 + 남은 D + 주식 인출로 빠진 D − 개장 평가 − 전체 원금 증감 (주식 인출은 평단 원가로 원금을 줄이므로 손익이 생기지 않는다)
     static BigDecimal openBasisRealized(BigDecimal openAmount, List<CyclePosition> rawRows, List<CycleCapitalEvent> cycleEvents) {
         CyclePosition firstRaw = rawRows.getFirst();
         BigDecimal firstRowPrincipal = cycleEvents.stream()
@@ -77,20 +78,36 @@ final class CapitalLedgerTimeline {
                 .reduce(BigDecimal.ZERO, BigDecimal::add);
         BigDecimal premium = openAmount.subtract(bookValue(firstRaw).subtract(firstRowPrincipal));
         List<CyclePosition> timeline = restore(rawRows, cycleEvents);
+        // 주식 인출 직후 가상 스냅샷 — 보유 감소가 매도가 아니라 평단 원가 인출이므로 해당 비율의 프리미엄은 실현이 아니라 함께 빠져나간 몫
+        Set<String> shareWithdrawalSteps = cycleEvents.stream()
+                .filter(e -> e.holdingsDelta().signum() < 0)
+                .map(e -> stepKey(e.cyclePositionId(), e.occurredAt()))
+                .collect(Collectors.toSet());
+        BigDecimal withdrawnPremium = BigDecimal.ZERO;
         BigDecimal prevHoldings = timeline.getFirst().holdings();
         // ponytail: 스냅샷 순증감만 본다 — 같은 날 매수·매도가 함께 체결되면 순증감으로 근사. 개선 = orders의 일별 SELL 체결 재생
         for (CyclePosition p : timeline.subList(1, timeline.size())) {
             BigDecimal holdings = p.holdings();
-            if (holdings.signum() == 0 || prevHoldings.signum() == 0) {
+            boolean shareWithdrawal = shareWithdrawalSteps.contains(stepKey(p.id(), p.createdAt()))
+                    && prevHoldings.signum() > 0 && holdings.compareTo(prevHoldings) < 0;
+            if (shareWithdrawal) {
+                BigDecimal kept = premium.multiply(holdings).divide(prevHoldings, 10, RoundingMode.HALF_UP);
+                withdrawnPremium = withdrawnPremium.add(premium.subtract(kept)); // 인출분 프리미엄은 개장 평가에서 함께 빠진 것으로 본다
+                premium = kept;
+            } else if (holdings.signum() == 0 || prevHoldings.signum() == 0) {
                 premium = BigDecimal.ZERO; // 전량 매도·무보유에서 재진입 — 승계 프리미엄 소멸
             } else if (holdings.compareTo(prevHoldings) < 0) {
                 premium = premium.multiply(holdings).divide(prevHoldings, 10, RoundingMode.HALF_UP); // 평균원가법 — 매도분만큼 프리미엄 실현
             }
             prevHoldings = holdings;
         }
-        return bookValue(rawRows.getLast()).add(premium)
+        return bookValue(rawRows.getLast()).add(premium).add(withdrawnPremium)
                 .subtract(openAmount)
                 .subtract(principalDeltaTotal(cycleEvents));
+    }
+
+    private static String stepKey(UUID positionId, Instant at) {
+        return positionId + "|" + at;
     }
 
     private static BigDecimal sum(List<CycleCapitalEvent> events, int from, Function<CycleCapitalEvent, BigDecimal> f) {
