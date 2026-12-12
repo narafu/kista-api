@@ -96,9 +96,7 @@ public class FinanceBudgetService {
 
         void execute(FinanceBudgetPort budgetPort) {
             if (trimmedEndDate != null) {
-                FinanceBudget trimmed = new FinanceBudget(existing.id(), existing.groupId(), existing.categoryId(),
-                        existing.userId(), existing.applyStartDate(), trimmedEndDate, existing.amount(), existing.createdAt());
-                budgetPort.save(trimmed);
+                budgetPort.save(existing.withApplyEndDate(trimmedEndDate));
             } else {
                 budgetPort.delete(existing.id());
             }
@@ -109,9 +107,7 @@ public class FinanceBudgetService {
         FinanceBudget existing = budgetPort.findByIdOrThrow(budgetId);
         UUID currentGroupId = FinanceAccessSupport.verifyAccessible(existing, userId, financeGroupPort);
         verifyBudgetCommand(userId, currentGroupId, command);
-        FinanceBudget updated = new FinanceBudget(existing.id(), existing.groupId(), command.categoryId(),
-                existing.userId(), command.applyStartDate(), command.applyEndDate(), command.amount(), existing.createdAt());
-        return budgetPort.save(updated);
+        return budgetPort.save(existing.with(command));
     }
 
     // 카테고리가 실제로 접근 가능하고(시스템이거나 본인/내 그룹 소유) 부호 없는 자산 스냅샷 전용 타입은 아닌지,

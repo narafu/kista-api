@@ -143,9 +143,7 @@ public class FinanceTransactionService {
         // 마감월에서 빼내기(existing) + 마감월로 넣기(command) 둘 다 차단
         monthlyClosingGuard.verifyMonthOpen(currentGroupId, userId, existing.transactionDate());
         monthlyClosingGuard.verifyMonthOpen(currentGroupId, userId, command.transactionDate());
-        FinanceTransaction updated = new FinanceTransaction(existing.id(), existing.groupId(), command.categoryId(),
-                existing.userId(), command.transactionDate(), command.amount(), command.memo(), existing.createdAt());
-        return transactionPort.save(updated);
+        return transactionPort.save(existing.with(command));
     }
 
     // categoryId가 실제로 접근 가능한지(시스템이거나 본인/내 그룹 소유)와, 자산 스냅샷 전용 타입이 아닌지 확인한다.

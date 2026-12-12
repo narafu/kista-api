@@ -88,10 +88,7 @@ public class AssetSnapshotService {
         // 마감월에서 빼내기(existing) + 마감월로 넣기(command) 둘 다 차단
         monthlyClosingGuard.verifyMonthOpen(currentGroupId, userId, existing.entryDate());
         monthlyClosingGuard.verifyMonthOpen(currentGroupId, userId, command.entryDate());
-        AssetSnapshot updated = new AssetSnapshot(existing.id(), existing.groupId(), command.categoryId(),
-                command.accountId(), existing.userId(), command.entryDate(), command.assetClass(),
-                command.market(), command.strategy(), command.memo(), command.amount(), existing.createdAt());
-        return assetSnapshotPort.save(updated);
+        return assetSnapshotPort.save(existing.with(command));
     }
 
     // categoryId가 실제로 접근 가능하고(시스템이거나 본인/내 그룹 소유) type=ASSET인지 확인한다.

@@ -55,10 +55,7 @@ public class FinanceAccountService {
         if (command.accountNo() != null && accountPort.existsByAccountNo(command.accountNo(), accountId)) {
             throw new FinanceAccount.DuplicateAccountNoException(command.accountNo());
         }
-        FinanceAccount updated = new FinanceAccount(existing.id(), existing.groupId(), existing.userId(),
-                command.accountType(), command.name(), command.accountNo(), command.memo(),
-                command.institution(), command.owner(), existing.createdAt());
-        return accountPort.save(updated);
+        return accountPort.save(existing.with(command));
     }
 
     public void delete(UUID accountId, UUID userId) {

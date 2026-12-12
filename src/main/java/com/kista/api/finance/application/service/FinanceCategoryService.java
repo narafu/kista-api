@@ -62,10 +62,8 @@ public class FinanceCategoryService {
             throw new SecurityException("시스템 카테고리는 수정할 수 없습니다");
         }
         FinanceAccessSupport.verifyAccessible(existing, userId, financeGroupPort);
-        // type·parentId는 생성 후 불변 — 커맨드에 값이 실려와도 무시하고 기존 값을 유지한다.
-        FinanceCategory updated = new FinanceCategory(existing.id(), existing.groupId(), existing.parentId(),
-                existing.userId(), existing.type(), command.name(), command.sortOrder(), existing.createdAt());
-        return categoryPort.save(updated);
+        // type·parentId는 생성 후 불변 — 커맨드에 값이 실려와도 무시하고 기존 값을 유지한다(FinanceCategory.with).
+        return categoryPort.save(existing.with(command));
     }
 
     // 개인 소유 카테고리를 소유자가 자신의 현재 그룹으로 전환한다. 하위 카테고리(임의 depth)도 함께 전환된다.
@@ -150,10 +148,9 @@ public class FinanceCategoryService {
     public FinanceCategory updateSystem(UUID categoryId, FinanceCategoryCommand command) {
         // requireSystem()이 아닌 삭제된 카테고리를 제외하는 조회 사용 — update()와 동일한 부활 방지 이유
         FinanceCategory existing = requireSystem(categoryPort.findActiveByIdOrThrow(categoryId));
-        // type·parentId는 생성 후 불변 — update()와 동일한 정책.
-        FinanceCategory updated = new FinanceCategory(existing.id(), null, existing.parentId(),
-                null, existing.type(), command.name(), command.sortOrder(), existing.createdAt());
-        return categoryPort.save(updated);
+        // type·parentId는 생성 후 불변 — update()와 동일한 정책. 시스템 카테고리는 groupId·userId가 둘 다 null이다
+        // (requireSystem + V1 finance_categories_ownership_check)라 기존 값을 그대로 둬도 같다.
+        return categoryPort.save(existing.with(command));
     }
 
     public void deleteSystem(UUID categoryId) {
