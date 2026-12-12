@@ -152,7 +152,8 @@ class StrategyServiceTest {
         DcaSummaryAssembler dcaSummaryAssembler = new DcaSummaryAssembler(marketCalendarPort);
         StrategyDetailAssembler detailAssembler = new StrategyDetailAssembler(
                 strategyVersionPort, strategyInfiniteDetailPort, vrStrategyDetailService, strategyCyclePort,
-                cyclePositionPort, cyclePositionInfiniteDetailPort, dcaDetailPort, dcaExecutionPort, dcaSummaryAssembler, FIXED);
+                cyclePositionPort, cyclePositionInfiniteDetailPort, dcaDetailPort, dcaExecutionPort, dcaSummaryAssembler,
+                mock(CycleCapitalEventPort.class), FIXED);
         InfiniteMinSeedGuard minSeedGuard = new InfiniteMinSeedGuard(marketData,
                 new CycleOrderStrategies(List.of(
                         new InfiniteCycleOrderStrategy(null, null))),

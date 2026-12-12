@@ -44,7 +44,7 @@ class VrStrategyDetailService {
     }
 
     Optional<VrSummary> findSummary(UUID strategyId, Optional<StrategyCycle> latestCycle,
-                                                    Optional<CyclePosition> openingPosition,
+                                                    Optional<BigDecimal> openingPool,
                                                     Optional<CyclePosition> latestPosition,
                                                     @Nullable LocalDate rolloverBaseDate,
                                                     @Nullable LocalDate firstCycleStart) {
@@ -52,13 +52,12 @@ class VrStrategyDetailService {
                 .flatMap(vrDetail -> latestCycle
                         .flatMap(cycle -> strategyCycleVrPort.findByCycleId(cycle.id())
                                 .map(cycleVr -> {
-                                    BigDecimal openingPool = openingPosition.map(CyclePosition::deposit).orElse(null);
                                     BigDecimal currentPool = latestPosition.map(CyclePosition::deposit).orElse(null);
                                     // due일은 사이클이 열린 버전의 주기로 정해진다(운영 중 재설정은 다음 롤오버부터 반영)
                                     StrategyVrDetail cycleDetail = cycle.strategyVersionId() == null || cycle.strategyVersionId().equals(vrDetail.strategyVersionId())
                                             ? vrDetail
                                             : strategyVrDetailPort.findByStrategyVersionId(cycle.strategyVersionId()).orElse(vrDetail);
-                                    return buildSummary(vrDetail, cycleDetail, cycleVr, openingPool, currentPool, rolloverBaseDate, firstCycleStart);
+                                    return buildSummary(vrDetail, cycleDetail, cycleVr, openingPool.orElse(null), currentPool, rolloverBaseDate, firstCycleStart);
                                 })));
     }
 

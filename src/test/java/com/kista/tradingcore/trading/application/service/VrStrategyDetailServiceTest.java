@@ -123,7 +123,7 @@ class VrStrategyDetailServiceTest {
         when(strategyCycleVrPort.findByCycleId(cycleId)).thenReturn(Optional.of(cycleVr));
 
         Optional<VrSummary> result = vrStrategyDetailService.findSummary(
-                strategyId, Optional.of(latestCycle), Optional.of(openingPosition), Optional.of(latestPosition), LocalDate.of(2026, 11, 26), null);
+                strategyId, Optional.of(latestCycle), Optional.of(openingPosition.deposit()), Optional.of(latestPosition), LocalDate.of(2026, 11, 26), null);
 
         assertThat(result).isPresent();
         assertThat(result.get().intervalWeeks()).isEqualTo(4);
@@ -161,7 +161,7 @@ class VrStrategyDetailServiceTest {
         when(strategyCycleVrPort.findByCycleId(cycleId)).thenReturn(Optional.of(cycleVr));
 
         Optional<VrSummary> result = vrStrategyDetailService.findSummary(
-                strategyId, Optional.of(latestCycle), Optional.of(openingPosition), Optional.empty(), null, null);
+                strategyId, Optional.of(latestCycle), Optional.of(openingPosition.deposit()), Optional.empty(), null, null);
 
         assertThat(result).isPresent();
         assertThat(result.get().currentPool()).isNull();
