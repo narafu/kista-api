@@ -2,7 +2,6 @@ package com.kista.api.ops.adapter.in.web;
 
 import com.kista.shared.support.FixedClockTestConfig;
 import com.kista.shared.platform.time.DateRangePreset;
-import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.ArgumentMatchers.anyInt;
 import com.kista.shared.platform.page.CursorPage;
 import com.kista.shared.platform.page.PageQuery;
@@ -15,6 +14,7 @@ import com.kista.shared.platform.security.JwtAuthFilter;
 import com.kista.shared.platform.security.SecurityConfig;
 import com.kista.api.ops.domain.model.TradeCorrectionResponse;
 import com.kista.api.ops.domain.model.OrderResponse;
+import com.kista.api.ops.domain.model.AdminTradeFilter;
 import com.kista.shared.kernel.OrderType;
 import com.kista.shared.kernel.OrderTiming;
 import com.kista.shared.kernel.OrderDirection;
@@ -88,7 +88,7 @@ class AdminTradeControllerTest {
 
     @Test
     void listTrades_adminRole_returns200() throws Exception {
-        when(adminQueryService.listTrades(any(), any(), any(), any(), any(), any(PageQuery.class)))
+        when(adminQueryService.listTrades(any(), any(PageQuery.class)))
                 .thenReturn(new CursorPage<>(List.of(), null, false));
         when(adminQueryService.listAccounts()).thenReturn(List.of());
         when(adminUser.listAll()).thenReturn(List.of());
@@ -106,8 +106,8 @@ class AdminTradeControllerTest {
         UUID userId = UUID.randomUUID();
         UUID accountId = UUID.randomUUID();
         UUID strategyId = UUID.randomUUID();
-        when(adminQueryService.listTrades(eq(userId), eq(accountId), eq(strategyId), eq(LocalDate.of(2026, 7, 1)),
-                eq(LocalDate.of(2026, 7, 31)), eq(PageQuery.of("abc", 20))))
+        when(adminQueryService.listTrades(eq(new AdminTradeFilter(LocalDate.of(2026, 7, 1), LocalDate.of(2026, 7, 31),
+                userId, accountId, strategyId, OrderDirection.SELL, OrderStatus.FILLED)), eq(PageQuery.of("abc", 20))))
                 .thenReturn(new CursorPage<>(List.of(), "next-cursor", true));
         when(adminQueryService.listAccounts()).thenReturn(List.of());
         when(adminUser.listAll()).thenReturn(List.of());
@@ -115,6 +115,7 @@ class AdminTradeControllerTest {
         mockMvc.perform(get("/api/admin/trades")
                         .param("userId", userId.toString()).param("accountId", accountId.toString())
                         .param("strategyId", strategyId.toString())
+                        .param("direction", "SELL").param("status", "FILLED")
                         .param("from", "2026-07-01").param("to", "2026-07-31")
                         .param("cursor", "abc").param("size", "20")
                         .with(authentication(adminToken(ADMIN_UUID))))
@@ -130,7 +131,7 @@ class AdminTradeControllerTest {
         // 계좌 목록이 비어 accountMap에 없음 → 통화를 알 수 없어 null
         when(adminQueryService.listAccounts()).thenReturn(List.of());
         when(adminUser.listAll()).thenReturn(List.of());
-        when(adminQueryService.listTrades(any(), any(), any(), any(), any(), any(PageQuery.class))).thenReturn(new CursorPage<>(List.of(
+        when(adminQueryService.listTrades(any(), any(PageQuery.class))).thenReturn(new CursorPage<>(List.of(
                 new OrderResponse(UUID.fromString("00000000-0000-0000-0000-000000000050"), accountId, cycleId,
                         LocalDate.of(2026, 7, 1), StrategyTicker.SOXL, OrderType.LIMIT, OrderTiming.AT_OPEN, OrderDirection.SELL,
                         "SELL_01", BigDecimal.valueOf(2), new BigDecimal("267.37"), OrderStatus.PLACED, "BROKER-1", null, null)), null, false));
@@ -187,13 +188,13 @@ class AdminTradeControllerTest {
 
     @Test
     void listTrades_range는_고정_Clock_기준_from과_to_null을_서비스로_넘긴다() throws Exception {
-        when(adminQueryService.listTrades(any(), any(), any(), any(), any(), any(PageQuery.class)))
+        when(adminQueryService.listTrades(any(), any(PageQuery.class)))
                 .thenReturn(new CursorPage<>(List.of(), null, false));
 
         mockMvc.perform(get("/api/admin/trades").param("range", "LAST_7_DAYS")
                         .with(authentication(adminToken(ADMIN_UUID))))
                 .andExpect(status().isOk());
-        verify(adminQueryService).listTrades(isNull(), isNull(), isNull(), eq(DateRangePreset.LAST_7_DAYS.startDate(LocalDate.now(FixedClockTestConfig.FIXED))), isNull(), any(PageQuery.class));
+        verify(adminQueryService).listTrades(eq(new AdminTradeFilter(DateRangePreset.LAST_7_DAYS.startDate(LocalDate.now(FixedClockTestConfig.FIXED)), null, null, null, null, null, null)), any(PageQuery.class));
     }
 
     @Test
@@ -205,12 +206,12 @@ class AdminTradeControllerTest {
 
     @Test
     void listTrades_from_to는_그대로_서비스로_넘긴다() throws Exception {
-        when(adminQueryService.listTrades(any(), any(), any(), any(), any(), any(PageQuery.class)))
+        when(adminQueryService.listTrades(any(), any(PageQuery.class)))
                 .thenReturn(new CursorPage<>(List.of(), null, false));
 
         mockMvc.perform(get("/api/admin/trades").param("from", "2026-01-01").param("to", "2026-01-31")
                         .with(authentication(adminToken(ADMIN_UUID))))
                 .andExpect(status().isOk());
-        verify(adminQueryService).listTrades(isNull(), isNull(), isNull(), eq(LocalDate.of(2026, 1, 1)), eq(LocalDate.of(2026, 1, 31)), any(PageQuery.class));
+        verify(adminQueryService).listTrades(eq(new AdminTradeFilter(LocalDate.of(2026, 1, 1), LocalDate.of(2026, 1, 31), null, null, null, null, null)), any(PageQuery.class));
     }
 }

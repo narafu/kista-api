@@ -177,6 +177,15 @@ class OrderPersistenceAdapter implements OrderPort {
             sql.append(" AND o.strategy_cycle_id IN (SELECT sc.id FROM trading.strategy_cycle sc WHERE sc.strategy_id = :strategyId)");
             params.put("strategyId", q.strategyId());
         }
+        // 방향·상태는 VARCHAR enum 컬럼이라 상수명으로 바인딩한다
+        if (q.direction() != null) {
+            sql.append(" AND o.direction = :direction");
+            params.put("direction", q.direction().name());
+        }
+        if (q.status() != null) {
+            sql.append(" AND o.status = :status");
+            params.put("status", q.status().name());
+        }
         // keyset: 정렬(trade_date DESC, id DESC)상 커서 행 다음만
         if (q.cursorTradeDate() != null) {
             sql.append(" AND (o.trade_date, o.id) < (:cursorDate, :cursorId)");

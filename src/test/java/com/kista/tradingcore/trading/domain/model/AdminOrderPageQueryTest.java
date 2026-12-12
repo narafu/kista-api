@@ -12,13 +12,13 @@ class AdminOrderPageQueryTest {
 
     @Test
     void 커서_값은_둘_다_있거나_둘_다_없어야_한다() {
-        assertThatCode(() -> new AdminOrderPageQuery(null, null, null, null, null, null, null, 10)).doesNotThrowAnyException();
-        assertThatCode(() -> new AdminOrderPageQuery(null, null, null, null, null, LocalDate.of(2026, 1, 1), UUID.randomUUID(), 10))
+        assertThatCode(() -> new AdminOrderPageQuery(null, null, null, null, null, null, null, null, null, 10)).doesNotThrowAnyException();
+        assertThatCode(() -> new AdminOrderPageQuery(null, null, null, null, null, null, null, LocalDate.of(2026, 1, 1), UUID.randomUUID(), 10))
                 .doesNotThrowAnyException();
         // 반쪽 커서는 SQL null 바인딩 대신 400(IAE)
-        assertThatThrownBy(() -> new AdminOrderPageQuery(null, null, null, null, null, LocalDate.of(2026, 1, 1), null, 10))
+        assertThatThrownBy(() -> new AdminOrderPageQuery(null, null, null, null, null, null, null, LocalDate.of(2026, 1, 1), null, 10))
                 .isInstanceOf(IllegalArgumentException.class);
-        assertThatThrownBy(() -> new AdminOrderPageQuery(null, null, null, null, null, null, UUID.randomUUID(), 10))
+        assertThatThrownBy(() -> new AdminOrderPageQuery(null, null, null, null, null, null, null, null, UUID.randomUUID(), 10))
                 .isInstanceOf(IllegalArgumentException.class);
     }
 }
