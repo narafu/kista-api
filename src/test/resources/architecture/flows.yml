@@ -363,8 +363,8 @@ flows:
         lane: worker
         to: [db]
         title: 배치 완료
-        desc: 체크포인트를 DONE으로 기록하고 개장 heartbeat를 보낸다. 체결 결과·리포트는 다음 날 04:30 마감 배치가 함께 처리한다.
-        code: [HeartbeatPort#pingOpen]
+        desc: 체크포인트를 DONE으로 기록하고 개장 heartbeat를 보낸다. 휴장일처럼 배치가 없는 날은 22:35 하트비트 슬롯이 대신 보낸다. 체결 결과·리포트는 다음 날 04:30 마감 배치가 함께 처리한다.
+        code: [HeartbeatPort#pingOpen, TradingOpenScheduler#pingHeartbeatSlot]
         state: "trading_batch_run → DONE"
 
   signup:

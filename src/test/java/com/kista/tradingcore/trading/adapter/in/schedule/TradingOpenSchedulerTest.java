@@ -23,12 +23,14 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.mockito.stubbing.Answer;
 import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.scheduling.support.CronExpression;
 
 import java.math.BigDecimal;
 import java.time.Duration;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.time.ZonedDateTime;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -114,14 +116,55 @@ class TradingOpenSchedulerTest {
     }
 
     @Test
-    void run_holiday_pingsBothHeartbeatsWithoutBatch() throws InterruptedException {
+    void run_holiday_skipsBatchWithoutHeartbeat() throws InterruptedException {
+        // 22:00 핑은 healthchecks.io 개장 슬롯(22:30) 전이라 세지 않는다 — 휴장일 핑은 22:35 슬롯 핑, 마감은 04:30 슬롯 핑이 맡는다
         when(calendar.findSession(any())).thenReturn(Optional.empty());
 
         scheduler.run();
 
-        verify(heartbeatPort).pingOpen();
-        verify(heartbeatPort).pingClose();
+        verifyNoInteractions(heartbeatPort);
         verifyNoInteractions(useCase);
+    }
+
+    // 22:35 하트비트 슬롯 — setUp의 clock은 KST 2026-10-05(월), 다음 거래일은 10-06
+
+    @Test
+    void heartbeatSlot_holidayWithoutSession_pingsOpen() {
+        when(calendar.findSession(LocalDate.of(2026, 10, 6))).thenReturn(Optional.empty());
+
+        scheduler.pingHeartbeatSlot();
+
+        verify(heartbeatPort).pingOpen();
+        verify(heartbeatPort, never()).pingClose();
+    }
+
+    @Test
+    void heartbeatSlot_tradingDay_doesNotPing() {
+        // 거래일은 개장 뒤 배치 완료 핑이 대신 간다 — 실패한 배치를 슬롯 핑이 덮으면 안 된다
+
+        scheduler.pingHeartbeatSlot();
+
+        verifyNoInteractions(heartbeatPort);
+    }
+
+    @Test
+    void heartbeatSlot_calendarNotLoaded_doesNotPingOrThrow() {
+        doThrow(new IllegalStateException("시장 세션 미적재")).when(calendar).findSession(any());
+
+        scheduler.pingHeartbeatSlot();
+
+        verifyNoInteractions(heartbeatPort);
+    }
+
+    @Test
+    void heartbeatSlotCron_firesAfterHealthchecksOpenSlot() {
+        // healthchecks.io 개장 체크 cron "30 22 * * 1-5"(Asia/Seoul) — 슬롯 전 핑은 그날 몫으로 세지 않는다
+        ZonedDateTime holidayEve = ZonedDateTime.of(2026, 12, 25, 21, 0, 0, 0, TimeZones.KST); // 금 — 미국 성탄절 휴장 세션이 열렸을 KST 저녁
+        ZonedDateTime fire = CronExpression.parse(TradingOpenScheduler.HEARTBEAT_SLOT_CRON).next(holidayEve);
+        ZonedDateTime healthchecksSlot = CronExpression.parse("0 30 22 * * MON-FRI").next(holidayEve);
+
+        assertThat(fire).isAfter(healthchecksSlot);
+        assertThat(fire).isBefore(healthchecksSlot.plusHours(2)); // grace 2h 안
     }
 
     @Test

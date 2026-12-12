@@ -31,6 +31,7 @@ public class TradingOpenScheduler {
     private static final Duration LOCK_TTL = Duration.ofHours(2); // 개장 배치 락 보유시간
 
     static final LocalTime CRON_TIME = LocalTime.of(22, 0); // cron 발화 시각 — 아래 @Scheduled cron(22:00)과 같아야 한다(TradingBatchResumer 참조)
+    static final String HEARTBEAT_SLOT_CRON = "0 35 22 * * MON-FRI"; // healthchecks.io 개장 체크 슬롯(22:30) 5분 뒤 — 시계 오차에도 슬롯 전으로 세지 않게
 
     private final TradingExecutionFacade useCase;
     private final StrategyPort strategyPort;
@@ -49,7 +50,6 @@ public class TradingOpenScheduler {
     public void run() throws InterruptedException {
         LocalDate tradeDate = LocalDate.now(clock.withZone(TimeZones.KST)).plusDays(1);
         closeScheduler.schedule(tradeDate);
-        pingIfHoliday(tradeDate);
         serialExecutor.run(() -> {
             if (canRun(tradeDate)) schedulerLockService.tryRun(TradingBatchJob.OPEN.lockName(), LOCK_TTL, () -> runLocked(tradeDate));
         });
@@ -83,15 +83,16 @@ public class TradingOpenScheduler {
         if (completed) heartbeatPort.pingOpen(); // 실패·인터럽트 시 미발송 — dead-man's switch가 실패도 감지
     }
 
-    // 휴장일은 개장·마감 배치가 돌지 않으므로 dead-man's switch가 오탐하지 않게 둘 다 핑한다(기존 휴장일 cron 핑과 같은 효과)
-    private void pingIfHoliday(LocalDate tradeDate) {
+    // healthchecks.io 개장 체크는 cron(월~금 22:30 KST, grace 2h)이라 22:30 슬롯 "뒤"에 온 핑만 그날 몫으로 센다 — 22:00 핑은 슬롯 전이라 00:30에 DOWN이 났다(2026-11-26 추수감사절)
+    // 그래서 휴장일(다음 거래일 세션 없음) 핑은 슬롯 뒤 22:35에 보낸다. 거래일은 개장(22:30·23:30) 뒤 배치 완료 핑이 맡고, 세션 조회 실패(캘린더 미적재)는 핑을 생략해 알림으로 드러낸다
+    // 마감 체크의 휴장일 몫은 TradingCloseScheduler#pingHeartbeatSlot(04:30)이 보낸다
+    @Scheduled(cron = HEARTBEAT_SLOT_CRON, zone = TimeZones.KST_ID)
+    public void pingHeartbeatSlot() {
         try {
-            if (marketCalendarPort.findSession(tradeDate).isEmpty()) {
-                heartbeatPort.pingOpen();
-                heartbeatPort.pingClose();
-            }
-        } catch (Exception e) {
-            log.warn("휴장일 heartbeat 판정 실패 — 거래일 {}: {}", tradeDate, e.getMessage());
+            LocalDate tradeDate = LocalDate.now(clock.withZone(TimeZones.KST)).plusDays(1);
+            if (marketCalendarPort.findSession(tradeDate).isEmpty()) heartbeatPort.pingOpen();
+        } catch (RuntimeException e) {
+            log.warn("개장 하트비트 판정 실패 — 핑 생략: {}", e.getMessage());
         }
     }
 

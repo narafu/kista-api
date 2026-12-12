@@ -94,7 +94,7 @@ class TradingBatchStepTest {
                 row("callback_doneAfterReservationDoesNotRun", CLOSE_PLACE, WED, dst(WED), DONE, kst(10, 7, 4, 30), AUTOMATIC, skip()),
 
                 // TradingOpenSchedulerTest
-                row("run_holiday_pingsBothHeartbeatsWithoutBatch", OPEN_PLACE, WED, holiday(), null, kst(10, 6, 22, 0), AUTOMATIC, skip()),
+                row("run_holiday_skipsBatchWithoutHeartbeat", OPEN_PLACE, WED, holiday(), null, kst(10, 6, 22, 0), AUTOMATIC, skip()),
                 row("resume_takesOverOpenLock_runsOpenBatch", OPEN_PLACE, WED, dst(WED), null, kst(10, 6, 23, 0), AUTOMATIC, run(false)),
                 // 수동 개장 실행은 지금 휴장·시각·체크포인트를 보지 않는다(TradingOpenScheduler.runNow)
                 row("runNow(개장 수동 — 휴장)", OPEN_PLACE, WED, holiday(), null, kst(10, 6, 12, 0), MANUAL, run(false)),
