@@ -285,6 +285,33 @@ class VrCycleRolloverServiceTest {
     }
 
     @Test
+    @DisplayName("월요일 시작이 토요일로 당겨진 뒤 두 번째 롤오버도 램프 주수를 일정대로(4주) 센다 — 26일을 3주로 내림하지 않는다")
+    void secondRolloverAfterEarlyRoll_countsScheduledWeeks() {
+        // 최초 사이클 06-01(월) 시작, 2주 주기 → 첫 롤오버는 06-15(월, 비거래)를 06-13(토)에 미리 해 두 번째 사이클이 06-13 시작
+        // 두 번째 due = 06-27(토) — 최초 시작부터 26일이지만 일정상 4주째 롤오버
+        // 램프: initialGradient 11, 4주 유예 후 G+1 — 4주로 세면 12, 3주로 내림하면 11(한 사이클 늦게 오름)
+        LocalDate secondStart = CYCLE_START.plusDays(12);
+        StrategyCycle secondCycle = aStrategyCycle()
+                .id(CYCLE_ID)
+                .strategyId(STRATEGY_ID)
+                .strategyVersionId(STRATEGY_VERSION_ID)
+                .startAmount(USD_DEPOSIT)
+                .startDate(secondStart)
+                .createdAt(Instant.now())
+                .build();
+        BatchContext secondCtx = new BatchContext(VR_STRATEGY, secondCycle, ACCOUNT, USER);
+        StrategyVrDetail rampAtFourWeeks = new StrategyVrDetail(STRATEGY_VERSION_ID, 2, new BigDecimal("15.00"), 0,
+                11, 4, 52, 20, new BigDecimal("0.50"), 4, 0, new BigDecimal("0.50"));
+        LocalDate dueDate = secondStart.plusWeeks(2); // 06-27(토)
+        when(strategyCycleVrPort.findByCycleId(CYCLE_ID)).thenReturn(Optional.of(CYCLE_VR));
+        when(strategyVrDetailPort.findByStrategyVersionId(STRATEGY_VERSION_ID)).thenReturn(Optional.of(rampAtFourWeeks));
+
+        service.rollIfDue(secondCtx, POST_BALANCE, CLOSING_PRICE, dueDate);
+
+        assertThat(created().gradient()).isEqualTo(12);
+    }
+
+    @Test
     @DisplayName("비거래 due일의 직전 거래일 전날(금)에는 롤오버하지 않는다")
     void dueDateOnNonTradingDay_dayBeforeRolloverDate_doesNotRoll() {
         StrategyVrDetail twoWeekDetail = new StrategyVrDetail(STRATEGY_VERSION_ID, 2, new BigDecimal("15.00"), 0,

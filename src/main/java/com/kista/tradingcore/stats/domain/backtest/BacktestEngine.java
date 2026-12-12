@@ -199,7 +199,7 @@ public class BacktestEngine {
         }
 
         // 램프 기준 경과 주수는 전략 최초 사이클 시작일(= 백테스트 시작일)부터 due일까지 — 사이클마다 리셋하지 않고, 운영 롤오버와 같이 실행일이 아닌 due일 기준
-        long weeks = StrategyVrDetail.rampWeeks(state.firstCycleStartDate, dueDate);
+        long weeks = StrategyVrDetail.rampWeeksAtDue(state.firstCycleStartDate, dueDate);
         DailyCandle evaluationCandle = state.dueEvaluationCandle;
         BigDecimal evaluation = marketValue(evaluationCandle, state.balance.wholeShares());
         BigDecimal newValue = VrPosition.nextValue(state.value, state.balance.deposit(),
