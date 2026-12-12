@@ -1,6 +1,6 @@
 ## com.kista.api.user (`:api`)
 
-Spring Modulith 모듈(CLOSED) — 가입·승인·프로필·설정 + JWT/RefreshToken/블랙리스트/카카오 OAuth. "domain"(domain.model+domain.auth 병합)·"port"·"event" NamedInterface + `UserService`(타입 단위 "api"), 나머지 service·adapter·config internal.
+Spring Modulith 모듈(CLOSED) — 가입·승인·프로필·설정 + JWT/RefreshToken/블랙리스트/카카오 OAuth. "events" NamedInterface + 타입 단위 "api"(`UserService`·`UserSummaryPort`·`UserSummary`·`TelegramBotInfoPort`·`User.AlreadyActiveException`), 나머지 service·adapter·config internal.
 
 - `NotificationChannel`은 `com.kista.shared.kernel` 소유(tradingcore가 참조해 user로 옮길 수 없다, R4 재판정). `UserRole`·`UserStatus`는 `api.user.domain.model` 소유. `User.DEFAULT_CHANNEL = NotificationChannel.NONE`을 서비스·컨트롤러에서 하드코딩하지 않는다.
 - `UserService.changeRole`은 역할 저장과 `BlacklistPort.markClaimsChanged`(기존 AT 무효화)를 user가 캡슐화한다. 승인·반려·재신청·시드 승격(`AdminSeedPromoter`)도 같은 장치를 쓴다(AT `status` 클레임, 반려는 RT 유지). 자기 강등·마지막 ADMIN 검증과 감사 로그는 admin `AdminService` 몫이다.

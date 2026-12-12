@@ -1,6 +1,6 @@
 ## com.kista.tradingcore.calendar
 
-com.kista.tradingcore.calendar/ ← Spring Modulith 모듈(CLOSED, ID `calendar`, 구 marketcalendar) — 미국 시장 휴장일 캘린더·세션·거래일 계산. "domain"·"port"·"api"(타입 단위 `SessionTradeDates`) 3개 NamedInterface, 나머지 service·adapter internal
+com.kista.tradingcore.calendar/ ← Spring Modulith 모듈(CLOSED, ID `calendar`, 구 marketcalendar) — 미국 시장 휴장일 캘린더·세션·거래일 계산. 타입 단위 "api" 하나(`SessionTradeDates`·`KstTradeDates`·`UsTradeDates`·`DstInfo`·`MarketSession`, `MarketCalendarPort`·`MarketSessionTimes`는 propagate로 함께 공개), 나머지 service·adapter internal
   domain/model/       ← MarketSessionTimes(실제 개장·마감 Instant + KST 거래일 전환 규칙 `nextTradeDate`)/MarketCalendarTradingDay(Alpaca 원본 뉴욕 현지 일자·시각)/`DstInfo`·`UsTradeDates`·`KstTradeDates`·`MarketSession`(R2에서 trading·shared로부터 흡수)
   application/service/ ← `SessionTradeDates`(public, `@NamedInterface("api")` — trading·root market·stats가 쓰는 다음 거래일 계산이라 모듈 밖에 공개)
   application/port/output/ ← MarketCalendarPort/MarketCalendarRefreshPort/MarketHolidayStorePort

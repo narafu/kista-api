@@ -24,6 +24,13 @@
 ### Spring Modulith `explicitly-annotated`와 고정 모듈 ID 유지
 이유: 모듈 ID가 문서·아키텍처 맵·가드에 박혀 있다. 재검토 조건: 없음. 05 통합 뒤 모델은 1개다. (2026-11, fable 05 11절)
 
+### NamedInterface 공개 범위(R6): CLOSED 모듈은 `api`·`events`만, matching만 `kernel` 통째
+CLOSED 모듈의 NamedInterface는 타입 단위 `api`(바깥이 쓰는 타입에만 달고 시그니처·필드 타입은 propagate로 함께 공개)와 패키지 단위 `events`(`application.event`)만 쓴다. 패키지 통째 공개(`domain`·`port`·`schedule`·`application`·`marketdata`)는 없앴고, 모든 CLOSED 모듈이 `allowedDependencies`를 선언한다(가드: `ModulithArchitectureTest`).
+- 바깥이 주입하는 `*Port`는 호출 쪽을 서비스로 바꾸지 않고 포트 타입에 `api`를 달았다. 포트를 걷어내고 호출 쪽을 서비스로 돌리는 일은 01 단계 C(02 N7 뒤)가 한다. 그때까지 `PENDING_REMOVAL_CEILING`은 그대로다.
+- matching은 순수 계산 커널이라 `domain.model`·`domain.strategy`를 `kernel` 이름으로 통째 공개한다. trading·stats·market·privacy가 35개 타입을 쓰고 전부가 계산 입력·출력이라 하나씩 고를 이득이 없다(05 6절 정지 조건).
+
+이유: 공개 범위를 이름 두 개로 좁혀야 새 참조가 생길 때마다 공개 결정을 타입 단위로 하게 된다. 재검토 조건: 01 단계 C 착수 때 포트 `api`를 서비스로 바꿀지 다시 본다. (2026-12-12, fable 05 R6)
+
 ### 브로커 기능은 broker 밖에 `*Port`로만 노출하고 `adapter/out`은 비공개
 이유: 브로커 포트에는 실제 다형성이 있다(메리츠·토스·Mock). 재검토 조건: 없음. (2026-11, fable 01·04)
 
