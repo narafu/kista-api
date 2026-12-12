@@ -242,6 +242,47 @@ class CycleOrderComputerTest {
     }
 
     @Test
+    @DisplayName("VR 전략 — 시작일 당일 조정을 분류할 시장 세션 행이 없어도 주문 계산이 실패하지 않는다(04:30 KST 경계로 폴백)")
+    void compute_vrStrategy_startDayCashEvent_missingMarketSession_fallsBack() {
+        StrategyCycle firstCycle = aStrategyCycle()
+                .strategyId(VR_STRATEGY.id())
+                .strategyVersionId(STRATEGY_VERSION_ID)
+                .startAmount(new BigDecimal("16000.00"))
+                .startDate(VR_START_DATE)
+                .build();
+        StrategyCycleVrDetail cycleVr = new StrategyCycleVrDetail(
+                firstCycle.id(), new BigDecimal("10000.00"), 10, new BigDecimal("0.50"));
+        StrategyVrDetail vrDetail = new StrategyVrDetail(STRATEGY_VERSION_ID, 4, new BigDecimal("15.00"), 0,
+                10, 52, 26, 10, new BigDecimal("0.75"), 52, 26, new BigDecimal("0.75"));
+        UUID openingRowId = UUID.randomUUID();
+        CyclePosition openingRow = aCyclePosition().id(openingRowId).strategyCycleId(firstCycle.id())
+                .deposit(new BigDecimal("16000.00")).closingPrice(new BigDecimal("120.00")).holdings(BigDecimal.ZERO).build();
+        java.time.Instant startDayEarly = VR_START_DATE.atTime(3, 0).atZone(com.kista.shared.platform.time.TimeZones.KST).toInstant(); // 04:30 전 → 시작 전
+        java.time.Instant startDayLate = VR_START_DATE.atTime(12, 0).atZone(com.kista.shared.platform.time.TimeZones.KST).toInstant(); // 04:30 뒤 → 시작 후
+        List<CycleCapitalEvent> events = List.of(
+                new CycleCapitalEvent(UUID.randomUUID(), firstCycle.id(), openingRowId, CycleCapitalEvent.Kind.INJECT,
+                        new BigDecimal("5000.00"), BigDecimal.ZERO, new BigDecimal("5000.00"), startDayEarly),
+                new CycleCapitalEvent(UUID.randomUUID(), firstCycle.id(), openingRowId, CycleCapitalEvent.Kind.INJECT,
+                        new BigDecimal("1000.00"), BigDecimal.ZERO, new BigDecimal("1000.00"), startDayLate));
+
+        when(strategyCycleVrPort.findByCycleId(firstCycle.id())).thenReturn(Optional.of(cycleVr));
+        when(strategyVrDetailPort.findByStrategyVersionId(STRATEGY_VERSION_ID)).thenReturn(Optional.of(vrDetail));
+        when(cyclePositionPort.findFirstOne(firstCycle.id())).thenReturn(Optional.of(openingRow));
+        when(cycleCapitalEventPort.findByCycleIds(List.of(firstCycle.id()))).thenReturn(events);
+        when(orderPort.sumFilledBuyAmountByCycleId(firstCycle.id())).thenReturn(BigDecimal.ZERO);
+        when(marketCalendarPort.findSession(VR_START_DATE)).thenThrow(new IllegalStateException("시장 세션 미적재: " + VR_START_DATE));
+        when(vrStrategy.buildOrders(any(VrPosition.class), eq(StrategyTicker.SOXL), any(), any()))
+                .thenReturn(List.of());
+
+        computer.compute(BALANCE, VR_STRATEGY, null, VR_TRADE_DATE, firstCycle, null, null, CURRENT_PRICE);
+
+        var captor = org.mockito.ArgumentCaptor.forClass(VrPosition.class);
+        verify(vrStrategy).buildOrders(captor.capture(), eq(StrategyTicker.SOXL), eq(CURRENT_PRICE), eq(VR_TRADE_DATE));
+        assertThat(captor.getValue().poolLimit()).isEqualByComparingTo("7500.00"); // (16,000 − 시작 후 1,000) × 0.5
+        verify(marketCalendarPort, times(1)).findSession(VR_START_DATE); // 두 조정이 같은 날 → 세션 한 번
+    }
+
+    @Test
     @DisplayName("VR 전략 — opening pool limit의 0.005 센트를 HALF_UP으로 반올림한다")
     void compute_vrStrategy_roundsFractionalCentPoolLimitHalfUp() {
         StrategyCycle rolloverCycle = aStrategyCycle()

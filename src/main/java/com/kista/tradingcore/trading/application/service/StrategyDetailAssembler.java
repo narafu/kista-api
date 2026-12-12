@@ -2,7 +2,6 @@ package com.kista.tradingcore.trading.application.service;
 
 import com.kista.shared.kernel.Currency;
 import com.kista.shared.kernel.StrategyDefaults;
-import com.kista.shared.platform.time.TimeZones;
 import com.kista.tradingcore.calendar.application.port.output.MarketCalendarPort;
 import com.kista.tradingcore.calendar.application.service.SessionTradeDates;
 import com.kista.tradingcore.matching.domain.model.*;
@@ -22,6 +21,7 @@ import java.util.Objects;
 import java.util.stream.Stream;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.function.Function;
 
 // StrategyDetail 조립 SSOT — 조회(StrategyService)와 등록(StrategyCreationService)이 공용해 POST 응답과 GET 값이 어긋나지 않는다
 // 트랜잭션은 호출측을 그대로 탄다(@Transactional 없음)
@@ -49,7 +49,7 @@ class StrategyDetailAssembler {
         Optional<BigDecimal> openingPool = strategy.isVr()
                 ? latestCycle.map(cycle -> VrOpeningPool.of(cycle, cyclePositionPort.findFirstOne(cycle.id())
                         .orElseThrow(() -> new IllegalStateException(
-                                "VR 시작 포지션이 없습니다.")), capitalEventsOf(cycle), this::tradeDateAt))
+                                "VR 시작 포지션이 없습니다.")), capitalEventsOf(cycle), SessionTradeDates.tradeDateResolver(marketCalendarPort)))
                 : Optional.empty();
 
         Integer divisionCount = strategy.isInfinite()
@@ -140,12 +140,14 @@ class StrategyDetailAssembler {
         Map<UUID, CyclePositionInfiniteDetail> infinitePositionDetails =
                 cyclePositionInfiniteDetailPort.findLatestByCycleIds(cycleIds);
 
+        // VR 개장 pool의 시작일 당일 조정 분류 — 목록 전체에서 날짜별 세션을 한 번만 읽는다
+        Function<Instant, LocalDate> tradeDateAt = SessionTradeDates.tradeDateResolver(marketCalendarPort);
         return strategies.stream().map(strategy -> {
             Optional<StrategyCycle> latestCycle = Optional.ofNullable(latestCycles.get(strategy.id()));
             Optional<BigDecimal> openingPool = strategy.isVr()
                     ? latestCycle.map(cycle -> VrOpeningPool.of(cycle, Optional.ofNullable(openingPositions.get(cycle.id()))
                             .orElseThrow(() -> new IllegalStateException(
-                                    "VR 시작 포지션이 없습니다.")), vrCycleEvents.getOrDefault(cycle.id(), List.of()), this::tradeDateAt))
+                                    "VR 시작 포지션이 없습니다.")), vrCycleEvents.getOrDefault(cycle.id(), List.of()), tradeDateAt))
                     : Optional.empty();
             Optional<StrategyVersion> activeVersion = Optional.ofNullable(activeVersions.get(strategy.id()));
 
@@ -226,10 +228,5 @@ class StrategyDetailAssembler {
         return new StrategyDetail(strategy, initialDeposit, startDate, divisionCount, isReverseMode, currentRound, currentHoldings, vrSummary, dcaSummary, cycleInProgress,
                 latestPosition.map(CyclePosition::deposit).map(currency::truncate).orElse(null),
                 latestPosition.map(CyclePosition::avgPrice).orElse(null));
-    }
-
-    // 시각 → 그 시각의 KST 거래일 — VR 개장 pool의 시작 전 조정 판정(주문 계산과 같은 기준)
-    private LocalDate tradeDateAt(Instant at) {
-        return SessionTradeDates.nextTradeDate(at.atZone(TimeZones.KST), marketCalendarPort);
     }
 }

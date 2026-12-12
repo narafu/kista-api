@@ -37,6 +37,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -292,5 +293,67 @@ class StrategyDetailAssemblerTest {
         StrategyDetail detail = assembler().toDetail(vr, Currency.USD);
 
         assertThat(detail.initialDeposit()).isEqualByComparingTo("15000.00");
+    }
+
+    private static CycleCapitalEvent cashEventAtKst(UUID cycleId, UUID rowId, String deposit, java.time.LocalDateTime kst) {
+        return new CycleCapitalEvent(UUID.randomUUID(), cycleId, rowId, CycleCapitalEvent.Kind.INJECT, new BigDecimal(deposit),
+                BigDecimal.ZERO, new BigDecimal(deposit), kst.atZone(com.kista.shared.platform.time.TimeZones.KST).toInstant());
+    }
+
+    @Test
+    void detail_vr_startDayCashEventDoesNotFailWhenMarketSessionRowIsMissing() {
+        // 시작일 당일 조정을 분류할 세션 행이 없어도(연도 미적재·검증 실패) 상세를 막지 않고 04:30 KST 경계로 본다
+        Strategy vr = aStrategy().type(StrategyType.VR).ticker(StrategyTicker.TQQQ).build();
+        LocalDate start = LocalDate.of(2027, 1, 4);
+        StrategyCycle first = aStrategyCycle().strategyId(vr.id()).startAmount(new BigDecimal("15000"))
+                .startDate(start).createdAt(Instant.EPOCH).build();
+        UUID openingRowId = UUID.randomUUID();
+        CyclePosition opening = aCyclePosition().id(openingRowId).strategyCycleId(first.id())
+                .deposit(new BigDecimal("15000")).holdings(BigDecimal.ZERO).createdAt(Instant.EPOCH).build();
+        when(strategyCyclePort.findLatestByStrategyId(vr.id())).thenReturn(Optional.of(first));
+        when(cyclePositionPort.findFirstOne(first.id())).thenReturn(Optional.of(opening));
+        when(cyclePositionPort.findLatestOneByStrategyId(vr.id())).thenReturn(Optional.of(opening));
+        when(cycleCapitalEventPort.findByCycleIds(List.of(first.id()))).thenReturn(List.of(
+                cashEventAtKst(first.id(), openingRowId, "5000.00", start.atTime(3, 0)))); // 04:30 전 → 거래일 = 시작일 = 시작 전
+        when(marketCalendarPort.findSession(start)).thenThrow(new IllegalStateException("시장 세션 미적재: " + start));
+
+        StrategyDetail detail = assembler().toDetail(vr, Currency.USD);
+
+        assertThat(detail.initialDeposit()).isEqualByComparingTo("15000.00");
+    }
+
+    @Test
+    void details_vr_readsMarketSessionOncePerStartDayNotPerCashEvent() {
+        // 목록은 조정 건마다 세션을 읽지 않는다 — 시작일과 다른 날 조정은 조회 없이, 시작일 조정은 날짜당 한 번
+        LocalDate start = LocalDate.of(2026, 12, 14);
+        List<Strategy> vrs = List.of(
+                aStrategy().type(StrategyType.VR).ticker(StrategyTicker.TQQQ).build(),
+                aStrategy().type(StrategyType.VR).ticker(StrategyTicker.SOXL).build());
+        Map<UUID, StrategyCycle> cycles = new java.util.LinkedHashMap<>();
+        Map<UUID, CyclePosition> openings = new java.util.LinkedHashMap<>();
+        List<CycleCapitalEvent> events = new java.util.ArrayList<>();
+        for (Strategy vr : vrs) {
+            StrategyCycle cycle = aStrategyCycle().strategyId(vr.id()).startAmount(new BigDecimal("15000"))
+                    .startDate(start).createdAt(Instant.EPOCH).build();
+            UUID rowId = UUID.randomUUID();
+            cycles.put(vr.id(), cycle);
+            openings.put(cycle.id(), aCyclePosition().id(rowId).strategyCycleId(cycle.id())
+                    .deposit(new BigDecimal("16000")).holdings(BigDecimal.ZERO).createdAt(Instant.EPOCH).build());
+            events.add(cashEventAtKst(cycle.id(), rowId, "5000.00", start.atTime(3, 0)));               // 시작일, 경계 전 → 시작 전
+            events.add(cashEventAtKst(cycle.id(), rowId, "1000.00", start.plusDays(2).atTime(12, 0)));  // 시작 후
+            events.add(cashEventAtKst(cycle.id(), rowId, "-500.00", start.minusDays(3).atTime(12, 0))); // 시작 전
+        }
+        List<UUID> cycleIds = cycles.values().stream().map(StrategyCycle::id).toList();
+        when(strategyCyclePort.findLatestByStrategyIds(vrs.stream().map(Strategy::id).toList())).thenReturn(cycles);
+        when(cyclePositionPort.findFirstByCycleIds(cycleIds)).thenReturn(openings);
+        when(cycleCapitalEventPort.findByCycleIds(cycleIds)).thenReturn(events);
+        when(marketCalendarPort.findSession(start)).thenReturn(Optional.empty()); // 휴장 취급 → 04:30 경계
+
+        List<StrategyDetail> details = assembler().toDetails(vrs,
+                Map.of(vrs.get(0).accountId(), Currency.USD, vrs.get(1).accountId(), Currency.USD));
+
+        assertThat(details).allSatisfy(d -> assertThat(d.initialDeposit()).isEqualByComparingTo("15000.00"));
+        verify(marketCalendarPort, times(1)).findSession(start);
+        verify(marketCalendarPort, times(1)).findSession(any());
     }
 }
