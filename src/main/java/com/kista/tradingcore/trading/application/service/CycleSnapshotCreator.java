@@ -56,7 +56,7 @@ class CycleSnapshotCreator {
 
     // VR N주 롤오버 전용: StrategyCycle + holdings 승계 스냅샷 + VR 사이클 상세를 원자적으로 저장
     // holdings 승계: 이전 사이클의 보유량·평단가·예수금을 새 사이클 첫 스냅샷으로 이어받음
-    // startDate: 배치가 실제로 도는 날(휴장·주말로 며칠 밀릴 수 있음)이 아닌 evaluationDate(due일 기준 실제 거래일) —
+    // startDate: 배치가 실제로 도는 날(종가 누락 재시도로 며칠 밀릴 수 있음)이 아닌 evaluationDate(롤오버일 = due일 이전 마지막 거래일) —
     // 밀린 실행일을 새 기준일로 삼으면 다음 due일도 함께 밀려 N주 스케줄이 매번 누적 drift된다 (VrCycleRolloverService.rollIfDue 참고)
     @Transactional
     StrategyCycle createVrCycleAndSnapshot(VrCycleStart start) {
