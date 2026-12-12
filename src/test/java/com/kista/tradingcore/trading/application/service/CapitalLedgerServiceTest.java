@@ -599,19 +599,52 @@ class CapitalLedgerServiceTest {
                 "투자금 인출 금액이 인출 가능액 $0.00를 초과합니다. 장부 예수금에서 체결 전 매수 주문 금액과 장중 취소 전에 체결된 매수 금액을 뺀 만큼 인출할 수 있습니다.");
     }
 
-    @Test
-    void withdraw_rejects_whenStartAmountWouldBecomeNonPositive() {
-        // 장부 예수금(500)은 충분하지만 startAmount(1000)가 0 이하가 되는 경우를 만들기 위해 startAmount를 작게 둔다
-        stub(StrategyType.PRIVACY, BigDecimal.TEN, new BigDecimal("20.0000"), null);
-        StrategyCycle small = aStrategyCycle()
+    // 시작 금액을 작게 둔 사이클 — 장부 예수금(500)은 충분하지만 원금 인출로 시작 금액이 0 이하가 되는 경우
+    private void stubSmallStartAmount(String startAmount) {
+        when(strategyCyclePort.requireLatestByStrategyId(strategyId)).thenReturn(aStrategyCycle()
                 .id(cycleId)
                 .strategyId(strategyId)
                 .strategyVersionId(UUID.randomUUID())
-                .startAmount(new BigDecimal("300.00"))
+                .startAmount(new BigDecimal(startAmount))
                 .startDate(LocalDate.of(2026, 1, 1))
-                .build();
-        when(strategyCyclePort.requireLatestByStrategyId(strategyId)).thenReturn(small);
-        withdrawRejected("300.00", IllegalArgumentException.class, "투자금 인출 후 시작 금액이 0 이하가 되어 인출할 수 없습니다.");
+                .build());
+    }
+
+    @Test
+    @DisplayName("무한매수 외 전략 — 시작 금액이 0 이하가 되는 인출도 허용하고 시작 금액은 0에서 멈춘다")
+    void withdraw_nonInfinite_startAmountBelowZero_floorsAtZero() {
+        stub(StrategyType.PRIVACY, BigDecimal.TEN, new BigDecimal("20.0000"), null);
+        stubSmallStartAmount("300.00");
+
+        withdrawal.withdraw(strategyId, userId, new WithdrawCapitalCommand(new BigDecimal("400.00"), null));
+
+        assertThat(updatedBalance().deposit()).isEqualByComparingTo("100.00");
+        verify(strategyCyclePort).updateStartAmount(cycleId, new BigDecimal("0.00"));
+        assertEvent(savedEvent(), CycleCapitalEvent.Kind.WITHDRAW, "-400.00", "0", "-400.00"); // 이력은 실제 인출 원금 그대로
+    }
+
+    @Test
+    @DisplayName("VR — 롤오버 뒤 가격이 내려 평단 원가가 시작 금액보다 큰 주식 인출도 허용, 시작 금액 0")
+    void vr_withdrawShares_costAboveStartAmount_floorsAtZero() {
+        stubVr("10", "1000.00", 0);
+        stubSmallStartAmount("50.00"); // 평단 20 × 4주 = 80 > 50
+
+        withdrawal.withdraw(strategyId, userId, new WithdrawCapitalCommand(null, 4));
+
+        assertThat(updatedBalance().holdings()).isEqualByComparingTo("6");
+        assertThat(savedCycleVr().value()).isEqualByComparingTo("600.00");
+        verify(strategyCyclePort).updateStartAmount(cycleId, new BigDecimal("0.00"));
+        assertEvent(savedEvent(), CycleCapitalEvent.Kind.WITHDRAW, "0", "-4", "-80");
+    }
+
+    @Test
+    @DisplayName("무한매수 — 시작 금액이 다음 사이클 시드라 0 이하가 되는 인출은 거절하고 최대 인출 원금을 알려 준다")
+    void withdraw_infinite_startAmountWouldBecomeNonPositive_rejectedWithMax() {
+        stub(StrategyType.INFINITE, BigDecimal.TEN, new BigDecimal("20.0000"), null);
+        stubSmallStartAmount("300.00");
+
+        withdrawRejected("300.00", IllegalArgumentException.class,
+                "무한매수는 인출 후 시작 금액이 0 이하가 되면 인출할 수 없습니다. 이번에 뺄 수 있는 원금(예수금 + 평단 × 주식 수)은 최대 $299.99입니다.");
     }
 
     @Test

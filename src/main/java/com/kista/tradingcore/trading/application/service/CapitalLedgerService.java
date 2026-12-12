@@ -169,8 +169,14 @@ public class CapitalLedgerService {
         BigDecimal principalOut = amount.add(withdrawnCost);
         BigDecimal newStartAmount = cycle.startAmount().subtract(principalOut);
         if (newStartAmount.signum() <= 0) {
-            // 시작 금액이 0 이하가 되면 이후 시드 기준 계산이 성립하지 않는다
-            throw new IllegalArgumentException("투자금 인출 후 시작 금액이 0 이하가 되어 인출할 수 없습니다.");
+            if (strategy.isInfinite()) {
+                // 무한매수는 시작 금액이 다음 사이클 시드라 0 이하로 둘 수 없다 — 뺄 수 있는 최대 원금을 알려 준다
+                throw new IllegalArgumentException(
+                        "무한매수는 인출 후 시작 금액이 0 이하가 되면 인출할 수 없습니다. 이번에 뺄 수 있는 원금(예수금 + 평단 × 주식 수)은 최대 %s입니다."
+                                .formatted(owned.currency().display(maxInfinitePrincipalOut(cycle, minSeed, owned.currency()))));
+            }
+            // VR·DCA·PRIVACY는 시작 금액이 주문 크기를 정하지 않는다 — 인출은 허용하고 시작 금액만 0에서 멈춘다(이력은 실제 원금 그대로)
+            newStartAmount = BigDecimal.ZERO.setScale(owned.currency().amountScale());
         }
         InfiniteMinSeedGuard.requireAtLeast(minSeed, newStartAmount); // INFINITE는 인출 후에도 0회차 교착 시드 미만이 되면 거부
 
@@ -194,6 +200,12 @@ public class CapitalLedgerService {
         eventPublisher.publishEvent(new StrategyCapitalChangedEvent(requesterId));
         log.info("[strategyId={}] 투자금 인출: amount={}, shares={}, holdings={}, deposit={}, startAmount={}",
                 strategyId, amount, shares, newBalance.holdings(), newBalance.deposit(), newStartAmount);
+    }
+
+    // 무한매수 최대 인출 원금 = 시작 금액 − (최소 시드 또는 최소 단위) — 음수면 0
+    private static BigDecimal maxInfinitePrincipalOut(StrategyCycle cycle, BigDecimal minSeed, Currency currency) {
+        BigDecimal floor = minSeed != null ? minSeed : BigDecimal.ONE.movePointLeft(currency.amountScale());
+        return cycle.startAmount().subtract(floor).max(BigDecimal.ZERO).setScale(currency.amountScale(), RoundingMode.DOWN);
     }
 
     // 인출 가능 예수금 = 장부 예수금 − 체결 전 BUY 약정 − 장중 취소 BUY의 보류 체결분
