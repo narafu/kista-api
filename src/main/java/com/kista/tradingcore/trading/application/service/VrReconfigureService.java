@@ -16,6 +16,7 @@ import com.kista.tradingcore.matching.domain.model.AccountBalance;
 import com.kista.tradingcore.trading.domain.model.CyclePosition;
 import com.kista.tradingcore.calendar.application.port.output.MarketCalendarPort;
 import com.kista.tradingcore.trading.domain.model.ReconfigureVrCommand;
+import com.kista.tradingcore.trading.domain.model.VrValueAdjustment;
 import com.kista.tradingcore.trading.domain.model.Strategy;
 import com.kista.tradingcore.trading.domain.model.StrategyAction;
 import com.kista.tradingcore.trading.domain.model.StrategyCycle;
@@ -160,7 +161,7 @@ public class VrReconfigureService {
         if (currentPrice == null) {
             throw new IllegalStateException("현재가를 조회하지 못했습니다.");
         }
-        BigDecimal newValue = computeNewValue(cmd, currentCycleVr, currentPrice);
+        BigDecimal newValue = computeNewValue(cmd, currentCycleVr, latestPosition.toBalance().wholeShares(), currentPrice);
 
         // 인출식(recurringAmount<0) 최소자산 검증 — 등록 시점(VrRegistration)과 동일 규칙,
         // 재설정으로 recurringAmount를 인출식으로 바꾸는 경우도 동일하게 검증되도록 재적용
@@ -193,6 +194,10 @@ public class VrReconfigureService {
 
         int holdingsAfterWithdrawal = latestPosition.toBalance().wholeShares() - withdrawShares; // VR은 주식 — 정수 수량
         int newHoldings = holdingsAfterWithdrawal + injectShares;
+        if (withdrawShares > 0 && newHoldings == 0) {
+            // 0주가 되면 V도 비례로 0 → 남은 현금으로 bootstrap 재시작 → 첫 롤오버 V=0 시작 경로를 다시 탄다. 그 경로가 안정될 때까지 막는다
+            throw new FieldRejectedException("withdrawShares", "VR 전략은 보유 주식을 모두 인출할 수 없습니다. 1주 이상 남겨 주세요.");
+        }
         BigDecimal newAvgPrice;
         if (injectShares > 0) {
             if (cmd.injectSharePrice() == null || cmd.injectSharePrice().signum() <= 0) {
@@ -213,15 +218,22 @@ public class VrReconfigureService {
         return new AccountBalance(newHoldings, newAvgPrice, newDeposit);
     }
 
-    // V 증분 — 수량 주입 시 V += N×현재가, 없으면 V 이월(순수 파라미터 수정)
-    private BigDecimal computeNewValue(ReconfigureVrCommand cmd, StrategyCycleVrDetail currentCycleVr, BigDecimal currentPrice) {
-        int netShares = cmd.netShares();
-        if (netShares == 0) {
+    // V 갱신 — 주식 인출은 V × 남은 수량/기존 수량(밴드 안 위치 유지, 음수 불가), 주식 추가는 V += N×현재가. 주식 변화가 없으면 V 이월(순수 파라미터 수정)
+    // 인출을 먼저 반영한다(applyCapitalAdjustment와 같은 순서). 예전처럼 V −= N×현재가로 빼면 평가금이 V보다 클 때 V가 음수가 돼 음수 가격 매수 사다리가 나간다
+    private BigDecimal computeNewValue(ReconfigureVrCommand cmd, StrategyCycleVrDetail currentCycleVr, int currentHoldings, BigDecimal currentPrice) {
+        int withdrawShares = cmd.withdrawSharesOrZero();
+        int injectShares = cmd.injectSharesOrZero();
+        if (withdrawShares == 0 && injectShares == 0) {
             return currentCycleVr.value();
         }
-        return currentCycleVr.value()
-                .add(BigDecimal.valueOf(netShares).multiply(currentPrice))
-                .setScale(Currency.USD.amountScale(), RoundingMode.HALF_UP);
+        BigDecimal value = currentCycleVr.value();
+        if (withdrawShares > 0) {
+            value = VrValueAdjustment.afterShareWithdrawal(value, currentHoldings, withdrawShares);
+        }
+        if (injectShares > 0) {
+            value = value.add(BigDecimal.valueOf(injectShares).multiply(currentPrice));
+        }
+        return value.setScale(Currency.USD.amountScale(), RoundingMode.HALF_UP);
     }
 
 }

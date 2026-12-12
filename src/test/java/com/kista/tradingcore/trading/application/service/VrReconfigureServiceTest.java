@@ -27,6 +27,7 @@ import com.kista.shared.platform.time.TimeZones;
 import com.kista.tradingcore.trading.application.event.NewCycleStartedEvent;
 import com.kista.tradingcore.trading.application.event.StrategyCapitalChangedEvent;
 import com.kista.tradingcore.trading.domain.model.ReconfigureVrCommand;
+import com.kista.tradingcore.trading.domain.model.FieldRejectedException;
 import com.kista.tradingcore.trading.domain.model.StrategyValidation;
 import com.kista.tradingcore.trading.domain.model.Strategy;
 import com.kista.shared.kernel.StrategyTicker;
@@ -320,7 +321,7 @@ class VrReconfigureServiceTest {
     // --- 3-1) 투자금 인출 ---
 
     @Test
-    @DisplayName("수량 인출: holdings 감소, 평단가는 그대로 유지, V -= 인출수량×현재가")
+    @DisplayName("수량 인출: holdings 감소, 평단가는 그대로 유지, V × 남은/기존 수량")
     void reconfigure_withdrawShares_reducesHoldingsKeepsAvgPriceReducesValue() {
         stubHappyPathChain();
         ReconfigureVrCommand cmd = reconfigureVr().withdrawShares(4).build();
@@ -332,8 +333,32 @@ class VrReconfigureServiceTest {
         assertThat(captured.postBalance().wholeShares()).isEqualTo(6);
         // 인출은 잔여 수량의 원가를 바꾸지 않음 — 평단가 그대로
         assertThat(captured.postBalance().avgPrice()).isEqualByComparingTo(latestPosition.avgPrice());
-        // V -= 4 × 120.00 = 480.00 → 1000.00 - 480.00 = 520.00
-        assertThat(captured.newValue()).isEqualByComparingTo("520.00");
+        // V × 6/10 = 1000.00 × 0.6 = 600.00
+        assertThat(captured.newValue()).isEqualByComparingTo("600.00");
+    }
+
+    @Test
+    @DisplayName("수량 인출: 평가금이 V보다 커도 V가 음수가 되지 않는다(예전 V −= N×현재가는 음수)")
+    void reconfigure_withdrawShares_evaluationAboveValue_neverNegative() {
+        // V 1000 < 평가금 10×120=1200 — 예전 식이면 9주 인출 시 1000 − 9×120 = −80
+        stubHappyPathChain();
+
+        service.reconfigure(strategyId, requesterId, reconfigureVr().withdrawShares(9).build());
+
+        // V × 1/10 = 100.00, 남은 평가금 120 — V 대비 +20% 위치 유지
+        assertThat(captureReconfigureCall().newValue()).isEqualByComparingTo("100.00");
+    }
+
+    @Test
+    @DisplayName("수량 인출: 보유를 모두 인출하면 withdrawShares 거절, 주문 취소·저장 없음")
+    void reconfigure_withdrawAllShares_rejected() {
+        stubHappyPathChain();
+
+        assertThatThrownBy(() -> service.reconfigure(strategyId, requesterId, reconfigureVr().withdrawShares(10).build()))
+                .isInstanceOfSatisfying(FieldRejectedException.class, e -> assertThat(e.field()).isEqualTo("withdrawShares"));
+
+        verify(orderCancelService, never()).cancelByCycle(any(), any());
+        verify(cycleSnapshotCreator, never()).reconfigureVrCycle(any(CycleSnapshotCreator.VrReconfiguration.class));
     }
 
     @Test
@@ -424,6 +449,8 @@ class VrReconfigureServiceTest {
         BigDecimal expectedAvgPrice = new BigDecimal("300.00").add(new BigDecimal("180.00"))
                 .divide(BigDecimal.valueOf(9), 2, java.math.RoundingMode.HALF_UP);
         assertThat(captured.postBalance().avgPrice()).isEqualByComparingTo(expectedAvgPrice);
+        // V: 인출 먼저 1000 × 6/10 = 600, 주입 + 3 × 120 = 960.00
+        assertThat(captured.newValue()).isEqualByComparingTo("960.00");
     }
 
     // --- 4) 비-VR 전략 ---

@@ -101,6 +101,7 @@ buyPrice(m)  = lowerBand ÷ (holdings + m − 1)  (scale=2, HALF_UP, m=1..20, di
 sellPrice(s) = upperBand ÷ (holdings − s + 1)  (scale=2, HALF_UP, s=1..20)
 
 V' = V + pool/G + recurringAmount + (평가금 − V) / (2√G)  (scale=2 HALF_UP, 중간 scale=10 — VrPosition.nextValue)
+- V=0이면 기준 V를 평가금으로 대신한다 → V' = 평가금 + pool/G + recurringAmount(괴리항 0). 현금만으로 시작해 bootstrap으로 보유가 생긴 첫 롤오버에서 V'가 평가금보다 훨씬 작아져 다음 날 매도 사다리가 보유분 대부분에 시장가 아래 매도를 거는 문제를 막는다. 보유 0이면 평가금 0이라 결과가 같다. 운영 롤오버와 BacktestEngine이 같은 식을 쓴다
      평가금 = holdings × 종가
      pool = 적립·인출 반영 전 예수금(`VrCycleRolloverService`)
 ```
@@ -133,7 +134,7 @@ V' = V + pool/G + recurringAmount + (평가금 − V) / (2√G)  (scale=2 HALF_U
   - 시작 전 재설정(`!currentCycle.hasStartedBy(nextTradeDate)`, `StrategyCycle.hasStartedBy` — 배치·미리보기와 같은 술어)은 새 사이클을 만들지 않고 첫 사이클을 in-place 갱신한다(`CycleSnapshotCreator.reconfigureVrCycleBeforeStart` — 버전 교체·`startAmount`·최신 포지션(`updateBalance`)·RESET 이력(차액이 있을 때)·사이클 VR 상세, startDate 유지, 램프 weeks는 최초 사이클 기준(음수면 0), 새 사이클 시작 알림 없음). 시작 후 재설정은 강제 롤오버이며 옛 사이클 종료일 = 새 사이클 시작일 = 오늘(KST, nextTradeDate 아님 — 하루 겹침이 stats 연속성 판정을 깬다)
   - 투자금 조정 진입은 `POST /api/trading-cycles/{id}/capital-injection`·`capital-withdrawal`로 옮겨졌다. `CapitalAdjustmentService`가 VR이면 입력 검증 뒤 `VrReconfigureService.reconfigure`(설정 필드는 현재값 유지, `ReconfigureVrCommand.ofInjection/ofWithdrawal`)로 위임하며 둘 다 `NOT_SUPPORTED`(현재가 HTTP·주문 취소가 트랜잭션 밖). `CapitalLedgerService`는 VR 직접 호출을 ISE로 막는다. vr-config의 투자금 필드(`inject*`·`withdraw*`)는 제거됨(2026-12-06), 투자금은 capital-injection/withdrawal만
   - 램프 시계(경과주수)는 재설정해도 리셋하지 않음 — 항상 전략 최초 사이클 startDate 기준
-  - 순수 파라미터 수정: V·holdings·deposit 이월. 수량 주입 +N주(단가 Pc): `holdings+=N`, `avgPrice` 가중평균, `V+=N×현재가`. 수량 인출 -N주: holdings·V 감소, 잔여 평단가 유지. 예수금 주입/인출은 deposit만 증감하고 V는 불변
+  - 순수 파라미터 수정: V·holdings·deposit 이월. 수량 주입 +N주(단가 Pc): `holdings+=N`, `avgPrice` 가중평균, `V+=N×현재가`. 수량 인출 -N주: holdings 감소, `V = V × 남은 수량/기존 수량`(밴드 안 위치 유지, 음수 불가 — 예전 `V −= N×현재가`는 평가금이 V보다 크면 음수), 잔여 평단가 유지, 0주가 되는 인출은 거절. 예수금 주입/인출은 deposit만 증감하고 V는 불변
   - 검증 순서: 램프 파라미터·투자금 추가 형태(수량 음수 금지 등)·인출식 최소자산 재검증까지 모두 통과한 뒤에만 브로커 미체결 주문 취소(`OrderCancelService`, 별도 트랜잭션이라 이후 실패해도 롤백 불가)를 호출 — 검증 실패 시 브로커에 실주문 취소가 나가지 않도록 순서 고정
 
 ## 3. PRIVACY (KISTA 고유 — 문헌 없음)
