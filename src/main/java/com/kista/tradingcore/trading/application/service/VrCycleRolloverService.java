@@ -112,7 +112,7 @@ class VrCycleRolloverService {
         LocalDate firstStart = strategyCyclePort.findFirstByStrategyId(strategy.id())
                 .orElseThrow(() -> new NoSuchElementException("VR 최초 사이클이 없습니다: " + strategy.id()))
                 .startDate();
-        long weeks = StrategyVrDetail.rampWeeks(firstStart, dueDate);
+        long weeks = StrategyVrDetail.rampWeeksAtDue(firstStart, dueDate);
 
         // 사이클 행을 잠근 뒤 잔고·V를 다시 읽어 롤오버한다 — 마감 리포트 마커 커밋 뒤 롤오버 전에 커밋된 투자금 추가·인출(CapitalLedgerService도 같은 행을 잠근다)을 반영하고,
         // 롤오버 중 들어온 조정은 잠금을 기다렸다가 새로 열린 사이클에서 처리된다.

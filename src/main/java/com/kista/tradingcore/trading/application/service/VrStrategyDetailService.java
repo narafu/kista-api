@@ -86,7 +86,7 @@ class VrStrategyDetailService {
                 : SessionTradeDates.lastOpenOnOrBefore(dueDate, marketCalendarPort).orElse(dueDate);
         // 다음 롤오버 예정값 — 롤오버와 같은 램프 시계(최초 사이클 시작일부터 due일까지 경과 주수)로 미리 계산
         Long weeksAtNext = dueDate != null && firstCycleStart != null
-                ? StrategyVrDetail.rampWeeks(firstCycleStart, dueDate) : null;
+                ? StrategyVrDetail.rampWeeksAtDue(firstCycleStart, dueDate) : null;
         return new VrSummary(
                 cycleVr.value(), vrDetail.bandWidth(), vrDetail.intervalWeeks(),
                 vrDetail.recurringAmount(), poolLimit, currentPool, cycleVr.poolLimitRate(), cycleVr.gradient(),
