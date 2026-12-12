@@ -411,14 +411,15 @@
   - 미처리 minor: `@NullMarked` 상실(Task 3), `InvestmentSeries.from` 단위 테스트 없음, BUY-null `@AssertTrue` 테스트 상실, `shared/build.gradle.kts` httpclient5 미사용이나 RestClient 기본 팩토리가 바뀔 수 있어 유지(R 판단), `deploy/server/roles`·`docker-compose.yml`의 "kista-web이 worker 내부 API를 호출" 주석은 낡았다(적용 순서는 그대로 유지).
 
 ### Q-38 13 U8: 자체 결정 모음 (2026-12-12)
-- 상태: 자체 결정(실행 세션 기본값). 바뀌는 상태 코드와 ui 요청은 `cross-repo.md` T절
+- 상태: 자체 결정(실행 세션 기본값), 마지막 두 항목은 사용자 승인. 바뀌는 상태 코드와 ui 요청은 `cross-repo.md` T절
 - 내용·결정:
   - "이미 그 상태" 409는 `StrategyService`의 세 줄(일시정지·재개·종료)만이다. 경합으로 보관된 전략(`stateWriter.pause`·`updateStatusUnlessArchived` 실패)과 `requireNotArchived`의 "종료된 전략은 변경할 수 없습니다."는 400으로 뒀다(같은 문장이 경합 여부로 상태 코드가 갈리지 않게).
   - 새 예외 `StrategyStatusConflictException`·`BrokerCallFailedException`은 `IllegalStateException` 하위로 뒀다. 검증 POST 3곳(`StrategyCreationService.validate`·`VrReconfigureService.validate`·`StrategyService.validateUpdate`)이 ISE를 200 `fieldErrors`로 돌려주는 동작을 그대로 두려는 것이다(`VrReconfigureServiceTest.validate_priceCallFailure_returnsFieldError`).
   - `BrokerCallGuard.wrap`은 증권사 타입 예외만 그대로 던지고 나머지는 전부 502다. `IllegalArgumentException`을 면제하면 응답 파싱 실패(`NumberFormatException` 등)가 원문 400으로 샌다. 미등록 증권사 IAE(`BrokerRouter`)는 `Broker` 3개 모두 어댑터가 있어 도달하지 않는다.
   - 502 `BROKER_CALL_FAILED`는 오류 보고(`AppErrorRaisedEvent`)를 하지 않는다(전의 400과 같다, `wrap`이 warn 로그를 남긴다).
   - `OrderStateConflictException` 409는 메시지에 orderId가 실려 고정 detail로 낸다. `PrivacyValuationException` 422는 matching에 웹 어댑터가 없어 `TradingProblemDetails`가 매핑한다(지금 호출부가 모두 잡아 HTTP로 나가지 않는다).
-  - **넣지 않은 것(사용자 판단 필요)**: `11-db-tables.md` 266줄 ①이 U8로 넘긴 `reopenCycleIfEnded` 동시 재개의 `uq_strategy_cycle_open` 위반(미매핑 500). `StrategyService`가 클래스 단위 `@Transactional`이라 `createCycleAndSnapshot`이 같은 트랜잭션에 합류하고, 위반은 flush·커밋 때 터져 메서드 안 catch로 409를 만들 수 없다. 하려면 재개를 별도 트랜잭션 경계로 나누는 구조 변경이 필요하다. 동시 재개 2회는 드물어 500을 그대로 둘지 묻는다.
+  - `11-db-tables.md` 266줄 ①(동시 재개 `uq_strategy_cycle_open` 위반 500): 사용자 승인(2026-12-12)으로 U8에 넣었다. `reopenCycleIfEnded`가 종료 사이클 행을 잠근 뒤(`StrategyCyclePort.lockForUpdate`, 기존 패턴) 다시 읽어, 나중 요청은 먼저 열린 사이클을 보고 재오픈을 건너뛰고 200으로 끝난다(409가 아니다 — 같은 값 ACTIVE를 다시 쓰는 것뿐이라). `ConcurrentResumeIT`가 두 요청을 "종료 사이클을 본 뒤"로 맞춰 고정하고, 잠금을 빼면 실패한다.
+  - 경합으로 보관된 전략의 "종료된 전략은 변경할 수 없습니다."는 400 유지(사용자 승인 2026-12-12). `requireNotArchived` 8곳과 같은 문장·같은 뜻이라 경합 여부로 상태 코드를 가르지 않는다. 보관 거절 전체를 409로 옮기는 것은 별도 계약 변경으로, ui 확인을 새로 받아야 한다.
 
 ## Fable 대기 작업 (2026-11-15 추가) — 2026-11-16 처리
 
