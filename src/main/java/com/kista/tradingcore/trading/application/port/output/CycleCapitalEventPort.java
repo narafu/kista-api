@@ -5,7 +5,9 @@ import com.kista.tradingcore.trading.domain.model.CycleCapitalEvent;
 import java.util.Collection;
 import java.util.List;
 import java.util.UUID;
+import org.springframework.modulith.NamedInterface;
 
+@NamedInterface("api")
 public interface CycleCapitalEventPort {
 
     CycleCapitalEvent save(CycleCapitalEvent event);

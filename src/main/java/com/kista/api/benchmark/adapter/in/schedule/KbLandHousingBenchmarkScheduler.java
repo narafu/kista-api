@@ -6,6 +6,7 @@ import com.kista.shared.platform.time.TimeZones;
 import com.kista.api.benchmark.application.service.HousingBenchmarkService;
 import lombok.RequiredArgsConstructor;
 import com.kista.shared.platform.role.ConditionalOnWorkerRole;
+import org.springframework.modulith.NamedInterface;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
@@ -15,6 +16,7 @@ import java.time.Duration;
 @Component
 @RequiredArgsConstructor
 @ConditionalOnWorkerRole
+@NamedInterface("api")
 public class KbLandHousingBenchmarkScheduler {
 
     private final HousingBenchmarkService housingBenchmarkService;

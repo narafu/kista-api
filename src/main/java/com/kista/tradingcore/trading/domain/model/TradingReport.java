@@ -5,7 +5,9 @@ import com.kista.shared.kernel.StrategyTicker;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import org.springframework.modulith.NamedInterface;
 
+@NamedInterface("api")
 public record TradingReport(
         LocalDate date,                  // 거래일
         StrategyType strategyType,      // 전략 유형

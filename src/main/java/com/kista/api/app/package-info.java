@@ -5,9 +5,20 @@
 // 프로세스 고유 라우트 인가 규칙(RootSecurityPolicy — platform.security.SecurityRoutePolicy 구현),
 // 스케쥴러 수동 트리거(AdminSchedulerController — kista-scheduler role 전용 게이팅이라 ops 소유 부적합).
 // CLOSED이되 NamedInterface 0개 — 컨트롤러/@ControllerAdvice는 아무 모듈도 참조하지 않으므로
-// 모든 모듈 NamedInterface로 fan-out해도 순환에 참여 불가(sink 모듈).
+// 여러 모듈 "api"로 fan-out해도 순환에 참여 불가(sink 모듈).
 @org.springframework.modulith.ApplicationModule(
     id = "app",
-    type = org.springframework.modulith.ApplicationModule.Type.CLOSED
+    type = org.springframework.modulith.ApplicationModule.Type.CLOSED,
+    allowedDependencies = {
+        "account :: api",
+        "benchmark :: api",
+        "calendar :: api",
+        "finance :: api",
+        "ops :: api",
+        "trading :: api",
+        "user :: api",
+        "kernel",
+        "platform"
+    }
 )
 package com.kista.api.app;

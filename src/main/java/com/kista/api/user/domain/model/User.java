@@ -7,6 +7,7 @@ import org.jspecify.annotations.Nullable;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.UUID;
+import org.springframework.modulith.NamedInterface;
 
 public record User(
         UUID id,                        // 카카오 OAuth UID (앱에서 할당)
@@ -38,6 +39,7 @@ public record User(
     }
 
     // 이미 ACTIVE인 사용자 재승인 시 발생 — ProblemDetailExceptionHandler에서 409 매핑
+    @NamedInterface("api")
     public static class AlreadyActiveException extends IllegalStateException {
         public AlreadyActiveException() {
             super("이미 승인된 사용자입니다.");
