@@ -171,8 +171,13 @@ public class StrategyService {
         // 대체 사이클을 만든다) — 그 불변식이 깨졌을 때 여기서 VR 상세(strategy_cycle_vr) 없는 사이클을
         // 만들어버리는 사고를 막기 위해 명시적으로 제외한다
         if (strategy.isVr()) return;
-        StrategyCycle latestCycle = strategyCyclePort.findLatestByStrategyId(strategy.id()).orElse(null);
-        if (latestCycle == null || !latestCycle.isEnded()) return;
+        StrategyCycle endedCycle = strategyCyclePort.findLatestByStrategyId(strategy.id()).orElse(null);
+        if (endedCycle == null || !endedCycle.isEnded()) return;
+        // 동시 재개 직렬화 — 종료 사이클 행을 잠근 뒤 다시 읽는다. 먼저 커밋한 재개가 새 사이클을 열었으면 건너뛴다
+        // (잠그지 않으면 둘째 재개가 uq_strategy_cycle_open에 막혀 500). 잠금은 resume 트랜잭션(클래스 @Transactional) 커밋까지 유지된다
+        strategyCyclePort.lockForUpdate(endedCycle.id());
+        StrategyCycle latestCycle = strategyCyclePort.findLatestByStrategyId(strategy.id()).orElseThrow();
+        if (!latestCycle.isEnded()) return;
         StrategyVersion activeVersion = strategyVersionPort.findActiveByStrategyId(strategy.id())
                 .orElseThrow(() -> new NoSuchElementException("활성 전략 버전이 없습니다: " + strategy.id()));
         BigDecimal closingPrice = cyclePositionPort.findLatestOneByStrategyId(strategy.id())
