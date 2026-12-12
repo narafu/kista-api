@@ -21,7 +21,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 @Execution(ExecutionMode.SAME_THREAD)
 class TtlResultCacheTest {
 
-    // 테스트에서 임의 시각으로 이동시킬 수 있는 가변 Clock — TossRedisTokenStore 테스트 패턴 재사용
+    // 테스트에서 임의 시각으로 이동시킬 수 있는 가변 Clock — TossTokenCacheTest 패턴과 같다
     private static final class MutableClock extends Clock {
         private Instant now;
 

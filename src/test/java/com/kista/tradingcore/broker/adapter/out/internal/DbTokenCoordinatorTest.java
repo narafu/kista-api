@@ -38,6 +38,17 @@ class DbTokenCoordinatorTest {
     }
 
     @Test
+    @DisplayName("남은 유효 시간이 0초 이하인 토큰은 저장하지 않고 이번 호출에만 반환")
+    void obtain_whenIssuedTokenHasNoLifetime_returnsWithoutSaving() {
+        when(cachePort.findValidToken(eq(ACCOUNT_ID), any())).thenReturn(Optional.empty());
+
+        String result = coordinator.obtain(ACCOUNT_ID, () -> new TokenCoordinator.IssuedToken("no-expiry-token", 0));
+
+        assertThat(result).isEqualTo("no-expiry-token");
+        verify(cachePort, never()).saveToken(any(), any(), any());
+    }
+
+    @Test
     @DisplayName("캐시에 유효 토큰 있으면 issuer 호출 없이 반환")
     void obtain_whenCacheHit_returnsCachedTokenWithoutIssuing() {
         when(cachePort.findValidToken(eq(ACCOUNT_ID), any())).thenReturn(Optional.of("cached-token"));

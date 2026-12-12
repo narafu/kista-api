@@ -27,13 +27,13 @@ import java.util.UUID;
 class TossAuthApi implements BrokerConnectionTestPort {
 
     private final RestClient tossRestClient; // baseUrl은 TossConfig가 빈 생성 시점에 고정 — 여기선 상대 경로만 다룬다
-    private final TossDistributedTokenCoordinator tokenCoordinator;
+    private final TossTokenCache tokenCache; // client_id 키 메모리 토큰 캐시
 
     // ── 토큰 발급 / 401 복구 — TossHttpClient가 구체 타입으로 직접 주입 ─────────────
 
     public String getToken(UUID accountId, String clientId, String clientSecret) {
-        return tokenCoordinator.obtain(
-                accountId,
+        return tokenCache.obtain(
+                clientId,
                 () -> issueAccountToken(accountId, clientId, clientSecret));
     }
 
@@ -44,11 +44,11 @@ class TossAuthApi implements BrokerConnectionTestPort {
         return new TokenCoordinator.IssuedToken(response.accessToken(), response.expiresIn());
     }
 
-    // forceReissue=true — 동일 rejectedAccessToken이 반복 거절된 경우, 지문 보호 재사용을 건너뛰고 실제 재발급을 강제한다
+    // forceReissue=true — 동일 rejectedAccessToken이 반복 거절된 경우, 최근 발급 보호 재사용을 건너뛰고 실제 재발급을 강제한다
     public TokenCoordinator.RecoveredToken recoverToken(
             UUID accountId, String clientId, String clientSecret, String rejectedAccessToken, boolean forceReissue) {
-        return tokenCoordinator.recover(
-                accountId,
+        return tokenCache.recover(
+                clientId,
                 rejectedAccessToken,
                 () -> issueAccountToken(accountId, clientId, clientSecret),
                 forceReissue);
@@ -64,15 +64,28 @@ class TossAuthApi implements BrokerConnectionTestPort {
     @Override
     public BrokerAccountVerification verifyAccount(String appKey, String secretKey, String accountNo) {
         // Toss는 계좌번호(accountNo) 대신 clientId/secret으로 accountSeq를 조회해 검증
-        String token = issueOAuthToken(appKey, secretKey).accessToken();
-        return new BrokerAccountVerification(fetchAccountSeq(token));
+        return new BrokerAccountVerification(verifyWithFreshToken(appKey, secretKey));
     }
 
     @Override
     public void verifyCredentials(String appKey, String secretKey) {
-        // Toss는 자격증명 단독 검증 엔드포인트가 없어 accounts 조회로 검증 (토큰 캐시 저장 없음)
-        String token = issueOAuthToken(appKey, secretKey).accessToken();
-        fetchAccountSeq(token);
+        // Toss는 자격증명 단독 검증 엔드포인트가 없어 accounts 조회로 검증
+        verifyWithFreshToken(appKey, secretKey);
+    }
+
+    // 연결 테스트용 발급 — Toss는 같은 client_id로 재발급하면 운영 중인 토큰을 무효화하므로,
+    // 이미 등록된 계좌의 키라면 진행 중인 배치의 다음 호출이 401이 된다. 발급한 토큰을 같은 client_id 캐시에 넣어
+    // 다음 API 호출이 재발급 없이 이 토큰을 쓰게 한다(B7). 발급·저장은 캐시의 client_id 락 안에서 해
+    // 배치의 401 복구가 그 사이 재발급해 검증 토큰을 무효화하지 못하게 하고, 계좌 조회는 락 밖에서 해
+    // 배치가 검증의 외부 호출을 기다리지 않게 한다 → accountSeq 반환
+    private String verifyWithFreshToken(String clientId, String clientSecret) {
+        return tokenCache.issueForVerification(
+                clientId,
+                () -> {
+                    TokenResponse response = issueOAuthToken(clientId, clientSecret);
+                    return new TokenCoordinator.IssuedToken(response.accessToken(), response.expiresIn());
+                },
+                this::fetchAccountSeq);
     }
 
     // ── private helpers ────────────────────────────────────────────────────────

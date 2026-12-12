@@ -1,5 +1,6 @@
 package com.kista.tradingcore.broker.adapter.out.persistence;
 
+import com.kista.tradingcore.broker.application.port.output.AccountTokenEvictionPort;
 import com.kista.tradingcore.broker.application.port.output.BrokerTokenCachePort;
 import lombok.AccessLevel;
 import lombok.RequiredArgsConstructor;
@@ -14,7 +15,9 @@ import java.util.UUID;
 
 @Component
 @RequiredArgsConstructor(access = AccessLevel.PACKAGE) // BrokerTokenJpaRepository가 package-private
-public class BrokerTokenPersistenceAdapter implements BrokerTokenCachePort {
+// broker_tokens(메리츠 토큰) 저장소 — 계좌 단위 제거(AccountTokenEvictionPort)도 여기서 한다.
+// Toss 토큰은 client_id 키 메모리 캐시(TossTokenCache)라 계좌 단위로 지울 대상이 없다
+public class BrokerTokenPersistenceAdapter implements BrokerTokenCachePort, AccountTokenEvictionPort {
 
     private final BrokerTokenJpaRepository repository;
 
@@ -39,7 +42,7 @@ public class BrokerTokenPersistenceAdapter implements BrokerTokenCachePort {
 
     @Override
     @Transactional // bulk delete는 트랜잭션 필수 — 기본 REQUIRED라 탈퇴 정리 트랜잭션에 합류(REQUIRES_NEW 금지)
-    public void deleteByAccountIds(Collection<UUID> accountIds) {
+    public void evict(Collection<UUID> accountIds) {
         if (accountIds.isEmpty()) return;
         repository.deleteAllByIdInBatch(accountIds);
     }

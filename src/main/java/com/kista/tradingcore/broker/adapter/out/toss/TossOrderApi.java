@@ -1,5 +1,7 @@
 package com.kista.tradingcore.broker.adapter.out.toss;
 
+import com.kista.tradingcore.broker.application.port.output.BrokerOrderCorrectionPort;
+import com.kista.tradingcore.broker.application.port.output.ExecutionPort;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import com.kista.tradingcore.broker.domain.model.BrokerAccountRef;
 import com.kista.tradingcore.broker.domain.model.CancelInstruction;
@@ -32,13 +34,14 @@ import java.util.stream.Stream;
 
 @Component
 @RequiredArgsConstructor
-class TossOrderApi {
+class TossOrderApi implements BrokerOrderCorrectionPort, ExecutionPort {
 
     // Toss 주문 API 경로
     private static final String ORDER_PATH = "/api/v1/orders";
 
     private final TossHttpClient tossHttpClient;
 
+    @Override
     public OrderResult place(OrderInstruction instruction, BrokerAccountRef account) {
         // Toss는 MOC·MOO 미지원 — MOC는 LIMIT+CLS, MOO는 LIMIT+DAY로 대체(주식 orderType은 LIMIT만)
         Map<String, Object> body = new LinkedHashMap<>();
@@ -66,6 +69,7 @@ class TossOrderApi {
         return new OrderResult(resp.orderId());
     }
 
+    @Override
     public CancelOutcome cancel(CancelInstruction instruction, BrokerAccountRef account) {
         try {
             // POST /api/v1/orders/{externalOrderId}/cancel — DELETE 아님 (Toss 공식 스펙, cancelOrder)
@@ -81,6 +85,7 @@ class TossOrderApi {
         }
     }
 
+    @Override
     public List<Execution> getExecutions(LocalDate from, LocalDate to, StrategyTicker ticker, BrokerAccountRef account) {
         // CLOSED + OPEN 두 상태 모두 조회 — PARTIAL_FILLED는 스펙상 두 그룹 모두에 속해 같은 주문이 양쪽에 올 수 있다.
         // 주문당 누적 체결이므로 orderId별 1건, 두 조회 사이 체결이 진행됐으면 수량이 큰 쪽을 남긴다
