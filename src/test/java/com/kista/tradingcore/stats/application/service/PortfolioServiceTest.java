@@ -2,8 +2,6 @@ package com.kista.tradingcore.stats.application.service;
 
 import com.kista.shared.kernel.Broker;
 import com.kista.shared.kernel.Currency;
-import com.kista.shared.kernel.OrderDirection;
-import com.kista.shared.kernel.OrderType;
 import com.kista.shared.kernel.StrategyTicker;
 import com.kista.shared.kernel.StrategyType;
 import com.kista.tradingcore.account.application.port.output.AccountPort;
@@ -30,6 +28,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
+import static com.kista.tradingcore.support.TradingFixtures.anOrder;
 
 @ExtendWith(MockitoExtension.class)
 class PortfolioServiceTest {
@@ -102,8 +101,15 @@ class PortfolioServiceTest {
     }
 
     private Order order(UUID accountId, StrategyTicker ticker) {
-        return new Order(UUID.randomUUID(), accountId, UUID.randomUUID(), LocalDate.of(2026, 1, 5), ticker,
-                OrderType.LOC, null, OrderDirection.BUY, "leg", BigDecimal.valueOf(3), new BigDecimal("100.00"),
-                null, null, null, null);
+        return anOrder()
+                .accountId(accountId)
+                .tradeDate(LocalDate.of(2026, 1, 5))
+                .ticker(ticker)
+                .timing(null)
+                .orderLeg("leg")
+                .quantity(BigDecimal.valueOf(3))
+                .price(new BigDecimal("100.00"))
+                .status(null)
+                .build();
     }
 }

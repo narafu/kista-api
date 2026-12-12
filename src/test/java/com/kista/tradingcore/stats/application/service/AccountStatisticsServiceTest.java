@@ -4,8 +4,6 @@ import com.kista.shared.support.FixedClockTestConfig;
 import com.kista.tradingcore.account.domain.model.Account;
 import com.kista.shared.kernel.Broker;
 import com.kista.shared.kernel.Currency;
-import com.kista.shared.kernel.OrderDirection;
-import com.kista.shared.kernel.OrderType;
 import com.kista.tradingcore.trading.domain.model.Order;
 import java.time.LocalDate;
 import com.kista.shared.kernel.StrategyTicker;
@@ -33,6 +31,8 @@ import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
+import static com.kista.tradingcore.support.TradingFixtures.anAccount;
+import static com.kista.tradingcore.support.TradingFixtures.anOrder;
 
 @ExtendWith(MockitoExtension.class)
 class AccountStatisticsServiceTest {
@@ -52,7 +52,7 @@ class AccountStatisticsServiceTest {
         service = new AccountStatisticsService(
                 accountPort, cyclePositionPort, orderPort, portfolioPort, marketData, FixedClockTestConfig.FIXED);
         // 실제 Account record — account.toBrokerRef()가 인스턴스 메서드
-        Account account = new Account(accountId, userId, "테스트계좌", "74420614-01", "key", "secret", null, Broker.TOSS, null, null);
+        Account account = anAccount().id(accountId).userId(userId).accountNo("74420614-01").build();
         lenient().when(accountPort.requireOwnedAccount(accountId, userId)).thenReturn(account);
     }
 
@@ -119,13 +119,21 @@ class AccountStatisticsServiceTest {
     }
 
     private Account account(UUID id, Broker broker) {
-        return new Account(id, userId, "계좌", "1", "key", "secret", null, broker, null, null);
+        return anAccount().id(id).userId(userId).nickname("계좌").accountNo("1").broker(broker).build();
     }
 
     private Order filled(UUID account, StrategyTicker ticker, String qty, String price) {
-        return new Order(UUID.randomUUID(), account, UUID.randomUUID(), LocalDate.of(2026, 1, 5), ticker,
-                OrderType.LOC, null, OrderDirection.BUY, new BigDecimal(qty), new BigDecimal(price),
-                null, null, new BigDecimal(qty), new BigDecimal(price));
+        return anOrder()
+                .accountId(account)
+                .tradeDate(LocalDate.of(2026, 1, 5))
+                .ticker(ticker)
+                .timing(null)
+                .quantity(new BigDecimal(qty))
+                .price(new BigDecimal(price))
+                .status(null)
+                .filledQuantity(new BigDecimal(qty))
+                .filledPrice(new BigDecimal(price))
+                .build();
     }
 
 }

@@ -11,6 +11,7 @@ import java.util.List;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static com.kista.tradingcore.support.TradingFixtures.aCyclePosition;
 
 class CapitalLedgerTimelineTest {
 
@@ -19,8 +20,14 @@ class CapitalLedgerTimelineTest {
     private static BigDecimal bd(long v) { return BigDecimal.valueOf(v); }
 
     private static CyclePosition pos(UUID id, String createdAt, long deposit, long holdings, Long avg) {
-        return new CyclePosition(id, CYCLE, bd(deposit), null, avg == null ? null : bd(avg), bd(holdings),
-                Instant.parse(createdAt));
+        return aCyclePosition()
+                .id(id)
+                .strategyCycleId(CYCLE)
+                .deposit(bd(deposit))
+                .avgPrice(avg == null ? null : bd(avg))
+                .holdings(bd(holdings))
+                .createdAt(Instant.parse(createdAt))
+                .build();
     }
 
     private static CycleCapitalEvent ev(UUID posId, String at, long dep, long hold, long principal) {

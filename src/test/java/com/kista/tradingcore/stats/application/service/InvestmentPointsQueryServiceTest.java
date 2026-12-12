@@ -6,9 +6,6 @@ import com.kista.tradingcore.account.application.port.output.AccountPort;
 import com.kista.tradingcore.account.domain.model.Account;
 import com.kista.shared.kernel.Broker;
 import com.kista.shared.kernel.Currency;
-import com.kista.tradingcore.trading.domain.model.StrategyCycleSeedType;
-import com.kista.tradingcore.trading.domain.model.StrategyStatus;
-import com.kista.shared.kernel.StrategyTicker;
 import com.kista.shared.kernel.StrategyType;
 import com.kista.tradingcore.trading.application.port.output.CycleCapitalEventPort;
 import com.kista.tradingcore.trading.application.port.output.CyclePositionPort;
@@ -42,6 +39,10 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
+import static com.kista.tradingcore.support.TradingFixtures.anAccount;
+import static com.kista.tradingcore.support.TradingFixtures.aCyclePosition;
+import static com.kista.tradingcore.support.TradingFixtures.aStrategy;
+import static com.kista.tradingcore.support.TradingFixtures.aStrategyCycle;
 
 // Task 5로 api BenchmarkService.buildInvestmentContext에서 이전된 소유권 검증·MOCK 계좌 필터링·
 // InvestmentIndexCalculator 배선 책임을 검증한다 — 스냅/벤치마크 비교 로직 자체는 api의
@@ -65,24 +66,28 @@ class InvestmentPointsQueryServiceTest {
     private static final UUID ACCOUNT_ID = UUID.randomUUID();
     private static final UUID STRATEGY_ID = UUID.randomUUID();
 
-    private static final Strategy STRATEGY = new Strategy(
-            STRATEGY_ID, ACCOUNT_ID, StrategyType.INFINITE, StrategyStatus.ACTIVE,
-            StrategyTicker.SOXL, StrategyCycleSeedType.NONE);
+    private static final Strategy STRATEGY = aStrategy().id(STRATEGY_ID).accountId(ACCOUNT_ID).build();
 
     private static Account testAccount(UUID ownerId) {
-        return new Account(ACCOUNT_ID, ownerId, "테스트계좌",
-                "74420614", "appKey", "appSecret", null, Broker.TOSS, null, null);
+        return anAccount().id(ACCOUNT_ID).userId(ownerId).appKey("appKey").secretKey("appSecret").build();
     }
 
     private static StrategyCycle activeCycle(String start, String startDate) {
-        return new StrategyCycle(UUID.randomUUID(), STRATEGY_ID, null,
-                new BigDecimal(start), null, LocalDate.parse(startDate), null,
-                Instant.parse(startDate + "T00:00:00Z"));
+        return aStrategyCycle()
+                .strategyId(STRATEGY_ID)
+                .startAmount(new BigDecimal(start))
+                .startDate(LocalDate.parse(startDate))
+                .createdAt(Instant.parse(startDate + "T00:00:00Z"))
+                .build();
     }
 
     private static CyclePosition depositSnapshot(UUID cycleId, String deposit, String createdAt) {
-        return new CyclePosition(UUID.randomUUID(), cycleId, new BigDecimal(deposit),
-                null, null, BigDecimal.valueOf(0), Instant.parse(createdAt));
+        return aCyclePosition()
+                .strategyCycleId(cycleId)
+                .deposit(new BigDecimal(deposit))
+                .holdings(BigDecimal.valueOf(0))
+                .createdAt(Instant.parse(createdAt))
+                .build();
     }
 
     @Test
@@ -126,8 +131,13 @@ class InvestmentPointsQueryServiceTest {
     @Test
     void PORTFOLIO_scope는_모의계좌를_제외한_전략만_조회한다() {
         UUID mockAccountId = UUID.randomUUID();
-        Account mockAccount = new Account(mockAccountId, USER_ID, "모의계좌",
-                "00000000", "key", "secret", null, Broker.MOCK, null, null);
+        Account mockAccount = anAccount()
+                .id(mockAccountId)
+                .userId(USER_ID)
+                .nickname("모의계좌")
+                .accountNo("00000000")
+                .broker(Broker.MOCK)
+                .build();
         when(accountPort.findByUserId(USER_ID)).thenReturn(List.of(testAccount(USER_ID), mockAccount));
         when(strategyPort.findByAccountIds(List.of(ACCOUNT_ID))).thenReturn(Map.of(ACCOUNT_ID, List.of(STRATEGY)));
         StrategyCycle cycle = activeCycle("100.00", "2026-01-05");
@@ -149,12 +159,15 @@ class InvestmentPointsQueryServiceTest {
 
     @Test
     void PORTFOLIO_scope는_DCA_전략도_포함한다() {
-        Strategy dca = new Strategy(UUID.randomUUID(), ACCOUNT_ID, StrategyType.DCA, StrategyStatus.ACTIVE,
-                StrategyTicker.SOXL, StrategyCycleSeedType.NONE);
+        Strategy dca = aStrategy().accountId(ACCOUNT_ID).type(StrategyType.DCA).build();
         when(accountPort.findByUserId(USER_ID)).thenReturn(List.of(testAccount(USER_ID)));
         when(strategyPort.findByAccountIds(List.of(ACCOUNT_ID))).thenReturn(Map.of(ACCOUNT_ID, List.of(STRATEGY, dca)));
-        StrategyCycle cycle = new StrategyCycle(UUID.randomUUID(), dca.id(), null, BigDecimal.ZERO, null,
-                LocalDate.of(2026, 1, 5), null, Instant.parse("2026-01-05T00:00:00Z"));
+        StrategyCycle cycle = aStrategyCycle()
+                .strategyId(dca.id())
+                .startAmount(BigDecimal.ZERO)
+                .startDate(LocalDate.of(2026, 1, 5))
+                .createdAt(Instant.parse("2026-01-05T00:00:00Z"))
+                .build();
         ArgumentCaptor<Set<UUID>> idsCaptor = ArgumentCaptor.forClass(Set.class);
         when(strategyCyclePort.findByStrategyIds(idsCaptor.capture())).thenReturn(List.of(cycle));
         when(cyclePositionPort.findByUserAndRange(eq(USER_ID), eq(Instant.EPOCH), any())).thenReturn(List.of(
@@ -169,7 +182,15 @@ class InvestmentPointsQueryServiceTest {
     }
 
     private Account account(UUID id, Broker broker) {
-        return new Account(id, USER_ID, "계좌", "n", "k", "s", null, broker, null, null);
+        return anAccount()
+                .id(id)
+                .userId(USER_ID)
+                .nickname("계좌")
+                .accountNo("n")
+                .appKey("k")
+                .secretKey("s")
+                .broker(broker)
+                .build();
     }
 
     @Test
@@ -219,12 +240,22 @@ class InvestmentPointsQueryServiceTest {
         StrategyCycle cycle = activeCycle("0", "2026-10-30");
         when(strategyCyclePort.findByStrategyIds(Set.of(STRATEGY_ID))).thenReturn(List.of(cycle));
         // 현재값(제자리 갱신된 행) — 11-07 행에 +100/-350 이력이 걸려 있다
-        CyclePosition nov6 = new CyclePosition(UUID.randomUUID(), cycle.id(), new BigDecimal("700.00"),
-                new BigDecimal("2238.59"), new BigDecimal("2268.34"), new BigDecimal("0.26291013"),
-                Instant.parse("2026-11-06T00:10:02.630968Z"));
-        CyclePosition nov7 = new CyclePosition(UUID.randomUUID(), cycle.id(), new BigDecimal("350.40"),
-                new BigDecimal("2238.67"), new BigDecimal("2264.05"), new BigDecimal("0.30736563"),
-                Instant.parse("2026-11-07T00:10:03.127918Z"));
+        CyclePosition nov6 = aCyclePosition()
+                .strategyCycleId(cycle.id())
+                .deposit(new BigDecimal("700.00"))
+                .closingPrice(new BigDecimal("2238.59"))
+                .avgPrice(new BigDecimal("2268.34"))
+                .holdings(new BigDecimal("0.26291013"))
+                .createdAt(Instant.parse("2026-11-06T00:10:02.630968Z"))
+                .build();
+        CyclePosition nov7 = aCyclePosition()
+                .strategyCycleId(cycle.id())
+                .deposit(new BigDecimal("350.40"))
+                .closingPrice(new BigDecimal("2238.67"))
+                .avgPrice(new BigDecimal("2264.05"))
+                .holdings(new BigDecimal("0.30736563"))
+                .createdAt(Instant.parse("2026-11-07T00:10:03.127918Z"))
+                .build();
         when(cyclePositionPort.findByStrategyAndRange(eq(STRATEGY_ID), eq(Instant.EPOCH), any()))
                 .thenReturn(List.of(nov6, nov7));
         when(cycleCapitalEventPort.findByCycleIds(any())).thenReturn(List.of(

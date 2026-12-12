@@ -1,15 +1,9 @@
 package com.kista.tradingcore.stats.application.service;
 
-import com.kista.shared.kernel.Broker;
 import com.kista.shared.kernel.Currency;
-import com.kista.tradingcore.trading.domain.model.StrategyCycleSeedType;
-import com.kista.tradingcore.trading.domain.model.StrategyStatus;
-import com.kista.shared.kernel.StrategyTicker;
-import com.kista.shared.kernel.StrategyType;
 import com.kista.shared.platform.time.TimeZones;
 import com.kista.shared.support.FixedClockTestConfig;
 import com.kista.tradingcore.account.application.port.output.AccountPort;
-import com.kista.tradingcore.account.domain.model.Account;
 import com.kista.tradingcore.stats.application.InvestmentIndexCalculator;
 import com.kista.tradingcore.stats.domain.model.EquityPoint;
 import com.kista.tradingcore.stats.domain.model.InvestmentPoint;
@@ -40,6 +34,10 @@ import java.util.UUID;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.when;
+import static com.kista.tradingcore.support.TradingFixtures.anAccount;
+import static com.kista.tradingcore.support.TradingFixtures.aCyclePosition;
+import static com.kista.tradingcore.support.TradingFixtures.aStrategy;
+import static com.kista.tradingcore.support.TradingFixtures.aStrategyCycle;
 
 // 곡선(TradingStatsService.getEquityCurve)과 지수(InvestmentIndexCalculator.calculate)에 같은 사이클·스냅샷을 넣어
 // 날짜별로 "그날 어떤 사이클의 값이 쓰였는가"를 대조하는 특성화 테스트 — 코드를 고치지 않고 지금 갈리는 지점을 고정한다.
@@ -77,11 +75,14 @@ class StatsCurveIndexDivergenceTest {
     private Both run(List<StrategyCycle> cycles, List<CyclePosition> positions, UUID... strategyIds) {
         List<Strategy> strategies = new ArrayList<>();
         for (UUID id : strategyIds) {
-            strategies.add(new Strategy(id, ACCOUNT_ID, StrategyType.INFINITE, StrategyStatus.ACTIVE,
-                    StrategyTicker.SOXL, StrategyCycleSeedType.NONE));
+            strategies.add(aStrategy().id(id).accountId(ACCOUNT_ID).build());
         }
-        when(accountPort.findByUserId(USER_ID)).thenReturn(List.of(new Account(ACCOUNT_ID, USER_ID, "테스트계좌",
-                "74420614", "appKey", "appSecret", null, Broker.TOSS, null, null)));
+        when(accountPort.findByUserId(USER_ID)).thenReturn(List.of(anAccount()
+                .id(ACCOUNT_ID)
+                .userId(USER_ID)
+                .appKey("appKey")
+                .secretKey("appSecret")
+                .build()));
         when(strategyPort.findByAccountIds(List.of(ACCOUNT_ID))).thenReturn(Map.of(ACCOUNT_ID, strategies));
         when(strategyCyclePort.findByStrategyIds(any())).thenReturn(cycles);
         when(cyclePositionPort.findByCycleIdsAndRange(any(), any(), any())).thenReturn(positions);
@@ -256,10 +257,22 @@ class StatsCurveIndexDivergenceTest {
         UUID lo = UUID.fromString("00000000-0000-7000-8000-000000000001");
         UUID hi = UUID.fromString("00000000-0000-7000-8000-000000000002");
         Instant same = kst("2026-03-01T00:00");
-        StrategyCycle a = new StrategyCycle(lo, s, null, new BigDecimal("1000"), new BigDecimal("1100"),
-                LocalDate.parse("2026-03-01"), LocalDate.parse("2026-03-10"), same);
-        StrategyCycle b = new StrategyCycle(hi, s, null, new BigDecimal("5000"), null,
-                LocalDate.parse("2026-03-10"), null, same);
+        StrategyCycle a = aStrategyCycle()
+                .id(lo)
+                .strategyId(s)
+                .startAmount(new BigDecimal("1000"))
+                .endAmount(new BigDecimal("1100"))
+                .startDate(LocalDate.parse("2026-03-01"))
+                .endDate(LocalDate.parse("2026-03-10"))
+                .createdAt(same)
+                .build();
+        StrategyCycle b = aStrategyCycle()
+                .id(hi)
+                .strategyId(s)
+                .startAmount(new BigDecimal("5000"))
+                .startDate(LocalDate.parse("2026-03-10"))
+                .createdAt(same)
+                .build();
         Both r = run(List.of(b, a), List.of( // 사이클 목록 순서도 뒤집어 입력 순서 의존이 없음을 같이 본다
                 snap(a, "2026-03-09T12:00", "1050"), snap(b, "2026-03-10T12:00", "5000"), snap(b, "2026-03-11T12:00", "5100")), s);
 
@@ -271,15 +284,24 @@ class StatsCurveIndexDivergenceTest {
     // ── 헬퍼 ──────────────────────────────────────────────────────────────
 
     static StrategyCycle cycle(UUID strategyId, String open, String end, String startDate, String endDate, String createdAtKst) {
-        return new StrategyCycle(UUID.randomUUID(), strategyId, null, new BigDecimal(open),
-                end == null ? null : new BigDecimal(end), LocalDate.parse(startDate),
-                endDate == null ? null : LocalDate.parse(endDate), kst(createdAtKst));
+        return aStrategyCycle()
+                .strategyId(strategyId)
+                .startAmount(new BigDecimal(open))
+                .endAmount(end == null ? null : new BigDecimal(end))
+                .startDate(LocalDate.parse(startDate))
+                .endDate(endDate == null ? null : LocalDate.parse(endDate))
+                .createdAt(kst(createdAtKst))
+                .build();
     }
 
     // holdings=0 스냅샷 — 종가가 없어도 완전평가(자산 = 예수금)라 곡선·지수 평가액이 같다
     static CyclePosition snap(StrategyCycle cycle, String atKst, String deposit) {
-        return new CyclePosition(UUID.randomUUID(), cycle.id(), new BigDecimal(deposit),
-                null, null, BigDecimal.ZERO, kst(atKst));
+        return aCyclePosition()
+                .strategyCycleId(cycle.id())
+                .deposit(new BigDecimal(deposit))
+                .holdings(BigDecimal.ZERO)
+                .createdAt(kst(atKst))
+                .build();
     }
 
     static Instant kst(String localDateTime) {

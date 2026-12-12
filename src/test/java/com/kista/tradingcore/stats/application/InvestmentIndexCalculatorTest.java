@@ -16,6 +16,8 @@ import java.util.List;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static com.kista.tradingcore.support.TradingFixtures.aCyclePosition;
+import static com.kista.tradingcore.support.TradingFixtures.aStrategyCycle;
 
 class InvestmentIndexCalculatorTest {
 
@@ -432,11 +434,20 @@ class InvestmentIndexCalculatorTest {
     void 시작예정일_전_재설정된_사이클도_생성순으로_체인을_잡는다() {
         UUID strategyId = UUID.randomUUID();
         // 먼저 생성된 사이클의 startDate(2/5)가 나중 생성 사이클(2/1)보다 늦다 — startDate 정렬이면 체인이 뒤집힌다
-        StrategyCycle previous = new StrategyCycle(UUID.randomUUID(), strategyId, null, new BigDecimal("100"),
-                new BigDecimal("100"), LocalDate.of(2026, 2, 5), JANUARY_31,
-                at(JANUARY_1, LocalTime.MIDNIGHT));
-        StrategyCycle next = new StrategyCycle(UUID.randomUUID(), strategyId, null, new BigDecimal("100"), null,
-                FEBRUARY_1, null, at(JANUARY_31, LocalTime.NOON));
+        StrategyCycle previous = aStrategyCycle()
+                .strategyId(strategyId)
+                .startAmount(new BigDecimal("100"))
+                .endAmount(new BigDecimal("100"))
+                .startDate(LocalDate.of(2026, 2, 5))
+                .endDate(JANUARY_31)
+                .createdAt(at(JANUARY_1, LocalTime.MIDNIGHT))
+                .build();
+        StrategyCycle next = aStrategyCycle()
+                .strategyId(strategyId)
+                .startAmount(new BigDecimal("100"))
+                .startDate(FEBRUARY_1)
+                .createdAt(at(JANUARY_31, LocalTime.NOON))
+                .build();
 
         List<InvestmentPoint> result = calculate(
                 List.of(previous, next),
@@ -527,9 +538,14 @@ class InvestmentIndexCalculatorTest {
 
     private static StrategyCycle cycle(UUID strategyId, String startAmount, String endAmount,
                                        LocalDate startDate, LocalDate endDate) {
-        return new StrategyCycle(UUID.randomUUID(), strategyId, null,
-                new BigDecimal(startAmount), endAmount == null ? null : new BigDecimal(endAmount),
-                startDate, endDate, at(startDate, LocalTime.MIDNIGHT));
+        return aStrategyCycle()
+                .strategyId(strategyId)
+                .startAmount(new BigDecimal(startAmount))
+                .endAmount(endAmount == null ? null : new BigDecimal(endAmount))
+                .startDate(startDate)
+                .endDate(endDate)
+                .createdAt(at(startDate, LocalTime.MIDNIGHT))
+                .build();
     }
 
     private static CyclePosition position(StrategyCycle cycle, LocalDate date, String value) {
@@ -537,19 +553,33 @@ class InvestmentIndexCalculatorTest {
     }
 
     private static CyclePosition position(StrategyCycle cycle, LocalDate date, LocalTime time, String value) {
-        return new CyclePosition(UUID.randomUUID(), cycle.id(), new BigDecimal(value),
-                null, null, BigDecimal.valueOf(0), at(date, time));
+        return aCyclePosition()
+                .strategyCycleId(cycle.id())
+                .deposit(new BigDecimal(value))
+                .holdings(BigDecimal.valueOf(0))
+                .createdAt(at(date, time))
+                .build();
     }
 
     private static CyclePosition position(StrategyCycle cycle, LocalDate date, String deposit,
                                           String closingPrice, String avgPrice, int holdings) {
-        return new CyclePosition(UUID.randomUUID(), cycle.id(), new BigDecimal(deposit),
-                decimal(closingPrice), decimal(avgPrice), BigDecimal.valueOf(holdings), at(date, LocalTime.NOON));
+        return aCyclePosition()
+                .strategyCycleId(cycle.id())
+                .deposit(new BigDecimal(deposit))
+                .closingPrice(decimal(closingPrice))
+                .avgPrice(decimal(avgPrice))
+                .holdings(BigDecimal.valueOf(holdings))
+                .createdAt(at(date, LocalTime.NOON))
+                .build();
     }
 
     private static CyclePosition position(StrategyCycle cycle, Instant createdAt, String value) {
-        return new CyclePosition(UUID.randomUUID(), cycle.id(), new BigDecimal(value),
-                null, null, BigDecimal.valueOf(0), createdAt);
+        return aCyclePosition()
+                .strategyCycleId(cycle.id())
+                .deposit(new BigDecimal(value))
+                .holdings(BigDecimal.valueOf(0))
+                .createdAt(createdAt)
+                .build();
     }
 
     private static BigDecimal decimal(String value) {
