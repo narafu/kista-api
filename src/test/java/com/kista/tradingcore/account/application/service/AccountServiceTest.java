@@ -35,6 +35,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.*;
+import static com.kista.tradingcore.support.TradingFixtures.anAccount;
 
 @ExtendWith(MockitoExtension.class)
 @DisplayName("AccountService 단위 테스트")
@@ -63,9 +64,7 @@ class AccountServiceTest {
 
     // Account 10개 필드 생성자 (strategyType/strategyStatus/ticker/multiple 제거)
     private Account activeAccount(UUID ownerId) {
-        return new Account(accountId, ownerId, "테스트계좌",
-                "74420614", "appKey", "appSecret", null,
-                Broker.TOSS, null, null);
+        return anAccount().id(accountId).userId(ownerId).appKey("appKey").secretKey("appSecret").build();
     }
 
     private RegisterAccountCommand registerCmd() {
@@ -98,7 +97,15 @@ class AccountServiceTest {
     @DisplayName("키 수정: 메리츠 새 키가 다른 계좌에 있으면 409")
     void update_credentials_meritz_rejects_key_used_by_other_account() {
         when(accountPort.requireOwnedAccount(accountId, userId)).thenReturn(
-                new Account(accountId, userId, "메리츠", null, "old", "sk", null, Broker.MERITZ, null, null));
+                anAccount()
+                        .id(accountId)
+                        .userId(userId)
+                        .nickname("메리츠")
+                        .accountNo(null)
+                        .appKey("old")
+                        .secretKey("sk")
+                        .broker(Broker.MERITZ)
+                        .build());
         when(accountPort.existsByDedupeKey("taken")).thenReturn(true);
 
         assertThatThrownBy(() -> accountService.updateCredentials(accountId, userId, new UpdateCredentialsCommand("taken", "sk", null)))
@@ -140,9 +147,15 @@ class AccountServiceTest {
         when(accountPort.countByUserId(userId)).thenReturn(0);
         when(accountPort.save(any())).thenAnswer(inv -> {
             Account a = inv.getArgument(0);
-            return new Account(UUID.randomUUID(), a.userId(), a.nickname(),
-                    a.accountNo(), a.appKey(), a.secretKey(),
-                    a.brokerAccountCode(), a.broker(), null, null);
+            return anAccount()
+                    .userId(a.userId())
+                    .nickname(a.nickname())
+                    .accountNo(a.accountNo())
+                    .appKey(a.appKey())
+                    .secretKey(a.secretKey())
+                    .brokerAccountCode(a.brokerAccountCode())
+                    .broker(a.broker())
+                    .build();
         });
 
         Account result = accountService.register(userId, registerCmd());
@@ -506,7 +519,15 @@ class AccountServiceTest {
 
         UUID mockId = UUID.randomUUID();
         when(accountPort.requireOwnedAccount(mockId, userId)).thenReturn(
-                new Account(mockId, userId, "모의", "12345678-01", "MOCK", "MOCK", null, Broker.MOCK, null, null));
+                anAccount()
+                        .id(mockId)
+                        .userId(userId)
+                        .nickname("모의")
+                        .accountNo("12345678-01")
+                        .appKey("MOCK")
+                        .secretKey("MOCK")
+                        .broker(Broker.MOCK)
+                        .build());
         assertThatThrownBy(() -> accountService.updateCredentials(mockId, userId, new UpdateCredentialsCommand("a", "b", null)))
                 .isInstanceOf(IllegalArgumentException.class);
 
@@ -537,8 +558,13 @@ class AccountServiceTest {
 
     // 만료일이 있는 Toss 계좌 — 키 교체·수정 테스트용
     private Account tossAccountExpiring(Instant expiresAt) {
-        return new Account(accountId, userId, "테스트계좌", "74420614", "appKey", "appSecret", null,
-                Broker.TOSS, null, expiresAt);
+        return anAccount()
+                .id(accountId)
+                .userId(userId)
+                .appKey("appKey")
+                .secretKey("appSecret")
+                .apiKeyExpiresAt(expiresAt)
+                .build();
     }
 
     private void stubTossRotation(Account account) {
@@ -667,7 +693,15 @@ class AccountServiceTest {
 
     @Test
     void updateMockManualRejected() {
-        Account mock = new Account(accountId, userId, "모의", "12345678-01", "MOCK", "MOCK", null, Broker.MOCK, null, null);
+        Account mock = anAccount()
+                .id(accountId)
+                .userId(userId)
+                .nickname("모의")
+                .accountNo("12345678-01")
+                .appKey("MOCK")
+                .secretKey("MOCK")
+                .broker(Broker.MOCK)
+                .build();
         when(accountPort.requireOwnedAccount(accountId, userId)).thenReturn(mock);
 
         assertThatThrownBy(() -> accountService.update(accountId, userId, new UpdateAccountCommand("닉", LocalDate.of(2027, 3, 1))))
@@ -677,6 +711,13 @@ class AccountServiceTest {
 
     // 키 전용(계좌번호 null) 계좌 — 앱키가 중복 판정 키
     private static Account meritzAccount(UUID id, UUID userId) {
-        return new Account(id, userId, "메리츠", null, "access-key", "secret", null, Broker.MERITZ, null, null);
+        return anAccount()
+                .id(id)
+                .userId(userId)
+                .nickname("메리츠")
+                .accountNo(null)
+                .appKey("access-key")
+                .broker(Broker.MERITZ)
+                .build();
     }
 }

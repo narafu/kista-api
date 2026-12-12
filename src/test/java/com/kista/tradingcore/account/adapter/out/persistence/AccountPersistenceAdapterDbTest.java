@@ -20,6 +20,7 @@ import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static com.kista.tradingcore.support.TradingFixtures.anAccount;
 
 // V10 — account_no NULL 허용·api_key_expires_at·앱키 해시가 기존 unique 인덱스를 재사용하는지 실 DB로 확인
 @Import({AccountPersistenceAdapter.class, AccountNoHasher.class})
@@ -34,7 +35,16 @@ class AccountPersistenceAdapterDbTest extends DataJpaTestBase {
     void meritzAccountRoundTripsAndDuplicateAccessKeyIsRejectedByIndex() {
         UUID userId = UUID.randomUUID();
         Instant expiresAt = Instant.parse("2027-10-17T00:00:00Z");
-        Account saved = adapter.save(new Account(null, userId, "메리츠", null, "dup-ak", "sk", null, Broker.MERITZ, null, expiresAt));
+        Account saved = adapter.save(anAccount()
+                .id(null)
+                .userId(userId)
+                .nickname("메리츠")
+                .accountNo(null)
+                .appKey("dup-ak")
+                .secretKey("sk")
+                .broker(Broker.MERITZ)
+                .apiKeyExpiresAt(expiresAt)
+                .build());
         em.flush();
         em.clear();
 
@@ -45,7 +55,14 @@ class AccountPersistenceAdapterDbTest extends DataJpaTestBase {
 
         // save는 INSERT를 flush까지 미루므로 같은 람다 안에서 flush해야 unique 위반이 드러난다(EntityManager flush는 Hibernate 예외 그대로)
         assertThatThrownBy(() -> {
-            adapter.save(new Account(null, UUID.randomUUID(), "메리츠2", null, "dup-ak", "sk2", null, Broker.MERITZ, null, null));
+            adapter.save(anAccount()
+                    .id(null)
+                    .nickname("메리츠2")
+                    .accountNo(null)
+                    .appKey("dup-ak")
+                    .secretKey("sk2")
+                    .broker(Broker.MERITZ)
+                    .build());
             em.flush();
         }).isInstanceOf(PersistenceException.class).hasMessageContaining("uq_accounts_account_no_hash");
     }
@@ -53,7 +70,13 @@ class AccountPersistenceAdapterDbTest extends DataJpaTestBase {
     // 컨버터 적용 증명 — 컬럼 원문은 평문이 아니고, 어댑터로 읽으면 평문이 복원된다
     @Test
     void credentialsAreEncryptedAtRestAndDecryptedOnRead() {
-        Account saved = adapter.save(new Account(null, UUID.randomUUID(), "TOSS", "74420614-01", "plain-app", "plain-secret", null, Broker.TOSS, null, null));
+        Account saved = adapter.save(anAccount()
+                .id(null)
+                .nickname("TOSS")
+                .accountNo("74420614-01")
+                .appKey("plain-app")
+                .secretKey("plain-secret")
+                .build());
         em.flush();
         em.clear();
 
@@ -70,8 +93,23 @@ class AccountPersistenceAdapterDbTest extends DataJpaTestBase {
     @Test
     void deleteAndDeleteByUserIdClearCredentials() {
         UUID userId = UUID.randomUUID();
-        UUID single = adapter.save(new Account(null, UUID.randomUUID(), "TOSS", "111-01", "ak-1", "sk-1", "1", Broker.TOSS, null, null)).id();
-        UUID byUser = adapter.save(new Account(null, userId, "TOSS", "222-01", "ak-2", "sk-2", "2", Broker.TOSS, null, null)).id();
+        UUID single = adapter.save(anAccount()
+                .id(null)
+                .nickname("TOSS")
+                .accountNo("111-01")
+                .appKey("ak-1")
+                .secretKey("sk-1")
+                .brokerAccountCode("1")
+                .build()).id();
+        UUID byUser = adapter.save(anAccount()
+                .id(null)
+                .userId(userId)
+                .nickname("TOSS")
+                .accountNo("222-01")
+                .appKey("ak-2")
+                .secretKey("sk-2")
+                .brokerAccountCode("2")
+                .build()).id();
         em.flush();
 
         adapter.delete(single);
@@ -93,7 +131,15 @@ class AccountPersistenceAdapterDbTest extends DataJpaTestBase {
     private UUID insertAccountAt(UUID userId, String broker, String createdAt, boolean deleted) {
         // 자격증명은 AES 컨버터가 필요해 어댑터로 저장한 뒤 시각·삭제 컬럼만 SQL로 덮어쓴다
         String key = UUID.randomUUID().toString();
-        UUID id = adapter.save(new Account(null, userId, "n", "acc-" + key, key, "s", null, Broker.valueOf(broker), null, null)).id();
+        UUID id = adapter.save(anAccount()
+                .id(null)
+                .userId(userId)
+                .nickname("n")
+                .accountNo("acc-" + key)
+                .appKey(key)
+                .secretKey("s")
+                .broker(Broker.valueOf(broker))
+                .build()).id();
         em.flush();
         jdbc.update("UPDATE trading.accounts SET created_at = ?::timestamptz, deleted_at = ? WHERE id = ?",
                 createdAt, deleted ? java.sql.Timestamp.from(Instant.now()) : null, id);

@@ -29,6 +29,7 @@ import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.when;
+import static com.kista.tradingcore.support.TradingFixtures.anAccount;
 
 // 키 교체 경합 409 — 실 PostgreSQL unique 위반이 실제 저장 경로(트랜잭션 없는 JPA auto-commit)에서 DuplicateAccountException으로 변환되는지 확인
 @Import({AccountPersistenceAdapter.class, AccountNoHasher.class})
@@ -44,8 +45,24 @@ class AccountServiceKeyRotationDbTest extends DataJpaTestBase {
         UUID userId = UUID.randomUUID();
         String keyA = "race-ak-a-" + userId; // 잔존 행·병렬 DB 테스트와 충돌하지 않도록 실행마다 고유
         try {
-            adapter.save(new Account(null, userId, "메리츠A", null, keyA, "sk", null, Broker.MERITZ, null, null));
-            Account b = adapter.save(new Account(null, userId, "메리츠B", null, "race-ak-b-" + userId, "sk", null, Broker.MERITZ, null, null));
+            adapter.save(anAccount()
+                    .id(null)
+                    .userId(userId)
+                    .nickname("메리츠A")
+                    .accountNo(null)
+                    .appKey(keyA)
+                    .secretKey("sk")
+                    .broker(Broker.MERITZ)
+                    .build());
+            Account b = adapter.save(anAccount()
+                    .id(null)
+                    .userId(userId)
+                    .nickname("메리츠B")
+                    .accountNo(null)
+                    .appKey("race-ak-b-" + userId)
+                    .secretKey("sk")
+                    .broker(Broker.MERITZ)
+                    .build());
             // 사전 중복 검사(existsByDedupeKey)가 통과한 뒤 다른 계좌가 먼저 같은 키를 쓴 경합을 재현 — 검사만 false로 고정
             AccountPersistenceAdapter racing = spy(adapter);
             doReturn(false).when(racing).existsByDedupeKey(keyA);

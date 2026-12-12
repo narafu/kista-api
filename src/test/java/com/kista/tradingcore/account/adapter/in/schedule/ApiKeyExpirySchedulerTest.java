@@ -15,7 +15,6 @@ import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.List;
-import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
@@ -24,6 +23,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
+import static com.kista.tradingcore.support.TradingFixtures.anAccount;
 
 class ApiKeyExpirySchedulerTest {
 
@@ -35,7 +35,15 @@ class ApiKeyExpirySchedulerTest {
     ApiKeyExpiryScheduler scheduler = new ApiKeyExpiryScheduler(accountPort, publisher, lock, Clock.fixed(now, TimeZones.KST));
 
     private Account account(Instant expiresAt) {
-        return new Account(UUID.randomUUID(), UUID.randomUUID(), "메리츠", "n", "a", "s", null, Broker.MERITZ, now, expiresAt);
+        return anAccount()
+                .nickname("메리츠")
+                .accountNo("n")
+                .appKey("a")
+                .secretKey("s")
+                .broker(Broker.MERITZ)
+                .createdAt(now)
+                .apiKeyExpiresAt(expiresAt)
+                .build();
     }
 
     @Test
@@ -68,7 +76,15 @@ class ApiKeyExpirySchedulerTest {
     @Test
     void mockAccountIgnored() {
         // 만료일 출처가 없는 MOCK은 값이 있어도 발행 대상에서 제외한다
-        Account mockAcc = new Account(UUID.randomUUID(), UUID.randomUUID(), "모의", "n", "a", "s", null, Broker.MOCK, now, now);
+        Account mockAcc = anAccount()
+                .nickname("모의")
+                .accountNo("n")
+                .appKey("a")
+                .secretKey("s")
+                .broker(Broker.MOCK)
+                .createdAt(now)
+                .apiKeyExpiresAt(now)
+                .build();
         when(accountPort.findAll()).thenReturn(List.of(mockAcc));
 
         scheduler.publishDue();
@@ -79,8 +95,23 @@ class ApiKeyExpirySchedulerTest {
     @Test
     void meritzAccountWithExpiryIsPublished() {
         // +1년 만료일(ESTIMATED) 증권사도 점검 대상 — 메리츠·Toss 모두 발행
-        Account meritz = new Account(UUID.randomUUID(), UUID.randomUUID(), "메리츠", "n", "a", "s", null, Broker.MERITZ, now, now.plus(Duration.ofDays(7)));
-        Account toss = new Account(UUID.randomUUID(), UUID.randomUUID(), "TOSS", "n", "a", "s", null, Broker.TOSS, now, now);
+        Account meritz = anAccount()
+                .nickname("메리츠")
+                .accountNo("n")
+                .appKey("a")
+                .secretKey("s")
+                .broker(Broker.MERITZ)
+                .createdAt(now)
+                .apiKeyExpiresAt(now.plus(Duration.ofDays(7)))
+                .build();
+        Account toss = anAccount()
+                .nickname("TOSS")
+                .accountNo("n")
+                .appKey("a")
+                .secretKey("s")
+                .createdAt(now)
+                .apiKeyExpiresAt(now)
+                .build();
         when(accountPort.findAll()).thenReturn(List.of(meritz, toss));
 
         scheduler.publishDue();

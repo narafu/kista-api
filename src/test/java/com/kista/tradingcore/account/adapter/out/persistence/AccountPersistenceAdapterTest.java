@@ -19,6 +19,7 @@ import java.util.UUID;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
+import static com.kista.tradingcore.support.TradingFixtures.anAccount;
 
 @ExtendWith(MockitoExtension.class)
 @DisplayName("AccountPersistenceAdapter 단위 테스트")
@@ -53,8 +54,15 @@ class AccountPersistenceAdapterTest {
 
     @Test
     void save_meritzWithoutAccountNo_hashesAppKeyWithNullAccountNo() {
-        Account meritz = new Account(null, UUID.randomUUID(), "메리츠", null, "ak", "sk", null, Broker.MERITZ, null,
-                Instant.parse("2027-01-01T00:00:00Z"));
+        Account meritz = anAccount()
+                .id(null)
+                .nickname("메리츠")
+                .accountNo(null)
+                .appKey("ak")
+                .secretKey("sk")
+                .broker(Broker.MERITZ)
+                .apiKeyExpiresAt(Instant.parse("2027-01-01T00:00:00Z"))
+                .build();
         when(accountJpaRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
 
         Account saved = adapter.save(meritz);
@@ -69,9 +77,7 @@ class AccountPersistenceAdapterTest {
     @DisplayName("save: 신규 계좌 저장 시 JPA save 호출")
     void save_new_account_delegates_to_jpa() {
         // given: id=null 신규 계좌 (10개 필드)
-        Account newAccount = new Account(null, userId, "테스트계좌",
-                "74420614", "appKey", "appSecret", null,
-                Broker.TOSS, null, null);
+        Account newAccount = anAccount().id(null).userId(userId).appKey("appKey").secretKey("appSecret").build();
 
         AccountEntity saved = accountEntityWithId(accountId);
         when(accountJpaRepository.save(any())).thenReturn(saved);

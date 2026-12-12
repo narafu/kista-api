@@ -32,6 +32,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+import static com.kista.tradingcore.support.TradingFixtures.anAccount;
 
 @Import(FixedClockTestConfig.class) // API 키 만료 판정 기준일(KST 오늘)
 @WebMvcTest(AccountController.class)
@@ -143,8 +144,15 @@ class AccountControllerTest {
     void register_tossAccount_returns201() throws Exception {
         // Toss 계좌 등록: AccountService.register()가 accountSeq 조회까지 통합 처리
         when(accountService.register(any(UUID.class), any(RegisterAccountCommand.class)))
-                .thenReturn(new Account(UUID.fromString(USER_ID), UUID.fromString(USER_ID),
-                        "토스계좌", "131-01-001931", "cid", "csecret", "42", Broker.TOSS, null, null));
+                .thenReturn(anAccount()
+                        .id(UUID.fromString(USER_ID))
+                        .userId(UUID.fromString(USER_ID))
+                        .nickname("토스계좌")
+                        .accountNo("131-01-001931")
+                        .appKey("cid")
+                        .secretKey("csecret")
+                        .brokerAccountCode("42")
+                        .build());
 
         mockMvc.perform(post("/api/accounts")
                         .contentType(MediaType.APPLICATION_JSON)
@@ -159,8 +167,13 @@ class AccountControllerTest {
     void register_stockAccount_returns201() throws Exception {
         // Toss 계좌 등록: AccountService.register()가 verifyAccount 통합 처리
         when(accountService.register(any(UUID.class), any(RegisterAccountCommand.class)))
-                .thenReturn(new Account(UUID.fromString(USER_ID), UUID.fromString(USER_ID),
-                        "토스계좌", "74420614", "appKey", "appSecret", null, Broker.TOSS, null, null));
+                .thenReturn(anAccount()
+                        .id(UUID.fromString(USER_ID))
+                        .userId(UUID.fromString(USER_ID))
+                        .nickname("토스계좌")
+                        .appKey("appKey")
+                        .secretKey("appSecret")
+                        .build());
 
         mockMvc.perform(post("/api/accounts")
                         .contentType(MediaType.APPLICATION_JSON)
@@ -231,8 +244,16 @@ class AccountControllerTest {
     void updateCredentials_returns200() throws Exception {
         UUID id = UUID.randomUUID();
         when(accountService.updateCredentials(eq(id), eq(UUID.fromString(USER_ID)), any()))
-                .thenReturn(new Account(id, UUID.fromString(USER_ID), "메리츠", null, "new-ak", "new-sk", null, Broker.MERITZ, null,
-                        java.time.Instant.parse("2027-10-17T00:00:00Z")));
+                .thenReturn(anAccount()
+                        .id(id)
+                        .userId(UUID.fromString(USER_ID))
+                        .nickname("메리츠")
+                        .accountNo(null)
+                        .appKey("new-ak")
+                        .secretKey("new-sk")
+                        .broker(Broker.MERITZ)
+                        .apiKeyExpiresAt(java.time.Instant.parse("2027-10-17T00:00:00Z"))
+                        .build());
 
         mockMvc.perform(put("/api/accounts/{id}/credentials", id)
                         .contentType(MediaType.APPLICATION_JSON)
@@ -257,8 +278,13 @@ class AccountControllerTest {
     @Test
     void registerPassesApiKeyExpiresOn() throws Exception {
         when(accountService.register(any(UUID.class), any(RegisterAccountCommand.class)))
-                .thenReturn(new Account(UUID.fromString(USER_ID), UUID.fromString(USER_ID),
-                        "토스계좌", "74420614", "appKey", "appSecret", null, Broker.TOSS, null, null));
+                .thenReturn(anAccount()
+                        .id(UUID.fromString(USER_ID))
+                        .userId(UUID.fromString(USER_ID))
+                        .nickname("토스계좌")
+                        .appKey("appKey")
+                        .secretKey("appSecret")
+                        .build());
 
         mockMvc.perform(post("/api/accounts")
                         .contentType(MediaType.APPLICATION_JSON)
@@ -274,7 +300,14 @@ class AccountControllerTest {
     void updateCredentialsPassesApiKeyExpiresOn() throws Exception {
         UUID id = UUID.randomUUID();
         when(accountService.updateCredentials(eq(id), eq(UUID.fromString(USER_ID)), any()))
-                .thenReturn(new Account(id, UUID.fromString(USER_ID), "TOSS", null, "ak", "sk", null, Broker.TOSS, null, null));
+                .thenReturn(anAccount()
+                        .id(id)
+                        .userId(UUID.fromString(USER_ID))
+                        .nickname("TOSS")
+                        .accountNo(null)
+                        .appKey("ak")
+                        .secretKey("sk")
+                        .build());
 
         mockMvc.perform(put("/api/accounts/{id}/credentials", id)
                         .contentType(MediaType.APPLICATION_JSON)
@@ -289,7 +322,14 @@ class AccountControllerTest {
     void updateWithoutExpiryKeepsExisting() throws Exception {
         UUID id = UUID.randomUUID();
         when(accountService.update(eq(id), eq(UUID.fromString(USER_ID)), any()))
-                .thenReturn(new Account(id, UUID.fromString(USER_ID), "새이름", null, "ak", "sk", null, Broker.TOSS, null, null));
+                .thenReturn(anAccount()
+                        .id(id)
+                        .userId(UUID.fromString(USER_ID))
+                        .nickname("새이름")
+                        .accountNo(null)
+                        .appKey("ak")
+                        .secretKey("sk")
+                        .build());
 
         mockMvc.perform(put("/api/accounts/{id}", id)
                         .contentType(MediaType.APPLICATION_JSON)
@@ -304,8 +344,16 @@ class AccountControllerTest {
     void list_accounts_carriesApiKeyExpiry() throws Exception {
         // 고정 Clock KST 2026-01-06 기준 — 만료 2026-01-12(KST)는 6일 남아 EXPIRING
         when(accountService.listByUser(any())).thenReturn(List.of(
-                new Account(UUID.fromString(USER_ID), UUID.fromString(USER_ID), "토스계좌", "131-01-001931", "cid", "csecret", "42",
-                        Broker.TOSS, null, java.time.Instant.parse("2026-01-12T00:00:00+09:00"))));
+                anAccount()
+                        .id(UUID.fromString(USER_ID))
+                        .userId(UUID.fromString(USER_ID))
+                        .nickname("토스계좌")
+                        .accountNo("131-01-001931")
+                        .appKey("cid")
+                        .secretKey("csecret")
+                        .brokerAccountCode("42")
+                        .apiKeyExpiresAt(java.time.Instant.parse("2026-01-12T00:00:00+09:00"))
+                        .build()));
 
         mockMvc.perform(get("/api/accounts")
                         .with(authentication(userToken(UUID.fromString(USER_ID)))))
