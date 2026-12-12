@@ -11,12 +11,15 @@ import com.kista.tradingcore.trading.application.event.TradingErrorEvent;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.context.ApplicationEventPublisher;
+import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.support.TransactionOperations;
 
 import java.util.NoSuchElementException;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.LocalDate;
+import java.util.UUID;
 
 // VR 전략: N주 경과 시 V′ 계산 후 사이클 롤오버
 // package-private — application/service 패키지 전용
@@ -35,9 +38,11 @@ class VrCycleRolloverService {
     private final ApplicationEventPublisher eventPublisher;       // 새 사이클 시작 이벤트 발행 + 관리자·사용자 오류 알림 이벤트
     private final MarketCalendarPort marketCalendarPort;          // due일 직전 거래일 탐색
     private final MarketDataClient marketData;                // due일 기준 확정 종가(공용 시세)
+    private final CyclePositionPort cyclePositionPort;            // 잠금 뒤 최신 잔고 재조회(리포트 직후 투자금 조정 반영)
+    private final TransactionOperations transactionOperations;    // 사이클 잠금·재조회·롤오버를 한 트랜잭션으로
 
-    // 마감 리포트(saveCyclePosition) 직후 호출 — due 도래 시 V′ 계산 후 사이클 교체
-    void rollIfDue(BatchContext ctx, AccountBalance postBalance, BigDecimal closingPrice, LocalDate today) {
+    // 마감 리포트(saveCyclePosition) 직후 호출 — due 도래 시 V′ 계산 후 사이클 교체. 잔고는 잠금 뒤 최신 포지션에서 다시 읽는다
+    void rollIfDue(BatchContext ctx, BigDecimal closingPrice, LocalDate today) {
         StrategyCycle cycle = ctx.currentCycle();
         Strategy strategy = ctx.strategy();
 
@@ -106,31 +111,56 @@ class VrCycleRolloverService {
                 .startDate();
         long weeks = StrategyVrDetail.rampWeeks(firstStart, today);
 
+        // 사이클 행을 잠근 뒤 잔고·V를 다시 읽어 롤오버한다 — 마감 리포트 마커 커밋 뒤 롤오버 전에 커밋된 투자금 추가·인출(CapitalLedgerService도 같은 행을 잠근다)을 반영하고,
+        // 롤오버 중 들어온 조정은 잠금을 기다렸다가 종료된 사이클을 보고 거절된다
+        Rollover rollover = transactionOperations.execute(status -> {
+            strategyCyclePort.lockForUpdate(cycle.id());
+            AccountBalance balance = cyclePositionPort.findLatestOne(cycle.id())
+                    .orElseThrow(() -> new NoSuchElementException("최신 포지션 이력이 없습니다: cycleId=" + cycle.id()))
+                    .toBalance();
+            BigDecimal value = strategyCycleVrPort.findByCycleId(cycle.id())
+                    .orElseThrow(() -> new NoSuchElementException("VR 사이클 상세가 없습니다: cycleId=" + cycle.id()))
+                    .value();
+            return rolloverLocked(cycle, strategy, ctx.userProfile().userId(), detail, balance, value, evaluationClosingPrice, evaluationDate, weeks);
+        });
+        if (rollover == null || rollover.held()) {
+            return;
+        }
+        BigDecimal adjustedPool = rollover.adjustedPool();
+
+        // 사용자에게 새 사이클 시작 알림 이벤트 발행 (적립/인출 반영된 개장 예수금)
+        eventPublisher.publishEvent(new NewCycleStartedEvent(ctx.userProfile().userId(), ctx.account().id(), ctx.account().nickname(),
+                strategy.type(), strategy.ticker(), adjustedPool));
+    }
+
+    // 잠금 안에서 다시 읽은 잔고(balance)·V(value)로 V′ 계산 후 사이클 교체 — 보류 사유는 알림 후 HELD
+    private Rollover rolloverLocked(StrategyCycle cycle, Strategy strategy, UUID userId, StrategyVrDetail detail,
+                                    AccountBalance balance, BigDecimal value, BigDecimal evaluationClosingPrice, LocalDate evaluationDate, long weeks) {
         // 적립/인출 반영 pool — recurringAmount(양수=적립·음수=인출)를 실측 예수금에 실제로 더해 다음 사이클의 실 현금으로 승계
         int recurringAmount = detail.recurringAmount();
-        BigDecimal adjustedPool = postBalance.deposit()
+        BigDecimal adjustedPool = balance.deposit()
                 .add(BigDecimal.valueOf(recurringAmount)).setScale(Currency.USD.amountScale(), RoundingMode.HALF_UP);
         if (adjustedPool.compareTo(BigDecimal.ZERO) < 0) {
             log.warn("[strategyId={}] VR 롤오버 보류 — 인출 반영 후 예수금 음수 (pool={}, recurringAmount={})",
-                    strategy.id(), postBalance.deposit(), recurringAmount);
+                    strategy.id(), balance.deposit(), recurringAmount);
             eventPublisher.publishEvent(new TradingErrorEvent(null,
                     "VR 인출 반영 후 예수금 음수 — 롤오버 보류: strategyId=" + strategy.id() + " adjustedPool=" + adjustedPool));
-            eventPublisher.publishEvent(new TradingErrorEvent(ctx.userProfile().userId(),
+            eventPublisher.publishEvent(new TradingErrorEvent(userId,
                     "VR 인출 금액이 예수금을 초과합니다 — 설정 조정 필요: strategyId=" + strategy.id()));
-            return;
+            return Rollover.HELD;
         }
 
         // V′ 계산: evaluation = holdings × due일 기준 확정 종가, gradient는 경과 주수 기준 램프 재계산값 사용
         // pool은 적립/인출 반영 전 원래 예수금 사용 — 공식은 V′=V+pool/G+(E-V)/(2√G)±적립금 (recurringAmount는 별도 항)
-        BigDecimal evaluation = postBalance.holdings().multiply(evaluationClosingPrice);
+        BigDecimal evaluation = balance.holdings().multiply(evaluationClosingPrice);
         BigDecimal newValue = VrPosition.nextValue(
-                cycleVr.value(),
-                postBalance.deposit(),
+                value,
+                balance.deposit(),
                 detail.gradientAt(weeks),
                 recurringAmount,
                 evaluation
         );
-        log.info("[strategyId={}] VR 롤오버 V′ 계산: value={} → newValue={}", strategy.id(), cycleVr.value(), newValue);
+        log.info("[strategyId={}] VR 롤오버 V′ 계산: value={} → newValue={}", strategy.id(), value, newValue);
 
         // V′ ≤ 0이면 롤오버 보류 — 사이클 유지, 사용자에게 설정 조정 유도 알림
         // (과거 recurringBootstrapWithoutValue 가드는 제거됨 — nextValue() 결과를 그대로 쓴다.
@@ -140,14 +170,14 @@ class VrCycleRolloverService {
             log.warn("[strategyId={}] VR 롤오버 보류 — V′≤0 (newValue={})", strategy.id(), newValue);
             eventPublisher.publishEvent(new TradingErrorEvent(null,
                     "VR V′≤0 — 롤오버 보류: strategyId=" + strategy.id() + " newValue=" + newValue));
-            eventPublisher.publishEvent(new TradingErrorEvent(ctx.userProfile().userId(),
+            eventPublisher.publishEvent(new TradingErrorEvent(userId,
                     "VR V′≤0 — 설정 조정 필요: strategyId=" + strategy.id()));
-            return;
+            return Rollover.HELD;
         }
 
         // 사이클 종료 — 종료금액=마감 후 예수금+보유분 종가 평가액, 종료일자=evaluationDate(due일 기준 실제 거래일 — 배치 실행일 아님)
         // ponytail: 평가일 종가 × 실행일 매매 후 잔고 — 롤오버가 지연되면 그 사이 체결이 옛 사이클 평가에 섞인다. 정확히 하려면 평가일 이후 체결을 역산해 평가일 잔고를 재구성
-        BigDecimal endAmount = postBalance.deposit().add(evaluation)
+        BigDecimal endAmount = balance.deposit().add(evaluation)
                 .setScale(Currency.USD.amountScale(), RoundingMode.HALF_UP);
         // 새 poolLimitRate — 경과 주수 기준 램프 재계산값 (달러 파생은 조회 시점에 개장 pool×rate로 수행)
         BigDecimal newPoolLimitRate = detail.poolLimitRateAt(weeks);
@@ -155,7 +185,7 @@ class VrCycleRolloverService {
         // 옛 사이클 종료 + 새 사이클 + holdings 승계 스냅샷 단일 트랜잭션 — pool은 적립/인출 반영된 실 현금(adjustedPool)으로 개장
         // 시작일은 evaluationDate(항상 실제 거래일)로 고정 — dueDate(휴장일일 수 있음) 그대로 쓰면 시작일이 비거래일이 되고,
         // 배치 실행일(today)을 쓰면 실행이 며칠 밀릴 때마다 다음 due일도 함께 밀려 N주 스케줄이 누적 drift된다
-        AccountBalance newCycleBalance = postBalance.withDeposit(adjustedPool);
+        AccountBalance newCycleBalance = balance.withDeposit(adjustedPool);
         cycleSnapshotCreator.rolloverVrCycle(cycle.id(), endAmount, evaluationDate, new CycleSnapshotCreator.VrCycleStart(
                 strategy.id(),
                 detail.strategyVersionId(), // 새 사이클은 활성 버전으로 연다 — 다음 주문 밴드·다음 due 주기가 재설정값을 따른다
@@ -167,10 +197,16 @@ class VrCycleRolloverService {
                 evaluationDate
         ));
         log.info("[strategyId={}] VR 사이클 종료·롤오버 완료: cycleId={}, newValue={}, newPoolLimitRate={}", strategy.id(), cycle.id(), newValue, newPoolLimitRate);
+        return new Rollover(adjustedPool);
+    }
 
-        // 사용자에게 새 사이클 시작 알림 이벤트 발행 (적립/인출 반영된 개장 예수금)
-        eventPublisher.publishEvent(new NewCycleStartedEvent(ctx.userProfile().userId(), ctx.account().id(), ctx.account().nickname(),
-                strategy.type(), strategy.ticker(), adjustedPool));
+    // 롤오버 결과 — adjustedPool: 새 사이클 개장 예수금(알림용), null이면 보류
+    private record Rollover(@Nullable BigDecimal adjustedPool) {
+        static final Rollover HELD = new Rollover(null);
+
+        boolean held() {
+            return adjustedPool == null;
+        }
     }
 
     // date가 거래일이면 그대로, 아니면 직전 거래일까지 역탐색 (휴장 due일 보정용)
