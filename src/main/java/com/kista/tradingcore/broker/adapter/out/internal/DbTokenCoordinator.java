@@ -11,9 +11,9 @@ import java.util.concurrent.ConcurrentMap;
 import java.util.concurrent.locks.ReentrantLock;
 
 // account_id 키 broker_tokens 캐시 — 재발급이 이전 토큰을 무효화하지 않는 브로커(메리츠 등) 공용.
-// JVM-local 더블체크락 + PostgreSQL broker_tokens 캐시. Toss(TossDistributedTokenCoordinator, Redis 분산 lease+fencing)와
-// 같은 TokenCoordinator 계약을 구현하지만 메커니즘은 다르다 — 재발급이 비파괴적이라 인스턴스 간
-// 분산 조정이 불필요하다. 이 비대칭은 의도된 설계다(docs/agents/vendors/toss.md "토큰·인증", docs/agents/modules/broker.md adapter/out/internal 항목 참고).
+// JVM-local 더블체크락 + PostgreSQL broker_tokens 캐시. Toss(TossTokenCache, client_id 키 메모리 캐시)와 메커니즘이 다르다 —
+// 재발급이 비파괴적이라 계좌 키로 두고 재시작 뒤에도 DB에서 이어 쓴다. 메리츠도 메모리로 옮기려면 연속 발급이 같은 토큰을
+// 돌려주는지 실계좌 재확인이 먼저다(docs/agents/vendors/meritz.md, docs/agents/modules/tradingcore/broker.md adapter/out/internal 항목).
 @Component
 public class DbTokenCoordinator implements TokenCoordinator {
 
@@ -57,6 +57,10 @@ public class DbTokenCoordinator implements TokenCoordinator {
 
     private String issueAndCache(UUID accountId, TokenIssuer issuer) {
         IssuedToken issued = issuer.issue();
+        // 남은 유효 시간이 없다(만료 정보 없음·이미 지난 만료) — 저장해도 다음 조회에서 버려지므로 캐시하지 않고 이번 호출에만 쓴다
+        if (issued.expiresInSeconds() <= 0) {
+            return issued.accessToken();
+        }
         OffsetDateTime expiresAt = OffsetDateTime.now(clock).plusSeconds(issued.expiresInSeconds());
         cachePort.saveToken(accountId, issued.accessToken(), expiresAt);
         return issued.accessToken();

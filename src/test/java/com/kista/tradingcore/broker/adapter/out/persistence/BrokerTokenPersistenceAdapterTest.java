@@ -53,6 +53,17 @@ class BrokerTokenPersistenceAdapterTest extends DataJpaTestBase {
     }
 
     @Test
+    void evict_deletesTokenRowsOfGivenAccounts() {
+        tokenAdapter.saveToken(accountId, "access-token-1", OffsetDateTime.now(ZoneOffset.UTC).plusHours(1));
+
+        // 계좌 키 교체·삭제·탈퇴 정리 — 행을 하드 삭제하고, 빈 목록은 아무것도 하지 않는다
+        tokenAdapter.evict(java.util.List.of());
+        tokenAdapter.evict(java.util.List.of(accountId));
+
+        assertThat(tokenAdapter.findValidToken(accountId, OffsetDateTime.now(ZoneOffset.UTC))).isEmpty();
+    }
+
+    @Test
     void saveToken_thenFindValidToken_returnsToken() {
         OffsetDateTime expiresAt = OffsetDateTime.now(ZoneOffset.UTC).plusHours(1);
 

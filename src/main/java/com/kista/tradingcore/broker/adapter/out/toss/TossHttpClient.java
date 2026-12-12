@@ -3,6 +3,7 @@ package com.kista.tradingcore.broker.adapter.out.toss;
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import com.kista.tradingcore.broker.adapter.out.internal.ErrorBodyDecoder;
+import com.kista.tradingcore.broker.adapter.out.internal.TokenCoordinator;
 import com.kista.tradingcore.broker.domain.model.BrokerAccountRef;
 import com.kista.tradingcore.broker.domain.model.BrokerRateLimitException;
 import com.kista.tradingcore.broker.domain.model.toss.TossApiException;
@@ -64,8 +65,8 @@ class TossHttpClient {
 
     // 401 재시도 시 백오프 간격(ms) — 재발급 직후 토큰이 Toss 리소스 서버에 즉시 반영되지 않는 경우 대응
     private static final long RETRY_BACKOFF_MILLIS = 300;
-    // 최초 시도 이후 허용하는 최대 401 재시도 횟수 — 3회(백오프 300+600+900=1800ms 누적)로 지문 보호
-    // TTL(TossRedisTokenStore.RECENT_FINGERPRINT_TTL=2s)에 가깝게 맞춰, forceReissue로 강제 재발급된
+    // 최초 시도 이후 허용하는 최대 401 재시도 횟수 — 3회(백오프 300+600+900=1800ms 누적)로 최근 발급 보호
+    // 구간(TossTokenCache.RECENT_ISSUE_WINDOW=2s)에 가깝게 맞춰, forceReissue로 강제 재발급된
     // 토큰도 자기 나이 최대 ~1500ms까지 재시도 기회를 받도록 한다(2로는 600ms뿐이라 부족했음 — 2026-08-11 사례)
     private static final int MAX_RETRY_ATTEMPTS = 3;
 
@@ -89,16 +90,16 @@ class TossHttpClient {
 
     // 401 → 실패 토큰을 최신/최근 발급 세대와 원자적으로 비교한 뒤 최대 MAX_RETRY_ATTEMPTS회 재시도한다.
     // 매 401마다 코디네이터를 재호출해 복구를 시도한다 — 같은 rejectedToken이 연속으로 다시 거절되면
-    // (직전 지문 보호 대기가 전파 지연을 못 해소한 것으로 판명됨) forceReissue로 승격해 지문 보호를 건너뛰고
+    // (직전 최근 발급 보호 대기가 전파 지연을 못 해소한 것으로 판명됨) forceReissue로 승격해 보호를 건너뛰고
     // 실제 재발급을 강제한다. 첫 401에서만 복구를 시도하고 이후 같은 토큰을 맹목적으로 재시도하던 이전 방식은
-    // 지문 보호 TTL(2초)보다 총 백오프 예산(구 MAX=2, 최대 900ms)이 짧아 전파 지연이 그 안에 안 끝나면
+    // 보호 구간(2초)보다 총 백오프 예산(구 MAX=2, 최대 900ms)이 짧아 전파 지연이 그 안에 안 끝나면
     // 결정적으로 실패했다 — 2026-08-11 PRIVACY BUY 주문 접수 실패 사례.
     // 401 재시도 경로(정상 경로 아님)의 지연·부하가 이전보다 늘어난다: 코디네이터 호출이 매 401마다 발생하고
-    // (구 방식은 최초 1회) forceReissue는 실제 lease 획득+OAuth 재발급을 유발할 수 있다 — 정상 응답 경로에는
+    // (구 방식은 최초 1회) forceReissue는 실제 OAuth 재발급을 유발할 수 있다 — 정상 응답 경로에는
     // 영향 없음.
     // 계좌 토큰(executeWithRetry) 재시도 골격.
     private <T> T executeWithBackoffRetry(String path, Supplier<String> tokenFetcher,
-                                           BiFunction<String, Boolean, TossDistributedTokenCoordinator.RecoveredToken> tokenRecoverer,
+                                           BiFunction<String, Boolean, TokenCoordinator.RecoveredToken> tokenRecoverer,
                                            Function<String, T> call) {
         String token;
         try {
@@ -135,14 +136,14 @@ class TossHttpClient {
                 log.warn("Toss 401 — 계좌 토큰 복구 재시도 {}/{}: path={}, forceReissue={}",
                         attempt + 1, MAX_RETRY_ATTEMPTS, path, forceReissue);
                 previousRecoveryInput = token;
-                TossDistributedTokenCoordinator.RecoveredToken recovered;
+                TokenCoordinator.RecoveredToken recovered;
                 try {
                     recovered = tokenRecoverer.apply(token, forceReissue);
                 } catch (TossApiException recoverEx) {
                     throw TossApiException.rejected("Toss 토큰 복구 실패(401 후 재송신 전): " + recoverEx.getMessage(), recoverEx);
                 }
                 token = recovered.accessToken();
-                // 이미 다른 인스턴스가 저장해 둔 canonical 토큰을 Redis 읽기만으로 재사용한 경우
+                // 이미 다른 스레드·연결 테스트가 캐시에 넣어 둔 토큰을 재사용한 경우
                 // (freshlyIssued=false)에는 전파 지연 위험이 없으므로 백오프 대기를 생략한다.
                 if (recovered.freshlyIssued()) {
                     sleepBackoff(attempt);

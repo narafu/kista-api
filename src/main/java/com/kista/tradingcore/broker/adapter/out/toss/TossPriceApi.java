@@ -1,5 +1,6 @@
 package com.kista.tradingcore.broker.adapter.out.toss;
 
+import com.kista.tradingcore.broker.application.port.output.BrokerPricePort;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import com.kista.tradingcore.broker.domain.model.BrokerAccountRef;
 import com.kista.shared.kernel.StrategyTicker;
@@ -22,7 +23,7 @@ import java.util.stream.Collectors;
 @Slf4j
 @Component
 @RequiredArgsConstructor
-public class TossPriceApi {
+public class TossPriceApi implements BrokerPricePort {
 
     // Toss 가격 API: GET /api/v1/prices?symbols=SOXL,TQQQ (콤마 구분, 최대 200개)
     private static final String PRICES_PATH = "/api/v1/prices";
@@ -33,6 +34,7 @@ public class TossPriceApi {
     private final TossHttpClient tossHttpClient;
 
     // 계좌 토큰 현재가 — 계좌별 값이라 캐시하지 않는다. 응답에 없는 종목은 키 부재(= 그 종목 실패), 응답 자체가 없으면 예외
+    @Override
     public Map<StrategyTicker, BigDecimal> currentPrices(BrokerAccountRef account, Collection<StrategyTicker> tickers) {
         if (tickers.isEmpty()) return Map.of();
         return parsePrices(tossHttpClient.get(PRICES_PATH, account, symbolsParam(tickers), PRICES_TYPE), tickers);
