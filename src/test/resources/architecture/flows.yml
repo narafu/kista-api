@@ -727,9 +727,9 @@ flows:
         desc: >-
           계좌 화면에서 새 키·시크릿을 입력하면 PUT /api/accounts/{id}/credentials가 소유권을 확인하고, 증권사 연결 테스트를 통과해야 저장한다.
           Toss는 같은 계좌(accountSeq)인지까지 확인하고, 메리츠는 새 키가 다른 계좌에 이미 있으면 거부하며(토스·메리츠는 입력값 또는 교체 시점 + 1년으로 키 만료일도 갱신한다).
-          저장 후 옛 키로 발급된 토큰 캐시(Meritz broker_tokens·Toss Redis canonical — 진행 중 발급은 generation 증가로 fence)를 지운다(Redis 실패는 로그만 남기고 TTL 만료에 맡긴다). 신규 등록이 꺼진 증권사도 키 교체는 할 수 있다. 모의계좌는 키가 없어 불가.
+          저장 후 옛 키로 발급된 Meritz 토큰 캐시(broker_tokens)를 지운다. Toss는 client_id 키 메모리 캐시라 지울 것이 없다 — 연결 테스트가 새 키로 발급한 토큰을 그 키 캐시에 넣어 다음 호출이 그대로 쓴다. 신규 등록이 꺼진 증권사도 키 교체는 할 수 있다. 모의계좌는 키가 없어 불가.
         code: [AccountController#updateCredentials, AccountService#updateCredentials, BrokerConnectionTesters#of, AccountTokenEvictionPort#evict]
-        state: "accounts.app_key·secret_key·api_key_expires_at 갱신 · broker_tokens·Toss Redis 토큰 삭제"
+        state: "accounts.app_key·secret_key·api_key_expires_at 갱신 · broker_tokens 토큰 삭제"
         fail: 키 오류 422(BROKER_CREDENTIAL_INVALID·BROKER_PERMISSION_DENIED), 다른 계좌 키는 400(Toss)·409(메리츠 DUPLICATE_ACCOUNT), 모의계좌 400, 남의 계좌 403.
 
       - id: delete

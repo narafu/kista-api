@@ -26,7 +26,6 @@ import java.math.RoundingMode;
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.time.ZoneId;
-import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -211,11 +210,6 @@ class MeritzLiveIT {
         @Override
         public void invalidateToken(UUID accountId, String rejectedAccessToken, OffsetDateTime invalidatedAt) {
             store.computeIfPresent(accountId, (k, e) -> e.token().equals(rejectedAccessToken) ? null : e);
-        }
-
-        @Override
-        public void deleteByAccountIds(Collection<UUID> accountIds) {
-            accountIds.forEach(store::remove);
         }
     }
 }

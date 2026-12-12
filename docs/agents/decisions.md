@@ -138,9 +138,6 @@
 ### 알림·예외 문구 속 `orderId=`, `FinanceAccountService`의 `accountId`는 접두사로 바꾸지 않는다
 이유: 금융 accountId와 trading accountId를 혼동하지 않게 하기 위해서다. 재검토 조건: 없음. (cc6db1e64)
 
-### warn 로그(`AccountTokenEvictionAdapter`)는 그대로 둔다
-이유: 스택이 필요할 가능성이 있어 판정을 보류했다. 재검토 조건: 없음. (cc6db1e64)
-
 ### `BrokerCallGuard` 밖 raw catch 유지(이벤트·분기·재시도가 있는 곳)
 이유: `constraints.md`가 허용하는 예외(이벤트 발행·분기 처리)다. `TradingPreviewService` 등의 재시도·부분 실패 맵·다음 틱 재시도 분기도 여기에 해당한다. 재검토 조건: 없음. (2026-11)
 
@@ -405,3 +402,6 @@
 
 ### Supabase 프로젝트는 2026-08-14에 영구 삭제됐다
 롤백 경로가 없다. 백업은 kista-infra Object Storage뿐이다.
+
+### Toss 토큰은 client_id 키 메모리 캐시, Meritz는 broker_tokens 유지
+이유: Toss는 같은 client_id 재발급이 이전 토큰을 무효화하고 호출은 단일 worker에서만 일어나 Redis 분산 lease·fencing이 필요 없다(04 D-2). 연결 테스트도 같은 키로 넣어 운영 토큰 무효화를 흡수한다(B7). Meritz의 "재발급은 같은 토큰" 실측을 이 세션이 다시 확인할 수 없어 04 11절 기본값대로 `DbTokenCoordinator`·`broker_tokens`를 남겼다. 재검토 조건: 사용자가 메리츠 연속 발급 2회의 토큰이 같다고 확인하면 메리츠도 메모리로 옮기고 다음 배포에 `broker_tokens`를 지운다. 웹에서 브로커를 부르는 설계(05 단계 C)를 시작하면 이 캐시를 다시 본다. (2026-12-12)
