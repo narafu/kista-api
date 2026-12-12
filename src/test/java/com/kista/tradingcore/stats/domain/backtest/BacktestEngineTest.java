@@ -24,6 +24,7 @@ import com.kista.tradingcore.matching.domain.strategy.VrStrategy;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
+import com.kista.tradingcore.matching.domain.model.VrPosition;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.ArrayList;
@@ -192,12 +193,12 @@ class BacktestEngineTest {
     }
 
     @Test
-    @DisplayName("휴장 due일: 직전 거래일 종가로 평가하고 그날을 새 사이클 시작일로 잡아 N주 스케줄이 밀리지 않는다")
-    void 휴장_due일은_직전_거래일_기준으로_롤오버된다() {
+    @DisplayName("휴장 due일: 다음 거래일까지 기다리지 않고 직전 거래일에 그날 종가로 미리 롤오버하고, 그날을 새 사이클 시작일로 잡는다")
+    void 휴장_due일은_직전_거래일에_미리_롤오버된다() {
         RecordingVr recorder = new RecordingVr();
         BacktestEngine vrEngine = new BacktestEngine(new CycleOrderStrategies(List.of(recorder)));
 
-        // 2주 주기, 01-01 시작 → due 01-15(캔들 없음 = 휴장). 01-16에 롤오버하되 평가·시작일은 01-12 캔들 기준
+        // 2주 주기, 01-01 시작 → due 01-15(캔들 없음 = 휴장). 다음 캔들 01-16이 due를 넘으므로 01-12에 미리 롤오버해 평가·시작일 모두 01-12
         // 보유 10주 — 평가금 = 10 × 01-12 종가 100 = 1000 (실행일 01-16 종가 110을 쓰면 1100)
         // 사다리(매수 ≤ 85, 매도 ≥ 115)는 종가 100·110 평탄 캔들에 닿지 않아 체결 없음 → pool 2000 유지
         // V′ = 1000 + 2000/10 + (1000 − 1000)/(2√10) = 1200.00 (01-16 종가로 평가하면 1200 + 100/6.3246 = 1215.81)
@@ -212,11 +213,40 @@ class BacktestEngineTest {
                 flat("2024-01-26", 110)
         ), command);
 
+        // 01-12 주문부터 새 V′ — 늦게(01-16) 롤오버하면 01-12 주문은 옛 V(1000)로 나간다
+        assertThat(recorder.valueOn("2024-01-12")).isEqualByComparingTo("1200.00");
         assertThat(recorder.valueOn("2024-01-16")).isEqualByComparingTo("1200.00");
+        assertThat(output.cycleStartDates()).containsExactly(LocalDate.parse("2024-01-12"), LocalDate.parse("2024-01-26"));
         assertThat(output.cycleCount()).isEqualTo(3);
         assertThat(output.tradeCount()).isZero();
     }
 
+
+    @Test
+    @DisplayName("휴장으로 당겨진 사이클의 다음 롤오버도 램프 주수를 일정대로 센다 — 최초 시작부터 25일 due를 3주가 아닌 4주로")
+    void 당겨진_사이클의_다음_롤오버도_램프_주수를_일정대로_센다() {
+        RecordingVr recorder = new RecordingVr();
+        BacktestEngine vrEngine = new BacktestEngine(new CycleOrderStrategies(List.of(recorder)));
+
+        // 위 휴장 테스트와 같은 흐름: 01-01 시작, 01-15 휴장 due를 01-12에 미리 롤오버 → 두 번째 due 01-26 (최초 시작부터 25일)
+        // 램프: G 10에서 4주 유예 후 +1 → 일정상 4주째인 01-26 롤오버는 G 11 (25일을 3주로 내림하면 G 10)
+        BacktestCommand command = new BacktestCommand(StrategyType.VR, StrategyTicker.TQQQ,
+                LocalDate.parse("2024-01-01"), LocalDate.parse("2024-12-31"), new BigDecimal("2000"),
+                null, BAND_WIDTH, 2, 0, new BigDecimal("1000"), 10, new BigDecimal("100"),
+                new VrRampInput(10, 4, 52, 20, null, null, 0, null), null);
+        vrEngine.run(List.of(
+                flat("2024-01-01", 100),
+                flat("2024-01-12", 100),
+                flat("2024-01-16", 110),
+                flat("2024-01-26", 110),
+                flat("2024-01-29", 110)
+        ), command);
+
+        // 01-12 롤오버: 2주째라 G 10 → V 1200. 01-26 롤오버: 평가금 10 × 110 = 1100, 체결 없어 pool 2000
+        assertThat(recorder.valueOn("2024-01-12")).isEqualByComparingTo("1200.00");
+        BigDecimal expected = VrPosition.nextValue(new BigDecimal("1200.00"), new BigDecimal("2000"), 11, 0, new BigDecimal("1100"));
+        assertThat(recorder.valueOn("2024-01-26")).isEqualByComparingTo(expected);
+    }
 
     @Test
     @DisplayName("V′≤0이면 롤오버를 보류하고 사이클을 유지하며 경고는 보류 구간당 1건만 남긴다")
