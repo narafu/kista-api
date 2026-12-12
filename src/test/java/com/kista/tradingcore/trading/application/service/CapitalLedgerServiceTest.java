@@ -699,6 +699,41 @@ class CapitalLedgerServiceTest {
     }
 
     @Test
+    @DisplayName("시작 금액 0에서 현금을 추가하면 시작 금액을 남은 장부가 + 추가액으로 다시 잡는다(MAINTAIN 시드가 추가액으로 줄지 않게)")
+    void inject_depositAfterStartAmountZero_rebasesToLedgerCostPlusInjection() {
+        stub(StrategyType.PRIVACY, BigDecimal.TEN, new BigDecimal("20.0000"), null); // 장부가 = 예수금 500 + 20 × 10 = 700
+        stubSmallStartAmount("0.00");
+
+        service.inject(strategyId, userId, new InjectCapitalCommand(new BigDecimal("100.00"), null, null), null);
+
+        verify(strategyCyclePort).updateStartAmount(cycleId, new BigDecimal("800.00"));
+        assertEvent(savedEvent(), CycleCapitalEvent.Kind.INJECT, "100.00", "0", "100.00"); // 이력은 실제 추가 원금만
+    }
+
+    @Test
+    @DisplayName("시작 금액 0에서 주식을 추가해도 남은 장부가 + 추가 매입원가로 다시 잡는다")
+    void inject_sharesAfterStartAmountZero_rebasesToLedgerCostPlusInjectedCost() {
+        stub(StrategyType.DCA, BigDecimal.TEN, new BigDecimal("20.0000"), null);
+        stubSmallStartAmount("0.00");
+
+        service.inject(strategyId, userId, new InjectCapitalCommand(null, 5, new BigDecimal("40.00")), null);
+
+        verify(strategyCyclePort).updateStartAmount(cycleId, new BigDecimal("900.00")); // 700 + 5 × 40
+        assertEvent(savedEvent(), CycleCapitalEvent.Kind.INJECT, "0", "5", "200");
+    }
+
+    @Test
+    @DisplayName("시작 금액 0·보유 0(평단 없음)에서 추가하면 남은 예수금 + 추가액")
+    void inject_afterStartAmountZero_noHoldings_rebasesToDepositPlusInjection() {
+        stub(StrategyType.PRIVACY, BigDecimal.ZERO, null, null);
+        stubSmallStartAmount("0.00");
+
+        service.inject(strategyId, userId, new InjectCapitalCommand(new BigDecimal("100.00"), null, null), null);
+
+        verify(strategyCyclePort).updateStartAmount(cycleId, new BigDecimal("600.00"));
+    }
+
+    @Test
     @DisplayName("VR — 롤오버 뒤 가격이 내려 평단 원가가 시작 금액보다 큰 주식 인출도 허용, 시작 금액 0")
     void vr_withdrawShares_costAboveStartAmount_floorsAtZero() {
         stubVr("10", "1000.00", 0);

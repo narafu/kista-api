@@ -81,7 +81,7 @@ public class CapitalLedgerService {
     private final StrategyVrDetailPort strategyVrDetailPort;   // VR 인출식 최소자산 검사(활성 버전 적립금·주기)
     private final CyclePositionInfiniteDetailPort infiniteDetailPort; // 무한매수 0주 인출 시 리버스모드 해제
 
-    // 진행 중 사이클에 예수금·주식 추가 — 사이클 유지, 최신 포지션 in-place, startAmount 가산. cmd.sharePrice는 호출부가 채운다(현재가 대입 포함)
+    // 진행 중 사이클에 예수금·주식 추가 — 사이클 유지, 최신 포지션 in-place, startAmount 가산(시작 금액 0이면 남은 장부가부터, principalBase). cmd.sharePrice는 호출부가 채운다(현재가 대입 포함)
     // currentPrice: VR 주식 추가의 V 증분 기준(그 외·주식 없음은 null)
     public void inject(UUID strategyId, UUID requesterId, InjectCapitalCommand cmd, @Nullable BigDecimal currentPrice) {
         OwnedStrategy owned = OwnedStrategy.load(strategyPort, accountPort, strategyId, requesterId);
@@ -116,7 +116,7 @@ public class CapitalLedgerService {
 
         // 최신 행 in-place 갱신 — detail(리버스모드)은 같은 행에 붙어 있어 그대로 유지
         cyclePositionPort.updateBalance(latest.id(), newBalance);
-        strategyCyclePort.updateStartAmount(cycle.id(), cycle.startAmount().add(deposit).add(injectedCost));
+        strategyCyclePort.updateStartAmount(cycle.id(), principalBase(cycle, old).add(deposit).add(injectedCost));
         if (strategy.isVr() && shares > 0) {
             // 추가 주식은 현재 시장가치만큼 V에 더한다 — 밴드 안 위치 유지(현금 추가는 V 그대로, 다음 롤오버 pool/G 항이 반영)
             StrategyCycleVrDetail vr = requireCycleVr(cycle);
@@ -201,6 +201,19 @@ public class CapitalLedgerService {
         eventPublisher.publishEvent(new StrategyCapitalChangedEvent(requesterId));
         log.info("[strategyId={}] 투자금 인출: amount={}, shares={}, holdings={}, deposit={}, startAmount={}",
                 strategyId, amount, shares, newBalance.holdings(), newBalance.deposit(), newStartAmount);
+    }
+
+    // 추가 전 원금 기준 — 인출로 시작 금액이 0이 된 사이클(원금을 다 뺀 뒤)은 남은 장부가(예수금 + 평단 × 보유)를 원금으로 다시 잡는다.
+    // 0에서 소액만 넣으면 MAINTAIN 다음 시드 min(시작 금액, 원장)이 추가액으로 줄어드는 것을 막는다(시작 금액 0이면 원장 전액인 maintainSeed와 이어짐).
+    // 원금이 0을 거치지 않은 사이클은 그대로 — 수익 난 MAINTAIN은 시작 금액을 유지하고 이익은 쓰지 않는 현금으로 남긴다
+    private static BigDecimal principalBase(StrategyCycle cycle, AccountBalance old) {
+        if (cycle.startAmount().signum() > 0) {
+            return cycle.startAmount();
+        }
+        BigDecimal holdingsCost = old.avgPrice() != null
+                ? old.avgPrice().multiply(old.holdings()).setScale(AccountBalance.LEDGER_SCALE, RoundingMode.HALF_UP)
+                : BigDecimal.ZERO;
+        return old.deposit().add(holdingsCost);
     }
 
     // 무한매수 최대 인출 원금 = 시작 금액 − (최소 시드 또는 최소 단위) — 음수면 0
