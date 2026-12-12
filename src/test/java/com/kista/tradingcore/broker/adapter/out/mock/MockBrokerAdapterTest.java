@@ -87,9 +87,16 @@ class MockBrokerAdapterTest {
     }
 
     @Test
-    @DisplayName("supports()는 MOCK을 반환한다")
-    void supportsReturnsMock() {
-        assertThat(adapter().supports()).isEqualTo(Broker.MOCK);
+    @DisplayName("mockCapabilities는 MOCK 묶음의 6개 포트를 모두 이 어댑터로 채운다")
+    void mockCapabilitiesUsesAdapterForAllPorts() {
+        MockBrokerAdapter adapter = adapter();
+
+        var capabilities = new MockBrokerConfig().mockCapabilities(adapter);
+
+        assertThat(capabilities.broker()).isEqualTo(Broker.MOCK);
+        assertThat(List.of(capabilities.portfolio(), capabilities.margin(), capabilities.sellable(),
+                capabilities.correction(), capabilities.execution(), capabilities.price()))
+                .allSatisfy(port -> assertThat(port).isSameAs(adapter));
     }
 
     // --- getExecutions() 체결 시뮬레이션 규칙표 ---

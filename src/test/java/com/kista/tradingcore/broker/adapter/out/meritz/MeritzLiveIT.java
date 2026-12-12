@@ -49,7 +49,9 @@ class MeritzLiveIT {
     private MeritzAuthApi authApi;
     private static final java.time.Clock CLOCK = java.time.Clock.system(com.kista.shared.platform.time.TimeZones.KST); // 실계좌 라이브 — 시스템 시계
     private MeritzHttpClient http;
-    private MeritzBrokerAdapter adapter;
+    private MeritzTradingApi trading;
+    private MeritzOrderApi orders;
+    private MeritzPriceApi prices;
 
     @BeforeEach
     void setUp() {
@@ -62,8 +64,9 @@ class MeritzLiveIT {
         authApi = new MeritzAuthApi(rest, mapper, new DbTokenCoordinator(cache, CLOCK), CLOCK);
         http = new MeritzHttpClient(rest, authApi, mapper);
         MeritzExchangeRegistry registry = new MeritzExchangeRegistry();
-        adapter = new MeritzBrokerAdapter(new MeritzTradingApi(http), new MeritzOrderApi(http, registry, CLOCK),
-                new MeritzPriceApi(http, registry));
+        trading = new MeritzTradingApi(http);
+        orders = new MeritzOrderApi(http, registry, CLOCK);
+        prices = new MeritzPriceApi(http, registry);
         account = new BrokerAccountRef(UUID.randomUUID(), appKey, secret, null, null, Broker.MERITZ);
     }
 
@@ -77,11 +80,11 @@ class MeritzLiveIT {
         BigDecimal price = price(TICKER);
         assertThat(price).isPositive();
 
-        var sellable = adapter.getSellableQuantity(TICKER, account);
-        var buyable = adapter.getUsdBuyableAmount(account);
-        var present = adapter.getPresentBalance(account);
+        var sellable = trading.getSellableQuantity(TICKER, account);
+        var buyable = trading.getUsdBuyableAmount(account);
+        var present = trading.getPresentBalance(account);
         LocalDate today = LocalDate.now(ZoneId.of("Asia/Seoul"));
-        var executions = adapter.getExecutions(today.minusDays(30), today, TICKER, account);
+        var executions = trading.getExecutions(today.minusDays(30), today, TICKER, account);
         assertThat(sellable).isNotNull();
         assertThat(buyable).isNotNull();
         assertThat(present).isNotNull();
@@ -93,7 +96,7 @@ class MeritzLiveIT {
 
     // 계좌 증권사 현재가 단건 조회
     private BigDecimal price(StrategyTicker ticker) {
-        return adapter.currentPrices(account, List.of(ticker)).get(ticker);
+        return prices.currentPrices(account, List.of(ticker)).get(ticker);
     }
 
     @Test
@@ -119,7 +122,7 @@ class MeritzLiveIT {
     @Test
     void buy_over_buyable_amount_reports_rejection_code() {
         assumeTrue("1".equals(System.getenv("MERITZ_LIVE_REJECT_BUY")));
-        BigDecimal buyable = adapter.getUsdBuyableAmount(account);
+        BigDecimal buyable = trading.getUsdBuyableAmount(account);
         BigDecimal farPrice = price(TICKER).multiply(new BigDecimal("0.5")).setScale(2, RoundingMode.HALF_UP);
         // 주문 금액 = 주문가능 금액 × 2 이상, 최소 1주
         int quantity = Math.max(1, buyable.multiply(new BigDecimal("2")).divide(farPrice, 0, RoundingMode.CEILING).intValueExact());
@@ -131,14 +134,14 @@ class MeritzLiveIT {
     private void expectRejection(OrderInstruction instruction, String label) {
         OrderResult placed;
         try {
-            placed = adapter.place(instruction, account);
+            placed = orders.place(instruction, account);
         } catch (MeritzApiException e) {
             // 결과 불명(rejected=false)은 접수됐을 수 있어 실측값으로 보지 않는다 — 증권사 앱에서 수동 확인
             assertThat(BrokerApiException.isRejection(e)).as(label + " 확정 거절 아님(접수 여부 수동 확인): " + e.getMessage()).isTrue();
             System.out.printf("[MeritzLive] %s 거절 insufficientFunds=%s msg=%s%n", label, e.isInsufficientFunds(), e.getMessage());
             return;
         }
-        adapter.cancel(new CancelInstruction(instruction.ticker(), placed.externalOrderId()), account);
+        orders.cancel(new CancelInstruction(instruction.ticker(), placed.externalOrderId()), account);
         throw new AssertionError(label + " 주문이 접수됨 — 취소함: " + placed.externalOrderId());
     }
 
@@ -147,7 +150,7 @@ class MeritzLiveIT {
         assumeTrue("1".equals(System.getenv("MERITZ_LIVE_ORDER")));
         BigDecimal farPrice = price(TICKER).multiply(new BigDecimal("0.5")).setScale(2, RoundingMode.HALF_UP);
         long start = System.currentTimeMillis();
-        OrderResult placed = adapter.place(new OrderInstruction(TICKER, OrderDirection.BUY, type, 1, farPrice), account);
+        OrderResult placed = orders.place(new OrderInstruction(TICKER, OrderDirection.BUY, type, 1, farPrice), account);
         String orderNo = placed.externalOrderId();
         long placedMs = System.currentTimeMillis() - start;
         try {
@@ -158,7 +161,7 @@ class MeritzLiveIT {
                     type, placedMs, listedMs, row.todayOrdered(), row.todayCancelable(), row.asprType());
         } finally {
             // 접수 성공 후엔 어떤 경우에도 취소 시도
-            adapter.cancel(new CancelInstruction(TICKER, orderNo), account);
+            orders.cancel(new CancelInstruction(TICKER, orderNo), account);
         }
         long cancelStart = System.currentTimeMillis();
         MeritzOrderApi.OrderRow after = pollRow(orderNo, true);
