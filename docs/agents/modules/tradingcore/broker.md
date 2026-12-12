@@ -19,8 +19,8 @@ Spring Modulith 모듈(CLOSED) — Meritz/Toss/Mock 증권사 연동. "domain"·
 ### 어댑터 메모
 - `MockSimulationDataPort`는 데이터를 필요로 하는 broker가 정의하고 가진 trading이 구현하는 포트 역전이다(broker는 trading 타입을 참조할 수 없다).
 - Mock 체결 판정은 trading `FillSimulator`를 재구현한 것이다(broker→trading 참조 불가). 시세는 공용 시세(`MarketDataClient`)와 `usSessionDateOf`를 쓰며, 확정 일봉이 없으면 `getExecutions`가 예외를 던진다(현재가로 대체하지 않는다).
-- 토큰 제거(`AccountTokenEvictionPort`)는 브로커 무관 호출이다. `broker_tokens`(Meritz) DB 삭제는 호출자 트랜잭션에 합류하고 Toss Redis `invalidate`는 afterCommit, 실패는 warn 후 진행한다(구현이 toss 패키지인 이유: `TossTokenStore` package-private).
-- `adapter/out/internal`: 더블체크락(`DbTokenCoordinator`)은 공용 유틸 없이 각 소비자에 인라인돼 있다. 공용 유틸 추출은 호출부가 2곳 이상일 때만 한다.
+- 토큰 제거(`AccountTokenEvictionPort`)는 브로커 무관 호출이고 구현은 `BrokerTokenPersistenceAdapter`다 — `broker_tokens`(Meritz) 행을 하드 삭제하며 호출자 트랜잭션에 합류한다. Toss는 client_id 키 메모리 캐시(`TossTokenCache`)라 계좌 단위로 지울 것이 없다(→ `vendors/toss.md` "토큰·인증").
+- `adapter/out/internal`: `TokenCoordinator`(계좌 UUID 키 발급/복구 계약)의 구현은 Meritz `DbTokenCoordinator`(JVM-local 더블체크락 + `broker_tokens`)뿐이다. Toss `TossTokenCache`는 재발급이 이전 토큰을 무효화해 client_id 키라 이 계약을 구현하지 않고 중첩 타입만 공유한다. 메리츠를 메모리 캐시로 옮기고 `broker_tokens`를 지우는 일(04 D-2 본문)은 "연속 발급이 같은 토큰을 돌려준다"를 실계좌로 다시 확인한 뒤 한다(04 11절 기본값 — `vendors/meritz.md`).
 - 공용 일봉 차트는 root `MarketHolidayService`가 `MarketDataClient.dailyCandles`를 직접 호출한다(내부 HTTP 없음). 증권사 키 무효(`BrokerCredentialException`)만 root가 `CandleUnavailableException`(503)으로 바꾸고 `BrokerApiException`은 `BrokerProblemDetails`가 보고·503 처리한다.
 - DCA 규칙: 일봉 페이징·Toss 캡가/0.01 → `vendors/toss.md`.
 - 브로커별 분기가 필요하면 `account.broker() == Broker.TOSS`처럼 직접 비교한다
