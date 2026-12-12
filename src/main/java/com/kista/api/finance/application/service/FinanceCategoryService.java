@@ -2,6 +2,7 @@ package com.kista.api.finance.application.service;
 
 import com.kista.api.finance.domain.model.FinanceCategory;
 import com.kista.api.finance.domain.model.FinanceCategoryCommand;
+import com.kista.api.finance.domain.model.FinanceCategoryNode;
 import com.kista.api.finance.application.port.output.FinanceCategoryPort;
 import com.kista.api.finance.application.port.output.FinanceGroupPort;
 import com.kista.api.finance.application.port.output.FinanceMemberPort;
@@ -24,11 +25,10 @@ public class FinanceCategoryService {
     private final FinanceGroupPort financeGroupPort;
     private final FinanceMemberPort financeMemberPort; // 복구 시 입력자 탈퇴 여부 확인
 
-    // 조회 스코프는 항상 호출자의 현재 소속 그룹(서버 판단) — type null이면 전체 타입. flat 목록 반환 — 트리 조립은 web 계층 책임.
+    // 조회 스코프는 항상 호출자의 현재 소속 그룹(서버 판단) — type null이면 전체 타입. sortOrder 순 flat 목록.
     @Transactional(readOnly = true)
     public List<FinanceCategory> list(UUID userId, FinanceCategory.Type type) {
         UUID currentGroupId = financeGroupPort.findCurrentGroupId(userId).orElse(null);
-        // 트리 중첩은 이 계층의 관심사가 아니다 — 도메인 레코드가 flat이라 web 계층 DTO에서 조립한다.
         return categoryPort.findSelectable(userId, currentGroupId, type).stream()
                 .sorted(Comparator.comparingInt(FinanceCategory::sortOrder))
                 .toList();
@@ -123,13 +123,25 @@ public class FinanceCategoryService {
     }
 
     // 시스템(그룹 공용) 카테고리 admin 관리(listSystem·createSystem·updateSystem·deleteSystem) — /api/admin/finance/categories 전용, 그룹 개념이 없다.
-    // type null이면 전체 타입. flat 목록 반환 — 트리 조립은 web 계층 책임.
+    // list()를 트리로 엮는다 — 사용자 카테고리 목록 API가 쓴다
+    @Transactional(readOnly = true)
+    public List<FinanceCategoryNode> listTree(UUID userId, FinanceCategory.Type type) {
+        return FinanceCategoryNode.treeOf(list(userId, type));
+    }
+
+    // type null이면 전체 타입. sortOrder 순 flat 목록.
     @Transactional(readOnly = true)
     public List<FinanceCategory> listSystem(FinanceCategory.Type type) {
         // findSelectable(null, null, type)은 (userId IS NULL AND groupId IS NULL) 조건으로 시스템만 정확히 걸러진다.
         return categoryPort.findSelectable(null, null, type).stream()
                 .sorted(Comparator.comparingInt(FinanceCategory::sortOrder))
                 .toList();
+    }
+
+    // listSystem()을 트리로 엮는다 — 관리자 시스템 카테고리 목록 API가 쓴다
+    @Transactional(readOnly = true)
+    public List<FinanceCategoryNode> listSystemTree(FinanceCategory.Type type) {
+        return FinanceCategoryNode.treeOf(listSystem(type));
     }
 
     public FinanceCategory createSystem(FinanceCategoryCommand command) {
