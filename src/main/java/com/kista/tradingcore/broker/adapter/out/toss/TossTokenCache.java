@@ -12,6 +12,7 @@ import java.time.Instant;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentMap;
 import java.util.concurrent.locks.ReentrantLock;
+import java.util.function.Function;
 import java.util.function.Supplier;
 
 // Toss 토큰 메모리 캐시 — client_id(appKey) 키. Toss는 같은 client_id로 재발급하면 이전 토큰을 무효화하므로
@@ -68,11 +69,20 @@ class TossTokenCache {
         });
     }
 
-    // 연결 테스트처럼 캐시 밖에서 발급한 토큰을 넣는다 — 같은 client_id의 이전 토큰은 Toss에서 이미 무효다
-    void store(String clientId, IssuedToken issued) {
-        withLock(clientId, () -> {
-            put(clientId, issued);
-            return null;
+    // 연결 테스트·등록 검증 — 발급·캐시 저장·검증 호출을 client_id 락 하나 안에서 한다.
+    // 락 밖에서 발급하면 그 사이 401 복구가 재발급해 방금 받은 검증 토큰을 Toss에서 무효화하고,
+    // 검증은 자격 오류로 실패하며 캐시엔 무효 토큰이 '최근 발급'으로 남는다. 락을 잡는 동안 들어온 복구는
+    // 락이 풀린 뒤 캐시의 검증 토큰을 보고 재발급 없이 그것을 쓴다(recover 1번 경로).
+    // 만료가 여유분 이하라 캐시할 수 없어도 검증은 계속한다 — 같은 client_id의 이전 토큰은 이미 무효라 캐시에서 뺀다
+    <T> T issueForVerification(String clientId, TokenIssuer issuer, Function<String, T> verify) {
+        return withLock(clientId, () -> {
+            IssuedToken issued = issuer.issue();
+            if (isCacheable(issued)) {
+                put(clientId, issued);
+            } else {
+                tokens.remove(clientId);
+            }
+            return verify.apply(issued.accessToken());
         });
     }
 
@@ -82,15 +92,19 @@ class TossTokenCache {
     }
 
     private CachedToken put(String clientId, IssuedToken issued) {
-        Instant issuedAt = clock.instant();
-        Instant expiresAt = issuedAt.plusSeconds(issued.expiresInSeconds()).minus(TOKEN_EXPIRY_MARGIN);
         // 만료가 여유분보다 짧으면 캐시할 수 없다 — 기존 Redis 구현과 같은 거부
-        if (!expiresAt.isAfter(issuedAt)) {
+        if (!isCacheable(issued)) {
             throw new TossApiException("Toss token 만료 시간이 5분 이하입니다", null);
         }
+        Instant issuedAt = clock.instant();
+        Instant expiresAt = issuedAt.plusSeconds(issued.expiresInSeconds()).minus(TOKEN_EXPIRY_MARGIN);
         CachedToken cached = new CachedToken(issued.accessToken(), issuedAt, expiresAt);
         tokens.put(clientId, cached);
         return cached;
+    }
+
+    private static boolean isCacheable(IssuedToken issued) {
+        return Duration.ofSeconds(issued.expiresInSeconds()).compareTo(TOKEN_EXPIRY_MARGIN) > 0;
     }
 
     private CachedToken validToken(String clientId) {

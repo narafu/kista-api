@@ -176,15 +176,30 @@ class TossTokenCacheTest {
     }
 
     @Test
-    @DisplayName("store로 넣은 토큰을 다음 obtain이 재발급 없이 쓴다")
-    void store_thenObtain_usesStoredToken() {
+    @DisplayName("검증 발급 토큰을 다음 obtain이 재발급 없이 쓴다")
+    void issueForVerification_thenObtain_usesVerificationToken() {
         CountingIssuer issuer = new CountingIssuer(86400);
         cache.obtain(CLIENT_ID, issuer);
 
-        cache.store(CLIENT_ID, new IssuedToken("verification-token", 86400));
+        String verified = cache.issueForVerification(
+                CLIENT_ID, () -> new IssuedToken("verification-token", 86400), token -> token);
 
+        assertThat(verified).isEqualTo("verification-token");
         assertThat(cache.obtain(CLIENT_ID, issuer)).isEqualTo("verification-token");
         assertThat(issuer.count()).isEqualTo(1);
+    }
+
+    @Test
+    @DisplayName("검증 발급 토큰 만료가 5분 이하면 캐시하지 않고 이전 토큰도 버린다")
+    void issueForVerification_shortExpiry_dropsCachedToken() {
+        CountingIssuer issuer = new CountingIssuer(86400);
+        cache.obtain(CLIENT_ID, issuer);
+
+        String verified = cache.issueForVerification(
+                CLIENT_ID, () -> new IssuedToken("short-token", 300), token -> token);
+
+        assertThat(verified).isEqualTo("short-token");
+        assertThat(cache.obtain(CLIENT_ID, issuer)).isEqualTo("token-2");
     }
 
     // 테스트용 이동 가능한 시계
