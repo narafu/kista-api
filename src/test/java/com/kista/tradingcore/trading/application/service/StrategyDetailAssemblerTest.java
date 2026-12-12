@@ -214,13 +214,13 @@ class StrategyDetailAssemblerTest {
         when(strategyCyclePort.findFirstByStrategyIds(List.of(vr.id()))).thenReturn(Map.of(vr.id(), first));
         when(cyclePositionPort.findFirstByCycleIds(List.of(current.id()))).thenReturn(Map.of(current.id(), opening));
         when(strategyVersionPort.findActiveByStrategyIds(List.of(vr.id()))).thenReturn(Map.of(vr.id(), version));
-        when(vrStrategyDetailService.findVrDetailsByVersionIds(List.of(version.id()))).thenReturn(Map.of(version.id(), vrDetail));
+        when(vrStrategyDetailService.findVrDetailsByVersionIds(any())).thenReturn(Map.of(version.id(), vrDetail));
         when(vrStrategyDetailService.findCycleVrDetailsByCycleIds(List.of(current.id()))).thenReturn(Map.of(current.id(), cycleVr));
 
         assembler().toDetails(List.of(vr), Map.of(vr.accountId(), Currency.USD));
 
         verify(strategyCyclePort, never()).findFirstByStrategyId(any());
-        verify(vrStrategyDetailService).buildSummary(eq(vrDetail), eq(cycleVr), any(), any(),
+        verify(vrStrategyDetailService).buildSummary(eq(vrDetail), eq(vrDetail), eq(cycleVr), any(), any(),
                 eq(LocalDate.of(2026, 12, 26)), eq(LocalDate.of(2026, 12, 12)));
     }
 }

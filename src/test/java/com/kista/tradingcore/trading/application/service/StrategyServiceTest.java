@@ -272,7 +272,7 @@ class StrategyServiceTest {
 
     // 등록 응답은 조회 경로의 findSummary로 조립되므로 buildSummary와 함께 stub한다
     private void stubVrSummary(VrSummary summary) {
-        lenient().when(vrStrategyDetailService.buildSummary(any(), any(), any(), any(), any(), any())).thenReturn(summary);
+        lenient().when(vrStrategyDetailService.buildSummary(any(), any(), any(), any(), any(), any(), any())).thenReturn(summary);
         lenient().when(vrStrategyDetailService.findSummary(any(), any(), any(), any(), any(), any())).thenReturn(Optional.of(summary));
     }
 
