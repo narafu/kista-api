@@ -324,3 +324,11 @@ KISTA는 LOC·MOC 주문, 마감 리포트, VR 롤오버, Mock 체결 판정에 
 단계 A 결과(2026-11-15): KIS 어댑터·`Broker.KIS`·관리자 시세 체인(`TossAdminPriceSource`가 `AdminMarketPricePort`를 직접 구현)을 삭제했고 trading V22가 KIS 계좌를 지운다. 미배포. 개장 경매 경로(`placePreOpenDcaOrders`)는 지원 브로커 없이 남아 단계 B가 지운다(`questions.md` Q-14).
 
 단계 B 결과(2026-11-15): `Broker.supportsOpenAuctionOrders()`, `TradingService.placePreOpenDcaOrders`와 호출 try/catch, `dcaDetailPort` 필드를 지웠다. 삭제 전에 TOSS·MERITZ·MOCK 파라미터 테스트(`stock_dca_moo_is_placed_after_market_open_notification`)로 개장 알림 뒤 DCA MOO 접수를 고정했고 삭제 뒤 그대로 통과해 중단 조건에 걸리지 않았다. `flows.yml`·README·가드는 대상 없음(단계 A가 `dca-preopen`을 이미 지움). 미배포, 단계 A와 함께 매매 시간대 밖에 배포.
+
+단계 D·E 결과(2026-12-12, 브랜치 `feat/broker-04-de` — `u8-error-status-rebased` 위, 미병합·미배포):
+- D-2 `925e743`: 토스 토큰을 Redis 분산 코디네이터에서 client_id 키 JVM 메모리 캐시(`TossTokenCache`)로 바꿨다. 같은 client_id 재발급이 앞 토큰을 무효화하므로(토스 스펙 "client 당 유효한 access token 은 1 개") 키를 계좌가 아니라 client_id로 잡았다. B7: 연결 테스트 토큰을 캐시에 넣는다(고정 테스트 `같은 client_id로 연결 테스트 뒤 다음 API 호출이 재발급 없이 새 토큰을 쓴다`, 변이 확인). 토스 Redis 저장소·`AccountTokenEvictionAdapter` 삭제, 계좌 토큰 정리는 `BrokerTokenPersistenceAdapter`(메리츠 `broker_tokens`)만. 메리츠는 실계좌 재확인 수단이 없어 기본값대로 `DbTokenCoordinator` 유지 → `broker_tokens`도 남는다. 사용자가 메리츠 연속 발급 2회가 같은 토큰임을 확인하면 그때 메리츠도 메모리로 옮기고 다음 배포에 drop한다.
+- D-3: 하지 않았다(원복과 같은 판정). 메리츠 `execute`(본문 `rsp_cd` 판정, 토큰 재시도 1회, GET만 한도 백오프, 호출 간격 게이트)와 토스 `executeWithBackoffRetry`(HTTP 예외 판정, 3회 백오프, `forceReissue`, 429 미재시도, 409/422 분류)는 공통부가 루프뿐이라 골격이 훅 5개쯤을 요구하고 줄 수가 줄지 않는다.
+- D-4 `17664f6`: 메리츠 `expires_date`가 없으면 `expires_in`으로 만료를 잡고, 둘 다 없으면 캐시하지 않고 경고한다. `Retry-After`(토스 429는 재시도하지 않고 `BrokerRateLimitException`을 던진다 — 따르려면 주문 경로 호출부가 바뀐다)와 토스 401 코드 구분은 스펙 근거가 없어 미루었다.
+- E: `TossBrokerAdapter`·`MeritzBrokerAdapter`·`BrokerCapabilitiesPort`·`BrokerAdapterPort` 삭제. 벤더 API가 6개 포트를 직접 구현하고 벤더 Config가 `BrokerCapabilities` record를 `@Bean`으로 등록한다. `BrokerRouter` 공개 메서드는 그대로. 코인 포트(2-6)는 하지 않음(11절).
+- 검증: `./gradlew test` 3711건 실패 0, `integration` 61건(skip 5) 실패 0.
+- 배포: D-2가 주문 경로라 단독, KST 07:00~16:00(매매 시간대 밖). 배포 뒤 첫 개장 배치에서 토스 계좌(client_id)당 토큰 발급 로그가 1회인지 본다. 남은 Redis `toss:token:*` 키는 TTL로 사라진다.
