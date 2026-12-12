@@ -58,7 +58,7 @@ class ApplicationContextLoadTest {
 
     @Test
     void 합친_컨텍스트는_JPA_리포지토리_전부와_프로세스당_하나인_빈을_하나씩_갖는다() {
-        // 리포지토리 스캔 범위 회귀 가드 — root(com.kista.api)와 매매 엔진(com.kista.tradingcore) 리포지토리가 전부 잡혀야 한다
+        // 리포지토리 스캔 범위 회귀 가드 — web 모듈과 매매 엔진 모듈 리포지토리가 전부 잡혀야 한다
         assertThat(context.getBeanNamesForType(JpaRepository.class)).hasSize(JPA_REPOSITORIES);
         // shared 자동구성 순서 회귀 가드 — Boot 기본 필터 체인이 함께 등록되면 2개가 된다
         assertThat(context.getBeanNamesForType(SecurityFilterChain.class)).hasSize(1);

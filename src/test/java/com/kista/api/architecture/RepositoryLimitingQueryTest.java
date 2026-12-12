@@ -36,7 +36,7 @@ class RepositoryLimitingQueryTest {
         // 스캔 대상이 비면 규칙이 조용히 통과하므로 trading-core 리포지토리가 잡히는지 함께 확인
         assertThat(derivedPageableMethods)
                 .extracting(m -> m.getOwner().getPackageName())
-                .anyMatch(p -> p.startsWith("com.kista.tradingcore"));
+                .anyMatch(p -> ModuleGroups.ENGINE.stream().anyMatch(p::startsWith));
         assertThat(derivedPageableMethods)
                 .filteredOn(m -> UNNUMBERED_LIMIT.matcher(subjectOf(m.getName())).find())
                 .extracting(JavaMethod::getFullName)

@@ -55,6 +55,15 @@ class ModulithArchitectureTest {
     }
 
     @Test
+    @DisplayName("모든 모듈은 엔진·web·shared 묶음 중 정확히 하나에 든다")
+    void everyModuleBelongsToExactlyOneGroup() {
+        // 경계 가드(RootPackageBoundaryTest)와 RoleRoutingGuard가 루트 접두사 대신 이 묶음을 쓴다 — 새 모듈이 어느 묶음에도 없으면
+        // 엔진 분류·경계 규칙에서 조용히 빠진다
+        var basePackages = modules.stream().map(m -> m.getBasePackage().getName()).toList();
+        assertThat(ModuleGroups.all()).doesNotHaveDuplicates().containsExactlyInAnyOrderElementsOf(basePackages);
+    }
+
+    @Test
     @DisplayName("CLOSED 모듈은 api·events NamedInterface만 공개한다")
     void closedModulesExposeOnlyApiAndEvents() {
         closedModules().forEach(module -> {

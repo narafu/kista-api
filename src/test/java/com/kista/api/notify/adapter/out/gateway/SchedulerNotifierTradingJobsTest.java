@@ -1,11 +1,13 @@
 package com.kista.api.notify.adapter.out.gateway;
 
+import com.kista.api.architecture.ModuleGroups;
 import org.junit.jupiter.api.Test;
 
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.List;
 import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -25,7 +27,7 @@ class SchedulerNotifierTradingJobsTest {
 
     @Test
     void 필터는_trading_core_잡_이름과_정확히_같다() {
-        String sources = read(Path.of("src/main/java/com/kista/tradingcore"));
+        String sources = read(ModuleGroups.ENGINE);
 
         assertThat(literalJobs(sources)).isEqualTo(SchedulerNotifier.TRADING_JOBS);
         // 이름을 변수로 넘기는 호출이 늘면 위 수집이 놓친다 — 늘었으면 이 테스트와 필터를 함께 고친다
@@ -36,7 +38,7 @@ class SchedulerNotifierTradingJobsTest {
 
     @Test
     void root_잡은_필터에_걸리지_않는다() {
-        assertThat(literalJobs(read(Path.of("src/main/java/com/kista/api")))).doesNotContainAnyElementsOf(SchedulerNotifier.TRADING_JOBS);
+        assertThat(literalJobs(read(ModuleGroups.WEB))).doesNotContainAnyElementsOf(SchedulerNotifier.TRADING_JOBS);
     }
 
     private static Set<String> literalJobs(String sources) {
@@ -46,6 +48,13 @@ class SchedulerNotifierTradingJobsTest {
 
     private static long count(Pattern pattern, String sources) {
         return pattern.matcher(sources).results().count();
+    }
+
+    // 모듈 패키지들의 main 소스 디렉토리 아래 .java 전부를 하나의 문자열로
+    private static String read(List<String> modulePackages) {
+        return modulePackages.stream()
+                .map(p -> read(Path.of("src/main/java", p.split("\\."))))
+                .collect(Collectors.joining("\n"));
     }
 
     // 디렉토리 아래 .java 전부를 하나의 문자열로

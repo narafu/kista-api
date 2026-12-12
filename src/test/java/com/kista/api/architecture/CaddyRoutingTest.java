@@ -2,6 +2,7 @@ package com.kista.api.architecture;
 
 import com.kista.shared.platform.role.ConditionalOnWorkerRole;
 import com.kista.shared.platform.role.EngineEndpoint;
+import com.kista.shared.platform.role.EngineModules;
 import com.tngtech.archunit.core.domain.JavaClass;
 import com.tngtech.archunit.core.importer.ClassFileImporter;
 import com.tngtech.archunit.core.importer.ImportOption;
@@ -27,14 +28,12 @@ import java.util.stream.Stream;
 import static org.assertj.core.api.Assertions.assertThat;
 
 // Caddy 라우팅(deploy/server/caddy/kista-api.caddy)의 @trading·@scheduler regex가 RoleRoutingGuard의 엔진 분류와 일치하는지 고정한다.
-// 엔진 경로(핸들러가 com.kista.tradingcore 패키지이거나 @ConditionalOnWorkerRole·@EngineEndpoint)는 kista-worker로, 그 외 /api/**는 kista-web으로 가야 한다.
+// 엔진 경로(핸들러가 엔진 모듈(EngineModules) 패키지이거나 @ConditionalOnWorkerRole·@EngineEndpoint)는 kista-worker로, 그 외 /api/**는 kista-web으로 가야 한다.
 // 어긋나면 web이 엔진 요청을 503으로 거절하고(AccountBudgetLock은 JVM 로컬이라 엔진 요청은 worker에만 가야 한다), 라우팅이 컨트롤러를 못 따라가 404가 난
 // 사고(2026-09-16 2단 경로, 2026-09-17 fida-orders)도 같은 검사로 막는다
 class CaddyRoutingTest {
 
     private static final Path CADDY_SNIPPET = Path.of("deploy/server/caddy/kista-api.caddy");
-    // 엔진 분류 기준 — RoleRoutingGuard.ENGINE_PACKAGE와 같다
-    private static final String ENGINE_PACKAGE = "com.kista.tradingcore.";
     // 외부(FIDA)가 공인 도메인으로 호출하는 엔진 internal 경로 — 남은 /api/internal/** 핸들러는 이것 하나다
     private static final Set<String> PUBLIC_ENGINE_INTERNAL_PATHS = Set.of("/api/internal/fida-orders");
 
@@ -108,7 +107,7 @@ class CaddyRoutingTest {
     }
 
     private static boolean isEngine(Class<?> controller) {
-        return controller.getName().startsWith(ENGINE_PACKAGE)
+        return EngineModules.contains(controller.getName()) // 엔진 분류 기준 — RoleRoutingGuard와 같다
                 || AnnotatedElementUtils.hasAnnotation(controller, ConditionalOnWorkerRole.class)
                 || AnnotatedElementUtils.hasAnnotation(controller, EngineEndpoint.class);
     }

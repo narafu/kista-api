@@ -1,4 +1,4 @@
-package com.kista.api;
+package com.kista.api.app;
 
 import com.kista.shared.platform.time.TimeZones;
 import org.springframework.context.annotation.Bean;

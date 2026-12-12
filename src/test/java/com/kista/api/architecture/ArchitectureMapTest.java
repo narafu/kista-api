@@ -37,10 +37,11 @@ class ArchitectureMapTest {
         var modules = ModuleGraphExporter.graph(ApplicationModules.of(ApiApplication.class));
         // 단계 code: 클래스는 전부 모듈 소속이어야 하고, 오버레이 회귀 가드 — 마감 배치 락 단계는 trading을 거친다
         var moduleNames = modules.stream().map(ModuleGraphExporter.Module::name).collect(Collectors.toSet());
-        assertThat(moduleNames).contains("api.notify", "tradingcore.notify", "shared.kernel"); // 모듈 키는 패키지 기준이라 api·tradingcore 알림 모듈이 구분된다
+        assertThat(moduleNames).contains(ModuleGraphExporter.key("com.kista.api.notify"), ModuleGraphExporter.key("com.kista.tradingcore.notify"),
+                ModuleGraphExporter.key("com.kista.shared.kernel")); // 모듈 키는 패키지 기준이라 두 알림 모듈이 구분된다
         assertThat(ArchitectureMapExporter.moduleViolations(map, classes, moduleNames)).isEmpty();
         var stepModules = ArchitectureMapExporter.stepModules(map, classes);
-        assertThat(stepModules.get("close-batch").get("lock")).contains("tradingcore.trading");
+        assertThat(stepModules.get("close-batch").get("lock")).contains(ModuleGraphExporter.key("com.kista.tradingcore.trading"));
 
         ArchitectureMapExporter.write(modules, map, stepModules, jobs);
 
