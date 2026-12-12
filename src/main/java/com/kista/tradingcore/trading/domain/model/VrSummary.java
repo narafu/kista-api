@@ -23,5 +23,7 @@ public record VrSummary(
         int pGraceWeeks,                 // poolLimitRate 램프 시작 전 유예 주수
         int pStepWeeks,                  // poolLimitRate가 한 단계 하강하는 주기 (주 단위)
         BigDecimal poolLimitFloor,       // poolLimitRate 램프의 하한값
-        @Nullable LocalDate nextRolloverDate // 다음 롤오버 due일(StrategyVrDetail.nextRolloverDate) — 보관 전략·종료 사이클·시작일 없음이면 null
+        @Nullable LocalDate nextRolloverDate, // 다음 롤오버 due일(StrategyVrDetail.nextRolloverDate) — 보관 전략·종료 사이클·시작일 없음이면 null
+        @Nullable Integer nextGradient,       // nextRolloverDate 시점 램프 재계산 gradient — nextRolloverDate가 null이면 null
+        @Nullable BigDecimal nextPoolLimitRate // nextRolloverDate 시점 램프 재계산 poolLimitRate(0~1) — nextRolloverDate가 null이면 null
 ) {}

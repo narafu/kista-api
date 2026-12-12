@@ -17,7 +17,6 @@ import java.util.NoSuchElementException;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.LocalDate;
-import java.time.temporal.ChronoUnit;
 
 // VR 전략: N주 경과 시 V′ 계산 후 사이클 롤오버
 // package-private — application/service 패키지 전용
@@ -101,7 +100,7 @@ class VrCycleRolloverService {
         LocalDate firstStart = strategyCyclePort.findFirstByStrategyId(strategy.id())
                 .orElseThrow(() -> new NoSuchElementException("VR 최초 사이클이 없습니다: " + strategy.id()))
                 .startDate();
-        long weeks = ChronoUnit.WEEKS.between(firstStart, today);
+        long weeks = StrategyVrDetail.rampWeeks(firstStart, today);
 
         // 적립/인출 반영 pool — recurringAmount(양수=적립·음수=인출)를 실측 예수금에 실제로 더해 다음 사이클의 실 현금으로 승계
         int recurringAmount = detail.recurringAmount();

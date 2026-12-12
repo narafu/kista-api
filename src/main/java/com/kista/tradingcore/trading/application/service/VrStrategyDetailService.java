@@ -46,14 +46,15 @@ class VrStrategyDetailService {
     Optional<VrSummary> findSummary(UUID strategyId, Optional<StrategyCycle> latestCycle,
                                                     Optional<CyclePosition> openingPosition,
                                                     Optional<CyclePosition> latestPosition,
-                                                    LocalDate rolloverBaseDate) {
+                                                    @Nullable LocalDate rolloverBaseDate,
+                                                    @Nullable LocalDate firstCycleStart) {
         return strategyVrDetailPort.findActiveByStrategyId(strategyId)
                 .flatMap(vrDetail -> latestCycle
                         .flatMap(cycle -> strategyCycleVrPort.findByCycleId(cycle.id())
                                 .map(cycleVr -> {
                                     BigDecimal openingPool = openingPosition.map(CyclePosition::deposit).orElse(null);
                                     BigDecimal currentPool = latestPosition.map(CyclePosition::deposit).orElse(null);
-                                    return buildSummary(vrDetail, cycleVr, openingPool, currentPool, rolloverBaseDate);
+                                    return buildSummary(vrDetail, cycleVr, openingPool, currentPool, rolloverBaseDate, firstCycleStart);
                                 })));
     }
 
@@ -66,16 +67,23 @@ class VrStrategyDetailService {
     }
 
     VrSummary buildSummary(StrategyVrDetail vrDetail, StrategyCycleVrDetail cycleVr,
-                                          BigDecimal openingPool, BigDecimal currentPool, @Nullable LocalDate rolloverBaseDate) {
+                                          BigDecimal openingPool, BigDecimal currentPool, @Nullable LocalDate rolloverBaseDate,
+                                          @Nullable LocalDate firstCycleStart) {
         if (openingPool == null) {
             throw new IllegalStateException("VR 시작 포지션이 없습니다.");
         }
         BigDecimal poolLimit = StrategyVrDetail.poolLimitOf(openingPool, cycleVr.poolLimitRate());
+        // 다음 롤오버 예정값 — 롤오버와 같은 램프 시계(최초 사이클 시작일 기준 경과 주수)로 due일 시점 값을 미리 계산
+        LocalDate nextRolloverDate = vrDetail.nextRolloverDate(rolloverBaseDate);
+        Long weeksAtNext = nextRolloverDate != null && firstCycleStart != null
+                ? StrategyVrDetail.rampWeeks(firstCycleStart, nextRolloverDate) : null;
         return new VrSummary(
                 cycleVr.value(), vrDetail.bandWidth(), vrDetail.intervalWeeks(),
                 vrDetail.recurringAmount(), poolLimit, currentPool, cycleVr.poolLimitRate(), cycleVr.gradient(),
                 vrDetail.initialGradient(), vrDetail.gGraceWeeks(), vrDetail.gStepWeeks(), vrDetail.gMax(),
                 vrDetail.initialPoolLimitRate(), vrDetail.pGraceWeeks(), vrDetail.pStepWeeks(), vrDetail.poolLimitFloor(),
-                vrDetail.nextRolloverDate(rolloverBaseDate));
+                nextRolloverDate,
+                weeksAtNext != null ? vrDetail.gradientAt(weeksAtNext) : null,
+                weeksAtNext != null ? vrDetail.poolLimitRateAt(weeksAtNext) : null);
     }
 }

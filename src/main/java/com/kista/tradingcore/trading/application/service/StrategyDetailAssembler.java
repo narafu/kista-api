@@ -59,10 +59,15 @@ class StrategyDetailAssembler {
                 .map(CyclePositionInfiniteDetail::isReverseMode)
                 .orElse(false);
 
-        // VR 전략: 최신 활성 버전 + 최신 사이클 상세를 helper가 합산 — openingPosition/latestPos는 위에서 이미 조회한 값 재사용
-        VrSummary vrSummary = strategy.isVr()
-                ? vrStrategyDetailService.findSummary(strategy.id(), latestCycle, openingPosition, latestPos, rolloverBaseDate(strategy, latestCycle)).orElse(null)
-                : null;
+        // VR 전략: 활성 버전 + 최신 사이클 상세를 helper가 합산(openingPosition/latestPos 재사용), 램프 시계 기준(최초 사이클 시작일)은 다음 롤오버가 남았을 때만 조회
+        VrSummary vrSummary = null;
+        if (strategy.isVr()) {
+            LocalDate rolloverBase = rolloverBaseDate(strategy, latestCycle);
+            LocalDate firstCycleStart = rolloverBase == null ? null
+                    : strategyCyclePort.findFirstByStrategyId(strategy.id()).map(StrategyCycle::startDate).orElse(null);
+            vrSummary = vrStrategyDetailService.findSummary(strategy.id(), latestCycle, openingPosition, latestPos,
+                    rolloverBase, firstCycleStart).orElse(null);
+        }
 
         DcaSummary dcaSummary = null;
         if (strategy.isDca()) {
@@ -98,6 +103,9 @@ class StrategyDetailAssembler {
                 .map(StrategyCycle::id)
                 .toList();
         Map<UUID, CyclePosition> openingPositions = cyclePositionPort.findFirstByCycleIds(vrCycleIds);
+        // VR 램프 시계 기준 — VR 전략들의 최초 사이클 배치 조회(1회)
+        List<UUID> vrStrategyIds = strategies.stream().filter(Strategy::isVr).map(Strategy::id).toList();
+        Map<UUID, StrategyCycle> firstCycles = vrStrategyIds.isEmpty() ? Map.of() : strategyCyclePort.findFirstByStrategyIds(vrStrategyIds);
         Map<UUID, CyclePosition> latestPositions = cyclePositionPort.findLatestByCycleIds(cycleIds);
 
         Map<UUID, StrategyVersion> activeVersions = strategyVersionPort.findActiveByStrategyIds(strategyIds);
@@ -144,7 +152,8 @@ class StrategyDetailAssembler {
                                     .map(cycleVr -> vrStrategyDetailService.buildSummary(
                                             vrDetail, cycleVr, openingPosition.map(CyclePosition::deposit).orElse(null),
                                             latestPos.map(CyclePosition::deposit).orElse(null),
-                                            rolloverBaseDate(strategy, latestCycle))))
+                                            rolloverBaseDate(strategy, latestCycle),
+                                            Optional.ofNullable(firstCycles.get(strategy.id())).map(StrategyCycle::startDate).orElse(null))))
                             .orElse(null)
                     : null;
 

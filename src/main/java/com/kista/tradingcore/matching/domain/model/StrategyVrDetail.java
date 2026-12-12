@@ -5,6 +5,7 @@ import com.kista.shared.kernel.Currency;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.LocalDate;
+import java.time.temporal.ChronoUnit;
 import org.jspecify.annotations.Nullable;
 import java.util.UUID;
 
@@ -48,6 +49,11 @@ public record StrategyVrDetail(
     // 다음 롤오버 due일 = 사이클 시작일 + intervalWeeks (당일 포함 도래). 롤오버 판정과 조회 응답이 공용하는 SSOT — 시작일이 없으면 null
     public @Nullable LocalDate nextRolloverDate(@Nullable LocalDate cycleStartDate) {
         return cycleStartDate == null ? null : cycleStartDate.plusWeeks(intervalWeeks);
+    }
+
+    // 램프 시계: 전략 최초 사이클 시작일부터 at까지 경과한 주수 — 롤오버·재설정·다음 롤오버 예정값이 공유, 시작 전이면 0
+    public static long rampWeeks(LocalDate firstCycleStart, LocalDate at) {
+        return Math.max(0, ChronoUnit.WEEKS.between(firstCycleStart, at));
     }
 
     // poolLimitRateAt: 경과 주수(weeks) 기준 poolLimitRate 값 — 유예 주수 이후 pStepWeeks마다 POOL_LIMIT_STEP씩 하강, poolLimitFloor에서 하한

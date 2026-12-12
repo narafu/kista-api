@@ -141,6 +141,14 @@ class StrategyCyclePersistenceAdapter implements StrategyCyclePort {
                 .collect(Collectors.toMap(StrategyCycle::strategyId, c -> c));
     }
 
+    @Override
+    public Map<UUID, StrategyCycle> findFirstByStrategyIds(Collection<UUID> strategyIds) {
+        if (strategyIds.isEmpty()) return Map.of();
+        return jpaRepository.findFirstByStrategyIdIn(strategyIds).stream()
+                .map(this::toDomain)
+                .collect(Collectors.toMap(StrategyCycle::strategyId, c -> c));
+    }
+
     private StrategyCycle toDomain(StrategyCycleEntity e) {
         return new StrategyCycle(
                 e.getId(), e.getStrategyId(), e.getStrategyVersionId(),

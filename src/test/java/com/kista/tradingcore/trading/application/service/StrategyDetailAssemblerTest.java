@@ -12,6 +12,9 @@ import com.kista.tradingcore.trading.domain.model.StrategyCycle;
 import com.kista.tradingcore.trading.domain.model.StrategyAction;
 import com.kista.tradingcore.trading.domain.model.StrategyActionJudgment;
 import com.kista.tradingcore.trading.domain.model.StrategyDetail;
+import com.kista.tradingcore.trading.domain.model.StrategyCycleVrDetail;
+import com.kista.tradingcore.trading.domain.model.StrategyVersion;
+import com.kista.tradingcore.matching.domain.model.StrategyVrDetail;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
@@ -20,14 +23,19 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.util.List;
+import java.util.Map;
 import java.util.Optional;
+import java.util.UUID;
 
 import static com.kista.tradingcore.support.TradingFixtures.aCyclePosition;
 import static com.kista.tradingcore.support.TradingFixtures.aStrategy;
 import static com.kista.tradingcore.support.TradingFixtures.aStrategyCycle;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -140,6 +148,79 @@ class StrategyDetailAssemblerTest {
 
         assembler().toDetail(archivedVr, Currency.USD);
 
-        verify(vrStrategyDetailService).findSummary(any(), any(), any(), any(), isNull());
+        verify(vrStrategyDetailService).findSummary(any(), any(), any(), any(), isNull(), isNull());
+    }
+
+    @Test
+    void detail_activeVr_passesFirstCycleStartForNextRampValues() {
+        // 진행 중 VR은 다음 롤오버 예정값 계산을 위해 최초 사이클 시작일(램프 시계 기준)을 넘긴다
+        Strategy vr = aStrategy().type(StrategyType.VR).ticker(StrategyTicker.TQQQ).build();
+        StrategyCycle current = aStrategyCycle()
+                .strategyId(vr.id())
+                .startAmount(new BigDecimal("1000"))
+                .startDate(LocalDate.of(2026, 12, 26))
+                .createdAt(Instant.EPOCH)
+                .build();
+        StrategyCycle first = aStrategyCycle()
+                .strategyId(vr.id())
+                .startAmount(new BigDecimal("1000"))
+                .startDate(LocalDate.of(2026, 12, 12))
+                .createdAt(Instant.EPOCH)
+                .build();
+        CyclePosition opening = aCyclePosition()
+                .strategyCycleId(current.id())
+                .deposit(new BigDecimal("1000"))
+                .holdings(BigDecimal.ZERO)
+                .createdAt(Instant.EPOCH)
+                .build();
+        when(strategyCyclePort.findLatestByStrategyId(vr.id())).thenReturn(Optional.of(current));
+        when(strategyCyclePort.findFirstByStrategyId(vr.id())).thenReturn(Optional.of(first));
+        when(cyclePositionPort.findFirstOne(current.id())).thenReturn(Optional.of(opening));
+        when(cyclePositionPort.findLatestOneByStrategyId(vr.id())).thenReturn(Optional.of(opening));
+
+        assembler().toDetail(vr, Currency.USD);
+
+        verify(vrStrategyDetailService).findSummary(any(), any(), any(), any(),
+                eq(LocalDate.of(2026, 12, 26)), eq(LocalDate.of(2026, 12, 12)));
+    }
+
+    @Test
+    void details_vr_batchesFirstCycleLookup() {
+        // 목록 경로는 VR 전략들의 최초 사이클을 배치 1회로 조회한다(N+1 금지)
+        Strategy vr = aStrategy().type(StrategyType.VR).ticker(StrategyTicker.TQQQ).build();
+        StrategyCycle current = aStrategyCycle()
+                .strategyId(vr.id())
+                .startAmount(new BigDecimal("1000"))
+                .startDate(LocalDate.of(2026, 12, 26))
+                .createdAt(Instant.EPOCH)
+                .build();
+        StrategyCycle first = aStrategyCycle()
+                .strategyId(vr.id())
+                .startAmount(new BigDecimal("1000"))
+                .startDate(LocalDate.of(2026, 12, 12))
+                .createdAt(Instant.EPOCH)
+                .build();
+        CyclePosition opening = aCyclePosition()
+                .strategyCycleId(current.id())
+                .deposit(new BigDecimal("1000"))
+                .holdings(BigDecimal.ZERO)
+                .createdAt(Instant.EPOCH)
+                .build();
+        StrategyVersion version = new StrategyVersion(UUID.randomUUID(), vr.id(), 1, Instant.EPOCH);
+        StrategyVrDetail vrDetail = new StrategyVrDetail(version.id(), 2, new BigDecimal("15.00"), 0,
+                11, 2, 52, 20, new BigDecimal("0.70"), 2, 26, new BigDecimal("0.50"));
+        StrategyCycleVrDetail cycleVr = new StrategyCycleVrDetail(current.id(), new BigDecimal("3000"), 11, new BigDecimal("0.70"));
+        when(strategyCyclePort.findLatestByStrategyIds(List.of(vr.id()))).thenReturn(Map.of(vr.id(), current));
+        when(strategyCyclePort.findFirstByStrategyIds(List.of(vr.id()))).thenReturn(Map.of(vr.id(), first));
+        when(cyclePositionPort.findFirstByCycleIds(List.of(current.id()))).thenReturn(Map.of(current.id(), opening));
+        when(strategyVersionPort.findActiveByStrategyIds(List.of(vr.id()))).thenReturn(Map.of(vr.id(), version));
+        when(vrStrategyDetailService.findVrDetailsByVersionIds(List.of(version.id()))).thenReturn(Map.of(version.id(), vrDetail));
+        when(vrStrategyDetailService.findCycleVrDetailsByCycleIds(List.of(current.id()))).thenReturn(Map.of(current.id(), cycleVr));
+
+        assembler().toDetails(List.of(vr), Map.of(vr.accountId(), Currency.USD));
+
+        verify(strategyCyclePort, never()).findFirstByStrategyId(any());
+        verify(vrStrategyDetailService).buildSummary(eq(vrDetail), eq(cycleVr), any(), any(),
+                eq(LocalDate.of(2026, 12, 26)), eq(LocalDate.of(2026, 12, 12)));
     }
 }

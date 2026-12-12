@@ -123,7 +123,7 @@ class VrStrategyDetailServiceTest {
         when(strategyCycleVrPort.findByCycleId(cycleId)).thenReturn(Optional.of(cycleVr));
 
         Optional<VrSummary> result = vrStrategyDetailService.findSummary(
-                strategyId, Optional.of(latestCycle), Optional.of(openingPosition), Optional.of(latestPosition), LocalDate.of(2026, 11, 26));
+                strategyId, Optional.of(latestCycle), Optional.of(openingPosition), Optional.of(latestPosition), LocalDate.of(2026, 11, 26), null);
 
         assertThat(result).isPresent();
         assertThat(result.get().intervalWeeks()).isEqualTo(4);
@@ -161,7 +161,7 @@ class VrStrategyDetailServiceTest {
         when(strategyCycleVrPort.findByCycleId(cycleId)).thenReturn(Optional.of(cycleVr));
 
         Optional<VrSummary> result = vrStrategyDetailService.findSummary(
-                strategyId, Optional.of(latestCycle), Optional.of(openingPosition), Optional.empty(), null);
+                strategyId, Optional.of(latestCycle), Optional.of(openingPosition), Optional.empty(), null, null);
 
         assertThat(result).isPresent();
         assertThat(result.get().currentPool()).isNull();
@@ -188,7 +188,7 @@ class VrStrategyDetailServiceTest {
         when(strategyCycleVrPort.findByCycleId(cycleId)).thenReturn(Optional.of(cycleVr));
 
         assertThatThrownBy(() -> vrStrategyDetailService.findSummary(
-                strategyId, Optional.of(latestCycle), Optional.empty(), Optional.empty(), null))
+                strategyId, Optional.of(latestCycle), Optional.empty(), Optional.empty(), null, null))
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessageContaining("VR 시작 포지션이 없습니다");
     }
@@ -203,8 +203,49 @@ class VrStrategyDetailServiceTest {
         StrategyCycleVrDetail cycleVr = new StrategyCycleVrDetail(
                 cycleId, new BigDecimal("3000"), 10, new BigDecimal("0.50"));
 
-        assertThatThrownBy(() -> vrStrategyDetailService.buildSummary(vrDetail, cycleVr, null, null, null))
+        assertThatThrownBy(() -> vrStrategyDetailService.buildSummary(vrDetail, cycleVr, null, null, null, null))
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessageContaining("VR 시작 포지션이 없습니다");
+    }
+
+    @Test
+    @DisplayName("buildSummary() 다음 롤오버 예정값 — 최초 사이클 시작일부터 nextRolloverDate까지 경과 주수로 램프 재계산")
+    void buildSummary_nextRampValues_computedAtNextRolloverDate() {
+        UUID versionId = UUID.randomUUID();
+        UUID cycleId = UUID.randomUUID();
+        // 운영 전략과 같은 설정: interval 2, initialGradient 11, gGrace 2, gStep 52, initialPoolLimitRate 0.70, pGrace 2, pStep 26
+        StrategyVrDetail vrDetail = new StrategyVrDetail(versionId, 2, new BigDecimal("15.00"), 0,
+                11, 2, 52, 20, new BigDecimal("0.70"), 2, 26, new BigDecimal("0.50"));
+        StrategyCycleVrDetail cycleVr = new StrategyCycleVrDetail(
+                cycleId, new BigDecimal("3000"), 11, new BigDecimal("0.70"));
+        LocalDate firstStart = LocalDate.of(2026, 12, 12);
+
+        // 최초 사이클이 현재 사이클 — nextRolloverDate 12-26은 경과 2주라 유예 종료 첫 단계
+        VrSummary summary = vrStrategyDetailService.buildSummary(
+                vrDetail, cycleVr, new BigDecimal("1000"), null, firstStart, firstStart);
+
+        assertThat(summary.nextRolloverDate()).isEqualTo(LocalDate.of(2026, 12, 26));
+        assertThat(summary.nextGradient()).isEqualTo(12);
+        assertThat(summary.nextPoolLimitRate()).isEqualByComparingTo("0.65");
+    }
+
+    @Test
+    @DisplayName("buildSummary() 다음 롤오버가 없거나 최초 시작일을 모르면 예정값은 null")
+    void buildSummary_noNextRollover_nextRampValuesNull() {
+        StrategyVrDetail vrDetail = new StrategyVrDetail(UUID.randomUUID(), 2, new BigDecimal("15.00"), 0,
+                11, 2, 52, 20, new BigDecimal("0.70"), 2, 26, new BigDecimal("0.50"));
+        StrategyCycleVrDetail cycleVr = new StrategyCycleVrDetail(
+                UUID.randomUUID(), new BigDecimal("3000"), 11, new BigDecimal("0.70"));
+
+        VrSummary ended = vrStrategyDetailService.buildSummary(
+                vrDetail, cycleVr, new BigDecimal("1000"), null, null, LocalDate.of(2026, 12, 12));
+        VrSummary noFirst = vrStrategyDetailService.buildSummary(
+                vrDetail, cycleVr, new BigDecimal("1000"), null, LocalDate.of(2026, 12, 12), null);
+
+        assertThat(ended.nextGradient()).isNull();
+        assertThat(ended.nextPoolLimitRate()).isNull();
+        assertThat(noFirst.nextRolloverDate()).isEqualTo(LocalDate.of(2026, 12, 26));
+        assertThat(noFirst.nextGradient()).isNull();
+        assertThat(noFirst.nextPoolLimitRate()).isNull();
     }
 }

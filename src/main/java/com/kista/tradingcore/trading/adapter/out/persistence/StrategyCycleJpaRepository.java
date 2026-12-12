@@ -37,6 +37,15 @@ interface StrategyCycleJpaRepository extends JpaRepository<StrategyCycleEntity, 
             """, nativeQuery = true)
     List<StrategyCycleEntity> findLatestByStrategyIdIn(@Param("strategyIds") Collection<UUID> strategyIds);
 
+    // 여러 전략의 최초 사이클 배치 조회 — strategy_id별 createdAt 최초 1건 (id ASC tie-break)
+    @Query(value = """
+            SELECT DISTINCT ON (strategy_id) *
+            FROM trading.strategy_cycle
+            WHERE strategy_id IN (:strategyIds)
+            ORDER BY strategy_id, created_at ASC, id ASC
+            """, nativeQuery = true)
+    List<StrategyCycleEntity> findFirstByStrategyIdIn(@Param("strategyIds") Collection<UUID> strategyIds);
+
     // 사이클 갱신용 단건 조회 — 삭제된 전략의 사이클은 없는 것으로 본다
     @Query("SELECT sc FROM StrategyCycleEntity sc WHERE sc.id = :id AND EXISTS (SELECT 1 FROM StrategyEntity s WHERE s.id = sc.strategyId AND s.deletedAt IS NULL)")
     Optional<StrategyCycleEntity> findLiveById(@Param("id") UUID id);

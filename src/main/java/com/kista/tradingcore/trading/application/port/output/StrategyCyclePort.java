@@ -30,6 +30,9 @@ public interface StrategyCyclePort {
     // 전략의 최초 사이클 — VR 첫 등록 bootstrap 판정에 사용
     Optional<StrategyCycle> findFirstByStrategyId(UUID strategyId);
 
+    // 여러 전략의 최초 사이클 배치 조회 (목록 조회 N+1 방지) — strategyId 기준 최초 1건씩
+    Map<UUID, StrategyCycle> findFirstByStrategyIds(Collection<UUID> strategyIds);
+
     // 여러 전략의 전체 사이클 배치 조회 (통계용) — createdAt 오름차순
     List<StrategyCycle> findByStrategyIds(Collection<UUID> strategyIds);
 

@@ -150,4 +150,13 @@ class StrategyVrDetailTest {
         assertThat(StrategyVrDetail.poolLimitOf(new BigDecimal("1000.55"), new BigDecimal("0.75")))
                 .isEqualByComparingTo("750.41");
     }
+
+    @Test
+    @DisplayName("rampWeeks: 최초 사이클 시작일부터 경과한 완전한 주수, 시작 전이면 0")
+    void rampWeeks_countsWholeWeeksAndClampsBeforeStart() {
+        LocalDate first = LocalDate.of(2026, 12, 12);
+        assertThat(StrategyVrDetail.rampWeeks(first, first.plusDays(13))).isEqualTo(1);
+        assertThat(StrategyVrDetail.rampWeeks(first, first.plusDays(14))).isEqualTo(2);
+        assertThat(StrategyVrDetail.rampWeeks(first, first.minusDays(7))).isZero();
+    }
 }

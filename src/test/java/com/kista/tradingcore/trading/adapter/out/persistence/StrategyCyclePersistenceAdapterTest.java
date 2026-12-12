@@ -155,6 +155,32 @@ class StrategyCyclePersistenceAdapterTest extends DataJpaTestBase {
     }
 
     @Test
+    void findFirstByStrategyIds_returnsOneFirstCyclePerStrategy() {
+        Instant base = Instant.now().truncatedTo(ChronoUnit.MILLIS).minus(1, ChronoUnit.HOURS);
+        UUID strategyA = insertStrategy();
+        UUID strategyB = insertStrategy();
+        UUID otherStrategy = insertStrategy(); // 조회 대상에 포함되지 않는 전략
+
+        UUID cycleA1 = UUID.randomUUID(); // strategyA의 최초 사이클
+        UUID cycleA2 = UUID.randomUUID();
+        UUID cycleB1 = UUID.randomUUID();
+        UUID otherCycle = UUID.randomUUID();
+
+        insertEndedCycle(cycleA1, strategyA, base);
+        insertCycle(cycleA2, strategyA, base.plus(2, ChronoUnit.HOURS));
+        insertCycle(cycleB1, strategyB, base.plus(1, ChronoUnit.HOURS));
+        insertCycle(otherCycle, otherStrategy, base);
+
+        Map<UUID, StrategyCycle> result = cycleAdapter.findFirstByStrategyIds(List.of(strategyA, strategyB));
+
+        assertThat(result).hasSize(2);
+        assertThat(result.get(strategyA).id()).isEqualTo(cycleA1);
+        assertThat(result.get(strategyB).id()).isEqualTo(cycleB1);
+        assertThat(result).doesNotContainKey(otherStrategy);
+        assertThat(cycleAdapter.findFirstByStrategyIds(List.of())).isEmpty();
+    }
+
+    @Test
     void findLatestByStrategyIds_emptyCollection_returnsEmptyMap() {
         assertThat(cycleAdapter.findLatestByStrategyIds(List.of())).isEmpty();
     }

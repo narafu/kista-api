@@ -40,7 +40,6 @@ import java.math.RoundingMode;
 import java.time.Clock;
 import java.time.LocalDate;
 import java.time.ZonedDateTime;
-import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.UUID;
 
@@ -174,7 +173,7 @@ public class VrReconfigureService {
         LocalDate firstStart = strategyCyclePort.findFirstByStrategyId(strategyId)
                 .orElseThrow(() -> new NoSuchElementException("VR 최초 사이클 없음: strategyId=" + strategyId))
                 .startDate();
-        long weeks = Math.max(0, ChronoUnit.WEEKS.between(firstStart, today));
+        long weeks = StrategyVrDetail.rampWeeks(firstStart, today);
 
         return new Plan(owned, beforeStart, new CycleSnapshotCreator.VrReconfiguration(
                 strategyId, currentCycle.id(), intervalWeeks, bandWidth, recurringAmount, ramp,
