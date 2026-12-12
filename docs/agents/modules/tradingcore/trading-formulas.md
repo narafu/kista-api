@@ -128,7 +128,7 @@ V' = V + pool/G + recurringAmount + (평가금 − V) / (2√G)  (scale=2 HALF_U
   - 적립식(`recurringAmount > 0`): 초기 V와 초기 시드가 모두 0이어도 등록 가능
   - 거치식/인출식(`recurringAmount <= 0`): `initialValue + initialDeposit > 0` 필수
   - 인출식(`recurringAmount < 0`): `initialValue + initialDeposit >= abs(recurringAmount) × 100 × (4 / intervalWeeks)` 필수 — 운영 중 재설정으로 `recurringAmount`를 인출식으로 바꾸는 경우도 `VrReconfigureService`가 동일 규칙 재검증
-- **개장 금액 계약**: `initialDeposit` = 사이클 개장 USD pool(개장 `CyclePosition.deposit`에서 그 행에 in-place로 들어간 현금 추가·인출 이력을 되돌린 값, `VrOpeningPool`), `startAmount` = 개장 예수금 + 개장 보유분 시장가, `poolLimit` = 개장 pool × `poolLimitRate` (scale=2 HALF_UP). 보유분 시장가를 pool에 포함하지 않는다.
+- **개장 금액 계약**: `initialDeposit` = 사이클 개장 USD pool(개장 `CyclePosition.deposit`에서 사이클 시작 뒤 그 행에 in-place로 들어간 현금 추가·인출 이력을 되돌린 값, `VrOpeningPool`), `startAmount` = 개장 예수금 + 개장 보유분 시장가, `poolLimit` = 개장 pool × `poolLimitRate` (scale=2 HALF_UP). 보유분 시장가를 pool에 포함하지 않는다.
 - **종료 금액 계약**: VR 롤오버 `endAmount` = 마감 예수금 + 보유분 종가 평가액(scale=2 HALF_UP). 운영 중 재설정·투자금 조정은 사이클을 종료하지 않는다.
 - **롤오버 잔고 기준**: 롤오버는 사이클 행을 잠근 뒤(`lockForUpdate`) 최신 포지션 잔고와 사이클 V를 다시 읽어 V′·종료금액·승계 잔고를 계산한다(같은 트랜잭션에서 사이클 교체). 마감 리포트 마커가 커밋된 뒤 롤오버 전에 들어온 투자금 추가·인출을 놓치지 않기 위해서다 — 잠금 뒤에는 그 사이클이 아직 열린 최신 사이클인지 다시 보고, 다른 실행이 이미 롤오버했거나 닫혔으면 건너뛴다. 롤오버 중 들어온 조정은 잠금을 기다렸다가 새로 열린 사이클을 한 번 더 잠가 그 사이클 잔고로 검증·처리한다(`CapitalLedgerService.lockLatestOpenCycle`, 잠시 뒤 다시 누른 것과 같은 결과). 사이클이 닫히기만 했으면 "진행 중인 사이클이 없어" 거절한다.
 - **운영 중 재설정** (`PUT /api/trading-cycles/{id}/vr-config`, `VrReconfigureService`): 밴드폭·주기·적립금·램프 파라미터 수정만 다룬다. 새 `strategy_vr_version`만 발급하고 현재 사이클·잔고·V·미체결 주문은 그대로 둔다 — 새 버전은 다음 롤오버(`VrCycleRolloverService`)부터 반영된다(2026-12-12 변경, 예전엔 강제 롤오버). VR 전용, 소유권 검증 필수
@@ -141,7 +141,7 @@ V' = V + pool/G + recurringAmount + (평가금 − V) / (2√G)  (scale=2 HALF_U
   - 주식 추가 +N주: `holdings+=N`, `avgPrice` 가중평균(매수단가 미입력 시 현재가), `V += N × 현재가`(계좌 증권사 현재가, 트랜잭션 밖 조회). 단 V=0인데 보유가 이미 있으면(현금 시작 후 첫 롤오버 전) V를 0으로 둔다 — 추가분만 V로 잡으면 매도 사다리가 보유 전량을 헐값에 내므로, 첫 롤오버가 평가금 기준으로 V를 정한다(`VrPosition.nextValue`)
   - 주식 인출 -N주: `V = V × 남은 수량/기존 수량`(`VrValueAdjustment`, 밴드 안 위치 유지·음수 불가 — 예전 `V −= N×현재가`는 평가금이 V보다 크면 음수), 잔여 평단가 유지, 원금은 평단 원가만큼 감소(롤오버 뒤 가격이 내려 평단 원가가 시작 금액보다 크면 `startAmount`는 0에서 멈추고 인출은 허용). 0주가 되는 인출은 거절, 인출 가능 수량 = 보유 − 체결 전 매도 − 리포트 전 취소 매도 체결분
   - 인출식 적립금 전략은 인출 후 V + 예수금이 인출 하한 이상이어야 한다
-  - poolLimit(개장 pool × rate)은 다시 계산하지 않는다 — 사이클 중 예수금 추가·인출은 날짜와 상관없이 다음 롤오버 pool부터 반영. 롤오버 당일처럼 개장 행이 최신 행이라 in-place 조정이 개장 예수금을 바꿔도, 주문 계산·조회 응답은 INJECT/WITHDRAW 이력(그 행 id)을 되돌려 개장 pool을 쓴다(RESET은 개장 원장을 다시 정한 것이라 유지)
+  - poolLimit(개장 pool × rate)은 다시 계산하지 않는다 — 사이클 중 예수금 추가·인출은 날짜와 상관없이 다음 롤오버 pool부터 반영. 롤오버 당일처럼 개장 행이 최신 행이라 in-place 조정이 개장 예수금을 바꿔도, 주문 계산·조회 응답은 INJECT/WITHDRAW 이력(그 행 id)을 되돌려 개장 pool을 쓴다(RESET은 개장 원장을 다시 정한 것이라 유지). 단 사이클 시작 전 조정(조정 시각의 거래일 `SessionTradeDates.nextTradeDate`에서 `!hasStartedBy` — VR 시작 전 재설정과 같은 기준)은 되돌리지 않는다: 첫 거래 전에 넣은 돈은 첫 사이클 pool에 바로 잡힌다
 
 ## 3. PRIVACY (KISTA 고유 — 문헌 없음)
 - **주문 방식**: PRIVACY 전략은 매수·매도 모두 장마감 30분 전 LIMIT VWAP(메리츠 35)으로 접수한다, 등록은 MERITZ·MOCK만. FIDA 기준표의 LIMIT 주문을 `PrivacyStrategy.executionType`이 `LIMIT_VWAP`(지정가 + 접수부터 장마감까지 VWAP 분할 체결)으로 바꾸고, 토스 등 미지원 증권사는 등록 단계에서 400으로 막는다(`StrategyCapability.supportedBrokers`).

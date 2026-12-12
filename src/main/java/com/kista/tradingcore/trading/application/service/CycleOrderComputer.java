@@ -1,6 +1,7 @@
 package com.kista.tradingcore.trading.application.service;
 
 import com.kista.shared.kernel.Currency;
+import com.kista.shared.platform.time.TimeZones;
 import com.kista.tradingcore.privacy.domain.model.PrivacyTradeBase;
 import com.kista.shared.kernel.StrategyDefaults;
 import com.kista.tradingcore.trading.domain.model.*;
@@ -16,6 +17,7 @@ import com.kista.tradingcore.matching.domain.strategy.CycleOrderStrategies;
 import com.kista.tradingcore.matching.domain.strategy.CycleOrderStrategy;
 import com.kista.tradingcore.broker.adapter.out.marketdata.MarketDataClient;
 import com.kista.tradingcore.calendar.application.port.output.MarketCalendarPort;
+import com.kista.tradingcore.calendar.application.service.SessionTradeDates;
 import com.kista.tradingcore.broker.application.service.BrokerCallGuard;
 import com.kista.tradingcore.broker.domain.model.BrokerCandle;
 import com.kista.tradingcore.broker.domain.model.DailyCandleQuery;
@@ -26,6 +28,7 @@ import org.springframework.stereotype.Component;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
+import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.Optional;
@@ -106,10 +109,11 @@ class CycleOrderComputer {
             StrategyVrDetail vrDetail = strategyVrDetailPort.findByStrategyVersionId(currentCycle.strategyVersionId())
                     .orElseThrow(() -> new IllegalStateException("VR 전략 버전 상세가 없습니다."));
             BigDecimal poolUsed = orderPort.sumFilledBuyAmountByCycleId(currentCycle.id());
-            // poolLimit(달러)은 개장 pool × 고정 poolLimitRate 스냅샷 — 개장 행에 in-place로 들어간 현금 조정은 되돌린다(다음 롤오버부터 반영)
+            // poolLimit(달러)은 개장 pool × 고정 poolLimitRate 스냅샷 — 시작 뒤 개장 행에 in-place로 들어간 현금 조정은 되돌린다(다음 롤오버부터 반영, 시작 전 조정은 바로 반영)
             CyclePosition openingPosition = cyclePositionPort.findFirstOne(currentCycle.id())
                     .orElseThrow(() -> new IllegalStateException("VR 시작 포지션이 없습니다."));
-            BigDecimal openingPool = VrOpeningPool.of(openingPosition, cycleCapitalEventPort.findByCycleIds(List.of(currentCycle.id())));
+            BigDecimal openingPool = VrOpeningPool.of(currentCycle, openingPosition,
+                    cycleCapitalEventPort.findByCycleIds(List.of(currentCycle.id())), this::tradeDateAt);
             BigDecimal poolLimit = StrategyVrDetail.poolLimitOf(openingPool, cycleVr.poolLimitRate());
             // referencePrice: bootstrap·일반 사다리 캡 판정 공용 기준가 — currentPrice 없으면(preview) 전일종가로 대체
             BigDecimal vrReferencePrice = currentPrice != null ? currentPrice : prevClosePrice;
@@ -175,5 +179,10 @@ class CycleOrderComputer {
         return strategyInfiniteDetailPort.findActiveByStrategyId(strategy.id())
                 .map(StrategyInfiniteDetail::divisionCount)
                 .orElse(StrategyDefaults.DEFAULT_DIVISION_COUNT);
+    }
+
+    // 시각 → 그 시각의 KST 거래일 — VR 개장 pool의 시작 전 조정 판정(VrReconfigureService 시작 전 판정과 같은 기준)
+    private LocalDate tradeDateAt(Instant at) {
+        return SessionTradeDates.nextTradeDate(at.atZone(TimeZones.KST), marketCalendarPort);
     }
 }

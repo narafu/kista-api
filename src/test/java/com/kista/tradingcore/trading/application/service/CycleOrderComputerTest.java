@@ -202,6 +202,46 @@ class CycleOrderComputerTest {
     }
 
     @Test
+    @DisplayName("VR 전략 — 사이클 시작 전에 개장 행에 들어간 현금 추가는 첫 사이클 매수 한도에 그대로 잡힌다")
+    void compute_vrStrategy_cashAddedBeforeStart_countsInFirstPoolLimit() {
+        StrategyCycle firstCycle = aStrategyCycle()
+                .strategyId(VR_STRATEGY.id())
+                .strategyVersionId(STRATEGY_VERSION_ID)
+                .startAmount(new BigDecimal("16000.00"))
+                .startDate(VR_START_DATE)
+                .build();
+        StrategyCycleVrDetail cycleVr = new StrategyCycleVrDetail(
+                firstCycle.id(), new BigDecimal("10000.00"), 10, new BigDecimal("0.50"));
+        StrategyVrDetail vrDetail = new StrategyVrDetail(STRATEGY_VERSION_ID, 4, new BigDecimal("15.00"), 0,
+                10, 52, 26, 10, new BigDecimal("0.75"), 52, 26, new BigDecimal("0.75"));
+        // 등록 1만 → 첫 거래 전 5천 추가 → 시작 뒤 1천 추가: 모두 개장 행(유일한 행)에 들어가 16,000
+        UUID openingRowId = UUID.randomUUID();
+        CyclePosition openingRow = aCyclePosition().id(openingRowId).strategyCycleId(firstCycle.id())
+                .deposit(new BigDecimal("16000.00")).closingPrice(new BigDecimal("120.00")).holdings(BigDecimal.ZERO).build();
+        java.time.Instant beforeStart = java.time.Instant.parse("2026-07-05T03:00:00Z"); // KST 7-5 12:00 → 거래일 7-6(시작예정일) = 시작 전
+        java.time.Instant afterStart = java.time.Instant.parse("2026-07-08T03:00:00Z");  // KST 7-8 12:00 → 거래일 7-9 = 시작 후
+        List<CycleCapitalEvent> events = List.of(
+                new CycleCapitalEvent(UUID.randomUUID(), firstCycle.id(), openingRowId, CycleCapitalEvent.Kind.INJECT,
+                        new BigDecimal("5000.00"), BigDecimal.ZERO, new BigDecimal("5000.00"), beforeStart),
+                new CycleCapitalEvent(UUID.randomUUID(), firstCycle.id(), openingRowId, CycleCapitalEvent.Kind.INJECT,
+                        new BigDecimal("1000.00"), BigDecimal.ZERO, new BigDecimal("1000.00"), afterStart));
+
+        when(strategyCycleVrPort.findByCycleId(firstCycle.id())).thenReturn(Optional.of(cycleVr));
+        when(strategyVrDetailPort.findByStrategyVersionId(STRATEGY_VERSION_ID)).thenReturn(Optional.of(vrDetail));
+        when(cyclePositionPort.findFirstOne(firstCycle.id())).thenReturn(Optional.of(openingRow));
+        when(cycleCapitalEventPort.findByCycleIds(List.of(firstCycle.id()))).thenReturn(events);
+        when(orderPort.sumFilledBuyAmountByCycleId(firstCycle.id())).thenReturn(BigDecimal.ZERO);
+        when(vrStrategy.buildOrders(any(VrPosition.class), eq(StrategyTicker.SOXL), any(), any()))
+                .thenReturn(List.of());
+
+        computer.compute(BALANCE, VR_STRATEGY, null, VR_TRADE_DATE, firstCycle, null, null, CURRENT_PRICE);
+
+        var captor = org.mockito.ArgumentCaptor.forClass(VrPosition.class);
+        verify(vrStrategy).buildOrders(captor.capture(), eq(StrategyTicker.SOXL), eq(CURRENT_PRICE), eq(VR_TRADE_DATE));
+        assertThat(captor.getValue().poolLimit()).isEqualByComparingTo("7500.00"); // (16,000 − 시작 후 1,000) × 0.5
+    }
+
+    @Test
     @DisplayName("VR 전략 — opening pool limit의 0.005 센트를 HALF_UP으로 반올림한다")
     void compute_vrStrategy_roundsFractionalCentPoolLimitHalfUp() {
         StrategyCycle rolloverCycle = aStrategyCycle()
