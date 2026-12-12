@@ -1,0 +1,627 @@
+package com.kista.trading.application.service;
+
+import com.kista.kernel.OrderDirection;
+import com.kista.kernel.OrderType;
+import com.kista.kernel.StrategyTicker;
+import com.kista.platform.crypto.AesCryptoService;
+import com.kista.account.application.port.output.AccountPort;
+import com.kista.broker.adapter.out.marketdata.MarketDataClient;
+import com.kista.broker.application.port.output.BrokerOrderCorrectionPort;
+import com.kista.broker.application.port.output.BrokerPricePort;
+import com.kista.broker.application.port.output.ExecutionPort;
+import com.kista.broker.domain.model.BrokerAccountRef;
+import com.kista.broker.domain.model.BrokerCandle;
+import com.kista.broker.domain.model.CancelOutcome;
+import com.kista.broker.domain.model.DailyCandleQuery;
+import com.kista.broker.domain.model.Execution;
+import com.kista.broker.domain.model.OrderInstruction;
+import com.kista.broker.domain.model.OrderResult;
+import com.kista.calendar.application.port.output.MarketCalendarPort;
+import com.kista.calendar.domain.model.MarketSessionTimes;
+import com.kista.privacy.application.port.output.PrivacyTradePort;
+import com.kista.privacy.domain.model.PrivacyTradeBase;
+import com.kista.trading.application.event.TradingErrorEvent;
+import com.kista.trading.application.event.TradingReportReadyEvent;
+import com.kista.trading.application.port.output.StrategyCyclePort;
+import com.kista.trading.application.port.output.StrategyPort;
+import com.kista.trading.application.port.output.TradingUserProfilePort;
+import com.kista.trading.domain.model.BatchContext;
+import com.kista.trading.domain.model.Strategy;
+import com.kista.trading.domain.model.StrategyCycle;
+import com.kista.trading.domain.model.TradingAccount;
+import com.kista.trading.domain.model.TradingUserProfile;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Tag;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.parallel.ExecutionMode;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.context.TestConfiguration;
+import org.springframework.context.PayloadApplicationEvent;
+import org.springframework.context.event.EventListener;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.test.annotation.DirtiesContext;
+import org.springframework.test.context.ActiveProfiles;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
+
+import java.math.BigDecimal;
+import java.math.RoundingMode;
+import java.sql.Timestamp;
+import java.time.Clock;
+import java.time.Duration;
+import java.time.Instant;
+import java.time.LocalDate;
+import java.time.temporal.ChronoUnit;
+import java.util.ArrayList;
+import java.util.Collection;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.Set;
+import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.function.Function;
+import java.util.function.Supplier;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyCollection;
+import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.doReturn;
+import static org.mockito.Mockito.when;
+
+// 06 T2 리포트 동등성 IT — 옛 정상 경로(executeBatch)의 결과를 골든으로 고정하고 CLOSE_PLACE→CLOSE_REPORT가 같은 결과를 내는지 본다.
+// 시나리오마다 시드 1벌로 placeClose(계획·접수) → reportClose(.., true, false)(예약 실행과 같음)를 돌려
+// 원장(cycle_position·strategy_cycle·strategy_cycle_vr)·주문 상태·발행 이벤트를 옛 정상 경로의 명시값과 비교한다.
+@Tag("integration")
+@SpringBootTest(properties = "spring.data.redis.url=redis://localhost:6379")
+@DirtiesContext // 브로커·시세·캘린더 대체 컨텍스트 — 다른 테스트에 재사용되지 않게 폐기
+@org.springframework.context.annotation.Import(com.kista.support.engine.MockErrorReportConfig.class) // 관리자 텔레그램 대체
+@ActiveProfiles("test")
+@org.junit.jupiter.api.parallel.Execution(ExecutionMode.SAME_THREAD) // 실 DB 커밋
+class CloseReportEquivalenceIT {
+
+    private static final BigDecimal PREV_CLOSE = new BigDecimal("20.00"); // 전일 종가
+    private static final BigDecimal CURRENT = new BigDecimal("20.40");    // 계좌 현재가(계획·접수)
+    private static final BigDecimal CLOSE = new BigDecimal("20.20");      // 확정 종가(리포트·MOC 체결가)
+    private static final String DCA_RULE_KEY = "11111111-1111-1111-1111-111111111111"; // DCA 주문 leg(DCA_{ruleKey}) 고정
+
+    @Autowired TradingService tradingService;
+    @Autowired JdbcTemplate jdbc;
+    @Autowired AesCryptoService crypto;
+    @Autowired StrategyPort strategyPort;
+    @Autowired StrategyCyclePort strategyCyclePort;
+    @Autowired AccountPort accountPort;
+    @Autowired Clock clock;
+    @Autowired EventCollector collector;
+
+    // BrokerRouter(@Primary, 6개 포트 구현) 하나를 spy — 접수·취소·체결·현재가만 stub하고 나머지는 실제 라우팅
+    @MockitoSpyBean(name = "brokerRouter") ExecutionPort broker;
+    @MockitoBean MarketDataClient marketData;              // 전일·확정 종가 공용 시세
+    @MockitoSpyBean MarketCalendarPort calendar;           // 오늘을 개장일·세션 진행 중으로 — 어댑터가 휴장일 저장 포트도 구현해 mock 대체 불가, spy
+    @MockitoBean PrivacyTradePort privacyTradePort;        // PRIVACY 기준 매매표
+    @MockitoBean TradingUserProfilePort userProfilePort;   // api.user 사용자 조회 대체
+    @MockitoSpyBean TradingOrderExecutor orderExecutor;      // (d) 접수 예외 주입
+
+    private final UUID userId = UUID.randomUUID();
+    private final List<UUID> accountIds = new ArrayList<>();
+    private final Set<UUID> failingPlacement = ConcurrentHashMap.newKeySet(); // 접수 예외를 던질 전략
+    private volatile Function<FillTarget, Integer> fillRule = CloseReportEquivalenceIT::defaultFill;
+    private volatile PrivacyTradeBase privacyBase;                            // findTodayTrade 응답
+    private final AtomicInteger missingCloseCalls = new AtomicInteger();      // (b) 확정 종가를 비울 남은 조회 수
+    private LocalDate today;
+    private Instant now;
+
+    @TestConfiguration
+    static class EventCollector {
+        // 병렬 러너(가상 스레드)에서 발행된 이벤트도 받도록 스레드 무관 동기 리스너로 수집 — @RecordApplicationEvents는 스레드 로컬
+        final List<Object> events = new CopyOnWriteArrayList<>();
+
+        @EventListener
+        void on(Object event) {
+            Object payload = event instanceof PayloadApplicationEvent<?> p ? p.getPayload() : event;
+            if (payload.getClass().getName().startsWith("com.kista.")) events.add(payload);
+        }
+    }
+
+    // 체결 규칙 입력 — 접수된 주문 한 건
+    record FillTarget(String externalOrderId, OrderDirection direction, OrderType orderType, BigDecimal price, int quantity) {}
+
+    // 기본 체결: BUY 전량, SELL 절반(내림) — 부분 체결(PARTIALLY_FILLED)과 미체결(CANCELLED)을 함께 만든다
+    private static Integer defaultFill(FillTarget t) {
+        return t.direction() == OrderDirection.BUY ? t.quantity() : t.quantity() / 2;
+    }
+
+    // 한 경로 결과 — ID·타임스탬프 없는 비교용 문자열
+    record Outcome(List<String> ledger, List<String> orders, List<String> events, String phase) {}
+
+    @BeforeEach
+    void setUp() {
+        now = clock.instant();
+        today = LocalDate.now(clock);
+
+        // 캘린더: 오늘 개장, 세션 마감은 1시간 뒤(접수 마감 10분 전 검사 통과), US 세션일 = KST - 1일
+        doReturn(true).when(calendar).isMarketOpen(any());
+        doReturn(true).when(calendar).isUsSessionOpen(any());
+        doReturn(Optional.of(new MarketSessionTimes(now.minus(Duration.ofHours(6)), now.plus(Duration.ofHours(1))))).when(calendar).findSession(any());
+        doAnswer(inv -> inv.<LocalDate>getArgument(0).minusDays(1)).when(calendar).usSessionDateOf(any());
+        doAnswer(inv -> inv.<LocalDate>getArgument(0).plusDays(1)).when(calendar).kstTradeDateOf(any());
+
+        // 시세: 전일 종가·확정 종가 — (b)는 missingCloseCalls만큼 확정 봉을 비운다
+        when(marketData.closesBefore(anyCollection(), any())).thenAnswer(inv -> priceMap(inv.getArgument(0), PREV_CLOSE));
+        when(marketData.latestCloses(anyCollection())).thenAnswer(inv -> priceMap(inv.getArgument(0), PREV_CLOSE));
+        when(marketData.requireConfirmedClose(any(), any())).thenReturn(CLOSE);
+        // DCA 규칙 지표용 일봉 — 직전 US 세션(오늘 - 2일)으로 끝나는 연속 봉
+        when(marketData.dailyCandles(any(), any())).thenAnswer(inv -> {
+            DailyCandleQuery query = inv.getArgument(1);
+            int count = query.count() == null ? 1 : query.count();
+            LocalDate last = today.minusDays(2);
+            List<BrokerCandle> candles = new ArrayList<>();
+            for (int i = count - 1; i >= 0; i--) candles.add(new BrokerCandle(last.minusDays(i), PREV_CLOSE, PREV_CLOSE, PREV_CLOSE, PREV_CLOSE, 1000));
+            return candles;
+        });
+        when(marketData.confirmedBars(anyCollection(), any())).thenAnswer(inv -> {
+            if (missingCloseCalls.getAndUpdate(n -> Math.max(0, n - 1)) > 0) return Map.of();
+            Map<StrategyTicker, BrokerCandle> bars = new LinkedHashMap<>();
+            for (StrategyTicker t : inv.<Collection<StrategyTicker>>getArgument(0)) bars.put(t, new BrokerCandle(today, CLOSE, CLOSE, CLOSE, CLOSE, 1000));
+            return bars;
+        });
+
+        // 브로커: 현재가·접수(외부번호 = EXT-주문id)·취소(이미 만료)·체결(DB의 접수 주문에 체결 규칙 적용)
+        doAnswer(inv -> priceMap(inv.getArgument(1), CURRENT)).when((BrokerPricePort) broker).currentPrices(any(), anyCollection());
+        doAnswer(inv -> new OrderResult("EXT-" + inv.<OrderInstruction>getArgument(0).clientOrderId()))
+                .when((BrokerOrderCorrectionPort) broker).place(any(), any());
+        doReturn(CancelOutcome.ALREADY_CANCELED).when((BrokerOrderCorrectionPort) broker).cancel(any(), any());
+        doAnswer(inv -> executions(inv.getArgument(0), inv.getArgument(2), inv.getArgument(3)))
+                .when(broker).getExecutions(any(), any(), any(), any());
+
+        when(privacyTradePort.findTodayTrade(any())).thenAnswer(inv -> Optional.ofNullable(privacyBase));
+        TradingUserProfile profile = profile();
+        when(userProfilePort.findAllActive()).thenReturn(List.of(profile));
+        when(userProfilePort.findByUserId(userId)).thenReturn(Optional.of(profile));
+
+        // (d) 접수 예외 — 대상 전략이 아니면 실제 메서드
+        doAnswer(inv -> {
+            if (failingPlacement.contains(inv.<Strategy>getArgument(6).id())) throw new IllegalStateException("주입된 접수 실패");
+            return inv.callRealMethod();
+        }).when(orderExecutor).placeOrders(any(), any(), any(), any(), any(), any(), any());
+    }
+
+    @AfterEach
+    void tearDown() {
+        for (UUID accountId : accountIds) {
+            jdbc.update("DELETE FROM trading.trading_batch_report WHERE strategy_id IN (SELECT id FROM trading.strategy WHERE account_id = ?)", accountId);
+            jdbc.update("DELETE FROM public.event_publication WHERE serialized_event LIKE ?", "%" + accountId + "%");
+            jdbc.update("DELETE FROM trading.accounts WHERE id = ?", accountId); // 전략·버전·사이클·포지션·주문·DCA 회차는 FK CASCADE
+        }
+        jdbc.update("DELETE FROM trading.trading_batch_run WHERE trade_date = ?", today);
+        jdbc.update("DELETE FROM public.event_publication WHERE serialized_event LIKE ?", "%" + userId + "%");
+    }
+
+    // ── 시나리오 ──────────────────────────────────────────────────────────────
+    // 기대값 읽는 법: ledger "s0 c{n}"은 전략의 n번째 사이클(시작일순), pos는 생성순 — 첫 행이 시드, 이후가 리포트 스냅샷. startDay/endDay는 오늘 기준 일수
+    // 공통 시세: 전일 종가 20.00, 현재가 20.40, 확정 종가 20.20. 기본 체결: BUY 전량·SELL 절반(내림), 지정가는 주문가·MOC는 확정 종가
+
+    // 마감 알림(MarketCloseEvent + "장 마감" 푸시) — 활성 대상이 있는 날 reportClose 첫 실행이 1회 보낸다
+    private static final List<String> MARKET_CLOSE = List.of(
+            "MarketCloseEvent MarketCloseEvent[userId=<id>]",
+            "UserPushNotificationRequestedEvent UserPushNotificationRequestedEvent[userId=<id>, title=장 마감");
+    private static final String REPORT_PUSH = "UserPushNotificationRequestedEvent UserPushNotificationRequestedEvent[userId=<id>, title=매매 결산";
+
+    // INFINITE 일반(시드: 예수금 8000·보유 100·평단 19.50, AT_OPEN 지정가 매도 25주 @23 선접수)의 옛 정상 경로 결과 — (b)도 같은 시드
+    private static final List<String> INFINITE_LEDGER = List.of(
+            "s0 status=ACTIVE reported=1",
+            "s0 c0 cycle start=10000 open=10000 end=null startDay=-30 endDay=null",
+            "s0 c0 pos deposit=8000 holdings=100 avg=19.5 close=20 reverse=false",
+            "s0 c0 pos deposit=7991.87 holdings=103 avg=19.69 close=20.2 reverse=false");
+    private static final List<String> INFINITE_ORDERS = List.of(
+            "s0 c0 AT_CLOSE BUY LOC INFINITE_CORRECTION_01 price=19.9 qty=1 FILLED filled=1@19.9 submitted=true",
+            "s0 c0 AT_CLOSE BUY LOC INFINITE_CORRECTION_02 price=19.13 qty=1 FILLED filled=1@19.13 submitted=true",
+            "s0 c0 AT_CLOSE BUY LOC INFINITE_CORRECTION_03 price=18.42 qty=1 FILLED filled=1@18.42 submitted=true",
+            "s0 c0 AT_CLOSE BUY LOC INFINITE_EARLY_AVG_BUY price=19.5 qty=13 FILLED filled=13@19.5 submitted=true",
+            "s0 c0 AT_CLOSE BUY LOC INFINITE_EARLY_REF_BUY price=21.42 qty=11 FILLED filled=11@21.42 submitted=true",
+            "s0 c0 AT_CLOSE SELL LOC INFINITE_LOC_SELL price=21.87 qty=25 PARTIALLY_FILLED filled=12@21.87 submitted=true",
+            "s0 c0 AT_OPEN SELL LIMIT INFINITE_LIMIT_SELL price=23 qty=25 PARTIALLY_FILLED filled=12@23 submitted=true");
+    private static final List<String> INFINITE_EVENTS = with(MARKET_CLOSE,
+            "TradingReportReadyEvent bought=546.57 sold=538.44 legs=7 enabled=true",
+            REPORT_PUSH);
+
+    @Test
+    void infinite_일반() throws Exception {
+        Outcome r = run(() -> infiniteWithOpenSell(false, "8000", "100", "19.50"));
+
+        assertOutcome(r, "DONE", INFINITE_LEDGER, INFINITE_ORDERS, INFINITE_EVENTS);
+    }
+
+    // INFINITE 리버스 — 직전 포지션 리버스모드·예수금 150·보유 400 @24(종가 아래) → MOC 매도(REVERSE_INFINITE_MOC_SELL), 체결 후 일반 모드 복귀
+    @Test
+    void infinite_리버스() throws Exception {
+        Outcome r = run(() -> seedInfinite(StrategyTicker.SOXL, "ACTIVE", "MAINTAIN", "10000", "150", "400", "24.00", true).strategyId());
+
+        assertOutcome(r, "DONE",
+                List.of(
+                        "s0 status=ACTIVE reported=1",
+                        "s0 c0 cycle start=10000 open=10000 end=null startDay=-30 endDay=null",
+                        "s0 c0 pos deposit=150 holdings=400 avg=24 close=20 reverse=true",
+                        "s0 c0 pos deposit=554 holdings=380 avg=24 close=20.2 reverse=false"),
+                List.of(
+                        "s0 c0 AT_CLOSE SELL MOC REVERSE_INFINITE_MOC_SELL price=0 qty=40 PARTIALLY_FILLED filled=20@20.2 submitted=true"),
+                with(MARKET_CLOSE, "TradingReportReadyEvent bought=0 sold=404.00 legs=1 enabled=true", REPORT_PUSH));
+    }
+
+    // VR — 사이클 시작 14일 전·2주 간격이라 오늘이 롤오버 도래일, AT_OPEN 사다리 매수 10주 @19.80 선접수
+    // 리포트 스냅샷 저장 뒤 rollIfDue가 옛 사이클 종료(end = 예수금 + 260 × 20.20) + 새 사이클(V′) + 승계 스냅샷을 만든다
+    @Test
+    void vr_롤오버_도래일() throws Exception {
+        Outcome r = run(() -> {
+            Seeded s = seedVr("6000", "5000", "250", "20.00");
+            preplaced(s, "AT_OPEN", "BUY", "LIMIT", "VR_BUY_01", "19.80", 10); // 개장 배치가 선접수한 사다리 매수
+            return s.strategyId();
+        });
+
+        assertOutcome(r, "DONE",
+                List.of(
+                        "s0 status=ACTIVE reported=1",
+                        "s0 c0 cycle start=10000 open=10000 end=10054 startDay=-14 endDay=0",
+                        "s0 c0 vr value=6000 gradient=10 pool=0.5",
+                        "s0 c0 pos deposit=5000 holdings=250 avg=20 close=20 reverse=null",
+                        "s0 c0 pos deposit=4802 holdings=260 avg=19.99 close=20.2 reverse=null",
+                        "s0 c1 cycle start=10054 open=10054 end=null startDay=0 endDay=null",
+                        "s0 c1 vr value=6361.93 gradient=10 pool=0.5",
+                        "s0 c1 pos deposit=4802 holdings=260 avg=19.99 close=20.2 reverse=null"),
+                List.of(
+                        "s0 c0 AT_OPEN BUY LIMIT VR_BUY_01 price=19.8 qty=10 FILLED filled=10@19.8 submitted=true"),
+                with(MARKET_CLOSE,
+                        "NewCycleStartedEvent NewCycleStartedEvent[userId=<id>, accountId=<id>, accountNickname=동등성IT, strategyType=VR, ticker=TQQQ, initialDeposit=4802.00]",
+                        "TradingReportReadyEvent bought=198.00 sold=0 legs=1 enabled=true",
+                        REPORT_PUSH,
+                        "UserPushNotificationRequestedEvent UserPushNotificationRequestedEvent[userId=<id>, title=새 사이클 시작"));
+    }
+
+    // PRIVACY — 정상 기준표(BUY 10주 @19.80 + 잔량 SELL @21.50). 이 시드에서 계획 결과는 잔량 SELL 100주 1건, 절반 체결
+    @Test
+    void privacy_일반() throws Exception {
+        privacyBase = privacyBase(true, "10000");
+        Outcome r = run(() -> seedBase("PRIVACY", StrategyTicker.SOXL, "ACTIVE", "MAINTAIN", "10000", 30, "5000", "100", "19.50").strategyId());
+
+        assertOutcome(r, "DONE",
+                List.of(
+                        "s0 status=ACTIVE reported=1",
+                        "s0 c0 cycle start=10000 open=10000 end=null startDay=-30 endDay=null",
+                        "s0 c0 pos deposit=5000 holdings=100 avg=19.5 close=20 reverse=null",
+                        "s0 c0 pos deposit=6075 holdings=50 avg=19.5 close=20.2 reverse=null"),
+                List.of(
+                        "s0 c0 AT_CLOSE SELL LOC PRIVACY_SELL_01 price=21.5 qty=100 PARTIALLY_FILLED filled=50@21.5 submitted=true"),
+                with(MARKET_CLOSE, "TradingReportReadyEvent bought=0 sold=1075.00 legs=1 enabled=true", REPORT_PUSH));
+    }
+
+    // 주식 DCA — 매일 MOC 500달러 매수: 수량은 현재가 20.40 기준 내림 24주, 주문가는 캡 21.42. 확정 종가 20.20에 전량 체결
+    @Test
+    void dca_주식_매수() throws Exception {
+        Outcome r = run(() -> seedDca().strategyId());
+
+        assertOutcome(r, "DONE",
+                List.of(
+                        "s0 status=ACTIVE reported=1",
+                        "s0 c0 cycle start=5000 open=5000 end=null startDay=-30 endDay=null",
+                        "s0 c0 pos deposit=3000 holdings=10 avg=20 close=20 reverse=null",
+                        "s0 c0 pos deposit=2515.2 holdings=34 avg=20.14 close=20.2 reverse=null"),
+                List.of(
+                        "s0 c0 AT_CLOSE BUY MOC DCA_" + DCA_RULE_KEY + " price=21.42 qty=24 FILLED filled=24@20.2 submitted=true"),
+                with(MARKET_CLOSE, "TradingReportReadyEvent bought=484.80 sold=0 legs=1 enabled=true", REPORT_PUSH));
+    }
+
+    // 정지 전략 — 당일 접수 주문 보유. 정지 전략만 있으면 placeClose는 PLACED만 기록하고 reportClose가 리포트한다(마감 알림 없음)
+    @Test
+    void paused_당일접수분() throws Exception {
+        Outcome r = run(() -> {
+            Seeded s = seedInfinite(StrategyTicker.SOXL, "PAUSED", "MAINTAIN", "10000", "8000", "100", "19.50", false);
+            preplaced(s, "AT_CLOSE", "BUY", "LOC", "INFINITE_EARLY_AVG_BUY", "19.50", 10);
+            preplaced(s, "AT_CLOSE", "SELL", "LOC", "INFINITE_LOC_SELL", "21.87", 25);
+            return s.strategyId();
+        });
+
+        assertOutcome(r, "DONE",
+                List.of(
+                        "s0 status=PAUSED reported=1",
+                        "s0 c0 cycle start=10000 open=10000 end=null startDay=-30 endDay=null",
+                        "s0 c0 pos deposit=8000 holdings=100 avg=19.5 close=20 reverse=false",
+                        "s0 c0 pos deposit=8067.44 holdings=98 avg=19.5 close=20.2 reverse=false"),
+                List.of(
+                        "s0 c0 AT_CLOSE BUY LOC INFINITE_EARLY_AVG_BUY price=19.5 qty=10 FILLED filled=10@19.5 submitted=true",
+                        "s0 c0 AT_CLOSE SELL LOC INFINITE_LOC_SELL price=21.87 qty=25 PARTIALLY_FILLED filled=12@21.87 submitted=true"),
+                List.of("TradingReportReadyEvent bought=195.00 sold=262.44 legs=2 enabled=true", REPORT_PUSH));
+    }
+
+    // (a) PRIVACY 기준표가 장전 가드(MISSING_SELL)로 비워지는 날 — 선접수 SELL 100주 전량 체결로 청산 → MAINTAIN 로테이션.
+    // 리포트도 기준표를 같은 가드(알림 없이)로 점검해 null로 보므로 로테이션 최소금액 미달(InsufficientBalanceEvent)은 나오지 않는다. 가드 알림은 접수 때 1회만
+    @Test
+    void a_privacy_기준표_차단일_로테이션() throws Exception {
+        privacyBase = privacyBase(false, "100000"); // 보유 중인데 SELL 없음 → 가드가 null, 최소금액 = 100000/2
+        fillRule = FillTarget::quantity;            // 전량 체결 → 청산
+        Outcome r = run(() -> {
+            Seeded s = seedBase("PRIVACY", StrategyTicker.SOXL, "ACTIVE", "MAINTAIN", "10000", 30, "5000", "100", "19.50");
+            preplaced(s, "AT_CLOSE", "SELL", "LOC", "PRIVACY_SELL_01", "21.00", 100);
+            return s.strategyId();
+        });
+
+        String guard = "[PRIVACY] 마감 배치 장전 가드 발동 — 기준 매매표 이상으로 신규 PRIVACY 주문 생성 skip (거래일 <today>): [MISSING_SELL] holdings > 0 인데 SELL 주문이 없습니다";
+        assertOutcome(r, "DONE",
+                List.of(
+                        "s0 status=ACTIVE reported=1",
+                        "s0 c0 cycle start=10000 open=10000 end=7100 startDay=-30 endDay=0",
+                        "s0 c0 pos deposit=5000 holdings=100 avg=19.5 close=20 reverse=null",
+                        "s0 c0 pos deposit=7100 holdings=0 avg=null close=20.2 reverse=null",
+                        "s0 c1 cycle start=7100 open=7100 end=null startDay=0 endDay=null",
+                        "s0 c1 pos deposit=7100 holdings=0 avg=null close=20.2 reverse=null"),
+                List.of(
+                        "s0 c0 AT_CLOSE SELL LOC PRIVACY_SELL_01 price=21 qty=100 FILLED filled=100@21 submitted=true"),
+                with(MARKET_CLOSE,
+                        "AppErrorRaisedEvent AppErrorRaisedEvent[errorType=RuntimeException, message=" + guard,
+                        "TradingErrorEvent admin " + guard,
+                        "CycleCompletedEvent CycleCompletedEvent[userId=<id>, accountId=<id>, accountNickname=동등성IT, strategyType=PRIVACY, ticker=SOXL, cycleSeedType=MAINTAIN]",
+                        "NewCycleStartedEvent NewCycleStartedEvent[userId=<id>, accountId=<id>, accountNickname=동등성IT, strategyType=PRIVACY, ticker=SOXL, initialDeposit=7100.00]",
+                        "TradingReportReadyEvent bought=0 sold=2100.00 legs=1 enabled=true",
+                        REPORT_PUSH,
+                        "UserPushNotificationRequestedEvent UserPushNotificationRequestedEvent[userId=<id>, title=사이클 종료",
+                        "UserPushNotificationRequestedEvent UserPushNotificationRequestedEvent[userId=<id>, title=새 사이클 시작"));
+    }
+
+    // (b) 확정 종가가 첫 조회에서 빠짐 — 1차 reportClose(예약 실행)는 그 종목을 보류로 반환하고 PLACED를 유지하며 보류 알림을 내지 않는다.
+    // 종가가 채워진 뒤 2차 reportClose(10분 뒤 재시도: notifyClose=false, alertDeferred=true)가 골든과 같은 결과를 만든다(마감 알림 추가 없음)
+    @Test
+    void b_확정종가_첫조회_누락() throws Exception {
+        UUID id = infiniteWithOpenSell(false, "8000", "100", "19.50");
+        missingCloseCalls.set(1);
+        collector.events.clear();
+        tradingService.placeClose(contexts(List.of(id)), today);
+        Set<StrategyTicker> deferred = tradingService.reportClose(contexts(List.of(id)), today, true, false);
+
+        assertThat(deferred).containsExactly(StrategyTicker.SOXL);
+        assertOutcome(outcome(List.of(id)), "PLACED",
+                List.of(
+                        "s0 status=ACTIVE reported=0",
+                        "s0 c0 cycle start=10000 open=10000 end=null startDay=-30 endDay=null",
+                        "s0 c0 pos deposit=8000 holdings=100 avg=19.5 close=20 reverse=false"),
+                INFINITE_ORDERS.stream().map(o -> o.replaceAll(" (FILLED|PARTIALLY_FILLED) filled=\\S+", " PLACED filled=null@null")).toList(),
+                MARKET_CLOSE); // 보류 알림 없음 — 마감 알림만
+
+        assertThat(tradingService.reportClose(contexts(List.of(id)), today, false, true)).isEmpty();
+        assertOutcome(outcome(List.of(id)), "DONE", INFINITE_LEDGER, INFINITE_ORDERS, INFINITE_EVENTS);
+    }
+
+    // (d) 접수 단계 예외 전략(AT_OPEN 지정가 매도 25주 선접수 보유).
+    // 옛 정상 경로는 이 전략을 리포트하지 않아 선접수 체결이 원장에서 빠졌다(06 T2에서 재조립 경로로 통일하며 해소) — 이제 당일 접수분(reportableOrders)으로 리포트해 체결을 반영한다
+    @Test
+    void d_접수_예외_전략() throws Exception {
+        Outcome r = run(() -> {
+            UUID id = infiniteWithOpenSell(false, "8000", "100", "19.50");
+            failingPlacement.add(id);
+            return id;
+        });
+
+        List<String> plannedOnly = INFINITE_ORDERS.subList(0, 6).stream()
+                .map(o -> o.replaceAll(" (FILLED|PARTIALLY_FILLED) filled=\\S+ submitted=true", " PLANNED filled=null@null submitted=false")).toList();
+        List<String> placementErrors = List.of(
+                "AppErrorRaisedEvent AppErrorRaisedEvent[errorType=RuntimeException, message=주입된 접수 실패",
+                "TradingErrorEvent admin 주입된 접수 실패",
+                "TradingErrorEvent user [동등성IT SOXL] 증권사 접수 단계에서 오류가 발생했습니다. 관리자가 확인 중입니다.",
+                "UserPushNotificationRequestedEvent UserPushNotificationRequestedEvent[userId=<id>, title=매매 오류 발생");
+        assertOutcome(r, "DONE",
+                List.of(
+                        "s0 status=ACTIVE reported=1",
+                        "s0 c0 cycle start=10000 open=10000 end=null startDay=-30 endDay=null",
+                        "s0 c0 pos deposit=8000 holdings=100 avg=19.5 close=20 reverse=false",
+                        "s0 c0 pos deposit=8276 holdings=88 avg=19.5 close=20.2 reverse=false"),
+                with(plannedOnly, "s0 c0 AT_OPEN SELL LIMIT INFINITE_LIMIT_SELL price=23 qty=25 PARTIALLY_FILLED filled=12@23 submitted=true"),
+                with(MARKET_CLOSE, with(placementErrors, "TradingReportReadyEvent bought=0 sold=276.00 legs=1 enabled=true", REPORT_PUSH).toArray(String[]::new)));
+    }
+
+    private UUID infiniteWithOpenSell(boolean reverse, String deposit, String holdings, String avg) {
+        Seeded s = seedInfinite(StrategyTicker.SOXL, "ACTIVE", "MAINTAIN", "10000", deposit, holdings, avg, reverse);
+        preplaced(s, "AT_OPEN", "SELL", "LIMIT", "INFINITE_LIMIT_SELL", "23.00", 25);
+        return s.strategyId();
+    }
+
+    // 시드 1벌 → 예약 실행과 같은 순서: placeClose(CLOSE_PLACE) 후 reportClose(CLOSE_REPORT 첫 실행)
+    private Outcome run(Supplier<UUID> seed) throws InterruptedException {
+        List<UUID> ids = List.of(seed.get());
+        collector.events.clear();
+        tradingService.placeClose(contexts(ids), today);
+        tradingService.reportClose(contexts(ids), today, true, false); // 스케줄러처럼 컨텍스트 재조회
+        return outcome(ids);
+    }
+
+    private static void assertOutcome(Outcome outcome, String phase, List<String> ledger, List<String> orders, List<String> events) {
+        assertThat(outcome.phase()).isEqualTo(phase);
+        assertThat(outcome.ledger()).containsExactlyElementsOf(ledger);
+        assertThat(outcome.orders()).containsExactlyElementsOf(orders);
+        assertThat(outcome.events()).containsExactlyInAnyOrderElementsOf(events);
+    }
+
+    private static List<String> with(List<String> base, String... extra) {
+        List<String> all = new ArrayList<>(base);
+        all.addAll(List.of(extra));
+        return List.copyOf(all);
+    }
+
+    // ── 실행 ──────────────────────────────────────────────────────────────────
+
+    private List<BatchContext> contexts(List<UUID> strategyIds) {
+        Map<UUID, StrategyCycle> cycles = strategyCyclePort.findLatestByStrategyIds(strategyIds);
+        TradingUserProfile profile = profile();
+        return strategyIds.stream().map(id -> {
+            Strategy strategy = strategyPort.findById(id).orElseThrow();
+            TradingAccount account = TradingAccount.from(accountPort.findById(strategy.accountId()).orElseThrow());
+            return new BatchContext(strategy, cycles.get(id), account, profile);
+        }).toList();
+    }
+
+    private TradingUserProfile profile() {
+        return new TradingUserProfile(userId, Map.of(), null, null);
+    }
+
+    // ── 결과 수집 ─────────────────────────────────────────────────────────────
+
+    private Outcome outcome(List<UUID> strategyIds) {
+        List<String> ledger = new ArrayList<>();
+        List<String> orders = new ArrayList<>();
+        for (int i = 0; i < strategyIds.size(); i++) {
+            UUID id = strategyIds.get(i);
+            String p = "s" + i + " ";
+            ledger.add(p + "status=" + jdbc.queryForObject("SELECT status FROM trading.strategy WHERE id = ?", String.class, id)
+                    + " reported=" + jdbc.queryForObject("SELECT count(*) FROM trading.trading_batch_report WHERE strategy_id = ? AND trade_date = ?", Long.class, id, today));
+            List<UUID> cycleIds = jdbc.queryForList("SELECT id FROM trading.strategy_cycle WHERE strategy_id = ? ORDER BY start_date, created_at", UUID.class, id);
+            for (int c = 0; c < cycleIds.size(); c++) {
+                UUID cycleId = cycleIds.get(c);
+                String cp = p + "c" + c + " ";
+                jdbc.query("SELECT start_amount, open_amount, end_amount, start_date, end_date FROM trading.strategy_cycle WHERE id = ?", rs -> {
+                    ledger.add(cp + "cycle start=" + fmt(rs.getBigDecimal(1)) + " open=" + fmt(rs.getBigDecimal(2)) + " end=" + fmt(rs.getBigDecimal(3))
+                            + " startDay=" + day(rs.getObject(4, LocalDate.class)) + " endDay=" + day(rs.getObject(5, LocalDate.class)));
+                }, cycleId);
+                jdbc.query("SELECT value, gradient, pool_limit_rate FROM trading.strategy_cycle_vr WHERE strategy_cycle_id = ?", rs -> {
+                    ledger.add(cp + "vr value=" + fmt(rs.getBigDecimal(1)) + " gradient=" + rs.getInt(2) + " pool=" + fmt(rs.getBigDecimal(3)));
+                }, cycleId);
+                jdbc.query("SELECT cp.deposit, cp.holdings, cp.avg_price, cp.closing_price, i.is_reverse_mode FROM trading.cycle_position cp "
+                        + "LEFT JOIN trading.cycle_position_infinite i ON i.cycle_position_id = cp.id WHERE cp.strategy_cycle_id = ? ORDER BY cp.created_at, cp.id", rs -> {
+                    ledger.add(cp + "pos deposit=" + fmt(rs.getBigDecimal(1)) + " holdings=" + fmt(rs.getBigDecimal(2)) + " avg=" + fmt(rs.getBigDecimal(3))
+                            + " close=" + fmt(rs.getBigDecimal(4)) + " reverse=" + rs.getObject(5));
+                }, cycleId);
+                jdbc.query("SELECT timing, direction, order_type, order_leg, price, quantity, status, filled_quantity, filled_price, external_order_id IS NOT NULL "
+                        + "FROM trading.orders WHERE strategy_cycle_id = ? ORDER BY timing, direction, order_leg, price, quantity", rs -> {
+                    orders.add(cp + rs.getString(1) + " " + rs.getString(2) + " " + rs.getString(3) + " " + rs.getString(4)
+                            + " price=" + fmt(rs.getBigDecimal(5)) + " qty=" + fmt(rs.getBigDecimal(6)) + " " + rs.getString(7)
+                            + " filled=" + fmt(rs.getBigDecimal(8)) + "@" + fmt(rs.getBigDecimal(9)) + " submitted=" + rs.getBoolean(10));
+                }, cycleId);
+            }
+        }
+        List<String> events = collector.events.stream().map(this::normalize).sorted().toList();
+        return new Outcome(ledger, orders, events, phase());
+    }
+
+    // 이벤트 비교 문자열 — 사본마다 다른 UUID·오늘 날짜를 지우고 리포트 이벤트는 금액·체결 건수로 줄인다
+    private String normalize(Object event) {
+        String body = switch (event) {
+            case TradingReportReadyEvent e -> "bought=" + e.report().totalBoughtUsd() + " sold=" + e.report().totalSoldUsd()
+                    + " legs=" + e.executions().size() + " enabled=" + e.reportEnabled();
+            case TradingErrorEvent e -> (e.userId() == null ? "admin " : "user ") + e.message();
+            default -> event.toString();
+        };
+        body = body.replaceAll("[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}", "<id>").replace(today.toString(), "<today>");
+        // 푸시 본문은 리포트 이벤트와, 앱 오류 스택은 TradingErrorEvent 문구와 중복 — 앞부분만 남긴다
+        for (String tail : List.of(", body=", ", stackTrace=")) {
+            int cut = body.indexOf(tail);
+            if (cut >= 0) body = body.substring(0, cut);
+        }
+        return event.getClass().getSimpleName() + " " + body;
+    }
+
+    private String phase() {
+        List<String> phases = jdbc.queryForList("SELECT phase FROM trading.trading_batch_run WHERE trade_date = ? AND upper(job_name) LIKE '%CLOSE%'", String.class, today);
+        return phases.isEmpty() ? null : phases.getFirst();
+    }
+
+    private String day(LocalDate date) {
+        return date == null ? "null" : String.valueOf(ChronoUnit.DAYS.between(today, date));
+    }
+
+    private static String fmt(BigDecimal value) {
+        return value == null ? "null" : value.stripTrailingZeros().toPlainString();
+    }
+
+    private static Map<StrategyTicker, BigDecimal> priceMap(Collection<StrategyTicker> tickers, BigDecimal price) {
+        Map<StrategyTicker, BigDecimal> map = new LinkedHashMap<>();
+        tickers.forEach(t -> map.put(t, price));
+        return map;
+    }
+
+    // 체결 내역 — 그 계좌·종목의 당일 접수 주문에 체결 규칙 적용(MOC·0원 주문은 확정 종가 체결)
+    private List<Execution> executions(LocalDate date, StrategyTicker ticker, BrokerAccountRef ref) {
+        List<FillTarget> targets = jdbc.query("SELECT external_order_id, direction, order_type, price, quantity FROM trading.orders "
+                        + "WHERE account_id = ? AND ticker = ? AND trade_date = ? AND external_order_id IS NOT NULL ORDER BY external_order_id",
+                (rs, i) -> new FillTarget(rs.getString(1), OrderDirection.valueOf(rs.getString(2)), OrderType.valueOf(rs.getString(3)),
+                        rs.getBigDecimal(4), rs.getBigDecimal(5).intValueExact()),
+                ref.id(), ticker.name(), date);
+        return targets.stream().map(t -> {
+            int quantity = fillRule.apply(t);
+            if (quantity <= 0) return null;
+            BigDecimal price = t.orderType() == OrderType.MOC || t.price().signum() == 0 ? CLOSE : t.price();
+            return new Execution(date, ticker, t.direction(), quantity, price,
+                    price.multiply(BigDecimal.valueOf(quantity)).setScale(2, RoundingMode.HALF_UP), t.externalOrderId());
+        }).filter(Objects::nonNull).toList();
+    }
+
+    // ── 시드 ──────────────────────────────────────────────────────────────────
+
+    record Seeded(UUID accountId, UUID strategyId, UUID versionId, UUID cycleId, UUID positionId) {}
+
+    // 계좌(암호화 컬럼) → 전략 → 버전 → 사이클(startDaysAgo 전 시작) → 최신 포지션(1시간 전)
+    private Seeded seedBase(String type, StrategyTicker ticker, String status, String seedType, String startAmount, int startDaysAgo,
+                            String deposit, String holdings, String avgPrice) {
+        UUID accountId = UUID.randomUUID();
+        UUID strategyId = UUID.randomUUID();
+        UUID versionId = UUID.randomUUID();
+        UUID cycleId = UUID.randomUUID();
+        UUID positionId = UUID.randomUUID();
+        accountIds.add(accountId);
+        Timestamp cycleCreated = Timestamp.from(now.minus(Duration.ofDays(startDaysAgo)));
+        jdbc.update("INSERT INTO trading.accounts (id, user_id, nickname, broker, account_no, broker_account_code, app_key, secret_key) "
+                        + "VALUES (?, ?, '동등성IT', 'TOSS', ?, '01', ?, ?)",
+                accountId, userId, crypto.encrypt("74420614-01"), crypto.encrypt("key"), crypto.encrypt("secret"));
+        jdbc.update("INSERT INTO trading.strategy (id, account_id, type, ticker, status, cycle_seed_type, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
+                strategyId, accountId, type, ticker.name(), status, seedType, cycleCreated);
+        jdbc.update("INSERT INTO trading.strategy_version (id, strategy_id, version_no, created_at) VALUES (?, ?, 1, ?)", versionId, strategyId, cycleCreated);
+        jdbc.update("INSERT INTO trading.strategy_cycle (id, strategy_id, strategy_version_id, start_amount, open_amount, start_date, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
+                cycleId, strategyId, versionId, new BigDecimal(startAmount), new BigDecimal(startAmount), today.minusDays(startDaysAgo), cycleCreated);
+        jdbc.update("INSERT INTO trading.cycle_position (id, strategy_cycle_id, deposit, closing_price, avg_price, holdings, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
+                positionId, cycleId, new BigDecimal(deposit), PREV_CLOSE, avgPrice == null ? null : new BigDecimal(avgPrice), new BigDecimal(holdings),
+                Timestamp.from(now.minus(Duration.ofHours(1))));
+        return new Seeded(accountId, strategyId, versionId, cycleId, positionId);
+    }
+
+    private Seeded seedInfinite(StrategyTicker ticker, String status, String seedType, String startAmount, String deposit, String holdings,
+                                String avgPrice, boolean reverse) {
+        Seeded s = seedBase("INFINITE", ticker, status, seedType, startAmount, 30, deposit, holdings, avgPrice);
+        jdbc.update("INSERT INTO trading.strategy_infinite_version (strategy_version_id, division_count) VALUES (?, 20)", s.versionId());
+        jdbc.update("INSERT INTO trading.cycle_position_infinite (cycle_position_id, is_reverse_mode) VALUES (?, ?)", s.positionId(), reverse);
+        return s;
+    }
+
+    // VR TQQQ — 14일 전 시작·2주 간격(오늘 롤오버 도래), 적립 0, G=10, pool 0.50
+    private Seeded seedVr(String value, String deposit, String holdings, String avgPrice) {
+        Seeded s = seedBase("VR", StrategyTicker.TQQQ, "ACTIVE", "NONE", "10000", 14, deposit, holdings, avgPrice);
+        jdbc.update("INSERT INTO trading.strategy_vr_version (strategy_version_id, interval_weeks, band_width, recurring_amount, initial_gradient, g_grace_weeks, "
+                + "g_step_weeks, g_max, initial_pool_limit_rate, p_grace_weeks, p_step_weeks, pool_limit_floor) VALUES (?, 2, 15.00, 0, 10, 0, 0, 10, 0.50, 0, 0, 0.10)", s.versionId());
+        jdbc.update("INSERT INTO trading.strategy_cycle_vr (strategy_cycle_id, value, gradient, pool_limit_rate) VALUES (?, ?, 10, 0.50)", s.cycleId(), new BigDecimal(value));
+        return s;
+    }
+
+    // 주식 DCA UPRO — 매일 MOC 500달러 매수, 부족 시 가용만큼
+    private Seeded seedDca() {
+        Seeded s = seedBase("DCA", StrategyTicker.UPRO, "ACTIVE", "NONE", "5000", 30, "3000", "10", "20.00");
+        jdbc.update("INSERT INTO trading.strategy_dca_rule (id, strategy_version_id, rule_key, sort_order, direction, frequency, order_type, sizing_type, amount, shortfall_policy) "
+                + "VALUES (?, ?, ?, 0, 'BUY', 'DAILY', 'MOC', 'AMOUNT', 500.00, 'PARTIAL')", UUID.randomUUID(), s.versionId(), DCA_RULE_KEY);
+        return s;
+    }
+
+    // PRIVACY 기준표 — withSell=false면 보유 중 SELL 없음(MISSING_SELL)으로 장전 가드에 걸린다
+    private PrivacyTradeBase privacyBase(boolean withSell, String cycleStart) {
+        List<PrivacyTradeBase.PrivacyTrade> trades = new ArrayList<>();
+        trades.add(new PrivacyTradeBase.PrivacyTrade(today, StrategyTicker.SOXL, OrderType.LOC, OrderDirection.BUY, 10, new BigDecimal("19.80")));
+        if (withSell) trades.add(new PrivacyTradeBase.PrivacyTrade(today, StrategyTicker.SOXL, OrderType.LOC, OrderDirection.SELL, null, new BigDecimal("21.50")));
+        return new PrivacyTradeBase(UUID.randomUUID(), new BigDecimal("19.50"), 100, BigDecimal.ZERO, new BigDecimal(cycleStart), trades);
+    }
+
+    // 당일 선접수(PLACED·외부번호 보유) 주문
+    private void preplaced(Seeded s, String timing, String direction, String orderType, String leg, String price, int quantity) {
+        jdbc.update("INSERT INTO trading.orders (account_id, strategy_cycle_id, trade_date, ticker, order_type, timing, direction, order_leg, price, quantity, status, external_order_id) "
+                        + "SELECT ?, ?, ?, s.ticker, ?, ?, ?, ?, ?, ?, 'PLACED', ? FROM trading.strategy s WHERE s.id = ?",
+                s.accountId(), s.cycleId(), today, orderType, timing, direction, leg, new BigDecimal(price), quantity, "PRE-" + UUID.randomUUID(), s.strategyId());
+    }
+}

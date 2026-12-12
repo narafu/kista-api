@@ -1,0 +1,79 @@
+package com.kista.trading.adapter.out.persistence;
+
+import com.kista.support.engine.TradingFixtures;
+import com.kista.support.shared.DataJpaTestBase;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.parallel.Execution;
+import org.junit.jupiter.api.parallel.ExecutionMode;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.jdbc.core.JdbcTemplate;
+
+import java.math.BigDecimal;
+import java.time.Instant;
+import java.time.LocalDate;
+import java.util.UUID;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+// 사용자 전략별 최신/계좌 커서 조회가 DCA·코인 계좌 cycle_position을 포함하는지 실 DB로 검증
+@Execution(ExecutionMode.SAME_THREAD)
+class CyclePositionDcaInclusionDbTest extends DataJpaTestBase {
+
+    @Autowired JdbcTemplate jdbc;
+    @Autowired CyclePositionJpaRepository repo;
+
+    @Test
+    void user_and_account_queries_include_dca() {
+        UUID userId = UUID.randomUUID();
+        UUID accountId = insertAccount(userId, "TOSS");
+        UUID infinitePos = insertPosition(accountId, "INFINITE");
+        UUID dcaPos = insertPosition(accountId, "DCA");
+
+        Instant from = Instant.EPOCH;
+        Instant to = Instant.now().plusSeconds(3600);
+
+        assertThat(repo.findLatestPerStrategyByUserId(userId)).extracting(CyclePositionEntity::getId)
+                .containsExactlyInAnyOrder(infinitePos, dcaPos);
+        assertThat(repo.findByAccountIdWithCursor(accountId, from, to, null, null, PageRequest.of(0, 10)))
+                .extracting(CyclePositionEntity::getId).containsExactlyInAnyOrder(infinitePos, dcaPos);
+    }
+
+    @Test
+    void accountCursorQuery_excludesSoftDeletedAccount() {
+        UUID accountId = insertAccount(UUID.randomUUID(), "TOSS");
+        insertPosition(accountId, "INFINITE");
+        jdbc.update("UPDATE trading.accounts SET deleted_at = now() WHERE id = ?", accountId);
+
+        // 삭제 계좌의 포지션은 커서 조회에 나오지 않는다 (findLatestPerStrategyByUserId 등 같은 JOIN 쿼리와 일관)
+        assertThat(repo.findByAccountIdWithCursor(accountId, Instant.EPOCH,
+                Instant.now().plusSeconds(3600), null, null, PageRequest.of(0, 10))).isEmpty();
+    }
+
+    private UUID insertAccount(UUID userId, String broker) {
+        UUID accountId = UUID.randomUUID();
+        jdbc.update("INSERT INTO trading.accounts (id, user_id, nickname, broker, account_no, broker_account_code, app_key, secret_key, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, now(), now())",
+                accountId, userId, "테스트계좌", broker, "74420614", "01", "key", "secret");
+        return accountId;
+    }
+
+    // 계좌당 활성 종목 유니크 인덱스 때문에 전략마다 다른 종목을 쓴다
+    private final TradingFixtures.TickerSequence tickers = new TradingFixtures.TickerSequence();
+
+    // strategy → version → cycle → position 체인을 만들고 position id를 반환
+    private UUID insertPosition(UUID accountId, String type) {
+        UUID strategyId = UUID.randomUUID();
+        UUID versionId = UUID.randomUUID();
+        UUID cycleId = UUID.randomUUID();
+        UUID positionId = UUID.randomUUID();
+        jdbc.update("INSERT INTO trading.strategy (id, account_id, type, ticker, status, cycle_seed_type, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, now(), now())",
+                strategyId, accountId, type, tickers.next().name(), "ACTIVE", "NONE");
+        jdbc.update("INSERT INTO trading.strategy_version (id, strategy_id, version_no, created_at) VALUES (?, ?, ?, now())",
+                versionId, strategyId, 1);
+        jdbc.update("INSERT INTO trading.strategy_cycle (id, strategy_id, strategy_version_id, start_amount, open_amount, start_date, created_at) VALUES (?, ?, ?, ?, 0, ?, now())",
+                cycleId, strategyId, versionId, new BigDecimal("1000.00"), LocalDate.now());
+        jdbc.update("INSERT INTO trading.cycle_position (id, strategy_cycle_id, deposit, holdings, created_at) VALUES (?, ?, ?, ?, now())",
+                positionId, cycleId, new BigDecimal("0.00"), 50);
+        return positionId;
+    }
+}

@@ -1,0 +1,551 @@
+package com.kista.trading.application.service;
+
+import com.kista.kernel.Broker;
+import com.kista.support.engine.TradingFixtures;
+import com.kista.trading.application.event.CycleEndedEvent;
+import com.kista.account.domain.model.Account;
+import com.kista.trading.domain.model.ManualTradeCorrectionCommand;
+import com.kista.trading.domain.model.ManualTradeCorrectionResult;
+import com.kista.kernel.OrderDirection;
+import com.kista.trading.domain.model.CyclePosition;
+import com.kista.trading.domain.model.Strategy;
+import com.kista.trading.domain.model.StrategyCycle;
+import com.kista.account.application.port.output.AccountPort;
+import com.kista.trading.application.port.output.CyclePositionPort;
+import com.kista.trading.application.port.output.OrderPort;
+import com.kista.trading.application.port.output.StrategyCyclePort;
+import com.kista.trading.application.port.output.StrategyPort;
+import com.kista.trading.application.port.output.TradingBatchRunPort;
+import com.kista.trading.domain.model.Order;
+import com.kista.support.shared.FixedClockTestConfig;
+import java.time.Clock;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentCaptor;
+import org.mockito.InjectMocks;
+import org.mockito.Mock;
+import org.mockito.Spy;
+import com.kista.matching.domain.strategy.CycleOrderStrategies;
+import com.kista.matching.domain.strategy.DcaCycleOrderStrategy;
+import com.kista.matching.domain.strategy.InfiniteCycleOrderStrategy;
+import com.kista.matching.domain.strategy.PrivacyCycleOrderStrategy;
+import com.kista.matching.domain.strategy.VrCycleOrderStrategy;
+import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.context.ApplicationEventPublisher;
+
+import java.math.BigDecimal;
+import java.time.Instant;
+import java.time.LocalDate;
+import java.util.List;
+import java.util.Optional;
+import java.util.UUID;
+
+import static com.kista.support.engine.TradingFixtures.aStrategy;
+import static com.kista.support.engine.TradingFixtures.anAccount;
+import static com.kista.support.engine.TradingFixtures.aStrategyCycle;
+import static com.kista.support.engine.TradingFixtures.aCyclePosition;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.argThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.lenient;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+import com.kista.kernel.StrategyType;
+import com.kista.trading.domain.model.StrategyStatus;
+import com.kista.kernel.StrategyTicker;
+import com.kista.trading.domain.model.StrategyCycleSeedType;
+import com.kista.trading.application.event.StrategyCapitalChangedEvent;
+import com.kista.calendar.application.port.output.MarketCalendarPort;
+import com.kista.calendar.domain.model.MarketSessionTimes;
+
+@ExtendWith(MockitoExtension.class)
+class ManualTradeCorrectionServiceTest {
+
+    @Mock AccountPort accountPort;
+    @Mock StrategyPort strategyPort;
+    @Mock StrategyCyclePort strategyCyclePort;
+    @Mock CyclePositionPort cyclePositionPort;
+    @Mock OrderPort orderPort;
+    @Mock ApplicationEventPublisher eventPublisher;
+    @Mock TradingBatchRunPort batchRunPort;
+    @Mock MarketCalendarPort marketCalendarPort;
+    @Spy Clock clock = FixedClockTestConfig.FIXED; // 2026-01-06 12:00 KST
+
+    @Spy CycleOrderStrategies cycleOrderStrategies = new CycleOrderStrategies(List.of(
+            new InfiniteCycleOrderStrategy(null, null),
+            new DcaCycleOrderStrategy(),
+            new PrivacyCycleOrderStrategy(null),
+            new VrCycleOrderStrategy(null)));
+    @InjectMocks ManualTradeCorrectionService service;
+
+    private static final UUID USER_ID = UUID.randomUUID();
+    private static final UUID ACCOUNT_ID = UUID.randomUUID();
+    private static final UUID STRATEGY_ID = UUID.randomUUID();
+    private static final UUID CYCLE_ID = UUID.randomUUID();
+    private static final UUID VERSION_ID = UUID.randomUUID();
+
+    @Test
+    void correctManualFills_liquidatingSell_savesFilledOrdersAndPausesStrategy() {
+        Account account = anAccount()
+                .id(ACCOUNT_ID)
+                .userId(USER_ID)
+                .nickname("TOSS")
+                .accountNo("12345678")
+                .appKey("app")
+                .build();
+        Strategy strategy = aStrategy()
+                .id(STRATEGY_ID)
+                .accountId(ACCOUNT_ID)
+                .type(StrategyType.PRIVACY)
+                .cycleSeedType(StrategyCycleSeedType.MAX)
+                .build();
+        StrategyCycle cycle = aStrategyCycle()
+                .id(CYCLE_ID)
+                .strategyId(STRATEGY_ID)
+                .strategyVersionId(VERSION_ID)
+                .startAmount(new BigDecimal("6989.00"))
+                .startDate(LocalDate.of(2026, 6, 21))
+                .createdAt(Instant.now())
+                .build();
+        CyclePosition latest = aCyclePosition()
+                .strategyCycleId(CYCLE_ID)
+                .deposit(new BigDecimal("6665.31"))
+                .closingPrice(new BigDecimal("266.65"))
+                .avgPrice(new BigDecimal("223.41"))
+                .holdings(BigDecimal.valueOf(2))
+                .createdAt(Instant.now())
+                .build();
+        ManualTradeCorrectionCommand command = new ManualTradeCorrectionCommand(
+                USER_ID, ACCOUNT_ID, STRATEGY_ID,
+                List.of(new ManualTradeCorrectionCommand.Fill(
+                        LocalDate.of(2026, 7, 1), OrderDirection.SELL, BigDecimal.valueOf(2),
+                        new BigDecimal("267.37"), "MANUAL-1", "manual correction")));
+
+        when(accountPort.findByIdOrThrow(ACCOUNT_ID)).thenReturn(account);
+        when(strategyPort.findByIdOrThrow(STRATEGY_ID)).thenReturn(strategy);
+        when(strategyCyclePort.requireLatestByStrategyId(STRATEGY_ID)).thenReturn(cycle);
+        when(cyclePositionPort.findLatestOne(CYCLE_ID)).thenReturn(Optional.of(latest));
+
+        ManualTradeCorrectionResult result = service.correctManualFills(command);
+
+        assertThat(result.processedCount()).isEqualTo(1);
+        assertThat(result.finalHoldings()).isZero();
+        assertThat(result.strategyStatus()).isEqualTo(StrategyStatus.PAUSED);
+        verify(orderPort).saveAll(any());
+        verify(strategyCyclePort).markEnded(CYCLE_ID, new BigDecimal("7200.05"), LocalDate.of(2026, 7, 1));
+        verify(strategyPort).pause(STRATEGY_ID);
+        // 청산 발생 → 사이클 종료 이벤트 발행
+        verify(eventPublisher).publishEvent(any(CycleEndedEvent.class));
+        verify(eventPublisher).publishEvent(any(StrategyCapitalChangedEvent.class)); // stats 캐시 무효화
+
+        ArgumentCaptor<CyclePosition> captor = ArgumentCaptor.forClass(CyclePosition.class);
+        verify(cyclePositionPort).save(captor.capture());
+        assertThat(captor.getValue().holdings()).isZero();
+        assertThat(captor.getValue().deposit()).isEqualByComparingTo("7200.05");
+    }
+
+    // ===== 마감 리포트 전 번호 없는 보정 가드 =====
+
+    private static final LocalDate TODAY = LocalDate.now(FixedClockTestConfig.FIXED); // FIXED 시계 = 1/6 12:00 KST(04:30 이후) → 당일 1/6
+
+    private ManualTradeCorrectionCommand guardCommand(LocalDate tradeDate, String externalOrderId) {
+        return new ManualTradeCorrectionCommand(USER_ID, ACCOUNT_ID, STRATEGY_ID,
+                List.of(new ManualTradeCorrectionCommand.Fill(tradeDate, OrderDirection.SELL, BigDecimal.ONE,
+                        new BigDecimal("267.37"), externalOrderId, null)));
+    }
+
+    private void stubGuardFixture(List<Order> ordersOnDate) {
+        stubGuardFixture(ordersOnDate, Broker.TOSS);
+    }
+
+    // 기본 픽스처는 postClose 이전 시각(2026-01-06 04:00 KST)으로 돌려 리포트 창 가드를 통과시킨다 — 번호 없는 보정 가드 테스트용
+    private void stubGuardFixture(List<Order> ordersOnDate, Broker broker) {
+        stubWindowFixture(ordersOnDate, broker);
+        lenient().doReturn(Instant.parse("2026-01-05T19:00:00Z")).when(clock).instant();
+    }
+
+    // FIXED 시각(12:00 KST, postClose 이후) 그대로인 픽스처 — 마감 리포트 창 가드 테스트용
+    private void stubWindowFixture(List<Order> ordersOnDate, Broker broker) {
+        Account account = anAccount()
+                .id(ACCOUNT_ID)
+                .userId(USER_ID)
+                .nickname("TOSS")
+                .accountNo("12345678")
+                .appKey("app")
+                .broker(broker)
+                .build();
+        Strategy strategy = aStrategy().id(STRATEGY_ID).accountId(ACCOUNT_ID).type(StrategyType.PRIVACY).build();
+        StrategyCycle cycle = aStrategyCycle()
+                .id(CYCLE_ID)
+                .strategyId(STRATEGY_ID)
+                .strategyVersionId(VERSION_ID)
+                .startAmount(new BigDecimal("6989.00"))
+                .startDate(LocalDate.of(2026, 1, 1))
+                .createdAt(Instant.now())
+                .build();
+        CyclePosition latest = aCyclePosition()
+                .strategyCycleId(CYCLE_ID)
+                .deposit(new BigDecimal("6665.31"))
+                .closingPrice(new BigDecimal("266.65"))
+                .avgPrice(new BigDecimal("223.41"))
+                .holdings(BigDecimal.valueOf(2))
+                .createdAt(Instant.now())
+                .build();
+        when(accountPort.findByIdOrThrow(ACCOUNT_ID)).thenReturn(account);
+        when(strategyPort.findByIdOrThrow(STRATEGY_ID)).thenReturn(strategy);
+        when(strategyCyclePort.requireLatestByStrategyId(STRATEGY_ID)).thenReturn(cycle);
+        lenient().when(cyclePositionPort.findLatestOne(CYCLE_ID)).thenReturn(Optional.of(latest));
+        lenient().when(orderPort.findByStrategyId(any(), any(), any())).thenReturn(ordersOnDate);
+        // KST 1/6 거래일 = 미국 1/5 정규장(23:30~06:00 KST) → postClose 06:10 KST
+        lenient().when(marketCalendarPort.findSession(TODAY)).thenReturn(Optional.of(new MarketSessionTimes(
+                Instant.parse("2026-01-05T14:30:00Z"), Instant.parse("2026-01-05T21:00:00Z"))));
+    }
+
+    private static Order orderWithLeg(String leg) {
+        Order o = org.mockito.Mockito.mock(Order.class);
+        lenient().when(o.orderLeg()).thenReturn(leg);
+        lenient().when(o.isStrategyOrder()).thenReturn(!Order.UNKNOWN_LEG.equals(leg)); // mock이라 술어도 leg에 맞춰 stub
+        return o;
+    }
+
+    @Test
+    void correctManualFills_unreportedDayWithStrategyOrderAndNoOrderNo_rejected() {
+        stubGuardFixture(List.of(orderWithLeg("LOC_BUY")));
+        when(batchRunPort.isReported(TODAY, STRATEGY_ID)).thenReturn(false);
+
+        assertThatThrownBy(() -> service.correctManualFills(guardCommand(TODAY, null)))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("주문번호");
+
+        verify(cyclePositionPort, never()).save(any());
+        verify(orderPort, never()).saveAll(any());
+    }
+
+    @Test
+    void correctManualFills_nextTradeDateUnreported_rejected() {
+        stubGuardFixture(List.of(orderWithLeg("LOC_BUY")));
+        when(batchRunPort.isReported(TODAY.plusDays(1), STRATEGY_ID)).thenReturn(false);
+
+        assertThatThrownBy(() -> service.correctManualFills(guardCommand(TODAY.plusDays(1), null)))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("주문번호");
+    }
+
+    @Test
+    void correctManualFills_withExternalOrderNo_passes() {
+        stubGuardFixture(List.of(orderWithLeg("LOC_BUY")));
+
+        service.correctManualFills(guardCommand(TODAY, "EXT-1"));
+
+        verify(orderPort).saveAll(any());
+    }
+
+    @Test
+    void correctManualFills_alreadyReported_passes() {
+        stubGuardFixture(List.of(orderWithLeg("LOC_BUY")));
+        when(batchRunPort.isReported(TODAY, STRATEGY_ID)).thenReturn(true);
+
+        service.correctManualFills(guardCommand(TODAY, null));
+
+        verify(orderPort).saveAll(any());
+    }
+
+    @Test
+    void correctManualFills_pastTradeDate_passes() {
+        stubGuardFixture(List.of(orderWithLeg("LOC_BUY")));
+
+        service.correctManualFills(guardCommand(TODAY.minusDays(1), null));
+
+        verify(orderPort).saveAll(any());
+        verify(batchRunPort, never()).isReported(any(), any());
+    }
+
+    @Test
+    void correctManualFills_onlyManualCorrectionRowsOnDay_passes() {
+        stubGuardFixture(List.of(orderWithLeg(Order.UNKNOWN_LEG)));
+        lenient().when(batchRunPort.isReported(TODAY, STRATEGY_ID)).thenReturn(false);
+
+        service.correctManualFills(guardCommand(TODAY, null));
+
+        verify(orderPort).saveAll(any());
+    }
+
+    @Test
+    void correctManualFills_sellQuantityGreaterThanHoldings_throws() {
+        Account account = anAccount()
+                .id(ACCOUNT_ID)
+                .userId(USER_ID)
+                .nickname("TOSS")
+                .accountNo("12345678")
+                .appKey("app")
+                .build();
+        Strategy strategy = aStrategy().id(STRATEGY_ID).accountId(ACCOUNT_ID).type(StrategyType.PRIVACY).build();
+        StrategyCycle cycle = aStrategyCycle()
+                .id(CYCLE_ID)
+                .strategyId(STRATEGY_ID)
+                .strategyVersionId(VERSION_ID)
+                .startAmount(new BigDecimal("6989.00"))
+                .startDate(LocalDate.of(2026, 6, 21))
+                .createdAt(Instant.now())
+                .build();
+        CyclePosition latest = aCyclePosition()
+                .strategyCycleId(CYCLE_ID)
+                .deposit(new BigDecimal("6665.31"))
+                .closingPrice(new BigDecimal("266.65"))
+                .avgPrice(new BigDecimal("223.41"))
+                .holdings(BigDecimal.valueOf(2))
+                .createdAt(Instant.now())
+                .build();
+        ManualTradeCorrectionCommand command = new ManualTradeCorrectionCommand(
+                USER_ID, ACCOUNT_ID, STRATEGY_ID,
+                List.of(new ManualTradeCorrectionCommand.Fill(
+                        LocalDate.of(2026, 7, 1), OrderDirection.SELL, BigDecimal.valueOf(3),
+                        new BigDecimal("267.37"), null, null)));
+
+        when(accountPort.findByIdOrThrow(ACCOUNT_ID)).thenReturn(account);
+        when(strategyPort.findByIdOrThrow(STRATEGY_ID)).thenReturn(strategy);
+        when(strategyCyclePort.requireLatestByStrategyId(STRATEGY_ID)).thenReturn(cycle);
+        when(cyclePositionPort.findLatestOne(CYCLE_ID)).thenReturn(Optional.of(latest));
+
+        assertThatThrownBy(() -> service.correctManualFills(command))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("매도 수량");
+
+        verify(orderPort, never()).saveAll(any());
+        verify(cyclePositionPort, never()).save(any());
+        // 청산 미발생 — 사이클 종료 이벤트 미발행
+        verify(eventPublisher, never()).publishEvent(any(CycleEndedEvent.class));
+    }
+
+    @Test
+    void correctManualFills_vrLiquidation_keepsCycleOpenAndActive() {
+        // VR은 청산에도 사이클 유지 — 닫으면 재개가 재오픈하지 않아 좀비 사이클로 영구 정지된다
+        Strategy vr = aStrategy()
+                .id(STRATEGY_ID)
+                .accountId(ACCOUNT_ID)
+                .type(StrategyType.VR)
+                .ticker(StrategyTicker.TQQQ)
+                .build();
+        stubSelection(vr);
+
+        ManualTradeCorrectionResult result = service.correctManualFills(command(sell(2, "VR-1")));
+
+        assertThat(result.finalHoldings()).isZero();
+        assertThat(result.cycleEnded()).isFalse();
+        assertThat(result.strategyStatus()).isEqualTo(StrategyStatus.ACTIVE);
+        verify(strategyCyclePort, never()).markEnded(any(), any(), any());
+        verify(strategyPort, never()).save(any());
+        verify(cyclePositionPort).save(any());
+        verify(orderPort).saveAll(any());
+    }
+
+    @Test
+    void DCA_보정은_원장에_반영되고_사이클은_유지() {
+        // DCA는 영구 사이클 — 청산해도 사이클 유지, 원장 예수금은 기존 6665.31에 매도 대금 2 × 267.37이 더해진다
+        Strategy dca = aStrategy()
+                .id(STRATEGY_ID)
+                .accountId(ACCOUNT_ID)
+                .type(StrategyType.DCA)
+                .ticker(StrategyTicker.UPRO)
+                .build();
+        stubSelection(dca);
+
+        ManualTradeCorrectionResult result = service.correctManualFills(command(sell(2, "DCA-1")));
+
+        assertThat(result.finalHoldings()).isZero();
+        assertThat(result.cycleEnded()).isFalse();
+        assertThat(result.finalDeposit()).isEqualByComparingTo("7200.05");
+        verify(strategyCyclePort, never()).markEnded(any(), any(), any());
+        ArgumentCaptor<CyclePosition> captor = ArgumentCaptor.forClass(CyclePosition.class);
+        verify(cyclePositionPort).save(captor.capture());
+        assertThat(captor.getValue().deposit()).isEqualByComparingTo("7200.05");
+        verify(orderPort).saveAll(any());
+    }
+
+    @Test
+    void 주식_소수_보정은_400() {
+        stubSelection(privacy());
+        ManualTradeCorrectionCommand.Fill buy = new ManualTradeCorrectionCommand.Fill(LocalDate.of(2026, 7, 1),
+                OrderDirection.BUY, new BigDecimal("1.5"), new BigDecimal("267.37"), "S-1", null);
+
+        assertThatThrownBy(() -> service.correctManualFills(command(buy)))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("정수");
+        verify(cyclePositionPort, never()).save(any());
+        verify(orderPort, never()).saveAll(any());
+    }
+
+    @Test
+    void correctManualFills_alreadyAppliedExternalOrderId_rejected() {
+        // 타임아웃 후 재요청 — 같은 증권사 주문번호가 이미 반영돼 있으면 이중 반영하지 않는다
+        stubSelection(privacy());
+        when(orderPort.existsByStrategyCycleIdAndTradeDateAndExternalOrderId(CYCLE_ID, LocalDate.of(2026, 7, 1), "DUP-1")).thenReturn(true);
+
+        assertThatThrownBy(() -> service.correctManualFills(command(sell(1, "DUP-1"))))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("이미 반영된");
+        verify(cyclePositionPort, never()).save(any());
+        verify(orderPort, never()).saveAll(any());
+    }
+
+    @Test
+    void correctManualFills_duplicateExternalOrderIdInSameRequest_rejected() {
+        stubSelection(privacy());
+
+        assertThatThrownBy(() -> service.correctManualFills(command(sell(1, "SAME"), sell(1, "SAME"))))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("중복된");
+        verify(cyclePositionPort, never()).save(any());
+    }
+
+    @Test
+    void correctManualFills_sameExternalOrderIdOnDifferentTradeDates_allowedUnderCycleLock() {
+        // 증권사 주문번호는 일자별 채번 — 다른 거래일의 같은 번호는 별개 체결, 판정 전 사이클 행을 잠근다
+        stubSelection(privacy());
+        ManualTradeCorrectionCommand.Fill day1 = sell(1, "ODNO-1");
+        ManualTradeCorrectionCommand.Fill day2 = new ManualTradeCorrectionCommand.Fill(LocalDate.of(2026, 7, 2),
+                OrderDirection.SELL, BigDecimal.ONE, new BigDecimal("267.37"), "ODNO-1", null);
+
+        ManualTradeCorrectionResult result = service.correctManualFills(command(day1, day2));
+
+        assertThat(result.processedCount()).isEqualTo(2);
+        verify(strategyCyclePort).lockForUpdate(CYCLE_ID);
+    }
+
+    private Account account() {
+        return anAccount().id(ACCOUNT_ID).userId(USER_ID).nickname("TOSS").accountNo("12345678").appKey("app").build();
+    }
+
+    private Strategy privacy() {
+        return aStrategy().id(STRATEGY_ID).accountId(ACCOUNT_ID).type(StrategyType.PRIVACY).build();
+    }
+
+    // 보유 2주 사이클까지 선택 체인 stub — 중복 검사에서 거절되는 경로는 포지션 조회 전에 끝나므로 lenient
+    private void stubSelection(Strategy strategy) {
+        StrategyCycle cycle = aStrategyCycle()
+                .id(CYCLE_ID)
+                .strategyId(STRATEGY_ID)
+                .strategyVersionId(VERSION_ID)
+                .startAmount(new BigDecimal("6989.00"))
+                .startDate(LocalDate.of(2026, 6, 21))
+                .createdAt(Instant.now())
+                .build();
+        CyclePosition latest = aCyclePosition()
+                .strategyCycleId(CYCLE_ID)
+                .deposit(new BigDecimal("6665.31"))
+                .closingPrice(new BigDecimal("266.65"))
+                .avgPrice(new BigDecimal("223.41"))
+                .holdings(BigDecimal.valueOf(2))
+                .createdAt(Instant.now())
+                .build();
+        when(accountPort.findByIdOrThrow(ACCOUNT_ID)).thenReturn(account());
+        when(strategyPort.findByIdOrThrow(STRATEGY_ID)).thenReturn(strategy);
+        when(strategyCyclePort.requireLatestByStrategyId(STRATEGY_ID)).thenReturn(cycle);
+        lenient().when(cyclePositionPort.findLatestOne(CYCLE_ID)).thenReturn(Optional.of(latest));
+    }
+
+    private static ManualTradeCorrectionCommand.Fill sell(int quantity, String externalOrderId) {
+        return new ManualTradeCorrectionCommand.Fill(LocalDate.of(2026, 7, 1), OrderDirection.SELL, BigDecimal.valueOf(quantity),
+                new BigDecimal("267.37"), externalOrderId, null);
+    }
+
+    private static ManualTradeCorrectionCommand command(ManualTradeCorrectionCommand.Fill... fills) {
+        return new ManualTradeCorrectionCommand(USER_ID, ACCOUNT_ID, STRATEGY_ID, List.of(fills));
+    }
+
+    @Test
+    void correctManualFills_rejects_archived_strategy() {
+        when(accountPort.findByIdOrThrow(ACCOUNT_ID)).thenReturn(account());
+        when(strategyPort.findByIdOrThrow(STRATEGY_ID)).thenReturn(aStrategy()
+                .id(STRATEGY_ID)
+                .accountId(ACCOUNT_ID)
+                .type(StrategyType.PRIVACY)
+                .status(StrategyStatus.ARCHIVED)
+                .build());
+
+        assertThatThrownBy(() -> service.correctManualFills(command(sell(1, "X-1"))))
+                .isInstanceOf(IllegalStateException.class).hasMessage("종료된 전략은 변경할 수 없습니다.");
+
+        verify(strategyCyclePort, never()).lockForUpdate(any());
+    }
+
+    // ===== 마감 리포트 창 가드 — FIXED(12:00 KST)는 postClose 이후 =====
+    private static final String WINDOW_MSG = "오늘 마감 리포트가 끝나기 전에는 수동 체결 보정을 할 수 없습니다.";
+
+    @Test
+    void reportWindow_afterPostCloseUnreportedWithStrategyOrder_rejected() {
+        stubWindowFixture(List.of(orderWithLeg("LOC_BUY")), Broker.TOSS);
+        when(batchRunPort.isReported(TODAY, STRATEGY_ID)).thenReturn(false);
+
+        assertThatThrownBy(() -> service.correctManualFills(guardCommand(TODAY.minusDays(1), "EXT-1")))
+                .isInstanceOf(IllegalStateException.class).hasMessage(WINDOW_MSG);
+
+        verify(cyclePositionPort, never()).save(any());
+        verify(orderPort, never()).saveAll(any());
+    }
+
+    @Test
+    void reportWindow_alreadyReported_passes() {
+        stubWindowFixture(List.of(orderWithLeg("LOC_BUY")), Broker.TOSS);
+        when(batchRunPort.isReported(TODAY, STRATEGY_ID)).thenReturn(true);
+
+        service.correctManualFills(guardCommand(TODAY.minusDays(1), "EXT-1"));
+
+        verify(orderPort).saveAll(any());
+    }
+
+    @Test
+    void reportWindow_onlyUnknownLegOrdersToday_passes() {
+        stubWindowFixture(List.of(orderWithLeg(Order.UNKNOWN_LEG)), Broker.TOSS);
+
+        service.correctManualFills(guardCommand(TODAY.minusDays(1), "EXT-1"));
+
+        verify(orderPort).saveAll(any());
+    }
+
+    private static Order orderWithLegAndExternalId(String leg, String externalOrderId) {
+        Order o = orderWithLeg(leg);
+        lenient().when(o.externalOrderId()).thenReturn(externalOrderId);
+        return o;
+    }
+
+    private void stubPaused() {
+        when(strategyPort.findByIdOrThrow(STRATEGY_ID)).thenReturn(aStrategy()
+                .id(STRATEGY_ID)
+                .accountId(ACCOUNT_ID)
+                .type(StrategyType.PRIVACY)
+                .status(StrategyStatus.PAUSED)
+                .build());
+    }
+
+    @Test
+    void reportWindow_pausedWithOnlyUnplacedOrders_passes() {
+        stubWindowFixture(List.of(orderWithLegAndExternalId("LOC_BUY", null)), Broker.TOSS);
+        stubPaused();
+
+        service.correctManualFills(guardCommand(TODAY.minusDays(1), "EXT-1"));
+
+        verify(orderPort).saveAll(any());
+    }
+
+    @Test
+    void reportWindow_pausedWithPlacedOrder_rejected() {
+        stubWindowFixture(List.of(orderWithLegAndExternalId("LOC_BUY", "EXT-0")), Broker.TOSS);
+        stubPaused();
+
+        assertThatThrownBy(() -> service.correctManualFills(guardCommand(TODAY.minusDays(1), "EXT-1")))
+                .isInstanceOf(IllegalStateException.class).hasMessage(WINDOW_MSG);
+    }
+
+    @Test
+    void reportWindow_beforePostClose_passes() {
+        stubGuardFixture(List.of(orderWithLeg("LOC_BUY"))); // 04:00 KST
+
+        service.correctManualFills(guardCommand(TODAY.minusDays(1), "EXT-1"));
+
+        verify(orderPort).saveAll(any());
+        verify(batchRunPort, never()).isReported(any(), any());
+    }
+}

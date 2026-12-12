@@ -1,0 +1,56 @@
+package com.kista.privacy.application.service;
+
+import com.kista.contract.privacy.FidaOrderRequest;
+import com.kista.privacy.application.event.PrivacyAlertRaisedEvent;
+import com.kista.privacy.application.port.output.PrivacyTradePort;
+import com.kista.privacy.domain.model.FidaOrderCommand;
+import com.kista.privacy.domain.model.FidaPlannedOrder;
+import com.kista.privacy.domain.model.PrivacyTradeSaveResult;
+import com.kista.privacy.domain.model.PrivacyTradeValidationReport;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.modulith.NamedInterface;
+import org.springframework.stereotype.Service;
+
+import java.util.List;
+
+@Slf4j
+@NamedInterface("api") // admin 수동 등록이 직접 호출한다
+@Service
+@RequiredArgsConstructor
+public class PrivacyService {
+
+    private final PrivacyTradePort privacyTradePort;
+    private final PrivacyTradeValidationService validationService;
+    private final ApplicationEventPublisher eventPublisher;
+
+    // FIDA 요청 contract → 도메인 command 변환 후 실행 — FidaOrderController와 admin 수동 등록이 같은 매핑을 쓴다.
+    // command 생성자 검증(IllegalArgumentException)은 그대로 발동해 400이 된다
+    public PrivacyTradeSaveResult executeFidaOrder(FidaOrderRequest r) {
+        List<FidaPlannedOrder> orders = r.orders() == null ? null : r.orders().stream()
+                .map(o -> new FidaPlannedOrder(o.direction(), o.orderType(), o.quantity(), o.price()))
+                .toList();
+        return executeFidaOrder(new FidaOrderCommand(r.releaseDate(), r.ticker(), r.currentCycleStart(),
+                r.currentCycleRealizedPnl(), r.avgPrice(), r.holdings(), orders));
+    }
+
+    // FIDA 주문 수신 처리 — 멱등 (같은 날짜+종목 동일 내용이면 200, 다른 내용이면 PrivacyTradeConflictException→409)
+    public PrivacyTradeSaveResult executeFidaOrder(FidaOrderCommand command) {
+        // FIDA 수신값은 KST 발행일 원본 — 변환 없이 그대로 검증·저장 (release_date는 거래일이 아님)
+        PrivacyTradeValidationReport report = validationService.inspect(command);
+        if (report.hasBlockingIssues()) {
+            String message = "[FIDA] " + report.summary();
+            log.error("[FIDA] 기준 매매표 저장 차단: {}", report.summary());
+            // 관리자 알림은 notify 모듈이 이벤트로 구독 — 발행 후 예외를 던져 저장을 차단한다(순서 고정)
+            eventPublisher.publishEvent(new PrivacyAlertRaisedEvent(PrivacyAlertRaisedEvent.Severity.BLOCKING, message));
+            throw new IllegalArgumentException(message);
+        }
+        if (report.hasIssues()) {
+            // 경고는 저장을 막지 않고 알림만 — 발행 후 정상 저장 진행
+            eventPublisher.publishEvent(new PrivacyAlertRaisedEvent(
+                    PrivacyAlertRaisedEvent.Severity.WARNING, "[PRIVACY] 기준 매매표 경고: " + report.summary()));
+        }
+        return privacyTradePort.saveBaseWithOrders(command);
+    }
+}

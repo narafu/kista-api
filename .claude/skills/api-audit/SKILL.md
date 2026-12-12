@@ -21,7 +21,7 @@ user-invocable: true
 - 모듈이면 `docs/agents/modules/<루트>/<ID>.md`를 먼저 읽고 공개 NamedInterface·adapter 중심으로 목록화한다.
 - 목록을 먼저 짧게 보여주고 점검한다. 파일이 15개를 넘으면 사용자에게 좁힐지 물어본다.
 
-레이어 경계(Hexagonal·Modulith·contract)는 체크리스트에서 보지 않는다 — ArchUnit이 강제하므로 architecture 테스트를 1회 실행해 결과만 첨부한다(`test --tests 'com.kista.api.architecture.*'`).
+레이어 경계(Hexagonal·Modulith·contract)는 체크리스트에서 보지 않는다 — ArchUnit이 강제하므로 architecture 테스트를 1회 실행해 결과만 첨부한다(`test --tests 'com.kista.architecture.*'`).
 
 ## 2. 체크리스트
 
@@ -33,10 +33,10 @@ user-invocable: true
 |---|---|---|
 | 1 | 주문안전 | `constraints.md` "트랜잭션과 외부 호출"·"코드 작성 기본"(Virtual Thread) 절, `docs/agents/workflow-batch.md`(재기동 종료·재개)·`docs/agents/workflow-ledger-price.md`(예산 배정). 트랜잭션 안 증권사·텔레그램 호출, 트랜잭션 없는 발행 지점의 `AFTER_COMMIT` 리스너(이벤트 유실), `TradingBatchResumer` 재개·재시도 시 같은 거래일 중복 주문 가능성, 예산·예약량 판정 전 접수, `@Async`/`CompletableFuture` |
 | 2 | 조용한실패 | `decisions.md` "복제본·제3자 구현을 새 설계 선례로 삼지 않는다"(복제본이 비면 소비처마다 실패 양상이 다르다). 빈 Optional·빈 리스트를 정상 응답으로 흘려 기능이 멈추는 경로, catch 후 로그·`errorReportPort`·`TradingErrorEvent` 없이 삼키는 경로, 배치에서 한 계좌 실패가 다른 계좌를 멈추는지, 알림이 조건 미충족으로 무음 skip되는 경로 |
-| 3 | 보안 | `constraints.md` "코드 작성 기본"(계좌번호 마스킹)·"보안·필터" 절, `modules/shared/platform.md` "AES-256 암호화 위치·컬럼 크기", `modules/tradingcore/trading.md` "소유권 검증". `requireOwnedAccount`/전략 accountId 대조 누락, `@AuthenticationPrincipal UUID` 외 userId 추출, 마스킹 우회, 로그·예외 메시지에 시크릿·계좌번호 노출 |
-| 4 | 영속성 | `constraints.md` "영속성" 절, `modules/shared/platform.md` "AES-256 암호화 위치·컬럼 크기", `architecture.md` "DB 스키마 5분리"·`flyway.md` "DB 스키마 5분리"(테이블 소유 표). Entity `nullable`과 마이그레이션 NOT NULL 대조(validate가 못 잡음), nativeQuery·JdbcTemplate의 `deleted_at IS NULL` 누락, `@Table(schema)` 누락, 다른 서비스 소유 스키마 참조 |
-| 5 | 시간기준 | `modules/shared/platform.md` "시간 기준 정책 (KST 단일 기준)" 절. 인라인 `.minusDays(1)`/`.plusDays(1)`, `ZoneOffset.UTC` 자정 경계, `DstInfo.nextTradeDate()` 대신 직접 계산, `release_date`를 거래일로 취급. 대상에서 grep으로 먼저 훑는다 |
-| 6 | 외부계약 | CLAUDE.md "RESTful 설계 원칙", `constraints.md` "예외 응답" 절, `modules/api/app.md` "예외 응답 자동 처리". 도메인 객체 직접 반환, 201 `Location` 누락, ProblemDetail `detail`에 영어·내부 정보, UI가 분기해야 하는데 `ErrorCode` 없음, Response DTO 필드 변경 시 "UI 영향" 표시(`../kista-ui` 소비처 grep) |
+| 3 | 보안 | `constraints.md` "코드 작성 기본"(계좌번호 마스킹)·"보안·필터" 절, `modules/platform.md` "AES-256 암호화 위치·컬럼 크기", `modules/trading.md` "소유권 검증". `requireOwnedAccount`/전략 accountId 대조 누락, `@AuthenticationPrincipal UUID` 외 userId 추출, 마스킹 우회, 로그·예외 메시지에 시크릿·계좌번호 노출 |
+| 4 | 영속성 | `constraints.md` "영속성" 절, `modules/platform.md` "AES-256 암호화 위치·컬럼 크기", `architecture.md` "DB 스키마 5분리"·`flyway.md` "DB 스키마 5분리"(테이블 소유 표). Entity `nullable`과 마이그레이션 NOT NULL 대조(validate가 못 잡음), nativeQuery·JdbcTemplate의 `deleted_at IS NULL` 누락, `@Table(schema)` 누락, 다른 서비스 소유 스키마 참조 |
+| 5 | 시간기준 | `modules/platform.md` "시간 기준 정책 (KST 단일 기준)" 절. 인라인 `.minusDays(1)`/`.plusDays(1)`, `ZoneOffset.UTC` 자정 경계, `DstInfo.nextTradeDate()` 대신 직접 계산, `release_date`를 거래일로 취급. 대상에서 grep으로 먼저 훑는다 |
+| 6 | 외부계약 | CLAUDE.md "RESTful 설계 원칙", `constraints.md` "예외 응답" 절, `modules/app.md` "예외 응답 자동 처리". 도메인 객체 직접 반환, 201 `Location` 누락, ProblemDetail `detail`에 영어·내부 정보, UI가 분기해야 하는데 `ErrorCode` 없음, Response DTO 필드 변경 시 "UI 영향" 표시(`../kista-ui` 소비처 grep) |
 
 ### 조건부 관점
 
@@ -82,4 +82,4 @@ user-invocable: true
 
 ## 4. `--fix`일 때
 
-보고 후 상/중 항목만 수정한다(하는 목록만). 공용 헬퍼(`com.kista.shared.*`, 포트 default 메서드 등)를 바꿔야 하면 먼저 그것부터 고치고 소비처를 맞춘다. Flyway 변경이 필요하면 `flyway-migration` 스킬을 따른다. 수정 후 관련 테스트만 `--tests`로 좁혀 돌리고, 커밋 전 검토자 검수 규칙을 따른다.
+보고 후 상/중 항목만 수정한다(하는 목록만). 공용 헬퍼(shared 모듈 `com.kista.{kernel,contract,platform}.*`, 포트 default 메서드 등)를 바꿔야 하면 먼저 그것부터 고치고 소비처를 맞춘다. Flyway 변경이 필요하면 `flyway-migration` 스킬을 따른다. 수정 후 관련 테스트만 `--tests`로 좁혀 돌리고, 커밋 전 검토자 검수 규칙을 따른다.

@@ -2,7 +2,7 @@
 
 ### JVM 기본 TimeZone (호출부 명시, 전역 설정 금지)
 - Docker 컨테이너 기본 TZ = UTC(호스트 무관, JVM 공통) → `LocalDate.now()`/`LocalTime.now()`를 타임존 없이 호출하면 UTC 날짜 반환 → KST 09시 이전 "오늘" 오판
-- 정책: 전역 `TimeZone.setDefault()`를 쓰지 않고 모든 `LocalDate.now()`/`LocalTime.now()` 호출부에 `TimeZones.KST`(`com.kista.shared.platform.time.TimeZones`)를 명시. 신규 호출부 추가 시 반드시 `LocalDate.now(TimeZones.KST)` 형태 사용, `ApiApplication`에 전역 설정 재도입 금지
+- 정책: 전역 `TimeZone.setDefault()`를 쓰지 않고 모든 `LocalDate.now()`/`LocalTime.now()` 호출부에 `TimeZones.KST`(`com.kista.platform.time.TimeZones`)를 명시. 신규 호출부 추가 시 반드시 `LocalDate.now(TimeZones.KST)` 형태 사용, `ApiApplication`에 전역 설정 재도입 금지
 - `build.gradle.kts` test task에 `systemProperty("user.timezone", "Asia/Seoul")` — CI 환경에서도 테스트 일관성 보장
 - 시간 기준 정책(거래일 KST 단일 기준, US 외부 데이터만 어댑터 내부 변환): `constraints.md`의 "시간 기준 정책 (KST 단일 기준)" 섹션 참고
 
@@ -153,6 +153,8 @@ UPDATE trading.orders SET status = 'FAILED' WHERE id = '<id>' AND status = 'SUBM
 
 패키지 루트 분리(2026-10, `com.kista.api`/`com.kista.tradingcore`/`com.kista.shared`)는 루트 이동이라 모든 미완료 EPR row가 고아가 된다.
 위 "배포 직전 EPR 정리 런북" 절차를 그대로 적용한다.
+
+05 R7(`com.kista.<모듈>`로 루트 합치기, `scripts/r7/package-rename.sh`)도 모든 리스너·이벤트 FQCN이 바뀐다 — 배포 직전 `public`·`trading` EPR 미완료 0을 확인하고(`deploy/hooks/epr-orphans.sh`가 남은 row를 막는다) web·worker를 같은 SHA로 한 번에 올린다.
 
 ## 백업/복구 런북
 

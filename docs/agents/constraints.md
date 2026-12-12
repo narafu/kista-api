@@ -12,7 +12,7 @@
 - deprecated API 금지. Spring 7/Jackson 3 대체: `HttpStatus.UNPROCESSABLE_CONTENT`, `JsonNode.asString()`, `org.jspecify.annotations.Nullable`(중첩은 `Outer.@Nullable Inner`)
 - 클래스 식별 문자열은 `X.class.getSimpleName()`(리터럴·`getClass()` 금지)
 - Virtual Thread: `@Async`·`CompletableFuture` 금지, 대기는 `Thread.sleep()`
-- 시간: 거래일은 KST 단일 기준, 현재 시각은 `Clock` 주입, `ZoneId.of`는 `TimeZones`만, `UsTradeDates`(`calendar.domain.model`)는 허용 어댑터만(가드: `main_code_must_not_read_system_clock_directly` 외 2개) → `modules/shared/platform.md` "시간 기준 정책"
+- 시간: 거래일은 KST 단일 기준, 현재 시각은 `Clock` 주입, `ZoneId.of`는 `TimeZones`만, `UsTradeDates`(`calendar.domain.model`)는 허용 어댑터만(가드: `main_code_must_not_read_system_clock_directly` 외 2개) → `modules/platform.md` "시간 기준 정책"
 - 파라미터 8개 이상이거나 같은 타입이 인접해 자리 바뀜이 통과할 수 있으면 record로 묶는다(기존 `VrRampParams`·`ResolvedCreation` 등 재사용)
 - 계좌번호 마스킹은 `AccountNumberMasker.mask()`(`shared.platform.text`)만.
 - 수량 이름: 보유 `holdings`, 주문/체결 `quantity`, 복합 `orderedQuantity`/`filledQuantity`(`orderedQty` 금지)
@@ -35,7 +35,7 @@
 - 모듈 간 참조가 얽히면 own-type 또는 이벤트(EPR). 프로세스 경계 wire 타입만 `shared.contract`(가드: `contract_must_*`). 값 타입 복제는 (a) 순환 불가피 (b) 외부 계약 분리일 때만, (b)는 file:line 증거 필수 → 허용 원장 `decisions.md` 5절
 
 ### 예외 응답
-- Controller catch/rethrow 금지. advice는 `ProblemDetailExceptionHandler` 하나, 매핑은 소유 모듈 `*ProblemDetails`가 기여(중복 기여는 기동 실패) → `modules/api/app.md`
+- Controller catch/rethrow 금지. advice는 `ProblemDetailExceptionHandler` 하나, 매핑은 소유 모듈 `*ProblemDetails`가 기여(중복 기여는 기동 실패) → `modules/app.md`
 - `detail`은 내부 정보 없는 한국어 문장, IAE/ISE 리터럴은 "~니다."로 끝(가드: `ExceptionMessageFormatTest`). `ErrorCode` 상수 이름 변경·삭제 금지(kista-ui 계약)
 
 ### 트랜잭션과 외부 호출
@@ -46,7 +46,7 @@
 - 스키마 소유 5분리, 남의 스키마 참조(FK 포함) 금지 → `architecture.md`
 - native SQL·JdbcTemplate SQL의 테이블은 스키마 한정(`trading.orders`), 스케줄러 락 테이블은 `kista.scheduler-lock.table`(가드: `NativeSqlSchemaQualifiedTest`)
 - 적용된 마이그레이션은 주석 포함 수정 금지(checksum 크래시). expand/contract(root·trading), enum은 `VARCHAR(20)` + `@Enumerated(STRING)` → `flyway.md`
-- AES 컬럼은 `@Convert(AesStringConverter)`·`length≥512`·조건은 `*_hash`, raw INSERT는 암호문 → `modules/shared/platform.md`
+- AES 컬럼은 `@Convert(AesStringConverter)`·`length≥512`·조건은 `*_hash`, raw INSERT는 암호문 → `modules/platform.md`
 - `deleted_at`은 사용자가 지우는 루트(`users`·`accounts`·`strategy`·가계부)에만 두고 `@SQLRestriction("deleted_at IS NULL")`(가계부 계정·카테고리는 예외). 자식(버전·사이클·포지션)은 루트를 따라 보이고 숨는다 — 계좌·사용자·기간을 가로지르는 `nativeQuery`만 `s.deleted_at IS NULL`(+`a.deleted_at`)을 건다. 삭제 cascade는 루트 UPDATE(전략 → 계좌 → 사용자), 현재 전략 버전은 `version_no` 최대
 - `application-local.yml` datasource는 `${DB_URL:...}` 형식 유지
 
@@ -55,7 +55,7 @@
 - Ticker 추가 시 증권사 거래소 코드 레지스트리도 갱신. PRIVACY·VR 등록 ticker는 `StrategyCreationSettings.ticker()` 고정값(PRIVACY=SOXL, VR=TQQQ)
 
 ### 보안·필터
-`@Component` Filter + `addFilterBefore()`는 `FilterRegistrationBean.setEnabled(false)`. `/api/internal/**`(FIDA 경로)는 `X-Internal-Token`. CORS에 PATCH. 라우트는 첫 매치 우선 → `modules/shared/platform.md`
+`@Component` Filter + `addFilterBefore()`는 `FilterRegistrationBean.setEnabled(false)`. `/api/internal/**`(FIDA 경로)는 `X-Internal-Token`. CORS에 PATCH. 라우트는 첫 매치 우선 → `modules/platform.md`
 
 ### 주석·로그
 - 신규 코드는 주석을 함께 쓴다: 필드 `// 역할 한 줄`, 로직 블록 직전 단계 설명 한 줄, 코드값 `"840" // 국가코드: 미국`. Javadoc·블록 주석 금지
@@ -63,7 +63,7 @@
 - `log.error`는 예외를 마지막 인자로, `log.warn`은 `e.getMessage()`만
 
 ### 문서가 SSOT인 규칙
-Account ↔ Strategy 분리·원장 상한·런타임 매매 정책 → `modules/tradingcore/trading.md`, 매매·VR 공식 → `trading-formulas.md`(바꾸면 문서와 테스트를 함께), 런타임 설정 API → `modules/api/ops.md`, UI·API 책임 분담(목록 봉투·집계·상태 판정) → `ui-api-contract.md`.
+Account ↔ Strategy 분리·원장 상한·런타임 매매 정책 → `modules/trading.md`, 매매·VR 공식 → `trading-formulas.md`(바꾸면 문서와 테스트를 함께), 런타임 설정 API → `modules/ops.md`, UI·API 책임 분담(목록 봉투·집계·상태 판정) → `ui-api-contract.md`.
 
 ### 아키텍처 맵 flows.yml 동기화
 `src/test/resources/architecture/flows.yml`은 수기 원본이고 `ArchitectureMapTest`는 `code:` 존재와 enum 집합만 본다. 흐름 동작(`desc`·`cond`·`state`·`fail`), 통신 경로(`lane`·`to`), 상태 전이(`lifecycles`), 기능 추가·삭제(`flows`·`landscape`)를 바꾸면 같은 작업에서 갱신한다. 클래스 삭제·개명은 그 커밋에서 `code:`를 고친다. "아키텍처 맵 최신화" 점검은 마지막 수정 이후 `git log`로 대조한다.

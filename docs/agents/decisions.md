@@ -340,7 +340,7 @@ CLOSED 모듈의 NamedInterface는 타입 단위 `api`(바깥이 쓰는 타입�
 
 ## 5. own-type 허용 원장
 
-게이트 규칙은 `constraints.md` "모듈 경계 own-type". 요약하면 값 타입 복제는 (a) 순환 불가피 또는 (b) 외부 계약 분리일 때만 허용하고, (b)는 wire 변환 코드 소비를 grep한 file:line 증거가 필요하다. 그 밖에는 sharedkernel 승격이나 소유권 이동을 한다. 프로세스 경계를 넘는 wire 타입(FIDA 요청·`trade.event` payload)만 `com.kista.shared.contract`에 둔다(가드 `HexagonalArchitectureTest.contract_must_*`). 단계 X(2026-11-29)가 이 절을 재판정했다. 단계 R이 contract 위치·공개 범위(`api`·`events`)를 다시 본다.
+게이트 규칙은 `constraints.md` "모듈 경계 own-type". 요약하면 값 타입 복제는 (a) 순환 불가피 또는 (b) 외부 계약 분리일 때만 허용하고, (b)는 wire 변환 코드 소비를 grep한 file:line 증거가 필요하다. 그 밖에는 sharedkernel 승격이나 소유권 이동을 한다. 프로세스 경계를 넘는 wire 타입(FIDA 요청·`trade.event` payload)만 `com.kista.contract`에 둔다(가드 `HexagonalArchitectureTest.contract_must_*`). 단계 X(2026-11-29)가 이 절을 재판정했다. 단계 R이 contract 위치·공개 범위(`api`·`events`)를 다시 본다.
 
 ### 삭제됨: 성격 표지 예외 `Admin*Exception` 3종
 내부 HTTP가 사라져 trading-core 예외가 그대로 올라오므로(각 모듈 `*ProblemDetails`가 매핑) 단계 X에서 지웠다. 허용 원장 항목 아님.

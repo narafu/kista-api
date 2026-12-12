@@ -1,0 +1,33 @@
+package com.kista.user.adapter.in.schedule;
+
+import com.kista.user.application.service.TokenService;
+import com.kista.platform.scheduling.SchedulerJobRunner;
+import com.kista.platform.scheduling.SchedulerLockService;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import com.kista.platform.role.ConditionalOnWorkerRole;
+import org.springframework.scheduling.annotation.Scheduled;
+import org.springframework.stereotype.Component;
+
+import java.time.Duration;
+
+@Slf4j
+@Component
+@RequiredArgsConstructor
+@ConditionalOnWorkerRole // web role(kista-api)에서는 미등록 — 운영 DB·텔레그램 중복 실행 방지
+public class RefreshTokenCleanupScheduler {
+
+    private final TokenService tokenService;
+    private final SchedulerJobRunner jobRunner; // 스케쥴러 시작/종료 알림 (레거시 공통 골격 재사용)
+    private final SchedulerLockService schedulerLockService;
+
+    // 매일 04:00 KST — 만료된 RT 일괄 삭제
+    @Scheduled(cron = "0 0 4 * * *", zone = "Asia/Seoul")
+    public void cleanupExpiredTokens() throws InterruptedException {
+        schedulerLockService.tryRun("refresh-token-expired-cleanup", Duration.ofMinutes(30),
+                () -> jobRunner.run("만료 RT 정리 스케쥴러", () -> {
+                    int deleted = tokenService.cleanupExpiredTokens();
+                    log.info("만료 refresh_token {} 건 정리 완료", deleted);
+                }));
+    }
+}

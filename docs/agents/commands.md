@@ -4,8 +4,8 @@
 ./gradlew bootJar                                               # app.jar
 ./gradlew bootRun --args='--spring.profiles.active=local'      # 로컬 실행(기본 role web)
 ./gradlew test                                                  # 전체 테스트
-./gradlew test --tests 'com.kista.api.architecture.*'           # 아키텍처 가드 전부(ArchUnit·Modulith, tradingcore·shared 클래스 포함)
-./gradlew test --tests 'com.kista.tradingcore.trading.domain.*'  # 패키지 단위 필터
+./gradlew test --tests 'com.kista.architecture.*'           # 아키텍처 가드 전부(ArchUnit·Modulith, tradingcore·shared 클래스 포함)
+./gradlew test --tests 'com.kista.trading.domain.*'  # 패키지 단위 필터
 grep -l 'failures="[1-9]' build/test-results/test/TEST-*.xml   # 실패 진단은 stdout보다 XML
 ```
 - 한 Gradle 프로젝트라 `--tests`에 서브프로젝트 접두사가 필요 없다

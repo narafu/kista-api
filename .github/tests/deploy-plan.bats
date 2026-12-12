@@ -10,8 +10,8 @@ scope() { printf '%s\n' "$@" | bash "$SCRIPTS/detect-deploy-scope.sh" | tr '\n' 
 }
 
 @test "scope: main 소스(root·trading-core 패키지·스케쥴러 빈)는 jar 하나라 web·worker 둘 다" {
-  [ "$(scope src/main/java/com/kista/tradingcore/A.java)" = "verify=true config=false web=true worker=true " ]
-  [ "$(scope src/main/java/com/kista/api/benchmark/adapter/in/schedule/S.java)" = "verify=true config=false web=true worker=true " ]
+  [ "$(scope src/main/java/com/kista/A.java)" = "verify=true config=false web=true worker=true " ]
+  [ "$(scope src/main/java/com/kista/benchmark/adapter/in/schedule/S.java)" = "verify=true config=false web=true worker=true " ]
   [ "$(scope src/main/resources/db/migration/V2__x.sql)" = "verify=true config=false web=true worker=true " ]
 }
 
@@ -27,7 +27,7 @@ scope() { printf '%s\n' "$@" | bash "$SCRIPTS/detect-deploy-scope.sh" | tr '\n' 
 }
 
 @test "scope: R0 식 이동(trading-core/shared 삭제 + src/main 추가)은 web·worker 둘 다" {
-  [ "$(scope trading-core/src/main/java/A.java shared/build.gradle.kts src/main/java/com/kista/tradingcore/A.java build.gradle.kts settings.gradle.kts)" = "verify=true config=false web=true worker=true " ]
+  [ "$(scope trading-core/src/main/java/A.java shared/build.gradle.kts src/main/java/com/kista/A.java build.gradle.kts settings.gradle.kts)" = "verify=true config=false web=true worker=true " ]
 }
 
 # 임시 저장소: c1(최초) → c2(main 소스 변경) → c3(문서) → c4(Caddy 스니펫)

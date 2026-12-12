@@ -40,7 +40,7 @@ model: haiku
 | `adapter.out.*` 에서 다른 `adapter.out.*` JpaRepository 직접 참조 | 해당 모듈 `application.port.output.*Port` 경유 |
 | `domain.model.*` 에 `@Component`, `@Service` 등 Spring 어노테이션 | application 또는 adapter 레이어로 이동 |
 | `adapter.in.web.dto.*` 타입을 포트 파라미터로 사용 | `domain.model.*` 로 타입 이동 |
-| 프로세스 경계(web↔worker Redis, 외부 FIDA)를 넘는 wire 타입을 own-type으로 복제 | `com.kista.shared.contract`에 선언 (→ `docs/agents/constraints.md` "신규 파일 배치", 복제 허용 원장은 `docs/agents/decisions.md` 5절) |
+| 프로세스 경계(web↔worker Redis, 외부 FIDA)를 넘는 wire 타입을 own-type으로 복제 | `com.kista.contract`에 선언 (→ `docs/agents/constraints.md` "신규 파일 배치", 복제 허용 원장은 `docs/agents/decisions.md` 5절) |
 
 ## 실행 방법
 
@@ -49,5 +49,5 @@ model: haiku
 - import 목록 또는 파일 전체 내용
 
 ArchUnit 규칙 전체 확인:
-  src/test/java/com/kista/api/architecture/HexagonalArchitectureTest.java
+  src/test/java/com/kista/architecture/HexagonalArchitectureTest.java
   (모듈 경계: `ModulithArchitectureTest`, 패키지 방향: `RootPackageBoundaryTest`)

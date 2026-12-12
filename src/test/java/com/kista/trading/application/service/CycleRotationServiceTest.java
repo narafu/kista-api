@@ -1,0 +1,389 @@
+package com.kista.trading.application.service;
+
+import com.kista.trading.domain.model.TradingAccount;
+import com.kista.trading.domain.model.CyclePosition;
+import com.kista.trading.domain.model.Strategy;
+import com.kista.kernel.StrategyTicker;
+import com.kista.trading.domain.model.StrategyCycle;
+import com.kista.trading.domain.model.StrategyInfiniteDetail;
+import com.kista.trading.domain.model.StrategyVersion;
+import com.kista.trading.domain.model.TradingUserProfile;
+import com.kista.trading.application.port.output.*;
+import com.kista.trading.domain.creation.*;
+import com.kista.matching.domain.strategy.*;
+import com.kista.trading.application.event.CycleCompletedEvent;
+import com.kista.trading.application.event.CycleRotationFailedEvent;
+import com.kista.trading.application.event.InsufficientBalanceEvent;
+import com.kista.trading.application.event.NewCycleStartedEvent;
+import com.kista.trading.application.event.StrategyAutoPausedEvent;
+import com.kista.support.engine.TradingFixtures;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.InOrder;
+import org.mockito.Mock;
+import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.context.ApplicationEventPublisher;
+
+import java.math.BigDecimal;
+import java.time.Instant;
+import java.time.LocalDate;
+import java.util.List;
+import java.util.NoSuchElementException;
+import java.util.Optional;
+import java.util.UUID;
+
+import static com.kista.support.engine.TradingFixtures.aStrategy;
+import static com.kista.support.engine.TradingFixtures.aStrategyCycle;
+import static com.kista.support.engine.TradingFixtures.aCyclePosition;
+import static org.mockito.ArgumentMatchers.*;
+import static org.mockito.Mockito.*;
+import com.kista.trading.domain.model.StrategyCycleSeedType;
+
+// 사이클 종료 후 재등록(MAINTAIN/MAX) 정책 검증 — 최소금액 가드(InfiniteCycleOrderStrategy.MIN_DEPOSIT_MULTIPLIER=44) 포함
+@ExtendWith(MockitoExtension.class)
+@DisplayName("CycleRotationService 단위 테스트")
+class CycleRotationServiceTest {
+    @Mock StrategyPort strategyPort;
+    @Mock StrategyVersionPort strategyVersionPort;
+    @Mock StrategyInfiniteDetailPort strategyInfiniteDetailPort;
+    @Mock CyclePositionPort cyclePositionPort;           // MAX 시드 계산용 최신 포지션 조회 (읽기 전용)
+    @Mock CycleSnapshotCreator cycleSnapshotCreator;    // StrategyCycle + CyclePosition 원자적 저장
+    @Mock ApplicationEventPublisher eventPublisher;
+    @Mock InfiniteStrategy infiniteStrategy;
+    @Mock PrivacyStrategy privacyStrategy;
+
+    CycleRotationService service;
+
+    static final BigDecimal PRICE = new BigDecimal("22.00");
+    static final UUID STRATEGY_VERSION_ID = UUID.randomUUID();
+
+    static final TradingAccount ACCOUNT = TradingFixtures.tradingAccount(UUID.randomUUID(), UUID.randomUUID());
+
+    static final TradingUserProfile USER = TradingFixtures.tradingUserProfile(ACCOUNT.userId());
+
+    @BeforeEach
+    void setUp() {
+        ReverseInfiniteStrategy reverseStrategy = mock(ReverseInfiniteStrategy.class);
+        CycleOrderStrategies cycleStrategies = new CycleOrderStrategies(List.of(
+                new InfiniteCycleOrderStrategy(infiniteStrategy, reverseStrategy),
+                new PrivacyCycleOrderStrategy(privacyStrategy)));
+        service = new CycleRotationService(strategyPort, strategyVersionPort, strategyInfiniteDetailPort,
+                cyclePositionPort, cycleSnapshotCreator, eventPublisher, cycleStrategies);
+        lenient().when(strategyVersionPort.findActiveByStrategyId(any()))
+                .thenReturn(Optional.of(new StrategyVersion(STRATEGY_VERSION_ID, null, 1, null)));
+        lenient().when(strategyInfiniteDetailPort.findActiveByStrategyId(any()))
+                .thenReturn(Optional.of(new StrategyInfiniteDetail(STRATEGY_VERSION_ID, 20)));
+    }
+
+    // StrategyCycle — 현재 사이클 (MAINTAIN/MAX 시드 계산 기준)
+    private StrategyCycle currentCycle(UUID strategyId, BigDecimal startAmount) {
+        return aStrategyCycle()
+                .strategyId(strategyId)
+                .startAmount(startAmount)
+                .startDate(LocalDate.now())
+                .createdAt(Instant.now())
+                .build();
+    }
+
+    private Strategy strategy(StrategyCycleSeedType seedType) {
+        return aStrategy().accountId(ACCOUNT.id()).cycleSeedType(seedType).build();
+    }
+
+
+    private void stubLedger(Strategy strategy, StrategyCycle current, String ledger) {
+        when(cyclePositionPort.findLatestOneByStrategyId(strategy.id())).thenReturn(Optional.of(
+                aCyclePosition()
+                        .strategyCycleId(current.id())
+                        .deposit(new BigDecimal(ledger))
+                        .holdings(BigDecimal.valueOf(0))
+                        .build()));
+    }
+
+    @Test
+    @DisplayName("MAINTAIN — 원장이 시드보다 크면(수익) 시드를 유지한다")
+    void maintainAfterProfitKeepsStartAmount() {
+        // minRequired = 22 × 44 = 968 — 시드 1000 통과
+        Strategy strategy = strategy(StrategyCycleSeedType.MAINTAIN);
+        StrategyCycle current = currentCycle(strategy.id(), new BigDecimal("1000.00"));
+        stubLedger(strategy, current, "1200");
+
+        service.rotate(strategy, current, ACCOUNT, USER, PRICE, null);
+
+        verify(cycleSnapshotCreator).createCycleAndSnapshot(strategy.id(), STRATEGY_VERSION_ID, new BigDecimal("1000.00"), PRICE);
+        verify(eventPublisher, never()).publishEvent(any(InsufficientBalanceEvent.class));
+    }
+
+    @Test
+    @DisplayName("MAINTAIN — 원장이 시드보다 작으면(손실) 원장으로 시작한다")
+    void maintainUsesMinOfStartAmountAndLedger() {
+        Strategy strategy = strategy(StrategyCycleSeedType.MAINTAIN);
+        StrategyCycle current = currentCycle(strategy.id(), new BigDecimal("1000.00"));
+        stubLedger(strategy, current, "800");
+
+        service.rotate(strategy, current, ACCOUNT, USER, PRICE, null);
+
+        verify(cycleSnapshotCreator).createCycleAndSnapshot(strategy.id(), STRATEGY_VERSION_ID, new BigDecimal("800"), PRICE);
+    }
+
+    @Test
+    @DisplayName("MAINTAIN — 최소금액 미달이어도 축소된 시드로 재등록 진행 + 관리자 알림")
+    void maintain_belowMinRequired_registersAnywayAndNotifies() {
+        // minRequired = 22 × 44 = 968 — 기존 500은 미달
+        BigDecimal deposit = new BigDecimal("500.00");
+        Strategy strategy = strategy(StrategyCycleSeedType.MAINTAIN);
+        StrategyCycle current = currentCycle(strategy.id(), deposit);
+        stubLedger(strategy, current, "600");
+
+        service.rotate(strategy, current, ACCOUNT, USER, PRICE, null);
+
+        verify(eventPublisher).publishEvent(argThat((Object ev) -> ev instanceof InsufficientBalanceEvent ibe
+                && ibe.userId() == null && ACCOUNT.id().equals(ibe.accountId())
+                && ibe.deposit().compareTo(deposit) == 0 && ibe.ticker() == StrategyTicker.SOXL));
+        verify(cycleSnapshotCreator).createCycleAndSnapshot(strategy.id(), STRATEGY_VERSION_ID, deposit, PRICE);
+    }
+
+    @Test
+    @DisplayName("MAINTAIN — 직전 포지션이 없으면 시드로 대체한다")
+    void maintain_noPosition_usesStartAmount() {
+        Strategy strategy = strategy(StrategyCycleSeedType.MAINTAIN);
+        StrategyCycle current = currentCycle(strategy.id(), new BigDecimal("1000.00"));
+        when(cyclePositionPort.findLatestOneByStrategyId(strategy.id())).thenReturn(Optional.empty());
+
+        service.rotate(strategy, current, ACCOUNT, USER, PRICE, null);
+
+        verify(cycleSnapshotCreator).createCycleAndSnapshot(strategy.id(), STRATEGY_VERSION_ID, new BigDecimal("1000.00"), PRICE);
+    }
+
+    @Test
+    @DisplayName("MAX — 내부 원장 기준으로 재등록한다")
+    void maxUsesLedger() {
+        Strategy strategy = strategy(StrategyCycleSeedType.MAX);
+        StrategyCycle current = currentCycle(strategy.id(), new BigDecimal("1000.00"));
+        stubLedger(strategy, current, "1200");
+
+        service.rotate(strategy, current, ACCOUNT, USER, PRICE, null);
+
+        verify(cycleSnapshotCreator).createCycleAndSnapshot(strategy.id(), STRATEGY_VERSION_ID, new BigDecimal("1200"), PRICE);
+    }
+
+    @Test
+    @DisplayName("MAX — 원장이 0 이하면 새 사이클 없이 PAUSED하고 관리자에게 알린다")
+    void max_zeroLedger_pausesWithoutCreatingCycle() {
+        Strategy strategy = strategy(StrategyCycleSeedType.MAX);
+        StrategyCycle current = currentCycle(strategy.id(), new BigDecimal("1000.00"));
+        stubLedger(strategy, current, "0");
+
+        service.rotate(strategy, current, ACCOUNT, USER, PRICE, null);
+
+        verify(strategyPort).pause(strategy.id());
+        verify(cycleSnapshotCreator, never()).createCycleAndSnapshot(any(), any(), any(), any());
+        verify(eventPublisher).publishEvent(any(InsufficientBalanceEvent.class));
+    }
+
+    @Test
+    @DisplayName("MAX — 시드가 1주 가격 미만이면 새 사이클 없이 PAUSED하고 사용자에게 알린다")
+    void rotate_pauses_when_seed_below_one_share() {
+        Strategy strategy = strategy(StrategyCycleSeedType.MAX);
+        StrategyCycle current = currentCycle(strategy.id(), new BigDecimal("1000.00"));
+        stubLedger(strategy, current, "50");
+
+        service.rotate(strategy, current, ACCOUNT, USER, new BigDecimal("60"), null);
+
+        verify(strategyPort).pause(strategy.id());
+        verifyNoInteractions(cycleSnapshotCreator);
+        verify(eventPublisher).publishEvent(any(InsufficientBalanceEvent.class));
+        verify(eventPublisher).publishEvent(argThat((Object e) -> e instanceof StrategyAutoPausedEvent ev
+                && ev.seed().compareTo(new BigDecimal("50")) == 0
+                && ev.price().compareTo(new BigDecimal("60")) == 0
+                && ev.userId().equals(USER.userId())));
+        verify(eventPublisher, never()).publishEvent(any(NewCycleStartedEvent.class));
+        // 1주 미만 분기에서도 사이클 완료 알림은 PAUSE 알림보다 먼저 나간다
+        InOrder order = inOrder(eventPublisher);
+        order.verify(eventPublisher).publishEvent(any(CycleCompletedEvent.class));
+        order.verify(eventPublisher).publishEvent(any(StrategyAutoPausedEvent.class));
+    }
+
+    @Test
+    @DisplayName("NONE — 사이클 완료 알림 후 새 사이클 없이 PAUSED한다(원장 조회 없음)")
+    void none_publishesCompletedAndPauses() {
+        Strategy strategy = strategy(StrategyCycleSeedType.NONE);
+        StrategyCycle current = currentCycle(strategy.id(), new BigDecimal("1000.00"));
+
+        service.rotate(strategy, current, ACCOUNT, USER, PRICE, null);
+
+        verify(eventPublisher).publishEvent(any(CycleCompletedEvent.class));
+        verify(strategyPort).pause(strategy.id());
+        verifyNoInteractions(cyclePositionPort, cycleSnapshotCreator);
+    }
+
+    @Test
+    @DisplayName("MAX — 시드가 1주 가격과 같으면 재등록한다")
+    void rotate_reopens_when_seed_equals_one_share_price() {
+        Strategy strategy = strategy(StrategyCycleSeedType.MAX);
+        StrategyCycle current = currentCycle(strategy.id(), new BigDecimal("1000.00"));
+        stubLedger(strategy, current, "60");
+
+        service.rotate(strategy, current, ACCOUNT, USER, new BigDecimal("60"), null);
+
+        verify(cycleSnapshotCreator).createCycleAndSnapshot(strategy.id(), STRATEGY_VERSION_ID, new BigDecimal("60"), new BigDecimal("60"));
+        verify(strategyPort, never()).pause(any());
+    }
+
+    @Test
+    @DisplayName("MAX — 가격이 null이면 양수 시드는 그대로 재등록한다")
+    void rotate_with_null_price_keeps_positive_seed_rotation() {
+        Strategy strategy = strategy(StrategyCycleSeedType.MAX);
+        StrategyCycle current = currentCycle(strategy.id(), new BigDecimal("1000.00"));
+        stubLedger(strategy, current, "50");
+
+        service.rotate(strategy, current, ACCOUNT, USER, null, null);
+
+        verify(cycleSnapshotCreator).createCycleAndSnapshot(strategy.id(), STRATEGY_VERSION_ID, new BigDecimal("50"), null);
+        verify(strategyPort, never()).pause(any());
+    }
+
+    @Test
+    @DisplayName("MAINTAIN — 원장이 0 이하면 새 사이클 없이 PAUSED한다")
+    void maintain_zeroLedger_pausesWithoutCreatingCycle() {
+        Strategy strategy = strategy(StrategyCycleSeedType.MAINTAIN);
+        StrategyCycle current = currentCycle(strategy.id(), new BigDecimal("1000.00"));
+        stubLedger(strategy, current, "0");
+
+        service.rotate(strategy, current, ACCOUNT, USER, PRICE, null);
+
+        verify(strategyPort).pause(strategy.id());
+        verify(cycleSnapshotCreator, never()).createCycleAndSnapshot(any(), any(), any(), any());
+    }
+
+    @Test
+    @DisplayName("MAX — 재등록 도중 예외 발생 시 전략 PAUSED 후 재throw (좀비 사이클 방지)")
+    void max_createCycleFails_pausesStrategyAndRethrows() {
+        Strategy strategy = strategy(StrategyCycleSeedType.MAX);
+        StrategyCycle current = currentCycle(strategy.id(), new BigDecimal("1000.00"));
+        RuntimeException boom = new RuntimeException("사이클 생성 실패");
+        when(cycleSnapshotCreator.createCycleAndSnapshot(eq(strategy.id()), eq(STRATEGY_VERSION_ID), any(), eq(PRICE)))
+                .thenThrow(boom);
+
+        org.assertj.core.api.Assertions.assertThatThrownBy(
+                        () -> service.rotate(strategy, current, ACCOUNT, USER, PRICE, null))
+                .isSameAs(boom);
+
+        verify(strategyPort).pause(strategy.id());
+        // 사용자에게 정지 사실을 알린다
+        verify(eventPublisher).publishEvent(argThat((Object e) -> e instanceof CycleRotationFailedEvent ev
+                && ev.userId().equals(USER.userId()) && ev.accountId().equals(ACCOUNT.id())
+                && ev.ticker() == StrategyTicker.SOXL));
+    }
+
+    @Test
+    @DisplayName("재등록 실패 알림 리스너가 던져도 원래 예외가 전파되고 알림 실패는 suppressed로 남는다")
+    void rotationFailedNotifyFails_keepsOriginalException() {
+        Strategy strategy = strategy(StrategyCycleSeedType.MAX);
+        StrategyCycle current = currentCycle(strategy.id(), new BigDecimal("1000.00"));
+        RuntimeException boom = new RuntimeException("사이클 생성 실패");
+        when(cycleSnapshotCreator.createCycleAndSnapshot(any(), any(), any(), any())).thenThrow(boom);
+        RuntimeException notifyFailure = new RuntimeException("알림 실패");
+        lenient().doThrow(notifyFailure).when(eventPublisher).publishEvent(any(CycleRotationFailedEvent.class));
+
+        org.assertj.core.api.Assertions.assertThatThrownBy(
+                        () -> service.rotate(strategy, current, ACCOUNT, USER, PRICE, null))
+                .isSameAs(boom).hasSuppressedException(notifyFailure);
+
+        verify(strategyPort).pause(strategy.id());
+    }
+
+    @Test
+    @DisplayName("PAUSE마저 실패하면 원래 예외에 suppressed로 남기고 재등록 실패 알림은 보내지 않는다")
+    void pauseFails_keepsOriginalExceptionAndSkipsNotify() {
+        Strategy strategy = strategy(StrategyCycleSeedType.MAX);
+        StrategyCycle current = currentCycle(strategy.id(), new BigDecimal("1000.00"));
+        RuntimeException boom = new RuntimeException("사이클 생성 실패");
+        when(cycleSnapshotCreator.createCycleAndSnapshot(any(), any(), any(), any())).thenThrow(boom);
+        RuntimeException pauseFailure = new RuntimeException("DB 장애");
+        doThrow(pauseFailure).when(strategyPort).pause(strategy.id());
+
+        org.assertj.core.api.Assertions.assertThatThrownBy(
+                        () -> service.rotate(strategy, current, ACCOUNT, USER, PRICE, null))
+                .isSameAs(boom).hasSuppressedException(pauseFailure);
+
+        verify(eventPublisher, never()).publishEvent(any(CycleRotationFailedEvent.class));
+    }
+
+    @Test
+    @DisplayName("1주 미만으로 PAUSE한 뒤 알림 리스너가 던지면 재정지·재등록 실패 알림 없이 전파만 한다")
+    void belowOneShare_listenerFails_doesNotRepauseOrNotifyRotationFailure() {
+        Strategy strategy = strategy(StrategyCycleSeedType.MAX);
+        StrategyCycle current = currentCycle(strategy.id(), new BigDecimal("1000.00"));
+        stubLedger(strategy, current, "50");
+        lenient().doThrow(new RuntimeException("리스너 실패")).when(eventPublisher).publishEvent(any(StrategyAutoPausedEvent.class));
+
+        org.assertj.core.api.Assertions.assertThatThrownBy(
+                        () -> service.rotate(strategy, current, ACCOUNT, USER, new BigDecimal("60"), null))
+                .hasMessage("리스너 실패");
+
+        verify(strategyPort, times(1)).pause(strategy.id());
+        verify(eventPublisher, never()).publishEvent(any(CycleRotationFailedEvent.class));
+    }
+
+    @Test
+    @DisplayName("MAX — 사이클 생성 성공 뒤 알림 리스너가 예외를 던져도 전략은 PAUSED되지 않는다")
+    void max_listenerFailsAfterCycleCreated_doesNotPause() {
+        Strategy strategy = strategy(StrategyCycleSeedType.MAX);
+        StrategyCycle current = currentCycle(strategy.id(), new BigDecimal("1000.00"));
+        lenient().doThrow(new RuntimeException("리스너 실패")).when(eventPublisher).publishEvent(any(NewCycleStartedEvent.class));
+
+        org.assertj.core.api.Assertions.assertThatThrownBy(
+                        () -> service.rotate(strategy, current, ACCOUNT, USER, PRICE, null))
+                .hasMessage("리스너 실패");
+
+        verify(cycleSnapshotCreator).createCycleAndSnapshot(eq(strategy.id()), eq(STRATEGY_VERSION_ID), any(), eq(PRICE));
+        verify(strategyPort, never()).pause(any());
+    }
+
+    @Test
+    @DisplayName("완료 이벤트 리스너가 던지면 전략 PAUSED 후 재throw — 사이클 생성 없음 (좀비 방지)")
+    void completedEventListenerFails_pausesAndRethrows() {
+        Strategy strategy = strategy(StrategyCycleSeedType.MAX);
+        StrategyCycle current = currentCycle(strategy.id(), new BigDecimal("1000.00"));
+        doThrow(new NoSuchElementException("프로필 없음")).when(eventPublisher).publishEvent(any(CycleCompletedEvent.class));
+
+        org.assertj.core.api.Assertions.assertThatThrownBy(
+                        () -> service.rotate(strategy, current, ACCOUNT, USER, PRICE, null))
+                .isInstanceOf(NoSuchElementException.class);
+
+        verify(strategyPort).pause(strategy.id());
+        verify(cycleSnapshotCreator, never()).createCycleAndSnapshot(any(), any(), any(), any());
+        verify(eventPublisher).publishEvent(any(CycleRotationFailedEvent.class));
+    }
+
+    @Test
+    @DisplayName("원장 조회가 던지면 전략 PAUSED 후 재throw")
+    void ledgerReadFails_pausesAndRethrows() {
+        Strategy strategy = strategy(StrategyCycleSeedType.MAX);
+        StrategyCycle current = currentCycle(strategy.id(), new BigDecimal("1000.00"));
+        when(cyclePositionPort.findLatestOneByStrategyId(strategy.id())).thenThrow(new IllegalStateException("DB 장애"));
+
+        org.assertj.core.api.Assertions.assertThatThrownBy(
+                        () -> service.rotate(strategy, current, ACCOUNT, USER, PRICE, null))
+                .isInstanceOf(IllegalStateException.class);
+
+        verify(strategyPort).pause(strategy.id());
+        verify(cycleSnapshotCreator, never()).createCycleAndSnapshot(any(), any(), any(), any());
+    }
+
+    @Test
+    @DisplayName("정상 rotation — CycleCompletedEvent가 NewCycleStartedEvent보다 먼저 발행된다")
+    void completedEventPublishedBeforeNewCycleStarted() {
+        Strategy strategy = strategy(StrategyCycleSeedType.MAX);
+        StrategyCycle current = currentCycle(strategy.id(), new BigDecimal("1000.00"));
+        stubLedger(strategy, current, "1200");
+
+        service.rotate(strategy, current, ACCOUNT, USER, PRICE, null);
+
+        InOrder order = inOrder(eventPublisher);
+        order.verify(eventPublisher).publishEvent(any(CycleCompletedEvent.class));
+        order.verify(eventPublisher).publishEvent(any(NewCycleStartedEvent.class));
+    }
+}

@@ -1,9 +1,0 @@
-package com.kista.api.user.domain.auth;
-
-
-import java.util.UUID;
-import com.kista.api.user.domain.model.UserRole;
-import com.kista.api.user.domain.model.UserStatus;
-
-// TokenService.refresh() 반환 타입 — 컨트롤러가 AT 발급 + RT 쿠키 설정에 사용
-public record TokenRefreshResult(UUID userId, UserRole userRole, UserStatus userStatus, String newRawRefreshToken) {}

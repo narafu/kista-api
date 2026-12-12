@@ -20,9 +20,9 @@ done
 while IFS= read -r f; do
   case "$f" in
     */trading-formulas.md) continue ;;
-    docs/agents/modules/tradingcore/trading.md) budget=10000 ;;
-    docs/agents/modules/shared/platform.md) budget=8000 ;;
-    docs/agents/modules/tradingcore/stats.md|docs/agents/modules/tradingcore/broker.md|docs/agents/modules/tradingcore/dca.md|docs/agents/modules/tradingcore/matching.md) budget=6000 ;;
+    docs/agents/modules/trading.md) budget=10000 ;;
+    docs/agents/modules/platform.md) budget=8000 ;;
+    docs/agents/modules/stats.md|docs/agents/modules/broker.md|docs/agents/modules/dca.md|docs/agents/modules/matching.md) budget=6000 ;;
     *) budget=5000 ;;
   esac
   size=$(($(wc -c < "$f")))

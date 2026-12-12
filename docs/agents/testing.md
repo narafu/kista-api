@@ -2,12 +2,12 @@
 
 ### 네이밍·구성
 - 단위 `*Test`, 통합 `*IT` + Docker 필요 테스트는 `@Tag("integration")`(`./gradlew integration`)
-- 지원 코드: `src/test`의 `DataJpaTestBase`/`WebMvcTestSupport`/`FixedClockTestConfig`/`application-test.yml`(`com.kista.shared.support`), `DomainFixtures`(User), `TradingFixtures`·`StubBrokerApiException`(`tradingcore.support`). `Strategy`·`StrategyCycle`·`CyclePosition`·`Order`·`Account`는 `TradingFixtures` 빌더(`aStrategy()` 등)로만 만든다 — 기본값은 빌더 필드 주석(가드: `TestFixtureConstructorTest`, 도메인 모델 패키지 테스트는 예외)
-- 슬라이스 테스트(`@DataJpaTest`/`@WebMvcTest`)는 상향 탐색으로 앱 클래스를 찾으므로 `@ContextConfiguration`을 쓰지 않는다. 모든 테스트는 같은 `application.yml`·`application-test.yml`로 뜨고, `com.kista.api` 밖(tradingcore·shared) 테스트는 부트스트랩 `com.kista.KistaTestApplication`(`@SpringBootConfiguration @Import(ApiApplication.class)`)을 상향 탐색으로 찾는다. search_path는 root(`finance, kista_ref, public`) 하나라 trading 테이블을 쓰는 테스트 SQL은 `trading.`·`trading_ref.`로 스키마를 한정한다
+- 지원 코드: `src/test`의 `DataJpaTestBase`/`WebMvcTestSupport`/`FixedClockTestConfig`/`application-test.yml`(`com.kista.support.shared`), `DomainFixtures`(User), `TradingFixtures`·`StubBrokerApiException`(`tradingcore.support`). `Strategy`·`StrategyCycle`·`CyclePosition`·`Order`·`Account`는 `TradingFixtures` 빌더(`aStrategy()` 등)로만 만든다 — 기본값은 빌더 필드 주석(가드: `TestFixtureConstructorTest`, 도메인 모델 패키지 테스트는 예외)
+- 슬라이스 테스트(`@DataJpaTest`/`@WebMvcTest`)는 상향 탐색으로 앱 클래스를 찾으므로 `@ContextConfiguration`을 쓰지 않는다. 모든 테스트는 같은 `application.yml`·`application-test.yml`로 뜨고, 앱 클래스 `com.kista.ApiApplication`이 모든 모듈 패키지의 상위라 별도 테스트 부트스트랩이 없다. 테스트 지원은 `com.kista.support.{engine,web,shared}`. search_path는 root(`finance, kista_ref, public`) 하나라 trading 테이블을 쓰는 테스트 SQL은 `trading.`·`trading_ref.`로 스키마를 한정한다
 - shared 빈은 `PlatformAutoConfiguration`이 올린다. `@WebMvcTest`는 `JwtAuthFilter`/`InternalTokenAuthFilter`가 필요하면 `@Import`하고, 보안이 필요 없는 자체 `@EnableAutoConfiguration` 테스트는 `PlatformAutoConfiguration`을 exclude한다(예: `HousingBenchmarkApiDocsTest`)
 - Clock: `DataJpaTestBase`가 `FixedClockTestConfig`(고정 KST)를 포함한다. `@WebMvcTest`는 필요하면 `@Import(FixedClockTestConfig.class)`
 - ArchUnit `failOnEmptyShould=true` — 규칙 대상이 비면 실패한다
-- 매매 테스트 패턴 → `modules/tradingcore/trading-testing.md`, 매칭 커널 → `modules/tradingcore/matching.md` "테스트 패턴"
+- 매매 테스트 패턴 → `modules/trading-testing.md`, 매칭 커널 → `modules/matching.md` "테스트 패턴"
 - broker 밖 tradingcore 테스트는 `broker.domain.model.toss` 벤더 타입을 쓰지 않는다. 외부 API 실패는 `StubBrokerApiException`(가드: `HexagonalArchitectureTest.vendor_models_must_not_leak_outside_broker`, 테스트 클래스도 검사)
 
 ### @WebMvcTest + Spring Security

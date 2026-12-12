@@ -1,7 +1,7 @@
 # CLAUDE.md
 
 메리츠증권·토스증권 API 기반 해외주식 자동 분할매매 서비스.
-Java 25 + Spring Boot 4, Hexagonal Architecture + Spring Modulith, Gradle 프로젝트 하나, 루트 패키지 `com.kista.api`·`com.kista.tradingcore`·`com.kista.shared`. 모듈 목록은 `docs/agents/architecture.md`가 SSOT.
+Java 25 + Spring Boot 4, Hexagonal Architecture + Spring Modulith, Gradle 프로젝트 하나, 패키지는 `com.kista.<모듈>`(web 7·엔진 8·shared 3). 모듈 목록은 `docs/agents/architecture.md`가 SSOT.
 
 ## 코드 철학
 
@@ -47,7 +47,7 @@ Java 25 + Spring Boot 4, Hexagonal Architecture + Spring Modulith, Gradle 프로
 
 모듈 디렉토리의 `CLAUDE.md`가 `docs/agents/modules/<루트>/<ID>.md`를 import한다(그 모듈 파일을 다룰 때 자동 로드). 나머지는 필요할 때 Read — 모두 `docs/agents/` 아래:
 - `decisions.md` 하지 않기로 한 것(유지·기각·트리거 보류, own-type 허용 원장)
-- `modules/tradingcore/trading-formulas.md` 매매·VR 공식 SSOT, `modules/tradingcore/dca.md` DCA
+- `modules/trading-formulas.md` 매매·VR 공식 SSOT, `modules/dca.md` DCA
 - `workflow.md` 매매·스케쥴러·주문 로직 인덱스(`workflow-batch`·`-ledger-price`·`-capper`·`-orders`)
 - 증권사 API `vendors/meritz.md`·`vendors/toss.md`, `flyway.md`(이상 해당 디렉토리 작업 시 자동 로드)
 - `local-dev.md` 로컬 개발, `docker-infra.md` 배포·운영 로그·DB 접속, `scheduler-time-table.md` 스케줄러 시각

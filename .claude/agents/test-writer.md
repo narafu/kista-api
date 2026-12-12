@@ -44,7 +44,7 @@ private SomeService someService;
 ## @SpringBootTest / @DataJpaTest 패턴
 
 ### 타 패키지 FK 삽입 (JpaRepository package-private 우회)
-서비스별 스키마가 분리돼 있다 — `accounts`는 trading 스키마라 root `users`를 참조하는 FK가 없다. tradingcore 테스트는 users 삽입 없이 accounts만 넣는다 (`CyclePositionPersistenceAdapterTest` 참고). 테스트 지원 클래스는 `src/test/java/com/kista/shared/support`(`DataJpaTestBase`/`WebMvcTestSupport`)와 `src/test/java/com/kista/tradingcore/support`(`TradingFixtures`). `api` 밖 테스트는 `com.kista.KistaTestApplication`을 상향 탐색으로 찾아 `@ContextConfiguration`이 필요 없다. trading 테이블 SQL은 `trading.`로 스키마를 한정한다.
+서비스별 스키마가 분리돼 있다 — `accounts`는 trading 스키마라 root `users`를 참조하는 FK가 없다. tradingcore 테스트는 users 삽입 없이 accounts만 넣는다 (`CyclePositionPersistenceAdapterTest` 참고). 테스트 지원 클래스는 `src/test/java/com/kista/support/shared`(`DataJpaTestBase`/`WebMvcTestSupport`)와 `src/test/java/com/kista/support/engine`(`TradingFixtures`). 테스트는 `com.kista.ApiApplication`을 상향 탐색으로 찾아 `@ContextConfiguration`이 필요 없다. trading 테이블 SQL은 `trading.`로 스키마를 한정한다.
 ```java
 @Autowired JdbcTemplate jdbcTemplate;
 
@@ -95,9 +95,9 @@ docker compose up -d postgres
 ## 테스트 실행
 
 ```bash
-bash gradlew test --tests "com.kista.api.architecture.*"               # ArchUnit
-bash gradlew test --tests "com.kista.tradingcore.trading.domain.*"     # trading 도메인 단위 테스트
-bash gradlew test --tests "com.kista.tradingcore.SomeTest"             # 단일 테스트
+bash gradlew test --tests "com.kista.architecture.*"               # ArchUnit
+bash gradlew test --tests "com.kista.trading.domain.*"     # trading 도메인 단위 테스트
+bash gradlew test --tests "com.kista.SomeTest"             # 단일 테스트
 ```
 
 실패 진단 (XML이 stdout보다 신뢰성 높음):

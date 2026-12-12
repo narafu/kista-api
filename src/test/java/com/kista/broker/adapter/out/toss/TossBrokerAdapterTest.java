@@ -1,0 +1,83 @@
+package com.kista.broker.adapter.out.toss;
+
+import com.kista.broker.application.port.output.BrokerAdapterPort;
+import com.kista.broker.application.port.output.BrokerOrderCorrectionPort;
+import com.kista.broker.application.port.output.BrokerPricePort;
+import com.kista.broker.application.port.output.ExecutionPort;
+import com.kista.broker.application.port.output.MarginPort;
+import com.kista.broker.application.port.output.PortfolioPort;
+import com.kista.broker.application.port.output.SellableQuantityPort;
+import com.kista.kernel.Broker;
+import com.kista.kernel.StrategyTicker;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.api.parallel.Execution;
+import org.junit.jupiter.api.parallel.ExecutionMode;
+import org.mockito.Mock;
+import org.mockito.junit.jupiter.MockitoExtension;
+import com.kista.broker.domain.model.BrokerAccountRef;
+import com.kista.kernel.StrategyTicker;
+import java.util.Map;
+import java.util.UUID;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoMoreInteractions;
+
+import java.math.BigDecimal;
+import java.util.List;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.when;
+
+// Toss 어댑터가 구현해야 할 Capability 집합 고정 — 위임 로직 자체는 TossXxxApi 개별 테스트가 커버
+@ExtendWith(MockitoExtension.class)
+@Execution(ExecutionMode.SAME_THREAD)
+class TossBrokerAdapterTest {
+
+    @Mock
+    private TossHoldingsApi tossHoldingsApi;
+
+    @Mock
+    private TossOrderApi tossOrderApi;
+
+    @Mock
+    private TossPriceApi tossPriceApi;
+
+    private TossBrokerAdapter adapter() {
+        return new TossBrokerAdapter(tossHoldingsApi, tossOrderApi, tossPriceApi);
+    }
+
+    @Test
+    @DisplayName("currentPrices는 계좌 토큰 시세 변형에 위임한다")
+    void currentPrices는_계좌_토큰_시세에_위임한다() {
+        List<StrategyTicker> tickers = List.of(StrategyTicker.SOXL);
+        BrokerAccountRef account = new BrokerAccountRef(UUID.randomUUID(), "key", "secret", "12345678", null, Broker.TOSS);
+        when(tossPriceApi.currentPrices(account, tickers)).thenReturn(Map.of(StrategyTicker.SOXL, new BigDecimal("30.10")));
+
+        Map<StrategyTicker, BigDecimal> prices = adapter().currentPrices(account, tickers);
+
+        assertThat(prices.get(StrategyTicker.SOXL)).isEqualByComparingTo("30.10");
+        verify(tossPriceApi).currentPrices(account, tickers);
+        verifyNoMoreInteractions(tossPriceApi);
+    }
+
+    @Test
+    @DisplayName("supports()는 TOSS를 반환한다")
+    void supportsReturnsToss() {
+        assertThat(adapter().supports()).isEqualTo(Broker.TOSS);
+    }
+
+    @Test
+    @DisplayName("공통 6개 Capability Port를 모두 구현한다")
+    void implementsAllCommonCapabilityPorts() {
+        TossBrokerAdapter adapter = adapter();
+
+        assertThat(adapter).isInstanceOf(BrokerAdapterPort.class);
+        assertThat(adapter).isInstanceOf(PortfolioPort.class);
+        assertThat(adapter).isInstanceOf(MarginPort.class);
+        assertThat(adapter).isInstanceOf(SellableQuantityPort.class);
+        assertThat(adapter).isInstanceOf(ExecutionPort.class);
+        assertThat(adapter).isInstanceOf(BrokerOrderCorrectionPort.class);
+        assertThat(adapter).isInstanceOf(BrokerPricePort.class);
+    }
+}

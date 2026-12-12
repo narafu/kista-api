@@ -1,0 +1,195 @@
+package com.kista.trading.application.service;
+
+import com.kista.support.shared.DataJpaTestBase;
+import com.kista.matching.domain.model.AccountBalance;
+import com.kista.matching.domain.strategy.CycleOrderStrategies;
+import com.kista.matching.domain.strategy.InfiniteCycleOrderStrategy;
+import com.kista.support.engine.TradingFixtures;
+import com.kista.trading.application.port.output.*;
+import com.kista.trading.domain.model.BatchContext;
+import com.kista.trading.domain.model.Strategy;
+import com.kista.trading.domain.model.StrategyCycle;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.parallel.Execution;
+import org.junit.jupiter.api.parallel.ExecutionMode;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.annotation.ComponentScan;
+import org.springframework.context.annotation.FilterType;
+import org.springframework.context.annotation.Import;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
+
+import java.math.BigDecimal;
+import java.time.Instant;
+import java.time.LocalDate;
+import java.util.UUID;
+
+import static com.kista.support.engine.TradingFixtures.aStrategy;
+import static com.kista.support.engine.TradingFixtures.aStrategyCycle;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.spy;
+import static org.mockito.Mockito.verify;
+
+// 포지션·상세·리포트 마커 원자성 — markReported(JdbcTemplate)가 JPA 트랜잭션에 합류해 함께 롤백되는지 실 DB로 검증.
+// 테스트 트랜잭션을 끄고(NOT_SUPPORTED) persistor의 TransactionOperations가 유일한 경계가 되게 한다. 커밋된 행은 계좌 삭제(FK CASCADE)로 정리.
+@Execution(ExecutionMode.SAME_THREAD)
+@Import(CyclePositionPersistorDbTest.AdaptersConfig.class)
+@Transactional(propagation = Propagation.NOT_SUPPORTED)
+class CyclePositionPersistorDbTest extends DataJpaTestBase {
+
+    // 실제 어댑터 3종(package-private이라 이름 필터로 스캔)
+    @org.springframework.boot.test.context.TestConfiguration
+    @ComponentScan(basePackages = "com.kista.trading.adapter.out.persistence", useDefaultFilters = false,
+            includeFilters = @ComponentScan.Filter(type = FilterType.REGEX, pattern = {
+                    ".*\\.CyclePositionPersistenceAdapter", ".*\\.CyclePositionInfiniteDetailPersistenceAdapter",
+                    ".*\\.TradingBatchRunPersistenceAdapter", ".*\\.StrategyPersistenceAdapter",
+                    ".*\\.StrategyCyclePersistenceAdapter"}))
+    static class AdaptersConfig {
+    }
+
+    static final LocalDate TODAY = LocalDate.of(2026, 6, 29);
+
+    @Autowired JdbcTemplate jdbcTemplate;
+    @Autowired PlatformTransactionManager txManager;
+    @Autowired CyclePositionPort cyclePositionPort;
+    @Autowired CyclePositionInfiniteDetailPort detailPort;
+    @Autowired TradingBatchRunPort batchRunPort;
+    @Autowired StrategyCyclePort strategyCyclePort;
+
+    private UUID accountId;
+    private UUID strategyId;
+    private UUID cycleId;
+
+    @BeforeEach
+    void setUp() {
+        accountId = UUID.randomUUID();
+        strategyId = UUID.randomUUID();
+        cycleId = UUID.randomUUID();
+        UUID versionId = UUID.randomUUID();
+        jdbcTemplate.update(
+                "INSERT INTO trading.accounts (id, user_id, nickname, broker, account_no, broker_account_code, app_key, secret_key, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, now(), now())",
+                accountId, UUID.randomUUID(), "테스트계좌", "TOSS", "74420614", "01", "key", "secret");
+        jdbcTemplate.update(
+                "INSERT INTO trading.strategy (id, account_id, type, ticker, status, cycle_seed_type, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, now(), now())",
+                strategyId, accountId, "INFINITE", "SOXL", "ACTIVE", "NONE");
+        jdbcTemplate.update("INSERT INTO trading.strategy_version (id, strategy_id, version_no, created_at) VALUES (?, ?, ?, now())",
+                versionId, strategyId, 1);
+        jdbcTemplate.update(
+                "INSERT INTO trading.strategy_cycle (id, strategy_id, strategy_version_id, start_amount, open_amount, start_date, created_at) VALUES (?, ?, ?, ?, 0, ?, now())",
+                cycleId, strategyId, versionId, new BigDecimal("1000.00"), TODAY);
+    }
+
+    @AfterEach
+    void tearDown() {
+        jdbcTemplate.update("DELETE FROM trading.trading_batch_report WHERE strategy_id = ?", strategyId);
+        jdbcTemplate.update("DELETE FROM trading.accounts WHERE id = ?", accountId); // strategy 이하 FK CASCADE
+    }
+
+    @Test
+    void saveCyclePosition_rollsBackPositionAndDetail_whenMarkReportedFails() {
+        // 실 어댑터의 INSERT 실행 후 예외 — 마커 행이 이미 쓰인 뒤 실패해도 position·detail과 함께 롤백돼야 한다
+        TradingBatchRunPort failing = spy(batchRunPort);
+        doAnswer(inv -> {
+            inv.callRealMethod();
+            throw new IllegalStateException("주입된 실패");
+        }).when(failing).markReported(any(), any());
+
+        assertThatThrownBy(() -> persistor(failing).saveCyclePosition(TODAY, balance(), ctx(), new BigDecimal("50.00"), null))
+                .isInstanceOf(IllegalStateException.class);
+
+        assertThat(count("trading.cycle_position WHERE strategy_cycle_id = ?", cycleId)).isZero();
+        assertThat(count("trading.trading_batch_report WHERE strategy_id = ?", strategyId)).isZero();
+    }
+
+    @Test
+    void saveCyclePosition_commitsPositionDetailAndMarker_whenAllSucceed() {
+        persistor(batchRunPort).saveCyclePosition(TODAY, balance(), ctx(), new BigDecimal("50.00"), null);
+
+        assertThat(count("trading.cycle_position WHERE strategy_cycle_id = ?", cycleId)).isEqualTo(1);
+        assertThat(count("trading.cycle_position_infinite WHERE cycle_position_id IN (SELECT id FROM trading.cycle_position WHERE strategy_cycle_id = ?)", cycleId)).isEqualTo(1);
+        assertThat(count("trading.trading_batch_report WHERE strategy_id = ?", strategyId)).isEqualTo(1);
+    }
+
+    @Test
+    void saveCyclePosition_rollsBackPositionAndMarker_whenMarkEndedFails() {
+        // 직전 보유 이력 + 이번 청산(holdings=0) — markEnded가 마커와 같은 트랜잭션이므로 실패 시 포지션·마커도 롤백돼야 한다
+        jdbcTemplate.update("INSERT INTO trading.cycle_position (id, strategy_cycle_id, deposit, holdings, created_at) VALUES (?, ?, ?, ?, now() - interval '1 hour')",
+                UUID.randomUUID(), cycleId, new BigDecimal("500.00"), new BigDecimal("5"));
+        StrategyCyclePort failingCycles = mock(StrategyCyclePort.class);
+        doAnswer(inv -> { throw new IllegalStateException("주입된 실패"); }).when(failingCycles).markEnded(any(), any(), any());
+
+        assertThatThrownBy(() -> persistor(batchRunPort, failingCycles).saveCyclePosition(TODAY,
+                new AccountBalance(0, null, new BigDecimal("1050.00")), ctx(), new BigDecimal("50.00"), null))
+                .isInstanceOf(IllegalStateException.class);
+
+        assertThat(count("trading.cycle_position WHERE strategy_cycle_id = ?", cycleId)).isEqualTo(1); // 사전 삽입 행만 남음
+        assertThat(count("trading.trading_batch_report WHERE strategy_id = ?", strategyId)).isZero();
+    }
+
+    @Test
+    @DisplayName("CQ-38: 마커 커밋 뒤 rotate가 던지면 예외가 전파되고 포지션·종료·마커는 커밋된 채 남는다 — 원장 보존, PAUSE는 rotate가 책임진다")
+    void saveCyclePosition_keepsCommittedEndAndMarker_whenRotateThrowsAfterCommit_cq38() {
+        jdbcTemplate.update("INSERT INTO trading.cycle_position (id, strategy_cycle_id, deposit, holdings, created_at) VALUES (?, ?, ?, ?, now() - interval '1 hour')",
+                UUID.randomUUID(), cycleId, new BigDecimal("500.00"), new BigDecimal("5"));
+        CycleRotationService rotation = mock(CycleRotationService.class);
+        doAnswer(inv -> { throw new IllegalStateException("rotate 주입된 실패"); })
+                .when(rotation).rotate(any(), any(), any(), any(), any(), any());
+
+        assertThatThrownBy(() -> persistor(batchRunPort, strategyCyclePort, rotation).saveCyclePosition(TODAY,
+                new AccountBalance(0, null, new BigDecimal("1050.00")), ctx(), new BigDecimal("50.00"), null))
+                .isInstanceOf(IllegalStateException.class).hasMessageContaining("rotate");
+
+        // 커밋된 상태: 청산 스냅샷(사전 1 + 신규 1), 사이클 종료일·종료금액, 리포트 마커
+        assertThat(count("trading.cycle_position WHERE strategy_cycle_id = ?", cycleId)).isEqualTo(2);
+        assertThat(count("trading.strategy_cycle WHERE id = ? AND end_date IS NOT NULL AND end_amount IS NOT NULL", cycleId)).isEqualTo(1);
+        assertThat(count("trading.trading_batch_report WHERE strategy_id = ?", strategyId)).isEqualTo(1);
+    }
+
+    private CyclePositionPersistor persistor(TradingBatchRunPort batchRun) {
+        return persistor(batchRun, mock(StrategyCyclePort.class));
+    }
+
+    private CyclePositionPersistor persistor(TradingBatchRunPort batchRun, StrategyCyclePort cycles) {
+        return persistor(batchRun, cycles, mock(CycleRotationService.class));
+    }
+
+    private CyclePositionPersistor persistor(TradingBatchRunPort batchRun, StrategyCyclePort cycles,
+                                             CycleRotationService rotation) {
+        CycleOrderStrategies strategies = new CycleOrderStrategies(java.util.List.of(new InfiniteCycleOrderStrategy(null, null)));
+        return new CyclePositionPersistor(cyclePositionPort, detailPort, mock(StrategyInfiniteDetailPort.class),
+                cycles, rotation,
+                strategies, mock(VrCycleRolloverService.class), batchRun, new TransactionTemplate(txManager));
+    }
+
+    private AccountBalance balance() {
+        return new AccountBalance(10, new BigDecimal("45.00"), new BigDecimal("1000.00")); // 보유 있음 — 사이클 종료·rotation 미발동
+    }
+
+    private BatchContext ctx() {
+        Strategy strategy = aStrategy().id(strategyId).accountId(accountId).build();
+        StrategyCycle cycle = aStrategyCycle()
+                .id(cycleId)
+                .strategyId(strategyId)
+                .strategyVersionId(UUID.randomUUID())
+                .startAmount(new BigDecimal("1000.00"))
+                .startDate(TODAY)
+                .createdAt(Instant.now())
+                .build();
+        return new BatchContext(strategy, cycle, TradingFixtures.tradingAccount(accountId, UUID.randomUUID()),
+                TradingFixtures.tradingUserProfile(UUID.randomUUID()));
+    }
+
+    private Integer count(String fromWhere, UUID id) {
+        return jdbcTemplate.queryForObject("SELECT count(*) FROM " + fromWhere, Integer.class, id);
+    }
+}

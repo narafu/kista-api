@@ -1,0 +1,19 @@
+package com.kista.privacy.domain.model;
+
+import org.jspecify.annotations.Nullable;
+
+import java.math.BigDecimal;
+
+// 관리자 PRIVACY 기준 매매표 수동 보정 — 마스터 필드 전체 교체
+public record PrivacyBaseUpdateCommand(
+        BigDecimal currentCycleStart,       // 기준가
+        BigDecimal currentCycleRealizedPnl,            // 사이클 실현 수익($) — 손실이면 음수 허용
+        @Nullable BigDecimal avgPrice,                          // 평단가 (nullable)
+        int holdings                            // 보유 수량
+) {
+    public PrivacyBaseUpdateCommand {
+        if (avgPrice != null && avgPrice.signum() <= 0) {
+            throw new IllegalArgumentException("평단가는 양수여야 합니다.");
+        }
+    }
+}

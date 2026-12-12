@@ -16,10 +16,10 @@ setup() {
 }
 
 @test "모듈 문서가 예산을 넘으면 실패한다" {
-  head -c 5001 /dev/zero | tr '\0' a > docs/agents/modules/api/x.md
+  head -c 5001 /dev/zero | tr '\0' a > docs/agents/modules/x.md
   run "$SCRIPT" "$BATS_TEST_TMPDIR"
   [ "$status" -eq 1 ]
-  [[ "$output" == *"docs/agents/modules/api/x.md"* ]]
+  [[ "$output" == *"docs/agents/modules/x.md"* ]]
 }
 
 @test "항상 로드 합계가 예산을 넘으면 실패한다" {

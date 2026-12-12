@@ -1,6 +1,6 @@
 # 매매 규칙 참고 문헌
 
-KISTA 매매 공식의 근거 문헌 보존소다. 공식 자체와 KISTA 변형은 `docs/agents/modules/tradingcore/trading-formulas.md`가 SSOT이고, 여기는 그 근거만 둔다.
+KISTA 매매 공식의 근거 문헌 보존소다. 공식 자체와 KISTA 변형은 `docs/agents/modules/trading-formulas.md`가 SSOT이고, 여기는 그 근거만 둔다.
 
 ## 출처 위계 (충돌 시 위가 우선)
 

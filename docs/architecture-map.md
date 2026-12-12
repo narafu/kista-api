@@ -209,7 +209,7 @@ flowchart LR
 손으로 그리지 않는다. `ModulithArchitectureTest`가 `Documenter`로 실제 의존 기준 PlantUML을 생성한다(`ApplicationModules.of(ApiApplication.class)` 모델 하나 — api 7 + trading-core 9 + shared 3).
 
 ```bash
-./gradlew :test --tests 'com.kista.api.architecture.ModulithArchitectureTest'
+./gradlew :test --tests 'com.kista.architecture.ModulithArchitectureTest'
 # 출력: build/spring-modulith-docs/components.puml (전체), module-<name>.puml (모듈별)
 ```
 
@@ -221,7 +221,7 @@ flowchart LR
 모듈 구조와 업무 흐름을 한 페이지에서 오간다. 모듈 그래프는 Modulith가, 하루 타임라인은 `@Scheduled`가 자동 공급하고, 흐름 내용만 사람이 `src/test/resources/architecture/flows.yml`에 쓴다.
 
 ```bash
-./gradlew :test --tests 'com.kista.api.architecture.ArchitectureMapTest'
+./gradlew :test --tests 'com.kista.architecture.ArchitectureMapTest'
 # 출력: build/architecture-map/index.html (file://로 연다 — cytoscape만 CDN이라 인터넷 필요)
 ```
 

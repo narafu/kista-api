@@ -1,0 +1,26 @@
+package com.kista.user.application.service;
+
+import com.kista.support.shared.FixedClockTestConfig;
+import java.time.Clock;
+import com.kista.user.application.port.output.BlacklistPort;
+import com.kista.user.application.port.output.RefreshTokenPort;
+import com.kista.user.application.port.output.UserPort;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.boot.test.context.TestConfiguration;
+import org.springframework.context.annotation.Bean;
+
+// TokenServiceRotationRollbackIT(adapter 패키지) 전용 — TokenService(package-private)를 빈으로 노출
+@TestConfiguration
+public class TokenUseCaseTestConfig {
+
+    @Bean
+    public RefreshTokenSuccessorDeriver refreshTokenSuccessorDeriver(@Value("${crypto.aes-key}") String aesKey) {
+        return new RefreshTokenSuccessorDeriver(aesKey);
+    }
+
+    @Bean
+    public TokenService tokenService(RefreshTokenPort refreshTokenPort, BlacklistPort blacklistPort, UserPort userPort, Clock clock,
+                                    RefreshTokenSuccessorDeriver deriver) {
+        return new TokenService(refreshTokenPort, blacklistPort, userPort, clock, deriver);
+    }
+}

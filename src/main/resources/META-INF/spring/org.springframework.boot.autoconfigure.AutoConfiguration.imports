@@ -1,2 +1,2 @@
-com.kista.shared.platform.PlatformAutoConfiguration
-com.kista.shared.platform.web.ProblemDetailAutoConfiguration
+com.kista.platform.PlatformAutoConfiguration
+com.kista.platform.web.ProblemDetailAutoConfiguration
