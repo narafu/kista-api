@@ -67,6 +67,24 @@ class V28VrRampWeeksBackfillMigrationDbTest extends DataJpaTestBase {
     }
 
     @Test
+    void 시작_후_재설정_뒤_새_버전으로_연_정기_롤오버도_주기를_더한다() throws IOException {
+        UUID strategy = insertStrategy(insertAccount());
+        UUID v1 = insertVersion(strategy, 1);
+        UUID v2 = insertVersion(strategy, 2);
+        // 06-01 시작 2주 주기 → due 06-15를 06-12로 3일 당겨 롤오버
+        insertCycle(strategy, v1, "2026-06-01", "2026-06-12");
+        UUID pulled = insertCycle(strategy, v1, "2026-06-12", "2026-06-26");
+        // 그 사이 시작 후 재설정은 버전만 새로 내고(사이클을 열지 않음), 06-26 정기 롤오버가 새 버전(v2)으로 사이클을 연다
+        // 버전만 보면 재설정 사이클로 오인해 최초 시작부터 25일 = 내림 3주가 된다 — 일정상 2 + 2 = 4주
+        UUID rolled = insertCycle(strategy, v2, "2026-06-26", null);
+
+        jdbc.execute(backfillSql());
+
+        assertThat(rampWeeks(pulled)).isEqualTo(2);
+        assertThat(rampWeeks(rolled)).isEqualTo(4);
+    }
+
+    @Test
     void 사이클이_하나뿐인_전략은_0주() throws IOException {
         UUID strategy = insertStrategy(insertAccount());
         UUID cycle = insertCycle(strategy, insertVersion(strategy, 1), "2026-12-01", null);
