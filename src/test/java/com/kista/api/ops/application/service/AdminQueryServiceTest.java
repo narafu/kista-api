@@ -31,7 +31,6 @@ import com.kista.shared.kernel.OrderDirection;
 import com.kista.tradingcore.trading.domain.model.OrderStatus;
 import com.kista.shared.kernel.OrderTiming;
 import com.kista.shared.kernel.OrderType;
-import com.kista.shared.kernel.StrategyTicker;
 import com.kista.shared.kernel.StrategyType;
 import com.kista.shared.platform.page.CursorPage;
 import com.kista.shared.platform.page.InstantKeyset;
@@ -52,6 +51,8 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
+import static com.kista.tradingcore.support.TradingFixtures.anAccount;
+import static com.kista.tradingcore.support.TradingFixtures.anOrder;
 import com.kista.api.user.domain.model.UserStatus;
 
 @ExtendWith(MockitoExtension.class)
@@ -180,7 +181,7 @@ class AdminQueryServiceTest {
     }
 
     private static Account account(Instant createdAt) {
-        return new Account(UUID.randomUUID(), UUID.randomUUID(), "n", "1234", "key", "secret", "code", Broker.TOSS, createdAt, null);
+        return anAccount().nickname("n").accountNo("1234").brokerAccountCode("code").createdAt(createdAt).build();
     }
 
     @Test
@@ -308,8 +309,16 @@ class AdminQueryServiceTest {
     }
 
     private static Order order(LocalDate tradeDate) {
-        return new Order(UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID(), tradeDate,
-                StrategyTicker.SOXL, OrderType.LIMIT, OrderTiming.AT_OPEN, OrderDirection.SELL,
-                "SELL_01", BigDecimal.ONE, BigDecimal.TEN, OrderStatus.PLACED, "E1", null, null);
+        return anOrder()
+                .tradeDate(tradeDate)
+                .orderType(OrderType.LIMIT)
+                .timing(OrderTiming.AT_OPEN)
+                .direction(OrderDirection.SELL)
+                .orderLeg("SELL_01")
+                .quantity(BigDecimal.ONE)
+                .price(BigDecimal.TEN)
+                .status(OrderStatus.PLACED)
+                .externalOrderId("E1")
+                .build();
     }
 }

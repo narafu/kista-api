@@ -7,7 +7,6 @@ import com.kista.api.benchmark.application.port.output.*;
 import com.kista.tradingcore.stats.application.service.InvestmentPointsQueryService;
 import com.kista.tradingcore.stats.domain.model.InvestmentPointsResult;
 import com.kista.tradingcore.stats.domain.model.InvestmentPointsScope;
-import com.kista.tradingcore.trading.domain.model.Strategy;
 import com.kista.tradingcore.broker.adapter.out.marketdata.FrankfurterExchangeRateClient;
 import com.kista.tradingcore.broker.domain.model.ReferenceExchangeRate;
 import org.junit.jupiter.api.Test;
@@ -25,6 +24,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
+import static com.kista.tradingcore.support.TradingFixtures.aStrategy;
 import com.kista.shared.kernel.StrategyType;
 import com.kista.shared.kernel.Currency;
 import com.kista.shared.kernel.StrategyTicker;
@@ -73,7 +73,14 @@ class BenchmarkServiceTest {
                 points.stream().map(p -> new com.kista.tradingcore.stats.domain.model.InvestmentPoint(
                         p.baseDate(), p.investmentIndex(), p.periodReturn())).toList(),
                 from, to,
-                strategy == null ? null : new Strategy(strategy.id(), null, strategy.type(), null, strategy.ticker(), null),
+                strategy == null ? null : aStrategy()
+                        .id(strategy.id())
+                        .accountId(null)
+                        .type(strategy.type())
+                        .status(null)
+                        .ticker(strategy.ticker())
+                        .cycleSeedType(null)
+                        .build(),
                 currency);
     }
 

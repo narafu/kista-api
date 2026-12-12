@@ -2,7 +2,6 @@ package com.kista.api.benchmark.domain.model;
 
 import com.kista.shared.kernel.Currency;
 import com.kista.tradingcore.trading.domain.model.StrategyCycleSeedType;
-import com.kista.tradingcore.trading.domain.model.StrategyStatus;
 import com.kista.shared.kernel.StrategyTicker;
 import com.kista.shared.kernel.StrategyType;
 import com.kista.tradingcore.stats.domain.model.InvestmentPoint;
@@ -16,14 +15,19 @@ import java.util.List;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static com.kista.tradingcore.support.TradingFixtures.aStrategy;
 
 class InvestmentSeriesTest {
 
     @Test
     void 전략_시리즈는_필드와_전략_참조를_그대로_옮긴다() {
         UUID strategyId = UUID.randomUUID();
-        Strategy strategy = new Strategy(strategyId, UUID.randomUUID(), StrategyType.VR, StrategyStatus.ACTIVE,
-                StrategyTicker.TQQQ, StrategyCycleSeedType.values()[0]);
+        Strategy strategy = aStrategy()
+                .id(strategyId)
+                .type(StrategyType.VR)
+                .ticker(StrategyTicker.TQQQ)
+                .cycleSeedType(StrategyCycleSeedType.values()[0])
+                .build();
         List<InvestmentPoint> points = List.of(
                 new InvestmentPoint(LocalDate.of(2026, 1, 1), new BigDecimal("1.10"), new BigDecimal("0.10")),
                 new InvestmentPoint(LocalDate.of(2026, 2, 1), new BigDecimal("1.25"), new BigDecimal("0.05")));

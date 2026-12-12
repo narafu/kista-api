@@ -1,12 +1,10 @@
 package com.kista.api.ops.adapter.in.telegram;
 
 import com.kista.shared.support.FixedClockTestConfig;
-import com.kista.shared.kernel.OrderTiming;
 import com.kista.tradingcore.stats.application.service.PortfolioService;
 import com.kista.tradingcore.stats.domain.model.PortfolioOrder;
 import com.kista.tradingcore.stats.domain.model.PortfolioPosition;
 import com.kista.tradingcore.trading.domain.model.CyclePositionHistoryEntry;
-import com.kista.tradingcore.trading.domain.model.Order;
 import com.kista.tradingcore.trading.domain.model.OrderStatus;
 import com.kista.shared.kernel.OrderDirection;
 import com.kista.shared.kernel.OrderType;
@@ -35,6 +33,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.*;
+import static com.kista.tradingcore.support.TradingFixtures.anOrder;
 
 @ExtendWith(MockitoExtension.class)
 class TelegramBotServiceTest {
@@ -67,8 +66,16 @@ class TelegramBotServiceTest {
     // 거래 내역 입력 — 표시에 쓰는 필드(거래일·종목·방향·유형·수량·가격·통화)만 채운다
     private static PortfolioOrder order(LocalDate tradeDate, StrategyTicker ticker, OrderDirection direction,
                                         OrderType orderType, BigDecimal quantity, BigDecimal price, Currency currency) {
-        return new PortfolioOrder(new Order(null, UUID.randomUUID(), UUID.randomUUID(), tradeDate, ticker, orderType,
-                OrderTiming.AT_CLOSE, direction, quantity, price, OrderStatus.FILLED, null, null, null), currency);
+        return new PortfolioOrder(anOrder()
+                .id(null)
+                .tradeDate(tradeDate)
+                .ticker(ticker)
+                .orderType(orderType)
+                .direction(direction)
+                .quantity(quantity)
+                .price(price)
+                .status(OrderStatus.FILLED)
+                .build(), currency);
     }
 
     private TelegramUpdate update(String text) {
