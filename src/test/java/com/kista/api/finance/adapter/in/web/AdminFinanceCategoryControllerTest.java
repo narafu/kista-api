@@ -5,6 +5,7 @@ import com.kista.shared.platform.security.JwtAuthFilter;
 import com.kista.shared.platform.security.SecurityConfig;
 import com.kista.api.finance.domain.model.FinanceCategory;
 import com.kista.api.finance.domain.model.FinanceCategoryCommand;
+import com.kista.api.finance.domain.model.FinanceCategoryNode;
 import com.kista.shared.platform.security.TokenBlacklistPort;
 import com.kista.api.finance.application.service.FinanceCategoryService;
 import com.kista.api.ops.application.port.output.AppErrorLogPort;
@@ -68,7 +69,7 @@ class AdminFinanceCategoryControllerTest {
                 FinanceCategory.Type.INCOME, "근로소득", 10, Instant.now());
         FinanceCategory l2 = new FinanceCategory(l2Id, null, l1Id, null,
                 FinanceCategory.Type.INCOME, "급여", 10, Instant.now());
-        when(financeCategoryService.listSystem(any())).thenReturn(List.of(l1, l2));
+        when(financeCategoryService.listSystemTree(any())).thenReturn(FinanceCategoryNode.treeOf(List.of(l1, l2)));
 
         mockMvc.perform(get("/api/admin/finance/categories")
                         .with(authentication(adminToken(DEV_ADMIN_UUID))))

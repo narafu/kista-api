@@ -55,10 +55,7 @@ public class FinanceAccountService {
         if (command.accountNo() != null && accountPort.existsByAccountNo(command.accountNo(), accountId)) {
             throw new FinanceAccount.DuplicateAccountNoException(command.accountNo());
         }
-        FinanceAccount updated = new FinanceAccount(existing.id(), existing.groupId(), existing.userId(),
-                command.accountType(), command.name(), command.accountNo(), command.memo(),
-                command.institution(), command.owner(), existing.createdAt());
-        return accountPort.save(updated);
+        return accountPort.save(existing.with(command));
     }
 
     public void delete(UUID accountId, UUID userId) {
@@ -85,26 +82,15 @@ public class FinanceAccountService {
     // 개인 소유 계좌를 소유자가 자신의 현재 그룹으로 전환한다. 본인 것만 전환 가능(그룹 멤버 전체 아님).
     public FinanceAccount shareToGroup(UUID accountId, UUID userId) {
         FinanceAccount existing = accountPort.findActiveByIdOrThrow(accountId);
-        return GroupShareSupport.shareToGroup(existing, userId, financeGroupPort.findCurrentGroupId(userId),
-                        "본인 소유 계좌만 그룹에 공유할 수 있습니다")
-                .map(shared -> {
-                    FinanceAccount saved = accountPort.save(shared);
-                    log.info("계좌 그룹 공유 전환: accountId={}, groupId={}", accountId, saved.groupId());
-                    return saved;
-                })
-                .orElse(existing);
+        UUID currentGroupId = financeGroupPort.findCurrentGroupId(userId).orElse(null);
+        return GroupShareSupport.share(existing, userId, currentGroupId,
+                "본인 소유 계좌만 그룹에 공유할 수 있습니다", "계좌", accountPort::save);
     }
 
     // 그룹 공유 계좌를 개인 소유로 되돌린다. 소유자는 그대로 유지, groupId만 null로.
     public FinanceAccount unshare(UUID accountId, UUID userId) {
         FinanceAccount existing = accountPort.findActiveByIdOrThrow(accountId);
         UUID currentGroupId = financeGroupPort.findCurrentGroupId(userId).orElse(null);
-        return GroupShareSupport.unshare(existing, userId, currentGroupId)
-                .map(personal -> {
-                    FinanceAccount saved = accountPort.save(personal);
-                    log.info("계좌 그룹 공유 해제: accountId={}, userId={}", accountId, userId);
-                    return saved;
-                })
-                .orElse(existing);
+        return GroupShareSupport.unshare(existing, userId, currentGroupId, "계좌", accountPort::save);
     }
 }
