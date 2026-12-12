@@ -422,6 +422,17 @@
 - 답: 사용자 결정(2026-12-10) ① ⑦ 뒤에 13 U5와 함께 병합한다.
 - 멈춘 범위: 모듈 병합만. ①의 포트 삭제는 어느 선택지에서도 필요해 브랜치 `r4`에서 진행했다.
 
+### Q-39 13 U8: 자체 결정 모음 (2026-12-12)
+- 상태: 자체 결정(실행 세션 기본값), 마지막 두 항목은 사용자 승인. 바뀌는 상태 코드와 ui 요청은 `cross-repo.md` T절
+- 내용·결정:
+  - "이미 그 상태" 409는 `StrategyService`의 세 줄(일시정지·재개·종료)만이다. 경합으로 보관된 전략(`stateWriter.pause`·`updateStatusUnlessArchived` 실패)과 `requireNotArchived`의 "종료된 전략은 변경할 수 없습니다."는 400으로 뒀다(같은 문장이 경합 여부로 상태 코드가 갈리지 않게).
+  - 새 예외 `StrategyStatusConflictException`·`BrokerCallFailedException`은 `IllegalStateException` 하위로 뒀다. 검증 POST 3곳(`StrategyCreationService.validate`·`VrReconfigureService.validate`·`StrategyService.validateUpdate`)이 ISE를 200 `fieldErrors`로 돌려주는 동작을 그대로 두려는 것이다(`VrReconfigureServiceTest.validate_priceCallFailure_returnsFieldError`).
+  - `BrokerCallGuard.wrap`은 증권사 타입 예외만 그대로 던지고 나머지는 전부 502다. `IllegalArgumentException`을 면제하면 응답 파싱 실패(`NumberFormatException` 등)가 원문 400으로 샌다. 미등록 증권사 IAE(`BrokerRouter`)는 `Broker` 3개 모두 어댑터가 있어 도달하지 않는다.
+  - 502 `BROKER_CALL_FAILED`는 오류 보고(`AppErrorRaisedEvent`)를 하지 않는다(전의 400과 같다, `wrap`이 warn 로그를 남긴다).
+  - `OrderStateConflictException` 409는 메시지에 orderId가 실려 고정 detail로 낸다. `PrivacyValuationException` 422는 matching에 웹 어댑터가 없어 `TradingProblemDetails`가 매핑한다(지금 호출부가 모두 잡아 HTTP로 나가지 않는다).
+  - `11-db-tables.md` 266줄 ①(동시 재개 `uq_strategy_cycle_open` 위반 500): 사용자 승인(2026-12-12)으로 U8에 넣었다. `reopenCycleIfEnded`가 종료 사이클 행을 잠근 뒤(`StrategyCyclePort.lockForUpdate`, 기존 패턴) 다시 읽어, 나중 요청은 먼저 열린 사이클을 보고 재오픈을 건너뛰고 200으로 끝난다(409가 아니다 — 같은 값 ACTIVE를 다시 쓰는 것뿐이라). `ConcurrentResumeIT`가 두 요청을 "종료 사이클을 본 뒤"로 맞춰 고정하고, 잠금을 빼면 실패한다.
+  - 경합으로 보관된 전략의 "종료된 전략은 변경할 수 없습니다."는 400 유지(사용자 승인 2026-12-12). `requireNotArchived` 8곳과 같은 문장·같은 뜻이라 경합 여부로 상태 코드를 가르지 않는다. 보관 거절 전체를 409로 옮기는 것은 별도 계약 변경으로, ui 확인을 새로 받아야 한다.
+
 ## Fable 대기 작업 (2026-11-15 추가) — 2026-11-16 처리
 
 | 항목 | 결과 | 원본 |
