@@ -307,7 +307,7 @@ class VrCycleRolloverServiceTest {
         when(strategyCycleVrPort.findByCycleId(CYCLE_ID)).thenReturn(Optional.of(secondCycleVr));
         when(strategyVrDetailPort.findByStrategyVersionId(STRATEGY_VERSION_ID)).thenReturn(Optional.of(rampAtFourWeeks));
 
-        service.rollIfDue(secondCtx, POST_BALANCE, CLOSING_PRICE, dueDate);
+        service.rollIfDue(secondCtx, CLOSING_PRICE, dueDate);
 
         CycleSnapshotCreator.VrCycleStart start = created();
         assertThat(start.gradient()).isEqualTo(12);
@@ -338,7 +338,7 @@ class VrCycleRolloverServiceTest {
         when(strategyCycleVrPort.findByCycleId(CYCLE_ID)).thenReturn(Optional.of(pulledCycleVr));
         when(strategyVrDetailPort.findByStrategyVersionId(STRATEGY_VERSION_ID)).thenReturn(Optional.of(rampAtSixteenWeeks));
 
-        service.rollIfDue(pulledCtx, POST_BALANCE, CLOSING_PRICE, LocalDate.of(2027, 4, 9));
+        service.rollIfDue(pulledCtx, CLOSING_PRICE, LocalDate.of(2027, 4, 9));
 
         CycleSnapshotCreator.VrCycleStart start = created();
         assertThat(start.gradient()).isEqualTo(11);
@@ -479,7 +479,7 @@ class VrCycleRolloverServiceTest {
     @DisplayName("V=0, holdings>0(현금 시작 bootstrap 뒤 첫 롤오버): 평가금을 기준 V로 써서 V′ = 평가금 + pool/G + 적립금")
     void rollIfDue_valueZeroWithHoldings_usesEvaluationAsBase() {
         StrategyCycleVrDetail zeroCycleVr = new StrategyCycleVrDetail(
-                CYCLE_ID, BigDecimal.ZERO, 10, new BigDecimal("0.75"));
+                CYCLE_ID, BigDecimal.ZERO, 10, new BigDecimal("0.75"), 0L);
         StrategyVrDetail depositDetail = new StrategyVrDetail(
                 STRATEGY_VERSION_ID, 2, new BigDecimal("15.00"), 0,
                 10, 52, 26, 10, new BigDecimal("0.75"), 52, 26, new BigDecimal("0.75"));
@@ -780,7 +780,7 @@ class VrCycleRolloverServiceTest {
         boolean[] locked = {false};
         doAnswer(inv -> { locked[0] = true; return null; }).when(strategyCyclePort).lockForUpdate(CYCLE_ID);
         StrategyCycleVrDetail afterWithdrawalVr = new StrategyCycleVrDetail(
-                CYCLE_ID, new BigDecimal("33.00"), 10, new BigDecimal("500.00"));
+                CYCLE_ID, new BigDecimal("33.00"), 10, new BigDecimal("500.00"), 0L);
         AccountBalance afterWithdrawal = new AccountBalance(6, new BigDecimal("45.00"), USD_DEPOSIT);
         when(strategyCycleVrPort.findByCycleId(CYCLE_ID))
                 .thenAnswer(inv -> Optional.of(locked[0] ? afterWithdrawalVr : CYCLE_VR));

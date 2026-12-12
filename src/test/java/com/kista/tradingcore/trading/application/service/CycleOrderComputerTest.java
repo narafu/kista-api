@@ -169,7 +169,7 @@ class CycleOrderComputerTest {
                 .startDate(VR_START_DATE)
                 .build();
         StrategyCycleVrDetail cycleVr = new StrategyCycleVrDetail(
-                rolloverCycle.id(), new BigDecimal("1000.00"), 10, new BigDecimal("0.50"));
+                rolloverCycle.id(), new BigDecimal("1000.00"), 10, new BigDecimal("0.50"), 0L);
         StrategyVrDetail vrDetail = new StrategyVrDetail(STRATEGY_VERSION_ID, 4, new BigDecimal("15.00"), 0,
                 10, 52, 26, 10, new BigDecimal("0.75"), 52, 26, new BigDecimal("0.75"));
         // 롤오버 당일: 개장 예수금 1,000 + 추가 700 − 인출 200 이 개장 행(유일한 행)에 바로 반영돼 1,500
@@ -211,7 +211,7 @@ class CycleOrderComputerTest {
                 .startDate(VR_START_DATE)
                 .build();
         StrategyCycleVrDetail cycleVr = new StrategyCycleVrDetail(
-                firstCycle.id(), new BigDecimal("10000.00"), 10, new BigDecimal("0.50"));
+                firstCycle.id(), new BigDecimal("10000.00"), 10, new BigDecimal("0.50"), 0L);
         StrategyVrDetail vrDetail = new StrategyVrDetail(STRATEGY_VERSION_ID, 4, new BigDecimal("15.00"), 0,
                 10, 52, 26, 10, new BigDecimal("0.75"), 52, 26, new BigDecimal("0.75"));
         // 등록 1만 → 첫 거래 전 5천 추가 → 시작 뒤 1천 추가: 모두 개장 행(유일한 행)에 들어가 16,000

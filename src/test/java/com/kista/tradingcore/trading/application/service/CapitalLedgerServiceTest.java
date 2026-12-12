@@ -918,7 +918,7 @@ class CapitalLedgerServiceTest {
                 .id(latestId).strategyCycleId(cycleId).deposit(new BigDecimal("500.00"))
                 .closingPrice(new BigDecimal("30.00")).avgPrice(new BigDecimal("20.0000")).holdings(new BigDecimal(holdings)).build()));
         lenient(strategyCycleVrPort.findByCycleId(cycleId)).thenReturn(Optional.of(
-                new StrategyCycleVrDetail(cycleId, new BigDecimal(value), 10, new BigDecimal("0.75"))));
+                new StrategyCycleVrDetail(cycleId, new BigDecimal(value), 10, new BigDecimal("0.75"), 6L)));
         lenient(strategyVrDetailPort.findActiveByStrategyId(strategyId)).thenReturn(Optional.of(
                 new StrategyVrDetail(vrVersionId, 2, new BigDecimal("15.00"), recurringAmount,
                         10, 52, 26, 15, new BigDecimal("0.75"), 52, 26, new BigDecimal("0.50"))));
@@ -1042,6 +1042,7 @@ class CapitalLedgerServiceTest {
         assertThat(vr.value()).isEqualByComparingTo("1250.00"); // 1000 + 5×50
         assertThat(vr.gradient()).isEqualTo(10);
         assertThat(vr.poolLimitRate()).isEqualByComparingTo("0.75");
+        assertThat(vr.rampWeeks()).isEqualTo(6L); // 사이클 시작 스냅샷의 램프 주수 유지 — null로 덮으면 다음 롤오버가 옛 계산으로 돌아간다
     }
 
     @Test
@@ -1074,7 +1075,9 @@ class CapitalLedgerServiceTest {
         withdrawal.withdraw(strategyId, userId, new WithdrawCapitalCommand(null, 4));
 
         assertThat(updatedBalance().holdings()).isEqualByComparingTo("6");
-        assertThat(savedCycleVr().value()).isEqualByComparingTo("600.00");
+        StrategyCycleVrDetail vr = savedCycleVr();
+        assertThat(vr.value()).isEqualByComparingTo("600.00");
+        assertThat(vr.rampWeeks()).isEqualTo(6L);
         verify(strategyCyclePort).updateStartAmount(cycleId, new BigDecimal("920.00"));
     }
 

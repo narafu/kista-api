@@ -17,4 +17,9 @@ public record StrategyCycleVrDetail(
     public long rampWeeksOr(LongSupplier fallback) {
         return rampWeeks != null ? rampWeeks : fallback.getAsLong();
     }
+
+    // 사이클 중 V만 바꾼 상세 — G·pool 상한·램프 주수는 사이클 시작 스냅샷 그대로 둔다(투자금 주식 추가·인출)
+    public StrategyCycleVrDetail withValue(BigDecimal newValue) {
+        return new StrategyCycleVrDetail(strategyCycleId, newValue, gradient, poolLimitRate, rampWeeks);
+    }
 }

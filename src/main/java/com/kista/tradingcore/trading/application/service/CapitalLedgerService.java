@@ -125,7 +125,7 @@ public class CapitalLedgerService {
             if (!bootstrapWithHoldings) {
                 BigDecimal newValue = vr.value().add(sharesBd.multiply(currentPrice))
                         .setScale(Currency.USD.amountScale(), RoundingMode.HALF_UP);
-                strategyCycleVrPort.save(new StrategyCycleVrDetail(cycle.id(), newValue, vr.gradient(), vr.poolLimitRate()));
+                strategyCycleVrPort.save(vr.withValue(newValue));
             }
         }
         // 이력 기록 — 원금 변화 = 예수금 추가분 + 주식 매입원가
@@ -259,7 +259,7 @@ public class CapitalLedgerService {
         BigDecimal totalAssets = newValue.add(newBalance.deposit());
         VrRampValidator.validateWithdrawalSufficiency(active.recurringAmount(), active.intervalWeeks(), totalAssets, totalAssets);
         if (shares > 0) {
-            strategyCycleVrPort.save(new StrategyCycleVrDetail(cycle.id(), newValue, vr.gradient(), vr.poolLimitRate()));
+            strategyCycleVrPort.save(vr.withValue(newValue));
         }
     }
 

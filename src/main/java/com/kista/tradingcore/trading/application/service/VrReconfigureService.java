@@ -119,13 +119,18 @@ public class VrReconfigureService {
         BigDecimal totalAssets = currentCycleVr.value().add(latestPosition.deposit());
         VrRampValidator.validateWithdrawalSufficiency(recurringAmount, intervalWeeks, totalAssets, totalAssets);
 
-        // 램프 시계 (재설정해도 리셋하지 않음) — 시작 전 in-place 재스냅샷만 쓴다(시작 후 재설정은 새 버전만 발급하고 사이클 VR 상세를 건드리지 않는다)
-        // 현재 사이클에 보관된 주수 그대로 — 사이클 시작일이 바뀌지 않는다.
-        // 램프 주수가 없는 사이클(컬럼 도입 전 이미지가 만든 행)은 최초 사이클 시작일부터 실제 경과 주수(내림, 시작 전이면 0)
+        // 램프 시계 (재설정해도 리셋하지 않음)
+        // 시작 전 in-place: 현재 사이클에 보관된 주수 그대로 — 사이클 시작일이 바뀌지 않는다
+        // 시작 후: 새 버전만 발급하고 사이클 VR 상세는 건드리지 않아(issueVrVersion) 저장되지 않는다 — 지금 시점 램프 시계 값으로만 넘긴다.
+        //   최초 사이클 시작일부터 실제 경과 주수(내림), 현재 사이클 주수보다 작아지지 않게
+        // 램프 주수가 없는 사이클(컬럼 도입 전 이미지가 만든 행)은 실제 경과 주수만 쓴다. 최초 사이클이 시작 전이면 음수가 되므로 0으로 보정
         LocalDate firstStart = strategyCyclePort.findFirstByStrategyId(strategyId)
                 .orElseThrow(() -> new NoSuchElementException("VR 최초 사이클 없음: strategyId=" + strategyId))
                 .startDate();
-        long weeks = currentCycleVr.rampWeeksOr(() -> StrategyVrDetail.rampWeeks(firstStart, today));
+        long elapsedWeeks = StrategyVrDetail.rampWeeks(firstStart, today);
+        long weeks = beforeStart
+                ? currentCycleVr.rampWeeksOr(() -> elapsedWeeks)
+                : Math.max(currentCycleVr.rampWeeksOr(() -> 0L), elapsedWeeks);
 
         return new Plan(owned, beforeStart, new CycleSnapshotCreator.VrReconfiguration(
                 strategyId, currentCycle.id(), intervalWeeks, bandWidth, recurringAmount, ramp,
