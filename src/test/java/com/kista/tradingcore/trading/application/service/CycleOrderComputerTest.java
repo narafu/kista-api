@@ -107,7 +107,7 @@ class CycleOrderComputerTest {
     void compute_vrStrategy_assemblesVrInputsCorrectly() {
         // VR 사이클 상세 (value·poolLimitRate)
         StrategyCycleVrDetail cycleVr = new StrategyCycleVrDetail(
-                VR_CYCLE.id(), new BigDecimal("1000.00"), 10, new BigDecimal("2500.00"));
+                VR_CYCLE.id(), new BigDecimal("1000.00"), 10, new BigDecimal("2500.00"), 0L);
         // VR 전략 버전 상세 (bandWidth)
         StrategyVrDetail vrDetail = new StrategyVrDetail(STRATEGY_VERSION_ID, 4, new BigDecimal("15.00"), 0,
                 10, 52, 26, 10, new BigDecimal("0.75"), 52, 26, new BigDecimal("0.75"));
@@ -139,7 +139,7 @@ class CycleOrderComputerTest {
                 .startDate(VR_START_DATE)
                 .build();
         StrategyCycleVrDetail cycleVr = new StrategyCycleVrDetail(
-                rolloverCycle.id(), new BigDecimal("1000.00"), 10, new BigDecimal("0.50"));
+                rolloverCycle.id(), new BigDecimal("1000.00"), 10, new BigDecimal("0.50"), 0L);
         StrategyVrDetail vrDetail = new StrategyVrDetail(STRATEGY_VERSION_ID, 4, new BigDecimal("15.00"), 0,
                 10, 52, 26, 10, new BigDecimal("0.75"), 52, 26, new BigDecimal("0.75"));
         CyclePosition openingPosition = CyclePosition.cycleStartSnapshot(
@@ -169,7 +169,7 @@ class CycleOrderComputerTest {
                 .startDate(VR_START_DATE)
                 .build();
         StrategyCycleVrDetail cycleVr = new StrategyCycleVrDetail(
-                rolloverCycle.id(), new BigDecimal("1000.00"), 10, new BigDecimal("0.50"));
+                rolloverCycle.id(), new BigDecimal("1000.00"), 10, new BigDecimal("0.50"), 0L);
         StrategyVrDetail vrDetail = new StrategyVrDetail(STRATEGY_VERSION_ID, 4, new BigDecimal("15.00"), 0,
                 10, 52, 26, 10, new BigDecimal("0.75"), 52, 26, new BigDecimal("0.75"));
         // 롤오버 당일: 개장 예수금 1,000 + 추가 700 − 인출 200 이 개장 행(유일한 행)에 바로 반영돼 1,500
@@ -211,7 +211,7 @@ class CycleOrderComputerTest {
                 .startDate(VR_START_DATE)
                 .build();
         StrategyCycleVrDetail cycleVr = new StrategyCycleVrDetail(
-                firstCycle.id(), new BigDecimal("10000.00"), 10, new BigDecimal("0.50"));
+                firstCycle.id(), new BigDecimal("10000.00"), 10, new BigDecimal("0.50"), 0L);
         StrategyVrDetail vrDetail = new StrategyVrDetail(STRATEGY_VERSION_ID, 4, new BigDecimal("15.00"), 0,
                 10, 52, 26, 10, new BigDecimal("0.75"), 52, 26, new BigDecimal("0.75"));
         // 등록 1만 → 첫 거래 전 5천 추가 → 시작 뒤 1천 추가: 모두 개장 행(유일한 행)에 들어가 16,000
@@ -251,7 +251,7 @@ class CycleOrderComputerTest {
                 .startDate(VR_START_DATE)
                 .build();
         StrategyCycleVrDetail cycleVr = new StrategyCycleVrDetail(
-                rolloverCycle.id(), new BigDecimal("1000.00"), 10, new BigDecimal("0.50"));
+                rolloverCycle.id(), new BigDecimal("1000.00"), 10, new BigDecimal("0.50"), 0L);
         StrategyVrDetail vrDetail = new StrategyVrDetail(STRATEGY_VERSION_ID, 4, new BigDecimal("15.00"), 0,
                 10, 52, 26, 10, new BigDecimal("0.75"), 52, 26, new BigDecimal("0.75"));
         CyclePosition openingPosition = CyclePosition.cycleStartSnapshot(
@@ -276,7 +276,7 @@ class CycleOrderComputerTest {
     @DisplayName("VR 전략 — opening position이 없으면 pool limit을 계산하지 않고 실패한다")
     void compute_vrStrategy_openingPositionMissing_throwsIllegalState() {
         StrategyCycleVrDetail cycleVr = new StrategyCycleVrDetail(
-                VR_CYCLE.id(), new BigDecimal("1000.00"), 10, new BigDecimal("0.50"));
+                VR_CYCLE.id(), new BigDecimal("1000.00"), 10, new BigDecimal("0.50"), 0L);
         StrategyVrDetail vrDetail = new StrategyVrDetail(STRATEGY_VERSION_ID, 4, new BigDecimal("15.00"), 0,
                 10, 52, 26, 10, new BigDecimal("0.75"), 52, 26, new BigDecimal("0.75"));
         when(strategyCycleVrPort.findByCycleId(VR_CYCLE.id())).thenReturn(Optional.of(cycleVr));
@@ -304,7 +304,7 @@ class CycleOrderComputerTest {
     @DisplayName("VR 전략 버전 상세 미존재 시 IllegalStateException — fail-fast")
     void compute_vrStrategy_vrDetailMissing_throwsIllegalState() {
         StrategyCycleVrDetail cycleVr = new StrategyCycleVrDetail(
-                VR_CYCLE.id(), new BigDecimal("1000.00"), 10, new BigDecimal("2500.00"));
+                VR_CYCLE.id(), new BigDecimal("1000.00"), 10, new BigDecimal("2500.00"), 0L);
         when(strategyCycleVrPort.findByCycleId(VR_CYCLE.id())).thenReturn(Optional.of(cycleVr));
         when(strategyVrDetailPort.findByStrategyVersionId(STRATEGY_VERSION_ID)).thenReturn(Optional.empty());
 
@@ -367,7 +367,7 @@ class CycleOrderComputerTest {
         BigDecimal cap = PriceCapPolicy.capFor(currentPrice); // 735.00
         AccountBalance balance = new AccountBalance(1, new BigDecimal("100.00"), new BigDecimal("100000.00"));
         StrategyCycleVrDetail cycleVr = new StrategyCycleVrDetail(
-                VR_CYCLE.id(), new BigDecimal("10000.00"), 10, new BigDecimal("5000.00"));
+                VR_CYCLE.id(), new BigDecimal("10000.00"), 10, new BigDecimal("5000.00"), 0L);
         StrategyVrDetail vrDetail = new StrategyVrDetail(STRATEGY_VERSION_ID, 4, new BigDecimal("15.00"), 0,
                 10, 52, 26, 10, new BigDecimal("0.75"), 52, 26, new BigDecimal("0.75"));
 
@@ -395,7 +395,7 @@ class CycleOrderComputerTest {
     @DisplayName("VR currentPrice null — buildOrders에도 null 전달 (캡 미적용)")
     void compute_vrStrategy_nullCurrentPrice_passesNullToBuildOrders() {
         StrategyCycleVrDetail cycleVr = new StrategyCycleVrDetail(
-                VR_CYCLE.id(), new BigDecimal("1000.00"), 10, new BigDecimal("2500.00"));
+                VR_CYCLE.id(), new BigDecimal("1000.00"), 10, new BigDecimal("2500.00"), 0L);
         StrategyVrDetail vrDetail = new StrategyVrDetail(STRATEGY_VERSION_ID, 4, new BigDecimal("15.00"), 0,
                 10, 52, 26, 10, new BigDecimal("0.75"), 52, 26, new BigDecimal("0.75"));
 
@@ -416,7 +416,7 @@ class CycleOrderComputerTest {
     @DisplayName("VR preview — currentPrice가 없으면 prevClosePrice를 주문 기준가격으로 전달한다")
     void compute_vrStrategy_previewUsesPrevCloseAsReferencePrice() {
         StrategyCycleVrDetail cycleVr = new StrategyCycleVrDetail(
-                VR_CYCLE.id(), BigDecimal.ZERO, 10, BigDecimal.ZERO);
+                VR_CYCLE.id(), BigDecimal.ZERO, 10, BigDecimal.ZERO, 0L);
         StrategyVrDetail vrDetail = new StrategyVrDetail(STRATEGY_VERSION_ID, 4, new BigDecimal("15.00"), 200,
                 10, 52, 26, 10, new BigDecimal("0.75"), 52, 26, new BigDecimal("0.75"));
         BigDecimal prevClosePrice = new BigDecimal("100.00");

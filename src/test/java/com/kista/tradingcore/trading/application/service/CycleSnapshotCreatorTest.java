@@ -55,7 +55,7 @@ class CycleSnapshotCreatorTest {
         CycleSnapshotCreator creator = new CycleSnapshotCreator(
                 strategyCyclePort, cyclePositionPort, strategyCycleVrPort, strategyVersionPort, vrStrategyDetailService, FIXED);
         creator.createVrCycleAndSnapshot(new CycleSnapshotCreator.VrCycleStart(strategyId, strategyVersionId, postBalance,
-                new BigDecimal("120.00"), new BigDecimal("900.00"), 10, new BigDecimal("0.50"), LocalDate.now(FIXED)));
+                new BigDecimal("120.00"), new BigDecimal("900.00"), 10, new BigDecimal("0.50"), 4L, LocalDate.now(FIXED)));
 
         ArgumentCaptor<StrategyCycle> cycleCaptor = ArgumentCaptor.forClass(StrategyCycle.class);
         ArgumentCaptor<CyclePosition> positionCaptor = ArgumentCaptor.forClass(CyclePosition.class);
@@ -81,7 +81,7 @@ class CycleSnapshotCreatorTest {
         CycleSnapshotCreator creator = new CycleSnapshotCreator(
                 strategyCyclePort, cyclePositionPort, strategyCycleVrPort, strategyVersionPort, vrStrategyDetailService, FIXED);
         creator.createVrCycleAndSnapshot(new CycleSnapshotCreator.VrCycleStart(strategyId, strategyVersionId, postBalance,
-                new BigDecimal("600.005"), new BigDecimal("900.00"), 10, new BigDecimal("0.50"), LocalDate.now(FIXED)));
+                new BigDecimal("600.005"), new BigDecimal("900.00"), 10, new BigDecimal("0.50"), 4L, LocalDate.now(FIXED)));
 
         ArgumentCaptor<StrategyCycle> cycleCaptor = ArgumentCaptor.forClass(StrategyCycle.class);
         verify(strategyCyclePort).save(cycleCaptor.capture());

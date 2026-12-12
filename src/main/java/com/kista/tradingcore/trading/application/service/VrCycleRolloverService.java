@@ -5,6 +5,7 @@ import com.kista.tradingcore.trading.application.event.NewCycleStartedEvent;
 import com.kista.tradingcore.trading.domain.model.*;
 import com.kista.tradingcore.matching.domain.model.*;
 import com.kista.tradingcore.calendar.application.port.output.MarketCalendarPort;
+import com.kista.tradingcore.calendar.application.service.SessionTradeDates;
 import com.kista.tradingcore.trading.application.port.output.*;
 import com.kista.tradingcore.broker.adapter.out.marketdata.MarketDataClient;
 import com.kista.tradingcore.trading.application.event.TradingErrorEvent;
@@ -28,15 +29,12 @@ import java.util.UUID;
 @Slf4j
 class VrCycleRolloverService {
 
-    // due일 직전 거래일을 찾기 위한 최대 역탐색 일수 (연휴 대비 여유)
-    private static final int MAX_LOOKBACK_DAYS = 10;
-
     private final StrategyCycleVrPort strategyCycleVrPort;       // VR 사이클 상세 조회·저장
     private final StrategyVrDetailPort strategyVrDetailPort;     // 전략 버전별 VR 설정 조회
     private final StrategyCyclePort strategyCyclePort;           // 첫 사이클 조회(램프 시계 기준)
     private final CycleSnapshotCreator cycleSnapshotCreator;     // 새 사이클 + 초기 포지션 원자 저장
     private final ApplicationEventPublisher eventPublisher;       // 새 사이클 시작 이벤트 발행 + 관리자·사용자 오류 알림 이벤트
-    private final MarketCalendarPort marketCalendarPort;          // due일 직전 거래일 탐색
+    private final MarketCalendarPort marketCalendarPort;          // 롤오버일(due일 이전 마지막 거래일) 탐색
     private final MarketDataClient marketData;                // due일 기준 확정 종가(공용 시세)
     private final CyclePositionPort cyclePositionPort;            // 잠금 뒤 최신 잔고 재조회(리포트 직후 투자금 조정 반영)
     private final TransactionOperations transactionOperations;    // 사이클 잠금·재조회·롤오버를 한 트랜잭션으로
@@ -68,7 +66,7 @@ class VrCycleRolloverService {
             return;
         }
 
-        // due 판정: startDate + intervalWeeks ≤ today (당일 포함)
+        // due일 = startDate + intervalWeeks (사이클이 열린 버전 주기)
         LocalDate dueDate = cycleDetail.nextRolloverDate(cycle.startDate());
         // 시작일 없는 사이클은 due를 정할 수 없다 — NPE로 배치를 깨지 않고 격리
         if (dueDate == null) {
@@ -77,8 +75,12 @@ class VrCycleRolloverService {
                     "VR 사이클 시작일 누락 strategyId=" + strategy.id() + " cycleId=" + cycle.id()));
             return;
         }
-        if (today.isBefore(dueDate)) {
-            log.debug("[strategyId={}] VR 롤오버 미도래: dueDate={}, today={}", strategy.id(), dueDate, today);
+        // 롤오버일 = due일 이전(당일 포함) 마지막 거래일 — 평가일과 실행일을 같게 해 그 사이 체결이 옛 사이클 평가에 섞이지 않게 한다.
+        // due일이 비거래일(일·월 시작, 미국 휴장)이면 다음 거래일까지 기다리지 않고 직전 거래일 마감 리포트에서 미리 롤오버한다.
+        // 탐색 범위 안에 개장일이 없으면(캘린더 미적재) 앞당기지 않고 due일 그대로 둔다
+        LocalDate rolloverDate = SessionTradeDates.lastOpenOnOrBefore(dueDate, marketCalendarPort).orElse(dueDate);
+        if (today.isBefore(rolloverDate)) {
+            log.debug("[strategyId={}] VR 롤오버 미도래: dueDate={}, rolloverDate={}, today={}", strategy.id(), dueDate, rolloverDate, today);
             return;
         }
 
@@ -90,9 +92,9 @@ class VrCycleRolloverService {
             return;
         }
 
-        // 평가 기준일 = due일(휴장이면 그 직전 거래일) — 배치가 due일 이후 며칠 밀려서 실행돼도
-        // "2주 마감 시점" 자체의 확정 종가로 평가해야 스케쥴이 실행일에 흔들리지 않는다
-        LocalDate evaluationDate = lastTradingDayOnOrBefore(dueDate);
+        // 평가 기준일 = 롤오버일 — 종가 누락 재시도로 배치가 며칠 밀려 실행돼도
+        // "N주 마감 시점" 자체의 확정 종가로 평가해야 스케쥴이 실행일에 흔들리지 않는다
+        LocalDate evaluationDate = rolloverDate;
         BigDecimal evaluationClosingPrice;
         try {
             // 확정 종가가 없으면 requireConfirmedClose가 예외 — 아래 catch가 알림 후 다음 매매일 재시도
@@ -105,11 +107,15 @@ class VrCycleRolloverService {
             return;
         }
 
-        // 램프 재계산 기준: 전략 최초 사이클 시작일로부터 경과한 주수 (스냅샷 이월 아닌 매 롤오버 시점 재계산)
-        LocalDate firstStart = strategyCyclePort.findFirstByStrategyId(strategy.id())
-                .orElseThrow(() -> new NoSuchElementException("VR 최초 사이클이 없습니다: " + strategy.id()))
-                .startDate();
-        long weeks = StrategyVrDetail.rampWeeks(firstStart, today);
+        // 램프 주수 = 현재 사이클의 일정상 주수 + 이 사이클이 열린 버전 주기(due일과 같은 주기) — 롤오버일(앞당긴 실제 날짜)이 아닌 일정으로 센다.
+        // 휴장 앞당김이 여러 번 쌓여도(예: MLK 3일 + 성금요일 1일) 한 주 덜 세지지 않고, 새 사이클에 이 값을 보관해 다음 롤오버가 이어 간다.
+        // 다음 롤오버 미리보기(VrStrategyDetailService)와 같은 값이다.
+        // 램프 주수가 없는 사이클(컬럼 도입 전 이미지가 만든 행)만 최초 사이클 시작일부터 due일까지 일수 반올림으로 대신한다
+        long weeks = cycleVr.rampWeeks() != null
+                ? cycleVr.rampWeeks() + cycleDetail.intervalWeeks()
+                : StrategyVrDetail.rampWeeksAtDue(strategyCyclePort.findFirstByStrategyId(strategy.id())
+                        .orElseThrow(() -> new NoSuchElementException("VR 최초 사이클이 없습니다: " + strategy.id()))
+                        .startDate(), dueDate);
 
         // 사이클 행을 잠근 뒤 잔고·V를 다시 읽어 롤오버한다 — 마감 리포트 마커 커밋 뒤 롤오버 전에 커밋된 투자금 추가·인출(CapitalLedgerService도 같은 행을 잠근다)을 반영하고,
         // 롤오버 중 들어온 조정은 잠금을 기다렸다가 새로 열린 사이클에서 처리된다.
@@ -184,14 +190,15 @@ class VrCycleRolloverService {
         }
 
         // 사이클 종료 — 종료금액=마감 후 예수금+보유분 종가 평가액, 종료일자=evaluationDate(due일 기준 실제 거래일 — 배치 실행일 아님)
-        // ponytail: 평가일 종가 × 실행일 매매 후 잔고 — 롤오버가 지연되면 그 사이 체결이 옛 사이클 평가에 섞인다. 정확히 하려면 평가일 이후 체결을 역산해 평가일 잔고를 재구성
+        // ponytail: 평가일 종가 × 실행일 매매 후 잔고 — 평소엔 평가일 = 실행일이지만, 종가 누락 재시도로 롤오버가 밀리면 그 사이 체결이 옛 사이클 평가에 섞인다.
+        // 정확히 하려면 평가일 이후 체결을 역산해 평가일 잔고를 재구성
         BigDecimal endAmount = balance.deposit().add(evaluation)
                 .setScale(Currency.USD.amountScale(), RoundingMode.HALF_UP);
         // 새 poolLimitRate — 경과 주수 기준 램프 재계산값 (달러 파생은 조회 시점에 개장 pool×rate로 수행)
         BigDecimal newPoolLimitRate = detail.poolLimitRateAt(weeks);
 
         // 옛 사이클 종료 + 새 사이클 + holdings 승계 스냅샷 단일 트랜잭션 — pool은 적립/인출 반영된 실 현금(adjustedPool)으로 개장
-        // 시작일은 evaluationDate(항상 실제 거래일)로 고정 — dueDate(휴장일일 수 있음) 그대로 쓰면 시작일이 비거래일이 되고,
+        // 시작일은 evaluationDate(롤오버일, 캘린더가 있으면 실제 거래일)로 고정 — dueDate(휴장일일 수 있음) 그대로 쓰면 시작일이 비거래일이 되고,
         // 배치 실행일(today)을 쓰면 실행이 며칠 밀릴 때마다 다음 due일도 함께 밀려 N주 스케줄이 누적 drift된다
         AccountBalance newCycleBalance = balance.withDeposit(adjustedPool);
         cycleSnapshotCreator.rolloverVrCycle(cycle.id(), endAmount, evaluationDate, new CycleSnapshotCreator.VrCycleStart(
@@ -202,6 +209,7 @@ class VrCycleRolloverService {
                 newValue,
                 detail.gradientAt(weeks),  // 램프 재계산 G (스냅샷 이월 폐기)
                 newPoolLimitRate,
+                weeks,                     // 새 사이클 램프 주수 — 다음 롤오버가 여기에 주기를 더한다
                 evaluationDate
         ));
         log.info("[strategyId={}] VR 사이클 종료·롤오버 완료: cycleId={}, newValue={}, newPoolLimitRate={}", strategy.id(), cycle.id(), newValue, newPoolLimitRate);
@@ -215,14 +223,5 @@ class VrCycleRolloverService {
         boolean held() {
             return adjustedPool == null;
         }
-    }
-
-    // date가 거래일이면 그대로, 아니면 직전 거래일까지 역탐색 (휴장 due일 보정용)
-    private LocalDate lastTradingDayOnOrBefore(LocalDate date) {
-        LocalDate candidate = date;
-        for (int i = 0; i < MAX_LOOKBACK_DAYS && !marketCalendarPort.isMarketOpen(candidate); i++) {
-            candidate = candidate.minusDays(1);
-        }
-        return candidate;
     }
 }

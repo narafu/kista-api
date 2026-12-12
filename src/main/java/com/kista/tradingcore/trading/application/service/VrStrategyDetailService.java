@@ -8,6 +8,8 @@ import com.kista.tradingcore.trading.domain.model.VrSummary;
 import com.kista.tradingcore.trading.domain.creation.VrRampParams;
 import com.kista.tradingcore.trading.application.port.output.StrategyCycleVrPort;
 import com.kista.tradingcore.trading.application.port.output.StrategyVrDetailPort;
+import com.kista.tradingcore.calendar.application.port.output.MarketCalendarPort;
+import com.kista.tradingcore.calendar.application.service.SessionTradeDates;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 
@@ -27,6 +29,7 @@ class VrStrategyDetailService {
 
     private final StrategyVrDetailPort strategyVrDetailPort;
     private final StrategyCycleVrPort strategyCycleVrPort;
+    private final MarketCalendarPort marketCalendarPort; // 다음 롤오버일(due일 이전 마지막 거래일) 탐색
 
     StrategyVrDetail saveVersionDetail(UUID strategyVersionId, Integer intervalWeeks,
                                        BigDecimal bandWidth, Integer recurringAmount, VrRampParams ramp) {
@@ -40,7 +43,7 @@ class VrStrategyDetailService {
     StrategyCycleVrDetail saveInitialCycleDetail(UUID cycleId, BigDecimal initialValue, StrategyVrDetail vrDetail) {
         BigDecimal initialV = initialValue != null ? initialValue : BigDecimal.ZERO;
         return strategyCycleVrPort.save(
-                new StrategyCycleVrDetail(cycleId, initialV, vrDetail.gradientAt(0), vrDetail.poolLimitRateAt(0)));
+                new StrategyCycleVrDetail(cycleId, initialV, vrDetail.gradientAt(0), vrDetail.poolLimitRateAt(0), 0L)); // 최초 사이클 = 램프 0주
     }
 
     Optional<VrSummary> findSummary(UUID strategyId, Optional<StrategyCycle> latestCycle,
@@ -77,10 +80,18 @@ class VrStrategyDetailService {
             throw new IllegalStateException("VR 시작 포지션이 없습니다.");
         }
         BigDecimal poolLimit = StrategyVrDetail.poolLimitOf(openingPool, cycleVr.poolLimitRate());
-        // 다음 롤오버 예정값 — 롤오버와 같은 램프 시계(최초 사이클 시작일 기준 경과 주수)로 due일 시점 값을 미리 계산
-        LocalDate nextRolloverDate = cycleDetail.nextRolloverDate(rolloverBaseDate);
-        Long weeksAtNext = nextRolloverDate != null && firstCycleStart != null
-                ? StrategyVrDetail.rampWeeks(firstCycleStart, nextRolloverDate) : null;
+        // 다음 롤오버 예정일 — VrCycleRolloverService와 같은 규칙: 사이클이 열린 버전 주기의 due일 이전(당일 포함) 마지막 거래일, 캘린더가 없으면 due일
+        LocalDate dueDate = cycleDetail.nextRolloverDate(rolloverBaseDate);
+        LocalDate nextRolloverDate = dueDate == null ? null
+                : SessionTradeDates.lastOpenOnOrBefore(dueDate, marketCalendarPort).orElse(dueDate);
+        // 다음 롤오버 예정값 — 롤오버와 같은 램프 시계(현재 사이클 램프 주수 + 사이클이 열린 버전 주기)로 미리 계산, 램프 값(G·pool 상한)은 활성 버전
+        // 램프 주수가 없는 사이클(컬럼 도입 전 이미지가 만든 행)만 최초 사이클 시작일부터 due일까지 일수 반올림으로 대신한다
+        Long weeksAtNext = null;
+        if (dueDate != null && cycleVr.rampWeeks() != null) {
+            weeksAtNext = cycleVr.rampWeeks() + cycleDetail.intervalWeeks();
+        } else if (dueDate != null && firstCycleStart != null) {
+            weeksAtNext = StrategyVrDetail.rampWeeksAtDue(firstCycleStart, dueDate);
+        }
         return new VrSummary(
                 cycleVr.value(), vrDetail.bandWidth(), vrDetail.intervalWeeks(),
                 vrDetail.recurringAmount(), poolLimit, currentPool, cycleVr.poolLimitRate(), cycleVr.gradient(),
