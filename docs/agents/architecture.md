@@ -14,12 +14,12 @@ Hexagonal Architecture(Port & Adapter) + Spring Modulith 애그리게이트 모�
 
 ```
 # 한 애플리케이션(ApiApplication) — api 7 + trading-core 8 + shared 3 = 18     NamedInterface
-api.finance     가계부                                  domain/port/event
-api.notify      Telegram/FCM 아웃바운드 게이트웨이       port/domain/api
-api.market      공포탐욕지수                             domain/port/event
-api.benchmark   주택/ETF 벤치마크 비교                   domain/port/event/schedule
-api.ops         관리자 조회·정정·런타임 설정·감사     domain/port
-api.user        가입·승인·프로필·JWT 인증                domain/api/port/event
+api.finance     가계부                                  api/events
+api.notify      Telegram/FCM 아웃바운드 게이트웨이       api
+api.market      공포탐욕지수                             events
+api.benchmark   주택/ETF 벤치마크 비교                   api/events
+api.ops         관리자 조회·정정·런타임 설정·감사     api
+api.user        가입·승인·프로필·JWT 인증                api/events
 api.app         크로스모듈 fan-out 앱셸                  (없음)
 shared.kernel   공유 enum·이벤트(OPEN)
 shared.contract 프로세스 경계 wire record(OPEN)
@@ -27,20 +27,20 @@ shared.platform 공용 인프라 leaf(OPEN)
 
 # trading-core 패키지(com.kista.tradingcore, 같은 애플리케이션) — trading-core 8   (모듈 ID)
 matching        주문생성 커널(순수 계산)                 kernel
-broker          증권사 연동(메리츠·토스·Mock 등)   domain/port/application
-trading         주문·사이클 실행·전략 설정               domain/port/schedule/event
-stats           통계·백테스트·포트폴리오 조회            domain/port
+broker          증권사 연동(메리츠·토스·Mock 등)   api
+trading         주문·사이클 실행·전략 설정               api/events
+stats           통계·백테스트·포트폴리오 조회            api
 notify          매매 알림 리스너·게이트웨이              (없음) — ID trading-notify
-calendar        미국 시장 휴장일·세션·거래일 계산        domain/port/api
-privacy         FIDA 기준 매매표 SSOT                    domain/port/api/event
-account         계좌 자격증명·브로커 연결                domain/api/port/event
+calendar        미국 시장 휴장일·세션·거래일 계산        api
+privacy         FIDA 기준 매매표 SSOT                    api/events
+account         계좌 자격증명·브로커 연결                api/events
 ```
 shared 외 모듈은 전부 CLOSED. 모듈 문서 경로는 `modules/api/<ID>.md`·`modules/shared/<ID>.md`·`modules/tradingcore/<ID>.md`.
 
 ### Spring Modulith 모듈 구성
 모듈 모델은 하나다(`ApplicationModules.of(ApiApplication.class)`, `@Modulithic(additionalPackages = {"com.kista.shared", "com.kista.tradingcore"})`). 감지 전략은 `explicitly-annotated`라 **새 모듈은 `package-info`의 `@ApplicationModule(id = ...)`를 반드시 지정**하고 ID는 전체에서 고유해야 한다(trading-core 알림은 `trading-notify`). 문서에서는 패키지 기준 `api.notify`/`tradingcore.notify`처럼 쓴다.
 
-모듈 간 참조는 상대 모듈이 공개한 NamedInterface(도메인 타입 또는 own-type projection)만 거친다. 한 컨텍스트라 EPR 이벤트가 모듈 사이로 그대로 전달된다(`public.event_publication`). `trade.event` Pub/Sub만 web·worker 사이 Redis 전달로 남는다. root→trading-core는 직접 호출(내부 HTTP 없음), 반대 방향은 trading-core 포트+root 구현(포트 역전). worker 전용 root 컨트롤러는 `@EngineEndpoint`+Caddy `@trading`.
+모듈 간 참조는 상대 모듈의 NamedInterface `api`(타입 단위, 시그니처 타입은 propagate)·`events`(`application.event`)만 거친다(예외: matching `kernel`, decisions.md R6). CLOSED 모듈은 `allowedDependencies`에 의존 대상을 모두 적는다(가드 `ModulithArchitectureTest`). 한 컨텍스트라 EPR 이벤트가 모듈 사이로 그대로 전달된다(`public.event_publication`). `trade.event` Pub/Sub만 web·worker 사이 Redis 전달로 남는다. root→trading-core는 직접 호출(내부 HTTP 없음), 반대 방향은 trading-core 포트+root 구현(포트 역전). worker 전용 root 컨트롤러는 `@EngineEndpoint`+Caddy `@trading`.
 
 ### 웹 계층 공통
 - 컨트롤러는 `@AuthenticationPrincipal UUID userId`로 주입한다. `SecurityContextHolder` 수동 호출 금지

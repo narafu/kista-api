@@ -61,6 +61,15 @@ r4 5커밋을 main 위로 cherry-pick한 뒤 R5 2커밋. 이벤트 클래스는 
 - 안 옮긴 것: `UserDeletedNotifier`·`CompositeUserNotificationAdapter`·`UserFcmCleanupListener`·tradingcore notifier(05 18절), `SchedulerNotifier`(발행자가 shared.platform).
 - 배포 직전(사용자, 운영 DB): `public`·`trading` 두 테이블에서 `SELECT id, listener_id, publication_date FROM <schema>.event_publication WHERE completion_date IS NULL AND (listener_id LIKE 'com.kista.api.notify.adapter.out.gateway.AlertNotifier.%' OR listener_id LIKE 'com.kista.api.admin.%');` 0행이면 그대로 배포, 남으면 위 표대로 처리하고 완료 위장 금지. web·worker 둘 다 교체된 뒤 같은 쿼리를 다시 본다(`deploy/hooks/epr-orphans.sh`가 남은 고아를 막는다).
 
+## R6 실행 기록 (2026-12-12, 브랜치 `refactor/r6-public-api-narrowing` — R5 위, main 미반영, push만)
+
+- 01 단계 C 상태(착수 때 확인): 미착수. 단계 C는 02(N7) 뒤라 포트 삭제가 없다 → `PENDING_REMOVAL_CEILING` 53 그대로.
+- 패키지 통째 공개 `domain`·`port`·`schedule`·`application`(broker)·`marketdata`(broker 타입 단위)를 지우고, 바깥이 실제로 쓰는 타입 72개에만 타입 단위 `@NamedInterface("api")`를 달았다. `event` 패키지는 `events`로 이름만 바꿨다. 시그니처·필드 타입은 propagate로 함께 공개된다.
+- 바깥이 주입하는 포트(broker 9·trading 3·user 2·notify 1)는 호출 쪽을 서비스로 바꾸지 않고 포트에 `api`를 달았다. 포트를 걷는 일은 01 단계 C 몫(decisions.md "NamedInterface 공개 범위(R6)").
+- matching은 정지 조건대로 `kernel` 통째 공개 유지(35타입, 전부 계산 입력·출력).
+- 15개 CLOSED 모듈에 `allowedDependencies`(OPEN shared 모듈도 이름으로 적는다). 가드: `ModulithArchitectureTest`의 이름 검사·선언 검사 + Modulith `verify()`.
+- 동작·빈·FQCN 변경 없음(어노테이션과 package-info뿐). EPR·운영 DB 영향 없음. 배포는 R5 뒤, web·worker 같은 SHA.
+
 문서 항목(R 중 해당 단위에서): `AccountBudgetLock` 주석을 "엔진 단일 프로세스 전제(05 1-1)"로(14-5), 모듈 관계도 Modulith `Documenter` 전환은 G.
 
 ## 실행
