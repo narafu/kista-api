@@ -937,6 +937,28 @@ class CapitalLedgerServiceTest {
     }
 
     @Test
+    @DisplayName("VR 주식 추가 — V=0인데 보유 주식이 있으면 V를 0으로 둔다(첫 롤오버가 평가금으로 정함)")
+    void vr_injectShares_valueZeroWithHoldings_keepsValueZero() {
+        // 현금 시작 VR이 첫 롤오버 전에 산 50주 — V가 추가분 가치(1×50)로만 잡히면 다음 장 매도 사다리가 51주를 헐값에 판다
+        stubVr("50", "0", 0);
+
+        service.inject(strategyId, userId, new InjectCapitalCommand(null, 1, new BigDecimal("40.00")), new BigDecimal("50.00"));
+
+        assertThat(updatedBalance().holdings()).isEqualByComparingTo("51");
+        verify(strategyCycleVrPort, never()).save(any());
+    }
+
+    @Test
+    @DisplayName("VR 주식 추가 — 0주·V=0에서 추가하면 V = 수량×현재가")
+    void vr_injectShares_fromZeroHoldings_setsValueToMarketValue() {
+        stubVr("0", "0", 0);
+
+        service.inject(strategyId, userId, new InjectCapitalCommand(null, 4, new BigDecimal("40.00")), new BigDecimal("50.00"));
+
+        assertThat(savedCycleVr().value()).isEqualByComparingTo("200.00"); // 0 + 4×50
+    }
+
+    @Test
     @DisplayName("VR 주식 인출 — V × 남은/기존 수량, 원금은 평단 기준")
     void vr_withdrawShares_inPlace_scalesValue() {
         stubVr("10", "1000.00", 0);

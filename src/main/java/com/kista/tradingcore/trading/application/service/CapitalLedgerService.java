@@ -119,9 +119,13 @@ public class CapitalLedgerService {
         if (strategy.isVr() && shares > 0) {
             // 추가 주식은 현재 시장가치만큼 V에 더한다 — 밴드 안 위치 유지(현금 추가는 V 그대로, 다음 롤오버 pool/G 항이 반영)
             StrategyCycleVrDetail vr = requireCycleVr(cycle);
-            BigDecimal newValue = vr.value().add(sharesBd.multiply(currentPrice))
-                    .setScale(Currency.USD.amountScale(), RoundingMode.HALF_UP);
-            strategyCycleVrPort.save(new StrategyCycleVrDetail(cycle.id(), newValue, vr.gradient(), vr.poolLimitRate()));
+            // V=0인데 이미 보유 주식이 있으면(현금 시작 후 첫 롤오버 전) V는 0으로 둔다 — 추가분만 V로 잡으면 매도 사다리가 보유 전량을 헐값에 판다. 첫 롤오버가 평가금 기준으로 V를 정한다
+            boolean bootstrapWithHoldings = vr.value().signum() == 0 && old.holdings().signum() > 0;
+            if (!bootstrapWithHoldings) {
+                BigDecimal newValue = vr.value().add(sharesBd.multiply(currentPrice))
+                        .setScale(Currency.USD.amountScale(), RoundingMode.HALF_UP);
+                strategyCycleVrPort.save(new StrategyCycleVrDetail(cycle.id(), newValue, vr.gradient(), vr.poolLimitRate()));
+            }
         }
         // 이력 기록 — 원금 변화 = 예수금 추가분 + 주식 매입원가
         cycleCapitalEventPort.save(new CycleCapitalEvent(null, cycle.id(), latest.id(), CycleCapitalEvent.Kind.INJECT,
