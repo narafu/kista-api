@@ -103,11 +103,11 @@ public record TradingCycleResponse(
             int pStepWeeks,
             @Schema(description = "poolLimitRate 램프 하한값", example = "0.50")
             BigDecimal poolLimitFloor,
-            @Schema(description = "다음 리밸런싱(롤오버) 예정일 = 사이클 시작일 + 주기. 이 날 이후 첫 마감 리포트에서 교체된다(평가 종가는 이 날, 미국 휴장일이면 직전 거래일). 종가가 없으면 다음 매매일에 재시도하므로 교체 전까지 지난 날짜일 수 있다. 종료된 전략·종료 사이클이면 null", example = "2026-12-24")
+            @Schema(description = "다음 리밸런싱(롤오버) 예정일 = 사이클 시작일 + 주기, 그날이 비거래일(KST 일·월, 미국 휴장)이면 그 직전 거래일. 이 날 마감 리포트에서 이 날 종가로 평가해 교체된다. 종가가 없으면 다음 매매일에 재시도하므로 교체 전까지 지난 날짜일 수 있다. 종료된 전략·종료 사이클이면 null", example = "2026-12-24")
             @Nullable LocalDate nextRolloverDate,
-            @Schema(description = "다음 롤오버(nextRolloverDate) 시점에 적용될 gradient — 램프 재계산 예정값, 롤오버 배치가 밀리면 달라질 수 있음. nextRolloverDate가 null이면 null", example = "12")
+            @Schema(description = "다음 롤오버(nextRolloverDate) 시점에 적용될 gradient — 램프 재계산 예정값(최초 사이클 시작일부터 due일까지 경과 주수 기준, 롤오버 배치가 밀려도 같다). nextRolloverDate가 null이면 null", example = "12")
             @Nullable Integer nextGradient,
-            @Schema(description = "다음 롤오버(nextRolloverDate) 시점에 적용될 pool 상한 비율(0~1) — 램프 재계산 예정값, 롤오버 배치가 밀리면 달라질 수 있음. nextRolloverDate가 null이면 null", example = "0.65")
+            @Schema(description = "다음 롤오버(nextRolloverDate) 시점에 적용될 pool 상한 비율(0~1) — 램프 재계산 예정값(최초 사이클 시작일부터 due일까지 경과 주수 기준, 롤오버 배치가 밀려도 같다). nextRolloverDate가 null이면 null", example = "0.65")
             @Nullable BigDecimal nextPoolLimitRate
     ) {
         // trading 소유 VrSummary(com.kista.tradingcore.trading.domain.model.VrSummary) → 응답 DTO 변환

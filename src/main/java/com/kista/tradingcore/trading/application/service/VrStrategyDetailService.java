@@ -8,6 +8,8 @@ import com.kista.tradingcore.trading.domain.model.VrSummary;
 import com.kista.tradingcore.trading.domain.creation.VrRampParams;
 import com.kista.tradingcore.trading.application.port.output.StrategyCycleVrPort;
 import com.kista.tradingcore.trading.application.port.output.StrategyVrDetailPort;
+import com.kista.tradingcore.calendar.application.port.output.MarketCalendarPort;
+import com.kista.tradingcore.calendar.application.service.SessionTradeDates;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 
@@ -27,6 +29,7 @@ class VrStrategyDetailService {
 
     private final StrategyVrDetailPort strategyVrDetailPort;
     private final StrategyCycleVrPort strategyCycleVrPort;
+    private final MarketCalendarPort marketCalendarPort; // 다음 롤오버일(due일 이전 마지막 거래일) 탐색
 
     StrategyVrDetail saveVersionDetail(UUID strategyVersionId, Integer intervalWeeks,
                                        BigDecimal bandWidth, Integer recurringAmount, VrRampParams ramp) {
@@ -77,10 +80,13 @@ class VrStrategyDetailService {
             throw new IllegalStateException("VR 시작 포지션이 없습니다.");
         }
         BigDecimal poolLimit = StrategyVrDetail.poolLimitOf(openingPool, cycleVr.poolLimitRate());
-        // 다음 롤오버 예정값 — 롤오버와 같은 램프 시계(최초 사이클 시작일 기준 경과 주수)로 due일 시점 값을 미리 계산
-        LocalDate nextRolloverDate = cycleDetail.nextRolloverDate(rolloverBaseDate);
-        Long weeksAtNext = nextRolloverDate != null && firstCycleStart != null
-                ? StrategyVrDetail.rampWeeks(firstCycleStart, nextRolloverDate) : null;
+        // 다음 롤오버 예정일 — VrCycleRolloverService와 같은 규칙: 사이클이 열린 버전 주기의 due일 이전(당일 포함) 마지막 거래일, 캘린더가 없으면 due일
+        LocalDate dueDate = cycleDetail.nextRolloverDate(rolloverBaseDate);
+        LocalDate nextRolloverDate = dueDate == null ? null
+                : SessionTradeDates.lastOpenOnOrBefore(dueDate, marketCalendarPort).orElse(dueDate);
+        // 다음 롤오버 예정값 — 롤오버와 같은 램프 시계(최초 사이클 시작일부터 due일까지 경과 주수)로 미리 계산
+        Long weeksAtNext = dueDate != null && firstCycleStart != null
+                ? StrategyVrDetail.rampWeeks(firstCycleStart, dueDate) : null;
         return new VrSummary(
                 cycleVr.value(), vrDetail.bandWidth(), vrDetail.intervalWeeks(),
                 vrDetail.recurringAmount(), poolLimit, currentPool, cycleVr.poolLimitRate(), cycleVr.gradient(),
