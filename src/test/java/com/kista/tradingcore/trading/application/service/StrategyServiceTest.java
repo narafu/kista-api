@@ -384,13 +384,13 @@ class StrategyServiceTest {
     }
 
     @Test
-    @DisplayName("pause() 호출 시 이미 일시중지된 전략이면 주문을 건드리지 않고 IllegalStateException")
+    @DisplayName("pause() 호출 시 이미 일시중지된 전략이면 주문을 건드리지 않고 409 StrategyStatusConflictException")
     void pause_already_paused_does_not_cancel_orders() {
         when(strategyPort.findByIdOrThrow(STRATEGY_ID)).thenReturn(PAUSED_STRATEGY);
         when(accountPort.requireOwnedAccount(ACCOUNT_ID, USER_ID)).thenReturn(ownerAccount());
 
         assertThatThrownBy(() -> strategyService.pause(STRATEGY_ID, USER_ID))
-                .isInstanceOf(IllegalStateException.class);
+                .isExactlyInstanceOf(StrategyStatusConflictException.class);
 
         verify(orderCancelService, never()).cancelOpenOrders(any(), any());
     }
@@ -662,7 +662,7 @@ class StrategyServiceTest {
         stubArchivable(ARCHIVED_STRATEGY);
 
         assertThatThrownBy(() -> strategyService.archive(STRATEGY_ID, USER_ID))
-                .isInstanceOf(IllegalStateException.class)
+                .isExactlyInstanceOf(StrategyStatusConflictException.class)
                 .hasMessage("이미 종료된 전략입니다.");
     }
 
@@ -713,6 +713,19 @@ class StrategyServiceTest {
         strategyService.resume(STRATEGY_ID, USER_ID);
 
         verify(strategyPort).updateStatusUnlessArchived(STRATEGY_ID, StrategyStatus.ACTIVE);
+    }
+
+    @Test
+    @DisplayName("resume() 호출 시 이미 활성화된 전략이면 상태를 쓰지 않고 409 StrategyStatusConflictException")
+    void resume_rejects_already_active() {
+        when(strategyPort.findByIdOrThrow(STRATEGY_ID)).thenReturn(ACTIVE_STRATEGY);
+        when(accountPort.requireOwnedAccount(ACCOUNT_ID, USER_ID)).thenReturn(ownerAccount());
+
+        assertThatThrownBy(() -> strategyService.resume(STRATEGY_ID, USER_ID))
+                .isExactlyInstanceOf(StrategyStatusConflictException.class)
+                .hasMessage("이미 활성화된 전략입니다.");
+
+        verify(strategyPort, never()).updateStatusUnlessArchived(any(), any());
     }
 
     @Test

@@ -1,5 +1,6 @@
 package com.kista.tradingcore.trading.application.service;
 
+import com.kista.tradingcore.broker.domain.model.BrokerCallFailedException;
 import com.kista.tradingcore.calendar.domain.model.DstInfo;
 import static com.kista.shared.support.FixedClockTestConfig.FIXED;
 import static com.kista.tradingcore.support.StrategyCommands.*;
@@ -680,6 +681,20 @@ class VrReconfigureServiceTest {
         StrategyValidation validation = service.validate(strategyId, requesterId, cmd);
 
         assertThat(validation.fieldErrors()).containsExactly(new StrategyValidation.FieldError("gMax", thrown.getMessage()));
+    }
+
+    @Test
+    @DisplayName("검증: 현재가 조회의 예상 밖 실패(재설정은 502)도 검증 POST에서는 200 fieldErrors로 돌려준다")
+    void validate_priceCallFailure_returnsFieldError() {
+        stubHappyPathChain();
+        when(pricePort.currentPrices(account.toBrokerRef(), List.of(StrategyTicker.TQQQ))).thenThrow(new IllegalStateException("시세 없음"));
+        ReconfigureVrCommand cmd = reconfigureVr().bandWidth("20.00").build();
+        assertThat(catchThrowable(() -> service.reconfigure(strategyId, requesterId, cmd))).isExactlyInstanceOf(BrokerCallFailedException.class);
+
+        StrategyValidation validation = service.validate(strategyId, requesterId, cmd);
+
+        assertThat(validation.fieldErrors()).extracting(StrategyValidation.FieldError::detail)
+                .containsExactly("증권사 API 조회에 실패했습니다. 잠시 후 다시 시도할 수 있습니다.");
     }
 
     @Test
