@@ -3,8 +3,10 @@ package com.kista.api.finance.domain.model;
 import java.util.UUID;
 
 // 그룹 공유(shareToGroup)/해제(unshare) 대상 애그리게이트 공통 계약.
-// FinanceBudget/FinanceTransaction/AssetSnapshot이 구현 — application.service.finance.GroupShareSupport가 공용 로직에 사용한다.
+// FinanceAccount/FinanceBudget/FinanceTransaction/AssetSnapshot/FinanceCategory가 구현 —
+// application.service.GroupShareSupport·FinanceAccessSupport가 공용 로직에 사용한다.
 public interface GroupShareable<T extends GroupShareable<T>> {
+    UUID id();
     UUID userId();
     UUID groupId();
 

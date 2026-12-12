@@ -32,4 +32,10 @@ public record AssetSnapshot(
     public AssetSnapshot withGroupId(UUID groupId) {
         return new AssetSnapshot(id, groupId, categoryId, accountId, userId, entryDate, assetClass, market, strategy, memo, amount, createdAt);
     }
+
+    // 수정: 식별자·소유(id·groupId·userId)와 createdAt은 그대로 두고 커맨드의 입력 필드만 바꾼 사본
+    public AssetSnapshot with(AssetSnapshotCommand command) {
+        return new AssetSnapshot(id, groupId, command.categoryId(), command.accountId(), userId, command.entryDate(),
+                command.assetClass(), command.market(), command.strategy(), command.memo(), command.amount(), createdAt);
+    }
 }

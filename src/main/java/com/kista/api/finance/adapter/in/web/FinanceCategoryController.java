@@ -18,9 +18,7 @@ import org.springframework.web.bind.annotation.*;
 
 import java.net.URI;
 import java.util.List;
-import java.util.Map;
 import java.util.UUID;
-import java.util.stream.Collectors;
 
 @Tag(name = "재무", description = "가계부(카테고리·계좌·예산·거래·자산·그룹) API")
 @RestController
@@ -36,22 +34,9 @@ public class FinanceCategoryController {
     public Items<FinanceCategoryResponse> list(
             @AuthenticationPrincipal UUID userId,
             @RequestParam(required = false) FinanceCategory.Type type) {
-        List<FinanceCategory> flat = financeCategoryService.list(userId, type);
-        Map<UUID, List<FinanceCategory>> byParent = flat.stream()
-                .filter(c -> c.parentId() != null)
-                .collect(Collectors.groupingBy(FinanceCategory::parentId));
-        return Items.of(flat.stream()
-                .filter(c -> c.parentId() == null)
-                .map(root -> toResponse(root, byParent))
+        return Items.of(financeCategoryService.listTree(userId, type).stream()
+                .map(FinanceCategoryResponse::from)
                 .toList());
-    }
-
-    // 재귀적으로 카테고리 계층을 조립해 임의 depth 트리 구성
-    private FinanceCategoryResponse toResponse(FinanceCategory category, Map<UUID, List<FinanceCategory>> byParent) {
-        List<FinanceCategoryResponse> children = byParent.getOrDefault(category.id(), List.of()).stream()
-                .map(child -> toResponse(child, byParent))
-                .toList();
-        return FinanceCategoryResponse.from(category, children);
     }
 
     @Operation(summary = "카테고리 등록")
