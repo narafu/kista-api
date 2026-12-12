@@ -13,13 +13,12 @@ Hexagonal Architecture(Port & Adapter) + Spring Modulith 애그리게이트 모�
 모듈 상세는 각 모듈 디렉토리의 `CLAUDE.md`가 자동 로드한다. 여러 모듈을 함께 다룰 때는 `docs/agents/modules/<루트>/<ID>.md`를 직접 Read.
 
 ```
-# 한 애플리케이션(ApiApplication) — api 8 + trading-core 8 + shared 3 = 19     NamedInterface
+# 한 애플리케이션(ApiApplication) — api 7 + trading-core 8 + shared 3 = 18     NamedInterface
 api.finance     가계부                                  domain/port/event
 api.notify      Telegram/FCM 아웃바운드 게이트웨이       port/domain/api
 api.market      공포탐욕지수                             domain/port/event
 api.benchmark   주택/ETF 벤치마크 비교                   domain/port/event/schedule
 api.ops         관리자 조회·정정·런타임 설정·감사     domain/port
-api.admin       이벤트 리스너 2개(나머지는 api.ops)      (없음)
 api.user        가입·승인·프로필·JWT 인증                domain/api/port/event
 api.app         크로스모듈 fan-out 앱셸                  (없음)
 shared.kernel   공유 enum·이벤트(OPEN)

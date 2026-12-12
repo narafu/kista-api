@@ -1456,7 +1456,7 @@ flows:
         to: [web, telegram]
         title: 매매 엔진에서 오류 발생
         desc: >-
-          매매 엔진의 매매 관리자 알림도 같은 오류 보고 이벤트를 만든다. 한 애플리케이션이라 admin AppErrorRaisedListener가 바로 받아 저장한다.
+          매매 엔진의 매매 관리자 알림도 같은 오류 보고 이벤트를 만든다. 한 애플리케이션이라 ops AppErrorRaisedListener가 바로 받아 저장한다.
           매매 배치 실패 알림은 관리자 텔레그램으로 나간다.
         code: [TradingNotifyAdapter#notifyError, TradingAlertNotifier#onTradingError, AppErrorRaisedListener#on]
         state: "app_error_logs → 행 추가"
