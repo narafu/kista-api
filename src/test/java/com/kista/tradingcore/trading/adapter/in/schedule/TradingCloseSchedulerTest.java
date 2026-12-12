@@ -49,10 +49,10 @@ import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.Mockito.*;
-import com.kista.shared.kernel.StrategyType;
+import static com.kista.tradingcore.support.TradingFixtures.aStrategy;
+import static com.kista.tradingcore.support.TradingFixtures.aStrategyCycle;
 import com.kista.tradingcore.trading.domain.model.StrategyStatus;
 import com.kista.shared.kernel.StrategyTicker;
-import com.kista.tradingcore.trading.domain.model.StrategyCycleSeedType;
 
 @ExtendWith(MockitoExtension.class)
 class TradingCloseSchedulerTest {
@@ -86,13 +86,16 @@ class TradingCloseSchedulerTest {
     }
 
     private Strategy mockStrategy() {
-        return new Strategy(CYCLE_ID, ACCOUNT_ID, StrategyType.INFINITE,
-                StrategyStatus.ACTIVE, StrategyTicker.SOXL, StrategyCycleSeedType.NONE);
+        return aStrategy().id(CYCLE_ID).accountId(ACCOUNT_ID).build();
     }
 
     private StrategyCycle mockStrategyCycle(UUID strategyId) {
-        return new StrategyCycle(UUID.randomUUID(), strategyId, new BigDecimal("1000.00"),
-                null, LocalDate.now(), null, Instant.now());
+        return aStrategyCycle()
+                .strategyId(strategyId)
+                .startAmount(new BigDecimal("1000.00"))
+                .startDate(LocalDate.now())
+                .createdAt(Instant.now())
+                .build();
     }
 
     private TradingUserProfile mockUser() {
@@ -183,8 +186,11 @@ class TradingCloseSchedulerTest {
     @Test
     void run_addsPausedStrategiesWithOrders_activeWinsOnDuplicate() throws InterruptedException {
         Strategy active = mockStrategy();
-        Strategy pausedOnly = new Strategy(UUID.randomUUID(), ACCOUNT_ID, StrategyType.INFINITE,
-                StrategyStatus.PAUSED, StrategyTicker.TQQQ, StrategyCycleSeedType.NONE);
+        Strategy pausedOnly = aStrategy()
+                .accountId(ACCOUNT_ID)
+                .status(StrategyStatus.PAUSED)
+                .ticker(StrategyTicker.TQQQ)
+                .build();
         Strategy pausedDuplicate = active.withStatus(StrategyStatus.PAUSED); // 두 쿼리 사이 정지된 같은 전략
         when(strategyPort.findAllActive(ACTIVE_USER_IDS)).thenReturn(List.of(active));
         when(strategyPort.findNotActiveWithReportableOrders(eq(DATE), eq(ACTIVE_USER_IDS)))

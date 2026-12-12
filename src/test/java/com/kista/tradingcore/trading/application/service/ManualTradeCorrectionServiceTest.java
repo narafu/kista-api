@@ -40,6 +40,10 @@ import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
+import static com.kista.tradingcore.support.TradingFixtures.aStrategy;
+import static com.kista.tradingcore.support.TradingFixtures.anAccount;
+import static com.kista.tradingcore.support.TradingFixtures.aStrategyCycle;
+import static com.kista.tradingcore.support.TradingFixtures.aCyclePosition;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.argThat;
@@ -84,13 +88,35 @@ class ManualTradeCorrectionServiceTest {
 
     @Test
     void correctManualFills_liquidatingSell_savesFilledOrdersAndPausesStrategy() {
-        Account account = new Account(ACCOUNT_ID, USER_ID, "TOSS", "12345678", "app", "secret", null, Broker.TOSS, null, null);
-        Strategy strategy = new Strategy(STRATEGY_ID, ACCOUNT_ID, StrategyType.PRIVACY, StrategyStatus.ACTIVE,
-                StrategyTicker.SOXL, StrategyCycleSeedType.MAX);
-        StrategyCycle cycle = new StrategyCycle(CYCLE_ID, STRATEGY_ID, VERSION_ID, new BigDecimal("6989.00"),
-                null, LocalDate.of(2026, 6, 21), null, Instant.now());
-        CyclePosition latest = new CyclePosition(UUID.randomUUID(), CYCLE_ID, new BigDecimal("6665.31"),
-                new BigDecimal("266.65"), new BigDecimal("223.41"), BigDecimal.valueOf(2), Instant.now());
+        Account account = anAccount()
+                .id(ACCOUNT_ID)
+                .userId(USER_ID)
+                .nickname("TOSS")
+                .accountNo("12345678")
+                .appKey("app")
+                .build();
+        Strategy strategy = aStrategy()
+                .id(STRATEGY_ID)
+                .accountId(ACCOUNT_ID)
+                .type(StrategyType.PRIVACY)
+                .cycleSeedType(StrategyCycleSeedType.MAX)
+                .build();
+        StrategyCycle cycle = aStrategyCycle()
+                .id(CYCLE_ID)
+                .strategyId(STRATEGY_ID)
+                .strategyVersionId(VERSION_ID)
+                .startAmount(new BigDecimal("6989.00"))
+                .startDate(LocalDate.of(2026, 6, 21))
+                .createdAt(Instant.now())
+                .build();
+        CyclePosition latest = aCyclePosition()
+                .strategyCycleId(CYCLE_ID)
+                .deposit(new BigDecimal("6665.31"))
+                .closingPrice(new BigDecimal("266.65"))
+                .avgPrice(new BigDecimal("223.41"))
+                .holdings(BigDecimal.valueOf(2))
+                .createdAt(Instant.now())
+                .build();
         ManualTradeCorrectionCommand command = new ManualTradeCorrectionCommand(
                 USER_ID, ACCOUNT_ID, STRATEGY_ID,
                 List.of(new ManualTradeCorrectionCommand.Fill(
@@ -142,13 +168,31 @@ class ManualTradeCorrectionServiceTest {
 
     // FIXED 시각(12:00 KST, postClose 이후) 그대로인 픽스처 — 마감 리포트 창 가드 테스트용
     private void stubWindowFixture(List<Order> ordersOnDate, Broker broker) {
-        Account account = new Account(ACCOUNT_ID, USER_ID, "TOSS", "12345678", "app", "secret", null, broker, null, null);
-        Strategy strategy = new Strategy(STRATEGY_ID, ACCOUNT_ID, StrategyType.PRIVACY, StrategyStatus.ACTIVE,
-                StrategyTicker.SOXL, StrategyCycleSeedType.NONE);
-        StrategyCycle cycle = new StrategyCycle(CYCLE_ID, STRATEGY_ID, VERSION_ID, new BigDecimal("6989.00"),
-                null, LocalDate.of(2026, 1, 1), null, Instant.now());
-        CyclePosition latest = new CyclePosition(UUID.randomUUID(), CYCLE_ID, new BigDecimal("6665.31"),
-                new BigDecimal("266.65"), new BigDecimal("223.41"), BigDecimal.valueOf(2), Instant.now());
+        Account account = anAccount()
+                .id(ACCOUNT_ID)
+                .userId(USER_ID)
+                .nickname("TOSS")
+                .accountNo("12345678")
+                .appKey("app")
+                .broker(broker)
+                .build();
+        Strategy strategy = aStrategy().id(STRATEGY_ID).accountId(ACCOUNT_ID).type(StrategyType.PRIVACY).build();
+        StrategyCycle cycle = aStrategyCycle()
+                .id(CYCLE_ID)
+                .strategyId(STRATEGY_ID)
+                .strategyVersionId(VERSION_ID)
+                .startAmount(new BigDecimal("6989.00"))
+                .startDate(LocalDate.of(2026, 1, 1))
+                .createdAt(Instant.now())
+                .build();
+        CyclePosition latest = aCyclePosition()
+                .strategyCycleId(CYCLE_ID)
+                .deposit(new BigDecimal("6665.31"))
+                .closingPrice(new BigDecimal("266.65"))
+                .avgPrice(new BigDecimal("223.41"))
+                .holdings(BigDecimal.valueOf(2))
+                .createdAt(Instant.now())
+                .build();
         when(accountPort.findByIdOrThrow(ACCOUNT_ID)).thenReturn(account);
         when(strategyPort.findByIdOrThrow(STRATEGY_ID)).thenReturn(strategy);
         when(strategyCyclePort.requireLatestByStrategyId(STRATEGY_ID)).thenReturn(cycle);
@@ -230,13 +274,30 @@ class ManualTradeCorrectionServiceTest {
 
     @Test
     void correctManualFills_sellQuantityGreaterThanHoldings_throws() {
-        Account account = new Account(ACCOUNT_ID, USER_ID, "TOSS", "12345678", "app", "secret", null, Broker.TOSS, null, null);
-        Strategy strategy = new Strategy(STRATEGY_ID, ACCOUNT_ID, StrategyType.PRIVACY, StrategyStatus.ACTIVE,
-                StrategyTicker.SOXL, StrategyCycleSeedType.NONE);
-        StrategyCycle cycle = new StrategyCycle(CYCLE_ID, STRATEGY_ID, VERSION_ID, new BigDecimal("6989.00"),
-                null, LocalDate.of(2026, 6, 21), null, Instant.now());
-        CyclePosition latest = new CyclePosition(UUID.randomUUID(), CYCLE_ID, new BigDecimal("6665.31"),
-                new BigDecimal("266.65"), new BigDecimal("223.41"), BigDecimal.valueOf(2), Instant.now());
+        Account account = anAccount()
+                .id(ACCOUNT_ID)
+                .userId(USER_ID)
+                .nickname("TOSS")
+                .accountNo("12345678")
+                .appKey("app")
+                .build();
+        Strategy strategy = aStrategy().id(STRATEGY_ID).accountId(ACCOUNT_ID).type(StrategyType.PRIVACY).build();
+        StrategyCycle cycle = aStrategyCycle()
+                .id(CYCLE_ID)
+                .strategyId(STRATEGY_ID)
+                .strategyVersionId(VERSION_ID)
+                .startAmount(new BigDecimal("6989.00"))
+                .startDate(LocalDate.of(2026, 6, 21))
+                .createdAt(Instant.now())
+                .build();
+        CyclePosition latest = aCyclePosition()
+                .strategyCycleId(CYCLE_ID)
+                .deposit(new BigDecimal("6665.31"))
+                .closingPrice(new BigDecimal("266.65"))
+                .avgPrice(new BigDecimal("223.41"))
+                .holdings(BigDecimal.valueOf(2))
+                .createdAt(Instant.now())
+                .build();
         ManualTradeCorrectionCommand command = new ManualTradeCorrectionCommand(
                 USER_ID, ACCOUNT_ID, STRATEGY_ID,
                 List.of(new ManualTradeCorrectionCommand.Fill(
@@ -261,8 +322,12 @@ class ManualTradeCorrectionServiceTest {
     @Test
     void correctManualFills_vrLiquidation_keepsCycleOpenAndActive() {
         // VR은 청산에도 사이클 유지 — 닫으면 재개가 재오픈하지 않아 좀비 사이클로 영구 정지된다
-        Strategy vr = new Strategy(STRATEGY_ID, ACCOUNT_ID, StrategyType.VR, StrategyStatus.ACTIVE,
-                StrategyTicker.TQQQ, StrategyCycleSeedType.NONE);
+        Strategy vr = aStrategy()
+                .id(STRATEGY_ID)
+                .accountId(ACCOUNT_ID)
+                .type(StrategyType.VR)
+                .ticker(StrategyTicker.TQQQ)
+                .build();
         stubSelection(vr);
 
         ManualTradeCorrectionResult result = service.correctManualFills(command(sell(2, "VR-1")));
@@ -279,8 +344,12 @@ class ManualTradeCorrectionServiceTest {
     @Test
     void DCA_보정은_원장에_반영되고_사이클은_유지() {
         // DCA는 영구 사이클 — 청산해도 사이클 유지, 원장 예수금은 기존 6665.31에 매도 대금 2 × 267.37이 더해진다
-        Strategy dca = new Strategy(STRATEGY_ID, ACCOUNT_ID, StrategyType.DCA, StrategyStatus.ACTIVE,
-                StrategyTicker.UPRO, StrategyCycleSeedType.NONE);
+        Strategy dca = aStrategy()
+                .id(STRATEGY_ID)
+                .accountId(ACCOUNT_ID)
+                .type(StrategyType.DCA)
+                .ticker(StrategyTicker.UPRO)
+                .build();
         stubSelection(dca);
 
         ManualTradeCorrectionResult result = service.correctManualFills(command(sell(2, "DCA-1")));
@@ -346,20 +415,31 @@ class ManualTradeCorrectionServiceTest {
     }
 
     private Account account() {
-        return new Account(ACCOUNT_ID, USER_ID, "TOSS", "12345678", "app", "secret", null, Broker.TOSS, null, null);
+        return anAccount().id(ACCOUNT_ID).userId(USER_ID).nickname("TOSS").accountNo("12345678").appKey("app").build();
     }
 
     private Strategy privacy() {
-        return new Strategy(STRATEGY_ID, ACCOUNT_ID, StrategyType.PRIVACY, StrategyStatus.ACTIVE,
-                StrategyTicker.SOXL, StrategyCycleSeedType.NONE);
+        return aStrategy().id(STRATEGY_ID).accountId(ACCOUNT_ID).type(StrategyType.PRIVACY).build();
     }
 
     // 보유 2주 사이클까지 선택 체인 stub — 중복 검사에서 거절되는 경로는 포지션 조회 전에 끝나므로 lenient
     private void stubSelection(Strategy strategy) {
-        StrategyCycle cycle = new StrategyCycle(CYCLE_ID, STRATEGY_ID, VERSION_ID, new BigDecimal("6989.00"),
-                null, LocalDate.of(2026, 6, 21), null, Instant.now());
-        CyclePosition latest = new CyclePosition(UUID.randomUUID(), CYCLE_ID, new BigDecimal("6665.31"),
-                new BigDecimal("266.65"), new BigDecimal("223.41"), BigDecimal.valueOf(2), Instant.now());
+        StrategyCycle cycle = aStrategyCycle()
+                .id(CYCLE_ID)
+                .strategyId(STRATEGY_ID)
+                .strategyVersionId(VERSION_ID)
+                .startAmount(new BigDecimal("6989.00"))
+                .startDate(LocalDate.of(2026, 6, 21))
+                .createdAt(Instant.now())
+                .build();
+        CyclePosition latest = aCyclePosition()
+                .strategyCycleId(CYCLE_ID)
+                .deposit(new BigDecimal("6665.31"))
+                .closingPrice(new BigDecimal("266.65"))
+                .avgPrice(new BigDecimal("223.41"))
+                .holdings(BigDecimal.valueOf(2))
+                .createdAt(Instant.now())
+                .build();
         when(accountPort.findByIdOrThrow(ACCOUNT_ID)).thenReturn(account());
         when(strategyPort.findByIdOrThrow(STRATEGY_ID)).thenReturn(strategy);
         when(strategyCyclePort.requireLatestByStrategyId(STRATEGY_ID)).thenReturn(cycle);
@@ -378,8 +458,12 @@ class ManualTradeCorrectionServiceTest {
     @Test
     void correctManualFills_rejects_archived_strategy() {
         when(accountPort.findByIdOrThrow(ACCOUNT_ID)).thenReturn(account());
-        when(strategyPort.findByIdOrThrow(STRATEGY_ID)).thenReturn(new Strategy(STRATEGY_ID, ACCOUNT_ID, StrategyType.PRIVACY,
-                StrategyStatus.ARCHIVED, StrategyTicker.SOXL, StrategyCycleSeedType.NONE));
+        when(strategyPort.findByIdOrThrow(STRATEGY_ID)).thenReturn(aStrategy()
+                .id(STRATEGY_ID)
+                .accountId(ACCOUNT_ID)
+                .type(StrategyType.PRIVACY)
+                .status(StrategyStatus.ARCHIVED)
+                .build());
 
         assertThatThrownBy(() -> service.correctManualFills(command(sell(1, "X-1"))))
                 .isInstanceOf(IllegalStateException.class).hasMessage("종료된 전략은 변경할 수 없습니다.");
@@ -428,8 +512,12 @@ class ManualTradeCorrectionServiceTest {
     }
 
     private void stubPaused() {
-        when(strategyPort.findByIdOrThrow(STRATEGY_ID)).thenReturn(new Strategy(STRATEGY_ID, ACCOUNT_ID, StrategyType.PRIVACY,
-                StrategyStatus.PAUSED, StrategyTicker.SOXL, StrategyCycleSeedType.NONE));
+        when(strategyPort.findByIdOrThrow(STRATEGY_ID)).thenReturn(aStrategy()
+                .id(STRATEGY_ID)
+                .accountId(ACCOUNT_ID)
+                .type(StrategyType.PRIVACY)
+                .status(StrategyStatus.PAUSED)
+                .build());
     }
 
     @Test

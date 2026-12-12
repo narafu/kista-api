@@ -1,10 +1,7 @@
 package com.kista.tradingcore.trading.application.service;
 
 import com.kista.shared.kernel.Currency;
-import com.kista.tradingcore.trading.domain.model.StrategyCycleSeedType;
-import com.kista.tradingcore.trading.domain.model.StrategyStatus;
 import com.kista.shared.kernel.StrategyTicker;
-import com.kista.shared.kernel.StrategyType;
 import com.kista.tradingcore.account.application.port.output.AccountPort;
 import com.kista.tradingcore.account.domain.model.Account;
 import com.kista.tradingcore.broker.adapter.out.marketdata.MarketDataClient;
@@ -15,7 +12,6 @@ import com.kista.tradingcore.support.TradingFixtures;
 import com.kista.tradingcore.trading.application.service.support.UnassignedCashCalculator;
 import com.kista.tradingcore.trading.application.service.support.UnassignedCashCalculator.SeedHolder;
 import com.kista.tradingcore.trading.domain.model.AccountLedgerTotals;
-import com.kista.tradingcore.trading.domain.model.CyclePosition;
 import com.kista.tradingcore.trading.domain.model.Strategy;
 import org.junit.jupiter.api.Test;
 
@@ -24,6 +20,9 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
+import static com.kista.tradingcore.support.TradingFixtures.aStrategy;
+import static com.kista.tradingcore.support.TradingFixtures.anAccount;
+import static com.kista.tradingcore.support.TradingFixtures.aCyclePosition;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
@@ -45,9 +44,11 @@ class AccountLedgerTotalsServiceTest {
     UUID userId = UUID.randomUUID();
 
     private static SeedHolder holder(UUID accountId, StrategyTicker ticker, String deposit, String holdings) {
-        Strategy s = new Strategy(UUID.randomUUID(), accountId, StrategyType.INFINITE, StrategyStatus.ACTIVE, ticker, StrategyCycleSeedType.NONE);
-        return new SeedHolder(s, new CyclePosition(UUID.randomUUID(), UUID.randomUUID(), new BigDecimal(deposit), null, null,
-                new BigDecimal(holdings), null));
+        Strategy s = aStrategy().accountId(accountId).ticker(ticker).build();
+        return new SeedHolder(s, aCyclePosition()
+                .deposit(new BigDecimal(deposit))
+                .holdings(new BigDecimal(holdings))
+                .build());
     }
 
     private Account toss() {
@@ -122,7 +123,15 @@ class AccountLedgerTotalsServiceTest {
     void unassigned_null_for_mock_without_balance_lookup() {
         Account toss = toss();
         holders(holder(accountId, StrategyTicker.SOXL, "100", "0"));
-        Account mock = new Account(accountId, userId, "모의", toss.accountNo(), toss.appKey(), toss.secretKey(), null, Broker.MOCK, null, null);
+        Account mock = anAccount()
+                .id(accountId)
+                .userId(userId)
+                .nickname("모의")
+                .accountNo(toss.accountNo())
+                .appKey(toss.appKey())
+                .secretKey(toss.secretKey())
+                .broker(Broker.MOCK)
+                .build();
         when(accountPort.requireOwnedAccount(accountId, userId)).thenReturn(mock);
         assertThat(service.get(accountId, userId).unassignedCash()).isNull();
         verify(calculator, never()).available(any(BrokerAccountRef.class), any(BigDecimal.class));

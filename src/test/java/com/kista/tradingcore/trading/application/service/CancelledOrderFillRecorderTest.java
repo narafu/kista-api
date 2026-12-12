@@ -2,8 +2,6 @@ package com.kista.tradingcore.trading.application.service;
 
 import com.kista.shared.kernel.OrderDirection;
 import com.kista.tradingcore.trading.domain.model.OrderStatus;
-import com.kista.shared.kernel.OrderTiming;
-import com.kista.shared.kernel.OrderType;
 import com.kista.shared.kernel.StrategyTicker;
 import com.kista.tradingcore.broker.application.port.output.ExecutionPort;
 import com.kista.tradingcore.broker.domain.model.BrokerAccountRef;
@@ -18,10 +16,10 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.List;
-import java.util.UUID;
 
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.*;
+import static com.kista.tradingcore.support.TradingFixtures.anOrder;
 
 @ExtendWith(MockitoExtension.class)
 class CancelledOrderFillRecorderTest {
@@ -39,9 +37,14 @@ class CancelledOrderFillRecorderTest {
     }
 
     private static Order cancelled(String externalId, StrategyTicker ticker) {
-        return new Order(UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID(), DAY, ticker,
-                OrderType.LOC, OrderTiming.AT_CLOSE, OrderDirection.BUY, BigDecimal.TEN, BigDecimal.valueOf(25),
-                OrderStatus.CANCELLED, externalId, null, null);
+        return anOrder()
+                .tradeDate(DAY)
+                .ticker(ticker)
+                .quantity(BigDecimal.TEN)
+                .price(BigDecimal.valueOf(25))
+                .status(OrderStatus.CANCELLED)
+                .externalOrderId(externalId)
+                .build();
     }
 
     private static Execution fill(String externalId, int qty, String price) {

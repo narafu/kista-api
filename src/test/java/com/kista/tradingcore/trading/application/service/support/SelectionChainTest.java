@@ -1,13 +1,9 @@
 package com.kista.tradingcore.trading.application.service.support;
 
-import com.kista.tradingcore.trading.domain.model.OrderStatus;
 import com.kista.tradingcore.account.application.port.output.AccountPort;
 import com.kista.tradingcore.account.domain.model.Account;
 import com.kista.tradingcore.trading.application.port.output.StrategyPort;
 import com.kista.tradingcore.trading.domain.model.Order;
-import com.kista.shared.kernel.OrderType;
-import com.kista.shared.kernel.OrderTiming;
-import com.kista.shared.kernel.OrderDirection;
 import com.kista.tradingcore.trading.domain.model.Strategy;
 import com.kista.tradingcore.support.TradingFixtures;
 import org.junit.jupiter.api.DisplayName;
@@ -20,15 +16,13 @@ import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.UUID;
 
+import static com.kista.tradingcore.support.TradingFixtures.aStrategy;
+import static com.kista.tradingcore.support.TradingFixtures.anOrder;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
-import com.kista.shared.kernel.StrategyType;
-import com.kista.tradingcore.trading.domain.model.StrategyStatus;
-import com.kista.shared.kernel.StrategyTicker;
-import com.kista.tradingcore.trading.domain.model.StrategyCycleSeedType;
 
 @ExtendWith(MockitoExtension.class)
 @DisplayName("SelectionChain 단위 테스트")
@@ -48,15 +42,17 @@ class SelectionChainTest {
     }
 
     private Strategy strategy() {
-        return new Strategy(strategyId, accountId, StrategyType.INFINITE, StrategyStatus.ACTIVE,
-                StrategyTicker.SOXL, StrategyCycleSeedType.NONE);
+        return aStrategy().id(strategyId).accountId(accountId).build();
     }
 
     // account/strategy 소속과 무관한 임의 계좌의 주문
     private Order order(UUID orderAccountId) {
-        return new Order(UUID.randomUUID(), orderAccountId, UUID.randomUUID(), LocalDate.now(),
-                StrategyTicker.SOXL, OrderType.LOC, OrderTiming.AT_CLOSE, OrderDirection.BUY,
-                BigDecimal.valueOf(10), BigDecimal.TEN, OrderStatus.PLANNED, null, null, null);
+        return anOrder()
+                .accountId(orderAccountId)
+                .tradeDate(LocalDate.now())
+                .quantity(BigDecimal.valueOf(10))
+                .price(BigDecimal.TEN)
+                .build();
     }
 
     @Test
@@ -98,8 +94,7 @@ class SelectionChainTest {
     void resolveAndValidate_strategyNotBelongToAccount() {
         Account account = account();
         // strategy가 다른 계좌에 속함
-        Strategy strategy = new Strategy(strategyId, UUID.randomUUID(), StrategyType.INFINITE,
-                StrategyStatus.ACTIVE, StrategyTicker.SOXL, StrategyCycleSeedType.NONE);
+        Strategy strategy = aStrategy().id(strategyId).build();
         when(accountPort.findByIdOrThrow(accountId)).thenReturn(account);
         when(strategyPort.findByIdOrThrow(strategyId)).thenReturn(strategy);
 

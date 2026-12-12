@@ -21,13 +21,15 @@ import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
+import static com.kista.tradingcore.support.TradingFixtures.aStrategy;
+import static com.kista.tradingcore.support.TradingFixtures.aStrategyCycle;
+import static com.kista.tradingcore.support.TradingFixtures.aCyclePosition;
+import static com.kista.tradingcore.support.TradingFixtures.anOrder;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 import com.kista.shared.kernel.StrategyType;
-import com.kista.tradingcore.trading.domain.model.StrategyStatus;
-import com.kista.tradingcore.trading.domain.model.StrategyCycleSeedType;
 
 // CycleOrderComputer 단위 테스트: VR 분기 VrInputs 조립, fail-fast, 비VR null 유지
 @ExtendWith(MockitoExtension.class)
@@ -53,21 +55,23 @@ class CycleOrderComputerTest {
     static final UUID STRATEGY_VERSION_ID = UUID.randomUUID();
 
     // INFINITE 전략
-    static final Strategy INFINITE_STRATEGY = new Strategy(
-            UUID.randomUUID(), ACCOUNT_ID, StrategyType.INFINITE,
-            StrategyStatus.ACTIVE, StrategyTicker.SOXL, StrategyCycleSeedType.NONE);
+    static final Strategy INFINITE_STRATEGY = aStrategy().accountId(ACCOUNT_ID).build();
     // VR 전략
-    static final Strategy VR_STRATEGY = new Strategy(
-            UUID.randomUUID(), ACCOUNT_ID, StrategyType.VR,
-            StrategyStatus.ACTIVE, StrategyTicker.SOXL, StrategyCycleSeedType.NONE);
+    static final Strategy VR_STRATEGY = aStrategy().accountId(ACCOUNT_ID).type(StrategyType.VR).build();
     // VR 사이클 (strategyVersionId 포함)
-    static final StrategyCycle VR_CYCLE = new StrategyCycle(
-            UUID.randomUUID(), VR_STRATEGY.id(), STRATEGY_VERSION_ID,
-            new BigDecimal("5000.00"), null, LocalDate.now(), null, null);
+    static final StrategyCycle VR_CYCLE = aStrategyCycle()
+            .strategyId(VR_STRATEGY.id())
+            .strategyVersionId(STRATEGY_VERSION_ID)
+            .startAmount(new BigDecimal("5000.00"))
+            .startDate(LocalDate.now())
+            .build();
     // INFINITE 사이클
-    static final StrategyCycle INFINITE_CYCLE = new StrategyCycle(
-            UUID.randomUUID(), INFINITE_STRATEGY.id(), STRATEGY_VERSION_ID,
-            new BigDecimal("5000.00"), null, LocalDate.now(), null, null);
+    static final StrategyCycle INFINITE_CYCLE = aStrategyCycle()
+            .strategyId(INFINITE_STRATEGY.id())
+            .strategyVersionId(STRATEGY_VERSION_ID)
+            .startAmount(new BigDecimal("5000.00"))
+            .startDate(LocalDate.now())
+            .build();
 
     static final AccountBalance BALANCE = new AccountBalance(0, null, new BigDecimal("5000.00"));
     static final BigDecimal CURRENT_PRICE = new BigDecimal("22.00");
@@ -127,9 +131,12 @@ class CycleOrderComputerTest {
     @Test
     @DisplayName("VR 전략 — opening position deposit으로 pool limit을 계산한다")
     void compute_vrStrategy_derivesPoolLimitFromOpeningPositionDeposit() {
-        StrategyCycle rolloverCycle = new StrategyCycle(
-                UUID.randomUUID(), VR_STRATEGY.id(), STRATEGY_VERSION_ID,
-                new BigDecimal("1600.00"), null, VR_START_DATE, null, null);
+        StrategyCycle rolloverCycle = aStrategyCycle()
+                .strategyId(VR_STRATEGY.id())
+                .strategyVersionId(STRATEGY_VERSION_ID)
+                .startAmount(new BigDecimal("1600.00"))
+                .startDate(VR_START_DATE)
+                .build();
         StrategyCycleVrDetail cycleVr = new StrategyCycleVrDetail(
                 rolloverCycle.id(), new BigDecimal("1000.00"), 10, new BigDecimal("0.50"));
         StrategyVrDetail vrDetail = new StrategyVrDetail(STRATEGY_VERSION_ID, 4, new BigDecimal("15.00"), 0,
@@ -154,9 +161,12 @@ class CycleOrderComputerTest {
     @Test
     @DisplayName("VR 전략 — opening pool limit의 0.005 센트를 HALF_UP으로 반올림한다")
     void compute_vrStrategy_roundsFractionalCentPoolLimitHalfUp() {
-        StrategyCycle rolloverCycle = new StrategyCycle(
-                UUID.randomUUID(), VR_STRATEGY.id(), STRATEGY_VERSION_ID,
-                new BigDecimal("1600.00"), null, VR_START_DATE, null, null);
+        StrategyCycle rolloverCycle = aStrategyCycle()
+                .strategyId(VR_STRATEGY.id())
+                .strategyVersionId(STRATEGY_VERSION_ID)
+                .startAmount(new BigDecimal("1600.00"))
+                .startDate(VR_START_DATE)
+                .build();
         StrategyCycleVrDetail cycleVr = new StrategyCycleVrDetail(
                 rolloverCycle.id(), new BigDecimal("1000.00"), 10, new BigDecimal("0.50"));
         StrategyVrDetail vrDetail = new StrategyVrDetail(STRATEGY_VERSION_ID, 4, new BigDecimal("15.00"), 0,
@@ -348,9 +358,24 @@ class CycleOrderComputerTest {
                 new CyclePositionInfiniteDetail(UUID.randomUUID(), true)));
         // 종가 (10.00 + 10.00 + 10.01) ÷ 3 = 10.00333 → 10.00
         when(cyclePositionPort.findLatestWithInfiniteDetailByCycleId(cycleId, 5)).thenReturn(List.of(
-                new CyclePosition(UUID.randomUUID(), cycleId, BigDecimal.ONE, new BigDecimal("10.00"), null, BigDecimal.ZERO, null),
-                new CyclePosition(UUID.randomUUID(), cycleId, BigDecimal.ONE, new BigDecimal("10.00"), null, BigDecimal.ZERO, null),
-                new CyclePosition(UUID.randomUUID(), cycleId, BigDecimal.ONE, new BigDecimal("10.01"), null, BigDecimal.ZERO, null)));
+                aCyclePosition()
+                        .strategyCycleId(cycleId)
+                        .deposit(BigDecimal.ONE)
+                        .closingPrice(new BigDecimal("10.00"))
+                        .holdings(BigDecimal.ZERO)
+                        .build(),
+                aCyclePosition()
+                        .strategyCycleId(cycleId)
+                        .deposit(BigDecimal.ONE)
+                        .closingPrice(new BigDecimal("10.00"))
+                        .holdings(BigDecimal.ZERO)
+                        .build(),
+                aCyclePosition()
+                        .strategyCycleId(cycleId)
+                        .deposit(BigDecimal.ONE)
+                        .closingPrice(new BigDecimal("10.01"))
+                        .holdings(BigDecimal.ZERO)
+                        .build()));
         ReverseInfiniteStrategy reverseStrategy = mock(ReverseInfiniteStrategy.class);
         CycleOrderComputer reverseComputer = new CycleOrderComputer(
                 new CycleOrderStrategies(List.of(new InfiniteCycleOrderStrategy(infiniteStrategy, reverseStrategy))),
@@ -373,7 +398,12 @@ class CycleOrderComputerTest {
         if (ledgerHasRows) {
             // 원장 행 평균 = 10.00 (일봉 평균과 다르게 잡는다)
             lenient().when(cyclePositionPort.findLatestWithInfiniteDetailByCycleId(cycleId, 5)).thenReturn(List.of(
-                    new CyclePosition(UUID.randomUUID(), cycleId, BigDecimal.ONE, new BigDecimal("10.00"), null, BigDecimal.ZERO, null)));
+                    aCyclePosition()
+                            .strategyCycleId(cycleId)
+                            .deposit(BigDecimal.ONE)
+                            .closingPrice(new BigDecimal("10.00"))
+                            .holdings(BigDecimal.ZERO)
+                            .build()));
         }
         return starPointOfReverseDay2(List.of());
     }
@@ -433,10 +463,18 @@ class CycleOrderComputerTest {
     @Test
     @DisplayName("리버스 2일차 — 같은 날 저장된 LOC 매도가 있으면 그 가격이 별지점이고 일봉을 조회하지 않는다")
     void starPoint_reusesStoredSellLegPrice() {
-        Order sell = new Order(UUID.randomUUID(), ACCOUNT_ID, INFINITE_CYCLE.id(), STAR_TRADE_DATE, StrategyTicker.SOXL,
-                com.kista.shared.kernel.OrderType.LOC, com.kista.shared.kernel.OrderTiming.AT_CLOSE, OrderDirection.SELL,
-                ReverseInfiniteStrategy.LOC_SELL_LEG, BigDecimal.ONE, new BigDecimal("25.00"),
-                com.kista.tradingcore.trading.domain.model.OrderStatus.PLANNED, null, null, null);
+        Order sell = anOrder()
+                .accountId(ACCOUNT_ID)
+                .strategyCycleId(INFINITE_CYCLE.id())
+                .tradeDate(STAR_TRADE_DATE)
+                .orderType(com.kista.shared.kernel.OrderType.LOC)
+                .timing(com.kista.shared.kernel.OrderTiming.AT_CLOSE)
+                .direction(OrderDirection.SELL)
+                .orderLeg(ReverseInfiniteStrategy.LOC_SELL_LEG)
+                .quantity(BigDecimal.ONE)
+                .price(new BigDecimal("25.00"))
+                .status(com.kista.tradingcore.trading.domain.model.OrderStatus.PLANNED)
+                .build();
 
         assertThat(starPointOfReverseDay2(List.of(sell))).isEqualTo(new BigDecimal("25.00"));
         verifyNoInteractions(alpaca);
@@ -456,12 +494,20 @@ class CycleOrderComputerTest {
     }
 
     private BigDecimal privacyValuationPrice(BigDecimal closingPrice, BigDecimal prevClose) {
-        Strategy privacy = new Strategy(UUID.randomUUID(), ACCOUNT_ID, StrategyType.PRIVACY,
-                StrategyStatus.ACTIVE, StrategyTicker.SOXL, StrategyCycleSeedType.NONE);
-        StrategyCycle cycle = new StrategyCycle(UUID.randomUUID(), privacy.id(), STRATEGY_VERSION_ID,
-                new BigDecimal("5000.00"), null, LocalDate.now(), null, null);
+        Strategy privacy = aStrategy().accountId(ACCOUNT_ID).type(StrategyType.PRIVACY).build();
+        StrategyCycle cycle = aStrategyCycle()
+                .strategyId(privacy.id())
+                .strategyVersionId(STRATEGY_VERSION_ID)
+                .startAmount(new BigDecimal("5000.00"))
+                .startDate(LocalDate.now())
+                .build();
         when(cyclePositionPort.findLatestOne(cycle.id())).thenReturn(Optional.of(
-                new CyclePosition(UUID.randomUUID(), cycle.id(), BigDecimal.ONE, closingPrice, null, BigDecimal.ZERO, null)));
+                aCyclePosition()
+                        .strategyCycleId(cycle.id())
+                        .deposit(BigDecimal.ONE)
+                        .closingPrice(closingPrice)
+                        .holdings(BigDecimal.ZERO)
+                        .build()));
         when(mockStrategies.of(StrategyType.PRIVACY)).thenReturn(mockPrivacyOrderStrategy);
         CycleOrderComputer c = new CycleOrderComputer(mockStrategies, cyclePositionPort, cyclePositionInfiniteDetailPort,
                 strategyInfiniteDetailPort, strategyCycleVrPort, strategyVrDetailPort, orderPort, alpaca, marketCalendarPort);

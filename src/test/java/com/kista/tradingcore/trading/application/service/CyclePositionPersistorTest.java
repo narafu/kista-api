@@ -23,6 +23,9 @@ import java.time.LocalDate;
 import java.util.List;
 import java.util.UUID;
 
+import static com.kista.tradingcore.support.TradingFixtures.aStrategy;
+import static com.kista.tradingcore.support.TradingFixtures.aStrategyCycle;
+import static com.kista.tradingcore.support.TradingFixtures.aCyclePosition;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 import com.kista.shared.kernel.StrategyType;
@@ -60,20 +63,28 @@ class CyclePositionPersistorTest {
     static final TradingUserProfile USER = TradingFixtures.tradingUserProfile(USER_ID);
 
     private StrategyCycle cycle(UUID strategyId) {
-        return new StrategyCycle(CYCLE_ID, strategyId, VERSION_ID,
-                new BigDecimal("1000.00"), null,
-                TODAY.minusWeeks(4), null,
-                Instant.now());
+        return aStrategyCycle()
+                .id(CYCLE_ID)
+                .strategyId(strategyId)
+                .strategyVersionId(VERSION_ID)
+                .startAmount(new BigDecimal("1000.00"))
+                .startDate(TODAY.minusWeeks(4))
+                .createdAt(Instant.now())
+                .build();
     }
 
     private Strategy vrStrategy() {
-        return new Strategy(STRATEGY_ID, ACCOUNT_ID, StrategyType.VR,
-                StrategyStatus.ACTIVE, StrategyTicker.TQQQ, StrategyCycleSeedType.MAINTAIN);
+        return aStrategy()
+                .id(STRATEGY_ID)
+                .accountId(ACCOUNT_ID)
+                .type(StrategyType.VR)
+                .ticker(StrategyTicker.TQQQ)
+                .cycleSeedType(StrategyCycleSeedType.MAINTAIN)
+                .build();
     }
 
     private Strategy infiniteStrategy() {
-        return new Strategy(STRATEGY_ID, ACCOUNT_ID, StrategyType.INFINITE,
-                StrategyStatus.ACTIVE, StrategyTicker.SOXL, StrategyCycleSeedType.MAINTAIN);
+        return aStrategy().id(STRATEGY_ID).accountId(ACCOUNT_ID).cycleSeedType(StrategyCycleSeedType.MAINTAIN).build();
     }
 
     @BeforeEach
@@ -102,12 +113,23 @@ class CyclePositionPersistorTest {
         Strategy strategy = vrStrategy();
         StrategyCycle cycle = cycle(strategy.id());
         // 이전 포지션: holdings=5 (prevHadHoldings=true)
-        CyclePosition prevPos = new CyclePosition(UUID.randomUUID(), CYCLE_ID,
-                new BigDecimal("1000.00"), PRICE, new BigDecimal("45.00"), BigDecimal.valueOf(5), Instant.now());
+        CyclePosition prevPos = aCyclePosition()
+                .strategyCycleId(CYCLE_ID)
+                .deposit(new BigDecimal("1000.00"))
+                .closingPrice(PRICE)
+                .avgPrice(new BigDecimal("45.00"))
+                .holdings(BigDecimal.valueOf(5))
+                .createdAt(Instant.now())
+                .build();
         when(cyclePositionPort.findLatestByCycleId(CYCLE_ID, 1)).thenReturn(List.of(prevPos));
         // 포지션 저장 stub
-        CyclePosition savedPos = new CyclePosition(UUID.randomUUID(), CYCLE_ID,
-                new BigDecimal("1050.00"), PRICE, null, BigDecimal.valueOf(0), Instant.now());
+        CyclePosition savedPos = aCyclePosition()
+                .strategyCycleId(CYCLE_ID)
+                .deposit(new BigDecimal("1050.00"))
+                .closingPrice(PRICE)
+                .holdings(BigDecimal.valueOf(0))
+                .createdAt(Instant.now())
+                .build();
         when(cyclePositionPort.save(any())).thenReturn(savedPos);
 
         AccountBalance balance = new AccountBalance(0, null, new BigDecimal("1050.00"));
@@ -127,8 +149,14 @@ class CyclePositionPersistorTest {
     void vr_holdingsPositive_rollIfDueCalled_noMarkEnded() {
         Strategy strategy = vrStrategy();
         StrategyCycle cycle = cycle(strategy.id());
-        CyclePosition savedPos = new CyclePosition(UUID.randomUUID(), CYCLE_ID,
-                new BigDecimal("1000.00"), PRICE, new BigDecimal("45.00"), BigDecimal.valueOf(10), Instant.now());
+        CyclePosition savedPos = aCyclePosition()
+                .strategyCycleId(CYCLE_ID)
+                .deposit(new BigDecimal("1000.00"))
+                .closingPrice(PRICE)
+                .avgPrice(new BigDecimal("45.00"))
+                .holdings(BigDecimal.valueOf(10))
+                .createdAt(Instant.now())
+                .build();
         when(cyclePositionPort.findLatestByCycleId(CYCLE_ID, 1)).thenReturn(List.of(savedPos));
         when(cyclePositionPort.save(any())).thenReturn(savedPos);
 
@@ -146,8 +174,14 @@ class CyclePositionPersistorTest {
     void saveCyclePosition_marksStrategyReportedAfterPositionSaved() {
         Strategy strategy = vrStrategy();
         StrategyCycle cycle = cycle(strategy.id());
-        CyclePosition savedPos = new CyclePosition(UUID.randomUUID(), CYCLE_ID,
-                new BigDecimal("1000.00"), PRICE, new BigDecimal("45.00"), BigDecimal.valueOf(10), Instant.now());
+        CyclePosition savedPos = aCyclePosition()
+                .strategyCycleId(CYCLE_ID)
+                .deposit(new BigDecimal("1000.00"))
+                .closingPrice(PRICE)
+                .avgPrice(new BigDecimal("45.00"))
+                .holdings(BigDecimal.valueOf(10))
+                .createdAt(Instant.now())
+                .build();
         when(cyclePositionPort.findLatestByCycleId(CYCLE_ID, 1)).thenReturn(List.of(savedPos));
         when(cyclePositionPort.save(any())).thenReturn(savedPos);
         AccountBalance balance = new AccountBalance(10, new BigDecimal("45.00"), new BigDecimal("1000.00"));
@@ -168,16 +202,27 @@ class CyclePositionPersistorTest {
         Strategy strategy = infiniteStrategy();
         StrategyCycle cycle = cycle(strategy.id());
         // 이전 포지션: holdings=5
-        CyclePosition prevPos = new CyclePosition(UUID.randomUUID(), CYCLE_ID,
-                new BigDecimal("1000.00"), PRICE, new BigDecimal("45.00"), BigDecimal.valueOf(5), Instant.now());
+        CyclePosition prevPos = aCyclePosition()
+                .strategyCycleId(CYCLE_ID)
+                .deposit(new BigDecimal("1000.00"))
+                .closingPrice(PRICE)
+                .avgPrice(new BigDecimal("45.00"))
+                .holdings(BigDecimal.valueOf(5))
+                .createdAt(Instant.now())
+                .build();
         when(cyclePositionPort.findLatestByCycleId(CYCLE_ID, 1)).thenReturn(List.of(prevPos));
         // INFINITE 리버스모드 — empty 반환으로 기본값 사용
         when(cyclePositionInfiniteDetailPort.findLatestByCycleId(CYCLE_ID, 1)).thenReturn(List.of());
         when(strategyInfiniteDetailPort.findByStrategyVersionId(VERSION_ID))
                 .thenReturn(java.util.Optional.empty());
 
-        CyclePosition savedPos = new CyclePosition(UUID.randomUUID(), CYCLE_ID,
-                new BigDecimal("1050.00"), PRICE, null, BigDecimal.valueOf(0), Instant.now());
+        CyclePosition savedPos = aCyclePosition()
+                .strategyCycleId(CYCLE_ID)
+                .deposit(new BigDecimal("1050.00"))
+                .closingPrice(PRICE)
+                .holdings(BigDecimal.valueOf(0))
+                .createdAt(Instant.now())
+                .build();
         when(cyclePositionPort.save(any())).thenReturn(savedPos);
 
         AccountBalance balance = new AccountBalance(0, null, new BigDecimal("1050.00"));
@@ -203,8 +248,13 @@ class CyclePositionPersistorTest {
         when(strategyInfiniteDetailPort.findByStrategyVersionId(VERSION_ID))
                 .thenReturn(java.util.Optional.empty());
 
-        CyclePosition savedPos = new CyclePosition(UUID.randomUUID(), CYCLE_ID,
-                new BigDecimal("1000.00"), PRICE, null, BigDecimal.valueOf(0), Instant.now());
+        CyclePosition savedPos = aCyclePosition()
+                .strategyCycleId(CYCLE_ID)
+                .deposit(new BigDecimal("1000.00"))
+                .closingPrice(PRICE)
+                .holdings(BigDecimal.valueOf(0))
+                .createdAt(Instant.now())
+                .build();
         when(cyclePositionPort.save(any())).thenReturn(savedPos);
 
         AccountBalance balance = new AccountBalance(0, null, new BigDecimal("1000.00"));
@@ -222,13 +272,24 @@ class CyclePositionPersistorTest {
     void paused_infinite_liquidation_marksEndedOnly() {
         Strategy strategy = infiniteStrategy().withStatus(StrategyStatus.PAUSED);
         StrategyCycle cycle = cycle(strategy.id());
-        CyclePosition prevPos = new CyclePosition(UUID.randomUUID(), CYCLE_ID,
-                new BigDecimal("1000.00"), PRICE, new BigDecimal("45.00"), BigDecimal.valueOf(5), Instant.now());
+        CyclePosition prevPos = aCyclePosition()
+                .strategyCycleId(CYCLE_ID)
+                .deposit(new BigDecimal("1000.00"))
+                .closingPrice(PRICE)
+                .avgPrice(new BigDecimal("45.00"))
+                .holdings(BigDecimal.valueOf(5))
+                .createdAt(Instant.now())
+                .build();
         when(cyclePositionPort.findLatestByCycleId(CYCLE_ID, 1)).thenReturn(List.of(prevPos));
         when(cyclePositionInfiniteDetailPort.findLatestByCycleId(CYCLE_ID, 1)).thenReturn(List.of());
         when(strategyInfiniteDetailPort.findByStrategyVersionId(VERSION_ID)).thenReturn(java.util.Optional.empty());
-        when(cyclePositionPort.save(any())).thenReturn(new CyclePosition(UUID.randomUUID(), CYCLE_ID,
-                new BigDecimal("1050.00"), PRICE, null, BigDecimal.valueOf(0), Instant.now()));
+        when(cyclePositionPort.save(any())).thenReturn(aCyclePosition()
+                .strategyCycleId(CYCLE_ID)
+                .deposit(new BigDecimal("1050.00"))
+                .closingPrice(PRICE)
+                .holdings(BigDecimal.valueOf(0))
+                .createdAt(Instant.now())
+                .build());
         AccountBalance balance = new AccountBalance(0, null, new BigDecimal("1050.00"));
 
         persistor.saveCyclePosition(TODAY, balance, new BatchContext(strategy, cycle, ACCOUNT, USER), PRICE, null);
@@ -245,8 +306,14 @@ class CyclePositionPersistorTest {
         Strategy strategy = vrStrategy().withStatus(StrategyStatus.PAUSED);
         StrategyCycle cycle = cycle(strategy.id());
         when(cyclePositionPort.findLatestByCycleId(CYCLE_ID, 1)).thenReturn(List.of());
-        when(cyclePositionPort.save(any())).thenReturn(new CyclePosition(UUID.randomUUID(), CYCLE_ID,
-                new BigDecimal("1000.00"), PRICE, new BigDecimal("45.00"), BigDecimal.valueOf(10), Instant.now()));
+        when(cyclePositionPort.save(any())).thenReturn(aCyclePosition()
+                .strategyCycleId(CYCLE_ID)
+                .deposit(new BigDecimal("1000.00"))
+                .closingPrice(PRICE)
+                .avgPrice(new BigDecimal("45.00"))
+                .holdings(BigDecimal.valueOf(10))
+                .createdAt(Instant.now())
+                .build());
         AccountBalance balance = new AccountBalance(10, new BigDecimal("45.00"), new BigDecimal("1000.00"));
 
         persistor.saveCyclePosition(TODAY, balance, new BatchContext(strategy, cycle, ACCOUNT, USER), PRICE, null);

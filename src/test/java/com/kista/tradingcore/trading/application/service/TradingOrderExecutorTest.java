@@ -2,15 +2,11 @@ package com.kista.tradingcore.trading.application.service;
 
 import com.kista.tradingcore.trading.domain.model.OrderStatus;
 import com.kista.tradingcore.broker.domain.model.BrokerAccountRef;
-import com.kista.tradingcore.account.domain.model.Account;
 import com.kista.tradingcore.trading.domain.model.TradingAccount;
-import com.kista.shared.kernel.Broker;
 import com.kista.tradingcore.trading.domain.model.Order;
 import com.kista.tradingcore.trading.domain.model.OrderStateConflictException;
 import com.kista.tradingcore.broker.domain.model.CancelInstruction;
 import com.kista.tradingcore.broker.domain.model.CancelOutcome;
-import com.kista.shared.kernel.OrderType;
-import com.kista.shared.kernel.OrderTiming;
 import com.kista.shared.kernel.OrderDirection;
 import com.kista.tradingcore.matching.domain.model.AccountBalance;
 import com.kista.tradingcore.matching.domain.model.InfinitePosition;
@@ -55,8 +51,10 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.Mockito.*;
 import com.kista.shared.kernel.StrategyType;
-import com.kista.tradingcore.trading.domain.model.StrategyStatus;
-import com.kista.tradingcore.trading.domain.model.StrategyCycleSeedType;
+import static com.kista.tradingcore.support.TradingFixtures.aStrategy;
+import static com.kista.tradingcore.support.TradingFixtures.aStrategyCycle;
+import static com.kista.tradingcore.support.TradingFixtures.anAccount;
+import static com.kista.tradingcore.support.TradingFixtures.anOrder;
 
 // PLANNED → 증권사 접수 → PLACED 마킹 흐름과 가격 보정 호출 조건(currentPrice/position 둘 다 있을 때만) 검증
 @ExtendWith(MockitoExtension.class)
@@ -74,16 +72,16 @@ class TradingOrderExecutorTest {
 
     static final LocalDate TODAY = LocalDate.now();
 
-    static final TradingAccount ACCOUNT = TradingAccount.from(new Account(
-            UUID.randomUUID(), UUID.randomUUID(), "테스트계좌",
-            "74420614", "key", "secret", null,
-            Broker.TOSS, null, null));
+    static final TradingAccount ACCOUNT = TradingAccount.from(anAccount().build());
 
     static final BrokerAccountRef ACCOUNT_REF = ACCOUNT.brokerRef();
 
     static final UUID STRATEGY_CYCLE_ID = UUID.randomUUID();
-    static final StrategyCycle CYCLE = new StrategyCycle(STRATEGY_CYCLE_ID, UUID.randomUUID(), null,
-            new BigDecimal("1000.00"), null, TODAY, null, null);
+    static final StrategyCycle CYCLE = aStrategyCycle()
+            .id(STRATEGY_CYCLE_ID)
+            .startAmount(new BigDecimal("1000.00"))
+            .startDate(TODAY)
+            .build();
 
     static final BigDecimal CURRENT_PRICE = new BigDecimal("50.00");
 
@@ -95,12 +93,12 @@ class TradingOrderExecutorTest {
             new BigDecimal("10000.00"), new BigDecimal("15.00"), new BigDecimal("5000.00"), BigDecimal.ZERO, 0);
 
     // 전략 타입별 상수 — placeOrders 호출 시 캡 분기 결정에 사용
-    static final Strategy INFINITE_STRATEGY = new Strategy(UUID.randomUUID(), ACCOUNT.userId(),
-            StrategyType.INFINITE, StrategyStatus.ACTIVE, StrategyTicker.SOXL, StrategyCycleSeedType.NONE);
-    static final Strategy PRIVACY_STRATEGY = new Strategy(UUID.randomUUID(), ACCOUNT.userId(),
-            StrategyType.PRIVACY, StrategyStatus.ACTIVE, StrategyTicker.SOXL, StrategyCycleSeedType.NONE);
-    static final Strategy VR_STRATEGY = new Strategy(UUID.randomUUID(), ACCOUNT.userId(),
-            StrategyType.VR, StrategyStatus.ACTIVE, StrategyTicker.SOXL, StrategyCycleSeedType.NONE);
+    static final Strategy INFINITE_STRATEGY = aStrategy().accountId(ACCOUNT.userId()).build();
+    static final Strategy PRIVACY_STRATEGY = aStrategy()
+            .accountId(ACCOUNT.userId())
+            .type(StrategyType.PRIVACY)
+            .build();
+    static final Strategy VR_STRATEGY = aStrategy().accountId(ACCOUNT.userId()).type(StrategyType.VR).build();
 
     // 실제 capability 구현체로 CycleOrderStrategies 조립 — needsCapCheck() 실제 값 검증
     static final CycleOrderStrategies CYCLE_STRATEGIES = new CycleOrderStrategies(List.of(
@@ -120,8 +118,15 @@ class TradingOrderExecutorTest {
     }
 
     private Order planned(UUID id, OrderDirection direction, String price, int quantity) {
-        return new Order(id, ACCOUNT.id(), STRATEGY_CYCLE_ID, TODAY, StrategyTicker.SOXL, OrderType.LOC,
-                OrderTiming.AT_CLOSE, direction, BigDecimal.valueOf(quantity), new BigDecimal(price), OrderStatus.PLANNED, null, null, null);
+        return anOrder()
+                .id(id)
+                .accountId(ACCOUNT.id())
+                .strategyCycleId(STRATEGY_CYCLE_ID)
+                .tradeDate(TODAY)
+                .direction(direction)
+                .quantity(BigDecimal.valueOf(quantity))
+                .price(new BigDecimal(price))
+                .build();
     }
 
     private OrderResult brokerResult(String externalOrderId) {
@@ -205,8 +210,7 @@ class TradingOrderExecutorTest {
     @Test
     @DisplayName("DCA 전략은 InsufficientBalanceEvent 없이 실패 leg마다 INSUFFICIENT_BALANCE 회차 skip을 기록")
     void dcaInsufficientFundsRecordsSkipInsteadOfEvent() {
-        Strategy dca = new Strategy(UUID.randomUUID(), ACCOUNT.userId(), StrategyType.DCA, StrategyStatus.ACTIVE,
-                StrategyTicker.SOXL, StrategyCycleSeedType.NONE);
+        Strategy dca = aStrategy().accountId(ACCOUNT.userId()).type(StrategyType.DCA).build();
         Order o = planned(UUID.randomUUID(), OrderDirection.BUY, "50.00", 1).withLeg("DCA_rule-1");
         when(orderPort.findPlannedByCycleAndDate(STRATEGY_CYCLE_ID, TODAY)).thenReturn(List.of(o));
         when(brokerPort.place(any(OrderInstruction.class), eq(ACCOUNT_REF))).thenThrow(StubBrokerApiException.insufficientFunds("부족"));
@@ -221,8 +225,7 @@ class TradingOrderExecutorTest {
     @Test
     @DisplayName("DCA SELL 수량 부족은 INSUFFICIENT_HOLDINGS 회차 skip으로 기록")
     void dcaSellInsufficientRecordsHoldingsSkip() {
-        Strategy dca = new Strategy(UUID.randomUUID(), ACCOUNT.userId(), StrategyType.DCA, StrategyStatus.ACTIVE,
-                StrategyTicker.SOXL, StrategyCycleSeedType.NONE);
+        Strategy dca = aStrategy().accountId(ACCOUNT.userId()).type(StrategyType.DCA).build();
         Order o = planned(UUID.randomUUID(), OrderDirection.SELL, "50.00", 1).withLeg("DCA_rule-2");
         when(orderPort.findPlannedByCycleAndDate(STRATEGY_CYCLE_ID, TODAY)).thenReturn(List.of(o));
         when(brokerPort.place(any(OrderInstruction.class), eq(ACCOUNT_REF))).thenThrow(StubBrokerApiException.insufficientFunds("부족"));
@@ -455,12 +458,24 @@ class TradingOrderExecutorTest {
     @DisplayName("INFINITE 보정 주문은 조회 순서와 무관하게 base 주문 뒤에 접수")
     void placeOrders_correctionOrdersPlacedAfterBase() {
         UUID correctionId = UUID.randomUUID(), baseId = UUID.randomUUID();
-        Order correction = new Order(correctionId, ACCOUNT.id(), STRATEGY_CYCLE_ID, TODAY, StrategyTicker.SOXL, OrderType.LOC,
-                OrderTiming.AT_CLOSE, OrderDirection.BUY, "INFINITE_CORRECTION_01", BigDecimal.ONE, new BigDecimal("35.00"),
-                OrderStatus.PLANNED, null, null, null);
-        Order base = new Order(baseId, ACCOUNT.id(), STRATEGY_CYCLE_ID, TODAY, StrategyTicker.SOXL, OrderType.LOC,
-                OrderTiming.AT_CLOSE, OrderDirection.BUY, "INFINITE_EARLY_AVG_BUY", BigDecimal.valueOf(5), new BigDecimal("40.00"),
-                OrderStatus.PLANNED, null, null, null);
+        Order correction = anOrder()
+                .id(correctionId)
+                .accountId(ACCOUNT.id())
+                .strategyCycleId(STRATEGY_CYCLE_ID)
+                .tradeDate(TODAY)
+                .orderLeg("INFINITE_CORRECTION_01")
+                .quantity(BigDecimal.ONE)
+                .price(new BigDecimal("35.00"))
+                .build();
+        Order base = anOrder()
+                .id(baseId)
+                .accountId(ACCOUNT.id())
+                .strategyCycleId(STRATEGY_CYCLE_ID)
+                .tradeDate(TODAY)
+                .orderLeg("INFINITE_EARLY_AVG_BUY")
+                .quantity(BigDecimal.valueOf(5))
+                .price(new BigDecimal("40.00"))
+                .build();
         when(orderPort.findPlannedByCycleAndDate(STRATEGY_CYCLE_ID, TODAY)).thenReturn(List.of(correction, base)); // 보정이 먼저 조회됨
         when(brokerPort.place(any(OrderInstruction.class), eq(ACCOUNT_REF))).thenReturn(brokerResult("TOSS-1"), brokerResult("TOSS-2"));
 

@@ -1,5 +1,15 @@
 package com.kista.tradingcore.trading.application.service;
 import static com.kista.shared.support.FixedClockTestConfig.FIXED;
+import static com.kista.tradingcore.support.TradingFixtures.aCyclePosition;
+import static com.kista.tradingcore.support.TradingFixtures.aStrategy;
+import static com.kista.tradingcore.support.TradingFixtures.anAccount;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doReturn;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
 import com.kista.tradingcore.trading.application.service.support.StrategyHistoryQueryService;
 
 import com.kista.tradingcore.account.domain.model.Account;
@@ -16,10 +26,7 @@ import com.kista.tradingcore.trading.application.port.output.CyclePositionPort;
 import com.kista.tradingcore.trading.application.port.output.StrategyPort;
 import com.kista.tradingcore.matching.domain.strategy.DcaCycleOrderStrategy;
 import com.kista.tradingcore.trading.application.service.support.UnassignedCashCalculator;
-import com.kista.tradingcore.trading.domain.model.CyclePosition;
 import com.kista.tradingcore.trading.domain.model.Strategy;
-import com.kista.tradingcore.trading.domain.model.StrategyCycleSeedType;
-import com.kista.tradingcore.trading.domain.model.StrategyStatus;
 import com.kista.tradingcore.matching.domain.strategy.CycleOrderStrategies;
 import com.kista.tradingcore.matching.domain.strategy.InfiniteCycleOrderStrategy;
 import com.kista.tradingcore.matching.domain.strategy.PrivacyCycleOrderStrategy;
@@ -35,13 +42,6 @@ import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
-import static org.assertj.core.api.Assertions.assertThat;
-import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.Mockito.doReturn;
-import static org.mockito.Mockito.never;
-import static org.mockito.Mockito.verify;
-import static org.mockito.Mockito.when;
 
 // stats AccountStatisticsService에서 이관 — 시드 미리보기는 등록 정책(minRequiredDeposit) 계산과 동일 경로라 trading 소유
 @ExtendWith(MockitoExtension.class)
@@ -75,7 +75,7 @@ class StrategySeedPreviewServiceTest {
                 null, null, null, null,
                 accountPort, null, null, strategyHistoryQueryService, null, null, null, null, null, null, null, null, null);
         // 실제 Account record — account.toBrokerRef()가 인스턴스 메서드라 mock(Account.class)로는 null 반환됨
-        account = new Account(accountId, userId, "테스트계좌", "74420614-01", "key", "secret", null, Broker.TOSS, null, null);
+        account = anAccount().id(accountId).userId(userId).accountNo("74420614-01").build();
         when(accountPort.requireOwnedAccount(accountId, userId)).thenReturn(account);
     }
 
@@ -128,12 +128,11 @@ class StrategySeedPreviewServiceTest {
     void includesAvailableCash() {
         // 마진 5000 − 계좌 내 전략 원장 합 1200 = 3800
         stubInfinitePrice();
-        Strategy existing = new Strategy(UUID.randomUUID(), accountId, StrategyType.INFINITE,
-                StrategyStatus.ACTIVE, StrategyTicker.TQQQ, StrategyCycleSeedType.NONE);
+        Strategy existing = aStrategy().accountId(accountId).ticker(StrategyTicker.TQQQ).build();
         when(marginPort.getUsdBuyableAmount(any(BrokerAccountRef.class))).thenReturn(new BigDecimal("5000"));
         when(strategyPort.findByAccountId(accountId)).thenReturn(List.of(existing));
         when(cyclePositionPort.findLatestOneByStrategyId(existing.id())).thenReturn(Optional.of(
-                new CyclePosition(UUID.randomUUID(), UUID.randomUUID(), new BigDecimal("1200"), null, null, BigDecimal.ZERO, null)));
+                aCyclePosition().deposit(new BigDecimal("1200")).holdings(BigDecimal.ZERO).build()));
 
         var result = service.strategySeedPreview(accountId, userId, StrategyType.INFINITE, StrategyTicker.SOXL, 20);
 
@@ -143,7 +142,13 @@ class StrategySeedPreviewServiceTest {
     @Test
     void mockAccountHasNullAvailableCash() {
         stubInfinitePrice();
-        Account mock = new Account(accountId, userId, "모의", "74420614-01", "key", "secret", null, Broker.MOCK, null, null);
+        Account mock = anAccount()
+                .id(accountId)
+                .userId(userId)
+                .nickname("모의")
+                .accountNo("74420614-01")
+                .broker(Broker.MOCK)
+                .build();
         when(accountPort.requireOwnedAccount(accountId, userId)).thenReturn(mock);
 
         var result = service.strategySeedPreview(accountId, userId, StrategyType.INFINITE, StrategyTicker.SOXL, 20);

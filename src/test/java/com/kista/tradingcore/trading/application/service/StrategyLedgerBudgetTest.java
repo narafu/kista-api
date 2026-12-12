@@ -15,7 +15,6 @@ import com.kista.tradingcore.matching.domain.strategy.VrCycleOrderStrategy;
 import com.kista.tradingcore.trading.application.port.output.CyclePositionPort;
 import com.kista.tradingcore.trading.application.port.output.OrderPort;
 import com.kista.tradingcore.trading.application.port.output.TradingBatchRunPort;
-import com.kista.tradingcore.trading.domain.model.CyclePosition;
 import com.kista.tradingcore.trading.domain.model.Order;
 import com.kista.tradingcore.trading.domain.model.StrategyCycle;
 import org.junit.jupiter.api.Test;
@@ -26,6 +25,9 @@ import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
+import static com.kista.tradingcore.support.TradingFixtures.aCyclePosition;
+import static com.kista.tradingcore.support.TradingFixtures.aStrategyCycle;
+import static com.kista.tradingcore.support.TradingFixtures.anOrder;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -52,13 +54,23 @@ class StrategyLedgerBudgetTest {
     }
 
     private static StrategyCycle cycle(String startAmount) {
-        return new StrategyCycle(UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID(),
-                new BigDecimal(startAmount), null, DAY, null, null);
+        return aStrategyCycle()
+                .strategyVersionId(UUID.randomUUID())
+                .startAmount(new BigDecimal(startAmount))
+                .startDate(DAY)
+                .build();
     }
 
     private static Order saved(StrategyCycle c, OrderDirection dir, OrderStatus status, int qty, String price) {
-        return new Order(UUID.randomUUID(), UUID.randomUUID(), c.id(), DAY, StrategyTicker.SOXL, OrderType.LOC,
-                OrderTiming.AT_CLOSE, dir, "L", BigDecimal.valueOf(qty), new BigDecimal(price), status, null, null, null);
+        return anOrder()
+                .strategyCycleId(c.id())
+                .tradeDate(DAY)
+                .direction(dir)
+                .orderLeg("L")
+                .quantity(BigDecimal.valueOf(qty))
+                .price(new BigDecimal(price))
+                .status(status)
+                .build();
     }
 
     @Test
@@ -122,7 +134,12 @@ class StrategyLedgerBudgetTest {
     void remainingSubtractsSameDayCycleBuys() {
         StrategyCycle c = cycle("1000");
         when(positionPort.findLatestOne(c.id())).thenReturn(Optional.of(
-                new CyclePosition(null, c.id(), new BigDecimal("1000"), null, null, BigDecimal.ZERO, null)));
+                aCyclePosition()
+                        .id(null)
+                        .strategyCycleId(c.id())
+                        .deposit(new BigDecimal("1000"))
+                        .holdings(BigDecimal.ZERO)
+                        .build()));
         when(orderPort.findPlannedOrPlacedByCycleAndDate(c.id(), DAY)).thenReturn(List.of(
                 saved(c, OrderDirection.BUY, OrderStatus.PLACED, 3, "100"),
                 saved(c, OrderDirection.BUY, OrderStatus.SUBMITTING, 1, "100"),
@@ -131,14 +148,27 @@ class StrategyLedgerBudgetTest {
     }
 
     private static Order cancelledBuy(StrategyCycle c, int qty, String price, String ext, String leg, String filledQty, String filledPrice) {
-        return new Order(UUID.randomUUID(), UUID.randomUUID(), c.id(), DAY, StrategyTicker.SOXL, OrderType.LOC,
-                OrderTiming.AT_CLOSE, OrderDirection.BUY, leg, BigDecimal.valueOf(qty), new BigDecimal(price), OrderStatus.CANCELLED, ext,
-                filledQty == null ? null : new BigDecimal(filledQty), filledPrice == null ? null : new BigDecimal(filledPrice));
+        return anOrder()
+                .strategyCycleId(c.id())
+                .tradeDate(DAY)
+                .orderLeg(leg)
+                .quantity(BigDecimal.valueOf(qty))
+                .price(new BigDecimal(price))
+                .status(OrderStatus.CANCELLED)
+                .externalOrderId(ext)
+                .filledQuantity(filledQty == null ? null : new BigDecimal(filledQty))
+                .filledPrice(filledPrice == null ? null : new BigDecimal(filledPrice))
+                .build();
     }
 
     private BigDecimal remainingWithCancelled(StrategyCycle c, Order... cancelled) {
         when(positionPort.findLatestOne(c.id())).thenReturn(Optional.of(
-                new CyclePosition(null, c.id(), new BigDecimal("1000"), null, null, BigDecimal.ZERO, null)));
+                aCyclePosition()
+                        .id(null)
+                        .strategyCycleId(c.id())
+                        .deposit(new BigDecimal("1000"))
+                        .holdings(BigDecimal.ZERO)
+                        .build()));
         when(orderPort.findPlannedOrPlacedByCycleAndDate(c.id(), DAY)).thenReturn(List.of());
         when(orderPort.findCancelledByCycleAndDate(c.id(), DAY)).thenReturn(List.of(cancelled));
         return budget.remaining(c, DAY);
@@ -185,7 +215,12 @@ class StrategyLedgerBudgetTest {
         StrategyCycle c = cycle("1000");
         when(batchRunPort.isReported(DAY, c.strategyId())).thenReturn(false);
         when(positionPort.findLatestOne(c.id())).thenReturn(Optional.of(
-                new CyclePosition(null, c.id(), new BigDecimal("1000"), null, null, BigDecimal.ZERO, null)));
+                aCyclePosition()
+                        .id(null)
+                        .strategyCycleId(c.id())
+                        .deposit(new BigDecimal("1000"))
+                        .holdings(BigDecimal.ZERO)
+                        .build()));
         // 원본(0 체결, 취소) + 가격만 바꾼 재주문(PLACED 100) → 약정 100만 잡힌다
         when(orderPort.findPlannedOrPlacedByCycleAndDate(c.id(), DAY)).thenReturn(List.of(saved(c, OrderDirection.BUY, OrderStatus.PLACED, 10, "10")));
         when(orderPort.findCancelledByCycleAndDate(c.id(), DAY)).thenReturn(List.of(cancelledBuy(c, 10, "10.00", "E1", "L", "0", null)));

@@ -5,8 +5,6 @@ import com.kista.shared.kernel.OrderDirection;
 import com.kista.tradingcore.trading.domain.model.OrderStatus;
 import com.kista.shared.kernel.OrderTiming;
 import com.kista.shared.kernel.OrderType;
-import com.kista.tradingcore.trading.domain.model.StrategyCycleSeedType;
-import com.kista.tradingcore.trading.domain.model.StrategyStatus;
 import com.kista.shared.kernel.StrategyTicker;
 import com.kista.shared.kernel.StrategyType;
 import com.kista.tradingcore.broker.domain.model.PriceSnapshot;
@@ -46,6 +44,9 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 
+import static com.kista.tradingcore.support.TradingFixtures.aStrategy;
+import static com.kista.tradingcore.support.TradingFixtures.aStrategyCycle;
+import static com.kista.tradingcore.support.TradingFixtures.anOrder;
 import static com.kista.tradingcore.support.TradingFixtures.stockDcaRule;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.tuple;
@@ -82,10 +83,17 @@ class TradingCandidatePlannerDcaTest {
                 publisher, new TradingBatchGuard(publisher), new AccountBudgetLock(), mock(DcaPlanInputCollector.class), recorder,
                 new TradingParallelRunner(0));
         TradingAccount account = TradingFixtures.tradingAccount(UUID.randomUUID(), UUID.randomUUID());
-        Strategy strategy = new Strategy(UUID.randomUUID(), account.id(), StrategyType.DCA,
-                StrategyStatus.ACTIVE, StrategyTicker.UPRO, StrategyCycleSeedType.NONE);
-        StrategyCycle cycle = new StrategyCycle(UUID.randomUUID(), strategy.id(), UUID.randomUUID(),
-                BigDecimal.ZERO, null, LocalDate.of(2026, 10, 1), null, null);
+        Strategy strategy = aStrategy()
+                .accountId(account.id())
+                .type(StrategyType.DCA)
+                .ticker(StrategyTicker.UPRO)
+                .build();
+        StrategyCycle cycle = aStrategyCycle()
+                .strategyId(strategy.id())
+                .strategyVersionId(UUID.randomUUID())
+                .startAmount(BigDecimal.ZERO)
+                .startDate(LocalDate.of(2026, 10, 1))
+                .build();
         ctx = new BatchContext(strategy, cycle, account, TradingFixtures.tradingUserProfile(account.userId()));
         planned = PlannedOrder.of(DAY, StrategyTicker.UPRO, OrderType.MOC, OrderDirection.BUY, 3,
                 new BigDecimal("91.48"), OrderTiming.AT_CLOSE, "DCA_" + KEY);
@@ -162,9 +170,21 @@ class TradingCandidatePlannerDcaTest {
 
     @Test
     void DCA_수집기가_돌려준_복구_대상은_ORDERED로_기록한다() throws Exception {
-        Order existing = new Order(UUID.randomUUID(), ctx.account().id(), ctx.currentCycle().id(), DAY, StrategyTicker.UPRO,
-                OrderType.MOO, OrderTiming.AT_OPEN, OrderDirection.BUY, "DCA_" + KEY, BigDecimal.valueOf(3), new BigDecimal("91.48"),
-                OrderStatus.FILLED, "E1", BigDecimal.valueOf(3), new BigDecimal("88.00"));
+        Order existing = anOrder()
+                .accountId(ctx.account().id())
+                .strategyCycleId(ctx.currentCycle().id())
+                .tradeDate(DAY)
+                .ticker(StrategyTicker.UPRO)
+                .orderType(OrderType.MOO)
+                .timing(OrderTiming.AT_OPEN)
+                .orderLeg("DCA_" + KEY)
+                .quantity(BigDecimal.valueOf(3))
+                .price(new BigDecimal("91.48"))
+                .status(OrderStatus.FILLED)
+                .externalOrderId("E1")
+                .filledQuantity(BigDecimal.valueOf(3))
+                .filledPrice(new BigDecimal("88.00"))
+                .build();
         stubCollected(Map.of(KEY, existing));
 
         List<TradingCandidatePlanner.CyclePlanCandidate> candidates = collectOpen();
@@ -192,9 +212,16 @@ class TradingCandidatePlannerDcaTest {
     @Test
     void dca_buy_within_ledger_is_saved_then_recorded_ordered_with_reference_price() throws Exception {
         stubLedgerDeposit("1000");
-        Order saved = new Order(UUID.randomUUID(), ctx.account().id(), ctx.currentCycle().id(), DAY, StrategyTicker.UPRO,
-                OrderType.MOC, OrderTiming.AT_CLOSE, OrderDirection.BUY, "DCA_" + KEY, BigDecimal.valueOf(3), new BigDecimal("91.48"),
-                OrderStatus.PLANNED, null, null, null);
+        Order saved = anOrder()
+                .accountId(ctx.account().id())
+                .strategyCycleId(ctx.currentCycle().id())
+                .tradeDate(DAY)
+                .ticker(StrategyTicker.UPRO)
+                .orderType(OrderType.MOC)
+                .orderLeg("DCA_" + KEY)
+                .quantity(BigDecimal.valueOf(3))
+                .price(new BigDecimal("91.48"))
+                .build();
         // 저장 전 재확인은 빈 목록, 이후 조회(원장 잔여·ORDERED 기록)는 저장된 주문
         when(orderPort.findPlannedOrPlacedByCycleAndDate(ctx.currentCycle().id(), DAY)).thenReturn(List.of(), List.of(saved));
 

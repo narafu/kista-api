@@ -1,7 +1,6 @@
 package com.kista.tradingcore.trading.application.service.support;
 
 import com.kista.shared.kernel.Broker;
-import com.kista.tradingcore.trading.domain.model.StrategyCycleSeedType;
 import com.kista.tradingcore.trading.domain.model.StrategyStatus;
 import com.kista.shared.kernel.StrategyTicker;
 import com.kista.shared.kernel.StrategyType;
@@ -9,7 +8,6 @@ import com.kista.tradingcore.broker.application.port.output.MarginPort;
 import com.kista.tradingcore.support.TradingFixtures;
 import com.kista.tradingcore.trading.application.port.output.CyclePositionPort;
 import com.kista.tradingcore.trading.application.port.output.StrategyPort;
-import com.kista.tradingcore.trading.domain.model.CyclePosition;
 import com.kista.tradingcore.trading.domain.model.Strategy;
 import org.junit.jupiter.api.Test;
 
@@ -19,6 +17,8 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 
+import static com.kista.tradingcore.support.TradingFixtures.aStrategy;
+import static com.kista.tradingcore.support.TradingFixtures.aCyclePosition;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
@@ -34,12 +34,12 @@ class UnassignedCashCalculatorTest {
     UnassignedCashCalculator calc = new UnassignedCashCalculator(strategyPort, cyclePositionPort, marginPort);
 
     private static Strategy strategy(UUID accountId, StrategyType type) {
-        return new Strategy(UUID.randomUUID(), accountId, type, StrategyStatus.ACTIVE, StrategyTicker.SOXL, StrategyCycleSeedType.NONE);
+        return aStrategy().accountId(accountId).type(type).build();
     }
 
     private void deposit(Strategy s, String usd) {
         when(cyclePositionPort.findLatestOneByStrategyId(s.id())).thenReturn(Optional.of(
-                new CyclePosition(UUID.randomUUID(), UUID.randomUUID(), new BigDecimal(usd), null, null, BigDecimal.ZERO, null)));
+                aCyclePosition().deposit(new BigDecimal(usd)).holdings(BigDecimal.ZERO).build()));
     }
 
     @Test
@@ -60,8 +60,11 @@ class UnassignedCashCalculatorTest {
     void available_ignores_archived_deposit() {
         UUID accountId = UUID.randomUUID();
         Strategy inf = strategy(accountId, StrategyType.INFINITE);
-        Strategy archived = new Strategy(UUID.randomUUID(), accountId, StrategyType.INFINITE, StrategyStatus.ARCHIVED,
-                StrategyTicker.TQQQ, StrategyCycleSeedType.NONE);
+        Strategy archived = aStrategy()
+                .accountId(accountId)
+                .status(StrategyStatus.ARCHIVED)
+                .ticker(StrategyTicker.TQQQ)
+                .build();
         deposit(inf, "1200");
         deposit(archived, "999"); // 보관 전략의 잔여 예수금은 시드를 점유하지 않는다
         when(strategyPort.findByAccountId(accountId)).thenReturn(List.of(inf, archived));
@@ -90,12 +93,18 @@ class UnassignedCashCalculatorTest {
     void seedHolders_excludes_archived_and_zero_fills_missing_ledger() {
         UUID accountId = UUID.randomUUID();
         Strategy active = strategy(accountId, StrategyType.INFINITE);
-        Strategy paused = new Strategy(UUID.randomUUID(), accountId, StrategyType.INFINITE, StrategyStatus.PAUSED,
-                StrategyTicker.TQQQ, StrategyCycleSeedType.NONE);
-        Strategy archived = new Strategy(UUID.randomUUID(), accountId, StrategyType.INFINITE, StrategyStatus.ARCHIVED,
-                StrategyTicker.TQQQ, StrategyCycleSeedType.NONE);
+        Strategy paused = aStrategy()
+                .accountId(accountId)
+                .status(StrategyStatus.PAUSED)
+                .ticker(StrategyTicker.TQQQ)
+                .build();
+        Strategy archived = aStrategy()
+                .accountId(accountId)
+                .status(StrategyStatus.ARCHIVED)
+                .ticker(StrategyTicker.TQQQ)
+                .build();
         when(cyclePositionPort.findLatestOneByStrategyId(active.id())).thenReturn(Optional.of(
-                new CyclePosition(UUID.randomUUID(), UUID.randomUUID(), new BigDecimal("100"), null, null, new BigDecimal("2"), null)));
+                aCyclePosition().deposit(new BigDecimal("100")).holdings(new BigDecimal("2")).build()));
         when(cyclePositionPort.findLatestOneByStrategyId(paused.id())).thenReturn(Optional.empty()); // 원장 없음
         when(strategyPort.findByAccountId(accountId)).thenReturn(List.of(active, paused, archived));
 

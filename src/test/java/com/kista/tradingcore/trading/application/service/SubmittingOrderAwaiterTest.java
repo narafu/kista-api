@@ -1,11 +1,7 @@
 package com.kista.tradingcore.trading.application.service;
 
 import static com.kista.shared.support.FixedClockTestConfig.FIXED;
-import com.kista.shared.kernel.OrderDirection;
 import com.kista.tradingcore.trading.domain.model.OrderStatus;
-import com.kista.shared.kernel.OrderTiming;
-import com.kista.shared.kernel.OrderType;
-import com.kista.shared.kernel.StrategyTicker;
 import com.kista.tradingcore.trading.application.port.output.OrderPort;
 import com.kista.tradingcore.trading.domain.model.Order;
 import com.kista.tradingcore.trading.domain.model.SubmittingOrder;
@@ -25,6 +21,7 @@ import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.*;
+import static com.kista.tradingcore.support.TradingFixtures.anOrder;
 
 // 취소 경로의 접수 중(SUBMITTING) 주문 유한 대기 (spec 2026-10-16 §3.6)
 @ExtendWith(MockitoExtension.class)
@@ -35,9 +32,13 @@ class SubmittingOrderAwaiterTest {
 
     static final UUID CYCLE_ID = UUID.randomUUID();
     static final LocalDate TRADE_DATE = LocalDate.of(2026, 10, 17);
-    static final Order ORDER = new Order(UUID.randomUUID(), UUID.randomUUID(), CYCLE_ID, TRADE_DATE,
-            StrategyTicker.SOXL, OrderType.LOC, OrderTiming.AT_CLOSE, OrderDirection.BUY, BigDecimal.valueOf(3),
-            new BigDecimal("20.00"), OrderStatus.SUBMITTING, null, null, null);
+    static final Order ORDER = anOrder()
+            .strategyCycleId(CYCLE_ID)
+            .tradeDate(TRADE_DATE)
+            .quantity(BigDecimal.valueOf(3))
+            .price(new BigDecimal("20.00"))
+            .status(OrderStatus.SUBMITTING)
+            .build();
     SubmittingOrder LEFTOVER = new SubmittingOrder(ORDER, Instant.now(FIXED)); // 테스트마다 갓 선점된 잔류(대기 상한 이내)
 
     private SubmittingOrderAwaiter awaiter() {

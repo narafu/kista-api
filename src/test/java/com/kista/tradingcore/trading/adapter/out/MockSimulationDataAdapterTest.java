@@ -3,8 +3,6 @@ package com.kista.tradingcore.trading.adapter.out;
 import com.kista.tradingcore.trading.application.port.output.StrategyPort;
 import com.kista.tradingcore.broker.domain.model.StrategyRefLite;
 import com.kista.tradingcore.trading.domain.model.Strategy;
-import com.kista.tradingcore.trading.domain.model.StrategyCycleSeedType;
-import com.kista.tradingcore.trading.domain.model.StrategyStatus;
 import com.kista.shared.kernel.StrategyTicker;
 import com.kista.shared.kernel.StrategyType;
 import com.kista.tradingcore.trading.application.port.output.CyclePositionPort;
@@ -20,6 +18,7 @@ import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.when;
+import static com.kista.tradingcore.support.TradingFixtures.aStrategy;
 
 // broker↔strategy-config 순환 해소로 추가된 findStrategiesByAccountId 매핑만 검증 — 나머지 메서드는 기존 통합 테스트가 간접 커버
 @ExtendWith(MockitoExtension.class)
@@ -38,8 +37,12 @@ class MockSimulationDataAdapterTest {
     void findStrategiesByAccountId_mapsStrategyToStrategyRefLite() {
         UUID accountId = UUID.randomUUID();
         UUID strategyId = UUID.randomUUID();
-        Strategy strategy = new Strategy(strategyId, accountId, StrategyType.VR,
-                StrategyStatus.ACTIVE, StrategyTicker.TQQQ, StrategyCycleSeedType.NONE);
+        Strategy strategy = aStrategy()
+                .id(strategyId)
+                .accountId(accountId)
+                .type(StrategyType.VR)
+                .ticker(StrategyTicker.TQQQ)
+                .build();
         when(strategyPort.findByAccountId(accountId)).thenReturn(List.of(strategy));
 
         List<StrategyRefLite> result = adapter().findStrategiesByAccountId(accountId);

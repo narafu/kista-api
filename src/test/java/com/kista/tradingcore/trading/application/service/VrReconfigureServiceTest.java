@@ -2,6 +2,22 @@ package com.kista.tradingcore.trading.application.service;
 
 import com.kista.tradingcore.calendar.domain.model.DstInfo;
 import static com.kista.shared.support.FixedClockTestConfig.FIXED;
+import static com.kista.tradingcore.support.StrategyCommands.*;
+import static com.kista.tradingcore.support.TradingFixtures.aCyclePosition;
+import static com.kista.tradingcore.support.TradingFixtures.aStrategy;
+import static com.kista.tradingcore.support.TradingFixtures.aStrategyCycle;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.catchThrowable;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.ArgumentMatchers.argThat;
+import static org.mockito.Mockito.lenient;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.when;
 import com.kista.tradingcore.trading.domain.creation.VrRampInput;
 import com.kista.tradingcore.account.domain.model.Account;
 import com.kista.tradingcore.trading.domain.model.CancelResult;
@@ -47,22 +63,8 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 
-import static com.kista.tradingcore.support.StrategyCommands.*;
-import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
-import static org.assertj.core.api.Assertions.catchThrowable;
-import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyInt;
-import static org.mockito.ArgumentMatchers.anyLong;
-import static org.mockito.ArgumentMatchers.argThat;
-import static org.mockito.Mockito.lenient;
-import static org.mockito.Mockito.never;
-import static org.mockito.Mockito.verify;
-import static org.mockito.Mockito.verifyNoInteractions;
-import static org.mockito.Mockito.when;
 import com.kista.shared.kernel.StrategyType;
 import com.kista.tradingcore.trading.domain.model.StrategyStatus;
-import com.kista.tradingcore.trading.domain.model.StrategyCycleSeedType;
 
 // VrReconfigureService 단위 테스트 — 순수 파라미터 수정/투자금 추가/램프 시계·검증/소유권 분기 검증
 // package-private VrReconfigureService와 같은 패키지에 위치 (application.service.trading)
@@ -105,18 +107,36 @@ class VrReconfigureServiceTest {
         service = new VrReconfigureService(strategyPort, accountPort, strategyCyclePort, strategyVrDetailPort, strategyCycleVrPort,
                 cyclePositionPort, pricePort, cycleSnapshotCreator, orderCancelService, eventPublisher, marketCalendarPort, FIXED);
         account = TradingFixtures.stockAccount(accountId, requesterId);
-        vrStrategy = new Strategy(strategyId, accountId, StrategyType.VR,
-                StrategyStatus.ACTIVE, StrategyTicker.TQQQ, StrategyCycleSeedType.NONE);
-        currentCycle = new StrategyCycle(cycleId, strategyId, strategyVersionId,
-                BigDecimal.valueOf(1000), null, LocalDate.now(FIXED).minusWeeks(4), null, null);
+        vrStrategy = aStrategy()
+                .id(strategyId)
+                .accountId(accountId)
+                .type(StrategyType.VR)
+                .ticker(StrategyTicker.TQQQ)
+                .build();
+        currentCycle = aStrategyCycle()
+                .id(cycleId)
+                .strategyId(strategyId)
+                .strategyVersionId(strategyVersionId)
+                .startAmount(BigDecimal.valueOf(1000))
+                .startDate(LocalDate.now(FIXED).minusWeeks(4))
+                .build();
         // 기본 램프: initialGradient=10/gMax=15/gGraceWeeks=gStepWeeks=52,26 / initialPoolLimitRate=0.75/floor=0.50
         currentDetail = new StrategyVrDetail(strategyVersionId, 4, new BigDecimal("15.00"), 0,
                 10, 52, 26, 15, new BigDecimal("0.75"), 52, 26, new BigDecimal("0.50"));
         currentCycleVr = new StrategyCycleVrDetail(cycleId, new BigDecimal("1000.00"), 10, new BigDecimal("0.75"));
-        latestPosition = new CyclePosition(UUID.randomUUID(), cycleId,
-                new BigDecimal("500.00"), new BigDecimal("95.00"), new BigDecimal("50.00"), BigDecimal.valueOf(10), null);
-        newCycleAfterReconfigure = new StrategyCycle(UUID.randomUUID(), strategyId, UUID.randomUUID(),
-                BigDecimal.valueOf(500), null, LocalDate.now(FIXED), null, null);
+        latestPosition = aCyclePosition()
+                .strategyCycleId(cycleId)
+                .deposit(new BigDecimal("500.00"))
+                .closingPrice(new BigDecimal("95.00"))
+                .avgPrice(new BigDecimal("50.00"))
+                .holdings(BigDecimal.valueOf(10))
+                .build();
+        newCycleAfterReconfigure = aStrategyCycle()
+                .strategyId(strategyId)
+                .strategyVersionId(UUID.randomUUID())
+                .startAmount(BigDecimal.valueOf(500))
+                .startDate(LocalDate.now(FIXED))
+                .build();
         currentPrice = new BigDecimal("120.00");
         // 서비스 내부와 동일한 SSOT 호출 — DstInfo.nextTradeDate(고정 시각)를 테스트에서도 그대로 재사용
         today = com.kista.tradingcore.calendar.domain.model.DstInfo.nextTradeDate(ZonedDateTime.now(FIXED));
@@ -133,8 +153,12 @@ class VrReconfigureServiceTest {
         lenient().when(strategyVrDetailPort.findByStrategyVersionId(strategyVersionId)).thenReturn(Optional.of(currentDetail));
         lenient().when(strategyCycleVrPort.findByCycleId(cycleId)).thenReturn(Optional.of(currentCycleVr));
         lenient().when(cyclePositionPort.findLatestOneByStrategyId(strategyId)).thenReturn(Optional.of(latestPosition));
-        StrategyCycle firstCycle = new StrategyCycle(UUID.randomUUID(), strategyId, strategyVersionId,
-                BigDecimal.valueOf(500), null, firstStartDate, null, null);
+        StrategyCycle firstCycle = aStrategyCycle()
+                .strategyId(strategyId)
+                .strategyVersionId(strategyVersionId)
+                .startAmount(BigDecimal.valueOf(500))
+                .startDate(firstStartDate)
+                .build();
         lenient().when(strategyCyclePort.findFirstByStrategyId(strategyId)).thenReturn(Optional.of(firstCycle));
         lenient().when(cycleSnapshotCreator.reconfigureVrCycle(any(CycleSnapshotCreator.VrReconfiguration.class)))
                 .thenReturn(newCycleAfterReconfigure);
@@ -169,8 +193,13 @@ class VrReconfigureServiceTest {
 
     @Test
     void reconfigure_rejects_archived_strategy() {
-        when(strategyPort.findByIdOrThrow(strategyId)).thenReturn(new Strategy(strategyId, accountId, StrategyType.VR,
-                StrategyStatus.ARCHIVED, StrategyTicker.TQQQ, StrategyCycleSeedType.NONE));
+        when(strategyPort.findByIdOrThrow(strategyId)).thenReturn(aStrategy()
+                .id(strategyId)
+                .accountId(accountId)
+                .type(StrategyType.VR)
+                .status(StrategyStatus.ARCHIVED)
+                .ticker(StrategyTicker.TQQQ)
+                .build());
         when(accountPort.requireOwnedAccount(accountId, requesterId)).thenReturn(account);
 
         assertThatThrownBy(() -> service.reconfigure(strategyId, requesterId, reconfigureVr().bandWidth("20.00").build()))
@@ -183,8 +212,13 @@ class VrReconfigureServiceTest {
 
     @Test
     void archived_vr_capital_rejected() {
-        when(strategyPort.findByIdOrThrow(strategyId)).thenReturn(new Strategy(strategyId, accountId, StrategyType.VR,
-                StrategyStatus.ARCHIVED, StrategyTicker.TQQQ, StrategyCycleSeedType.NONE));
+        when(strategyPort.findByIdOrThrow(strategyId)).thenReturn(aStrategy()
+                .id(strategyId)
+                .accountId(accountId)
+                .type(StrategyType.VR)
+                .status(StrategyStatus.ARCHIVED)
+                .ticker(StrategyTicker.TQQQ)
+                .build());
         when(accountPort.requireOwnedAccount(accountId, requesterId)).thenReturn(account);
 
         assertThatThrownBy(() -> service.reconfigure(strategyId, requesterId, ReconfigureVrCommand.ofWithdrawal(
@@ -358,8 +392,13 @@ class VrReconfigureServiceTest {
     @Test
     @DisplayName("수량 주입 평단가 경계: 원값 45.12495 → scale 2 HALF_UP 45.12 (4자리 선반올림 경유 금지)")
     void reconfigure_injectShares_avgPriceRoundsDirectlyToScale2() {
-        latestPosition = new CyclePosition(UUID.randomUUID(), cycleId,
-                new BigDecimal("500.00"), new BigDecimal("95.00"), new BigDecimal("45.12"), BigDecimal.valueOf(199), null);
+        latestPosition = aCyclePosition()
+                .strategyCycleId(cycleId)
+                .deposit(new BigDecimal("500.00"))
+                .closingPrice(new BigDecimal("95.00"))
+                .avgPrice(new BigDecimal("45.12"))
+                .holdings(BigDecimal.valueOf(199))
+                .build();
         stubHappyPathChain();
         ReconfigureVrCommand cmd = reconfigureVr().injectShares(1, "46.11").build();
 
@@ -392,8 +431,7 @@ class VrReconfigureServiceTest {
     @Test
     @DisplayName("비-VR 전략 재설정 시도 → IllegalArgumentException")
     void reconfigure_nonVrStrategy_throwsIllegalArgumentException() {
-        Strategy infiniteStrategy = new Strategy(strategyId, accountId, StrategyType.INFINITE,
-                StrategyStatus.ACTIVE, StrategyTicker.SOXL, StrategyCycleSeedType.NONE);
+        Strategy infiniteStrategy = aStrategy().id(strategyId).accountId(accountId).build();
         when(strategyPort.findByIdOrThrow(strategyId)).thenReturn(infiniteStrategy);
         when(accountPort.requireOwnedAccount(accountId, requesterId)).thenReturn(account);
 
@@ -444,8 +482,13 @@ class VrReconfigureServiceTest {
     @DisplayName("시작예정일이 미래면 reconfigureVrCycleBeforeStart 호출 — weeks=0, 새 사이클 알림 없음, 캐시 무효화 이벤트는 발행")
     void reconfigure_beforeStart_updatesInPlace() {
         stubHappyPathChain(LocalDate.now(FIXED).plusDays(5)); // 최초 사이클도 미래 시작 → 경과 주수 음수, 0으로 보정
-        currentCycle = new StrategyCycle(cycleId, strategyId, strategyVersionId,
-                BigDecimal.valueOf(1000), null, LocalDate.now(FIXED).plusDays(5), null, null);
+        currentCycle = aStrategyCycle()
+                .id(cycleId)
+                .strategyId(strategyId)
+                .strategyVersionId(strategyVersionId)
+                .startAmount(BigDecimal.valueOf(1000))
+                .startDate(LocalDate.now(FIXED).plusDays(5))
+                .build();
         when(strategyCyclePort.requireLatestByStrategyId(strategyId)).thenReturn(currentCycle);
 
         service.reconfigure(strategyId, requesterId, reconfigureVr().bandWidth("20.00").build());
@@ -464,8 +507,13 @@ class VrReconfigureServiceTest {
     @DisplayName("시작 전 경로여도 램프 weeks는 최초 사이클 기준 — 당일 사이클이 최초가 아니면 리셋하지 않는다")
     void reconfigure_beforeStart_keepsRampClockFromFirstCycle() {
         stubHappyPathChain(today.minusWeeks(10));
-        currentCycle = new StrategyCycle(cycleId, strategyId, strategyVersionId,
-                BigDecimal.valueOf(1000), null, today, null, null); // startDate == nextTradeDate → 시작 전
+        currentCycle = aStrategyCycle()
+                .id(cycleId)
+                .strategyId(strategyId)
+                .strategyVersionId(strategyVersionId)
+                .startAmount(BigDecimal.valueOf(1000))
+                .startDate(today)
+                .build(); // startDate == nextTradeDate → 시작 전
         when(strategyCyclePort.requireLatestByStrategyId(strategyId)).thenReturn(currentCycle);
 
         service.reconfigure(strategyId, requesterId, reconfigureVr().bandWidth("20.00").build());
@@ -482,8 +530,13 @@ class VrReconfigureServiceTest {
     void reconfigure_boundaryAtStartDate_switchesPathAround0430Kst() {
         stubHappyPathChain();
         LocalDate startDate = LocalDate.of(2026, 1, 6); // 화요일
-        currentCycle = new StrategyCycle(cycleId, strategyId, strategyVersionId,
-                BigDecimal.valueOf(1000), null, startDate, null, null);
+        currentCycle = aStrategyCycle()
+                .id(cycleId)
+                .strategyId(strategyId)
+                .strategyVersionId(strategyVersionId)
+                .startAmount(BigDecimal.valueOf(1000))
+                .startDate(startDate)
+                .build();
         when(strategyCyclePort.requireLatestByStrategyId(strategyId)).thenReturn(currentCycle);
         var close = startDate.atTime(3, 0).atZone(TimeZones.KST).toInstant();
         when(marketCalendarPort.findSession(startDate)).thenReturn(Optional.of(new MarketSessionTimes(close.minusSeconds(12600), close)));

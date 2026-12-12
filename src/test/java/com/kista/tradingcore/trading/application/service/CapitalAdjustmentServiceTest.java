@@ -9,9 +9,6 @@ import com.kista.tradingcore.trading.application.port.output.StrategyPort;
 import com.kista.tradingcore.trading.domain.model.FieldRejectedException;
 import com.kista.tradingcore.trading.domain.model.InjectCapitalCommand;
 import com.kista.tradingcore.trading.domain.model.ReconfigureVrCommand;
-import com.kista.tradingcore.trading.domain.model.Strategy;
-import com.kista.tradingcore.trading.domain.model.StrategyCycleSeedType;
-import com.kista.tradingcore.trading.domain.model.StrategyStatus;
 import com.kista.tradingcore.trading.domain.model.WithdrawCapitalCommand;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -22,6 +19,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import java.math.BigDecimal;
 import java.util.UUID;
 
+import static com.kista.tradingcore.support.TradingFixtures.aStrategy;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.catchThrowableOfType;
@@ -55,7 +53,7 @@ class CapitalAdjustmentServiceTest {
     private void stub(StrategyType type) {
         StrategyTicker ticker = type == StrategyType.VR ? StrategyTicker.TQQQ : StrategyTicker.SOXL;
         when(strategyPort.findByIdOrThrow(strategyId)).thenReturn(
-                new Strategy(strategyId, accountId, type, StrategyStatus.ACTIVE, ticker, StrategyCycleSeedType.NONE));
+                aStrategy().id(strategyId).accountId(accountId).type(type).ticker(ticker).build());
         Account account = TradingFixtures.stockAccount(accountId, userId);
         when(accountPort.requireOwnedAccount(accountId, userId)).thenReturn(account);
     }

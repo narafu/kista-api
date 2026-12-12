@@ -1,9 +1,7 @@
 package com.kista.tradingcore.trading.application.service.support;
 
 import com.kista.tradingcore.trading.domain.model.OrderStatus;
-import com.kista.tradingcore.account.domain.model.Account;
 import com.kista.tradingcore.trading.domain.model.TradingAccount;
-import com.kista.shared.kernel.Broker;
 import com.kista.tradingcore.trading.domain.model.Order;
 import com.kista.tradingcore.matching.domain.model.PlannedOrder;
 import com.kista.shared.kernel.OrderType;
@@ -24,6 +22,7 @@ import java.time.LocalDate;
 import java.util.List;
 import java.util.UUID;
 
+import static com.kista.tradingcore.support.TradingFixtures.anAccount;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.verify;
@@ -39,10 +38,7 @@ class TradingOrderPlannerTest {
 
     static final LocalDate TODAY = LocalDate.now();
 
-    static final TradingAccount ACCOUNT = TradingAccount.from(new Account(
-            UUID.randomUUID(), UUID.randomUUID(), "테스트계좌",
-            "74420614", "key", "secret", null,
-            Broker.TOSS, null, null));
+    static final TradingAccount ACCOUNT = TradingAccount.from(anAccount().build());
 
     static final UUID STRATEGY_CYCLE_ID = UUID.randomUUID();
 

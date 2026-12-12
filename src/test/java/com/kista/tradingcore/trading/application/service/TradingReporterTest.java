@@ -38,14 +38,15 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
+import static com.kista.tradingcore.support.TradingFixtures.aStrategy;
+import static com.kista.tradingcore.support.TradingFixtures.aStrategyCycle;
+import static com.kista.tradingcore.support.TradingFixtures.anOrder;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.Mockito.*;
 import com.kista.shared.kernel.StrategyType;
-import com.kista.tradingcore.trading.domain.model.StrategyStatus;
-import com.kista.tradingcore.trading.domain.model.StrategyCycleSeedType;
 
 @ExtendWith(MockitoExtension.class)
 class TradingReporterTest {
@@ -61,14 +62,13 @@ class TradingReporterTest {
 
     static final TradingAccount ACCOUNT = TradingFixtures.tradingAccount(UUID.randomUUID(), UUID.randomUUID());
     static final BrokerAccountRef ACCOUNT_REF = ACCOUNT.brokerRef();
-    static final Strategy STRATEGY = new Strategy(
-            UUID.randomUUID(), ACCOUNT.id(), StrategyType.INFINITE,
-            StrategyStatus.ACTIVE, StrategyTicker.SOXL, StrategyCycleSeedType.NONE
-    );
-    static final StrategyCycle CYCLE = new StrategyCycle(
-            UUID.randomUUID(), STRATEGY.id(), UUID.randomUUID(),
-            new BigDecimal("1000.00"), null, TODAY, null, null
-    );
+    static final Strategy STRATEGY = aStrategy().accountId(ACCOUNT.id()).build();
+    static final StrategyCycle CYCLE = aStrategyCycle()
+            .strategyId(STRATEGY.id())
+            .strategyVersionId(UUID.randomUUID())
+            .startAmount(new BigDecimal("1000.00"))
+            .startDate(TODAY)
+            .build();
     static final TradingUserProfile USER = TradingFixtures.tradingUserProfile(ACCOUNT.userId());
     static final BatchContext CTX = new BatchContext(STRATEGY, CYCLE, ACCOUNT, USER);
     static final AccountBalance BALANCE = new AccountBalance(10, new BigDecimal("20.00"), new BigDecimal("1000.00"));
@@ -76,14 +76,13 @@ class TradingReporterTest {
     // 취소 검증 테스트 중 Toss 시나리오용 계좌
     static final TradingAccount TOSS_ACCOUNT = TradingFixtures.tossTradingAccount(UUID.randomUUID(), UUID.randomUUID());
     static final BrokerAccountRef TOSS_ACCOUNT_REF = TOSS_ACCOUNT.brokerRef();
-    static final Strategy TOSS_STRATEGY = new Strategy(
-            UUID.randomUUID(), TOSS_ACCOUNT.id(), StrategyType.INFINITE,
-            StrategyStatus.ACTIVE, StrategyTicker.SOXL, StrategyCycleSeedType.NONE
-    );
-    static final StrategyCycle TOSS_CYCLE = new StrategyCycle(
-            UUID.randomUUID(), TOSS_STRATEGY.id(), UUID.randomUUID(),
-            new BigDecimal("1000.00"), null, TODAY, null, null
-    );
+    static final Strategy TOSS_STRATEGY = aStrategy().accountId(TOSS_ACCOUNT.id()).build();
+    static final StrategyCycle TOSS_CYCLE = aStrategyCycle()
+            .strategyId(TOSS_STRATEGY.id())
+            .strategyVersionId(UUID.randomUUID())
+            .startAmount(new BigDecimal("1000.00"))
+            .startDate(TODAY)
+            .build();
     static final TradingUserProfile TOSS_USER = TradingFixtures.tradingUserProfile(TOSS_ACCOUNT.userId());
     static final BatchContext TOSS_CTX = new BatchContext(TOSS_STRATEGY, TOSS_CYCLE, TOSS_ACCOUNT, TOSS_USER);
 
@@ -97,18 +96,30 @@ class TradingReporterTest {
 
     // PLACED 주문 픽스처 — id·externalOrderId 지정 (Toss 계좌/사이클 기준)
     private static Order placedOrder(UUID id, String externalOrderId, int quantity) {
-        return new Order(id, ACCOUNT.id(), CYCLE.id(), TODAY, StrategyTicker.SOXL,
-                OrderType.LOC, OrderTiming.AT_CLOSE, OrderDirection.BUY,
-                BigDecimal.valueOf(quantity), new BigDecimal("20.00"), OrderStatus.PLACED,
-                externalOrderId, null, null);
+        return anOrder()
+                .id(id)
+                .accountId(ACCOUNT.id())
+                .strategyCycleId(CYCLE.id())
+                .tradeDate(TODAY)
+                .quantity(BigDecimal.valueOf(quantity))
+                .price(new BigDecimal("20.00"))
+                .status(OrderStatus.PLACED)
+                .externalOrderId(externalOrderId)
+                .build();
     }
 
     // PLACED 주문 픽스처 — Toss 계좌/사이클 기준 (취소 로직 테스트 전용)
     private static Order tossPlacedOrder(UUID id, String externalOrderId, int quantity) {
-        return new Order(id, TOSS_ACCOUNT.id(), TOSS_CYCLE.id(), TODAY, StrategyTicker.SOXL,
-                OrderType.LOC, OrderTiming.AT_CLOSE, OrderDirection.BUY,
-                BigDecimal.valueOf(quantity), new BigDecimal("20.00"), OrderStatus.PLACED,
-                externalOrderId, null, null);
+        return anOrder()
+                .id(id)
+                .accountId(TOSS_ACCOUNT.id())
+                .strategyCycleId(TOSS_CYCLE.id())
+                .tradeDate(TODAY)
+                .quantity(BigDecimal.valueOf(quantity))
+                .price(new BigDecimal("20.00"))
+                .status(OrderStatus.PLACED)
+                .externalOrderId(externalOrderId)
+                .build();
     }
 
     private static Execution buyExecution(String externalOrderId, int quantity, String price) {
@@ -240,9 +251,17 @@ class TradingReporterTest {
     @Test
     void 당일_취소된_자기_주문의_부분_체결은_원장에_반영한다() {
         // mainOrders엔 없고(CANCELLED) 같은 주문번호 체결 2주가 조회에 남아 있다
-        Order cancelled = new Order(UUID.randomUUID(), ACCOUNT.id(), CYCLE.id(), TODAY, StrategyTicker.SOXL,
-                OrderType.LIMIT, OrderTiming.AT_OPEN, OrderDirection.BUY,
-                BigDecimal.valueOf(5), new BigDecimal("20.00"), OrderStatus.CANCELLED, "X1", null, null);
+        Order cancelled = anOrder()
+                .accountId(ACCOUNT.id())
+                .strategyCycleId(CYCLE.id())
+                .tradeDate(TODAY)
+                .orderType(OrderType.LIMIT)
+                .timing(OrderTiming.AT_OPEN)
+                .quantity(BigDecimal.valueOf(5))
+                .price(new BigDecimal("20.00"))
+                .status(OrderStatus.CANCELLED)
+                .externalOrderId("X1")
+                .build();
         when(orderPort.findCancelledByCycleAndDate(CYCLE.id(), TODAY)).thenReturn(List.of(cancelled));
         when(executionPort.getExecutions(TODAY, TODAY, StrategyTicker.SOXL, ACCOUNT_REF))
                 .thenReturn(List.of(buyExecution("X1", 2, "20.00")));
@@ -257,9 +276,17 @@ class TradingReporterTest {
     @Test
     void 리포트_재개로_mainOrders에_섞인_취소_주문도_CANCELLED를_유지한다() {
         // 재개 경로는 상태 무관 당일 주문을 mainOrders로 넘기므로 같은 취소 주문이 양쪽에 들어온다
-        Order cancelled = new Order(UUID.randomUUID(), ACCOUNT.id(), CYCLE.id(), TODAY, StrategyTicker.SOXL,
-                OrderType.LIMIT, OrderTiming.AT_OPEN, OrderDirection.BUY,
-                BigDecimal.valueOf(5), new BigDecimal("20.00"), OrderStatus.CANCELLED, "X1", null, null);
+        Order cancelled = anOrder()
+                .accountId(ACCOUNT.id())
+                .strategyCycleId(CYCLE.id())
+                .tradeDate(TODAY)
+                .orderType(OrderType.LIMIT)
+                .timing(OrderTiming.AT_OPEN)
+                .quantity(BigDecimal.valueOf(5))
+                .price(new BigDecimal("20.00"))
+                .status(OrderStatus.CANCELLED)
+                .externalOrderId("X1")
+                .build();
         when(orderPort.findCancelledByCycleAndDate(CYCLE.id(), TODAY)).thenReturn(List.of(cancelled));
         when(executionPort.getExecutions(TODAY, TODAY, StrategyTicker.SOXL, ACCOUNT_REF))
                 .thenReturn(List.of(buyExecution("X1", 2, "20.00")));
@@ -294,9 +321,16 @@ class TradingReporterTest {
     @Test
     void 개장배치_AT_OPEN_자기주문_체결도_반영한다() {
         // 개장 배치에서 선접수된 주문(prePlaced)도 mainOrders에 합쳐져 들어온다
-        Order open = new Order(UUID.randomUUID(), ACCOUNT.id(), CYCLE.id(), TODAY, StrategyTicker.SOXL,
-                OrderType.LOC, OrderTiming.AT_OPEN, OrderDirection.BUY,
-                BigDecimal.valueOf(4), new BigDecimal("20.00"), OrderStatus.PLACED, "O1", null, null);
+        Order open = anOrder()
+                .accountId(ACCOUNT.id())
+                .strategyCycleId(CYCLE.id())
+                .tradeDate(TODAY)
+                .timing(OrderTiming.AT_OPEN)
+                .quantity(BigDecimal.valueOf(4))
+                .price(new BigDecimal("20.00"))
+                .status(OrderStatus.PLACED)
+                .externalOrderId("O1")
+                .build();
         when(executionPort.getExecutions(TODAY, TODAY, StrategyTicker.SOXL, ACCOUNT_REF))
                 .thenReturn(List.of(buyExecution("O1", 4, "20.00")));
 
@@ -308,8 +342,7 @@ class TradingReporterTest {
     @Test
     void DCA_원장은_자기주문_체결로_갱신되고_deposit도_차감된다() {
         // 같은 계좌·티커의 외부 체결("S-9")이 조회에 섞여 들어와도 자기 주문 BUY 3주만 원장에 반영
-        Strategy dcaStrategy = new Strategy(UUID.randomUUID(), ACCOUNT.id(), StrategyType.DCA,
-                StrategyStatus.ACTIVE, StrategyTicker.SOXL, StrategyCycleSeedType.NONE);
+        Strategy dcaStrategy = aStrategy().accountId(ACCOUNT.id()).type(StrategyType.DCA).build();
         BatchContext dcaCtx = new BatchContext(dcaStrategy, CYCLE, ACCOUNT, USER);
         List<Order> orders = List.of(placedOrder(UUID.randomUUID(), "B-1", 3));
         Execution foreignSell = new Execution(TODAY, StrategyTicker.SOXL, OrderDirection.SELL,

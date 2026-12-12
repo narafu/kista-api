@@ -9,7 +9,6 @@ import com.kista.tradingcore.trading.domain.model.StrategyOrderPageQuery;
 import com.kista.tradingcore.trading.domain.model.OrderStatus;
 import com.kista.tradingcore.matching.domain.model.PlannedOrder;
 import com.kista.shared.kernel.OrderType;
-import com.kista.shared.kernel.OrderTiming;
 import com.kista.shared.kernel.OrderDirection;
 import com.kista.shared.kernel.StrategyTicker;
 import com.kista.shared.support.DataJpaTestBase;
@@ -28,6 +27,7 @@ import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static com.kista.tradingcore.support.TradingFixtures.anOrder;
 import java.sql.Timestamp;
 import java.time.Instant;
 
@@ -421,9 +421,15 @@ class OrderPersistenceAdapterDbTest extends DataJpaTestBase {
 
     @Test
     void fractionalCryptoQuantityIsStored() {
-        Order fractional = new Order(null, accountId, cycleId, LocalDate.now(), StrategyTicker.SOXL, OrderType.LIMIT,
-                OrderTiming.AT_CLOSE, OrderDirection.BUY,
-                new BigDecimal("0.00012345"), new BigDecimal("22.00"), OrderStatus.PLANNED, null, null, null);
+        Order fractional = anOrder()
+                .id(null)
+                .accountId(accountId)
+                .strategyCycleId(cycleId)
+                .tradeDate(LocalDate.now())
+                .orderType(OrderType.LIMIT)
+                .quantity(new BigDecimal("0.00012345"))
+                .price(new BigDecimal("22.00"))
+                .build();
         adapter.saveAll(List.of(fractional));
 
         assertThat(adapter.findPlannedByCycleAndDate(cycleId, LocalDate.now()).getFirst().quantity())

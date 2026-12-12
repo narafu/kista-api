@@ -4,7 +4,6 @@ import com.kista.tradingcore.trading.domain.model.OrderStatus;
 import com.kista.tradingcore.trading.domain.model.Order;
 import com.kista.tradingcore.trading.domain.model.OrderStateConflictException;
 import com.kista.shared.kernel.OrderType;
-import com.kista.shared.kernel.OrderTiming;
 import com.kista.shared.kernel.OrderDirection;
 import com.kista.shared.kernel.StrategyTicker;
 import jakarta.persistence.EntityManager;
@@ -28,6 +27,7 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.mockito.ArgumentMatchers.eq;
+import static com.kista.tradingcore.support.TradingFixtures.anOrder;
 
 @ExtendWith(MockitoExtension.class)
 class OrderPersistenceAdapterTest {
@@ -48,9 +48,14 @@ class OrderPersistenceAdapterTest {
 
     @Test
     void saveAll_delegatesToRepository() {
-        Order order = new Order(null, ACCOUNT_ID, STRATEGY_CYCLE_ID, TODAY, StrategyTicker.SOXL,
-                OrderType.LOC, OrderTiming.AT_CLOSE, OrderDirection.BUY, BigDecimal.valueOf(5), PRICE,
-                OrderStatus.PLANNED, null, null, null);
+        Order order = anOrder()
+                .id(null)
+                .accountId(ACCOUNT_ID)
+                .strategyCycleId(STRATEGY_CYCLE_ID)
+                .tradeDate(TODAY)
+                .quantity(BigDecimal.valueOf(5))
+                .price(PRICE)
+                .build();
 
         adapter.saveAll(List.of(order));
 

@@ -1,9 +1,6 @@
 package com.kista.tradingcore.trading.application.port.output;
 
-import com.kista.tradingcore.trading.domain.model.StrategyCycleSeedType;
 import com.kista.tradingcore.trading.domain.model.StrategyStatus;
-import com.kista.shared.kernel.StrategyTicker;
-import com.kista.shared.kernel.StrategyType;
 import com.kista.tradingcore.trading.domain.model.Strategy;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.parallel.Execution;
@@ -18,6 +15,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.withSettings;
+import static com.kista.tradingcore.support.TradingFixtures.aStrategy;
 
 // StrategyPort.pause default 검증 — default 본문 실행을 위해 CALLS_REAL_METHODS(testing.md "Mockito + interface default 메서드 주의")
 @Execution(ExecutionMode.SAME_THREAD)
@@ -26,8 +24,7 @@ class StrategyPortTest {
     private final StrategyPort strategyPort = mock(StrategyPort.class, withSettings().defaultAnswer(CALLS_REAL_METHODS));
 
     private static Strategy strategy(StrategyStatus status) {
-        return new Strategy(UUID.randomUUID(), UUID.randomUUID(), StrategyType.INFINITE, status,
-                StrategyTicker.SOXL, StrategyCycleSeedType.NONE);
+        return aStrategy().status(status).build();
     }
 
     @Test

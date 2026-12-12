@@ -1,8 +1,6 @@
 package com.kista.tradingcore.trading.application.service;
 
 import com.kista.tradingcore.trading.domain.model.OrderStatus;
-import com.kista.tradingcore.trading.domain.model.StrategyCycleSeedType;
-import com.kista.tradingcore.trading.domain.model.StrategyStatus;
 import com.kista.shared.kernel.*;
 import com.kista.shared.platform.page.CursorPage;
 import com.kista.shared.platform.page.KeysetCursor;
@@ -26,11 +24,13 @@ import java.time.LocalDate;
 import java.util.List;
 import java.util.UUID;
 
+import static com.kista.tradingcore.support.TradingFixtures.aStrategy;
+import static com.kista.tradingcore.support.TradingFixtures.anOrder;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -50,8 +50,7 @@ class DcaExecutionQueryServiceTest {
     }
 
     private Strategy dca(UUID strategyId) {
-        Strategy dca = new Strategy(strategyId, UUID.randomUUID(), StrategyType.DCA, StrategyStatus.ACTIVE,
-                StrategyTicker.UPRO, StrategyCycleSeedType.NONE);
+        Strategy dca = aStrategy().id(strategyId).type(StrategyType.DCA).ticker(StrategyTicker.UPRO).build();
         when(strategyPort.findByIdOrThrow(strategyId)).thenReturn(dca);
         return dca;
     }
@@ -66,8 +65,19 @@ class DcaExecutionQueryServiceTest {
         DcaExecution removed = DcaExecution.skipped(strategyId, "removed-key", OrderDirection.BUY, LocalDate.of(2026, 8, 30), DcaSkipReason.CONDITION_NOT_MET, "x", null);
         when(executionPort.findPage(any())).thenReturn(List.of(new DcaExecutionRanked(ordered, 0), new DcaExecutionRanked(skipped, 1), new DcaExecutionRanked(removed, DcaExecutionPageQuery.RANK_REMOVED)));
         when(calendar.usSessionDateOf(any())).thenAnswer(inv -> inv.<LocalDate>getArgument(0).minusDays(1));
-        Order order = new Order(orderId, dca.accountId(), UUID.randomUUID(), LocalDate.of(2026, 9, 30), StrategyTicker.UPRO,
-                OrderType.MOO, OrderTiming.AT_OPEN, OrderDirection.BUY, BigDecimal.valueOf(3), null, OrderStatus.FILLED, "E1", BigDecimal.valueOf(3), new BigDecimal("80"));
+        Order order = anOrder()
+                .id(orderId)
+                .accountId(dca.accountId())
+                .tradeDate(LocalDate.of(2026, 9, 30))
+                .ticker(StrategyTicker.UPRO)
+                .orderType(OrderType.MOO)
+                .timing(OrderTiming.AT_OPEN)
+                .quantity(BigDecimal.valueOf(3))
+                .status(OrderStatus.FILLED)
+                .externalOrderId("E1")
+                .filledQuantity(BigDecimal.valueOf(3))
+                .filledPrice(new BigDecimal("80"))
+                .build();
         when(orderPort.findAllByIds(List.of(orderId))).thenReturn(List.of(order));
 
         CursorPage<DcaExecutionRow> page = service.list(strategyId, UUID.randomUUID(), DcaExecutionFilter.NONE, PageQuery.of(null, 50));
@@ -128,8 +138,7 @@ class DcaExecutionQueryServiceTest {
     @Test
     void rejects_non_dca_strategy() {
         UUID strategyId = UUID.randomUUID();
-        when(strategyPort.findByIdOrThrow(strategyId)).thenReturn(new Strategy(strategyId, UUID.randomUUID(),
-                StrategyType.INFINITE, StrategyStatus.ACTIVE, StrategyTicker.SOXL, StrategyCycleSeedType.NONE));
+        when(strategyPort.findByIdOrThrow(strategyId)).thenReturn(aStrategy().id(strategyId).build());
 
         assertThatThrownBy(() -> service.list(strategyId, UUID.randomUUID(), DcaExecutionFilter.NONE, PageQuery.of(null, null)))
                 .isInstanceOf(IllegalArgumentException.class);
@@ -140,8 +149,12 @@ class DcaExecutionQueryServiceTest {
         UUID strategyId = UUID.randomUUID();
         UUID accountId = UUID.randomUUID();
         UUID requester = UUID.randomUUID();
-        when(strategyPort.findByIdOrThrow(strategyId)).thenReturn(new Strategy(strategyId, accountId,
-                StrategyType.DCA, StrategyStatus.ACTIVE, StrategyTicker.UPRO, StrategyCycleSeedType.NONE));
+        when(strategyPort.findByIdOrThrow(strategyId)).thenReturn(aStrategy()
+                .id(strategyId)
+                .accountId(accountId)
+                .type(StrategyType.DCA)
+                .ticker(StrategyTicker.UPRO)
+                .build());
         when(accountPort.requireOwnedAccount(accountId, requester)).thenThrow(new SecurityException("소유권 불일치"));
 
         assertThatThrownBy(() -> service.list(strategyId, requester, DcaExecutionFilter.NONE, PageQuery.of(null, null))).isInstanceOf(SecurityException.class);

@@ -27,11 +27,12 @@ import java.time.temporal.ChronoUnit;
 import java.util.Optional;
 import java.util.UUID;
 
+import static com.kista.tradingcore.support.TradingFixtures.aStrategy;
+import static com.kista.tradingcore.support.TradingFixtures.aStrategyCycle;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 import com.kista.shared.kernel.StrategyType;
-import com.kista.tradingcore.trading.domain.model.StrategyStatus;
 import com.kista.tradingcore.trading.domain.model.StrategyCycleSeedType;
 
 // VR N주 사이클 롤오버 단위 테스트
@@ -71,15 +72,22 @@ class VrCycleRolloverServiceTest {
     static final LocalDate CYCLE_START = LocalDate.of(2026, 6, 1);
 
     // 현재 사이클: startDate = CYCLE_START
-    static final StrategyCycle CYCLE = new StrategyCycle(
-            CYCLE_ID, STRATEGY_ID, STRATEGY_VERSION_ID,
-            USD_DEPOSIT, null,
-            CYCLE_START, null,
-            Instant.now());
+    static final StrategyCycle CYCLE = aStrategyCycle()
+            .id(CYCLE_ID)
+            .strategyId(STRATEGY_ID)
+            .strategyVersionId(STRATEGY_VERSION_ID)
+            .startAmount(USD_DEPOSIT)
+            .startDate(CYCLE_START)
+            .createdAt(Instant.now())
+            .build();
 
-    static final Strategy VR_STRATEGY = new Strategy(
-            STRATEGY_ID, ACCOUNT_ID, StrategyType.VR,
-            StrategyStatus.ACTIVE, StrategyTicker.TQQQ, StrategyCycleSeedType.MAINTAIN);
+    static final Strategy VR_STRATEGY = aStrategy()
+            .id(STRATEGY_ID)
+            .accountId(ACCOUNT_ID)
+            .type(StrategyType.VR)
+            .ticker(StrategyTicker.TQQQ)
+            .cycleSeedType(StrategyCycleSeedType.MAINTAIN)
+            .build();
 
     // 4주 주기, bandWidth=15, recurringAmount=0 → gradient=10, poolLimitRate=0.50
     // 램프 미개입(gMax=initialGradient, poolLimitFloor=initialPoolLimitRate) — 기존 "고정값" 테스트 전제 유지
@@ -129,8 +137,13 @@ class VrCycleRolloverServiceTest {
         when(strategyCycleVrPort.findByCycleId(CYCLE_ID)).thenReturn(Optional.of(CYCLE_VR));
         when(strategyVrDetailPort.findByStrategyVersionId(STRATEGY_VERSION_ID)).thenReturn(Optional.of(DETAIL));
         when(cycleSnapshotCreator.rolloverVrCycle(any(), any(), any(), any(CycleSnapshotCreator.VrCycleStart.class)))
-                .thenReturn(new StrategyCycle(UUID.randomUUID(), STRATEGY_ID, STRATEGY_VERSION_ID,
-                        USD_DEPOSIT, null, today, null, Instant.now()));
+                .thenReturn(aStrategyCycle()
+                        .strategyId(STRATEGY_ID)
+                        .strategyVersionId(STRATEGY_VERSION_ID)
+                        .startAmount(USD_DEPOSIT)
+                        .startDate(today)
+                        .createdAt(Instant.now())
+                        .build());
 
         service.rollIfDue(ctx, POST_BALANCE, CLOSING_PRICE, today);
 
@@ -154,8 +167,13 @@ class VrCycleRolloverServiceTest {
         when(strategyCycleVrPort.findByCycleId(CYCLE_ID)).thenReturn(Optional.of(CYCLE_VR));
         when(strategyVrDetailPort.findByStrategyVersionId(STRATEGY_VERSION_ID)).thenReturn(Optional.of(DETAIL));
         when(cycleSnapshotCreator.rolloverVrCycle(any(), any(), any(), any(CycleSnapshotCreator.VrCycleStart.class)))
-                .thenReturn(new StrategyCycle(UUID.randomUUID(), STRATEGY_ID, STRATEGY_VERSION_ID,
-                        USD_DEPOSIT, null, dueDate, null, Instant.now()));
+                .thenReturn(aStrategyCycle()
+                        .strategyId(STRATEGY_ID)
+                        .strategyVersionId(STRATEGY_VERSION_ID)
+                        .startAmount(USD_DEPOSIT)
+                        .startDate(dueDate)
+                        .createdAt(Instant.now())
+                        .build());
 
         service.rollIfDue(ctx, POST_BALANCE, CLOSING_PRICE, today);
 
@@ -185,8 +203,13 @@ class VrCycleRolloverServiceTest {
         BigDecimal holidayEvalPrice = new BigDecimal("60.00");
         when(marketData.requireConfirmedClose(StrategyTicker.TQQQ, lastTradingDay.minusDays(1))).thenReturn(holidayEvalPrice); // 세션일로 변환해 조회
         when(cycleSnapshotCreator.rolloverVrCycle(any(), any(), any(), any(CycleSnapshotCreator.VrCycleStart.class)))
-                .thenReturn(new StrategyCycle(UUID.randomUUID(), STRATEGY_ID, STRATEGY_VERSION_ID,
-                        USD_DEPOSIT, null, lastTradingDay, null, Instant.now()));
+                .thenReturn(aStrategyCycle()
+                        .strategyId(STRATEGY_ID)
+                        .strategyVersionId(STRATEGY_VERSION_ID)
+                        .startAmount(USD_DEPOSIT)
+                        .startDate(lastTradingDay)
+                        .createdAt(Instant.now())
+                        .build());
 
         service.rollIfDue(ctx, POST_BALANCE, CLOSING_PRICE, today);
 
@@ -209,8 +232,13 @@ class VrCycleRolloverServiceTest {
         when(strategyCycleVrPort.findByCycleId(CYCLE_ID)).thenReturn(Optional.of(CYCLE_VR));
         when(strategyVrDetailPort.findByStrategyVersionId(STRATEGY_VERSION_ID)).thenReturn(Optional.of(DETAIL));
         when(cycleSnapshotCreator.rolloverVrCycle(any(), any(), any(), any(CycleSnapshotCreator.VrCycleStart.class)))
-                .thenReturn(new StrategyCycle(UUID.randomUUID(), STRATEGY_ID, STRATEGY_VERSION_ID,
-                        USD_DEPOSIT, null, today, null, Instant.now()));
+                .thenReturn(aStrategyCycle()
+                        .strategyId(STRATEGY_ID)
+                        .strategyVersionId(STRATEGY_VERSION_ID)
+                        .startAmount(USD_DEPOSIT)
+                        .startDate(today)
+                        .createdAt(Instant.now())
+                        .build());
 
         service.rollIfDue(ctx, POST_BALANCE, CLOSING_PRICE, today);
 
@@ -230,8 +258,13 @@ class VrCycleRolloverServiceTest {
         when(strategyCycleVrPort.findByCycleId(CYCLE_ID)).thenReturn(Optional.of(CYCLE_VR));
         when(strategyVrDetailPort.findByStrategyVersionId(STRATEGY_VERSION_ID)).thenReturn(Optional.of(DETAIL));
         when(cycleSnapshotCreator.rolloverVrCycle(any(), any(), any(), any(CycleSnapshotCreator.VrCycleStart.class)))
-                .thenReturn(new StrategyCycle(UUID.randomUUID(), STRATEGY_ID, STRATEGY_VERSION_ID,
-                        USD_DEPOSIT, null, today, null, Instant.now()));
+                .thenReturn(aStrategyCycle()
+                        .strategyId(STRATEGY_ID)
+                        .strategyVersionId(STRATEGY_VERSION_ID)
+                        .startAmount(USD_DEPOSIT)
+                        .startDate(today)
+                        .createdAt(Instant.now())
+                        .build());
 
         service.rollIfDue(ctx, POST_BALANCE, CLOSING_PRICE, today);
         CycleSnapshotCreator.VrCycleStart start = created();
@@ -247,8 +280,13 @@ class VrCycleRolloverServiceTest {
         when(strategyCycleVrPort.findByCycleId(CYCLE_ID)).thenReturn(Optional.of(CYCLE_VR));
         when(strategyVrDetailPort.findByStrategyVersionId(STRATEGY_VERSION_ID)).thenReturn(Optional.of(DETAIL));
         when(cycleSnapshotCreator.rolloverVrCycle(any(), any(), any(), any(CycleSnapshotCreator.VrCycleStart.class)))
-                .thenReturn(new StrategyCycle(UUID.randomUUID(), STRATEGY_ID, STRATEGY_VERSION_ID,
-                        USD_DEPOSIT, null, today, null, Instant.now()));
+                .thenReturn(aStrategyCycle()
+                        .strategyId(STRATEGY_ID)
+                        .strategyVersionId(STRATEGY_VERSION_ID)
+                        .startAmount(USD_DEPOSIT)
+                        .startDate(today)
+                        .createdAt(Instant.now())
+                        .build());
 
         service.rollIfDue(ctx, POST_BALANCE, CLOSING_PRICE, today);
         CycleSnapshotCreator.VrCycleStart start = created();
@@ -323,8 +361,13 @@ class VrCycleRolloverServiceTest {
         when(strategyCycleVrPort.findByCycleId(CYCLE_ID)).thenReturn(Optional.of(CYCLE_VR));
         when(strategyVrDetailPort.findByStrategyVersionId(STRATEGY_VERSION_ID)).thenReturn(Optional.of(withdrawDetail));
         when(cycleSnapshotCreator.rolloverVrCycle(any(), any(), any(), any(CycleSnapshotCreator.VrCycleStart.class)))
-                .thenReturn(new StrategyCycle(UUID.randomUUID(), STRATEGY_ID, STRATEGY_VERSION_ID,
-                        USD_DEPOSIT, null, today, null, Instant.now()));
+                .thenReturn(aStrategyCycle()
+                        .strategyId(STRATEGY_ID)
+                        .strategyVersionId(STRATEGY_VERSION_ID)
+                        .startAmount(USD_DEPOSIT)
+                        .startDate(today)
+                        .createdAt(Instant.now())
+                        .build());
 
         service.rollIfDue(ctx, POST_BALANCE, CLOSING_PRICE, today);
 
@@ -405,8 +448,13 @@ class VrCycleRolloverServiceTest {
         when(strategyCycleVrPort.findByCycleId(CYCLE_ID)).thenReturn(Optional.of(CYCLE_VR));
         when(strategyVrDetailPort.findByStrategyVersionId(STRATEGY_VERSION_ID)).thenReturn(Optional.of(DETAIL));
         when(cycleSnapshotCreator.rolloverVrCycle(any(), any(), any(), any(CycleSnapshotCreator.VrCycleStart.class)))
-                .thenReturn(new StrategyCycle(UUID.randomUUID(), STRATEGY_ID, STRATEGY_VERSION_ID,
-                        USD_DEPOSIT, null, today, null, Instant.now()));
+                .thenReturn(aStrategyCycle()
+                        .strategyId(STRATEGY_ID)
+                        .strategyVersionId(STRATEGY_VERSION_ID)
+                        .startAmount(USD_DEPOSIT)
+                        .startDate(today)
+                        .createdAt(Instant.now())
+                        .build());
 
         service.rollIfDue(ctx, POST_BALANCE, CLOSING_PRICE, today);
 
@@ -425,8 +473,13 @@ class VrCycleRolloverServiceTest {
         when(strategyCycleVrPort.findByCycleId(CYCLE_ID)).thenReturn(Optional.of(CYCLE_VR));
         when(strategyVrDetailPort.findByStrategyVersionId(STRATEGY_VERSION_ID)).thenReturn(Optional.of(DETAIL));
         when(cycleSnapshotCreator.rolloverVrCycle(any(), any(), any(), any(CycleSnapshotCreator.VrCycleStart.class)))
-                .thenReturn(new StrategyCycle(UUID.randomUUID(), STRATEGY_ID, STRATEGY_VERSION_ID,
-                        USD_DEPOSIT, null, today, null, Instant.now()));
+                .thenReturn(aStrategyCycle()
+                        .strategyId(STRATEGY_ID)
+                        .strategyVersionId(STRATEGY_VERSION_ID)
+                        .startAmount(USD_DEPOSIT)
+                        .startDate(today)
+                        .createdAt(Instant.now())
+                        .build());
 
         service.rollIfDue(ctx, POST_BALANCE, CLOSING_PRICE, today);
 
@@ -441,8 +494,13 @@ class VrCycleRolloverServiceTest {
     void gradient_recalculatedFromRamp_notSnapshot() {
         // 최초 사이클 시작일을 훨씬 과거로 설정 — 유예기간(52주)을 넘긴 경과주수를 만든다 (스냅샷 이월이면 gradient=10 그대로일 것)
         LocalDate firstStart = CYCLE_START.minusWeeks(150);
-        StrategyCycle firstCycle = new StrategyCycle(UUID.randomUUID(), STRATEGY_ID, STRATEGY_VERSION_ID,
-                new BigDecimal("500.00"), null, firstStart, null, Instant.now());
+        StrategyCycle firstCycle = aStrategyCycle()
+                .strategyId(STRATEGY_ID)
+                .strategyVersionId(STRATEGY_VERSION_ID)
+                .startAmount(new BigDecimal("500.00"))
+                .startDate(firstStart)
+                .createdAt(Instant.now())
+                .build();
         // 램프 활성 detail: initialGradient=10, 52주 유예 후 26주마다 +1, 상한 20
         StrategyVrDetail rampingDetail = new StrategyVrDetail(STRATEGY_VERSION_ID, 4, new BigDecimal("15.00"), 0,
                 10, 52, 26, 20, new BigDecimal("0.50"), 52, 26, new BigDecimal("0.50"));
@@ -452,8 +510,13 @@ class VrCycleRolloverServiceTest {
         when(strategyVrDetailPort.findByStrategyVersionId(STRATEGY_VERSION_ID)).thenReturn(Optional.of(rampingDetail));
         when(strategyCyclePort.findFirstByStrategyId(STRATEGY_ID)).thenReturn(Optional.of(firstCycle));
         when(cycleSnapshotCreator.rolloverVrCycle(any(), any(), any(), any(CycleSnapshotCreator.VrCycleStart.class)))
-                .thenReturn(new StrategyCycle(UUID.randomUUID(), STRATEGY_ID, STRATEGY_VERSION_ID,
-                        USD_DEPOSIT, null, today, null, Instant.now()));
+                .thenReturn(aStrategyCycle()
+                        .strategyId(STRATEGY_ID)
+                        .strategyVersionId(STRATEGY_VERSION_ID)
+                        .startAmount(USD_DEPOSIT)
+                        .startDate(today)
+                        .createdAt(Instant.now())
+                        .build());
 
         long expectedWeeks = ChronoUnit.WEEKS.between(firstStart, today);
         int expectedGradient = rampingDetail.gradientAt(expectedWeeks);
@@ -471,8 +534,13 @@ class VrCycleRolloverServiceTest {
     @DisplayName("poolLimitRate 램프 재계산 — 새 사이클에 detail.poolLimitRateAt(weeks) 저장 (하강 확인)")
     void poolLimitRate_recalculatedFromRamp() {
         LocalDate firstStart = CYCLE_START.minusWeeks(150);
-        StrategyCycle firstCycle = new StrategyCycle(UUID.randomUUID(), STRATEGY_ID, STRATEGY_VERSION_ID,
-                new BigDecimal("500.00"), null, firstStart, null, Instant.now());
+        StrategyCycle firstCycle = aStrategyCycle()
+                .strategyId(STRATEGY_ID)
+                .strategyVersionId(STRATEGY_VERSION_ID)
+                .startAmount(new BigDecimal("500.00"))
+                .startDate(firstStart)
+                .createdAt(Instant.now())
+                .build();
         // poolLimitRate 램프만 활성 — gradient는 no-op(gMax=initialGradient)로 고정
         StrategyVrDetail rampingDetail = new StrategyVrDetail(STRATEGY_VERSION_ID, 4, new BigDecimal("15.00"), 0,
                 10, 52, 26, 10, new BigDecimal("0.75"), 52, 26, new BigDecimal("0.50"));
@@ -482,8 +550,13 @@ class VrCycleRolloverServiceTest {
         when(strategyVrDetailPort.findByStrategyVersionId(STRATEGY_VERSION_ID)).thenReturn(Optional.of(rampingDetail));
         when(strategyCyclePort.findFirstByStrategyId(STRATEGY_ID)).thenReturn(Optional.of(firstCycle));
         when(cycleSnapshotCreator.rolloverVrCycle(any(), any(), any(), any(CycleSnapshotCreator.VrCycleStart.class)))
-                .thenReturn(new StrategyCycle(UUID.randomUUID(), STRATEGY_ID, STRATEGY_VERSION_ID,
-                        USD_DEPOSIT, null, today, null, Instant.now()));
+                .thenReturn(aStrategyCycle()
+                        .strategyId(STRATEGY_ID)
+                        .strategyVersionId(STRATEGY_VERSION_ID)
+                        .startAmount(USD_DEPOSIT)
+                        .startDate(today)
+                        .createdAt(Instant.now())
+                        .build());
 
         long expectedWeeks = ChronoUnit.WEEKS.between(firstStart, today);
         BigDecimal expectedRate = rampingDetail.poolLimitRateAt(expectedWeeks);
@@ -499,8 +572,13 @@ class VrCycleRolloverServiceTest {
     void weeksZero_usesInitialRampValues() {
         // 최초 사이클 시작일 = today → 경과 0주
         LocalDate today = CYCLE_START.plusWeeks(4);
-        StrategyCycle firstCycle = new StrategyCycle(UUID.randomUUID(), STRATEGY_ID, STRATEGY_VERSION_ID,
-                new BigDecimal("500.00"), null, today, null, Instant.now());
+        StrategyCycle firstCycle = aStrategyCycle()
+                .strategyId(STRATEGY_ID)
+                .strategyVersionId(STRATEGY_VERSION_ID)
+                .startAmount(new BigDecimal("500.00"))
+                .startDate(today)
+                .createdAt(Instant.now())
+                .build();
         StrategyVrDetail rampingDetail = new StrategyVrDetail(STRATEGY_VERSION_ID, 4, new BigDecimal("15.00"), 0,
                 10, 52, 26, 20, new BigDecimal("0.75"), 52, 26, new BigDecimal("0.50"));
 
@@ -508,8 +586,13 @@ class VrCycleRolloverServiceTest {
         when(strategyVrDetailPort.findByStrategyVersionId(STRATEGY_VERSION_ID)).thenReturn(Optional.of(rampingDetail));
         when(strategyCyclePort.findFirstByStrategyId(STRATEGY_ID)).thenReturn(Optional.of(firstCycle));
         when(cycleSnapshotCreator.rolloverVrCycle(any(), any(), any(), any(CycleSnapshotCreator.VrCycleStart.class)))
-                .thenReturn(new StrategyCycle(UUID.randomUUID(), STRATEGY_ID, STRATEGY_VERSION_ID,
-                        USD_DEPOSIT, null, today, null, Instant.now()));
+                .thenReturn(aStrategyCycle()
+                        .strategyId(STRATEGY_ID)
+                        .strategyVersionId(STRATEGY_VERSION_ID)
+                        .startAmount(USD_DEPOSIT)
+                        .startDate(today)
+                        .createdAt(Instant.now())
+                        .build());
 
         service.rollIfDue(ctx, POST_BALANCE, CLOSING_PRICE, today);
         CycleSnapshotCreator.VrCycleStart start = created();

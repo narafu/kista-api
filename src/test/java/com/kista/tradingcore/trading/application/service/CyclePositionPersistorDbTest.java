@@ -1,6 +1,5 @@
 package com.kista.tradingcore.trading.application.service;
 
-import com.kista.shared.kernel.StrategyTicker;
 import com.kista.shared.support.DataJpaTestBase;
 import com.kista.tradingcore.matching.domain.model.AccountBalance;
 import com.kista.tradingcore.matching.domain.strategy.CycleOrderStrategies;
@@ -10,9 +9,6 @@ import com.kista.tradingcore.trading.application.port.output.*;
 import com.kista.tradingcore.trading.domain.model.BatchContext;
 import com.kista.tradingcore.trading.domain.model.Strategy;
 import com.kista.tradingcore.trading.domain.model.StrategyCycle;
-import com.kista.tradingcore.trading.domain.model.StrategyCycleSeedType;
-import com.kista.tradingcore.trading.domain.model.StrategyStatus;
-import com.kista.shared.kernel.StrategyType;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -34,6 +30,8 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.util.UUID;
 
+import static com.kista.tradingcore.support.TradingFixtures.aStrategy;
+import static com.kista.tradingcore.support.TradingFixtures.aStrategyCycle;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
@@ -178,10 +176,15 @@ class CyclePositionPersistorDbTest extends DataJpaTestBase {
     }
 
     private BatchContext ctx() {
-        Strategy strategy = new Strategy(strategyId, accountId, StrategyType.INFINITE,
-                StrategyStatus.ACTIVE, StrategyTicker.SOXL, StrategyCycleSeedType.NONE);
-        StrategyCycle cycle = new StrategyCycle(cycleId, strategyId, UUID.randomUUID(),
-                new BigDecimal("1000.00"), null, TODAY, null, Instant.now());
+        Strategy strategy = aStrategy().id(strategyId).accountId(accountId).build();
+        StrategyCycle cycle = aStrategyCycle()
+                .id(cycleId)
+                .strategyId(strategyId)
+                .strategyVersionId(UUID.randomUUID())
+                .startAmount(new BigDecimal("1000.00"))
+                .startDate(TODAY)
+                .createdAt(Instant.now())
+                .build();
         return new BatchContext(strategy, cycle, TradingFixtures.tradingAccount(accountId, UUID.randomUUID()),
                 TradingFixtures.tradingUserProfile(UUID.randomUUID()));
     }

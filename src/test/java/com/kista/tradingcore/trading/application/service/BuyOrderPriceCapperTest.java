@@ -2,9 +2,7 @@ package com.kista.tradingcore.trading.application.service;
 import com.kista.tradingcore.trading.application.service.support.TradingOrderPlanner;
 
 import com.kista.tradingcore.trading.domain.model.OrderStatus;
-import com.kista.tradingcore.account.domain.model.Account;
 import com.kista.tradingcore.trading.domain.model.TradingAccount;
-import com.kista.shared.kernel.Broker;
 import com.kista.tradingcore.trading.domain.model.Order;
 import com.kista.tradingcore.matching.domain.model.PlannedOrder;
 import com.kista.shared.kernel.OrderType;
@@ -44,6 +42,8 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.*;
 import com.kista.shared.kernel.StrategyType;
+import static com.kista.tradingcore.support.TradingFixtures.anAccount;
+import static com.kista.tradingcore.support.TradingFixtures.anOrder;
 
 // BUY PLANNED 가격이 currentPrice × 1.05 초과 시 전략별 재산정 위임 후 영속화 — I/O 오케스트레이션만 검증
 // 캡 가격 재산정 공식(병합/보정 등)은 InfiniteStrategyTypeTest.buildCappedBuyOrders / VrStrategyTypeTest.buildCappedBuyOrders 참고
@@ -61,10 +61,7 @@ class BuyOrderPriceCapperTest {
 
     static final LocalDate TODAY = LocalDate.now();
 
-    static final TradingAccount ACCOUNT = TradingAccount.from(new Account(
-            UUID.randomUUID(), UUID.randomUUID(), "테스트계좌",
-            "74420614", "key", "secret", null,
-            Broker.TOSS, null, null));
+    static final TradingAccount ACCOUNT = TradingAccount.from(anAccount().build());
 
     static final UUID STRATEGY_CYCLE_ID = UUID.randomUUID();
 
@@ -88,19 +85,38 @@ class BuyOrderPriceCapperTest {
     }
 
     private Order buy(String price, int quantity) {
-        return new Order(null, null, null, TODAY, StrategyTicker.SOXL, OrderType.LOC,
-                OrderTiming.AT_CLOSE, OrderDirection.BUY, BigDecimal.valueOf(quantity), new BigDecimal(price), OrderStatus.PLANNED, null, null, null);
+        return anOrder()
+                .id(null)
+                .accountId(null)
+                .strategyCycleId(null)
+                .tradeDate(TODAY)
+                .quantity(BigDecimal.valueOf(quantity))
+                .price(new BigDecimal(price))
+                .build();
     }
 
     private Order leg(String orderLeg, OrderStatus status) {
-        return new Order(UUID.randomUUID(), null, STRATEGY_CYCLE_ID, TODAY, StrategyTicker.SOXL, OrderType.LOC,
-                OrderTiming.AT_CLOSE, OrderDirection.BUY, orderLeg, BigDecimal.valueOf(9), new BigDecimal("60.00"),
-                status, null, null, null);
+        return anOrder()
+                .accountId(null)
+                .strategyCycleId(STRATEGY_CYCLE_ID)
+                .tradeDate(TODAY)
+                .orderLeg(orderLeg)
+                .quantity(BigDecimal.valueOf(9))
+                .price(new BigDecimal("60.00"))
+                .status(status)
+                .build();
     }
 
     private Order sell(String price, int quantity) {
-        return new Order(null, null, null, TODAY, StrategyTicker.SOXL, OrderType.LOC,
-                OrderTiming.AT_CLOSE, OrderDirection.SELL, BigDecimal.valueOf(quantity), new BigDecimal(price), OrderStatus.PLANNED, null, null, null);
+        return anOrder()
+                .id(null)
+                .accountId(null)
+                .strategyCycleId(null)
+                .tradeDate(TODAY)
+                .direction(OrderDirection.SELL)
+                .quantity(BigDecimal.valueOf(quantity))
+                .price(new BigDecimal(price))
+                .build();
     }
 
     // ─── prepareForAllocation ─────────────────────────────────────────────
@@ -487,7 +503,16 @@ class BuyOrderPriceCapperTest {
     }
 
     private Order ladderBuy(String price) {
-        return new Order(null, null, null, TODAY, StrategyTicker.TQQQ, OrderType.LIMIT,
-                OrderTiming.AT_OPEN, OrderDirection.BUY, BigDecimal.valueOf(1), new BigDecimal(price), OrderStatus.PLANNED, null, null, null);
+        return anOrder()
+                .id(null)
+                .accountId(null)
+                .strategyCycleId(null)
+                .tradeDate(TODAY)
+                .ticker(StrategyTicker.TQQQ)
+                .orderType(OrderType.LIMIT)
+                .timing(OrderTiming.AT_OPEN)
+                .quantity(BigDecimal.valueOf(1))
+                .price(new BigDecimal(price))
+                .build();
     }
 }

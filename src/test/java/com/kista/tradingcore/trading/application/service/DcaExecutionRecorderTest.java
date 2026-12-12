@@ -4,8 +4,6 @@ import com.kista.shared.kernel.DcaFrequency;
 import com.kista.shared.kernel.DcaSkipReason;
 import com.kista.shared.kernel.OrderDirection;
 import com.kista.shared.kernel.OrderType;
-import com.kista.tradingcore.trading.domain.model.StrategyCycleSeedType;
-import com.kista.tradingcore.trading.domain.model.StrategyStatus;
 import com.kista.shared.kernel.StrategyTicker;
 import com.kista.shared.kernel.StrategyType;
 import com.kista.tradingcore.support.TradingFixtures;
@@ -14,6 +12,8 @@ import com.kista.tradingcore.trading.application.event.TradingErrorEvent;
 import com.kista.tradingcore.trading.application.port.output.DcaExecutionPort;
 import com.kista.tradingcore.trading.application.port.output.StrategyDcaDetailPort;
 import com.kista.tradingcore.trading.domain.model.BatchContext;
+import com.kista.tradingcore.trading.domain.model.Order;
+import com.kista.tradingcore.trading.domain.model.OrderStatus;
 import com.kista.tradingcore.trading.domain.model.Strategy;
 import com.kista.tradingcore.trading.domain.model.StrategyCycle;
 import com.kista.tradingcore.trading.domain.model.TradingAccount;
@@ -26,6 +26,9 @@ import java.time.LocalDate;
 import java.util.Optional;
 import java.util.UUID;
 
+import static com.kista.tradingcore.support.TradingFixtures.aStrategy;
+import static com.kista.tradingcore.support.TradingFixtures.anOrder;
+import static com.kista.tradingcore.support.TradingFixtures.aStrategyCycle;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.argThat;
@@ -50,10 +53,17 @@ class DcaExecutionRecorderTest {
     @BeforeEach
     void setUp() {
         TradingAccount account = TradingFixtures.tradingAccount(UUID.randomUUID(), UUID.randomUUID());
-        Strategy strategy = new Strategy(UUID.randomUUID(), account.id(), StrategyType.DCA,
-                StrategyStatus.ACTIVE, StrategyTicker.UPRO, StrategyCycleSeedType.NONE);
-        StrategyCycle cycle = new StrategyCycle(UUID.randomUUID(), strategy.id(), UUID.randomUUID(),
-                BigDecimal.ZERO, null, LocalDate.of(2026, 10, 1), null, null);
+        Strategy strategy = aStrategy()
+                .accountId(account.id())
+                .type(StrategyType.DCA)
+                .ticker(StrategyTicker.UPRO)
+                .build();
+        StrategyCycle cycle = aStrategyCycle()
+                .strategyId(strategy.id())
+                .strategyVersionId(UUID.randomUUID())
+                .startAmount(BigDecimal.ZERO)
+                .startDate(LocalDate.of(2026, 10, 1))
+                .build();
         ctx = new BatchContext(strategy, cycle, account, TradingFixtures.tradingUserProfile(account.userId()));
         when(dcaDetailPort.findActiveByStrategyId(any())).thenReturn(Optional.of(
                 TradingFixtures.dcaConfig(
@@ -79,10 +89,15 @@ class DcaExecutionRecorderTest {
 
     @Test
     void orderRejected_publishesOnlyWhenOrderedRowTransitioned() {
-        com.kista.tradingcore.trading.domain.model.Order order = new com.kista.tradingcore.trading.domain.model.Order(UUID.randomUUID(),
-                ctx.account().id(), ctx.currentCycle().id(), DAY, StrategyTicker.UPRO, OrderType.LOC,
-                com.kista.shared.kernel.OrderTiming.AT_CLOSE, OrderDirection.BUY, BigDecimal.ONE, new BigDecimal("10.00"),
-                com.kista.tradingcore.trading.domain.model.OrderStatus.FAILED, null, null, null);
+        Order order = anOrder()
+                .accountId(ctx.account().id())
+                .strategyCycleId(ctx.currentCycle().id())
+                .tradeDate(DAY)
+                .ticker(StrategyTicker.UPRO)
+                .quantity(BigDecimal.ONE)
+                .price(new BigDecimal("10.00"))
+                .status(OrderStatus.FAILED)
+                .build();
         when(port.markOrderedSkipped(any(), any(), any(), any(), any(), any())).thenReturn(true);
 
         recorder.recordOrderRejected(ctx.strategy(), ctx.account(), DAY, KEY, order, DcaSkipReason.INSUFFICIENT_BALANCE, "부족");
@@ -94,10 +109,15 @@ class DcaExecutionRecorderTest {
 
     @Test
     void orderRejected_noOrderedRow_fallsBackToInsertThenAdminAlert() {
-        com.kista.tradingcore.trading.domain.model.Order order = new com.kista.tradingcore.trading.domain.model.Order(UUID.randomUUID(),
-                ctx.account().id(), ctx.currentCycle().id(), DAY, StrategyTicker.UPRO, OrderType.LOC,
-                com.kista.shared.kernel.OrderTiming.AT_CLOSE, OrderDirection.BUY, BigDecimal.ONE, new BigDecimal("10.00"),
-                com.kista.tradingcore.trading.domain.model.OrderStatus.FAILED, null, null, null);
+        Order order = anOrder()
+                .accountId(ctx.account().id())
+                .strategyCycleId(ctx.currentCycle().id())
+                .tradeDate(DAY)
+                .ticker(StrategyTicker.UPRO)
+                .quantity(BigDecimal.ONE)
+                .price(new BigDecimal("10.00"))
+                .status(OrderStatus.FAILED)
+                .build();
         when(port.markOrderedSkipped(any(), any(), any(), any(), any(), any())).thenReturn(false);
         when(port.insertIfAbsent(any())).thenReturn(true, false);
 

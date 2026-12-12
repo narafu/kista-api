@@ -1,11 +1,7 @@
 package com.kista.tradingcore.trading.application.service;
 
 import com.kista.shared.kernel.Broker;
-import com.kista.shared.kernel.OrderDirection;
 import com.kista.tradingcore.trading.domain.model.OrderStatus;
-import com.kista.shared.kernel.OrderTiming;
-import com.kista.shared.kernel.OrderType;
-import com.kista.shared.kernel.StrategyTicker;
 import com.kista.tradingcore.broker.application.port.output.BrokerOrderCorrectionPort;
 import com.kista.tradingcore.broker.domain.model.BrokerAccountRef;
 import com.kista.tradingcore.broker.domain.model.OrderInstruction;
@@ -39,6 +35,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.*;
+import static com.kista.tradingcore.support.TradingFixtures.anOrder;
 
 // 잔류 SUBMITTING 대사 — Toss만 선점 후 2~9분 창에서 같은 멱등키로 재요청 (spec 2026-10-16 §3.5)
 @ExtendWith(MockitoExtension.class)
@@ -65,8 +62,15 @@ class OrderSubmissionReconcilerTest {
     }
 
     private Order submitting(UUID id) {
-        return new Order(id, TOSS.id(), CYCLE_ID, TRADE_DATE, StrategyTicker.SOXL, OrderType.LOC,
-                OrderTiming.AT_CLOSE, OrderDirection.BUY, BigDecimal.valueOf(3), new BigDecimal("20.00"), OrderStatus.SUBMITTING, null, null, null);
+        return anOrder()
+                .id(id)
+                .accountId(TOSS.id())
+                .strategyCycleId(CYCLE_ID)
+                .tradeDate(TRADE_DATE)
+                .quantity(BigDecimal.valueOf(3))
+                .price(new BigDecimal("20.00"))
+                .status(OrderStatus.SUBMITTING)
+                .build();
     }
 
     // 선점 후 age만큼 지난 잔류 주문 1건을 조회 결과로 stub

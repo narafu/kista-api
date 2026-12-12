@@ -1,6 +1,5 @@
 package com.kista.tradingcore.trading.application.service;
 
-import com.kista.tradingcore.trading.domain.model.StrategyCycleSeedType;
 import com.kista.tradingcore.trading.domain.model.StrategyStatus;
 import com.kista.shared.kernel.*;
 import com.kista.tradingcore.account.application.port.output.AccountPort;
@@ -23,6 +22,7 @@ import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
+import static com.kista.tradingcore.support.TradingFixtures.aStrategy;
 import static com.kista.tradingcore.support.TradingFixtures.dcaConfig;
 import static com.kista.tradingcore.support.TradingFixtures.stockDcaRule;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -59,7 +59,7 @@ class DcaConfigServiceTest {
     }
 
     private static Strategy strategy(StrategyType type) {
-        return new Strategy(STRATEGY_ID, ACCOUNT_ID, type, StrategyStatus.ACTIVE, StrategyTicker.UPRO, StrategyCycleSeedType.NONE);
+        return aStrategy().id(STRATEGY_ID).accountId(ACCOUNT_ID).type(type).ticker(StrategyTicker.UPRO).build();
     }
 
     // 새 버전 생성 공통 stub
@@ -87,8 +87,13 @@ class DcaConfigServiceTest {
 
     @Test
     void updateConfig_rejects_archived_strategy() {
-        when(strategyPort.findByIdOrThrow(STRATEGY_ID)).thenReturn(new Strategy(STRATEGY_ID, ACCOUNT_ID, StrategyType.DCA,
-                StrategyStatus.ARCHIVED, StrategyTicker.UPRO, StrategyCycleSeedType.NONE));
+        when(strategyPort.findByIdOrThrow(STRATEGY_ID)).thenReturn(aStrategy()
+                .id(STRATEGY_ID)
+                .accountId(ACCOUNT_ID)
+                .type(StrategyType.DCA)
+                .status(StrategyStatus.ARCHIVED)
+                .ticker(StrategyTicker.UPRO)
+                .build());
 
         assertThatThrownBy(() -> service.updateConfig(STRATEGY_ID, USER_ID, config(KEY, OrderDirection.BUY, "500")))
                 .isInstanceOf(IllegalStateException.class).hasMessage("종료된 전략은 변경할 수 없습니다.");

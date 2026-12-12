@@ -1,8 +1,6 @@
 package com.kista.tradingcore.trading.application.service;
 
-import com.kista.tradingcore.trading.domain.model.StrategyCycleSeedType;
 import com.kista.tradingcore.trading.domain.model.StrategyStatus;
-import com.kista.shared.kernel.StrategyTicker;
 import com.kista.shared.kernel.StrategyType;
 import com.kista.tradingcore.trading.application.port.output.OrderPort;
 import com.kista.tradingcore.trading.application.port.output.TradingBatchRunPort;
@@ -18,8 +16,8 @@ import java.time.LocalDate;
 import java.time.ZoneId;
 import java.util.List;
 import java.util.Optional;
-import java.util.UUID;
 
+import static com.kista.tradingcore.support.TradingFixtures.aStrategy;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -28,7 +26,7 @@ import static org.mockito.Mockito.when;
 class CloseReportScopeTest {
 
     private static Strategy strategy(StrategyStatus status) {
-        return new Strategy(UUID.randomUUID(), UUID.randomUUID(), StrategyType.PRIVACY, status, StrategyTicker.SOXL, StrategyCycleSeedType.NONE);
+        return aStrategy().type(StrategyType.PRIVACY).status(status).build();
     }
 
     private static Order order(String leg, String externalOrderId) {

@@ -27,10 +27,8 @@ import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.*;
-import com.kista.shared.kernel.StrategyType;
-import com.kista.tradingcore.trading.domain.model.StrategyStatus;
-import com.kista.shared.kernel.StrategyTicker;
-import com.kista.tradingcore.trading.domain.model.StrategyCycleSeedType;
+import static com.kista.tradingcore.support.TradingFixtures.aStrategy;
+import static com.kista.tradingcore.support.TradingFixtures.aStrategyCycle;
 
 @ExtendWith(MockitoExtension.class)
 class BatchContextFactoryTest {
@@ -45,19 +43,28 @@ class BatchContextFactoryTest {
     private static final UUID ACCOUNT_ID = UUID.randomUUID();
 
     private Strategy mockStrategy(UUID accountId) {
-        return new Strategy(UUID.randomUUID(), accountId, StrategyType.INFINITE,
-                StrategyStatus.ACTIVE, StrategyTicker.SOXL, StrategyCycleSeedType.NONE);
+        return aStrategy().accountId(accountId).build();
     }
 
     private StrategyCycle mockCycle(UUID strategyId) {
-        return new StrategyCycle(UUID.randomUUID(), strategyId, new BigDecimal("1000.00"),
-                null, LocalDate.now(), null, Instant.now());
+        return aStrategyCycle()
+                .strategyId(strategyId)
+                .startAmount(new BigDecimal("1000.00"))
+                .startDate(LocalDate.now())
+                .createdAt(Instant.now())
+                .build();
     }
 
     private StrategyCycle mockEndedCycle(UUID strategyId) {
         // mockCycle과 동일 패턴 + endAmount/endDate 채움 — 종료된 사이클
-        return new StrategyCycle(UUID.randomUUID(), strategyId, new BigDecimal("1000.00"),
-                new BigDecimal("1100.00"), LocalDate.now().minusDays(7), LocalDate.now().minusDays(1), Instant.now());
+        return aStrategyCycle()
+                .strategyId(strategyId)
+                .startAmount(new BigDecimal("1000.00"))
+                .endAmount(new BigDecimal("1100.00"))
+                .startDate(LocalDate.now().minusDays(7))
+                .endDate(LocalDate.now().minusDays(1))
+                .createdAt(Instant.now())
+                .build();
     }
 
     private Account mockAccount(UUID accountId) {

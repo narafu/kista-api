@@ -21,10 +21,10 @@ import java.util.Optional;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static com.kista.tradingcore.support.TradingFixtures.aStrategy;
+import static com.kista.tradingcore.support.TradingFixtures.aStrategyCycle;
 import com.kista.shared.kernel.StrategyType;
-import com.kista.tradingcore.trading.domain.model.StrategyStatus;
 import com.kista.shared.kernel.StrategyTicker;
-import com.kista.tradingcore.trading.domain.model.StrategyCycleSeedType;
 import java.util.List;
 
 @Import({
@@ -59,17 +59,21 @@ class StrategyCycleVrPersistenceAdapterTest extends DataJpaTestBase {
     private final TradingFixtures.TickerSequence tickers = new TradingFixtures.TickerSequence();
 
     private StrategyCycle createCycle() {
-        Strategy strategy = strategyAdapter.save(new Strategy(
-                null, accountId, StrategyType.VR,
-                StrategyStatus.ACTIVE, tickers.next(), StrategyCycleSeedType.NONE
-        ));
+        Strategy strategy = strategyAdapter.save(aStrategy()
+                .id(null)
+                .accountId(accountId)
+                .type(StrategyType.VR)
+                .ticker(tickers.next())
+                .build());
         StrategyVersion version = strategyVersionAdapter.save(
                 new StrategyVersion(null, strategy.id(), 1, null));
-        return strategyCycleAdapter.save(new StrategyCycle(
-                null, strategy.id(), version.id(),
-                new BigDecimal("10000.00"), null,
-                LocalDate.now(), null, null
-        ));
+        return strategyCycleAdapter.save(aStrategyCycle()
+                .id(null)
+                .strategyId(strategy.id())
+                .strategyVersionId(version.id())
+                .startAmount(new BigDecimal("10000.00"))
+                .startDate(LocalDate.now())
+                .build());
     }
 
     @Test

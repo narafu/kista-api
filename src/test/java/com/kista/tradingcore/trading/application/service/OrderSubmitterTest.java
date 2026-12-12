@@ -2,10 +2,6 @@ package com.kista.tradingcore.trading.application.service;
 
 import com.kista.shared.kernel.Broker;
 import com.kista.shared.kernel.OrderDirection;
-import com.kista.tradingcore.trading.domain.model.OrderStatus;
-import com.kista.shared.kernel.OrderTiming;
-import com.kista.shared.kernel.OrderType;
-import com.kista.shared.kernel.StrategyTicker;
 import com.kista.tradingcore.broker.application.port.output.BrokerOrderCorrectionPort;
 import com.kista.tradingcore.broker.domain.model.BrokerAccountRef;
 import com.kista.tradingcore.broker.domain.model.BrokerCredentialException;
@@ -37,6 +33,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.*;
+import static com.kista.tradingcore.support.TradingFixtures.anOrder;
 
 // 선점 → 접수 → 기록 단일 경로와 확정 거절/결과 불명 분류 검증 (spec 2026-10-16 §3.2·§3.3)
 @ExtendWith(MockitoExtension.class)
@@ -50,9 +47,13 @@ class OrderSubmitterTest {
     static final BrokerAccountRef ACCOUNT_REF = new BrokerAccountRef(
             UUID.randomUUID(), "key", "secret", "74420614", null, Broker.TOSS);
     static final UUID ORDER_ID = UUID.randomUUID();
-    static final Order ORDER = new Order(ORDER_ID, ACCOUNT_REF.id(), UUID.randomUUID(), LocalDate.now(),
-            StrategyTicker.SOXL, OrderType.LOC, OrderTiming.AT_CLOSE, OrderDirection.BUY, BigDecimal.valueOf(3),
-            new BigDecimal("20.00"), OrderStatus.PLANNED, null, null, null);
+    static final Order ORDER = anOrder()
+            .id(ORDER_ID)
+            .accountId(ACCOUNT_REF.id())
+            .tradeDate(LocalDate.now())
+            .quantity(BigDecimal.valueOf(3))
+            .price(new BigDecimal("20.00"))
+            .build();
 
     private OrderSubmitter submitter() {
         return new OrderSubmitter(orderPort, brokerPort, eventPublisher);
@@ -128,8 +129,15 @@ class OrderSubmitterTest {
     @Test
     @DisplayName("SELL 수량 부족 확정 거절도 BUY처럼 관리자 이벤트 없이 INSUFFICIENT_FUNDS로 돌려준다")
     void sellInsufficientQuantityMarksFailedWithoutAdminEvent() {
-        Order sell = new Order(ORDER_ID, ACCOUNT_REF.id(), ORDER.strategyCycleId(), LocalDate.now(), StrategyTicker.SOXL, OrderType.LOC,
-                OrderTiming.AT_CLOSE, OrderDirection.SELL, BigDecimal.valueOf(3), new BigDecimal("20.00"), OrderStatus.PLANNED, null, null, null);
+        Order sell = anOrder()
+                .id(ORDER_ID)
+                .accountId(ACCOUNT_REF.id())
+                .strategyCycleId(ORDER.strategyCycleId())
+                .tradeDate(LocalDate.now())
+                .direction(OrderDirection.SELL)
+                .quantity(BigDecimal.valueOf(3))
+                .price(new BigDecimal("20.00"))
+                .build();
         when(brokerPort.place(any(), any())).thenThrow(StubBrokerApiException.insufficientFunds("매도가능수량 부족"));
 
         OrderSubmitter.Submission result = submitter().submit(sell, ACCOUNT_REF, "계좌");

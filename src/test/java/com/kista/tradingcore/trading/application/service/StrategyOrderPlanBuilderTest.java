@@ -28,14 +28,14 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 
+import static com.kista.tradingcore.support.TradingFixtures.aStrategy;
+import static com.kista.tradingcore.support.TradingFixtures.aStrategyCycle;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.nullable;
 import static org.mockito.Mockito.*;
 import com.kista.shared.kernel.StrategyType;
-import com.kista.tradingcore.trading.domain.model.StrategyStatus;
-import com.kista.tradingcore.trading.domain.model.StrategyCycleSeedType;
 
 @ExtendWith(MockitoExtension.class)
 class StrategyOrderPlanBuilderTest {
@@ -51,10 +51,13 @@ class StrategyOrderPlanBuilderTest {
     StrategyOrderPlanBuilder builder;
 
     TradingAccount account = TradingFixtures.tradingAccount(UUID.randomUUID(), UUID.randomUUID());
-    Strategy strategy = new Strategy(UUID.randomUUID(), account.id(), StrategyType.INFINITE,
-            StrategyStatus.ACTIVE, StrategyTicker.SOXL, StrategyCycleSeedType.NONE);
-    StrategyCycle cycle = new StrategyCycle(UUID.randomUUID(), strategy.id(), UUID.randomUUID(),
-            new BigDecimal("1000.00"), null, LocalDate.now(), null, null);
+    Strategy strategy = aStrategy().accountId(account.id()).build();
+    StrategyCycle cycle = aStrategyCycle()
+            .strategyId(strategy.id())
+            .strategyVersionId(UUID.randomUUID())
+            .startAmount(new BigDecimal("1000.00"))
+            .startDate(LocalDate.now())
+            .build();
     LocalDate today = LocalDate.now();
 
     @BeforeEach
@@ -94,10 +97,17 @@ class StrategyOrderPlanBuilderTest {
 
     @Test
     void build_fetchesPrevClose_forVrPreviewReferencePrice() {
-        Strategy vrStrategy = new Strategy(UUID.randomUUID(), account.id(), StrategyType.VR,
-                StrategyStatus.ACTIVE, StrategyTicker.TQQQ, StrategyCycleSeedType.NONE);
-        StrategyCycle vrCycle = new StrategyCycle(UUID.randomUUID(), vrStrategy.id(), UUID.randomUUID(),
-                new BigDecimal("1000.00"), null, today, null, null);
+        Strategy vrStrategy = aStrategy()
+                .accountId(account.id())
+                .type(StrategyType.VR)
+                .ticker(StrategyTicker.TQQQ)
+                .build();
+        StrategyCycle vrCycle = aStrategyCycle()
+                .strategyId(vrStrategy.id())
+                .strategyVersionId(UUID.randomUUID())
+                .startAmount(new BigDecimal("1000.00"))
+                .startDate(today)
+                .build();
         AccountBalance balance = new AccountBalance(0, BigDecimal.ZERO, new BigDecimal("1000.00"));
         CycleOrderStrategy vrOrderStrategy = new VrCycleOrderStrategy(new VrStrategy());
 
@@ -187,8 +197,7 @@ class StrategyOrderPlanBuilderTest {
 
     @Test
     void build_returnsPrivacyBaseBlocked_whenGuardRejectsBase() {
-        Strategy privacy = new Strategy(UUID.randomUUID(), account.id(), StrategyType.PRIVACY,
-                StrategyStatus.ACTIVE, StrategyTicker.SOXL, StrategyCycleSeedType.NONE);
+        Strategy privacy = aStrategy().accountId(account.id()).type(StrategyType.PRIVACY).build();
         AccountBalance balance = new AccountBalance(10, new BigDecimal("20.00"), new BigDecimal("1000.00"));
         PrivacyTradeBase base = new PrivacyTradeBase(
                 UUID.randomUUID(), new BigDecimal("20.00"), 10, BigDecimal.ZERO, new BigDecimal("20.00"), List.of());
@@ -207,8 +216,7 @@ class StrategyOrderPlanBuilderTest {
 
     @Test
     void build_computesNormally_whenGuardAcceptsPrivacyBase() {
-        Strategy privacy = new Strategy(UUID.randomUUID(), account.id(), StrategyType.PRIVACY,
-                StrategyStatus.ACTIVE, StrategyTicker.SOXL, StrategyCycleSeedType.NONE);
+        Strategy privacy = aStrategy().accountId(account.id()).type(StrategyType.PRIVACY).build();
         AccountBalance balance = new AccountBalance(10, new BigDecimal("20.00"), new BigDecimal("1000.00"));
         PrivacyTradeBase base = new PrivacyTradeBase(
                 UUID.randomUUID(), new BigDecimal("20.00"), 10, BigDecimal.ZERO, new BigDecimal("20.00"), List.of());
@@ -228,8 +236,7 @@ class StrategyOrderPlanBuilderTest {
 
     @Test
     void build_returnsPrivacyBaseBlocked_whenValuationInvalid() {
-        Strategy privacy = new Strategy(UUID.randomUUID(), account.id(), StrategyType.PRIVACY,
-                StrategyStatus.ACTIVE, StrategyTicker.SOXL, StrategyCycleSeedType.NONE);
+        Strategy privacy = aStrategy().accountId(account.id()).type(StrategyType.PRIVACY).build();
         AccountBalance balance = new AccountBalance(0, null, new BigDecimal("1000.00"));
         when(balanceLoader.tryLoadBalance(privacy)).thenReturn(new TradingBalanceLoader.BalanceLoad(balance, null));
         when(cycleOrderStrategies.of(privacy.type())).thenReturn(orderStrategy);

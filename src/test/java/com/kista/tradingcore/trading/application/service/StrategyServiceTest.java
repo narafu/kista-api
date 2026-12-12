@@ -1,5 +1,19 @@
 package com.kista.tradingcore.trading.application.service;
 import static com.kista.shared.support.FixedClockTestConfig.FIXED;
+import static com.kista.tradingcore.support.StrategyCommands.*;
+import static com.kista.tradingcore.support.TradingFixtures.aCyclePosition;
+import static com.kista.tradingcore.support.TradingFixtures.aStrategy;
+import static com.kista.tradingcore.support.TradingFixtures.aStrategyCycle;
+import static com.kista.tradingcore.support.TradingFixtures.anAccount;
+import static com.kista.tradingcore.support.TradingFixtures.anOrder;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatCode;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.catchThrowable;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.*;
 import com.kista.tradingcore.privacy.domain.model.PrivacyCurrentBase;
 import com.kista.tradingcore.support.StubBrokerApiException;
 
@@ -25,7 +39,6 @@ import com.kista.tradingcore.calendar.application.port.output.MarketCalendarPort
 import com.kista.shared.kernel.OrderDirection;
 import com.kista.shared.kernel.OrderType;
 import com.kista.tradingcore.trading.domain.model.OrderStatus;
-import com.kista.shared.kernel.OrderTiming;
 import com.kista.tradingcore.trading.domain.creation.DcaCreationResolver;
 import com.kista.tradingcore.trading.domain.creation.InfiniteCreationResolver;
 import com.kista.tradingcore.trading.domain.creation.PrivacyCreationResolver;
@@ -53,15 +66,6 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 
-import static com.kista.tradingcore.support.StrategyCommands.*;
-import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatCode;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
-import static org.assertj.core.api.Assertions.catchThrowable;
-import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyInt;
-import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.Mockito.*;
 import com.kista.shared.kernel.StrategyType;
 import com.kista.tradingcore.trading.domain.model.StrategyStatus;
 import com.kista.shared.kernel.StrategyTicker;
@@ -113,29 +117,32 @@ class StrategyServiceTest {
     private static final UUID STRATEGY_VERSION_ID = UUID.randomUUID();
 
     // ACTIVE 상태 전략 픽스처
-    private static final Strategy ACTIVE_STRATEGY = new Strategy(
-            STRATEGY_ID, ACCOUNT_ID, StrategyType.INFINITE, StrategyStatus.ACTIVE,
-            StrategyTicker.SOXL, StrategyCycleSeedType.NONE
-    );
+    private static final Strategy ACTIVE_STRATEGY = aStrategy().id(STRATEGY_ID).accountId(ACCOUNT_ID).build();
 
     // PAUSED 상태 전략 픽스처
-    private static final Strategy PAUSED_STRATEGY = new Strategy(
-            STRATEGY_ID, ACCOUNT_ID, StrategyType.INFINITE, StrategyStatus.PAUSED,
-            StrategyTicker.SOXL, StrategyCycleSeedType.NONE
-    );
+    private static final Strategy PAUSED_STRATEGY = aStrategy()
+            .id(STRATEGY_ID)
+            .accountId(ACCOUNT_ID)
+            .status(StrategyStatus.PAUSED)
+            .build();
 
     // ARCHIVED 상태 전략 픽스처
-    private static final Strategy ARCHIVED_STRATEGY = new Strategy(
-            STRATEGY_ID, ACCOUNT_ID, StrategyType.INFINITE, StrategyStatus.ARCHIVED,
-            StrategyTicker.SOXL, StrategyCycleSeedType.NONE
-    );
+    private static final Strategy ARCHIVED_STRATEGY = aStrategy()
+            .id(STRATEGY_ID)
+            .accountId(ACCOUNT_ID)
+            .status(StrategyStatus.ARCHIVED)
+            .build();
 
     private static final UUID CYCLE_ID = UUID.randomUUID();
 
     // 현재 사이클 픽스처 (시작금액 1000)
-    private static final StrategyCycle CYCLE = new StrategyCycle(
-            CYCLE_ID, STRATEGY_ID, STRATEGY_VERSION_ID, new BigDecimal("1000"), null, LocalDate.now(FIXED), null, null
-    );
+    private static final StrategyCycle CYCLE = aStrategyCycle()
+            .id(CYCLE_ID)
+            .strategyId(STRATEGY_ID)
+            .strategyVersionId(STRATEGY_VERSION_ID)
+            .startAmount(new BigDecimal("1000"))
+            .startDate(LocalDate.now(FIXED))
+            .build();
 
     @BeforeEach
     void setUp() {
@@ -274,7 +281,7 @@ class StrategyServiceTest {
     }
 
     private Account accountOn(Broker broker) {
-        return new Account(ACCOUNT_ID, USER_ID, "테스트계좌", "74420614", "key", "secret", null, broker, null, null);
+        return anAccount().id(ACCOUNT_ID).userId(USER_ID).broker(broker).build();
     }
 
     private TradingUserProfile activeUserProfile() {
@@ -326,17 +333,23 @@ class StrategyServiceTest {
         Account account = type == StrategyType.PRIVACY ? accountOn(Broker.MERITZ) : ownerAccount();
         UUID strategyId = UUID.randomUUID();
         UUID cycleId = UUID.randomUUID();
-        Strategy saved = new Strategy(strategyId, ACCOUNT_ID, type, StrategyStatus.ACTIVE, ticker,
-                StrategyCycleSeedType.NONE);
+        Strategy saved = aStrategy().id(strategyId).accountId(ACCOUNT_ID).type(type).ticker(ticker).build();
         when(accountPort.requireOwnedAccount(ACCOUNT_ID, USER_ID)).thenReturn(account);
         when(tradingUserProfilePort.findByUserId(USER_ID)).thenReturn(Optional.of(activeUserProfile()));
         when(strategyPort.save(any())).thenReturn(saved);
         // 저장 인자(특히 startDate)를 그대로 반영 — 고정값 반환 시 scheduledStartDate 검증이 무의미해짐
         when(strategyCyclePort.save(any())).thenAnswer(invocation -> {
             StrategyCycle arg = invocation.getArgument(0);
-            return new StrategyCycle(cycleId, arg.strategyId(), arg.strategyVersionId(),
-                    arg.startAmount(), arg.endAmount(), arg.startDate(), arg.endDate(),
-                    arg.createdAt());
+            return aStrategyCycle()
+                    .id(cycleId)
+                    .strategyId(arg.strategyId())
+                    .strategyVersionId(arg.strategyVersionId())
+                    .startAmount(arg.startAmount())
+                    .endAmount(arg.endAmount())
+                    .startDate(arg.startDate())
+                    .endDate(arg.endDate())
+                    .createdAt(arg.createdAt())
+                    .build();
         });
         when(cyclePositionPort.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
         if (type == StrategyType.VR) {
@@ -481,8 +494,7 @@ class StrategyServiceTest {
     }
 
     private static Strategy archivedWithNewId() {
-        return new Strategy(UUID.randomUUID(), ACCOUNT_ID, StrategyType.INFINITE, StrategyStatus.ARCHIVED,
-                StrategyTicker.TQQQ, StrategyCycleSeedType.NONE);
+        return aStrategy().accountId(ACCOUNT_ID).status(StrategyStatus.ARCHIVED).ticker(StrategyTicker.TQQQ).build();
     }
 
     @Test
@@ -514,14 +526,26 @@ class StrategyServiceTest {
     }
 
     private static CyclePosition positionWithHoldings(int holdings) {
-        return new CyclePosition(UUID.randomUUID(), CYCLE_ID, new BigDecimal("500"), new BigDecimal("110"),
-                new BigDecimal("100"), BigDecimal.valueOf(holdings), null);
+        return aCyclePosition()
+                .strategyCycleId(CYCLE_ID)
+                .deposit(new BigDecimal("500"))
+                .closingPrice(new BigDecimal("110"))
+                .avgPrice(new BigDecimal("100"))
+                .holdings(BigDecimal.valueOf(holdings))
+                .build();
     }
 
     private static Order todayOrder(String externalOrderId, String leg) {
-        return new Order(UUID.randomUUID(), ACCOUNT_ID, CYCLE_ID, LocalDate.now(FIXED), StrategyTicker.SOXL,
-                OrderType.LOC, OrderTiming.AT_CLOSE, OrderDirection.BUY, leg, BigDecimal.ONE, BigDecimal.TEN,
-                OrderStatus.PLACED, externalOrderId, null, null);
+        return anOrder()
+                .accountId(ACCOUNT_ID)
+                .strategyCycleId(CYCLE_ID)
+                .tradeDate(LocalDate.now(FIXED))
+                .orderLeg(leg)
+                .quantity(BigDecimal.ONE)
+                .price(BigDecimal.TEN)
+                .status(OrderStatus.PLACED)
+                .externalOrderId(externalOrderId)
+                .build();
     }
 
     @Test
@@ -717,9 +741,15 @@ class StrategyServiceTest {
     @Test
     @DisplayName("resume() 호출 시 최신 사이클이 종료됐으면(endDate 존재) endAmount를 시드로 새 사이클을 재오픈한다")
     void resume_reopens_ended_cycle_with_end_amount_as_seed() {
-        StrategyCycle endedCycle = new StrategyCycle(
-                CYCLE_ID, STRATEGY_ID, STRATEGY_VERSION_ID, new BigDecimal("1000"), new BigDecimal("874.50"),
-                LocalDate.now(FIXED).minusDays(5), LocalDate.now(FIXED), null);
+        StrategyCycle endedCycle = aStrategyCycle()
+                .id(CYCLE_ID)
+                .strategyId(STRATEGY_ID)
+                .strategyVersionId(STRATEGY_VERSION_ID)
+                .startAmount(new BigDecimal("1000"))
+                .endAmount(new BigDecimal("874.50"))
+                .startDate(LocalDate.now(FIXED).minusDays(5))
+                .endDate(LocalDate.now(FIXED))
+                .build();
         CyclePosition lastPosition = CyclePosition.tradeSnapshot(CYCLE_ID,
                 new AccountBalance(0, null, new BigDecimal("874.50")), new BigDecimal("103.20"));
 
@@ -730,8 +760,14 @@ class StrategyServiceTest {
         when(strategyCyclePort.save(any(StrategyCycle.class)))
                 .thenAnswer(invocation -> {
                     StrategyCycle c = invocation.getArgument(0);
-                    return new StrategyCycle(UUID.randomUUID(), c.strategyId(), c.strategyVersionId(),
-                            c.startAmount(), c.endAmount(), c.startDate(), c.endDate(), null);
+                    return aStrategyCycle()
+                            .strategyId(c.strategyId())
+                            .strategyVersionId(c.strategyVersionId())
+                            .startAmount(c.startAmount())
+                            .endAmount(c.endAmount())
+                            .startDate(c.startDate())
+                            .endDate(c.endDate())
+                            .build();
                 });
 
         strategyService.resume(STRATEGY_ID, USER_ID);
@@ -779,9 +815,15 @@ class StrategyServiceTest {
     }
 
     private void stubEndedCycleResume(String endAmount, String closingPrice) {
-        StrategyCycle endedCycle = new StrategyCycle(
-                CYCLE_ID, STRATEGY_ID, STRATEGY_VERSION_ID, new BigDecimal("1000"), new BigDecimal(endAmount),
-                LocalDate.now(FIXED).minusDays(5), LocalDate.now(FIXED), null);
+        StrategyCycle endedCycle = aStrategyCycle()
+                .id(CYCLE_ID)
+                .strategyId(STRATEGY_ID)
+                .strategyVersionId(STRATEGY_VERSION_ID)
+                .startAmount(new BigDecimal("1000"))
+                .endAmount(new BigDecimal(endAmount))
+                .startDate(LocalDate.now(FIXED).minusDays(5))
+                .endDate(LocalDate.now(FIXED))
+                .build();
         CyclePosition lastPosition = CyclePosition.tradeSnapshot(CYCLE_ID,
                 new AccountBalance(0, null, new BigDecimal(endAmount)),
                 closingPrice == null ? null : new BigDecimal(closingPrice));
@@ -926,8 +968,13 @@ class StrategyServiceTest {
     @Test
     @DisplayName("update() holdings가 있으면 시드 수정을 거절한다")
     void update_seed_with_holdings_throws() {
-        CyclePosition latest = new CyclePosition(UUID.randomUUID(), CYCLE_ID,
-                new BigDecimal("500"), new BigDecimal("110"), new BigDecimal("100"), BigDecimal.valueOf(10), null);
+        CyclePosition latest = aCyclePosition()
+                .strategyCycleId(CYCLE_ID)
+                .deposit(new BigDecimal("500"))
+                .closingPrice(new BigDecimal("110"))
+                .avgPrice(new BigDecimal("100"))
+                .holdings(BigDecimal.valueOf(10))
+                .build();
 
         when(strategyPort.findByIdOrThrow(STRATEGY_ID)).thenReturn(ACTIVE_STRATEGY);
         when(accountPort.requireOwnedAccount(ACCOUNT_ID, USER_ID)).thenReturn(ownerAccount());
@@ -944,8 +991,12 @@ class StrategyServiceTest {
 
     // 시드 수정 공통 스텁 — holdings 0·예수금 1000 최신 포지션
     private CyclePosition stubSeedUpdate(StrategyCycle cycle) {
-        CyclePosition latest = new CyclePosition(UUID.randomUUID(), CYCLE_ID,
-                new BigDecimal("1000"), new BigDecimal("110"), null, BigDecimal.ZERO, null);
+        CyclePosition latest = aCyclePosition()
+                .strategyCycleId(CYCLE_ID)
+                .deposit(new BigDecimal("1000"))
+                .closingPrice(new BigDecimal("110"))
+                .holdings(BigDecimal.ZERO)
+                .build();
         when(strategyPort.findByIdOrThrow(STRATEGY_ID)).thenReturn(ACTIVE_STRATEGY);
         when(accountPort.requireOwnedAccount(ACCOUNT_ID, USER_ID)).thenReturn(ownerAccount());
         lenient().when(strategyCyclePort.requireLatestByStrategyId(STRATEGY_ID)).thenReturn(cycle);
@@ -990,8 +1041,15 @@ class StrategyServiceTest {
     @Test
     @DisplayName("update() 종료된 사이클의 시드 수정은 거절하고 아무것도 쓰지 않는다")
     void update_seed_endedCycle_rejected() {
-        StrategyCycle ended = new StrategyCycle(CYCLE_ID, STRATEGY_ID, STRATEGY_VERSION_ID, new BigDecimal("1000"),
-                new BigDecimal("1100"), LocalDate.now(FIXED), LocalDate.now(FIXED), null);
+        StrategyCycle ended = aStrategyCycle()
+                .id(CYCLE_ID)
+                .strategyId(STRATEGY_ID)
+                .strategyVersionId(STRATEGY_VERSION_ID)
+                .startAmount(new BigDecimal("1000"))
+                .endAmount(new BigDecimal("1100"))
+                .startDate(LocalDate.now(FIXED))
+                .endDate(LocalDate.now(FIXED))
+                .build();
         stubSeedUpdate(ended);
 
         assertThatThrownBy(() -> strategyService.update(STRATEGY_ID, USER_ID,
@@ -1048,12 +1106,17 @@ class StrategyServiceTest {
     @Test
     @DisplayName("update() VR 시드 수정은 저장 전에 거절하고 VR 재설정을 안내한다")
     void update_vrSeed_throwsBeforePersistenceMutation() {
-        Strategy vrStrategy = new Strategy(
-                STRATEGY_ID, ACCOUNT_ID, StrategyType.VR, StrategyStatus.ACTIVE,
-                StrategyTicker.TQQQ, StrategyCycleSeedType.NONE);
-        CyclePosition opening = new CyclePosition(
-                UUID.randomUUID(), CYCLE_ID, new BigDecimal("1000.00"),
-                null, null, BigDecimal.valueOf(0), null);
+        Strategy vrStrategy = aStrategy()
+                .id(STRATEGY_ID)
+                .accountId(ACCOUNT_ID)
+                .type(StrategyType.VR)
+                .ticker(StrategyTicker.TQQQ)
+                .build();
+        CyclePosition opening = aCyclePosition()
+                .strategyCycleId(CYCLE_ID)
+                .deposit(new BigDecimal("1000.00"))
+                .holdings(BigDecimal.valueOf(0))
+                .build();
         when(strategyPort.findByIdOrThrow(STRATEGY_ID)).thenReturn(vrStrategy);
         when(accountPort.requireOwnedAccount(ACCOUNT_ID, USER_ID)).thenReturn(ownerAccount());
         lenient().when(strategyCyclePort.findLatestByStrategyId(STRATEGY_ID)).thenReturn(Optional.of(CYCLE));
@@ -1072,9 +1135,12 @@ class StrategyServiceTest {
     @Test
     @DisplayName("update() VR의 연속 사이클 정책을 NONE 외 값으로 바꾸면 저장 전에 거절한다")
     void update_vrCycleSeedType_nonNone_throws() {
-        Strategy vrStrategy = new Strategy(
-                STRATEGY_ID, ACCOUNT_ID, StrategyType.VR, StrategyStatus.ACTIVE,
-                StrategyTicker.TQQQ, StrategyCycleSeedType.NONE);
+        Strategy vrStrategy = aStrategy()
+                .id(STRATEGY_ID)
+                .accountId(ACCOUNT_ID)
+                .type(StrategyType.VR)
+                .ticker(StrategyTicker.TQQQ)
+                .build();
         when(strategyPort.findByIdOrThrow(STRATEGY_ID)).thenReturn(vrStrategy);
         when(accountPort.requireOwnedAccount(ACCOUNT_ID, USER_ID)).thenReturn(ownerAccount());
 
@@ -1089,9 +1155,12 @@ class StrategyServiceTest {
     @Test
     @DisplayName("update() DCA의 연속 사이클 정책을 NONE 외 값으로 바꾸면 저장 전에 거절한다")
     void update_dcaCycleSeedType_nonNone_throws() {
-        Strategy dcaStrategy = new Strategy(
-                STRATEGY_ID, ACCOUNT_ID, StrategyType.DCA, StrategyStatus.ACTIVE,
-                StrategyTicker.UPRO, StrategyCycleSeedType.NONE);
+        Strategy dcaStrategy = aStrategy()
+                .id(STRATEGY_ID)
+                .accountId(ACCOUNT_ID)
+                .type(StrategyType.DCA)
+                .ticker(StrategyTicker.UPRO)
+                .build();
         when(strategyPort.findByIdOrThrow(STRATEGY_ID)).thenReturn(dcaStrategy);
         when(accountPort.requireOwnedAccount(ACCOUNT_ID, USER_ID)).thenReturn(ownerAccount());
 
@@ -1106,8 +1175,12 @@ class StrategyServiceTest {
     @Test
     @DisplayName("update() DCA에 newSeed를 주면 일반 수정으로 예수금을 바꿀 수 없다고 거절한다")
     void update_dcaNewSeed_throws() {
-        when(strategyPort.findByIdOrThrow(STRATEGY_ID)).thenReturn(new Strategy(
-                STRATEGY_ID, ACCOUNT_ID, StrategyType.DCA, StrategyStatus.ACTIVE, StrategyTicker.UPRO, StrategyCycleSeedType.NONE));
+        when(strategyPort.findByIdOrThrow(STRATEGY_ID)).thenReturn(aStrategy()
+                .id(STRATEGY_ID)
+                .accountId(ACCOUNT_ID)
+                .type(StrategyType.DCA)
+                .ticker(StrategyTicker.UPRO)
+                .build());
         when(accountPort.requireOwnedAccount(ACCOUNT_ID, USER_ID)).thenReturn(ownerAccount());
 
         assertThatThrownBy(() -> strategyService.update(STRATEGY_ID, USER_ID, new UpdateStrategyCommand(null, new BigDecimal("3000"))))
@@ -1138,13 +1211,27 @@ class StrategyServiceTest {
     void listByUserId_aggregatesStrategiesAcrossAccounts() {
         UUID accountAId = UUID.randomUUID();
         UUID accountBId = UUID.randomUUID();
-        Account accountA = new Account(accountAId, USER_ID, "계좌A", "11111111", "k", "s", null, Broker.TOSS, null, null);
-        Account accountB = new Account(accountBId, USER_ID, "계좌B", "22222222", "k", "s", null, Broker.TOSS, null, null);
+        Account accountA = anAccount()
+                .id(accountAId)
+                .userId(USER_ID)
+                .nickname("계좌A")
+                .accountNo("11111111")
+                .appKey("k")
+                .secretKey("s")
+                .build();
+        Account accountB = anAccount()
+                .id(accountBId)
+                .userId(USER_ID)
+                .nickname("계좌B")
+                .accountNo("22222222")
+                .appKey("k")
+                .secretKey("s")
+                .build();
 
         UUID strategyAId = UUID.randomUUID();
         UUID strategyBId = UUID.randomUUID();
-        Strategy strategyA = new Strategy(strategyAId, accountAId, StrategyType.INFINITE, StrategyStatus.ACTIVE, StrategyTicker.SOXL, StrategyCycleSeedType.NONE);
-        Strategy strategyB = new Strategy(strategyBId, accountBId, StrategyType.INFINITE, StrategyStatus.ACTIVE, StrategyTicker.TQQQ, StrategyCycleSeedType.NONE);
+        Strategy strategyA = aStrategy().id(strategyAId).accountId(accountAId).build();
+        Strategy strategyB = aStrategy().id(strategyBId).accountId(accountBId).ticker(StrategyTicker.TQQQ).build();
 
         when(accountPort.findByUserId(USER_ID)).thenReturn(List.of(accountA, accountB));
         when(strategyPort.findByAccountIds(List.of(accountAId, accountBId)))
@@ -1509,12 +1596,24 @@ class StrategyServiceTest {
         Account account = ownerAccount();
         UUID vrStrategyId = UUID.randomUUID();
         UUID vrCycleId = UUID.randomUUID();
-        Strategy savedVrStrategy = new Strategy(vrStrategyId, ACCOUNT_ID, StrategyType.VR,
-                StrategyStatus.ACTIVE, StrategyTicker.TQQQ, StrategyCycleSeedType.NONE);
-        StrategyCycle savedCycle = new StrategyCycle(vrCycleId, vrStrategyId, STRATEGY_VERSION_ID,
-                BigDecimal.ZERO, null, LocalDate.now(FIXED), null, null);
-        CyclePosition savedPosition = new CyclePosition(UUID.randomUUID(), vrCycleId,
-                BigDecimal.ZERO, null, null, BigDecimal.valueOf(0), null);
+        Strategy savedVrStrategy = aStrategy()
+                .id(vrStrategyId)
+                .accountId(ACCOUNT_ID)
+                .type(StrategyType.VR)
+                .ticker(StrategyTicker.TQQQ)
+                .build();
+        StrategyCycle savedCycle = aStrategyCycle()
+                .id(vrCycleId)
+                .strategyId(vrStrategyId)
+                .strategyVersionId(STRATEGY_VERSION_ID)
+                .startAmount(BigDecimal.ZERO)
+                .startDate(LocalDate.now(FIXED))
+                .build();
+        CyclePosition savedPosition = aCyclePosition()
+                .strategyCycleId(vrCycleId)
+                .deposit(BigDecimal.ZERO)
+                .holdings(BigDecimal.valueOf(0))
+                .build();
 
         when(accountPort.requireOwnedAccount(ACCOUNT_ID, USER_ID)).thenReturn(account);
         when(tradingUserProfilePort.findByUserId(USER_ID)).thenReturn(Optional.of(activeUserProfile()));
@@ -1538,8 +1637,12 @@ class StrategyServiceTest {
         RegisterStrategyCommand cmd = vr().deposit(BigDecimal.ZERO).holdings(BigDecimal.valueOf(10)).avgPrice(new BigDecimal("100.00")).intervalWeeks(2).bandWidth("15.00").recurringAmount(0).vrValue("99999").build();
         Account account = ownerAccount();
         UUID vrStrategyId = UUID.randomUUID();
-        Strategy savedVrStrategy = new Strategy(vrStrategyId, ACCOUNT_ID, StrategyType.VR,
-                StrategyStatus.ACTIVE, StrategyTicker.TQQQ, StrategyCycleSeedType.NONE);
+        Strategy savedVrStrategy = aStrategy()
+                .id(vrStrategyId)
+                .accountId(ACCOUNT_ID)
+                .type(StrategyType.VR)
+                .ticker(StrategyTicker.TQQQ)
+                .build();
 
         when(accountPort.requireOwnedAccount(ACCOUNT_ID, USER_ID)).thenReturn(account);
         when(tradingUserProfilePort.findByUserId(USER_ID)).thenReturn(Optional.of(activeUserProfile()));
@@ -1599,12 +1702,24 @@ class StrategyServiceTest {
         Account account = ownerAccount();
         UUID vrStrategyId = UUID.randomUUID();
         UUID vrCycleId = UUID.randomUUID();
-        Strategy savedVrStrategy = new Strategy(vrStrategyId, ACCOUNT_ID, StrategyType.VR,
-                StrategyStatus.ACTIVE, StrategyTicker.TQQQ, StrategyCycleSeedType.NONE);
-        StrategyCycle savedCycle = new StrategyCycle(vrCycleId, vrStrategyId, STRATEGY_VERSION_ID,
-                new BigDecimal("2000"), null, LocalDate.now(FIXED), null, null);
-        CyclePosition savedPosition = new CyclePosition(UUID.randomUUID(), vrCycleId,
-                new BigDecimal("2000"), null, null, BigDecimal.valueOf(0), null);
+        Strategy savedVrStrategy = aStrategy()
+                .id(vrStrategyId)
+                .accountId(ACCOUNT_ID)
+                .type(StrategyType.VR)
+                .ticker(StrategyTicker.TQQQ)
+                .build();
+        StrategyCycle savedCycle = aStrategyCycle()
+                .id(vrCycleId)
+                .strategyId(vrStrategyId)
+                .strategyVersionId(STRATEGY_VERSION_ID)
+                .startAmount(new BigDecimal("2000"))
+                .startDate(LocalDate.now(FIXED))
+                .build();
+        CyclePosition savedPosition = aCyclePosition()
+                .strategyCycleId(vrCycleId)
+                .deposit(new BigDecimal("2000"))
+                .holdings(BigDecimal.valueOf(0))
+                .build();
         // recurringAmount=0 → 기본 poolLimitRate=0.75 (거치식) — poolLimit 달러 파생은 개장 pool(2000)×0.75=1500.00
         StrategyCycleVrDetail savedCycleVr = new StrategyCycleVrDetail(
                 vrCycleId, BigDecimal.ZERO, 10, new BigDecimal("0.75"));
@@ -1651,12 +1766,24 @@ class StrategyServiceTest {
         Account account = ownerAccount();
         UUID vrStrategyId = UUID.randomUUID();
         UUID vrCycleId = UUID.randomUUID();
-        Strategy savedVrStrategy = new Strategy(vrStrategyId, ACCOUNT_ID, StrategyType.VR,
-                StrategyStatus.ACTIVE, StrategyTicker.TQQQ, StrategyCycleSeedType.NONE);
-        StrategyCycle savedCycle = new StrategyCycle(vrCycleId, vrStrategyId, STRATEGY_VERSION_ID,
-                new BigDecimal("1000"), null, LocalDate.now(FIXED), null, null);
-        CyclePosition savedPosition = new CyclePosition(UUID.randomUUID(), vrCycleId,
-                new BigDecimal("1000"), null, null, BigDecimal.valueOf(0), null);
+        Strategy savedVrStrategy = aStrategy()
+                .id(vrStrategyId)
+                .accountId(ACCOUNT_ID)
+                .type(StrategyType.VR)
+                .ticker(StrategyTicker.TQQQ)
+                .build();
+        StrategyCycle savedCycle = aStrategyCycle()
+                .id(vrCycleId)
+                .strategyId(vrStrategyId)
+                .strategyVersionId(STRATEGY_VERSION_ID)
+                .startAmount(new BigDecimal("1000"))
+                .startDate(LocalDate.now(FIXED))
+                .build();
+        CyclePosition savedPosition = aCyclePosition()
+                .strategyCycleId(vrCycleId)
+                .deposit(new BigDecimal("1000"))
+                .holdings(BigDecimal.valueOf(0))
+                .build();
 
         when(accountPort.requireOwnedAccount(ACCOUNT_ID, USER_ID)).thenReturn(account);
         when(tradingUserProfilePort.findByUserId(USER_ID)).thenReturn(Optional.of(activeUserProfile()));
@@ -1681,12 +1808,24 @@ class StrategyServiceTest {
         Account account = ownerAccount();
         UUID vrStrategyId = UUID.randomUUID();
         UUID vrCycleId = UUID.randomUUID();
-        Strategy savedVrStrategy = new Strategy(vrStrategyId, ACCOUNT_ID, StrategyType.VR,
-                StrategyStatus.ACTIVE, StrategyTicker.TQQQ, StrategyCycleSeedType.NONE);
-        StrategyCycle savedCycle = new StrategyCycle(vrCycleId, vrStrategyId, STRATEGY_VERSION_ID,
-                BigDecimal.ZERO, null, LocalDate.now(FIXED), null, null);
-        CyclePosition savedPosition = new CyclePosition(UUID.randomUUID(), vrCycleId,
-                BigDecimal.ZERO, null, null, BigDecimal.valueOf(0), null);
+        Strategy savedVrStrategy = aStrategy()
+                .id(vrStrategyId)
+                .accountId(ACCOUNT_ID)
+                .type(StrategyType.VR)
+                .ticker(StrategyTicker.TQQQ)
+                .build();
+        StrategyCycle savedCycle = aStrategyCycle()
+                .id(vrCycleId)
+                .strategyId(vrStrategyId)
+                .strategyVersionId(STRATEGY_VERSION_ID)
+                .startAmount(BigDecimal.ZERO)
+                .startDate(LocalDate.now(FIXED))
+                .build();
+        CyclePosition savedPosition = aCyclePosition()
+                .strategyCycleId(vrCycleId)
+                .deposit(BigDecimal.ZERO)
+                .holdings(BigDecimal.valueOf(0))
+                .build();
         // recurringAmount=200(적립식) → 기본 poolLimitRate=1.0, 단 개장 pool=0이므로 파생 poolLimit은 0.00
         StrategyCycleVrDetail savedCycleVr = new StrategyCycleVrDetail(
                 vrCycleId, BigDecimal.ZERO, 10, BigDecimal.ONE);
@@ -1752,12 +1891,24 @@ class StrategyServiceTest {
         Account account = ownerAccount();
         UUID vrStrategyId = UUID.randomUUID();
         UUID vrCycleId = UUID.randomUUID();
-        Strategy savedVrStrategy = new Strategy(vrStrategyId, ACCOUNT_ID, StrategyType.VR,
-                StrategyStatus.ACTIVE, StrategyTicker.TQQQ, StrategyCycleSeedType.NONE);
-        StrategyCycle savedCycle = new StrategyCycle(vrCycleId, vrStrategyId, STRATEGY_VERSION_ID,
-                new BigDecimal("2000"), null, LocalDate.now(FIXED), null, null);
-        CyclePosition savedPosition = new CyclePosition(UUID.randomUUID(), vrCycleId,
-                new BigDecimal("2000"), null, null, BigDecimal.valueOf(0), null);
+        Strategy savedVrStrategy = aStrategy()
+                .id(vrStrategyId)
+                .accountId(ACCOUNT_ID)
+                .type(StrategyType.VR)
+                .ticker(StrategyTicker.TQQQ)
+                .build();
+        StrategyCycle savedCycle = aStrategyCycle()
+                .id(vrCycleId)
+                .strategyId(vrStrategyId)
+                .strategyVersionId(STRATEGY_VERSION_ID)
+                .startAmount(new BigDecimal("2000"))
+                .startDate(LocalDate.now(FIXED))
+                .build();
+        CyclePosition savedPosition = aCyclePosition()
+                .strategyCycleId(vrCycleId)
+                .deposit(new BigDecimal("2000"))
+                .holdings(BigDecimal.valueOf(0))
+                .build();
 
         when(accountPort.requireOwnedAccount(ACCOUNT_ID, USER_ID)).thenReturn(account);
         when(tradingUserProfilePort.findByUserId(USER_ID)).thenReturn(Optional.of(activeUserProfile()));
@@ -1787,10 +1938,19 @@ class StrategyServiceTest {
         Account account = ownerAccount();
         UUID vrStrategyId = UUID.randomUUID();
         UUID vrCycleId = UUID.randomUUID();
-        Strategy savedVrStrategy = new Strategy(vrStrategyId, ACCOUNT_ID, StrategyType.VR,
-                StrategyStatus.ACTIVE, StrategyTicker.TQQQ, StrategyCycleSeedType.NONE);
-        StrategyCycle savedCycle = new StrategyCycle(vrCycleId, vrStrategyId, STRATEGY_VERSION_ID,
-                BigDecimal.ZERO, null, LocalDate.now(FIXED), null, null);
+        Strategy savedVrStrategy = aStrategy()
+                .id(vrStrategyId)
+                .accountId(ACCOUNT_ID)
+                .type(StrategyType.VR)
+                .ticker(StrategyTicker.TQQQ)
+                .build();
+        StrategyCycle savedCycle = aStrategyCycle()
+                .id(vrCycleId)
+                .strategyId(vrStrategyId)
+                .strategyVersionId(STRATEGY_VERSION_ID)
+                .startAmount(BigDecimal.ZERO)
+                .startDate(LocalDate.now(FIXED))
+                .build();
 
         when(accountPort.requireOwnedAccount(ACCOUNT_ID, USER_ID)).thenReturn(account);
         when(tradingUserProfilePort.findByUserId(USER_ID)).thenReturn(Optional.of(activeUserProfile()));
@@ -1810,10 +1970,19 @@ class StrategyServiceTest {
         Account account = ownerAccount();
         UUID vrStrategyId = UUID.randomUUID();
         UUID vrCycleId = UUID.randomUUID();
-        Strategy savedVrStrategy = new Strategy(vrStrategyId, ACCOUNT_ID, StrategyType.VR,
-                StrategyStatus.ACTIVE, StrategyTicker.TQQQ, StrategyCycleSeedType.NONE);
-        StrategyCycle savedCycle = new StrategyCycle(vrCycleId, vrStrategyId, STRATEGY_VERSION_ID,
-                BigDecimal.ZERO, null, LocalDate.now(FIXED), null, null);
+        Strategy savedVrStrategy = aStrategy()
+                .id(vrStrategyId)
+                .accountId(ACCOUNT_ID)
+                .type(StrategyType.VR)
+                .ticker(StrategyTicker.TQQQ)
+                .build();
+        StrategyCycle savedCycle = aStrategyCycle()
+                .id(vrCycleId)
+                .strategyId(vrStrategyId)
+                .strategyVersionId(STRATEGY_VERSION_ID)
+                .startAmount(BigDecimal.ZERO)
+                .startDate(LocalDate.now(FIXED))
+                .build();
 
         when(accountPort.requireOwnedAccount(ACCOUNT_ID, USER_ID)).thenReturn(account);
         when(tradingUserProfilePort.findByUserId(USER_ID)).thenReturn(Optional.of(activeUserProfile()));
@@ -1836,12 +2005,24 @@ class StrategyServiceTest {
         Account account = ownerAccount();
         UUID vrStrategyId = UUID.randomUUID();
         UUID vrCycleId = UUID.randomUUID();
-        Strategy savedVrStrategy = new Strategy(vrStrategyId, ACCOUNT_ID, StrategyType.VR,
-                StrategyStatus.ACTIVE, StrategyTicker.TQQQ, StrategyCycleSeedType.NONE);
-        StrategyCycle savedCycle = new StrategyCycle(vrCycleId, vrStrategyId, STRATEGY_VERSION_ID,
-                new BigDecimal("1000"), null, LocalDate.now(FIXED), null, null);
-        CyclePosition savedPosition = new CyclePosition(UUID.randomUUID(), vrCycleId,
-                new BigDecimal("1000"), null, null, BigDecimal.valueOf(0), null);
+        Strategy savedVrStrategy = aStrategy()
+                .id(vrStrategyId)
+                .accountId(ACCOUNT_ID)
+                .type(StrategyType.VR)
+                .ticker(StrategyTicker.TQQQ)
+                .build();
+        StrategyCycle savedCycle = aStrategyCycle()
+                .id(vrCycleId)
+                .strategyId(vrStrategyId)
+                .strategyVersionId(STRATEGY_VERSION_ID)
+                .startAmount(new BigDecimal("1000"))
+                .startDate(LocalDate.now(FIXED))
+                .build();
+        CyclePosition savedPosition = aCyclePosition()
+                .strategyCycleId(vrCycleId)
+                .deposit(new BigDecimal("1000"))
+                .holdings(BigDecimal.valueOf(0))
+                .build();
 
         when(accountPort.requireOwnedAccount(ACCOUNT_ID, USER_ID)).thenReturn(account);
         when(tradingUserProfilePort.findByUserId(USER_ID)).thenReturn(Optional.of(activeUserProfile()));
@@ -1986,14 +2167,29 @@ class StrategyServiceTest {
         UUID vrStrategyId = UUID.randomUUID();
         UUID vrCycleId = UUID.randomUUID();
         UUID vrVersionId = UUID.randomUUID();
-        Strategy vrStrategy = new Strategy(vrStrategyId, ACCOUNT_ID, StrategyType.VR,
-                StrategyStatus.ACTIVE, StrategyTicker.TQQQ, StrategyCycleSeedType.NONE);
-        StrategyCycle vrCycle = new StrategyCycle(vrCycleId, vrStrategyId, vrVersionId,
-                new BigDecimal("1600"), null, LocalDate.now(FIXED), null, null);
-        CyclePosition latestPos = new CyclePosition(UUID.randomUUID(), vrCycleId,
-                new BigDecimal("700"), null, null, BigDecimal.valueOf(0), null);
-        CyclePosition openingPosition = new CyclePosition(UUID.randomUUID(), vrCycleId,
-                new BigDecimal("1000"), null, null, BigDecimal.valueOf(0), null);
+        Strategy vrStrategy = aStrategy()
+                .id(vrStrategyId)
+                .accountId(ACCOUNT_ID)
+                .type(StrategyType.VR)
+                .ticker(StrategyTicker.TQQQ)
+                .build();
+        StrategyCycle vrCycle = aStrategyCycle()
+                .id(vrCycleId)
+                .strategyId(vrStrategyId)
+                .strategyVersionId(vrVersionId)
+                .startAmount(new BigDecimal("1600"))
+                .startDate(LocalDate.now(FIXED))
+                .build();
+        CyclePosition latestPos = aCyclePosition()
+                .strategyCycleId(vrCycleId)
+                .deposit(new BigDecimal("700"))
+                .holdings(BigDecimal.valueOf(0))
+                .build();
+        CyclePosition openingPosition = aCyclePosition()
+                .strategyCycleId(vrCycleId)
+                .deposit(new BigDecimal("1000"))
+                .holdings(BigDecimal.valueOf(0))
+                .build();
         StrategyVrDetail vrDetail = new StrategyVrDetail(vrVersionId, 4, new BigDecimal("15.00"), 0,
                 10, 52, 26, 10, new BigDecimal("0.50"), 52, 26, new BigDecimal("0.50"));
         // 총 시작금액 1600과 개장 USD pool 1000은 분리된다. poolLimit은 1000 × 0.50 = 500.00이다.
@@ -2038,12 +2234,19 @@ class StrategyServiceTest {
     void toDetail_vrMissingOpeningPosition_throwsIllegalState() {
         UUID vrStrategyId = UUID.randomUUID();
         UUID vrCycleId = UUID.randomUUID();
-        Strategy vrStrategy = new Strategy(
-                vrStrategyId, ACCOUNT_ID, StrategyType.VR, StrategyStatus.ACTIVE,
-                StrategyTicker.TQQQ, StrategyCycleSeedType.NONE);
-        StrategyCycle vrCycle = new StrategyCycle(
-                vrCycleId, vrStrategyId, UUID.randomUUID(), new BigDecimal("1600.00"),
-                null, LocalDate.now(FIXED), null, null);
+        Strategy vrStrategy = aStrategy()
+                .id(vrStrategyId)
+                .accountId(ACCOUNT_ID)
+                .type(StrategyType.VR)
+                .ticker(StrategyTicker.TQQQ)
+                .build();
+        StrategyCycle vrCycle = aStrategyCycle()
+                .id(vrCycleId)
+                .strategyId(vrStrategyId)
+                .strategyVersionId(UUID.randomUUID())
+                .startAmount(new BigDecimal("1600.00"))
+                .startDate(LocalDate.now(FIXED))
+                .build();
         when(accountPort.findByUserId(USER_ID)).thenReturn(List.of(ownerAccount()));
         when(strategyPort.findByAccountIds(List.of(ACCOUNT_ID))).thenReturn(Map.of(ACCOUNT_ID, List.of(vrStrategy)));
         when(strategyCyclePort.findLatestByStrategyIds(List.of(vrStrategyId))).thenReturn(Map.of(vrStrategyId, vrCycle));
@@ -2063,12 +2266,21 @@ class StrategyServiceTest {
         UUID versionId = UUID.randomUUID();
         UUID cycleId = UUID.randomUUID();
         UUID positionId = UUID.randomUUID();
-        Strategy strategy = new Strategy(strategyId, ACCOUNT_ID, StrategyType.INFINITE,
-                StrategyStatus.ACTIVE, StrategyTicker.SOXL, StrategyCycleSeedType.NONE);
-        StrategyCycle cycle = new StrategyCycle(cycleId, strategyId, versionId,
-                new BigDecimal("1000.00"), null, LocalDate.now(FIXED), null, null);
-        CyclePosition position = new CyclePosition(positionId, cycleId,
-                new BigDecimal("500.00"), null, new BigDecimal("20.00"), BigDecimal.valueOf(10), null);
+        Strategy strategy = aStrategy().id(strategyId).accountId(ACCOUNT_ID).build();
+        StrategyCycle cycle = aStrategyCycle()
+                .id(cycleId)
+                .strategyId(strategyId)
+                .strategyVersionId(versionId)
+                .startAmount(new BigDecimal("1000.00"))
+                .startDate(LocalDate.now(FIXED))
+                .build();
+        CyclePosition position = aCyclePosition()
+                .id(positionId)
+                .strategyCycleId(cycleId)
+                .deposit(new BigDecimal("500.00"))
+                .avgPrice(new BigDecimal("20.00"))
+                .holdings(BigDecimal.valueOf(10))
+                .build();
         StrategyVersion version = new StrategyVersion(versionId, strategyId, 1, null);
         StrategyInfiniteDetail infiniteDetail = new StrategyInfiniteDetail(versionId, 30);
         CyclePositionInfiniteDetail reverseDetail = new CyclePositionInfiniteDetail(positionId, true);
@@ -2106,12 +2318,24 @@ class StrategyServiceTest {
         UUID strategyId = UUID.randomUUID();
         UUID versionId = UUID.randomUUID();
         UUID cycleId = UUID.randomUUID();
-        Strategy strategy = new Strategy(strategyId, ACCOUNT_ID, StrategyType.VR,
-                StrategyStatus.ACTIVE, StrategyTicker.TQQQ, StrategyCycleSeedType.NONE);
-        StrategyCycle cycle = new StrategyCycle(cycleId, strategyId, versionId,
-                new BigDecimal("1600.00"), null, LocalDate.now(FIXED), null, null);
-        CyclePosition openingPosition = new CyclePosition(UUID.randomUUID(), cycleId,
-                new BigDecimal("1000.00"), null, null, BigDecimal.valueOf(0), null);
+        Strategy strategy = aStrategy()
+                .id(strategyId)
+                .accountId(ACCOUNT_ID)
+                .type(StrategyType.VR)
+                .ticker(StrategyTicker.TQQQ)
+                .build();
+        StrategyCycle cycle = aStrategyCycle()
+                .id(cycleId)
+                .strategyId(strategyId)
+                .strategyVersionId(versionId)
+                .startAmount(new BigDecimal("1600.00"))
+                .startDate(LocalDate.now(FIXED))
+                .build();
+        CyclePosition openingPosition = aCyclePosition()
+                .strategyCycleId(cycleId)
+                .deposit(new BigDecimal("1000.00"))
+                .holdings(BigDecimal.valueOf(0))
+                .build();
         StrategyVersion version = new StrategyVersion(versionId, strategyId, 1, null);
         StrategyVrDetail vrDetail = new StrategyVrDetail(versionId, 4, new BigDecimal("15.00"), 0,
                 10, 52, 26, 10, new BigDecimal("0.50"), 52, 26, new BigDecimal("0.50"));
@@ -2157,12 +2381,21 @@ class StrategyServiceTest {
         UUID strategyId = UUID.randomUUID();
         UUID cycleId = UUID.randomUUID();
         UUID positionId = UUID.randomUUID();
-        Strategy strategy = new Strategy(strategyId, ACCOUNT_ID, StrategyType.PRIVACY,
-                StrategyStatus.ACTIVE, StrategyTicker.SOXL, StrategyCycleSeedType.NONE);
-        StrategyCycle cycle = new StrategyCycle(cycleId, strategyId, STRATEGY_VERSION_ID,
-                new BigDecimal("2000.00"), null, LocalDate.now(FIXED), null, null);
-        CyclePosition position = new CyclePosition(positionId, cycleId,
-                new BigDecimal("1500.00"), null, new BigDecimal("30.00"), BigDecimal.valueOf(15), null);
+        Strategy strategy = aStrategy().id(strategyId).accountId(ACCOUNT_ID).type(StrategyType.PRIVACY).build();
+        StrategyCycle cycle = aStrategyCycle()
+                .id(cycleId)
+                .strategyId(strategyId)
+                .strategyVersionId(STRATEGY_VERSION_ID)
+                .startAmount(new BigDecimal("2000.00"))
+                .startDate(LocalDate.now(FIXED))
+                .build();
+        CyclePosition position = aCyclePosition()
+                .id(positionId)
+                .strategyCycleId(cycleId)
+                .deposit(new BigDecimal("1500.00"))
+                .avgPrice(new BigDecimal("30.00"))
+                .holdings(BigDecimal.valueOf(15))
+                .build();
 
         // 단건 경로
         when(strategyPort.findByIdOrThrow(strategyId)).thenReturn(strategy);
@@ -2194,11 +2427,21 @@ class StrategyServiceTest {
     void equivalence_endedCycle_cycleNotInProgress() {
         UUID strategyId = UUID.randomUUID();
         UUID cycleId = UUID.randomUUID();
-        Strategy strategy = new Strategy(strategyId, ACCOUNT_ID, StrategyType.PRIVACY,
-                StrategyStatus.PAUSED, StrategyTicker.SOXL, StrategyCycleSeedType.NONE);
-        StrategyCycle endedCycle = new StrategyCycle(cycleId, strategyId, STRATEGY_VERSION_ID,
-                new BigDecimal("2000.00"), new BigDecimal("2100.00"), LocalDate.now(FIXED).minusDays(10),
-                LocalDate.now(FIXED), null);
+        Strategy strategy = aStrategy()
+                .id(strategyId)
+                .accountId(ACCOUNT_ID)
+                .type(StrategyType.PRIVACY)
+                .status(StrategyStatus.PAUSED)
+                .build();
+        StrategyCycle endedCycle = aStrategyCycle()
+                .id(cycleId)
+                .strategyId(strategyId)
+                .strategyVersionId(STRATEGY_VERSION_ID)
+                .startAmount(new BigDecimal("2000.00"))
+                .endAmount(new BigDecimal("2100.00"))
+                .startDate(LocalDate.now(FIXED).minusDays(10))
+                .endDate(LocalDate.now(FIXED))
+                .build();
 
         // 단건 경로
         when(strategyPort.findByIdOrThrow(strategyId)).thenReturn(strategy);
@@ -2224,8 +2467,7 @@ class StrategyServiceTest {
     @DisplayName("동등성: 사이클 없는 신규 전략 — getById와 listByUserId 결과가 같다 (모두 null 필드)")
     void equivalence_newStrategyWithoutCycle() {
         UUID strategyId = UUID.randomUUID();
-        Strategy strategy = new Strategy(strategyId, ACCOUNT_ID, StrategyType.INFINITE,
-                StrategyStatus.ACTIVE, StrategyTicker.SOXL, StrategyCycleSeedType.NONE);
+        Strategy strategy = aStrategy().id(strategyId).accountId(ACCOUNT_ID).build();
 
         // 단건 경로 — 사이클 없음(Optional.empty), 다른 stub 없이도 lenient 기본값(빈 Optional/Map)으로 처리됨
         when(strategyPort.findByIdOrThrow(strategyId)).thenReturn(strategy);
@@ -2258,10 +2500,19 @@ class StrategyServiceTest {
     void equivalence_vrMissingOpeningPosition_bothThrowSameException() {
         UUID strategyId = UUID.randomUUID();
         UUID cycleId = UUID.randomUUID();
-        Strategy strategy = new Strategy(strategyId, ACCOUNT_ID, StrategyType.VR,
-                StrategyStatus.ACTIVE, StrategyTicker.TQQQ, StrategyCycleSeedType.NONE);
-        StrategyCycle cycle = new StrategyCycle(cycleId, strategyId, UUID.randomUUID(),
-                new BigDecimal("1600.00"), null, LocalDate.now(FIXED), null, null);
+        Strategy strategy = aStrategy()
+                .id(strategyId)
+                .accountId(ACCOUNT_ID)
+                .type(StrategyType.VR)
+                .ticker(StrategyTicker.TQQQ)
+                .build();
+        StrategyCycle cycle = aStrategyCycle()
+                .id(cycleId)
+                .strategyId(strategyId)
+                .strategyVersionId(UUID.randomUUID())
+                .startAmount(new BigDecimal("1600.00"))
+                .startDate(LocalDate.now(FIXED))
+                .build();
 
         when(strategyPort.findByIdOrThrow(strategyId)).thenReturn(strategy);
         when(accountPort.requireOwnedAccount(ACCOUNT_ID, USER_ID)).thenReturn(ownerAccount());
@@ -2289,14 +2540,22 @@ class StrategyServiceTest {
         UUID strategyBId = UUID.randomUUID();
         UUID cycleAId = UUID.randomUUID();
         UUID cycleBId = UUID.randomUUID();
-        Strategy strategyA = new Strategy(strategyAId, ACCOUNT_ID, StrategyType.INFINITE,
-                StrategyStatus.ACTIVE, StrategyTicker.SOXL, StrategyCycleSeedType.NONE);
-        Strategy strategyB = new Strategy(strategyBId, ACCOUNT_ID, StrategyType.PRIVACY,
-                StrategyStatus.ACTIVE, StrategyTicker.SOXL, StrategyCycleSeedType.NONE);
-        StrategyCycle cycleA = new StrategyCycle(cycleAId, strategyAId, STRATEGY_VERSION_ID,
-                new BigDecimal("1000.00"), null, LocalDate.now(FIXED), null, null);
-        StrategyCycle cycleB = new StrategyCycle(cycleBId, strategyBId, STRATEGY_VERSION_ID,
-                new BigDecimal("2000.00"), null, LocalDate.now(FIXED), null, null);
+        Strategy strategyA = aStrategy().id(strategyAId).accountId(ACCOUNT_ID).build();
+        Strategy strategyB = aStrategy().id(strategyBId).accountId(ACCOUNT_ID).type(StrategyType.PRIVACY).build();
+        StrategyCycle cycleA = aStrategyCycle()
+                .id(cycleAId)
+                .strategyId(strategyAId)
+                .strategyVersionId(STRATEGY_VERSION_ID)
+                .startAmount(new BigDecimal("1000.00"))
+                .startDate(LocalDate.now(FIXED))
+                .build();
+        StrategyCycle cycleB = aStrategyCycle()
+                .id(cycleBId)
+                .strategyId(strategyBId)
+                .strategyVersionId(STRATEGY_VERSION_ID)
+                .startAmount(new BigDecimal("2000.00"))
+                .startDate(LocalDate.now(FIXED))
+                .build();
 
         when(accountPort.findByUserId(USER_ID)).thenReturn(List.of(ownerAccount()));
         when(strategyPort.findByAccountIds(List.of(ACCOUNT_ID)))
@@ -2325,10 +2584,14 @@ class StrategyServiceTest {
         Account account = ownerAccount();
         UUID strategyId = UUID.randomUUID();
         UUID cycleId = UUID.randomUUID();
-        Strategy saved = new Strategy(strategyId, ACCOUNT_ID, StrategyType.INFINITE, StrategyStatus.ACTIVE,
-                StrategyTicker.SOXL, StrategyCycleSeedType.NONE);
-        StrategyCycle savedCycle = new StrategyCycle(cycleId, strategyId, STRATEGY_VERSION_ID,
-                new BigDecimal("1500.00"), null, LocalDate.now(FIXED), null, null);
+        Strategy saved = aStrategy().id(strategyId).accountId(ACCOUNT_ID).build();
+        StrategyCycle savedCycle = aStrategyCycle()
+                .id(cycleId)
+                .strategyId(strategyId)
+                .strategyVersionId(STRATEGY_VERSION_ID)
+                .startAmount(new BigDecimal("1500.00"))
+                .startDate(LocalDate.now(FIXED))
+                .build();
 
         RegisterStrategyCommand cmd = infinite().ticker(StrategyTicker.SOXL).deposit("1500").divisionCount(20).holdings(BigDecimal.valueOf(10)).avgPrice(new BigDecimal("45.50")).build();
 
@@ -2376,10 +2639,19 @@ class StrategyServiceTest {
         StrategyTicker ticker = defaultTicker(StrategyType.PRIVACY);
         UUID strategyId = UUID.randomUUID();
         UUID cycleId = UUID.randomUUID();
-        Strategy saved = new Strategy(strategyId, ACCOUNT_ID, StrategyType.PRIVACY, StrategyStatus.ACTIVE,
-                ticker, StrategyCycleSeedType.NONE);
-        StrategyCycle savedCycle = new StrategyCycle(cycleId, strategyId, STRATEGY_VERSION_ID,
-                new BigDecimal("2200.00"), null, LocalDate.now(FIXED), null, null);
+        Strategy saved = aStrategy()
+                .id(strategyId)
+                .accountId(ACCOUNT_ID)
+                .type(StrategyType.PRIVACY)
+                .ticker(ticker)
+                .build();
+        StrategyCycle savedCycle = aStrategyCycle()
+                .id(cycleId)
+                .strategyId(strategyId)
+                .strategyVersionId(STRATEGY_VERSION_ID)
+                .startAmount(new BigDecimal("2200.00"))
+                .startDate(LocalDate.now(FIXED))
+                .build();
 
         RegisterStrategyCommand cmd = register(StrategyType.PRIVACY).deposit("200").holdings(BigDecimal.valueOf(20)).avgPrice(new BigDecimal("95.00")).build();
 
@@ -2410,8 +2682,12 @@ class StrategyServiceTest {
         Account account = ownerAccount();
         UUID vrStrategyId = UUID.randomUUID();
         UUID vrCycleId = UUID.randomUUID();
-        Strategy savedVrStrategy = new Strategy(vrStrategyId, ACCOUNT_ID, StrategyType.VR,
-                StrategyStatus.ACTIVE, StrategyTicker.TQQQ, StrategyCycleSeedType.NONE);
+        Strategy savedVrStrategy = aStrategy()
+                .id(vrStrategyId)
+                .accountId(ACCOUNT_ID)
+                .type(StrategyType.VR)
+                .ticker(StrategyTicker.TQQQ)
+                .build();
         RegisterStrategyCommand cmd = vr().deposit("1000").holdings(BigDecimal.valueOf(5)).avgPrice(new BigDecimal("100")).intervalWeeks(4).bandWidth("15.00").recurringAmount(0).build();
 
         when(accountPort.requireOwnedAccount(ACCOUNT_ID, USER_ID)).thenReturn(account);
@@ -2420,8 +2696,13 @@ class StrategyServiceTest {
         when(strategyPort.save(any())).thenReturn(savedVrStrategy);
         when(strategyCyclePort.save(any(StrategyCycle.class))).thenAnswer(invocation -> {
             StrategyCycle cycle = invocation.getArgument(0);
-            return new StrategyCycle(vrCycleId, vrStrategyId, STRATEGY_VERSION_ID,
-                    cycle.startAmount(), null, cycle.startDate(), null, null);
+            return aStrategyCycle()
+                    .id(vrCycleId)
+                    .strategyId(vrStrategyId)
+                    .strategyVersionId(STRATEGY_VERSION_ID)
+                    .startAmount(cycle.startAmount())
+                    .startDate(cycle.startDate())
+                    .build();
         });
         when(cyclePositionPort.save(any())).thenAnswer(inv -> inv.getArgument(0));
         // poolLimit = 개장 pool(1000) × poolLimitRate(0.75) = 750.00 (hand-computed, VrStrategyDetailService 공식과 동일)
@@ -2588,8 +2869,12 @@ class StrategyServiceTest {
     // --- update() newSeed 검증 (CQ-58 자릿수, CQ-63 INFINITE 최소 시드) ---
 
     private void stubInfiniteSeedUpdate() {
-        CyclePosition latest = new CyclePosition(UUID.randomUUID(), CYCLE_ID,
-                new BigDecimal("1000"), new BigDecimal("110"), null, BigDecimal.ZERO, null);
+        CyclePosition latest = aCyclePosition()
+                .strategyCycleId(CYCLE_ID)
+                .deposit(new BigDecimal("1000"))
+                .closingPrice(new BigDecimal("110"))
+                .holdings(BigDecimal.ZERO)
+                .build();
         when(strategyPort.findByIdOrThrow(STRATEGY_ID)).thenReturn(ACTIVE_STRATEGY);
         when(accountPort.requireOwnedAccount(ACCOUNT_ID, USER_ID)).thenReturn(ownerAccount());
         when(strategyInfiniteDetailPort.findActiveByStrategyId(STRATEGY_ID))
@@ -2717,7 +3002,7 @@ class StrategyServiceTest {
     }
 
     private static Strategy dcaStrategy(UUID id, StrategyTicker ticker) {
-        return new Strategy(id, ACCOUNT_ID, StrategyType.DCA, StrategyStatus.ACTIVE, ticker, StrategyCycleSeedType.NONE);
+        return aStrategy().id(id).accountId(ACCOUNT_ID).type(StrategyType.DCA).ticker(ticker).build();
     }
 
     // DCA 등록 성공 경로 공통 stub — 잔고·시세 검증을 건너뛰므로 사용자 프로필·마진·시세 stub은 없다(strict stubs)
@@ -2730,8 +3015,16 @@ lenient().when(strategyCreationPolicyPort.find(StrategyType.DCA)).thenReturn(Opt
         when(strategyPort.save(any())).thenReturn(dcaStrategy(UUID.randomUUID(), ticker));
         when(strategyCyclePort.save(any())).thenAnswer(inv -> {
             StrategyCycle arg = inv.getArgument(0);
-            return new StrategyCycle(cycleId, arg.strategyId(), arg.strategyVersionId(), arg.startAmount(),
-                    arg.endAmount(), arg.startDate(), arg.endDate(), arg.createdAt());
+            return aStrategyCycle()
+                    .id(cycleId)
+                    .strategyId(arg.strategyId())
+                    .strategyVersionId(arg.strategyVersionId())
+                    .startAmount(arg.startAmount())
+                    .endAmount(arg.endAmount())
+                    .startDate(arg.startDate())
+                    .endDate(arg.endDate())
+                    .createdAt(arg.createdAt())
+                    .build();
         });
         when(cyclePositionPort.save(any())).thenAnswer(inv -> inv.getArgument(0));
         when(tradingUserProfilePort.findByUserId(USER_ID)).thenReturn(Optional.of(activeUserProfile()));
@@ -2865,8 +3158,12 @@ lenient().when(strategyCreationPolicyPort.find(StrategyType.DCA)).thenReturn(Opt
                 new StrategyFieldSettings<>(true, List.of(StrategyTicker.UPRO, StrategyTicker.QLD), StrategyTicker.UPRO),
                 null, null, null, null)));
         when(accountPort.requireOwnedAccount(ACCOUNT_ID, USER_ID)).thenReturn(ownerAccount());
-        when(strategyPort.findByAccountIdAndTicker(ACCOUNT_ID, StrategyTicker.UPRO)).thenReturn(List.of(new Strategy(
-                UUID.randomUUID(), ACCOUNT_ID, StrategyType.DCA, StrategyStatus.ARCHIVED, StrategyTicker.UPRO, StrategyCycleSeedType.NONE)));
+        when(strategyPort.findByAccountIdAndTicker(ACCOUNT_ID, StrategyTicker.UPRO)).thenReturn(List.of(aStrategy()
+                .accountId(ACCOUNT_ID)
+                .type(StrategyType.DCA)
+                .status(StrategyStatus.ARCHIVED)
+                .ticker(StrategyTicker.UPRO)
+                .build()));
 
         // 보관 전략만 있으면 중복이 아니다 — 409가 아닌 다른 경로(이후 단계)로 진행해야 한다
         try {
@@ -3107,8 +3404,12 @@ lenient().when(strategyCreationPolicyPort.find(StrategyType.DCA)).thenReturn(Opt
     @Test
     @DisplayName("검증: 수정의 VR 연속 사이클 정책 변경은 update와 같은 문장을 cycleSeedType에 귀속하고 쓰지 않는다")
     void validateUpdate_vrCycleSeedType_symmetric() {
-        Strategy vrStrategy = new Strategy(STRATEGY_ID, ACCOUNT_ID, StrategyType.VR, StrategyStatus.ACTIVE,
-                StrategyTicker.TQQQ, StrategyCycleSeedType.NONE);
+        Strategy vrStrategy = aStrategy()
+                .id(STRATEGY_ID)
+                .accountId(ACCOUNT_ID)
+                .type(StrategyType.VR)
+                .ticker(StrategyTicker.TQQQ)
+                .build();
         when(strategyPort.findByIdOrThrow(STRATEGY_ID)).thenReturn(vrStrategy);
         when(accountPort.requireOwnedAccount(ACCOUNT_ID, USER_ID)).thenReturn(ownerAccount());
         UpdateStrategyCommand cmd = new UpdateStrategyCommand(StrategyCycleSeedType.MAINTAIN, null);
@@ -3140,10 +3441,13 @@ lenient().when(strategyCreationPolicyPort.find(StrategyType.DCA)).thenReturn(Opt
 
     // 수정 검증 시드 미리보기 — PRIVACY 전략 + 보유 0 최신 포지션 (writer 검사가 시드 수정을 허용하는 상태)
     private void stubPrivacySeedUpdate() {
-        Strategy privacy = new Strategy(STRATEGY_ID, ACCOUNT_ID, StrategyType.PRIVACY, StrategyStatus.ACTIVE,
-                StrategyTicker.SOXL, StrategyCycleSeedType.NONE);
-        CyclePosition latest = new CyclePosition(UUID.randomUUID(), CYCLE_ID,
-                new BigDecimal("1000"), BigDecimal.ZERO, null, BigDecimal.ZERO, null);
+        Strategy privacy = aStrategy().id(STRATEGY_ID).accountId(ACCOUNT_ID).type(StrategyType.PRIVACY).build();
+        CyclePosition latest = aCyclePosition()
+                .strategyCycleId(CYCLE_ID)
+                .deposit(new BigDecimal("1000"))
+                .closingPrice(BigDecimal.ZERO)
+                .holdings(BigDecimal.ZERO)
+                .build();
         when(strategyPort.findByIdOrThrow(STRATEGY_ID)).thenReturn(privacy);
         when(accountPort.requireOwnedAccount(ACCOUNT_ID, USER_ID)).thenReturn(ownerAccount());
         lenient().when(strategyCyclePort.requireLatestByStrategyId(STRATEGY_ID)).thenReturn(CYCLE);
@@ -3177,11 +3481,14 @@ lenient().when(strategyCreationPolicyPort.find(StrategyType.DCA)).thenReturn(Opt
         stubPrivacySeedUpdate();
         when(privacyTradePort.findSeedPreviewBase())
                 .thenReturn(Optional.of(new PrivacyCurrentBase(StrategyTicker.SOXL, new BigDecimal("5000.00"), null)));
-        Strategy self = new Strategy(STRATEGY_ID, ACCOUNT_ID, StrategyType.PRIVACY, StrategyStatus.ACTIVE,
-                StrategyTicker.SOXL, StrategyCycleSeedType.NONE);
+        Strategy self = aStrategy().id(STRATEGY_ID).accountId(ACCOUNT_ID).type(StrategyType.PRIVACY).build();
         when(strategyPort.findByAccountId(ACCOUNT_ID)).thenReturn(List.of(self));
-        when(cyclePositionPort.findLatestOneByStrategyId(STRATEGY_ID)).thenReturn(Optional.of(new CyclePosition(
-                UUID.randomUUID(), CYCLE_ID, new BigDecimal("1200"), BigDecimal.ZERO, null, BigDecimal.ZERO, null)));
+        when(cyclePositionPort.findLatestOneByStrategyId(STRATEGY_ID)).thenReturn(Optional.of(aCyclePosition()
+                .strategyCycleId(CYCLE_ID)
+                .deposit(new BigDecimal("1200"))
+                .closingPrice(BigDecimal.ZERO)
+                .holdings(BigDecimal.ZERO)
+                .build()));
         when(marginPort.getUsdBuyableAmount(any())).thenReturn(new BigDecimal("1500")); // 이 전략 시드 1200 + 미배정 300
 
         StrategyValidation validation = strategyService.validateUpdate(STRATEGY_ID, USER_ID,

@@ -1,4 +1,6 @@
 package com.kista.tradingcore.trading.application.service;
+import static com.kista.tradingcore.support.TradingFixtures.aStrategyCycle;
+import static com.kista.tradingcore.support.TradingFixtures.aCyclePosition;
 import static com.kista.shared.support.FixedClockTestConfig.FIXED;
 import com.kista.tradingcore.trading.domain.creation.VrRampParams;
 
@@ -109,9 +111,12 @@ class CycleSnapshotCreatorTest {
 
     @Test
     void reconfigureVrCycle_injectionClosesOldCycleBeforeCapitalAndOpensNewCycleAfterCapital() {
-        CyclePosition preAdjustment = new CyclePosition(
-                UUID.randomUUID(), UUID.randomUUID(), new BigDecimal("500.00"),
-                new BigDecimal("95.00"), new BigDecimal("50.00"), BigDecimal.valueOf(10), null);
+        CyclePosition preAdjustment = aCyclePosition()
+                .deposit(new BigDecimal("500.00"))
+                .closingPrice(new BigDecimal("95.00"))
+                .avgPrice(new BigDecimal("50.00"))
+                .holdings(BigDecimal.valueOf(10))
+                .build();
         AccountBalance postAdjustment = new AccountBalance(
                 12, new BigDecimal("51.6667"), new BigDecimal("700.00"));
 
@@ -123,9 +128,12 @@ class CycleSnapshotCreatorTest {
 
     @Test
     void reconfigureVrCycle_withdrawalClosesOldCycleBeforeCapitalAndOpensNewCycleAfterCapital() {
-        CyclePosition preAdjustment = new CyclePosition(
-                UUID.randomUUID(), UUID.randomUUID(), new BigDecimal("500.00"),
-                new BigDecimal("95.00"), new BigDecimal("50.00"), BigDecimal.valueOf(10), null);
+        CyclePosition preAdjustment = aCyclePosition()
+                .deposit(new BigDecimal("500.00"))
+                .closingPrice(new BigDecimal("95.00"))
+                .avgPrice(new BigDecimal("50.00"))
+                .holdings(BigDecimal.valueOf(10))
+                .build();
         AccountBalance postAdjustment = new AccountBalance(
                 6, new BigDecimal("50.00"), new BigDecimal("350.00"));
 
@@ -141,9 +149,14 @@ class CycleSnapshotCreatorTest {
         UUID cycleId = UUID.randomUUID();
         UUID positionId = UUID.randomUUID();
         UUID newVersionId = UUID.randomUUID();
-        CyclePosition latest = new CyclePosition(
-                positionId, cycleId, new BigDecimal("500.00"),
-                new BigDecimal("95.00"), new BigDecimal("50.00"), BigDecimal.valueOf(10), null);
+        CyclePosition latest = aCyclePosition()
+                .id(positionId)
+                .strategyCycleId(cycleId)
+                .deposit(new BigDecimal("500.00"))
+                .closingPrice(new BigDecimal("95.00"))
+                .avgPrice(new BigDecimal("50.00"))
+                .holdings(BigDecimal.valueOf(10))
+                .build();
         AccountBalance postBalance = new AccountBalance(12, new BigDecimal("51.6667"), new BigDecimal("700.00"));
         StrategyVrDetail newDetail = new StrategyVrDetail(
                 newVersionId, 4, new BigDecimal("15.00"), 0,
@@ -196,9 +209,13 @@ class CycleSnapshotCreatorTest {
         UUID strategyId = UUID.randomUUID();
         UUID cycleId = UUID.randomUUID();
         UUID newVersionId = UUID.randomUUID();
-        CyclePosition latest = new CyclePosition(
-                UUID.randomUUID(), cycleId, new BigDecimal("500.00"),
-                new BigDecimal("95.00"), new BigDecimal("50.00"), BigDecimal.valueOf(10), null);
+        CyclePosition latest = aCyclePosition()
+                .strategyCycleId(cycleId)
+                .deposit(new BigDecimal("500.00"))
+                .closingPrice(new BigDecimal("95.00"))
+                .avgPrice(new BigDecimal("50.00"))
+                .holdings(BigDecimal.valueOf(10))
+                .build();
         StrategyVrDetail newDetail = new StrategyVrDetail(
                 newVersionId, 4, new BigDecimal("15.00"), 0,
                 10, 52, 26, 10, new BigDecimal("0.50"), 52, 26, new BigDecimal("0.50"));
@@ -237,8 +254,15 @@ class CycleSnapshotCreatorTest {
                 .thenReturn(newDetail);
         when(strategyCyclePort.save(any())).thenAnswer(invocation -> {
             StrategyCycle cycle = invocation.getArgument(0);
-            return new StrategyCycle(newCycleId, cycle.strategyId(), cycle.strategyVersionId(),
-                    cycle.startAmount(), cycle.endAmount(), cycle.startDate(), cycle.endDate(), null);
+            return aStrategyCycle()
+                    .id(newCycleId)
+                    .strategyId(cycle.strategyId())
+                    .strategyVersionId(cycle.strategyVersionId())
+                    .startAmount(cycle.startAmount())
+                    .endAmount(cycle.endAmount())
+                    .startDate(cycle.startDate())
+                    .endDate(cycle.endDate())
+                    .build();
         });
 
         CycleSnapshotCreator creator = new CycleSnapshotCreator(

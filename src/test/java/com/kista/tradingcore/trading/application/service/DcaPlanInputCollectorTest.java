@@ -10,8 +10,6 @@ import com.kista.shared.kernel.OrderDirection;
 import com.kista.tradingcore.trading.domain.model.OrderStatus;
 import com.kista.shared.kernel.OrderTiming;
 import com.kista.shared.kernel.OrderType;
-import com.kista.tradingcore.trading.domain.model.StrategyCycleSeedType;
-import com.kista.tradingcore.trading.domain.model.StrategyStatus;
 import com.kista.shared.kernel.StrategyTicker;
 import com.kista.shared.kernel.StrategyType;
 import com.kista.tradingcore.broker.adapter.out.marketdata.MarketDataClient;
@@ -50,6 +48,9 @@ import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicReference;
 
+import static com.kista.tradingcore.support.TradingFixtures.aStrategy;
+import static com.kista.tradingcore.support.TradingFixtures.aStrategyCycle;
+import static com.kista.tradingcore.support.TradingFixtures.anOrder;
 import static com.kista.tradingcore.support.TradingFixtures.stockDcaRule;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
@@ -92,10 +93,17 @@ class DcaPlanInputCollectorTest {
     @BeforeEach
     void setUp() {
         TradingAccount account = TradingFixtures.tradingAccount(UUID.randomUUID(), UUID.randomUUID());
-        Strategy strategy = new Strategy(UUID.randomUUID(), account.id(), StrategyType.DCA,
-                StrategyStatus.ACTIVE, StrategyTicker.UPRO, StrategyCycleSeedType.NONE);
-        StrategyCycle cycle = new StrategyCycle(UUID.randomUUID(), strategy.id(), UUID.randomUUID(),
-                BigDecimal.ZERO, null, LocalDate.of(2026, 10, 1), null, null);
+        Strategy strategy = aStrategy()
+                .accountId(account.id())
+                .type(StrategyType.DCA)
+                .ticker(StrategyTicker.UPRO)
+                .build();
+        StrategyCycle cycle = aStrategyCycle()
+                .strategyId(strategy.id())
+                .strategyVersionId(UUID.randomUUID())
+                .startAmount(BigDecimal.ZERO)
+                .startDate(LocalDate.of(2026, 10, 1))
+                .build();
         ctx = new BatchContext(strategy, cycle, account, TradingFixtures.tradingUserProfile(account.userId()));
         when(ledgerBudget.remaining(any(), eq(TRADE_DATE))).thenReturn(new BigDecimal("100000")); // 기본: BUY 가용 충분
         when(calendar.usSessionDateOf(TRADE_DATE)).thenReturn(US_SESSION);
@@ -206,9 +214,20 @@ class DcaPlanInputCollectorTest {
     void filled_dca_order_without_execution_row_recovers_ordered_and_plans_nothing() {
         // PLANNED/PLACED 조회에는 안 잡히는 종결 상태(FILLED) 주문 — 이력 누락 재진입에서 2번째 주문을 만들면 안 된다
         dca(OrderDirection.BUY, OrderType.MOC);
-        Order filled = new Order(UUID.randomUUID(), ctx.account().id(), ctx.currentCycle().id(), TRADE_DATE, StrategyTicker.UPRO,
-                OrderType.MOC, OrderTiming.AT_CLOSE, OrderDirection.BUY, "DCA_" + KEY, BigDecimal.valueOf(3), new BigDecimal("91.48"),
-                OrderStatus.FILLED, "E1", BigDecimal.valueOf(3), new BigDecimal("88.00"));
+        Order filled = anOrder()
+                .accountId(ctx.account().id())
+                .strategyCycleId(ctx.currentCycle().id())
+                .tradeDate(TRADE_DATE)
+                .ticker(StrategyTicker.UPRO)
+                .orderType(OrderType.MOC)
+                .orderLeg("DCA_" + KEY)
+                .quantity(BigDecimal.valueOf(3))
+                .price(new BigDecimal("91.48"))
+                .status(OrderStatus.FILLED)
+                .externalOrderId("E1")
+                .filledQuantity(BigDecimal.valueOf(3))
+                .filledPrice(new BigDecimal("88.00"))
+                .build();
         when(orderPort.findByStrategyId(ctx.strategy().id(), TRADE_DATE, TRADE_DATE)).thenReturn(List.of(filled));
 
         assertThat(plan(EnumSet.of(OrderTiming.AT_CLOSE), List.of(), null, ledger)).isEmpty();
@@ -239,9 +258,18 @@ class DcaPlanInputCollectorTest {
         // 원장 5 중 앞 timing 배치가 이미 PLANNED로 5주 매도 계획 — 같은 SELL 규칙이 또 팔면 안 된다
         config(stockDcaRule(KEY, OrderDirection.SELL, "300", OrderType.MOC));
         ledger = new AccountBalance(5, new BigDecimal("80.00"), BigDecimal.ZERO);
-        Order reserved = new Order(UUID.randomUUID(), ctx.account().id(), ctx.currentCycle().id(), TRADE_DATE, StrategyTicker.UPRO,
-                OrderType.MOO, OrderTiming.AT_OPEN, OrderDirection.SELL, "DCA_" + KEY2, BigDecimal.valueOf(5), new BigDecimal("91.48"),
-                OrderStatus.PLANNED, null, null, null);
+        Order reserved = anOrder()
+                .accountId(ctx.account().id())
+                .strategyCycleId(ctx.currentCycle().id())
+                .tradeDate(TRADE_DATE)
+                .ticker(StrategyTicker.UPRO)
+                .orderType(OrderType.MOO)
+                .timing(OrderTiming.AT_OPEN)
+                .direction(OrderDirection.SELL)
+                .orderLeg("DCA_" + KEY2)
+                .quantity(BigDecimal.valueOf(5))
+                .price(new BigDecimal("91.48"))
+                .build();
         plan(EnumSet.of(OrderTiming.AT_CLOSE), List.of(reserved), null, ledger);
         assertSkipped(DcaSkipReason.NO_HOLDINGS);
     }
@@ -250,9 +278,22 @@ class DcaPlanInputCollectorTest {
     private void cancelledSell(BigDecimal filledQuantity) {
         config(sellRule(DcaShortfallPolicy.PARTIAL));
         ledger = new AccountBalance(10, new BigDecimal("80.00"), BigDecimal.ZERO);
-        Order cancelled = new Order(UUID.randomUUID(), ctx.account().id(), ctx.currentCycle().id(), TRADE_DATE, StrategyTicker.UPRO,
-                OrderType.MOO, OrderTiming.AT_OPEN, OrderDirection.SELL, "DCA_" + KEY2, BigDecimal.valueOf(4), new BigDecimal("91.48"),
-                OrderStatus.CANCELLED, "E9", filledQuantity, filledQuantity == null ? null : new BigDecimal("91.48"));
+        Order cancelled = anOrder()
+                .accountId(ctx.account().id())
+                .strategyCycleId(ctx.currentCycle().id())
+                .tradeDate(TRADE_DATE)
+                .ticker(StrategyTicker.UPRO)
+                .orderType(OrderType.MOO)
+                .timing(OrderTiming.AT_OPEN)
+                .direction(OrderDirection.SELL)
+                .orderLeg("DCA_" + KEY2)
+                .quantity(BigDecimal.valueOf(4))
+                .price(new BigDecimal("91.48"))
+                .status(OrderStatus.CANCELLED)
+                .externalOrderId("E9")
+                .filledQuantity(filledQuantity)
+                .filledPrice(filledQuantity == null ? null : new BigDecimal("91.48"))
+                .build();
         when(orderPort.findByStrategyId(ctx.strategy().id(), TRADE_DATE, TRADE_DATE)).thenReturn(List.of(cancelled));
     }
 
@@ -486,9 +527,16 @@ class DcaPlanInputCollectorTest {
     }
 
     private static Order plannedBuy(BatchContext c, OrderStatus status, int qty, String price) {
-        return new Order(UUID.randomUUID(), c.account().id(), c.currentCycle().id(), TRADE_DATE, StrategyTicker.UPRO,
-                OrderType.LOC, OrderTiming.AT_CLOSE, OrderDirection.BUY, "DCA_" + KEY2, BigDecimal.valueOf(qty), new BigDecimal(price),
-                status, null, null, null);
+        return anOrder()
+                .accountId(c.account().id())
+                .strategyCycleId(c.currentCycle().id())
+                .tradeDate(TRADE_DATE)
+                .ticker(StrategyTicker.UPRO)
+                .orderLeg("DCA_" + KEY2)
+                .quantity(BigDecimal.valueOf(qty))
+                .price(new BigDecimal(price))
+                .status(status)
+                .build();
     }
 
     @Test
@@ -553,8 +601,17 @@ class DcaPlanInputCollectorTest {
     }
 
     private Order existingOrder(OrderTiming timing, OrderType type) {
-        return new Order(UUID.randomUUID(), ctx.account().id(), ctx.currentCycle().id(), TRADE_DATE, StrategyTicker.UPRO,
-                type, timing, OrderDirection.BUY, "DCA_" + KEY, BigDecimal.valueOf(3), new BigDecimal("91.48"), OrderStatus.PLANNED, null, null, null);
+        return anOrder()
+                .accountId(ctx.account().id())
+                .strategyCycleId(ctx.currentCycle().id())
+                .tradeDate(TRADE_DATE)
+                .ticker(StrategyTicker.UPRO)
+                .orderType(type)
+                .timing(timing)
+                .orderLeg("DCA_" + KEY)
+                .quantity(BigDecimal.valueOf(3))
+                .price(new BigDecimal("91.48"))
+                .build();
     }
 
     // 15주 희망(1305/87.12) SELL 규칙 — 부족 정책만 바꾼다

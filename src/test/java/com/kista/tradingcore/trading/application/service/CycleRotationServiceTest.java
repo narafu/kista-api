@@ -34,10 +34,11 @@ import java.util.NoSuchElementException;
 import java.util.Optional;
 import java.util.UUID;
 
+import static com.kista.tradingcore.support.TradingFixtures.aStrategy;
+import static com.kista.tradingcore.support.TradingFixtures.aStrategyCycle;
+import static com.kista.tradingcore.support.TradingFixtures.aCyclePosition;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
-import com.kista.shared.kernel.StrategyType;
-import com.kista.tradingcore.trading.domain.model.StrategyStatus;
 import com.kista.tradingcore.trading.domain.model.StrategyCycleSeedType;
 
 // 사이클 종료 후 재등록(MAINTAIN/MAX) 정책 검증 — 최소금액 가드(InfiniteCycleOrderStrategy.MIN_DEPOSIT_MULTIPLIER=44) 포함
@@ -78,19 +79,26 @@ class CycleRotationServiceTest {
 
     // StrategyCycle — 현재 사이클 (MAINTAIN/MAX 시드 계산 기준)
     private StrategyCycle currentCycle(UUID strategyId, BigDecimal startAmount) {
-        return new StrategyCycle(UUID.randomUUID(), strategyId, startAmount,
-                null, LocalDate.now(), null, Instant.now());
+        return aStrategyCycle()
+                .strategyId(strategyId)
+                .startAmount(startAmount)
+                .startDate(LocalDate.now())
+                .createdAt(Instant.now())
+                .build();
     }
 
     private Strategy strategy(StrategyCycleSeedType seedType) {
-        return new Strategy(UUID.randomUUID(), ACCOUNT.id(), StrategyType.INFINITE,
-                StrategyStatus.ACTIVE, StrategyTicker.SOXL, seedType);
+        return aStrategy().accountId(ACCOUNT.id()).cycleSeedType(seedType).build();
     }
 
 
     private void stubLedger(Strategy strategy, StrategyCycle current, String ledger) {
         when(cyclePositionPort.findLatestOneByStrategyId(strategy.id())).thenReturn(Optional.of(
-                new CyclePosition(UUID.randomUUID(), current.id(), new BigDecimal(ledger), null, null, BigDecimal.valueOf(0), null)));
+                aCyclePosition()
+                        .strategyCycleId(current.id())
+                        .deposit(new BigDecimal(ledger))
+                        .holdings(BigDecimal.valueOf(0))
+                        .build()));
     }
 
     @Test

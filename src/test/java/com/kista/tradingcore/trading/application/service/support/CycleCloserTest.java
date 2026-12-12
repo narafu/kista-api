@@ -15,16 +15,15 @@ import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.UUID;
 
+import static com.kista.tradingcore.support.TradingFixtures.aStrategy;
+import static com.kista.tradingcore.support.TradingFixtures.aStrategyCycle;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
-import com.kista.shared.kernel.StrategyType;
 import com.kista.tradingcore.trading.domain.model.StrategyStatus;
-import com.kista.shared.kernel.StrategyTicker;
-import com.kista.tradingcore.trading.domain.model.StrategyCycleSeedType;
 
 @ExtendWith(MockitoExtension.class)
 @DisplayName("CycleCloser 단위 테스트")
@@ -39,13 +38,17 @@ class CycleCloserTest {
     private final UUID cycleId = UUID.randomUUID();
 
     private Strategy activeStrategy() {
-        return new Strategy(strategyId, UUID.randomUUID(), StrategyType.INFINITE, StrategyStatus.ACTIVE,
-                StrategyTicker.SOXL, StrategyCycleSeedType.NONE);
+        return aStrategy().id(strategyId).build();
     }
 
     private StrategyCycle currentCycle() {
-        return new StrategyCycle(cycleId, strategyId, UUID.randomUUID(), BigDecimal.valueOf(1000),
-                null, LocalDate.now(), null, null);
+        return aStrategyCycle()
+                .id(cycleId)
+                .strategyId(strategyId)
+                .strategyVersionId(UUID.randomUUID())
+                .startAmount(BigDecimal.valueOf(1000))
+                .startDate(LocalDate.now())
+                .build();
     }
 
     @Test

@@ -32,10 +32,11 @@ import java.util.Optional;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static com.kista.tradingcore.support.TradingFixtures.aCyclePosition;
+import static com.kista.tradingcore.support.TradingFixtures.aStrategy;
+import static com.kista.tradingcore.support.TradingFixtures.aStrategyCycle;
 import com.kista.shared.kernel.StrategyType;
-import com.kista.tradingcore.trading.domain.model.StrategyStatus;
 import com.kista.shared.kernel.StrategyTicker;
-import com.kista.tradingcore.trading.domain.model.StrategyCycleSeedType;
 import com.kista.tradingcore.matching.domain.model.AccountBalance;
 import java.util.ArrayList;
 import java.util.Set;
@@ -76,15 +77,15 @@ class CyclePositionPersistenceAdapterTest extends DataJpaTestBase {
 
     @Test
     void save_infinitePosition_persistsCommonAndDetailRows() {
-        Strategy strategy = strategyAdapter.save(new Strategy(
-                null, accountId, StrategyType.INFINITE,
-                StrategyStatus.ACTIVE, StrategyTicker.SOXL, StrategyCycleSeedType.NONE
-        ));
+        Strategy strategy = strategyAdapter.save(aStrategy().id(null).accountId(accountId).build());
         StrategyVersion version = strategyVersionAdapter.save(new StrategyVersion(null, strategy.id(), 1, null));
-        StrategyCycle cycle = strategyCycleAdapter.save(new StrategyCycle(
-                null, strategy.id(), version.id(), new BigDecimal("1000.00"),
-                null, LocalDate.now(), null, null
-        ));
+        StrategyCycle cycle = strategyCycleAdapter.save(aStrategyCycle()
+                .id(null)
+                .strategyId(strategy.id())
+                .strategyVersionId(version.id())
+                .startAmount(new BigDecimal("1000.00"))
+                .startDate(LocalDate.now())
+                .build());
 
         CyclePosition saved = cyclePositionAdapter.save(
                 CyclePosition.initialSnapshot(cycle.id(), new BigDecimal("1000.00"))
@@ -113,14 +114,23 @@ class CyclePositionPersistenceAdapterTest extends DataJpaTestBase {
 
     @Test
     void updateBalance_updatesOnlyBalanceFieldsInPlace() {
-        Strategy strategy = strategyAdapter.save(new Strategy(
-                null, accountId, StrategyType.INFINITE,
-                StrategyStatus.ACTIVE, StrategyTicker.SOXL, StrategyCycleSeedType.NONE));
+        Strategy strategy = strategyAdapter.save(aStrategy().id(null).accountId(accountId).build());
         StrategyVersion version = strategyVersionAdapter.save(new StrategyVersion(null, strategy.id(), 1, null));
-        StrategyCycle cycle = strategyCycleAdapter.save(new StrategyCycle(
-                null, strategy.id(), version.id(), new BigDecimal("1000.00"), null, LocalDate.now(), null, null));
-        CyclePosition saved = cyclePositionAdapter.save(new CyclePosition(
-                null, cycle.id(), new BigDecimal("900.00"), new BigDecimal("30.00"), BigDecimal.TEN, BigDecimal.valueOf(5), null));
+        StrategyCycle cycle = strategyCycleAdapter.save(aStrategyCycle()
+                .id(null)
+                .strategyId(strategy.id())
+                .strategyVersionId(version.id())
+                .startAmount(new BigDecimal("1000.00"))
+                .startDate(LocalDate.now())
+                .build());
+        CyclePosition saved = cyclePositionAdapter.save(aCyclePosition()
+                .id(null)
+                .strategyCycleId(cycle.id())
+                .deposit(new BigDecimal("900.00"))
+                .closingPrice(new BigDecimal("30.00"))
+                .avgPrice(BigDecimal.TEN)
+                .holdings(BigDecimal.valueOf(5))
+                .build());
         entityManager.flush();
 
         cyclePositionAdapter.updateBalance(saved.id(), new AccountBalance(
@@ -138,26 +148,35 @@ class CyclePositionPersistenceAdapterTest extends DataJpaTestBase {
 
     @Test
     void save_holdings_numericRoundTrip_normalized() {
-        Strategy strategy = strategyAdapter.save(new Strategy(
-                null, accountId, StrategyType.INFINITE,
-                StrategyStatus.ACTIVE, StrategyTicker.SOXL, StrategyCycleSeedType.NONE
-        ));
+        Strategy strategy = strategyAdapter.save(aStrategy().id(null).accountId(accountId).build());
         StrategyVersion version = strategyVersionAdapter.save(new StrategyVersion(null, strategy.id(), 1, null));
-        StrategyCycle cycle = strategyCycleAdapter.save(new StrategyCycle(
-                null, strategy.id(), version.id(), new BigDecimal("1000.00"),
-                null, LocalDate.now(), null, null
-        ));
-        CyclePosition fractional = cyclePositionAdapter.save(new CyclePosition(
-                null, cycle.id(), new BigDecimal("900.00"), null, new BigDecimal("81300813.0081"),
-                new BigDecimal("0.00123"), null));
+        StrategyCycle cycle = strategyCycleAdapter.save(aStrategyCycle()
+                .id(null)
+                .strategyId(strategy.id())
+                .strategyVersionId(version.id())
+                .startAmount(new BigDecimal("1000.00"))
+                .startDate(LocalDate.now())
+                .build());
+        CyclePosition fractional = cyclePositionAdapter.save(aCyclePosition()
+                .id(null)
+                .strategyCycleId(cycle.id())
+                .deposit(new BigDecimal("900.00"))
+                .avgPrice(new BigDecimal("81300813.0081"))
+                .holdings(new BigDecimal("0.00123"))
+                .build());
         entityManager.flush();
         entityManager.clear();
         assertThat(cyclePositionAdapter.findLatestOne(cycle.id()).orElseThrow().holdings())
                 .isEqualTo(new BigDecimal("0.00123"));
 
         // 정수 5는 numeric(20,8) 왕복 뒤에도 5.00000000이 아니라 5로 정규화
-        CyclePosition integral = cyclePositionAdapter.save(new CyclePosition(
-                null, cycle.id(), new BigDecimal("900.00"), null, BigDecimal.TEN, BigDecimal.valueOf(5), null));
+        CyclePosition integral = cyclePositionAdapter.save(aCyclePosition()
+                .id(null)
+                .strategyCycleId(cycle.id())
+                .deposit(new BigDecimal("900.00"))
+                .avgPrice(BigDecimal.TEN)
+                .holdings(BigDecimal.valueOf(5))
+                .build());
         entityManager.flush();
         entityManager.clear();
         assertThat(fractional.id()).isNotNull();
@@ -182,24 +201,28 @@ class CyclePositionPersistenceAdapterTest extends DataJpaTestBase {
 
     @Test
     void findLatestByCycleId_returnsMostRecentDetailsFirst() {
-        Strategy strategy = strategyAdapter.save(new Strategy(
-                null, accountId, StrategyType.INFINITE,
-                StrategyStatus.ACTIVE, StrategyTicker.SOXL, StrategyCycleSeedType.NONE
-        ));
+        Strategy strategy = strategyAdapter.save(aStrategy().id(null).accountId(accountId).build());
         StrategyVersion version = strategyVersionAdapter.save(new StrategyVersion(null, strategy.id(), 1, null));
-        StrategyCycle cycle = strategyCycleAdapter.save(new StrategyCycle(
-                null, strategy.id(), version.id(), new BigDecimal("1000.00"),
-                null, LocalDate.now(), null, null
-        ));
+        StrategyCycle cycle = strategyCycleAdapter.save(aStrategyCycle()
+                .id(null)
+                .strategyId(strategy.id())
+                .strategyVersionId(version.id())
+                .startAmount(new BigDecimal("1000.00"))
+                .startDate(LocalDate.now())
+                .build());
 
         CyclePosition older = cyclePositionAdapter.save(
                 CyclePosition.initialSnapshot(cycle.id(), new BigDecimal("1000.00"))
         );
         cyclePositionInfiniteDetailAdapter.save(new CyclePositionInfiniteDetail(older.id(), false));
-        CyclePosition newer = cyclePositionAdapter.save(new CyclePosition(
-                null, cycle.id(), new BigDecimal("900.00"),
-                new BigDecimal("25.00"), new BigDecimal("24.00"), BigDecimal.valueOf(5), null
-        ));
+        CyclePosition newer = cyclePositionAdapter.save(aCyclePosition()
+                .id(null)
+                .strategyCycleId(cycle.id())
+                .deposit(new BigDecimal("900.00"))
+                .closingPrice(new BigDecimal("25.00"))
+                .avgPrice(new BigDecimal("24.00"))
+                .holdings(BigDecimal.valueOf(5))
+                .build());
         cyclePositionInfiniteDetailAdapter.save(new CyclePositionInfiniteDetail(newer.id(), true));
 
         List<CyclePositionInfiniteDetail> latest = cyclePositionInfiniteDetailAdapter.findLatestByCycleId(cycle.id(), 2);

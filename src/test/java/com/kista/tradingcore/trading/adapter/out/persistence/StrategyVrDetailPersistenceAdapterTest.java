@@ -18,10 +18,8 @@ import java.util.Optional;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static com.kista.tradingcore.support.TradingFixtures.aStrategy;
 import com.kista.shared.kernel.StrategyType;
-import com.kista.tradingcore.trading.domain.model.StrategyStatus;
-import com.kista.shared.kernel.StrategyTicker;
-import com.kista.tradingcore.trading.domain.model.StrategyCycleSeedType;
 
 @Import({
         StrategyPersistenceAdapter.class,
@@ -60,10 +58,11 @@ class StrategyVrDetailPersistenceAdapterTest extends DataJpaTestBase {
     @Test
     void save_andFindByVersionId_roundTrip() {
         // strategy_version 선행 저장 (FK 필요)
-        Strategy strategy = strategyAdapter.save(new Strategy(
-                null, accountId, StrategyType.VR,
-                StrategyStatus.ACTIVE, StrategyTicker.SOXL, StrategyCycleSeedType.NONE
-        ));
+        Strategy strategy = strategyAdapter.save(aStrategy()
+                .id(null)
+                .accountId(accountId)
+                .type(StrategyType.VR)
+                .build());
         StrategyVersion version = strategyVersionAdapter.save(
                 new StrategyVersion(null, strategy.id(), 1, null));
 
@@ -92,10 +91,11 @@ class StrategyVrDetailPersistenceAdapterTest extends DataJpaTestBase {
     @Test
     void save_andFindByVersionId_roundTrip_withActiveRamp() {
         // 램프가 실제로 개입하는(gMax>initial, floor<initial) 값도 그대로 왕복되는지 검증
-        Strategy strategy = strategyAdapter.save(new Strategy(
-                null, accountId, StrategyType.VR,
-                StrategyStatus.ACTIVE, StrategyTicker.SOXL, StrategyCycleSeedType.NONE
-        ));
+        Strategy strategy = strategyAdapter.save(aStrategy()
+                .id(null)
+                .accountId(accountId)
+                .type(StrategyType.VR)
+                .build());
         StrategyVersion version = strategyVersionAdapter.save(
                 new StrategyVersion(null, strategy.id(), 1, null));
 
@@ -117,10 +117,11 @@ class StrategyVrDetailPersistenceAdapterTest extends DataJpaTestBase {
 
     @Test
     void save_andFindByVersionId_roundTrip_withDisabledGradientRamp() {
-        Strategy strategy = strategyAdapter.save(new Strategy(
-                null, accountId, StrategyType.VR,
-                StrategyStatus.ACTIVE, StrategyTicker.SOXL, StrategyCycleSeedType.NONE
-        ));
+        Strategy strategy = strategyAdapter.save(aStrategy()
+                .id(null)
+                .accountId(accountId)
+                .type(StrategyType.VR)
+                .build());
         StrategyVersion version = strategyVersionAdapter.save(
                 new StrategyVersion(null, strategy.id(), 1, null));
         StrategyVrDetail detail = new StrategyVrDetail(
@@ -150,10 +151,11 @@ class StrategyVrDetailPersistenceAdapterTest extends DataJpaTestBase {
     @Test
     void findActiveByStrategyId_returnsLatestActiveVersion() {
         // 현재 버전(version_no 최대)의 VR 상세 조회
-        Strategy strategy = strategyAdapter.save(new Strategy(
-                null, accountId, StrategyType.VR,
-                StrategyStatus.ACTIVE, StrategyTicker.SOXL, StrategyCycleSeedType.NONE
-        ));
+        Strategy strategy = strategyAdapter.save(aStrategy()
+                .id(null)
+                .accountId(accountId)
+                .type(StrategyType.VR)
+                .build());
         StrategyVersion v1 = strategyVersionAdapter.save(
                 new StrategyVersion(null, strategy.id(), 1, null));
         StrategyVersion v2 = strategyVersionAdapter.save(
@@ -176,10 +178,11 @@ class StrategyVrDetailPersistenceAdapterTest extends DataJpaTestBase {
     @Test
     void findActiveByStrategyId_currentVersionWithoutDetail_doesNotFallBackToOldVersion() {
         // 현재 버전(v2)에 VR 상세가 없으면 옛 버전(v1) 상세로 내려가지 않고 빈 값 — 현재 판정은 version_no 최대 하나
-        Strategy strategy = strategyAdapter.save(new Strategy(
-                null, accountId, StrategyType.VR,
-                StrategyStatus.ACTIVE, StrategyTicker.SOXL, StrategyCycleSeedType.NONE
-        ));
+        Strategy strategy = strategyAdapter.save(aStrategy()
+                .id(null)
+                .accountId(accountId)
+                .type(StrategyType.VR)
+                .build());
         StrategyVersion v1 = strategyVersionAdapter.save(
                 new StrategyVersion(null, strategy.id(), 1, null));
         StrategyVersion v2 = strategyVersionAdapter.save(
@@ -204,10 +207,11 @@ class StrategyVrDetailPersistenceAdapterTest extends DataJpaTestBase {
     @Test
     void save_upsert_updatesExistingRecord() {
         // 동일 strategyVersionId로 재저장 시 upsert(update) 동작 확인
-        Strategy strategy = strategyAdapter.save(new Strategy(
-                null, accountId, StrategyType.VR,
-                StrategyStatus.ACTIVE, StrategyTicker.SOXL, StrategyCycleSeedType.NONE
-        ));
+        Strategy strategy = strategyAdapter.save(aStrategy()
+                .id(null)
+                .accountId(accountId)
+                .type(StrategyType.VR)
+                .build());
         StrategyVersion version = strategyVersionAdapter.save(
                 new StrategyVersion(null, strategy.id(), 1, null));
 
@@ -231,10 +235,11 @@ class StrategyVrDetailPersistenceAdapterTest extends DataJpaTestBase {
 
     @Test
     void findByStrategyVersionIds_returnsDetailsKeyedByVersionId() {
-        Strategy strategy = strategyAdapter.save(new Strategy(
-                null, accountId, StrategyType.VR,
-                StrategyStatus.ACTIVE, StrategyTicker.SOXL, StrategyCycleSeedType.NONE
-        ));
+        Strategy strategy = strategyAdapter.save(aStrategy()
+                .id(null)
+                .accountId(accountId)
+                .type(StrategyType.VR)
+                .build());
         StrategyVersion v1 = strategyVersionAdapter.save(new StrategyVersion(null, strategy.id(), 1, null));
         StrategyVersion v2 = strategyVersionAdapter.save(new StrategyVersion(null, strategy.id(), 2, null));
         vrDetailAdapter.save(noRampDetail(v1.id(), 4, new BigDecimal("10.00"), 100));

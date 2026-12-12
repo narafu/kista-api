@@ -7,13 +7,9 @@ import com.kista.tradingcore.account.domain.model.Account;
 import com.kista.tradingcore.calendar.domain.model.DstInfo;
 import com.kista.tradingcore.trading.domain.model.CancelResult;
 import com.kista.tradingcore.trading.domain.model.Order;
-import com.kista.shared.kernel.OrderType;
-import com.kista.shared.kernel.OrderTiming;
-import com.kista.shared.kernel.OrderDirection;
 import com.kista.tradingcore.trading.domain.model.OrderCancelException;
 import com.kista.tradingcore.trading.domain.model.OrderStateConflictException;
 import com.kista.tradingcore.trading.domain.model.Strategy;
-import com.kista.shared.kernel.StrategyTicker;
 import com.kista.tradingcore.trading.domain.model.StrategyCycle;
 import com.kista.tradingcore.trading.application.event.OrderCancelFailedEvent;
 import com.kista.tradingcore.account.application.port.output.AccountPort;
@@ -49,9 +45,9 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.*;
-import com.kista.shared.kernel.StrategyType;
-import com.kista.tradingcore.trading.domain.model.StrategyStatus;
-import com.kista.tradingcore.trading.domain.model.StrategyCycleSeedType;
+import static com.kista.tradingcore.support.TradingFixtures.aStrategy;
+import static com.kista.tradingcore.support.TradingFixtures.aStrategyCycle;
+import static com.kista.tradingcore.support.TradingFixtures.anOrder;
 
 @ExtendWith(MockitoExtension.class)
 @DisplayName("OrderCancelService 단위 테스트")
@@ -81,10 +77,13 @@ class OrderCancelServiceTest {
     void setUp() {
         lenient().when(brokerPort.cancel(any(), any())).thenReturn(CancelOutcome.CANCELLED); // 기본: 취소 접수
         ownedAccount = TradingFixtures.stockAccount(accountId, requesterId);
-        cycle = new Strategy(cycleId, accountId, StrategyType.INFINITE,
-                StrategyStatus.ACTIVE, StrategyTicker.SOXL, StrategyCycleSeedType.NONE);
-        currentCycle = new StrategyCycle(strategyCycleId, cycleId, BigDecimal.valueOf(1000),
-                null, LocalDate.now(FIXED), null, null);
+        cycle = aStrategy().id(cycleId).accountId(accountId).build();
+        currentCycle = aStrategyCycle()
+                .id(strategyCycleId)
+                .strategyId(cycleId)
+                .startAmount(BigDecimal.valueOf(1000))
+                .startDate(LocalDate.now(FIXED))
+                .build();
         // @InjectMocks 대신 수동 생성 — stateWriter는 실제 인스턴스에 mock orderPort를 위임해 기존 verify(orderPort) 검증 유지
         service = new OrderCancelService(orderPort, brokerPort, accountPort, cyclePort, strategyCyclePort,
                 eventPublisher, new OrderCancelStateWriter(orderPort), awaiter, fillRecorder, FIXED);
@@ -395,9 +394,16 @@ class OrderCancelServiceTest {
     @Test
     @DisplayName("cancelOrder: PLACED가 아닌 상태 → OrderCancelException(409)")
     void cancelOrder_notPlaced_throwsIllegalStateException() {
-        Order filledOrder = new Order(orderId, accountId, strategyCycleId, LocalDate.now(FIXED), StrategyTicker.SOXL,
-                OrderType.LOC, OrderTiming.AT_CLOSE, OrderDirection.BUY, BigDecimal.valueOf(5), BigDecimal.valueOf(25),
-                OrderStatus.FILLED, "ORD_99", null, null);
+        Order filledOrder = anOrder()
+                .id(orderId)
+                .accountId(accountId)
+                .strategyCycleId(strategyCycleId)
+                .tradeDate(LocalDate.now(FIXED))
+                .quantity(BigDecimal.valueOf(5))
+                .price(BigDecimal.valueOf(25))
+                .status(OrderStatus.FILLED)
+                .externalOrderId("ORD_99")
+                .build();
         when(orderPort.findById(orderId)).thenReturn(Optional.of(filledOrder));
         when(accountPort.requireOwnedAccount(accountId, requesterId)).thenReturn(ownedAccount);
 
@@ -444,23 +450,41 @@ class OrderCancelServiceTest {
     // ---
 
     private Order placedOrder(UUID id, String externalOrderId) {
-        return new Order(id, accountId, strategyCycleId, LocalDate.now(FIXED), StrategyTicker.SOXL,
-                OrderType.LOC, OrderTiming.AT_CLOSE, OrderDirection.BUY, BigDecimal.valueOf(5), BigDecimal.valueOf(25),
-                OrderStatus.PLACED, externalOrderId, null, null);
+        return anOrder()
+                .id(id)
+                .accountId(accountId)
+                .strategyCycleId(strategyCycleId)
+                .tradeDate(LocalDate.now(FIXED))
+                .quantity(BigDecimal.valueOf(5))
+                .price(BigDecimal.valueOf(25))
+                .status(OrderStatus.PLACED)
+                .externalOrderId(externalOrderId)
+                .build();
     }
 
     private Order plannedOrder(UUID id) {
-        return new Order(id, accountId, strategyCycleId, LocalDate.now(FIXED), StrategyTicker.SOXL,
-                OrderType.LOC, OrderTiming.AT_CLOSE, OrderDirection.BUY, BigDecimal.valueOf(5), BigDecimal.valueOf(25),
-                OrderStatus.PLANNED, null, null, null);
+        return anOrder()
+                .id(id)
+                .accountId(accountId)
+                .strategyCycleId(strategyCycleId)
+                .tradeDate(LocalDate.now(FIXED))
+                .quantity(BigDecimal.valueOf(5))
+                .price(BigDecimal.valueOf(25))
+                .build();
     }
 
     // --- 접수 중(SUBMITTING) 주문 — spec 2026-10-16 §3.6 ---
 
     private Order submittingOrder(UUID id) {
-        return new Order(id, accountId, strategyCycleId, LocalDate.now(FIXED), StrategyTicker.SOXL,
-                OrderType.LOC, OrderTiming.AT_CLOSE, OrderDirection.BUY, BigDecimal.valueOf(5), BigDecimal.valueOf(25),
-                OrderStatus.SUBMITTING, null, null, null);
+        return anOrder()
+                .id(id)
+                .accountId(accountId)
+                .strategyCycleId(strategyCycleId)
+                .tradeDate(LocalDate.now(FIXED))
+                .quantity(BigDecimal.valueOf(5))
+                .price(BigDecimal.valueOf(25))
+                .status(OrderStatus.SUBMITTING)
+                .build();
     }
 
     @Test

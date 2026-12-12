@@ -1,10 +1,5 @@
 package com.kista.tradingcore.trading.adapter.out.persistence;
 
-import com.kista.shared.kernel.OrderDirection;
-import com.kista.tradingcore.trading.domain.model.OrderStatus;
-import com.kista.shared.kernel.OrderTiming;
-import com.kista.shared.kernel.OrderType;
-import com.kista.shared.kernel.StrategyTicker;
 import com.kista.shared.support.DataJpaTestBase;
 import com.kista.tradingcore.trading.domain.model.Order;
 import com.kista.tradingcore.trading.domain.model.StrategyCycle;
@@ -29,6 +24,8 @@ import java.util.UUID;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static com.kista.tradingcore.support.TradingFixtures.anOrder;
+import static com.kista.tradingcore.support.TradingFixtures.aStrategyCycle;
 
 // 원장을 지키는 유일 제약 2개를 실 DB로 검증 — 같은 슬롯의 살아 있는 주문 하나(uq_orders_live_slot), 전략당 열린 사이클 하나(uq_strategy_cycle_open)
 // 정상 경로(취소·종료 뒤 같은 트랜잭션에서 다시 저장)는 em.flush()로 커밋 시점의 SQL 순서를 그대로 내려 확인한다
@@ -181,12 +178,25 @@ class LedgerUniqueConstraintIT extends DataJpaTestBase {
     }
 
     private Order planned(String leg) {
-        return new Order(null, accountId, cycleId, TRADE_DATE, StrategyTicker.SOXL, OrderType.LOC, OrderTiming.AT_CLOSE,
-                OrderDirection.BUY, leg, new BigDecimal("5"), new BigDecimal("22.00"), OrderStatus.PLANNED, null, null, null);
+        return anOrder()
+                .id(null)
+                .accountId(accountId)
+                .strategyCycleId(cycleId)
+                .tradeDate(TRADE_DATE)
+                .orderLeg(leg)
+                .quantity(new BigDecimal("5"))
+                .price(new BigDecimal("22.00"))
+                .build();
     }
 
     private StrategyCycle openCycle() {
-        return new StrategyCycle(null, strategyId, versionId, new BigDecimal("1000.00"), null, TRADE_DATE, null, null);
+        return aStrategyCycle()
+                .id(null)
+                .strategyId(strategyId)
+                .strategyVersionId(versionId)
+                .startAmount(new BigDecimal("1000.00"))
+                .startDate(TRADE_DATE)
+                .build();
     }
 
     private UUID insertOrder(String status, String timing, String direction, String leg) {

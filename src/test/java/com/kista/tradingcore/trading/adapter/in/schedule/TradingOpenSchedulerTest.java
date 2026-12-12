@@ -38,10 +38,9 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.*;
 import static org.mockito.ArgumentMatchers.anyList;
+import static com.kista.tradingcore.support.TradingFixtures.aStrategy;
+import static com.kista.tradingcore.support.TradingFixtures.aStrategyCycle;
 import com.kista.shared.kernel.StrategyType;
-import com.kista.tradingcore.trading.domain.model.StrategyStatus;
-import com.kista.shared.kernel.StrategyTicker;
-import com.kista.tradingcore.trading.domain.model.StrategyCycleSeedType;
 
 @ExtendWith(MockitoExtension.class)
 class TradingOpenSchedulerTest {
@@ -68,13 +67,16 @@ class TradingOpenSchedulerTest {
     }
 
     private Strategy mockStrategy(UUID accountId, StrategyType type) {
-        return new Strategy(UUID.randomUUID(), accountId, type,
-                StrategyStatus.ACTIVE, StrategyTicker.SOXL, StrategyCycleSeedType.NONE);
+        return aStrategy().accountId(accountId).type(type).build();
     }
 
     private StrategyCycle mockCycle(UUID strategyId) {
-        return new StrategyCycle(UUID.randomUUID(), strategyId, new BigDecimal("1000.00"),
-                null, LocalDate.now(), null, Instant.now());
+        return aStrategyCycle()
+                .strategyId(strategyId)
+                .startAmount(new BigDecimal("1000.00"))
+                .startDate(LocalDate.now())
+                .createdAt(Instant.now())
+                .build();
     }
 
     private TradingUserProfile mockUser() {

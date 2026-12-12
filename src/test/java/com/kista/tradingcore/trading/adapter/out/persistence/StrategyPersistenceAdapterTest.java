@@ -23,7 +23,7 @@ import org.junit.jupiter.api.parallel.Execution;
 import org.junit.jupiter.api.parallel.ExecutionMode;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import com.kista.shared.kernel.StrategyType;
+import static com.kista.tradingcore.support.TradingFixtures.aStrategy;
 import com.kista.tradingcore.trading.domain.model.StrategyStatus;
 import com.kista.shared.kernel.StrategyTicker;
 import com.kista.tradingcore.trading.domain.model.StrategyCycleSeedType;
@@ -69,8 +69,11 @@ class StrategyPersistenceAdapterTest extends DataJpaTestBase {
     @Test
     void findByAccountIds_includes_archived() {
         // 통계 경로(findByAccountId(s))는 보관 전략을 포함해야 한다 — 목록 제외는 서비스 계층 필터 몫
-        Strategy archived = strategyAdapter.save(new Strategy(null, accountId, StrategyType.INFINITE,
-                StrategyStatus.ARCHIVED, StrategyTicker.SOXL, StrategyCycleSeedType.NONE));
+        Strategy archived = strategyAdapter.save(aStrategy()
+                .id(null)
+                .accountId(accountId)
+                .status(StrategyStatus.ARCHIVED)
+                .build());
 
         assertThat(strategyAdapter.findByAccountIds(List.of(accountId)).get(accountId))
                 .extracting(Strategy::id).containsExactly(archived.id());
@@ -88,8 +91,11 @@ class StrategyPersistenceAdapterTest extends DataJpaTestBase {
         saveActiveStrategy(deletedAccountId, StrategyTicker.SOXL);
         jdbcTemplate.update("UPDATE trading.accounts SET deleted_at = now() WHERE id = ?", deletedAccountId);
         // 활성 사용자지만 PAUSED 전략 → 제외
-        strategyAdapter.save(new Strategy(null, insertAccountOfUser(Boolean.TRUE), StrategyType.INFINITE,
-                StrategyStatus.PAUSED, StrategyTicker.SOXL, StrategyCycleSeedType.NONE));
+        strategyAdapter.save(aStrategy()
+                .id(null)
+                .accountId(insertAccountOfUser(Boolean.TRUE))
+                .status(StrategyStatus.PAUSED)
+                .build());
         entityManager.flush();
         entityManager.clear();
 
@@ -113,16 +119,12 @@ class StrategyPersistenceAdapterTest extends DataJpaTestBase {
     }
 
     private Strategy saveActiveStrategy(UUID acctId, StrategyTicker ticker) {
-        return strategyAdapter.save(new Strategy(null, acctId, StrategyType.INFINITE,
-                StrategyStatus.ACTIVE, ticker, StrategyCycleSeedType.NONE));
+        return strategyAdapter.save(aStrategy().id(null).accountId(acctId).ticker(ticker).build());
     }
 
     @Test
     void save_infiniteStrategy_persistsCommonAndDetailRows() {
-        Strategy strategy = new Strategy(
-                null, accountId, StrategyType.INFINITE,
-                StrategyStatus.ACTIVE, StrategyTicker.SOXL, StrategyCycleSeedType.NONE
-        );
+        Strategy strategy = aStrategy().id(null).accountId(accountId).build();
 
         Strategy saved = strategyAdapter.save(strategy);
         StrategyVersion version = strategyVersionAdapter.save(new StrategyVersion(null, saved.id(), 1, null));
@@ -154,12 +156,12 @@ class StrategyPersistenceAdapterTest extends DataJpaTestBase {
 
     @Test
     void findByStrategyVersionIds_returnsDetailsKeyedByVersionId() {
-        Strategy strategyA = strategyAdapter.save(new Strategy(
-                null, accountId, StrategyType.INFINITE,
-                StrategyStatus.ACTIVE, StrategyTicker.SOXL, StrategyCycleSeedType.NONE));
-        Strategy strategyB = strategyAdapter.save(new Strategy(
-                null, accountId, StrategyType.INFINITE,
-                StrategyStatus.ACTIVE, StrategyTicker.TQQQ, StrategyCycleSeedType.NONE));
+        Strategy strategyA = strategyAdapter.save(aStrategy().id(null).accountId(accountId).build());
+        Strategy strategyB = strategyAdapter.save(aStrategy()
+                .id(null)
+                .accountId(accountId)
+                .ticker(StrategyTicker.TQQQ)
+                .build());
         StrategyVersion versionA = strategyVersionAdapter.save(new StrategyVersion(null, strategyA.id(), 1, null));
         StrategyVersion versionB = strategyVersionAdapter.save(new StrategyVersion(null, strategyB.id(), 1, null));
         strategyInfiniteDetailAdapter.save(new StrategyInfiniteDetail(versionA.id(), 20));
@@ -263,10 +265,17 @@ class StrategyPersistenceAdapterTest extends DataJpaTestBase {
 
     @Test
     void updateCycleSeedTypeUnlessArchived_changesOnlySeedTypeAndKeepsArchived() {
-        Strategy archived = strategyAdapter.save(new Strategy(null, accountId, StrategyType.INFINITE,
-                StrategyStatus.ARCHIVED, StrategyTicker.SOXL, StrategyCycleSeedType.NONE));
-        Strategy paused = strategyAdapter.save(new Strategy(null, accountId, StrategyType.INFINITE,
-                StrategyStatus.PAUSED, StrategyTicker.UPRO, StrategyCycleSeedType.NONE));
+        Strategy archived = strategyAdapter.save(aStrategy()
+                .id(null)
+                .accountId(accountId)
+                .status(StrategyStatus.ARCHIVED)
+                .build());
+        Strategy paused = strategyAdapter.save(aStrategy()
+                .id(null)
+                .accountId(accountId)
+                .status(StrategyStatus.PAUSED)
+                .ticker(StrategyTicker.UPRO)
+                .build());
         entityManager.flush();
 
         assertThat(strategyAdapter.updateCycleSeedTypeUnlessArchived(archived.id(), StrategyCycleSeedType.MAINTAIN)).isFalse();
@@ -284,10 +293,17 @@ class StrategyPersistenceAdapterTest extends DataJpaTestBase {
 
     @Test
     void updateStatusUnlessArchived_keepsArchivedAndUpdatesOthers() {
-        Strategy archived = strategyAdapter.save(new Strategy(null, accountId, StrategyType.INFINITE,
-                StrategyStatus.ARCHIVED, StrategyTicker.SOXL, StrategyCycleSeedType.NONE));
-        Strategy paused = strategyAdapter.save(new Strategy(null, accountId, StrategyType.INFINITE,
-                StrategyStatus.PAUSED, StrategyTicker.UPRO, StrategyCycleSeedType.NONE));
+        Strategy archived = strategyAdapter.save(aStrategy()
+                .id(null)
+                .accountId(accountId)
+                .status(StrategyStatus.ARCHIVED)
+                .build());
+        Strategy paused = strategyAdapter.save(aStrategy()
+                .id(null)
+                .accountId(accountId)
+                .status(StrategyStatus.PAUSED)
+                .ticker(StrategyTicker.UPRO)
+                .build());
         entityManager.flush();
 
         assertThat(strategyAdapter.updateStatusUnlessArchived(archived.id(), StrategyStatus.ACTIVE)).isFalse();

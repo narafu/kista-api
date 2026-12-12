@@ -74,6 +74,10 @@ import static org.mockito.Mockito.*;
 import com.kista.shared.kernel.StrategyType;
 import com.kista.tradingcore.trading.domain.model.StrategyStatus;
 import com.kista.tradingcore.trading.domain.model.StrategyCycleSeedType;
+import static com.kista.tradingcore.support.TradingFixtures.aCyclePosition;
+import static com.kista.tradingcore.support.TradingFixtures.aStrategy;
+import static com.kista.tradingcore.support.TradingFixtures.aStrategyCycle;
+import static com.kista.tradingcore.support.TradingFixtures.anOrder;
 
 @ExtendWith(MockitoExtension.class)
 class TradingServiceTest {
@@ -123,22 +127,38 @@ class TradingServiceTest {
     static final BrokerAccountRef ACCOUNT_REF = ACCOUNT.brokerRef();
 
     // Strategy + StrategyCycle — 기존 TradingCycle을 두 레이어로 분리
-    static final Strategy STRATEGY = new Strategy(
-            UUID.randomUUID(), ACCOUNT.id(), StrategyType.INFINITE,
-            StrategyStatus.ACTIVE, StrategyTicker.SOXL, StrategyCycleSeedType.NONE
-    );
+    static final Strategy STRATEGY = aStrategy().accountId(ACCOUNT.id()).build();
     static final UUID STRATEGY_VERSION_ID = UUID.randomUUID();
-    static final StrategyCycle STRATEGY_CYCLE = new StrategyCycle(
-            UUID.randomUUID(), STRATEGY.id(), STRATEGY_VERSION_ID, new BigDecimal("1000.00"), null, LocalDate.now(FIXED).minusDays(1), null, null
-    );
+    static final StrategyCycle STRATEGY_CYCLE = aStrategyCycle()
+            .strategyId(STRATEGY.id())
+            .strategyVersionId(STRATEGY_VERSION_ID)
+            .startAmount(new BigDecimal("1000.00"))
+            .startDate(LocalDate.now(FIXED).minusDays(1))
+            .build();
 
     // CyclePosition 기반 잔고 (TradingService가 Toss API 대신 이력에서 읽음)
-    static final CyclePosition NORMAL_HISTORY = new CyclePosition(
-            null, STRATEGY_CYCLE.id(), new BigDecimal("1000.00"), new BigDecimal("22.00"), new BigDecimal("20.00"), BigDecimal.valueOf(10), null);
-    static final CyclePosition FRESH_HISTORY = new CyclePosition(
-            null, STRATEGY_CYCLE.id(), new BigDecimal("1000.00"), null, null, BigDecimal.valueOf(0), null);
-    static final CyclePosition LOW_HISTORY = new CyclePosition(
-            null, STRATEGY_CYCLE.id(), new BigDecimal("10.00"), new BigDecimal("22.00"), new BigDecimal("20.00"), BigDecimal.valueOf(5), null);
+    static final CyclePosition NORMAL_HISTORY = aCyclePosition()
+            .id(null)
+            .strategyCycleId(STRATEGY_CYCLE.id())
+            .deposit(new BigDecimal("1000.00"))
+            .closingPrice(new BigDecimal("22.00"))
+            .avgPrice(new BigDecimal("20.00"))
+            .holdings(BigDecimal.valueOf(10))
+            .build();
+    static final CyclePosition FRESH_HISTORY = aCyclePosition()
+            .id(null)
+            .strategyCycleId(STRATEGY_CYCLE.id())
+            .deposit(new BigDecimal("1000.00"))
+            .holdings(BigDecimal.valueOf(0))
+            .build();
+    static final CyclePosition LOW_HISTORY = aCyclePosition()
+            .id(null)
+            .strategyCycleId(STRATEGY_CYCLE.id())
+            .deposit(new BigDecimal("10.00"))
+            .closingPrice(new BigDecimal("22.00"))
+            .avgPrice(new BigDecimal("20.00"))
+            .holdings(BigDecimal.valueOf(5))
+            .build();
 
     static final TradingUserProfile USER = TradingFixtures.tradingUserProfile(ACCOUNT.userId());
 
@@ -224,14 +244,15 @@ class TradingServiceTest {
         lenient().when(cycleHistoryPort.save(any()))
                 .thenAnswer(invocation -> {
                     CyclePosition position = invocation.getArgument(0);
-                    return new CyclePosition(
-                            position.id() != null ? position.id() : UUID.randomUUID(),
-                            position.strategyCycleId(),
-                            position.deposit(),
-                            position.closingPrice(),
-                            position.avgPrice(),
-                            position.holdings(),
-                            position.createdAt());
+                    return aCyclePosition()
+                            .id(position.id() != null ? position.id() : UUID.randomUUID())
+                            .strategyCycleId(position.strategyCycleId())
+                            .deposit(position.deposit())
+                            .closingPrice(position.closingPrice())
+                            .avgPrice(position.avgPrice())
+                            .holdings(position.holdings())
+                            .createdAt(position.createdAt())
+                            .build();
                 });
         lenient().when(strategyVersionPort.findActiveByStrategyId(any()))
                 .thenAnswer(invocation -> Optional.of(new StrategyVersion(STRATEGY_VERSION_ID, invocation.getArgument(0), 1, null)));
@@ -274,8 +295,16 @@ class TradingServiceTest {
     private void placeAndReportSubmitted(List<BatchContext> contexts, LocalDate tradeDate) throws InterruptedException {
         service.placeClose(contexts, tradeDate);
         for (BatchContext ctx : contexts) {
-            Order submitted = new Order(UUID.randomUUID(), ctx.account().id(), ctx.currentCycle().id(), tradeDate, ctx.strategy().ticker(),
-                    OrderType.LOC, OrderTiming.AT_CLOSE, OrderDirection.BUY, BigDecimal.valueOf(1), PRICE, OrderStatus.PLACED, "ORD-001", null, null)
+            Order submitted = anOrder()
+                    .accountId(ctx.account().id())
+                    .strategyCycleId(ctx.currentCycle().id())
+                    .tradeDate(tradeDate)
+                    .ticker(ctx.strategy().ticker())
+                    .quantity(BigDecimal.valueOf(1))
+                    .price(PRICE)
+                    .status(OrderStatus.PLACED)
+                    .externalOrderId("ORD-001")
+                    .build()
                     .withLeg("TEST_REPORT");
             lenient().when(orderPort.findByStrategyId(ctx.strategy().id(), tradeDate, tradeDate)).thenReturn(List.of(submitted));
         }
@@ -286,13 +315,24 @@ class TradingServiceTest {
     @Test
     void execute_slotSavedByManualAfterCandidateCollection_skipsDuplicateSaveButPlaces() throws InterruptedException {
         BigDecimal startPrice = new BigDecimal("20.00");
-        Order template = new Order(null, null, null, LocalDate.now(FIXED), StrategyTicker.SOXL, OrderType.LOC,
-                OrderTiming.AT_CLOSE, OrderDirection.BUY, BigDecimal.valueOf(1), startPrice, OrderStatus.PLANNED, null, null, null)
+        Order template = anOrder()
+                .id(null)
+                .accountId(null)
+                .strategyCycleId(null)
+                .tradeDate(LocalDate.now(FIXED))
+                .quantity(BigDecimal.valueOf(1))
+                .price(startPrice)
+                .build()
                 .withLeg("TEST_NORMAL_BUY");
         UUID manualId = UUID.randomUUID();
-        Order manualSaved = new Order(manualId, ACCOUNT.id(), STRATEGY_CYCLE.id(), LocalDate.now(FIXED), StrategyTicker.SOXL,
-                OrderType.LOC, OrderTiming.AT_CLOSE, OrderDirection.BUY, BigDecimal.valueOf(1), startPrice,
-                OrderStatus.PLANNED, null, null, null).withLeg("TEST_NORMAL_BUY");
+        Order manualSaved = anOrder()
+                .id(manualId)
+                .accountId(ACCOUNT.id())
+                .strategyCycleId(STRATEGY_CYCLE.id())
+                .tradeDate(LocalDate.now(FIXED))
+                .quantity(BigDecimal.valueOf(1))
+                .price(startPrice)
+                .build().withLeg("TEST_NORMAL_BUY");
 
         stubStartSnapshots(ACCOUNT_REF, Map.of(StrategyTicker.SOXL, new PriceSnapshot(startPrice, new BigDecimal("19.00"))));
         lenient().when(tossPricePort.currentPrices(eq(ACCOUNT_REF), anyCollection()))
@@ -323,15 +363,34 @@ class TradingServiceTest {
         BigDecimal prevClose = new BigDecimal("19.00");  // 전일종가
         // PRICE = "22.00" — 종가 (PostClose 이후)
 
-        Order template = new Order(null, null, null, LocalDate.now(FIXED), StrategyTicker.SOXL, OrderType.LOC,
-                OrderTiming.AT_CLOSE, OrderDirection.BUY, BigDecimal.valueOf(1), startPrice, OrderStatus.PLANNED, null, null, null)
+        Order template = anOrder()
+                .id(null)
+                .accountId(null)
+                .strategyCycleId(null)
+                .tradeDate(LocalDate.now(FIXED))
+                .quantity(BigDecimal.valueOf(1))
+                .price(startPrice)
+                .build()
                 .withLeg("TEST_NORMAL_BUY");
         UUID plannedId = UUID.randomUUID();
-        Order planned = new Order(plannedId, ACCOUNT.id(), STRATEGY_CYCLE.id(), LocalDate.now(FIXED), StrategyTicker.SOXL,
-                OrderType.LOC, OrderTiming.AT_CLOSE, OrderDirection.BUY, BigDecimal.valueOf(1), startPrice,
-                OrderStatus.PLANNED, null, null, null);
-        Order placedOrder = new Order(null, null, null, LocalDate.now(FIXED), StrategyTicker.SOXL, OrderType.LOC,
-                OrderTiming.AT_CLOSE, OrderDirection.BUY, BigDecimal.valueOf(1), startPrice, OrderStatus.PLACED, "ORD-001", null, null);
+        Order planned = anOrder()
+                .id(plannedId)
+                .accountId(ACCOUNT.id())
+                .strategyCycleId(STRATEGY_CYCLE.id())
+                .tradeDate(LocalDate.now(FIXED))
+                .quantity(BigDecimal.valueOf(1))
+                .price(startPrice)
+                .build();
+        Order placedOrder = anOrder()
+                .id(null)
+                .accountId(null)
+                .strategyCycleId(null)
+                .tradeDate(LocalDate.now(FIXED))
+                .quantity(BigDecimal.valueOf(1))
+                .price(startPrice)
+                .status(OrderStatus.PLACED)
+                .externalOrderId("ORD-001")
+                .build();
 
         stubStartSnapshots(ACCOUNT_REF, Map.of(StrategyTicker.SOXL, new PriceSnapshot(startPrice, prevClose))); // 시작가+전일종가
         // 접수 직전 재조회 — 시작가와 동일값으로 스텁해 기존 캡 판단 결과를 그대로 유지
@@ -381,10 +440,23 @@ class TradingServiceTest {
     @Test
     void executeBatch_todayOrdersExist_skipsPlanningAndProceedsToToss() throws InterruptedException {
         // 이전 실행(재개 등)으로 이미 PLANNED 주문이 존재 → 재계산 skip, Toss 접수만 수행
-        Order alreadyPlanned = new Order(UUID.randomUUID(), ACCOUNT.id(), STRATEGY_CYCLE.id(), LocalDate.now(FIXED), StrategyTicker.SOXL,
-                OrderType.LOC, OrderTiming.AT_CLOSE, OrderDirection.BUY, BigDecimal.valueOf(1), PRICE, OrderStatus.PLANNED, null, null, null);
-        Order placedOrder = new Order(null, null, null, LocalDate.now(FIXED), StrategyTicker.SOXL, OrderType.LOC,
-                OrderTiming.AT_CLOSE, OrderDirection.BUY, BigDecimal.valueOf(1), PRICE, OrderStatus.PLACED, "ORD-001", null, null);
+        Order alreadyPlanned = anOrder()
+                .accountId(ACCOUNT.id())
+                .strategyCycleId(STRATEGY_CYCLE.id())
+                .tradeDate(LocalDate.now(FIXED))
+                .quantity(BigDecimal.valueOf(1))
+                .price(PRICE)
+                .build();
+        Order placedOrder = anOrder()
+                .id(null)
+                .accountId(null)
+                .strategyCycleId(null)
+                .tradeDate(LocalDate.now(FIXED))
+                .quantity(BigDecimal.valueOf(1))
+                .price(PRICE)
+                .status(OrderStatus.PLACED)
+                .externalOrderId("ORD-001")
+                .build();
 
         stubStartSnapshots(ACCOUNT_REF, Map.of(StrategyTicker.SOXL, new PriceSnapshot(PRICE, PRICE)));
         lenient().when(marketData.confirmedBars(anyCollection(), any(LocalDate.class))).thenReturn(bars(Map.of(StrategyTicker.SOXL, PRICE)));
@@ -429,15 +501,34 @@ class TradingServiceTest {
         BigDecimal executionPrice = new BigDecimal("20.50"); // LOC 체결가 (개장가~종가 사이)
         BigDecimal executionAmount = new BigDecimal("20.50"); // 1주 × $20.50
 
-        Order template = new Order(null, null, null, LocalDate.now(FIXED), StrategyTicker.SOXL, OrderType.LOC,
-                OrderTiming.AT_CLOSE, OrderDirection.BUY, BigDecimal.valueOf(1), startPrice, OrderStatus.PLANNED, null, null, null)
+        Order template = anOrder()
+                .id(null)
+                .accountId(null)
+                .strategyCycleId(null)
+                .tradeDate(LocalDate.now(FIXED))
+                .quantity(BigDecimal.valueOf(1))
+                .price(startPrice)
+                .build()
                 .withLeg("TEST_FRESH_BUY");
         UUID plannedId = UUID.randomUUID();
-        Order planned = new Order(plannedId, ACCOUNT.id(), STRATEGY_CYCLE.id(), LocalDate.now(FIXED), StrategyTicker.SOXL,
-                OrderType.LOC, OrderTiming.AT_CLOSE, OrderDirection.BUY, BigDecimal.valueOf(1), startPrice,
-                OrderStatus.PLANNED, null, null, null);
-        Order placedOrder = new Order(null, null, null, LocalDate.now(FIXED), StrategyTicker.SOXL, OrderType.LOC,
-                OrderTiming.AT_CLOSE, OrderDirection.BUY, BigDecimal.valueOf(1), startPrice, OrderStatus.PLACED, "ORD-001", null, null);
+        Order planned = anOrder()
+                .id(plannedId)
+                .accountId(ACCOUNT.id())
+                .strategyCycleId(STRATEGY_CYCLE.id())
+                .tradeDate(LocalDate.now(FIXED))
+                .quantity(BigDecimal.valueOf(1))
+                .price(startPrice)
+                .build();
+        Order placedOrder = anOrder()
+                .id(null)
+                .accountId(null)
+                .strategyCycleId(null)
+                .tradeDate(LocalDate.now(FIXED))
+                .quantity(BigDecimal.valueOf(1))
+                .price(startPrice)
+                .status(OrderStatus.PLACED)
+                .externalOrderId("ORD-001")
+                .build();
         Execution buyExecution = new Execution(LocalDate.now(FIXED), StrategyTicker.SOXL,
                 OrderDirection.BUY, 1, executionPrice, executionAmount, "ORD-001");
 
@@ -474,20 +565,50 @@ class TradingServiceTest {
         // AT_OPEN SELL 주문은 개장 시 선접수. AT_CLOSE BUY는 stale-cap 방지를 위해 마감 스케쥴러 전담이라
         // 전략 계산 결과에 섞여 있어도 개장 경로에서는 저장 대상에서 제외돼야 한다 (회귀 가드).
         BigDecimal prevClose = new BigDecimal("19.00");
-        Order buyTemplate  = new Order(null, null, null, LocalDate.now(FIXED), StrategyTicker.SOXL, OrderType.LOC,
-                OrderTiming.AT_CLOSE, OrderDirection.BUY,  BigDecimal.valueOf(1), new BigDecimal("20.00"), OrderStatus.PLANNED, null, null, null)
+        Order buyTemplate  = anOrder()
+                .id(null)
+                .accountId(null)
+                .strategyCycleId(null)
+                .tradeDate(LocalDate.now(FIXED))
+                .quantity(BigDecimal.valueOf(1))
+                .price(new BigDecimal("20.00"))
+                .build()
                 .withLeg("TEST_CLOSE_BUY");
-        Order sellTemplate = new Order(null, null, null, LocalDate.now(FIXED), StrategyTicker.SOXL, OrderType.LOC,
-                OrderTiming.AT_OPEN, OrderDirection.SELL, BigDecimal.valueOf(1), new BigDecimal("25.00"), OrderStatus.PLANNED, null, null, null)
+        Order sellTemplate = anOrder()
+                .id(null)
+                .accountId(null)
+                .strategyCycleId(null)
+                .tradeDate(LocalDate.now(FIXED))
+                .timing(OrderTiming.AT_OPEN)
+                .direction(OrderDirection.SELL)
+                .quantity(BigDecimal.valueOf(1))
+                .price(new BigDecimal("25.00"))
+                .build()
                 .withLeg("TEST_OPEN_SELL");
 
         UUID sellPlannedId = UUID.randomUUID();
-        Order sellPlanned = new Order(sellPlannedId, ACCOUNT.id(), STRATEGY_CYCLE.id(), LocalDate.now(FIXED), StrategyTicker.SOXL,
-                OrderType.LOC, OrderTiming.AT_OPEN, OrderDirection.SELL, BigDecimal.valueOf(1), new BigDecimal("25.00"),
-                OrderStatus.PLANNED, null, null, null);
-        Order sellPlacedToss = new Order(null, null, null, LocalDate.now(FIXED), StrategyTicker.SOXL,
-                OrderType.LOC, OrderTiming.AT_OPEN, OrderDirection.SELL, BigDecimal.valueOf(1), new BigDecimal("25.00"),
-                OrderStatus.PLACED, "ORD-SELL-001", null, null);
+        Order sellPlanned = anOrder()
+                .id(sellPlannedId)
+                .accountId(ACCOUNT.id())
+                .strategyCycleId(STRATEGY_CYCLE.id())
+                .tradeDate(LocalDate.now(FIXED))
+                .timing(OrderTiming.AT_OPEN)
+                .direction(OrderDirection.SELL)
+                .quantity(BigDecimal.valueOf(1))
+                .price(new BigDecimal("25.00"))
+                .build();
+        Order sellPlacedToss = anOrder()
+                .id(null)
+                .accountId(null)
+                .strategyCycleId(null)
+                .tradeDate(LocalDate.now(FIXED))
+                .timing(OrderTiming.AT_OPEN)
+                .direction(OrderDirection.SELL)
+                .quantity(BigDecimal.valueOf(1))
+                .price(new BigDecimal("25.00"))
+                .status(OrderStatus.PLACED)
+                .externalOrderId("ORD-SELL-001")
+                .build();
 
         when(marketCalendarPort.isMarketOpen(any())).thenReturn(true);
         stubStartSnapshots(ACCOUNT_REF, Map.of(StrategyTicker.SOXL, new PriceSnapshot(PRICE, prevClose)));
@@ -516,18 +637,45 @@ class TradingServiceTest {
     void placeOpenOrders_existingAtCloseBuy_doesNotBlockMissingAtOpenSell() throws InterruptedException {
         // 기존 AT_CLOSE BUY는 반대 timing/direction 슬롯인 AT_OPEN SELL 생성을 막지 않는다.
         UUID sellPlannedId = UUID.randomUUID();
-        Order existingBuy = new Order(UUID.randomUUID(), ACCOUNT.id(), STRATEGY_CYCLE.id(), LocalDate.now(FIXED), StrategyTicker.SOXL,
-                OrderType.LOC, OrderTiming.AT_CLOSE, OrderDirection.BUY, BigDecimal.valueOf(1), new BigDecimal("20.00"),
-                OrderStatus.PLANNED, null, null, null);
-        Order sellTemplate = new Order(null, null, null, LocalDate.now(FIXED), StrategyTicker.SOXL,
-                OrderType.LOC, OrderTiming.AT_OPEN, OrderDirection.SELL, BigDecimal.valueOf(1), new BigDecimal("25.00"),
-                OrderStatus.PLANNED, null, null, null).withLeg("TEST_OPEN_SELL");
-        Order sellPlanned = new Order(sellPlannedId, ACCOUNT.id(), STRATEGY_CYCLE.id(), LocalDate.now(FIXED), StrategyTicker.SOXL,
-                OrderType.LOC, OrderTiming.AT_OPEN, OrderDirection.SELL, BigDecimal.valueOf(1), new BigDecimal("25.00"),
-                OrderStatus.PLANNED, null, null, null);
-        Order sellPlacedToss = new Order(null, null, null, LocalDate.now(FIXED), StrategyTicker.SOXL,
-                OrderType.LOC, OrderTiming.AT_OPEN, OrderDirection.SELL, BigDecimal.valueOf(1), new BigDecimal("25.00"),
-                OrderStatus.PLACED, "ORD-SELL-002", null, null);
+        Order existingBuy = anOrder()
+                .accountId(ACCOUNT.id())
+                .strategyCycleId(STRATEGY_CYCLE.id())
+                .tradeDate(LocalDate.now(FIXED))
+                .quantity(BigDecimal.valueOf(1))
+                .price(new BigDecimal("20.00"))
+                .build();
+        Order sellTemplate = anOrder()
+                .id(null)
+                .accountId(null)
+                .strategyCycleId(null)
+                .tradeDate(LocalDate.now(FIXED))
+                .timing(OrderTiming.AT_OPEN)
+                .direction(OrderDirection.SELL)
+                .quantity(BigDecimal.valueOf(1))
+                .price(new BigDecimal("25.00"))
+                .build().withLeg("TEST_OPEN_SELL");
+        Order sellPlanned = anOrder()
+                .id(sellPlannedId)
+                .accountId(ACCOUNT.id())
+                .strategyCycleId(STRATEGY_CYCLE.id())
+                .tradeDate(LocalDate.now(FIXED))
+                .timing(OrderTiming.AT_OPEN)
+                .direction(OrderDirection.SELL)
+                .quantity(BigDecimal.valueOf(1))
+                .price(new BigDecimal("25.00"))
+                .build();
+        Order sellPlacedToss = anOrder()
+                .id(null)
+                .accountId(null)
+                .strategyCycleId(null)
+                .tradeDate(LocalDate.now(FIXED))
+                .timing(OrderTiming.AT_OPEN)
+                .direction(OrderDirection.SELL)
+                .quantity(BigDecimal.valueOf(1))
+                .price(new BigDecimal("25.00"))
+                .status(OrderStatus.PLACED)
+                .externalOrderId("ORD-SELL-002")
+                .build();
 
         when(marketCalendarPort.isMarketOpen(any())).thenReturn(true);
         stubStartSnapshots(ACCOUNT_REF, Map.of(StrategyTicker.SOXL, new PriceSnapshot(PRICE, new BigDecimal("19.00"))));
@@ -554,9 +702,15 @@ class TradingServiceTest {
         // 매수 금액 초과 → 전략 원장 부족 → 사용자 알람, 저장 건너뜀
         // AT_CLOSE는 이제 개장 스케쥴러에서 생성되지 않음(close 전담) — AT_OPEN BUY로 대체
         BigDecimal prevClose = new BigDecimal("19.00");
-        Order bigBuy = new Order(null, null, null, LocalDate.now(FIXED), StrategyTicker.SOXL, OrderType.LOC,
-                OrderTiming.AT_OPEN, OrderDirection.BUY, BigDecimal.valueOf(100), new BigDecimal("500.00"), // 50,000 >> deposit=10
-                OrderStatus.PLANNED, null, null, null).withLeg("TEST_BIG_BUY");
+        Order bigBuy = anOrder()
+                .id(null)
+                .accountId(null)
+                .strategyCycleId(null)
+                .tradeDate(LocalDate.now(FIXED))
+                .timing(OrderTiming.AT_OPEN)
+                .quantity(BigDecimal.valueOf(100))
+                .price(new BigDecimal("500.00")) // 50,000 >> deposit=10
+                .build().withLeg("TEST_BIG_BUY");
 
         when(marketCalendarPort.isMarketOpen(any())).thenReturn(true);
         stubStartSnapshots(ACCOUNT_REF, Map.of(StrategyTicker.SOXL, new PriceSnapshot(new BigDecimal("500.00"), prevClose)));
@@ -583,9 +737,16 @@ class TradingServiceTest {
     void sellApprovedWithoutSellableCheck() throws InterruptedException {
         BigDecimal prevClose = new BigDecimal("19.00");
         // SELL 100주 — 판매가능수량 조회 없이 저장된다(증권사가 거절하면 접수 단계에서 처리)
-        Order bigSell = new Order(null, null, null, LocalDate.now(FIXED), StrategyTicker.SOXL, OrderType.LOC,
-                OrderTiming.AT_OPEN, OrderDirection.SELL, BigDecimal.valueOf(100), new BigDecimal("22.00"),
-                OrderStatus.PLANNED, null, null, null).withLeg("TEST_BIG_SELL");
+        Order bigSell = anOrder()
+                .id(null)
+                .accountId(null)
+                .strategyCycleId(null)
+                .tradeDate(LocalDate.now(FIXED))
+                .timing(OrderTiming.AT_OPEN)
+                .direction(OrderDirection.SELL)
+                .quantity(BigDecimal.valueOf(100))
+                .price(new BigDecimal("22.00"))
+                .build().withLeg("TEST_BIG_SELL");
 
         when(marketCalendarPort.isMarketOpen(any())).thenReturn(true);
         stubStartSnapshots(ACCOUNT_REF, Map.of(StrategyTicker.SOXL, new PriceSnapshot(PRICE, prevClose)));
@@ -605,9 +766,16 @@ class TradingServiceTest {
     @Test
     void placeOpenOrders_saveFailureWithoutExistingOrders_skipsAtOpenPlacement() throws InterruptedException {
         RuntimeException saveFailure = new RuntimeException("save failed");
-        Order sell = new Order(null, null, null, LocalDate.now(FIXED), StrategyTicker.SOXL, OrderType.LOC,
-                OrderTiming.AT_OPEN, OrderDirection.SELL, BigDecimal.valueOf(1), new BigDecimal("25.00"),
-                OrderStatus.PLANNED, null, null, null).withLeg("TEST_OPEN_SELL");
+        Order sell = anOrder()
+                .id(null)
+                .accountId(null)
+                .strategyCycleId(null)
+                .tradeDate(LocalDate.now(FIXED))
+                .timing(OrderTiming.AT_OPEN)
+                .direction(OrderDirection.SELL)
+                .quantity(BigDecimal.valueOf(1))
+                .price(new BigDecimal("25.00"))
+                .build().withLeg("TEST_OPEN_SELL");
 
         when(marketCalendarPort.isMarketOpen(any())).thenReturn(true);
         stubStartSnapshots(ACCOUNT_REF, Map.of(StrategyTicker.SOXL, new PriceSnapshot(PRICE, new BigDecimal("19.00"))));
@@ -629,15 +797,34 @@ class TradingServiceTest {
     @Test
     void placeOpenOrders_cappedBuyExceedsBudget_savesOnlyApprovedSell() throws InterruptedException {
         // AT_CLOSE는 이제 개장 스케쥴러에서 생성되지 않음(close 전담) — AT_OPEN BUY로 대체
-        Order originalBuy = new Order(null, null, null, LocalDate.now(FIXED), StrategyTicker.SOXL, OrderType.LOC,
-                OrderTiming.AT_OPEN, OrderDirection.BUY, BigDecimal.valueOf(1), new BigDecimal("60.00"),
-                OrderStatus.PLANNED, null, null, null).withLeg("TEST_ORIGINAL_BUY");
-        Order sell = new Order(null, null, null, LocalDate.now(FIXED), StrategyTicker.SOXL, OrderType.LOC,
-                OrderTiming.AT_OPEN, OrderDirection.SELL, BigDecimal.valueOf(1), new BigDecimal("45.00"),
-                OrderStatus.PLANNED, null, null, null).withLeg("TEST_OPEN_SELL");
-        Order cappedBuy = new Order(null, null, null, LocalDate.now(FIXED), StrategyTicker.SOXL, OrderType.LOC,
-                OrderTiming.AT_OPEN, OrderDirection.BUY, BigDecimal.valueOf(2), new BigDecimal("52.50"),
-                OrderStatus.PLANNED, null, null, null).withLeg("TEST_CAPPED_BUY");
+        Order originalBuy = anOrder()
+                .id(null)
+                .accountId(null)
+                .strategyCycleId(null)
+                .tradeDate(LocalDate.now(FIXED))
+                .timing(OrderTiming.AT_OPEN)
+                .quantity(BigDecimal.valueOf(1))
+                .price(new BigDecimal("60.00"))
+                .build().withLeg("TEST_ORIGINAL_BUY");
+        Order sell = anOrder()
+                .id(null)
+                .accountId(null)
+                .strategyCycleId(null)
+                .tradeDate(LocalDate.now(FIXED))
+                .timing(OrderTiming.AT_OPEN)
+                .direction(OrderDirection.SELL)
+                .quantity(BigDecimal.valueOf(1))
+                .price(new BigDecimal("45.00"))
+                .build().withLeg("TEST_OPEN_SELL");
+        Order cappedBuy = anOrder()
+                .id(null)
+                .accountId(null)
+                .strategyCycleId(null)
+                .tradeDate(LocalDate.now(FIXED))
+                .timing(OrderTiming.AT_OPEN)
+                .quantity(BigDecimal.valueOf(2))
+                .price(new BigDecimal("52.50"))
+                .build().withLeg("TEST_CAPPED_BUY");
 
         when(marketCalendarPort.isMarketOpen(any())).thenReturn(true);
         stubStartSnapshots(ACCOUNT_REF, Map.of(StrategyTicker.SOXL, new PriceSnapshot(new BigDecimal("50.00"), new BigDecimal("49.00"))));
@@ -648,8 +835,14 @@ class TradingServiceTest {
                 eq(List.of(originalBuy.toPlanned())), eq(new BigDecimal("52.50"))))
                 .thenReturn(List.of(cappedBuy.toPlanned()));
         // 캡 적용 BUY $105 > 전략 원장 $80
-        when(cycleHistoryPort.findLatestOne(STRATEGY_CYCLE.id())).thenReturn(Optional.of(new CyclePosition(
-                null, STRATEGY_CYCLE.id(), new BigDecimal("80.00"), PRICE, new BigDecimal("20.00"), BigDecimal.valueOf(10), null)));
+        when(cycleHistoryPort.findLatestOne(STRATEGY_CYCLE.id())).thenReturn(Optional.of(aCyclePosition()
+                .id(null)
+                .strategyCycleId(STRATEGY_CYCLE.id())
+                .deposit(new BigDecimal("80.00"))
+                .closingPrice(PRICE)
+                .avgPrice(new BigDecimal("20.00"))
+                .holdings(BigDecimal.valueOf(10))
+                .build()));
 
         service.placeOpenOrders(List.of(new BatchContext(STRATEGY, STRATEGY_CYCLE, ACCOUNT, USER)), PAST_DST);
 
@@ -662,23 +855,48 @@ class TradingServiceTest {
     // 같은 계좌의 두 전략을 각자 원장으로만 판정한다 — 계좌 합산 예산이 아니라 전략별 상한이다(10-17 회귀)
     @Test
     void ledgerCapIsPerStrategyNotAccount() throws InterruptedException {
-        Strategy infinite = new Strategy(UUID.randomUUID(), ACCOUNT.id(), StrategyType.INFINITE,
-                StrategyStatus.ACTIVE, StrategyTicker.SOXL, StrategyCycleSeedType.NONE);
-        Strategy privacy = new Strategy(UUID.randomUUID(), ACCOUNT.id(), StrategyType.PRIVACY,
-                StrategyStatus.ACTIVE, StrategyTicker.SOXL, StrategyCycleSeedType.NONE);
-        StrategyCycle infiniteCycle = new StrategyCycle(UUID.randomUUID(), infinite.id(), UUID.randomUUID(),
-                new BigDecimal("1800.00"), null, LocalDate.now(FIXED).minusDays(1), null, null);
-        StrategyCycle privacyCycle = new StrategyCycle(UUID.randomUUID(), privacy.id(), UUID.randomUUID(),
-                new BigDecimal("177.61"), null, LocalDate.now(FIXED).minusDays(1), null, null);
-        CyclePosition infiniteHistory = new CyclePosition(null, infiniteCycle.id(), new BigDecimal("1800.00"),
-                PRICE, new BigDecimal("20.00"), BigDecimal.valueOf(10), null);
-        CyclePosition privacyHistory = new CyclePosition(null, privacyCycle.id(), new BigDecimal("177.61"),
-                PRICE, new BigDecimal("20.00"), BigDecimal.valueOf(10), null);
+        Strategy infinite = aStrategy().accountId(ACCOUNT.id()).build();
+        Strategy privacy = aStrategy().accountId(ACCOUNT.id()).type(StrategyType.PRIVACY).build();
+        StrategyCycle infiniteCycle = aStrategyCycle()
+                .strategyId(infinite.id())
+                .strategyVersionId(UUID.randomUUID())
+                .startAmount(new BigDecimal("1800.00"))
+                .startDate(LocalDate.now(FIXED).minusDays(1))
+                .build();
+        StrategyCycle privacyCycle = aStrategyCycle()
+                .strategyId(privacy.id())
+                .strategyVersionId(UUID.randomUUID())
+                .startAmount(new BigDecimal("177.61"))
+                .startDate(LocalDate.now(FIXED).minusDays(1))
+                .build();
+        CyclePosition infiniteHistory = aCyclePosition()
+                .id(null)
+                .strategyCycleId(infiniteCycle.id())
+                .deposit(new BigDecimal("1800.00"))
+                .closingPrice(PRICE)
+                .avgPrice(new BigDecimal("20.00"))
+                .holdings(BigDecimal.valueOf(10))
+                .build();
+        CyclePosition privacyHistory = aCyclePosition()
+                .id(null)
+                .strategyCycleId(privacyCycle.id())
+                .deposit(new BigDecimal("177.61"))
+                .closingPrice(PRICE)
+                .avgPrice(new BigDecimal("20.00"))
+                .holdings(BigDecimal.valueOf(10))
+                .build();
         PrivacyTradeBase privacyBase = new PrivacyTradeBase(
                 UUID.randomUUID(), new BigDecimal("20.00"), 10, BigDecimal.ZERO, new BigDecimal("20.00"), List.of());
-        Order privacyBuy = new Order(null, null, null, LocalDate.now(FIXED), StrategyTicker.SOXL, OrderType.LIMIT,
-                OrderTiming.AT_OPEN, OrderDirection.BUY, BigDecimal.valueOf(3), new BigDecimal("101.44"),
-                OrderStatus.PLANNED, null, null, null).withLeg("TEST_PRIVACY_BUY"); // 304.32 > 원장 177.61
+        Order privacyBuy = anOrder()
+                .id(null)
+                .accountId(null)
+                .strategyCycleId(null)
+                .tradeDate(LocalDate.now(FIXED))
+                .orderType(OrderType.LIMIT)
+                .timing(OrderTiming.AT_OPEN)
+                .quantity(BigDecimal.valueOf(3))
+                .price(new BigDecimal("101.44"))
+                .build().withLeg("TEST_PRIVACY_BUY"); // 304.32 > 원장 177.61
 
         when(marketCalendarPort.isMarketOpen(any())).thenReturn(true);
         stubStartSnapshots(ACCOUNT_REF, Map.of(StrategyTicker.SOXL, new PriceSnapshot(new BigDecimal("100.00"), new BigDecimal("99.00"))));
@@ -712,12 +930,21 @@ class TradingServiceTest {
     // (수정 전에는 placeGiven()이 캡 보정 없이 그대로 접수해 89.00 초과 주문이 그대로 증권사에 나갔다).
     @Test
     void placeOpenOrders_vrLadderBuyStalePrice_appliesCapAtOpenBeforePlacing() throws InterruptedException {
-        Strategy vr = new Strategy(UUID.randomUUID(), ACCOUNT.id(), StrategyType.VR,
-                StrategyStatus.ACTIVE, StrategyTicker.TQQQ, StrategyCycleSeedType.NONE);
-        StrategyCycle vrCycle = new StrategyCycle(UUID.randomUUID(), vr.id(), UUID.randomUUID(),
-                new BigDecimal("1000.00"), null, LocalDate.now(FIXED).minusDays(1), null, null);
-        CyclePosition vrHistory = new CyclePosition(null, vrCycle.id(), new BigDecimal("1000.00"),
-                new BigDecimal("100.00"), new BigDecimal("100.00"), BigDecimal.valueOf(10), null);
+        Strategy vr = aStrategy().accountId(ACCOUNT.id()).type(StrategyType.VR).ticker(StrategyTicker.TQQQ).build();
+        StrategyCycle vrCycle = aStrategyCycle()
+                .strategyId(vr.id())
+                .strategyVersionId(UUID.randomUUID())
+                .startAmount(new BigDecimal("1000.00"))
+                .startDate(LocalDate.now(FIXED).minusDays(1))
+                .build();
+        CyclePosition vrHistory = aCyclePosition()
+                .id(null)
+                .strategyCycleId(vrCycle.id())
+                .deposit(new BigDecimal("1000.00"))
+                .closingPrice(new BigDecimal("100.00"))
+                .avgPrice(new BigDecimal("100.00"))
+                .holdings(BigDecimal.valueOf(10))
+                .build();
         CyclePosition vrOpening = CyclePosition.cycleStartSnapshot(
                 vrCycle.id(), new BigDecimal("1000.00"), new BigDecimal("100.00"));
         StrategyCycleVrDetail cycleVr = new StrategyCycleVrDetail(
@@ -742,31 +969,63 @@ class TradingServiceTest {
         when(orderPort.sumFilledBuyAmountByCycleId(vrCycle.id())).thenReturn(BigDecimal.ZERO);
 
         // 사다리 BUY 원본: 90.00 — 계획 시점 cap(105.00) 이하라 그대로 PLANNED 저장됨
-        Order originalBuy = new Order(null, null, null, LocalDate.now(FIXED), StrategyTicker.TQQQ, OrderType.LIMIT,
-                OrderTiming.AT_OPEN, OrderDirection.BUY, BigDecimal.valueOf(1), new BigDecimal("90.00"),
-                OrderStatus.PLANNED, null, null, null)
+        Order originalBuy = anOrder()
+                .id(null)
+                .accountId(null)
+                .strategyCycleId(null)
+                .tradeDate(LocalDate.now(FIXED))
+                .ticker(StrategyTicker.TQQQ)
+                .orderType(OrderType.LIMIT)
+                .timing(OrderTiming.AT_OPEN)
+                .quantity(BigDecimal.valueOf(1))
+                .price(new BigDecimal("90.00"))
+                .build()
                 .withLeg("TEST_VR_LADDER_BUY_STALE");
         when(vrStrategy.buildOrders(any(VrPosition.class), eq(StrategyTicker.TQQQ), any(), any()))
                 .thenReturn(List.of(originalBuy.toPlanned()));
 
         // DB에 저장된(것으로 가정하는) PLANNED BUY — 개장 접수 전 캡 재평가 대상
         UUID staleBuyId = UUID.randomUUID();
-        Order stalePlanned = new Order(staleBuyId, ACCOUNT.id(), vrCycle.id(), LocalDate.now(FIXED), StrategyTicker.TQQQ,
-                OrderType.LIMIT, OrderTiming.AT_OPEN, OrderDirection.BUY, BigDecimal.valueOf(1), new BigDecimal("90.00"),
-                OrderStatus.PLANNED, null, null, null);
+        Order stalePlanned = anOrder()
+                .id(staleBuyId)
+                .accountId(ACCOUNT.id())
+                .strategyCycleId(vrCycle.id())
+                .tradeDate(LocalDate.now(FIXED))
+                .ticker(StrategyTicker.TQQQ)
+                .orderType(OrderType.LIMIT)
+                .timing(OrderTiming.AT_OPEN)
+                .quantity(BigDecimal.valueOf(1))
+                .price(new BigDecimal("90.00"))
+                .build();
 
         // AT_OPEN 스코프 보정(capVrIfNeededAtOpen)의 재산정 결과 — cap(84.00)로 재산정된 사다리
-        Order cappedTemplate = new Order(null, null, null, LocalDate.now(FIXED), StrategyTicker.TQQQ, OrderType.LIMIT,
-                OrderTiming.AT_OPEN, OrderDirection.BUY, BigDecimal.valueOf(2), new BigDecimal("84.00"),
-                OrderStatus.PLANNED, null, null, null)
+        Order cappedTemplate = anOrder()
+                .id(null)
+                .accountId(null)
+                .strategyCycleId(null)
+                .tradeDate(LocalDate.now(FIXED))
+                .ticker(StrategyTicker.TQQQ)
+                .orderType(OrderType.LIMIT)
+                .timing(OrderTiming.AT_OPEN)
+                .quantity(BigDecimal.valueOf(2))
+                .price(new BigDecimal("84.00"))
+                .build()
                 .withLeg("TEST_VR_LADDER_BUY_STALE");
         when(vrStrategy.buildCappedBuyOrders(any(VrPosition.class), eq(StrategyTicker.TQQQ), any(LocalDate.class), eq(new BigDecimal("84.00"))))
                 .thenReturn(List.of(cappedTemplate.toPlanned()));
 
         UUID cappedOrderId = UUID.randomUUID();
-        Order cappedPlanned = new Order(cappedOrderId, ACCOUNT.id(), vrCycle.id(), LocalDate.now(FIXED), StrategyTicker.TQQQ,
-                OrderType.LIMIT, OrderTiming.AT_OPEN, OrderDirection.BUY, BigDecimal.valueOf(2), new BigDecimal("84.00"),
-                OrderStatus.PLANNED, null, null, null);
+        Order cappedPlanned = anOrder()
+                .id(cappedOrderId)
+                .accountId(ACCOUNT.id())
+                .strategyCycleId(vrCycle.id())
+                .tradeDate(LocalDate.now(FIXED))
+                .ticker(StrategyTicker.TQQQ)
+                .orderType(OrderType.LIMIT)
+                .timing(OrderTiming.AT_OPEN)
+                .quantity(BigDecimal.valueOf(2))
+                .price(new BigDecimal("84.00"))
+                .build();
         // 재캡 총액(84×2=168)이 원본(90)보다 커서 capIfNeeded가 2회 조회한다 — 1차(원장 예산 요청)·2차(원장 예산으로 반영)는
         // stale 90.00 주문, 3번째 조회(보정 이후 접수 대상)는 capped 84.00 주문
         when(orderPort.findAtOpenPlannedByCycleAndDate(eq(vrCycle.id()), any()))
@@ -795,8 +1054,15 @@ class TradingServiceTest {
         // 후반 최종회차 등 SELL 없음 — Toss 접수 0건 (정상)
         // AT_CLOSE는 이제 개장 스케쥴러에서 생성되지 않음(close 전담) — AT_OPEN BUY만 있는 시나리오로 대체
         BigDecimal prevClose = new BigDecimal("19.00");
-        Order buyTemplate = new Order(null, null, null, LocalDate.now(FIXED), StrategyTicker.SOXL, OrderType.LOC,
-                OrderTiming.AT_OPEN, OrderDirection.BUY, BigDecimal.valueOf(1), new BigDecimal("20.00"), OrderStatus.PLANNED, null, null, null)
+        Order buyTemplate = anOrder()
+                .id(null)
+                .accountId(null)
+                .strategyCycleId(null)
+                .tradeDate(LocalDate.now(FIXED))
+                .timing(OrderTiming.AT_OPEN)
+                .quantity(BigDecimal.valueOf(1))
+                .price(new BigDecimal("20.00"))
+                .build()
                 .withLeg("TEST_OPEN_BUY");
 
         when(marketCalendarPort.isMarketOpen(any())).thenReturn(true);
@@ -816,14 +1082,23 @@ class TradingServiceTest {
 
     // 기존 PLANNED DCA 주문이 있는 DCA 컨텍스트 준비 — 판정은 이미 끝난 상태라 배치는 접수 경로만 탄다
     private BatchContext dcaContext(TradingAccount account) {
-        Strategy dca = new Strategy(UUID.randomUUID(), account.id(), StrategyType.DCA,
-                StrategyStatus.ACTIVE, StrategyTicker.SOXL, StrategyCycleSeedType.NONE);
-        StrategyCycle cycle = new StrategyCycle(UUID.randomUUID(), dca.id(), STRATEGY_VERSION_ID, new BigDecimal("1000.00"),
-                null, LocalDate.now(FIXED).minusDays(1), null, null);
+        Strategy dca = aStrategy().accountId(account.id()).type(StrategyType.DCA).build();
+        StrategyCycle cycle = aStrategyCycle()
+                .strategyId(dca.id())
+                .strategyVersionId(STRATEGY_VERSION_ID)
+                .startAmount(new BigDecimal("1000.00"))
+                .startDate(LocalDate.now(FIXED).minusDays(1))
+                .build();
         when(cycleHistoryPort.findLatestOneByStrategyId(dca.id())).thenReturn(Optional.of(NORMAL_HISTORY));
-        Order planned = new Order(UUID.randomUUID(), account.id(), cycle.id(), LocalDate.now(FIXED), StrategyTicker.SOXL,
-                OrderType.MOO, OrderTiming.AT_OPEN, OrderDirection.BUY, BigDecimal.valueOf(1), new BigDecimal("22.00"),
-                OrderStatus.PLANNED, null, null, null).withLeg("DCA_BUY");
+        Order planned = anOrder()
+                .accountId(account.id())
+                .strategyCycleId(cycle.id())
+                .tradeDate(LocalDate.now(FIXED))
+                .orderType(OrderType.MOO)
+                .timing(OrderTiming.AT_OPEN)
+                .quantity(BigDecimal.valueOf(1))
+                .price(new BigDecimal("22.00"))
+                .build().withLeg("DCA_BUY");
         when(orderPort.findPlannedOrPlacedByCycleAndDate(eq(cycle.id()), any())).thenReturn(List.of(planned));
         // 개장 후 PLANNED 주문 한 번 조회
         when(orderPort.findAtOpenPlannedByCycleAndDate(eq(cycle.id()), any())).thenReturn(List.of(planned));
@@ -881,9 +1156,14 @@ class TradingServiceTest {
     void executeBatch_ledgerInsufficient_skipsOrderPlanAndNotifies() throws InterruptedException {
         // 마감 스케쥴러 plan 단계 — 전략 원장 부족 시 PLANNED 저장 건너뜀
         BigDecimal prevClose = new BigDecimal("19.00");
-        Order bigBuy = new Order(null, null, null, LocalDate.now(FIXED), StrategyTicker.SOXL, OrderType.LOC,
-                OrderTiming.AT_CLOSE, OrderDirection.BUY, BigDecimal.valueOf(100), new BigDecimal("500.00"),
-                OrderStatus.PLANNED, null, null, null).withLeg("TEST_BIG_BUY");
+        Order bigBuy = anOrder()
+                .id(null)
+                .accountId(null)
+                .strategyCycleId(null)
+                .tradeDate(LocalDate.now(FIXED))
+                .quantity(BigDecimal.valueOf(100))
+                .price(new BigDecimal("500.00"))
+                .build().withLeg("TEST_BIG_BUY");
 
         when(marketCalendarPort.isMarketOpen(any())).thenReturn(true);
         stubStartSnapshots(ACCOUNT_REF, Map.of(StrategyTicker.SOXL, new PriceSnapshot(new BigDecimal("500.00"), prevClose)));
@@ -911,18 +1191,39 @@ class TradingServiceTest {
     @Test
     void executeBatch_originalBuyFitsButPreparedBuyExceedsBudget_rejectsBuyAndSavesSell()
             throws InterruptedException {
-        Order originalBuy = new Order(null, null, null, LocalDate.now(FIXED), StrategyTicker.SOXL, OrderType.LOC,
-                OrderTiming.AT_CLOSE, OrderDirection.BUY, BigDecimal.valueOf(1), new BigDecimal("30.00"),
-                OrderStatus.PLANNED, null, null, null).withLeg("TEST_ORIGINAL_BUY");
-        Order sell = new Order(null, null, null, LocalDate.now(FIXED), StrategyTicker.SOXL, OrderType.LOC,
-                OrderTiming.AT_CLOSE, OrderDirection.SELL, BigDecimal.valueOf(1), new BigDecimal("35.00"),
-                OrderStatus.PLANNED, null, null, null).withLeg("TEST_CLOSE_SELL");
-        Order cappedBuy = new Order(null, null, null, LocalDate.now(FIXED), StrategyTicker.SOXL, OrderType.LOC,
-                OrderTiming.AT_CLOSE, OrderDirection.BUY, BigDecimal.valueOf(2), new BigDecimal("23.10"),
-                OrderStatus.PLANNED, null, null, null).withLeg("TEST_CAPPED_BUY");
-        Order correction = new Order(null, null, null, LocalDate.now(FIXED), StrategyTicker.SOXL, OrderType.LOC,
-                OrderTiming.AT_CLOSE, OrderDirection.BUY, BigDecimal.valueOf(1), new BigDecimal("10.00"),
-                OrderStatus.PLANNED, null, null, null).withLeg("TEST_CORRECTION_BUY");
+        Order originalBuy = anOrder()
+                .id(null)
+                .accountId(null)
+                .strategyCycleId(null)
+                .tradeDate(LocalDate.now(FIXED))
+                .quantity(BigDecimal.valueOf(1))
+                .price(new BigDecimal("30.00"))
+                .build().withLeg("TEST_ORIGINAL_BUY");
+        Order sell = anOrder()
+                .id(null)
+                .accountId(null)
+                .strategyCycleId(null)
+                .tradeDate(LocalDate.now(FIXED))
+                .direction(OrderDirection.SELL)
+                .quantity(BigDecimal.valueOf(1))
+                .price(new BigDecimal("35.00"))
+                .build().withLeg("TEST_CLOSE_SELL");
+        Order cappedBuy = anOrder()
+                .id(null)
+                .accountId(null)
+                .strategyCycleId(null)
+                .tradeDate(LocalDate.now(FIXED))
+                .quantity(BigDecimal.valueOf(2))
+                .price(new BigDecimal("23.10"))
+                .build().withLeg("TEST_CAPPED_BUY");
+        Order correction = anOrder()
+                .id(null)
+                .accountId(null)
+                .strategyCycleId(null)
+                .tradeDate(LocalDate.now(FIXED))
+                .quantity(BigDecimal.valueOf(1))
+                .price(new BigDecimal("10.00"))
+                .build().withLeg("TEST_CORRECTION_BUY");
 
         when(marketCalendarPort.isMarketOpen(any())).thenReturn(true);
         stubStartSnapshots(ACCOUNT_REF, Map.of(StrategyTicker.SOXL, new PriceSnapshot(PRICE, new BigDecimal("19.00"))));
@@ -936,8 +1237,14 @@ class TradingServiceTest {
         when(orderPort.findPlannedOrPlacedByCycleAndDate(eq(STRATEGY_CYCLE.id()), any()))
                 .thenReturn(List.of());
         // 원본 BUY $30은 통과하지만 준비된 BUY $56.20(23.10×2+10.00)은 전략 원장 $50을 초과한다.
-        when(cycleHistoryPort.findLatestOne(STRATEGY_CYCLE.id())).thenReturn(Optional.of(new CyclePosition(
-                null, STRATEGY_CYCLE.id(), new BigDecimal("50.00"), PRICE, new BigDecimal("20.00"), BigDecimal.valueOf(10), null)));
+        when(cycleHistoryPort.findLatestOne(STRATEGY_CYCLE.id())).thenReturn(Optional.of(aCyclePosition()
+                .id(null)
+                .strategyCycleId(STRATEGY_CYCLE.id())
+                .deposit(new BigDecimal("50.00"))
+                .closingPrice(PRICE)
+                .avgPrice(new BigDecimal("20.00"))
+                .holdings(BigDecimal.valueOf(10))
+                .build()));
         lenient().when(tossExecutionPort.getExecutions(any(), any(), any(), eq(ACCOUNT_REF))).thenReturn(List.of());
 
         service.placeClose(List.of(new BatchContext(STRATEGY, STRATEGY_CYCLE, ACCOUNT, USER)), TODAY);
@@ -1000,9 +1307,14 @@ class TradingServiceTest {
         StrategyCycle succeedingCycle = cycle(succeedingStrategy);
         TradingUserProfile failingUser = TradingFixtures.tradingUserProfile(failingAccount.userId());
         TradingUserProfile succeedingUser = TradingFixtures.tradingUserProfile(succeedingAccount.userId());
-        Order rejectedBuy = new Order(null, null, null, LocalDate.now(FIXED), StrategyTicker.SOXL, OrderType.LOC,
-                OrderTiming.AT_CLOSE, OrderDirection.BUY, BigDecimal.valueOf(100), new BigDecimal("500.00"),
-                OrderStatus.PLANNED, null, null, null).withLeg("TEST_REJECTED_BUY");
+        Order rejectedBuy = anOrder()
+                .id(null)
+                .accountId(null)
+                .strategyCycleId(null)
+                .tradeDate(LocalDate.now(FIXED))
+                .quantity(BigDecimal.valueOf(100))
+                .price(new BigDecimal("500.00"))
+                .build().withLeg("TEST_REJECTED_BUY");
         RuntimeException notificationFailure = new RuntimeException("account A notification failure");
 
         when(marketCalendarPort.isMarketOpen(any())).thenReturn(true);
@@ -1030,20 +1342,40 @@ class TradingServiceTest {
 
     @Test
     void executeBatch_privacyBuyRejected_stillSavesApprovedSell() throws InterruptedException {
-        Strategy privacy = new Strategy(UUID.randomUUID(), ACCOUNT.id(), StrategyType.PRIVACY,
-                StrategyStatus.ACTIVE, StrategyTicker.SOXL, StrategyCycleSeedType.NONE);
-        StrategyCycle privacyCycle = new StrategyCycle(UUID.randomUUID(), privacy.id(), UUID.randomUUID(),
-                new BigDecimal("1000.00"), null, LocalDate.now(FIXED).minusDays(1), null, null);
-        CyclePosition history = new CyclePosition(null, privacyCycle.id(), new BigDecimal("1000.00"),
-                PRICE, new BigDecimal("20.00"), BigDecimal.valueOf(10), null);
+        Strategy privacy = aStrategy().accountId(ACCOUNT.id()).type(StrategyType.PRIVACY).build();
+        StrategyCycle privacyCycle = aStrategyCycle()
+                .strategyId(privacy.id())
+                .strategyVersionId(UUID.randomUUID())
+                .startAmount(new BigDecimal("1000.00"))
+                .startDate(LocalDate.now(FIXED).minusDays(1))
+                .build();
+        CyclePosition history = aCyclePosition()
+                .id(null)
+                .strategyCycleId(privacyCycle.id())
+                .deposit(new BigDecimal("1000.00"))
+                .closingPrice(PRICE)
+                .avgPrice(new BigDecimal("20.00"))
+                .holdings(BigDecimal.valueOf(10))
+                .build();
         PrivacyTradeBase privacyBase = new PrivacyTradeBase(
                 UUID.randomUUID(), new BigDecimal("20.00"), 10, BigDecimal.ZERO, new BigDecimal("20.00"), List.of());
-        Order buy = new Order(null, null, null, LocalDate.now(FIXED), StrategyTicker.SOXL, OrderType.LOC,
-                OrderTiming.AT_CLOSE, OrderDirection.BUY, BigDecimal.valueOf(100), new BigDecimal("500.00"),
-                OrderStatus.PLANNED, null, null, null).withLeg("TEST_PRIVACY_BUY");
-        Order sell = new Order(null, null, null, LocalDate.now(FIXED), StrategyTicker.SOXL, OrderType.LOC,
-                OrderTiming.AT_CLOSE, OrderDirection.SELL, BigDecimal.valueOf(1), new BigDecimal("25.00"),
-                OrderStatus.PLANNED, null, null, null).withLeg("TEST_PRIVACY_SELL");
+        Order buy = anOrder()
+                .id(null)
+                .accountId(null)
+                .strategyCycleId(null)
+                .tradeDate(LocalDate.now(FIXED))
+                .quantity(BigDecimal.valueOf(100))
+                .price(new BigDecimal("500.00"))
+                .build().withLeg("TEST_PRIVACY_BUY");
+        Order sell = anOrder()
+                .id(null)
+                .accountId(null)
+                .strategyCycleId(null)
+                .tradeDate(LocalDate.now(FIXED))
+                .direction(OrderDirection.SELL)
+                .quantity(BigDecimal.valueOf(1))
+                .price(new BigDecimal("25.00"))
+                .build().withLeg("TEST_PRIVACY_SELL");
 
         when(marketCalendarPort.isMarketOpen(any())).thenReturn(true);
         stubStartSnapshots(ACCOUNT_REF, Map.of(StrategyTicker.SOXL, new PriceSnapshot(PRICE, new BigDecimal("19.00"))));
@@ -1064,13 +1396,26 @@ class TradingServiceTest {
 
     @Test
     void executeBatch_existingAtOpenSell_doesNotBlockMissingAtCloseBuy() throws InterruptedException {
-        Order existingSell = new Order(UUID.randomUUID(), ACCOUNT.id(), STRATEGY_CYCLE.id(), LocalDate.now(FIXED),
-                StrategyTicker.SOXL, OrderType.LOC, OrderTiming.AT_OPEN, OrderDirection.SELL,
-                BigDecimal.valueOf(1), new BigDecimal("25.00"), OrderStatus.PLACED, "ORD-SELL-OPEN", null, null);
+        Order existingSell = anOrder()
+                .accountId(ACCOUNT.id())
+                .strategyCycleId(STRATEGY_CYCLE.id())
+                .tradeDate(LocalDate.now(FIXED))
+                .timing(OrderTiming.AT_OPEN)
+                .direction(OrderDirection.SELL)
+                .quantity(BigDecimal.valueOf(1))
+                .price(new BigDecimal("25.00"))
+                .status(OrderStatus.PLACED)
+                .externalOrderId("ORD-SELL-OPEN")
+                .build();
         Order buyTemplate = buyTemplate(StrategyTicker.SOXL, "20.00", OrderTiming.AT_CLOSE);
-        Order buyPlanned = new Order(UUID.randomUUID(), ACCOUNT.id(), STRATEGY_CYCLE.id(), LocalDate.now(FIXED),
-                StrategyTicker.SOXL, OrderType.LIMIT, OrderTiming.AT_CLOSE, OrderDirection.BUY,
-                BigDecimal.valueOf(1), new BigDecimal("20.00"), OrderStatus.PLANNED, null, null, null);
+        Order buyPlanned = anOrder()
+                .accountId(ACCOUNT.id())
+                .strategyCycleId(STRATEGY_CYCLE.id())
+                .tradeDate(LocalDate.now(FIXED))
+                .orderType(OrderType.LIMIT)
+                .quantity(BigDecimal.valueOf(1))
+                .price(new BigDecimal("20.00"))
+                .build();
 
         when(marketCalendarPort.isMarketOpen(any())).thenReturn(true);
         stubStartSnapshots(ACCOUNT_REF, Map.of(StrategyTicker.SOXL, new PriceSnapshot(PRICE, new BigDecimal("19.00"))));
@@ -1095,10 +1440,14 @@ class TradingServiceTest {
 
     @Test
     void executeBatch_existingConcreteBuyLeg_savesOnlyMissingBuyLegs() throws InterruptedException {
-        Order existing = new Order(UUID.randomUUID(), ACCOUNT.id(), STRATEGY_CYCLE.id(), LocalDate.now(FIXED),
-                StrategyTicker.SOXL, OrderType.LOC, OrderTiming.AT_CLOSE, OrderDirection.BUY,
-                "INFINITE_EARLY_AVG_BUY", BigDecimal.valueOf(1), new BigDecimal("20.00"), OrderStatus.PLANNED,
-                null, null, null);
+        Order existing = anOrder()
+                .accountId(ACCOUNT.id())
+                .strategyCycleId(STRATEGY_CYCLE.id())
+                .tradeDate(LocalDate.now(FIXED))
+                .orderLeg("INFINITE_EARLY_AVG_BUY")
+                .quantity(BigDecimal.valueOf(1))
+                .price(new BigDecimal("20.00"))
+                .build();
         Order avg = buyTemplate(StrategyTicker.SOXL, "20.00", OrderTiming.AT_CLOSE).withLeg("INFINITE_EARLY_AVG_BUY");
         Order ref = buyTemplate(StrategyTicker.SOXL, "22.00", OrderTiming.AT_CLOSE).withLeg("INFINITE_EARLY_REF_BUY");
         Order correction = buyTemplate(StrategyTicker.SOXL, "18.00", OrderTiming.AT_CLOSE).withLeg("INFINITE_CORRECTION_01");
@@ -1122,26 +1471,46 @@ class TradingServiceTest {
 
     @Test
     void executeBatch_existingCompleteInfiniteEarlyConcreteLegs_skipsOrderComputer() throws InterruptedException {
-        Order avg = new Order(UUID.randomUUID(), ACCOUNT.id(), STRATEGY_CYCLE.id(), LocalDate.now(FIXED),
-                StrategyTicker.SOXL, OrderType.LOC, OrderTiming.AT_CLOSE, OrderDirection.BUY,
-                "INFINITE_EARLY_AVG_BUY", BigDecimal.valueOf(1), new BigDecimal("20.00"), OrderStatus.PLANNED,
-                null, null, null);
-        Order ref = new Order(UUID.randomUUID(), ACCOUNT.id(), STRATEGY_CYCLE.id(), LocalDate.now(FIXED),
-                StrategyTicker.SOXL, OrderType.LOC, OrderTiming.AT_CLOSE, OrderDirection.BUY,
-                "INFINITE_EARLY_REF_BUY", BigDecimal.valueOf(1), new BigDecimal("22.00"), OrderStatus.PLANNED,
-                null, null, null);
-        Order correction1 = new Order(UUID.randomUUID(), ACCOUNT.id(), STRATEGY_CYCLE.id(), LocalDate.now(FIXED),
-                StrategyTicker.SOXL, OrderType.LOC, OrderTiming.AT_CLOSE, OrderDirection.BUY,
-                "INFINITE_CORRECTION_01", BigDecimal.valueOf(1), new BigDecimal("19.00"), OrderStatus.PLANNED,
-                null, null, null);
-        Order correction2 = new Order(UUID.randomUUID(), ACCOUNT.id(), STRATEGY_CYCLE.id(), LocalDate.now(FIXED),
-                StrategyTicker.SOXL, OrderType.LOC, OrderTiming.AT_CLOSE, OrderDirection.BUY,
-                "INFINITE_CORRECTION_02", BigDecimal.valueOf(1), new BigDecimal("18.00"), OrderStatus.PLANNED,
-                null, null, null);
-        Order correction3 = new Order(UUID.randomUUID(), ACCOUNT.id(), STRATEGY_CYCLE.id(), LocalDate.now(FIXED),
-                StrategyTicker.SOXL, OrderType.LOC, OrderTiming.AT_CLOSE, OrderDirection.BUY,
-                "INFINITE_CORRECTION_03", BigDecimal.valueOf(1), new BigDecimal("17.00"), OrderStatus.PLANNED,
-                null, null, null);
+        Order avg = anOrder()
+                .accountId(ACCOUNT.id())
+                .strategyCycleId(STRATEGY_CYCLE.id())
+                .tradeDate(LocalDate.now(FIXED))
+                .orderLeg("INFINITE_EARLY_AVG_BUY")
+                .quantity(BigDecimal.valueOf(1))
+                .price(new BigDecimal("20.00"))
+                .build();
+        Order ref = anOrder()
+                .accountId(ACCOUNT.id())
+                .strategyCycleId(STRATEGY_CYCLE.id())
+                .tradeDate(LocalDate.now(FIXED))
+                .orderLeg("INFINITE_EARLY_REF_BUY")
+                .quantity(BigDecimal.valueOf(1))
+                .price(new BigDecimal("22.00"))
+                .build();
+        Order correction1 = anOrder()
+                .accountId(ACCOUNT.id())
+                .strategyCycleId(STRATEGY_CYCLE.id())
+                .tradeDate(LocalDate.now(FIXED))
+                .orderLeg("INFINITE_CORRECTION_01")
+                .quantity(BigDecimal.valueOf(1))
+                .price(new BigDecimal("19.00"))
+                .build();
+        Order correction2 = anOrder()
+                .accountId(ACCOUNT.id())
+                .strategyCycleId(STRATEGY_CYCLE.id())
+                .tradeDate(LocalDate.now(FIXED))
+                .orderLeg("INFINITE_CORRECTION_02")
+                .quantity(BigDecimal.valueOf(1))
+                .price(new BigDecimal("18.00"))
+                .build();
+        Order correction3 = anOrder()
+                .accountId(ACCOUNT.id())
+                .strategyCycleId(STRATEGY_CYCLE.id())
+                .tradeDate(LocalDate.now(FIXED))
+                .orderLeg("INFINITE_CORRECTION_03")
+                .quantity(BigDecimal.valueOf(1))
+                .price(new BigDecimal("17.00"))
+                .build();
 
         when(marketCalendarPort.isMarketOpen(any())).thenReturn(true);
         stubStartSnapshots(ACCOUNT_REF, Map.of(StrategyTicker.SOXL, new PriceSnapshot(PRICE, PRICE)));
@@ -1166,14 +1535,22 @@ class TradingServiceTest {
 
     @Test
     void executeBatch_existingInfiniteBaseWithoutCorrections_doesNotSkipOrderComputer() throws InterruptedException {
-        Order avg = new Order(UUID.randomUUID(), ACCOUNT.id(), STRATEGY_CYCLE.id(), LocalDate.now(FIXED),
-                StrategyTicker.SOXL, OrderType.LOC, OrderTiming.AT_CLOSE, OrderDirection.BUY,
-                "INFINITE_EARLY_AVG_BUY", BigDecimal.valueOf(1), new BigDecimal("20.00"), OrderStatus.PLANNED,
-                null, null, null);
-        Order ref = new Order(UUID.randomUUID(), ACCOUNT.id(), STRATEGY_CYCLE.id(), LocalDate.now(FIXED),
-                StrategyTicker.SOXL, OrderType.LOC, OrderTiming.AT_CLOSE, OrderDirection.BUY,
-                "INFINITE_EARLY_REF_BUY", BigDecimal.valueOf(1), new BigDecimal("22.00"), OrderStatus.PLANNED,
-                null, null, null);
+        Order avg = anOrder()
+                .accountId(ACCOUNT.id())
+                .strategyCycleId(STRATEGY_CYCLE.id())
+                .tradeDate(LocalDate.now(FIXED))
+                .orderLeg("INFINITE_EARLY_AVG_BUY")
+                .quantity(BigDecimal.valueOf(1))
+                .price(new BigDecimal("20.00"))
+                .build();
+        Order ref = anOrder()
+                .accountId(ACCOUNT.id())
+                .strategyCycleId(STRATEGY_CYCLE.id())
+                .tradeDate(LocalDate.now(FIXED))
+                .orderLeg("INFINITE_EARLY_REF_BUY")
+                .quantity(BigDecimal.valueOf(1))
+                .price(new BigDecimal("22.00"))
+                .build();
         Order correction = buyTemplate(StrategyTicker.SOXL, "18.00", OrderTiming.AT_CLOSE)
                 .withLeg("INFINITE_CORRECTION_01");
 
@@ -1196,24 +1573,47 @@ class TradingServiceTest {
 
     @Test
     void placeOpenOrders_existingCompleteAtCloseBuyLegs_doesNotSkipMissingAtOpenSell() throws InterruptedException {
-        Order avg = new Order(UUID.randomUUID(), ACCOUNT.id(), STRATEGY_CYCLE.id(), LocalDate.now(FIXED),
-                StrategyTicker.SOXL, OrderType.LOC, OrderTiming.AT_CLOSE, OrderDirection.BUY,
-                "INFINITE_EARLY_AVG_BUY", BigDecimal.valueOf(1), new BigDecimal("20.00"), OrderStatus.PLANNED,
-                null, null, null);
-        Order ref = new Order(UUID.randomUUID(), ACCOUNT.id(), STRATEGY_CYCLE.id(), LocalDate.now(FIXED),
-                StrategyTicker.SOXL, OrderType.LOC, OrderTiming.AT_CLOSE, OrderDirection.BUY,
-                "INFINITE_EARLY_REF_BUY", BigDecimal.valueOf(1), new BigDecimal("22.00"), OrderStatus.PLANNED,
-                null, null, null);
+        Order avg = anOrder()
+                .accountId(ACCOUNT.id())
+                .strategyCycleId(STRATEGY_CYCLE.id())
+                .tradeDate(LocalDate.now(FIXED))
+                .orderLeg("INFINITE_EARLY_AVG_BUY")
+                .quantity(BigDecimal.valueOf(1))
+                .price(new BigDecimal("20.00"))
+                .build();
+        Order ref = anOrder()
+                .accountId(ACCOUNT.id())
+                .strategyCycleId(STRATEGY_CYCLE.id())
+                .tradeDate(LocalDate.now(FIXED))
+                .orderLeg("INFINITE_EARLY_REF_BUY")
+                .quantity(BigDecimal.valueOf(1))
+                .price(new BigDecimal("22.00"))
+                .build();
         Order correction1 = avg.withLeg("INFINITE_CORRECTION_01");
         Order correction2 = avg.withLeg("INFINITE_CORRECTION_02");
         Order correction3 = avg.withLeg("INFINITE_CORRECTION_03");
-        Order sellTemplate = new Order(null, null, null, LocalDate.now(FIXED), StrategyTicker.SOXL, OrderType.LIMIT,
-                OrderTiming.AT_OPEN, OrderDirection.SELL, BigDecimal.valueOf(1), new BigDecimal("25.00"),
-                OrderStatus.PLANNED, null, null, null).withLeg("INFINITE_LIMIT_SELL");
-        Order sellPlanned = new Order(UUID.randomUUID(), ACCOUNT.id(), STRATEGY_CYCLE.id(), LocalDate.now(FIXED),
-                StrategyTicker.SOXL, OrderType.LIMIT, OrderTiming.AT_OPEN, OrderDirection.SELL,
-                "INFINITE_LIMIT_SELL", BigDecimal.valueOf(1), new BigDecimal("25.00"), OrderStatus.PLANNED,
-                null, null, null);
+        Order sellTemplate = anOrder()
+                .id(null)
+                .accountId(null)
+                .strategyCycleId(null)
+                .tradeDate(LocalDate.now(FIXED))
+                .orderType(OrderType.LIMIT)
+                .timing(OrderTiming.AT_OPEN)
+                .direction(OrderDirection.SELL)
+                .quantity(BigDecimal.valueOf(1))
+                .price(new BigDecimal("25.00"))
+                .build().withLeg("INFINITE_LIMIT_SELL");
+        Order sellPlanned = anOrder()
+                .accountId(ACCOUNT.id())
+                .strategyCycleId(STRATEGY_CYCLE.id())
+                .tradeDate(LocalDate.now(FIXED))
+                .orderType(OrderType.LIMIT)
+                .timing(OrderTiming.AT_OPEN)
+                .direction(OrderDirection.SELL)
+                .orderLeg("INFINITE_LIMIT_SELL")
+                .quantity(BigDecimal.valueOf(1))
+                .price(new BigDecimal("25.00"))
+                .build();
 
         when(marketCalendarPort.isMarketOpen(any())).thenReturn(true);
         stubStartSnapshots(ACCOUNT_REF, Map.of(StrategyTicker.SOXL, new PriceSnapshot(PRICE, PRICE)));
@@ -1237,9 +1637,14 @@ class TradingServiceTest {
 
     @Test
     void executeBatch_unknownNewTemplateLeg_isRejectedBeforeSave() throws InterruptedException {
-        Order unknown = new Order(null, null, null, LocalDate.now(FIXED), StrategyTicker.SOXL, OrderType.LOC,
-                OrderTiming.AT_CLOSE, OrderDirection.BUY, BigDecimal.valueOf(1), new BigDecimal("20.00"),
-                OrderStatus.PLANNED, null, null, null);
+        Order unknown = anOrder()
+                .id(null)
+                .accountId(null)
+                .strategyCycleId(null)
+                .tradeDate(LocalDate.now(FIXED))
+                .quantity(BigDecimal.valueOf(1))
+                .price(new BigDecimal("20.00"))
+                .build();
 
         when(marketCalendarPort.isMarketOpen(any())).thenReturn(true);
         stubStartSnapshots(ACCOUNT_REF, Map.of(StrategyTicker.SOXL, new PriceSnapshot(PRICE, PRICE)));
@@ -1259,10 +1664,14 @@ class TradingServiceTest {
 
     @Test
     void executeBatch_existingPartialInfiniteConcreteLegs_doesNotSkipOrderComputer() throws InterruptedException {
-        Order avg = new Order(UUID.randomUUID(), ACCOUNT.id(), STRATEGY_CYCLE.id(), LocalDate.now(FIXED),
-                StrategyTicker.SOXL, OrderType.LOC, OrderTiming.AT_CLOSE, OrderDirection.BUY,
-                "INFINITE_EARLY_AVG_BUY", BigDecimal.valueOf(1), new BigDecimal("20.00"), OrderStatus.PLANNED,
-                null, null, null);
+        Order avg = anOrder()
+                .accountId(ACCOUNT.id())
+                .strategyCycleId(STRATEGY_CYCLE.id())
+                .tradeDate(LocalDate.now(FIXED))
+                .orderLeg("INFINITE_EARLY_AVG_BUY")
+                .quantity(BigDecimal.valueOf(1))
+                .price(new BigDecimal("20.00"))
+                .build();
         Order ref = buyTemplate(StrategyTicker.SOXL, "22.00", OrderTiming.AT_CLOSE)
                 .withLeg("INFINITE_EARLY_REF_BUY");
 
@@ -1281,9 +1690,14 @@ class TradingServiceTest {
 
     @Test
     void executeBatch_existingReverseSellOnly_computesAndSavesReverseBuy() throws InterruptedException {
-        Order existingSell = new Order(UUID.randomUUID(), ACCOUNT.id(), STRATEGY_CYCLE.id(), LocalDate.now(FIXED),
-                StrategyTicker.SOXL, OrderType.LOC, OrderTiming.AT_CLOSE, OrderDirection.SELL,
-                BigDecimal.valueOf(1), new BigDecimal("25.00"), OrderStatus.PLANNED, null, null, null).withLeg("REVERSE_INFINITE_LOC_SELL");
+        Order existingSell = anOrder()
+                .accountId(ACCOUNT.id())
+                .strategyCycleId(STRATEGY_CYCLE.id())
+                .tradeDate(LocalDate.now(FIXED))
+                .direction(OrderDirection.SELL)
+                .quantity(BigDecimal.valueOf(1))
+                .price(new BigDecimal("25.00"))
+                .build().withLeg("REVERSE_INFINITE_LOC_SELL");
         Order reverseBuy = Order.fromPlanned(PlannedOrder.of(LocalDate.now(FIXED), StrategyTicker.SOXL, OrderType.LOC,
                 OrderDirection.BUY, 1, new BigDecimal("21.99"), "REVERSE_INFINITE_LOC_BUY"), null, null);
         CyclePositionInfiniteDetail latestReverse = new CyclePositionInfiniteDetail(UUID.randomUUID(), true);
@@ -1316,10 +1730,14 @@ class TradingServiceTest {
 
     @Test
     void executeBatch_existingReverseBuyOnly_computesAndSavesReverseSell() throws InterruptedException {
-        Order existingBuy = new Order(UUID.randomUUID(), ACCOUNT.id(), STRATEGY_CYCLE.id(), LocalDate.now(FIXED),
-                StrategyTicker.SOXL, OrderType.LOC, OrderTiming.AT_CLOSE, OrderDirection.BUY,
-                "REVERSE_INFINITE_LOC_BUY", BigDecimal.valueOf(1), new BigDecimal("21.99"), OrderStatus.PLANNED,
-                null, null, null);
+        Order existingBuy = anOrder()
+                .accountId(ACCOUNT.id())
+                .strategyCycleId(STRATEGY_CYCLE.id())
+                .tradeDate(LocalDate.now(FIXED))
+                .orderLeg("REVERSE_INFINITE_LOC_BUY")
+                .quantity(BigDecimal.valueOf(1))
+                .price(new BigDecimal("21.99"))
+                .build();
         Order reverseSell = Order.fromPlanned(PlannedOrder.of(LocalDate.now(FIXED), StrategyTicker.SOXL, OrderType.LOC,
                 OrderDirection.SELL, 1, new BigDecimal("22.00"), "REVERSE_INFINITE_LOC_SELL"), null, null);
         CyclePositionInfiniteDetail latestReverse = new CyclePositionInfiniteDetail(UUID.randomUUID(), true);
@@ -1352,14 +1770,22 @@ class TradingServiceTest {
 
     @Test
     void executeBatch_existingReverseSellLegWithBuyDirection_computesAndSavesReverseSell() throws InterruptedException {
-        Order existingBuy = new Order(UUID.randomUUID(), ACCOUNT.id(), STRATEGY_CYCLE.id(), LocalDate.now(FIXED),
-                StrategyTicker.SOXL, OrderType.LOC, OrderTiming.AT_CLOSE, OrderDirection.BUY,
-                "REVERSE_INFINITE_LOC_BUY", BigDecimal.valueOf(1), new BigDecimal("21.99"), OrderStatus.PLANNED,
-                null, null, null);
-        Order wrongDirectionSellLeg = new Order(UUID.randomUUID(), ACCOUNT.id(), STRATEGY_CYCLE.id(), LocalDate.now(FIXED),
-                StrategyTicker.SOXL, OrderType.LOC, OrderTiming.AT_CLOSE, OrderDirection.BUY,
-                "REVERSE_INFINITE_LOC_SELL", BigDecimal.valueOf(1), new BigDecimal("22.00"), OrderStatus.PLANNED,
-                null, null, null);
+        Order existingBuy = anOrder()
+                .accountId(ACCOUNT.id())
+                .strategyCycleId(STRATEGY_CYCLE.id())
+                .tradeDate(LocalDate.now(FIXED))
+                .orderLeg("REVERSE_INFINITE_LOC_BUY")
+                .quantity(BigDecimal.valueOf(1))
+                .price(new BigDecimal("21.99"))
+                .build();
+        Order wrongDirectionSellLeg = anOrder()
+                .accountId(ACCOUNT.id())
+                .strategyCycleId(STRATEGY_CYCLE.id())
+                .tradeDate(LocalDate.now(FIXED))
+                .orderLeg("REVERSE_INFINITE_LOC_SELL")
+                .quantity(BigDecimal.valueOf(1))
+                .price(new BigDecimal("22.00"))
+                .build();
         Order reverseSell = Order.fromPlanned(PlannedOrder.of(LocalDate.now(FIXED), StrategyTicker.SOXL, OrderType.LOC,
                 OrderDirection.SELL, 1, new BigDecimal("22.00"), "REVERSE_INFINITE_LOC_SELL"), null, null);
         CyclePositionInfiniteDetail latestReverse = new CyclePositionInfiniteDetail(UUID.randomUUID(), true);
@@ -1395,15 +1821,29 @@ class TradingServiceTest {
 
     @Test
     void executeBatch_computeEmptyWithExistingOrders_preservesPlacement() throws InterruptedException {
-        Strategy privacy = new Strategy(UUID.randomUUID(), ACCOUNT.id(), StrategyType.PRIVACY,
-                StrategyStatus.ACTIVE, StrategyTicker.SOXL, StrategyCycleSeedType.NONE);
-        StrategyCycle privacyCycle = new StrategyCycle(UUID.randomUUID(), privacy.id(), UUID.randomUUID(),
-                new BigDecimal("1000.00"), null, LocalDate.now(FIXED).minusDays(1), null, null);
-        CyclePosition history = new CyclePosition(null, privacyCycle.id(), new BigDecimal("1000.00"),
-                PRICE, new BigDecimal("20.00"), BigDecimal.valueOf(10), null);
-        Order existingSell = new Order(UUID.randomUUID(), ACCOUNT.id(), privacyCycle.id(), LocalDate.now(FIXED),
-                StrategyTicker.SOXL, OrderType.LOC, OrderTiming.AT_CLOSE, OrderDirection.SELL,
-                BigDecimal.valueOf(1), new BigDecimal("25.00"), OrderStatus.PLANNED, null, null, null);
+        Strategy privacy = aStrategy().accountId(ACCOUNT.id()).type(StrategyType.PRIVACY).build();
+        StrategyCycle privacyCycle = aStrategyCycle()
+                .strategyId(privacy.id())
+                .strategyVersionId(UUID.randomUUID())
+                .startAmount(new BigDecimal("1000.00"))
+                .startDate(LocalDate.now(FIXED).minusDays(1))
+                .build();
+        CyclePosition history = aCyclePosition()
+                .id(null)
+                .strategyCycleId(privacyCycle.id())
+                .deposit(new BigDecimal("1000.00"))
+                .closingPrice(PRICE)
+                .avgPrice(new BigDecimal("20.00"))
+                .holdings(BigDecimal.valueOf(10))
+                .build();
+        Order existingSell = anOrder()
+                .accountId(ACCOUNT.id())
+                .strategyCycleId(privacyCycle.id())
+                .tradeDate(LocalDate.now(FIXED))
+                .direction(OrderDirection.SELL)
+                .quantity(BigDecimal.valueOf(1))
+                .price(new BigDecimal("25.00"))
+                .build();
 
         when(marketCalendarPort.isMarketOpen(any())).thenReturn(true);
         stubStartSnapshots(ACCOUNT_REF, Map.of(StrategyTicker.SOXL, new PriceSnapshot(PRICE, new BigDecimal("19.00"))));
@@ -1427,15 +1867,29 @@ class TradingServiceTest {
     // 마감 배치 장전 가드 — MISSING_SELL 기준표면 신규 PRIVACY 주문은 만들지 않되, 이미 있는 주문은 접수·체결 조회까지 이어간다
     @Test
     void executeBatch_privacyBaseWithIssues_skipsNewPrivacyOrdersButKeepsExistingOrders() throws InterruptedException {
-        Strategy privacy = new Strategy(UUID.randomUUID(), ACCOUNT.id(), StrategyType.PRIVACY,
-                StrategyStatus.ACTIVE, StrategyTicker.SOXL, StrategyCycleSeedType.NONE);
-        StrategyCycle privacyCycle = new StrategyCycle(UUID.randomUUID(), privacy.id(), UUID.randomUUID(),
-                new BigDecimal("1000.00"), null, LocalDate.now(FIXED).minusDays(1), null, null);
-        CyclePosition history = new CyclePosition(null, privacyCycle.id(), new BigDecimal("1000.00"),
-                PRICE, new BigDecimal("20.00"), BigDecimal.valueOf(10), null);
-        Order existingSell = new Order(UUID.randomUUID(), ACCOUNT.id(), privacyCycle.id(), LocalDate.now(FIXED),
-                StrategyTicker.SOXL, OrderType.LOC, OrderTiming.AT_CLOSE, OrderDirection.SELL,
-                BigDecimal.valueOf(1), new BigDecimal("25.00"), OrderStatus.PLANNED, null, null, null);
+        Strategy privacy = aStrategy().accountId(ACCOUNT.id()).type(StrategyType.PRIVACY).build();
+        StrategyCycle privacyCycle = aStrategyCycle()
+                .strategyId(privacy.id())
+                .strategyVersionId(UUID.randomUUID())
+                .startAmount(new BigDecimal("1000.00"))
+                .startDate(LocalDate.now(FIXED).minusDays(1))
+                .build();
+        CyclePosition history = aCyclePosition()
+                .id(null)
+                .strategyCycleId(privacyCycle.id())
+                .deposit(new BigDecimal("1000.00"))
+                .closingPrice(PRICE)
+                .avgPrice(new BigDecimal("20.00"))
+                .holdings(BigDecimal.valueOf(10))
+                .build();
+        Order existingSell = anOrder()
+                .accountId(ACCOUNT.id())
+                .strategyCycleId(privacyCycle.id())
+                .tradeDate(LocalDate.now(FIXED))
+                .direction(OrderDirection.SELL)
+                .quantity(BigDecimal.valueOf(1))
+                .price(new BigDecimal("25.00"))
+                .build();
         PrivacyTradeBase missingSellBase = new PrivacyTradeBase(
                 UUID.randomUUID(), new BigDecimal("20.00"), 10, BigDecimal.ZERO, new BigDecimal("20.00"), List.of());
 
@@ -1463,12 +1917,21 @@ class TradingServiceTest {
 
     @Test
     void executeBatch_privacyBaseWithIssues_noExistingOrders_placesNothing() throws InterruptedException {
-        Strategy privacy = new Strategy(UUID.randomUUID(), ACCOUNT.id(), StrategyType.PRIVACY,
-                StrategyStatus.ACTIVE, StrategyTicker.SOXL, StrategyCycleSeedType.NONE);
-        StrategyCycle privacyCycle = new StrategyCycle(UUID.randomUUID(), privacy.id(), UUID.randomUUID(),
-                new BigDecimal("1000.00"), null, LocalDate.now(FIXED).minusDays(1), null, null);
-        CyclePosition history = new CyclePosition(null, privacyCycle.id(), new BigDecimal("1000.00"),
-                PRICE, new BigDecimal("20.00"), BigDecimal.valueOf(10), null);
+        Strategy privacy = aStrategy().accountId(ACCOUNT.id()).type(StrategyType.PRIVACY).build();
+        StrategyCycle privacyCycle = aStrategyCycle()
+                .strategyId(privacy.id())
+                .strategyVersionId(UUID.randomUUID())
+                .startAmount(new BigDecimal("1000.00"))
+                .startDate(LocalDate.now(FIXED).minusDays(1))
+                .build();
+        CyclePosition history = aCyclePosition()
+                .id(null)
+                .strategyCycleId(privacyCycle.id())
+                .deposit(new BigDecimal("1000.00"))
+                .closingPrice(PRICE)
+                .avgPrice(new BigDecimal("20.00"))
+                .holdings(BigDecimal.valueOf(10))
+                .build();
         PrivacyTradeBase missingSellBase = new PrivacyTradeBase(
                 UUID.randomUUID(), new BigDecimal("20.00"), 10, BigDecimal.ZERO, new BigDecimal("20.00"), List.of());
 
@@ -1490,12 +1953,21 @@ class TradingServiceTest {
     // 개장 배치 장전 가드 — MISSING_SELL 기준표면 신규 PRIVACY 주문을 만들지 않고 "개장 배치" 알림
     @Test
     void placeOpenOrders_privacyBaseWithIssues_noExistingOrders_placesNothing() throws InterruptedException {
-        Strategy privacy = new Strategy(UUID.randomUUID(), ACCOUNT.id(), StrategyType.PRIVACY,
-                StrategyStatus.ACTIVE, StrategyTicker.SOXL, StrategyCycleSeedType.NONE);
-        StrategyCycle privacyCycle = new StrategyCycle(UUID.randomUUID(), privacy.id(), UUID.randomUUID(),
-                new BigDecimal("1000.00"), null, LocalDate.now(FIXED).minusDays(1), null, null);
-        CyclePosition history = new CyclePosition(null, privacyCycle.id(), new BigDecimal("1000.00"),
-                PRICE, new BigDecimal("20.00"), BigDecimal.valueOf(10), null);
+        Strategy privacy = aStrategy().accountId(ACCOUNT.id()).type(StrategyType.PRIVACY).build();
+        StrategyCycle privacyCycle = aStrategyCycle()
+                .strategyId(privacy.id())
+                .strategyVersionId(UUID.randomUUID())
+                .startAmount(new BigDecimal("1000.00"))
+                .startDate(LocalDate.now(FIXED).minusDays(1))
+                .build();
+        CyclePosition history = aCyclePosition()
+                .id(null)
+                .strategyCycleId(privacyCycle.id())
+                .deposit(new BigDecimal("1000.00"))
+                .closingPrice(PRICE)
+                .avgPrice(new BigDecimal("20.00"))
+                .holdings(BigDecimal.valueOf(10))
+                .build();
         PrivacyTradeBase missingSellBase = new PrivacyTradeBase(
                 UUID.randomUUID(), new BigDecimal("20.00"), 10, BigDecimal.ZERO, new BigDecimal("20.00"), List.of());
 
@@ -1523,14 +1995,34 @@ class TradingServiceTest {
     @Test
     void executeBatch_skipBranch_recomputesPositionForBuyCapping() throws InterruptedException {
         // 장 개시 스케쥴러 먼저 실행 → 오늘 주문 존재 → skip 분기 → position 재계산 → BUY 접수
-        Order existingSell = new Order(UUID.randomUUID(), ACCOUNT.id(), STRATEGY_CYCLE.id(), LocalDate.now(FIXED),
-                StrategyTicker.SOXL, OrderType.LOC, OrderTiming.AT_OPEN, OrderDirection.SELL, BigDecimal.valueOf(1), new BigDecimal("25.00"),
-                OrderStatus.PLACED, "ORD-SELL-001", null, null);
-        Order existingBuy = new Order(UUID.randomUUID(), ACCOUNT.id(), STRATEGY_CYCLE.id(), LocalDate.now(FIXED),
-                StrategyTicker.SOXL, OrderType.LOC, OrderTiming.AT_CLOSE, OrderDirection.BUY, BigDecimal.valueOf(1), PRICE,
-                OrderStatus.PLANNED, null, null, null);
-        Order placedBuy = new Order(null, null, null, LocalDate.now(FIXED), StrategyTicker.SOXL, OrderType.LOC,
-                OrderTiming.AT_CLOSE, OrderDirection.BUY, BigDecimal.valueOf(1), PRICE, OrderStatus.PLACED, "ORD-BUY-001", null, null);
+        Order existingSell = anOrder()
+                .accountId(ACCOUNT.id())
+                .strategyCycleId(STRATEGY_CYCLE.id())
+                .tradeDate(LocalDate.now(FIXED))
+                .timing(OrderTiming.AT_OPEN)
+                .direction(OrderDirection.SELL)
+                .quantity(BigDecimal.valueOf(1))
+                .price(new BigDecimal("25.00"))
+                .status(OrderStatus.PLACED)
+                .externalOrderId("ORD-SELL-001")
+                .build();
+        Order existingBuy = anOrder()
+                .accountId(ACCOUNT.id())
+                .strategyCycleId(STRATEGY_CYCLE.id())
+                .tradeDate(LocalDate.now(FIXED))
+                .quantity(BigDecimal.valueOf(1))
+                .price(PRICE)
+                .build();
+        Order placedBuy = anOrder()
+                .id(null)
+                .accountId(null)
+                .strategyCycleId(null)
+                .tradeDate(LocalDate.now(FIXED))
+                .quantity(BigDecimal.valueOf(1))
+                .price(PRICE)
+                .status(OrderStatus.PLACED)
+                .externalOrderId("ORD-BUY-001")
+                .build();
 
         when(marketCalendarPort.isMarketOpen(any())).thenReturn(true);
         stubStartSnapshots(ACCOUNT_REF, Map.of(StrategyTicker.SOXL, new PriceSnapshot(PRICE, new BigDecimal("19.00"))));
@@ -1563,11 +2055,21 @@ class TradingServiceTest {
     @Test
     void executeBatch_fetchesPricesThreeTimes_startPlacementAndClose_notPerCycle() throws InterruptedException {
         // 두 전략이 같은 ticker → currentPrices() 2회(시작가, 접수 직전 재조회), 확정 일봉 confirmedBars() 1회(종가)
-        Strategy strategy2 = new Strategy(UUID.randomUUID(), ACCOUNT.id(),
-                StrategyType.INFINITE, StrategyStatus.ACTIVE, StrategyTicker.SOXL, StrategyCycleSeedType.NONE);
-        StrategyCycle cycle2 = new StrategyCycle(UUID.randomUUID(), strategy2.id(), UUID.randomUUID(), new BigDecimal("1000.00"), null, LocalDate.now(FIXED).minusDays(1), null, null);
-        CyclePosition history2 = new CyclePosition(
-                null, cycle2.id(), new BigDecimal("1000.00"), new BigDecimal("20.00"), new BigDecimal("20.00"), BigDecimal.valueOf(10), null);
+        Strategy strategy2 = aStrategy().accountId(ACCOUNT.id()).build();
+        StrategyCycle cycle2 = aStrategyCycle()
+                .strategyId(strategy2.id())
+                .strategyVersionId(UUID.randomUUID())
+                .startAmount(new BigDecimal("1000.00"))
+                .startDate(LocalDate.now(FIXED).minusDays(1))
+                .build();
+        CyclePosition history2 = aCyclePosition()
+                .id(null)
+                .strategyCycleId(cycle2.id())
+                .deposit(new BigDecimal("1000.00"))
+                .closingPrice(new BigDecimal("20.00"))
+                .avgPrice(new BigDecimal("20.00"))
+                .holdings(BigDecimal.valueOf(10))
+                .build();
         Order existingFirst = placedOrder(ACCOUNT, STRATEGY_CYCLE);
         Order existingSecond = placedOrder(ACCOUNT, cycle2);
 
@@ -1603,15 +2105,34 @@ class TradingServiceTest {
         BigDecimal placementPrice = new BigDecimal("10.00");   // 접수 직전 재조회 가격 — cap 10.50
         BigDecimal plannedBuyPrice = new BigDecimal("40.00");  // startPrice cap은 통과하지만 placementPrice cap은 초과
 
-        Order template = new Order(null, null, null, LocalDate.now(FIXED), StrategyTicker.SOXL, OrderType.LOC,
-                OrderTiming.AT_CLOSE, OrderDirection.BUY, BigDecimal.valueOf(1), plannedBuyPrice, OrderStatus.PLANNED, null, null, null)
+        Order template = anOrder()
+                .id(null)
+                .accountId(null)
+                .strategyCycleId(null)
+                .tradeDate(LocalDate.now(FIXED))
+                .quantity(BigDecimal.valueOf(1))
+                .price(plannedBuyPrice)
+                .build()
                 .withLeg("TEST_REFRESH_BUY");
         UUID plannedId = UUID.randomUUID();
-        Order planned = new Order(plannedId, ACCOUNT.id(), STRATEGY_CYCLE.id(), LocalDate.now(FIXED), StrategyTicker.SOXL,
-                OrderType.LOC, OrderTiming.AT_CLOSE, OrderDirection.BUY, BigDecimal.valueOf(1), plannedBuyPrice,
-                OrderStatus.PLANNED, null, null, null);
-        Order placedOrder = new Order(null, null, null, LocalDate.now(FIXED), StrategyTicker.SOXL, OrderType.LOC,
-                OrderTiming.AT_CLOSE, OrderDirection.BUY, BigDecimal.valueOf(1), plannedBuyPrice, OrderStatus.PLACED, "ORD-REFRESH", null, null);
+        Order planned = anOrder()
+                .id(plannedId)
+                .accountId(ACCOUNT.id())
+                .strategyCycleId(STRATEGY_CYCLE.id())
+                .tradeDate(LocalDate.now(FIXED))
+                .quantity(BigDecimal.valueOf(1))
+                .price(plannedBuyPrice)
+                .build();
+        Order placedOrder = anOrder()
+                .id(null)
+                .accountId(null)
+                .strategyCycleId(null)
+                .tradeDate(LocalDate.now(FIXED))
+                .quantity(BigDecimal.valueOf(1))
+                .price(plannedBuyPrice)
+                .status(OrderStatus.PLACED)
+                .externalOrderId("ORD-REFRESH")
+                .build();
 
         stubStartSnapshots(ACCOUNT_REF, Map.of(StrategyTicker.SOXL, new PriceSnapshot(startPrice, prevClose)));
         // 첫 호출은 배치 시작 스냅샷(startPrice), 두 번째가 접수 직전 재조회(placementPrice)
@@ -1642,11 +2163,21 @@ class TradingServiceTest {
     @Test
     void executeBatch_oneCycleFails_continuesWithNextAndNotifiesAdmin() throws InterruptedException {
         // STRATEGY → 예외 발생, strategy2 → 정상 실행
-        Strategy strategy2 = new Strategy(UUID.randomUUID(), ACCOUNT.id(),
-                StrategyType.INFINITE, StrategyStatus.ACTIVE, StrategyTicker.TQQQ, StrategyCycleSeedType.NONE);
-        StrategyCycle cycle2 = new StrategyCycle(UUID.randomUUID(), strategy2.id(), UUID.randomUUID(), new BigDecimal("1000.00"), null, LocalDate.now(FIXED).minusDays(1), null, null);
-        CyclePosition history2 = new CyclePosition(
-                null, cycle2.id(), new BigDecimal("1000.00"), new BigDecimal("20.00"), new BigDecimal("20.00"), BigDecimal.valueOf(10), null);
+        Strategy strategy2 = aStrategy().accountId(ACCOUNT.id()).ticker(StrategyTicker.TQQQ).build();
+        StrategyCycle cycle2 = aStrategyCycle()
+                .strategyId(strategy2.id())
+                .strategyVersionId(UUID.randomUUID())
+                .startAmount(new BigDecimal("1000.00"))
+                .startDate(LocalDate.now(FIXED).minusDays(1))
+                .build();
+        CyclePosition history2 = aCyclePosition()
+                .id(null)
+                .strategyCycleId(cycle2.id())
+                .deposit(new BigDecimal("1000.00"))
+                .closingPrice(new BigDecimal("20.00"))
+                .avgPrice(new BigDecimal("20.00"))
+                .holdings(BigDecimal.valueOf(10))
+                .build();
         Order existingSecond = placedOrder(ACCOUNT, cycle2);
 
         stubStartSnapshots(ACCOUNT_REF, Map.of(StrategyTicker.SOXL, new PriceSnapshot(PRICE, PRICE), StrategyTicker.TQQQ, new PriceSnapshot(PRICE, PRICE)));
@@ -1692,11 +2223,16 @@ class TradingServiceTest {
     @Test
     void executeBatch_MAINTAIN_holdingsZero_rotatesWithSameDepositAndNotifiesUser() throws InterruptedException {
         BigDecimal initDeposit = new BigDecimal("1000.00");
-        Strategy maintainStrategy = new Strategy(
-                UUID.randomUUID(), ACCOUNT.id(), StrategyType.INFINITE,
-                StrategyStatus.ACTIVE, StrategyTicker.SOXL, StrategyCycleSeedType.MAINTAIN);
-        StrategyCycle maintainCycle = new StrategyCycle(
-                UUID.randomUUID(), maintainStrategy.id(), UUID.randomUUID(), initDeposit, null, LocalDate.now(FIXED).minusDays(1), null, null);
+        Strategy maintainStrategy = aStrategy()
+                .accountId(ACCOUNT.id())
+                .cycleSeedType(StrategyCycleSeedType.MAINTAIN)
+                .build();
+        StrategyCycle maintainCycle = aStrategyCycle()
+                .strategyId(maintainStrategy.id())
+                .strategyVersionId(UUID.randomUUID())
+                .startAmount(initDeposit)
+                .startDate(LocalDate.now(FIXED).minusDays(1))
+                .build();
 
         stubStartSnapshots(ACCOUNT_REF, Map.of(StrategyTicker.SOXL, new PriceSnapshot(PRICE, PRICE)));
         lenient().when(marketData.confirmedBars(anyCollection(), any(LocalDate.class))).thenReturn(bars(Map.of(StrategyTicker.SOXL, PRICE)));
@@ -1723,11 +2259,13 @@ class TradingServiceTest {
         BigDecimal marginAmount = new BigDecimal("2000.00");
         // MAX: maxSeed = 마지막 CyclePosition.deposit = FRESH_HISTORY.deposit = 1000
         // actualBalance(2000) >= maxSeed(1000) → targetSeed = 1000
-        Strategy maxStrategy = new Strategy(
-                UUID.randomUUID(), ACCOUNT.id(), StrategyType.INFINITE,
-                StrategyStatus.ACTIVE, StrategyTicker.SOXL, StrategyCycleSeedType.MAX);
-        StrategyCycle maxCycle = new StrategyCycle(
-                UUID.randomUUID(), maxStrategy.id(), UUID.randomUUID(), new BigDecimal("500.00"), null, LocalDate.now(FIXED).minusDays(1), null, null);
+        Strategy maxStrategy = aStrategy().accountId(ACCOUNT.id()).cycleSeedType(StrategyCycleSeedType.MAX).build();
+        StrategyCycle maxCycle = aStrategyCycle()
+                .strategyId(maxStrategy.id())
+                .strategyVersionId(UUID.randomUUID())
+                .startAmount(new BigDecimal("500.00"))
+                .startDate(LocalDate.now(FIXED).minusDays(1))
+                .build();
         BigDecimal expectedSeed = FRESH_HISTORY.deposit(); // 1000.00
 
         stubStartSnapshots(ACCOUNT_REF, Map.of(StrategyTicker.SOXL, new PriceSnapshot(PRICE, PRICE)));
@@ -1752,11 +2290,16 @@ class TradingServiceTest {
     @Test
     void executeBatch_MAINTAIN_belowMinRequired_rotatesWithReducedSeedAndNotifiesAdmin() throws InterruptedException {
         // PRICE=22, minRequired = 968 — MAINTAIN 시드 min(500, 원장 1000)=500 미달이어도 축소 시드로 재등록하고 관리자에게만 알린다
-        Strategy maxStrategy = new Strategy(
-                UUID.randomUUID(), ACCOUNT.id(), StrategyType.INFINITE,
-                StrategyStatus.ACTIVE, StrategyTicker.SOXL, StrategyCycleSeedType.MAINTAIN);
-        StrategyCycle maxCycle = new StrategyCycle(
-                UUID.randomUUID(), maxStrategy.id(), UUID.randomUUID(), new BigDecimal("500.00"), null, LocalDate.now(FIXED).minusDays(1), null, null);
+        Strategy maxStrategy = aStrategy()
+                .accountId(ACCOUNT.id())
+                .cycleSeedType(StrategyCycleSeedType.MAINTAIN)
+                .build();
+        StrategyCycle maxCycle = aStrategyCycle()
+                .strategyId(maxStrategy.id())
+                .strategyVersionId(UUID.randomUUID())
+                .startAmount(new BigDecimal("500.00"))
+                .startDate(LocalDate.now(FIXED).minusDays(1))
+                .build();
 
         stubStartSnapshots(ACCOUNT_REF, Map.of(StrategyTicker.SOXL, new PriceSnapshot(PRICE, PRICE)));
         lenient().when(marketData.confirmedBars(anyCollection(), any(LocalDate.class))).thenReturn(bars(Map.of(StrategyTicker.SOXL, PRICE)));
@@ -1804,15 +2347,23 @@ class TradingServiceTest {
     @Test
     void executeBatch_vrStrategy_doesNotRecreateAtOpenOrdersAtClose() throws InterruptedException {
         // VR 전략 + 사이클 픽스처 (STRATEGY/STRATEGY_CYCLE은 INFINITE 전용이므로 별도 생성)
-        Strategy vrStrat = new Strategy(UUID.randomUUID(), ACCOUNT.id(), StrategyType.VR,
-                StrategyStatus.ACTIVE, StrategyTicker.SOXL, StrategyCycleSeedType.NONE);
+        Strategy vrStrat = aStrategy().accountId(ACCOUNT.id()).type(StrategyType.VR).build();
         UUID vrVersionId = UUID.randomUUID();
-        StrategyCycle vrCycle = new StrategyCycle(UUID.randomUUID(), vrStrat.id(), vrVersionId,
-                new BigDecimal("5000.00"), null, LocalDate.now(FIXED).minusDays(1), null, null);
+        StrategyCycle vrCycle = aStrategyCycle()
+                .strategyId(vrStrat.id())
+                .strategyVersionId(vrVersionId)
+                .startAmount(new BigDecimal("5000.00"))
+                .startDate(LocalDate.now(FIXED).minusDays(1))
+                .build();
         // VR 잔고 이력 — holdings=5, deposit=$5000 (live 잔고 검증 통과용)
-        CyclePosition vrHistory = new CyclePosition(
-                null, vrCycle.id(), new BigDecimal("5000.00"), new BigDecimal("22.00"),
-                new BigDecimal("20.00"), BigDecimal.valueOf(5), null);
+        CyclePosition vrHistory = aCyclePosition()
+                .id(null)
+                .strategyCycleId(vrCycle.id())
+                .deposit(new BigDecimal("5000.00"))
+                .closingPrice(new BigDecimal("22.00"))
+                .avgPrice(new BigDecimal("20.00"))
+                .holdings(BigDecimal.valueOf(5))
+                .build();
         CyclePosition vrOpening = CyclePosition.cycleStartSnapshot(
                 vrCycle.id(), new BigDecimal("5000.00"), new BigDecimal("22.00"));
 
@@ -1823,13 +2374,28 @@ class TradingServiceTest {
                 10, 52, 26, 10, new BigDecimal("0.75"), 52, 26, new BigDecimal("0.75"));
 
         // VR buildOrders 결과: LIMIT + AT_OPEN 주문만 반환 (매수 1주 + 매도 1주)
-        Order vrBuyTemplate = new Order(null, null, null, LocalDate.now(FIXED), StrategyTicker.SOXL,
-                OrderType.LIMIT, OrderTiming.AT_OPEN, OrderDirection.BUY,
-                BigDecimal.valueOf(1), new BigDecimal("22.00"), OrderStatus.PLANNED, null, null, null)
+        Order vrBuyTemplate = anOrder()
+                .id(null)
+                .accountId(null)
+                .strategyCycleId(null)
+                .tradeDate(LocalDate.now(FIXED))
+                .orderType(OrderType.LIMIT)
+                .timing(OrderTiming.AT_OPEN)
+                .quantity(BigDecimal.valueOf(1))
+                .price(new BigDecimal("22.00"))
+                .build()
                 .withLeg("TEST_VR_BUY");
-        Order vrSellTemplate = new Order(null, null, null, LocalDate.now(FIXED), StrategyTicker.SOXL,
-                OrderType.LIMIT, OrderTiming.AT_OPEN, OrderDirection.SELL,
-                BigDecimal.valueOf(1), new BigDecimal("25.00"), OrderStatus.PLANNED, null, null, null)
+        Order vrSellTemplate = anOrder()
+                .id(null)
+                .accountId(null)
+                .strategyCycleId(null)
+                .tradeDate(LocalDate.now(FIXED))
+                .orderType(OrderType.LIMIT)
+                .timing(OrderTiming.AT_OPEN)
+                .direction(OrderDirection.SELL)
+                .quantity(BigDecimal.valueOf(1))
+                .price(new BigDecimal("25.00"))
+                .build()
                 .withLeg("TEST_VR_SELL");
         when(marketCalendarPort.isMarketOpen(any())).thenReturn(true);
         stubStartSnapshots(ACCOUNT_REF, Map.of(StrategyTicker.SOXL, new PriceSnapshot(PRICE, PRICE)));
@@ -1872,31 +2438,55 @@ class TradingServiceTest {
     }
 
     private Strategy strategy(TradingAccount account) {
-        return new Strategy(UUID.randomUUID(), account.id(), StrategyType.INFINITE,
-                StrategyStatus.ACTIVE, StrategyTicker.SOXL, StrategyCycleSeedType.NONE);
+        return aStrategy().accountId(account.id()).build();
     }
 
     private StrategyCycle cycle(Strategy strategy) {
-        return new StrategyCycle(UUID.randomUUID(), strategy.id(), UUID.randomUUID(),
-                new BigDecimal("1000.00"), null, LocalDate.now(FIXED).minusDays(1), null, null);
+        return aStrategyCycle()
+                .strategyId(strategy.id())
+                .strategyVersionId(UUID.randomUUID())
+                .startAmount(new BigDecimal("1000.00"))
+                .startDate(LocalDate.now(FIXED).minusDays(1))
+                .build();
     }
 
     private Order plannedBuy(TradingAccount account, StrategyCycle cycle, String price) {
-        return new Order(UUID.randomUUID(), account.id(), cycle.id(), LocalDate.now(FIXED), StrategyTicker.SOXL,
-                OrderType.LIMIT, OrderTiming.AT_CLOSE, OrderDirection.BUY,
-                BigDecimal.valueOf(1), new BigDecimal(price), OrderStatus.PLANNED, null, null, null);
+        return anOrder()
+                .accountId(account.id())
+                .strategyCycleId(cycle.id())
+                .tradeDate(LocalDate.now(FIXED))
+                .orderType(OrderType.LIMIT)
+                .quantity(BigDecimal.valueOf(1))
+                .price(new BigDecimal(price))
+                .build();
     }
 
     private Order placedOrder(TradingAccount account, StrategyCycle cycle) {
-        return new Order(UUID.randomUUID(), account.id(), cycle.id(), LocalDate.now(FIXED), StrategyTicker.SOXL,
-                OrderType.LIMIT, OrderTiming.AT_CLOSE, OrderDirection.SELL,
-                BigDecimal.valueOf(1), new BigDecimal("25.00"), OrderStatus.PLACED, "ORD-EXISTING", null, null);
+        return anOrder()
+                .accountId(account.id())
+                .strategyCycleId(cycle.id())
+                .tradeDate(LocalDate.now(FIXED))
+                .orderType(OrderType.LIMIT)
+                .direction(OrderDirection.SELL)
+                .quantity(BigDecimal.valueOf(1))
+                .price(new BigDecimal("25.00"))
+                .status(OrderStatus.PLACED)
+                .externalOrderId("ORD-EXISTING")
+                .build();
     }
 
     private Order buyTemplate(StrategyTicker ticker, String amount, OrderTiming timing) {
-        return new Order(null, null, null, LocalDate.now(FIXED), ticker, OrderType.LIMIT,
-                timing, OrderDirection.BUY, BigDecimal.valueOf(1), new BigDecimal(amount),
-                OrderStatus.PLANNED, null, null, null)
+        return anOrder()
+                .id(null)
+                .accountId(null)
+                .strategyCycleId(null)
+                .tradeDate(LocalDate.now(FIXED))
+                .ticker(ticker)
+                .orderType(OrderType.LIMIT)
+                .timing(timing)
+                .quantity(BigDecimal.valueOf(1))
+                .price(new BigDecimal(amount))
+                .build()
                 .withLeg("TEST_" + ticker + "_" + timing + "_BUY_" + amount.replace(".", "_"));
     }
 
@@ -1906,8 +2496,12 @@ class TradingServiceTest {
     void executeBatch_scheduledStartEqualsTradeDate_skipsCycleWithoutProcessing() throws InterruptedException {
         // 경계값 — startDate == tradeDate(오늘) → tradeDate.isAfter(startDate)=false → skip
         LocalDate today = LocalDate.now(FIXED);
-        StrategyCycle scheduledCycle = new StrategyCycle(UUID.randomUUID(), STRATEGY.id(), STRATEGY_VERSION_ID,
-                new BigDecimal("1000.00"), null, today, null, null);
+        StrategyCycle scheduledCycle = aStrategyCycle()
+                .strategyId(STRATEGY.id())
+                .strategyVersionId(STRATEGY_VERSION_ID)
+                .startAmount(new BigDecimal("1000.00"))
+                .startDate(today)
+                .build();
 
         when(marketCalendarPort.isMarketOpen(any())).thenReturn(true);
 
@@ -1923,8 +2517,12 @@ class TradingServiceTest {
     void executeBatch_scheduledStartAfterTradeDate_skipsCycleWithoutProcessing() throws InterruptedException {
         // startDate > tradeDate(오늘) → 아직 미도래 → skip (경계값과 동일 분기, 요구사항 완전성 검증용)
         LocalDate today = LocalDate.now(FIXED);
-        StrategyCycle futureCycle = new StrategyCycle(UUID.randomUUID(), STRATEGY.id(), STRATEGY_VERSION_ID,
-                new BigDecimal("1000.00"), null, today.plusDays(5), null, null);
+        StrategyCycle futureCycle = aStrategyCycle()
+                .strategyId(STRATEGY.id())
+                .strategyVersionId(STRATEGY_VERSION_ID)
+                .startAmount(new BigDecimal("1000.00"))
+                .startDate(today.plusDays(5))
+                .build();
 
         when(marketCalendarPort.isMarketOpen(any())).thenReturn(true);
 
@@ -1939,8 +2537,12 @@ class TradingServiceTest {
     void executeBatch_scheduledStartBeforeTradeDate_executesNormally() throws InterruptedException {
         // startDate < tradeDate(오늘) → 정상 실행 (경계값 바로 다음날)
         LocalDate today = LocalDate.now(FIXED);
-        StrategyCycle startedCycle = new StrategyCycle(UUID.randomUUID(), STRATEGY.id(), STRATEGY_VERSION_ID,
-                new BigDecimal("1000.00"), null, today.minusDays(1), null, null);
+        StrategyCycle startedCycle = aStrategyCycle()
+                .strategyId(STRATEGY.id())
+                .strategyVersionId(STRATEGY_VERSION_ID)
+                .startAmount(new BigDecimal("1000.00"))
+                .startDate(today.minusDays(1))
+                .build();
         Order template = buyTemplate(StrategyTicker.SOXL, "20.00", OrderTiming.AT_CLOSE);
 
         when(marketCalendarPort.isMarketOpen(any())).thenReturn(true);
@@ -1964,8 +2566,12 @@ class TradingServiceTest {
         // 개장 스케쥴러는 tradeDate = DstInfo.nextTradeDate(ZonedDateTime.now(FIXED))(익일 거래일) 기준 — 실제 계산값을 그대로 경계로 사용
         // (월 22:30 발화 시 tradeDate=화, 화 22:30 발화 시 tradeDate=수 — 어느 시각에 실행되든 boundary는 동일 규칙)
         LocalDate tradeDate = DstInfo.nextTradeDate(ZonedDateTime.now(FIXED));
-        StrategyCycle scheduledCycle = new StrategyCycle(UUID.randomUUID(), STRATEGY.id(), STRATEGY_VERSION_ID,
-                new BigDecimal("1000.00"), null, tradeDate, null, null);
+        StrategyCycle scheduledCycle = aStrategyCycle()
+                .strategyId(STRATEGY.id())
+                .strategyVersionId(STRATEGY_VERSION_ID)
+                .startAmount(new BigDecimal("1000.00"))
+                .startDate(tradeDate)
+                .build();
 
         when(marketCalendarPort.isMarketOpen(any())).thenReturn(true);
 
@@ -1980,8 +2586,12 @@ class TradingServiceTest {
     void placeOpenOrders_scheduledStartBeforeTradeDate_executesNormally() throws InterruptedException {
         // startDate가 다음 거래일 하루 전 — 정상적으로 개장 order 생성까지 진행
         LocalDate tradeDate = DstInfo.nextTradeDate(ZonedDateTime.now(FIXED));
-        StrategyCycle startedCycle = new StrategyCycle(UUID.randomUUID(), STRATEGY.id(), STRATEGY_VERSION_ID,
-                new BigDecimal("1000.00"), null, tradeDate.minusDays(1), null, null);
+        StrategyCycle startedCycle = aStrategyCycle()
+                .strategyId(STRATEGY.id())
+                .strategyVersionId(STRATEGY_VERSION_ID)
+                .startAmount(new BigDecimal("1000.00"))
+                .startDate(tradeDate.minusDays(1))
+                .build();
         // AT_CLOSE는 이제 개장 스케쥴러에서 생성되지 않음(close 전담) — AT_OPEN으로 생성 확인
         Order template = buyTemplate(StrategyTicker.SOXL, "20.00", OrderTiming.AT_OPEN);
 
@@ -2001,8 +2611,13 @@ class TradingServiceTest {
 
     // 기존 PLANNED 주문이 있는 정상 흐름 stub — 계획 skip 후 접수·리포트까지 진행
     private void stubExistingPlannedFlow() {
-        Order alreadyPlanned = new Order(UUID.randomUUID(), ACCOUNT.id(), STRATEGY_CYCLE.id(), LocalDate.now(FIXED), StrategyTicker.SOXL,
-                OrderType.LOC, OrderTiming.AT_CLOSE, OrderDirection.BUY, BigDecimal.valueOf(1), PRICE, OrderStatus.PLANNED, null, null, null);
+        Order alreadyPlanned = anOrder()
+                .accountId(ACCOUNT.id())
+                .strategyCycleId(STRATEGY_CYCLE.id())
+                .tradeDate(LocalDate.now(FIXED))
+                .quantity(BigDecimal.valueOf(1))
+                .price(PRICE)
+                .build();
         stubStartSnapshots(ACCOUNT_REF, Map.of(StrategyTicker.SOXL, new PriceSnapshot(PRICE, PRICE)));
         lenient().when(marketData.confirmedBars(anyCollection(), any(LocalDate.class))).thenReturn(bars(Map.of(StrategyTicker.SOXL, PRICE)));
         when(marketCalendarPort.isMarketOpen(any())).thenReturn(true);
@@ -2060,29 +2675,49 @@ class TradingServiceTest {
     void resumeCloseReport_skipsReportedStrategy_reportsOthers_recordsDone() throws InterruptedException {
         LocalDate today = LocalDate.now(FIXED);
         // 두 번째 전략 — 같은 계좌·종목, 리포트 미완료
-        Strategy pendingStrategy = new Strategy(UUID.randomUUID(), ACCOUNT.id(), StrategyType.INFINITE,
-                StrategyStatus.ACTIVE, StrategyTicker.SOXL, StrategyCycleSeedType.NONE);
-        StrategyCycle pendingCycle = new StrategyCycle(UUID.randomUUID(), pendingStrategy.id(), STRATEGY_VERSION_ID,
-                new BigDecimal("1000.00"), null, LocalDate.now(FIXED).minusDays(1), null, null);
+        Strategy pendingStrategy = aStrategy().accountId(ACCOUNT.id()).build();
+        StrategyCycle pendingCycle = aStrategyCycle()
+                .strategyId(pendingStrategy.id())
+                .strategyVersionId(STRATEGY_VERSION_ID)
+                .startAmount(new BigDecimal("1000.00"))
+                .startDate(LocalDate.now(FIXED).minusDays(1))
+                .build();
         // 세 번째 전략 — 당일 주문 없음(원래 배치의 리포트 대상 아님: PRIVACY 기준 미수신·장중 신규 등)
-        Strategy idleStrategy = new Strategy(UUID.randomUUID(), ACCOUNT.id(), StrategyType.INFINITE,
-                StrategyStatus.ACTIVE, StrategyTicker.SOXL, StrategyCycleSeedType.NONE);
-        StrategyCycle idleCycle = new StrategyCycle(UUID.randomUUID(), idleStrategy.id(), STRATEGY_VERSION_ID,
-                new BigDecimal("1000.00"), null, LocalDate.now(FIXED).minusDays(1), null, null);
+        Strategy idleStrategy = aStrategy().accountId(ACCOUNT.id()).build();
+        StrategyCycle idleCycle = aStrategyCycle()
+                .strategyId(idleStrategy.id())
+                .strategyVersionId(STRATEGY_VERSION_ID)
+                .startAmount(new BigDecimal("1000.00"))
+                .startDate(LocalDate.now(FIXED).minusDays(1))
+                .build();
         BatchContext reported = new BatchContext(STRATEGY, STRATEGY_CYCLE, ACCOUNT, USER);
         BatchContext pending = new BatchContext(pendingStrategy, pendingCycle, ACCOUNT, USER);
         BatchContext idle = new BatchContext(idleStrategy, idleCycle, ACCOUNT, USER);
         when(batchRunPort.isReported(today, STRATEGY.id())).thenReturn(true);
         when(batchRunPort.isReported(today, pendingStrategy.id())).thenReturn(false);
         when(batchRunPort.isReported(today, idleStrategy.id())).thenReturn(false);
-        Order pendingOrder = new Order(UUID.randomUUID(), ACCOUNT.id(), pendingCycle.id(), today, StrategyTicker.SOXL,
-                OrderType.LOC, OrderTiming.AT_CLOSE, OrderDirection.BUY, "BUY_LOC", BigDecimal.valueOf(1), PRICE, OrderStatus.PLACED, "ORD-9", null, null);
+        Order pendingOrder = anOrder()
+                .accountId(ACCOUNT.id())
+                .strategyCycleId(pendingCycle.id())
+                .tradeDate(today)
+                .orderLeg("BUY_LOC")
+                .quantity(BigDecimal.valueOf(1))
+                .price(PRICE)
+                .status(OrderStatus.PLACED)
+                .externalOrderId("ORD-9")
+                .build();
         when(orderPort.findByStrategyId(pendingStrategy.id(), today, today)).thenReturn(List.of(pendingOrder));
         when(orderPort.findByStrategyId(idleStrategy.id(), today, today)).thenReturn(List.of());
         stubStartSnapshots(ACCOUNT_REF, Map.of(StrategyTicker.SOXL, new PriceSnapshot(PRICE, PRICE)));
         lenient().when(marketData.confirmedBars(anyCollection(), any(LocalDate.class))).thenReturn(bars(Map.of(StrategyTicker.SOXL, PRICE)));
-        when(cycleHistoryPort.findLatestOneByStrategyId(pendingStrategy.id())).thenReturn(Optional.of(new CyclePosition(
-                null, pendingCycle.id(), new BigDecimal("1000.00"), new BigDecimal("22.00"), new BigDecimal("20.00"), BigDecimal.valueOf(10), null)));
+        when(cycleHistoryPort.findLatestOneByStrategyId(pendingStrategy.id())).thenReturn(Optional.of(aCyclePosition()
+                .id(null)
+                .strategyCycleId(pendingCycle.id())
+                .deposit(new BigDecimal("1000.00"))
+                .closingPrice(new BigDecimal("22.00"))
+                .avgPrice(new BigDecimal("20.00"))
+                .holdings(BigDecimal.valueOf(10))
+                .build()));
         lenient().when(tossExecutionPort.getExecutions(any(), any(), any(), eq(ACCOUNT_REF))).thenReturn(List.of());
 
         service.reportClose(List.of(reported, pending, idle), TODAY, false, true);
@@ -2099,10 +2734,16 @@ class TradingServiceTest {
 
     // --- 확정 종가 없음 → 마감 리포트 보류 ---
 
-    private static final Strategy TQQQ_STRATEGY = new Strategy(UUID.randomUUID(), ACCOUNT.id(), StrategyType.INFINITE,
-            StrategyStatus.ACTIVE, StrategyTicker.TQQQ, StrategyCycleSeedType.NONE);
-    private static final StrategyCycle TQQQ_CYCLE = new StrategyCycle(UUID.randomUUID(), TQQQ_STRATEGY.id(), STRATEGY_VERSION_ID,
-            new BigDecimal("1000.00"), null, LocalDate.now(FIXED).minusDays(1), null, null);
+    private static final Strategy TQQQ_STRATEGY = aStrategy()
+            .accountId(ACCOUNT.id())
+            .ticker(StrategyTicker.TQQQ)
+            .build();
+    private static final StrategyCycle TQQQ_CYCLE = aStrategyCycle()
+            .strategyId(TQQQ_STRATEGY.id())
+            .strategyVersionId(STRATEGY_VERSION_ID)
+            .startAmount(new BigDecimal("1000.00"))
+            .startDate(LocalDate.now(FIXED).minusDays(1))
+            .build();
     private static final String DEFER_ALERT = "[마감 리포트 보류] [TQQQ] 확정 종가 없음 — 매시 정각 5분에 리포트를 다시 시도합니다";
 
     // 첫(예약) 리포트에서 확정 종가가 빠지면 그 종목만 보류하고 반환한다 — 알림·DONE 없이 스케줄러가 재조회를 예약한다
@@ -2112,9 +2753,16 @@ class TradingServiceTest {
         List<BatchContext> contexts = stubResumeWithTqqqPending();
         // SOXL(STRATEGY)도 리포트 대상으로 만든다 — 종가는 SOXL만 있고 TQQQ 확정 봉 없음
         when(batchRunPort.isReported(today, STRATEGY.id())).thenReturn(false);
-        when(orderPort.findByStrategyId(STRATEGY.id(), today, today)).thenReturn(List.of(new Order(UUID.randomUUID(), ACCOUNT.id(),
-                STRATEGY_CYCLE.id(), today, StrategyTicker.SOXL, OrderType.LOC, OrderTiming.AT_CLOSE, OrderDirection.BUY, "BUY_LOC",
-                BigDecimal.valueOf(1), PRICE, OrderStatus.PLACED, "ORD-S", null, null)));
+        when(orderPort.findByStrategyId(STRATEGY.id(), today, today)).thenReturn(List.of(anOrder()
+                .accountId(ACCOUNT.id())
+                .strategyCycleId(STRATEGY_CYCLE.id())
+                .tradeDate(today)
+                .orderLeg("BUY_LOC")
+                .quantity(BigDecimal.valueOf(1))
+                .price(PRICE)
+                .status(OrderStatus.PLACED)
+                .externalOrderId("ORD-S")
+                .build()));
         when(cycleHistoryPort.findLatestOneByStrategyId(STRATEGY.id())).thenReturn(Optional.of(NORMAL_HISTORY));
         when(marketData.confirmedBars(anyCollection(), any(LocalDate.class))).thenReturn(bars(Map.of(StrategyTicker.SOXL, PRICE)));
 
@@ -2136,11 +2784,26 @@ class TradingServiceTest {
         LocalDate today = LocalDate.now(FIXED);
         when(batchRunPort.isReported(today, STRATEGY.id())).thenReturn(true);
         when(batchRunPort.isReported(today, TQQQ_STRATEGY.id())).thenReturn(false);
-        Order tqqqPlaced = new Order(UUID.randomUUID(), ACCOUNT.id(), TQQQ_CYCLE.id(), today, StrategyTicker.TQQQ,
-                OrderType.LOC, OrderTiming.AT_CLOSE, OrderDirection.BUY, "BUY_LOC", BigDecimal.valueOf(1), PRICE, OrderStatus.PLACED, "ORD-T", null, null);
+        Order tqqqPlaced = anOrder()
+                .accountId(ACCOUNT.id())
+                .strategyCycleId(TQQQ_CYCLE.id())
+                .tradeDate(today)
+                .ticker(StrategyTicker.TQQQ)
+                .orderLeg("BUY_LOC")
+                .quantity(BigDecimal.valueOf(1))
+                .price(PRICE)
+                .status(OrderStatus.PLACED)
+                .externalOrderId("ORD-T")
+                .build();
         when(orderPort.findByStrategyId(TQQQ_STRATEGY.id(), today, today)).thenReturn(List.of(tqqqPlaced));
-        lenient().when(cycleHistoryPort.findLatestOneByStrategyId(TQQQ_STRATEGY.id())).thenReturn(Optional.of(new CyclePosition(
-                null, TQQQ_CYCLE.id(), new BigDecimal("1000.00"), PRICE, PRICE, BigDecimal.valueOf(10), null)));
+        lenient().when(cycleHistoryPort.findLatestOneByStrategyId(TQQQ_STRATEGY.id())).thenReturn(Optional.of(aCyclePosition()
+                .id(null)
+                .strategyCycleId(TQQQ_CYCLE.id())
+                .deposit(new BigDecimal("1000.00"))
+                .closingPrice(PRICE)
+                .avgPrice(PRICE)
+                .holdings(BigDecimal.valueOf(10))
+                .build()));
         lenient().when(tossExecutionPort.getExecutions(any(), any(), any(), eq(ACCOUNT_REF))).thenReturn(List.of());
         return List.of(new BatchContext(STRATEGY, STRATEGY_CYCLE, ACCOUNT, USER),
                 new BatchContext(TQQQ_STRATEGY, TQQQ_CYCLE, ACCOUNT, USER));
@@ -2180,18 +2843,37 @@ class TradingServiceTest {
     @Test
     void report_usesLatestPositionAtReportTime_notPlanTimeBalance() throws InterruptedException {
         LocalDate today = LocalDate.now(FIXED);
-        Order placed = new Order(UUID.randomUUID(), ACCOUNT.id(), STRATEGY_CYCLE.id(), today, StrategyTicker.SOXL,
-                OrderType.LOC, OrderTiming.AT_CLOSE, OrderDirection.BUY, "BUY_LOC", BigDecimal.valueOf(1), PRICE, OrderStatus.PLACED, "ORD-1", null, null);
+        Order placed = anOrder()
+                .accountId(ACCOUNT.id())
+                .strategyCycleId(STRATEGY_CYCLE.id())
+                .tradeDate(today)
+                .orderLeg("BUY_LOC")
+                .quantity(BigDecimal.valueOf(1))
+                .price(PRICE)
+                .status(OrderStatus.PLACED)
+                .externalOrderId("ORD-1")
+                .build();
         when(batchRunPort.isReported(today, STRATEGY.id())).thenReturn(false);
         when(orderPort.findByStrategyId(STRATEGY.id(), today, today)).thenReturn(List.of(placed));
         stubStartSnapshots(ACCOUNT_REF, Map.of(StrategyTicker.SOXL, new PriceSnapshot(PRICE, PRICE)));
         lenient().when(marketData.confirmedBars(anyCollection(), any(LocalDate.class))).thenReturn(bars(Map.of(StrategyTicker.SOXL, PRICE)));
         // X: 계획 시점 잔고(balanceLoader 경유)
-        when(cycleHistoryPort.findLatestOneByStrategyId(STRATEGY.id())).thenReturn(Optional.of(new CyclePosition(
-                null, STRATEGY_CYCLE.id(), new BigDecimal("1000.00"), PRICE, PRICE, BigDecimal.valueOf(10), null)));
+        when(cycleHistoryPort.findLatestOneByStrategyId(STRATEGY.id())).thenReturn(Optional.of(aCyclePosition()
+                .id(null)
+                .strategyCycleId(STRATEGY_CYCLE.id())
+                .deposit(new BigDecimal("1000.00"))
+                .closingPrice(PRICE)
+                .avgPrice(PRICE)
+                .holdings(BigDecimal.valueOf(10))
+                .build()));
         // Y: 리포트 시점 최신 포지션
-        when(cycleHistoryPort.findLatestOne(STRATEGY_CYCLE.id())).thenReturn(Optional.of(new CyclePosition(
-                UUID.randomUUID(), STRATEGY_CYCLE.id(), new BigDecimal("1777.00"), PRICE, PRICE, BigDecimal.valueOf(15), null)));
+        when(cycleHistoryPort.findLatestOne(STRATEGY_CYCLE.id())).thenReturn(Optional.of(aCyclePosition()
+                .strategyCycleId(STRATEGY_CYCLE.id())
+                .deposit(new BigDecimal("1777.00"))
+                .closingPrice(PRICE)
+                .avgPrice(PRICE)
+                .holdings(BigDecimal.valueOf(15))
+                .build()));
         lenient().when(tossExecutionPort.getExecutions(any(), any(), any(), eq(ACCOUNT_REF))).thenReturn(List.of(
                 new Execution(today, StrategyTicker.SOXL, OrderDirection.BUY, 1, PRICE, PRICE, "ORD-1")));
 
@@ -2206,16 +2888,36 @@ class TradingServiceTest {
     void resumeCloseReport_includesAlreadyFilledOrders_soFillsAreNotLost() throws InterruptedException {
         LocalDate today = LocalDate.now(FIXED);
         // 체결 상태 기록 후 포지션 저장 전에 중단 — 주문은 이미 FILLED라 PLACED 조회로는 빠진다
-        Order filled = new Order(UUID.randomUUID(), ACCOUNT.id(), STRATEGY_CYCLE.id(), today, StrategyTicker.SOXL,
-                OrderType.LOC, OrderTiming.AT_CLOSE, OrderDirection.BUY, "BUY_LOC", BigDecimal.valueOf(2), PRICE, OrderStatus.FILLED, "ORD-F", null, null);
-        Order failed = new Order(UUID.randomUUID(), ACCOUNT.id(), STRATEGY_CYCLE.id(), today, StrategyTicker.SOXL,
-                OrderType.LOC, OrderTiming.AT_CLOSE, OrderDirection.BUY, BigDecimal.valueOf(1), PRICE, OrderStatus.FAILED, null, null, null);
+        Order filled = anOrder()
+                .accountId(ACCOUNT.id())
+                .strategyCycleId(STRATEGY_CYCLE.id())
+                .tradeDate(today)
+                .orderLeg("BUY_LOC")
+                .quantity(BigDecimal.valueOf(2))
+                .price(PRICE)
+                .status(OrderStatus.FILLED)
+                .externalOrderId("ORD-F")
+                .build();
+        Order failed = anOrder()
+                .accountId(ACCOUNT.id())
+                .strategyCycleId(STRATEGY_CYCLE.id())
+                .tradeDate(today)
+                .quantity(BigDecimal.valueOf(1))
+                .price(PRICE)
+                .status(OrderStatus.FAILED)
+                .build();
         when(batchRunPort.isReported(today, STRATEGY.id())).thenReturn(false);
         when(orderPort.findByStrategyId(STRATEGY.id(), today, today)).thenReturn(List.of(filled, failed));
         stubStartSnapshots(ACCOUNT_REF, Map.of(StrategyTicker.SOXL, new PriceSnapshot(PRICE, PRICE)));
         lenient().when(marketData.confirmedBars(anyCollection(), any(LocalDate.class))).thenReturn(bars(Map.of(StrategyTicker.SOXL, PRICE)));
-        when(cycleHistoryPort.findLatestOneByStrategyId(STRATEGY.id())).thenReturn(Optional.of(new CyclePosition(
-                null, STRATEGY_CYCLE.id(), new BigDecimal("1000.00"), PRICE, PRICE, BigDecimal.valueOf(10), null)));
+        when(cycleHistoryPort.findLatestOneByStrategyId(STRATEGY.id())).thenReturn(Optional.of(aCyclePosition()
+                .id(null)
+                .strategyCycleId(STRATEGY_CYCLE.id())
+                .deposit(new BigDecimal("1000.00"))
+                .closingPrice(PRICE)
+                .avgPrice(PRICE)
+                .holdings(BigDecimal.valueOf(10))
+                .build()));
         lenient().when(tossExecutionPort.getExecutions(any(), any(), any(), eq(ACCOUNT_REF))).thenReturn(List.of(
                 new Execution(today, StrategyTicker.SOXL, OrderDirection.BUY, 2, PRICE, PRICE.multiply(BigDecimal.TWO), "ORD-F")));
 
@@ -2228,22 +2930,49 @@ class TradingServiceTest {
     @Test
     void resumeCloseReport_excludesManualCorrectionOrders_fromOwnOrders() throws InterruptedException {
         LocalDate today = LocalDate.now(FIXED);
-        Order own = new Order(UUID.randomUUID(), ACCOUNT.id(), STRATEGY_CYCLE.id(), today, StrategyTicker.SOXL,
-                OrderType.LOC, OrderTiming.AT_CLOSE, OrderDirection.BUY, "BUY_LOC", BigDecimal.valueOf(2), PRICE,
-                OrderStatus.FILLED, "ORD-OWN", BigDecimal.valueOf(2), PRICE);
+        Order own = anOrder()
+                .accountId(ACCOUNT.id())
+                .strategyCycleId(STRATEGY_CYCLE.id())
+                .tradeDate(today)
+                .orderLeg("BUY_LOC")
+                .quantity(BigDecimal.valueOf(2))
+                .price(PRICE)
+                .status(OrderStatus.FILLED)
+                .externalOrderId("ORD-OWN")
+                .filledQuantity(BigDecimal.valueOf(2))
+                .filledPrice(PRICE)
+                .build();
         // 수동 체결 보정 행 — 포지션을 이미 직접 기록했으므로 재개 리포트가 다시 더하면 안 된다
         Order manual = Order.filledManual(ACCOUNT.id(), STRATEGY_CYCLE.id(), today, StrategyTicker.SOXL,
                 OrderTiming.AT_CLOSE, OrderDirection.BUY, BigDecimal.valueOf(3), PRICE, "ORD-MANUAL");
-        Order manualWithId = new Order(UUID.randomUUID(), manual.accountId(), manual.strategyCycleId(), manual.tradeDate(),
-                manual.ticker(), manual.orderType(), manual.timing(), manual.direction(), manual.orderLeg(),
-                manual.quantity(), manual.price(), manual.status(), manual.externalOrderId(),
-                manual.filledQuantity(), manual.filledPrice());
+        Order manualWithId = anOrder()
+                .accountId(manual.accountId())
+                .strategyCycleId(manual.strategyCycleId())
+                .tradeDate(manual.tradeDate())
+                .ticker(manual.ticker())
+                .orderType(manual.orderType())
+                .timing(manual.timing())
+                .direction(manual.direction())
+                .orderLeg(manual.orderLeg())
+                .quantity(manual.quantity())
+                .price(manual.price())
+                .status(manual.status())
+                .externalOrderId(manual.externalOrderId())
+                .filledQuantity(manual.filledQuantity())
+                .filledPrice(manual.filledPrice())
+                .build();
         when(batchRunPort.isReported(today, STRATEGY.id())).thenReturn(false);
         when(orderPort.findByStrategyId(STRATEGY.id(), today, today)).thenReturn(List.of(own, manualWithId));
         stubStartSnapshots(ACCOUNT_REF, Map.of(StrategyTicker.SOXL, new PriceSnapshot(PRICE, PRICE)));
         lenient().when(marketData.confirmedBars(anyCollection(), any(LocalDate.class))).thenReturn(bars(Map.of(StrategyTicker.SOXL, PRICE)));
-        when(cycleHistoryPort.findLatestOneByStrategyId(STRATEGY.id())).thenReturn(Optional.of(new CyclePosition(
-                null, STRATEGY_CYCLE.id(), new BigDecimal("1000.00"), PRICE, PRICE, BigDecimal.valueOf(10), null)));
+        when(cycleHistoryPort.findLatestOneByStrategyId(STRATEGY.id())).thenReturn(Optional.of(aCyclePosition()
+                .id(null)
+                .strategyCycleId(STRATEGY_CYCLE.id())
+                .deposit(new BigDecimal("1000.00"))
+                .closingPrice(PRICE)
+                .avgPrice(PRICE)
+                .holdings(BigDecimal.valueOf(10))
+                .build()));
         lenient().when(tossExecutionPort.getExecutions(any(), any(), any(), eq(ACCOUNT_REF))).thenReturn(List.of(
                 new Execution(today, StrategyTicker.SOXL, OrderDirection.BUY, 2, PRICE, PRICE.multiply(BigDecimal.TWO), "ORD-OWN"),
                 new Execution(today, StrategyTicker.SOXL, OrderDirection.BUY, 3, PRICE, PRICE.multiply(BigDecimal.valueOf(3)), "ORD-MANUAL")));
@@ -2258,15 +2987,24 @@ class TradingServiceTest {
     void resumeCloseReport_includesVrWithoutOrders_soRolloverIsChecked() throws InterruptedException {
         LocalDate today = LocalDate.now(FIXED);
         // VR 전략 — 당일 주문 0건이어도 일반 마감 경로(planAll)처럼 리포트까지 흘러 rollIfDue가 매일 판정돼야 한다
-        Strategy vr = new Strategy(UUID.randomUUID(), ACCOUNT.id(), StrategyType.VR,
-                StrategyStatus.ACTIVE, StrategyTicker.TQQQ, StrategyCycleSeedType.NONE);
-        StrategyCycle vrCycle = new StrategyCycle(UUID.randomUUID(), vr.id(), STRATEGY_VERSION_ID,
-                new BigDecimal("1000.00"), null, LocalDate.now(FIXED).minusDays(1), null, null);
+        Strategy vr = aStrategy().accountId(ACCOUNT.id()).type(StrategyType.VR).ticker(StrategyTicker.TQQQ).build();
+        StrategyCycle vrCycle = aStrategyCycle()
+                .strategyId(vr.id())
+                .strategyVersionId(STRATEGY_VERSION_ID)
+                .startAmount(new BigDecimal("1000.00"))
+                .startDate(LocalDate.now(FIXED).minusDays(1))
+                .build();
         when(batchRunPort.isReported(today, vr.id())).thenReturn(false);
         stubStartSnapshots(ACCOUNT_REF, Map.of(StrategyTicker.TQQQ, new PriceSnapshot(PRICE, PRICE)));
         lenient().when(marketData.confirmedBars(anyCollection(), any(LocalDate.class))).thenReturn(bars(Map.of(StrategyTicker.TQQQ, PRICE)));
-        when(cycleHistoryPort.findLatestOneByStrategyId(vr.id())).thenReturn(Optional.of(new CyclePosition(
-                null, vrCycle.id(), new BigDecimal("1000.00"), PRICE, PRICE, BigDecimal.valueOf(10), null)));
+        when(cycleHistoryPort.findLatestOneByStrategyId(vr.id())).thenReturn(Optional.of(aCyclePosition()
+                .id(null)
+                .strategyCycleId(vrCycle.id())
+                .deposit(new BigDecimal("1000.00"))
+                .closingPrice(PRICE)
+                .avgPrice(PRICE)
+                .holdings(BigDecimal.valueOf(10))
+                .build()));
         lenient().when(tossExecutionPort.getExecutions(any(), any(), any(), eq(ACCOUNT_REF))).thenReturn(List.of());
 
         service.reportClose(List.of(new BatchContext(vr, vrCycle, ACCOUNT, USER)), TODAY, false, true);
@@ -2280,9 +3018,16 @@ class TradingServiceTest {
     private List<BatchContext> stubActiveReportTarget() {
         LocalDate today = LocalDate.now(FIXED);
         lenient().when(batchRunPort.isReported(today, STRATEGY.id())).thenReturn(false);
-        lenient().when(orderPort.findByStrategyId(STRATEGY.id(), today, today)).thenReturn(List.of(new Order(UUID.randomUUID(), ACCOUNT.id(),
-                STRATEGY_CYCLE.id(), today, StrategyTicker.SOXL, OrderType.LOC, OrderTiming.AT_CLOSE, OrderDirection.BUY, "BUY_LOC",
-                BigDecimal.valueOf(1), PRICE, OrderStatus.PLACED, "ORD-A", null, null)));
+        lenient().when(orderPort.findByStrategyId(STRATEGY.id(), today, today)).thenReturn(List.of(anOrder()
+                .accountId(ACCOUNT.id())
+                .strategyCycleId(STRATEGY_CYCLE.id())
+                .tradeDate(today)
+                .orderLeg("BUY_LOC")
+                .quantity(BigDecimal.valueOf(1))
+                .price(PRICE)
+                .status(OrderStatus.PLACED)
+                .externalOrderId("ORD-A")
+                .build()));
         lenient().when(cycleHistoryPort.findLatestOneByStrategyId(STRATEGY.id())).thenReturn(Optional.of(NORMAL_HISTORY));
         lenient().when(marketData.confirmedBars(anyCollection(), any(LocalDate.class))).thenReturn(bars(Map.of(StrategyTicker.SOXL, PRICE)));
         lenient().when(tossExecutionPort.getExecutions(any(), any(), any(), eq(ACCOUNT_REF))).thenReturn(List.of());
@@ -2319,16 +3064,27 @@ class TradingServiceTest {
     // PRIVACY 리포트 공통 — 기준표 점검 결과(report)만 달리해 리포터에 넘어가는 기준표를 비교한다
     private PrivacyTradeBase runPrivacyReport(com.kista.tradingcore.privacy.domain.model.PrivacyTradeValidationReport inspectResult) throws InterruptedException {
         LocalDate today = LocalDate.now(FIXED);
-        Strategy privacy = new Strategy(UUID.randomUUID(), ACCOUNT.id(), StrategyType.PRIVACY,
-                StrategyStatus.ACTIVE, StrategyTicker.SOXL, StrategyCycleSeedType.NONE);
-        StrategyCycle privacyCycle = new StrategyCycle(UUID.randomUUID(), privacy.id(), UUID.randomUUID(),
-                new BigDecimal("1000.00"), null, today.minusDays(1), null, null);
+        Strategy privacy = aStrategy().accountId(ACCOUNT.id()).type(StrategyType.PRIVACY).build();
+        StrategyCycle privacyCycle = aStrategyCycle()
+                .strategyId(privacy.id())
+                .strategyVersionId(UUID.randomUUID())
+                .startAmount(new BigDecimal("1000.00"))
+                .startDate(today.minusDays(1))
+                .build();
         PrivacyTradeBase base = new PrivacyTradeBase(
                 UUID.randomUUID(), new BigDecimal("20.00"), 10, BigDecimal.ZERO, new BigDecimal("20.00"), List.of());
         lenient().when(batchRunPort.isReported(today, privacy.id())).thenReturn(false);
-        lenient().when(orderPort.findByStrategyId(privacy.id(), today, today)).thenReturn(List.of(new Order(UUID.randomUUID(), ACCOUNT.id(),
-                privacyCycle.id(), today, StrategyTicker.SOXL, OrderType.LOC, OrderTiming.AT_CLOSE, OrderDirection.SELL, "SELL_LOC",
-                BigDecimal.valueOf(1), PRICE, OrderStatus.PLACED, "ORD-PV", null, null)));
+        lenient().when(orderPort.findByStrategyId(privacy.id(), today, today)).thenReturn(List.of(anOrder()
+                .accountId(ACCOUNT.id())
+                .strategyCycleId(privacyCycle.id())
+                .tradeDate(today)
+                .direction(OrderDirection.SELL)
+                .orderLeg("SELL_LOC")
+                .quantity(BigDecimal.valueOf(1))
+                .price(PRICE)
+                .status(OrderStatus.PLACED)
+                .externalOrderId("ORD-PV")
+                .build()));
         lenient().when(cycleHistoryPort.findLatestOneByStrategyId(privacy.id())).thenReturn(Optional.of(NORMAL_HISTORY));
         lenient().when(marketData.confirmedBars(anyCollection(), any(LocalDate.class))).thenReturn(bars(Map.of(StrategyTicker.SOXL, PRICE)));
         lenient().when(tossExecutionPort.getExecutions(any(), any(), any(), eq(ACCOUNT_REF))).thenReturn(List.of());
@@ -2358,14 +3114,31 @@ class TradingServiceTest {
     // --- 정지 전략 마감 리포트 (CQ-25) ---
 
     private static final UUID PAUSED_ID = UUID.randomUUID();
-    private static final Strategy PAUSED = new Strategy(PAUSED_ID, ACCOUNT.id(), StrategyType.INFINITE,
-            StrategyStatus.PAUSED, StrategyTicker.TQQQ, StrategyCycleSeedType.NONE); // 활성 전략(SOXL)과 다른 종목
-    private static final StrategyCycle PAUSED_CYCLE = new StrategyCycle(UUID.randomUUID(), PAUSED_ID, STRATEGY_VERSION_ID,
-            new BigDecimal("1000.00"), null, LocalDate.now(FIXED).minusDays(1), null, null);
+    private static final Strategy PAUSED = aStrategy()
+            .id(PAUSED_ID)
+            .accountId(ACCOUNT.id())
+            .status(StrategyStatus.PAUSED)
+            .ticker(StrategyTicker.TQQQ)
+            .build(); // 활성 전략(SOXL)과 다른 종목
+    private static final StrategyCycle PAUSED_CYCLE = aStrategyCycle()
+            .strategyId(PAUSED_ID)
+            .strategyVersionId(STRATEGY_VERSION_ID)
+            .startAmount(new BigDecimal("1000.00"))
+            .startDate(LocalDate.now(FIXED).minusDays(1))
+            .build();
 
     private Order pausedOrder(OrderStatus status, String externalId, String leg) {
-        return new Order(UUID.randomUUID(), ACCOUNT.id(), PAUSED_CYCLE.id(), LocalDate.now(FIXED), StrategyTicker.TQQQ,
-                OrderType.LOC, OrderTiming.AT_CLOSE, OrderDirection.BUY, leg, BigDecimal.valueOf(2), PRICE, status, externalId, null, null);
+        return anOrder()
+                .accountId(ACCOUNT.id())
+                .strategyCycleId(PAUSED_CYCLE.id())
+                .tradeDate(LocalDate.now(FIXED))
+                .ticker(StrategyTicker.TQQQ)
+                .orderLeg(leg)
+                .quantity(BigDecimal.valueOf(2))
+                .price(PRICE)
+                .status(status)
+                .externalOrderId(externalId)
+                .build();
     }
 
     // 정지 전략 리포트 공통 stub — 가격·잔고·체결 조회
@@ -2376,8 +3149,14 @@ class TradingServiceTest {
         lenient().when(orderPort.findByStrategyId(PAUSED_ID, today, today)).thenReturn(List.of(orders));
         stubStartSnapshots(ACCOUNT_REF, Map.of(StrategyTicker.TQQQ, new PriceSnapshot(PRICE, PRICE)));
         lenient().when(marketData.confirmedBars(anyCollection(), any(LocalDate.class))).thenReturn(bars(Map.of(StrategyTicker.TQQQ, PRICE)));
-        lenient().when(cycleHistoryPort.findLatestOneByStrategyId(PAUSED_ID)).thenReturn(Optional.of(new CyclePosition(
-                null, PAUSED_CYCLE.id(), new BigDecimal("1000.00"), PRICE, PRICE, BigDecimal.valueOf(10), null)));
+        lenient().when(cycleHistoryPort.findLatestOneByStrategyId(PAUSED_ID)).thenReturn(Optional.of(aCyclePosition()
+                .id(null)
+                .strategyCycleId(PAUSED_CYCLE.id())
+                .deposit(new BigDecimal("1000.00"))
+                .closingPrice(PRICE)
+                .avgPrice(PRICE)
+                .holdings(BigDecimal.valueOf(10))
+                .build()));
         lenient().when(tossExecutionPort.getExecutions(any(), any(), any(), eq(ACCOUNT_REF))).thenReturn(List.of());
     }
 
@@ -2490,17 +3269,31 @@ class TradingServiceTest {
     @Test
     void resumeCloseReport_pausedVrWithoutOrders_isNotTarget_pausedWithOrdersIs() throws InterruptedException {
         LocalDate today = LocalDate.now(FIXED);
-        Strategy pausedVr = new Strategy(UUID.randomUUID(), ACCOUNT.id(), StrategyType.VR,
-                StrategyStatus.PAUSED, StrategyTicker.TQQQ, StrategyCycleSeedType.NONE);
-        StrategyCycle vrCycle = new StrategyCycle(UUID.randomUUID(), pausedVr.id(), STRATEGY_VERSION_ID,
-                new BigDecimal("1000.00"), null, LocalDate.now(FIXED).minusDays(1), null, null);
+        Strategy pausedVr = aStrategy()
+                .accountId(ACCOUNT.id())
+                .type(StrategyType.VR)
+                .status(StrategyStatus.PAUSED)
+                .ticker(StrategyTicker.TQQQ)
+                .build();
+        StrategyCycle vrCycle = aStrategyCycle()
+                .strategyId(pausedVr.id())
+                .strategyVersionId(STRATEGY_VERSION_ID)
+                .startAmount(new BigDecimal("1000.00"))
+                .startDate(LocalDate.now(FIXED).minusDays(1))
+                .build();
         when(batchRunPort.isReported(any(), any())).thenReturn(false);
         when(orderPort.findByStrategyId(pausedVr.id(), today, today)).thenReturn(List.of());
         when(orderPort.findByStrategyId(PAUSED_ID, today, today)).thenReturn(List.of(pausedOrder(OrderStatus.PLACED, "ORD-P", "BUY_LOC")));
         stubStartSnapshots(ACCOUNT_REF, Map.of(StrategyTicker.TQQQ, new PriceSnapshot(PRICE, PRICE)));
         lenient().when(marketData.confirmedBars(anyCollection(), any(LocalDate.class))).thenReturn(bars(Map.of(StrategyTicker.TQQQ, PRICE)));
-        when(cycleHistoryPort.findLatestOneByStrategyId(PAUSED_ID)).thenReturn(Optional.of(new CyclePosition(
-                null, PAUSED_CYCLE.id(), new BigDecimal("1000.00"), PRICE, PRICE, BigDecimal.valueOf(10), null)));
+        when(cycleHistoryPort.findLatestOneByStrategyId(PAUSED_ID)).thenReturn(Optional.of(aCyclePosition()
+                .id(null)
+                .strategyCycleId(PAUSED_CYCLE.id())
+                .deposit(new BigDecimal("1000.00"))
+                .closingPrice(PRICE)
+                .avgPrice(PRICE)
+                .holdings(BigDecimal.valueOf(10))
+                .build()));
         lenient().when(tossExecutionPort.getExecutions(any(), any(), any(), eq(ACCOUNT_REF))).thenReturn(List.of());
 
         service.reportClose(List.of(new BatchContext(pausedVr, vrCycle, ACCOUNT, USER),
