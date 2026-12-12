@@ -212,7 +212,7 @@ class StrategyDetailAssemblerTest {
         StrategyVersion version = new StrategyVersion(UUID.randomUUID(), vr.id(), 1, Instant.EPOCH);
         StrategyVrDetail vrDetail = new StrategyVrDetail(version.id(), 2, new BigDecimal("15.00"), 0,
                 11, 2, 52, 20, new BigDecimal("0.70"), 2, 26, new BigDecimal("0.50"));
-        StrategyCycleVrDetail cycleVr = new StrategyCycleVrDetail(current.id(), new BigDecimal("3000"), 11, new BigDecimal("0.70"));
+        StrategyCycleVrDetail cycleVr = new StrategyCycleVrDetail(current.id(), new BigDecimal("3000"), 11, new BigDecimal("0.70"), 0L);
         when(strategyCyclePort.findLatestByStrategyIds(List.of(vr.id()))).thenReturn(Map.of(vr.id(), current));
         when(strategyCyclePort.findFirstByStrategyIds(List.of(vr.id()))).thenReturn(Map.of(vr.id(), first));
         when(cyclePositionPort.findFirstByCycleIds(List.of(current.id()))).thenReturn(Map.of(current.id(), opening));

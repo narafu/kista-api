@@ -120,7 +120,7 @@ class VrStrategyDetailServiceTest {
                 10, 52, 26, 10, new BigDecimal("0.50"), 52, 26, new BigDecimal("0.50"));
         // 총 시작금액 1600과 개장 USD pool 1000은 분리된다. poolLimit은 1000 × 0.50 = 500.00이다.
         StrategyCycleVrDetail cycleVr = new StrategyCycleVrDetail(
-                cycleId, new BigDecimal("3000"), 10, new BigDecimal("0.50"));
+                cycleId, new BigDecimal("3000"), 10, new BigDecimal("0.50"), 0L);
         when(strategyVrDetailPort.findActiveByStrategyId(strategyId)).thenReturn(Optional.of(vrDetail));
         when(strategyCycleVrPort.findByCycleId(cycleId)).thenReturn(Optional.of(cycleVr));
 
@@ -158,7 +158,7 @@ class VrStrategyDetailServiceTest {
         StrategyVrDetail vrDetail = new StrategyVrDetail(versionId, 4, new BigDecimal("15.00"), 0,
                 10, 52, 26, 10, new BigDecimal("0.50"), 52, 26, new BigDecimal("0.50"));
         StrategyCycleVrDetail cycleVr = new StrategyCycleVrDetail(
-                cycleId, new BigDecimal("3000"), 10, new BigDecimal("0.50"));
+                cycleId, new BigDecimal("3000"), 10, new BigDecimal("0.50"), 0L);
         when(strategyVrDetailPort.findActiveByStrategyId(strategyId)).thenReturn(Optional.of(vrDetail));
         when(strategyCycleVrPort.findByCycleId(cycleId)).thenReturn(Optional.of(cycleVr));
 
@@ -185,7 +185,7 @@ class VrStrategyDetailServiceTest {
         StrategyVrDetail vrDetail = new StrategyVrDetail(versionId, 4, new BigDecimal("15.00"), 0,
                 10, 52, 26, 10, new BigDecimal("0.50"), 52, 26, new BigDecimal("0.50"));
         StrategyCycleVrDetail cycleVr = new StrategyCycleVrDetail(
-                cycleId, new BigDecimal("600"), 10, new BigDecimal("0.50"));
+                cycleId, new BigDecimal("600"), 10, new BigDecimal("0.50"), 0L);
         when(strategyVrDetailPort.findActiveByStrategyId(strategyId)).thenReturn(Optional.of(vrDetail));
         when(strategyCycleVrPort.findByCycleId(cycleId)).thenReturn(Optional.of(cycleVr));
 
@@ -203,7 +203,7 @@ class VrStrategyDetailServiceTest {
         StrategyVrDetail vrDetail = new StrategyVrDetail(versionId, 4, new BigDecimal("15.00"), 0,
                 10, 52, 26, 10, new BigDecimal("0.50"), 52, 26, new BigDecimal("0.50"));
         StrategyCycleVrDetail cycleVr = new StrategyCycleVrDetail(
-                cycleId, new BigDecimal("3000"), 10, new BigDecimal("0.50"));
+                cycleId, new BigDecimal("3000"), 10, new BigDecimal("0.50"), 0L);
 
         assertThatThrownBy(() -> vrStrategyDetailService.buildSummary(vrDetail, vrDetail, cycleVr, null, null, null, null))
                 .isInstanceOf(IllegalStateException.class)
@@ -219,7 +219,7 @@ class VrStrategyDetailServiceTest {
         StrategyVrDetail vrDetail = new StrategyVrDetail(versionId, 2, new BigDecimal("15.00"), 0,
                 11, 2, 52, 20, new BigDecimal("0.70"), 2, 26, new BigDecimal("0.50"));
         StrategyCycleVrDetail cycleVr = new StrategyCycleVrDetail(
-                cycleId, new BigDecimal("3000"), 11, new BigDecimal("0.70"));
+                cycleId, new BigDecimal("3000"), 11, new BigDecimal("0.70"), 0L);
         LocalDate firstStart = LocalDate.of(2026, 12, 12);
 
         // 최초 사이클이 현재 사이클 — nextRolloverDate 12-26은 경과 2주라 유예 종료 첫 단계
@@ -239,7 +239,7 @@ class VrStrategyDetailServiceTest {
         StrategyVrDetail cycleVersion = new StrategyVrDetail(UUID.randomUUID(), 2, new BigDecimal("15.00"), 0,
                 11, 2, 52, 20, new BigDecimal("0.70"), 2, 26, new BigDecimal("0.50"));
         StrategyCycleVrDetail cycleVr = new StrategyCycleVrDetail(
-                UUID.randomUUID(), new BigDecimal("3000"), 11, new BigDecimal("0.70"));
+                UUID.randomUUID(), new BigDecimal("3000"), 11, new BigDecimal("0.70"), 0L);
         LocalDate start = LocalDate.of(2026, 12, 12);
 
         VrSummary summary = vrStrategyDetailService.buildSummary(
@@ -248,20 +248,25 @@ class VrStrategyDetailServiceTest {
         assertThat(summary.nextRolloverDate()).isEqualTo(LocalDate.of(2026, 12, 26));
         assertThat(summary.intervalWeeks()).isEqualTo(4);
         assertThat(summary.bandWidth()).isEqualByComparingTo("20.00");
+        // 램프 주수는 롤오버와 같이 사이클 버전 주기(2주)로 센다 — 활성 버전 주기(4주)로 세면 한 사이클 앞서 간다
+        assertThat(summary.nextGradient()).isEqualTo(active.gradientAt(2));
+        assertThat(summary.nextPoolLimitRate()).isEqualByComparingTo(active.poolLimitRateAt(2));
     }
 
     @Test
-    @DisplayName("buildSummary() 다음 롤오버가 없거나 최초 시작일을 모르면 예정값은 null")
+    @DisplayName("buildSummary() 다음 롤오버가 없거나, 램프 주수 기록이 없는 사이클인데 최초 시작일도 모르면 예정값은 null")
     void buildSummary_noNextRollover_nextRampValuesNull() {
         StrategyVrDetail vrDetail = new StrategyVrDetail(UUID.randomUUID(), 2, new BigDecimal("15.00"), 0,
                 11, 2, 52, 20, new BigDecimal("0.70"), 2, 26, new BigDecimal("0.50"));
         StrategyCycleVrDetail cycleVr = new StrategyCycleVrDetail(
-                UUID.randomUUID(), new BigDecimal("3000"), 11, new BigDecimal("0.70"));
+                UUID.randomUUID(), new BigDecimal("3000"), 11, new BigDecimal("0.70"), 0L);
+        StrategyCycleVrDetail legacyCycleVr = new StrategyCycleVrDetail(
+                UUID.randomUUID(), new BigDecimal("3000"), 11, new BigDecimal("0.70"), null);
 
         VrSummary ended = vrStrategyDetailService.buildSummary(
                 vrDetail, vrDetail, cycleVr, new BigDecimal("1000"), null, null, LocalDate.of(2026, 12, 12));
         VrSummary noFirst = vrStrategyDetailService.buildSummary(
-                vrDetail, vrDetail, cycleVr, new BigDecimal("1000"), null, LocalDate.of(2026, 12, 12), null);
+                vrDetail, vrDetail, legacyCycleVr, new BigDecimal("1000"), null, LocalDate.of(2026, 12, 12), null);
 
         assertThat(ended.nextGradient()).isNull();
         assertThat(ended.nextPoolLimitRate()).isNull();
@@ -276,7 +281,7 @@ class VrStrategyDetailServiceTest {
         StrategyVrDetail vrDetail = new StrategyVrDetail(UUID.randomUUID(), 2, new BigDecimal("15.00"), 0,
                 11, 2, 52, 20, new BigDecimal("0.70"), 2, 26, new BigDecimal("0.50"));
         StrategyCycleVrDetail cycleVr = new StrategyCycleVrDetail(
-                UUID.randomUUID(), new BigDecimal("3000"), 11, new BigDecimal("0.70"));
+                UUID.randomUUID(), new BigDecimal("3000"), 11, new BigDecimal("0.70"), 0L);
         LocalDate firstStart = LocalDate.of(2026, 12, 12);
         // due 12-26(KST 토) = 미국 12-25 휴장 → 직전 거래일 12-25(KST 금)
         when(marketCalendarPort.isMarketOpen(any())).thenAnswer(inv -> LocalDate.of(2026, 12, 25).equals(inv.getArgument(0)));
@@ -290,17 +295,33 @@ class VrStrategyDetailServiceTest {
     }
 
     @Test
-    @DisplayName("buildSummary() 당겨진 사이클(06-01 월 시작 → 06-13 토 사이클)의 다음 롤오버 예정 G도 일정대로 4주 기준")
+    @DisplayName("buildSummary() 당겨진 사이클(06-01 월 시작 → 06-13 토 사이클)의 다음 롤오버 예정 G는 사이클 램프 주수 2 + 주기 2 = 4주 기준")
     void buildSummary_nextGradient_afterEarlyRoll_countsScheduledWeeks() {
         StrategyVrDetail vrDetail = new StrategyVrDetail(UUID.randomUUID(), 2, new BigDecimal("15.00"), 0,
                 11, 4, 52, 20, new BigDecimal("0.70"), 4, 0, new BigDecimal("0.50"));
         StrategyCycleVrDetail cycleVr = new StrategyCycleVrDetail(
-                UUID.randomUUID(), new BigDecimal("3000"), 11, new BigDecimal("0.70"));
+                UUID.randomUUID(), new BigDecimal("3000"), 11, new BigDecimal("0.70"), 2L);
 
         VrSummary summary = vrStrategyDetailService.buildSummary(
-                vrDetail, cycleVr, new BigDecimal("1000"), null, LocalDate.of(2026, 6, 13), LocalDate.of(2026, 6, 1));
+                vrDetail, vrDetail, cycleVr, new BigDecimal("1000"), null, LocalDate.of(2026, 6, 13), LocalDate.of(2026, 6, 1));
 
         assertThat(summary.nextRolloverDate()).isEqualTo(LocalDate.of(2026, 6, 27));
-        assertThat(summary.nextGradient()).isEqualTo(12); // 최초 시작부터 26일 = 일정상 4주
+        assertThat(summary.nextGradient()).isEqualTo(12); // 최초 시작부터 26일이지만 일정상 4주
+    }
+
+    @Test
+    @DisplayName("buildSummary() 휴장 앞당김이 4일 쌓인 사이클도 사이클 램프 주수로 세어 예정 G가 일정대로 오른다(일수 반올림이면 한 주 적음)")
+    void buildSummary_nextGradient_afterFourDaysOfEarlyRolls_countsScheduledWeeks() {
+        // KST 2026-12-22(화) 시작 2주: 1-19→1-16(MLK, 3일), 3-30→3-26(성금요일, 1일 더) — 3-26 시작 사이클은 일정상 14주, 다음 due 04-09
+        StrategyVrDetail vrDetail = new StrategyVrDetail(UUID.randomUUID(), 2, new BigDecimal("15.00"), 0,
+                10, 16, 52, 20, new BigDecimal("0.70"), 52, 0, new BigDecimal("0.70"));
+        StrategyCycleVrDetail cycleVr = new StrategyCycleVrDetail(
+                UUID.randomUUID(), new BigDecimal("3000"), 10, new BigDecimal("0.70"), 14L);
+
+        VrSummary summary = vrStrategyDetailService.buildSummary(
+                vrDetail, vrDetail, cycleVr, new BigDecimal("1000"), null, LocalDate.of(2027, 3, 26), LocalDate.of(2026, 12, 22));
+
+        assertThat(summary.nextRolloverDate()).isEqualTo(LocalDate.of(2027, 4, 9));
+        assertThat(summary.nextGradient()).isEqualTo(11); // 일정상 16주 — 최초 시작부터 108일을 반올림하면 15주라 10에 머문다
     }
 }

@@ -110,7 +110,7 @@ class CycleSnapshotCreatorDbTest extends DataJpaTestBase {
     private CycleSnapshotCreator.VrCycleStart start() {
         return new CycleSnapshotCreator.VrCycleStart(strategyId, versionId,
                 new AccountBalance(5, new BigDecimal("100.00"), new BigDecimal("1000.00")),
-                new BigDecimal("120.00"), new BigDecimal("900.00"), 10, new BigDecimal("0.50"), TODAY);
+                new BigDecimal("120.00"), new BigDecimal("900.00"), 10, new BigDecimal("0.50"), 4L, TODAY);
     }
 
     private Integer count(String fromWhere) {

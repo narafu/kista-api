@@ -32,4 +32,7 @@ class StrategyCycleVrEntity extends BaseAuditEntity {
 
     @Column(name = "pool_limit_rate", nullable = false, precision = 6, scale = 2)
     private BigDecimal poolLimitRate; // VR 사이클에 고정된 pool 상한 비율
+
+    @Column(name = "ramp_weeks")
+    private Integer rampWeeks; // 사이클 시작 시점의 일정상 램프 경과 주수 — null: 컬럼 도입 전 이미지가 만든 사이클
 }
