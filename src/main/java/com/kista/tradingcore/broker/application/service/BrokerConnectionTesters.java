@@ -3,6 +3,7 @@ package com.kista.tradingcore.broker.application.service;
 import com.kista.tradingcore.broker.application.port.output.BrokerConnectionTestPort;
 import com.kista.shared.kernel.Broker;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.modulith.NamedInterface;
 import org.springframework.stereotype.Component;
 
 import java.util.List;
@@ -13,6 +14,7 @@ import java.util.stream.Collectors;
 // 증권사별 연결테스트 포트 라우터 — supports()로 Map 빌드, broker enum으로 조회
 @Slf4j
 @Component
+@NamedInterface("api")
 public class BrokerConnectionTesters {
 
     private final Map<Broker, BrokerConnectionTestPort> testers;

@@ -42,7 +42,7 @@ import java.util.regex.Pattern;
 // 계약: 값이 없는 종목은 결과 맵에 키가 없다. 다른 출처·현재가로 대체하지 않는다. 날짜 인자는 미국 세션일이고 변환은 호출하는 쪽이 한다
 @Slf4j
 @Component
-@NamedInterface("marketdata")
+@NamedInterface("api")
 public class MarketDataClient {
 
     private static final Duration LATEST_PRICE_TTL = Duration.ofSeconds(60); // 현재가 캐시

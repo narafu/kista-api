@@ -19,6 +19,7 @@ import com.kista.tradingcore.trading.domain.model.BatchContext;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import com.kista.shared.platform.role.ConditionalOnWorkerRole;
+import org.springframework.modulith.NamedInterface;
 import org.springframework.scheduling.TaskScheduler;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
@@ -41,6 +42,7 @@ import java.util.stream.Stream;
 @Component
 @RequiredArgsConstructor
 @ConditionalOnWorkerRole // web role(kista-api)에서는 미등록 — 운영 DB·텔레그램 중복 실행 방지
+@NamedInterface("api")
 public class TradingCloseScheduler {
 
     private final TradingExecutionFacade useCase;

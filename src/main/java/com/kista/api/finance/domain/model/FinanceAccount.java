@@ -5,6 +5,7 @@ import lombok.RequiredArgsConstructor;
 
 import java.time.Instant;
 import java.util.UUID;
+import org.springframework.modulith.NamedInterface;
 
 public record FinanceAccount(
         UUID id,             // PK
@@ -34,6 +35,7 @@ public record FinanceAccount(
 
     @Getter
     @RequiredArgsConstructor
+    @NamedInterface("api")
     public enum Type {
         SECURITIES("증권사"),
         BANK("은행"),

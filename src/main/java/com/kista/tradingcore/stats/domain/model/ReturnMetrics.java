@@ -3,8 +3,10 @@ package com.kista.tradingcore.stats.domain.model;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.util.List;
+import org.springframework.modulith.NamedInterface;
 
 // 자산 곡선 성과 지표 순수 계산 유틸 — BenchmarkComparisonBuilder에서 추출, 백테스트(Task 7)와 공용
+@NamedInterface("api")
 public final class ReturnMetrics {
 
     private static final int SCALE = 10;

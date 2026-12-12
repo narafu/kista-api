@@ -3,8 +3,10 @@ package com.kista.tradingcore.trading.domain.model;
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.UUID;
+import org.springframework.modulith.NamedInterface;
 
 // 사이클 투자금 추가·인출 이력 1건 (증감은 부호 포함 delta)
+@NamedInterface("api")
 public record CycleCapitalEvent(
         UUID id,
         UUID strategyCycleId,

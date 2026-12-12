@@ -7,10 +7,12 @@ import lombok.extern.slf4j.Slf4j;
 
 import java.util.Optional;
 import java.util.function.Supplier;
+import org.springframework.modulith.NamedInterface;
 
 // 브로커 API 호출 예외 래핑 헬퍼 — 증권사 타입 예외(503 장애/422 자격증명/429 호출한도)는 원인별 상태코드를
 // 보존하도록 그대로 전파하고, 그 외 예상 밖 예외만 사용자용 메시지의 IllegalStateException으로 변환한다
 @Slf4j
+@NamedInterface("api")
 public final class BrokerCallGuard {
 
     private BrokerCallGuard() {}

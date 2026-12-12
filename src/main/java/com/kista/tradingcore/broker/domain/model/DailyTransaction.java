@@ -5,7 +5,9 @@ import com.kista.shared.kernel.OrderDirection;
 import com.kista.shared.kernel.StrategyTicker;
 
 import java.math.BigDecimal;
+import org.springframework.modulith.NamedInterface;
 
+@NamedInterface("api")
 public record DailyTransaction(
         String tradeDate,            // 매매일자 (KST)
         OrderDirection direction,    // 매도/매수 방향

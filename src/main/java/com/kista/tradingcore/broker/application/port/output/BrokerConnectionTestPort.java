@@ -2,9 +2,11 @@ package com.kista.tradingcore.broker.application.port.output;
 
 import com.kista.shared.kernel.Broker;
 import com.kista.tradingcore.broker.domain.model.BrokerAccountVerification;
+import org.springframework.modulith.NamedInterface;
 
 // 계좌 등록 전 자격증명 검증 포트 — Account 저장 전 원시 자격증명만으로 호출되므로
 // BrokerRouter(account.broker 라우팅) 대신 별도 broker enum 라우터로 조회
+@NamedInterface("api")
 public interface BrokerConnectionTestPort {
     // 이 구현체가 담당하는 증권사
     Broker supports();

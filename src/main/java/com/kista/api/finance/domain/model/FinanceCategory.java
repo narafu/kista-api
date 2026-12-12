@@ -9,6 +9,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
+import org.springframework.modulith.NamedInterface;
 
 // 3-state 소유축: system(userId·groupId 둘 다 null, 전 사용자 읽기전용) /
 // personal(userId 있음, groupId null, 본인만) / group(groupId 있음, 그룹 전원)
@@ -69,6 +70,7 @@ public record FinanceCategory(
 
     @Getter
     @RequiredArgsConstructor
+    @NamedInterface("api")
     public enum Type {
         INCOME("수입", 1),
         EXPENSE("소비", -1),

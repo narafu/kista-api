@@ -8,6 +8,7 @@ import org.jspecify.annotations.Nullable;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.temporal.ChronoUnit;
+import org.springframework.modulith.NamedInterface;
 
 // 증권사 API 키 만료 판정 SSOT — 계좌 응답 apiKeyExpiry와 만료 알림 스케쥴러가 같이 쓴다. 날짜는 KST 기준
 public record ApiKeyExpiry(
@@ -19,6 +20,7 @@ public record ApiKeyExpiry(
 
     @Getter
     @RequiredArgsConstructor
+    @NamedInterface("api")
     public enum Status {
         OK("정상"),                       // 30일 넘게 남음
         EXPIRING("API 키 만료 임박"),      // 1~30일 남음

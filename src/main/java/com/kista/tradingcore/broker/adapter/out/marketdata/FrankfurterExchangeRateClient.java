@@ -15,7 +15,7 @@ import java.util.Map;
 // 계좌와 무관한 공용 USD/KRW 참고 환율(Frankfurter, ECB 기준) — 벤치마크 비교·토스 잔고 원화 환산의 단일 출처다.
 // 구현이 하나라 포트 인터페이스 없이 이 클래스를 직접 주입한다(가드 interfaces_must_earn_their_keep). 실패는 예외로 던지고 호출자가 흡수한다
 @Component
-@NamedInterface("marketdata")
+@NamedInterface("api")
 public class FrankfurterExchangeRateClient {
 
     public static final String SOURCE = "FRANKFURTER"; // 출처 라벨

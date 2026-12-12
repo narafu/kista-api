@@ -3,10 +3,12 @@ package com.kista.tradingcore.trading.domain.model;
 import com.kista.shared.kernel.StrategyType;
 import lombok.Getter;
 import lombok.RequiredArgsConstructor;
+import org.springframework.modulith.NamedInterface;
 
 // 전략 행위 엔드포인트 코드값 — 응답 allowedActions·blockedActions(메타 strategyActions). 주문 일괄 취소는 행위 판정 대상이 아니라 제외
 @Getter
 @RequiredArgsConstructor
+@NamedInterface("api")
 public enum StrategyAction {
     PAUSE("일시중지"),                 // PATCH /{id}/pause
     RESUME("재개"),                    // PATCH /{id}/resume
@@ -34,6 +36,7 @@ public enum StrategyAction {
     // 지원하지만 지금 상태로는 막힌 사유 — 메타 strategyActionBlockReasons
     @Getter
     @RequiredArgsConstructor
+    @NamedInterface("api")
     public enum BlockReason {
         ARCHIVED("종료된 전략"),                        // 보관은 한 방향 — 삭제 외 모든 행위 불가
         ALREADY_PAUSED("이미 일시중지됨"),              // 일시중지 중복

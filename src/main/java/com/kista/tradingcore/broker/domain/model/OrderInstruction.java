@@ -5,8 +5,10 @@ import com.kista.shared.kernel.OrderType;
 import com.kista.shared.kernel.StrategyTicker;
 
 import java.math.BigDecimal;
+import org.springframework.modulith.NamedInterface;
 
 // 주문 접수 지시 — BrokerOrderCorrectionPort.place() 요청. trading의 Order에서 증권사가 필요로 하는 필드만 추출해 구성한다
+@NamedInterface("api")
 public record OrderInstruction(
         StrategyTicker ticker,
         OrderDirection direction,

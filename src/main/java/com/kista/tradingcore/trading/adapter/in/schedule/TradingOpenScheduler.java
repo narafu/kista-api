@@ -15,6 +15,7 @@ import com.kista.tradingcore.trading.domain.model.TradingBatchPhase;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import com.kista.shared.platform.role.ConditionalOnWorkerRole;
+import org.springframework.modulith.NamedInterface;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
@@ -29,6 +30,7 @@ import java.time.ZonedDateTime;
 @Component
 @RequiredArgsConstructor
 @ConditionalOnWorkerRole // web role(kista-api)에서는 미등록 — 운영 DB·텔레그램 중복 실행 방지
+@NamedInterface("api")
 public class TradingOpenScheduler {
     private static final Duration LOCK_TTL = Duration.ofHours(2); // 개장 배치 락 보유시간
 
