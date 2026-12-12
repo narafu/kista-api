@@ -15,7 +15,9 @@
 - 일반 시드 수정은 저장 전에 거부하고 VR 재설정(`PUT /api/trading-cycles/{id}/vr-config`)을 쓴다
 
 ### 투자금 추가·인출·시드 수정
-- 진입은 `CapitalAdjustmentService`(NOT_SUPPORTED). VR은 `VrReconfigureService` 롤오버로 위임한다(→ `trading-formulas.md` "운영 중 재설정", 마감 리포트 창 검사 없음, 주식 수 인출은 VR만). 아래는 PRIVACY·INFINITE·DCA(`CapitalLedgerService`, VR 직접 호출은 ISE) — 사이클을 유지하고, 사이클 잠금 후 재조회한 최신 포지션 행을 in-place 갱신하며 `startAmount`도 함께 바꾼다. 원금 변화는 같은 트랜잭션에서 `cycle_capital_event`(INJECT/WITHDRAW/RESET)에 남긴다(통계 원금 → `trading-formulas.md` "통계 원금")
+- 진입은 `CapitalAdjustmentService`(NOT_SUPPORTED, 현재가 조회가 트랜잭션 밖) → `CapitalLedgerService`. 모든 전략(PRIVACY·INFINITE·VR·DCA)이 예수금·주식 추가·인출을 지원한다 — 사이클을 유지하고, 사이클 잠금 후 재조회한 최신 포지션 행을 in-place 갱신하며 `startAmount`도 함께 바꾼다. 원금 변화는 같은 트랜잭션에서 `cycle_capital_event`(INJECT/WITHDRAW/RESET)에 남긴다(통계 원금 → `trading-formulas.md` "통계 원금"). VR 고유 규칙(V 조정)은 `trading-formulas.md` "VR 투자금 추가·인출"
+- 주식 추가 매수단가: `StrategyCapability.requiresCapitalSharePrice`(INFINITE·DCA 필수, VR·PRIVACY 선택 — 비우면 계좌 증권사 현재가). 메타 `strategyTypes[].requiresCapitalSharePrice`로 UI에 내려준다
+- 주식 인출은 평단 원가로 원금을 줄인다(실현손익 없음 — 통계 `CapitalLedgerTimeline`도 인출분 개장 프리미엄을 실현으로 보지 않는다). 인출 가능 수량 = 보유 − 체결 전 SELL − 리포트 전 취소 SELL 기록 체결분. 0주가 되어도 INFINITE·PRIVACY·DCA는 사이클을 유지하고, INFINITE는 리버스 모드를 끈다. VR은 0주 인출을 거절한다
 - 오늘 postClose 이후 리포트 마커 전이고 리포트 대상 주문이 있으면 400(`CloseReportScope`). 수동 체결 보정도 같은 창을 거절한다
 - 인출 가능액 = 장부 예수금 − 체결 전 BUY 약정 − 리포트 전 취소 BUY의 기록 체결분(`StrategyLedgerBudget`). 강제 매도 없이 다음 주문 계산부터 반영한다. 인출 후 `startAmount ≤ 0`이거나 INFINITE 최소 시드 미만이면 400
 - 시드 수정은 비-VR 진행 중 사이클의 최신 포지션 `holdings=0`일 때만 허용, 종료 사이클이면 400(재개 후 수정)

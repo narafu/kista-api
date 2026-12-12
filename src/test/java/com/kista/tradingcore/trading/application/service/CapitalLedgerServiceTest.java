@@ -17,6 +17,14 @@ import com.kista.tradingcore.support.TradingFixtures;
 import com.kista.tradingcore.matching.domain.model.AccountBalance;
 import com.kista.tradingcore.matching.domain.strategy.CycleOrderStrategies;
 import com.kista.tradingcore.trading.application.port.output.CycleCapitalEventPort;
+import com.kista.tradingcore.trading.application.port.output.CyclePositionInfiniteDetailPort;
+import com.kista.tradingcore.trading.application.port.output.StrategyCycleVrPort;
+import com.kista.tradingcore.trading.application.port.output.StrategyVrDetailPort;
+import com.kista.tradingcore.broker.application.port.output.BrokerPricePort;
+import com.kista.tradingcore.matching.domain.model.StrategyVrDetail;
+import com.kista.tradingcore.trading.domain.model.CyclePositionInfiniteDetail;
+import com.kista.tradingcore.trading.domain.model.FieldRejectedException;
+import com.kista.tradingcore.trading.domain.model.StrategyCycleVrDetail;
 import com.kista.tradingcore.trading.application.port.output.CyclePositionPort;
 import com.kista.tradingcore.trading.application.port.output.OrderPort;
 import com.kista.tradingcore.trading.application.port.output.StrategyCyclePort;
@@ -80,6 +88,10 @@ class CapitalLedgerServiceTest {
     @Mock MarketCalendarPort marketCalendarPort;
     @Mock MarketDataClient marketData;
     @Mock StrategyInfiniteDetailPort strategyInfiniteDetailPort;
+    @Mock StrategyCycleVrPort strategyCycleVrPort;
+    @Mock StrategyVrDetailPort strategyVrDetailPort;
+    @Mock CyclePositionInfiniteDetailPort infiniteDetailPort;
+    @Mock BrokerPricePort brokerPricePort;
     final CycleOrderStrategies minSeedStrategies = new CycleOrderStrategies(List.of(new InfiniteCycleOrderStrategy(null, null)));
 
     CapitalLedgerService service;
@@ -95,7 +107,7 @@ class CapitalLedgerServiceTest {
     void setUp() {
         service = newService(FixedClockTestConfig.FIXED);
         withdrawal = new CapitalAdjustmentService(strategyPort, accountPort,
-                new InfiniteMinSeedGuard(marketData, minSeedStrategies, strategyInfiniteDetailPort), service, null);
+                new InfiniteMinSeedGuard(marketData, minSeedStrategies, strategyInfiniteDetailPort), service, brokerPricePort);
         stubAccount(TradingFixtures.stockAccount(accountId, userId)); // 기본: 주식(USD) 계좌
     }
 
@@ -106,7 +118,8 @@ class CapitalLedgerServiceTest {
 
     private CapitalLedgerService newService(Clock clock) {
         return new CapitalLedgerService(strategyPort, accountPort, strategyCyclePort, cyclePositionPort, orderPort, batchRunPort,
-                new StrategyLedgerBudget(cyclePositionPort, orderPort, batchRunPort, cycleOrderStrategies), marketCalendarPort, clock, eventPublisher, cycleCapitalEventPort);
+                new StrategyLedgerBudget(cyclePositionPort, orderPort, batchRunPort, cycleOrderStrategies), marketCalendarPort, clock, eventPublisher, cycleCapitalEventPort,
+                strategyCycleVrPort, strategyVrDetailPort, infiniteDetailPort);
     }
 
     private void stub(StrategyType type, BigDecimal holdings, BigDecimal avg, LocalDate endDate) {
@@ -145,7 +158,7 @@ class CapitalLedgerServiceTest {
     void depositOnly_addsDepositAndStartAmount_keepsHoldingsAndAvg() {
         stub(StrategyType.PRIVACY, BigDecimal.TEN, new BigDecimal("20.0000"), null);
 
-        service.inject(strategyId, userId, new InjectCapitalCommand(new BigDecimal("300.00"), null, null));
+        service.inject(strategyId, userId, new InjectCapitalCommand(new BigDecimal("300.00"), null, null), null);
 
         AccountBalance p = updatedBalance();
         assertThat(p.deposit()).isEqualByComparingTo("800.00");
@@ -182,7 +195,7 @@ class CapitalLedgerServiceTest {
                         .status(StrategyStatus.ARCHIVED)
                         .build());
 
-        assertThatThrownBy(() -> service.inject(strategyId, userId, new InjectCapitalCommand(new BigDecimal("500.00"), null, null)))
+        assertThatThrownBy(() -> service.inject(strategyId, userId, new InjectCapitalCommand(new BigDecimal("500.00"), null, null), null))
                 .isInstanceOf(IllegalStateException.class).hasMessage("종료된 전략은 변경할 수 없습니다.");
 
         verify(strategyCyclePort, never()).lockForUpdate(any());
@@ -193,7 +206,7 @@ class CapitalLedgerServiceTest {
     void inject_depositAndShares_recordsEvent() {
         stub(StrategyType.PRIVACY, BigDecimal.TEN, new BigDecimal("100.0000"), null);
 
-        service.inject(strategyId, userId, new InjectCapitalCommand(new BigDecimal("500.00"), 5, new BigDecimal("120.00")));
+        service.inject(strategyId, userId, new InjectCapitalCommand(new BigDecimal("500.00"), 5, new BigDecimal("120.00")), null);
 
         assertEvent(savedEvent(), CycleCapitalEvent.Kind.INJECT, "500", "5", "1100"); // 500 + 5×120
     }
@@ -202,7 +215,7 @@ class CapitalLedgerServiceTest {
     void inject_depositOnly_recordsZeroHoldingsDelta() {
         stub(StrategyType.PRIVACY, BigDecimal.TEN, new BigDecimal("100.0000"), null);
 
-        service.inject(strategyId, userId, new InjectCapitalCommand(new BigDecimal("300.00"), null, null));
+        service.inject(strategyId, userId, new InjectCapitalCommand(new BigDecimal("300.00"), null, null), null);
 
         assertEvent(savedEvent(), CycleCapitalEvent.Kind.INJECT, "300", "0", "300");
     }
@@ -220,7 +233,7 @@ class CapitalLedgerServiceTest {
     void sharesOnly_weightedAverage() {
         stub(StrategyType.PRIVACY, BigDecimal.TEN, new BigDecimal("20.0000"), null);
 
-        service.inject(strategyId, userId, new InjectCapitalCommand(null, 10, new BigDecimal("30.00")));
+        service.inject(strategyId, userId, new InjectCapitalCommand(null, 10, new BigDecimal("30.00")), null);
 
         AccountBalance p = updatedBalance();
         assertThat(p.holdings()).isEqualByComparingTo("20");
@@ -233,7 +246,7 @@ class CapitalLedgerServiceTest {
     void sharesOnly_avgRoundsDirectlyToScale2() {
         stub(StrategyType.PRIVACY, BigDecimal.valueOf(199), new BigDecimal("45.12"), null);
 
-        service.inject(strategyId, userId, new InjectCapitalCommand(null, 1, new BigDecimal("46.11")));
+        service.inject(strategyId, userId, new InjectCapitalCommand(null, 1, new BigDecimal("46.11")), null);
 
         // (199×45.12 + 46.11) / 200 = 45.12495 → 4자리 선반올림 45.1250 경유 금지
         assertThat(updatedBalance().avgPrice()).isEqualTo(new BigDecimal("45.12"));
@@ -243,7 +256,7 @@ class CapitalLedgerServiceTest {
     void sharesFromZeroHoldings_avgEqualsSharePrice() {
         stub(StrategyType.PRIVACY, BigDecimal.ZERO, null, null);
 
-        service.inject(strategyId, userId, new InjectCapitalCommand(null, 4, new BigDecimal("12.5000")));
+        service.inject(strategyId, userId, new InjectCapitalCommand(null, 4, new BigDecimal("12.5000")), null);
 
         AccountBalance p = updatedBalance();
         assertThat(p.holdings()).isEqualByComparingTo("4");
@@ -254,7 +267,7 @@ class CapitalLedgerServiceTest {
     void depositAndShares_bothApplied_startAmountIncludesBoth() {
         stub(StrategyType.PRIVACY, BigDecimal.TEN, new BigDecimal("20.0000"), null);
 
-        service.inject(strategyId, userId, new InjectCapitalCommand(new BigDecimal("100.00"), 5, new BigDecimal("40.00")));
+        service.inject(strategyId, userId, new InjectCapitalCommand(new BigDecimal("100.00"), 5, new BigDecimal("40.00")), null);
 
         AccountBalance p = updatedBalance();
         assertThat(p.deposit()).isEqualByComparingTo("600.00");
@@ -267,7 +280,7 @@ class CapitalLedgerServiceTest {
     void infinite_updatesInPlace_noAppendNoDetailCopy() {
         stub(StrategyType.INFINITE, BigDecimal.TEN, new BigDecimal("20.0000"), null);
 
-        service.inject(strategyId, userId, new InjectCapitalCommand(new BigDecimal("100.00"), null, null));
+        service.inject(strategyId, userId, new InjectCapitalCommand(new BigDecimal("100.00"), null, null), null);
 
         updatedBalance();
         verify(cyclePositionPort, never()).save(any());
@@ -286,7 +299,7 @@ class CapitalLedgerServiceTest {
                 .build();
         when(strategyCyclePort.requireLatestByStrategyId(strategyId)).thenReturn(stale, fresh);
 
-        service.inject(strategyId, userId, new InjectCapitalCommand(new BigDecimal("100.00"), null, null));
+        service.inject(strategyId, userId, new InjectCapitalCommand(new BigDecimal("100.00"), null, null), null);
 
         verify(strategyCyclePort).updateStartAmount(cycleId, new BigDecimal("1600.00"));
     }
@@ -305,7 +318,7 @@ class CapitalLedgerServiceTest {
                 .build();
         when(strategyCyclePort.requireLatestByStrategyId(strategyId)).thenReturn(open, ended);
 
-        assertThatThrownBy(() -> service.inject(strategyId, userId, new InjectCapitalCommand(BigDecimal.ONE, null, null)))
+        assertThatThrownBy(() -> service.inject(strategyId, userId, new InjectCapitalCommand(BigDecimal.ONE, null, null), null))
                 .isInstanceOf(IllegalStateException.class).hasMessage("진행 중인 사이클이 없어 투자금을 추가할 수 없습니다.");
         verify(cyclePositionPort, never()).updateBalance(any(), any());
         verify(strategyCyclePort, never()).updateStartAmount(any(), any());
@@ -315,7 +328,7 @@ class CapitalLedgerServiceTest {
     void locksCycleBeforeSaving() {
         stub(StrategyType.PRIVACY, BigDecimal.TEN, new BigDecimal("20.0000"), null);
 
-        service.inject(strategyId, userId, new InjectCapitalCommand(new BigDecimal("100.00"), null, null));
+        service.inject(strategyId, userId, new InjectCapitalCommand(new BigDecimal("100.00"), null, null), null);
 
         InOrder order = inOrder(strategyCyclePort, cyclePositionPort);
         order.verify(strategyCyclePort).lockForUpdate(cycleId);
@@ -326,7 +339,7 @@ class CapitalLedgerServiceTest {
     void rejects_nothingGiven() {
         when(strategyPort.findByIdOrThrow(strategyId)).thenReturn(
                 aStrategy().id(strategyId).accountId(accountId).type(StrategyType.PRIVACY).build());
-        assertThatThrownBy(() -> service.inject(strategyId, userId, new InjectCapitalCommand(null, null, null)))
+        assertThatThrownBy(() -> service.inject(strategyId, userId, new InjectCapitalCommand(null, null, null), null))
                 .isInstanceOf(IllegalArgumentException.class).hasMessage("추가할 예수금 또는 주식을 입력해야 합니다.");
     }
 
@@ -334,62 +347,49 @@ class CapitalLedgerServiceTest {
     void rejects_sharesWithoutPrice_andPriceWithoutShares() {
         when(strategyPort.findByIdOrThrow(strategyId)).thenReturn(
                 aStrategy().id(strategyId).accountId(accountId).type(StrategyType.PRIVACY).build());
-        assertThatThrownBy(() -> service.inject(strategyId, userId, new InjectCapitalCommand(null, 3, null)))
-                .isInstanceOf(IllegalArgumentException.class).hasMessage("주식을 추가하려면 수량과 매수단가를 함께 입력해야 합니다.");
-        assertThatThrownBy(() -> service.inject(strategyId, userId, new InjectCapitalCommand(BigDecimal.ONE, null, BigDecimal.ONE)))
-                .isInstanceOf(IllegalArgumentException.class).hasMessage("주식을 추가하려면 수량과 매수단가를 함께 입력해야 합니다.");
+        // 장부 본문은 단가가 채워진 명령만 받는다 — 단가 대입(현재가)·필수 판정은 CapitalAdjustmentService
+        assertThatThrownBy(() -> service.inject(strategyId, userId, new InjectCapitalCommand(null, 3, null), null))
+                .isInstanceOf(FieldRejectedException.class).hasMessage("주식을 추가하려면 매수단가가 필요합니다.");
+        assertThatThrownBy(() -> service.inject(strategyId, userId, new InjectCapitalCommand(BigDecimal.ONE, null, BigDecimal.ONE), null))
+                .isInstanceOf(FieldRejectedException.class).hasMessage("매수단가를 입력했다면 추가할 주식 수도 입력해야 합니다.");
     }
 
     @Test
     void rejects_nonPositiveValues() {
         when(strategyPort.findByIdOrThrow(strategyId)).thenReturn(
                 aStrategy().id(strategyId).accountId(accountId).type(StrategyType.PRIVACY).build());
-        assertThatThrownBy(() -> service.inject(strategyId, userId, new InjectCapitalCommand(new BigDecimal("-1"), null, null)))
+        assertThatThrownBy(() -> service.inject(strategyId, userId, new InjectCapitalCommand(new BigDecimal("-1"), null, null), null))
                 .isInstanceOf(IllegalArgumentException.class).hasMessage("추가 금액과 수량은 0보다 커야 합니다.");
-        assertThatThrownBy(() -> service.inject(strategyId, userId, new InjectCapitalCommand(null, 0, BigDecimal.ONE)))
+        assertThatThrownBy(() -> service.inject(strategyId, userId, new InjectCapitalCommand(null, 0, BigDecimal.ONE), null))
                 .isInstanceOf(IllegalArgumentException.class).hasMessage("추가 금액과 수량은 0보다 커야 합니다.");
-    }
-
-    @Test
-    void ledger_rejects_vr_directly() {
-        when(strategyPort.findByIdOrThrow(strategyId)).thenReturn(
-                aStrategy()
-                        .id(strategyId)
-                        .accountId(accountId)
-                        .type(StrategyType.VR)
-                        .ticker(StrategyTicker.TQQQ)
-                        .build());
-        assertThatThrownBy(() -> service.inject(strategyId, userId, new InjectCapitalCommand(BigDecimal.ONE, null, null)))
-                .isInstanceOf(IllegalStateException.class);
-        assertThatThrownBy(() -> service.withdraw(strategyId, userId, new WithdrawCapitalCommand(BigDecimal.ONE, null), null))
-                .isInstanceOf(IllegalStateException.class);
-        verify(cyclePositionPort, never()).save(any());
-        verify(cyclePositionPort, never()).updateBalance(any(), any());
     }
 
     @Test
     void dca_depositOnly_addsDepositAndStartAmount() {
         stub(StrategyType.DCA, BigDecimal.TEN, new BigDecimal("20.0000"), null);
 
-        service.inject(strategyId, userId, new InjectCapitalCommand(new BigDecimal("300.00"), null, null));
+        service.inject(strategyId, userId, new InjectCapitalCommand(new BigDecimal("300.00"), null, null), null);
 
         assertThat(updatedBalance().deposit()).isEqualByComparingTo("800.00");
         verify(strategyCyclePort).updateStartAmount(cycleId, new BigDecimal("1300.00"));
     }
 
     @Test
-    void dca_rejects_shares() {
+    void dca_sharesAllowed_weightedAverage() {
         stub(StrategyType.DCA, BigDecimal.TEN, new BigDecimal("20.0000"), null);
 
-        assertThatThrownBy(() -> service.inject(strategyId, userId, new InjectCapitalCommand(null, 5, new BigDecimal("30.00"))))
-                .isInstanceOf(IllegalArgumentException.class).hasMessage("DCA 전략은 예수금만 추가할 수 있습니다.");
-        verify(cyclePositionPort, never()).updateBalance(any(), any());
+        service.inject(strategyId, userId, new InjectCapitalCommand(null, 5, new BigDecimal("30.00")), null);
+
+        AccountBalance p = updatedBalance();
+        assertThat(p.holdings()).isEqualByComparingTo("15");
+        assertThat(p.avgPrice()).isEqualByComparingTo("23.33"); // (200 + 150) / 15
+        verify(strategyCyclePort).updateStartAmount(cycleId, new BigDecimal("1150.00"));
     }
 
     @Test
     void rejects_endedCycle() {
         stub(StrategyType.PRIVACY, BigDecimal.TEN, new BigDecimal("20.0000"), LocalDate.of(2026, 2, 1));
-        assertThatThrownBy(() -> service.inject(strategyId, userId, new InjectCapitalCommand(BigDecimal.ONE, null, null)))
+        assertThatThrownBy(() -> service.inject(strategyId, userId, new InjectCapitalCommand(BigDecimal.ONE, null, null), null))
                 .isInstanceOf(IllegalStateException.class).hasMessage("진행 중인 사이클이 없어 투자금을 추가할 수 없습니다.");
         verify(strategyCyclePort, never()).lockForUpdate(any());
     }
@@ -539,7 +539,7 @@ class CapitalLedgerServiceTest {
         stub(StrategyType.PRIVACY, BigDecimal.TEN, new BigDecimal("20.0000"), null);
         withdrawRejected("0", IllegalArgumentException.class, "투자금 인출 금액은 0보다 커야 합니다.");
         assertThatThrownBy(() -> withdrawal.withdraw(strategyId, userId, new WithdrawCapitalCommand(null, null)))
-                .isInstanceOf(com.kista.tradingcore.trading.domain.model.FieldRejectedException.class).hasMessage("인출 금액은 필수입니다.");
+                .isInstanceOf(com.kista.tradingcore.trading.domain.model.FieldRejectedException.class).hasMessage("인출할 예수금 또는 주식을 입력해야 합니다.");
     }
 
     @Test
@@ -649,7 +649,7 @@ class CapitalLedgerServiceTest {
         stub(StrategyType.PRIVACY, BigDecimal.TEN, new BigDecimal("20.0000"), null);
         stubTodayOrder("LOC_BUY");
 
-        assertThatThrownBy(() -> service.inject(strategyId, userId, new InjectCapitalCommand(BigDecimal.ONE, null, null)))
+        assertThatThrownBy(() -> service.inject(strategyId, userId, new InjectCapitalCommand(BigDecimal.ONE, null, null), null))
                 .isInstanceOf(IllegalStateException.class).hasMessage(WINDOW_ADD);
         assertThatThrownBy(() -> withdrawal.withdraw(strategyId, userId, new WithdrawCapitalCommand(BigDecimal.ONE, null)))
                 .isInstanceOf(IllegalStateException.class).hasMessage(WINDOW_WITHDRAW);
@@ -662,7 +662,7 @@ class CapitalLedgerServiceTest {
         stub(StrategyType.PRIVACY, BigDecimal.TEN, new BigDecimal("20.0000"), null);
         when(batchRunPort.isReported(TODAY, strategyId)).thenReturn(true);
 
-        service.inject(strategyId, userId, new InjectCapitalCommand(BigDecimal.ONE, null, null));
+        service.inject(strategyId, userId, new InjectCapitalCommand(BigDecimal.ONE, null, null), null);
         verify(cyclePositionPort).updateBalance(eq(latestId), any());
     }
 
@@ -691,7 +691,7 @@ class CapitalLedgerServiceTest {
         stubPausedStrategy();
         stubTodayOrder("LOC_BUY"); // 접수 안 된 PLANNED 주문 — 정지 전략은 마감 리포트 대상 아님
 
-        service.inject(strategyId, userId, new InjectCapitalCommand(BigDecimal.ONE, null, null));
+        service.inject(strategyId, userId, new InjectCapitalCommand(BigDecimal.ONE, null, null), null);
         verify(cyclePositionPort).updateBalance(eq(latestId), any());
     }
 
@@ -702,7 +702,7 @@ class CapitalLedgerServiceTest {
         when(orderPort.findByStrategyId(strategyId, TODAY, TODAY)).thenReturn(List.of(
                 order(TODAY, OrderDirection.BUY, "10.00", "1").withLeg("LOC_BUY").withPlaced("EXT-1")));
 
-        assertThatThrownBy(() -> service.inject(strategyId, userId, new InjectCapitalCommand(BigDecimal.ONE, null, null)))
+        assertThatThrownBy(() -> service.inject(strategyId, userId, new InjectCapitalCommand(BigDecimal.ONE, null, null), null))
                 .isInstanceOf(IllegalStateException.class).hasMessage(WINDOW_ADD);
     }
 
@@ -712,7 +712,7 @@ class CapitalLedgerServiceTest {
         service = newService(Clock.fixed(Instant.parse("2026-01-05T19:00:00Z"), FixedClockTestConfig.FIXED.getZone()));
         stub(StrategyType.PRIVACY, BigDecimal.TEN, new BigDecimal("20.0000"), null);
 
-        service.inject(strategyId, userId, new InjectCapitalCommand(BigDecimal.ONE, null, null));
+        service.inject(strategyId, userId, new InjectCapitalCommand(BigDecimal.ONE, null, null), null);
         verify(cyclePositionPort).updateBalance(eq(latestId), any());
     }
 
@@ -725,7 +725,7 @@ class CapitalLedgerServiceTest {
         stub(StrategyType.PRIVACY, BigDecimal.TEN, new BigDecimal("20.0000"), null);
         stubTodayOrder("LOC_BUY");
 
-        assertThatThrownBy(() -> service.inject(strategyId, userId, new InjectCapitalCommand(BigDecimal.ONE, null, null)))
+        assertThatThrownBy(() -> service.inject(strategyId, userId, new InjectCapitalCommand(BigDecimal.ONE, null, null), null))
                 .isInstanceOf(IllegalStateException.class).hasMessage(WINDOW_ADD);
         verify(cyclePositionPort, never()).updateBalance(any(), any());
     }
@@ -795,5 +795,189 @@ class CapitalLedgerServiceTest {
         // 가용 = 500 − 28.50 = 471.50 (주문 금액 전체 100 × 2가 아님)
         withdrawRejected("471.51", IllegalArgumentException.class,
                 "투자금 인출 금액이 인출 가능액 $471.50를 초과합니다. 장부 예수금에서 체결 전 매수 주문 금액과 장중 취소 전에 체결된 매수 금액을 뺀 만큼 인출할 수 있습니다.");
+    }
+
+    // ===== 주식 인출(전 전략) · VR 현재 사이클 in-place =====
+    private final UUID vrVersionId = UUID.randomUUID();
+
+    private void stubVr(String holdings, String value, int recurringAmount) {
+        when(strategyPort.findByIdOrThrow(strategyId)).thenReturn(
+                aStrategy().id(strategyId).accountId(accountId).type(StrategyType.VR).ticker(StrategyTicker.TQQQ).build());
+        lenient(strategyCyclePort.requireLatestByStrategyId(strategyId)).thenReturn(aStrategyCycle()
+                .id(cycleId).strategyId(strategyId).strategyVersionId(vrVersionId)
+                .startAmount(new BigDecimal("1000.00")).startDate(LocalDate.of(2026, 1, 1)).build());
+        lenient(cyclePositionPort.findLatestOne(cycleId)).thenReturn(Optional.of(aCyclePosition()
+                .id(latestId).strategyCycleId(cycleId).deposit(new BigDecimal("500.00"))
+                .closingPrice(new BigDecimal("30.00")).avgPrice(new BigDecimal("20.0000")).holdings(new BigDecimal(holdings)).build()));
+        lenient(strategyCycleVrPort.findByCycleId(cycleId)).thenReturn(Optional.of(
+                new StrategyCycleVrDetail(cycleId, new BigDecimal(value), 10, new BigDecimal("0.75"))));
+        lenient(strategyVrDetailPort.findActiveByStrategyId(strategyId)).thenReturn(Optional.of(
+                new StrategyVrDetail(vrVersionId, 2, new BigDecimal("15.00"), recurringAmount,
+                        10, 52, 26, 15, new BigDecimal("0.75"), 52, 26, new BigDecimal("0.50"))));
+    }
+
+    private StrategyCycleVrDetail savedCycleVr() {
+        ArgumentCaptor<StrategyCycleVrDetail> c = ArgumentCaptor.forClass(StrategyCycleVrDetail.class);
+        verify(strategyCycleVrPort).save(c.capture());
+        return c.getValue();
+    }
+
+    @Test
+    @DisplayName("주식 인출 — 보유·원금은 평단 기준으로 줄고 평단은 그대로, 이력은 보유 −N·원금 −평단×N")
+    void withdrawShares_reducesHoldingsAndPrincipalAtAvgCost() {
+        stub(StrategyType.PRIVACY, BigDecimal.TEN, new BigDecimal("20.0000"), null);
+
+        withdrawal.withdraw(strategyId, userId, new WithdrawCapitalCommand(null, 4));
+
+        AccountBalance p = updatedBalance();
+        assertThat(p.holdings()).isEqualByComparingTo("6");
+        assertThat(p.avgPrice()).isEqualByComparingTo("20.0000");
+        assertThat(p.deposit()).isEqualByComparingTo("500.00");
+        verify(strategyCyclePort).updateStartAmount(cycleId, new BigDecimal("920.00"));
+        assertEvent(savedEvent(), CycleCapitalEvent.Kind.WITHDRAW, "0", "-4", "-80");
+    }
+
+    @Test
+    @DisplayName("예수금·주식 함께 인출 — 원금 = 예수금 + 평단×수량")
+    void withdrawCashAndShares_bothApplied() {
+        stub(StrategyType.DCA, BigDecimal.TEN, new BigDecimal("20.0000"), null);
+
+        withdrawal.withdraw(strategyId, userId, new WithdrawCapitalCommand(new BigDecimal("100.00"), 2));
+
+        AccountBalance p = updatedBalance();
+        assertThat(p.holdings()).isEqualByComparingTo("8");
+        assertThat(p.deposit()).isEqualByComparingTo("400.00");
+        verify(strategyCyclePort).updateStartAmount(cycleId, new BigDecimal("860.00"));
+        assertEvent(savedEvent(), CycleCapitalEvent.Kind.WITHDRAW, "-100", "-2", "-140");
+    }
+
+    @Test
+    @DisplayName("주식 인출 — 체결 전 매도 수량과 장중 취소 매도의 체결 수량은 인출할 수 없다")
+    void withdrawShares_rejectsOverWithdrawableAfterPendingSells() {
+        stub(StrategyType.INFINITE, BigDecimal.TEN, new BigDecimal("20.0000"), null);
+        when(orderPort.findPlannedOrPlacedByCycleAndDate(cycleId, TODAY)).thenReturn(List.of(
+                order(TODAY, OrderDirection.SELL, "30.00", "3"),
+                order(TODAY, OrderDirection.BUY, "10.00", "5")));  // BUY는 수량 약정이 아님
+        when(orderPort.findCancelledByCycleAndDate(cycleId, TODAY)).thenReturn(List.of(
+                cancelled(TODAY, OrderDirection.SELL, "30.00", "4", "E9", "LOC_SELL"))); // 체결 수량 모름 → 주문 수량 4 전체
+
+        // 인출 가능 = 10 − 3 − 4 = 3
+        assertThatThrownBy(() -> withdrawal.withdraw(strategyId, userId, new WithdrawCapitalCommand(null, 4)))
+                .isInstanceOf(FieldRejectedException.class)
+                .hasMessage("인출 주식 수가 인출 가능 수량 3주를 초과합니다. 보유 수량에서 체결 전 매도 주문 수량과 장중 취소 전에 체결된 매도 수량을 뺀 만큼 인출할 수 있습니다.");
+        verify(cyclePositionPort, never()).updateBalance(any(), any());
+
+        withdrawal.withdraw(strategyId, userId, new WithdrawCapitalCommand(null, 3));
+        assertThat(updatedBalance().holdings()).isEqualByComparingTo("7");
+    }
+
+    @Test
+    @DisplayName("무한매수 전량 주식 인출 — 0주로 이어가고 평단은 비우며, 리버스모드였다면 일반 모드로 바꾼다")
+    void withdrawAllShares_infinite_leavesReverseMode() {
+        stub(StrategyType.INFINITE, BigDecimal.TEN, new BigDecimal("20.0000"), null);
+        when(infiniteDetailPort.findLatestByCycleId(cycleId, 1)).thenReturn(List.of(new CyclePositionInfiniteDetail(latestId, true)));
+
+        withdrawal.withdraw(strategyId, userId, new WithdrawCapitalCommand(null, 10));
+
+        AccountBalance p = updatedBalance();
+        assertThat(p.holdings()).isEqualByComparingTo("0");
+        assertThat(p.avgPrice()).isNull();
+        verify(infiniteDetailPort).save(new CyclePositionInfiniteDetail(latestId, false));
+        verify(strategyCyclePort, never()).markEnded(any(), any(), any()); // 사이클은 닫지 않는다
+    }
+
+    @Test
+    @DisplayName("무한매수 일부 주식 인출 — 리버스모드는 그대로 둔다")
+    void withdrawSomeShares_infinite_keepsReverseMode() {
+        stub(StrategyType.INFINITE, BigDecimal.TEN, new BigDecimal("20.0000"), null);
+
+        withdrawal.withdraw(strategyId, userId, new WithdrawCapitalCommand(null, 4));
+
+        verifyNoInteractions(infiniteDetailPort);
+    }
+
+    @Test
+    @DisplayName("인출 입력 — 예수금·주식 둘 다 없거나 주식 수가 0 이하이면 거절")
+    void withdraw_rejectsNothingOrNonPositiveShares() {
+        when(strategyPort.findByIdOrThrow(strategyId)).thenReturn(
+                aStrategy().id(strategyId).accountId(accountId).type(StrategyType.PRIVACY).build());
+        assertThatThrownBy(() -> withdrawal.withdraw(strategyId, userId, new WithdrawCapitalCommand(null, null)))
+                .isInstanceOf(FieldRejectedException.class).hasMessage("인출할 예수금 또는 주식을 입력해야 합니다.");
+        assertThatThrownBy(() -> withdrawal.withdraw(strategyId, userId, new WithdrawCapitalCommand(null, 0)))
+                .isInstanceOf(FieldRejectedException.class).hasMessage("인출 주식 수는 1 이상이어야 합니다.");
+    }
+
+    @Test
+    @DisplayName("VR 현금 추가 — 새 사이클 없이 장부만 늘리고 V는 그대로")
+    void vr_injectCash_inPlace_keepsValue() {
+        stubVr("10", "1000.00", 0);
+
+        service.inject(strategyId, userId, new InjectCapitalCommand(new BigDecimal("300.00"), null, null), null);
+
+        assertThat(updatedBalance().deposit()).isEqualByComparingTo("800.00");
+        verify(strategyCyclePort).updateStartAmount(cycleId, new BigDecimal("1300.00"));
+        verify(strategyCycleVrPort, never()).save(any());
+        verify(strategyCyclePort, never()).markEnded(any(), any(), any());
+    }
+
+    @Test
+    @DisplayName("VR 주식 추가 — V += 수량×현재가, 평단은 입력 단가로 가중평균")
+    void vr_injectShares_inPlace_addsMarketValueToV() {
+        stubVr("10", "1000.00", 0);
+
+        service.inject(strategyId, userId, new InjectCapitalCommand(null, 5, new BigDecimal("40.00")), new BigDecimal("50.00"));
+
+        AccountBalance p = updatedBalance();
+        assertThat(p.holdings()).isEqualByComparingTo("15");
+        assertThat(p.avgPrice()).isEqualByComparingTo("26.67"); // (200 + 200) / 15
+        StrategyCycleVrDetail vr = savedCycleVr();
+        assertThat(vr.value()).isEqualByComparingTo("1250.00"); // 1000 + 5×50
+        assertThat(vr.gradient()).isEqualTo(10);
+        assertThat(vr.poolLimitRate()).isEqualByComparingTo("0.75");
+    }
+
+    @Test
+    @DisplayName("VR 주식 인출 — V × 남은/기존 수량, 원금은 평단 기준")
+    void vr_withdrawShares_inPlace_scalesValue() {
+        stubVr("10", "1000.00", 0);
+
+        withdrawal.withdraw(strategyId, userId, new WithdrawCapitalCommand(null, 4));
+
+        assertThat(updatedBalance().holdings()).isEqualByComparingTo("6");
+        assertThat(savedCycleVr().value()).isEqualByComparingTo("600.00");
+        verify(strategyCyclePort).updateStartAmount(cycleId, new BigDecimal("920.00"));
+    }
+
+    @Test
+    @DisplayName("VR 현금 인출 — V 그대로, 새 사이클 없음")
+    void vr_withdrawCash_inPlace_keepsValue() {
+        stubVr("10", "1000.00", 0);
+
+        withdrawal.withdraw(strategyId, userId, new WithdrawCapitalCommand(new BigDecimal("200.00"), null));
+
+        assertThat(updatedBalance().deposit()).isEqualByComparingTo("300.00");
+        verify(strategyCycleVrPort, never()).save(any());
+    }
+
+    @Test
+    @DisplayName("VR 전량 주식 인출 거절 — 1주 이상 남겨야 한다")
+    void vr_withdrawAllShares_rejected() {
+        stubVr("10", "1000.00", 0);
+
+        assertThatThrownBy(() -> withdrawal.withdraw(strategyId, userId, new WithdrawCapitalCommand(null, 10)))
+                .isInstanceOf(FieldRejectedException.class)
+                .hasMessage("VR 전략은 보유 주식을 모두 인출할 수 없으니 1주 이상 남겨야 합니다.");
+        verify(cyclePositionPort, never()).updateBalance(any(), any());
+        verify(strategyCycleVrPort, never()).save(any());
+    }
+
+    @Test
+    @DisplayName("VR 인출식 — 인출 후 V + 예수금이 최소자산보다 작으면 거절")
+    void vr_withdrawalPlan_belowRequiredAssets_rejected() {
+        stubVr("10", "1000.00", -100); // 필요 자산 = 100 × 100 × 4 / 2 = 20,000
+
+        assertThatThrownBy(() -> withdrawal.withdraw(strategyId, userId, new WithdrawCapitalCommand(new BigDecimal("100.00"), null)))
+                .isInstanceOf(IllegalArgumentException.class);
+        verify(cyclePositionPort, never()).updateBalance(any(), any());
     }
 }
