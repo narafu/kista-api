@@ -1,5 +1,6 @@
 package com.kista.tradingcore.broker.adapter.out.meritz;
 
+import com.kista.tradingcore.broker.application.port.output.BrokerOrderCorrectionPort;
 import com.kista.shared.kernel.Currency;
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.fasterxml.jackson.annotation.JsonProperty;
@@ -29,7 +30,7 @@ import java.util.Map;
 @Slf4j
 @Component
 @RequiredArgsConstructor
-class MeritzOrderApi {
+class MeritzOrderApi implements BrokerOrderCorrectionPort {
 
     private static final String BUY_PATH = "/trading/v1/overseas/orders/buy";
     private static final String SELL_PATH = "/trading/v1/overseas/orders/sell";
@@ -66,7 +67,8 @@ class MeritzOrderApi {
     // 정규화된 원주문 — 출처(당일/기간)와 무관
     private record Original(String orderDate, String asprType, int ordered, int filled, int cancelable) {}
 
-    OrderResult place(OrderInstruction instruction, BrokerAccountRef account) {
+    @Override
+    public OrderResult place(OrderInstruction instruction, BrokerAccountRef account) {
         boolean buy = instruction.direction() == OrderDirection.BUY;
         // 수량 누락은 송신 전 차단 — "null" 문자열 전송 방지
         if (instruction.quantity() == null || instruction.quantity() <= 0) {
@@ -97,7 +99,8 @@ class MeritzOrderApi {
         return new OrderResult(String.valueOf(orderNo));
     }
 
-    CancelOutcome cancel(CancelInstruction instruction, BrokerAccountRef account) {
+    @Override
+    public CancelOutcome cancel(CancelInstruction instruction, BrokerAccountRef account) {
         Original o = findOriginal(instruction.externalOrderId(), account);
         if (o.ordered() <= 0) {
             // 주문수량 누락 행 — 체결 완료로 오판해 CANCELLED/FILLED 오기록하지 않도록 결과 불명

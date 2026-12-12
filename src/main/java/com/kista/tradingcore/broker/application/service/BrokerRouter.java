@@ -15,61 +15,62 @@ import java.util.Map;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 
-// 공통 6개 Port 라우터 — account.broker()로 어댑터를 골라 위임 (@Primary라 소비처는 Port 인터페이스만 주입)
-// 현재가는 계좌 기준 어댑터로 그대로 위임한다
-// BrokerCapabilitiesPort/BrokerAdapterPort는 구현하지 않는다 — 구현하면 자기 자신이 List<BrokerCapabilitiesPort>에 수집됨
+// 공통 6개 Port 라우터 — account.broker()로 증권사별 BrokerCapabilities 묶음을 골라 위임
+// @Primary라 소비처는 Port 인터페이스만 주입한다 (벤더 API도 같은 Port를 구현하지만 라우터가 우선)
+// 묶음은 각 벤더 Config의 @Bean BrokerCapabilities — 증권사 추가 = API 클래스 + 묶음 빈 하나
 @Primary
 @Component
 class BrokerRouter implements PortfolioPort, MarginPort, SellableQuantityPort,
         BrokerOrderCorrectionPort, ExecutionPort, BrokerPricePort {
 
-    private final Map<Broker, BrokerCapabilitiesPort> adapters;
+    private final Map<Broker, BrokerCapabilities> brokers;
 
-    BrokerRouter(List<BrokerCapabilitiesPort> adapters) {
-        this.adapters = adapters.stream().collect(Collectors.toMap(BrokerAdapterPort::supports, Function.identity()));
+    // 같은 증권사 묶음이 둘이면 toMap이 IllegalStateException — 기동 시 바로 드러난다
+    BrokerRouter(List<BrokerCapabilities> brokers) {
+        this.brokers = brokers.stream().collect(Collectors.toMap(BrokerCapabilities::broker, Function.identity()));
     }
 
     // 지원하지 않으면 IllegalArgumentException — ProblemDetailExceptionHandler → 400
-    private BrokerCapabilitiesPort of(BrokerAccountRef account) {
-        BrokerCapabilitiesPort adapter = adapters.get(account.broker());
-        if (adapter == null) {
+    private BrokerCapabilities of(BrokerAccountRef account) {
+        BrokerCapabilities capabilities = brokers.get(account.broker());
+        if (capabilities == null) {
             throw new IllegalArgumentException("지원하지 않는 증권사입니다.");
         }
-        return adapter;
+        return capabilities;
     }
 
     @Override
     public PresentBalanceResult getPresentBalance(BrokerAccountRef account) {
-        return of(account).getPresentBalance(account);
+        return of(account).portfolio().getPresentBalance(account);
     }
 
     @Override
     public BigDecimal getUsdBuyableAmount(BrokerAccountRef account) {
-        return of(account).getUsdBuyableAmount(account);
+        return of(account).margin().getUsdBuyableAmount(account);
     }
 
     @Override
     public SellableQuantity getSellableQuantity(StrategyTicker ticker, BrokerAccountRef account) {
-        return of(account).getSellableQuantity(ticker, account);
+        return of(account).sellable().getSellableQuantity(ticker, account);
     }
 
     @Override
     public CancelOutcome cancel(CancelInstruction instruction, BrokerAccountRef account) {
-        return of(account).cancel(instruction, account);
+        return of(account).correction().cancel(instruction, account);
     }
 
     @Override
     public OrderResult place(OrderInstruction instruction, BrokerAccountRef account) {
-        return of(account).place(instruction, account);
+        return of(account).correction().place(instruction, account);
     }
 
     @Override
     public List<Execution> getExecutions(LocalDate from, LocalDate to, StrategyTicker ticker, BrokerAccountRef account) {
-        return of(account).getExecutions(from, to, ticker, account);
+        return of(account).execution().getExecutions(from, to, ticker, account);
     }
 
     @Override
     public Map<StrategyTicker, BigDecimal> currentPrices(BrokerAccountRef account, Collection<StrategyTicker> tickers) {
-        return of(account).currentPrices(account, tickers);
+        return of(account).price().currentPrices(account, tickers);
     }
 }

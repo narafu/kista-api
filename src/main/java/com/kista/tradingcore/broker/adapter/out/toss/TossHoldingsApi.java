@@ -1,5 +1,8 @@
 package com.kista.tradingcore.broker.adapter.out.toss;
 
+import com.kista.tradingcore.broker.application.port.output.MarginPort;
+import com.kista.tradingcore.broker.application.port.output.PortfolioPort;
+import com.kista.tradingcore.broker.application.port.output.SellableQuantityPort;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import com.kista.tradingcore.broker.adapter.out.marketdata.FrankfurterExchangeRateClient;
 import com.kista.tradingcore.broker.domain.model.BrokerAccountRef;
@@ -23,7 +26,7 @@ import java.util.stream.Stream;
 
 @Slf4j
 @Component
-class TossHoldingsApi {
+class TossHoldingsApi implements PortfolioPort, MarginPort, SellableQuantityPort {
 
     // Toss 보유주식 API 경로
     private static final String HOLDINGS_PATH = "/api/v1/holdings";
@@ -41,10 +44,12 @@ class TossHoldingsApi {
 
     // ── TossMarginPort ─────────────────────────────────────────────────────────
 
+    @Override
     public BigDecimal getUsdBuyableAmount(BrokerAccountRef account) {
         return fetchBuyingPower(account, "USD");
     }
 
+    @Override
     public PresentBalanceResult getPresentBalance(BrokerAccountRef account) {
         // 1~4. 보유 종목·USD·KRW 예수금·환율 4개 독립 HTTP 호출을 virtual thread로 병렬 실행
         HoldingsResponse holdingsResponse;
@@ -117,6 +122,7 @@ class TossHoldingsApi {
 
     // 미체결 매도를 빼지 않은 보유 수량(포트 계약 — Mock과 동일). /sellable-quantity는 미체결 매도를 이미 뺀
     // 순수량이라(2026-10-17 실측: 보유 30·미체결 매도 1 → 29) 배정이 DB PLACED SELL 예약을 한 번 더 빼는 이중 차감이 된다
+    @Override
     public SellableQuantity getSellableQuantity(StrategyTicker ticker, BrokerAccountRef account) {
         TossResult<HoldingsResponse> wrapper = tossHttpClient.get(
                 HOLDINGS_PATH, account, new LinkedMultiValueMap<>(),
