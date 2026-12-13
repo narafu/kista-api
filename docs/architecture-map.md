@@ -186,7 +186,7 @@ flowchart TB
 flowchart LR
     subgraph root["web 쪽 (kista-web)"]
         rUser["user<br/>UserDeletedEvent 발행<br/>TradingUserProfileService(포트 구현)"]
-        rAdmin["admin<br/>AppErrorRaisedListener"]
+        rAdmin["ops<br/>AppErrorRaisedListener"]
         rNotify["notify<br/>PushNotificationRequestedListener<br/>RedisTradeEventSubscriber → SSE"]
     end
 

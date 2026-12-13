@@ -14,7 +14,7 @@
 | 전제 | 현재 | 처리 |
 |---|---|---|
 | kernel 42타입, 이벤트 4 + `SchedulerLifecycleEvent` | 41타입, 이벤트 3(`AppErrorRaised`·`UserDeleted`·`UserPushNotificationRequested`) + `SchedulerLifecycleEvent`. `Market`·`CryptoTradingRules`·`UserNotifyProfileChangedEvent` 없음 | 착수 때 재측정 |
-| EPR 리스너 R 16·T 20 | `@TransactionalEventListener`/`@ApplicationModuleListener` 메서드 R 약 16·T 18 | R5 착수 때 메서드 단위 표(클래스·이벤트·EPR 행 생성 여부) |
+| EPR 리스너 R 16·T 20 | `@TransactionalEventListener`/`@ApplicationModuleListener` 메서드 R 약 16·T 18 | R5 착수 때 메서드 단위 표(클래스·이벤트·EPR 행 생성 여부) — 아래 "R5 실행 기록" |
 | 이벤트 클래스 34개 중 22개 `*.application.event` | 32개 중 27개 | R7 범위 |
 | `PENDING_REMOVAL_CEILING` 82 | 59 (`HexagonalArchitectureTest:71`) | R6에서 포트 삭제마다 함께 내림 |
 | 01 단계 B 선행 | UseCase 인터페이스 0 — 충족 | 01 단계 C 상태는 R6 착수 때 확인 |
@@ -25,7 +25,7 @@
 | `UsTradeDates`(platform) → calendar | shared `KstTradeDates`가 참조 | 둘을 함께 옮긴다 |
 | `TossPriceApi` 세션 판정 복제 | 이미 없음 | 할 일 없음 |
 | Redis에 FQCN | 전부 `StringRedisTemplate` + 명시 `writeValueAsString`, `@class` 없음 | 안전 |
-| decisions "`UserFcmCleanupListener`는 user 모듈" | 실제 `api/notify/adapter/out/gateway/` | R5에서 user로 이동(드리프트 해소) |
+| decisions "`UserFcmCleanupListener`는 user 모듈" | 실제 `api/notify/adapter/out/gateway/` | R5에서 뺐다 — 05 18절(user 리스너는 user→notify 순환이라 ⑦ 뒤 13 U5). decisions 문구는 그때 고친다 |
 
 decisions.md: 재제안 금지 — "notify는 순수 outbound", "Pub/Sub `@PostConstruct` 유지", "admin·web 셸 해체", "fida 별도 레포". 트리거 충족(재판정) — "admin 서비스 분리 구조 유지"(R3), "토스 체결 조회 날짜 US 세션일 + 1"(R2).
 
@@ -44,6 +44,22 @@ decisions.md: 재제안 금지 — "notify는 순수 outbound", "Pub/Sub `@PostC
 | R5 | ⚠ 이벤트·리스너 이동 | 남의 이벤트를 듣는 notifier → 발행 모듈, admin 리스너 → ops, `UserFcmCleanupListener` → user. 커밋에는 이동만. **착수 전 05 18절 확인 — user·매매 notifier는 발행 모듈로 옮기면 순환이라 R5에서 빼고 ⑦ 뒤 13 U5·모듈 병합과 함께 옮긴다(Q-38). R5는 market·benchmark·finance·admin 리스너만** | **대상**: `docker-infra.md` "배포 직전 EPR 정리 런북". 직전 `public`·`trading` 미완료 0, 남으면 리스너만 이동은 `listener_id` UPDATE, 하루 넘게 남으면 행 목록과 함께 사용자 결정 |
 | R6 | 공개 범위 축소 + `allowedDependencies` | NamedInterface는 `api`·`events`만. 한 모듈씩, 깨진 참조는 호출 쪽이 `api` 서비스를 쓰게. CEILING 하향 | 없음 |
 | R7 | ⚠ `com.kista.<module>` 루트 rename | 마지막, 한 커밋·한 배포. 15·N8·N9 등 큰 작업이 열려 있으면 미룬다 | **전량 대상**(이벤트 FQCN 전부 변경) |
+
+## R5 실행 기록 (2026-12-12, 브랜치 `r5-listener-move` — main 미반영, push만)
+
+r4 5커밋을 main 위로 cherry-pick한 뒤 R5 2커밋. 이벤트 클래스는 그대로, 리스너만 옮겼다.
+
+| 옛 위치 | 새 위치 | 리스너 | EPR 행 | 정리 |
+|---|---|---|---|---|
+| `notify.adapter.out.gateway.AlertNotifier.onFearGreedFetchFailed` | `market.adapter.out.notify.FearGreedAlertNotifier` | TL(fallbackExecution) | 생김 | 알림 1건, `listener_id` UPDATE |
+| `notify.adapter.out.gateway.AlertNotifier.onBenchmarkAlertRaised` | `benchmark.adapter.out.notify.BenchmarkAlertNotifier` | TL(fallbackExecution) | 생김 | 알림 1건, `listener_id` UPDATE |
+| `admin.adapter.in.event.UserSeedPromotedAuditListener.on` | `ops.adapter.in.event.UserSeedPromotedAuditListener.on` | TL + `REQUIRES_NEW` | 생김 | 감사 행 INSERT라 비멱등 — 런북대로 DELETE(감사 1행 손실) 또는 사용자 결정 |
+| `notify.adapter.out.gateway.FinanceReminderChannelNotifier` | `finance.adapter.out.notify` | 동기 `@EventListener` | 없음 | 없음 |
+| `admin.adapter.in.event.AppErrorRaisedListener` | `ops.adapter.in.event` | 동기 `@EventListener` | 없음 | 없음 |
+
+- `AlertNotifier`는 두 이름으로 나눴다(모듈마다 한 클래스, 빈 이름 충돌 회피). `UserChannelNotifier`는 타입 단위 `@NamedInterface("api")`(finance가 쓰는 유일한 notify 타입).
+- 안 옮긴 것: `UserDeletedNotifier`·`CompositeUserNotificationAdapter`·`UserFcmCleanupListener`·tradingcore notifier(05 18절), `SchedulerNotifier`(발행자가 shared.platform).
+- 배포 직전(사용자, 운영 DB): `public`·`trading` 두 테이블에서 `SELECT id, listener_id, publication_date FROM <schema>.event_publication WHERE completion_date IS NULL AND (listener_id LIKE 'com.kista.api.notify.adapter.out.gateway.AlertNotifier.%' OR listener_id LIKE 'com.kista.api.admin.%');` 0행이면 그대로 배포, 남으면 위 표대로 처리하고 완료 위장 금지. web·worker 둘 다 교체된 뒤 같은 쿼리를 다시 본다(`deploy/hooks/epr-orphans.sh`가 남은 고아를 막는다).
 
 문서 항목(R 중 해당 단위에서): `AccountBudgetLock` 주석을 "엔진 단일 프로세스 전제(05 1-1)"로(14-5), 모듈 관계도 Modulith `Documenter` 전환은 G.
 

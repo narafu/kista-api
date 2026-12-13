@@ -5,13 +5,7 @@ import com.google.firebase.messaging.FirebaseMessaging;
 import com.google.firebase.messaging.MulticastMessage;
 import com.google.firebase.messaging.Notification;
 import com.kista.api.notify.application.port.output.FcmDeviceTokenPort;
-import com.kista.api.notify.application.port.output.PushNotificationPort;
 import com.kista.api.notify.domain.model.NotificationRecipient;
-import com.kista.api.support.DomainFixtures;
-import com.kista.api.user.application.port.output.UserPort;
-import com.kista.api.user.application.port.output.UserSettingsPort;
-import com.kista.api.user.domain.model.User;
-import com.kista.api.user.domain.model.UserSettings;
 import com.kista.shared.kernel.NotificationChannel;
 import com.kista.shared.platform.telegram.TelegramHttpClient;
 import com.kista.shared.platform.telegram.TelegramProperties;
@@ -33,7 +27,7 @@ import static org.mockito.Mockito.when;
 
 // 특성화(characterization) 테스트 — 문구 조립기 리팩토링 전 "지금 코드가 내는 최종 문자열"을 고정한다.
 // 문구가 어색해 보여도 고치지 않는다. 관리자 전용 알림(신규 가입 신청·자동 승인·스케쥴러·오류)은 대상이 아니다.
-// 가계부 리마인더의 제목·본문 조립은 finance FinanceRegistrationReminderNotifierTest가 전체 일치로 고정하고, 여기서는 같은 문자열을 채널 라우팅에 통과시킨다.
+// 가계부 리마인더의 채널 라우팅 특성화는 05 R5에서 리스너와 함께 finance FinanceReminderChannelNotifierTest로 옮겼다.
 class NotificationMessageSnapshotTest {
 
     static final UUID USER_ID = UUID.fromString("00000000-0000-0000-0000-000000000001");
@@ -100,27 +94,5 @@ class NotificationMessageSnapshotTest {
     void fcmRejected() throws Exception {
         assertThat(fcmTitleAndBody(a -> a.notifyRejected(rejected())))
                 .containsExactly("KISTA 알림", "❌ 가입이 거절되었습니다.");
-    }
-
-    // ── 가계부 리마인더 (FinanceRegistrationReminderDueEvent → FinanceReminderChannelNotifier → UserChannelNotifier) ──
-
-    @Test
-    @DisplayName("FinanceRegistrationReminderDueEvent — 가계부 등록 리마인더, 텔레그램 본문과 FCM 제목·본문")
-    void financeReminder() {
-        UserPort userPort = mock(UserPort.class);
-        UserSettingsPort settingsPort = mock(UserSettingsPort.class);
-        TelegramHttpClient http = mock(TelegramHttpClient.class);
-        PushNotificationPort push = mock(PushNotificationPort.class);
-        User user = DomainFixtures.activeUser(USER_ID, NotificationChannel.ALL).withTelegram("user-tok", "user-chat", null);
-        when(userPort.findById(USER_ID)).thenReturn(Optional.of(user));
-        when(settingsPort.findOrDefault(USER_ID)).thenReturn(UserSettings.defaultFor(USER_ID));
-
-        new FinanceReminderChannelNotifier(new UserChannelNotifier(userPort, settingsPort, http, push))
-                .onReminderDue(new com.kista.api.finance.application.event.FinanceRegistrationReminderDueEvent(USER_ID,
-                        "가계부 등록을 아직 안 하셨어요", "📒 8월 가계부(자산·수입·소비·저축) 등록이 아직 없어요. 지금 등록해보세요."));
-
-        verify(http).sendMessage("user-chat", "📒 8월 가계부(자산·수입·소비·저축) 등록이 아직 없어요. 지금 등록해보세요.", "user-tok");
-        verify(push).pushIfEnabled(USER_ID, "가계부 등록을 아직 안 하셨어요",
-                "📒 8월 가계부(자산·수입·소비·저축) 등록이 아직 없어요. 지금 등록해보세요.");
     }
 }

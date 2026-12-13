@@ -1,4 +1,4 @@
-package com.kista.api.admin.adapter.in.event;
+package com.kista.api.ops.adapter.in.event;
 
 import com.kista.api.ops.application.port.output.AppErrorLogPort;
 import com.kista.shared.kernel.AppErrorRaisedEvent;

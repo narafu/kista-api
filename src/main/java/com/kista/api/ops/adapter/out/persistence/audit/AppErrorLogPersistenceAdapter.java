@@ -39,7 +39,7 @@ class AppErrorLogPersistenceAdapter implements AppErrorLogPort {
         this.requiresNewTx.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
     }
 
-    // 항상 자기 트랜잭션에서 커밋 — AlertNotifier 등 @TransactionalEventListener(AFTER_COMMIT) 리스너 안에서 호출되면
+    // 항상 자기 트랜잭션에서 커밋 — BenchmarkAlertNotifier 등 @TransactionalEventListener(AFTER_COMMIT) 리스너 안에서 호출되면
     // 호출 시점 트랜잭션은 이미 커밋된 뒤라 repo.save()가 flush되지 않고 조용히 유실되므로 REQUIRES_NEW로 분리.
     // @Transactional 대신 TransactionTemplate을 try 안에서 쓰는 이유: 커밋 시점 실패까지 이 메서드가 삼켜야
     // "저장 실패를 던지지 않는다"는 포트 계약이 프록시 커밋 단계에서도 지켜진다
