@@ -551,9 +551,9 @@ class OrderPersistenceAdapterDbTest extends DataJpaTestBase {
         insertAccount(otherAccount, UUID.randomUUID(), false);
         insertOrderForAccount(otherAccount, cycleId, d, "SOXL", "BUY", "PLACED", null, null);  // 다른 계좌 — accountId 필터로 제외
 
-        var first = adapter.findPageForAdmin(new AdminOrderPageQuery(null, null, null, accountId, null, null, null, 2));
+        var first = adapter.findPageForAdmin(new AdminOrderPageQuery(null, null, null, accountId, null, null, null, null, null, 2));
         Order last = first.getLast();
-        var second = adapter.findPageForAdmin(new AdminOrderPageQuery(null, null, null, accountId, null, last.tradeDate(), last.id(), 2));
+        var second = adapter.findPageForAdmin(new AdminOrderPageQuery(null, null, null, accountId, null, null, null, last.tradeDate(), last.id(), 2));
 
         assertThat(first).hasSize(2).allMatch(o -> o.tradeDate().equals(d));
         assertThat(first.get(0).id().toString().compareTo(first.get(1).id().toString())).isPositive(); // 같은 날은 id 내림차순
@@ -571,12 +571,28 @@ class OrderPersistenceAdapterDbTest extends DataJpaTestBase {
         insertAccount(otherUserAccount, UUID.randomUUID(), false);
         insertOrderForAccount(otherUserAccount, otherCycleId, d, "SOXL", "BUY", "PLACED", null, null); // 다른 소유자 (같은 전략 사이클이어도 userId로 제외)
 
-        var byUser = adapter.findPageForAdmin(new AdminOrderPageQuery(d, d.plusDays(1), userId, null, null, null, null, null));
-        var byStrategy = adapter.findPageForAdmin(new AdminOrderPageQuery(d, d, null, null, strategyId, null, null, null));
-        var byRandomStrategy = adapter.findPageForAdmin(new AdminOrderPageQuery(null, null, null, null, UUID.randomUUID(), null, null, null));
+        var byUser = adapter.findPageForAdmin(new AdminOrderPageQuery(d, d.plusDays(1), userId, null, null, null, null, null, null, null));
+        var byStrategy = adapter.findPageForAdmin(new AdminOrderPageQuery(d, d, null, null, strategyId, null, null, null, null, null));
+        var byRandomStrategy = adapter.findPageForAdmin(new AdminOrderPageQuery(null, null, null, null, UUID.randomUUID(), null, null, null, null, null));
 
         assertThat(byUser).hasSize(1);
         assertThat(byStrategy).hasSize(2); // 같은 전략의 두 사이클 주문 모두
         assertThat(byRandomStrategy).isEmpty();
+    }
+
+    @Test
+    void findPageForAdmin_방향_상태_필터() {
+        LocalDate d = LocalDate.of(2026, 5, 10);
+        insertOrderForAccount(accountId, cycleId, d, "SOXL", "BUY", "FILLED", null, null);
+        insertOrderForAccount(accountId, cycleId, d, "SOXL", "SELL", "FILLED", null, null);
+        insertOrderForAccount(accountId, cycleId, d, "SOXL", "SELL", "CANCELLED", null, null);
+
+        var sells = adapter.findPageForAdmin(new AdminOrderPageQuery(null, null, null, accountId, null, OrderDirection.SELL, null, null, null, null));
+        var filled = adapter.findPageForAdmin(new AdminOrderPageQuery(null, null, null, accountId, null, null, OrderStatus.FILLED, null, null, null));
+        var filledSells = adapter.findPageForAdmin(new AdminOrderPageQuery(null, null, null, accountId, null, OrderDirection.SELL, OrderStatus.FILLED, null, null, null));
+
+        assertThat(sells).hasSize(2).allMatch(o -> o.direction() == OrderDirection.SELL);
+        assertThat(filled).hasSize(2).allMatch(o -> o.status() == OrderStatus.FILLED);
+        assertThat(filledSells).hasSize(1);
     }
 }
