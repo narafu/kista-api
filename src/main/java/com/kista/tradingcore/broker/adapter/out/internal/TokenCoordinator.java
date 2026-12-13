@@ -2,11 +2,10 @@ package com.kista.tradingcore.broker.adapter.out.internal;
 
 import java.util.UUID;
 
-// 계좌 단위 브로커 access token 발급/복구를 조정하는 공통 계약.
-// 중복 발급 방지 메커니즘은 구현체마다 다르다 — 메리츠(DbTokenCoordinator)는 JVM-local 락 +
-// PostgreSQL broker_tokens 캐시, Toss(TossDistributedTokenCoordinator)는 Redis 분산 lease +
-// fencing generation CAS. Toss 관리자(시세 전용) 토큰은 계좌 id가
-// 없어 이 계약을 구현하지 않고 이 인터페이스의 중첩 타입(TokenIssuer 등)만 공유한다. 이 인터페이스는 "발급/복구" 연산의 형태만 통일한다 — 재시도 횟수·
+// 계좌 단위 브로커 access token 발급/복구를 조정하는 계약 — 지금 구현은 메리츠(DbTokenCoordinator, JVM-local 락 +
+// PostgreSQL broker_tokens 캐시)뿐이다. Toss(TossTokenCache)는 재발급이 이전 토큰을 무효화해 캐시 키가 계좌가 아니라
+// client_id라서 이 계약(UUID 키)을 구현하지 않고 중첩 타입(TokenIssuer·IssuedToken·RecoveredToken)만 공유한다.
+// 이 인터페이스는 "발급/복구" 연산의 형태만 통일한다 — 재시도 횟수·
 // 백오프 여부는 각 브로커의 HttpClient가 결정하며 freshlyIssued는 그 판단을 위한 신호일 뿐
 // 구현체에 특정 정책을 강제하지 않는다. application/domain 레이어를 넘나들지 않는 순수
 // adapter 내부 계약이라 application/port/output에 두지 않는다(ArchUnit *Port 접미사 규칙 대상 아님).

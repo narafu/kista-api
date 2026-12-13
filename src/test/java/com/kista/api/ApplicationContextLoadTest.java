@@ -50,7 +50,7 @@ class ApplicationContextLoadTest {
     void 애플리케이션_컨텍스트가_모든_빈을_생성자_주입까지_포함해_정상_로드한다() {
         // 컨텍스트 로드 도중 어떤 빈이라도 생성자 주입을 해석하지 못하면(예: @Autowired 누락으로
         // 인한 생성자 중의성) SpringBootTest가 BeanCreationException으로 여기 도달하기 전에 실패한다.
-        // TossRedisTokenStore(package-private, adapter.out.toss)를 포함한 모든 빈이 이 시점에
+        // package-private 빈(adapter.out.toss 등)을 포함한 모든 빈이 이 시점에
         // 이미 생성자 주입까지 마쳤으므로, 빈 정의가 하나 이상 존재한다는 단언만으로
         // "정상 부팅" 검증은 충분하다.
         assertThat(context.getBeanDefinitionNames()).isNotEmpty();

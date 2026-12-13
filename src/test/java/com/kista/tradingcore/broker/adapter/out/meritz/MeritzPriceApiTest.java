@@ -17,6 +17,8 @@ import org.springframework.web.client.RestClient;
 import tools.jackson.databind.json.JsonMapper;
 
 import java.math.BigDecimal;
+import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -72,5 +74,15 @@ class MeritzPriceApiTest {
         expectPrice("{\"rsp_cd\":\"0000\",\"data\":{\"prpr\":\"0.0000\",\"prdy_clpr\":\"103.2400\"}}");
 
         assertThatThrownBy(() -> api.getPrice(StrategyTicker.SOXL, ACCOUNT)).isInstanceOf(MeritzApiException.class);
+    }
+
+    @Test
+    void currentPrices_calls_price_per_ticker() {
+        expectPrice(PRICE);
+
+        Map<StrategyTicker, BigDecimal> prices = api.currentPrices(ACCOUNT, List.of(StrategyTicker.SOXL));
+
+        assertThat(prices.get(StrategyTicker.SOXL)).isEqualByComparingTo("82.1100");
+        server.verify();
     }
 }

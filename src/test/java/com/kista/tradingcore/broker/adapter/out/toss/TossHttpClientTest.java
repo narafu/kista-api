@@ -232,7 +232,7 @@ class TossHttpClientTest {
 
     // ── 동시성 테스트 — MockRestServiceServer는 스레드-안전이 보장되지 않아 실제 요청 순서를 스텁으로
     // 강제할 수 없으므로, 스레드별로 응답을 분기하는 커스텀 ClientHttpRequestFactory를 직접 구현한다.
-    // 코디네이터 자체의 generation fencing/lease 로직은 TossDistributedTokenCoordinatorTest가 별도 검증하므로
+    // 토큰 캐시 자체의 재사용·보호 구간 로직은 TossTokenCacheTest가 별도 검증하므로
     // 여기서는 TossHttpClient의 재시도 루프가 실제 코디네이터·동시 요청과 맞물려도 올바르게 동작하는지만 확인한다.
 
     private RestClient sharedRestClient(String oauthTokenPrefix, AtomicInteger oauthFetchCount,
@@ -290,7 +290,7 @@ class TossHttpClientTest {
     @DisplayName("늦게 시작한 계좌 요청의 token-1 401은 최근 발급 세대를 재사용")
     void staggeredAccountRequests_reuseRecentlyIssuedTokenGeneration() throws InterruptedException {
         CountDownLatch token1Stored = new CountDownLatch(1);
-        TossDistributedTokenCoordinator tokenCoordinator = mockAccountCoordinator("token-0", token1Stored);
+        TossTokenCache tokenCoordinator = mockAccountCoordinator("token-0", token1Stored);
         AtomicInteger oauthFetchCount = new AtomicInteger();
         CountDownLatch requestCRejectedToken1 = new CountDownLatch(1);
         AtomicInteger requestCToken1Calls = new AtomicInteger();
@@ -359,10 +359,10 @@ class TossHttpClientTest {
         }
     }
 
-    private TossDistributedTokenCoordinator mockAccountCoordinator(
+    private TossTokenCache mockAccountCoordinator(
             String initialToken, CountDownLatch tokenStored) {
-        TossDistributedTokenCoordinator coordinator = org.mockito.Mockito.mock(
-                TossDistributedTokenCoordinator.class);
+        TossTokenCache coordinator = org.mockito.Mockito.mock(
+                TossTokenCache.class);
         AtomicReference<String> currentToken = new AtomicReference<>(initialToken);
         when(coordinator.obtain(any(), any())).thenAnswer(invocation -> currentToken.get());
         when(coordinator.recover(any(), anyString(), any(), anyBoolean()))
@@ -370,12 +370,12 @@ class TossHttpClientTest {
                     String rejectedToken = invocation.getArgument(1);
                     String current = currentToken.get();
                     if (!current.equals(rejectedToken)) {
-                        // 이미 다른 인스턴스가 저장해 둔 canonical 토큰 재사용 — 전파 대기 불필요
+                        // 이미 다른 스레드가 캐시에 넣어 둔 토큰 재사용 — 전파 대기 불필요
                         return new TokenCoordinator.RecoveredToken(current, false);
                     }
                     TokenCoordinator.TokenIssuer issuer = invocation.getArgument(2);
                     if ("token-1".equals(rejectedToken)) {
-                        // 최근 발급 지문 보호 구간 내 재사용 — 전파 대기 필요
+                        // 최근 발급 보호 구간 내 재사용 — 전파 대기 필요
                         return new TokenCoordinator.RecoveredToken(rejectedToken, true);
                     }
                     String issued = issuer.issue().accessToken();
@@ -451,7 +451,7 @@ class TossHttpClientTest {
         TossHttpClient client = newClient();
         when(tossAuthApi.getToken(any(), anyString(), anyString())).thenReturn("token-0");
         when(tossAuthApi.recoverToken(any(), anyString(), anyString(), anyString(), anyBoolean()))
-                .thenReturn(new TossDistributedTokenCoordinator.RecoveredToken("token-x", false));
+                .thenReturn(new TokenCoordinator.RecoveredToken("token-x", false));
         for (int i = 0; i < 4; i++) expectPost(withUnauthorizedRequest());
         assertThat(BrokerApiException.isRejection(postFailure(client))).isTrue();
     }

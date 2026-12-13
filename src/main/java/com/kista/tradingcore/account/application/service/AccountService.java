@@ -43,7 +43,7 @@ public class AccountService {
     private final AccountPort accountPort;
     private final BrokerConnectionTesters connectionTesters; // 증권사별 연결테스트 라우터
     private final BrokerEnabledPort brokerEnabledPort; // 증권사 신규 등록 허용 여부 (trading TradingPolicyService가 구현 — 정책 소유자)
-    private final AccountTokenEvictionPort accountTokenEvictionPort; // 키 교체·탈퇴 시 증권사 토큰 캐시(Meritz DB·Toss Redis) 제거
+    private final AccountTokenEvictionPort accountTokenEvictionPort; // 키 교체·탈퇴 시 증권사 토큰 캐시(Meritz DB) 제거
     private final AccountOpenOrderCancelPort openOrderCancelPort; // 계좌 삭제 전 미체결 주문 취소 (trading이 구현)
     private final AccountDeletionWriter deletionWriter; // 계좌 삭제 DB 쓰기 (취소 HTTP를 트랜잭션 밖에 두기 위해 분리)
     private final Clock clock; // API 키 만료일 계산·입력 검증 기준 시각
@@ -162,7 +162,7 @@ public class AccountService {
             if (cause == null || !cause.contains(DEDUPE_UNIQUE_INDEX)) throw e;
             throw new Account.DuplicateAccountException(cmd.appKey());
         }
-        accountTokenEvictionPort.evict(List.of(accountId)); // 옛 키로 발급된 Meritz·Toss 토큰 캐시 제거
+        accountTokenEvictionPort.evict(List.of(accountId)); // 옛 키로 발급된 Meritz 토큰 캐시 제거(Toss는 client_id 키라 새 키가 곧 새 캐시)
         log.info("[accountId={}] 계좌 키 교체: broker={}", accountId, account.broker());
         return saved;
     }
