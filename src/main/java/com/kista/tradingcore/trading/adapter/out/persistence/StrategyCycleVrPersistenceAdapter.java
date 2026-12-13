@@ -41,7 +41,8 @@ class StrategyCycleVrPersistenceAdapter implements StrategyCycleVrPort {
                 entity.getStrategyCycleId(),
                 entity.getValue(),
                 entity.getGradient(),
-                entity.getPoolLimitRate()
+                entity.getPoolLimitRate(),
+                entity.getRampWeeks() != null ? entity.getRampWeeks().longValue() : null
         );
     }
 
@@ -53,6 +54,7 @@ class StrategyCycleVrPersistenceAdapter implements StrategyCycleVrPort {
         entity.setValue(detail.value());
         entity.setGradient(detail.gradient());
         entity.setPoolLimitRate(detail.poolLimitRate());
+        entity.setRampWeeks(detail.rampWeeks() != null ? Math.toIntExact(detail.rampWeeks()) : null);
         return entity;
     }
 }
