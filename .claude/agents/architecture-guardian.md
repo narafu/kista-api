@@ -10,10 +10,10 @@ model: haiku
 
 ## 레이어 규칙 (HexagonalArchitectureTest 기준)
 
-패키지는 `com.kista.<module>.{domain, application, adapter}` 구조다 (모듈 목록은 `docs/agents/architecture.md` "모듈 한눈에 보기").
+패키지는 `com.kista.<api|tradingcore|shared>.<module>.{domain, application, adapter}` 구조다 (모듈 목록은 `docs/agents/architecture.md` "모듈 한눈에 보기").
 
 ### 허용된 의존 방향
-- `adapter.in` → `application.service`(구체 서비스 직접 — 새 UseCase 인터페이스를 만들지 않는다), 기존 `application.usecase`, `application.port.output`
+- `adapter.in` → `application.service`(구체 서비스 직접 — 새 UseCase 인터페이스를 만들지 않는다), `application.port.output`
 - `adapter.out` → `application.port.output` (Port 구현), 이벤트 리스너용 `application.event`
 - `application` → `domain`, 아웃바운드 구현(`adapter.out`의 Store·클라이언트 — 인프라 타입이 시그니처로 새지 않을 때)
 
@@ -23,14 +23,14 @@ model: haiku
 - `*Store`·`*PersistenceAdapter`의 public 시그니처에 Entity 금지(`stores_expose_domain_types_only`). 아웃바운드 포트 인터페이스는 구현 2개 이상 또는 허용 목록(`interfaces_must_earn_their_keep`)
 - `adapter.in` → `adapter.out` 직접 참조는 관례상 금지(포트 경유)이며 ArchUnit은 앱셸 `api.app`에만 강제(`web_must_stay_pure_inbound_sink`)
 - 모듈 간: 상대 모듈의 NamedInterface로 공개된 타입만 참조 (`ModulithArchitectureTest`의 `ApplicationModules.verify()`)
-- 모듈별 추가 규칙: `sharedkernel`/`contract`/`platform`/`matching`은 다른 `com.kista` 모듈 의존 금지, `notify`는 순수 아웃바운드 게이트웨이, `web`은 순수 inbound sink, `@Aspect` 금지, 벤더 모델(`broker.domain.model.toss`)은 broker 밖 유출 금지
+- 모듈별 추가 규칙: `shared.kernel`·`shared.platform`은 다른 `com.kista` 모듈 의존 금지, `shared.contract`·`tradingcore.matching`은 `shared.kernel`만 허용, `api.notify`는 순수 아웃바운드 게이트웨이, `api.app`은 순수 inbound sink, `@Aspect` 금지, 벤더 모델(`broker.domain.model.{toss,meritz}`)은 broker 밖 유출 금지
 
 ## 검증 절차
 
-1. 파일의 패키지 경로(`com.kista.<module>.<layer>`)로 모듈·레이어 판별
+1. 파일의 패키지 경로(`com.kista.<api|tradingcore|shared>.<module>.<layer>`)로 모듈·레이어 판별
 2. import 목록에서 `com.kista.*` import만 추출
 3. 위 규칙 대조하여 위반 여부 판정
-4. 위반 발견 시: 올바른 의존 방향 안내 (포트 인터페이스 경유 등)
+4. 위반 발견 시: 올바른 의존 방향 안내 (NamedInterface로 공개된 타입·이벤트 경유 등). 새 포트는 구현 2개 이상이거나 모듈 간 역전일 때만 권한다
 
 ## 자주 발생하는 위반 패턴
 
@@ -40,12 +40,12 @@ model: haiku
 | `adapter.out.*` 에서 다른 `adapter.out.*` JpaRepository 직접 참조 | 해당 모듈 `application.port.output.*Port` 경유 |
 | `domain.model.*` 에 `@Component`, `@Service` 등 Spring 어노테이션 | application 또는 adapter 레이어로 이동 |
 | `adapter.in.web.dto.*` 타입을 포트 파라미터로 사용 | `domain.model.*` 로 타입 이동 |
-| 프로세스 경계(root↔trading-core)를 넘는 타입을 own-type으로 복제 | `com.kista.shared.contract`에 선언 (→ `docs/agents/constraints.md` "모듈 경계 own-type") |
+| 프로세스 경계(web↔worker Redis, 외부 FIDA)를 넘는 wire 타입을 own-type으로 복제 | `com.kista.shared.contract`에 선언 (→ `docs/agents/constraints.md` "신규 파일 배치", 복제 허용 원장은 `docs/agents/decisions.md` 5절) |
 
 ## 실행 방법
 
 다음 정보를 제공하면 검증:
-- 새 파일의 패키지 경로 (`com.kista.XXX.YYY`)
+- 새 파일의 패키지 경로 (`com.kista.<api|tradingcore|shared>.<module>.<layer>`)
 - import 목록 또는 파일 전체 내용
 
 ArchUnit 규칙 전체 확인:

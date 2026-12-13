@@ -1,7 +1,6 @@
 package com.kista.tradingcore.notify.adapter.out.gateway;
 
 import com.kista.tradingcore.trading.application.event.OrderCancelFailedEvent;
-import com.kista.tradingcore.notify.application.port.output.TradingNotifyPort;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
@@ -17,18 +16,18 @@ import static org.mockito.Mockito.verify;
 @ExtendWith(MockitoExtension.class)
 class OrderCancelFailureNotifierTest {
 
-    @Mock TradingNotifyPort notifyPort;
+    @Mock TradingNotifyAdapter notifyAdapter;
 
     @Test
     void onOrderCancelFailed_forwardsSummaryToNotifyPort() {
-        OrderCancelFailureNotifier notifier = new OrderCancelFailureNotifier(notifyPort);
+        OrderCancelFailureNotifier notifier = new OrderCancelFailureNotifier(notifyAdapter);
         UUID strategyId = UUID.randomUUID();
         OrderCancelFailedEvent event = new OrderCancelFailedEvent(strategyId, 2, "orderId=a: 오류1; orderId=b: 오류2");
 
         notifier.onOrderCancelFailed(event);
 
         ArgumentCaptor<Exception> captor = ArgumentCaptor.forClass(Exception.class);
-        verify(notifyPort).notifyError(captor.capture());
+        verify(notifyAdapter).notifyError(captor.capture());
         assertThat(captor.getValue().getMessage())
                 .contains(strategyId.toString())
                 .contains("2건")

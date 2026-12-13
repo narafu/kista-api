@@ -35,9 +35,6 @@ com.kista.tradingcore.broker.application.port.output.BrokerTokenCachePort
 com.kista.tradingcore.calendar.application.port.output.MarketCalendarPort
 com.kista.tradingcore.calendar.application.port.output.MarketCalendarRefreshPort
 com.kista.tradingcore.calendar.application.port.output.MarketHolidayStorePort
-com.kista.tradingcore.notify.application.port.output.TradingNotifyPort
-com.kista.tradingcore.notify.application.port.output.TradingRealtimeNotificationPort
-com.kista.tradingcore.notify.application.port.output.TradingUserNotificationPort
 com.kista.tradingcore.privacy.application.port.output.PrivacyTradePort
 com.kista.tradingcore.trading.application.port.output.CycleCapitalEventPort
 com.kista.tradingcore.trading.application.port.output.CyclePositionInfiniteDetailPort

@@ -24,13 +24,13 @@ bash 명령으로 해당 서비스 디렉토리의 최신 버전 확인 후 +1:
 브랜치/워크트리 간 미머지 마이그레이션 파일이 있으면 버전 번호가 충돌할 수 있다 (병렬 브랜치가 같은 버전 번호의 서로 다른 파일을 만들어 실제 배포 롤백 2회 발생). 로컬 ls뿐 아니라 아래 명령으로 다른 브랜치의 최근 마이그레이션도 함께 확인할 것:
   git log --all --diff-filter=A -- 'src/main/resources/db/migration/*' 'src/main/resources/db/migration-trading/*'
 
-root와 trading 마이그레이션은 `kista-web`·`kista-worker` 순차 배포 backward-compat(expand/contract)을 지켜야 한다 (→ `docs/agents/constraints.md` Flyway 절, 상세는 `docs/agents/flyway.md`).
+root와 trading 마이그레이션은 `kista-web`·`kista-worker` 순차 배포 backward-compat(expand/contract)을 지켜야 한다 (→ `docs/agents/constraints.md` "영속성" 절, 상세는 `docs/agents/flyway.md`).
 
 ## 2. Entity ↔ SQL 크로스체크 (필수)
 
 - Entity @Column의 nullable/length/precision/scale 값이 SQL 컬럼 정의와 일치하는지 확인
-- ddl-auto: validate 가 precision/scale 불일치를 부팅 시 SchemaManagementException으로 즉시 잡음
-- NOT NULL 불일치는 런타임까지 무증상 → null 삽입 시 DataIntegrityViolationException
+- ddl-auto: validate 는 컬럼 누락과 타입 종류 불일치만 부팅 시 SchemaManagementException으로 잡는다
+- length/precision/scale·NOT NULL 불일치는 통과하므로 직접 대조한다 (NOT NULL은 null 삽입 시 DataIntegrityViolationException)
 
 ## 3. 필수 규칙
 
@@ -52,10 +52,10 @@ FK 선언: 반드시 명시적 이름 사용
 
 ## 4. 테이블 재생성 패턴 (컬럼 순서 변경 필요 시)
 
-  -- named UNIQUE 제약 먼저 제거
-  ALTER TABLE xxx_old DROP CONSTRAINT IF EXISTS uq_xxx;
   ALTER TABLE xxx RENAME TO xxx_old;
-  -- PK 인덱스명은 스키마 전역 — 새 테이블 생성 전 리네임 필수, named 인덱스는 DROP
+  -- named UNIQUE 제약은 RENAME 직후·CREATE 전에 제거
+  ALTER TABLE xxx_old DROP CONSTRAINT IF EXISTS uq_xxx;
+  -- PK 인덱스명은 스키마 전역이고 테이블 RENAME을 따라가지 않는다 — 새 테이블 생성 전 리네임, named 인덱스는 DROP
   ALTER INDEX xxx_pkey RENAME TO xxx_old_pkey;
   DROP INDEX idx_xxx_...;
   CREATE TABLE xxx (...);
@@ -64,7 +64,8 @@ FK 선언: 반드시 명시적 이름 사용
   -- 인덱스·타 테이블에서 참조하던 FK 재생성 (과거 예시 파일은 baseline 스쿼시로 사라짐)
 
 실제 제약명 확인: SELECT conname FROM pg_constraint WHERE conrelid = '<table>'::regclass AND contype = 'f';
-PK 인덱스도 Postgres가 자동 리네임(t_pkey → t_old_pkey) — RENAME 후 수동 ALTER INDEX t_pkey ... 호출 시 "relation does not exist" 오류 (운영 배포 실패 사례, commit 6fdc65d). 별도 ALTER INDEX 불필요, 새 테이블 CREATE 시 자동으로 새 t_pkey 생성됨
+실제 PK 인덱스명 확인: SELECT indexname FROM pg_indexes WHERE schemaname = '<schema>' AND tablename = '<table>';
+PK 인덱스명이 `<table>_pkey`가 아닐 수 있다 — 없는 이름으로 ALTER INDEX를 쓰면 "relation does not exist"로 배포가 실패한다. 운영 DB에서 실제 이름을 확인해 그 이름으로 쓴다. 리네임을 빼면 새 PK 인덱스가 `<table>_pkey1`로 생긴다
 
 ## 5. 검증
 
