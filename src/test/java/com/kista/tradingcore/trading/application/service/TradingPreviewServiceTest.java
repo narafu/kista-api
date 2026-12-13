@@ -387,6 +387,24 @@ class TradingPreviewServiceTest {
     }
 
     @Test
+    void previewBatchForOwner_usesAccountOwner_andReturnsProjection() {
+        PlannedOrder sellOrder = PlannedOrder.of(LocalDate.now(FIXED), StrategyTicker.SOXL, OrderType.LIMIT,
+                OrderDirection.SELL, 3, new BigDecimal("25.00"));
+        CycleOrderStrategy.OrderPlan plan = new CycleOrderStrategy.OrderPlan(null, null, List.of(sellOrder));
+        when(accountPort.findByIdOrThrow(ACCOUNT.id())).thenReturn(ACCOUNT);
+        when(strategyPort.findByAccountId(ACCOUNT.id())).thenReturn(List.of(STRATEGY));
+        when(planBuilder.build(eq(STRATEGY), eq(TRADING_ACCOUNT), eq(STRATEGY_CYCLE), any(), any()))
+                .thenReturn(new StrategyOrderPlanBuilder.PlanResult(plan, null));
+
+        TradingPreviewService.OwnerPreviews result = service.previewBatchForOwner(ACCOUNT.id());
+
+        // 소유자 id로 previewBatch와 같은 소유권 검증을 거친다 — 화면 미리보기와 같은 판정
+        verify(accountPort).requireOwnedAccount(ACCOUNT.id(), ACCOUNT.userId());
+        assertThat(result.account()).isEqualTo(TRADING_ACCOUNT);
+        assertThat(result.previews()).containsOnlyKeys(STRATEGY.id());
+    }
+
+    @Test
     void previewBatch_skips_archived() {
         Strategy archived = aStrategy()
                 .accountId(ACCOUNT.id())

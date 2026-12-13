@@ -189,4 +189,15 @@ class TradingAlertNotifierTest {
 
         verify(userNotificationAdapter).notifyDcaRoundSkipped(profile, event);
     }
+
+    @Test
+    void onPreOpenShortageWarning_userPath_callsUserNotificationPort() {
+        when(userProfilePort.findByUserId(userId)).thenReturn(Optional.of(profile));
+        var event = new com.kista.tradingcore.trading.application.event.PreOpenShortageWarningEvent(
+                userId, accountNickname, java.time.LocalDate.of(2026, 12, 15), java.util.List.of());
+
+        notifier().onPreOpenShortageWarning(event);
+
+        verify(userNotificationAdapter).notifyPreOpenShortage(profile, event);
+    }
 }
