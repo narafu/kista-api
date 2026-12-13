@@ -1,8 +1,8 @@
 ## com.kista.api.ops (`:api`)
 
-Spring Modulith 모듈(CLOSED, id `ops`) — 옛 `api.admin`. 관리자 조회·정정·감사·오류 로그·런타임 설정·텔레그램 봇. 리스너 2개는 R5까지 `api.admin`에 남는다. "domain"·"port" NamedInterface, service·adapter internal.
+Spring Modulith 모듈(CLOSED, id `ops`) — 옛 `api.admin`. 관리자 조회·정정·감사·오류 로그·런타임 설정·텔레그램 봇. R5에서 리스너 2개도 `adapter/in/event`로 옮겼다. "domain"·"port" NamedInterface, service·adapter internal.
 
-- 오류 로그(`app_error_logs`) 저장 입구는 `api.admin`의 `AppErrorRaisedListener`(동기 `@EventListener`: 발행 지점이 트랜잭션 밖이라 AFTER_COMMIT은 이벤트를 버린다) 하나다 — trading-core 발행분도 같은 애플리케이션이라 직접 받는다(옛 `stream:app.error`는 삭제).
+- 오류 로그(`app_error_logs`) 저장 입구는 `AppErrorRaisedListener`(동기 `@EventListener`: 발행 지점이 트랜잭션 밖이라 AFTER_COMMIT은 이벤트를 버린다) 하나다 — trading-core 발행분도 같은 애플리케이션이라 직접 받는다(옛 `stream:app.error`는 삭제).
 - ops는 trading-core 서비스·포트를 직접 주입한다(내부 HTTP·`*HttpAdapter` 없음). 응답·요청 record(`AccountSummaryResponse`·`OrderResponse`·`StrategyResponse`·`TradeCorrection*`·`Privacy*` 등)는 `ops/domain/model`이 소유하고 `from()`/`toCommand()`로 도메인과 변환한다. `AccountSummaryResponse`는 id/userId/accountNo/broker/createdAt 5필드로 의도적으로 좁힌 응답이다(appKey/secretKey 등 평문 비밀 제외). trading-core 예외는 그대로 올라와 각 모듈 `*ProblemDetails`가 매핑한다(옛 `Admin*` 표지 예외 삭제).
 - 엔진 경로: `AdminAccountController`·`AdminTradeController`·`AdminPrivacyTradeController`·`AdminSettingsController`는 `@EngineEndpoint`+Caddy `@trading`이라 worker가 서빙하고 web으로 오면 503 `WRONG_ROLE`이다. `GET /api/admin/settings`도 클래스 단위라 worker 경로다(배포 창에 web 직행 요청은 503). 대시보드·사용자·관측 화면의 `AdminQueryService`는 web이 trading-core 포트로 엔진 데이터를 읽기만 한다(05 9절 읽기 전용 기본값, 목록은 `fable-review/questions.md`).
 - `AdminService.changeRole`은 자기 강등과 마지막 ADMIN 강등을 막고(`UserPort.countByRole`) `UserService.changeRole`에 위임하며 감사 로그만 남긴다. 저장·AT 무효화(`BlacklistPort`)는 user가 캡슐화한다.

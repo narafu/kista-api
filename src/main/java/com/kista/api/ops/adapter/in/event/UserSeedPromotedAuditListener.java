@@ -1,4 +1,4 @@
-package com.kista.api.admin.adapter.in.event;
+package com.kista.api.ops.adapter.in.event;
 
 import com.kista.api.ops.application.port.output.AuditLogPort;
 import com.kista.api.user.domain.model.UserRole;
