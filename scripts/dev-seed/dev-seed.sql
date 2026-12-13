@@ -121,11 +121,11 @@ FROM trading.strategy_cycle c
 JOIN trading.strategy s ON s.id = c.strategy_id
 JOIN trading.accounts a ON a.id = s.account_id
 JOIN LATERAL (SELECT deposit FROM trading.cycle_position
-              WHERE strategy_cycle_id = c.id AND deleted_at IS NULL ORDER BY created_at LIMIT 1) p ON true
+              WHERE strategy_cycle_id = c.id ORDER BY created_at LIMIT 1) p ON true
 CROSS JOIN generate_series(c.start_date + 1, (now() AT TIME ZONE 'Asia/Seoul')::date - 1, interval '1 day') d
 WHERE a.user_id = '00000000-0000-0000-0000-000000000001' AND a.broker = 'TOSS'
   AND a.nickname LIKE '[시드]%' AND s.status = 'PAUSED'
-  AND c.end_date IS NULL AND c.deleted_at IS NULL AND s.deleted_at IS NULL AND a.deleted_at IS NULL
+  AND c.end_date IS NULL AND s.deleted_at IS NULL AND a.deleted_at IS NULL
   AND extract(isodow FROM d) < 6;
 
 INSERT INTO trading.cycle_position (id, strategy_cycle_id, deposit, closing_price, avg_price, holdings, created_at)
@@ -156,7 +156,7 @@ CROSS JOIN (VALUES (1, 'BUY', 28.15, 4, 'FILLED'), (2, 'BUY', 27.50, 5, 'CANCELL
     AS o(seq, direction, price, quantity, status)
 WHERE a.user_id = '00000000-0000-0000-0000-000000000001' AND a.broker = 'TOSS'
   AND a.nickname LIKE '[시드]%' AND s.status = 'PAUSED'
-  AND c.end_date IS NULL AND c.deleted_at IS NULL AND s.deleted_at IS NULL AND a.deleted_at IS NULL
+  AND c.end_date IS NULL AND s.deleted_at IS NULL AND a.deleted_at IS NULL
   AND extract(isodow FROM d) < 6
 ON CONFLICT (id) DO NOTHING;
 
