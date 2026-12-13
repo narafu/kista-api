@@ -5,6 +5,8 @@ import com.kista.shared.kernel.StrategyType;
 import com.kista.tradingcore.account.application.port.output.AccountPort;
 import com.kista.tradingcore.account.domain.model.Account;
 import com.kista.tradingcore.broker.application.port.output.BrokerPricePort;
+import com.kista.tradingcore.broker.domain.model.BrokerCallFailedException;
+import com.kista.tradingcore.support.StubBrokerApiException;
 import com.kista.tradingcore.support.TradingFixtures;
 import com.kista.tradingcore.trading.application.port.output.StrategyPort;
 import com.kista.tradingcore.trading.domain.model.FieldRejectedException;
@@ -150,6 +152,36 @@ class CapitalAdjustmentServiceTest {
 
         assertThatThrownBy(() -> service.inject(strategyId, userId, new InjectCapitalCommand(null, 10, new BigDecimal("45.50"))))
                 .isInstanceOf(IllegalStateException.class).hasMessage("현재가를 조회하지 못했습니다.");
+        verifyNoInteractions(capitalLedger);
+    }
+
+    @Test
+    @DisplayName("주식 추가의 현재가 조회가 예상 밖으로 실패하면 502 BrokerCallFailedException — VR(단가 입력)·PRIVACY(단가 생략) 모두, 원장은 건드리지 않는다")
+    void shareInjection_priceCallFailure_isBrokerCallFailed() {
+        // VR은 단가를 넣어도 V 증분에 현재가를 쓰고, PRIVACY는 단가를 비우면 현재가를 대입한다 — 두 경로 모두 BrokerCallGuard.wrap을 지난다
+        for (InjectCapitalCommand cmd : List.of(
+                new InjectCapitalCommand(null, 10, new BigDecimal("45.50")),
+                new InjectCapitalCommand(null, 10, null))) {
+            StrategyType type = cmd.sharePrice() != null ? StrategyType.VR : StrategyType.PRIVACY;
+            IllegalStateException cause = new IllegalStateException("시세 없음");
+            StrategyTicker t = stub(type);
+            when(brokerPricePort.currentPrices(account.toBrokerRef(), List.of(t))).thenThrow(cause);
+
+            assertThatThrownBy(() -> service.inject(strategyId, userId, cmd))
+                    .as(type.name()).isExactlyInstanceOf(BrokerCallFailedException.class).hasCause(cause);
+        }
+        verifyNoInteractions(capitalLedger);
+    }
+
+    @Test
+    @DisplayName("주식 추가의 현재가 조회가 증권사 타입 예외면 502로 바꾸지 않고 그대로 전파한다(503·422·429 매핑 보존)")
+    void shareInjection_brokerTypedFailure_passesThrough() {
+        StrategyTicker t = stub(StrategyType.VR);
+        StubBrokerApiException outage = new StubBrokerApiException("점검 중");
+        when(brokerPricePort.currentPrices(account.toBrokerRef(), List.of(t))).thenThrow(outage);
+
+        assertThatThrownBy(() -> service.inject(strategyId, userId, new InjectCapitalCommand(null, 10, null)))
+                .isSameAs(outage);
         verifyNoInteractions(capitalLedger);
     }
 
