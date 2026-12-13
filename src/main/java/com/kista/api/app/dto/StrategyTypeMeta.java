@@ -32,6 +32,8 @@ public record StrategyTypeMeta(
         boolean tickerFixed,           // 티커 고정 여부 (선택 불가, 단일 티커)
         @Schema(description = "리버스모드 배지 표시 가드")
         boolean supportsReverseMode,   // 리버스모드 배지 표시 가드
+        @Schema(description = "투자금 주식 추가 시 매수단가 필수 여부 (false면 비워 두면 현재가로 넣는다)")
+        boolean requiresCapitalSharePrice, // 투자금 주식 추가 매수단가 필수 여부 (UI 필수/선택 표시 SSOT)
         @Schema(description = "분할 수 옵션 (빈 목록이면 분할 개념 없음)")
         List<Integer> divisionCounts,  // 분할 수 옵션 — 빈 목록이면 분할 개념 없음
         @Schema(description = "사용자 선택 주문유형 name() 목록 (빈 목록이면 선택 없음)")
@@ -64,6 +66,7 @@ public record StrategyTypeMeta(
                 capability.requiresPrivacyBase(),
                 capability.tickerFixed(),
                 capability.supportsReverseMode(),
+                capability.requiresCapitalSharePrice(),
                 capability.divisionCounts(),
                 names(capability.orderTypes()), names(capability.directions()),
                 names(capability.frequencies()), names(capability.conditionIndicators()),

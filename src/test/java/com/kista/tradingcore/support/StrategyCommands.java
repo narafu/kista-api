@@ -88,11 +88,6 @@ public final class StrategyCommands {
         private Integer intervalWeeks;                 // 리밸런싱 주기
         private Integer recurringAmount;               // 주기당 추가 예수금
         private VrRampInput vrRamp = VrRampInput.NONE; // 램프 입력
-        private Integer injectShares;                  // 투자금 추가 주식 수
-        private BigDecimal injectSharePrice;           // 주입 주식 매수단가
-        private BigDecimal injectDeposit;              // 투자금 추가 예수금
-        private Integer withdrawShares;                // 투자금 인출 주식 수
-        private BigDecimal withdrawDeposit;            // 투자금 인출 예수금
 
         private Reconfigure() {
         }
@@ -102,17 +97,9 @@ public final class StrategyCommands {
         public Reconfigure intervalWeeks(Integer v) { intervalWeeks = v; return this; }
         public Reconfigure recurringAmount(Integer v) { recurringAmount = v; return this; }
         public Reconfigure vrRamp(VrRampInput v) { vrRamp = v; return this; }
-        public Reconfigure injectShares(Integer shares, BigDecimal price) { injectShares = shares; injectSharePrice = price; return this; }
-        public Reconfigure injectShares(Integer shares, String price) { return injectShares(shares, price == null ? null : new BigDecimal(price)); }
-        public Reconfigure injectDeposit(BigDecimal v) { injectDeposit = v; return this; }
-        public Reconfigure injectDeposit(String v) { return injectDeposit(new BigDecimal(v)); }
-        public Reconfigure withdrawShares(Integer v) { withdrawShares = v; return this; }
-        public Reconfigure withdrawDeposit(BigDecimal v) { withdrawDeposit = v; return this; }
-        public Reconfigure withdrawDeposit(String v) { return withdrawDeposit(new BigDecimal(v)); }
 
         public ReconfigureVrCommand build() {
-            return new ReconfigureVrCommand(bandWidth, intervalWeeks, recurringAmount, vrRamp, injectShares,
-                    injectSharePrice, injectDeposit, withdrawShares, withdrawDeposit);
+            return new ReconfigureVrCommand(bandWidth, intervalWeeks, recurringAmount, vrRamp);
         }
     }
 }

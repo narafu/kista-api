@@ -5,15 +5,19 @@ import com.kista.tradingcore.calendar.application.port.output.MarketCalendarPort
 import com.kista.tradingcore.calendar.domain.model.MarketSessionTimes;
 import org.junit.jupiter.api.Test;
 
+import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneId;
 import java.time.ZonedDateTime;
 import java.util.List;
 import java.util.Optional;
+import java.util.function.Function;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
@@ -44,6 +48,35 @@ class SessionTradeDatesTest {
         assertThat(SessionTradeDates.nextTradeDate(time, calendar)).isEqualTo(date.plusDays(1));
         when(calendar.findSession(date)).thenThrow(new IllegalStateException("캘린더가 없습니다."));
         assertThatThrownBy(() -> SessionTradeDates.nextTradeDate(time, calendar)).isInstanceOf(IllegalStateException.class);
+    }
+
+    @Test
+    void tradeDateResolverReadsEachDateOnceAndUsesActualClose() {
+        // 이미 일어난 시각을 여러 번 분류할 때 날짜별 세션은 한 번만 읽는다 — 경계는 nextTradeDate와 같다(실제 마감 30분 전)
+        LocalDate date = LocalDate.of(2026, 1, 6);
+        ZonedDateTime close = date.atTime(6, 0).atZone(TimeZones.KST);
+        when(calendar.findSession(date)).thenReturn(Optional.of(new MarketSessionTimes(close.minusHours(6).toInstant(), close.toInstant())));
+        Function<Instant, LocalDate> resolver = SessionTradeDates.tradeDateResolver(calendar);
+
+        assertThat(resolver.apply(close.minusMinutes(31).toInstant())).isEqualTo(date);
+        assertThat(resolver.apply(close.minusMinutes(30).toInstant())).isEqualTo(date.plusDays(1));
+        verify(calendar, times(1)).findSession(date);
+    }
+
+    @Test
+    void tradeDateResolverFallsBackToHolidayBoundaryWhenSessionIsMissingOrInvalid() {
+        // 지난 시각 분류(개장 pool 등)는 세션 행이 없거나 깨져도 막지 않고 휴장일과 같은 04:30 KST 경계로 본다
+        LocalDate missing = LocalDate.of(2027, 1, 4);
+        LocalDate invalid = LocalDate.of(2027, 1, 5);
+        when(calendar.findSession(missing)).thenThrow(new IllegalStateException("시장 세션 미적재: " + missing));
+        when(calendar.findSession(invalid)).thenThrow(new IllegalStateException("잘못된 시장 세션: " + invalid));
+        Function<Instant, LocalDate> resolver = SessionTradeDates.tradeDateResolver(calendar);
+
+        for (LocalDate date : List.of(missing, invalid)) {
+            assertThat(resolver.apply(date.atTime(4, 29).atZone(TimeZones.KST).toInstant())).isEqualTo(date);
+            assertThat(resolver.apply(date.atTime(4, 30).atZone(TimeZones.KST).toInstant())).isEqualTo(date.plusDays(1));
+            verify(calendar, times(1)).findSession(date);
+        }
     }
 
     @Test

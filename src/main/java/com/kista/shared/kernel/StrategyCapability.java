@@ -18,7 +18,8 @@ public record StrategyCapability(
         List<OrderDirection> directions,      // 사용자 선택 방향 — 빈 목록이면 선택 없음 (DCA만 값)
         List<DcaFrequency> frequencies,       // DCA 실행 주기 옵션
         List<DcaIndicator> conditionIndicators, // DCA 조건 지표 옵션
-        Set<Broker> supportedBrokers          // 등록 가능 증권사 — 빈 집합이면 전체 허용
+        Set<Broker> supportedBrokers,         // 등록 가능 증권사 — 빈 집합이면 전체 허용
+        boolean requiresCapitalSharePrice     // 투자금 주식 추가 시 매수단가 필수 여부 (INFINITE·DCA true — 평단이 회차·규칙 계산에 바로 쓰인다; 아니면 비우면 현재가)
 ) {
     public StrategyCapability {
         // 방어적 복사 — 상수 공유 중 외부 변경 차단, EnumSet 순서(ordinal)를 유지해 UI 티커 정렬을 보존
@@ -39,9 +40,10 @@ public record StrategyCapability(
     // 비DCA 전략 공용 — DCA 선택지 4종을 빈 목록으로 채운다
     public static StrategyCapability basic(Set<StrategyTicker> tickers, boolean tickerFixed, boolean requiresPrivacyBase,
                                            boolean supportsReverseMode, boolean supportsCycleSeed,
-                                           List<Integer> divisionCounts, Set<Broker> supportedBrokers) {
+                                           List<Integer> divisionCounts, Set<Broker> supportedBrokers,
+                                           boolean requiresCapitalSharePrice) {
         return new StrategyCapability(tickers, tickerFixed, requiresPrivacyBase, supportsReverseMode, supportsCycleSeed, divisionCounts,
-                List.of(), List.of(), List.of(), List.of(), supportedBrokers);
+                List.of(), List.of(), List.of(), List.of(), supportedBrokers, requiresCapitalSharePrice);
     }
 
     // 증권사 등록 가능 여부 — 빈 집합은 전체 허용

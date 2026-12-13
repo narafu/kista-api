@@ -16,9 +16,11 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
+import org.mockito.InOrder;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.transaction.support.TransactionOperations;
 
 import java.math.BigDecimal;
 import java.time.Instant;
@@ -48,6 +50,7 @@ class VrCycleRolloverServiceTest {
     @Mock ApplicationEventPublisher eventPublisher;
     @Mock MarketCalendarPort marketCalendarPort;
     @Mock MarketDataClient marketData;
+    @Mock CyclePositionPort cyclePositionPort;
 
     VrCycleRolloverService service;
 
@@ -105,7 +108,8 @@ class VrCycleRolloverServiceTest {
         service = new VrCycleRolloverService(
                 strategyCycleVrPort, strategyVrDetailPort, strategyCyclePort,
                 cycleSnapshotCreator, eventPublisher,
-                marketCalendarPort, marketData);
+                marketCalendarPort, marketData,
+                cyclePositionPort, TransactionOperations.withoutTransaction());
         ctx = new BatchContext(VR_STRATEGY, CYCLE, ACCOUNT, USER);
         // 램프 재계산 기준 — 최초 사이클 시작일 조회 기본 stub (CYCLE 자신이 최초 사이클인 케이스)
         // due 미도래·cycleVr 미존재 등 조기 return 테스트는 호출 자체가 없어 unnecessary stub 문제 없음(lenient)
@@ -114,6 +118,10 @@ class VrCycleRolloverServiceTest {
         lenient().when(marketCalendarPort.isMarketOpen(any())).thenReturn(true);
         lenient().when(marketCalendarPort.usSessionDateOf(any())).thenAnswer(inv -> ((LocalDate) inv.getArgument(0)).minusDays(1)); // KST 거래일 → 미국 세션일
         lenient().when(marketData.requireConfirmedClose(any(), any())).thenReturn(CLOSING_PRICE);
+        // 롤오버는 잠금 뒤 최신 포지션을 다시 읽는다 — 기본은 마감 리포트가 저장한 POST_BALANCE 그대로
+        lenient().when(cyclePositionPort.findLatestOne(CYCLE_ID)).thenReturn(Optional.of(position(POST_BALANCE)));
+        // 잠금 뒤 재확인 — 기본은 이 사이클이 여전히 열린 최신 사이클
+        lenient().when(strategyCyclePort.requireLatestByStrategyId(STRATEGY_ID)).thenReturn(CYCLE);
     }
 
     @Test
@@ -124,7 +132,7 @@ class VrCycleRolloverServiceTest {
         when(strategyCycleVrPort.findByCycleId(CYCLE_ID)).thenReturn(Optional.of(CYCLE_VR));
         when(strategyVrDetailPort.findByStrategyVersionId(STRATEGY_VERSION_ID)).thenReturn(Optional.of(DETAIL));
 
-        service.rollIfDue(ctx, POST_BALANCE, CLOSING_PRICE, today);
+        service.rollIfDue(ctx, CLOSING_PRICE, today);
 
         verify(cycleSnapshotCreator, never()).rolloverVrCycle(any(), any(), any(), any());
     }
@@ -145,7 +153,7 @@ class VrCycleRolloverServiceTest {
                         .createdAt(Instant.now())
                         .build());
 
-        service.rollIfDue(ctx, POST_BALANCE, CLOSING_PRICE, today);
+        service.rollIfDue(ctx, CLOSING_PRICE, today);
 
         // 기존 자산 = 예수금 1000 + 보유 10주 x 종가 50 = 1500
         verify(cycleSnapshotCreator).rolloverVrCycle(eq(CYCLE_ID), eq(new BigDecimal("1500.00")), eq(today), any());
@@ -175,7 +183,7 @@ class VrCycleRolloverServiceTest {
                         .createdAt(Instant.now())
                         .build());
 
-        service.rollIfDue(ctx, POST_BALANCE, CLOSING_PRICE, today);
+        service.rollIfDue(ctx, CLOSING_PRICE, today);
 
         // 종료일/신규 시작일 모두 due일 그대로 — 배치가 밀려 실행된 today가 아님 (스케쥴 앵커 고정)
         verify(cycleSnapshotCreator).rolloverVrCycle(eq(CYCLE_ID), eq(new BigDecimal("1500.00")), eq(dueDate), any());
@@ -211,7 +219,7 @@ class VrCycleRolloverServiceTest {
                         .createdAt(Instant.now())
                         .build());
 
-        service.rollIfDue(ctx, POST_BALANCE, CLOSING_PRICE, today);
+        service.rollIfDue(ctx, CLOSING_PRICE, today);
 
         // 평가금 = holdings(10) × 직전 거래일 종가(60.00) = 600.00 — due일 자체가 아닌 직전 거래일 종가로 계산됨
         verify(marketData).requireConfirmedClose(StrategyTicker.TQQQ, lastTradingDay.minusDays(1));
@@ -219,6 +227,35 @@ class VrCycleRolloverServiceTest {
         CycleSnapshotCreator.VrCycleStart holidayStart = created();
         assertThat(holidayStart.closingPrice()).isEqualTo(holidayEvalPrice);
         assertThat(holidayStart.startDate()).isEqualTo(lastTradingDay);
+    }
+
+    @Test
+    @DisplayName("운영 중 재설정으로 새 버전이 있으면 — due일은 사이클 버전 주기, 새 사이클·V′는 활성 버전 값")
+    void activeVersionDiffers_dueFromCycleVersion_newCycleUsesActiveVersion() {
+        UUID activeVersionId = UUID.randomUUID();
+        // 활성 버전: 2주 주기, 적립금 +100
+        StrategyVrDetail active = new StrategyVrDetail(activeVersionId, 2, new BigDecimal("20.00"), 100,
+                10, 52, 26, 10, new BigDecimal("0.50"), 52, 26, new BigDecimal("0.50"));
+        when(strategyCycleVrPort.findByCycleId(CYCLE_ID)).thenReturn(Optional.of(CYCLE_VR));
+        when(strategyVrDetailPort.findByStrategyVersionId(STRATEGY_VERSION_ID)).thenReturn(Optional.of(DETAIL));
+        when(strategyVrDetailPort.findActiveByStrategyId(STRATEGY_ID)).thenReturn(Optional.of(active));
+
+        // 2주 차: 활성 버전 주기로는 due지만 사이클 버전(4주) 기준 미도래 → 롤오버 없음
+        service.rollIfDue(ctx, CLOSING_PRICE, CYCLE_START.plusWeeks(2));
+        verify(cycleSnapshotCreator, never()).rolloverVrCycle(any(), any(), any(), any());
+
+        LocalDate today = CYCLE_START.plusWeeks(4);
+        when(cycleSnapshotCreator.rolloverVrCycle(any(), any(), any(), any(CycleSnapshotCreator.VrCycleStart.class)))
+                .thenReturn(aStrategyCycle().strategyId(STRATEGY_ID).strategyVersionId(activeVersionId)
+                        .startAmount(USD_DEPOSIT).startDate(today).createdAt(Instant.now()).build());
+        service.rollIfDue(ctx, CLOSING_PRICE, today);
+
+        CycleSnapshotCreator.VrCycleStart start = created();
+        assertThat(start.strategyVersionId()).isEqualTo(activeVersionId);
+        BigDecimal expected = VrPosition.nextValue(
+                CYCLE_VR.value(), USD_DEPOSIT, CYCLE_VR.gradient(), 100,
+                BigDecimal.valueOf(POST_BALANCE.wholeShares()).multiply(CLOSING_PRICE));
+        assertThat(start.newValue()).isEqualByComparingTo(expected);
     }
 
     @Test
@@ -240,7 +277,7 @@ class VrCycleRolloverServiceTest {
                         .createdAt(Instant.now())
                         .build());
 
-        service.rollIfDue(ctx, POST_BALANCE, CLOSING_PRICE, today);
+        service.rollIfDue(ctx, CLOSING_PRICE, today);
 
         // newValue 캡처 후 범위 검증 (소수점 반올림 허용 ±0.01)
         CycleSnapshotCreator.VrCycleStart start = created();
@@ -266,7 +303,7 @@ class VrCycleRolloverServiceTest {
                         .createdAt(Instant.now())
                         .build());
 
-        service.rollIfDue(ctx, POST_BALANCE, CLOSING_PRICE, today);
+        service.rollIfDue(ctx, CLOSING_PRICE, today);
         CycleSnapshotCreator.VrCycleStart start = created();
         assertThat(start.gradient()).isEqualTo(CYCLE_VR.gradient()); // 10 이월
     }
@@ -288,7 +325,7 @@ class VrCycleRolloverServiceTest {
                         .createdAt(Instant.now())
                         .build());
 
-        service.rollIfDue(ctx, POST_BALANCE, CLOSING_PRICE, today);
+        service.rollIfDue(ctx, CLOSING_PRICE, today);
         CycleSnapshotCreator.VrCycleStart start = created();
         assertThat(start.poolLimitRate()).isEqualByComparingTo(new BigDecimal("0.50"));
     }
@@ -310,13 +347,39 @@ class VrCycleRolloverServiceTest {
         when(strategyCycleVrPort.findByCycleId(CYCLE_ID)).thenReturn(Optional.of(negVrDetail));
         when(strategyVrDetailPort.findByStrategyVersionId(STRATEGY_VERSION_ID)).thenReturn(Optional.of(negDetail));
 
-        service.rollIfDue(ctx, zeroHoldingsBalance, CLOSING_PRICE, today);
+        when(cyclePositionPort.findLatestOne(CYCLE_ID)).thenReturn(Optional.of(position(zeroHoldingsBalance)));
+        service.rollIfDue(ctx, CLOSING_PRICE, today);
 
         verify(cycleSnapshotCreator, never()).rolloverVrCycle(any(), any(), any(), any());
         verify(eventPublisher).publishEvent(argThat((Object ev) -> ev instanceof TradingErrorEvent tee
                 && tee.userId() == null)); // 관리자 알림
         verify(eventPublisher).publishEvent(argThat((Object ev) -> ev instanceof TradingErrorEvent tee
                 && USER.userId().equals(tee.userId()))); // 사용자 알림
+    }
+
+    @Test
+    @DisplayName("V=0, holdings>0(현금 시작 bootstrap 뒤 첫 롤오버): 평가금을 기준 V로 써서 V′ = 평가금 + pool/G + 적립금")
+    void rollIfDue_valueZeroWithHoldings_usesEvaluationAsBase() {
+        StrategyCycleVrDetail zeroCycleVr = new StrategyCycleVrDetail(
+                CYCLE_ID, BigDecimal.ZERO, 10, new BigDecimal("0.75"));
+        StrategyVrDetail depositDetail = new StrategyVrDetail(
+                STRATEGY_VERSION_ID, 2, new BigDecimal("15.00"), 0,
+                10, 52, 26, 10, new BigDecimal("0.75"), 52, 26, new BigDecimal("0.75"));
+        AccountBalance postBalance = new AccountBalance(89, new BigDecimal("80.00"), new BigDecimal("2880.00"));
+        LocalDate today = CYCLE_START.plusWeeks(2);
+
+        when(strategyCycleVrPort.findByCycleId(CYCLE_ID)).thenReturn(Optional.of(zeroCycleVr));
+        when(strategyVrDetailPort.findByStrategyVersionId(STRATEGY_VERSION_ID)).thenReturn(Optional.of(depositDetail));
+
+        when(cyclePositionPort.findLatestOne(CYCLE_ID)).thenReturn(Optional.of(position(postBalance)));
+        service.rollIfDue(ctx, CLOSING_PRICE, today);
+
+        // 평가금 = 89 × 확정 종가, V′ = 평가금 + 2880/10 (괴리항 0)
+        BigDecimal evaluation = BigDecimal.valueOf(89).multiply(CLOSING_PRICE);
+        BigDecimal expected = evaluation.add(new BigDecimal("288")).setScale(2, java.math.RoundingMode.HALF_UP);
+        ArgumentCaptor<CycleSnapshotCreator.VrCycleStart> captor = ArgumentCaptor.forClass(CycleSnapshotCreator.VrCycleStart.class);
+        verify(cycleSnapshotCreator).rolloverVrCycle(eq(CYCLE_ID), any(), eq(today), captor.capture());
+        assertThat(captor.getValue().newValue()).isEqualByComparingTo(expected);
     }
 
     @Test
@@ -333,7 +396,8 @@ class VrCycleRolloverServiceTest {
         when(strategyCycleVrPort.findByCycleId(CYCLE_ID)).thenReturn(Optional.of(zeroCycleVr));
         when(strategyVrDetailPort.findByStrategyVersionId(STRATEGY_VERSION_ID)).thenReturn(Optional.of(depositDetail));
 
-        service.rollIfDue(ctx, postBalance, CLOSING_PRICE, today);
+        when(cyclePositionPort.findLatestOne(CYCLE_ID)).thenReturn(Optional.of(position(postBalance)));
+        service.rollIfDue(ctx, CLOSING_PRICE, today);
 
         // 종료금액은 적립 반영 전(pre-injection) 총자산 기준 — evaluation=0, pool=0 → 0.00
         // V′ 공식은 원래 pool(0, 적립 반영 전) 사용 — recurringAmount는 별도 항으로만 더해짐
@@ -369,7 +433,7 @@ class VrCycleRolloverServiceTest {
                         .createdAt(Instant.now())
                         .build());
 
-        service.rollIfDue(ctx, POST_BALANCE, CLOSING_PRICE, today);
+        service.rollIfDue(ctx, CLOSING_PRICE, today);
 
         // 종료금액은 인출 반영 전 pool(1000) 기준 총자산 그대로
         verify(cycleSnapshotCreator).rolloverVrCycle(eq(CYCLE_ID), eq(new BigDecimal("1500.00")), eq(today), any());
@@ -389,7 +453,7 @@ class VrCycleRolloverServiceTest {
         when(strategyCycleVrPort.findByCycleId(CYCLE_ID)).thenReturn(Optional.of(CYCLE_VR));
         when(strategyVrDetailPort.findByStrategyVersionId(STRATEGY_VERSION_ID)).thenReturn(Optional.of(overWithdrawDetail));
 
-        service.rollIfDue(ctx, POST_BALANCE, CLOSING_PRICE, today);
+        service.rollIfDue(ctx, CLOSING_PRICE, today);
 
         verify(cycleSnapshotCreator, never()).rolloverVrCycle(any(), any(), any(), any());
         verify(eventPublisher).publishEvent(argThat((Object ev) -> ev instanceof TradingErrorEvent tee
@@ -405,7 +469,7 @@ class VrCycleRolloverServiceTest {
         when(strategyCycleVrPort.findByCycleId(CYCLE_ID)).thenReturn(Optional.of(CYCLE_VR));
         when(strategyVrDetailPort.findByStrategyVersionId(STRATEGY_VERSION_ID)).thenReturn(Optional.of(DETAIL));
 
-        service.rollIfDue(ctx, POST_BALANCE, null, today);
+        service.rollIfDue(ctx, null, today);
 
         verify(cycleSnapshotCreator, never()).rolloverVrCycle(any(), any(), any(), any());
         verify(eventPublisher).publishEvent(argThat((Object ev) -> ev instanceof TradingErrorEvent tee
@@ -420,7 +484,7 @@ class VrCycleRolloverServiceTest {
         when(strategyVrDetailPort.findByStrategyVersionId(STRATEGY_VERSION_ID)).thenReturn(Optional.of(DETAIL));
         when(marketData.requireConfirmedClose(any(), any())).thenThrow(new IllegalStateException("TQQQ 종가를 조회하지 못했습니다."));
 
-        service.rollIfDue(ctx, POST_BALANCE, CLOSING_PRICE, today);
+        service.rollIfDue(ctx, CLOSING_PRICE, today);
 
         verify(cycleSnapshotCreator, never()).rolloverVrCycle(any(), any(), any(), any());
         verify(eventPublisher, times(1)).publishEvent(argThat((Object ev) -> ev instanceof TradingErrorEvent tee
@@ -434,7 +498,7 @@ class VrCycleRolloverServiceTest {
         when(strategyCycleVrPort.findByCycleId(CYCLE_ID)).thenReturn(Optional.empty());
         when(strategyVrDetailPort.findByStrategyVersionId(STRATEGY_VERSION_ID)).thenReturn(Optional.of(DETAIL));
 
-        service.rollIfDue(ctx, POST_BALANCE, CLOSING_PRICE, today);
+        service.rollIfDue(ctx, CLOSING_PRICE, today);
 
         verify(cycleSnapshotCreator, never()).rolloverVrCycle(any(), any(), any(), any());
         verify(eventPublisher).publishEvent(argThat((Object ev) -> ev instanceof TradingErrorEvent tee
@@ -456,7 +520,7 @@ class VrCycleRolloverServiceTest {
                         .createdAt(Instant.now())
                         .build());
 
-        service.rollIfDue(ctx, POST_BALANCE, CLOSING_PRICE, today);
+        service.rollIfDue(ctx, CLOSING_PRICE, today);
 
         // postBalance가 새 사이클 스냅샷에 그대로 전달됨 확인
         CycleSnapshotCreator.VrCycleStart start = created();
@@ -481,7 +545,7 @@ class VrCycleRolloverServiceTest {
                         .createdAt(Instant.now())
                         .build());
 
-        service.rollIfDue(ctx, POST_BALANCE, CLOSING_PRICE, today);
+        service.rollIfDue(ctx, CLOSING_PRICE, today);
 
         verify(eventPublisher).publishEvent(new NewCycleStartedEvent(USER.userId(), ACCOUNT.id(), ACCOUNT.nickname(),
                 VR_STRATEGY.type(), VR_STRATEGY.ticker(), USD_DEPOSIT));
@@ -523,7 +587,7 @@ class VrCycleRolloverServiceTest {
         // 테스트 픽스처 유효성 자체 검증 — 실제로 유예기간을 넘겨 상승했는지 확인
         assertThat(expectedGradient).isGreaterThan(CYCLE_VR.gradient());
 
-        service.rollIfDue(ctx, POST_BALANCE, CLOSING_PRICE, today);
+        service.rollIfDue(ctx, CLOSING_PRICE, today);
         CycleSnapshotCreator.VrCycleStart start = created();
         // 스냅샷(cycleVr.gradient()=10)이 아니라 램프 재계산값이 사용돼야 함
         assertThat(start.gradient()).isEqualTo(expectedGradient);
@@ -562,7 +626,7 @@ class VrCycleRolloverServiceTest {
         BigDecimal expectedRate = rampingDetail.poolLimitRateAt(expectedWeeks);
         assertThat(expectedRate).isLessThan(rampingDetail.initialPoolLimitRate()); // 실제로 하강했는지 픽스처 유효성 확인
 
-        service.rollIfDue(ctx, POST_BALANCE, CLOSING_PRICE, today);
+        service.rollIfDue(ctx, CLOSING_PRICE, today);
         CycleSnapshotCreator.VrCycleStart start = created();
         assertThat(start.poolLimitRate()).isEqualByComparingTo(expectedRate);
     }
@@ -594,10 +658,90 @@ class VrCycleRolloverServiceTest {
                         .createdAt(Instant.now())
                         .build());
 
-        service.rollIfDue(ctx, POST_BALANCE, CLOSING_PRICE, today);
+        service.rollIfDue(ctx, CLOSING_PRICE, today);
         CycleSnapshotCreator.VrCycleStart start = created();
         assertThat(start.gradient()).isEqualTo(10); // initialGradient
         assertThat(start.poolLimitRate()).isEqualByComparingTo(new BigDecimal("0.75")); // initialPoolLimitRate
+    }
+
+    @Test
+    @DisplayName("리포트 직후 커밋된 투자금 조정 — 사이클을 잠근 뒤 다시 읽은 잔고·V로 롤오버한다")
+    void adjustmentCommittedAfterReport_rolloverUsesBalanceAndValueReadUnderLock() {
+        // 마감 리포트(마커 커밋) 뒤, 롤오버가 사이클을 잠그기 전에 주식 4주 인출이 커밋된 상황:
+        // 잠금 전에는 인출 전 값(10주·V 55)이 보이고, 잠금 뒤에는 인출 후 값(6주·V 33)이 보인다
+        LocalDate today = CYCLE_START.plusWeeks(4);
+        boolean[] locked = {false};
+        doAnswer(inv -> { locked[0] = true; return null; }).when(strategyCyclePort).lockForUpdate(CYCLE_ID);
+        StrategyCycleVrDetail afterWithdrawalVr = new StrategyCycleVrDetail(
+                CYCLE_ID, new BigDecimal("33.00"), 10, new BigDecimal("500.00"));
+        AccountBalance afterWithdrawal = new AccountBalance(6, new BigDecimal("45.00"), USD_DEPOSIT);
+        when(strategyCycleVrPort.findByCycleId(CYCLE_ID))
+                .thenAnswer(inv -> Optional.of(locked[0] ? afterWithdrawalVr : CYCLE_VR));
+        doAnswer(inv -> Optional.of(position(locked[0] ? afterWithdrawal : POST_BALANCE)))
+                .when(cyclePositionPort).findLatestOne(CYCLE_ID);
+        when(strategyVrDetailPort.findByStrategyVersionId(STRATEGY_VERSION_ID)).thenReturn(Optional.of(DETAIL));
+
+        service.rollIfDue(ctx, CLOSING_PRICE, today);
+
+        // 종료금액 = 1000 + 6×50 = 1300, 새 사이클은 6주 승계
+        verify(cycleSnapshotCreator).rolloverVrCycle(eq(CYCLE_ID), eq(new BigDecimal("1300.00")), eq(today), any());
+        CycleSnapshotCreator.VrCycleStart start = created();
+        assertThat(start.postBalance().wholeShares()).isEqualTo(6);
+        // V′ = 33 + 1000/10 + (300 − 33)/(2√10) = 33 + 100 + 42.216… = 175.22
+        assertThat(start.newValue()).isEqualByComparingTo("175.22");
+    }
+
+    @Test
+    @DisplayName("잠금을 기다리는 동안 다른 실행이 이미 롤오버했으면 건너뛴다(새 사이클·알림 없음)")
+    void rolledOverByAnotherRunWhileWaitingForLock_skips() {
+        LocalDate today = CYCLE_START.plusWeeks(4);
+        when(strategyCycleVrPort.findByCycleId(CYCLE_ID)).thenReturn(Optional.of(CYCLE_VR));
+        when(strategyVrDetailPort.findByStrategyVersionId(STRATEGY_VERSION_ID)).thenReturn(Optional.of(DETAIL));
+        StrategyCycle alreadyRolled = aStrategyCycle()
+                .id(UUID.randomUUID())
+                .strategyId(STRATEGY_ID)
+                .strategyVersionId(STRATEGY_VERSION_ID)
+                .startAmount(USD_DEPOSIT)
+                .startDate(today)
+                .createdAt(Instant.now())
+                .build();
+        when(strategyCyclePort.requireLatestByStrategyId(STRATEGY_ID)).thenReturn(alreadyRolled);
+
+        service.rollIfDue(ctx, CLOSING_PRICE, today);
+
+        InOrder order = inOrder(strategyCyclePort);
+        order.verify(strategyCyclePort).lockForUpdate(CYCLE_ID);
+        order.verify(strategyCyclePort).requireLatestByStrategyId(STRATEGY_ID);
+        verify(cycleSnapshotCreator, never()).rolloverVrCycle(any(), any(), any(), any());
+        verify(eventPublisher, never()).publishEvent(any(Object.class));
+    }
+
+    @Test
+    @DisplayName("잠금을 기다리는 동안 사이클이 종료됐으면 건너뛴다")
+    void cycleEndedWhileWaitingForLock_skips() {
+        LocalDate today = CYCLE_START.plusWeeks(4);
+        when(strategyCycleVrPort.findByCycleId(CYCLE_ID)).thenReturn(Optional.of(CYCLE_VR));
+        when(strategyVrDetailPort.findByStrategyVersionId(STRATEGY_VERSION_ID)).thenReturn(Optional.of(DETAIL));
+        StrategyCycle ended = aStrategyCycle()
+                .id(CYCLE_ID)
+                .strategyId(STRATEGY_ID)
+                .strategyVersionId(STRATEGY_VERSION_ID)
+                .startAmount(USD_DEPOSIT)
+                .startDate(CYCLE_START)
+                .endDate(today)
+                .createdAt(Instant.now())
+                .build();
+        when(strategyCyclePort.requireLatestByStrategyId(STRATEGY_ID)).thenReturn(ended);
+
+        service.rollIfDue(ctx, CLOSING_PRICE, today);
+
+        verify(cycleSnapshotCreator, never()).rolloverVrCycle(any(), any(), any(), any());
+        verify(eventPublisher, never()).publishEvent(any(Object.class));
+    }
+
+    private static CyclePosition position(AccountBalance balance) {
+        return TradingFixtures.aCyclePosition().strategyCycleId(CYCLE_ID)
+                .holdings(balance.holdings()).avgPrice(balance.avgPrice()).deposit(balance.deposit()).build();
     }
 
     // rolloverVrCycle에 넘긴 입력 캡처 (정확히 1회 호출 검증 포함)

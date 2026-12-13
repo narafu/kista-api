@@ -120,8 +120,10 @@ class StrategyActionJudgmentTest {
     }
 
     @Test
-    void non_vr_withdraw_still_blocked_with_holdings_and_zero_deposit() {
-        assertThat(reasonOf(detail(StrategyType.INFINITE, StrategyStatus.ACTIVE, true, 5, BigDecimal.ZERO), WITHDRAW_CAPITAL)).isEqualTo(BlockReason.NO_WITHDRAWABLE_BALANCE);
+    void non_vr_withdraw_allowed_with_holdings_and_zero_deposit() {
+        // 모든 전략이 주식 인출을 지원 — 예수금 0이어도 보유 주식이 있으면 인출 가능
+        assertThat(reasonOf(detail(StrategyType.INFINITE, StrategyStatus.ACTIVE, true, 5, BigDecimal.ZERO), WITHDRAW_CAPITAL)).isNull();
+        assertThat(reasonOf(detail(StrategyType.DCA, StrategyStatus.ACTIVE, true, 5, BigDecimal.ZERO), WITHDRAW_CAPITAL)).isNull();
     }
 
     @Test

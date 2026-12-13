@@ -4,13 +4,20 @@ import com.kista.shared.platform.time.TimeZones;
 import com.kista.tradingcore.calendar.application.port.output.MarketCalendarPort;
 import com.kista.tradingcore.calendar.domain.model.MarketSessionTimes;
 
+import lombok.extern.slf4j.Slf4j;
+
+import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZonedDateTime;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
+import java.util.function.Function;
 
 // KST 거래일 전환은 해당 날짜의 실제 마감 배치 시각을 따른다
 // trading 서비스들이 쓰는 거래일 계산 — 이 타입만 공개
+@Slf4j
 @org.springframework.modulith.NamedInterface("api")
 public final class SessionTradeDates {
 
@@ -21,6 +28,28 @@ public final class SessionTradeDates {
     public static LocalDate nextTradeDate(ZonedDateTime now, MarketCalendarPort calendar) {
         LocalDate today = now.withZoneSameInstant(TimeZones.KST).toLocalDate();
         return MarketSessionTimes.nextTradeDate(now, calendar.findSession(today));
+    }
+
+    // 이미 지난 시각 → 그 시각의 KST 거래일(nextTradeDate와 같은 경계) — 한 번의 조회·계산 안에서 여러 시각을 분류할 때 쓴다(호출마다 새로 만든다)
+    // 날짜별 세션을 한 번만 읽고, 그 날짜 행이 미적재·검증 실패면 휴장일과 같은 04:30 KST 경계로 폴백한다 — 지난 조정의 분류(VR 개장 pool)라
+    // fail-closed로 상세·목록·주문 계산을 막지 않는다. 폴백 차이는 그날 실제 마감 30분 전~04:30 사이뿐(서머타임은 같고 표준시는 1시간, 조기 폐장은 더)
+    public static Function<Instant, LocalDate> tradeDateResolver(MarketCalendarPort calendar) {
+        Map<LocalDate, Optional<MarketSessionTimes>> sessions = new HashMap<>();
+        return at -> {
+            ZonedDateTime kst = at.atZone(TimeZones.KST);
+            Optional<MarketSessionTimes> session = sessions.computeIfAbsent(kst.toLocalDate(), date -> sessionOrBoundary(date, calendar));
+            return MarketSessionTimes.nextTradeDate(kst, session);
+        };
+    }
+
+    // findSession 계약상 미적재·검증 실패는 ISE — 지난 시각 분류에서만 empty(휴장 경계)로 낮춘다
+    private static Optional<MarketSessionTimes> sessionOrBoundary(LocalDate tradeDateKst, MarketCalendarPort calendar) {
+        try {
+            return calendar.findSession(tradeDateKst);
+        } catch (IllegalStateException e) {
+            log.warn("지난 시각 거래일 판정 — 세션을 읽지 못해 04:30 KST 경계로 폴백합니다: {}", e.getMessage());
+            return Optional.empty();
+        }
     }
 
     // date부터 첫 개장 거래일(KST) — 연도 캘린더 미적재면 isMarketOpen이 계속 false라 범위를 넘으면 empty
