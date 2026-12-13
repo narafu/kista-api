@@ -32,6 +32,12 @@ public record FinanceAccount(
         return new FinanceAccount(id, groupId, userId, accountType, name, accountNo, memo, institution, owner, createdAt);
     }
 
+    // 수정: 식별자·소유(id·groupId·userId)와 createdAt은 그대로 두고 커맨드의 입력 필드만 바꾼 사본
+    public FinanceAccount with(FinanceAccountCommand command) {
+        return new FinanceAccount(id, groupId, userId, command.accountType(), command.name(), command.accountNo(),
+                command.memo(), command.institution(), command.owner(), createdAt);
+    }
+
     @Getter
     @RequiredArgsConstructor
     public enum Type {

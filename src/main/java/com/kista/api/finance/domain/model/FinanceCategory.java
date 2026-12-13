@@ -84,6 +84,11 @@ public record FinanceCategory(
         return new FinanceCategory(id, groupId, parentId, userId, type, name, sortOrder, createdAt);
     }
 
+    // 수정: 이름·정렬 순서만 바꾼 사본. type·parentId는 생성 후 불변이라 커맨드에 값이 실려와도 무시한다
+    public FinanceCategory with(FinanceCategoryCommand command) {
+        return new FinanceCategory(id, groupId, parentId, userId, type, command.name(), command.sortOrder(), createdAt);
+    }
+
     // 같은 그룹·같은 부모 아래 카테고리명 중복 — uq_finance_categories_group_parent_name 위반을 어댑터가 이 예외로 변환
     public static class DuplicateNameException extends RuntimeException {
         public DuplicateNameException(String name) {

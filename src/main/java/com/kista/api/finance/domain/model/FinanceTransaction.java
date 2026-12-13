@@ -28,4 +28,10 @@ public record FinanceTransaction(
     public FinanceTransaction withGroupId(UUID groupId) {
         return new FinanceTransaction(id, groupId, categoryId, userId, transactionDate, amount, memo, createdAt);
     }
+
+    // 수정: 식별자·소유(id·groupId·userId)와 createdAt은 그대로 두고 커맨드의 입력 필드만 바꾼 사본
+    public FinanceTransaction with(FinanceTransactionCommand command) {
+        return new FinanceTransaction(id, groupId, command.categoryId(), userId,
+                command.transactionDate(), command.amount(), command.memo(), createdAt);
+    }
 }
