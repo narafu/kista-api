@@ -410,6 +410,18 @@
   - `GET /api/admin/settings`는 클래스 단위 `@EngineEndpoint`라 worker 의존(배포 창 503) — 허용, 필요하면 PUT만 분리.
   - 미처리 minor: `@NullMarked` 상실(Task 3), `InvestmentSeries.from` 단위 테스트 없음, BUY-null `@AssertTrue` 테스트 상실, `shared/build.gradle.kts` httpclient5 미사용이나 RestClient 기본 팩토리가 바뀔 수 있어 유지(R 판단), `deploy/server/roles`·`docker-compose.yml`의 "kista-web이 worker 내부 API를 호출" 주석은 낡았다(적용 순서는 그대로 유지).
 
+### Q-38 05 R4: 알림 모듈 병합을 언제 할지
+- 상태: 답변됨(2026-12-10)
+- 묶음·태스크: N2 / 지침서 05 R4
+- 걸린 곳: 16절 "notification은 단일 모듈로 합친다(사용자 결정). R0 뒤라 가능하다"가 `RootPackageBoundaryTest.tradingCoreMainMustNotDependOnApi`와 맞지 않는다.
+- 근거: 이동 대상별 판정은 05 18절 표. 매매 리스너는 R5까지 `tradingcore.notify`에 남아 발송 어댑터를 부르고, `api.notify` 발송부는 `api.user`를 읽어 어느 쪽으로 모아도 tradingcore → api가 생긴다.
+- 선택지:
+  - ① R4는 포트 3개 삭제만 하고 병합은 ⑦ 뒤, 13 U5(발송 통로)와 함께 한다 — **권고**. 가드를 건드리지 않고, 병합에 필요한 순환 제거를 U5 설계에서 한 번에 푼다.
+  - ② ⑦(루트 rename)을 R4 앞으로 당긴다. tradingcore → api 금지는 풀리지만 모든 이벤트 FQCN이 바뀌는 가장 위험한 배포가 먼저 오고, user·매매 순환은 그대로 남는다.
+  - ③ 병합을 하지 않고 두 모듈을 유지한다. 공용 발송(`TelegramHttpClient`)은 이미 platform 하나라 남는 중복은 관리자 텔레그램 `notifyError`·`notifyInfo`뿐이다.
+- 답: 사용자 결정(2026-12-10) ① ⑦ 뒤에 13 U5와 함께 병합한다.
+- 멈춘 범위: 모듈 병합만. ①의 포트 삭제는 어느 선택지에서도 필요해 브랜치 `r4`에서 진행했다.
+
 ## Fable 대기 작업 (2026-11-15 추가) — 2026-11-16 처리
 
 | 항목 | 결과 | 원본 |

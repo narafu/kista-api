@@ -1,7 +1,6 @@
 package com.kista.tradingcore.notify.adapter.out.gateway;
 
 import com.kista.tradingcore.trading.application.event.OrderCancelFailedEvent;
-import com.kista.tradingcore.notify.application.port.output.TradingNotifyPort;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.event.TransactionPhase;
@@ -13,12 +12,12 @@ import org.springframework.transaction.event.TransactionalEventListener;
 @RequiredArgsConstructor
 public class OrderCancelFailureNotifier {
 
-    private final TradingNotifyPort notifyPort;
+    private final TradingNotifyAdapter notifyAdapter;
 
     // 트랜잭션 있으면 커밋 후, 없으면 즉시 동기 실행
     @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT, fallbackExecution = true)
     public void onOrderCancelFailed(OrderCancelFailedEvent event) {
-        notifyPort.notifyError(new IllegalStateException(
+        notifyAdapter.notifyError(new IllegalStateException(
                 "주문 취소 실패 " + event.failedCount() + "건 — strategyId=" + event.strategyId()
                         + ": " + event.summary()));
     }

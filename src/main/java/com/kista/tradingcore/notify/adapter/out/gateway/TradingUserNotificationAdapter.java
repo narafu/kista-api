@@ -8,7 +8,6 @@ import com.kista.shared.kernel.StrategyType;
 import com.kista.tradingcore.trading.domain.model.TradingReport;
 import com.kista.shared.kernel.UserPushNotificationRequestedEvent;
 import com.kista.tradingcore.trading.domain.model.TradingUserProfile;
-import com.kista.tradingcore.notify.application.port.output.TradingUserNotificationPort;
 import com.kista.tradingcore.account.application.event.ApiKeyExpiringEvent;
 import com.kista.tradingcore.trading.application.event.DcaRoundSkippedEvent;
 import com.kista.shared.kernel.OrderDirection;
@@ -23,12 +22,11 @@ import java.math.BigDecimal;
 // 커밋 26a1afa1) 원문을 byte-identical하게 유지 — User→TradingUserProfile 타입/접근자만 치환했다.
 @Component
 @RequiredArgsConstructor
-class TradingUserNotificationAdapter implements TradingUserNotificationPort {
+class TradingUserNotificationAdapter {
 
     private final TelegramHttpClient telegramHttpClient;
     private final ApplicationEventPublisher eventPublisher; // FCM 발송을 root 리스너에 위임하는 인프로세스 이벤트 발행
 
-    @Override
     public void notifyTradingReport(TradingUserProfile profile, String accountNickname, TradingReport report) {
         String text = """
                 <b>매매 결산[%s]</b> — %s%n\
@@ -39,7 +37,6 @@ class TradingUserNotificationAdapter implements TradingUserNotificationPort {
         notify(profile, "매매 결산", text);
     }
 
-    @Override
     public void notifyCycleCompleted(TradingUserProfile profile, String accountNickname, StrategyType strategyType,
                                       StrategyTicker ticker, StrategyCycleSeedType cycleSeedType) {
         String text = """
@@ -50,7 +47,6 @@ class TradingUserNotificationAdapter implements TradingUserNotificationPort {
         notify(profile, "사이클 종료", text);
     }
 
-    @Override
     public void notifyNewCycleStarted(TradingUserProfile profile, String accountNickname, StrategyType strategyType,
                                        StrategyTicker ticker, BigDecimal initialDeposit) {
         String text = """
@@ -61,7 +57,7 @@ class TradingUserNotificationAdapter implements TradingUserNotificationPort {
         notify(profile, "새 사이클 시작", text);
     }
 
-    @Override
+    // 소액 시드로 새 사이클을 열 수 없어 전략이 자동 일시정지됨
     public void notifyStrategyAutoPaused(TradingUserProfile profile, String accountNickname, StrategyType strategyType,
                                          StrategyTicker ticker, BigDecimal seed, BigDecimal price) {
         String text = """
@@ -72,7 +68,7 @@ class TradingUserNotificationAdapter implements TradingUserNotificationPort {
         notify(profile, "전략 자동 일시정지", text);
     }
 
-    @Override
+    // 사이클 종료 뒤 다음 사이클을 여는 중 오류가 나 전략이 자동 일시정지됨 — 재개가 새 사이클 시작을 다시 시도한다
     public void notifyCycleRotationFailed(TradingUserProfile profile, String accountNickname, StrategyType strategyType,
                                           StrategyTicker ticker) {
         String text = """
@@ -81,7 +77,7 @@ class TradingUserNotificationAdapter implements TradingUserNotificationPort {
         notify(profile, "전략 자동 일시정지", text);
     }
 
-    @Override
+    // failedCount>0: 증권사 잔고·수량 부족 거절 건수(direction 방향), 0: 전략 원장 상한 거절(BUY)
     public void notifyInsufficientBalance(TradingUserProfile profile, String accountNickname, StrategyType strategyType, StrategyTicker ticker,
                                           int failedCount, boolean partiallyPlaced, OrderDirection direction) {
         String account = TelegramHttpClient.escapeHtml(accountNickname);
@@ -100,12 +96,10 @@ class TradingUserNotificationAdapter implements TradingUserNotificationPort {
         notify(profile, "예수금 부족", text);
     }
 
-    @Override
     public void notifyError(TradingUserProfile profile, Exception e) {
         notify(profile, "매매 오류 발생", "⚠️ <b>매매 오류 발생</b>%n%s".formatted(TelegramHttpClient.escapeHtml(e.getMessage())));
     }
 
-    @Override
     public void notifyBatchInterrupted(TradingUserProfile profile, String accountNickname) {
         String text = """
                 ⏸️ <b>매매 일시 중단</b> — %s%n\
@@ -114,17 +108,15 @@ class TradingUserNotificationAdapter implements TradingUserNotificationPort {
         notify(profile, "매매 일시 중단", text);
     }
 
-    @Override
     public void notifyMarketOpen(TradingUserProfile profile) {
         notify(profile, "장 개시", "🟢 미국 장이 열렸습니다.");
     }
 
-    @Override
     public void notifyMarketClose(TradingUserProfile profile) {
         notify(profile, "장 마감", "🔴 미국 장이 마감되었습니다.");
     }
 
-    @Override
+    // DCA 회차 미주문 사용자 알림
     public void notifyDcaRoundSkipped(TradingUserProfile profile, DcaRoundSkippedEvent e) {
         String direction = e.direction() == null ? "" : e.direction().getLabel() + " ";
         String rule = e.ruleNumber() == null ? "" : " 규칙 " + e.ruleNumber();
@@ -137,7 +129,7 @@ class TradingUserNotificationAdapter implements TradingUserNotificationPort {
         notify(profile, "DCA 미주문", text);
     }
 
-    @Override
+    // API 키 만료 임박·당일 알림
     public void notifyApiKeyExpiring(TradingUserProfile profile, ApiKeyExpiringEvent e) {
         String nickname = TelegramHttpClient.escapeHtml(e.accountNickname());
         String label = e.broker().getLabel();

@@ -2,7 +2,6 @@ package com.kista.tradingcore.notify.adapter.out.gateway;
 
 import com.kista.tradingcore.trading.application.port.output.TradingUserProfilePort;
 import com.kista.tradingcore.trading.domain.model.TradingUserProfile;
-import com.kista.tradingcore.notify.application.port.output.TradingUserNotificationPort;
 import com.kista.tradingcore.trading.application.event.CycleCompletedEvent;
 import com.kista.tradingcore.trading.application.event.NewCycleStartedEvent;
 import org.junit.jupiter.api.Test;
@@ -24,7 +23,7 @@ import com.kista.tradingcore.trading.domain.model.StrategyCycleSeedType;
 @ExtendWith(MockitoExtension.class)
 class CycleLifecycleNotifierTest {
 
-    @Mock TradingUserNotificationPort userNotificationPort;
+    @Mock TradingUserNotificationAdapter userNotificationAdapter;
     @Mock TradingUserProfilePort userProfilePort;
 
     private static final UUID USER_ID = UUID.randomUUID();
@@ -35,27 +34,27 @@ class CycleLifecycleNotifierTest {
     @Test
     void onCycleCompleted_notifiesUserOfCycleCompletion() {
         when(userProfilePort.findByUserId(USER_ID)).thenReturn(Optional.of(PROFILE));
-        CycleLifecycleNotifier notifier = new CycleLifecycleNotifier(userNotificationPort, userProfilePort);
+        CycleLifecycleNotifier notifier = new CycleLifecycleNotifier(userNotificationAdapter, userProfilePort);
         CycleCompletedEvent event = new CycleCompletedEvent(USER_ID, ACCOUNT_ID, ACCOUNT_NICKNAME,
                 StrategyType.INFINITE, StrategyTicker.SOXL, StrategyCycleSeedType.MAINTAIN);
 
         notifier.onCycleCompleted(event);
 
-        verify(userNotificationPort).notifyCycleCompleted(PROFILE, ACCOUNT_NICKNAME,
+        verify(userNotificationAdapter).notifyCycleCompleted(PROFILE, ACCOUNT_NICKNAME,
                 StrategyType.INFINITE, StrategyTicker.SOXL, StrategyCycleSeedType.MAINTAIN);
     }
 
     @Test
     void onNewCycleStarted_notifiesUserOfNewCycle() {
         when(userProfilePort.findByUserId(USER_ID)).thenReturn(Optional.of(PROFILE));
-        CycleLifecycleNotifier notifier = new CycleLifecycleNotifier(userNotificationPort, userProfilePort);
+        CycleLifecycleNotifier notifier = new CycleLifecycleNotifier(userNotificationAdapter, userProfilePort);
         BigDecimal initialDeposit = new BigDecimal("1000.00");
         NewCycleStartedEvent event = new NewCycleStartedEvent(USER_ID, ACCOUNT_ID, ACCOUNT_NICKNAME,
                 StrategyType.INFINITE, StrategyTicker.SOXL, initialDeposit);
 
         notifier.onNewCycleStarted(event);
 
-        verify(userNotificationPort).notifyNewCycleStarted(PROFILE, ACCOUNT_NICKNAME,
+        verify(userNotificationAdapter).notifyNewCycleStarted(PROFILE, ACCOUNT_NICKNAME,
                 StrategyType.INFINITE, StrategyTicker.SOXL, initialDeposit);
     }
 }
