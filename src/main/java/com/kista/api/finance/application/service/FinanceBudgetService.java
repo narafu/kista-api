@@ -96,9 +96,7 @@ public class FinanceBudgetService {
 
         void execute(FinanceBudgetPort budgetPort) {
             if (trimmedEndDate != null) {
-                FinanceBudget trimmed = new FinanceBudget(existing.id(), existing.groupId(), existing.categoryId(),
-                        existing.userId(), existing.applyStartDate(), trimmedEndDate, existing.amount(), existing.createdAt());
-                budgetPort.save(trimmed);
+                budgetPort.save(existing.withApplyEndDate(trimmedEndDate));
             } else {
                 budgetPort.delete(existing.id());
             }
@@ -109,9 +107,7 @@ public class FinanceBudgetService {
         FinanceBudget existing = budgetPort.findByIdOrThrow(budgetId);
         UUID currentGroupId = FinanceAccessSupport.verifyAccessible(existing, userId, financeGroupPort);
         verifyBudgetCommand(userId, currentGroupId, command);
-        FinanceBudget updated = new FinanceBudget(existing.id(), existing.groupId(), command.categoryId(),
-                existing.userId(), command.applyStartDate(), command.applyEndDate(), command.amount(), existing.createdAt());
-        return budgetPort.save(updated);
+        return budgetPort.save(existing.with(command));
     }
 
     // 카테고리가 실제로 접근 가능하고(시스템이거나 본인/내 그룹 소유) 부호 없는 자산 스냅샷 전용 타입은 아닌지,
@@ -142,26 +138,15 @@ public class FinanceBudgetService {
     // 그룹 전환/복귀 시 겹침(EXCLUDE 제약)이 있으면 어댑터가 OverlappingPeriodException으로 변환하므로 그대로 전파.
     public FinanceBudget shareToGroup(UUID budgetId, UUID userId) {
         FinanceBudget existing = budgetPort.findByIdOrThrow(budgetId);
-        return GroupShareSupport.shareToGroup(existing, userId, financeGroupPort.findCurrentGroupId(userId),
-                        "본인 소유 예산만 그룹에 공유할 수 있습니다")
-                .map(shared -> {
-                    FinanceBudget saved = budgetPort.save(shared);
-                    log.info("예산 그룹 공유 전환: budgetId={}, groupId={}", budgetId, saved.groupId());
-                    return saved;
-                })
-                .orElse(existing);
+        UUID currentGroupId = financeGroupPort.findCurrentGroupId(userId).orElse(null);
+        return GroupShareSupport.share(existing, userId, currentGroupId,
+                "본인 소유 예산만 그룹에 공유할 수 있습니다", "예산", budgetPort::save);
     }
 
     // 그룹 공유 예산을 개인 소유로 되돌린다. 소유자는 그대로 유지, groupId만 null로.
     public FinanceBudget unshare(UUID budgetId, UUID userId) {
         FinanceBudget existing = budgetPort.findByIdOrThrow(budgetId);
         UUID currentGroupId = financeGroupPort.findCurrentGroupId(userId).orElse(null);
-        return GroupShareSupport.unshare(existing, userId, currentGroupId)
-                .map(personal -> {
-                    FinanceBudget saved = budgetPort.save(personal);
-                    log.info("[userId={}] 예산 그룹 공유 해제: budgetId={}", userId, budgetId);
-                    return saved;
-                })
-                .orElse(existing);
+        return GroupShareSupport.unshare(existing, userId, currentGroupId, "예산", budgetPort::save);
     }
 }

@@ -237,7 +237,7 @@ fable-ui 요청 반영(2026-11-13, `cross-repo.md` B절 U1·U2): ① 토큰에 `
 | U3 | 통계 대조 테스트 작성(코드 불변)과 갈리는 시나리오 보고 | stats 테스트 | Opus | 없음. 지금 가능 | 새 테스트 통과 + 차이 목록을 `findings/20-stats-divergence.md`로 |
 | U4 | `DailyCycleBook` 추출, 두 계산이 사용. `TradingStatsService` 3분할, `CycleLedgerLoader` | `TC/stats/application/**` | Opus | U3, 03 T7(백테스트가 `InvestmentIndexCalculator`를 쓴다) | `./gradlew :trading-core:test --tests 'com.kista.tradingcore.stats.*' 2>&1 \| grep -E "FAILED\|BUILD"` |
 | U5 | 알림: 문구 스냅샷 → 조립기·포맷 함수 → `TradingErrorEvent` 38곳 분류와 통로 통일 → 메시지 정의 한 번 → 발송 통로 하나 → 리스너 선언 통일·이벤트 이름 | notify 양쪽, `TC/trading/application/service/*`(이벤트 생성 지점) | Opus(분류·통로), Sonnet(치환) | 05 X6·X7. 조립기·포맷 함수와 스냅샷은 지금 가능 | `./gradlew test --tests '*Notif*' 2>&1`은 서브프로젝트별로: `:test`, `:trading-core:test` |
-| U6 | 가계부: `with*`·공유 전환 한 곳·트리 조립 한 곳 | `API/finance/**` | Sonnet | S6(01 단계 B의 finance) 뒤. 삭제 방식 통일은 N7(02) 안에서 | `./gradlew :test --tests 'com.kista.api.finance.*' 2>&1 \| grep -E "FAILED\|BUILD"` |
+| U6 ✅ 2026-12-12(브랜치 `refactor/u6-finance-share-tree`, 배포 전) | 가계부: `with*`·공유 전환 한 곳·트리 조립 한 곳 | `API/finance/**` | Sonnet | S6(01 단계 B의 finance) 뒤. 삭제 방식 통일은 N7(02) 안에서 | `./gradlew :test --tests 'com.kista.api.finance.*' 2>&1 \| grep -E "FAILED\|BUILD"` |
 | U7 | 런타임 설정 한 벌(record 하나, 테이블 하나), `AuditAction` enum, 승인·거절 메서드 2개, `ApprovalCallback` | admin·shared kernel 설정 타입, `MIG-R`·`MIG-T` | Opus | 05 단계 X(내부 HTTP 제거) 뒤, D0=(가) | `./gradlew test 2>&1 \| grep -E "FAILED\|BUILD"` + 운영 설정 값이 전환 전후 같은지 SELECT 비교 |
 | U8 | 오류 상태 통일(8절의 409·502)과 매핑 2건 | 통합 예외 처리기 | Opus | 05 P1, `cross-repo.md` 확인 | 처리기 정책 테스트(07 T3) |
 | U9 | 설정 작은 수정 4건과 `constraints.md` 규칙 2줄(기본값 위치, 리스너 선언) | yml, `.env.example`, docs | Sonnet | 05 P2와 함께 | 양쪽 컨텍스트 로드 테스트 |

@@ -20,9 +20,7 @@ import org.springframework.web.bind.annotation.*;
 
 import java.net.URI;
 import java.util.List;
-import java.util.Map;
 import java.util.UUID;
-import java.util.stream.Collectors;
 
 // 그룹 공용 시스템 카테고리(groupId=null) 관리 전용 — 그룹 사용자용 FinanceCategoryController와는 별도 컨트롤러로
 // 완전히 분리한다. /api/admin/** 전역 매처(SecurityConfig)가 ADMIN 권한을 강제하므로 별도 권한 체크는 불필요.
@@ -39,22 +37,9 @@ public class AdminFinanceCategoryController {
     @ApiResponse(responseCode = "200", description = "조회 성공")
     @GetMapping
     public Items<FinanceCategoryResponse> list(@RequestParam(required = false) FinanceCategory.Type type) {
-        List<FinanceCategory> flat = financeCategoryService.listSystem(type);
-        // FinanceCategoryController.list()와 같은 재귀 트리 조립 패턴 — 그룹 사용자용 컨트롤러는 건드리지 않는다.
-        Map<UUID, List<FinanceCategory>> byParent = flat.stream()
-                .filter(c -> c.parentId() != null)
-                .collect(Collectors.groupingBy(FinanceCategory::parentId));
-        return Items.of(flat.stream()
-                .filter(c -> c.parentId() == null)
-                .map(root -> toResponse(root, byParent))
+        return Items.of(financeCategoryService.listSystemTree(type).stream()
+                .map(FinanceCategoryResponse::from)
                 .toList());
-    }
-
-    private FinanceCategoryResponse toResponse(FinanceCategory category, Map<UUID, List<FinanceCategory>> byParent) {
-        List<FinanceCategoryResponse> children = byParent.getOrDefault(category.id(), List.of()).stream()
-                .map(child -> toResponse(child, byParent))
-                .toList();
-        return FinanceCategoryResponse.from(category, children);
     }
 
     // uq_finance_categories_group_parent_name은 "WHERE group_id IS NOT NULL"이라 시스템 카테고리(groupId=null)에는
