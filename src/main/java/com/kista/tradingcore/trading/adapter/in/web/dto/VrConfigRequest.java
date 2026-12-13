@@ -36,7 +36,6 @@ public record VrConfigRequest(
         // 재설정 요청은 투자금을 받지 않는다 — capital-injection/withdrawal 경로
         return new ReconfigureVrCommand(bandWidth, intervalWeeks, recurringAmount,
                 new VrRampInput(initialGradient, gGraceWeeks, gStepWeeks, gMax,
-                        initialPoolLimitRate, pGraceWeeks, pStepWeeks, poolLimitFloor),
-                null, null, null, null, null);
+                        initialPoolLimitRate, pGraceWeeks, pStepWeeks, poolLimitFloor));
     }
 }

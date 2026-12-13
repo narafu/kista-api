@@ -206,7 +206,7 @@ class TradingServiceTest {
                 new DcaCycleOrderStrategy())); // VR executeBatch 테스트용 · DCA 개장 주문 테스트용
         CycleOrderComputer orderComputer = new CycleOrderComputer(
                 cycleStrategies, cycleHistoryPort, cyclePositionInfiniteDetailPort, strategyInfiniteDetailPort,
-                strategyCycleVrPort, strategyVrDetailPort, orderPort, mock(com.kista.tradingcore.broker.adapter.out.marketdata.MarketDataClient.class), mock(com.kista.tradingcore.calendar.application.port.output.MarketCalendarPort.class));
+                strategyCycleVrPort, strategyVrDetailPort, orderPort, mock(com.kista.tradingcore.broker.adapter.out.marketdata.MarketDataClient.class), mock(com.kista.tradingcore.calendar.application.port.output.MarketCalendarPort.class), mock(com.kista.tradingcore.trading.application.port.output.CycleCapitalEventPort.class));
         CycleRotationService rotationService = new CycleRotationService(
                 cyclePort, strategyVersionPort, strategyInfiniteDetailPort,
                 cycleHistoryPort, cycleSnapshotCreator, eventPublisher, cycleStrategies);
@@ -2429,7 +2429,7 @@ class TradingServiceTest {
         // 당일 생성 가능한 AT_CLOSE 주문이 0건이어도 마감 리포트(saveCyclePosition→rollIfDue)까지는 실행돼야 한다
         // (예수금 부족으로 사다리를 못 만드는 날에도 롤오버 판정이 매일 돌아야 영구 데드락에 빠지지 않음)
         verify(cycleHistoryPort).save(any());
-        verify(vrRolloverService).rollIfDue(any(), any(), any(), any());
+        verify(vrRolloverService).rollIfDue(any(), any(), any());
     }
 
     private TradingAccount account(String accountId) {
@@ -3009,7 +3009,7 @@ class TradingServiceTest {
 
         service.reportClose(List.of(new BatchContext(vr, vrCycle, ACCOUNT, USER)), TODAY, false, true);
 
-        verify(vrRolloverService).rollIfDue(any(), any(), any(), eq(today));
+        verify(vrRolloverService).rollIfDue(any(), any(), eq(today));
     }
 
     // --- 마감 리포트(reportClose) — 장 마감 알림·기준표 점검 ---
@@ -3173,7 +3173,7 @@ class TradingServiceTest {
 
         verify(orderPort).markFilled(cancelled.id(), BigDecimal.ONE, PRICE.setScale(2), OrderStatus.CANCELLED);
         verify(cycleHistoryPort).save(argThat(p -> p.strategyCycleId().equals(PAUSED_CYCLE.id())));
-        verify(vrRolloverService, never()).rollIfDue(any(), any(), any(), any());
+        verify(vrRolloverService, never()).rollIfDue(any(), any(), any());
     }
 
     @Test
@@ -3191,7 +3191,7 @@ class TradingServiceTest {
         verify(cyclePort, never()).save(any()); // StrategyPort mock(CycleRotationService 전용) — 상태 쓰기 없음
         verify(cyclePort, never()).updateStatusUnlessArchived(any(), any());
         verify(cycleSnapshotCreator, never()).createCycleAndSnapshot(any(), any(), any(), any());
-        verify(vrRolloverService, never()).rollIfDue(any(), any(), any(), any());
+        verify(vrRolloverService, never()).rollIfDue(any(), any(), any());
     }
 
     @Test

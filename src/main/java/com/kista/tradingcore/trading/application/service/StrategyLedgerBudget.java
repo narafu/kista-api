@@ -60,6 +60,27 @@ class StrategyLedgerBudget {
                 .toList();
     }
 
+    // 주식 인출 가능 수량 — 장부 보유 − 체결 전 SELL 약정 수량 − 리포트 전 취소 SELL의 보류 체결 수량(모름이면 주문 수량 전체를 상한으로)
+    // 체결 전 SELL이 장부 보유분을 이미 쓰기로 했으므로, 인출로 보유를 줄이면 체결 후 보유가 음수가 된다(DcaPlanInputCollector.reservedSell과 같은 약정 정의)
+    static BigDecimal withdrawableShares(BigDecimal holdings, List<Order> sameDayOrders, List<Order> unreportedCancelledSells) {
+        BigDecimal reserved = sameDayOrders.stream()
+                .filter(o -> o.direction() == OrderDirection.SELL)
+                .map(Order::quantity)
+                .reduce(BigDecimal.ZERO, BigDecimal::add);
+        BigDecimal pendingFilled = unreportedCancelledSells.stream()
+                .map(o -> o.filledQuantity() == null ? o.quantity() : o.filledQuantity())
+                .reduce(BigDecimal.ZERO, BigDecimal::add);
+        return holdings.subtract(reserved).subtract(pendingFilled);
+    }
+
+    // 마감 리포트 전 거래일의 취소 SELL(증권사 접수분) — 체결분이 아직 장부 보유에서 빠지지 않았다. 리포트 후엔 빈 목록
+    List<Order> unreportedCancelledSells(StrategyCycle cycle, LocalDate tradeDate) {
+        if (batchRunPort.isReported(tradeDate, cycle.strategyId())) return List.of();
+        return orderPort.findCancelledByCycleAndDate(cycle.id(), tradeDate).stream()
+                .filter(o -> o.direction() == OrderDirection.SELL && o.isBrokerSubmitted())
+                .toList();
+    }
+
     // 보류 체결분 — 체결량 기록이 있으면 체결 금액, 모름(null, 체결 조회 실패)이면 주문 금액 전체를 상한으로 본다
     BigDecimal pendingCancelledFill(List<Order> unreportedCancelled) {
         return unreportedCancelled.stream()

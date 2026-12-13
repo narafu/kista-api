@@ -6,6 +6,7 @@ import com.kista.shared.kernel.StrategyTicker;
 import com.kista.shared.kernel.StrategyType;
 import com.kista.shared.support.FixedClockTestConfig;
 import com.kista.tradingcore.trading.application.port.output.*;
+import com.kista.tradingcore.trading.domain.model.CycleCapitalEvent;
 import com.kista.tradingcore.trading.domain.model.CyclePosition;
 import com.kista.tradingcore.trading.domain.model.Strategy;
 import com.kista.tradingcore.trading.domain.model.StrategyCycle;
@@ -36,6 +37,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -51,13 +53,15 @@ class StrategyDetailAssemblerTest {
     @Mock StrategyDcaDetailPort dcaDetailPort;
     @Mock DcaExecutionPort dcaExecutionPort;
     @Mock DcaSummaryAssembler dcaSummaryAssembler;
+    @Mock CycleCapitalEventPort cycleCapitalEventPort;
+    @Mock com.kista.tradingcore.calendar.application.port.output.MarketCalendarPort marketCalendarPort; // 미적재(empty) → KST 04:30 경계로 거래일 판정
 
     private final Strategy strategy = aStrategy().type(StrategyType.DCA).ticker(StrategyTicker.UPRO).build();
 
     private StrategyDetailAssembler assembler() {
         return new StrategyDetailAssembler(strategyVersionPort, strategyInfiniteDetailPort, vrStrategyDetailService,
                 strategyCyclePort, cyclePositionPort, cyclePositionInfiniteDetailPort, dcaDetailPort, dcaExecutionPort,
-                dcaSummaryAssembler, FixedClockTestConfig.FIXED);
+                dcaSummaryAssembler, cycleCapitalEventPort, marketCalendarPort, FixedClockTestConfig.FIXED);
     }
 
     @Test
@@ -214,13 +218,142 @@ class StrategyDetailAssemblerTest {
         when(strategyCyclePort.findFirstByStrategyIds(List.of(vr.id()))).thenReturn(Map.of(vr.id(), first));
         when(cyclePositionPort.findFirstByCycleIds(List.of(current.id()))).thenReturn(Map.of(current.id(), opening));
         when(strategyVersionPort.findActiveByStrategyIds(List.of(vr.id()))).thenReturn(Map.of(vr.id(), version));
-        when(vrStrategyDetailService.findVrDetailsByVersionIds(List.of(version.id()))).thenReturn(Map.of(version.id(), vrDetail));
+        when(vrStrategyDetailService.findVrDetailsByVersionIds(any())).thenReturn(Map.of(version.id(), vrDetail));
         when(vrStrategyDetailService.findCycleVrDetailsByCycleIds(List.of(current.id()))).thenReturn(Map.of(current.id(), cycleVr));
 
         assembler().toDetails(List.of(vr), Map.of(vr.accountId(), Currency.USD));
 
         verify(strategyCyclePort, never()).findFirstByStrategyId(any());
-        verify(vrStrategyDetailService).buildSummary(eq(vrDetail), eq(cycleVr), any(), any(),
+        verify(vrStrategyDetailService).buildSummary(eq(vrDetail), eq(vrDetail), eq(cycleVr), any(), any(),
                 eq(LocalDate.of(2026, 12, 26)), eq(LocalDate.of(2026, 12, 12)));
+    }
+
+    // ===== VR 개장 pool — 개장 행에 in-place로 들어간 현금 조정은 다음 롤오버부터(주문 계산과 같은 규칙) =====
+    private static CycleCapitalEvent cashEvent(UUID cycleId, UUID rowId, CycleCapitalEvent.Kind kind, String deposit) {
+        return new CycleCapitalEvent(UUID.randomUUID(), cycleId, rowId, kind, new BigDecimal(deposit), BigDecimal.ZERO,
+                new BigDecimal(deposit), Instant.parse("2026-12-13T03:00:00Z")); // KST 12-13 12:00 → 거래일 12-14 = 12-12 시작 사이클은 시작 후
+    }
+
+    @Test
+    void detail_vr_openingPoolExcludesCashAdjustedOnOpeningRow() {
+        Strategy vr = aStrategy().type(StrategyType.VR).ticker(StrategyTicker.TQQQ).build();
+        StrategyCycle current = aStrategyCycle().strategyId(vr.id()).startAmount(new BigDecimal("1500"))
+                .startDate(LocalDate.of(2026, 12, 12)).createdAt(Instant.EPOCH).build();
+        UUID openingRowId = UUID.randomUUID();
+        // 롤오버 당일 개장 1,000에 500을 추가해 유일한 행이 1,500
+        CyclePosition opening = aCyclePosition().id(openingRowId).strategyCycleId(current.id())
+                .deposit(new BigDecimal("1500")).holdings(BigDecimal.ZERO).createdAt(Instant.EPOCH).build();
+        when(strategyCyclePort.findLatestByStrategyId(vr.id())).thenReturn(Optional.of(current));
+        when(cyclePositionPort.findFirstOne(current.id())).thenReturn(Optional.of(opening));
+        when(cyclePositionPort.findLatestOneByStrategyId(vr.id())).thenReturn(Optional.of(opening));
+        when(cycleCapitalEventPort.findByCycleIds(List.of(current.id()))).thenReturn(List.of(
+                cashEvent(current.id(), openingRowId, CycleCapitalEvent.Kind.INJECT, "500.00")));
+
+        StrategyDetail detail = assembler().toDetail(vr, Currency.USD);
+
+        assertThat(detail.initialDeposit()).isEqualByComparingTo("1000.00");
+        verify(vrStrategyDetailService).findSummary(any(), any(), eq(Optional.of(new BigDecimal("1000.00"))), any(), any(), any());
+    }
+
+    @Test
+    void details_vr_openingPoolExcludesCashAdjustedOnOpeningRow() {
+        Strategy vr = aStrategy().type(StrategyType.VR).ticker(StrategyTicker.TQQQ).build();
+        StrategyCycle current = aStrategyCycle().strategyId(vr.id()).startAmount(new BigDecimal("800"))
+                .startDate(LocalDate.of(2026, 12, 12)).createdAt(Instant.EPOCH).build();
+        UUID openingRowId = UUID.randomUUID();
+        // 롤오버 당일 개장 1,000에서 200을 인출해 유일한 행이 800, RESET(시작 전 재설정)은 개장 원장이라 되돌리지 않는다
+        CyclePosition opening = aCyclePosition().id(openingRowId).strategyCycleId(current.id())
+                .deposit(new BigDecimal("800")).holdings(BigDecimal.ZERO).createdAt(Instant.EPOCH).build();
+        when(strategyCyclePort.findLatestByStrategyIds(List.of(vr.id()))).thenReturn(Map.of(vr.id(), current));
+        when(cyclePositionPort.findFirstByCycleIds(List.of(current.id()))).thenReturn(Map.of(current.id(), opening));
+        when(cycleCapitalEventPort.findByCycleIds(List.of(current.id()))).thenReturn(List.of(
+                cashEvent(current.id(), openingRowId, CycleCapitalEvent.Kind.WITHDRAW, "-200.00"),
+                cashEvent(current.id(), openingRowId, CycleCapitalEvent.Kind.RESET, "100.00")));
+
+        List<StrategyDetail> details = assembler().toDetails(List.of(vr), Map.of(vr.accountId(), Currency.USD));
+
+        assertThat(details.get(0).initialDeposit()).isEqualByComparingTo("1000.00");
+    }
+
+    @Test
+    void detail_vr_openingPoolKeepsCashAddedBeforeStart() {
+        Strategy vr = aStrategy().type(StrategyType.VR).ticker(StrategyTicker.TQQQ).build();
+        StrategyCycle first = aStrategyCycle().strategyId(vr.id()).startAmount(new BigDecimal("15000"))
+                .startDate(LocalDate.of(2026, 12, 14)).createdAt(Instant.EPOCH).build();
+        UUID openingRowId = UUID.randomUUID();
+        // 1만으로 등록한 뒤 첫 거래 전(12-14 시작 예정) 5천을 추가해 유일한 행이 15,000
+        CyclePosition opening = aCyclePosition().id(openingRowId).strategyCycleId(first.id())
+                .deposit(new BigDecimal("15000")).holdings(BigDecimal.ZERO).createdAt(Instant.EPOCH).build();
+        when(strategyCyclePort.findLatestByStrategyId(vr.id())).thenReturn(Optional.of(first));
+        when(cyclePositionPort.findFirstOne(first.id())).thenReturn(Optional.of(opening));
+        when(cyclePositionPort.findLatestOneByStrategyId(vr.id())).thenReturn(Optional.of(opening));
+        when(cycleCapitalEventPort.findByCycleIds(List.of(first.id()))).thenReturn(List.of(
+                cashEvent(first.id(), openingRowId, CycleCapitalEvent.Kind.INJECT, "5000.00"))); // KST 12-13 → 거래일 12-14 = 시작 전
+
+        StrategyDetail detail = assembler().toDetail(vr, Currency.USD);
+
+        assertThat(detail.initialDeposit()).isEqualByComparingTo("15000.00");
+    }
+
+    private static CycleCapitalEvent cashEventAtKst(UUID cycleId, UUID rowId, String deposit, java.time.LocalDateTime kst) {
+        return new CycleCapitalEvent(UUID.randomUUID(), cycleId, rowId, CycleCapitalEvent.Kind.INJECT, new BigDecimal(deposit),
+                BigDecimal.ZERO, new BigDecimal(deposit), kst.atZone(com.kista.shared.platform.time.TimeZones.KST).toInstant());
+    }
+
+    @Test
+    void detail_vr_startDayCashEventDoesNotFailWhenMarketSessionRowIsMissing() {
+        // 시작일 당일 조정을 분류할 세션 행이 없어도(연도 미적재·검증 실패) 상세를 막지 않고 04:30 KST 경계로 본다
+        Strategy vr = aStrategy().type(StrategyType.VR).ticker(StrategyTicker.TQQQ).build();
+        LocalDate start = LocalDate.of(2027, 1, 4);
+        StrategyCycle first = aStrategyCycle().strategyId(vr.id()).startAmount(new BigDecimal("15000"))
+                .startDate(start).createdAt(Instant.EPOCH).build();
+        UUID openingRowId = UUID.randomUUID();
+        CyclePosition opening = aCyclePosition().id(openingRowId).strategyCycleId(first.id())
+                .deposit(new BigDecimal("15000")).holdings(BigDecimal.ZERO).createdAt(Instant.EPOCH).build();
+        when(strategyCyclePort.findLatestByStrategyId(vr.id())).thenReturn(Optional.of(first));
+        when(cyclePositionPort.findFirstOne(first.id())).thenReturn(Optional.of(opening));
+        when(cyclePositionPort.findLatestOneByStrategyId(vr.id())).thenReturn(Optional.of(opening));
+        when(cycleCapitalEventPort.findByCycleIds(List.of(first.id()))).thenReturn(List.of(
+                cashEventAtKst(first.id(), openingRowId, "5000.00", start.atTime(3, 0)))); // 04:30 전 → 거래일 = 시작일 = 시작 전
+        when(marketCalendarPort.findSession(start)).thenThrow(new IllegalStateException("시장 세션 미적재: " + start));
+
+        StrategyDetail detail = assembler().toDetail(vr, Currency.USD);
+
+        assertThat(detail.initialDeposit()).isEqualByComparingTo("15000.00");
+    }
+
+    @Test
+    void details_vr_readsMarketSessionOncePerStartDayNotPerCashEvent() {
+        // 목록은 조정 건마다 세션을 읽지 않는다 — 시작일과 다른 날 조정은 조회 없이, 시작일 조정은 날짜당 한 번
+        LocalDate start = LocalDate.of(2026, 12, 14);
+        List<Strategy> vrs = List.of(
+                aStrategy().type(StrategyType.VR).ticker(StrategyTicker.TQQQ).build(),
+                aStrategy().type(StrategyType.VR).ticker(StrategyTicker.SOXL).build());
+        Map<UUID, StrategyCycle> cycles = new java.util.LinkedHashMap<>();
+        Map<UUID, CyclePosition> openings = new java.util.LinkedHashMap<>();
+        List<CycleCapitalEvent> events = new java.util.ArrayList<>();
+        for (Strategy vr : vrs) {
+            StrategyCycle cycle = aStrategyCycle().strategyId(vr.id()).startAmount(new BigDecimal("15000"))
+                    .startDate(start).createdAt(Instant.EPOCH).build();
+            UUID rowId = UUID.randomUUID();
+            cycles.put(vr.id(), cycle);
+            openings.put(cycle.id(), aCyclePosition().id(rowId).strategyCycleId(cycle.id())
+                    .deposit(new BigDecimal("16000")).holdings(BigDecimal.ZERO).createdAt(Instant.EPOCH).build());
+            events.add(cashEventAtKst(cycle.id(), rowId, "5000.00", start.atTime(3, 0)));               // 시작일, 경계 전 → 시작 전
+            events.add(cashEventAtKst(cycle.id(), rowId, "1000.00", start.plusDays(2).atTime(12, 0)));  // 시작 후
+            events.add(cashEventAtKst(cycle.id(), rowId, "-500.00", start.minusDays(3).atTime(12, 0))); // 시작 전
+        }
+        List<UUID> cycleIds = cycles.values().stream().map(StrategyCycle::id).toList();
+        when(strategyCyclePort.findLatestByStrategyIds(vrs.stream().map(Strategy::id).toList())).thenReturn(cycles);
+        when(cyclePositionPort.findFirstByCycleIds(cycleIds)).thenReturn(openings);
+        when(cycleCapitalEventPort.findByCycleIds(cycleIds)).thenReturn(events);
+        when(marketCalendarPort.findSession(start)).thenReturn(Optional.empty()); // 휴장 취급 → 04:30 경계
+
+        List<StrategyDetail> details = assembler().toDetails(vrs,
+                Map.of(vrs.get(0).accountId(), Currency.USD, vrs.get(1).accountId(), Currency.USD));
+
+        assertThat(details).allSatisfy(d -> assertThat(d.initialDeposit()).isEqualByComparingTo("15000.00"));
+        verify(marketCalendarPort, times(1)).findSession(start);
+        verify(marketCalendarPort, times(1)).findSession(any());
     }
 }

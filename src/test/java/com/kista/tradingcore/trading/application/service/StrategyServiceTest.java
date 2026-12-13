@@ -152,7 +152,9 @@ class StrategyServiceTest {
         DcaSummaryAssembler dcaSummaryAssembler = new DcaSummaryAssembler(marketCalendarPort);
         StrategyDetailAssembler detailAssembler = new StrategyDetailAssembler(
                 strategyVersionPort, strategyInfiniteDetailPort, vrStrategyDetailService, strategyCyclePort,
-                cyclePositionPort, cyclePositionInfiniteDetailPort, dcaDetailPort, dcaExecutionPort, dcaSummaryAssembler, FIXED);
+                cyclePositionPort, cyclePositionInfiniteDetailPort, dcaDetailPort, dcaExecutionPort, dcaSummaryAssembler,
+                mock(CycleCapitalEventPort.class),
+                mock(com.kista.tradingcore.calendar.application.port.output.MarketCalendarPort.class), FIXED);
         InfiniteMinSeedGuard minSeedGuard = new InfiniteMinSeedGuard(marketData,
                 new CycleOrderStrategies(List.of(
                         new InfiniteCycleOrderStrategy(null, null))),
@@ -187,7 +189,7 @@ class StrategyServiceTest {
                 detailAssembler,
                 strategyHistoryQueryService,
                 new CycleSnapshotCreator(
-                        strategyCyclePort, cyclePositionPort, strategyCycleVrPort, strategyVersionPort, vrStrategyDetailService, cycleCapitalEventPort, FIXED),
+                        strategyCyclePort, cyclePositionPort, strategyCycleVrPort, strategyVersionPort, vrStrategyDetailService, FIXED),
                 orderCancelService,
                 eventPublisher,
                 new StrategyStateWriter(strategyPort),
@@ -272,7 +274,7 @@ class StrategyServiceTest {
 
     // 등록 응답은 조회 경로의 findSummary로 조립되므로 buildSummary와 함께 stub한다
     private void stubVrSummary(VrSummary summary) {
-        lenient().when(vrStrategyDetailService.buildSummary(any(), any(), any(), any(), any(), any())).thenReturn(summary);
+        lenient().when(vrStrategyDetailService.buildSummary(any(), any(), any(), any(), any(), any(), any())).thenReturn(summary);
         lenient().when(vrStrategyDetailService.findSummary(any(), any(), any(), any(), any(), any())).thenReturn(Optional.of(summary));
     }
 
@@ -802,6 +804,20 @@ class StrategyServiceTest {
     }
 
     @Test
+    @DisplayName("resume() — MAINTAIN인데 인출로 시작 금액이 0이 된 종료 사이클은 종료 원장 전액으로 재오픈한다")
+    void resume_maintain_zeroStartAmount_reopensWithWholeLedger() {
+        stubEndedCycleResume("0.00", "1200", "60.00");
+        when(strategyPort.findByIdOrThrow(STRATEGY_ID)).thenReturn(PAUSED_STRATEGY.withCycleSeedType(StrategyCycleSeedType.MAINTAIN));
+        when(strategyCyclePort.save(any(StrategyCycle.class))).thenAnswer(i -> i.getArgument(0));
+
+        strategyService.resume(STRATEGY_ID, USER_ID);
+
+        ArgumentCaptor<StrategyCycle> cycleCaptor = ArgumentCaptor.forClass(StrategyCycle.class);
+        verify(strategyCyclePort).save(cycleCaptor.capture());
+        assertThat(cycleCaptor.getValue().startAmount()).isEqualByComparingTo("1200");
+    }
+
+    @Test
     @DisplayName("resume() — MAINTAIN은 1주 미만 판정도 재오픈 시드(min) 기준이다")
     void resume_maintain_rejects_when_reopen_seed_below_one_share() {
         stubEndedCycleResume("1200", "1100.00"); // 시작 시드 1000 < 1주 1100 ≤ 종료 원장 1200
@@ -815,11 +831,15 @@ class StrategyServiceTest {
     }
 
     private void stubEndedCycleResume(String endAmount, String closingPrice) {
+        stubEndedCycleResume("1000", endAmount, closingPrice);
+    }
+
+    private void stubEndedCycleResume(String startAmount, String endAmount, String closingPrice) {
         StrategyCycle endedCycle = aStrategyCycle()
                 .id(CYCLE_ID)
                 .strategyId(STRATEGY_ID)
                 .strategyVersionId(STRATEGY_VERSION_ID)
-                .startAmount(new BigDecimal("1000"))
+                .startAmount(new BigDecimal(startAmount))
                 .endAmount(new BigDecimal(endAmount))
                 .startDate(LocalDate.now(FIXED).minusDays(5))
                 .endDate(LocalDate.now(FIXED))

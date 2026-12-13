@@ -119,6 +119,29 @@ class VrPositionTest {
         assertThat(result).isEqualByComparingTo("10500.00");
     }
 
+    @Test
+    @DisplayName("nextValue V=0·보유 있음: 기준 V를 평가금으로 대신해 V' = 평가금 + pool/G + recurring (현금 시작 첫 롤오버)")
+    void nextValue_valueZeroWithHoldings_usesEvaluationAsBase() {
+        // 시드 10,000·pool 한도 75% bootstrap으로 89주@$80 매수 → 평가금 7,120, 예수금 2,880, G=10
+        // V=0을 그대로 쓰면 0 + 288 + 0 + 7120/(2√10) ≈ 1,413.81 → 다음 날 매도 사다리가 시장가 아래로 89주 전부에 걸린다
+        BigDecimal result = VrPosition.nextValue(
+                BigDecimal.ZERO, new BigDecimal("2880"), 10, 0, new BigDecimal("7120"));
+        // = 7120 + 288 + 0 + 0 = 7408.00
+        assertThat(result).isEqualByComparingTo("7408.00");
+        // 새 V로 첫 매도 단가(상단밴드/89)가 매수가 $80보다 위 — 일괄 매도 없음
+        VrPosition next = new VrPosition(new AccountBalance(89, new BigDecimal("80"), new BigDecimal("2880")),
+                result, new BigDecimal("15"), BigDecimal.ZERO, BigDecimal.ZERO, 0);
+        assertThat(next.sellPrice(1)).isGreaterThan(new BigDecimal("80"));
+    }
+
+    @Test
+    @DisplayName("nextValue V=0·보유 0: 평가금 0이라 기존과 같이 pool/G + recurring")
+    void nextValue_valueZeroWithoutHoldings_unchanged() {
+        BigDecimal result = VrPosition.nextValue(
+                BigDecimal.ZERO, new BigDecimal("1000"), 10, 200, BigDecimal.ZERO);
+        assertThat(result).isEqualByComparingTo("300.00");
+    }
+
     // ── StrategyVrDetail: gradientAt(0) / poolLimitRateAt(0) ────────────────
     // gradient()/poolLimitRate() 고정 메서드는 경과주수 기반 램프(gradientAt/poolLimitRateAt)로 대체됨.
     // 경과 0주는 항상 유예기간(gGraceWeeks/pGraceWeeks) 이내이므로 initialGradient/initialPoolLimitRate가 그대로 반환된다 —

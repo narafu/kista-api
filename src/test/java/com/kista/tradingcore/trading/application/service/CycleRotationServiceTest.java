@@ -128,6 +128,19 @@ class CycleRotationServiceTest {
     }
 
     @Test
+    @DisplayName("MAINTAIN — 인출로 시작 금액이 0이 된 사이클은 원장 전액으로 시작한다(0 시드로 자동 정지하지 않음)")
+    void maintainWithZeroStartAmountUsesWholeLedger() {
+        Strategy strategy = strategy(StrategyCycleSeedType.MAINTAIN);
+        StrategyCycle current = currentCycle(strategy.id(), new BigDecimal("0.00"));
+        stubLedger(strategy, current, "1200");
+
+        service.rotate(strategy, current, ACCOUNT, USER, PRICE, null);
+
+        verify(cycleSnapshotCreator).createCycleAndSnapshot(strategy.id(), STRATEGY_VERSION_ID, new BigDecimal("1200"), PRICE);
+        verify(strategyPort, never()).pause(any());
+    }
+
+    @Test
     @DisplayName("MAINTAIN — 최소금액 미달이어도 축소된 시드로 재등록 진행 + 관리자 알림")
     void maintain_belowMinRequired_registersAnywayAndNotifies() {
         // minRequired = 22 × 44 = 968 — 기존 500은 미달
