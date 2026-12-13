@@ -8,6 +8,7 @@ import lombok.RequiredArgsConstructor;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.List;
+import org.springframework.modulith.NamedInterface;
 
 public record NextOrdersPreview(
         LocalDate tradeDate,
@@ -31,6 +32,7 @@ public record NextOrdersPreview(
 
     @Getter
     @RequiredArgsConstructor
+    @NamedInterface("api")
     public enum SkipReason {
         NO_CYCLE_HISTORY("사이클 이력 없음"),          // 사이클 이력 없음 (신규)
         NO_PRIVACY_BASE("기준매매표 미수신"),           // PRIVACY 기준매매표 미수신

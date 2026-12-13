@@ -3,8 +3,10 @@ package com.kista.tradingcore.broker.domain.model;
 import org.jspecify.annotations.Nullable;
 
 import java.time.LocalDate;
+import org.springframework.modulith.NamedInterface;
 
 // 공용 시세 일봉 조회 조건 — 기간(from~to) 또는 "to까지 최근 count개" 둘 중 하나다. 날짜는 전부 미국 세션일
+@NamedInterface("api")
 public record DailyCandleQuery(
         @Nullable LocalDate from,   // 기간 조회 시작일(포함). count 조회면 null
         @Nullable LocalDate to,     // 종료일(포함). null이면 가장 최근 봉까지(진행 중인 당일 봉 포함)
@@ -13,6 +15,7 @@ public record DailyCandleQuery(
 ) {
 
     // 수정주가 방식 — 원장·체결과 맞출 값은 RAW, 분할을 넘는 이력은 SPLIT, 지표 계산은 ALL
+    @NamedInterface("api")
     public enum Adjustment { RAW, SPLIT, ALL }
 
     public DailyCandleQuery {

@@ -6,7 +6,9 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
+import org.springframework.modulith.NamedInterface;
 
+@NamedInterface("api")
 public interface TradingUserProfilePort {
     Optional<TradingUserProfile> findByUserId(UUID userId);
     Map<UUID, TradingUserProfile> findAllByUserIds(List<UUID> userIds); // 배치 조회(N+1 방지) — BatchContextFactory 전용

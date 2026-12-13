@@ -13,6 +13,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
 import java.util.stream.Collectors;
+import org.springframework.modulith.NamedInterface;
 
 // 다음 주문 미리보기 경고 — kista-ui computeOrderReadiness 판정을 옮긴 SSOT. 미리보기의 점검값(ledgerCheck·accountCashCheck·accountHoldingsCheck)과 주문 목록에서만 파생한다
 public record OrderPreviewWarning(
@@ -21,6 +22,7 @@ public record OrderPreviewWarning(
 ) {
     @Getter
     @RequiredArgsConstructor
+    @NamedInterface("api")
     public enum Code {
         LEDGER_SHORTFALL("전략 원장 예수금 부족"),      // 원장 부족으로 신규 BUY 전체 거절
         ACCOUNT_CASH_SHORTFALL("계좌 예수금 부족"),     // 계좌 주문가능 USD 부족 — 증권사가 BUY를 거절할 수 있음

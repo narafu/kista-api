@@ -5,8 +5,10 @@ import com.kista.shared.kernel.NotificationType;
 
 import java.util.Map;
 import java.util.UUID;
+import org.springframework.modulith.NamedInterface;
 
 // trading이 필요로 하는 사용자 알림 설정만 담은 투영 — user.domain.model.User/UserSettings 전체를 참조하지 않기 위한 포트 역전
+@NamedInterface("api")
 public record TradingUserProfile(
         UUID userId,
         Map<NotificationType, Boolean> notificationPrefs, // UserSettings.notificationPrefs와 동일 shape(byte-identical)

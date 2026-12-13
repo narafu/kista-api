@@ -5,7 +5,9 @@ import com.kista.shared.platform.time.TimeZones;
 import java.time.*;
 import java.util.List;
 import java.util.stream.Stream;
+import org.springframework.modulith.NamedInterface;
 
+@NamedInterface("api")
 public record DstInfo(
         boolean isDst,      // 미국 뉴욕 기준 일광절약시간(DST) 적용 여부
         Instant orderAt,    // 주문 시각 (KST): DST=04:30, 비DST=05:30

@@ -2,6 +2,7 @@ package com.kista.api.finance.domain.model;
 
 import java.time.Instant;
 import java.util.UUID;
+import org.springframework.modulith.NamedInterface;
 
 public record FinanceGroupInvitation(
         UUID id,             // PK
@@ -13,6 +14,7 @@ public record FinanceGroupInvitation(
         Instant expiresAt,
         Instant createdAt    // DB created_at, 신규 등록 시 null
 ) {
+    @NamedInterface("api")
     public enum Status {
         PENDING("대기"), ACCEPTED("수락"), DECLINED("거절"), EXPIRED("만료");
 

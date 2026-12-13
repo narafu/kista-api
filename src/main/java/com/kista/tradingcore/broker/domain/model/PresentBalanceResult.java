@@ -5,7 +5,9 @@ import com.kista.shared.kernel.StrategyTicker;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.util.List;
+import org.springframework.modulith.NamedInterface;
 
+@NamedInterface("api")
 public record PresentBalanceResult(
         List<Item> items,              // output1: 종목별 잔고
         BigDecimal totalAsset,      // output3: tot_asst_amt (총자산 — KRW)
@@ -14,6 +16,7 @@ public record PresentBalanceResult(
         BigDecimal depositActual,   // USD 예수금 (TOSS: 실 USD 예수금)
         BigDecimal exchangeRateKrwPerUsd  // 환율 (1 USD = ? KRW, TOSS: 실값)
 ) {
+    @NamedInterface("api")
     public record Item(
             StrategyTicker ticker,             // pdno: 종목코드
             int holdings,              // cblc_qty13: 잔고수량

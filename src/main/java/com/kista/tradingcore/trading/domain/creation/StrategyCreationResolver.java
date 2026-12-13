@@ -6,9 +6,11 @@ import com.kista.tradingcore.trading.domain.model.RecurringMode;
 import com.kista.tradingcore.trading.domain.model.StrategyCreationSettings;
 import com.kista.shared.kernel.StrategyType;
 import com.kista.shared.kernel.StrategyTicker;
+import org.springframework.modulith.NamedInterface;
 
 // 전략 등록 시 런타임 설정(StrategyCreationSettings) 기반 필드 해석 진입점
 // 각 구현체는 type()으로 자기 타입을 선언하며, 서비스는 Map<StrategyType, StrategyCreationResolver>로 주입받아 사용
+@NamedInterface("api")
 public interface StrategyCreationResolver {
 
     // 이 리졸버가 담당하는 전략 타입

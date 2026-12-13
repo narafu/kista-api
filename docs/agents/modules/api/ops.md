@@ -1,6 +1,6 @@
 ## com.kista.api.ops (`:api`)
 
-Spring Modulith 모듈(CLOSED, id `ops`) — 옛 `api.admin`. 관리자 조회·정정·감사·오류 로그·런타임 설정·텔레그램 봇. R5에서 리스너 2개도 `adapter/in/event`로 옮겼다. "domain"·"port" NamedInterface, service·adapter internal.
+Spring Modulith 모듈(CLOSED, id `ops`) — 옛 `api.admin`. 관리자 조회·정정·감사·오류 로그·런타임 설정·텔레그램 봇. R5에서 리스너 2개도 `adapter/in/event`로 옮겼다. "api"는 `RuntimeConfigService` 하나(시그니처 타입 propagate), 나머지 internal.
 
 - 오류 로그(`app_error_logs`) 저장 입구는 `AppErrorRaisedListener`(동기 `@EventListener`: 발행 지점이 트랜잭션 밖이라 AFTER_COMMIT은 이벤트를 버린다) 하나다 — trading-core 발행분도 같은 애플리케이션이라 직접 받는다(옛 `stream:app.error`는 삭제).
 - ops는 trading-core 서비스·포트를 직접 주입한다(내부 HTTP·`*HttpAdapter` 없음). 응답·요청 record(`AccountSummaryResponse`·`OrderResponse`·`StrategyResponse`·`TradeCorrection*`·`Privacy*` 등)는 `ops/domain/model`이 소유하고 `from()`/`toCommand()`로 도메인과 변환한다. `AccountSummaryResponse`는 id/userId/accountNo/broker/createdAt 5필드로 의도적으로 좁힌 응답이다(appKey/secretKey 등 평문 비밀 제외). trading-core 예외는 그대로 올라와 각 모듈 `*ProblemDetails`가 매핑한다(옛 `Admin*` 표지 예외 삭제).
