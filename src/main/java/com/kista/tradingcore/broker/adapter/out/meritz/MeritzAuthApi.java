@@ -52,11 +52,14 @@ class MeritzAuthApi implements BrokerConnectionTestPort {
         return tokenCoordinator.recover(account.id(), rejectedToken, () -> issue(account.appKey(), account.secretKey()));
     }
 
-    // 만료는 expires_date(최초 발급 기준 절대시각)로 계산 — 재발급은 같은 토큰·같은 expires_date를 돌려주므로 expires_in(43200 고정)은 신뢰 불가
+    // 만료는 expires_date(최초 발급 기준 절대시각)로 계산 — 재발급은 같은 토큰·같은 expires_date를 돌려주므로 expires_in(43200 고정)은 신뢰 불가.
+    // expires_date가 없을 때만 expires_in으로 폴백하고, 둘 다 없으면 만료를 지어내지 않고 0초(= 캐시 안 함)로 넘긴다
     TokenCoordinator.IssuedToken issue(String appKey, String secretKey) {
         Token token = issueToken(appKey, secretKey);
-        return new TokenCoordinator.IssuedToken(token.accessToken(),
-                Duration.between(OffsetDateTime.now(clock), token.expiresAt()).getSeconds());
+        long expiresInSeconds = token.expiresAt() == null
+                ? 0
+                : Duration.between(OffsetDateTime.now(clock), token.expiresAt()).getSeconds();
+        return new TokenCoordinator.IssuedToken(token.accessToken(), expiresInSeconds);
     }
 
     @Override
@@ -115,19 +118,43 @@ class MeritzAuthApi implements BrokerConnectionTestPort {
             json = null;
         }
         String accessToken = text(json, "access_token");
-        String expiresDate = text(json, "expires_date");
-        if (accessToken != null && expiresDate != null) {
-            try {
-                return new Token(accessToken, LocalDateTime.parse(expiresDate, EXPIRY_FORMAT).atZone(TimeZones.KST).toOffsetDateTime());
-            } catch (DateTimeParseException e) {
-                // 만료일 형식 이상 — 발송 전 단계 실패로 분류되도록 MeritzApiException으로 감싼다
-                throw new MeritzApiException(null, "Meritz 토큰 만료일 해석 불가", e, false);
-            }
+        if (accessToken != null) {
+            return new Token(accessToken, expiresAt(json));
         }
         String code = text(json, "error_code") != null ? text(json, "error_code") : text(json, "rsp_cd");
         log.warn("Meritz 토큰 발급 실패: code={}", code); // 본문엔 토큰이 없지만 메시지 원문은 로그에 남기지 않는다
         if (MeritzResponse.INVALID_CLIENT.equals(code)) throw new BrokerCredentialException();
         throw new MeritzApiException(code, "Meritz 토큰 발급 실패: code=" + code, null, false);
+    }
+
+    // 토큰 만료 시각 — expires_date(KST 절대시각, 스펙 밖 필드지만 실측 응답에 있음) 우선, 없으면 expires_in(초) 폴백, 둘 다 없으면 null
+    private OffsetDateTime expiresAt(JsonNode json) {
+        String expiresDate = text(json, "expires_date");
+        if (expiresDate != null) {
+            try {
+                return LocalDateTime.parse(expiresDate, EXPIRY_FORMAT).atZone(TimeZones.KST).toOffsetDateTime();
+            } catch (DateTimeParseException e) {
+                // 만료일 형식 이상 — 발송 전 단계 실패로 분류되도록 MeritzApiException으로 감싼다
+                throw new MeritzApiException(null, "Meritz 토큰 만료일 해석 불가", e, false);
+            }
+        }
+        Long expiresIn = positiveLong(text(json, "expires_in"));
+        if (expiresIn != null) {
+            log.warn("Meritz 토큰 응답에 expires_date 없음 — expires_in={}초로 만료 계산", expiresIn);
+            return OffsetDateTime.now(clock).plusSeconds(expiresIn);
+        }
+        log.warn("Meritz 토큰 응답에 만료 정보(expires_date·expires_in) 없음 — 토큰을 캐시하지 않는다");
+        return null;
+    }
+
+    private static Long positiveLong(String value) {
+        if (value == null) return null;
+        try {
+            long parsed = Long.parseLong(value.trim());
+            return parsed > 0 ? parsed : null;
+        } catch (NumberFormatException e) {
+            return null;
+        }
     }
 
     private static String text(JsonNode json, String field) {
@@ -136,5 +163,5 @@ class MeritzAuthApi implements BrokerConnectionTestPort {
         return node == null || node.isNull() || node.asString().isEmpty() ? null : node.asString();
     }
 
-    private record Token(String accessToken, OffsetDateTime expiresAt) {}
+    private record Token(String accessToken, OffsetDateTime expiresAt) {} // expiresAt null = 만료 정보 없음(캐시 안 함)
 }

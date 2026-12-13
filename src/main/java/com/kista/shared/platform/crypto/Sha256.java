@@ -5,7 +5,7 @@ import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.util.HexFormat;
 
-// SHA-256 다이제스트를 16진 문자열로 변환하는 공용 헬퍼 — RT 해시(TokenService)·Toss token fingerprint(TossRedisTokenStore) 중복 구현 통합
+// SHA-256 다이제스트를 16진 문자열로 변환하는 공용 헬퍼 — RT 해시(TokenService)
 public final class Sha256 {
 
     private Sha256() {}

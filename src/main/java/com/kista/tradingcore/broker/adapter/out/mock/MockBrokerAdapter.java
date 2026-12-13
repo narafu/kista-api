@@ -3,7 +3,6 @@ package com.kista.tradingcore.broker.adapter.out.mock;
 import com.kista.tradingcore.broker.adapter.out.marketdata.MarketDataClient;
 import com.kista.tradingcore.calendar.application.port.output.MarketCalendarPort;
 import com.kista.tradingcore.broker.domain.model.*;
-import com.kista.shared.kernel.Broker;
 import com.kista.shared.kernel.OrderDirection;
 import com.kista.shared.kernel.OrderType;
 import com.kista.shared.kernel.StrategyTicker;
@@ -24,16 +23,12 @@ import java.util.UUID;
 // trading 소유 영속 데이터는 MockSimulationDataPort(broker 소유 포트, trading이 구현) 경유로만 접근 — trading 타입 직접 참조 없음
 @Component
 @RequiredArgsConstructor
-public class MockBrokerAdapter implements BrokerCapabilitiesPort {
+public class MockBrokerAdapter implements PortfolioPort, MarginPort, SellableQuantityPort,
+        BrokerOrderCorrectionPort, ExecutionPort, BrokerPricePort {
 
     private final MarketDataClient marketData;                   // 공용 시세(Alpaca) — 모의계좌는 계좌 자격증명이 없다
     private final MarketCalendarPort marketCalendarPort;         // KST 거래일 → 미국 세션일
     private final MockSimulationDataPort mockSimulationDataPort; // trading 소유 주문·사이클·포지션 조회 (포트 역전 — 클래스 주석 참고)
-
-    @Override
-    public Broker supports() {
-        return Broker.MOCK;
-    }
 
     // --- 계좌+ticker → 전략 해석 공통 헬퍼 ---
     // Account에는 ticker 정보가 없다(전략이 소유) — 계좌에 속한 전략 중 ticker가 일치하는 것을 찾는다

@@ -1,6 +1,7 @@
 package com.kista.tradingcore.broker.application.service;
 
-import com.kista.tradingcore.broker.application.port.output.BrokerCapabilitiesPort;
+import com.kista.tradingcore.broker.application.port.output.*;
+import com.kista.tradingcore.broker.domain.model.OrderInstruction;
 import com.kista.tradingcore.broker.domain.model.BrokerAccountRef;
 import com.kista.shared.kernel.Broker;
 import com.kista.shared.kernel.StrategyTicker;
@@ -16,20 +17,30 @@ import java.util.UUID;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 @DisplayName("BrokerRouter 단위 테스트")
 class BrokerRouterTest {
 
-    BrokerCapabilitiesPort meritz = mock(BrokerCapabilitiesPort.class);
-    BrokerCapabilitiesPort toss = mock(BrokerCapabilitiesPort.class);
+    BrokerPricePort meritzPrice = mock(BrokerPricePort.class);
+    BrokerPricePort tossPrice = mock(BrokerPricePort.class);
+    BrokerOrderCorrectionPort meritzOrders = mock(BrokerOrderCorrectionPort.class);
+    BrokerOrderCorrectionPort tossOrders = mock(BrokerOrderCorrectionPort.class);
     BrokerRouter router;
 
     @BeforeEach
     void setUp() {
-        when(meritz.supports()).thenReturn(Broker.MERITZ);
-        when(toss.supports()).thenReturn(Broker.TOSS);
-        router = new BrokerRouter(List.of(meritz, toss));
+        router = new BrokerRouter(List.of(
+                capabilities(Broker.MERITZ, meritzOrders, meritzPrice),
+                capabilities(Broker.TOSS, tossOrders, tossPrice)));
+    }
+
+    // 라우팅만 검증 — 나머지 포트는 빈 mock
+    private BrokerCapabilities capabilities(Broker broker, BrokerOrderCorrectionPort orders, BrokerPricePort price) {
+        return new BrokerCapabilities(broker, mock(PortfolioPort.class), mock(MarginPort.class),
+                mock(SellableQuantityPort.class), orders, mock(ExecutionPort.class), price);
     }
 
     @Test
@@ -38,11 +49,32 @@ class BrokerRouterTest {
         BrokerAccountRef meritzRef = ref(Broker.MERITZ);
         BrokerAccountRef tossRef = ref(Broker.TOSS);
         List<StrategyTicker> tickers = List.of(StrategyTicker.SOXL);
-        when(meritz.currentPrices(meritzRef, tickers)).thenReturn(Map.of(StrategyTicker.SOXL, new BigDecimal("9")));
-        when(toss.currentPrices(tossRef, tickers)).thenReturn(Map.of(StrategyTicker.SOXL, new BigDecimal("20")));
+        when(meritzPrice.currentPrices(meritzRef, tickers)).thenReturn(Map.of(StrategyTicker.SOXL, new BigDecimal("9")));
+        when(tossPrice.currentPrices(tossRef, tickers)).thenReturn(Map.of(StrategyTicker.SOXL, new BigDecimal("20")));
 
         assertThat(router.currentPrices(meritzRef, tickers)).containsEntry(StrategyTicker.SOXL, new BigDecimal("9"));
         assertThat(router.currentPrices(tossRef, tickers)).containsEntry(StrategyTicker.SOXL, new BigDecimal("20"));
+    }
+
+    @Test
+    @DisplayName("place: 계좌의 증권사 묶음 주문 포트로만 보낸다")
+    void placeRoutesByBroker() {
+        BrokerAccountRef tossRef = ref(Broker.TOSS);
+        OrderInstruction instruction = mock(OrderInstruction.class);
+
+        router.place(instruction, tossRef);
+
+        verify(tossOrders).place(instruction, tossRef);
+        verifyNoInteractions(meritzOrders);
+    }
+
+    @Test
+    @DisplayName("같은 증권사 묶음이 둘이면 기동 시 실패한다")
+    void duplicateBrokerFailsFast() {
+        assertThatThrownBy(() -> new BrokerRouter(List.of(
+                capabilities(Broker.TOSS, tossOrders, tossPrice),
+                capabilities(Broker.TOSS, meritzOrders, meritzPrice))))
+                .isInstanceOf(IllegalStateException.class);
     }
 
     @Test

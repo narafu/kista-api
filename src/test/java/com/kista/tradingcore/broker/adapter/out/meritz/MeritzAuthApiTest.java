@@ -73,6 +73,32 @@ class MeritzAuthApiTest {
         assertThat(issued.expiresInSeconds()).isCloseTo(600L, within(5L));
     }
 
+    private void tokenResponseBody(String body) {
+        server.expect(requestTo(BASE + "/oauth2/token")).andExpect(method(HttpMethod.POST))
+                .andRespond(withStatus(HttpStatus.OK).contentType(MediaType.APPLICATION_JSON).body(body));
+    }
+
+    @Test
+    void expiry_falls_back_to_expires_in_when_expires_date_missing() {
+        tokenResponseBody("{\"access_token\":\"tok\",\"token_type\":\"Bearer\",\"expires_in\":43200}");
+
+        var issued = authApi.issue("key", "sec");
+
+        assertThat(issued.accessToken()).isEqualTo("tok");
+        assertThat(issued.expiresInSeconds()).isCloseTo(43200L, within(5L));
+    }
+
+    @Test
+    void token_without_any_expiry_is_issued_with_zero_seconds_so_it_is_not_cached() {
+        // 만료 정보가 둘 다 없으면 만료를 지어내지 않는다 — 0초로 넘겨 DbTokenCoordinator가 저장하지 않게 한다
+        tokenResponseBody("{\"access_token\":\"tok\",\"token_type\":\"Bearer\"}");
+
+        var issued = authApi.issue("key", "sec");
+
+        assertThat(issued.accessToken()).isEqualTo("tok");
+        assertThat(issued.expiresInSeconds()).isZero();
+    }
+
     @Test
     void malformed_expires_date_is_meritz_api_exception() {
         tokenResponse("not-a-date");

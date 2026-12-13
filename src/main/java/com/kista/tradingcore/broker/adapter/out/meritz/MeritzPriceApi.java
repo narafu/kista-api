@@ -3,6 +3,7 @@ package com.kista.tradingcore.broker.adapter.out.meritz;
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import com.kista.shared.kernel.StrategyTicker;
+import com.kista.tradingcore.broker.application.port.output.BrokerPricePort;
 import com.kista.tradingcore.broker.domain.model.BrokerAccountRef;
 import com.kista.tradingcore.broker.domain.model.meritz.MeritzApiException;
 import lombok.RequiredArgsConstructor;
@@ -11,6 +12,7 @@ import org.springframework.util.LinkedMultiValueMap;
 import org.springframework.util.MultiValueMap;
 
 import java.math.BigDecimal;
+import java.util.Collection;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -19,7 +21,7 @@ import java.util.function.Function;
 // 메리츠 해외주식 현재가 — prices API
 @Component
 @RequiredArgsConstructor
-class MeritzPriceApi {
+class MeritzPriceApi implements BrokerPricePort {
 
     private static final String PRICE_PATH = "/market/v1/overseas/prices";
 
@@ -44,8 +46,10 @@ class MeritzPriceApi {
         return current;
     }
 
-    Map<StrategyTicker, BigDecimal> getPrices(List<StrategyTicker> tickers, BrokerAccountRef account) {
-        return perTicker(tickers, t -> getPrice(t, account));
+    // 메리츠는 다건 시세 API가 없어 종목마다 getPrice를 부른다 — 실패한 종목은 키가 빠진다(perTicker)
+    @Override
+    public Map<StrategyTicker, BigDecimal> currentPrices(BrokerAccountRef account, Collection<StrategyTicker> tickers) {
+        return perTicker(List.copyOf(tickers), t -> getPrice(t, account));
     }
 
     // 메리츠 단건 API를 티커마다 호출해 입력 순서대로 담는다(LinkedHashMap — 순서 보존, null 값 허용)

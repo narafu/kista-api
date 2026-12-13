@@ -5,6 +5,10 @@ import com.fasterxml.jackson.annotation.JsonProperty;
 import com.kista.shared.kernel.OrderDirection;
 import com.kista.shared.kernel.StrategyTicker;
 import com.kista.tradingcore.calendar.domain.model.UsTradeDates;
+import com.kista.tradingcore.broker.application.port.output.ExecutionPort;
+import com.kista.tradingcore.broker.application.port.output.MarginPort;
+import com.kista.tradingcore.broker.application.port.output.PortfolioPort;
+import com.kista.tradingcore.broker.application.port.output.SellableQuantityPort;
 import com.kista.tradingcore.broker.domain.model.BrokerAccountRef;
 import com.kista.tradingcore.broker.domain.model.Execution;
 import com.kista.tradingcore.broker.domain.model.PresentBalanceResult;
@@ -27,7 +31,7 @@ import java.util.Objects;
 // 메리츠 해외주식 계좌 조회 — 잔고·주문가능금액·증거금·판매가능수량·보유현황·체결 내역
 @Component
 @RequiredArgsConstructor
-class MeritzTradingApi {
+class MeritzTradingApi implements PortfolioPort, MarginPort, SellableQuantityPort, ExecutionPort {
 
     private static final String HOLDINGS_PATH = "/accounts/v1/me/overseas/holdings";
     private static final String CURRENCIES_PATH = "/accounts/v1/me/overseas/currencies";
@@ -71,14 +75,16 @@ class MeritzTradingApi {
 
     // 메리츠는 원화를 주문 시 자동 환전해 체결한다 — 각 통화 행의 oder_crnc_oder_able_camt가 이미 USD 환산값이라
     // 전 행 합이 실제 매수 가능 USD (2026-10-30 실측: USD 행 4501.94 + KRW 행 3577.99 = KRW 예수금 95% ÷ 환율)
-    BigDecimal getUsdBuyableAmount(BrokerAccountRef account) {
+    @Override
+    public BigDecimal getUsdBuyableAmount(BrokerAccountRef account) {
         return totalOrderable(estimateRows(account));
     }
 
     // 포트 계약(미체결 매도 미차감 보유 수량)에 맞춰 잔고수량 rmnd_dqty를 쓴다 — seln_able_dqty는 미체결 매도를 이미 뺀 순수량이라
     // 소비처가 DB PLANNED/PLACED SELL 예약을 다시 빼면 이중 차감된다(Toss 0d74f846과 같은 이유)
     // 정수 주문으로 팔 수 있는 일반 잔고 행만 센다(소수·대출 잔고는 별도 주문 경로라 포함하면 수량 부족 거절 위험)
-    SellableQuantity getSellableQuantity(StrategyTicker ticker, BrokerAccountRef account) {
+    @Override
+    public SellableQuantity getSellableQuantity(StrategyTicker ticker, BrokerAccountRef account) {
         BigDecimal general = holdings(account).stream()
                 .filter(h -> ticker.name().equals(h.symbol()) && isGeneral(h))
                 .map(h -> orZero(h.holdings()))
@@ -86,7 +92,8 @@ class MeritzTradingApi {
         return new SellableQuantity(ticker.name(), wholeOf(general));
     }
 
-    PresentBalanceResult getPresentBalance(BrokerAccountRef account) {
+    @Override
+    public PresentBalanceResult getPresentBalance(BrokerAccountRef account) {
         // 종목별로 잔고구분 행을 합친다 — 수량은 합산 후 정수 내림, 평단은 수량 가중 평균
         Map<StrategyTicker, List<HoldingRow>> bySymbol = new LinkedHashMap<>();
         for (HoldingRow h : holdings(account)) {
@@ -112,7 +119,8 @@ class MeritzTradingApi {
     }
 
     // cntg_cls_code=0(전체) 조회 후 체결수량>0만 — 체결만(1)이 부분체결 후 만료 건을 주는지 미실측
-    List<Execution> getExecutions(LocalDate kstFrom, LocalDate kstTo, StrategyTicker ticker, BrokerAccountRef account) {
+    @Override
+    public List<Execution> getExecutions(LocalDate kstFrom, LocalDate kstTo, StrategyTicker ticker, BrokerAccountRef account) {
         MultiValueMap<String, String> p = new LinkedMultiValueMap<>();
         p.add("oder_sta_date", UsTradeDates.toUsTradeDate(kstFrom).format(DateTimeFormatter.BASIC_ISO_DATE));
         p.add("oder_fin_date", UsTradeDates.toUsTradeDate(kstTo).format(DateTimeFormatter.BASIC_ISO_DATE));
