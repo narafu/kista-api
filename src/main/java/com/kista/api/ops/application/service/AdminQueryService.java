@@ -3,6 +3,7 @@ package com.kista.api.ops.application.service;
 import com.kista.api.ops.domain.model.AccountSummaryResponse;
 import com.kista.api.ops.domain.model.AdminAnomalies;
 import com.kista.api.ops.domain.model.AdminStats;
+import com.kista.api.ops.domain.model.AdminTradeFilter;
 import com.kista.api.ops.domain.model.AppErrorLog;
 import com.kista.api.ops.domain.model.AuditLog;
 import com.kista.api.ops.domain.model.OrderResponse;
@@ -95,14 +96,14 @@ public class AdminQueryService {
     }
 
     // 거래 keyset 페이지 — trade_date DESC, id DESC. 필터·기간은 null이면 미적용(기간 생략 = 전체)
-    public CursorPage<OrderResponse> listTrades(UUID userId, UUID accountId, UUID strategyId,
-                                                LocalDate from, LocalDate to, PageQuery page) {
-        requireOrdered(from, to);
+    public CursorPage<OrderResponse> listTrades(AdminTradeFilter filter, PageQuery page) {
+        requireOrdered(filter.from(), filter.to());
         // 커서(tradeDate|id) 해석 — 첫 페이지는 null, 형식 오류는 IAE(400)
         TradeCursor cursor = page.cursor() == null ? null : KeysetCursor.decode(page.cursor(), 2,
                 p -> new TradeCursor(LocalDate.parse(p.getFirst()), UUID.fromString(p.getLast())));
         List<OrderResponse> fetched = orderPort.findPageForAdmin(new AdminOrderPageQuery(
-                from, to, userId, accountId, strategyId,
+                filter.from(), filter.to(), filter.userId(), filter.accountId(), filter.strategyId(),
+                filter.direction(), filter.status(),
                 cursor == null ? null : cursor.tradeDate(), cursor == null ? null : cursor.id(), page.fetchSize()))
                 .stream().map(OrderResponse::from).toList();
         return CursorPage.of(fetched, page.size(), o -> KeysetCursor.encode(o.tradeDate().toString(), o.id().toString()));

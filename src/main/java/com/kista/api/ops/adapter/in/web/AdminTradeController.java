@@ -7,6 +7,9 @@ import java.time.Clock;
 import com.kista.api.ops.adapter.in.web.dto.AdminTradeCorrectionResponse;
 import com.kista.api.ops.adapter.in.web.dto.AdminTradeResponse;
 import com.kista.api.ops.domain.model.AccountSummaryResponse;
+import com.kista.api.ops.domain.model.AdminTradeFilter;
+import com.kista.shared.kernel.OrderDirection;
+import com.kista.tradingcore.trading.domain.model.OrderStatus;
 import com.kista.shared.platform.page.CursorPage;
 import com.kista.shared.platform.page.PageQuery;
 import com.kista.api.ops.domain.model.OrderResponse;
@@ -50,17 +53,20 @@ public class AdminTradeController {
     private final Clock clock; // 기간 프리셋 환산용 KST 오늘
 
     // 전체 거래 내역 목록 — 일괄 조회로 N+1 방지
-    @Operation(summary = "전체 거래 내역 조회", description = "[페이지형] 전체 거래 내역. 정렬: 거래일 내림차순, id 내림차순. 필터 from·to(거래일, 둘 다 포함, 둘 다 생략하면 전체)·userId·accountId·strategyId는 전부 선택이고 서버 기본값이 없다. 기간: range(메타 dateRangePresets) 또는 from·to, 함께 쓰면 400. cursor는 이전 응답의 nextCursor(불투명 값)를 그대로 넘긴다.")
+    @Operation(summary = "전체 거래 내역 조회", description = "[페이지형] 전체 거래 내역. 정렬: 거래일 내림차순, id 내림차순. 필터 from·to(거래일, 둘 다 포함, 둘 다 생략하면 전체)·userId·accountId·strategyId·direction·status는 전부 선택이고 서버 기본값이 없다. 기간: range(메타 dateRangePresets) 또는 from·to, 함께 쓰면 400. cursor는 이전 응답의 nextCursor(불투명 값)를 그대로 넘긴다.")
     @GetMapping("/trades")
     public CursorPage<AdminTradeResponse> listTrades(
             @ParameterObject DateRangeQuery period,
             @RequestParam(required = false) UUID userId,
             @RequestParam(required = false) UUID accountId,
             @RequestParam(required = false) UUID strategyId,
+            @RequestParam(required = false) OrderDirection direction,
+            @RequestParam(required = false) OrderStatus status,
             @RequestParam(required = false) String cursor,
             @RequestParam(required = false) Integer size) {
         var bounds = period.resolve(LocalDate.now(clock));
-        CursorPage<OrderResponse> page = adminQueryService.listTrades(userId, accountId, strategyId, bounds.from(), bounds.to(), PageQuery.of(cursor, size));
+        AdminTradeFilter filter = new AdminTradeFilter(bounds.from(), bounds.to(), userId, accountId, strategyId, direction, status);
+        CursorPage<OrderResponse> page = adminQueryService.listTrades(filter, PageQuery.of(cursor, size));
         // 계좌·사용자·전략 부가 정보는 페이지 행에만 일괄 조립
         return new CursorPage<>(toResponses(page.items()), page.nextCursor(), page.hasMore());
     }
