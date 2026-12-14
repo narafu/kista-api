@@ -1,5 +1,7 @@
 # 25. 통계 곡선·지수 대조 — 갈리는 시나리오 (S14, 지침서 13 U3)
 
+> **2026-12-14 보정 — 시나리오 4의 전제(시작 예정일 전 재설정이 새 사이클을 만든다)는 지금 규칙과 다르다. VR 시작 전 재설정은 첫 사이클을 제자리에서 갱신하고 새 사이클을 만들지 않는다(`trading-formulas.md` 2절, `decisions.md` "VR 시작 전 재설정"). 시나리오는 옛 데이터·다른 경로로 생긴 행을 다루는 대조 테스트로 남긴다.**
+
 작성 2026-11-15. main 코드 불변. 대조 테스트: `trading-core/src/test/java/com/kista/tradingcore/stats/application/service/StatsCurveIndexDivergenceTest.java`(7건 통과). 지침서 본문이 적은 파일명 `findings/20-stats-divergence.md`는 번호가 이미 쓰여 로드맵 번호(25)를 따랐다.
 
 ## 1. 방법

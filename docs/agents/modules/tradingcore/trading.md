@@ -12,7 +12,7 @@
 ### VR
 공식·bootstrap·가격 캡·롤오버·재설정 규칙은 `trading-formulas.md` "VR 공식"이 SSOT.
 - 보유 0이어도 사이클을 유지하고(`endsCycleOnLiquidation()=false`) `cycleSeedType=NONE`을 강제한다 — 사이클 교체는 롤오버가 맡는다
-- 일반 시드 수정은 저장 전에 거부하고 VR 재설정(`PUT /api/trading-cycles/{id}/vr-config`)을 쓴다
+- 일반 시드 수정은 저장 전에 거부한다. 투자금 변경은 투자금 추가·인출(`POST /api/trading-cycles/{id}/capital-injection`·`capital-withdrawal`)로 하고, VR 재설정(`PUT /api/trading-cycles/{id}/vr-config`)은 밴드·주기·적립금·램프만 바꾼다(투자금 필드는 2026-12-06 제거)
 
 ### 투자금 추가·인출·시드 수정
 - 진입은 `CapitalAdjustmentService`(NOT_SUPPORTED). VR은 `VrReconfigureService` 롤오버로 위임한다(→ `trading-formulas.md` "운영 중 재설정", 마감 리포트 창 검사 없음, 주식 수 인출은 VR만). 아래는 PRIVACY·INFINITE·DCA(`CapitalLedgerService`, VR 직접 호출은 ISE) — 사이클을 유지하고, 사이클 잠금 후 재조회한 최신 포지션 행을 in-place 갱신하며 `startAmount`도 함께 바꾼다. 원금 변화는 같은 트랜잭션에서 `cycle_capital_event`(INJECT/WITHDRAW/RESET)에 남긴다(통계 원금 → `trading-formulas.md` "통계 원금")
