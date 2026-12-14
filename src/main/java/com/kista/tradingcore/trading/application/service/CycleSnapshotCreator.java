@@ -21,6 +21,7 @@ import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.Clock;
 import java.time.LocalDate;
+import java.util.Objects;
 import java.util.UUID;
 
 // 사이클 재등록 시 StrategyCycle + 초기 CyclePosition 스냅샷을 원자적으로 저장
@@ -93,12 +94,14 @@ class CycleSnapshotCreator {
     // 현재 사이클이 최초 사이클이라는 보장은 없다 — 램프 weeks는 호출부가 현재 사이클에 보관된 값을 넘긴다
     @Transactional
     void reconfigureVrCycleBeforeStart(VrReconfiguration r) {
+        // 시작 전 경로는 현재 사이클 램프 주수가 반드시 있어야 한다 — 시작 후 레코드(weeks=null)가 잘못 들어오면 여기서 막는다
+        long weeks = Objects.requireNonNull(r.weeks(), "시작 전 재설정에는 램프 주수가 필요합니다.");
         StrategyVrDetail newDetail = issueNewVersion(r);
         UUID cycleId = r.currentCycleId();
         strategyCyclePort.updateStrategyVersion(cycleId, newDetail.strategyVersionId());
         // 사이클 VR 상세는 PK=cycleId upsert
         strategyCycleVrPort.save(new StrategyCycleVrDetail(cycleId, r.value(),
-                newDetail.gradientAt(r.weeks()), newDetail.poolLimitRateAt(r.weeks()), r.weeks()));
+                newDetail.gradientAt(weeks), newDetail.poolLimitRateAt(weeks), weeks));
     }
 
     // 다음 version_no로 새 버전 + VR 버전 상세 발급(현재 버전은 최대 version_no, 옛 버전은 이력으로 남김) (두 재설정 경로 공용)
