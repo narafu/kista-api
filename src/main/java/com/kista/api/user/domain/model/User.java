@@ -22,7 +22,7 @@ public record User(
         Instant lastReappliedAt,        // nullable — 마지막 reapply()/reject() 호출 시점 (쿨다운 기준)
         @With NotificationChannel notificationChannel // 알림 수단
 ) {
-    public static final NotificationChannel DEFAULT_CHANNEL = NotificationChannel.NONE; // 신규 유저 기본값
+    public static final NotificationChannel DEFAULT_CHANNEL = NotificationChannel.FCM; // 신규 유저 기본값 — 로그인 시 UI가 푸시 등록을 안내한다
     public static final Duration PENDING_REAPPLY_COOLDOWN = Duration.ofHours(1);   // PENDING 상태 재신청 쿨다운
     public static final Duration REJECTED_REAPPLY_COOLDOWN = Duration.ofHours(24); // REJECTED 상태 재신청 쿨다운
 
