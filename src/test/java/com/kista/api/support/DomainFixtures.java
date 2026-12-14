@@ -19,7 +19,7 @@ public final class DomainFixtures {
         return userWithStatus(id, UserStatus.ACTIVE, UserRole.USER, channel, null);
     }
 
-    // 스케쥴러 테스트용 — 알림채널 TELEGRAM 고정 (도메인 실제 기본값은 User.DEFAULT_CHANNEL=NONE, 혼동 방지용으로 이름에 명시)
+    // 스케쥴러 테스트용 — 알림채널 TELEGRAM 고정 (도메인 실제 기본값은 User.DEFAULT_CHANNEL=FCM, 혼동 방지용으로 이름에 명시)
     public static User activeUserWithTelegram(UUID id) {
         return activeUser(id, NotificationChannel.TELEGRAM);
     }
