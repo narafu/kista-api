@@ -26,7 +26,7 @@ public class TradingAlertNotifier {
 
     private final TradingNotifyAdapter notifyAdapter;                       // 관리자 알림
     private final TradingUserNotificationAdapter userNotificationAdapter;   // 사용자 알림
-    private final TradingUserProfilePort userProfilePort;             // onMarketOpen/onMarketClose/onBatchInterrupted용
+    private final TradingUserProfilePort userProfilePort;                   // onMarketOpen/onMarketClose/onBatchInterrupted용
 
     @TransactionalEventListener(fallbackExecution = true)
     public void onTradingError(TradingErrorEvent event) {
