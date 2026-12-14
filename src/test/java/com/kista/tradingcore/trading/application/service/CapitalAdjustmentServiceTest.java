@@ -145,13 +145,13 @@ class CapitalAdjustmentServiceTest {
     }
 
     @Test
-    @DisplayName("현재가를 못 받으면 주식 추가 거절")
+    @DisplayName("증권사 응답에 현재가가 없으면 주식 추가를 502 BrokerCallFailedException으로 거절")
     void shareInjection_priceMissing_rejected() {
         StrategyTicker t = stub(StrategyType.VR);
         when(brokerPricePort.currentPrices(account.toBrokerRef(), List.of(t))).thenReturn(Map.of());
 
         assertThatThrownBy(() -> service.inject(strategyId, userId, new InjectCapitalCommand(null, 10, new BigDecimal("45.50"))))
-                .isInstanceOf(IllegalStateException.class).hasMessage("현재가를 조회하지 못했습니다.");
+                .isInstanceOf(BrokerCallFailedException.class);
         verifyNoInteractions(capitalLedger);
     }
 

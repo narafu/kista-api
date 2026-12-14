@@ -14,7 +14,7 @@ import com.kista.shared.platform.security.JwtAuthFilter;
 import com.kista.shared.platform.security.SecurityConfig;
 import com.kista.api.ops.domain.model.TradeCorrectionResponse;
 import com.kista.api.ops.domain.model.OrderResponse;
-import com.kista.api.ops.domain.model.AdminTradeFilter;
+import com.kista.tradingcore.trading.domain.model.AdminOrderFilter;
 import com.kista.shared.kernel.OrderType;
 import com.kista.shared.kernel.OrderTiming;
 import com.kista.shared.kernel.OrderDirection;
@@ -106,7 +106,7 @@ class AdminTradeControllerTest {
         UUID userId = UUID.randomUUID();
         UUID accountId = UUID.randomUUID();
         UUID strategyId = UUID.randomUUID();
-        when(adminQueryService.listTrades(eq(new AdminTradeFilter(LocalDate.of(2026, 7, 1), LocalDate.of(2026, 7, 31),
+        when(adminQueryService.listTrades(eq(new AdminOrderFilter(LocalDate.of(2026, 7, 1), LocalDate.of(2026, 7, 31),
                 userId, accountId, strategyId, OrderDirection.SELL, OrderStatus.FILLED)), eq(PageQuery.of("abc", 20))))
                 .thenReturn(new CursorPage<>(List.of(), "next-cursor", true));
         when(adminQueryService.listAccounts()).thenReturn(List.of());
@@ -194,7 +194,7 @@ class AdminTradeControllerTest {
         mockMvc.perform(get("/api/admin/trades").param("range", "LAST_7_DAYS")
                         .with(authentication(adminToken(ADMIN_UUID))))
                 .andExpect(status().isOk());
-        verify(adminQueryService).listTrades(eq(new AdminTradeFilter(DateRangePreset.LAST_7_DAYS.startDate(LocalDate.now(FixedClockTestConfig.FIXED)), null, null, null, null, null, null)), any(PageQuery.class));
+        verify(adminQueryService).listTrades(eq(new AdminOrderFilter(DateRangePreset.LAST_7_DAYS.startDate(LocalDate.now(FixedClockTestConfig.FIXED)), null, null, null, null, null, null)), any(PageQuery.class));
     }
 
     @Test
@@ -212,6 +212,6 @@ class AdminTradeControllerTest {
         mockMvc.perform(get("/api/admin/trades").param("from", "2026-01-01").param("to", "2026-01-31")
                         .with(authentication(adminToken(ADMIN_UUID))))
                 .andExpect(status().isOk());
-        verify(adminQueryService).listTrades(eq(new AdminTradeFilter(LocalDate.of(2026, 1, 1), LocalDate.of(2026, 1, 31), null, null, null, null, null)), any(PageQuery.class));
+        verify(adminQueryService).listTrades(eq(new AdminOrderFilter(LocalDate.of(2026, 1, 1), LocalDate.of(2026, 1, 31), null, null, null, null, null)), any(PageQuery.class));
     }
 }

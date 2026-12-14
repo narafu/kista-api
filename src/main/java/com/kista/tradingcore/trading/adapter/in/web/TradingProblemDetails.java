@@ -31,6 +31,7 @@ class TradingProblemDetails implements ProblemDetailMappingContributor {
                 OrderCancelException.class,                   new Mapping(HttpStatus.CONFLICT, "Conflict", ErrorCode.ORDER_NOT_CANCELLABLE),
                 // 등록 409는 이 의미 하나뿐이라 UI 분기용 code 없이 status로 충분 — detail이 사용자 문구
                 DuplicateStrategyTickerException.class,       new Mapping(HttpStatus.CONFLICT, "Conflict"),
+                // 일시정지·재개·보관 409도 이 의미 하나라 code 없이 status로 충분
                 StrategyStatusConflictException.class,        new Mapping(HttpStatus.CONFLICT, "Conflict"),
                 // 메시지에 orderId가 실려 고정 문구 — 원문은 debug 로그
                 OrderStateConflictException.class,            new Mapping(HttpStatus.CONFLICT, "Conflict", null, ORDER_STATE_CONFLICT_DETAIL),
