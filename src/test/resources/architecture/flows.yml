@@ -1050,7 +1050,7 @@ flows:
         desc: >-
           설정 화면(TelegramSection)에서 봇 토큰과 chat ID를 입력하면 kista-ui가 /api/settings 프록시로 kista-web에 넘긴다.
           kista-web은 텔레그램 getMe를 호출해 토큰이 진짜 봇인지 확인하고 봇 이름을 얻은 뒤, 토큰은 암호화해 사용자 정보에 저장한다.
-          봇을 연결하면 알림 채널에 텔레그램을 더하고(끄기→텔레그램, 푸시→모두), 해제하면 토큰·chat ID를 비우고 채널에서 텔레그램을 뺀다.
+          봇을 연결하면 알림 채널에 텔레그램을 더하고(끄기→텔레그램, 푸시→모두), 해제하면 토큰·chat ID를 비우고 채널에서 텔레그램을 뺀다(텔레그램→푸시, 모두→푸시).
         code: [NotificationChannel#withTelegram, NotificationChannel#withoutTelegram, SettingsController#updateTelegram, UserProfileService#updateTelegram, TelegramBotInfoAdapter#getUsername, UserProfileService#removeTelegram]
         state: "users → 텔레그램 토큰·chatId·봇 이름 저장(해제 시 null) · 알림 채널에 텔레그램 추가/제거"
         fail: 토큰이 유효하지 않거나 봇 이름을 못 가져오면 400이고 저장하지 않는다(화면에 오류 안내).

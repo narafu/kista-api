@@ -39,11 +39,10 @@ public enum NotificationChannel {
         };
     }
 
-    // 텔레그램 봇을 해제하면 텔레그램을 수신 경로에서 뺀다 — TELEGRAM→NONE, ALL→FCM
+    // 텔레그램 봇을 해제하면 텔레그램을 수신 경로에서 뺀다 — TELEGRAM→FCM(기본 채널), ALL→FCM
     public NotificationChannel withoutTelegram() {
         return switch (this) {
-            case TELEGRAM -> NONE;
-            case ALL -> FCM;
+            case TELEGRAM, ALL -> FCM;
             default -> this;
         };
     }
