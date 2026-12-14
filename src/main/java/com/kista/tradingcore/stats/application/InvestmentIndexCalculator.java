@@ -146,12 +146,14 @@ public final class InvestmentIndexCalculator {
 
     // 투자금 추가·인출 흐름 규칙: ① 금액은 시장가 변화(예수금 증감 + 보유 증감 × 행 종가) — 복원 가상 스냅샷의 평가와 같은 가격이라 당일 수익이 0이 된다
     // ② 날짜는 KST 일자 ③ 진입 평가일 이하 이벤트는 진입 흐름(entryValue)에 이미 포함돼 제외한다
+    // ④ 행 종가가 없으면(종가 전 등록 행) 보유 증감은 이벤트 이후 같은 사이클의 첫 종가로 평가한다 — 그 종가일이 다음 완전평가라 흐름이 그 평가에 맞물린다
     private static void addCapitalEventFlows(
             Map<LocalDate, BigDecimal> flows, Map<UUID, StrategyCycle> cycleById,
             Map<UUID, NavigableMap<LocalDate, BigDecimal>> valuesByCycle,
             List<CyclePosition> positions, List<CycleCapitalEvent> events) {
         Map<UUID, CyclePosition> positionById = new HashMap<>();
         positions.forEach(position -> positionById.putIfAbsent(position.id(), position));
+        Map<UUID, NavigableMap<Instant, BigDecimal>> closesByCycle = buildClosesByCycle(positions);
         for (CycleCapitalEvent event : events) {
             StrategyCycle cycle = cycleById.get(event.strategyCycleId());
             CyclePosition row = positionById.get(event.cyclePositionId());
@@ -165,13 +167,36 @@ public final class InvestmentIndexCalculator {
             }
             BigDecimal flow = event.depositDelta();
             if (event.holdingsDelta().signum() != 0) {
-                if (row.closingPrice() == null) {
-                    continue; // ponytail: 종가 없으면 그날 평가값도 null이라 흐름을 건너뛴다
+                BigDecimal price = row.closingPrice() != null
+                        ? row.closingPrice()
+                        : firstCloseAtOrAfter(closesByCycle.get(cycle.id()), event.occurredAt());
+                // 이후 종가도 없으면 그 뒤 평가가 모두 불완전해 주식분 흐름은 쓰이지 않는다 — 예수금분만 남긴다
+                if (price != null) {
+                    flow = flow.add(event.holdingsDelta().multiply(price));
                 }
-                flow = flow.add(event.holdingsDelta().multiply(row.closingPrice()));
             }
             flows.merge(date, flow, BigDecimal::add);
         }
+    }
+
+    // 사이클별 종가가 있는 스냅샷의 시각 → 종가
+    private static Map<UUID, NavigableMap<Instant, BigDecimal>> buildClosesByCycle(List<CyclePosition> positions) {
+        Map<UUID, NavigableMap<Instant, BigDecimal>> closesByCycle = new HashMap<>();
+        for (CyclePosition position : positions) {
+            if (position.closingPrice() != null) {
+                closesByCycle.computeIfAbsent(position.strategyCycleId(), _ -> new TreeMap<>())
+                        .put(position.createdAt(), position.closingPrice());
+            }
+        }
+        return closesByCycle;
+    }
+
+    private static BigDecimal firstCloseAtOrAfter(NavigableMap<Instant, BigDecimal> closes, Instant occurredAt) {
+        if (closes == null) {
+            return null;
+        }
+        Map.Entry<Instant, BigDecimal> entry = closes.ceilingEntry(occurredAt);
+        return entry == null ? null : entry.getValue();
     }
 
     private static void addEntryFlow(Map<LocalDate, BigDecimal> flows, StrategyCycle cycle,
