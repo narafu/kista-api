@@ -60,7 +60,7 @@ class PreOpenShortageWarningService {
                 eventPublisher.publishEvent(new PreOpenShortageWarningEvent(account.userId(), account.nickname(), tradeDate, lines));
                 warned++;
             } catch (RuntimeException e) {
-                log.warn("[accountId={}] 개장 전 부족 점검 실패 — 경고 생략: {}", entry.getKey(), e.getMessage());
+                log.warn("[accountId={}] 개장 전 부족 점검·알림 실패 — 이 계좌 경고 생략: {}", entry.getKey(), e.getMessage());
             }
         }
         return warned;
