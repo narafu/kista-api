@@ -2,7 +2,10 @@ package com.kista.api.notify.adapter.out.gateway;
 
 import com.google.firebase.messaging.BatchResponse;
 import com.google.firebase.messaging.FirebaseMessaging;
+import com.google.firebase.messaging.FirebaseMessagingException;
+import com.google.firebase.messaging.MessagingErrorCode;
 import com.google.firebase.messaging.MulticastMessage;
+import com.google.firebase.messaging.SendResponse;
 import com.kista.api.notify.domain.model.NotificationRecipient;
 import com.kista.api.user.domain.model.User;
 import com.kista.shared.kernel.NotificationChannel;
@@ -20,6 +23,7 @@ import java.util.UUID;
 
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -73,5 +77,40 @@ class FcmAdapterTest {
         adapter.notifyApproved(user(userId));
 
         verify(firebaseMessaging).sendEachForMulticast(any(MulticastMessage.class));
+    }
+
+    @Test
+    void 무효_토큰_오류만_삭제하고_일시_실패와_성공은_토큰을_남긴다() throws Exception {
+        UUID userId = UUID.randomUUID();
+        when(fcmDeviceTokenPort.findTokensByUserId(userId)).thenReturn(List.of("ok", "expired", "transient", "no-code"));
+        // 응답 mock을 먼저 만든다 — thenReturn 인자 안에서 다른 mock을 stub하면 UnfinishedStubbingException
+        List<SendResponse> responses = List.of(
+                success(), failure(MessagingErrorCode.UNREGISTERED), failure(MessagingErrorCode.UNAVAILABLE), failure(null));
+        BatchResponse batchResponse = mock(BatchResponse.class);
+        when(batchResponse.getResponses()).thenReturn(responses);
+        when(firebaseMessaging.sendEachForMulticast(any(MulticastMessage.class))).thenReturn(batchResponse);
+
+        adapter.notifyApproved(user(userId));
+
+        // UNREGISTERED만 삭제 — 일시 장애(UNAVAILABLE)·코드 없음은 유지
+        verify(fcmDeviceTokenPort).delete(userId, "expired");
+        verify(fcmDeviceTokenPort, never()).delete(userId, "ok");
+        verify(fcmDeviceTokenPort, never()).delete(userId, "transient");
+        verify(fcmDeviceTokenPort, never()).delete(userId, "no-code");
+    }
+
+    private static SendResponse success() {
+        SendResponse response = mock(SendResponse.class);
+        when(response.isSuccessful()).thenReturn(true);
+        return response;
+    }
+
+    private static SendResponse failure(MessagingErrorCode code) {
+        FirebaseMessagingException exception = mock(FirebaseMessagingException.class);
+        when(exception.getMessagingErrorCode()).thenReturn(code);
+        SendResponse response = mock(SendResponse.class);
+        when(response.isSuccessful()).thenReturn(false);
+        when(response.getException()).thenReturn(exception);
+        return response;
     }
 }
