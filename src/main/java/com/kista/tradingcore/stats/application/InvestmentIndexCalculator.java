@@ -191,6 +191,7 @@ public final class InvestmentIndexCalculator {
         return closesByCycle;
     }
 
+    // 이벤트 시각 이후(같은 시각 포함) 첫 종가 — 없으면 null
     private static BigDecimal firstCloseAtOrAfter(NavigableMap<Instant, BigDecimal> closes, Instant occurredAt) {
         if (closes == null) {
             return null;
