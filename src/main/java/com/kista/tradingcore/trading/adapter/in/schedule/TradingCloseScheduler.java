@@ -63,6 +63,7 @@ public class TradingCloseScheduler {
     private ScheduledFuture<?> reportRetry; // 보류된 마감 리포트 재시도 1회분 — 끝나기 전 매시 보정이 겹쳐 예약하지 않게
 
     private static final Duration LOCK_TTL = Duration.ofHours(3); // 마감 배치 락 보유시간
+    static final String REPORT_LOCK = TradingBatchJob.CLOSE.lockName() + "-report"; // 리포트 전용 락 — 접수 락은 성공 후 TTL까지 유지돼 같은 이름이면 리포트가 3시간 막힌다
     static final Duration ORDER_MARGIN = Duration.ofMinutes(30);     // 실제 마감 30분 전 접수
     static final Duration PLACEMENT_MARGIN = Duration.ofMinutes(10); // 실제 마감 10분 전까지만 접수
     private static final Duration EARLY_FIRE_TOLERANCE = Duration.ofMinutes(1); // 예약 지연은 단조 시계라 벽시계보다 조금 일찍 발화할 수 있음
@@ -116,8 +117,7 @@ public class TradingCloseScheduler {
     private void reportRetryCallback(LocalDate tradeDate) {
         try {
             serialExecutor.run(() -> {
-                if (!schedulerLockService.tryRun(TradingBatchJob.CLOSE.lockName(), LOCK_TTL,
-                        () -> runReport(tradeDate, ReportRun.RETRY))) {
+                if (!runReportLocked(false, tradeDate, ReportRun.RETRY)) {
                     log.warn("마감 리포트 재시도 락 획득 실패 — 다음 매시 보정에 맡김 (거래일 {})", tradeDate);
                 }
             });
@@ -216,8 +216,7 @@ public class TradingCloseScheduler {
     private void reportCallback(LocalDate tradeDate) {
         try {
             serialExecutor.run(() -> {
-                if (!schedulerLockService.tryRun(TradingBatchJob.CLOSE.lockName(), LOCK_TTL,
-                        () -> runReport(tradeDate, ReportRun.SCHEDULED))) {
+                if (!runReportLocked(false, tradeDate, ReportRun.SCHEDULED)) {
                     log.warn("마감 리포트 락 획득 실패 — 매시 보정 재시도에 맡김 (거래일 {})", tradeDate);
                 }
             });
@@ -275,8 +274,18 @@ public class TradingCloseScheduler {
     public void resumeReport() throws InterruptedException {
         LocalDate tradeDate = LocalDate.now(clock.withZone(TimeZones.KST));
         if (reserveReportIfPending(tradeDate)) return;
-        serialExecutor.run(() -> schedulerLockService.takeOver(TradingBatchJob.CLOSE.lockName(), LOCK_TTL,
-                () -> runReport(tradeDate, ReportRun.RETRY)));
+        serialExecutor.run(() -> runReportLocked(true, tradeDate, ReportRun.RETRY));
+    }
+
+    // 리포트는 판정표로 멱등이라 끝나면 락을 바로 푼다 — TTL까지 쥐면 10분 뒤 재조회·매시 보정 재시도가 막힌다
+    private boolean runReportLocked(boolean takeOver, LocalDate tradeDate, ReportRun run) throws InterruptedException {
+        try {
+            return takeOver
+                    ? schedulerLockService.takeOver(REPORT_LOCK, LOCK_TTL, () -> runReport(tradeDate, run))
+                    : schedulerLockService.tryRun(REPORT_LOCK, LOCK_TTL, () -> runReport(tradeDate, run));
+        } finally {
+            schedulerLockService.release(REPORT_LOCK); // 다른 owner 락이면 locked_by 조건으로 무시된다
+        }
     }
 
     // 마감 배치 대상 = ACTIVE + 정지·보관됐지만 당일 접수 주문이 있는 전략(체결 리포트 전용) — 중복은 ACTIVE 우선

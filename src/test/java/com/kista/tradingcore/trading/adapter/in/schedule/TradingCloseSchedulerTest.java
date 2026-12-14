@@ -344,7 +344,8 @@ class TradingCloseSchedulerTest {
 
         scheduler.resumeReport();
 
-        verify(schedulerLockService).takeOver(eq("trading-close"), eq(Duration.ofHours(3)), any());
+        verify(schedulerLockService).takeOver(eq("trading-close-report"), eq(Duration.ofHours(3)), any());
+        verify(schedulerLockService).release("trading-close-report"); // 리포트 락은 끝나면 바로 푼다
         verify(useCase).reportClose(List.of(), DATE, false, true);
         verify(useCase, never()).executeBatchNow(any(), any());
         verify(heartbeatPort).pingClose();
@@ -395,6 +396,9 @@ class TradingCloseSchedulerTest {
 
         callback.run();
 
+        // 접수 락(trading-close)은 성공 후 TTL까지 유지되므로 리포트는 별도 락을 잡고 끝나면 푼다
+        verify(schedulerLockService).tryRun(eq("trading-close-report"), eq(Duration.ofHours(3)), any());
+        verify(schedulerLockService).release("trading-close-report");
         verify(useCase).reportClose(List.of(), DATE, true, false);
         verify(heartbeatPort).pingClose();
     }
@@ -553,7 +557,8 @@ class TradingCloseSchedulerTest {
         ArgumentCaptor<Runnable> callback = ArgumentCaptor.forClass(Runnable.class);
         verify(taskScheduler).schedule(callback.capture(), eq(RETRY_FROM));
         callback.getAllValues().get(0).run();
-        verify(schedulerLockService).tryRun(eq("trading-close"), eq(Duration.ofHours(3)), any());
+        verify(schedulerLockService).tryRun(eq("trading-close-report"), eq(Duration.ofHours(3)), any());
+        verify(schedulerLockService).release("trading-close-report");
         verify(useCase).reportClose(List.of(), DATE, false, true);
         verify(useCase, never()).executeBatchNow(any(), any());
         verify(schedulerLockService, never()).takeOver(any(), any(), any());
