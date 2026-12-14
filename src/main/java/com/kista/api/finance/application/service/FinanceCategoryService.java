@@ -27,11 +27,17 @@ public class FinanceCategoryService {
 
     // 조회 스코프는 항상 호출자의 현재 소속 그룹(서버 판단) — type null이면 전체 타입. sortOrder 순 flat 목록.
     @Transactional(readOnly = true)
-    public List<FinanceCategory> list(UUID userId, FinanceCategory.Type type) {
+    List<FinanceCategory> list(UUID userId, FinanceCategory.Type type) {
         UUID currentGroupId = financeGroupPort.findCurrentGroupId(userId).orElse(null);
         return categoryPort.findSelectable(userId, currentGroupId, type).stream()
                 .sorted(Comparator.comparingInt(FinanceCategory::sortOrder))
                 .toList();
+    }
+
+    // list()를 트리로 엮는다 — 사용자 카테고리 목록 API가 쓴다
+    @Transactional(readOnly = true)
+    public List<FinanceCategoryNode> listTree(UUID userId, FinanceCategory.Type type) {
+        return FinanceCategoryNode.treeOf(list(userId, type));
     }
 
     // shareToGroup=true면 현재 소속 그룹 소유로, false면 개인 소유로 생성한다.
@@ -123,15 +129,9 @@ public class FinanceCategoryService {
     }
 
     // 시스템(그룹 공용) 카테고리 admin 관리(listSystem·createSystem·updateSystem·deleteSystem) — /api/admin/finance/categories 전용, 그룹 개념이 없다.
-    // list()를 트리로 엮는다 — 사용자 카테고리 목록 API가 쓴다
-    @Transactional(readOnly = true)
-    public List<FinanceCategoryNode> listTree(UUID userId, FinanceCategory.Type type) {
-        return FinanceCategoryNode.treeOf(list(userId, type));
-    }
-
     // type null이면 전체 타입. sortOrder 순 flat 목록.
     @Transactional(readOnly = true)
-    public List<FinanceCategory> listSystem(FinanceCategory.Type type) {
+    List<FinanceCategory> listSystem(FinanceCategory.Type type) {
         // findSelectable(null, null, type)은 (userId IS NULL AND groupId IS NULL) 조건으로 시스템만 정확히 걸러진다.
         return categoryPort.findSelectable(null, null, type).stream()
                 .sorted(Comparator.comparingInt(FinanceCategory::sortOrder))
