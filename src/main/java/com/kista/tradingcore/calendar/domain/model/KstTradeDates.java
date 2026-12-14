@@ -5,7 +5,7 @@ import java.time.LocalTime;
 import java.time.ZonedDateTime;
 import org.springframework.modulith.NamedInterface;
 
-// KST 거래일 계산 — 거래일 경계는 마감 배치 cron 발화(TradingCloseScheduler 04:30 KST)와 동일 임계값.
+// KST 거래일 계산 — 고정 04:30 KST 경계. 거래일 기본 경계는 실제 마감 30분 전(SessionTradeDates)이고, 이 고정값은 세션이 없는 휴장일 폴백과 개장 배치 재개 판정에만 쓴다.
 // US 거래일 변환은 UsTradeDates(어댑터 전용)와 무관하다.
 @NamedInterface("api")
 public final class KstTradeDates {
