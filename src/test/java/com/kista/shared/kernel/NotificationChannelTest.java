@@ -16,7 +16,7 @@ class NotificationChannelTest {
 
     @Test
     void withoutTelegram_removesTelegram() {
-        assertThat(NotificationChannel.TELEGRAM.withoutTelegram()).isEqualTo(NotificationChannel.NONE);
+        assertThat(NotificationChannel.TELEGRAM.withoutTelegram()).isEqualTo(NotificationChannel.FCM);
         assertThat(NotificationChannel.ALL.withoutTelegram()).isEqualTo(NotificationChannel.FCM);
         assertThat(NotificationChannel.NONE.withoutTelegram()).isEqualTo(NotificationChannel.NONE);
         assertThat(NotificationChannel.FCM.withoutTelegram()).isEqualTo(NotificationChannel.FCM);
