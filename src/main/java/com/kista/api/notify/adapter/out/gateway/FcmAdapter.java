@@ -2,6 +2,7 @@ package com.kista.api.notify.adapter.out.gateway;
 
 import com.google.firebase.messaging.FirebaseMessaging;
 import com.google.firebase.messaging.FirebaseMessagingException;
+import com.google.firebase.messaging.MessagingErrorCode;
 import com.google.firebase.messaging.MulticastMessage;
 import com.google.firebase.messaging.Notification;
 import com.kista.api.notify.domain.model.NotificationRecipient;
@@ -13,12 +14,19 @@ import org.springframework.stereotype.Component;
 
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 
 @Slf4j
 @Component
 @RequiredArgsConstructor
 public class FcmAdapter implements UserNotificationPort {
+
+    // 토큰 자체가 무효라는 뜻의 오류만 삭제한다 — UNAVAILABLE·INTERNAL·QUOTA_EXCEEDED 같은 일시 장애로 유효 토큰을 잃지 않게
+    private static final Set<MessagingErrorCode> INVALID_TOKEN_CODES = Set.of(
+            MessagingErrorCode.UNREGISTERED,        // 앱 삭제·토큰 만료
+            MessagingErrorCode.INVALID_ARGUMENT,    // 형식이 잘못된 토큰(메시지 본문은 고정 title/body)
+            MessagingErrorCode.SENDER_ID_MISMATCH); // 다른 Firebase 프로젝트의 토큰
 
     private final FcmDeviceTokenPort fcmDeviceTokenPort;
     private final Optional<FirebaseMessaging> firebaseMessaging; // null-safe — 미설정 시 empty
@@ -58,16 +66,22 @@ public class FcmAdapter implements UserNotificationPort {
                 .build();
         try {
             var result = firebaseMessaging.get().sendEachForMulticast(message);
-            // 등록 만료된 토큰 자동 삭제
+            // 무효 토큰만 삭제하고 일시 실패는 남겨 다음 발송에서 재시도한다
             for (int i = 0; i < result.getResponses().size(); i++) {
-                if (!result.getResponses().get(i).isSuccessful()) {
-                    String failedToken = tokens.get(i);
-                    log.warn("FCM 토큰 전송 실패, 삭제: {}", failedToken);
-                    fcmDeviceTokenPort.delete(userId, failedToken);
+                var response = result.getResponses().get(i);
+                if (response.isSuccessful()) {
+                    continue;
+                }
+                MessagingErrorCode code = response.getException() == null ? null : response.getException().getMessagingErrorCode();
+                if (code != null && INVALID_TOKEN_CODES.contains(code)) { // Set.of는 null 조회 시 NPE
+                    log.warn("[userId={}] FCM 무효 토큰 삭제({})", userId, code);
+                    fcmDeviceTokenPort.delete(userId, tokens.get(i));
+                } else {
+                    log.warn("[userId={}] FCM 전송 실패, 토큰 유지({})", userId, code);
                 }
             }
         } catch (FirebaseMessagingException e) {
-            log.error("FCM 전송 오류", e);
+            log.error("[userId={}] FCM 전송 오류", userId, e);
         }
     }
 }
