@@ -10,7 +10,7 @@ KISTA(Key Investment Strategy & Trading Automation) — 토스증권·메리츠�
 
 ## 주요 기능
 
-- **매매 전략**: INFINITE(무한매수) · PRIVACY(FIDA 기준 매매표) · VR(밸류 리밸런싱) · DCA(무조건 적립식, UPRO/QLD/BITO/EETH)
+- **매매 전략**: INFINITE(무한매수) · PRIVACY(FIDA 기준 매매표) · VR(밸류 리밸런싱) · DCA(조건부 적립식 — 규칙 1~10개, 조건이 안 맞으면 건너뜀, UPRO/QLD/BITO/EETH)
 - **증권사**: 토스증권 · 메리츠증권(관리자 설정 기본 비활성) · MOCK(모의 계좌)
 - **매매 배치**: 개장(월~금 22:00 KST) · 마감(거래일 실제 마감 30분 전 1회 예약 — 정규장 04:30·05:30, 조기 마감일 대응, 마감 리포트는 마감 20분 뒤) 스케쥴러가 활성 전략을 일괄 실행
 - **알림**: 사용자 텔레그램 봇 · FCM 푸시 · SSE 실시간 거래 알림

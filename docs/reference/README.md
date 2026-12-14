@@ -24,4 +24,4 @@ KISTA 매매 공식의 근거 문헌 보존소다. 공식 자체와 KISTA 변형
 - 원문에 없는 내용은 추측으로 메우지 않고 "원문에 없음"·"불명확"으로 표시한다.
 - 원문 글·PDF 전문은 레포에 복제하지 않는다. 규칙 요약·예시 수치·링크만 둔다.
 - quantstack의 나머지 47쪽(구버전 v2.x·v3.0, 입문·분석·FAQ, VR 유형별 해설, 계산기 UI, 사이트 메타·약관)은 KISTA 규칙과 무관하거나 위 두 파일과 중복이라 2026-11-15 삭제했다. 원본은 git 이력(`a7ffd4a0c`)에 있다.
-- KISTA 코드와의 대조 기록: `docs/superpowers/fable-review/findings/08-formula-diff.md`(quantstack), `13-vr-velog-diff.md`(velog).
+- KISTA 코드와의 대조 기록: `docs/superpowers/fable-review/findings/08-formula-diff.md`(quantstack), `13-vr-velog-diff.md`(velog), `28-formulas-vs-laor.md`(라오어 원문 재대조). 세 문서 모두 그 시점 기록이고 이후 결정으로 일부 결론이 바뀌었다 — 현행은 `trading-formulas.md`.

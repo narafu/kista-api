@@ -236,3 +236,7 @@ F5·F7의 삭제 범위 전수표는 04 단계 A(브로커 삭제)의 절차를 
 - 바이낸스는 보지 않는다(15).
 
 배포: F2는 엔드포인트 삭제다. kista-ui가 부르지 않는 것이 확인된 것만 지우므로 api만 먼저 나가도 된다.
+
+### 2026-12-14 보정(매매규칙 문서 대조)
+- 1절 표 "수동 매매(바로 주문·취소) | 유지": 바로 주문(`POST /api/trading-cycles/{id}/execute`)은 2026-11에 삭제했다. 남은 것은 주문 전체 취소(`DELETE .../execute`)다(`decisions.md`).
+- "VR에 투자금 추가·인출이 없는 것(VR은 재설정으로 다룬다)": 지금은 VR도 투자금 추가·인출(`capital-injection`·`capital-withdrawal`)로 받고, VR 재설정(`vr-config`)의 투자금 필드는 2026-12-06에 없어졌다(`trading-formulas.md` 2절).
