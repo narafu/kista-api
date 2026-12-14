@@ -7,8 +7,8 @@ import java.time.Clock;
 import com.kista.api.ops.adapter.in.web.dto.AdminTradeCorrectionResponse;
 import com.kista.api.ops.adapter.in.web.dto.AdminTradeResponse;
 import com.kista.api.ops.domain.model.AccountSummaryResponse;
-import com.kista.api.ops.domain.model.AdminTradeFilter;
 import com.kista.shared.kernel.OrderDirection;
+import com.kista.tradingcore.trading.domain.model.AdminOrderFilter;
 import com.kista.tradingcore.trading.domain.model.OrderStatus;
 import com.kista.shared.platform.page.CursorPage;
 import com.kista.shared.platform.page.PageQuery;
@@ -65,7 +65,7 @@ public class AdminTradeController {
             @RequestParam(required = false) String cursor,
             @RequestParam(required = false) Integer size) {
         var bounds = period.resolve(LocalDate.now(clock));
-        AdminTradeFilter filter = new AdminTradeFilter(bounds.from(), bounds.to(), userId, accountId, strategyId, direction, status);
+        AdminOrderFilter filter = new AdminOrderFilter(bounds.from(), bounds.to(), userId, accountId, strategyId, direction, status);
         CursorPage<OrderResponse> page = adminQueryService.listTrades(filter, PageQuery.of(cursor, size));
         // 계좌·사용자·전략 부가 정보는 페이지 행에만 일괄 조립
         return new CursorPage<>(toResponses(page.items()), page.nextCursor(), page.hasMore());

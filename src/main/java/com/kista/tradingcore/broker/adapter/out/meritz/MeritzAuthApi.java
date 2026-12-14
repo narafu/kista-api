@@ -128,6 +128,7 @@ class MeritzAuthApi implements BrokerConnectionTestPort {
     }
 
     // 토큰 만료 시각 — expires_date(KST 절대시각, 스펙 밖 필드지만 실측 응답에 있음) 우선, 없으면 expires_in(초) 폴백, 둘 다 없으면 null
+    // expires_in 폴백은 재발급이 같은 토큰·같은 만료일을 돌려주는 메리츠에선 실제보다 길게 잡힐 수 있다 — 그 차이는 401 → 재발급 복구가 흡수한다
     private OffsetDateTime expiresAt(JsonNode json) {
         String expiresDate = text(json, "expires_date");
         if (expiresDate != null) {

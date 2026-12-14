@@ -92,4 +92,36 @@ class SessionTradeDatesTest {
                 .isEqualTo(List.of(date.plusDays(1), date.plusDays(2)));
         verifyNoInteractions(calendar);
     }
+
+    @Test
+    void lastOpenOnOrBeforeReturnsSameDayWhenOpen() {
+        // 당일이 거래일이면 당일
+        LocalDate date = LocalDate.of(2026, 12, 23);
+        when(calendar.isMarketOpen(date)).thenReturn(true);
+        assertThat(SessionTradeDates.lastOpenOnOrBefore(date, calendar)).contains(date);
+    }
+
+    @Test
+    void lastOpenOnOrBeforePullsBackOverWeekendAndHoliday() {
+        // 비거래일이면 직전 거래일 — 12-26(토)·12-25(금, 휴장) → 12-24(목)
+        LocalDate thursday = LocalDate.of(2026, 12, 24);
+        when(calendar.isMarketOpen(thursday)).thenReturn(true);
+        assertThat(SessionTradeDates.lastOpenOnOrBefore(LocalDate.of(2026, 12, 26), calendar)).contains(thursday);
+    }
+
+    @Test
+    void lastOpenOnOrBeforeIsEmptyWhenNothingOpensInRange() {
+        // 범위 안에 개장일이 없으면 empty — 호출부가 원래 날짜로 폴백
+        assertThat(SessionTradeDates.lastOpenOnOrBefore(LocalDate.of(2026, 12, 23), calendar)).isEmpty();
+    }
+
+    @Test
+    void lastOpenOnOrBeforeStopsAtUnloadedYearInsteadOfPullingIntoPreviousYear() {
+        // 연초 due일의 연도 캘린더가 미적재면 직전 연도 말 거래일로 당기지 않고 empty
+        LocalDate due = LocalDate.of(2028, 1, 4);
+        LocalDate lastYearOpen = LocalDate.of(2027, 12, 31);
+        when(calendar.isCalendarMissing(due)).thenReturn(true);
+        when(calendar.isMarketOpen(lastYearOpen)).thenReturn(true);
+        assertThat(SessionTradeDates.lastOpenOnOrBefore(due, calendar)).isEmpty();
+    }
 }

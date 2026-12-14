@@ -4,7 +4,7 @@ import com.kista.shared.support.FixedClockTestConfig;
 import java.time.Clock;
 import com.kista.api.ops.domain.model.AccountSummaryResponse;
 import com.kista.api.ops.domain.model.AdminStats;
-import com.kista.api.ops.domain.model.AdminTradeFilter;
+import com.kista.tradingcore.trading.domain.model.AdminOrderFilter;
 import com.kista.shared.kernel.Broker;
 import com.kista.api.ops.application.port.output.*;
 import com.kista.api.user.application.port.output.UserPort;
@@ -265,9 +265,9 @@ class AdminQueryServiceTest {
         ArgumentCaptor<AdminOrderPageQuery> captor = ArgumentCaptor.forClass(AdminOrderPageQuery.class);
         when(orderPort.findPageForAdmin(captor.capture())).thenReturn(List.of());
 
-        CursorPage<OrderResponse> page = service.listTrades(new AdminTradeFilter(null, null, null, null, null, null, null), PageQuery.of(null, 50));
+        CursorPage<OrderResponse> page = service.listTrades(new AdminOrderFilter(null, null, null, null, null, null, null), PageQuery.of(null, 50));
 
-        assertThat(captor.getValue()).isEqualTo(new AdminOrderPageQuery(null, null, null, null, null, null, null, null, null, 51));
+        assertThat(captor.getValue()).isEqualTo(new AdminOrderPageQuery(new AdminOrderFilter(null, null, null, null, null, null, null), null, null, 51));
         assertThat(page.hasMore()).isFalse();
         assertThat(page.nextCursor()).isNull();
     }
@@ -279,15 +279,15 @@ class AdminQueryServiceTest {
         Order o2 = order(LocalDate.of(2026, 7, 2));
         when(orderPort.findPageForAdmin(any())).thenReturn(List.of(o1, o2));
 
-        CursorPage<OrderResponse> first = service.listTrades(new AdminTradeFilter(null, null, null, accountId, null, null, null), PageQuery.of(null, 1));
-        service.listTrades(new AdminTradeFilter(null, null, null, accountId, null, null, null), PageQuery.of(first.nextCursor(), 1));
+        CursorPage<OrderResponse> first = service.listTrades(new AdminOrderFilter(null, null, null, accountId, null, null, null), PageQuery.of(null, 1));
+        service.listTrades(new AdminOrderFilter(null, null, null, accountId, null, null, null), PageQuery.of(first.nextCursor(), 1));
 
         ArgumentCaptor<AdminOrderPageQuery> captor = ArgumentCaptor.forClass(AdminOrderPageQuery.class);
         verify(orderPort, org.mockito.Mockito.times(2)).findPageForAdmin(captor.capture());
         assertThat(first.items()).containsExactly(OrderResponse.from(o1));
         assertThat(captor.getAllValues().getLast().cursorTradeDate()).isEqualTo(o1.tradeDate());
         assertThat(captor.getAllValues().getLast().cursorId()).isEqualTo(o1.id());
-        assertThat(captor.getAllValues().getLast().accountId()).isEqualTo(accountId);
+        assertThat(captor.getAllValues().getLast().filter().accountId()).isEqualTo(accountId);
     }
 
     @Test
@@ -295,15 +295,15 @@ class AdminQueryServiceTest {
         ArgumentCaptor<AdminOrderPageQuery> captor = ArgumentCaptor.forClass(AdminOrderPageQuery.class);
         when(orderPort.findPageForAdmin(captor.capture())).thenReturn(List.of());
 
-        service.listTrades(new AdminTradeFilter(null, null, null, null, null, OrderDirection.SELL, OrderStatus.CANCELLED), PageQuery.of(null, 50));
+        service.listTrades(new AdminOrderFilter(null, null, null, null, null, OrderDirection.SELL, OrderStatus.CANCELLED), PageQuery.of(null, 50));
 
-        assertThat(captor.getValue().direction()).isEqualTo(OrderDirection.SELL);
-        assertThat(captor.getValue().status()).isEqualTo(OrderStatus.CANCELLED);
+        assertThat(captor.getValue().filter().direction()).isEqualTo(OrderDirection.SELL);
+        assertThat(captor.getValue().filter().status()).isEqualTo(OrderStatus.CANCELLED);
     }
 
     @Test
     void listTrades_from이_to보다_늦으면_IAE() {
-        assertThatThrownBy(() -> service.listTrades(new AdminTradeFilter(
+        assertThatThrownBy(() -> service.listTrades(new AdminOrderFilter(
                 LocalDate.of(2026, 7, 2), LocalDate.of(2026, 7, 1), null, null, null, null, null), PageQuery.of(null, 10)))
                 .isInstanceOf(IllegalArgumentException.class);
     }

@@ -71,7 +71,7 @@ public record VrPosition(
     // 최종 결과 scale=2 HALF_UP, 중간 계산은 고정밀(scale=10) 사용
     public static BigDecimal nextValue(BigDecimal value, BigDecimal pool, int gradient,
                                        int recurringAmount, BigDecimal evaluation) {
-        value = value.signum() == 0 ? evaluation : value;
+        BigDecimal base = value.signum() == 0 ? evaluation : value;
 
         // √G — Math.sqrt로 double 계산 후 BigDecimal 변환
         BigDecimal sqrtG = BigDecimal.valueOf(Math.sqrt(gradient));
@@ -83,10 +83,10 @@ public record VrPosition(
         BigDecimal recurringPart = BigDecimal.valueOf(recurringAmount);
 
         // (평가금 − V) / (2√G)
-        BigDecimal evaluationDiff = evaluation.subtract(value);
+        BigDecimal evaluationDiff = evaluation.subtract(base);
         BigDecimal denom = BigDecimal.valueOf(2).multiply(sqrtG);
         BigDecimal adjustPart = evaluationDiff.divide(denom, 10, HALF_UP);
 
-        return value.add(poolPart).add(recurringPart).add(adjustPart).setScale(Currency.USD.amountScale(), HALF_UP);
+        return base.add(poolPart).add(recurringPart).add(adjustPart).setScale(Currency.USD.amountScale(), HALF_UP);
     }
 }

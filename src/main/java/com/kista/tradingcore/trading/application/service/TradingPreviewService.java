@@ -92,7 +92,7 @@ class TradingPreviewService {
 
     // 개장 전 부족 경고(PreOpenShortageWarningService)용 — 요청자 없이 계좌 소유자 기준으로 같은 일괄 미리보기를 돌리고,
     // 알림 수신자·표기용 계좌 투영을 함께 돌려준다(Account 애그리게이트는 이 클래스 밖으로 나가지 않는다)
-    @Transactional(readOnly = true)
+    // 스케줄러가 전 계좌를 돌며 증권사 호출(증거금·매도 가능 수량)을 하므로 트랜잭션으로 묶지 않는다 — 커넥션을 호출 내내 잡지 않게
     OwnerPreviews previewBatchForOwner(UUID accountId) {
         TradingAccount account = TradingAccount.from(accountPort.findByIdOrThrow(accountId));
         return new OwnerPreviews(account, previewBatch(account.id(), account.userId(), new HashMap<>()));

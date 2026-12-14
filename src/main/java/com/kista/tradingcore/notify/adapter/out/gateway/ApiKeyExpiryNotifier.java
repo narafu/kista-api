@@ -12,7 +12,7 @@ import org.springframework.transaction.event.TransactionalEventListener;
 class ApiKeyExpiryNotifier {
 
     private final TradingUserNotificationAdapter userNotificationAdapter; // Telegram/FCM 발송
-    private final TradingUserProfilePort userProfilePort;           // ID → 프로필 재조회
+    private final TradingUserProfilePort userProfilePort;                 // ID → 프로필 재조회
 
     @TransactionalEventListener(fallbackExecution = true)
     public void onApiKeyExpiring(ApiKeyExpiringEvent e) {

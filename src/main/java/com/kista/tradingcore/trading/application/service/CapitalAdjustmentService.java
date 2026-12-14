@@ -62,13 +62,16 @@ public class CapitalAdjustmentService {
     }
 
     // 계좌 증권사 현재가 — 장부 원가·V에 바로 쓰는 값이라 공용 시세로 대체하지 않는다
+    // 응답에 종목 가격이 없는 것도 증권사 실패라 wrap 안에서 던져 502(BROKER_CALL_FAILED)로 맞춘다
     private BigDecimal currentPrice(OwnedStrategy owned) {
         Strategy strategy = owned.strategy();
-        BigDecimal price = BrokerCallGuard.wrap("현재가 조회",
-                () -> brokerPricePort.currentPrices(owned.account().toBrokerRef(), List.of(strategy.ticker()))).get(strategy.ticker());
-        if (price == null) {
-            throw new IllegalStateException("현재가를 조회하지 못했습니다.");
-        }
-        return price;
+        return BrokerCallGuard.wrap("현재가 조회", () -> {
+            BigDecimal price = brokerPricePort.currentPrices(owned.account().toBrokerRef(), List.of(strategy.ticker()))
+                    .get(strategy.ticker());
+            if (price == null) {
+                throw new IllegalStateException("현재가를 조회하지 못했습니다.");
+            }
+            return price;
+        });
     }
 }

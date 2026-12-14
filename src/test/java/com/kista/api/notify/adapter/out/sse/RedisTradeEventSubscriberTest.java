@@ -26,7 +26,7 @@ import static org.mockito.Mockito.verify;
 
 // 실제 로컬 Redis(localhost:6379) 필요 — docker compose up -d redis 선행. trading-core
 // RedisTradeEventPublisher가 발행하는 것과 동일한 payload shape을 직접 publish해, 구독 측이
-// TradeSseEmitterRegistry.send()를 올바른 인자로 호출하는지 왕복 검증한다(TossRedisTokenStoreIT 패턴).
+// TradeSseEmitterRegistry.send()를 올바른 인자로 호출하는지 왕복 검증한다.
 @Tag("integration")
 @ExtendWith(MockitoExtension.class)
 @DisplayName("RedisTradeEventSubscriber trade.event 구독 통합 테스트")
