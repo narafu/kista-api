@@ -174,7 +174,7 @@ flows:
         lane: worker
         to: [telegram]
         title: 마감 리포트 예약·마감 알림
-        desc: 접수와 따로, 실제 장 마감 20분 뒤(정규장 DST 05:20·비DST 06:20, 조기 마감일은 03:20·04:20 — 공용 시세 SIP 일봉이 마감 16분 뒤 정산)에 예약된 리포트 단계(CLOSE_REPORT)가 DB에서 당일 접수 주문과 최신 포지션을 다시 읽어 시작한다. 활성 전략이 리포트 대상이면 장 알림(MARKET_ALERT)을 켠 활성 사용자에게 장 마감 알림을 보낸다(텔레그램 + 앱 푸시, 예약 실행에서만).
+        desc: 접수와 따로, 실제 장 마감 20분 뒤(정규장 DST 05:20·비DST 06:20, 조기 마감일은 03:20·04:20 — 공용 시세 SIP 일봉이 마감 16분 뒤 정산)에 예약된 리포트 단계(CLOSE_REPORT)가 접수 락과 다른 락(trading-close-report, 끝나면 즉시 해제)을 잡고 DB에서 당일 접수 주문과 최신 포지션을 다시 읽어 시작한다. 활성 전략이 리포트 대상이면 장 알림(MARKET_ALERT)을 켠 활성 사용자에게 장 마감 알림을 보낸다(텔레그램 + 앱 푸시, 예약 실행에서만).
         code: [TradingCloseScheduler#registerReport, TradingService#reportClose, MarketEventNotifier#notifyMarketClose]
 
       - id: closing-prices
