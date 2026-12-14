@@ -18,6 +18,7 @@ import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import java.util.Optional;
 import java.util.UUID;
@@ -112,7 +113,7 @@ class StrategyDetailAssembler {
                 .toList();
         Map<UUID, CyclePosition> openingPositions = cyclePositionPort.findFirstByCycleIds(vrCycleIds);
         Map<UUID, List<CycleCapitalEvent>> vrCycleEvents = cycleCapitalEventPort.findByCycleIds(vrCycleIds).stream()
-                .collect(java.util.stream.Collectors.groupingBy(CycleCapitalEvent::strategyCycleId));
+                .collect(Collectors.groupingBy(CycleCapitalEvent::strategyCycleId));
         // VR 램프 시계 기준 — VR 전략들의 최초 사이클 배치 조회(1회)
         List<UUID> vrStrategyIds = strategies.stream().filter(Strategy::isVr).map(Strategy::id).toList();
         Map<UUID, StrategyCycle> firstCycles = vrStrategyIds.isEmpty() ? Map.of() : strategyCyclePort.findFirstByStrategyIds(vrStrategyIds);
@@ -196,7 +197,7 @@ class StrategyDetailAssembler {
     }
 
     // 다음 롤오버 기준일 — 보관 전략·종료 사이클은 롤오버가 다시 오지 않아 null(지난 날짜를 예정일로 내보내지 않는다)
-    // 응답은 활성 버전 VR 설정, 롤오버는 사이클 버전 설정을 쓰지만 VR 재설정이 둘을 함께 교체해 같은 intervalWeeks다
+    // 다음 롤오버 예정일은 사이클 버전 주기(cycleDetail), 표시 설정은 활성 버전 — 시작 후 재설정은 새 버전만 발급해 둘이 다를 수 있다
     private static LocalDate rolloverBaseDate(Strategy strategy, Optional<StrategyCycle> latestCycle) {
         if (strategy.isArchived()) return null;
         return latestCycle.filter(cycle -> !cycle.isEnded()).map(StrategyCycle::startDate).orElse(null);

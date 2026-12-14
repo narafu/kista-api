@@ -824,7 +824,7 @@ flows:
           VR은 같은 사이클 안에서 V에 추가 수량×현재가를 더한다(예수금 추가는 V 불변).
         code: [TradingCycleController#injectCapital, CapitalAdjustmentService#inject, CapitalLedgerService#inject, StrategyCyclePort#lockForUpdate, StrategyCyclePort#updateStartAmount, CyclePositionPort#updateBalance, CycleCapitalEventPort#save, StrategyCycleVrPort#save]
         state: "최신 cycle_position 갱신 · strategy_cycle.start_amount += 추가 원금 · VR은 strategy_cycle_vr.value += 수량×현재가 · cycle_capital_event(INJECT) 이력 추가"
-        fail: 입력 누락·0 이하·매수단가만 입력·INFINITE·DCA 주식 추가에 매수단가 없음·금액 자릿수 초과이면 400, 현재가 조회 실패면 503, 사이클이 이미 종료됐거나 마감 리포트 진행 중(오늘 postClose 이후·리포트 마커 전)이면 400, 내 전략이 아니면 403, 없으면 404.
+        fail: 입력 누락·0 이하·매수단가만 입력·INFINITE·DCA 주식 추가에 매수단가 없음·금액 자릿수 초과이면 400, 현재가 조회 실패면 502(BROKER_CALL_FAILED, 증권사 타입 오류는 503/422/429), 사이클이 이미 종료됐거나 마감 리포트 진행 중(오늘 postClose 이후·리포트 마커 전)이면 400, 내 전략이 아니면 403, 없으면 404.
       - id: withdraw
         lane: worker
         to: [db]
@@ -832,12 +832,12 @@ flows:
         desc: >-
           POST /api/trading-cycles/{id}/capital-withdrawal. 예수금 amount·주식 수 shares 중 하나 이상. 진행 중 사이클을 확인하고 사이클 행을 잠근 뒤 재조회한다.
           예수금 인출 가능액은 최신 장부 예수금에서 오늘·다음 거래일의 체결 전 매수 주문 금액과 아직 마감 리포트 전인 날짜의 장중 취소된 매수 주문의 기록된 체결분(체결량을 모르면 주문 금액 전체)을 뺀 값이다.
-          주식 인출 가능 수량은 보유 수량에서 체결 전 매도 주문 수량과 마감 리포트 전 장중 취소된 매도 주문의 체결분을 뺀 값이다. 주식은 평단 원가로 원금에서 빠진다(손익 없음). 인출 후 시작 금액이 0 이하이면 거절한다.
+          주식 인출 가능 수량은 보유 수량에서 체결 전 매도 주문 수량과 마감 리포트 전 장중 취소된 매도 주문의 체결분을 뺀 값이다. 주식은 평단 원가로 원금에서 빠진다(손익 없음). INFINITE는 인출 후 시작 금액이 0 이하가 되면 거절하고(뺄 수 있는 최대 원금 안내), 그 외 전략은 시작 금액이 0에서 멈춘다.
           INFINITE는 인출 후 시작 금액이 최소 시드(전일종가×분할×2) 미만이어도 거절하고(조회 실패 시 이 검사만 건너뛴다), 0주가 되면 리버스 모드를 끈다. VR은 0주 인출을 거절하고 V를 남은 수량 비율로 줄이며(예수금 인출은 V 불변), 인출식 적립금이면 인출 후 자산이 인출 하한 이상인지 확인한다.
           강제 매도·주문 취소 없음, 다음 주문 계산부터 반영한다.
         code: [TradingCycleController#withdrawCapital, CapitalAdjustmentService#withdraw, CapitalLedgerService#withdraw, InfiniteMinSeedGuard#minSeed, StrategyCyclePort#lockForUpdate, StrategyCyclePort#updateStartAmount, CyclePositionPort#updateBalance, CycleCapitalEventPort#save, StrategyCycleVrPort#save]
         state: "최신 cycle_position.deposit·holdings 감소 · strategy_cycle.start_amount -= 인출 원금 · VR은 strategy_cycle_vr.value 비례 감소 · INFINITE 0주면 리버스 해제 · cycle_capital_event(WITHDRAW) 이력 추가"
-        fail: 둘 다 누락·0 이하·금액 자릿수 초과·인출 가능액/수량 초과·VR 전량 주식 인출·인출 후 시작 금액 0 이하면 400, INFINITE 인출 후 최소 시드 미만이면 400(시세 조회 실패 시 건너뜀), 사이클이 이미 종료됐거나 마감 리포트 진행 중이면 400, 내 전략이 아니면 403, 없으면 404.
+        fail: 둘 다 누락·0 이하·금액 자릿수 초과·인출 가능액/수량 초과·VR 전량 주식 인출·INFINITE 인출 후 시작 금액 0 이하면 400, INFINITE 인출 후 최소 시드 미만이면 400(시세 조회 실패 시 건너뜀), 사이클이 이미 종료됐거나 마감 리포트 진행 중이면 400, 내 전략이 아니면 403, 없으면 404.
 
   pause-stop:
     title: 일시정지·재개·전략 삭제
@@ -875,7 +875,7 @@ flows:
         desc: >-
           이미 ACTIVE면 거부한다. VR이 아닌 전략은 사이클이 청산으로 끝나 일시정지된 경우(연속 정책 NONE 등) 최신 사이클에 종료일이 남아 있는데,
           상태만 ACTIVE로 되돌리면 배치가 "종료된 사이클"로 판단해 계속 건너뛴다. 그래서 재개할 때 새 사이클과 초기 포지션을 열고 상태를 ACTIVE로 바꾼다. 시드는 종료된 사이클의 최종 금액이고, 연속 정책 MAINTAIN이면 rotation과 같이 min(시작 시드, 최종 금액)이다(정지 중 청산된 사이클 포함).
-          VR 전략은 이 재오픈에서 제외한다(VR은 청산으로 사이클이 끝나지 않고 롤오버와 시작 후 재설정이 새 사이클을 만든다 — 시작 전 재설정은 첫 사이클을 in-place 갱신한다).
+          VR 전략은 이 재오픈에서 제외한다(VR은 청산으로 사이클이 끝나지 않고 롤오버만 새 사이클을 만든다 — 시작 후 재설정은 새 버전만 발급하고, 시작 전 재설정은 첫 사이클을 in-place 갱신한다).
           동시 재개는 종료 사이클 행을 잠근 뒤 다시 읽어 직렬화한다 — 나중 요청은 먼저 열린 사이클을 보고 재오픈을 건너뛰고 성공한다.
         code: [StrategyService#resume, StrategyService#reopenCycleIfEnded, CycleSnapshotCreator#createCycleAndSnapshot]
         cond: 최신 사이클에 종료일이 있을 때(VR 제외)

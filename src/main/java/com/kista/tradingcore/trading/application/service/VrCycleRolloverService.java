@@ -119,7 +119,7 @@ class VrCycleRolloverService {
             strategyCyclePort.lockForUpdate(cycle.id());
             StrategyCycle current = strategyCyclePort.requireLatestByStrategyId(strategy.id());
             if (current.isEnded() || !current.id().equals(cycle.id())) {
-                log.warn("[strategyId={}] VR 롤오버 건너뜀 — 잠금 뒤 사이클이 이미 바뀜(cycleId={}, latestCycleId={}, ended={})",
+                log.warn("[strategyId={}] VR 롤오버 건너뜀 — 잠금 뒤 사이클이 이미 바뀜: 잠근 사이클 {} → 최신 {} (종료 {})",
                         strategy.id(), cycle.id(), current.id(), current.isEnded());
                 return Rollover.HELD;
             }

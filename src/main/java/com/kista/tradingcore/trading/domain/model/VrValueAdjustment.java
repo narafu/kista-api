@@ -5,7 +5,7 @@ import com.kista.shared.kernel.Currency;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 
-// VR 투자금 조정 시 V 갱신 규칙 — 재설정 경로와 사이클 안 조정 경로가 같은 식을 쓴다
+// 사이클 안 주식 인출(CapitalLedgerService)의 VR V 갱신 규칙
 public final class VrValueAdjustment {
 
     private VrValueAdjustment() {}
