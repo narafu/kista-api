@@ -4,6 +4,7 @@
 스케쥴러 빈은 `kista.role`이 `worker`·`all`(`@ConditionalOnWorkerRole`, env `KISTA_ROLE`)일 때만 등록된다 — 운영에서는 매매·캘린더·KB Land·시세·finance·토큰 정리 전부 `kista-worker` 한 컨테이너에서 실행된다.
 `kista-web`은 `KISTA_ROLE=web`이라 어느 스케쥴러도 등록하지 않는다(`deploy/server/docker-compose.yml`).
 모든 시각은 `KST` 기준이다.
+거래 관련 시각을 바꾸면 `deploy/server/trading-windows`(kista-infra 배포 가드가 읽는 매매 보호 창)도 함께 고친다 — `TradingWindowsFileTest`가 개장·마감 배치 시각(DST·비DST·조기 마감)을 창이 덮는지 대조한다.
 
 ## 거래 관련
 
