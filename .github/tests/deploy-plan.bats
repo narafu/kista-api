@@ -96,3 +96,7 @@ plan() { bash "$SCRIPTS/plan-deploy.sh" "$1" 2>/dev/null | tr '\n' ' '; }
   run bash -c "printf 'config: %s\nroles:\n  kista-worker: %s\n' '$C1' '$C1' | bash '$BATS_TEST_TMPDIR/s/plan-deploy.sh' '$C3'"
   [ "$status" -ne 0 ]
 }
+
+@test "scope: 매매 보호 창 파일은 검증 + config(infra 가드가 state config SHA에서 읽는다)" {
+  [ "$(scope deploy/server/trading-windows)" = "verify=true config=true web=false worker=false " ]
+}
