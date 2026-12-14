@@ -25,7 +25,7 @@ import java.util.concurrent.TimeUnit;
 import static org.assertj.core.api.Assertions.assertThat;
 
 // 실제 로컬 Redis(localhost:6379) 필요 — docker compose up -d redis 선행. RedisTradeEventPublisher가
-// 발행한 payload를 StringRedisTemplate으로 직접 subscribe해 JSON 구조를 검증한다(TossRedisTokenStoreIT 패턴).
+// 발행한 payload를 StringRedisTemplate으로 직접 subscribe해 JSON 구조를 검증한다.
 @Tag("integration")
 @DisplayName("RedisTradeEventPublisher trade.event 발행 통합 테스트")
 class RedisTradeEventPublisherTest {
