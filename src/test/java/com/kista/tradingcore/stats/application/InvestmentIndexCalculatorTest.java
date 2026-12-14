@@ -501,6 +501,44 @@ class InvestmentIndexCalculatorTest {
     }
 
     @Test
+    void 종가_없는_행의_주식_추가는_이후_첫_종가로_평가한_흐름이다() {
+        StrategyCycle cycle = activeCycle(UUID.randomUUID(), "1000", JANUARY_31);
+        UUID registrationId = UUID.randomUUID();
+        // 현금으로 등록한 행(종가 없음)에 주식을 추가하면 같은 행이 in-place로 바뀐다 — 복원 후 원본·가상 스냅샷이 id를 공유한다
+        CyclePosition registered = position(cycle, registrationId, at(JANUARY_31, LocalTime.NOON), "1000", null, 0);
+        CyclePosition afterInject = position(cycle, registrationId, at(FEBRUARY_1, LocalTime.of(11, 0)), "1000", null, 10);
+        CyclePosition firstClose = position(cycle, UUID.randomUUID(), at(FEBRUARY_2, LocalTime.NOON), "1000", "100", 10);
+        CycleCapitalEvent inject = new CycleCapitalEvent(UUID.randomUUID(), cycle.id(), registrationId,
+                CycleCapitalEvent.Kind.INJECT, BigDecimal.ZERO, BigDecimal.TEN, new BigDecimal("1000"),
+                at(FEBRUARY_1, LocalTime.of(11, 0)));
+
+        List<InvestmentPoint> result = calculator.calculate(
+                List.of(cycle), List.of(registered, afterInject, firstClose), List.of(inject), JANUARY_31, FEBRUARY_2);
+
+        // 흐름을 건너뛰면 평가가 1000 → 2000이라 +100%로 보인다
+        assertThat(pointOn(result, FEBRUARY_2).periodReturn()).isEqualByComparingTo("0");
+        assertThat(result.getLast().investmentIndex()).isEqualByComparingTo("100");
+    }
+
+    @Test
+    void 종가_없는_행의_예수금과_주식_동시_추가는_둘_다_흐름이다() {
+        StrategyCycle cycle = activeCycle(UUID.randomUUID(), "1000", JANUARY_31);
+        UUID registrationId = UUID.randomUUID();
+        CyclePosition registered = position(cycle, registrationId, at(JANUARY_31, LocalTime.NOON), "1000", null, 0);
+        CyclePosition afterInject = position(cycle, registrationId, at(FEBRUARY_1, LocalTime.of(11, 0)), "1500", null, 10);
+        CyclePosition firstClose = position(cycle, UUID.randomUUID(), at(FEBRUARY_2, LocalTime.NOON), "1500", "100", 10);
+        CycleCapitalEvent inject = new CycleCapitalEvent(UUID.randomUUID(), cycle.id(), registrationId,
+                CycleCapitalEvent.Kind.INJECT, new BigDecimal("500"), BigDecimal.TEN, new BigDecimal("1500"),
+                at(FEBRUARY_1, LocalTime.of(11, 0)));
+
+        List<InvestmentPoint> result = calculator.calculate(
+                List.of(cycle), List.of(registered, afterInject, firstClose), List.of(inject), JANUARY_31, FEBRUARY_2);
+
+        // 흐름 = 예수금 500 + 10주 × 첫 종가 100 — 평가 1000 → 2500이 전부 외부흐름이라 수익 0
+        assertThat(pointOn(result, FEBRUARY_2).periodReturn()).isEqualByComparingTo("0");
+    }
+
+    @Test
     void 진입일_이하_이벤트는_진입_흐름에_포함돼_이중_계상하지_않는다() {
         StrategyCycle existing = activeCycle(UUID.randomUUID(), "1000", JANUARY_1);
         StrategyCycle added = activeCycle(UUID.randomUUID(), "100", FEBRUARY_1);
@@ -578,6 +616,18 @@ class InvestmentIndexCalculatorTest {
                 .strategyCycleId(cycle.id())
                 .deposit(new BigDecimal(value))
                 .holdings(BigDecimal.valueOf(0))
+                .createdAt(createdAt)
+                .build();
+    }
+
+    private static CyclePosition position(StrategyCycle cycle, UUID id, Instant createdAt, String deposit,
+                                          String closingPrice, int holdings) {
+        return aCyclePosition()
+                .id(id)
+                .strategyCycleId(cycle.id())
+                .deposit(new BigDecimal(deposit))
+                .closingPrice(decimal(closingPrice))
+                .holdings(BigDecimal.valueOf(holdings))
                 .createdAt(createdAt)
                 .build();
     }
