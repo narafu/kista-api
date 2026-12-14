@@ -13,6 +13,9 @@ public interface MarketCalendarPort {
     // 주말은 항상 false; 연도 데이터 미존재 시 false 반환 (안전 폴백 — 매매 skip)
     boolean isMarketOpen(LocalDate date);
 
+    // KST 거래일이 속한 US 연도 캘린더가 아직 적재되지 않았는지 — isMarketOpen의 false가 휴장인지 미적재인지 가를 때
+    boolean isCalendarMissing(LocalDate date);
+
     // 해당 월 휴장일 목록 조회 (UI 캘린더 표시용)
     List<LocalDate> findHolidaysForMonth(int year, int month);
 

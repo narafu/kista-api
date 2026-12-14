@@ -10,7 +10,7 @@ import org.springframework.stereotype.Component;
 
 import java.util.List;
 
-// root 프로세스(kista-api·kista-scheduler) 고유 공개/인증 라우트 규칙 — platform.security.SecurityConfig가
+// root 프로세스(kista-web·kista-worker) 고유 공개/인증 라우트 규칙 — platform.security.SecurityConfig가
 // 공통 규칙(/api/internal/**, /api/admin/**) 뒤에 이 정책을 적용한다. 여기에는 공개 경로만 적는다 —
 // 적지 않은 경로는 SecurityConfig의 anyRequest().authenticated()가 받으므로 규칙 순서에 기대지 않고,
 // /api/auth 아래에 새 핸들러가 생겨도 기본이 인증 필요다.

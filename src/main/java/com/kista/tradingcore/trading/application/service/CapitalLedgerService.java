@@ -268,7 +268,7 @@ public class CapitalLedgerService {
                 : vr.value();
         // 인출식 최소자산은 다음 롤오버가 쓸 활성(최신) 버전 적립금·주기로 본다(재설정 때와 같은 규칙)
         StrategyVrDetail active = strategyVrDetailPort.findActiveByStrategyId(strategy.id())
-                .orElseThrow(() -> new NoSuchElementException("VR 전략 버전 상세 없음: strategyId=" + strategy.id()));
+                .orElseThrow(() -> new NoSuchElementException("VR 전략 버전 상세가 없습니다: strategyId=" + strategy.id()));
         BigDecimal totalAssets = newValue.add(newBalance.deposit());
         VrRampValidator.validateWithdrawalSufficiency(active.recurringAmount(), active.intervalWeeks(), totalAssets, totalAssets);
         if (shares > 0) {
@@ -286,7 +286,7 @@ public class CapitalLedgerService {
 
     private StrategyCycleVrDetail requireCycleVr(StrategyCycle cycle) {
         return strategyCycleVrPort.findByCycleId(cycle.id())
-                .orElseThrow(() -> new NoSuchElementException("VR 사이클 상세 없음: cycleId=" + cycle.id()));
+                .orElseThrow(() -> new NoSuchElementException("VR 사이클 상세가 없습니다: cycleId=" + cycle.id()));
     }
 
     // 인출 입력 검증 — 예수금·주식 중 하나 이상, 금액은 부호·자릿수, 주식은 1 이상. HTTP 전 선검증과 트랜잭션 본문이 함께 쓴다
@@ -296,7 +296,7 @@ public class CapitalLedgerService {
         }
         if (cmd.amount() != null) {
             if (cmd.amount().signum() <= 0) {
-                throw new IllegalArgumentException("투자금 인출 금액은 0보다 커야 합니다.");
+                throw new FieldRejectedException("amount", "투자금 인출 금액은 0보다 커야 합니다.");
             }
             DepositAmounts.requireScale(cmd.amount(), currency);
         }

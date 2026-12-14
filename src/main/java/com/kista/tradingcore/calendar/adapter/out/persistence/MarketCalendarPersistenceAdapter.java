@@ -52,6 +52,12 @@ public class MarketCalendarPersistenceAdapter implements MarketCalendarPort, Mar
     }
 
     @Override
+    public boolean isCalendarMissing(LocalDate date) {
+        // 휴장일 테이블은 US 달력 기준이라 KST 거래일을 US 세션일로 바꿔 연도를 본다
+        return holidayRepository.countByYear(UsTradeDates.toUsTradeDate(date).getYear()) == 0;
+    }
+
+    @Override
     public boolean isUsSessionOpen(LocalDate usDate) {
         if (usDate.getDayOfWeek() == DayOfWeek.SATURDAY || usDate.getDayOfWeek() == DayOfWeek.SUNDAY) {
             return false;

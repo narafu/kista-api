@@ -21,7 +21,7 @@ import java.util.UUID;
 @Slf4j
 @Component
 @RequiredArgsConstructor
-@NamedInterface("api") // 05 R5 — 발행 모듈(finance)의 리스너가 사용자 알림을 맡긴다. 6절 규칙 1의 "api" 공개(R6에서 모듈 공개 범위를 이 이름으로 줄인다)
+@NamedInterface("api") // 05 R5 — 발행 모듈(finance)의 리스너가 사용자 알림을 맡긴다. 6절 규칙 1의 "api" 공개
 public class UserChannelNotifier {
 
     private final UserPort userPort;                     // 수신자 조회(id → 채널·봇 연결 정보)

@@ -62,10 +62,16 @@ public final class SessionTradeDates {
     }
 
     // date 이전(당일 포함) 마지막 개장 거래일(KST) — 비거래일 마감일을 그 직전 거래일로 당길 때 쓴다(VR 롤오버).
-    // 연도 캘린더 미적재면 isMarketOpen이 계속 false라 범위를 넘으면 empty — 호출부가 원래 날짜로 폴백한다
+    // 캘린더가 적재되지 않은 연도에 닿으면 empty — 호출부가 원래 날짜로 폴백한다.
+    // 미적재 연도는 isMarketOpen이 전부 false라, 그대로 걸어가면 연초 due일이 직전 연도 말 거래일로 잘못 당겨진다
     public static Optional<LocalDate> lastOpenOnOrBefore(LocalDate date, MarketCalendarPort calendar) {
+        int checkedYear = 0; // 적재 여부를 이미 확인한 연도 — 연도가 바뀔 때만 다시 본다
         for (int i = 0; i < MAX_OPEN_SEARCH_DAYS; i++) {
             LocalDate candidate = date.minusDays(i);
+            if (candidate.getYear() != checkedYear) {
+                if (calendar.isCalendarMissing(candidate)) return Optional.empty();
+                checkedYear = candidate.getYear();
+            }
             if (calendar.isMarketOpen(candidate)) return Optional.of(candidate);
         }
         return Optional.empty();

@@ -172,7 +172,7 @@ Spring Data JDBC로 바꾸면 record를 그대로 저장해 Entity 44개와 변�
 
 기본값:
 
-- View record의 위치: 05 단계 R 전에는 모듈에 `api` NamedInterface가 없다. 모듈 안에서만 쓰는 View는 공개하지 않고 조회 서비스 옆에 둔다. 다른 모듈이 읽는 View만 그 모듈의 `domain/model`(이미 공개된 "domain")에 두고 R에서 `api`로 옮긴다. NamedInterface를 새로 만들지 않는다.
+- View record의 위치: 모듈 안에서만 쓰는 View는 공개하지 않고 조회 서비스 옆에 둔다. 다른 모듈이 읽는 View만 그 모듈의 `domain/model`에 두고 타입 단위 `@NamedInterface("api")`를 붙인다(05 R6 이후 공개 단위). NamedInterface 이름을 새로 만들지 않는다.
 - JPQL 생성자 프로젝션에 `@SQLRestriction`이 적용되는지는 문서를 찾지 않고 T2의 첫 View에서 확인한다: 삭제 표시한 행 하나를 넣고 조회해 빠지는지 본다. 빠지지 않으면 그 쿼리의 `where`에 `deleted_at IS NULL`을 적는 것이 기본값이다. native 쿼리는 지금처럼 언제나 손으로 적는다.
 - native 쿼리(55개)를 View로 바꿀 때 생성자 프로젝션이 안 되면 인터페이스 프로젝션을 쓰고, 그것도 맞지 않으면 그 쿼리는 지금 구조로 둔다.
 - Store로 합칠 때 `@Transactional`은 지금 붙어 있는 메서드에 그대로 둔다. 어댑터 다섯이 Store 하나가 되어도 트랜잭션을 여는 곳은 서비스다.
