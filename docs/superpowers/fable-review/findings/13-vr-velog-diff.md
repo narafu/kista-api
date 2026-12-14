@@ -1,5 +1,7 @@
 # 13. VR velog 글 vs KISTA 코드 대조
 
+> **2026-12-14 보정 — 그 시점 기록이다. 차이 8건은 2026-11-12 사용자가 코드 값이 맞다고 확인했고("소유자 판정 필요" 해소), #11 G 변경 주기는 2026-12-12 gStepWeeks 52 변경으로 글(1년마다 +1)과 같아져 지금 차이는 7건이다. 카페 원문 요약은 이후 `docs/reference/laor/`에 수집됐다. 현행은 `trading-formulas.md` 4절.**
+
 - 대상 글: https://velog.io/@narafu/VR (2026-11-12 수집, 정리본 `docs/reference/laor/vr-velog.md`). 소유자 글이며 원저작자 카페 글 인용. 카페 원문은 로그인 필요로 읽지 못함.
 - 약칭 (모두 `trading-core/src/main/java/com/kista/tradingcore/` 아래): VRPOS=`matching/domain/model/VrPosition.java`, VRSTR=`matching/domain/strategy/VrStrategy.java`, VRCOS=`matching/domain/strategy/VrCycleOrderStrategy.java`, SVD=`matching/domain/model/StrategyVrDetail.java`, ROLL=`trading/application/service/VrCycleRolloverService.java`, RAMP=`trading/domain/creation/VrRampInput.java`, VAL=`trading/domain/creation/VrRampValidator.java`.
 - 판정: 일치 / 차이 / 글에 없음(글이 해당 항목을 다루지 않아 대조 불가) / 불명확(글 안에서 모호하거나 모순).
