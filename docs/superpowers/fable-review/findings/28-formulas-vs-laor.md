@@ -1,5 +1,7 @@
 # 28. 매매 공식 원문 재대조 — 라오어 원문 · 커널 코드 · trading-formulas.md
 
+> **2026-12-14 보정 — 그 시점(HEAD `252e63bfe`) 기록이다. 불일치로 적은 I-1(별지점 원장 5행)·I-5(리버스 종료 `≥`)는 2026-11-15에 원문대로 바뀌었고, I-8(52주 유예 뒤 26주마다 G +1)은 2026-12-12 52주마다로 바뀌었다. 문서 쪽 지적(종목 확장 "원문 밖" 표시, pool 시점, I-6 표시)도 `trading-formulas.md`에 반영됐다. I-7이 말한 1-4의 이유 문장(주문 0건이면 리포트·상태 전이가 멈춘다)은 지금 1-4에 없다. 현행은 `trading-formulas.md`.**
+
 작성 2026-11-15 (Fable). 기준 HEAD `252e63bfe`. 세 축을 맞췄다.
 
 - 원문: `docs/reference/laor/infinite-v4.md`(카페 글 요약, 쪽 번호 `N p.`·`R p.`), `docs/reference/laor/vr-velog.md`
