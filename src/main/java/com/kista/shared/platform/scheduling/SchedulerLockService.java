@@ -117,8 +117,14 @@ public class SchedulerLockService {
         }
     }
 
-    private void release(String lockName) {
-        jdbcTemplate.update(releaseSql, lockName, ownerId);
+    // 이 프로세스가 쥔 락만 즉시 해제한다(locked_by 조건) — 멱등 작업이 성공 후에도 락을 풀 때 쓴다
+    // 해제 실패가 끝난 작업을 실패로 보이게 하거나 작업 예외를 가리면 안 되므로 경고만 남긴다(락은 TTL에 만료된다)
+    public void release(String lockName) {
+        try {
+            jdbcTemplate.update(releaseSql, lockName, ownerId);
+        } catch (RuntimeException e) {
+            log.warn("[{}] 스케쥴러 락 해제 실패 — TTL 만료에 맡김: {}", lockName, e.getMessage());
+        }
     }
 
     // 프로세스 실행마다 고유 — docker restart처럼 hostname·pid가 같은 재기동도 이전 프로세스와 구분돼야 takeOver가 성립
