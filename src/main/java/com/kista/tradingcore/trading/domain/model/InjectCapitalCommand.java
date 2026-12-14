@@ -11,7 +11,7 @@ public record InjectCapitalCommand(
     // 입력 형태 검증 — 최소 하나 필수, 단가만 단독 지정 불가, 지정한 값은 양수. 단가 필수 여부는 전략 종류가 정한다(CapitalAdjustmentService)
     public void validate() {
         if (depositAmount == null && shares == null) {
-            throw new IllegalArgumentException("추가할 예수금 또는 주식을 입력해야 합니다.");
+            throw new FieldRejectedException("depositAmount", "추가할 예수금 또는 주식을 입력해야 합니다.");
         }
         if (shares == null && sharePrice != null) {
             throw new FieldRejectedException("sharePrice", "매수단가를 입력했다면 추가할 주식 수도 입력해야 합니다.");
