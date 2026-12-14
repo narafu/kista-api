@@ -118,7 +118,7 @@ class CycleSnapshotCreatorTest {
         CycleSnapshotCreator creator = new CycleSnapshotCreator(
                 strategyCyclePort, cyclePositionPort, strategyCycleVrPort, strategyVersionPort, vrStrategyDetailService, FIXED);
         creator.issueVrVersion(new CycleSnapshotCreator.VrReconfiguration(
-                strategyId, cycleId, 4, new BigDecimal("15.00"), 0, ramp, new BigDecimal("1000.00"), 5));
+                strategyId, cycleId, 4, new BigDecimal("15.00"), 0, ramp, new BigDecimal("1000.00"), null));
 
         // 새 버전과 VR 버전 상세만 저장 — 현재 사이클·잔고·사이클 VR 상세는 그대로(다음 롤오버부터 새 버전 적용)
         verify(vrStrategyDetailService).saveVersionDetail(newVersionId, 4, new BigDecimal("15.00"), 0, ramp);
@@ -146,7 +146,7 @@ class CycleSnapshotCreatorTest {
         CycleSnapshotCreator creator = new CycleSnapshotCreator(
                 strategyCyclePort, cyclePositionPort, strategyCycleVrPort, strategyVersionPort, vrStrategyDetailService, FIXED);
         creator.reconfigureVrCycleBeforeStart(new CycleSnapshotCreator.VrReconfiguration(
-                strategyId, cycleId, 4, new BigDecimal("15.00"), 0, ramp, new BigDecimal("1000.00"), 0));
+                strategyId, cycleId, 4, new BigDecimal("15.00"), 0, ramp, new BigDecimal("1000.00"), 0L));
 
         verify(strategyCyclePort, never()).markEnded(any(), any(), any());
         verify(strategyCyclePort, never()).save(any());

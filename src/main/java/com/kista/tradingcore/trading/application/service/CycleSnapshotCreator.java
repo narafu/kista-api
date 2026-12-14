@@ -1,5 +1,6 @@
 package com.kista.tradingcore.trading.application.service;
 
+import org.jspecify.annotations.Nullable;
 import com.kista.shared.kernel.Currency;
 import com.kista.tradingcore.matching.domain.model.AccountBalance;
 import com.kista.tradingcore.trading.domain.model.CyclePosition;
@@ -51,10 +52,10 @@ class CycleSnapshotCreator {
                         BigDecimal newValue, int gradient, BigDecimal poolLimitRate, long rampWeeks, LocalDate startDate) {}
 
     // VR 재설정 입력 — 상속·검증을 마친 새 버전 값(interval/band/recurring/ramp), 현재 사이클 V(시작 전 in-place 재스냅샷용), 램프 경과 주수
-    // weeks: 시작 전 in-place 재스냅샷이 쓰는 현재 사이클 램프 주수 그대로 — 사이클 VR 상세에 함께 보관
+    // weeks: 시작 전 in-place 재스냅샷이 쓰는 현재 사이클 램프 주수 그대로 — 사이클 VR 상세에 함께 보관. 시작 후 재설정(새 버전만 발급)은 null
     record VrReconfiguration(UUID strategyId, UUID currentCycleId,
                              Integer intervalWeeks, BigDecimal bandWidth, Integer recurringAmount, VrRampParams ramp,
-                             BigDecimal value, long weeks) {}
+                             BigDecimal value, @Nullable Long weeks) {}
 
     // VR N주 롤오버 전용: StrategyCycle + holdings 승계 스냅샷 + VR 사이클 상세를 원자적으로 저장
     // holdings 승계: 이전 사이클의 보유량·평단가·예수금을 새 사이클 첫 스냅샷으로 이어받음

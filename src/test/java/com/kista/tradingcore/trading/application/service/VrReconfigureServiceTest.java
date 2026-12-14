@@ -58,7 +58,6 @@ import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.LocalDate;
 import java.time.ZonedDateTime;
-import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -256,55 +255,19 @@ class VrReconfigureServiceTest {
     // --- 6) 램프 시계 유지 확인 ---
 
     @Test
-    @DisplayName("램프 시계는 최초 사이클 startDate 기준 — cmd로 램프값을 새로 지정해도 weeks 계산 자체는 불변")
-    void reconfigure_rampClock_basedOnFirstCycleStartDate_regardlessOfCmdOverrides() {
-        // 최초 시작일을 오늘로부터 정확히 60주 전으로 고정 → weeks=60 기대
+    @DisplayName("시작 후 재설정은 새 버전만 발급하고 램프 주수를 넘기지 않는다 — 램프 시계는 다음 롤오버가 사이클 ramp_weeks로 센다")
+    void reconfigure_afterStart_passesNoRampWeeks() {
         stubHappyPathChain(today.minusWeeks(60));
-        // initialGradient를 새 값(12, gMax=15 이내)으로 재지정해도 weeks 계산 자체는 firstStart 기준 그대로여야 함
+        // 램프값을 새로 지정해도 사이클 램프 시계와 무관하게 새 버전에만 반영된다
         ReconfigureVrCommand cmd = reconfigureVr().vrRamp(new VrRampInput(12, null, null, null, null, null, null, null)).build();
 
         service.reconfigure(strategyId, requesterId, cmd);
 
         CapturedCall captured = captureReconfigureCall();
-        assertThat(captured.weeks()).isEqualTo(60L);
-        // 사전 계산 검증: ChronoUnit.WEEKS.between(firstStart, today)와 동일한 값이어야 함
-        assertThat(captured.weeks()).isEqualTo(ChronoUnit.WEEKS.between(today.minusWeeks(60), today));
-        // 램프값 자체는 cmd 재지정이 정상 반영됨 (weeks 계산과는 독립적으로 갱신)
+        assertThat(captured.weeks()).isNull();
         assertThat(captured.initialGradient()).isEqualTo(12);
-    }
-
-    @Test
-    @DisplayName("시작 후 재설정은 실제 경과 주수를 내림한다 — 아무 날(최초 시작 +15주 4일)에 연 사이클을 16주로 반올림하지 않는다")
-    void reconfigure_afterStart_arbitraryDay_floorsElapsedWeeks() {
-        currentCycleVr = new StrategyCycleVrDetail(cycleId, new BigDecimal("1000.00"), 10, new BigDecimal("0.75"), 14L);
-        stubHappyPathChain(today.minusWeeks(15).minusDays(4));
-
-        service.reconfigure(strategyId, requesterId, reconfigureVr().bandWidth("20.00").build());
-
-        assertThat(captureReconfigureCall().weeks()).isEqualTo(15L);
-    }
-
-    @Test
-    @DisplayName("시작 후 재설정 램프 weeks는 현재 사이클 주수보다 작아지지 않는다 — 휴장으로 4일 앞당겨 연 16주째 사이클을 이틀 뒤 재설정")
-    void reconfigure_afterStart_soonAfterEarlyRoll_keepsCycleRampWeeks() {
-        // 최초 시작 +15주 5일 = 일정상 16주째 사이클(4일 앞당김) 시작 + 2일 → 실제 경과 내림 15주 < 사이클 16주
-        currentCycleVr = new StrategyCycleVrDetail(cycleId, new BigDecimal("1000.00"), 10, new BigDecimal("0.75"), 16L);
-        stubHappyPathChain(today.minusWeeks(15).minusDays(5));
-
-        service.reconfigure(strategyId, requesterId, reconfigureVr().bandWidth("20.00").build());
-
-        assertThat(captureReconfigureCall().weeks()).isEqualTo(16L);
-    }
-
-    @Test
-    @DisplayName("램프 주수 기록이 없는 사이클(컬럼 도입 전 행)은 시작 후 재설정에서 최초 시작일부터 실제 경과 주수만 쓴다")
-    void reconfigure_afterStart_legacyCycleWithoutRampWeeks_usesElapsedWeeks() {
-        currentCycleVr = new StrategyCycleVrDetail(cycleId, new BigDecimal("1000.00"), 10, new BigDecimal("0.75"), null);
-        stubHappyPathChain(today.minusWeeks(20).minusDays(6));
-
-        service.reconfigure(strategyId, requesterId, reconfigureVr().bandWidth("20.00").build());
-
-        assertThat(captureReconfigureCall().weeks()).isEqualTo(20L);
+        // 시작 후 경로는 레거시 폴백용 최초 사이클 조회도 하지 않는다
+        verify(strategyCyclePort, never()).findFirstByStrategyId(strategyId);
     }
 
     // --- 6-b) 시작 전 재설정 — 첫 사이클 in-place 갱신 ---
