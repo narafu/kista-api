@@ -78,7 +78,7 @@ public class BacktestController {
 
     @Operation(summary = "DCA 백테스트", description = "DCA 규칙(운영 등록과 같은 모양, 규칙 키 없음)으로 과거 일봉을 시뮬레이션한다. "
             + "판정은 운영 DCA 커널을 그대로 쓰고, 지표는 배당 수정 종가로 계산한다. "
-            + "cashFlowMode 미입력이면 DEPOSIT_PER_ROUND(매수 회차마다 규칙 금액을 입금). "
+            + "cashFlowMode 미입력이면 meta dcaCashFlowModeDefault. "
             + "공포탐욕 조건이 있으면 시작일이 GET /api/backtest/dca/coverage의 fearGreedFrom 이후여야 한다(아니면 400). "
             + "응답 summary의 수익률·MDD는 입금을 뺀 시간가중 지수 기준이고, 넣은 돈 대비 결과는 dca.principalReturnRate다.")
     @PostMapping("/dca")
