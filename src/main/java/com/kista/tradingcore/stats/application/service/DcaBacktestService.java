@@ -107,7 +107,6 @@ public class DcaBacktestService {
 
     // 요청 규칙엔 키가 없다 — 주문 leg·규칙별 집계 키로 쓸 "rule-N"(입력 순서)을 붙인다
     private static DcaBacktestCommand withRuleKeys(DcaBacktestCommand command) {
-        if (command.config() == null) throw new IllegalArgumentException("DCA 규칙은 필수입니다.");
         List<DcaRule> rules = command.config().rules();
         DcaStrategyConfig keyed = new DcaStrategyConfig(IntStream.range(0, rules.size())
                 .mapToObj(i -> rules.get(i).withRuleKey("rule-" + (i + 1))).toList());

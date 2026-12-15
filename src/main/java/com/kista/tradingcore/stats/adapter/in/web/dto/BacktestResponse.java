@@ -44,9 +44,9 @@ public record BacktestResponse(
             int totalBuyQuantity,
             @Schema(description = "평균 매입 단가 (USD) — 매수 체결이 없으면 null")
             @Nullable BigDecimal averageBuyPrice,
-            @Schema(description = "판정한 회차 수 (주문 + 건너뜀)")
+            @Schema(description = "판정 건수 — 실행일이 된 규칙 수 누계 (주문 + 건너뜀). 같은 날 규칙 2개면 2")
             int roundCount,
-            @Schema(description = "주문한 회차 수")
+            @Schema(description = "낸 주문 수 (규칙 × 실행일)")
             int orderedCount,
             @Schema(description = "체결된 주문 수")
             int filledCount,

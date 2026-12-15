@@ -2,6 +2,7 @@ package com.kista.tradingcore.stats.domain.backtest;
 
 import com.kista.shared.kernel.Currency;
 import com.kista.tradingcore.stats.domain.model.DailyCandle;
+import com.kista.tradingcore.stats.domain.model.ReturnMetrics;
 import com.kista.tradingcore.broker.domain.model.Execution;
 import com.kista.tradingcore.matching.domain.model.PlannedOrder;
 import com.kista.shared.kernel.OrderDirection;
@@ -706,18 +707,16 @@ public class BacktestEngine {
 
     // DCA 루프의 가변 상태 — 영구 사이클(롤오버·재시작 없음), 입금·회차·체결 집계만 얹는다
     private static final class DcaState extends DayState {
-        private static final int RATE_SCALE = 10; // 원금 대비 수익률 자릿수 — ReturnMetrics와 같다
-
         BigDecimal totalDeposited = BigDecimal.ZERO; // 회차마다 입금한 누계
         BigDecimal buyAmount = BigDecimal.ZERO;      // 매수 체결 금액 누계
         int buyQuantity;                             // 매수 체결 수량 누계
-        int orderedCount;                            // 주문한 회차 수
+        int orderedCount;                            // 낸 주문 수(규칙 × 실행일)
         int filledCount;                             // 체결된 주문 수
         final Map<DcaSkipReason, Integer> skipCounts = new EnumMap<>(DcaSkipReason.class); // 건너뜀 사유별 건수
-        final Map<String, int[]> ruleCounts = new HashMap<>(); // ruleKey → [주문, 체결, 건너뜀]
+        final Map<String, RuleTally> ruleTallies = new HashMap<>(); // ruleKey → 규칙별 주문·체결·건너뜀 건수
         LocalDate dataGapFrom;   // 데이터 결측으로 건너뛴 첫 회차 세션
         LocalDate dataGapTo;     // 데이터 결측으로 건너뛴 마지막 회차 세션
-        int dataGapRounds;       // 데이터 결측으로 건너뛴 회차 수
+        int dataGapRounds;       // 데이터 결측으로 건너뛴 판정 건수(규칙 × 실행일)
 
         DcaState(DcaBacktestCommand command, BigDecimal day0Close) {
             super(command.seedOrZero(), command.holdingsOrZero(), command.initialAvgPrice(), day0Close);
@@ -735,11 +734,11 @@ public class BacktestEngine {
         void recordRound(LocalDate session, List<PlannedOrder> orders, List<DcaRuleDecision.Skipped> skips) {
             for (PlannedOrder order : orders) {
                 orderedCount++;
-                counts(DcaRule.ruleKeyOf(order.orderLeg()))[0]++;
+                tally(DcaRule.ruleKeyOf(order.orderLeg())).ordered++;
             }
             for (DcaRuleDecision.Skipped skip : skips) {
                 skipCounts.merge(skip.reason(), 1, Integer::sum);
-                counts(skip.ruleKey())[2]++;
+                tally(skip.ruleKey()).skipped++;
                 if (skip.reason() == DcaSkipReason.DATA_UNAVAILABLE) {
                     if (dataGapFrom == null) dataGapFrom = session;
                     dataGapTo = session;
@@ -748,8 +747,15 @@ public class BacktestEngine {
             }
         }
 
-        private int[] counts(String ruleKey) {
-            return ruleCounts.computeIfAbsent(ruleKey, k -> new int[3]);
+        private RuleTally tally(String ruleKey) {
+            return ruleTallies.computeIfAbsent(ruleKey, k -> new RuleTally());
+        }
+
+        // 규칙 1개의 누계 — 회차마다 증가하는 가변 카운터
+        private static final class RuleTally {
+            int ordered; // 주문 수
+            int filled;  // 체결 수
+            int skipped; // 건너뜀 수
         }
 
         // 체결 반영 + 체결 집계 — 체결의 주문번호 자리엔 백테스트가 orderLeg("DCA_" + ruleKey)를 싣는다
@@ -758,7 +764,7 @@ public class BacktestEngine {
             super.applyFills(executions);
             for (Execution e : executions) {
                 filledCount++;
-                counts(DcaRule.ruleKeyOf(e.externalOrderId()))[1]++;
+                tally(DcaRule.ruleKeyOf(e.externalOrderId())).filled++;
                 if (e.direction() == BUY) {
                     buyAmount = buyAmount.add(e.amount());
                     buyQuantity += e.quantity();
@@ -770,13 +776,13 @@ public class BacktestEngine {
         void flushDataGap(List<String> warnings) {
             if (dataGapFrom == null) return;
             warnings.add(dataGapFrom + " ~ " + dataGapTo + " 사이 " + dataGapRounds
-                    + "회차는 종가·지표·공포탐욕지수 데이터가 없어 주문하지 않았습니다.");
+                    + "건은 종가·지표·공포탐욕지수 데이터가 없어 주문하지 않았습니다.");
         }
 
         // 최종 집계 — 원금 대비 수익률은 마지막 포인트(총자산·원금) 기준
         DcaBacktestStats stats(DcaBacktestCommand command, BacktestPoint last) {
             BigDecimal principalReturnRate = last.principal().signum() > 0
-                    ? last.totalAsset().subtract(last.principal()).divide(last.principal(), RATE_SCALE, HALF_UP)
+                    ? ReturnMetrics.cumulativeReturn(ReturnMetrics.normalize(last.totalAsset(), last.principal()))
                     : null;
             BigDecimal averageBuyPrice = buyQuantity > 0
                     ? buyAmount.divide(BigDecimal.valueOf(buyQuantity), Currency.USD.amountScale(), HALF_UP)
@@ -788,8 +794,8 @@ public class BacktestEngine {
             List<DcaRule> rules = command.config().rules();
             List<DcaBacktestStats.RuleStats> ruleStats = new ArrayList<>();
             for (int i = 0; i < rules.size(); i++) {
-                int[] c = ruleCounts.getOrDefault(rules.get(i).ruleKey(), new int[3]);
-                ruleStats.add(new DcaBacktestStats.RuleStats(i + 1, c[0], c[1], c[2]));
+                RuleTally t = ruleTallies.getOrDefault(rules.get(i).ruleKey(), new RuleTally());
+                ruleStats.add(new DcaBacktestStats.RuleStats(i + 1, t.ordered, t.filled, t.skipped));
             }
             return new DcaBacktestStats(command.cashFlowModeOrDefault(), principalReturnRate, totalDeposited,
                     buyAmount.setScale(Currency.USD.amountScale(), HALF_UP), buyQuantity, averageBuyPrice,

@@ -13,8 +13,8 @@ public record DcaBacktestStats(
         BigDecimal totalBuyAmount,         // 매수 체결 금액 합계
         int totalBuyQuantity,              // 매수 체결 수량 합계
         BigDecimal averageBuyPrice,        // 평균 매입 단가 = 매수 금액 ÷ 매수 수량, 매수 없으면 null
-        int roundCount,                    // 판정한 회차 수 (주문 + 건너뜀)
-        int orderedCount,                  // 주문한 회차 수
+        int roundCount,                    // 판정 건수 = 실행일이 된 규칙 수 누계 (주문 + 건너뜀)
+        int orderedCount,                  // 낸 주문 수
         int filledCount,                   // 체결된 주문 수
         int unfilledCount,                 // 시가·종가가 캡 지정가를 넘어 체결되지 않은 주문 수
         List<SkipCount> skips,             // 건너뜀 사유별 건수 (건수 있는 사유만)

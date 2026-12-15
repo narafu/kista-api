@@ -1,6 +1,7 @@
 package com.kista.tradingcore.stats.application.port.output;
 
 import com.kista.tradingcore.stats.domain.model.FearGreedReading;
+import org.jspecify.annotations.Nullable;
 
 import java.time.Instant;
 import java.util.List;
@@ -12,5 +13,5 @@ public interface FearGreedHistoryPort {
     List<FearGreedReading> findSince(Instant since);
 
     // 가장 이른 수집 시각 — 데이터가 없으면 null
-    Instant earliest();
+    @Nullable Instant earliest();
 }

@@ -74,6 +74,7 @@ class HexagonalArchitectureTest {
             "com.kista.api.user.application.port.output.ApprovalPolicyPort",
             "com.kista.tradingcore.account.application.port.output.BrokerEnabledPort",
             "com.kista.tradingcore.trading.application.port.output.TradingUserProfilePort",
+            "com.kista.tradingcore.stats.application.port.output.FearGreedHistoryPort",
             "com.kista.tradingcore.account.application.port.output.AccountOpenOrderCancelPort",
             "com.kista.tradingcore.broker.application.port.output.MockSimulationDataPort");
 

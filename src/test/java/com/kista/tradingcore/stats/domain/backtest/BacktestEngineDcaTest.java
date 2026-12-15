@@ -135,7 +135,7 @@ class BacktestEngineDcaTest {
 
         assertThat(output.dca().orderedCount()).isEqualTo(2);
         assertThat(output.dca().skips()).containsExactly(new DcaBacktestStats.SkipCount(DcaSkipReason.DATA_UNAVAILABLE, 3));
-        assertThat(output.warnings()).anyMatch(w -> w.startsWith("2025-03-05 ~ 2025-03-07 사이 3회차"));
+        assertThat(output.warnings()).anyMatch(w -> w.startsWith("2025-03-05 ~ 2025-03-07 사이 3건"));
         assertThat(output.dca().totalDeposited()).isEqualByComparingTo("1000"); // 건너뛴 회차도 입금은 일정대로
     }
 }

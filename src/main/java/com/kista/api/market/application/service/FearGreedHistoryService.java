@@ -1,9 +1,11 @@
 package com.kista.api.market.application.service;
 
 import com.kista.api.market.application.port.output.FearGreedSnapshotPort;
+import com.kista.api.market.domain.model.FearGreedSnapshot;
 import com.kista.tradingcore.stats.application.port.output.FearGreedHistoryPort;
 import com.kista.tradingcore.stats.domain.model.FearGreedReading;
 import lombok.RequiredArgsConstructor;
+import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -18,21 +20,20 @@ import java.util.List;
 @Transactional(readOnly = true)
 class FearGreedHistoryService implements FearGreedHistoryPort {
 
-    private static final String SOURCE_CNN = "CNN"; // 실거래 DCA 조건이 보는 출처
 
     private final FearGreedSnapshotPort fearGreedSnapshotPort;
 
     @Override
     public List<FearGreedReading> findSince(Instant since) {
         // 정수 지수를 BigDecimal로 바꿔 DCA 조건 평가 타입에 맞춘다
-        return fearGreedSnapshotPort.findBySourceSince(SOURCE_CNN, since).stream()
+        return fearGreedSnapshotPort.findBySourceSince(FearGreedSnapshot.SOURCE_CNN, since).stream()
                 .map(snapshot -> new FearGreedReading(snapshot.snapshotDate(), BigDecimal.valueOf(snapshot.value())))
                 .toList();
     }
 
     @Override
-    public Instant earliest() {
+    public @Nullable Instant earliest() {
         // 이력이 비어 있으면 null — 호출부가 공포탐욕 조건을 400으로 거부한다
-        return fearGreedSnapshotPort.findEarliestSnapshotDate(SOURCE_CNN).orElse(null);
+        return fearGreedSnapshotPort.findEarliestSnapshotDate(FearGreedSnapshot.SOURCE_CNN).orElse(null);
     }
 }

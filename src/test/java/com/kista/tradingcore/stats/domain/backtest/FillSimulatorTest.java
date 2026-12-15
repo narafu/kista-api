@@ -137,7 +137,7 @@ class FillSimulatorTest {
     @Test
     @DisplayName("simulate() — externalOrderId 자리에 orderLeg를 실어 보낸다")
     void simulateUsesOrderLegAsExternalOrderId() {
-        PlannedOrder withLeg = order(OrderType.MOC, OrderDirection.BUY, new BigDecimal("100.00"))
+        PlannedOrder withLeg = order(OrderType.LOC, OrderDirection.BUY, new BigDecimal("101.00"))
                 .withLeg("BUY_LADDER_1");
         DailyCandle candle = new DailyCandle(TRADE_DATE, new BigDecimal("100.00"), new BigDecimal("101.00"),
                 new BigDecimal("99.00"), new BigDecimal("100.50"));
