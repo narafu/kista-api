@@ -14,6 +14,7 @@ import com.kista.shared.platform.page.Items;
 import com.kista.shared.platform.page.PageQuery;
 import com.kista.api.user.domain.model.UserSummary;
 import com.kista.api.ops.domain.model.StrategyResponse;
+import com.kista.api.ops.application.service.AdminAccountLedgerService;
 import com.kista.api.ops.application.service.AdminQueryService;
 import com.kista.api.ops.application.service.AdminStrategyService;
 import com.kista.api.ops.application.service.AdminService;
@@ -47,11 +48,12 @@ import java.util.stream.Collectors;
 public class AdminAccountController {
 
     private final AdminQueryService adminQueryService;  // 계좌 목록 조회
+    private final AdminAccountLedgerService adminAccountLedger; // 계좌 목록의 전략·원장 일괄 조회
     private final AdminService adminUser;    // ownerNickname 조회용 사용자 목록
     private final AdminStrategyService adminStrategy; // 관리자 전략 상태 변경
     private final Clock clock; // 기간 프리셋 환산용 KST 오늘
 
-    @Operation(summary = "계좌 목록 조회", description = "[페이지형] 소유자 닉네임과 전략 목록을 포함한 계좌 목록. 정렬: 생성 시각 내림차순, id 내림차순. 필터 from·to(생성일 KST, 둘 다 포함)·userId·broker·strategyType(해당 종류의 전략 보유 — 상태 무관, 삭제 제외)은 전부 선택이고 서버 기본값이 없다. 기간: range(메타 dateRangePresets) 또는 from·to, 함께 쓰면 400. cursor는 이전 응답의 nextCursor(불투명 값)를 그대로 넘긴다.")
+    @Operation(summary = "계좌 목록 조회", description = "[페이지형] 소유자 닉네임과 전략 목록, 원장 금액(계좌 예수금·평가금 합, 전략별 보유수량·평단가·예수금·평가금)을 포함한 계좌 목록. 평가금은 공용 시세 기준이며 시세 조회 실패면 null. 정렬: 생성 시각 내림차순, id 내림차순. 필터 from·to(생성일 KST, 둘 다 포함)·userId·broker·strategyType(해당 종류의 전략 보유 — 상태 무관, 삭제 제외)은 전부 선택이고 서버 기본값이 없다. 기간: range(메타 dateRangePresets) 또는 from·to, 함께 쓰면 400. cursor는 이전 응답의 nextCursor(불투명 값)를 그대로 넘긴다.")
     @GetMapping
     public CursorPage<AdminAccountResponse> listAccounts(
             @ParameterObject DateRangeQuery period,
@@ -63,7 +65,7 @@ public class AdminAccountController {
         var bounds = period.resolve(LocalDate.now(clock));
         CursorPage<AccountSummaryResponse> page = adminQueryService.listAccountPage(
                 userId, broker, strategyType, bounds.from(), bounds.to(), PageQuery.of(cursor, size));
-        return new CursorPage<>(AdminAccountAssembler.toResponses(page.items(), adminUser, adminQueryService),
+        return new CursorPage<>(AdminAccountAssembler.toResponsesWithLedger(page.items(), adminUser, adminAccountLedger),
                 page.nextCursor(), page.hasMore());
     }
 

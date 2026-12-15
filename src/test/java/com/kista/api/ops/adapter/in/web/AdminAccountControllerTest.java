@@ -15,7 +15,16 @@ import com.kista.shared.platform.security.InternalTokenAuthFilter;
 import com.kista.shared.platform.security.JwtAuthFilter;
 import com.kista.shared.platform.security.SecurityConfig;
 import com.kista.api.ops.domain.model.StrategyResponse;
+import com.kista.api.ops.application.service.AdminAccountLedgerService;
 import com.kista.api.ops.application.service.AdminQueryService;
+import com.kista.api.ops.domain.model.AccountSummaryResponse;
+import com.kista.api.ops.domain.model.AdminAccountLedgers;
+import com.kista.shared.kernel.Currency;
+import com.kista.tradingcore.trading.domain.model.AccountLedger;
+import org.junit.jupiter.api.BeforeEach;
+import java.math.BigDecimal;
+import java.time.Instant;
+import java.util.Map;
 import com.kista.api.ops.application.service.AdminStrategyService;
 import com.kista.api.ops.application.service.AdminService;
 import com.kista.shared.platform.security.TokenBlacklistPort;
@@ -59,6 +68,12 @@ class AdminAccountControllerTest {
     @MockitoBean AdminQueryService adminQueryService;
     @MockitoBean AdminService adminUser;
     @MockitoBean AdminStrategyService adminStrategy;
+    @MockitoBean AdminAccountLedgerService adminAccountLedger;
+
+    @BeforeEach
+    void noLedgerByDefault() {
+        when(adminAccountLedger.load(any())).thenReturn(new AdminAccountLedgers(Map.of(), Map.of()));
+    }
 
     private static final UUID ADMIN_UUID = UUID.fromString("00000000-0000-0000-0000-000000000002");
     private static final UUID USER_UUID  = UUID.fromString("00000000-0000-0000-0000-000000000001");
@@ -91,6 +106,37 @@ class AdminAccountControllerTest {
                 .andExpect(jsonPath("$.items").isArray())
                 .andExpect(jsonPath("$.nextCursor").value("n"))
                 .andExpect(jsonPath("$.hasMore").value(true));
+    }
+
+    @Test
+    void listAccounts_includes_account_and_strategy_ledger() throws Exception {
+        UUID accountId = UUID.randomUUID();
+        UUID strategyId = UUID.randomUUID();
+        UUID archivedId = UUID.randomUUID();
+        AccountSummaryResponse account = new AccountSummaryResponse(accountId, USER_UUID, "메리츠 메인", "12345678-01",
+                Broker.MERITZ, Instant.parse("2026-12-01T00:00:00Z"));
+        when(adminQueryService.listAccountPage(any(), any(), any(), any(), any(), any()))
+                .thenReturn(new CursorPage<>(List.of(account), null, false));
+        when(adminUser.listAll()).thenReturn(List.of());
+        StrategyResponse active = new StrategyResponse(strategyId, accountId, StrategyType.INFINITE, StrategyStatus.ACTIVE,
+                StrategyTicker.SOXL, StrategyCycleSeedType.MAX);
+        StrategyResponse archived = new StrategyResponse(archivedId, accountId, StrategyType.DCA, StrategyStatus.ARCHIVED,
+                StrategyTicker.TQQQ, StrategyCycleSeedType.MAX);
+        AccountLedger ledger = new AccountLedger(Currency.USD, new BigDecimal("1200.50"), new BigDecimal("300.00"), Map.of(
+                strategyId, new AccountLedger.StrategyLedger(new BigDecimal("10"), new BigDecimal("28.1234"),
+                        new BigDecimal("1200.50"), new BigDecimal("300.00"))));
+        when(adminAccountLedger.load(List.of(account))).thenReturn(new AdminAccountLedgers(
+                Map.of(accountId, List.of(active, archived)), Map.of(accountId, ledger)));
+
+        mockMvc.perform(get("/api/admin/accounts").with(authentication(adminToken(ADMIN_UUID))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.items[0].ledger.currency").value("USD"))
+                .andExpect(jsonPath("$.items[0].ledger.deposit").value(1200.50))
+                .andExpect(jsonPath("$.items[0].ledger.evaluation").value(300.00))
+                .andExpect(jsonPath("$.items[0].strategies[0].ledger.holdings").value(10))
+                .andExpect(jsonPath("$.items[0].strategies[0].ledger.avgPrice").value(28.1234))
+                .andExpect(jsonPath("$.items[0].strategies[0].ledger.deposit").value(1200.50))
+                .andExpect(jsonPath("$.items[0].strategies[1].ledger").doesNotExist()); // 원장 맵에 없는 전략은 null
     }
 
     @Test

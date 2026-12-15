@@ -3,6 +3,7 @@ package com.kista.api.ops.adapter.in.web.dto;
 import com.kista.tradingcore.trading.domain.model.StrategyStatus;
 import com.kista.api.ops.domain.model.StrategyResponse;
 import io.swagger.v3.oas.annotations.media.Schema;
+import org.jspecify.annotations.Nullable;
 
 import java.util.UUID;
 
@@ -17,15 +18,22 @@ public record AdminStrategyResponse(
         @Schema(description = "거래 종목", example = "SOXL")
         String ticker,
         @Schema(description = "사이클 종료 후 재등록 정책", example = "NONE")
-        String cycleSeedType
+        String cycleSeedType,
+        @Schema(description = "최신 원장 (보유·평단가·예수금·평가금) — 계좌 목록 조회에서만 채우고 그 외 응답은 null")
+        @Nullable AdminStrategyLedgerResponse ledger
 ) {
     public static AdminStrategyResponse from(StrategyResponse strategy) {
+        return from(strategy, null);
+    }
+
+    public static AdminStrategyResponse from(StrategyResponse strategy, @Nullable AdminStrategyLedgerResponse ledger) {
         return new AdminStrategyResponse(
                 strategy.id(),
                 strategy.type().name(),
                 strategy.status(),
                 strategy.ticker().name(),
-                strategy.cycleSeedType().name()
+                strategy.cycleSeedType().name(),
+                ledger
         );
     }
 }
