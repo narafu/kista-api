@@ -6,6 +6,12 @@ import com.kista.tradingcore.stats.domain.backtest.BacktestResult;
 import com.kista.tradingcore.stats.domain.backtest.BacktestSummary;
 import com.kista.tradingcore.trading.domain.model.Strategy;
 import com.kista.tradingcore.stats.application.service.BacktestService;
+import com.kista.tradingcore.stats.application.service.DcaBacktestService;
+import com.kista.tradingcore.stats.domain.backtest.DcaBacktestCommand;
+import com.kista.tradingcore.stats.domain.backtest.DcaBacktestStats;
+import com.kista.tradingcore.stats.domain.backtest.DcaCashFlowMode;
+import com.kista.shared.kernel.DcaSkipReason;
+import org.springframework.http.MediaType;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.parallel.Execution;
 import org.junit.jupiter.api.parallel.ExecutionMode;
@@ -27,7 +33,9 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.authentication;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 import com.kista.shared.kernel.StrategyType;
@@ -39,6 +47,7 @@ class BacktestControllerTest {
 
     @Autowired MockMvc mockMvc;
     @MockitoBean BacktestService backtestService;
+    @MockitoBean DcaBacktestService dcaBacktestService;
 
     private static final UUID USER_ID = UUID.randomUUID();
 
@@ -141,5 +150,76 @@ class BacktestControllerTest {
                 .andExpect(status().isUnauthorized());
 
         verifyNoInteractions(backtestService);
+    }
+
+    // --- DCA 전용 요청 ---
+
+    private static final String DCA_BODY = """
+            {"ticker":"UPRO","from":"2025-03-03","to":"2025-03-07","seed":0,
+             "rules":[{"direction":"BUY","frequency":"WEEKLY","dayOfWeek":"MONDAY","orderType":"MOC",
+                       "sizing":{"type":"AMOUNT","amount":200},"shortfall":"PARTIAL",
+                       "conditions":[{"indicator":"RSI","operator":"LT","threshold":30}]}]}
+            """;
+
+    private static BacktestResult dcaResult() {
+        BacktestResult base = result();
+        DcaBacktestStats dca = new DcaBacktestStats(DcaCashFlowMode.DEPOSIT_PER_ROUND, new BigDecimal("0.0500000000"),
+                new BigDecimal("1000"), new BigDecimal("950.00"), 19, new BigDecimal("50.00"), 5, 4, 4, 0,
+                List.of(new DcaBacktestStats.SkipCount(DcaSkipReason.CONDITION_NOT_MET, 1)),
+                List.of(new DcaBacktestStats.RuleStats(1, 4, 4, 1)));
+        return new BacktestResult(base.points(), base.summary(), List.of(), base.warnings(), dca);
+    }
+
+    @Test
+    void DCA_백테스트는_규칙_본문을_커맨드로_바꿔_DCA_집계를_싣는다() throws Exception {
+        when(dcaBacktestService.run(any())).thenReturn(dcaResult());
+
+        mockMvc.perform(post("/api/backtest/dca").contentType(MediaType.APPLICATION_JSON).content(DCA_BODY)
+                        .with(authentication(auth())).with(csrf()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.dca.cashFlowMode").value("DEPOSIT_PER_ROUND"))
+                .andExpect(jsonPath("$.dca.totalDeposited").value(1000))
+                .andExpect(jsonPath("$.dca.skips[0].reason").value("CONDITION_NOT_MET"))
+                .andExpect(jsonPath("$.dca.rules[0].ruleNumber").value(1));
+
+        ArgumentCaptor<DcaBacktestCommand> captor = ArgumentCaptor.forClass(DcaBacktestCommand.class);
+        verify(dcaBacktestService).run(captor.capture());
+        DcaBacktestCommand command = captor.getValue();
+        assertThat(command.ticker()).isEqualTo(StrategyTicker.UPRO);
+        assertThat(command.cashFlowMode()).isNull(); // 기본값은 서비스가 정한다
+        assertThat(command.config().rules()).singleElement().satisfies(r -> assertThat(r.ruleKey()).isNull());
+        verifyNoInteractions(backtestService);
+    }
+
+    @Test
+    void DCA_백테스트_규칙이_없으면_400() throws Exception {
+        mockMvc.perform(post("/api/backtest/dca").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"ticker\":\"UPRO\",\"from\":\"2025-03-03\",\"to\":\"2025-03-07\"}")
+                        .with(authentication(auth())).with(csrf()))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.detail").value("DCA 규칙은 필수입니다."));
+
+        verifyNoInteractions(dcaBacktestService);
+    }
+
+    @Test
+    void 기존_전략_응답의_dca는_null이다() throws Exception {
+        when(backtestService.run(any())).thenReturn(result());
+
+        mockMvc.perform(get("/api/backtest")
+                        .param("type", "INFINITE").param("ticker", "TQQQ")
+                        .param("from", "2024-01-01").param("to", "2024-01-05").param("seed", "1000")
+                        .with(authentication(auth())))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.dca").doesNotExist());
+    }
+
+    @Test
+    void DCA_데이터_범위는_공포탐욕_최소_시작일을_준다() throws Exception {
+        when(dcaBacktestService.fearGreedStartDate()).thenReturn(LocalDate.of(2021, 1, 23));
+
+        mockMvc.perform(get("/api/backtest/dca/coverage").with(authentication(auth())))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.fearGreedFrom").value("2021-01-23"));
     }
 }

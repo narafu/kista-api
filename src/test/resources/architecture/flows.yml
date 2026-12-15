@@ -47,6 +47,7 @@ landscape:
       - {id: notify-settings, title: 알림 설정, flow: notify-settings}
       - {id: finance, title: 가계부, flow: finance}
       - {id: group-share, title: 그룹 공유, flow: group-share}
+      - {id: backtest, title: 백테스트(무한매수·PRIVACY·VR·DCA), flow: backtest}
   - group: 자동 프로세스
     steps:
       - {id: open-batch, title: 개장 배치, when: "월~금 22:00", flow: open-batch}
@@ -1549,6 +1550,37 @@ flows:
         desc: 매일 10:00 KST(락 api-key-expiry) 토스·메리츠 계좌의 키 만료까지 30·7·0일 남았을 때만 이벤트를 발행하고, 알림 설정과 무관하게 보낸다.
         code: [ApiKeyExpiryScheduler#publishDue, ApiKeyExpiryNotifier#onApiKeyExpiring]
         cond: 만료일 출처가 있는 계좌(토스·메리츠)이고 만료일이 있을 때
+
+  backtest:
+    title: 백테스트
+    trigger: 사용자가 백테스트 화면에서 전략·기간·조건을 넣고 실행한다
+    summary: >-
+      계좌와 무관한 과거 일봉 시뮬레이션이다. 시세는 공용 시세(Alpaca) 일봉이고 결과는 저장하지 않는다.
+      무한매수·PRIVACY·VR은 쿼리 파라미터 GET, DCA는 규칙 목록이 있어 전용 POST로 받는다.
+    steps:
+      - id: seed-strategies
+        lane: ui
+        to: [worker]
+        title: 무한매수·PRIVACY·VR 백테스트
+        desc: >-
+          GET /api/backtest로 분할 수정 일봉을 받아 운영 주문 커널로 날마다 주문을 만들고 다음 일봉 OHLC로 체결한다.
+          수익률·MDD는 적립·인출을 뺀 시간가중수익률이다. PRIVACY는 기준 매매표(trading_ref)를 읽는다.
+        code: [BacktestController#run, BacktestService#run, BacktestEngine#run]
+        fail: 기간·입력이 잘못되면 400. DCA를 이 요청으로 보내면 400(전용 요청 안내).
+
+      - id: dca
+        lane: ui
+        to: [worker, db]
+        title: DCA 백테스트
+        desc: >-
+          POST /api/backtest/dca에 운영 DCA와 같은 규칙 목록을 보낸다. 실행일 판정·조건·수량은 운영 DCA 커널을 그대로 쓰고,
+          지표는 배당 수정 종가를 그날 분할 수정 종가 비율로 맞춰 250봉으로 계산한다. 회차 주문은 직전 세션 종가로 계획해 다음 세션 시가(MOO)·종가(MOC)로 체결하며
+          매수는 기준가 1.05배 캡을 넘으면 미체결이다. 현금 흐름은 매수 회차마다 입금(기본)과 시작 예수금만 중 고른다.
+          공포탐욕 조건은 kista_ref.fear_greed_snapshots(CNN) 값을 장 마감부터 다음 개장 배치(22:00 KST) 사이 마지막 값으로 붙인다.
+          GET /api/backtest/dca/coverage가 공포탐욕 조건의 최소 시작일을 준다.
+        code: [BacktestController#runDca, BacktestController#dcaCoverage, DcaBacktestService#run, BacktestEngine#runDca, FearGreedSessions#bySession]
+        cond: DCA 지원 종목(UPRO·QLD·BITO·EETH)만
+        fail: 공포탐욕 조건이 있는데 시작일이 이력 시작 전이면 400. 지표·공포탐욕 데이터가 없는 회차는 건너뛰고 경고 1건으로 요약한다.
 
 lifecycles:
   user:

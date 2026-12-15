@@ -10,6 +10,13 @@ import com.kista.tradingcore.matching.domain.model.AccountBalance;
 import com.kista.tradingcore.matching.domain.model.InfinitePosition;
 import com.kista.tradingcore.matching.domain.model.StrategyVrDetail;
 import com.kista.tradingcore.matching.domain.model.VrPosition;
+import com.kista.shared.kernel.DcaIndicator;
+import com.kista.shared.kernel.DcaSkipReason;
+import com.kista.tradingcore.matching.domain.model.DcaIndicators;
+import com.kista.tradingcore.matching.domain.model.DcaRule;
+import com.kista.tradingcore.matching.domain.model.DcaRuleDecision;
+import com.kista.tradingcore.matching.domain.strategy.DcaCycleOrderStrategy;
+import com.kista.tradingcore.matching.domain.strategy.DcaSchedule;
 import com.kista.tradingcore.matching.domain.strategy.CycleOrderStrategies;
 import com.kista.tradingcore.matching.domain.strategy.CycleOrderStrategy;
 import com.kista.tradingcore.matching.domain.strategy.PrivacyValuationException;
@@ -22,6 +29,8 @@ import java.time.temporal.ChronoUnit;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Deque;
+import java.util.EnumMap;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -53,8 +62,14 @@ public class BacktestEngine {
             int tradeCount,             // 체결 건수 누계
             int cycleCount,             // 진행된 사이클 수 (롤오버 포함, 진행 중 사이클 포함)
             List<LocalDate> cycleStartDates, // 두 번째 사이클부터 각 사이클 시작일 — 개수 = cycleCount - 1
-            List<String> warnings       // 시뮬레이션 중 발생한 경고
-    ) {}
+            List<String> warnings,      // 시뮬레이션 중 발생한 경고
+            DcaBacktestStats dca        // DCA 전용 집계 — 그 외 전략은 null
+    ) {
+        // DCA 외 전략용 — DCA 집계 없음
+        public Output(List<BacktestPoint> points, int tradeCount, int cycleCount, List<LocalDate> cycleStartDates, List<String> warnings) {
+            this(points, tradeCount, cycleCount, cycleStartDates, warnings, null);
+        }
+    }
 
     // candles는 command.from()~to() 구간이 날짜 오름차순으로 정렬돼 들어온다고 가정한다 (조달은 호출측 책임)
     public Output run(List<DailyCandle> candles, BacktestCommand command) {
@@ -63,7 +78,9 @@ public class BacktestEngine {
             case VR -> runVr(candles, command);
             case INFINITE -> runInfinite(candles, command);
             // PRIVACY는 기준 매매표가 있어야 주문을 만들 수 있다 — 맵을 받는 3-arg 오버로드를 쓰라는 신호로 명확히 실패시킨다
-            case PRIVACY, DCA -> throw new IllegalArgumentException("이 전략은 백테스트를 지원하지 않습니다.");
+            case PRIVACY -> throw new IllegalArgumentException("이 전략은 백테스트를 지원하지 않습니다.");
+            // DCA는 규칙 목록·지표 입력이 필요하다 — runDca를 쓰라는 신호로 명확히 실패시킨다
+            case DCA -> throw new IllegalArgumentException("DCA 백테스트는 전용 요청으로 실행해야 합니다.");
         };
     }
 
@@ -88,8 +105,14 @@ public class BacktestEngine {
     // 캔들 D 처리 끝에 만드는 주문은 세션 D+1에 체결된다 — 운영이 세션 S 주문을 S-1 확정 종가로 만드는 것과 같게
     // 주문 기준가(전일종가·캡 기준가)는 오늘(D) 종가를 쓴다(D 종가는 D+1 주문 시점에 이미 확정된 값이라 look-ahead가 아니다)
     private Output runDays(List<DailyCandle> candles, DayState state, List<String> warnings, StrategyType type, DayPlanner planner) {
+        return runDays(candles, state, warnings, type, planner, List.of());
+    }
+
+    // initialPending: 시작일 직전 세션에 계획해 첫 캔들에 체결 판정할 주문(DCA 첫 세션 회차) — 그 외 전략은 빈 목록
+    private Output runDays(List<DailyCandle> candles, DayState state, List<String> warnings, StrategyType type, DayPlanner planner,
+                           List<PlannedOrder> initialPending) {
         List<BacktestPoint> points = new ArrayList<>();
-        List<PlannedOrder> pending = List.of(); // 어제 생성한 주문 — 오늘 캔들로 체결 판정
+        List<PlannedOrder> pending = initialPending; // 어제 생성한 주문 — 오늘 캔들로 체결 판정
         // 매수 예산 거절 연속구간 커서 — VR 보류·PRIVACY 결측요약과 동일 취지로 일별 경고 폭주를 막는다
         LocalDate rejectFrom = null;
         LocalDate rejectTo = null;
@@ -348,6 +371,100 @@ public class BacktestEngine {
         return applyBuyCap(StrategyType.PRIVACY, orders, refClose, plan, command.ticker(), candle.date());
     }
 
+    // --- DCA 경로 ---
+
+    // DCA 전용 진입점 — 규칙 목록·현금 흐름 방식·지표/공포탐욕 입력이 있어 run()과 분리했다
+    // candles는 command.from()~to() 분할 수정 일봉(체결·평가용), 지표는 inputs의 배당 수정 일봉을 비율 보정해 쓴다
+    public Output runDca(List<DailyCandle> candles, DcaBacktestCommand command, DcaMarketInputs inputs) {
+        if (candles.isEmpty()) return new Output(List.of(), 0, 0, List.of(), List.of());
+        DcaState state = new DcaState(command, candles.getFirst().close());
+        List<String> warnings = new ArrayList<>();
+        IndicatorWindow window = new IndicatorWindow(inputs.indicatorCandles());
+        DayPlanner planner = (candle, nextSession) -> planDcaDay(state, command, inputs, window, candle, nextSession);
+
+        // 시작일 직전 세션에 계획 — 시작일이 실행일인 회차가 빠지지 않게 첫 캔들에 체결할 주문을 미리 만든다
+        List<PlannedOrder> initialPending = inputs.planOnlyCandle() == null ? List.of()
+                : planner.planFor(inputs.planOnlyCandle(), candles.getFirst().date());
+        Output output = runDays(candles, state, warnings, StrategyType.DCA, planner, initialPending);
+
+        state.flushDataGap(warnings);
+        BacktestPoint last = output.points().getLast();
+        return new Output(output.points(), output.tradeCount(), output.cycleCount(), output.cycleStartDates(),
+                List.copyOf(warnings), state.stats(command, last));
+    }
+
+    // DCA 하루 처리 — 다음 세션이 실행일인 규칙만 판정한다(운영 배치와 같은 순서: 실행일 → 입력 수집 → plan)
+    // 캔들 D 종가까지의 지표·D 장 마감 뒤 공포탐욕지수로 세션 N(nextSession) 주문을 만든다 — 운영 N 배치가 보는 값과 같다
+    private List<PlannedOrder> planDcaDay(DcaState state, DcaBacktestCommand command, DcaMarketInputs inputs,
+                                          IndicatorWindow window, DailyCandle candle, LocalDate nextSession) {
+        if (nextSession == null) return List.of(); // 마지막 캔들 — 체결될 세션이 없다
+        List<DcaRule> due = command.config().rules().stream()
+                .filter(rule -> DcaSchedule.isExecutionDay(nextSession, rule, inputs.isOpen()))
+                .toList();
+        if (due.isEmpty()) return List.of();
+
+        // 회차마다 입금 — 실행일인 매수 규칙 금액 합계를 계획 전에 원장에 넣는다(조건 미충족이어도 입금은 일정대로)
+        if (command.cashFlowModeOrDefault() == DcaCashFlowMode.DEPOSIT_PER_ROUND) {
+            state.deposit(due.stream()
+                    .filter(rule -> rule.direction() == BUY)
+                    .map(rule -> rule.sizing().amount())
+                    .reduce(BigDecimal.ZERO, BigDecimal::add));
+        }
+
+        List<BigDecimal> closes = window.closesFor(candle); // 결측이면 null — 커널이 DATA_UNAVAILABLE로 건너뛴다
+        BigDecimal fearGreed = inputs.fearGreed().get(candle.date());
+        List<DcaCycleOrderStrategy.DcaRuleInputs> dueInputs = due.stream()
+                .map(rule -> {
+                    boolean sell = rule.direction() == OrderDirection.SELL;
+                    // 백테스트엔 기존 예약 주문·체결 전 약정·장중 현재가가 없다 — 상한은 원장 그대로, 기준가는 전일 종가
+                    return new DcaCycleOrderStrategy.DcaRuleInputs(rule, Currency.USD, closes, state.balance,
+                            sell ? state.balance.holdings() : null,
+                            rule.hasIndicator(DcaIndicator.FEAR_GREED) ? fearGreed : null,
+                            null, sell ? null : state.balance.deposit());
+                })
+                .toList();
+        CycleOrderStrategy.PlanContext ctx = new CycleOrderStrategy.PlanContext(state.balance, command.ticker(), nextSession,
+                null, null, null, null, new CycleOrderStrategy.PlanContext.DcaPlanInputs(dueInputs));
+
+        Optional<CycleOrderStrategy.OrderPlan> plan = strategies.of(StrategyType.DCA).plan(ctx);
+        List<PlannedOrder> orders = plan.map(CycleOrderStrategy.OrderPlan::orders).orElse(List.of());
+        List<DcaRuleDecision.Skipped> skips = plan.map(CycleOrderStrategy.OrderPlan::skips).orElse(List.of());
+        state.recordRound(nextSession, orders, skips);
+        // 가격 캡 재보정 없음 — 운영 DCA도 계획 시점 캡가 고정(fixesPricesAtPlan)
+        return orders;
+    }
+
+    // 지표용 종가 창 — 운영 DcaPlanInputCollector와 같은 250봉. 배당 수정(ALL) 종가를 그날 분할 수정 종가 비율로 맞춘다
+    // (배당 수정은 곱셈이라 D 이후 배당이 섞인 ALL 이력을 SPLIT(D) ÷ ALL(D)로 곱하면 D 시점 운영이 봤을 값이 된다)
+    private static final class IndicatorWindow {
+        private static final int RESCALE_SCALE = 6; // 비율 보정 종가 자릿수 — 지표 표시(2자리)보다 넉넉하게
+
+        private final List<DailyCandle> candles;          // 배당 수정 일봉(날짜 오름차순)
+        private final Map<LocalDate, Integer> indexByDate; // 날짜 → candles 인덱스
+
+        IndicatorWindow(List<DailyCandle> candles) {
+            this.candles = candles;
+            this.indexByDate = new HashMap<>();
+            for (int i = 0; i < candles.size(); i++) indexByDate.put(candles.get(i).date(), i);
+        }
+
+        // candle(분할 수정, 세션 D)까지의 최근 250 종가 — D 배당 수정 봉이 없으면 null(운영 피드 지연과 같은 결측)
+        List<BigDecimal> closesFor(DailyCandle splitCandle) {
+            Integer end = indexByDate.get(splitCandle.date());
+            if (end == null) return null;
+            BigDecimal adjustedClose = candles.get(end).close();
+            if (adjustedClose.signum() <= 0) return null;
+            int start = Math.max(0, end - DcaIndicators.CLOSE_WINDOW + 1);
+            List<BigDecimal> closes = new ArrayList<>(end - start + 1);
+            for (int i = start; i < end; i++) {
+                closes.add(candles.get(i).close().multiply(splitCandle.close())
+                        .divide(adjustedClose, RESCALE_SCALE, HALF_UP));
+            }
+            closes.add(splitCandle.close()); // 전일 종가는 체결·평가와 같은 분할 수정 값 그대로 — 캡 지정가 기준가
+            return closes;
+        }
+    }
+
     // --- 전략 공통 헬퍼 ---
 
     // VR 상세 — 램프 8파라미터는 운영 전략 등록과 같은 기본값 표로 정규화된 값(BacktestCommand.vrRamp())을 그대로 쓴다
@@ -368,9 +485,13 @@ public class BacktestEngine {
 
     // 시작 보유분 시장가 평가금 = 첫 캔들 종가 × 보유수량 (보유 없으면 0)
     public static BigDecimal initialStockValue(BacktestCommand command, BigDecimal day0Close) {
-        int holdings = command.initialHoldings() != null ? command.initialHoldings() : 0;
+        return stockValue(command.initialHoldings() != null ? command.initialHoldings() : 0, day0Close);
+    }
+
+    // 보유분 평가금 = 종가 × 보유수량 (보유 없으면 0) — 금액 자릿수로 반올림
+    private static BigDecimal stockValue(int holdings, BigDecimal close) {
         return holdings > 0
-                ? day0Close.multiply(BigDecimal.valueOf(holdings)).setScale(Currency.USD.amountScale(), HALF_UP)
+                ? close.multiply(BigDecimal.valueOf(holdings)).setScale(Currency.USD.amountScale(), HALF_UP)
                 : BigDecimal.ZERO;
     }
 
@@ -394,14 +515,18 @@ public class BacktestEngine {
         // 원금·사이클 시작 금액의 보유분은 첫 캔들 종가 평가금 — 수익률 기준(첫 포인트 총자산)과 같은 기준이다
         // (운영 startAmount는 등록 시점 시장가지만 백테스트엔 그 조회가 없어 첫 캔들 종가로 근사)
         DayState(BacktestCommand command, BigDecimal day0Close) {
-            int holdings = command.initialHoldings() != null ? command.initialHoldings() : 0;
-            BigDecimal avgPrice = holdings > 0 ? command.initialAvgPrice() : null;
+            this(command.seedOrZero(), command.initialHoldings() != null ? command.initialHoldings() : 0,
+                    command.initialAvgPrice(), day0Close);
+        }
+
+        // 커맨드 종류와 무관한 공통 시작 잔고 — DCA는 별도 커맨드(DcaBacktestCommand)라 값으로 받는다
+        DayState(BigDecimal seed, int holdings, BigDecimal initialAvgPrice, BigDecimal day0Close) {
+            BigDecimal avgPrice = holdings > 0 ? initialAvgPrice : null;
             if (holdings > 0 && avgPrice == null) {
                 throw new IllegalArgumentException("보유 수량이 있으면 평단가가 필요합니다.");
             }
-            BigDecimal seed = command.seedOrZero();
             this.balance = new AccountBalance(holdings, avgPrice, seed);
-            this.principal = seed.add(initialStockValue(command, day0Close));
+            this.principal = seed.add(stockValue(holdings, day0Close));
             this.cycleStartAmount = principal;
         }
 
@@ -576,6 +701,99 @@ public class BacktestEngine {
             missingBaseFrom = null;
             missingBaseTo = null;
             missingBaseDays = 0;
+        }
+    }
+
+    // DCA 루프의 가변 상태 — 영구 사이클(롤오버·재시작 없음), 입금·회차·체결 집계만 얹는다
+    private static final class DcaState extends DayState {
+        private static final int RATE_SCALE = 10; // 원금 대비 수익률 자릿수 — ReturnMetrics와 같다
+
+        BigDecimal totalDeposited = BigDecimal.ZERO; // 회차마다 입금한 누계
+        BigDecimal buyAmount = BigDecimal.ZERO;      // 매수 체결 금액 누계
+        int buyQuantity;                             // 매수 체결 수량 누계
+        int orderedCount;                            // 주문한 회차 수
+        int filledCount;                             // 체결된 주문 수
+        final Map<DcaSkipReason, Integer> skipCounts = new EnumMap<>(DcaSkipReason.class); // 건너뜀 사유별 건수
+        final Map<String, int[]> ruleCounts = new HashMap<>(); // ruleKey → [주문, 체결, 건너뜀]
+        LocalDate dataGapFrom;   // 데이터 결측으로 건너뛴 첫 회차 세션
+        LocalDate dataGapTo;     // 데이터 결측으로 건너뛴 마지막 회차 세션
+        int dataGapRounds;       // 데이터 결측으로 건너뛴 회차 수
+
+        DcaState(DcaBacktestCommand command, BigDecimal day0Close) {
+            super(command.seedOrZero(), command.holdingsOrZero(), command.initialAvgPrice(), day0Close);
+        }
+
+        // 회차 입금 — 원장 예수금과 원금에 같이 더한다(TWR은 원금 증감을 흐름으로 뺀다)
+        void deposit(BigDecimal amount) {
+            if (amount.signum() <= 0) return;
+            balance = balance.withDeposit(balance.deposit().add(amount));
+            principal = principal.add(amount);
+            totalDeposited = totalDeposited.add(amount);
+        }
+
+        // 회차 판정 결과 집계 — 데이터 결측은 날짜 범위까지 기록해 경고 1건으로 요약한다
+        void recordRound(LocalDate session, List<PlannedOrder> orders, List<DcaRuleDecision.Skipped> skips) {
+            for (PlannedOrder order : orders) {
+                orderedCount++;
+                counts(DcaRule.ruleKeyOf(order.orderLeg()))[0]++;
+            }
+            for (DcaRuleDecision.Skipped skip : skips) {
+                skipCounts.merge(skip.reason(), 1, Integer::sum);
+                counts(skip.ruleKey())[2]++;
+                if (skip.reason() == DcaSkipReason.DATA_UNAVAILABLE) {
+                    if (dataGapFrom == null) dataGapFrom = session;
+                    dataGapTo = session;
+                    dataGapRounds++;
+                }
+            }
+        }
+
+        private int[] counts(String ruleKey) {
+            return ruleCounts.computeIfAbsent(ruleKey, k -> new int[3]);
+        }
+
+        // 체결 반영 + 체결 집계 — 체결의 주문번호 자리엔 백테스트가 orderLeg("DCA_" + ruleKey)를 싣는다
+        @Override
+        void applyFills(List<Execution> executions) {
+            super.applyFills(executions);
+            for (Execution e : executions) {
+                filledCount++;
+                counts(DcaRule.ruleKeyOf(e.externalOrderId()))[1]++;
+                if (e.direction() == BUY) {
+                    buyAmount = buyAmount.add(e.amount());
+                    buyQuantity += e.quantity();
+                }
+            }
+        }
+
+        // 데이터 결측 회차 요약 경고 — 지표 워밍업 부족·상장 전·공포탐욕지수 결측이 원인
+        void flushDataGap(List<String> warnings) {
+            if (dataGapFrom == null) return;
+            warnings.add(dataGapFrom + " ~ " + dataGapTo + " 사이 " + dataGapRounds
+                    + "회차는 종가·지표·공포탐욕지수 데이터가 없어 주문하지 않았습니다.");
+        }
+
+        // 최종 집계 — 원금 대비 수익률은 마지막 포인트(총자산·원금) 기준
+        DcaBacktestStats stats(DcaBacktestCommand command, BacktestPoint last) {
+            BigDecimal principalReturnRate = last.principal().signum() > 0
+                    ? last.totalAsset().subtract(last.principal()).divide(last.principal(), RATE_SCALE, HALF_UP)
+                    : null;
+            BigDecimal averageBuyPrice = buyQuantity > 0
+                    ? buyAmount.divide(BigDecimal.valueOf(buyQuantity), Currency.USD.amountScale(), HALF_UP)
+                    : null;
+            int skipped = skipCounts.values().stream().mapToInt(Integer::intValue).sum();
+            List<DcaBacktestStats.SkipCount> skips = skipCounts.entrySet().stream()
+                    .map(e -> new DcaBacktestStats.SkipCount(e.getKey(), e.getValue()))
+                    .toList();
+            List<DcaRule> rules = command.config().rules();
+            List<DcaBacktestStats.RuleStats> ruleStats = new ArrayList<>();
+            for (int i = 0; i < rules.size(); i++) {
+                int[] c = ruleCounts.getOrDefault(rules.get(i).ruleKey(), new int[3]);
+                ruleStats.add(new DcaBacktestStats.RuleStats(i + 1, c[0], c[1], c[2]));
+            }
+            return new DcaBacktestStats(command.cashFlowModeOrDefault(), principalReturnRate, totalDeposited,
+                    buyAmount.setScale(Currency.USD.amountScale(), HALF_UP), buyQuantity, averageBuyPrice,
+                    orderedCount + skipped, orderedCount, filledCount, orderedCount - filledCount, skips, ruleStats);
         }
     }
 }

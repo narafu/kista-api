@@ -93,7 +93,7 @@ public class MockBrokerAdapter implements BrokerCapabilitiesPort {
     // --- ExecutionPort — 체결 시뮬레이션 코어 ---
     // MOC: 항상 체결(종가) / MOO: 체결가 시가(매수는 시가<=캡 지정가일 때만) / LOC: 매수는 종가<=지정가, 매도는 종가>=지정가 (체결가는 종가)
     // LIMIT: 일봉 OHLC 터치로 판정 — 매수는 저가<=지정가(체결가 min(지정가, 시가)), 매도는 고가>=지정가(체결가 max(지정가, 시가))
-    // (LIMIT은 백테스트 FillSimulator.simulate와 동일 규칙 — 백테스트는 DCA 미지원이라 MOO를 만들지 않는다)
+    // (LIMIT은 백테스트 FillSimulator.simulate와 동일 규칙. MOC 매수는 백테스트만 캡 지정가로 막는다 — 모의계좌 MOC 매수 캡은 별도 과제)
     // ponytail: 장중 접수 주문도 시가·장중 터치 혜택을 받음 — 접수 시각 이후 분봉으로 판정하면 개선 가능
     @Override
     public List<Execution> getExecutions(LocalDate from, LocalDate to, StrategyTicker ticker, BrokerAccountRef account) {
