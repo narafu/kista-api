@@ -11,9 +11,10 @@ import java.util.Set;
 // 상수명 byte-identical 유지 필수 — StrategyEntity.type @Enumerated(STRING) DB 컬럼과 직결.
 @Getter
 @RequiredArgsConstructor
+// 선언 순서 = 화면 표시 순서(계좌 안 전략 목록·/api/meta·관리자 설정) = 같은 계좌 안 접수 순서(Strategy.PLACEMENT_ORDER) — 바꾸면 둘 다 바뀐다
 public enum StrategyType {
-    INFINITE("무한매수법"), // MAGX/USD/TQQQ/SOXL 지원 (DCA 전용 티커 제외)
     PRIVACY("Fanding P전략"), // SOXL 전용
+    INFINITE("무한매수법"), // MAGX/USD/TQQQ/SOXL 지원 (DCA 전용 티커 제외)
     VR("밸류리밸런싱"), // TQQQ 전용 — 밸류 기반 리밸런싱
     DCA("적립식 분할매매"); // UPRO/QLD/BITO/EETH — 주기별 고정 금액 단방향 매매
 

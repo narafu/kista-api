@@ -5,7 +5,6 @@ import com.kista.shared.kernel.Broker;
 
 import java.time.Instant;
 import java.util.Comparator;
-import java.util.List;
 import java.util.UUID;
 
 public record Account(
@@ -20,20 +19,11 @@ public record Account(
         Instant createdAt,        // DB created_at, 신규 등록 시 null
         Instant apiKeyExpiresAt   // 증권사 API 키 만료 시각 — 토스·메리츠는 +1년·사용자 입력
 ) {
-    // 목록 표시용 증권사 순서 — 운영 중심(메리츠) 먼저, 목록에 없는 증권사는 맨 뒤
-    private static final List<Broker> DISPLAY_BROKER_ORDER =
-            List.of(Broker.MERITZ, Broker.TOSS, Broker.MOCK);
-
-    // 계좌 목록 표시 순서 — 증권사 → 등록순(createdAt, 동률은 시간순 UUID v7 id)
+    // 계좌 목록 표시 순서 — 증권사(Broker 선언순: 메리츠 → 토스 → 모의) → 등록순(createdAt, 동률은 시간순 UUID v7 id)
     public static final Comparator<Account> DISPLAY_ORDER = Comparator
-            .comparingInt((Account a) -> brokerRank(a.broker()))
+            .comparing(Account::broker, Comparator.nullsLast(Comparator.naturalOrder()))
             .thenComparing(Account::createdAt, Comparator.nullsLast(Comparator.naturalOrder()))
             .thenComparing(Account::id, Comparator.nullsLast(Comparator.naturalOrder()));
-
-    private static int brokerRank(Broker broker) {
-        int rank = DISPLAY_BROKER_ORDER.indexOf(broker);
-        return rank < 0 ? DISPLAY_BROKER_ORDER.size() : rank;
-    }
 
     // 전역 중복 판정 키 SSOT — 메리츠는 계좌번호가 없어 앱키, 그 외는 계좌번호
     public static String dedupeKeyOf(Broker broker, String accountNo, String appKey) {

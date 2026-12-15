@@ -478,6 +478,52 @@ class TradingServiceTest {
         verify(tossExecutionPort).getExecutions(any(), any(), any(), eq(ACCOUNT_REF));
     }
 
+    // 같은 계좌 전략은 Strategy.PLACEMENT_ORDER(유형 → 등록순)대로 차례로 접수한다 — 입력 순서와 무관
+    @Test
+    void placeClose_sameAccount_placesInPlacementOrder() throws InterruptedException {
+        Strategy earlier = aStrategy().id(new UUID(0, 1)).accountId(ACCOUNT.id()).ticker(StrategyTicker.SOXL).build();
+        Strategy later = aStrategy().id(new UUID(0, 2)).accountId(ACCOUNT.id()).ticker(StrategyTicker.TQQQ).build();
+        StrategyCycle earlierCycle = aStrategyCycle().strategyId(earlier.id()).strategyVersionId(UUID.randomUUID())
+                .startAmount(new BigDecimal("1000.00")).startDate(LocalDate.now(FIXED).minusDays(1)).build();
+        StrategyCycle laterCycle = aStrategyCycle().strategyId(later.id()).strategyVersionId(UUID.randomUUID())
+                .startAmount(new BigDecimal("1000.00")).startDate(LocalDate.now(FIXED).minusDays(1)).build();
+        Order earlierPlanned = anOrder().accountId(ACCOUNT.id()).strategyCycleId(earlierCycle.id()).tradeDate(LocalDate.now(FIXED))
+                .ticker(StrategyTicker.SOXL).quantity(BigDecimal.valueOf(1)).price(PRICE).build();
+        Order laterPlanned = anOrder().accountId(ACCOUNT.id()).strategyCycleId(laterCycle.id()).tradeDate(LocalDate.now(FIXED))
+                .ticker(StrategyTicker.TQQQ).quantity(BigDecimal.valueOf(1)).price(PRICE).build();
+
+        stubStartSnapshots(ACCOUNT_REF, Map.of(StrategyTicker.SOXL, new PriceSnapshot(PRICE, PRICE), StrategyTicker.TQQQ, new PriceSnapshot(PRICE, PRICE)));
+        when(marketCalendarPort.isMarketOpen(any())).thenReturn(true);
+        lenient().when(cycleHistoryPort.findLatestOneByStrategyId(earlier.id())).thenReturn(Optional.of(historyOf(earlierCycle)));
+        lenient().when(cycleHistoryPort.findLatestOneByStrategyId(later.id())).thenReturn(Optional.of(historyOf(laterCycle)));
+        // 오늘 이미 PLANNED 주문 존재 → 재계산 없이 접수만
+        when(orderPort.findPlannedOrPlacedByCycleAndDate(eq(earlierCycle.id()), any())).thenReturn(List.of(earlierPlanned));
+        when(orderPort.findPlannedOrPlacedByCycleAndDate(eq(laterCycle.id()), any())).thenReturn(List.of(laterPlanned));
+        lenient().when(orderPort.findPlannedByCycleAndDate(eq(earlierCycle.id()), any())).thenReturn(List.of(earlierPlanned));
+        lenient().when(orderPort.findPlannedByCycleAndDate(eq(laterCycle.id()), any())).thenReturn(List.of(laterPlanned));
+        lenient().when(orderPort.findPlacedByCycleAndDate(any(), any())).thenReturn(List.of());
+        when(brokerOrderPort.place(any(), eq(ACCOUNT_REF))).thenReturn(brokerResult("ORD-001"));
+
+        service.placeClose(List.of(
+                new BatchContext(later, laterCycle, ACCOUNT, USER),
+                new BatchContext(earlier, earlierCycle, ACCOUNT, USER)), TODAY);
+
+        InOrder inOrder = inOrder(brokerOrderPort);
+        inOrder.verify(brokerOrderPort).place(argThat(i -> i.ticker() == StrategyTicker.SOXL), eq(ACCOUNT_REF));
+        inOrder.verify(brokerOrderPort).place(argThat(i -> i.ticker() == StrategyTicker.TQQQ), eq(ACCOUNT_REF));
+    }
+
+    private static CyclePosition historyOf(StrategyCycle cycle) {
+        return aCyclePosition()
+                .id(null)
+                .strategyCycleId(cycle.id())
+                .deposit(new BigDecimal("1000.00"))
+                .closingPrice(PRICE)
+                .avgPrice(new BigDecimal("20.00"))
+                .holdings(BigDecimal.valueOf(10))
+                .build();
+    }
+
     @Test
     void execute_marketClosed_notifiesAndSkipsTrading() throws InterruptedException {
         // 휴장 확인이 executeBatch() 최상단으로 이동 → 가격 조회 전 조기 반환

@@ -59,24 +59,36 @@ class MetaControllerTest {
     }
 
     // capability는 shared.kernel 상수에서 직접 조립한다 — 내부 API(RestClient) 없이 JSON shape 유지
-    // StrategyType 선언 순서(INFINITE, PRIVACY, VR)대로 직렬화된다
+    // StrategyType 선언 순서(PRIVACY, INFINITE, VR, DCA)대로 직렬화된다 — 등록 폼의 전략 표시 순서
     @Test
     void getBundle_authenticated_strategyTypesCarryCapabilityFields() throws Exception {
         mockMvc.perform(get("/api/meta")
                         .with(authentication(userToken(DEV_USER_UUID))))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.strategyTypes[0].code").value("INFINITE"))
-                .andExpect(jsonPath("$.strategyTypes[0].label").value("무한매수법"))
-                .andExpect(jsonPath("$.strategyTypes[0].requiresPrivacyBase").value(false))
-                .andExpect(jsonPath("$.strategyTypes[0].supportsReverseMode").value(true))
-                .andExpect(jsonPath("$.strategyTypes[0].tickerFixed").value(false))
-                .andExpect(jsonPath("$.strategyTypes[0].divisionCounts.length()").value(3))
-                .andExpect(jsonPath("$.strategyTypes[0].divisionCounts[0]").value(20))
-                .andExpect(jsonPath("$.strategyTypes[1].code").value("PRIVACY"))
-                .andExpect(jsonPath("$.strategyTypes[1].requiresPrivacyBase").value(true))
-                .andExpect(jsonPath("$.strategyTypes[1].tickerFixed").value(true))
+                .andExpect(jsonPath("$.strategyTypes[0].code").value("PRIVACY"))
+                .andExpect(jsonPath("$.strategyTypes[0].requiresPrivacyBase").value(true))
+                .andExpect(jsonPath("$.strategyTypes[0].tickerFixed").value(true))
+                .andExpect(jsonPath("$.strategyTypes[1].code").value("INFINITE"))
+                .andExpect(jsonPath("$.strategyTypes[1].label").value("무한매수법"))
+                .andExpect(jsonPath("$.strategyTypes[1].requiresPrivacyBase").value(false))
+                .andExpect(jsonPath("$.strategyTypes[1].supportsReverseMode").value(true))
+                .andExpect(jsonPath("$.strategyTypes[1].tickerFixed").value(false))
+                .andExpect(jsonPath("$.strategyTypes[1].divisionCounts.length()").value(3))
+                .andExpect(jsonPath("$.strategyTypes[1].divisionCounts[0]").value(20))
                 .andExpect(jsonPath("$.strategyTypes[2].code").value("VR"))
-                .andExpect(jsonPath("$.strategyTypes[2].availableTickers[0]").value("TQQQ"));
+                .andExpect(jsonPath("$.strategyTypes[2].availableTickers[0]").value("TQQQ"))
+                .andExpect(jsonPath("$.strategyTypes[3].code").value("DCA"));
+    }
+
+    // Broker 선언 순서(MERITZ, TOSS, MOCK)대로 직렬화된다 — 계좌 등록 증권사 선택 순서
+    @Test
+    void getBundle_authenticated_brokersInDisplayOrder() throws Exception {
+        mockMvc.perform(get("/api/meta")
+                        .with(authentication(userToken(DEV_USER_UUID))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.brokers[0].code").value("MERITZ"))
+                .andExpect(jsonPath("$.brokers[1].code").value("TOSS"))
+                .andExpect(jsonPath("$.brokers[2].code").value("MOCK"));
     }
 
     @Test
