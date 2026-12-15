@@ -163,7 +163,7 @@ class StrategyServiceTest {
         StrategyHistoryQueryService strategyHistoryQueryService = new StrategyHistoryQueryService(
                 accountPort, strategyPort, cyclePositionPort, orderPort, historyStrategies,
                 privacyTradePort, marketData,
-                new UnassignedCashCalculator(strategyPort, cyclePositionPort, marginPort), FIXED);
+                new UnassignedCashCalculator(strategyPort, strategyCyclePort, cyclePositionPort, marginPort), FIXED);
         StrategyCreationService creationService = new StrategyCreationService(
                 strategyPort,
                 accountPort,
@@ -3483,7 +3483,8 @@ lenient().when(strategyCreationPolicyPort.find(StrategyType.DCA)).thenReturn(Opt
                 .thenReturn(Optional.of(new PrivacyCurrentBase(StrategyTicker.SOXL, new BigDecimal("5000.00"), null)));
         Strategy self = aStrategy().id(STRATEGY_ID).accountId(ACCOUNT_ID).type(StrategyType.PRIVACY).build();
         when(strategyPort.findByAccountId(ACCOUNT_ID)).thenReturn(List.of(self));
-        when(cyclePositionPort.findLatestOneByStrategyId(STRATEGY_ID)).thenReturn(Optional.of(aCyclePosition()
+        when(strategyCyclePort.findLatestByStrategyIds(List.of(STRATEGY_ID))).thenReturn(Map.of(STRATEGY_ID, CYCLE));
+        when(cyclePositionPort.findLatestByCycleIds(List.of(CYCLE_ID))).thenReturn(Map.of(CYCLE_ID, aCyclePosition()
                 .strategyCycleId(CYCLE_ID)
                 .deposit(new BigDecimal("1200"))
                 .closingPrice(BigDecimal.ZERO)
