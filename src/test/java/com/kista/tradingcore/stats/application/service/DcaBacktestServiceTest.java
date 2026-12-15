@@ -61,7 +61,7 @@ class DcaBacktestServiceTest {
     }
 
     private static DcaRule dailyBuy(DcaCondition... conditions) {
-        return new DcaRule(null, OrderDirection.BUY, DcaFrequency.DAILY, null, null, OrderType.MOC,
+        return new DcaRule("rule-1", OrderDirection.BUY, DcaFrequency.DAILY, null, null, OrderType.MOC,
                 new DcaSizing(DcaSizingType.AMOUNT, new BigDecimal("200"), null), DcaShortfallPolicy.PARTIAL, List.of(conditions));
     }
 

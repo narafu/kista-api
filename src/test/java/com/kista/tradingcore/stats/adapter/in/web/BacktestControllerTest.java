@@ -187,7 +187,7 @@ class BacktestControllerTest {
         DcaBacktestCommand command = captor.getValue();
         assertThat(command.ticker()).isEqualTo(StrategyTicker.UPRO);
         assertThat(command.cashFlowMode()).isNull(); // 기본값은 서비스가 정한다
-        assertThat(command.config().rules()).singleElement().satisfies(r -> assertThat(r.ruleKey()).isNull());
+        assertThat(command.config().rules()).singleElement().satisfies(r -> assertThat(r.ruleKey()).isEqualTo("rule-1"));
         verifyNoInteractions(backtestService);
     }
 

@@ -8,8 +8,6 @@ import com.kista.tradingcore.broker.adapter.out.marketdata.MarketDataClient;
 import com.kista.tradingcore.broker.domain.model.DailyCandleQuery;
 import com.kista.tradingcore.calendar.application.port.output.MarketCalendarPort;
 import com.kista.tradingcore.matching.domain.model.BootstrapPosition;
-import com.kista.tradingcore.matching.domain.model.DcaRule;
-import com.kista.tradingcore.matching.domain.model.DcaStrategyConfig;
 import com.kista.tradingcore.matching.domain.strategy.CycleOrderStrategies;
 import com.kista.tradingcore.stats.application.port.output.FearGreedHistoryPort;
 import com.kista.tradingcore.stats.domain.backtest.BacktestEngine;
@@ -34,7 +32,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.function.Predicate;
-import java.util.stream.IntStream;
 
 // DCA 과거 일봉 시뮬레이션 — 계좌·소유권과 무관(로그인만 필요). 판정은 운영 DCA 커널(DcaCycleOrderStrategy)을 그대로 쓴다
 @Service
@@ -61,8 +58,7 @@ public class DcaBacktestService {
     private final MarketCalendarPort marketCalendarPort;     // 조회한 일봉 밖 날짜의 개장 여부 — 실행일 판정 보완
     private final FearGreedHistoryPort fearGreedHistoryPort; // 공포탐욕 조건용 CNN 스냅샷 이력 (root market 구현)
 
-    public BacktestResult run(DcaBacktestCommand input) {
-        DcaBacktestCommand command = withRuleKeys(input);
+    public BacktestResult run(DcaBacktestCommand command) {
         validate(command);
 
         LocalDate latestAllowed = LocalDate.now(clock.withZone(TimeZones.NY)).minusDays(1); // 진행 중인 당일 봉 배제
@@ -104,15 +100,6 @@ public class DcaBacktestService {
     }
 
     // --- 검증 (전부 IllegalArgumentException → ProblemDetailExceptionHandler 400) ---
-
-    // 요청 규칙엔 키가 없다 — 주문 leg·규칙별 집계 키로 쓸 "rule-N"(입력 순서)을 붙인다
-    private static DcaBacktestCommand withRuleKeys(DcaBacktestCommand command) {
-        List<DcaRule> rules = command.config().rules();
-        DcaStrategyConfig keyed = new DcaStrategyConfig(IntStream.range(0, rules.size())
-                .mapToObj(i -> rules.get(i).withRuleKey("rule-" + (i + 1))).toList());
-        return new DcaBacktestCommand(command.ticker(), command.from(), command.to(), command.seed(),
-                command.initialHoldings(), command.initialAvgPrice(), command.cashFlowMode(), keyed);
-    }
 
     private void validate(DcaBacktestCommand command) {
         if (!StrategyType.DCA.availableTickers().contains(command.ticker())) {

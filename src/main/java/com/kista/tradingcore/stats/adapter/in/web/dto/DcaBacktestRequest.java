@@ -24,6 +24,7 @@ import java.time.DayOfWeek;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.Objects;
+import java.util.stream.IntStream;
 
 // DCA 백테스트 요청 본문 — 규칙 모양은 운영 DCA 등록(trading DcaRuleRequest)과 같고 규칙 키만 없다.
 // trading 웹 DTO는 그 모듈 내부라 stats가 자기 DTO를 둔다(decisions.md "DCA 백테스트") — 검증은 도메인 생성자(IAE→400)
@@ -54,13 +55,14 @@ public record DcaBacktestRequest(
             @NotNull(message = "가용 부족 정책은 필수입니다.") DcaShortfallPolicy shortfall, // 가용 부족 정책
             @Nullable List<@Nullable Condition> conditions                            // 추가 조건(AND) — null이면 빈 목록
     ) {
-        DcaRule toDomain() {
+        // ruleKey: 입력 순서로 붙인 "rule-N" — 주문 leg·규칙별 집계 키
+        DcaRule toDomain(String ruleKey) {
             if (conditions != null && conditions.stream().anyMatch(Objects::isNull)) {
                 throw new IllegalArgumentException("조건 항목이 비어 있습니다.");
             }
-            // 키는 서비스가 입력 순서로 채운다 — null은 DcaRule이 빈 조건 목록으로 정규화
+            // 조건 null은 DcaRule이 빈 조건 목록으로 정규화
             List<DcaCondition> domainConditions = conditions == null ? null : conditions.stream().map(Condition::toDomain).toList();
-            return new DcaRule(null, direction, frequency, dayOfWeek, dayOfMonth, orderType,
+            return new DcaRule(ruleKey, direction, frequency, dayOfWeek, dayOfMonth, orderType,
                     sizing.toDomain(), shortfall, domainConditions);
         }
     }
@@ -94,7 +96,9 @@ public record DcaBacktestRequest(
         // @NotNull 대신 여기서 확인 — detail에 문구를 그대로 싣는 400 (운영 등록과 같은 문구)
         if (rules == null) throw new IllegalArgumentException("DCA 규칙은 필수입니다.");
         if (rules.stream().anyMatch(Objects::isNull)) throw new IllegalArgumentException("규칙 항목이 비어 있습니다.");
-        DcaStrategyConfig config = new DcaStrategyConfig(rules.stream().map(Rule::toDomain).toList());
+        // 요청엔 키가 없다 — 입력 순서로 "rule-N"을 붙인다(결과 규칙 순번과 같다)
+        DcaStrategyConfig config = new DcaStrategyConfig(IntStream.range(0, rules.size())
+                .mapToObj(i -> rules.get(i).toDomain("rule-" + (i + 1))).toList());
         return new DcaBacktestCommand(ticker, from, to, seed, initialHoldings, initialAvgPrice, cashFlowMode, config);
     }
 }

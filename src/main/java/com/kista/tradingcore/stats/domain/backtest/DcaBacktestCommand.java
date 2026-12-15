@@ -16,7 +16,7 @@ public record DcaBacktestCommand(
         Integer initialHoldings,        // 시작 보유 수량 (null/0이면 빈 포지션)
         BigDecimal initialAvgPrice,     // 시작 평단가 (initialHoldings>0이면 필수)
         DcaCashFlowMode cashFlowMode,   // 현금 흐름 방식 (null이면 회차마다 입금)
-        DcaStrategyConfig config        // 규칙 1~10개 — ruleKey는 서비스가 "rule-N"으로 채운다
+        DcaStrategyConfig config        // 규칙 1~10개 — ruleKey는 요청 DTO가 입력 순서로 "rule-N"을 붙인다
 ) {
     // 미입력이면 회차마다 입금 — 적립식의 보통 의미(사용자 결정 2026-12-15)
     public DcaCashFlowMode cashFlowModeOrDefault() {
