@@ -47,7 +47,8 @@ public class DcaBacktestService {
     private static final String REFERENCE_PRICE_WARNING =
             "운영은 매수 기준가를 전일 종가와 주문 시점 현재가 중 큰 값으로 잡지만, 백테스트는 장중 현재가가 없어 전일 종가로 계산합니다.";
     private static final String FEAR_GREED_WARNING =
-            "공포탐욕지수는 운영에 저장된 정수 값으로 판정해, 소수 둘째 자리까지 보는 운영과 기준값 근처에서 결과가 다를 수 있습니다.";
+            "공포탐욕지수는 운영에 저장된 정수 값으로 판정해, 소수 둘째 자리까지 보는 운영과 기준값 근처에서 결과가 다를 수 있습니다. "
+                    + "2026-07-10 이전 값은 CNN이 나중에 공개한 일별 이력으로 채운 값이라 당시 실시간 값과 다를 수 있습니다.";
     private static final String DEPOSIT_WARNING =
             "회차마다 입금한 금액은 원금에 더해집니다. 누적 수익률·연평균 수익률·최대 낙폭은 입금을 뺀 시간가중수익률이고, "
                     + "넣은 돈 대비 결과는 원금 대비 수익률로 봅니다.";
