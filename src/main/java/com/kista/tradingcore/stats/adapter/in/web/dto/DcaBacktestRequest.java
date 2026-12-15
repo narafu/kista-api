@@ -38,7 +38,7 @@ public record DcaBacktestRequest(
         @Nullable Integer initialHoldings,                                // 시작 보유 수량
         @Schema(description = "시작 평단가 — initialHoldings가 있으면 필수")
         @Nullable BigDecimal initialAvgPrice,                             // 시작 평단가
-        @Schema(description = "현금 흐름 방식 — 미입력이면 DEPOSIT_PER_ROUND(매수 회차마다 입금)")
+        @Schema(description = "현금 흐름 방식 — 미입력이면 meta dcaCashFlowModeDefault")
         @Nullable DcaCashFlowMode cashFlowMode,                           // 현금 흐름 방식
         @Schema(description = "DCA 규칙 목록 (1~10개, 입력 순서 = 결과의 규칙 순번)")
         @Nullable List<@Valid @Nullable Rule> rules                       // 규칙 목록

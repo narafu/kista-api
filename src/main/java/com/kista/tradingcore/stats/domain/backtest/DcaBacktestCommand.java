@@ -18,9 +18,9 @@ public record DcaBacktestCommand(
         DcaCashFlowMode cashFlowMode,   // 현금 흐름 방식 (null이면 회차마다 입금)
         DcaStrategyConfig config        // 규칙 1~10개 — ruleKey는 요청 DTO가 입력 순서로 "rule-N"을 붙인다
 ) {
-    // 미입력이면 회차마다 입금 — 적립식의 보통 의미(사용자 결정 2026-12-15)
+    // 미입력이면 DcaCashFlowMode.DEFAULT
     public DcaCashFlowMode cashFlowModeOrDefault() {
-        return cashFlowMode != null ? cashFlowMode : DcaCashFlowMode.DEPOSIT_PER_ROUND;
+        return cashFlowMode != null ? cashFlowMode : DcaCashFlowMode.DEFAULT;
     }
 
     // seed 미입력(null) 시 0 취급
