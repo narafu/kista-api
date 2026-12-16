@@ -214,6 +214,9 @@
 ### 리버스모드 쿼터매수 BUY에도 cap을 적용한다
 이유: cap의 목적은 증권사 LOC 괴리(15~20%)로 인한 거부를 막는 것이다. 리버스 쿼터는 급락 구간이라 괴리가 더 크다(사용자 확인). 가격만 cap으로 낮추고, 수량은 쿼터 예산 ÷ cap이다. 재검토 조건: 없음. (2026-11)
 
+### 같은 계좌 접수는 "앞선 전략 우선"
+이유: 계좌 안 접수는 계좌당 태스크 1개가 `Strategy.PLACEMENT_ORDER`(유형 선언순 P → 무한매수법 → VR → DCA → 등록순) 순서로 차례로 처리하고, 각 전략은 자기 주문(base·보정)을 다 접수한 뒤 다음 전략으로 넘어간다(개장 접수도 같은 순서). 그래서 예수금이 모자라면 앞선 INFINITE의 보정 주문이 뒤 전략(VR·DCA·다음 INFINITE)의 base보다 먼저 예수금을 묶을 수 있다. 사용자가 이를 의도된 동작으로 받아들였다 — 전략 중요도를 enum 선언순 하나로 고정하는 것이 목적이다. 재검토 조건: 4절 "base 먼저, 보정 나중" 접수 트리거. (2026-12-16, feat/strategy-broker-order 리뷰)
+
 ### INFINITE 보정 주문 3건은 일반모드 BUY마다 상시 부착
 이유: 보정 합계가 원장 예수금을 넘으면 뒤쪽(03→02→01)부터 제거하고 base는 바꾸지 않는다. 재검토 조건: 4절 계좌 단위 접수 트리거. (2026-11)
 
@@ -315,7 +318,7 @@
 지침서 10 T4(2026-11-28~29)에서 커서 목록으로 바꾸며 운영 행 수를 쟀다: 가계부 거래 815, orders 3,150(전략당 최대 611), cycle_position 517, privacy_trade_bases 388, app_error_logs 572, audit_logs 38, users 2, accounts 10. 기존 인덱스(`idx_orders_cycle_date_status`, `idx_orders_trade_date`, 가계부 `(user_id|group_id, transaction_date DESC)` 부분 인덱스, `idx_app_error_logs_created_at`, privacy `(release_date, ticker)` 유니크)로 충분하다. 재검토 조건: 한 스코프(전략·사용자·로그 테이블)의 행이 수만 건을 넘을 때.
 
 ### INFINITE 계좌 단위 "base 먼저, 보정 나중" 접수
-대상: 약 100줄, `TradingService.placeAll` 2회 순차 호출. 트리거: 계좌당 INFINITE가 둘 이상이고, base 거절 `InsufficientBalanceEvent`가 실제로 반복될 때. (2026-11, fable 08 재심 유지)
+대상: `TradingService.placeAll`의 계좌 태스크(계좌당 1개, 3절 "앞선 전략 우선") 안에서 전략 루프를 두 번 돈다 — 1회차는 계좌의 모든 전략 base만, 2회차는 보정 주문만 `PLACEMENT_ORDER` 순서로 접수한다. 그러면 앞선 INFINITE의 보정이 뒤 전략 base보다 예수금을 먼저 묶지 않는다. 트리거: 한 계좌에 INFINITE와 다른 전략(VR·DCA·다른 INFINITE)이 함께 있고, 뒤 전략 base 거절 `InsufficientBalanceEvent`가 실제로 반복될 때. (2026-11, fable 08 재심 유지 — 2026-12-16 계좌당 태스크 구조와 "앞선 전략 우선" 결정에 맞춰 갱신)
 
 ### INFINITE cap 1.05 재평가 방법 재설계
 트리거: 표본이 몇 주 쌓이면 착수한다. 식별법 후보는 두 가지다. base 매수 지정가가 평단·기준가보다 낮은 날을 쓰는 방법, 또는 접수 시점 현재가 기록을 추가하는 방법이다. 1.02~1.10 범위를 다시 평가한다. (2026-11, fable 08 재심 유지)

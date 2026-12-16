@@ -5,9 +5,9 @@ import lombok.RequiredArgsConstructor;
 
 // 증권사 식별자 — Account 도메인 nested enum(Broker)에서 shared.kernel로 이관(constraints.md "User/Account/Strategy 공유 enum").
 // 상수명 byte-identical 유지 필수 — accounts.broker @Enumerated(STRING) DB 컬럼과 직결.
+// 선언 순서 = 화면 표시 순서(계좌 목록 Account.DISPLAY_ORDER·/api/meta·관리자 설정) — 운영 중심(메리츠) 먼저
 @Getter
 @RequiredArgsConstructor
-// 선언 순서 = 화면 표시 순서(계좌 목록 Account.DISPLAY_ORDER·/api/meta·관리자 설정) — 운영 중심(메리츠) 먼저
 public enum Broker {
     MERITZ("메리츠증권", "메리츠", Currency.USD, true, ApiKeyExpirySource.ESTIMATED), // 메리츠증권 Open API (해외주식, 앱키에 계좌 종속)
     TOSS("토스증권",    "토스", Currency.USD, false, ApiKeyExpirySource.ESTIMATED),  // 토스증권 Open API

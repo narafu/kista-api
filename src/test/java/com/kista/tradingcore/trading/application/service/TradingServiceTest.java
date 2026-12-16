@@ -65,7 +65,10 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.function.Function;
 
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -111,6 +114,7 @@ class TradingServiceTest {
     @Mock TradingBatchRunPort batchRunPort; // 재개 체크포인트 — 단계 기록·리포트 마커
     TradingBatchRunState runState; // 협조적 종료 상태 — 실인스턴스
     TradingService service;
+    Function<TradingParallelRunner, TradingService> serviceWith; // 병렬 상한만 바꿔 같은 협력 객체로 서비스를 다시 만든다
     TradingReporter reporter; // 리포트 입력(기준표) 검증용 spy
     @Mock com.kista.tradingcore.broker.adapter.out.marketdata.MarketDataClient marketData; // 공용 시세 — 전일종가·확정종가
     AccountBudgetLock budgetLock = spy(new AccountBudgetLock()); // 배치 allocator 경로용 실제 락 + 구간 추적
@@ -266,14 +270,15 @@ class TradingServiceTest {
         TradingCandidatePlanner candidatePlanner = new TradingCandidatePlanner(
                 orderPort, orderComputer, orderPlanner, priceCapper, cycleStrategies,
                 ledgerBudget, balanceLoader, eventPublisher, batchGuard, budgetLock, dcaInputCollector, dcaExecutionRecorder, new TradingParallelRunner(0));
-        service = new TradingService(
+        serviceWith = parallelRunner -> new TradingService(
                 marketCalendarPort, eventPublisher,
                 orderPort,
                 priceFetcher, orderExecutor, reporter,
                 marketEventNotifier,
-                new TradingParallelRunner(0), // 순차 모드 — 기존 테스트 결정성 보존
+                parallelRunner,
                 batchGuard, candidatePlanner, batchRunPort, runState, balanceLoader,
                 new PrivacyBaseGuard(privacyValidation, eventPublisher), cycleStrategies, cycleHistoryPort, FIXED);
+        service = serviceWith.apply(new TradingParallelRunner(0)); // 순차 모드 — 기존 테스트 결정성 보존
         // 기준표 장전 점검 기본값: 이슈 없음 — 가드 발동 시나리오만 개별 stub
         lenient().when(privacyValidation.inspect(any(PrivacyTradeBase.class)))
                 .thenReturn(new com.kista.tradingcore.privacy.domain.model.PrivacyTradeValidationReport(List.of()));
@@ -481,6 +486,71 @@ class TradingServiceTest {
     // 같은 계좌 전략은 Strategy.PLACEMENT_ORDER(유형 → 등록순)대로 차례로 접수한다 — 입력 순서와 무관
     @Test
     void placeClose_sameAccount_placesInPlacementOrder() throws InterruptedException {
+        SameAccountPair pair = stubSameAccountPair(OrderTiming.AT_CLOSE);
+        when(brokerOrderPort.place(any(), eq(ACCOUNT_REF))).thenReturn(brokerResult("ORD-001"));
+
+        service.placeClose(pair.contextsLaterFirst(), TODAY);
+
+        InOrder inOrder = inOrder(brokerOrderPort);
+        inOrder.verify(brokerOrderPort).place(argThat(i -> i.ticker() == StrategyTicker.SOXL), eq(ACCOUNT_REF));
+        inOrder.verify(brokerOrderPort).place(argThat(i -> i.ticker() == StrategyTicker.TQQQ), eq(ACCOUNT_REF));
+    }
+
+    // 병렬 모드(계좌당 상한 2)에서도 같은 계좌 두 전략의 접수는 겹치지 않는다 — 계좌당 태스크 1개 구조의 회귀 가드.
+    // 겹침 여부를 타이밍으로 재지 않고 접수 스레드로 판정한다: 러너는 태스크마다 새 가상 스레드를 쓰므로
+    // 전략별 태스크로 되돌리면 두 접수가 서로 다른 스레드에서 일어나 반드시 실패한다
+    @Test
+    void placeClose_parallelRunner_sameAccountPlacementsNeverOverlap() throws InterruptedException {
+        SameAccountPair pair = stubSameAccountPair(OrderTiming.AT_CLOSE);
+        Set<Thread> placingThreads = ConcurrentHashMap.newKeySet(); // 접수를 수행한 스레드
+        AtomicInteger inFlight = new AtomicInteger();               // 진행 중인 접수 수
+        AtomicInteger maxInFlight = new AtomicInteger();            // 관측된 최대 동시 접수 수
+        when(brokerOrderPort.place(any(), eq(ACCOUNT_REF))).thenAnswer(invocation -> {
+            placingThreads.add(Thread.currentThread());
+            maxInFlight.accumulateAndGet(inFlight.incrementAndGet(), Math::max);
+            try {
+                return brokerResult("ORD-001");
+            } finally {
+                inFlight.decrementAndGet();
+            }
+        });
+
+        serviceWith.apply(new TradingParallelRunner(2)).placeClose(pair.contextsLaterFirst(), TODAY);
+
+        verify(brokerOrderPort, times(2)).place(any(), eq(ACCOUNT_REF));
+        assertThat(placingThreads).hasSize(1);
+        assertThat(maxInFlight.get()).isEqualTo(1);
+        InOrder inOrder = inOrder(brokerOrderPort);
+        inOrder.verify(brokerOrderPort).place(argThat(i -> i.ticker() == StrategyTicker.SOXL), eq(ACCOUNT_REF));
+        inOrder.verify(brokerOrderPort).place(argThat(i -> i.ticker() == StrategyTicker.TQQQ), eq(ACCOUNT_REF));
+    }
+
+    // 개장 접수도 입력 순서와 무관하게 같은 계좌의 AT_OPEN 주문을 Strategy.PLACEMENT_ORDER대로 접수한다
+    @Test
+    void placeOpenOrders_sameAccount_placesInPlacementOrder() throws InterruptedException {
+        SameAccountPair pair = stubSameAccountPair(OrderTiming.AT_OPEN);
+        when(orderPort.findAtOpenPlannedByCycleAndDate(eq(pair.earlierCycle().id()), any())).thenReturn(List.of(pair.earlierPlanned()));
+        when(orderPort.findAtOpenPlannedByCycleAndDate(eq(pair.laterCycle().id()), any())).thenReturn(List.of(pair.laterPlanned()));
+        when(brokerOrderPort.place(any(), eq(ACCOUNT_REF))).thenReturn(brokerResult("ORD-001"));
+
+        service.placeOpenOrders(pair.contextsLaterFirst(), PAST_DST);
+
+        InOrder inOrder = inOrder(brokerOrderPort);
+        inOrder.verify(brokerOrderPort).place(argThat(i -> i.ticker() == StrategyTicker.SOXL), eq(ACCOUNT_REF));
+        inOrder.verify(brokerOrderPort).place(argThat(i -> i.ticker() == StrategyTicker.TQQQ), eq(ACCOUNT_REF));
+    }
+
+    // 같은 계좌·같은 유형(INFINITE) 두 전략 — 등록순 앞(earlier, SOXL)과 뒤(later, TQQQ), 각자 오늘 PLANNED 주문 1건 보유
+    private record SameAccountPair(Strategy earlier, StrategyCycle earlierCycle, Order earlierPlanned,
+                                   Strategy later, StrategyCycle laterCycle, Order laterPlanned) {
+        // 입력은 일부러 뒤 전략부터 — 접수 순서가 입력 순서가 아니라 PLACEMENT_ORDER임을 보인다
+        List<BatchContext> contextsLaterFirst() {
+            return List.of(new BatchContext(later, laterCycle, ACCOUNT, USER), new BatchContext(earlier, earlierCycle, ACCOUNT, USER));
+        }
+    }
+
+    // 오늘 이미 PLANNED 주문이 있어 재계산 없이 접수만 하도록 stub한다
+    private SameAccountPair stubSameAccountPair(OrderTiming timing) {
         Strategy earlier = aStrategy().id(new UUID(0, 1)).accountId(ACCOUNT.id()).ticker(StrategyTicker.SOXL).build();
         Strategy later = aStrategy().id(new UUID(0, 2)).accountId(ACCOUNT.id()).ticker(StrategyTicker.TQQQ).build();
         StrategyCycle earlierCycle = aStrategyCycle().strategyId(earlier.id()).strategyVersionId(UUID.randomUUID())
@@ -488,29 +558,20 @@ class TradingServiceTest {
         StrategyCycle laterCycle = aStrategyCycle().strategyId(later.id()).strategyVersionId(UUID.randomUUID())
                 .startAmount(new BigDecimal("1000.00")).startDate(LocalDate.now(FIXED).minusDays(1)).build();
         Order earlierPlanned = anOrder().accountId(ACCOUNT.id()).strategyCycleId(earlierCycle.id()).tradeDate(LocalDate.now(FIXED))
-                .ticker(StrategyTicker.SOXL).quantity(BigDecimal.valueOf(1)).price(PRICE).build();
+                .timing(timing).ticker(StrategyTicker.SOXL).quantity(BigDecimal.valueOf(1)).price(PRICE).build();
         Order laterPlanned = anOrder().accountId(ACCOUNT.id()).strategyCycleId(laterCycle.id()).tradeDate(LocalDate.now(FIXED))
-                .ticker(StrategyTicker.TQQQ).quantity(BigDecimal.valueOf(1)).price(PRICE).build();
+                .timing(timing).ticker(StrategyTicker.TQQQ).quantity(BigDecimal.valueOf(1)).price(PRICE).build();
 
         stubStartSnapshots(ACCOUNT_REF, Map.of(StrategyTicker.SOXL, new PriceSnapshot(PRICE, PRICE), StrategyTicker.TQQQ, new PriceSnapshot(PRICE, PRICE)));
         when(marketCalendarPort.isMarketOpen(any())).thenReturn(true);
         lenient().when(cycleHistoryPort.findLatestOneByStrategyId(earlier.id())).thenReturn(Optional.of(historyOf(earlierCycle)));
         lenient().when(cycleHistoryPort.findLatestOneByStrategyId(later.id())).thenReturn(Optional.of(historyOf(laterCycle)));
-        // 오늘 이미 PLANNED 주문 존재 → 재계산 없이 접수만
         when(orderPort.findPlannedOrPlacedByCycleAndDate(eq(earlierCycle.id()), any())).thenReturn(List.of(earlierPlanned));
         when(orderPort.findPlannedOrPlacedByCycleAndDate(eq(laterCycle.id()), any())).thenReturn(List.of(laterPlanned));
         lenient().when(orderPort.findPlannedByCycleAndDate(eq(earlierCycle.id()), any())).thenReturn(List.of(earlierPlanned));
         lenient().when(orderPort.findPlannedByCycleAndDate(eq(laterCycle.id()), any())).thenReturn(List.of(laterPlanned));
         lenient().when(orderPort.findPlacedByCycleAndDate(any(), any())).thenReturn(List.of());
-        when(brokerOrderPort.place(any(), eq(ACCOUNT_REF))).thenReturn(brokerResult("ORD-001"));
-
-        service.placeClose(List.of(
-                new BatchContext(later, laterCycle, ACCOUNT, USER),
-                new BatchContext(earlier, earlierCycle, ACCOUNT, USER)), TODAY);
-
-        InOrder inOrder = inOrder(brokerOrderPort);
-        inOrder.verify(brokerOrderPort).place(argThat(i -> i.ticker() == StrategyTicker.SOXL), eq(ACCOUNT_REF));
-        inOrder.verify(brokerOrderPort).place(argThat(i -> i.ticker() == StrategyTicker.TQQQ), eq(ACCOUNT_REF));
+        return new SameAccountPair(earlier, earlierCycle, earlierPlanned, later, laterCycle, laterPlanned);
     }
 
     private static CyclePosition historyOf(StrategyCycle cycle) {

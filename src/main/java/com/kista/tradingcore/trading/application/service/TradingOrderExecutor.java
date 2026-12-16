@@ -117,7 +117,7 @@ class TradingOrderExecutor {
 
         // 재캡이 BUY 총액을 늘림 — 사이클 원장 잔여(같은 날 PLANNED·SUBMITTING·PLACED BUY 차감 후)를 예산으로 재시도한다.
         // 자기 스코프 원본 PLANNED BUY는 remaining이 이미 뺐으므로 capper가 되돌려 더한다.
-        // 같은 계좌의 "원장 조회 → 재캡 커밋"을 직렬화해 동시 재캡끼리 같은 여유분을 이중 사용하지 않게 한다(접수는 락 밖 — 병렬 유지)
+        // 같은 계좌의 "원장 조회 → 재캡 커밋"을 직렬화해 동시 재캡끼리 같은 여유분을 이중 사용하지 않게 한다(접수는 락 밖 — 계좌 사이는 병렬, 같은 계좌 안은 PLACEMENT_ORDER 순차)
         try {
             accountBudgetLock.call(account.id(), () -> {
                 return buyOrderPriceCapper.capIfNeeded(strategy.type(), atOpen, date, account, cycle.id(),

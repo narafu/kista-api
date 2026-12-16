@@ -233,11 +233,17 @@ class TradingService {
         parallelRunner.runAll(tasks);
     }
 
-    // 계좌별로 묶고 계좌 안은 Strategy.PLACEMENT_ORDER로 정렬 — 개장·마감 접수 공용
+    // 계좌별로 묶고 계좌 안은 Strategy.PLACEMENT_ORDER로 정렬 — 마감 접수(placeAll)의 계좌당 태스크 구성용
     private static Map<UUID, List<TradingCandidatePlanner.CycleState>> byAccountInPlacementOrder(List<TradingCandidatePlanner.CycleState> states) {
+        return inPlacementOrder(states).stream()
+                .collect(Collectors.groupingBy(state -> state.ctx().account().id(), LinkedHashMap::new, Collectors.toList()));
+    }
+
+    // 전체를 Strategy.PLACEMENT_ORDER로 정렬 — 같은 계좌 전략끼리의 순서가 접수 순서가 된다(개장·마감 접수 공용)
+    private static List<TradingCandidatePlanner.CycleState> inPlacementOrder(List<TradingCandidatePlanner.CycleState> states) {
         return states.stream()
                 .sorted(Comparator.comparing((TradingCandidatePlanner.CycleState state) -> state.ctx().strategy(), Strategy.PLACEMENT_ORDER))
-                .collect(Collectors.groupingBy(state -> state.ctx().account().id(), LinkedHashMap::new, Collectors.toList()));
+                .toList();
     }
 
     // 한 전략 접수 — 실패는 그 전략만 격리하고 같은 계좌의 다음 전략은 이어서 접수한다
@@ -357,11 +363,8 @@ class TradingService {
         // 개장 시각 대기(waitUntilMarketOpen) 이후 접수 대상의 현재가를 계좌별로 다시 조회한다.
         // AT_CLOSE 접수(placeAll)의 reloadPlacementPrices와 동일한 staleness 우려 — 계좌당 1회 조회
         Map<PriceKey, BigDecimal> placementPrices = priceFetcher.reloadPlacementPrices(placeableStates);
-        // 계좌 안은 마감 접수와 같은 순서(Strategy.PLACEMENT_ORDER)로 차례로 접수한다
-        List<TradingCandidatePlanner.CycleState> ordered = byAccountInPlacementOrder(placeableStates).values().stream()
-                .flatMap(List::stream)
-                .toList();
-        for (TradingCandidatePlanner.CycleState state : ordered) {
+        // 전체를 한 스레드에서 차례로 접수한다 — PLACEMENT_ORDER 정렬 한 번으로 계좌 안 순서가 마감 접수와 같아진다
+        for (TradingCandidatePlanner.CycleState state : inPlacementOrder(placeableStates)) {
             batchGuard.runSafely("개장 주문 접수", state.ctx(), () -> {
                 BigDecimal placementPrice = Optional.ofNullable(placementPrices.get(PriceKey.of(state.ctx())))
                         .orElse(state.startPrice());
