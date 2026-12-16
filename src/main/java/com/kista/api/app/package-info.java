@@ -15,6 +15,7 @@
         "calendar :: api",
         "finance :: api",
         "ops :: api",
+        "stats :: api",
         "trading :: api",
         "user :: api",
         "kernel",

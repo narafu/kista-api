@@ -7,6 +7,7 @@
         "calendar :: api",
         "matching :: kernel",
         "notify :: api",
+        "stats :: api",
         "kernel",
         "platform"
     }

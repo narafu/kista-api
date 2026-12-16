@@ -5,6 +5,7 @@
     allowedDependencies = {
         "account :: api",
         "broker :: api",
+        "calendar :: api",
         "matching :: kernel",
         "privacy :: api",
         "trading :: api",
