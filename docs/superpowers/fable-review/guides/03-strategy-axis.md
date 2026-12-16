@@ -198,3 +198,4 @@ trading/application/service/
 - `afterPositionSaved`류 훅의 호출 위치·트랜잭션 경계를 바꿔야만 핸들러로 묶인다. 그 훅은 핸들러에 넣지 않고 지금 자리에 둔다.
 
 배포: 주문 계산 경로지만 동작은 같아야 한다. T3·T4를 배포하기 전에 진행 중 전략 전부의 변경 전후 다음 거래일 주문을 비교해(로드맵 9-4) 한 건이라도 다르면 배포를 요청하지 않는다.
+- (2026-12-15) DCA 백테스트가 T7보다 먼저 들어왔다(`BacktestEngine.runDca`, `DcaState extends DayState`, `runDays`의 `initialPending`). 본문의 "DCA 미지원은 그대로 둔다"·"`BacktestKind` 3구현"은 무효다. T7은 DCA를 4번째 구현으로 흡수하고, 시작일 직전 세션 계획(`initialPending`)과 DCA 체결 집계(`DcaState.applyFills`)도 그 인터페이스로 옮긴다. DCA 골든은 `BacktestEngineDcaTest`.

@@ -39,6 +39,7 @@ import com.kista.tradingcore.trading.domain.model.NextOrdersPreview;
 import com.kista.tradingcore.trading.domain.model.OrderPreviewWarning;
 import com.kista.tradingcore.trading.domain.model.StrategyValidation;
 import com.kista.tradingcore.trading.domain.model.StrategyAction;
+import com.kista.tradingcore.stats.domain.backtest.DcaCashFlowMode;
 
 import org.jspecify.annotations.Nullable;
 
@@ -87,6 +88,7 @@ public final class MetaEnumRegistry {
             new Spec<>("dcaExecutionStatuses", DcaExecutionStatus.class, DcaExecutionStatus::getLabel),
             new Spec<>("dcaSizingTypes", DcaSizingType.class, DcaSizingType::getLabel),
             new Spec<>("dcaShortfallPolicies", DcaShortfallPolicy.class, DcaShortfallPolicy::getLabel),
+            new Spec<>("dcaCashFlowModes", DcaCashFlowMode.class, DcaCashFlowMode::getLabel),
             new Spec<>("userStatuses", UserStatus.class, UserStatus::getLabel),
             new Spec<>("userRoles", UserRole.class, UserRole::getLabel),
             new Spec<>("recurringModes", RecurringMode.class, RecurringMode::getLabel),
