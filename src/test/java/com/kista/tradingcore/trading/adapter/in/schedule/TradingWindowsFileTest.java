@@ -67,13 +67,15 @@ class TradingWindowsFileTest {
     }
 
     @Test
-    void 마감_접수_10분_전부터_보류_리포트_재시도까지_덮는다_조기_마감_포함() {
+    void 마감_접수_10분_전부터_보류_리포트_재시도_허용_시점까지_덮는다_조기_마감_포함() {
         for (LocalDate monday : SAMPLE_WEEK_MONDAYS) {
             for (int i = 0; i < 5; i++) {
                 LocalDate nyDate = monday.plusDays(i);
                 for (LocalTime close : List.of(REGULAR_CLOSE_NY, EARLY_CLOSE_NY)) {
                     ZonedDateTime closeKst = nyDate.atTime(close).atZone(TimeZones.NY).withZoneSameInstant(TimeZones.KST);
-                    // 접수(마감 30분 전) ~ 리포트(+20분)·확정 종가 재조회(+10분)가 끝나는 시각(REPORT_RETRY_AFTER)
+                    // 접수(마감 30분 전) ~ 보류 리포트 재시도가 허용되는 시점(closeAt + REPORT_RETRY_AFTER, 리포트 +20분·확정 종가 재조회 +10분 뒤).
+                    // 재시도 자체는 이 시점 뒤 매시 :05에 reconcile이 예약해 돈다(비DST 정규장이면 07:05 — 창 밖). 거기서 실패하면
+                    // 다음 시각에 다시 시도하므로 데이터 손실은 없고, 재시도는 매시간 끝없이 이어질 수 있어 창을 늘려 덮지 않는다
                     assertCovered("마감 " + closeKst,
                             closeKst.minus(TradingCloseScheduler.ORDER_MARGIN).minus(GUARD_LEAD),
                             closeKst.plus(TradingCloseScheduler.REPORT_RETRY_AFTER));
