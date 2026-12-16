@@ -40,6 +40,7 @@ import org.springframework.test.web.servlet.MockMvc;
 
 import java.util.List;
 import java.util.UUID;
+import java.util.stream.Collectors;
 
 import static com.kista.shared.support.WebMvcTestSupport.*;
 import static org.mockito.Mockito.doNothing;
@@ -70,9 +71,17 @@ class AdminAccountControllerTest {
     @MockitoBean AdminStrategyService adminStrategy;
     @MockitoBean AdminAccountLedgerService adminAccountLedger;
 
+    // 실제 계약대로 요청한 계좌마다 합계 0 원장(전략 없음)을 돌려준다 — 원장 내용을 보는 테스트는 따로 스텁한다
     @BeforeEach
-    void noLedgerByDefault() {
-        when(adminAccountLedger.load(any())).thenReturn(new AdminAccountLedgers(Map.of(), Map.of()));
+    void zeroLedgerByDefault() {
+        when(adminAccountLedger.load(any())).thenAnswer(inv -> {
+            List<AccountSummaryResponse> accounts = inv.getArgument(0);
+            Map<UUID, AccountLedger> ledgers = accounts.stream().collect(Collectors.toMap(AccountSummaryResponse::id, a -> {
+                Currency currency = a.broker().getCurrency();
+                return new AccountLedger(currency, currency.round(BigDecimal.ZERO), currency.round(BigDecimal.ZERO), Map.of());
+            }));
+            return new AdminAccountLedgers(Map.of(), ledgers);
+        });
     }
 
     private static final UUID ADMIN_UUID = UUID.fromString("00000000-0000-0000-0000-000000000002");

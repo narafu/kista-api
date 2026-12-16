@@ -43,11 +43,12 @@ public class AccountLedgerTotalsService {
     public AccountLedgerTotals get(UUID accountId, UUID requesterId) {
         Account account = accountPort.requireOwnedAccount(accountId, requesterId);
         Currency currency = account.broker().getCurrency(); // 계좌 통화 — 반올림 scale 기준
-        List<SeedHolder> holders = calculator.seedHolders(accountId);
-        BigDecimal reserved = UnassignedCashCalculator.reserved(holders);
+        List<SeedHolder> holders = calculator.seedHolders(accountId); // ARCHIVED 제외 — ledger()의 합계 기준과 같다
         Map<StrategyTicker, BigDecimal> prices = heldPrices(holders, "원장 평가금 시세 조회: accountId=" + account.id());
-        return new AccountLedgerTotals(currency, currency.round(reserved),
-                roundOrNull(totalEvaluation(holders, prices), currency), unassignedCash(account, reserved, currency));
+        AccountLedger ledger = ledger(holders, prices, currency); // 예수금·평가금 합산·반올림은 관리자 계좌 목록과 한 곳에서
+        BigDecimal reserved = UnassignedCashCalculator.reserved(holders); // 미배정 현금은 반올림 전 값으로 뺀다
+        return new AccountLedgerTotals(currency, ledger.deposit(), ledger.evaluation(),
+                unassignedCash(account, reserved, currency));
     }
 
     // 여러 계좌의 원장 — 관리자 계좌 목록용, 소유권 검증 없음(호출부가 관리자 권한을 확인한다)

@@ -8,7 +8,6 @@ import com.kista.api.user.domain.model.UserSummary;
 import com.kista.api.ops.domain.model.AccountSummaryResponse;
 import com.kista.api.ops.domain.model.AdminAccountLedgers;
 import com.kista.api.ops.domain.model.StrategyResponse;
-import com.kista.tradingcore.trading.domain.model.AccountLedger;
 
 import java.util.List;
 import java.util.Map;
@@ -36,12 +35,9 @@ final class AdminAccountAssembler {
         Map<UUID, UserSummary> userMap = UserSummaries.mapById(adminUser);
         AdminAccountLedgers loaded = ledgerService.load(accounts);
         return accounts.stream()
-                .map(a -> {
-                    AccountLedger ledger = loaded.ledgers().get(a.id());
-                    return ledger == null // load()는 계좌마다 원장을 만들어 두지만 방어적으로 원장 없는 응답으로 둔다
-                            ? AdminAccountResponse.from(a, userMap.get(a.userId()), loaded.strategiesOf(a.id()))
-                            : AdminAccountResponse.from(a, userMap.get(a.userId()), loaded.strategiesOf(a.id()), ledger);
-                })
+                // load()는 요청한 계좌마다 원장을 만든다(전략이 없는 계좌는 합계 0)
+                .map(a -> AdminAccountResponse.from(a, userMap.get(a.userId()), loaded.strategiesOf(a.id()),
+                        loaded.ledgers().get(a.id())))
                 .toList();
     }
 }
