@@ -137,7 +137,7 @@ class FillSimulatorTest {
     @Test
     @DisplayName("simulate() — externalOrderId 자리에 orderLeg를 실어 보낸다")
     void simulateUsesOrderLegAsExternalOrderId() {
-        PlannedOrder withLeg = order(OrderType.MOC, OrderDirection.BUY, new BigDecimal("100.00"))
+        PlannedOrder withLeg = order(OrderType.LOC, OrderDirection.BUY, new BigDecimal("101.00"))
                 .withLeg("BUY_LADDER_1");
         DailyCandle candle = new DailyCandle(TRADE_DATE, new BigDecimal("100.00"), new BigDecimal("101.00"),
                 new BigDecimal("99.00"), new BigDecimal("100.50"));
@@ -145,5 +145,42 @@ class FillSimulatorTest {
         List<Execution> executions = FillSimulator.simulate(List.of(withLeg), candle);
 
         assertThat(executions.getFirst().externalOrderId()).isEqualTo("BUY_LADDER_1");
+    }
+
+    // --- simulate() 시장가(MOO·MOC) 매수 캡 — DCA 백테스트 ---
+
+    @Test
+    @DisplayName("simulate() — MOO는 시가에 체결되고, 매수는 시가가 캡 지정가 이하일 때만 체결된다")
+    void simulateMooBuyFillsAtOpenWithinCap() {
+        DailyCandle candle = new DailyCandle(TRADE_DATE, new BigDecimal("100.00"), new BigDecimal("110.00"),
+                new BigDecimal("95.00"), new BigDecimal("108.00"));
+
+        List<Execution> filled = FillSimulator.simulate(List.of(order(OrderType.MOO, OrderDirection.BUY, new BigDecimal("100.00"))), candle);
+        assertThat(filled).singleElement().satisfies(e -> assertThat(e.price()).isEqualByComparingTo("100.00"));
+
+        // 시가가 캡을 넘으면 장중 저가가 캡 아래여도 미체결 — 시가 지정가 주문이라 개장 순간만 본다
+        assertThat(FillSimulator.simulate(List.of(order(OrderType.MOO, OrderDirection.BUY, new BigDecimal("99.99"))), candle)).isEmpty();
+    }
+
+    @Test
+    @DisplayName("simulate() — MOC 매수는 종가가 캡 지정가를 넘으면 체결되지 않는다")
+    void simulateMocBuyRespectsCap() {
+        DailyCandle candle = new DailyCandle(TRADE_DATE, new BigDecimal("100.00"), new BigDecimal("110.00"),
+                new BigDecimal("95.00"), new BigDecimal("108.00"));
+
+        assertThat(FillSimulator.simulate(List.of(order(OrderType.MOC, OrderDirection.BUY, new BigDecimal("107.99"))), candle)).isEmpty();
+        assertThat(FillSimulator.simulate(List.of(order(OrderType.MOC, OrderDirection.BUY, new BigDecimal("108.00"))), candle))
+                .singleElement().satisfies(e -> assertThat(e.price()).isEqualByComparingTo("108.00"));
+    }
+
+    @Test
+    @DisplayName("simulate() — 시장가 매도와 지정가 없는(0) 매수는 캡 없이 항상 체결된다")
+    void simulateMarketSellAndZeroPriceAlwaysFill() {
+        DailyCandle candle = new DailyCandle(TRADE_DATE, new BigDecimal("100.00"), new BigDecimal("110.00"),
+                new BigDecimal("95.00"), new BigDecimal("108.00"));
+
+        assertThat(FillSimulator.simulate(List.of(order(OrderType.MOO, OrderDirection.SELL, new BigDecimal("999.00"))), candle))
+                .singleElement().satisfies(e -> assertThat(e.price()).isEqualByComparingTo("100.00"));
+        assertThat(FillSimulator.simulate(List.of(order(OrderType.MOC, OrderDirection.BUY, BigDecimal.ZERO)), candle)).hasSize(1);
     }
 }

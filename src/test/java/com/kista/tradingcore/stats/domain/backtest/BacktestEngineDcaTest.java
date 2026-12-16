@@ -1,0 +1,141 @@
+package com.kista.tradingcore.stats.domain.backtest;
+
+import com.kista.shared.kernel.DcaFrequency;
+import com.kista.shared.kernel.DcaIndicator;
+import com.kista.shared.kernel.DcaOperator;
+import com.kista.shared.kernel.DcaShortfallPolicy;
+import com.kista.shared.kernel.DcaSizingType;
+import com.kista.shared.kernel.DcaSkipReason;
+import com.kista.shared.kernel.OrderDirection;
+import com.kista.shared.kernel.OrderType;
+import com.kista.shared.kernel.StrategyTicker;
+import com.kista.tradingcore.matching.domain.model.DcaCondition;
+import com.kista.tradingcore.matching.domain.model.DcaRule;
+import com.kista.tradingcore.matching.domain.model.DcaSizing;
+import com.kista.tradingcore.matching.domain.model.DcaStrategyConfig;
+import com.kista.tradingcore.matching.domain.strategy.CycleOrderStrategies;
+import com.kista.tradingcore.matching.domain.strategy.DcaCycleOrderStrategy;
+import com.kista.tradingcore.stats.domain.model.DailyCandle;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+
+import java.math.BigDecimal;
+import java.time.LocalDate;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.stream.Collectors;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+// BacktestEngine DCA 경로 — 합성 일봉, 판정은 운영 커널(DcaCycleOrderStrategy) 그대로
+class BacktestEngineDcaTest {
+
+    private final BacktestEngine engine = new BacktestEngine(new CycleOrderStrategies(List.of(new DcaCycleOrderStrategy())));
+
+    private static final DailyCandle PLAN_ONLY = flat("2025-02-28", 50); // 시작일 직전 금요일
+
+    private static DailyCandle flat(String date, double close) {
+        BigDecimal c = BigDecimal.valueOf(close);
+        return new DailyCandle(LocalDate.parse(date), c, c.add(BigDecimal.ONE), c.subtract(BigDecimal.ONE), c);
+    }
+
+    // 2025-03-03(월) ~ 03-07(금), 종가 50 고정
+    private static List<DailyCandle> week(double... closes) {
+        List<DailyCandle> candles = new ArrayList<>();
+        for (int i = 0; i < closes.length; i++) {
+            candles.add(flat(LocalDate.parse("2025-03-03").plusDays(i).toString(), closes[i]));
+        }
+        return candles;
+    }
+
+    private static DcaRule dailyBuy(String amount, DcaCondition... conditions) {
+        return new DcaRule("rule-1", OrderDirection.BUY, DcaFrequency.DAILY, null, null, OrderType.MOC,
+                new DcaSizing(DcaSizingType.AMOUNT, new BigDecimal(amount), null), DcaShortfallPolicy.PARTIAL, List.of(conditions));
+    }
+
+    private static DcaBacktestCommand command(String seed, DcaCashFlowMode mode, DcaRule rule) {
+        return new DcaBacktestCommand(StrategyTicker.UPRO, LocalDate.parse("2025-03-03"), LocalDate.parse("2025-03-07"),
+                new BigDecimal(seed), null, null, mode, new DcaStrategyConfig(List.of(rule)));
+    }
+
+    // 지표 일봉 = 체결 일봉(배당 없음), 개장일 = 받은 일봉 날짜
+    private static DcaMarketInputs inputs(List<DailyCandle> candles, Map<LocalDate, BigDecimal> fearGreed) {
+        List<DailyCandle> indicator = new ArrayList<>();
+        indicator.add(PLAN_ONLY);
+        indicator.addAll(candles);
+        Set<LocalDate> sessions = indicator.stream().map(DailyCandle::date).collect(Collectors.toSet());
+        return new DcaMarketInputs(indicator, PLAN_ONLY, fearGreed, sessions::contains);
+    }
+
+    @Test
+    @DisplayName("회차마다 입금 — 시드 0에서 매 회차 규칙 금액을 넣고, 시작일 회차는 직전 세션에 계획해 첫날 체결한다")
+    void 회차마다_입금하고_첫날부터_체결한다() {
+        List<DailyCandle> candles = week(50, 50, 50, 50, 50);
+
+        BacktestEngine.Output output = engine.runDca(candles,
+                command("0", DcaCashFlowMode.DEPOSIT_PER_ROUND, dailyBuy("200")), inputs(candles, Map.of()));
+
+        DcaBacktestStats dca = output.dca();
+        assertThat(dca.totalDeposited()).isEqualByComparingTo("1000"); // 5회차 × 200
+        assertThat(dca.roundCount()).isEqualTo(5);
+        assertThat(dca.orderedCount()).isEqualTo(5);
+        assertThat(dca.filledCount()).isEqualTo(5);
+        assertThat(dca.unfilledCount()).isZero();
+        assertThat(dca.averageBuyPrice()).isEqualByComparingTo("50.00");
+        assertThat(dca.principalReturnRate()).isEqualByComparingTo("0"); // 가격 고정 — 넣은 돈 그대로
+        assertThat(output.points().getFirst().principal()).isEqualByComparingTo("200"); // 첫날 회차 입금이 첫 점에 보인다
+        assertThat(output.points().getLast().principal()).isEqualByComparingTo("1000");
+        assertThat(dca.rules()).singleElement().satisfies(r -> {
+            assertThat(r.ruleNumber()).isEqualTo(1);
+            assertThat(r.filledCount()).isEqualTo(5);
+        });
+    }
+
+    @Test
+    @DisplayName("시작 예수금만 — 입금 없이 시드로만 산다")
+    void 시작_예수금만_쓰면_입금이_없다() {
+        List<DailyCandle> candles = week(50, 50, 50, 50, 50);
+
+        BacktestEngine.Output output = engine.runDca(candles,
+                command("1000", DcaCashFlowMode.SEED_ONLY, dailyBuy("200")), inputs(candles, Map.of()));
+
+        assertThat(output.dca().totalDeposited()).isEqualByComparingTo("0");
+        assertThat(output.points().getLast().principal()).isEqualByComparingTo("1000");
+        assertThat(output.dca().filledCount()).isPositive();
+    }
+
+    @Test
+    @DisplayName("MOC 매수는 종가가 전일 종가 기준 캡을 넘으면 미체결로 센다")
+    void MOC_매수가_캡을_넘으면_미체결() {
+        // 03-05 종가 60 > 캡(50 × 1.05) — 03-04에 계획한 주문이 체결되지 않는다
+        List<DailyCandle> candles = week(50, 50, 60, 60, 60);
+
+        DcaBacktestStats dca = engine.runDca(candles,
+                command("0", DcaCashFlowMode.DEPOSIT_PER_ROUND, dailyBuy("200")), inputs(candles, Map.of())).dca();
+
+        assertThat(dca.orderedCount()).isEqualTo(5);
+        assertThat(dca.unfilledCount()).isEqualTo(1);
+        assertThat(dca.filledCount()).isEqualTo(4);
+    }
+
+    @Test
+    @DisplayName("공포탐욕 값이 없는 회차는 데이터 결측으로 건너뛰고 경고 1건으로 요약한다")
+    void 공포탐욕_결측은_건너뛰고_경고한다() {
+        List<DailyCandle> candles = week(50, 50, 50, 50, 50);
+        DcaCondition fearful = new DcaCondition(DcaIndicator.FEAR_GREED, DcaOperator.LT, null, new BigDecimal("50"));
+        // 02-28·03-03 장 값만 있다 → 03-03·03-04 회차만 판정, 나머지 3회차 결측
+        Map<LocalDate, BigDecimal> fearGreed = Map.of(
+                LocalDate.parse("2025-02-28"), new BigDecimal("20"),
+                LocalDate.parse("2025-03-03"), new BigDecimal("20"));
+
+        BacktestEngine.Output output = engine.runDca(candles,
+                command("0", DcaCashFlowMode.DEPOSIT_PER_ROUND, dailyBuy("200", fearful)), inputs(candles, fearGreed));
+
+        assertThat(output.dca().orderedCount()).isEqualTo(2);
+        assertThat(output.dca().skips()).containsExactly(new DcaBacktestStats.SkipCount(DcaSkipReason.DATA_UNAVAILABLE, 3));
+        assertThat(output.warnings()).anyMatch(w -> w.startsWith("2025-03-05 ~ 2025-03-07 사이 3건"));
+        assertThat(output.dca().totalDeposited()).isEqualByComparingTo("1000"); // 건너뛴 회차도 입금은 일정대로
+    }
+}

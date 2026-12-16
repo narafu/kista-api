@@ -7,6 +7,7 @@ import org.springframework.stereotype.Component;
 
 import java.time.Instant;
 import java.util.List;
+import java.util.Optional;
 
 @Component
 @RequiredArgsConstructor
@@ -26,5 +27,10 @@ public class FearGreedSnapshotPersistenceAdapter implements FearGreedSnapshotPor
                 .stream()
                 .map(FearGreedSnapshotEntity::toDomain)
                 .toList();
+    }
+
+    @Override
+    public Optional<Instant> findEarliestSnapshotDate(String source) {
+        return repository.findFirstBySourceOrderBySnapshotDateAsc(source).map(FearGreedSnapshotEntity::getSnapshotDate);
     }
 }

@@ -31,3 +31,8 @@
 ### 백테스트
 - 엔진은 운영 규칙(원장 예산 `StrategyLedgerBudget.fit`, 가격 캡 `capBuyOrders`, 사이클 교체 `cycleSeedType`, PRIVACY 세션별 배수, VR 등록 정책 허용값)을 따른다 — 운영 규칙을 바꾸면 백테스트도 함께 본다
 - 한계: 분할 이전 시작일에 그 시절 원가격으로 `initialAvgPrice`·`vrInitialValue`를 넣으면 분할 수정 시리즈와 어긋난다. 수수료·세금·환전·배당은 미반영(고정 경고 문구로 고지)
+- DCA는 전용 `POST /api/backtest/dca`(`DcaBacktestService` → `BacktestEngine.runDca`)다. GET `/api/backtest`로 보내면 400. 결정과 범위 → `decisions.md` "DCA 백테스트"
+  - 시작일 직전 세션 캔들로 첫 회차를 계획하고(계획 전용), 종료일 뒤 일봉·시장 캘린더로 월말 등 실행일을 판정한다
+  - 지표 창은 운영과 같은 250봉. 배당 수정 종가 × SPLIT(D) ÷ ALL(D)로 맞추고 마지막 값(캡 기준가)은 분할 수정 종가 그대로다. 장중 현재가가 없어 기준가는 전일 종가다
+  - 공포탐욕은 루트 market이 `FearGreedHistoryPort`(stats "port")를 구현한다(포트 역전). 계획일 D에 [D 장 마감, 다음 세션 22:00 KST] 마지막 값을 붙이고(`FearGreedSessions`), 없으면 그 회차는 DATA_UNAVAILABLE
+  - 요약 지수는 연쇄 시간가중(`BacktestSummaries.chainLinkedIndices`) — 시드 0에서 입금으로 시작해도 정의된다. 응답 `dca` 블록에 원금 대비 수익률·입금·평균 매입 단가·회차·사유별 건너뜀·규칙별 집계를 싣는다
