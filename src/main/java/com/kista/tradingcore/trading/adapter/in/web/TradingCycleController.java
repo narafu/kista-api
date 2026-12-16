@@ -105,8 +105,8 @@ public class TradingCycleController {
         );
     }
 
-    // VR 전략 운영 중 재설정 — 새 버전 발급 + 강제 롤오버(파라미터 수정·투자금 추가/인출)
-    @Operation(summary = "VR 전략 운영 중 재설정")
+    // VR 전략 운영 중 재설정 — 밴드·주기·적립금·램프만. 새 버전만 발급하고 다음 롤오버부터 반영
+    @Operation(summary = "VR 전략 운영 중 재설정", description = "새 설정 버전만 발급하고 현재 사이클·미체결 주문은 그대로 둔다. 다음 롤오버부터 반영된다(시작 전이면 바로 반영)")
     @PutMapping("/api/trading-cycles/{id}/vr-config")
     public TradingCycleResponse reconfigureVr(
             @PathVariable UUID id,
@@ -146,8 +146,8 @@ public class TradingCycleController {
         return StrategyValidationResponse.from(vrReconfigure.validate(id, userId, request.toCommand()));
     }
 
-    // 진행 중 사이클 투자금 추가 — PRIVACY·INFINITE·DCA는 사이클 유지·포지션 갱신, VR은 재설정과 같은 롤오버
-    @Operation(summary = "진행 중 사이클 투자금 추가", description = "VR 전략은 재설정(vr-config)과 같은 강제 롤오버로 처리한다")
+    // 진행 중 사이클 투자금 추가 — 모든 전략이 사이클 유지·최신 포지션 갱신(VR은 주식 추가분만큼 V 가산)
+    @Operation(summary = "진행 중 사이클 투자금 추가", description = "모든 전략이 현재 사이클 안에서 바로 반영한다. 주식 추가 매수단가는 전략 메타 requiresCapitalSharePrice가 true면 필수, false면 비울 때 현재가")
     @PostMapping("/api/trading-cycles/{id}/capital-injection")
     public TradingCycleResponse injectCapital(
             @PathVariable UUID id,
@@ -157,8 +157,8 @@ public class TradingCycleController {
         return TradingCycleResponse.from(tradingCycle.getById(id, userId));
     }
 
-    // 진행 중 사이클 투자금 인출 — PRIVACY·INFINITE·DCA는 장부 예수금·startAmount 차감(브로커 호출 없음), VR은 재설정과 같은 롤오버
-    @Operation(summary = "진행 중 사이클 투자금 인출", description = "VR 전략은 재설정(vr-config)과 같은 강제 롤오버로 처리한다")
+    // 진행 중 사이클 투자금 인출 — 모든 전략이 예수금·주식(평단 원가) 차감, 브로커 호출·주문 취소 없음
+    @Operation(summary = "진행 중 사이클 투자금 인출", description = "모든 전략이 현재 사이클 안에서 바로 반영한다. 주식은 평단 원가로 원금에서 빠지고, VR은 V를 남은 수량 비율로 줄이며 전량 인출은 거절한다")
     @PostMapping("/api/trading-cycles/{id}/capital-withdrawal")
     public TradingCycleResponse withdrawCapital(
             @PathVariable UUID id,

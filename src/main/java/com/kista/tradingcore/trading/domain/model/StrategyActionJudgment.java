@@ -42,7 +42,7 @@ public record StrategyActionJudgment(
                     : hasHoldings(detail) ? BlockReason.HAS_HOLDINGS : null;
             case INJECT_CAPITAL -> !detail.cycleInProgress() ? BlockReason.NO_ACTIVE_CYCLE : null;
             case WITHDRAW_CAPITAL -> !detail.cycleInProgress() ? BlockReason.NO_ACTIVE_CYCLE
-                    : noWithdrawableBalance(detail.ledgerDeposit()) && !(strategy.isVr() && hasHoldings(detail)) // VR은 주식만 인출할 수 있어 보유 수량이 있으면 허용
+                    : noWithdrawableBalance(detail.ledgerDeposit()) && !hasHoldings(detail) // 전 전략 주식 인출 가능 — 보유 수량이 있으면 허용
                     ? BlockReason.NO_WITHDRAWABLE_BALANCE : null;
             case RESET_VR, EDIT_DCA_CONFIG, DELETE -> null;
         };

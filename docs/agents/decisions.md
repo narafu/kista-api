@@ -90,8 +90,7 @@
 - 평단 필수 규칙: `BootstrapPosition`·`BacktestEngine`
 - "사용자를 찾을 수 없습니다": `BatchContextFactory`
 - `validateWithdrawalSufficiency` 호출 2곳(인자·시점이 다르다)
-- 평단 가중평균 3곳(`AccountBalance`·`CapitalInjectionService`·`VrReconfigureService`): 체결 대 투입, VR 0주 null로 의미가 다르고 공식에 닿는다
-- MAINTAIN 시드 규칙 2곳
+- 평단 가중평균 3곳(`AccountBalance`·`CapitalInjectionService`·`CapitalLedgerService`): 체결 대 투입, VR 0주 null로 의미가 다르고 공식에 닿는다
 - `EquityPoint`/`BacktestPoint`(stats). `BacktestPoint`는 프론트 차트 재사용
 
 재검토 조건: 같은 이유로 바뀌는 세 번째 사례가 생길 때. (2026-11-01~10 감사)
@@ -130,7 +129,7 @@
 이유: 포트·어댑터 경계의 wire 값이다. 애그리게이트 내부는 `BrokerAccountRef`가 묶는다. 재검토 조건: 없음. (2026-11)
 
 ### `TradingErrorEvent(null, ...)` 반복 유지
-이유: 생성자 한 줄이라 헬퍼를 둘 이득이 없다. `e.getMessage()`만 보내는 알림(`VrCycleRolloverService`·`VrReconfigureService`)도 그대로 둔다. 재검토 조건: 없음. (2026-11)
+이유: 생성자 한 줄이라 헬퍼를 둘 이득이 없다. `e.getMessage()`만 보내는 알림(`VrCycleRolloverService`)도 그대로 둔다. 재검토 조건: 없음. (2026-11)
 
 ### 잠금·종목·정책 단위 로그의 비표준 접두사 유지
 이유: 범위 안에 쓸 수 있는 strategyId·accountId·orderId·userId가 없다. 잠금 하나가 여러 전략을 덮는다. 재검토 조건: 없음. (2026-11-08 CQ-07)
@@ -240,7 +239,7 @@
 이유: 램프 자체를 끄는 값이다. 나머지 파라미터 검증은 생략한다. 재검토 조건: 없음. (2026-11)
 
 ### VR 시작 전 재설정은 첫 사이클을 제자리에서 갱신한다
-이유: 거부하지 않고 허용하되 새 사이클을 만들지 않는다. startDate가 역전된 사이클이 생기지 않는다. 시작 뒤 재설정은 옛 사이클과 새 사이클 모두 오늘(KST)이다. 재검토 조건: 없음. (2026-11-08 CQ-44)
+이유: 거부하지 않고 허용하되 새 사이클을 만들지 않는다. startDate가 역전된 사이클이 생기지 않는다. 시작 뒤 재설정은 사이클을 만들지 않고 새 버전만 발급해 다음 롤오버부터 반영한다(2026-12-12 변경, 예전엔 강제 롤오버로 옛·새 사이클 모두 오늘(KST)이었다). 재검토 조건: 없음. (2026-11-08 CQ-44)
 
 ### VR 실력공식·기본값은 KISTA 현행 유지
 이유: 실력공식은 소유자 글(`velog.io/@narafu/VR`, 원저작 라오어 카페 인용)과 코드(`VrPosition`)가 일치한다. 기본값은 소유자 글과 7건 다르지만(2026-12-12 G 변경 주기가 글과 같아져 8건에서 줄었다) 사용자가 코드 값이 맞다고 확인했다. 기본값은 운영 판단 값이라 "변경 금지"로 다루지 않는다. 재검토 조건: 기본값은 운영 판단으로 언제든. (2026-11-12, 사용자 결정 F7·F8)
@@ -290,6 +289,16 @@
 
 ### MAINTAIN 로테이션의 이익은 미사용 현금으로 남긴다
 이유: 의도된 동작이다. 백테스트도 idleCash로 같게 처리한다. 재검토 조건: 없음. (2026-11-11)
+
+### 인출로 시작 금액이 0 이하가 되면 INFINITE만 거절하고 나머지는 0에서 멈춘다
+이유: VR 사이클 시작 금액은 롤오버 때 시가 평가로 정해지고 인출은 평단 원가로 빼서, 가격이 내린 뒤 수익 난 전략의 주식 인출이 거절됐다. VR·DCA·PRIVACY는 시작 금액이 주문 크기를 정하지 않으므로 인출을 허용하고 시작 금액만 0으로 둔다. 시작 금액이 0인 사이클의 MAINTAIN 다음 시드(로테이션·재개)는 원장 전액이다(`StrategyCycle.maintainSeed`) — min(0, 원장) = 0이면 자동 정지되고 재개도 막히기 때문(리뷰 후속, 사용자 선택 1번). INFINITE는 시작 금액이 다음 사이클 시드(MAINTAIN)라 거절하고 최대 인출 원금을 알려 준다. 재검토 조건: 시작 금액을 주문 계산에 쓰는 전략이 생기면. (2026-12-12 사용자 결정, unify 리뷰 3번)
+
+### 시작 금액 0인 사이클에 추가하면 시작 금액을 남은 장부가 + 추가액으로 다시 잡는다
+이유: 시작 금액 0이면 MAINTAIN 다음 시드는 원장 전액인데, 그 상태에서 100달러만 넣으면 시작 금액이 100이 돼 다음 시드가 min(100, 원장) = 100으로 줄었다. "시작 금액이 원장보다 작으면 원장 전액"은 수익 난 MAINTAIN 전부를 MAX로 바꿔 "MAINTAIN 로테이션의 이익은 미사용 현금으로 남긴다"와 부딪혀 기각했다. 원금이 0을 거친 사이클만 추가 시점에 시작 금액을 남은 장부가(예수금 + 평단 × 보유) + 추가 원금으로 잡고(`CapitalLedgerService.principalBase`), 그 뒤 수익은 원래 MAINTAIN대로 남긴다. 스키마 변경 없음. Stats 원금은 `open_amount` + 이력이라 영향 없고, INJECT 이력 원금은 실제 추가분만 남긴다(RESET 없음). 재검토 조건: 시작 금액을 주문 계산에 쓰는 전략이 생기면. (2026-12-13 사용자 결정 1번, unify 재리뷰 후속)
+
+### VR 사이클 중 현금 추가·인출은 날짜와 상관없이 다음 롤오버 pool부터 반영한다
+이유: 매수 한도는 개장 행 예수금으로 정하는데, 롤오버 당일엔 개장 행이 최신 행이라 in-place 조정이 한도를 바로 바꾸고 다음 날부터는 안 바꿨다. VR은 사이클마다 pool을 고정하는 방식이고 "추가·인출은 그 자리에서, 파라미터는 다음 롤오버부터" 합의와 문서도 다음 롤오버 반영이라 그쪽으로 맞췄다. 스키마 변경 없이 개장 행에 걸린 INJECT/WITHDRAW 이력을 되돌려 개장 pool을 복원한다. 재검토 조건: 개장 pool을 따로 저장하는 컬럼이 생기면. (2026-12-12, unify 리뷰 4번)
+단 사이클이 아직 시작 전(첫 매매 거래일 전)이면 추가·인출을 개장 pool에 바로 반영한다 — VR은 시드 수정을 막아 두어 첫 거래 전에 돈을 더 넣는 길이 투자금 추가뿐이고, main의 시작 전 재설정(RESET)도 바로 반영했다. 시작 판정은 VR 시작 전 재설정과 같은 기준(조정 시각의 거래일). 롤오버로 열린 사이클은 시작일이 평가일이라 롤오버 중 잠금을 기다리다 새 사이클에 들어간 조정도 다음 롤오버부터다(롤오버 직후 누른 것과 같음). (2026-12-12, unify 재리뷰)
 
 ### 장중 추가·인출 시 INFINITE 지정가 매도 목표가가 하루 stale일 수 있다
 이유: 알려진 한계로 기록하고 코드는 고치지 않는다. INFINITE LOC 매도는 AT_CLOSE, 지정가 매도(목표가)는 AT_OPEN이다. 재검토 조건: 없음. (2026-11, fa18083cd)
@@ -350,7 +359,7 @@
 `OrderInstruction`·`OrderResult`·`CancelInstruction`·`PriceSnapshot`(broker)은 복제본이 없고 trading이 직접 소비한다. 순환은 `BrokerAccountRef`로 끊는다.
 
 ### 게이트 대상 아님: 포트 역전(DIP)
-필요한 쪽이 정의하고 가진 쪽이 구현하는 정상 설계다. 사례는 다음과 같다. `ApprovalPolicyPort`(user 정의, admin 구현), `BrokerEnabledPort`(account 정의, trading `TradingPolicyService` 구현), `AccountOpenOrderCancelPort`(account 정의, trading `AccountOpenOrderCanceller` 구현), `MockSimulationDataPort`(broker 정의, trading 구현), `TradingUserProfilePort`(trading-core 정의, root `TradingUserProfileService` 구현).
+필요한 쪽이 정의하고 가진 쪽이 구현하는 정상 설계다. 사례는 다음과 같다. `ApprovalPolicyPort`(user 정의, admin 구현), `BrokerEnabledPort`(account 정의, trading `TradingPolicyService` 구현), `AccountOpenOrderCancelPort`(account 정의, trading `AccountOpenOrderCanceller` 구현), `MockSimulationDataPort`(broker 정의, trading 구현), `FearGreedHistoryPort`(stats 정의, root market 구현 — DCA 백테스트 공포탐욕 이력), `TradingUserProfilePort`(trading-core 정의, root `TradingUserProfileService` 구현).
 
 ### 복제본·제3자 구현을 새 설계 선례로 삼지 않는다
 이유: 제3자(정의자도 소유자도 아닌 모듈)의 구현은 선례가 될 수 없다. 소유자 이벤트 + 소비자 소유 복제 테이블은 마이그레이션 백필과 원본 쓰기 지점 전수 발행이 필요하고, 복제본이 비면 소비처마다 실패 양상이 달랐다(`user_notify_profile` 사례). 단계 X(2026-11-29)가 05 통합 조건을 충족해 `user_notify_profile` 복제본을 지우고 trading-core 포트(`TradingUserProfilePort`) + root 구현(포트 역전)으로 원본을 읽게 했다. 테이블은 2026-12 trading `V25`로 drop했다. 한 컨텍스트라 모듈 간 데이터 의존은 포트 역전이나 직접 호출로 한다. 재검토 조건: 없음. (2026-11)
@@ -383,11 +392,25 @@
 ### 기능 존폐
 - 주택 벤치마크(KB Land)는 유지한다.
 - 수동 체결 보정은 동결하고, 06 뒤 마감 리포트 재실행으로 놓친 체결이 반영되면 삭제한다.
-- 바로 주문(수동 실행, `POST /api/trading-cycles/{id}/execute`)은 2026-11 삭제했다. DCA 백테스트는 만들지 않는다.
+- 바로 주문(수동 실행, `POST /api/trading-cycles/{id}/execute`)은 2026-11 삭제했다. DCA 백테스트는 2026-12-15에 만들기로 바꿨다(아래 "DCA 백테스트").
 - CSV 가져오기·반복 거래(가계부)는 만들지 않는다.
 - `rejectReason`은 양쪽에서 삭제한다.
 
 (2026-11-13, fable 12 D1~D5, ui D7·D15·D16)
+
+### DCA 백테스트
+2026-11-13의 "DCA 백테스트는 만들지 않는다"를 뒤집는다. 범위:
+- 실행일·조건·수량은 운영 DCA 커널(`DcaCycleOrderStrategy`)을 그대로 쓴다. 지원 종목은 운영과 같은 4개(UPRO·QLD·BITO·EETH)다.
+- 현금 흐름은 "매수 회차마다 입금"(기본)과 "시작 예수금만" 두 가지다. 입금은 원금에 더하고 수익률·MDD는 입금을 뺀 연쇄 시간가중 지수, 넣은 돈 대비는 원금 대비 수익률로 따로 준다. XIRR은 나중에 본다.
+- 지표는 배당 수정(ALL) 종가를 그날 분할 수정(SPLIT) 종가 비율로 맞춘다. 체결·평가는 분할 수정 일봉이다.
+- MOO·MOC 매수는 기준가 1.05배 캡을 넘으면 미체결로 본다(증권사가 시가·종가 지정가로 접수). 모의계좌의 MOC 매수 캡은 별도 과제다.
+- 공포탐욕 조건은 DB 스냅샷(`kista_ref.fear_greed_snapshots`)만 쓴다. CNN 이력 API는 사후 수정돼 쓰지 않는다. 이력 시작 전 기간은 400으로 막는다. 정수 저장(운영은 소수 판정)은 경고로 알리고, 소수 저장은 별도 작업이다.
+- 백필 행(2026-06-22 수집)의 날짜는 데이터 마이그레이션으로 장 마감 시각(16:00 New York)에 맞췄다. 2025-09-27 이후 저장분은 하루 늦게 저장돼 있었다.
+- 백필 구간(2021-01~2026-06)은 CNN 이력 API 값이지만 유지한다. 실거래가 없던 기간이라 비교할 실시간 값이 없고, 빼면 쓸 수 있는 기간이 반년뿐이다. 경고 문구로 고지한다.
+- 실수집이 장중(KST 00:00)뿐이던 2026-06-22~07-10은 2026-12-15 운영에 직접 INSERT로 채웠다(CNN 이력 API, 장 마감 16:00 New York, 14행, 마이그레이션 없음). 그 뒤 실측값이 판정 구간에 있으면 실측값이 우선한다.
+- 요청 본문은 stats 소유 DTO(`DcaBacktestRequest`)다. trading 웹 DTO는 그 모듈 내부라 규칙 모양만 같게 둔다. 규칙 키는 받지 않고 서버가 입력 순서로 붙인다.
+- 내 DCA 전략 불러오기, 모의계좌 MOC 매수 캡은 이번 범위가 아니다.
+재검토 조건: 운영 DCA 판정 규칙이나 공포탐욕 수집 방식이 바뀔 때. (2026-12-15, 사용자 결정 D0~D6·D9~D11)
 
 ### 삭제된 전략·계좌 데이터는 루트에만 삭제 표시, 자식 데이터 보존
 이유: 권고안. 예외는 코인 계좌(과거 기록 완전 삭제, V23)다. 1:1 상세 테이블 4개는 부모로 접고, 계좌를 삭제하면 자격증명도 삭제한다. 재검토 조건: 없음. (2026-11-13, fable 11 D1~D3)

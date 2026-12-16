@@ -6,6 +6,7 @@ import com.kista.shared.platform.web.ProblemDetailMappingContributor;
 import com.kista.shared.platform.web.ProblemDetailMappings.Mapping;
 import com.kista.shared.platform.web.ProblemResponder;
 import com.kista.tradingcore.broker.domain.model.BrokerApiException;
+import com.kista.tradingcore.broker.domain.model.BrokerCallFailedException;
 import com.kista.tradingcore.broker.domain.model.BrokerCredentialException;
 import com.kista.tradingcore.broker.domain.model.BrokerPermissionDeniedException;
 import com.kista.tradingcore.broker.domain.model.BrokerRateLimitException;
@@ -31,7 +32,9 @@ class BrokerProblemDetails implements ProblemDetailMappingContributor {
         return Map.of(
                 BrokerPermissionDeniedException.class,  new Mapping(HttpStatus.UNPROCESSABLE_CONTENT, "Broker Permission Denied", ErrorCode.BROKER_PERMISSION_DENIED),
                 BrokerCredentialException.class,        new Mapping(HttpStatus.UNPROCESSABLE_CONTENT, "Invalid Broker Credentials", ErrorCode.BROKER_CREDENTIAL_INVALID),
-                BrokerRateLimitException.class,         new Mapping(HttpStatus.TOO_MANY_REQUESTS, "Broker Rate Limit", ErrorCode.BROKER_RATE_LIMITED));
+                BrokerRateLimitException.class,         new Mapping(HttpStatus.TOO_MANY_REQUESTS, "Broker Rate Limit", ErrorCode.BROKER_RATE_LIMITED),
+                // code 필수 — kista-ui 재시작 안내가 502·503을 상태 코드로 묶으므로 본문 code로만 증권사 실패와 구분된다
+                BrokerCallFailedException.class,        new Mapping(HttpStatus.BAD_GATEWAY, "Bad Gateway", ErrorCode.BROKER_CALL_FAILED));
     }
 
     // 증권사 API 실패는 벤더 표기 title이 동적이고 오류 보고가 필요해 표로 못 나타낸다

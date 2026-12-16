@@ -83,7 +83,7 @@ main/test는 줄 수다. 기능 사이에 겹치는 파일이 있어 합계는 �
 - VR·INFINITE·PRIVACY를 지원하고 DCA는 지원하지 않는다(`BacktestService.java:92-94`).
 - `FillSimulator`를 MOCK 브로커가 함께 쓴다. 백테스트를 지워도 이 클래스는 남는다. 03 T7이 실행 루프 3벌을 하나로 합치므로 유지 비용은 줄어든다.
 - **결함**: `AlpacaCandleAdapter.java:64`가 페이지네이션을 구현하지 않았다. 긴 기간을 요청하면 일봉이 잘려도 오류 없이 결과가 나온다. 수익률이 조용히 틀리는 종류라 고친다(4절 B1).
-- DCA 백테스트를 추가할지는 5절 A2.
+- DCA 백테스트를 추가할지는 5절 A2. (2026-12-15 추가로 결정. 03 T7 전에 기존 `runDays`+`DayPlanner`에 얹었다 — decisions.md "DCA 백테스트", 03 9절)
 
 ### 3-3. 벤치마크 — ETF 비교는 유지, 주택은 삭제 권고 (D1)
 

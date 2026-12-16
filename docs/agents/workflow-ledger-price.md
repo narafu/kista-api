@@ -10,7 +10,7 @@
 
   | 값 | 출처 | 쓰는 곳 |
   |---|---|---|
-  | 주문 경로의 현재가 | 계좌 증권사(`BrokerPricePort.currentPrices`, 계좌 토큰). Mock 계좌는 증권사가 없어 공용 시세 | 개장·마감 배치의 계획·접수(`TradingPriceFetcher`, 가격 키 `PriceKey(계좌, 종목)`), VR 재설정(`VrReconfigureService`) |
+  | 주문 경로의 현재가 | 계좌 증권사(`BrokerPricePort.currentPrices`, 계좌 토큰). Mock 계좌는 증권사가 없어 공용 시세 | 개장·마감 배치의 계획·접수(`TradingPriceFetcher`, 가격 키 `PriceKey(계좌, 종목)`), 투자금 주식 추가(`CapitalAdjustmentService` — VR V 증분·VR/PRIVACY 단가 미입력 대입) |
   | 전일 종가 | 공용 시세(Alpaca `latestCloses`) | 배치 계획(INFINITE 0회차, DCA 기준가·조건), 미리보기, 등록, 통계 `GET /prices` |
   | 확정 종가·일봉 | 공용 시세(`requireConfirmedClose`·`confirmedBars`·`dailyCandles`) | 마감 리포트, VR 롤오버, Mock 체결 판정, 차트, DCA 지표, 백테스트 |
   | 화면의 현재가 | 공용 시세(`latestPrices`, 60초 캐시) | 원장 합산(`AccountLedgerTotalsService`), Mock 잔고 |

@@ -65,7 +65,7 @@ class CycleRotationService {
             BigDecimal maxSeed = calcLastPositionDeposit(strategy, currentCycle);
             targetSeed = strategy.cycleSeedType() == StrategyCycleSeedType.MAX
                     ? maxSeed
-                    : currentCycle.startAmount().min(maxSeed); // MAINTAIN: 손실 뒤엔 남은 돈으로, 수익 뒤엔 원래 시드로
+                    : currentCycle.maintainSeed(maxSeed); // MAINTAIN: 손실 뒤엔 남은 돈으로, 수익 뒤엔 원래 시드로(시작 금액 0이면 원장 전액)
 
             // 1주도 못 사는 시드는 0회차 매수가 원장 상한에 막혀 교착 — 새 사이클 없이 PAUSED (가격 모르면 0 이하만 판정)
             // 관리자 알림은 최소금액 미달과 같은 이벤트, 사용자에게는 자동 일시정지 알림

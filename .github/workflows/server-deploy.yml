@@ -1,6 +1,6 @@
 name: Server Deploy
 
-# 배포 = kista-infra에 목표 상태(config SHA + role별 이미지 SHA)를 dispatch하고 끝난다(결과는 이 커밋의 commit status deploy/production).
+# 배포 = kista-infra reconcile.yml에 목표 상태(config SHA + role별 이미지 SHA)를 workflow_dispatch하고 끝난다(결과는 이 커밋의 commit status deploy/production).
 # 판정은 .github/scripts(bats로 검증), 서버 적용·헬스 게이트·롤백은 kista-infra reconcile.yml + deploy/bin/reconcile.sh.
 # 설계: kista-infra/docs/design.md
 
@@ -48,7 +48,7 @@ jobs:
           private-key: ${{ secrets.INFRA_APP_PRIVATE_KEY }}
           owner: narafu
           repositories: kista-infra
-          permission-contents: write   # state 조회 + repository_dispatch
+          permission-contents: read   # state 조회
       - name: state 기준 배포 계획
         id: plan
         shell: bash
@@ -197,12 +197,13 @@ jobs:
           private-key: ${{ secrets.INFRA_APP_PRIVATE_KEY }}
           owner: narafu
           repositories: kista-infra
-          permission-contents: write   # state 조회 + repository_dispatch
+          # reconcile.yml workflow_dispatch만 — Contents 쓰기(옛 repository_dispatch)는 infra main push(= 무승인 배포)까지 열어 쓰지 않는다
+          permission-actions: write
       # 보내고 끝난다 — 서버 적용 결과는 kista-infra reconcile.yml이 이 커밋의 status(deploy/production)로 되돌려 쓴다
       - name: dispatch
         env:
           GH_TOKEN: ${{ steps.infra-token.outputs.token }}
         run: |
-          gh api repos/narafu/kista-infra/dispatches -f event_type=deploy \
-            -f "client_payload[app]=kista-api" -f "client_payload[config]=$CONFIG" -f "client_payload[roles]=$ROLES" \
-            -f "client_payload[sha]=$GITHUB_SHA" -f "client_payload[force]=$FORCE"
+          gh api repos/narafu/kista-infra/actions/workflows/reconcile.yml/dispatches -f ref=main \
+            -f "inputs[app]=kista-api" -f "inputs[config]=$CONFIG" -f "inputs[roles]=$ROLES" \
+            -f "inputs[sha]=$GITHUB_SHA" -f "inputs[force]=$FORCE"

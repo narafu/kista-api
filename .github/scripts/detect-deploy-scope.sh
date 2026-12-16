@@ -23,7 +23,9 @@ while IFS= read -r f; do
     src/main/*|build.gradle.kts|settings.gradle.kts|gradle.properties|gradle/*|gradlew|gradlew.bat|lombok.config|Dockerfile|.dockerignore)
       verify=true; web=true; worker=true ;;
     # Caddy 라우팅 스니펫 — verify는 CaddyRoutingTest가 이 파일의 regex를 컨트롤러 경로와 대조하기 때문
-    deploy/server/caddy/*)
+    # 매매 보호 창 — infra 배포 가드가 state config SHA의 이 파일을 읽으므로 config로 state를 옮긴다(compose 불변이면 재생성 없음).
+    # verify는 TradingWindowsFileTest가 스케쥴러 시각과 대조하기 때문
+    deploy/server/caddy/*|deploy/server/trading-windows)
       verify=true; config=true ;;
     # reconcile bundle·hook — 이미지 무관
     deploy/server/docker-compose.yml|deploy/server/roles|deploy/server/bluegreen|deploy/hooks/*)

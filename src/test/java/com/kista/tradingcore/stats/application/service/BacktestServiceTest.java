@@ -381,13 +381,13 @@ class BacktestServiceTest {
     }
 
     @Test
-    void DCA는_과거_일봉을_조회하기_전에_거부한다() {
+    void DCA는_전용_요청으로_보내라고_과거_일봉을_조회하기_전에_거부한다() {
         BacktestCommand command = new BacktestCommand(StrategyType.DCA, StrategyTicker.QLD, FROM, TO, SEED,
                 null, null, null, 0, null, null, null, null, null);
 
         assertThatThrownBy(() -> service.run(command))
                 .isInstanceOf(IllegalArgumentException.class)
-                .hasMessage("이 전략은 백테스트를 지원하지 않습니다.");
+                .hasMessage("DCA 백테스트는 전용 요청으로 실행해야 합니다.");
         verify(candlePort, never()).dailyCandles(anyString(), any());
     }
 
