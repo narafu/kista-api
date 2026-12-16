@@ -132,7 +132,7 @@ flowchart LR
     end
 
     PUSH --> WF -->|build-push| GHCR
-    WF -->|"repository_dispatch deploy<br/>GitHub App kista-infra-dispatch"| REC
+    WF -->|"workflow_dispatch reconcile.yml<br/>GitHub App kista-infra-dispatch"| REC
     REC -->|SSH| RSH
     GHCR -->|"compose pull (public)"| RSH
     RSH -->|성공| STATE
