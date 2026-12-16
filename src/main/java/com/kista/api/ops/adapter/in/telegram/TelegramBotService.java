@@ -143,7 +143,7 @@ class TelegramBotService {
         BigDecimal marketValue = s.closingPrice() != null ? s.closingPrice().multiply(s.holdings()) : BigDecimal.ZERO;
         BigDecimal deposit = s.deposit() != null ? s.deposit() : BigDecimal.ZERO;
         BigDecimal avgPrice = s.avgPrice() != null ? s.avgPrice() : BigDecimal.ZERO;
-        return "<b>%s %s</b>%n보유: %s%n평단: %s%n평가액: %s%n예수금: %s%n총자산: %s".formatted(
+        return "<b>%s %s</b>\n보유: %s\n평단: %s\n평가액: %s\n예수금: %s\n총자산: %s".formatted(
                 s.strategyType(), s.ticker(), Quantities.normalize(s.holdings()).toPlainString(),
                 c.format(avgPrice), c.format(marketValue), c.format(deposit), c.format(marketValue.add(deposit)));
     }
@@ -158,7 +158,7 @@ class TelegramBotService {
                             .map(PortfolioOrderResponse::from).toList();
                     if (list.isEmpty()) return "최근 " + days + "일 거래 내역이 없습니다.";
                     StringBuilder sb = new StringBuilder("<b>최근 " + days + "일 거래 내역</b>\n");
-                    list.forEach(h -> sb.append("%s %s %s %s %s @ %s%n".formatted(
+                    list.forEach(h -> sb.append("%s %s %s %s %s @ %s\n".formatted(
                             h.tradeDate(), h.ticker(), h.direction(), h.orderType(),
                             Quantities.normalize(h.quantity()).toPlainString(), h.currency().format(h.price()))));
                     return sb.toString().trim();

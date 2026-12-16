@@ -29,7 +29,7 @@ class TradingUserNotificationAdapter {
 
     public void notifyTradingReport(TradingUserProfile profile, String accountNickname, TradingReport report) {
         String text = """
-                <b>매매 결산[%s]</b> — %s%n\
+                <b>매매 결산[%s]</b> — %s\n\
                 [%s] %s 매수: $%.2f | 매도: $%.2f""".formatted(
                 report.date(), TelegramHttpClient.escapeHtml(accountNickname),
                 report.strategyType().name(), report.ticker().name(),
@@ -40,8 +40,8 @@ class TradingUserNotificationAdapter {
     public void notifyCycleCompleted(TradingUserProfile profile, String accountNickname, StrategyType strategyType,
                                       StrategyTicker ticker, StrategyCycleSeedType cycleSeedType) {
         String text = """
-                🔄 <b>사이클 종료</b> — %s%n\
-                [%s] %s 사이클이 완료되었습니다.%n\
+                🔄 <b>사이클 종료</b> — %s\n\
+                [%s] %s 사이클이 완료되었습니다.\n\
                 다음 사이클 정책: %s""".formatted(
                 TelegramHttpClient.escapeHtml(accountNickname), strategyType.name(), ticker.name(), cycleSeedType.name());
         notify(profile, "사이클 종료", text);
@@ -50,8 +50,8 @@ class TradingUserNotificationAdapter {
     public void notifyNewCycleStarted(TradingUserProfile profile, String accountNickname, StrategyType strategyType,
                                        StrategyTicker ticker, BigDecimal initialDeposit) {
         String text = """
-                🚀 <b>새 사이클 시작</b> — %s%n\
-                [%s] %s 사이클이 시작되었습니다.%n\
+                🚀 <b>새 사이클 시작</b> — %s\n\
+                [%s] %s 사이클이 시작되었습니다.\n\
                 투자금: $%.2f""".formatted(
                 TelegramHttpClient.escapeHtml(accountNickname), strategyType.name(), ticker.name(), initialDeposit);
         notify(profile, "새 사이클 시작", text);
@@ -61,8 +61,8 @@ class TradingUserNotificationAdapter {
     public void notifyStrategyAutoPaused(TradingUserProfile profile, String accountNickname, StrategyType strategyType,
                                          StrategyTicker ticker, BigDecimal seed, BigDecimal price) {
         String text = """
-                ⏸️ <b>전략 자동 일시정지</b> — %s%n\
-                [%s] %s 다음 사이클 투자금 $%.2f가 1주 가격 $%.2f보다 작아 새 사이클을 열지 않았습니다.%n\
+                ⏸️ <b>전략 자동 일시정지</b> — %s\n\
+                [%s] %s 다음 사이클 투자금 $%.2f가 1주 가격 $%.2f보다 작아 새 사이클을 열지 않았습니다.\n\
                 재개해도 매수할 수 없으니 전략을 삭제하고 충분한 투자금으로 다시 등록해 주세요.""".formatted(
                 TelegramHttpClient.escapeHtml(accountNickname), strategyType.name(), ticker.name(), seed, price);
         notify(profile, "전략 자동 일시정지", text);
@@ -72,7 +72,7 @@ class TradingUserNotificationAdapter {
     public void notifyCycleRotationFailed(TradingUserProfile profile, String accountNickname, StrategyType strategyType,
                                           StrategyTicker ticker) {
         String text = """
-                ⏸️ <b>전략 자동 일시정지</b> — %s%n                [%s] %s 사이클은 정상 종료됐지만 다음 사이클을 여는 중 오류가 나 전략을 일시정지했습니다.%n                재개하면 새 사이클 시작을 다시 시도합니다(남은 원장이 1주 가격보다 작으면 재개되지 않습니다).""".formatted(
+                ⏸️ <b>전략 자동 일시정지</b> — %s\n                [%s] %s 사이클은 정상 종료됐지만 다음 사이클을 여는 중 오류가 나 전략을 일시정지했습니다.\n                재개하면 새 사이클 시작을 다시 시도합니다(남은 원장이 1주 가격보다 작으면 재개되지 않습니다).""".formatted(
                 TelegramHttpClient.escapeHtml(accountNickname), strategyType.name(), ticker.name());
         notify(profile, "전략 자동 일시정지", text);
     }
@@ -97,12 +97,12 @@ class TradingUserNotificationAdapter {
     }
 
     public void notifyError(TradingUserProfile profile, Exception e) {
-        notify(profile, "매매 오류 발생", "⚠️ <b>매매 오류 발생</b>%n%s".formatted(TelegramHttpClient.escapeHtml(e.getMessage())));
+        notify(profile, "매매 오류 발생", "⚠️ <b>매매 오류 발생</b>\n%s".formatted(TelegramHttpClient.escapeHtml(e.getMessage())));
     }
 
     public void notifyBatchInterrupted(TradingUserProfile profile, String accountNickname) {
         String text = """
-                ⏸️ <b>매매 일시 중단</b> — %s%n\
+                ⏸️ <b>매매 일시 중단</b> — %s\n\
                 시스템 재배포로 오늘 매매가 일시 중단됐습니다. 잠시 후 자동 재시도되거나, 필요 시 관리자에게 문의해주세요.""".formatted(
                 TelegramHttpClient.escapeHtml(accountNickname));
         notify(profile, "매매 일시 중단", text);
@@ -121,8 +121,8 @@ class TradingUserNotificationAdapter {
         String direction = e.direction() == null ? "" : e.direction().getLabel() + " ";
         String rule = e.ruleNumber() == null ? "" : " 규칙 " + e.ruleNumber();
         String text = """
-                ⏭️ <b>DCA 미주문</b> — %s%n\
-                %s %sDCA%s (%s)%n\
+                ⏭️ <b>DCA 미주문</b> — %s\n\
+                %s %sDCA%s (%s)\n\
                 사유: %s%s""".formatted(
                 TelegramHttpClient.escapeHtml(e.accountNickname()), e.ticker().name(), direction, rule, e.tradeDate(), e.reason().getLabel(),
                 e.detail() == null ? "" : " — " + TelegramHttpClient.escapeHtml(e.detail()));
