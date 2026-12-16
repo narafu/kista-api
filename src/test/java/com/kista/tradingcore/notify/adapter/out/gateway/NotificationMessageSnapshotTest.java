@@ -118,14 +118,13 @@ class NotificationMessageSnapshotTest {
     @DisplayName("notifyCycleRotationFailed — 사이클 전환 오류 자동 일시정지 (CycleRotationFailedEvent)")
     void notifyCycleRotationFailed() {
         send(a -> a.notifyCycleRotationFailed(PROFILE, NICK, StrategyType.INFINITE, StrategyTicker.SOXL));
-        // 소스 텍스트 블록에 줄 연결 백슬래시가 없어 둘째·셋째 줄 앞에 공백 16칸이 그대로 나간다(현재 동작 그대로 고정)
-        String indent = " ".repeat(16);
-        assertSent("⏸️ <b>전략 자동 일시정지</b> — 내 &lt;계좌&gt; &amp; 1\n" + indent
-                + "[INFINITE] SOXL 사이클은 정상 종료됐지만 다음 사이클을 여는 중 오류가 나 전략을 일시정지했습니다.\n" + indent
+        // 다른 알림처럼 줄마다 나눠 이어 둘째·셋째 줄 앞에 공백이 없다
+        assertSent("⏸️ <b>전략 자동 일시정지</b> — 내 &lt;계좌&gt; &amp; 1\n"
+                + "[INFINITE] SOXL 사이클은 정상 종료됐지만 다음 사이클을 여는 중 오류가 나 전략을 일시정지했습니다.\n"
                 + "재개하면 새 사이클 시작을 다시 시도합니다(남은 원장이 1주 가격보다 작으면 재개되지 않습니다).",
                 "전략 자동 일시정지",
-                "⏸️ 전략 자동 일시정지 — 내 <계좌> & 1\n" + indent
-                + "[INFINITE] SOXL 사이클은 정상 종료됐지만 다음 사이클을 여는 중 오류가 나 전략을 일시정지했습니다.\n" + indent
+                "⏸️ 전략 자동 일시정지 — 내 <계좌> & 1\n"
+                + "[INFINITE] SOXL 사이클은 정상 종료됐지만 다음 사이클을 여는 중 오류가 나 전략을 일시정지했습니다.\n"
                 + "재개하면 새 사이클 시작을 다시 시도합니다(남은 원장이 1주 가격보다 작으면 재개되지 않습니다).");
     }
 
