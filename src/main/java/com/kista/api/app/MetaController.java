@@ -2,6 +2,7 @@ package com.kista.api.app;
 
 import com.kista.api.ops.application.service.RuntimeConfigService;
 import com.kista.api.ops.domain.model.RuntimeSettingsBundle;
+import com.kista.tradingcore.stats.domain.backtest.DcaCashFlowMode;
 import com.kista.api.app.dto.BenchmarkEtfMeta;
 import com.kista.api.app.dto.BrokerMeta;
 import com.kista.api.app.dto.DcaIndicatorMeta;
@@ -48,6 +49,7 @@ public class MetaController {
         values.put("brokers", Arrays.stream(Broker.values())
                 .map(b -> BrokerMeta.from(b, policy.brokerEnabled(b))).toList());
         values.putAll(MetaEnumRegistry.toMetaByField());
+        values.put("dcaCashFlowModeDefault", DcaCashFlowMode.DEFAULT);
         values.put("dcaIndicators", Arrays.stream(DcaIndicator.values()).map(DcaIndicatorMeta::from).toList());
         values.put("approvalRequired", settings.runtime().approvalRequired());
         values.put("benchmarkEtf", new BenchmarkEtfMeta(

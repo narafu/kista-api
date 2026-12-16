@@ -10,6 +10,7 @@
 - 중간부터 시작: `initialHoldings`·`initialAvgPrice`·`initialDeposit`(계좌 통화, null=0)을 받고 `start_amount` = 예수금 + 평단×보유(통계 원금의 기초 → stats.md). 일반 수정 PUT은 DCA `newSeed`를 거부하고 DCA 설정 PUT은 예수금을 받지 않는다 — 진행 중 증감은 `capital-injection`/`capital-withdrawal`(예수금만, 주식 수량 지정 시 400 → trading.md).
 - 주식 개장·마감 배치(`BatchContextFactory`)는 주식 계좌 전략만 담는다. 미리보기는 DCA를 `plan()`으로 포함한다. 미리보기는 쓰기를 하지 않으며 당일 이미 판정·주문된 규칙은 후보에서 빼고 `todayOrders`로만 노출한다(같은 규칙을 같은 날 두 번 판정하지 않기 위함).
 - 개장 배치는 22:00 KST. 주식 DCA AT_OPEN(MOO) 주문도 다른 AT_OPEN처럼 개장 후 접수한다.
+- 백테스트(`POST /api/backtest/dca`)도 이 커널을 쓴다. 판정 규칙(기준가·조건·실행일·수량)을 바꾸면 백테스트 결과도 바뀐다 → stats.md "백테스트"
 - 수량: `orders.quantity/filled_quantity`·`dca_execution.quantity`·`cycle_position.holdings`는 numeric(20,8), 도메인은 BigDecimal(`Quantities.normalize`). `PlannedOrder`·매칭 공식·privacy 표는 int이고 주식 경로는 `intValueExact()`/`AccountBalance.wholeShares()`(소수면 ArithmeticException)로 정수화한다.
 
 ## 자기 주문 체결 원칙 (`TradingReporter`, 전 전략)
