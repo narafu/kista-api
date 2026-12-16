@@ -100,3 +100,12 @@ plan() { bash "$SCRIPTS/plan-deploy.sh" "$1" 2>/dev/null | tr '\n' ' '; }
 @test "scope: 매매 보호 창 파일은 검증 + config(infra 가드가 state config SHA에서 읽는다)" {
   [ "$(scope deploy/server/trading-windows)" = "verify=true config=true web=false worker=false " ]
 }
+
+@test "배포 요청: infra reconcile.yml workflow_dispatch(Actions 쓰기)만 쓰고 Contents 쓰기·repository_dispatch는 쓰지 않는다" {
+  W="$BATS_TEST_DIRNAME/../workflows/server-deploy.yml"
+  grep -q 'repos/narafu/kista-infra/actions/workflows/reconcile.yml/dispatches -f ref=main' "$W"
+  grep -q 'permission-actions: write' "$W"
+  ! grep -q 'permission-contents: write' "$W"
+  ! grep -q 'event_type=deploy' "$W"
+  for k in app config roles sha force; do grep -q "inputs\[$k\]=" "$W"; done
+}
