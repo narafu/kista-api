@@ -1,5 +1,6 @@
 package com.kista.tradingcore.stats.application.service;
 
+import com.kista.tradingcore.broker.domain.model.BrokerCallFailedException;
 import com.kista.shared.support.FixedClockTestConfig;
 import com.kista.tradingcore.account.domain.model.Account;
 import com.kista.shared.kernel.Broker;
@@ -69,12 +70,12 @@ class AccountStatisticsServiceTest {
     }
 
     @Test
-    void getPresentBalance_brokerFailure_wrappedAsIllegalStateException() {
-        // BrokerCallGuard로 감싸져야 함 — 증권사 타입 외 예상 밖 예외는 사용자용 메시지로 래핑
+    void getPresentBalance_brokerFailure_wrappedAsBrokerCallFailed() {
+        // BrokerCallGuard로 감싸져야 함 — 증권사 타입 외 예상 밖 예외는 502 BrokerCallFailedException으로 래핑
         when(portfolioPort.getPresentBalance(any())).thenThrow(new RuntimeException("Toss 매수가능금액 응답 없음"));
 
         assertThatThrownBy(() -> service.getPresentBalance(accountId, userId))
-                .isInstanceOf(IllegalStateException.class)
+                .isExactlyInstanceOf(BrokerCallFailedException.class)
                 .hasMessageContaining("증권사 API 조회에 실패했습니다");
     }
 

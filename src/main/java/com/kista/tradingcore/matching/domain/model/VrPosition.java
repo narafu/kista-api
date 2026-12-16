@@ -66,9 +66,13 @@ public record VrPosition(
 
     // V' = V + pool/G + recurringAmount + (평가금 − V) / (2√G)
     // 평가금 = holdings × 종가 (evaluation)
+    // V=0(현금만으로 시작해 bootstrap으로 보유가 생긴 첫 롤오버)이면 기준 V를 평가금으로 대신한다 → V' = 평가금 + pool/G + recurringAmount.
+    // 0을 그대로 쓰면 V'가 평가금보다 훨씬 작아져 다음 날 매도 사다리가 보유분 대부분에 시장가 아래 매도를 건다. 보유 0이면 평가금도 0이라 기존 결과와 같다
     // 최종 결과 scale=2 HALF_UP, 중간 계산은 고정밀(scale=10) 사용
     public static BigDecimal nextValue(BigDecimal value, BigDecimal pool, int gradient,
                                        int recurringAmount, BigDecimal evaluation) {
+        BigDecimal base = value.signum() == 0 ? evaluation : value;
+
         // √G — Math.sqrt로 double 계산 후 BigDecimal 변환
         BigDecimal sqrtG = BigDecimal.valueOf(Math.sqrt(gradient));
 
@@ -79,10 +83,10 @@ public record VrPosition(
         BigDecimal recurringPart = BigDecimal.valueOf(recurringAmount);
 
         // (평가금 − V) / (2√G)
-        BigDecimal evaluationDiff = evaluation.subtract(value);
+        BigDecimal evaluationDiff = evaluation.subtract(base);
         BigDecimal denom = BigDecimal.valueOf(2).multiply(sqrtG);
         BigDecimal adjustPart = evaluationDiff.divide(denom, 10, HALF_UP);
 
-        return value.add(poolPart).add(recurringPart).add(adjustPart).setScale(Currency.USD.amountScale(), HALF_UP);
+        return base.add(poolPart).add(recurringPart).add(adjustPart).setScale(Currency.USD.amountScale(), HALF_UP);
     }
 }

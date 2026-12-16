@@ -1,6 +1,6 @@
 ## Flyway 상세 규칙
 
-핵심 금지 규칙은 `constraints.md` "Flyway"에 요약돼 있고 이 문서는 마이그레이션을 작성·배포할 때 필요한 상세다. 파일 생성 절차는 `.claude/skills/flyway-migration`.
+핵심 금지 규칙은 `constraints.md` "영속성"에 요약돼 있고 이 문서는 마이그레이션을 작성·배포할 때 필요한 상세다. 파일 생성 절차는 `.claude/skills/flyway-migration`.
 
 ### 서비스별 Flyway
 - 운영 DB에 **이미 적용된 마이그레이션 파일은 절대 수정 금지**(V1 포함) — checksum 불일치로 기동 즉시 크래시한다. 새 마이그레이션은 소유 서비스 디렉토리의 최신 버전 다음 번호로 만든다.
@@ -25,7 +25,7 @@ root(`db/migration`)와 trading(`db/migration-trading`) 마이그레이션에 �
 Modulith EPR은 이벤트를 FQCN(`event_type`), 리스너를 FQCN+메서드(`listener_id`)로 저장해 재기동 republish 시 그 이름으로 resolve한다. 옛 이름으로 남은 미완료 row는 `ClassNotFoundException`으로 반복 실패하거나 어떤 리스너와도 매칭되지 않아 자연 치유되지 않는다. 이런 커밋은 재발행 role(kista-worker, `public.event_publication`) 이미지 교체 직전에(레거시 `trading.event_publication` 잔여 row도 확인) 확인·정리해야 한다. `completion_date`를 채워 완료로 위장하지 말고 삭제(재시도 포기)로 처리한다(리스너 FQCN만 바뀌고 이벤트 FQCN·메서드 시그니처·의미가 불변이며 리스너가 멱등이면 삭제 대신 `listener_id`를 새 id로 UPDATE해 재시도를 유지한다 — 완료 위장 아님). 절차와 건별 SQL → `docker-infra.md` "배포 직전 EPR 정리 런북". 패키지 루트 분리(2026-10) 같은 루트 이동은 모든 미완료 row를 고아로 만든다 → `docker-infra.md` "패키지 루트 분리 배포".
 
 ### Entity ↔ Flyway 크로스체크
-- Entity의 `nullable`, `length`, `precision`, `scale`을 바꾸면 Flyway SQL과 반드시 대조한다. `ddl-auto: validate`는 타입 불일치를 부팅 시 즉시 `SchemaManagementException`으로 잡지만, `NOT NULL` 불일치만 런타임 무증상이라 실제 null 삽입 시 `DataIntegrityViolationException`이 난다.
+- Entity의 `nullable`, `length`, `precision`, `scale`을 바꾸면 Flyway SQL과 반드시 대조한다. `ddl-auto: validate`는 컬럼 누락과 타입 종류 불일치만 부팅 시 `SchemaManagementException`으로 잡는다. `length`·`precision`·`scale`·`NOT NULL` 불일치는 통과하며, `NOT NULL`은 실제 null 삽입 시 `DataIntegrityViolationException`이 난다.
 - `@Column(scale)`은 DDL 힌트일 뿐이다. JPA 1차 캐시엔 원본 BigDecimal이 유지되므로 `@Transactional` 내 저장 직후 읽으면 DB 반올림 전 값이 반환된다.
 
 ### 작성 규칙

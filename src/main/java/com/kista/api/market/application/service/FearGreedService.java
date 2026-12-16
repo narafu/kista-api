@@ -21,13 +21,12 @@ public class FearGreedService {
     private final FearGreedSnapshotPort fearGreedSnapshotPort;
     private final ApplicationEventPublisher eventPublisher;
 
-    private static final String SOURCE_CNN = "CNN";
 
     // 지정 시각의 CNN 공포탐욕지수를 조회해 저장
     public void fetchAndSave(Instant snapshotDate) {
         try {
             var data = cnnFearGreedPort.fetch();
-            FearGreedSnapshot snapshot = FearGreedSnapshot.of(SOURCE_CNN, snapshotDate, data.value(), data.rating());
+            FearGreedSnapshot snapshot = FearGreedSnapshot.of(FearGreedSnapshot.SOURCE_CNN, snapshotDate, data.value(), data.rating());
             fearGreedSnapshotPort.save(snapshot);
             log.info("CNN 공포탐욕지수 저장 (snapshotDate={}, value={}, rating={})",
                     snapshotDate, snapshot.value(), snapshot.rating());

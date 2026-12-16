@@ -1,5 +1,7 @@
 # 08. 매매 공식 대조 (quantstack 정리본 vs KISTA 문서·코드)
 
+> **2026-12-14 보정 — 그 시점(2026-11-11~12) 코드 대조 기록이다. "KISTA 코드" 열의 여러 동작은 지침서 08 실행(S2, 2026-11-13)과 2026-11-15 변경으로 바뀌었다(별% 소수 2자리, 전반 배분 별지점 쪽 먼저, 첫 매수는 반반이 아니라 단일 LOC, 별지점 = 직전 5거래일 일봉 종가, 리버스 종료 `>`, 예산 소진 MOC는 원문 규칙, cap 근거 36일 표본은 무효, 마감 배치 시각은 실제 마감 30분 전). 현행은 `docs/agents/modules/tradingcore/trading-formulas.md`.**
+
 - 상태: 작성 중(절 단위로 추가). 읽기 전용 대조이며 옳고 그름 판단은 하지 않는다. 실행·테스트는 하지 않았다(수치는 손계산/코드 판독).
 - 약어: LIT = `docs/reference/quantstack/` (제3자 해설, 최종 기준 아님), DOC = `docs/agents/modules/tradingcore/trading-formulas.md`(FORM)·`workflow-capper.md`, CODE = `trading-core/src/main/java/com/kista/tradingcore/`.
 - 코드 경로 약칭: INFPOS=`matching/domain/model/InfinitePosition.java`, INFSTR=`matching/domain/strategy/InfiniteStrategy.java`, REVPOS=`.../model/ReverseModePosition.java`, REVSTR=`.../strategy/ReverseInfiniteStrategy.java`, INFCYC=`.../strategy/InfiniteCycleOrderStrategy.java`, VRPOS=`.../model/VrPosition.java`, VRSTR=`.../strategy/VrStrategy.java`.

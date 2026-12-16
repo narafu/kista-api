@@ -6,7 +6,7 @@
 - `git push`는 사용자가 명시적으로 요청할 때만, 요청하면 즉시
 - 커밋 전 author 확인: `narafu <narafu@kakao.com>`
 - 커밋 메시지는 한글, Conventional Commit 접두사(`feat(scope):`·`fix:`·`docs:`·`debug:` 등) + 명령형 제목
-- 배포 불변식: kista-worker는 단일 인스턴스·stop-first·`stop_grace_period` ≥ 200s(재개가 잔여 락을 인수해 겹침 기동은 이중 실행). EPR 재발행 플래그는 kista-worker만 true(가드: `compose-invariants.bats`; 전환 전 운영은 3 role — 05 14-3). 파이프라인 → `docker-infra.md`
+- 배포 불변식: kista-worker는 단일 인스턴스·stop-first·`stop_grace_period` ≥ 200s(재개가 잔여 락을 인수해 겹침 기동은 이중 실행). EPR 재발행 플래그는 kista-worker만 true(가드: `compose-invariants.bats`). 파이프라인 → `docker-infra.md`
 
 ### 코드 작성 기본
 - deprecated API 금지. Spring 7/Jackson 3 대체: `HttpStatus.UNPROCESSABLE_CONTENT`, `JsonNode.asString()`, `org.jspecify.annotations.Nullable`(중첩은 `Outer.@Nullable Inner`)
@@ -40,7 +40,7 @@
 
 ### 트랜잭션과 외부 호출
 - `@Transactional` 안에서 외부 HTTP 금지 → `publishEvent` + `@TransactionalEventListener(AFTER_COMMIT)`(이벤트 `application/event/`, 리스너 `adapter/out/`). 저장 트리거 이벤트는 리스너를 `adapter/in/event/`에. 발행 지점이 트랜잭션 밖이면 동기 `@EventListener`
-- 브로커·시세 실패는 `BrokerCallGuard`: 중단은 `wrap`, 대체값 진행은 `tryGet`. 서비스의 raw `catch (RuntimeException)`은 이벤트 발행·분기가 있을 때만. 벤더 429·한도 코드는 어댑터에서 `BrokerRateLimitException`
+- 브로커·시세 실패는 `BrokerCallGuard`: 중단은 `wrap`(증권사 타입 예외는 그대로, 그 외는 502 `BROKER_CALL_FAILED`), 대체값 진행은 `tryGet`. 서비스의 raw `catch (RuntimeException)`은 이벤트 발행·분기가 있을 때만. 벤더 429·한도 코드는 어댑터에서 `BrokerRateLimitException`
 
 ### 영속성
 - 스키마 소유 5분리, 남의 스키마 참조(FK 포함) 금지 → `architecture.md`

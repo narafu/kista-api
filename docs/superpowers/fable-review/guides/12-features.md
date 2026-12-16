@@ -83,7 +83,7 @@ main/test는 줄 수다. 기능 사이에 겹치는 파일이 있어 합계는 �
 - VR·INFINITE·PRIVACY를 지원하고 DCA는 지원하지 않는다(`BacktestService.java:92-94`).
 - `FillSimulator`를 MOCK 브로커가 함께 쓴다. 백테스트를 지워도 이 클래스는 남는다. 03 T7이 실행 루프 3벌을 하나로 합치므로 유지 비용은 줄어든다.
 - **결함**: `AlpacaCandleAdapter.java:64`가 페이지네이션을 구현하지 않았다. 긴 기간을 요청하면 일봉이 잘려도 오류 없이 결과가 나온다. 수익률이 조용히 틀리는 종류라 고친다(4절 B1).
-- DCA 백테스트를 추가할지는 5절 A2.
+- DCA 백테스트를 추가할지는 5절 A2. (2026-12-15 추가로 결정. 03 T7 전에 기존 `runDays`+`DayPlanner`에 얹었다 — decisions.md "DCA 백테스트", 03 9절)
 
 ### 3-3. 벤치마크 — ETF 비교는 유지, 주택은 삭제 권고 (D1)
 
@@ -236,3 +236,7 @@ F5·F7의 삭제 범위 전수표는 04 단계 A(브로커 삭제)의 절차를 
 - 바이낸스는 보지 않는다(15).
 
 배포: F2는 엔드포인트 삭제다. kista-ui가 부르지 않는 것이 확인된 것만 지우므로 api만 먼저 나가도 된다.
+
+### 2026-12-14 보정(매매규칙 문서 대조)
+- 1절 표 "수동 매매(바로 주문·취소) | 유지": 바로 주문(`POST /api/trading-cycles/{id}/execute`)은 2026-11에 삭제했다. 남은 것은 주문 전체 취소(`DELETE .../execute`)다(`decisions.md`).
+- "VR에 투자금 추가·인출이 없는 것(VR은 재설정으로 다룬다)": 지금은 VR도 투자금 추가·인출(`capital-injection`·`capital-withdrawal`)로 받고, VR 재설정(`vr-config`)의 투자금 필드는 2026-12-06에 없어졌다(`trading-formulas.md` 2절).

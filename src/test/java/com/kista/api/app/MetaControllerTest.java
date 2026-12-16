@@ -131,6 +131,7 @@ class MetaControllerTest {
                 .andExpect(jsonPath("$.dcaSizingTypes[1].label").value("보유 비율"))
                 .andExpect(jsonPath("$.dcaShortfallPolicies[*].code").value(org.hamcrest.Matchers.contains("PARTIAL", "REJECT")))
                 .andExpect(jsonPath("$.dcaShortfallPolicies[1].label").value("주문하지 않음"))
+                .andExpect(jsonPath("$.dcaCashFlowModeDefault").value("DEPOSIT_PER_ROUND"))
                 .andExpect(jsonPath("$.dcaIndicators.length()").value(4))
                 .andExpect(jsonPath("$.dcaIndicators[?(@.code=='FEAR_GREED')]").isNotEmpty())
                 .andExpect(jsonPath("$.dcaIndicators[?(@.code=='SMA')].smaPeriods[0]").value(org.hamcrest.Matchers.contains(20)))

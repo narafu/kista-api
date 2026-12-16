@@ -16,10 +16,10 @@
 - 1회 매수금 = 잔금 ÷ (분할수 − T). T는 매수 체결 시 누적 가산, 쿼터매도 시 ×0.75. 분할 20·30·40 권장.
 - 별% = 목표수익률 × (1 − 2T/분할수). TQQQ 40분할이면 T마다 0.75%p씩 15% → −15%. 별지점 = 평단 × (1 + 별%), 소수 2자리. 원문은 TQQQ·SOXL만 다루고 20·40분할 식만 준다. USD·MAGX와 30분할은 같은 일반식을 적용한 KISTA 확장이다.
 - 전반전(T < 분할수/2): 1회분 절반은 별지점 LOC, 나머지는 평단 LOC(원문 예시와 맞는 배분: 별지점 쪽 절반 내림 수량을 먼저 잡고 남은 금액을 평단 쪽에 — 절차 자체는 원문에 없고 사이트 코드 §C와 같은 해석. KISTA도 이 순서다). 후반전(T ≥ 분할수/2, 원문 명시): 1회분 전액 별지점 LOC. 둘 다 그 아래로 LOC 1주씩을 계속 건다(가격 = 1회분 ÷ (누적 수량 + k), 내림, 단계 수 제한 없음).
-- LOC 매수점 = 별지점 − 0.01, LOC 매도점 = 별지점(같은 종가에서 매수·매도가 함께 체결되지 않게 하는 장치). 평단 LOC 매수는 −0.01 없음.
+- LOC 매수점 = 별지점 − 0.01, LOC 매도점 = 별지점(같은 종가에서 매수·매도가 함께 체결되지 않게 하는 장치 — 이 이유는 원문이 아니라 quantstack 해설). 평단 LOC 매수는 −0.01 없음.
 - 매도: 보유 1/4(내림) 별지점 LOC + 나머지 지정가(평단 × (1+목표수익률)), 지정가는 프리장 시작에 접수.
 - 처음 매수(보유 0): 1회분을 종가보다 10~15% 높은 가격(큰수) LOC로 걸고 그 아래로 LOC 1주씩을 계속 건다.
-- T > 분할수 − 1이면 리버스모드(잔금이 남아 있어도 진입). 4.0이 쿼터손절(1/4 MOC)을 리버스모드로 대체했다는 서술은 quantstack에만 있다.
+- T > 분할수 − 1이면 리버스모드(잔금이 남아 있어도 진입). 4.0이 쿼터손절(1/4 MOC)을 리버스모드로 대체했다는 서술은 원문 본문에는 없다(카페의 다른 글 제목과 quantstack에만 있다).
 - 리버스: 첫날 보유 ÷ (분할수/2) MOC 매도, 매수 없음. 이후 별지점(직전 5거래일 종가 평균) LOC 매도(보유 ÷ (분할수/2)) + 잔금/4 쿼터매수 LOC(별지점 − 0.01). 쿼터매수로 1주도 못 사면 첫날과 같은 MOC 매도. T는 매도 ×0.95(20분할 ×0.9), 매수 T + (n − T) × 0.25. 종가가 round2(평단 × (1 − 목표수익률))보다 커지면(`>`, 2026-11-15 `≥`에서 원문대로 변경) "그 날부터" 일반모드 복귀(당일·다음 날 여부는 원문 불명확), T를 승계한다.
 - 계산기 검증값(`docs/reference/quantstack/infinite-buying-v4.md` B3, TQQQ 40분할 평단 50 — 별%·별지점은 원문 공식과 일치, T=20을 "전반"으로 붙인 계산기 라벨만 원문과 다르다): T=1 14.25%·57.13(매수 57.12), T=10 7.50%·53.75, T=20 0%·50.00, T=21 −0.75%·49.63, T=40 −15%·42.50. `InfinitePositionTest.starPoint_matchesReferenceCalculator`·`InfiniteStrategyTypeTest.locPrices_*`가 이 값으로 고정돼 있다.
 
@@ -52,7 +52,7 @@ isFinalRound = unitAmount > deposit  또는  referencePrice > deposit
 | 첫 매수 큰수 | 종가 +10~15%(원문 예시 +12%, 사이트 코드 +13%) | 전일종가 × (1+목표수익률) − 0.01을 접수 전 cap(현재가 × 1.05)이 낮춘다. 가격은 원장 예수금을 넘지 않는다 | 큰수는 증권사 가격 제한을 피하는 실무 장치라 비율은 규칙이 아니다. 원장 상한은 최소 1주 보장 수량이 원장을 넘어 매수 전체가 거절되는 교착을 막는다(1주 가드는 전일종가 기준) |
 | 일반모드 최종회차 | (리버스로 넘어감) | 리버스 첫날 규칙 MOC를 일반모드가 낸다, 최소 1주 | 리버스 플래그가 체결 뒤 리포트에서만 켜지는 구조 때문. 다음 날 첫날 MOC가 한 번 더 나갈 수 있다(`fable-review/questions.md` Q-04). 원문은 재진입 시 첫날 MOC 1회, KISTA는 2회가 될 수 있다(Q-04에서 유지) |
 | 전반 절반 배분의 자투리 | **별지점 쪽 먼저로 읽힌다**(원문 예시 1회 539.23·별지점 78.12·평단 69.75 → 별지점 3주·평단 4주) | 별지점 쪽 먼저, 최소 1주(같은 입력이면 별지점 3주·평단 4주) | 원문 예시와 일치. 2026-11-15 평단 쪽 먼저에서 바꿨다(지침서 08 F5의 유지 결정을 대체, 상한가 재계산 경로도 같은 순서). 검증: `InfinitePositionTest.earlyAllocation_matchesOriginalExample` |
-| 아래 단계 LOC | 첫 매수·전반·후반 모두 1주씩 단계 제한 없이(예시 7~8단계) | 보정 3건(1-5) | 유지(2026-11-15 소유자 결정). 3단계가 평단 대비 약 −3%~−23%를 덮어 TQQQ 일간 변동 대부분이 들어오고 주문 건수가 적다. 대가: 종가가 사다리 아래로 깊이 빠진 날 1회분을 다 쓰지 못한다(원문 예시에서 종가 40이면 원문 14주·KISTA 10주) |
+| 아래 단계 LOC | 첫 매수·전반·후반 모두 1주씩 단계 제한 없이(예시 7~8단계) | 보정 3건(1-5) | 유지(2026-11-15 소유자 결정). 3단계가 평단 대비 약 −3%~−23%를 덮어 TQQQ 일간 변동 대부분이 들어오고 주문 건수가 적다. 대가: 종가가 사다리 아래로 깊이 빠진 날 1회분을 다 쓰지 못한다(전반 원문 예시에서 종가 40이면 원문 13주·KISTA 10주) |
 | 1/4 수량 | 내림(원문 예시 141주 → 35주) | floor | 원문과 일치 |
 | 지정가 매도 접수 시각 | 프리장 시작(서머타임 17시, 해제 18시 KST) | 장 개시 스케쥴러 22:00 KST 선접수(`scheduler-time-table.md`) | 유지(2026-11-15 소유자 결정). 매수·매도를 장 개시 배치 한 번에 접수해 단순하다. 대가: 17~22시 프리장에서 목표가를 찍고 되돌아온 날 익절을 놓친다 |
 
@@ -101,6 +101,7 @@ buyPrice(m)  = lowerBand ÷ (holdings + m − 1)  (scale=2, HALF_UP, m=1..20, di
 sellPrice(s) = upperBand ÷ (holdings − s + 1)  (scale=2, HALF_UP, s=1..20)
 
 V' = V + pool/G + recurringAmount + (평가금 − V) / (2√G)  (scale=2 HALF_UP, 중간 scale=10 — VrPosition.nextValue)
+- V=0이면 기준 V를 평가금으로 대신한다 → V' = 평가금 + pool/G + recurringAmount(괴리항 0). 현금만으로 시작해 bootstrap으로 보유가 생긴 첫 롤오버에서 V'가 평가금보다 훨씬 작아져 다음 날 매도 사다리가 보유분 대부분에 시장가 아래 매도를 거는 문제를 막는다. 보유 0이면 평가금 0이라 결과가 같다. 운영 롤오버와 BacktestEngine이 같은 식을 쓴다
      평가금 = holdings × 종가
      pool = 적립·인출 반영 전 예수금(`VrCycleRolloverService`)
 ```
@@ -117,9 +118,9 @@ V' = V + pool/G + recurringAmount + (평가금 − V) / (2√G)  (scale=2 HALF_U
 
 ### 2-3. KISTA 고유 요소
 - **주문 사다리**: 문헌은 "목적지는 V"까지만 말하고 주문표 산식이 없다. KISTA는 위 buyPrice/sellPrice로 1주씩 계단을 만든다(2주치 예약 주문 운용). 동일 가격 연속 rung은 수량 병합(매수), 매도는 holdings>20이면 마지막 단(s=20)에 잔여 전량.
-- **G·poolLimitRate 자동 램프**: 문헌의 "1년 단위 점진 조정" 권고를 자동화한 것.
+- **G·poolLimitRate 자동 램프**: 문헌의 점진 조정 권고(G는 1년마다 +1, Pool 한도는 6개월마다 5%p씩 — `laor/vr-velog.md`)를 자동화한 것.
 - **bootstrap 진입 판정(`VrStrategy.buildOrders`/`needsBootstrap`)**: `firstCycle` 개념 없이 순수 상태 기반으로 게이팅. holdings=0인데 V=0이면 사다리 공식 자체가 무의미(lowerBand=0)해 bootstrap 대상. holdings=0이고 V>0이어도 사다리 첫 유효 단(m=2, 가격=lowerBand 그대로)이 잔여예산을 초과하면 마찬가지로 bootstrap 대상 — `nextValue()` 공식이 holdings와 무관하게 매 롤오버 V를 키우므로(`pool/G+recurringAmount` 항), holdings=0이 지속되면 V가 예산 대비 과도하게 커져 사다리로는 영원히 매수가 불가능해질 수 있기 때문
-  - **holdings>0 드리프트 케이스**: 등록 시 V=시장가×수량으로 확립되지만, 이후 holdings가 늘지 않는 채로 롤오버가 반복되면(`nextValue()`가 holdings 무관하게 V를 계속 키움) 사다리 첫 유효 단(m=1, divisor=holdings)조차 잔여예산을 초과할 수 있다. 이 경우도 매수만 bootstrap(예산 내 캡 가격 LOC)으로 대체하고, 매도 사다리는 이 드리프트와 무관하게 정상 생성한다(전량 bootstrap 전환과 달리 매도까지 사라지지 않음)
+  - **holdings>0 드리프트 케이스**: 등록 시 V=전일 종가×수량(`StrategyCreationService` — `requireLatestClose`)으로 확립되지만, 이후 holdings가 늘지 않는 채로 롤오버가 반복되면(`nextValue()`가 holdings 무관하게 V를 계속 키움) 사다리 첫 유효 단(m=1, divisor=holdings)조차 잔여예산을 초과할 수 있다. 이 경우도 매수만 bootstrap(예산 내 캡 가격 LOC)으로 대체하고, 매도 사다리는 이 드리프트와 무관하게 정상 생성한다(전량 bootstrap 전환과 달리 매도까지 사라지지 않음)
 - **bootstrap 잔여예산(`remainingBudget`)**: 원칙은 `poolLimit − poolUsed`(이번 사이클에 이미 매수 체결된 금액 차감). 단 `poolLimit`이 0(사이클 개장 시점 예수금 자체가 0이었던 완전 무일푼 시작이라 poolLimit이 그 사이클 내내 영구 고정)이면 DB상 예수금(`pool`, `cycle_position` 최신 스냅샷)을 그대로 상한으로 대신 쓴다. 어느 쪽이든 DB상 예수금은 넘지 않는다(`governanceLimit.min(pool)`). `poolUsed`가 실제 체결 기준이라 부분/미체결 여부와 무관하게 다음날 정확한 잔여예산이 재계산된다. 예산<=0이면 빈 주문(다음 롤오버에서 `nextValue()` 공식이 V를 자연 성장시킴 — 실제로 holdings가 생기면 이 판정 자체가 꺼지므로 별도 처리 불필요)
 - bootstrap LOC 가격: `PriceCapPolicy.capFor(referencePrice)`(= referencePrice × 1.05, currentPrice 없으면 전일종가로 대체 가능) — 일반 매수 캡과 동일 기준 사용. 주문 수량은 잔여예산/가격 내림 정수
 - 가격 캡: `buyPrice > currentPrice × 1.05`(`PriceCapPolicy`, INFINITE/PRIVACY의 `BuyOrderPriceCapper`와 공용) 이면 cap 가격으로 교체 — scale=2 HALF_UP (currentPrice=null이면 미적용). VR은 매수 사다리 생성 시점(`VrStrategy.buildBuyOrders`)에는 캡을 적용하지 않고, 접수 직전 `BuyOrderPriceCapper`가 `VrCycleOrderStrategy.capBuyOrders()`를 거쳐 `VrStrategy.buildCappedBuyOrders()`로 재산정한다 — INFINITE/PRIVACY와 동일한 공통 보정 경로(전략별 다형성 디스패치는 `CycleOrderStrategy.capBuyOrders()`)
@@ -127,18 +128,24 @@ V' = V + pool/G + recurringAmount + (평가금 − V) / (2√G)  (scale=2 HALF_U
   - 적립식(`recurringAmount > 0`): 초기 V와 초기 시드가 모두 0이어도 등록 가능
   - 거치식/인출식(`recurringAmount <= 0`): `initialValue + initialDeposit > 0` 필수
   - 인출식(`recurringAmount < 0`): `initialValue + initialDeposit >= abs(recurringAmount) × 100 × (4 / intervalWeeks)` 필수 — 운영 중 재설정으로 `recurringAmount`를 인출식으로 바꾸는 경우도 `VrReconfigureService`가 동일 규칙 재검증
-- **개장 금액 계약**: `initialDeposit` = 사이클 개장 USD pool(개장 `CyclePosition.deposit`), `startAmount` = 개장 예수금 + 개장 보유분 시장가, `poolLimit` = 개장 pool × `poolLimitRate` (scale=2 HALF_UP). 보유분 시장가를 pool에 포함하지 않는다.
-- **종료 금액 계약**: VR 롤오버 `endAmount` = 마감 예수금 + 보유분 종가 평가액(scale=2 HALF_UP). 시작 후 재설정(강제 롤오버)은 이전 사이클을 자본 조정 전 포지션의 총자산으로 종료하고 새 사이클을 자본 조정 후 총자산으로 시작해 주입/인출을 이전 사이클 손익에 포함하지 않는다.
-- **운영 중 재설정** (`PUT /api/trading-cycles/{id}/vr-config`, `VrReconfigureService`): 밴드폭·주기·적립금·램프 파라미터 수정(투자금 추가/인출은 capital-injection/withdrawal이 같은 메커니즘으로 넘긴다)을 "새 `strategy_vr_version` 발급 + 강제 롤오버(현재 사이클 종료→새 사이클 즉시 생성)" 단일 메커니즘으로 처리. VR 전용, 소유권 검증 필수
-  - 시작 전 재설정(`!currentCycle.hasStartedBy(nextTradeDate)`, `StrategyCycle.hasStartedBy` — 배치·미리보기와 같은 술어)은 새 사이클을 만들지 않고 첫 사이클을 in-place 갱신한다(`CycleSnapshotCreator.reconfigureVrCycleBeforeStart` — 버전 교체·`startAmount`·최신 포지션(`updateBalance`)·RESET 이력(차액이 있을 때)·사이클 VR 상세, startDate 유지, 램프 weeks는 최초 사이클 기준(음수면 0), 새 사이클 시작 알림 없음). 시작 후 재설정은 강제 롤오버이며 옛 사이클 종료일 = 새 사이클 시작일 = 오늘(KST, nextTradeDate 아님 — 하루 겹침이 stats 연속성 판정을 깬다)
-  - 투자금 조정 진입은 `POST /api/trading-cycles/{id}/capital-injection`·`capital-withdrawal`로 옮겨졌다. `CapitalAdjustmentService`가 VR이면 입력 검증 뒤 `VrReconfigureService.reconfigure`(설정 필드는 현재값 유지, `ReconfigureVrCommand.ofInjection/ofWithdrawal`)로 위임하며 둘 다 `NOT_SUPPORTED`(현재가 HTTP·주문 취소가 트랜잭션 밖). `CapitalLedgerService`는 VR 직접 호출을 ISE로 막는다. vr-config의 투자금 필드(`inject*`·`withdraw*`)는 제거됨(2026-12-06), 투자금은 capital-injection/withdrawal만
+- **개장 금액 계약**: `initialDeposit` = 사이클 개장 USD pool(개장 `CyclePosition.deposit`에서 사이클 시작 뒤 그 행에 in-place로 들어간 현금 추가·인출 이력을 되돌린 값, `VrOpeningPool`), `startAmount` = 개장 예수금 + 개장 보유분 시장가, `poolLimit` = 개장 pool × `poolLimitRate` (scale=2 HALF_UP). 보유분 시장가를 pool에 포함하지 않는다.
+- **종료 금액 계약**: VR 롤오버 `endAmount` = 마감 예수금 + 보유분 종가 평가액(scale=2 HALF_UP). 운영 중 재설정·투자금 조정은 사이클을 종료하지 않는다.
+- **롤오버 잔고 기준**: 롤오버는 사이클 행을 잠근 뒤(`lockForUpdate`) 최신 포지션 잔고와 사이클 V를 다시 읽어 V′·종료금액·승계 잔고를 계산한다(같은 트랜잭션에서 사이클 교체). 마감 리포트 마커가 커밋된 뒤 롤오버 전에 들어온 투자금 추가·인출을 놓치지 않기 위해서다 — 잠금 뒤에는 그 사이클이 아직 열린 최신 사이클인지 다시 보고, 다른 실행이 이미 롤오버했거나 닫혔으면 건너뛴다. 롤오버 중 들어온 조정은 잠금을 기다렸다가 새로 열린 사이클을 한 번 더 잠가 그 사이클 잔고로 검증·처리한다(`CapitalLedgerService.lockLatestOpenCycle`, 잠시 뒤 다시 누른 것과 같은 결과). 사이클이 닫히기만 했으면 "진행 중인 사이클이 없어" 거절한다.
+- **운영 중 재설정** (`PUT /api/trading-cycles/{id}/vr-config`, `VrReconfigureService`): 밴드폭·주기·적립금·램프 파라미터 수정만 다룬다. 새 `strategy_vr_version`만 발급하고 현재 사이클·잔고·V·미체결 주문은 그대로 둔다 — 새 버전은 다음 롤오버(`VrCycleRolloverService`)부터 반영된다(2026-12-12 변경, 예전엔 강제 롤오버). VR 전용, 소유권 검증 필수
+  - 롤오버: due일은 현재 사이클이 열린 버전의 주기로 계산하고, 새 사이클의 버전·V′ 적립금·G·poolLimitRate는 활성(최신) 버전 값으로 계산한다. 그날 주문 밴드도 사이클 버전 기준이라 롤오버 전까지 바뀌지 않는다
+  - 시작 전 재설정(`!currentCycle.hasStartedBy(nextTradeDate)`, `StrategyCycle.hasStartedBy` — 배치·미리보기와 같은 술어)은 첫 사이클의 버전을 바로 교체하고 사이클 VR 상세(G·poolLimitRate, V 유지)를 다시 스냅샷한다(`CycleSnapshotCreator.reconfigureVrCycleBeforeStart`, startDate·startAmount·잔고 유지, 램프 weeks는 최초 사이클 기준(음수면 0), 새 사이클 시작 알림 없음)
   - 램프 시계(경과주수)는 재설정해도 리셋하지 않음 — 항상 전략 최초 사이클 startDate 기준
-  - 순수 파라미터 수정: V·holdings·deposit 이월. 수량 주입 +N주(단가 Pc): `holdings+=N`, `avgPrice` 가중평균, `V+=N×현재가`. 수량 인출 -N주: holdings·V 감소, 잔여 평단가 유지. 예수금 주입/인출은 deposit만 증감하고 V는 불변
-  - 검증 순서: 램프 파라미터·투자금 추가 형태(수량 음수 금지 등)·인출식 최소자산 재검증까지 모두 통과한 뒤에만 브로커 미체결 주문 취소(`OrderCancelService`, 별도 트랜잭션이라 이후 실패해도 롤백 불가)를 호출 — 검증 실패 시 브로커에 실주문 취소가 나가지 않도록 순서 고정
+  - 인출식 적립금으로 바꾸면 현재 V + 예수금이 인출 하한(`|r| × 100 × 4 / intervalWeeks`) 이상인지 재검증한다
+- **VR 투자금 추가·인출** (`capital-injection`·`capital-withdrawal`, 다른 전략과 같은 `CapitalLedgerService` 경로, 마감 리포트 창 검사 포함): 현재 사이클 안에서 바로 반영하고 새 사이클·주문 취소·롤오버 일정 변경이 없다
+  - 예수금 추가·인출: deposit만 증감, V 불변. 인출은 체결 전 매수 약정을 뺀 가용 예수금 이내
+  - 주식 추가 +N주: `holdings+=N`, `avgPrice` 가중평균(매수단가 미입력 시 현재가), `V += N × 현재가`(계좌 증권사 현재가, 트랜잭션 밖 조회). 단 V=0인데 보유가 이미 있으면(현금 시작 후 첫 롤오버 전) V를 0으로 둔다 — 추가분만 V로 잡으면 매도 사다리가 보유 전량을 헐값에 내므로, 첫 롤오버가 평가금 기준으로 V를 정한다(`VrPosition.nextValue`)
+  - 주식 인출 -N주: `V = V × 남은 수량/기존 수량`(`VrValueAdjustment`, 밴드 안 위치 유지·음수 불가 — 예전 `V −= N×현재가`는 평가금이 V보다 크면 음수), 잔여 평단가 유지, 원금은 평단 원가만큼 감소(롤오버 뒤 가격이 내려 평단 원가가 시작 금액보다 크면 `startAmount`는 0에서 멈추고 인출은 허용). 0주가 되는 인출은 거절, 인출 가능 수량 = 보유 − 체결 전 매도 − 리포트 전 취소 매도 체결분
+  - 인출식 적립금 전략은 인출 후 V + 예수금이 인출 하한 이상이어야 한다
+  - poolLimit(개장 pool × rate)은 다시 계산하지 않는다 — 사이클 중 예수금 추가·인출은 날짜와 상관없이 다음 롤오버 pool부터 반영. 롤오버 당일처럼 개장 행이 최신 행이라 in-place 조정이 개장 예수금을 바꿔도, 주문 계산·조회 응답은 INJECT/WITHDRAW 이력(그 행 id)을 되돌려 개장 pool을 쓴다(RESET은 개장 원장을 다시 정한 것이라 유지). 단 사이클 시작 전 조정(조정 시각의 거래일에서 `!hasStartedBy` — VR 시작 전 재설정과 같은 경계)은 되돌리지 않는다: 첫 거래 전에 넣은 돈은 첫 사이클 pool에 바로 잡힌다. 세션은 KST 날짜가 시작일인 조정만 읽고(`SessionTradeDates.tradeDateResolver`, 호출 단위로 날짜당 1회), 그 행이 미적재·검증 실패면 04:30 KST 경계로 폴백해 상세·목록·주문 계산을 막지 않는다
 
 ## 3. PRIVACY (KISTA 고유 — 문헌 없음)
 - **주문 방식**: PRIVACY 전략은 매수·매도 모두 장마감 30분 전 LIMIT VWAP(메리츠 35)으로 접수한다, 등록은 MERITZ·MOCK만. FIDA 기준표의 LIMIT 주문을 `PrivacyStrategy.executionType`이 `LIMIT_VWAP`(지정가 + 접수부터 장마감까지 VWAP 분할 체결)으로 바꾸고, 토스 등 미지원 증권사는 등록 단계에서 400으로 막는다(`StrategyCapability.supportedBrokers`).
-- **배수(자산비)** (`PrivacyStrategy.multiple` — 운영 주문 계획·미리보기·백테스트 공용): 배수 = `ourAsset ÷ fidaAsset`, 소수 2자리 FLOOR. `ourAsset` = 예수금 + 보유 × P, `fidaAsset` = (FIDA `current_cycle_start` + `current_cycle_realized_pnl` − FIDA 보유 × FIDA 평단) + FIDA 보유 × P. P는 전일 종가(최신 `cycle_position.closing_price`, 없으면 브로커 전일종가)다. FIDA 보유가 0이고 평단이 null이면 보유 항은 0이다. 무효(`PrivacyValuationException`)는 `fidaAsset ≤ 0`, `ourAsset ≤ 0`, FIDA 보유 > 0인데 평단 null, P가 필요한데 null일 때다 — 배치는 해당 전략만 격리하고 관리자에게 알리며, 미리보기는 `PRIVACY_BASE_BLOCKED`, 백테스트는 경고만 남기고 그 세션 주문을 건너뛴다. BUY 가감·SELL cap·버림 보정은 이 배수를 입력으로 쓸 뿐 공식은 그대로다. 추가 투입·인출은 최신 행 예수금을 바꾸므로 다음 계산 배수에 자동 반영된다. 예시(2026-11-11 운영 검증): P 56.20, 우리 자산 33814.11, FIDA 자산 661.13 + 6294.40 = 6955.53 → 배수 4.86, 계획 BUY 11주 기준 가감 후 BUY 45주. 2026-11-11 사용자 승인으로 고정 배수(start_amount ÷ currentCycleStart)에서 자산비 배수로 변경했다.
+- **배수(자산비)** (`PrivacyStrategy.multiple` — 운영 주문 계획·미리보기·백테스트 공용): 배수 = `ourAsset ÷ fidaAsset`, 소수 2자리 FLOOR. `ourAsset` = 예수금 + 보유 × P, `fidaAsset` = (FIDA `current_cycle_start` + `current_cycle_realized_pnl` − FIDA 보유 × FIDA 평단) + FIDA 보유 × P. P는 전일 종가(최신 `cycle_position.closing_price`, 없으면 공용 시세(Alpaca) 전일 종가, 그 조회도 실패하면 그 계좌 현재가 — `workflow-ledger-price.md` "시세 출처")다. FIDA 보유가 0이고 평단이 null이면 보유 항은 0이다. 무효(`PrivacyValuationException`)는 `fidaAsset ≤ 0`, `ourAsset ≤ 0`, FIDA 보유 > 0인데 평단 null, P가 필요한데 null일 때다 — 배치는 해당 전략만 격리하고 관리자에게 알리며, 미리보기는 `PRIVACY_BASE_BLOCKED`, 백테스트는 경고만 남기고 그 세션 주문을 건너뛴다. BUY 가감·SELL cap·버림 보정은 이 배수를 입력으로 쓸 뿐 공식은 그대로다. 추가 투입·인출은 최신 행 예수금을 바꾸므로 다음 계산 배수에 자동 반영된다. 예시(2026-11-11 운영 검증): P 56.20, 우리 자산 33814.11, FIDA 자산 661.13 + 6294.40 = 6955.53 → 배수 4.86, 계획 BUY 11주 기준 가감 후 BUY 45주. 2026-11-11 사용자 승인으로 고정 배수(start_amount ÷ currentCycleStart)에서 자산비 배수로 변경했다.
 
 ## 4. 운영 기본값 (공식 아님 — 운영 판단으로 바뀔 수 있다)
 값을 바꾸는 것은 공식 변경이 아니다. 기존 전략은 등록 시점 값이 저장돼 있어 영향받지 않는다(가격 cap 제외).
@@ -160,7 +167,7 @@ VR 램프 초기값·램프 파라미터 8개는 전략 등록 시 사용자 입
 | 거치(`recurringAmount==0`) | 10 | 20 | 0.75 | 0.5 |
 | 인출(`recurringAmount<0`) | 40 | 50 | 0.1 | 0.1 |
 
-소유자 velog 글의 값과 8건 다르다(인출 시작 G 20, 거치 pool 한도 90% 등 — 표는 지침서 08 3절). 2026-11-12 사용자가 코드 값이 맞다고 확인했다. 카페 백테스트 글은 G를 "1년마다 +1"로 올리라고 하는데 KISTA 기본값도 유예 52주 뒤 52주마다 +1이다(2026-12-12 사용자 요청으로 gStepWeeks 기본값 26→52, pStepWeeks는 26 유지). 인출식 시작 G 40은 글의 "최소 /20~/30"보다 보수적이다. 둘 다 같은 확인 범위의 운영 판단 값이다.
+소유자 velog 글의 값과 7건 다르다(인출 시작 G 20, 거치 pool 한도 90% 등 — 표는 지침서 08 3절. 처음엔 G 변경 주기까지 8건이었는데 2026-12-12 gStepWeeks 52 변경으로 글과 같아졌다). 2026-11-12 사용자가 코드 값이 맞다고 확인했다. 카페 백테스트 글은 G를 "1년마다 +1"로 올리라고 하는데 KISTA 기본값도 유예 52주 뒤 52주마다 +1이다(2026-12-12 사용자 요청으로 gStepWeeks 기본값 26→52, pStepWeeks는 26 유지). 인출식 시작 G 40은 글의 "최소 /20~/30"보다 보수적이다. 둘 다 같은 확인 범위의 운영 판단 값이다.
 
 ## 5. 통계 원금 (매매 공식 아님)
-Stats는 `startAmount`가 아니라 `strategy_cycle.open_amount`(개장 시가 평가 — 개장 예수금 + 개장 보유분 시장가, DCA는 초기 보유 원가)에 추가·인출 이력을 더해 원금으로 쓴다(CQ-67). 매매 계산은 `open_amount`를 읽지 않는다. 개장 시점엔 두 값이 같고, 추가·인출은 `startAmount`만 바꾼다. 시드 수정·VR 시작 전 재설정도 `startAmount`만 바꾸고 `open_amount`는 그대로 두며, 원장 차액을 `cycle_capital_event` RESET으로 남긴다(CQ-69 — 원금 이중 계상 방지. VR 시작 전 재설정의 원금 차액은 원가 기준: 예수금 ± 주식 추가 수량 × 입력 단가 − 인출 수량 × 평단). 기존 행은 trading V17이 첫 스냅샷 종가로 백필했다(종가가 없거나 보유 0이면 `start_amount − 이력 합계`).
+Stats는 `startAmount`가 아니라 `strategy_cycle.open_amount`(개장 시가 평가 — 개장 예수금 + 개장 보유분 시장가, DCA는 초기 보유 원가)에 추가·인출 이력을 더해 원금으로 쓴다(CQ-67). 매매 계산은 `open_amount`를 읽지 않는다. 개장 시점엔 두 값이 같고, 추가·인출은 `startAmount`만 바꾼다. 시드 수정도 `startAmount`만 바꾸고 `open_amount`는 그대로 두며, 원장 차액을 `cycle_capital_event` RESET으로 남긴다(CQ-69 — 원금 이중 계상 방지). VR 재설정은 2026-12-12부터 금액을 바꾸지 않아 RESET을 남기지 않는다. 그 전에 VR 시작 전 재설정이 남긴 RESET 행의 원금 차액은 원가 기준이다: 예수금 ± 주식 추가 수량 × 입력 단가 − 인출 수량 × 평단. 기존 행은 trading V17이 첫 스냅샷 종가로 백필했다(종가가 없거나 보유 0이면 `start_amount − 이력 합계`).

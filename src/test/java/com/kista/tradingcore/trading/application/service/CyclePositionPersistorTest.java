@@ -141,7 +141,7 @@ class CyclePositionPersistorTest {
         verify(strategyCyclePort, never()).markEnded(any(), any(), any());
         verify(cycleRotationService, never()).rotate(any(), any(), any(), any(), any(), any());
         // rollIfDue는 항상 호출됨
-        verify(vrCycleRolloverService).rollIfDue(batchCtx, balance, PRICE, TODAY);
+        verify(vrCycleRolloverService).rollIfDue(batchCtx, PRICE, TODAY);
     }
 
     @Test
@@ -166,7 +166,7 @@ class CyclePositionPersistorTest {
         persistor.saveCyclePosition(TODAY, balance, batchCtx, PRICE, null);
 
         verify(strategyCyclePort, never()).markEnded(any(), any(), any());
-        verify(vrCycleRolloverService).rollIfDue(batchCtx, balance, PRICE, TODAY);
+        verify(vrCycleRolloverService).rollIfDue(batchCtx, PRICE, TODAY);
     }
 
     @Test

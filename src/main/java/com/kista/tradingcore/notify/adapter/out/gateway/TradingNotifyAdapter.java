@@ -4,7 +4,6 @@ import com.kista.shared.platform.telegram.TelegramHttpClient;
 import com.kista.shared.platform.telegram.TelegramProperties;
 import com.kista.shared.kernel.AppErrorRaisedEvent;
 import com.kista.shared.kernel.StrategyTicker;
-import com.kista.tradingcore.notify.application.port.output.TradingNotifyPort;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.context.ApplicationEventPublisher;
@@ -17,7 +16,7 @@ import java.math.BigDecimal;
 @Slf4j
 @Component
 @RequiredArgsConstructor
-class TradingNotifyAdapter implements TradingNotifyPort {
+class TradingNotifyAdapter {
 
     private final TelegramHttpClient telegramHttpClient;
     private final TelegramProperties props; // 관리자 봇 설정 — botToken()/chatId()
@@ -25,7 +24,6 @@ class TradingNotifyAdapter implements TradingNotifyPort {
 
     // root TelegramAdapter.notifyError와 동일하게 AppErrorRaisedEvent를 발행 — 같은 애플리케이션의 admin AppErrorRaisedListener가 저장한다
 
-    @Override
     public void notifyError(Exception e) {
         // 보고 이벤트 발행 실패(리스너 예외 등)가 관리자 텔레그램 알림 자체를 막지 않도록 격리
         try {
@@ -36,12 +34,10 @@ class TradingNotifyAdapter implements TradingNotifyPort {
         send("<b>⚠️ 관리자 알림</b>%n%s".formatted(TelegramHttpClient.escapeHtml(e.getMessage())));
     }
 
-    @Override
     public void notifyInfo(String message) {
         send(message);
     }
 
-    @Override
     public void notifyInsufficientBalance(int holdings, BigDecimal deposit, StrategyTicker ticker) {
         // userId=null 경로 전용(CycleRotationService.rotate()) — 사이클 재등록의 목표 시드가 최소금액에
         // 못 미쳐도 더는 등록을 막지 않고 그대로 진행하므로 "건너뜁니다"가 아닌 "축소 시작"으로 안내한다
@@ -49,7 +45,6 @@ class TradingNotifyAdapter implements TradingNotifyPort {
                 ticker.name(), holdings, deposit));
     }
 
-    @Override
     public void notifyMarketClosed() {
         send("오늘은 휴장일입니다. 매매를 건너뜁니다.");
     }

@@ -15,7 +15,7 @@
 | A5 | 문서 SSOT 정리: 서버 초기 설정·백업 복구는 infra, 운영 `.env` 키 목록은 각 앱 레포 `.env.example` | `deploy/server/README.md:19-51,68-103,166-179`, `docs/agents/docker-infra.md:157-178` 삭제·링크화. `CMC_API_KEY`가 `.env.example`에 없다(코드는 trading-core `application.yml:118`에서 읽음) | 해당 구간 정리 | 완료(2026-11-14 S8, `docker-infra.md` 159행 링크화, `CMC_API_KEY`는 코인 삭제로 제거) |
 | A6 | 낡은 서술 수정 | `docker-infra.md:18` "data_net은 kista-api만"(실제 3 role), `:12` config 판정 파일 목록 누락, README·docker-infra.md의 `SERVER_HOST` secret 언급 | 없음 | 완료(2026-11-14 S8, 지침서 09 단계 1) |
 | A7 | ui CI: 변경 경로 판정 없음(문서만 바꿔도 배포), typecheck 이중 실행, PR 단계 shellcheck·bats 없음 | 없음 | `server-deploy.yml`·`ci.yml` | fable-ui에 전달됨 |
-| A8 | 매매 시각 창 계약(fable-review 04 T7, infra 2026-11-20 전달): infra 배포와 서버 작업은 매매 시각 창(KST 월~금 22:20~23:40, 화~토 04:20~06:20)을 피한다. 판정 기준은 kista-infra `.github/scripts/trading-guard.sh <요일 1~7> <HHMM KST>`(exit 1이면 창 안) | 매매 스케줄(`scheduler-time-table.md`)을 바꾸면 이 스크립트도 함께 바꾼다 | 없음 | 계약 |
+| A8 | 매매 시각 창 계약(fable-review 04 T7, infra 2026-11-20 전달, 2026-12 창 원본을 api로 옮김): infra 배포와 서버 작업은 매매 시각 창을 피한다. 창 원본은 이 레포 `deploy/server/trading-windows`(KST 월~금 21:50~23:40, 화~토 01:20~06:40 — 개장 cron 22:00·조기 마감 접수 01:30/02:30 포함)이고, kista-infra `.github/scripts/trading-guard.sh <요일 1~7> <HHMM KST> [창 파일]`(exit 1이면 창 안)이 `state/kista-api.yml` config SHA의 이 파일을 읽는다(못 읽으면 같은 값의 내장 기본 창) | 매매 스케줄(`scheduler-time-table.md`)을 바꾸면 이 파일을 함께 바꾼다 — `TradingWindowsFileTest`가 어긋나면 실패한다 | 없음 | 계약 |
 
 infra 재심 결과 유지: role별 SHA 선언, 앱 단위 전부 아니면 전무, compose 스케일 blue/green, kista-trading stop-first·`stop_grace_period` 200s, 앱 레포가 SSH 키를 갖지 않는 구조. Swarm·Kamal 전환은 기각.
 
@@ -243,7 +243,7 @@ fida에 확인:
 |---|---|---|---|---|
 | F1 | fable-ui 요청 2건(B절 2차 끝 문단)의 답. 보안 헤더는 infra `Caddyfile`의 공용 스니펫 `(site)`에 두고 앱 스니펫의 사이트 블록이 `import site <앱>` 한 줄로 받는다. `next.config.ts`에는 두지 않는다(CSP만 앱 몫). 접근 로그는 같은 스니펫에 넣는 형태·보존 30일·한계를 적었고 켤지는 ui D17이다. 순서: infra가 `(site)`를 먼저 배포 → 앱 스니펫이 import. 반대면 caddy reload가 실패해 reconcile이 롤백한다 | `deploy/server/caddy/kista-api.caddy`에 import 1줄, `CaddyRoutingTest`가 import 줄을 허용하는지 확인 | `deploy/server/caddy/kista-ui.caddy`에 import 1줄 | infra 04 2-8, T9. **완료**(2026-11-20, infra `7556a9c`·ui `bdc86260`·api `kista-api.caddy` `import site kista-api`) |
 | F2 | 접근 로그의 한계: Next 프리페치(`?_rsc=`)도 요청으로 잡혀 화면 조회 수보다 많이 나온다. 정확한 조회 수가 목적이면 앱 계측이 맞다 | | D17 판단 재료 | infra 04 2-8 |
-| F3 | 매매 시각 창 계약: 개장·마감 스케줄러 cron을 바꾸면 infra `.github/scripts/trading-guard.sh:13-14`의 시각 창도 바꾼다(사본이다) | 스케줄러 cron 변경 시 | | infra 04 3절 |
+| F3 | 매매 시각 창 계약: 개장·마감 스케줄러 cron을 바꾸면 `deploy/server/trading-windows`도 바꾼다(2026-12부터 infra 가드가 이 파일을 읽어 사본이 아니다 — A8) | 스케줄러 cron 변경 시 | | infra 04 3절 |
 | F4 | redis는 무인증이다. 조건은 `data_net`에 kista-api role만 붙는 것이다. 새 서비스를 `data_net`에 붙이지 않는다 | compose 변경 시 | | infra 04 3절 |
 | F5 | **(완료 2026-11-24, infra 5d8601a 짝 — 실제 대상은 api 5곳(`server-deploy.yml:5`·`deploy/server/README.md:40`·`docker-infra.md:11·13`(blue/green은 "결정: blue/green" 절)·`architecture-map.md:145`) + ui 3곳, 줄 번호는 아래 열과 달랐다)** infra `docs/superpowers/specs/2026-10-02-deploy-reconcile-design.md`를 `docs/design.md`로 줄인다(사용자 승인됨, infra 05 T6 — 01~05 실행이 끝난 뒤). infra가 파일을 옮기는 날 링크를 바꾼다 | `deploy/server/README.md:113`, `docs/architecture-map.md:154`, `.github/workflows/server-deploy.yml:5` | `deploy/server/README.md:41`, `.github/workflows/server-deploy.yml:115` | infra 05 2-4, T6 |
 | F6 | infra를 설명하는 문서의 어긋난 서술(A절·infra 02 8절 목록에 없던 것): `.gpg`·`scripts/env.sh`·`ENV_PASSPHRASE`·`.env.example`(sops 전환), `scripts/backup.sh`·`0 2 * * *`(경로·주기), `/opt/kista-api/caddy` 마운트(→ `/opt/kista-infra/routes`), 앱 `.env`의 `API_DOMAIN`·`UI_DOMAIN`, "롤백은 헬스 재검증 없음", App 설치 범위, 수동 롤백 명령 3벌 | ✅(2026-11-13, fable-api) `deploy/server/README.md`·`docs/agents/docker-infra.md`·`docs/architecture-map.md` 수정. 백업 서술은 infra README 링크로 바꿔 F7의 api 몫도 함께 끝냈다 | 같음 | infra 05 9절 |
@@ -560,3 +560,25 @@ B절 U1 실행. **배포 완료**(2026-12-05 `489b0a988` 묶음, Server Deploy s
 
 - **거래 목록 `GET /api/finance/transactions`도 `range`를 받게 됐다**(U6 적용 범위에서 빠져 있었다 — `from`·`to` 이름 불변, 공용 `DateRangeQuery`). 목록과 내보내기가 같은 필터 해석 코드를 쓴다.
 - 자산 기록 내보내기는 목록처럼 한 달치다. 전 기간 백업이 필요하면 별도 요청으로 올린다.
+
+## T. 13 U8 — 오류 상태 통일(409·502)과 미매핑 예외 2건 (2026-12-12, 로드맵 N23)
+
+E절 13 U8 행과 G절 "ui 회신"(HTTP 400에 기대는 분기 0건)을 전제로 한다. 응답 모양(ProblemDetail `title`·`detail`·`code`)은 그대로이고, 상태 코드만 바뀐다. 새 `ErrorCode`가 하나 생긴다.
+
+| 경우 | 엔드포인트 | 전 | 후 | `code` |
+|---|---|---|---|---|
+| 이미 일시정지된 전략 일시정지, 이미 활성인 전략 재개, 이미 종료된 전략 종료 | `PATCH .../pause`·`.../resume`, 전략 종료 | 400 | **409** `Conflict` | 없음(detail이 사용자 문구) |
+| 주문 상태 경합(읽은 뒤 배치 접수·취소·삭제가 먼저 일어남) | 주문 취소 등 | 400(detail에 orderId) | **409** `Conflict`, 고정 detail "주문 상태가 그사이 바뀌었습니다. 새로고침한 뒤 다시 시도하시기 바랍니다." | 없음 |
+| PRIVACY 배수 산출 불가 | 지금 호출부가 모두 잡아서 HTTP로 나가지 않는다(방어용 매핑) | 400 | **422** | 없음 |
+| 증권사·시세 호출의 예상 밖 실패(`BrokerCallGuard.wrap` — 종가 없음 등, 증권사 타입 예외가 아닌 것) | 전략 등록(중간부터 시작), 주문 미리보기(전일 종가), 잔고·통계 조회, 투자금 추가의 주식 추가(계좌 증권사 현재가 — VR은 단가를 넣어도 V 증분에 늘 조회, PRIVACY는 단가를 비우면 조회. 응답에 종목 현재가가 빠진 경우는 `wrap` 밖 검사라 400 "현재가를 조회하지 못했습니다." 그대로)(VR 재설정은 투자금 조정 통일 뒤 현재가를 조회하지 않아 해당 없음) | 400 `Invalid State` | **502** `Bad Gateway` | **`BROKER_CALL_FAILED`(새 상수)** |
+
+동시 재개(같은 종료 사이클 전략에 재개 2회)는 전에 둘째가 500이었고 이제 둘 다 200이다(사이클은 한 번만 열린다). ui 변경 없음.
+
+그대로인 것: 증권사 장애 503 `BROKER_UNAVAILABLE`·자격증명 422·한도 429, 검증 POST(`*-validations`)의 200 `fieldErrors`(502 경우도 거기서는 fieldError다), 경합으로 보관된 전략 변경 400("종료된 전략은 변경할 수 없습니다.").
+
+**ui 요청(같은 날 배포)**:
+- 재시작 안내가 502·503을 상태 코드로 묶는다면, 502 + `code=BROKER_CALL_FAILED`는 재시작 안내가 아니라 서버 `detail`(증권사 조회 실패 문구)로 보여 준다. `relayUpstreamError`가 503 + `BROKER_UNAVAILABLE`로 relay를 판별하듯 502 + `BROKER_CALL_FAILED`도 relay 대상에 넣는다.
+- `gen:types`로 `ErrorCode` enum에 `BROKER_CALL_FAILED`를 받는다.
+- 409(전략 상태·주문 경합)는 ui 변경 없이 detail 토스트로 받는다(400 분기 0건).
+
+**배포**: 06 T2 관찰(12-16 아침 2거래일 확인) 뒤, ui 준비 커밋이 이 절에 적히면 같은 날 배포한다. ui 준비: (미정)

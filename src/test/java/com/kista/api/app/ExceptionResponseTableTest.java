@@ -12,13 +12,17 @@ import com.kista.api.user.domain.model.User;
 import com.kista.shared.kernel.AppErrorRaisedEvent;
 import com.kista.tradingcore.account.domain.model.Account;
 import com.kista.tradingcore.broker.domain.model.BrokerApiException;
+import com.kista.tradingcore.broker.domain.model.BrokerCallFailedException;
 import com.kista.tradingcore.broker.domain.model.BrokerCredentialException;
 import com.kista.tradingcore.broker.domain.model.BrokerPermissionDeniedException;
 import com.kista.tradingcore.broker.domain.model.BrokerRateLimitException;
+import com.kista.tradingcore.matching.domain.strategy.PrivacyValuationException;
 import com.kista.tradingcore.privacy.domain.model.PrivacyTradeConflictException;
 import com.kista.tradingcore.trading.domain.model.DuplicateStrategyTickerException;
 import com.kista.tradingcore.trading.domain.model.FieldRejectedException;
 import com.kista.tradingcore.trading.domain.model.OrderCancelException;
+import com.kista.tradingcore.trading.domain.model.OrderStateConflictException;
+import com.kista.tradingcore.trading.domain.model.StrategyStatusConflictException;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotEmpty;
@@ -87,7 +91,16 @@ class ExceptionResponseTableTest {
             // 증권사 API 실패 — 벤더 표기 title, 고정 문구, 오류 보고
             new Row("BrokerApi", () -> new StubBrokerApiException("Toss", "원본 응답 바디"), 503, "Toss API Error", "BROKER_UNAVAILABLE",
                     "증권사 API 조회에 실패했습니다. 잠시 후 다시 시도해주세요.", true),
+            // 증권사·시세 호출의 예상 밖 실패 — 502는 kista-ui 재시작 안내와 상태 코드가 겹쳐 code가 반드시 실린다
+            new Row("BrokerCallFailed", () -> new BrokerCallFailedException(new IllegalStateException("종가 없음")), 502, "Bad Gateway", "BROKER_CALL_FAILED",
+                    "증권사 API 조회에 실패했습니다. 잠시 후 다시 시도할 수 있습니다.", false),
             // 매매·전략 409
+            new Row("StrategyStatusConflict", () -> new StrategyStatusConflictException("이미 일시중지된 전략입니다."), 409, "Conflict", null, "이미 일시중지된 전략입니다.", false),
+            // 메시지의 orderId는 응답에 싣지 않는다
+            new Row("OrderStateConflict", () -> new OrderStateConflictException("주문이 삭제됨: orderId=abc"), 409, "Conflict", null,
+                    "주문 상태가 그사이 바뀌었습니다. 새로고침한 뒤 다시 시도하시기 바랍니다.", false),
+            new Row("PrivacyValuation", () -> new PrivacyValuationException("PRIVACY 배수 산출 불가 — FIDA 자산이 0 이하입니다."), 422, "Unprocessable Content", null,
+                    "PRIVACY 배수 산출 불가 — FIDA 자산이 0 이하입니다.", false),
             new Row("OrderCancel", () -> new OrderCancelException("취소 가능한 상태가 아닙니다."), 409, "Conflict", "ORDER_NOT_CANCELLABLE", "취소 가능한 상태가 아닙니다.", false),
             new Row("PrivacyTradeConflict", () -> new PrivacyTradeConflictException("이미 있습니다."), 409, "Conflict", null, "이미 있습니다.", false),
             new Row("DuplicateStrategyTicker", DuplicateStrategyTickerException::new, 409, "Conflict", null, new DuplicateStrategyTickerException().getMessage(), false),

@@ -1,5 +1,6 @@
 package com.kista.api.app.dto;
 
+import com.kista.tradingcore.stats.domain.backtest.DcaCashFlowMode;
 import io.swagger.v3.oas.annotations.media.Schema;
 
 import java.util.List;
@@ -44,6 +45,10 @@ public record MetaBundle(
         List<EnumMeta> dcaSizingTypes,         // DCA 규모 유형 목록 (고정 금액·보유 비율)
         @Schema(description = "DCA 규칙 부족 정책 목록")
         List<EnumMeta> dcaShortfallPolicies,   // DCA 가용 부족 정책 목록
+        @Schema(description = "DCA 백테스트 현금 흐름 방식 목록")
+        List<EnumMeta> dcaCashFlowModes,       // DCA 백테스트 현금 흐름 방식 목록 (시작 예수금만·회차마다 입금)
+        @Schema(description = "DCA 백테스트 현금 흐름 방식 기본값 — 요청에서 cashFlowMode를 생략하면 서버가 쓰는 값")
+        DcaCashFlowMode dcaCashFlowModeDefault, // DCA 백테스트 현금 흐름 방식 기본값
         @Schema(description = "DCA 조건 지표 목록")
         List<DcaIndicatorMeta> dcaIndicators,  // DCA 조건 지표 목록 (SMA 기간 옵션 포함)
         @Schema(description = "계정 상태 목록")

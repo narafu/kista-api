@@ -24,13 +24,15 @@ mockMvc.perform(post("/api/...").with(csrf()).with(authentication(...)))
 ```java
 @Import({SecurityConfig.class, JwtAuthFilter.class, InternalTokenAuthFilter.class})
 @TestPropertySource(properties = "internal.api.token=test-token")
+// JwtAuthFilter를 @Import하면 필수
+@MockitoBean JwtDecoder jwtDecoder;
 ```
 
 ### MockBean
 ```java
 // Spring Boot 4: @MockitoBean 사용 (코드베이스는 @MockBean 미사용)
 @MockitoBean
-private SomeUseCase someUseCase;
+private SomeService someService;
 // 컨트롤러에 새 필드 추가 시 여기도 반드시 추가
 ```
 
@@ -46,8 +48,9 @@ private SomeUseCase someUseCase;
 ```java
 @Autowired JdbcTemplate jdbcTemplate;
 
+// 엔티티로 다시 읽는 테스트는 account_no·app_key·secret_key에 평문 대신 crypto.encrypt(...) 암호문을 넣는다(로드 시 복호화)
 jdbcTemplate.update(
-    "INSERT INTO accounts (id, user_id, nickname, broker, account_no, broker_account_code, app_key, secret_key, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, now(), now())",
+    "INSERT INTO trading.accounts (id, user_id, nickname, broker, account_no, broker_account_code, app_key, secret_key, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, now(), now())",
     accountId, userId, "테스트계좌", "TOSS", "74420614", null, "key", "secret");
 ```
 
@@ -72,7 +75,7 @@ static final CyclePositionHistoryEntry HISTORY = new CyclePositionHistoryEntry(C
 서비스에 `private final` 필드 추가 → 해당 테스트에 `@Mock` 추가 필수:
 ```java
 @Mock
-private TradingRealtimeNotificationPort realtimeNotificationPort; // 누락 시 NPE
+private TradingUserProfilePort userProfilePort; // 누락 시 NPE
 ```
 
 ## TradingService 테스트 특이사항
@@ -99,5 +102,5 @@ bash gradlew test --tests "com.kista.tradingcore.SomeTest"             # 단일 
 
 실패 진단 (XML이 stdout보다 신뢰성 높음):
 ```bash
-grep -oP 'failures="\K[^"]+' build/test-results/test/TEST-*.xml | grep -v ':0'
+grep -l 'failures="[1-9]' build/test-results/test/TEST-*.xml
 ```

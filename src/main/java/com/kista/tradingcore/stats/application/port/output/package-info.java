@@ -1,0 +1,3 @@
+// stats 모듈의 공개 계약 일부 — *Port 접미사 출력 포트 인터페이스. "port" 이름으로 공개된다(root가 구현하는 포트 역전).
+@org.springframework.modulith.NamedInterface("port")
+package com.kista.tradingcore.stats.application.port.output;
