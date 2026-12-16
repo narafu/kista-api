@@ -28,13 +28,13 @@ public final class FillSimulator {
     }
 
     // 백테스트 전용 OHLC 기반 체결 판정 — LIMIT은 고가/저가 터치로 판정(종가 기준 fills와 다름)
-    // MOC/LOC는 candle.close() 기준으로 fills()와 동일 조건, LIMIT만 low/high로 재판정
+    // LOC는 candle.close() 기준으로 fills()와 동일 조건, LIMIT은 low/high, MOO·MOC는 시가·종가 시장가(매수는 캡 지정가 이하만)
     // externalOrderId는 백테스트엔 실물 주문번호가 없으므로 order.orderLeg()를 그대로 실어 보낸다
     public static List<Execution> simulate(List<PlannedOrder> pendingOrders, DailyCandle candle) {
         List<Execution> executions = new ArrayList<>();
         for (PlannedOrder order : pendingOrders) {
             if (!fillsOhlc(order, candle)) continue;
-            BigDecimal fillPrice = isLimitLike(order) ? limitFillPrice(order, candle) : candle.close();
+            BigDecimal fillPrice = isLimitLike(order) ? limitFillPrice(order, candle) : marketFillBasis(order, candle);
             executions.add(Execution.ofManualFill(candle.date(), order.ticker(), order.direction(),
                     order.quantity(), fillPrice, order.orderLeg()));
         }
@@ -53,8 +53,22 @@ public final class FillSimulator {
         return order.orderType() == OrderType.LIMIT || order.orderType() == OrderType.LIMIT_VWAP;
     }
 
-    // 주문타입별 OHLC 체결 조건 — LIMIT만 저가/고가 터치, 나머지(MOC/LOC)는 종가 기준
+    // 시장가·LOC 체결가 — MOO는 시가, 그 외(MOC/LOC)는 종가
+    private static BigDecimal marketFillBasis(PlannedOrder order, DailyCandle candle) {
+        return order.orderType() == OrderType.MOO ? candle.open() : candle.close();
+    }
+
+    // 시장가(MOO·MOC) 매수 캡 판정 — DCA 매수는 캡 지정가를 달고 온다(증권사는 시가·종가 지정가로 접수).
+    // 체결 기준가(MOO 시가, MOC 종가)가 캡 이하일 때만 체결, 지정가 없음(0 이하)·매도는 항상 체결
+    private static boolean fillsMarket(PlannedOrder order, DailyCandle candle) {
+        if (order.direction() != OrderDirection.BUY || order.price() == null || order.price().signum() <= 0) return true;
+        return marketFillBasis(order, candle).compareTo(order.price()) <= 0;
+    }
+
+    // 주문타입별 OHLC 체결 조건 — LIMIT은 저가/고가 터치, MOO·MOC는 시장가 캡 판정, LOC는 종가 기준
+    // fills()(MOC 항상 체결)와 달리 MOC 매수도 캡을 본다 — 실제 증권사(메리츠·토스)가 MOC 매수를 종가 지정가로 접수하기 때문
     private static boolean fillsOhlc(PlannedOrder order, DailyCandle candle) {
+        if (order.orderType() == OrderType.MOO || order.orderType() == OrderType.MOC) return fillsMarket(order, candle);
         if (!isLimitLike(order)) return fills(order, candle.close());
         return order.direction() == OrderDirection.BUY
                 ? candle.low().compareTo(order.price()) <= 0
