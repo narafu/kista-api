@@ -7,39 +7,70 @@ import com.kista.shared.kernel.StrategyType;
 import com.kista.tradingcore.broker.application.port.output.MarginPort;
 import com.kista.tradingcore.support.TradingFixtures;
 import com.kista.tradingcore.trading.application.port.output.CyclePositionPort;
+import com.kista.tradingcore.trading.application.port.output.StrategyCyclePort;
 import com.kista.tradingcore.trading.application.port.output.StrategyPort;
+import com.kista.tradingcore.trading.domain.model.CyclePosition;
 import com.kista.tradingcore.trading.domain.model.Strategy;
+import com.kista.tradingcore.trading.domain.model.StrategyCycle;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 import java.math.BigDecimal;
+import java.util.Collection;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Optional;
 import java.util.UUID;
+import java.util.function.Function;
+import java.util.stream.Collectors;
 
 import static com.kista.tradingcore.support.TradingFixtures.aStrategy;
+import static com.kista.tradingcore.support.TradingFixtures.aStrategyCycle;
 import static com.kista.tradingcore.support.TradingFixtures.aCyclePosition;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 class UnassignedCashCalculatorTest {
 
     StrategyPort strategyPort = mock(StrategyPort.class);
+    StrategyCyclePort strategyCyclePort = mock(StrategyCyclePort.class);
     CyclePositionPort cyclePositionPort = mock(CyclePositionPort.class);
     MarginPort marginPort = mock(MarginPort.class);
-    UnassignedCashCalculator calc = new UnassignedCashCalculator(strategyPort, cyclePositionPort, marginPort);
+    UnassignedCashCalculator calc = new UnassignedCashCalculator(strategyPort, strategyCyclePort, cyclePositionPort, marginPort);
+
+    // 일괄 조회 포트가 돌려줄 최신 사이클·원장 — 요청한 id만 골라 돌려준다
+    final Map<UUID, StrategyCycle> latestCycles = new HashMap<>();
+    final Map<UUID, CyclePosition> latestPositions = new HashMap<>();
+
+    @BeforeEach
+    void stubBatchPorts() {
+        when(strategyCyclePort.findLatestByStrategyIds(any())).thenAnswer(inv -> pick(latestCycles, inv.getArgument(0)));
+        when(cyclePositionPort.findLatestByCycleIds(any())).thenAnswer(inv -> pick(latestPositions, inv.getArgument(0)));
+    }
+
+    private static <V> Map<UUID, V> pick(Map<UUID, V> source, Collection<UUID> ids) {
+        return ids.stream().filter(source::containsKey).collect(Collectors.toMap(Function.identity(), source::get));
+    }
 
     private static Strategy strategy(UUID accountId, StrategyType type) {
         return aStrategy().accountId(accountId).type(type).build();
     }
 
+    private void ledger(Strategy s, String deposit, String holdings) {
+        StrategyCycle cycle = aStrategyCycle().strategyId(s.id()).build();
+        latestCycles.put(s.id(), cycle);
+        latestPositions.put(cycle.id(), aCyclePosition().strategyCycleId(cycle.id())
+                .deposit(new BigDecimal(deposit)).holdings(new BigDecimal(holdings)).build());
+    }
+
     private void deposit(Strategy s, String usd) {
-        when(cyclePositionPort.findLatestOneByStrategyId(s.id())).thenReturn(Optional.of(
-                aCyclePosition().deposit(new BigDecimal(usd)).holdings(BigDecimal.ZERO).build()));
+        ledger(s, usd, "0");
     }
 
     @Test
@@ -103,9 +134,8 @@ class UnassignedCashCalculatorTest {
                 .status(StrategyStatus.ARCHIVED)
                 .ticker(StrategyTicker.TQQQ)
                 .build();
-        when(cyclePositionPort.findLatestOneByStrategyId(active.id())).thenReturn(Optional.of(
-                aCyclePosition().deposit(new BigDecimal("100")).holdings(new BigDecimal("2")).build()));
-        when(cyclePositionPort.findLatestOneByStrategyId(paused.id())).thenReturn(Optional.empty()); // 원장 없음
+        ledger(active, "100", "2");
+        latestCycles.put(paused.id(), aStrategyCycle().strategyId(paused.id()).build()); // 사이클은 있으나 원장 없음
         when(strategyPort.findByAccountId(accountId)).thenReturn(List.of(active, paused, archived));
 
         var holders = calc.seedHolders(accountId);
@@ -115,6 +145,33 @@ class UnassignedCashCalculatorTest {
         assertThat(noLedger.deposit()).isEqualByComparingTo("0");
         assertThat(noLedger.holdings()).isEqualByComparingTo("0");
         assertThat(holders.get(0).holdings()).isEqualByComparingTo("2");
+    }
+
+    @Test
+    void seedHolders_reads_ledgers_in_fixed_number_of_queries() {
+        UUID accountId = UUID.randomUUID();
+        Strategy a = strategy(accountId, StrategyType.INFINITE);
+        Strategy b = strategy(accountId, StrategyType.DCA);
+        Strategy noCycle = strategy(accountId, StrategyType.PRIVACY); // 사이클 없음 → 원장 없음
+        ledger(a, "10", "1");
+        ledger(b, "20", "0");
+        when(strategyPort.findByAccountId(accountId)).thenReturn(List.of(a, b, noCycle));
+
+        var holders = calc.seedHolders(accountId);
+
+        assertThat(holders).extracting(UnassignedCashCalculator.SeedHolder::deposit)
+                .usingElementComparator(BigDecimal::compareTo)
+                .containsExactly(new BigDecimal("10"), new BigDecimal("20"), BigDecimal.ZERO);
+        // 전략 수와 무관하게 최신 사이클·최신 원장을 한 번씩만 읽는다 — 전략별 단건 조회 없음
+        verify(strategyCyclePort, times(1)).findLatestByStrategyIds(any());
+        verify(cyclePositionPort, times(1)).findLatestByCycleIds(any());
+        verify(cyclePositionPort, never()).findLatestOneByStrategyId(any());
+    }
+
+    @Test
+    void withLatest_of_no_strategy_skips_queries() {
+        assertThat(calc.withLatest(List.of())).isEmpty();
+        verifyNoInteractions(strategyCyclePort, cyclePositionPort);
     }
 
     @Test
