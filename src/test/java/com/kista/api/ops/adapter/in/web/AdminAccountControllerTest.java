@@ -15,10 +15,16 @@ import com.kista.shared.platform.security.InternalTokenAuthFilter;
 import com.kista.shared.platform.security.JwtAuthFilter;
 import com.kista.shared.platform.security.SecurityConfig;
 import com.kista.api.ops.domain.model.StrategyResponse;
+import com.kista.api.ops.application.service.AdminAccountLedgerService;
 import com.kista.api.ops.application.service.AdminQueryService;
+import com.kista.api.ops.domain.model.AccountSummaryResponse;
+import com.kista.api.ops.domain.model.AdminAccountLedgers;
+import com.kista.shared.kernel.Currency;
+import com.kista.tradingcore.trading.domain.model.AccountLedger;
 import com.kista.api.ops.application.service.AdminStrategyService;
 import com.kista.api.ops.application.service.AdminService;
 import com.kista.shared.platform.security.TokenBlacklistPort;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.parallel.Execution;
 import org.junit.jupiter.api.parallel.ExecutionMode;
@@ -29,8 +35,12 @@ import org.springframework.security.oauth2.jwt.JwtDecoder;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 
+import java.math.BigDecimal;
+import java.time.Instant;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
+import java.util.stream.Collectors;
 
 import static com.kista.shared.support.WebMvcTestSupport.*;
 import static org.mockito.Mockito.doNothing;
@@ -59,6 +69,20 @@ class AdminAccountControllerTest {
     @MockitoBean AdminQueryService adminQueryService;
     @MockitoBean AdminService adminUser;
     @MockitoBean AdminStrategyService adminStrategy;
+    @MockitoBean AdminAccountLedgerService adminAccountLedger;
+
+    // 실제 계약대로 요청한 계좌마다 합계 0 원장(전략 없음)을 돌려준다 — 원장 내용을 보는 테스트는 따로 스텁한다
+    @BeforeEach
+    void zeroLedgerByDefault() {
+        when(adminAccountLedger.load(any())).thenAnswer(inv -> {
+            List<AccountSummaryResponse> accounts = inv.getArgument(0);
+            Map<UUID, AccountLedger> ledgers = accounts.stream().collect(Collectors.toMap(AccountSummaryResponse::id, a -> {
+                Currency currency = a.broker().getCurrency();
+                return new AccountLedger(currency, currency.round(BigDecimal.ZERO), currency.round(BigDecimal.ZERO), Map.of());
+            }));
+            return new AdminAccountLedgers(Map.of(), ledgers);
+        });
+    }
 
     private static final UUID ADMIN_UUID = UUID.fromString("00000000-0000-0000-0000-000000000002");
     private static final UUID USER_UUID  = UUID.fromString("00000000-0000-0000-0000-000000000001");
@@ -91,6 +115,37 @@ class AdminAccountControllerTest {
                 .andExpect(jsonPath("$.items").isArray())
                 .andExpect(jsonPath("$.nextCursor").value("n"))
                 .andExpect(jsonPath("$.hasMore").value(true));
+    }
+
+    @Test
+    void listAccounts_includes_account_and_strategy_ledger() throws Exception {
+        UUID accountId = UUID.randomUUID();
+        UUID strategyId = UUID.randomUUID();
+        UUID archivedId = UUID.randomUUID();
+        AccountSummaryResponse account = new AccountSummaryResponse(accountId, USER_UUID, "메리츠 메인", "12345678-01",
+                Broker.MERITZ, Instant.parse("2026-12-01T00:00:00Z"));
+        when(adminQueryService.listAccountPage(any(), any(), any(), any(), any(), any()))
+                .thenReturn(new CursorPage<>(List.of(account), null, false));
+        when(adminUser.listAll()).thenReturn(List.of());
+        StrategyResponse active = new StrategyResponse(strategyId, accountId, StrategyType.INFINITE, StrategyStatus.ACTIVE,
+                StrategyTicker.SOXL, StrategyCycleSeedType.MAX);
+        StrategyResponse archived = new StrategyResponse(archivedId, accountId, StrategyType.DCA, StrategyStatus.ARCHIVED,
+                StrategyTicker.TQQQ, StrategyCycleSeedType.MAX);
+        AccountLedger ledger = new AccountLedger(Currency.USD, new BigDecimal("1200.50"), new BigDecimal("300.00"), Map.of(
+                strategyId, new AccountLedger.StrategyLedger(new BigDecimal("10"), new BigDecimal("28.1234"),
+                        new BigDecimal("1200.50"), new BigDecimal("300.00"))));
+        when(adminAccountLedger.load(List.of(account))).thenReturn(new AdminAccountLedgers(
+                Map.of(accountId, List.of(active, archived)), Map.of(accountId, ledger)));
+
+        mockMvc.perform(get("/api/admin/accounts").with(authentication(adminToken(ADMIN_UUID))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.items[0].ledger.currency").value("USD"))
+                .andExpect(jsonPath("$.items[0].ledger.deposit").value(1200.50))
+                .andExpect(jsonPath("$.items[0].ledger.evaluation").value(300.00))
+                .andExpect(jsonPath("$.items[0].strategies[0].ledger.holdings").value(10))
+                .andExpect(jsonPath("$.items[0].strategies[0].ledger.avgPrice").value(28.1234))
+                .andExpect(jsonPath("$.items[0].strategies[0].ledger.deposit").value(1200.50))
+                .andExpect(jsonPath("$.items[0].strategies[1].ledger").doesNotExist()); // 원장 맵에 없는 전략은 null
     }
 
     @Test
