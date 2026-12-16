@@ -2,13 +2,11 @@ package com.kista.tradingcore.stats.application.service;
 
 import com.kista.tradingcore.stats.domain.backtest.BacktestEngine;
 import com.kista.tradingcore.stats.domain.backtest.BacktestCommand;
-import com.kista.tradingcore.stats.domain.backtest.BacktestPoint;
 import com.kista.tradingcore.stats.domain.backtest.BacktestResult;
 import com.kista.tradingcore.stats.domain.backtest.BacktestSummary;
 import com.kista.tradingcore.stats.domain.model.DailyCandle;
 import com.kista.tradingcore.privacy.domain.model.PrivacyDates;
 import com.kista.tradingcore.privacy.domain.model.PrivacyTradeBase;
-import com.kista.tradingcore.stats.domain.model.ReturnMetrics;
 import com.kista.tradingcore.matching.domain.model.BootstrapPosition;
 import com.kista.tradingcore.trading.application.port.output.StrategyCreationPolicyPort;
 import com.kista.tradingcore.trading.domain.creation.VrRampValidator;
@@ -24,10 +22,8 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 
 import java.math.BigDecimal;
-import java.math.MathContext;
 import java.time.Clock;
 import java.time.LocalDate;
-import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
@@ -46,9 +42,6 @@ public class BacktestService {
                     + "부분 체결과 호가 대기열은 반영하지 않아 실제보다 낙관적일 수 있습니다.";
     private static final String ORDER_TIMING_WARNING =
             "일봉 단위 시뮬레이션이라 장 시작/장 마감 접수 시점 구분은 반영되지 않습니다.";
-    private static final String COST_WARNING =
-            "수수료·세금·환전 비용과 배당금은 반영하지 않아 실제 수익보다 높거나 낮게 보일 수 있습니다.";
-    private static final int MIN_CAGR_DAYS = 365; // 이보다 짧은 구간은 연환산하면 과대·과소 표시되므로 CAGR을 내지 않는다
     private static final String VR_CASH_FLOW_WARNING =
             "적립식/인출식 설정 시 누적 수익률·연평균 수익률·최대 낙폭은 적립·인출 금액을 뺀 시간가중수익률이라 "
                     + "최종 자산을 원금과 비교한 비율과 다를 수 있습니다.";
@@ -82,18 +75,19 @@ public class BacktestService {
         warnings.addAll(0, output.warnings()); // 엔진 경고를 앞, 항상 붙는 안내를 뒤로
         warnings.add(FILL_MODEL_WARNING);
         warnings.add(ORDER_TIMING_WARNING);
-        warnings.add(COST_WARNING);
+        warnings.add(BacktestSummaries.COST_WARNING);
         if (command.type() == StrategyType.VR && command.vrRecurringAmount() != 0) warnings.add(VR_CASH_FLOW_WARNING);
 
-        return new BacktestResult(output.points(), summarize(output), output.cycleStartDates(), List.copyOf(warnings));
+        BacktestSummary summary = BacktestSummaries.summarize(output, BacktestSummaries.investmentIndices(output.points()));
+        return new BacktestResult(output.points(), summary, output.cycleStartDates(), List.copyOf(warnings));
     }
 
     // --- 검증 (전부 IllegalArgumentException → ProblemDetailExceptionHandler 400) ---
 
     private void validate(BacktestCommand command) {
-        // DCA는 엔진이 지원하지 않는다 — 과거 일봉(외부 API)을 조회하기 전에 거절
+        // DCA는 규칙 목록이 필요해 전용 요청(POST /api/backtest/dca)으로만 받는다 — 과거 일봉(외부 API)을 조회하기 전에 거절
         if (command.type() == StrategyType.DCA) {
-            throw new IllegalArgumentException("이 전략은 백테스트를 지원하지 않습니다.");
+            throw new IllegalArgumentException("DCA 백테스트는 전용 요청으로 실행해야 합니다.");
         }
         if (!command.type().availableTickers().contains(command.ticker())) {
             throw new IllegalArgumentException(
@@ -208,48 +202,5 @@ public class BacktestService {
         if (dataStart.isAfter(simulationStart)) {
             warnings.add("기준 매매표 데이터가 " + dataStart + "부터 존재해 그 이전 구간은 매매하지 않았습니다.");
         }
-    }
-
-    // --- 성과 요약 ---
-
-    // 수익률 지표는 적립·인출을 뺀 시간가중수익률(TWR) — 벤치마크 화면(InvestmentIndexCalculator)과 같은 정의
-    private BacktestSummary summarize(BacktestEngine.Output output) {
-        List<BacktestPoint> points = output.points();
-        if (points.isEmpty()) throw new IllegalStateException("백테스트 구간에 시뮬레이션 가능한 거래일이 없습니다.");
-
-        List<BigDecimal> indices = investmentIndices(points);
-        BigDecimal lastIndex = indices.getLast(); // 100 기준 지수
-        BigDecimal mdd = ReturnMetrics.maxDrawdown(indices);
-
-        long days = ChronoUnit.DAYS.between(points.getFirst().date(), points.getLast().date());
-        BigDecimal cagr = days < MIN_CAGR_DAYS ? null : ReturnMetrics.annualizedReturn(lastIndex, 365.0 / days);
-
-        return new BacktestSummary(points.getLast().totalAsset(), points.getLast().principal(),
-                ReturnMetrics.cumulativeReturn(lastIndex), cagr, mdd,
-                output.tradeCount(), output.cycleCount());
-    }
-
-    // 100 기준 투자지수 — 흐름이 없으면 기준 자산(base)이 첫 자산 그대로라 단순 비율(끝 ÷ 첫)과 같다
-    // 엔진은 롤오버 날 D 포인트를 기록한 뒤 적립·인출을 반영하므로 흐름(principal 증감)은 D+1 포인트에서 처음 보인다
-    // InvestmentIndexCalculator의 장 마감 흐름 규칙대로 D 장 마감 흐름으로 보면 D+1 수익률 = 자산(D+1) ÷ (자산(D) + 흐름)
-    private static List<BigDecimal> investmentIndices(List<BacktestPoint> points) {
-        List<BigDecimal> indices = new ArrayList<>();
-        BigDecimal base = points.getFirst().totalAsset(); // 지수 100에 대응하는 자산 — 흐름마다 같은 비율로 조정
-        for (int i = 0; i < points.size(); i++) {
-            BacktestPoint point = points.get(i);
-            if (i > 0) {
-                BigDecimal previousAsset = points.get(i - 1).totalAsset();
-                BigDecimal flow = point.principal().subtract(points.get(i - 1).principal());
-                BigDecimal postFlowAsset = previousAsset.add(flow);
-                // 흐름 직전·직후 자산이 0 이하면 수익률을 정의할 수 없어 기준을 그대로 둔다(계산기의 분모 0 이하 건너뜀과 동일)
-                // ponytail: 자산 0 뒤 적립은 지수가 0에서 튄다 — 인출 보류·V′>0 판정상 무보유 전액 인출만 닿는 경로라 미처리, 실사례가 나오면 0 자산 구간 뒤 기준을 재설정
-                if (flow.signum() != 0 && previousAsset.signum() > 0 && postFlowAsset.signum() > 0) {
-                    // 흐름 직후 자산이 직전 지수를 그대로 잇도록 기준을 같은 비율로 조정한다
-                    base = base.multiply(postFlowAsset).divide(previousAsset, MathContext.DECIMAL128);
-                }
-            }
-            indices.add(ReturnMetrics.normalize(point.totalAsset(), base));
-        }
-        return indices;
     }
 }

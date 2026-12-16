@@ -363,7 +363,7 @@ CLOSED 모듈의 NamedInterface는 타입 단위 `api`(바깥이 쓰는 타입�
 `OrderInstruction`·`OrderResult`·`CancelInstruction`·`PriceSnapshot`(broker)은 복제본이 없고 trading이 직접 소비한다. 순환은 `BrokerAccountRef`로 끊는다.
 
 ### 게이트 대상 아님: 포트 역전(DIP)
-필요한 쪽이 정의하고 가진 쪽이 구현하는 정상 설계다. 사례는 다음과 같다. `ApprovalPolicyPort`(user 정의, admin 구현), `BrokerEnabledPort`(account 정의, trading `TradingPolicyService` 구현), `AccountOpenOrderCancelPort`(account 정의, trading `AccountOpenOrderCanceller` 구현), `MockSimulationDataPort`(broker 정의, trading 구현), `TradingUserProfilePort`(trading-core 정의, root `TradingUserProfileService` 구현).
+필요한 쪽이 정의하고 가진 쪽이 구현하는 정상 설계다. 사례는 다음과 같다. `ApprovalPolicyPort`(user 정의, admin 구현), `BrokerEnabledPort`(account 정의, trading `TradingPolicyService` 구현), `AccountOpenOrderCancelPort`(account 정의, trading `AccountOpenOrderCanceller` 구현), `MockSimulationDataPort`(broker 정의, trading 구현), `FearGreedHistoryPort`(stats 정의, root market 구현 — DCA 백테스트 공포탐욕 이력), `TradingUserProfilePort`(trading-core 정의, root `TradingUserProfileService` 구현).
 
 ### 복제본·제3자 구현을 새 설계 선례로 삼지 않는다
 이유: 제3자(정의자도 소유자도 아닌 모듈)의 구현은 선례가 될 수 없다. 소유자 이벤트 + 소비자 소유 복제 테이블은 마이그레이션 백필과 원본 쓰기 지점 전수 발행이 필요하고, 복제본이 비면 소비처마다 실패 양상이 달랐다(`user_notify_profile` 사례). 단계 X(2026-11-29)가 05 통합 조건을 충족해 `user_notify_profile` 복제본을 지우고 trading-core 포트(`TradingUserProfilePort`) + root 구현(포트 역전)으로 원본을 읽게 했다. 테이블은 2026-12 trading `V25`로 drop했다. 한 컨텍스트라 모듈 간 데이터 의존은 포트 역전이나 직접 호출로 한다. 재검토 조건: 없음. (2026-11)
@@ -396,11 +396,25 @@ CLOSED 모듈의 NamedInterface는 타입 단위 `api`(바깥이 쓰는 타입�
 ### 기능 존폐
 - 주택 벤치마크(KB Land)는 유지한다.
 - 수동 체결 보정은 동결하고, 06 뒤 마감 리포트 재실행으로 놓친 체결이 반영되면 삭제한다.
-- 바로 주문(수동 실행, `POST /api/trading-cycles/{id}/execute`)은 2026-11 삭제했다. DCA 백테스트는 만들지 않는다.
+- 바로 주문(수동 실행, `POST /api/trading-cycles/{id}/execute`)은 2026-11 삭제했다. DCA 백테스트는 2026-12-15에 만들기로 바꿨다(아래 "DCA 백테스트").
 - CSV 가져오기·반복 거래(가계부)는 만들지 않는다.
 - `rejectReason`은 양쪽에서 삭제한다.
 
 (2026-11-13, fable 12 D1~D5, ui D7·D15·D16)
+
+### DCA 백테스트
+2026-11-13의 "DCA 백테스트는 만들지 않는다"를 뒤집는다. 범위:
+- 실행일·조건·수량은 운영 DCA 커널(`DcaCycleOrderStrategy`)을 그대로 쓴다. 지원 종목은 운영과 같은 4개(UPRO·QLD·BITO·EETH)다.
+- 현금 흐름은 "매수 회차마다 입금"(기본)과 "시작 예수금만" 두 가지다. 입금은 원금에 더하고 수익률·MDD는 입금을 뺀 연쇄 시간가중 지수, 넣은 돈 대비는 원금 대비 수익률로 따로 준다. XIRR은 나중에 본다.
+- 지표는 배당 수정(ALL) 종가를 그날 분할 수정(SPLIT) 종가 비율로 맞춘다. 체결·평가는 분할 수정 일봉이다.
+- MOO·MOC 매수는 기준가 1.05배 캡을 넘으면 미체결로 본다(증권사가 시가·종가 지정가로 접수). 모의계좌의 MOC 매수 캡은 별도 과제다.
+- 공포탐욕 조건은 DB 스냅샷(`kista_ref.fear_greed_snapshots`)만 쓴다. CNN 이력 API는 사후 수정돼 쓰지 않는다. 이력 시작 전 기간은 400으로 막는다. 정수 저장(운영은 소수 판정)은 경고로 알리고, 소수 저장은 별도 작업이다.
+- 백필 행(2026-06-22 수집)의 날짜는 데이터 마이그레이션으로 장 마감 시각(16:00 New York)에 맞췄다. 2025-09-27 이후 저장분은 하루 늦게 저장돼 있었다.
+- 백필 구간(2021-01~2026-06)은 CNN 이력 API 값이지만 유지한다. 실거래가 없던 기간이라 비교할 실시간 값이 없고, 빼면 쓸 수 있는 기간이 반년뿐이다. 경고 문구로 고지한다.
+- 실수집이 장중(KST 00:00)뿐이던 2026-06-22~07-10은 2026-12-15 운영에 직접 INSERT로 채웠다(CNN 이력 API, 장 마감 16:00 New York, 14행, 마이그레이션 없음). 그 뒤 실측값이 판정 구간에 있으면 실측값이 우선한다.
+- 요청 본문은 stats 소유 DTO(`DcaBacktestRequest`)다. trading 웹 DTO는 그 모듈 내부라 규칙 모양만 같게 둔다. 규칙 키는 받지 않고 서버가 입력 순서로 붙인다.
+- 내 DCA 전략 불러오기, 모의계좌 MOC 매수 캡은 이번 범위가 아니다.
+재검토 조건: 운영 DCA 판정 규칙이나 공포탐욕 수집 방식이 바뀔 때. (2026-12-15, 사용자 결정 D0~D6·D9~D11)
 
 ### 삭제된 전략·계좌 데이터는 루트에만 삭제 표시, 자식 데이터 보존
 이유: 권고안. 예외는 코인 계좌(과거 기록 완전 삭제, V23)다. 1:1 상세 테이블 4개는 부모로 접고, 계좌를 삭제하면 자격증명도 삭제한다. 재검토 조건: 없음. (2026-11-13, fable 11 D1~D3)
