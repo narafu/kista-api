@@ -4,15 +4,18 @@ import com.kista.shared.kernel.Broker;
 import com.kista.tradingcore.broker.application.port.output.MarginPort;
 import com.kista.tradingcore.broker.domain.model.BrokerAccountRef;
 import com.kista.tradingcore.trading.application.port.output.CyclePositionPort;
+import com.kista.tradingcore.trading.application.port.output.StrategyCyclePort;
 import com.kista.tradingcore.trading.application.port.output.StrategyPort;
 import com.kista.tradingcore.trading.domain.model.CyclePosition;
 import com.kista.tradingcore.trading.domain.model.Strategy;
+import com.kista.tradingcore.trading.domain.model.StrategyCycle;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
 
 import java.math.BigDecimal;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 // 계좌 미배정 현금(계좌 통화) = 주문 가능 현금 − 계좌 전략들의 최신 원장(deposit) 합 — 전략 등록 폼 가용 예수금 경고용
@@ -23,6 +26,7 @@ import java.util.UUID;
 public class UnassignedCashCalculator {
 
     private final StrategyPort strategyPort;
+    private final StrategyCyclePort strategyCyclePort;
     private final CyclePositionPort cyclePositionPort;
     private final MarginPort marginPort;
 
@@ -45,9 +49,25 @@ public class UnassignedCashCalculator {
     }
 
     public List<SeedHolder> seedHolders(UUID accountId) {
-        return strategyPort.findByAccountId(accountId).stream()
+        List<Strategy> holding = strategyPort.findByAccountId(accountId).stream()
                 .filter(s -> !s.isArchived()) // 보관 전략의 잔여 예수금은 시드를 점유하지 않는다
-                .map(s -> new SeedHolder(s, cyclePositionPort.findLatestOneByStrategyId(s.id()).orElse(null)))
+                .toList();
+        return withLatest(holding);
+    }
+
+    // 전략마다 최신 사이클의 최신 원장을 붙인다 — 전략 수와 무관하게 쿼리 2번(최신 사이클 일괄 → 최신 원장 일괄)
+    // findLatestOneByStrategyId와 같은 기준: 최신 사이클이 없거나 그 사이클에 원장이 없으면 latest=null
+    public List<SeedHolder> withLatest(List<Strategy> strategies) {
+        if (strategies.isEmpty()) return List.of();
+        Map<UUID, StrategyCycle> cycleByStrategyId =
+                strategyCyclePort.findLatestByStrategyIds(strategies.stream().map(Strategy::id).toList());
+        Map<UUID, CyclePosition> positionByCycleId = cycleByStrategyId.isEmpty() ? Map.of()
+                : cyclePositionPort.findLatestByCycleIds(cycleByStrategyId.values().stream().map(StrategyCycle::id).toList());
+        return strategies.stream()
+                .map(s -> {
+                    StrategyCycle cycle = cycleByStrategyId.get(s.id());
+                    return new SeedHolder(s, cycle == null ? null : positionByCycleId.get(cycle.id()));
+                })
                 .toList();
     }
 

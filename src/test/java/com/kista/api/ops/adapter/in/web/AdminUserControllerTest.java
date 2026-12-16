@@ -11,6 +11,13 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import java.time.LocalDate;
 import com.kista.api.ops.application.service.AdminQueryService;
+import com.kista.api.ops.domain.model.AccountSummaryResponse;
+import com.kista.api.ops.domain.model.StrategyResponse;
+import com.kista.shared.kernel.Broker;
+import com.kista.shared.kernel.StrategyTicker;
+import com.kista.shared.kernel.StrategyType;
+import com.kista.tradingcore.trading.domain.model.StrategyCycleSeedType;
+import com.kista.tradingcore.trading.domain.model.StrategyStatus;
 import tools.jackson.databind.ObjectMapper;
 import com.kista.shared.platform.security.InternalTokenAuthFilter;
 import com.kista.shared.platform.security.JwtAuthFilter;
@@ -31,6 +38,8 @@ import org.springframework.test.web.servlet.MockMvc;
 
 import java.time.Instant;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 
 import static com.kista.shared.support.WebMvcTestSupport.*;
@@ -92,6 +101,28 @@ class AdminUserControllerTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.items").isArray())
                 .andExpect(jsonPath("$.hasMore").doesNotExist());
+    }
+
+    @Test
+    void listUserAccounts_계좌와_전략에_원장을_싣지_않는다() throws Exception {
+        // 사용자별 계좌(드롭다운용)는 원장을 조회하지 않는 계약 — ledger는 계좌·전략 모두 null
+        UUID userId = UUID.randomUUID();
+        UUID accountId = UUID.randomUUID();
+        AccountSummaryResponse account = new AccountSummaryResponse(accountId, userId, "메리츠 메인", "12345678-01",
+                Broker.MERITZ, Instant.parse("2026-12-01T00:00:00Z"));
+        when(adminQueryService.listUserAccounts(userId)).thenReturn(List.of(account));
+        when(adminQueryService.listStrategiesByAccountIds(Set.of(accountId))).thenReturn(Map.of(accountId, List.of(
+                new StrategyResponse(UUID.randomUUID(), accountId, StrategyType.INFINITE, StrategyStatus.ACTIVE,
+                        StrategyTicker.SOXL, StrategyCycleSeedType.MAX))));
+        when(adminUser.listAll()).thenReturn(List.of());
+
+        mockMvc.perform(get("/api/admin/users/{userId}/accounts", userId)
+                        .with(authentication(adminToken(ADMIN_UUID))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.items[0].id").value(accountId.toString()))
+                .andExpect(jsonPath("$.items[0].strategies[0].ticker").value("SOXL"))
+                .andExpect(jsonPath("$.items[0].ledger").doesNotExist())
+                .andExpect(jsonPath("$.items[0].strategies[0].ledger").doesNotExist());
     }
 
     @Test
