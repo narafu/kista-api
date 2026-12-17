@@ -13,7 +13,7 @@ import java.util.UUID;
 @Table(name = "us_market_holidays", schema = "trading_ref")
 @Getter
 @NoArgsConstructor
-public class UsMarketHolidayEntity extends BaseCreatedAtEntity {
+class UsMarketHolidayEntity extends BaseCreatedAtEntity {
 
     @Id
     @UuidGenerator(style = UuidGenerator.Style.VERSION_7) // 시간순 UUID v7 — 인덱스 끝에 append

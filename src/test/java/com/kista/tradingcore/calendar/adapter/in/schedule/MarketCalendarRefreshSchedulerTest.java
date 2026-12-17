@@ -4,7 +4,7 @@ import com.kista.shared.support.FixedClockTestConfig;
 import com.kista.shared.platform.scheduling.SchedulerJobRunner;
 import com.kista.shared.platform.scheduling.SchedulerLockService;
 import com.kista.tradingcore.calendar.application.port.output.MarketCalendarRefreshPort;
-import com.kista.tradingcore.calendar.application.port.output.MarketHolidayStorePort;
+import com.kista.tradingcore.calendar.adapter.out.persistence.MarketCalendarStore;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 
@@ -25,17 +25,17 @@ class MarketCalendarRefreshSchedulerTest {
     @Test
     void onStartup_skipsYearsThatAlreadyHaveData() throws Exception {
         MarketCalendarRefreshPort refreshPort = mock(MarketCalendarRefreshPort.class);
-        MarketHolidayStorePort storePort = mock(MarketHolidayStorePort.class);
+        MarketCalendarStore calendarStore = mock(MarketCalendarStore.class);
         SchedulerJobRunner jobRunner = mock(SchedulerJobRunner.class);
         SchedulerLockService lockService = mock(SchedulerLockService.class);
         MarketCalendarRefreshScheduler scheduler =
-                new MarketCalendarRefreshScheduler(refreshPort, storePort, jobRunner, lockService, FixedClockTestConfig.FIXED);
+                new MarketCalendarRefreshScheduler(refreshPort, calendarStore, jobRunner, lockService, FixedClockTestConfig.FIXED);
 
         int year = LocalDate.now(FixedClockTestConfig.FIXED).getYear();
-        when(storePort.countByYear(year)).thenReturn(10L); // 당해 연도는 이미 적재됨
-        when(storePort.hasCompleteSessionsForYear(year)).thenReturn(true);
-        when(storePort.countByYear(year + 1)).thenReturn(0L);
-        when(storePort.countByYear(year + 2)).thenReturn(0L);
+        when(calendarStore.countByYear(year)).thenReturn(10L); // 당해 연도는 이미 적재됨
+        when(calendarStore.hasCompleteSessionsForYear(year)).thenReturn(true);
+        when(calendarStore.countByYear(year + 1)).thenReturn(0L);
+        when(calendarStore.countByYear(year + 2)).thenReturn(0L);
 
         scheduler.onStartup();
 
@@ -55,19 +55,19 @@ class MarketCalendarRefreshSchedulerTest {
     @Test
     void onStartup_skipsJobRunnerEntirelyWhenAllYearsPresent() throws Exception {
         MarketCalendarRefreshPort refreshPort = mock(MarketCalendarRefreshPort.class);
-        MarketHolidayStorePort storePort = mock(MarketHolidayStorePort.class);
+        MarketCalendarStore calendarStore = mock(MarketCalendarStore.class);
         SchedulerJobRunner jobRunner = mock(SchedulerJobRunner.class);
         SchedulerLockService lockService = mock(SchedulerLockService.class);
         MarketCalendarRefreshScheduler scheduler =
-                new MarketCalendarRefreshScheduler(refreshPort, storePort, jobRunner, lockService, FixedClockTestConfig.FIXED);
+                new MarketCalendarRefreshScheduler(refreshPort, calendarStore, jobRunner, lockService, FixedClockTestConfig.FIXED);
 
         int year = LocalDate.now(FixedClockTestConfig.FIXED).getYear();
-        when(storePort.countByYear(year)).thenReturn(10L);
-        when(storePort.countByYear(year + 1)).thenReturn(5L);
-        when(storePort.countByYear(year + 2)).thenReturn(1L);
-        when(storePort.hasCompleteSessionsForYear(year)).thenReturn(true);
-        when(storePort.hasCompleteSessionsForYear(year + 1)).thenReturn(true);
-        when(storePort.hasCompleteSessionsForYear(year + 2)).thenReturn(true);
+        when(calendarStore.countByYear(year)).thenReturn(10L);
+        when(calendarStore.countByYear(year + 1)).thenReturn(5L);
+        when(calendarStore.countByYear(year + 2)).thenReturn(1L);
+        when(calendarStore.hasCompleteSessionsForYear(year)).thenReturn(true);
+        when(calendarStore.hasCompleteSessionsForYear(year + 1)).thenReturn(true);
+        when(calendarStore.hasCompleteSessionsForYear(year + 2)).thenReturn(true);
 
         scheduler.onStartup();
 
@@ -83,19 +83,19 @@ class MarketCalendarRefreshSchedulerTest {
     @Test
     void onStartup_backfillsHistoricalAndPartiallyLoadedYears() throws Exception {
         MarketCalendarRefreshPort refreshPort = mock(MarketCalendarRefreshPort.class);
-        MarketHolidayStorePort storePort = mock(MarketHolidayStorePort.class);
+        MarketCalendarStore calendarStore = mock(MarketCalendarStore.class);
         SchedulerJobRunner jobRunner = mock(SchedulerJobRunner.class);
         SchedulerLockService lockService = mock(SchedulerLockService.class);
         MarketCalendarRefreshScheduler scheduler =
-                new MarketCalendarRefreshScheduler(refreshPort, storePort, jobRunner, lockService, FixedClockTestConfig.FIXED);
+                new MarketCalendarRefreshScheduler(refreshPort, calendarStore, jobRunner, lockService, FixedClockTestConfig.FIXED);
         int year = LocalDate.now(FixedClockTestConfig.FIXED).getYear();
-        when(storePort.findYearsWithHolidays()).thenReturn(List.of(year - 1, year));
-        when(storePort.countByYear(year - 1)).thenReturn(10L);
-        when(storePort.countByYear(year)).thenReturn(10L);
-        when(storePort.countByYear(year + 1)).thenReturn(10L);
-        when(storePort.countByYear(year + 2)).thenReturn(10L);
-        when(storePort.hasCompleteSessionsForYear(year + 1)).thenReturn(true);
-        when(storePort.hasCompleteSessionsForYear(year + 2)).thenReturn(true);
+        when(calendarStore.findYearsWithHolidays()).thenReturn(List.of(year - 1, year));
+        when(calendarStore.countByYear(year - 1)).thenReturn(10L);
+        when(calendarStore.countByYear(year)).thenReturn(10L);
+        when(calendarStore.countByYear(year + 1)).thenReturn(10L);
+        when(calendarStore.countByYear(year + 2)).thenReturn(10L);
+        when(calendarStore.hasCompleteSessionsForYear(year + 1)).thenReturn(true);
+        when(calendarStore.hasCompleteSessionsForYear(year + 2)).thenReturn(true);
 
         scheduler.onStartup();
         ArgumentCaptor<SchedulerLockService.LockedTask> lockCaptor = ArgumentCaptor.forClass(SchedulerLockService.LockedTask.class);
@@ -114,13 +114,13 @@ class MarketCalendarRefreshSchedulerTest {
     @Test
     void onStartup_attemptsRemainingYearsAfterBackfillFailure() throws Exception {
         MarketCalendarRefreshPort refreshPort = mock(MarketCalendarRefreshPort.class);
-        MarketHolidayStorePort storePort = mock(MarketHolidayStorePort.class);
+        MarketCalendarStore calendarStore = mock(MarketCalendarStore.class);
         SchedulerJobRunner jobRunner = mock(SchedulerJobRunner.class);
         SchedulerLockService lockService = mock(SchedulerLockService.class);
         MarketCalendarRefreshScheduler scheduler =
-                new MarketCalendarRefreshScheduler(refreshPort, storePort, jobRunner, lockService, FixedClockTestConfig.FIXED);
+                new MarketCalendarRefreshScheduler(refreshPort, calendarStore, jobRunner, lockService, FixedClockTestConfig.FIXED);
         int year = LocalDate.now(FixedClockTestConfig.FIXED).getYear();
-        when(storePort.findYearsWithHolidays()).thenReturn(List.of(year - 1));
+        when(calendarStore.findYearsWithHolidays()).thenReturn(List.of(year - 1));
         doThrow(new IllegalStateException("provider failure")).when(refreshPort).refreshCalendar(year - 1);
 
         scheduler.onStartup();
@@ -138,11 +138,11 @@ class MarketCalendarRefreshSchedulerTest {
     @Test
     void refreshForNewYear_alwaysRefreshesRegardlessOfExistingData() throws Exception {
         MarketCalendarRefreshPort refreshPort = mock(MarketCalendarRefreshPort.class);
-        MarketHolidayStorePort storePort = mock(MarketHolidayStorePort.class);
+        MarketCalendarStore calendarStore = mock(MarketCalendarStore.class);
         SchedulerJobRunner jobRunner = mock(SchedulerJobRunner.class);
         SchedulerLockService lockService = mock(SchedulerLockService.class);
         MarketCalendarRefreshScheduler scheduler =
-                new MarketCalendarRefreshScheduler(refreshPort, storePort, jobRunner, lockService, FixedClockTestConfig.FIXED);
+                new MarketCalendarRefreshScheduler(refreshPort, calendarStore, jobRunner, lockService, FixedClockTestConfig.FIXED);
 
         int year = LocalDate.now(FixedClockTestConfig.FIXED).getYear();
 
@@ -161,6 +161,6 @@ class MarketCalendarRefreshSchedulerTest {
         verify(refreshPort).refreshCalendar(year);
         verify(refreshPort).refreshCalendar(year + 1);
         verify(refreshPort).refreshCalendar(year + 2);
-        verify(storePort, never()).countByYear(org.mockito.ArgumentMatchers.anyInt());
+        verify(calendarStore, never()).countByYear(org.mockito.ArgumentMatchers.anyInt());
     }
 }

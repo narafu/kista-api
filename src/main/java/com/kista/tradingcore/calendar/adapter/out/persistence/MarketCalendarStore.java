@@ -3,7 +3,6 @@ package com.kista.tradingcore.calendar.adapter.out.persistence;
 import com.kista.shared.platform.time.TimeZones;
 import com.kista.tradingcore.calendar.domain.model.UsTradeDates;
 import com.kista.tradingcore.calendar.application.port.output.MarketCalendarPort;
-import com.kista.tradingcore.calendar.application.port.output.MarketHolidayStorePort;
 import com.kista.tradingcore.calendar.domain.model.MarketCalendarTradingDay;
 import com.kista.tradingcore.calendar.domain.model.MarketSessionTimes;
 import lombok.RequiredArgsConstructor;
@@ -24,7 +23,9 @@ import java.util.Optional;
 @Slf4j
 @Component
 @RequiredArgsConstructor
-public class MarketCalendarPersistenceAdapter implements MarketCalendarPort, MarketHolidayStorePort {
+// 시장 캘린더 애그리게이트(휴장일·세션)의 저장소 — Entity·JpaRepository는 이 클래스 뒤에 package-private으로 숨는다.
+// 읽기는 MarketCalendarPort(모듈 공개 api)로, 갱신 쓰기는 같은 모듈 안에서 이 클래스를 직접 주입받아 쓴다.
+public class MarketCalendarStore implements MarketCalendarPort {
 
     private final UsMarketHolidayJpaRepository holidayRepository; // 기존 휴장일 저장소
     private final UsMarketSessionJpaRepository sessionRepository; // 수집 완료 날짜별 실제 세션
@@ -79,32 +80,27 @@ public class MarketCalendarPersistenceAdapter implements MarketCalendarPort, Mar
         return UsTradeDates.toKstTradeDate(usSessionDate);
     }
 
-    @Override
     public long countByYear(int year) {
         return holidayRepository.countByYear(year);
     }
 
-    @Override
     public List<Integer> findYearsWithHolidays() {
         return holidayRepository.findYearsWithHolidays();
     }
 
-    @Override
     public boolean hasCompleteSessionsForYear(int year) {
         LocalDate start = LocalDate.of(year, 1, 1);
         LocalDate end = LocalDate.of(year, 12, 31);
         List<UsMarketSessionEntity> sessions = sessionRepository.findByTradeDateBetween(start, end);
-        return sessions.size() == start.lengthOfYear() && sessions.stream().allMatch(MarketCalendarPersistenceAdapter::isValidSession);
+        return sessions.size() == start.lengthOfYear() && sessions.stream().allMatch(MarketCalendarStore::isValidSession);
     }
 
-    @Override
     @Transactional
     public void replaceSessionsByYear(int year, List<MarketCalendarTradingDay> tradingDays) {
         LocalDate start = LocalDate.of(year, 1, 1);
         replaceSessions(start, LocalDate.of(year, 12, 31), tradingDays);
     }
 
-    @Override
     @Transactional
     public void replaceSessionsByMonth(int year, int month, List<MarketCalendarTradingDay> tradingDays) {
         LocalDate start = LocalDate.of(year, month, 1);
@@ -176,7 +172,6 @@ public class MarketCalendarPersistenceAdapter implements MarketCalendarPort, Mar
         // 해당 월의 첫날~마지막날 범위로 휴장일 조회
         LocalDate start = LocalDate.of(year, month, 1);
         LocalDate end = start.withDayOfMonth(start.lengthOfMonth());
-        return holidayRepository.findByTradeDateBetween(start, end)
-                .stream().map(UsMarketHolidayEntity::getTradeDate).toList();
+        return holidayRepository.findTradeDatesBetween(start, end);
     }
 }

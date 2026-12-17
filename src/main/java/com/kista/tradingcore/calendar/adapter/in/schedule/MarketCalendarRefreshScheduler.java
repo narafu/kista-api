@@ -4,7 +4,7 @@ import com.kista.shared.platform.scheduling.SchedulerJobRunner;
 import com.kista.shared.platform.scheduling.SchedulerLockService;
 import com.kista.shared.platform.time.TimeZones;
 import com.kista.tradingcore.calendar.application.port.output.MarketCalendarRefreshPort;
-import com.kista.tradingcore.calendar.application.port.output.MarketHolidayStorePort;
+import com.kista.tradingcore.calendar.adapter.out.persistence.MarketCalendarStore;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import com.kista.shared.platform.role.ConditionalOnWorkerRole;
@@ -28,7 +28,7 @@ import java.util.TreeSet;
 public class MarketCalendarRefreshScheduler {
 
     private final MarketCalendarRefreshPort marketCalendarRefreshPort;
-    private final MarketHolidayStorePort marketHolidayStorePort;
+    private final MarketCalendarStore marketCalendarStore;
     private final SchedulerJobRunner jobRunner;
     private final SchedulerLockService schedulerLockService;
     private final Clock clock; // 현재 시각 기준 — 테스트에서 Clock.fixed 주입
@@ -117,7 +117,7 @@ public class MarketCalendarRefreshScheduler {
     }
 
     private Set<Integer> yearsToCheck(int startYear, int count) {
-        Set<Integer> years = new TreeSet<>(marketHolidayStorePort.findYearsWithHolidays());
+        Set<Integer> years = new TreeSet<>(marketCalendarStore.findYearsWithHolidays());
         for (int i = 0; i < count; i++) {
             years.add(startYear + i);
         }
@@ -125,7 +125,7 @@ public class MarketCalendarRefreshScheduler {
     }
 
     private boolean yearPresent(int year) {
-        return marketHolidayStorePort.countByYear(year) > 0
-                && marketHolidayStorePort.hasCompleteSessionsForYear(year);
+        return marketCalendarStore.countByYear(year) > 0
+                && marketCalendarStore.hasCompleteSessionsForYear(year);
     }
 }

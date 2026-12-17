@@ -2,7 +2,7 @@ package com.kista.tradingcore.calendar.adapter.out.alpaca;
 
 import com.kista.shared.platform.alpaca.AlpacaProperties;
 import tools.jackson.databind.ObjectMapper;
-import com.kista.tradingcore.calendar.application.port.output.MarketHolidayStorePort;
+import com.kista.tradingcore.calendar.adapter.out.persistence.MarketCalendarStore;
 import com.kista.tradingcore.calendar.domain.model.MarketCalendarTradingDay;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -41,8 +41,8 @@ class AlpacaCalendarAdapterTest {
                 .baseUrl("https://paper-api.alpaca.markets");
         MockRestServiceServer server = MockRestServiceServer.bindTo(builder).build();
         AlpacaProperties properties = new AlpacaProperties("https://paper-api.alpaca.markets", "test-key", "test-secret", "https://data.test");
-        MarketHolidayStorePort holidayStorePort = mock(MarketHolidayStorePort.class);
-        AlpacaCalendarAdapter adapter = new AlpacaCalendarAdapter(builder.build(), properties, holidayStorePort);
+        MarketCalendarStore calendarStore = mock(MarketCalendarStore.class);
+        AlpacaCalendarAdapter adapter = new AlpacaCalendarAdapter(builder.build(), properties, calendarStore);
 
         LocalDate start = LocalDate.of(2026, 1, 1);
         LocalDate end = LocalDate.of(2026, 1, 31);
@@ -64,7 +64,7 @@ class AlpacaCalendarAdapterTest {
         adapter.refreshMonth(2026, 1);
 
         ArgumentCaptor<List<MarketCalendarTradingDay>> captor = ArgumentCaptor.forClass(List.class);
-        verify(holidayStorePort).replaceSessionsByMonth(eq(2026), eq(1), captor.capture());
+        verify(calendarStore).replaceSessionsByMonth(eq(2026), eq(1), captor.capture());
         assertThat(captor.getValue()).hasSize(tradingDays.size())
                 .contains(new MarketCalendarTradingDay(LocalDate.of(2026, 1, 2), LocalTime.of(9, 30), LocalTime.of(16, 0)))
                 .extracting(MarketCalendarTradingDay::date)
@@ -89,15 +89,15 @@ class AlpacaCalendarAdapterTest {
                 .baseUrl("https://paper-api.alpaca.markets");
         MockRestServiceServer server = MockRestServiceServer.bindTo(builder).build();
         AlpacaProperties properties = new AlpacaProperties("https://paper-api.alpaca.markets", "test-key", "test-secret", "https://data.test");
-        MarketHolidayStorePort holidayStorePort = mock(MarketHolidayStorePort.class);
-        AlpacaCalendarAdapter adapter = new AlpacaCalendarAdapter(builder.build(), properties, holidayStorePort);
+        MarketCalendarStore calendarStore = mock(MarketCalendarStore.class);
+        AlpacaCalendarAdapter adapter = new AlpacaCalendarAdapter(builder.build(), properties, calendarStore);
 
         server.expect(requestTo("https://paper-api.alpaca.markets/v2/calendar?start=2026-02-01&end=2026-02-28"))
                 .andExpect(method(HttpMethod.GET))
                 .andRespond(withSuccess(body, MediaType.APPLICATION_JSON));
 
         assertThatThrownBy(() -> adapter.refreshMonth(2026, 2)).isInstanceOf(IllegalStateException.class);
-        verifyNoInteractions(holidayStorePort);
+        verifyNoInteractions(calendarStore);
         server.verify();
     }
 }

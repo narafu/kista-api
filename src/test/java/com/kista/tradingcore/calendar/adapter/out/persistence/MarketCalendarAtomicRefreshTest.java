@@ -24,12 +24,12 @@ import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.reset;
 
-@Import(MarketCalendarPersistenceAdapter.class)
+@Import(MarketCalendarStore.class)
 @Execution(ExecutionMode.SAME_THREAD)
 @Transactional(propagation = Propagation.NOT_SUPPORTED)
 class MarketCalendarAtomicRefreshTest extends DataJpaTestBase {
 
-    @Autowired MarketCalendarPersistenceAdapter calendarAdapter;
+    @Autowired MarketCalendarStore calendarStore;
     @Autowired JdbcTemplate jdbcTemplate; // 테스트 데이터 정리
     @MockitoSpyBean UsMarketSessionJpaRepository sessionRepository; // 세션 저장 실패 주입
 
@@ -39,20 +39,20 @@ class MarketCalendarAtomicRefreshTest extends DataJpaTestBase {
         LocalDate start = LocalDate.of(year, 8, 1);
         LocalDate end = start.withDayOfMonth(start.lengthOfMonth());
         assertThat(sessionRepository.findByTradeDateBetween(start, end)).isEmpty();
-        assertThat(calendarAdapter.findHolidaysForMonth(year, 8)).isEmpty();
+        assertThat(calendarStore.findHolidaysForMonth(year, 8)).isEmpty();
         LocalDate date = start.with(TemporalAdjusters.nextOrSame(DayOfWeek.MONDAY));
         try {
-            calendarAdapter.replaceSessionsByMonth(year, 8, List.of(
+            calendarStore.replaceSessionsByMonth(year, 8, List.of(
                     new MarketCalendarTradingDay(date, LocalTime.of(9, 30), LocalTime.of(13, 0))));
-            var originalSession = calendarAdapter.findSession(date.plusDays(1));
-            var originalHolidays = calendarAdapter.findHolidaysForMonth(year, 8);
+            var originalSession = calendarStore.findSession(date.plusDays(1));
+            var originalHolidays = calendarStore.findHolidaysForMonth(year, 8);
 
             doThrow(new IllegalStateException("session write failed")).when(sessionRepository).saveAll(anyList());
-            assertThatThrownBy(() -> calendarAdapter.replaceSessionsByMonth(year, 8, List.of(
+            assertThatThrownBy(() -> calendarStore.replaceSessionsByMonth(year, 8, List.of(
                     new MarketCalendarTradingDay(date.plusDays(1), LocalTime.of(9, 30), LocalTime.of(16, 0)))))
                     .isInstanceOf(IllegalStateException.class);
-            assertThat(calendarAdapter.findSession(date.plusDays(1))).isEqualTo(originalSession);
-            assertThat(calendarAdapter.findHolidaysForMonth(year, 8)).containsExactlyInAnyOrderElementsOf(originalHolidays);
+            assertThat(calendarStore.findSession(date.plusDays(1))).isEqualTo(originalSession);
+            assertThat(calendarStore.findHolidaysForMonth(year, 8)).containsExactlyInAnyOrderElementsOf(originalHolidays);
         } finally {
             reset(sessionRepository);
             // 테스트 전용 연도(8800) 행을 직접 지운다

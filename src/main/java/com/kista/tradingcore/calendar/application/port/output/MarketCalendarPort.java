@@ -6,7 +6,7 @@ import java.time.LocalDate;
 import java.util.List;
 import java.util.Optional;
 
-// 시장 캘린더 읽기 전용 포트 — 쓰기(갱신)는 MarketHolidayStorePort 분리
+// 시장 캘린더 읽기 전용 포트(모듈 공개 api) — 쓰기(갱신)는 모듈 안에서 MarketCalendarStore를 직접 쓴다
 public interface MarketCalendarPort {
     // KST 거래일의 실제 세션; 수집된 휴장일은 empty, 미적재 또는 검증 실패는 예외
     Optional<MarketSessionTimes> findSession(LocalDate tradeDateKst);

@@ -12,5 +12,4 @@ grep -l 'failures="[1-9]' build/test-results/test/TEST-*.xml   # 실패 진단�
 - 로컬 dev 토큰(`POST /api/auth/dev-token` 등)·dev 시드(`scripts/dev-seed/seed.sh`)·매매 로컬 기동(`KISTA_ROLE=all` 또는 web·worker 2프로세스) → `local-dev.md`
 - Docker: `docker compose up -d`(PostgreSQL·Redis·Prometheus·Grafana, 앱은 별도 실행), `docker compose down -v`(로컬 DB 초기화)
 - 로컬 로그: `logs/kista-api.log`
-
 - `KISTA_ROLE=all` 같은 일회성 override를 원복했으면 재기동 후 실제 동작으로 확인한다 → `local-dev.md` "일회성 role override 원복"

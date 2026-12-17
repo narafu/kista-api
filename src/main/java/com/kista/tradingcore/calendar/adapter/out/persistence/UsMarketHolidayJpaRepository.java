@@ -13,8 +13,9 @@ interface UsMarketHolidayJpaRepository extends JpaRepository<UsMarketHolidayEnti
 
     boolean existsByTradeDate(LocalDate tradeDate);
 
-    // 특정 기간의 휴장일 목록 조회 (월별 필터링에 사용)
-    List<UsMarketHolidayEntity> findByTradeDateBetween(LocalDate start, LocalDate end);
+    // 특정 기간의 휴장일 날짜만 조회 (월별 필터링에 사용) — Entity 대신 날짜만 읽는 프로젝션, 날짜순
+    @Query("SELECT e.tradeDate FROM UsMarketHolidayEntity e WHERE e.tradeDate BETWEEN :start AND :end ORDER BY e.tradeDate")
+    List<LocalDate> findTradeDatesBetween(@Param("start") LocalDate start, @Param("end") LocalDate end);
 
     @Query("SELECT COUNT(e) FROM UsMarketHolidayEntity e WHERE YEAR(e.tradeDate) = :year")
     long countByYear(@Param("year") int year);

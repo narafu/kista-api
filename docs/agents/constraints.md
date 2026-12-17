@@ -1,6 +1,6 @@
 ## 핵심 제약 사항
 
-`(가드: X)`는 빌드가 강제하는 테스트 이름이다(배경은 그 테스트 주석). 하지 않기로 한 것은 `decisions.md`.
+`(가드: X)`는 빌드가 강제하는 테스트 이름이다(배경은 테스트 주석). 하지 않기로 한 것은 `decisions.md`.
 
 ### Git 규칙
 - `git push`는 사용자가 명시적으로 요청할 때만, 요청하면 즉시
@@ -31,7 +31,7 @@
 - 공용 인프라는 `shared.platform`, 주문생성 커널은 `tradingcore.matching`(가드: `platform_must_not_depend_on_other_modules`·`matching_must_not_depend_on_other_modules`)
 - 같은 하위 패키지 이름을 모듈마다 다른 뜻으로 재사용하지 않는다
 - `@Configuration`=`config`, 저장 트리거 리스너=`adapter/in/event`, `@Scheduled`=`adapter/in/schedule`(`application/service` 금지). 예외: `TradingStatsService` 캐시 무효화 `@EventListener`(EPR 행을 남기지 않으려고), 스트림 컨슈머 복구 `@Scheduled`는 `adapter/in/redis`
-- `@Aspect` 금지(가드: `no_aspects_in_codebase`). `*JpaRepository`는 package-private(가드: `persistence_jpa_repositories_must_be_package_private`). UUID PK는 v7(가드: `entity_ids_must_use_uuid_v7_generator`). `@ManyToOne`엔 `@JoinColumn(name=..., nullable=false)`
+- `@Aspect` 금지(가드: `no_aspects_in_codebase`). Entity·`*JpaRepository`는 package-private, 애그리게이트 `*Store` 뒤(가드: `persistence_jpa_repositories_must_be_package_private`). UUID PK는 v7(가드: `entity_ids_must_use_uuid_v7_generator`). `@ManyToOne`엔 `@JoinColumn(name=..., nullable=false)`
 - 모듈 간 참조가 얽히면 own-type 또는 이벤트(EPR). 프로세스 경계 wire 타입만 `shared.contract`(가드: `contract_must_*`). 값 타입 복제는 (a) 순환 불가피 (b) 외부 계약 분리일 때만, (b)는 file:line 증거 필수 → 허용 원장 `decisions.md` 5절
 
 ### 예외 응답

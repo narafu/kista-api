@@ -2,7 +2,7 @@
 
 ### 네이밍·구성
 - 단위 `*Test`, 통합 `*IT` + Docker 필요 테스트는 `@Tag("integration")`(`./gradlew integration`)
-- 공개 스펙은 `OpenApiSpecSnapshotTest`가 기준 파일과 통째로 비교한다. API·설명을 바꾸면 같은 커밋에서 갱신(방법은 실패 메시지)
+- 스펙 전체를 `OpenApiSpecSnapshotTest`가 비교한다. API·설명을 바꾸면 같은 커밋에 갱신(방법: 실패 메시지)
 - 지원 코드: `src/test`의 `DataJpaTestBase`/`WebMvcTestSupport`/`FixedClockTestConfig`/`application-test.yml`(`com.kista.shared.support`), `DomainFixtures`(User), `TradingFixtures`·`StubBrokerApiException`(`tradingcore.support`). `Strategy`·`StrategyCycle`·`CyclePosition`·`Order`·`Account`는 `TradingFixtures` 빌더(`aStrategy()` 등)로만 만든다 — 기본값은 빌더 필드 주석(가드: `TestFixtureConstructorTest`, 도메인 모델 패키지 테스트는 예외)
 - 슬라이스 테스트(`@DataJpaTest`/`@WebMvcTest`)는 상향 탐색으로 앱 클래스를 찾으므로 `@ContextConfiguration`을 쓰지 않는다. 모든 테스트는 같은 `application.yml`·`application-test.yml`로 뜨고, `com.kista.api` 밖(tradingcore·shared) 테스트는 부트스트랩 `com.kista.KistaTestApplication`(`@SpringBootConfiguration @Import(ApiApplication.class)`)을 상향 탐색으로 찾는다. search_path는 root(`finance, kista_ref, public`) 하나라 trading 테이블을 쓰는 테스트 SQL은 `trading.`·`trading_ref.`로 스키마를 한정한다
 - shared 빈은 `PlatformAutoConfiguration`이 올린다. `@WebMvcTest`는 `JwtAuthFilter`/`InternalTokenAuthFilter`가 필요하면 `@Import`하고, 보안이 필요 없는 자체 `@EnableAutoConfiguration` 테스트는 `PlatformAutoConfiguration`을 exclude한다(예: `HousingBenchmarkApiDocsTest`)

@@ -184,4 +184,12 @@ Spring Data JDBC로 바꾸면 record를 그대로 저장해 Entity 44개와 변�
 - 02 T1의 스펙 스냅샷이 달라진다. 필드 이름·타입·required가 하나라도 바뀌면 그 변경을 되돌린다. 스키마 이름만 바뀌었으면 `@Schema(name)`로 맞춘다.
 - T5·T6 뒤 `CyclePositionPersistorDbTest` 등 원장 저장 테스트의 기대값을 바꿔야 통과한다. 되돌린다.
 
+### T1·T2 실행 결과 (2026-12-17, 브랜치 `duet/test/02-spec-snapshot` — `deploy/1222-am` 위)
+
+- T1: R0 뒤 Gradle 프로젝트가 하나라 스냅샷도 하나다(`OpenApiSpecSnapshotTest`, 기준 `src/test/resources/openapi/spec-snapshot.json`, 경로 126·스키마 226). `servers`를 빼고 객체 키만 정렬해 통째로 비교한다(배열 순서·설명·예시 포함). 갱신은 `KISTA_UPDATE_SPEC_SNAPSHOT=true ./gradlew test --tests OpenApiSpecSnapshotTest --rerun`. 변이 확인: 필드 이름 하나를 바꾸면 차이 3건(삭제·추가·required)으로 실패한다.
+- 다른 브랜치가 API나 설명을 바꾸면 합친 뒤 이 테스트가 실패하거나 기준 파일이 충돌한다. 합친 결과에서 위 명령으로 다시 만들고 같은 커밋에 넣는다(손으로 병합하지 않는다).
+- T2: 시범 모듈은 지금 `tradingcore.calendar`다. 기준선 main 파일 19개·918줄 → 18개·900줄. `MarketCalendarPersistenceAdapter`를 `MarketCalendarStore`로 바꾸고 단일 구현 포트 `MarketHolidayStorePort`를 지웠다(쓰기 메서드는 Store의 public 메서드, 스케줄러·Alpaca 어댑터가 직접 주입). `MarketCalendarPort`는 모듈 공개 api이고 구현이 `adapter/out`이라 01 단계 C 4번대로 남겼다. `UsMarketHolidayEntity`를 package-private으로, 월별 휴장일은 날짜만 읽는 JPQL 프로젝션(날짜순 — 전에는 순서 없음)으로. `MarketCalendarRefreshPort`(외부 API)는 01 단계 C에 남긴다.
+- calendar에는 web 계층이 없어(`/api/market/*`는 root `market`) 2-1 View·2-2 Command는 시범하지 못했다. 소프트 삭제도 없어 `@SQLRestriction` 프로젝션 확인도 대상이 없다. 둘 다 T3(가계부)의 첫 View에서 확인한다.
+- 줄 수 감소가 작은 것은 calendar가 이미 얇아서다(복사용 `from()`·Request가 없음). 규칙은 `constraints.md` 영속 줄("Entity·`*JpaRepository`는 package-private, 애그리게이트 `*Store` 뒤")에 넣었다. Entity package-private은 아직 가드가 없다 — T3~T7이 모듈을 옮길 때마다 지키고, 다 옮긴 뒤 가드로 만든다.
+
 배포: T5·T6은 원장 저장 경로를 건드리지만 동작은 같다. 승인 대상은 아니고 매매 시간대 밖에 배포한 뒤 다음 마감 리포트의 원장 행(보유 수량·평단·예수금)을 전날 방식과 대조한다.
