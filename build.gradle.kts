@@ -55,6 +55,7 @@ dependencies {
     // Observability — shared.platform.metrics(MetricsConfig)가 사용
     implementation(libs.micrometer.prometheus)
     implementation(libs.micrometer.otlp)
+    implementation(libs.spring.boot.opentelemetry)
 
     // Apache HttpClient 5 — 직접 사용처는 없지만 런타임 classpath에 있으면 Spring이 RestClient 기본 요청 팩토리로 고른다(제거 시 전 어댑터 동작 변경 — R 단계에서 판단)
     implementation(libs.httpclient5)
