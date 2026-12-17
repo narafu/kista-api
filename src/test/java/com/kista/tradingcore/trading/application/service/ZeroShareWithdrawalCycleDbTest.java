@@ -127,7 +127,7 @@ class ZeroShareWithdrawalCycleDbTest extends DataJpaTestBase {
                 ctx(type), new BigDecimal("40.00"), null);
         assertThat(cycleEnded()).isFalse();
 
-        // 4) 그다음 날 전량 매도 — 직전 보유 3주 → 0주라 이번에는 사이클 종료와 연속 정책이 돈다
+        // 4) 그다음 날 전량 매도 — 직전 보유 3주 → 0주라 이번에는 사이클 종료와 재시작 정책이 돈다
         backdatePositions();
         persistor.saveCyclePosition(DAY1.plusDays(2), new AccountBalance(0, null, new BigDecimal("515.00")),
                 ctx(type), new BigDecimal("45.00"), null);

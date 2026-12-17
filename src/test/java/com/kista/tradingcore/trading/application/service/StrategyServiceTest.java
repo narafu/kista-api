@@ -973,7 +973,7 @@ class StrategyServiceTest {
     @Test
     @DisplayName("update() 호출 시 newSeed가 null이면 재시작 정책만 변경되고 시드는 변경되지 않는다")
     void update_without_newSeed_only_changes_cycleRestart() {
-        Strategy maintained = ACTIVE_STRATEGY.withCycleRestart(TradingFixtures.REINVEST_NONE);
+        Strategy reinvestNone = ACTIVE_STRATEGY.withCycleRestart(TradingFixtures.REINVEST_NONE);
         when(strategyPort.findByIdOrThrow(STRATEGY_ID)).thenReturn(ACTIVE_STRATEGY);
         when(accountPort.requireOwnedAccount(ACCOUNT_ID, USER_ID)).thenReturn(ownerAccount());
         when(strategyPort.updateCycleRestartUnlessArchived(STRATEGY_ID, TradingFixtures.REINVEST_NONE)).thenReturn(true);

@@ -552,7 +552,7 @@ class TradingStatsServiceTest {
     }
 
     @Test
-    void equity_curve_MAINTAIN_이익_교체_뒤에도_손익_1000이_유지된다() {
+    void equity_curve_재투자_0퍼센트_이익_교체_뒤에도_손익_1000이_유지된다() {
         StrategyCycle c1 = cycleOf("10000", "11000", "2026-05-01", "2026-06-01");
         StrategyCycle c2 = cycleOf("10000", null, "2026-06-01", null);
         EquityPoint p = lastPointOfChain(List.of(c1, c2), List.of(
@@ -563,7 +563,7 @@ class TradingStatsServiceTest {
     }
 
     @Test
-    void equity_curve_MAX_이익_교체_뒤에도_원금선이_리셋되지_않는다() {
+    void equity_curve_재투자_100퍼센트_이익_교체_뒤에도_원금선이_리셋되지_않는다() {
         StrategyCycle c1 = cycleOf("10000", "11000", "2026-05-01", "2026-06-01");
         StrategyCycle c2 = cycleOf("11000", null, "2026-06-01", null);
         EquityPoint p = lastPointOfChain(List.of(c1, c2), List.of(
@@ -574,7 +574,7 @@ class TradingStatsServiceTest {
     }
 
     @Test
-    void equity_curve_MAINTAIN_손실_교체_뒤에도_손실_1000이_유지된다() {
+    void equity_curve_재투자_0퍼센트_손실_교체_뒤에도_손실_1000이_유지된다() {
         StrategyCycle c1 = cycleOf("10000", "9000", "2026-05-01", "2026-06-01");
         StrategyCycle c2 = cycleOf("9000", null, "2026-06-01", null);
         EquityPoint p = lastPointOfChain(List.of(c1, c2), List.of(
@@ -597,7 +597,7 @@ class TradingStatsServiceTest {
 
     @Test
     void equity_curve_사이클_3개_체인은_이익_뒤_손실을_누적한다() {
-        StrategyCycle c1 = cycleOf("10000", "11000", "2026-05-01", "2026-06-01"); // +1000, 다음 10000(MAINTAIN)
+        StrategyCycle c1 = cycleOf("10000", "11000", "2026-05-01", "2026-06-01"); // +1000, 다음 10000(재투자 0%)
         StrategyCycle c2 = cycleOf("10000", "9500", "2026-06-01", "2026-07-01");  // -500, 다음 9500
         StrategyCycle c3 = cycleOf("9500", null, "2026-07-01", null);
         EquityPoint p = lastPointOfChain(List.of(c1, c2, c3), List.of(
@@ -1301,7 +1301,7 @@ class TradingStatsServiceTest {
         when(accountPort.findByUserId(USER_ID)).thenReturn(List.of(testAccount()));
         when(strategyPort.findByAccountIds(List.of(ACCOUNT_ID)))
                 .thenReturn(Map.of(ACCOUNT_ID, List.of(STRATEGY, PRIVACY_STRATEGY)));
-        // INFINITE: +1000 회전 뒤 +500으로 끝나고 후속 없음(시드 정책 NONE), PRIVACY: 진행 중 +20
+        // INFINITE: +1000 회전 뒤 +500으로 끝나고 후속 없음(자동 시작 꺼짐), PRIVACY: 진행 중 +20
         StrategyCycle c1 = cycleOf("10000", "11000", "2026-05-01", "2026-06-01");
         StrategyCycle c2 = cycleOf("10000", "10500", "2026-06-01", "2026-06-10");
         StrategyCycle b = activeCycle(PRIVACY_STRATEGY_ID, "500", "2026-06-05");

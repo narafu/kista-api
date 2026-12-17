@@ -7,7 +7,7 @@ import java.math.RoundingMode;
 
 // 사이클 종료(holdings==0) 뒤 재시작 정책 — 자동 시작 여부 + 다음 사이클 재투자 비율(0~100%)
 // 재투자 비율은 직전 사이클 수익 중 다음 사이클 시드에 넣는 몫이다. 손실은 언제나 전부 반영한다.
-// 100 = 원장 전액 이월(옛 MAX), 0 = 시작 금액 유지·수익은 미배정 현금(옛 MAINTAIN). 자동 시작 꺼짐 = 옛 NONE(전략 일시중지)
+// 100 = 원장 전액 이월, 0 = 시작 금액 유지·수익은 미배정 현금. 자동 시작 꺼짐 = 전략 일시중지
 public record CycleRestartPolicy(
         boolean autoStart, // 사이클 종료 후 새 사이클 자동 시작 여부 — false면 전략 PAUSED
         int reinvestPercent // 수익 재투자 비율(%) 0~100 — 자동 시작 꺼짐이어도 재개 시 시드 계산에 쓴다

@@ -1041,20 +1041,20 @@ class BacktestEngineTest {
 
     // 01-02 1주 @100 매수 체결 → 01-03 잔량 매도가 종가 closeOnExit에 체결돼 청산 → 01-03 계획에서 사이클 종료 판정
     // 01-04 기준표는 currentCycleStart=50 → 배수 = 우리 자산 ÷ FIDA 자산(50, 보유 0), 매수 @40은 01-04 종가 70이라 체결되지 않는다
-    private static BacktestEngine.Output runPrivacyExit(RecordingPrivacy recorder, CycleRestartPolicy seedType,
+    private static BacktestEngine.Output runPrivacyExit(RecordingPrivacy recorder, CycleRestartPolicy cycleRestart,
                                                         double closeOnExit) {
-        return runPrivacyExit(recorder, seedType, closeOnExit, "40", 70, false);
+        return runPrivacyExit(recorder, cycleRestart, closeOnExit, "40", 70, false);
     }
 
     // observeNextDay: 01-05 캔들을 덧붙여 01-04 체결 직후 계획 시점 잔고를 recorder로 관찰한다(01-05 기준표 결측 경고가 추가된다)
-    private static BacktestEngine.Output runPrivacyExit(RecordingPrivacy recorder, CycleRestartPolicy seedType,
+    private static BacktestEngine.Output runPrivacyExit(RecordingPrivacy recorder, CycleRestartPolicy cycleRestart,
                                                         double closeOnExit, String nextBuyPrice, double nextClose,
                                                         boolean observeNextDay) {
-        return runPrivacyExit(recorder, seedType, closeOnExit, nextBuyPrice, nextClose, observeNextDay, "1000");
+        return runPrivacyExit(recorder, cycleRestart, closeOnExit, nextBuyPrice, nextClose, observeNextDay, "1000");
     }
 
     // seed: 시작 예수금 — 첫 사이클 기준표 currentCycleStart도 seed라 배수 1.00(1주 매수)
-    private static BacktestEngine.Output runPrivacyExit(RecordingPrivacy recorder, CycleRestartPolicy seedType,
+    private static BacktestEngine.Output runPrivacyExit(RecordingPrivacy recorder, CycleRestartPolicy cycleRestart,
                                                         double closeOnExit, String nextBuyPrice, double nextClose,
                                                         boolean observeNextDay, String seed) {
         List<DailyCandle> candles = new ArrayList<>(List.of(
@@ -1065,7 +1065,7 @@ class BacktestEngineTest {
         if (observeNextDay) candles.add(flat("2024-01-05", nextClose));
         BacktestCommand command = new BacktestCommand(StrategyType.PRIVACY, StrategyTicker.SOXL,
                 LocalDate.parse("2024-01-01"), LocalDate.parse("2024-12-31"), new BigDecimal(seed),
-                null, null, null, 0, null, null, null, null, input(seedType));
+                null, null, null, 0, null, null, null, null, input(cycleRestart));
         return privacyEngine(recorder).run(candles, command, Map.of(
                 LocalDate.parse("2024-01-02"), privacyBase(seed, 0,
                         trade("2024-01-02", OrderType.LOC, OrderDirection.BUY, 1, "100")),
@@ -1077,7 +1077,7 @@ class BacktestEngineTest {
 
     @Test
     @DisplayName("사이클 시드 NONE: 청산되면 새 사이클 없이 매매를 중단한다")
-    void 시드정책_NONE이면_청산_후_매매를_중단한다() {
+    void 자동_시작_끔이면_청산_후_매매를_중단한다() {
         RecordingPrivacy recorder = new RecordingPrivacy();
         BacktestEngine.Output output = runPrivacyExit(recorder, CycleRestartPolicy.STOP, 150);
 
@@ -1089,12 +1089,12 @@ class BacktestEngineTest {
     }
 
     @Test
-    @DisplayName("재투자 0%(옛 MAINTAIN): 시작 금액으로 재시작하고 초과분은 유휴 현금으로 평가금에만 남는다")
-    void 시드정책_MAINTAIN이면_시작_금액으로_재시작한다() {
+    @DisplayName("재투자 0%: 시작 금액으로 재시작하고 초과분은 유휴 현금으로 평가금에만 남는다")
+    void 재투자_0퍼센트면_시작_금액으로_재시작한다() {
         RecordingPrivacy recorder = new RecordingPrivacy();
         BacktestEngine.Output output = runPrivacyExit(recorder, TradingFixtures.REINVEST_NONE, 150);
 
-        // 청산 후 예수금 1,050 중 시작 금액 1,000만 전략 잔고 → 배수 1000/50 = 20 → 20주 (MAX였다면 1050/50 = 21주)
+        // 청산 후 예수금 1,050 중 시작 금액 1,000만 전략 잔고 → 배수 1000/50 = 20 → 20주 (재투자 100%였다면 1050/50 = 21주)
         assertThat(recorder.on("2024-01-03")).singleElement()
                 .satisfies(o -> assertThat(o.quantity()).isEqualTo(20));
         assertThat(output.cycleCount()).isEqualTo(2);
@@ -1119,18 +1119,18 @@ class BacktestEngineTest {
     }
 
     @Test
-    @DisplayName("사이클 투자금 MAX: 청산 시점 예수금 전액으로 재시작한다")
-    void 시드정책_MAX면_전액으로_재시작한다() {
+    @DisplayName("재투자 100%: 청산 시점 예수금 전액으로 재시작한다")
+    void 재투자_100퍼센트면_전액으로_재시작한다() {
         RecordingPrivacy recorder = new RecordingPrivacy();
-        runPrivacyExit(recorder, null, 150); // null = 기본 MAX
+        runPrivacyExit(recorder, null, 150); // null = 기본 재투자 100%
 
         assertThat(recorder.on("2024-01-03")).singleElement()
                 .satisfies(o -> assertThat(o.quantity()).isEqualTo(21));
     }
 
     @Test
-    @DisplayName("재투자 0%(옛 MAINTAIN): 손실로 예수금이 시작 금액보다 적으면 운영처럼 남은 예수금으로 새 사이클을 시작한다")
-    void 시드정책_MAINTAIN인데_예수금이_시작_금액보다_적으면_남은_돈으로_재시작한다() {
+    @DisplayName("재투자 0%: 손실로 예수금이 시작 금액보다 적으면 운영처럼 남은 예수금으로 새 사이클을 시작한다")
+    void 재투자_0퍼센트인데_예수금이_시작_금액보다_적으면_남은_돈으로_재시작한다() {
         RecordingPrivacy recorder = new RecordingPrivacy();
         BacktestEngine.Output output = runPrivacyExit(recorder, TradingFixtures.REINVEST_NONE, 60);
 
@@ -1142,8 +1142,8 @@ class BacktestEngineTest {
     }
 
     @Test
-    @DisplayName("재투자 0%(옛 MAINTAIN): 시작 금액을 넘는 유휴 현금은 매수 예산에 쓰지 않는다(운영 원장 상한)")
-    void 시드정책_MAINTAIN_유휴_현금은_매수_예산에_쓰지_않는다() {
+    @DisplayName("재투자 0%: 시작 금액을 넘는 유휴 현금은 매수 예산에 쓰지 않는다(운영 원장 상한)")
+    void 재투자_0퍼센트_유휴_현금은_매수_예산에_쓰지_않는다() {
         RecordingPrivacy recorder = new RecordingPrivacy();
         // 재시작 후 전략 원장 1,000 + 유휴 50, 20주 @51 = 1,020 > 원장 1,000 → PRIVACY는 축소안이 없어 그날 BUY 전부 거절
         BacktestEngine.Output output = runPrivacyExit(recorder, TradingFixtures.REINVEST_NONE, 150, "51", 51, true);
@@ -1156,8 +1156,8 @@ class BacktestEngineTest {
     }
 
     @Test
-    @DisplayName("재투자 0%(옛 MAINTAIN): 새 시드가 1주 가격 미만이면 운영처럼 새 사이클 없이 매매를 중단한다")
-    void 시드정책_MAINTAIN_시드가_1주_가격_미만이면_중단한다() {
+    @DisplayName("재투자 0%: 새 시드가 1주 가격 미만이면 운영처럼 새 사이클 없이 매매를 중단한다")
+    void 재투자_0퍼센트_시드가_1주_가격_미만이면_중단한다() {
         RecordingPrivacy recorder = new RecordingPrivacy();
         // 시드 100으로 1주 @100 매수 → 150에 청산(원장 150) → 시드 min(100, 150) = 100 < 1주 150
         BacktestEngine.Output output = runPrivacyExit(recorder, TradingFixtures.REINVEST_NONE, 150, "40", 70, false, "100");
@@ -1192,7 +1192,7 @@ class BacktestEngineTest {
 
     @Test
     @DisplayName("사이클 시드 NONE(INFINITE): 청산되면 리버스모드 리셋·재시작 없이 매매를 중단한다")
-    void INFINITE_시드정책_NONE이면_청산_후_매매를_중단한다() {
+    void INFINITE_자동_시작_끔이면_청산_후_매매를_중단한다() {
         RecordingInfinite recorder = new RecordingInfinite();
         BacktestEngine infiniteEngine = new BacktestEngine(new CycleOrderStrategies(List.of(recorder)));
         BacktestCommand command = new BacktestCommand(StrategyType.INFINITE, StrategyTicker.TQQQ,

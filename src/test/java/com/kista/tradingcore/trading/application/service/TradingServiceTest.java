@@ -2325,17 +2325,17 @@ class TradingServiceTest {
                 && tee.userId() == null)); // 현재가·전일종가 null → 실패
     }
 
-    // ── 연속 정책(cycleSeedType) 재등록 테스트 ─────────────────────────────────
+    // ── 사이클 재시작 정책 재등록 테스트 ─────────────────────────────────
 
     @Test
-    void executeBatch_MAINTAIN_holdingsZero_rotatesWithSameDepositAndNotifiesUser() throws InterruptedException {
+    void executeBatch_reinvestNone_holdingsZero_rotatesWithSameDepositAndNotifiesUser() throws InterruptedException {
         BigDecimal initDeposit = new BigDecimal("1000.00");
-        Strategy maintainStrategy = aStrategy()
+        Strategy reinvestNoneStrategy = aStrategy()
                 .accountId(ACCOUNT.id())
                 .cycleRestart(TradingFixtures.REINVEST_NONE)
                 .build();
-        StrategyCycle maintainCycle = aStrategyCycle()
-                .strategyId(maintainStrategy.id())
+        StrategyCycle reinvestNoneCycle = aStrategyCycle()
+                .strategyId(reinvestNoneStrategy.id())
                 .strategyVersionId(UUID.randomUUID())
                 .startAmount(initDeposit)
                 .startDate(LocalDate.now(FIXED).minusDays(1))
@@ -2344,31 +2344,31 @@ class TradingServiceTest {
         stubStartSnapshots(ACCOUNT_REF, Map.of(StrategyTicker.SOXL, new PriceSnapshot(PRICE, PRICE)));
         lenient().when(marketData.confirmedBars(anyCollection(), any(LocalDate.class))).thenReturn(bars(Map.of(StrategyTicker.SOXL, PRICE)));
         when(marketCalendarPort.isMarketOpen(any())).thenReturn(true);
-        when(cycleHistoryPort.findLatestOneByStrategyId(maintainStrategy.id())).thenReturn(Optional.of(FRESH_HISTORY));
+        when(cycleHistoryPort.findLatestOneByStrategyId(reinvestNoneStrategy.id())).thenReturn(Optional.of(FRESH_HISTORY));
         // 사이클 종료 판정: 이전 포지션 holdings > 0 → 진짜 청산으로 판단 (limit 무관, CycleOrderComputer=2, Reporter=1)
-        lenient().when(cycleHistoryPort.findLatestByCycleId(eq(maintainCycle.id()), anyInt())).thenReturn(List.of(NORMAL_HISTORY));
-        when(orderPort.findPlannedOrPlacedByCycleAndDate(eq(maintainCycle.id()), any())).thenReturn(List.of(placedOrder(ACCOUNT, maintainCycle)));
-        when(orderPort.findPlannedByCycleAndDate(eq(maintainCycle.id()), any())).thenReturn(List.of());
-        lenient().when(orderPort.findPlacedByCycleAndDate(eq(maintainCycle.id()), any())).thenReturn(List.of(placedOrder(ACCOUNT, maintainCycle)));
+        lenient().when(cycleHistoryPort.findLatestByCycleId(eq(reinvestNoneCycle.id()), anyInt())).thenReturn(List.of(NORMAL_HISTORY));
+        when(orderPort.findPlannedOrPlacedByCycleAndDate(eq(reinvestNoneCycle.id()), any())).thenReturn(List.of(placedOrder(ACCOUNT, reinvestNoneCycle)));
+        when(orderPort.findPlannedByCycleAndDate(eq(reinvestNoneCycle.id()), any())).thenReturn(List.of());
+        lenient().when(orderPort.findPlacedByCycleAndDate(eq(reinvestNoneCycle.id()), any())).thenReturn(List.of(placedOrder(ACCOUNT, reinvestNoneCycle)));
         lenient().when(tossExecutionPort.getExecutions(any(), any(), any(), eq(ACCOUNT_REF))).thenReturn(List.of());
-        // MAINTAIN은 Toss 실잔고 확인 필수 — initDeposit 이상이면 재등록
+        // 재투자 0%는 Toss 실잔고 확인 필수 — initDeposit 이상이면 재등록
 
-        placeAndReport(List.of(new BatchContext(maintainStrategy, maintainCycle, ACCOUNT, USER)), TODAY);
+        placeAndReport(List.of(new BatchContext(reinvestNoneStrategy, reinvestNoneCycle, ACCOUNT, USER)), TODAY);
 
         // 재등록: StrategyCycle + CyclePosition 원자 저장이 startAmount=initDeposit으로 호출됨
         verify(cycleSnapshotCreator).createCycleAndSnapshot(
-                eq(maintainStrategy.id()), any(UUID.class), eq(initDeposit), eq(PRICE));
+                eq(reinvestNoneStrategy.id()), any(UUID.class), eq(initDeposit), eq(PRICE));
         // 성공 알림 발송
     }
 
     @Test
-    void executeBatch_MAX_holdingsZero_fetchesMarginAndRotatesAndNotifiesUser() throws InterruptedException {
+    void executeBatch_reinvestAll_holdingsZero_fetchesMarginAndRotatesAndNotifiesUser() throws InterruptedException {
         BigDecimal marginAmount = new BigDecimal("2000.00");
-        // MAX: maxSeed = 마지막 CyclePosition.deposit = FRESH_HISTORY.deposit = 1000
-        // actualBalance(2000) >= maxSeed(1000) → targetSeed = 1000
-        Strategy maxStrategy = aStrategy().accountId(ACCOUNT.id()).cycleRestart(CycleRestartPolicy.REINVEST_ALL).build();
-        StrategyCycle maxCycle = aStrategyCycle()
-                .strategyId(maxStrategy.id())
+        // 재투자 100%: ledgerSeed = 마지막 CyclePosition.deposit = FRESH_HISTORY.deposit = 1000
+        // actualBalance(2000) >= ledgerSeed(1000) → targetSeed = 1000
+        Strategy reinvestAllStrategy = aStrategy().accountId(ACCOUNT.id()).cycleRestart(CycleRestartPolicy.REINVEST_ALL).build();
+        StrategyCycle reinvestAllCycle = aStrategyCycle()
+                .strategyId(reinvestAllStrategy.id())
                 .strategyVersionId(UUID.randomUUID())
                 .startAmount(new BigDecimal("500.00"))
                 .startDate(LocalDate.now(FIXED).minusDays(1))
@@ -2378,31 +2378,31 @@ class TradingServiceTest {
         stubStartSnapshots(ACCOUNT_REF, Map.of(StrategyTicker.SOXL, new PriceSnapshot(PRICE, PRICE)));
         lenient().when(marketData.confirmedBars(anyCollection(), any(LocalDate.class))).thenReturn(bars(Map.of(StrategyTicker.SOXL, PRICE)));
         when(marketCalendarPort.isMarketOpen(any())).thenReturn(true);
-        when(cycleHistoryPort.findLatestOneByStrategyId(maxStrategy.id())).thenReturn(Optional.of(FRESH_HISTORY));
+        when(cycleHistoryPort.findLatestOneByStrategyId(reinvestAllStrategy.id())).thenReturn(Optional.of(FRESH_HISTORY));
         // 사이클 종료 판정: 이전 포지션 holdings > 0 → 진짜 청산으로 판단 (limit 무관, CycleOrderComputer=2, Reporter=1)
-        lenient().when(cycleHistoryPort.findLatestByCycleId(eq(maxCycle.id()), anyInt())).thenReturn(List.of(NORMAL_HISTORY));
-        when(orderPort.findPlannedOrPlacedByCycleAndDate(eq(maxCycle.id()), any())).thenReturn(List.of(placedOrder(ACCOUNT, maxCycle)));
-        when(orderPort.findPlannedByCycleAndDate(eq(maxCycle.id()), any())).thenReturn(List.of());
-        lenient().when(orderPort.findPlacedByCycleAndDate(eq(maxCycle.id()), any())).thenReturn(List.of(placedOrder(ACCOUNT, maxCycle)));
+        lenient().when(cycleHistoryPort.findLatestByCycleId(eq(reinvestAllCycle.id()), anyInt())).thenReturn(List.of(NORMAL_HISTORY));
+        when(orderPort.findPlannedOrPlacedByCycleAndDate(eq(reinvestAllCycle.id()), any())).thenReturn(List.of(placedOrder(ACCOUNT, reinvestAllCycle)));
+        when(orderPort.findPlannedByCycleAndDate(eq(reinvestAllCycle.id()), any())).thenReturn(List.of());
+        lenient().when(orderPort.findPlacedByCycleAndDate(eq(reinvestAllCycle.id()), any())).thenReturn(List.of(placedOrder(ACCOUNT, reinvestAllCycle)));
         lenient().when(tossExecutionPort.getExecutions(any(), any(), any(), eq(ACCOUNT_REF))).thenReturn(List.of());
 
-        placeAndReport(List.of(new BatchContext(maxStrategy, maxCycle, ACCOUNT, USER)), TODAY);
+        placeAndReport(List.of(new BatchContext(reinvestAllStrategy, reinvestAllCycle, ACCOUNT, USER)), TODAY);
 
-        // 재등록: 내부 원장(maxSeed=expectedSeed)으로 원자 저장
+        // 재등록: 내부 원장(ledgerSeed=expectedSeed)으로 원자 저장
         verify(cycleSnapshotCreator).createCycleAndSnapshot(
-                eq(maxStrategy.id()), any(UUID.class), eq(expectedSeed), eq(PRICE));
+                eq(reinvestAllStrategy.id()), any(UUID.class), eq(expectedSeed), eq(PRICE));
         // 성공 알림 발송
     }
 
     @Test
-    void executeBatch_MAINTAIN_belowMinRequired_rotatesWithReducedSeedAndNotifiesAdmin() throws InterruptedException {
-        // PRICE=22, minRequired = 968 — MAINTAIN 시드 min(500, 원장 1000)=500 미달이어도 축소 시드로 재등록하고 관리자에게만 알린다
-        Strategy maxStrategy = aStrategy()
+    void executeBatch_reinvestNone_belowMinRequired_rotatesWithReducedSeedAndNotifiesAdmin() throws InterruptedException {
+        // PRICE=22, minRequired = 968 — 재투자 0% 시드 min(500, 원장 1000)=500 미달이어도 축소 시드로 재등록하고 관리자에게만 알린다
+        Strategy reinvestNoneStrategy = aStrategy()
                 .accountId(ACCOUNT.id())
                 .cycleRestart(TradingFixtures.REINVEST_NONE)
                 .build();
-        StrategyCycle maxCycle = aStrategyCycle()
-                .strategyId(maxStrategy.id())
+        StrategyCycle reinvestNoneCycle = aStrategyCycle()
+                .strategyId(reinvestNoneStrategy.id())
                 .strategyVersionId(UUID.randomUUID())
                 .startAmount(new BigDecimal("500.00"))
                 .startDate(LocalDate.now(FIXED).minusDays(1))
@@ -2411,18 +2411,18 @@ class TradingServiceTest {
         stubStartSnapshots(ACCOUNT_REF, Map.of(StrategyTicker.SOXL, new PriceSnapshot(PRICE, PRICE)));
         lenient().when(marketData.confirmedBars(anyCollection(), any(LocalDate.class))).thenReturn(bars(Map.of(StrategyTicker.SOXL, PRICE)));
         when(marketCalendarPort.isMarketOpen(any())).thenReturn(true);
-        when(cycleHistoryPort.findLatestOneByStrategyId(maxStrategy.id())).thenReturn(Optional.of(FRESH_HISTORY));
+        when(cycleHistoryPort.findLatestOneByStrategyId(reinvestNoneStrategy.id())).thenReturn(Optional.of(FRESH_HISTORY));
         // 사이클 종료 판정: 이전 포지션 holdings > 0 → 진짜 청산으로 판단 (limit 무관, CycleOrderComputer=2, Reporter=1)
-        lenient().when(cycleHistoryPort.findLatestByCycleId(eq(maxCycle.id()), anyInt())).thenReturn(List.of(NORMAL_HISTORY));
-        when(orderPort.findPlannedOrPlacedByCycleAndDate(eq(maxCycle.id()), any())).thenReturn(List.of(placedOrder(ACCOUNT, maxCycle)));
-        when(orderPort.findPlannedByCycleAndDate(eq(maxCycle.id()), any())).thenReturn(List.of());
-        lenient().when(orderPort.findPlacedByCycleAndDate(eq(maxCycle.id()), any())).thenReturn(List.of(placedOrder(ACCOUNT, maxCycle)));
+        lenient().when(cycleHistoryPort.findLatestByCycleId(eq(reinvestNoneCycle.id()), anyInt())).thenReturn(List.of(NORMAL_HISTORY));
+        when(orderPort.findPlannedOrPlacedByCycleAndDate(eq(reinvestNoneCycle.id()), any())).thenReturn(List.of(placedOrder(ACCOUNT, reinvestNoneCycle)));
+        when(orderPort.findPlannedByCycleAndDate(eq(reinvestNoneCycle.id()), any())).thenReturn(List.of());
+        lenient().when(orderPort.findPlacedByCycleAndDate(eq(reinvestNoneCycle.id()), any())).thenReturn(List.of(placedOrder(ACCOUNT, reinvestNoneCycle)));
         lenient().when(tossExecutionPort.getExecutions(any(), any(), any(), eq(ACCOUNT_REF))).thenReturn(List.of());
 
-        placeAndReport(List.of(new BatchContext(maxStrategy, maxCycle, ACCOUNT, USER)), TODAY);
+        placeAndReport(List.of(new BatchContext(reinvestNoneStrategy, reinvestNoneCycle, ACCOUNT, USER)), TODAY);
 
         verify(cycleSnapshotCreator).createCycleAndSnapshot(
-                eq(maxStrategy.id()), any(UUID.class), eq(new BigDecimal("500.00")), eq(PRICE));
+                eq(reinvestNoneStrategy.id()), any(UUID.class), eq(new BigDecimal("500.00")), eq(PRICE));
         verify(eventPublisher).publishEvent(argThat((Object ev) -> ev instanceof InsufficientBalanceEvent ibe
                 && ibe.userId() == null && ACCOUNT.id().equals(ibe.accountId()) && ibe.deposit() != null && ibe.ticker() == StrategyTicker.SOXL));
     }

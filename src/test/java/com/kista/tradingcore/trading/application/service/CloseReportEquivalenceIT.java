@@ -20,12 +20,14 @@ import com.kista.tradingcore.calendar.application.port.output.MarketCalendarPort
 import com.kista.tradingcore.calendar.domain.model.MarketSessionTimes;
 import com.kista.tradingcore.privacy.application.port.output.PrivacyTradePort;
 import com.kista.tradingcore.privacy.domain.model.PrivacyTradeBase;
+import com.kista.tradingcore.support.TradingFixtures;
 import com.kista.tradingcore.trading.application.event.TradingErrorEvent;
 import com.kista.tradingcore.trading.application.event.TradingReportReadyEvent;
 import com.kista.tradingcore.trading.application.port.output.StrategyCyclePort;
 import com.kista.tradingcore.trading.application.port.output.StrategyPort;
 import com.kista.tradingcore.trading.application.port.output.TradingUserProfilePort;
 import com.kista.tradingcore.trading.domain.model.BatchContext;
+import com.kista.tradingcore.trading.domain.model.CycleRestartPolicy;
 import com.kista.tradingcore.trading.domain.model.Strategy;
 import com.kista.tradingcore.trading.domain.model.StrategyCycle;
 import com.kista.tradingcore.trading.domain.model.TradingAccount;
@@ -242,7 +244,7 @@ class CloseReportEquivalenceIT {
     // INFINITE 리버스 — 직전 포지션 리버스모드·예수금 150·보유 400 @24(종가 아래) → MOC 매도(REVERSE_INFINITE_MOC_SELL), 체결 후 일반 모드 복귀
     @Test
     void infinite_리버스() throws Exception {
-        Outcome r = run(() -> seedInfinite(StrategyTicker.SOXL, "ACTIVE", "MAINTAIN", "10000", "150", "400", "24.00", true).strategyId());
+        Outcome r = run(() -> seedInfinite(StrategyTicker.SOXL, "ACTIVE", TradingFixtures.REINVEST_NONE, "10000", "150", "400", "24.00", true).strategyId());
 
         assertOutcome(r, "DONE",
                 List.of(
@@ -288,7 +290,7 @@ class CloseReportEquivalenceIT {
     @Test
     void privacy_일반() throws Exception {
         privacyBase = privacyBase(true, "10000");
-        Outcome r = run(() -> seedBase("PRIVACY", StrategyTicker.SOXL, "ACTIVE", "MAINTAIN", "10000", 30, "5000", "100", "19.50").strategyId());
+        Outcome r = run(() -> seedBase("PRIVACY", StrategyTicker.SOXL, "ACTIVE", TradingFixtures.REINVEST_NONE, "10000", 30, "5000", "100", "19.50").strategyId());
 
         assertOutcome(r, "DONE",
                 List.of(
@@ -321,7 +323,7 @@ class CloseReportEquivalenceIT {
     @Test
     void paused_당일접수분() throws Exception {
         Outcome r = run(() -> {
-            Seeded s = seedInfinite(StrategyTicker.SOXL, "PAUSED", "MAINTAIN", "10000", "8000", "100", "19.50", false);
+            Seeded s = seedInfinite(StrategyTicker.SOXL, "PAUSED", TradingFixtures.REINVEST_NONE, "10000", "8000", "100", "19.50", false);
             preplaced(s, "AT_CLOSE", "BUY", "LOC", "INFINITE_EARLY_AVG_BUY", "19.50", 10);
             preplaced(s, "AT_CLOSE", "SELL", "LOC", "INFINITE_LOC_SELL", "21.87", 25);
             return s.strategyId();
@@ -339,14 +341,14 @@ class CloseReportEquivalenceIT {
                 List.of("TradingReportReadyEvent bought=195.00 sold=262.44 legs=2 enabled=true", REPORT_PUSH));
     }
 
-    // (a) PRIVACY 기준표가 장전 가드(MISSING_SELL)로 비워지는 날 — 선접수 SELL 100주 전량 체결로 청산 → MAINTAIN 로테이션.
+    // (a) PRIVACY 기준표가 장전 가드(MISSING_SELL)로 비워지는 날 — 선접수 SELL 100주 전량 체결로 청산 → 재투자 0% 로테이션.
     // 리포트도 기준표를 같은 가드(알림 없이)로 점검해 null로 보므로 로테이션 최소금액 미달(InsufficientBalanceEvent)은 나오지 않는다. 가드 알림은 접수 때 1회만
     @Test
     void a_privacy_기준표_차단일_로테이션() throws Exception {
         privacyBase = privacyBase(false, "100000"); // 보유 중인데 SELL 없음 → 가드가 null, 최소금액 = 100000/2
         fillRule = FillTarget::quantity;            // 전량 체결 → 청산
         Outcome r = run(() -> {
-            Seeded s = seedBase("PRIVACY", StrategyTicker.SOXL, "ACTIVE", "MAINTAIN", "10000", 30, "5000", "100", "19.50");
+            Seeded s = seedBase("PRIVACY", StrategyTicker.SOXL, "ACTIVE", TradingFixtures.REINVEST_NONE, "10000", 30, "5000", "100", "19.50");
             preplaced(s, "AT_CLOSE", "SELL", "LOC", "PRIVACY_SELL_01", "21.00", 100);
             return s.strategyId();
         });
@@ -424,7 +426,7 @@ class CloseReportEquivalenceIT {
     }
 
     private UUID infiniteWithOpenSell(boolean reverse, String deposit, String holdings, String avg) {
-        Seeded s = seedInfinite(StrategyTicker.SOXL, "ACTIVE", "MAINTAIN", "10000", deposit, holdings, avg, reverse);
+        Seeded s = seedInfinite(StrategyTicker.SOXL, "ACTIVE", TradingFixtures.REINVEST_NONE, "10000", deposit, holdings, avg, reverse);
         preplaced(s, "AT_OPEN", "SELL", "LIMIT", "INFINITE_LIMIT_SELL", "23.00", 25);
         return s.strategyId();
     }
@@ -562,7 +564,7 @@ class CloseReportEquivalenceIT {
     record Seeded(UUID accountId, UUID strategyId, UUID versionId, UUID cycleId, UUID positionId) {}
 
     // 계좌(암호화 컬럼) → 전략 → 버전 → 사이클(startDaysAgo 전 시작) → 최신 포지션(1시간 전)
-    private Seeded seedBase(String type, StrategyTicker ticker, String status, String seedType, String startAmount, int startDaysAgo,
+    private Seeded seedBase(String type, StrategyTicker ticker, String status, CycleRestartPolicy cycleRestart, String startAmount, int startDaysAgo,
                             String deposit, String holdings, String avgPrice) {
         UUID accountId = UUID.randomUUID();
         UUID strategyId = UUID.randomUUID();
@@ -574,9 +576,8 @@ class CloseReportEquivalenceIT {
         jdbc.update("INSERT INTO trading.accounts (id, user_id, nickname, broker, account_no, broker_account_code, app_key, secret_key) "
                         + "VALUES (?, ?, '동등성IT', 'TOSS', ?, '01', ?, ?)",
                 accountId, userId, crypto.encrypt("74420614-01"), crypto.encrypt("key"), crypto.encrypt("secret"));
-        // seedType은 옛 3값 표기(NONE=자동 시작 끔, MAINTAIN=재투자 0%, MAX=재투자 100%)를 V29 백필 규칙대로 옮긴다
         jdbc.update("INSERT INTO trading.strategy (id, account_id, type, ticker, status, cycle_auto_start, cycle_reinvest_percent, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
-                strategyId, accountId, type, ticker.name(), status, !"NONE".equals(seedType), "MAINTAIN".equals(seedType) ? 0 : 100, cycleCreated);
+                strategyId, accountId, type, ticker.name(), status, cycleRestart.autoStart(), cycleRestart.reinvestPercent(), cycleCreated);
         jdbc.update("INSERT INTO trading.strategy_version (id, strategy_id, version_no, created_at) VALUES (?, ?, 1, ?)", versionId, strategyId, cycleCreated);
         jdbc.update("INSERT INTO trading.strategy_cycle (id, strategy_id, strategy_version_id, start_amount, open_amount, start_date, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
                 cycleId, strategyId, versionId, new BigDecimal(startAmount), new BigDecimal(startAmount), today.minusDays(startDaysAgo), cycleCreated);
@@ -586,9 +587,9 @@ class CloseReportEquivalenceIT {
         return new Seeded(accountId, strategyId, versionId, cycleId, positionId);
     }
 
-    private Seeded seedInfinite(StrategyTicker ticker, String status, String seedType, String startAmount, String deposit, String holdings,
+    private Seeded seedInfinite(StrategyTicker ticker, String status, CycleRestartPolicy cycleRestart, String startAmount, String deposit, String holdings,
                                 String avgPrice, boolean reverse) {
-        Seeded s = seedBase("INFINITE", ticker, status, seedType, startAmount, 30, deposit, holdings, avgPrice);
+        Seeded s = seedBase("INFINITE", ticker, status, cycleRestart, startAmount, 30, deposit, holdings, avgPrice);
         jdbc.update("INSERT INTO trading.strategy_infinite_version (strategy_version_id, division_count) VALUES (?, 20)", s.versionId());
         jdbc.update("INSERT INTO trading.cycle_position_infinite (cycle_position_id, is_reverse_mode) VALUES (?, ?)", s.positionId(), reverse);
         return s;
@@ -596,7 +597,7 @@ class CloseReportEquivalenceIT {
 
     // VR TQQQ — 14일 전 시작·2주 간격(오늘 롤오버 도래), 적립 0, G=10, pool 0.50
     private Seeded seedVr(String value, String deposit, String holdings, String avgPrice) {
-        Seeded s = seedBase("VR", StrategyTicker.TQQQ, "ACTIVE", "NONE", "10000", 14, deposit, holdings, avgPrice);
+        Seeded s = seedBase("VR", StrategyTicker.TQQQ, "ACTIVE", CycleRestartPolicy.STOP, "10000", 14, deposit, holdings, avgPrice);
         jdbc.update("INSERT INTO trading.strategy_vr_version (strategy_version_id, interval_weeks, band_width, recurring_amount, initial_gradient, g_grace_weeks, "
                 + "g_step_weeks, g_max, initial_pool_limit_rate, p_grace_weeks, p_step_weeks, pool_limit_floor) VALUES (?, 2, 15.00, 0, 10, 0, 0, 10, 0.50, 0, 0, 0.10)", s.versionId());
         jdbc.update("INSERT INTO trading.strategy_cycle_vr (strategy_cycle_id, value, gradient, pool_limit_rate) VALUES (?, ?, 10, 0.50)", s.cycleId(), new BigDecimal(value));
@@ -605,7 +606,7 @@ class CloseReportEquivalenceIT {
 
     // 주식 DCA UPRO — 매일 MOC 500달러 매수, 부족 시 가용만큼
     private Seeded seedDca() {
-        Seeded s = seedBase("DCA", StrategyTicker.UPRO, "ACTIVE", "NONE", "5000", 30, "3000", "10", "20.00");
+        Seeded s = seedBase("DCA", StrategyTicker.UPRO, "ACTIVE", CycleRestartPolicy.STOP, "5000", 30, "3000", "10", "20.00");
         jdbc.update("INSERT INTO trading.strategy_dca_rule (id, strategy_version_id, rule_key, sort_order, direction, frequency, order_type, sizing_type, amount, shortfall_policy) "
                 + "VALUES (?, ?, ?, 0, 'BUY', 'DAILY', 'MOC', 'AMOUNT', 500.00, 'PARTIAL')", UUID.randomUUID(), s.versionId(), DCA_RULE_KEY);
         return s;

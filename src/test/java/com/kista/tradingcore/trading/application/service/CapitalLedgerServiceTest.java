@@ -699,7 +699,7 @@ class CapitalLedgerServiceTest {
     }
 
     @Test
-    @DisplayName("시작 금액 0에서 현금을 추가하면 시작 금액을 남은 장부가 + 추가액으로 다시 잡는다(MAINTAIN 시드가 추가액으로 줄지 않게)")
+    @DisplayName("시작 금액 0에서 현금을 추가하면 시작 금액을 남은 장부가 + 추가액으로 다시 잡는다(재투자 0% 시드가 추가액으로 줄지 않게)")
     void inject_depositAfterStartAmountZero_rebasesToLedgerCostPlusInjection() {
         stub(StrategyType.PRIVACY, BigDecimal.TEN, new BigDecimal("20.0000"), null); // 장부가 = 예수금 500 + 20 × 10 = 700
         stubSmallStartAmount("0.00");
