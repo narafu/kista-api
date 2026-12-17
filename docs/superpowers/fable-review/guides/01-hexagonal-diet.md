@@ -113,6 +113,14 @@ ArchUnit 규칙은 다음으로 바꾼다. 지키려는 성질을 패키지가 �
 1. 포트 97개를 분류한 표를 먼저 만든다: 구현 수, 구현 위치(같은 모듈/다른 모듈), 종류(영속/외부 HTTP/Redis/알림/기타). 2절의 조건 3개에 해당하면 유지 목록에 넣는다.
 2. 영속 포트: `XxxPersistenceAdapter`를 `XxxStore`로 개명하고 포트 참조를 치환한다. 02가 정한 형태에 맞춘다.
 3. 외부 연동 포트: 구현 클래스 이름으로 치환한다.
+   - `MarketCalendarRefreshPort`는 이름만 치환하지 않고 갱신 흐름을 서비스로 옮기면서 지운다.
+     - 지금: `MarketCalendarRefreshScheduler` → `MarketCalendarRefreshPort`(`AlpacaCalendarAdapter`) → `MarketCalendarStore`. 외부 조회 어댑터가 영속 어댑터에 직접 의존하고, 스케줄러도 적재 여부를 보려고 Store를 직접 읽는다.
+     - 목표: 스케줄러 → `MarketCalendarRefreshService`(`calendar/application/service`) → `AlpacaCalendarAdapter`(조회만, `List<MarketCalendarTradingDay>` 반환) + `MarketCalendarStore`(저장).
+     - 스케줄러의 `yearsToCheck`·`yearPresent` 판정도 서비스로 옮긴다. 크론, 락, `SchedulerJobRunner` 호출은 스케줄러에 남긴다.
+     - 서비스의 갱신 메서드에는 `@Transactional`을 붙이지 않는다(트랜잭션 안 외부 HTTP 금지). 트랜잭션은 지금처럼 Store의 `replaceSessionsByYear`·`replaceSessionsByMonth`가 연다.
+     - 동작 유지: 조회나 응답 검증이 실패하면 저장하지 않는다. 초기 적재는 한 연도가 실패해도 나머지 연도를 계속하고 실패를 모아 보고한다. 월간·연간 갱신은 적재 여부와 무관하게 실행한다.
+     - `single-impl-interfaces.txt`에서 `MarketCalendarRefreshPort` 줄을 지우고 `PENDING_REMOVAL_CEILING`을 1 내린다.
+     - 테스트: `MarketCalendarRefreshSchedulerTest`의 연도 판정·부분 실패 검증은 서비스 테스트로 옮기고, `AlpacaCalendarAdapterTest`는 반환값을 검증하게 바꾼다.
 4. 포트에 타입 단위 `@NamedInterface("api")`가 붙어 다른 모듈에 공개돼 있었다면, `api`를 구현 클래스로 옮긴다. 이때 구현 클래스가 `adapter/out` 아래라 모듈 밖에서 adapter를 참조하게 되는 경우는 **인터페이스를 유지한다**(조건 2의 확장: 모듈 밖에 인프라 구현을 노출하지 않는다). 이 목록을 태스크 보고에 적는다.
 5. `interfaces_must_earn_their_keep` 가드를 켠다.
 
