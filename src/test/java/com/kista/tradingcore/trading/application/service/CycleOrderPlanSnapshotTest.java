@@ -1,5 +1,6 @@
 package com.kista.tradingcore.trading.application.service;
 
+import com.kista.tradingcore.trading.application.service.kind.PlanRequest;
 import com.kista.shared.kernel.Currency;
 import com.kista.shared.kernel.DcaFrequency;
 import com.kista.shared.kernel.DcaShortfallPolicy;
@@ -145,8 +146,8 @@ class CycleOrderPlanSnapshotTest {
                 new CyclePositionInfiniteDetail(UUID.randomUUID(), true),
                 new CyclePositionInfiniteDetail(UUID.randomUUID(), false)));
 
-        var plan = computer.compute(new AccountBalance(95, bd("52.00"), bd("40.00")), infiniteStrategy(cycle), bd("49.00"),
-                TRADE_DATE, cycle, null, ACCOUNT_ID, bd("48.00")).orElseThrow();
+        var plan = computer.compute(new AccountBalance(95, bd("52.00"), bd("40.00")), ACCOUNT_ID,
+                new PlanRequest(infiniteStrategy(cycle), cycle, TRADE_DATE, bd("49.00"), bd("48.00"), null, null)).orElseThrow();
 
         assertThat(lines(plan)).containsExactlyElementsOf(List.of(
                 "REVERSE_INFINITE_MOC_SELL|SELL|MOC|AT_CLOSE|0|9"));
@@ -163,8 +164,8 @@ class CycleOrderPlanSnapshotTest {
                 new CyclePositionInfiniteDetail(UUID.randomUUID(), true)));
         when(alpaca.dailyCandles(any(), any())).thenReturn(candles("50.00", "51.00", "52.00", "53.00", "54.10"));
 
-        var plan = computer.compute(new AccountBalance(80, bd("52.00"), bd("800.00")), infiniteStrategy(cycle), bd("49.00"),
-                TRADE_DATE, cycle, null, ACCOUNT_ID, bd("48.00")).orElseThrow();
+        var plan = computer.compute(new AccountBalance(80, bd("52.00"), bd("800.00")), ACCOUNT_ID,
+                new PlanRequest(infiniteStrategy(cycle), cycle, TRADE_DATE, bd("49.00"), bd("48.00"), null, null)).orElseThrow();
 
         assertThat(lines(plan)).containsExactlyElementsOf(List.of(
                 "REVERSE_INFINITE_LOC_BUY|BUY|LOC|AT_CLOSE|52.01|3",
@@ -250,8 +251,8 @@ class CycleOrderPlanSnapshotTest {
                         trade(OrderType.LOC, OrderDirection.SELL, 8, "27.30"),
                         trade(OrderType.LIMIT, OrderDirection.SELL, 15, "29.90")));
 
-        var plan = computer.compute(new AccountBalance(60, bd("25.00"), bd("3000.00")), strategy, bd("25.50"),
-                TRADE_DATE, cycle, base, ACCOUNT_ID, bd("26.10")).orElseThrow();
+        var plan = computer.compute(new AccountBalance(60, bd("25.00"), bd("3000.00")), ACCOUNT_ID,
+                new PlanRequest(strategy, cycle, TRADE_DATE, bd("25.50"), bd("26.10"), base, null)).orElseThrow();
 
         assertThat(lines(plan)).containsExactlyElementsOf(List.of(
                 "PRIVACY_BUY_01|BUY|LOC|AT_CLOSE|23.80|12",
@@ -267,8 +268,8 @@ class CycleOrderPlanSnapshotTest {
         Strategy strategy = aStrategy().id(cycle.strategyId()).accountId(ACCOUNT_ID).type(StrategyType.PRIVACY)
                 .ticker(StrategyTicker.SOXL).build();
 
-        assertThat(computer.compute(new AccountBalance(60, bd("25.00"), bd("3000.00")), strategy, bd("25.50"),
-                TRADE_DATE, cycle, null, ACCOUNT_ID, bd("26.10"))).isEmpty();
+        assertThat(computer.compute(new AccountBalance(60, bd("25.00"), bd("3000.00")), ACCOUNT_ID,
+                new PlanRequest(strategy, cycle, TRADE_DATE, bd("25.50"), bd("26.10"), null, null))).isEmpty();
     }
 
     // ───────────── DCA ─────────────
@@ -290,7 +291,8 @@ class CycleOrderPlanSnapshotTest {
                 new DcaCycleOrderStrategy.DcaRuleInputs(sell, Currency.USD, List.of(bd("60.00")), ledger, BigDecimal.ZERO,
                         null, bd("61.00"), bd("2000.00"))));
 
-        var plan = computer.compute(ledger, strategy, bd("60.00"), TRADE_DATE, cycle, null, ACCOUNT_ID, bd("61.00"), dca)
+        var plan = computer.compute(ledger, ACCOUNT_ID,
+                new PlanRequest(strategy, cycle, TRADE_DATE, bd("60.00"), bd("61.00"), null, dca))
                 .orElseThrow();
 
         assertThat(lines(plan)).containsExactlyElementsOf(List.of(
@@ -305,7 +307,8 @@ class CycleOrderPlanSnapshotTest {
 
     private Optional<CycleOrderStrategy.OrderPlan> computeInfinite(AccountBalance balance, BigDecimal prevClose) {
         StrategyCycle cycle = infiniteCycle();
-        return computer.compute(balance, infiniteStrategy(cycle), prevClose, TRADE_DATE, cycle, null, ACCOUNT_ID, bd("48.00"));
+        return computer.compute(balance, ACCOUNT_ID,
+                new PlanRequest(infiniteStrategy(cycle), cycle, TRADE_DATE, prevClose, bd("48.00"), null, null));
     }
 
     private Optional<CycleOrderStrategy.OrderPlan> computeVr(AccountBalance balance, BigDecimal value, BigDecimal currentPrice) {
@@ -320,7 +323,8 @@ class CycleOrderPlanSnapshotTest {
         when(orderPort.sumFilledBuyAmountByCycleId(cycle.id())).thenReturn(bd("120.00"));
         when(cyclePositionPort.findFirstOne(cycle.id())).thenReturn(Optional.of(
                 CyclePosition.cycleStartSnapshot(cycle.id(), bd("1000.00"), bd("20.00"))));
-        return computer.compute(balance, strategy, bd("20.50"), TRADE_DATE, cycle, null, ACCOUNT_ID, currentPrice);
+        return computer.compute(balance, ACCOUNT_ID,
+                new PlanRequest(strategy, cycle, TRADE_DATE, bd("20.50"), currentPrice, null, null));
     }
 
     private static StrategyCycle infiniteCycle() {

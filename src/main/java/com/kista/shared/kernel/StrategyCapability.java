@@ -35,8 +35,6 @@ public record StrategyCapability(
             boolean fixesPricesAtPlan,      // 계획 시점 지정가를 고정해 예산 배정 전 재캡을 건너뛰는지 (DCA)
             boolean recordsRounds           // 규칙 회차 이력을 기록하는지 (DCA) — 회차 입력 수집·skip 이력·예산 거절 기록
     ) {
-        // 모든 플래그 false — 테스트·기본값용
-        public static final CycleFlags NONE = new CycleFlags(false, false, false, false, false, false, false);
     }
 
     public boolean requiresPrevClose() { return cycleFlags.requiresPrevClose(); }

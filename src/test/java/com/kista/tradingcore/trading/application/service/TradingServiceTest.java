@@ -2448,7 +2448,7 @@ class TradingServiceTest {
         CyclePosition vrOpening = CyclePosition.cycleStartSnapshot(
                 vrCycle.id(), new BigDecimal("5000.00"), new BigDecimal("22.00"));
 
-        // VR 사이클·버전 상세 — CycleOrderComputer에서 VrInputs 조립 시 조회됨
+        // VR 사이클·버전 상세 — CycleOrderComputer에서 VrInput 조립 시 조회됨
         StrategyCycleVrDetail cycleVr = new StrategyCycleVrDetail(
                 vrCycle.id(), new BigDecimal("1000.00"), 10, new BigDecimal("2500.00"), 0L);
         StrategyVrDetail vrDetail = new StrategyVrDetail(vrVersionId, 4, new BigDecimal("15.00"), 0,
@@ -2484,7 +2484,7 @@ class TradingServiceTest {
         when(cycleHistoryPort.findLatestOneByStrategyId(vrStrat.id())).thenReturn(Optional.of(vrHistory));
         when(cycleHistoryPort.findFirstOne(vrCycle.id())).thenReturn(Optional.of(vrOpening));
         when(orderPort.findPlannedOrPlacedByCycleAndDate(eq(vrCycle.id()), any())).thenReturn(List.of());
-        // VR 전용 포트 — CycleOrderComputer가 VrInputs 조립 시 호출
+        // VR 전용 포트 — CycleOrderComputer가 VrInput 조립 시 호출
         when(strategyCycleVrPort.findByCycleId(vrCycle.id())).thenReturn(Optional.of(cycleVr));
         when(strategyVrDetailPort.findByStrategyVersionId(vrVersionId)).thenReturn(Optional.of(vrDetail));
         when(orderPort.sumFilledBuyAmountByCycleId(vrCycle.id())).thenReturn(BigDecimal.ZERO);
@@ -2498,7 +2498,7 @@ class TradingServiceTest {
 
         placeAndReport(List.of(new BatchContext(vrStrat, vrCycle, ACCOUNT, USER)), TODAY);
 
-        // VR 전용 포트 호출 검증 — CycleOrderComputer가 VrInputs를 올바르게 조립했음을 확인
+        // VR 전용 포트 호출 검증 — CycleOrderComputer가 VrInput를 올바르게 조립했음을 확인
         verify(strategyCycleVrPort).findByCycleId(vrCycle.id());
         verify(strategyVrDetailPort).findByStrategyVersionId(vrVersionId);
         verify(orderPort).sumFilledBuyAmountByCycleId(vrCycle.id());

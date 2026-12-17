@@ -74,7 +74,7 @@ class StrategyCreationService {
         ResolvedCreation resolved = resolveCreationSettings(cmd);
         CreationDraft draft = plan(userId, account, cmd, resolved);
 
-        // 저장 5단계(strategy·version·detail·cycle·position)는 별도 빈의 한 트랜잭션 — 중간 실패 시 부분 저장 없이 롤백
+        // 저장 5단계(strategy·version·cycle·position·종류별 상세)는 별도 빈의 한 트랜잭션 — 중간 실패 시 부분 저장 없이 롤백
         // (증권사 호출은 plan에서 이미 끝났으므로 트랜잭션이 HTTP 대기를 물지 않는다)
         Strategy strategy;
         try {

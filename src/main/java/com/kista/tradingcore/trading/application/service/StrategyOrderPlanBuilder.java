@@ -1,4 +1,5 @@
 package com.kista.tradingcore.trading.application.service;
+import com.kista.tradingcore.trading.application.service.kind.PlanRequest;
 import com.kista.tradingcore.matching.domain.strategy.DcaInput;
 import com.kista.tradingcore.trading.application.service.support.TradingBalanceLoader;
 
@@ -86,8 +87,8 @@ class StrategyOrderPlanBuilder {
                 : null;
         CycleOrderStrategy.OrderPlan plan;
         try {
-            plan = orderComputer.compute(
-                    balance, strategy, prevClosePrice, today, currentCycle, privacyBase, account.id(), null, dcaInputs)
+            plan = orderComputer.compute(balance, account.id(),
+                            new PlanRequest(strategy, currentCycle, today, prevClosePrice, null, privacyBase, dcaInputs))
                     .orElse(null);
         } catch (PrivacyValuationException e) {
             // 자산 평가 불가 — 미리보기는 500 대신 기준표 차단으로 표시

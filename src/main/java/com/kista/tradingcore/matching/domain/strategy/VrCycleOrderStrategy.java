@@ -47,7 +47,7 @@ public class VrCycleOrderStrategy implements CycleOrderStrategy<VrInput> {
         log.info("[accountId={}] VR 전략 계산: holdings={}, value={}, lowerBand={}, upperBand={}, orders={}",
                 ctx.accountId(), position.holdings(), position.value(),
                 position.lowerBand(), position.upperBand(), orders.size());
-        // vrPosition을 OrderPlan에 함께 실어 보낸다 — BuyOrderPriceCapper가 접수 전 VR BUY 재산정(capBuyOrders)에 재사용
+        // position을 OrderPlan.state에 실어 보낸다 — BuyOrderPriceCapper가 접수 전 VR BUY 재산정(capBuyOrders)에 재사용
         return Optional.of(new OrderPlan(position, orders));
     }
 

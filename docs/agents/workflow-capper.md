@@ -4,7 +4,7 @@
 
 ### BuyOrderPriceCapper 보정 주문
 
-INFINITE/PRIVACY/VR 세 전략 모두 대상이며, 단일 진입점 `BuyOrderPriceCapper.capIfNeeded(type, atOpen, ...)`가 `type`(`StrategyType`: INFINITE/PRIVACY/VR)과 `atOpen`(AT_CLOSE/AT_OPEN 스코프) 두 파라미터로 처리한다 — AT_OPEN 스코프(`atOpen=true`)는 `findAtOpenPlannedByCycleAndDate`로 AT_OPEN PLANNED만 조회해 동일 사이클의 미도래 AT_CLOSE PLANNED를 건드리지 않는다. `capIfNeeded` 내부는 `cycleOrderStrategies.of(type)`으로 얻은 `CycleOrderStrategy`의 `capBuyOrders(buyOrders, cap, position, vrPosition, ticker, tradeDate)`(캡 초과 BUY 재산정 — INFINITE/VR은 사다리 전체 재구성, PRIVACY는 개별 가격 치환)와 `capsIndividualOrders()`(true=PRIVACY 개별 취소·재저장, false=INFINITE/VR 전체 취소·재저장)로 다형성 분기한다. AT_CLOSE 접수(`TradingOrderExecutor.placeOrders()`)와 AT_OPEN 접수(`placeAtOpenOrders()`) 양쪽에서 `cycleOrderStrategies.of(strategy.type()).needsCapCheck(position, vrPosition)` skip 가드는 호출측 `TradingOrderExecutor.applyCap`에 있다(`capIfNeeded`가 `@Transactional`이라 내부에 두면 skip 케이스마다 빈 트랜잭션이 열리기 때문).
+INFINITE/PRIVACY/VR 세 전략 모두 대상이며, 단일 진입점 `BuyOrderPriceCapper.capIfNeeded(type, atOpen, ...)`가 `type`(`StrategyType`: INFINITE/PRIVACY/VR)과 `atOpen`(AT_CLOSE/AT_OPEN 스코프) 두 파라미터로 처리한다 — AT_OPEN 스코프(`atOpen=true`)는 `findAtOpenPlannedByCycleAndDate`로 AT_OPEN PLANNED만 조회해 동일 사이클의 미도래 AT_CLOSE PLANNED를 건드리지 않는다. `capIfNeeded` 내부는 `cycleOrderStrategies.of(type)`으로 얻은 `CycleOrderStrategy`의 `capBuyOrders(buyOrders, cap, planState, ticker, tradeDate)`(캡 초과 BUY 재산정 — INFINITE/VR은 사다리 전체 재구성, PRIVACY는 개별 가격 치환)와 `type.capability().capsIndividualOrders()`(true=PRIVACY 개별 취소·재저장, false=INFINITE/VR 전체 취소·재저장)로 다형성 분기한다. AT_CLOSE 접수(`TradingOrderExecutor.placeOrders()`)와 AT_OPEN 접수(`placeAtOpenOrders()`) 양쪽에서 `cycleOrderStrategies.of(strategy.type()).needsCapCheck(planState)` skip 가드는 호출측 `TradingOrderExecutor.applyCap`에 있다(`capIfNeeded`가 `@Transactional`이라 내부에 두면 skip 케이스마다 빈 트랜잭션이 열리기 때문).
 
 #### INFINITE 전략 (전후반 공통, StrategyType.INFINITE)
 - 신규 후보는 `prepareForAllocation`에서 cap 후 base BUY 재산정과 correction BUY 생성을 먼저 수행하며, 이 최종 BUY 총액이 원장 상한 판정 입력이 된다. 이 단계에서는 영속화하지 않는다.
@@ -13,7 +13,7 @@ INFINITE/PRIVACY/VR 세 전략 모두 대상이며, 단일 진입점 `BuyOrderPr
 - 전반(buyOrders 2건): `computeEarlyBuys` — cappedAvg/cappedRef 기준 buy①② 재산정, 동가 시 병합
 - 후반(buyOrders 1건): `computeSingleBuy` — cappedPrice 기준 단일 LOC 수량 재산정
 - **cap을 두는 이유**: LOC 지정가가 실제 종가와 크게 벌어지면(경험상 15~20%, 증권사마다 다름) 증권사가 주문 실수로 보고 거부한다. 5%는 접수(장 마감 30분 전) 현재가 기준이라 남은 30분 추가 하락에 10~15% 여유를 둔 값이다. 대가는 마감 30분 내 5% 넘게 반등하면 원래 매수가보다 싸도 미체결이라는 점 — cap이 걸리는 날은 이미 급락한 날이라 추가 하락 쪽을 막는다(`PriceCapPolicy` 주석)
-- **리버스모드 쿼터매수 BUY**(`ReverseInfiniteStrategy.LOC_BUY_LEG`): 가격만 cap으로 낮추고 수량은 쿼터 예산(원장 예수금/4) ÷ cap으로 재산정한다(`ReverseModePosition.quotaBuyQuantity` — 별지점 경로와 공용). 일반모드 cap과 같은 예산 보존 방식이다. 리버스 plan도 cap용 `InfinitePosition`을 싣고 `OrderPlan.reverseMode=true`라, `capBuyOrders`가 일반모드 사다리 재구성보다 먼저 분기하고 미리보기는 `displayPosition()`(null)으로 회차·기준가를 내보내지 않는다. 별지점이 5거래일 종가 평균이라 급락 구간(리버스 진입 구간)에서 종가와 벌어지기 쉽다
+- **리버스모드 쿼터매수 BUY**(`ReverseInfiniteStrategy.LOC_BUY_LEG`): 가격만 cap으로 낮추고 수량은 쿼터 예산(원장 예수금/4) ÷ cap으로 재산정한다(`ReverseModePosition.quotaBuyQuantity` — 별지점 경로와 공용). 일반모드 cap과 같은 예산 보존 방식이다. 리버스 plan의 상태는 cap용 `InfinitePosition`을 감싼 `PlanState.ReverseInfinite`라, `capBuyOrders`가 일반모드 사다리 재구성보다 먼저 분기하고 미리보기는 `displayPosition()`(null)으로 회차·기준가를 내보내지 않는다. 별지점이 5거래일 종가 평균이라 급락 구간(리버스 진입 구간)에서 종가와 벌어지기 쉽다
   - 예산 소진 판정(`isQuotaBuyExhausted` → 동일 수량 MOC 매도 전환)은 계획 시점에 cap 전 가격(별지점 − 0.01)으로 정해진다 — cap 후 가격이면 1주를 살 수 있는 날도 MOC 매도로 간다(현행 유지)
 - **보정 주문 (전후반 공통)**: cap 경로 전용이 아니라 `InfiniteStrategy.buildOrders`가 일반모드 BUY(base) 바로 뒤에 상시 붙이고(isFinalRound·리버스 제외), cap 재산정 시 base와 함께 다시 계산한다. `CORRECTION_ORDER_COUNT`(=3)회 LOC 1주 추가
   - 가격 = `unitAmount / (누적수량 + 1)` (FLOOR, scale=2) — `buildOrders`에서도 `trimCorrectionsToBudget`을 적용한다 — 매 회 직전까지 추가된 주문 수량 합산 기준
@@ -31,13 +31,13 @@ INFINITE/PRIVACY/VR 세 전략 모두 대상이며, 단일 진입점 `BuyOrderPr
 - 신규 후보는 원장 상한 판정 전에 cap 초과 BUY 가격만 교체한 금액으로 한도를 검증하며, 이 단계에서는 영속화하지 않는다.
 - 트리거: PLANNED BUY 주문가 중 하나라도 `currentPrice × 1.05`(`PriceCapPolicy`) 초과 시 (`capIfNeeded(StrategyType.PRIVACY, ...)`)
 - **수량 재산정 없음** — cap 초과 BUY 주문가만 `currentPrice × 1.05`로 교체, 수량은 FIDA 원본 유지 (`PrivacyCycleOrderStrategy.capBuyOrders()`)
-- `TradingOrderExecutor.placeOrders()`: PRIVACY는 `needsCapCheck()`가 기본값(항상 true)이라 position/vrPosition null 가드 대상이 아니며(`applyCap`의 skip 가드는 INFINITE/VR가 override한 `needsCapCheck()`에서만 실질적으로 걸림) 항상 `capIfNeeded` 호출
+- `TradingOrderExecutor.placeOrders()`: PRIVACY는 `needsCapCheck()`가 기본값(항상 true)이라 `PlanState` 유무 가드 대상이 아니며(`applyCap`의 skip 가드는 INFINITE/VR가 override한 `needsCapCheck()`에서만 실질적으로 걸림) 항상 `capIfNeeded` 호출
 - `TradingService`: PRIVACY도 `startPrice = price`로 `CycleState`에 전달
 - PRIVACY BUY도 항상 AT_CLOSE라 `capIfNeeded(StrategyType.PRIVACY, atOpen=true, ...)`은 실질 no-op (대칭성 유지 목적)
-- `PrivacyCycleOrderStrategy.capsIndividualOrders() = true` — 값이 바뀐 행만 개별 취소·재저장(`BuyOrderPriceCapper.applyIndividualCap`), 변하지 않은 행은 DB에 그대로 둔다
+- PRIVACY의 `capability().capsIndividualOrders() = true` — 값이 바뀐 행만 개별 취소·재저장(`BuyOrderPriceCapper.applyIndividualCap`), 변하지 않은 행은 DB에 그대로 둔다
 
 #### VR 전략 (StrategyType.VR)
 - bootstrap 주문(LOC+AT_CLOSE, `PriceCapPolicy.capFor(referencePrice)` = referencePrice×1.05)은 사다리 공식과 무관한 별도 산정식이라 보정 대상에서 제외한다 — BUY 중 하나라도 `OrderType.LOC`이면 이번 배치 전체를 bootstrap으로 판별해 skip(`VrCycleOrderStrategy.isVrBootstrapShaped`, private static — `capBuyOrders()` 내부에서 호출)
 - 사다리(LIMIT+AT_OPEN) BUY만 보정 대상: cap 초과 시 기존 buyOrders 인자 없이 `VrPosition`+cap만으로 `VrStrategy.buildCappedBuyOrders()`가 사다리 전체를 자기완결적으로 재생성 — poolLimit·pool 한도 내로 자연 재수렴
 - AT_CLOSE 스코프(`capIfNeeded(StrategyType.VR, atOpen=false, ...)`)는 사이클+거래일 전체 PLANNED BUY를, AT_OPEN 스코프(`atOpen=true`)는 `findAtOpenPlannedByCycleAndDate`로 사다리 BUY만 조회 — bootstrap이 같은 사이클에 공존해도 스코프 밖이라 자연히 제외됨
-- `VrCycleOrderStrategy.capsIndividualOrders()`는 기본값(false) 유지 — 사다리 전체 취소·재저장(`BuyOrderPriceCapper.applyBatchCap`)
+- VR의 `capability().capsIndividualOrders()`는 false — 사다리 전체 취소·재저장(`BuyOrderPriceCapper.applyBatchCap`)

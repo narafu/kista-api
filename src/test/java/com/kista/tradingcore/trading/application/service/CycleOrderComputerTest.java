@@ -1,5 +1,6 @@
 package com.kista.tradingcore.trading.application.service;
 
+import com.kista.tradingcore.trading.application.service.kind.PlanRequest;
 import com.kista.tradingcore.trading.domain.model.Order;
 import com.kista.shared.kernel.OrderDirection;
 import com.kista.tradingcore.trading.domain.model.Strategy; import com.kista.tradingcore.trading.domain.model.*;
@@ -31,7 +32,7 @@ import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 import com.kista.shared.kernel.StrategyType;
 
-// CycleOrderComputer 단위 테스트: VR 분기 VrInputs 조립, fail-fast, 비VR null 유지
+// CycleOrderComputer 단위 테스트: VR 분기 VrInput 조립, fail-fast, 비VR null 유지
 @ExtendWith(MockitoExtension.class)
 class CycleOrderComputerTest {
 
@@ -103,8 +104,8 @@ class CycleOrderComputerTest {
     }
 
     @Test
-    @DisplayName("VR 전략 — VrInputs 4필드 모두 조립 후 buildOrders까지 전달")
-    void compute_vrStrategy_assemblesVrInputsCorrectly() {
+    @DisplayName("VR 전략 — VrInput 4필드 모두 조립 후 buildOrders까지 전달")
+    void compute_vrStrategy_assemblesVrInputCorrectly() {
         // VR 사이클 상세 (value·poolLimitRate)
         StrategyCycleVrDetail cycleVr = new StrategyCycleVrDetail(
                 VR_CYCLE.id(), new BigDecimal("1000.00"), 10, new BigDecimal("2500.00"), 0L);
@@ -119,9 +120,10 @@ class CycleOrderComputerTest {
         when(vrStrategy.buildOrders(any(VrPosition.class), eq(StrategyTicker.SOXL), any(), any()))
                 .thenReturn(List.of());
 
-        computer.compute(BALANCE, VR_STRATEGY, null, LocalDate.now(), VR_CYCLE, null, null, CURRENT_PRICE);
+        computer.compute(BALANCE, null,
+                new PlanRequest(VR_STRATEGY, VR_CYCLE, LocalDate.now(), null, CURRENT_PRICE, null, null));
 
-        // VrInputs 조립 확인: value·bandWidth·poolLimit·poolUsed·currentPrice가 VrPosition에 전달됨
+        // VrInput 조립 확인: value·bandWidth·poolLimit·poolUsed·currentPrice가 VrPosition에 전달됨
         verify(strategyCycleVrPort).findByCycleId(VR_CYCLE.id());
         verify(strategyVrDetailPort).findByStrategyVersionId(STRATEGY_VERSION_ID);
         verify(orderPort).sumFilledBuyAmountByCycleId(VR_CYCLE.id());
@@ -152,7 +154,8 @@ class CycleOrderComputerTest {
         when(vrStrategy.buildOrders(any(VrPosition.class), eq(StrategyTicker.SOXL), any(), any()))
                 .thenReturn(List.of());
 
-        computer.compute(BALANCE, VR_STRATEGY, null, VR_TRADE_DATE, rolloverCycle, null, null, CURRENT_PRICE);
+        computer.compute(BALANCE, null,
+                new PlanRequest(VR_STRATEGY, rolloverCycle, VR_TRADE_DATE, null, CURRENT_PRICE, null, null));
 
         var captor = org.mockito.ArgumentCaptor.forClass(VrPosition.class);
         verify(vrStrategy).buildOrders(captor.capture(), eq(StrategyTicker.SOXL), eq(CURRENT_PRICE), eq(VR_TRADE_DATE));
@@ -194,7 +197,8 @@ class CycleOrderComputerTest {
         when(vrStrategy.buildOrders(any(VrPosition.class), eq(StrategyTicker.SOXL), any(), any()))
                 .thenReturn(List.of());
 
-        computer.compute(BALANCE, VR_STRATEGY, null, VR_TRADE_DATE, rolloverCycle, null, null, CURRENT_PRICE);
+        computer.compute(BALANCE, null,
+                new PlanRequest(VR_STRATEGY, rolloverCycle, VR_TRADE_DATE, null, CURRENT_PRICE, null, null));
 
         var captor = org.mockito.ArgumentCaptor.forClass(VrPosition.class);
         verify(vrStrategy).buildOrders(captor.capture(), eq(StrategyTicker.SOXL), eq(CURRENT_PRICE), eq(VR_TRADE_DATE));
@@ -234,7 +238,8 @@ class CycleOrderComputerTest {
         when(vrStrategy.buildOrders(any(VrPosition.class), eq(StrategyTicker.SOXL), any(), any()))
                 .thenReturn(List.of());
 
-        computer.compute(BALANCE, VR_STRATEGY, null, VR_TRADE_DATE, firstCycle, null, null, CURRENT_PRICE);
+        computer.compute(BALANCE, null,
+                new PlanRequest(VR_STRATEGY, firstCycle, VR_TRADE_DATE, null, CURRENT_PRICE, null, null));
 
         var captor = org.mockito.ArgumentCaptor.forClass(VrPosition.class);
         verify(vrStrategy).buildOrders(captor.capture(), eq(StrategyTicker.SOXL), eq(CURRENT_PRICE), eq(VR_TRADE_DATE));
@@ -274,7 +279,8 @@ class CycleOrderComputerTest {
         when(vrStrategy.buildOrders(any(VrPosition.class), eq(StrategyTicker.SOXL), any(), any()))
                 .thenReturn(List.of());
 
-        computer.compute(BALANCE, VR_STRATEGY, null, VR_TRADE_DATE, firstCycle, null, null, CURRENT_PRICE);
+        computer.compute(BALANCE, null,
+                new PlanRequest(VR_STRATEGY, firstCycle, VR_TRADE_DATE, null, CURRENT_PRICE, null, null));
 
         var captor = org.mockito.ArgumentCaptor.forClass(VrPosition.class);
         verify(vrStrategy).buildOrders(captor.capture(), eq(StrategyTicker.SOXL), eq(CURRENT_PRICE), eq(VR_TRADE_DATE));
@@ -305,7 +311,8 @@ class CycleOrderComputerTest {
         when(vrStrategy.buildOrders(any(VrPosition.class), eq(StrategyTicker.SOXL), any(), any()))
                 .thenReturn(List.of());
 
-        computer.compute(BALANCE, VR_STRATEGY, null, VR_TRADE_DATE, rolloverCycle, null, null, CURRENT_PRICE);
+        computer.compute(BALANCE, null,
+                new PlanRequest(VR_STRATEGY, rolloverCycle, VR_TRADE_DATE, null, CURRENT_PRICE, null, null));
 
         var captor = org.mockito.ArgumentCaptor.forClass(VrPosition.class);
         verify(vrStrategy).buildOrders(captor.capture(), eq(StrategyTicker.SOXL), eq(CURRENT_PRICE), eq(VR_TRADE_DATE));
@@ -325,7 +332,8 @@ class CycleOrderComputerTest {
         when(cyclePositionPort.findFirstOne(VR_CYCLE.id())).thenReturn(Optional.empty());
 
         assertThatThrownBy(() ->
-                computer.compute(BALANCE, VR_STRATEGY, null, LocalDate.now(), VR_CYCLE, null, null, CURRENT_PRICE))
+                computer.compute(BALANCE, null,
+                new PlanRequest(VR_STRATEGY, VR_CYCLE, LocalDate.now(), null, CURRENT_PRICE, null, null)))
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessage("VR 시작 포지션이 없습니다.");
     }
@@ -336,7 +344,8 @@ class CycleOrderComputerTest {
         when(strategyCycleVrPort.findByCycleId(VR_CYCLE.id())).thenReturn(Optional.empty());
 
         assertThatThrownBy(() ->
-                computer.compute(BALANCE, VR_STRATEGY, null, LocalDate.now(), VR_CYCLE, null, null, CURRENT_PRICE))
+                computer.compute(BALANCE, null,
+                new PlanRequest(VR_STRATEGY, VR_CYCLE, LocalDate.now(), null, CURRENT_PRICE, null, null)))
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessage("VR 사이클 상세가 없습니다.");
     }
@@ -350,7 +359,8 @@ class CycleOrderComputerTest {
         when(strategyVrDetailPort.findByStrategyVersionId(STRATEGY_VERSION_ID)).thenReturn(Optional.empty());
 
         assertThatThrownBy(() ->
-                computer.compute(BALANCE, VR_STRATEGY, null, LocalDate.now(), VR_CYCLE, null, null, CURRENT_PRICE))
+                computer.compute(BALANCE, null,
+                new PlanRequest(VR_STRATEGY, VR_CYCLE, LocalDate.now(), null, CURRENT_PRICE, null, null)))
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessage("VR 전략 버전 상세가 없습니다.");
     }
@@ -361,8 +371,8 @@ class CycleOrderComputerTest {
         when(infiniteStrategy.buildOrders(any(InfinitePosition.class), any(LocalDate.class)))
                 .thenReturn(List.of());
 
-        computer.compute(BALANCE, INFINITE_STRATEGY, new BigDecimal("20.00"),
-                LocalDate.now(), INFINITE_CYCLE, null, null, CURRENT_PRICE);
+        computer.compute(BALANCE, null,
+                new PlanRequest(INFINITE_STRATEGY, INFINITE_CYCLE, LocalDate.now(), new BigDecimal("20.00"), CURRENT_PRICE, null, null));
 
         // VR 전용 포트 미호출 확인
         verify(strategyCycleVrPort, never()).findByCycleId(any());
@@ -379,8 +389,8 @@ class CycleOrderComputerTest {
                 new com.kista.tradingcore.trading.domain.model.CyclePositionInfiniteDetail(UUID.randomUUID(), true)));
         when(cyclePositionPort.findLatestWithInfiniteDetailByCycleId(cycleId, 5)).thenReturn(List.of());
 
-        computer.compute(BALANCE, INFINITE_STRATEGY, new BigDecimal("20.00"),
-                LocalDate.now(), INFINITE_CYCLE, null, null, CURRENT_PRICE);
+        computer.compute(BALANCE, null,
+                new PlanRequest(INFINITE_STRATEGY, INFINITE_CYCLE, LocalDate.now(), new BigDecimal("20.00"), CURRENT_PRICE, null, null));
 
         verify(cyclePositionPort).findLatestWithInfiniteDetailByCycleId(cycleId, 5);
         verify(cyclePositionPort, never()).findLatestByCycleId(any(), anyInt());
@@ -416,8 +426,8 @@ class CycleOrderComputerTest {
         when(strategyVrDetailPort.findByStrategyVersionId(STRATEGY_VERSION_ID)).thenReturn(Optional.of(vrDetail));
         when(orderPort.sumFilledBuyAmountByCycleId(VR_CYCLE.id())).thenReturn(BigDecimal.ZERO);
 
-        Optional<CycleOrderStrategy.OrderPlan> planOpt = realComputer.compute(
-                balance, VR_STRATEGY, null, LocalDate.now(), VR_CYCLE, null, null, currentPrice);
+        Optional<CycleOrderStrategy.OrderPlan> planOpt = realComputer.compute(balance, null,
+                new PlanRequest(VR_STRATEGY, VR_CYCLE, LocalDate.now(), null, currentPrice, null, null));
 
         assertThat(planOpt).isPresent();
         // vrPosition도 함께 실려 있어야 VrCycleOrderStrategy.capBuyOrders()의 접수 전 보정이 가능하다
@@ -447,7 +457,8 @@ class CycleOrderComputerTest {
                 .thenReturn(List.of());
 
         // currentPrice=null (preview 경로)
-        computer.compute(BALANCE, VR_STRATEGY, null, LocalDate.now(), VR_CYCLE, null, null, null);
+        computer.compute(BALANCE, null,
+                new PlanRequest(VR_STRATEGY, VR_CYCLE, LocalDate.now(), null, null, null, null));
 
         // buildOrders에 currentPrice=null 전달 확인
         verify(vrStrategy).buildOrders(any(VrPosition.class), eq(StrategyTicker.SOXL), isNull(), any(LocalDate.class));
@@ -468,7 +479,8 @@ class CycleOrderComputerTest {
         when(vrStrategy.buildOrders(any(VrPosition.class), eq(StrategyTicker.SOXL), any(), any()))
                 .thenReturn(List.of());
 
-        computer.compute(BALANCE, VR_STRATEGY, prevClosePrice, LocalDate.now(), VR_CYCLE, null, null, null);
+        computer.compute(BALANCE, null,
+                new PlanRequest(VR_STRATEGY, VR_CYCLE, LocalDate.now(), prevClosePrice, null, null, null));
 
         verify(vrStrategy).buildOrders(any(VrPosition.class), eq(StrategyTicker.SOXL), eq(prevClosePrice), any(LocalDate.class));
     }
@@ -506,8 +518,8 @@ class CycleOrderComputerTest {
                 cyclePositionPort, cyclePositionInfiniteDetailPort, strategyInfiniteDetailPort,
                 strategyCycleVrPort, strategyVrDetailPort, orderPort, alpaca, marketCalendarPort, cycleCapitalEventPort);
 
-        reverseComputer.compute(BALANCE, INFINITE_STRATEGY, new BigDecimal("20.00"),
-                LocalDate.now(), INFINITE_CYCLE, null, null, CURRENT_PRICE);
+        reverseComputer.compute(BALANCE, null,
+                new PlanRequest(INFINITE_STRATEGY, INFINITE_CYCLE, LocalDate.now(), new BigDecimal("20.00"), CURRENT_PRICE, null, null));
 
         var captor = org.mockito.ArgumentCaptor.forClass(ReverseModePosition.class);
         verify(reverseStrategy).buildOrders(captor.capture(), any(LocalDate.class));
@@ -543,8 +555,8 @@ class CycleOrderComputerTest {
                 new CycleOrderStrategies(List.of(new InfiniteCycleOrderStrategy(infiniteStrategy, reverseStrategy))),
                 cyclePositionPort, cyclePositionInfiniteDetailPort, strategyInfiniteDetailPort,
                 strategyCycleVrPort, strategyVrDetailPort, orderPort, alpaca, marketCalendarPort, cycleCapitalEventPort);
-        reverseComputer.compute(BALANCE, INFINITE_STRATEGY, new BigDecimal("20.00"),
-                STAR_TRADE_DATE, INFINITE_CYCLE, null, null, CURRENT_PRICE);
+        reverseComputer.compute(BALANCE, null,
+                new PlanRequest(INFINITE_STRATEGY, INFINITE_CYCLE, STAR_TRADE_DATE, new BigDecimal("20.00"), CURRENT_PRICE, null, null));
         var captor = org.mockito.ArgumentCaptor.forClass(ReverseModePosition.class);
         verify(reverseStrategy).buildOrders(captor.capture(), any(LocalDate.class));
         return captor.getValue().starPointPrice();
@@ -611,8 +623,8 @@ class CycleOrderComputerTest {
                 new CyclePositionInfiniteDetail(UUID.randomUUID(), true),
                 new CyclePositionInfiniteDetail(UUID.randomUUID(), false)));
 
-        computer.compute(BALANCE, INFINITE_STRATEGY, new BigDecimal("20.00"),
-                STAR_TRADE_DATE, INFINITE_CYCLE, null, null, CURRENT_PRICE);
+        computer.compute(BALANCE, null,
+                new PlanRequest(INFINITE_STRATEGY, INFINITE_CYCLE, STAR_TRADE_DATE, new BigDecimal("20.00"), CURRENT_PRICE, null, null));
 
         verifyNoInteractions(alpaca);
     }
@@ -636,7 +648,8 @@ class CycleOrderComputerTest {
         CycleOrderComputer c = TestCycleOrderComputers.create(mockStrategies, cyclePositionPort, cyclePositionInfiniteDetailPort,
                 strategyInfiniteDetailPort, strategyCycleVrPort, strategyVrDetailPort, orderPort, alpaca, marketCalendarPort, cycleCapitalEventPort);
 
-        c.compute(BALANCE, privacy, prevClose, LocalDate.now(), cycle, null, ACCOUNT_ID, null);
+        c.compute(BALANCE, ACCOUNT_ID,
+                new PlanRequest(privacy, cycle, LocalDate.now(), prevClose, null, null, null));
 
         var captor = org.mockito.ArgumentCaptor.forClass(PlanInput.class);
         verify(mockPrivacyOrderStrategy).planChecked(any(), captor.capture());

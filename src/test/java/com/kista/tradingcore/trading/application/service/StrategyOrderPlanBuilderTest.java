@@ -1,5 +1,6 @@
 package com.kista.tradingcore.trading.application.service;
 
+import com.kista.tradingcore.trading.application.service.kind.PlanRequest;
 import com.kista.tradingcore.matching.domain.model.PlanState;
 import com.kista.tradingcore.matching.domain.strategy.DcaInput;
 import com.kista.tradingcore.trading.application.service.support.TradingBalanceLoader;
@@ -89,7 +90,8 @@ class StrategyOrderPlanBuilderTest {
                 .thenReturn(new TradingBalanceLoader.BalanceLoad(balance, null));
         when(marketData.requireLatestClose(StrategyTicker.SOXL)).thenReturn(new BigDecimal("21.00"));
         CycleOrderStrategy.OrderPlan plan = new CycleOrderStrategy.OrderPlan(PlanState.NONE, List.of());
-        when(orderComputer.compute(balance, strategy, new BigDecimal("21.00"), today, cycle, null, account.id(), null, null))
+        when(orderComputer.compute(balance, account.id(),
+                new PlanRequest(strategy, cycle, today, new BigDecimal("21.00"), null, null, null)))
                 .thenReturn(Optional.of(plan));
 
         StrategyOrderPlanBuilder.PlanResult result = builder.build(strategy, account, cycle, today, Map.of());
@@ -116,8 +118,7 @@ class StrategyOrderPlanBuilderTest {
                 .thenReturn(new TradingBalanceLoader.BalanceLoad(balance, null));
         when(marketData.requireLatestClose(StrategyTicker.TQQQ)).thenReturn(new BigDecimal("100.00"));
         CycleOrderStrategy.OrderPlan plan = new CycleOrderStrategy.OrderPlan(PlanState.NONE, List.of());
-        when(orderComputer.compute(eq(balance), eq(vrStrategy), nullable(BigDecimal.class),
-                eq(today), eq(vrCycle), eq(null), eq(account.id()), eq(null), eq(null)))
+        when(orderComputer.compute(eq(balance), eq(account.id()), any(PlanRequest.class)))
                 .thenReturn(Optional.of(plan));
 
         StrategyOrderPlanBuilder.PlanResult result = builder.build(vrStrategy, account, vrCycle, today, Map.of());
@@ -125,8 +126,8 @@ class StrategyOrderPlanBuilderTest {
         assertThat(result.isSkip()).isFalse();
         assertThat(result.plan()).isSameAs(plan);
         verify(marketData).requireLatestClose(StrategyTicker.TQQQ);
-        verify(orderComputer).compute(balance, vrStrategy, new BigDecimal("100.00"),
-                today, vrCycle, null, account.id(), null, null);
+        verify(orderComputer).compute(balance, account.id(),
+                new PlanRequest(vrStrategy, vrCycle, today, new BigDecimal("100.00"), null, null, null));
     }
 
     // 전일종가가 필요 없는 전략(DCA) — 시세 조회 없이 회차 입력만 수집해 계산한다
@@ -141,7 +142,8 @@ class StrategyOrderPlanBuilderTest {
         when(dcaInputCollector.collect(any(), eq(today), any(), eq(List.of()), isNull(), eq(balance)))
                 .thenReturn(new DcaCollected(dcaInputs, Map.of()));
         CycleOrderStrategy.OrderPlan plan = new CycleOrderStrategy.OrderPlan(PlanState.NONE, List.of());
-        when(orderComputer.compute(balance, dca, null, today, cycle, null, account.id(), null, dcaInputs))
+        when(orderComputer.compute(balance, account.id(),
+                new PlanRequest(dca, cycle, today, null, null, null, dcaInputs)))
                 .thenReturn(Optional.of(plan));
 
         StrategyOrderPlanBuilder.PlanResult result = builder.build(dca, account, cycle, today, Map.of());
@@ -156,7 +158,8 @@ class StrategyOrderPlanBuilderTest {
         when(balanceLoader.tryLoadBalance(strategy))
                 .thenReturn(new TradingBalanceLoader.BalanceLoad(balance, null));
         CycleOrderStrategy.OrderPlan plan = new CycleOrderStrategy.OrderPlan(PlanState.NONE, List.of());
-        when(orderComputer.compute(balance, strategy, new BigDecimal("22.00"), today, cycle, null, account.id(), null, null))
+        when(orderComputer.compute(balance, account.id(),
+                new PlanRequest(strategy, cycle, today, new BigDecimal("22.00"), null, null, null)))
                 .thenReturn(Optional.of(plan));
         Map<StrategyTicker, BigDecimal> prevCloseCache = Map.of(StrategyTicker.SOXL, new BigDecimal("22.00"));
 
@@ -174,7 +177,8 @@ class StrategyOrderPlanBuilderTest {
                 .thenReturn(new TradingBalanceLoader.BalanceLoad(balance, null));
         when(marketData.requireLatestClose(StrategyTicker.SOXL)).thenReturn(new BigDecimal("21.00"));
         CycleOrderStrategy.OrderPlan plan = new CycleOrderStrategy.OrderPlan(PlanState.NONE, List.of());
-        when(orderComputer.compute(balance, strategy, new BigDecimal("21.00"), today, cycle, null, account.id(), null, null))
+        when(orderComputer.compute(balance, account.id(),
+                new PlanRequest(strategy, cycle, today, new BigDecimal("21.00"), null, null, null)))
                 .thenReturn(Optional.of(plan));
 
         StrategyOrderPlanBuilder.PlanResult result = builder.build(strategy, account, cycle, today, Map.of());
@@ -188,7 +192,8 @@ class StrategyOrderPlanBuilderTest {
         AccountBalance balance = new AccountBalance(10, new BigDecimal("20.00"), new BigDecimal("1000.00"));
         when(balanceLoader.tryLoadBalance(strategy))
                 .thenReturn(new TradingBalanceLoader.BalanceLoad(balance, null));
-        when(orderComputer.compute(balance, strategy, new BigDecimal("21.00"), today, cycle, null, account.id(), null, null))
+        when(orderComputer.compute(balance, account.id(),
+                new PlanRequest(strategy, cycle, today, new BigDecimal("21.00"), null, null, null)))
                 .thenReturn(Optional.empty());
 
         StrategyOrderPlanBuilder.PlanResult result = builder.build(strategy, account, cycle, today, PREV_CLOSES);
@@ -224,7 +229,8 @@ class StrategyOrderPlanBuilderTest {
         when(balanceLoader.tryLoadBalance(privacy)).thenReturn(new TradingBalanceLoader.BalanceLoad(balance, null));
         when(privacyTradePort.findTodayTrade(today)).thenReturn(Optional.of(base));
         when(privacyBaseGuard.usable(base)).thenReturn(true);
-        when(orderComputer.compute(balance, privacy, new BigDecimal("21.00"), today, cycle, base, account.id(), null, null))
+        when(orderComputer.compute(balance, account.id(),
+                new PlanRequest(privacy, cycle, today, new BigDecimal("21.00"), null, base, null)))
                 .thenReturn(Optional.of(plan));
 
         StrategyOrderPlanBuilder.PlanResult result = builder.build(privacy, account, cycle, today, PREV_CLOSES);
@@ -237,7 +243,8 @@ class StrategyOrderPlanBuilderTest {
         Strategy privacy = aStrategy().accountId(account.id()).type(StrategyType.PRIVACY).build();
         AccountBalance balance = new AccountBalance(0, null, new BigDecimal("1000.00"));
         when(balanceLoader.tryLoadBalance(privacy)).thenReturn(new TradingBalanceLoader.BalanceLoad(balance, null));
-        when(orderComputer.compute(balance, privacy, new BigDecimal("21.00"), today, cycle, null, account.id(), null, null))
+        when(orderComputer.compute(balance, account.id(),
+                new PlanRequest(privacy, cycle, today, new BigDecimal("21.00"), null, null, null)))
                 .thenThrow(new com.kista.tradingcore.matching.domain.strategy.PrivacyValuationException("FIDA 자산이 유효하지 않습니다."));
 
         StrategyOrderPlanBuilder.PlanResult result = builder.build(privacy, account, cycle, today, PREV_CLOSES);

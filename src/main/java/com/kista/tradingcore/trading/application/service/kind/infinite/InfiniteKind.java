@@ -86,7 +86,7 @@ public class InfiniteKind implements StrategyKind {
         return new InfiniteInput(divisionCount, request.prevClosePrice(), starPointPrice, isReverseMode, isFirstReverseDay);
     }
 
-    // primitive 0은 요청 생략 sentinel이므로 설정 기본값으로 치환한다
+    // 분할 수 생략(null)은 설정 기본값으로 정한다
     @Override
     public ResolvedCreation resolveCreationFields(StrategyCreationRequest request, StrategyCreationSettings settings,
                                                   StrategyTicker ticker) {

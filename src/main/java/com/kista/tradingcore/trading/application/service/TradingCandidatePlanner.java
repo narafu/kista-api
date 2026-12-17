@@ -1,4 +1,5 @@
 package com.kista.tradingcore.trading.application.service;
+import com.kista.tradingcore.trading.application.service.kind.PlanRequest;
 import com.kista.tradingcore.matching.domain.strategy.DcaInput;
 import com.kista.tradingcore.trading.application.service.support.TradingBalanceLoader;
 import com.kista.tradingcore.trading.application.service.support.TradingBatchGuard;
@@ -157,8 +158,8 @@ class TradingCandidatePlanner {
         if (dca != null) {
             dca.recoveries().forEach((ruleKey, order) -> dcaExecutionRecorder.recordOrdered(ctx, tradeDate, ruleKey, order, null));
         }
-        Optional<CycleOrderStrategy.OrderPlan> planOpt = orderComputer.compute(balance, strategy, prevClosePrice, tradeDate,
-                ctx.currentCycle(), privacyBase, account.id(), price, dca == null ? null : dca.inputs());
+        Optional<CycleOrderStrategy.OrderPlan> planOpt = orderComputer.compute(balance, account.id(),
+                new PlanRequest(strategy, ctx.currentCycle(), tradeDate, prevClosePrice, price, privacyBase, dca == null ? null : dca.inputs()));
         if (planOpt.isEmpty()) {
             log.info("[accountId={}] 전략 계산 skip (PRIVACY 기준 미수신 등)", account.id());
             if (existingOrders.isEmpty()) return null;
@@ -220,8 +221,8 @@ class TradingCandidatePlanner {
         if (strategy.isInfinite() && recalculateInfinitePosition) {
             // position 재계산: 저장 없이 매수 보정(BuyOrderPriceCapper)용으로만 사용
             BigDecimal prevClosePrice = PriceSnapshot.prevCloseOrNull(priceSnapshot);
-            PlanState recalcState = orderComputer.compute(
-                    balance, strategy, prevClosePrice, today, ctx.currentCycle(), null, account.id(), price)
+            PlanState recalcState = orderComputer.compute(balance, account.id(),
+                            new PlanRequest(strategy, ctx.currentCycle(), today, prevClosePrice, price, null, null))
                     .map(CycleOrderStrategy.OrderPlan::state).orElse(PlanState.NONE);
             return new CycleState(ctx, balance, recalcState, price, null);
         }

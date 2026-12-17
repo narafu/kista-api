@@ -420,7 +420,7 @@ class BacktestEngineTest {
 
     // --- INFINITE 픽스처 헬퍼 ---
 
-    // 엔진이 조립해 넘긴 PlanContext를 날짜별로 붙잡아 두는 기록기 — mock이 아니라 실제 전략에 그대로 위임한다
+    // 엔진이 조립해 넘긴 계획 입력을 날짜별로 붙잡아 두는 기록기 — mock이 아니라 실제 전략에 그대로 위임한다
     // Output(points/tradeCount)만으론 리버스모드 플래그·별지점 같은 내부 입력을 직접 단언할 수 없어 필요하다
     private static final class RecordingInfinite extends InfiniteCycleOrderStrategy {
 

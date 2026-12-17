@@ -80,7 +80,7 @@ class StrategyTypeCapabilityTest {
     @DisplayName("빈 availableTickers(Set.of())도 예외 없이 빈 집합으로 방어 복사한다")
     void emptyAvailableTickersIsAccepted() {
         StrategyCapability c = StrategyCapability.basic(Set.of(), false, false, false, false, List.of(), Set.of(), false,
-                StrategyCapability.CycleFlags.NONE);
+                new StrategyCapability.CycleFlags(false, false, false, false, false, false, false));
         assertThat(c.availableTickers()).isEmpty();
         assertThat(c.divisionCounts()).isEmpty();
     }
