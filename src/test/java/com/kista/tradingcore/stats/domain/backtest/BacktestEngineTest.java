@@ -1,5 +1,6 @@
 package com.kista.tradingcore.stats.domain.backtest;
 
+import com.kista.tradingcore.support.TradingFixtures;
 import com.kista.tradingcore.trading.domain.creation.VrRampInput;
 import com.kista.tradingcore.stats.domain.backtest.BacktestCommand;
 import com.kista.tradingcore.stats.domain.backtest.BacktestPoint;
@@ -1035,7 +1036,7 @@ class BacktestEngineTest {
 
     // 정책 → 백테스트 요청 입력(두 값 모두 지정, null이면 미입력 = 자동 시작·재투자 100%)
     private static CycleRestartInput input(CycleRestartPolicy policy) {
-        return policy == null ? null : new CycleRestartInput(policy.autoStart(), policy.reinvestRate());
+        return policy == null ? null : new CycleRestartInput(policy.autoStart(), policy.reinvestPercent());
     }
 
     // 01-02 1주 @100 매수 체결 → 01-03 잔량 매도가 종가 closeOnExit에 체결돼 청산 → 01-03 계획에서 사이클 종료 판정
@@ -1091,7 +1092,7 @@ class BacktestEngineTest {
     @DisplayName("재투자 0%(옛 MAINTAIN): 시작 금액으로 재시작하고 초과분은 유휴 현금으로 평가금에만 남는다")
     void 시드정책_MAINTAIN이면_시작_금액으로_재시작한다() {
         RecordingPrivacy recorder = new RecordingPrivacy();
-        BacktestEngine.Output output = runPrivacyExit(recorder, CycleRestartPolicy.REINVEST_NONE, 150);
+        BacktestEngine.Output output = runPrivacyExit(recorder, TradingFixtures.REINVEST_NONE, 150);
 
         // 청산 후 예수금 1,050 중 시작 금액 1,000만 전략 잔고 → 배수 1000/50 = 20 → 20주 (MAX였다면 1050/50 = 21주)
         assertThat(recorder.on("2024-01-03")).singleElement()
@@ -1131,7 +1132,7 @@ class BacktestEngineTest {
     @DisplayName("재투자 0%(옛 MAINTAIN): 손실로 예수금이 시작 금액보다 적으면 운영처럼 남은 예수금으로 새 사이클을 시작한다")
     void 시드정책_MAINTAIN인데_예수금이_시작_금액보다_적으면_남은_돈으로_재시작한다() {
         RecordingPrivacy recorder = new RecordingPrivacy();
-        BacktestEngine.Output output = runPrivacyExit(recorder, CycleRestartPolicy.REINVEST_NONE, 60);
+        BacktestEngine.Output output = runPrivacyExit(recorder, TradingFixtures.REINVEST_NONE, 60);
 
         // 청산 후 예수금 900 + 60 = 960 → 시드 min(1,000, 960) = 960 → 배수 960/50 = 19.20 → 19주 (운영 CycleRotationService)
         assertThat(recorder.on("2024-01-03")).singleElement()
@@ -1145,7 +1146,7 @@ class BacktestEngineTest {
     void 시드정책_MAINTAIN_유휴_현금은_매수_예산에_쓰지_않는다() {
         RecordingPrivacy recorder = new RecordingPrivacy();
         // 재시작 후 전략 원장 1,000 + 유휴 50, 20주 @51 = 1,020 > 원장 1,000 → PRIVACY는 축소안이 없어 그날 BUY 전부 거절
-        BacktestEngine.Output output = runPrivacyExit(recorder, CycleRestartPolicy.REINVEST_NONE, 150, "51", 51, true);
+        BacktestEngine.Output output = runPrivacyExit(recorder, TradingFixtures.REINVEST_NONE, 150, "51", 51, true);
 
         assertThat(recorder.balances.get(LocalDate.parse("2024-01-04")).deposit()).isEqualByComparingTo("1000");
         assertThat(output.warnings()).contains(
@@ -1159,7 +1160,7 @@ class BacktestEngineTest {
     void 시드정책_MAINTAIN_시드가_1주_가격_미만이면_중단한다() {
         RecordingPrivacy recorder = new RecordingPrivacy();
         // 시드 100으로 1주 @100 매수 → 150에 청산(원장 150) → 시드 min(100, 150) = 100 < 1주 150
-        BacktestEngine.Output output = runPrivacyExit(recorder, CycleRestartPolicy.REINVEST_NONE, 150, "40", 70, false, "100");
+        BacktestEngine.Output output = runPrivacyExit(recorder, TradingFixtures.REINVEST_NONE, 150, "40", 70, false, "100");
 
         assertThat(recorder.byDate).doesNotContainKey(LocalDate.parse("2024-01-03"));
         assertThat(output.cycleCount()).isEqualTo(1);

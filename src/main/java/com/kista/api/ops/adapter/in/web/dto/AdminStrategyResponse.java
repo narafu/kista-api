@@ -20,7 +20,7 @@ public record AdminStrategyResponse(
         @Schema(description = "사이클 종료 후 새 사이클 자동 시작 여부", example = "true")
         boolean cycleAutoStart,
         @Schema(description = "새 사이클에 넣는 직전 사이클 수익 비율(%) 0~100", example = "100")
-        int cycleReinvestRate,
+        int cycleReinvestPercent,
         @Schema(description = "최신 원장 (보유·평단가·예수금·평가금) — 계좌 목록 조회에서만 채우고 그 외 응답은 null")
         @Nullable AdminStrategyLedgerResponse ledger
 ) {
@@ -35,7 +35,7 @@ public record AdminStrategyResponse(
                 strategy.status(),
                 strategy.ticker().name(),
                 strategy.cycleRestart().autoStart(),
-                strategy.cycleRestart().reinvestRate(),
+                strategy.cycleRestart().reinvestPercent(),
                 ledger
         );
     }

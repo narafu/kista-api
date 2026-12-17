@@ -50,7 +50,7 @@ public record Strategy(
         return type.capability().requiresPrivacyBase();
     }
 
-    // 연속 사이클 정책 선택 가능 여부 — capability가 SSOT
+    // 사이클 재시작 정책(자동 시작·재투자 비율) 선택 가능 여부 — capability가 SSOT
     public boolean supportsCycleSeed() {
         return type.capability().supportsCycleSeed();
     }

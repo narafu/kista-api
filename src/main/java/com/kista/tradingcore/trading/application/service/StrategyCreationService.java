@@ -182,7 +182,7 @@ class StrategyCreationService {
         // 재시작 정책을 지원하지 않는 전략(VR·DCA)은 STOP(연속 안 함)으로 강제하고 나머지는 요청 값을 STOP 위에 덮어쓴다.
         CycleRestartPolicy cycleRestart = !cmd.type().capability().supportsCycleSeed() || cmd.cycleRestart() == null
                 ? CycleRestartPolicy.STOP
-                : FieldRejectedException.attribute("cycleReinvestRate", () -> cmd.cycleRestart().applyTo(CycleRestartPolicy.STOP));
+                : FieldRejectedException.attribute("cycleReinvestPercent", () -> cmd.cycleRestart().applyTo(CycleRestartPolicy.STOP));
 
         // 시작금액 = 개장 평가(통계 원금) = 예수금 + 보유 평가(DCA는 원가)
         BigDecimal openAmount = initialDeposit.add(initialStockValue);

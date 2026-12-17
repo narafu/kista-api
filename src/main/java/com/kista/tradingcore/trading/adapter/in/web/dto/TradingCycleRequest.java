@@ -24,7 +24,7 @@ public record TradingCycleRequest(
         @Schema(description = "사이클 종료 후 새 사이클 자동 시작 여부 (등록: null이면 false, 수정: null이면 유지 — VR·DCA는 false만 허용)", example = "true")
         @Nullable Boolean cycleAutoStart,
         @Schema(description = "새 사이클에 넣을 직전 사이클 수익 비율(%) 0~100 — 100=수익 전액 재투자, 0=시작 금액 유지(손실 땐 남은 금액). 등록: null이면 100, 수정: null이면 유지 — VR·DCA는 지정 불가", example = "100", minimum = "0", maximum = "100")
-        @Nullable Integer cycleReinvestRate,
+        @Nullable Integer cycleReinvestPercent,
         @Schema(description = "분할 수 (null이면 런타임 기본값)", example = "20")
         @Nullable Integer divisionCount,
         @Schema(description = "중간부터 시작 — 등록 시점 기존 보유 수량 (null/0이면 빈 포지션에서 시작, 정수 — 숫자 또는 소수 문자열)", example = "10")
@@ -80,6 +80,6 @@ public record TradingCycleRequest(
 
     // 두 필드를 그대로 묶는다 — null 해석(등록 기본값·수정 유지)은 서비스가 한다
     private CycleRestartInput cycleRestart() {
-        return new CycleRestartInput(cycleAutoStart, cycleReinvestRate);
+        return new CycleRestartInput(cycleAutoStart, cycleReinvestPercent);
     }
 }

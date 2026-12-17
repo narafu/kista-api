@@ -30,7 +30,7 @@ class CycleRestartPolicyTest {
     }
 
     @Test
-    void rejectsRateOutsideZeroToHundred() {
+    void rejectsPercentOutsideZeroToHundred() {
         assertThatThrownBy(() -> new CycleRestartPolicy(true, 101)).isInstanceOf(IllegalArgumentException.class);
         assertThatThrownBy(() -> new CycleRestartPolicy(true, -1)).isInstanceOf(IllegalArgumentException.class);
     }

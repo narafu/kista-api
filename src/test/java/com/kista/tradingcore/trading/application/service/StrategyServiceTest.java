@@ -810,10 +810,10 @@ class StrategyServiceTest {
             "false, 0, 1200, 1000"      // 자동 시작 꺼짐이어도 재개 시드는 비율을 따른다
     })
     @DisplayName("resume() — 종료 사이클 재오픈 시드는 재투자 비율을 따른다(시작 시드 + 수익 × 비율, 손실은 종료 원장)")
-    void resume_reopen_seed_follows_reinvest_rate(boolean autoStart, int reinvestRate, String endAmount, String expectedSeed) {
+    void resume_reopen_seed_follows_reinvest_percent(boolean autoStart, int reinvestPercent, String endAmount, String expectedSeed) {
         stubEndedCycleResume(endAmount, "60.00");
         when(strategyPort.findByIdOrThrow(STRATEGY_ID))
-                .thenReturn(PAUSED_STRATEGY.withCycleRestart(new CycleRestartPolicy(autoStart, reinvestRate)));
+                .thenReturn(PAUSED_STRATEGY.withCycleRestart(new CycleRestartPolicy(autoStart, reinvestPercent)));
         when(strategyCyclePort.save(any(StrategyCycle.class))).thenAnswer(i -> i.getArgument(0));
 
         strategyService.resume(STRATEGY_ID, USER_ID);
@@ -827,7 +827,7 @@ class StrategyServiceTest {
     @DisplayName("resume() — 재투자 0%인데 인출로 시작 금액이 0이 된 종료 사이클은 종료 원장 전액으로 재오픈한다")
     void resume_maintain_zeroStartAmount_reopensWithWholeLedger() {
         stubEndedCycleResume("0.00", "1200", "60.00");
-        when(strategyPort.findByIdOrThrow(STRATEGY_ID)).thenReturn(PAUSED_STRATEGY.withCycleRestart(CycleRestartPolicy.REINVEST_NONE));
+        when(strategyPort.findByIdOrThrow(STRATEGY_ID)).thenReturn(PAUSED_STRATEGY.withCycleRestart(TradingFixtures.REINVEST_NONE));
         when(strategyCyclePort.save(any(StrategyCycle.class))).thenAnswer(i -> i.getArgument(0));
 
         strategyService.resume(STRATEGY_ID, USER_ID);
@@ -841,7 +841,7 @@ class StrategyServiceTest {
     @DisplayName("resume() — 재투자 0%는 1주 미만 판정도 재오픈 시드(min) 기준이다")
     void resume_maintain_rejects_when_reopen_seed_below_one_share() {
         stubEndedCycleResume("1200", "1100.00"); // 시작 시드 1000 < 1주 1100 ≤ 종료 원장 1200
-        when(strategyPort.findByIdOrThrow(STRATEGY_ID)).thenReturn(PAUSED_STRATEGY.withCycleRestart(CycleRestartPolicy.REINVEST_NONE));
+        when(strategyPort.findByIdOrThrow(STRATEGY_ID)).thenReturn(PAUSED_STRATEGY.withCycleRestart(TradingFixtures.REINVEST_NONE));
 
         assertThatThrownBy(() -> strategyService.resume(STRATEGY_ID, USER_ID))
                 .isInstanceOf(IllegalStateException.class)
@@ -973,16 +973,16 @@ class StrategyServiceTest {
     @Test
     @DisplayName("update() 호출 시 newSeed가 null이면 재시작 정책만 변경되고 시드는 변경되지 않는다")
     void update_without_newSeed_only_changes_cycleRestart() {
-        Strategy maintained = ACTIVE_STRATEGY.withCycleRestart(CycleRestartPolicy.REINVEST_NONE);
+        Strategy maintained = ACTIVE_STRATEGY.withCycleRestart(TradingFixtures.REINVEST_NONE);
         when(strategyPort.findByIdOrThrow(STRATEGY_ID)).thenReturn(ACTIVE_STRATEGY);
         when(accountPort.requireOwnedAccount(ACCOUNT_ID, USER_ID)).thenReturn(ownerAccount());
-        when(strategyPort.updateCycleRestartUnlessArchived(STRATEGY_ID, CycleRestartPolicy.REINVEST_NONE)).thenReturn(true);
+        when(strategyPort.updateCycleRestartUnlessArchived(STRATEGY_ID, TradingFixtures.REINVEST_NONE)).thenReturn(true);
         when(strategyCyclePort.findLatestByStrategyId(STRATEGY_ID)).thenReturn(Optional.of(CYCLE));
 
         StrategyDetail result = strategyService.update(STRATEGY_ID, USER_ID,
                 new UpdateStrategyCommand(new CycleRestartInput(true, 0), null));
 
-        assertThat(result.strategy().cycleRestart()).isEqualTo(CycleRestartPolicy.REINVEST_NONE);
+        assertThat(result.strategy().cycleRestart()).isEqualTo(TradingFixtures.REINVEST_NONE);
         assertThat(result.initialDeposit()).isEqualTo(new BigDecimal("1000.00"));
         // 전체 save가 아니라 정책 컬럼만 조건부 갱신한다(오래된 스냅샷이 status를 덮지 않게)
         verify(strategyPort, never()).save(any());
@@ -992,8 +992,24 @@ class StrategyServiceTest {
     }
 
     @Test
+    @DisplayName("update() 자동 시작 끔 + 재투자 0%를 그대로 저장한다(재개 시드에 쓰인다)")
+    void update_autoStartOffWithZeroPercent_savesBoth() {
+        CycleRestartPolicy expected = new CycleRestartPolicy(false, 0);
+        when(strategyPort.findByIdOrThrow(STRATEGY_ID)).thenReturn(ACTIVE_STRATEGY.withCycleRestart(CycleRestartPolicy.REINVEST_ALL));
+        when(accountPort.requireOwnedAccount(ACCOUNT_ID, USER_ID)).thenReturn(ownerAccount());
+        when(strategyPort.updateCycleRestartUnlessArchived(STRATEGY_ID, expected)).thenReturn(true);
+        when(strategyCyclePort.findLatestByStrategyId(STRATEGY_ID)).thenReturn(Optional.of(CYCLE));
+
+        StrategyDetail result = strategyService.update(STRATEGY_ID, USER_ID,
+                new UpdateStrategyCommand(new CycleRestartInput(false, 0), null));
+
+        assertThat(result.strategy().cycleRestart()).isEqualTo(expected);
+        verify(strategyPort).updateCycleRestartUnlessArchived(STRATEGY_ID, expected);
+    }
+
+    @Test
     @DisplayName("update() 비율만 보내면 자동 시작 값은 그대로 두고 비율만 바꾼다")
-    void update_rateOnly_keepsAutoStart() {
+    void update_percentOnly_keepsAutoStart() {
         Strategy current = ACTIVE_STRATEGY.withCycleRestart(CycleRestartPolicy.REINVEST_ALL);
         CycleRestartPolicy expected = new CycleRestartPolicy(true, 50);
         when(strategyPort.findByIdOrThrow(STRATEGY_ID)).thenReturn(current);
@@ -1008,15 +1024,15 @@ class StrategyServiceTest {
     }
 
     @Test
-    @DisplayName("update() 재투자 비율이 0~100 밖이면 cycleReinvestRate 필드 오류로 거절하고 쓰지 않는다")
-    void update_rateOutOfRange_rejectsOnField() {
+    @DisplayName("update() 재투자 비율이 0~100 밖이면 cycleReinvestPercent 필드 오류로 거절하고 쓰지 않는다")
+    void update_percentOutOfRange_rejectsOnField() {
         when(strategyPort.findByIdOrThrow(STRATEGY_ID)).thenReturn(ACTIVE_STRATEGY);
         when(accountPort.requireOwnedAccount(ACCOUNT_ID, USER_ID)).thenReturn(ownerAccount());
 
         assertThatThrownBy(() -> strategyService.update(STRATEGY_ID, USER_ID,
                 new UpdateStrategyCommand(new CycleRestartInput(true, 101), null)))
                 .isInstanceOfSatisfying(FieldRejectedException.class,
-                        e -> assertThat(e.field()).isEqualTo("cycleReinvestRate"));
+                        e -> assertThat(e.field()).isEqualTo("cycleReinvestPercent"));
         verify(strategyPort, never()).updateCycleRestartUnlessArchived(any(), any());
     }
 
@@ -1025,7 +1041,7 @@ class StrategyServiceTest {
     void update_concurrentlyArchived_throws() {
         when(strategyPort.findByIdOrThrow(STRATEGY_ID)).thenReturn(ACTIVE_STRATEGY);
         when(accountPort.requireOwnedAccount(ACCOUNT_ID, USER_ID)).thenReturn(ownerAccount());
-        when(strategyPort.updateCycleRestartUnlessArchived(STRATEGY_ID, CycleRestartPolicy.REINVEST_NONE)).thenReturn(false);
+        when(strategyPort.updateCycleRestartUnlessArchived(STRATEGY_ID, TradingFixtures.REINVEST_NONE)).thenReturn(false);
 
         assertThatThrownBy(() -> strategyService.update(STRATEGY_ID, USER_ID,
                 new UpdateStrategyCommand(new CycleRestartInput(true, 0), null)))

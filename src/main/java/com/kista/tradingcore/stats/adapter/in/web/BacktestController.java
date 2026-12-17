@@ -40,8 +40,8 @@ public class BacktestController {
             + "initialHoldings/initialAvgPrice로 기존 보유 포지션부터 시작하는 백테스트도 가능(seed=0 허용, 단 예수금과 보유 중 하나는 있어야 함). "
             + "VR은 운영 전략 등록과 같은 조건 — vrBandWidth/vrIntervalWeeks는 런타임 허용값만, 램프 8파라미터 미지정 시 recurringAmount별 기본값, "
             + "vrInitialValue 미지정(또는 0)이면 첫 거래일 종가 × initialHoldings(보유 없으면 0에서 bootstrap 매수로 시작). "
-            + "cycleAutoStart·cycleReinvestRate(INFINITE/PRIVACY): cycleAutoStart=false면 첫 사이클 종료 후 매매 중단(기본 true), "
-            + "cycleReinvestRate=새 사이클에 넣을 수익 비율 0~100(기본 100=전액 이월, 0=시작 금액 유지 — 넣지 않은 수익은 유휴 현금).")
+            + "cycleAutoStart·cycleReinvestPercent(INFINITE/PRIVACY): cycleAutoStart=false면 첫 사이클 종료 후 매매 중단(기본 true), "
+            + "cycleReinvestPercent=새 사이클에 넣을 수익 비율 0~100(기본 100=전액 이월, 0=시작 금액 유지 — 넣지 않은 수익은 유휴 현금).")
     @GetMapping
     public BacktestResponse run(
             @AuthenticationPrincipal UUID userId, // 로그인 확인 전용 — 백테스트는 계좌와 무관해 소유권 검증 없음
@@ -68,13 +68,13 @@ public class BacktestController {
             @RequestParam(required = false) BigDecimal vrPoolLimitFloor,
             // INFINITE/PRIVACY 사이클 종료 후 재시작 정책 — 미지정 시 자동 시작·수익 전액 재투자, VR은 무시
             @RequestParam(required = false) Boolean cycleAutoStart,
-            @RequestParam(required = false) Integer cycleReinvestRate) {
+            @RequestParam(required = false) Integer cycleReinvestPercent) {
         VrRampInput rampInput = new VrRampInput(
                 vrInitialGradient, vrGGraceWeeks, vrGStepWeeks, vrGMax,
                 vrInitialPoolLimitRate, vrPGraceWeeks, vrPStepWeeks, vrPoolLimitFloor);
         BacktestCommand command = new BacktestCommand(type, ticker, from, to, seed,
                 divisionCount, vrBandWidth, vrIntervalWeeks, vrRecurringAmount, vrInitialValue,
-                initialHoldings, initialAvgPrice, rampInput, new CycleRestartInput(cycleAutoStart, cycleReinvestRate));
+                initialHoldings, initialAvgPrice, rampInput, new CycleRestartInput(cycleAutoStart, cycleReinvestPercent));
         return BacktestResponse.from(backtestService.run(command));
     }
 

@@ -79,12 +79,12 @@ class CyclePositionPersistorTest {
                 .accountId(ACCOUNT_ID)
                 .type(StrategyType.VR)
                 .ticker(StrategyTicker.TQQQ)
-                .cycleRestart(CycleRestartPolicy.REINVEST_NONE)
+                .cycleRestart(TradingFixtures.REINVEST_NONE)
                 .build();
     }
 
     private Strategy infiniteStrategy() {
-        return aStrategy().id(STRATEGY_ID).accountId(ACCOUNT_ID).cycleRestart(CycleRestartPolicy.REINVEST_NONE).build();
+        return aStrategy().id(STRATEGY_ID).accountId(ACCOUNT_ID).cycleRestart(TradingFixtures.REINVEST_NONE).build();
     }
 
     @BeforeEach

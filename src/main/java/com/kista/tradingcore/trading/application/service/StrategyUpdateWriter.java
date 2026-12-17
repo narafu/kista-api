@@ -73,7 +73,7 @@ class StrategyUpdateWriter {
             eventPublisher.publishEvent(new StrategyCapitalChangedEvent(requesterId));
         }
 
-        log.info("[strategyId={}] 전략 수정: cycleRestart={}", strategyId, cycleRestart.label());
+        log.info("[strategyId={}] 전략 수정: cycleAutoStart={}, cycleReinvestPercent={}", strategyId, cycleRestart.autoStart(), cycleRestart.reinvestPercent());
         return detailAssembler.toDetail(updated, owned.account().broker().getCurrency());
     }
 
@@ -93,7 +93,7 @@ class StrategyUpdateWriter {
         }
     }
 
-    // 요청 단위 검사 — 보관 전략, 시드 수정 미지원 종류, 연속 사이클 정책 미지원 종류 순
+    // 요청 단위 검사 — 보관 전략, 시드 수정 미지원 종류, 사이클 재시작 정책 미지원 종류 순
     private static void requireUpdatable(Strategy strategy, UpdateStrategyCommand cmd) {
         strategy.requireNotArchived();
         // 시드 수정 미지원 종류(VR·DCA) — 지원 종류는 StrategyAction.supports가 SSOT, 문구는 종류별 대체 경로 안내
@@ -105,16 +105,16 @@ class StrategyUpdateWriter {
         // 재시작 정책 미지원 전략(VR·DCA)은 STOP으로 고정된다 — 자동 시작 끄기(false)만 허용, 비율 지정은 거부
         CycleRestartInput input = cmd.cycleRestart();
         if (!strategy.supportsCycleSeed() && input != null
-                && (Boolean.TRUE.equals(input.autoStart()) || input.reinvestRate() != null)) {
-            String field = Boolean.TRUE.equals(input.autoStart()) ? "cycleAutoStart" : "cycleReinvestRate";
+                && (Boolean.TRUE.equals(input.autoStart()) || input.reinvestPercent() != null)) {
+            String field = Boolean.TRUE.equals(input.autoStart()) ? "cycleAutoStart" : "cycleReinvestPercent";
             throw new FieldRejectedException(field, strategy.type().getDescription() + " 전략의 사이클 재시작 정책은 변경할 수 없습니다.");
         }
     }
 
-    // 요청 값을 현재 정책 위에 덮어쓴다 — 비율 범위(0~100) 위반은 cycleReinvestRate 필드 오류
+    // 요청 값을 현재 정책 위에 덮어쓴다 — 비율 범위(0~100) 위반은 cycleReinvestPercent 필드 오류
     private static CycleRestartPolicy resolveCycleRestart(Strategy strategy, UpdateStrategyCommand cmd) {
         if (cmd.cycleRestart() == null || cmd.cycleRestart().isEmpty()) return strategy.cycleRestart();
-        return FieldRejectedException.attribute("cycleReinvestRate", () -> cmd.cycleRestart().applyTo(strategy.cycleRestart()));
+        return FieldRejectedException.attribute("cycleReinvestPercent", () -> cmd.cycleRestart().applyTo(strategy.cycleRestart()));
     }
 
     // 시드 입력 검증 — 0 초과, 계좌 통화 자릿수 이하 (HTTP 전 선검증에도 쓴다)

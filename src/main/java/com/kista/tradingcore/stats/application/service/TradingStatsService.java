@@ -374,7 +374,7 @@ public class TradingStatsService {
                 LocalDate endDate = view.cycle().endDate();
                 ChainAdjustment adj = adjustments.get(view.cycle().strategyId());
                 if (endDate != null && date.isAfter(endDate) && !hasSuccessor.contains(view.cycle().id())) {
-                    // 후속 없이 끝난 전략(시드 정책 NONE 등) — 자산에서는 빠지고 체인 전체 손익만 원금에서 계속 뺀다(곡선 손익 = summary 총손익, CQ-70)
+                    // 후속 없이 끝난 전략(자동 시작 꺼짐 등) — 자산에서는 빠지고 체인 전체 손익만 원금에서 계속 뺀다(곡선 손익 = summary 총손익, CQ-70)
                     if (view.closed()) {
                         principal = principal.subtract(view.realizedPnl());
                         if (adj != null) principal = principal.subtract(adj.realized());

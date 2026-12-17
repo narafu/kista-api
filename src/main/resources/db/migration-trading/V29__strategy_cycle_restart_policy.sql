@@ -4,11 +4,11 @@
 
 -- 컬럼 순서 규칙 예외: ADD COLUMN은 항상 맨 뒤(deleted_at 뒤)다 — V10·V12·V28과 같은 수용 예외
 ALTER TABLE trading.strategy ADD COLUMN cycle_auto_start BOOLEAN NOT NULL DEFAULT FALSE;
-ALTER TABLE trading.strategy ADD COLUMN cycle_reinvest_rate INTEGER NOT NULL DEFAULT 100;
-ALTER TABLE trading.strategy ADD CONSTRAINT strategy_cycle_reinvest_rate_check CHECK (cycle_reinvest_rate BETWEEN 0 AND 100);
+ALTER TABLE trading.strategy ADD COLUMN cycle_reinvest_percent INTEGER NOT NULL DEFAULT 100;
+ALTER TABLE trading.strategy ADD CONSTRAINT strategy_cycle_reinvest_percent_check CHECK (cycle_reinvest_percent BETWEEN 0 AND 100);
 
 UPDATE trading.strategy
-SET cycle_auto_start    = (cycle_seed_type <> 'NONE'),
-    cycle_reinvest_rate = CASE WHEN cycle_seed_type = 'MAINTAIN' THEN 0 ELSE 100 END;
+SET cycle_auto_start       = (cycle_seed_type <> 'NONE'),
+    cycle_reinvest_percent = CASE WHEN cycle_seed_type = 'MAINTAIN' THEN 0 ELSE 100 END;
 
 ALTER TABLE trading.strategy DROP COLUMN cycle_seed_type;

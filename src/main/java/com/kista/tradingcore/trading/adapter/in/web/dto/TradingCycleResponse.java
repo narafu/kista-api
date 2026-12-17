@@ -33,7 +33,7 @@ public record TradingCycleResponse(
         @Schema(description = "사이클 종료 후 새 사이클 자동 시작 여부", example = "true")
         boolean cycleAutoStart,
         @Schema(description = "새 사이클에 넣는 직전 사이클 수익 비율(%) 0~100", example = "100")
-        int cycleReinvestRate,
+        int cycleReinvestPercent,
         @Schema(description = "분할 수 (INFINITE 전략만 non-null)", example = "20")
         @Nullable Integer divisionCount,
         @Schema(description = "리버스모드 활성 여부 (소진 후 모드)", example = "false")
@@ -134,7 +134,7 @@ public record TradingCycleResponse(
                 c.ticker().name(), detail.initialDeposit(),
                 detail.startDate(),
                 c.cycleRestart().autoStart(),
-                c.cycleRestart().reinvestRate(),
+                c.cycleRestart().reinvestPercent(),
                 detail.divisionCount(),
                 detail.isReverseMode(),
                 detail.currentRound(),

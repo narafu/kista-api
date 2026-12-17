@@ -193,7 +193,8 @@ public class StrategyService {
         }
         cycleSnapshotCreator.createCycleAndSnapshot(strategy.id(), activeVersion.id(), seed, closingPrice);
         eventPublisher.publishEvent(new StrategyCapitalChangedEvent(requesterId)); // 새 사이클 생성 — stats 캐시 무효화
-        log.info("[strategyId={}] 재개 — 종료된 사이클 재오픈: seed={} ({})", strategy.id(), seed, strategy.cycleRestart().label());
+        log.info("[strategyId={}] 재개 — 종료된 사이클 재오픈: seed={}, cycleAutoStart={}, cycleReinvestPercent={}",
+                strategy.id(), seed, strategy.cycleRestart().autoStart(), strategy.cycleRestart().reinvestPercent());
     }
 
     // 관리자 일시중지/재개 사전 검증 — 계좌·전략 조회, 소속 검사, 보관 변경 거부. 실행할 소유자 userId를 돌려주고, 이미 같은 상태면 empty(no-op)

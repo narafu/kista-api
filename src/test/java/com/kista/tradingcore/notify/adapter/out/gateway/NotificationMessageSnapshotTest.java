@@ -1,5 +1,6 @@
 package com.kista.tradingcore.notify.adapter.out.gateway;
 
+import com.kista.tradingcore.support.TradingFixtures;
 import com.kista.shared.kernel.Broker;
 import com.kista.shared.kernel.Currency;
 import com.kista.shared.kernel.DcaSkipReason;
@@ -77,7 +78,7 @@ class NotificationMessageSnapshotTest {
     @Test
     @DisplayName("notifyCycleCompleted — 사이클 종료 (CycleCompletedEvent·CycleEndedEvent 공용)")
     void notifyCycleCompleted() {
-        send(a -> a.notifyCycleCompleted(PROFILE, NICK, StrategyType.VR, StrategyTicker.TQQQ, CycleRestartPolicy.REINVEST_NONE));
+        send(a -> a.notifyCycleCompleted(PROFILE, NICK, StrategyType.VR, StrategyTicker.TQQQ, TradingFixtures.REINVEST_NONE));
         assertSent("""
                 🔄 <b>사이클 종료</b> — 내 &lt;계좌&gt; &amp; 1
                 [VR] TQQQ 사이클이 완료되었습니다.

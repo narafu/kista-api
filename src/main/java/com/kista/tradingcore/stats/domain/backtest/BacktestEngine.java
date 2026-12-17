@@ -276,7 +276,7 @@ public class BacktestEngine {
     // INFINITE 하루 처리 — 순서 고정: 별지점 윈도우 갱신 → 리버스모드 전이 → 사이클 종료 판정 → 주문 생성
     private List<PlannedOrder> planInfiniteDay(InfiniteState state, BacktestCommand command, DailyCandle candle,
                                                List<String> warnings) {
-        if (state.stopped) return List.of(); // 사이클 시드 정책으로 매매 중단된 뒤엔 주문 없음
+        if (state.stopped) return List.of(); // 사이클 재시작 정책(자동 시작 꺼짐)으로 매매 중단된 뒤엔 주문 없음
         // 오늘 종가는 리버스모드 여부와 무관하게 매일 윈도우에 쌓는다(사이클 스코프 — 종료 시 함께 비워짐)
         state.pushClose(candle.close());
 
@@ -328,7 +328,7 @@ public class BacktestEngine {
     private List<PlannedOrder> planPrivacyDay(PrivacyState state, BacktestCommand command,
                                        Map<LocalDate, PrivacyTradeBase> privacyBases, DailyCandle candle,
                                        LocalDate nextSession, List<String> warnings) {
-        if (state.stopped) return List.of(); // 사이클 시드 정책으로 매매 중단된 뒤엔 주문 없음
+        if (state.stopped) return List.of(); // 사이클 재시작 정책(자동 시작 꺼짐)으로 매매 중단된 뒤엔 주문 없음
         // 청산(어제 보유>0 → 오늘 0) 판정은 반드시 주문 생성 전 — 오늘 주문은 새 사이클 개장 자산(cycleStartAmount) 기준이어야 한다
         if (state.balance.wholeShares() == 0 && state.prevDayHoldings > 0
                 && !state.restartCycle(command.cycleRestart(), candle, warnings)) {
@@ -670,7 +670,7 @@ public class BacktestEngine {
             return sum.divide(BigDecimal.valueOf(recentCloses.size()), Currency.USD.amountScale(), HALF_UP);
         }
 
-        // 새 사이클 시작 — 리버스모드·별지점 윈도우 리셋 (자산 처리는 restartCycle의 시드 정책 몫)
+        // 새 사이클 시작 — 리버스모드·별지점 윈도우 리셋 (자산 처리는 restartCycle의 재시작 정책 몫)
         void resetReverseMode() {
             reverseMode = false;
             isFirstReverseDay = false;

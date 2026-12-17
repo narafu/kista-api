@@ -1,5 +1,6 @@
 package com.kista.tradingcore.notify.adapter.out.gateway;
 
+import com.kista.tradingcore.support.TradingFixtures;
 import com.kista.tradingcore.trading.application.port.output.TradingUserProfilePort;
 import com.kista.tradingcore.trading.domain.model.TradingUserProfile;
 import com.kista.tradingcore.trading.application.event.CycleCompletedEvent;
@@ -36,12 +37,12 @@ class CycleLifecycleNotifierTest {
         when(userProfilePort.findByUserId(USER_ID)).thenReturn(Optional.of(PROFILE));
         CycleLifecycleNotifier notifier = new CycleLifecycleNotifier(userNotificationAdapter, userProfilePort);
         CycleCompletedEvent event = new CycleCompletedEvent(USER_ID, ACCOUNT_ID, ACCOUNT_NICKNAME,
-                StrategyType.INFINITE, StrategyTicker.SOXL, CycleRestartPolicy.REINVEST_NONE);
+                StrategyType.INFINITE, StrategyTicker.SOXL, TradingFixtures.REINVEST_NONE);
 
         notifier.onCycleCompleted(event);
 
         verify(userNotificationAdapter).notifyCycleCompleted(PROFILE, ACCOUNT_NICKNAME,
-                StrategyType.INFINITE, StrategyTicker.SOXL, CycleRestartPolicy.REINVEST_NONE);
+                StrategyType.INFINITE, StrategyTicker.SOXL, TradingFixtures.REINVEST_NONE);
     }
 
     @Test

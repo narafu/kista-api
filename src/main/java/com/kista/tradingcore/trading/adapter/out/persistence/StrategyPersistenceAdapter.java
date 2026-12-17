@@ -73,7 +73,7 @@ class StrategyPersistenceAdapter implements StrategyPort {
     @Override
     @Transactional
     public boolean updateCycleRestartUnlessArchived(UUID id, CycleRestartPolicy cycleRestart) {
-        return jpaRepository.updateCycleRestartUnlessArchived(id, cycleRestart.autoStart(), cycleRestart.reinvestRate(),
+        return jpaRepository.updateCycleRestartUnlessArchived(id, cycleRestart.autoStart(), cycleRestart.reinvestPercent(),
                 Instant.now(clock)) > 0;
     }
 
@@ -135,7 +135,7 @@ class StrategyPersistenceAdapter implements StrategyPort {
     private Strategy toDomain(StrategyEntity e) {
         return new Strategy(
                 e.getId(), e.getAccountId(), e.getType(), e.getStatus(),
-                e.getTicker(), new CycleRestartPolicy(e.isCycleAutoStart(), e.getCycleReinvestRate())
+                e.getTicker(), new CycleRestartPolicy(e.isCycleAutoStart(), e.getCycleReinvestPercent())
         );
     }
 
@@ -147,7 +147,7 @@ class StrategyPersistenceAdapter implements StrategyPort {
         e.setStatus(s.status());
         e.setTicker(s.ticker());
         e.setCycleAutoStart(s.cycleRestart().autoStart());
-        e.setCycleReinvestRate(s.cycleRestart().reinvestRate());
+        e.setCycleReinvestPercent(s.cycleRestart().reinvestPercent());
         return e;
     }
 }

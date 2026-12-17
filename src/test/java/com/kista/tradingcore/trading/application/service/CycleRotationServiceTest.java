@@ -105,7 +105,7 @@ class CycleRotationServiceTest {
     @DisplayName("재투자 0%(옛 MAINTAIN) — 원장이 시드보다 크면(수익) 시드를 유지한다")
     void maintainAfterProfitKeepsStartAmount() {
         // minRequired = 22 × 44 = 968 — 시드 1000 통과
-        Strategy strategy = strategy(CycleRestartPolicy.REINVEST_NONE);
+        Strategy strategy = strategy(TradingFixtures.REINVEST_NONE);
         StrategyCycle current = currentCycle(strategy.id(), new BigDecimal("1000.00"));
         stubLedger(strategy, current, "1200");
 
@@ -142,7 +142,7 @@ class CycleRotationServiceTest {
     @Test
     @DisplayName("재투자 0%(옛 MAINTAIN) — 원장이 시드보다 작으면(손실) 원장으로 시작한다")
     void maintainUsesMinOfStartAmountAndLedger() {
-        Strategy strategy = strategy(CycleRestartPolicy.REINVEST_NONE);
+        Strategy strategy = strategy(TradingFixtures.REINVEST_NONE);
         StrategyCycle current = currentCycle(strategy.id(), new BigDecimal("1000.00"));
         stubLedger(strategy, current, "800");
 
@@ -154,7 +154,7 @@ class CycleRotationServiceTest {
     @Test
     @DisplayName("재투자 0%(옛 MAINTAIN) — 인출로 시작 금액이 0이 된 사이클은 원장 전액으로 시작한다(0 시드로 자동 정지하지 않음)")
     void maintainWithZeroStartAmountUsesWholeLedger() {
-        Strategy strategy = strategy(CycleRestartPolicy.REINVEST_NONE);
+        Strategy strategy = strategy(TradingFixtures.REINVEST_NONE);
         StrategyCycle current = currentCycle(strategy.id(), new BigDecimal("0.00"));
         stubLedger(strategy, current, "1200");
 
@@ -169,7 +169,7 @@ class CycleRotationServiceTest {
     void maintain_belowMinRequired_registersAnywayAndNotifies() {
         // minRequired = 22 × 44 = 968 — 기존 500은 미달
         BigDecimal deposit = new BigDecimal("500.00");
-        Strategy strategy = strategy(CycleRestartPolicy.REINVEST_NONE);
+        Strategy strategy = strategy(TradingFixtures.REINVEST_NONE);
         StrategyCycle current = currentCycle(strategy.id(), deposit);
         stubLedger(strategy, current, "600");
 
@@ -184,7 +184,7 @@ class CycleRotationServiceTest {
     @Test
     @DisplayName("재투자 0%(옛 MAINTAIN) — 직전 포지션이 없으면 시드로 대체한다")
     void maintain_noPosition_usesStartAmount() {
-        Strategy strategy = strategy(CycleRestartPolicy.REINVEST_NONE);
+        Strategy strategy = strategy(TradingFixtures.REINVEST_NONE);
         StrategyCycle current = currentCycle(strategy.id(), new BigDecimal("1000.00"));
         when(cyclePositionPort.findLatestOneByStrategyId(strategy.id())).thenReturn(Optional.empty());
 
@@ -284,7 +284,7 @@ class CycleRotationServiceTest {
     @Test
     @DisplayName("재투자 0%(옛 MAINTAIN) — 원장이 0 이하면 새 사이클 없이 PAUSED한다")
     void maintain_zeroLedger_pausesWithoutCreatingCycle() {
-        Strategy strategy = strategy(CycleRestartPolicy.REINVEST_NONE);
+        Strategy strategy = strategy(TradingFixtures.REINVEST_NONE);
         StrategyCycle current = currentCycle(strategy.id(), new BigDecimal("1000.00"));
         stubLedger(strategy, current, "0");
 

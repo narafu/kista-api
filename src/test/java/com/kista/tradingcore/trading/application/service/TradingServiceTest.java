@@ -2332,7 +2332,7 @@ class TradingServiceTest {
         BigDecimal initDeposit = new BigDecimal("1000.00");
         Strategy maintainStrategy = aStrategy()
                 .accountId(ACCOUNT.id())
-                .cycleRestart(CycleRestartPolicy.REINVEST_NONE)
+                .cycleRestart(TradingFixtures.REINVEST_NONE)
                 .build();
         StrategyCycle maintainCycle = aStrategyCycle()
                 .strategyId(maintainStrategy.id())
@@ -2399,7 +2399,7 @@ class TradingServiceTest {
         // PRICE=22, minRequired = 968 — MAINTAIN 시드 min(500, 원장 1000)=500 미달이어도 축소 시드로 재등록하고 관리자에게만 알린다
         Strategy maxStrategy = aStrategy()
                 .accountId(ACCOUNT.id())
-                .cycleRestart(CycleRestartPolicy.REINVEST_NONE)
+                .cycleRestart(TradingFixtures.REINVEST_NONE)
                 .build();
         StrategyCycle maxCycle = aStrategyCycle()
                 .strategyId(maxStrategy.id())

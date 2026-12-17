@@ -63,7 +63,7 @@ public final class StrategyCommands {
         public Register deposit(BigDecimal v) { initialDeposit = v; return this; }
         public Register deposit(String v) { return deposit(new BigDecimal(v)); }
         public Register cycleRestart(CycleRestartInput v) { cycleRestart = v; return this; }
-        public Register cycleRestart(CycleRestartPolicy v) { return cycleRestart(new CycleRestartInput(v.autoStart(), v.reinvestRate())); }
+        public Register cycleRestart(CycleRestartPolicy v) { return cycleRestart(new CycleRestartInput(v.autoStart(), v.reinvestPercent())); }
         public Register divisionCount(Integer v) { divisionCount = v; return this; }
         public Register holdings(BigDecimal v) { initialHoldings = v; return this; }
         public Register avgPrice(BigDecimal v) { initialAvgPrice = v; return this; }

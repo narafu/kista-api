@@ -1,5 +1,6 @@
 package com.kista.tradingcore.trading.domain.model;
 
+import com.kista.tradingcore.support.TradingFixtures;
 import org.junit.jupiter.api.Test;
 
 import java.math.BigDecimal;
@@ -39,8 +40,8 @@ class StrategyCycleTest {
         StrategyCycle normal = StrategyCycle.start(UUID.randomUUID(), UUID.randomUUID(), new BigDecimal("1000.00"), new BigDecimal("1000.00"), d);
         StrategyCycle zero = StrategyCycle.start(UUID.randomUUID(), UUID.randomUUID(), new BigDecimal("0.00"), new BigDecimal("1000.00"), d);
 
-        assertThat(normal.nextSeed(CycleRestartPolicy.REINVEST_NONE, new BigDecimal("1500.00"))).isEqualByComparingTo("1000.00");
-        assertThat(normal.nextSeed(CycleRestartPolicy.REINVEST_NONE, new BigDecimal("800.00"))).isEqualByComparingTo("800.00");
-        assertThat(zero.nextSeed(CycleRestartPolicy.REINVEST_NONE, new BigDecimal("300.00"))).isEqualByComparingTo("300.00");
+        assertThat(normal.nextSeed(TradingFixtures.REINVEST_NONE, new BigDecimal("1500.00"))).isEqualByComparingTo("1000.00");
+        assertThat(normal.nextSeed(TradingFixtures.REINVEST_NONE, new BigDecimal("800.00"))).isEqualByComparingTo("800.00");
+        assertThat(zero.nextSeed(TradingFixtures.REINVEST_NONE, new BigDecimal("300.00"))).isEqualByComparingTo("300.00");
     }
 }

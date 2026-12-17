@@ -49,6 +49,6 @@ class StrategyEntity extends BaseAuditEntity {
     @Column(name = "cycle_auto_start", nullable = false)
     private boolean cycleAutoStart; // 사이클 종료 후 새 사이클 자동 시작 여부 (컬럼 순서: V29 ADD COLUMN이라 맨 뒤)
 
-    @Column(name = "cycle_reinvest_rate", nullable = false)
-    private int cycleReinvestRate; // 다음 사이클 수익 재투자 비율(%) 0~100
+    @Column(name = "cycle_reinvest_percent", nullable = false)
+    private int cycleReinvestPercent; // 다음 사이클 수익 재투자 비율(%) 0~100
 }

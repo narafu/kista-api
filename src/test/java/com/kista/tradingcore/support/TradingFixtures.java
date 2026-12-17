@@ -38,6 +38,9 @@ public final class TradingFixtures {
 
     private TradingFixtures() {}
 
+    // 자동 시작 + 재투자 0%(시작 금액 유지, 수익은 미배정 현금) — 프로덕션 상수가 없는 테스트 전용 정책
+    public static final CycleRestartPolicy REINVEST_NONE = new CycleRestartPolicy(true, 0);
+
     // 계좌당 활성 종목 유니크 인덱스 때문에 전략마다 다른 종목이 필요한 영속 테스트용 — 테스트 인스턴스마다 new로 0부터, 이미 쓴 종목은 제외
     public static final class TickerSequence {
         private final List<StrategyTicker> candidates;

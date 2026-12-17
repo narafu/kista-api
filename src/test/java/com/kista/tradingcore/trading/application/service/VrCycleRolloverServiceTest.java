@@ -88,7 +88,7 @@ class VrCycleRolloverServiceTest {
             .accountId(ACCOUNT_ID)
             .type(StrategyType.VR)
             .ticker(StrategyTicker.TQQQ)
-            .cycleRestart(CycleRestartPolicy.REINVEST_NONE)
+            .cycleRestart(TradingFixtures.REINVEST_NONE)
             .build();
 
     // 4주 주기, bandWidth=15, recurringAmount=0 → gradient=10, poolLimitRate=0.50

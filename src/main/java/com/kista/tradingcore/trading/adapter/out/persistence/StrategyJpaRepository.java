@@ -70,9 +70,9 @@ interface StrategyJpaRepository extends JpaRepository<StrategyEntity, UUID> {
 
     // 재시작 정책(자동 시작 여부·재투자 비율)만 조건부 갱신 — 보관(ARCHIVED) 행은 건드리지 않는다(벌크 UPDATE라 updatedAt 직접 설정)
     @Modifying
-    @Query("UPDATE StrategyEntity s SET s.cycleAutoStart = :autoStart, s.cycleReinvestRate = :reinvestRate, s.updatedAt = :now WHERE s.id = :id AND s.status <> com.kista.tradingcore.trading.domain.model.StrategyStatus.ARCHIVED")
+    @Query("UPDATE StrategyEntity s SET s.cycleAutoStart = :autoStart, s.cycleReinvestPercent = :reinvestPercent, s.updatedAt = :now WHERE s.id = :id AND s.status <> com.kista.tradingcore.trading.domain.model.StrategyStatus.ARCHIVED")
     int updateCycleRestartUnlessArchived(@Param("id") UUID id, @Param("autoStart") boolean autoStart,
-                                         @Param("reinvestRate") int reinvestRate, @Param("now") Instant now);
+                                         @Param("reinvestPercent") int reinvestPercent, @Param("now") Instant now);
 
     // 보관 확정 — PAUSED일 때만 ARCHIVED로(마지막 확인 뒤 재개된 전략을 덮어쓰지 않는다)
     @Modifying

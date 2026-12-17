@@ -26,7 +26,7 @@ class CyclePositionPersistor {
     private final CyclePositionInfiniteDetailPort cyclePositionInfiniteDetailPort; // INFINITE 리버스모드 상세
     private final StrategyInfiniteDetailPort strategyInfiniteDetailPort;        // 전략 버전별 divisionCount 조회
     private final StrategyCyclePort strategyCyclePort;                          // 사이클 종료 기록
-    private final CycleRotationService cycleRotationService;                    // 사이클 종료 후 연속 정책 실행
+    private final CycleRotationService cycleRotationService;                    // 사이클 종료 후 재시작 정책 실행
     private final CycleOrderStrategies cycleOrderStrategies;                    // 전략 타입별 capability 조회
     private final VrCycleRolloverService vrCycleRolloverService;                // VR N주 롤오버
     private final TradingBatchRunPort batchRunPort;                             // 전략별 당일 리포트 완료 마커 (재개 시 중복 리포트 방지)
