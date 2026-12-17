@@ -2,6 +2,8 @@ package com.kista.tradingcore.trading.application.service;
 
 import com.kista.tradingcore.trading.domain.creation.StrategyCreationResolver.ResolvedCreation;
 import com.kista.tradingcore.trading.domain.model.CycleRestartPolicy;
+import com.kista.tradingcore.trading.domain.creation.VrRampParams;
+import com.kista.tradingcore.matching.domain.model.StrategyVrDetail;
 import com.kista.shared.kernel.StrategyTicker;
 import com.kista.shared.kernel.StrategyType;
 import com.kista.shared.support.DataJpaTestBase;
@@ -29,7 +31,12 @@ import java.util.UUID;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.argThat;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.when;
 import com.kista.shared.kernel.OrderDirection;
 import com.kista.shared.kernel.OrderType;
 import com.kista.tradingcore.support.TradingFixtures;
@@ -111,6 +118,49 @@ class StrategyCreationPersisterDbTest extends DataJpaTestBase {
                 Integer.class, accountId)).isEqualTo(1);
     }
 
+    // 03 T1 안전망 — 타입별 detail 저장 분기(INFINITE·VR·PRIVACY)가 StrategyKind로 옮겨진 뒤에도 같은 행을 남기는지 고정
+    @Test
+    void persist_infinite_savesVersionDetailRowAndPositionDetail() {
+        persistInfinite();
+
+        assertThat(jdbcTemplate.queryForObject(
+                "SELECT division_count FROM trading.strategy_infinite_version iv JOIN trading.strategy_version sv ON sv.id = iv.strategy_version_id JOIN trading.strategy s ON s.id = sv.strategy_id WHERE s.account_id = ?",
+                Integer.class, accountId)).isEqualTo(20);
+        verify(cyclePositionInfiniteDetailPort).save(argThat(d -> !d.isReverseMode()));
+        verifyNoInteractions(vrStrategyDetailService);
+    }
+
+    @Test
+    void persist_vr_delegatesVersionAndCycleDetailToVrService() {
+        VrRampParams ramp = new VrRampParams(10, 52, 26, 20, new BigDecimal("1.00"), 26, 26, new BigDecimal("0.75"));
+        StrategyVrDetail vrDetail = new StrategyVrDetail(UUID.randomUUID(), 2, new BigDecimal("15.00"), 250,
+                10, 52, 26, 20, new BigDecimal("1.00"), 26, 26, new BigDecimal("0.75"));
+        when(vrStrategyDetailService.saveVersionDetail(any(), any(), any(), any(), any())).thenReturn(vrDetail);
+
+        persister.persist(new StrategyCreationPersister.Draft(accountId, StrategyType.VR, CycleRestartPolicy.STOP,
+                new ResolvedCreation(StrategyTicker.TQQQ, 20, 2, new BigDecimal("15.00"), 250), ramp,
+                new BigDecimal("3000"), BigDecimal.ZERO, null, null, new BigDecimal("3000"), new BigDecimal("3000"),
+                new BigDecimal("2500"), LocalDate.now(), null));
+
+        verify(vrStrategyDetailService).saveVersionDetail(any(), eq(2), eq(new BigDecimal("15.00")), eq(250), eq(ramp));
+        verify(vrStrategyDetailService).saveInitialCycleDetail(any(), eq(new BigDecimal("2500")), eq(vrDetail));
+        verifyNoInteractions(cyclePositionInfiniteDetailPort);
+        assertThat(countRows("trading.strategy_infinite_version", "strategy_version_id")).isZero();
+        assertThat(countRows("trading.strategy_dca_rule", "strategy_version_id")).isZero();
+    }
+
+    @Test
+    void persist_privacy_savesNoDetailRows() {
+        persister.persist(new StrategyCreationPersister.Draft(accountId, StrategyType.PRIVACY, CycleRestartPolicy.STOP,
+                new ResolvedCreation(StrategyTicker.SOXL, 20, null, null, null), null,
+                new BigDecimal("1000"), BigDecimal.ZERO, null, null, new BigDecimal("1000"), new BigDecimal("1000"), null, LocalDate.now(), null));
+
+        assertThat(countStrategyRows()).isEqualTo(1);
+        assertThat(countRows("trading.strategy_infinite_version", "strategy_version_id")).isZero();
+        assertThat(countRows("trading.strategy_dca_rule", "strategy_version_id")).isZero();
+        verifyNoInteractions(cyclePositionInfiniteDetailPort, vrStrategyDetailService);
+    }
+
     @Test
     void persist_secondActiveStrategySameTicker_violatesUniqueIndex() {
         persistInfinite();
@@ -136,6 +186,12 @@ class StrategyCreationPersisterDbTest extends DataJpaTestBase {
         persister.persist(new StrategyCreationPersister.Draft(accountId, StrategyType.INFINITE, CycleRestartPolicy.STOP,
                 new ResolvedCreation(StrategyTicker.SOXL, 20, null, null, null), null,
                 new BigDecimal("1000"), BigDecimal.ZERO, null, null, new BigDecimal("1000"), new BigDecimal("1000"), null, LocalDate.now(), null));
+    }
+
+    // 버전 단위 detail 테이블 행 수 (이 계좌 전략의 버전에 매달린 것만)
+    private Integer countRows(String table, String versionColumn) {
+        return jdbcTemplate.queryForObject("SELECT count(*) FROM " + table + " d JOIN trading.strategy_version sv ON sv.id = d."
+                + versionColumn + " JOIN trading.strategy s ON s.id = sv.strategy_id WHERE s.account_id = ?", Integer.class, accountId);
     }
 
     private Integer countStrategyRows() {
