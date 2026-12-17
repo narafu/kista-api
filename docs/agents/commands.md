@@ -8,7 +8,6 @@
 ./gradlew test --tests 'com.kista.tradingcore.trading.domain.*'  # 패키지 단위 필터
 grep -l 'failures="[1-9]' build/test-results/test/TEST-*.xml   # 실패 진단은 stdout보다 XML
 ```
-- 한 Gradle 프로젝트라 `--tests`에 서브프로젝트 접두사가 필요 없다
 - 배포 스크립트 검증(bats·shellcheck·actionlint) → `.github/CLAUDE.md`
 - 로컬 dev 토큰(`POST /api/auth/dev-token` 등)·dev 시드(`scripts/dev-seed/seed.sh`)·매매 로컬 기동(`KISTA_ROLE=all` 또는 web·worker 2프로세스) → `local-dev.md`
 - Docker: `docker compose up -d`(PostgreSQL·Redis·Prometheus·Grafana, 앱은 별도 실행), `docker compose down -v`(로컬 DB 초기화)
