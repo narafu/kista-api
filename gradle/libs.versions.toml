@@ -1,5 +1,5 @@
 [versions]
-spring-boot              = "4.1.1"
+spring-boot              = "4.2.0"
 spring-dependency-mgmt   = "1.1.7"
 archunit                 = "1.5.1"
 springdoc                = "3.1.1"
@@ -7,8 +7,8 @@ swagger                  = "2.2.55" # springdoc 3.1.1이 끌어오는 swagger-co
 lombok                   = "1.18.48"
 firebase-admin           = "9.11.0"
 okhttp                   = "5.5.0"
-# Spring Modulith — 2.x가 Boot 4/Spring Framework 7 baseline (Boot 자체 BOM은 버전 미관리, 별도 BOM platform import 필요). 2.1.1이 최신 GA(2.2.0-M1은 마일스톤)
-spring-modulith           = "2.1.1"
+# Spring Modulith — Boot 자체 BOM은 버전 미관리라 별도 BOM platform import 필요. 2.2.x가 Boot 4.2/Spring Framework 7.1 기준으로 빌드됨(2.1.x는 Boot 4.1)
+spring-modulith           = "2.2.0"
 
 [libraries]
 # Spring Boot Starters
@@ -50,9 +50,6 @@ archunit-junit5                = { module = "com.tngtech.archunit:archunit-junit
 spring-boot-starter-webmvc-test    = { module = "org.springframework.boot:spring-boot-starter-webmvc-test" }
 spring-boot-starter-data-jpa-test  = { module = "org.springframework.boot:spring-boot-starter-data-jpa-test" }
 spring-boot-starter-jdbc-test      = { module = "org.springframework.boot:spring-boot-starter-jdbc-test" }
-spring-boot-resttestclient          = { module = "org.springframework.boot:spring-boot-resttestclient" } # TestRestTemplate 제공
-spring-boot-http-client             = { module = "org.springframework.boot:spring-boot-http-client" } # TestRestTemplate이 참조하는 ClientHttpRequestFactoryBuilder
-spring-boot-restclient              = { module = "org.springframework.boot:spring-boot-restclient" } # TestRestTemplate이 참조하는 RestTemplateBuilder
 
 # Firebase
 firebase-admin                 = { module = "com.google.firebase:firebase-admin", version.ref = "firebase-admin" }

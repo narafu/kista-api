@@ -5,9 +5,12 @@ import com.kista.api.benchmark.domain.model.HousingPriceIndex;
 import com.kista.api.benchmark.application.port.output.HousingPriceIndexPort;
 import com.kista.shared.platform.persistence.UuidV7;
 import lombok.RequiredArgsConstructor;
+import org.springframework.jdbc.core.BatchPreparedStatementSetter;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Component;
 
+import java.sql.PreparedStatement;
+import java.sql.SQLException;
 import java.sql.Timestamp;
 import java.time.LocalDate;
 import java.util.List;
@@ -45,18 +48,30 @@ public class HousingPriceIndexPersistenceAdapter implements HousingPriceIndexPor
                        updated_at = now()
                 """;
 
-        // batchSize를 넘기면 JdbcTemplate이 내부적으로 그 크기마다 flush하므로 별도 청킹 루프 불필요
-        jdbcTemplate.batchUpdate(sql, indices, BATCH_SIZE, (ps, index) -> {
-            ps.setObject(1, UuidV7.next()); // PK — 충돌(update) 시엔 무시된다
-            ps.setString(2, index.source());
-            ps.setString(3, index.metricCode());
-            ps.setString(4, index.regionCode());
-            ps.setString(5, index.regionName());
-            ps.setObject(6, index.baseDate());
-            ps.setBigDecimal(7, index.indexValue());
-            ps.setObject(8, index.sourceUpdatedDate());
-            ps.setTimestamp(9, Timestamp.from(index.fetchedAt()));
-        });
+        // BATCH_SIZE씩 잘라 batch마다 한 번 왕복한다(Spring 7.1에서 batchSize를 받는 오버로드가 폐기돼 청킹을 직접 한다)
+        for (int from = 0; from < indices.size(); from += BATCH_SIZE) {
+            List<HousingPriceIndex> chunk = indices.subList(from, Math.min(from + BATCH_SIZE, indices.size()));
+            jdbcTemplate.batchUpdate(sql, new BatchPreparedStatementSetter() {
+                @Override
+                public void setValues(PreparedStatement ps, int i) throws SQLException {
+                    HousingPriceIndex index = chunk.get(i);
+                    ps.setObject(1, UuidV7.next()); // PK — 충돌(update) 시엔 무시된다
+                    ps.setString(2, index.source());
+                    ps.setString(3, index.metricCode());
+                    ps.setString(4, index.regionCode());
+                    ps.setString(5, index.regionName());
+                    ps.setObject(6, index.baseDate());
+                    ps.setBigDecimal(7, index.indexValue());
+                    ps.setObject(8, index.sourceUpdatedDate());
+                    ps.setTimestamp(9, Timestamp.from(index.fetchedAt()));
+                }
+
+                @Override
+                public int getBatchSize() {
+                    return chunk.size();
+                }
+            });
+        }
     }
 
     @Override

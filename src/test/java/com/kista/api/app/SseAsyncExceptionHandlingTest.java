@@ -87,7 +87,7 @@ class SseAsyncExceptionHandlingTest {
 
         assertThat(dispatched.getResolvedException()).isSameAs(exception);
         assertThat(dispatched.getResponse().getContentAsString())
-                .isEqualTo("event:ping\ndata:connected\n\n")
+                .isEqualTo("event:ping\ndata: connected\n\n") // Spring 7.1부터 data 필드 뒤에 공백을 쓴다(SSE 규격상 수신 측이 앞 공백 하나를 버리므로 EventSource가 받는 값은 같다)
                 .doesNotContain("problem+json")
                 .doesNotContain("Internal Server Error");
         verifyNoInteractions(reporter);

@@ -133,6 +133,9 @@ class UserCascadeEndToEndIT {
         assertThat(cascadePublicationStatus()).isEqualTo("FAILED");
         assertThat(cascadePublicationAttempts()).isEqualTo(1);
 
+        // 재발행 잡의 MIN_AGE(5분)는 Modulith 2.2부터 FAILED 행에도 적용된다 — 발행 시각을 6분 전으로 돌려 대상에 넣는다
+        jdbcTemplate.update("UPDATE public.event_publication SET publication_date = publication_date - INTERVAL '6 minutes' WHERE serialized_event LIKE ? AND listener_id LIKE ?",
+                "%" + userId + "%", "%UserCascadeListener%");
         ReflectionTestUtils.invokeMethod(context.getBean("userEventResubmitScheduler"), "resubmitFailedCascadeAndSyncEvents");
 
         verify(errorReportPort, atLeastOnce()).reportError(any());

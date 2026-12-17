@@ -9,7 +9,8 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.modulith.events.IncompleteEventPublications;
+import org.springframework.modulith.events.FailedEventPublications;
+import org.springframework.modulith.events.ResubmissionOptions;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 
@@ -31,7 +32,7 @@ import static org.mockito.Mockito.verify;
 class EventPublicationRegistryTest {
 
     @Autowired ApplicationEventPublisher eventPublisher;
-    @Autowired IncompleteEventPublications incompleteEventPublications;
+    @Autowired FailedEventPublications failedEventPublications;
     @Autowired JdbcTemplate jdbcTemplate;
     @MockitoBean NotifyPort notifyPort;
 
@@ -55,7 +56,7 @@ class EventPublicationRegistryTest {
                 "SELECT COUNT(*) FROM event_publication WHERE event_type LIKE '%BenchmarkAlertRaisedEvent' AND completion_date IS NULL", Long.class);
         assertThat(incompleteCount).isEqualTo(1L);
 
-        incompleteEventPublications.resubmitIncompletePublications(pub -> true);
+        failedEventPublications.resubmit(ResubmissionOptions.defaults()); // Modulith 2.2에서 IncompleteEventPublications 폐기 — 기본 옵션은 최소 경과 시간 0
 
         Long remainingIncomplete = jdbcTemplate.queryForObject(
                 "SELECT COUNT(*) FROM event_publication WHERE event_type LIKE '%BenchmarkAlertRaisedEvent' AND completion_date IS NULL", Long.class);
