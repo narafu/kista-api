@@ -42,12 +42,6 @@ public class InfiniteCycleOrderStrategy implements CycleOrderStrategy {
     public StrategyType cycleType() { return StrategyType.INFINITE; }
 
     @Override
-    public boolean requiresPrevClose() { return true; }
-
-    @Override
-    public boolean tracksReverseMode() { return true; }
-
-    @Override
     public boolean canSkipOrderComputation(List<PlannedOrder> existingOrders, Set<OrderTiming> creatableTimings) {
         Set<ExistingLegSlot> concreteSlots = existingOrders.stream()
                 .filter(order -> creatableTimings.contains(order.timing()))

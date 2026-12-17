@@ -28,16 +28,6 @@ public class VrCycleOrderStrategy implements CycleOrderStrategy {
     public StrategyType cycleType() { return StrategyType.VR; }
 
     @Override
-    public boolean requiresPrevClose() { return true; }
-
-    // VR은 전량 청산 후에도 사이클을 유지하며 다시 매수 사다리를 생성
-    @Override
-    public boolean endsCycleOnLiquidation() { return false; }
-
-    @Override
-    public boolean requiresRolloverCheck() { return true; }
-
-    @Override
     public Optional<OrderPlan> plan(PlanContext ctx) {
         PlanContext.VrInputs inputs = ctx.vr();
         // VrPosition 조립 — VrInputs + AccountBalance 결합

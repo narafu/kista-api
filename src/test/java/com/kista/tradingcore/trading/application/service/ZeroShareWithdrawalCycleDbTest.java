@@ -170,7 +170,7 @@ class ZeroShareWithdrawalCycleDbTest extends DataJpaTestBase {
 
     private CyclePositionPersistor persistor(CycleRotationService rotation) {
         return new CyclePositionPersistor(cyclePositionPort, detailPort, mock(StrategyInfiniteDetailPort.class),
-                strategyCyclePort, rotation, strategies(), mock(VrCycleRolloverService.class), batchRunPort,
+                strategyCyclePort, rotation, mock(VrCycleRolloverService.class), batchRunPort,
                 new TransactionTemplate(txManager));
     }
 

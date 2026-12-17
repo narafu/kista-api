@@ -151,14 +151,6 @@ public class DcaCycleOrderStrategy implements CycleOrderStrategy {
     }
 
     @Override
-    public boolean endsCycleOnLiquidation() { return false; } // 영구 사이클
-
-    @Override
     public boolean needsCapCheck(InfinitePosition position, VrPosition vrPosition) { return false; } // 계획 시점 캡가 고정
 
-    @Override
-    public boolean fixesPricesAtPlan() { return true; } // 계획 시점 캡가 고정 — 현재가 기준 재캡 없음
-
-    @Override
-    public boolean recordsRounds() { return true; }
 }

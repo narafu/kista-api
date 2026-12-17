@@ -57,7 +57,7 @@ class BuyOrderPriceCapper {
         return PriceCapPolicy.replaceBuysPreservingOrder(orders, cappedBuys);
     }
 
-    // 전략별 BUY 가격 캡 진입점 단일화 — capsIndividualOrders()로 DB 행 단위 취소·재저장 방식을 결정한다.
+    // 전략별 BUY 가격 캡 진입점 단일화 — capability().capsIndividualOrders()로 DB 행 단위 취소·재저장 방식을 결정한다.
     // capIfNeeded는 @Transactional이라 needsCapCheck() 가드는 TradingOrderExecutor.applyCap에서 미리 걸러
     // 스킵 케이스마다 빈 트랜잭션이 열리지 않도록 한다.
     // cycleLedgerBudget: 사이클 원장 잔여(원장 − 같은 날 PLANNED·SUBMITTING·PLACED BUY 합계, 자기 스코프 원본 포함 차감 후),
@@ -86,7 +86,7 @@ class BuyOrderPriceCapper {
             if (corrected == null) return false; // 원본 PLANNED 유지
         }
 
-        if (strategy.capsIndividualOrders()) {
+        if (type.capability().capsIndividualOrders()) {
             applyIndividualCap(account, strategyCycleId, buyOrders, plannedBuyOrders, corrected, cap);
         } else {
             applyBatchCap(account, strategyCycleId, buyOrders, plannedBuyOrders, corrected);

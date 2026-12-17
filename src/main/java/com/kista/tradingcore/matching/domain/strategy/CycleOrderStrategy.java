@@ -27,10 +27,8 @@ public interface CycleOrderStrategy {
     StrategyType cycleType();
 
     // 정적 capability 상수 — SSOT는 StrategyType.capability()(shared.kernel), 구현체는 재정의하지 않는다
+    // 사이클 동작 플래그(전일종가 조회·청산 시 종료·리버스 기록·롤오버·개별 캡·계획가 고정·회차 기록)는 capability()에서 읽는다
     default StrategyCapability capability() { return cycleType().capability(); }
-
-    // 미리보기 실행 전 전일종가 조회 필요 여부 (INFINITE만 true — 0회차 평단가 대용)
-    default boolean requiresPrevClose() { return false; }
 
     // 미리보기 실행 전 기준매매표 조회 필요 여부 (PRIVACY만 true)
     default boolean requiresPrivacyBase() { return capability().requiresPrivacyBase(); }
@@ -47,15 +45,6 @@ public interface CycleOrderStrategy {
 
     // 사이클 재등록 최소금액 — null이면 가드 미적용
     BigDecimal minRequiredDeposit(BigDecimal price, PrivacyPlan privacyPlan, int divisionCount);
-
-    // holdings=0(전량 청산) 시 사이클 종료 여부 — VR만 false(사이클 유지), 나머지 true(종료)
-    default boolean endsCycleOnLiquidation() { return true; }
-
-    // 리버스모드(소진 후 모드) 상태를 cycle_position_infinite_detail에 저장할지 여부 (INFINITE만 true)
-    default boolean tracksReverseMode() { return false; }
-
-    // 포지션 저장 후 N주 롤오버 판정을 수행할지 여부 (VR만 true)
-    default boolean requiresRolloverCheck() { return false; }
 
     // 캡 초과 BUY 재산정 — INFINITE/VR은 사다리 전체 재구성(개수·구성이 원본과 달라질 수 있음),
     // PRIVACY는 개별 주문 가격만 치환(개수·순서 불변). 캡 미적용 대상(position/vrPosition 없음, 부트스트랩 등)이면
@@ -75,20 +64,9 @@ public interface CycleOrderStrategy {
         return buyOrders;
     }
 
-    // true: capBuyOrders 결과를 buyOrders와 인덱스별로 비교해 값이 바뀐 주문만 개별 취소·재저장(PRIVACY)
-    // false: buyOrders 전체를 한 번에 취소하고 결과 전체를 재저장(INFINITE/VR — 사다리 재구성은 개별 대응이 무의미)
-    default boolean capsIndividualOrders() { return false; }
-
     // 가격 캡 로직을 시도하기 전에 필요한 입력(position/vrPosition)이 갖춰졌는지 여부 —
     // false면 호출부가 DB 조회·트랜잭션을 열지 않고 즉시 스킵한다(스케쥴러 매 틱 빈 트랜잭션 방지)
     default boolean needsCapCheck(InfinitePosition position, VrPosition vrPosition) { return true; }
-
-    // 계획 시점 지정가를 고정하는지 (DCA만 true) — true면 호출부가 예산 배정 전 현재가 기준 재캡(prepareForAllocation)을 건너뛴다
-    default boolean fixesPricesAtPlan() { return false; }
-
-    // 규칙 회차 이력을 기록하는 전략인지 (DCA만 true) — true면 배치가 회차 입력을 수집해 plan()에 넘기고,
-    // OrderPlan.skips·저장 주문을 회차 이력으로 기록하며 예산 거절을 잔고 부족 알림 대신 skip 이력으로 남긴다
-    default boolean recordsRounds() { return false; }
 
     // 기존 주문만으로 오늘 생성 가능한 주문 슬롯이 모두 점유됐는지 여부
     // existingOrders: 호출부(TradingService)가 영속 Order를 Order::toPlanned로 강등해 전달한다

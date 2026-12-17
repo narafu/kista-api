@@ -25,11 +25,6 @@ class CycleOrderStrategyCapabilityTest {
         assertThat(infinite.supportsReverseMode()).isTrue();
         assertThat(infinite.availableDivisionCounts()).containsExactly(20, 30, 40);
         assertThat(infinite.requiresPrivacyBase()).isFalse();
-        assertThat(infinite.requiresPrevClose()).isTrue();
-        assertThat(infinite.endsCycleOnLiquidation()).isTrue(); // 기본값 true
-        assertThat(infinite.tracksReverseMode()).isTrue();
-        assertThat(infinite.requiresRolloverCheck()).isFalse(); // 기본값
-        assertThat(infinite.capsIndividualOrders()).isFalse(); // 기본값 — 사다리 전체 취소·재저장
         assertThat(infinite.needsCapCheck(null, null)).isFalse(); // position 없으면 캡 검사 스킵
         assertThat(infinite.needsCapCheck(POSITION, null)).isTrue();
     }
@@ -40,10 +35,6 @@ class CycleOrderStrategyCapabilityTest {
         assertThat(privacy.supportsReverseMode()).isFalse();
         assertThat(privacy.availableDivisionCounts()).isEmpty();
         assertThat(privacy.requiresPrivacyBase()).isTrue();
-        assertThat(privacy.endsCycleOnLiquidation()).isTrue(); // 기본값 true
-        assertThat(privacy.tracksReverseMode()).isFalse(); // 기본값
-        assertThat(privacy.requiresRolloverCheck()).isFalse(); // 기본값
-        assertThat(privacy.capsIndividualOrders()).isTrue(); // 개별 주문 가격만 치환
         assertThat(privacy.needsCapCheck(null, null)).isTrue(); // 기본값 — position/vrPosition 불필요
     }
 
@@ -53,11 +44,6 @@ class CycleOrderStrategyCapabilityTest {
         assertThat(vr.supportsReverseMode()).isFalse();
         assertThat(vr.availableDivisionCounts()).isEmpty();
         assertThat(vr.requiresPrivacyBase()).isFalse();
-        assertThat(vr.requiresPrevClose()).isTrue();
-        assertThat(vr.endsCycleOnLiquidation()).isFalse(); // VR만 false — 전량 청산 후에도 사이클 유지
-        assertThat(vr.tracksReverseMode()).isFalse(); // 기본값
-        assertThat(vr.requiresRolloverCheck()).isTrue();
-        assertThat(vr.capsIndividualOrders()).isFalse(); // 기본값 — 사다리 전체 취소·재저장
         assertThat(vr.needsCapCheck(null, null)).isFalse(); // vrPosition 없으면 캡 검사 스킵
         assertThat(vr.needsCapCheck(null, VR_POSITION)).isTrue();
     }

@@ -47,7 +47,7 @@ import static com.kista.tradingcore.support.TradingFixtures.anOrder;
 
 // BUY PLANNED 가격이 currentPrice × 1.05 초과 시 전략별 재산정 위임 후 영속화 — I/O 오케스트레이션만 검증
 // 캡 가격 재산정 공식(병합/보정 등)은 InfiniteStrategyTypeTest.buildCappedBuyOrders / VrStrategyTypeTest.buildCappedBuyOrders 참고
-// CycleOrderStrategy 자체를 mock해 capBuyOrders/capsIndividualOrders만 stub한다 — 실제 계산 로직 검증은 이 파일의 책임이 아니다
+// CycleOrderStrategy 자체를 mock해 capBuyOrders만 stub한다(개별 캡 여부는 StrategyType.capability() 상수) — 실제 계산 로직 검증은 이 파일의 책임이 아니다
 @ExtendWith(MockitoExtension.class)
 class BuyOrderPriceCapperTest {
 
@@ -79,7 +79,6 @@ class BuyOrderPriceCapperTest {
         lenient().when(infiniteType.cycleType()).thenReturn(StrategyType.INFINITE);
         lenient().when(privacyType.cycleType()).thenReturn(StrategyType.PRIVACY);
         lenient().when(vrType.cycleType()).thenReturn(StrategyType.VR);
-        lenient().when(privacyType.capsIndividualOrders()).thenReturn(true);
         CycleOrderStrategies cycleOrderStrategies = new CycleOrderStrategies(List.of(infiniteType, privacyType, vrType));
         capper = new BuyOrderPriceCapper(orderPort, orderPlanner, cycleOrderStrategies, strategyCyclePort);
     }

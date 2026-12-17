@@ -229,7 +229,7 @@ class TradingServiceTest {
         // CyclePositionPersistor: 포지션 스냅샷 저장 책임 분리 (TradingReporter에서 추출)
         CyclePositionPersistor positionPersistor = new CyclePositionPersistor(
                 cycleHistoryPort, cyclePositionInfiniteDetailPort, strategyInfiniteDetailPort,
-                strategyCyclePort, rotationService, cycleStrategies, vrRolloverService, batchRunPort,
+                strategyCyclePort, rotationService, vrRolloverService, batchRunPort,
                 org.springframework.transaction.support.TransactionOperations.withoutTransaction());
         reporter = spy(new TradingReporter(
                 tossExecutionPort, brokerOrderPort, orderPort,
@@ -273,7 +273,7 @@ class TradingServiceTest {
                 marketEventNotifier,
                 parallelRunner,
                 batchGuard, candidatePlanner, batchRunPort, runState, balanceLoader,
-                new PrivacyBaseGuard(privacyValidation, eventPublisher), cycleStrategies, cycleHistoryPort, FIXED);
+                new PrivacyBaseGuard(privacyValidation, eventPublisher), cycleHistoryPort, FIXED);
         service = serviceWith.apply(new TradingParallelRunner(0)); // 순차 모드 — 기존 테스트 결정성 보존
         // 기준표 장전 점검 기본값: 이슈 없음 — 가드 발동 시나리오만 개별 stub
         lenient().when(privacyValidation.inspect(any(PrivacyTradeBase.class)))

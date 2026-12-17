@@ -175,7 +175,7 @@ class TradingOrderExecutor {
     private void reportInsufficient(PlaceResult result, LocalDate tradeDate, TradingAccount account, Strategy strategy) {
         if (result.insufficient().isEmpty()) return;
         try {
-            if (cycleOrderStrategies.of(strategy.type()).recordsRounds()) {
+            if (strategy.type().capability().recordsRounds()) {
                 for (Order order : result.insufficient()) {
                     if (!DcaRule.isDcaLeg(order.orderLeg())) continue;
                     boolean sell = order.direction() == OrderDirection.SELL;

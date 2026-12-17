@@ -381,7 +381,7 @@ class DcaCycleOrderStrategyTest {
 
     @Test
     void policy_flags() {
-        assertThat(strategy.endsCycleOnLiquidation()).isFalse();
+        assertThat(strategy.capability().endsCycleOnLiquidation()).isFalse();
         assertThat(strategy.needsCapCheck(null, null)).isFalse();
     }
 }

@@ -29,9 +29,6 @@ public class PrivacyCycleOrderStrategy implements CycleOrderStrategy {
     public StrategyType cycleType() { return StrategyType.PRIVACY; }
 
     @Override
-    public boolean requiresPrevClose() { return true; }
-
-    @Override
     public Optional<OrderPlan> plan(PlanContext ctx) {
         PlanContext.PrivacyInputs inputs = ctx.privacy();
         // 기준매매표 없으면 전략 차원 skip — 서비스는 OrderPlan absent로 skip 처리
@@ -59,7 +56,4 @@ public class PrivacyCycleOrderStrategy implements CycleOrderStrategy {
                 .map(o -> o.price().compareTo(cap) > 0 ? o.withPrice(cap) : o)
                 .toList();
     }
-
-    @Override
-    public boolean capsIndividualOrders() { return true; }
 }

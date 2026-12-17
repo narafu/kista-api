@@ -93,7 +93,7 @@ class TradingCandidatePlanner {
                         || result.savedContexts().contains(candidate.state().ctx())
                         // 롤오버 판정이 필요한 전략(VR)은 당일 주문 0건이어도 마감 리포트까지 흘려보내야
                         // saveCyclePosition→rollIfDue가 매일 실행된다 (예수금 0으로 사다리를 못 만드는 날에도 롤오버는 계속 판정돼야 함)
-                        || cycleOrderStrategies.of(candidate.state().ctx().strategy().type()).requiresRolloverCheck())
+                        || candidate.state().ctx().strategy().type().capability().requiresRolloverCheck())
                 .map(CyclePlanCandidate::state)
                 .toList();
     }
@@ -150,7 +150,7 @@ class TradingCandidatePlanner {
         }
         // 회차 판정 전략(DCA)은 규칙 입력을 수집해 plan()에 넘기고, 이력 없이 남은 당일 규칙 주문은 ORDERED로 복구 기록한다
         // 원장(balance)이 규칙 판정의 AVG_PRICE 평단·SELL 보유 상한 기준
-        DcaCollected dca = strategyHandler.recordsRounds()
+        DcaCollected dca = strategy.type().capability().recordsRounds()
                 ? dcaInputCollector.collect(ctx, tradeDate, creatableTimings, existingOrders, price, balance)
                 : null;
         if (dca != null) {
@@ -169,7 +169,7 @@ class TradingCandidatePlanner {
         if (dca != null) recordDcaSkips(ctx, tradeDate, plan.skips(), dca.inputs());
 
         // 예산 배정 전에 전략별 가격 cap을 반영해 최종 BUY 수량과 correction 주문까지 포함한다.
-        List<PlannedOrder> preparedOrders = strategyHandler.fixesPricesAtPlan()
+        List<PlannedOrder> preparedOrders = strategy.type().capability().fixesPricesAtPlan()
                 ? plan.orders() // 계획 시점 캡가 고정 — 현재가 기준 재캡 없음
                 : priceCapper.prepareForAllocation(
                         plan.orders(), price, plan.position(), plan.vrPosition(), strategy.ticker(),
@@ -194,7 +194,7 @@ class TradingCandidatePlanner {
     }
 
     private boolean recordsRounds(BatchContext ctx) {
-        return cycleOrderStrategies.of(ctx.strategy().type()).recordsRounds();
+        return ctx.strategy().type().capability().recordsRounds();
     }
 
     private void validateConcreteOrderLegs(Strategy strategy, List<PlannedOrder> orders) {

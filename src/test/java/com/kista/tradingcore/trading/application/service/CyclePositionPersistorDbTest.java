@@ -2,8 +2,6 @@ package com.kista.tradingcore.trading.application.service;
 
 import com.kista.shared.support.DataJpaTestBase;
 import com.kista.tradingcore.matching.domain.model.AccountBalance;
-import com.kista.tradingcore.matching.domain.strategy.CycleOrderStrategies;
-import com.kista.tradingcore.matching.domain.strategy.InfiniteCycleOrderStrategy;
 import com.kista.tradingcore.support.TradingFixtures;
 import com.kista.tradingcore.trading.application.port.output.*;
 import com.kista.tradingcore.trading.domain.model.BatchContext;
@@ -165,10 +163,9 @@ class CyclePositionPersistorDbTest extends DataJpaTestBase {
 
     private CyclePositionPersistor persistor(TradingBatchRunPort batchRun, StrategyCyclePort cycles,
                                              CycleRotationService rotation) {
-        CycleOrderStrategies strategies = new CycleOrderStrategies(java.util.List.of(new InfiniteCycleOrderStrategy(null, null)));
         return new CyclePositionPersistor(cyclePositionPort, detailPort, mock(StrategyInfiniteDetailPort.class),
                 cycles, rotation,
-                strategies, mock(VrCycleRolloverService.class), batchRun, new TransactionTemplate(txManager));
+                mock(VrCycleRolloverService.class), batchRun, new TransactionTemplate(txManager));
     }
 
     private AccountBalance balance() {
