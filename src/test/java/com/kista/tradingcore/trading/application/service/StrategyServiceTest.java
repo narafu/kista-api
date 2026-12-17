@@ -14,6 +14,11 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.*;
+import com.kista.tradingcore.trading.application.service.kind.StrategyKinds;
+import com.kista.tradingcore.trading.application.service.kind.dca.DcaKind;
+import com.kista.tradingcore.trading.application.service.kind.infinite.InfiniteKind;
+import com.kista.tradingcore.trading.application.service.kind.privacy.PrivacyKind;
+import com.kista.tradingcore.trading.application.service.kind.vr.VrKind;
 import com.kista.tradingcore.privacy.domain.model.PrivacyCurrentBase;
 import com.kista.tradingcore.support.StubBrokerApiException;
 import com.kista.tradingcore.broker.domain.model.BrokerCallFailedException;
@@ -40,11 +45,6 @@ import com.kista.tradingcore.calendar.application.port.output.MarketCalendarPort
 import com.kista.shared.kernel.OrderDirection;
 import com.kista.shared.kernel.OrderType;
 import com.kista.tradingcore.trading.domain.model.OrderStatus;
-import com.kista.tradingcore.trading.domain.creation.DcaCreationResolver;
-import com.kista.tradingcore.trading.domain.creation.InfiniteCreationResolver;
-import com.kista.tradingcore.trading.domain.creation.PrivacyCreationResolver;
-import com.kista.tradingcore.trading.domain.creation.StrategyCreationResolvers;
-import com.kista.tradingcore.trading.domain.creation.VrCreationResolver;
 import com.kista.tradingcore.support.TradingFixtures;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -169,17 +169,21 @@ class StrategyServiceTest {
                 accountPort, strategyPort, cyclePositionPort, orderPort, historyStrategies,
                 privacyTradePort, marketData,
                 new UnassignedCashCalculator(strategyPort, strategyCyclePort, cyclePositionPort, marginPort), FIXED);
+        StrategyKinds kinds = new StrategyKinds(List.of(
+                new InfiniteKind(cyclePositionPort, cyclePositionInfiniteDetailPort, strategyInfiniteDetailPort,
+                        orderPort, marketData, marketCalendarPort),
+                new VrKind(strategyCycleVrPort, strategyVrDetailPort, orderPort, cyclePositionPort,
+                        cycleCapitalEventPort, marketCalendarPort, vrStrategyDetailService),
+                new PrivacyKind(cyclePositionPort),
+                new DcaKind(dcaDetailPort)));
         StrategyCreationService creationService = new StrategyCreationService(
                 strategyPort,
                 accountPort,
                 tradingUserProfilePort,
                 marketData,
                 strategyCreationPolicyPort,
-                new StrategyCreationResolvers(List.of(
-                        new InfiniteCreationResolver(), new PrivacyCreationResolver(), new VrCreationResolver(), new DcaCreationResolver())),
-                new StrategyCreationPersister(strategyPort, strategyVersionPort, strategyInfiniteDetailPort,
-                        vrStrategyDetailService, strategyCyclePort, cyclePositionPort, cyclePositionInfiniteDetailPort,
-                        dcaDetailPort),
+                kinds,
+                new StrategyCreationPersister(strategyPort, strategyVersionPort, strategyCyclePort, cyclePositionPort, kinds),
                 minSeedGuard,
                 detailAssembler, strategyHistoryQueryService, FIXED);
         strategyService = new StrategyService(

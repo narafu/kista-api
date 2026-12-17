@@ -1,5 +1,7 @@
 package com.kista.tradingcore.trading.application.service.kind.vr;
 
+import com.kista.shared.kernel.StrategyDefaults;
+import com.kista.shared.kernel.StrategyTicker;
 import com.kista.shared.kernel.StrategyType;
 import com.kista.tradingcore.calendar.application.port.output.MarketCalendarPort;
 import com.kista.tradingcore.calendar.application.service.SessionTradeDates;
@@ -10,9 +12,17 @@ import com.kista.tradingcore.trading.application.port.output.CyclePositionPort;
 import com.kista.tradingcore.trading.application.port.output.OrderPort;
 import com.kista.tradingcore.trading.application.port.output.StrategyCycleVrPort;
 import com.kista.tradingcore.trading.application.port.output.StrategyVrDetailPort;
+import com.kista.tradingcore.trading.application.service.VrStrategyDetailService;
+import com.kista.tradingcore.trading.application.service.kind.CreationDraft;
+import com.kista.tradingcore.trading.application.service.kind.CreationSaved;
 import com.kista.tradingcore.trading.application.service.kind.PlanRequest;
 import com.kista.tradingcore.trading.application.service.kind.StrategyKind;
+import com.kista.tradingcore.trading.domain.creation.ResolvedCreation;
+import com.kista.tradingcore.trading.domain.creation.StrategyCreationRequest;
 import com.kista.tradingcore.trading.domain.model.CyclePosition;
+import com.kista.tradingcore.trading.domain.model.FieldRejectedException;
+import com.kista.tradingcore.trading.domain.model.RecurringMode;
+import com.kista.tradingcore.trading.domain.model.StrategyCreationSettings;
 import com.kista.tradingcore.trading.domain.model.StrategyCycle;
 import com.kista.tradingcore.trading.domain.model.StrategyCycleVrDetail;
 import com.kista.tradingcore.matching.domain.model.StrategyVrDetail;
@@ -34,6 +44,7 @@ public class VrKind implements StrategyKind {
     private final CyclePositionPort cyclePositionPort;        // 개장 포지션
     private final CycleCapitalEventPort cycleCapitalEventPort; // 개장 pool 복원(개장 행에 들어간 현금 조정 되돌림)
     private final MarketCalendarPort marketCalendarPort;      // 개장 pool 시작 전 조정 판정용 거래일 계산
+    private final VrStrategyDetailService vrStrategyDetailService; // 등록 시 버전·사이클 상세 저장
 
     @Override
     public StrategyType type() {
@@ -60,5 +71,45 @@ public class VrKind implements StrategyKind {
         return new VrInput(
                 cycleVr.value(), vrDetail.bandWidth(), poolLimit, poolUsed, referencePrice, request.currentPrice(),
                 vrDetail.recurringAmount());
+    }
+
+    @Override
+    public ResolvedCreation resolveCreationFields(StrategyCreationRequest request, StrategyCreationSettings settings,
+                                                  StrategyTicker ticker) {
+        int recurringAmount = FieldRejectedException.attribute("recurringAmount", () -> resolveRecurringAmount(request, settings));
+        BigDecimal bandWidth = FieldRejectedException.attribute("bandWidth", () -> settings.bandWidth().resolve(request.bandWidth()));
+        Integer intervalWeeks = FieldRejectedException.attribute("intervalWeeks", () -> settings.intervalWeeks().resolve(request.intervalWeeks()));
+        return new ResolvedCreation(ticker, StrategyDefaults.DEFAULT_DIVISION_COUNT, intervalWeeks, bandWidth, recurringAmount);
+    }
+
+    // 방향(recurringMode)만 설정으로 검증하고 recurringAmount의 실제 크기는 기존 VR 자산 규칙(VrRegistration)에 맡긴다.
+    private static int resolveRecurringAmount(StrategyCreationRequest request, StrategyCreationSettings settings) {
+        if (!settings.recurringMode().customizable()) {
+            int amount = request.recurringAmount() != null ? request.recurringAmount() : 0;
+            if (amount != 0) {
+                throw new IllegalArgumentException("고정 입출금 방식에서는 정기 입출금액을 0으로만 지정할 수 있습니다.");
+            }
+            return 0;
+        }
+        if (request.recurringAmount() == null) {
+            // 생략 시 설정된 기본 방향을 적용한다 — HOLD(=0)만 크기 없이 default 적용 가능하고,
+            // 그 외 방향은 크기를 알 수 없어 명시 입력을 요구한다 (defaultValue는 방향만 의미, 금액은 의미하지 않음).
+            RecurringMode defaultMode = settings.recurringMode().resolve(null);
+            if (defaultMode != RecurringMode.HOLD) {
+                throw new IllegalArgumentException("정기 입출금액을 입력해야 합니다.");
+            }
+            return 0;
+        }
+        settings.recurringMode().resolve(RecurringMode.ofAmount(request.recurringAmount()));
+        return request.recurringAmount();
+    }
+
+    // 버전 상세(주기·밴드·적립액·램프) → 첫 사이클 상세(V·기울기·pool 한도율)
+    @Override
+    public void saveCreationDetail(CreationSaved saved, CreationDraft draft) {
+        ResolvedCreation resolved = draft.resolved();
+        StrategyVrDetail vrDetail = vrStrategyDetailService.saveVersionDetail(
+                saved.version().id(), resolved.intervalWeeks(), resolved.bandWidth(), resolved.recurringAmount(), draft.ramp());
+        vrStrategyDetailService.saveInitialCycleDetail(saved.cycle().id(), draft.vrValue(), vrDetail);
     }
 }

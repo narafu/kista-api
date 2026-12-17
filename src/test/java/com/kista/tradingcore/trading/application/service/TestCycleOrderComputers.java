@@ -34,9 +34,9 @@ final class TestCycleOrderComputers {
                 new InfiniteKind(cyclePositionPort, cyclePositionInfiniteDetailPort, strategyInfiniteDetailPort,
                         orderPort, alpaca, marketCalendarPort),
                 new VrKind(strategyCycleVrPort, strategyVrDetailPort, orderPort, cyclePositionPort,
-                        cycleCapitalEventPort, marketCalendarPort),
+                        cycleCapitalEventPort, marketCalendarPort, null),
                 new PrivacyKind(cyclePositionPort),
-                new DcaKind()));
+                new DcaKind(null)));
     }
 
     static CycleOrderComputer create(CycleOrderStrategies strategies, CyclePositionPort cyclePositionPort,

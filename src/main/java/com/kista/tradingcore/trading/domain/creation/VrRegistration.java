@@ -1,6 +1,5 @@
 package com.kista.tradingcore.trading.domain.creation;
 
-import com.kista.tradingcore.trading.domain.creation.StrategyCreationResolver.ResolvedCreation;
 import com.kista.tradingcore.trading.domain.model.FieldRejectedException;
 import com.kista.tradingcore.trading.domain.model.RegisterStrategyCommand;
 
@@ -13,7 +12,7 @@ public record VrRegistration(BigDecimal vrValue, VrRampParams ramp) {
     // 램프 파라미터(gradient/poolLimitRate 경과주수 함수)는 RuntimeSettings 정책 밖 — 요청값 정규화 후 여기서 직접 검증
     public static VrRegistration resolve(RegisterStrategyCommand cmd, ResolvedCreation resolved,
                                        BigDecimal initialDeposit, BigDecimal evaluatedStockValue) {
-        int recurringAmount = resolved.recurringAmount(); // VrCreationResolver가 VR에서는 항상 non-null로 해석
+        int recurringAmount = resolved.recurringAmount(); // VrKind.resolveCreation이 VR에서는 항상 non-null로 해석
         BigDecimal vrValue = resolveVrValue(cmd, evaluatedStockValue);
         // VR 램프 파라미터 정규화 — 기본값 표는 VrRampInput.withDefaults()가 SSOT(백테스트와 공유)
         VrRampParams ramp = cmd.vrRamp().withDefaults(recurringAmount);

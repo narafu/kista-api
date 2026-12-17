@@ -16,7 +16,7 @@ class StrategyKindsTest {
     @Test
     @DisplayName("등록된 종류는 type()으로 찾고, 없는 종류는 즉시 실패한다")
     void of_registeredAndMissing() {
-        StrategyKinds kinds = new StrategyKinds(List.of(new DcaKind()));
+        StrategyKinds kinds = new StrategyKinds(List.of(new DcaKind(null)));
 
         assertThat(kinds.of(StrategyType.DCA)).isInstanceOf(DcaKind.class);
         assertThatThrownBy(() -> kinds.of(StrategyType.VR)).isInstanceOf(IllegalStateException.class);
@@ -25,7 +25,7 @@ class StrategyKindsTest {
     @Test
     @DisplayName("DCA 입력 — 호출부 수집값이 없으면 빈 입력, 있으면 그대로")
     void dcaKind_passesCollectedInputs() {
-        DcaKind kind = new DcaKind();
+        DcaKind kind = new DcaKind(null);
         DcaInput collected = new DcaInput(List.of());
 
         assertThat(kind.loadPlanInput(new PlanRequest(null, null, null, null, null, null, null))).isSameAs(DcaInput.EMPTY);

@@ -2,6 +2,7 @@ package com.kista.tradingcore.trading.application.service.kind.infinite;
 
 import com.kista.shared.kernel.Currency;
 import com.kista.shared.kernel.StrategyDefaults;
+import com.kista.shared.kernel.StrategyTicker;
 import com.kista.shared.kernel.StrategyType;
 import com.kista.tradingcore.broker.adapter.out.marketdata.MarketDataClient;
 import com.kista.tradingcore.broker.application.service.BrokerCallGuard;
@@ -15,12 +16,18 @@ import com.kista.tradingcore.trading.application.port.output.CyclePositionInfini
 import com.kista.tradingcore.trading.application.port.output.CyclePositionPort;
 import com.kista.tradingcore.trading.application.port.output.OrderPort;
 import com.kista.tradingcore.trading.application.port.output.StrategyInfiniteDetailPort;
+import com.kista.tradingcore.trading.application.service.kind.CreationDraft;
+import com.kista.tradingcore.trading.application.service.kind.CreationSaved;
 import com.kista.tradingcore.trading.application.service.kind.PlanRequest;
 import com.kista.tradingcore.trading.application.service.kind.StrategyKind;
+import com.kista.tradingcore.trading.domain.creation.ResolvedCreation;
+import com.kista.tradingcore.trading.domain.creation.StrategyCreationRequest;
 import com.kista.tradingcore.trading.domain.model.CyclePosition;
 import com.kista.tradingcore.trading.domain.model.CyclePositionInfiniteDetail;
+import com.kista.tradingcore.trading.domain.model.FieldRejectedException;
 import com.kista.tradingcore.trading.domain.model.Order;
 import com.kista.tradingcore.trading.domain.model.Strategy;
+import com.kista.tradingcore.trading.domain.model.StrategyCreationSettings;
 import com.kista.tradingcore.trading.domain.model.StrategyCycle;
 import com.kista.tradingcore.trading.domain.model.StrategyInfiniteDetail;
 import lombok.RequiredArgsConstructor;
@@ -76,6 +83,21 @@ public class InfiniteKind implements StrategyKind {
         }
 
         return new InfiniteInput(divisionCount, request.prevClosePrice(), starPointPrice, isReverseMode, isFirstReverseDay);
+    }
+
+    // primitive 0은 요청 생략 sentinel이므로 설정 기본값으로 치환한다
+    @Override
+    public ResolvedCreation resolveCreationFields(StrategyCreationRequest request, StrategyCreationSettings settings,
+                                                  StrategyTicker ticker) {
+        int divisionCount = FieldRejectedException.attribute("divisionCount", () -> settings.divisionCount().resolve(request.divisionCount()));
+        return new ResolvedCreation(ticker, divisionCount, null, null, null);
+    }
+
+    // 버전 상세(분할 수)와 시작 포지션의 리버스모드 상세(false)
+    @Override
+    public void saveCreationDetail(CreationSaved saved, CreationDraft draft) {
+        strategyInfiniteDetailPort.save(new StrategyInfiniteDetail(saved.version().id(), draft.resolved().divisionCount()));
+        cyclePositionInfiniteDetailPort.save(new CyclePositionInfiniteDetail(saved.initialPosition().id(), false));
     }
 
     // 별지점 계산 — 직전 5거래일 종가 평균(공용 시세 일봉 RAW). 조회 실패·5개 미만이면 원장 행 평균으로 대체하고 warn
