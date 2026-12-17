@@ -36,8 +36,10 @@
 
 ### Telegram Webhook 등록
 - `/telegram/webhook` 엔드포인트가 있어도 `setWebhook` API 미호출 시 버튼 클릭(callback_query) 이벤트 미수신
-- 등록: `curl -X POST "https://api.telegram.org/bot{TOKEN}/setWebhook" -d '{"url":"https://api.kista-app.com/telegram/webhook"}'`
-- 배포 URL 변경 시 재등록 필요
+- 등록: `curl -X POST "https://api.telegram.org/bot{TOKEN}/setWebhook" -H 'Content-Type: application/json' -d '{"url":"https://api.kista-app.com/telegram/webhook","secret_token":"{TELEGRAM_WEBHOOK_SECRET}"}'`
+  - `secret_token`은 서버 env `TELEGRAM_WEBHOOK_SECRET`과 같은 값(1~256자, `A-Z a-z 0-9 _ -`만 — `openssl rand -hex 32`). 텔레그램이 매 요청 `X-Telegram-Bot-Api-Secret-Token` 헤더로 싣고, 앱은 다르거나 없으면 401로 거부한다(env가 비어도 전부 거부)
+  - 순서: env를 먼저 넣고 이 버전을 배포한 뒤 `setWebhook`을 다시 호출한다. 반대로 하면 그 사이 버튼 클릭이 401로 버려진다(텔레그램은 실패한 update를 한동안 재시도). 확인: `getWebhookInfo`의 `last_error_message`가 비어 있는지
+- 배포 URL·secret 변경 시 재등록 필요
 
 ### Docker 빌드 OOM
 - `gradle.properties`는 Dockerfile에 복사되지 않음 — JVM이 컨테이너 메모리 ~25%를 힙으로 자동 할당해 BuildKit OOM 유발

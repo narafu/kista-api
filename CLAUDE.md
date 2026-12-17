@@ -23,7 +23,7 @@ Java 25 + Spring Boot 4, Hexagonal Architecture + Spring Modulith, Gradle 프로
 
 빌드·실행·테스트 명령은 `docs/agents/commands.md`(자동 로드).
 
-필수 환경변수(누락·빈값이면 기동 실패): `JWT_SIGNING_KEY`, `AES_ENCRYPTION_KEY`, `INTERNAL_API_TOKEN`, `TELEGRAM_BOT_TOKEN`·`TELEGRAM_CHAT_ID`, `KAKAO_CLIENT_ID`, `CORS_ALLOWED_ORIGINS`(쉼표 구분). 선택: `ADMIN_KAKAO_IDS`(로그인 시 ADMIN 자동 승격 seed). 운영 키 목록의 원본은 `.env.example`.
+필수 환경변수(누락·빈값이면 기동 실패): `JWT_SIGNING_KEY`, `AES_ENCRYPTION_KEY`, `INTERNAL_API_TOKEN`, `TELEGRAM_BOT_TOKEN`·`TELEGRAM_CHAT_ID`, `KAKAO_CLIENT_ID`, `CORS_ALLOWED_ORIGINS`(쉼표 구분). 선택: `ADMIN_KAKAO_IDS`(로그인 시 ADMIN 자동 승격 seed). `TELEGRAM_WEBHOOK_SECRET`은 기동은 막지 않지만 비면 텔레그램 웹훅이 전부 401(승인 버튼 미동작). 운영 키 목록의 원본은 `.env.example`.
 
 로컬: `src/main/resources/application-local.yml`(.gitignored) — `jwt.signing-key` EC JWK, `spring.datasource.*`, `kakao.*` 필수
 
