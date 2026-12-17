@@ -1,5 +1,6 @@
 package com.kista.tradingcore.trading.application.service.kind.vr;
 
+import com.kista.shared.kernel.Currency;
 import com.kista.shared.kernel.StrategyDefaults;
 import com.kista.shared.kernel.StrategyTicker;
 import com.kista.shared.kernel.StrategyType;
@@ -13,12 +14,14 @@ import com.kista.tradingcore.trading.application.port.output.OrderPort;
 import com.kista.tradingcore.trading.application.port.output.StrategyCycleVrPort;
 import com.kista.tradingcore.trading.application.port.output.StrategyVrDetailPort;
 import com.kista.tradingcore.trading.application.service.VrStrategyDetailService;
+import com.kista.tradingcore.trading.application.service.kind.CapitalAdjustment;
 import com.kista.tradingcore.trading.application.service.kind.CreationDraft;
 import com.kista.tradingcore.trading.application.service.kind.CreationSaved;
 import com.kista.tradingcore.trading.application.service.kind.PlanRequest;
 import com.kista.tradingcore.trading.application.service.kind.StrategyKind;
 import com.kista.tradingcore.trading.domain.creation.ResolvedCreation;
 import com.kista.tradingcore.trading.domain.creation.StrategyCreationRequest;
+import com.kista.tradingcore.trading.domain.creation.VrRampValidator;
 import com.kista.tradingcore.trading.domain.model.CyclePosition;
 import com.kista.tradingcore.trading.domain.model.FieldRejectedException;
 import com.kista.tradingcore.trading.domain.model.RecurringMode;
@@ -27,11 +30,15 @@ import com.kista.tradingcore.trading.domain.model.StrategyCycle;
 import com.kista.tradingcore.trading.domain.model.StrategyCycleVrDetail;
 import com.kista.tradingcore.matching.domain.model.StrategyVrDetail;
 import com.kista.tradingcore.trading.domain.model.VrOpeningPool;
+import com.kista.tradingcore.trading.domain.model.VrValueAdjustment;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
 import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.util.List;
+import java.util.NoSuchElementException;
+import java.util.UUID;
 
 // VR 종류 핸들러
 @Component
@@ -111,5 +118,44 @@ public class VrKind implements StrategyKind {
         StrategyVrDetail vrDetail = vrStrategyDetailService.saveVersionDetail(
                 saved.version().id(), resolved.intervalWeeks(), resolved.bandWidth(), resolved.recurringAmount(), draft.ramp());
         vrStrategyDetailService.saveInitialCycleDetail(saved.cycle().id(), draft.vrValue(), vrDetail);
+    }
+
+    // VR 주식 추가 — 추가 주식은 현재 시장가치만큼 V에 더한다. 밴드 안 위치 유지(현금 추가는 V 그대로, 다음 롤오버 pool/G 항이 반영)
+    @Override
+    public void afterCapitalInjected(CapitalAdjustment adjustment) {
+        if (adjustment.shares() <= 0) return;
+        StrategyCycle cycle = adjustment.cycle();
+        StrategyCycleVrDetail vr = requireCycleVr(cycle);
+        // V=0인데 이미 보유 주식이 있으면(현금 시작 후 첫 롤오버 전) V는 0으로 둔다 — 추가분만 V로 잡으면 매도 사다리가 보유 전량을 헐값에 판다. 첫 롤오버가 평가금 기준으로 V를 정한다
+        boolean bootstrapWithHoldings = vr.value().signum() == 0 && adjustment.before().holdings().signum() > 0;
+        if (bootstrapWithHoldings) return;
+        BigDecimal newValue = vr.value().add(BigDecimal.valueOf(adjustment.shares()).multiply(adjustment.currentPrice()))
+                .setScale(Currency.USD.amountScale(), RoundingMode.HALF_UP);
+        strategyCycleVrPort.save(vr.withValue(newValue));
+    }
+
+    // VR 인출 — 주식 인출은 V × 남은/기존 수량(밴드 안 위치 유지, 음수 불가), 현금만은 V 그대로. 인출식은 인출 후 자산(V + 예수금)이 최소자산 이상이어야 한다
+    @Override
+    public void beforeCapitalWithdrawn(CapitalAdjustment adjustment) {
+        StrategyCycle cycle = adjustment.cycle();
+        int shares = adjustment.shares();
+        StrategyCycleVrDetail vr = requireCycleVr(cycle);
+        BigDecimal newValue = shares > 0
+                ? VrValueAdjustment.afterShareWithdrawal(vr.value(), adjustment.before().wholeShares(), shares)
+                : vr.value();
+        // 인출식 최소자산은 다음 롤오버가 쓸 활성(최신) 버전 적립금·주기로 본다(재설정 때와 같은 규칙)
+        UUID strategyId = adjustment.strategy().id();
+        StrategyVrDetail active = strategyVrDetailPort.findActiveByStrategyId(strategyId)
+                .orElseThrow(() -> new NoSuchElementException("VR 전략 버전 상세가 없습니다: strategyId=" + strategyId));
+        BigDecimal totalAssets = newValue.add(adjustment.after().deposit());
+        VrRampValidator.validateWithdrawalSufficiency(active.recurringAmount(), active.intervalWeeks(), totalAssets, totalAssets);
+        if (shares > 0) {
+            strategyCycleVrPort.save(vr.withValue(newValue));
+        }
+    }
+
+    private StrategyCycleVrDetail requireCycleVr(StrategyCycle cycle) {
+        return strategyCycleVrPort.findByCycleId(cycle.id())
+                .orElseThrow(() -> new NoSuchElementException("VR 사이클 상세가 없습니다: cycleId=" + cycle.id()));
     }
 }

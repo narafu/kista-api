@@ -16,6 +16,7 @@ import com.kista.tradingcore.trading.application.port.output.CyclePositionInfini
 import com.kista.tradingcore.trading.application.port.output.CyclePositionPort;
 import com.kista.tradingcore.trading.application.port.output.OrderPort;
 import com.kista.tradingcore.trading.application.port.output.StrategyInfiniteDetailPort;
+import com.kista.tradingcore.trading.application.service.kind.CapitalAdjustment;
 import com.kista.tradingcore.trading.application.service.kind.CreationDraft;
 import com.kista.tradingcore.trading.application.service.kind.CreationSaved;
 import com.kista.tradingcore.trading.application.service.kind.PlanRequest;
@@ -150,5 +151,15 @@ public class InfiniteKind implements StrategyKind {
         return strategyInfiniteDetailPort.findActiveByStrategyId(strategy.id())
                 .map(StrategyInfiniteDetail::divisionCount)
                 .orElse(StrategyDefaults.DEFAULT_DIVISION_COUNT);
+    }
+
+    // 무한매수 0주 인출 — 리버스모드는 보유분을 쪼개 파는 모드라 0주로 이어가면 다음 주문이 리버스 매도를 낸다. 최신 행을 일반 모드로 덮어쓴다(PK=포지션 행 upsert)
+    @Override
+    public void beforeCapitalWithdrawn(CapitalAdjustment adjustment) {
+        if (adjustment.after().holdings().signum() != 0) return;
+        List<CyclePositionInfiniteDetail> recent = cyclePositionInfiniteDetailPort.findLatestByCycleId(adjustment.cycle().id(), 1);
+        if (!recent.isEmpty() && recent.getFirst().isReverseMode()) {
+            cyclePositionInfiniteDetailPort.save(new CyclePositionInfiniteDetail(adjustment.latest().id(), false));
+        }
     }
 }

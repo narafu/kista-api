@@ -33,4 +33,13 @@ public interface StrategyKind {
     // 공통 저장 뒤 종류별 버전 상세·사이클 상세 저장 — 같은 트랜잭션(StrategyCreationPersister) 안에서 호출된다. 상세가 없는 종류는 빈 구현
     default void saveCreationDetail(CreationSaved saved, CreationDraft draft) {
     }
+
+    // 투자금 추가 뒤 종류별 후처리 — 최신 포지션·시작 금액 in-place 갱신 직후, 같은 트랜잭션(CapitalLedgerService.inject). 없으면 빈 구현
+    default void afterCapitalInjected(CapitalAdjustment adjustment) {
+    }
+
+    // 투자금 인출의 종류별 검사·후처리 — 최신 포지션 in-place 갱신 직전, 같은 트랜잭션(CapitalLedgerService.withdraw)
+    // 여기서 던지면 포지션·시작 금액은 고치지 않는다. 없으면 빈 구현
+    default void beforeCapitalWithdrawn(CapitalAdjustment adjustment) {
+    }
 }

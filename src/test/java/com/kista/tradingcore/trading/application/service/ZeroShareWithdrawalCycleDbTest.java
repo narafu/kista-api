@@ -4,6 +4,7 @@ import com.kista.shared.kernel.StrategyType;
 import com.kista.shared.support.DataJpaTestBase;
 import com.kista.shared.support.FixedClockTestConfig;
 import com.kista.tradingcore.account.application.port.output.AccountPort;
+import com.kista.tradingcore.broker.adapter.out.marketdata.MarketDataClient;
 import com.kista.tradingcore.calendar.application.port.output.MarketCalendarPort;
 import com.kista.tradingcore.matching.domain.model.AccountBalance;
 import com.kista.tradingcore.matching.domain.strategy.CycleOrderStrategies;
@@ -159,13 +160,20 @@ class ZeroShareWithdrawalCycleDbTest extends DataJpaTestBase {
 
     // 실제 인출 서비스 — DB 포트는 실 어댑터, 주문·시세·달력·이벤트는 빈 목(체결 전 주문 없음, 리포트 창 밖)
     private CapitalLedgerService ledgerService() {
+        return ledgerService(mock(CycleCapitalEventPort.class));
+    }
+
+    private CapitalLedgerService ledgerService(CycleCapitalEventPort cycleCapitalEventPort) {
         AccountPort accountPort = mock(AccountPort.class);
         when(accountPort.requireOwnedAccount(accountId, userId)).thenReturn(TradingFixtures.stockAccount(accountId, userId));
         OrderPort orderPort = mock(OrderPort.class);
         return new CapitalLedgerService(strategyPort, accountPort, strategyCyclePort, cyclePositionPort, orderPort, batchRunPort,
                 new StrategyLedgerBudget(cyclePositionPort, orderPort, batchRunPort, strategies()),
                 mock(MarketCalendarPort.class), FixedClockTestConfig.FIXED, mock(ApplicationEventPublisher.class),
-                mock(CycleCapitalEventPort.class), mock(StrategyCycleVrPort.class), mock(StrategyVrDetailPort.class), detailPort);
+                cycleCapitalEventPort,
+                TestCycleOrderComputers.kinds(cyclePositionPort, detailPort, mock(StrategyInfiniteDetailPort.class),
+                        mock(StrategyCycleVrPort.class), mock(StrategyVrDetailPort.class), orderPort, mock(MarketDataClient.class),
+                        mock(MarketCalendarPort.class), mock(CycleCapitalEventPort.class)));
     }
 
     private CyclePositionPersistor persistor(CycleRotationService rotation) {
@@ -204,5 +212,62 @@ class ZeroShareWithdrawalCycleDbTest extends DataJpaTestBase {
 
     private Integer positionCount() {
         return jdbcTemplate.queryForObject("SELECT count(*) FROM trading.cycle_position WHERE strategy_cycle_id = ?", Integer.class, cycleId);
+    }
+
+    // ---- 03 T8: 무한매수 0주 인출의 리버스모드 해제 쓰기가 포지션 잔고 갱신 앞으로 옮겨졌다(같은 트랜잭션) — 최종 저장값과 실패 시 롤백을 고정한다
+
+    @org.junit.jupiter.api.Test
+    @DisplayName("무한매수 리버스모드 중 전량 주식 인출 — 최종 저장값(포지션·리버스모드·시작 금액)이 저장 순서 변경 전과 같다")
+    void zeroShareWithdrawal_infinite_storedRowsSameAsBeforeReorder() {
+        seed(StrategyType.INFINITE);
+
+        new TransactionTemplate(txManager).executeWithoutResult(s ->
+                ledgerService(mock(CycleCapitalEventPort.class)).withdraw(strategyId, userId, new WithdrawCapitalCommand(null, 10), null));
+
+        // 기대값은 deploy/1230-am(저장 순서 변경 전)에서 같은 시드·같은 인출로 뽑은 덤프
+        assertThat(dumpStoredRows()).isEqualTo(EXPECTED_AFTER_ZERO_SHARE_WITHDRAWAL);
+    }
+
+    @org.junit.jupiter.api.Test
+    @DisplayName("무한매수 전량 주식 인출 중 뒤 단계가 실패하면 리버스모드 해제·잔고·시작 금액이 모두 롤백된다")
+    void zeroShareWithdrawal_infinite_rollsBackReverseModeRelease_whenLaterStepFails() {
+        seed(StrategyType.INFINITE);
+        String before = dumpStoredRows();
+        CycleCapitalEventPort failingEventPort = mock(CycleCapitalEventPort.class);
+        when(failingEventPort.save(any())).thenThrow(new IllegalStateException("이력 저장 실패"));
+
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> new TransactionTemplate(txManager).executeWithoutResult(s ->
+                        ledgerService(failingEventPort).withdraw(strategyId, userId, new WithdrawCapitalCommand(null, 10), null)))
+                .isInstanceOf(IllegalStateException.class);
+
+        assertThat(dumpStoredRows()).isEqualTo(before);
+        assertThat(latestReverseMode()).isTrue();
+        assertThat(cyclePositionPort.findLatestOne(cycleId).orElseThrow().holdings()).isEqualByComparingTo("10");
+    }
+
+    private static final String EXPECTED_AFTER_ZERO_SHARE_WITHDRAWAL = """
+            strategy_cycle {end_amount=null, end_date=null, open_amount=0.00, start_amount=550.00, start_date=2025-12-27}
+            cycle_position {avg_price=null, closing_price=45.00, deposit=500.00, holdings=0E-8}
+            cycle_position_infinite {is_reverse_mode=false}
+            """;
+
+    // 저장값 덤프(행 id·FK·시각 열 제외) — 사이클·포지션·리버스모드 행
+    private static final String[][] DUMP_TABLES = {
+            {"strategy_cycle", "SELECT t.* FROM trading.strategy_cycle t WHERE t.strategy_id = ?"},
+            {"cycle_position", "SELECT t.* FROM trading.cycle_position t JOIN trading.strategy_cycle sc ON sc.id = t.strategy_cycle_id WHERE sc.strategy_id = ? ORDER BY t.created_at"},
+            {"cycle_position_infinite", "SELECT t.* FROM trading.cycle_position_infinite t JOIN trading.cycle_position cp ON cp.id = t.cycle_position_id JOIN trading.strategy_cycle sc ON sc.id = cp.strategy_cycle_id WHERE sc.strategy_id = ?"}};
+
+    private String dumpStoredRows() {
+        StringBuilder sb = new StringBuilder();
+        for (String[] t : DUMP_TABLES) {
+            for (java.util.Map<String, Object> row : jdbcTemplate.queryForList(t[1], strategyId)) {
+                java.util.TreeMap<String, Object> kept = new java.util.TreeMap<>();
+                row.forEach((k, v) -> {
+                    if (!k.equals("id") && !k.endsWith("_id") && !k.endsWith("_at")) kept.put(k, v);
+                });
+                sb.append(t[0]).append(' ').append(kept).append('\n');
+            }
+        }
+        return sb.toString();
     }
 }
