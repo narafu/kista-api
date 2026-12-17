@@ -158,7 +158,7 @@ class TradingUserNotificationAdapter {
                 ⚠️ <b>개장 전 부족 경고</b> — %s\n\
                 오늘 밤 개장 배치(거래일 %s) 주문을 미리 계산해 보니 부족합니다.\n\
                 %s\n\
-                개장 배치(22:00) 전에 예수금·보유 수량 확인 바랍니다.""".formatted(
+                개장 전에 예수금·보유 수량 확인 바랍니다.""".formatted(
                 TelegramHttpClient.escapeHtml(e.accountNickname()), e.tradeDate(), lines);
         notify(profile, "개장 전 부족 경고", text);
     }
