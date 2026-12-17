@@ -9,7 +9,7 @@ import org.springframework.stereotype.Component;
 
 import java.time.Duration;
 
-// 협조적 종료 — 웹서버 graceful보다 먼저 멈춰, 배치 대기 구간은 즉시 끊고 접수·리포트 임계구역은 완료를 기다린다
+// 협조적 종료 — 웹서버 graceful보다 먼저 멈춰, 임계구역 밖 배치는 즉시 끊고 접수·리포트 임계구역은 완료를 기다린다
 // stop()은 동기 블로킹이라 timeout-per-shutdown-phase 영향 없음 — 상한(150s) + 웹 graceful(30s)이 compose stop_grace_period(200s) 안
 @Slf4j
 @Component

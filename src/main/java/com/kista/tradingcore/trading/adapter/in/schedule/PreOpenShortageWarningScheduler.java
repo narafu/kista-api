@@ -34,7 +34,7 @@ public class PreOpenShortageWarningScheduler {
 
     @Scheduled(cron = "0 0 20 * * MON-FRI", zone = TimeZones.KST_ID) // 월~금 20:00 KST — 개장 배치(개장 시각)와 같은 거래일, 입금·확인할 2시간 반 이상 여유
     public void run() throws InterruptedException {
-        LocalDate tradeDate = LocalDate.now(clock.withZone(TimeZones.KST)).plusDays(1); // TradingOpenScheduler#run과 같은 거래일
+        LocalDate tradeDate = LocalDate.now(clock.withZone(TimeZones.KST)).plusDays(1); // 개장 배치(TradingOpenScheduler#reconcile이 예약하는 내일 몫)와 같은 거래일
         schedulerLockService.tryRun(LOCK_NAME, LOCK_TTL, () -> warn(tradeDate));
     }
 

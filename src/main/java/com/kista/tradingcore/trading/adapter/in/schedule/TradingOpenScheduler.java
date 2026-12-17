@@ -63,16 +63,22 @@ public class TradingOpenScheduler {
     private record Reservation(Instant openAt, ScheduledFuture<?> future) {}
 
     // 예약 누락·개장 시각 변경 보정 — 매시 오늘·내일 예약을 다시 맞춘다(창이 지났으면 조용히 건너뜀)
+    // 실패는 로그만 — 같은 :05에 마감 reconcile이 같은 세션 조회 실패를 이미 알린다(TradingCloseScheduler#registerReport와 같은 규칙)
     @Scheduled(cron = "0 5 * * * *", zone = TimeZones.KST_ID)
     public void reconcile() {
         LocalDate today = LocalDate.now(clock.withZone(TimeZones.KST));
-        register(today);
-        register(today.plusDays(1));
+        register(today, false);
+        register(today.plusDays(1), false);
+    }
+
+    // 기동 재개 경로 — 예약 실패를 관리자에게 알린다
+    TradingBatchStep.Decision register(LocalDate tradeDate) {
+        return register(tradeDate, true);
     }
 
     // 개장 시각 전이면 예약한다 — 같은 거래일을 여러 번 불러도 콜백은 하나만 등록한다
-    // 반환: 판정표 결과(재개기가 Run이면 바로 재개한다). 세션 조회 실패는 관리자 알림 후 null
-    synchronized TradingBatchStep.Decision register(LocalDate tradeDate) {
+    // 반환: 판정표 결과(재개기가 Run이면 바로 재개한다). 실패는 alertOnFail이면 관리자 알림, 아니면 로그만 남기고 null
+    private synchronized TradingBatchStep.Decision register(LocalDate tradeDate, boolean alertOnFail) {
         try {
             TradingBatchStep.Decision decision = openStep(tradeDate);
             Instant openAt = decision instanceof TradingBatchStep.Decision.Reserve reserve ? reserve.fireAt() : null;
@@ -91,7 +97,8 @@ public class TradingOpenScheduler {
             reservations.entrySet().removeIf(entry -> entry.getKey().isBefore(tradeDate) && entry.getValue().future().isDone());
             return decision;
         } catch (Exception e) {
-            report("개장 예약 실패 (거래일 " + tradeDate + ")", e);
+            if (alertOnFail) report("개장 예약 실패 (거래일 " + tradeDate + ")", e);
+            else log.warn("개장 예약 실패 (거래일 {}): {}", tradeDate, e.getMessage());
             return null;
         }
     }
@@ -110,8 +117,13 @@ public class TradingOpenScheduler {
                 TradingBatchStep.Decision decision = openStepOrReport(tradeDate);
                 if (decision == null) return;
                 switch (decision) {
-                    case TradingBatchStep.Decision.Run _ ->
-                            schedulerLockService.tryRun(TradingBatchJob.OPEN.lockName(), LOCK_TTL, () -> runLocked(tradeDate));
+                    // 락을 못 잡았는데 아직 DONE이 아니면 알린다 — 개장 전 수동 실행이 실패해 락이 TTL까지 남으면 자동 개장이 조용히 빠진다
+                    case TradingBatchStep.Decision.Run _ -> {
+                        if (!schedulerLockService.tryRun(TradingBatchJob.OPEN.lockName(), LOCK_TTL, () -> runLocked(tradeDate))
+                                && batchRunPort.findPhase(TradingBatchJob.OPEN, tradeDate).orElse(null) != TradingBatchPhase.DONE) {
+                            alert("[개장 예약 누락] 락 획득 실패 — 거래일 " + tradeDate);
+                        }
+                    }
                     case TradingBatchStep.Decision.Missed missed -> alert(missed.alert());
                     // 예약이 벽시계보다 조금 일찍 발화했으면 그 시각에 다시 예약한다 — 최소 1초 뒤(즉시 재발화 반복 방지)
                     case TradingBatchStep.Decision.Reserve reserve -> {

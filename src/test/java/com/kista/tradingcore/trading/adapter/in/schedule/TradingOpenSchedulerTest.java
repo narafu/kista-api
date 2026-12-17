@@ -225,6 +225,16 @@ class TradingOpenSchedulerTest {
     }
 
     @Test
+    void reconcile_sessionLookupFails_logsOnlyWithoutAlert() {
+        // 같은 :05에 마감 reconcile이 같은 세션 조회 실패를 이미 알린다 — 개장 쪽은 로그만
+        doThrow(new IllegalStateException("시장 세션 미적재")).when(calendar).findSession(any());
+
+        scheduler.reconcile();
+
+        verifyNoInteractions(errors, taskScheduler);
+    }
+
+    @Test
     void reconcile_registersTodayAndTomorrow() {
         scheduler.reconcile();
 
@@ -291,13 +301,30 @@ class TradingOpenSchedulerTest {
     }
 
     @Test
-    void callback_lockNotAcquired_skipsBatchButSchedulesClose() throws InterruptedException {
+    void callback_lockNotAcquired_notDone_alertsMissedButSchedulesClose() throws InterruptedException {
         doReturn(false).when(schedulerLockService).tryRun(any(), any(), any());
 
         registerAndFireAt(OPEN_AT);
 
+        // 개장 전 수동 실행이 실패해 락이 TTL까지 남은 경우 등 — 자동 개장이 알림 없이 빠지지 않게 알린다
         verifyNoInteractions(strategyPort, contextFactory, useCase, events, heartbeatPort);
         verify(closeScheduler).schedule(TRADE_DATE);
+        ArgumentCaptor<Exception> captor = ArgumentCaptor.forClass(Exception.class);
+        verify(errors).reportError(captor.capture());
+        assertThat(captor.getValue().getMessage()).isEqualTo("[개장 예약 누락] 락 획득 실패 — 거래일 " + TRADE_DATE);
+    }
+
+    @Test
+    void callback_lockNotAcquired_doneMeanwhile_noAlert() throws InterruptedException {
+        // 판정 때는 미완료였다가 락을 기다리는 사이 다른 실행이 DONE을 남긴 경우 — 빠진 게 아니라 알리지 않는다
+        when(batchRunPort.findPhase(TradingBatchJob.OPEN, TRADE_DATE))
+                .thenReturn(Optional.empty(), Optional.empty(), Optional.of(TradingBatchPhase.DONE));
+        doReturn(false).when(schedulerLockService).tryRun(any(), any(), any());
+
+        registerAndFireAt(OPEN_AT);
+
+        verify(closeScheduler).schedule(TRADE_DATE);
+        verifyNoInteractions(useCase, errors);
     }
 
     @Test
