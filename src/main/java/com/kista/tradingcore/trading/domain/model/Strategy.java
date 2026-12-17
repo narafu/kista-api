@@ -21,6 +21,12 @@ public record Strategy(
             .thenComparing(s -> s.ticker().name())
             .thenComparing(Strategy::id, Comparator.nullsLast(Comparator.naturalOrder()));
 
+    // 같은 계좌 안 접수 순서 — 유형(enum 선언순: P → 무한매수법 → VR → DCA) → 등록순(시간순 UUID v7 id)
+    // 예수금·수량이 모자라면 앞선 전략이 먼저 접수돼 남은 몫을 쓴다
+    public static final Comparator<Strategy> PLACEMENT_ORDER = Comparator
+            .comparing(Strategy::type)
+            .thenComparing(Strategy::id, Comparator.nullsLast(Comparator.naturalOrder()));
+
     // 상태만 교체 — 나머지 필드 보존
     public Strategy withStatus(StrategyStatus newStatus) {
         return new Strategy(id, accountId, type, newStatus, ticker, cycleSeedType);

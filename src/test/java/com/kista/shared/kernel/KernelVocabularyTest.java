@@ -23,6 +23,14 @@ class KernelVocabularyTest {
         assertThat(StrategyType.DCA.capability().orderTypes()).containsExactly(OrderType.MOO, OrderType.MOC);
     }
 
+    // 선언 순서가 화면 표시 순서와 같은 계좌 안 접수 순서를 정한다 — 순서를 바꾸면 이 테스트를 의도적으로 고친다
+    @Test
+    void declarationOrderIsDisplayOrder() {
+        assertThat(StrategyType.values())
+                .containsExactly(StrategyType.PRIVACY, StrategyType.INFINITE, StrategyType.VR, StrategyType.DCA);
+        assertThat(Broker.values()).containsExactly(Broker.MERITZ, Broker.TOSS, Broker.MOCK);
+    }
+
     @Test
     void usdAmountScale() {
         assertThat(Currency.USD.amountScale()).isEqualTo(2);
