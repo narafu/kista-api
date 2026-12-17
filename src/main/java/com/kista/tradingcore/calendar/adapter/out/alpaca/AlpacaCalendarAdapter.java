@@ -3,7 +3,7 @@ package com.kista.tradingcore.calendar.adapter.out.alpaca;
 import com.kista.shared.platform.alpaca.AlpacaProperties;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import com.kista.tradingcore.calendar.application.port.output.MarketCalendarRefreshPort;
-import com.kista.tradingcore.calendar.application.port.output.MarketHolidayStorePort;
+import com.kista.tradingcore.calendar.adapter.out.persistence.MarketCalendarStore;
 import com.kista.tradingcore.calendar.domain.model.MarketCalendarTradingDay;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -29,7 +29,7 @@ public class AlpacaCalendarAdapter implements MarketCalendarRefreshPort {
 
     private final RestClient marketAlpacaRestClient;
     private final AlpacaProperties alpacaProperties;
-    private final MarketHolidayStorePort marketHolidayStorePort; // DB 저장 위임
+    private final MarketCalendarStore marketCalendarStore; // DB 저장 위임
 
     @Override
     public void refreshCalendar(int year) {
@@ -38,7 +38,7 @@ public class AlpacaCalendarAdapter implements MarketCalendarRefreshPort {
         LocalDate end = LocalDate.of(year, 12, 31);
         List<MarketCalendarTradingDay> tradingDays = fetchTradingDays(start, end);
 
-        marketHolidayStorePort.replaceSessionsByYear(year, tradingDays);
+        marketCalendarStore.replaceSessionsByYear(year, tradingDays);
         log.info("{}년 시장 캘린더 갱신 완료: 거래일 {}일 적재", year, tradingDays.size());
     }
 
@@ -50,7 +50,7 @@ public class AlpacaCalendarAdapter implements MarketCalendarRefreshPort {
         LocalDate end = start.withDayOfMonth(start.lengthOfMonth());
         List<MarketCalendarTradingDay> tradingDays = fetchTradingDays(start, end);
 
-        marketHolidayStorePort.replaceSessionsByMonth(year, month, tradingDays);
+        marketCalendarStore.replaceSessionsByMonth(year, month, tradingDays);
         log.info("{}년 {}월 시장 캘린더 갱신 완료: 거래일 {}일 적재", year, month, tradingDays.size());
     }
 

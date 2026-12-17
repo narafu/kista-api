@@ -14,7 +14,7 @@ import java.util.UUID;
 @Getter
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
 @AllArgsConstructor
-public class UserNotificationPrefJpaEntity {
+class UserNotificationPrefJpaEntity {
 
     @Id
     @Column(columnDefinition = "UUID")

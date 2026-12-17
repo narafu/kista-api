@@ -15,7 +15,7 @@ import java.util.UUID;
 @Setter(AccessLevel.PACKAGE)
 @NoArgsConstructor
 @AllArgsConstructor
-public class AuditLogEntity extends BaseCreatedAtEntity {
+class AuditLogEntity extends BaseCreatedAtEntity {
 
     @Id
     @UuidGenerator(style = UuidGenerator.Style.VERSION_7) // 시간순 UUID v7 — 인덱스 끝에 append

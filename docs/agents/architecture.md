@@ -10,7 +10,7 @@ Hexagonal Architecture(Port & Adapter) + Spring Modulith 애그리게이트 모�
 소유 서비스별 5개 — root: `public`·`finance`·`kista_ref`, trading-core: `trading`·`trading_ref`. 신규 테이블은 소유 서비스 기준으로 Entity에 `@Table(schema=...)`를 명시한다(public도 — search_path 첫 스키마가 root는 `finance`, trading은 `trading`이라 생략하면 validate 실패). 다른 서비스 소유 스키마 테이블은 FK 포함 참조 금지. 소유 표·search_path → `flyway.md`.
 
 ### 모듈 한눈에 보기
-모듈 상세는 각 모듈 디렉토리의 `CLAUDE.md`가 자동 로드한다. 여러 모듈을 함께 다룰 때는 `docs/agents/modules/<루트>/<ID>.md`를 직접 Read.
+여러 모듈을 함께 다룰 때는 `docs/agents/modules/<루트>/<ID>.md`를 직접 Read.
 
 ```
 # 한 애플리케이션(ApiApplication) — api 7 + trading-core 8 + shared 3 = 18     NamedInterface

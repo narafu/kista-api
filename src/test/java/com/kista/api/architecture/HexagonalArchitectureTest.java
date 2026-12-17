@@ -33,6 +33,7 @@ import java.time.Year;
 import java.time.YearMonth;
 import java.time.ZoneId;
 import java.time.ZonedDateTime;
+import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
@@ -68,7 +69,7 @@ class HexagonalArchitectureTest {
                     .or(resideInAnyPackage(VENDOR_MODEL_PACKAGES))
                     .or(IS_ENTITY).or(simpleNameEndingWith("JpaRepository")).as("인프라 타입");
     // 제거 대기 목록(single-impl-interfaces.txt)의 상한 — 목록에 새 항목을 더해 통과시키는 것을 막는다
-    private static final int PENDING_REMOVAL_CEILING = 53;
+    private static final int PENDING_REMOVAL_CEILING = 51;
     // 구현이 다른 모듈에 있어 순환을 끊는 포트(decisions.md "포트 역전(DIP)")
     private static final Set<String> DEPENDENCY_INVERSION_PORTS = Set.of(
             "com.kista.api.user.application.port.output.ApprovalPolicyPort",
@@ -77,6 +78,10 @@ class HexagonalArchitectureTest {
             "com.kista.tradingcore.stats.application.port.output.FearGreedHistoryPort",
             "com.kista.tradingcore.account.application.port.output.AccountOpenOrderCancelPort",
             "com.kista.tradingcore.broker.application.port.output.MockSimulationDataPort");
+    // 같은 모듈 구현이지만 유지하는 단일 구현 포트(이름 → 사유, decisions.md에 같은 이유를 적는다)
+    private static final Map<String, String> KEPT_SINGLE_IMPL_PORTS = Map.of(
+            "com.kista.tradingcore.calendar.application.port.output.MarketCalendarPort",
+            "모듈 밖에 adapter/out 구현(MarketCalendarStore)을 노출하지 않기 위해 유지");
 
     @BeforeAll
     static void setUp() {
@@ -164,7 +169,7 @@ class HexagonalArchitectureTest {
                 .that().doNotHaveFullyQualifiedName("com.kista.tradingcore.calendar.domain.model.UsTradeDates")
                 .and().doNotHaveFullyQualifiedName("com.kista.tradingcore.broker.adapter.out.toss.TossOrderApi")
                 .and().doNotHaveFullyQualifiedName("com.kista.tradingcore.broker.adapter.out.meritz.MeritzTradingApi")
-                .and().doNotHaveFullyQualifiedName("com.kista.tradingcore.calendar.adapter.out.persistence.MarketCalendarPersistenceAdapter")
+                .and().doNotHaveFullyQualifiedName("com.kista.tradingcore.calendar.adapter.out.persistence.MarketCalendarStore")
                 .should().dependOnClassesThat()
                 .haveFullyQualifiedName("com.kista.tradingcore.calendar.domain.model.UsTradeDates");
         rule.check(classes);
@@ -434,12 +439,15 @@ class HexagonalArchitectureTest {
                 .collect(Collectors.toSet());
 
         assertThat(DEPENDENCY_INVERSION_PORTS).as("의존 역전 허용 목록의 포트가 존재한다").allMatch(mainClasses::contain);
+        assertThat(KEPT_SINGLE_IMPL_PORTS.keySet()).as("유지 포트 목록의 포트가 존재한다").allMatch(mainClasses::contain);
         assertThat(singleImpl).as("구현이 하나뿐인 새 포트 — 구체 클래스를 직접 쓴다")
-                .allMatch(name -> DEPENDENCY_INVERSION_PORTS.contains(name) || pendingRemoval.contains(name));
+                .allMatch(name -> DEPENDENCY_INVERSION_PORTS.contains(name) || KEPT_SINGLE_IMPL_PORTS.containsKey(name)
+                        || pendingRemoval.contains(name));
         assertThat(pendingRemoval).as("제거 대기 목록은 줄어들기만 한다 — 줄이면 PENDING_REMOVAL_CEILING도 내린다")
                 .hasSizeLessThanOrEqualTo(PENDING_REMOVAL_CEILING);
         assertThat(pendingRemoval).as("제거 대기 목록에 남은 낡은 항목 — single-impl-interfaces.txt에서 지운다")
-                .allMatch(name -> singleImpl.contains(name) && !DEPENDENCY_INVERSION_PORTS.contains(name));
+                .allMatch(name -> singleImpl.contains(name) && !DEPENDENCY_INVERSION_PORTS.contains(name)
+                        && !KEPT_SINGLE_IMPL_PORTS.containsKey(name));
     }
 
     @Test
@@ -484,6 +492,16 @@ class HexagonalArchitectureTest {
                 .and().haveSimpleNameEndingWith("JpaRepository")
                 .should().bePackagePrivate();
         rule.check(classes);
+    }
+
+    @Test
+    @DisplayName("JPA Entity는 package-private이어야 한다 — 애그리게이트 Store 뒤에 숨는다")
+    void persistence_entities_must_be_package_private() {
+        // 지침서 02 2-3: Entity·JpaRepository는 Store 뒤 package-private, 밖으로는 도메인 타입·View만 나간다
+        ArchRule rule = classes()
+                .that().areAnnotatedWith(jakarta.persistence.Entity.class)
+                .should().bePackagePrivate();
+        rule.check(mainClasses);
     }
 
     @Test

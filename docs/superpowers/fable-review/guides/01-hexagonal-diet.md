@@ -113,6 +113,14 @@ ArchUnit 규칙은 다음으로 바꾼다. 지키려는 성질을 패키지가 �
 1. 포트 97개를 분류한 표를 먼저 만든다: 구현 수, 구현 위치(같은 모듈/다른 모듈), 종류(영속/외부 HTTP/Redis/알림/기타). 2절의 조건 3개에 해당하면 유지 목록에 넣는다.
 2. 영속 포트: `XxxPersistenceAdapter`를 `XxxStore`로 개명하고 포트 참조를 치환한다. 02가 정한 형태에 맞춘다.
 3. 외부 연동 포트: 구현 클래스 이름으로 치환한다.
+   - `MarketCalendarRefreshPort`는 이름만 치환하지 않고 갱신 흐름을 서비스로 옮기면서 지운다.
+     - 지금: `MarketCalendarRefreshScheduler` → `MarketCalendarRefreshPort`(`AlpacaCalendarAdapter`) → `MarketCalendarStore`. 외부 조회 어댑터가 영속 어댑터에 직접 의존하고, 스케줄러도 적재 여부를 보려고 Store를 직접 읽는다.
+     - 목표: 스케줄러 → `MarketCalendarRefreshService`(`calendar/application/service`) → `AlpacaCalendarAdapter`(조회만, `List<MarketCalendarTradingDay>` 반환) + `MarketCalendarStore`(저장).
+     - 스케줄러의 `yearsToCheck`·`yearPresent` 판정도 서비스로 옮긴다. 크론, 락, `SchedulerJobRunner` 호출은 스케줄러에 남긴다.
+     - 서비스의 갱신 메서드에는 `@Transactional`을 붙이지 않는다(트랜잭션 안 외부 HTTP 금지). 트랜잭션은 지금처럼 Store의 `replaceSessionsByYear`·`replaceSessionsByMonth`가 연다.
+     - 동작 유지: 조회나 응답 검증이 실패하면 저장하지 않는다. 초기 적재는 한 연도가 실패해도 나머지 연도를 계속하고 실패를 모아 보고한다. 월간·연간 갱신은 적재 여부와 무관하게 실행한다.
+     - `single-impl-interfaces.txt`에서 `MarketCalendarRefreshPort` 줄을 지우고 `PENDING_REMOVAL_CEILING`을 1 내린다.
+     - 테스트: `MarketCalendarRefreshSchedulerTest`의 연도 판정·부분 실패 검증은 서비스 테스트로 옮기고, `AlpacaCalendarAdapterTest`는 반환값을 검증하게 바꾼다.
 4. 포트에 타입 단위 `@NamedInterface("api")`가 붙어 다른 모듈에 공개돼 있었다면, `api`를 구현 클래스로 옮긴다. 이때 구현 클래스가 `adapter/out` 아래라 모듈 밖에서 adapter를 참조하게 되는 경우는 **인터페이스를 유지한다**(조건 2의 확장: 모듈 밖에 인프라 구현을 노출하지 않는다). 이 목록을 태스크 보고에 적는다.
 5. `interfaces_must_earn_their_keep` 가드를 켠다.
 
@@ -191,5 +199,5 @@ ArchUnit 규칙은 다음으로 바꾼다. 지키려는 성질을 패키지가 �
   3. `@FunctionalInterface`가 붙어 있다(람다·메서드 참조가 구현이다 — `ProblemResponder`). 추상 메서드가 하나라는 사실만으로는 통과시키지 않는다. 애노테이션을 붙여 의도를 밝힌 것만 통과한다.
   4. 유일한 구현이 인터페이스와 다른 Modulith 모듈이나 다른 Gradle 프로젝트에 있다(모듈 간 역전, 프로세스 계약). 이것은 ArchUnit으로 계산할 수 있다. 지금의 수기 상수 `DEPENDENCY_INVERSION_PORTS`(4개)와 ":shared는 통째로 제외"를 이 술어 하나로 바꾸고, 바꾸는 커밋에서 계산 결과가 지금 4개를 포함하는지 단언으로 확인한다. `:shared` 안에 구현이 하나뿐인 인터페이스(`TokenBlacklistPort`)는 이 술어를 통과하지 못하므로 제거 대기로 들어간다 — 맞는 결과다.
 - **통과 조건**: 위 술어에 해당하거나, main의 구현 클래스가 2개 이상이다. 테스트 대역은 세지 않는다(`TossTokenStore`의 테스트 fake는 구현으로 치지 않는다).
-- **`single-impl-interfaces.txt`의 기준은 하나다: 제거 대기.** 줄어들기만 한다. "유지하기로 한 단일 구현"을 여기에 넣지 않는다. 유지할 이유가 위 술어로 표현되지 않으면 그 이유를 `decisions.md`에 적고 테스트 상수 한 곳(이름 + 한 줄 사유)에 둔다. 지금은 그런 항목이 없다.
+- **`single-impl-interfaces.txt`의 기준은 하나다: 제거 대기.** 줄어들기만 한다. "유지하기로 한 단일 구현"을 여기에 넣지 않는다. 유지할 이유가 위 술어로 표현되지 않으면 그 이유를 `decisions.md`에 적고 테스트 상수 한 곳(이름 + 한 줄 사유)에 둔다. 지금은 `MarketCalendarPort` 하나다(`KEPT_SINGLE_IMPL_PORTS`, 02 T2 리뷰).
 - **단계 C 4번의 적용 범위**: "모듈 밖에서 `adapter/out`을 참조하게 되면 인터페이스를 유지한다"는 기존 포트를 지울 때의 규칙이다. 새로 만드는 단일 구현 외부 연동(`AlpacaMarketDataAdapter`, Q-12)에는 적용하지 않는다. 그 대신 타입 단위 `@NamedInterface`로 공개 창구를 한 클래스로 좁히고 public 시그니처에 도메인 타입만 쓴다.
