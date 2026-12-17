@@ -58,7 +58,7 @@
 |---|---|---|
 | N8 | 03 전략 축 전체(T1~T10) | S2(같은 커널 파일). T6은 02 T5와 한 세션, T9는 05 단계 R과 순서 조정 |
 | N9 | 06 T3(개장 단계)·T4(스케줄러 통합)·T5(시각 모델)·T6(코인)·T7 | T3은 04 단계 B(W1 뒤). T6은 03과 업비트 삭제 뒤. N1(통합 전환)과 같은 주에 하지 않는다 |
-| N10 (T3 ✅ 2026-12-17 `a25fbac10`·`257b240bf`, 브랜치 `duet/test/07-t3-security-policy`(재투자 비율 브랜치 위), 테스트만이라 배포 없음 — `./gradlew test` 3782건·`integration`(LiveIT 제외) 실패 0) | 07 T2(03 뒤)·T3(S5의 P1 뒤)·T4·T6(S6 뒤)·T5(N7 뒤)·T7(N9 뒤). **T3 결과**: `SecurityRouteTableTest`가 main 컨트롤러 매핑 전부를 운영 `SecurityConfig`로 익명·USER·ADMIN·내부 토큰 호출해 경로 규칙과 맞는지 보고, 새 경로가 떨어지는 규칙과 공개 엔드포인트 목록을 고정한다. `ExceptionResponseTableTest`에 매핑 누락 검사 추가. 슬라이스 401/403/404 58건·400 35건 삭제(대응표는 커밋 본문). 규칙을 일부러 깨면 둘 다 실패함을 확인. 테스트 79,776→79,228줄, `when(` 3,719→3,689 | 괄호 안 |
+| N10 (T3 ✅ 2026-12-17 `a25fbac10`·`257b240bf`, 브랜치 `duet/test/07-t3-security-policy`(재투자 비율 브랜치 위), 테스트만이라 배포 없음 — `./gradlew test` 3778건·`integration`(LiveIT 제외) 실패 0) | 07 T2(03 뒤)·T3(S5의 P1 뒤)·T4·T6(S6 뒤)·T5(N7 뒤)·T7(N9 뒤). **T3 결과**: `SecurityRouteTableTest`가 main 컨트롤러 매핑 전부를 운영 `SecurityConfig`로 익명·USER·ADMIN·내부 토큰 호출해 경로 규칙과 맞는지 보고, 새 경로가 떨어지는 규칙과 공개 엔드포인트 목록을 고정한다. `ExceptionResponseTableTest`에 매핑 누락 검사 추가. 슬라이스 401/403/404 58건·400 35건과 표와 겹치는 `RootSecurityPolicyTest` 4건 삭제(대응표는 커밋 본문). 확인: 공개 `GET /api/meta` 허용을 빼거나 `/api/admin/**` 규칙을 풀면 `SecurityRouteTableTest`가, `IllegalArgumentException`·`IllegalStateException` 행을 지우면 매핑 누락 검사가 실패함. 테스트 79,776→79,180줄, `when(` 3,719→3,689 | 괄호 안 |
 | N11 | 09 단계 2(리팩토링별 문서 반영)와 마감 점검 T9 | 각 지침서의 마지막 커밋에서. T9는 전부 끝난 뒤 |
 
 ## 5. 다른 세션이 이미 실행한 것 (2026-11-12 확인)
