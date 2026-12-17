@@ -357,3 +357,54 @@ select count(*) from public.event_publication where completion_date is null;
 2. 9-4의 "변경 전 커밋 별도 빌드 커널 비교"는 생략한다. 접수 단계 코드·시각 불변 근거와 동등성 IT로 갈음한다.
 3. 8절 "알림 문구 유지"의 예외로 받아들인다: 새 알림 `[마감 접수 불가] 접수 완료 후 리포트 대기 중`, 마감 +20분 전 재기동 시 `[재개] … 리포트 재개` 알림 생략, 종가 누락일에 종가 있는 종목은 +20분 리포트.
 4. IT 밖의 재조립 경로 고유 차이(계획 실패 전략도 리포트 등)는 위 기록으로 두고 따로 고치지 않는다.
+
+## 15. T3 실행 기록 (2026-12-17, 브랜치 `duet/feat/06-t3-open-place` — 배포 전)
+
+개장 배치를 `OPEN_PLACE` 단계로 옮겼다. 22:00 cron(`TradingOpenScheduler.run`·`CRON_TIME`)과 개장 대기(`DstInfo.waitUntilMarketOpen`·`TradingService.waitFor`)를 지우고, `TradingOpenScheduler`가 거래일마다 `openAt`(`us_market_sessions.open_at`)에 `TaskScheduler`로 1회 예약한다(T2 마감 예약과 같은 구조). 예약은 매시 :05 `reconcile`과 기동 재개(`TradingBatchResumer` → `register`)가 오늘·내일 거래일분을 건다. 발화 콜백은 다음 마감 예약을 먼저 등록하고(옛 22:00 cron이 하던 일) 판정표를 다시 본 뒤 락을 잡는다. 락을 잡은 뒤 실행 직전에도 한 번 더 판정한다. `TradingService.placeOpen(contexts, tradeDate)`는 거래일을 인자로 받고, 계획·접수 본문(`runOpenPlace`)은 그대로다. D1대로 대상 전략은 개장 시각에 확정하고 `DstInfo.openBatchMissedAt`도 개장 시각(DST 22:30·비DST 23:30)으로 옮겼다 — 화면 안내가 T5까지 틀리지 않게 T3에서 함께 옮긴다. `ArchitectureMapTest`의 22:00 단언은 같은 커밋에서 `reconcile`(매시 :05)·22:00 개장 잡 없음으로 고쳤다(11절).
+
+### 스케줄러 동작 변화
+
+- 자동 실행은 DONE이면 건너뛴다(12절 — 옛 cron은 수동 실행 뒤에도 다시 돌았다).
+- 개장 전 기동은 알림 없이 예약만 한다(옛: 22:00~개장 사이 기동은 "[재개]" 알림 후 개장까지 sleep). 창 안 기동은 옛처럼 "[재개]"(PLACING이면 "[재개 경고]") 알림 후 재실행, 창이 지난 기동은 조용히 넘긴다.
+- 예약 발화가 창(개장 ~ min(마감 30분 전, 거래일 04:30 KST))을 지났으면 `[개장 재개 누락] 거래일 또는 시각 경과 — {거래일}`을 관리자에게 보낸다(판정표 문구 그대로). 조기 발화(`Reserve`)면 그 시각(최소 1초 뒤)에 다시 예약한다.
+- 새 관리자 알림(실패 경로만): `개장 예약 실패 (거래일 X)`, `개장 예약 실행 인터럽트/실패 (거래일 X)`. 세션 조회 실패는 옛 문구 `개장 세션 조회 실패 — X` 그대로.
+- 대기가 없어져 사용자 "미접수" 알림(`BatchInterruptedEvent`) 발행처가 사라졌다. 이벤트·리스너·알림 어댑터는 남겨 뒀다(정리는 별도).
+- 기동 재개는 다음 거래일 마감 예약을 시각과 무관하게 맞춘다(옛: 월~금 22:00 이후만). 같은 거래일 중복 예약은 무시되고, 매시 마감 `reconcile`이 이미 내일분을 걸던 것과 같다.
+- 시세(현재가)·PRIVACY 기준표·DCA 공포탐욕 판정 입력을 22:00이 아니라 개장 시각에 읽는다. 계획 규칙·상한·예산·접수 내용은 그대로이고 입력 시각만 30~90분 늦다. 접수 직전 현재가 재조회(`reloadPlacementPrices`)와의 중복은 14 T7 몫으로 남겼다.
+- 백테스트 `FearGreedSessions`는 22:00 기준을 유지한다(운영 입력 시각과 달라진다 — 필요하면 따로 맞춘다).
+- 하트비트: 22:35 슬롯 규칙은 그대로다. 완료 핑은 이제 개장 시각(22:30·23:30) 뒤라 healthchecks 슬롯(22:30) 몫으로 세인다. DST 날은 22:35 슬롯도 DONE을 보고 한 번 더 핑한다(무해).
+- 락 TTL 2시간은 그대로라 덮는 구간이 개장 ~ 개장+2시간으로 옮겨졌다(T7). `trading-windows`의 개장 창(21:50~23:40)은 넓게 두었다 — 개장 ±10분을 계속 덮는다.
+
+### 배포 전 확인표 (로드맵 9-4)
+
+선행: **T2 2거래일 관찰 통과 기록이 로드맵에 아직 없다** — 기록 뒤 배포. 이 브랜치는 `duet/feat/cycle-reinvest-rate`(12-23 오전 배포 예정) 위에 쌓았으므로 그 배포 뒤 main에 맞춰 다시 테스트한다. 03 재작업(`duet/refactor/03-strategy-axis`)과 `TradingService`(개장 메서드)·`TradingExecutionFacade`가 겹친다. 배포는 KST 07:00~16:00 단독, 관찰 2거래일이 다른 배포와 겹치지 않게. 12-24(ET) 조기 마감(KST 12-25 03:00 마감)과 12-25 휴장이 관찰 창에 들 수 있다 — 휴장일은 예약이 생기지 않아야 하고(22:35 슬롯 핑), 조기 마감일 개장은 정규 개장 시각이다.
+
+다음 거래일 단계별 예정 시각(12월 비DST, KST):
+
+| 단계 | 지금 | 변경 뒤 |
+|---|---|---|
+| 대상 확정·시세 조회·계획 | 22:00 | 23:30(개장 예약 발화) |
+| 개장 알림·AT_OPEN 접수 | 23:30(sleep 뒤) | 23:30 즉시 |
+| 다음 마감 예약 등록 | 22:00 | 23:30(매시 마감 보정이 이미 걸어 둠) |
+| 체크포인트 OPEN DONE | ≈23:30 | ≈23:30 |
+
+진행 중 전략의 다음 거래일 AT_OPEN 주문: 계획 코드(`loadPriceContext`·`screen`·`planAndPlaceAtOpen`)와 호출 순서는 그대로이고 입력 시각만 바뀐다. 그래서 수량·가격은 개장 시각 현재가 기준이라 22:00 계획과 조금 다를 수 있다(D1로 받아들인 차이). 관찰에서 접수 시각·건수를 전날과 대조한다.
+
+배포 직전 SELECT(14절과 같은 방법)와 기대값:
+
+```sql
+-- 1. 끝나지 않은 배치 체크포인트 0건 (OPEN·CLOSE 모두)
+select job_name, trade_date, phase from trading.trading_batch_run where phase <> 'DONE' and trade_date >= (now() at time zone 'Asia/Seoul')::date - 3;
+-- 2. 접수 결과 불명 주문 0건
+select count(*) from trading.orders where status = 'SUBMITTING';
+-- 3. 미완료 EPR 0건 (BatchInterruptedEvent 발행만 사라짐, FQCN 변경 없음 — 확인만)
+select count(*) from public.event_publication where completion_date is null;
+```
+
+배포 뒤 관찰(2거래일): 기동 로그에 개장 예약(오늘·내일) 등록, 22:00대 개장 실행 로그 없음, 개장 시각에 `장 개시 스케쥴러` 시작·개장 알림 1회·AT_OPEN 접수 건수가 전날과 같은 전략·건수, `trading_batch_run` OPEN이 개장 시각대 DONE, 다음 마감 예약 정상, healthchecks 개장 핑 정상, `[개장 재개 누락]`·`개장 예약 실패`·`[재개 경고]` 알림 0건.
+
+### 사용자 확인이 필요한 것 (배포 전)
+
+1. 8절 "알림 문구 유지"의 예외: 새 관리자 알림 두 문구(위), 개장 전 기동 "[재개]" 알림 생략, 사용자 "미접수" 알림 소멸.
+2. 계획 입력(시세·기준표·공포탐욕)을 개장 시각에 읽는 차이(D1의 결과).
+3. 사용자 부족 경고 문구 "개장 배치(22:00) 전에 예수금·보유 수량 확인 바랍니다."(`TradingUserNotificationAdapter`)는 그대로 두었다. 20:00 경고 시점에서 22:00은 보수적인 안내라 틀린 행동을 부르지 않는다 — 바꿀지는 사용자 판단.
