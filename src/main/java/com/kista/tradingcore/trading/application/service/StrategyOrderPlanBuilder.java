@@ -1,4 +1,5 @@
 package com.kista.tradingcore.trading.application.service;
+import com.kista.tradingcore.matching.domain.strategy.DcaInput;
 import com.kista.tradingcore.trading.application.service.support.TradingBalanceLoader;
 
 import com.kista.tradingcore.broker.application.service.BrokerCallGuard;
@@ -78,7 +79,7 @@ class StrategyOrderPlanBuilder {
         }
 
         // 회차 판정 전략(DCA)은 배치와 같은 수집 경로로 plan 입력을 채운다 — 양 timing 대상, 당일 기존 주문 규칙은 제외(복구 기록은 배치 몫)
-        CycleOrderStrategy.PlanContext.DcaPlanInputs dcaInputs = capability.recordsRounds()
+        DcaInput dcaInputs = capability.recordsRounds()
                 ? dcaInputCollector.collect(new BatchContext(strategy, currentCycle, account, null), today,
                         EnumSet.of(OrderTiming.AT_OPEN, OrderTiming.AT_CLOSE), orderPort.findPlannedOrPlacedByCycleAndDate(currentCycle.id(), today),
                         null, balance).inputs()

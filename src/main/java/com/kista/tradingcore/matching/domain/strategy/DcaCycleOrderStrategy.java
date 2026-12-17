@@ -10,10 +10,9 @@ import com.kista.tradingcore.matching.domain.model.AccountBalance;
 import com.kista.tradingcore.matching.domain.model.DcaDecision;
 import com.kista.tradingcore.matching.domain.model.DcaRule;
 import com.kista.tradingcore.matching.domain.model.DcaRuleDecision;
-import com.kista.tradingcore.matching.domain.model.InfinitePosition;
 import com.kista.tradingcore.matching.domain.model.PlannedOrder;
 import com.kista.tradingcore.matching.domain.model.PrivacyPlan;
-import com.kista.tradingcore.matching.domain.model.VrPosition;
+import com.kista.tradingcore.matching.domain.model.PlanState;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
@@ -24,7 +23,7 @@ import java.util.Map;
 import java.util.Optional;
 
 // DCA 회차 판정 커널 — 순수 계산. plan()이 규칙마다 decideRule()을 부른다(입력은 trading DcaPlanInputCollector)
-public class DcaCycleOrderStrategy implements CycleOrderStrategy {
+public class DcaCycleOrderStrategy implements CycleOrderStrategy<DcaInput> {
 
     private static final BigDecimal HUNDRED = BigDecimal.valueOf(100);
 
@@ -41,13 +40,16 @@ public class DcaCycleOrderStrategy implements CycleOrderStrategy {
         return StrategyType.DCA;
     }
 
+    @Override
+    public Class<DcaInput> inputType() { return DcaInput.class; }
+
     // 주식 DCA 배치 계획 — 판정할 규칙마다 decideRule, 같은 시점 발동 규칙은 각자 주문(상계 없음)
     // SELL 가용 = 수집 시점 상한(원장 − 기존 예약분) − 같은 배치 앞 규칙이 계획한 SELL — 규칙 합계가 원장을 넘지 않게
     // BUY 가용 = 수집 시점 원장 예수금 잔여 − 같은 배치 앞 규칙이 계획한 BUY(수량 × 캡가) — 규칙 합계가 원장을 넘지 않게
     // 판정할 규칙이 없어도 빈 계획을 돌려준다(전략 차원 skip 아님)
     @Override
-    public Optional<OrderPlan> plan(PlanContext ctx) {
-        List<DcaRuleInputs> due = ctx.dca() == null ? List.of() : ctx.dca().dueRules();
+    public Optional<OrderPlan> plan(PlanCommon ctx, DcaInput input) {
+        List<DcaRuleInputs> due = input.dueRules();
         List<PlannedOrder> orders = new ArrayList<>();
         List<DcaRuleDecision.Skipped> skips = new ArrayList<>();
         Map<String, BigDecimal> referencePrices = new LinkedHashMap<>();
@@ -70,7 +72,7 @@ public class DcaCycleOrderStrategy implements CycleOrderStrategy {
                 case DcaRuleDecision.Skipped s -> skips.add(s);
             }
         }
-        return Optional.of(new OrderPlan(null, null, List.copyOf(orders), List.copyOf(skips), Map.copyOf(referencePrices), false));
+        return Optional.of(new OrderPlan(PlanState.NONE, List.copyOf(orders), List.copyOf(skips), Map.copyOf(referencePrices)));
     }
 
     private static DcaRuleInputs withLimits(DcaRuleInputs in, BigDecimal sellable, BigDecimal availableCash) {
@@ -151,6 +153,6 @@ public class DcaCycleOrderStrategy implements CycleOrderStrategy {
     }
 
     @Override
-    public boolean needsCapCheck(InfinitePosition position, VrPosition vrPosition) { return false; } // 계획 시점 캡가 고정
+    public boolean needsCapCheck(PlanState state) { return false; } // 계획 시점 캡가 고정
 
 }

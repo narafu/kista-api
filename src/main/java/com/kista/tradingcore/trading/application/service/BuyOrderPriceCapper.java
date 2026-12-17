@@ -5,8 +5,7 @@ import com.kista.tradingcore.trading.domain.model.TradingAccount;
 import com.kista.tradingcore.trading.domain.model.Order;
 import com.kista.tradingcore.matching.domain.model.PlannedOrder;
 import com.kista.tradingcore.matching.domain.model.AccountBalance;
-import com.kista.tradingcore.matching.domain.model.InfinitePosition;
-import com.kista.tradingcore.matching.domain.model.VrPosition;
+import com.kista.tradingcore.matching.domain.model.PlanState;
 import com.kista.tradingcore.trading.application.port.output.OrderPort;
 import com.kista.tradingcore.trading.application.port.output.StrategyCyclePort;
 import com.kista.tradingcore.matching.domain.strategy.CycleOrderStrategies;
@@ -45,15 +44,15 @@ class BuyOrderPriceCapper {
 
     // 신규 후보의 최종 BUY를 allocator 입력 전에 계산하며 영속화는 수행하지 않는다
     // ticker: VR 전용 — VrPosition은 ticker를 보유하지 않아 별도 전달 필요
-    List<PlannedOrder> prepareForAllocation(List<PlannedOrder> orders, BigDecimal currentPrice, InfinitePosition position,
-                                     VrPosition vrPosition, StrategyTicker ticker,
+    List<PlannedOrder> prepareForAllocation(List<PlannedOrder> orders, BigDecimal currentPrice, PlanState planState,
+                                     StrategyTicker ticker,
                                      StrategyType type, LocalDate tradeDate) {
         if (currentPrice == null) return orders;
         BigDecimal cap = PriceCapPolicy.capFor(currentPrice);
         List<PlannedOrder> buyOrders = orders.stream().filter(order -> order.direction() == BUY).toList();
         if (buyOrders.stream().noneMatch(order -> order.price().compareTo(cap) > 0)) return orders;
 
-        List<PlannedOrder> cappedBuys = cycleOrderStrategies.of(type).capBuyOrders(buyOrders, cap, position, vrPosition, ticker, tradeDate);
+        List<PlannedOrder> cappedBuys = cycleOrderStrategies.of(type).capBuyOrders(buyOrders, cap, planState, ticker, tradeDate);
         return PriceCapPolicy.replaceBuysPreservingOrder(orders, cappedBuys);
     }
 
@@ -66,7 +65,7 @@ class BuyOrderPriceCapper {
     // 총액이 늘지 않는 재캡은 기존 승인 범위 안이라 예산 없이 반영한다
     @Transactional
     boolean capIfNeeded(StrategyType type, boolean atOpen, LocalDate date, TradingAccount account, UUID strategyCycleId,
-                        BigDecimal currentPrice, InfinitePosition position, VrPosition vrPosition, StrategyTicker ticker,
+                        BigDecimal currentPrice, PlanState planState, StrategyTicker ticker,
                         BigDecimal cycleLedgerBudget) {
         strategyCyclePort.lockForUpdate(strategyCycleId); // 동일 사이클 동시 보정 직렬화
         List<Order> buyOrders = loadBuyOrders(strategyCycleId, date, atOpen);
@@ -76,8 +75,8 @@ class BuyOrderPriceCapper {
         List<PlannedOrder> plannedBuyOrders = buyOrders.stream().map(Order::toPlanned).toList();
         if (plannedBuyOrders.stream().noneMatch(o -> o.price().compareTo(cap) > 0)) return false;
 
-        CycleOrderStrategy strategy = cycleOrderStrategies.of(type);
-        List<PlannedOrder> corrected = strategy.capBuyOrders(plannedBuyOrders, cap, position, vrPosition, ticker, date);
+        CycleOrderStrategy<?> strategy = cycleOrderStrategies.of(type);
+        List<PlannedOrder> corrected = strategy.capBuyOrders(plannedBuyOrders, cap, planState, ticker, date);
 
         BigDecimal originalTotal = AccountBalance.buyTotal(plannedBuyOrders);
         if (AccountBalance.buyTotal(corrected).compareTo(originalTotal) > 0) {
@@ -96,7 +95,7 @@ class BuyOrderPriceCapper {
 
     // 재캡 결과를 원장 예산(자기 스코프 원본 BUY를 되돌린 금액)에 맞춘다 — 전략 원장 초과 방지
     // 축소(INFINITE=보정 생략, VR=싼 단부터 rung 절단, PRIVACY=축소 없음)로도 못 담으면 null — 기존 PLANNED 원본을 그대로 둔다(base 공식은 불변)
-    private List<PlannedOrder> fitToBudget(TradingAccount account, CycleOrderStrategy strategy,
+    private List<PlannedOrder> fitToBudget(TradingAccount account, CycleOrderStrategy<?> strategy,
                                            List<PlannedOrder> corrected, BigDecimal budget) {
         if (AccountBalance.buyTotal(corrected).compareTo(budget) <= 0) return corrected;
         List<PlannedOrder> fitted = strategy.fitBuysToBudget(corrected, budget);

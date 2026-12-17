@@ -1,6 +1,10 @@
 package com.kista.tradingcore.stats.domain.backtest;
 
 import com.kista.tradingcore.support.TradingFixtures;
+import com.kista.tradingcore.matching.domain.strategy.PlanCommon;
+import com.kista.tradingcore.matching.domain.strategy.PrivacyInput;
+import com.kista.tradingcore.matching.domain.strategy.VrInput;
+import com.kista.tradingcore.matching.domain.strategy.InfiniteInput;
 import com.kista.tradingcore.trading.domain.creation.VrRampInput;
 import com.kista.tradingcore.stats.domain.backtest.BacktestCommand;
 import com.kista.tradingcore.stats.domain.backtest.BacktestPoint;
@@ -402,9 +406,9 @@ class BacktestEngineTest {
         }
 
         @Override
-        public Optional<OrderPlan> plan(PlanContext ctx) {
-            valueByDate.put(ctx.tradeDate(), ctx.vr().value());
-            return super.plan(ctx);
+        public Optional<OrderPlan> plan(PlanCommon ctx, VrInput in) {
+            valueByDate.put(ctx.tradeDate(), in.value());
+            return super.plan(ctx, in);
         }
 
         BigDecimal valueOn(String date) {
@@ -427,10 +431,10 @@ class BacktestEngineTest {
         }
 
         @Override
-        public Optional<OrderPlan> plan(PlanContext ctx) {
-            Optional<OrderPlan> result = super.plan(ctx);
+        public Optional<OrderPlan> plan(PlanCommon ctx, InfiniteInput in) {
+            Optional<OrderPlan> result = super.plan(ctx, in);
             byDate.put(ctx.tradeDate(),
-                    new Recorded(ctx.infinite(), ctx.balance(), result.map(OrderPlan::orders).orElse(List.of())));
+                    new Recorded(in, ctx.balance(), result.map(OrderPlan::orders).orElse(List.of())));
             return result;
         }
 
@@ -444,7 +448,7 @@ class BacktestEngineTest {
 
     // 하루치 plan() 입력·출력 스냅샷
     private record Recorded(
-            CycleOrderStrategy.PlanContext.InfiniteInputs inputs, // 엔진이 조립한 리버스모드·별지점·전일종가
+            InfiniteInput inputs, // 엔진이 조립한 리버스모드·별지점·전일종가
             AccountBalance balance,                               // 체결 반영 후 잔고
             List<PlannedOrder> orders                                    // 캡 보정 전 전략 원본 주문
     ) {
@@ -751,8 +755,8 @@ class BacktestEngineTest {
         }
 
         @Override
-        public Optional<OrderPlan> plan(PlanContext ctx) {
-            Optional<OrderPlan> result = super.plan(ctx);
+        public Optional<OrderPlan> plan(PlanCommon ctx, PrivacyInput in) {
+            Optional<OrderPlan> result = super.plan(ctx, in);
             byDate.put(ctx.tradeDate(), result.map(OrderPlan::orders).orElse(List.of()));
             balances.put(ctx.tradeDate(), ctx.balance());
             return result;
@@ -1233,9 +1237,9 @@ class BacktestEngineTest {
         List<BigDecimal> poolLimits = new java.util.ArrayList<>();
         VrCycleOrderStrategy capturing = new VrCycleOrderStrategy(new VrStrategy()) {
             @Override
-            public Optional<OrderPlan> plan(PlanContext ctx) {
-                poolLimits.add(ctx.vr().poolLimit());
-                return super.plan(ctx);
+            public Optional<OrderPlan> plan(PlanCommon ctx, VrInput in) {
+                poolLimits.add(in.poolLimit());
+                return super.plan(ctx, in);
             }
         };
         BacktestEngine vrEngine = new BacktestEngine(new CycleOrderStrategies(List.of(capturing)));

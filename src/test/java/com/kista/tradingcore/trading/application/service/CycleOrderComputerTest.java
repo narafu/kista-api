@@ -421,7 +421,7 @@ class CycleOrderComputerTest {
 
         assertThat(planOpt).isPresent();
         // vrPosition도 함께 실려 있어야 VrCycleOrderStrategy.capBuyOrders()의 접수 전 보정이 가능하다
-        assertThat(planOpt.get().vrPosition()).isNotNull();
+        assertThat(planOpt.get().state()).isInstanceOf(VrPosition.class);
         List<PlannedOrder> buyOrders = planOpt.get().orders().stream()
                 .filter(o -> o.direction() == OrderDirection.BUY)
                 .toList();
@@ -638,9 +638,9 @@ class CycleOrderComputerTest {
 
         c.compute(BALANCE, privacy, prevClose, LocalDate.now(), cycle, null, ACCOUNT_ID, null);
 
-        var captor = org.mockito.ArgumentCaptor.forClass(CycleOrderStrategy.PlanContext.class);
-        verify(mockPrivacyOrderStrategy).plan(captor.capture());
-        return captor.getValue().privacy().valuationPrice();
+        var captor = org.mockito.ArgumentCaptor.forClass(PlanInput.class);
+        verify(mockPrivacyOrderStrategy).planChecked(any(), captor.capture());
+        return ((PrivacyInput) captor.getValue()).valuationPrice();
     }
 
     @Test

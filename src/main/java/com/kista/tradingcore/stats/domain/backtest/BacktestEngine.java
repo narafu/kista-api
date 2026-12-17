@@ -20,6 +20,12 @@ import com.kista.tradingcore.matching.domain.strategy.DcaCycleOrderStrategy;
 import com.kista.tradingcore.matching.domain.strategy.DcaSchedule;
 import com.kista.tradingcore.matching.domain.strategy.CycleOrderStrategies;
 import com.kista.tradingcore.matching.domain.strategy.CycleOrderStrategy;
+import com.kista.tradingcore.matching.domain.strategy.InfiniteInput;
+import com.kista.tradingcore.matching.domain.strategy.PlanCommon;
+import com.kista.tradingcore.matching.domain.strategy.DcaInput;
+import com.kista.tradingcore.matching.domain.strategy.PrivacyInput;
+import com.kista.tradingcore.matching.domain.strategy.VrInput;
+import com.kista.tradingcore.matching.domain.model.PlanState;
 import com.kista.tradingcore.matching.domain.strategy.PrivacyValuationException;
 import com.kista.tradingcore.matching.domain.strategy.PriceCapPolicy;
 import com.kista.tradingcore.trading.domain.creation.VrRampParams;
@@ -180,8 +186,7 @@ public class BacktestEngine {
         List<PlannedOrder> buyOrders = buys(orders);
         if (buyOrders.stream().noneMatch(o -> o.price().compareTo(cap) > 0)) return orders;
         List<PlannedOrder> capped = strategies.of(type).capBuyOrders(buyOrders, cap,
-                plan.map(CycleOrderStrategy.OrderPlan::position).orElse(null),
-                plan.map(CycleOrderStrategy.OrderPlan::vrPosition).orElse(null), ticker, tradeDate);
+                plan.map(CycleOrderStrategy.OrderPlan::state).orElse(PlanState.NONE), ticker, tradeDate);
         return PriceCapPolicy.replaceBuysPreservingOrder(orders, capped);
     }
 
@@ -247,19 +252,18 @@ public class BacktestEngine {
         state.holdReason = null;
     }
 
-    // 오늘 주문 생성 — PlanContext 조립 후 기존 VrCycleOrderStrategy.plan()에 위임
+    // 오늘 주문 생성 — VrInput 조립 후 기존 VrCycleOrderStrategy.plan()에 위임
     private List<PlannedOrder> planVrOrders(VrState state, BacktestCommand command, DailyCandle candle) {
         // referencePrice·currentPrice 모두 다음 세션 기준 전일종가(= 오늘 종가)로 채운다 — 백테스트엔 장중 재조회 현재가가 없다(알려진 근사)
         BigDecimal refClose = candle.close();
-        CycleOrderStrategy.PlanContext.VrInputs vrInputs = new CycleOrderStrategy.PlanContext.VrInputs(
+        VrInput vrInputs = new VrInput(
                 state.value, command.vrBandWidth(), state.poolLimit, state.poolUsed,
                 refClose, refClose, command.vrRecurringAmount());
-        CycleOrderStrategy.PlanContext ctx = new CycleOrderStrategy.PlanContext(
-                state.balance, command.ticker(), candle.date(), null, null, null, vrInputs);
+        PlanCommon common = new PlanCommon(state.balance, command.ticker(), candle.date(), null);
 
-        Optional<CycleOrderStrategy.OrderPlan> plan = strategies.of(StrategyType.VR).plan(ctx);
+        Optional<CycleOrderStrategy.OrderPlan> plan = strategies.of(StrategyType.VR).planChecked(common, vrInputs);
         List<PlannedOrder> orders = plan.map(CycleOrderStrategy.OrderPlan::orders).orElse(List.of());
-        // 캡 재산정에는 plan()이 이미 조립해 실어 보낸 VrPosition을 그대로 재사용한다(운영 BuyOrderPriceCapper와 동일 계약)
+        // 캡 재산정에는 plan()이 이미 조립해 상태로 실어 보낸 VrPosition을 그대로 재사용한다(운영 BuyOrderPriceCapper와 동일 계약)
         return applyBuyCap(StrategyType.VR, orders, refClose, plan, command.ticker(), candle.date());
     }
 
@@ -294,16 +298,15 @@ public class BacktestEngine {
         return planInfiniteOrders(state, command, candle);
     }
 
-    // 오늘 주문 생성 — PlanContext 조립 후 기존 InfiniteCycleOrderStrategy.plan()에 위임
+    // 오늘 주문 생성 — InfiniteInput 조립 후 기존 InfiniteCycleOrderStrategy.plan()에 위임
     private List<PlannedOrder> planInfiniteOrders(InfiniteState state, BacktestCommand command, DailyCandle candle) {
         // 다음 세션 기준 전일종가 = 오늘 종가 — 0회차 평단 대용가·캡 기준가 공용
         BigDecimal refClose = candle.close();
-        CycleOrderStrategy.PlanContext.InfiniteInputs infiniteInputs = new CycleOrderStrategy.PlanContext.InfiniteInputs(
+        InfiniteInput infiniteInputs = new InfiniteInput(
                 state.divisionCount, refClose, state.starPointPrice(), state.reverseMode, state.isFirstReverseDay);
-        CycleOrderStrategy.PlanContext ctx = new CycleOrderStrategy.PlanContext(
-                state.balance, command.ticker(), candle.date(), null, infiniteInputs, null, null);
+        PlanCommon common = new PlanCommon(state.balance, command.ticker(), candle.date(), null);
 
-        Optional<CycleOrderStrategy.OrderPlan> plan = strategies.of(StrategyType.INFINITE).plan(ctx);
+        Optional<CycleOrderStrategy.OrderPlan> plan = strategies.of(StrategyType.INFINITE).planChecked(common, infiniteInputs);
         List<PlannedOrder> orders = plan.map(CycleOrderStrategy.OrderPlan::orders).orElse(List.of());
         // 리버스모드 쿼터매수도 운영과 같은 capBuyOrders 규칙으로 캡 재산정된다
         return applyBuyCap(StrategyType.INFINITE, orders, refClose, plan, command.ticker(), candle.date());
@@ -340,7 +343,7 @@ public class BacktestEngine {
         return planPrivacyOrders(state, command, privacyBases, candle, nextSession, warnings);
     }
 
-    // 다음 세션 주문 생성 — PlanContext 조립 후 기존 PrivacyCycleOrderStrategy.plan()에 위임
+    // 다음 세션 주문 생성 — PrivacyInput 조립 후 기존 PrivacyCycleOrderStrategy.plan()에 위임
     // 배수(multiple = 우리 자산 ÷ FIDA 자산, 전일종가 기준)는 PrivacyStrategy가 내부에서 산출한다 — 여기서 재계산하지 않는다
     // privacyBases 키는 기준표가 적용되는 세션 날짜다 — 오늘 만든 주문은 다음 세션에 체결되므로 다음 세션의 기준표를 쓴다
     // (첫 캔들 세션은 그 전날 계획 단계가 없어 매매 없음 — 운영도 등록 다음 배치부터 주문한다)
@@ -356,15 +359,12 @@ public class BacktestEngine {
 
         // 오늘 종가 = 다음 세션 기준 전일종가라 look-ahead 아님 — 배수 평가가격(valuationPrice)으로 쓴다
         BigDecimal refClose = candle.close();
-        CycleOrderStrategy.PlanContext.PrivacyInputs privacyInputs =
-                new CycleOrderStrategy.PlanContext.PrivacyInputs(
-                        refClose, base == null ? null : base.toPlan(), refClose);
-        CycleOrderStrategy.PlanContext ctx = new CycleOrderStrategy.PlanContext(
-                state.balance, command.ticker(), candle.date(), null, null, privacyInputs, null);
+        PrivacyInput privacyInputs = new PrivacyInput(refClose, base == null ? null : base.toPlan(), refClose);
+        PlanCommon common = new PlanCommon(state.balance, command.ticker(), candle.date(), null);
 
         Optional<CycleOrderStrategy.OrderPlan> plan;
         try {
-            plan = strategies.of(StrategyType.PRIVACY).plan(ctx);
+            plan = strategies.of(StrategyType.PRIVACY).planChecked(common, privacyInputs);
         } catch (PrivacyValuationException e) {
             // 자산 무효 세션은 주문 없이 경고만 남기고 다음 세션으로 진행
             warnings.add("%s PRIVACY 배수 산출 불가 — 주문 없음: %s".formatted(nextSession, e.getMessage()));
@@ -427,10 +427,9 @@ public class BacktestEngine {
                             null, sell ? null : state.balance.deposit());
                 })
                 .toList();
-        CycleOrderStrategy.PlanContext ctx = new CycleOrderStrategy.PlanContext(state.balance, command.ticker(), nextSession,
-                null, null, null, null, new CycleOrderStrategy.PlanContext.DcaPlanInputs(dueInputs));
+        PlanCommon common = new PlanCommon(state.balance, command.ticker(), nextSession, null);
 
-        Optional<CycleOrderStrategy.OrderPlan> plan = strategies.of(StrategyType.DCA).plan(ctx);
+        Optional<CycleOrderStrategy.OrderPlan> plan = strategies.of(StrategyType.DCA).planChecked(common, new DcaInput(dueInputs));
         List<PlannedOrder> orders = plan.map(CycleOrderStrategy.OrderPlan::orders).orElse(List.of());
         List<DcaRuleDecision.Skipped> skips = plan.map(CycleOrderStrategy.OrderPlan::skips).orElse(List.of());
         state.recordRound(nextSession, orders, skips);

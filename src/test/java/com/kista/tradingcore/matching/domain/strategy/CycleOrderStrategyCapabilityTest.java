@@ -1,5 +1,7 @@
 package com.kista.tradingcore.matching.domain.strategy;
 
+import com.kista.tradingcore.matching.domain.model.PlanState;
+
 import com.kista.tradingcore.matching.domain.model.AccountBalance;
 import com.kista.tradingcore.matching.domain.model.InfinitePosition;
 import com.kista.tradingcore.matching.domain.model.VrPosition;
@@ -25,8 +27,8 @@ class CycleOrderStrategyCapabilityTest {
         assertThat(infinite.supportsReverseMode()).isTrue();
         assertThat(infinite.availableDivisionCounts()).containsExactly(20, 30, 40);
         assertThat(infinite.requiresPrivacyBase()).isFalse();
-        assertThat(infinite.needsCapCheck(null, null)).isFalse(); // position 없으면 캡 검사 스킵
-        assertThat(infinite.needsCapCheck(POSITION, null)).isTrue();
+        assertThat(infinite.needsCapCheck(PlanState.NONE)).isFalse(); // position 없으면 캡 검사 스킵
+        assertThat(infinite.needsCapCheck(POSITION)).isTrue();
     }
 
     @Test
@@ -35,7 +37,7 @@ class CycleOrderStrategyCapabilityTest {
         assertThat(privacy.supportsReverseMode()).isFalse();
         assertThat(privacy.availableDivisionCounts()).isEmpty();
         assertThat(privacy.requiresPrivacyBase()).isTrue();
-        assertThat(privacy.needsCapCheck(null, null)).isTrue(); // 기본값 — position/vrPosition 불필요
+        assertThat(privacy.needsCapCheck(PlanState.NONE)).isTrue(); // 기본값 — position/vrPosition 불필요
     }
 
     @Test
@@ -44,8 +46,8 @@ class CycleOrderStrategyCapabilityTest {
         assertThat(vr.supportsReverseMode()).isFalse();
         assertThat(vr.availableDivisionCounts()).isEmpty();
         assertThat(vr.requiresPrivacyBase()).isFalse();
-        assertThat(vr.needsCapCheck(null, null)).isFalse(); // vrPosition 없으면 캡 검사 스킵
-        assertThat(vr.needsCapCheck(null, VR_POSITION)).isTrue();
+        assertThat(vr.needsCapCheck(PlanState.NONE)).isFalse(); // vrPosition 없으면 캡 검사 스킵
+        assertThat(vr.needsCapCheck(VR_POSITION)).isTrue();
     }
 
     // capability 기본 메서드는 구현체별 재정의 없이 StrategyType.capability()(shared.kernel SSOT)로 위임한다

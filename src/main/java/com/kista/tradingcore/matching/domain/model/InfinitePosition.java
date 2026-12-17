@@ -13,7 +13,7 @@ public record InfinitePosition(
         StrategyTicker ticker,        // 거래 종목
         BigDecimal prevClosePrice,     // 최근 종가 — 0회차에서 평단가 대용 (현재가 대신 사용)
         int divisionCount              // 분할 수 (20/30/40) — totalAssets ÷ divisionCount = unitAmount
-) {
+) implements PlanState {
     // LOC/MOC 매도 시 전체 보유 수량의 1/4씩 분할 (4회전 완료 = 전량 매도)
     public static final int SELL_QUARTER_DIVISOR = 4;
     // 미국 주식 호가단위 (센트) — LOC 매도 지정가 보정 등에 공통 사용

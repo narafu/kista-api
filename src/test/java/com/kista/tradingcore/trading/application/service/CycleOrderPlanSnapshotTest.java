@@ -15,11 +15,15 @@ import com.kista.tradingcore.matching.domain.model.AccountBalance;
 import com.kista.tradingcore.matching.domain.model.DcaRule;
 import com.kista.tradingcore.matching.domain.model.DcaRuleDecision;
 import com.kista.tradingcore.matching.domain.model.DcaSizing;
+import com.kista.tradingcore.matching.domain.model.InfinitePosition;
+import com.kista.tradingcore.matching.domain.model.PlanState;
 import com.kista.tradingcore.matching.domain.model.PlannedOrder;
 import com.kista.tradingcore.matching.domain.model.StrategyVrDetail;
+import com.kista.tradingcore.matching.domain.model.VrPosition;
 import com.kista.tradingcore.matching.domain.strategy.CycleOrderStrategies;
 import com.kista.tradingcore.matching.domain.strategy.CycleOrderStrategy;
 import com.kista.tradingcore.matching.domain.strategy.DcaCycleOrderStrategy;
+import com.kista.tradingcore.matching.domain.strategy.DcaInput;
 import com.kista.tradingcore.matching.domain.strategy.InfiniteCycleOrderStrategy;
 import com.kista.tradingcore.matching.domain.strategy.InfiniteStrategy;
 import com.kista.tradingcore.matching.domain.strategy.PrivacyCycleOrderStrategy;
@@ -116,10 +120,8 @@ class CycleOrderPlanSnapshotTest {
                 "INFINITE_CORRECTION_03|BUY|LOC|AT_CLOSE|34.37|1",
                 "INFINITE_LOC_SELL|SELL|LOC|AT_CLOSE|54.55|7",
                 "INFINITE_LIMIT_SELL|SELL|LIMIT|AT_OPEN|60.00|23"));
-        assertThat(plan.position()).isNotNull();
-        assertThat(plan.vrPosition()).isNull();
-        assertThat(plan.reverseMode()).isFalse();
-        assertThat(plan.displayPosition()).isSameAs(plan.position());
+        assertThat(plan.state()).isInstanceOf(InfinitePosition.class);
+        assertThat(plan.displayPosition()).isSameAs(plan.state());
     }
 
     @Test
@@ -132,9 +134,7 @@ class CycleOrderPlanSnapshotTest {
                 "INFINITE_CORRECTION_01|BUY|LOC|AT_CLOSE|50.00|1",
                 "INFINITE_CORRECTION_02|BUY|LOC|AT_CLOSE|40.00|1",
                 "INFINITE_CORRECTION_03|BUY|LOC|AT_CLOSE|33.33|1"));
-        assertThat(plan.position()).isNotNull();
-        assertThat(plan.vrPosition()).isNull();
-        assertThat(plan.reverseMode()).isFalse();
+        assertThat(plan.state()).isInstanceOf(InfinitePosition.class);
     }
 
     @Test
@@ -150,8 +150,7 @@ class CycleOrderPlanSnapshotTest {
 
         assertThat(lines(plan)).containsExactlyElementsOf(List.of(
                 "REVERSE_INFINITE_MOC_SELL|SELL|MOC|AT_CLOSE|0|9"));
-        assertThat(plan.position()).isNotNull();
-        assertThat(plan.reverseMode()).isTrue();
+        assertThat(plan.state()).isInstanceOf(PlanState.ReverseInfinite.class);
         assertThat(plan.displayPosition()).isNull();
     }
 
@@ -170,8 +169,7 @@ class CycleOrderPlanSnapshotTest {
         assertThat(lines(plan)).containsExactlyElementsOf(List.of(
                 "REVERSE_INFINITE_LOC_BUY|BUY|LOC|AT_CLOSE|52.01|3",
                 "REVERSE_INFINITE_LOC_SELL|SELL|LOC|AT_CLOSE|52.02|8"));
-        assertThat(plan.position()).isNotNull();
-        assertThat(plan.reverseMode()).isTrue();
+        assertThat(plan.state()).isInstanceOf(PlanState.ReverseInfinite.class);
     }
 
     // ───────────── VR ─────────────
@@ -222,9 +220,7 @@ class CycleOrderPlanSnapshotTest {
                 "VR_SELL_18|SELL|LIMIT|AT_OPEN|27.71|1",
                 "VR_SELL_19|SELL|LIMIT|AT_OPEN|28.05|1",
                 "VR_SELL_20|SELL|LIMIT|AT_OPEN|28.40|81"));
-        assertThat(plan.position()).isNull();
-        assertThat(plan.vrPosition()).isNotNull();
-        assertThat(plan.reverseMode()).isFalse();
+        assertThat(plan.state()).isInstanceOf(VrPosition.class);
     }
 
     @Test
@@ -234,8 +230,7 @@ class CycleOrderPlanSnapshotTest {
 
         assertThat(lines(plan)).containsExactlyElementsOf(List.of(
                 "VR_BUY_01|BUY|LOC|AT_CLOSE|22.05|28"));
-        assertThat(plan.position()).isNull();
-        assertThat(plan.vrPosition()).isNotNull();
+        assertThat(plan.state()).isInstanceOf(VrPosition.class);
     }
 
     // ───────────── PRIVACY ─────────────
@@ -262,9 +257,7 @@ class CycleOrderPlanSnapshotTest {
                 "PRIVACY_BUY_01|BUY|LOC|AT_CLOSE|23.80|12",
                 "PRIVACY_SELL_01|SELL|LOC|AT_CLOSE|27.30|9",
                 "PRIVACY_SELL_02|SELL|LIMIT_VWAP|AT_CLOSE|29.90|17"));
-        assertThat(plan.position()).isNull();
-        assertThat(plan.vrPosition()).isNull();
-        assertThat(plan.reverseMode()).isFalse();
+        assertThat(plan.state()).isSameAs(PlanState.NONE);
     }
 
     @Test
@@ -291,7 +284,7 @@ class CycleOrderPlanSnapshotTest {
         DcaRule sell = new DcaRule("22222222-2222-2222-2222-222222222222", OrderDirection.SELL, DcaFrequency.DAILY, null, null,
                 OrderType.MOC, new DcaSizing(DcaSizingType.AMOUNT, bd("300"), null), DcaShortfallPolicy.PARTIAL, List.of());
         AccountBalance ledger = new AccountBalance(0, null, bd("2000.00"));
-        var dca = new CycleOrderStrategy.PlanContext.DcaPlanInputs(List.of(
+        var dca = new DcaInput(List.of(
                 new DcaCycleOrderStrategy.DcaRuleInputs(buy, Currency.USD, List.of(bd("60.00")), ledger, BigDecimal.ZERO,
                         null, bd("61.00"), bd("2000.00")),
                 new DcaCycleOrderStrategy.DcaRuleInputs(sell, Currency.USD, List.of(bd("60.00")), ledger, BigDecimal.ZERO,
@@ -305,8 +298,7 @@ class CycleOrderPlanSnapshotTest {
         assertThat(plan.skips()).extracting(DcaRuleDecision.Skipped::reason).map(Enum::name).containsExactly("NO_HOLDINGS");
         assertThat(plan.referencePrices()).containsExactly(
                 java.util.Map.entry("DCA_11111111-1111-1111-1111-111111111111", bd("61.00")));
-        assertThat(plan.position()).isNull();
-        assertThat(plan.vrPosition()).isNull();
+        assertThat(plan.state()).isSameAs(PlanState.NONE);
     }
 
     // ───────────── helpers ─────────────

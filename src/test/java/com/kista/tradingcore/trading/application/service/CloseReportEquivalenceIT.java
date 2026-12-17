@@ -192,9 +192,9 @@ class CloseReportEquivalenceIT {
 
         // (d) 접수 예외 — 대상 전략이 아니면 실제 메서드
         doAnswer(inv -> {
-            if (failingPlacement.contains(inv.<Strategy>getArgument(6).id())) throw new IllegalStateException("주입된 접수 실패");
+            if (failingPlacement.contains(inv.<Strategy>getArgument(5).id())) throw new IllegalStateException("주입된 접수 실패");
             return inv.callRealMethod();
-        }).when(orderExecutor).placeOrders(any(), any(), any(), any(), any(), any(), any());
+        }).when(orderExecutor).placeOrders(any(), any(), any(), any(), any(), any());
     }
 
     @AfterEach

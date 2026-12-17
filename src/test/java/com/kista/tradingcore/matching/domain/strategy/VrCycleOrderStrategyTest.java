@@ -39,7 +39,7 @@ class VrCycleOrderStrategyTest {
 
         // currentPrice=90.00 → cap=94.50 < 105.00(bootstrap 가격) → cap 로직이 트리거되는 조건
         List<PlannedOrder> result = strategy.capBuyOrders(
-                List.of(bootstrapBuy), new BigDecimal("94.50"), null, bootstrapPosition, StrategyTicker.TQQQ, TODAY);
+                List.of(bootstrapBuy), new BigDecimal("94.50"), bootstrapPosition, StrategyTicker.TQQQ, TODAY);
 
         // 가드(isVrBootstrapShaped)가 없었다면 value=0 → lowerBand=0 → 사다리 전부 0원으로 재계산돼
         // 전혀 다른 수량·가격의 LIMIT/AT_OPEN 주문으로 뭉개졌을 것이다 — bootstrap 주문이 원본 그대로 보존되는지 확인

@@ -14,6 +14,12 @@ import com.kista.tradingcore.trading.application.port.output.StrategyInfiniteDet
 import com.kista.tradingcore.trading.application.port.output.StrategyVrDetailPort;
 import com.kista.tradingcore.matching.domain.strategy.CycleOrderStrategies;
 import com.kista.tradingcore.matching.domain.strategy.CycleOrderStrategy;
+import com.kista.tradingcore.matching.domain.strategy.DcaInput;
+import com.kista.tradingcore.matching.domain.strategy.InfiniteInput;
+import com.kista.tradingcore.matching.domain.strategy.PlanCommon;
+import com.kista.tradingcore.matching.domain.strategy.PlanInput;
+import com.kista.tradingcore.matching.domain.strategy.PrivacyInput;
+import com.kista.tradingcore.matching.domain.strategy.VrInput;
 import com.kista.tradingcore.broker.adapter.out.marketdata.MarketDataClient;
 import com.kista.tradingcore.calendar.application.port.output.MarketCalendarPort;
 import com.kista.tradingcore.calendar.application.service.SessionTradeDates;
@@ -33,7 +39,7 @@ import java.util.Optional;
 import java.util.UUID;
 
 // TradingService/TradingPreviewService가 공유하던 주문 계획 공통부 추출
-// '전략 라우팅 → plan(PlanContext) → 잔고 유효성 검증'까지만 수행 — 저장·알림·반환 변환은 호출측 책임
+// '전략 라우팅 → 전략별 입력(PlanInput) 조립 → plan()'까지만 수행 — 저장·알림·반환 변환은 호출측 책임
 @Slf4j
 @Component
 @RequiredArgsConstructor
@@ -67,14 +73,27 @@ class CycleOrderComputer {
     Optional<CycleOrderStrategy.OrderPlan> compute(AccountBalance balance, Strategy strategy, BigDecimal prevClosePrice,
                                                    LocalDate tradeDate, StrategyCycle currentCycle,
                                                    PrivacyTradeBase privacyBase, UUID accountId, BigDecimal currentPrice,
-                                                   CycleOrderStrategy.PlanContext.DcaPlanInputs dcaInputs) {
+                                                   DcaInput dcaInputs) {
+        PlanInput input = switch (strategy.type()) {
+            case INFINITE -> infiniteInput(strategy, prevClosePrice, tradeDate, currentCycle);
+            case PRIVACY -> privacyInput(strategy, prevClosePrice, currentCycle, privacyBase, currentPrice);
+            case VR -> vrInput(prevClosePrice, currentCycle, currentPrice);
+            case DCA -> dcaInputs == null ? DcaInput.EMPTY : dcaInputs;
+        };
+        return cycleStrategies.of(strategy.type())
+                .planChecked(new PlanCommon(balance, strategy.ticker(), tradeDate, accountId), input);
+    }
+
+    // INFINITE 입력 — 오늘의 리버스모드 여부와 첫날 여부를 cycle_position 최근 2건으로 판단
+    private InfiniteInput infiniteInput(Strategy strategy, BigDecimal prevClosePrice, LocalDate tradeDate,
+                                        StrategyCycle currentCycle) {
         Integer divisionCount = resolveDivisionCount(strategy, currentCycle);
 
         // 오늘의 리버스모드 여부와 첫날 여부를 cycle_position 최근 2건으로 판단
         boolean isReverseMode = false;
         boolean isFirstReverseDay = false;
         BigDecimal starPointPrice = null;
-        if (strategy.isInfinite() && currentCycle != null) {
+        if (currentCycle != null) {
             List<CyclePositionInfiniteDetail> recent = cyclePositionInfiniteDetailPort.findLatestByCycleId(currentCycle.id(), 2);
             isReverseMode = !recent.isEmpty() && recent.getFirst().isReverseMode();
             isFirstReverseDay = isReverseMode && (recent.size() < 2 || !recent.get(1).isReverseMode());
@@ -84,45 +103,39 @@ class CycleOrderComputer {
             }
         }
 
-        // 전략 전용 입력을 각 묶음으로 조립 — 타입 무관하게 채울 수 있는 값은 채움 (구현체가 자기 묶음만 소비)
-        CycleOrderStrategy.PlanContext.InfiniteInputs infiniteInputs =
-                new CycleOrderStrategy.PlanContext.InfiniteInputs(
-                        divisionCount, prevClosePrice, starPointPrice, isReverseMode, isFirstReverseDay);
-        // PRIVACY 평가가: 최신 cycle_position 종가(추가 투입 반영 행), 없으면 전일종가
+        return new InfiniteInput(divisionCount, prevClosePrice, starPointPrice, isReverseMode, isFirstReverseDay);
+    }
+
+    // PRIVACY 입력 — 평가가: 최신 cycle_position 종가(추가 투입 반영 행), 없으면 전일종가
+    private PrivacyInput privacyInput(Strategy strategy, BigDecimal prevClosePrice, StrategyCycle currentCycle,
+                                      PrivacyTradeBase privacyBase, BigDecimal currentPrice) {
         BigDecimal valuationPrice = prevClosePrice;
-        if (strategy.isPrivacy() && currentCycle != null) {
+        if (currentCycle != null) {
             valuationPrice = cyclePositionPort.findLatestOne(currentCycle.id())
                     .map(CyclePosition::closingPrice).orElse(null);
             if (valuationPrice == null) valuationPrice = prevClosePrice;
         }
-        CycleOrderStrategy.PlanContext.PrivacyInputs privacyInputs =
-                new CycleOrderStrategy.PlanContext.PrivacyInputs(
-                        valuationPrice, privacyBase == null ? null : privacyBase.toPlan(), currentPrice);
+        return new PrivacyInput(valuationPrice, privacyBase == null ? null : privacyBase.toPlan(), currentPrice);
+    }
 
-        // VR 전략 전용 입력 조립 — 사이클·버전 상세를 DB에서 조회, 미존재 시 데이터 무결성 오류로 fail-fast
-        CycleOrderStrategy.PlanContext.VrInputs vrInputs = null;
-        if (strategy.isVr()) {
-            StrategyCycleVrDetail cycleVr = strategyCycleVrPort.findByCycleId(currentCycle.id())
-                    .orElseThrow(() -> new IllegalStateException("VR 사이클 상세가 없습니다."));
-            StrategyVrDetail vrDetail = strategyVrDetailPort.findByStrategyVersionId(currentCycle.strategyVersionId())
-                    .orElseThrow(() -> new IllegalStateException("VR 전략 버전 상세가 없습니다."));
-            BigDecimal poolUsed = orderPort.sumFilledBuyAmountByCycleId(currentCycle.id());
-            // poolLimit(달러)은 개장 pool × 고정 poolLimitRate 스냅샷 — 시작 뒤 개장 행에 in-place로 들어간 현금 조정은 되돌린다(다음 롤오버부터 반영, 시작 전 조정은 바로 반영)
-            CyclePosition openingPosition = cyclePositionPort.findFirstOne(currentCycle.id())
-                    .orElseThrow(() -> new IllegalStateException("VR 시작 포지션이 없습니다."));
-            BigDecimal openingPool = VrOpeningPool.of(currentCycle, openingPosition,
-                    cycleCapitalEventPort.findByCycleIds(List.of(currentCycle.id())), SessionTradeDates.tradeDateResolver(marketCalendarPort));
-            BigDecimal poolLimit = StrategyVrDetail.poolLimitOf(openingPool, cycleVr.poolLimitRate());
-            // referencePrice: bootstrap·일반 사다리 캡 판정 공용 기준가 — currentPrice 없으면(preview) 전일종가로 대체
-            BigDecimal vrReferencePrice = currentPrice != null ? currentPrice : prevClosePrice;
-            vrInputs = new CycleOrderStrategy.PlanContext.VrInputs(
-                    cycleVr.value(), vrDetail.bandWidth(), poolLimit, poolUsed, vrReferencePrice, currentPrice,
-                    vrDetail.recurringAmount());
-        }
-
-        CycleOrderStrategy orderStrategy = cycleStrategies.of(strategy.type());
-        return orderStrategy.plan(new CycleOrderStrategy.PlanContext(
-                balance, strategy.ticker(), tradeDate, accountId, infiniteInputs, privacyInputs, vrInputs, dcaInputs));
+    // VR 입력 — 사이클·버전 상세를 DB에서 조회, 미존재 시 데이터 무결성 오류로 fail-fast
+    private VrInput vrInput(BigDecimal prevClosePrice, StrategyCycle currentCycle, BigDecimal currentPrice) {
+        StrategyCycleVrDetail cycleVr = strategyCycleVrPort.findByCycleId(currentCycle.id())
+                .orElseThrow(() -> new IllegalStateException("VR 사이클 상세가 없습니다."));
+        StrategyVrDetail vrDetail = strategyVrDetailPort.findByStrategyVersionId(currentCycle.strategyVersionId())
+                .orElseThrow(() -> new IllegalStateException("VR 전략 버전 상세가 없습니다."));
+        BigDecimal poolUsed = orderPort.sumFilledBuyAmountByCycleId(currentCycle.id());
+        // poolLimit(달러)은 개장 pool × 고정 poolLimitRate 스냅샷 — 시작 뒤 개장 행에 in-place로 들어간 현금 조정은 되돌린다(다음 롤오버부터 반영, 시작 전 조정은 바로 반영)
+        CyclePosition openingPosition = cyclePositionPort.findFirstOne(currentCycle.id())
+                .orElseThrow(() -> new IllegalStateException("VR 시작 포지션이 없습니다."));
+        BigDecimal openingPool = VrOpeningPool.of(currentCycle, openingPosition,
+                cycleCapitalEventPort.findByCycleIds(List.of(currentCycle.id())), SessionTradeDates.tradeDateResolver(marketCalendarPort));
+        BigDecimal poolLimit = StrategyVrDetail.poolLimitOf(openingPool, cycleVr.poolLimitRate());
+        // referencePrice: bootstrap·일반 사다리 캡 판정 공용 기준가 — currentPrice 없으면(preview) 전일종가로 대체
+        BigDecimal vrReferencePrice = currentPrice != null ? currentPrice : prevClosePrice;
+        return new VrInput(
+                cycleVr.value(), vrDetail.bandWidth(), poolLimit, poolUsed, vrReferencePrice, currentPrice,
+                vrDetail.recurringAmount());
     }
 
     // 별지점 계산 — 직전 5거래일 종가 평균(공용 시세 일봉 RAW). 조회 실패·5개 미만이면 원장 행 평균으로 대체하고 warn

@@ -1,5 +1,6 @@
 package com.kista.tradingcore.stats.application.service;
 
+import com.kista.tradingcore.matching.domain.model.PlanState;
 import com.kista.tradingcore.trading.domain.creation.VrRampInput;
 import com.kista.tradingcore.stats.domain.backtest.BacktestCommand;
 import com.kista.tradingcore.stats.domain.backtest.BacktestResult;
@@ -24,6 +25,8 @@ import com.kista.tradingcore.trading.domain.model.StrategyCreationSettings;
 import com.kista.tradingcore.trading.domain.model.StrategyFieldSettings;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
+import com.kista.tradingcore.matching.domain.strategy.PlanInput;
+import com.kista.tradingcore.matching.domain.strategy.PrivacyInput;
 import com.kista.shared.support.FixedClockTestConfig;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
@@ -149,7 +152,7 @@ class BacktestServiceTest {
     @Test
     void 예수금_없이_기존_보유만으로_시작할_수_있다() {
         when(cycleOrderStrategies.of(StrategyType.INFINITE)).thenReturn(planner);
-        when(planner.plan(any())).thenReturn(Optional.empty());
+        when(planner.planChecked(any(), any())).thenReturn(Optional.empty());
         when(candlePort.dailyCandles(anyString(), any()))
                 .thenReturn(List.of(candle(1, "100"), candle(5, "100")));
 
@@ -227,7 +230,7 @@ class BacktestServiceTest {
     @Test
     void VR_인출식_최소자산_검증은_보유분_시장가_평가금을_합산한다() {
         when(cycleOrderStrategies.of(StrategyType.VR)).thenReturn(planner);
-        when(planner.plan(any())).thenReturn(Optional.empty());
+        when(planner.planChecked(any(), any())).thenReturn(Optional.empty());
         when(candlePort.dailyCandles(anyString(), any()))
                 .thenReturn(List.of(candle(1, "100"), candle(5, "100")));
 
@@ -260,7 +263,7 @@ class BacktestServiceTest {
     @Test
     void VR_초기V값_미입력이면_보유분_없이_bootstrap으로_시작한다() {
         when(cycleOrderStrategies.of(StrategyType.VR)).thenReturn(planner);
-        when(planner.plan(any())).thenReturn(Optional.empty());
+        when(planner.planChecked(any(), any())).thenReturn(Optional.empty());
         when(candlePort.dailyCandles(anyString(), any()))
                 .thenReturn(List.of(candle(1, "100"), candle(5, "100")));
 
@@ -295,7 +298,7 @@ class BacktestServiceTest {
     @Test
     void VR_밴드폭은_scale이_달라도_허용값과_같으면_통과한다() {
         when(cycleOrderStrategies.of(StrategyType.VR)).thenReturn(planner);
-        when(planner.plan(any())).thenReturn(Optional.empty());
+        when(planner.planChecked(any(), any())).thenReturn(Optional.empty());
         when(candlePort.dailyCandles(anyString(), any()))
                 .thenReturn(List.of(candle(1, "100"), candle(5, "100")));
 
@@ -320,7 +323,7 @@ class BacktestServiceTest {
     void INFINITE도_요청_구간_그대로_조회한다() {
         // 주문 기준가가 오늘 종가(= 다음 세션의 전일종가)라 첫날부터 계획할 수 있다 — 워밍업 프리픽스 불필요
         when(cycleOrderStrategies.of(StrategyType.INFINITE)).thenReturn(planner);
-        when(planner.plan(any())).thenReturn(Optional.empty());
+        when(planner.planChecked(any(), any())).thenReturn(Optional.empty());
         when(candlePort.dailyCandles(anyString(), any()))
                 .thenReturn(List.of(candle(1, "100"), candle(5, "100")));
 
@@ -332,7 +335,7 @@ class BacktestServiceTest {
     @Test
     void 종료일이_미래면_뉴욕_어제로_클램프하고_분할수정으로_조회한다() {
         when(cycleOrderStrategies.of(StrategyType.INFINITE)).thenReturn(planner);
-        when(planner.plan(any())).thenReturn(Optional.empty());
+        when(planner.planChecked(any(), any())).thenReturn(Optional.empty());
         when(candlePort.dailyCandles(anyString(), any()))
                 .thenReturn(List.of(candle(1, "100"), candle(5, "100")));
         BacktestCommand future = new BacktestCommand(StrategyType.INFINITE, StrategyTicker.TQQQ, FROM, LocalDate.of(2030, 1, 1), SEED,
@@ -358,7 +361,7 @@ class BacktestServiceTest {
     @Test
     void VR은_요청_구간_그대로_조회한다() {
         when(cycleOrderStrategies.of(StrategyType.VR)).thenReturn(planner);
-        when(planner.plan(any())).thenReturn(Optional.empty());
+        when(planner.planChecked(any(), any())).thenReturn(Optional.empty());
         when(candlePort.dailyCandles(anyString(), any()))
                 .thenReturn(List.of(candle(1, "100"), candle(5, "100")));
 
@@ -370,7 +373,7 @@ class BacktestServiceTest {
     @Test
     void PRIVACY도_요청_구간_그대로_조회한다() {
         when(cycleOrderStrategies.of(StrategyType.PRIVACY)).thenReturn(planner);
-        when(planner.plan(any())).thenReturn(Optional.empty());
+        when(planner.planChecked(any(), any())).thenReturn(Optional.empty());
         when(candlePort.dailyCandles(anyString(), any()))
                 .thenReturn(List.of(candle(1, "100"), candle(5, "100")));
         when(privacyTradePort.findTodayTrade(any())).thenReturn(Optional.empty());
@@ -396,7 +399,7 @@ class BacktestServiceTest {
     @Test
     void PRIVACY_기준표_시작일_이전_구간은_실측_시작일로_경고한다() {
         when(cycleOrderStrategies.of(StrategyType.PRIVACY)).thenReturn(planner);
-        when(planner.plan(any())).thenReturn(Optional.empty());
+        when(planner.planChecked(any(), any())).thenReturn(Optional.empty());
         when(candlePort.dailyCandles(anyString(), any()))
                 .thenReturn(List.of(candle(1, "100"), candle(3, "100"), candle(5, "100")));
         // 1/5 세션 적용분(적용 거래일 1/6)만 존재 — 그 이전 거래일 조회는 정확 일치 실패로 empty
@@ -413,7 +416,7 @@ class BacktestServiceTest {
     @Test
     void PRIVACY_기준표가_매매_가능한_첫_세션부터_있으면_시작일_경고가_없다() {
         when(cycleOrderStrategies.of(StrategyType.PRIVACY)).thenReturn(planner);
-        when(planner.plan(any())).thenReturn(Optional.empty());
+        when(planner.planChecked(any(), any())).thenReturn(Optional.empty());
         when(candlePort.dailyCandles(anyString(), any()))
                 .thenReturn(List.of(candle(1, "100"), candle(3, "100"), candle(5, "100")));
         // 1/3 세션 적용분(적용 거래일 1/4) — 첫 캔들(1/1) 세션은 계획일이 없어 원래 매매 불가라 건너뛴 구간이 없다
@@ -427,7 +430,7 @@ class BacktestServiceTest {
     @Test
     void PRIVACY_월요일_세션도_그날_발행분_기준표를_적용한다() {
         when(cycleOrderStrategies.of(StrategyType.PRIVACY)).thenReturn(planner);
-        when(planner.plan(any())).thenReturn(Optional.empty());
+        when(planner.planChecked(any(), any())).thenReturn(Optional.empty());
         // 캔들 날짜는 US 세션일 — 목(1/4)·금(1/5)·월(1/8). 직전 달력일이 일요일이라 월요일엔 "전날 발행분"이 존재하지 않는다
         // 세션 1/5 주문은 1/4 캔들에서, 세션 1/8 주문은 1/5 캔들에서 계획된다
         when(candlePort.dailyCandles(anyString(), any()))
@@ -445,9 +448,8 @@ class BacktestServiceTest {
 
         service.run(privacy(LocalDate.of(2024, 1, 4), LocalDate.of(2024, 1, 8)));
 
-        ArgumentCaptor<CycleOrderStrategy.PlanContext> ctxCaptor =
-                ArgumentCaptor.forClass(CycleOrderStrategy.PlanContext.class);
-        verify(planner, org.mockito.Mockito.times(2)).plan(ctxCaptor.capture()); // 1/8은 마지막 캔들이라 계획 없음
+        ArgumentCaptor<PlanInput> ctxCaptor = ArgumentCaptor.forClass(PlanInput.class);
+        verify(planner, org.mockito.Mockito.times(2)).planChecked(any(), ctxCaptor.capture()); // 1/8은 마지막 캔들이라 계획 없음
         // 금요일 세션 1/5 → 1/5 발행분(적용 거래일 1/6)
         assertThat(appliedBaseTradeDate(ctxCaptor.getAllValues().getFirst())).isEqualTo(LocalDate.of(2024, 1, 6));
         // 월요일 세션 1/8 → 1/8 발행분(적용 거래일 1/9). 캔들 날짜로 그대로 조회하면 이 날은 통째로 매매 없음이 된다
@@ -467,7 +469,7 @@ class BacktestServiceTest {
                 new BrokerCandle(LocalDate.of(2024, 1, 5), bd("110"), bd("110"), bd("110"), bd("110"), 0L)));
         // 1/1에 계획한 지정가 100 매수 1주가 1/2 저가 90에 체결(시가 100 = 지정가라 체결가 100) → 예수금 900 + 1주
         // 1/2 = 900 + 100, 1/3 = 900 + 80, 1/4 = 900 + 120, 1/5 = 900 + 110
-        when(planner.plan(any())).thenReturn(Optional.of(buyOnePlan()), Optional.empty());
+        when(planner.planChecked(any(), any())).thenReturn(Optional.of(buyOnePlan()), Optional.empty());
 
         BacktestResult result = service.run(infinite(null));
 
@@ -490,7 +492,7 @@ class BacktestServiceTest {
                 new BrokerCandle(LocalDate.of(2024, 1, 2), bd("100"), bd("100"), bd("100"), bd("100"), 0L),
                 new BrokerCandle(LocalDate.of(2025, 1, 2), bd("121"), bd("121"), bd("121"), bd("121"), 0L)));
         // 1/1 계획 매수 1주 @100이 1/2 체결 → 마지막 자산 900 + 121 = 1,021
-        when(planner.plan(any())).thenReturn(Optional.of(buyOnePlan()), Optional.empty());
+        when(planner.planChecked(any(), any())).thenReturn(Optional.of(buyOnePlan()), Optional.empty());
 
         BacktestResult result = service.run(infinite(null));
 
@@ -502,7 +504,7 @@ class BacktestServiceTest {
     void 거래일이_하루뿐이면_cagr은_null이다() {
         // 캔들이 하루뿐이면 그날 만든 주문은 체결 기회가 없다 — 자산 곡선은 시작점 하나뿐
         when(cycleOrderStrategies.of(StrategyType.INFINITE)).thenReturn(planner);
-        when(planner.plan(any())).thenReturn(Optional.empty());
+        when(planner.planChecked(any(), any())).thenReturn(Optional.empty());
         when(candlePort.dailyCandles(anyString(), any())).thenReturn(List.of(candle(1, "100")));
 
         BacktestResult result = service.run(infinite(null));
@@ -514,7 +516,7 @@ class BacktestServiceTest {
     @Test
     void 항상_체결모델과_주문타이밍_안내를_덧붙인다() {
         when(cycleOrderStrategies.of(StrategyType.INFINITE)).thenReturn(planner);
-        when(planner.plan(any())).thenReturn(Optional.empty());
+        when(planner.planChecked(any(), any())).thenReturn(Optional.empty());
         when(candlePort.dailyCandles(anyString(), any()))
                 .thenReturn(List.of(candle(1, "100"), candle(5, "100")));
 
@@ -531,7 +533,7 @@ class BacktestServiceTest {
     @Test
     void VR_적립만_하고_가격이_그대로면_누적수익률은_0이다() {
         when(cycleOrderStrategies.of(StrategyType.VR)).thenReturn(planner);
-        when(planner.plan(any())).thenReturn(Optional.empty());
+        when(planner.planChecked(any(), any())).thenReturn(Optional.empty());
         // 1/29 = 시작일 + 4주 롤오버 → 그날 포인트 기록 뒤 +100 적립 → 1/30 포인트부터 반영
         when(candlePort.dailyCandles(anyString(), any()))
                 .thenReturn(List.of(candle(1, "100"), candle(29, "100"), candle(30, "100")));
@@ -551,7 +553,7 @@ class BacktestServiceTest {
     @Test
     void VR_인출은_최대낙폭으로_잡히지_않는다() {
         when(cycleOrderStrategies.of(StrategyType.VR)).thenReturn(planner);
-        when(planner.plan(any())).thenReturn(Optional.empty());
+        when(planner.planChecked(any(), any())).thenReturn(Optional.empty());
         when(candlePort.dailyCandles(anyString(), any()))
                 .thenReturn(List.of(candle(1, "100"), candle(29, "100"), candle(30, "100")));
 
@@ -568,7 +570,7 @@ class BacktestServiceTest {
     @Test
     void VR_적립_다음날_수익률은_적립_직후_자산을_기준으로_계산한다() {
         when(cycleOrderStrategies.of(StrategyType.VR)).thenReturn(planner);
-        when(planner.plan(any())).thenReturn(Optional.empty());
+        when(planner.planChecked(any(), any())).thenReturn(Optional.empty());
         when(candlePort.dailyCandles(anyString(), any()))
                 .thenReturn(List.of(candle(1, "100"), candle(29, "110"), candle(30, "121")));
 
@@ -588,8 +590,8 @@ class BacktestServiceTest {
     }
 
     // 엔진에 실제로 전달된 기준표의 적용 거래일 — null이면 그날은 매매 없음으로 떨어진 것
-    private static LocalDate appliedBaseTradeDate(CycleOrderStrategy.PlanContext ctx) {
-        PrivacyPlan plan = ctx.privacy().privacyPlan();
+    private static LocalDate appliedBaseTradeDate(PlanInput input) {
+        PrivacyPlan plan = ((PrivacyInput) input).privacyPlan();
         return plan == null ? null : plan.trades().getFirst().tradeDate();
     }
 
@@ -604,6 +606,6 @@ class BacktestServiceTest {
     private static CycleOrderStrategy.OrderPlan buyOnePlan() {
         PlannedOrder order = PlannedOrder.of(LocalDate.of(2024, 1, 1), StrategyTicker.TQQQ, OrderType.LIMIT,
                 OrderDirection.BUY, 1, bd("100"), OrderTiming.AT_OPEN);
-        return new CycleOrderStrategy.OrderPlan(null, null, List.of(order));
+        return new CycleOrderStrategy.OrderPlan(PlanState.NONE, List.of(order));
     }
 }

@@ -1,5 +1,6 @@
 package com.kista.tradingcore.trading.application.service;
 
+import com.kista.tradingcore.matching.domain.strategy.DcaInput;
 import com.kista.shared.kernel.DcaSkipReason;
 import com.kista.shared.kernel.OrderDirection;
 import com.kista.tradingcore.trading.domain.model.OrderStatus;
@@ -104,7 +105,7 @@ class TradingCandidatePlannerDcaTest {
 
     private TradingCandidatePlanner.CyclePlanCandidate candidate() {
         return new TradingCandidatePlanner.CyclePlanCandidate(
-                new TradingCandidatePlanner.CycleState(ctx, null, null, null, null, null), List.of(planned), false, Map.of("DCA_" + KEY, REFERENCE));
+                new TradingCandidatePlanner.CycleState(ctx, null, null, null, null), List.of(planned), false, Map.of("DCA_" + KEY, REFERENCE));
     }
 
     static final CycleOrderStrategies STRATEGIES = new CycleOrderStrategies(List.of(new DcaCycleOrderStrategy()));
@@ -132,7 +133,7 @@ class TradingCandidatePlannerDcaTest {
                         r.direction() == OrderDirection.BUY ? new BigDecimal("999999999999") : null))
                 .toList();
         when(collector.collect(eq(ctx), eq(DAY), any(), eq(List.of()), eq(PREMARKET), eq(LEDGER)))
-                .thenReturn(new DcaCollected(new CycleOrderStrategy.PlanContext.DcaPlanInputs(due), recoveries));
+                .thenReturn(new DcaCollected(new DcaInput(due), recoveries));
     }
 
     private List<TradingCandidatePlanner.CyclePlanCandidate> collectOpen() throws Exception {

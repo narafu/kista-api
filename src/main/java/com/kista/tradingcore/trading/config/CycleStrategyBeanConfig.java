@@ -76,7 +76,7 @@ class CycleStrategyBeanConfig {
 
     // 타입 → 구현 라우터 — Spring이 위 @Bean 컬렉션을 주입
     @Bean
-    CycleOrderStrategies cycleOrderStrategies(List<CycleOrderStrategy> strategies) {
+    CycleOrderStrategies cycleOrderStrategies(List<CycleOrderStrategy<?>> strategies) {
         return new CycleOrderStrategies(strategies);
     }
 

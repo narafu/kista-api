@@ -199,7 +199,7 @@ class TradingService {
             batchGuard.runSafely("리포트 준비", ctx, () -> placedStates.add(new CyclePlacedState(
                     new TradingCandidatePlanner.CycleState(ctx,
                             balanceLoader.loadBalanceOrThrow(ctx.strategy()),
-                            null, null, null,
+                            PlanState.NONE, null,
                             privacyBase), // PRIVACY 외 전략은 CycleState가 비운다
                     // PLACED만 보면 체결 기록(markFilledOrders) 후 포지션 저장 전에 중단된 전략의 주문이 빠져
                     // 체결 없는 포지션이 저장된다 — 상태 무관 당일 접수분을 다시 넘긴다(체결 반영은 브로커 체결 내역 기준이라 재기록 무해)
@@ -248,7 +248,7 @@ class TradingService {
                     .orElse(state.startPrice());
             orderExecutor.placeOrders(today,
                     state.ctx().account(), state.ctx().currentCycle(),
-                    placementPrice, state.position(), state.vrPosition(), state.ctx().strategy());
+                    placementPrice, state.planState(), state.ctx().strategy());
             return null;
         });
     }
@@ -330,8 +330,8 @@ class TradingService {
                 candidatePlanner.collectOpenCandidates(contexts, priceCtx.startPriceSnapshots(), priceCtx.privacyBase(), tradeDate);
 
         TradingCandidatePlanner.SaveAllocationResult result = candidatePlanner.saveAllocatedOrders(candidates, tradeDate);
-        // position/vrPosition/시작가까지 담긴 CycleState 그대로 접수 단계로 전달 — BatchContext만 넘기면
-        // VR 등 전략별 capBuyOrders()에 필요한 position/vrPosition 정보가 유실된다 (planAll()과 동일 패턴)
+        // 계획 상태(planState)·시작가까지 담긴 CycleState 그대로 접수 단계로 전달 — BatchContext만 넘기면
+        // VR 등 전략별 capBuyOrders()에 필요한 상태가 유실된다 (planAll()과 동일 패턴)
         List<TradingCandidatePlanner.CycleState> placeableStates = candidates.stream()
                 .filter(candidate -> candidate.hasExistingOrders()
                         || result.savedContexts().contains(candidate.state().ctx()))
@@ -348,7 +348,7 @@ class TradingService {
                         .orElse(state.startPrice());
                 // 개장 시점에는 AT_OPEN 슬롯의 PLANNED 주문만 즉시 증권사에 접수한다 — BUY cap 보정은 orderExecutor가 AT_OPEN 스코프로 적용
                 orderExecutor.placeAtOpenOrders(tradeDate, state.ctx().account(), state.ctx().currentCycle(),
-                        placementPrice, state.position(), state.vrPosition(), state.ctx().strategy());
+                        placementPrice, state.planState(), state.ctx().strategy());
                 return null;
             });
         }

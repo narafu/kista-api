@@ -92,7 +92,7 @@ class StrategyLedgerBudget {
 
     // BUY 총액이 budget을 넘으면 전략 축소안(1회)을 시도하고, 그래도 넘으면 BUY 전체를 제거(SELL 유지)한다
     LedgerFit fit(StrategyType type, List<PlannedOrder> orders, BigDecimal budget) {
-        CycleOrderStrategy strategy = cycleOrderStrategies.of(type);
+        CycleOrderStrategy<?> strategy = cycleOrderStrategies.of(type);
         BigDecimal required = AccountBalance.buyTotal(orders);
         if (required.compareTo(budget) <= 0) {
             return new LedgerFit(orders, required, false, false);

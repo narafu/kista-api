@@ -7,14 +7,13 @@ import com.kista.shared.kernel.OrderDirection;
 import com.kista.tradingcore.matching.domain.model.PrivacyPlan;
 import com.kista.tradingcore.matching.domain.model.InfinitePosition;
 import com.kista.tradingcore.matching.domain.model.ReverseModePosition;
-import com.kista.tradingcore.matching.domain.model.VrPosition;
+import com.kista.tradingcore.matching.domain.model.PlanState;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.List;
-import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Collectors;
@@ -29,7 +28,7 @@ import com.kista.shared.kernel.StrategyTicker;
 // 기존 TradingOrderPlanner.calcInfinite + CycleRotationService.resolveMinRequired(INFINITE) 이전
 @Slf4j
 @RequiredArgsConstructor
-public class InfiniteCycleOrderStrategy implements CycleOrderStrategy {
+public class InfiniteCycleOrderStrategy implements CycleOrderStrategy<InfiniteInput> {
 
     // 사이클 재등록 최소금액 계수 — 현재가 × (divisionCount × 2)
     // 1회분(unitAmount = 시드 ÷ 분할수)이 전일종가의 2배 — 첫 매수 단일 LOC(최대 전일종가 × 1.2)도 1주 이상 들어간다
@@ -40,6 +39,9 @@ public class InfiniteCycleOrderStrategy implements CycleOrderStrategy {
 
     @Override
     public StrategyType cycleType() { return StrategyType.INFINITE; }
+
+    @Override
+    public Class<InfiniteInput> inputType() { return InfiniteInput.class; }
 
     @Override
     public boolean canSkipOrderComputation(List<PlannedOrder> existingOrders, Set<OrderTiming> creatableTimings) {
@@ -92,17 +94,16 @@ public class InfiniteCycleOrderStrategy implements CycleOrderStrategy {
     }
 
     @Override
-    public Optional<OrderPlan> plan(PlanContext ctx) {
+    public Optional<OrderPlan> plan(PlanCommon ctx, InfiniteInput inputs) {
         // 리버스모드 분기 — cycle_position 최신 행의 isReverseMode가 true이면 리버스모드 전략 사용
-        if (ctx.infinite().isReverseMode()) {
-            return planReverseMode(ctx);
+        if (inputs.isReverseMode()) {
+            return planReverseMode(ctx, inputs);
         }
-        return planNormalMode(ctx);
+        return planNormalMode(ctx, inputs);
     }
 
     // 일반 모드 — InfiniteStrategy 사용
-    private Optional<OrderPlan> planNormalMode(PlanContext ctx) {
-        PlanContext.InfiniteInputs inputs = ctx.infinite();
+    private Optional<OrderPlan> planNormalMode(PlanCommon ctx, InfiniteInput inputs) {
         // 0회차(holdings==0)에서 전일종가 없으면 InfinitePosition 생성 자체가 불가
         if (ctx.balance().wholeShares() == 0 && inputs.prevClosePrice() == null) {
             throw new IllegalStateException("%s의 전일 종가를 조회하지 못했습니다.".formatted(ctx.ticker().name()));
@@ -113,13 +114,12 @@ public class InfiniteCycleOrderStrategy implements CycleOrderStrategy {
         log.info("[accountId={}] 전략 계산(일반모드): priceOffsetRate={}, currentRound={}, unitAmount={}, orders={}",
                 ctx.accountId(), position.priceOffsetRate(), position.currentRound(),
                 position.unitAmount(), orders.size());
-        return Optional.of(new OrderPlan(position, null, orders));
+        return Optional.of(new OrderPlan(position, orders));
     }
 
     // 리버스모드 — 별지점 기준 매도/쿼터매수
     // isFirstReverseDay=true이면 첫날 MOC 즉시 청산, false이면 LOC 분할 매도 + 쿼터매수
-    private Optional<OrderPlan> planReverseMode(PlanContext ctx) {
-        PlanContext.InfiniteInputs inputs = ctx.infinite();
+    private Optional<OrderPlan> planReverseMode(PlanCommon ctx, InfiniteInput inputs) {
         ReverseModePosition position = ReverseModePosition.of(
                 ctx.balance(),
                 ctx.ticker(),
@@ -134,9 +134,9 @@ public class InfiniteCycleOrderStrategy implements CycleOrderStrategy {
 
         log.info("[accountId={}] 전략 계산(리버스모드): isFirstDay={}, holdings={}, starPointPrice={}, orders={}",
                 ctx.accountId(), position.isFirstDay(), position.holdings(), position.starPointPrice(), orders.size());
-        // 리버스모드 position은 가격 캡 재산정(쿼터 예산 = 원장 예수금/4) 전용 — reverseMode=true라 미리보기 화면에는 내보내지 않는다
+        // 리버스모드 position은 가격 캡 재산정(쿼터 예산 = 원장 예수금/4) 전용 — ReverseInfinite로 감싸 미리보기 화면에는 내보내지 않는다
         InfinitePosition capPosition = new InfinitePosition(ctx.balance(), ctx.ticker(), inputs.prevClosePrice(), position.divisionCount());
-        return Optional.of(new OrderPlan(capPosition, null, orders, List.of(), Map.of(), true));
+        return Optional.of(new OrderPlan(new PlanState.ReverseInfinite(capPosition), orders));
     }
 
     @Override
@@ -147,9 +147,9 @@ public class InfiniteCycleOrderStrategy implements CycleOrderStrategy {
     }
 
     @Override
-    public List<PlannedOrder> capBuyOrders(List<PlannedOrder> buyOrders, BigDecimal cap,
-                                            InfinitePosition position, VrPosition vrPosition,
+    public List<PlannedOrder> capBuyOrders(List<PlannedOrder> buyOrders, BigDecimal cap, PlanState state,
                                             StrategyTicker ticker, LocalDate tradeDate) {
+        InfinitePosition position = capPosition(state);
         if (position == null) return buyOrders;
         // 리버스 쿼터매수 — 가격만 캡, 수량은 쿼터 예산 ÷ 캡 가격으로 재산정(일반모드 캡과 같은 예산 보존 방식)
         // 일반모드 사다리 재구성(buildCappedBuyOrders)으로 넘기면 리버스 BUY가 일반모드 주문으로 바뀌므로 먼저 분기한다
@@ -171,7 +171,16 @@ public class InfiniteCycleOrderStrategy implements CycleOrderStrategy {
     }
 
     @Override
-    public boolean needsCapCheck(InfinitePosition position, VrPosition vrPosition) {
-        return position != null;
+    public boolean needsCapCheck(PlanState state) {
+        return capPosition(state) != null;
+    }
+
+    // 캡 재산정 기준 포지션 — 일반모드·리버스모드 모두 같은 InfinitePosition으로 재산정한다(표시 여부만 다르다)
+    private static InfinitePosition capPosition(PlanState state) {
+        return switch (state) {
+            case InfinitePosition position -> position;
+            case PlanState.ReverseInfinite reverse -> reverse.capPosition();
+            case null, default -> null;
+        };
     }
 }
