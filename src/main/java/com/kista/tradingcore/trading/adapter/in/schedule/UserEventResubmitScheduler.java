@@ -12,7 +12,6 @@ import org.springframework.modulith.events.ResubmissionOptions;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
-import java.time.Duration;
 import java.util.concurrent.TimeUnit;
 
 // 사용자 이벤트 리스너(TradingUserCascadeListener·root finance cascade·FCM 정리·탈퇴 알림)와
@@ -25,7 +24,6 @@ import java.util.concurrent.TimeUnit;
 @ConditionalOnWorkerRole // web role이면 비활성 — 운영 worker 단일 인스턴스만
 class UserEventResubmitScheduler {
 
-    private static final Duration MIN_AGE = Duration.ofMinutes(5); // 상태 NULL 레거시 행의 진행 중 처리를 피한다 — Modulith 2.2부터 FAILED 행에도 적용돼 실패 후 5분이 지난 회차부터 재발행된다(2.1.1은 OR 우선순위상 FAILED 행엔 미적용)
     private static final int BATCH_SIZE = 10_000; // Modulith가 FAILED 행을 오래된 순으로 이만큼 읽은 뒤 필터를 적용한다 — 작으면 다른 이벤트 실패분에 막혀 사용자 이벤트에 닿지 못한다
 
     private final FailedEventPublications failedEventPublications; // Modulith 실패 publication 재발행 API
@@ -35,7 +33,6 @@ class UserEventResubmitScheduler {
     @Scheduled(fixedDelay = 10, initialDelay = 10, timeUnit = TimeUnit.MINUTES)
     void resubmitFailedCascadeAndSyncEvents() {
         failedEventPublications.resubmit(ResubmissionOptions.defaults()
-                .withMinAge(MIN_AGE)
                 .withBatchSize(BATCH_SIZE)
                 .withFilter(this::isCascadeOrSyncEventAndAlertOnFirstFailure));
     }
