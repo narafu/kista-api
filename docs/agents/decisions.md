@@ -34,6 +34,9 @@ CLOSED 모듈의 NamedInterface는 타입 단위 `api`(바깥이 쓰는 타입�
 ### 브로커 기능은 broker 밖에 `*Port`로만 노출하고 `adapter/out`은 비공개
 이유: 브로커 포트에는 실제 다형성이 있다(메리츠·토스·Mock). 재검토 조건: 없음. (2026-11, fable 01·04)
 
+### `MarketCalendarPort` 유지(단일 구현)
+이유: 모듈 밖에 adapter/out 구현을 노출하지 않기 위해 유지한다. 구현 `MarketCalendarStore`는 `calendar.adapter.out.persistence`에 있고 trading·broker·matching·stats·market이 캘린더를 읽는다. 포트를 지우면 이 모듈들이 adapter를 직접 참조한다(01 단계 C 4번). 가드 제외: `HexagonalArchitectureTest.KEPT_SINGLE_IMPL_PORTS`. 재검토 조건: 바깥이 주입할 calendar 읽기 서비스(application)가 생기면 다시 본다. (2026-12-17, fable 02 N7 T2 리뷰)
+
 ### 브로커 capability 포트는 유지한다
 이유: 증권사마다 지원 기능이 다르다. 포트를 묶는 인터페이스와 순수 위임 facade만 04 단계 E가 record 묶음으로 바꾼다. 재검토 조건: 없음. (2026-07 유지 확정, 2026-11 fable 04 5절)
 

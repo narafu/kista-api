@@ -7,16 +7,15 @@ import org.junit.jupiter.api.parallel.ExecutionMode;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.test.context.ActiveProfiles;
-import tools.jackson.databind.JsonNode;
+import org.skyscreamer.jsonassert.JSONCompare;
+import org.skyscreamer.jsonassert.JSONCompareMode;
+import org.skyscreamer.jsonassert.JSONCompareResult;
+import tools.jackson.databind.cfg.JsonNodeFeature;
 import tools.jackson.databind.json.JsonMapper;
-import tools.jackson.databind.node.ArrayNode;
 import tools.jackson.databind.node.ObjectNode;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.util.ArrayList;
-import java.util.List;
-import java.util.TreeSet;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -28,18 +27,20 @@ import static org.assertj.core.api.Assertions.assertThat;
 @Execution(ExecutionMode.SAME_THREAD) // 실 DB 연결 컨텍스트 로드
 class OpenApiSpecSnapshotTest {
 
-    static final Path SNAPSHOT = Path.of("src/test/resources/openapi/spec-snapshot.json"); // 기준 스펙(정규화·키 정렬)
+    private static final Path SNAPSHOT = Path.of("src/test/resources/openapi/spec-snapshot.json"); // 기준 스펙(servers 제외·키 정렬)
     private static final Path ACTUAL = Path.of("build/openapi/spec-snapshot-actual.json"); // 실패 시 비교용 현재 스펙
     private static final String UPDATE_ENV = "KISTA_UPDATE_SPEC_SNAPSHOT";
-    private static final int MAX_REPORTED_DIFFS = 30; // 실패 메시지에 싣는 차이 경로 수
-    private static final JsonMapper MAPPER = JsonMapper.builder().build();
+    // 객체 키를 정렬해 쓴다 — 기준 파일의 diff가 springdoc 출력 순서에 흔들리지 않게(배열 순서는 와이어 의미라 그대로)
+    private static final JsonMapper MAPPER = JsonMapper.builder().enable(JsonNodeFeature.WRITE_PROPERTIES_SORTED).build();
 
     @LocalServerPort
     private int port; // RANDOM_PORT로 뜬 서버 포트
 
     @Test
     void 공개_스펙은_기준_스냅샷과_같다() throws Exception {
-        JsonNode actual = normalize(MAPPER.readTree(NullMarkedRecordSpecGuard.fetchSpec(port, ACTUAL)));
+        // 실행마다 달라지는 값(서버 주소의 임의 포트)을 뺀다
+        ObjectNode actual = (ObjectNode) MAPPER.readTree(NullMarkedRecordSpecGuard.fetchSpec(port, ACTUAL));
+        actual.remove("servers");
         String actualText = MAPPER.writerWithDefaultPrettyPrinter().writeValueAsString(actual) + "\n";
         Files.writeString(ACTUAL, actualText);
 
@@ -50,62 +51,15 @@ class OpenApiSpecSnapshotTest {
         }
         assertThat(SNAPSHOT).as("기준 스냅샷이 없다 — %s=true로 이 테스트를 돌려 만든다", UPDATE_ENV).exists();
 
-        List<String> diffs = new ArrayList<>();
-        diff("", MAPPER.readTree(Files.readString(SNAPSHOT)), actual, diffs);
-        assertThat(diffs)
+        // STRICT: 배열 순서(enum·required)까지 같아야 하고 필드 추가도 차이로 본다
+        JSONCompareResult result = JSONCompare.compareJSON(Files.readString(SNAPSHOT), actualText, JSONCompareMode.STRICT);
+        assertThat(result.passed())
                 .as("""
-                        공개 스펙이 기준 스냅샷(%s)과 다르다(현재 스펙: %s, 앞 %d개 경로만 표시).
+                        공개 스펙이 기준 스냅샷(%s)과 다르다(현재 스펙: %s).
                         의도한 변경이면 %s=true ./gradlew test --tests %s --rerun 으로 갱신해 같은 커밋에 넣고 kista-ui 쪽 스펙 재생성을 알린다(fable-review 중이면 cross-repo.md).
-                        의도하지 않았으면(02의 View·Command 치환 등) 필드 이름·타입·required를 되돌리고, 스키마 이름만 바뀌었으면 @Schema(name)으로 맞춘다""",
-                        SNAPSHOT, ACTUAL, MAX_REPORTED_DIFFS, UPDATE_ENV, getClass().getSimpleName())
-                .isEmpty();
-    }
-
-    // 실행마다 달라지는 값(서버 주소의 임의 포트)을 빼고 객체 키를 정렬한다 — 배열 순서는 와이어 의미(enum·required 순서)라 그대로 둔다
-    static JsonNode normalize(JsonNode spec) {
-        ObjectNode copy = (ObjectNode) spec.deepCopy();
-        copy.remove("servers");
-        return sorted(copy);
-    }
-
-    private static JsonNode sorted(JsonNode node) {
-        if (node.isObject()) {
-            ObjectNode out = MAPPER.createObjectNode();
-            new TreeSet<>(node.propertyNames()).forEach(name -> out.set(name, sorted(node.get(name))));
-            return out;
-        }
-        if (node.isArray()) {
-            ArrayNode out = MAPPER.createArrayNode();
-            node.forEach(element -> out.add(sorted(element)));
-            return out;
-        }
-        return node;
-    }
-
-    // 기준과 현재가 갈리는 JSON 경로를 모은다(상한까지)
-    private static void diff(String path, JsonNode expected, JsonNode actual, List<String> out) {
-        if (out.size() >= MAX_REPORTED_DIFFS || expected.equals(actual)) return;
-        if (expected.isObject() && actual.isObject()) {
-            TreeSet<String> names = new TreeSet<>(expected.propertyNames());
-            names.addAll(actual.propertyNames());
-            for (String name : names) {
-                String child = path + "/" + name;
-                if (!expected.has(name)) out.add("추가 " + child);
-                else if (!actual.has(name)) out.add("삭제 " + child);
-                else diff(child, expected.get(name), actual.get(name), out);
-                if (out.size() >= MAX_REPORTED_DIFFS) return;
-            }
-            return;
-        }
-        if (expected.isArray() && actual.isArray() && expected.size() == actual.size()) {
-            for (int i = 0; i < expected.size(); i++) diff(path + "/" + i, expected.get(i), actual.get(i), out);
-            return;
-        }
-        out.add("변경 " + (path.isEmpty() ? "/" : path) + ": " + abbreviate(expected) + " → " + abbreviate(actual));
-    }
-
-    private static String abbreviate(JsonNode node) {
-        String text = node.toString();
-        return text.length() <= 120 ? text : text.substring(0, 117) + "...";
+                        의도하지 않았으면(02의 View·Command 치환 등) 필드 이름·타입·required를 되돌리고, 스키마 이름만 바뀌었으면 @Schema(name)으로 맞춘다.
+                        %s""",
+                        SNAPSHOT, ACTUAL, UPDATE_ENV, getClass().getSimpleName(), result.getMessage())
+                .isTrue();
     }
 }

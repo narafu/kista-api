@@ -25,20 +25,20 @@ class MarketCalendarStoreTest extends DataJpaTestBase {
 
     @Autowired MarketCalendarStore calendarStore;
     @Autowired UsMarketSessionJpaRepository sessionRepository;
+    @Autowired UsMarketHolidayJpaRepository holidayRepository;
 
     @Test
-    void findHolidaysForMonth_returnsOnlyHolidaysWithinMonthBoundary() {
+    void findHolidaysForMonth_returnsOnlyHolidaysWithinMonthBoundaryInDateOrder() {
         // 7월 경계: 6월 마지막날·8월 첫 평일 휴장은 제외되어야 함
-        List<LocalDate> julyHolidays = List.of(LocalDate.of(2026, 7, 3), LocalDate.of(2026, 7, 24));
-        loadMonth(2026, 7, julyHolidays.toArray(LocalDate[]::new));
         loadMonth(2026, 6, LocalDate.of(2026, 6, 30));
         loadMonth(2026, 8, LocalDate.of(2026, 8, 3));
+        // 늦은 날짜를 먼저 저장한다 — 조회가 ORDER BY 없이 저장 순서로 나오면 날짜순 단언이 깨진다
+        holidayRepository.saveAll(List.of(UsMarketHolidayEntity.of(LocalDate.of(2026, 7, 24)),
+                UsMarketHolidayEntity.of(LocalDate.of(2026, 7, 3))));
 
         List<LocalDate> found = calendarStore.findHolidaysForMonth(2026, 7);
 
-        assertThat(found)
-                .containsExactlyInAnyOrderElementsOf(julyHolidays)
-                .doesNotContain(LocalDate.of(2026, 6, 30), LocalDate.of(2026, 8, 3));
+        assertThat(found).containsExactlyElementsOf(List.of(LocalDate.of(2026, 7, 3), LocalDate.of(2026, 7, 24)));
     }
 
     @Test

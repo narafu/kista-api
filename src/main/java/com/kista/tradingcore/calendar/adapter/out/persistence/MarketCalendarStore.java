@@ -20,11 +20,11 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 
+// 시장 캘린더 애그리게이트(휴장일·세션)의 저장소 — Entity·JpaRepository는 이 클래스 뒤에 package-private으로 숨는다.
+// 읽기는 MarketCalendarPort(모듈 공개 api)로, 갱신 쓰기는 같은 모듈 안에서 이 클래스를 직접 주입받아 쓴다.
 @Slf4j
 @Component
 @RequiredArgsConstructor
-// 시장 캘린더 애그리게이트(휴장일·세션)의 저장소 — Entity·JpaRepository는 이 클래스 뒤에 package-private으로 숨는다.
-// 읽기는 MarketCalendarPort(모듈 공개 api)로, 갱신 쓰기는 같은 모듈 안에서 이 클래스를 직접 주입받아 쓴다.
 public class MarketCalendarStore implements MarketCalendarPort {
 
     private final UsMarketHolidayJpaRepository holidayRepository; // 기존 휴장일 저장소
