@@ -91,7 +91,7 @@ class CycleOrderPlanSnapshotTest {
 
     @BeforeEach
     void setUp() {
-        computer = new CycleOrderComputer(
+        computer = TestCycleOrderComputers.create(
                 new CycleOrderStrategies(List.of(
                         new InfiniteCycleOrderStrategy(new InfiniteStrategy(), new ReverseInfiniteStrategy()),
                         new VrCycleOrderStrategy(new VrStrategy()),

@@ -97,7 +97,7 @@ class CycleOrderComputerTest {
                 new VrCycleOrderStrategy(vrStrategy)));
 
         lenient().when(marketCalendarPort.usSessionDateOf(any())).thenAnswer(inv -> ((java.time.LocalDate) inv.getArgument(0)).minusDays(1)); // KST 거래일 → 미국 세션일
-        computer = new CycleOrderComputer(
+        computer = TestCycleOrderComputers.create(
                 cycleStrategies, cyclePositionPort, cyclePositionInfiniteDetailPort,
                 strategyInfiniteDetailPort, strategyCycleVrPort, strategyVrDetailPort, orderPort, alpaca, marketCalendarPort, cycleCapitalEventPort);
     }
@@ -396,7 +396,7 @@ class CycleOrderComputerTest {
         VrStrategy realVrStrategy = new VrStrategy();
         VrCycleOrderStrategy realVrCycleStrategy = new VrCycleOrderStrategy(realVrStrategy);
         CycleOrderStrategies realCycleStrategies = new CycleOrderStrategies(List.of(realVrCycleStrategy));
-        CycleOrderComputer realComputer = new CycleOrderComputer(
+        CycleOrderComputer realComputer = TestCycleOrderComputers.create(
                 realCycleStrategies, cyclePositionPort, cyclePositionInfiniteDetailPort,
                 strategyInfiniteDetailPort, strategyCycleVrPort, strategyVrDetailPort, orderPort, alpaca, marketCalendarPort, cycleCapitalEventPort);
 
@@ -501,7 +501,7 @@ class CycleOrderComputerTest {
                         .holdings(BigDecimal.ZERO)
                         .build()));
         ReverseInfiniteStrategy reverseStrategy = mock(ReverseInfiniteStrategy.class);
-        CycleOrderComputer reverseComputer = new CycleOrderComputer(
+        CycleOrderComputer reverseComputer = TestCycleOrderComputers.create(
                 new CycleOrderStrategies(List.of(new InfiniteCycleOrderStrategy(infiniteStrategy, reverseStrategy))),
                 cyclePositionPort, cyclePositionInfiniteDetailPort, strategyInfiniteDetailPort,
                 strategyCycleVrPort, strategyVrDetailPort, orderPort, alpaca, marketCalendarPort, cycleCapitalEventPort);
@@ -539,7 +539,7 @@ class CycleOrderComputerTest {
                 new CyclePositionInfiniteDetail(UUID.randomUUID(), true)));
         lenient().when(orderPort.findPlannedOrPlacedByCycleAndDate(cycleId, STAR_TRADE_DATE)).thenReturn(stored);
         ReverseInfiniteStrategy reverseStrategy = mock(ReverseInfiniteStrategy.class);
-        CycleOrderComputer reverseComputer = new CycleOrderComputer(
+        CycleOrderComputer reverseComputer = TestCycleOrderComputers.create(
                 new CycleOrderStrategies(List.of(new InfiniteCycleOrderStrategy(infiniteStrategy, reverseStrategy))),
                 cyclePositionPort, cyclePositionInfiniteDetailPort, strategyInfiniteDetailPort,
                 strategyCycleVrPort, strategyVrDetailPort, orderPort, alpaca, marketCalendarPort, cycleCapitalEventPort);
@@ -633,7 +633,7 @@ class CycleOrderComputerTest {
                         .holdings(BigDecimal.ZERO)
                         .build()));
         when(mockStrategies.of(StrategyType.PRIVACY)).thenReturn(mockPrivacyOrderStrategy);
-        CycleOrderComputer c = new CycleOrderComputer(mockStrategies, cyclePositionPort, cyclePositionInfiniteDetailPort,
+        CycleOrderComputer c = TestCycleOrderComputers.create(mockStrategies, cyclePositionPort, cyclePositionInfiniteDetailPort,
                 strategyInfiniteDetailPort, strategyCycleVrPort, strategyVrDetailPort, orderPort, alpaca, marketCalendarPort, cycleCapitalEventPort);
 
         c.compute(BALANCE, privacy, prevClose, LocalDate.now(), cycle, null, ACCOUNT_ID, null);

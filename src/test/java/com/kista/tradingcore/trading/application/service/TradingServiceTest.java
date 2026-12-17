@@ -204,7 +204,7 @@ class TradingServiceTest {
                 new PrivacyCycleOrderStrategy(privacyStrategy),
                 new VrCycleOrderStrategy(vrStrategy),
                 new DcaCycleOrderStrategy())); // VR executeBatch 테스트용 · DCA 개장 주문 테스트용
-        CycleOrderComputer orderComputer = new CycleOrderComputer(
+        CycleOrderComputer orderComputer = TestCycleOrderComputers.create(
                 cycleStrategies, cycleHistoryPort, cyclePositionInfiniteDetailPort, strategyInfiniteDetailPort,
                 strategyCycleVrPort, strategyVrDetailPort, orderPort, mock(com.kista.tradingcore.broker.adapter.out.marketdata.MarketDataClient.class), mock(com.kista.tradingcore.calendar.application.port.output.MarketCalendarPort.class), mock(com.kista.tradingcore.trading.application.port.output.CycleCapitalEventPort.class));
         CycleRotationService rotationService = new CycleRotationService(
