@@ -204,8 +204,8 @@ public class CapitalLedgerService {
     }
 
     // 추가 전 원금 기준 — 인출로 시작 금액이 0이 된 사이클(원금을 다 뺀 뒤)은 남은 장부가(예수금 + 평단 × 보유)를 원금으로 다시 잡는다.
-    // 0에서 소액만 넣으면 MAINTAIN 다음 시드 min(시작 금액, 원장)이 추가액으로 줄어드는 것을 막는다(시작 금액 0이면 원장 전액인 maintainSeed와 이어짐).
-    // 원금이 0을 거치지 않은 사이클은 그대로 — 수익 난 MAINTAIN은 시작 금액을 유지하고 이익은 쓰지 않는 현금으로 남긴다
+    // 0에서 소액만 넣으면 재투자 비율 100% 미만의 다음 시드(시작 금액 + 수익 × 비율)가 추가액 기준으로 줄어드는 것을 막는다(시작 금액 0이면 원장 전액인 CycleRestartPolicy.nextSeed와 이어짐).
+    // 원금이 0을 거치지 않은 사이클은 그대로 — 수익 난 사이클은 시작 금액을 기준선으로 두고 비율 밖 이익은 쓰지 않는 현금으로 남긴다
     private static BigDecimal principalBase(StrategyCycle cycle, AccountBalance old) {
         if (cycle.startAmount().signum() > 0) {
             return cycle.startAmount();

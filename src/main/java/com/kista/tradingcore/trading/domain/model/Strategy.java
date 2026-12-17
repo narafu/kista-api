@@ -13,7 +13,7 @@ public record Strategy(
         StrategyType type,                  // 매매 전략 종류
         StrategyStatus status,              // 전략 실행 상태
         StrategyTicker ticker,              // 거래 종목 (매매 도메인 메타: 익절률 + 설명)
-        StrategyCycleSeedType cycleSeedType // 사이클 종료 후 자동 재등록 정책
+        CycleRestartPolicy cycleRestart     // 사이클 종료 후 재시작 정책(자동 시작 여부 + 재투자 비율)
 ) {
     // 계좌 안 전략 표시 순서 — 유형(enum 선언순) → 종목명 → 등록순(시간순 UUID v7 id)
     public static final Comparator<Strategy> DISPLAY_ORDER = Comparator
@@ -29,12 +29,12 @@ public record Strategy(
 
     // 상태만 교체 — 나머지 필드 보존
     public Strategy withStatus(StrategyStatus newStatus) {
-        return new Strategy(id, accountId, type, newStatus, ticker, cycleSeedType);
+        return new Strategy(id, accountId, type, newStatus, ticker, cycleRestart);
     }
 
-    // 연속 정책만 교체
-    public Strategy withCycleSeedType(StrategyCycleSeedType newCycleSeedType) {
-        return new Strategy(id, accountId, type, status, ticker, newCycleSeedType);
+    // 재시작 정책만 교체
+    public Strategy withCycleRestart(CycleRestartPolicy newCycleRestart) {
+        return new Strategy(id, accountId, type, status, ticker, newCycleRestart);
     }
 
     public boolean isInfinite() {

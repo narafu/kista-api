@@ -1,6 +1,6 @@
 package com.kista.api.ops.domain.model;
 
-import com.kista.tradingcore.trading.domain.model.StrategyCycleSeedType;
+import com.kista.tradingcore.trading.domain.model.CycleRestartPolicy;
 import com.kista.tradingcore.trading.domain.model.StrategyStatus;
 import com.kista.shared.kernel.StrategyTicker;
 import com.kista.shared.kernel.StrategyType;
@@ -17,10 +17,10 @@ public record StrategyResponse(
         StrategyType type,                  // 매매 전략 종류
         StrategyStatus status,              // 전략 실행 상태
         StrategyTicker ticker,              // 거래 종목
-        StrategyCycleSeedType cycleSeedType // 사이클 종료 후 자동 재등록 정책
+        CycleRestartPolicy cycleRestart // 사이클 종료 후 재시작 정책(자동 시작·재투자 비율)
 ) {
     // 도메인 Strategy → 관리자 응답용 전략
     public static StrategyResponse from(Strategy s) {
-        return new StrategyResponse(s.id(), s.accountId(), s.type(), s.status(), s.ticker(), s.cycleSeedType());
+        return new StrategyResponse(s.id(), s.accountId(), s.type(), s.status(), s.ticker(), s.cycleRestart());
     }
 }

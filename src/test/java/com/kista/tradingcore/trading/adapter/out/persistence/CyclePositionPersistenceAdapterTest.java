@@ -432,9 +432,9 @@ class CyclePositionPersistenceAdapterTest extends DataJpaTestBase {
         UUID versionId = UUID.randomUUID();
         UUID cycleId = UUID.randomUUID();
         jdbcTemplate.update(
-                "INSERT INTO trading.strategy (id, account_id, type, ticker, status, cycle_seed_type, created_at, updated_at, deleted_at) "
+                "INSERT INTO trading.strategy (id, account_id, type, ticker, status, cycle_auto_start, created_at, updated_at, deleted_at) "
                         + "VALUES (?, ?, ?, ?, ?, ?, now(), now(), ?)",
-                strategyId, accId, "INFINITE", tickers.next().name(), "ACTIVE", "NONE",
+                strategyId, accId, "INFINITE", tickers.next().name(), "ACTIVE", false,
                 deletedStrategy ? Timestamp.from(Instant.now()) : null);
         jdbcTemplate.update(
                 "INSERT INTO trading.strategy_version (id, strategy_id, version_no, created_at) VALUES (?, ?, ?, now())",
@@ -571,8 +571,8 @@ class CyclePositionPersistenceAdapterTest extends DataJpaTestBase {
         UUID versionId = UUID.randomUUID();
         UUID cycleId = UUID.randomUUID();
         jdbcTemplate.update(
-                "INSERT INTO trading.strategy (id, account_id, type, ticker, status, cycle_seed_type, created_at, updated_at, deleted_at) VALUES (?, ?, ?, ?, ?, ?, now(), now(), ?)",
-                strategyId, accId, type, ticker, "ACTIVE", "NONE", deletedStrategy ? Timestamp.from(Instant.now()) : null);
+                "INSERT INTO trading.strategy (id, account_id, type, ticker, status, cycle_auto_start, created_at, updated_at, deleted_at) VALUES (?, ?, ?, ?, ?, ?, now(), now(), ?)",
+                strategyId, accId, type, ticker, "ACTIVE", false, deletedStrategy ? Timestamp.from(Instant.now()) : null);
         jdbcTemplate.update("INSERT INTO trading.strategy_version (id, strategy_id, version_no, created_at) VALUES (?, ?, ?, now())",
                 versionId, strategyId, 1);
         jdbcTemplate.update(

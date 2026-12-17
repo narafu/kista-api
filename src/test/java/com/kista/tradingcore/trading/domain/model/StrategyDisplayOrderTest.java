@@ -38,6 +38,6 @@ class StrategyDisplayOrderTest {
     }
 
     private static Strategy strategy(StrategyType type, StrategyTicker ticker, long idSeq) {
-        return new Strategy(new UUID(idSeq, 0), UUID.randomUUID(), type, StrategyStatus.ACTIVE, ticker, StrategyCycleSeedType.NONE);
+        return new Strategy(new UUID(idSeq, 0), UUID.randomUUID(), type, StrategyStatus.ACTIVE, ticker, CycleRestartPolicy.STOP);
     }
 }

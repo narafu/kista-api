@@ -32,15 +32,15 @@ class StrategyCycleTest {
         assertThat(ended.isEnded()).isTrue();
     }
 
-    // MAINTAIN 다음 시드 — 수익이면 시작 금액(이익은 쓰지 않는 현금), 손실이면 원장, 시작 금액 0이면 원장 전액
+    // 재투자 0% 다음 시드 — 수익이면 시작 금액(이익은 쓰지 않는 현금), 손실이면 원장, 시작 금액 0이면 원장 전액
     @Test
-    void maintainSeed_keepsStartOnProfit_ledgerOnLoss_ledgerWhenStartZero() {
+    void nextSeed_reinvestNone_keepsStartOnProfit_ledgerOnLoss_ledgerWhenStartZero() {
         LocalDate d = LocalDate.of(2026, 1, 6);
         StrategyCycle normal = StrategyCycle.start(UUID.randomUUID(), UUID.randomUUID(), new BigDecimal("1000.00"), new BigDecimal("1000.00"), d);
         StrategyCycle zero = StrategyCycle.start(UUID.randomUUID(), UUID.randomUUID(), new BigDecimal("0.00"), new BigDecimal("1000.00"), d);
 
-        assertThat(normal.maintainSeed(new BigDecimal("1500.00"))).isEqualByComparingTo("1000.00");
-        assertThat(normal.maintainSeed(new BigDecimal("800.00"))).isEqualByComparingTo("800.00");
-        assertThat(zero.maintainSeed(new BigDecimal("300.00"))).isEqualByComparingTo("300.00");
+        assertThat(normal.nextSeed(CycleRestartPolicy.REINVEST_NONE, new BigDecimal("1500.00"))).isEqualByComparingTo("1000.00");
+        assertThat(normal.nextSeed(CycleRestartPolicy.REINVEST_NONE, new BigDecimal("800.00"))).isEqualByComparingTo("800.00");
+        assertThat(zero.nextSeed(CycleRestartPolicy.REINVEST_NONE, new BigDecimal("300.00"))).isEqualByComparingTo("300.00");
     }
 }

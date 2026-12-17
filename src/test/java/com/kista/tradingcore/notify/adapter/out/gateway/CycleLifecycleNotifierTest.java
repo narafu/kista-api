@@ -18,7 +18,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import com.kista.shared.kernel.StrategyType;
 import com.kista.shared.kernel.StrategyTicker;
-import com.kista.tradingcore.trading.domain.model.StrategyCycleSeedType;
+import com.kista.tradingcore.trading.domain.model.CycleRestartPolicy;
 
 @ExtendWith(MockitoExtension.class)
 class CycleLifecycleNotifierTest {
@@ -36,12 +36,12 @@ class CycleLifecycleNotifierTest {
         when(userProfilePort.findByUserId(USER_ID)).thenReturn(Optional.of(PROFILE));
         CycleLifecycleNotifier notifier = new CycleLifecycleNotifier(userNotificationAdapter, userProfilePort);
         CycleCompletedEvent event = new CycleCompletedEvent(USER_ID, ACCOUNT_ID, ACCOUNT_NICKNAME,
-                StrategyType.INFINITE, StrategyTicker.SOXL, StrategyCycleSeedType.MAINTAIN);
+                StrategyType.INFINITE, StrategyTicker.SOXL, CycleRestartPolicy.REINVEST_NONE);
 
         notifier.onCycleCompleted(event);
 
         verify(userNotificationAdapter).notifyCycleCompleted(PROFILE, ACCOUNT_NICKNAME,
-                StrategyType.INFINITE, StrategyTicker.SOXL, StrategyCycleSeedType.MAINTAIN);
+                StrategyType.INFINITE, StrategyTicker.SOXL, CycleRestartPolicy.REINVEST_NONE);
     }
 
     @Test

@@ -36,7 +36,6 @@ import java.util.stream.Collectors;
 import com.kista.shared.kernel.StrategyType;
 import com.kista.tradingcore.trading.domain.model.StrategyStatus;
 import com.kista.shared.kernel.StrategyTicker;
-import com.kista.tradingcore.trading.domain.model.StrategyCycleSeedType;
 
 @Slf4j
 @Service
@@ -162,7 +161,7 @@ public class StrategyService {
         log.info("[strategyId={}] 전략 재개", strategyId);
     }
 
-    // cycleSeedType=NONE 전략은 청산 시 자동 rotation 없이 사이클이 종료된 채로 PAUSED된다(CycleRotationService).
+    // 자동 시작이 꺼진 전략은 청산 시 자동 rotation 없이 사이클이 종료된 채로 PAUSED된다(CycleRotationService).
     // 그 상태에서 status만 ACTIVE로 되돌리면 종료된 사이클(endDate 있음)이 여전히 "최신 사이클"로 남아
     // BatchContextFactory가 매 배치마다 좀비 사이클로 판정해 skip — 재개가 실제로는 매매를 재개시키지 못한다.
     // 재개 시점에 종료 사이클의 원장 금액(endAmount)을 그대로 승계한 새 사이클을 열어 이를 방지한다.
@@ -183,10 +182,8 @@ public class StrategyService {
         BigDecimal closingPrice = cyclePositionPort.findLatestOneByStrategyId(strategy.id())
                 .map(CyclePosition::closingPrice)
                 .orElse(null);
-        // MAINTAIN은 rotation(CycleRotationService)과 같이 min(시작 시드, 종료 원장)(시작 금액 0이면 원장 전액) — 수익분은 미배정 현금으로 남긴다, 그 외는 종료 원장 전액
-        BigDecimal seed = strategy.cycleSeedType() == StrategyCycleSeedType.MAINTAIN
-                ? latestCycle.maintainSeed(latestCycle.endAmount())
-                : latestCycle.endAmount();
+        // rotation(CycleRotationService)과 같은 재투자 비율 규칙 — 손실은 종료 원장 전부, 수익은 비율만큼(비율 밖은 미배정 현금). 자동 시작이 꺼진 전략도 저장된 비율을 쓴다
+        BigDecimal seed = latestCycle.nextSeed(strategy.cycleRestart(), latestCycle.endAmount());
         // 1주도 못 사는 원장으로 재개하면 0회차 매수가 원장 상한에 막혀 교착 — 거부
         if (closingPrice != null && seed.compareTo(closingPrice) < 0) {
             // 1주 가격(USD)과 비교하는 원장이라 둘 다 USD 표기(Currency.display)
@@ -196,7 +193,7 @@ public class StrategyService {
         }
         cycleSnapshotCreator.createCycleAndSnapshot(strategy.id(), activeVersion.id(), seed, closingPrice);
         eventPublisher.publishEvent(new StrategyCapitalChangedEvent(requesterId)); // 새 사이클 생성 — stats 캐시 무효화
-        log.info("[strategyId={}] 재개 — 종료된 사이클 재오픈: seed={} ({})", strategy.id(), seed, strategy.cycleSeedType());
+        log.info("[strategyId={}] 재개 — 종료된 사이클 재오픈: seed={} ({})", strategy.id(), seed, strategy.cycleRestart().label());
     }
 
     // 관리자 일시중지/재개 사전 검증 — 계좌·전략 조회, 소속 검사, 보관 변경 거부. 실행할 소유자 userId를 돌려주고, 이미 같은 상태면 empty(no-op)

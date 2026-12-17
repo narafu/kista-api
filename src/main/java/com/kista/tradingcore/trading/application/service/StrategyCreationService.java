@@ -8,7 +8,7 @@ import com.kista.tradingcore.broker.application.service.BrokerCallGuard;
 import com.kista.tradingcore.matching.domain.model.BootstrapPosition;
 import com.kista.tradingcore.matching.domain.model.DcaStrategyConfig;
 import com.kista.tradingcore.trading.domain.model.StrategyCreationSettings;
-import com.kista.tradingcore.trading.domain.model.StrategyCycleSeedType;
+import com.kista.tradingcore.trading.domain.model.CycleRestartPolicy;
 import com.kista.shared.kernel.StrategyTicker;
 import com.kista.shared.kernel.StrategyType;
 import com.kista.tradingcore.trading.application.port.output.StrategyCreationPolicyPort;
@@ -179,10 +179,10 @@ class StrategyCreationService {
         // VR 전략 파라미터 해석·검증 — V값은 시장가×보유수량 기준 (비VR은 null)
         VrRegistration vr = cmd.type() == StrategyType.VR ? VrRegistration.resolve(cmd, resolved, initialDeposit, initialStockValue) : null;
 
-        // 연속 사이클 정책을 지원하지 않는 전략(VR·DCA)은 NONE으로 강제하고 나머지는 요청 값을 따른다.
-        StrategyCycleSeedType seedType = !cmd.type().capability().supportsCycleSeed()
-                ? StrategyCycleSeedType.NONE  // capability.supportsCycleSeed=false는 NONE 강제
-                : (cmd.cycleSeedType() != null ? cmd.cycleSeedType() : StrategyCycleSeedType.NONE);
+        // 재시작 정책을 지원하지 않는 전략(VR·DCA)은 STOP(연속 안 함)으로 강제하고 나머지는 요청 값을 STOP 위에 덮어쓴다.
+        CycleRestartPolicy cycleRestart = !cmd.type().capability().supportsCycleSeed() || cmd.cycleRestart() == null
+                ? CycleRestartPolicy.STOP
+                : FieldRejectedException.attribute("cycleReinvestRate", () -> cmd.cycleRestart().applyTo(CycleRestartPolicy.STOP));
 
         // 시작금액 = 개장 평가(통계 원금) = 예수금 + 보유 평가(DCA는 원가)
         BigDecimal openAmount = initialDeposit.add(initialStockValue);
@@ -194,7 +194,7 @@ class StrategyCreationService {
         }
 
         return new StrategyCreationPersister.Draft(
-                accountId, cmd.type(), seedType, resolved, vr != null ? vr.ramp() : null, initialDeposit, initialHoldings,
+                accountId, cmd.type(), cycleRestart, resolved, vr != null ? vr.ramp() : null, initialDeposit, initialHoldings,
                 cmd.initialAvgPrice(), marketPrice, openAmount, openAmount, vr != null ? vr.vrValue() : null, scheduledStart, dcaConfig);
     }
 

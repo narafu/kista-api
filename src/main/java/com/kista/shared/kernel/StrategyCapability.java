@@ -12,7 +12,7 @@ public record StrategyCapability(
         boolean tickerFixed,                  // 티커 고정 여부 (단일 티커면 선택 불가)
         boolean requiresPrivacyBase,          // basePrice 소스가 기준 매매표인지 (PRIVACY만 true)
         boolean supportsReverseMode,          // 리버스모드(소진 후 모드) 지원 여부 (INFINITE만 true)
-        boolean supportsCycleSeed,            // 연속 사이클 정책(cycleSeedType) 선택 가능 여부 — VR(롤오버가 교체)·DCA(영구 사이클)는 NONE 고정
+        boolean supportsCycleSeed,            // 사이클 재시작 정책(자동 시작·재투자 비율) 선택 가능 여부 — VR(롤오버가 교체)·DCA(영구 사이클)는 자동 시작 끔 고정
         List<Integer> divisionCounts,         // 분할 수 옵션 — 빈 목록이면 분할 개념 없음
         List<OrderType> orderTypes,           // 사용자 선택 주문유형 — 빈 목록이면 선택 없음 (DCA만 값)
         List<OrderDirection> directions,      // 사용자 선택 방향 — 빈 목록이면 선택 없음 (DCA만 값)

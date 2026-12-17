@@ -30,7 +30,7 @@ import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 import com.kista.shared.kernel.StrategyType;
 import com.kista.tradingcore.trading.domain.model.StrategyStatus;
-import com.kista.tradingcore.trading.domain.model.StrategyCycleSeedType;
+import com.kista.tradingcore.trading.domain.model.CycleRestartPolicy;
 
 // CyclePositionPersistor 단위 테스트:
 // - VR holdings=0 → markEnded 미호출 + rollIfDue 호출
@@ -79,12 +79,12 @@ class CyclePositionPersistorTest {
                 .accountId(ACCOUNT_ID)
                 .type(StrategyType.VR)
                 .ticker(StrategyTicker.TQQQ)
-                .cycleSeedType(StrategyCycleSeedType.MAINTAIN)
+                .cycleRestart(CycleRestartPolicy.REINVEST_NONE)
                 .build();
     }
 
     private Strategy infiniteStrategy() {
-        return aStrategy().id(STRATEGY_ID).accountId(ACCOUNT_ID).cycleSeedType(StrategyCycleSeedType.MAINTAIN).build();
+        return aStrategy().id(STRATEGY_ID).accountId(ACCOUNT_ID).cycleRestart(CycleRestartPolicy.REINVEST_NONE).build();
     }
 
     @BeforeEach

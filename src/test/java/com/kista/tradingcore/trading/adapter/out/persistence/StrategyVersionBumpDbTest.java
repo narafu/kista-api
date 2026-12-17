@@ -57,7 +57,7 @@ class StrategyVersionBumpDbTest extends DataJpaTestBase {
         UUID strategyId = UUID.randomUUID();
         jdbc.update("INSERT INTO trading.accounts (id, user_id, nickname, broker, account_no, broker_account_code, app_key, secret_key, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, now(), now())",
                 accountId, UUID.randomUUID(), "테스트계좌", "TOSS", "74420614", "01", "key", "secret");
-        jdbc.update("INSERT INTO trading.strategy (id, account_id, type, ticker, status, cycle_seed_type, created_at, updated_at) VALUES (?, ?, ?, ?, 'ACTIVE', 'NONE', now(), now())",
+        jdbc.update("INSERT INTO trading.strategy (id, account_id, type, ticker, status, cycle_auto_start, created_at, updated_at) VALUES (?, ?, ?, ?, 'ACTIVE', false, now(), now())",
                 strategyId, accountId, type, ticker);
         return strategyId;
     }

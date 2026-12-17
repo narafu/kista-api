@@ -70,7 +70,9 @@ import java.util.UUID;
 import com.kista.shared.kernel.StrategyType;
 import com.kista.tradingcore.trading.domain.model.StrategyStatus;
 import com.kista.shared.kernel.StrategyTicker;
-import com.kista.tradingcore.trading.domain.model.StrategyCycleSeedType;
+import com.kista.tradingcore.trading.domain.model.CycleRestartInput;
+import com.kista.tradingcore.trading.domain.model.FieldRejectedException;
+import com.kista.tradingcore.trading.domain.model.CycleRestartPolicy;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import com.kista.shared.kernel.StrategyDefaults;
@@ -148,7 +150,7 @@ class StrategyServiceTest {
     @BeforeEach
     void setUp() {
         lenient().when(strategyPort.archiveIfPaused(any())).thenReturn(true); // 보관 확정 기본 성공
-        lenient().when(strategyPort.updateCycleSeedTypeUnlessArchived(any(), any())).thenReturn(true); // 정책 조건부 갱신 기본 성공
+        lenient().when(strategyPort.updateCycleRestartUnlessArchived(any(), any())).thenReturn(true); // 정책 조건부 갱신 기본 성공
         lenient().when(strategyPort.updateStatusUnlessArchived(any(), any())).thenReturn(true); // 조건부 상태 갱신 기본 성공(보관 경합 테스트에서 재스텁)
         DcaSummaryAssembler dcaSummaryAssembler = new DcaSummaryAssembler(marketCalendarPort);
         StrategyDetailAssembler detailAssembler = new StrategyDetailAssembler(
@@ -799,15 +801,19 @@ class StrategyServiceTest {
 
     @ParameterizedTest
     @CsvSource({
-            "MAINTAIN, 1200, 1000",   // 수익 후 — 시작 시드로 복귀
-            "MAINTAIN, 874.50, 874.50", // 손실 후 — 남은 원장
-            "MAX, 1200, 1200",
-            "NONE, 1200, 1200"
+            "true, 0, 1200, 1000",      // 재투자 0% 수익 후 — 시작 시드로 복귀
+            "true, 0, 874.50, 874.50",  // 손실 후 — 남은 원장
+            "true, 50, 1200, 1100",     // 재투자 50% — 수익 200의 절반
+            "true, 50, 874.50, 874.50", // 손실은 비율과 무관하게 전부 반영
+            "true, 100, 1200, 1200",
+            "false, 100, 1200, 1200",   // 자동 시작 꺼짐(재개는 사용자 요청) — 비율 100
+            "false, 0, 1200, 1000"      // 자동 시작 꺼짐이어도 재개 시드는 비율을 따른다
     })
-    @DisplayName("resume() — 종료 사이클 재오픈 시드는 cycleSeedType 정책을 따른다(MAINTAIN=min(시작 시드, 종료 원장))")
-    void resume_reopen_seed_follows_cycle_seed_type(StrategyCycleSeedType seedType, String endAmount, String expectedSeed) {
+    @DisplayName("resume() — 종료 사이클 재오픈 시드는 재투자 비율을 따른다(시작 시드 + 수익 × 비율, 손실은 종료 원장)")
+    void resume_reopen_seed_follows_reinvest_rate(boolean autoStart, int reinvestRate, String endAmount, String expectedSeed) {
         stubEndedCycleResume(endAmount, "60.00");
-        when(strategyPort.findByIdOrThrow(STRATEGY_ID)).thenReturn(PAUSED_STRATEGY.withCycleSeedType(seedType));
+        when(strategyPort.findByIdOrThrow(STRATEGY_ID))
+                .thenReturn(PAUSED_STRATEGY.withCycleRestart(new CycleRestartPolicy(autoStart, reinvestRate)));
         when(strategyCyclePort.save(any(StrategyCycle.class))).thenAnswer(i -> i.getArgument(0));
 
         strategyService.resume(STRATEGY_ID, USER_ID);
@@ -818,10 +824,10 @@ class StrategyServiceTest {
     }
 
     @Test
-    @DisplayName("resume() — MAINTAIN인데 인출로 시작 금액이 0이 된 종료 사이클은 종료 원장 전액으로 재오픈한다")
+    @DisplayName("resume() — 재투자 0%인데 인출로 시작 금액이 0이 된 종료 사이클은 종료 원장 전액으로 재오픈한다")
     void resume_maintain_zeroStartAmount_reopensWithWholeLedger() {
         stubEndedCycleResume("0.00", "1200", "60.00");
-        when(strategyPort.findByIdOrThrow(STRATEGY_ID)).thenReturn(PAUSED_STRATEGY.withCycleSeedType(StrategyCycleSeedType.MAINTAIN));
+        when(strategyPort.findByIdOrThrow(STRATEGY_ID)).thenReturn(PAUSED_STRATEGY.withCycleRestart(CycleRestartPolicy.REINVEST_NONE));
         when(strategyCyclePort.save(any(StrategyCycle.class))).thenAnswer(i -> i.getArgument(0));
 
         strategyService.resume(STRATEGY_ID, USER_ID);
@@ -832,10 +838,10 @@ class StrategyServiceTest {
     }
 
     @Test
-    @DisplayName("resume() — MAINTAIN은 1주 미만 판정도 재오픈 시드(min) 기준이다")
+    @DisplayName("resume() — 재투자 0%는 1주 미만 판정도 재오픈 시드(min) 기준이다")
     void resume_maintain_rejects_when_reopen_seed_below_one_share() {
         stubEndedCycleResume("1200", "1100.00"); // 시작 시드 1000 < 1주 1100 ≤ 종료 원장 1200
-        when(strategyPort.findByIdOrThrow(STRATEGY_ID)).thenReturn(PAUSED_STRATEGY.withCycleSeedType(StrategyCycleSeedType.MAINTAIN));
+        when(strategyPort.findByIdOrThrow(STRATEGY_ID)).thenReturn(PAUSED_STRATEGY.withCycleRestart(CycleRestartPolicy.REINVEST_NONE));
 
         assertThatThrownBy(() -> strategyService.resume(STRATEGY_ID, USER_ID))
                 .isInstanceOf(IllegalStateException.class)
@@ -965,18 +971,18 @@ class StrategyServiceTest {
     }
 
     @Test
-    @DisplayName("update() 호출 시 newSeed가 null이면 cycleSeedType만 변경되고 시드는 변경되지 않는다")
-    void update_without_newSeed_only_changes_cycleSeedType() {
-        Strategy maintained = ACTIVE_STRATEGY.withCycleSeedType(StrategyCycleSeedType.MAINTAIN);
+    @DisplayName("update() 호출 시 newSeed가 null이면 재시작 정책만 변경되고 시드는 변경되지 않는다")
+    void update_without_newSeed_only_changes_cycleRestart() {
+        Strategy maintained = ACTIVE_STRATEGY.withCycleRestart(CycleRestartPolicy.REINVEST_NONE);
         when(strategyPort.findByIdOrThrow(STRATEGY_ID)).thenReturn(ACTIVE_STRATEGY);
         when(accountPort.requireOwnedAccount(ACCOUNT_ID, USER_ID)).thenReturn(ownerAccount());
-        when(strategyPort.updateCycleSeedTypeUnlessArchived(STRATEGY_ID, StrategyCycleSeedType.MAINTAIN)).thenReturn(true);
+        when(strategyPort.updateCycleRestartUnlessArchived(STRATEGY_ID, CycleRestartPolicy.REINVEST_NONE)).thenReturn(true);
         when(strategyCyclePort.findLatestByStrategyId(STRATEGY_ID)).thenReturn(Optional.of(CYCLE));
 
         StrategyDetail result = strategyService.update(STRATEGY_ID, USER_ID,
-                new UpdateStrategyCommand(StrategyCycleSeedType.MAINTAIN, null));
+                new UpdateStrategyCommand(new CycleRestartInput(true, 0), null));
 
-        assertThat(result.strategy().cycleSeedType()).isEqualTo(StrategyCycleSeedType.MAINTAIN);
+        assertThat(result.strategy().cycleRestart()).isEqualTo(CycleRestartPolicy.REINVEST_NONE);
         assertThat(result.initialDeposit()).isEqualTo(new BigDecimal("1000.00"));
         // 전체 save가 아니라 정책 컬럼만 조건부 갱신한다(오래된 스냅샷이 status를 덮지 않게)
         verify(strategyPort, never()).save(any());
@@ -986,14 +992,43 @@ class StrategyServiceTest {
     }
 
     @Test
+    @DisplayName("update() 비율만 보내면 자동 시작 값은 그대로 두고 비율만 바꾼다")
+    void update_rateOnly_keepsAutoStart() {
+        Strategy current = ACTIVE_STRATEGY.withCycleRestart(CycleRestartPolicy.REINVEST_ALL);
+        CycleRestartPolicy expected = new CycleRestartPolicy(true, 50);
+        when(strategyPort.findByIdOrThrow(STRATEGY_ID)).thenReturn(current);
+        when(accountPort.requireOwnedAccount(ACCOUNT_ID, USER_ID)).thenReturn(ownerAccount());
+        when(strategyPort.updateCycleRestartUnlessArchived(STRATEGY_ID, expected)).thenReturn(true);
+        when(strategyCyclePort.findLatestByStrategyId(STRATEGY_ID)).thenReturn(Optional.of(CYCLE));
+
+        StrategyDetail result = strategyService.update(STRATEGY_ID, USER_ID,
+                new UpdateStrategyCommand(new CycleRestartInput(null, 50), null));
+
+        assertThat(result.strategy().cycleRestart()).isEqualTo(expected);
+    }
+
+    @Test
+    @DisplayName("update() 재투자 비율이 0~100 밖이면 cycleReinvestRate 필드 오류로 거절하고 쓰지 않는다")
+    void update_rateOutOfRange_rejectsOnField() {
+        when(strategyPort.findByIdOrThrow(STRATEGY_ID)).thenReturn(ACTIVE_STRATEGY);
+        when(accountPort.requireOwnedAccount(ACCOUNT_ID, USER_ID)).thenReturn(ownerAccount());
+
+        assertThatThrownBy(() -> strategyService.update(STRATEGY_ID, USER_ID,
+                new UpdateStrategyCommand(new CycleRestartInput(true, 101), null)))
+                .isInstanceOfSatisfying(FieldRejectedException.class,
+                        e -> assertThat(e.field()).isEqualTo("cycleReinvestRate"));
+        verify(strategyPort, never()).updateCycleRestartUnlessArchived(any(), any());
+    }
+
+    @Test
     @DisplayName("update() 사전 검사 뒤 동시에 보관되면(조건부 갱신 0건) 변경 불가 예외를 던진다")
     void update_concurrentlyArchived_throws() {
         when(strategyPort.findByIdOrThrow(STRATEGY_ID)).thenReturn(ACTIVE_STRATEGY);
         when(accountPort.requireOwnedAccount(ACCOUNT_ID, USER_ID)).thenReturn(ownerAccount());
-        when(strategyPort.updateCycleSeedTypeUnlessArchived(STRATEGY_ID, StrategyCycleSeedType.MAINTAIN)).thenReturn(false);
+        when(strategyPort.updateCycleRestartUnlessArchived(STRATEGY_ID, CycleRestartPolicy.REINVEST_NONE)).thenReturn(false);
 
         assertThatThrownBy(() -> strategyService.update(STRATEGY_ID, USER_ID,
-                new UpdateStrategyCommand(StrategyCycleSeedType.MAINTAIN, null)))
+                new UpdateStrategyCommand(new CycleRestartInput(true, 0), null)))
                 .isInstanceOf(IllegalStateException.class);
 
         verify(strategyPort, never()).save(any());
@@ -1167,8 +1202,8 @@ class StrategyServiceTest {
     }
 
     @Test
-    @DisplayName("update() VR의 연속 사이클 정책을 NONE 외 값으로 바꾸면 저장 전에 거절한다")
-    void update_vrCycleSeedType_nonNone_throws() {
+    @DisplayName("update() VR의 자동 시작을 켜면 저장 전에 거절한다")
+    void update_vrCycleAutoStart_throws() {
         Strategy vrStrategy = aStrategy()
                 .id(STRATEGY_ID)
                 .accountId(ACCOUNT_ID)
@@ -1179,16 +1214,16 @@ class StrategyServiceTest {
         when(accountPort.requireOwnedAccount(ACCOUNT_ID, USER_ID)).thenReturn(ownerAccount());
 
         assertThatThrownBy(() -> strategyService.update(
-                STRATEGY_ID, USER_ID, new UpdateStrategyCommand(StrategyCycleSeedType.MAINTAIN, null)))
+                STRATEGY_ID, USER_ID, new UpdateStrategyCommand(new CycleRestartInput(true, 0), null)))
                 .isInstanceOf(IllegalArgumentException.class)
-                .hasMessageContaining("연속 사이클 정책");
+                .hasMessageContaining("사이클 재시작 정책");
 
         verify(strategyPort, never()).save(any());
     }
 
     @Test
-    @DisplayName("update() DCA의 연속 사이클 정책을 NONE 외 값으로 바꾸면 저장 전에 거절한다")
-    void update_dcaCycleSeedType_nonNone_throws() {
+    @DisplayName("update() DCA의 자동 시작을 켜면 저장 전에 거절한다")
+    void update_dcaCycleAutoStart_throws() {
         Strategy dcaStrategy = aStrategy()
                 .id(STRATEGY_ID)
                 .accountId(ACCOUNT_ID)
@@ -1199,9 +1234,9 @@ class StrategyServiceTest {
         when(accountPort.requireOwnedAccount(ACCOUNT_ID, USER_ID)).thenReturn(ownerAccount());
 
         assertThatThrownBy(() -> strategyService.update(
-                STRATEGY_ID, USER_ID, new UpdateStrategyCommand(StrategyCycleSeedType.MAX, null)))
+                STRATEGY_ID, USER_ID, new UpdateStrategyCommand(new CycleRestartInput(true, 100), null)))
                 .isInstanceOf(IllegalArgumentException.class)
-                .hasMessageContaining("연속 사이클 정책");
+                .hasMessageContaining("사이클 재시작 정책");
 
         verify(strategyPort, never()).save(any());
     }
@@ -1729,7 +1764,7 @@ class StrategyServiceTest {
     }
 
     @Test
-    @DisplayName("VR register() 성공 — StrategyVrDetail·StrategyCycleVrDetail 저장, poolLimit 계산, cycleSeedType NONE 강제")
+    @DisplayName("VR register() 성공 — StrategyVrDetail·StrategyCycleVrDetail 저장, poolLimit 계산, 재시작 정책 STOP 강제")
     void register_vr_success_savesVrDetailsAndPoolLimit() {
         // holdings=0(중간부터 시작 미입력) → V=0, 초기 자산 2000(예수금만), poolLimitRate=0.75(recurringAmount=0) → poolLimit = 1500.00
         RegisterStrategyCommand cmd = vr().deposit("2000").intervalWeeks(4).bandWidth("15.00").recurringAmount(0).build();
@@ -1772,10 +1807,10 @@ class StrategyServiceTest {
 
         StrategyDetail result = strategyService.register(USER_ID, ACCOUNT_ID, cmd);
 
-        // cycleSeedType NONE 강제 + VR → TQQQ 강제 검증
+        // 재시작 정책 STOP 강제 + VR → TQQQ 강제 검증
         verify(strategyPort).save(argThat(s ->
                 s.type() == StrategyType.VR && s.ticker() == StrategyTicker.TQQQ
-                        && s.cycleSeedType() == StrategyCycleSeedType.NONE));
+                        && s.cycleRestart().equals(CycleRestartPolicy.STOP)));
         // StrategyVrDetail 저장 검증
         verify(strategyVrDetailPort).save(argThat(d ->
                 d.intervalWeeks() == 4
@@ -3450,8 +3485,8 @@ lenient().when(strategyCreationPolicyPort.find(StrategyType.DCA)).thenReturn(Opt
     }
 
     @Test
-    @DisplayName("검증: 수정의 VR 연속 사이클 정책 변경은 update와 같은 문장을 cycleSeedType에 귀속하고 쓰지 않는다")
-    void validateUpdate_vrCycleSeedType_symmetric() {
+    @DisplayName("검증: 수정의 VR 자동 시작 켜기는 update와 같은 문장을 cycleAutoStart에 귀속하고 쓰지 않는다")
+    void validateUpdate_vrCycleAutoStart_symmetric() {
         Strategy vrStrategy = aStrategy()
                 .id(STRATEGY_ID)
                 .accountId(ACCOUNT_ID)
@@ -3460,13 +3495,13 @@ lenient().when(strategyCreationPolicyPort.find(StrategyType.DCA)).thenReturn(Opt
                 .build();
         when(strategyPort.findByIdOrThrow(STRATEGY_ID)).thenReturn(vrStrategy);
         when(accountPort.requireOwnedAccount(ACCOUNT_ID, USER_ID)).thenReturn(ownerAccount());
-        UpdateStrategyCommand cmd = new UpdateStrategyCommand(StrategyCycleSeedType.MAINTAIN, null);
+        UpdateStrategyCommand cmd = new UpdateStrategyCommand(new CycleRestartInput(true, 0), null);
         Throwable thrown = catchThrowable(() -> strategyService.update(STRATEGY_ID, USER_ID, cmd));
 
         StrategyValidation validation = strategyService.validateUpdate(STRATEGY_ID, USER_ID, cmd);
 
-        assertThat(validation.fieldErrors()).containsExactly(new StrategyValidation.FieldError("cycleSeedType", thrown.getMessage()));
-        verify(strategyPort, never()).updateCycleSeedTypeUnlessArchived(any(), any());
+        assertThat(validation.fieldErrors()).containsExactly(new StrategyValidation.FieldError("cycleAutoStart", thrown.getMessage()));
+        verify(strategyPort, never()).updateCycleRestartUnlessArchived(any(), any());
     }
 
     @Test
@@ -3482,7 +3517,7 @@ lenient().when(strategyCreationPolicyPort.find(StrategyType.DCA)).thenReturn(Opt
 
         assertThat(validation.fieldErrors()).containsExactly(new StrategyValidation.FieldError("initialDeposit", thrown.getMessage()));
         assertThat(validation.derived().minSeed()).isEqualByComparingTo("2400");
-        verify(strategyPort, never()).updateCycleSeedTypeUnlessArchived(any(), any());
+        verify(strategyPort, never()).updateCycleRestartUnlessArchived(any(), any());
         verify(strategyCyclePort, never()).lockForUpdate(any());
         verify(strategyCyclePort, never()).updateStartAmount(any(), any());
     }

@@ -54,7 +54,7 @@ import com.kista.api.ops.application.port.output.AppErrorLogPort;
 import com.kista.shared.kernel.StrategyType;
 import com.kista.tradingcore.trading.domain.model.StrategyStatus;
 import com.kista.shared.kernel.StrategyTicker;
-import com.kista.tradingcore.trading.domain.model.StrategyCycleSeedType;
+import com.kista.tradingcore.trading.domain.model.CycleRestartPolicy;
 import com.kista.api.app.RootSecurityPolicy;
 
 @WebMvcTest(AdminAccountController.class)
@@ -128,9 +128,9 @@ class AdminAccountControllerTest {
                 .thenReturn(new CursorPage<>(List.of(account), null, false));
         when(adminUser.listAll()).thenReturn(List.of());
         StrategyResponse active = new StrategyResponse(strategyId, accountId, StrategyType.INFINITE, StrategyStatus.ACTIVE,
-                StrategyTicker.SOXL, StrategyCycleSeedType.MAX);
+                StrategyTicker.SOXL, CycleRestartPolicy.REINVEST_ALL);
         StrategyResponse archived = new StrategyResponse(archivedId, accountId, StrategyType.DCA, StrategyStatus.ARCHIVED,
-                StrategyTicker.TQQQ, StrategyCycleSeedType.MAX);
+                StrategyTicker.TQQQ, CycleRestartPolicy.REINVEST_ALL);
         AccountLedger ledger = new AccountLedger(Currency.USD, new BigDecimal("1200.50"), new BigDecimal("300.00"), Map.of(
                 strategyId, new AccountLedger.StrategyLedger(new BigDecimal("10"), new BigDecimal("28.1234"),
                         new BigDecimal("1200.50"), new BigDecimal("300.00"))));
@@ -153,7 +153,7 @@ class AdminAccountControllerTest {
         UUID accountId = UUID.randomUUID();
         when(adminQueryService.listStrategies(accountId)).thenReturn(List.of(
                 new StrategyResponse(UUID.randomUUID(), accountId, StrategyType.PRIVACY, StrategyStatus.ACTIVE,
-                        StrategyTicker.SOXL, StrategyCycleSeedType.MAX)));
+                        StrategyTicker.SOXL, CycleRestartPolicy.REINVEST_ALL)));
 
         mockMvc.perform(get("/api/admin/accounts/{accountId}/strategies", accountId)
                         .with(authentication(adminToken(ADMIN_UUID))))

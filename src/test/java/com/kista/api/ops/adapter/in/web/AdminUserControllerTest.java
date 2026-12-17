@@ -16,7 +16,7 @@ import com.kista.api.ops.domain.model.StrategyResponse;
 import com.kista.shared.kernel.Broker;
 import com.kista.shared.kernel.StrategyTicker;
 import com.kista.shared.kernel.StrategyType;
-import com.kista.tradingcore.trading.domain.model.StrategyCycleSeedType;
+import com.kista.tradingcore.trading.domain.model.CycleRestartPolicy;
 import com.kista.tradingcore.trading.domain.model.StrategyStatus;
 import tools.jackson.databind.ObjectMapper;
 import com.kista.shared.platform.security.InternalTokenAuthFilter;
@@ -113,7 +113,7 @@ class AdminUserControllerTest {
         when(adminQueryService.listUserAccounts(userId)).thenReturn(List.of(account));
         when(adminQueryService.listStrategiesByAccountIds(Set.of(accountId))).thenReturn(Map.of(accountId, List.of(
                 new StrategyResponse(UUID.randomUUID(), accountId, StrategyType.INFINITE, StrategyStatus.ACTIVE,
-                        StrategyTicker.SOXL, StrategyCycleSeedType.MAX))));
+                        StrategyTicker.SOXL, CycleRestartPolicy.REINVEST_ALL))));
         when(adminUser.listAll()).thenReturn(List.of());
 
         mockMvc.perform(get("/api/admin/users/{userId}/accounts", userId)

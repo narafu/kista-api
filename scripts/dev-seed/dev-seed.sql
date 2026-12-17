@@ -74,8 +74,8 @@ ORDER BY a.created_at LIMIT 1
 ON CONFLICT (id) DO NOTHING;
 
 -- 토스 [시드] 전략: INFINITE SOXL PAUSED, 60일 전 시작한 진행 중 사이클 + 개장 포지션(equity-curve 기준 예수금)
-INSERT INTO trading.strategy (id, account_id, type, ticker, status, cycle_seed_type)
-SELECT md5('dev-seed:toss:strategy')::uuid, a.id, 'INFINITE', 'SOXL', 'PAUSED', 'NONE'
+INSERT INTO trading.strategy (id, account_id, type, ticker, status, cycle_auto_start)
+SELECT md5('dev-seed:toss:strategy')::uuid, a.id, 'INFINITE', 'SOXL', 'PAUSED', FALSE
 FROM trading.accounts a WHERE a.id = md5('dev-seed:toss:account')::uuid
 ON CONFLICT (id) DO NOTHING;
 
@@ -166,8 +166,8 @@ ON CONFLICT (id) DO NOTHING;
 CREATE TEMP TABLE seed_cycle_tickers (ticker, closed_n, price) ON COMMIT DROP AS
 VALUES ('MAGX', 15, 45.30::numeric), ('USD', 8, 52.80::numeric);
 
-INSERT INTO trading.strategy (id, account_id, type, ticker, status, cycle_seed_type)
-SELECT md5('dev-seed:cycles:strategy:' || t.ticker)::uuid, a.id, 'INFINITE', t.ticker, 'PAUSED', 'NONE'
+INSERT INTO trading.strategy (id, account_id, type, ticker, status, cycle_auto_start)
+SELECT md5('dev-seed:cycles:strategy:' || t.ticker)::uuid, a.id, 'INFINITE', t.ticker, 'PAUSED', FALSE
 FROM trading.accounts a
 CROSS JOIN seed_cycle_tickers t
 WHERE a.user_id = '00000000-0000-0000-0000-000000000001' AND a.broker = 'MOCK'

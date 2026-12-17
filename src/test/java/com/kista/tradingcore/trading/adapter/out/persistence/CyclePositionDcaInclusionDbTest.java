@@ -66,8 +66,8 @@ class CyclePositionDcaInclusionDbTest extends DataJpaTestBase {
         UUID versionId = UUID.randomUUID();
         UUID cycleId = UUID.randomUUID();
         UUID positionId = UUID.randomUUID();
-        jdbc.update("INSERT INTO trading.strategy (id, account_id, type, ticker, status, cycle_seed_type, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, now(), now())",
-                strategyId, accountId, type, tickers.next().name(), "ACTIVE", "NONE");
+        jdbc.update("INSERT INTO trading.strategy (id, account_id, type, ticker, status, cycle_auto_start, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, now(), now())",
+                strategyId, accountId, type, tickers.next().name(), "ACTIVE", false);
         jdbc.update("INSERT INTO trading.strategy_version (id, strategy_id, version_no, created_at) VALUES (?, ?, ?, now())",
                 versionId, strategyId, 1);
         jdbc.update("INSERT INTO trading.strategy_cycle (id, strategy_id, strategy_version_id, start_amount, open_amount, start_date, created_at) VALUES (?, ?, ?, ?, 0, ?, now())",

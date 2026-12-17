@@ -17,7 +17,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.stream.Collectors;
-import com.kista.tradingcore.trading.domain.model.StrategyCycleSeedType;
+import com.kista.tradingcore.trading.domain.model.CycleRestartPolicy;
 import com.kista.tradingcore.trading.domain.model.StrategyStatus;
 import com.kista.shared.kernel.StrategyType;
 import com.kista.shared.kernel.StrategyTicker;
@@ -72,8 +72,9 @@ class StrategyPersistenceAdapter implements StrategyPort {
 
     @Override
     @Transactional
-    public boolean updateCycleSeedTypeUnlessArchived(UUID id, StrategyCycleSeedType cycleSeedType) {
-        return jpaRepository.updateCycleSeedTypeUnlessArchived(id, cycleSeedType, Instant.now(clock)) > 0;
+    public boolean updateCycleRestartUnlessArchived(UUID id, CycleRestartPolicy cycleRestart) {
+        return jpaRepository.updateCycleRestartUnlessArchived(id, cycleRestart.autoStart(), cycleRestart.reinvestRate(),
+                Instant.now(clock)) > 0;
     }
 
     @Override
@@ -134,7 +135,7 @@ class StrategyPersistenceAdapter implements StrategyPort {
     private Strategy toDomain(StrategyEntity e) {
         return new Strategy(
                 e.getId(), e.getAccountId(), e.getType(), e.getStatus(),
-                e.getTicker(), e.getCycleSeedType()
+                e.getTicker(), new CycleRestartPolicy(e.isCycleAutoStart(), e.getCycleReinvestRate())
         );
     }
 
@@ -145,7 +146,8 @@ class StrategyPersistenceAdapter implements StrategyPort {
         e.setType(s.type());
         e.setStatus(s.status());
         e.setTicker(s.ticker());
-        e.setCycleSeedType(s.cycleSeedType());
+        e.setCycleAutoStart(s.cycleRestart().autoStart());
+        e.setCycleReinvestRate(s.cycleRestart().reinvestRate());
         return e;
     }
 }

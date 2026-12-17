@@ -46,9 +46,9 @@ public record StrategyCycle(
         this(id, strategyId, null, startAmount, startAmount, endAmount, startDate, endDate, createdAt);
     }
 
-    // MAINTAIN 다음 시드 = min(시작 금액, 원장) — 인출로 시작 금액이 0이 된 사이클(VR·DCA·PRIVACY는 인출 허용)은 원장 전액
-    public BigDecimal maintainSeed(BigDecimal ledger) {
-        return startAmount.signum() <= 0 ? ledger : startAmount.min(ledger);
+    // 다음 사이클 시드 — 재투자 비율 정책에 위임(손실은 전부, 수익은 비율만큼). 시작 금액 0이면 원장 전액
+    public BigDecimal nextSeed(CycleRestartPolicy policy, BigDecimal ledger) {
+        return policy.nextSeed(startAmount, ledger);
     }
 
     // 거래일 tradeDate 기준 매매 시작 여부 — 시작예정일 당일 거래일은 아직 시작 전(배치·미리보기·VR 재설정 공용)

@@ -76,7 +76,7 @@ import static com.kista.tradingcore.support.TradingFixtures.aStrategy;
 import com.kista.shared.kernel.StrategyType;
 import com.kista.tradingcore.trading.domain.model.StrategyStatus;
 import com.kista.shared.kernel.StrategyTicker;
-import com.kista.tradingcore.trading.domain.model.StrategyCycleSeedType;
+import com.kista.tradingcore.trading.domain.model.CycleRestartPolicy;
 
 @Import(FixedClockTestConfig.class)
 @WebMvcTest(TradingCycleController.class)
@@ -171,7 +171,7 @@ class TradingCycleControllerTest {
                         .with(csrf()).with(authentication(userToken(USER_ID)))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
-                                {"type":"INFINITE","cycleSeedType":"NONE","initialDeposit":5000.00}
+                                {"type":"INFINITE","cycleAutoStart":false,"initialDeposit":5000.00}
                                 """))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.initialDeposit").value(5000.00));
@@ -186,7 +186,7 @@ class TradingCycleControllerTest {
                         .with(csrf()).with(authentication(userToken(USER_ID)))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
-                                {"type":"INFINITE","cycleSeedType":"NONE","initialDeposit":100.00}
+                                {"type":"INFINITE","cycleAutoStart":false,"initialDeposit":100.00}
                                 """))
                 .andExpect(status().isBadRequest());
     }
@@ -199,7 +199,7 @@ class TradingCycleControllerTest {
                         .type(com.kista.shared.kernel.StrategyType.INFINITE)
                         .status(com.kista.tradingcore.trading.domain.model.StrategyStatus.ACTIVE)
                         .ticker(com.kista.shared.kernel.StrategyTicker.SOXL)
-                        .cycleSeedType(com.kista.tradingcore.trading.domain.model.StrategyCycleSeedType.NONE)
+                        .cycleRestart(CycleRestartPolicy.STOP)
                         .build(),
                 new java.math.BigDecimal("1000"), LocalDate.now(), 20, false, null, 0, null, null, true, null, null);
         when(tradingCycle.listByUserId(USER_ID, false)).thenReturn(List.of(detail));
@@ -853,7 +853,7 @@ class TradingCycleControllerTest {
                 .type(com.kista.shared.kernel.StrategyType.INFINITE)
                 .status(com.kista.tradingcore.trading.domain.model.StrategyStatus.ACTIVE)
                 .ticker(com.kista.shared.kernel.StrategyTicker.SOXL)
-                .cycleSeedType(com.kista.tradingcore.trading.domain.model.StrategyCycleSeedType.NONE)
+                .cycleRestart(CycleRestartPolicy.STOP)
                 .build();
         when(tradingCycle.getById(CYCLE_ID, USER_ID)).thenReturn(
                 new StrategyDetail(strategy, new BigDecimal("1000"), LocalDate.of(2026, 1, 5), 20, false, 1.0, 3, null, null, true, new BigDecimal("500"), null));

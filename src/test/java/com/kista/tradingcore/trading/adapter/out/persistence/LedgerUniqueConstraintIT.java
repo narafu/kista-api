@@ -56,8 +56,8 @@ class LedgerUniqueConstraintIT extends DataJpaTestBase {
         // FK 선행 행: accounts → strategy → strategy_version → strategy_cycle(열린 사이클 1개)
         jdbc.update("INSERT INTO trading.accounts (id, user_id, nickname, broker, account_no, broker_account_code, app_key, secret_key, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, now(), now())",
                 accountId, UUID.randomUUID(), "테스트계좌", "TOSS", accountId.toString().substring(0, 8), "01", "key", "secret");
-        jdbc.update("INSERT INTO trading.strategy (id, account_id, type, ticker, status, cycle_seed_type, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, now(), now())",
-                strategyId, accountId, "PRIVACY", "SOXL", "ACTIVE", "NONE");
+        jdbc.update("INSERT INTO trading.strategy (id, account_id, type, ticker, status, cycle_auto_start, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, now(), now())",
+                strategyId, accountId, "PRIVACY", "SOXL", "ACTIVE", false);
         jdbc.update("INSERT INTO trading.strategy_version (id, strategy_id, version_no, created_at) VALUES (?, ?, ?, now())",
                 versionId, strategyId, 1);
         insertCycle(cycleId, null);

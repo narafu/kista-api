@@ -11,7 +11,7 @@
 
 ### VR
 공식·bootstrap·가격 캡·롤오버·재설정 규칙은 `trading-formulas.md` "VR 공식"이 SSOT.
-- 보유 0이어도 사이클을 유지하고(`endsCycleOnLiquidation()=false`) `cycleSeedType=NONE`을 강제한다 — 사이클 교체는 롤오버가 맡는다
+- 보유 0이어도 사이클을 유지하고(`endsCycleOnLiquidation()=false`) 재시작 정책 STOP(자동 시작 끔)을 강제한다 — 사이클 교체는 롤오버가 맡는다
 - 일반 시드 수정은 저장 전에 거부한다. 투자금 변경은 투자금 추가·인출(`POST /api/trading-cycles/{id}/capital-injection`·`capital-withdrawal`)로 하고, VR 재설정(`PUT /api/trading-cycles/{id}/vr-config`)은 밴드·주기·적립금·램프만 바꾼다(투자금 필드는 2026-12-06 제거)
 
 ### 투자금 추가·인출·시드 수정
@@ -19,7 +19,7 @@
 - 주식 추가 매수단가: `StrategyCapability.requiresCapitalSharePrice`(INFINITE·DCA 필수, VR·PRIVACY 선택 — 비우면 계좌 증권사 현재가). 메타 `strategyTypes[].requiresCapitalSharePrice`로 UI에 내려준다
 - 주식 인출은 평단 원가로 원금을 줄인다(실현손익 없음 — 통계 `CapitalLedgerTimeline`도 인출분 개장 프리미엄을 실현으로 보지 않는다). 인출 가능 수량 = 보유 − 체결 전 SELL − 리포트 전 취소 SELL 기록 체결분. 0주가 되어도 INFINITE·PRIVACY·DCA는 사이클을 유지하고, INFINITE는 리버스 모드를 끈다. VR은 0주 인출을 거절한다
 - 오늘 postClose 이후 리포트 마커 전이고 리포트 대상 주문이 있으면 400(`CloseReportScope`). 수동 체결 보정도 같은 창을 거절한다
-- 인출 가능액 = 장부 예수금 − 체결 전 BUY 약정 − 리포트 전 취소 BUY의 기록 체결분(`StrategyLedgerBudget`). 강제 매도 없이 다음 주문 계산부터 반영한다. 인출 후 `startAmount ≤ 0`이 되면 INFINITE만 400(시작 금액이 다음 사이클 시드라서, 메시지에 최대 인출 원금 표시)이고 VR·DCA·PRIVACY는 허용하되 `startAmount`를 0에서 멈춘다(이력 원금은 실제 인출액 그대로). 시작 금액 0인 사이클의 MAINTAIN 다음 시드(로테이션·재개)는 min 대신 원장 전액(`StrategyCycle.maintainSeed`). 시작 금액 0인 사이클에 추가하면 `startAmount` = 남은 장부가(예수금 + 평단 × 보유) + 추가 원금으로 다시 잡는다(`CapitalLedgerService.principalBase`, 이력 원금은 실제 추가분만) — 0에서 소액만 넣어 MAINTAIN 시드가 추가액으로 줄지 않게. 원금이 0을 거치지 않은 사이클의 MAINTAIN은 그대로 min(시작 금액, 원장)이다. INFINITE는 인출 후 시작 금액이 최소 시드(0회차 교착 기준, `InfiniteMinSeedGuard`) 미만이 돼도 400이다
+- 인출 가능액 = 장부 예수금 − 체결 전 BUY 약정 − 리포트 전 취소 BUY의 기록 체결분(`StrategyLedgerBudget`). 강제 매도 없이 다음 주문 계산부터 반영한다. 인출 후 `startAmount ≤ 0`이 되면 INFINITE만 400(시작 금액이 다음 사이클 시드라서, 메시지에 최대 인출 원금 표시)이고 VR·DCA·PRIVACY는 허용하되 `startAmount`를 0에서 멈춘다(이력 원금은 실제 인출액 그대로). 시작 금액 0인 사이클의 다음 시드(로테이션·재개)는 비율과 무관하게 원장 전액(`CycleRestartPolicy.nextSeed`). 시작 금액 0인 사이클에 추가하면 `startAmount` = 남은 장부가(예수금 + 평단 × 보유) + 추가 원금으로 다시 잡는다(`CapitalLedgerService.principalBase`, 이력 원금은 실제 추가분만) — 0에서 소액만 넣어 다음 시드가 추가액으로 줄지 않게. 원금이 0을 거치지 않은 사이클은 그대로 시작 금액 + 수익 × 재투자 비율(손실이면 원장)이다. INFINITE는 인출 후 시작 금액이 최소 시드(0회차 교착 기준, `InfiniteMinSeedGuard`) 미만이 돼도 400이다
 - 시드 수정은 비-VR 진행 중 사이클의 최신 포지션 `holdings=0`일 때만 허용, 종료 사이클이면 400(재개 후 수정)
 - 응답 `ledgerDeposit`이 UI 최대 인출 기준이다(DB `cycle_position.deposit`·도메인 `deposit`은 이름 유지). 계좌 통화 자릿수로 절사(`Currency.truncate`)해 표시액을 그대로 요청해도 통과하게 하고, `NO_WITHDRAWABLE_BALANCE` 판정도 이 내림값을 쓴다(인출 서비스 내부 계산은 원값)
 

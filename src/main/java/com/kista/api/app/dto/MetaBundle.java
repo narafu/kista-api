@@ -15,8 +15,6 @@ public record MetaBundle(
         List<BrokerMeta> brokers,               // 증권사 목록
         @Schema(description = "전략 상태 목록")
         List<EnumMeta> strategyStatuses,       // 전략 상태 목록
-        @Schema(description = "연속 사이클 정책 목록")
-        List<EnumMeta> cycleSeedTypes,         // 연속 사이클 정책 목록
         @Schema(description = "자산군 목록")
         List<EnumMeta> assetClasses,           // 자산군 목록
         @Schema(description = "시장 목록")

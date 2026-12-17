@@ -28,7 +28,6 @@ import com.kista.tradingcore.trading.domain.model.OrderStatus;
 import com.kista.shared.kernel.OrderTiming;
 import com.kista.shared.kernel.OrderType;
 import com.kista.tradingcore.trading.domain.model.RecurringMode;
-import com.kista.tradingcore.trading.domain.model.StrategyCycleSeedType;
 import com.kista.tradingcore.trading.domain.model.StrategyStatus;
 import com.kista.shared.kernel.StrategyTicker;
 import com.kista.shared.kernel.StrategyType;
@@ -73,7 +72,6 @@ public final class MetaEnumRegistry {
     // 라벨만 있는 단순 enum 등록 (JSON 필드 이름 = 번들 필드)
     public static final List<Spec<?>> SPECS = List.of(
             new Spec<>("strategyStatuses", StrategyStatus.class, StrategyStatus::getLabel),
-            new Spec<>("cycleSeedTypes", StrategyCycleSeedType.class, StrategyCycleSeedType::getLabel),
             new Spec<>("assetClasses", AssetClass.class, AssetClass::getLabel),
             new Spec<>("markets", Market.class, Market::getLabel),
             new Spec<>("financeAccountTypes", FinanceAccount.Type.class, FinanceAccount.Type::getLabel),

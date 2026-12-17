@@ -14,7 +14,6 @@ import java.util.UUID;
 import com.kista.shared.kernel.StrategyType;
 import com.kista.tradingcore.trading.domain.model.StrategyStatus;
 import com.kista.shared.kernel.StrategyTicker;
-import com.kista.tradingcore.trading.domain.model.StrategyCycleSeedType;
 
 @Entity
 @Table(name = "strategy", schema = "trading")
@@ -44,10 +43,12 @@ class StrategyEntity extends BaseAuditEntity {
     @Column(name = "status", nullable = false, length = 20)
     private StrategyStatus status; // 실행 상태 (ACTIVE, PAUSED, ARCHIVED)
 
-    @Enumerated(EnumType.STRING)
-    @Column(name = "cycle_seed_type", nullable = false, length = 20)
-    private StrategyCycleSeedType cycleSeedType; // 사이클 종료 후 자동 재등록 정책
-
     @Column(name = "deleted_at")
     private Instant deletedAt; // null이면 활성, non-null이면 소프트 삭제됨
+
+    @Column(name = "cycle_auto_start", nullable = false)
+    private boolean cycleAutoStart; // 사이클 종료 후 새 사이클 자동 시작 여부 (컬럼 순서: V29 ADD COLUMN이라 맨 뒤)
+
+    @Column(name = "cycle_reinvest_rate", nullable = false)
+    private int cycleReinvestRate; // 다음 사이클 수익 재투자 비율(%) 0~100
 }

@@ -76,7 +76,7 @@ import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 import com.kista.shared.kernel.StrategyType;
 import com.kista.tradingcore.trading.domain.model.StrategyStatus;
-import com.kista.tradingcore.trading.domain.model.StrategyCycleSeedType;
+import com.kista.tradingcore.trading.domain.model.CycleRestartPolicy;
 import static com.kista.tradingcore.support.TradingFixtures.aCyclePosition;
 import static com.kista.tradingcore.support.TradingFixtures.aStrategy;
 import static com.kista.tradingcore.support.TradingFixtures.aStrategyCycle;
@@ -2332,7 +2332,7 @@ class TradingServiceTest {
         BigDecimal initDeposit = new BigDecimal("1000.00");
         Strategy maintainStrategy = aStrategy()
                 .accountId(ACCOUNT.id())
-                .cycleSeedType(StrategyCycleSeedType.MAINTAIN)
+                .cycleRestart(CycleRestartPolicy.REINVEST_NONE)
                 .build();
         StrategyCycle maintainCycle = aStrategyCycle()
                 .strategyId(maintainStrategy.id())
@@ -2366,7 +2366,7 @@ class TradingServiceTest {
         BigDecimal marginAmount = new BigDecimal("2000.00");
         // MAX: maxSeed = 마지막 CyclePosition.deposit = FRESH_HISTORY.deposit = 1000
         // actualBalance(2000) >= maxSeed(1000) → targetSeed = 1000
-        Strategy maxStrategy = aStrategy().accountId(ACCOUNT.id()).cycleSeedType(StrategyCycleSeedType.MAX).build();
+        Strategy maxStrategy = aStrategy().accountId(ACCOUNT.id()).cycleRestart(CycleRestartPolicy.REINVEST_ALL).build();
         StrategyCycle maxCycle = aStrategyCycle()
                 .strategyId(maxStrategy.id())
                 .strategyVersionId(UUID.randomUUID())
@@ -2399,7 +2399,7 @@ class TradingServiceTest {
         // PRICE=22, minRequired = 968 — MAINTAIN 시드 min(500, 원장 1000)=500 미달이어도 축소 시드로 재등록하고 관리자에게만 알린다
         Strategy maxStrategy = aStrategy()
                 .accountId(ACCOUNT.id())
-                .cycleSeedType(StrategyCycleSeedType.MAINTAIN)
+                .cycleRestart(CycleRestartPolicy.REINVEST_NONE)
                 .build();
         StrategyCycle maxCycle = aStrategyCycle()
                 .strategyId(maxStrategy.id())

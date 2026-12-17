@@ -12,7 +12,7 @@ public record RegisterStrategyCommand(
         StrategyType type,
         StrategyTicker ticker,                      // null이면 전략 기본값
         BigDecimal initialDeposit,                // null 허용 (선택 입력), VR에서는 예수금(초기 pool)으로 재사용
-        StrategyCycleSeedType cycleSeedType,        // null이면 NONE으로 처리
+        CycleRestartInput cycleRestart,             // null이거나 값이 비면 CycleRestartPolicy.STOP(연속 안 함, 비율 100)
         Integer divisionCount,                       // 분할 수 (20/30/40), null이면 런타임 기본값 적용 (INFINITE 전용)
         // 중간부터 시작 — 기존 보유 수량·평단가 (세 전략 공통, null/0이면 빈 포지션에서 시작)
         BigDecimal initialHoldings,                   // 등록 시점 기존 보유 수량 (정수 주)

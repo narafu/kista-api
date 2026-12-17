@@ -34,7 +34,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 import com.kista.shared.kernel.StrategyType;
-import com.kista.tradingcore.trading.domain.model.StrategyCycleSeedType;
+import com.kista.tradingcore.trading.domain.model.CycleRestartPolicy;
 
 // VR N주 사이클 롤오버 단위 테스트
 // due 판정·V′ 계산·롤오버(종료+새 사이클)·각종 skip 조건 검증
@@ -88,7 +88,7 @@ class VrCycleRolloverServiceTest {
             .accountId(ACCOUNT_ID)
             .type(StrategyType.VR)
             .ticker(StrategyTicker.TQQQ)
-            .cycleSeedType(StrategyCycleSeedType.MAINTAIN)
+            .cycleRestart(CycleRestartPolicy.REINVEST_NONE)
             .build();
 
     // 4주 주기, bandWidth=15, recurringAmount=0 → gradient=10, poolLimitRate=0.50

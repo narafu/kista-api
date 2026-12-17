@@ -1,6 +1,7 @@
 package com.kista.tradingcore.support;
 
-import com.kista.tradingcore.trading.domain.model.StrategyCycleSeedType;
+import com.kista.tradingcore.trading.domain.model.CycleRestartInput;
+import com.kista.tradingcore.trading.domain.model.CycleRestartPolicy;
 import com.kista.shared.kernel.StrategyTicker;
 import com.kista.shared.kernel.StrategyType;
 import com.kista.tradingcore.trading.domain.creation.VrRampInput;
@@ -42,7 +43,7 @@ public final class StrategyCommands {
         private final StrategyType type;               // 전략 타입
         private StrategyTicker ticker;                 // 종목 (null=전략 기본값)
         private BigDecimal initialDeposit;          // 초기 예수금
-        private StrategyCycleSeedType cycleSeedType;   // 사이클 시드 타입
+        private CycleRestartInput cycleRestart;     // 사이클 재시작 정책 입력 (null=미입력)
         private Integer divisionCount;                 // 분할 수 (null=미입력)
         private BigDecimal initialHoldings;            // 중간 시작 보유 수량
         private BigDecimal initialAvgPrice;            // 중간 시작 평단가
@@ -61,7 +62,8 @@ public final class StrategyCommands {
         public Register ticker(StrategyTicker v) { ticker = v; return this; }
         public Register deposit(BigDecimal v) { initialDeposit = v; return this; }
         public Register deposit(String v) { return deposit(new BigDecimal(v)); }
-        public Register cycleSeedType(StrategyCycleSeedType v) { cycleSeedType = v; return this; }
+        public Register cycleRestart(CycleRestartInput v) { cycleRestart = v; return this; }
+        public Register cycleRestart(CycleRestartPolicy v) { return cycleRestart(new CycleRestartInput(v.autoStart(), v.reinvestRate())); }
         public Register divisionCount(Integer v) { divisionCount = v; return this; }
         public Register holdings(BigDecimal v) { initialHoldings = v; return this; }
         public Register avgPrice(BigDecimal v) { initialAvgPrice = v; return this; }
@@ -76,7 +78,7 @@ public final class StrategyCommands {
         public Register dcaConfig(DcaStrategyConfig v) { dca = v; return this; }
 
         public RegisterStrategyCommand build() {
-            return new RegisterStrategyCommand(type, ticker, initialDeposit, cycleSeedType, divisionCount,
+            return new RegisterStrategyCommand(type, ticker, initialDeposit, cycleRestart, divisionCount,
                     initialHoldings, initialAvgPrice, intervalWeeks, bandWidth, recurringAmount, vrRamp,
                     scheduledStartDate, initialVrValue, dca);
         }

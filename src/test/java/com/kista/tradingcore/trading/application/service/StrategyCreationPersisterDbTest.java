@@ -1,7 +1,7 @@
 package com.kista.tradingcore.trading.application.service;
 
 import com.kista.tradingcore.trading.domain.creation.StrategyCreationResolver.ResolvedCreation;
-import com.kista.tradingcore.trading.domain.model.StrategyCycleSeedType;
+import com.kista.tradingcore.trading.domain.model.CycleRestartPolicy;
 import com.kista.shared.kernel.StrategyTicker;
 import com.kista.shared.kernel.StrategyType;
 import com.kista.shared.support.DataJpaTestBase;
@@ -99,7 +99,7 @@ class StrategyCreationPersisterDbTest extends DataJpaTestBase {
         var config = TradingFixtures.dcaConfig(TradingFixtures.stockDcaRule(
                 "11111111-1111-1111-1111-111111111111", OrderDirection.BUY, "300", OrderType.MOC));
 
-        persister.persist(new StrategyCreationPersister.Draft(accountId, StrategyType.DCA, StrategyCycleSeedType.NONE,
+        persister.persist(new StrategyCreationPersister.Draft(accountId, StrategyType.DCA, CycleRestartPolicy.STOP,
                 new ResolvedCreation(StrategyTicker.UPRO, 20, null, null, null), null,
                 BigDecimal.ZERO, BigDecimal.ZERO, null, null, BigDecimal.ZERO, BigDecimal.ZERO, null, LocalDate.now(), config));
 
@@ -133,7 +133,7 @@ class StrategyCreationPersisterDbTest extends DataJpaTestBase {
     }
 
     private void persistInfinite() {
-        persister.persist(new StrategyCreationPersister.Draft(accountId, StrategyType.INFINITE, StrategyCycleSeedType.NONE,
+        persister.persist(new StrategyCreationPersister.Draft(accountId, StrategyType.INFINITE, CycleRestartPolicy.STOP,
                 new ResolvedCreation(StrategyTicker.SOXL, 20, null, null, null), null,
                 new BigDecimal("1000"), BigDecimal.ZERO, null, null, new BigDecimal("1000"), new BigDecimal("1000"), null, LocalDate.now(), null));
     }

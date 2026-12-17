@@ -2,7 +2,8 @@ package com.kista.tradingcore.stats.domain.backtest;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
-import com.kista.tradingcore.trading.domain.model.StrategyCycleSeedType;
+import com.kista.tradingcore.trading.domain.model.CycleRestartInput;
+import com.kista.tradingcore.trading.domain.model.CycleRestartPolicy;
 import com.kista.shared.kernel.StrategyType;
 import com.kista.shared.kernel.StrategyTicker;
 import com.kista.tradingcore.trading.domain.creation.VrRampInput;
@@ -24,11 +25,15 @@ public record BacktestCommand(
         Integer initialHoldings,   // 시뮬레이션 시작 시점 기존 보유 수량
         BigDecimal initialAvgPrice, // 시뮬레이션 시작 시점 기존 평단가 (initialHoldings>0이면 필수)
         VrRampInput vrRampInput,    // VR 전용 램프 8파라미터 입력 (null이거나 필드가 null이면 운영 기본값)
-        StrategyCycleSeedType cycleSeedType // INFINITE/PRIVACY 사이클 종료 후 재시작 정책 (null이면 MAX — VR은 무시)
+        CycleRestartInput cycleRestartInput // INFINITE/PRIVACY 사이클 종료 후 재시작 정책 (null이거나 빈 값은 자동 시작·재투자 100% — VR은 무시)
 ) {
     public BacktestCommand {
         if (vrRampInput == null) {
             vrRampInput = VrRampInput.NONE; // 램프 전부 운영 기본값
+        }
+        // 비율 범위(0~100)는 시뮬레이션 전에 거절 — 엔진 도중 예외로 새지 않게
+        if (cycleRestartInput != null) {
+            cycleRestartInput.applyTo(CycleRestartPolicy.REINVEST_ALL);
         }
     }
 
@@ -37,9 +42,9 @@ public record BacktestCommand(
         return vrRampInput.withDefaults(vrRecurringAmount);
     }
 
-    // 사이클 시드 정책 — 미입력이면 MAX(전액 이월, 기존 백테스트 결과 호환)
-    public StrategyCycleSeedType cycleSeedTypeOrMax() {
-        return cycleSeedType != null ? cycleSeedType : StrategyCycleSeedType.MAX;
+    // 사이클 재시작 정책 — 미입력 값은 자동 시작·전액 재투자(기존 백테스트 결과 호환)
+    public CycleRestartPolicy cycleRestart() {
+        return cycleRestartInput != null ? cycleRestartInput.applyTo(CycleRestartPolicy.REINVEST_ALL) : CycleRestartPolicy.REINVEST_ALL;
     }
 
     // seed 미입력(null) 시 0 취급 — holdings만으로 시작하는 백테스트 지원을 위한 null-safe 접근자

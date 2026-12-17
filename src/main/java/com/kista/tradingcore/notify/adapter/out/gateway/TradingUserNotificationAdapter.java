@@ -2,7 +2,7 @@ package com.kista.tradingcore.notify.adapter.out.gateway;
 
 import com.kista.shared.platform.telegram.TelegramHttpClient;
 import com.kista.shared.kernel.ApiKeyExpirySource;
-import com.kista.tradingcore.trading.domain.model.StrategyCycleSeedType;
+import com.kista.tradingcore.trading.domain.model.CycleRestartPolicy;
 import com.kista.shared.kernel.StrategyTicker;
 import com.kista.shared.kernel.StrategyType;
 import com.kista.tradingcore.trading.domain.model.TradingReport;
@@ -40,12 +40,12 @@ class TradingUserNotificationAdapter {
     }
 
     public void notifyCycleCompleted(TradingUserProfile profile, String accountNickname, StrategyType strategyType,
-                                      StrategyTicker ticker, StrategyCycleSeedType cycleSeedType) {
+                                      StrategyTicker ticker, CycleRestartPolicy cycleRestart) {
         String text = """
                 🔄 <b>사이클 종료</b> — %s\n\
                 [%s] %s 사이클이 완료되었습니다.\n\
                 다음 사이클 정책: %s""".formatted(
-                TelegramHttpClient.escapeHtml(accountNickname), strategyType.name(), ticker.name(), cycleSeedType.name());
+                TelegramHttpClient.escapeHtml(accountNickname), strategyType.name(), ticker.name(), cycleRestart.label());
         notify(profile, "사이클 종료", text);
     }
 

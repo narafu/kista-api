@@ -31,6 +31,6 @@ class StrategyTest {
 
     private static Strategy strategy(StrategyStatus status) {
         return new Strategy(UUID.randomUUID(), UUID.randomUUID(), StrategyType.INFINITE, status,
-                StrategyTicker.SOXL, StrategyCycleSeedType.NONE);
+                StrategyTicker.SOXL, CycleRestartPolicy.STOP);
     }
 }

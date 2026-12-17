@@ -108,7 +108,7 @@ public class ManualTradeCorrectionService {
 
         if (cycleEnded) {
             eventPublisher.publishEvent(new CycleEndedEvent(command.userId(), account.id(), account.nickname(),
-                    updatedStrategy.type(), updatedStrategy.ticker(), updatedStrategy.cycleSeedType()));
+                    updatedStrategy.type(), updatedStrategy.ticker(), updatedStrategy.cycleRestart()));
         }
         orderPort.saveAll(manualOrders);
         eventPublisher.publishEvent(new StrategyCapitalChangedEvent(command.userId())); // FILLED 주문·스냅샷 추가 — stats 캐시 무효화

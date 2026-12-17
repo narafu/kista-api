@@ -55,7 +55,7 @@ import static org.mockito.Mockito.when;
 import com.kista.shared.kernel.StrategyType;
 import com.kista.tradingcore.trading.domain.model.StrategyStatus;
 import com.kista.shared.kernel.StrategyTicker;
-import com.kista.tradingcore.trading.domain.model.StrategyCycleSeedType;
+import com.kista.tradingcore.trading.domain.model.CycleRestartPolicy;
 import com.kista.tradingcore.trading.application.event.StrategyCapitalChangedEvent;
 import com.kista.tradingcore.calendar.application.port.output.MarketCalendarPort;
 import com.kista.tradingcore.calendar.domain.model.MarketSessionTimes;
@@ -99,7 +99,7 @@ class ManualTradeCorrectionServiceTest {
                 .id(STRATEGY_ID)
                 .accountId(ACCOUNT_ID)
                 .type(StrategyType.PRIVACY)
-                .cycleSeedType(StrategyCycleSeedType.MAX)
+                .cycleRestart(CycleRestartPolicy.REINVEST_ALL)
                 .build();
         StrategyCycle cycle = aStrategyCycle()
                 .id(CYCLE_ID)

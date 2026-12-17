@@ -148,8 +148,8 @@ class AccountPersistenceAdapterDbTest extends DataJpaTestBase {
     }
 
     private void insertStrategy(UUID accountId, String type, String ticker, boolean deleted) {
-        jdbc.update("INSERT INTO trading.strategy (id, account_id, type, ticker, status, cycle_seed_type, created_at, updated_at, deleted_at) "
-                        + "VALUES (?, ?, ?, ?, 'ACTIVE', 'NONE', now(), now(), ?)",
+        jdbc.update("INSERT INTO trading.strategy (id, account_id, type, ticker, status, cycle_auto_start, created_at, updated_at, deleted_at) "
+                        + "VALUES (?, ?, ?, ?, 'ACTIVE', false, now(), now(), ?)",
                 UUID.randomUUID(), accountId, type, ticker, deleted ? java.sql.Timestamp.from(Instant.now()) : null);
     }
 

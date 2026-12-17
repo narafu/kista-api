@@ -39,9 +39,9 @@ import static com.kista.tradingcore.support.TradingFixtures.aStrategyCycle;
 import static com.kista.tradingcore.support.TradingFixtures.aCyclePosition;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
-import com.kista.tradingcore.trading.domain.model.StrategyCycleSeedType;
+import com.kista.tradingcore.trading.domain.model.CycleRestartPolicy;
 
-// 사이클 종료 후 재등록(MAINTAIN/MAX) 정책 검증 — 최소금액 가드(InfiniteCycleOrderStrategy.MIN_DEPOSIT_MULTIPLIER=44) 포함
+// 사이클 종료 후 재시작 정책(자동 시작·재투자 비율) 검증 — 최소금액 가드(InfiniteCycleOrderStrategy.MIN_DEPOSIT_MULTIPLIER=44) 포함
 @ExtendWith(MockitoExtension.class)
 @DisplayName("CycleRotationService 단위 테스트")
 class CycleRotationServiceTest {
@@ -87,8 +87,8 @@ class CycleRotationServiceTest {
                 .build();
     }
 
-    private Strategy strategy(StrategyCycleSeedType seedType) {
-        return aStrategy().accountId(ACCOUNT.id()).cycleSeedType(seedType).build();
+    private Strategy strategy(CycleRestartPolicy seedType) {
+        return aStrategy().accountId(ACCOUNT.id()).cycleRestart(seedType).build();
     }
 
 
@@ -102,10 +102,10 @@ class CycleRotationServiceTest {
     }
 
     @Test
-    @DisplayName("MAINTAIN — 원장이 시드보다 크면(수익) 시드를 유지한다")
+    @DisplayName("재투자 0%(옛 MAINTAIN) — 원장이 시드보다 크면(수익) 시드를 유지한다")
     void maintainAfterProfitKeepsStartAmount() {
         // minRequired = 22 × 44 = 968 — 시드 1000 통과
-        Strategy strategy = strategy(StrategyCycleSeedType.MAINTAIN);
+        Strategy strategy = strategy(CycleRestartPolicy.REINVEST_NONE);
         StrategyCycle current = currentCycle(strategy.id(), new BigDecimal("1000.00"));
         stubLedger(strategy, current, "1200");
 
@@ -116,9 +116,21 @@ class CycleRotationServiceTest {
     }
 
     @Test
-    @DisplayName("MAINTAIN — 원장이 시드보다 작으면(손실) 원장으로 시작한다")
-    void maintainUsesMinOfStartAmountAndLedger() {
-        Strategy strategy = strategy(StrategyCycleSeedType.MAINTAIN);
+    @DisplayName("재투자 50% — 수익 200 중 100만 더해 1100으로 시작한다")
+    void halfReinvestAddsHalfOfProfit() {
+        Strategy strategy = strategy(new CycleRestartPolicy(true, 50));
+        StrategyCycle current = currentCycle(strategy.id(), new BigDecimal("1000.00"));
+        stubLedger(strategy, current, "1200");
+
+        service.rotate(strategy, current, ACCOUNT, USER, PRICE, null);
+
+        verify(cycleSnapshotCreator).createCycleAndSnapshot(strategy.id(), STRATEGY_VERSION_ID, new BigDecimal("1100.00"), PRICE);
+    }
+
+    @Test
+    @DisplayName("재투자 50% — 손실이면 비율과 무관하게 원장 전액으로 시작한다")
+    void halfReinvestUsesLedgerOnLoss() {
+        Strategy strategy = strategy(new CycleRestartPolicy(true, 50));
         StrategyCycle current = currentCycle(strategy.id(), new BigDecimal("1000.00"));
         stubLedger(strategy, current, "800");
 
@@ -128,9 +140,21 @@ class CycleRotationServiceTest {
     }
 
     @Test
-    @DisplayName("MAINTAIN — 인출로 시작 금액이 0이 된 사이클은 원장 전액으로 시작한다(0 시드로 자동 정지하지 않음)")
+    @DisplayName("재투자 0%(옛 MAINTAIN) — 원장이 시드보다 작으면(손실) 원장으로 시작한다")
+    void maintainUsesMinOfStartAmountAndLedger() {
+        Strategy strategy = strategy(CycleRestartPolicy.REINVEST_NONE);
+        StrategyCycle current = currentCycle(strategy.id(), new BigDecimal("1000.00"));
+        stubLedger(strategy, current, "800");
+
+        service.rotate(strategy, current, ACCOUNT, USER, PRICE, null);
+
+        verify(cycleSnapshotCreator).createCycleAndSnapshot(strategy.id(), STRATEGY_VERSION_ID, new BigDecimal("800"), PRICE);
+    }
+
+    @Test
+    @DisplayName("재투자 0%(옛 MAINTAIN) — 인출로 시작 금액이 0이 된 사이클은 원장 전액으로 시작한다(0 시드로 자동 정지하지 않음)")
     void maintainWithZeroStartAmountUsesWholeLedger() {
-        Strategy strategy = strategy(StrategyCycleSeedType.MAINTAIN);
+        Strategy strategy = strategy(CycleRestartPolicy.REINVEST_NONE);
         StrategyCycle current = currentCycle(strategy.id(), new BigDecimal("0.00"));
         stubLedger(strategy, current, "1200");
 
@@ -141,11 +165,11 @@ class CycleRotationServiceTest {
     }
 
     @Test
-    @DisplayName("MAINTAIN — 최소금액 미달이어도 축소된 시드로 재등록 진행 + 관리자 알림")
+    @DisplayName("재투자 0%(옛 MAINTAIN) — 최소금액 미달이어도 축소된 시드로 재등록 진행 + 관리자 알림")
     void maintain_belowMinRequired_registersAnywayAndNotifies() {
         // minRequired = 22 × 44 = 968 — 기존 500은 미달
         BigDecimal deposit = new BigDecimal("500.00");
-        Strategy strategy = strategy(StrategyCycleSeedType.MAINTAIN);
+        Strategy strategy = strategy(CycleRestartPolicy.REINVEST_NONE);
         StrategyCycle current = currentCycle(strategy.id(), deposit);
         stubLedger(strategy, current, "600");
 
@@ -158,9 +182,9 @@ class CycleRotationServiceTest {
     }
 
     @Test
-    @DisplayName("MAINTAIN — 직전 포지션이 없으면 시드로 대체한다")
+    @DisplayName("재투자 0%(옛 MAINTAIN) — 직전 포지션이 없으면 시드로 대체한다")
     void maintain_noPosition_usesStartAmount() {
-        Strategy strategy = strategy(StrategyCycleSeedType.MAINTAIN);
+        Strategy strategy = strategy(CycleRestartPolicy.REINVEST_NONE);
         StrategyCycle current = currentCycle(strategy.id(), new BigDecimal("1000.00"));
         when(cyclePositionPort.findLatestOneByStrategyId(strategy.id())).thenReturn(Optional.empty());
 
@@ -172,7 +196,7 @@ class CycleRotationServiceTest {
     @Test
     @DisplayName("MAX — 내부 원장 기준으로 재등록한다")
     void maxUsesLedger() {
-        Strategy strategy = strategy(StrategyCycleSeedType.MAX);
+        Strategy strategy = strategy(CycleRestartPolicy.REINVEST_ALL);
         StrategyCycle current = currentCycle(strategy.id(), new BigDecimal("1000.00"));
         stubLedger(strategy, current, "1200");
 
@@ -184,7 +208,7 @@ class CycleRotationServiceTest {
     @Test
     @DisplayName("MAX — 원장이 0 이하면 새 사이클 없이 PAUSED하고 관리자에게 알린다")
     void max_zeroLedger_pausesWithoutCreatingCycle() {
-        Strategy strategy = strategy(StrategyCycleSeedType.MAX);
+        Strategy strategy = strategy(CycleRestartPolicy.REINVEST_ALL);
         StrategyCycle current = currentCycle(strategy.id(), new BigDecimal("1000.00"));
         stubLedger(strategy, current, "0");
 
@@ -198,7 +222,7 @@ class CycleRotationServiceTest {
     @Test
     @DisplayName("MAX — 시드가 1주 가격 미만이면 새 사이클 없이 PAUSED하고 사용자에게 알린다")
     void rotate_pauses_when_seed_below_one_share() {
-        Strategy strategy = strategy(StrategyCycleSeedType.MAX);
+        Strategy strategy = strategy(CycleRestartPolicy.REINVEST_ALL);
         StrategyCycle current = currentCycle(strategy.id(), new BigDecimal("1000.00"));
         stubLedger(strategy, current, "50");
 
@@ -221,7 +245,7 @@ class CycleRotationServiceTest {
     @Test
     @DisplayName("NONE — 사이클 완료 알림 후 새 사이클 없이 PAUSED한다(원장 조회 없음)")
     void none_publishesCompletedAndPauses() {
-        Strategy strategy = strategy(StrategyCycleSeedType.NONE);
+        Strategy strategy = strategy(CycleRestartPolicy.STOP);
         StrategyCycle current = currentCycle(strategy.id(), new BigDecimal("1000.00"));
 
         service.rotate(strategy, current, ACCOUNT, USER, PRICE, null);
@@ -234,7 +258,7 @@ class CycleRotationServiceTest {
     @Test
     @DisplayName("MAX — 시드가 1주 가격과 같으면 재등록한다")
     void rotate_reopens_when_seed_equals_one_share_price() {
-        Strategy strategy = strategy(StrategyCycleSeedType.MAX);
+        Strategy strategy = strategy(CycleRestartPolicy.REINVEST_ALL);
         StrategyCycle current = currentCycle(strategy.id(), new BigDecimal("1000.00"));
         stubLedger(strategy, current, "60");
 
@@ -247,7 +271,7 @@ class CycleRotationServiceTest {
     @Test
     @DisplayName("MAX — 가격이 null이면 양수 시드는 그대로 재등록한다")
     void rotate_with_null_price_keeps_positive_seed_rotation() {
-        Strategy strategy = strategy(StrategyCycleSeedType.MAX);
+        Strategy strategy = strategy(CycleRestartPolicy.REINVEST_ALL);
         StrategyCycle current = currentCycle(strategy.id(), new BigDecimal("1000.00"));
         stubLedger(strategy, current, "50");
 
@@ -258,9 +282,9 @@ class CycleRotationServiceTest {
     }
 
     @Test
-    @DisplayName("MAINTAIN — 원장이 0 이하면 새 사이클 없이 PAUSED한다")
+    @DisplayName("재투자 0%(옛 MAINTAIN) — 원장이 0 이하면 새 사이클 없이 PAUSED한다")
     void maintain_zeroLedger_pausesWithoutCreatingCycle() {
-        Strategy strategy = strategy(StrategyCycleSeedType.MAINTAIN);
+        Strategy strategy = strategy(CycleRestartPolicy.REINVEST_NONE);
         StrategyCycle current = currentCycle(strategy.id(), new BigDecimal("1000.00"));
         stubLedger(strategy, current, "0");
 
@@ -273,7 +297,7 @@ class CycleRotationServiceTest {
     @Test
     @DisplayName("MAX — 재등록 도중 예외 발생 시 전략 PAUSED 후 재throw (좀비 사이클 방지)")
     void max_createCycleFails_pausesStrategyAndRethrows() {
-        Strategy strategy = strategy(StrategyCycleSeedType.MAX);
+        Strategy strategy = strategy(CycleRestartPolicy.REINVEST_ALL);
         StrategyCycle current = currentCycle(strategy.id(), new BigDecimal("1000.00"));
         RuntimeException boom = new RuntimeException("사이클 생성 실패");
         when(cycleSnapshotCreator.createCycleAndSnapshot(eq(strategy.id()), eq(STRATEGY_VERSION_ID), any(), eq(PRICE)))
@@ -293,7 +317,7 @@ class CycleRotationServiceTest {
     @Test
     @DisplayName("재등록 실패 알림 리스너가 던져도 원래 예외가 전파되고 알림 실패는 suppressed로 남는다")
     void rotationFailedNotifyFails_keepsOriginalException() {
-        Strategy strategy = strategy(StrategyCycleSeedType.MAX);
+        Strategy strategy = strategy(CycleRestartPolicy.REINVEST_ALL);
         StrategyCycle current = currentCycle(strategy.id(), new BigDecimal("1000.00"));
         RuntimeException boom = new RuntimeException("사이클 생성 실패");
         when(cycleSnapshotCreator.createCycleAndSnapshot(any(), any(), any(), any())).thenThrow(boom);
@@ -310,7 +334,7 @@ class CycleRotationServiceTest {
     @Test
     @DisplayName("PAUSE마저 실패하면 원래 예외에 suppressed로 남기고 재등록 실패 알림은 보내지 않는다")
     void pauseFails_keepsOriginalExceptionAndSkipsNotify() {
-        Strategy strategy = strategy(StrategyCycleSeedType.MAX);
+        Strategy strategy = strategy(CycleRestartPolicy.REINVEST_ALL);
         StrategyCycle current = currentCycle(strategy.id(), new BigDecimal("1000.00"));
         RuntimeException boom = new RuntimeException("사이클 생성 실패");
         when(cycleSnapshotCreator.createCycleAndSnapshot(any(), any(), any(), any())).thenThrow(boom);
@@ -327,7 +351,7 @@ class CycleRotationServiceTest {
     @Test
     @DisplayName("1주 미만으로 PAUSE한 뒤 알림 리스너가 던지면 재정지·재등록 실패 알림 없이 전파만 한다")
     void belowOneShare_listenerFails_doesNotRepauseOrNotifyRotationFailure() {
-        Strategy strategy = strategy(StrategyCycleSeedType.MAX);
+        Strategy strategy = strategy(CycleRestartPolicy.REINVEST_ALL);
         StrategyCycle current = currentCycle(strategy.id(), new BigDecimal("1000.00"));
         stubLedger(strategy, current, "50");
         lenient().doThrow(new RuntimeException("리스너 실패")).when(eventPublisher).publishEvent(any(StrategyAutoPausedEvent.class));
@@ -343,7 +367,7 @@ class CycleRotationServiceTest {
     @Test
     @DisplayName("MAX — 사이클 생성 성공 뒤 알림 리스너가 예외를 던져도 전략은 PAUSED되지 않는다")
     void max_listenerFailsAfterCycleCreated_doesNotPause() {
-        Strategy strategy = strategy(StrategyCycleSeedType.MAX);
+        Strategy strategy = strategy(CycleRestartPolicy.REINVEST_ALL);
         StrategyCycle current = currentCycle(strategy.id(), new BigDecimal("1000.00"));
         lenient().doThrow(new RuntimeException("리스너 실패")).when(eventPublisher).publishEvent(any(NewCycleStartedEvent.class));
 
@@ -358,7 +382,7 @@ class CycleRotationServiceTest {
     @Test
     @DisplayName("완료 이벤트 리스너가 던지면 전략 PAUSED 후 재throw — 사이클 생성 없음 (좀비 방지)")
     void completedEventListenerFails_pausesAndRethrows() {
-        Strategy strategy = strategy(StrategyCycleSeedType.MAX);
+        Strategy strategy = strategy(CycleRestartPolicy.REINVEST_ALL);
         StrategyCycle current = currentCycle(strategy.id(), new BigDecimal("1000.00"));
         doThrow(new NoSuchElementException("프로필 없음")).when(eventPublisher).publishEvent(any(CycleCompletedEvent.class));
 
@@ -374,7 +398,7 @@ class CycleRotationServiceTest {
     @Test
     @DisplayName("원장 조회가 던지면 전략 PAUSED 후 재throw")
     void ledgerReadFails_pausesAndRethrows() {
-        Strategy strategy = strategy(StrategyCycleSeedType.MAX);
+        Strategy strategy = strategy(CycleRestartPolicy.REINVEST_ALL);
         StrategyCycle current = currentCycle(strategy.id(), new BigDecimal("1000.00"));
         when(cyclePositionPort.findLatestOneByStrategyId(strategy.id())).thenThrow(new IllegalStateException("DB 장애"));
 
@@ -389,7 +413,7 @@ class CycleRotationServiceTest {
     @Test
     @DisplayName("정상 rotation — CycleCompletedEvent가 NewCycleStartedEvent보다 먼저 발행된다")
     void completedEventPublishedBeforeNewCycleStarted() {
-        Strategy strategy = strategy(StrategyCycleSeedType.MAX);
+        Strategy strategy = strategy(CycleRestartPolicy.REINVEST_ALL);
         StrategyCycle current = currentCycle(strategy.id(), new BigDecimal("1000.00"));
         stubLedger(strategy, current, "1200");
 

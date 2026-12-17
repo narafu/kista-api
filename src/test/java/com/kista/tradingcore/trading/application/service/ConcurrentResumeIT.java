@@ -63,7 +63,7 @@ class ConcurrentResumeIT {
         LocalDate today = LocalDate.now(TimeZones.KST);
         jdbc.update("INSERT INTO trading.accounts (id, user_id, nickname, broker, account_no, broker_account_code, app_key, secret_key) VALUES (?, ?, '재개IT', 'MOCK', ?, '01', ?, ?)",
                 accountId, userId, crypto.encrypt("12345678-01"), crypto.encrypt("key"), crypto.encrypt("secret"));
-        jdbc.update("INSERT INTO trading.strategy (id, account_id, type, ticker, status, cycle_seed_type, created_at) VALUES (?, ?, 'INFINITE', 'SOXL', 'PAUSED', 'NONE', now())",
+        jdbc.update("INSERT INTO trading.strategy (id, account_id, type, ticker, status, cycle_auto_start, created_at) VALUES (?, ?, 'INFINITE', 'SOXL', 'PAUSED', false, now())",
                 strategyId, accountId);
         jdbc.update("INSERT INTO trading.strategy_version (id, strategy_id, version_no, created_at) VALUES (?, ?, 1, now())", versionId, strategyId);
         jdbc.update("INSERT INTO trading.strategy_infinite_version (strategy_version_id, division_count) VALUES (?, 20)", versionId);

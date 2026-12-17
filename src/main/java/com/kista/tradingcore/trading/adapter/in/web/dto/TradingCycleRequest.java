@@ -11,7 +11,7 @@ import java.math.BigDecimal;
 import java.time.LocalDate;
 import com.kista.shared.kernel.StrategyType;
 import com.kista.shared.kernel.StrategyTicker;
-import com.kista.tradingcore.trading.domain.model.StrategyCycleSeedType;
+import com.kista.tradingcore.trading.domain.model.CycleRestartInput;
 import org.jspecify.annotations.Nullable;
 
 public record TradingCycleRequest(
@@ -21,8 +21,10 @@ public record TradingCycleRequest(
         @Nullable StrategyTicker ticker,
         @Schema(description = "초기 입금액 (PRIVACY: 배수 자동 산출 기준, VR: 예수금=초기 pool, DCA: 시작 원장 예수금 — 계좌 통화, 0 이상, 생략=0)", example = "2000.00")
         @Nullable BigDecimal initialDeposit,
-        @Schema(description = "연속 사이클 정책 (null이면 NONE)", example = "NONE")
-        @Nullable StrategyCycleSeedType cycleSeedType,
+        @Schema(description = "사이클 종료 후 새 사이클 자동 시작 여부 (등록: null이면 false, 수정: null이면 유지 — VR·DCA는 false만 허용)", example = "true")
+        @Nullable Boolean cycleAutoStart,
+        @Schema(description = "새 사이클에 넣을 직전 사이클 수익 비율(%) 0~100 — 100=수익 전액 재투자, 0=시작 금액 유지(손실 땐 남은 금액). 등록: null이면 100, 수정: null이면 유지 — VR·DCA는 지정 불가", example = "100", minimum = "0", maximum = "100")
+        @Nullable Integer cycleReinvestRate,
         @Schema(description = "분할 수 (null이면 런타임 기본값)", example = "20")
         @Nullable Integer divisionCount,
         @Schema(description = "중간부터 시작 — 등록 시점 기존 보유 수량 (null/0이면 빈 포지션에서 시작, 정수 — 숫자 또는 소수 문자열)", example = "10")
@@ -61,7 +63,7 @@ public record TradingCycleRequest(
         @Valid @Nullable DcaConfigRequest dca
 ) {
     public RegisterStrategyCommand toRegisterCommand() {
-        return new RegisterStrategyCommand(type, ticker, initialDeposit, cycleSeedType,
+        return new RegisterStrategyCommand(type, ticker, initialDeposit, cycleRestart(),
                 divisionCount,
                 initialHoldings, initialAvgPrice,
                 intervalWeeks, bandWidth,
@@ -73,6 +75,11 @@ public record TradingCycleRequest(
     }
 
     public UpdateStrategyCommand toUpdateCommand() {
-        return new UpdateStrategyCommand(cycleSeedType, initialDeposit);
+        return new UpdateStrategyCommand(cycleRestart(), initialDeposit);
+    }
+
+    // 두 필드를 그대로 묶는다 — null 해석(등록 기본값·수정 유지)은 서비스가 한다
+    private CycleRestartInput cycleRestart() {
+        return new CycleRestartInput(cycleAutoStart, cycleReinvestRate);
     }
 }

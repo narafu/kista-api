@@ -38,7 +38,7 @@ import java.util.Optional;
 
 import static com.kista.shared.kernel.OrderDirection.BUY;
 import static java.math.RoundingMode.HALF_UP;
-import com.kista.tradingcore.trading.domain.model.StrategyCycleSeedType;
+import com.kista.tradingcore.trading.domain.model.CycleRestartPolicy;
 import com.kista.shared.kernel.StrategyType;
 import com.kista.shared.kernel.StrategyTicker;
 import com.kista.shared.kernel.StrategyDefaults;
@@ -137,7 +137,7 @@ public class BacktestEngine {
 
             // (4) 접수 전 BUY 원장 예산 검증 — 운영 StrategyLedgerBudget.fit과 동일: BUY 지정가 합계(보정 주문 포함)가
             // 전략 원장 예수금을 넘으면 전략 축소안(fitBuysToBudget)을 1회 시도하고, 그래도 넘으면 BUY를 전부 거절한다
-            // 유휴 현금(MAINTAIN 초과분)은 운영처럼 예산에 넣지 않는다(마지막 캔들 주문은 체결 기회가 없어 판정 생략)
+            // 유휴 현금(재투자하지 않은 수익분)은 운영처럼 예산에 넣지 않는다(마지막 캔들 주문은 체결 기회가 없어 판정 생략)
             boolean rejected = false;
             BigDecimal budget = state.balance.deposit();
             if (nextSession != null && AccountBalance.buyTotal(planned).compareTo(budget) > 0) {
@@ -285,7 +285,7 @@ public class BacktestEngine {
 
         // 청산(어제 보유>0 → 오늘 0) 판정은 반드시 주문 생성 전 — 오늘 주문은 새 사이클의 0회차 주문이어야 한다
         if (state.balance.wholeShares() == 0 && state.prevDayHoldings > 0) {
-            if (!state.restartCycle(command.cycleSeedTypeOrMax(), candle, warnings)) return List.of();
+            if (!state.restartCycle(command.cycleRestart(), candle, warnings)) return List.of();
             state.resetReverseMode();
         }
         // 주문 생성은 보유수량을 바꾸지 않으므로 여기서 "오늘 종료 시점 보유수량"을 확정해도 안전하다(모든 분기 공통 통과 지점)
@@ -331,7 +331,7 @@ public class BacktestEngine {
         if (state.stopped) return List.of(); // 사이클 시드 정책으로 매매 중단된 뒤엔 주문 없음
         // 청산(어제 보유>0 → 오늘 0) 판정은 반드시 주문 생성 전 — 오늘 주문은 새 사이클 개장 자산(cycleStartAmount) 기준이어야 한다
         if (state.balance.wholeShares() == 0 && state.prevDayHoldings > 0
-                && !state.restartCycle(command.cycleSeedTypeOrMax(), candle, warnings)) {
+                && !state.restartCycle(command.cycleRestart(), candle, warnings)) {
             return List.of();
         }
         // 주문 생성은 보유수량을 바꾸지 않으므로 여기서 "오늘 종료 시점 보유수량"을 확정해도 안전하다
@@ -508,9 +508,9 @@ public class BacktestEngine {
     private static class DayState {
         AccountBalance balance;   // 현재 잔고
         BigDecimal principal;     // 원금 (시드 + 시작 보유분 평가금 + 실제 반영된 적립/인출 누계)
-        BigDecimal idleCash = BigDecimal.ZERO; // 전략 밖 유휴 현금 — MAINTAIN 재시작 때 시작 금액을 넘는 초과분(평가금엔 포함)
+        BigDecimal idleCash = BigDecimal.ZERO; // 전략 밖 유휴 현금 — 재시작 때 재투자하지 않은 수익분(평가금엔 포함)
         BigDecimal cycleStartAmount; // 현재 사이클 시작 금액 — 운영 StrategyCycle.startAmount(개장 예수금 + 개장 보유분 시장가)
-        boolean stopped;          // 사이클 시드 정책(NONE·MAINTAIN 잔고 부족)으로 매매를 멈췄는지
+        boolean stopped;          // 재시작 정책(자동 시작 꺼짐·새 시드 1주 미만)으로 매매를 멈췄는지
         int tradeCount;           // 체결 건수 누계
         int cycleCount = 1;       // 진행된 사이클 수
         final List<LocalDate> cycleStartDates = new ArrayList<>(); // 두 번째 사이클부터 각 사이클 시작일
@@ -540,24 +540,24 @@ public class BacktestEngine {
         }
 
         // 청산 후 사이클 재시작 — 운영 CycleRotationService와 같은 원장 기준 의미론(증권사 잔고 조회 없음)
-        // 시드: MAX = 원장 예수금 전액, MAINTAIN = min(현재 사이클 시작 금액, 원장 예수금) — 손실 뒤엔 남은 돈, 수익 뒤엔 원래 시드
-        // false면 매매 중단: NONE은 운영처럼 전략 일시중지, 시드가 1주 가격(청산일 종가) 미만이면 운영처럼 새 사이클 없이 일시중지
-        boolean restartCycle(StrategyCycleSeedType seedType, DailyCandle candle, List<String> warnings) {
+        // 시드: CycleRestartPolicy.nextSeed — 손실 뒤엔 남은 돈 전부, 수익 뒤엔 시작 금액 + 수익 × 재투자 비율
+        // false면 매매 중단: 자동 시작 꺼짐은 운영처럼 전략 일시중지, 시드가 1주 가격(청산일 종가) 미만이면 운영처럼 새 사이클 없이 일시중지
+        boolean restartCycle(CycleRestartPolicy policy, DailyCandle candle, List<String> warnings) {
             LocalDate date = candle.date();
-            if (seedType == StrategyCycleSeedType.NONE) {
+            if (!policy.autoStart()) {
                 stopped = true;
                 warnings.add(date + ": 사이클이 종료되어 이후 매매를 중단했습니다(사이클 종료 후 재시작 안 함).");
                 return false;
             }
             BigDecimal ledger = balance.deposit();
-            BigDecimal seed = seedType == StrategyCycleSeedType.MAX ? ledger : cycleStartAmount.min(ledger);
+            BigDecimal seed = policy.nextSeed(cycleStartAmount, ledger);
             if (seed.compareTo(candle.close()) < 0) {
                 stopped = true;
                 warnings.add(date + ": 새 사이클 시작 금액(" + usd(seed) + ")이 1주 가격(" + usd(candle.close())
                         + ")보다 적어 새 사이클을 시작하지 못하고 매매를 중단했습니다.");
                 return false;
             }
-            // 시드를 넘는 원장 예수금(MAINTAIN 수익분)은 전략 밖 유휴 현금으로 — 평가금엔 남고 매수 예산엔 쓰이지 않는다
+            // 시드를 넘는 원장 예수금(재투자하지 않은 수익분)은 전략 밖 유휴 현금으로 — 평가금엔 남고 매수 예산엔 쓰이지 않는다
             idleCash = idleCash.add(ledger.subtract(seed));
             balance = balance.withDeposit(seed);
             cycleStartAmount = seed;

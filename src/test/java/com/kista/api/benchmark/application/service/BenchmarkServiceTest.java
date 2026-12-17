@@ -79,7 +79,7 @@ class BenchmarkServiceTest {
                         .type(strategy.type())
                         .status(null)
                         .ticker(strategy.ticker())
-                        .cycleSeedType(null)
+                        .cycleRestart(null)
                         .build(),
                 currency);
     }

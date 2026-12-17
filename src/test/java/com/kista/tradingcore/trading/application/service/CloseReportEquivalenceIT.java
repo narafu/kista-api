@@ -365,7 +365,7 @@ class CloseReportEquivalenceIT {
                 with(MARKET_CLOSE,
                         "AppErrorRaisedEvent AppErrorRaisedEvent[errorType=RuntimeException, message=" + guard,
                         "TradingErrorEvent admin " + guard,
-                        "CycleCompletedEvent CycleCompletedEvent[userId=<id>, accountId=<id>, accountNickname=동등성IT, strategyType=PRIVACY, ticker=SOXL, cycleSeedType=MAINTAIN]",
+                        "CycleCompletedEvent CycleCompletedEvent[userId=<id>, accountId=<id>, accountNickname=동등성IT, strategyType=PRIVACY, ticker=SOXL, cycleRestart=CycleRestartPolicy[autoStart=true, reinvestRate=0]]",
                         "NewCycleStartedEvent NewCycleStartedEvent[userId=<id>, accountId=<id>, accountNickname=동등성IT, strategyType=PRIVACY, ticker=SOXL, initialDeposit=7100.00]",
                         "TradingReportReadyEvent bought=0 sold=2100.00 legs=1 enabled=true",
                         REPORT_PUSH,
@@ -574,8 +574,9 @@ class CloseReportEquivalenceIT {
         jdbc.update("INSERT INTO trading.accounts (id, user_id, nickname, broker, account_no, broker_account_code, app_key, secret_key) "
                         + "VALUES (?, ?, '동등성IT', 'TOSS', ?, '01', ?, ?)",
                 accountId, userId, crypto.encrypt("74420614-01"), crypto.encrypt("key"), crypto.encrypt("secret"));
-        jdbc.update("INSERT INTO trading.strategy (id, account_id, type, ticker, status, cycle_seed_type, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
-                strategyId, accountId, type, ticker.name(), status, seedType, cycleCreated);
+        // seedType은 옛 3값 표기(NONE=자동 시작 끔, MAINTAIN=재투자 0%, MAX=재투자 100%)를 V29 백필 규칙대로 옮긴다
+        jdbc.update("INSERT INTO trading.strategy (id, account_id, type, ticker, status, cycle_auto_start, cycle_reinvest_rate, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+                strategyId, accountId, type, ticker.name(), status, !"NONE".equals(seedType), "MAINTAIN".equals(seedType) ? 0 : 100, cycleCreated);
         jdbc.update("INSERT INTO trading.strategy_version (id, strategy_id, version_no, created_at) VALUES (?, ?, 1, ?)", versionId, strategyId, cycleCreated);
         jdbc.update("INSERT INTO trading.strategy_cycle (id, strategy_id, strategy_version_id, start_amount, open_amount, start_date, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
                 cycleId, strategyId, versionId, new BigDecimal(startAmount), new BigDecimal(startAmount), today.minusDays(startDaysAgo), cycleCreated);

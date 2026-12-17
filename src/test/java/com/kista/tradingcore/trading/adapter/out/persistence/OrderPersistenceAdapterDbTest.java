@@ -59,8 +59,8 @@ class OrderPersistenceAdapterDbTest extends DataJpaTestBase {
                 "INSERT INTO trading.accounts (id, user_id, nickname, broker, account_no, broker_account_code, app_key, secret_key, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, now(), now())",
                 accountId, userId, "테스트계좌", "TOSS", "74420614", "01", "key", "secret");
         jdbcTemplate.update(
-                "INSERT INTO trading.strategy (id, account_id, type, ticker, status, cycle_seed_type, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, now(), now())",
-                strategyId, accountId, "VR", "SOXL", "ACTIVE", "NONE");
+                "INSERT INTO trading.strategy (id, account_id, type, ticker, status, cycle_auto_start, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, now(), now())",
+                strategyId, accountId, "VR", "SOXL", "ACTIVE", false);
         jdbcTemplate.update(
                 "INSERT INTO trading.strategy_version (id, strategy_id, version_no, created_at) VALUES (?, ?, ?, now())",
                 strategyVersionId, strategyId, 1);
@@ -531,8 +531,8 @@ class OrderPersistenceAdapterDbTest extends DataJpaTestBase {
         UUID otherStrategy = UUID.randomUUID();
         UUID otherVersion = UUID.randomUUID();
         UUID foreignCycle = UUID.randomUUID();
-        jdbcTemplate.update("INSERT INTO trading.strategy (id, account_id, type, ticker, status, cycle_seed_type, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, now(), now())",
-                otherStrategy, accountId, "INFINITE", "TQQQ", "ACTIVE", "NONE");
+        jdbcTemplate.update("INSERT INTO trading.strategy (id, account_id, type, ticker, status, cycle_auto_start, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, now(), now())",
+                otherStrategy, accountId, "INFINITE", "TQQQ", "ACTIVE", false);
         jdbcTemplate.update("INSERT INTO trading.strategy_version (id, strategy_id, version_no, created_at) VALUES (?, ?, ?, now())", otherVersion, otherStrategy, 1);
         jdbcTemplate.update("INSERT INTO trading.strategy_cycle (id, strategy_id, strategy_version_id, start_amount, open_amount, start_date, created_at) VALUES (?, ?, ?, ?, 0, ?, now())",
                 foreignCycle, otherStrategy, otherVersion, new BigDecimal("1000.00"), LocalDate.now());

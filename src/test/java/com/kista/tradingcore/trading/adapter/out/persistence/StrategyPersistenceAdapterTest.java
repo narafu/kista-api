@@ -26,7 +26,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static com.kista.tradingcore.support.TradingFixtures.aStrategy;
 import com.kista.tradingcore.trading.domain.model.StrategyStatus;
 import com.kista.shared.kernel.StrategyTicker;
-import com.kista.tradingcore.trading.domain.model.StrategyCycleSeedType;
+import com.kista.tradingcore.trading.domain.model.CycleRestartPolicy;
 
 @Import({
         StrategyPersistenceAdapter.class,
@@ -209,7 +209,7 @@ class StrategyPersistenceAdapterTest extends DataJpaTestBase {
         UUID versionId = UUID.randomUUID();
         UUID cycleId = UUID.randomUUID();
         jdbcTemplate.update(
-                "INSERT INTO trading.strategy (id, account_id, type, ticker, status, cycle_seed_type, created_at, updated_at) VALUES (?, ?, 'INFINITE', 'SOXL', ?, 'NONE', now(), now())",
+                "INSERT INTO trading.strategy (id, account_id, type, ticker, status, cycle_auto_start, created_at, updated_at) VALUES (?, ?, 'INFINITE', 'SOXL', ?, false, now(), now())",
                 strategyId, acct, strategyStatus);
         jdbcTemplate.update("INSERT INTO trading.strategy_version (id, strategy_id, version_no, created_at) VALUES (?, ?, 1, now())", versionId, strategyId);
         jdbcTemplate.update(
@@ -264,7 +264,7 @@ class StrategyPersistenceAdapterTest extends DataJpaTestBase {
     }
 
     @Test
-    void updateCycleSeedTypeUnlessArchived_changesOnlySeedTypeAndKeepsArchived() {
+    void updateCycleRestartUnlessArchived_changesOnlyPolicyAndKeepsArchived() {
         Strategy archived = strategyAdapter.save(aStrategy()
                 .id(null)
                 .accountId(accountId)
@@ -278,17 +278,17 @@ class StrategyPersistenceAdapterTest extends DataJpaTestBase {
                 .build());
         entityManager.flush();
 
-        assertThat(strategyAdapter.updateCycleSeedTypeUnlessArchived(archived.id(), StrategyCycleSeedType.MAINTAIN)).isFalse();
-        assertThat(strategyAdapter.updateCycleSeedTypeUnlessArchived(paused.id(), StrategyCycleSeedType.MAINTAIN)).isTrue();
+        assertThat(strategyAdapter.updateCycleRestartUnlessArchived(archived.id(), new CycleRestartPolicy(true, 37))).isFalse();
+        assertThat(strategyAdapter.updateCycleRestartUnlessArchived(paused.id(), new CycleRestartPolicy(true, 37))).isTrue();
         entityManager.clear();
 
         // ARCHIVED 행은 정책·상태 모두 불변, 그 외 행은 정책만 바뀌고 status는 그대로
         Strategy archivedAfter = strategyAdapter.findByIdOrThrow(archived.id());
         assertThat(archivedAfter.status()).isEqualTo(StrategyStatus.ARCHIVED);
-        assertThat(archivedAfter.cycleSeedType()).isEqualTo(StrategyCycleSeedType.NONE);
+        assertThat(archivedAfter.cycleRestart()).isEqualTo(CycleRestartPolicy.STOP);
         Strategy pausedAfter = strategyAdapter.findByIdOrThrow(paused.id());
         assertThat(pausedAfter.status()).isEqualTo(StrategyStatus.PAUSED);
-        assertThat(pausedAfter.cycleSeedType()).isEqualTo(StrategyCycleSeedType.MAINTAIN);
+        assertThat(pausedAfter.cycleRestart()).isEqualTo(new CycleRestartPolicy(true, 37));
     }
 
     @Test
@@ -326,7 +326,7 @@ class StrategyPersistenceAdapterTest extends DataJpaTestBase {
     void conditionalStatusWrites_workWithoutOuterTransaction() {
         UUID id = UUID.randomUUID();
         jdbcTemplate.update(
-                "INSERT INTO trading.strategy (id, account_id, type, ticker, status, cycle_seed_type, created_at, updated_at) VALUES (?, ?, 'INFINITE', 'SOXL', 'ACTIVE', 'NONE', now(), now())",
+                "INSERT INTO trading.strategy (id, account_id, type, ticker, status, cycle_auto_start, created_at, updated_at) VALUES (?, ?, 'INFINITE', 'SOXL', 'ACTIVE', false, now(), now())",
                 id, accountId);
         try {
             assertThat(strategyAdapter.updateStatusUnlessArchived(id, StrategyStatus.PAUSED)).isTrue();

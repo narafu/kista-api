@@ -22,6 +22,6 @@ public class CycleEndedNotifier {
     public void onCycleEnded(CycleEndedEvent event) {
         TradingUserProfile profile = TradingUserProfiles.requireProfile(userProfilePort, event.userId());
         userNotificationAdapter.notifyCycleCompleted(profile, event.accountNickname(),
-                event.strategyType(), event.ticker(), event.cycleSeedType());
+                event.strategyType(), event.ticker(), event.cycleRestart());
     }
 }

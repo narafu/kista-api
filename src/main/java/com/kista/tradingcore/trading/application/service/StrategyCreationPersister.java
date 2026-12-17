@@ -2,7 +2,7 @@ package com.kista.tradingcore.trading.application.service;
 
 import com.kista.tradingcore.matching.domain.model.DcaStrategyConfig;
 import com.kista.tradingcore.matching.domain.model.StrategyVrDetail;
-import com.kista.tradingcore.trading.domain.model.StrategyCycleSeedType;
+import com.kista.tradingcore.trading.domain.model.CycleRestartPolicy;
 import com.kista.tradingcore.trading.domain.model.StrategyStatus;
 import com.kista.shared.kernel.StrategyType;
 import com.kista.tradingcore.trading.application.port.output.*;
@@ -36,7 +36,7 @@ class StrategyCreationPersister {
     // 저장 입력 — 같은 타입 인자(BigDecimal 7)의 자리 바뀜을 막으려고 묶는다
     // resolved: 런타임 정책이 해석한 ticker·divisionCount·VR 주기/밴드/적립액, ramp: VR 등록일 때만 non-null,
     // vrValue: VR V값(override 반영) — 비VR은 null, dca: DCA 등록일 때만 non-null
-    record Draft(UUID accountId, StrategyType type, StrategyCycleSeedType seedType, ResolvedCreation resolved,
+    record Draft(UUID accountId, StrategyType type, CycleRestartPolicy cycleRestart, ResolvedCreation resolved,
                  VrRampParams ramp, BigDecimal initialDeposit, BigDecimal initialHoldings, BigDecimal initialAvgPrice,
                  BigDecimal marketPrice, BigDecimal startAmount, BigDecimal openAmount, BigDecimal vrValue, LocalDate scheduledStart,
                  DcaStrategyConfig dca) {}
@@ -45,7 +45,7 @@ class StrategyCreationPersister {
     Strategy persist(Draft d) {
         ResolvedCreation resolved = d.resolved();
         // strategy → strategy_versions → 전략 타입별 detail 순 저장
-        Strategy saved = strategyPort.save(new Strategy(null, d.accountId(), d.type(), StrategyStatus.ACTIVE, resolved.ticker(), d.seedType()));
+        Strategy saved = strategyPort.save(new Strategy(null, d.accountId(), d.type(), StrategyStatus.ACTIVE, resolved.ticker(), d.cycleRestart()));
         StrategyVersion version = strategyVersionPort.save(
                 new StrategyVersion(null, saved.id(), strategyVersionPort.nextVersionNo(saved.id()), null)
         );

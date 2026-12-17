@@ -21,7 +21,6 @@ import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import com.kista.shared.kernel.StrategyType;
 import com.kista.shared.kernel.StrategyTicker;
-import com.kista.tradingcore.trading.domain.model.StrategyCycleSeedType;
 
 @WebMvcTest(MetaController.class)
 @Execution(ExecutionMode.SAME_THREAD)
@@ -92,13 +91,11 @@ class MetaControllerTest {
     }
 
     @Test
-    void getBundle_authenticated_includesCycleSeedTypes() throws Exception {
+    void getBundle_authenticated_hasNoCycleSeedTypes() throws Exception {
         mockMvc.perform(get("/api/meta")
                         .with(authentication(userToken(DEV_USER_UUID))))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.cycleSeedTypes").isArray())
-                .andExpect(jsonPath("$.cycleSeedTypes.length()").value(StrategyCycleSeedType.values().length))
-                .andExpect(jsonPath("$.cycleSeedTypes[?(@.code=='MAINTAIN')].label").value(org.hamcrest.Matchers.contains("투자금 유지")));
+                .andExpect(jsonPath("$.cycleSeedTypes").doesNotExist()); // 재시작 정책은 enum이 아니라 자동 시작 boolean + 비율 숫자
     }
 
     @Test

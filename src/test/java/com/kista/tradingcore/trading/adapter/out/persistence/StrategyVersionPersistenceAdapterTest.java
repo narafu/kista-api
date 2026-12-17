@@ -38,8 +38,8 @@ class StrategyVersionPersistenceAdapterTest extends DataJpaTestBase {
                 "INSERT INTO trading.accounts (id, user_id, nickname, broker, account_no, broker_account_code, app_key, secret_key, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, now(), now())",
                 accountId, userId, "테스트계좌", "TOSS", "74420614", "01", "key", "secret");
         jdbcTemplate.update(
-                "INSERT INTO trading.strategy (id, account_id, type, ticker, status, cycle_seed_type, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, now(), now())",
-                strategyId, accountId, "VR", "TQQQ", "ACTIVE", "NONE");
+                "INSERT INTO trading.strategy (id, account_id, type, ticker, status, cycle_auto_start, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, now(), now())",
+                strategyId, accountId, "VR", "TQQQ", "ACTIVE", false);
     }
 
     // 계좌당 활성 종목 유니크 인덱스 때문에 전략마다 다른 종목을 쓴다
@@ -49,8 +49,8 @@ class StrategyVersionPersistenceAdapterTest extends DataJpaTestBase {
     private UUID insertStrategy() {
         UUID newStrategyId = UUID.randomUUID();
         jdbcTemplate.update(
-                "INSERT INTO trading.strategy (id, account_id, type, ticker, status, cycle_seed_type, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, now(), now())",
-                newStrategyId, accountId, "VR", tickers.next().name(), "ACTIVE", "NONE");
+                "INSERT INTO trading.strategy (id, account_id, type, ticker, status, cycle_auto_start, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, now(), now())",
+                newStrategyId, accountId, "VR", tickers.next().name(), "ACTIVE", false);
         return newStrategyId;
     }
 

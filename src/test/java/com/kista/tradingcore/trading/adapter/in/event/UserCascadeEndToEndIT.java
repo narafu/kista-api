@@ -69,7 +69,7 @@ class UserCascadeEndToEndIT {
         jdbcTemplate.update("INSERT INTO trading.accounts (id, user_id, nickname, broker, account_no, broker_account_code, app_key, secret_key, created_at, updated_at) "
                         + "VALUES (?, ?, ?, 'TOSS', ?, '01', ?, ?, now(), now())",
                 accountId, userId, "탈퇴IT", crypto.encrypt("74420614-01"), crypto.encrypt("key"), crypto.encrypt("secret"));
-        jdbcTemplate.update("INSERT INTO trading.strategy (id, account_id, type, ticker, status, cycle_seed_type, created_at, updated_at) VALUES (?, ?, 'VR', 'SOXL', 'ACTIVE', 'NONE', now(), now())",
+        jdbcTemplate.update("INSERT INTO trading.strategy (id, account_id, type, ticker, status, cycle_auto_start, created_at, updated_at) VALUES (?, ?, 'VR', 'SOXL', 'ACTIVE', false, now(), now())",
                 strategyId, accountId);
         jdbcTemplate.update("INSERT INTO trading.strategy_version (id, strategy_id, version_no, created_at) VALUES (?, ?, 1, now())", versionId, strategyId);
         jdbcTemplate.update("INSERT INTO trading.strategy_cycle (id, strategy_id, strategy_version_id, start_amount, open_amount, start_date, created_at) VALUES (?, ?, ?, ?, 0, ?, now())",

@@ -19,7 +19,7 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 import com.kista.shared.kernel.StrategyType;
 import com.kista.shared.kernel.StrategyTicker;
-import com.kista.tradingcore.trading.domain.model.StrategyCycleSeedType;
+import com.kista.tradingcore.trading.domain.model.CycleRestartPolicy;
 
 @ExtendWith(MockitoExtension.class)
 class CycleEndedNotifierTest {
@@ -35,12 +35,12 @@ class CycleEndedNotifierTest {
         TradingUserProfile profile = new TradingUserProfile(userId, Map.of(), "token", "chat");
         when(userProfilePort.findByUserId(userId)).thenReturn(Optional.of(profile));
         CycleEndedEvent event = new CycleEndedEvent(userId, accountId, "테스트계좌",
-                StrategyType.PRIVACY, StrategyTicker.SOXL, StrategyCycleSeedType.NONE);
+                StrategyType.PRIVACY, StrategyTicker.SOXL, CycleRestartPolicy.STOP);
 
         notifier.onCycleEnded(event);
 
         verify(userNotificationAdapter).notifyCycleCompleted(profile, "테스트계좌",
-                StrategyType.PRIVACY, StrategyTicker.SOXL, StrategyCycleSeedType.NONE);
+                StrategyType.PRIVACY, StrategyTicker.SOXL, CycleRestartPolicy.STOP);
     }
 
     // profile 미존재(탈퇴 soft-delete) 시 예외 없이 채널 없는 프로필로 넘기는지 검증
@@ -51,11 +51,11 @@ class CycleEndedNotifierTest {
         UUID accountId = UUID.randomUUID();
         when(userProfilePort.findByUserId(userId)).thenReturn(Optional.empty());
         CycleEndedEvent event = new CycleEndedEvent(userId, accountId, "테스트계좌",
-                StrategyType.PRIVACY, StrategyTicker.SOXL, StrategyCycleSeedType.NONE);
+                StrategyType.PRIVACY, StrategyTicker.SOXL, CycleRestartPolicy.STOP);
 
         notifier.onCycleEnded(event);
 
         verify(userNotificationAdapter).notifyCycleCompleted(new TradingUserProfile(userId, Map.of(), null, null), "테스트계좌",
-                StrategyType.PRIVACY, StrategyTicker.SOXL, StrategyCycleSeedType.NONE);
+                StrategyType.PRIVACY, StrategyTicker.SOXL, CycleRestartPolicy.STOP);
     }
 }

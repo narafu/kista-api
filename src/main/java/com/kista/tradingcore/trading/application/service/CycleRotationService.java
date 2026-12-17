@@ -22,11 +22,10 @@ import org.springframework.stereotype.Service;
 
 import java.util.NoSuchElementException;
 import java.math.BigDecimal;
-import com.kista.tradingcore.trading.domain.model.StrategyCycleSeedType;
 import com.kista.shared.kernel.StrategyDefaults;
 
-// 사이클 종료(holdings==0) 시 CycleSeedType 정책에 따라 새 StrategyCycle + 시작 스냅샷 생성
-// NONE → 전략 PAUSED / MAX → 내부 원장 / MAINTAIN → min(시작 시드, 직전 사이클 최종 원장) — 증권사 잔고 조회 없음
+// 사이클 종료(holdings==0) 시 재시작 정책(CycleRestartPolicy)에 따라 새 StrategyCycle + 시작 스냅샷 생성
+// 자동 시작 꺼짐 → 전략 PAUSED / 켜짐 → 직전 사이클 최종 원장 기준 시드(손실은 전부, 수익은 재투자 비율만큼) — 증권사 잔고 조회 없음
 // 완료 이벤트(CycleCompletedEvent) 발행도 여기서 — 어떤 리스너 예외든 PAUSE 보장 try 안에서 나가야 좀비(ACTIVE+종료 사이클)가 안 생긴다
 // package-private — application/service 패키지 전용
 @Service
@@ -37,7 +36,7 @@ class CycleRotationService {
     private final StrategyPort strategyPort;                   // 시스템 자동 일시중지(사이클 재등록 실패)에도 사용
     private final StrategyVersionPort strategyVersionPort;     // 활성 전략 버전 조회/종료
     private final StrategyInfiniteDetailPort strategyInfiniteDetailPort;
-    private final CyclePositionPort cyclePositionPort;         // MAX 시드 계산용 최신 포지션 조회 (읽기 전용)
+    private final CyclePositionPort cyclePositionPort;         // 다음 시드 계산용 최신 포지션(원장) 조회 (읽기 전용)
     private final CycleSnapshotCreator cycleSnapshotCreator;   // StrategyCycle + CyclePosition 원자적 저장
     private final ApplicationEventPublisher eventPublisher;    // 새 사이클 시작 이벤트 발행 (재등록 완료) + 관리자 알림 이벤트 (잔고 부족·오류)
     private final CycleOrderStrategies cycleStrategies;        // 전략 타입별 최소금액 정책
@@ -51,21 +50,20 @@ class CycleRotationService {
         try {
             // 완료 이벤트는 맨 앞 — NewCycleStartedEvent보다 먼저 나가야 알림 순서가 유지된다
             eventPublisher.publishEvent(new CycleCompletedEvent(userProfile.userId(), account.id(), account.nickname(),
-                    strategy.type(), strategy.ticker(), strategy.cycleSeedType()));
+                    strategy.type(), strategy.ticker(), strategy.cycleRestart()));
 
-            if (strategy.cycleSeedType() == StrategyCycleSeedType.NONE) {
-                // NONE → 전략 PAUSED (연속 없음)
+            if (!strategy.cycleRestart().autoStart()) {
+                // 자동 시작 꺼짐 → 전략 PAUSED (연속 없음)
                 strategyPort.pause(strategy.id());
                 pausedByPolicy = true;
-                log.info("[strategyId={}] 사이클 종료 (NONE) → PAUSED", strategy.id());
+                log.info("[strategyId={}] 사이클 종료 (자동 시작 꺼짐) → PAUSED", strategy.id());
                 return;
             }
 
             // 시드는 전략 자신의 원장(마지막 CyclePosition.deposit)만으로 정한다 — 원장 이상으로 키울 수 없으므로 부족 분기가 없다
-            BigDecimal maxSeed = calcLastPositionDeposit(strategy, currentCycle);
-            targetSeed = strategy.cycleSeedType() == StrategyCycleSeedType.MAX
-                    ? maxSeed
-                    : currentCycle.maintainSeed(maxSeed); // MAINTAIN: 손실 뒤엔 남은 돈으로, 수익 뒤엔 원래 시드로(시작 금액 0이면 원장 전액)
+            BigDecimal ledger = calcLastPositionDeposit(strategy, currentCycle);
+            // 손실 뒤엔 남은 돈 전부, 수익 뒤엔 시작 금액 + 수익 × 재투자 비율(시작 금액 0이면 원장 전액) — 비율 밖 수익은 미배정 현금으로 남는다
+            targetSeed = currentCycle.nextSeed(strategy.cycleRestart(), ledger);
 
             // 1주도 못 사는 시드는 0회차 매수가 원장 상한에 막혀 교착 — 새 사이클 없이 PAUSED (가격 모르면 0 이하만 판정)
             // 관리자 알림은 최소금액 미달과 같은 이벤트, 사용자에게는 자동 일시정지 알림
@@ -82,7 +80,7 @@ class CycleRotationService {
 
             // 최소금액 가드 — 전략 타입별 정책은 전략 객체에 위임. 미달이어도 재등록 자체는 차단하지 않고
             // 정보성 알림만 발행한다(예전엔 여기서 재등록을 취소했으나, 그러면 새 사이클 없이 종료 사이클만 남는
-            // "좀비 사이클" 상태가 되어 BatchContextFactory가 매 배치마다 오류 알림을 반복 발행했다) — cycleSeedType대로
+            // "좀비 사이클" 상태가 되어 BatchContextFactory가 매 배치마다 오류 알림을 반복 발행했다) — 재시작 정책대로
             // 그대로 등록해 축소된 시드로라도 매매가 이어지게 하고, 부족 여부는 알림으로만 알린다
             int divisionCount = strategyInfiniteDetailPort.findActiveByStrategyId(strategy.id())
                     .map(StrategyInfiniteDetail::divisionCount)
@@ -117,7 +115,7 @@ class CycleRotationService {
             }
             throw e;
         }
-        log.info("[strategyId={}] 사이클 재등록 완료: {} → targetSeed={}", strategy.id(), strategy.cycleSeedType(), targetSeed);
+        log.info("[strategyId={}] 사이클 재등록 완료: {} → targetSeed={}", strategy.id(), strategy.cycleRestart().label(), targetSeed);
 
         if (minRequired != null && targetSeed.compareTo(minRequired) < 0) {
             log.warn("[strategyId={}] 최소금액 미달 — 축소된 시드로 재등록 진행: {} < {}", strategy.id(), targetSeed, minRequired);
@@ -127,7 +125,7 @@ class CycleRotationService {
                 strategy.type(), strategy.ticker(), targetSeed)); // 사용자 알림 이벤트
     }
 
-    // 마지막 CyclePosition의 deposit = MAX 시드의 내부 원장 기준
+    // 마지막 CyclePosition의 deposit = 다음 시드의 내부 원장 기준
     private BigDecimal calcLastPositionDeposit(Strategy strategy, StrategyCycle currentCycle) {
         return cyclePositionPort.findLatestOneByStrategyId(strategy.id())
                 .map(CyclePosition::deposit)

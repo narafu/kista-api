@@ -2,7 +2,8 @@ package com.kista.tradingcore.trading.application.service;
 
 import com.kista.tradingcore.calendar.application.port.output.MarketCalendarPort;
 import com.kista.shared.kernel.Currency;
-import com.kista.tradingcore.trading.domain.model.StrategyCycleSeedType;
+import com.kista.tradingcore.trading.domain.model.CycleRestartPolicy;
+import com.kista.tradingcore.trading.domain.model.CycleRestartInput;
 import com.kista.tradingcore.account.application.port.output.AccountPort;
 import com.kista.tradingcore.trading.application.event.StrategyCapitalChangedEvent;
 import com.kista.tradingcore.trading.application.port.output.CycleCapitalEventPort;
@@ -60,12 +61,10 @@ class StrategyUpdateWriter {
         Strategy strategy = owned.strategy();
         requireUpdatable(strategy, cmd);
 
-        StrategyCycleSeedType seedType = cmd.cycleSeedType() != null
-                ? cmd.cycleSeedType()
-                : strategy.cycleSeedType();
-        Strategy updated = strategy.withCycleSeedType(seedType);
-        // cycleSeedType 컬럼만 조건부 갱신 — save()는 status까지 덮어써 동시 보관(ARCHIVED)을 되돌릴 수 있다
-        if (!strategyPort.updateCycleSeedTypeUnlessArchived(strategyId, seedType)) {
+        CycleRestartPolicy cycleRestart = resolveCycleRestart(strategy, cmd);
+        Strategy updated = strategy.withCycleRestart(cycleRestart);
+        // 재시작 정책 컬럼만 조건부 갱신 — save()는 status까지 덮어써 동시 보관(ARCHIVED)을 되돌릴 수 있다
+        if (!strategyPort.updateCycleRestartUnlessArchived(strategyId, cycleRestart)) {
             throw new IllegalStateException("종료된 전략은 변경할 수 없습니다."); // 사전 검사 이후 동시 종료된 경합
         }
 
@@ -74,7 +73,7 @@ class StrategyUpdateWriter {
             eventPublisher.publishEvent(new StrategyCapitalChangedEvent(requesterId));
         }
 
-        log.info("[strategyId={}] 전략 수정: cycleSeedType={}", strategyId, seedType);
+        log.info("[strategyId={}] 전략 수정: cycleRestart={}", strategyId, cycleRestart.label());
         return detailAssembler.toDetail(updated, owned.account().broker().getCurrency());
     }
 
@@ -83,6 +82,7 @@ class StrategyUpdateWriter {
     public void validate(UUID strategyId, UUID requesterId, UpdateStrategyCommand cmd, BigDecimal minSeed) {
         OwnedStrategy owned = OwnedStrategy.load(strategyPort, accountPort, strategyId, requesterId);
         requireUpdatable(owned.strategy(), cmd);
+        resolveCycleRestart(owned.strategy(), cmd);
         if (cmd.newSeed() != null) {
             FieldRejectedException.attribute("initialDeposit", () -> requireValidSeed(cmd.newSeed(), owned.currency()));
             StrategyCycle cycle = strategyCyclePort.requireLatestByStrategyId(strategyId);
@@ -102,10 +102,19 @@ class StrategyUpdateWriter {
                     ? "VR 전략의 시작 예수금은 일반 수정으로 변경할 수 없습니다. VR 재설정을 이용해야 합니다."
                     : "DCA 전략의 예수금은 일반 수정으로 변경할 수 없습니다. 투자금 추가·인출을 이용해야 합니다.");
         }
-        // 연속 사이클 정책 미지원 전략(VR·DCA)은 NONE으로 고정된다
-        if (!strategy.supportsCycleSeed() && cmd.cycleSeedType() != null && cmd.cycleSeedType() != StrategyCycleSeedType.NONE) {
-            throw new FieldRejectedException("cycleSeedType", strategy.type().getDescription() + " 전략의 연속 사이클 정책은 변경할 수 없습니다.");
+        // 재시작 정책 미지원 전략(VR·DCA)은 STOP으로 고정된다 — 자동 시작 끄기(false)만 허용, 비율 지정은 거부
+        CycleRestartInput input = cmd.cycleRestart();
+        if (!strategy.supportsCycleSeed() && input != null
+                && (Boolean.TRUE.equals(input.autoStart()) || input.reinvestRate() != null)) {
+            String field = Boolean.TRUE.equals(input.autoStart()) ? "cycleAutoStart" : "cycleReinvestRate";
+            throw new FieldRejectedException(field, strategy.type().getDescription() + " 전략의 사이클 재시작 정책은 변경할 수 없습니다.");
         }
+    }
+
+    // 요청 값을 현재 정책 위에 덮어쓴다 — 비율 범위(0~100) 위반은 cycleReinvestRate 필드 오류
+    private static CycleRestartPolicy resolveCycleRestart(Strategy strategy, UpdateStrategyCommand cmd) {
+        if (cmd.cycleRestart() == null || cmd.cycleRestart().isEmpty()) return strategy.cycleRestart();
+        return FieldRejectedException.attribute("cycleReinvestRate", () -> cmd.cycleRestart().applyTo(strategy.cycleRestart()));
     }
 
     // 시드 입력 검증 — 0 초과, 계좌 통화 자릿수 이하 (HTTP 전 선검증에도 쓴다)

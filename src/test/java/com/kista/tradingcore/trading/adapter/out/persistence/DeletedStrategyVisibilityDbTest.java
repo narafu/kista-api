@@ -89,8 +89,8 @@ class DeletedStrategyVisibilityDbTest extends DataJpaTestBase {
         UUID strategyId = UUID.randomUUID();
         UUID versionId = UUID.randomUUID();
         UUID cycleId = UUID.randomUUID();
-        jdbc.update("INSERT INTO trading.strategy (id, account_id, type, ticker, status, cycle_seed_type, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, now(), now())",
-                strategyId, accountId, "INFINITE", ticker, "ACTIVE", "NONE");
+        jdbc.update("INSERT INTO trading.strategy (id, account_id, type, ticker, status, cycle_auto_start, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, now(), now())",
+                strategyId, accountId, "INFINITE", ticker, "ACTIVE", false);
         jdbc.update("INSERT INTO trading.strategy_version (id, strategy_id, version_no, created_at) VALUES (?, ?, 1, now())", versionId, strategyId);
         jdbc.update("INSERT INTO trading.strategy_cycle (id, strategy_id, strategy_version_id, start_amount, open_amount, start_date, created_at) VALUES (?, ?, ?, 1000.00, 0, ?, ?)",
                 cycleId, strategyId, versionId, TRADE_DATE, Timestamp.from(BASE));

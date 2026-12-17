@@ -93,7 +93,7 @@ public class TradingCycleController {
         return TradingCycleResponse.from(tradingCycle.getById(id, userId));
     }
 
-    // 거래 사이클 수정 (cycleSeedType 등 메타 변경)
+    // 거래 사이클 수정 (사이클 재시작 정책 등 메타 변경)
     @Operation(summary = "거래 사이클 수정")
     @PutMapping("/api/trading-cycles/{id}")
     public TradingCycleResponse update(

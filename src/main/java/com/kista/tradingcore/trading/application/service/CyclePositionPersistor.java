@@ -77,7 +77,7 @@ class CyclePositionPersistor {
                 log.info("[strategyId={}] 정지 전략 청산 — 사이클 종료만 기록 (rotation·알림 건너뜀)", strategy.id());
                 return;
             }
-            log.info("[strategyId={}] 사이클 종료 — 연속 정책 실행: {}", strategy.id(), strategy.cycleSeedType());
+            log.info("[strategyId={}] 사이클 종료 — 재시작 정책 실행: {}", strategy.id(), strategy.cycleRestart().label());
             cycleRotationService.rotate(strategy, currentCycle, ctx.account(), ctx.userProfile(), price, privacyBase);
         }
 

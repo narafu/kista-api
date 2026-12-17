@@ -15,7 +15,7 @@
 - 통화가 섞이는 합산 경로(summary·equity-curve·PORTFOLIO 투자지수)는 요청 `?currency=`(기본 USD)와 같은 통화의 계좌만 합산한다(환산 없음, 캐시 키에 통화 포함). 사이클 성과 목록·STRATEGY 스코프는 단일 통화라 필터가 없다
 
 ### equity-curve 사이클 교체 체인 보정
-- 같은 전략에서 사이클이 교체되면(MAINTAIN·MAX·VR 롤오버) 곡선은 최신 사이클만 합산하되 앞선 종료 사이클의 손익을 보정으로 유지한다(공식은 `TradingStatsService` 주석)
+- 같은 전략에서 사이클이 교체되면(INFINITE·PRIVACY 자동 시작·VR 롤오버) 곡선은 최신 사이클만 합산하되 앞선 종료 사이클의 손익을 보정으로 유지한다(공식은 `TradingStatsService` 주석)
 - surplus의 후속 사이클 시작금액은 `openAmount`라 회전 뒤 추가·인출이 과거 곡선을 움직이지 않는다
 - 후속 없이 끝난 전략은 종료 다음 날부터 자산에서 빠지지만 체인 전체 손익을 원금에서 계속 빼 둔다 — 곡선 마지막 손익 = 같은 범위 summary 총손익(KRW는 점마다 따로 반올림해 최대 1원 차이). 그래서 끝난 전략만 남은 사용자는 원금선이 음수일 수 있다
 
@@ -29,7 +29,7 @@
 종료 사이클별 단순수익률(`realizedPnl() / principal()`, 원금 0 이하 제외)의 단순평균이다. 기간·금액 가중이 없고, 분모가 개장 평가 + 사이클 중 추가·인출 전체라 후반 추가금이 수익률을 희석한다. VR은 롤오버 주기 구간을 사이클 하나로 센다. 정의는 바꾸지 않고 kista-ui 보조문구로 알린다.
 
 ### 백테스트
-- 엔진은 운영 규칙(원장 예산 `StrategyLedgerBudget.fit`, 가격 캡 `capBuyOrders`, 사이클 교체 `cycleSeedType`, PRIVACY 세션별 배수, VR 등록 정책 허용값)을 따른다 — 운영 규칙을 바꾸면 백테스트도 함께 본다
+- 엔진은 운영 규칙(원장 예산 `StrategyLedgerBudget.fit`, 가격 캡 `capBuyOrders`, 사이클 교체 `CycleRestartPolicy`(자동 시작·재투자 비율), PRIVACY 세션별 배수, VR 등록 정책 허용값)을 따른다 — 운영 규칙을 바꾸면 백테스트도 함께 본다
 - 한계: 분할 이전 시작일에 그 시절 원가격으로 `initialAvgPrice`·`vrInitialValue`를 넣으면 분할 수정 시리즈와 어긋난다. 수수료·세금·환전·배당은 미반영(고정 경고 문구로 고지)
 - DCA는 전용 `POST /api/backtest/dca`(`DcaBacktestService` → `BacktestEngine.runDca`)다. GET `/api/backtest`로 보내면 400. 결정과 범위 → `decisions.md` "DCA 백테스트"
   - 시작일 직전 세션 캔들로 첫 회차를 계획하고(계획 전용), 종료일 뒤 일봉·시장 캘린더로 월말 등 실행일을 판정한다

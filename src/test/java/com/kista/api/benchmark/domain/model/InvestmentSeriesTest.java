@@ -1,7 +1,7 @@
 package com.kista.api.benchmark.domain.model;
 
 import com.kista.shared.kernel.Currency;
-import com.kista.tradingcore.trading.domain.model.StrategyCycleSeedType;
+import com.kista.tradingcore.trading.domain.model.CycleRestartPolicy;
 import com.kista.shared.kernel.StrategyTicker;
 import com.kista.shared.kernel.StrategyType;
 import com.kista.tradingcore.stats.domain.model.InvestmentPoint;
@@ -26,7 +26,7 @@ class InvestmentSeriesTest {
                 .id(strategyId)
                 .type(StrategyType.VR)
                 .ticker(StrategyTicker.TQQQ)
-                .cycleSeedType(StrategyCycleSeedType.values()[0])
+                .cycleRestart(CycleRestartPolicy.STOP)
                 .build();
         List<InvestmentPoint> points = List.of(
                 new InvestmentPoint(LocalDate.of(2026, 1, 1), new BigDecimal("1.10"), new BigDecimal("0.10")),

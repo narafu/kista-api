@@ -19,7 +19,7 @@ import com.kista.tradingcore.trading.domain.model.Order;
 import com.kista.tradingcore.trading.domain.model.OrderStatus;
 import com.kista.tradingcore.trading.domain.model.Strategy;
 import com.kista.tradingcore.trading.domain.model.StrategyCycle;
-import com.kista.tradingcore.trading.domain.model.StrategyCycleSeedType;
+import com.kista.tradingcore.trading.domain.model.CycleRestartPolicy;
 import com.kista.tradingcore.trading.domain.model.StrategyStatus;
 import com.kista.tradingcore.trading.domain.model.TradingAccount;
 import com.kista.tradingcore.trading.domain.model.TradingUserProfile;
@@ -139,14 +139,14 @@ public final class TradingFixtures {
         }
     }
 
-    // Strategy 빌더 — 기본 INFINITE·ACTIVE·SOXL·NONE
+    // Strategy 빌더 — 기본 INFINITE·ACTIVE·SOXL·STOP(연속 안 함)
     public static final class StrategyBuilder {
         private UUID id = UUID.randomUUID();
         private UUID accountId = UUID.randomUUID();
         private StrategyType type = StrategyType.INFINITE;
         private StrategyStatus status = StrategyStatus.ACTIVE;
         private StrategyTicker ticker = StrategyTicker.SOXL;
-        private StrategyCycleSeedType cycleSeedType = StrategyCycleSeedType.NONE;
+        private CycleRestartPolicy cycleRestart = CycleRestartPolicy.STOP;
 
         private StrategyBuilder() {}
 
@@ -155,10 +155,10 @@ public final class TradingFixtures {
         public StrategyBuilder type(StrategyType v) { type = v; return this; }
         public StrategyBuilder status(StrategyStatus v) { status = v; return this; }
         public StrategyBuilder ticker(StrategyTicker v) { ticker = v; return this; }
-        public StrategyBuilder cycleSeedType(StrategyCycleSeedType v) { cycleSeedType = v; return this; }
+        public StrategyBuilder cycleRestart(CycleRestartPolicy v) { cycleRestart = v; return this; }
 
         public Strategy build() {
-            return new Strategy(id, accountId, type, status, ticker, cycleSeedType);
+            return new Strategy(id, accountId, type, status, ticker, cycleRestart);
         }
     }
 

@@ -17,8 +17,10 @@ public record AdminStrategyResponse(
         StrategyStatus status,
         @Schema(description = "거래 종목", example = "SOXL")
         String ticker,
-        @Schema(description = "사이클 종료 후 재등록 정책", example = "NONE")
-        String cycleSeedType,
+        @Schema(description = "사이클 종료 후 새 사이클 자동 시작 여부", example = "true")
+        boolean cycleAutoStart,
+        @Schema(description = "새 사이클에 넣는 직전 사이클 수익 비율(%) 0~100", example = "100")
+        int cycleReinvestRate,
         @Schema(description = "최신 원장 (보유·평단가·예수금·평가금) — 계좌 목록 조회에서만 채우고 그 외 응답은 null")
         @Nullable AdminStrategyLedgerResponse ledger
 ) {
@@ -32,7 +34,8 @@ public record AdminStrategyResponse(
                 strategy.type().name(),
                 strategy.status(),
                 strategy.ticker().name(),
-                strategy.cycleSeedType().name(),
+                strategy.cycleRestart().autoStart(),
+                strategy.cycleRestart().reinvestRate(),
                 ledger
         );
     }

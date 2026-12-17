@@ -4,7 +4,7 @@ import com.kista.shared.kernel.Broker;
 import com.kista.shared.kernel.Currency;
 import com.kista.shared.kernel.DcaSkipReason;
 import com.kista.shared.kernel.OrderDirection;
-import com.kista.tradingcore.trading.domain.model.StrategyCycleSeedType;
+import com.kista.tradingcore.trading.domain.model.CycleRestartPolicy;
 import com.kista.shared.kernel.StrategyTicker;
 import com.kista.shared.kernel.StrategyType;
 import com.kista.shared.kernel.UserPushNotificationRequestedEvent;
@@ -77,14 +77,14 @@ class NotificationMessageSnapshotTest {
     @Test
     @DisplayName("notifyCycleCompleted — 사이클 종료 (CycleCompletedEvent·CycleEndedEvent 공용)")
     void notifyCycleCompleted() {
-        send(a -> a.notifyCycleCompleted(PROFILE, NICK, StrategyType.VR, StrategyTicker.TQQQ, StrategyCycleSeedType.MAINTAIN));
+        send(a -> a.notifyCycleCompleted(PROFILE, NICK, StrategyType.VR, StrategyTicker.TQQQ, CycleRestartPolicy.REINVEST_NONE));
         assertSent("""
                 🔄 <b>사이클 종료</b> — 내 &lt;계좌&gt; &amp; 1
                 [VR] TQQQ 사이클이 완료되었습니다.
-                다음 사이클 정책: MAINTAIN""", "사이클 종료", """
+                다음 사이클 정책: 재투자 0%""", "사이클 종료", """
                 🔄 사이클 종료 — 내 <계좌> & 1
                 [VR] TQQQ 사이클이 완료되었습니다.
-                다음 사이클 정책: MAINTAIN""");
+                다음 사이클 정책: 재투자 0%""");
     }
 
     @Test
