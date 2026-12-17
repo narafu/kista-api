@@ -25,14 +25,17 @@ class ArchitectureMapTest {
 
         assertThat(ArchitectureMapExporter.violations(map, classes)).isEmpty();
 
-        // 프로세스 판별·KST 시각 계산 회귀 가드 — 개장 배치는 kista-worker에서 22:00 (마감 배치는 cron이 아니라 실제 마감 기준 1회 예약)
+        // 프로세스 판별·KST 시각 계산 회귀 가드 — 개장·마감 배치는 cron이 아니라 거래일 openAt·closeAt 기준 1회 예약이고,
+        // 예약을 맞추는 reconcile만 kista-worker에서 매시 :05에 돈다 (06 T3 이전의 22:00 개장 cron은 없어야 한다)
         var jobs = ArchitectureMapExporter.jobs(classes);
-        assertThat(jobs).filteredOn(j -> j.name().equals("TradingOpenScheduler#run"))
+        assertThat(jobs).filteredOn(j -> j.name().equals("TradingOpenScheduler#reconcile"))
                 .singleElement()
                 .satisfies(j -> {
                     assertThat(j.process()).isEqualTo("kista-worker");
-                    assertThat(j.times()).containsExactly("22:00");
+                    assertThat(j.times()).hasSize(24).contains("22:05");
                 });
+        assertThat(jobs).filteredOn(j -> j.name().startsWith("TradingOpenScheduler#"))
+                .allSatisfy(j -> assertThat(j.times()).doesNotContain("22:00"));
 
         var modules = ModuleGraphExporter.graph(ApplicationModules.of(ApiApplication.class));
         // 단계 code: 클래스는 전부 모듈 소속이어야 하고, 오버레이 회귀 가드 — 마감 배치 락 단계는 trading을 거친다

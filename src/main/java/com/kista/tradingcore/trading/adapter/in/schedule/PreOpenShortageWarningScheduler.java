@@ -15,7 +15,7 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.LocalDate;
 
-// 개장 전 부족 경고(노션 16번 A안) — 개장 배치(22:00) 2시간 전에 미리보기와 같은 조회로 원장·계좌 예수금·보유 수량 부족을 찾아 사용자에게 알린다.
+// 개장 전 부족 경고(노션 16번 A안) — 개장 배치(개장 시각 DST 22:30·비DST 23:30) 2시간 반 이상 전에 미리보기와 같은 조회로 원장·계좌 예수금·보유 수량 부족을 찾아 사용자에게 알린다.
 // 경고 전용: 주문 경로·부족 처리는 바꾸지 않는다. 휴장(다음 거래일 세션 없음)이면 개장 배치도 돌지 않으므로 건너뛴다
 @Slf4j
 @Component
@@ -32,7 +32,7 @@ public class PreOpenShortageWarningScheduler {
     private final TradingErrorReportPort errorReportPort; // 점검 전체 실패만 관리자에게 — 계좌별 실패는 서비스가 로그로 넘긴다
     private final Clock clock; // 현재 시각 기준 — 테스트에서 Clock.fixed 주입
 
-    @Scheduled(cron = "0 0 20 * * MON-FRI", zone = TimeZones.KST_ID) // 월~금 20:00 KST — 개장 배치(22:00)와 같은 거래일, 입금·확인할 2시간 여유
+    @Scheduled(cron = "0 0 20 * * MON-FRI", zone = TimeZones.KST_ID) // 월~금 20:00 KST — 개장 배치(개장 시각)와 같은 거래일, 입금·확인할 2시간 반 이상 여유
     public void run() throws InterruptedException {
         LocalDate tradeDate = LocalDate.now(clock.withZone(TimeZones.KST)).plusDays(1); // TradingOpenScheduler#run과 같은 거래일
         schedulerLockService.tryRun(LOCK_NAME, LOCK_TTL, () -> warn(tradeDate));

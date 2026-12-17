@@ -110,6 +110,8 @@ class CloseReportEquivalenceIT {
     @MockitoBean PrivacyTradePort privacyTradePort;        // PRIVACY 기준 매매표
     @MockitoBean TradingUserProfilePort userProfilePort;   // api.user 사용자 조회 대체
     @MockitoSpyBean TradingOrderExecutor orderExecutor;      // (d) 접수 예외 주입
+    // 기동 재개 끄기 — 개장 판정이 세션만 보게 된 뒤(06 T3) 위 "세션 진행 중" stub과 경합하면 개장 배치가 돌아 이벤트 대조를 흐린다
+    @MockitoBean com.kista.tradingcore.trading.adapter.in.schedule.TradingBatchResumer batchResumer;
 
     private final UUID userId = UUID.randomUUID();
     private final List<UUID> accountIds = new ArrayList<>();

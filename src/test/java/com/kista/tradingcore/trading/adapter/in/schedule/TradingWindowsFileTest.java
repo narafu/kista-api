@@ -2,8 +2,6 @@ package com.kista.tradingcore.trading.adapter.in.schedule;
 
 import com.kista.shared.platform.time.TimeZones;
 import org.junit.jupiter.api.Test;
-import org.springframework.scheduling.annotation.Scheduled;
-import org.springframework.scheduling.support.CronExpression;
 
 import java.io.IOException;
 import java.nio.file.Files;
@@ -23,7 +21,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 // deploy/server/trading-windows(kista-infra 배포 가드가 읽는 매매 보호 시각 창)가 개장·마감 배치 시각을 덮는지 고정한다.
 // 창이 스케쥴러를 못 따라가면 infra 배포(postgres·redis 재생성)가 진행 중 배치의 DB 연결을 끊는다 — 2026-12 분석에서
-// 개장 cron이 22:00으로 바뀌었는데 infra 가드는 22:20부터 막던 어긋남을 찾았다. 창 형식은 kista-infra trading-guard.sh와 같다
+// 개장 cron(22:00)과 infra 가드(22:20~)의 어긋남을 찾았다. 06 T3부터 개장 배치는 openAt 1회 예약이다. 창 형식은 kista-infra trading-guard.sh와 같다
 class TradingWindowsFileTest {
 
     private static final Path WINDOWS_FILE = Path.of("deploy/server/trading-windows");
@@ -50,19 +48,14 @@ class TradingWindowsFileTest {
     }
 
     @Test
-    void 개장_배치_발화_10분_전부터_정규장_개장_10분_뒤까지_덮는다() throws Exception {
-        CronExpression cron = CronExpression.parse(cronOf("run"));
+    void 개장_배치_발화_10분_전부터_뒤_10분까지_덮는다() {
+        // 06 T3 이후 개장 배치는 cron이 아니라 거래일 openAt(정규장 개장, NY 09:30)에 1회 예약된다
         for (LocalDate monday : SAMPLE_WEEK_MONDAYS) {
-            ZonedDateTime fire = cron.next(monday.atStartOfDay(TimeZones.KST).minusSeconds(1));
-            int fires = 0;
-            while (fire.isBefore(monday.plusDays(7).atStartOfDay(TimeZones.KST))) {
-                LocalDate nyDate = fire.withZoneSameInstant(TimeZones.NY).toLocalDate();
+            for (int i = 0; i < 5; i++) {
+                LocalDate nyDate = monday.plusDays(i);
                 ZonedDateTime openKst = nyDate.atTime(REGULAR_OPEN_NY).atZone(TimeZones.NY).withZoneSameInstant(TimeZones.KST);
-                assertCovered("개장 " + fire, fire.minus(GUARD_LEAD), openKst.plus(GUARD_LEAD));
-                fires++;
-                fire = cron.next(fire);
+                assertCovered("개장 " + openKst, openKst.minus(GUARD_LEAD), openKst.plus(GUARD_LEAD));
             }
-            assertThat(fires).as("주당 개장 발화 수").isEqualTo(5);
         }
     }
 
@@ -84,22 +77,12 @@ class TradingWindowsFileTest {
         }
     }
 
-    @Test
-    void 개장_cron은_CRON_TIME과_같다() throws Exception {
-        ZonedDateTime fire = CronExpression.parse(cronOf("run")).next(LocalDate.of(2026, 7, 6).atStartOfDay(TimeZones.KST));
-        assertThat(fire.toLocalTime()).isEqualTo(TradingOpenScheduler.CRON_TIME);
-    }
-
     private static void assertCovered(String what, ZonedDateTime from, ZonedDateTime to) {
         assertThat(from.toLocalDate()).as(what + " — 자정을 넘는 구간은 창을 두 줄로 나눠 검사해야 한다").isEqualTo(to.toLocalDate());
         List<Window> windows = windows();
         assertThat(windows.stream().anyMatch(w -> w.covers(from.getDayOfWeek(), from.toLocalTime(), to.toLocalTime())))
                 .as("%s: %s %s~%s 를 덮는 창 없음 — %s", what, from.getDayOfWeek(), from.toLocalTime(), to.toLocalTime(), WINDOWS_FILE)
                 .isTrue();
-    }
-
-    private static String cronOf(String method) throws NoSuchMethodException {
-        return TradingOpenScheduler.class.getMethod(method).getAnnotation(Scheduled.class).cron();
     }
 
     private static List<Window> windows() {

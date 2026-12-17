@@ -46,7 +46,7 @@ class TradingPriceFetcher {
     private final ApplicationEventPublisher eventPublisher; // 조회 실패를 배치당 관리자 알림 1건으로 통지
     private final PrivacyTradePort privacyTradePort; // PRIVACY 기준 매매표 조회용
 
-    // 배치 시작 시점 현재가 + 전일종가 + 기준 매매표(PRIVACY) 일괄 조회 결과 — executeBatch/placeOpenOrders 공통
+    // 배치 시작 시점 현재가 + 전일종가 + 기준 매매표(PRIVACY) 일괄 조회 결과 — executeBatch/placeOpen 공통
     record PriceContext(
             List<StrategyTicker> cycleTickers,
             Map<PriceKey, PriceSnapshot> startPriceSnapshots,
@@ -65,8 +65,8 @@ class TradingPriceFetcher {
         }
     }
 
-    // 배치 시작 시점 현재가(계좌별) + 전일종가(공용 시세) + 기준 매매표(PRIVACY) 일괄 조회 — executeBatch/placeOpenOrders 공통
-    // kstTradeDate: executeBatch는 today(당일), placeOpenOrders는 tradeDate(익일 KST 거래일)
+    // 배치 시작 시점 현재가(계좌별) + 전일종가(공용 시세) + 기준 매매표(PRIVACY) 일괄 조회 — executeBatch/placeOpen 공통
+    // kstTradeDate: executeBatch는 today(당일), placeOpen는 tradeDate(익일 KST 거래일)
     PriceContext loadPriceContext(List<BatchContext> contexts, LocalDate kstTradeDate) throws InterruptedException {
         List<StrategyTicker> cycleTickers = contexts.stream()
                 .map(c -> c.strategy().ticker())

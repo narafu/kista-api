@@ -150,7 +150,7 @@ public class CapitalLedgerService {
         CyclePosition latest = locked.latest();
         AccountBalance old = latest.toBalance();
 
-        // 오늘 마감 전 주문과 22:00 개장 배치가 미리 저장한 다음 거래일 주문이 장부로 체결되므로 두 날짜를 모두 본다(StrategyLedgerBudget.remaining과 같은 약정 정의)
+        // 오늘 마감 전 주문과 개장 배치가 미리 저장한 다음 거래일 주문이 장부로 체결되므로 두 날짜를 모두 본다(StrategyLedgerBudget.remaining과 같은 약정 정의)
         List<LocalDate> dates = SessionTradeDates.tradeDateCandidates(ZonedDateTime.now(clock));
         List<Order> committedOrders = dates.stream()
                 .flatMap(date -> orderPort.findPlannedOrPlacedByCycleAndDate(cycle.id(), date).stream())
