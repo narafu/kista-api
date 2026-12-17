@@ -15,7 +15,6 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.security.oauth2.jwt.BadJwtException;
 import org.springframework.security.oauth2.jwt.Jwt;
-import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RestController;
@@ -25,14 +24,13 @@ import java.util.UUID;
 
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.when;
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-// SecurityConfig + RootSecurityPolicy 조합의 root 라우트 인가 결과 — 공개 경로는 명시한 것뿐이고 나머지 /api/auth/**는 인증이 필요하다
+// SecurityConfig + RootSecurityPolicy 조합에서 무효·차단·만료 토큰과 REJECTED 사용자가 받는 결과 — 익명 인가 결과는 SecurityRouteTableTest의 표가 본다
 @WebMvcTest(RootSecurityPolicyTest.ProbeController.class)
 @Import({SecurityConfig.class, RootSecurityPolicy.class, JwtAuthFilter.class, InternalTokenAuthFilter.class,
         RootSecurityPolicyTest.ProbeController.class})
@@ -48,15 +46,6 @@ class RootSecurityPolicyTest {
         @GetMapping("/api/meta")
         String meta() { return "meta"; }
 
-        @GetMapping("/api/trades/stream")
-        String tradeStream() { return "stream"; }
-
-        @GetMapping("/api/auth/probe")
-        String authOpen() { return "auth"; }
-
-        @DeleteMapping("/api/auth/me")
-        String withdraw() { return "bye"; }
-
         @GetMapping("/api/auth/me")
         String me() { return "me"; }
 
@@ -66,14 +55,8 @@ class RootSecurityPolicyTest {
         @PostMapping("/api/auth/logout")
         String logout() { return "logout"; }
 
-        @PostMapping("/api/auth/kakao/callback")
-        String kakaoCallback() { return "login"; }
-
         @PostMapping("/api/auth/refresh")
         String refresh() { return "refresh"; }
-
-        @PostMapping({"/api/auth/dev-token", "/api/auth/dev-approve/{userId}"})
-        String dev() { return "dev"; }
 
         @PostMapping("/api/client-errors")
         String clientErrors() { return "ok"; }
@@ -103,28 +86,6 @@ class RootSecurityPolicyTest {
         when(tokenBlacklistPort.isJtiBlacklisted("jti-stale")).thenReturn(false);
         when(tokenBlacklistPort.isBlacklisted(any())).thenReturn(false);
         when(tokenBlacklistPort.claimsChangedAt(USER_ID)).thenReturn(now);
-    }
-
-    @Test
-    void meta_anonymousIs200() throws Exception {
-        mockMvc.perform(get("/api/meta")).andExpect(status().isOk());
-    }
-
-    @Test
-    void tradeStream_anonymousIs401() throws Exception {
-        mockMvc.perform(get("/api/trades/stream")).andExpect(status().isUnauthorized());
-    }
-
-    @Test
-    void authRoutes_onlyListedPathsAreOpen() throws Exception {
-        for (String open : new String[]{"/api/auth/kakao/callback", "/api/auth/refresh", "/api/auth/logout",
-                "/api/auth/dev-token", "/api/auth/dev-approve/00000000-0000-0000-0000-000000000001"}) {
-            mockMvc.perform(post(open)).andExpect(status().isOk());
-        }
-        // 목록에 없는 /api/auth 경로는 새로 생겨도 기본이 인증 필요다
-        mockMvc.perform(get("/api/auth/probe")).andExpect(status().isUnauthorized());
-        mockMvc.perform(delete("/api/auth/me")).andExpect(status().isUnauthorized());
-        mockMvc.perform(get("/api/auth/refresh")).andExpect(status().isUnauthorized()); // 메서드 불일치
     }
 
     @Test
@@ -177,12 +138,5 @@ class RootSecurityPolicyTest {
         mockMvc.perform(post("/api/auth/approval-requests").header("Authorization", "Bearer fresh")).andExpect(status().isOk());
         mockMvc.perform(get("/api/auth/me").header("Authorization", "Bearer old"))
                 .andExpect(status().isUnauthorized()).andExpect(jsonPath("$.error").value("TOKEN_STALE_ROLE"));
-    }
-
-    @Test
-    void principalReadingAuthRoutes_anonymousIs401_butLogoutStaysOpen() throws Exception {
-        mockMvc.perform(get("/api/auth/me")).andExpect(status().isUnauthorized());
-        mockMvc.perform(post("/api/auth/approval-requests")).andExpect(status().isUnauthorized());
-        mockMvc.perform(post("/api/auth/logout")).andExpect(status().isOk());
     }
 }

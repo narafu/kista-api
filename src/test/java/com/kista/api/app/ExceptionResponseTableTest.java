@@ -58,8 +58,10 @@ import org.springframework.web.servlet.resource.NoResourceFoundException;
 import java.io.IOException;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.NoSuchElementException;
 import java.util.Set;
 import java.util.function.Supplier;
@@ -177,12 +179,15 @@ class ExceptionResponseTableTest {
             mapped.addAll(contributor.mappings().keySet());
             mapped.addAll(contributor.responders().keySet());
         });
-        Set<Class<?>> rowTypes = new HashSet<>();
-        ROWS.forEach(row -> rowTypes.add(row.exception().get().getClass()));
+        // 운영과 같은 상위 클래스 탐색으로 행마다 실제로 걸리는 매핑을 모은다 — 하위 예외 행이 상위 매핑을 덮은 것으로 치지 않는다
+        Map<Class<? extends Exception>, Class<?>> self = new HashMap<>();
+        mapped.forEach(type -> self.put(type, type));
+        Set<Class<?>> covered = new HashSet<>();
+        ROWS.forEach(row -> covered.add(ProblemDetailMappings.resolve(row.exception().get(), self)));
 
         List<String> missing = mapped.stream()
                 .filter(type -> !COVERED_OUTSIDE_ROWS.contains(type))
-                .filter(type -> rowTypes.stream().noneMatch(type::isAssignableFrom))
+                .filter(type -> !covered.contains(type))
                 .map(Class::getName)
                 .sorted()
                 .toList();

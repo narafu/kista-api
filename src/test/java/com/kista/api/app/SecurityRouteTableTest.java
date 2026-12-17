@@ -4,25 +4,22 @@ import com.kista.shared.platform.security.InternalTokenAuthFilter;
 import com.kista.shared.platform.security.JwtAuthFilter;
 import com.kista.shared.platform.security.SecurityConfig;
 import com.kista.shared.platform.security.TokenBlacklistPort;
+import com.tngtech.archunit.core.domain.JavaClass;
+import com.tngtech.archunit.core.importer.ClassFileImporter;
+import com.tngtech.archunit.core.importer.ImportOption;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.parallel.Execution;
 import org.junit.jupiter.api.parallel.ExecutionMode;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.beans.factory.config.BeanDefinition;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
-import org.springframework.context.annotation.ClassPathScanningCandidateComponentProvider;
-import org.springframework.mock.env.MockEnvironment;
 import org.springframework.context.annotation.Import;
-import org.springframework.core.type.filter.AnnotationTypeFilter;
 import org.springframework.http.HttpMethod;
-import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.oauth2.jwt.JwtDecoder;
 import org.springframework.stereotype.Controller;
 import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
-import org.springframework.util.ClassUtils;
 import org.springframework.util.ReflectionUtils;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
@@ -152,6 +149,7 @@ class SecurityRouteTableTest {
         check(mismatches, new Endpoint(HttpMethod.GET, "/api/new-feature", "없음"), "익명", req -> req, Outcome.UNAUTHORIZED);
         check(mismatches, new Endpoint(HttpMethod.POST, "/api/market/new-feature", "없음"), "익명", req -> req, Outcome.UNAUTHORIZED); // 공개는 GET만
         check(mismatches, new Endpoint(HttpMethod.GET, "/api/auth/new-feature", "없음"), "익명", req -> req, Outcome.UNAUTHORIZED);
+        check(mismatches, new Endpoint(HttpMethod.GET, "/api/auth/refresh", "없음"), "익명", req -> req, Outcome.UNAUTHORIZED); // 공개는 POST만
         check(mismatches, new Endpoint(HttpMethod.GET, "/api/admin/new-feature", "없음"), "USER",
                 req -> req.with(authentication(userTokenWithRole(UUID.randomUUID()))), Outcome.FORBIDDEN);
         check(mismatches, new Endpoint(HttpMethod.GET, "/api/internal/new-feature", "없음"), "익명", req -> req, Outcome.UNAUTHORIZED);
@@ -184,20 +182,20 @@ class SecurityRouteTableTest {
 
     // main 소스의 컨트롤러 매핑 전부 — 실제 RequestMappingHandlerMapping이 클래스·메서드 매핑을 합치는 규칙 그대로 쓴다
     private List<Endpoint> mainEndpoints() {
-        // 역할 조건·local 전용(DevAuthController)으로 빠지는 컨트롤러가 없도록 all 역할 + local 프로파일로 훑는다
-        MockEnvironment scanEnvironment = new MockEnvironment().withProperty("kista.role", "all");
-        scanEnvironment.setActiveProfiles("local");
-        ClassPathScanningCandidateComponentProvider scanner = new ClassPathScanningCandidateComponentProvider(false, scanEnvironment);
-        scanner.addIncludeFilter(new AnnotationTypeFilter(Controller.class));
         Method getMapping = ReflectionUtils.findMethod(RequestMappingHandlerMapping.class, "getMappingForMethod", Method.class, Class.class);
         ReflectionUtils.makeAccessible(getMapping);
 
+        // CaddyRoutingTest·ListEnvelopeContractTest와 같은 수집 — ArchUnit은 @Profile·역할 조건을 보지 않아 local 전용 컨트롤러도 들어온다
+        List<Class<?>> controllers = new ClassFileImporter()
+                .withImportOption(ImportOption.Predefined.DO_NOT_INCLUDE_TESTS)
+                .importPackages("com.kista")
+                .stream()
+                .filter(javaClass -> javaClass.isMetaAnnotatedWith(Controller.class))
+                .<Class<?>>map(JavaClass::reflect)
+                .toList();
+
         List<Endpoint> endpoints = new ArrayList<>();
-        for (BeanDefinition candidate : scanner.findCandidateComponents("com.kista")) {
-            Class<?> type = ClassUtils.resolveClassName(candidate.getBeanClassName(), getClass().getClassLoader());
-            if (!isMainClass(type)) {
-                continue;
-            }
+        for (Class<?> type : controllers) {
             for (Method method : ReflectionUtils.getUniqueDeclaredMethods(type, ReflectionUtils.USER_DECLARED_METHODS)) {
                 RequestMappingInfo info = (RequestMappingInfo) ReflectionUtils.invokeMethod(getMapping, handlerMapping, method, type);
                 if (info == null || info.getPathPatternsCondition() == null) {
@@ -215,9 +213,4 @@ class SecurityRouteTableTest {
         return endpoints;
     }
 
-    // 테스트 클래스(중첩 프로브 컨트롤러 등)는 빼고 main 출력물만 본다
-    private static boolean isMainClass(Class<?> type) {
-        String location = type.getProtectionDomain().getCodeSource().getLocation().getPath();
-        return !location.contains("/test/");
-    }
 }
