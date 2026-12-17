@@ -17,7 +17,8 @@ class RequiredPropertiesValidationTest {
 
     // 정상 값 — 각 케이스는 하나만 빼거나 비운다
     private static final String[] VALID = {
-            "telegram.bot-token=bot", "telegram.chat-id=1", "internal.api.token=t", "kakao.client-id=k"};
+            "telegram.bot-token=bot", "telegram.chat-id=1", "telegram.webhook-secret=w",
+            "internal.api.token=t", "kakao.client-id=k"};
 
     private final ApplicationContextRunner runner = new ApplicationContextRunner()
             .withUserConfiguration(PropsConfig.class);
@@ -33,6 +34,13 @@ class RequiredPropertiesValidationTest {
             runner.withPropertyValues(VALID).withPropertyValues(blank)
                     .run(ctx -> assertThat(ctx).as(blank).hasFailed());
         }
+    }
+
+    @Test
+    void 웹훅_secret이_비어_있으면_기동_실패한다() {
+        // TELEGRAM_WEBHOOK_SECRET 누락 — application.yml 빈 기본값("")으로 바인딩돼 @NotBlank가 web·worker 기동을 막는다
+        runner.withPropertyValues(VALID).withPropertyValues("telegram.webhook-secret=")
+                .run(ctx -> assertThat(ctx).getFailure().rootCause().hasMessageContaining("webhookSecret"));
     }
 
     @Test

@@ -22,6 +22,7 @@ spring:
 telegram:
   bot-token: test-bot-token
   chat-id: "12345678"
+  webhook-secret: test-webhook-secret
 
 crypto:
   aes-key: dGVzdC1hZXMtMzItYnl0ZXMta2V5LXBhZGRpbmchISE=

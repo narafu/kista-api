@@ -46,7 +46,7 @@ KISTA_ROLE=worker SERVER_PORT=8081 SPRING_PROFILES_ACTIVE=local nohup $J -jar bu
 KISTA_ROLE=web SPRING_PROFILES_ACTIVE=local nohup $J -jar build/libs/app.jar > logs/local-web-stdout.log 2>&1 &
 ```
 - `SPRING_PROFILES_ACTIVE=local` 누락 시 `DevAuthController`(`/api/auth/dev-token`)가 비활성화돼 404 — 두 프로세스 모두 필요
-- `application-local.yml`에 비밀값이 없으면 `JWT_SIGNING_KEY`·`AES_ENCRYPTION_KEY`·`KAKAO_CLIENT_ID`·`TELEGRAM_BOT_TOKEN`·`TELEGRAM_CHAT_ID`를 환경변수로 더한다
+- `application-local.yml`에 비밀값이 없으면 `JWT_SIGNING_KEY`·`AES_ENCRYPTION_KEY`·`KAKAO_CLIENT_ID`·`TELEGRAM_BOT_TOKEN`·`TELEGRAM_CHAT_ID`·`TELEGRAM_WEBHOOK_SECRET`(임의 값)을 환경변수로 더한다
 - 종료 시 `pkill -f "app.jar"`가 못 죽이는 경우가 있음 — `jps -l`로 PID 확인 후 `kill <pid>`
 
 ### 일회성 role override 원복

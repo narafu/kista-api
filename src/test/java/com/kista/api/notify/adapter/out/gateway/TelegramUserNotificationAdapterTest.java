@@ -24,7 +24,7 @@ class TelegramUserNotificationAdapterTest {
 
     TelegramUserNotificationAdapter adapter;
 
-    static final TelegramProperties PROPS = new TelegramProperties("admin-token", "admin-chat");
+    static final TelegramProperties PROPS = new TelegramProperties("admin-token", "admin-chat", "webhook-secret");
 
     @BeforeEach
     void setUp() {

@@ -83,7 +83,7 @@ server:
 telegram: # 빈 기본값 — @ConfigurationProperties는 해석 안 되는 ${X}를 문자열 그대로 바인딩하므로, 누락을 ""로 만들어 record @NotBlank가 기동 실패시키게 한다
   bot-token: ${TELEGRAM_BOT_TOKEN:}
   chat-id: ${TELEGRAM_CHAT_ID:}
-  # setWebhook의 secret_token — 텔레그램이 X-Telegram-Bot-Api-Secret-Token 헤더로 싣는다. 비면 웹훅 요청을 전부 401로 거부(TelegramWebhookController)
+  # setWebhook의 secret_token — 텔레그램이 X-Telegram-Bot-Api-Secret-Token 헤더로 싣는다. 비면 기동 실패(TelegramProperties @NotBlank)
   webhook-secret: ${TELEGRAM_WEBHOOK_SECRET:}
 
 crypto:

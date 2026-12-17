@@ -43,7 +43,7 @@ class TelegramBotServiceTest {
     @Mock UserService userService;
     @Mock AdminService adminService;
 
-    static final TelegramProperties PROPS = new TelegramProperties("admin-token", String.valueOf(12345L));
+    static final TelegramProperties PROPS = new TelegramProperties("admin-token", String.valueOf(12345L), "webhook-secret");
 
     TelegramBotService sut;
     static final long CHAT_ID = 12345L;

@@ -9,8 +9,7 @@
 	# 엔진 handle은 `vars engine 1`을 심는다 — 아래 handle_errors가 matcher를 다시 적지 않고 이 값으로 엔진 대역을 가른다
 	import site kista-api
 	encode zstd gzip
-	# 외부에 여는 actuator는 health뿐이고 문서(OpenAPI·Swagger UI)는 열지 않는다 — 앱(application-prod.yml: exposure health, springdoc off)과
-	# 별개로 여기서도 404로 끊는다. Caddy health_uri·Docker 헬스체크는 upstream을 직접 부르므로 이 matcher를 지나지 않는다
+	# health 밖의 actuator와 문서 경로는 404(이유는 kista-api application-prod.yml)
 	@not_public {
 		path /actuator /actuator/* /api-docs* /swagger-ui*
 		not path /actuator/health /actuator/health/*

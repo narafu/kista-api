@@ -28,7 +28,7 @@ class TelegramAdapterTest {
     TelegramAdapter adapter;
 
     static final TelegramProperties PROPS =
-            new TelegramProperties("test-token", "chat-123");
+            new TelegramProperties("test-token", "chat-123", "webhook-secret");
 
     @BeforeEach
     void setUp() {

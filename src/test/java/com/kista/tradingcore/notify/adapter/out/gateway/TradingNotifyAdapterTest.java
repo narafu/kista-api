@@ -32,8 +32,8 @@ class TradingNotifyAdapterTest {
 
     @Mock ApplicationEventPublisher eventPublisher; // AppErrorRaisedEvent 발행 대역
 
-    static final TelegramProperties PROPS = new TelegramProperties("admin-token", "admin-chat");
-    static final TelegramProperties EMPTY_PROPS = new TelegramProperties("", "admin-chat");
+    static final TelegramProperties PROPS = new TelegramProperties("admin-token", "admin-chat", "webhook-secret");
+    static final TelegramProperties EMPTY_PROPS = new TelegramProperties("", "admin-chat", "webhook-secret");
 
     @BeforeEach
     void setUp() {

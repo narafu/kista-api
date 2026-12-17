@@ -23,6 +23,6 @@ Spring Modulith 모듈(CLOSED, id `ops`) — 옛 `api.admin`. 관리자 조회·
 - ADMIN seed는 `ADMIN_KAKAO_IDS`이고 로그인 시 idempotent하게 promote한다. `/api/admin/**`는 `hasRole("ADMIN")`이며 관리자 액션은 `audit_logs`에 영구 기록한다.
 
 ### 텔레그램 봇 명령 채널 (`adapter.in.telegram`)
-- 알림 발송이 아니라 인바운드 관리자 명령(`/status`·`/history`·`/help`, 신규가입 인라인 버튼 `approve:{userId}`/`reject:{userId}`)이라 notify가 아니라 ops가 소유한다. 전송 쪽 규칙(`TelegramHttpClient`)은 `notify.md`.
-- `POST /telegram/webhook`은 permitAll, 경로 불변. 인증은 `X-Telegram-Bot-Api-Secret-Token` 헤더를 `telegram.webhook-secret`(`TELEGRAM_WEBHOOK_SECRET`)과 상수 시간 비교해 다르거나 없으면 401 — 설정값이 비어도 전부 거부(fail-closed, 기동은 막지 않는다). 등록은 `docker-infra.md` "Telegram Webhook 등록". 관리자 채팅방(`telegram.chat-id`) 외 chatId는 무시한다.
+- 인바운드 관리자 명령(`/status`·`/history`·`/help`, 신규가입 인라인 버튼 `approve:{userId}`/`reject:{userId}`)이라 ops가 소유한다. 전송 규칙(`TelegramHttpClient`)은 `notify.md`.
+- `POST /telegram/webhook`은 permitAll, 경로 불변(인증: `docker-infra.md` "Telegram Webhook 등록"). 관리자 채팅방(`telegram.chat-id`) 외 chatId는 무시한다.
 - 승인·거절은 `approveUserByTelegram/rejectUserByTelegram`이 감사 로그를 쓴다(chatId에 연결된 ADMIN이 없으면 `admin_id=null` + payload `actor=TELEGRAM_BOT`). 이미 ACTIVE면 `User.AlreadyActiveException`을 잡아 안내 답장한다(중복 클릭에도 webhook 200).

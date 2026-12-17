@@ -42,7 +42,7 @@ class NotificationMessageSnapshotTest {
 
     private String telegramText(java.util.function.Consumer<TelegramUserNotificationAdapter> call) {
         TelegramHttpClient http = mock(TelegramHttpClient.class);
-        call.accept(new TelegramUserNotificationAdapter(http, new TelegramProperties("admin-token", "admin-chat")));
+        call.accept(new TelegramUserNotificationAdapter(http, new TelegramProperties("admin-token", "admin-chat", "webhook-secret")));
         ArgumentCaptor<String> text = ArgumentCaptor.forClass(String.class);
         verify(http).sendMessage(eq("user-chat"), text.capture(), eq("user-tok"));
         return text.getValue();
