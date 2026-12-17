@@ -4,13 +4,10 @@ import com.kista.tradingcore.trading.domain.model.CancelResult;
 import com.kista.tradingcore.trading.domain.model.NextOrdersPreview;
 import com.kista.tradingcore.trading.domain.model.BatchContext;
 import com.kista.shared.kernel.StrategyTicker;
-import com.kista.tradingcore.calendar.domain.model.DstInfo;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 
-import java.time.Clock;
 import java.time.LocalDate;
-import java.time.ZonedDateTime;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -26,16 +23,10 @@ public class TradingExecutionFacade {
     private final OrderCancelService orderCancelService;
     private final TradingPreviewService tradingPreviewService;
     private final PreOpenShortageWarningService preOpenShortageWarningService;
-    private final Clock clock; // 현재 시각 기준 — 테스트에서 Clock.fixed 주입
 
-    // 개장 스케쥴러 — 전략 order 생성 + INFINITE 지정가 매도 선접수 + 예수금 부족 시 사용자 알람
-    public void placeOpenOrders(List<BatchContext> contexts) throws InterruptedException {
-        tradingService.placeOpenOrders(contexts);
-    }
-
-    // 개장 스케쥴러 수동 트리거 — 개장 대기 없이 즉시 실행
-    public void placeOpenOrdersNow(List<BatchContext> contexts) throws InterruptedException {
-        tradingService.placeOpenOrders(contexts, DstInfo.immediateOpen(ZonedDateTime.now(clock)));
+    // 개장 스케쥴러(예약·수동·재개) — OPEN_PLACE: 전략 order 생성 + AT_OPEN 선접수를 기다리지 않고 바로 실행
+    public void placeOpen(List<BatchContext> contexts, LocalDate tradeDate) throws InterruptedException {
+        tradingService.placeOpen(contexts, tradeDate);
     }
 
     // 마감 스케쥴러(예약·수동·재개) — CLOSE_PLACE: 계획·접수까지 즉시 실행, 리포트는 reportClose가 따로 한다

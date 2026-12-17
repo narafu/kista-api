@@ -1,5 +1,4 @@
 package com.kista.tradingcore.trading.application.service;
-import com.kista.tradingcore.calendar.domain.model.DstInfo;
 import com.kista.tradingcore.trading.application.service.support.TradingBatchGuard;
 import com.kista.tradingcore.trading.application.service.support.TradingParallelRunner;
 import com.kista.tradingcore.trading.application.service.support.TradingBalanceLoader;
@@ -21,10 +20,7 @@ import org.springframework.stereotype.Service;
 
 import java.math.BigDecimal;
 import java.time.Clock;
-import java.time.Duration;
-import java.time.Instant;
 import java.time.LocalDate;
-import java.time.ZonedDateTime;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
@@ -287,22 +283,15 @@ class TradingService {
         return deferred;
     }
 
-    // 개장 시각은 거래일 기준 산출 — 자정 이후 재개돼도 이미 지난 개장을 기다리지 않는다
-    void placeOpenOrders(List<BatchContext> contexts) throws InterruptedException {
-        ZonedDateTime now = ZonedDateTime.now(clock);
-        placeOpenOrders(contexts, DstInfo.forOpenBatch(DstInfo.nextTradeDate(now), now));
+    // OPEN_PLACE — 개장 시각(예약 발화·재개·수동 실행)에 호출된다. 기다리지 않고 바로 계획·접수한다(06 T3: 22:00 발화 후 개장까지 자던 대기를 예약으로 옮김)
+    void placeOpen(List<BatchContext> contexts, LocalDate tradeDate) throws InterruptedException {
+        runState.track(() -> runOpenPlace(contexts, tradeDate));
     }
 
-    // package-private: DstInfo 주입으로 단위 테스트에서 sleep 우회
-    void placeOpenOrders(List<BatchContext> contexts, DstInfo dst) throws InterruptedException {
-        runState.track(() -> runOpenBatch(contexts, dst));
-    }
-
-    private void runOpenBatch(List<BatchContext> contexts, DstInfo dst) throws InterruptedException {
-        LocalDate tradeDate = DstInfo.nextTradeDate(ZonedDateTime.now(clock)); // 장 개시 스케쥴러 전날 저녁 실행 — 내일이 KST 거래일 (자정 이후 재개면 당일)
+    private void runOpenPlace(List<BatchContext> contexts, LocalDate tradeDate) throws InterruptedException {
         // 시작 기록 — 같은 날짜 이전 실행(관리자 runNow 등)이 남긴 DONE을 덮어써, 이 배치가 중단되면 재개 대상이 되게 한다
         checkpoint(TradingBatchJob.OPEN, tradeDate, TradingBatchPhase.STARTED);
-        // 조기 반환도 DONE 기록 — "체크포인트 행 없음 = 미실행"이 성립해야 재개 판정이 cron 누락을 구분한다
+        // 조기 반환도 DONE 기록 — "체크포인트 행 없음 = 미실행"이 성립해야 재개 판정이 예약 누락을 구분한다
         if (contexts.isEmpty()) {
             checkpoint(TradingBatchJob.OPEN, tradeDate, TradingBatchPhase.DONE);
             return;
@@ -321,16 +310,8 @@ class TradingService {
             return;
         }
 
-        // 가격 스냅샷 + PRIVACY 기준 매매표 일괄 조회 (개장 전 현시점, 내일 기준 — FIDA가 미리 송신했을 경우)
+        // 가격 스냅샷 + PRIVACY 기준 매매표 일괄 조회 (개장 시점, 그 거래일 기준)
         TradingPriceFetcher.PriceContext priceCtx = screenPrivacyBase(priceFetcher.loadPriceContext(started, tradeDate), tradeDate, "개장 배치");
-
-        // 개장 시각까지 대기 — 이 시점 인터럽트 시 contexts 전부가 미처리 — 사용자 알림 대상 (재기동 종료면 재개되므로 제외)
-        try {
-            waitFor("개장 시각", dst.waitUntilMarketOpen(Instant.now(clock)), dst);
-        } catch (InterruptedException e) {
-            if (!runState.isStopping()) batchGuard.notifyBatchInterrupted(started);
-            throw e;
-        }
 
         // 개장 알림·계획·예산 배정·AT_OPEN 접수 — 임계구역
         runState.critical(() -> {
@@ -360,8 +341,7 @@ class TradingService {
                 .toList();
         if (placeableStates.isEmpty()) return;
 
-        // 개장 시각 대기(waitUntilMarketOpen) 이후 접수 대상의 현재가를 계좌별로 다시 조회한다.
-        // AT_CLOSE 접수(placeAll)의 reloadPlacementPrices와 동일한 staleness 우려 — 계좌당 1회 조회
+        // 계획 뒤 접수 대상의 현재가를 계좌별로 다시 조회한다(AT_CLOSE 접수 placeAll과 같은 함수 — 14 T7에서 지운다)
         Map<PriceKey, BigDecimal> placementPrices = priceFetcher.reloadPlacementPrices(placeableStates);
         // 전체를 한 스레드에서 차례로 접수한다 — PLACEMENT_ORDER 정렬 한 번으로 계좌 안 순서가 마감 접수와 같아진다
         for (TradingCandidatePlanner.CycleState state : inPlacementOrder(placeableStates)) {
@@ -374,22 +354,6 @@ class TradingService {
                 return null;
             });
         }
-    }
-
-    // 지정 시각까지 대기 — DST 정보 로깅 후 sleep(종료 요청 시 즉시 중단), 도달 로그
-    private void waitFor(String label, Duration duration, DstInfo dst) throws InterruptedException {
-        log.info("DST={}, {}까지 대기: {}ms", dst.isDst(), label, duration.toMillis());
-        try {
-            runState.sleep(duration);
-        } catch (InterruptedException e) {
-            // 재기동 종료 요청이면 기동 후 재개 — 그 외(예상 밖 인터럽트)는 PLANNED 미접수 가능 경고
-            String message = runState.isStopping()
-                    ? "[재기동] " + label + " 대기 중 종료 — 기동 후 재개 예정"
-                    : "[스케쥴러 인터럽트] " + label + " 대기 중 강제 종료 — PLANNED 주문 접수 미실행 가능";
-            eventPublisher.publishEvent(new TradingErrorEvent(null, message));
-            throw e;
-        }
-        log.info("{} 도달", label);
     }
 
     // 체크포인트 기록 — 실패해도 배치는 계속(재개 판정만 부정확해짐), 관리자 알림

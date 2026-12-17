@@ -27,7 +27,7 @@ import java.time.LocalDate;
 import java.util.*;
 import java.util.stream.Collectors;
 
-// 전략별 후보 수집(잔고 로드 + 전략 계산 + 가격 캡) + 전략별 원장 상한 적용 — executeBatch(AT_CLOSE)/placeOpenOrders(AT_OPEN) 공용
+// 전략별 후보 수집(잔고 로드 + 전략 계산 + 가격 캡) + 전략별 원장 상한 적용 — executeBatch(AT_CLOSE)/placeOpen(AT_OPEN) 공용
 @Component
 @RequiredArgsConstructor
 @Slf4j
@@ -98,7 +98,7 @@ class TradingCandidatePlanner {
                 .toList();
     }
 
-    // 개장 후보 수집 — placeOpenOrders 전용, planAll과 달리 저장까지 이 메서드 밖(TradingService)에서 처리
+    // 개장 후보 수집 — placeOpen 전용, planAll과 달리 저장까지 이 메서드 밖(TradingService)에서 처리
     List<CyclePlanCandidate> collectOpenCandidates(List<BatchContext> contexts,
             Map<PriceKey, PriceSnapshot> startPriceSnapshots, PrivacyTradeBase privacyBase,
             LocalDate tradeDate) throws InterruptedException {

@@ -34,7 +34,7 @@ landscape:
       - {id: signup, title: 가입·승인, flow: signup}
       - {id: account-link, title: 계좌 연결, flow: account-link}
       - {id: strategy-register, title: 전략 등록, flow: strategy-register}
-      - {id: daily-trading, title: 매일 자동 매매, when: "개장 22:00 · 마감 실제 마감 30분 전", flow: close-batch}
+      - {id: daily-trading, title: 매일 자동 매매, when: "개장 실제 개장 시각 · 마감 실제 마감 30분 전", flow: close-batch}
       - {id: result, title: 결과 확인, flow: result}
       - {id: dca-history, title: DCA 회차 이력 조회, when: "GET /api/trading-cycles/{id}/dca-executions", flow: result}
       - {id: account-ledger-totals, title: 계좌 원장 합산 조회, when: "GET /api/accounts/{accountId}/ledger-totals", flow: result}
@@ -50,7 +50,7 @@ landscape:
       - {id: backtest, title: 백테스트(무한매수·PRIVACY·VR·DCA), flow: backtest}
   - group: 자동 프로세스
     steps:
-      - {id: open-batch, title: 개장 배치, when: "월~금 22:00", flow: open-batch}
+      - {id: open-batch, title: 개장 배치, when: "거래일 실제 개장 시각", flow: open-batch}
       - {id: close-batch, title: 마감 배치, when: "거래일 실제 마감 30분 전", flow: close-batch}
       - {id: report-notify, title: 리포트·알림, when: "마감 배치 끝", flow: close-batch}
       - {id: pre-open-shortage, title: 개장 전 부족 경고, when: "월~금 20:00", flow: pre-open-shortage}
@@ -76,8 +76,8 @@ flows:
         lane: worker
         to: [db]
         title: 마감 예약·중복 실행 방지
-        desc: 개장 배치(22:00)가 다음 거래일의 실제 마감 시각(us_market_sessions, 조기 마감 포함)에서 30분 전으로 1회 예약하고 재기동 시 재개 로직이 다시 등록한다. 예약이 발화하면 개장 배치와 직렬화한 뒤 DB 분산 락(trading-close, TTL 3h)을 잡아 같은 배치가 두 번 돌지 않게 한다.
-        code: [TradingOpenScheduler#run, TradingCloseScheduler#schedule, MarketCalendarPort#findSession, SchedulerLockService#tryRun]
+        desc: 개장 예약이 발화할 때 그 거래일의 실제 마감 시각(us_market_sessions, 조기 마감 포함)에서 30분 전으로 1회 예약하고, 매시 보정과 재기동 시 재개 로직이 다시 등록한다. 예약이 발화하면 개장 배치와 직렬화한 뒤 DB 분산 락(trading-close, TTL 3h)을 잡아 같은 배치가 두 번 돌지 않게 한다.
+        code: [TradingOpenScheduler#register, TradingCloseScheduler#schedule, TradingCloseScheduler#reconcile, MarketCalendarPort#findSession, SchedulerLockService#tryRun]
         fail: 휴장일이면 예약하지 않는다. 캘린더 미적재·예약 시각 경과·락 획득 실패(DONE 아님)는 관리자에게 알린다.
 
       - id: contexts
@@ -267,7 +267,7 @@ flows:
 
   open-batch:
     title: 개장 매매 배치
-    trigger: 월~금 22:00 KST cron (kista-worker)
+    trigger: 거래일 실제 개장 시각(us_market_sessions.open_at)에 1회 예약 (kista-worker)
     summary: >-
       ACTIVE 전략마다 다음 거래일의 장 시작 주문(AT_OPEN)만 계산·원장 상한 판정해 개장 직후 증권사에 미리 접수한다.
       장마감 주문(AT_CLOSE)·체결 기록·리포트는 마감 배치가 맡는다.
@@ -275,19 +275,25 @@ flows:
       - id: lock
         lane: worker
         to: [db]
-        title: 배치 시작·중복 실행 방지
-        desc: cron이 발화하면 DB 분산 락(trading-open, TTL 2h)을 잡는다.
-        code: [TradingOpenScheduler#run, SchedulerLockService#tryRun]
-        fail: 다른 프로세스가 락을 쥐고 있으면 조용히 건너뛴다.
+        title: 개장 예약·중복 실행 방지
+        desc: >-
+          매시 :05 보정과 재기동 재개가 오늘·내일 거래일의 개장 시각에 1회 예약한다(실행 단계 판정표 OPEN_PLACE).
+          예약이 발화하면 다음 마감 예약을 먼저 걸고 판정표를 다시 본 뒤 DB 분산 락(trading-open, TTL 2h)을 잡는다.
+          개장 전 기동은 알림 없이 예약만 하고, 창(개장 ~ min(마감 30분 전, 거래일 04:30 KST)) 안 기동이면 재개 알림 후 바로 실행한다.
+        code: [TradingOpenScheduler#reconcile, TradingOpenScheduler#register, TradingBatchStep#decide, TradingBatchResumer#resume, SchedulerLockService#tryRun]
+        fail: >-
+          휴장·이미 DONE(수동 실행 포함)이면 건너뛴다. 예약 발화가 창을 지났으면 "[개장 재개 누락]"을 관리자에게 알린다(기동 재개는 조용히 넘긴다).
+          세션 조회 실패와 기동 재개의 예약 실패는 관리자에게 알린다(매시 보정의 예약 실패는 같은 :05 마감 보정이 알려 로그만 남긴다).
+          락을 못 잡았는데 OPEN이 DONE이 아니면 "[개장 예약 누락] 락 획득 실패"를 관리자에게 알린다(DONE이면 조용히 건너뛴다).
 
       - id: contexts
         lane: worker
         to: [db]
         title: 대상 전략 수집
         desc: >-
-          ACTIVE 전략마다 배치 컨텍스트를 만든다. 거래일은 다음 거래일(22:00이면 내일 KST 날짜)이고, 이 날짜로 체크포인트를 남긴다.
+          ACTIVE 전략마다 배치 컨텍스트를 개장 시각에 만든다(대상 확정). 거래일은 예약한 거래일(개장 시각 KST 날짜의 다음 날)이고, 이 날짜로 체크포인트를 남긴다.
           AT_OPEN 주문이 있는 전략만 고르지 않는다 — 걸러지는 건 뒤의 주문 계획 단계다.
-        code: [BatchContextFactory#buildAll, TradingService#runOpenBatch]
+        code: [BatchContextFactory#buildAll, TradingService#runOpenPlace]
         state: "trading_batch_run(OPEN) → STARTED"
         fail: 대상 0건이면 DONE으로 끝낸다.
 
@@ -303,7 +309,7 @@ flows:
       - id: start-filter
         lane: worker
         title: 아직 시작 전인 전략 제외
-        desc: 마감 배치와 같은 규칙이다. 거래일이 시작예정일보다 뒤인 전략만 남는다 — 시작예정일 당일 22:00 개장 배치부터 대상이다.
+        desc: 마감 배치와 같은 규칙이다. 거래일이 시작예정일보다 뒤인 전략만 남는다 — 시작예정일 당일 밤 개장 배치부터 대상이다.
         code: [TradingService#filterScheduledStart]
         fail: 모두 제외되면 DONE으로 끝낸다.
 
@@ -325,13 +331,6 @@ flows:
         code: [TradingService#screenPrivacyBase, PrivacyBaseGuard#screen]
         cond: PRIVACY 전략이 있고 기준표가 있을 때
         fail: 기준표가 아예 없으면 점검을 건너뛴다.
-
-      - id: wait-open
-        lane: worker
-        title: 개장 시각까지 대기
-        desc: 22:00 발화 후 DST면 22:30, 비DST면 23:30 개장까지 기다린다(DST 약 30분, 비DST 약 90분).
-        code: [DstInfo#waitUntilMarketOpen, TradingService#waitFor]
-        fail: 재기동 종료면 기동 후 재개된다. 그 밖의 인터럽트는 사용자에게 "미접수" 알림을 보낸다.
 
       - id: open-alert
         lane: worker
@@ -530,8 +529,8 @@ flows:
         lane: worker
         title: 첫 매매 시점
         desc: >-
-          등록만으로 주문은 나가지 않는다. 배치가 "거래일 > 시작예정일"인 전략만 매매하므로, 시작예정일 D 밤 미국장(D 22:00 개장 배치 · D+1 04:30 마감 배치)부터 매매한다.
-          시작예정일이 오늘인데 그날 22:00 개장 배치가 이미 대상을 확정한 뒤 등록하면 그날 밤 장 시작 주문(INFINITE 지정가 매도·VR 사다리)은 자동으로 생기지 않는다.
+          등록만으로 주문은 나가지 않는다. 배치가 "거래일 > 시작예정일"인 전략만 매매하므로, 시작예정일 D 밤 미국장(D 개장 시각 개장 배치 · D+1 마감 배치)부터 매매한다.
+          시작예정일이 오늘인데 그날 개장 배치가 개장 시각(DST 22:30·비DST 23:30)에 이미 대상을 확정한 뒤 등록하면 그날 밤 장 시작 주문(INFINITE 지정가 매도·VR 사다리)은 자동으로 생기지 않는다.
           동작은 그대로 두고 등록 응답(todayOpenBatchMissed)과 화면 안내로 알리며, 그날 장 시작 주문은 접수되지 않는다. 장 마감 주문은 다음 날 04:30 배치가 정상 처리한다.
         code: [TradingService#filterScheduledStart, DstInfo#openBatchMissedAt, TradingCycleResponse#forRegistration]
 
@@ -1400,7 +1399,7 @@ flows:
           kista-worker가 백그라운드 스레드에서 개장·마감 스케쥴러를 즉시 실행하고 바로 202를 돌려준다. 수동 실행은 개장·주문 시각 대기 없이 곧바로 주문을 계산·접수한다.
           마감 수동 실행은 당일 마감 접수 창(실제 마감 90분 전 ~ 10분 전)에서만 받고, 체결 리포트는 실제 장마감 후 시각까지 기다린다.
           예약 실행과 같은 분산 락 이름(trading-open·trading-close)을 쓴다.
-        code: [AdminSchedulerController#triggerOpen, TradingOpenScheduler#runNow, TradingCloseScheduler#runNow, TradingExecutionFacade#placeOpenOrdersNow, TradingExecutionFacade#executeBatchNow]
+        code: [AdminSchedulerController#triggerOpen, TradingOpenScheduler#runNow, TradingCloseScheduler#runNow, TradingExecutionFacade#placeOpen, TradingExecutionFacade#executeBatchNow]
         state: "trading_batch_run → STARTED 이후 진행"
         fail: >-
           같은 락을 다른 실행이 쥐고 있으면(cron 배치 진행 중 등) 아무 일 없이 건너뛰고, 요청자는 202만 받는다. 마감 수동 실행이 접수 창 밖이면
@@ -1549,7 +1548,7 @@ flows:
   pre-open-shortage:
     title: 개장 전 부족 경고
     trigger: 월~금 20:00 KST (kista-worker)
-    summary: 개장 배치(22:00) 2시간 전에 오늘 밤 주문을 미리보기와 같은 방법으로 계산해, 접수 때 거절될 부족이 보이면 계좌 주인에게 알린다. 주문·원장은 건드리지 않는다.
+    summary: 개장 배치 전(월~금 20:00)에 오늘 밤 주문을 미리보기와 같은 방법으로 계산해, 접수 때 거절될 부족이 보이면 계좌 주인에게 알린다. 주문·원장은 건드리지 않는다.
     steps:
       - id: preview
         lane: worker
@@ -1689,14 +1688,14 @@ lifecycles:
       - {id: PLACED, label: 접수 완료, desc: 리포트 대기}
       - {id: DONE, label: 종료, terminal: true}
     transitions:
-      - {to: STARTED, title: 배치 시작, desc: 이전 관리자 수동 실행의 DONE도 덮어써 중단 시 재개가 가려지지 않게 한다., code: [TradingService#runClosePlace, TradingService#runOpenBatch], tag: 개장·마감, flow: close-batch/contexts}
+      - {to: STARTED, title: 배치 시작, desc: 이전 관리자 수동 실행의 DONE도 덮어써 중단 시 재개가 가려지지 않게 한다., code: [TradingService#runClosePlace, TradingService#runOpenPlace], tag: 개장·마감, flow: close-batch/contexts}
       - {from: STARTED, to: PLANNED, title: PLANNED 주문 저장, code: [TradingService#runClosePlace], tag: 마감, flow: close-batch/plan}
       - {from: PLANNED, to: PLACING, title: 접수 진입, code: [TradingService#runClosePlace], tag: 마감, flow: close-batch/place}
-      - {from: STARTED, to: PLACING, title: 개장 접수 진입, code: [TradingService#runOpenBatch], tag: 개장, flow: open-batch/open-alert}
+      - {from: STARTED, to: PLACING, title: 개장 접수 진입, code: [TradingService#runOpenPlace], tag: 개장, flow: open-batch/open-alert}
       - {from: PLACING, to: PLACED, title: 접수 완료, code: [TradingService#runClosePlace], tag: 마감, flow: close-batch/place}
       - {from: PLACED, to: DONE, title: 리포트 완료, code: [TradingService#reportClose], tag: 마감, flow: close-batch/done}
-      - {from: PLACING, to: DONE, title: 개장 접수 완료, code: [TradingService#runOpenBatch], tag: 개장, flow: open-batch/done}
-      - {from: STARTED, to: DONE, title: 조기 종료, desc: 대상 0건·휴장일·모두 시작 전이면 바로 끝낸다(마감은 리포트할 정지 전략이 있으면 PLACED)., code: [TradingService#runClosePlace, TradingService#runOpenBatch], tag: 개장·마감, flow: close-batch/holiday}
+      - {from: PLACING, to: DONE, title: 개장 접수 완료, code: [TradingService#runOpenPlace], tag: 개장, flow: open-batch/done}
+      - {from: STARTED, to: DONE, title: 조기 종료, desc: 대상 0건·휴장일·모두 시작 전이면 바로 끝낸다(마감은 리포트할 정지 전략이 있으면 PLACED)., code: [TradingService#runClosePlace, TradingService#runOpenPlace], tag: 개장·마감, flow: close-batch/holiday}
       - from: PLACING
         to: STARTED
         title: 재기동 후 재실행
