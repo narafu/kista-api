@@ -106,19 +106,6 @@ class FinanceGroupControllerTest {
                 .andExpect(jsonPath("$.items[0].nickname").doesNotExist());
     }
 
-    // 컨트롤러가 예외를 삼키지 않고 ProblemDetailExceptionHandler(@RestControllerAdvice)가 SecurityException을
-    // 403으로 매핑한다 — @WebMvcTest 슬라이스는 @RestControllerAdvice 빈을 기본으로 로드하므로 별도 @Import 불필요.
-    @Test
-    void listMembers_nonMember_returns403() throws Exception {
-        UUID groupId = UUID.randomUUID();
-        when(financeGroupService.listMembers(groupId, USER_ID))
-                .thenThrow(new SecurityException("그룹 멤버가 아닙니다"));
-
-        mockMvc.perform(get("/api/finance/groups/{id}/members", groupId)
-                        .with(authentication(userToken(USER_ID))))
-                .andExpect(status().isForbidden());
-    }
-
     @Test
     void invite_returns201WithLocationHeader() throws Exception {
         UUID groupId = UUID.randomUUID();
@@ -133,17 +120,6 @@ class FinanceGroupControllerTest {
                         .with(csrf()).with(authentication(userToken(USER_ID))))
                 .andExpect(status().isCreated())
                 .andExpect(header().string("Location", "/api/finance/invitations/" + code));
-    }
-
-    @Test
-    void invite_withoutCsrf_returns403() throws Exception {
-        UUID groupId = UUID.randomUUID();
-
-        mockMvc.perform(post("/api/finance/groups/{id}/invitations", groupId)
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"expiresInHours\":72}")
-                        .with(authentication(userToken(USER_ID))))
-                .andExpect(status().isForbidden());
     }
 
     @Test

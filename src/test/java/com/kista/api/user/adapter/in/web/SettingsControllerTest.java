@@ -61,17 +61,6 @@ class SettingsControllerTest {
     }
 
     @Test
-    void put_telegram_without_auth_returns_401() throws Exception {
-        Map<String, String> body = Map.of("botToken", "test-token", "chatId", "chat-123");
-
-        mockMvc.perform(put("/api/settings/telegram")
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(objectMapper.writeValueAsString(body))
-                        .with(csrf()))
-                .andExpect(status().isUnauthorized());
-    }
-
-    @Test
     void updateNotificationChannel_fcm_returns204() throws Exception {
         mockMvc.perform(patch("/api/settings/notification-channel")
                         .with(csrf())

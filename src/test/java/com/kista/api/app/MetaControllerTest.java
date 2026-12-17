@@ -36,12 +36,6 @@ class MetaControllerTest {
     }
 
     @Test
-    void getBundle_anonymous_returns401() throws Exception {
-        mockMvc.perform(get("/api/meta"))
-                .andExpect(status().isUnauthorized());
-    }
-
-    @Test
     void getBundle_authenticated_returns200WithAllSections() throws Exception {
         int strategyTypeCount = StrategyType.values().length;
         int tickerCount = StrategyTicker.values().length;

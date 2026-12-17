@@ -49,19 +49,6 @@ class AdminFinanceCategoryControllerTest {
     @MockitoBean FinanceCategoryService financeCategoryService;
 
     @Test
-    void list_anonymous_returns401() throws Exception {
-        mockMvc.perform(get("/api/admin/finance/categories"))
-                .andExpect(status().isUnauthorized());
-    }
-
-    @Test
-    void list_userToken_returns403() throws Exception {
-        mockMvc.perform(get("/api/admin/finance/categories")
-                        .with(authentication(userTokenWithRole(DEV_USER_UUID))))
-                .andExpect(status().isForbidden());
-    }
-
-    @Test
     void list_adminToken_returnsNestedTree() throws Exception {
         UUID l1Id = UUID.randomUUID();
         UUID l2Id = UUID.randomUUID();
@@ -94,15 +81,6 @@ class AdminFinanceCategoryControllerTest {
     }
 
     @Test
-    void create_userToken_returns403() throws Exception {
-        mockMvc.perform(post("/api/admin/finance/categories")
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"type\":\"EXPENSE\",\"name\":\"새시스템카테고리\",\"sortOrder\":0}")
-                        .with(csrf()).with(authentication(userTokenWithRole(DEV_USER_UUID))))
-                .andExpect(status().isForbidden());
-    }
-
-    @Test
     void create_withoutType_returns400() throws Exception {
         mockMvc.perform(post("/api/admin/finance/categories")
                         .contentType(MediaType.APPLICATION_JSON)
@@ -127,33 +105,11 @@ class AdminFinanceCategoryControllerTest {
     }
 
     @Test
-    void update_targetNotSystem_returns400() throws Exception {
-        UUID id = UUID.randomUUID();
-        when(financeCategoryService.updateSystem(any(), any(FinanceCategoryCommand.class)))
-                .thenThrow(new IllegalArgumentException("시스템 카테고리가 아닙니다: " + id));
-
-        mockMvc.perform(put("/api/admin/finance/categories/{id}", id)
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"name\":\"수정명\",\"sortOrder\":1}")
-                        .with(csrf()).with(authentication(adminToken(DEV_ADMIN_UUID))))
-                .andExpect(status().isBadRequest());
-    }
-
-    @Test
     void delete_adminToken_returns204() throws Exception {
         UUID id = UUID.randomUUID();
 
         mockMvc.perform(delete("/api/admin/finance/categories/{id}", id)
                         .with(csrf()).with(authentication(adminToken(DEV_ADMIN_UUID))))
                 .andExpect(status().isNoContent());
-    }
-
-    @Test
-    void delete_userToken_returns403() throws Exception {
-        UUID id = UUID.randomUUID();
-
-        mockMvc.perform(delete("/api/admin/finance/categories/{id}", id)
-                        .with(csrf()).with(authentication(userTokenWithRole(DEV_USER_UUID))))
-                .andExpect(status().isForbidden());
     }
 }

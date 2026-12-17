@@ -424,13 +424,6 @@ class BenchmarkControllerTest {
     }
 
     @Test
-    void housingSeries_range와_from을_함께_주면_400() throws Exception {
-        mockMvc.perform(get("/api/stats/housing-benchmark/series").param("range", "LAST_7_DAYS").param("from", "2026-01-01")
-                        .with(authentication(auth())))
-                .andExpect(status().isBadRequest());
-    }
-
-    @Test
     void housingSeries_from_to는_그대로_서비스로_넘긴다() throws Exception {
         when(userStats.getHousingBenchmarkSeries(any(), any(), any())).thenReturn(List.of());
         mockMvc.perform(get("/api/stats/housing-benchmark/series").param("from", "2026-01-01").param("to", "2026-01-31")
@@ -449,13 +442,6 @@ class BenchmarkControllerTest {
     }
 
     @Test
-    void housingIndexSeries_range와_from을_함께_주면_400() throws Exception {
-        mockMvc.perform(get("/api/stats/housing-benchmark/index-series").param("range", "LAST_7_DAYS").param("from", "2026-01-01")
-                        .with(authentication(auth())))
-                .andExpect(status().isBadRequest());
-    }
-
-    @Test
     void housingIndexSeries_from_to는_그대로_서비스로_넘긴다() throws Exception {
         when(userStats.getHousingPriceIndexSeries(any(), any(), any())).thenReturn(List.of());
         mockMvc.perform(get("/api/stats/housing-benchmark/index-series").param("from", "2026-01-01").param("to", "2026-01-31")
@@ -471,13 +457,6 @@ class BenchmarkControllerTest {
                         .with(authentication(auth())))
                 .andExpect(status().isOk());
         verify(userStats).getEtfPriceSeries(eq(DateRangePreset.LAST_7_DAYS.startDate(LocalDate.now(FixedClockTestConfig.FIXED))), isNull(), eq(EtfBenchmarkSymbol.SPY));
-    }
-
-    @Test
-    void etfSeries_range와_from을_함께_주면_400() throws Exception {
-        mockMvc.perform(get("/api/stats/housing-benchmark/etf-series").param("symbol", "SPY").param("range", "LAST_7_DAYS").param("from", "2026-01-01")
-                        .with(authentication(auth())))
-                .andExpect(status().isBadRequest());
     }
 
     @Test

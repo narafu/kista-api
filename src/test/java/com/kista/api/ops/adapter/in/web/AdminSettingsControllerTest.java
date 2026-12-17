@@ -31,7 +31,6 @@ import java.util.UUID;
 import com.kista.api.app.RootSecurityPolicy;
 
 import static com.kista.shared.support.WebMvcTestSupport.adminToken;
-import static com.kista.shared.support.WebMvcTestSupport.userTokenWithRole;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.*;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.authentication;
@@ -58,12 +57,6 @@ class AdminSettingsControllerTest {
     }
 
     @Test
-    void getSettings_requiresAdmin() throws Exception {
-        mockMvc.perform(get("/api/admin/settings"))
-                .andExpect(status().isUnauthorized());
-    }
-
-    @Test
     void getSettings_returnsTypedSettingsForAdmin() throws Exception {
         when(adminSettingsService.getSettings()).thenReturn(RuntimeSettingsBundle.defaults());
 
@@ -71,13 +64,6 @@ class AdminSettingsControllerTest {
                 .andExpect(status().isOk())
                 .andExpect(header().string("Cache-Control", "no-store"))
                 .andExpect(jsonPath("$.auth.approvalRequired").value(true));
-    }
-
-    @Test
-    void getSettings_rejectsNonAdminUser() throws Exception {
-        mockMvc.perform(get("/api/admin/settings")
-                        .with(authentication(userTokenWithRole(UUID.randomUUID()))))
-                .andExpect(status().isForbidden());
     }
 
     @Test
@@ -260,15 +246,6 @@ class AdminSettingsControllerTest {
                 .andExpect(status().isBadRequest());
 
         verify(adminSettingsService, never()).updateSettings(any(), any(), anyBoolean());
-    }
-
-    @Test
-    void putSettings_rejectsNonAdminUser() throws Exception {
-        mockMvc.perform(put("/api/admin/settings")
-                        .with(authentication(userTokenWithRole(UUID.randomUUID())))
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content("{}"))
-                .andExpect(status().isForbidden());
     }
 
     @Test

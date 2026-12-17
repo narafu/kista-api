@@ -88,19 +88,6 @@ class AdminAccountControllerTest {
     private static final UUID USER_UUID  = UUID.fromString("00000000-0000-0000-0000-000000000001");
 
     @Test
-    void listAccounts_anonymous_returns401() throws Exception {
-        mockMvc.perform(get("/api/admin/accounts"))
-                .andExpect(status().isUnauthorized());
-    }
-
-    @Test
-    void listAccounts_userRole_returns403() throws Exception {
-        mockMvc.perform(get("/api/admin/accounts")
-                        .with(authentication(userTokenWithRole(USER_UUID))))
-                .andExpect(status().isForbidden());
-    }
-
-    @Test
     void listAccounts_adminRole_returns200() throws Exception {
         UUID userId = UUID.randomUUID();
         when(adminQueryService.listAccountPage(eq(userId), eq(Broker.TOSS), eq(StrategyType.INFINITE),

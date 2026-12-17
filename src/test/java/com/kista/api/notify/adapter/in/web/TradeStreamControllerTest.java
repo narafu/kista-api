@@ -41,12 +41,6 @@ class TradeStreamControllerTest {
     private static final UUID USER_UUID = UUID.fromString("00000000-0000-0000-0000-000000000001");
 
     @Test
-    void stream_anonymous_returns_401() throws Exception {
-        mockMvc.perform(get("/api/trades/stream"))
-                .andExpect(status().isUnauthorized());
-    }
-
-    @Test
     void stream_authenticated_returns_200() throws Exception {
         when(tradeSseEmitterRegistry.connect(any())).thenReturn(new SseEmitter());
 

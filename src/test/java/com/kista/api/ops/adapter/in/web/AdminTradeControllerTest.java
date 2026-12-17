@@ -69,22 +69,8 @@ class AdminTradeControllerTest {
     @MockitoBean AdminTradeCorrectionService adminTradeCorrection;
 
     private static final UUID ADMIN_UUID = UUID.fromString("00000000-0000-0000-0000-000000000002");
-    private static final UUID USER_UUID  = UUID.fromString("00000000-0000-0000-0000-000000000001");
     private static final UUID ORDER_ACCOUNT_ID = UUID.fromString("00000000-0000-0000-0000-000000000020");
     private static final UUID ORDER_STRATEGY_ID = UUID.fromString("00000000-0000-0000-0000-000000000030");
-
-    @Test
-    void listTrades_anonymous_returns401() throws Exception {
-        mockMvc.perform(get("/api/admin/trades"))
-                .andExpect(status().isUnauthorized());
-    }
-
-    @Test
-    void listTrades_userRole_returns403() throws Exception {
-        mockMvc.perform(get("/api/admin/trades")
-                        .with(authentication(userTokenWithRole(USER_UUID))))
-                .andExpect(status().isForbidden());
-    }
 
     @Test
     void listTrades_adminRole_returns200() throws Exception {

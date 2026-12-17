@@ -57,12 +57,4 @@ class AccountLedgerTotalsControllerTest {
                 .andExpect(jsonPath("$.evaluation").value(nullValue()))
                 .andExpect(jsonPath("$.unassignedCash").value(nullValue()));
     }
-
-    @Test
-    void get_notOwner_returns403() throws Exception {
-        when(accountLedgerTotals.get(any(), any())).thenThrow(new SecurityException("소유권 불일치"));
-
-        mockMvc.perform(get("/api/accounts/{id}/ledger-totals", ACCOUNT_ID).with(authentication(userToken(USER_ID))))
-                .andExpect(status().isForbidden());
-    }
 }

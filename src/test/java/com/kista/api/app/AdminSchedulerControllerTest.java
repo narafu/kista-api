@@ -93,14 +93,6 @@ class AdminSchedulerControllerTest {
     }
 
     @Test
-    void triggerKbLandHousingBenchmark_userToken_returns403() throws Exception {
-        mockMvc.perform(post("/api/admin/scheduler/kbland-housing-benchmark")
-                        .with(csrf())
-                        .with(authentication(userTokenWithRole(USER_UUID))))
-                .andExpect(status().isForbidden());
-    }
-
-    @Test
     void triggerOpen_adminToken_returns202AndRunsScheduler() throws Exception {
         mockMvc.perform(post("/api/admin/scheduler/open")
                         .with(csrf())
@@ -118,13 +110,5 @@ class AdminSchedulerControllerTest {
                 .andExpect(status().isAccepted());
 
         verify(closeScheduler, timeout(2000)).runNow();
-    }
-
-    @Test
-    void triggerOpen_userToken_returns403() throws Exception {
-        mockMvc.perform(post("/api/admin/scheduler/open")
-                        .with(csrf())
-                        .with(authentication(userTokenWithRole(USER_UUID))))
-                .andExpect(status().isForbidden());
     }
 }

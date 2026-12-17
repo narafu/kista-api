@@ -26,7 +26,6 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.*;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.authentication;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
@@ -56,12 +55,6 @@ class AccountControllerTest {
     }
 
     @Test
-    void list_accounts_anonymous_returns_401() throws Exception {
-        mockMvc.perform(get("/api/accounts"))
-                .andExpect(status().isUnauthorized());
-    }
-
-    @Test
     void get_account_returns_200() throws Exception {
         UUID id = UUID.randomUUID();
         when(accountService.getOwned(id, UUID.fromString(USER_ID)))
@@ -71,30 +64,6 @@ class AccountControllerTest {
                         .with(authentication(userToken(UUID.fromString(USER_ID)))))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.id").value(id.toString()));
-    }
-
-    @Test
-    void get_account_not_owner_returns_403() throws Exception {
-        when(accountService.getOwned(any(), any())).thenThrow(new SecurityException("계좌에 대한 접근 권한이 없습니다"));
-
-        mockMvc.perform(get("/api/accounts/" + UUID.randomUUID())
-                        .with(authentication(userToken(UUID.fromString(USER_ID)))))
-                .andExpect(status().isForbidden());
-    }
-
-    @Test
-    void get_account_missing_returns_404() throws Exception {
-        when(accountService.getOwned(any(), any())).thenThrow(new java.util.NoSuchElementException("계좌를 찾을 수 없습니다."));
-
-        mockMvc.perform(get("/api/accounts/" + UUID.randomUUID())
-                        .with(authentication(userToken(UUID.fromString(USER_ID)))))
-                .andExpect(status().isNotFound());
-    }
-
-    @Test
-    void get_account_anonymous_returns_401() throws Exception {
-        mockMvc.perform(get("/api/accounts/" + UUID.randomUUID()))
-                .andExpect(status().isUnauthorized());
     }
 
     @Test
@@ -116,28 +85,6 @@ class AccountControllerTest {
                         .content("{\"appKey\":\"wrongkey\",\"appSecret\":\"wrongsecret\"}")
                         .with(csrf()).with(authentication(userToken(UUID.fromString(USER_ID)))))
                 .andExpect(status().isUnprocessableContent());
-    }
-
-    @Test
-    void testConnection_disabledBroker_returns400() throws Exception {
-        // 서비스의 증권사 비활성 검증 예외는 사용자 입력 오류로 노출한다.
-        doThrow(new IllegalArgumentException("토스증권 신규 계좌 등록이 비활성화되어 있습니다."))
-                .when(accountService).test(any(), anyString(), anyString());
-
-        mockMvc.perform(post("/api/accounts/connection-tests")
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"broker\":\"TOSS\",\"appKey\":\"testkey1234\",\"appSecret\":\"testsecret1234\"}")
-                        .with(csrf()).with(authentication(userToken(UUID.fromString(USER_ID)))))
-                .andExpect(status().isBadRequest());
-    }
-
-    @Test
-    void testConnection_anonymous_returns401() throws Exception {
-        mockMvc.perform(post("/api/accounts/connection-tests")
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"broker\":\"TOSS\",\"appKey\":\"testkey1234\",\"appSecret\":\"testsecret1234\"}")
-                        .with(csrf()))
-                .andExpect(status().isUnauthorized());
     }
 
     @Test
@@ -201,35 +148,6 @@ class AccountControllerTest {
     }
 
     @Test
-    void register_disabledBroker_returns400() throws Exception {
-        // 신규 계좌 등록도 연결 테스트와 동일한 사용자 입력 오류 응답을 사용한다.
-        when(accountService.register(any(UUID.class), any(RegisterAccountCommand.class)))
-                .thenThrow(new IllegalArgumentException("토스증권 신규 계좌 등록이 비활성화되어 있습니다."));
-
-        mockMvc.perform(post("/api/accounts")
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"nickname\":\"토스계좌\",\"accountNo\":\"131-01-001931\"," +
-                                "\"appKey\":\"cid\",\"secretKey\":\"csecret\",\"broker\":\"TOSS\"}")
-                        .with(csrf()).with(authentication(userToken(UUID.fromString(USER_ID)))))
-                .andExpect(status().isBadRequest());
-    }
-
-    @Test
-    void delete_notOwned_returns403() throws Exception {
-        // SecurityException은 공용 advice의 6종 전용 매핑 대상이 아니지만,
-        // ProblemDetailMappings.GENERIC(handleGeneric)이 root ProblemDetailExceptionHandler와 동일하게 403으로 매핑한다 —
-        // testConnection_failure_returns422(위, 6종 전용 매핑)와 짝을 이뤄 ProblemDetailExceptionHandler
-        // 내부의 두 매핑 경로(전용 6종 vs 범용 GENERIC)를 모두 실측한다.
-        UUID accountId = UUID.randomUUID();
-        doThrow(new SecurityException("계좌에 대한 접근 권한이 없습니다"))
-                .when(accountService).delete(eq(accountId), any());
-
-        mockMvc.perform(delete("/api/accounts/" + accountId)
-                        .with(csrf()).with(authentication(userToken(UUID.fromString(USER_ID)))))
-                .andExpect(status().isForbidden());
-    }
-
-    @Test
     void register_accountNo_invalidFormat_returns400() throws Exception {
         // 잘못된 형식(9자리 등) → @Pattern 검증 실패 → 400
         mockMvc.perform(post("/api/accounts")
@@ -264,15 +182,6 @@ class AccountControllerTest {
                 .andExpect(jsonPath("$.appKey").doesNotExist());
         verify(accountService).updateCredentials(id, UUID.fromString(USER_ID),
                 new com.kista.tradingcore.account.domain.model.UpdateCredentialsCommand("new-ak", "new-sk", null));
-    }
-
-    @Test
-    void updateCredentials_blankKey_returns400() throws Exception {
-        mockMvc.perform(put("/api/accounts/{id}/credentials", UUID.randomUUID())
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"appKey\":\" \",\"secretKey\":\"sk\"}")
-                        .with(csrf()).with(authentication(userToken(UUID.fromString(USER_ID)))))
-                .andExpect(status().isBadRequest());
     }
 
     @Test

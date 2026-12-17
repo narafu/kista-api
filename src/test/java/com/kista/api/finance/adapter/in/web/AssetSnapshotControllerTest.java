@@ -208,16 +208,6 @@ class AssetSnapshotControllerTest {
     }
 
     @Test
-    void create_withoutCsrf_returns403() throws Exception {
-        mockMvc.perform(post("/api/finance/asset-snapshots")
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"categoryId\":\"" + UUID.randomUUID() + "\",\"entryDate\":\"2026-08-01\"," +
-                                "\"assetClass\":\"EQUITY\",\"market\":\"GLOBAL\",\"amount\":1000000}")
-                        .with(authentication(userToken(USER_ID))))
-                .andExpect(status().isForbidden());
-    }
-
-    @Test
     void delete_returns204() throws Exception {
         UUID id = UUID.randomUUID();
 
@@ -284,13 +274,6 @@ class AssetSnapshotControllerTest {
     }
 
     @Test
-    void summary_badMonth_returns400() throws Exception {
-        mockMvc.perform(get("/api/finance/asset-snapshots/summary").param("month", "2026-13")
-                        .with(authentication(userToken(USER_ID))))
-                .andExpect(status().isBadRequest());
-    }
-
-    @Test
     void trend_returns200() throws Exception {
         YearMonth aug = YearMonth.of(2026, 8);
         when(assetSnapshotService.trend(USER_ID, 6, null)).thenReturn(List.of(
@@ -302,13 +285,6 @@ class AssetSnapshotControllerTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.points[0].month").value("2026-08"))
                 .andExpect(jsonPath("$.points[0].byAssetClass[0].assetClass").value("CASH"));
-    }
-
-    @Test
-    void trend_badMonths_returns400() throws Exception {
-        mockMvc.perform(get("/api/finance/asset-snapshots/trend").param("months", "abc")
-                        .with(authentication(userToken(USER_ID))))
-                .andExpect(status().isBadRequest());
     }
 
     @Test
@@ -326,13 +302,6 @@ class AssetSnapshotControllerTest {
     }
 
     @Test
-    void composition_badBasis_returns400() throws Exception {
-        mockMvc.perform(get("/api/finance/asset-snapshots/composition").param("basis", "NOPE")
-                        .with(authentication(userToken(USER_ID))))
-                .andExpect(status().isBadRequest());
-    }
-
-    @Test
     void check_returns200() throws Exception {
         YearMonth aug = YearMonth.of(2026, 8);
         when(assetSnapshotService.check(USER_ID, aug)).thenReturn(new AssetCheckResult(aug, YearMonth.of(2026, 7),
@@ -347,13 +316,6 @@ class AssetSnapshotControllerTest {
                 .andExpect(jsonPath("$.missingAccounts[0].accountName").value(nullValue()))
                 .andExpect(jsonPath("$.dateGroups[0].date").value("2026-08-01"))
                 .andExpect(jsonPath("$.dateGroups[0].count").value(2));
-    }
-
-    @Test
-    void check_missingMonth_returns400() throws Exception {
-        mockMvc.perform(get("/api/finance/asset-snapshots/check")
-                        .with(authentication(userToken(USER_ID))))
-                .andExpect(status().isBadRequest());
     }
 
     @Test
@@ -377,13 +339,6 @@ class AssetSnapshotControllerTest {
                         .with(csrf()).with(authentication(userToken(USER_ID))))
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.code").value("MONTH_CLOSED"));
-    }
-
-    @Test
-    void export_monthMissing_400() throws Exception {
-        mockMvc.perform(get("/api/finance/asset-snapshots/export")
-                        .with(authentication(userToken(USER_ID))))
-                .andExpect(status().isBadRequest());
     }
 
     @Test

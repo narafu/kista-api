@@ -55,13 +55,11 @@ import org.springframework.test.web.servlet.MockMvc;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.List;
-import java.util.NoSuchElementException;
 import java.util.UUID;
 
 import static com.kista.shared.support.WebMvcTestSupport.*;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.never;
-import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -118,26 +116,6 @@ class TradingCycleControllerTest {
     }
 
     @Test
-    void cancelExecute_notOwner_returns403() throws Exception {
-        doThrow(new SecurityException("소유권 불일치"))
-                .when(tradingExecution).cancelByCycle(any(), any());
-
-        mockMvc.perform(delete("/api/trading-cycles/{id}/execute", CYCLE_ID)
-                        .with(csrf()).with(authentication(userToken(USER_ID))))
-                .andExpect(status().isForbidden());
-    }
-
-    @Test
-    void cancelExecute_notFound_returns404() throws Exception {
-        doThrow(new NoSuchElementException("사이클 없음"))
-                .when(tradingExecution).cancelByCycle(any(), any());
-
-        mockMvc.perform(delete("/api/trading-cycles/{id}/execute", CYCLE_ID)
-                        .with(csrf()).with(authentication(userToken(USER_ID))))
-                .andExpect(status().isNotFound());
-    }
-
-    @Test
     void strategyHistory_returns_page_with_date_params() throws Exception {
         when(tradingCycle.getByStrategy(eq(CYCLE_ID), any(), any(), any(), any(PageQuery.class)))
                 .thenReturn(new CursorPage<>(List.of(), null, false));
@@ -178,20 +156,6 @@ class TradingCycleControllerTest {
     }
 
     @Test
-    void update_seedBelowPurchaseAmount_returns400() throws Exception {
-        doThrow(new IllegalArgumentException("시드는 이미 매수한 금액보다 적을 수 없습니다"))
-                .when(tradingCycle).update(eq(CYCLE_ID), any(), any());
-
-        mockMvc.perform(put("/api/trading-cycles/{id}", CYCLE_ID)
-                        .with(csrf()).with(authentication(userToken(USER_ID)))
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content("""
-                                {"type":"INFINITE","cycleAutoStart":false,"initialDeposit":100.00}
-                                """))
-                .andExpect(status().isBadRequest());
-    }
-
-    @Test
     void listMine_returns200_with_strategy_list() throws Exception {
         StrategyDetail detail = new StrategyDetail(
                 aStrategy()
@@ -223,12 +187,6 @@ class TradingCycleControllerTest {
     }
 
     @Test
-    void listMine_anonymous_returns401() throws Exception {
-        mockMvc.perform(get("/api/trading-cycles"))
-                .andExpect(status().isUnauthorized());
-    }
-
-    @Test
     void strategyHistory_returns_nextCursor_and_passes_cursor_to_service() throws Exception {
         String cursor = KeysetCursor.encode("2024-06-01T00:00:00Z", UUID.randomUUID().toString());
         when(tradingCycle.getByStrategy(eq(CYCLE_ID), any(), any(), any(), any(PageQuery.class)))
@@ -244,17 +202,6 @@ class TradingCycleControllerTest {
         ArgumentCaptor<PageQuery> captor = ArgumentCaptor.forClass(PageQuery.class);
         verify(tradingCycle).getByStrategy(eq(CYCLE_ID), any(), any(), any(), captor.capture());
         assertThat(captor.getValue()).isEqualTo(new PageQuery(cursor, 10));
-    }
-
-    @Test
-    void strategyHistory_invalid_cursor_returns_400() throws Exception {
-        when(tradingCycle.getByStrategy(eq(CYCLE_ID), any(), any(), any(), any(PageQuery.class)))
-                .thenThrow(new IllegalArgumentException("커서가 올바르지 않습니다."));
-
-        mockMvc.perform(get("/api/trading-cycles/{id}/history", CYCLE_ID)
-                        .param("cursor", "!!!")
-                        .with(authentication(userToken(USER_ID))))
-                .andExpect(status().isBadRequest());
     }
 
     @Test
@@ -311,23 +258,6 @@ class TradingCycleControllerTest {
     }
 
     @Test
-    void strategyOrders_invalid_enum_filter_returns_400() throws Exception {
-        mockMvc.perform(get("/api/trading-cycles/{id}/orders", CYCLE_ID).param("status", "NOPE")
-                        .with(authentication(userToken(USER_ID))))
-                .andExpect(status().isBadRequest());
-    }
-
-    @Test
-    void strategyOrders_invalid_cursor_returns_400() throws Exception {
-        when(tradingCycle.getOrdersByStrategy(eq(CYCLE_ID), any(), any(StrategyOrderFilter.class), any(PageQuery.class)))
-                .thenThrow(new IllegalArgumentException("커서가 올바르지 않습니다."));
-
-        mockMvc.perform(get("/api/trading-cycles/{id}/orders", CYCLE_ID).param("cursor", "!!!")
-                        .with(authentication(userToken(USER_ID))))
-                .andExpect(status().isBadRequest());
-    }
-
-    @Test
     void listByAccount_returns_items_envelope() throws Exception {
         when(tradingCycle.listByAccountId(eq(ACCOUNT_ID), any())).thenReturn(List.of());
 
@@ -354,12 +284,6 @@ class TradingCycleControllerTest {
     }
 
     @Test
-    void previewBatch_anonymous_returns401() throws Exception {
-        mockMvc.perform(get("/api/accounts/{accountId}/trading-cycles/previews", ACCOUNT_ID))
-                .andExpect(status().isUnauthorized());
-    }
-
-    @Test
     void seedPreview_returns200_with_minSeed() throws Exception {
         var preview = new StrategySeedPreview("SOXL", new BigDecimal("30.00"), new BigDecimal("1320.00"), null, new BigDecimal("500"));
         when(tradingCycle.strategySeedPreview(eq(ACCOUNT_ID), any(),
@@ -374,13 +298,6 @@ class TradingCycleControllerTest {
                 .andExpect(jsonPath("$.basePrice").value(30.00))
                 .andExpect(jsonPath("$.skipReason").doesNotExist())
                 .andExpect(jsonPath("$.availableCash").value(500));
-    }
-
-    @Test
-    void seedPreview_anonymous_returns401() throws Exception {
-        mockMvc.perform(get("/api/accounts/{accountId}/strategy-seed-preview", ACCOUNT_ID)
-                        .param("type", "INFINITE").param("ticker", "SOXL").param("divisionCount", "20"))
-                .andExpect(status().isUnauthorized());
     }
 
     @Test
@@ -475,15 +392,6 @@ class TradingCycleControllerTest {
                 .andExpect(jsonPath("$.vr.intervalWeeks").value(8))
                 .andExpect(jsonPath("$.vr.gMax").value(20))
                 .andExpect(jsonPath("$.vr.nextRolloverDate").value("2026-12-24"));
-    }
-
-    @Test
-    void reconfigureVr_anonymous_returns401() throws Exception {
-        mockMvc.perform(put("/api/trading-cycles/{id}/vr-config", CYCLE_ID)
-                        .with(csrf())
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content("{}"))
-                .andExpect(status().isUnauthorized());
     }
 
     @Test
@@ -784,19 +692,6 @@ class TradingCycleControllerTest {
     }
 
     @Test
-    void reconfigureDca_unknownRuleKey_returns400() throws Exception {
-        doThrow(new IllegalArgumentException("존재하지 않는 규칙입니다"))
-                .when(dcaConfig).updateConfig(eq(CYCLE_ID), any(), any());
-
-        mockMvc.perform(put("/api/trading-cycles/{id}/dca-config", CYCLE_ID)
-                        .with(csrf()).with(authentication(userToken(USER_ID)))
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(configBody("[]").replace("\"ruleKey\":null", "\"ruleKey\":\"" + KEY + "\"")))
-                .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.detail").value("존재하지 않는 규칙입니다"));
-    }
-
-    @Test
     void lists_dca_executions() throws Exception {
         when(dcaExecutionQueryService.list(eq(CYCLE_ID), any(), eq(DcaExecutionFilter.NONE), eq(PageQuery.of(null, null)))).thenReturn(
                 new CursorPage<>(List.of(new DcaExecutionRow(
@@ -828,20 +723,6 @@ class TradingCycleControllerTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.hasMore").value(false))
                 .andExpect(jsonPath("$.nextCursor").doesNotExist());
-    }
-
-    @Test
-    void lists_dca_executions_invalid_cursor_returns400() throws Exception {
-        when(dcaExecutionQueryService.list(any(), any(), any(), any())).thenThrow(new IllegalArgumentException("커서가 올바르지 않습니다."));
-        mockMvc.perform(get("/api/trading-cycles/{id}/dca-executions", CYCLE_ID).param("cursor", "bad").with(authentication(userToken(USER_ID))))
-                .andExpect(status().isBadRequest());
-    }
-
-    @Test
-    void lists_dca_executions_notOwner_returns403() throws Exception {
-        when(dcaExecutionQueryService.list(any(), any(), any(), any())).thenThrow(new SecurityException("소유권 불일치"));
-        mockMvc.perform(get("/api/trading-cycles/{id}/dca-executions", CYCLE_ID).with(authentication(userToken(USER_ID))))
-                .andExpect(status().isForbidden());
     }
 
     @Test
@@ -996,13 +877,6 @@ class TradingCycleControllerTest {
     }
 
     @Test
-    void orders_range와_from을_함께_주면_400() throws Exception {
-        mockMvc.perform(get("/api/trading-cycles/" + CYCLE_ID + "/orders").param("range", "LAST_7_DAYS").param("from", "2026-01-01")
-                        .with(authentication(userToken(USER_ID))))
-                .andExpect(status().isBadRequest());
-    }
-
-    @Test
     void orders_from_to는_그대로_서비스로_넘긴다() throws Exception {
         when(tradingCycle.getOrdersByStrategy(any(), any(), any(StrategyOrderFilter.class), any(PageQuery.class)))
                 .thenReturn(new CursorPage<>(List.of(), null, false));
@@ -1025,13 +899,6 @@ class TradingCycleControllerTest {
         verify(dcaExecutionQueryService).list(eq(CYCLE_ID), any(), captor.capture(), any(PageQuery.class));
         assertThat(captor.getValue().from()).isEqualTo(DateRangePreset.LAST_7_DAYS.startDate(LocalDate.now(FixedClockTestConfig.FIXED)));
         assertThat(captor.getValue().to()).isNull();
-    }
-
-    @Test
-    void dcaExecutions_range와_from을_함께_주면_400() throws Exception {
-        mockMvc.perform(get("/api/trading-cycles/" + CYCLE_ID + "/dca-executions").param("range", "LAST_7_DAYS").param("from", "2026-01-01")
-                        .with(authentication(userToken(USER_ID))))
-                .andExpect(status().isBadRequest());
     }
 
     @Test

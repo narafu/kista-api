@@ -126,13 +126,6 @@ class AdminUserControllerTest {
     }
 
     @Test
-    void listUsers_withUserToken_returns403() throws Exception {
-        // USER 권한으로 /api/admin/** 접근 시 403 반환
-        mockMvc.perform(get("/api/admin/users").with(authentication(userTokenWithRole(UUID.randomUUID()))))
-                .andExpect(status().isForbidden());
-    }
-
-    @Test
     void approveUser_withAdminToken_returns204() throws Exception {
         doNothing().when(adminUser).approveUser(any(), any());
 

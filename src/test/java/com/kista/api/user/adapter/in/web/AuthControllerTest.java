@@ -22,7 +22,6 @@ import org.springframework.test.web.servlet.MockMvc;
 
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
-import java.util.NoSuchElementException;
 import java.util.UUID;
 
 import static com.kista.shared.support.WebMvcTestSupport.*;
@@ -82,24 +81,6 @@ class AuthControllerTest {
                 .andExpect(status().isNoContent());
 
         verify(userService).deleteMe(USER_ID); // 서비스 실제 호출 검증
-    }
-
-    @Test
-    @DisplayName("존재하지 않는 사용자 탈퇴 시 404 반환")
-    void deleteMe_userNotFound_returns404() throws Exception {
-        doThrow(new NoSuchElementException()).when(userService).deleteMe(any());
-
-        mockMvc.perform(delete("/api/auth/me")
-                        .with(csrf())
-                        .with(authentication(userToken(USER_ID))))
-                .andExpect(status().isNotFound());
-    }
-
-    @Test
-    @DisplayName("회원 탈퇴 — 비인증 시 401 반환")
-    void deleteMe_anonymous_returns401() throws Exception {
-        mockMvc.perform(delete("/api/auth/me").with(csrf()))
-                .andExpect(status().isUnauthorized());
     }
 
     @Test

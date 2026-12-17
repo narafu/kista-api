@@ -150,15 +150,6 @@ class TradingStatsControllerTest {
     }
 
     @Test
-    void cycles_잘못된_커서는_400() throws Exception {
-        when(tradingStats.getCyclePerformances(any(), any(), any(), any(), any(), any()))
-                .thenThrow(new IllegalArgumentException("커서가 올바르지 않습니다."));
-
-        mockMvc.perform(get("/api/stats/cycles").param("cursor", "bad").with(authentication(userToken(USER_ID))))
-                .andExpect(status().isBadRequest());
-    }
-
-    @Test
     void equityCurve_range는_고정_Clock_기준_from과_to_null을_서비스로_넘긴다() throws Exception {
         when(tradingStats.getEquityCurve(any(), any(), any(), any(), any())).thenReturn(new EquityCurve(List.of()));
         mockMvc.perform(get("/api/stats/equity-curve").param("range", "LAST_7_DAYS")

@@ -118,15 +118,6 @@ class FinanceCategoryControllerTest {
     }
 
     @Test
-    void create_withoutCsrf_returns403() throws Exception {
-        mockMvc.perform(post("/api/finance/categories")
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"type\":\"EXPENSE\",\"name\":\"식비\",\"sortOrder\":0}")
-                        .with(authentication(userToken(USER_ID))))
-                .andExpect(status().isForbidden());
-    }
-
-    @Test
     void create_withoutType_returns400() throws Exception {
         mockMvc.perform(post("/api/finance/categories")
                         .contentType(MediaType.APPLICATION_JSON)

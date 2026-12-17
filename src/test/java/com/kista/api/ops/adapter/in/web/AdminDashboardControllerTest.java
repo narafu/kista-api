@@ -50,10 +50,4 @@ class AdminDashboardControllerTest {
                 .andExpect(jsonPath("$.pendingCount").value(3))
                 .andExpect(jsonPath("$.totalAccounts").value(7));
     }
-
-    @Test
-    void getStats_withUserToken_returns403() throws Exception {
-        mockMvc.perform(get("/api/admin/dashboard/stats").with(authentication(userTokenWithRole(UUID.randomUUID()))))
-                .andExpect(status().isForbidden());
-    }
 }

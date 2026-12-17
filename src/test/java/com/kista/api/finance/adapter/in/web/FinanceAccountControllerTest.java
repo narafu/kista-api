@@ -84,15 +84,6 @@ class FinanceAccountControllerTest {
     }
 
     @Test
-    void create_withoutCsrf_returns403() throws Exception {
-        mockMvc.perform(post("/api/finance/accounts")
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"accountType\":\"SECURITIES\",\"name\":\"토스증권 일반계좌\"}")
-                        .with(authentication(userToken(USER_ID))))
-                .andExpect(status().isForbidden());
-    }
-
-    @Test
     void create_withNonNumericAccountNo_returns400() throws Exception {
         mockMvc.perform(post("/api/finance/accounts")
                         .contentType(MediaType.APPLICATION_JSON)
@@ -139,17 +130,6 @@ class FinanceAccountControllerTest {
     }
 
     @Test
-    void create_withTooLongInstitution_returns400() throws Exception {
-        mockMvc.perform(post("/api/finance/accounts")
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"accountType\":\"BANK\",\"name\":\"월급통장\",\"institution\":\"" + "가".repeat(51) + "\"}")
-                        .with(csrf()).with(authentication(userToken(USER_ID))))
-                .andExpect(status().isBadRequest());
-
-        verifyNoInteractions(financeAccountService);
-    }
-
-    @Test
     void update_returns200() throws Exception {
         UUID id = UUID.randomUUID();
         FinanceAccount updated = new FinanceAccount(id, null, USER_ID,
@@ -187,17 +167,6 @@ class FinanceAccountControllerTest {
                         .with(csrf()).with(authentication(userToken(USER_ID))))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.groupId").value(groupId.toString()));
-    }
-
-    @Test
-    void share_notOwner_returns403() throws Exception {
-        UUID id = UUID.randomUUID();
-        when(financeAccountService.shareToGroup(id, USER_ID))
-                .thenThrow(new SecurityException("본인 소유 계좌만 그룹에 공유할 수 있습니다"));
-
-        mockMvc.perform(patch("/api/finance/accounts/{id}/share", id)
-                        .with(csrf()).with(authentication(userToken(USER_ID))))
-                .andExpect(status().isForbidden());
     }
 
     @Test

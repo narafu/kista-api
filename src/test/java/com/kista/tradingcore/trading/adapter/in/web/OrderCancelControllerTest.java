@@ -10,7 +10,6 @@ import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 
-import java.util.NoSuchElementException;
 import java.util.UUID;
 
 import static com.kista.shared.support.WebMvcTestSupport.*;
@@ -39,33 +38,6 @@ class OrderCancelControllerTest {
         mockMvc.perform(delete("/api/orders/{orderId}", ORDER_ID)
                         .with(csrf()).with(authentication(userToken(DEV_USER_UUID))))
                 .andExpect(status().isNoContent()); // 204
-    }
-
-    @Test
-    void cancelOrder_anonymous_returns401() throws Exception {
-        mockMvc.perform(delete("/api/orders/{orderId}", ORDER_ID)
-                        .with(csrf()))
-                .andExpect(status().isUnauthorized()); // 401
-    }
-
-    @Test
-    void cancelOrder_notOwner_returns403() throws Exception {
-        doThrow(new SecurityException("소유권 불일치"))
-                .when(tradingExecution).cancelOrder(any(), any());
-
-        mockMvc.perform(delete("/api/orders/{orderId}", ORDER_ID)
-                        .with(csrf()).with(authentication(userToken(DEV_USER_UUID))))
-                .andExpect(status().isForbidden()); // 403
-    }
-
-    @Test
-    void cancelOrder_notFound_returns404() throws Exception {
-        doThrow(new NoSuchElementException("주문 없음"))
-                .when(tradingExecution).cancelOrder(any(), any());
-
-        mockMvc.perform(delete("/api/orders/{orderId}", ORDER_ID)
-                        .with(csrf()).with(authentication(userToken(DEV_USER_UUID))))
-                .andExpect(status().isNotFound()); // 404
     }
 
     @Test

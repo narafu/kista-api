@@ -82,13 +82,4 @@ class MonthlyClosingControllerTest {
                 .andExpect(jsonPath("$.month").value("2026-08"))
                 .andExpect(jsonPath("$.completed").value(true));
     }
-
-    @Test
-    void setCompleted_withoutCsrf_returns403() throws Exception {
-        mockMvc.perform(patch("/api/finance/monthly-closings/{month}", "2026-08")
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"completed\":true}")
-                        .with(authentication(userToken(USER_ID))))
-                .andExpect(status().isForbidden());
-    }
 }

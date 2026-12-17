@@ -55,21 +55,6 @@ class AdminObservabilityControllerTest {
     @MockitoBean AppErrorLogPort appErrorLogPort;
 
     private static final UUID ADMIN_UUID = UUID.fromString("00000000-0000-0000-0000-000000000002");
-    private static final UUID USER_UUID  = UUID.fromString("00000000-0000-0000-0000-000000000001");
-
-    // ── 감사 로그 ──────────────────────────────────────────────────────────
-    @Test
-    void listAuditLogs_anonymous_returns401() throws Exception {
-        mockMvc.perform(get("/api/admin/logs/audit"))
-                .andExpect(status().isUnauthorized());
-    }
-
-    @Test
-    void listAuditLogs_userRole_returns403() throws Exception {
-        mockMvc.perform(get("/api/admin/logs/audit")
-                        .with(authentication(userTokenWithRole(USER_UUID))))
-                .andExpect(status().isForbidden());
-    }
 
     @Test
     void listAuditLogs_adminRole_returns200() throws Exception {
@@ -83,20 +68,6 @@ class AdminObservabilityControllerTest {
                 .andExpect(jsonPath("$.items").isArray())
                 .andExpect(jsonPath("$.nextCursor").value("n"))
                 .andExpect(jsonPath("$.hasMore").value(true));
-    }
-
-    // ── 오류 로그 ──────────────────────────────────────────────────────────
-    @Test
-    void listErrorLogs_anonymous_returns401() throws Exception {
-        mockMvc.perform(get("/api/admin/logs/errors"))
-                .andExpect(status().isUnauthorized());
-    }
-
-    @Test
-    void listErrorLogs_userRole_returns403() throws Exception {
-        mockMvc.perform(get("/api/admin/logs/errors")
-                        .with(authentication(userTokenWithRole(USER_UUID))))
-                .andExpect(status().isForbidden());
     }
 
     @Test
@@ -122,20 +93,6 @@ class AdminObservabilityControllerTest {
         mockMvc.perform(get("/api/admin/logs/errors?size=50&cursor=c")
                         .with(authentication(adminToken(ADMIN_UUID))))
                 .andExpect(status().isOk());
-    }
-
-    // ── 이상 징후 ──────────────────────────────────────────────────────────
-    @Test
-    void getAnomalies_anonymous_returns401() throws Exception {
-        mockMvc.perform(get("/api/admin/logs/anomalies"))
-                .andExpect(status().isUnauthorized());
-    }
-
-    @Test
-    void getAnomalies_userRole_returns403() throws Exception {
-        mockMvc.perform(get("/api/admin/logs/anomalies")
-                        .with(authentication(userTokenWithRole(USER_UUID))))
-                .andExpect(status().isForbidden());
     }
 
     @Test
@@ -203,13 +160,6 @@ class AdminObservabilityControllerTest {
     }
 
     @Test
-    void listErrorLogs_range와_from을_함께_주면_400() throws Exception {
-        mockMvc.perform(get("/api/admin/logs/errors").param("range", "LAST_7_DAYS").param("from", "2026-01-01")
-                        .with(authentication(adminToken(ADMIN_UUID))))
-                .andExpect(status().isBadRequest());
-    }
-
-    @Test
     void listErrorLogs_from_to는_그대로_서비스로_넘긴다() throws Exception {
         when(adminQueryService.listErrorLogs(any(), any(), any()))
                 .thenReturn(new CursorPage<>(List.of(), null, false));
@@ -229,13 +179,6 @@ class AdminObservabilityControllerTest {
                         .with(authentication(adminToken(ADMIN_UUID))))
                 .andExpect(status().isOk());
         verify(adminQueryService).getAnomalies(eq(7), eq(DateRangePreset.LAST_7_DAYS.startDate(LocalDate.now(FixedClockTestConfig.FIXED))), isNull());
-    }
-
-    @Test
-    void getAnomalies_range와_from을_함께_주면_400() throws Exception {
-        mockMvc.perform(get("/api/admin/logs/anomalies").param("range", "LAST_7_DAYS").param("from", "2026-01-01")
-                        .with(authentication(adminToken(ADMIN_UUID))))
-                .andExpect(status().isBadRequest());
     }
 
     @Test

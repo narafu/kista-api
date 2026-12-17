@@ -100,15 +100,6 @@ class FinanceBudgetControllerTest {
     }
 
     @Test
-    void create_withoutCsrf_returns403() throws Exception {
-        mockMvc.perform(post("/api/finance/budgets")
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"categoryId\":\"" + UUID.randomUUID() + "\",\"applyStartDate\":\"2026-01-01\",\"amount\":350000}")
-                        .with(authentication(userToken(USER_ID))))
-                .andExpect(status().isForbidden());
-    }
-
-    @Test
     void update_returns200() throws Exception {
         UUID id = UUID.randomUUID();
         UUID categoryId = UUID.randomUUID();

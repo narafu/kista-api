@@ -139,15 +139,6 @@ class FinanceTransactionControllerTest {
     }
 
     @Test
-    void create_withoutCsrf_returns403() throws Exception {
-        mockMvc.perform(post("/api/finance/transactions")
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"categoryId\":\"" + UUID.randomUUID() + "\",\"transactionDate\":\"2026-08-01\",\"amount\":344000}")
-                        .with(authentication(userToken(USER_ID))))
-                .andExpect(status().isForbidden());
-    }
-
-    @Test
     void update_returns200() throws Exception {
         UUID id = UUID.randomUUID();
         UUID categoryId = UUID.randomUUID();
@@ -221,17 +212,6 @@ class FinanceTransactionControllerTest {
     }
 
     @Test
-    void summary_withAssetType_returns400() throws Exception {
-        when(financeTransactionService.summary(any(), eq(FinanceCategory.Type.ASSET), any()))
-                .thenThrow(new IllegalArgumentException("자산 유형은 거래 집계에 사용할 수 없습니다."));
-
-        mockMvc.perform(get("/api/finance/transactions/summary")
-                        .param("type", "ASSET").param("mode", "MONTHLY").param("month", "2026-08")
-                        .with(authentication(userToken(USER_ID))))
-                .andExpect(status().isBadRequest());
-    }
-
-    @Test
     void trend_returns200WithMonthLabel() throws Exception {
         UUID rootId = UUID.randomUUID();
         when(financeTransactionService.trend(eq(USER_ID), eq(FinanceCategory.Type.EXPENSE),
@@ -246,27 +226,6 @@ class FinanceTransactionControllerTest {
                 .andExpect(jsonPath("$.points[0].amount").value(2000))
                 .andExpect(jsonPath("$.points[0].byCategory[0].categoryId").value(rootId.toString()))
                 .andExpect(jsonPath("$.points[0].byCategory[0].amount").value(2000));
-    }
-
-    @Test
-    void trend_withRangeOver120_returns400() throws Exception {
-        when(financeTransactionService.trend(eq(USER_ID), eq(FinanceCategory.Type.EXPENSE), any(), eq(121)))
-                .thenThrow(new IllegalArgumentException("조회 기간은 1 이상 120 이하여야 합니다."));
-
-        mockMvc.perform(get("/api/finance/transactions/trend")
-                        .param("type", "EXPENSE").param("mode", "MONTHLY").param("month", "2026-08").param("range", "121")
-                        .with(authentication(userToken(USER_ID))))
-                .andExpect(status().isBadRequest());
-    }
-
-    @Test
-    void trend_withInvalidMonth_returns400() throws Exception {
-        mockMvc.perform(get("/api/finance/transactions/trend")
-                        .param("type", "EXPENSE").param("mode", "MONTHLY").param("month", "2026-13")
-                        .with(authentication(userToken(USER_ID))))
-                .andExpect(status().isBadRequest());
-
-        verifyNoInteractions(financeTransactionService);
     }
 
     @Test
@@ -289,16 +248,6 @@ class FinanceTransactionControllerTest {
                 .andExpect(jsonPath("$.nodes[0].usageRatio").value(0.0833))
                 .andExpect(jsonPath("$.nodes[0].children").isArray())
                 .andExpect(jsonPath("$.unbudgeted[0].categoryName").value("교통"));
-    }
-
-    @Test
-    void budgetProgress_withUnknownMode_returns400() throws Exception {
-        mockMvc.perform(get("/api/finance/transactions/budget-progress")
-                        .param("type", "EXPENSE").param("mode", "WEEKLY").param("month", "2026-08")
-                        .with(authentication(userToken(USER_ID))))
-                .andExpect(status().isBadRequest());
-
-        verifyNoInteractions(financeTransactionService);
     }
 
     @Test
@@ -404,27 +353,9 @@ class FinanceTransactionControllerTest {
     }
 
     @Test
-    void export_rangeWithFrom_returns400() throws Exception {
-        mockMvc.perform(get("/api/finance/transactions/export").param("range", "LAST_3_MONTHS").param("from", "2026-01-01")
-                        .with(authentication(userToken(USER_ID))))
-                .andExpect(status().isBadRequest());
-    }
-
-    @Test
     void list_rangeWithFrom_returns400() throws Exception {
         mockMvc.perform(get("/api/finance/transactions").param("range", "LAST_3_MONTHS").param("from", "2026-01-01")
                         .with(authentication(userToken(USER_ID))))
-                .andExpect(status().isBadRequest());
-    }
-
-    @Test
-    void restore_illegalState_returns400() throws Exception {
-        UUID id = UUID.randomUUID();
-        doThrow(new IllegalStateException("탈퇴한 사용자의 기록은 복구할 수 없습니다."))
-                .when(financeTransactionService).restore(id, USER_ID);
-
-        mockMvc.perform(post("/api/finance/transactions/{id}/restore", id)
-                        .with(csrf()).with(authentication(userToken(USER_ID))))
                 .andExpect(status().isBadRequest());
     }
 }

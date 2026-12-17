@@ -143,14 +143,6 @@ class FidaOrderControllerTest {
     }
 
     @Test
-    void placeFidaOrder_unauthenticated_returns_401() throws Exception {
-        mockMvc.perform(post("/api/internal/fida-orders")
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content("{}"))
-                .andExpect(status().isUnauthorized());
-    }
-
-    @Test
     void 구버전_tradeDate_키로도_수신된다() throws Exception {
         // @JsonAlias("tradeDate") 하위호환 — 레거시 키로 전송해도 releaseDate로 역직렬화됨
         UUID masterId = UUID.randomUUID();

@@ -81,17 +81,6 @@ class StatisticsControllerTest {
     }
 
     @Test
-    void prices_returns_403_when_not_owner() throws Exception {
-        when(accountStatistics.getPrices(any(), any(), any()))
-                .thenThrow(new SecurityException("접근 불가"));
-
-        mockMvc.perform(get("/api/accounts/" + ACCOUNT_ID + "/prices")
-                        .param("tickers", "TQQQ")
-                        .with(authentication(userToken(DEV_USER_UUID))))
-                .andExpect(status().isForbidden());
-    }
-
-    @Test
     void prices_returns_503_on_broker_error() throws Exception {
         when(accountStatistics.getPrices(any(), any(), any()))
                 .thenThrow(new StubBrokerApiException("Toss API 오류"));

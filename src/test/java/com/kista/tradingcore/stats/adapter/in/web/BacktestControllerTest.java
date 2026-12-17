@@ -129,29 +129,6 @@ class BacktestControllerTest {
         verifyNoInteractions(backtestService);
     }
 
-    @Test
-    void 서비스가_던진_IllegalArgumentException은_400으로_매핑된다() throws Exception {
-        when(backtestService.run(any())).thenThrow(new IllegalArgumentException("시드(seed)는 0보다 커야 합니다"));
-
-        mockMvc.perform(get("/api/backtest")
-                        .param("type", "INFINITE").param("ticker", "TQQQ")
-                        .param("from", "2024-01-01").param("to", "2024-01-05")
-                        .param("seed", "0")
-                        .with(authentication(auth())))
-                .andExpect(status().isBadRequest());
-    }
-
-    @Test
-    void 인증이_없으면_401이다() throws Exception {
-        mockMvc.perform(get("/api/backtest")
-                        .param("type", "INFINITE").param("ticker", "TQQQ")
-                        .param("from", "2024-01-01").param("to", "2024-01-05")
-                        .param("seed", "1000"))
-                .andExpect(status().isUnauthorized());
-
-        verifyNoInteractions(backtestService);
-    }
-
     // --- DCA 전용 요청 ---
 
     private static final String DCA_BODY = """

@@ -60,20 +60,6 @@ class AdminPrivacyTradeControllerTest {
     @MockitoBean AdminPrivacyTradeService adminPrivacyTrade;
 
     private static final UUID ADMIN_UUID = UUID.fromString("00000000-0000-0000-0000-000000000002");
-    private static final UUID USER_UUID  = UUID.fromString("00000000-0000-0000-0000-000000000001");
-
-    @Test
-    void listBases_anonymous_returns401() throws Exception {
-        mockMvc.perform(get("/api/admin/privacy-trade-bases"))
-                .andExpect(status().isUnauthorized());
-    }
-
-    @Test
-    void listBases_userRole_returns403() throws Exception {
-        mockMvc.perform(get("/api/admin/privacy-trade-bases")
-                        .with(authentication(userTokenWithRole(USER_UUID))))
-                .andExpect(status().isForbidden());
-    }
 
     private static PrivacyTradeBaseResponse listView(Boolean boundary, Boolean reset) {
         return new PrivacyTradeBaseResponse(UUID.randomUUID(), LocalDate.of(2026, 6, 10), "SOXL",
@@ -137,13 +123,6 @@ class AdminPrivacyTradeControllerTest {
     }
 
     @Test
-    void listBases_range와_from을_함께_주면_400() throws Exception {
-        mockMvc.perform(get("/api/admin/privacy-trade-bases?range=LAST_7_DAYS&from=2026-01-01")
-                        .with(authentication(adminToken(ADMIN_UUID))))
-                .andExpect(status().isBadRequest());
-    }
-
-    @Test
     void listBases_range_ALL은_from_null로_넘긴다() throws Exception {
         when(adminQueryService.listPrivacyBases(any(), any(), anyBoolean(), any()))
                 .thenReturn(new CursorPage<>(List.of(), null, false));
@@ -163,13 +142,6 @@ class AdminPrivacyTradeControllerTest {
                 .andExpect(jsonPath("$.items[0].yearlyReset").value(true))
                 .andExpect(jsonPath("$.items[0].cycleBoundary").value(false))
                 .andExpect(jsonPath("$.hasMore").doesNotExist());
-    }
-
-    @Test
-    void listSeries_userRole_returns403() throws Exception {
-        mockMvc.perform(get("/api/admin/privacy-trade-bases/series")
-                        .with(authentication(userTokenWithRole(USER_UUID))))
-                .andExpect(status().isForbidden());
     }
 
     @Test

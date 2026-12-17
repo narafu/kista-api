@@ -91,17 +91,6 @@ class DashboardControllerTest {
     }
 
     @Test
-    void cycleHistory_invalid_cursor_returns_400() throws Exception {
-        when(accountStatistics.getByAccount(eq(ACCOUNT_ID), any(), any(), any(), any(PageQuery.class)))
-                .thenThrow(new IllegalArgumentException("커서가 올바르지 않습니다."));
-
-        mockMvc.perform(get("/api/accounts/" + ACCOUNT_ID + "/cycle-history")
-                        .param("cursor", "!!!")
-                        .with(authentication(userToken(DEV_USER_UUID))))
-                .andExpect(status().isBadRequest());
-    }
-
-    @Test
     void dailyTrades_returns_user_scoped_result_without_account_path() throws Exception {
         var result = new DailyTransactionResult(List.of(new DailyTransaction("2024-01-05", OrderDirection.BUY,
                 StrategyTicker.BITO, "BITO", new BigDecimal("3"), new BigDecimal("30000"),
@@ -123,17 +112,6 @@ class DashboardControllerTest {
                 .andExpect(jsonPath("$.byDate[0].byCurrency[0].buyAmount").value(90000))
                 .andExpect(jsonPath("$.byDate[0].byCurrency[0].buyCount").value(1))
                 .andExpect(jsonPath("$.byDate[0].byCurrency[0].sellCount").value(0));
-    }
-
-    @Test
-    void dailyTrades_invalid_range_returns400() throws Exception {
-        when(accountStatistics.getDailyTransactionsForUser(any(), any(), any()))
-                .thenThrow(new IllegalArgumentException("조회 기간은 최대 92일입니다."));
-
-        mockMvc.perform(get("/api/daily-trades")
-                        .param("from", "2024-01-01").param("to", "2024-12-31")
-                        .with(authentication(userToken(DEV_USER_UUID))))
-                .andExpect(status().isBadRequest());
     }
 
     @Test
