@@ -10,6 +10,8 @@ import com.kista.api.market.domain.model.CandleUnavailableException;
 import com.kista.api.user.domain.auth.InvalidRefreshTokenException;
 import com.kista.api.user.domain.model.User;
 import com.kista.shared.kernel.AppErrorRaisedEvent;
+import com.kista.shared.platform.web.ProblemDetailMappingContributor;
+import com.kista.shared.platform.web.ProblemDetailMappings;
 import com.kista.tradingcore.account.domain.model.Account;
 import com.kista.tradingcore.broker.domain.model.BrokerApiException;
 import com.kista.tradingcore.broker.domain.model.BrokerCallFailedException;
@@ -47,12 +49,19 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.http.converter.HttpMessageNotReadableException;
+import org.springframework.web.HttpRequestMethodNotSupportedException;
+import org.springframework.web.bind.MissingServletRequestParameterException;
+import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
+import org.springframework.web.servlet.resource.NoResourceFoundException;
 
 import java.io.IOException;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.util.HashSet;
 import java.util.List;
 import java.util.NoSuchElementException;
+import java.util.Set;
 import java.util.function.Supplier;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -135,6 +144,8 @@ class ExceptionResponseTableTest {
             new Row("ClientDisconnect", () -> new RuntimeException(new IOException("Broken pipe")), 503, "Client Disconnected", null, null, false)
     );
 
+    @Autowired List<ProblemDetailMappingContributor> contributors; // 모듈 매핑 기여 빈 전부 — 슬라이스가 WebMvcConfigurer로 올린다
+
     @Autowired MockMvc mockMvc;
     @Autowired ApplicationEvents events;
 
@@ -147,6 +158,35 @@ class ExceptionResponseTableTest {
 
         expectProblem(result, row.status(), row.title(), row.code(), row.detail());
         assertThat(events.stream(AppErrorRaisedEvent.class).count()).isEqualTo(row.reported() ? 1 : 0);
+    }
+
+    // 표 밖에서 따로 검증하는 매핑 — 쿨다운(429 + 헤더), 프레임워크 요청 오류(framework_request_errors_map_without_report)
+    private static final Set<Class<? extends Exception>> COVERED_OUTSIDE_ROWS = Set.of(
+            User.CooldownException.class,
+            MissingServletRequestParameterException.class,
+            MethodArgumentTypeMismatchException.class,
+            HttpMessageNotReadableException.class,
+            NoResourceFoundException.class,
+            HttpRequestMethodNotSupportedException.class);
+
+    // 매핑을 새로 기여하고 표에 행을 안 넣으면 여기서 깨진다 — 슬라이스 테스트가 아니라 이 표가 4xx 매핑을 잡는다
+    @Test
+    void every_mapped_exception_has_a_row() {
+        Set<Class<? extends Exception>> mapped = new HashSet<>(ProblemDetailMappings.GENERIC.keySet());
+        contributors.forEach(contributor -> {
+            mapped.addAll(contributor.mappings().keySet());
+            mapped.addAll(contributor.responders().keySet());
+        });
+        Set<Class<?>> rowTypes = new HashSet<>();
+        ROWS.forEach(row -> rowTypes.add(row.exception().get().getClass()));
+
+        List<String> missing = mapped.stream()
+                .filter(type -> !COVERED_OUTSIDE_ROWS.contains(type))
+                .filter(type -> rowTypes.stream().noneMatch(type::isAssignableFrom))
+                .map(Class::getName)
+                .sorted()
+                .toList();
+        assertThat(missing).as("표에 행이 없는 매핑 예외").isEmpty();
     }
 
     @Test
