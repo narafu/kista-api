@@ -33,12 +33,16 @@ public final class DailyCycleBook {
     private final Map<UUID, StrategyCycle> cycleById;
     private final Map<UUID, List<StrategyCycle>> cyclesByStrategy; // 전략별 CYCLE_ORDER 정렬
     private final NavigableMap<LocalDate, Map<UUID, CyclePosition>> lastByDate; // KST 일자 → 사이클별 그날 마지막 스냅샷
+    private final Map<UUID, NavigableMap<LocalDate, CyclePosition>> lastByCycle; // 같은 내용을 사이클 → 일자로 뒤집은 것
 
     private DailyCycleBook(Map<UUID, StrategyCycle> cycleById, Map<UUID, List<StrategyCycle>> cyclesByStrategy,
                            NavigableMap<LocalDate, Map<UUID, CyclePosition>> lastByDate) {
         this.cycleById = cycleById;
         this.cyclesByStrategy = cyclesByStrategy;
         this.lastByDate = lastByDate;
+        this.lastByCycle = new HashMap<>();
+        lastByDate.forEach((date, byCycle) -> byCycle.forEach((cycleId, position) ->
+                lastByCycle.computeIfAbsent(cycleId, _ -> new TreeMap<>()).put(date, position)));
     }
 
     // 같은 일자·사이클은 createdAt이 늦은 것, 같으면 입력에서 뒤의 것이 남는다.
@@ -75,12 +79,7 @@ public final class DailyCycleBook {
 
     // 한 사이클의 일자별 마지막 스냅샷
     public NavigableMap<LocalDate, CyclePosition> dailyLastOf(UUID cycleId) {
-        NavigableMap<LocalDate, CyclePosition> result = new TreeMap<>();
-        lastByDate.forEach((date, byCycle) -> {
-            CyclePosition position = byCycle.get(cycleId);
-            if (position != null) result.put(date, position);
-        });
-        return result;
+        return Collections.unmodifiableNavigableMap(lastByCycle.getOrDefault(cycleId, new TreeMap<>()));
     }
 
     // 전략에서 뒤 사이클이 없는(생성순 마지막) 사이클인지

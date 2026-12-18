@@ -95,7 +95,7 @@ class StatsDailyBookGoldenTest {
     // 시나리오를 인메모리 포트(스텁)에 올리고 통계 진입점을 호출한다
     private static final class Harness {
         private final Scenario s;
-        private final TradingStatsService stats;
+        private final StatsServicesFixture stats;
         private final InvestmentPointsQueryService investmentPoints;
 
         Harness(Scenario s) {
@@ -106,10 +106,10 @@ class StatsDailyBookGoldenTest {
             CyclePositionPort cyclePositionPort = mock(CyclePositionPort.class);
             CycleCapitalEventPort cycleCapitalEventPort = mock(CycleCapitalEventPort.class);
             stubPorts(accountPort, strategyPort, strategyCyclePort, cyclePositionPort, cycleCapitalEventPort);
-            stats = new TradingStatsService(accountPort, strategyPort, strategyCyclePort, cyclePositionPort,
+            stats = new StatsServicesFixture(accountPort, strategyPort, strategyCyclePort, cyclePositionPort,
                     cycleCapitalEventPort, CLOCK);
-            investmentPoints = new InvestmentPointsQueryService(accountPort, strategyPort, strategyCyclePort,
-                    cyclePositionPort, cycleCapitalEventPort, CLOCK);
+            investmentPoints = new InvestmentPointsQueryService(accountPort, strategyPort, stats.ledgerLoader,
+                    cyclePositionPort, CLOCK);
         }
 
         // DB 어댑터의 정렬 계약을 흉내 낸다: 사이클 createdAt 오름차순, 스냅샷 createdAt 오름차순(동률은 저장 순서)

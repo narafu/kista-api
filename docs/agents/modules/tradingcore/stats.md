@@ -1,6 +1,7 @@
 ## com.kista.tradingcore.stats
 
 - trading의 공개 계약만 읽는 단방향 소비자다 — trading은 stats를 모른다 (가드: `ModulithArchitectureTest`)
+- 입력 조회 `CycleLedgerLoader`, 결과 캐시 `StatsResultCache`. 곡선·지수는 `DailyCycleBook`을 공유하고 유효 사이클은 `EffectiveCycleRule` 둘로 다르게 고른다(통일은 findings/25 결정 대기)
 - 원금·`openAmount` 정의 → `docs/agents/modules/tradingcore/trading-formulas.md` "통계 원금". 유지 결정 → `docs/agents/decisions.md` "stats 정책"·"stats 평가액 계산 2종 유지"
 
 ### 평가액 계산 2종의 용도 차이
@@ -15,7 +16,7 @@
 - 통화가 섞이는 합산 경로(summary·equity-curve·PORTFOLIO 투자지수)는 요청 `?currency=`(기본 USD)와 같은 통화의 계좌만 합산한다(환산 없음, 캐시 키에 통화 포함). 사이클 성과 목록·STRATEGY 스코프는 단일 통화라 필터가 없다
 
 ### equity-curve 사이클 교체 체인 보정
-- 같은 전략에서 사이클이 교체되면(INFINITE·PRIVACY 자동 시작·VR 롤오버) 곡선은 최신 사이클만 합산하되 앞선 종료 사이클의 손익을 보정으로 유지한다(공식은 `TradingStatsService` 주석)
+- 같은 전략에서 사이클이 교체되면(INFINITE·PRIVACY 자동 시작·VR 롤오버) 곡선은 최신 사이클만 합산하되 앞선 종료 사이클의 손익을 보정으로 유지한다(공식은 `EquityCurveService` 주석)
 - surplus의 후속 사이클 시작금액은 `openAmount`라 회전 뒤 추가·인출이 과거 곡선을 움직이지 않는다
 - 후속 없이 끝난 전략은 종료 다음 날부터 자산에서 빠지지만 체인 전체 손익을 원금에서 계속 빼 둔다 — 곡선 마지막 손익 = 같은 범위 summary 총손익(KRW는 점마다 따로 반올림해 최대 1원 차이). 그래서 끝난 전략만 남은 사용자는 원금선이 음수일 수 있다
 

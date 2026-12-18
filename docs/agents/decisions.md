@@ -120,10 +120,10 @@ CLOSED 모듈의 NamedInterface는 타입 단위 `api`(바깥이 쓰는 타입�
 ### 수량 내림 FLOOR 대 DOWN, `InfinitePosition`의 scale 없는 divide 유지
 이유: 양수 입력에서 결과가 같다. 공식 코드라 표기 통일의 이득이 비용보다 작다. 재검토 조건: 공식 변경 때 함께 본다. (2026-11)
 
-### `TradingStatsService` 통화 일반화 유지, KRW 반올림 테스트 미복원
+### stats 서비스(`StatsSummaryService`·`EquityCurveService`·`CyclePerformanceService`, U4 전 `TradingStatsService`) 통화 일반화 유지, KRW 반올림 테스트 미복원
 이유: 서비스에 통화별 분기가 없다. `broker().getCurrency()`와 `Currency.round()`로 일반화돼 있다. 코인 삭제(15 단계 A) 뒤에는 KRW 계좌를 만들 수 없어, 지운 KRW 반올림 테스트 5건(krwSummary_*·krwEquityCurve_pointsScale0·krwCycles_*)의 입력을 만들 수 없다. 재검토 조건: USD가 아닌 통화를 쓰는 증권사가 추가될 때 그 통화로 반올림 테스트를 다시 쓴다. (2026-11-20)
 
-### 비율 scale 1/4/6 혼재 유지(`TradingStatsService`)
+### 비율 scale 1/4/6 혼재 유지(`StatsSummaryService`·`CyclePerformanceService`)
 이유: 용도가 다르다. 중간 계산은 6, 결과는 4, 기간 평균은 1이다. 재검토 조건: 없음. (2026-11)
 
 ### 브로커 응답 숫자 파서 3벌 유지
@@ -187,7 +187,7 @@ CLOSED 모듈의 NamedInterface는 타입 단위 `api`(바깥이 쓰는 타입�
 이유: 소유권 검증은 이미 중앙화돼 있다. 내부 토큰 경로는 userId가 바디로 들어오므로 입력 오류 400이 맞다. 재검토 조건: 없음. (2026-07 기각, 2026-11 fable 10 재심 유지)
 
 ### 내부 API 소유권 미검증 결정은 소멸했다
-단계 X(2026-11-29)가 내부 API를 지워 root가 trading-core 서비스를 직접 호출한다. 관리자 경로는 `/api/admin/**` ADMIN 권한이 소유권을 대신한다. `TradingStatsService`·`PortfolioService`는 userId 범위 조회라 남의 accountId는 빈 결과다. 남은 `/api/internal/fida-orders`는 FIDA 외부 호출이라 사용자 소유권이 없다.
+단계 X(2026-11-29)가 내부 API를 지워 root가 trading-core 서비스를 직접 호출한다. 관리자 경로는 `/api/admin/**` ADMIN 권한이 소유권을 대신한다. stats 요약·곡선·사이클 성과 서비스와 `PortfolioService`는 userId 범위 조회라 남의 accountId는 빈 결과다. 남은 `/api/internal/fida-orders`는 FIDA 외부 호출이라 사용자 소유권이 없다.
 
 ### `TradingPreviewService`의 `TradingAccount.from(account).brokerRef().broker()` 우회 유지
 이유: trading application.service는 `Account` 애그리게이트를 직접 쓸 수 없다(가드 `trading_batch_path_must_not_carry_account_aggregate`). 투영을 경유하는 것이 정답이다. 재검토 조건: 없음. (2026-11-09 CQ-64)

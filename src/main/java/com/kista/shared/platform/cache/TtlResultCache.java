@@ -11,7 +11,7 @@ import java.util.function.Function;
 import java.util.function.Predicate;
 import java.util.function.Supplier;
 
-// 통계 결과 인메모리 TTL 캐시 — 소비처가 각자 인스턴스를 소유한다(root BenchmarkService 10분, trading-core TradingStatsService 5분).
+// 통계 결과 인메모리 TTL 캐시 — 소비처가 각자 인스턴스를 소유한다(root BenchmarkService 10분, trading-core StatsResultCache 5분).
 // 빈이 아닌 평범한 객체라 프로세스 배선 없이 new로 쓴다.
 // 단일 인스턴스 배포 전제 — 다중 인스턴스로 확장 시 인스턴스별 캐시가 최대 TTL만큼 서로 다를 수 있음
 public class TtlResultCache {

@@ -39,7 +39,7 @@ import static com.kista.tradingcore.support.TradingFixtures.aCyclePosition;
 import static com.kista.tradingcore.support.TradingFixtures.aStrategy;
 import static com.kista.tradingcore.support.TradingFixtures.aStrategyCycle;
 
-// 곡선(TradingStatsService.getEquityCurve)과 지수(InvestmentIndexCalculator.calculate)에 같은 사이클·스냅샷을 넣어
+// 곡선(EquityCurveService.getEquityCurve)과 지수(InvestmentIndexCalculator.calculate)에 같은 사이클·스냅샷을 넣어
 // 날짜별로 "그날 어떤 사이클의 값이 쓰였는가"를 대조하는 특성화 테스트 — 코드를 고치지 않고 지금 갈리는 지점을 고정한다.
 // 사이클마다 평가액 대역이 다르다(A=1000대, B=5000대, T=20000대)라 곡선 금액으로 기준 사이클을 식별한다.
 // 지수는 값이 아니라 누적지수·일수익률만 나오므로, 사이클 교체 흐름이 상쇄되는 구조(구간 내 일정 증가)로 점 유무·일수익률을 고정한다.
@@ -51,7 +51,7 @@ class StatsCurveIndexDivergenceTest {
     @Mock StrategyCyclePort strategyCyclePort;
     @Mock CyclePositionPort cyclePositionPort;
     @Mock CycleCapitalEventPort cycleCapitalEventPort;
-    TradingStatsService statsService;
+    StatsServicesFixture statsService;
     final InvestmentIndexCalculator calculator = new InvestmentIndexCalculator();
 
     static final UUID USER_ID = UUID.randomUUID();
@@ -62,7 +62,7 @@ class StatsCurveIndexDivergenceTest {
 
     @BeforeEach
     void setUp() {
-        statsService = new TradingStatsService(accountPort, strategyPort, strategyCyclePort, cyclePositionPort,
+        statsService = new StatsServicesFixture(accountPort, strategyPort, strategyCyclePort, cyclePositionPort,
                 cycleCapitalEventPort, FixedClockTestConfig.FIXED);
     }
 
@@ -108,7 +108,7 @@ class StatsCurveIndexDivergenceTest {
     // 1. 정상 롤오버 — 교체일(3/10)에 새 사이클 스냅샷이 있다
     // 사이클: A(start 3/1, end 3/10, 1000대) → B(start 3/10, 5000대). 스냅샷: A 3/5·3/9·3/10, B 3/10·3/11·3/12
     // 곡선: 3/10 = B(5000) (스냅샷 있는 가장 나중 사이클). 지수: 3/10 = B 선택(startDate 도달), 교체 흐름 3900(=5000-A마지막 1100)을 빼 일수익률 1100/1050-1
-    // → 같은 사이클(B)을 기준으로 삼는다. 근거: TradingStatsService.java:345-359,378, InvestmentIndexCalculator.java:79-86,267-272
+    // → 같은 사이클(B)을 기준으로 삼는다. 근거: EffectiveCycleRule.LATEST_WITH_SNAPSHOT·STARTED_BY_DATE
     @Test
     @DisplayName("같음: 정상 롤오버 — 교체일에 곡선도 지수도 새 사이클 B를 쓴다")
     void 정상_롤오버는_교체일에_두_계산이_같은_사이클을_쓴다() {
@@ -129,7 +129,7 @@ class StatsCurveIndexDivergenceTest {
 
     // 2a. 지연 롤오버 단일 전략 — B(start 3/10)의 첫 스냅샷이 3/12. 3/10·3/11엔 전략 스냅샷이 아예 없다
     // 곡선: 점이 없다(스냅샷 있는 날만 점). 지수: B를 고르고 값이 없어 3/10·3/11을 건너뛴다. 3/12 일수익률 0(교체 흐름이 A마지막 1050과 상쇄)
-    // → 점 유무까지 같다. 근거: TradingStatsService.java:338-343, InvestmentIndexCalculator.java:88-100
+    // → 점 유무까지 같다. 근거: EquityCurveService.buildPoints(스냅샷 일자만 순회), InvestmentIndexCalculator.buildDailyValuations(완전평가만)
     @Test
     @DisplayName("같음: 지연 롤오버(단일 전략) — 3/10·3/11에 곡선·지수 모두 점이 없다")
     void 지연_롤오버_단일_전략은_두_계산_모두_점이_없다() {
@@ -148,7 +148,7 @@ class StatsCurveIndexDivergenceTest {
 
     // 2b. 지연 롤오버 + 다른 전략 T(20000대)가 매일 스냅샷을 남기는 사용자 — 3/10·3/11
     // 곡선: 앞 사이클 A의 마지막 값(1050)을 이어 써 21050(=1050+20000). 지수: B를 고르고 값이 없어 포트폴리오 전체를 건너뛴다(점 없음)
-    // → 갈린다. 근거: TradingStatsService.java:345-359(chain은 스냅샷이 들어온 사이클만), InvestmentIndexCalculator.java:79-100
+    // → 갈린다. 근거: EffectiveCycleRule.LATEST_WITH_SNAPSHOT(체인은 스냅샷이 들어온 사이클만), InvestmentIndexCalculator.buildDailyValuations
     @Test
     @DisplayName("갈림: 지연 롤오버(두 전략) — 곡선은 3/10·3/11에 앞 사이클 값을 이어 점을 내고 지수는 그 두 날을 건너뛴다")
     void 지연_롤오버는_다른_전략_스냅샷이_있으면_곡선만_점을_낸다() {
@@ -173,7 +173,7 @@ class StatsCurveIndexDivergenceTest {
 
     // 3. 같은 날 같은 사이클 스냅샷 둘(10:00=1000, 15:00=1200). 서비스 진입점은 CapitalLedgerTimeline.restore가 createdAt으로 정렬해
     // 곡선도 입력 순서에 의존하지 않는다(buildPoints 단독의 put 의존은 공개 경로로는 닿지 않음). 3/6 스냅샷(1200)으로 지수가 3/5에 쓴 값을 식별한다
-    // 근거: CapitalLedgerTimeline.java:48, TradingStatsService.java:340-343, InvestmentIndexCalculator.java:66,330
+    // 근거: CapitalLedgerTimeline.restore(안정 정렬), DailyCycleBook.of(laterPosition 병합)
     @Test
     @DisplayName("같음: 같은 날 스냅샷 둘 — 입력 순서와 무관하게 곡선·지수 모두 마지막(createdAt) 값 1200")
     void 같은_날_스냅샷_둘은_입력_순서와_무관하게_마지막_값을_쓴다() {
@@ -197,7 +197,7 @@ class StatsCurveIndexDivergenceTest {
     // 4. 시작예정일 전 재설정 — A(start 3/1, end 3/8), B(start 3/8, createdAt 3/5). A는 3/8까지 스냅샷을 남기고 B는 3/5에 등록 스냅샷(5000)을 남긴다
     // 곡선: 3/5부터 B(5000)가 체인 마지막이라 A는 3/5~3/8 탈락 → 3/5~3/8 모두 5000(A의 1010~1040 사라짐).
     // 지수: B.startDate(3/8) 전엔 A를 고른다 → 3/5~3/7은 A값(일수익률 +1%대), 3/8부터 B. 3/5~3/7 기준 사이클이 갈린다
-    // 근거: TradingStatsService.java:345-359,378, InvestmentIndexCalculator.java:267-272(startDate 도달 전 continue)
+    // 근거: EffectiveCycleRule.LATEST_WITH_SNAPSHOT, EffectiveCycleRule.STARTED_BY_DATE(startDate 도달 전 continue)
     @Test
     @DisplayName("갈림: 시작예정일 전 재설정 — 곡선은 B 등록 스냅샷 날(3/5)부터 B(5000), 지수는 B.startDate(3/8)까지 A를 쓴다")
     void 시작예정일_전_재설정은_곡선이_먼저_새_사이클로_넘어간다() {
@@ -225,7 +225,7 @@ class StatsCurveIndexDivergenceTest {
     // 5. 후속 없이 종료 — A(start 3/1, end 3/8)만 있는 전략 + 다른 전략 T가 3/12까지 매일 스냅샷
     // 곡선: 종료일(3/8)까지 A 포함(21100=1100+20000), 3/9부터 A 탈락(20000). 지수: 종료일엔 A를 활성에서 제외(date<endDate가 아님)하지만
     // 종료 흐름(-1100)을 3/8에 넣어 일수익률은 21100/21050-1로 곡선의 3/8 증가율과 같고 3/9 이후 0으로 이월한다
-    // → 종료일의 값 구성(곡선 A 포함 / 지수 A 제외+종료 흐름)이 다르고 일수익률 결과는 같다. 근거: TradingStatsService.java:370-377, InvestmentIndexCalculator.java:283-288
+    // → 종료일의 값 구성(곡선 A 포함 / 지수 A 제외+종료 흐름)이 다르고 일수익률 결과는 같다. 근거: EquityCurveService.buildPoints(후속 없는 종료 사이클 처리), EffectiveCycleRule.STARTED_BY_DATE(종료일 처리)
     @Test
     @DisplayName("갈림: 후속 없이 종료 — 곡선은 종료일(3/8)까지 A를 포함하고 지수는 종료일에 A를 제외하되 종료 흐름으로 수익률을 이어 간다")
     void 후속_없이_종료한_사이클은_종료일의_값_구성이_다르다() {
@@ -248,8 +248,8 @@ class StatsCurveIndexDivergenceTest {
     }
 
     // 6. createdAt이 같은 두 사이클 — 두 순서 비교 모두 id(UUIDv7)로 마지막을 가려 같은 사이클(B, 큰 id)을 고른다
-    // createdAt null은 도메인상 저장 전(DB DEFAULT)에만 가능하고 영속 조회 결과엔 없다. 지수 compareCycles는 nullsFirst라 허용하지만
-    // 곡선 NEWER_CYCLE은 null이면 NPE라 입력으로 구성하지 않는다. 근거: TradingStatsService.java:72-73, InvestmentIndexCalculator.java:320-328
+    // createdAt null은 도메인상 저장 전(DB DEFAULT)에만 가능하고 영속 조회 결과엔 없다.
+    // 두 계산 모두 DailyCycleBook.CYCLE_ORDER(createdAt nullsFirst → id)를 쓴다. U4 전 곡선은 null이면 NPE였다
     @Test
     @DisplayName("같음: createdAt이 같은 두 사이클 — 곡선·지수 모두 id가 큰 B를 새 사이클로 본다")
     void createdAt이_같은_사이클은_둘_다_id로_가려_같다() {

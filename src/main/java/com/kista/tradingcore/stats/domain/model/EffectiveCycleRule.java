@@ -46,6 +46,7 @@ public enum EffectiveCycleRule {
         }
     };
 
-    // ordered: 전략 사이클 전체(생성순), seen: 그중 date까지 스냅샷이 들어온 사이클(생성순)
+    // ordered: 전략 사이클 전체(생성순), seen: 그중 date까지 스냅샷이 들어온 사이클(생성순).
+    // 규칙마다 쓰는 인자가 다르다 — LATEST_WITH_SNAPSHOT은 seen만, STARTED_BY_DATE는 ordered·date만 본다
     abstract StrategyCycle pick(List<StrategyCycle> ordered, List<StrategyCycle> seen, LocalDate date);
 }
