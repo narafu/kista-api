@@ -244,6 +244,17 @@ fable-ui 요청 반영(2026-11-13, `cross-repo.md` B절 U1·U2): ① 토큰에 `
 
 중단 조건: U4에서 규칙을 하나로 맞추면 운영 계좌의 곡선·지수 값이 달라진다(→ 사용자 확인). U5에서 사용자에게 가던 `TradingErrorEvent` 문장 중 대응하는 종류 이벤트가 없는 것이 나온다(→ 새 이벤트를 만들지 묻는다). U7에서 두 설정 저장소의 값이 서로 어긋나 있다.
 
+
+U4 실행 기록(2026-12-18, 브랜치 `duet/refactor/13-u4-daily-cycle-book`, 바탕 `deploy/1229-03` 4f19b97, 배포 전·push 전):
+
+- 골든 고정 `db53c3a`: `StatsDailyBookGoldenTest`가 무작위 30개 시나리오(교체 4종: 연속·공백·시작 전 초기화·교체 지연, 같은 시각 스냅샷, 종가·평단 누락, 투자금 이벤트)의 요약·곡선(전체·기간)·사이클 성과·지수(포트폴리오 전체·기간, 전략별) 출력을 `stats-golden/daily-cycle-book.txt`로 고정한다. 곡선·지수의 종료일 비교를 각각 한 글자 바꾸면 실패하는 것을 확인했다.
+- 장부 추출 `23e1dc0`: `stats/domain/model/DailyCycleBook`(일자·사이클별 마지막 스냅샷, 커서)과 `EffectiveCycleRule`(`LATEST_WITH_SNAPSHOT` = 곡선, `STARTED_BY_DATE` = 지수). 곡선과 `InvestmentIndexCalculator`가 함께 쓴다. 규칙은 합치지 않았다.
+- 서비스 3분할 `a04c0d8`: `TradingStatsService`를 `StatsSummaryService`·`EquityCurveService`·`CyclePerformanceService`로 나누고, `CycleLedgerLoader`(사이클·스냅샷 적재), `StatsResultCache`(TTL 캐시와 무효화 리스너), `CycleView`를 뽑았다. `InvestmentPointsQueryService`도 로더를 쓴다. `flows.yml`·`constraints.md` 예외 클래스·`stats.md`·`decisions.md`를 같이 고쳤다.
+- 백테스트: 03 T7 뒤 `BacktestSummaries`는 `InvestmentIndexCalculator`를 호출하지 않는다(주석 언급뿐). 맞출 경로가 없다.
+- 테스트: stats·benchmark·architecture 통과, 전체 `./gradlew test` 3,815건 실패 0(PG18, Redis).
+- 남은 결정: 권고 규칙("`startDate`가 지난 가장 나중 사이클, 스냅샷이 아직 없으면 앞 사이클 값 이월")으로 통일할지. 계좌별 차이 쿼리는 `findings/25` 6절. 운영 실행과 사용자 답 전에는 통일 커밋을 만들지 않는다.
+- R7 rebase 때 볼 새 클래스: `DailyCycleBook`, `EffectiveCycleRule`, `CycleLedgerLoader`, `CycleView`, `StatsResultCache`, `StatsSummaryService`, `EquityCurveService`, `CyclePerformanceService`, 테스트 `StatsDailyBookGoldenTest`·`StatsServicesFixture`·`StatsServicesTest`. 지운 클래스: `TradingStatsService`(테스트 `TradingStatsServiceTest`).
+
 ## 12. 하지 말 것
 
 - 가계부에 제네릭 CRUD 기반 클래스를 만들지 않는다.
