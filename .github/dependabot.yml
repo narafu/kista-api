@@ -1,0 +1,46 @@
+# 의존성 업데이트 PR을 매주 월요일 09:00 KST에 연다 — main 머지 = 배포이므로 자동 병합은 켜지 않고 PR은 사람이 보고 머지한다
+# minor·patch는 생태계별로 한 PR로 묶고, major는 따로 연다(Spring Boot 메이저는 함께 볼 것이 많다)
+version: 2
+updates:
+  # build.gradle.kts + gradle/libs.versions.toml 버전 카탈로그
+  - package-ecosystem: gradle
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+      time: "09:00"
+      timezone: Asia/Seoul
+    open-pull-requests-limit: 5
+    groups:
+      gradle-minor-patch:
+        update-types: [minor, patch]
+
+  # 기본 이미지: eclipse-temurin(루트 Dockerfile)
+  - package-ecosystem: docker
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+      time: "09:00"
+      timezone: Asia/Seoul
+    open-pull-requests-limit: 5
+    groups:
+      docker-minor-patch:
+        update-types: [minor, patch]
+    # JDK 메이저 버전은 Gradle 툴체인 변경이 같이 필요해 직접 올린다
+    ignore:
+      - dependency-name: eclipse-temurin
+        update-types: ["version-update:semver-major"]
+
+  # 워크플로 액션은 SHA로 고정돼 있다 — dependabot이 SHA와 버전 주석을 함께 올린다
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+      time: "09:00"
+      timezone: Asia/Seoul
+    open-pull-requests-limit: 5
+    groups:
+      actions-minor-patch:
+        update-types: [minor, patch]
