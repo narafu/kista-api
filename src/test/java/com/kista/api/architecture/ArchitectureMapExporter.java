@@ -3,6 +3,7 @@ package com.kista.api.architecture;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import com.tngtech.archunit.core.domain.JavaClass;
 import com.kista.shared.platform.role.ConditionalOnWorkerRole;
+import com.kista.shared.platform.role.EngineModules;
 import com.tngtech.archunit.core.domain.JavaClasses;
 import com.tngtech.archunit.core.domain.JavaEnumConstant;
 import com.tngtech.archunit.core.domain.JavaMethod;
@@ -262,6 +263,9 @@ final class ArchitectureMapExporter {
 
     // com.kista.<루트>.<모듈>.… 의 앞 두 세그먼트 — 잡·단계 모두 이 규칙(ModuleGraphExporter.name과 동일)
     static String moduleOf(JavaClass owner) {
+        var module = ModuleGroups.moduleOf(owner.getName());
+        if (module != null) return ModuleGraphExporter.key(module); // 모듈 키 — ModuleGraphExporter와 같은 규칙
+        // 모듈 밖 클래스(앱 진입점 등): com.kista 아래 앞 두 세그먼트
         var parts = owner.getPackageName().replaceFirst("^com\\.kista\\.", "").split("\\.");
         return parts.length < 2 ? parts[0] : parts[0] + "." + parts[1];
     }
@@ -337,9 +341,9 @@ final class ArchitectureMapExporter {
         return label.replace("-", "~");
     }
 
-    // 실행 role 판별 — 매매 엔진(com.kista.tradingcore)과 @ConditionalOnWorkerRole은 kista-worker, 나머지는 kista-web
+    // 실행 role 판별 — 매매 엔진 모듈(EngineModules)과 @ConditionalOnWorkerRole은 kista-worker, 나머지는 kista-web
     private static String process(JavaClass owner) {
-        boolean worker = owner.getPackageName().startsWith("com.kista.tradingcore.")
+        boolean worker = EngineModules.contains(owner.getName())
                 || owner.isAnnotatedWith(ConditionalOnWorkerRole.class);
         return worker ? "kista-worker" : "kista-web";
     }

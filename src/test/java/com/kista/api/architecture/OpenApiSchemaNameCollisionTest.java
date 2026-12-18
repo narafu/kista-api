@@ -11,6 +11,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
+import java.util.stream.Stream;
 import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -19,15 +20,17 @@ import static org.assertj.core.api.Assertions.assertThat;
 @DisplayName("OpenAPI 스키마 이름 충돌 가드")
 class OpenApiSchemaNameCollisionTest {
 
+    private static final String CONTRACT = "com.kista.shared.contract";
+
     @Test
     @DisplayName("web DTO의 유효 스키마 이름이 같으면 구성 필드도 같아야 한다")
     void sameSchemaNameMustHaveSameComponents() {
         Map<String, Class<?>> seen = new HashMap<>();
         List<String> collisions = new ArrayList<>();
         // 응답에 실리는 contract record도 스캔 대상에 포함한다
-        for (JavaClass jc : new ClassFileImporter().importPackages("com.kista.api", "com.kista.tradingcore", "com.kista.shared.contract")) {
+        for (JavaClass jc : new ClassFileImporter().importPackages(Stream.concat(ModuleGroups.engineAndWeb().stream(), Stream.of(CONTRACT)).toList())) {
             String pkg = jc.getPackageName();
-            if (!pkg.contains(".adapter.in.web") && !pkg.contains(".web.") && !pkg.endsWith(".dto") && !pkg.startsWith("com.kista.shared.contract")) continue;
+            if (!pkg.contains(".adapter.in.web") && !pkg.contains(".web.") && !pkg.endsWith(".dto") && !pkg.startsWith(CONTRACT)) continue;
             Class<?> c = jc.reflect();
             String name = effectiveName(c);
             Class<?> other = seen.putIfAbsent(name, c);

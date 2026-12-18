@@ -1,5 +1,6 @@
 package com.kista.api.app;
 
+import com.kista.api.architecture.ModuleGroups;
 import com.tngtech.archunit.core.domain.JavaClass;
 import com.tngtech.archunit.core.importer.ClassFileImporter;
 import com.tngtech.archunit.core.importer.ImportOption;
@@ -27,7 +28,7 @@ class MetaEnumCoverageTest {
     @Test
     void web_dto_enums_must_be_carried_by_meta_bundle() {
         var imported = new ClassFileImporter().withImportOption(new ImportOption.DoNotIncludeTests())
-                .importPackages("com.kista.api", "com.kista.tradingcore");
+                .importPackages(ModuleGroups.engineAndWeb());
         Set<Class<?>> found = new HashSet<>();
         Set<Class<?>> visited = new HashSet<>();
         for (JavaClass c : imported) {

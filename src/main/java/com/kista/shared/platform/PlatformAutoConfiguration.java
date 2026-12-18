@@ -35,7 +35,7 @@ import org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandl
 
 import java.util.List;
 
-// :shared 인프라 빈 등록 — 앱(root·trading-core)은 com.kista.shared를 컴포넌트 스캔하지 않는다.
+// :shared 인프라 빈 등록 — 앱은 web·엔진 모듈만 컴포넌트 스캔하고 shared 모듈(platform·kernel·contract)은 스캔하지 않는다.
 // HIGHEST_PRECEDENCE: Boot 자동구성의 @ConditionalOnMissingBean(기본 SecurityFilterChain·JwtDecoder 등)보다
 // 먼저 평가돼야 기본 빈이 함께 등록되지 않는다(컨텍스트 로드 테스트가 SecurityFilterChain 1개를 단언)
 // InternalApiProperties 등록 — internal.api.token @NotBlank 기동 검증(FIDA 수신 X-Internal-Token)
