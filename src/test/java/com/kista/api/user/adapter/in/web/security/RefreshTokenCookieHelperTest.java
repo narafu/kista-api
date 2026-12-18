@@ -36,8 +36,9 @@ class RefreshTokenCookieHelperTest {
     @Test
     @DisplayName("server.forward-headers-strategy는 설정 파일·배포 compose에 없다")
     void forwardHeadersStrategyStaysOff() throws IOException {
+        // 운영 kista-web은 서버의 .env(env_file)도 읽지만 레포 밖이라 검사할 수 없다 — 레포 안의 원본 .env.example까지만 본다
         var files = List.of("src/main/resources/application.yml", "src/main/resources/application-prod.yml",
-                "deploy/server/docker-compose.yml", "docker-compose.yml"); // workingDir=루트
+                "deploy/server/docker-compose.yml", "docker-compose.yml", ".env.example"); // workingDir=루트
         for (var file : files) {
             var content = Files.readString(Path.of(file)).toLowerCase().replace('_', '-');
             assertThat(content).as(file).doesNotContain("forward-headers-strategy");

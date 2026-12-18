@@ -108,7 +108,9 @@ class CaddyRoutingTest {
         assertThat(errors).hasSize(1);
         var block = errors.getFirst();
         assertThat(block.getFirst()).isEqualTo("handle_errors 502 503 504 {");
-        assertThat(block).contains("@engine vars engine 1", "header Content-Type application/problem+json", "header Retry-After 30");
+        // import site-headers가 빠지면 엔진 503 응답에서 HSTS 등 보안 헤더가 빠진다(스니펫 주석, 2026-11-24 실측)
+        assertThat(block).contains("@engine vars engine 1", "import site-headers",
+                "header Content-Type application/problem+json", "header Retry-After 30");
         var respond = block.stream().filter(l -> l.startsWith("respond ")).findFirst().orElseThrow();
         assertThat(respond)
                 .contains("\"code\":\"" + ErrorCode.ENGINE_RESTARTING.name() + "\"", "\"status\":503")

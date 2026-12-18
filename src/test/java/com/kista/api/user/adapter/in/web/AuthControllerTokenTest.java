@@ -87,6 +87,8 @@ class AuthControllerTokenTest {
 
         mockMvc.perform(post("http://caddy:8080/api/auth/refresh")
                         .secure(false)
+                        // 실제 내부 리스너 요청 모양 그대로 — ForwardedHeaderFilter 등을 켜면 이 헤더가 반영돼 테스트가 깨진다
+                        .header("X-Forwarded-Proto", "http")
                         .cookie(new jakarta.servlet.http.Cookie("refresh_token", "someRawRt")))
                 .andExpect(status().isOk())
                 .andExpect(header().string(HttpHeaders.SET_COOKIE, org.hamcrest.Matchers.allOf(
