@@ -1,7 +1,7 @@
 ## com.kista.tradingcore.stats
 
 - trading의 공개 계약만 읽는 단방향 소비자다 — trading은 stats를 모른다 (가드: `ModulithArchitectureTest`)
-- 입력 조회 `CycleLedgerLoader`, 결과 캐시 `StatsResultCache`. 곡선·지수는 `DailyCycleBook`을 공유하고 유효 사이클은 `EffectiveCycleRule` 둘로 다르게 고른다(통일은 findings/25 결정 대기)
+- 입력 조회 `CycleLedgerLoader`, 결과 캐시 `StatsResultCache`. 곡선·지수는 `DailyCycleBook`과 유효 사이클 규칙 `EffectiveCycleRule` 하나를 공유한다(시작일이 지난 사이클, 스냅샷 전엔 앞 사이클 값 이월). 종료 뒤 처리만 계산별
 - 원금·`openAmount` 정의 → `docs/agents/modules/tradingcore/trading-formulas.md` "통계 원금". 유지 결정 → `docs/agents/decisions.md` "stats 정책"·"stats 평가액 계산 2종 유지"
 
 ### 평가액 계산 2종의 용도 차이

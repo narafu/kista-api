@@ -22,7 +22,7 @@ import java.util.stream.Collectors;
 
 // 일별 사이클 장부 — 자산 곡선(EquityCurveService)과 투자 지수(InvestmentIndexCalculator)가 함께 쓰는 날짜별 스냅샷 정리.
 // 사이클을 전략별 생성순으로 묶고, KST 일자마다 사이클당 마지막 스냅샷 하나만 남긴다.
-// "그날 어느 사이클이 전략을 대표하나"는 두 계산이 다르게 정하므로(findings/25) 규칙은 EffectiveCycleRule 인자로 받는다.
+// "그날 어느 사이클이 전략을 대표하나"는 EffectiveCycleRule 하나로 정한다.
 public final class DailyCycleBook {
 
     // 사이클 신구 — createdAt(null이면 가장 오래됨), 동률은 UUIDv7 id(시간순)로 깬다. 포트 조회 순서와 같다
@@ -143,19 +143,27 @@ public final class DailyCycleBook {
             return seenByStrategy.getOrDefault(strategyId, List.of());
         }
 
-        // 전략마다 rule이 고른 대표 사이클 — 고를 사이클이 없는 전략은 빠진다
-        public List<Slot> slots(EffectiveCycleRule rule, LocalDate date) {
+        // 전략마다 EffectiveCycleRule이 고른 대표 사이클과 값 출처 — 둘 다 없는 전략은 빠진다
+        public List<Slot> slots(LocalDate date) {
             List<Slot> slots = new ArrayList<>();
             for (var entry : cyclesByStrategy.entrySet()) {
-                StrategyCycle cycle = rule.pick(entry.getValue(), seen(entry.getKey()), date);
-                if (cycle != null) slots.add(new Slot(entry.getKey(), cycle, latestByCycle.get(cycle.id())));
+                EffectiveCycleRule.Pick pick = EffectiveCycleRule.pick(entry.getValue(), seen(entry.getKey()), date);
+                if (pick.started() == null && pick.source() == null) continue;
+                CyclePosition position = pick.source() == null ? null : latestByCycle.get(pick.source().id());
+                slots.add(new Slot(entry.getKey(), pick.started(), pick.source(), position));
             }
             return slots;
         }
     }
 
-    // 그날 전략을 대표하는 사이클과 그 사이클의 이어 쓴 스냅샷(없으면 null)
-    public record Slot(UUID strategyId, StrategyCycle cycle, CyclePosition position) {}
+    // started: 시작일이 지난 가장 나중 사이클(없으면 null), source: 값을 읽은 사이클(스냅샷이 없으면 null), position: source의 이어 쓴 스냅샷
+    public record Slot(UUID strategyId, StrategyCycle started, StrategyCycle source, CyclePosition position) {
+
+        // 대표 사이클 자신의 값이 아니라 앞 사이클 값을 이어 쓰는 중인지
+        public boolean carried() {
+            return source != null && started != null && !source.id().equals(started.id());
+        }
+    }
 
     private static CyclePosition laterPosition(CyclePosition first, CyclePosition second) {
         return first.createdAt().isAfter(second.createdAt()) ? first : second;

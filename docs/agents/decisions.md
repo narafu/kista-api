@@ -123,6 +123,9 @@ CLOSED 모듈의 NamedInterface는 타입 단위 `api`(바깥이 쓰는 타입�
 ### stats 서비스(`StatsSummaryService`·`EquityCurveService`·`CyclePerformanceService`, U4 전 `TradingStatsService`) 통화 일반화 유지, KRW 반올림 테스트 미복원
 이유: 서비스에 통화별 분기가 없다. `broker().getCurrency()`와 `Currency.round()`로 일반화돼 있다. 코인 삭제(15 단계 A) 뒤에는 KRW 계좌를 만들 수 없어, 지운 KRW 반올림 테스트 5건(krwSummary_*·krwEquityCurve_pointsScale0·krwCycles_*)의 입력을 만들 수 없다. 재검토 조건: USD가 아닌 통화를 쓰는 증권사가 추가될 때 그 통화로 반올림 테스트를 다시 쓴다. (2026-11-20)
 
+### 통계 유효 사이클은 곡선·지수가 한 규칙(`EffectiveCycleRule`)을 쓰고, 종료 뒤 처리는 계산별로 둔다
+규칙: 시작일이 지난 가장 나중 사이클이 대표하고, 그 사이클 스냅샷이 아직 없으면 앞 사이클 값을 이어 쓴다(findings/25 5절 권고, 사용자 결정). 지수는 연속 교체의 바로 앞 사이클만 이어 쓰고 교체·진입 흐름을 새 사이클 값을 처음 쓰는 날로 옮기며, 공백 뒤 재시작한 사이클은 첫 스냅샷 전까지 그 전략만 뺀다. 이유: 후속 없는 종료일 구성(곡선은 종료일 포함, 지수는 종료 흐름)과 공백 기간(곡선은 앞 사이클 유지, 지수는 종료·진입 흐름)은 두 계산의 모델 차이라 일수익률이 같다. 재검토 조건: 화면에서 곡선과 지수의 종료일 값이 다르다는 문의가 생길 때. (2026-12-18, U4)
+
 ### 비율 scale 1/4/6 혼재 유지(`StatsSummaryService`·`CyclePerformanceService`)
 이유: 용도가 다르다. 중간 계산은 6, 결과는 4, 기간 평균은 1이다. 재검토 조건: 없음. (2026-11)
 

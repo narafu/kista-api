@@ -5,7 +5,6 @@ import com.kista.shared.kernel.Currency;
 import com.kista.shared.kernel.StrategyType;
 import com.kista.shared.platform.time.KstDays;
 import com.kista.tradingcore.stats.domain.model.DailyCycleBook;
-import com.kista.tradingcore.stats.domain.model.EffectiveCycleRule;
 import com.kista.tradingcore.stats.domain.model.EquityCurve;
 import com.kista.tradingcore.stats.domain.model.EquityPoint;
 import com.kista.tradingcore.trading.application.port.output.CyclePositionPort;
@@ -74,19 +73,19 @@ public class EquityCurveService {
         return new EquityCurve(points);
     }
 
-    // 날짜(KST)별 사이클 최신 스냅샷 carry-forward 합산.
-    // 사이클 종료일 이후, 또는 같은 전략의 후속 사이클 스냅샷이 생긴 날부터는 해당 사이클을 자산·원금에서 제외한다.
-    // 후속 없이 끝난 전략은 자산에서 빠져도 체인 전체 손익을 원금에서 계속 빼 둔다(CQ-70).
-    // 롤오버·회전으로 후속 사이클이 있는 종료 사이클은 후속 스냅샷이 나타날 때까지 마지막 값을 이어 쓴다(지연 롤오버 공백 방지).
-    // 단 교체된 앞선 사이클의 손익이 사라지지 않도록 체인 보정(ChainAdjustment)을 최신 사이클에 더한다.
-    // 체인은 그날까지 스냅샷이 들어온 같은 전략 사이클(positions는 전체 범위 조회라 과거 스냅샷이 모두 있다)이고, 사이클 메타는 cycleById(전체 사이클)에서 읽는다.
+    // 날짜(KST)별 사이클 최신 스냅샷 carry-forward 합산. 전략마다 EffectiveCycleRule의 값 출처(source) 사이클 하나만 더한다.
+    // 시작일이 지난 사이클이 대표하고, 그 사이클 스냅샷이 아직 없으면(지연 롤오버) 앞 사이클 마지막 값을 이어 쓴다. 시작예정일 전 재설정은 시작일까지 앞 사이클을 쓴다.
+    // 후속 없이 끝난 전략은 종료일 다음 날부터 자산에서 빠져도 체인 전체 손익을 원금에서 계속 빼 둔다(CQ-70).
+    // 후속이 있는 종료 사이클은 후속이 시작해 스냅샷이 나타날 때까지 마지막 값을 이어 쓴다(공백 기간 포함).
+    // 교체된 앞선 사이클의 손익이 사라지지 않도록 체인 보정(ChainAdjustment)을 값 출처 사이클에 더한다.
+    // 체인은 그날까지 스냅샷이 들어온 같은 전략 사이클 중 값 출처 이하(positions는 전체 범위 조회라 과거 스냅샷이 모두 있다)이고, 사이클 메타는 cycleById(전체 사이클)에서 읽는다.
     private List<EquityPoint> buildPoints(List<CycleView> cycles, List<CyclePosition> positions,
                                           LocalDate from, LocalDate to, Currency currency) {
         Map<UUID, CycleView> cycleById = cycles.stream()
                 .collect(Collectors.toMap(v -> v.cycle().id(), Function.identity()));
         DailyCycleBook book = DailyCycleBook.of(cycles.stream().map(CycleView::cycle).toList(), positions);
         DailyCycleBook.Cursor cursor = book.cursor(); // carry-forward 상태와 전략별 체인(스냅샷이 들어온 사이클)
-        Map<UUID, ChainAdjustment> adjustments = new HashMap<>(); // 전략별 체인 보정 합계 — 체인이 늘 때만 재계산
+        Map<UUID, ChainAdjustment> adjustments = new HashMap<>(); // 전략별 체인 보정 합계 — 체인이 바뀔 때만 재계산
         List<EquityPoint> points = new ArrayList<>();
         for (LocalDate date : book.snapshotDates()) {
             cursor.advanceTo(date);
@@ -95,11 +94,13 @@ public class EquityCurveService {
 
             BigDecimal asset = BigDecimal.ZERO;
             BigDecimal principal = BigDecimal.ZERO;
-            // 전략별로 이 시점 스냅샷이 있는 가장 나중 사이클만 합산 — 교체(청산 회전·VR 롤오버·재설정)일의 이중 합산 방지
-            for (DailyCycleBook.Slot slot : cursor.slots(EffectiveCycleRule.LATEST_WITH_SNAPSHOT, date)) {
-                CycleView view = cycleById.get(slot.cycle().id());
+            // 전략별로 값 출처 사이클 하나만 합산 — 교체(청산 회전·VR 롤오버·재설정)일의 이중 합산 방지
+            for (DailyCycleBook.Slot slot : cursor.slots(date)) {
+                if (slot.source() == null) continue; // 스냅샷이 아직 없는 전략
+                CycleView view = cycleById.get(slot.source().id());
+                List<StrategyCycle> chain = chainUpTo(cursor.seen(slot.strategyId()), slot.source());
                 ChainAdjustment adj = adjustments.compute(slot.strategyId(),
-                        (_, cached) -> chainAdjustment(cursor.seen(slot.strategyId()), cached, cycleById));
+                        (_, cached) -> chainAdjustment(chain, cached, cycleById));
                 LocalDate endDate = view.cycle().endDate();
                 if (endDate != null && date.isAfter(endDate) && book.isLastOfStrategy(view.cycle())) {
                     // 후속 없이 끝난 전략(자동 시작 꺼짐 등) — 자산에서는 빠지고 체인 전체 손익만 원금에서 계속 뺀다(곡선 손익 = summary 총손익, CQ-70)
@@ -122,14 +123,22 @@ public class EquityCurveService {
         return points;
     }
 
-    // 체인 보정 합계 — 마지막 사이클 앞의 종료 사이클 i마다 realized_i = end-start, surplus_i = max(0, end_i - open_{i+1}). chainSize는 재계산 여부 판단용
-    private record ChainAdjustment(int chainSize, BigDecimal realized, BigDecimal surplus) {}
+    // 체인 보정 합계 — 마지막 사이클 앞의 종료 사이클 i마다 realized_i = end-start, surplus_i = max(0, end_i - open_{i+1}). lastId·chainSize는 재계산 여부 판단용
+    private record ChainAdjustment(UUID lastId, int chainSize, BigDecimal realized, BigDecimal surplus) {}
 
-    // 체인이 하나뿐이면 보정 없음(null). 체인 길이가 그대로면 이전 계산을 쓴다
+    // 스냅샷이 들어온 사이클(생성순) 중 값 출처 사이클까지 — 아직 시작하지 않은 뒤 사이클(시작예정일 전 재설정)은 빠진다
+    private static List<StrategyCycle> chainUpTo(List<StrategyCycle> seen, StrategyCycle source) {
+        int end = 0;
+        while (end < seen.size() && !seen.get(end).id().equals(source.id())) end++;
+        return seen.subList(0, Math.min(end + 1, seen.size()));
+    }
+
+    // 체인이 하나뿐이면 보정 없음(null). 체인이 그대로면(같은 마지막·길이) 이전 계산을 쓴다
     private static ChainAdjustment chainAdjustment(List<StrategyCycle> chain, ChainAdjustment cached,
                                                    Map<UUID, CycleView> cycleById) {
         if (chain.size() < 2) return null;
-        if (cached != null && cached.chainSize() == chain.size()) return cached;
+        UUID lastId = chain.getLast().id();
+        if (cached != null && cached.chainSize() == chain.size() && cached.lastId().equals(lastId)) return cached;
         BigDecimal realized = BigDecimal.ZERO;
         BigDecimal surplus = BigDecimal.ZERO;
         for (int i = 0; i < chain.size() - 1; i++) {
@@ -138,6 +147,6 @@ public class EquityCurveService {
             realized = realized.add(prev.realizedPnl());
             surplus = surplus.add(prev.cycle().endAmount().subtract(cycleById.get(chain.get(i + 1).id()).cycle().openAmount()).max(BigDecimal.ZERO));
         }
-        return new ChainAdjustment(chain.size(), realized, surplus);
+        return new ChainAdjustment(lastId, chain.size(), realized, surplus);
     }
 }

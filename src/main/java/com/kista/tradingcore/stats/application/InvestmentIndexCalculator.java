@@ -2,7 +2,6 @@ package com.kista.tradingcore.stats.application;
 
 import com.kista.shared.platform.time.TimeZones;
 import com.kista.tradingcore.stats.domain.model.DailyCycleBook;
-import com.kista.tradingcore.stats.domain.model.EffectiveCycleRule;
 import com.kista.tradingcore.stats.domain.model.InvestmentPoint;
 import com.kista.tradingcore.trading.domain.model.CycleCapitalEvent;
 import com.kista.tradingcore.trading.domain.model.CyclePosition;
@@ -47,12 +46,21 @@ public final class InvestmentIndexCalculator {
         for (LocalDate date = from; !date.isAfter(to); date = date.plusDays(1)) {
             cursor.advanceTo(date);
             // 같은 전략은 교체일의 신규 사이클을 선택하고, 최종 종료일에는 포트폴리오에서 제외한다.
-            List<DailyCycleBook.Slot> slots = cursor.slots(EffectiveCycleRule.STARTED_BY_DATE, date);
+            // 공백 뒤 재시작한 사이클의 첫 스냅샷 전은 그 전략을 빼고, 진입 흐름은 첫 스냅샷일에 둔다(switchDate)
+            List<DailyCycleBook.Slot> slots = new ArrayList<>();
+            for (DailyCycleBook.Slot slot : cursor.slots(date)) {
+                List<StrategyCycle> ordered = book.cyclesByStrategy().get(slot.strategyId());
+                if (slot.started() != null && representsOn(ordered, slot.started(), date)
+                        && !notEnteredYet(ordered, slot)) {
+                    slots.add(slot);
+                }
+            }
 
             BigDecimal value = BigDecimal.ZERO;
             boolean complete = !slots.isEmpty();
             for (DailyCycleBook.Slot slot : slots) {
-                BigDecimal cycleValue = slot.position() == null ? null : slot.position().totalAssetAtCloseOrNull();
+                CyclePosition position = valuationPosition(book.cyclesByStrategy().get(slot.strategyId()), slot);
+                BigDecimal cycleValue = position == null ? null : position.totalAssetAtCloseOrNull();
                 if (cycleValue == null) {
                     complete = false;
                     break;
@@ -72,6 +80,45 @@ public final class InvestmentIndexCalculator {
         return valuations;
     }
 
+    // 시작일이 지난 가장 나중 사이클이 그날 포트폴리오에 들어가는지 — 종료 사이클은 연속 교체면 종료일까지, 아니면 종료일 전날까지만 대표한다
+    private static boolean representsOn(List<StrategyCycle> ordered, StrategyCycle started, LocalDate date) {
+        if (!started.isEnded()) {
+            return true;
+        }
+        int index = ordered.indexOf(started);
+        boolean contiguousReplacement = index + 1 < ordered.size()
+                && DailyCycleBook.isContiguousTransition(started, ordered.get(index + 1));
+        return contiguousReplacement ? !date.isAfter(started.endDate()) : date.isBefore(started.endDate());
+    }
+
+    // 대표 사이클 스냅샷이 아직 없고 앞 사이클이 공백 교체(종료 흐름)로 이미 빠졌다 — 그날 포트폴리오에서 빼서 다른 전략의 점을 지킨다.
+    // 첫 사이클은 빼지 않는다: 모든 활성 사이클의 첫 완전평가가 모일 때까지 포트폴리오를 내보내지 않는 기존 규칙(그날은 불완전 평가)
+    private static boolean notEnteredYet(List<StrategyCycle> ordered, DailyCycleBook.Slot slot) {
+        if (slot.source() != null && !slot.carried()) {
+            return false; // 대표 사이클 자신의 스냅샷이 있다
+        }
+        int index = ordered.indexOf(slot.started());
+        if (index == 0) {
+            return false;
+        }
+        // 공백 교체(앞 사이클이 시작일 전에 끝남)만 뺀다 — 겹치는 사이클은 앞 사이클 종료 흐름이 아직 없어 빼면 일수익률이 왜곡된다
+        StrategyCycle previous = ordered.get(index - 1);
+        return previous.isEnded() && previous.endDate().isBefore(slot.started().startDate());
+    }
+
+    // 평가에 쓸 스냅샷 — 대표 사이클 자신의 것, 대표 사이클 스냅샷이 아직 없으면 연속 교체한 바로 앞 사이클의 이어 쓴 값(지연 롤오버).
+    // 연속 교체인데 바로 앞 사이클 스냅샷도 없으면(중간 사이클 스냅샷 전무) null — 그날은 불완전 평가로 건너뛴다
+    private static CyclePosition valuationPosition(List<StrategyCycle> ordered, DailyCycleBook.Slot slot) {
+        if (!slot.carried()) {
+            return slot.source() == null ? null : slot.position();
+        }
+        int index = ordered.indexOf(slot.started());
+        boolean fromContiguousPredecessor = index > 0
+                && ordered.get(index - 1).id().equals(slot.source().id())
+                && DailyCycleBook.isContiguousTransition(slot.source(), slot.started());
+        return fromContiguousPredecessor ? slot.position() : null;
+    }
+
     private Map<LocalDate, BigDecimal> buildExternalFlows(
             DailyCycleBook book, List<CyclePosition> positions, List<CycleCapitalEvent> events) {
         Map<LocalDate, BigDecimal> flows = new HashMap<>();
@@ -80,21 +127,23 @@ public final class InvestmentIndexCalculator {
 
         // 전략 최초 진입, 내부 사이클 교체, 최종 종료를 하나의 연속된 외부흐름으로 기록한다.
         for (List<StrategyCycle> ordered : book.cyclesByStrategy().values()) {
-            addEntryFlow(flows, ordered.getFirst(), valuesByCycle.get(ordered.getFirst().id()));
+            addEntryFlow(flows, book, ordered.getFirst(), valuesByCycle.get(ordered.getFirst().id()));
 
             for (int index = 1; index < ordered.size(); index++) {
                 StrategyCycle previous = ordered.get(index - 1);
                 StrategyCycle next = ordered.get(index);
                 if (DailyCycleBook.isContiguousTransition(previous, next)) {
-                    BigDecimal previousValue = lastCompleteValue(
-                            valuesByCycle.get(previous.id()), next.startDate());
+                    // 교체 흐름은 다음 사이클 값을 처음 쓰는 날에 둔다 — 다음 사이클 스냅샷이 늦으면(지연 롤오버) 그때까지 앞 사이클 값을 이어 쓰기 때문
+                    LocalDate switchDate = switchDate(book, next);
+                    BigDecimal previousValue = lastCompleteValue(valuesByCycle.get(previous.id()),
+                            switchDate.equals(next.startDate()) ? switchDate : switchDate.minusDays(1));
                     BigDecimal nextValue = entryValue(valuesByCycle.get(next.id()), next.startDate());
                     if (previousValue != null && nextValue != null) {
-                        flows.merge(next.startDate(), nextValue.subtract(previousValue), BigDecimal::add);
+                        flows.merge(switchDate, nextValue.subtract(previousValue), BigDecimal::add);
                     }
                 } else {
                     addExitFlow(flows, previous, valuesByCycle.get(previous.id()));
-                    addEntryFlow(flows, next, valuesByCycle.get(next.id()));
+                    addEntryFlow(flows, book, next, valuesByCycle.get(next.id()));
                 }
             }
 
@@ -102,6 +151,15 @@ public final class InvestmentIndexCalculator {
             addExitFlow(flows, last, valuesByCycle.get(last.id()));
         }
         return flows;
+    }
+
+    // 사이클 값을 처음 쓰는 날 — 시작일과 첫 스냅샷일 중 늦은 날(스냅샷이 없으면 시작일)
+    private static LocalDate switchDate(DailyCycleBook book, StrategyCycle next) {
+        NavigableMap<LocalDate, CyclePosition> snapshots = book.dailyLastOf(next.id());
+        if (snapshots.isEmpty() || !snapshots.firstKey().isAfter(next.startDate())) {
+            return next.startDate();
+        }
+        return snapshots.firstKey();
     }
 
     // 투자금 추가·인출 흐름 규칙: ① 금액은 시장가 변화(예수금 증감 + 보유 증감 × 행 종가) — 복원 가상 스냅샷의 평가와 같은 가격이라 당일 수익이 0이 된다
@@ -160,11 +218,13 @@ public final class InvestmentIndexCalculator {
         return entry == null ? null : entry.getValue();
     }
 
-    private static void addEntryFlow(Map<LocalDate, BigDecimal> flows, StrategyCycle cycle,
+    // 진입 흐름은 사이클 값을 처음 쓰는 날(시작일, 스냅샷이 늦으면 첫 스냅샷일)에 둔다 — 공백 재시작은 그 전에 평가에서 빠지고(notEnteredYet),
+    // 첫 사이클은 그 전이 불완전 평가라 어느 날에 두어도 다음 평가에 같이 합쳐진다
+    private static void addEntryFlow(Map<LocalDate, BigDecimal> flows, DailyCycleBook book, StrategyCycle cycle,
                                      NavigableMap<LocalDate, BigDecimal> values) {
         BigDecimal value = entryValue(values, cycle.startDate());
         if (value != null) {
-            flows.merge(cycle.startDate(), value, BigDecimal::add);
+            flows.merge(switchDate(book, cycle), value, BigDecimal::add);
         }
     }
 
