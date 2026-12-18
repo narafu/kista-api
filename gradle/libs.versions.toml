@@ -1,14 +1,14 @@
 [versions]
-spring-boot              = "4.1.1"
+spring-boot              = "4.2.0"
 spring-dependency-mgmt   = "1.1.7"
 archunit                 = "1.5.1"
-springdoc                = "3.1.1"
-swagger                  = "2.2.55" # springdoc 3.1.1이 끌어오는 swagger-core 버전과 동일
+springdoc                = "3.3.0"
+swagger                  = "2.2.56" # springdoc 3.1.1이 끌어오는 swagger-core 버전과 동일
 lombok                   = "1.18.48"
-firebase-admin           = "9.11.0"
-okhttp                   = "5.5.0"
+firebase-admin           = "9.12.0"
+okhttp                   = "5.5.1"
 # Spring Modulith — 2.x가 Boot 4/Spring Framework 7 baseline (Boot 자체 BOM은 버전 미관리, 별도 BOM platform import 필요). 2.1.1이 최신 GA(2.2.0-M1은 마일스톤)
-spring-modulith           = "2.1.1"
+spring-modulith           = "2.2.0"
 
 [libraries]
 # Spring Boot Starters
