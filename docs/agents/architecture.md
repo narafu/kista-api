@@ -2,8 +2,8 @@
 
 ### Gradle 구조
 Gradle 프로젝트 하나(루트 `:api`, bootJar 하나). 모든 소스가 `src/{main,test}` 아래 세 루트 패키지로 나뉜다 — `com.kista.api`(그 외), `com.kista.tradingcore`(매매 실행 — trading/matching/broker/account/privacy/calendar 등), `com.kista.shared`(kernel/contract/platform — outbound-zero 공용 어휘·wire 계약·인프라 leaf).
-- 앱 클래스는 `ApiApplication` 하나다(한 애플리케이션 컨텍스트, `kista.role`로 kista-web·kista-worker). `com.kista.api`·`com.kista.tradingcore`를 스캔하고 shared 빈은 `PlatformAutoConfiguration`이 올린다. tradingcore → api 컴파일 의존은 금지다. 모듈 간 wire 타입은 `com.kista.shared.contract`가 선언한다
-- 패키지 방향은 `RootPackageBoundaryTest`가 강제한다(tradingcore main·test → api 금지, shared main → api·tradingcore 금지, 세 루트 패키지 밖 클래스 금지 — 테스트 부트스트랩 `com.kista.KistaTestApplication`만 예외). 모듈 경계는 Modulith·ArchUnit만 본다. 컨텍스트 로드는 `ApplicationContextLoadTest`
+- 앱 클래스는 `ApiApplication` 하나다(한 애플리케이션 컨텍스트, `kista.role`로 kista-web·kista-worker). web·엔진 모듈 패키지를 목록으로 스캔하고 shared 빈은 `PlatformAutoConfiguration`이 올린다. tradingcore → api 컴파일 의존은 금지다. 모듈 간 wire 타입은 `com.kista.shared.contract`가 선언한다
+- 묶음 방향은 `RootPackageBoundaryTest`가 강제한다(엔진 → web 금지, shared → web·엔진 금지, 모듈 밖 main 클래스는 `ApiApplication`만). 묶음은 모듈 목록 `EngineModules`·`ModuleGroups`(test)로 적는다 — 새 모듈은 여기와 `ApiApplication` 스캔 목록에 넣는다(05 R7). 모듈 경계는 Modulith·ArchUnit만 본다. 컨텍스트 로드는 `ApplicationContextLoadTest`
 Hexagonal Architecture(Port & Adapter) + Spring Modulith 애그리게이트 모듈. 레이어 방향은 `HexagonalArchitectureTest`, 모듈 경계는 `ModulithArchitectureTest`(`ApplicationModules.of(ApiApplication.class).verify()`)가 빌드에서 강제한다.
 
 ### DB 스키마 5분리
