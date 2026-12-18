@@ -1,6 +1,6 @@
 ---
 name: api-audit
-description: 엔드포인트·모듈·클래스 또는 diff(미push 커밋·지정 커밋 범위) 단위로 API 미흡점을 고정 체크리스트로 점검하고 file:line 표로 보고한다. 기본은 조사만(수정 없음). 예: /api-audit "POST /api/accounts/{id}/strategies", /api-audit tradingcore.trading --focus 주문안전,조용한실패, /api-audit --diff, /api-audit --diff b930fb66
+description: '엔드포인트·모듈·클래스 또는 diff(미push 커밋·지정 커밋 범위) 단위로 API 미흡점을 고정 체크리스트로 점검하고 file:line 표로 보고한다. 기본은 조사만(수정 없음). 예: /api-audit "POST /api/accounts/{id}/strategies", /api-audit tradingcore.trading --focus 주문안전,조용한실패, /api-audit --diff, /api-audit --diff b930fb66'
 user-invocable: true
 ---
 
