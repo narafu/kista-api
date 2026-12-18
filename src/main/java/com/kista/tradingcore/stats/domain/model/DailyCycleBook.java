@@ -69,7 +69,7 @@ public final class DailyCycleBook {
     }
 
     // 전략 id → 그 전략 사이클(생성순)
-    public Map<UUID, List<StrategyCycle>> cyclesByStrategy() {
+    Map<UUID, List<StrategyCycle>> cyclesByStrategy() {
         return Collections.unmodifiableMap(cyclesByStrategy);
     }
 
@@ -79,7 +79,7 @@ public final class DailyCycleBook {
     }
 
     // 한 사이클의 일자별 마지막 스냅샷
-    public NavigableMap<LocalDate, CyclePosition> dailyLastOf(UUID cycleId) {
+    NavigableMap<LocalDate, CyclePosition> dailyLastOf(UUID cycleId) {
         return Collections.unmodifiableNavigableMap(lastByCycle.getOrDefault(cycleId, new TreeMap<>()));
     }
 
@@ -89,12 +89,12 @@ public final class DailyCycleBook {
     }
 
     // 같은 전략에서 생성순 바로 앞 사이클 — 첫 사이클이면 null
-    public StrategyCycle previousOf(StrategyCycle cycle) {
+    StrategyCycle previousOf(StrategyCycle cycle) {
         return neighborOf(cycle, -1);
     }
 
     // 같은 전략에서 생성순 바로 뒤 사이클 — 마지막 사이클이면 null
-    public StrategyCycle nextOf(StrategyCycle cycle) {
+    StrategyCycle nextOf(StrategyCycle cycle) {
         return neighborOf(cycle, 1);
     }
 
@@ -105,7 +105,7 @@ public final class DailyCycleBook {
     }
 
     // 앞 사이클 종료일 = 다음 사이클 시작일인 연속 교체(청산 회전·VR 롤오버)
-    public static boolean isContiguousTransition(StrategyCycle previous, StrategyCycle next) {
+    static boolean isContiguousTransition(StrategyCycle previous, StrategyCycle next) {
         return previous.isEnded() && previous.endDate().equals(next.startDate());
     }
 

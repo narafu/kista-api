@@ -10,7 +10,7 @@ import com.kista.tradingcore.trading.domain.model.CycleCapitalEvent;
 import com.kista.tradingcore.trading.domain.model.CyclePosition;
 import com.kista.tradingcore.trading.domain.model.Strategy;
 import com.kista.tradingcore.trading.domain.model.StrategyCycle;
-import com.kista.tradingcore.stats.application.InvestmentIndexCalculator;
+import com.kista.tradingcore.stats.domain.model.InvestmentIndexCalculator;
 import com.kista.tradingcore.stats.domain.model.InvestmentPoint;
 import com.kista.tradingcore.stats.domain.model.InvestmentPointsResult;
 import lombok.RequiredArgsConstructor;
