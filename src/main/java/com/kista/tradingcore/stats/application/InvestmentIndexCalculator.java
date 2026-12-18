@@ -49,9 +49,8 @@ public final class InvestmentIndexCalculator {
             // 공백 뒤 재시작한 사이클의 첫 스냅샷 전은 그 전략을 빼고, 진입 흐름은 첫 스냅샷일에 둔다(switchDate)
             List<DailyCycleBook.Slot> slots = new ArrayList<>();
             for (DailyCycleBook.Slot slot : cursor.slots(date)) {
-                List<StrategyCycle> ordered = book.cyclesByStrategy().get(slot.strategyId());
-                if (slot.started() != null && representsOn(ordered, slot.started(), date)
-                        && !notEnteredYet(ordered, slot)) {
+                if (slot.started() != null && representsOn(book, slot.started(), date)
+                        && !notEnteredYet(book, slot)) {
                     slots.add(slot);
                 }
             }
@@ -59,7 +58,7 @@ public final class InvestmentIndexCalculator {
             BigDecimal value = BigDecimal.ZERO;
             boolean complete = !slots.isEmpty();
             for (DailyCycleBook.Slot slot : slots) {
-                CyclePosition position = valuationPosition(book.cyclesByStrategy().get(slot.strategyId()), slot);
+                CyclePosition position = valuationPosition(book, slot);
                 BigDecimal cycleValue = position == null ? null : position.totalAssetAtCloseOrNull();
                 if (cycleValue == null) {
                     complete = false;
@@ -81,40 +80,38 @@ public final class InvestmentIndexCalculator {
     }
 
     // 시작일이 지난 가장 나중 사이클이 그날 포트폴리오에 들어가는지 — 종료 사이클은 연속 교체면 종료일까지, 아니면 종료일 전날까지만 대표한다
-    private static boolean representsOn(List<StrategyCycle> ordered, StrategyCycle started, LocalDate date) {
+    private static boolean representsOn(DailyCycleBook book, StrategyCycle started, LocalDate date) {
         if (!started.isEnded()) {
             return true;
         }
-        int index = ordered.indexOf(started);
-        boolean contiguousReplacement = index + 1 < ordered.size()
-                && DailyCycleBook.isContiguousTransition(started, ordered.get(index + 1));
+        StrategyCycle next = book.nextOf(started);
+        boolean contiguousReplacement = next != null && DailyCycleBook.isContiguousTransition(started, next);
         return contiguousReplacement ? !date.isAfter(started.endDate()) : date.isBefore(started.endDate());
     }
 
     // 대표 사이클 스냅샷이 아직 없고 앞 사이클이 공백 교체(종료 흐름)로 이미 빠졌다 — 그날 포트폴리오에서 빼서 다른 전략의 점을 지킨다.
     // 첫 사이클은 빼지 않는다: 모든 활성 사이클의 첫 완전평가가 모일 때까지 포트폴리오를 내보내지 않는 기존 규칙(그날은 불완전 평가)
-    private static boolean notEnteredYet(List<StrategyCycle> ordered, DailyCycleBook.Slot slot) {
+    private static boolean notEnteredYet(DailyCycleBook book, DailyCycleBook.Slot slot) {
         if (slot.source() != null && !slot.carried()) {
             return false; // 대표 사이클 자신의 스냅샷이 있다
         }
-        int index = ordered.indexOf(slot.started());
-        if (index == 0) {
+        StrategyCycle previous = book.previousOf(slot.started());
+        if (previous == null) {
             return false;
         }
         // 공백 교체(앞 사이클이 시작일 전에 끝남)만 뺀다 — 겹치는 사이클은 앞 사이클 종료 흐름이 아직 없어 빼면 일수익률이 왜곡된다
-        StrategyCycle previous = ordered.get(index - 1);
         return previous.isEnded() && previous.endDate().isBefore(slot.started().startDate());
     }
 
     // 평가에 쓸 스냅샷 — 대표 사이클 자신의 것, 대표 사이클 스냅샷이 아직 없으면 연속 교체한 바로 앞 사이클의 이어 쓴 값(지연 롤오버).
     // 연속 교체인데 바로 앞 사이클 스냅샷도 없으면(중간 사이클 스냅샷 전무) null — 그날은 불완전 평가로 건너뛴다
-    private static CyclePosition valuationPosition(List<StrategyCycle> ordered, DailyCycleBook.Slot slot) {
+    private static CyclePosition valuationPosition(DailyCycleBook book, DailyCycleBook.Slot slot) {
         if (!slot.carried()) {
             return slot.source() == null ? null : slot.position();
         }
-        int index = ordered.indexOf(slot.started());
-        boolean fromContiguousPredecessor = index > 0
-                && ordered.get(index - 1).id().equals(slot.source().id())
+        StrategyCycle previous = book.previousOf(slot.started());
+        boolean fromContiguousPredecessor = previous != null
+                && previous.id().equals(slot.source().id())
                 && DailyCycleBook.isContiguousTransition(slot.source(), slot.started());
         return fromContiguousPredecessor ? slot.position() : null;
     }

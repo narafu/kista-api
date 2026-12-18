@@ -277,7 +277,7 @@ class StatsCurveIndexDivergenceTest {
 
     // 6. createdAt이 같은 두 사이클 — 두 순서 비교 모두 id(UUIDv7)로 마지막을 가려 같은 사이클(B, 큰 id)을 고른다
     // createdAt null은 도메인상 저장 전(DB DEFAULT)에만 가능하고 영속 조회 결과엔 없다.
-    // 두 계산 모두 DailyCycleBook.CYCLE_ORDER(createdAt nullsFirst → id)를 쓴다. U4 전 곡선은 null이면 NPE였다
+    // 두 계산 모두 EffectiveCycleRule.CYCLE_ORDER(createdAt nullsFirst → id)를 쓴다. U4 전 곡선은 null이면 NPE였다
     @Test
     @DisplayName("같음: createdAt이 같은 두 사이클 — 곡선·지수 모두 id가 큰 B를 새 사이클로 본다")
     void createdAt이_같은_사이클은_둘_다_id로_가려_같다() {

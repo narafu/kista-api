@@ -8,7 +8,6 @@ import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
-import java.util.Comparator;
 import java.util.HashMap;
 import java.util.Iterator;
 import java.util.List;
@@ -25,13 +24,9 @@ import java.util.stream.Collectors;
 // "그날 어느 사이클이 전략을 대표하나"는 EffectiveCycleRule 하나로 정한다.
 public final class DailyCycleBook {
 
-    // 사이클 신구 — createdAt(null이면 가장 오래됨), 동률은 UUIDv7 id(시간순)로 깬다. 포트 조회 순서와 같다
-    public static final Comparator<StrategyCycle> CYCLE_ORDER = Comparator
-            .comparing(StrategyCycle::createdAt, Comparator.nullsFirst(Comparator.naturalOrder()))
-            .thenComparing(StrategyCycle::id);
-
     private final Map<UUID, StrategyCycle> cycleById;
-    private final Map<UUID, List<StrategyCycle>> cyclesByStrategy; // 전략별 CYCLE_ORDER 정렬
+    private final Map<UUID, List<StrategyCycle>> cyclesByStrategy; // 전략별 생성순(EffectiveCycleRule.CYCLE_ORDER) 정렬
+    private final Map<UUID, Integer> positionInStrategy; // 사이클 id → 전략 안 생성순 위치(앞뒤 조회용)
     private final NavigableMap<LocalDate, Map<UUID, CyclePosition>> lastByDate; // KST 일자 → 사이클별 그날 마지막 스냅샷
     private final Map<UUID, NavigableMap<LocalDate, CyclePosition>> lastByCycle; // 같은 내용을 사이클 → 일자로 뒤집은 것
 
@@ -40,6 +35,12 @@ public final class DailyCycleBook {
         this.cycleById = cycleById;
         this.cyclesByStrategy = cyclesByStrategy;
         this.lastByDate = lastByDate;
+        this.positionInStrategy = new HashMap<>();
+        cyclesByStrategy.values().forEach(group -> {
+            for (int index = 0; index < group.size(); index++) {
+                positionInStrategy.put(group.get(index).id(), index);
+            }
+        });
         this.lastByCycle = new HashMap<>();
         lastByDate.forEach((date, byCycle) -> byCycle.forEach((cycleId, position) ->
                 lastByCycle.computeIfAbsent(cycleId, _ -> new TreeMap<>()).put(date, position)));
@@ -52,7 +53,7 @@ public final class DailyCycleBook {
                 .collect(Collectors.toMap(StrategyCycle::id, Function.identity()));
         Map<UUID, List<StrategyCycle>> cyclesByStrategy = cycles.stream()
                 .collect(Collectors.groupingBy(StrategyCycle::strategyId));
-        cyclesByStrategy.replaceAll((_, group) -> group.stream().sorted(CYCLE_ORDER).toList());
+        cyclesByStrategy.replaceAll((_, group) -> group.stream().sorted(EffectiveCycleRule.CYCLE_ORDER).toList());
 
         NavigableMap<LocalDate, Map<UUID, CyclePosition>> lastByDate = new TreeMap<>();
         for (CyclePosition position : positions) {
@@ -84,7 +85,23 @@ public final class DailyCycleBook {
 
     // 전략에서 뒤 사이클이 없는(생성순 마지막) 사이클인지
     public boolean isLastOfStrategy(StrategyCycle cycle) {
-        return cyclesByStrategy.get(cycle.strategyId()).getLast().id().equals(cycle.id());
+        return nextOf(cycle) == null;
+    }
+
+    // 같은 전략에서 생성순 바로 앞 사이클 — 첫 사이클이면 null
+    public StrategyCycle previousOf(StrategyCycle cycle) {
+        return neighborOf(cycle, -1);
+    }
+
+    // 같은 전략에서 생성순 바로 뒤 사이클 — 마지막 사이클이면 null
+    public StrategyCycle nextOf(StrategyCycle cycle) {
+        return neighborOf(cycle, 1);
+    }
+
+    private StrategyCycle neighborOf(StrategyCycle cycle, int offset) {
+        List<StrategyCycle> group = cyclesByStrategy.get(cycle.strategyId());
+        int index = positionInStrategy.get(cycle.id()) + offset;
+        return index < 0 || index >= group.size() ? null : group.get(index);
     }
 
     // 앞 사이클 종료일 = 다음 사이클 시작일인 연속 교체(청산 회전·VR 롤오버)
@@ -128,7 +145,7 @@ public final class DailyCycleBook {
                 if (seen.stream().anyMatch(c -> c.id().equals(cycleId))) continue;
                 List<StrategyCycle> grown = new ArrayList<>(seen);
                 grown.add(cycle);
-                grown.sort(CYCLE_ORDER);
+                grown.sort(EffectiveCycleRule.CYCLE_ORDER);
                 seenByStrategy.put(cycle.strategyId(), List.copyOf(grown)); // 사본 교체 — 넘겨준 목록은 바뀌지 않는다
             }
         }
