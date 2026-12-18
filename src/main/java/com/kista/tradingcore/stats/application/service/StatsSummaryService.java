@@ -1,6 +1,5 @@
 package com.kista.tradingcore.stats.application.service;
 
-import com.kista.shared.kernel.Broker;
 import com.kista.shared.kernel.Currency;
 import com.kista.shared.kernel.StrategyType;
 import com.kista.shared.platform.time.KstDays;
@@ -51,7 +50,7 @@ public class StatsSummaryService {
     }
 
     private StatsSummary computeSummary(UUID userId, Currency currency) {
-        List<CycleView> all = ledgerLoader.load(userId, a -> a.broker() != Broker.MOCK);
+        List<CycleView> all = ledgerLoader.loadExcludingMock(userId);
         // 사용 통화 목록 — 요청 통화와 무관하게 MOCK 제외 전체 기준(enum 선언 순서)
         List<Currency> availableCurrencies = all.stream().map(CycleView::currency).distinct().sorted().toList();
         List<CycleView> cycles = all.stream().filter(v -> v.currency() == currency).toList();

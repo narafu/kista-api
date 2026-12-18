@@ -2,7 +2,6 @@ package com.kista.tradingcore.stats.application.service;
 
 import com.kista.tradingcore.stats.domain.model.InvestmentPointsScope;
 import com.kista.tradingcore.account.application.port.output.AccountPort;
-import com.kista.shared.kernel.Broker;
 import com.kista.shared.platform.time.KstDays;
 import com.kista.tradingcore.trading.application.port.output.CyclePositionPort;
 import com.kista.shared.kernel.Currency;
@@ -52,7 +51,7 @@ public class InvestmentPointsQueryService {
             views = ledgerLoader.loadStrategy(selectedStrategy, resultCurrency);
         } else {
             // 포트폴리오 합산은 통화별로 분리한다 — 요청 통화 계좌만(MOCK 제외)
-            views = ledgerLoader.load(userId, a -> a.broker() != Broker.MOCK && a.broker().getCurrency() == currency);
+            views = ledgerLoader.loadExcludingMock(userId, currency);
         }
 
         List<StrategyCycle> cycles = views.stream().map(CycleView::cycle).toList();

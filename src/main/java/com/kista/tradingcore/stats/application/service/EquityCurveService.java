@@ -1,6 +1,5 @@
 package com.kista.tradingcore.stats.application.service;
 
-import com.kista.shared.kernel.Broker;
 import com.kista.shared.kernel.Currency;
 import com.kista.shared.kernel.StrategyType;
 import com.kista.shared.platform.time.KstDays;
@@ -59,12 +58,12 @@ public class EquityCurveService {
         Instant fromInstant = Instant.EPOCH;
         Instant toInstant = KstDays.endExclusive(effectiveTo); // KST 자정 경계 — 04:30 배치 스냅샷이 해당 KST 일자에 속함
 
-        List<CycleView> cycles = ledgerLoader.load(userId, a -> a.broker() != Broker.MOCK).stream()
+        List<CycleView> cycles = ledgerLoader.loadExcludingMock(userId).stream()
                 .filter(v -> v.currency() == currency)
                 .filter(v -> type == null || v.strategy().type() == type)
                 .toList();
         Set<UUID> cycleIds = cycles.stream().map(v -> v.cycle().id()).collect(Collectors.toSet());
-        // userId 스코프는 CycleLedgerLoader.load가 이미 보장 — DB 조회 자체를 cycleIds로 좁혀 불필요한 타입 전체 조회 방지
+        // userId 스코프는 CycleLedgerLoader.loadExcludingMock이 이미 보장 — DB 조회 자체를 cycleIds로 좁혀 불필요한 타입 전체 조회 방지
         List<CyclePosition> raw = cyclePositionPort.findByCycleIdsAndRange(cycleIds, fromInstant, toInstant);
         // 투자금 추가·인출로 덮어쓴 과거 스냅샷을 이력으로 복원
         List<CyclePosition> positions = CapitalLedgerTimeline.restore(raw,

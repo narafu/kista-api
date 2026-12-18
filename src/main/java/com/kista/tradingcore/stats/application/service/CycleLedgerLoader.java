@@ -1,5 +1,6 @@
 package com.kista.tradingcore.stats.application.service;
 
+import com.kista.shared.kernel.Broker;
 import com.kista.shared.kernel.Currency;
 import com.kista.tradingcore.account.application.port.output.AccountPort;
 import com.kista.tradingcore.account.domain.model.Account;
@@ -37,10 +38,22 @@ class CycleLedgerLoader {
         this.cycleCapitalEventPort = cycleCapitalEventPort;
     }
 
-    // 사용자 계좌 중 accountFilter를 통과한 계좌의 전체 사이클(포트 조회 순서 = 생성순).
-    // accountFilter: 합산 조회(누적자산추이·전략유형비교·포트폴리오 지수)는 모의계좌(MOCK)를 뺀 계좌만.
-    // 통화(broker.getCurrency())는 사이클마다 달고 가며, 합산 경로는 호출 측에서 요청 통화로 거른다(통화 간 환산 없음).
-    List<CycleView> load(UUID userId, Predicate<Account> accountFilter) {
+    // 합산 조회(요약·누적자산추이·포트폴리오 지수)의 입력 — 모의계좌(MOCK)를 뺀 사용자 계좌의 전체 사이클(포트 조회 순서 = 생성순).
+    // 통화(broker.getCurrency())는 사이클마다 달고 간다(통화 간 환산 없음)
+    List<CycleView> loadExcludingMock(UUID userId) {
+        return load(userId, CycleLedgerLoader::isRealAccount);
+    }
+
+    // 위와 같고 계좌 통화가 currency인 계좌만
+    List<CycleView> loadExcludingMock(UUID userId, Currency currency) {
+        return load(userId, account -> isRealAccount(account) && account.broker().getCurrency() == currency);
+    }
+
+    private static boolean isRealAccount(Account account) {
+        return account.broker() != Broker.MOCK;
+    }
+
+    private List<CycleView> load(UUID userId, Predicate<Account> accountFilter) {
         List<Account> accounts = accountPort.findByUserId(userId).stream().filter(accountFilter).toList();
         Map<UUID, Currency> currencyByAccount = accounts.stream()
                 .collect(Collectors.toMap(Account::id, a -> a.broker().getCurrency()));
