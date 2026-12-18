@@ -51,9 +51,17 @@ public record StrategyVrDetail(
         return cycleStartDate == null ? null : cycleStartDate.plusWeeks(intervalWeeks);
     }
 
-    // 램프 시계: 전략 최초 사이클 시작일부터 at까지 경과한 주수 — 롤오버·재설정·다음 롤오버 예정값이 공유, 시작 전이면 0
+    // 램프 시계: 전략 최초 사이클 시작일부터 at까지 경과한 완전한 주수(내림) — 운영 중 재설정(오늘 기준)이 쓴다, 시작 전이면 0
     public static long rampWeeks(LocalDate firstCycleStart, LocalDate at) {
         return Math.max(0, ChronoUnit.WEEKS.between(firstCycleStart, at));
+    }
+
+    // 램프 주수 기록(strategy_cycle_vr.ramp_weeks)이 없는 사이클 전용 대체 계산 — 롤오버·다음 롤오버 예정값이 쓴다.
+    // 평소 램프 주수는 사이클에 보관한 일정상 주수 + intervalWeeks로 세고, 이 계산은 컬럼 도입 전 이미지가 배포 사이에 만든 행에만 쓴다.
+    // 최초 시작일부터 due일까지 일수를 가장 가까운 주로 반올림((일수+3)/7) — 휴장 앞당김이 1~3일이면 일정과 같지만 4일 이상 쌓이면 한 주 적게 센다
+    public static long rampWeeksAtDue(LocalDate firstCycleStart, LocalDate dueDate) {
+        long days = ChronoUnit.DAYS.between(firstCycleStart, dueDate);
+        return days <= 0 ? 0 : (days + 3) / 7;
     }
 
     // poolLimitRateAt: 경과 주수(weeks) 기준 poolLimitRate 값 — 유예 주수 이후 pStepWeeks마다 POOL_LIMIT_STEP씩 하강, poolLimitFloor에서 하한

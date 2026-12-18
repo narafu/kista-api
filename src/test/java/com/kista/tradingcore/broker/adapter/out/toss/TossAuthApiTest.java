@@ -6,31 +6,35 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.extension.ExtendWith;
-import org.mockito.Mock;
-import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.client.MockRestServiceServer;
 import org.springframework.web.client.RestClient;
 
+import java.time.Clock;
+import java.time.Duration;
+import java.time.Instant;
+import java.time.ZoneId;
+import java.time.ZoneOffset;
 import java.util.UUID;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
-import static org.mockito.ArgumentMatchers.*;
-import static org.mockito.Mockito.*;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.method;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.requestTo;
 import static org.springframework.test.web.client.response.MockRestResponseCreators.withSuccess;
 import static org.springframework.test.web.client.response.MockRestResponseCreators.withUnauthorizedRequest;
 import static org.springframework.test.web.client.response.MockRestResponseCreators.withStatus;
 
-@ExtendWith(MockitoExtension.class)
 @DisplayName("TossAuthApi 단위 테스트")
 class TossAuthApiTest {
 
-    @Mock TossDistributedTokenCoordinator tokenCoordinator;
+    TossTokenCache tokenCache; // 실제 client_id 키 메모리 캐시 — 발급·재사용을 HTTP 호출 수로 확인
 
     RestClient.Builder restClientBuilder;
     MockRestServiceServer server;
@@ -46,15 +50,8 @@ class TossAuthApiTest {
         // baseUrl은 이제 RestClient(=TossConfig 빈)에 고정 — 테스트도 TossConfig와 동일하게 builder에 설정
         restClientBuilder = RestClient.builder().baseUrl(BASE_URL);
         server = MockRestServiceServer.bindTo(restClientBuilder).build();
-        api = new TossAuthApi(restClientBuilder.build(), tokenCoordinator);
-        stubCoordinatorIssuance();
-    }
-
-    private void stubCoordinatorIssuance() {
-        lenient().when(tokenCoordinator.obtain(any(), any())).thenAnswer(invocation -> {
-            TokenCoordinator.TokenIssuer issuer = invocation.getArgument(1);
-            return issuer.issue().accessToken();
-        });
+        tokenCache = new TossTokenCache(Clock.systemUTC());
+        api = new TossAuthApi(restClientBuilder.build(), tokenCache);
     }
 
     private void expectOAuthToken(String accessToken, long expiresIn) {
@@ -88,26 +85,17 @@ class TossAuthApiTest {
     class TokenTests {
 
         @Test
-        @DisplayName("캐시 히트 시 tossRestClient 미호출")
-        void getToken_cacheHit_noApiCall() {
-            doReturn("cached-token").when(tokenCoordinator)
-                    .obtain(eq(ACCOUNT_ID), any());
-
-            String result = api.getToken(ACCOUNT_ID, CLIENT_ID, CLIENT_SECRET);
-
-            assertThat(result).isEqualTo("cached-token");
-            server.verify(); // 등록된 expectation 없음 — HTTP 호출 없었음을 함께 확인
-        }
-
-        @Test
-        @DisplayName("Redis canonical miss 시 OAuth token과 expiresIn을 coordinator에 전달")
-        void getToken_cacheMiss_fetchAndCache() {
+        @DisplayName("캐시 미스 시 OAuth로 발급하고, 같은 client_id 두 번째 호출은 HTTP 없이 캐시 토큰을 쓴다")
+        void getToken_cacheMissThenHit() {
             expectOAuthToken("new-token", 86400L);
 
-            String result = api.getToken(ACCOUNT_ID, CLIENT_ID, CLIENT_SECRET);
+            String first = api.getToken(ACCOUNT_ID, CLIENT_ID, CLIENT_SECRET);
+            String second = api.getToken(UUID.randomUUID(), CLIENT_ID, CLIENT_SECRET);
 
-            assertThat(result).isEqualTo("new-token");
-            server.verify();
+            // 캐시 키는 계좌가 아니라 client_id — 다른 계좌 id로 불러도 같은 토큰
+            assertThat(first).isEqualTo("new-token");
+            assertThat(second).isEqualTo("new-token");
+            server.verify(); // OAuth 발급 expectation 1건만 소비
         }
 
         @Test
@@ -119,49 +107,176 @@ class TossAuthApiTest {
                     .isInstanceOf(BrokerCredentialException.class);
             server.verify();
         }
+    }
+
+    @Test
+    @DisplayName("401 복구 — 캐시 토큰이 거절된 토큰과 같고 forceReissue=true면 실제 재발급한다")
+    void recoverToken_forceReissue_issuesNewToken() {
+        expectOAuthToken("old-token", 86400L);
+        expectOAuthToken("reissued-token", 86400L);
+        String old = api.getToken(ACCOUNT_ID, CLIENT_ID, CLIENT_SECRET);
+
+        TokenCoordinator.RecoveredToken recovered = api.recoverToken(
+                ACCOUNT_ID, CLIENT_ID, CLIENT_SECRET, old, true);
+
+        assertThat(recovered.accessToken()).isEqualTo("reissued-token");
+        assertThat(recovered.freshlyIssued()).isTrue();
+        assertThat(api.getToken(ACCOUNT_ID, CLIENT_ID, CLIENT_SECRET)).isEqualTo("reissued-token");
+        server.verify();
+    }
+
+    @Nested
+    @DisplayName("연결 테스트가 발급한 토큰을 캐시에 넣는다 (B7)")
+    class ConnectionTestCachesToken {
 
         @Test
-        @DisplayName("캐시 미스 후 double-check 히트 시 tossRestClient 미호출")
-        void getToken_doubleCheckHit_noApiCall() {
-            doReturn("concurrent-token").when(tokenCoordinator)
-                    .obtain(eq(ACCOUNT_ID), any());
+        @DisplayName("같은 client_id로 연결 테스트 뒤 다음 API 호출이 재발급 없이 새 토큰을 쓴다")
+        void verifyAccount_thenGetToken_usesVerificationTokenWithoutReissue() {
+            expectOAuthToken("operating-token", 86400L);
+            expectOAuthToken("verification-token", 86400L);
+            expectAccountsList("""
+                    {"result":[{"accountSeq":42,"accountNo":"1234567890"}]}
+                    """);
+            assertThat(api.getToken(ACCOUNT_ID, CLIENT_ID, CLIENT_SECRET)).isEqualTo("operating-token");
 
-            String result = api.getToken(ACCOUNT_ID, CLIENT_ID, CLIENT_SECRET);
+            // Toss는 같은 client_id 재발급 시 operating-token을 무효화한다
+            api.verifyAccount(CLIENT_ID, CLIENT_SECRET, null);
 
-            assertThat(result).isEqualTo("concurrent-token");
+            assertThat(api.getToken(ACCOUNT_ID, CLIENT_ID, CLIENT_SECRET)).isEqualTo("verification-token");
+            server.verify(); // OAuth 발급은 2건뿐 — 연결 테스트 뒤 재발급 없음
+        }
+
+        @Test
+        @DisplayName("운영 토큰이 401로 거절되면 연결 테스트 토큰을 재발급·백오프 없이 쓴다")
+        void verifyCredentials_thenRecover_reusesVerificationToken() {
+            expectOAuthToken("operating-token", 86400L);
+            expectOAuthToken("verification-token", 86400L);
+            expectAccountsList("""
+                    {"result":[{"accountSeq":42,"accountNo":"1234567890"}]}
+                    """);
+            String operating = api.getToken(ACCOUNT_ID, CLIENT_ID, CLIENT_SECRET);
+            api.verifyCredentials(CLIENT_ID, CLIENT_SECRET);
+
+            TokenCoordinator.RecoveredToken recovered = api.recoverToken(
+                    ACCOUNT_ID, CLIENT_ID, CLIENT_SECRET, operating, false);
+
+            assertThat(recovered.accessToken()).isEqualTo("verification-token");
+            assertThat(recovered.freshlyIssued()).isFalse();
             server.verify();
         }
     }
 
-    @Test
-    @DisplayName("계좌 401 복구를 rejected token·forceReissue와 함께 분산 coordinator에 위임")
-    void recoverToken_delegatesToDistributedCoordinator() {
-        when(tokenCoordinator.recover(
-                eq(ACCOUNT_ID), eq("rejected-token"), any(), eq(false)))
-                .thenReturn(new TokenCoordinator.RecoveredToken("coordinated-token", false));
+    @Nested
+    @DisplayName("연결 테스트 발급과 401 복구의 경쟁")
+    class VerificationRace {
 
-        TokenCoordinator.RecoveredToken recovered = api.recoverToken(
-                ACCOUNT_ID, CLIENT_ID, CLIENT_SECRET, "rejected-token", false);
+        @Test
+        @DisplayName("연결 테스트 발급 중 들어온 401 복구는 재발급하지 않고 연결 테스트 토큰을 받는다")
+        void recoverDuringVerificationIssue_waitsAndReusesVerificationToken() throws Exception {
+            // 보호 구간(2초)을 넘긴 운영 토큰이어야 복구가 실제 재발급 경로로 간다 — 이동 가능한 시계
+            MovableClock clock = new MovableClock(Instant.parse("2026-12-14T14:30:00Z"));
+            RestClient.Builder builder = RestClient.builder().baseUrl(BASE_URL);
+            MockRestServiceServer raceServer = MockRestServiceServer.bindTo(builder).ignoreExpectOrder(true).build();
+            TossAuthApi raceApi = new TossAuthApi(builder.build(), new TossTokenCache(clock));
 
-        assertThat(recovered.accessToken()).isEqualTo("coordinated-token");
-        verify(tokenCoordinator).recover(
-                eq(ACCOUNT_ID), eq("rejected-token"), any(), eq(false));
-        server.verify();
+            CountDownLatch verificationIssuing = new CountDownLatch(1); // 연결 테스트 OAuth 요청이 Toss에 도착함
+            CountDownLatch releaseVerification = new CountDownLatch(1); // 연결 테스트 OAuth 응답을 돌려보냄
+            raceServer.expect(requestTo(BASE_URL + "/oauth2/token"))
+                    .andRespond(withSuccess("""
+                            {"access_token":"operating-token","expires_in":86400}
+                            """, MediaType.APPLICATION_JSON));
+            raceServer.expect(requestTo(BASE_URL + "/oauth2/token"))
+                    .andRespond(request -> {
+                        verificationIssuing.countDown();
+                        awaitQuietly(releaseVerification);
+                        return withSuccess("""
+                                {"access_token":"verification-token","expires_in":86400}
+                                """, MediaType.APPLICATION_JSON).createResponse(request);
+                    });
+            raceServer.expect(requestTo(BASE_URL + "/api/v1/accounts"))
+                    .andRespond(withSuccess("""
+                            {"result":[{"accountSeq":42,"accountNo":"1234567890"}]}
+                            """, MediaType.APPLICATION_JSON));
+            // 세 번째 OAuth 발급(복구 재발급)은 기대하지 않는다 — 들어오면 MockRestServiceServer가 실패시킨다
+
+            String operating = raceApi.getToken(ACCOUNT_ID, CLIENT_ID, CLIENT_SECRET);
+            clock.advance(Duration.ofMinutes(10));
+
+            ExecutorService pool = Executors.newFixedThreadPool(2);
+            try {
+                Future<?> verification = pool.submit(() -> raceApi.verifyCredentials(CLIENT_ID, CLIENT_SECRET));
+                assertThat(verificationIssuing.await(5, TimeUnit.SECONDS)).isTrue();
+
+                // 장 시작 배치가 operating-token으로 401을 받아 복구에 들어온다(Toss는 이미 operating-token을 무효화)
+                Future<TokenCoordinator.RecoveredToken> recovery = pool.submit(() -> raceApi.recoverToken(
+                        ACCOUNT_ID, CLIENT_ID, CLIENT_SECRET, operating, false));
+                Thread.sleep(200); // 복구 스레드가 캐시에 도달할 시간 — 고치기 전에는 이 사이 재발급 요청을 보낸다
+                releaseVerification.countDown();
+
+                verification.get(5, TimeUnit.SECONDS);
+                TokenCoordinator.RecoveredToken recovered = recovery.get(5, TimeUnit.SECONDS);
+                assertThat(recovered.accessToken()).isEqualTo("verification-token");
+                assertThat(recovered.freshlyIssued()).isFalse();
+            } finally {
+                releaseVerification.countDown();
+                pool.shutdownNow();
+            }
+            raceServer.verify();
+        }
+
+        @Test
+        @DisplayName("연결 테스트 토큰 만료가 5분 이하여도 검증은 성공하고, 무효가 된 운영 토큰은 캐시에서 빠진다")
+        void verificationWithShortExpiry_succeedsAndDropsStaleToken() {
+            expectOAuthToken("operating-token", 86400L);
+            expectOAuthToken("short-lived-token", 200L);
+            expectAccountsList("""
+                    {"result":[{"accountSeq":42,"accountNo":"1234567890"}]}
+                    """);
+            expectOAuthToken("next-token", 86400L);
+            api.getToken(ACCOUNT_ID, CLIENT_ID, CLIENT_SECRET);
+
+            api.verifyCredentials(CLIENT_ID, CLIENT_SECRET);
+
+            // operating-token은 연결 테스트 발급으로 Toss에서 무효 — 캐시가 그것을 돌려주면 안 된다
+            assertThat(api.getToken(ACCOUNT_ID, CLIENT_ID, CLIENT_SECRET)).isEqualTo("next-token");
+            server.verify();
+        }
+
+        private static void awaitQuietly(CountDownLatch latch) {
+            try {
+                latch.await(5, TimeUnit.SECONDS);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+            }
+        }
     }
 
-    @Test
-    @DisplayName("계좌 401 복구 forceReissue=true는 coordinator에 그대로 전달")
-    void recoverToken_forwardsForceReissueFlag() {
-        when(tokenCoordinator.recover(
-                eq(ACCOUNT_ID), eq("rejected-token"), any(), eq(true)))
-                .thenReturn(new TokenCoordinator.RecoveredToken("reissued-token", true));
+    // 테스트용 이동 가능한 시계
+    private static final class MovableClock extends Clock {
+        private volatile Instant now;
 
-        TokenCoordinator.RecoveredToken recovered = api.recoverToken(
-                ACCOUNT_ID, CLIENT_ID, CLIENT_SECRET, "rejected-token", true);
+        MovableClock(Instant start) {
+            this.now = start;
+        }
 
-        assertThat(recovered.accessToken()).isEqualTo("reissued-token");
-        verify(tokenCoordinator).recover(
-                eq(ACCOUNT_ID), eq("rejected-token"), any(), eq(true));
+        void advance(Duration duration) {
+            now = now.plus(duration);
+        }
+
+        @Override
+        public ZoneId getZone() {
+            return ZoneOffset.UTC;
+        }
+
+        @Override
+        public Clock withZone(ZoneId zone) {
+            return this;
+        }
+
+        @Override
+        public Instant instant() {
+            return now;
+        }
     }
 
     @Nested

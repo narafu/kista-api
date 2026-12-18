@@ -21,7 +21,7 @@ import java.util.function.Function;
 @org.springframework.modulith.NamedInterface("api")
 public final class SessionTradeDates {
 
-    private static final int MAX_OPEN_LOOKAHEAD_DAYS = 10; // 주말+연휴 최장 휴장(4~6일)보다 넉넉한 탐색 상한
+    private static final int MAX_OPEN_SEARCH_DAYS = 10; // 주말+연휴 최장 휴장(4~6일)보다 넉넉한 탐색 상한(앞·뒤 탐색 공용)
 
     private SessionTradeDates() {}
 
@@ -54,8 +54,24 @@ public final class SessionTradeDates {
 
     // date부터 첫 개장 거래일(KST) — 연도 캘린더 미적재면 isMarketOpen이 계속 false라 범위를 넘으면 empty
     public static Optional<LocalDate> firstOpenOnOrAfter(LocalDate date, MarketCalendarPort calendar) {
-        for (int i = 0; i < MAX_OPEN_LOOKAHEAD_DAYS; i++) {
+        for (int i = 0; i < MAX_OPEN_SEARCH_DAYS; i++) {
             LocalDate candidate = date.plusDays(i);
+            if (calendar.isMarketOpen(candidate)) return Optional.of(candidate);
+        }
+        return Optional.empty();
+    }
+
+    // date 이전(당일 포함) 마지막 개장 거래일(KST) — 비거래일 마감일을 그 직전 거래일로 당길 때 쓴다(VR 롤오버).
+    // 캘린더가 적재되지 않은 연도에 닿으면 empty — 호출부가 원래 날짜로 폴백한다.
+    // 미적재 연도는 isMarketOpen이 전부 false라, 그대로 걸어가면 연초 due일이 직전 연도 말 거래일로 잘못 당겨진다
+    public static Optional<LocalDate> lastOpenOnOrBefore(LocalDate date, MarketCalendarPort calendar) {
+        int checkedYear = 0; // 적재 여부를 이미 확인한 연도 — 연도가 바뀔 때만 다시 본다
+        for (int i = 0; i < MAX_OPEN_SEARCH_DAYS; i++) {
+            LocalDate candidate = date.minusDays(i);
+            if (candidate.getYear() != checkedYear) {
+                if (calendar.isCalendarMissing(candidate)) return Optional.empty();
+                checkedYear = candidate.getYear();
+            }
             if (calendar.isMarketOpen(candidate)) return Optional.of(candidate);
         }
         return Optional.empty();

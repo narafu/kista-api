@@ -19,7 +19,7 @@ public class TtlResultCache {
     private static final int CLEANUP_THRESHOLD = 1000; // 만료 엔트리 기회적 청소 트리거 크기
     private static final int LOCK_STRIPES = 64;         // 동시 miss 직렬화용 고정 스트라이프 락 수 (키에 날짜 포함돼 카디널리티 무한 → 맵 대신 스트라이프로 메모리 유계)
 
-    private final Clock clock; // TTL 만료 판정용 시계 — 테스트에서 고정 Clock 주입 (TossRedisTokenStore 패턴)
+    private final Clock clock; // TTL 만료 판정용 시계 — 테스트에서 고정 Clock 주입 (TossTokenCache 패턴)
     private final ConcurrentMap<Object, Entry> cache = new ConcurrentHashMap<>();
     private final ReentrantLock[] stripes = createStripes(); // 키 해시로 매핑하는 고정 크기 락 배열 — 무한 증가·제거 레이스 없음
     private final AtomicLong generation = new AtomicLong(); // 무효화 세대 — 계산 도중 무효화됐으면 그 결과는 캐시하지 않는다

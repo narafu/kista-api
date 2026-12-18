@@ -1,6 +1,8 @@
 package com.kista.tradingcore.broker.adapter.out.toss;
 
+import com.kista.shared.kernel.Broker;
 import com.kista.shared.platform.http.HttpClientTimeouts;
+import com.kista.tradingcore.broker.application.port.output.BrokerCapabilities;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -20,5 +22,11 @@ public class TossConfig {
                 .baseUrl(baseUrl)
                 .requestFactory(HttpClientTimeouts.jdkTimeouts(3_000, 10_000))
                 .build();
+    }
+
+    // 토스 공통 포트 묶음 — BrokerRouter가 account.broker()로 골라 쓴다 (중간 위임 어댑터 없이 API가 포트를 직접 구현)
+    @Bean
+    public BrokerCapabilities tossCapabilities(TossHoldingsApi holdings, TossOrderApi orders, TossPriceApi prices) {
+        return new BrokerCapabilities(Broker.TOSS, holdings, holdings, holdings, orders, orders, prices);
     }
 }

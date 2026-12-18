@@ -948,7 +948,7 @@ class TradingServiceTest {
         CyclePosition vrOpening = CyclePosition.cycleStartSnapshot(
                 vrCycle.id(), new BigDecimal("1000.00"), new BigDecimal("100.00"));
         StrategyCycleVrDetail cycleVr = new StrategyCycleVrDetail(
-                vrCycle.id(), new BigDecimal("1000.00"), 10, new BigDecimal("2500.00"));
+                vrCycle.id(), new BigDecimal("1000.00"), 10, new BigDecimal("2500.00"), 0L);
         StrategyVrDetail vrDetail = new StrategyVrDetail(
                 vrCycle.strategyVersionId(), 4, new BigDecimal("15.00"), 0,
                 10, 52, 26, 10, new BigDecimal("0.75"), 52, 26, new BigDecimal("0.75"));
@@ -2369,7 +2369,7 @@ class TradingServiceTest {
 
         // VR 사이클·버전 상세 — CycleOrderComputer에서 VrInputs 조립 시 조회됨
         StrategyCycleVrDetail cycleVr = new StrategyCycleVrDetail(
-                vrCycle.id(), new BigDecimal("1000.00"), 10, new BigDecimal("2500.00"));
+                vrCycle.id(), new BigDecimal("1000.00"), 10, new BigDecimal("2500.00"), 0L);
         StrategyVrDetail vrDetail = new StrategyVrDetail(vrVersionId, 4, new BigDecimal("15.00"), 0,
                 10, 52, 26, 10, new BigDecimal("0.75"), 52, 26, new BigDecimal("0.75"));
 

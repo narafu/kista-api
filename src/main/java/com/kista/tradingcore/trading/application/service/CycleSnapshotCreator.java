@@ -1,5 +1,6 @@
 package com.kista.tradingcore.trading.application.service;
 
+import org.jspecify.annotations.Nullable;
 import com.kista.shared.kernel.Currency;
 import com.kista.tradingcore.matching.domain.model.AccountBalance;
 import com.kista.tradingcore.trading.domain.model.CyclePosition;
@@ -20,6 +21,7 @@ import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.Clock;
 import java.time.LocalDate;
+import java.util.Objects;
 import java.util.UUID;
 
 // 사이클 재등록 시 StrategyCycle + 초기 CyclePosition 스냅샷을 원자적으로 저장
@@ -46,17 +48,19 @@ class CycleSnapshotCreator {
     }
 
     // VR 새 사이클 생성 입력 — 같은 타입 인자(BigDecimal 3·UUID 2)의 자리 바뀜을 막으려고 묶는다
+    // rampWeeks: 새 사이클의 일정상 램프 경과 주수 — gradient·poolLimitRate를 계산한 그 주수를 사이클에 함께 보관한다
     record VrCycleStart(UUID strategyId, UUID strategyVersionId, AccountBalance postBalance, BigDecimal closingPrice,
-                        BigDecimal newValue, int gradient, BigDecimal poolLimitRate, LocalDate startDate) {}
+                        BigDecimal newValue, int gradient, BigDecimal poolLimitRate, long rampWeeks, LocalDate startDate) {}
 
     // VR 재설정 입력 — 상속·검증을 마친 새 버전 값(interval/band/recurring/ramp), 현재 사이클 V(시작 전 in-place 재스냅샷용), 램프 경과 주수
+    // weeks: 시작 전 in-place 재스냅샷이 쓰는 현재 사이클 램프 주수 그대로 — 사이클 VR 상세에 함께 보관. 시작 후 재설정(새 버전만 발급)은 null
     record VrReconfiguration(UUID strategyId, UUID currentCycleId,
                              Integer intervalWeeks, BigDecimal bandWidth, Integer recurringAmount, VrRampParams ramp,
-                             BigDecimal value, long weeks) {}
+                             BigDecimal value, @Nullable Long weeks) {}
 
     // VR N주 롤오버 전용: StrategyCycle + holdings 승계 스냅샷 + VR 사이클 상세를 원자적으로 저장
     // holdings 승계: 이전 사이클의 보유량·평단가·예수금을 새 사이클 첫 스냅샷으로 이어받음
-    // startDate: 배치가 실제로 도는 날(휴장·주말로 며칠 밀릴 수 있음)이 아닌 evaluationDate(due일 기준 실제 거래일) —
+    // startDate: 배치가 실제로 도는 날(종가 누락 재시도로 며칠 밀릴 수 있음)이 아닌 evaluationDate(롤오버일 = due일 이전 마지막 거래일) —
     // 밀린 실행일을 새 기준일로 삼으면 다음 due일도 함께 밀려 N주 스케줄이 매번 누적 drift된다 (VrCycleRolloverService.rollIfDue 참고)
     @Transactional
     StrategyCycle createVrCycleAndSnapshot(VrCycleStart start) {
@@ -66,8 +70,9 @@ class CycleSnapshotCreator {
                 StrategyCycle.start(start.strategyId(), start.strategyVersionId(), startAmount, startAmount, start.startDate())); // 개장 평가 = 시작 금액(종가 평가)
         // holdings 승계 스냅샷: 이전 사이클 보유량·평단가·예수금·종가 그대로 기록
         cyclePositionPort.save(CyclePosition.tradeSnapshot(newCycle.id(), start.postBalance(), start.closingPrice()));
-        // VR 사이클 상세 저장 — V′·gradient·poolLimitRate 스냅샷
-        strategyCycleVrPort.save(new StrategyCycleVrDetail(newCycle.id(), start.newValue(), start.gradient(), start.poolLimitRate()));
+        // VR 사이클 상세 저장 — V′·gradient·poolLimitRate·램프 주수 스냅샷
+        strategyCycleVrPort.save(new StrategyCycleVrDetail(newCycle.id(), start.newValue(), start.gradient(), start.poolLimitRate(),
+                start.rampWeeks()));
         return newCycle;
     }
 
@@ -86,15 +91,17 @@ class CycleSnapshotCreator {
     }
 
     // VR 시작 전 재설정 전용: 현재 사이클이 아직 시작 전이라 새 사이클 없이 버전 교체 + 사이클 VR 상세(G·pool 상한) 재스냅샷(startDate·잔고·V 유지)
-    // 현재 사이클이 최초 사이클이라는 보장은 없다 — 램프 weeks는 호출부가 최초 사이클 기준으로 계산해 넘긴다
+    // 현재 사이클이 최초 사이클이라는 보장은 없다 — 램프 weeks는 호출부가 현재 사이클에 보관된 값을 넘긴다
     @Transactional
     void reconfigureVrCycleBeforeStart(VrReconfiguration r) {
+        // 시작 전 경로는 현재 사이클 램프 주수가 반드시 있어야 한다 — 시작 후 레코드(weeks=null)가 잘못 들어오면 여기서 막는다
+        long weeks = Objects.requireNonNull(r.weeks(), "시작 전 재설정에는 램프 주수가 필요합니다.");
         StrategyVrDetail newDetail = issueNewVersion(r);
         UUID cycleId = r.currentCycleId();
         strategyCyclePort.updateStrategyVersion(cycleId, newDetail.strategyVersionId());
         // 사이클 VR 상세는 PK=cycleId upsert
         strategyCycleVrPort.save(new StrategyCycleVrDetail(cycleId, r.value(),
-                newDetail.gradientAt(r.weeks()), newDetail.poolLimitRateAt(r.weeks())));
+                newDetail.gradientAt(weeks), newDetail.poolLimitRateAt(weeks), weeks));
     }
 
     // 다음 version_no로 새 버전 + VR 버전 상세 발급(현재 버전은 최대 version_no, 옛 버전은 이력으로 남김) (두 재설정 경로 공용)

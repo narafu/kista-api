@@ -58,7 +58,6 @@ import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.LocalDate;
 import java.time.ZonedDateTime;
-import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -120,7 +119,7 @@ class VrReconfigureServiceTest {
         // 기본 램프: initialGradient=10/gMax=15/gGraceWeeks=gStepWeeks=52,26 / initialPoolLimitRate=0.75/floor=0.50
         currentDetail = new StrategyVrDetail(strategyVersionId, 4, new BigDecimal("15.00"), 0,
                 10, 52, 26, 15, new BigDecimal("0.75"), 52, 26, new BigDecimal("0.50"));
-        currentCycleVr = new StrategyCycleVrDetail(cycleId, new BigDecimal("1000.00"), 10, new BigDecimal("0.75"));
+        currentCycleVr = new StrategyCycleVrDetail(cycleId, new BigDecimal("1000.00"), 10, new BigDecimal("0.75"), 0L);
         latestPosition = aCyclePosition()
                 .strategyCycleId(cycleId)
                 .deposit(new BigDecimal("500.00"))
@@ -256,21 +255,19 @@ class VrReconfigureServiceTest {
     // --- 6) 램프 시계 유지 확인 ---
 
     @Test
-    @DisplayName("램프 시계는 최초 사이클 startDate 기준 — cmd로 램프값을 새로 지정해도 weeks 계산 자체는 불변")
-    void reconfigure_rampClock_basedOnFirstCycleStartDate_regardlessOfCmdOverrides() {
-        // 최초 시작일을 오늘로부터 정확히 60주 전으로 고정 → weeks=60 기대
+    @DisplayName("시작 후 재설정은 새 버전만 발급하고 램프 주수를 넘기지 않는다 — 램프 시계는 다음 롤오버가 사이클 ramp_weeks로 센다")
+    void reconfigure_afterStart_passesNoRampWeeks() {
         stubHappyPathChain(today.minusWeeks(60));
-        // initialGradient를 새 값(12, gMax=15 이내)으로 재지정해도 weeks 계산 자체는 firstStart 기준 그대로여야 함
+        // 램프값을 새로 지정해도 사이클 램프 시계와 무관하게 새 버전에만 반영된다
         ReconfigureVrCommand cmd = reconfigureVr().vrRamp(new VrRampInput(12, null, null, null, null, null, null, null)).build();
 
         service.reconfigure(strategyId, requesterId, cmd);
 
         CapturedCall captured = captureReconfigureCall();
-        assertThat(captured.weeks()).isEqualTo(60L);
-        // 사전 계산 검증: ChronoUnit.WEEKS.between(firstStart, today)와 동일한 값이어야 함
-        assertThat(captured.weeks()).isEqualTo(ChronoUnit.WEEKS.between(today.minusWeeks(60), today));
-        // 램프값 자체는 cmd 재지정이 정상 반영됨 (weeks 계산과는 독립적으로 갱신)
+        assertThat(captured.weeks()).isNull();
         assertThat(captured.initialGradient()).isEqualTo(12);
+        // 시작 후 경로는 레거시 폴백용 최초 사이클 조회도 하지 않는다
+        verify(strategyCyclePort, never()).findFirstByStrategyId(strategyId);
     }
 
     // --- 6-b) 시작 전 재설정 — 첫 사이클 in-place 갱신 ---
@@ -300,8 +297,9 @@ class VrReconfigureServiceTest {
     }
 
     @Test
-    @DisplayName("시작 전 경로여도 램프 weeks는 최초 사이클 기준 — 당일 사이클이 최초가 아니면 리셋하지 않는다")
+    @DisplayName("시작 전 경로는 현재 사이클에 보관된 램프 weeks를 그대로 쓴다 — 당일 사이클이 최초가 아니면 리셋하지 않는다")
     void reconfigure_beforeStart_keepsRampClockFromFirstCycle() {
+        currentCycleVr = new StrategyCycleVrDetail(cycleId, new BigDecimal("1000.00"), 10, new BigDecimal("0.75"), 10L);
         stubHappyPathChain(today.minusWeeks(10));
         currentCycle = aStrategyCycle()
                 .id(cycleId)
