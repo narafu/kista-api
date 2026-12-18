@@ -74,6 +74,27 @@ class AuthControllerTokenTest {
                 .andExpect(header().string(HttpHeaders.SET_COOKIE, org.hamcrest.Matchers.containsString("Max-Age=432000")));
     }
 
+    // kista-ui 서버는 Caddy 내부 리스너(http://caddy:8080)로 호출하고 받은 Set-Cookie를 브라우저에 그대로 중계한다 —
+    // 요청이 http여도 RT 쿠키는 설정값(기본 Secure·SameSite=None)으로 나가고 Domain이 없어야 한다(RefreshTokenCookieHelper 불변 조건)
+    @Test
+    @DisplayName("내부 리스너 http 요청에도 RT 쿠키는 Secure·SameSite=None, Domain 없음")
+    void refresh_viaInternalHttpListener_keepsConfiguredCookieAttributes() throws Exception {
+        given(tokenService.refresh(anyString(), any()))
+                .willReturn(new TokenRefreshResult(USER_ID, UserRole.USER, UserStatus.ACTIVE, "newRawRt"));
+        given(userService.getById(any())).willReturn(stubUser(USER_ID));
+        given(jwtIssuerService.issue(any(), any(), any())).willReturn("newAt");
+        given(jwtIssuerService.expiresInSeconds()).willReturn(900L);
+
+        mockMvc.perform(post("http://caddy:8080/api/auth/refresh")
+                        .secure(false)
+                        .cookie(new jakarta.servlet.http.Cookie("refresh_token", "someRawRt")))
+                .andExpect(status().isOk())
+                .andExpect(header().string(HttpHeaders.SET_COOKIE, org.hamcrest.Matchers.allOf(
+                        org.hamcrest.Matchers.containsString("Secure"),
+                        org.hamcrest.Matchers.containsString("SameSite=None"),
+                        org.hamcrest.Matchers.not(org.hamcrest.Matchers.containsStringIgnoringCase("Domain=")))));
+    }
+
     @Test
     void refresh_noCookie_returns401() throws Exception {
         mockMvc.perform(post("/api/auth/refresh"))

@@ -1,4 +1,4 @@
-## com.kista.api.market (`:api`)
+## com.kista.api.market
 
 com.kista.api.market/    ← Spring Modulith 모듈(CLOSED, root 전용) — 공포탐욕지수(CNN/Crypto) 애그리게이트. 휴장일 캘린더는 `tradingcore.calendar`로 분리. "events" NamedInterface 하나만 공개(바깥 소비자 없음), service·adapter는 internal
   domain/model/       ← FearGreedRating/FearGreedSnapshot/CryptoFearGreedHistory — 비공개. 일봉은 trading-core `BrokerCandle`을 그대로 쓴다(own-type 복제 없음)

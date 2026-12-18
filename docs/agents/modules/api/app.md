@@ -1,4 +1,4 @@
-## com.kista.api.app (`:api`)
+## com.kista.api.app
 
 Spring Modulith 앱셸 모듈(옛 `api.web`, 모듈 id `app`), `Type.CLOSED`, NamedInterface 0개. 아무 모듈도 web을 참조하지 않는 sink다 (가드: `HexagonalArchitectureTest.web_must_stay_pure_inbound_sink` — `web → ..application.service../..adapter.out..` 금지). **신규 파일이 단일 모듈만 소비하거나 모듈 의존이 없으면 app에 두지 말고 소유 모듈로 보낸다** — 여기엔 진짜 다중 모듈 fan-out과 순환 회피용 구현체만 둔다.
 
