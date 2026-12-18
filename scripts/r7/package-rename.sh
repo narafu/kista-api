@@ -24,11 +24,12 @@ done
 # 특수 매핑(같은 이름 충돌·테스트 지원 묶음) — 일반 규칙보다 먼저
 #   tradingcore.notify(id trading-notify) → tradingnotify : api.notify와 이름이 같다. 두 notify 병합은 ⑦ 뒤 13 U5(Q-38)
 #   테스트 지원 3개 → support.{engine,web,shared} : 묶음 경계(엔진·shared 테스트 ↛ web 테스트 지원)를 패키지로 남긴다
-declare -A SPECIAL=(
-  [tradingcore/notify]=tradingnotify
-  [tradingcore/support]=support/engine
-  [api/support]=support/web
-  [shared/support]=support/shared
+# "from:to" 쌍 — macOS 기본 bash 3.2에는 연관 배열(declare -A)이 없다
+SPECIAL=(
+  tradingcore/notify:tradingnotify
+  tradingcore/support:support/engine
+  api/support:support/web
+  shared/support:support/shared
 )
 
 move() { # $1 from $2 to (com/kista 기준 상대)
@@ -42,7 +43,7 @@ move() { # $1 from $2 to (com/kista 기준 상대)
 for set in main test; do
   base=src/$set/java/com/kista
   [ -d "$base" ] || continue
-  for from in "${!SPECIAL[@]}"; do move "$base" "$from" "${SPECIAL[$from]}"; done
+  for pair in "${SPECIAL[@]}"; do move "$base" "${pair%%:*}" "${pair#*:}"; done
   for root in api tradingcore shared; do
     [ -d "$base/$root" ] || continue
     # 루트 바로 아래 파일(ApiApplication, 루트 테스트)은 com.kista로
@@ -70,7 +71,8 @@ done
 CODE=(src .github deploy scripts build.gradle.kts settings.gradle.kts)
 PROSE=(.claude docs README.md CLAUDE.md)
 EXCLUDE=(':!:docs/superpowers' ":!:$SELF" ':!:src/main/resources/db')
-mapfile -d '' FILES < <(git ls-files -z -- "${CODE[@]}" "${PROSE[@]}" "${EXCLUDE[@]}" | xargs -0 grep -IlZ -e 'kista' -e 'modules/' 2>/dev/null || true)
+FILES=() # mapfile -d는 bash 4.4부터라 read 루프로 모은다. grep -Z는 BSD에서 압축 해제라 --null을 쓴다
+while IFS= read -r -d '' f; do FILES+=("$f"); done < <(git ls-files -z -- "${CODE[@]}" "${PROSE[@]}" "${EXCLUDE[@]}" | xargs -0 grep -Il --null -e 'kista' -e 'modules/' 2>/dev/null || true)
 [ "${#FILES[@]}" -gt 0 ] || die "치환 대상 파일이 없다"
 
 perl -pi -e '
