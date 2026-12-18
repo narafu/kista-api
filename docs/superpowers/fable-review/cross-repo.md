@@ -268,6 +268,7 @@ fida에 확인:
 | G6 ↳ | **api 14 T3 Task 5 완료(2026-11-20, 배포됨).** 차트 일봉이 공용 시세(Alpaca)로 바뀐다. 조정 방식은 토스 호출과 같은 원시가(RAW)다. 출처가 달라 거래량·장중 극값이 토스 값과 소수 단위로 다를 수 있다. 내부 `interval` 인자는 지워졌고 공개 `/api/market/candles`의 파라미터는 그대로다 | 14 T3 | ui: 변경 없음 | 14 9절 |
 | G7 | 마감 리포트와 그 알림이 마감+10분에서 마감+20분으로 늦어진다. 화면에 리포트 예정 시각을 적은 곳이 있으면 고친다. infra `trading-guard.sh`의 시각 창(F3)이 리포트 종료 시각을 포함하는지 확인한다 | 14 T3 | ui·infra: 확인 | 14 D3 |
 | G7 ↳ | **infra 완료(2026-11-21)**: `trading-guard.sh` 마감 창 화~토 04:20~06:30 KST(경계 bats 포함), infra main `b7f8dc9` — push·배포 완료(사용자 승인, infra Server Deploy 44786728303 success). T3 배포 전 조건 충족. 확정 종가 보류일의 매시 :05 재시도(마감 40분 뒤~KST 자정)는 가드 창을 넓히지 않는다(끊겨도 다음 정각에 재시도, infra 동의) | 14 T3 | infra: 완료(배포됨) | 14 11절 |
+| G7 ↳↳ | **해소(2026-12-16)**: infra `trading-guard`가 api의 `deploy/server/trading-windows`를 읽는다(api `90e5f508d`, 12-16 배포). 마감 창은 01:20~06:40 KST라 06 T2의 마감+20분 리포트를 덮는다. 06:30 상향 요구는 이 파일로 대체됐다 | 06 T2 | infra: 완료 | — |
 | G8 | 운영 secret에서 뺄 키: `TOSS_ADMIN_CLIENT_ID`·`TOSS_ADMIN_CLIENT_SECRET`(**14 몫 완료 2026-11-29: api T5b `7e293373d` 배포 06:46Z 뒤 kista-infra `68ea1cf`(Server Deploy 46235776555 success 07:00:06Z)로 sops·서버 `.env`에서 제거 0건 확인, worker 06:58:58Z·web 06:59:30Z 재생성, healthy·ERROR 0**; 14 T5b 배포 뒤 — 2026-11-28 T5를 나눠 환율 전환(T4) 전에는 관리자 키를 남긴다), `CMC_API_KEY`·`HEARTBEAT_CRYPTO_URL`·업비트 관련 키(15 T4 배포 뒤). 배포 전에 빼면 기동이 실패할 수 있으니 순서를 지킨다. healthchecks.io의 코인 체크 삭제와 토스 관리자 키 폐기는 사용자 작업이다 | 배포 완료를 이 행에 표시 | infra: 완료(14·15 몫 모두) | 14 8절, 15 3절 |
 | G8 ↳ | **15 T4 몫 완료(kista-infra `0f48c57`, 2026-11-16 17:41 KST push, Server Deploy run 43833199985 success).** 서버 `/opt/kista-api/.env`에서 `CMC_API_KEY`·`HEARTBEAT_CRYPTO_URL` 제거 확인, 재적용 뒤 세 role healthy·ERROR 0. `UPBIT_*`·`BINANCE_*`·`KIS_*`는 처음부터 없음. healthchecks.io 코인 DCA 체크는 사용자가 삭제. infra 운영 설정(Caddy·모니터링·alert·runbook)에 코인 잔재 없음. 남은 것: `TOSS_ADMIN_CLIENT_ID`·`TOSS_ADMIN_CLIENT_SECRET`(14 T5b 배포 뒤 — 2026-11-28 T5를 나눠 환율 전환(T4) 전에는 관리자 키를 남긴다) | 14 T5 몫만 남음 | infra: 완료 | infra 회신 2026-11-16 |
 
@@ -581,4 +582,4 @@ E절 13 U8 행과 G절 "ui 회신"(HTTP 400에 기대는 분기 0건)을 전제�
 - `gen:types`로 `ErrorCode` enum에 `BROKER_CALL_FAILED`를 받는다.
 - 409(전략 상태·주문 경합)는 ui 변경 없이 detail 토스트로 받는다(400 분기 0건).
 
-**배포**: 06 T2 관찰(12-16 아침 2거래일 확인) 뒤, ui 준비 커밋이 이 절에 적히면 같은 날 배포한다. ui 준비: (미정)
+**배포**: 06 T2 관찰(12-16 아침 2거래일 확인) 뒤, ui 준비 커밋이 이 절에 적히면 같은 날 배포한다. ui 준비: kista-ui `60ae8f25`(12-12 main·배포, 하위 호환). **api 배포 완료(2026-12-16 오후 `deploy/1216-pm` `5f122a6e7`, ui pm `4dc5d53e` 같은 날)**
