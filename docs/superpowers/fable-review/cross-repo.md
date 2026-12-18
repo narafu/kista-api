@@ -197,7 +197,7 @@ infra 요청(fable-infra에 전달함): Caddy access log 켜기(ui D17 — 화�
 
 ## D. fida (fable-fida, 사용자 결정 2026-11-12)
 
-상세: `/Users/phs/workspace/fida/docs/superpowers/fable-review/guides/01-merge-or-separate.md`.
+상세: `/Users/phs/workspace/kista/fida/docs/superpowers/fable-review/guides/01-merge-or-separate.md`.
 
 - 결정: **fida는 별도 레포·별도 컨테이너 유지**(kista-api에 합치지 않는다). 운영 호스트만 kista-server로 옮긴다(C절).
 - 계약 원본은 kista 쪽이다(지침서 05 X5 이후 privacy 모듈 `api` 패키지). fida는 응답에서 `id`만 읽도록 줄인다(fida guides/02 태스크 3). 접점은 `POST /api/internal/fida-orders` 1개, 요청 7필드 + 응답 `id`.
