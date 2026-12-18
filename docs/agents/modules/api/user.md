@@ -1,4 +1,4 @@
-## com.kista.api.user (`:api`)
+## com.kista.api.user
 
 Spring Modulith 모듈(CLOSED) — 가입·승인·프로필·설정 + JWT/RefreshToken/블랙리스트/카카오 OAuth. "events" NamedInterface + 타입 단위 "api"(`UserService`·`UserSummaryPort`·`UserSummary`·`TelegramBotInfoPort`·`User.AlreadyActiveException`), 나머지 service·adapter·config internal.
 
