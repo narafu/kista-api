@@ -71,8 +71,7 @@ class SecurityRouteTableTest {
             "GET /api/market/candles",
             "GET /api/market/fear-greed",
             "GET /api/market/holidays",
-            "GET /api/market/session",
-            "POST /telegram/webhook"
+            "GET /api/market/session"
     );
 
     enum Rule { PUBLIC, INTERNAL, ADMIN, USER }
