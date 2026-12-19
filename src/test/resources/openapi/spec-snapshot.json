@@ -4218,7 +4218,7 @@
             "type" : "array"
           },
           "etfBenchmarkSymbols" : {
-            "description" : "ETF 벤치마크 심볼 목록 (description=ETF 정식 명칭)",
+            "description" : "ETF 벤치마크 심볼 목록 (label=티커)",
             "items" : {
               "$ref" : "#/components/schemas/EnumMeta"
             },

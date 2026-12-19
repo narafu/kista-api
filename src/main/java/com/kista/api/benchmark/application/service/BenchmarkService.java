@@ -146,7 +146,7 @@ public class BenchmarkService {
 
         BenchmarkComparison.Benchmark benchmark = new BenchmarkComparison.Benchmark(
                 BenchmarkAssetType.ETF, null, null, symbol.name(),
-                symbol.name() + " (" + symbol.description() + ")", sourceUpdatedDate);
+                symbol.name(), sourceUpdatedDate); // 라벨은 티커만 — UI가 정식 명칭을 보이지 않는다
 
         return comparisonBuilder.build(scope, ctx.selectedStrategy(), ctx.currency(), benchmark, ctx.points(), prices);
     }

@@ -6,20 +6,11 @@ import org.springframework.modulith.NamedInterface;
 // BenchmarkController symbol 파라미터 검증 양쪽의 단일 소스.
 // StrategyTicker(매매 정책 결부, 폐쇄형 enum)와는 완전히 별개이며 서로 참조하지 않는다.
 @NamedInterface("api")
+// UI는 ETF를 어디서나 티커만 보인다 — 정식 명칭을 두지 않는다(라벨도 name()).
 public enum EtfBenchmarkSymbol {
-    SPY("SPDR S&P 500 ETF Trust"),
-    QQQ("Invesco QQQ Trust"),
-    QLD("ProShares Ultra QQQ (2x 레버리지)"),
-    IBIT("iShares Bitcoin Trust"),
-    ETHA("iShares Ethereum Trust");
-
-    private final String description;
-
-    EtfBenchmarkSymbol(String description) {
-        this.description = description;
-    }
-
-    public String description() {
-        return description;
-    }
+    SPY,
+    QQQ,
+    QLD,
+    IBIT,
+    ETHA
 }
