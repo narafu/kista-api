@@ -47,7 +47,7 @@ public class DevAuthController {
     private final TokenService             tokenService;      // RT 발급
     private final RefreshTokenCookieHelper cookieHelper;      // RT 쿠키 설정
 
-    @Operation(summary = "[DEV] UID로 사용자 승인 — 로컬 프로파일 전용", description = "지정한 userId를 APPROVED 상태로 변경. Telegram 없이 로컬 승인 처리 시 사용.")
+    @Operation(summary = "[DEV] UID로 사용자 승인 — 로컬 프로파일 전용", description = "지정한 userId를 APPROVED 상태로 변경. 로컬 승인 처리 시 사용.")
     @ApiResponse(responseCode = "200", description = "승인 성공")
     @SecurityRequirements
     @PostMapping("/dev-approve/{userId}")
