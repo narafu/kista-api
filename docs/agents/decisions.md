@@ -190,7 +190,7 @@ CLOSED 모듈의 NamedInterface는 타입 단위 `api`(바깥이 쓰는 타입�
 이유: 소유권 검증은 이미 중앙화돼 있다. 내부 토큰 경로는 userId가 바디로 들어오므로 입력 오류 400이 맞다. 재검토 조건: 없음. (2026-07 기각, 2026-11 fable 10 재심 유지)
 
 ### 내부 API 소유권 미검증 결정은 소멸했다
-단계 X(2026-11-29)가 내부 API를 지워 root가 trading-core 서비스를 직접 호출한다. 관리자 경로는 `/api/admin/**` ADMIN 권한이 소유권을 대신한다. `TradingStatsService`·`PortfolioService`는 userId 범위 조회라 남의 accountId는 빈 결과다. 남은 `/api/internal/fida-orders`는 FIDA 외부 호출이라 사용자 소유권이 없다.
+단계 X(2026-11-29)가 내부 API를 지워 root가 trading-core 서비스를 직접 호출한다. 관리자 경로는 `/api/admin/**` ADMIN 권한이 소유권을 대신한다. `TradingStatsService`는 userId 범위 조회라 남의 accountId는 빈 결과다. 남은 `/api/internal/fida-orders`는 FIDA 외부 호출이라 사용자 소유권이 없다.
 
 ### `TradingPreviewService`의 `TradingAccount.from(account).brokerRef().broker()` 우회 유지
 이유: trading application.service는 `Account` 애그리게이트를 직접 쓸 수 없다(가드 `trading_batch_path_must_not_carry_account_aggregate`). 투영을 경유하는 것이 정답이다. 재검토 조건: 없음. (2026-11-09 CQ-64)

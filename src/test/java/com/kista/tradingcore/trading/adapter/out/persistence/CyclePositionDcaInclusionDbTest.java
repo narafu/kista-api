@@ -24,7 +24,7 @@ class CyclePositionDcaInclusionDbTest extends DataJpaTestBase {
     @Autowired CyclePositionJpaRepository repo;
 
     @Test
-    void user_and_account_queries_include_dca() {
+    void account_query_includes_dca() {
         UUID userId = UUID.randomUUID();
         UUID accountId = insertAccount(userId, "TOSS");
         UUID infinitePos = insertPosition(accountId, "INFINITE");
@@ -33,8 +33,6 @@ class CyclePositionDcaInclusionDbTest extends DataJpaTestBase {
         Instant from = Instant.EPOCH;
         Instant to = Instant.now().plusSeconds(3600);
 
-        assertThat(repo.findLatestPerStrategyByUserId(userId)).extracting(CyclePositionEntity::getId)
-                .containsExactlyInAnyOrder(infinitePos, dcaPos);
         assertThat(repo.findByAccountIdWithCursor(accountId, from, to, null, null, PageRequest.of(0, 10)))
                 .extracting(CyclePositionEntity::getId).containsExactlyInAnyOrder(infinitePos, dcaPos);
     }
@@ -45,7 +43,7 @@ class CyclePositionDcaInclusionDbTest extends DataJpaTestBase {
         insertPosition(accountId, "INFINITE");
         jdbc.update("UPDATE trading.accounts SET deleted_at = now() WHERE id = ?", accountId);
 
-        // 삭제 계좌의 포지션은 커서 조회에 나오지 않는다 (findLatestPerStrategyByUserId 등 같은 JOIN 쿼리와 일관)
+        // 삭제 계좌의 포지션은 커서 조회에 나오지 않는다 (계좌 JOIN 쿼리 공통 규칙)
         assertThat(repo.findByAccountIdWithCursor(accountId, Instant.EPOCH,
                 Instant.now().plusSeconds(3600), null, null, PageRequest.of(0, 10))).isEmpty();
     }
