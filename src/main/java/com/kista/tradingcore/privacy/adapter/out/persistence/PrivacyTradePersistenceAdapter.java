@@ -143,16 +143,29 @@ class PrivacyTradePersistenceAdapter implements PrivacyTradePort {
         // today는 KST 거래일 — 발행일이 정확히 D-1인 기준표만 사용(없으면 empty, 미래 기준표를 끌어오지 않는다)
         return baseRepository.findWithOrdersByReleaseDateAndTicker(
                         PrivacyDates.releaseDateFor(today), StrategyTicker.SOXL)
-                .map(entity -> {
-                    LocalDate kstTradeDate = PrivacyDates.tradeDateOf(entity.getReleaseDate()); // 발행일 → 적용 거래일
-                    List<PrivacyTradeBase.PrivacyTrade> trades = entity.getOrders().stream()
-                            .sorted(BASE_ORDER_SORT)
-                            .map(p -> new PrivacyTradeBase.PrivacyTrade(
-                                    kstTradeDate, entity.getTicker(), p.getOrderType(), p.getDirection(), p.getQuantity(), p.getPrice()))
-                            .toList();
-                    return new PrivacyTradeBase(entity.getId(), entity.getAvgPrice(), entity.getHoldings(),
-                            entity.getCurrentCycleRealizedPnl(), entity.getCurrentCycleStart(), trades);
-                });
+                .map(PrivacyTradePersistenceAdapter::toTradeBase);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public Map<LocalDate, PrivacyTradeBase> findTradesBetween(LocalDate fromKstTradeDate, LocalDate toKstTradeDate) {
+        // 거래일 구간 → 발행일 구간(각 D-1)으로 한 번에 조회 — 키는 findTodayTrade 파라미터와 같은 KST 거래일
+        return baseRepository.findWithOrdersByReleaseDateBetweenAndTicker(
+                        PrivacyDates.releaseDateFor(fromKstTradeDate), PrivacyDates.releaseDateFor(toKstTradeDate), StrategyTicker.SOXL)
+                .stream()
+                .collect(Collectors.toMap(e -> PrivacyDates.tradeDateOf(e.getReleaseDate()),
+                        PrivacyTradePersistenceAdapter::toTradeBase));
+    }
+
+    private static PrivacyTradeBase toTradeBase(PrivacyTradeBaseEntity entity) {
+        LocalDate kstTradeDate = PrivacyDates.tradeDateOf(entity.getReleaseDate()); // 발행일 → 적용 거래일
+        List<PrivacyTradeBase.PrivacyTrade> trades = entity.getOrders().stream()
+                .sorted(BASE_ORDER_SORT)
+                .map(p -> new PrivacyTradeBase.PrivacyTrade(
+                        kstTradeDate, entity.getTicker(), p.getOrderType(), p.getDirection(), p.getQuantity(), p.getPrice()))
+                .toList();
+        return new PrivacyTradeBase(entity.getId(), entity.getAvgPrice(), entity.getHoldings(),
+                entity.getCurrentCycleRealizedPnl(), entity.getCurrentCycleStart(), trades);
     }
 
     // 종목 전체 이력에서 사이클 경계·연초 재설정을 먼저 판정한 뒤(a→b→c→d) 바깥에서 기간·커서 필터를 건다.

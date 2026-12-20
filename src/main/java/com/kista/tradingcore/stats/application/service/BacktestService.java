@@ -175,15 +175,18 @@ public class BacktestService {
     // --- PRIVACY 기준 매매표 조달 ---
 
     private Map<LocalDate, PrivacyTradeBase> loadPrivacyBases(List<DailyCandle> candles) {
+        // 첫 캔들 세션은 엔진이 계획할 전날이 없어 쓰이지 않는다 — 두 번째 캔들부터
+        if (candles.size() < 2) return Map.of();
+        // 캔들 날짜는 US 세션일이고 포트 키는 KST 거래일이다 — 세션 D에 적용되는 기준표는
+        // 발행일이 D인 표(= KST 거래일 D+1)이므로 발행일→거래일 헬퍼로 기준을 맞춰 한 번에 조회한다
+        Map<LocalDate, PrivacyTradeBase> byTradeDate = privacyTradePort.findTradesBetween(
+                PrivacyDates.tradeDateOf(candles.get(1).date()), PrivacyDates.tradeDateOf(candles.getLast().date()));
         Map<LocalDate, PrivacyTradeBase> bases = new HashMap<>();
-        // 첫 캔들 세션은 엔진이 계획할 전날이 없어 쓰이지 않는다 — 두 번째 캔들부터 조회
-        for (DailyCandle candle : candles.subList(Math.min(1, candles.size()), candles.size())) {
-            // 캔들 날짜는 US 세션일이고 findTodayTrade의 파라미터는 KST 거래일이다 — 세션 D에 적용되는 기준표는
-            // 발행일이 D인 표(= KST 거래일 D+1)이므로 발행일→거래일 헬퍼로 기준을 맞춰 조회·판별한다
-            LocalDate applied = PrivacyDates.tradeDateOf(candle.date());
-            privacyTradePort.findTodayTrade(applied)
-                    .filter(base -> !base.trades().isEmpty()) // 주문 없는 표는 무의미
-                    .ifPresent(base -> bases.put(candle.date(), base)); // 맵 키는 엔진이 읽는 캔들 날짜 그대로
+        for (DailyCandle candle : candles.subList(1, candles.size())) {
+            PrivacyTradeBase base = byTradeDate.get(PrivacyDates.tradeDateOf(candle.date()));
+            if (base != null && !base.trades().isEmpty()) { // 주문 없는 표는 무의미
+                bases.put(candle.date(), base); // 맵 키는 엔진이 읽는 캔들 날짜 그대로
+            }
         }
         return bases;
     }
