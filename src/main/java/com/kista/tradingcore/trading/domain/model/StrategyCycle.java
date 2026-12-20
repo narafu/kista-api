@@ -61,11 +61,6 @@ public record StrategyCycle(
         return endDate != null;
     }
 
-    // 종료 기록 완료 — 종료 금액과 종료일이 함께 있다(markEnded가 둘을 한 번에 쓰고 DB CHECK가 고정). 통계의 종료 판정 단일 기준
-    public boolean isClosed() {
-        return endAmount != null && endDate != null;
-    }
-
     // 시작예정일 지정 — 시작일은 호출부가 주입한다 (오늘 시작이면 Clock 기준 오늘)
     public static StrategyCycle start(UUID strategyId, UUID strategyVersionId, BigDecimal startAmount, BigDecimal openAmount,
                                       LocalDate startDate) {
