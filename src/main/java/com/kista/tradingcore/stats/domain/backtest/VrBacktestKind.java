@@ -2,7 +2,6 @@ package com.kista.tradingcore.stats.domain.backtest;
 
 import com.kista.shared.kernel.OrderDirection;
 import com.kista.shared.kernel.StrategyType;
-import com.kista.tradingcore.broker.domain.model.Execution;
 import com.kista.tradingcore.matching.domain.model.StrategyVrDetail;
 import com.kista.tradingcore.matching.domain.model.VrPosition;
 import com.kista.tradingcore.matching.domain.strategy.PlanInput;
@@ -97,12 +96,12 @@ final class VrBacktestKind extends BacktestKind {
 
     // 공통 체결 반영에 이번 사이클 매수 사용액 누계를 덧붙인다
     @Override
-    void applyFills(List<Execution> executions) {
-        if (executions.isEmpty()) return;
-        super.applyFills(executions);
-        poolUsed = poolUsed.add(executions.stream()
-                .filter(e -> e.direction() == OrderDirection.BUY)
-                .map(Execution::amount)
+    void applyFills(List<SimulatedFill> fills) {
+        if (fills.isEmpty()) return;
+        super.applyFills(fills);
+        poolUsed = poolUsed.add(fills.stream()
+                .filter(f -> f.direction() == OrderDirection.BUY)
+                .map(SimulatedFill::amount)
                 .reduce(BigDecimal.ZERO, BigDecimal::add));
     }
 

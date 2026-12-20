@@ -5,7 +5,6 @@ import com.kista.shared.kernel.DcaIndicator;
 import com.kista.shared.kernel.DcaSkipReason;
 import com.kista.shared.kernel.OrderDirection;
 import com.kista.shared.kernel.StrategyType;
-import com.kista.tradingcore.broker.domain.model.Execution;
 import com.kista.tradingcore.matching.domain.model.DcaIndicators;
 import com.kista.tradingcore.matching.domain.model.DcaRule;
 import com.kista.tradingcore.matching.domain.model.DcaRuleDecision;
@@ -155,16 +154,16 @@ final class DcaBacktestKind extends BacktestKind {
         int skipped; // 건너뜀 수
     }
 
-    // 체결 반영 + 체결 집계 — 체결의 주문번호 자리엔 백테스트가 orderLeg("DCA_" + ruleKey)를 싣는다
+    // 체결 반영 + 체결 집계 — 체결의 orderLeg("DCA_" + ruleKey)로 규칙을 찾는다
     @Override
-    void applyFills(List<Execution> executions) {
-        super.applyFills(executions);
-        for (Execution e : executions) {
+    void applyFills(List<SimulatedFill> fills) {
+        super.applyFills(fills);
+        for (SimulatedFill f : fills) {
             filledCount++;
-            tally(DcaRule.ruleKeyOf(e.externalOrderId())).filled++;
-            if (e.direction() == BUY) {
-                buyAmount = buyAmount.add(e.amount());
-                buyQuantity += e.quantity();
+            tally(DcaRule.ruleKeyOf(f.orderLeg())).filled++;
+            if (f.direction() == BUY) {
+                buyAmount = buyAmount.add(f.amount());
+                buyQuantity += f.shares();
             }
         }
     }

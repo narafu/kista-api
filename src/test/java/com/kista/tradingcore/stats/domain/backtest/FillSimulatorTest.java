@@ -1,7 +1,6 @@
 package com.kista.tradingcore.stats.domain.backtest;
 
 import com.kista.tradingcore.stats.domain.model.DailyCandle;
-import com.kista.tradingcore.broker.domain.model.Execution;
 import com.kista.tradingcore.matching.domain.model.PlannedOrder;
 import com.kista.shared.kernel.OrderType;
 import com.kista.shared.kernel.OrderDirection;
@@ -69,7 +68,7 @@ class FillSimulatorTest {
         DailyCandle touchesLow = new DailyCandle(TRADE_DATE, new BigDecimal("105.00"), new BigDecimal("106.00"),
                 new BigDecimal("100.00"), new BigDecimal("104.00")); // low==price 경계 — 체결
 
-        List<Execution> executions = FillSimulator.simulate(List.of(fillable), touchesLow);
+        List<SimulatedFill> executions = FillSimulator.simulate(List.of(fillable), touchesLow);
 
         assertThat(executions).hasSize(1);
         assertThat(executions.getFirst().price()).isEqualByComparingTo("100.00"); // 체결가는 종가 아닌 지정가
@@ -88,7 +87,7 @@ class FillSimulatorTest {
         DailyCandle touchesHigh = new DailyCandle(TRADE_DATE, new BigDecimal("95.00"), new BigDecimal("100.00"),
                 new BigDecimal("94.00"), new BigDecimal("96.00")); // high==price 경계 — 체결
 
-        List<Execution> executions = FillSimulator.simulate(List.of(fillable), touchesHigh);
+        List<SimulatedFill> executions = FillSimulator.simulate(List.of(fillable), touchesHigh);
 
         assertThat(executions).hasSize(1);
         assertThat(executions.getFirst().price()).isEqualByComparingTo("100.00");
@@ -128,23 +127,23 @@ class FillSimulatorTest {
 
         // MOC는 OHLC 무관 항상 체결, 체결가는 종가
         PlannedOrder moc = order(OrderType.MOC, OrderDirection.SELL, new BigDecimal("999.00"));
-        List<Execution> executions = FillSimulator.simulate(List.of(moc), candle);
+        List<SimulatedFill> executions = FillSimulator.simulate(List.of(moc), candle);
 
         assertThat(executions).hasSize(1);
         assertThat(executions.getFirst().price()).isEqualByComparingTo("101.00"); // 종가
     }
 
     @Test
-    @DisplayName("simulate() — externalOrderId 자리에 orderLeg를 실어 보낸다")
+    @DisplayName("simulate() — 체결에 계획 주문 leg를 남긴다")
     void simulateUsesOrderLegAsExternalOrderId() {
         PlannedOrder withLeg = order(OrderType.LOC, OrderDirection.BUY, new BigDecimal("101.00"))
                 .withLeg("BUY_LADDER_1");
         DailyCandle candle = new DailyCandle(TRADE_DATE, new BigDecimal("100.00"), new BigDecimal("101.00"),
                 new BigDecimal("99.00"), new BigDecimal("100.50"));
 
-        List<Execution> executions = FillSimulator.simulate(List.of(withLeg), candle);
+        List<SimulatedFill> executions = FillSimulator.simulate(List.of(withLeg), candle);
 
-        assertThat(executions.getFirst().externalOrderId()).isEqualTo("BUY_LADDER_1");
+        assertThat(executions.getFirst().orderLeg()).isEqualTo("BUY_LADDER_1");
     }
 
     // --- simulate() 시장가(MOO·MOC) 매수 캡 — DCA 백테스트 ---
@@ -155,7 +154,7 @@ class FillSimulatorTest {
         DailyCandle candle = new DailyCandle(TRADE_DATE, new BigDecimal("100.00"), new BigDecimal("110.00"),
                 new BigDecimal("95.00"), new BigDecimal("108.00"));
 
-        List<Execution> filled = FillSimulator.simulate(List.of(order(OrderType.MOO, OrderDirection.BUY, new BigDecimal("100.00"))), candle);
+        List<SimulatedFill> filled = FillSimulator.simulate(List.of(order(OrderType.MOO, OrderDirection.BUY, new BigDecimal("100.00"))), candle);
         assertThat(filled).singleElement().satisfies(e -> assertThat(e.price()).isEqualByComparingTo("100.00"));
 
         // 시가가 캡을 넘으면 장중 저가가 캡 아래여도 미체결 — 시가 지정가 주문이라 개장 순간만 본다

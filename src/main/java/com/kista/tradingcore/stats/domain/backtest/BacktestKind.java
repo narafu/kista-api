@@ -4,7 +4,6 @@ import com.kista.shared.kernel.Currency;
 import com.kista.shared.kernel.OrderDirection;
 import com.kista.shared.kernel.StrategyTicker;
 import com.kista.shared.kernel.StrategyType;
-import com.kista.tradingcore.broker.domain.model.Execution;
 import com.kista.tradingcore.matching.domain.model.AccountBalance;
 import com.kista.tradingcore.matching.domain.strategy.CycleOrderStrategy;
 import com.kista.tradingcore.matching.domain.strategy.PlanCommon;
@@ -136,18 +135,10 @@ abstract sealed class BacktestKind permits VrBacktestKind, InfiniteBacktestKind,
     }
 
     // 체결 반영 — 잔고·체결건수 갱신
-    void applyFills(List<Execution> executions) {
-        if (executions.isEmpty()) return;
-        // broker 체결 → 잔고 재계산용 Fill (matching이 broker를 참조하지 않도록 호출부에서 변환)
-        List<AccountBalance.Fill> fills = executions.stream()
-                .map(e -> (AccountBalance.Fill) new AccountBalance.Fill() {
-                    @Override public OrderDirection direction() { return e.direction(); }
-                    @Override public BigDecimal quantity() { return BigDecimal.valueOf(e.quantity()); }
-                    @Override public BigDecimal amount() { return e.amount(); }
-                })
-                .toList();
+    void applyFills(List<SimulatedFill> fills) {
+        if (fills.isEmpty()) return;
         balance = balance.applyExecutions(fills);
-        tradeCount += executions.size();
+        tradeCount += fills.size();
     }
 
     // 보유분 평가금 = 종가 × 보유수량 (보유 없으면 0) — 금액 자릿수로 반올림
