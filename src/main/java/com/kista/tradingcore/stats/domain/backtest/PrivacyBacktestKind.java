@@ -16,13 +16,12 @@ import java.util.Map;
 import java.util.Optional;
 
 // PRIVACY 시뮬레이션 — 기준 매매표(날짜별 맵, 호출측이 조달)와 결측 구간 요약 커서
-// 배수 산출 기준 자산은 공통 cycleStartAmount
+// 배수(우리 자산 ÷ FIDA 자산)는 PrivacyStrategy가 전략 원장 잔고로 산출한다 — cycleStartAmount는 재시작 시드 계산에만 쓴다
 final class PrivacyBacktestKind extends BacktestKind {
 
     // 기준표가 적용되는 세션 날짜 → 기준표. 키가 없는 날짜는 "기준 매매표 미수신"과 동일 취급 (그날 주문 없음)
     private final Map<LocalDate, PrivacyTradeBase> privacyBases;
     private final BacktestCommand command; // 재시작 정책 등 실행 입력
-    int prevDayHoldings;          // 어제 이터레이션 종료 시점 보유수량 — 청산(사이클 종료) 판정용
     // 기준 매매표 결측 구간 — 데이터 시작일 이전 구간이 수백 일 이어져도 경고 1건(세션 날짜 기준)
     private final GapSummary missingBases = new GapSummary((from, to, days) ->
             from + " ~ " + to + "(총 " + days + "일): 기준 매매표가 없어 매매하지 않았습니다.");
@@ -31,7 +30,6 @@ final class PrivacyBacktestKind extends BacktestKind {
         super(command, day0Close);
         this.privacyBases = privacyBases;
         this.command = command;
-        this.prevDayHoldings = balance.wholeShares();
     }
 
     @Override
@@ -46,13 +44,8 @@ final class PrivacyBacktestKind extends BacktestKind {
     @Override
     Optional<PlanInput> prepareDay(DailyCandle candle, LocalDate nextSession, List<String> warnings) {
         if (stopped) return Optional.empty(); // 사이클 재시작 정책(자동 시작 꺼짐)으로 매매 중단된 뒤엔 주문 없음
-        // 청산(어제 보유>0 → 오늘 0) 판정은 반드시 주문 생성 전 — 오늘 주문은 새 사이클 개장 자산(cycleStartAmount) 기준이어야 한다
-        if (balance.wholeShares() == 0 && prevDayHoldings > 0
-                && !restartCycle(command.cycleRestart(), candle, warnings)) {
-            return Optional.empty();
-        }
-        // 주문 생성은 보유수량을 바꾸지 않으므로 여기서 "오늘 종료 시점 보유수량"을 확정해도 안전하다
-        prevDayHoldings = balance.wholeShares();
+        // 청산이면 새 사이클 — 오늘 주문은 새 사이클 잔고(시드) 기준이어야 한다
+        if (!continueAfterLiquidation(command.cycleRestart(), candle, warnings)) return Optional.empty();
 
         if (nextSession == null) return Optional.empty(); // 마지막 캔들 — 체결될 세션이 없다
         PrivacyTradeBase base = privacyBases.get(nextSession); // 없으면 null — plan()이 스스로 Optional.empty()를 낸다

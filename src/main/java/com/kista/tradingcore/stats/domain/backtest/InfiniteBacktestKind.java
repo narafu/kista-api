@@ -28,7 +28,6 @@ final class InfiniteBacktestKind extends BacktestKind {
     final int divisionCount;                                  // 분할 수 — 사이클 전체에서 고정(재등록 시 변경은 범위 밖)
     boolean reverseMode;                                      // 현재 리버스모드 여부
     boolean isFirstReverseDay;                                // 오늘이 리버스모드 진입 첫날인지
-    int prevDayHoldings;                                      // 어제 이터레이션 종료 시점 보유수량 — 청산(사이클 종료) 판정용
     final Deque<BigDecimal> recentCloses = new ArrayDeque<>(); // 현재 사이클 최근 종가(최대 5개) — 별지점 산출용
 
     InfiniteBacktestKind(BacktestCommand command, BigDecimal day0Close) {
@@ -36,8 +35,6 @@ final class InfiniteBacktestKind extends BacktestKind {
         this.command = command;
         this.divisionCount = command.divisionCount() != null
                 ? command.divisionCount() : StrategyDefaults.DEFAULT_DIVISION_COUNT;
-        // 시작 보유분이 있으면 청산 판정 기준선도 그만큼에서 출발 — 0으로 두면 매매 없는 첫날에도 오탐은 없지만 명시적으로 맞춰둔다
-        this.prevDayHoldings = this.balance.wholeShares();
     }
 
     @Override
@@ -55,13 +52,8 @@ final class InfiniteBacktestKind extends BacktestKind {
         // 리버스모드 전이 — 오늘 체결까지 반영한 잔고와 오늘 종가로 판정(운영 CyclePositionPersistor.computeNewReverseMode와 동일 타이밍)
         applyReverseModeTransition(ticker, candle.close());
 
-        // 청산(어제 보유>0 → 오늘 0) 판정은 반드시 주문 생성 전 — 오늘 주문은 새 사이클의 0회차 주문이어야 한다
-        if (balance.wholeShares() == 0 && prevDayHoldings > 0) {
-            if (!restartCycle(command.cycleRestart(), candle, warnings)) return Optional.empty();
-            resetReverseMode();
-        }
-        // 주문 생성은 보유수량을 바꾸지 않으므로 여기서 "오늘 종료 시점 보유수량"을 확정해도 안전하다(모든 분기 공통 통과 지점)
-        prevDayHoldings = balance.wholeShares();
+        // 청산이면 새 사이클 — 오늘 주문은 새 사이클의 0회차 주문이어야 한다
+        if (!continueAfterLiquidation(command.cycleRestart(), candle, warnings)) return Optional.empty();
 
         // 다음 세션 기준 전일종가 = 오늘 종가 — 0회차 평단 대용가·캡 기준가 공용
         return Optional.of(new InfiniteInput(divisionCount, candle.close(), starPointPrice(), reverseMode, isFirstReverseDay));
@@ -90,7 +82,8 @@ final class InfiniteBacktestKind extends BacktestKind {
     }
 
     // 새 사이클 시작 — 리버스모드·별지점 윈도우 리셋 (자산 처리는 restartCycle의 재시작 정책 몫)
-    private void resetReverseMode() {
+    @Override
+    void onCycleRestarted() {
         reverseMode = false;
         isFirstReverseDay = false;
         recentCloses.clear();
