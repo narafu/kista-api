@@ -2,39 +2,32 @@ package com.kista.api.benchmark.application.service;
 
 import com.kista.shared.platform.cache.TtlResultCache;
 import com.kista.shared.kernel.Currency;
-import com.kista.tradingcore.broker.adapter.out.marketdata.FrankfurterExchangeRateClient;
-import com.kista.tradingcore.broker.domain.model.ReferenceExchangeRate;
 import com.kista.api.benchmark.domain.model.*;
 import com.kista.api.benchmark.application.port.output.*;
 import com.kista.tradingcore.stats.application.service.InvestmentPointsQueryService;
 import com.kista.tradingcore.stats.domain.model.InvestmentPointsScope;
-import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 
 import java.time.Clock;
 import java.math.BigDecimal;
-import java.time.Instant;
 import java.time.LocalDate;
 import java.time.Duration;
 import java.util.*;
 import java.util.function.Function;
-import java.util.function.Supplier;
 import java.util.stream.Collectors;
 
-@Slf4j
 @Service
 public class BenchmarkService {
 
     private static final String SEOUL_REGION_CODE = "1100000000";
     // 실제 KB Land 데이터는 2008-12부터 존재 — 여유 있는 안전 하한
     private static final LocalDate EARLIEST_BENCHMARK_DATE = LocalDate.of(2000, 1, 1);
-    // 벤치마크 비교 본체(사이클·포지션·벤치마크 시세 DB 조회) 캐시 TTL — 환율은 이 캐시 제외(클라이언트가 1시간 캐시)
+    // 벤치마크 비교 결과 캐시 TTL — 체결·투자금 변경 후 최대 10분 늦게 반영된다(무효화 없이 TTL로만 수렴, decisions.md)
     private static final Duration BENCHMARK_CACHE_TTL = Duration.ofMinutes(10);
 
     private final InvestmentPointsQueryService investmentPointsQueryService; // trading-core 투자 성과 시리즈 조회(in-process)
     private final HousingBenchmarkPricePort housingBenchmarkPricePort;
     private final HousingPriceIndexPort housingPriceIndexPort;
-    private final FrankfurterExchangeRateClient exchangeRateClient; // 공용 USD/KRW 참고 환율(in-process)
     private final IndexPricePort indexPricePort;
     private final Clock clock; // 현재 시각 기준 — 테스트에서 Clock.fixed 주입
     private final TtlResultCache statsResultCache; // 비교 본체 결과 캐시
@@ -42,12 +35,11 @@ public class BenchmarkService {
             new BenchmarkComparisonBuilder();
 
     BenchmarkService(InvestmentPointsQueryService investmentPointsQueryService, HousingBenchmarkPricePort housingBenchmarkPricePort,
-                     HousingPriceIndexPort housingPriceIndexPort, FrankfurterExchangeRateClient exchangeRateClient,
+                     HousingPriceIndexPort housingPriceIndexPort,
                      IndexPricePort indexPricePort, Clock clock) {
         this.investmentPointsQueryService = investmentPointsQueryService;
         this.housingBenchmarkPricePort = housingBenchmarkPricePort;
         this.housingPriceIndexPort = housingPriceIndexPort;
-        this.exchangeRateClient = exchangeRateClient;
         this.indexPricePort = indexPricePort;
         this.clock = clock;
         this.statsResultCache = new TtlResultCache(clock);
@@ -58,18 +50,13 @@ public class BenchmarkService {
             UUID userId, BenchmarkAssetType assetType, BenchmarkScope scope, UUID strategyId, Currency currency,
             String regionCode, String symbol, LocalDate from, LocalDate to) {}
 
-    // 체결 발생 시 해당 사용자의 벤치마크 비교 캐시만 비운다 (trade.event 구독자가 호출)
-    public void invalidateUserCache(UUID userId) {
-        statsResultCache.invalidateIf(key -> key instanceof BenchmarkComparisonKey k && k.userId().equals(userId));
-    }
-
     public BenchmarkComparison getHousingBenchmarkComparison(
             UUID userId, BenchmarkScope scope, UUID strategyId, Currency currency,
             String regionCode, LocalDate from, LocalDate to) {
         validateComparisonRequest(scope, strategyId, regionCode, from, to);
         BenchmarkComparisonKey key = new BenchmarkComparisonKey(
                 userId, BenchmarkAssetType.HOUSING, scope, strategyId, currency, regionCode, null, from, to);
-        return comparisonWithExchangeRate(key,
+        return statsResultCache.getOrCompute(key, BENCHMARK_CACHE_TTL,
                 () -> computeHousingComparisonBody(userId, scope, strategyId, currency, regionCode, from, to));
     }
 
@@ -123,7 +110,7 @@ public class BenchmarkService {
         validateScopeAndRange(scope, strategyId, from, to);
         BenchmarkComparisonKey key = new BenchmarkComparisonKey(
                 userId, BenchmarkAssetType.ETF, scope, strategyId, currency, null, symbol.name(), from, to);
-        return comparisonWithExchangeRate(key,
+        return statsResultCache.getOrCompute(key, BENCHMARK_CACHE_TTL,
                 () -> computeEtfComparisonBody(userId, scope, strategyId, currency, symbol, from, to));
     }
 
@@ -149,13 +136,6 @@ public class BenchmarkService {
                 symbol.name(), sourceUpdatedDate); // 라벨은 티커만 — UI가 정식 명칭을 보이지 않는다
 
         return comparisonBuilder.build(scope, ctx.selectedStrategy(), ctx.currency(), benchmark, ctx.points(), prices);
-    }
-
-    // 본체(캐시 대상)를 먼저 구한 뒤 환율을 후결합 — 본체 실패(소유권 등) 시 환율 조회를 하지 않는다
-    private BenchmarkComparison comparisonWithExchangeRate(
-            BenchmarkComparisonKey key, Supplier<BenchmarkComparison> bodyLoader) {
-        BenchmarkComparison body = statsResultCache.getOrCompute(key, BENCHMARK_CACHE_TTL, bodyLoader);
-        return body.withCurrentExchangeRate(fetchCurrentExchangeRate());
     }
 
     // from/to null 허용 (null이면 전체 구간). regionCode null이면 서울 기본값. 투자 데이터와 무관한 원본 시계열
@@ -238,17 +218,6 @@ public class BenchmarkService {
     // 투자 시리즈는 일별이라 clamp 없이 요청값 그대로, 미지정이면 오늘(KST)
     private LocalDate effectiveTo(LocalDate requestedTo) {
         return requestedTo != null ? requestedTo : LocalDate.now(clock);
-    }
-
-    // 조회 실패는 null로 흡수한다(환율 없이 비교 응답은 나간다)
-    private CurrentExchangeRate fetchCurrentExchangeRate() {
-        try {
-            ReferenceExchangeRate rate = exchangeRateClient.usdKrw();
-            return new CurrentExchangeRate(rate.rate(), Instant.now(clock), rate.rateDate(), rate.source());
-        } catch (RuntimeException e) {
-            log.warn("[benchmark] 환율 조회 실패 — 환율 없이 응답합니다: {}", e.getMessage());
-            return null;
-        }
     }
 
 }

@@ -47,7 +47,7 @@ class InvestmentSeriesTest {
         assertThat(series.effectiveTo()).isEqualTo(LocalDate.of(2026, 2, 20));
         assertThat(series.currency()).isEqualTo(Currency.KRW);
         assertThat(series.selectedStrategy())
-                .isEqualTo(new StrategyRef(strategyId, StrategyType.VR, StrategyTicker.TQQQ, Currency.KRW));
+                .isEqualTo(new StrategyRef(strategyId, StrategyType.VR, StrategyTicker.TQQQ));
     }
 
     @Test

@@ -102,11 +102,8 @@ final class BenchmarkComparisonBuilder {
                 strategy,
                 investmentCurrency,
                 benchmark,
-                new BenchmarkComparison.Period(
-                        firstDate, points.getLast().baseDate(), points.size()),
                 summary,
                 List.copyOf(points),
-                null,
                 null);
     }
 
@@ -117,9 +114,7 @@ final class BenchmarkComparisonBuilder {
             BenchmarkComparison.Benchmark benchmark,
             BenchmarkEmptyReason reason) {
         return new BenchmarkComparison(
-                scope, strategy, investmentCurrency, benchmark,
-                new BenchmarkComparison.Period(null, null, 0),
-                null, List.of(), null, reason);
+                scope, strategy, investmentCurrency, benchmark, null, List.of(), reason);
     }
 
     private static boolean isPositive(BigDecimal value) {

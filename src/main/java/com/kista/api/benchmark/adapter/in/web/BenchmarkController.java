@@ -33,7 +33,7 @@ public class BenchmarkController {
 
     private static final CacheControl HOUSING_BENCHMARK_CACHE = CacheControl.maxAge(1, TimeUnit.HOURS).cachePublic();
 
-    private final BenchmarkService userStats;
+    private final BenchmarkService benchmarkService;
     private final Clock clock; // 기간 프리셋 환산용 KST 오늘
 
     @Operation(summary = "벤치마크 비교 (아파트 매매가격지수 · ETF)",
@@ -64,13 +64,13 @@ public class BenchmarkController {
                 throw new IllegalArgumentException("ETF 비교에는 심볼이 필요합니다.");
             }
             return BenchmarkComparisonResponse.from(
-                    userStats.getEtfBenchmarkComparison(userId, scope, strategyId, currency, symbol, bounds.from(), bounds.to()));
+                    benchmarkService.getEtfBenchmarkComparison(userId, scope, strategyId, currency, symbol, bounds.from(), bounds.to()));
         }
         if (regionCode == null || regionCode.isBlank()) {
             throw new IllegalArgumentException("지역 코드는 비어 있을 수 없습니다.");
         }
         return BenchmarkComparisonResponse.from(
-                userStats.getHousingBenchmarkComparison(
+                benchmarkService.getHousingBenchmarkComparison(
                         userId, scope, strategyId, currency, regionCode, bounds.from(), bounds.to()));
     }
 
@@ -83,7 +83,7 @@ public class BenchmarkController {
         var bounds = period.resolve(LocalDate.now(clock));
         // 서비스도 동일 검증을 하지만 여기서 fast-fail — 잘못된 파라미터로 서비스·DB 조회를 타지 않도록 의도적 중복
         validateRange(bounds.from(), bounds.to());
-        HousingBenchmarkSeriesResponse response = HousingBenchmarkSeriesResponse.from(userStats.getHousingBenchmarkSeries(bounds.from(), bounds.to(), regionCode));
+        HousingBenchmarkSeriesResponse response = HousingBenchmarkSeriesResponse.from(benchmarkService.getHousingBenchmarkSeries(bounds.from(), bounds.to(), regionCode));
         return ResponseEntity.ok().cacheControl(HOUSING_BENCHMARK_CACHE).body(response);
     }
 
@@ -96,7 +96,7 @@ public class BenchmarkController {
         var bounds = period.resolve(LocalDate.now(clock));
         // 서비스도 동일 검증을 하지만 여기서 fast-fail — 잘못된 파라미터로 서비스·DB 조회를 타지 않도록 의도적 중복
         validateRange(bounds.from(), bounds.to());
-        HousingPriceIndexSeriesResponse response = HousingPriceIndexSeriesResponse.from(userStats.getHousingPriceIndexSeries(bounds.from(), bounds.to(), regionCode));
+        HousingPriceIndexSeriesResponse response = HousingPriceIndexSeriesResponse.from(benchmarkService.getHousingPriceIndexSeries(bounds.from(), bounds.to(), regionCode));
         return ResponseEntity.ok().cacheControl(HOUSING_BENCHMARK_CACHE).body(response);
     }
 
@@ -112,7 +112,7 @@ public class BenchmarkController {
         if (symbol == null) {
             throw new IllegalArgumentException("심볼이 필요합니다.");
         }
-        EtfPriceSeriesResponse response = EtfPriceSeriesResponse.from(userStats.getEtfPriceSeries(bounds.from(), bounds.to(), symbol));
+        EtfPriceSeriesResponse response = EtfPriceSeriesResponse.from(benchmarkService.getEtfPriceSeries(bounds.from(), bounds.to(), symbol));
         return ResponseEntity.ok().cacheControl(HOUSING_BENCHMARK_CACHE).body(response);
     }
 
@@ -128,7 +128,7 @@ public class BenchmarkController {
                     + "5분위 시계열(`/housing-benchmark/series`)의 14개 지역은 이 목록(25개)의 부분집합이다.")
     @GetMapping("/housing-benchmark/regions")
     public ResponseEntity<HousingBenchmarkRegionsResponse> getHousingBenchmarkRegions() {
-        HousingBenchmarkRegionsResponse response = HousingBenchmarkRegionsResponse.from(userStats.getHousingBenchmarkRegions());
+        HousingBenchmarkRegionsResponse response = HousingBenchmarkRegionsResponse.from(benchmarkService.getHousingBenchmarkRegions());
         return ResponseEntity.ok().cacheControl(HOUSING_BENCHMARK_CACHE).body(response);
     }
 }

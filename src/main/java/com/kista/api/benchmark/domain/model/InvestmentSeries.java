@@ -19,9 +19,9 @@ public record InvestmentSeries(
         List<InvestmentPoint> points = r.points().stream()
                 .map(p -> new InvestmentPoint(p.baseDate(), p.investmentIndex(), p.periodReturn()))
                 .toList();
-        // Strategy 필드 중 벤치마크 화면이 쓰는 id/type/ticker만 싣고 통화는 계좌 통화(result.currency)를 쓴다
+        // Strategy 필드 중 벤치마크 화면이 쓰는 id/type/ticker만 싣는다
         StrategyRef strategy = r.selectedStrategy() == null ? null
-                : new StrategyRef(r.selectedStrategy().id(), r.selectedStrategy().type(), r.selectedStrategy().ticker(), r.currency());
+                : new StrategyRef(r.selectedStrategy().id(), r.selectedStrategy().type(), r.selectedStrategy().ticker());
         return new InvestmentSeries(points, r.effectiveFrom(), r.effectiveTo(), strategy, r.currency());
     }
 }

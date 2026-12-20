@@ -48,16 +48,9 @@ class HousingBenchmarkApiDocsTest {
         assertNullableReferenceUnion(
                 properties.path("strategy"), "HousingBenchmarkStrategyInfo");
         assertNullableReferenceUnion(properties.path("summary"), "HousingBenchmarkSummary");
-        assertNullableReferenceUnion(
-                properties.path("currentExchangeRate"),
-                "HousingBenchmarkCurrentExchangeRate");
-        // @Nullable 컴포넌트는 required가 아니다
-        assertThat(response.path("required")).noneSatisfy(required ->
-                assertThat(required.asString()).isEqualTo("currentExchangeRate"));
-        assertThat(schemas.path("HousingBenchmarkCurrentExchangeRate")
-                .path("properties").path("source").path("enum"))
-                .singleElement()
-                .satisfies(value -> assertThat(value.asString()).isEqualTo("FRANKFURTER"));
+        // 환율 필드는 제거됐다(정보성 값이었고 화면이 쓰지 않음)
+        assertThat(properties.has("currentExchangeRate")).isFalse();
+        assertThat(schemas.has("HousingBenchmarkCurrentExchangeRate")).isFalse();
     }
 
     @Test

@@ -52,6 +52,6 @@ public class KbLandPriceIndexScheduler {
     // 락 획득 + 지정 연도 범위 수집 실행 — 락 이름·연도·로그 라벨만 다른 4개 진입점의 공통 골격
     private void trigger(String lockName, int years, String label) throws InterruptedException {
         schedulerLockService.tryRun(lockName, Duration.ofMinutes(30),
-                () -> jobRunner.run(label, () -> housingBenchmarkService.fetchAndSave(years)));
+                () -> jobRunner.run(label, () -> housingBenchmarkService.fetchWeeklyIndex(years)));
     }
 }

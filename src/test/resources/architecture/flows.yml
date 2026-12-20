@@ -244,9 +244,9 @@ flows:
         title: 실시간·푸시 전달
         desc: >-
           체결 이벤트는 Redis Pub/Sub(trade.event)으로 kista-web에 넘긴다. 앱 푸시 요청은 Redis를 거치지 않는다 — 발행한 같은 프로세스(kista-worker)의 root 리스너가 바로 FCM으로 보낸다(디바이스 토큰은 root 소유, 같은 DB).
-          kista-web은 체결 이벤트를 접속 중인 사용자의 SSE 연결로 보내고, 같은 채널을 benchmark도 구독해 그 사용자의 벤치마크 비교 캐시를 비운다.
+          kista-web은 체결 이벤트를 접속 중인 사용자의 SSE 연결로 보낸다. 벤치마크 비교 캐시는 무효화 없이 10분 TTL로만 수렴한다.
           trading-core 통계 캐시(summary/equity-curve)는 SSE 발행보다 먼저 리포트 이벤트로 비워지고, 투자금 추가·인출, 시드 수정, VR 재설정, 수동 체결 보정, 재개, 삭제 때도 자본 변경 이벤트(트랜잭션 안이면 커밋 후)로 비워진다. 푸시는 사용자 알림 채널에 FCM이 포함될 때만 발송한다.
-        code: [RedisTradeEventPublisher#notifyTrade, RedisTradeEventSubscriber#onMessage, TradeEventBenchmarkCacheInvalidator#onMessage, TradingStatsService#onTradingReportReady, TradingStatsService#onStrategyCapitalChanged, PushNotificationRequestedListener#on, PushNotificationPort#pushIfEnabled]
+        code: [RedisTradeEventPublisher#notifyTrade, RedisTradeEventSubscriber#onMessage, TradingStatsService#onTradingReportReady, TradingStatsService#onStrategyCapitalChanged, PushNotificationRequestedListener#on, PushNotificationPort#pushIfEnabled]
         fail: SSE는 유실을 허용한다(fire-and-forget). 푸시도 유실을 허용한다(리스너가 실패를 삼키고 warn 로그만 남긴다).
 
       - id: report-ui

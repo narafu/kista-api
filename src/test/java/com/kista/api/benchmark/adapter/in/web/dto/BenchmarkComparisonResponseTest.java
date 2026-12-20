@@ -16,7 +16,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 class BenchmarkComparisonResponseTest {
     private static final String HOUSING_NOTICE =
-            "전략 운용 기록 기반 근사치입니다. 투자 성과는 USD, 아파트 매매가격지수는 KRW 현지 통화 기준이며 현재 환율은 성과 계산에 반영하지 않습니다. "
+            "전략 운용 기록 기반 근사치입니다. 투자 성과는 USD, 아파트 매매가격지수는 KRW 현지 통화 기준이며 환율은 반영하지 않습니다. "
                     + "벤치마크 시점은 KB Land 주간 조사일(매주 월요일) 기준입니다.";
     private static final String ETF_NOTICE =
             "전략 운용 기록 기반 근사치입니다. 투자와 ETF 벤치마크 모두 USD 기준이며 환율 변수가 없습니다.";
@@ -30,10 +30,8 @@ class BenchmarkComparisonResponseTest {
                 new BenchmarkComparison.Benchmark(
                         BenchmarkAssetType.HOUSING, "1100000000", "서울",
                         null, "서울 아파트 매매가격지수", null),
-                new BenchmarkComparison.Period(null, null, 0),
                 null,
                 List.of(),
-                null,
                 com.kista.api.benchmark.domain.model.BenchmarkEmptyReason.INSUFFICIENT_OVERLAP);
 
         BenchmarkComparisonResponse response =
@@ -52,10 +50,8 @@ class BenchmarkComparisonResponseTest {
                 new BenchmarkComparison.Benchmark(
                         BenchmarkAssetType.ETF, null, null, "SPY",
                         "SPY", null),
-                new BenchmarkComparison.Period(null, null, 0),
                 null,
                 List.of(),
-                null,
                 com.kista.api.benchmark.domain.model.BenchmarkEmptyReason.INSUFFICIENT_OVERLAP);
 
         BenchmarkComparisonResponse response =
@@ -101,15 +97,13 @@ class BenchmarkComparisonResponseTest {
         boolean etf = assetType == BenchmarkAssetType.ETF;
         return new BenchmarkComparison(
                 BenchmarkScope.STRATEGY,
-                new StrategyRef(UUID.randomUUID(), StrategyType.DCA, StrategyTicker.QLD, currency),
+                new StrategyRef(UUID.randomUUID(), StrategyType.DCA, StrategyTicker.QLD),
                 currency,
                 new BenchmarkComparison.Benchmark(
                         assetType, etf ? null : "1100000000", etf ? null : "서울",
                         etf ? "SPY" : null, "label", null),
-                new BenchmarkComparison.Period(null, null, 0),
                 null,
                 List.of(),
-                null,
                 com.kista.api.benchmark.domain.model.BenchmarkEmptyReason.NO_INVESTMENT_DATA);
     }
 }

@@ -12,7 +12,6 @@ import com.kista.shared.kernel.Currency;
 import io.swagger.v3.oas.annotations.media.Schema;
 
 import java.math.BigDecimal;
-import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.UUID;
@@ -24,12 +23,9 @@ public record BenchmarkComparisonResponse(
         @JsonInclude(JsonInclude.Include.ALWAYS)
         @Nullable StrategyInfo strategy,
         Benchmark benchmark,
-        Period period,
         @JsonInclude(JsonInclude.Include.ALWAYS)
         @Nullable Summary summary,
         List<Point> points,
-        @JsonInclude(JsonInclude.Include.ALWAYS)
-        @Nullable CurrentExchangeRate currentExchangeRate,
         Quality quality,
         @JsonInclude(JsonInclude.Include.NON_NULL)
         @Nullable BenchmarkEmptyReason emptyReason
@@ -48,13 +44,6 @@ public record BenchmarkComparisonResponse(
             @Nullable String symbol,
             String label,
             @Schema(format = "date") @Nullable LocalDate sourceUpdatedDate
-    ) {}
-
-    @Schema(name = "HousingBenchmarkPeriod")
-    public record Period(
-            @Schema(format = "date") @Nullable LocalDate fromDate,
-            @Schema(format = "date") @Nullable LocalDate toDate,
-            int pointCount
     ) {}
 
     @Schema(name = "HousingBenchmarkSummary")
@@ -78,24 +67,14 @@ public record BenchmarkComparisonResponse(
             @Nullable BigDecimal benchmarkPeriodReturn
     ) {}
 
-    @Schema(name = "HousingBenchmarkCurrentExchangeRate")
-    public record CurrentExchangeRate(
-            BigDecimal midRate,
-            Instant fetchedAt,
-            LocalDate rateDate,
-            @Schema(allowableValues = "FRANKFURTER") String source
-    ) {}
-
     @Schema(name = "HousingBenchmarkQuality")
     public record Quality(
-            String method, String investmentCurrency, String benchmarkCurrency, String notice
+            String investmentCurrency, String benchmarkCurrency, String notice
     ) {}
 
     public static BenchmarkComparisonResponse from(BenchmarkComparison comparison) {
         StrategyRef strategy = comparison.strategy();
         BenchmarkComparison.Benchmark benchmark = comparison.benchmark();
-        BenchmarkComparison.Period period = comparison.period();
-        var rate = comparison.currentExchangeRate();
         boolean isEtf = benchmark.assetType() == BenchmarkAssetType.ETF;
         Currency investmentCurrency = comparison.investmentCurrency(); // STRATEGY=전략 계좌 통화, PORTFOLIO=요청 통화
         return new BenchmarkComparisonResponse(
@@ -105,15 +84,12 @@ public record BenchmarkComparisonResponse(
                 new Benchmark(
                         benchmark.assetType().name(), benchmark.regionCode(), benchmark.regionName(),
                         benchmark.symbol(), benchmark.label(), benchmark.sourceUpdatedDate()),
-                new Period(period.fromDate(), period.toDate(), period.pointCount()),
                 toSummary(comparison.summary()),
                 comparison.points().stream().map(BenchmarkComparisonResponse::toPoint).toList(),
-                rate == null ? null : new CurrentExchangeRate(
-                        rate.midRate(), rate.fetchedAt(), rate.rateDate(), rate.source()),
                 isEtf
-                        ? new Quality("ESTIMATED_TIME_WEIGHTED_RETURN", investmentCurrency.name(), "USD",
+                        ? new Quality(investmentCurrency.name(), "USD",
                                 notice(investmentCurrency, Currency.USD, ""))
-                        : new Quality("ESTIMATED_TIME_WEIGHTED_RETURN", investmentCurrency.name(), "KRW",
+                        : new Quality(investmentCurrency.name(), "KRW",
                                 notice(investmentCurrency, Currency.KRW, HOUSING_SURVEY_NOTICE)),
                 comparison.emptyReason());
     }
@@ -126,7 +102,7 @@ public record BenchmarkComparisonResponse(
                         : "투자 성과와 아파트 매매가격지수 모두 KRW 기준입니다. ")
                 : "투자 성과는 " + investment + ", "
                         + (benchmark == Currency.USD ? "ETF 벤치마크는 USD" : "아파트 매매가격지수는 KRW 현지 통화")
-                        + " 기준이며 현재 환율은 성과 계산에 반영하지 않습니다. ";
+                        + " 기준이며 환율은 반영하지 않습니다. ";
         return (NOTICE_PREFIX + currencies + suffix).strip();
     }
 

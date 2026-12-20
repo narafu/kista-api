@@ -3392,19 +3392,9 @@
           "benchmark" : {
             "$ref" : "#/components/schemas/HousingBenchmarkDefinition"
           },
-          "currentExchangeRate" : {
-            "oneOf" : [ {
-              "$ref" : "#/components/schemas/HousingBenchmarkCurrentExchangeRate"
-            }, {
-              "type" : "null"
-            } ]
-          },
           "emptyReason" : {
             "enum" : [ "NO_INVESTMENT_DATA", "INSUFFICIENT_OVERLAP", null ],
             "type" : [ "string", "null" ]
-          },
-          "period" : {
-            "$ref" : "#/components/schemas/HousingBenchmarkPeriod"
           },
           "points" : {
             "items" : {
@@ -3433,28 +3423,7 @@
             } ]
           }
         },
-        "required" : [ "benchmark", "period", "points", "quality", "scope" ],
-        "type" : "object"
-      },
-      "HousingBenchmarkCurrentExchangeRate" : {
-        "properties" : {
-          "fetchedAt" : {
-            "format" : "date-time",
-            "type" : "string"
-          },
-          "midRate" : {
-            "type" : "number"
-          },
-          "rateDate" : {
-            "format" : "date",
-            "type" : "string"
-          },
-          "source" : {
-            "enum" : [ "FRANKFURTER" ],
-            "type" : "string"
-          }
-        },
-        "required" : [ "fetchedAt", "midRate", "rateDate", "source" ],
+        "required" : [ "benchmark", "points", "quality", "scope" ],
         "type" : "object"
       },
       "HousingBenchmarkDefinition" : {
@@ -3480,24 +3449,6 @@
           }
         },
         "required" : [ "assetType", "label" ],
-        "type" : "object"
-      },
-      "HousingBenchmarkPeriod" : {
-        "properties" : {
-          "fromDate" : {
-            "format" : "date",
-            "type" : [ "string", "null" ]
-          },
-          "pointCount" : {
-            "format" : "int32",
-            "type" : "integer"
-          },
-          "toDate" : {
-            "format" : "date",
-            "type" : [ "string", "null" ]
-          }
-        },
-        "required" : [ "pointCount" ],
         "type" : "object"
       },
       "HousingBenchmarkPoint" : {
@@ -3530,14 +3481,11 @@
           "investmentCurrency" : {
             "type" : "string"
           },
-          "method" : {
-            "type" : "string"
-          },
           "notice" : {
             "type" : "string"
           }
         },
-        "required" : [ "benchmarkCurrency", "investmentCurrency", "method", "notice" ],
+        "required" : [ "benchmarkCurrency", "investmentCurrency", "notice" ],
         "type" : "object"
       },
       "HousingBenchmarkQuintileCagr" : {

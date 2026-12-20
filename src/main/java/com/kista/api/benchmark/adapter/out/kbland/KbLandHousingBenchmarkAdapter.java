@@ -55,18 +55,21 @@ class KbLandHousingBenchmarkAdapter implements HousingBenchmarkFeedPort {
         LocalDate sourceUpdatedDate = parseUpdatedDate(data.updatedDate());
         Instant fetchedAt = Instant.now(clock);
         List<HousingBenchmarkPrice> prices = new ArrayList<>();
+        if (data.regionList() == null) {
+            return prices;
+        }
 
-        // 지역별 dataList를 월별 도메인 행으로 평탄화한다.
+        // 지역별 dataList를 월별 도메인 행으로 평탄화한다. 결측·형식 오류 행은 주간 지수와 같이 그 행만 건너뛴다.
         for (KbLandRegion region : data.regionList()) {
             if (region.dataList() == null) continue;
             for (KbLandMonthlyPrice monthlyPrice : region.dataList()) {
-                // 5분위 필드 중 하나라도 결측이면 해당 행을 건너뛴다.
-                if (!hasCompleteQuintileData(monthlyPrice)) {
+                LocalDate baseMonth = parseBaseMonth(monthlyPrice.baseMonth());
+                if (baseMonth == null || !hasCompleteQuintileData(monthlyPrice)) {
                     log.warn("KB Land 5분위 가격 결측 스킵: region={}({}), baseMonth={}",
                             region.regionCode(), region.regionName(), monthlyPrice.baseMonth());
                     continue;
                 }
-                prices.add(toDomain(region, monthlyPrice, sourceUpdatedDate, fetchedAt));
+                prices.add(toDomain(region, monthlyPrice, baseMonth, sourceUpdatedDate, fetchedAt));
             }
         }
 
@@ -135,6 +138,7 @@ class KbLandHousingBenchmarkAdapter implements HousingBenchmarkFeedPort {
     private static HousingBenchmarkPrice toDomain(
             KbLandRegion region,
             KbLandMonthlyPrice monthlyPrice,
+            LocalDate baseMonth,
             LocalDate sourceUpdatedDate,
             Instant fetchedAt) {
         return new HousingBenchmarkPrice(
@@ -142,7 +146,7 @@ class KbLandHousingBenchmarkAdapter implements HousingBenchmarkFeedPort {
                 HousingBenchmarkPrice.METRIC_APT_QTE_SALE_PRICE,
                 region.regionCode(),
                 region.regionName(),
-                parseBaseMonth(monthlyPrice.baseMonth()),
+                baseMonth,
                 monthlyPrice.firstQuintilePrice(),
                 monthlyPrice.secondQuintilePrice(),
                 monthlyPrice.thirdQuintilePrice(),
@@ -154,8 +158,14 @@ class KbLandHousingBenchmarkAdapter implements HousingBenchmarkFeedPort {
         );
     }
 
+    // 형식 오류·null은 null — 호출부가 그 행만 건너뛴다
     private static LocalDate parseBaseMonth(String value) {
-        return YearMonth.parse(value, BASE_MONTH_FORMATTER).atDay(1);
+        if (value == null) return null;
+        try {
+            return YearMonth.parse(value, BASE_MONTH_FORMATTER).atDay(1);
+        } catch (DateTimeParseException _) {
+            return null;
+        }
     }
 
     private static LocalDate parseUpdatedDate(String value) {
