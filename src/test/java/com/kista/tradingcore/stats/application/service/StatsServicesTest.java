@@ -915,6 +915,26 @@ class StatsServicesTest {
         verify(cyclePositionPort, times(2)).findByCycleIdsAndRange(any(), any(), any());
     }
 
+    // 기간 시작만 다른 조회는 전체 곡선 계산 하나를 같이 쓰고 기간만 잘라 준다
+    @Test
+    void getEquityCurve_differentFromSharesOneComputationAndSlices() {
+        stubUserWithStrategy();
+        StrategyCycle active = activeCycle("1000.00", "2026-06-01");
+        when(strategyCyclePort.findByStrategyIds(any())).thenReturn(List.of(active));
+        when(cyclePositionPort.findByCycleIdsAndRange(any(), any(), any())).thenReturn(List.of(
+                depositSnapshot(active.id(), "1000.00", "2026-06-02T01:00:00Z"),
+                depositSnapshot(active.id(), "1100.00", "2026-06-20T01:00:00Z")));
+        LocalDate to = LocalDate.parse("2026-06-30");
+
+        List<EquityPoint> all = statsService.getEquityCurve(USER_ID, Currency.USD, null, null, to).points();
+        List<EquityPoint> window = statsService.getEquityCurve(USER_ID, Currency.USD, null, LocalDate.parse("2026-06-10"), to).points();
+
+        assertThat(all).extracting(EquityPoint::date).containsExactly(LocalDate.parse("2026-06-02"), LocalDate.parse("2026-06-20"));
+        assertThat(window).extracting(EquityPoint::date).containsExactly(LocalDate.parse("2026-06-20"));
+        assertThat(window.getFirst().totalAsset()).isEqualByComparingTo("1100.00");
+        verify(cyclePositionPort, times(1)).findByCycleIdsAndRange(any(), any(), any());
+    }
+
     // ── 투자금 이력 소비 ─────────────────────────────────────────────────────
 
     private static final Strategy VR_STRATEGY = aStrategy()

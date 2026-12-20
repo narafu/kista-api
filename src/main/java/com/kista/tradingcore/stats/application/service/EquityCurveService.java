@@ -41,22 +41,29 @@ public class EquityCurveService {
         this.clock = clock;
     }
 
-    // 캐시 키 — 파라미터 조합별로 분리, 사용자 단위로 StatsResultCache가 비운다
-    private record EquityCurveKey(UUID userId, Currency currency, StrategyType type, LocalDate from, LocalDate to)
+    // 캐시 키 — 기간 시작과 무관하게 (사용자, 통화, 타입, 끝날) 단위로 전체 곡선 하나를 둔다. 사용자 단위로 StatsResultCache가 비운다
+    private record EquityCurveKey(UUID userId, Currency currency, StrategyType type, LocalDate until)
             implements StatsResultCache.UserScopedKey {}
 
-    // from/to null 허용 (null이면 전체/오늘)
+    // from/to null 허용 (null이면 전체/오늘). 각 날짜의 값은 그날까지의 스냅샷·사이클로만 정해지므로
+    // 끝날(오늘, 미래 to면 그날)까지의 전체 곡선을 한 번 계산해 캐시하고 기간은 잘라서 돌려준다(기간 토글마다 같은 전체 계산을 되풀이하지 않는다)
     public EquityCurve getEquityCurve(UUID userId, Currency currency, StrategyType type, LocalDate from, LocalDate to) {
-        return resultCache.getOrCompute(new EquityCurveKey(userId, currency, type, from, to),
-                () -> computeEquityCurve(userId, currency, type, from, to));
+        LocalDate today = LocalDate.now(clock);
+        LocalDate until = to != null && to.isAfter(today) ? to : today;
+        EquityCurve full = resultCache.getOrCompute(new EquityCurveKey(userId, currency, type, until),
+                () -> computeEquityCurve(userId, currency, type, until));
+        if (from == null && to == null) return full;
+        return new EquityCurve(full.points().stream()
+                .filter(p -> from == null || !p.date().isBefore(from))
+                .filter(p -> to == null || !p.date().isAfter(to))
+                .toList());
     }
 
-    private EquityCurve computeEquityCurve(UUID userId, Currency currency, StrategyType type, LocalDate from, LocalDate to) {
-        LocalDate effectiveTo = to != null ? to : LocalDate.now(clock);
+    private EquityCurve computeEquityCurve(UUID userId, Currency currency, StrategyType type, LocalDate to) {
         // PAUSED 전략처럼 스냅샷 갱신이 멈춘 사이클의 carry-forward 상태를 보장하기 위해
         // 전체 범위 조회 (사용자당 스냅샷 수천 건 규모라 허용)
         Instant fromInstant = Instant.EPOCH;
-        Instant toInstant = KstDays.endExclusive(effectiveTo); // KST 자정 경계 — 04:30 배치 스냅샷이 해당 KST 일자에 속함
+        Instant toInstant = KstDays.endExclusive(to); // KST 자정 경계 — 04:30 배치 스냅샷이 해당 KST 일자에 속함
 
         List<CycleView> cycles = ledgerLoader.loadExcludingMock(userId).stream()
                 .filter(v -> v.currency() == currency)
@@ -68,7 +75,7 @@ public class EquityCurveService {
         // 투자금 추가·인출로 덮어쓴 과거 스냅샷을 이력으로 복원
         List<CyclePosition> positions = CapitalLedgerTimeline.restore(raw,
                 cycles.stream().flatMap(v -> v.events().stream()).toList());
-        List<EquityPoint> points = buildPoints(cycles, positions, from, effectiveTo, currency);
+        List<EquityPoint> points = buildPoints(cycles, positions, to, currency);
         return new EquityCurve(points);
     }
 
@@ -79,7 +86,7 @@ public class EquityCurveService {
     // 교체된 앞선 사이클의 손익이 사라지지 않도록 체인 보정(ChainAdjustment)을 값 출처 사이클에 더한다.
     // 체인은 그날까지 스냅샷이 들어온 같은 전략 사이클 중 값 출처 이하(positions는 전체 범위 조회라 과거 스냅샷이 모두 있다)이고, 사이클 메타는 cycleById(전체 사이클)에서 읽는다.
     private List<EquityPoint> buildPoints(List<CycleView> cycles, List<CyclePosition> positions,
-                                          LocalDate from, LocalDate to, Currency currency) {
+                                          LocalDate to, Currency currency) {
         Map<UUID, CycleView> cycleById = cycles.stream()
                 .collect(Collectors.toMap(v -> v.cycle().id(), Function.identity()));
         DailyCycleBook book = DailyCycleBook.of(cycles.stream().map(CycleView::cycle).toList(), positions);
@@ -88,7 +95,6 @@ public class EquityCurveService {
         List<EquityPoint> points = new ArrayList<>();
         for (LocalDate date : book.snapshotDates()) {
             cursor.advanceTo(date);
-            if (from != null && date.isBefore(from)) continue;
             if (date.isAfter(to)) break;
 
             BigDecimal asset = BigDecimal.ZERO;
