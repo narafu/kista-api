@@ -1,8 +1,8 @@
 package com.kista.tradingcore.stats.application.service;
 
+import java.time.Clock;
 import com.kista.shared.kernel.Currency;
 import com.kista.shared.platform.time.TimeZones;
-import com.kista.shared.support.FixedClockTestConfig;
 import com.kista.tradingcore.account.application.port.output.AccountPort;
 import com.kista.tradingcore.stats.domain.model.EquityPoint;
 import com.kista.tradingcore.stats.domain.model.InvestmentIndexCalculator;
@@ -47,6 +47,9 @@ import static com.kista.tradingcore.support.TradingFixtures.aStrategyCycle;
 @ExtendWith(MockitoExtension.class)
 class StatsCurveIndexDivergenceTest {
 
+    // 곡선은 오늘까지 계산한다 — 픽스처 날짜(2026년)를 모두 지난 시각으로 고정
+    private static final Clock CLOCK = Clock.fixed(Instant.parse("2027-01-04T03:00:00Z"), TimeZones.KST);
+
     @Mock AccountPort accountPort;
     @Mock StrategyPort strategyPort;
     @Mock StrategyCyclePort strategyCyclePort;
@@ -64,7 +67,7 @@ class StatsCurveIndexDivergenceTest {
     @BeforeEach
     void setUp() {
         statsService = new StatsServicesFixture(accountPort, strategyPort, strategyCyclePort, cyclePositionPort,
-                cycleCapitalEventPort, FixedClockTestConfig.FIXED);
+                cycleCapitalEventPort, CLOCK);
     }
 
     // 두 계산의 날짜별 결과 — 곡선은 스냅샷이 있는 날만 점이 나온다

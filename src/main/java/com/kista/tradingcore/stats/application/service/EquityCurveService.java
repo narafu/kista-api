@@ -46,10 +46,10 @@ public class EquityCurveService {
             implements StatsResultCache.UserScopedKey {}
 
     // from/to null 허용 (null이면 전체/오늘). 각 날짜의 값은 그날까지의 스냅샷·사이클로만 정해지므로
-    // 끝날(오늘, 미래 to면 그날)까지의 전체 곡선을 한 번 계산해 캐시하고 기간은 잘라서 돌려준다(기간 토글마다 같은 전체 계산을 되풀이하지 않는다)
+    // 오늘까지의 전체 곡선을 한 번 계산해 캐시하고 기간은 잘라서 돌려준다(기간 토글마다 같은 전체 계산을 되풀이하지 않는다)
     public EquityCurve getEquityCurve(UUID userId, Currency currency, StrategyType type, LocalDate from, LocalDate to) {
         LocalDate today = LocalDate.now(clock);
-        LocalDate until = to != null && to.isAfter(today) ? to : today;
+        LocalDate until = today; // 오늘 뒤 스냅샷은 없으므로 미래 to도 같은 곡선을 쓴다
         EquityCurve full = resultCache.getOrCompute(new EquityCurveKey(userId, currency, type, until),
                 () -> computeEquityCurve(userId, currency, type, until));
         if (from == null && to == null) return full;
@@ -65,8 +65,7 @@ public class EquityCurveService {
         Instant fromInstant = Instant.EPOCH;
         Instant toInstant = KstDays.endExclusive(to); // KST 자정 경계 — 04:30 배치 스냅샷이 해당 KST 일자에 속함
 
-        List<CycleView> cycles = ledgerLoader.loadExcludingMock(userId).stream()
-                .filter(v -> v.currency() == currency)
+        List<CycleView> cycles = ledgerLoader.loadExcludingMock(userId, currency).stream()
                 .filter(v -> type == null || v.strategy().type() == type)
                 .toList();
         Set<UUID> cycleIds = cycles.stream().map(v -> v.cycle().id()).collect(Collectors.toSet());

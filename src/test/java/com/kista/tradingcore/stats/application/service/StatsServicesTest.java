@@ -1,6 +1,6 @@
 package com.kista.tradingcore.stats.application.service;
 
-import com.kista.shared.support.FixedClockTestConfig;
+import java.time.Clock;
 import com.kista.shared.kernel.Currency;
 import com.kista.shared.platform.time.TimeZones;
 import com.kista.tradingcore.account.domain.model.Account;
@@ -54,6 +54,9 @@ import com.kista.shared.kernel.StrategyTicker;
 // 요약(StatsSummaryService)·자산 곡선(EquityCurveService)·사이클 성과(CyclePerformanceService)·결과 캐시(StatsResultCache)
 class StatsServicesTest {
 
+    // 곡선은 오늘까지 계산한다 — 픽스처 날짜(2026년)를 모두 지난 시각으로 고정
+    private static final Clock CLOCK = Clock.fixed(Instant.parse("2027-01-04T03:00:00Z"), TimeZones.KST);
+
     @Mock AccountPort accountPort;
     @Mock StrategyPort strategyPort;
     @Mock StrategyCyclePort strategyCyclePort;
@@ -63,7 +66,7 @@ class StatsServicesTest {
 
     @BeforeEach
     void setUp() {
-        statsService = new StatsServicesFixture(accountPort, strategyPort, strategyCyclePort, cyclePositionPort, cycleCapitalEventPort, FixedClockTestConfig.FIXED);
+        statsService = new StatsServicesFixture(accountPort, strategyPort, strategyCyclePort, cyclePositionPort, cycleCapitalEventPort, CLOCK);
     }
 
     private static final UUID USER_ID = UUID.randomUUID();
@@ -377,10 +380,10 @@ class StatsServicesTest {
 
         statsService.getEquityCurve(USER_ID, Currency.USD, null, null, LocalDate.of(2026, 7, 18));
 
-        // to=2026-07-18 → toInstant = 2026-07-19T00:00 KST = 2026-07-18T15:00:00Z
+        // 곡선은 오늘(2027-01-04 KST)까지 계산하고 to로 자른다 → toInstant = 2027-01-05T00:00 KST
         verify(cyclePositionPort).findByCycleIdsAndRange(any(), any(), toCaptor.capture());
         assertThat(toCaptor.getValue())
-                .isEqualTo(LocalDate.of(2026, 7, 19).atStartOfDay(TimeZones.KST).toInstant());
+                .isEqualTo(LocalDate.of(2027, 1, 5).atStartOfDay(TimeZones.KST).toInstant());
     }
 
     @Test
@@ -899,7 +902,7 @@ class StatsServicesTest {
     }
 
     @Test
-    void getEquityCurve는_파라미터별로_캐시_키가_분리된다() {
+    void getEquityCurve는_통화_타입별로_캐시_키가_분리되고_기간은_공유한다() {
         stubUserWithStrategy();
         StrategyCycle active = activeCycle("1000.00", "2026-06-01");
         when(strategyCyclePort.findByStrategyIds(any())).thenReturn(List.of(active));
@@ -909,8 +912,10 @@ class StatsServicesTest {
         // 같은 파라미터 2회 → 캐시 1회 조회
         statsService.getEquityCurve(USER_ID, Currency.USD, null, LocalDate.parse("2026-06-01"), LocalDate.parse("2026-06-30"));
         statsService.getEquityCurve(USER_ID, Currency.USD, null, LocalDate.parse("2026-06-01"), LocalDate.parse("2026-06-30"));
-        // to가 다른 호출 → 별도 캐시 키로 재조회
+        // to만 다른 호출 → 같은 전체 곡선을 잘라 쓴다
         statsService.getEquityCurve(USER_ID, Currency.USD, null, LocalDate.parse("2026-06-01"), LocalDate.parse("2026-07-31"));
+        // 전략 타입이 다른 호출 → 별도 캐시 키로 재조회
+        statsService.getEquityCurve(USER_ID, Currency.USD, StrategyType.INFINITE, LocalDate.parse("2026-06-01"), LocalDate.parse("2026-06-30"));
 
         verify(cyclePositionPort, times(2)).findByCycleIdsAndRange(any(), any(), any());
     }
