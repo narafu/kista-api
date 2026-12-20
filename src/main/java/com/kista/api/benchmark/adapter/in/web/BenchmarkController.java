@@ -6,7 +6,9 @@ import com.kista.api.benchmark.adapter.in.web.dto.HousingBenchmarkSeriesResponse
 import com.kista.api.benchmark.adapter.in.web.dto.HousingPriceIndexSeriesResponse;
 import com.kista.api.benchmark.adapter.in.web.dto.EtfPriceSeriesResponse;
 import com.kista.api.benchmark.domain.model.BenchmarkAssetType;
+import com.kista.api.benchmark.domain.model.BenchmarkComparisonCommand;
 import com.kista.api.benchmark.domain.model.BenchmarkScope;
+import com.kista.api.benchmark.domain.model.BenchmarkTarget;
 import com.kista.api.benchmark.domain.model.EtfBenchmarkSymbol;
 import com.kista.api.benchmark.application.service.BenchmarkService;
 import com.kista.shared.kernel.Currency;
@@ -33,7 +35,7 @@ public class BenchmarkController {
 
     private static final CacheControl HOUSING_BENCHMARK_CACHE = CacheControl.maxAge(1, TimeUnit.HOURS).cachePublic();
 
-    private final BenchmarkService userStats;
+    private final BenchmarkService benchmarkService;
     private final Clock clock; // 기간 프리셋 환산용 KST 오늘
 
     @Operation(summary = "벤치마크 비교 (아파트 매매가격지수 · ETF)",
@@ -52,26 +54,13 @@ public class BenchmarkController {
             @RequestParam(required = false) EtfBenchmarkSymbol symbol,
             @ParameterObject DateRangeQuery period) {
         var bounds = period.resolve(LocalDate.now(clock));
-        // 서비스도 동일 검증을 하지만 여기서 fast-fail — 잘못된 파라미터로 서비스·DB 조회를 타지 않도록 의도적 중복
-        if (scope == BenchmarkScope.STRATEGY && strategyId == null) {
-            throw new IllegalArgumentException("전략 비교에는 전략을 지정해야 합니다.");
-        }
-        if (scope == BenchmarkScope.PORTFOLIO && strategyId != null) {
-            throw new IllegalArgumentException("포트폴리오 비교에는 전략을 지정할 수 없습니다.");
-        }
-        if (benchmarkType == BenchmarkAssetType.ETF) {
-            if (symbol == null) {
-                throw new IllegalArgumentException("ETF 비교에는 심볼이 필요합니다.");
-            }
-            return BenchmarkComparisonResponse.from(
-                    userStats.getEtfBenchmarkComparison(userId, scope, strategyId, currency, symbol, bounds.from(), bounds.to()));
-        }
-        if (regionCode == null || regionCode.isBlank()) {
-            throw new IllegalArgumentException("지역 코드는 비어 있을 수 없습니다.");
-        }
-        return BenchmarkComparisonResponse.from(
-                userStats.getHousingBenchmarkComparison(
-                        userId, scope, strategyId, currency, regionCode, bounds.from(), bounds.to()));
+        // 검증(scope·strategyId·심볼·지역·기간)은 BenchmarkTarget·BenchmarkComparisonCommand 생성자가 한 번에 한다
+        BenchmarkTarget target = switch (benchmarkType) {
+            case HOUSING -> new BenchmarkTarget.Housing(regionCode);
+            case ETF -> new BenchmarkTarget.Etf(symbol);
+        };
+        return BenchmarkComparisonResponse.from(benchmarkService.compare(new BenchmarkComparisonCommand(
+                userId, scope, strategyId, currency, target, bounds.from(), bounds.to())));
     }
 
     @Operation(summary = "KB 지역 5분위 가격 시계열",
@@ -80,10 +69,8 @@ public class BenchmarkController {
     public ResponseEntity<HousingBenchmarkSeriesResponse> getHousingBenchmarkSeries(
             @ParameterObject DateRangeQuery period,
             @RequestParam(required = false) String regionCode) {
-        var bounds = period.resolve(LocalDate.now(clock));
-        // 서비스도 동일 검증을 하지만 여기서 fast-fail — 잘못된 파라미터로 서비스·DB 조회를 타지 않도록 의도적 중복
-        validateRange(bounds.from(), bounds.to());
-        HousingBenchmarkSeriesResponse response = HousingBenchmarkSeriesResponse.from(userStats.getHousingBenchmarkSeries(bounds.from(), bounds.to(), regionCode));
+        var bounds = period.resolve(LocalDate.now(clock)); // 역전된 기간은 서비스가 조회 전에 거부한다
+        HousingBenchmarkSeriesResponse response = HousingBenchmarkSeriesResponse.from(benchmarkService.getHousingBenchmarkSeries(bounds.from(), bounds.to(), regionCode));
         return ResponseEntity.ok().cacheControl(HOUSING_BENCHMARK_CACHE).body(response);
     }
 
@@ -93,10 +80,8 @@ public class BenchmarkController {
     public ResponseEntity<HousingPriceIndexSeriesResponse> getHousingPriceIndexSeries(
             @ParameterObject DateRangeQuery period,
             @RequestParam(required = false) String regionCode) {
-        var bounds = period.resolve(LocalDate.now(clock));
-        // 서비스도 동일 검증을 하지만 여기서 fast-fail — 잘못된 파라미터로 서비스·DB 조회를 타지 않도록 의도적 중복
-        validateRange(bounds.from(), bounds.to());
-        HousingPriceIndexSeriesResponse response = HousingPriceIndexSeriesResponse.from(userStats.getHousingPriceIndexSeries(bounds.from(), bounds.to(), regionCode));
+        var bounds = period.resolve(LocalDate.now(clock)); // 역전된 기간은 서비스가 조회 전에 거부한다
+        HousingPriceIndexSeriesResponse response = HousingPriceIndexSeriesResponse.from(benchmarkService.getHousingPriceIndexSeries(bounds.from(), bounds.to(), regionCode));
         return ResponseEntity.ok().cacheControl(HOUSING_BENCHMARK_CACHE).body(response);
     }
 
@@ -106,21 +91,12 @@ public class BenchmarkController {
     public ResponseEntity<EtfPriceSeriesResponse> getEtfPriceSeries(
             @ParameterObject DateRangeQuery period,
             @RequestParam(required = false) EtfBenchmarkSymbol symbol) {
-        var bounds = period.resolve(LocalDate.now(clock));
-        // 서비스도 동일 검증을 하지만 여기서 fast-fail — 잘못된 파라미터로 서비스·DB 조회를 타지 않도록 의도적 중복
-        validateRange(bounds.from(), bounds.to());
+        var bounds = period.resolve(LocalDate.now(clock)); // 역전된 기간은 서비스가 조회 전에 거부한다
         if (symbol == null) {
             throw new IllegalArgumentException("심볼이 필요합니다.");
         }
-        EtfPriceSeriesResponse response = EtfPriceSeriesResponse.from(userStats.getEtfPriceSeries(bounds.from(), bounds.to(), symbol));
+        EtfPriceSeriesResponse response = EtfPriceSeriesResponse.from(benchmarkService.getEtfPriceSeries(bounds.from(), bounds.to(), symbol));
         return ResponseEntity.ok().cacheControl(HOUSING_BENCHMARK_CACHE).body(response);
-    }
-
-    // from이 to 이후인 잘못된 범위 요청을 공통으로 거부 — 3개 시계열 엔드포인트가 동일 규칙 공유
-    private static void validateRange(LocalDate from, LocalDate to) {
-        if (from != null && to != null && from.isAfter(to)) {
-            throw new IllegalArgumentException("시작일은 종료일 이후일 수 없습니다.");
-        }
     }
 
     @Operation(summary = "KB 지역 카탈로그",
@@ -128,7 +104,7 @@ public class BenchmarkController {
                     + "5분위 시계열(`/housing-benchmark/series`)의 14개 지역은 이 목록(25개)의 부분집합이다.")
     @GetMapping("/housing-benchmark/regions")
     public ResponseEntity<HousingBenchmarkRegionsResponse> getHousingBenchmarkRegions() {
-        HousingBenchmarkRegionsResponse response = HousingBenchmarkRegionsResponse.from(userStats.getHousingBenchmarkRegions());
+        HousingBenchmarkRegionsResponse response = HousingBenchmarkRegionsResponse.from(benchmarkService.getHousingBenchmarkRegions());
         return ResponseEntity.ok().cacheControl(HOUSING_BENCHMARK_CACHE).body(response);
     }
 }

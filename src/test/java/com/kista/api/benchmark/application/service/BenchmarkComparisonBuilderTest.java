@@ -4,6 +4,7 @@ import com.kista.shared.kernel.Currency;
 import com.kista.api.benchmark.domain.model.BenchmarkAssetType;
 import com.kista.api.benchmark.domain.model.BenchmarkScope;
 import com.kista.api.benchmark.domain.model.BenchmarkComparison;
+import com.kista.api.benchmark.domain.model.BenchmarkEmptyReason;
 import com.kista.api.benchmark.domain.model.InvestmentPoint;
 import org.junit.jupiter.api.Test;
 
@@ -108,6 +109,14 @@ class BenchmarkComparisonBuilderTest {
     }
 
     @Test
+    void 원본_투자_데이터가_있으면_비교_포인트가_비어도_겹침_부족이다() {
+        BenchmarkComparison result = builder.build(
+                BenchmarkScope.PORTFOLIO, null, Currency.USD, BENCHMARK, true, List.of(), Map.of());
+
+        assertThat(result.emptyReason()).isEqualTo(BenchmarkEmptyReason.INSUFFICIENT_OVERLAP);
+    }
+
+    @Test
     void 빈_결과도_투자_통화를_싣는다() {
         BenchmarkComparison noData = builder.build(
                 BenchmarkScope.PORTFOLIO, null, Currency.KRW, BENCHMARK, List.of(), Map.of());
@@ -115,9 +124,38 @@ class BenchmarkComparisonBuilderTest {
         BenchmarkComparison insufficient = builder.build(
                 BenchmarkScope.PORTFOLIO, null, Currency.KRW, BENCHMARK, List.of(point(d1, "100")), prices(d1, "100", d1, "100"));
 
-        assertThat(noData.emptyReason()).isEqualTo("NO_INVESTMENT_DATA");
+        assertThat(noData.emptyReason()).isEqualTo(BenchmarkEmptyReason.NO_INVESTMENT_DATA);
         assertThat(noData.investmentCurrency()).isEqualTo(Currency.KRW);
-        assertThat(insufficient.emptyReason()).isEqualTo("INSUFFICIENT_COMMON_MONTHS");
+        assertThat(insufficient.emptyReason()).isEqualTo(BenchmarkEmptyReason.INSUFFICIENT_OVERLAP);
         assertThat(insufficient.investmentCurrency()).isEqualTo(Currency.KRW);
+    }
+
+    @Test
+    void 투자_지수가_0인_날은_공통_시점에서_빠지고_나머지로_비교한다() {
+        LocalDate d1 = LocalDate.of(2026, 1, 5), d2 = d1.plusDays(7), d3 = d1.plusDays(14);
+        List<InvestmentPoint> investmentPoints = List.of(point(d1, "0"), point(d2, "100"), point(d3, "110"));
+        Map<LocalDate, BigDecimal> benchmarkPrices = new TreeMap<>(Map.of(
+                d1, new BigDecimal("100"), d2, new BigDecimal("100"), d3, new BigDecimal("105")));
+
+        BenchmarkComparison result = builder.build(
+                BenchmarkScope.PORTFOLIO, null, Currency.USD, BENCHMARK, investmentPoints, benchmarkPrices);
+
+        assertThat(result.emptyReason()).isNull();
+        assertThat(result.points()).extracting(p -> p.baseDate()).containsExactly(d2, d3);
+        assertThat(result.summary().investmentCumulativeReturn()).isEqualByComparingTo("0.1");
+    }
+
+    @Test
+    void 최근_1년_프리셋처럼_364일이면_연환산은_null이다() {
+        LocalDate today = LocalDate.of(2026, 12, 20);
+        LocalDate from = com.kista.shared.platform.time.DateRangePreset.LAST_1_YEAR.startDate(today); // 2025-12-21
+        List<InvestmentPoint> investmentPoints = List.of(point(from, "100"), point(today, "120"));
+
+        BenchmarkComparison result = builder.build(BenchmarkScope.PORTFOLIO, null, Currency.USD, BENCHMARK,
+                investmentPoints, prices(from, "100", today, "110"));
+
+        assertThat(result.summary().investmentAnnualizedReturn()).isNull();
+        assertThat(result.summary().benchmarkAnnualizedReturn()).isNull();
+        assertThat(result.summary().investmentCumulativeReturn()).isEqualByComparingTo("0.2");
     }
 }

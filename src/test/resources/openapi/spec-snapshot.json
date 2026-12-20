@@ -2621,6 +2621,9 @@
           "cagr" : {
             "type" : [ "number", "null" ]
           },
+          "periodReturn" : {
+            "type" : [ "number", "null" ]
+          },
           "points" : {
             "items" : {
               "$ref" : "#/components/schemas/EtfPriceSeriesPoint"
@@ -3389,18 +3392,9 @@
           "benchmark" : {
             "$ref" : "#/components/schemas/HousingBenchmarkDefinition"
           },
-          "currentExchangeRate" : {
-            "oneOf" : [ {
-              "$ref" : "#/components/schemas/HousingBenchmarkCurrentExchangeRate"
-            }, {
-              "type" : "null"
-            } ]
-          },
           "emptyReason" : {
+            "enum" : [ "NO_INVESTMENT_DATA", "INSUFFICIENT_OVERLAP", null ],
             "type" : [ "string", "null" ]
-          },
-          "period" : {
-            "$ref" : "#/components/schemas/HousingBenchmarkPeriod"
           },
           "points" : {
             "items" : {
@@ -3429,28 +3423,7 @@
             } ]
           }
         },
-        "required" : [ "benchmark", "period", "points", "quality", "scope" ],
-        "type" : "object"
-      },
-      "HousingBenchmarkCurrentExchangeRate" : {
-        "properties" : {
-          "fetchedAt" : {
-            "format" : "date-time",
-            "type" : "string"
-          },
-          "midRate" : {
-            "type" : "number"
-          },
-          "rateDate" : {
-            "format" : "date",
-            "type" : "string"
-          },
-          "source" : {
-            "enum" : [ "FRANKFURTER" ],
-            "type" : "string"
-          }
-        },
-        "required" : [ "fetchedAt", "midRate", "rateDate", "source" ],
+        "required" : [ "benchmark", "points", "quality", "scope" ],
         "type" : "object"
       },
       "HousingBenchmarkDefinition" : {
@@ -3476,24 +3449,6 @@
           }
         },
         "required" : [ "assetType", "label" ],
-        "type" : "object"
-      },
-      "HousingBenchmarkPeriod" : {
-        "properties" : {
-          "fromDate" : {
-            "format" : "date",
-            "type" : [ "string", "null" ]
-          },
-          "pointCount" : {
-            "format" : "int32",
-            "type" : "integer"
-          },
-          "toDate" : {
-            "format" : "date",
-            "type" : [ "string", "null" ]
-          }
-        },
-        "required" : [ "pointCount" ],
         "type" : "object"
       },
       "HousingBenchmarkPoint" : {
@@ -3526,17 +3481,14 @@
           "investmentCurrency" : {
             "type" : "string"
           },
-          "method" : {
-            "type" : "string"
-          },
           "notice" : {
             "type" : "string"
           }
         },
-        "required" : [ "benchmarkCurrency", "investmentCurrency", "method", "notice" ],
+        "required" : [ "benchmarkCurrency", "investmentCurrency", "notice" ],
         "type" : "object"
       },
-      "HousingBenchmarkQuintileCagr" : {
+      "HousingBenchmarkQuintileRates" : {
         "properties" : {
           "fifthQuintile" : {
             "type" : [ "number", "null" ]
@@ -3614,14 +3566,17 @@
             "type" : "array"
           },
           "quintileCagr" : {
-            "$ref" : "#/components/schemas/HousingBenchmarkQuintileCagr"
+            "$ref" : "#/components/schemas/HousingBenchmarkQuintileRates"
+          },
+          "quintilePeriodReturn" : {
+            "$ref" : "#/components/schemas/HousingBenchmarkQuintileRates"
           },
           "sourceUpdatedDate" : {
             "format" : "date",
             "type" : [ "string", "null" ]
           }
         },
-        "required" : [ "points", "quintileCagr" ],
+        "required" : [ "points", "quintileCagr", "quintilePeriodReturn" ],
         "type" : "object"
       },
       "HousingBenchmarkStrategyInfo" : {
@@ -3683,6 +3638,9 @@
       "HousingPriceIndexSeriesResponse" : {
         "properties" : {
           "cagr" : {
+            "type" : [ "number", "null" ]
+          },
+          "periodReturn" : {
             "type" : [ "number", "null" ]
           },
           "points" : {
@@ -4093,6 +4051,13 @@
             },
             "type" : "array"
           },
+          "benchmarkEmptyReasons" : {
+            "description" : "벤치마크 비교가 빈 이유 목록 (비교 응답 emptyReason 코드값)",
+            "items" : {
+              "$ref" : "#/components/schemas/EnumMeta"
+            },
+            "type" : "array"
+          },
           "benchmarkEtf" : {
             "$ref" : "#/components/schemas/BenchmarkEtfMeta",
             "description" : "ETF 벤치마크 비교 자산 허용값·기본값"
@@ -4348,7 +4313,7 @@
             "type" : "array"
           }
         },
-        "required" : [ "apiKeyExpirySources", "apiKeyExpiryStatuses", "approvalRequired", "assetClasses", "benchmarkAssetTypes", "benchmarkEtf", "brokers", "currencies", "dateRangePresets", "dcaCashFlowModeDefault", "dcaCashFlowModes", "dcaExecutionStatuses", "dcaFrequencies", "dcaIndicators", "dcaOperators", "dcaShortfallPolicies", "dcaSizingTypes", "dcaSkipReasons", "etfBenchmarkSymbols", "financeAccountTypes", "financeCategoryTypes", "financeGroupRoles", "financeInvitationStatuses", "marketSessions", "markets", "nextOrdersSkipReasons", "notificationChannels", "notificationTypes", "orderDirections", "orderPreviewWarningCodes", "orderStatuses", "orderTimings", "orderTypes", "recurringModes", "strategyActionBlockReasons", "strategyActions", "strategyStatuses", "strategyTypes", "strategyValidationWarningCodes", "tickers", "userRoles", "userStatuses" ],
+        "required" : [ "apiKeyExpirySources", "apiKeyExpiryStatuses", "approvalRequired", "assetClasses", "benchmarkAssetTypes", "benchmarkEmptyReasons", "benchmarkEtf", "brokers", "currencies", "dateRangePresets", "dcaCashFlowModeDefault", "dcaCashFlowModes", "dcaExecutionStatuses", "dcaFrequencies", "dcaIndicators", "dcaOperators", "dcaShortfallPolicies", "dcaSizingTypes", "dcaSkipReasons", "etfBenchmarkSymbols", "financeAccountTypes", "financeCategoryTypes", "financeGroupRoles", "financeInvitationStatuses", "marketSessions", "markets", "nextOrdersSkipReasons", "notificationChannels", "notificationTypes", "orderDirections", "orderPreviewWarningCodes", "orderStatuses", "orderTimings", "orderTypes", "recurringModes", "strategyActionBlockReasons", "strategyActions", "strategyStatuses", "strategyTypes", "strategyValidationWarningCodes", "tickers", "userRoles", "userStatuses" ],
         "type" : "object"
       },
       "MissingAccount" : {

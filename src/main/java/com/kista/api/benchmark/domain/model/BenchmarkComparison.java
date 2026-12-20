@@ -10,11 +10,9 @@ public record BenchmarkComparison(
         StrategyRef strategy,
         Currency investmentCurrency, // 투자 통화 — STRATEGY=전략 계좌 통화, PORTFOLIO=요청 통화
         Benchmark benchmark,
-        Period period,
         PerformanceComparisonSummary summary,
         List<BenchmarkPoint> points,
-        CurrentExchangeRate currentExchangeRate,
-        String emptyReason
+        BenchmarkEmptyReason emptyReason
 ) {
     public record Benchmark(
             BenchmarkAssetType assetType,
@@ -25,10 +23,7 @@ public record BenchmarkComparison(
             LocalDate sourceUpdatedDate
     ) {}
 
-    public record Period(LocalDate fromDate, LocalDate toDate, int pointCount) {}
-
-    public BenchmarkComparison withCurrentExchangeRate(CurrentExchangeRate rate) {
-        return new BenchmarkComparison(
-                scope, strategy, investmentCurrency, benchmark, period, summary, points, rate, emptyReason);
+    public Currency benchmarkCurrency() {
+        return benchmark.assetType().getCurrency();
     }
 }
