@@ -148,7 +148,9 @@ class MetaControllerTest {
                 .andExpect(jsonPath("$.financeGroupRoles[?(@.code=='OWNER')].label").value(org.hamcrest.Matchers.contains("소유자")))
                 .andExpect(jsonPath("$.currencies[?(@.code=='USD')].label").value(org.hamcrest.Matchers.contains("미국 달러")))
                 .andExpect(jsonPath("$.nextOrdersSkipReasons.length()").value(6))
-                .andExpect(jsonPath("$.etfBenchmarkSymbols[?(@.code=='SPY')].label").value(org.hamcrest.Matchers.contains("SPY")));
+                .andExpect(jsonPath("$.etfBenchmarkSymbols[?(@.code=='SPY')].label").value(org.hamcrest.Matchers.contains("SPY")))
+                .andExpect(jsonPath("$.benchmarkEmptyReasons[?(@.code=='INSUFFICIENT_OVERLAP')].label")
+                        .value(org.hamcrest.Matchers.contains("투자와 벤치마크가 겹치는 시점이 부족합니다")));
     }
 
     // 런타임 값은 RuntimeConfigService 결과를 그대로 싣는다 — RuntimeConfigService와 같은 출처
