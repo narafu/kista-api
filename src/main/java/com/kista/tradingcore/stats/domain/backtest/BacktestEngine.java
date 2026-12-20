@@ -48,13 +48,9 @@ public class BacktestEngine {
         }
     }
 
-    // 외부 입력이 필요 없는 호출용(VR·INFINITE 테스트 등) — PRIVACY는 전 구간 "기준 매매표 미수신", INFINITE 별지점 창은 첫 캔들부터 쌓인다
-    public Output run(List<DailyCandle> candles, BacktestCommand command) {
-        return run(candles, command, SeedMarketInputs.NONE);
-    }
-
     // 시드 전략(VR·INFINITE·PRIVACY) 진입점 — candles는 command.from()~to() 구간이 날짜 오름차순으로 정렬돼 들어온다고 가정한다(조달은 호출측 책임)
-    // inputs: 기준 매매표(PRIVACY)·시작 전 종가(INFINITE 별지점) — DB·시세 조회는 순수 도메인에서 못 하므로 호출측이 미리 조달한다
+    // inputs: 기준 매매표(PRIVACY)·시작 전 종가(INFINITE 별지점) — DB·시세 조회는 순수 도메인에서 못 하므로 호출측이 미리 조달한다.
+    // 외부 입력이 없으면 SeedMarketInputs.NONE(PRIVACY는 전 구간 "기준 매매표 미수신", INFINITE 별지점 창은 첫 캔들부터 쌓인다)
     public Output run(List<DailyCandle> candles, BacktestCommand command, SeedMarketInputs inputs) {
         if (candles.isEmpty()) return new Output(List.of(), 0, 0, List.of(), List.of());
         BacktestKind kind = switch (command.type()) {
