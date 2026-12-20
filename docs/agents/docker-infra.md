@@ -31,13 +31,10 @@
 
 ### 텔레그램 로컬 테스트
 - `api.telegram.org:443` TCP가 ISP 레벨에서 차단될 수 있음 — 로컬 `curl .../sendMessage` 테스트 시 VPN 필요
-- 로컬 Docker에서 Telegram 인바운드(callback_query) 동작 불가 — Telegram 서버가 localhost 미접근
 - 로컬 승인: `curl -s -X POST http://localhost:8080/api/auth/dev-approve/<UUID>` (`DevAuthController`, `@Profile("local")` 전용)
 
-### Telegram Webhook 등록
-- `/telegram/webhook` 엔드포인트가 있어도 `setWebhook` API 미호출 시 버튼 클릭(callback_query) 이벤트 미수신
-- 등록: `curl -X POST "https://api.telegram.org/bot{TOKEN}/setWebhook" -d '{"url":"https://api.kista-app.com/telegram/webhook"}'`
-- 배포 URL 변경 시 재등록 필요
+### Telegram Webhook 없음
+- 앱은 텔레그램 Update를 받지 않는다(웹훅·봇 명령·승인 버튼 없음, `decisions.md`). 관리자 봇에 웹훅이 남아 있으면 `curl -X POST "https://api.telegram.org/bot{TOKEN}/deleteWebhook"`로 지운다. 확인: `getWebhookInfo`의 `url`이 빈 문자열
 
 ### Docker 빌드 OOM
 - `gradle.properties`는 Dockerfile에 복사되지 않음 — JVM이 컨테이너 메모리 ~25%를 힙으로 자동 할당해 BuildKit OOM 유발

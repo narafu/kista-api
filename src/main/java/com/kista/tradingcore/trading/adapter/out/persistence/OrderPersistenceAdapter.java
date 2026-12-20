@@ -147,12 +147,6 @@ class OrderPersistenceAdapter implements OrderPort {
     }
 
     @Override
-    public List<Order> findByUser(UUID userId, LocalDate from, LocalDate to) {
-        return toDomainList(repository.findByUserIdAndTradeDateBetween(
-                userId, from, to));
-    }
-
-    @Override
     public List<Order> findPageForAdmin(AdminOrderPageQuery q) {
         AdminOrderFilter f = q.filter();
         // 필터·커서는 있는 것만 조건으로 붙인다(조건 문자열은 고정 리터럴, 값은 전부 바인딩)

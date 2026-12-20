@@ -27,7 +27,6 @@ public class RootSecurityPolicy implements SecurityRoutePolicy {
 
     @Override
     public void contribute(AuthorizeHttpRequestsConfigurer<HttpSecurity>.AuthorizationManagerRequestMatcherRegistry registry) {
-        registry.requestMatchers("/telegram/webhook").permitAll();
         registry.requestMatchers(CLIENT_ERRORS).permitAll();
         // 토큰 없이 불러야 하는 인증 경로 — 로그인·갱신(RT 쿠키)·로그아웃
         registry.requestMatchers(HttpMethod.POST, "/api/auth/kakao/callback", "/api/auth/refresh").permitAll();

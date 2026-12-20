@@ -7,9 +7,6 @@ import com.kista.api.notify.application.port.output.UserNotificationPort;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
-import java.util.List;
-import java.util.Map;
-
 @Component
 @RequiredArgsConstructor
 class TelegramUserNotificationAdapter implements UserNotificationPort {
@@ -19,18 +16,14 @@ class TelegramUserNotificationAdapter implements UserNotificationPort {
 
     @Override
     public void notifyNewUser(NotificationRecipient user) {
-        // 관리자에게 신규 가입 알림 + [승인]/[거절] 인라인 버튼 — 닉네임은 사용자 입력이라 HTML 이스케이프(관리자 채팅 마크업 주입·파싱 실패 방지)
+        // 관리자에게 신규 가입 알림(승인·거절은 관리자 웹 화면에서) — 닉네임은 사용자 입력이라 HTML 이스케이프(관리자 채팅 마크업 주입·파싱 실패 방지)
         String text = "🆕 <b>신규 가입 신청</b>\n닉네임: %s\nUID: %s".formatted(TelegramHttpClient.escapeHtml(user.nickname()), user.userId());
-        telegramHttpClient.sendWithInlineKeyboard(props.chatId(), text, props.botToken(),
-                List.of(
-                        Map.of("text", "✅ 승인", "callback_data", "approve:" + user.userId()),
-                        Map.of("text", "❌ 거절", "callback_data", "reject:" + user.userId())
-                ));
+        telegramHttpClient.sendMessage(props.chatId(), text, props.botToken());
     }
 
     @Override
     public void notifyAutoApprovedUser(NotificationRecipient user) {
-        // 승인 불필요 설정으로 즉시 활성화된 신규 가입 — 관리자 조치 불필요라 버튼 없이 정보만 전달
+        // 승인 불필요 설정으로 즉시 활성화된 신규 가입 — 관리자 조치 불필요라 정보만 전달
         String text = "🆕 <b>신규 가입 (자동 승인)</b>\n닉네임: %s\nUID: %s".formatted(TelegramHttpClient.escapeHtml(user.nickname()), user.userId());
         telegramHttpClient.sendMessage(props.chatId(), text, props.botToken());
     }
