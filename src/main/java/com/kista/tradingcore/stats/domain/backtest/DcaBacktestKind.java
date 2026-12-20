@@ -35,13 +35,17 @@ import static java.math.RoundingMode.HALF_UP;
 // 캔들 D 종가까지의 지표·D 장 마감 뒤 공포탐욕지수로 세션 N(nextSession) 주문을 만든다 — 운영 N 배치가 보는 값과 같다
 final class DcaBacktestKind extends BacktestKind {
 
+    private static final BigDecimal UNLIMITED_CASH = BigDecimal.valueOf(Long.MAX_VALUE); // 필요 금액 판정용 — 예수금 제한 없음
+
     private final DcaBacktestCommand command; // 규칙 목록·현금 흐름 방식
     private final DcaMarketInputs inputs;     // 지표 일봉·공포탐욕지수·거래일 판정·직전 세션 캔들
     private final IndicatorWindow window;     // 지표용 종가 창
 
-    BigDecimal totalDeposited = BigDecimal.ZERO; // 회차마다 입금한 누계
+    BigDecimal totalDeposited = BigDecimal.ZERO; // 회차마다 입금한 누계(부족분 충전 포함)
     BigDecimal buyAmount = BigDecimal.ZERO;      // 매수 체결 금액 누계
     int buyQuantity;                             // 매수 체결 수량 누계
+    private int topUpRounds;                                // 부족분을 충전한 회차 수
+    private BigDecimal topUpAmount = BigDecimal.ZERO;       // 부족분 충전 누계(totalDeposited에 포함)
     int orderedCount;                            // 낸 주문 수(규칙 × 실행일)
     int filledCount;                             // 체결된 주문 수
     final Map<DcaSkipReason, Integer> skipCounts = new EnumMap<>(DcaSkipReason.class); // 건너뜀 사유별 건수
@@ -104,11 +108,41 @@ final class DcaBacktestKind extends BacktestKind {
     @Override
     Optional<CycleOrderStrategy.OrderPlan> plan(CycleOrderStrategy<?> strategy, PlanCommon common, PlanInput input,
                                                 LocalDate nextSession, List<String> warnings) {
-        Optional<CycleOrderStrategy.OrderPlan> plan = strategy.planChecked(common, input);
+        PlanInput funded = command.cashFlowModeOrDefault() == DcaCashFlowMode.DEPOSIT_PER_ROUND
+                && strategy instanceof DcaCycleOrderStrategy kernel && input instanceof DcaInput dcaInput
+                ? topUpShortfall(kernel, dcaInput)
+                : input;
+        Optional<CycleOrderStrategy.OrderPlan> plan = strategy.planChecked(common, funded);
         recordRound(nextSession,
                 plan.map(CycleOrderStrategy.OrderPlan::orders).orElse(List.of()),
                 plan.map(CycleOrderStrategy.OrderPlan::skips).orElse(List.of()));
         return plan;
+    }
+
+    // 부족분 충전 — 매수 주문은 수량 × 캡가(기준가 1.05배)를 예수금에 잡아야 나가므로 회차 금액만 넣으면 수량이 모자란다
+    // 예수금 제한 없이 판정해 낼 수 있는 매수 주문의 필요 금액을 구하고, 모자란 만큼 더 입금한 뒤 원장 예수금으로 다시 판정한다
+    // (조건 미충족·결측 규칙은 필요 금액이 없어 충전하지 않는다 — 회차 금액 입금은 prepareDay가 일정대로 한다)
+    private DcaInput topUpShortfall(DcaCycleOrderStrategy kernel, DcaInput input) {
+        BigDecimal required = BigDecimal.ZERO;
+        for (DcaCycleOrderStrategy.DcaRuleInputs in : input.dueRules()) {
+            if (in.rule().direction() != BUY) continue;
+            if (kernel.decideRule(withCash(in, UNLIMITED_CASH)) instanceof DcaRuleDecision.Planned p) {
+                required = required.add(p.quantity().multiply(p.limitPrice()));
+            }
+        }
+        BigDecimal shortfall = required.subtract(balance.deposit());
+        if (shortfall.signum() <= 0) return input;
+        deposit(shortfall);
+        topUpRounds++;
+        topUpAmount = topUpAmount.add(shortfall);
+        return new DcaInput(input.dueRules().stream()
+                .map(in -> in.rule().direction() == BUY ? withCash(in, balance.deposit()) : in)
+                .toList());
+    }
+
+    private DcaCycleOrderStrategy.DcaRuleInputs withCash(DcaCycleOrderStrategy.DcaRuleInputs in, BigDecimal cash) {
+        return new DcaCycleOrderStrategy.DcaRuleInputs(in.rule(), in.currency(), in.closes(), balance,
+                in.sellableAfterReserved(), in.fearGreed(), in.currentPrice(), cash);
     }
 
     // 시작일 직전 세션에 계획 — 시작일이 실행일인 회차가 빠지지 않게 첫 캔들에 체결할 주문을 미리 만든다
@@ -120,6 +154,11 @@ final class DcaBacktestKind extends BacktestKind {
     @Override
     void finish(List<String> warnings) {
         dataGaps.flush(warnings);
+        if (topUpRounds > 0) {
+            warnings.add("매수 주문은 기준가의 1.05배로 예수금을 잡아 회차 금액만으로는 계획 수량을 살 수 없어, "
+                    + topUpRounds + "회 회차에 부족분 총 " + topUpAmount.setScale(Currency.USD.amountScale(), HALF_UP).toPlainString()
+                    + "달러를 더 입금했습니다(입금 합계·원금에 포함).");
+        }
     }
 
     // 회차 입금 — 원장 예수금과 원금에 같이 더한다(TWR은 원금 증감을 흐름으로 뺀다)

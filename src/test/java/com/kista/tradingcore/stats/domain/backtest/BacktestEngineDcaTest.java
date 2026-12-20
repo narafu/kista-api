@@ -70,7 +70,7 @@ class BacktestEngineDcaTest {
     }
 
     @Test
-    @DisplayName("회차마다 입금 — 시드 0에서 매 회차 규칙 금액을 넣고, 시작일 회차는 직전 세션에 계획해 첫날 체결한다")
+    @DisplayName("회차마다 입금 — 시드 0에서 매 회차 규칙 금액과 캡가 부족분을 넣고, 시작일 회차는 직전 세션에 계획해 첫날 체결한다")
     void 회차마다_입금하고_첫날부터_체결한다() {
         List<DailyCandle> candles = week(50, 50, 50, 50, 50);
 
@@ -78,15 +78,18 @@ class BacktestEngineDcaTest {
                 command("0", DcaCashFlowMode.DEPOSIT_PER_ROUND, dailyBuy("200")), inputs(candles, Map.of()));
 
         DcaBacktestStats dca = output.dca();
-        assertThat(dca.totalDeposited()).isEqualByComparingTo("1000"); // 5회차 × 200
+        // 200 ÷ 50 = 4주인데 주문은 4 × 52.5(캡가) = 210을 잡아야 나간다 — 첫 회차만 10 부족, 남은 10이 다음 회차를 메운다
+        assertThat(dca.totalDeposited()).isEqualByComparingTo("1010"); // 5회차 × 200 + 부족분 10
+        assertThat(dca.totalBuyQuantity()).isEqualTo(20);              // 매 회차 계획 수량 4주를 다 산다
+        assertThat(output.warnings()).anyMatch(w -> w.contains("1회 회차에 부족분 총 10.00달러"));
         assertThat(dca.roundCount()).isEqualTo(5);
         assertThat(dca.orderedCount()).isEqualTo(5);
         assertThat(dca.filledCount()).isEqualTo(5);
         assertThat(dca.unfilledCount()).isZero();
         assertThat(dca.averageBuyPrice()).isEqualByComparingTo("50.00");
         assertThat(dca.principalReturnRate()).isEqualByComparingTo("0"); // 가격 고정 — 넣은 돈 그대로
-        assertThat(output.points().getFirst().principal()).isEqualByComparingTo("200"); // 첫날 회차 입금이 첫 점에 보인다
-        assertThat(output.points().getLast().principal()).isEqualByComparingTo("1000");
+        assertThat(output.points().getFirst().principal()).isEqualByComparingTo("210"); // 첫날 회차 입금(부족분 포함)이 첫 점에 보인다
+        assertThat(output.points().getLast().principal()).isEqualByComparingTo("1010");
         assertThat(dca.rules()).singleElement().satisfies(r -> {
             assertThat(r.ruleNumber()).isEqualTo(1);
             assertThat(r.filledCount()).isEqualTo(5);
@@ -101,8 +104,9 @@ class BacktestEngineDcaTest {
         BacktestEngine.Output output = engine.runDca(candles,
                 command("1000", DcaCashFlowMode.SEED_ONLY, dailyBuy("200")), inputs(candles, Map.of()));
 
-        assertThat(output.dca().totalDeposited()).isEqualByComparingTo("0");
+        assertThat(output.dca().totalDeposited()).isEqualByComparingTo("0"); // 부족분 충전도 없다
         assertThat(output.points().getLast().principal()).isEqualByComparingTo("1000");
+        assertThat(output.warnings()).noneMatch(w -> w.contains("부족분"));
         assertThat(output.dca().filledCount()).isPositive();
     }
 
@@ -136,6 +140,7 @@ class BacktestEngineDcaTest {
         assertThat(output.dca().orderedCount()).isEqualTo(2);
         assertThat(output.dca().skips()).containsExactly(new DcaBacktestStats.SkipCount(DcaSkipReason.DATA_UNAVAILABLE, 3));
         assertThat(output.warnings()).anyMatch(w -> w.startsWith("2025-03-05 ~ 2025-03-07 사이 3건"));
-        assertThat(output.dca().totalDeposited()).isEqualByComparingTo("1000"); // 건너뛴 회차도 입금은 일정대로
+        // 건너뛴 회차도 회차 금액 입금은 일정대로, 부족분은 주문을 낸 첫 회차 10만
+        assertThat(output.dca().totalDeposited()).isEqualByComparingTo("1010");
     }
 }

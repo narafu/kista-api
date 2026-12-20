@@ -36,7 +36,7 @@ public record BacktestResponse(
             DcaCashFlowMode cashFlowMode,
             @Schema(description = "원금 대비 수익률 = (최종 자산 − 원금) ÷ 원금, 비율(0.15 = +15%). 원금이 0이면 null")
             @Nullable BigDecimal principalReturnRate,
-            @Schema(description = "회차마다 입금한 금액 합계 (USD, 시작 예수금 제외)")
+            @Schema(description = "회차마다 입금한 금액 합계 (USD, 시작 예수금 제외). 매수 지정가(기준가 1.05배)만큼 모자란 부족분 충전 포함")
             BigDecimal totalDeposited,
             @Schema(description = "매수 체결 금액 합계 (USD)")
             BigDecimal totalBuyAmount,
