@@ -88,14 +88,15 @@ public record BenchmarkComparisonResponse(
                 toSummary(comparison.summary()),
                 comparison.points().stream().map(BenchmarkComparisonResponse::toPoint).toList(),
                 new Quality(comparison.investmentCurrency().name(), comparison.benchmarkCurrency().name(),
-                        notice(comparison.investmentCurrency(), comparison.benchmark().assetType())),
+                        notice(comparison)),
                 comparison.emptyReason());
     }
 
     // 비교 방식 안내 — 근사치임, 통화 기준(같으면 "모두 X", 다르면 각각 밝히고 환율 미반영), 자산별 시점·가격 기준
-    private static String notice(Currency investmentCurrency, BenchmarkAssetType assetType) {
-        boolean etf = assetType == BenchmarkAssetType.ETF;
-        String currencies = investmentCurrency == assetType.getCurrency()
+    private static String notice(BenchmarkComparison comparison) {
+        boolean etf = comparison.benchmark().assetType() == BenchmarkAssetType.ETF;
+        Currency investmentCurrency = comparison.investmentCurrency();
+        String currencies = investmentCurrency == comparison.benchmarkCurrency()
                 ? (etf
                         ? "투자와 ETF 벤치마크 모두 USD 기준이며 환율 변수가 없습니다. "
                         : "투자 성과와 아파트 매매가격지수 모두 KRW 기준입니다. ")
