@@ -107,7 +107,7 @@ final class BenchmarkComparisonBuilder {
                 null);
     }
 
-    private static BenchmarkComparison empty(
+    static BenchmarkComparison empty(
             BenchmarkScope scope,
             StrategyRef strategy,
             Currency investmentCurrency,

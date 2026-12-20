@@ -2,13 +2,11 @@ package com.kista.api.benchmark.adapter.in.web.dto;
 
 import org.jspecify.annotations.Nullable;
 import com.fasterxml.jackson.annotation.JsonInclude;
-import com.kista.api.benchmark.domain.model.BenchmarkAssetType;
 import com.kista.api.benchmark.domain.model.BenchmarkComparison;
 import com.kista.api.benchmark.domain.model.BenchmarkEmptyReason;
 import com.kista.api.benchmark.domain.model.BenchmarkPoint;
 import com.kista.api.benchmark.domain.model.PerformanceComparisonSummary;
 import com.kista.api.benchmark.domain.model.StrategyRef;
-import com.kista.shared.kernel.Currency;
 import io.swagger.v3.oas.annotations.media.Schema;
 
 import java.math.BigDecimal;
@@ -30,9 +28,6 @@ public record BenchmarkComparisonResponse(
         @JsonInclude(JsonInclude.Include.NON_NULL)
         @Nullable BenchmarkEmptyReason emptyReason
 ) {
-    private static final String NOTICE_PREFIX = "전략 운용 기록 기반 근사치입니다. ";
-    private static final String HOUSING_SURVEY_NOTICE = "벤치마크 시점은 KB Land 주간 조사일(매주 월요일) 기준입니다.";
-
     @Schema(name = "HousingBenchmarkStrategyInfo")
     public record StrategyInfo(UUID id, String type, String ticker) {}
 
@@ -75,8 +70,6 @@ public record BenchmarkComparisonResponse(
     public static BenchmarkComparisonResponse from(BenchmarkComparison comparison) {
         StrategyRef strategy = comparison.strategy();
         BenchmarkComparison.Benchmark benchmark = comparison.benchmark();
-        boolean isEtf = benchmark.assetType() == BenchmarkAssetType.ETF;
-        Currency investmentCurrency = comparison.investmentCurrency(); // STRATEGY=전략 계좌 통화, PORTFOLIO=요청 통화
         return new BenchmarkComparisonResponse(
                 comparison.scope().name(),
                 strategy == null ? null : new StrategyInfo(
@@ -86,24 +79,9 @@ public record BenchmarkComparisonResponse(
                         benchmark.symbol(), benchmark.label(), benchmark.sourceUpdatedDate()),
                 toSummary(comparison.summary()),
                 comparison.points().stream().map(BenchmarkComparisonResponse::toPoint).toList(),
-                isEtf
-                        ? new Quality(investmentCurrency.name(), "USD",
-                                notice(investmentCurrency, Currency.USD, ""))
-                        : new Quality(investmentCurrency.name(), "KRW",
-                                notice(investmentCurrency, Currency.KRW, HOUSING_SURVEY_NOTICE)),
+                new Quality(comparison.investmentCurrency().name(), comparison.benchmarkCurrency().name(),
+                        comparison.notice()),
                 comparison.emptyReason());
-    }
-
-    // 통화 안내 — 같은 통화면 "모두 X 기준", 다르면 각 통화를 밝히고 환율 미반영을 알린다
-    private static String notice(Currency investment, Currency benchmark, String suffix) {
-        String currencies = investment == benchmark
-                ? (benchmark == Currency.USD
-                        ? "투자와 ETF 벤치마크 모두 USD 기준이며 환율 변수가 없습니다. "
-                        : "투자 성과와 아파트 매매가격지수 모두 KRW 기준입니다. ")
-                : "투자 성과는 " + investment + ", "
-                        + (benchmark == Currency.USD ? "ETF 벤치마크는 USD" : "아파트 매매가격지수는 KRW 현지 통화")
-                        + " 기준이며 환율은 반영하지 않습니다. ";
-        return (NOTICE_PREFIX + currencies + suffix).strip();
     }
 
     private static Summary toSummary(PerformanceComparisonSummary summary) {

@@ -138,7 +138,7 @@ class BenchmarkServiceTest {
                 weeklyIndex(LocalDate.of(2026, 1, 5), "100"),
                 weeklyIndex(LocalDate.of(2026, 2, 23), "400")));
 
-        BenchmarkComparison result = statsService.getHousingBenchmarkComparison(
+        BenchmarkComparison result = compareHousing(
                 USER_ID, BenchmarkScope.PORTFOLIO, null, Currency.USD, "1100000000",
                 LocalDate.of(2026, 1, 5), LocalDate.of(2026, 2, 23));
 
@@ -175,7 +175,7 @@ class BenchmarkServiceTest {
                 weeklyIndex(LocalDate.of(2026, 1, 5), "100"),
                 weeklyIndex(LocalDate.of(2027, 1, 5), "400")));
 
-        BenchmarkComparison result = statsService.getHousingBenchmarkComparison(
+        BenchmarkComparison result = compareHousing(
                 USER_ID, BenchmarkScope.PORTFOLIO, null, Currency.USD, "1100000000",
                 LocalDate.of(2026, 1, 5), LocalDate.of(2027, 1, 5));
 
@@ -198,7 +198,7 @@ class BenchmarkServiceTest {
                 weeklyIndex(LocalDate.of(2026, 1, 5), "100"),
                 weeklyIndex(LocalDate.of(2026, 2, 16), "121")));
 
-        BenchmarkComparison result = statsService.getHousingBenchmarkComparison(
+        BenchmarkComparison result = compareHousing(
                 USER_ID, BenchmarkScope.PORTFOLIO, null, Currency.USD, "1100000000",
                 LocalDate.of(2026, 1, 5), LocalDate.of(2026, 2, 16));
 
@@ -227,7 +227,7 @@ class BenchmarkServiceTest {
                 weeklyIndex(LocalDate.of(2026, 1, 12), "105"),
                 weeklyIndex(LocalDate.of(2026, 1, 13), "110")));
 
-        BenchmarkComparison result = statsService.getHousingBenchmarkComparison(
+        BenchmarkComparison result = compareHousing(
                 USER_ID, BenchmarkScope.PORTFOLIO, null, Currency.USD, "1100000000",
                 LocalDate.of(2026, 1, 9), LocalDate.of(2026, 1, 13));
 
@@ -255,7 +255,7 @@ class BenchmarkServiceTest {
                 weeklyIndex(LocalDate.of(2026, 1, 20), "130"),
                 weeklyIndex(LocalDate.of(2026, 1, 27), "150")));
 
-        BenchmarkComparison result = statsService.getHousingBenchmarkComparison(
+        BenchmarkComparison result = compareHousing(
                 USER_ID, BenchmarkScope.PORTFOLIO, null, Currency.USD, "1100000000",
                 LocalDate.of(2026, 1, 9), LocalDate.of(2026, 1, 27));
 
@@ -281,7 +281,7 @@ class BenchmarkServiceTest {
                                 "2600000000", "부산", LocalDate.of(2026, 2, 23), new BigDecimal("110"),
                                 null, java.time.Instant.parse("2026-02-16T00:00:00Z"))));
 
-        BenchmarkComparison result = statsService.getHousingBenchmarkComparison(
+        BenchmarkComparison result = compareHousing(
                 USER_ID, BenchmarkScope.PORTFOLIO, null, Currency.USD, "2600000000",
                 LocalDate.of(2026, 1, 5), LocalDate.of(2026, 2, 23));
 
@@ -291,6 +291,23 @@ class BenchmarkServiceTest {
         verify(housingPriceIndexPort).findByMetricCodeAndRegionCodeAndBaseDateBetween(
                 HousingPriceIndex.METRIC_WEEKLY_APT_SALE_PRICE_INDEX, "2600000000",
                 LocalDate.of(2026, 1, 5), LocalDate.of(2026, 2, 23));
+    }
+
+    @Test
+    void 구간에_지수가_없어도_라벨은_카탈로그_지역명을_쓴다() {
+        stubPortfolioWeekly(List.of(point("2026-01-05", "100.00")), LocalDate.of(2026, 1, 5), LocalDate.of(2026, 2, 23));
+        when(housingPriceIndexPort.findByMetricCodeAndRegionCodeAndBaseDateBetween(any(), any(), any(), any()))
+                .thenReturn(List.of());
+        when(housingPriceIndexPort.findDistinctRegions(HousingPriceIndex.METRIC_WEEKLY_APT_SALE_PRICE_INDEX))
+                .thenReturn(List.of(new HousingBenchmarkRegion("2600000000", "부산")));
+
+        BenchmarkComparison result = compareHousing(
+                USER_ID, BenchmarkScope.PORTFOLIO, null, Currency.USD, "2600000000",
+                LocalDate.of(2026, 1, 5), LocalDate.of(2026, 2, 23));
+
+        assertThat(result.benchmark().regionName()).isEqualTo("부산");
+        assertThat(result.benchmark().label()).isEqualTo("부산 아파트 매매가격지수");
+        assertThat(result.emptyReason()).isEqualTo(BenchmarkEmptyReason.INSUFFICIENT_OVERLAP);
     }
 
     @Test
@@ -305,7 +322,7 @@ class BenchmarkServiceTest {
                 weeklyIndex(LocalDate.of(2026, 2, 2), "100"),
                 weeklyIndex(LocalDate.of(2026, 2, 23), "121")));
 
-        BenchmarkComparison result = statsService.getHousingBenchmarkComparison(
+        BenchmarkComparison result = compareHousing(
                 USER_ID, BenchmarkScope.PORTFOLIO, null, Currency.USD, "1100000000",
                 LocalDate.of(2026, 1, 5), LocalDate.of(2026, 2, 23));
 
@@ -325,7 +342,7 @@ class BenchmarkServiceTest {
                 weeklyIndex(LocalDate.of(2026, 1, 19), "90"),
                 weeklyIndex(LocalDate.of(2026, 2, 2), "135")));
 
-        BenchmarkComparison result = statsService.getHousingBenchmarkComparison(
+        BenchmarkComparison result = compareHousing(
                 USER_ID, BenchmarkScope.PORTFOLIO, null, Currency.USD, "1100000000",
                 LocalDate.of(2026, 1, 5), LocalDate.of(2026, 2, 2));
 
@@ -341,7 +358,7 @@ class BenchmarkServiceTest {
         when(housingPriceIndexPort.findByMetricCodeAndRegionCodeAndBaseDateBetween(
                 anyString(), anyString(), any(), any())).thenReturn(weeklyIndices());
 
-        BenchmarkComparison result = statsService.getHousingBenchmarkComparison(
+        BenchmarkComparison result = compareHousing(
                 USER_ID, BenchmarkScope.STRATEGY, STRATEGY_ID, Currency.USD, "1100000000",
                 LocalDate.of(2026, 1, 5), LocalDate.of(2026, 2, 23));
 
@@ -359,14 +376,14 @@ class BenchmarkServiceTest {
                 any(), any(), any()))
                 .thenThrow(new SecurityException("소유하지 않은 계좌입니다"));
 
-        assertThatThrownBy(() -> statsService.getHousingBenchmarkComparison(
+        assertThatThrownBy(() -> compareHousing(
                 USER_ID, BenchmarkScope.STRATEGY, STRATEGY_ID, Currency.USD, "1100000000", FROM, TO))
                 .isInstanceOf(SecurityException.class);
     }
 
     @Test
     void 역전된_기간은_데이터를_읽기_전에_거부한다() {
-        assertThatThrownBy(() -> statsService.getHousingBenchmarkComparison(
+        assertThatThrownBy(() -> compareHousing(
                 USER_ID, BenchmarkScope.PORTFOLIO, null, Currency.USD, "1100000000", TO, FROM))
                 .isInstanceOf(IllegalArgumentException.class);
 
@@ -379,7 +396,7 @@ class BenchmarkServiceTest {
         when(housingPriceIndexPort.findByMetricCodeAndRegionCodeAndBaseDateBetween(
                 anyString(), anyString(), any(), any())).thenReturn(weeklyIndices());
 
-        BenchmarkComparison result = statsService.getHousingBenchmarkComparison(
+        BenchmarkComparison result = compareHousing(
                 USER_ID, BenchmarkScope.PORTFOLIO, null, Currency.USD, "1100000000", FROM, TO);
 
         assertThat(result.points()).isEmpty();
@@ -394,7 +411,7 @@ class BenchmarkServiceTest {
                 anyString(), anyString(), any(), any()))
                 .thenReturn(List.of(weeklyIndex(LocalDate.of(2026, 1, 5), "100")));
 
-        BenchmarkComparison result = statsService.getHousingBenchmarkComparison(
+        BenchmarkComparison result = compareHousing(
                 USER_ID, BenchmarkScope.PORTFOLIO, null, Currency.USD, "1100000000",
                 LocalDate.of(2026, 1, 5), LocalDate.of(2026, 2, 23));
 
@@ -409,9 +426,9 @@ class BenchmarkServiceTest {
                 HousingBenchmarkPrice.METRIC_APT_QTE_SALE_PRICE, "1100000000", FROM, TO))
                 .thenReturn(benchmarkPrices());
 
-        List<HousingBenchmarkPrice> result = statsService.getHousingBenchmarkSeries(FROM, TO, null);
+        HousingQuintileSeries result = statsService.getHousingBenchmarkSeries(FROM, TO, null);
 
-        assertThat(result).isEqualTo(benchmarkPrices());
+        assertThat(result.prices()).isEqualTo(benchmarkPrices());
         verify(housingBenchmarkPricePort).findByMetricCodeAndRegionCodeAndBaseMonthBetween(
                 HousingBenchmarkPrice.METRIC_APT_QTE_SALE_PRICE, "1100000000", FROM, TO);
     }
@@ -470,9 +487,9 @@ class BenchmarkServiceTest {
                 HousingPriceIndex.METRIC_WEEKLY_APT_SALE_PRICE_INDEX, "1100000000", FROM, TO))
                 .thenReturn(weeklyIndices());
 
-        List<HousingPriceIndex> result = statsService.getHousingPriceIndexSeries(FROM, TO, null);
+        HousingPriceIndexSeries result = statsService.getHousingPriceIndexSeries(FROM, TO, null);
 
-        assertThat(result).isEqualTo(weeklyIndices());
+        assertThat(result.indices()).isEqualTo(weeklyIndices());
         verify(housingPriceIndexPort).findByMetricCodeAndRegionCodeAndBaseDateBetween(
                 HousingPriceIndex.METRIC_WEEKLY_APT_SALE_PRICE_INDEX, "1100000000", FROM, TO);
     }
@@ -542,9 +559,9 @@ class BenchmarkServiceTest {
     void ETF_가격_시계열_조회는_symbol_from_to를_그대로_port에_전달한다() {
         when(indexPricePort.findBySymbolAndRange("SPY", FROM, TO)).thenReturn(spyPrices());
 
-        List<IndexPrice> result = statsService.getEtfPriceSeries(FROM, TO, EtfBenchmarkSymbol.SPY);
+        EtfPriceSeries result = statsService.getEtfPriceSeries(FROM, TO, EtfBenchmarkSymbol.SPY);
 
-        assertThat(result).isEqualTo(spyPrices());
+        assertThat(result.prices()).isEqualTo(spyPrices());
         verify(indexPricePort).findBySymbolAndRange("SPY", FROM, TO);
     }
 
@@ -593,7 +610,7 @@ class BenchmarkServiceTest {
                 new IndexPrice("SPY", LocalDate.of(2026, 2, 27), new BigDecimal("440.00")));
         when(indexPricePort.findBySymbolAndRange(eq("SPY"), any(), any())).thenReturn(prices);
 
-        BenchmarkComparison result = statsService.getEtfBenchmarkComparison(
+        BenchmarkComparison result = compareEtf(
                 USER_ID, BenchmarkScope.PORTFOLIO, null, Currency.USD, EtfBenchmarkSymbol.SPY, FROM, TO);
 
         assertThat(result.benchmark().assetType()).isEqualTo(BenchmarkAssetType.ETF);
@@ -634,7 +651,7 @@ class BenchmarkServiceTest {
                         List.of(point(today.toString(), "100.00")), today, today, null, Currency.USD));
         when(indexPricePort.findBySymbolAndRange(eq("SPY"), any(), any())).thenReturn(List.of());
 
-        statsService.getEtfBenchmarkComparison(
+        compareEtf(
                 USER_ID, BenchmarkScope.PORTFOLIO, null, Currency.USD, EtfBenchmarkSymbol.SPY, null, null);
 
         // 매일 갱신되는 데이터라 월 단위 clamp 없이 [effectiveFrom-1일, effectiveTo]를 그대로 조회한다
@@ -650,7 +667,7 @@ class BenchmarkServiceTest {
                         point("2026-02-28", "184.20")), FROM, TO, null, Currency.USD));
         when(indexPricePort.findBySymbolAndRange(eq("SPY"), any(), any())).thenReturn(List.of());
 
-        BenchmarkComparison result = statsService.getEtfBenchmarkComparison(
+        BenchmarkComparison result = compareEtf(
                 USER_ID, BenchmarkScope.PORTFOLIO, null, Currency.USD, EtfBenchmarkSymbol.SPY, FROM, TO);
 
         assertThat(result.points()).isEmpty();
@@ -667,7 +684,7 @@ class BenchmarkServiceTest {
                         point("2026-02-28", "110.00")), FROM, TO, STRATEGY, Currency.USD));
         when(indexPricePort.findBySymbolAndRange(eq("QQQ"), any(), any())).thenReturn(spyPrices());
 
-        BenchmarkComparison result = statsService.getEtfBenchmarkComparison(
+        BenchmarkComparison result = compareEtf(
                 USER_ID, BenchmarkScope.STRATEGY, STRATEGY_ID, Currency.USD, EtfBenchmarkSymbol.QQQ, FROM, TO);
 
         assertThat(result.strategy().id()).isEqualTo(STRATEGY_ID);
@@ -681,7 +698,7 @@ class BenchmarkServiceTest {
                 any(), any(), any()))
                 .thenThrow(new SecurityException("소유하지 않은 계좌입니다"));
 
-        assertThatThrownBy(() -> statsService.getEtfBenchmarkComparison(
+        assertThatThrownBy(() -> compareEtf(
                 USER_ID, BenchmarkScope.STRATEGY, STRATEGY_ID, Currency.USD, EtfBenchmarkSymbol.SPY, FROM, TO))
                 .isInstanceOf(SecurityException.class);
 
@@ -690,7 +707,7 @@ class BenchmarkServiceTest {
 
     @Test
     void ETF_비교도_전략_scope에는_strategyId가_필요하다() {
-        assertThatThrownBy(() -> statsService.getEtfBenchmarkComparison(
+        assertThatThrownBy(() -> compareEtf(
                 USER_ID, BenchmarkScope.STRATEGY, null, Currency.USD, EtfBenchmarkSymbol.SPY, FROM, TO))
                 .isInstanceOf(IllegalArgumentException.class);
 
@@ -704,10 +721,10 @@ class BenchmarkServiceTest {
     void 벤치마크_비교는_같은_파라미터_재조회시_캐시한다() {
         stubWeeklyPortfolioComparison("100.00", "184.20");
 
-        BenchmarkComparison first = statsService.getHousingBenchmarkComparison(
+        BenchmarkComparison first = compareHousing(
                 USER_ID, BenchmarkScope.PORTFOLIO, null, Currency.USD, "1100000000",
                 LocalDate.of(2026, 1, 5), LocalDate.of(2026, 2, 23));
-        BenchmarkComparison second = statsService.getHousingBenchmarkComparison(
+        BenchmarkComparison second = compareHousing(
                 USER_ID, BenchmarkScope.PORTFOLIO, null, Currency.USD, "1100000000",
                 LocalDate.of(2026, 1, 5), LocalDate.of(2026, 2, 23));
 
@@ -727,9 +744,9 @@ class BenchmarkServiceTest {
                 .thenAnswer(inv -> result(
                         List.of(point("2026-01-05", "100.00"), point("2026-02-23", "110.00")), from, to, null, inv.getArgument(3)));
 
-        BenchmarkComparison usd = statsService.getHousingBenchmarkComparison(
+        BenchmarkComparison usd = compareHousing(
                 USER_ID, BenchmarkScope.PORTFOLIO, null, Currency.USD, "1100000000", from, to);
-        BenchmarkComparison krw = statsService.getHousingBenchmarkComparison(
+        BenchmarkComparison krw = compareHousing(
                 USER_ID, BenchmarkScope.PORTFOLIO, null, Currency.KRW, "1100000000", from, to);
 
         assertThat(usd.investmentCurrency()).isEqualTo(Currency.USD);
@@ -742,9 +759,9 @@ class BenchmarkServiceTest {
     void 벤치마크_비교는_regionCode가_다르면_별도_캐시_키로_본체를_재계산한다() {
         stubWeeklyPortfolioComparison("100.00", "184.20");
 
-        statsService.getHousingBenchmarkComparison(USER_ID, BenchmarkScope.PORTFOLIO, null, Currency.USD,
+        compareHousing(USER_ID, BenchmarkScope.PORTFOLIO, null, Currency.USD,
                 "1100000000", LocalDate.of(2026, 1, 5), LocalDate.of(2026, 2, 23));
-        statsService.getHousingBenchmarkComparison(USER_ID, BenchmarkScope.PORTFOLIO, null, Currency.USD,
+        compareHousing(USER_ID, BenchmarkScope.PORTFOLIO, null, Currency.USD,
                 "2600000000", LocalDate.of(2026, 1, 5), LocalDate.of(2026, 2, 23));
 
         // regionCode가 캐시 키에 포함되므로 본체(trading-core+DB)가 각각 다시 조회된다
@@ -762,9 +779,22 @@ class BenchmarkServiceTest {
         when(housingPriceIndexPort.findByMetricCodeAndRegionCodeAndBaseDateBetween(
                 anyString(), anyString(), any(), any())).thenThrow(boom);
 
-        assertThatThrownBy(() -> statsService.getHousingBenchmarkComparison(
+        assertThatThrownBy(() -> compareHousing(
                 USER_ID, BenchmarkScope.PORTFOLIO, null, Currency.USD, "1100000000",
                 LocalDate.of(2026, 1, 5), LocalDate.of(2026, 2, 23)))
                 .isSameAs(boom);
     }
+
+    private BenchmarkComparison compareHousing(UUID userId, BenchmarkScope scope, UUID strategyId,
+            Currency currency, String regionCode, LocalDate from, LocalDate to) {
+        return statsService.compare(new BenchmarkComparisonCommand(
+                userId, scope, strategyId, currency, new BenchmarkTarget.Housing(regionCode), from, to));
+    }
+
+    private BenchmarkComparison compareEtf(UUID userId, BenchmarkScope scope, UUID strategyId,
+            Currency currency, EtfBenchmarkSymbol symbol, LocalDate from, LocalDate to) {
+        return statsService.compare(new BenchmarkComparisonCommand(
+                userId, scope, strategyId, currency, new BenchmarkTarget.Etf(symbol), from, to));
+    }
+
 }

@@ -17,9 +17,10 @@ import static org.assertj.core.api.Assertions.assertThat;
 class BenchmarkComparisonResponseTest {
     private static final String HOUSING_NOTICE =
             "전략 운용 기록 기반 근사치입니다. 투자 성과는 USD, 아파트 매매가격지수는 KRW 현지 통화 기준이며 환율은 반영하지 않습니다. "
-                    + "벤치마크 시점은 KB Land 주간 조사일(매주 월요일) 기준입니다.";
+                    + "벤치마크 시점은 KB Land 주간 조사일(매주 월요일) 기준이며, 투자 최대 낙폭도 그 주간 시점으로 계산합니다.";
     private static final String ETF_NOTICE =
-            "전략 운용 기록 기반 근사치입니다. 투자와 ETF 벤치마크 모두 USD 기준이며 환율 변수가 없습니다.";
+            "전략 운용 기록 기반 근사치입니다. 투자와 ETF 벤치마크 모두 USD 기준이며 환율 변수가 없습니다. "
+                    + "ETF는 배당을 넣지 않은 종가(분할만 조정) 기준이고, 날짜는 미국 거래일 다음 날(한국 날짜)입니다.";
 
     @Test
     void quality는_성과_근사치와_통화_기준을_단일_notice로_안내한다() {

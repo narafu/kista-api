@@ -1,7 +1,6 @@
 package com.kista.api.benchmark.application.service;
 
 import com.kista.shared.platform.cache.TtlResultCache;
-import com.kista.shared.kernel.Currency;
 import com.kista.api.benchmark.domain.model.*;
 import com.kista.api.benchmark.application.port.output.*;
 import com.kista.tradingcore.stats.application.service.InvestmentPointsQueryService;
@@ -30,7 +29,7 @@ public class BenchmarkService {
     private final HousingPriceIndexPort housingPriceIndexPort;
     private final IndexPricePort indexPricePort;
     private final Clock clock; // 현재 시각 기준 — 테스트에서 Clock.fixed 주입
-    private final TtlResultCache statsResultCache; // 비교 본체 결과 캐시
+    private final TtlResultCache comparisonCache; // 키 = BenchmarkComparisonCommand
     private final BenchmarkComparisonBuilder comparisonBuilder =
             new BenchmarkComparisonBuilder();
 
@@ -42,39 +41,35 @@ public class BenchmarkService {
         this.housingPriceIndexPort = housingPriceIndexPort;
         this.indexPricePort = indexPricePort;
         this.clock = clock;
-        this.statsResultCache = new TtlResultCache(clock);
+        this.comparisonCache = new TtlResultCache(clock);
     }
 
-    // 벤치마크 비교 캐시 키 — HOUSING(regionCode 사용, symbol=null) / ETF(symbol 사용, regionCode=null) 공용
-    private record BenchmarkComparisonKey(
-            UUID userId, BenchmarkAssetType assetType, BenchmarkScope scope, UUID strategyId, Currency currency,
-            String regionCode, String symbol, LocalDate from, LocalDate to) {}
-
-    public BenchmarkComparison getHousingBenchmarkComparison(
-            UUID userId, BenchmarkScope scope, UUID strategyId, Currency currency,
-            String regionCode, LocalDate from, LocalDate to) {
-        validateComparisonRequest(scope, strategyId, regionCode, from, to);
-        BenchmarkComparisonKey key = new BenchmarkComparisonKey(
-                userId, BenchmarkAssetType.HOUSING, scope, strategyId, currency, regionCode, null, from, to);
-        return statsResultCache.getOrCompute(key, BENCHMARK_CACHE_TTL,
-                () -> computeHousingComparisonBody(userId, scope, strategyId, currency, regionCode, from, to));
+    // 투자 성과 대비 벤치마크 비교 — 요청 검증은 command 생성 시 끝났다. STRATEGY 소유권 검증은
+    // investmentPointsQueryService.fetch() 내부(trading-core)에서 일어나 벤치마크 시세 조회보다 먼저 실패한다.
+    public BenchmarkComparison compare(BenchmarkComparisonCommand command) {
+        return comparisonCache.getOrCompute(command, BENCHMARK_CACHE_TTL, () -> computeComparison(command));
     }
 
-    private BenchmarkComparison computeHousingComparisonBody(
-            UUID userId, BenchmarkScope scope, UUID strategyId, Currency currency, String regionCode, LocalDate from, LocalDate to) {
-        InvestmentSeries ctx = fetchInvestmentSeries(userId, scope, strategyId, currency, from, to);
+    private BenchmarkComparison computeComparison(BenchmarkComparisonCommand command) {
+        InvestmentSeries series = fetchInvestmentSeries(command);
+        return switch (command.target()) {
+            case BenchmarkTarget.Housing housing -> compareHousing(command.scope(), series, housing.regionCode());
+            case BenchmarkTarget.Etf etf -> compareEtf(command.scope(), series, etf.symbol());
+        };
+    }
 
+    private BenchmarkComparison compareHousing(BenchmarkScope scope, InvestmentSeries series, String regionCode) {
         List<HousingPriceIndex> indexRows = housingPriceIndexPort.findByMetricCodeAndRegionCodeAndBaseDateBetween(
                 HousingPriceIndex.METRIC_WEEKLY_APT_SALE_PRICE_INDEX, regionCode,
-                ctx.effectiveFrom(), ctx.effectiveTo());
+                series.effectiveFrom(), series.effectiveTo());
         NavigableMap<LocalDate, BigDecimal> indexByDate = indexRows.stream()
                 .collect(Collectors.toMap(HousingPriceIndex::baseDate, HousingPriceIndex::indexValue,
                         (left, right) -> right, TreeMap::new));
 
         // 투자 일별 지수를 KB 주간 조사일에 as-of(그 날짜 이하 최근값)로 스냅한다 — 조사일과
         // 투자 평가일이 어긋나는 날(미국 휴일, KB 결측 주)이 정확한 날짜 일치 교집합에서 조용히
-        // 사라지는 것을 방지한다.
-        NavigableMap<LocalDate, InvestmentPoint> investmentByDate = ctx.points().stream()
+        // 사라지는 것을 방지한다. 그래서 투자 최대 낙폭도 주간 시점 기준이다(notice에 밝힌다).
+        NavigableMap<LocalDate, InvestmentPoint> investmentByDate = series.points().stream()
                 .collect(Collectors.toMap(InvestmentPoint::baseDate, Function.identity(),
                         (left, right) -> right, TreeMap::new));
         List<InvestmentPoint> snappedPoints = new ArrayList<>();
@@ -87,7 +82,9 @@ public class BenchmarkService {
             snappedPoints.add(new InvestmentPoint(surveyDate, asOf.getValue().investmentIndex(), null));
         }
 
-        String regionName = indexRows.stream().findFirst().map(HousingPriceIndex::regionName).orElse(null);
+        // 구간에 지수 행이 없어도 라벨은 지역 코드가 아니라 카탈로그 지역명으로 보인다
+        String regionName = indexRows.stream().findFirst().map(HousingPriceIndex::regionName)
+                .orElseGet(() -> catalogRegionName(regionCode));
         LocalDate sourceUpdatedDate = indexRows.stream()
                 .map(HousingPriceIndex::sourceUpdatedDate)
                 .filter(Objects::nonNull)
@@ -98,33 +95,23 @@ public class BenchmarkService {
                 BenchmarkAssetType.HOUSING, regionCode, regionName, null,
                 (regionName != null ? regionName : regionCode) + " 아파트 매매가격지수", sourceUpdatedDate);
 
+        // 투자 데이터는 있는데 조사일과 겹치지 않으면(지수 미수집 지역·구간) "투자 데이터 없음"이 아니라 겹침 부족이다
+        if (snappedPoints.isEmpty() && !series.points().isEmpty()) {
+            return BenchmarkComparisonBuilder.empty(scope, series.selectedStrategy(), series.currency(), benchmark,
+                    BenchmarkEmptyReason.INSUFFICIENT_OVERLAP);
+        }
         return comparisonBuilder.build(
-                scope, ctx.selectedStrategy(), ctx.currency(), benchmark, snappedPoints, indexByDate);
+                scope, series.selectedStrategy(), series.currency(), benchmark, snappedPoints, indexByDate);
     }
 
-    // ETF(SPY/QQQ/QLD/IBIT/ETHA) 벤치마크 비교 — 계산 로직은 getHousingBenchmarkComparison과 공유
-    public BenchmarkComparison getEtfBenchmarkComparison(
-            UUID userId, BenchmarkScope scope, UUID strategyId, Currency currency,
-            EtfBenchmarkSymbol symbol, LocalDate from, LocalDate to) {
-        // 데이터 조회 전 fast-fail — 검증 로직·예외 타입은 HOUSING과 동일하게 재사용
-        validateScopeAndRange(scope, strategyId, from, to);
-        BenchmarkComparisonKey key = new BenchmarkComparisonKey(
-                userId, BenchmarkAssetType.ETF, scope, strategyId, currency, null, symbol.name(), from, to);
-        return statsResultCache.getOrCompute(key, BENCHMARK_CACHE_TTL,
-                () -> computeEtfComparisonBody(userId, scope, strategyId, currency, symbol, from, to));
-    }
-
-    private BenchmarkComparison computeEtfComparisonBody(
-            UUID userId, BenchmarkScope scope, UUID strategyId, Currency currency, EtfBenchmarkSymbol symbol, LocalDate from, LocalDate to) {
-        InvestmentSeries ctx = fetchInvestmentSeries(userId, scope, strategyId, currency, from, to);
-
+    private BenchmarkComparison compareEtf(BenchmarkScope scope, InvestmentSeries series, EtfBenchmarkSymbol symbol) {
         // ETF는 다운샘플링 없이 거래일별 종가를 그대로 벤치마크 가격으로 사용한다.
         // IndexPrice.tradeDate는 US 거래일 원본(KST 변환은 소비처 책임 — IndexPrice 문서 참고) —
         // KST 투자지수 날짜와 매칭하려면 +1일 보정이 필요하다. KST 거래일(정산 아침)은 항상 US 거래일
         // 다음날이라는 규칙은 UsTradeDates.toKstTradeDate와 동일하나, 그 클래스는 어댑터 전용이라
         // 여기서는 같은 규칙을 직접 적용한다. 그래서 조회 하한도 하루 앞당겨야 첫 KST 일자가 매칭된다.
         List<IndexPrice> dailyPrices = indexPricePort.findBySymbolAndRange(
-                symbol.name(), ctx.effectiveFrom().minusDays(1), ctx.effectiveTo());
+                symbol.name(), series.effectiveFrom().minusDays(1), series.effectiveTo());
         Map<LocalDate, BigDecimal> prices = dailyPrices.stream()
                 .collect(Collectors.toMap(
                         price -> price.tradeDate().plusDays(1), IndexPrice::close, (left, right) -> right, TreeMap::new));
@@ -135,34 +122,37 @@ public class BenchmarkService {
                 BenchmarkAssetType.ETF, null, null, symbol.name(),
                 symbol.name(), sourceUpdatedDate); // 라벨은 티커만 — UI가 정식 명칭을 보이지 않는다
 
-        return comparisonBuilder.build(scope, ctx.selectedStrategy(), ctx.currency(), benchmark, ctx.points(), prices);
+        return comparisonBuilder.build(scope, series.selectedStrategy(), series.currency(), benchmark, series.points(), prices);
     }
 
-    // from/to null 허용 (null이면 전체 구간). regionCode null이면 서울 기본값. 투자 데이터와 무관한 원본 시계열
-    public List<HousingBenchmarkPrice> getHousingBenchmarkSeries(LocalDate from, LocalDate to, String regionCode) {
+    // from/to null 허용 (null이면 전체 구간). regionCode null이면 서울 기본값. 투자 데이터와 무관한 원본 5분위 시계열
+    public HousingQuintileSeries getHousingBenchmarkSeries(LocalDate from, LocalDate to, String regionCode) {
         EffectiveRange range = EffectiveRange.of(from, to, LocalDate.now(clock));
-        // 지역 미지정 시 서울 기본값 — KB Land 지역 카탈로그는 DB 동적 조회(getHousingBenchmarkRegions) 대상이라 하드코딩 enum 아님
-        String effectiveRegionCode = (regionCode != null && !regionCode.isBlank()) ? regionCode : SEOUL_REGION_CODE;
-        return housingBenchmarkPricePort.findByMetricCodeAndRegionCodeAndBaseMonthBetween(
-                HousingBenchmarkPrice.METRIC_APT_QTE_SALE_PRICE, effectiveRegionCode, range.from(), range.to());
+        return HousingQuintileSeries.of(housingBenchmarkPricePort.findByMetricCodeAndRegionCodeAndBaseMonthBetween(
+                HousingBenchmarkPrice.METRIC_APT_QTE_SALE_PRICE, regionOrSeoul(regionCode), range.from(), range.to()));
     }
 
     // from/to null 허용 (null이면 전체 구간). regionCode null이면 서울 기본값. 투자 데이터와 무관한 원본 주간 매매가격지수 시계열
-    public List<HousingPriceIndex> getHousingPriceIndexSeries(LocalDate from, LocalDate to, String regionCode) {
+    public HousingPriceIndexSeries getHousingPriceIndexSeries(LocalDate from, LocalDate to, String regionCode) {
         EffectiveRange range = EffectiveRange.of(from, to, LocalDate.now(clock));
-        // 지역 미지정 시 서울 기본값 — KB Land 지역 카탈로그는 DB 동적 조회(getHousingBenchmarkRegions) 대상이라 하드코딩 enum 아님
-        String effectiveRegionCode = (regionCode != null && !regionCode.isBlank()) ? regionCode : SEOUL_REGION_CODE;
-        return housingPriceIndexPort.findByMetricCodeAndRegionCodeAndBaseDateBetween(
-                HousingPriceIndex.METRIC_WEEKLY_APT_SALE_PRICE_INDEX, effectiveRegionCode, range.from(), range.to());
+        return HousingPriceIndexSeries.of(housingPriceIndexPort.findByMetricCodeAndRegionCodeAndBaseDateBetween(
+                HousingPriceIndex.METRIC_WEEKLY_APT_SALE_PRICE_INDEX, regionOrSeoul(regionCode), range.from(), range.to()));
     }
 
     // from/to null 허용 (null이면 전체 구간). symbol은 필수. 투자 데이터와 무관한 원본 일별 종가 시계열
-    public List<IndexPrice> getEtfPriceSeries(LocalDate from, LocalDate to, EtfBenchmarkSymbol symbol) {
+    public EtfPriceSeries getEtfPriceSeries(LocalDate from, LocalDate to, EtfBenchmarkSymbol symbol) {
         EffectiveRange range = EffectiveRange.of(from, to, LocalDate.now(clock));
-        return indexPricePort.findBySymbolAndRange(symbol.name(), range.from(), range.to());
+        return EtfPriceSeries.of(indexPricePort.findBySymbolAndRange(symbol.name(), range.from(), range.to()));
     }
 
-    // from/to 널가드+기본값 적용 — from>to면 예외, 미지정 시 [EARLIEST_BENCHMARK_DATE, 오늘 KST]로 채운다
+    // 시계열 조회에 사용 가능한 지역 카탈로그 (KB Land 제공 지역 그대로, 하드코딩 아님)
+    public List<HousingBenchmarkRegion> getHousingBenchmarkRegions() {
+        return housingPriceIndexPort.findDistinctRegions(HousingPriceIndex.METRIC_WEEKLY_APT_SALE_PRICE_INDEX);
+    }
+
+    // ── private 헬퍼 ─────────────────────────────────────────────────────────
+
+    // from/to 기본값 적용 — from>to면 예외(데이터 조회 전), 미지정 시 [EARLIEST_BENCHMARK_DATE, 오늘 KST]로 채운다
     private record EffectiveRange(LocalDate from, LocalDate to) {
         static EffectiveRange of(LocalDate from, LocalDate to, LocalDate today) {
             if (from != null && to != null && from.isAfter(to)) {
@@ -174,50 +164,25 @@ public class BenchmarkService {
         }
     }
 
-    // 시계열 조회에 사용 가능한 지역 카탈로그 (KB Land 제공 지역 그대로, 하드코딩 아님)
-    public List<HousingBenchmarkRegion> getHousingBenchmarkRegions() {
-        return housingPriceIndexPort.findDistinctRegions(HousingPriceIndex.METRIC_WEEKLY_APT_SALE_PRICE_INDEX);
+    // 지역 미지정 시 서울 기본값 — KB Land 지역 카탈로그는 DB 동적 조회 대상이라 하드코딩 enum 아님
+    private static String regionOrSeoul(String regionCode) {
+        return regionCode != null && !regionCode.isBlank() ? regionCode : SEOUL_REGION_CODE;
     }
 
-    // ── private 헬퍼 ─────────────────────────────────────────────────────────
-
-    private static void validateComparisonRequest(
-            BenchmarkScope scope, UUID strategyId, String regionCode, LocalDate from, LocalDate to) {
-        validateScopeAndRange(scope, strategyId, from, to);
-        if (regionCode == null || regionCode.isBlank()) {
-            throw new IllegalArgumentException("지역 코드는 비어 있을 수 없습니다.");
-        }
+    private String catalogRegionName(String regionCode) {
+        return getHousingBenchmarkRegions().stream()
+                .filter(region -> region.regionCode().equals(regionCode))
+                .map(HousingBenchmarkRegion::regionName)
+                .findFirst()
+                .orElse(null);
     }
 
-    // 자산 종류와 무관한 공통 검증 (regionCode 제외) — HOUSING은 validateComparisonRequest로 이미 검증됐고,
-    // ETF는 이 메서드가 유일한 검증 지점이다. STRATEGY scope 소유권 검증은 investmentPointsQueryService.fetch()
-    // 내부(trading-core InvestmentPointsQueryService)에서 수행된다 — 아래 "ownership-check timing" 참고.
-    private static void validateScopeAndRange(
-            BenchmarkScope scope, UUID strategyId, LocalDate from, LocalDate to) {
-        if (scope == null) {
-            throw new IllegalArgumentException("비교 범위는 필수입니다.");
-        }
-        if (scope == BenchmarkScope.STRATEGY && strategyId == null) {
-            throw new IllegalArgumentException("전략 비교에는 전략을 지정해야 합니다.");
-        }
-        if (scope == BenchmarkScope.PORTFOLIO && strategyId != null) {
-            throw new IllegalArgumentException("포트폴리오 비교에는 전략을 지정할 수 없습니다.");
-        }
-        if (from != null && to != null && from.isAfter(to)) {
-            throw new IllegalArgumentException("시작일은 종료일 이후일 수 없습니다.");
-        }
-    }
-
-    // trading-core 조회(소유권 검증 포함) 결과를 benchmark 모델로 변환 — scope는 이름이 같은 enum으로 옮긴다
-    private InvestmentSeries fetchInvestmentSeries(
-            UUID userId, BenchmarkScope scope, UUID strategyId, Currency currency, LocalDate from, LocalDate to) {
+    // trading-core 조회(소유권 검증 포함) 결과를 benchmark 모델로 변환 — scope는 이름이 같은 enum으로 옮긴다.
+    // 투자 시리즈는 일별이라 clamp 없이 요청값 그대로, to 미지정이면 오늘(KST)
+    private InvestmentSeries fetchInvestmentSeries(BenchmarkComparisonCommand command) {
+        LocalDate to = command.to() != null ? command.to() : LocalDate.now(clock);
         return InvestmentSeries.from(investmentPointsQueryService.fetch(
-                userId, InvestmentPointsScope.valueOf(scope.name()), strategyId, currency, from, effectiveTo(to)));
+                command.userId(), InvestmentPointsScope.valueOf(command.scope().name()), command.strategyId(),
+                command.currency(), command.from(), to));
     }
-
-    // 투자 시리즈는 일별이라 clamp 없이 요청값 그대로, 미지정이면 오늘(KST)
-    private LocalDate effectiveTo(LocalDate requestedTo) {
-        return requestedTo != null ? requestedTo : LocalDate.now(clock);
-    }
-
 }

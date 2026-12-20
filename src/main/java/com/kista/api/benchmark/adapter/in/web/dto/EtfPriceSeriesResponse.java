@@ -1,7 +1,6 @@
 package com.kista.api.benchmark.adapter.in.web.dto;
 
-import com.kista.api.benchmark.domain.model.GrowthRate;
-import com.kista.api.benchmark.domain.model.IndexPrice;
+import com.kista.api.benchmark.domain.model.EtfPriceSeries;
 import org.jspecify.annotations.Nullable;
 import io.swagger.v3.oas.annotations.media.Schema;
 
@@ -17,12 +16,10 @@ public record EtfPriceSeriesResponse(List<Point> points,
     @Schema(name = "EtfPriceSeriesPoint")
     public record Point(LocalDate tradeDate, BigDecimal close) {}
 
-    public static EtfPriceSeriesResponse from(List<IndexPrice> prices) {
-        List<Point> points = prices.stream()
+    public static EtfPriceSeriesResponse from(EtfPriceSeries series) {
+        List<Point> points = series.prices().stream()
                 .map(p -> new Point(p.tradeDate(), p.close()))
                 .toList();
-        // 첫·마지막 유효 종가 기준
-        GrowthRate growth = GrowthRate.byDays(prices, IndexPrice::tradeDate, IndexPrice::close);
-        return new EtfPriceSeriesResponse(points, growth.cagr(), growth.periodReturn());
+        return new EtfPriceSeriesResponse(points, series.growth().cagr(), series.growth().periodReturn());
     }
 }

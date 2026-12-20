@@ -2,18 +2,15 @@ package com.kista.api.benchmark.adapter.in.web.dto;
 
 import org.jspecify.annotations.Nullable;
 import com.kista.api.benchmark.domain.model.GrowthRate;
-import com.kista.api.benchmark.domain.model.HousingBenchmarkPrice;
+import com.kista.api.benchmark.domain.model.HousingQuintileSeries;
 import io.swagger.v3.oas.annotations.media.Schema;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.List;
-import java.util.Objects;
 import java.util.function.Function;
-import java.util.stream.Stream;
 
-// 서울 아파트 5분위 매매평균가격 원본 시계열 (투자 성과와 무관)
-// 분위마다 첫·끝 유효 시점이 다를 수 있어 분위별로 계산한다
+// 아파트 5분위 매매평균가격 원본 시계열 (투자 성과와 무관) — 분위별 상승률은 HousingQuintileSeries가 계산한다
 public record HousingBenchmarkSeriesResponse(List<Point> points, @Nullable LocalDate sourceUpdatedDate,
                                              QuintileRates quintileCagr,          // 분위별 연평균 상승률 — 12개월 미만이면 그 분위는 null
                                              QuintileRates quintilePeriodReturn) { // 분위별 조회 기간 상승률 — 유효 시점이 2개 미만이면 null
@@ -43,24 +40,13 @@ public record HousingBenchmarkSeriesResponse(List<Point> points, @Nullable Local
             BigDecimal fourthQuintilePrice,
             BigDecimal fifthQuintilePrice) {}
 
-    public static HousingBenchmarkSeriesResponse from(List<HousingBenchmarkPrice> prices) {
-        List<Point> points = prices.stream()
+    public static HousingBenchmarkSeriesResponse from(HousingQuintileSeries series) {
+        List<Point> points = series.prices().stream()
                 .map(p -> new Point(p.baseMonth(), p.firstQuintilePrice(), p.secondQuintilePrice(),
                         p.thirdQuintilePrice(), p.fourthQuintilePrice(), p.fifthQuintilePrice()))
                 .toList();
-        // 데이터 출처 최신 갱신일 — 여러 행 중 최댓값
-        LocalDate sourceUpdatedDate = prices.stream()
-                .map(HousingBenchmarkPrice::sourceUpdatedDate)
-                .filter(Objects::nonNull)
-                .max(LocalDate::compareTo)
-                .orElse(null);
-        List<GrowthRate> growth = Stream.<Function<HousingBenchmarkPrice, BigDecimal>>of(
-                        HousingBenchmarkPrice::firstQuintilePrice, HousingBenchmarkPrice::secondQuintilePrice,
-                        HousingBenchmarkPrice::thirdQuintilePrice, HousingBenchmarkPrice::fourthQuintilePrice,
-                        HousingBenchmarkPrice::fifthQuintilePrice)
-                .map(price -> GrowthRate.byMonths(prices, HousingBenchmarkPrice::baseMonth, price))
-                .toList();
-        return new HousingBenchmarkSeriesResponse(points, sourceUpdatedDate,
+        List<GrowthRate> growth = series.quintileGrowth();
+        return new HousingBenchmarkSeriesResponse(points, series.sourceUpdatedDate(),
                 QuintileRates.of(growth, GrowthRate::cagr), QuintileRates.of(growth, GrowthRate::periodReturn));
     }
 }
