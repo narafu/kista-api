@@ -75,7 +75,7 @@ public class BacktestService {
         warnings.add(BacktestSummaries.COST_WARNING);
         if (command.type() == StrategyType.VR && command.vrRecurringAmount() != 0) warnings.add(VR_CASH_FLOW_WARNING);
 
-        BacktestSummary summary = BacktestSummaries.summarize(output, BacktestSummaries.investmentIndices(output.points()));
+        BacktestSummary summary = BacktestSummaries.summarize(output);
         return new BacktestResult(output.points(), summary, output.cycleStartDates(), List.copyOf(warnings));
     }
 
