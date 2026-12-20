@@ -103,7 +103,7 @@ public class StatsSummaryService {
 
         // 총 손익 = 종료 구간 손익 + 진행 중 평가손익 — 실현(매도 확정분, 진행 중 사이클 포함)만 장부가로 갈라내고 나머지는 미실현으로 둬 합을 보존한다
         // 응답 금액은 통화 자릿수로 반올림한다 — 총손익을 원값 합으로 한 번 반올림하고 미실현 = 총손익 − 실현이라 한 응답 안의 합이 맞는다
-        BigDecimal totalPnl = sum(Stream.concat(closed.stream().map(CycleView::realizedPnl),
+        BigDecimal totalPnl = sum(Stream.concat(closed.stream().map(CycleView::periodPnl),
                 active.stream().map(v -> unrealizedByCycle.getOrDefault(v.cycle().id(), BigDecimal.ZERO))), currency);
         BigDecimal realizedPnl = sum(views.stream().map(v -> settledPnl(v, positionsByCycle.getOrDefault(v.cycle().id(), List.of()))), currency);
         BigDecimal unrealizedPnl = totalPnl.subtract(realizedPnl);
@@ -113,8 +113,8 @@ public class StatsSummaryService {
         BigDecimal avgDurationDays = null;
         if (!closed.isEmpty()) {
             // 승률 = 수익 / (수익 + 손실) — 본전(손익 0) 사이클은 분자·분모에서 뺀다. 전부 본전이면 null
-            long wins = closed.stream().filter(v -> v.realizedPnl().signum() > 0).count();
-            long losses = closed.stream().filter(v -> v.realizedPnl().signum() < 0).count();
+            long wins = closed.stream().filter(v -> v.periodPnl().signum() > 0).count();
+            long losses = closed.stream().filter(v -> v.periodPnl().signum() < 0).count();
             if (wins + losses > 0) {
                 winRate = BigDecimal.valueOf(wins)
                         .divide(BigDecimal.valueOf(wins + losses), 4, RoundingMode.HALF_UP);
@@ -125,7 +125,7 @@ public class StatsSummaryService {
                     .toList();
             if (!returnable.isEmpty()) {
                 avgReturnRate = returnable.stream()
-                        .map(v -> v.realizedPnl().divide(v.principal(), 6, RoundingMode.HALF_UP))
+                        .map(v -> v.periodPnl().divide(v.principal(), 6, RoundingMode.HALF_UP))
                         .reduce(BigDecimal.ZERO, BigDecimal::add)
                         .divide(BigDecimal.valueOf(returnable.size()), 4, RoundingMode.HALF_UP);
             }
@@ -142,7 +142,7 @@ public class StatsSummaryService {
     // 사이클의 실현손익(매도 확정분) — 종료 사이클이 보유 0으로 끝났으면 종료 − 원금,
     // 보유가 남은 종료 사이클(VR 롤오버·재설정)과 진행 중 사이클(쿼터매도·PRIVACY 매도·DCA SELL)은 개장 시가 기준 장부가 실현분. 진행 중인데 스냅샷이 없으면 0
     private static BigDecimal settledPnl(CycleView v, List<CyclePosition> rows) {
-        if (v.closed() && (rows.isEmpty() || rows.getLast().holdings().signum() == 0)) return v.realizedPnl();
+        if (v.closed() && (rows.isEmpty() || rows.getLast().holdings().signum() == 0)) return v.periodPnl();
         if (rows.isEmpty()) return BigDecimal.ZERO;
         return CapitalLedgerTimeline.openBasisRealized(v.cycle().openAmount(), rows, v.events());
     }

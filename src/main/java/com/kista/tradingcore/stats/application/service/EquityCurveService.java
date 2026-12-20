@@ -104,7 +104,7 @@ public class EquityCurveService {
                 if (endDate != null && date.isAfter(endDate) && book.isLastOfStrategy(view.cycle())) {
                     // 후속 없이 끝난 전략(자동 시작 꺼짐 등) — 자산에서는 빠지고 체인 전체 손익만 원금에서 계속 뺀다(곡선 손익 = summary 총손익, CQ-70)
                     if (view.closed()) {
-                        principal = principal.subtract(view.realizedPnl());
+                        principal = principal.subtract(view.periodPnl());
                         if (adj != null) principal = principal.subtract(adj.realized());
                     }
                     continue;
@@ -143,7 +143,7 @@ public class EquityCurveService {
         for (int i = 0; i < chain.size() - 1; i++) {
             CycleView prev = cycleById.get(chain.get(i).id());
             if (!prev.closed()) continue;
-            realized = realized.add(prev.realizedPnl());
+            realized = realized.add(prev.periodPnl());
             surplus = surplus.add(prev.cycle().endAmount().subtract(cycleById.get(chain.get(i + 1).id()).cycle().openAmount()).max(BigDecimal.ZERO));
         }
         return new ChainAdjustment(lastId, chain.size(), realized, surplus);

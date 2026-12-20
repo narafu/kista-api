@@ -33,6 +33,20 @@ class StrategyCycleTest {
         assertThat(ended.isEnded()).isTrue();
     }
 
+    // 통계 종료 판정 — 종료 금액과 종료일이 함께 있어야 종료(한쪽만 있으면 진행 중으로 본다)
+    @Test
+    void isClosed_requiresBothEndAmountAndEndDate() {
+        StrategyCycle open = StrategyCycle.start(UUID.randomUUID(), UUID.randomUUID(), BigDecimal.TEN, BigDecimal.TEN, LocalDate.of(2026, 1, 6));
+        StrategyCycle closed = new StrategyCycle(null, open.strategyId(), open.strategyVersionId(), BigDecimal.TEN,
+                BigDecimal.ONE, open.startDate(), LocalDate.of(2026, 2, 6), null);
+        StrategyCycle dateOnly = new StrategyCycle(null, open.strategyId(), open.strategyVersionId(), BigDecimal.TEN,
+                null, open.startDate(), LocalDate.of(2026, 2, 6), null);
+
+        assertThat(open.isClosed()).isFalse();
+        assertThat(closed.isClosed()).isTrue();
+        assertThat(dateOnly.isClosed()).isFalse();
+    }
+
     // 재투자 0% 다음 시드 — 수익이면 시작 금액(이익은 쓰지 않는 현금), 손실이면 원장, 시작 금액 0이면 원장 전액
     @Test
     void nextSeed_reinvestNone_keepsStartOnProfit_ledgerOnLoss_ledgerWhenStartZero() {
