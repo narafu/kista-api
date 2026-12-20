@@ -48,25 +48,24 @@ public class BacktestEngine {
         }
     }
 
-    // candles는 command.from()~to() 구간이 날짜 오름차순으로 정렬돼 들어온다고 가정한다 (조달은 호출측 책임)
+    // 기준 매매표가 필요 없는 호출용(VR·INFINITE 테스트 등) — 빈 맵이면 PRIVACY는 전 구간 "기준 매매표 미수신"으로 돈다
     public Output run(List<DailyCandle> candles, BacktestCommand command) {
-        if (candles.isEmpty()) return new Output(List.of(), 0, 0, List.of(), List.of());
-        return switch (command.type()) {
-            case VR -> runDays(candles, new VrBacktestKind(command, candles.getFirst()));
-            case INFINITE -> runDays(candles, new InfiniteBacktestKind(command, candles.getFirst().close()));
-            // PRIVACY는 기준 매매표가 있어야 주문을 만들 수 있다 — 맵을 받는 3-arg 오버로드를 쓰라는 신호로 명확히 실패시킨다
-            case PRIVACY -> throw new IllegalArgumentException("이 전략은 백테스트를 지원하지 않습니다.");
-            // DCA는 규칙 목록·지표 입력이 필요하다 — runDca를 쓰라는 신호로 명확히 실패시킨다
-            case DCA -> throw new IllegalArgumentException("DCA 백테스트는 전용 요청으로 실행해야 합니다.");
-        };
+        return run(candles, command, Map.of());
     }
 
-    // PRIVACY 전용 진입점 — 기준 매매표 조회는 DB I/O라 순수 도메인에서 못 하므로 날짜별 맵을 호출측(BacktestService)이 미리 조달한다
-    // 맵에 키가 없는 날짜는 "기준 매매표 미수신"과 동일 취급 (그날 주문 없음)
+    // 시드 전략(VR·INFINITE·PRIVACY) 진입점 — candles는 command.from()~to() 구간이 날짜 오름차순으로 정렬돼 들어온다고 가정한다(조달은 호출측 책임)
+    // privacyBases: PRIVACY 기준 매매표 — 조회는 DB I/O라 순수 도메인에서 못 하므로 호출측(BacktestService)이 미리 조달한다.
+    // 키가 없는 날짜는 "기준 매매표 미수신"(그날 주문 없음)이고 다른 전략은 읽지 않는다
     public Output run(List<DailyCandle> candles, BacktestCommand command, Map<LocalDate, PrivacyTradeBase> privacyBases) {
-        if (command.type() != StrategyType.PRIVACY) return run(candles, command);
         if (candles.isEmpty()) return new Output(List.of(), 0, 0, List.of(), List.of());
-        return runDays(candles, new PrivacyBacktestKind(command, candles.getFirst().close(), privacyBases));
+        BacktestKind kind = switch (command.type()) {
+            case VR -> new VrBacktestKind(command, candles.getFirst());
+            case INFINITE -> new InfiniteBacktestKind(command, candles.getFirst().close());
+            case PRIVACY -> new PrivacyBacktestKind(command, candles.getFirst().close(), privacyBases);
+            // DCA는 규칙 목록·지표 입력이 필요하다 — 서비스가 먼저 거절하므로 여기 오면 호출 오류
+            case DCA -> throw new IllegalArgumentException("DCA 백테스트는 전용 요청으로 실행해야 합니다.");
+        };
+        return runDays(candles, kind);
     }
 
     // DCA 전용 진입점 — 규칙 목록·현금 흐름 방식·지표/공포탐욕 입력이 있어 run()과 분리했다
