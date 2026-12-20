@@ -8455,7 +8455,7 @@
           "required" : false,
           "schema" : {
             "default" : 0,
-            "type" : "number"
+            "type" : [ "number", "null" ]
           }
         }, {
           "in" : "query",
@@ -8463,14 +8463,14 @@
           "required" : false,
           "schema" : {
             "format" : "int32",
-            "type" : "integer"
+            "type" : [ "integer", "null" ]
           }
         }, {
           "in" : "query",
           "name" : "vrBandWidth",
           "required" : false,
           "schema" : {
-            "type" : "number"
+            "type" : [ "number", "null" ]
           }
         }, {
           "in" : "query",
@@ -8478,7 +8478,7 @@
           "required" : false,
           "schema" : {
             "format" : "int32",
-            "type" : "integer"
+            "type" : [ "integer", "null" ]
           }
         }, {
           "in" : "query",
@@ -8487,14 +8487,14 @@
           "schema" : {
             "default" : 0,
             "format" : "int32",
-            "type" : "integer"
+            "type" : [ "integer", "null" ]
           }
         }, {
           "in" : "query",
           "name" : "vrInitialValue",
           "required" : false,
           "schema" : {
-            "type" : "number"
+            "type" : [ "number", "null" ]
           }
         }, {
           "in" : "query",
@@ -8502,14 +8502,14 @@
           "required" : false,
           "schema" : {
             "format" : "int32",
-            "type" : "integer"
+            "type" : [ "integer", "null" ]
           }
         }, {
           "in" : "query",
           "name" : "initialAvgPrice",
           "required" : false,
           "schema" : {
-            "type" : "number"
+            "type" : [ "number", "null" ]
           }
         }, {
           "in" : "query",
@@ -8517,7 +8517,7 @@
           "required" : false,
           "schema" : {
             "format" : "int32",
-            "type" : "integer"
+            "type" : [ "integer", "null" ]
           }
         }, {
           "in" : "query",
@@ -8525,7 +8525,7 @@
           "required" : false,
           "schema" : {
             "format" : "int32",
-            "type" : "integer"
+            "type" : [ "integer", "null" ]
           }
         }, {
           "in" : "query",
@@ -8533,7 +8533,7 @@
           "required" : false,
           "schema" : {
             "format" : "int32",
-            "type" : "integer"
+            "type" : [ "integer", "null" ]
           }
         }, {
           "in" : "query",
@@ -8541,14 +8541,14 @@
           "required" : false,
           "schema" : {
             "format" : "int32",
-            "type" : "integer"
+            "type" : [ "integer", "null" ]
           }
         }, {
           "in" : "query",
           "name" : "vrInitialPoolLimitRate",
           "required" : false,
           "schema" : {
-            "type" : "number"
+            "type" : [ "number", "null" ]
           }
         }, {
           "in" : "query",
@@ -8556,7 +8556,7 @@
           "required" : false,
           "schema" : {
             "format" : "int32",
-            "type" : "integer"
+            "type" : [ "integer", "null" ]
           }
         }, {
           "in" : "query",
@@ -8564,21 +8564,21 @@
           "required" : false,
           "schema" : {
             "format" : "int32",
-            "type" : "integer"
+            "type" : [ "integer", "null" ]
           }
         }, {
           "in" : "query",
           "name" : "vrPoolLimitFloor",
           "required" : false,
           "schema" : {
-            "type" : "number"
+            "type" : [ "number", "null" ]
           }
         }, {
           "in" : "query",
           "name" : "cycleAutoStart",
           "required" : false,
           "schema" : {
-            "type" : "boolean"
+            "type" : [ "boolean", "null" ]
           }
         }, {
           "in" : "query",
@@ -8586,7 +8586,7 @@
           "required" : false,
           "schema" : {
             "format" : "int32",
-            "type" : "integer"
+            "type" : [ "integer", "null" ]
           }
         } ],
         "responses" : {
