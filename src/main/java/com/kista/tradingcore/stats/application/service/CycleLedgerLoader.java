@@ -73,13 +73,20 @@ class CycleLedgerLoader {
                 Map.of(strategy.id(), strategy), _ -> currency);
     }
 
-    // 이미 읽은 사이클(성과 목록 한 페이지)에 전략·계좌 통화·투자금 이력을 붙인다
+    // 이미 읽은 사이클(성과 목록 한 페이지)에 전략·계좌 통화·투자금 이력을 붙인다.
+    // 페이지 조회와 이 조회 사이에 전략·계좌가 삭제되면 그 사이클은 뺀다(삭제 표시가 있으면 조회에서 숨는다) — 목록이 NPE로 500이 되지 않게
     List<CycleView> viewsOf(UUID userId, List<StrategyCycle> cycles) {
         Map<UUID, Strategy> strategies = strategyPort.findAllByIds(
                 cycles.stream().map(StrategyCycle::strategyId).collect(Collectors.toSet()));
         Map<UUID, Currency> currencyByAccount = accountPort.findByUserId(userId).stream()
                 .collect(Collectors.toMap(Account::id, a -> a.broker().getCurrency()));
-        return toViews(cycles, strategies, strategy -> currencyByAccount.get(strategy.accountId()));
+        List<StrategyCycle> visible = cycles.stream()
+                .filter(c -> {
+                    Strategy strategy = strategies.get(c.strategyId());
+                    return strategy != null && currencyByAccount.containsKey(strategy.accountId());
+                })
+                .toList();
+        return toViews(visible, strategies, strategy -> currencyByAccount.get(strategy.accountId()));
     }
 
     // 사이클이 없으면 투자금 이력 조회를 건너뛴다

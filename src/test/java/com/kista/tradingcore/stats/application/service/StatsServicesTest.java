@@ -209,6 +209,17 @@ class StatsServicesTest {
         verify(cyclePositionPort, never()).findByCycleIdsAndRange(any(), any(), any());
     }
 
+    // 페이지 조회 뒤 전략이 삭제돼 전략 조회에서 빠지면 그 사이클만 빼고 목록은 정상 응답한다
+    @Test
+    void cyclePerformance_skipsCycleWhoseStrategyWasDeletedMeanwhile() {
+        when(accountPort.findByUserId(USER_ID)).thenReturn(List.of(testAccount()));
+        StrategyCycle cycle = closedCycle("1000.00", "1100.00", "2026-01-01", "2026-01-31");
+
+        CursorPage<CyclePerformance> page = perfPage(List.of(cycle));
+
+        assertThat(page.items()).isEmpty();
+    }
+
     // 사이클 성과 행은 금액 단위가 되는 계좌 통화를 싣는다
     @Test
     void cyclePerformance_carriesAccountCurrency() {
