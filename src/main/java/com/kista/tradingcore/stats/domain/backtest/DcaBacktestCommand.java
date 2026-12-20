@@ -12,24 +12,23 @@ public record DcaBacktestCommand(
         StrategyTicker ticker,          // 거래 종목
         LocalDate from,                 // 시뮬레이션 시작일
         LocalDate to,                   // 시뮬레이션 종료일
-        BigDecimal seed,                // 시작 예수금 (USD, null=0)
-        Integer initialHoldings,        // 시작 보유 수량 (null/0이면 빈 포지션)
+        BigDecimal seed,                // 시작 예수금 (USD, null이면 0 = 시드 없음)
+        Integer initialHoldings,        // 시작 보유 수량 (null이면 0 = 빈 포지션)
         BigDecimal initialAvgPrice,     // 시작 평단가 (initialHoldings>0이면 필수)
         DcaCashFlowMode cashFlowMode,   // 현금 흐름 방식 (null이면 회차마다 입금)
         DcaStrategyConfig config        // 규칙 1~10개 — ruleKey는 요청 DTO가 입력 순서로 "rule-N"을 붙인다
 ) {
+    public DcaBacktestCommand {
+        if (seed == null) {
+            seed = BigDecimal.ZERO; // 생략 = 시드 없음
+        }
+        if (initialHoldings == null) {
+            initialHoldings = 0; // 생략 = 빈 포지션
+        }
+    }
+
     // 미입력이면 DcaCashFlowMode.DEFAULT
     public DcaCashFlowMode cashFlowModeOrDefault() {
         return cashFlowMode != null ? cashFlowMode : DcaCashFlowMode.DEFAULT;
-    }
-
-    // seed 미입력(null) 시 0 취급
-    public BigDecimal seedOrZero() {
-        return seed != null ? seed : BigDecimal.ZERO;
-    }
-
-    // 시작 보유 수량 — 미입력이면 0
-    public int holdingsOrZero() {
-        return initialHoldings != null ? initialHoldings : 0;
     }
 }

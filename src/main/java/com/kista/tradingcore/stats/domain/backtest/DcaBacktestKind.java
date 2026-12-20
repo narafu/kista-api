@@ -52,7 +52,7 @@ final class DcaBacktestKind extends BacktestKind {
     int dataGapRounds;       // 데이터 결측으로 건너뛴 판정 건수(규칙 × 실행일)
 
     DcaBacktestKind(DcaBacktestCommand command, DcaMarketInputs inputs, BigDecimal day0Close) {
-        super(command.ticker(), command.seedOrZero(), command.holdingsOrZero(), command.initialAvgPrice(), day0Close);
+        super(command.ticker(), command.seed(), command.initialHoldings(), command.initialAvgPrice(), day0Close);
         this.command = command;
         this.inputs = inputs;
         this.window = new IndicatorWindow(inputs.indicatorCandles());

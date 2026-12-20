@@ -15,7 +15,7 @@ public record BacktestCommand(
         StrategyTicker ticker,    // 거래 종목
         LocalDate from,            // 시뮬레이션 시작일
         LocalDate to,              // 시뮬레이션 종료일
-        BigDecimal seed,           // 시작 예수금 (USD)
+        BigDecimal seed,           // 시작 예수금 (USD, null이면 0 = 시드 없음)
         Integer divisionCount,     // INFINITE 전용 분할 수 (VR/PRIVACY는 무시)
         BigDecimal vrBandWidth,    // VR 전용 밴드 폭 (% 단위, 예: 15.00)
         Integer vrIntervalWeeks,   // VR 전용 롤오버 주기 (주)
@@ -28,6 +28,9 @@ public record BacktestCommand(
         CycleRestartInput cycleRestartInput // INFINITE/PRIVACY 사이클 종료 후 재시작 정책 (null이거나 빈 값은 자동 시작·재투자 100% — VR은 무시)
 ) {
     public BacktestCommand {
+        if (seed == null) {
+            seed = BigDecimal.ZERO; // 생략 = 시드 없음(보유 수량만으로 시작)
+        }
         if (vrRecurringAmount == null) {
             vrRecurringAmount = 0; // 생략 = 거치
         }
@@ -48,10 +51,5 @@ public record BacktestCommand(
     // 사이클 재시작 정책 — 미입력 값은 자동 시작·전액 재투자(기존 백테스트 결과 호환)
     public CycleRestartPolicy cycleRestart() {
         return cycleRestartInput != null ? cycleRestartInput.applyTo(CycleRestartPolicy.REINVEST_ALL) : CycleRestartPolicy.REINVEST_ALL;
-    }
-
-    // seed 미입력(null) 시 0 취급 — holdings만으로 시작하는 백테스트 지원을 위한 null-safe 접근자
-    public BigDecimal seedOrZero() {
-        return seed != null ? seed : BigDecimal.ZERO;
     }
 }
