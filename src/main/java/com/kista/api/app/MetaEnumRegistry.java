@@ -86,7 +86,7 @@ public final class MetaEnumRegistry {
             new Spec<>("dcaExecutionStatuses", DcaExecutionStatus.class, DcaExecutionStatus::getLabel),
             new Spec<>("dcaSizingTypes", DcaSizingType.class, DcaSizingType::getLabel),
             new Spec<>("dcaShortfallPolicies", DcaShortfallPolicy.class, DcaShortfallPolicy::getLabel),
-            new Spec<>("dcaCashFlowModes", DcaCashFlowMode.class, DcaCashFlowMode::getLabel),
+            new Spec<>("dcaCashFlowModes", DcaCashFlowMode.class, DcaCashFlowMode::getLabel, DcaCashFlowMode::getDescription),
             new Spec<>("userStatuses", UserStatus.class, UserStatus::getLabel),
             new Spec<>("userRoles", UserRole.class, UserRole::getLabel),
             new Spec<>("recurringModes", RecurringMode.class, RecurringMode::getLabel),
