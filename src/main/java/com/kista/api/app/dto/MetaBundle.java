@@ -69,7 +69,7 @@ public record MetaBundle(
         List<EnumMeta> marketSessions,         // 시장 주문 접수 세션 목록
         @Schema(description = "벤치마크 자산 종류 목록")
         List<EnumMeta> benchmarkAssetTypes,    // 벤치마크 자산 종류 목록
-        @Schema(description = "ETF 벤치마크 심볼 목록 (description=ETF 정식 명칭)")
+        @Schema(description = "ETF 벤치마크 심볼 목록 (label=티커)")
         List<EnumMeta> etfBenchmarkSymbols,    // ETF 벤치마크 심볼 목록
         @Schema(description = "가계부 그룹 초대 상태 목록")
         List<EnumMeta> financeInvitationStatuses, // 가계부 그룹 초대 상태 목록

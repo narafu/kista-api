@@ -31,13 +31,10 @@
 
 ### 텔레그램 로컬 테스트
 - `api.telegram.org:443` TCP가 ISP 레벨에서 차단될 수 있음 — 로컬 `curl .../sendMessage` 테스트 시 VPN 필요
-- 로컬 Docker에서 Telegram 인바운드(callback_query) 동작 불가 — Telegram 서버가 localhost 미접근
 - 로컬 승인: `curl -s -X POST http://localhost:8080/api/auth/dev-approve/<UUID>` (`DevAuthController`, `@Profile("local")` 전용)
 
-### Telegram Webhook 등록
-- `/telegram/webhook` 엔드포인트가 있어도 `setWebhook` API 미호출 시 버튼 클릭(callback_query) 이벤트 미수신
-- 등록: `curl -X POST "https://api.telegram.org/bot{TOKEN}/setWebhook" -d '{"url":"https://api.kista-app.com/telegram/webhook"}'`
-- 배포 URL 변경 시 재등록 필요
+### Telegram Webhook 없음
+- 앱은 텔레그램 Update를 받지 않는다(웹훅·봇 명령·승인 버튼 없음, `decisions.md`). 관리자 봇에 웹훅이 남아 있으면 `curl -X POST "https://api.telegram.org/bot{TOKEN}/deleteWebhook"`로 지운다. 확인: `getWebhookInfo`의 `url`이 빈 문자열
 
 ### Docker 빌드 OOM
 - `gradle.properties`는 Dockerfile에 복사되지 않음 — JVM이 컨테이너 메모리 ~25%를 힙으로 자동 할당해 BuildKit OOM 유발
@@ -88,6 +85,7 @@ gh workflow run "Server Deploy" --repo narafu/kista-api          # 수동 재배
 - **가동 여부**: UptimeRobot(무료) → `https://api.kista-app.com/actuator/health` 5분 간격 외부 체크, 알림 채널(이메일/텔레그램) 연결
 - **스케줄러 미실행 감지(dead-man's switch)**: healthchecks.io(무료) — `HeartbeatPort`/`HeartbeatAdapter`가 `TradingOpenScheduler`(거래일 실제 개장 시각 1회 예약)·`TradingCloseScheduler`(거래일 실제 마감 30분 전) 정상 완료 시에만 ping(healthchecks.io 체크 cron은 개장 22:30·마감 04:30, 배치가 없는 휴장일 등은 22:35·04:35 하트비트 슬롯이 대신 핑 — `scheduler-time-table.md`)(배치가 예외로 실패하면 미발송 — `SchedulerJobRunner.run`의 완료 여부). `HEARTBEAT_OPEN_URL`/`HEARTBEAT_CLOSE_URL` 미설정 시 핑 생략(배포 안전) — healthchecks.io 콘솔에서 각 체크 예상 주기 등록 필요
 - **메트릭 가시성**: Grafana Cloud OTLP push — 호스팅 위치 무관하게 `micrometer-registry-otlp`가 앱에서 직접 `management.otlp.metrics.export.url`로 60초 간격 push (`GRAFANA_CLOUD_OTLP_*` 환경변수, kista-infra의 `secrets/kista-api.env`로 관리 — 값 목록은 저장소 루트 `.env.example` 참고)
+  - 운영 HTTP로 여는 actuator는 health뿐(`application-prod.yml` exposure, OpenAPI·Swagger UI도 운영에서 끔). Caddy 스니펫도 health 밖의 `/actuator`와 문서 경로를 404로 막는다 — 지표는 push라 `/actuator/prometheus`를 외부에서 긁지 않는다
   - 대시보드 JSON: `deploy/grafana/kista-api-dashboard.json` — Grafana Cloud 계정 유실 시 재구성용, Dashboards → New → Import로 재적용
   - **Import 시 주의**: 대시보드 JSON Model 편집창(Settings → JSON Model)은 계정이 이미 v2 스키마(`elements`/`layout`)로 마이그레이션된 경우 구버전 `panels`/`gridPos` JSON을 거부함(`Missing property "elements"` 등) — 기존 대시보드를 고치려 하지 말고 **Import로 새로 생성** 후 기존 것 삭제
   - Grafana Cloud 메트릭 이름은 Micrometer 관례와 다를 수 있음 — 예: 업타임은 `process_uptime_seconds`가 아니라 **`process_uptime_milliseconds`**(단위도 ms). 확인 방법: Explore에서 `{application="kista-api"}`로 전체 시리즈 조회 후 이름 확인
@@ -121,7 +119,7 @@ docker exec kista-api-postgres-1 pg_restore -U kista -d kistadb --data-only --di
 ```
 
 ### 배포 직전 EPR 정리 런북
-**자동 검사**: kista-infra `Reconcile App`이 서버 적용 직전 이 레포 `deploy/hooks/pre-apply.sh`를 실행한다 — 이미지가 바뀌는 role이 kista-worker면 `public.event_publication`과 레거시 `trading.event_publication`(3 role 시절 잔여 row)의 미완료 row를 조회해, 이벤트 클래스·리스너 클래스·리스너 메서드가 **그 role의 배포 대상 커밋** 소스에 있는지 확인하고(`epr-orphans.sh`, `EPR_REF`) 없으면 적용을 막는다(조회 실패도 차단). 막히면 아래 절차로 정리한 뒤 앱 커밋의 deploy 잡을 Re-run(또는 kista-infra `Reconcile App` 재실행). 긴급 우회는 workflow_dispatch `force=true`. 소스 존재만 보므로 이벤트 필드 구조 변경(역직렬화 불일치)은 잡지 못한다.
+**자동 검사**: kista-infra `Reconcile App`이 서버 적용 직전 이 레포 `deploy/hooks/pre-apply.sh`를 실행한다 — 이미지가 바뀌는 role이 kista-worker면 `public.event_publication`과 레거시 `trading.event_publication`(3 role 시절 잔여 row)의 미완료 row를 조회해, 이벤트 클래스·리스너 클래스·리스너 메서드가 **그 role의 배포 대상 커밋** 소스에 있는지 확인하고(`epr-orphans.sh`, `EPR_REF`) 없으면 적용을 막는다(조회 실패도 차단). 막히면 아래 절차로 정리한 뒤 앱 커밋의 deploy 잡을 Re-run(또는 kista-infra `Reconcile App` 재실행). 긴급 우회는 kista-infra Actions에서 `Reconcile App`을 직접 실행해 `force=true`와 `config`·`roles`에 목표 SHA를 넣는다(비우면 state 유지라 "변경 없음"으로 끝난다). 이 레포 Server Deploy에는 force 입력이 없다 — App 토큰의 force는 infra가 거부한다. 소스 존재만 보므로 이벤트 필드 구조 변경(역직렬화 불일치)은 잡지 못한다.
 
 이벤트 클래스 또는 리스너(`@TransactionalEventListener`/`@EventListener` 메서드 소유 클래스)를 다른 패키지로 옮기거나 개명한 커밋은, 재발행 role(kista-worker, `public.event_publication`)의 이미지 교체 **직전**에 옛 이름으로 남은 미완료 row를 확인·삭제한다. 삭제된 미완료 알림은 유실되므로 필요하면 배포 공지에 명시한다. `completion_date`를 채워 "완료"로 위장하는 방식은 리스너 실행 없이 완료 처리되므로 금지.
 

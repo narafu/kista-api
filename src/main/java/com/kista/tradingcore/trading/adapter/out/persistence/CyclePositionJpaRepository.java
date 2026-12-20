@@ -60,18 +60,6 @@ interface CyclePositionJpaRepository extends JpaRepository<CyclePositionEntity, 
             @Param("from") Instant from,
             @Param("to") Instant to);
 
-    // 사용자 스코프 전략별 최신 포지션 1건 (관리자 /status — 본인 데이터만, native, 통화 표기는 서비스가 계좌에서 해석)
-    @Query(value = """
-            SELECT DISTINCT ON (s.id) cp.* FROM trading.cycle_position cp
-            JOIN trading.strategy_cycle sc ON cp.strategy_cycle_id = sc.id
-            JOIN trading.strategy s ON sc.strategy_id = s.id
-            JOIN trading.accounts a ON s.account_id = a.id
-            WHERE a.user_id = :userId
-              AND s.deleted_at IS NULL AND a.deleted_at IS NULL
-            ORDER BY s.id, cp.created_at DESC, cp.id DESC
-            """, nativeQuery = true)
-    List<CyclePositionEntity> findLatestPerStrategyByUserId(@Param("userId") UUID userId);
-
     // 사용자 스코프 범위 조회 (통계 — created_at 오름차순, native, DCA 포함: DCA도 자기 원장 스냅샷을 가진다)
     @Query(value = """
             SELECT cp.* FROM trading.cycle_position cp

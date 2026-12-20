@@ -21,7 +21,7 @@ import org.springframework.transaction.event.TransactionalEventListener;
 @RequiredArgsConstructor
 public class CompositeUserNotificationAdapter implements UserNotificationPort {
 
-    private final TelegramUserNotificationAdapter telegram; // 인라인 버튼 지원 — 관리자 알림 전용
+    private final TelegramUserNotificationAdapter telegram; // 관리자 봇 알림 + 사용자 봇 알림
     private final FcmAdapter fcm;                           // FCM 푸시 — 사용자 채널 라우팅
     private final UserPort userPort;                        // 이벤트 payload가 ID만 담아 실행 시점 재조회
 
@@ -35,7 +35,7 @@ public class CompositeUserNotificationAdapter implements UserNotificationPort {
         if (user.status() == UserStatus.ACTIVE) {
             notifyAutoApprovedUser(NotificationRecipients.from(user)); // 승인 불필요 설정이라 즉시 활성화된 신규 가입 — 정보성 알림만
         } else {
-            notifyNewUser(NotificationRecipients.from(user)); // 승인 대기 — 승인/거절 버튼 포함
+            notifyNewUser(NotificationRecipients.from(user)); // 승인 대기 — 승인·거절은 관리자 웹 화면에서
         }
     }
 
@@ -54,7 +54,7 @@ public class CompositeUserNotificationAdapter implements UserNotificationPort {
         notifyNewUser(NotificationRecipients.from(userPort.findByIdOrThrow(event.userId())));
     }
 
-    // 관리자 알림 — 채널 무관, 항상 Telegram (인라인 버튼 필요)
+    // 관리자 알림 — 채널 무관, 항상 관리자 봇 Telegram
     @Override
     public void notifyNewUser(NotificationRecipient user) {
         telegram.notifyNewUser(user);

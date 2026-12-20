@@ -140,15 +140,6 @@ class OrderPersistenceAdapterDbTest extends DataJpaTestBase {
         assertThat(adapter.findCancelledByCycleAndDate(cycleId, LocalDate.now())).hasSize(1);
     }
 
-    @Test
-    void findByUser는_전_종목을_반환한다() {
-        LocalDate day = LocalDate.now();
-        insertOrderForAccount(accountId, cycleId, day, "SOXL", "BUY", "PLACED", null, null);
-        insertOrderForAccount(accountId, cycleId, day, "TQQQ", "BUY", "PLACED", null, null);
-
-        assertThat(adapter.findByUser(userId, day, day)).extracting(Order::ticker)
-                .containsExactlyInAnyOrder(StrategyTicker.SOXL, StrategyTicker.TQQQ);
-    }
     // 주문 1건 직접 삽입 헬퍼
     private void insertOrder(UUID cId, String direction, String status,
                              Integer filledQuantity, BigDecimal filledPrice) {

@@ -34,11 +34,6 @@ public class UserPersistenceAdapter implements UserPort {
     }
 
     @Override
-    public Optional<User> findByTelegramChatId(String chatId) {
-        return jpaRepository.findByTelegramChatId(chatId).map(UserEntity::toModel);
-    }
-
-    @Override
     public User save(User user) {
         return jpaRepository.save(UserEntity.fromModel(user)).toModel();
     }

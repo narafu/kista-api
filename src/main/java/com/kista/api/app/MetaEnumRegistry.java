@@ -97,7 +97,7 @@ public final class MetaEnumRegistry {
             new Spec<>("notificationTypes", NotificationType.class, NotificationType::getLabel),
             new Spec<>("marketSessions", MarketSession.class, MarketSession::getLabel),
             new Spec<>("benchmarkAssetTypes", BenchmarkAssetType.class, BenchmarkAssetType::getLabel),
-            new Spec<>("etfBenchmarkSymbols", EtfBenchmarkSymbol.class, EtfBenchmarkSymbol::name, EtfBenchmarkSymbol::description), // 라벨=심볼, 설명=ETF 정식 명칭
+            new Spec<>("etfBenchmarkSymbols", EtfBenchmarkSymbol.class, EtfBenchmarkSymbol::name), // 라벨=티커(정식 명칭 없음)
             new Spec<>("financeInvitationStatuses", FinanceGroupInvitation.Status.class, FinanceGroupInvitation.Status::getLabel),
             new Spec<>("financeGroupRoles", FinanceGroup.MemberRole.class, FinanceGroup.MemberRole::getLabel),
             new Spec<>("nextOrdersSkipReasons", NextOrdersPreview.SkipReason.class, NextOrdersPreview.SkipReason::getLabel),

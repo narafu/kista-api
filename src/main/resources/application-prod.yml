@@ -21,6 +21,12 @@ kista:
   role: ${KISTA_ROLE}
 
 management:
+  endpoints:
+    web:
+      exposure:
+        # 운영 HTTP로 여는 actuator는 health뿐 — 지표는 OTLP push(아래)로 Grafana Cloud에 가므로 metrics·prometheus 웹 노출이 필요 없다.
+        # health는 Docker 헬스체크(readiness)·Caddy health_uri(liveness)·UptimeRobot(/actuator/health)이 쓴다. Caddy 스니펫도 나머지 /actuator를 404로 막는다
+        include: health
   health:
     probes:
       enabled: true  # /actuator/health/liveness + /actuator/health/readiness 활성화
@@ -40,3 +46,11 @@ logging:
   level:
     root: WARN
     com.kista: INFO
+
+# 운영에서는 OpenAPI 문서·Swagger UI를 끈다 — kista-ui 타입 생성(scripts/fetch-spec.mjs)은 로컬 kista-api의 /api-docs만 읽는다.
+# 공개 스펙 회귀는 OpenApiSpecSnapshotTest(test 프로필)가 본다
+springdoc:
+  api-docs:
+    enabled: false
+  swagger-ui:
+    enabled: false

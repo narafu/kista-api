@@ -14,7 +14,6 @@ import com.kista.api.user.domain.model.UserStatus;
 
 interface UserJpaRepository extends JpaRepository<UserEntity, UUID> {
     Optional<UserEntity> findByKakaoId(String kakaoId);
-    Optional<UserEntity> findByTelegramChatId(String chatId); // 텔레그램 봇 명령 발신자 식별용
     List<UserEntity> findAllByOrderByCreatedAtDesc(); // 관리자 전체 조회 — 최신순
     List<UserEntity> findAllByStatus(UserStatus status); // 상태별 조회 (관리자용)
     @Query("SELECT u.id FROM UserEntity u WHERE u.status = :status")
