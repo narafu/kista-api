@@ -349,7 +349,8 @@ class BacktestServiceTest {
         // 고정 시계 2026-01-06 03:00Z = 뉴욕 2026-01-05 22:00 — 16:16이 지나 그날 봉이 확정됐다
         verify(candlePort).dailyCandles("TQQQ", DailyCandleQuery.range(FROM, LocalDate.of(2026, 1, 5), DailyCandleQuery.Adjustment.SPLIT));
         // 실제 마지막 일봉(목 데이터 1/5) 날짜로 안내한다
-        assertThat(result.warnings()).contains("종료일 2030-01-01의 일봉은 아직 확정되지 않아 2024-01-05까지 계산했습니다.");
+        // 엔진 경고보다 앞, 맨 첫 줄 — DCA 백테스트와 같은 자리
+        assertThat(result.warnings().getFirst()).isEqualTo("종료일 2030-01-01의 일봉은 아직 확정되지 않아 2024-01-05까지 계산했습니다.");
     }
 
     @Test
