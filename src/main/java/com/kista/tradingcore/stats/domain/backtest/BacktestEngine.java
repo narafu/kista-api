@@ -191,6 +191,6 @@ public class BacktestEngine {
 
     // 시작 보유분 시장가 평가금 = 첫 캔들 종가 × 보유수량 (보유 없으면 0)
     public static BigDecimal initialStockValue(BacktestCommand command, BigDecimal day0Close) {
-        return BacktestKind.stockValue(command.initialHoldings() != null ? command.initialHoldings() : 0, day0Close);
+        return BacktestKind.stockValue(command.initialHoldings(), day0Close);
     }
 }

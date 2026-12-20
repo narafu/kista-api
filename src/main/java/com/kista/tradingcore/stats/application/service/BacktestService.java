@@ -95,7 +95,7 @@ public class BacktestService {
         if (command.seed().signum() < 0) {
             throw new IllegalArgumentException("예수금은 0 이상이어야 합니다.");
         }
-        int initialHoldings = BootstrapPosition.validate(command.initialHoldings() == null ? null : BigDecimal.valueOf(command.initialHoldings()),
+        int initialHoldings = BootstrapPosition.validate(BigDecimal.valueOf(command.initialHoldings()),
                 command.initialAvgPrice()).intValueExact(); // 정수 보유
         boolean hasSeed = command.seed().signum() > 0;
         if (!hasSeed && initialHoldings <= 0) {

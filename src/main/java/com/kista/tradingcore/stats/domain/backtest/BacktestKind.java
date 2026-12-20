@@ -39,7 +39,7 @@ abstract sealed class BacktestKind permits VrBacktestKind, InfiniteBacktestKind,
     // 원금·사이클 시작 금액의 보유분은 첫 캔들 종가 평가금 — 수익률 기준(첫 포인트 총자산)과 같은 기준이다
     // (운영 startAmount는 등록 시점 시장가지만 백테스트엔 그 조회가 없어 첫 캔들 종가로 근사)
     BacktestKind(BacktestCommand command, BigDecimal day0Close) {
-        this(command.ticker(), command.seed(), command.initialHoldings() != null ? command.initialHoldings() : 0,
+        this(command.ticker(), command.seed(), command.initialHoldings(),
                 command.initialAvgPrice(), day0Close);
     }
 
