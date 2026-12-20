@@ -3488,7 +3488,7 @@
         "required" : [ "benchmarkCurrency", "investmentCurrency", "notice" ],
         "type" : "object"
       },
-      "HousingBenchmarkQuintileCagr" : {
+      "HousingBenchmarkQuintileRates" : {
         "properties" : {
           "fifthQuintile" : {
             "type" : [ "number", "null" ]
@@ -3566,10 +3566,10 @@
             "type" : "array"
           },
           "quintileCagr" : {
-            "$ref" : "#/components/schemas/HousingBenchmarkQuintileCagr"
+            "$ref" : "#/components/schemas/HousingBenchmarkQuintileRates"
           },
           "quintilePeriodReturn" : {
-            "$ref" : "#/components/schemas/HousingBenchmarkQuintileCagr"
+            "$ref" : "#/components/schemas/HousingBenchmarkQuintileRates"
           },
           "sourceUpdatedDate" : {
             "format" : "date",

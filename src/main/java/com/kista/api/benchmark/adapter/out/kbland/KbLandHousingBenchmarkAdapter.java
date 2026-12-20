@@ -5,6 +5,7 @@ import com.kista.api.benchmark.domain.model.HousingBenchmarkPrice;
 import com.kista.api.benchmark.domain.model.HousingPriceIndex;
 import com.kista.api.benchmark.application.port.output.HousingBenchmarkFeedPort;
 import lombok.RequiredArgsConstructor;
+import org.jspecify.annotations.Nullable;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.core.ParameterizedTypeReference;
 import org.springframework.stereotype.Component;
@@ -65,7 +66,7 @@ class KbLandHousingBenchmarkAdapter implements HousingBenchmarkFeedPort {
             for (KbLandMonthlyPrice monthlyPrice : region.dataList()) {
                 LocalDate baseMonth = parseBaseMonth(monthlyPrice.baseMonth());
                 if (baseMonth == null || !hasCompleteQuintileData(monthlyPrice)) {
-                    log.warn("KB Land 5분위 가격 결측 스킵: region={}({}), baseMonth={}",
+                    log.warn("KB Land 5분위 가격 결측·형식 오류 스킵: region={}({}), baseMonth={}",
                             region.regionCode(), region.regionName(), monthlyPrice.baseMonth());
                     continue;
                 }
@@ -159,7 +160,7 @@ class KbLandHousingBenchmarkAdapter implements HousingBenchmarkFeedPort {
     }
 
     // 형식 오류·null은 null — 호출부가 그 행만 건너뛴다
-    private static LocalDate parseBaseMonth(String value) {
+    private static @Nullable LocalDate parseBaseMonth(String value) {
         if (value == null) return null;
         try {
             return YearMonth.parse(value, BASE_MONTH_FORMATTER).atDay(1);

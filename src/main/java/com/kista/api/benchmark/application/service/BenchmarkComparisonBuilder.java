@@ -38,7 +38,20 @@ final class BenchmarkComparisonBuilder {
             BenchmarkComparison.Benchmark benchmark,
             List<InvestmentPoint> investmentPoints,
             Map<LocalDate, BigDecimal> benchmarkPrices) {
-        if (investmentPoints.isEmpty()) {
+        return build(scope, strategy, investmentCurrency, benchmark, !investmentPoints.isEmpty(), investmentPoints, benchmarkPrices);
+    }
+
+    // hasInvestmentData: 원본 투자 시리즈에 포인트가 있었는지. 아파트는 투자 지수를 조사일로 스냅한 뒤 넘기므로
+    // 스냅 결과가 비어도 원본이 있으면 "투자 데이터 없음"이 아니라 겹침 부족이다
+    BenchmarkComparison build(
+            BenchmarkScope scope,
+            StrategyRef strategy,
+            Currency investmentCurrency,
+            BenchmarkComparison.Benchmark benchmark,
+            boolean hasInvestmentData,
+            List<InvestmentPoint> investmentPoints,
+            Map<LocalDate, BigDecimal> benchmarkPrices) {
+        if (!hasInvestmentData) {
             return empty(scope, strategy, investmentCurrency, benchmark, BenchmarkEmptyReason.NO_INVESTMENT_DATA);
         }
 
@@ -107,7 +120,7 @@ final class BenchmarkComparisonBuilder {
                 null);
     }
 
-    static BenchmarkComparison empty(
+    private static BenchmarkComparison empty(
             BenchmarkScope scope,
             StrategyRef strategy,
             Currency investmentCurrency,

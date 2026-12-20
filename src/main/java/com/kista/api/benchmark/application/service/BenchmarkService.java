@@ -95,13 +95,9 @@ public class BenchmarkService {
                 BenchmarkAssetType.HOUSING, regionCode, regionName, null,
                 (regionName != null ? regionName : regionCode) + " 아파트 매매가격지수", sourceUpdatedDate);
 
-        // 투자 데이터는 있는데 조사일과 겹치지 않으면(지수 미수집 지역·구간) "투자 데이터 없음"이 아니라 겹침 부족이다
-        if (snappedPoints.isEmpty() && !series.points().isEmpty()) {
-            return BenchmarkComparisonBuilder.empty(scope, series.selectedStrategy(), series.currency(), benchmark,
-                    BenchmarkEmptyReason.INSUFFICIENT_OVERLAP);
-        }
-        return comparisonBuilder.build(
-                scope, series.selectedStrategy(), series.currency(), benchmark, snappedPoints, indexByDate);
+        // 스냅 결과가 비어도 원본 투자 데이터가 있으면 builder가 겹침 부족으로 판정한다
+        return comparisonBuilder.build(scope, series.selectedStrategy(), series.currency(), benchmark,
+                !series.points().isEmpty(), snappedPoints, indexByDate);
     }
 
     private BenchmarkComparison compareEtf(BenchmarkScope scope, InvestmentSeries series, EtfBenchmarkSymbol symbol) {

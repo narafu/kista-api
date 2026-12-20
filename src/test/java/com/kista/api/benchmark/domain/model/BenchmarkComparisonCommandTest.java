@@ -51,7 +51,7 @@ class BenchmarkComparisonCommandTest {
     @Test
     void 심볼이_없으면_ETF_대상을_만들_수_없다() {
         assertThatThrownBy(() -> new BenchmarkTarget.Etf(null))
-                .isInstanceOf(IllegalArgumentException.class).hasMessage("ETF 비교에는 심볼이 필요합니다.");
+                .isInstanceOf(IllegalArgumentException.class).hasMessage("심볼이 필요합니다.");
     }
 
     @Test

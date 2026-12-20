@@ -15,8 +15,8 @@ public record HousingBenchmarkSeriesResponse(List<Point> points, @Nullable Local
                                              QuintileRates quintileCagr,          // 분위별 연평균 상승률 — 12개월 미만이면 그 분위는 null
                                              QuintileRates quintilePeriodReturn) { // 분위별 조회 기간 상승률 — 유효 시점이 2개 미만이면 null
 
-    // 분위별 비율(0.05=5%). 스키마명은 kista-ui 생성 타입 계약이라 유지한다
-    @Schema(name = "HousingBenchmarkQuintileCagr")
+    // 분위별 비율(0.05=5%)
+    @Schema(name = "HousingBenchmarkQuintileRates")
     public record QuintileRates(
             @Nullable BigDecimal firstQuintile,
             @Nullable BigDecimal secondQuintile,

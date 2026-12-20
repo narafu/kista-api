@@ -109,6 +109,14 @@ class BenchmarkComparisonBuilderTest {
     }
 
     @Test
+    void 원본_투자_데이터가_있으면_비교_포인트가_비어도_겹침_부족이다() {
+        BenchmarkComparison result = builder.build(
+                BenchmarkScope.PORTFOLIO, null, Currency.USD, BENCHMARK, true, List.of(), Map.of());
+
+        assertThat(result.emptyReason()).isEqualTo(BenchmarkEmptyReason.INSUFFICIENT_OVERLAP);
+    }
+
+    @Test
     void 빈_결과도_투자_통화를_싣는다() {
         BenchmarkComparison noData = builder.build(
                 BenchmarkScope.PORTFOLIO, null, Currency.KRW, BENCHMARK, List.of(), Map.of());
