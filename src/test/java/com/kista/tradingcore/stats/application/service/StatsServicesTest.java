@@ -1,6 +1,5 @@
 package com.kista.tradingcore.stats.application.service;
 
-import java.time.Clock;
 import com.kista.shared.kernel.Currency;
 import com.kista.shared.platform.time.TimeZones;
 import com.kista.tradingcore.account.domain.model.Account;
@@ -31,6 +30,7 @@ import com.kista.tradingcore.trading.application.event.StrategyCapitalChangedEve
 import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 import java.math.BigDecimal;
+import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
@@ -176,7 +176,7 @@ class StatsServicesTest {
                 .build();
         when(strategyCyclePort.findByStrategyIds(any())).thenReturn(List.of(active));
         // 자산 = 500 + 10 × 55.00 = 1050 → 미실현 +50
-        when(cyclePositionPort.findLatestByCycleIds(Set.of(active.id()))).thenReturn(Map.of(active.id(),
+        when(cyclePositionPort.findByCycleIdsAndRange(any(), any(), any())).thenReturn(List.of(
                 aCyclePosition()
                         .strategyCycleId(active.id())
                         .deposit(new BigDecimal("500.00"))
@@ -714,8 +714,8 @@ class StatsServicesTest {
     void 요약은_DCA_전략_사이클도_포함한다() {
         StrategyCycle cycle = activeCycle(DCA_STRATEGY.id(), "100", "2026-06-01");
         stubDcaOnly(cycle);
-        when(cyclePositionPort.findLatestByCycleIds(Set.of(cycle.id())))
-                .thenReturn(Map.of(cycle.id(), holdingSnapshot(cycle.id(), "130.00", "2026-06-01T01:00:00Z")));
+        when(cyclePositionPort.findByCycleIdsAndRange(any(), any(), any()))
+                .thenReturn(List.of(holdingSnapshot(cycle.id(), "130.00", "2026-06-01T01:00:00Z")));
 
         StatsSummary summary = statsService.getSummary(USER_ID, Currency.USD);
 
@@ -1103,7 +1103,6 @@ class StatsServicesTest {
                 pos(c1.id(), "0", "120", "100", 100, "2026-06-09T03:00:00Z"),
                 pos(c2.id(), "0", "120", "100", 100, "2026-06-10T03:00:00Z"),
                 latest);
-        when(cyclePositionPort.findLatestByCycleIds(Set.of(c2.id()))).thenReturn(Map.of(c2.id(), latest));
 
         StrategyTypeStats stats = statsService.getSummary(USER_ID, Currency.USD).byType().getFirst();
 
@@ -1139,13 +1138,15 @@ class StatsServicesTest {
         stubUserWith(PRIVACY_STRATEGY);
         StrategyCycle c = cycleWithOpen(PRIVACY_STRATEGY_ID, "66156.02", "38289.77", null);
         when(strategyCyclePort.findByStrategyIds(any())).thenReturn(List.of(c));
-        when(cyclePositionPort.findLatestByCycleIds(Set.of(c.id()))).thenReturn(Map.of(c.id(),
-                aCyclePosition()
-                        .strategyCycleId(c.id())
-                        .deposit(new BigDecimal("27869.33"))
-                        .holdings(BigDecimal.ZERO)
-                        .createdAt(Instant.parse("2026-02-01T03:00:00Z"))
-                        .build()));
+        CyclePosition latest = aCyclePosition()
+                .strategyCycleId(c.id())
+                .deposit(new BigDecimal("27869.33"))
+                .holdings(BigDecimal.ZERO)
+                .createdAt(Instant.parse("2026-02-01T03:00:00Z"))
+                .build();
+        // 요약은 전체 행의 마지막, 성과 목록은 최신 조회로 같은 스냅샷을 읽는다
+        when(cyclePositionPort.findByCycleIdsAndRange(any(), any(), any())).thenReturn(List.of(latest));
+        when(cyclePositionPort.findLatestByCycleIds(Set.of(c.id()))).thenReturn(Map.of(c.id(), latest));
 
         StatsSummary summary = statsService.getSummary(USER_ID, Currency.USD);
         CyclePerformance perf = perfPage(List.of(c), PRIVACY_STRATEGY).items().getFirst();
@@ -1226,9 +1227,8 @@ class StatsServicesTest {
         when(strategyCyclePort.findByStrategyIds(any())).thenReturn(List.of(c1, c2));
         stubClosedSnapshots(c1,
                 position(UUID.randomUUID(), c1.id(), "5000", "100", "100", 50, "2026-01-01T03:00:00Z"),
-                position(UUID.randomUUID(), c1.id(), "6200", "100", "100", 40, "2026-02-01T03:00:00Z"));
-        when(cyclePositionPort.findLatestByCycleIds(Set.of(c2.id()))).thenReturn(Map.of(c2.id(),
-                position(UUID.randomUUID(), c2.id(), "6200", "160", "100", 40, "2026-02-02T03:00:00Z")));
+                position(UUID.randomUUID(), c1.id(), "6200", "100", "100", 40, "2026-02-01T03:00:00Z"),
+                position(UUID.randomUUID(), c2.id(), "6200", "160", "100", 40, "2026-02-02T03:00:00Z"));
 
         StrategyTypeStats vr = statsService.getSummary(USER_ID, Currency.USD).byType().getFirst();
 
@@ -1246,9 +1246,8 @@ class StatsServicesTest {
         // 마지막 평단이 소수 4자리라 장부가 실현 = 10204.936 - 10000 = 204.936
         stubClosedSnapshots(c1,
                 position(UUID.randomUUID(), c1.id(), "5000", "100", "100", 50, "2026-01-01T03:00:00Z"),
-                position(UUID.randomUUID(), c1.id(), "6200", "100", "100.1234", 40, "2026-02-01T03:00:00Z"));
-        when(cyclePositionPort.findLatestByCycleIds(Set.of(c2.id()))).thenReturn(Map.of(c2.id(),
-                position(UUID.randomUUID(), c2.id(), "6200", "160", "100", 40, "2026-02-02T03:00:00Z")));
+                position(UUID.randomUUID(), c1.id(), "6200", "100", "100.1234", 40, "2026-02-01T03:00:00Z"),
+                position(UUID.randomUUID(), c2.id(), "6200", "160", "100", 40, "2026-02-02T03:00:00Z"));
 
         StrategyTypeStats vr = statsService.getSummary(USER_ID, Currency.USD).byType().getFirst();
 
@@ -1308,7 +1307,8 @@ class StatsServicesTest {
                 pos(active.id(), "1000", null, null, 0, "2026-06-01T03:00:00Z"),
                 pos(active.id(), "500", "52", "50", 10, "2026-06-02T03:00:00Z"),
                 latest));
-        when(cyclePositionPort.findLatestByCycleIds(Set.of(active.id()))).thenReturn(Map.of(active.id(), latest));
+        // 성과 목록은 최신 조회로 같은 스냅샷을 읽는다 — 요약만 부르는 테스트도 있어 lenient
+        lenient().when(cyclePositionPort.findLatestByCycleIds(Set.of(active.id()))).thenReturn(Map.of(active.id(), latest));
         return active;
     }
 
@@ -1338,7 +1338,6 @@ class StatsServicesTest {
         when(strategyCyclePort.findByStrategyIds(any())).thenReturn(List.of(active));
         when(cyclePositionPort.findByCycleIdsAndRange(any(), any(), any())).thenReturn(List.of(
                 pos(active.id(), "100", "62", "50", 10, "2026-01-01T03:00:00Z"), latest));
-        when(cyclePositionPort.findLatestByCycleIds(Set.of(active.id()))).thenReturn(Map.of(active.id(), latest));
 
         StrategyTypeStats privacy = statsService.getSummary(USER_ID, Currency.USD).byType().getFirst();
 
@@ -1386,7 +1385,6 @@ class StatsServicesTest {
                 pos(b.id(), "500", null, null, 0, "2026-06-05T03:00:00Z"),
                 depositSnapshot(c2.id(), "10500", "2026-06-10T01:00:00Z"),
                 bLatest));
-        when(cyclePositionPort.findLatestByCycleIds(Set.of(b.id()))).thenReturn(Map.of(b.id(), bLatest));
 
         EquityPoint last = statsService.getEquityCurve(USER_ID, Currency.USD, null, null, LocalDate.parse("2026-06-30")).points().getLast();
         StatsSummary summary = statsService.getSummary(USER_ID, Currency.USD);

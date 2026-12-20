@@ -55,13 +55,12 @@ public class StatsSummaryService {
         // 사용 통화 목록 — 요청 통화와 무관하게 MOCK 제외 전체 기준(enum 선언 순서)
         List<Currency> availableCurrencies = all.stream().map(CycleView::currency).distinct().sorted().toList();
         List<CycleView> cycles = all.stream().filter(v -> v.currency() == currency).toList();
-        Map<UUID, BigDecimal> unrealizedByCycle = unrealizedByCycle(cycles);
 
         Map<StrategyType, List<CycleView>> byType = cycles.stream()
                 .collect(Collectors.groupingBy(v -> v.strategy().type(),
                         () -> new EnumMap<>(StrategyType.class), Collectors.toList()));
 
-        // 개장 시가 기준 실현손익 계산용 전체 포지션 행 — 종료·진행 중 사이클 모두(CQ-68), 사이클이 없으면 조회 생략
+        // 전체 포지션 행 — 개장 시가 기준 실현손익(종료·진행 중 사이클 모두, CQ-68)과 진행 중 사이클의 최신 스냅샷(마지막 행)에 함께 쓴다. 사이클이 없으면 조회 생략
         Set<UUID> cycleIds = cycles.stream().map(v -> v.cycle().id()).collect(Collectors.toSet());
         Map<UUID, List<CyclePosition>> positionsByCycle = cycleIds.isEmpty() ? Map.of()
                 : cyclePositionPort.findByCycleIdsAndRange(cycleIds, Instant.EPOCH, KstDays.endExclusive(LocalDate.now(clock))).stream()
@@ -69,7 +68,7 @@ public class StatsSummaryService {
                         .collect(Collectors.groupingBy(CyclePosition::strategyCycleId));
 
         List<StrategyTypeStats> typeStats = byType.entrySet().stream()
-                .map(e -> toTypeStats(e.getKey(), e.getValue(), unrealizedByCycle, positionsByCycle, currency))
+                .map(e -> toTypeStats(e.getKey(), e.getValue(), positionsByCycle, currency))
                 .toList();
 
         BigDecimal totalRealized = sum(typeStats.stream().map(StrategyTypeStats::realizedPnl), currency);
@@ -80,24 +79,13 @@ public class StatsSummaryService {
         return new StatsSummary(totalRealized, totalUnrealized, activePrincipal, typeStats, availableCurrencies);
     }
 
-    // 진행 중 사이클의 미실현 = 최신 스냅샷 자산 - 원금 (스냅샷 없으면 제외)
-    private Map<UUID, BigDecimal> unrealizedByCycle(List<CycleView> cycles) {
-        List<CycleView> open = cycles.stream().filter(v -> !v.closed()).toList();
-        Set<UUID> openCycleIds = open.stream().map(v -> v.cycle().id()).collect(Collectors.toSet());
-        Map<UUID, CyclePosition> latestPositions = openCycleIds.isEmpty()
-                ? Map.of() : cyclePositionPort.findLatestByCycleIds(openCycleIds);
-        Map<UUID, BigDecimal> result = new HashMap<>();
-        for (CycleView v : open) {
-            CyclePosition pos = latestPositions.get(v.cycle().id());
-            if (pos != null) {
-                result.put(v.cycle().id(), pos.totalAssetWithAvgPriceFallback().subtract(v.principal()));
-            }
-        }
-        return result;
+    // 진행 중 사이클의 미실현 = 최신 스냅샷(정렬된 행의 마지막) 자산 - 원금 (스냅샷 없으면 0)
+    private static BigDecimal unrealizedPnl(CycleView v, Map<UUID, List<CyclePosition>> positionsByCycle) {
+        List<CyclePosition> rows = positionsByCycle.get(v.cycle().id());
+        return rows == null ? BigDecimal.ZERO : rows.getLast().totalAssetWithAvgPriceFallback().subtract(v.principal());
     }
 
     private StrategyTypeStats toTypeStats(StrategyType type, List<CycleView> views,
-                                          Map<UUID, BigDecimal> unrealizedByCycle,
                                           Map<UUID, List<CyclePosition>> positionsByCycle, Currency currency) {
         List<CycleView> closed = views.stream().filter(CycleView::closed).toList();
         List<CycleView> active = views.stream().filter(v -> !v.closed()).toList();
@@ -105,7 +93,7 @@ public class StatsSummaryService {
         // 총 손익 = 종료 구간 손익 + 진행 중 평가손익 — 실현(매도 확정분, 진행 중 사이클 포함)만 장부가로 갈라내고 나머지는 미실현으로 둬 합을 보존한다
         // 응답 금액은 통화 자릿수로 반올림한다 — 총손익을 원값 합으로 한 번 반올림하고 미실현 = 총손익 − 실현이라 한 응답 안의 합이 맞는다
         BigDecimal totalPnl = sum(Stream.concat(closed.stream().map(CycleView::periodPnl),
-                active.stream().map(v -> unrealizedByCycle.getOrDefault(v.cycle().id(), BigDecimal.ZERO))), currency);
+                active.stream().map(v -> unrealizedPnl(v, positionsByCycle))), currency);
         BigDecimal realizedPnl = sum(settledByCycle(views, positionsByCycle).values().stream(), currency);
         BigDecimal unrealizedPnl = totalPnl.subtract(realizedPnl);
 
