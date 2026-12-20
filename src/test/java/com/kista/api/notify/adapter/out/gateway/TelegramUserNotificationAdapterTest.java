@@ -15,6 +15,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import java.util.UUID;
 
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoMoreInteractions;
 
 // HTTP 전송 상세는 platform TelegramHttpClientTest가 검증 — 여기선 사용자 봇 토큰·Chat ID와 문구만 확인한다
 @ExtendWith(MockitoExtension.class)
@@ -29,6 +30,18 @@ class TelegramUserNotificationAdapterTest {
     @BeforeEach
     void setUp() {
         adapter = new TelegramUserNotificationAdapter(telegramHttpClient, PROPS);
+    }
+
+    @Test
+    void notifyNewUser_sendsPlainMessageToAdminChat() {
+        // 승인·거절은 관리자 웹 화면에서만 한다 — 인라인 버튼 없이 일반 메시지로 보낸다
+        User user = DomainFixtures.telegramUser(UUID.randomUUID(), "user-bot-token", "user-chat-789");
+
+        adapter.notifyNewUser(DomainFixtures.recipientOf(user));
+
+        verify(telegramHttpClient).sendMessage("admin-chat",
+                "🆕 <b>신규 가입 신청</b>\n닉네임: %s\nUID: %s".formatted(user.nickname(), user.id()), "admin-token");
+        verifyNoMoreInteractions(telegramHttpClient);
     }
 
     @Test

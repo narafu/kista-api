@@ -148,7 +148,7 @@ class MetaControllerTest {
                 .andExpect(jsonPath("$.financeGroupRoles[?(@.code=='OWNER')].label").value(org.hamcrest.Matchers.contains("소유자")))
                 .andExpect(jsonPath("$.currencies[?(@.code=='USD')].label").value(org.hamcrest.Matchers.contains("미국 달러")))
                 .andExpect(jsonPath("$.nextOrdersSkipReasons.length()").value(6))
-                .andExpect(jsonPath("$.etfBenchmarkSymbols[?(@.code=='SPY')].description").value(org.hamcrest.Matchers.contains("SPDR S&P 500 ETF Trust")));
+                .andExpect(jsonPath("$.etfBenchmarkSymbols[?(@.code=='SPY')].label").value(org.hamcrest.Matchers.contains("SPY")));
     }
 
     // 런타임 값은 RuntimeConfigService 결과를 그대로 싣는다 — RuntimeConfigService와 같은 출처

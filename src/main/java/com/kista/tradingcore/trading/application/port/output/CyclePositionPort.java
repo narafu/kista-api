@@ -45,9 +45,6 @@ public interface CyclePositionPort {
     // 여러 사이클의 최신 포지션 배치 조회 (목록 조회 N+1 방지) — cycleId 기준 최신 1건씩
     Map<UUID, CyclePosition> findLatestByCycleIds(Collection<UUID> cycleIds);
 
-    // 사용자 스코프 전략별 최신 포지션 1건 (관리자 /status — 본인 데이터만)
-    List<CyclePositionHistoryEntry> findLatestPerStrategyByUser(UUID userId);
-
     // 사이클 ID 목록 스코프 범위 조회 (통계 equity curve type 필터용 — 이미 알고 있는 cycleIds로 DB 조회 자체를 좁힘) — created_at 오름차순
     List<CyclePosition> findByCycleIdsAndRange(Set<UUID> cycleIds, Instant from, Instant to);
 

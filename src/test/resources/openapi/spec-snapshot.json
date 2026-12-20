@@ -1636,20 +1636,6 @@
         "required" : [ "asset", "expense", "income", "saving" ],
         "type" : "object"
       },
-      "CallbackQuery" : {
-        "properties" : {
-          "data" : {
-            "type" : "string"
-          },
-          "id" : {
-            "type" : "string"
-          },
-          "message" : {
-            "$ref" : "#/components/schemas/Message"
-          }
-        },
-        "type" : "object"
-      },
       "CancelOrdersResponse" : {
         "properties" : {
           "cancelledCount" : {
@@ -1725,15 +1711,6 @@
           }
         },
         "required" : [ "amount", "categoryId" ],
-        "type" : "object"
-      },
-      "Chat" : {
-        "properties" : {
-          "id" : {
-            "format" : "int64",
-            "type" : "integer"
-          }
-        },
         "type" : "object"
       },
       "ClientErrorLogRequest" : {
@@ -4073,21 +4050,6 @@
         "required" : [ "tradeDateKst", "tradingDay" ],
         "type" : "object"
       },
-      "Message" : {
-        "properties" : {
-          "chat" : {
-            "$ref" : "#/components/schemas/Chat"
-          },
-          "message_id" : {
-            "format" : "int64",
-            "type" : "integer"
-          },
-          "text" : {
-            "type" : "string"
-          }
-        },
-        "type" : "object"
-      },
       "MetaBundle" : {
         "properties" : {
           "apiKeyExpirySources" : {
@@ -4209,7 +4171,7 @@
             "type" : "array"
           },
           "etfBenchmarkSymbols" : {
-            "description" : "ETF 벤치마크 심볼 목록 (description=ETF 정식 명칭)",
+            "description" : "ETF 벤치마크 심볼 목록 (label=티커)",
             "items" : {
               "$ref" : "#/components/schemas/EnumMeta"
             },
@@ -5514,21 +5476,6 @@
           }
         },
         "required" : [ "code", "detail" ],
-        "type" : "object"
-      },
-      "TelegramUpdate" : {
-        "properties" : {
-          "callback_query" : {
-            "$ref" : "#/components/schemas/CallbackQuery"
-          },
-          "message" : {
-            "$ref" : "#/components/schemas/Message"
-          },
-          "update_id" : {
-            "format" : "int64",
-            "type" : "integer"
-          }
-        },
         "type" : "object"
       },
       "TelegramUpdateRequest" : {
@@ -12825,29 +12772,6 @@
         "summary" : "VR 재설정 검증",
         "tags" : [ "거래 사이클" ]
       }
-    },
-    "/telegram/webhook" : {
-      "post" : {
-        "description" : "텔레그램 서버에서 전송하는 Update(버튼 클릭, 메시지 등)를 수신하여 처리.",
-        "operationId" : "handleWebhook",
-        "requestBody" : {
-          "content" : {
-            "application/json" : {
-              "schema" : {
-                "$ref" : "#/components/schemas/TelegramUpdate"
-              }
-            }
-          },
-          "required" : true
-        },
-        "responses" : {
-          "200" : {
-            "description" : "처리 성공"
-          }
-        },
-        "summary" : "텔레그램 웹훅 수신",
-        "tags" : [ "텔레그램" ]
-      }
     }
   },
   "security" : [ {
@@ -12886,9 +12810,6 @@
   }, {
     "description" : "kista-ui 오류 바운더리 리포트",
     "name" : "ClientErrorLog"
-  }, {
-    "description" : "텔레그램 봇 웹훅 수신 엔드포인트",
-    "name" : "텔레그램"
   }, {
     "description" : "개인 자산·부채 기록 등록·조회·수정·삭제 — 자동매매와 무관한 수동 장부",
     "name" : "자산"

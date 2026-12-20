@@ -60,12 +60,6 @@ public class UserService {
         return user.reapplyAvailableAt(approvalRequired, Instant.now(clock));
     }
 
-    // 텔레그램 봇 명령 발신자 userId 조회
-    @Transactional(readOnly = true)
-    public java.util.Optional<UUID> findUserIdByTelegramChatId(String chatId) {
-        return userPort.findByTelegramChatId(chatId).map(User::id);
-    }
-
     @Transactional(propagation = Propagation.NOT_SUPPORTED) // OAuth HTTP 호출 + 신규 사용자 저장 — 트랜잭션 불필요 (단건 저장은 JPA auto-commit)
     public User login(String code, String redirectUri) {
         // 인가 코드를 카카오 액세스 토큰으로 교환

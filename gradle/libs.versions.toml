@@ -33,6 +33,8 @@ springdoc-openapi-webmvc-ui    = { module = "org.springdoc:springdoc-openapi-sta
 # Observability
 micrometer-prometheus           = { module = "io.micrometer:micrometer-registry-prometheus" }
 micrometer-otlp                 = { module = "io.micrometer:micrometer-registry-otlp" }
+# Boot 4의 OTLP 지표 자동설정(OtlpMetricsExportAutoConfiguration)이 이 모듈의 OpenTelemetryProperties를 @ConditionalOnClass로 요구 — 없으면 OtlpMeterRegistry가 안 생겨 Grafana push가 조용히 꺼진다
+spring-boot-opentelemetry       = { module = "org.springframework.boot:spring-boot-opentelemetry" }
 
 # Lombok
 lombok                         = { module = "org.projectlombok:lombok", version.ref = "lombok" }

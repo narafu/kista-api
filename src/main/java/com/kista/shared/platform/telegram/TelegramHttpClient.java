@@ -5,11 +5,10 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientException;
 
-import java.util.List;
 import java.util.Map;
 import java.util.regex.Pattern;
 
-// 텔레그램 Bot API HTTP 전송 공통 유틸 — root notify·admin(봇 명령)·trading-core notify가 공용으로 사용
+// 텔레그램 Bot API HTTP 전송 공통 유틸 — root notify·user(봇 등록 getMe)·trading-core notify가 공용으로 사용
 @Slf4j
 @RequiredArgsConstructor
 public class TelegramHttpClient {
@@ -39,24 +38,6 @@ public class TelegramHttpClient {
                 "Telegram 메시지 전송 실패");
     }
 
-    // 인라인 버튼이 포함된 메시지 전송 (callback_data 버튼 목록)
-    public void sendWithInlineKeyboard(String chatId, String text, String botToken,
-                                       List<Map<String, String>> buttons) {
-        Map<String, Object> body = Map.of(
-                "chat_id", chatId,
-                "text", messagePrefix + text,
-                "parse_mode", "HTML",
-                "reply_markup", Map.of("inline_keyboard", List.of(buttons))
-        );
-        post(botToken, "sendMessage", body, "Telegram 인라인 버튼 메시지 전송 실패");
-    }
-
-    // 인라인 버튼 클릭 후 버튼의 로딩 스피너 제거
-    public void answerCallbackQuery(String callbackQueryId, String botToken) {
-        post(botToken, "answerCallbackQuery", Map.of("callback_query_id", callbackQueryId),
-                "answerCallbackQuery 실패");
-    }
-
     // getMe로 봇 username 조회 — 위 발송 메서드와 달리 오류를 삼키지 않고 IllegalArgumentException으로 전파(토큰 검증 용도)
     public String getBotUsername(String botToken) {
         try {
@@ -80,7 +61,7 @@ public class TelegramHttpClient {
         }
     }
 
-    // sendMessage/sendWithInlineKeyboard/answerCallbackQuery 공통 전송 로직 — 빈 토큰 가드 + POST + 오류 로깅
+    // sendMessage 전송 로직 — 빈 토큰 가드 + POST + 오류 로깅
     private void post(String botToken, String endpoint, Object body, String errorMessage) {
         if (botToken == null || botToken.isBlank()) return;
         try {

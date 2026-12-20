@@ -60,18 +60,6 @@ interface CyclePositionJpaRepository extends JpaRepository<CyclePositionEntity, 
             @Param("from") Instant from,
             @Param("to") Instant to);
 
-    // 사용자 스코프 전략별 최신 포지션 1건 (관리자 /status — 본인 데이터만, native, 통화 표기는 서비스가 계좌에서 해석)
-    @Query(value = """
-            SELECT DISTINCT ON (s.id) cp.* FROM trading.cycle_position cp
-            JOIN trading.strategy_cycle sc ON cp.strategy_cycle_id = sc.id
-            JOIN trading.strategy s ON sc.strategy_id = s.id
-            JOIN trading.accounts a ON s.account_id = a.id
-            WHERE a.user_id = :userId
-              AND s.deleted_at IS NULL AND a.deleted_at IS NULL
-            ORDER BY s.id, cp.created_at DESC, cp.id DESC
-            """, nativeQuery = true)
-    List<CyclePositionEntity> findLatestPerStrategyByUserId(@Param("userId") UUID userId);
-
     // 사이클 ID 목록 스코프 범위 조회 (equity curve type 필터 — 메모리 필터 대신 IN 절로 DB에서 좁힘, native)
     @Query(value = """
             SELECT cp.* FROM trading.cycle_position cp
@@ -120,7 +108,6 @@ interface CyclePositionJpaRepository extends JpaRepository<CyclePositionEntity, 
             @Param("afterCreatedAt") Instant afterCreatedAt,
             @Param("afterId") UUID afterId,
             Pageable pageable);
-
 
     // 포지션 갱신용 단건 조회 — 삭제된 전략의 포지션은 없는 것으로 본다
     @Query("SELECT cp FROM CyclePositionEntity cp WHERE cp.id = :id AND EXISTS (SELECT 1 FROM StrategyCycleEntity sc, StrategyEntity s WHERE sc.id = cp.strategyCycleId AND s.id = sc.strategyId AND s.deletedAt IS NULL)")

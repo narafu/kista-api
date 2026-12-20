@@ -51,7 +51,7 @@ class BenchmarkComparisonResponseTest {
                 Currency.USD,
                 new BenchmarkComparison.Benchmark(
                         BenchmarkAssetType.ETF, null, null, "SPY",
-                        "SPY (SPDR S&P 500 ETF Trust)", null),
+                        "SPY", null),
                 new BenchmarkComparison.Period(null, null, 0),
                 null,
                 List.of(),

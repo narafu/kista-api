@@ -200,7 +200,7 @@ class BenchmarkControllerTest {
                 Currency.USD,
                 new BenchmarkComparison.Benchmark(
                         BenchmarkAssetType.ETF, null, null, "QLD",
-                        "QLD (ProShares Ultra QQQ (2x 레버리지))", LocalDate.of(2026, 7, 18)),
+                        "QLD", LocalDate.of(2026, 7, 18)),
                 new BenchmarkComparison.Period(
                         LocalDate.of(2026, 1, 1), LocalDate.of(2026, 2, 1), 2),
                 new PerformanceComparisonSummary(
