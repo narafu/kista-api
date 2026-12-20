@@ -44,7 +44,10 @@ public class SecurityConfig {
                 .sessionManagement(s -> s.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .authorizeHttpRequests(auth -> {
                     auth.requestMatchers("/error").permitAll();
-                    auth.requestMatchers("/actuator/**").permitAll(); // management port(8081) 전용, Render에서 외부 미노출
+                    // actuator·문서는 인증 없이 열되, 운영(application-prod.yml)은 actuator 웹 노출을 health로 줄이고 springdoc을 꺼서
+                    // 핸들러 자체가 없다(404). 로컬은 Prometheus(infra/prometheus)·kista-ui fetch-spec이 토큰 없이 읽는다.
+                    // Caddy 스니펫(deploy/server/caddy/kista-api.caddy)도 health 밖의 /actuator와 문서 경로를 404로 막는다
+                    auth.requestMatchers("/actuator/**").permitAll();
                     auth.requestMatchers("/swagger-ui/**", "/api-docs/**", "/swagger-ui.html").permitAll();
                     auth.requestMatchers("/api/internal/**").hasRole("INTERNAL");
                     auth.requestMatchers("/api/admin/**").hasRole("ADMIN");

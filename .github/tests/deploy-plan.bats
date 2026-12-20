@@ -107,5 +107,8 @@ plan() { bash "$SCRIPTS/plan-deploy.sh" "$1" 2>/dev/null | tr '\n' ' '; }
   grep -q 'permission-actions: write' "$W"
   ! grep -q 'permission-contents: write' "$W"
   ! grep -q 'event_type=deploy' "$W"
-  for k in app config roles sha force; do grep -q "inputs\[$k\]=" "$W"; done
+  for k in app config roles sha; do grep -q "inputs\[$k\]=" "$W"; done
+  # App 토큰의 force=true는 infra가 거부한다 — 항상 false로 보내고 workflow_dispatch force 입력을 두지 않는다
+  grep -q 'inputs\[force\]=false"' "$W"
+  ! grep -qE '^ +force:' "$W"
 }

@@ -6,9 +6,6 @@ import org.springframework.http.MediaType;
 import org.springframework.test.web.client.MockRestServiceServer;
 import org.springframework.web.client.RestClient;
 
-import java.util.List;
-import java.util.Map;
-
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.content;
@@ -41,19 +38,15 @@ class TelegramHttpClientTest {
     }
 
     @Test
-    void 접두사가_있으면_sendMessage와_인라인_메시지_본문_앞에_붙인다() {
+    void 접두사가_있으면_sendMessage_본문_앞에_붙인다() {
         RestClient.Builder builder = RestClient.builder();
         server = MockRestServiceServer.bindTo(builder).build();
         TelegramHttpClient local = new TelegramHttpClient(builder.build(), TelegramHttpClient.LOCAL_PREFIX);
         server.expect(requestTo("https://api.telegram.org/bottok/sendMessage"))
                 .andExpect(content().string(org.hamcrest.Matchers.containsString("\"text\":\"[LOCAL] hi\"")))
                 .andRespond(withSuccess("{}", MediaType.APPLICATION_JSON));
-        server.expect(requestTo("https://api.telegram.org/bottok/sendMessage"))
-                .andExpect(content().string(org.hamcrest.Matchers.containsString("\"text\":\"[LOCAL] yo\"")))
-                .andRespond(withSuccess("{}", MediaType.APPLICATION_JSON));
 
         local.sendMessage("c1", "hi", "tok");
-        local.sendWithInlineKeyboard("c1", "yo", "tok", List.of(Map.of("text", "ok", "callback_data", "a:b")));
 
         server.verify();
     }
@@ -63,17 +56,6 @@ class TelegramHttpClientTest {
         client.sendMessage("c1", "hi", " ");
 
         server.verify(); // 기대 요청 0건 — 호출이 있었다면 실패
-    }
-
-    @Test
-    void sendWithInlineKeyboard_reply_markup을_포함한다() {
-        server.expect(requestTo("https://api.telegram.org/bottok/sendMessage"))
-                .andExpect(content().string(org.hamcrest.Matchers.containsString("inline_keyboard")))
-                .andRespond(withSuccess("{}", MediaType.APPLICATION_JSON));
-
-        client.sendWithInlineKeyboard("c1", "hi", "tok", List.of(Map.of("text", "ok", "callback_data", "a:b")));
-
-        server.verify();
     }
 
     @Test

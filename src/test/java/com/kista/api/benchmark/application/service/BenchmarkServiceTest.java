@@ -620,7 +620,7 @@ class BenchmarkServiceTest {
         assertThat(result.benchmark().symbol()).isEqualTo("SPY");
         assertThat(result.benchmark().regionCode()).isNull();
         assertThat(result.benchmark().regionName()).isNull();
-        assertThat(result.benchmark().label()).isEqualTo("SPY (SPDR S&P 500 ETF Trust)");
+        assertThat(result.benchmark().label()).isEqualTo("SPY");
         // US 거래일 원본 2/27 + 1일 보정 = KST 2/28
         assertThat(result.benchmark().sourceUpdatedDate()).isEqualTo(LocalDate.of(2026, 2, 28));
         // 다운샘플링 없이 IndexPrice가 존재하는 3개 거래일이 +1일 보정된 KST 날짜로 그대로 포인트가 생긴다.

@@ -140,13 +140,6 @@ class DeletedStrategyVisibilityDbTest extends DataJpaTestBase {
     }
 
     @Test
-    void findLatestPerStrategyByUser_returnsOnlyLiveStrategyLatestPosition() {
-        List<CyclePositionHistoryEntry> result = positionAdapter.findLatestPerStrategyByUser(userId);
-
-        assertThat(result).extracting(CyclePositionHistoryEntry::id).containsExactly(live.positionIds().get(1)); // 가장 늦은 포지션
-    }
-
-    @Test
     void findPageByUser_returnsOnlyLiveStrategyCycle() {
         List<StrategyCycle> result = cycleAdapter.findPageByUser(
                 new StrategyCyclePageQuery(userId, null, null, null, null, null, null, 50));
@@ -231,13 +224,6 @@ class DeletedStrategyVisibilityDbTest extends DataJpaTestBase {
 
         assertThat(result).extracting(Order::strategyCycleId)
                 .containsExactlyInAnyOrder(live.cycleId(), deleted1.cycleId(), deleted2.cycleId());
-    }
-
-    @Test
-    void pin_findByUser_includesOrdersOfDeletedStrategies() {
-        List<Order> result = orderAdapter.findByUser(userId, TRADE_DATE, TRADE_DATE);
-
-        assertThat(result).hasSize(9); // 전략 3개 x 주문 3건
     }
 
     @Test

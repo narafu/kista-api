@@ -19,7 +19,6 @@ import org.junit.jupiter.api.parallel.ExecutionMode;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.annotation.Import;
 import org.springframework.jdbc.core.JdbcTemplate;
-import java.util.Collection;
 
 import java.math.BigDecimal;
 import java.sql.Timestamp;
@@ -563,8 +562,6 @@ class CyclePositionPersistenceAdapterTest extends DataJpaTestBase {
                 .containsExactly(new BigDecimal("10.00"), new BigDecimal("20.00"), new BigDecimal("30.00"));
     }
 
-    // ===== 계정별 최신 포지션 조회 (findLatestPerStrategyByUser) =====
-
     // 지정 종목·삭제 여부로 전략 체인을 만들고 cycleId를 반환
     private UUID insertChain(UUID accId, String type, String ticker, boolean deletedStrategy) {
         UUID strategyId = UUID.randomUUID();
@@ -579,29 +576,6 @@ class CyclePositionPersistenceAdapterTest extends DataJpaTestBase {
                 "INSERT INTO trading.strategy_cycle (id, strategy_id, strategy_version_id, start_amount, open_amount, start_date, created_at) VALUES (?, ?, ?, ?, 0, ?, now())",
                 cycleId, strategyId, versionId, new BigDecimal("1000.00"), LocalDate.now());
         return cycleId;
-    }
-
-    @Test
-    void 전략별_최신_포지션을_반환한다() {
-        Instant base = Instant.now().truncatedTo(ChronoUnit.MILLIS).minus(1, ChronoUnit.HOURS);
-        UUID tossCycle = insertChain(accountId, "INFINITE", "SOXL", false);
-        insertPosition(tossCycle, new BigDecimal("100.00"), base);
-        UUID tossLatest = insertPosition(tossCycle, new BigDecimal("200.00"), base.plusSeconds(60));
-
-        List<CyclePositionHistoryEntry> result = cyclePositionAdapter.findLatestPerStrategyByUser(userId);
-
-        assertThat(result).extracting(CyclePositionHistoryEntry::id).containsExactly(tossLatest);
-        assertThat(result).singleElement().satisfies(e -> assertThat(e.accountId()).isEqualTo(accountId));
-    }
-
-    @Test
-    void 삭제된_전략과_스냅샷_없는_전략은_제외한다() {
-        Instant base = Instant.now().truncatedTo(ChronoUnit.MILLIS).minus(1, ChronoUnit.HOURS);
-        UUID deletedCycle = insertChain(accountId, "INFINITE", "SOXL", true);
-        insertPosition(deletedCycle, new BigDecimal("100.00"), base);
-        insertChain(accountId, "VR", "TQQQ", false); // 스냅샷 없음
-
-        assertThat(cyclePositionAdapter.findLatestPerStrategyByUser(userId)).isEmpty();
     }
 
     // keyset 페이지를 끝까지 따라가며 id를 모은다 — 중복·누락 판정용

@@ -88,11 +88,6 @@ class CyclePositionPersistenceAdapter implements CyclePositionPort {
     }
 
     @Override
-    public List<CyclePositionHistoryEntry> findLatestPerStrategyByUser(UUID userId) {
-        return toEntries(positionRepo.findLatestPerStrategyByUserId(userId));
-    }
-
-    @Override
     public List<CyclePosition> findByUserAndRange(UUID userId, Instant from, Instant to) {
         return positionRepo.findByUserIdAndRange(userId, from, to)
                 .stream().map(this::toDomain).toList();

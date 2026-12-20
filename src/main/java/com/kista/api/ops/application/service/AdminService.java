@@ -4,7 +4,6 @@ import com.kista.shared.platform.page.CursorPage;
 import com.kista.shared.platform.page.InstantKeyset;
 import com.kista.shared.platform.time.KstDateRange;
 import com.kista.shared.platform.page.PageQuery;
-import com.kista.api.user.domain.model.User;
 import com.kista.api.user.domain.model.UserSummary;
 import com.kista.api.user.application.service.UserService;
 import com.kista.api.user.application.port.output.UserSummaryPort;
@@ -34,8 +33,6 @@ public class AdminService {
     private final UserService userService; // 승인/거절/탈퇴 위임 (텔레그램·푸시 알림 포함)
     private final AuditLogPort auditLogPort;             // 감사 로그 기록
 
-    private static final String TELEGRAM_ACTOR = "TELEGRAM_BOT"; // 텔레그램 인라인 버튼 경로 행위자 표기
-
     // 전량 — 응답 조립용 id→사용자 매핑 소비
     @Transactional(readOnly = true)
     public List<UserSummary> listAll() {
@@ -62,33 +59,6 @@ public class AdminService {
         userService.reject(targetUserId);
         log.info("관리자 사용자 거절: adminId={}, targetUserId={}", adminId, targetUserId);
         auditLogPort.log(adminId, "USER_REJECT", "USER", targetUserId, null);
-    }
-
-    // 텔레그램 인라인 버튼 승인·거절 — chatId로 관리자를 찾고, 없으면 시스템 행위자(TELEGRAM_BOT)로 감사 기록
-    public void approveUserByTelegram(String chatId, UUID targetUserId) {
-        userService.approve(targetUserId);
-        log.info("텔레그램 관리자 승인: chatId={}, targetUserId={}", chatId, targetUserId);
-        auditLogPort.log(resolveTelegramAdmin(chatId), "USER_APPROVE", "USER", targetUserId, telegramPayload(chatId));
-    }
-
-    public void rejectUserByTelegram(String chatId, UUID targetUserId) {
-        userService.reject(targetUserId);
-        log.info("텔레그램 관리자 거절: chatId={}, targetUserId={}", chatId, targetUserId);
-        auditLogPort.log(resolveTelegramAdmin(chatId), "USER_REJECT", "USER", targetUserId, telegramPayload(chatId));
-    }
-
-    // chatId에 연결된 ADMIN 사용자 — 없거나 ADMIN이 아니면 null(admin_id nullable, 행위자는 payload.actor로 식별)
-    private UUID resolveTelegramAdmin(String chatId) {
-        return userService.findUserIdByTelegramChatId(chatId)
-                .flatMap(userPort::findById)
-                .filter(u -> u.role() == UserRole.ADMIN)
-                .map(User::id)
-                .orElse(null);
-    }
-
-    // 텔레그램 경로 감사 payload — 채널·chatId 고정 기록
-    private Map<String, Object> telegramPayload(String chatId) {
-        return Map.of("actor", TELEGRAM_ACTOR, "chatId", chatId);
     }
 
     public void changeRole(UUID adminId, UUID targetUserId, UserRole role) {

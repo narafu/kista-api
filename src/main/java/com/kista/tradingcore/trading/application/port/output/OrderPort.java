@@ -46,9 +46,6 @@ public interface OrderPort {
     // 증권사 미접수(PLANNED) 주문 취소 — PLANNED에서만 전이, 배치가 먼저 접수했거나 삭제됐으면 OrderStateConflictException
     void cancelPlanned(UUID orderId);
 
-    // 사용자 스코프 기간 조회 — 전 종목 (관리자 /history — 본인 데이터만)
-    List<Order> findByUser(UUID userId, LocalDate from, LocalDate to);
-
     // 관리자 전체 주문 keyset 조회 — 필터·커서는 있는 것만, 정렬 trade_date DESC, id DESC
     List<Order> findPageForAdmin(AdminOrderPageQuery query);
 
