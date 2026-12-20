@@ -28,4 +28,12 @@ class DailyBarSettlementTest {
         assertThat(DailyBarSettlement.isSettled(LocalDate.of(2026, 7, 10), Instant.parse("2026-07-10T20:15:59Z"))).isFalse();
         assertThat(DailyBarSettlement.isSettled(LocalDate.of(2026, 7, 10), Instant.parse("2026-07-10T20:16:00Z"))).isTrue();
     }
+
+    @Test
+    void 확정일_뒤_날짜는_마지막_확정일로_자르고_이전_날짜는_그대로_둔다() {
+        Instant beforeSettle = Instant.parse("2026-12-18T21:15:00Z"); // 마지막 확정일 2026-12-17
+        assertThat(DailyBarSettlement.clampToSettled(LocalDate.of(2026, 12, 18), beforeSettle)).isEqualTo(LocalDate.of(2026, 12, 17));
+        assertThat(DailyBarSettlement.clampToSettled(LocalDate.of(2026, 12, 17), beforeSettle)).isEqualTo(LocalDate.of(2026, 12, 17));
+        assertThat(DailyBarSettlement.clampToSettled(LocalDate.of(2026, 12, 1), beforeSettle)).isEqualTo(LocalDate.of(2026, 12, 1));
+    }
 }

@@ -63,13 +63,13 @@ public class DcaBacktestService {
     public BacktestResult run(DcaBacktestCommand command) {
         validate(command);
 
-        LocalDate latestAllowed = DailyBarSettlement.lastSettledDate(clock.instant()); // 확정 봉이 있는 마지막 뉴욕 날짜 — 진행 중인 당일 봉 배제
-        LocalDate to = min(command.to(), latestAllowed);
+        Instant now = clock.instant(); // 종료일·실행일 판정 구간 클램프 기준 — 진행 중인 당일 봉 배제
+        LocalDate to = DailyBarSettlement.clampToSettled(command.to(), now);
         if (command.from().isAfter(to)) {
             throw new IllegalArgumentException("해당 기간의 과거 일봉 데이터가 없습니다.");
         }
         // 체결·평가는 분할 수정 — 시작일 직전 세션(계획 전용)과 종료일 뒤(실행일 판정 전용)까지 한 번에 받는다
-        LocalDate splitTo = min(to.plusDays(SCHEDULE_LOOKAHEAD_DAYS), latestAllowed);
+        LocalDate splitTo = DailyBarSettlement.clampToSettled(to.plusDays(SCHEDULE_LOOKAHEAD_DAYS), now);
         List<DailyCandle> split = candles(command, command.from().minusDays(PLAN_LOOKBACK_DAYS), splitTo, DailyCandleQuery.Adjustment.SPLIT);
         List<DailyCandle> simulated = split.stream().filter(c -> !c.date().isBefore(command.from()) && !c.date().isAfter(to)).toList();
         if (simulated.isEmpty()) {
@@ -84,7 +84,7 @@ public class DcaBacktestService {
         BacktestEngine.Output output = new BacktestEngine(cycleOrderStrategies).runDca(simulated, command, inputs);
 
         List<String> warnings = new ArrayList<>(output.warnings()); // 엔진 경고를 앞, 항상 붙는 안내를 뒤로
-        if (command.to().isAfter(latestAllowed)) warnings.addFirst(BacktestSummaries.endDateClampWarning(command.to(), simulated.getLast().date()));
+        if (to.isBefore(command.to())) warnings.addFirst(BacktestSummaries.endDateClampWarning(command.to(), simulated.getLast().date()));
         warnings.add(FILL_MODEL_WARNING);
         warnings.add(REFERENCE_PRICE_WARNING);
         warnings.add(BacktestSummaries.COST_WARNING);
@@ -168,9 +168,5 @@ public class DcaBacktestService {
         split.forEach(c -> sessions.add(c.date()));
         indicator.forEach(c -> sessions.add(c.date()));
         return date -> date.isAfter(fetchedUntil) ? marketCalendarPort.isUsSessionOpen(date) : sessions.contains(date);
-    }
-
-    private static LocalDate min(LocalDate a, LocalDate b) {
-        return a.isBefore(b) ? a : b;
     }
 }

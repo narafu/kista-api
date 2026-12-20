@@ -25,5 +25,11 @@ public final class DailyBarSettlement {
         return isSettled(nyToday, now) ? nyToday : nyToday.minusDays(1);
     }
 
+    // 날짜를 now 시점의 마지막 확정 날짜 이하로 자른다 — 백테스트 종료일·조회 구간 끝 클램프
+    public static LocalDate clampToSettled(LocalDate date, Instant now) {
+        LocalDate lastSettled = lastSettledDate(now);
+        return date.isAfter(lastSettled) ? lastSettled : date;
+    }
+
     private DailyBarSettlement() {}
 }

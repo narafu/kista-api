@@ -57,8 +57,8 @@ public class BacktestService {
         validate(command);
 
         // to는 확정 봉이 있는 마지막 뉴욕 날짜까지로 클램프 — 진행 중인 당일 봉 배제
-        LocalDate latestSettled = DailyBarSettlement.lastSettledDate(clock.instant());
-        List<DailyCandle> candles = fetchCandles(command, min(command.to(), latestSettled)); // 비어 있으면 IllegalArgumentException
+        LocalDate to = DailyBarSettlement.clampToSettled(command.to(), clock.instant());
+        List<DailyCandle> candles = fetchCandles(command, to); // 비어 있으면 IllegalArgumentException
         // VR 인출식 최소자산은 시작 시점 시장가가 필요해 캔들 조달 뒤에 검증한다
         if (command.type() == StrategyType.VR) validateVrWithdrawal(command, candles.getFirst().close());
         List<String> warnings = new ArrayList<>();
@@ -78,7 +78,7 @@ public class BacktestService {
 
         warnings.addAll(0, output.warnings()); // 엔진 경고를 앞, 항상 붙는 안내를 뒤로
         // 종료일 클램프 안내는 엔진 경고보다 앞, 맨 첫 줄(DcaBacktestService와 같은 자리)
-        if (command.to().isAfter(latestSettled)) warnings.addFirst(BacktestSummaries.endDateClampWarning(command.to(), candles.getLast().date()));
+        if (to.isBefore(command.to())) warnings.addFirst(BacktestSummaries.endDateClampWarning(command.to(), candles.getLast().date()));
         warnings.add(FILL_MODEL_WARNING);
         warnings.add(ORDER_TIMING_WARNING);
         warnings.add(BacktestSummaries.COST_WARNING);
@@ -216,9 +216,5 @@ public class BacktestService {
         if (dataStart.isAfter(simulationStart)) {
             warnings.add("기준 매매표 데이터가 " + dataStart + "부터 존재해 그 이전 구간은 매매하지 않았습니다.");
         }
-    }
-
-    private static LocalDate min(LocalDate a, LocalDate b) {
-        return a.isBefore(b) ? a : b;
     }
 }
