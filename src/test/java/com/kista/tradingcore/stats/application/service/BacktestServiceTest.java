@@ -331,6 +331,8 @@ class BacktestServiceTest {
         service.run(infinite(null));
 
         verify(candlePort).dailyCandles("TQQQ", DailyCandleQuery.range(FROM, TO, DailyCandleQuery.Adjustment.SPLIT));
+        // 별지점 창용 — 첫 캔들 이전 확정 종가 5개
+        verify(candlePort).dailyCandles("TQQQ", DailyCandleQuery.lastBefore(LocalDate.of(2024, 1, 1), 5, DailyCandleQuery.Adjustment.SPLIT));
     }
 
     @Test

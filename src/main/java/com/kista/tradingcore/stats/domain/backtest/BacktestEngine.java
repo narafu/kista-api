@@ -48,20 +48,19 @@ public class BacktestEngine {
         }
     }
 
-    // 기준 매매표가 필요 없는 호출용(VR·INFINITE 테스트 등) — 빈 맵이면 PRIVACY는 전 구간 "기준 매매표 미수신"으로 돈다
+    // 외부 입력이 필요 없는 호출용(VR·INFINITE 테스트 등) — PRIVACY는 전 구간 "기준 매매표 미수신", INFINITE 별지점 창은 첫 캔들부터 쌓인다
     public Output run(List<DailyCandle> candles, BacktestCommand command) {
-        return run(candles, command, Map.of());
+        return run(candles, command, SeedMarketInputs.NONE);
     }
 
     // 시드 전략(VR·INFINITE·PRIVACY) 진입점 — candles는 command.from()~to() 구간이 날짜 오름차순으로 정렬돼 들어온다고 가정한다(조달은 호출측 책임)
-    // privacyBases: PRIVACY 기준 매매표 — 조회는 DB I/O라 순수 도메인에서 못 하므로 호출측(BacktestService)이 미리 조달한다.
-    // 키가 없는 날짜는 "기준 매매표 미수신"(그날 주문 없음)이고 다른 전략은 읽지 않는다
-    public Output run(List<DailyCandle> candles, BacktestCommand command, Map<LocalDate, PrivacyTradeBase> privacyBases) {
+    // inputs: 기준 매매표(PRIVACY)·시작 전 종가(INFINITE 별지점) — DB·시세 조회는 순수 도메인에서 못 하므로 호출측이 미리 조달한다
+    public Output run(List<DailyCandle> candles, BacktestCommand command, SeedMarketInputs inputs) {
         if (candles.isEmpty()) return new Output(List.of(), 0, 0, List.of(), List.of());
         BacktestKind kind = switch (command.type()) {
             case VR -> new VrBacktestKind(command, candles.getFirst());
-            case INFINITE -> new InfiniteBacktestKind(command, candles.getFirst().close());
-            case PRIVACY -> new PrivacyBacktestKind(command, candles.getFirst().close(), privacyBases);
+            case INFINITE -> new InfiniteBacktestKind(command, candles.getFirst().close(), inputs.closesBeforeStart());
+            case PRIVACY -> new PrivacyBacktestKind(command, candles.getFirst().close(), inputs.privacyBases());
             // DCA는 규칙 목록·지표 입력이 필요하다 — 서비스가 먼저 거절하므로 여기 오면 호출 오류
             case DCA -> throw new IllegalArgumentException("DCA 백테스트는 전용 요청으로 실행해야 합니다.");
         };

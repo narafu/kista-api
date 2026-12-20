@@ -367,7 +367,7 @@ class BacktestEngineTest {
     }
 
     @Test
-    @DisplayName("기준 매매표 맵은 PRIVACY만 읽는다 — VR은 맵 유무와 결과가 같다")
+    @DisplayName("외부 입력이 비어 있으면 2-arg 호출과 결과가 같다")
     void 오버로드는_비PRIVACY를_기존_경로로_위임한다() {
         List<DailyCandle> candles = List.of(
                 candle("2024-01-02", 800, 810, 790, 800),
@@ -375,7 +375,7 @@ class BacktestEngineTest {
         BacktestCommand command = vrCommand("2000", "1000", 4, 0);
 
         // 맵이 비어 있어도 PRIVACY가 아니면 무시된다 — 결과는 2-arg 호출과 완전히 동일해야 한다
-        assertThat(engine.run(candles, command, Map.of())).isEqualTo(engine.run(candles, command));
+        assertThat(engine.run(candles, command, SeedMarketInputs.NONE)).isEqualTo(engine.run(candles, command));
     }
 
     @Test
@@ -628,7 +628,7 @@ class BacktestEngineTest {
         assertThat(firstDay.orders().getFirst().quantity()).isEqualTo(5);
         assertThat(firstDay.orders().getFirst().orderType()).isEqualTo(OrderType.MOC);
 
-        // 2일차: 별지점 = 사이클 최근 종가(64·60) 평균 = 62.00
+        // 2일차: 별지점 = 최근 종가(64·60) 평균 = 62.00 — 시작 전 종가를 주지 않은 호출이라 창에 2개뿐
         Recorded secondDay = recorder.on("2024-01-02");
         assertThat(secondDay.inputs().isFirstReverseDay()).isFalse();
         assertThat(secondDay.inputs().starPointPrice()).isEqualByComparingTo("62.00");
@@ -698,7 +698,7 @@ class BacktestEngineTest {
         assertThat(output.cycleCount()).isEqualTo(2);
         assertThat(output.cycleStartDates()).containsExactly(LocalDate.parse("2024-01-04")); // 청산 당일 재시작
         assertThat(restarted.balance().holdings()).isZero();
-        // 리버스모드·별지점 윈도우 리셋 — 새 사이클은 항상 일반모드 0회차로 시작한다
+        // 리버스모드 리셋 — 새 사이클은 항상 일반모드 0회차로 시작한다(일반모드라 별지점 없음)
         assertThat(restarted.inputs().isReverseMode()).isFalse();
         assertThat(restarted.inputs().isFirstReverseDay()).isFalse();
         assertThat(restarted.inputs().starPointPrice()).isNull();
@@ -713,13 +713,12 @@ class BacktestEngineTest {
     }
 
     @Test
-    @DisplayName("별지점 사이클 스코프 회귀: 새 사이클의 별지점 평균에 이전 사이클 종가가 섞이지 않는다")
-    void 별지점_윈도우는_사이클_경계에서_초기화된다() {
+    @DisplayName("별지점은 운영처럼 직전 5거래일 종가 평균 — 사이클 경계에서 비우지 않는다")
+    void 별지점_윈도우는_사이클_경계와_무관하다() {
         RecordingInfinite recorder = new RecordingInfinite();
         BacktestEngine infiniteEngine = new BacktestEngine(new CycleOrderStrategies(List.of(recorder)));
 
-        // 사이클 A(01-02~01-04)는 1000달러대 고가 구간, 사이클 B(01-04~)는 그보다 낮은 구간 —
-        // 두 구간의 종가 수준을 벌려 놔야 윈도우 오염이 평균값 차이로 드러난다
+        // 사이클 A(01-02~01-04)는 1000달러대 고가 구간, 사이클 B(01-04~)는 그보다 낮은 구간
         BacktestEngine.Output output = infiniteEngine.run(List.of(
                 flat("2024-01-02", 1000),
                 flat("2024-01-03", 1000),
@@ -737,14 +736,29 @@ class BacktestEngineTest {
 
         assertThat(recorder.on("2024-01-07").inputs().isFirstReverseDay()).isTrue();
 
-        // 사이클 B의 별지점 = 사이클 B 종가 4개(1040·1100·990·800) 평균 = 3930 ÷ 4 = 982.50
-        // rotateCycle()이 recentCloses를 비우지 않으면 윈도우가 [1160·1040·1100·990·800]이 되어 1018.00이 나온다
-        // (사이클 A의 청산일 종가 1160이 섞여 별지점이 35.50달러 위로 밀린다)
+        // 운영 InfiniteKind는 사이클과 무관하게 직전 5거래일 일봉 종가를 쓴다 — 사이클 A 청산일 종가 1160도 들어간다
+        // [1160·1040·1100·990·800] 평균 = 5090 ÷ 5 = 1018.00 (사이클 B 종가만 쓰면 982.50)
         Recorded starDay = recorder.on("2024-01-08");
         assertThat(starDay.inputs().isReverseMode()).isTrue();
         assertThat(starDay.inputs().isFirstReverseDay()).isFalse();
-        assertThat(starDay.inputs().starPointPrice()).isEqualByComparingTo("982.50");
-        assertThat(starDay.inputs().starPointPrice()).isNotEqualByComparingTo("1018.00");
+        assertThat(starDay.inputs().starPointPrice()).isEqualByComparingTo("1018.00");
+    }
+
+    @Test
+    @DisplayName("시작 전 종가로 별지점 창을 채워 시작 직후 리버스모드도 5거래일 평균을 쓴다")
+    void 시작_전_종가로_별지점_창을_채운다() {
+        RecordingInfinite recorder = new RecordingInfinite();
+        BacktestEngine infiniteEngine = new BacktestEngine(new CycleOrderStrategies(List.of(recorder)));
+
+        // 리버스모드_진입 시나리오와 같은 시작 포지션 — 1일차 진입, 2일차 별지점
+        infiniteEngine.run(List.of(flat("2024-01-01", 64), flat("2024-01-02", 60)),
+                infiniteCommandWithPosition("2024-01-01", "105", 4, 11, "76.7172"),
+                SeedMarketInputs.closesBeforeStart(List.of(
+                        new BigDecimal("80"), new BigDecimal("72"), new BigDecimal("70"), new BigDecimal("68"), new BigDecimal("66"))));
+
+        // 창 5개: 시작 전 [80·72·70·68·66] → 64·60이 들어오며 오래된 값부터 밀려 [70·68·66·64·60] = 328 ÷ 5 = 65.60
+        // (채우지 않으면 시작 후 종가 2개 평균 62.00)
+        assertThat(recorder.on("2024-01-02").inputs().starPointPrice()).isEqualByComparingTo("65.60");
     }
 
     // --- PRIVACY 픽스처 헬퍼 ---
@@ -824,8 +838,8 @@ class BacktestEngineTest {
         BacktestEngine.Output output = privacyEngine(recorder).run(List.of(
                 flat("2024-01-01", 100),
                 flat("2024-01-02", 100)
-        ), privacyCommandWithPosition("0", 5, "70"), Map.of(LocalDate.parse("2024-01-02"), privacyBase("500", 5,
-                trade("2024-01-02", OrderType.LOC, OrderDirection.BUY, 3, "90"))));
+        ), privacyCommandWithPosition("0", 5, "70"), SeedMarketInputs.privacy(Map.of(LocalDate.parse("2024-01-02"), privacyBase("500", 5,
+                trade("2024-01-02", OrderType.LOC, OrderDirection.BUY, 3, "90")))));
 
         assertThat(recorder.on("2024-01-01"))
                 .filteredOn(o -> o.direction() == OrderDirection.BUY)
@@ -842,8 +856,8 @@ class BacktestEngineTest {
         privacyEngine(recorder).run(List.of(
                 flat("2024-01-01", 100),
                 flat("2024-01-02", 100)
-        ), privacyCommand("10000"), Map.of(LocalDate.parse("2024-01-02"), privacyBase("5000", 0,
-                trade("2024-01-02", OrderType.LOC, OrderDirection.BUY, 3, "90"))));
+        ), privacyCommand("10000"), SeedMarketInputs.privacy(Map.of(LocalDate.parse("2024-01-02"), privacyBase("5000", 0,
+                trade("2024-01-02", OrderType.LOC, OrderDirection.BUY, 3, "90")))));
 
         assertThat(recorder.on("2024-01-01"))
                 .filteredOn(o -> o.direction() == OrderDirection.BUY)
@@ -861,11 +875,11 @@ class BacktestEngineTest {
                 flat("2024-01-01", 100),
                 flat("2024-01-02", 100),
                 flat("2024-01-03", 100)
-        ), privacyCommand("1000"), Map.of(
+        ), privacyCommand("1000"), SeedMarketInputs.privacy(Map.of(
                 LocalDate.parse("2024-01-02"), privacyBase("500", 3, (String) null,
                         trade("2024-01-02", OrderType.LOC, OrderDirection.BUY, 3, "90")),
                 LocalDate.parse("2024-01-03"), privacyBase("500", 0,
-                        trade("2024-01-03", OrderType.LOC, OrderDirection.BUY, 3, "90"))));
+                        trade("2024-01-03", OrderType.LOC, OrderDirection.BUY, 3, "90")))));
 
         assertThat(recorder.byDate).doesNotContainKey(LocalDate.parse("2024-01-01")); // 무효 세션은 plan()이 예외로 끝나 주문 없음
         assertThat(output.warnings()).anySatisfy(w -> assertThat(w).contains("2024-01-02", "PRIVACY 배수 산출 불가"));
@@ -885,8 +899,8 @@ class BacktestEngineTest {
                 flat("2024-01-02", 90),
                 flat("2024-01-03", 80),
                 flat("2024-01-04", 80)
-        ), privacyCommand("1000"), Map.of(LocalDate.parse("2024-01-02"), privacyBase("500", 0,
-                trade("2024-01-02", OrderType.LOC, OrderDirection.BUY, 3, "90"))));
+        ), privacyCommand("1000"), SeedMarketInputs.privacy(Map.of(LocalDate.parse("2024-01-02"), privacyBase("500", 0,
+                trade("2024-01-02", OrderType.LOC, OrderDirection.BUY, 3, "90")))));
 
         // 01-01 계획: 01-02 기준표 → BUY 6주 @90 (캡 = 01-01 종가 100 × 1.05 = 105 미적용)
         assertThat(recorder.on("2024-01-01")).singleElement()
@@ -919,9 +933,9 @@ class BacktestEngineTest {
         List<DailyCandle> candles = List.of(flat("2024-01-01", 100), flat("2024-01-02", 100));
 
         RecordingPrivacy single = new RecordingPrivacy();
-        privacyEngine(single).run(candles, privacyCommand("1000"), bases);
+        privacyEngine(single).run(candles, privacyCommand("1000"), SeedMarketInputs.privacy(bases));
         RecordingPrivacy doubled = new RecordingPrivacy();
-        privacyEngine(doubled).run(candles, privacyCommand("2000"), bases);
+        privacyEngine(doubled).run(candles, privacyCommand("2000"), SeedMarketInputs.privacy(bases));
 
         // 01-02 세션 기준표는 01-01 계획에서 쓰인다
         assertThat(single.on("2024-01-01")).singleElement()
@@ -946,13 +960,13 @@ class BacktestEngineTest {
                 flat("2024-01-02", 100),
                 flat("2024-01-03", 60),
                 flat("2024-01-04", 70)
-        ), privacyCommand("1000"), Map.of(
+        ), privacyCommand("1000"), SeedMarketInputs.privacy(Map.of(
                 LocalDate.parse("2024-01-02"), privacyBase("1000", 0,
                         trade("2024-01-02", OrderType.LOC, OrderDirection.BUY, 1, "100")),
                 LocalDate.parse("2024-01-03"), privacyBase("1000", 0,
                         trade("2024-01-03", OrderType.LOC, OrderDirection.SELL, null, "50")),
                 LocalDate.parse("2024-01-04"), privacyBase("96", 0,
-                        trade("2024-01-04", OrderType.LOC, OrderDirection.BUY, 10, "60"))));
+                        trade("2024-01-04", OrderType.LOC, OrderDirection.BUY, 10, "60")))));
 
         // 01-02 계획: 보유 1주 전량을 잔량 매도로 내보낸다
         assertThat(recorder.on("2024-01-02")).singleElement()
@@ -981,9 +995,9 @@ class BacktestEngineTest {
                 flat("2024-01-02", 100),
                 flat("2024-01-03", 100),
                 candle("2024-01-04", 110, 110, 40, 100)
-        ), privacyCommand("1000"), Map.of(LocalDate.parse("2024-01-04"), privacyBase("1000", 0,
+        ), privacyCommand("1000"), SeedMarketInputs.privacy(Map.of(LocalDate.parse("2024-01-04"), privacyBase("1000", 0,
                 trade("2024-01-04", OrderType.LIMIT, OrderDirection.BUY, 1, "200"),
-                trade("2024-01-04", OrderType.LIMIT, OrderDirection.BUY, 1, "50"))));
+                trade("2024-01-04", OrderType.LIMIT, OrderDirection.BUY, 1, "50")))));
 
         // 캡 보정 전 원본 — 배수 1.00이라 수량은 둘 다 1주, 가격은 기준표 그대로(BUY는 고가 우선 정렬)
         assertThat(recorder.on("2024-01-03")).satisfiesExactly(
@@ -1007,8 +1021,8 @@ class BacktestEngineTest {
 
         // 유일한 기준표 날의 주문은 LOC BUY @1 — 종가 100에서는 체결되지 않아 잔고에 영향을 주지 않는다
         BacktestEngine.Output output = privacyEngine(new RecordingPrivacy()).run(candles, privacyCommand("1000"),
-                Map.of(LocalDate.parse("2024-01-21"), privacyBase("1000", 0,
-                        trade("2024-01-21", OrderType.LOC, OrderDirection.BUY, 1, "1"))));
+                SeedMarketInputs.privacy(Map.of(LocalDate.parse("2024-01-21"), privacyBase("1000", 0,
+                        trade("2024-01-21", OrderType.LOC, OrderDirection.BUY, 1, "1")))));
 
         // 결측은 세션 날짜 기준 — 첫 캔들(01-01) 세션은 계획일이 없어 집계 대상이 아니다
         assertThat(output.warnings()).containsExactly(
@@ -1027,13 +1041,13 @@ class BacktestEngineTest {
                 flat("2024-01-03", 100),
                 flat("2024-01-04", 100),
                 flat("2024-01-05", 100)
-        ), privacyCommand("1000"), Map.of(
+        ), privacyCommand("1000"), SeedMarketInputs.privacy(Map.of(
                 LocalDate.parse("2024-01-03"), privacyBase("1000", 250,
                         trade("2024-01-03", OrderType.LOC, OrderDirection.BUY, 1, "100")),
                 LocalDate.parse("2024-01-04"), privacyBase("1000", 400,
                         trade("2024-01-04", OrderType.LOC, OrderDirection.BUY, 1, "100")),
                 LocalDate.parse("2024-01-05"), privacyBase("1000", 550,
-                        trade("2024-01-05", OrderType.LOC, OrderDirection.BUY, 1, "100"))));
+                        trade("2024-01-05", OrderType.LOC, OrderDirection.BUY, 1, "100")))));
 
         // 01-03·01-04·01-05 세션 매수(251주·401주·551주 @100)가 모두 예수금 1,000을 넘어 거절 — 운영 배치 예산 배정과 동일
         assertThat(output.warnings()).containsExactly(
@@ -1078,13 +1092,13 @@ class BacktestEngineTest {
         BacktestCommand command = new BacktestCommand(StrategyType.PRIVACY, StrategyTicker.SOXL,
                 LocalDate.parse("2024-01-01"), LocalDate.parse("2024-12-31"), new BigDecimal(seed),
                 null, null, null, 0, null, null, null, null, input(cycleRestart));
-        return privacyEngine(recorder).run(candles, command, Map.of(
+        return privacyEngine(recorder).run(candles, command, SeedMarketInputs.privacy(Map.of(
                 LocalDate.parse("2024-01-02"), privacyBase(seed, 0,
                         trade("2024-01-02", OrderType.LOC, OrderDirection.BUY, 1, "100")),
                 LocalDate.parse("2024-01-03"), privacyBase(seed, 0,
                         trade("2024-01-03", OrderType.LOC, OrderDirection.SELL, null, "50")),
                 LocalDate.parse("2024-01-04"), privacyBase("50", 0,
-                        trade("2024-01-04", OrderType.LOC, OrderDirection.BUY, 1, nextBuyPrice))));
+                        trade("2024-01-04", OrderType.LOC, OrderDirection.BUY, 1, nextBuyPrice)))));
     }
 
     @Test
@@ -1195,8 +1209,8 @@ class BacktestEngineTest {
         BacktestEngine.Output output = new BacktestEngine(new CycleOrderStrategies(List.of(trimming))).run(List.of(
                 flat("2024-01-02", 100),
                 flat("2024-01-03", 100)
-        ), privacyCommand("1000"), Map.of(LocalDate.parse("2024-01-03"), privacyBase("1000", 250,
-                trade("2024-01-03", OrderType.LOC, OrderDirection.BUY, 1, "100"))));
+        ), privacyCommand("1000"), SeedMarketInputs.privacy(Map.of(LocalDate.parse("2024-01-03"), privacyBase("1000", 250,
+                trade("2024-01-03", OrderType.LOC, OrderDirection.BUY, 1, "100")))));
 
         assertThat(output.warnings()).noneMatch(w -> w.contains("매수 주문 합계"));
         assertThat(output.tradeCount()).isEqualTo(1);

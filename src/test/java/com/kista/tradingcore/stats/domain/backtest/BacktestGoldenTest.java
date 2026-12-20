@@ -83,7 +83,7 @@ class BacktestGoldenTest {
         List<DailyCandle> candles = candles(scenario);
 
         BacktestEngine.Output output = scenario.equals("privacy")
-                ? engine.run(candles, command(scenario), privacyBases(candles))
+                ? engine.run(candles, command(scenario), SeedMarketInputs.privacy(privacyBases(candles)))
                 : engine.run(candles, command(scenario));
 
         // 리버스 시나리오가 실제로 리버스모드를 탔는지(그리고 일반 시나리오는 안 탔는지) 고정

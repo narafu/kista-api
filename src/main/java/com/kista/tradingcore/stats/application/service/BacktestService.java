@@ -4,6 +4,7 @@ import com.kista.tradingcore.stats.domain.backtest.BacktestEngine;
 import com.kista.tradingcore.stats.domain.backtest.BacktestCommand;
 import com.kista.tradingcore.stats.domain.backtest.BacktestResult;
 import com.kista.tradingcore.stats.domain.backtest.BacktestSummary;
+import com.kista.tradingcore.stats.domain.backtest.SeedMarketInputs;
 import com.kista.tradingcore.stats.domain.model.DailyCandle;
 import com.kista.tradingcore.privacy.domain.model.PrivacyDates;
 import com.kista.tradingcore.privacy.domain.model.PrivacyTradeBase;
@@ -13,6 +14,7 @@ import com.kista.tradingcore.trading.domain.creation.VrRampValidator;
 import com.kista.tradingcore.trading.domain.model.RecurringMode;
 import com.kista.tradingcore.trading.domain.model.StrategyCreationSettings;
 import com.kista.tradingcore.broker.adapter.out.marketdata.MarketDataClient;
+import com.kista.tradingcore.broker.domain.model.BrokerCandle;
 import com.kista.tradingcore.broker.domain.model.DailyCandleQuery;
 import com.kista.shared.platform.time.TimeZones;
 import com.kista.tradingcore.privacy.application.port.output.PrivacyTradePort;
@@ -59,15 +61,18 @@ public class BacktestService {
         if (command.type() == StrategyType.VR) validateVrWithdrawal(command, candles.getFirst().close());
         List<String> warnings = new ArrayList<>();
 
-        // PRIVACY만 날짜별 기준 매매표를 미리 조달한다 — 도메인 엔진은 DB I/O를 할 수 없다
-        Map<LocalDate, PrivacyTradeBase> privacyBases = Map.of();
-        if (command.type().capability().requiresPrivacyBase()) {
-            privacyBases = loadPrivacyBases(candles);
+        // 엔진 외부 입력을 미리 조달한다 — 도메인 엔진은 DB·시세 I/O를 할 수 없다
+        SeedMarketInputs inputs = SeedMarketInputs.NONE;
+        if (command.type().capability().requiresPrivacyBase()) { // PRIVACY: 날짜별 기준 매매표
+            Map<LocalDate, PrivacyTradeBase> privacyBases = loadPrivacyBases(candles);
             addRangeClampWarning(candles, privacyBases, warnings);
+            inputs = SeedMarketInputs.privacy(privacyBases);
+        } else if (command.type() == StrategyType.INFINITE) {    // INFINITE: 별지점 창을 채울 시작 전 종가
+            inputs = SeedMarketInputs.closesBeforeStart(closesBeforeStart(command, candles.getFirst().date()));
         }
 
         BacktestEngine engine = new BacktestEngine(cycleOrderStrategies); // 무상태 순수 클래스 — Spring 빈 아님
-        BacktestEngine.Output output = engine.run(candles, command, privacyBases);
+        BacktestEngine.Output output = engine.run(candles, command, inputs);
 
         warnings.addAll(0, output.warnings()); // 엔진 경고를 앞, 항상 붙는 안내를 뒤로
         warnings.add(FILL_MODEL_WARNING);
@@ -170,6 +175,13 @@ public class BacktestService {
             throw new IllegalArgumentException("해당 기간의 과거 일봉 데이터가 없습니다.");
         }
         return candles;
+    }
+
+    // 첫 캔들 이전 확정 종가 STAR_POINT_WINDOW개(분할 수정, 오름차순) — 운영 별지점이 보는 직전 5거래일과 같은 창
+    private List<BigDecimal> closesBeforeStart(BacktestCommand command, LocalDate firstSession) {
+        return marketData.dailyCandles(command.ticker().name(),
+                        DailyCandleQuery.lastBefore(firstSession, SeedMarketInputs.CLOSES_BEFORE_START, DailyCandleQuery.Adjustment.SPLIT))
+                .stream().map(BrokerCandle::close).toList();
     }
 
     // --- PRIVACY 기준 매매표 조달 ---
