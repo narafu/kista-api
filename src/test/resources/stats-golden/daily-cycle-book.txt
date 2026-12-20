@@ -1,6 +1,6 @@
 ## scenario 0
-summary realized=-19401.80 unrealized=13994.76 activePrincipal=10336.99 currencies=[USD]
-  type StrategyTypeStats[type=PRIVACY, closedCycleCount=6, activeCycleCount=1, avgReturnRate=0.0885, avgDurationDays=13.0, realizedPnl=-19401.80, unrealizedPnl=13994.76]
+summary realized=-4025.48 unrealized=-1381.56 activePrincipal=10336.99 currencies=[USD]
+  type StrategyTypeStats[type=PRIVACY, closedCycleCount=6, activeCycleCount=1, avgReturnRate=0.0885, avgDurationDays=13.0, realizedPnl=-4025.48, unrealizedPnl=-1381.56]
 curve all
   2026-01-05 1629.00 5102.00
   2026-01-06 2516.59 5102.00
@@ -268,8 +268,8 @@ index strategy S1 2026-01-14~2026-03-02
   2026-03-01 14.1332790644 1.2317324933
   2026-03-02 14.1332790644 0E-10
 ## scenario 1
-summary realized=-9128.64 unrealized=7271.80 activePrincipal=8841.00 currencies=[USD]
-  type StrategyTypeStats[type=INFINITE, closedCycleCount=4, activeCycleCount=0, avgReturnRate=0.1505, avgDurationDays=7.5, realizedPnl=-1110.26, unrealizedPnl=2589.31]
+summary realized=-6539.33 unrealized=4682.49 activePrincipal=8841.00 currencies=[USD]
+  type StrategyTypeStats[type=INFINITE, closedCycleCount=4, activeCycleCount=0, avgReturnRate=0.1505, avgDurationDays=7.5, realizedPnl=1479.05, unrealizedPnl=0.00]
   type StrategyTypeStats[type=DCA, closedCycleCount=0, activeCycleCount=1, avgReturnRate=null, avgDurationDays=null, realizedPnl=-8018.38, unrealizedPnl=4682.49]
 curve all
   2026-01-08 3832.45 8841.00
@@ -518,8 +518,8 @@ index strategy S1 2026-01-10~2026-03-02
   2026-02-12 1.3403114492 -0.6809989122
   2026-02-13 1.1537729193 -0.1391755103
 ## scenario 2
-summary realized=-734.53 unrealized=433.72 activePrincipal=0.00 currencies=[USD]
-  type StrategyTypeStats[type=PRIVACY, closedCycleCount=4, activeCycleCount=0, avgReturnRate=-0.0312, avgDurationDays=7.0, realizedPnl=-789.87, unrealizedPnl=433.72]
+summary realized=-840.16 unrealized=539.35 activePrincipal=0.00 currencies=[USD]
+  type StrategyTypeStats[type=PRIVACY, closedCycleCount=4, activeCycleCount=0, avgReturnRate=-0.0312, avgDurationDays=7.0, realizedPnl=-895.50, unrealizedPnl=539.35]
   type StrategyTypeStats[type=INFINITE, closedCycleCount=1, activeCycleCount=0, avgReturnRate=0.0287, avgDurationDays=5.0, realizedPnl=55.34, unrealizedPnl=0.00]
 curve all
   2026-01-06 2220.88 2621.33
@@ -636,8 +636,8 @@ index strategy S1 2026-01-14~2026-03-02
   2026-01-18 2754.3626237973 -0.1188155319
   2026-01-19 1509.9745675231 -0.4517880273
 ## scenario 3
-summary realized=-1579.20 unrealized=-1033.78 activePrincipal=7285.18 currencies=[USD]
-  type StrategyTypeStats[type=DCA, closedCycleCount=2, activeCycleCount=1, avgReturnRate=0.1418, avgDurationDays=11.5, realizedPnl=-1579.20, unrealizedPnl=-1033.78]
+summary realized=1322.00 unrealized=-3934.98 activePrincipal=7285.18 currencies=[USD]
+  type StrategyTypeStats[type=DCA, closedCycleCount=2, activeCycleCount=1, avgReturnRate=0.1418, avgDurationDays=11.5, realizedPnl=1322.00, unrealizedPnl=-3934.98]
 curve all
   2026-01-10 4261.16 6918.00
   2026-01-11 3940.16 6812.00
@@ -845,8 +845,8 @@ index strategy S0 2026-01-12~2026-03-02
   2026-03-01 888.8977711145 0.4315420146
   2026-03-02 849.6615290946 -0.0441403312
 ## scenario 4
-summary realized=-27372.43 unrealized=26544.01 activePrincipal=12153.19 currencies=[USD]
-  type StrategyTypeStats[type=DCA, closedCycleCount=9, activeCycleCount=2, avgReturnRate=0.0399, avgDurationDays=10.7, realizedPnl=-27372.43, unrealizedPnl=26544.01]
+summary realized=-7532.44 unrealized=6704.02 activePrincipal=12153.19 currencies=[USD]
+  type StrategyTypeStats[type=DCA, closedCycleCount=9, activeCycleCount=2, avgReturnRate=0.0399, avgDurationDays=10.7, realizedPnl=-7532.44, unrealizedPnl=6704.02]
 curve all
   2026-01-03 5436.32 8993.00
   2026-01-04 815.24 8993.00
@@ -1238,8 +1238,8 @@ index strategy S4 2026-01-12~2026-03-02
   2026-03-01 276.9139716024 -0.2875491016
   2026-03-02 276.9139716024 0E-10
 ## scenario 5
-summary realized=-8236.27 unrealized=6972.32 activePrincipal=11252.91 currencies=[USD]
-  type StrategyTypeStats[type=VR, closedCycleCount=1, activeCycleCount=1, avgReturnRate=0.0926, avgDurationDays=11.0, realizedPnl=-8236.27, unrealizedPnl=6972.32]
+summary realized=-1273.39 unrealized=9.44 activePrincipal=11252.91 currencies=[USD]
+  type StrategyTypeStats[type=VR, closedCycleCount=1, activeCycleCount=1, avgReturnRate=0.0926, avgDurationDays=11.0, realizedPnl=-1273.39, unrealizedPnl=9.44]
 curve all
   2026-01-14 6625.66 8442.00
   2026-01-15 7431.56 8442.00
@@ -1435,8 +1435,8 @@ index strategy S0 2026-01-15~2026-03-02
   2026-03-01 101.2401309712 0.1553699221
   2026-03-02 101.2401309712 0E-10
 ## scenario 6
-summary realized=-9917.43 unrealized=9596.94 activePrincipal=5299.66 currencies=[USD]
-  type StrategyTypeStats[type=DCA, closedCycleCount=4, activeCycleCount=1, avgReturnRate=0.0581, avgDurationDays=10.8, realizedPnl=-9917.43, unrealizedPnl=9596.94]
+summary realized=-5254.71 unrealized=4934.22 activePrincipal=5299.66 currencies=[USD]
+  type StrategyTypeStats[type=DCA, closedCycleCount=4, activeCycleCount=1, avgReturnRate=0.0581, avgDurationDays=10.8, realizedPnl=-5254.71, unrealizedPnl=4934.22]
 curve all
   2026-01-10 5602.37 6692.00
   2026-01-12 3367.50 6692.00
@@ -1662,9 +1662,9 @@ index strategy S1 2026-01-11~2026-03-02
   2026-03-01 32.8287572404 0E-10
   2026-03-02 32.8287572404 0E-10
 ## scenario 7
-summary realized=-22267.82 unrealized=12300.93 activePrincipal=19279.48 currencies=[USD]
-  type StrategyTypeStats[type=PRIVACY, closedCycleCount=6, activeCycleCount=2, avgReturnRate=0.0139, avgDurationDays=12.2, realizedPnl=-9817.34, unrealizedPnl=-1566.45]
-  type StrategyTypeStats[type=VR, closedCycleCount=4, activeCycleCount=0, avgReturnRate=0.0341, avgDurationDays=10.8, realizedPnl=-12450.48, unrealizedPnl=13867.38]
+summary realized=355.62 unrealized=-10322.51 activePrincipal=19279.48 currencies=[USD]
+  type StrategyTypeStats[type=PRIVACY, closedCycleCount=6, activeCycleCount=2, avgReturnRate=0.0139, avgDurationDays=12.2, realizedPnl=-1061.28, unrealizedPnl=-10322.51]
+  type StrategyTypeStats[type=VR, closedCycleCount=4, activeCycleCount=0, avgReturnRate=0.0341, avgDurationDays=10.8, realizedPnl=1416.90, unrealizedPnl=0.00]
 curve all
   2026-01-03 374.73 6519.00
   2026-01-05 4296.82 16182.00
@@ -1995,8 +1995,8 @@ index strategy S2 2026-01-07~2026-03-02
   2026-03-01 25.8403790862 0.1111754975
   2026-03-02 36.1994929286 0.4008886173
 ## scenario 8
-summary realized=-5421.13 unrealized=10189.53 activePrincipal=1657.00 currencies=[USD]
-  type StrategyTypeStats[type=PRIVACY, closedCycleCount=4, activeCycleCount=0, avgReturnRate=0.1587, avgDurationDays=13.0, realizedPnl=-2968.60, unrealizedPnl=6090.01]
+summary realized=668.88 unrealized=4099.52 activePrincipal=1657.00 currencies=[USD]
+  type StrategyTypeStats[type=PRIVACY, closedCycleCount=4, activeCycleCount=0, avgReturnRate=0.1587, avgDurationDays=13.0, realizedPnl=3121.41, unrealizedPnl=0.00]
   type StrategyTypeStats[type=VR, closedCycleCount=0, activeCycleCount=1, avgReturnRate=null, avgDurationDays=null, realizedPnl=-426.44, unrealizedPnl=12.14]
   type StrategyTypeStats[type=DCA, closedCycleCount=1, activeCycleCount=0, avgReturnRate=0.2315, avgDurationDays=9.0, realizedPnl=-2026.09, unrealizedPnl=4087.38]
 curve all
@@ -2274,9 +2274,9 @@ index strategy S2 2026-01-06~2026-03-02
   2026-02-26 483.9856771446 1.2497212975
   2026-02-27 24.8906450554 -0.9485715255
 ## scenario 9
-summary realized=-17541.75 unrealized=13729.08 activePrincipal=12386.67 currencies=[USD]
-  type StrategyTypeStats[type=PRIVACY, closedCycleCount=2, activeCycleCount=1, avgReturnRate=0.1854, avgDurationDays=10.5, realizedPnl=-12923.84, unrealizedPnl=11631.13]
-  type StrategyTypeStats[type=INFINITE, closedCycleCount=3, activeCycleCount=1, avgReturnRate=-0.0120, avgDurationDays=11.3, realizedPnl=-4617.91, unrealizedPnl=2097.95]
+summary realized=-8542.88 unrealized=4730.21 activePrincipal=12386.67 currencies=[USD]
+  type StrategyTypeStats[type=PRIVACY, closedCycleCount=2, activeCycleCount=1, avgReturnRate=0.1854, avgDurationDays=10.5, realizedPnl=-4980.49, unrealizedPnl=3687.78]
+  type StrategyTypeStats[type=INFINITE, closedCycleCount=3, activeCycleCount=1, avgReturnRate=-0.0120, avgDurationDays=11.3, realizedPnl=-3562.39, unrealizedPnl=1042.43]
 curve all
   2026-01-03 3151.03 5654.00
   2026-01-05 2154.57 5654.00
@@ -2637,9 +2637,9 @@ index strategy S3 2026-01-14~2026-03-02
   2026-02-01 34.5785094420 -0.4341724753
   2026-02-02 74.3247902392 1.1494503794
 ## scenario 10
-summary realized=-14801.29 unrealized=7502.12 activePrincipal=10398.23 currencies=[USD]
-  type StrategyTypeStats[type=VR, closedCycleCount=2, activeCycleCount=1, avgReturnRate=0.0533, avgDurationDays=12.5, realizedPnl=-11920.11, unrealizedPnl=7476.07]
-  type StrategyTypeStats[type=DCA, closedCycleCount=1, activeCycleCount=1, avgReturnRate=-0.1604, avgDurationDays=16.0, realizedPnl=-2881.18, unrealizedPnl=26.05]
+summary realized=-3607.15 unrealized=-3692.02 activePrincipal=10398.23 currencies=[USD]
+  type StrategyTypeStats[type=VR, closedCycleCount=2, activeCycleCount=1, avgReturnRate=0.0533, avgDurationDays=12.5, realizedPnl=-1379.99, unrealizedPnl=-3064.05]
+  type StrategyTypeStats[type=DCA, closedCycleCount=1, activeCycleCount=1, avgReturnRate=-0.1604, avgDurationDays=16.0, realizedPnl=-2227.16, unrealizedPnl=-627.97]
 curve all
   2026-01-06 2737.05 8734.00
   2026-01-07 8482.63 11902.00
@@ -2953,9 +2953,9 @@ index strategy S2 2026-01-09~2026-03-02
   2026-02-01 84.3004124506 2.4738585583
   2026-02-02 61.6809643999 -0.2683195419
 ## scenario 11
-summary realized=-12618.35 unrealized=14675.58 activePrincipal=10894.07 currencies=[USD]
-  type StrategyTypeStats[type=PRIVACY, closedCycleCount=4, activeCycleCount=1, avgReturnRate=0.1288, avgDurationDays=8.5, realizedPnl=-46.16, unrealizedPnl=777.90]
-  type StrategyTypeStats[type=INFINITE, closedCycleCount=3, activeCycleCount=1, avgReturnRate=0.1656, avgDurationDays=13.7, realizedPnl=-12572.19, unrealizedPnl=13897.68]
+summary realized=-4889.98 unrealized=6947.21 activePrincipal=10894.07 currencies=[USD]
+  type StrategyTypeStats[type=PRIVACY, closedCycleCount=4, activeCycleCount=1, avgReturnRate=0.1288, avgDurationDays=8.5, realizedPnl=-1498.85, unrealizedPnl=2230.59]
+  type StrategyTypeStats[type=INFINITE, closedCycleCount=3, activeCycleCount=1, avgReturnRate=0.1656, avgDurationDays=13.7, realizedPnl=-3391.13, unrealizedPnl=4716.62]
 curve all
   2026-01-06 6711.79 5574.00
   2026-01-07 1905.97 5574.00
@@ -3249,8 +3249,8 @@ index strategy S2 2026-01-08~2026-03-02
   2026-03-01 39.0579140034 -0.4297655016
   2026-03-02 39.0579140034 0E-10
 ## scenario 12
-summary realized=-5827.28 unrealized=6172.44 activePrincipal=0.00 currencies=[USD]
-  type StrategyTypeStats[type=PRIVACY, closedCycleCount=5, activeCycleCount=0, avgReturnRate=0.0658, avgDurationDays=9.8, realizedPnl=-5827.28, unrealizedPnl=6172.44]
+summary realized=-2773.39 unrealized=3118.55 activePrincipal=0.00 currencies=[USD]
+  type StrategyTypeStats[type=PRIVACY, closedCycleCount=5, activeCycleCount=0, avgReturnRate=0.0658, avgDurationDays=9.8, realizedPnl=-2773.39, unrealizedPnl=3118.55]
 curve all
   2026-01-06 7931.20 9834.00
   2026-01-07 2417.42 11092.00
@@ -3437,10 +3437,10 @@ index strategy S3 2026-01-12~2026-03-02
   2026-02-15 19.0121338501 0E-10
   2026-02-16 52.7562451835 1.7748723841
 ## scenario 13
-summary realized=-13198.10 unrealized=2141.41 activePrincipal=18197.00 currencies=[USD]
+summary realized=-2598.10 unrealized=-8458.59 activePrincipal=18197.00 currencies=[USD]
   type StrategyTypeStats[type=PRIVACY, closedCycleCount=0, activeCycleCount=1, avgReturnRate=null, avgDurationDays=null, realizedPnl=-249.05, unrealizedPnl=-5621.70]
-  type StrategyTypeStats[type=INFINITE, closedCycleCount=3, activeCycleCount=1, avgReturnRate=-0.0822, avgDurationDays=11.0, realizedPnl=-6835.37, unrealizedPnl=4069.98]
-  type StrategyTypeStats[type=DCA, closedCycleCount=2, activeCycleCount=1, avgReturnRate=0.1535, avgDurationDays=12.0, realizedPnl=-6113.68, unrealizedPnl=3693.13]
+  type StrategyTypeStats[type=INFINITE, closedCycleCount=3, activeCycleCount=1, avgReturnRate=-0.0822, avgDurationDays=11.0, realizedPnl=-3395.22, unrealizedPnl=629.83]
+  type StrategyTypeStats[type=DCA, closedCycleCount=2, activeCycleCount=1, avgReturnRate=0.1535, avgDurationDays=12.0, realizedPnl=1046.17, unrealizedPnl=-3466.72]
 curve all
   2026-01-05 3502.50 7552.00
   2026-01-06 6335.39 7552.00
@@ -3814,8 +3814,8 @@ index strategy S4 2026-01-13~2026-03-02
   2026-02-13 2514.9537614511 2.1257305159
   2026-02-14 2514.9537614511 0E-10
 ## scenario 14
-summary realized=2610.25 unrealized=-2962.79 activePrincipal=0.00 currencies=[USD]
-  type StrategyTypeStats[type=VR, closedCycleCount=3, activeCycleCount=0, avgReturnRate=-0.0179, avgDurationDays=13.0, realizedPnl=2610.25, unrealizedPnl=-2962.79]
+summary realized=808.22 unrealized=-1160.76 activePrincipal=0.00 currencies=[USD]
+  type StrategyTypeStats[type=VR, closedCycleCount=3, activeCycleCount=0, avgReturnRate=-0.0179, avgDurationDays=13.0, realizedPnl=808.22, unrealizedPnl=-1160.76]
 curve all
   2026-01-12 3524.24 4119.00
   2026-01-13 1675.62 4119.00
@@ -3992,8 +3992,8 @@ index strategy S0 2026-01-13~2026-03-02
   2026-02-20 947.1981770863 16.0415889953
   2026-02-21 1239.5971496356 0.3086988337
 ## scenario 15
-summary realized=-1179.48 unrealized=617.58 activePrincipal=0.00 currencies=[USD]
-  type StrategyTypeStats[type=INFINITE, closedCycleCount=5, activeCycleCount=0, avgReturnRate=-0.0084, avgDurationDays=8.6, realizedPnl=-1179.48, unrealizedPnl=617.58]
+summary realized=-1343.63 unrealized=781.73 activePrincipal=0.00 currencies=[USD]
+  type StrategyTypeStats[type=INFINITE, closedCycleCount=5, activeCycleCount=0, avgReturnRate=-0.0084, avgDurationDays=8.6, realizedPnl=-1343.63, unrealizedPnl=781.73]
 curve all
   2026-01-04 6261.71 14157.00
   2026-01-05 5985.28 14157.00
@@ -4123,9 +4123,9 @@ index strategy S1 2026-01-05~2026-03-02
   2026-02-05 104.3805328672 0.0542341281
   2026-02-06 104.3805328672 0E-10
 ## scenario 16
-summary realized=-14354.68 unrealized=8835.28 activePrincipal=12358.16 currencies=[USD]
-  type StrategyTypeStats[type=INFINITE, closedCycleCount=1, activeCycleCount=1, avgReturnRate=0.2818, avgDurationDays=11.0, realizedPnl=-8028.98, unrealizedPnl=2654.53]
-  type StrategyTypeStats[type=DCA, closedCycleCount=3, activeCycleCount=1, avgReturnRate=0.0217, avgDurationDays=10.7, realizedPnl=-6325.70, unrealizedPnl=6180.75]
+summary realized=-7169.88 unrealized=1650.48 activePrincipal=12358.16 currencies=[USD]
+  type StrategyTypeStats[type=INFINITE, closedCycleCount=1, activeCycleCount=1, avgReturnRate=0.2818, avgDurationDays=11.0, realizedPnl=-5293.81, unrealizedPnl=-80.64]
+  type StrategyTypeStats[type=DCA, closedCycleCount=3, activeCycleCount=1, avgReturnRate=0.0217, avgDurationDays=10.7, realizedPnl=-1876.07, unrealizedPnl=1731.12]
 curve all
   2026-01-11 4347.17 4951.00
   2026-01-12 3337.21 10593.00
@@ -4368,9 +4368,9 @@ index strategy S1 2026-01-12~2026-03-02
   2026-02-12 65.7891964025 0.4265150336
   2026-02-13 13.7308635891 -0.7912899938
 ## scenario 17
-summary realized=-44558.89 unrealized=37032.56 activePrincipal=23414.80 currencies=[USD]
-  type StrategyTypeStats[type=PRIVACY, closedCycleCount=6, activeCycleCount=2, avgReturnRate=0.0527, avgDurationDays=10.5, realizedPnl=-37561.92, unrealizedPnl=31236.44]
-  type StrategyTypeStats[type=INFINITE, closedCycleCount=4, activeCycleCount=0, avgReturnRate=-0.0695, avgDurationDays=8.0, realizedPnl=-6996.97, unrealizedPnl=5796.12]
+summary realized=-16102.06 unrealized=8575.73 activePrincipal=23414.80 currencies=[USD]
+  type StrategyTypeStats[type=PRIVACY, closedCycleCount=6, activeCycleCount=2, avgReturnRate=0.0527, avgDurationDays=10.5, realizedPnl=-14411.44, unrealizedPnl=8085.96]
+  type StrategyTypeStats[type=INFINITE, closedCycleCount=4, activeCycleCount=0, avgReturnRate=-0.0695, avgDurationDays=8.0, realizedPnl=-1690.62, unrealizedPnl=489.77]
 curve all
   2026-01-04 7112.89 9380.00
   2026-01-06 8674.75 9380.00
@@ -4678,10 +4678,10 @@ index strategy S2 2026-01-12~2026-03-02
   2026-02-12 62.4291225220 -0.8864309874
   2026-02-13 193.6627904565 2.1021225773
 ## scenario 18
-summary realized=-6318.78 unrealized=7098.90 activePrincipal=1444.00 currencies=[USD]
+summary realized=-2994.31 unrealized=3774.43 activePrincipal=1444.00 currencies=[USD]
   type StrategyTypeStats[type=PRIVACY, closedCycleCount=0, activeCycleCount=1, avgReturnRate=null, avgDurationDays=null, realizedPnl=221.25, unrealizedPnl=1571.03]
-  type StrategyTypeStats[type=INFINITE, closedCycleCount=4, activeCycleCount=0, avgReturnRate=0.0282, avgDurationDays=12.3, realizedPnl=-1304.14, unrealizedPnl=1345.79]
-  type StrategyTypeStats[type=DCA, closedCycleCount=3, activeCycleCount=0, avgReturnRate=-0.0547, avgDurationDays=12.7, realizedPnl=-5235.89, unrealizedPnl=4182.08]
+  type StrategyTypeStats[type=INFINITE, closedCycleCount=4, activeCycleCount=0, avgReturnRate=0.0282, avgDurationDays=12.3, realizedPnl=-347.65, unrealizedPnl=389.30]
+  type StrategyTypeStats[type=DCA, closedCycleCount=3, activeCycleCount=0, avgReturnRate=-0.0547, avgDurationDays=12.7, realizedPnl=-2867.91, unrealizedPnl=1814.10]
 curve all
   2026-01-05 381.42 1072.00
   2026-01-06 486.80 1072.00
@@ -5010,8 +5010,8 @@ index strategy S3 2026-01-05~2026-03-02
   2026-01-20 106.8782656169 -0.4844234924
   2026-01-21 144.4443971969 0.3514852282
 ## scenario 19
-summary realized=-4875.92 unrealized=5183.88 activePrincipal=0.00 currencies=[USD]
-  type StrategyTypeStats[type=PRIVACY, closedCycleCount=2, activeCycleCount=0, avgReturnRate=0.0320, avgDurationDays=5.0, realizedPnl=-4875.92, unrealizedPnl=5183.88]
+summary realized=-4519.70 unrealized=4827.66 activePrincipal=0.00 currencies=[USD]
+  type StrategyTypeStats[type=PRIVACY, closedCycleCount=2, activeCycleCount=0, avgReturnRate=0.0320, avgDurationDays=5.0, realizedPnl=-4519.70, unrealizedPnl=4827.66]
 curve all
   2026-01-08 5925.54 4810.00
   2026-01-09 5135.14 5225.00
@@ -5113,8 +5113,8 @@ index strategy S1 2026-01-10~2026-03-02
   2026-03-01 300.7374897750 -0.2936397243
   2026-03-02 338.9292745249 0.1269937605
 ## scenario 20
-summary realized=-3346.17 unrealized=4107.11 activePrincipal=0.00 currencies=[USD]
-  type StrategyTypeStats[type=PRIVACY, closedCycleCount=6, activeCycleCount=0, avgReturnRate=0.0430, avgDurationDays=13.2, realizedPnl=-3346.17, unrealizedPnl=4107.11]
+summary realized=-215.98 unrealized=976.92 activePrincipal=0.00 currencies=[USD]
+  type StrategyTypeStats[type=PRIVACY, closedCycleCount=6, activeCycleCount=0, avgReturnRate=0.0430, avgDurationDays=13.2, realizedPnl=-215.98, unrealizedPnl=976.92]
 curve all
   2026-01-04 2183.48 2459.00
   2026-01-06 4321.08 2459.00
@@ -5559,10 +5559,10 @@ index strategy S0 2026-01-14~2026-03-02
   2026-02-28 34.3319518368 -0.6456443349
   2026-03-01 75.8511223784 1.2093448907
 ## scenario 22
-summary realized=-5906.07 unrealized=8924.97 activePrincipal=0.00 currencies=[USD]
+summary realized=-3699.59 unrealized=6718.49 activePrincipal=0.00 currencies=[USD]
   type StrategyTypeStats[type=PRIVACY, closedCycleCount=1, activeCycleCount=0, avgReturnRate=0.3122, avgDurationDays=10.0, realizedPnl=-4811.36, unrealizedPnl=7742.15]
   type StrategyTypeStats[type=VR, closedCycleCount=1, activeCycleCount=0, avgReturnRate=0.0482, avgDurationDays=15.0, realizedPnl=1180.52, unrealizedPnl=-1023.66]
-  type StrategyTypeStats[type=DCA, closedCycleCount=4, activeCycleCount=0, avgReturnRate=0.0368, avgDurationDays=10.3, realizedPnl=-2275.23, unrealizedPnl=2206.48]
+  type StrategyTypeStats[type=DCA, closedCycleCount=4, activeCycleCount=0, avgReturnRate=0.0368, avgDurationDays=10.3, realizedPnl=-68.75, unrealizedPnl=0.00]
 curve all
   2026-01-05 2158.50 3254.00
   2026-01-06 4187.32 3254.00
@@ -5753,9 +5753,9 @@ index strategy S2 2026-01-07~2026-03-02
   2026-02-16 23.6950545188 -0.1433759589
   2026-02-17 4.3159561139 -0.8178541387
 ## scenario 23
-summary realized=-6874.16 unrealized=9093.09 activePrincipal=0.00 currencies=[USD]
+summary realized=-1719.68 unrealized=3938.61 activePrincipal=0.00 currencies=[USD]
   type StrategyTypeStats[type=PRIVACY, closedCycleCount=1, activeCycleCount=0, avgReturnRate=-0.0269, avgDurationDays=15.0, realizedPnl=359.34, unrealizedPnl=-469.10]
-  type StrategyTypeStats[type=DCA, closedCycleCount=5, activeCycleCount=0, avgReturnRate=0.0827, avgDurationDays=8.2, realizedPnl=-7233.50, unrealizedPnl=9562.19]
+  type StrategyTypeStats[type=DCA, closedCycleCount=5, activeCycleCount=0, avgReturnRate=0.0827, avgDurationDays=8.2, realizedPnl=-2079.02, unrealizedPnl=4407.71]
 curve all
   2026-01-13 1919.89 3543.00
   2026-01-14 6260.67 9220.00
@@ -5904,9 +5904,9 @@ index strategy S2 2026-01-15~2026-03-02
   2026-02-02 30.1657896164 -0.7071646376
   2026-02-03 129.5053357437 3.2931193710
 ## scenario 24
-summary realized=-31702.26 unrealized=22002.37 activePrincipal=30693.11 currencies=[USD]
-  type StrategyTypeStats[type=PRIVACY, closedCycleCount=2, activeCycleCount=1, avgReturnRate=-0.0441, avgDurationDays=7.0, realizedPnl=-3999.47, unrealizedPnl=3797.68]
-  type StrategyTypeStats[type=DCA, closedCycleCount=4, activeCycleCount=2, avgReturnRate=0.1153, avgDurationDays=10.8, realizedPnl=-27702.79, unrealizedPnl=18204.69]
+summary realized=-4714.31 unrealized=-4985.58 activePrincipal=30693.11 currencies=[USD]
+  type StrategyTypeStats[type=PRIVACY, closedCycleCount=2, activeCycleCount=1, avgReturnRate=-0.0441, avgDurationDays=7.0, realizedPnl=187.58, unrealizedPnl=-389.37]
+  type StrategyTypeStats[type=DCA, closedCycleCount=4, activeCycleCount=2, avgReturnRate=0.1153, avgDurationDays=10.8, realizedPnl=-4901.89, unrealizedPnl=-4596.21]
 curve all
   2026-01-04 5409.17 7214.00
   2026-01-05 2653.02 7214.00
@@ -6242,8 +6242,8 @@ index strategy S2 2026-01-05~2026-03-02
   2026-03-01 198.5814648351 0.0252672110
   2026-03-02 256.9725369225 0.2940408972
 ## scenario 25
-summary realized=-4904.03 unrealized=2352.92 activePrincipal=5864.06 currencies=[USD]
-  type StrategyTypeStats[type=INFINITE, closedCycleCount=2, activeCycleCount=1, avgReturnRate=0.0429, avgDurationDays=8.0, realizedPnl=-4904.03, unrealizedPnl=2352.92]
+summary realized=-1131.57 unrealized=-1419.54 activePrincipal=5864.06 currencies=[USD]
+  type StrategyTypeStats[type=INFINITE, closedCycleCount=2, activeCycleCount=1, avgReturnRate=0.0429, avgDurationDays=8.0, realizedPnl=-1131.57, unrealizedPnl=-1419.54]
 curve all
   2026-01-05 2519.65 5935.00
   2026-01-06 3156.53 5935.00
@@ -6571,8 +6571,8 @@ index strategy S2 2026-01-15~2026-03-02
   2026-03-01 145.9071036400 -0.4074815974
   2026-03-02 145.9071036400 0E-10
 ## scenario 26
-summary realized=-17854.28 unrealized=16146.60 activePrincipal=11203.53 currencies=[USD]
-  type StrategyTypeStats[type=DCA, closedCycleCount=3, activeCycleCount=2, avgReturnRate=0.0078, avgDurationDays=13.3, realizedPnl=-17854.28, unrealizedPnl=16146.60]
+summary realized=-4668.65 unrealized=2960.97 activePrincipal=11203.53 currencies=[USD]
+  type StrategyTypeStats[type=DCA, closedCycleCount=3, activeCycleCount=2, avgReturnRate=0.0078, avgDurationDays=13.3, realizedPnl=-4668.65, unrealizedPnl=2960.97]
 curve all
   2026-01-05 2839.91 12668.00
   2026-01-06 6072.58 12668.00
@@ -6869,9 +6869,9 @@ index strategy S1 2026-01-05~2026-03-02
   2026-03-01 32.6379209000 2.5442249203
   2026-03-02 55.2641802857 0.6932506349
 ## scenario 27
-summary realized=-20213.72 unrealized=26529.18 activePrincipal=10039.52 currencies=[USD]
-  type StrategyTypeStats[type=INFINITE, closedCycleCount=5, activeCycleCount=3, avgReturnRate=0.2707, avgDurationDays=13.6, realizedPnl=-7899.62, unrealizedPnl=11682.27]
-  type StrategyTypeStats[type=DCA, closedCycleCount=2, activeCycleCount=0, avgReturnRate=0.1344, avgDurationDays=11.0, realizedPnl=-12314.10, unrealizedPnl=14846.91]
+summary realized=-9601.41 unrealized=15916.87 activePrincipal=10039.52 currencies=[USD]
+  type StrategyTypeStats[type=INFINITE, closedCycleCount=5, activeCycleCount=3, avgReturnRate=0.2707, avgDurationDays=13.6, realizedPnl=-4788.78, unrealizedPnl=8571.43]
+  type StrategyTypeStats[type=DCA, closedCycleCount=2, activeCycleCount=0, avgReturnRate=0.1344, avgDurationDays=11.0, realizedPnl=-4812.63, unrealizedPnl=7345.44]
 curve all
   2026-01-09 3058.91 1364.00
   2026-01-10 1968.79 1364.00
@@ -7213,9 +7213,9 @@ index strategy S3 2026-01-14~2026-03-02
   2026-03-01 385.8206035647 1.7207587017
   2026-03-02 78.7141436061 -0.7959825295
 ## scenario 28
-summary realized=-1182.38 unrealized=174.86 activePrincipal=2579.96 currencies=[USD]
+summary realized=-580.27 unrealized=-427.25 activePrincipal=2579.96 currencies=[USD]
   type StrategyTypeStats[type=INFINITE, closedCycleCount=1, activeCycleCount=0, avgReturnRate=-0.0078, avgDurationDays=13.0, realizedPnl=-63.18, unrealizedPnl=0.00]
-  type StrategyTypeStats[type=DCA, closedCycleCount=3, activeCycleCount=1, avgReturnRate=0.1367, avgDurationDays=13.3, realizedPnl=-1119.20, unrealizedPnl=174.86]
+  type StrategyTypeStats[type=DCA, closedCycleCount=3, activeCycleCount=1, avgReturnRate=0.1367, avgDurationDays=13.3, realizedPnl=-517.09, unrealizedPnl=-427.25]
 curve all
   2026-01-07 7870.53 8149.00
   2026-01-08 3376.42 8149.00
@@ -7424,10 +7424,10 @@ index strategy S1 2026-01-11~2026-03-02
   2026-03-01 18.0893898900 -0.2866234762
   2026-03-02 18.0893898900 0E-10
 ## scenario 29
-summary realized=-5286.63 unrealized=8114.59 activePrincipal=5322.68 currencies=[USD]
-  type StrategyTypeStats[type=PRIVACY, closedCycleCount=4, activeCycleCount=0, avgReturnRate=0.1082, avgDurationDays=7.0, realizedPnl=-4275.45, unrealizedPnl=5898.21]
-  type StrategyTypeStats[type=INFINITE, closedCycleCount=3, activeCycleCount=1, avgReturnRate=0.0213, avgDurationDays=12.3, realizedPnl=-6323.25, unrealizedPnl=5423.92]
-  type StrategyTypeStats[type=VR, closedCycleCount=3, activeCycleCount=0, avgReturnRate=-0.0155, avgDurationDays=9.7, realizedPnl=2955.50, unrealizedPnl=-3207.54]
+summary realized=1663.02 unrealized=1164.94 activePrincipal=5322.68 currencies=[USD]
+  type StrategyTypeStats[type=PRIVACY, closedCycleCount=4, activeCycleCount=0, avgReturnRate=0.1082, avgDurationDays=7.0, realizedPnl=628.26, unrealizedPnl=994.50]
+  type StrategyTypeStats[type=INFINITE, closedCycleCount=3, activeCycleCount=1, avgReturnRate=0.0213, avgDurationDays=12.3, realizedPnl=-2761.18, unrealizedPnl=1861.85]
+  type StrategyTypeStats[type=VR, closedCycleCount=3, activeCycleCount=0, avgReturnRate=-0.0155, avgDurationDays=9.7, realizedPnl=1439.37, unrealizedPnl=-1691.41]
   type StrategyTypeStats[type=DCA, closedCycleCount=1, activeCycleCount=0, avgReturnRate=0.2447, avgDurationDays=5.0, realizedPnl=2356.57, unrealizedPnl=0.00]
 curve all
   2026-01-05 553.20 1658.00

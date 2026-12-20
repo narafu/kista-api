@@ -1055,6 +1055,58 @@ class StatsServicesTest {
         assertThat(points.get(2).principal()).isEqualByComparingTo("12000");
     }
 
+    // VR 롤오버 체인: c1이 10,000에 산 100주를 120에 평가해 12,000으로 넘기고, c2가 그 보유분을 판다
+    private static StrategyCycle rolloverCycle(String start, String end, String startDate, String endDate) {
+        return aStrategyCycle()
+                .strategyId(STRATEGY_ID)
+                .startAmount(new BigDecimal(start))
+                .openAmount(new BigDecimal(start))
+                .endAmount(end == null ? null : new BigDecimal(end))
+                .startDate(LocalDate.parse(startDate))
+                .endDate(endDate == null ? null : LocalDate.parse(endDate))
+                .createdAt(Instant.parse(startDate + "T00:00:00Z"))
+                .build();
+    }
+
+    @Test
+    void summary_롤오버로_넘긴_평가익은_다음_사이클이_다_팔면_실현으로_옮긴다() {
+        stubUserWithStrategy();
+        StrategyCycle c1 = rolloverCycle("10000.00", "12000.00", "2026-06-01", "2026-06-10");
+        StrategyCycle c2 = rolloverCycle("12000.00", "12600.00", "2026-06-10", "2026-06-20");
+        when(strategyCyclePort.findByStrategyIds(any())).thenReturn(List.of(c2, c1)); // 생성순이 아니어도 체인 순서로 잰다
+        stubClosedSnapshots(c1,
+                pos(c1.id(), "0", "100", "100", 100, "2026-06-01T03:00:00Z"),
+                pos(c1.id(), "0", "120", "100", 100, "2026-06-09T03:00:00Z"),
+                pos(c2.id(), "0", "120", "100", 100, "2026-06-10T03:00:00Z"),
+                pos(c2.id(), "12600", "126", null, 0, "2026-06-19T03:00:00Z"));
+
+        StrategyTypeStats stats = statsService.getSummary(USER_ID, Currency.USD).byType().getFirst();
+
+        assertThat(stats.realizedPnl()).isEqualByComparingTo("2600");   // 롤오버 전 2,000 + 롤오버 뒤 600
+        assertThat(stats.unrealizedPnl()).isEqualByComparingTo("0");
+    }
+
+    @Test
+    void summary_롤오버로_넘긴_보유분을_일부만_팔면_판_몫의_승계_평가익만_실현이다() {
+        stubUserWithStrategy();
+        StrategyCycle c1 = rolloverCycle("10000.00", "12000.00", "2026-06-01", "2026-06-10");
+        StrategyCycle c2 = rolloverCycle("12000.00", null, "2026-06-10", null);
+        when(strategyCyclePort.findByStrategyIds(any())).thenReturn(List.of(c1, c2));
+        CyclePosition latest = pos(c2.id(), "6300", "126", "100", 50, "2026-06-19T03:00:00Z");
+        stubClosedSnapshots(c1,
+                pos(c1.id(), "0", "100", "100", 100, "2026-06-01T03:00:00Z"),
+                pos(c1.id(), "0", "120", "100", 100, "2026-06-09T03:00:00Z"),
+                pos(c2.id(), "0", "120", "100", 100, "2026-06-10T03:00:00Z"),
+                latest);
+        when(cyclePositionPort.findLatestByCycleIds(Set.of(c2.id()))).thenReturn(Map.of(c2.id(), latest));
+
+        StrategyTypeStats stats = statsService.getSummary(USER_ID, Currency.USD).byType().getFirst();
+
+        // 판 50주: 원가 5,000(승계분을 뺀 개장 원가의 절반) → 6,300, 남은 50주: 원가 5,000 → 6,300
+        assertThat(stats.realizedPnl()).isEqualByComparingTo("1300");
+        assertThat(stats.unrealizedPnl()).isEqualByComparingTo("1300");
+    }
+
     // 종료 사이클의 전체 포지션 행 스텁 — summary는 진행 중 사이클까지 한 번에 조회하므로 id 집합은 가리지 않는다
     private void stubClosedSnapshots(StrategyCycle closed, CyclePosition... rows) {
         when(cyclePositionPort.findByCycleIdsAndRange(any(), any(), any())).thenReturn(List.of(rows));
