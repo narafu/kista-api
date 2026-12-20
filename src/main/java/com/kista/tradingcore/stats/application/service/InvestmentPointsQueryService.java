@@ -21,6 +21,8 @@ import java.time.Instant;
 import java.time.Clock;
 import java.time.LocalDate;
 import java.util.List;
+import java.util.stream.Collectors;
+import java.util.Set;
 import java.util.UUID;
 
 // api의 벤치마크 비교(BenchmarkService)가 직접 호출하는 투자 성과 조회
@@ -59,9 +61,11 @@ public class InvestmentPointsQueryService {
                 ? from
                 : cycles.stream().map(StrategyCycle::startDate).min(LocalDate::compareTo).orElse(effectiveTo);
         Instant toInstant = KstDays.endExclusive(effectiveTo);
+        // 포트폴리오는 누적 자산 곡선처럼 합산 대상 사이클의 행만 읽는다(MOCK·다른 통화 계좌 행 제외)
+        Set<UUID> cycleIds = cycles.stream().map(StrategyCycle::id).collect(Collectors.toSet());
         List<CyclePosition> rawPositions = scope == InvestmentPointsScope.STRATEGY
                 ? cyclePositionPort.findByStrategyAndRange(strategyId, Instant.EPOCH, toInstant)
-                : cyclePositionPort.findByUserAndRange(userId, Instant.EPOCH, toInstant);
+                : cycleIds.isEmpty() ? List.of() : cyclePositionPort.findByCycleIdsAndRange(cycleIds, Instant.EPOCH, toInstant);
 
         List<CycleCapitalEvent> events = views.stream().flatMap(v -> v.events().stream()).toList();
         // in-place로 바뀐 행을 이력으로 원본 복원해 추가·인출이 당일 수익률로 새지 않게 한다

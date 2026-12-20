@@ -93,12 +93,6 @@ class CyclePositionPersistenceAdapter implements CyclePositionPort {
     }
 
     @Override
-    public List<CyclePosition> findByUserAndRange(UUID userId, Instant from, Instant to) {
-        return positionRepo.findByUserIdAndRange(userId, from, to)
-                .stream().map(this::toDomain).toList();
-    }
-
-    @Override
     public List<CyclePosition> findByCycleIdsAndRange(Set<UUID> cycleIds, Instant from, Instant to) {
         if (cycleIds.isEmpty()) return List.of(); // 불필요한 쿼리 방지
         return positionRepo.findByCycleIdsAndRange(cycleIds, from, to)

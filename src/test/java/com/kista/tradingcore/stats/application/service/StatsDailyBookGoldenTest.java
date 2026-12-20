@@ -144,8 +144,6 @@ class StatsDailyBookGoldenTest {
                 Set<UUID> ids = inv.getArgument(0);
                 return s.positionsInRange(inv.getArgument(1), inv.getArgument(2), p -> ids.contains(p.strategyCycleId()));
             });
-            when(cyclePositionPort.findByUserAndRange(any(), any(), any())).thenAnswer(inv ->
-                    s.positionsInRange(inv.getArgument(1), inv.getArgument(2), _ -> true));
             when(cyclePositionPort.findByStrategyAndRange(any(), any(), any())).thenAnswer(inv -> {
                 UUID strategyId = inv.getArgument(0);
                 return s.positionsInRange(inv.getArgument(1), inv.getArgument(2),

@@ -5,7 +5,6 @@ import com.kista.tradingcore.matching.domain.model.AccountBalance;
 import com.kista.shared.support.DataJpaTestBase;
 import com.kista.tradingcore.trading.domain.model.CycleCapitalEvent;
 import com.kista.tradingcore.trading.domain.model.CycleHistoryQuery;
-import com.kista.tradingcore.trading.domain.model.CyclePosition;
 import com.kista.tradingcore.trading.domain.model.CyclePositionHistoryEntry;
 import com.kista.tradingcore.trading.domain.model.Order;
 import com.kista.tradingcore.trading.domain.model.Strategy;
@@ -124,13 +123,6 @@ class DeletedStrategyVisibilityDbTest extends DataJpaTestBase {
     }
 
     // ===== 사이클·포지션: 삭제된 전략은 보이지 않는다 =====
-
-    @Test
-    void userStatsLoad_findByUserAndRange_returnsOnlyLiveStrategyPositions() {
-        List<CyclePosition> result = positionAdapter.findByUserAndRange(userId, BASE.minusSeconds(86400), BASE.plusSeconds(86400));
-
-        assertThat(result).extracting(CyclePosition::id).containsExactlyInAnyOrderElementsOf(live.positionIds());
-    }
 
     @Test
     void accountHistory_findByAccountIdWithCursor_returnsOnlyLiveStrategyPositions() {

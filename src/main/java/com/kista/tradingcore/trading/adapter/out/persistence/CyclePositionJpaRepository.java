@@ -72,20 +72,6 @@ interface CyclePositionJpaRepository extends JpaRepository<CyclePositionEntity, 
             """, nativeQuery = true)
     List<CyclePositionEntity> findLatestPerStrategyByUserId(@Param("userId") UUID userId);
 
-    // 사용자 스코프 범위 조회 (통계 — created_at 오름차순, native, DCA 포함: DCA도 자기 원장 스냅샷을 가진다)
-    @Query(value = """
-            SELECT cp.* FROM trading.cycle_position cp
-            JOIN trading.strategy_cycle sc ON cp.strategy_cycle_id = sc.id
-            JOIN trading.strategy s ON sc.strategy_id = s.id
-            JOIN trading.accounts a ON s.account_id = a.id
-            WHERE a.user_id = :userId
-              AND cp.created_at >= :from AND cp.created_at < :to
-              AND s.deleted_at IS NULL AND a.deleted_at IS NULL
-            ORDER BY cp.created_at ASC
-            """, nativeQuery = true)
-    List<CyclePositionEntity> findByUserIdAndRange(
-            @Param("userId") UUID userId, @Param("from") Instant from, @Param("to") Instant to);
-
     // 사이클 ID 목록 스코프 범위 조회 (equity curve type 필터 — 메모리 필터 대신 IN 절로 DB에서 좁힘, native)
     @Query(value = """
             SELECT cp.* FROM trading.cycle_position cp
