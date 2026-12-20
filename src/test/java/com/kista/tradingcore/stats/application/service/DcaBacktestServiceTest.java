@@ -91,6 +91,17 @@ class DcaBacktestServiceTest {
     }
 
     @Test
+    void 종료일이_미래면_마지막_확정_일봉까지_계산하고_안내한다() {
+        when(marketData.dailyCandles(anyString(), any())).thenReturn(flatCandles());
+        DcaBacktestCommand future = new DcaBacktestCommand(StrategyTicker.UPRO, FROM, LocalDate.of(2030, 1, 1), BigDecimal.ZERO,
+                null, null, null, new DcaStrategyConfig(List.of(dailyBuy())));
+
+        BacktestResult result = service.run(future);
+
+        assertThat(result.warnings().getFirst()).isEqualTo("종료일 2030-01-01의 일봉은 아직 확정되지 않아 2025-03-07까지 계산했습니다.");
+    }
+
+    @Test
     void DCA_지원_종목이_아니면_일봉을_조회하기_전에_거부한다() {
         assertThatThrownBy(() -> service.run(command(StrategyTicker.TQQQ, FROM, "1000", null, dailyBuy())))
                 .isInstanceOf(IllegalArgumentException.class)

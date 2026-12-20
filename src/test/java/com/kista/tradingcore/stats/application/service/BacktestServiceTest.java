@@ -336,7 +336,7 @@ class BacktestServiceTest {
     }
 
     @Test
-    void 종료일이_미래면_뉴욕_어제로_클램프하고_분할수정으로_조회한다() {
+    void 종료일이_미래면_마지막_확정일로_클램프하고_안내한다() {
         when(cycleOrderStrategies.of(StrategyType.INFINITE)).thenReturn(planner);
         when(planner.planChecked(any(), any())).thenReturn(Optional.empty());
         when(candlePort.dailyCandles(anyString(), any()))
@@ -344,10 +344,12 @@ class BacktestServiceTest {
         BacktestCommand future = new BacktestCommand(StrategyType.INFINITE, StrategyTicker.TQQQ, FROM, LocalDate.of(2030, 1, 1), SEED,
                 null, null, null, 0, null, null, null, null, null);
 
-        service.run(future);
+        BacktestResult result = service.run(future);
 
-        // 고정 시계 2026-01-06 03:00Z = 뉴욕 2026-01-05 → 어제 2026-01-04
-        verify(candlePort).dailyCandles("TQQQ", DailyCandleQuery.range(FROM, LocalDate.of(2026, 1, 4), DailyCandleQuery.Adjustment.SPLIT));
+        // 고정 시계 2026-01-06 03:00Z = 뉴욕 2026-01-05 22:00 — 16:16이 지나 그날 봉이 확정됐다
+        verify(candlePort).dailyCandles("TQQQ", DailyCandleQuery.range(FROM, LocalDate.of(2026, 1, 5), DailyCandleQuery.Adjustment.SPLIT));
+        // 실제 마지막 일봉(목 데이터 1/5) 날짜로 안내한다
+        assertThat(result.warnings()).contains("종료일 2030-01-01의 일봉은 아직 확정되지 않아 2024-01-05까지 계산했습니다.");
     }
 
     @Test

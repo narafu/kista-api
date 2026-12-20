@@ -3,6 +3,7 @@ package com.kista.tradingcore.stats.application.service;
 import com.kista.shared.kernel.DcaIndicator;
 import com.kista.shared.kernel.OrderDirection;
 import com.kista.shared.kernel.StrategyType;
+import com.kista.shared.platform.time.DailyBarSettlement;
 import com.kista.shared.platform.time.TimeZones;
 import com.kista.tradingcore.broker.adapter.out.marketdata.MarketDataClient;
 import com.kista.tradingcore.broker.domain.model.DailyCandleQuery;
@@ -54,7 +55,7 @@ public class DcaBacktestService {
                     + "넣은 돈 대비 결과는 원금 대비 수익률로 봅니다.";
 
     private final MarketDataClient marketData;              // 과거 일봉 조달 (공용 시세)
-    private final Clock clock;                               // 미정산 당일 봉을 빼는 to 클램프 기준
+    private final Clock clock;                               // 미확정 당일 봉을 빼는 to 클램프 기준
     private final CycleOrderStrategies cycleOrderStrategies; // 전략 capability 라우터 (엔진에 그대로 위임)
     private final MarketCalendarPort marketCalendarPort;     // 조회한 일봉 밖 날짜의 개장 여부 — 실행일 판정 보완
     private final FearGreedHistoryPort fearGreedHistoryPort; // 공포탐욕 조건용 CNN 스냅샷 이력 (root market 구현)
@@ -62,8 +63,8 @@ public class DcaBacktestService {
     public BacktestResult run(DcaBacktestCommand command) {
         validate(command);
 
-        LocalDate latestAllowed = LocalDate.now(clock.withZone(TimeZones.NY)).minusDays(1); // 진행 중인 당일 봉 배제
-        LocalDate to = command.to().isAfter(latestAllowed) ? latestAllowed : command.to();
+        LocalDate latestAllowed = DailyBarSettlement.lastSettledDate(clock.instant()); // 확정 봉이 있는 마지막 뉴욕 날짜 — 진행 중인 당일 봉 배제
+        LocalDate to = min(command.to(), latestAllowed);
         if (command.from().isAfter(to)) {
             throw new IllegalArgumentException("해당 기간의 과거 일봉 데이터가 없습니다.");
         }
@@ -83,6 +84,7 @@ public class DcaBacktestService {
         BacktestEngine.Output output = new BacktestEngine(cycleOrderStrategies).runDca(simulated, command, inputs);
 
         List<String> warnings = new ArrayList<>(output.warnings()); // 엔진 경고를 앞, 항상 붙는 안내를 뒤로
+        if (command.to().isAfter(latestAllowed)) warnings.addFirst(BacktestSummaries.endDateClampWarning(command.to(), simulated.getLast().date()));
         warnings.add(FILL_MODEL_WARNING);
         warnings.add(REFERENCE_PRICE_WARNING);
         warnings.add(BacktestSummaries.COST_WARNING);

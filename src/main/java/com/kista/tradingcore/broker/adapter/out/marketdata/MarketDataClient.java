@@ -2,6 +2,7 @@ package com.kista.tradingcore.broker.adapter.out.marketdata;
 
 import com.fasterxml.jackson.annotation.JsonProperty;
 import com.kista.shared.kernel.StrategyTicker;
+import com.kista.shared.platform.time.DailyBarSettlement;
 import com.kista.shared.platform.time.TimeZones;
 import com.kista.shared.platform.alpaca.AlpacaProperties;
 import com.kista.shared.platform.cache.TtlResultCache;
@@ -48,7 +49,7 @@ public class MarketDataClient {
     private static final Duration LATEST_PRICE_TTL = Duration.ofSeconds(60); // 현재가 캐시
     private static final Duration SESSION_VALUE_TTL = Duration.ofHours(24);  // 세션일이 키에 든 확정 값 — 그날 내내
     private static final Duration CANDLES_TTL = Duration.ofHours(1);         // 일봉 이력 캐시
-    private static final LocalTime BAR_SETTLED_AT = LocalTime.of(16, 16);    // 뉴욕 시각 — 이 뒤에 읽은 당일 봉은 완결된 것으로 본다
+    private static final LocalTime BAR_SETTLED_AT = DailyBarSettlement.SETTLED_AT; // 뉴욕 시각 — 이 뒤에 읽은 당일 봉은 완결된 것으로 본다
     private static final int PREV_CLOSE_LOOKBACK_DAYS = 10;                  // 전일 종가를 찾는 달력일 범위(연휴 포함)
     private static final int PAGE_LIMIT = 10_000;                            // Alpaca bars 한 페이지 최대 건수(종목 합산)
     private static final Pattern SYMBOL_FORMAT = Pattern.compile("^[A-Z][A-Z0-9.]{0,9}$"); // 단일 종목 코드(콤마 등으로 다종목 조회 방지)
