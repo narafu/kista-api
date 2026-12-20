@@ -66,7 +66,7 @@ final class VrBacktestKind extends BacktestKind {
 
         // 인출 반영 후 예수금이 음수면 V′ 계산 전에 보류 — 운영과 동일(예수금을 0으로 깎아 진행하지 않는다)
         if (balance.deposit().add(BigDecimal.valueOf(command.vrRecurringAmount())).signum() < 0) {
-            warnHold(warnings, candle.date() + ": 인출액이 예수금을 초과해 VR 주기 갱신을 보류했습니다.");
+            warnHold(warnings, candle.date(), "인출액이 예수금을 초과해 VR 주기 갱신을 보류했습니다.");
             return;
         }
 
@@ -79,7 +79,7 @@ final class VrBacktestKind extends BacktestKind {
 
         // V′≤0이면 롤오버 보류 — cycleStartDate를 갱신하지 않아 다음 거래일에 재판정한다
         if (newValue.signum() <= 0) {
-            warnHold(warnings, candle.date() + ": 다음 주기 목표 평가금(V)이 0 이하로 계산되어 VR 주기 갱신을 보류했습니다.");
+            warnHold(warnings, candle.date(), "다음 주기 목표 평가금(V)이 0 이하로 계산되어 VR 주기 갱신을 보류했습니다.");
             return;
         }
 
@@ -107,10 +107,9 @@ final class VrBacktestKind extends BacktestKind {
     }
 
     // 롤오버 보류 경고 — 매 거래일 재판정되므로 같은 사유는 보류 구간당 1회만, 사유가 바뀌면 새로 남긴다
-    private void warnHold(List<String> warnings, String message) {
-        String reason = message.substring(message.indexOf(':'));
+    private void warnHold(List<String> warnings, LocalDate date, String reason) {
         if (reason.equals(holdReason)) return;
-        warnings.add(message);
+        warnings.add(date + ": " + reason);
         holdReason = reason;
     }
 

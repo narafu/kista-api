@@ -23,9 +23,9 @@ final class PrivacyBacktestKind extends BacktestKind {
     private final Map<LocalDate, PrivacyTradeBase> privacyBases;
     private final BacktestCommand command; // 재시작 정책 등 실행 입력
     int prevDayHoldings;          // 어제 이터레이션 종료 시점 보유수량 — 청산(사이클 종료) 판정용
-    LocalDate missingBaseFrom;    // 진행 중인 기준 매매표 결측 구간 시작일 (없으면 null)
-    LocalDate missingBaseTo;      // 진행 중인 결측 구간 마지막 날
-    int missingBaseDays;          // 진행 중인 결측 구간 일수
+    // 기준 매매표 결측 구간 — 데이터 시작일 이전 구간이 수백 일 이어져도 경고 1건(세션 날짜 기준)
+    private final GapSummary missingBases = new GapSummary((from, to, days) ->
+            from + " ~ " + to + "(총 " + days + "일): 기준 매매표가 없어 매매하지 않았습니다.");
 
     PrivacyBacktestKind(BacktestCommand command, BigDecimal day0Close, Map<LocalDate, PrivacyTradeBase> privacyBases) {
         super(command, day0Close);
@@ -58,8 +58,8 @@ final class PrivacyBacktestKind extends BacktestKind {
         PrivacyTradeBase base = privacyBases.get(nextSession); // 없으면 null — plan()이 스스로 Optional.empty()를 낸다
 
         // 결측은 구간 단위로 1건만 요약 기록(세션 날짜 기준) — 데이터 시작일 이전 구간이 수백 일 이어져도 경고가 폭주하지 않는다
-        if (base == null) recordMissingBase(nextSession);
-        else flushMissingBaseGap(warnings);
+        if (base == null) missingBases.record(nextSession);
+        else missingBases.flush(warnings);
 
         // 오늘 종가 = 다음 세션 기준 전일종가라 look-ahead 아님 — 배수 평가가격(valuationPrice)으로 쓴다
         BigDecimal refClose = candle.close();
@@ -81,22 +81,7 @@ final class PrivacyBacktestKind extends BacktestKind {
     // 마지막 캔들까지 이어진 결측 구간은 루프 안에서 닫힐 기회가 없다 — 여기서 flush
     @Override
     void finish(List<String> warnings) {
-        flushMissingBaseGap(warnings);
+        missingBases.flush(warnings);
     }
 
-    // 오늘을 진행 중인 결측 구간에 편입 — 경고는 구간이 닫힐 때 1건만 기록한다
-    private void recordMissingBase(LocalDate date) {
-        if (missingBaseFrom == null) missingBaseFrom = date;
-        missingBaseTo = date;
-        missingBaseDays++;
-    }
-
-    // 결측 구간 종료 — 누적된 구간을 한 줄로 요약해 남기고 커서를 비운다
-    private void flushMissingBaseGap(List<String> warnings) {
-        if (missingBaseFrom == null) return;
-        warnings.add(missingBaseFrom + " ~ " + missingBaseTo + "(총 " + missingBaseDays + "일): 기준 매매표가 없어 매매하지 않았습니다.");
-        missingBaseFrom = null;
-        missingBaseTo = null;
-        missingBaseDays = 0;
-    }
 }

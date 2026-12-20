@@ -91,10 +91,9 @@ public class BacktestEngine {
         List<PlannedOrder> pending = kind.planOnlyCandle()
                 .map(c -> planDay(kind, c, candles.getFirst().date(), warnings))
                 .orElse(List.of());
-        // 매수 예산 거절 연속구간 커서 — VR 보류·PRIVACY 결측요약과 동일 취지로 일별 경고 폭주를 막는다
-        LocalDate rejectFrom = null;
-        LocalDate rejectTo = null;
-        int rejectDays = 0;
+        // 매수 예산 거절 연속구간 — 일별 경고 폭주를 막는다(체결 세션 날짜 기준)
+        GapSummary rejects = new GapSummary((from, to, days) ->
+                from + " ~ " + to + "(총 " + days + "일): 매수 주문 합계가 예수금을 넘어 그날 매수 주문을 모두 거절했습니다.");
 
         for (int i = 0; i < candles.size(); i++) {
             DailyCandle candle = candles.get(i);
@@ -122,19 +121,12 @@ public class BacktestEngine {
                 rejected = fitted.isEmpty() || AccountBalance.buyTotal(fitted).compareTo(budget) > 0;
                 planned = PriceCapPolicy.replaceBuysPreservingOrder(planned, rejected ? List.of() : fitted);
             }
-            if (rejected) {
-                if (rejectFrom == null) rejectFrom = nextSession;
-                rejectTo = nextSession;
-                rejectDays++;
-            } else if (rejectFrom != null) {
-                warnings.add(buyRejectGapWarning(rejectFrom, rejectTo, rejectDays));
-                rejectFrom = null;
-                rejectDays = 0;
-            }
+            if (rejected) rejects.record(nextSession);
+            else rejects.flush(warnings);
             pending = planned;
         }
         // 마지막 캔들까지 이어진 거절 구간은 루프 안에서 닫힐 기회가 없다 — 여기서 flush
-        if (rejectFrom != null) warnings.add(buyRejectGapWarning(rejectFrom, rejectTo, rejectDays));
+        rejects.flush(warnings);
         // 종류별 마무리 경고(PRIVACY 결측 구간·DCA 데이터 결측 flush) — 거절 구간 flush 뒤 순서를 유지한다
         kind.finish(warnings);
         // 마지막 pending은 체결 기회가 없어 자연히 버려진다
@@ -154,11 +146,6 @@ public class BacktestEngine {
         if (kind.type().capability().fixesPricesAtPlan()) return orders;
         // 다음 세션 기준 전일종가 = 오늘 종가 — 캡 기준가
         return applyBuyCap(kind, orders, candle.close(), plan, candle.date());
-    }
-
-    // 매수 예산 거절 연속구간 1건 요약(체결 세션 날짜 기준) — PRIVACY 결측 요약과 동일 포맷 관용구
-    private static String buyRejectGapWarning(LocalDate from, LocalDate to, int days) {
-        return from + " ~ " + to + "(총 " + days + "일): 매수 주문 합계가 예수금을 넘어 그날 매수 주문을 모두 거절했습니다.";
     }
 
     // 주문 목록 중 BUY만 — 예산 축소·가격 캡 입력

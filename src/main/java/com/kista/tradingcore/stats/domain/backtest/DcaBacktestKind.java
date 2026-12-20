@@ -47,9 +47,9 @@ final class DcaBacktestKind extends BacktestKind {
     int filledCount;                             // 체결된 주문 수
     final Map<DcaSkipReason, Integer> skipCounts = new EnumMap<>(DcaSkipReason.class); // 건너뜀 사유별 건수
     final Map<String, RuleTally> ruleTallies = new HashMap<>(); // ruleKey → 규칙별 주문·체결·건너뜀 건수
-    LocalDate dataGapFrom;   // 데이터 결측으로 건너뛴 첫 회차 세션
-    LocalDate dataGapTo;     // 데이터 결측으로 건너뛴 마지막 회차 세션
-    int dataGapRounds;       // 데이터 결측으로 건너뛴 판정 건수(규칙 × 실행일)
+    // 데이터 결측(지표 워밍업 부족·상장 전·공포탐욕지수 결측)으로 건너뛴 판정 — 규칙 × 실행일 건수를 경고 1건으로
+    private final GapSummary dataGaps = new GapSummary((from, to, rounds) ->
+            from + " ~ " + to + " 사이 " + rounds + "건은 종가·지표·공포탐욕지수 데이터가 없어 주문하지 않았습니다.");
 
     DcaBacktestKind(DcaBacktestCommand command, DcaMarketInputs inputs, BigDecimal day0Close) {
         super(command.ticker(), command.seedOrZero(), command.holdingsOrZero(), command.initialAvgPrice(), day0Close);
@@ -120,7 +120,7 @@ final class DcaBacktestKind extends BacktestKind {
 
     @Override
     void finish(List<String> warnings) {
-        flushDataGap(warnings);
+        dataGaps.flush(warnings);
     }
 
     // 회차 입금 — 원장 예수금과 원금에 같이 더한다(TWR은 원금 증감을 흐름으로 뺀다)
@@ -140,11 +140,7 @@ final class DcaBacktestKind extends BacktestKind {
         for (DcaRuleDecision.Skipped skip : skips) {
             skipCounts.merge(skip.reason(), 1, Integer::sum);
             tally(skip.ruleKey()).skipped++;
-            if (skip.reason() == DcaSkipReason.DATA_UNAVAILABLE) {
-                if (dataGapFrom == null) dataGapFrom = session;
-                dataGapTo = session;
-                dataGapRounds++;
-            }
+            if (skip.reason() == DcaSkipReason.DATA_UNAVAILABLE) dataGaps.record(session);
         }
     }
 
@@ -171,13 +167,6 @@ final class DcaBacktestKind extends BacktestKind {
                 buyQuantity += e.quantity();
             }
         }
-    }
-
-    // 데이터 결측 회차 요약 경고 — 지표 워밍업 부족·상장 전·공포탐욕지수 결측이 원인
-    private void flushDataGap(List<String> warnings) {
-        if (dataGapFrom == null) return;
-        warnings.add(dataGapFrom + " ~ " + dataGapTo + " 사이 " + dataGapRounds
-                + "건은 종가·지표·공포탐욕지수 데이터가 없어 주문하지 않았습니다.");
     }
 
     // 최종 집계 — 원금 대비 수익률은 마지막 포인트(총자산·원금) 기준
