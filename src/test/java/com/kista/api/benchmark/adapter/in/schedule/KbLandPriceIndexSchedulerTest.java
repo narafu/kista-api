@@ -35,7 +35,7 @@ class KbLandPriceIndexSchedulerTest {
         runnableCaptor.getValue().run();
 
         // 매주 배치는 최근 2년치만 가볍게 갱신한다.
-        verify(housingBenchmarkService).fetchAndSave(2);
+        verify(housingBenchmarkService).fetchWeeklyIndex(2);
         assertThat(taskCaptor.getValue()).isNotNull();
     }
 
@@ -59,6 +59,6 @@ class KbLandPriceIndexSchedulerTest {
         runnableCaptor.getValue().run();
 
         // 월간 풀 리프레시는 20년 전체를 다시 받아 과거 구간의 KB Land 보정을 반영한다.
-        verify(housingBenchmarkService).fetchAndSave(20);
+        verify(housingBenchmarkService).fetchWeeklyIndex(20);
     }
 }

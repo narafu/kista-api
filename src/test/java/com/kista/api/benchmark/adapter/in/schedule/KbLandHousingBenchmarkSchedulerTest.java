@@ -33,7 +33,7 @@ class KbLandHousingBenchmarkSchedulerTest {
         verify(jobRunner).run(eq("KB Land 주택 벤치마크 수집 스케쥴러"), runnableCaptor.capture());
         runnableCaptor.getValue().run();
 
-        verify(housingBenchmarkService).fetchAndSave();
+        verify(housingBenchmarkService).fetchQuintilePrices();
         assertThat(taskCaptor.getValue()).isNotNull();
     }
 }

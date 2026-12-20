@@ -50,7 +50,13 @@ CLOSED 모듈의 NamedInterface는 타입 단위 `api`(바깥이 쓰는 타입�
 이유: R3에서 admin을 ops로 옮겼다. 관리자 엔드포인트의 소유 모듈 이동은 tradingcore → api 금지·user↔ops 순환(감사 로그·`ApprovalPolicyPort`) 때문에 ⑦ 뒤로 이월했다(05 17절). 재검토 조건: 감사 로그 자리·승인 포트 방향 설계 또는 R7 완료. (2026-07 유지, 2026-12-05 재판정)
 
 ### Redis Pub/Sub 구독자의 `@PostConstruct` 등록 유지
-이유: Pub/Sub은 백로그가 없어 기동 중 메시지는 어떤 방식이든 유실된다. 컨테이너 시작 전 리스너 등록은 무해하다. 대상: `RedisTradeEventSubscriber`, `TradeEventBenchmarkCacheInvalidator`. 재검토 조건: 없음. (2026-10-31, 2026-11 fable 05 재심 유지)
+이유: Pub/Sub은 백로그가 없어 기동 중 메시지는 어떤 방식이든 유실된다. 컨테이너 시작 전 리스너 등록은 무해하다. 대상: `RedisTradeEventSubscriber`. 재검토 조건: 없음. (2026-10-31, 2026-11 fable 05 재심 유지)
+
+### 벤치마크 비교 캐시는 TTL로만 수렴(무효화하지 않는다)
+이유: 비교 결과는 체결뿐 아니라 투자금 추가·인출, 시드 수정, VR 재설정, 수동 체결 보정, 전략 삭제로도 바뀌는데, 이 이벤트들은 worker 프로세스 안에서만 발행된다. 체결(`trade.event`)만 골라 지우던 구독자는 나머지 변경을 놓쳐 정확하지 않았고, 모두 web까지 전달하려면 Pub/Sub 채널이 하나 더 필요하다. 통계 비교 화면이라 10분 지연은 허용한다. 재검토 조건: 사용자가 반영 지연을 문제 삼거나 자본 변경 이벤트가 web까지 전달되는 경로가 생길 때. (2026-12-20, 벤치마크 메뉴 검토 L11)
+
+### 관리자 ETF 벤치마크 허용 목록은 화면 노출 목록이고 API가 강제하지 않는다
+이유: 허용 목록은 ops 런타임 설정(`BenchmarkSettings`)이고 ops가 이미 benchmark를 의존한다. benchmark가 비교 요청마다 그 설정을 확인하면 benchmark→ops 의존이 생겨 순환이 된다. 목록 밖 심볼(`EtfBenchmarkSymbol` 안의 값)로 직접 호출해도 시세 조회일 뿐이라 막을 이유가 약하다. 재검토 조건: 허용 목록이 비용·라이선스 제한이 되어 실제로 막아야 할 때(그때는 설정을 kernel/platform 쪽 포트로 내린다). (2026-12-20, 벤치마크 메뉴 검토 L10)
 
 ### `UserFcmCleanupListener`는 user 모듈에 둔다
 이유: notify는 순수 outbound여야 한다. 재검토 조건: 없음. (2026-10-31)

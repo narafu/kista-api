@@ -1,6 +1,7 @@
 package com.kista.api.app;
 
 import com.kista.api.benchmark.domain.model.BenchmarkAssetType;
+import com.kista.api.benchmark.domain.model.BenchmarkEmptyReason;
 import com.kista.api.benchmark.domain.model.EtfBenchmarkSymbol;
 import com.kista.api.finance.domain.model.AssetClass;
 import com.kista.api.finance.domain.model.FinanceAccount;
@@ -98,6 +99,7 @@ public final class MetaEnumRegistry {
             new Spec<>("marketSessions", MarketSession.class, MarketSession::getLabel),
             new Spec<>("benchmarkAssetTypes", BenchmarkAssetType.class, BenchmarkAssetType::getLabel),
             new Spec<>("etfBenchmarkSymbols", EtfBenchmarkSymbol.class, EtfBenchmarkSymbol::name), // 라벨=티커(정식 명칭 없음)
+            new Spec<>("benchmarkEmptyReasons", BenchmarkEmptyReason.class, BenchmarkEmptyReason::getLabel),
             new Spec<>("financeInvitationStatuses", FinanceGroupInvitation.Status.class, FinanceGroupInvitation.Status::getLabel),
             new Spec<>("financeGroupRoles", FinanceGroup.MemberRole.class, FinanceGroup.MemberRole::getLabel),
             new Spec<>("nextOrdersSkipReasons", NextOrdersPreview.SkipReason.class, NextOrdersPreview.SkipReason::getLabel),

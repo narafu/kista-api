@@ -71,6 +71,8 @@ public record MetaBundle(
         List<EnumMeta> benchmarkAssetTypes,    // 벤치마크 자산 종류 목록
         @Schema(description = "ETF 벤치마크 심볼 목록 (label=티커)")
         List<EnumMeta> etfBenchmarkSymbols,    // ETF 벤치마크 심볼 목록
+        @Schema(description = "벤치마크 비교가 빈 이유 목록 (비교 응답 emptyReason 코드값)")
+        List<EnumMeta> benchmarkEmptyReasons,  // 벤치마크 비교가 빈 이유 목록
         @Schema(description = "가계부 그룹 초대 상태 목록")
         List<EnumMeta> financeInvitationStatuses, // 가계부 그룹 초대 상태 목록
         @Schema(description = "가계부 그룹 멤버 역할 목록")

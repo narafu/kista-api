@@ -39,8 +39,8 @@ class ReturnMetricsTest {
     }
 
     @Test
-    void annualizedReturn_지수가0이하면_마이너스100퍼센트_고정() {
-        BigDecimal result = ReturnMetrics.annualizedReturn(BigDecimal.ZERO, 4.0);
+    void annualizedReturnOverDays_지수가0이하면_마이너스100퍼센트_고정() {
+        BigDecimal result = ReturnMetrics.annualizedReturnOverDays(BigDecimal.ZERO, 365);
 
         // scale(10)까지 정확히 -1.0000000000 이어야 함 (Math.pow NaN 회피 경로)
         assertThat(result).isEqualByComparingTo(BigDecimal.ONE.negate());
@@ -48,11 +48,20 @@ class ReturnMetricsTest {
     }
 
     @Test
-    void annualizedReturn_양수케이스() {
-        // 1년간 지수가 100->150(50% 상승), periodsPerYear=1 -> 연환산도 50%
-        BigDecimal result = ReturnMetrics.annualizedReturn(new BigDecimal("150"), 1.0);
+    void annualizedReturnOverDays_1년이면_누적수익률과_같다() {
+        // 365일간 지수가 100->150(50% 상승) -> 연환산도 50%
+        assertThat(ReturnMetrics.annualizedReturnOverDays(new BigDecimal("150"), 365)).isEqualByComparingTo("0.5");
+    }
 
-        assertThat(result).isEqualByComparingTo("0.5");
+    @Test
+    void annualizedReturnOverDays_365일_미만이면_null() {
+        assertThat(ReturnMetrics.annualizedReturnOverDays(new BigDecimal("150"), 364)).isNull();
+    }
+
+    @Test
+    void annualizedReturnOverMonths_12개월이면_누적수익률과_같고_미만이면_null() {
+        assertThat(ReturnMetrics.annualizedReturnOverMonths(new BigDecimal("150"), 12)).isEqualByComparingTo("0.5");
+        assertThat(ReturnMetrics.annualizedReturnOverMonths(new BigDecimal("150"), 11)).isNull();
     }
 
     @Test

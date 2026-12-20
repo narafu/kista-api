@@ -151,6 +151,42 @@ class KbLandHousingBenchmarkAdapterTest {
         server.verify();
     }
 
+    private static final String QUINTILE_URL = "https://data-api.kbland.kr/bfmstat/weekMnthlyHuseTrnd/avgPrcPerPorela?title=%EC%95%84%ED%8C%8C%ED%8A%B8+5%EB%B6%84%EC%9C%84+%EB%A7%A4%EB%A7%A4%ED%8F%89%EA%B7%A0%EA%B0%80%EA%B2%A9&%EB%A7%A4%EB%A7%A4%EC%A0%84%EC%84%B8%EC%BD%94%EB%93%9C=01&%EB%A9%94%EB%89%B4%EC%BD%94%EB%93%9C=01&%EA%B8%B0%EA%B0%84=1";
+
+    @Test
+    void fetchAptQteSalePrices_기준월_형식이_틀린_행만_건너뛴다() {
+        RestClient.Builder builder = RestClient.builder().uriBuilderFactory(KbLandConfig.kbLandUriBuilderFactory("https://data-api.kbland.kr")).requestFactory(KbLandConfig.kbLandRequestFactory()).requestInterceptor(KbLandConfig.kbLandHeaderInterceptor());
+        MockRestServiceServer server = MockRestServiceServer.bindTo(builder).build();
+        KbLandHousingBenchmarkAdapter adapter = new KbLandHousingBenchmarkAdapter(builder.build(), FixedClockTestConfig.FIXED);
+        String row = """
+                {"기준날짜": "%s", "1분위": 1, "2분위": 2, "3분위": 3, "4분위": 4, "5분위": 5, "5분위배율": 5}""";
+        String responseBody = """
+                {"dataHeader": {"resultCode": "10000"},
+                 "dataBody": {"data": {"업데이트일자": "20260715", "데이터리스트": [
+                   {"지역코드": "1100000000", "지역명": "서울", "dataList": [%s, %s, %s]}]}}}
+                """.formatted(row.formatted("2026-06"), row.formatted("null"), row.formatted("202607"))
+                .replace("\"null\"", "null");
+        server.expect(requestTo(QUINTILE_URL)).andRespond(withSuccess(responseBody, MediaType.APPLICATION_JSON));
+
+        List<HousingBenchmarkPrice> prices = adapter.fetchAptQteSalePrices();
+
+        assertThat(prices).extracting(HousingBenchmarkPrice::baseMonth).containsExactly(LocalDate.of(2026, 7, 1));
+        server.verify();
+    }
+
+    @Test
+    void fetchAptQteSalePrices_지역_목록이_없으면_빈_목록이다() {
+        RestClient.Builder builder = RestClient.builder().uriBuilderFactory(KbLandConfig.kbLandUriBuilderFactory("https://data-api.kbland.kr")).requestFactory(KbLandConfig.kbLandRequestFactory()).requestInterceptor(KbLandConfig.kbLandHeaderInterceptor());
+        MockRestServiceServer server = MockRestServiceServer.bindTo(builder).build();
+        KbLandHousingBenchmarkAdapter adapter = new KbLandHousingBenchmarkAdapter(builder.build(), FixedClockTestConfig.FIXED);
+        server.expect(requestTo(QUINTILE_URL)).andRespond(withSuccess("""
+                {"dataHeader": {"resultCode": "10000"}, "dataBody": {"data": {"업데이트일자": "20260715"}}}
+                """, MediaType.APPLICATION_JSON));
+
+        assertThat(adapter.fetchAptQteSalePrices()).isEmpty();
+        server.verify();
+    }
+
     private static final String WEEKLY_INDEX_URL = "https://data-api.kbland.kr/bfmstat/weekMnthlyHuseTrnd/priceIndex"
             + "?%EB%A7%A4%EB%AC%BC%EC%A2%85%EB%B3%84%EA%B5%AC%EB%B6%84=01"
             + "&%EB%A7%A4%EB%A7%A4%EC%A0%84%EC%84%B8%EC%BD%94%EB%93%9C=01"

@@ -26,9 +26,6 @@ class BenchmarkComparisonResponseSchemaTest {
         Schema<?> response = schemas.get("HousingBenchmarkComparisonResponse");
 
         assertNullableReferenceUnion(
-                property(response, "currentExchangeRate"),
-                "HousingBenchmarkCurrentExchangeRate");
-        assertNullableReferenceUnion(
                 property(response, "strategy"), "HousingBenchmarkStrategyInfo");
         assertNullableReferenceUnion(
                 property(response, "summary"), "HousingBenchmarkSummary");
@@ -36,10 +33,6 @@ class BenchmarkComparisonResponseSchemaTest {
 
         Schema<?> benchmark = dereference(schemas, property(response, "benchmark"));
         assertNullable(property(benchmark, "sourceUpdatedDate"), "benchmark.sourceUpdatedDate");
-
-        Schema<?> period = dereference(schemas, property(response, "period"));
-        assertNullable(property(period, "fromDate"), "period.fromDate");
-        assertNullable(property(period, "toDate"), "period.toDate");
 
         Schema<?> point = dereference(schemas, property(response, "points").getItems());
         assertNullable(property(point, "investmentPeriodReturn"),
