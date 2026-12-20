@@ -34,7 +34,7 @@ class BenchmarkComparisonResponseTest {
                 null,
                 List.of(),
                 null,
-                "NO_COMMON_MONTHS");
+                com.kista.api.benchmark.domain.model.BenchmarkEmptyReason.INSUFFICIENT_OVERLAP);
 
         BenchmarkComparisonResponse response =
                 BenchmarkComparisonResponse.from(comparison);
@@ -56,7 +56,7 @@ class BenchmarkComparisonResponseTest {
                 null,
                 List.of(),
                 null,
-                "NO_COMMON_MONTHS");
+                com.kista.api.benchmark.domain.model.BenchmarkEmptyReason.INSUFFICIENT_OVERLAP);
 
         BenchmarkComparisonResponse response =
                 BenchmarkComparisonResponse.from(comparison);
@@ -110,6 +110,6 @@ class BenchmarkComparisonResponseTest {
                 null,
                 List.of(),
                 null,
-                "NO_INVESTMENT_DATA");
+                com.kista.api.benchmark.domain.model.BenchmarkEmptyReason.NO_INVESTMENT_DATA);
     }
 }

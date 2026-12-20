@@ -2,6 +2,7 @@ package com.kista.api.benchmark.application.service;
 
 import com.kista.api.benchmark.domain.model.BenchmarkScope;
 import com.kista.api.benchmark.domain.model.BenchmarkComparison;
+import com.kista.api.benchmark.domain.model.BenchmarkEmptyReason;
 import com.kista.api.benchmark.domain.model.BenchmarkPoint;
 import com.kista.api.benchmark.domain.model.InvestmentPoint;
 import com.kista.api.benchmark.domain.model.PerformanceComparisonSummary;
@@ -9,7 +10,7 @@ import com.kista.api.benchmark.domain.model.StrategyRef;
 
 import com.kista.shared.kernel.Currency;
 
-import static com.kista.tradingcore.stats.domain.model.ReturnMetrics.annualizedReturn;
+import static com.kista.tradingcore.stats.domain.model.ReturnMetrics.annualizedReturnOverDays;
 import static com.kista.tradingcore.stats.domain.model.ReturnMetrics.cumulativeReturn;
 import static com.kista.tradingcore.stats.domain.model.ReturnMetrics.maxDrawdown;
 import static com.kista.tradingcore.stats.domain.model.ReturnMetrics.normalize;
@@ -29,8 +30,6 @@ final class BenchmarkComparisonBuilder {
 
     private static final int SCALE = 10;
     private static final RoundingMode HALF_UP = RoundingMode.HALF_UP;
-    private static final double DAYS_PER_YEAR = 365.0;
-    private static final int MIN_ANNUALIZED_DAYS = 365; // 이보다 짧은 구간은 연환산이 과대·과소 표시되므로 null (백테스트 CAGR과 동일 기준)
 
     BenchmarkComparison build(
             BenchmarkScope scope,
@@ -40,28 +39,27 @@ final class BenchmarkComparisonBuilder {
             List<InvestmentPoint> investmentPoints,
             Map<LocalDate, BigDecimal> benchmarkPrices) {
         if (investmentPoints.isEmpty()) {
-            return empty(scope, strategy, investmentCurrency, benchmark, "NO_INVESTMENT_DATA");
+            return empty(scope, strategy, investmentCurrency, benchmark, BenchmarkEmptyReason.NO_INVESTMENT_DATA);
         }
 
+        // 투자·벤치마크 모두 양수 값이 있는 날만 공통 시점이다(0 이하·null은 정규화 기준이 될 수 없다)
         Map<LocalDate, InvestmentPoint> investmentByDate = investmentPoints.stream()
+                .filter(point -> isPositive(point.investmentIndex()))
                 .collect(Collectors.toMap(
                         InvestmentPoint::baseDate, Function.identity(), (left, right) -> right));
         TreeSet<LocalDate> commonDates = new TreeSet<>(investmentByDate.keySet());
         commonDates.retainAll(benchmarkPrices.entrySet().stream()
-                .filter(entry -> entry.getValue() != null && entry.getValue().signum() > 0)
+                .filter(entry -> isPositive(entry.getValue()))
                 .map(Map.Entry::getKey)
                 .collect(Collectors.toSet()));
 
         if (commonDates.size() < 2) {
-            return empty(scope, strategy, investmentCurrency, benchmark, "INSUFFICIENT_COMMON_MONTHS");
+            return empty(scope, strategy, investmentCurrency, benchmark, BenchmarkEmptyReason.INSUFFICIENT_OVERLAP);
         }
 
         LocalDate firstDate = commonDates.getFirst();
         BigDecimal firstInvestmentIndex = investmentByDate.get(firstDate).investmentIndex();
         BigDecimal firstBenchmarkPrice = benchmarkPrices.get(firstDate);
-        if (firstInvestmentIndex == null || firstInvestmentIndex.signum() <= 0) {
-            return empty(scope, strategy, investmentCurrency, benchmark, "INSUFFICIENT_COMMON_MONTHS");
-        }
 
         List<BenchmarkPoint> points = new ArrayList<>();
         LocalDate previousDate = null;
@@ -88,16 +86,14 @@ final class BenchmarkComparisonBuilder {
         BigDecimal lastBenchmarkIndex = points.getLast().benchmarkIndex();
         BigDecimal investmentCumulativeReturn = cumulativeReturn(lastInvestmentIndex);
         BigDecimal benchmarkCumulativeReturn = cumulativeReturn(lastBenchmarkIndex);
-        // 1년 미만 구간은 연환산을 null로 억제한다
+        // 1년 미만 구간은 연환산이 null이다(ReturnMetrics 연환산 정책 — 백테스트·원본 시세 배지와 같은 기준)
         long periodDays = ChronoUnit.DAYS.between(firstDate, points.getLast().baseDate());
-        boolean suppressAnnualized = periodDays < MIN_ANNUALIZED_DAYS;
-        double periodsPerYear = DAYS_PER_YEAR / periodDays;
         PerformanceComparisonSummary summary = new PerformanceComparisonSummary(
                 investmentCumulativeReturn,
                 benchmarkCumulativeReturn,
                 investmentCumulativeReturn.subtract(benchmarkCumulativeReturn).setScale(SCALE, HALF_UP),
-                suppressAnnualized ? null : annualizedReturn(lastInvestmentIndex, periodsPerYear),
-                suppressAnnualized ? null : annualizedReturn(lastBenchmarkIndex, periodsPerYear),
+                annualizedReturnOverDays(lastInvestmentIndex, periodDays),
+                annualizedReturnOverDays(lastBenchmarkIndex, periodDays),
                 maxDrawdown(points.stream().map(BenchmarkPoint::investmentIndex).toList()),
                 maxDrawdown(points.stream().map(BenchmarkPoint::benchmarkIndex).toList()));
 
@@ -119,11 +115,15 @@ final class BenchmarkComparisonBuilder {
             StrategyRef strategy,
             Currency investmentCurrency,
             BenchmarkComparison.Benchmark benchmark,
-            String reason) {
+            BenchmarkEmptyReason reason) {
         return new BenchmarkComparison(
                 scope, strategy, investmentCurrency, benchmark,
                 new BenchmarkComparison.Period(null, null, 0),
                 null, List.of(), null, reason);
+    }
+
+    private static boolean isPositive(BigDecimal value) {
+        return value != null && value.signum() > 0;
     }
 
     private static BigDecimal periodReturn(BigDecimal current, BigDecimal previous) {

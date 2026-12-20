@@ -2621,6 +2621,9 @@
           "cagr" : {
             "type" : [ "number", "null" ]
           },
+          "periodReturn" : {
+            "type" : [ "number", "null" ]
+          },
           "points" : {
             "items" : {
               "$ref" : "#/components/schemas/EtfPriceSeriesPoint"
@@ -3397,6 +3400,7 @@
             } ]
           },
           "emptyReason" : {
+            "enum" : [ "NO_INVESTMENT_DATA", "INSUFFICIENT_OVERLAP", null ],
             "type" : [ "string", "null" ]
           },
           "period" : {
@@ -3616,12 +3620,15 @@
           "quintileCagr" : {
             "$ref" : "#/components/schemas/HousingBenchmarkQuintileCagr"
           },
+          "quintilePeriodReturn" : {
+            "$ref" : "#/components/schemas/HousingBenchmarkQuintileCagr"
+          },
           "sourceUpdatedDate" : {
             "format" : "date",
             "type" : [ "string", "null" ]
           }
         },
-        "required" : [ "points", "quintileCagr" ],
+        "required" : [ "points", "quintileCagr", "quintilePeriodReturn" ],
         "type" : "object"
       },
       "HousingBenchmarkStrategyInfo" : {
@@ -3683,6 +3690,9 @@
       "HousingPriceIndexSeriesResponse" : {
         "properties" : {
           "cagr" : {
+            "type" : [ "number", "null" ]
+          },
+          "periodReturn" : {
             "type" : [ "number", "null" ]
           },
           "points" : {

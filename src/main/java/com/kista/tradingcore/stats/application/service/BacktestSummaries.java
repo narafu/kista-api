@@ -16,7 +16,6 @@ final class BacktestSummaries {
 
     static final String COST_WARNING =
             "수수료·세금·환전 비용과 배당금은 반영하지 않아 실제 수익보다 높거나 낮게 보일 수 있습니다.";
-    private static final int MIN_CAGR_DAYS = 365; // 이보다 짧은 구간은 연환산하면 과대·과소 표시되므로 CAGR을 내지 않는다
     private static final BigDecimal HUNDRED = BigDecimal.valueOf(100); // 투자지수 기준값
 
     private BacktestSummaries() {}
@@ -31,7 +30,7 @@ final class BacktestSummaries {
         BigDecimal mdd = ReturnMetrics.maxDrawdown(indices);
 
         long days = ChronoUnit.DAYS.between(points.getFirst().date(), points.getLast().date());
-        BigDecimal cagr = days < MIN_CAGR_DAYS ? null : ReturnMetrics.annualizedReturn(lastIndex, 365.0 / days);
+        BigDecimal cagr = ReturnMetrics.annualizedReturnOverDays(lastIndex, days); // 1년 미만이면 null
 
         return new BacktestSummary(points.getLast().totalAsset(), points.getLast().principal(),
                 ReturnMetrics.cumulativeReturn(lastIndex), cagr, mdd,

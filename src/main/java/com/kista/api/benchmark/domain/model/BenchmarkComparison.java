@@ -14,7 +14,7 @@ public record BenchmarkComparison(
         PerformanceComparisonSummary summary,
         List<BenchmarkPoint> points,
         CurrentExchangeRate currentExchangeRate,
-        String emptyReason
+        BenchmarkEmptyReason emptyReason
 ) {
     public record Benchmark(
             BenchmarkAssetType assetType,

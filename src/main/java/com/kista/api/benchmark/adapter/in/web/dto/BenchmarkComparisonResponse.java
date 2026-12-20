@@ -4,6 +4,7 @@ import org.jspecify.annotations.Nullable;
 import com.fasterxml.jackson.annotation.JsonInclude;
 import com.kista.api.benchmark.domain.model.BenchmarkAssetType;
 import com.kista.api.benchmark.domain.model.BenchmarkComparison;
+import com.kista.api.benchmark.domain.model.BenchmarkEmptyReason;
 import com.kista.api.benchmark.domain.model.BenchmarkPoint;
 import com.kista.api.benchmark.domain.model.PerformanceComparisonSummary;
 import com.kista.api.benchmark.domain.model.StrategyRef;
@@ -31,7 +32,7 @@ public record BenchmarkComparisonResponse(
         @Nullable CurrentExchangeRate currentExchangeRate,
         Quality quality,
         @JsonInclude(JsonInclude.Include.NON_NULL)
-        @Nullable String emptyReason
+        @Nullable BenchmarkEmptyReason emptyReason
 ) {
     private static final String NOTICE_PREFIX = "전략 운용 기록 기반 근사치입니다. ";
     private static final String HOUSING_SURVEY_NOTICE = "벤치마크 시점은 KB Land 주간 조사일(매주 월요일) 기준입니다.";
@@ -61,7 +62,7 @@ public record BenchmarkComparisonResponse(
             BigDecimal investmentCumulativeReturn,
             BigDecimal benchmarkCumulativeReturn,
             BigDecimal excessReturn,
-            // 90일 미만 구간은 연환산이 억제되어 null이 내려간다
+            // 비교 구간이 1년(365일) 미만이면 연환산하지 않아 null이 내려간다
             @Nullable BigDecimal investmentAnnualizedReturn,
             @Nullable BigDecimal benchmarkAnnualizedReturn,
             BigDecimal investmentMaxDrawdown,

@@ -402,12 +402,12 @@ class BenchmarkServiceTest {
 
         assertThat(result.points()).isEmpty();
         assertThat(result.summary()).isNull();
-        assertThat(result.emptyReason()).isEqualTo("NO_INVESTMENT_DATA");
+        assertThat(result.emptyReason()).isEqualTo(BenchmarkEmptyReason.NO_INVESTMENT_DATA);
         verify(exchangeRateClient).usdKrw();
     }
 
     @Test
-    void 공통_조사일이_두_개_미만이면_INSUFFICIENT_COMMON_MONTHS를_반환한다() {
+    void 공통_조사일이_두_개_미만이면_겹침_부족을_반환한다() {
         stubWeeklyPortfolioComparison("100.00", "110.00");
         when(housingPriceIndexPort.findByMetricCodeAndRegionCodeAndBaseDateBetween(
                 anyString(), anyString(), any(), any()))
@@ -419,7 +419,7 @@ class BenchmarkServiceTest {
 
         assertThat(result.points()).isEmpty();
         assertThat(result.summary()).isNull();
-        assertThat(result.emptyReason()).isEqualTo("INSUFFICIENT_COMMON_MONTHS");
+        assertThat(result.emptyReason()).isEqualTo(BenchmarkEmptyReason.INSUFFICIENT_OVERLAP);
     }
 
     @Test
@@ -664,7 +664,7 @@ class BenchmarkServiceTest {
     }
 
     @Test
-    void ETF_가격_데이터가_없으면_INSUFFICIENT_COMMON_MONTHS를_반환한다() {
+    void ETF_가격_데이터가_없으면_겹침_부족을_반환한다() {
         when(investmentPointsQueryService.fetch(eq(USER_ID), eq(InvestmentPointsScope.PORTFOLIO), isNull(),
                 any(), any(), any()))
                 .thenReturn(result(List.of(
@@ -677,7 +677,7 @@ class BenchmarkServiceTest {
 
         assertThat(result.points()).isEmpty();
         assertThat(result.summary()).isNull();
-        assertThat(result.emptyReason()).isEqualTo("INSUFFICIENT_COMMON_MONTHS");
+        assertThat(result.emptyReason()).isEqualTo(BenchmarkEmptyReason.INSUFFICIENT_OVERLAP);
     }
 
     @Test
