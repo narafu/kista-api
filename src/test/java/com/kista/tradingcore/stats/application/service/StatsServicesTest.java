@@ -136,7 +136,7 @@ class StatsServicesTest {
     }
 
     @Test
-    void 종료_사이클_실현손익과_승률을_집계한다() {
+    void 종료_사이클_실현손익과_평균_소요일을_집계한다() {
         stubUserWithStrategy();
         when(strategyCyclePort.findByStrategyIds(any())).thenReturn(List.of(
                 closedCycle("1000.00", "1100.00", "2026-01-01", "2026-01-31"), // +100, 30일
@@ -148,28 +148,18 @@ class StatsServicesTest {
         StrategyTypeStats infinite = summary.byType().getFirst();
         assertThat(infinite.type()).isEqualTo(StrategyType.INFINITE);
         assertThat(infinite.closedCycleCount()).isEqualTo(2);
-        assertThat(infinite.winRate()).isEqualByComparingTo("0.5");
         assertThat(infinite.avgDurationDays()).isEqualByComparingTo("20.0");
     }
 
+    // 시작예정일 전에 청산된 종료 사이클(종료일 < 시작일)은 평균 소요일에서 음수 대신 0일로 센다
     @Test
-    void winRate_excludesBreakEvenCycles() {
+    void avgDurationDays_clampsEndBeforeStartToZero() {
         stubUserWithStrategy();
         when(strategyCyclePort.findByStrategyIds(any())).thenReturn(List.of(
-                closedCycle("1000.00", "1010.00", "2026-01-01", "2026-01-31"),
-                closedCycle("1000.00", "990.00", "2026-02-01", "2026-02-11"),
-                closedCycle("1000.00", "1000.00", "2026-03-01", "2026-03-11")));
+                closedCycle("1000.00", "1010.00", "2026-01-01", "2026-01-21"),   // 20일
+                closedCycle("1000.00", "990.00", "2026-03-10", "2026-03-02")));  // 종료일이 8일 앞섬 → 0일
 
-        assertThat(statsService.getSummary(USER_ID, Currency.USD).byType().getFirst().winRate()).isEqualByComparingTo("0.5000");
-    }
-
-    @Test
-    void winRate_nullWhenAllBreakEven() {
-        stubUserWithStrategy();
-        when(strategyCyclePort.findByStrategyIds(any())).thenReturn(List.of(
-                closedCycle("1000.00", "1000.00", "2026-01-01", "2026-01-31")));
-
-        assertThat(statsService.getSummary(USER_ID, Currency.USD).byType().getFirst().winRate()).isNull();
+        assertThat(statsService.getSummary(USER_ID, Currency.USD).byType().getFirst().avgDurationDays()).isEqualByComparingTo("10.0");
     }
 
     @Test
@@ -214,21 +204,20 @@ class StatsServicesTest {
 
         CyclePerformance performance = perfPage(List.of(cycle), vrStrategy).items().getFirst();
 
-        assertThat(performance.startAmount()).isEqualByComparingTo("1600.00");
-        assertThat(performance.pnl()).isEqualByComparingTo("200.00");
+        assertThat(performance.pnl()).isEqualByComparingTo("200.00"); // 1800 − 개장 평가 1600(시작 금액 1700이 아니다)
         assertThat(performance.returnRate()).isEqualByComparingTo("0.1250");
         verify(cyclePositionPort, never()).findByCycleIdsAndRange(any(), any(), any());
     }
 
+    // 사이클 성과 행은 금액 단위가 되는 계좌 통화를 싣는다
     @Test
-    void 시작예정일이_미래인_사이클의_경과일은_0이다() {
+    void cyclePerformance_carriesAccountCurrency() {
         when(accountPort.findByUserId(USER_ID)).thenReturn(List.of(testAccount()));
-        StrategyCycle scheduled = activeCycle(STRATEGY_ID, "1000.00",
-                LocalDate.now(FixedClockTestConfig.FIXED).plusDays(3).toString());
+        StrategyCycle cycle = closedCycle("1000.00", "1100.00", "2026-01-01", "2026-01-31");
 
-        CyclePerformance performance = perfPage(List.of(scheduled), STRATEGY).items().getFirst();
+        CyclePerformance performance = perfPage(List.of(cycle), STRATEGY).items().getFirst();
 
-        assertThat(performance.durationDays()).isZero();
+        assertThat(performance.currency()).isEqualTo(Currency.USD);
     }
 
     @Test
@@ -337,7 +326,6 @@ class StatsServicesTest {
 
         StrategyTypeStats stats = summary.byType().getFirst();
         assertThat(stats.closedCycleCount()).isEqualTo(1);
-        assertThat(stats.winRate()).isEqualByComparingTo("1"); // 승률·실현손익은 전체 closed 기준 유지
         assertThat(stats.avgReturnRate()).isNull(); // 0-start만 있으면 평균 수익률 없음
         assertThat(stats.realizedPnl()).isEqualByComparingTo("500.00");
 
@@ -1077,7 +1065,6 @@ class StatsServicesTest {
         assertThat(summary.totalUnrealizedPnl()).isEqualByComparingTo("-10420.44");
         assertThat(summary.activePrincipal()).isEqualByComparingTo("38289.77");
         assertThat(summary.totalRealizedPnl().add(summary.totalUnrealizedPnl())).isEqualByComparingTo("-10420.44");
-        assertThat(perf.startAmount()).isEqualByComparingTo("38289.77");
         assertThat(perf.returnRate().doubleValue()).isCloseTo(-0.2721, org.assertj.core.data.Offset.offset(0.0001));
     }
 
@@ -1251,7 +1238,6 @@ class StatsServicesTest {
         assertThat(summary.totalRealizedPnl().add(summary.totalUnrealizedPnl())).isEqualByComparingTo("90.00");
         StrategyTypeStats infinite = summary.byType().getFirst();
         assertThat(infinite.closedCycleCount()).isZero();
-        assertThat(infinite.winRate()).isNull();
         assertThat(infinite.avgReturnRate()).isNull();
     }
 
@@ -1287,8 +1273,7 @@ class StatsServicesTest {
         // 실현 = 종료 +100 −50 + 진행 중 매도분 50, 미실현 = 진행 중 총손익 90 − 50
         assertThat(infinite.realizedPnl()).isEqualByComparingTo("100.00");
         assertThat(infinite.unrealizedPnl()).isEqualByComparingTo("40.00");
-        // 승률·평균 수익률은 종료 사이클 end − 원금 기준 그대로
-        assertThat(infinite.winRate()).isEqualByComparingTo("0.5000");
+        // 평균 수익률은 종료 사이클 end − 원금 기준 그대로
         assertThat(infinite.avgReturnRate()).isEqualByComparingTo("0.0250");
         // 성과 목록의 진행 중 손익은 최신 평가 − 원금 그대로
         assertThat(activePerf.cycleId()).isEqualTo(active.id());

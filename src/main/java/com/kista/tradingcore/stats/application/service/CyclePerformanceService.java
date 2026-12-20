@@ -16,9 +16,6 @@ import org.springframework.stereotype.Service;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
-import java.time.Clock;
-import java.time.LocalDate;
-import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -33,14 +30,12 @@ public class CyclePerformanceService {
     private final StrategyCyclePort strategyCyclePort;
     private final CyclePositionPort cyclePositionPort;
     private final CycleLedgerLoader ledgerLoader;
-    private final Clock clock; // 현재 시각 기준 — 테스트에서 Clock.fixed 주입
 
     CyclePerformanceService(StrategyCyclePort strategyCyclePort, CyclePositionPort cyclePositionPort,
-                            CycleLedgerLoader ledgerLoader, Clock clock) {
+                            CycleLedgerLoader ledgerLoader) {
         this.strategyCyclePort = strategyCyclePort;
         this.cyclePositionPort = cyclePositionPort;
         this.ledgerLoader = ledgerLoader;
-        this.clock = clock;
     }
 
     // type/accountId/ticker/status 각각 null이면 해당 조건 미적용 (AND 조합). 타 사용자 accountId는 빈 결과.
@@ -77,13 +72,8 @@ public class CyclePerformanceService {
         // 응답 금액은 사이클 통화 자릿수로 반올림하고 손익은 반올림된 값끼리 뺀다
         Currency currency = v.currency();
         BigDecimal principal = currency.round(rawPrincipal);
-        endAmount = endAmount != null ? currency.round(endAmount) : null;
-        BigDecimal pnl = endAmount != null ? endAmount.subtract(principal) : null;
-        LocalDate durationEnd = v.closed() ? c.endDate() : LocalDate.now(clock);
-        // 시작예정일이 미래인 사이클은 아직 경과일이 없다 — 음수 대신 0
-        int durationDays = (int) Math.max(0, ChronoUnit.DAYS.between(c.startDate(), durationEnd));
+        BigDecimal pnl = endAmount != null ? currency.round(endAmount).subtract(principal) : null;
         return new CyclePerformance(c.id(), v.strategy().accountId(), v.strategy().type(), v.strategy().ticker(),
-                c.startDate(), c.endDate(), principal, endAmount, pnl, returnRate,
-                durationDays, v.closed());
+                c.startDate(), c.endDate(), pnl, returnRate, currency);
     }
 }

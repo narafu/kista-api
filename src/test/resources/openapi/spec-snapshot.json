@@ -2055,19 +2055,13 @@
             "format" : "uuid",
             "type" : "string"
           },
-          "closed" : {
-            "type" : "boolean"
+          "currency" : {
+            "enum" : [ "KRW", "USD" ],
+            "type" : "string"
           },
           "cycleId" : {
             "format" : "uuid",
             "type" : "string"
-          },
-          "durationDays" : {
-            "format" : "int32",
-            "type" : "integer"
-          },
-          "endAmount" : {
-            "type" : [ "number", "null" ]
           },
           "endDate" : {
             "format" : "date",
@@ -2078,9 +2072,6 @@
           },
           "returnRate" : {
             "type" : [ "number", "null" ]
-          },
-          "startAmount" : {
-            "type" : "number"
           },
           "startDate" : {
             "format" : "date",
@@ -2093,7 +2084,7 @@
             "type" : [ "string", "null" ]
           }
         },
-        "required" : [ "accountId", "closed", "cycleId", "durationDays", "startAmount", "startDate", "strategyType" ],
+        "required" : [ "accountId", "currency", "cycleId", "startDate", "strategyType" ],
         "type" : "object"
       },
       "DailyTransactionResponse" : {
@@ -6017,17 +6008,11 @@
           "type" : {
             "type" : "string"
           },
-          "typeDescription" : {
-            "type" : "string"
-          },
           "unrealizedPnl" : {
             "type" : "number"
-          },
-          "winRate" : {
-            "type" : [ "number", "null" ]
           }
         },
-        "required" : [ "activeCycleCount", "closedCycleCount", "realizedPnl", "type", "typeDescription", "unrealizedPnl" ],
+        "required" : [ "activeCycleCount", "closedCycleCount", "realizedPnl", "type", "unrealizedPnl" ],
         "type" : "object"
       },
       "UserResponse" : {

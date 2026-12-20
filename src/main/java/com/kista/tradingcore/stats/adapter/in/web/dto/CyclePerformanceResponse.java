@@ -1,5 +1,6 @@
 package com.kista.tradingcore.stats.adapter.in.web.dto;
 
+import com.kista.shared.kernel.Currency;
 import com.kista.tradingcore.stats.domain.model.CyclePerformance;
 import org.jspecify.annotations.Nullable;
 
@@ -15,17 +16,13 @@ public record CyclePerformanceResponse(
         @Nullable String ticker,          // 종목 (없으면 null)
         LocalDate startDate,              // 시작일
         @Nullable LocalDate endDate,      // 종료일 (진행 중이면 null)
-        BigDecimal startAmount,           // 시작 금액
-        @Nullable BigDecimal endAmount,   // 종료 금액 (진행 중이면 null)
-        @Nullable BigDecimal pnl,         // 손익
-        @Nullable BigDecimal returnRate,  // 수익률
-        Integer durationDays,             // 기간(일)
-        boolean closed                    // 종료 여부
+        @Nullable BigDecimal pnl,         // 손익 (진행 중 + 스냅샷 없으면 null)
+        @Nullable BigDecimal returnRate,  // 수익률 (손익이 없거나 원금이 0 이하면 null)
+        Currency currency                 // 계좌 통화 — pnl 금액 단위
 ) {
     public static CyclePerformanceResponse from(CyclePerformance p) {
         return new CyclePerformanceResponse(p.cycleId(), p.accountId(), p.strategyType().name(),
                 p.ticker() != null ? p.ticker().name() : null,
-                p.startDate(), p.endDate(), p.startAmount(), p.endAmount(),
-                p.pnl(), p.returnRate(), p.durationDays(), p.closed());
+                p.startDate(), p.endDate(), p.pnl(), p.returnRate(), p.currency());
     }
 }

@@ -1,6 +1,6 @@
 ## scenario 0
 summary realized=-19401.80 unrealized=13994.76 activePrincipal=10336.99 currencies=[USD]
-  type StrategyTypeStats[type=PRIVACY, closedCycleCount=6, activeCycleCount=1, winRate=0.8333, avgReturnRate=0.0885, avgDurationDays=13.0, realizedPnl=-19401.80, unrealizedPnl=13994.76]
+  type StrategyTypeStats[type=PRIVACY, closedCycleCount=6, activeCycleCount=1, avgReturnRate=0.0885, avgDurationDays=13.0, realizedPnl=-19401.80, unrealizedPnl=13994.76]
 curve all
   2026-01-05 1629.00 5102.00
   2026-01-06 2516.59 5102.00
@@ -90,13 +90,13 @@ curve PRIVACY window
   2026-02-22 2868.86 8053.21
   2026-02-23 6409.03 8053.21
 cycles hasMore=false
-  S1C3 PRIVACY 2026-02-25~null principal=10336.99 end=1238.92 pnl=-9098.07 rate=-0.8801 days=5 closed=false
-  S1C2 PRIVACY 2026-02-09~2026-02-25 principal=9810.87 end=10336.99 pnl=526.12 rate=0.0536 days=16 closed=true
-  S1C1 PRIVACY 2026-01-27~2026-02-08 principal=9706.69 end=10548.12 pnl=841.43 rate=0.0867 days=12 closed=true
-  S0C2 PRIVACY 2026-01-25~2026-02-11 principal=5210.55 end=4718.30 pnl=-492.25 rate=-0.0945 days=17 closed=true
-  S1C0 PRIVACY 2026-01-14~2026-01-27 principal=6485.00 end=7437.33 pnl=952.33 rate=0.1469 days=13 closed=true
-  S0C1 PRIVACY 2026-01-09~2026-01-25 principal=5654.41 end=7058.48 pnl=1404.07 rate=0.2483 days=16 closed=true
-  S0C0 PRIVACY 2026-01-05~2026-01-09 principal=5102.00 end=5561.33 pnl=459.33 rate=0.0900 days=4 closed=true
+  S1C3 PRIVACY 2026-02-25~null pnl=-9098.07 rate=-0.8801 currency=USD
+  S1C2 PRIVACY 2026-02-09~2026-02-25 pnl=526.12 rate=0.0536 currency=USD
+  S1C1 PRIVACY 2026-01-27~2026-02-08 pnl=841.43 rate=0.0867 currency=USD
+  S0C2 PRIVACY 2026-01-25~2026-02-11 pnl=-492.25 rate=-0.0945 currency=USD
+  S1C0 PRIVACY 2026-01-14~2026-01-27 pnl=952.33 rate=0.1469 currency=USD
+  S0C1 PRIVACY 2026-01-09~2026-01-25 pnl=1404.07 rate=0.2483 currency=USD
+  S0C0 PRIVACY 2026-01-05~2026-01-09 pnl=459.33 rate=0.0900 currency=USD
 index portfolio all 2026-01-05~2026-03-02
   2026-01-05 100.0000000000 0E-10
   2026-01-06 154.4868017200 0.5448680172
@@ -269,8 +269,8 @@ index strategy S1 2026-01-14~2026-03-02
   2026-03-02 14.1332790644 0E-10
 ## scenario 1
 summary realized=-9128.64 unrealized=7271.80 activePrincipal=8841.00 currencies=[USD]
-  type StrategyTypeStats[type=INFINITE, closedCycleCount=4, activeCycleCount=0, winRate=1.0000, avgReturnRate=0.1505, avgDurationDays=7.5, realizedPnl=-1110.26, unrealizedPnl=2589.31]
-  type StrategyTypeStats[type=DCA, closedCycleCount=0, activeCycleCount=1, winRate=null, avgReturnRate=null, avgDurationDays=null, realizedPnl=-8018.38, unrealizedPnl=4682.49]
+  type StrategyTypeStats[type=INFINITE, closedCycleCount=4, activeCycleCount=0, avgReturnRate=0.1505, avgDurationDays=7.5, realizedPnl=-1110.26, unrealizedPnl=2589.31]
+  type StrategyTypeStats[type=DCA, closedCycleCount=0, activeCycleCount=1, avgReturnRate=null, avgDurationDays=null, realizedPnl=-8018.38, unrealizedPnl=4682.49]
 curve all
   2026-01-08 3832.45 8841.00
   2026-01-09 5048.77 12082.00
@@ -351,11 +351,11 @@ curve DCA window
   2026-02-22 1771.26 8841.00
   2026-02-23 5280.06 8841.00
 cycles hasMore=false
-  S1C3 INFINITE 2026-02-06~2026-02-13 principal=2287.24 end=2936.66 pnl=649.42 rate=0.2839 days=7 closed=true
-  S1C2 INFINITE 2026-01-25~2026-02-02 principal=2033.45 end=2172.62 pnl=139.17 rate=0.0684 days=8 closed=true
-  S1C1 INFINITE 2026-01-18~2026-01-25 principal=2493.95 end=2888.26 pnl=394.31 rate=0.1581 days=7 closed=true
-  S1C0 INFINITE 2026-01-10~2026-01-18 principal=3241.00 end=3537.15 pnl=296.15 rate=0.0914 days=8 closed=true
-  S0C0 DCA 2026-01-10~null principal=8841.00 end=5505.11 pnl=-3335.89 rate=-0.3773 days=51 closed=false
+  S1C3 INFINITE 2026-02-06~2026-02-13 pnl=649.42 rate=0.2839 currency=USD
+  S1C2 INFINITE 2026-01-25~2026-02-02 pnl=139.17 rate=0.0684 currency=USD
+  S1C1 INFINITE 2026-01-18~2026-01-25 pnl=394.31 rate=0.1581 currency=USD
+  S1C0 INFINITE 2026-01-10~2026-01-18 pnl=296.15 rate=0.0914 currency=USD
+  S0C0 DCA 2026-01-10~null pnl=-3335.89 rate=-0.3773 currency=USD
 index portfolio all 2026-01-10~2026-03-02
   2026-01-10 100.0000000000 0E-10
   2026-01-11 254.9518573600 1.5495185736
@@ -519,8 +519,8 @@ index strategy S1 2026-01-10~2026-03-02
   2026-02-13 1.1537729193 -0.1391755103
 ## scenario 2
 summary realized=-734.53 unrealized=433.72 activePrincipal=0.00 currencies=[USD]
-  type StrategyTypeStats[type=PRIVACY, closedCycleCount=4, activeCycleCount=0, winRate=0.5000, avgReturnRate=-0.0312, avgDurationDays=7.0, realizedPnl=-789.87, unrealizedPnl=433.72]
-  type StrategyTypeStats[type=INFINITE, closedCycleCount=1, activeCycleCount=0, winRate=1.0000, avgReturnRate=0.0287, avgDurationDays=5.0, realizedPnl=55.34, unrealizedPnl=0.00]
+  type StrategyTypeStats[type=PRIVACY, closedCycleCount=4, activeCycleCount=0, avgReturnRate=-0.0312, avgDurationDays=7.0, realizedPnl=-789.87, unrealizedPnl=433.72]
+  type StrategyTypeStats[type=INFINITE, closedCycleCount=1, activeCycleCount=0, avgReturnRate=0.0287, avgDurationDays=5.0, realizedPnl=55.34, unrealizedPnl=0.00]
 curve all
   2026-01-06 2220.88 2621.33
   2026-01-07 2660.70 2621.33
@@ -563,11 +563,11 @@ curve PRIVACY window
   2026-02-09 1562.35 2986.33
   2026-02-10 2094.13 2986.33
 cycles hasMore=false
-  S0C3 PRIVACY 2026-02-03~2026-02-10 principal=2801.91 end=2373.46 pnl=-428.45 rate=-0.1529 days=7 closed=true
-  S0C2 PRIVACY 2026-01-30~2026-02-03 principal=2751.30 end=2436.91 pnl=-314.39 rate=-0.1143 days=4 closed=true
-  S0C1 PRIVACY 2026-01-20~2026-01-25 principal=2840.09 end=3008.02 pnl=167.93 rate=0.0591 days=5 closed=true
-  S1C0 INFINITE 2026-01-14~2026-01-19 principal=1928.00 end=1983.34 pnl=55.34 rate=0.0287 days=5 closed=true
-  S0C0 PRIVACY 2026-01-07~2026-01-19 principal=2621.33 end=2840.09 pnl=218.76 rate=0.0835 days=12 closed=true
+  S0C3 PRIVACY 2026-02-03~2026-02-10 pnl=-428.45 rate=-0.1529 currency=USD
+  S0C2 PRIVACY 2026-01-30~2026-02-03 pnl=-314.39 rate=-0.1143 currency=USD
+  S0C1 PRIVACY 2026-01-20~2026-01-25 pnl=167.93 rate=0.0591 currency=USD
+  S1C0 INFINITE 2026-01-14~2026-01-19 pnl=55.34 rate=0.0287 currency=USD
+  S0C0 PRIVACY 2026-01-07~2026-01-19 pnl=218.76 rate=0.0835 currency=USD
 index portfolio all 2026-01-07~2026-03-02
   2026-01-07 100.0000000000 0E-10
   2026-01-08 71.5612432800 -0.2843875672
@@ -637,7 +637,7 @@ index strategy S1 2026-01-14~2026-03-02
   2026-01-19 1509.9745675231 -0.4517880273
 ## scenario 3
 summary realized=-1579.20 unrealized=-1033.78 activePrincipal=7285.18 currencies=[USD]
-  type StrategyTypeStats[type=DCA, closedCycleCount=2, activeCycleCount=1, winRate=1.0000, avgReturnRate=0.1418, avgDurationDays=11.5, realizedPnl=-1579.20, unrealizedPnl=-1033.78]
+  type StrategyTypeStats[type=DCA, closedCycleCount=2, activeCycleCount=1, avgReturnRate=0.1418, avgDurationDays=11.5, realizedPnl=-1579.20, unrealizedPnl=-1033.78]
 curve all
   2026-01-10 4261.16 6918.00
   2026-01-11 3940.16 6812.00
@@ -711,9 +711,9 @@ curve DCA window
   2026-02-22 2371.86 6704.00
   2026-02-23 3836.85 6704.00
 cycles hasMore=false
-  S0C2 DCA 2026-02-04~null principal=7285.18 end=2733.80 pnl=-4551.38 rate=-0.6247 days=26 closed=false
-  S0C1 DCA 2026-01-25~2026-02-04 principal=6900.26 end=7393.18 pnl=492.92 rate=0.0714 days=10 closed=true
-  S0C0 DCA 2026-01-12~2026-01-25 principal=6812.00 end=8257.48 pnl=1445.48 rate=0.2122 days=13 closed=true
+  S0C2 DCA 2026-02-04~null pnl=-4551.38 rate=-0.6247 currency=USD
+  S0C1 DCA 2026-01-25~2026-02-04 pnl=492.92 rate=0.0714 currency=USD
+  S0C0 DCA 2026-01-12~2026-01-25 pnl=1445.48 rate=0.2122 currency=USD
 index portfolio all 2026-01-12~2026-03-02
   2026-01-12 100.0000000000 0E-10
   2026-01-13 1557.5937432400 14.5759374324
@@ -846,7 +846,7 @@ index strategy S0 2026-01-12~2026-03-02
   2026-03-02 849.6615290946 -0.0441403312
 ## scenario 4
 summary realized=-27372.43 unrealized=26544.01 activePrincipal=12153.19 currencies=[USD]
-  type StrategyTypeStats[type=DCA, closedCycleCount=9, activeCycleCount=2, winRate=0.6667, avgReturnRate=0.0399, avgDurationDays=10.7, realizedPnl=-27372.43, unrealizedPnl=26544.01]
+  type StrategyTypeStats[type=DCA, closedCycleCount=9, activeCycleCount=2, avgReturnRate=0.0399, avgDurationDays=10.7, realizedPnl=-27372.43, unrealizedPnl=26544.01]
 curve all
   2026-01-03 5436.32 8993.00
   2026-01-04 815.24 8993.00
@@ -939,20 +939,20 @@ curve DCA window
   2026-02-22 16091.48 20896.05
   2026-02-23 20645.43 20896.05
 cycles hasMore=false
-  S0C3 DCA 2026-02-18~2026-02-23 principal=5076.46 end=5119.85 pnl=43.39 rate=0.0085 days=5 closed=true
-  S1C2 DCA 2026-02-10~null principal=3314.27 end=2203.94 pnl=-1110.33 rate=-0.3350 days=20 closed=false
-  S2C3 DCA 2026-02-07~null principal=8838.92 end=6974.88 pnl=-1864.04 rate=-0.2109 days=23 closed=false
-  S1C1 DCA 2026-01-31~2026-02-08 principal=2735.01 end=2964.74 pnl=229.73 rate=0.0840 days=8 closed=true
-  S2C2 DCA 2026-01-25~2026-02-07 principal=6216.85 end=6719.57 pnl=502.72 rate=0.0809 days=13 closed=true
-  S4C1 INFINITE 2026-01-22~null principal=8159.09 end=2134.80 pnl=-6024.29 rate=-0.7384 days=39 closed=false
-  S0C2 DCA 2026-02-09~2026-02-18 principal=6450.57 end=5495.60 pnl=-954.97 rate=-0.1480 days=9 closed=true
-  S0C1 DCA 2026-01-20~2026-02-04 principal=6772.96 end=7505.00 pnl=732.04 rate=0.1081 days=15 closed=true
-  S2C1 DCA 2026-01-18~2026-01-25 principal=7636.74 end=5752.68 pnl=-1884.06 rate=-0.2467 days=7 closed=true
-  S3C0 VR 2026-01-14~2026-01-26 principal=2146.00 end=2347.79 pnl=201.79 rate=0.0940 days=12 closed=true
-  S4C0 INFINITE 2026-01-12~2026-01-22 principal=9644.13 end=10234.84 pnl=590.71 rate=0.0613 days=10 closed=true
-  S0C0 DCA 2026-01-11~2026-01-20 principal=4704.00 end=6077.96 pnl=1373.96 rate=0.2921 days=9 closed=true
-  S1C0 DCA 2026-01-09~2026-01-26 principal=2972.00 end=2735.01 pnl=-236.99 rate=-0.0797 days=17 closed=true
-  S2C0 DCA 2026-01-05~2026-01-18 principal=8993.00 end=11333.13 pnl=2340.13 rate=0.2602 days=13 closed=true
+  S0C3 DCA 2026-02-18~2026-02-23 pnl=43.39 rate=0.0085 currency=USD
+  S1C2 DCA 2026-02-10~null pnl=-1110.33 rate=-0.3350 currency=USD
+  S2C3 DCA 2026-02-07~null pnl=-1864.04 rate=-0.2109 currency=USD
+  S1C1 DCA 2026-01-31~2026-02-08 pnl=229.73 rate=0.0840 currency=USD
+  S2C2 DCA 2026-01-25~2026-02-07 pnl=502.72 rate=0.0809 currency=USD
+  S4C1 INFINITE 2026-01-22~null pnl=-6024.29 rate=-0.7384 currency=USD
+  S0C2 DCA 2026-02-09~2026-02-18 pnl=-954.97 rate=-0.1480 currency=USD
+  S0C1 DCA 2026-01-20~2026-02-04 pnl=732.04 rate=0.1081 currency=USD
+  S2C1 DCA 2026-01-18~2026-01-25 pnl=-1884.06 rate=-0.2467 currency=USD
+  S3C0 VR 2026-01-14~2026-01-26 pnl=201.79 rate=0.0940 currency=USD
+  S4C0 INFINITE 2026-01-12~2026-01-22 pnl=590.71 rate=0.0613 currency=USD
+  S0C0 DCA 2026-01-11~2026-01-20 pnl=1373.96 rate=0.2921 currency=USD
+  S1C0 DCA 2026-01-09~2026-01-26 pnl=-236.99 rate=-0.0797 currency=USD
+  S2C0 DCA 2026-01-05~2026-01-18 pnl=2340.13 rate=0.2602 currency=USD
 index portfolio all 2026-01-05~2026-03-02
   2026-01-05 100.0000000000 0E-10
   2026-01-06 162.4772418800 0.6247724188
@@ -1239,7 +1239,7 @@ index strategy S4 2026-01-12~2026-03-02
   2026-03-02 276.9139716024 0E-10
 ## scenario 5
 summary realized=-8236.27 unrealized=6972.32 activePrincipal=11252.91 currencies=[USD]
-  type StrategyTypeStats[type=VR, closedCycleCount=1, activeCycleCount=1, winRate=1.0000, avgReturnRate=0.0926, avgDurationDays=11.0, realizedPnl=-8236.27, unrealizedPnl=6972.32]
+  type StrategyTypeStats[type=VR, closedCycleCount=1, activeCycleCount=1, avgReturnRate=0.0926, avgDurationDays=11.0, realizedPnl=-8236.27, unrealizedPnl=6972.32]
 curve all
   2026-01-14 6625.66 8442.00
   2026-01-15 7431.56 8442.00
@@ -1304,8 +1304,8 @@ curve VR window
   2026-02-22 9328.35 10471.22
   2026-02-23 9794.13 10471.22
 cycles hasMore=false
-  S0C1 VR 2026-01-26~null principal=11252.91 end=9207.27 pnl=-2045.64 rate=-0.1818 days=35 closed=false
-  S0C0 VR 2026-01-15~2026-01-26 principal=8442.00 end=9223.69 pnl=781.69 rate=0.0926 days=11 closed=true
+  S0C1 VR 2026-01-26~null pnl=-2045.64 rate=-0.1818 currency=USD
+  S0C0 VR 2026-01-15~2026-01-26 pnl=781.69 rate=0.0926 currency=USD
 index portfolio all 2026-01-15~2026-03-02
   2026-01-15 100.0000000000 0E-10
   2026-01-16 45.2047753100 -0.5479522469
@@ -1436,7 +1436,7 @@ index strategy S0 2026-01-15~2026-03-02
   2026-03-02 101.2401309712 0E-10
 ## scenario 6
 summary realized=-9917.43 unrealized=9596.94 activePrincipal=5299.66 currencies=[USD]
-  type StrategyTypeStats[type=DCA, closedCycleCount=4, activeCycleCount=1, winRate=0.7500, avgReturnRate=0.0581, avgDurationDays=10.8, realizedPnl=-9917.43, unrealizedPnl=9596.94]
+  type StrategyTypeStats[type=DCA, closedCycleCount=4, activeCycleCount=1, avgReturnRate=0.0581, avgDurationDays=10.8, realizedPnl=-9917.43, unrealizedPnl=9596.94]
 curve all
   2026-01-10 5602.37 6692.00
   2026-01-12 3367.50 6692.00
@@ -1511,11 +1511,11 @@ curve DCA window
   2026-02-22 4495.18 6642.65
   2026-02-23 7265.98 6642.65
 cycles hasMore=false
-  S1C3 DCA 2026-02-08~null principal=5299.66 end=3300.85 pnl=-1998.81 rate=-0.3772 days=22 closed=false
-  S1C2 DCA 2026-01-27~2026-02-06 principal=5282.47 end=5299.66 pnl=17.19 rate=0.0033 days=10 closed=true
-  S1C1 DCA 2026-01-19~2026-01-27 principal=5704.56 end=5282.47 pnl=-422.09 rate=-0.0740 days=8 closed=true
-  S0C0 DCA 2026-01-13~2026-01-30 principal=9133.00 end=9339.35 pnl=206.35 rate=0.0226 days=17 closed=true
-  S1C0 DCA 2026-01-11~2026-01-19 principal=6692.00 end=8568.87 pnl=1876.87 rate=0.2805 days=8 closed=true
+  S1C3 DCA 2026-02-08~null pnl=-1998.81 rate=-0.3772 currency=USD
+  S1C2 DCA 2026-01-27~2026-02-06 pnl=17.19 rate=0.0033 currency=USD
+  S1C1 DCA 2026-01-19~2026-01-27 pnl=-422.09 rate=-0.0740 currency=USD
+  S0C0 DCA 2026-01-13~2026-01-30 pnl=206.35 rate=0.0226 currency=USD
+  S1C0 DCA 2026-01-11~2026-01-19 pnl=1876.87 rate=0.2805 currency=USD
 index portfolio all 2026-01-11~2026-03-02
   2026-01-11 100.0000000000 0E-10
   2026-01-12 60.1084898000 -0.3989151020
@@ -1663,8 +1663,8 @@ index strategy S1 2026-01-11~2026-03-02
   2026-03-02 32.8287572404 0E-10
 ## scenario 7
 summary realized=-22267.82 unrealized=12300.93 activePrincipal=19279.48 currencies=[USD]
-  type StrategyTypeStats[type=PRIVACY, closedCycleCount=6, activeCycleCount=2, winRate=0.3333, avgReturnRate=0.0139, avgDurationDays=12.2, realizedPnl=-9817.34, unrealizedPnl=-1566.45]
-  type StrategyTypeStats[type=VR, closedCycleCount=4, activeCycleCount=0, winRate=0.7500, avgReturnRate=0.0341, avgDurationDays=10.8, realizedPnl=-12450.48, unrealizedPnl=13867.38]
+  type StrategyTypeStats[type=PRIVACY, closedCycleCount=6, activeCycleCount=2, avgReturnRate=0.0139, avgDurationDays=12.2, realizedPnl=-9817.34, unrealizedPnl=-1566.45]
+  type StrategyTypeStats[type=VR, closedCycleCount=4, activeCycleCount=0, avgReturnRate=0.0341, avgDurationDays=10.8, realizedPnl=-12450.48, unrealizedPnl=13867.38]
 curve all
   2026-01-03 374.73 6519.00
   2026-01-05 4296.82 16182.00
@@ -1753,18 +1753,18 @@ curve VR window
   2026-02-20 3488.21 11013.48
   2026-02-21 7916.82 11013.48
 cycles hasMore=false
-  S1C3 PRIVACY 2026-02-25~null principal=4592.98 end=3452.62 pnl=-1140.36 rate=-0.2483 days=5 closed=false
-  S1C2 PRIVACY 2026-02-18~2026-02-25 principal=4489.47 end=3659.85 pnl=-829.62 rate=-0.1848 days=7 closed=true
-  S2C3 PRIVACY 2026-02-08~null principal=14686.50 end=3861.65 pnl=-10824.85 rate=-0.7371 days=22 closed=false
-  S0C3 VR 2026-02-08~2026-02-22 principal=9540.11 end=10992.04 pnl=1451.93 rate=0.1522 days=14 closed=true
-  S2C2 PRIVACY 2026-02-04~2026-02-08 principal=12511.84 end=12010.20 pnl=-501.64 rate=-0.0401 days=4 closed=true
-  S1C1 PRIVACY 2026-02-01~2026-02-18 principal=2996.90 end=3393.19 pnl=396.29 rate=0.1322 days=17 closed=true
-  S0C2 VR 2026-01-29~2026-02-08 principal=10435.04 end=10513.45 pnl=78.41 rate=0.0075 days=10 closed=true
-  S2C1 PRIVACY 2026-01-18~2026-02-04 principal=15193.23 end=14814.34 pnl=-378.89 rate=-0.0249 days=17 closed=true
-  S0C1 VR 2026-01-14~2026-01-29 principal=7174.11 end=8009.75 pnl=835.64 rate=0.1165 days=15 closed=true
-  S1C0 PRIVACY 2026-01-15~2026-02-01 principal=2450.00 end=2446.89 pnl=-3.11 rate=-0.0013 days=17 closed=true
-  S2C0 PRIVACY 2026-01-07~2026-01-18 principal=9394.00 end=11292.39 pnl=1898.39 rate=0.2021 days=11 closed=true
-  S0C0 VR 2026-01-05~2026-01-09 principal=6788.00 end=5838.92 pnl=-949.08 rate=-0.1398 days=4 closed=true
+  S1C3 PRIVACY 2026-02-25~null pnl=-1140.36 rate=-0.2483 currency=USD
+  S1C2 PRIVACY 2026-02-18~2026-02-25 pnl=-829.62 rate=-0.1848 currency=USD
+  S2C3 PRIVACY 2026-02-08~null pnl=-10824.85 rate=-0.7371 currency=USD
+  S0C3 VR 2026-02-08~2026-02-22 pnl=1451.93 rate=0.1522 currency=USD
+  S2C2 PRIVACY 2026-02-04~2026-02-08 pnl=-501.64 rate=-0.0401 currency=USD
+  S1C1 PRIVACY 2026-02-01~2026-02-18 pnl=396.29 rate=0.1322 currency=USD
+  S0C2 VR 2026-01-29~2026-02-08 pnl=78.41 rate=0.0075 currency=USD
+  S2C1 PRIVACY 2026-01-18~2026-02-04 pnl=-378.89 rate=-0.0249 currency=USD
+  S0C1 VR 2026-01-14~2026-01-29 pnl=835.64 rate=0.1165 currency=USD
+  S1C0 PRIVACY 2026-01-15~2026-02-01 pnl=-3.11 rate=-0.0013 currency=USD
+  S2C0 PRIVACY 2026-01-07~2026-01-18 pnl=1898.39 rate=0.2021 currency=USD
+  S0C0 VR 2026-01-05~2026-01-09 pnl=-949.08 rate=-0.1398 currency=USD
 index portfolio all 2026-01-05~2026-03-02
   2026-01-05 100.0000000000 0E-10
   2026-01-06 203.9153116700 1.0391531167
@@ -1996,9 +1996,9 @@ index strategy S2 2026-01-07~2026-03-02
   2026-03-02 36.1994929286 0.4008886173
 ## scenario 8
 summary realized=-5421.13 unrealized=10189.53 activePrincipal=1657.00 currencies=[USD]
-  type StrategyTypeStats[type=PRIVACY, closedCycleCount=4, activeCycleCount=0, winRate=1.0000, avgReturnRate=0.1587, avgDurationDays=13.0, realizedPnl=-2968.60, unrealizedPnl=6090.01]
-  type StrategyTypeStats[type=VR, closedCycleCount=0, activeCycleCount=1, winRate=null, avgReturnRate=null, avgDurationDays=null, realizedPnl=-426.44, unrealizedPnl=12.14]
-  type StrategyTypeStats[type=DCA, closedCycleCount=1, activeCycleCount=0, winRate=1.0000, avgReturnRate=0.2315, avgDurationDays=9.0, realizedPnl=-2026.09, unrealizedPnl=4087.38]
+  type StrategyTypeStats[type=PRIVACY, closedCycleCount=4, activeCycleCount=0, avgReturnRate=0.1587, avgDurationDays=13.0, realizedPnl=-2968.60, unrealizedPnl=6090.01]
+  type StrategyTypeStats[type=VR, closedCycleCount=0, activeCycleCount=1, avgReturnRate=null, avgDurationDays=null, realizedPnl=-426.44, unrealizedPnl=12.14]
+  type StrategyTypeStats[type=DCA, closedCycleCount=1, activeCycleCount=0, avgReturnRate=0.2315, avgDurationDays=9.0, realizedPnl=-2026.09, unrealizedPnl=4087.38]
 curve all
   2026-01-05 3235.27 3996.00
   2026-01-06 6723.24 12899.00
@@ -2083,12 +2083,12 @@ curve VR window
   2026-02-21 1996.86 1657.00
   2026-02-22 247.95 1657.00
 cycles hasMore=false
-  S2C3 PRIVACY 2026-02-14~2026-02-27 principal=6402.91 end=7203.57 pnl=800.66 rate=0.1250 days=13 closed=true
-  S2C2 PRIVACY 2026-02-02~2026-02-14 principal=4640.43 end=5894.69 pnl=1254.26 rate=0.2703 days=12 closed=true
-  S2C1 PRIVACY 2026-01-18~2026-02-02 principal=5396.05 end=5816.63 pnl=420.58 rate=0.0779 days=15 closed=true
-  S0C0 VR 2026-01-16~null principal=1657.00 end=1242.70 pnl=-414.30 rate=-0.2500 days=45 closed=false
-  S1C0 DCA 2026-01-08~2026-01-17 principal=8903.00 end=10964.29 pnl=2061.29 rate=0.2315 days=9 closed=true
-  S2C0 PRIVACY 2026-01-06~2026-01-18 principal=3996.00 end=4641.91 pnl=645.91 rate=0.1616 days=12 closed=true
+  S2C3 PRIVACY 2026-02-14~2026-02-27 pnl=800.66 rate=0.1250 currency=USD
+  S2C2 PRIVACY 2026-02-02~2026-02-14 pnl=1254.26 rate=0.2703 currency=USD
+  S2C1 PRIVACY 2026-01-18~2026-02-02 pnl=420.58 rate=0.0779 currency=USD
+  S0C0 VR 2026-01-16~null pnl=-414.30 rate=-0.2500 currency=USD
+  S1C0 DCA 2026-01-08~2026-01-17 pnl=2061.29 rate=0.2315 currency=USD
+  S2C0 PRIVACY 2026-01-06~2026-01-18 pnl=645.91 rate=0.1616 currency=USD
 index portfolio all 2026-01-06~2026-03-02
   2026-01-08 100.0000000000 0E-10
   2026-01-09 161.8706906900 0.6187069069
@@ -2275,8 +2275,8 @@ index strategy S2 2026-01-06~2026-03-02
   2026-02-27 24.8906450554 -0.9485715255
 ## scenario 9
 summary realized=-17541.75 unrealized=13729.08 activePrincipal=12386.67 currencies=[USD]
-  type StrategyTypeStats[type=PRIVACY, closedCycleCount=2, activeCycleCount=1, winRate=1.0000, avgReturnRate=0.1854, avgDurationDays=10.5, realizedPnl=-12923.84, unrealizedPnl=11631.13]
-  type StrategyTypeStats[type=INFINITE, closedCycleCount=3, activeCycleCount=1, winRate=0.6667, avgReturnRate=-0.0120, avgDurationDays=11.3, realizedPnl=-4617.91, unrealizedPnl=2097.95]
+  type StrategyTypeStats[type=PRIVACY, closedCycleCount=2, activeCycleCount=1, avgReturnRate=0.1854, avgDurationDays=10.5, realizedPnl=-12923.84, unrealizedPnl=11631.13]
+  type StrategyTypeStats[type=INFINITE, closedCycleCount=3, activeCycleCount=1, avgReturnRate=-0.0120, avgDurationDays=11.3, realizedPnl=-4617.91, unrealizedPnl=2097.95]
 curve all
   2026-01-03 3151.03 5654.00
   2026-01-05 2154.57 5654.00
@@ -2363,16 +2363,16 @@ curve PRIVACY window
   2026-02-21 3368.08 5395.00
   2026-02-22 5749.56 5395.00
 cycles hasMore=false
-  S1C3 INFINITE 2026-02-09~null principal=4869.55 end=2736.97 pnl=-2132.58 rate=-0.4379 days=21 closed=false
-  S0C2 PRIVACY 2026-02-02~null principal=7517.12 end=4102.29 pnl=-3414.83 rate=-0.4543 days=28 closed=false
-  S0C1 PRIVACY 2026-01-24~2026-01-29 principal=6984.64 end=7517.12 pnl=532.48 rate=0.0762 days=5 closed=true
-  S3C1 INFINITE 2026-01-18~2026-02-02 principal=7736.18 end=6270.20 pnl=-1465.98 rate=-0.1895 days=15 closed=true
-  S3C0 INFINITE 2026-01-14~2026-01-18 principal=7334.00 end=7677.26 pnl=343.26 rate=0.0468 days=4 closed=true
-  S1C2 INFINITE 2026-01-29~2026-02-09 principal=4840.28 end=4869.55 pnl=29.27 rate=0.0060 days=11 closed=true
-  S1C1 INFINITE 2026-01-13~2026-01-29 principal=3599.69 end=3914.62 pnl=314.93 rate=0.0875 days=16 closed=true
-  S2C0 INFINITE 2026-01-14~null principal=9618.00 end=1358.27 pnl=-8259.73 rate=-0.8588 days=47 closed=false
-  S0C0 PRIVACY 2026-01-08~2026-01-24 principal=5395.00 end=6984.64 pnl=1589.64 rate=0.2947 days=16 closed=true
-  S1C0 INFINITE 2026-01-05~2026-01-12 principal=5654.00 end=4922.42 pnl=-731.58 rate=-0.1294 days=7 closed=true
+  S1C3 INFINITE 2026-02-09~null pnl=-2132.58 rate=-0.4379 currency=USD
+  S0C2 PRIVACY 2026-02-02~null pnl=-3414.83 rate=-0.4543 currency=USD
+  S0C1 PRIVACY 2026-01-24~2026-01-29 pnl=532.48 rate=0.0762 currency=USD
+  S3C1 INFINITE 2026-01-18~2026-02-02 pnl=-1465.98 rate=-0.1895 currency=USD
+  S3C0 INFINITE 2026-01-14~2026-01-18 pnl=343.26 rate=0.0468 currency=USD
+  S1C2 INFINITE 2026-01-29~2026-02-09 pnl=29.27 rate=0.0060 currency=USD
+  S1C1 INFINITE 2026-01-13~2026-01-29 pnl=314.93 rate=0.0875 currency=USD
+  S2C0 INFINITE 2026-01-14~null pnl=-8259.73 rate=-0.8588 currency=USD
+  S0C0 PRIVACY 2026-01-08~2026-01-24 pnl=1589.64 rate=0.2947 currency=USD
+  S1C0 INFINITE 2026-01-05~2026-01-12 pnl=-731.58 rate=-0.1294 currency=USD
 index portfolio all 2026-01-05~2026-03-02
   2026-01-05 100.0000000000 0E-10
   2026-01-06 219.4131543600 1.1941315436
@@ -2638,8 +2638,8 @@ index strategy S3 2026-01-14~2026-03-02
   2026-02-02 74.3247902392 1.1494503794
 ## scenario 10
 summary realized=-14801.29 unrealized=7502.12 activePrincipal=10398.23 currencies=[USD]
-  type StrategyTypeStats[type=VR, closedCycleCount=2, activeCycleCount=1, winRate=0.5000, avgReturnRate=0.0533, avgDurationDays=12.5, realizedPnl=-11920.11, unrealizedPnl=7476.07]
-  type StrategyTypeStats[type=DCA, closedCycleCount=1, activeCycleCount=1, winRate=0.0000, avgReturnRate=-0.1604, avgDurationDays=16.0, realizedPnl=-2881.18, unrealizedPnl=26.05]
+  type StrategyTypeStats[type=VR, closedCycleCount=2, activeCycleCount=1, avgReturnRate=0.0533, avgDurationDays=12.5, realizedPnl=-11920.11, unrealizedPnl=7476.07]
+  type StrategyTypeStats[type=DCA, closedCycleCount=1, activeCycleCount=1, avgReturnRate=-0.1604, avgDurationDays=16.0, realizedPnl=-2881.18, unrealizedPnl=26.05]
 curve all
   2026-01-06 2737.05 8734.00
   2026-01-07 8482.63 11902.00
@@ -2723,13 +2723,13 @@ curve VR window
   2026-02-22 3769.21 8659.34
   2026-02-23 2298.42 8659.34
 cycles hasMore=false
-  S0C2 VR 2026-01-31~null principal=7933.08 end=2778.48 pnl=-5154.60 rate=-0.6498 days=30 closed=false
-  S1C1 DCA 2026-01-28~null principal=2465.15 end=118.32 pnl=-2346.83 rate=-0.9520 days=33 closed=false
-  S2C1 PRIVACY 2026-01-23~2026-02-02 principal=6885.32 end=6055.44 pnl=-829.88 rate=-0.1205 days=10 closed=true
-  S2C0 PRIVACY 2026-01-09~2026-01-20 principal=6125.00 end=6885.32 pnl=760.32 rate=0.1241 days=11 closed=true
-  S1C0 DCA 2026-01-09~2026-01-25 principal=3168.00 end=2659.70 pnl=-508.30 rate=-0.1604 days=16 closed=true
-  S0C1 VR 2026-01-14~2026-01-31 principal=9893.07 end=8007.74 pnl=-1885.33 rate=-0.1906 days=17 closed=true
-  S0C0 VR 2026-01-06~2026-01-14 principal=8734.00 end=11329.89 pnl=2595.89 rate=0.2972 days=8 closed=true
+  S0C2 VR 2026-01-31~null pnl=-5154.60 rate=-0.6498 currency=USD
+  S1C1 DCA 2026-01-28~null pnl=-2346.83 rate=-0.9520 currency=USD
+  S2C1 PRIVACY 2026-01-23~2026-02-02 pnl=-829.88 rate=-0.1205 currency=USD
+  S2C0 PRIVACY 2026-01-09~2026-01-20 pnl=760.32 rate=0.1241 currency=USD
+  S1C0 DCA 2026-01-09~2026-01-25 pnl=-508.30 rate=-0.1604 currency=USD
+  S0C1 VR 2026-01-14~2026-01-31 pnl=-1885.33 rate=-0.1906 currency=USD
+  S0C0 VR 2026-01-06~2026-01-14 pnl=2595.89 rate=0.2972 currency=USD
 index portfolio all 2026-01-06~2026-03-02
   2026-01-06 100.0000000000 0E-10
   2026-01-07 164.7098153100 0.6470981531
@@ -2954,8 +2954,8 @@ index strategy S2 2026-01-09~2026-03-02
   2026-02-02 61.6809643999 -0.2683195419
 ## scenario 11
 summary realized=-12618.35 unrealized=14675.58 activePrincipal=10894.07 currencies=[USD]
-  type StrategyTypeStats[type=PRIVACY, closedCycleCount=4, activeCycleCount=1, winRate=0.7500, avgReturnRate=0.1288, avgDurationDays=8.5, realizedPnl=-46.16, unrealizedPnl=777.90]
-  type StrategyTypeStats[type=INFINITE, closedCycleCount=3, activeCycleCount=1, winRate=1.0000, avgReturnRate=0.1656, avgDurationDays=13.7, realizedPnl=-12572.19, unrealizedPnl=13897.68]
+  type StrategyTypeStats[type=PRIVACY, closedCycleCount=4, activeCycleCount=1, avgReturnRate=0.1288, avgDurationDays=8.5, realizedPnl=-46.16, unrealizedPnl=777.90]
+  type StrategyTypeStats[type=INFINITE, closedCycleCount=3, activeCycleCount=1, avgReturnRate=0.1656, avgDurationDays=13.7, realizedPnl=-12572.19, unrealizedPnl=13897.68]
 curve all
   2026-01-06 6711.79 5574.00
   2026-01-07 1905.97 5574.00
@@ -3040,15 +3040,15 @@ curve PRIVACY window
   2026-02-22 1273.52 560.93
   2026-02-23 1610.67 560.93
 cycles hasMore=false
-  S2C3 INFINITE 2026-02-18~null principal=10170.10 end=8162.40 pnl=-2007.70 rate=-0.1974 days=12 closed=false
-  S1C3 PRIVACY 2026-02-04~null principal=723.97 end=800.61 pnl=76.64 rate=0.1059 days=26 closed=false
-  S2C2 INFINITE 2026-02-01~2026-02-18 principal=7883.48 end=9800.03 pnl=1916.55 rate=0.2431 days=17 closed=true
-  S1C2 PRIVACY 2026-01-30~2026-02-04 principal=678.71 end=928.59 pnl=249.88 rate=0.3682 days=5 closed=true
-  S1C1 PRIVACY 2026-01-26~2026-01-30 principal=998.82 end=943.25 pnl=-55.57 rate=-0.0556 days=4 closed=true
-  S2C1 INFINITE 2026-01-16~2026-02-01 principal=5610.05 end=6014.84 pnl=404.79 rate=0.0722 days=16 closed=true
-  S0C0 PRIVACY 2026-01-14~2026-01-24 principal=3362.00 end=3712.07 pnl=350.07 rate=0.1041 days=10 closed=true
-  S1C0 PRIVACY 2026-01-11~2026-01-26 principal=1124.00 end=1234.72 pnl=110.72 rate=0.0985 days=15 closed=true
-  S2C0 INFINITE 2026-01-08~2026-01-16 principal=5574.00 end=6585.85 pnl=1011.85 rate=0.1815 days=8 closed=true
+  S2C3 INFINITE 2026-02-18~null pnl=-2007.70 rate=-0.1974 currency=USD
+  S1C3 PRIVACY 2026-02-04~null pnl=76.64 rate=0.1059 currency=USD
+  S2C2 INFINITE 2026-02-01~2026-02-18 pnl=1916.55 rate=0.2431 currency=USD
+  S1C2 PRIVACY 2026-01-30~2026-02-04 pnl=249.88 rate=0.3682 currency=USD
+  S1C1 PRIVACY 2026-01-26~2026-01-30 pnl=-55.57 rate=-0.0556 currency=USD
+  S2C1 INFINITE 2026-01-16~2026-02-01 pnl=404.79 rate=0.0722 currency=USD
+  S0C0 PRIVACY 2026-01-14~2026-01-24 pnl=350.07 rate=0.1041 currency=USD
+  S1C0 PRIVACY 2026-01-11~2026-01-26 pnl=110.72 rate=0.0985 currency=USD
+  S2C0 INFINITE 2026-01-08~2026-01-16 pnl=1011.85 rate=0.1815 currency=USD
 index portfolio all 2026-01-08~2026-03-02
   2026-01-08 100.0000000000 0E-10
   2026-01-09 92.9443257900 -0.0705567421
@@ -3250,7 +3250,7 @@ index strategy S2 2026-01-08~2026-03-02
   2026-03-02 39.0579140034 0E-10
 ## scenario 12
 summary realized=-5827.28 unrealized=6172.44 activePrincipal=0.00 currencies=[USD]
-  type StrategyTypeStats[type=PRIVACY, closedCycleCount=5, activeCycleCount=0, winRate=0.8000, avgReturnRate=0.0658, avgDurationDays=9.8, realizedPnl=-5827.28, unrealizedPnl=6172.44]
+  type StrategyTypeStats[type=PRIVACY, closedCycleCount=5, activeCycleCount=0, avgReturnRate=0.0658, avgDurationDays=9.8, realizedPnl=-5827.28, unrealizedPnl=6172.44]
 curve all
   2026-01-06 7931.20 9834.00
   2026-01-07 2417.42 11092.00
@@ -3306,15 +3306,15 @@ curve PRIVACY window
   2026-02-13 0.00 -345.16
   2026-02-15 0.00 -345.16
 cycles hasMore=false
-  S3C2 DCA 2026-02-07~2026-02-16 principal=560.26 end=1225.88 pnl=665.62 rate=1.1881 days=9 closed=true
-  S3C1 DCA 2026-01-29~2026-02-07 principal=1419.67 end=1185.72 pnl=-233.95 rate=-0.1648 days=9 closed=true
-  S1C2 PRIVACY 2026-02-01~2026-02-15 principal=8401.66 end=6444.00 pnl=-1957.66 rate=-0.2330 days=14 closed=true
-  S1C1 PRIVACY 2026-01-19~2026-02-01 principal=5724.16 end=7438.65 pnl=1714.49 rate=0.2995 days=13 closed=true
-  S0C1 PRIVACY 2026-01-15~2026-01-19 principal=1504.81 end=1560.55 pnl=55.74 rate=0.0370 days=4 closed=true
-  S3C0 DCA 2026-01-12~2026-01-29 principal=1432.00 end=1345.11 pnl=-86.89 rate=-0.0607 days=17 closed=true
-  S0C0 PRIVACY 2026-01-09~2026-01-15 principal=1258.00 end=1504.81 pnl=246.81 rate=0.1962 days=6 closed=true
-  S1C0 PRIVACY 2026-01-07~2026-01-19 principal=9834.00 end=10119.78 pnl=285.78 rate=0.0291 days=12 closed=true
-  S2C0 INFINITE 2026-01-06~2026-01-12 principal=6548.00 end=7905.24 pnl=1357.24 rate=0.2073 days=6 closed=true
+  S3C2 DCA 2026-02-07~2026-02-16 pnl=665.62 rate=1.1881 currency=USD
+  S3C1 DCA 2026-01-29~2026-02-07 pnl=-233.95 rate=-0.1648 currency=USD
+  S1C2 PRIVACY 2026-02-01~2026-02-15 pnl=-1957.66 rate=-0.2330 currency=USD
+  S1C1 PRIVACY 2026-01-19~2026-02-01 pnl=1714.49 rate=0.2995 currency=USD
+  S0C1 PRIVACY 2026-01-15~2026-01-19 pnl=55.74 rate=0.0370 currency=USD
+  S3C0 DCA 2026-01-12~2026-01-29 pnl=-86.89 rate=-0.0607 currency=USD
+  S0C0 PRIVACY 2026-01-09~2026-01-15 pnl=246.81 rate=0.1962 currency=USD
+  S1C0 PRIVACY 2026-01-07~2026-01-19 pnl=285.78 rate=0.0291 currency=USD
+  S2C0 INFINITE 2026-01-06~2026-01-12 pnl=1357.24 rate=0.2073 currency=USD
 index portfolio all 2026-01-07~2026-03-02
   2026-01-07 100.0000000000 0E-10
   2026-01-08 147.0701295500 0.4707012955
@@ -3438,9 +3438,9 @@ index strategy S3 2026-01-12~2026-03-02
   2026-02-16 52.7562451835 1.7748723841
 ## scenario 13
 summary realized=-13198.10 unrealized=2141.41 activePrincipal=18197.00 currencies=[USD]
-  type StrategyTypeStats[type=PRIVACY, closedCycleCount=0, activeCycleCount=1, winRate=null, avgReturnRate=null, avgDurationDays=null, realizedPnl=-249.05, unrealizedPnl=-5621.70]
-  type StrategyTypeStats[type=INFINITE, closedCycleCount=3, activeCycleCount=1, winRate=0.3333, avgReturnRate=-0.0822, avgDurationDays=11.0, realizedPnl=-6835.37, unrealizedPnl=4069.98]
-  type StrategyTypeStats[type=DCA, closedCycleCount=2, activeCycleCount=1, winRate=1.0000, avgReturnRate=0.1535, avgDurationDays=12.0, realizedPnl=-6113.68, unrealizedPnl=3693.13]
+  type StrategyTypeStats[type=PRIVACY, closedCycleCount=0, activeCycleCount=1, avgReturnRate=null, avgDurationDays=null, realizedPnl=-249.05, unrealizedPnl=-5621.70]
+  type StrategyTypeStats[type=INFINITE, closedCycleCount=3, activeCycleCount=1, avgReturnRate=-0.0822, avgDurationDays=11.0, realizedPnl=-6835.37, unrealizedPnl=4069.98]
+  type StrategyTypeStats[type=DCA, closedCycleCount=2, activeCycleCount=1, avgReturnRate=0.1535, avgDurationDays=12.0, realizedPnl=-6113.68, unrealizedPnl=3693.13]
 curve all
   2026-01-05 3502.50 7552.00
   2026-01-06 6335.39 7552.00
@@ -3523,19 +3523,19 @@ curve DCA window
   2026-02-21 558.57 4879.00
   2026-02-22 3734.83 4879.00
 cycles hasMore=false
-  S2C3 INFINITE 2026-02-16~null principal=4598.69 end=3000.35 pnl=-1598.34 rate=-0.3476 days=14 closed=false
-  S0C2 DCA 2026-02-16~null principal=6405.31 end=2458.45 pnl=-3946.86 rate=-0.6162 days=14 closed=false
-  S4C2 VR 2026-02-07~2026-02-14 principal=1205.68 end=1361.99 pnl=156.31 rate=0.1296 days=7 closed=true
-  S2C2 INFINITE 2026-02-09~2026-02-16 principal=3297.20 end=3468.45 pnl=171.25 rate=0.0519 days=7 closed=true
-  S0C1 DCA 2026-01-25~2026-02-11 principal=4979.53 end=6405.31 pnl=1425.78 rate=0.2863 days=17 closed=true
-  S2C1 INFINITE 2026-01-24~2026-02-09 principal=3689.44 end=3126.99 pnl=-562.45 rate=-0.1524 days=16 closed=true
-  S4C1 VR 2026-01-21~2026-02-02 principal=1486.60 end=1205.68 pnl=-280.92 rate=-0.1890 days=12 closed=true
-  S2C0 INFINITE 2026-01-14~2026-01-24 principal=5313.00 end=4537.15 pnl=-775.85 rate=-0.1460 days=10 closed=true
-  S3C1 VR 2026-02-01~null principal=9492.39 end=6790.46 pnl=-2701.93 rate=-0.2846 days=29 closed=false
-  S3C0 VR 2026-01-13~2026-01-30 principal=6552.00 end=7490.85 pnl=938.85 rate=0.1433 days=17 closed=true
-  S0C0 DCA 2026-01-14~2026-01-21 principal=4879.00 end=4979.53 pnl=100.53 rate=0.0206 days=7 closed=true
-  S4C0 VR 2026-01-13~2026-01-21 principal=1442.00 end=1371.85 pnl=-70.15 rate=-0.0486 days=8 closed=true
-  S1C0 PRIVACY 2026-01-05~null principal=7193.00 end=1322.25 pnl=-5870.75 rate=-0.8162 days=56 closed=false
+  S2C3 INFINITE 2026-02-16~null pnl=-1598.34 rate=-0.3476 currency=USD
+  S0C2 DCA 2026-02-16~null pnl=-3946.86 rate=-0.6162 currency=USD
+  S4C2 VR 2026-02-07~2026-02-14 pnl=156.31 rate=0.1296 currency=USD
+  S2C2 INFINITE 2026-02-09~2026-02-16 pnl=171.25 rate=0.0519 currency=USD
+  S0C1 DCA 2026-01-25~2026-02-11 pnl=1425.78 rate=0.2863 currency=USD
+  S2C1 INFINITE 2026-01-24~2026-02-09 pnl=-562.45 rate=-0.1524 currency=USD
+  S4C1 VR 2026-01-21~2026-02-02 pnl=-280.92 rate=-0.1890 currency=USD
+  S2C0 INFINITE 2026-01-14~2026-01-24 pnl=-775.85 rate=-0.1460 currency=USD
+  S3C1 VR 2026-02-01~null pnl=-2701.93 rate=-0.2846 currency=USD
+  S3C0 VR 2026-01-13~2026-01-30 pnl=938.85 rate=0.1433 currency=USD
+  S0C0 DCA 2026-01-14~2026-01-21 pnl=100.53 rate=0.0206 currency=USD
+  S4C0 VR 2026-01-13~2026-01-21 pnl=-70.15 rate=-0.0486 currency=USD
+  S1C0 PRIVACY 2026-01-05~null pnl=-5870.75 rate=-0.8162 currency=USD
 index portfolio all 2026-01-05~2026-03-02
   2026-01-05 100.0000000000 0E-10
   2026-01-06 180.8819414700 0.8088194147
@@ -3815,7 +3815,7 @@ index strategy S4 2026-01-13~2026-03-02
   2026-02-14 2514.9537614511 0E-10
 ## scenario 14
 summary realized=2610.25 unrealized=-2962.79 activePrincipal=0.00 currencies=[USD]
-  type StrategyTypeStats[type=VR, closedCycleCount=3, activeCycleCount=0, winRate=0.3333, avgReturnRate=-0.0179, avgDurationDays=13.0, realizedPnl=2610.25, unrealizedPnl=-2962.79]
+  type StrategyTypeStats[type=VR, closedCycleCount=3, activeCycleCount=0, avgReturnRate=-0.0179, avgDurationDays=13.0, realizedPnl=2610.25, unrealizedPnl=-2962.79]
 curve all
   2026-01-12 3524.24 4119.00
   2026-01-13 1675.62 4119.00
@@ -3881,9 +3881,9 @@ curve VR window
   2026-02-20 3940.46 4119.00
   2026-02-21 4758.87 4119.00
 cycles hasMore=false
-  S0C2 VR 2026-02-05~2026-02-21 principal=2932.59 end=2477.16 pnl=-455.43 rate=-0.1553 days=16 closed=true
-  S0C1 VR 2026-01-26~2026-02-05 principal=2677.07 end=3262.54 pnl=585.47 rate=0.2187 days=10 closed=true
-  S0C0 VR 2026-01-13~2026-01-26 principal=4119.00 end=3636.42 pnl=-482.58 rate=-0.1172 days=13 closed=true
+  S0C2 VR 2026-02-05~2026-02-21 pnl=-455.43 rate=-0.1553 currency=USD
+  S0C1 VR 2026-01-26~2026-02-05 pnl=585.47 rate=0.2187 currency=USD
+  S0C0 VR 2026-01-13~2026-01-26 pnl=-482.58 rate=-0.1172 currency=USD
 index portfolio all 2026-01-13~2026-03-02
   2026-01-13 100.0000000000 0E-10
   2026-01-14 100.0000000000 0E-10
@@ -3993,7 +3993,7 @@ index strategy S0 2026-01-13~2026-03-02
   2026-02-21 1239.5971496356 0.3086988337
 ## scenario 15
 summary realized=-1179.48 unrealized=617.58 activePrincipal=0.00 currencies=[USD]
-  type StrategyTypeStats[type=INFINITE, closedCycleCount=5, activeCycleCount=0, winRate=0.6000, avgReturnRate=-0.0084, avgDurationDays=8.6, realizedPnl=-1179.48, unrealizedPnl=617.58]
+  type StrategyTypeStats[type=INFINITE, closedCycleCount=5, activeCycleCount=0, avgReturnRate=-0.0084, avgDurationDays=8.6, realizedPnl=-1179.48, unrealizedPnl=617.58]
 curve all
   2026-01-04 6261.71 14157.00
   2026-01-05 5985.28 14157.00
@@ -4036,11 +4036,11 @@ curve INFINITE window
   2026-02-04 5586.31 6373.40
   2026-02-05 5775.97 6373.40
 cycles hasMore=false
-  S1C3 INFINITE 2026-01-31~2026-02-06 principal=3635.02 end=3722.25 pnl=87.23 rate=0.0240 days=6 closed=true
-  S1C2 INFINITE 2026-01-21~2026-01-28 principal=7092.02 end=6169.95 pnl=-922.07 rate=-0.1300 days=7 closed=true
-  S1C1 INFINITE 2026-01-15~2026-01-20 principal=7832.73 end=7092.02 pnl=-740.71 rate=-0.0946 days=5 closed=true
-  S1C0 INFINITE 2026-01-05~2026-01-15 principal=6300.00 end=7247.23 pnl=947.23 rate=0.1504 days=10 closed=true
-  S0C0 INFINITE 2026-01-05~2026-01-20 principal=7857.00 end=7923.42 pnl=66.42 rate=0.0085 days=15 closed=true
+  S1C3 INFINITE 2026-01-31~2026-02-06 pnl=87.23 rate=0.0240 currency=USD
+  S1C2 INFINITE 2026-01-21~2026-01-28 pnl=-922.07 rate=-0.1300 currency=USD
+  S1C1 INFINITE 2026-01-15~2026-01-20 pnl=-740.71 rate=-0.0946 currency=USD
+  S1C0 INFINITE 2026-01-05~2026-01-15 pnl=947.23 rate=0.1504 currency=USD
+  S0C0 INFINITE 2026-01-05~2026-01-20 pnl=66.42 rate=0.0085 currency=USD
 index portfolio all 2026-01-05~2026-03-02
   2026-01-05 100.0000000000 0E-10
   2026-01-09 195.8367862500 0.9583678625
@@ -4124,8 +4124,8 @@ index strategy S1 2026-01-05~2026-03-02
   2026-02-06 104.3805328672 0E-10
 ## scenario 16
 summary realized=-14354.68 unrealized=8835.28 activePrincipal=12358.16 currencies=[USD]
-  type StrategyTypeStats[type=INFINITE, closedCycleCount=1, activeCycleCount=1, winRate=1.0000, avgReturnRate=0.2818, avgDurationDays=11.0, realizedPnl=-8028.98, unrealizedPnl=2654.53]
-  type StrategyTypeStats[type=DCA, closedCycleCount=3, activeCycleCount=1, winRate=0.3333, avgReturnRate=0.0217, avgDurationDays=10.7, realizedPnl=-6325.70, unrealizedPnl=6180.75]
+  type StrategyTypeStats[type=INFINITE, closedCycleCount=1, activeCycleCount=1, avgReturnRate=0.2818, avgDurationDays=11.0, realizedPnl=-8028.98, unrealizedPnl=2654.53]
+  type StrategyTypeStats[type=DCA, closedCycleCount=3, activeCycleCount=1, avgReturnRate=0.0217, avgDurationDays=10.7, realizedPnl=-6325.70, unrealizedPnl=6180.75]
 curve all
   2026-01-11 4347.17 4951.00
   2026-01-12 3337.21 10593.00
@@ -4207,12 +4207,12 @@ curve INFINITE window
   2026-02-22 1692.12 7277.44
   2026-02-23 7201.07 7277.44
 cycles hasMore=false
-  S1C3 DCA 2026-02-13~null principal=3490.73 end=2865.76 pnl=-624.97 rate=-0.1790 days=17 closed=false
-  S1C2 DCA 2026-02-01~2026-02-13 principal=3759.23 end=3490.73 pnl=-268.50 rate=-0.0714 days=12 closed=true
-  S1C1 DCA 2026-01-27~2026-02-01 principal=4111.05 end=3759.23 pnl=-351.82 rate=-0.0856 days=5 closed=true
-  S0C1 INFINITE 2026-01-23~null principal=8867.43 end=1902.99 pnl=-6964.44 rate=-0.7854 days=38 closed=false
-  S0C0 INFINITE 2026-01-12~2026-01-23 principal=5642.00 end=7231.99 pnl=1589.99 rate=0.2818 days=11 closed=true
-  S1C0 DCA 2026-01-12~2026-01-27 principal=4951.00 end=6051.34 pnl=1100.34 rate=0.2222 days=15 closed=true
+  S1C3 DCA 2026-02-13~null pnl=-624.97 rate=-0.1790 currency=USD
+  S1C2 DCA 2026-02-01~2026-02-13 pnl=-268.50 rate=-0.0714 currency=USD
+  S1C1 DCA 2026-01-27~2026-02-01 pnl=-351.82 rate=-0.0856 currency=USD
+  S0C1 INFINITE 2026-01-23~null pnl=-6964.44 rate=-0.7854 currency=USD
+  S0C0 INFINITE 2026-01-12~2026-01-23 pnl=1589.99 rate=0.2818 currency=USD
+  S1C0 DCA 2026-01-12~2026-01-27 pnl=1100.34 rate=0.2222 currency=USD
 index portfolio all 2026-01-12~2026-03-02
   2026-01-12 100.0000000000 0E-10
   2026-01-13 98.3800839600 -0.0161991604
@@ -4369,8 +4369,8 @@ index strategy S1 2026-01-12~2026-03-02
   2026-02-13 13.7308635891 -0.7912899938
 ## scenario 17
 summary realized=-44558.89 unrealized=37032.56 activePrincipal=23414.80 currencies=[USD]
-  type StrategyTypeStats[type=PRIVACY, closedCycleCount=6, activeCycleCount=2, winRate=0.8333, avgReturnRate=0.0527, avgDurationDays=10.5, realizedPnl=-37561.92, unrealizedPnl=31236.44]
-  type StrategyTypeStats[type=INFINITE, closedCycleCount=4, activeCycleCount=0, winRate=0.2500, avgReturnRate=-0.0695, avgDurationDays=8.0, realizedPnl=-6996.97, unrealizedPnl=5796.12]
+  type StrategyTypeStats[type=PRIVACY, closedCycleCount=6, activeCycleCount=2, avgReturnRate=0.0527, avgDurationDays=10.5, realizedPnl=-37561.92, unrealizedPnl=31236.44]
+  type StrategyTypeStats[type=INFINITE, closedCycleCount=4, activeCycleCount=0, avgReturnRate=-0.0695, avgDurationDays=8.0, realizedPnl=-6996.97, unrealizedPnl=5796.12]
 curve all
   2026-01-04 7112.89 9380.00
   2026-01-06 8674.75 9380.00
@@ -4460,18 +4460,18 @@ curve PRIVACY window
   2026-02-22 24072.40 22595.20
   2026-02-23 10149.48 22595.20
 cycles hasMore=false
-  S1C3 PRIVACY 2026-02-18~null principal=9104.88 end=4147.60 pnl=-4957.28 rate=-0.5445 days=12 closed=false
-  S0C3 PRIVACY 2026-02-06~null principal=14309.92 end=9303.79 pnl=-5006.13 rate=-0.3498 days=24 closed=false
-  S1C2 PRIVACY 2026-02-03~2026-02-18 principal=10579.36 end=8704.71 pnl=-1874.65 rate=-0.1772 days=15 closed=true
-  S2C3 INFINITE 2026-01-30~2026-02-13 principal=2844.17 end=2530.50 pnl=-313.67 rate=-0.1103 days=14 closed=true
-  S2C2 INFINITE 2026-01-24~2026-01-30 principal=5180.90 end=4290.41 pnl=-890.49 rate=-0.1719 days=6 closed=true
-  S0C2 PRIVACY 2026-01-24~2026-02-06 principal=13999.07 end=14151.92 pnl=152.85 rate=0.0109 days=13 closed=true
-  S0C1 PRIVACY 2026-01-17~2026-01-21 principal=11898.66 end=13999.07 pnl=2100.41 rate=0.1765 days=4 closed=true
-  S1C1 PRIVACY 2026-01-30~2026-02-03 principal=11471.85 end=13555.69 pnl=2083.84 rate=0.1816 days=4 closed=true
-  S1C0 PRIVACY 2026-01-15~2026-01-30 principal=9581.00 end=9984.25 pnl=403.25 rate=0.0421 days=15 closed=true
-  S2C1 INFINITE 2026-01-16~2026-01-24 principal=5434.00 end=5368.25 pnl=-65.75 rate=-0.0121 days=8 closed=true
-  S2C0 INFINITE 2026-01-12~2026-01-16 principal=4258.00 end=4327.06 pnl=69.06 rate=0.0162 days=4 closed=true
-  S0C0 PRIVACY 2026-01-05~2026-01-17 principal=9380.00 end=10152.23 pnl=772.23 rate=0.0823 days=12 closed=true
+  S1C3 PRIVACY 2026-02-18~null pnl=-4957.28 rate=-0.5445 currency=USD
+  S0C3 PRIVACY 2026-02-06~null pnl=-5006.13 rate=-0.3498 currency=USD
+  S1C2 PRIVACY 2026-02-03~2026-02-18 pnl=-1874.65 rate=-0.1772 currency=USD
+  S2C3 INFINITE 2026-01-30~2026-02-13 pnl=-313.67 rate=-0.1103 currency=USD
+  S2C2 INFINITE 2026-01-24~2026-01-30 pnl=-890.49 rate=-0.1719 currency=USD
+  S0C2 PRIVACY 2026-01-24~2026-02-06 pnl=152.85 rate=0.0109 currency=USD
+  S0C1 PRIVACY 2026-01-17~2026-01-21 pnl=2100.41 rate=0.1765 currency=USD
+  S1C1 PRIVACY 2026-01-30~2026-02-03 pnl=2083.84 rate=0.1816 currency=USD
+  S1C0 PRIVACY 2026-01-15~2026-01-30 pnl=403.25 rate=0.0421 currency=USD
+  S2C1 INFINITE 2026-01-16~2026-01-24 pnl=-65.75 rate=-0.0121 currency=USD
+  S2C0 INFINITE 2026-01-12~2026-01-16 pnl=69.06 rate=0.0162 currency=USD
+  S0C0 PRIVACY 2026-01-05~2026-01-17 pnl=772.23 rate=0.0823 currency=USD
 index portfolio all 2026-01-05~2026-03-02
   2026-01-05 100.0000000000 0E-10
   2026-01-06 121.9581632800 0.2195816328
@@ -4679,9 +4679,9 @@ index strategy S2 2026-01-12~2026-03-02
   2026-02-13 193.6627904565 2.1021225773
 ## scenario 18
 summary realized=-6318.78 unrealized=7098.90 activePrincipal=1444.00 currencies=[USD]
-  type StrategyTypeStats[type=PRIVACY, closedCycleCount=0, activeCycleCount=1, winRate=null, avgReturnRate=null, avgDurationDays=null, realizedPnl=221.25, unrealizedPnl=1571.03]
-  type StrategyTypeStats[type=INFINITE, closedCycleCount=4, activeCycleCount=0, winRate=0.5000, avgReturnRate=0.0282, avgDurationDays=12.3, realizedPnl=-1304.14, unrealizedPnl=1345.79]
-  type StrategyTypeStats[type=DCA, closedCycleCount=3, activeCycleCount=0, winRate=0.3333, avgReturnRate=-0.0547, avgDurationDays=12.7, realizedPnl=-5235.89, unrealizedPnl=4182.08]
+  type StrategyTypeStats[type=PRIVACY, closedCycleCount=0, activeCycleCount=1, avgReturnRate=null, avgDurationDays=null, realizedPnl=221.25, unrealizedPnl=1571.03]
+  type StrategyTypeStats[type=INFINITE, closedCycleCount=4, activeCycleCount=0, avgReturnRate=0.0282, avgDurationDays=12.3, realizedPnl=-1304.14, unrealizedPnl=1345.79]
+  type StrategyTypeStats[type=DCA, closedCycleCount=3, activeCycleCount=0, avgReturnRate=-0.0547, avgDurationDays=12.7, realizedPnl=-5235.89, unrealizedPnl=4182.08]
 curve all
   2026-01-05 381.42 1072.00
   2026-01-06 486.80 1072.00
@@ -4771,16 +4771,16 @@ curve INFINITE window
   2026-02-22 1202.65 1534.95
   2026-02-23 1525.76 1534.95
 cycles hasMore=false
-  S0C3 INFINITE 2026-02-07~2026-02-24 principal=1294.83 end=1458.69 pnl=163.86 rate=0.1265 days=17 closed=true
-  S2C2 DCA 2026-02-03~2026-02-14 principal=6856.17 end=6087.33 pnl=-768.84 rate=-0.1121 days=11 closed=true
-  S0C2 INFINITE 2026-01-25~2026-02-07 principal=1486.51 end=1412.74 pnl=-73.77 rate=-0.0496 days=13 closed=true
-  S2C1 DCA 2026-01-21~2026-02-03 principal=4979.69 end=5417.52 pnl=437.83 rate=0.0879 days=13 closed=true
-  S1C0 PRIVACY 2026-01-16~null principal=1444.00 end=3236.28 pnl=1792.28 rate=1.2412 days=45 closed=false
-  S3C1 DCA 2026-01-14~2026-01-21 principal=8806.88 end=8409.16 pnl=-397.72 rate=-0.0452 days=7 closed=true
-  S0C1 INFINITE 2026-01-11~2026-01-25 principal=1163.01 end=1486.51 pnl=323.50 rate=0.2782 days=14 closed=true
-  S2C0 DCA 2026-01-07~2026-01-21 principal=5170.00 end=4447.20 pnl=-722.80 rate=-0.1398 days=14 closed=true
-  S0C0 INFINITE 2026-01-06~2026-01-11 principal=1534.95 end=1163.01 pnl=-371.94 rate=-0.2423 days=5 closed=true
-  S3C0 DCA 2026-01-05~2026-01-14 principal=7723.00 end=7200.10 pnl=-522.90 rate=-0.0677 days=9 closed=true
+  S0C3 INFINITE 2026-02-07~2026-02-24 pnl=163.86 rate=0.1265 currency=USD
+  S2C2 DCA 2026-02-03~2026-02-14 pnl=-768.84 rate=-0.1121 currency=USD
+  S0C2 INFINITE 2026-01-25~2026-02-07 pnl=-73.77 rate=-0.0496 currency=USD
+  S2C1 DCA 2026-01-21~2026-02-03 pnl=437.83 rate=0.0879 currency=USD
+  S1C0 PRIVACY 2026-01-16~null pnl=1792.28 rate=1.2412 currency=USD
+  S3C1 DCA 2026-01-14~2026-01-21 pnl=-397.72 rate=-0.0452 currency=USD
+  S0C1 INFINITE 2026-01-11~2026-01-25 pnl=323.50 rate=0.2782 currency=USD
+  S2C0 DCA 2026-01-07~2026-01-21 pnl=-722.80 rate=-0.1398 currency=USD
+  S0C0 INFINITE 2026-01-06~2026-01-11 pnl=-371.94 rate=-0.2423 currency=USD
+  S3C0 DCA 2026-01-05~2026-01-14 pnl=-522.90 rate=-0.0677 currency=USD
 index portfolio all 2026-01-06~2026-03-02
   2026-01-07 100.0000000000 0E-10
   2026-01-08 101.2979008800 0.0129790088
@@ -5011,7 +5011,7 @@ index strategy S3 2026-01-05~2026-03-02
   2026-01-21 144.4443971969 0.3514852282
 ## scenario 19
 summary realized=-4875.92 unrealized=5183.88 activePrincipal=0.00 currencies=[USD]
-  type StrategyTypeStats[type=PRIVACY, closedCycleCount=2, activeCycleCount=0, winRate=0.5000, avgReturnRate=0.0320, avgDurationDays=5.0, realizedPnl=-4875.92, unrealizedPnl=5183.88]
+  type StrategyTypeStats[type=PRIVACY, closedCycleCount=2, activeCycleCount=0, avgReturnRate=0.0320, avgDurationDays=5.0, realizedPnl=-4875.92, unrealizedPnl=5183.88]
 curve all
   2026-01-08 5925.54 4810.00
   2026-01-09 5135.14 5225.00
@@ -5027,11 +5027,11 @@ curve all
   2026-01-22 1576.99 6084.62
 curve PRIVACY window
 cycles hasMore=false
-  S1C2 VR 2026-01-23~null principal=3554.49 end=2535.09 pnl=-1019.40 rate=-0.2868 days=38 closed=false
-  S0C1 PRIVACY 2026-01-19~2026-01-23 principal=5118.43 end=6392.58 pnl=1274.15 rate=0.2489 days=4 closed=true
-  S1C1 VR 2026-01-16~2026-01-23 principal=5810.24 end=4979.66 pnl=-830.58 rate=-0.1430 days=7 closed=true
-  S1C0 VR 2026-01-10~2026-01-16 principal=3962.00 end=4909.28 pnl=947.28 rate=0.2391 days=6 closed=true
-  S0C0 PRIVACY 2026-01-10~2026-01-16 principal=5225.00 end=4258.81 pnl=-966.19 rate=-0.1849 days=6 closed=true
+  S1C2 VR 2026-01-23~null pnl=-1019.40 rate=-0.2868 currency=USD
+  S0C1 PRIVACY 2026-01-19~2026-01-23 pnl=1274.15 rate=0.2489 currency=USD
+  S1C1 VR 2026-01-16~2026-01-23 pnl=-830.58 rate=-0.1430 currency=USD
+  S1C0 VR 2026-01-10~2026-01-16 pnl=947.28 rate=0.2391 currency=USD
+  S0C0 PRIVACY 2026-01-10~2026-01-16 pnl=-966.19 rate=-0.1849 currency=USD
 index portfolio all 2026-01-10~2026-03-02
   2026-01-10 100.0000000000 0E-10
   2026-01-11 10.9723210800 -0.8902767892
@@ -5114,7 +5114,7 @@ index strategy S1 2026-01-10~2026-03-02
   2026-03-02 338.9292745249 0.1269937605
 ## scenario 20
 summary realized=-3346.17 unrealized=4107.11 activePrincipal=0.00 currencies=[USD]
-  type StrategyTypeStats[type=PRIVACY, closedCycleCount=6, activeCycleCount=0, winRate=0.6667, avgReturnRate=0.0430, avgDurationDays=13.2, realizedPnl=-3346.17, unrealizedPnl=4107.11]
+  type StrategyTypeStats[type=PRIVACY, closedCycleCount=6, activeCycleCount=0, avgReturnRate=0.0430, avgDurationDays=13.2, realizedPnl=-3346.17, unrealizedPnl=4107.11]
 curve all
   2026-01-04 2183.48 2459.00
   2026-01-06 4321.08 2459.00
@@ -5185,12 +5185,12 @@ curve PRIVACY window
   2026-02-16 3190.99 3783.01
   2026-02-18 3563.81 3783.01
 cycles hasMore=false
-  S1C2 PRIVACY 2026-02-10~2026-02-20 principal=4368.81 end=4543.95 pnl=175.14 rate=0.0401 days=10 closed=true
-  S0C2 PRIVACY 2026-01-31~2026-02-15 principal=2552.87 end=2484.66 pnl=-68.21 rate=-0.0267 days=15 closed=true
-  S0C1 PRIVACY 2026-01-25~2026-01-31 principal=2553.14 end=2066.87 pnl=-486.27 rate=-0.1905 days=6 closed=true
-  S1C1 PRIVACY 2026-01-24~2026-02-10 principal=2781.81 end=3544.17 pnl=762.36 rate=0.2741 days=17 closed=true
-  S0C0 PRIVACY 2026-01-09~2026-01-25 principal=2300.00 end=2553.14 pnl=253.14 rate=0.1101 days=16 closed=true
-  S1C0 PRIVACY 2026-01-05~2026-01-20 principal=2459.00 end=2583.78 pnl=124.78 rate=0.0507 days=15 closed=true
+  S1C2 PRIVACY 2026-02-10~2026-02-20 pnl=175.14 rate=0.0401 currency=USD
+  S0C2 PRIVACY 2026-01-31~2026-02-15 pnl=-68.21 rate=-0.0267 currency=USD
+  S0C1 PRIVACY 2026-01-25~2026-01-31 pnl=-486.27 rate=-0.1905 currency=USD
+  S1C1 PRIVACY 2026-01-24~2026-02-10 pnl=762.36 rate=0.2741 currency=USD
+  S0C0 PRIVACY 2026-01-09~2026-01-25 pnl=253.14 rate=0.1101 currency=USD
+  S1C0 PRIVACY 2026-01-05~2026-01-20 pnl=124.78 rate=0.0507 currency=USD
 index portfolio all 2026-01-05~2026-03-02
   2026-01-05 100.0000000000 0E-10
   2026-01-06 197.8987671100 0.9789876711
@@ -5350,7 +5350,7 @@ index strategy S1 2026-01-05~2026-03-02
   2026-02-20 235.5783719799 0E-10
 ## scenario 21
 summary realized=-5472.76 unrealized=573.26 activePrincipal=6124.00 currencies=[USD]
-  type StrategyTypeStats[type=VR, closedCycleCount=0, activeCycleCount=1, winRate=null, avgReturnRate=null, avgDurationDays=null, realizedPnl=-5472.76, unrealizedPnl=573.26]
+  type StrategyTypeStats[type=VR, closedCycleCount=0, activeCycleCount=1, avgReturnRate=null, avgDurationDays=null, realizedPnl=-5472.76, unrealizedPnl=573.26]
 curve all
   2026-01-14 5665.65 6334.00
   2026-01-15 4404.95 6334.00
@@ -5430,7 +5430,7 @@ curve VR window
   2026-02-22 4708.45 6124.00
   2026-02-23 3337.47 6124.00
 cycles hasMore=false
-  S0C0 VR 2026-01-14~null principal=6124.00 end=1224.50 pnl=-4899.50 rate=-0.8000 days=47 closed=false
+  S0C0 VR 2026-01-14~null pnl=-4899.50 rate=-0.8000 currency=USD
 index portfolio all 2026-01-14~2026-03-02
   2026-01-14 100.0000000000 0E-10
   2026-01-15 77.7483607400 -0.2225163926
@@ -5560,9 +5560,9 @@ index strategy S0 2026-01-14~2026-03-02
   2026-03-01 75.8511223784 1.2093448907
 ## scenario 22
 summary realized=-5906.07 unrealized=8924.97 activePrincipal=0.00 currencies=[USD]
-  type StrategyTypeStats[type=PRIVACY, closedCycleCount=1, activeCycleCount=0, winRate=1.0000, avgReturnRate=0.3122, avgDurationDays=10.0, realizedPnl=-4811.36, unrealizedPnl=7742.15]
-  type StrategyTypeStats[type=VR, closedCycleCount=1, activeCycleCount=0, winRate=1.0000, avgReturnRate=0.0482, avgDurationDays=15.0, realizedPnl=1180.52, unrealizedPnl=-1023.66]
-  type StrategyTypeStats[type=DCA, closedCycleCount=4, activeCycleCount=0, winRate=0.5000, avgReturnRate=0.0368, avgDurationDays=10.3, realizedPnl=-2275.23, unrealizedPnl=2206.48]
+  type StrategyTypeStats[type=PRIVACY, closedCycleCount=1, activeCycleCount=0, avgReturnRate=0.3122, avgDurationDays=10.0, realizedPnl=-4811.36, unrealizedPnl=7742.15]
+  type StrategyTypeStats[type=VR, closedCycleCount=1, activeCycleCount=0, avgReturnRate=0.0482, avgDurationDays=15.0, realizedPnl=1180.52, unrealizedPnl=-1023.66]
+  type StrategyTypeStats[type=DCA, closedCycleCount=4, activeCycleCount=0, avgReturnRate=0.0368, avgDurationDays=10.3, realizedPnl=-2275.23, unrealizedPnl=2206.48]
 curve all
   2026-01-05 2158.50 3254.00
   2026-01-06 4187.32 3254.00
@@ -5604,12 +5604,12 @@ curve all
   2026-02-17 539.19 685.21
 curve PRIVACY window
 cycles hasMore=false
-  S2C3 DCA 2026-02-09~2026-02-17 principal=4549.09 end=3704.11 pnl=-844.98 rate=-0.1857 days=8 closed=true
-  S2C2 DCA 2026-01-23~2026-02-09 principal=2561.93 end=3449.73 pnl=887.80 rate=0.3465 days=17 closed=true
-  S2C1 DCA 2026-01-19~2026-01-23 principal=3062.23 end=2522.43 pnl=-539.80 rate=-0.1763 days=4 closed=true
-  S0C0 PRIVACY 2026-01-11~2026-01-21 principal=9389.00 end=12319.79 pnl=2930.79 rate=0.3122 days=10 closed=true
-  S2C0 DCA 2026-01-07~2026-01-19 principal=2634.00 end=3062.23 pnl=428.23 rate=0.1626 days=12 closed=true
-  S1C0 VR 2026-01-05~2026-01-20 principal=3254.00 end=3410.86 pnl=156.86 rate=0.0482 days=15 closed=true
+  S2C3 DCA 2026-02-09~2026-02-17 pnl=-844.98 rate=-0.1857 currency=USD
+  S2C2 DCA 2026-01-23~2026-02-09 pnl=887.80 rate=0.3465 currency=USD
+  S2C1 DCA 2026-01-19~2026-01-23 pnl=-539.80 rate=-0.1763 currency=USD
+  S0C0 PRIVACY 2026-01-11~2026-01-21 pnl=2930.79 rate=0.3122 currency=USD
+  S2C0 DCA 2026-01-07~2026-01-19 pnl=428.23 rate=0.1626 currency=USD
+  S1C0 VR 2026-01-05~2026-01-20 pnl=156.86 rate=0.0482 currency=USD
 index portfolio all 2026-01-05~2026-03-02
   2026-01-05 100.0000000000 0E-10
   2026-01-06 193.9921241600 0.9399212416
@@ -5754,8 +5754,8 @@ index strategy S2 2026-01-07~2026-03-02
   2026-02-17 4.3159561139 -0.8178541387
 ## scenario 23
 summary realized=-6874.16 unrealized=9093.09 activePrincipal=0.00 currencies=[USD]
-  type StrategyTypeStats[type=PRIVACY, closedCycleCount=1, activeCycleCount=0, winRate=0.0000, avgReturnRate=-0.0269, avgDurationDays=15.0, realizedPnl=359.34, unrealizedPnl=-469.10]
-  type StrategyTypeStats[type=DCA, closedCycleCount=5, activeCycleCount=0, winRate=0.8000, avgReturnRate=0.0827, avgDurationDays=8.2, realizedPnl=-7233.50, unrealizedPnl=9562.19]
+  type StrategyTypeStats[type=PRIVACY, closedCycleCount=1, activeCycleCount=0, avgReturnRate=-0.0269, avgDurationDays=15.0, realizedPnl=359.34, unrealizedPnl=-469.10]
+  type StrategyTypeStats[type=DCA, closedCycleCount=5, activeCycleCount=0, avgReturnRate=0.0827, avgDurationDays=8.2, realizedPnl=-7233.50, unrealizedPnl=9562.19]
 curve all
   2026-01-13 1919.89 3543.00
   2026-01-14 6260.67 9220.00
@@ -5801,12 +5801,12 @@ curve DCA window
   2026-02-07 662.31 6286.29
   2026-02-08 6161.31 6286.29
 cycles hasMore=false
-  S0C2 DCA 2026-02-03~2026-02-08 principal=8281.39 end=8614.98 pnl=333.59 rate=0.0403 days=5 closed=true
-  S0C1 DCA 2026-01-27~2026-02-03 principal=6439.43 end=7821.32 pnl=1381.89 rate=0.2146 days=7 closed=true
-  S2C1 DCA 2026-01-25~2026-02-03 principal=7855.00 end=7223.20 pnl=-631.80 rate=-0.0804 days=9 closed=true
-  S0C0 DCA 2026-01-16~2026-01-27 principal=4411.00 end=4796.79 pnl=385.79 rate=0.0875 days=11 closed=true
-  S2C0 DCA 2026-01-15~2026-01-24 principal=5677.00 end=6536.22 pnl=859.22 rate=0.1514 days=9 closed=true
-  S1C0 PRIVACY 2026-01-14~2026-01-29 principal=4078.33 end=3968.57 pnl=-109.76 rate=-0.0269 days=15 closed=true
+  S0C2 DCA 2026-02-03~2026-02-08 pnl=333.59 rate=0.0403 currency=USD
+  S0C1 DCA 2026-01-27~2026-02-03 pnl=1381.89 rate=0.2146 currency=USD
+  S2C1 DCA 2026-01-25~2026-02-03 pnl=-631.80 rate=-0.0804 currency=USD
+  S0C0 DCA 2026-01-16~2026-01-27 pnl=385.79 rate=0.0875 currency=USD
+  S2C0 DCA 2026-01-15~2026-01-24 pnl=859.22 rate=0.1514 currency=USD
+  S1C0 PRIVACY 2026-01-14~2026-01-29 pnl=-109.76 rate=-0.0269 currency=USD
 index portfolio all 2026-01-14~2026-03-02
   2026-01-14 100.0000000000 0E-10
   2026-01-15 78.9425435800 -0.2105745642
@@ -5905,8 +5905,8 @@ index strategy S2 2026-01-15~2026-03-02
   2026-02-03 129.5053357437 3.2931193710
 ## scenario 24
 summary realized=-31702.26 unrealized=22002.37 activePrincipal=30693.11 currencies=[USD]
-  type StrategyTypeStats[type=PRIVACY, closedCycleCount=2, activeCycleCount=1, winRate=0.5000, avgReturnRate=-0.0441, avgDurationDays=7.0, realizedPnl=-3999.47, unrealizedPnl=3797.68]
-  type StrategyTypeStats[type=DCA, closedCycleCount=4, activeCycleCount=2, winRate=0.7500, avgReturnRate=0.1153, avgDurationDays=10.8, realizedPnl=-27702.79, unrealizedPnl=18204.69]
+  type StrategyTypeStats[type=PRIVACY, closedCycleCount=2, activeCycleCount=1, avgReturnRate=-0.0441, avgDurationDays=7.0, realizedPnl=-3999.47, unrealizedPnl=3797.68]
+  type StrategyTypeStats[type=DCA, closedCycleCount=4, activeCycleCount=2, avgReturnRate=0.1153, avgDurationDays=10.8, realizedPnl=-27702.79, unrealizedPnl=18204.69]
 curve all
   2026-01-04 5409.17 7214.00
   2026-01-05 2653.02 7214.00
@@ -5998,15 +5998,15 @@ curve DCA window
   2026-02-22 21443.60 22834.31
   2026-02-23 6002.28 22834.31
 cycles hasMore=false
-  S0C3 DCA 2026-02-13~null principal=24739.04 end=11921.07 pnl=-12817.97 rate=-0.5181 days=17 closed=false
-  S0C2 DCA 2026-01-31~2026-02-10 principal=16045.26 end=18467.81 pnl=2422.55 rate=0.1510 days=10 closed=true
-  S1C2 PRIVACY 2026-01-24~null principal=2075.30 end=2168.29 pnl=92.99 rate=0.0448 days=37 closed=false
-  S2C1 DCA 2026-01-22~null principal=3878.77 end=1415.14 pnl=-2463.63 rate=-0.6352 days=39 closed=false
-  S0C1 DCA 2026-01-22~2026-01-31 principal=12074.65 end=14019.91 pnl=1945.26 rate=0.1611 days=9 closed=true
-  S1C1 PRIVACY 2026-01-17~2026-01-24 principal=3452.31 end=3086.37 pnl=-365.94 rate=-0.1060 days=7 closed=true
-  S0C0 DCA 2026-01-15~2026-01-22 principal=8636.55 end=10137.25 pnl=1500.70 rate=0.1738 days=7 closed=true
-  S1C0 PRIVACY 2026-01-05~2026-01-12 principal=3980.00 end=4051.16 pnl=71.16 rate=0.0179 days=7 closed=true
-  S2C0 DCA 2026-01-05~2026-01-22 principal=3449.11 end=3364.10 pnl=-85.01 rate=-0.0246 days=17 closed=true
+  S0C3 DCA 2026-02-13~null pnl=-12817.97 rate=-0.5181 currency=USD
+  S0C2 DCA 2026-01-31~2026-02-10 pnl=2422.55 rate=0.1510 currency=USD
+  S1C2 PRIVACY 2026-01-24~null pnl=92.99 rate=0.0448 currency=USD
+  S2C1 DCA 2026-01-22~null pnl=-2463.63 rate=-0.6352 currency=USD
+  S0C1 DCA 2026-01-22~2026-01-31 pnl=1945.26 rate=0.1611 currency=USD
+  S1C1 PRIVACY 2026-01-17~2026-01-24 pnl=-365.94 rate=-0.1060 currency=USD
+  S0C0 DCA 2026-01-15~2026-01-22 pnl=1500.70 rate=0.1738 currency=USD
+  S1C0 PRIVACY 2026-01-05~2026-01-12 pnl=71.16 rate=0.0179 currency=USD
+  S2C0 DCA 2026-01-05~2026-01-22 pnl=-85.01 rate=-0.0246 currency=USD
 index portfolio all 2026-01-05~2026-03-02
   2026-01-05 100.0000000000 0E-10
   2026-01-06 150.7116418300 0.5071164183
@@ -6243,7 +6243,7 @@ index strategy S2 2026-01-05~2026-03-02
   2026-03-02 256.9725369225 0.2940408972
 ## scenario 25
 summary realized=-4904.03 unrealized=2352.92 activePrincipal=5864.06 currencies=[USD]
-  type StrategyTypeStats[type=INFINITE, closedCycleCount=2, activeCycleCount=1, winRate=0.5000, avgReturnRate=0.0429, avgDurationDays=8.0, realizedPnl=-4904.03, unrealizedPnl=2352.92]
+  type StrategyTypeStats[type=INFINITE, closedCycleCount=2, activeCycleCount=1, avgReturnRate=0.0429, avgDurationDays=8.0, realizedPnl=-4904.03, unrealizedPnl=2352.92]
 curve all
   2026-01-05 2519.65 5935.00
   2026-01-06 3156.53 5935.00
@@ -6320,17 +6320,17 @@ curve INFINITE window
   2026-02-22 2855.59 6662.85
   2026-02-23 4796.66 6662.85
 cycles hasMore=false
-  S1C3 PRIVACY 2026-02-14~null principal=1246.40 end=1368.00 pnl=121.60 rate=0.0976 days=16 closed=false
-  S2C3 VR 2026-02-08~null principal=8233.24 end=2305.63 pnl=-5927.61 rate=-0.7200 days=22 closed=false
-  S2C2 VR 2026-01-30~2026-02-08 principal=8483.35 end=7667.66 pnl=-815.69 rate=-0.0962 days=9 closed=true
-  S1C2 PRIVACY 2026-01-29~2026-02-14 principal=922.99 end=1166.36 pnl=243.37 rate=0.2637 days=16 closed=true
-  S0C2 INFINITE 2026-01-25~null principal=5864.06 end=2928.95 pnl=-2935.11 rate=-0.5005 days=36 closed=false
-  S2C1 VR 2026-01-25~2026-01-30 principal=6194.84 end=6944.72 pnl=749.88 rate=0.1210 days=5 closed=true
-  S1C1 PRIVACY 2026-01-21~2026-01-29 principal=1746.38 end=1455.89 pnl=-290.49 rate=-0.1663 days=8 closed=true
-  S0C1 INFINITE 2026-01-18~2026-01-25 principal=4671.70 end=5136.21 pnl=464.51 rate=0.0994 days=7 closed=true
-  S2C0 VR 2026-01-15~2026-01-25 principal=8054.00 end=7160.25 pnl=-893.75 rate=-0.1110 days=10 closed=true
-  S1C0 PRIVACY 2026-01-09~2026-01-21 principal=1954.48 end=1746.38 pnl=-208.10 rate=-0.1065 days=12 closed=true
-  S0C0 INFINITE 2026-01-07~2026-01-16 principal=5935.00 end=5854.49 pnl=-80.51 rate=-0.0136 days=9 closed=true
+  S1C3 PRIVACY 2026-02-14~null pnl=121.60 rate=0.0976 currency=USD
+  S2C3 VR 2026-02-08~null pnl=-5927.61 rate=-0.7200 currency=USD
+  S2C2 VR 2026-01-30~2026-02-08 pnl=-815.69 rate=-0.0962 currency=USD
+  S1C2 PRIVACY 2026-01-29~2026-02-14 pnl=243.37 rate=0.2637 currency=USD
+  S0C2 INFINITE 2026-01-25~null pnl=-2935.11 rate=-0.5005 currency=USD
+  S2C1 VR 2026-01-25~2026-01-30 pnl=749.88 rate=0.1210 currency=USD
+  S1C1 PRIVACY 2026-01-21~2026-01-29 pnl=-290.49 rate=-0.1663 currency=USD
+  S0C1 INFINITE 2026-01-18~2026-01-25 pnl=464.51 rate=0.0994 currency=USD
+  S2C0 VR 2026-01-15~2026-01-25 pnl=-893.75 rate=-0.1110 currency=USD
+  S1C0 PRIVACY 2026-01-09~2026-01-21 pnl=-208.10 rate=-0.1065 currency=USD
+  S0C0 INFINITE 2026-01-07~2026-01-16 pnl=-80.51 rate=-0.0136 currency=USD
 index portfolio all 2026-01-07~2026-03-02
   2026-01-07 100.0000000000 0E-10
   2026-01-08 224.1160334000 1.2411603340
@@ -6572,7 +6572,7 @@ index strategy S2 2026-01-15~2026-03-02
   2026-03-02 145.9071036400 0E-10
 ## scenario 26
 summary realized=-17854.28 unrealized=16146.60 activePrincipal=11203.53 currencies=[USD]
-  type StrategyTypeStats[type=DCA, closedCycleCount=3, activeCycleCount=2, winRate=0.6667, avgReturnRate=0.0078, avgDurationDays=13.3, realizedPnl=-17854.28, unrealizedPnl=16146.60]
+  type StrategyTypeStats[type=DCA, closedCycleCount=3, activeCycleCount=2, avgReturnRate=0.0078, avgDurationDays=13.3, realizedPnl=-17854.28, unrealizedPnl=16146.60]
 curve all
   2026-01-05 2839.91 12668.00
   2026-01-06 6072.58 12668.00
@@ -6663,11 +6663,11 @@ curve DCA window
   2026-02-22 12544.64 13465.46
   2026-02-23 7581.75 13465.46
 cycles hasMore=false
-  S1C2 DCA 2026-01-30~null principal=3852.94 end=3354.98 pnl=-497.96 rate=-0.1292 days=31 closed=false
-  S0C1 DCA 2026-01-20~null principal=7350.59 end=6005.78 pnl=-1344.81 rate=-0.1830 days=41 closed=false
-  S1C1 DCA 2026-01-21~2026-01-30 principal=6060.62 end=6249.96 pnl=189.34 rate=0.0312 days=9 closed=true
-  S1C0 DCA 2026-01-05~2026-01-21 principal=6042.00 end=6060.62 pnl=18.62 rate=0.0031 days=16 closed=true
-  S0C0 DCA 2026-01-05~2026-01-20 principal=6626.00 end=6553.13 pnl=-72.87 rate=-0.0110 days=15 closed=true
+  S1C2 DCA 2026-01-30~null pnl=-497.96 rate=-0.1292 currency=USD
+  S0C1 DCA 2026-01-20~null pnl=-1344.81 rate=-0.1830 currency=USD
+  S1C1 DCA 2026-01-21~2026-01-30 pnl=189.34 rate=0.0312 currency=USD
+  S1C0 DCA 2026-01-05~2026-01-21 pnl=18.62 rate=0.0031 currency=USD
+  S0C0 DCA 2026-01-05~2026-01-20 pnl=-72.87 rate=-0.0110 currency=USD
 index portfolio all 2026-01-05~2026-03-02
   2026-01-05 100.0000000000 0E-10
   2026-01-06 213.8300157400 1.1383001574
@@ -6870,8 +6870,8 @@ index strategy S1 2026-01-05~2026-03-02
   2026-03-02 55.2641802857 0.6932506349
 ## scenario 27
 summary realized=-20213.72 unrealized=26529.18 activePrincipal=10039.52 currencies=[USD]
-  type StrategyTypeStats[type=INFINITE, closedCycleCount=5, activeCycleCount=3, winRate=0.6000, avgReturnRate=0.2707, avgDurationDays=13.6, realizedPnl=-7899.62, unrealizedPnl=11682.27]
-  type StrategyTypeStats[type=DCA, closedCycleCount=2, activeCycleCount=0, winRate=1.0000, avgReturnRate=0.1344, avgDurationDays=11.0, realizedPnl=-12314.10, unrealizedPnl=14846.91]
+  type StrategyTypeStats[type=INFINITE, closedCycleCount=5, activeCycleCount=3, avgReturnRate=0.2707, avgDurationDays=13.6, realizedPnl=-7899.62, unrealizedPnl=11682.27]
+  type StrategyTypeStats[type=DCA, closedCycleCount=2, activeCycleCount=0, avgReturnRate=0.1344, avgDurationDays=11.0, realizedPnl=-12314.10, unrealizedPnl=14846.91]
 curve all
   2026-01-09 3058.91 1364.00
   2026-01-10 1968.79 1364.00
@@ -6958,16 +6958,16 @@ curve INFINITE window
   2026-02-22 9727.46 10388.81
   2026-02-23 14140.94 10388.81
 cycles hasMore=false
-  S0C3 INFINITE 2026-02-24~null principal=2204.86 end=4456.76 pnl=2251.90 rate=1.0213 days=6 closed=false
-  S2C2 INFINITE 2026-02-15~null principal=1994.66 end=2678.85 pnl=684.19 rate=0.3430 days=15 closed=false
-  S2C1 INFINITE 2026-02-01~2026-02-15 principal=2431.08 end=3235.10 pnl=804.02 rate=0.3307 days=14 closed=true
-  S0C2 INFINITE 2026-02-11~2026-02-24 principal=2180.25 end=2504.59 pnl=324.34 rate=0.1488 days=13 closed=true
-  S0C1 INFINITE 2026-01-30~2026-02-06 principal=2281.23 end=1971.25 pnl=-309.98 rate=-0.1359 days=7 closed=true
-  S1C1 DCA 2026-01-31~2026-02-06 principal=10235.86 end=11564.09 pnl=1328.23 rate=0.1298 days=6 closed=true
-  S1C0 DCA 2026-01-15~2026-01-31 principal=8667.00 end=9871.58 pnl=1204.58 rate=0.1390 days=16 closed=true
-  S2C0 INFINITE 2026-01-15~2026-02-01 principal=2887.00 end=2294.57 pnl=-592.43 rate=-0.2052 days=17 closed=true
-  S3C0 INFINITE 2026-01-14~null principal=5840.00 end=5495.68 pnl=-344.32 rate=-0.0590 days=47 closed=false
-  S0C0 INFINITE 2026-01-09~2026-01-26 principal=793.97 end=1758.90 pnl=964.93 rate=1.2153 days=17 closed=true
+  S0C3 INFINITE 2026-02-24~null pnl=2251.90 rate=1.0213 currency=USD
+  S2C2 INFINITE 2026-02-15~null pnl=684.19 rate=0.3430 currency=USD
+  S2C1 INFINITE 2026-02-01~2026-02-15 pnl=804.02 rate=0.3307 currency=USD
+  S0C2 INFINITE 2026-02-11~2026-02-24 pnl=324.34 rate=0.1488 currency=USD
+  S0C1 INFINITE 2026-01-30~2026-02-06 pnl=-309.98 rate=-0.1359 currency=USD
+  S1C1 DCA 2026-01-31~2026-02-06 pnl=1328.23 rate=0.1298 currency=USD
+  S1C0 DCA 2026-01-15~2026-01-31 pnl=1204.58 rate=0.1390 currency=USD
+  S2C0 INFINITE 2026-01-15~2026-02-01 pnl=-592.43 rate=-0.2052 currency=USD
+  S3C0 INFINITE 2026-01-14~null pnl=-344.32 rate=-0.0590 currency=USD
+  S0C0 INFINITE 2026-01-09~2026-01-26 pnl=964.93 rate=1.2153 currency=USD
 index portfolio all 2026-01-09~2026-03-02
   2026-01-09 100.0000000000 0E-10
   2026-01-10 64.3624689800 -0.3563753102
@@ -7214,8 +7214,8 @@ index strategy S3 2026-01-14~2026-03-02
   2026-03-02 78.7141436061 -0.7959825295
 ## scenario 28
 summary realized=-1182.38 unrealized=174.86 activePrincipal=2579.96 currencies=[USD]
-  type StrategyTypeStats[type=INFINITE, closedCycleCount=1, activeCycleCount=0, winRate=0.0000, avgReturnRate=-0.0078, avgDurationDays=13.0, realizedPnl=-63.18, unrealizedPnl=0.00]
-  type StrategyTypeStats[type=DCA, closedCycleCount=3, activeCycleCount=1, winRate=0.6667, avgReturnRate=0.1367, avgDurationDays=13.3, realizedPnl=-1119.20, unrealizedPnl=174.86]
+  type StrategyTypeStats[type=INFINITE, closedCycleCount=1, activeCycleCount=0, avgReturnRate=-0.0078, avgDurationDays=13.0, realizedPnl=-63.18, unrealizedPnl=0.00]
+  type StrategyTypeStats[type=DCA, closedCycleCount=3, activeCycleCount=1, avgReturnRate=0.1367, avgDurationDays=13.3, realizedPnl=-1119.20, unrealizedPnl=174.86]
 curve all
   2026-01-07 7870.53 8149.00
   2026-01-08 3376.42 8149.00
@@ -7265,11 +7265,11 @@ curve all
   2026-03-01 2945.60 3514.18
 curve INFINITE window
 cycles hasMore=false
-  S1C3 DCA 2026-02-21~null principal=2579.96 end=435.36 pnl=-2144.60 rate=-0.8313 days=9 closed=false
-  S1C2 DCA 2026-02-04~2026-02-21 principal=3807.35 end=4115.86 pnl=308.51 rate=0.0810 days=17 closed=true
-  S1C1 DCA 2026-01-27~2026-02-04 principal=3008.14 end=4342.75 pnl=1334.61 rate=0.4437 days=8 closed=true
-  S1C0 DCA 2026-01-11~2026-01-26 principal=3865.00 end=3422.14 pnl=-442.86 rate=-0.1146 days=15 closed=true
-  S0C0 INFINITE 2026-01-08~2026-01-21 principal=8149.00 end=8085.82 pnl=-63.18 rate=-0.0078 days=13 closed=true
+  S1C3 DCA 2026-02-21~null pnl=-2144.60 rate=-0.8313 currency=USD
+  S1C2 DCA 2026-02-04~2026-02-21 pnl=308.51 rate=0.0810 currency=USD
+  S1C1 DCA 2026-01-27~2026-02-04 pnl=1334.61 rate=0.4437 currency=USD
+  S1C0 DCA 2026-01-11~2026-01-26 pnl=-442.86 rate=-0.1146 currency=USD
+  S0C0 INFINITE 2026-01-08~2026-01-21 pnl=-63.18 rate=-0.0078 currency=USD
 index portfolio all 2026-01-08~2026-03-02
   2026-01-08 100.0000000000 0E-10
   2026-01-09 88.4179100900 -0.1158208991
@@ -7425,10 +7425,10 @@ index strategy S1 2026-01-11~2026-03-02
   2026-03-02 18.0893898900 0E-10
 ## scenario 29
 summary realized=-5286.63 unrealized=8114.59 activePrincipal=5322.68 currencies=[USD]
-  type StrategyTypeStats[type=PRIVACY, closedCycleCount=4, activeCycleCount=0, winRate=1.0000, avgReturnRate=0.1082, avgDurationDays=7.0, realizedPnl=-4275.45, unrealizedPnl=5898.21]
-  type StrategyTypeStats[type=INFINITE, closedCycleCount=3, activeCycleCount=1, winRate=0.6667, avgReturnRate=0.0213, avgDurationDays=12.3, realizedPnl=-6323.25, unrealizedPnl=5423.92]
-  type StrategyTypeStats[type=VR, closedCycleCount=3, activeCycleCount=0, winRate=0.3333, avgReturnRate=-0.0155, avgDurationDays=9.7, realizedPnl=2955.50, unrealizedPnl=-3207.54]
-  type StrategyTypeStats[type=DCA, closedCycleCount=1, activeCycleCount=0, winRate=1.0000, avgReturnRate=0.2447, avgDurationDays=5.0, realizedPnl=2356.57, unrealizedPnl=0.00]
+  type StrategyTypeStats[type=PRIVACY, closedCycleCount=4, activeCycleCount=0, avgReturnRate=0.1082, avgDurationDays=7.0, realizedPnl=-4275.45, unrealizedPnl=5898.21]
+  type StrategyTypeStats[type=INFINITE, closedCycleCount=3, activeCycleCount=1, avgReturnRate=0.0213, avgDurationDays=12.3, realizedPnl=-6323.25, unrealizedPnl=5423.92]
+  type StrategyTypeStats[type=VR, closedCycleCount=3, activeCycleCount=0, avgReturnRate=-0.0155, avgDurationDays=9.7, realizedPnl=2955.50, unrealizedPnl=-3207.54]
+  type StrategyTypeStats[type=DCA, closedCycleCount=1, activeCycleCount=0, avgReturnRate=0.2447, avgDurationDays=5.0, realizedPnl=2356.57, unrealizedPnl=0.00]
 curve all
   2026-01-05 553.20 1658.00
   2026-01-06 745.20 1911.68
@@ -7503,18 +7503,18 @@ curve PRIVACY window
   2026-02-13 3073.31 4392.50
   2026-02-14 5090.69 4392.50
 cycles hasMore=false
-  S2C3 INFINITE 2026-02-18~null principal=5322.68 end=4193.18 pnl=-1129.50 rate=-0.2122 days=12 closed=false
-  S0C3 PRIVACY 2026-02-09~2026-02-14 principal=5888.74 end=6015.26 pnl=126.52 rate=0.0215 days=5 closed=true
-  S0C2 PRIVACY 2026-02-04~2026-02-09 principal=4276.87 end=5176.07 pnl=899.20 rate=0.2102 days=5 closed=true
-  S2C2 INFINITE 2026-02-03~2026-02-18 principal=4554.76 end=4460.05 pnl=-94.71 rate=-0.0208 days=15 closed=true
-  S0C1 PRIVACY 2026-01-31~2026-02-04 principal=4224.18 end=4276.87 pnl=52.69 rate=0.0125 days=4 closed=true
-  S2C1 INFINITE 2026-01-28~2026-02-03 principal=4298.54 end=4398.76 pnl=100.22 rate=0.0233 days=6 closed=true
-  S3C2 VR 2026-01-25~2026-02-06 principal=1998.12 end=1914.09 pnl=-84.03 rate=-0.0421 days=12 closed=true
-  S2C0 INFINITE 2026-01-12~2026-01-28 principal=3663.00 end=3887.66 pnl=224.66 rate=0.0613 days=16 closed=true
-  S0C0 PRIVACY 2026-01-12~2026-01-26 principal=2888.00 end=3432.35 pnl=544.35 rate=0.1885 days=14 closed=true
-  S3C1 VR 2026-01-10~2026-01-22 principal=1549.21 end=1894.42 pnl=345.21 rate=0.2228 days=12 closed=true
-  S1C0 DCA 2026-01-08~2026-01-13 principal=9630.00 end=11986.57 pnl=2356.57 rate=0.2447 days=5 closed=true
-  S3C0 VR 2026-01-05~2026-01-10 principal=2258.68 end=1745.46 pnl=-513.22 rate=-0.2272 days=5 closed=true
+  S2C3 INFINITE 2026-02-18~null pnl=-1129.50 rate=-0.2122 currency=USD
+  S0C3 PRIVACY 2026-02-09~2026-02-14 pnl=126.52 rate=0.0215 currency=USD
+  S0C2 PRIVACY 2026-02-04~2026-02-09 pnl=899.20 rate=0.2102 currency=USD
+  S2C2 INFINITE 2026-02-03~2026-02-18 pnl=-94.71 rate=-0.0208 currency=USD
+  S0C1 PRIVACY 2026-01-31~2026-02-04 pnl=52.69 rate=0.0125 currency=USD
+  S2C1 INFINITE 2026-01-28~2026-02-03 pnl=100.22 rate=0.0233 currency=USD
+  S3C2 VR 2026-01-25~2026-02-06 pnl=-84.03 rate=-0.0421 currency=USD
+  S2C0 INFINITE 2026-01-12~2026-01-28 pnl=224.66 rate=0.0613 currency=USD
+  S0C0 PRIVACY 2026-01-12~2026-01-26 pnl=544.35 rate=0.1885 currency=USD
+  S3C1 VR 2026-01-10~2026-01-22 pnl=345.21 rate=0.2228 currency=USD
+  S1C0 DCA 2026-01-08~2026-01-13 pnl=2356.57 rate=0.2447 currency=USD
+  S3C0 VR 2026-01-05~2026-01-10 pnl=-513.22 rate=-0.2272 currency=USD
 index portfolio all 2026-01-05~2026-03-02
   2026-01-05 100.0000000000 0E-10
   2026-01-06 89.0545914700 -0.1094540853

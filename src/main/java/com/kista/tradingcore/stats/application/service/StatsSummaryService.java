@@ -108,17 +108,9 @@ public class StatsSummaryService {
         BigDecimal realizedPnl = sum(views.stream().map(v -> settledPnl(v, positionsByCycle.getOrDefault(v.cycle().id(), List.of()))), currency);
         BigDecimal unrealizedPnl = totalPnl.subtract(realizedPnl);
 
-        BigDecimal winRate = null;
         BigDecimal avgReturnRate = null;
         BigDecimal avgDurationDays = null;
         if (!closed.isEmpty()) {
-            // 승률 = 수익 / (수익 + 손실) — 본전(손익 0) 사이클은 분자·분모에서 뺀다. 전부 본전이면 null
-            long wins = closed.stream().filter(v -> v.periodPnl().signum() > 0).count();
-            long losses = closed.stream().filter(v -> v.periodPnl().signum() < 0).count();
-            if (wins + losses > 0) {
-                winRate = BigDecimal.valueOf(wins)
-                        .divide(BigDecimal.valueOf(wins + losses), 4, RoundingMode.HALF_UP);
-            }
             // 원금이 0 이하인 사이클(VR 적립식 등)은 수익률 계산에서 제외한다.
             List<CycleView> returnable = closed.stream()
                     .filter(v -> v.principal().signum() > 0)
@@ -129,14 +121,15 @@ public class StatsSummaryService {
                         .reduce(BigDecimal.ZERO, BigDecimal::add)
                         .divide(BigDecimal.valueOf(returnable.size()), 4, RoundingMode.HALF_UP);
             }
+            // 종료일이 시작예정일보다 앞선 사이클(시작 전 관리자 수동 체결 보정으로 청산)은 음수 대신 0일로 센다
             long totalDays = closed.stream()
-                    .mapToLong(v -> ChronoUnit.DAYS.between(v.cycle().startDate(), v.cycle().endDate()))
+                    .mapToLong(v -> Math.max(0, ChronoUnit.DAYS.between(v.cycle().startDate(), v.cycle().endDate())))
                     .sum();
             avgDurationDays = BigDecimal.valueOf(totalDays)
                     .divide(BigDecimal.valueOf(closed.size()), 1, RoundingMode.HALF_UP);
         }
         return new StrategyTypeStats(type, closed.size(), active.size(),
-                winRate, avgReturnRate, avgDurationDays, realizedPnl, unrealizedPnl);
+                avgReturnRate, avgDurationDays, realizedPnl, unrealizedPnl);
     }
 
     // 사이클의 실현손익(매도 확정분) — 종료 사이클이 보유 0으로 끝났으면 종료 − 원금,
