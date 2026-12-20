@@ -81,6 +81,7 @@ class BacktestEngineDcaTest {
         // 200 ÷ 50 = 4주인데 주문은 4 × 52.5(캡가) = 210을 잡아야 나간다 — 첫 회차만 10 부족, 남은 10이 다음 회차를 메운다
         assertThat(dca.totalDeposited()).isEqualByComparingTo("1010"); // 5회차 × 200 + 부족분 10
         assertThat(dca.totalBuyQuantity()).isEqualTo(20);              // 매 회차 계획 수량 4주를 다 산다
+        assertThat(dca.endingCash()).isEqualByComparingTo("10.00");
         assertThat(output.warnings()).anyMatch(w -> w.contains("1회 회차에 부족분 총 10.00달러"));
         assertThat(dca.roundCount()).isEqualTo(5);
         assertThat(dca.orderedCount()).isEqualTo(5);

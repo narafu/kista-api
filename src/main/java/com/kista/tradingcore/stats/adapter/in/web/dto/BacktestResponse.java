@@ -38,6 +38,8 @@ public record BacktestResponse(
             @Nullable BigDecimal principalReturnRate,
             @Schema(description = "회차마다 입금한 금액 합계 (USD, 시작 예수금 제외). 매수 지정가(기준가 1.05배)만큼 모자란 부족분 충전 포함")
             BigDecimal totalDeposited,
+            @Schema(description = "마지막 날 남은 현금 (USD) — 조건 미충족 회차 입금·매도 대금이 쌓인 예수금")
+            BigDecimal endingCash,
             @Schema(description = "매수 체결 금액 합계 (USD)")
             BigDecimal totalBuyAmount,
             @Schema(description = "매수 체결 수량 합계")
@@ -65,7 +67,7 @@ public record BacktestResponse(
                            int orderedCount, int filledCount, int skippedCount) {}
 
         static Dca from(DcaBacktestStats stats) {
-            return new Dca(stats.cashFlowMode(), stats.principalReturnRate(), stats.totalDeposited(),
+            return new Dca(stats.cashFlowMode(), stats.principalReturnRate(), stats.totalDeposited(), stats.endingCash(),
                     stats.totalBuyAmount(), stats.totalBuyQuantity(), stats.averageBuyPrice(),
                     stats.roundCount(), stats.orderedCount(), stats.filledCount(), stats.unfilledCount(),
                     stats.skips().stream().map(s -> new Skip(s.reason(), s.count())).toList(),

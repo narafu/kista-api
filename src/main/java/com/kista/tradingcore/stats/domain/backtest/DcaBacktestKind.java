@@ -226,6 +226,7 @@ final class DcaBacktestKind extends BacktestKind {
             ruleStats.add(new DcaBacktestStats.RuleStats(i + 1, t.ordered, t.filled, t.skipped));
         }
         return new DcaBacktestStats(command.cashFlowModeOrDefault(), principalReturnRate, totalDeposited,
+                balance.deposit().setScale(Currency.USD.amountScale(), HALF_UP),
                 buyAmount.setScale(Currency.USD.amountScale(), HALF_UP), buyQuantity, averageBuyPrice,
                 orderedCount + skipped, orderedCount, filledCount, orderedCount - filledCount, skips, ruleStats);
     }

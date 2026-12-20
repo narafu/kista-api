@@ -1190,6 +1190,10 @@
             "enum" : [ "SEED_ONLY", "DEPOSIT_PER_ROUND" ],
             "type" : "string"
           },
+          "endingCash" : {
+            "description" : "마지막 날 남은 현금 (USD) — 조건 미충족 회차 입금·매도 대금이 쌓인 예수금",
+            "type" : "number"
+          },
           "filledCount" : {
             "description" : "체결된 주문 수",
             "format" : "int32",
@@ -1242,7 +1246,7 @@
             "type" : "integer"
           }
         },
-        "required" : [ "cashFlowMode", "filledCount", "orderedCount", "roundCount", "rules", "skips", "totalBuyAmount", "totalBuyQuantity", "totalDeposited", "unfilledCount" ],
+        "required" : [ "cashFlowMode", "endingCash", "filledCount", "orderedCount", "roundCount", "rules", "skips", "totalBuyAmount", "totalBuyQuantity", "totalDeposited", "unfilledCount" ],
         "type" : "object"
       },
       "BacktestPoint" : {
