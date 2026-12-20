@@ -36,7 +36,7 @@
 - `ZoneId.of`는 `TimeZones` 상수(`KST`·`NY`)로만 (가드: `zoneId_of_must_only_be_called_in_TimeZones`)
 - 거래일 경계: preview·DCA 요약·VR 재설정은 `SessionTradeDates.nextTradeDate`(그 거래일 실제 마감 30분 전 경계), 개장 배치(OPEN_PLACE 창 끝·수동)만 `KstTradeDates`(04:30 KST 고정)
 - 현재 시각은 KST `Clock` 빈을 주입해 `X.now(clock)`으로 읽는다. 도메인·정적 유틸은 시각을 파라미터로 받는다. 테스트는 `Clock.fixed`(`FixedClockTestConfig`) (가드: `main_code_must_not_read_system_clock_directly`)
-- 미국 일봉 확정 시각(뉴욕 16:16)은 `DailyBarSettlement`(`shared.platform.time`) — 백테스트 종료일 클램프·`MarketDataClient`가 쓴다
+- 미국 일봉 확정 시각(뉴욕 16:16)은 `DailyBarSettlement`(`shared.platform.time`) 한 곳에만 둔다 — 백테스트 종료일 클램프·`MarketDataClient`·벤치마크 지수 종가 어댑터(`AlpacaIndexPriceAdapter`)가 쓴다
 - 인라인 `.minusDays(1)`/`.plusDays(1)`로 날짜 기준 변환 금지 — `UsTradeDates`/`PrivacyDates` 경유
 
 ### JPA Auditing
