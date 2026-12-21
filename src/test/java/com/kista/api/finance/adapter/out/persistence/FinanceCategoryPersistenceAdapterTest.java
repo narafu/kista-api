@@ -2,6 +2,7 @@ package com.kista.api.finance.adapter.out.persistence;
 
 import com.kista.shared.support.DataJpaTestBase;
 import com.kista.api.finance.domain.model.FinanceCategory;
+import com.kista.api.finance.domain.model.FinanceScope;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.parallel.Execution;
@@ -66,7 +67,7 @@ class FinanceCategoryPersistenceAdapterTest extends DataJpaTestBase {
         FinanceCategory toDelete = adapter.save(personalCategory(userId, FinanceCategory.Type.EXPENSE, "삭제될카테고리"));
         adapter.softDeleteAll(List.of(toDelete.id()));
 
-        var result = adapter.findSelectable(userId, groupId, null);
+        var result = adapter.findSelectable(new FinanceScope(userId, groupId), null);
 
         assertThat(result).extracting(FinanceCategory::id)
                 .contains(SYSTEM_EXPENSE_L1, SYSTEM_INCOME_L1, personal.id(), group.id())
@@ -79,7 +80,7 @@ class FinanceCategoryPersistenceAdapterTest extends DataJpaTestBase {
     void findSelectable_doesNotLeakOtherUsersPersonalCategories() {
         FinanceCategory otherPersonal = adapter.save(personalCategory(otherUserId, FinanceCategory.Type.EXPENSE, "타인개인카테고리"));
 
-        var result = adapter.findSelectable(userId, null, null);
+        var result = adapter.findSelectable(new FinanceScope(userId, null), null);
 
         assertThat(result).extracting(FinanceCategory::id).doesNotContain(otherPersonal.id());
     }
@@ -89,7 +90,7 @@ class FinanceCategoryPersistenceAdapterTest extends DataJpaTestBase {
         FinanceCategory expenseCategory = adapter.save(groupCategory(null, FinanceCategory.Type.EXPENSE, "소비카테고리"));
         FinanceCategory incomeCategory = adapter.save(groupCategory(null, FinanceCategory.Type.INCOME, "수입카테고리"));
 
-        var result = adapter.findSelectable(userId, groupId, FinanceCategory.Type.EXPENSE);
+        var result = adapter.findSelectable(new FinanceScope(userId, groupId), FinanceCategory.Type.EXPENSE);
 
         assertThat(result).extracting(FinanceCategory::id)
                 .contains(SYSTEM_EXPENSE_L1, expenseCategory.id())
@@ -101,7 +102,7 @@ class FinanceCategoryPersistenceAdapterTest extends DataJpaTestBase {
     void findSelectable_withNullUserAndGroup_returnsOnlySystemCategories() {
         adapter.save(personalCategory(userId, FinanceCategory.Type.EXPENSE, "개인전용카테고리"));
 
-        var result = adapter.findSelectable(null, null, null);
+        var result = adapter.findSystem(null);
 
         assertThat(result).extracting(FinanceCategory::id).contains(SYSTEM_EXPENSE_L1, SYSTEM_INCOME_L1);
         assertThat(result).allSatisfy(c -> assertThat(c.userId()).isNull());

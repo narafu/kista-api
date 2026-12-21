@@ -1,7 +1,7 @@
 ## 가계부 불변식 (`com.kista.api.finance`)
 
 ### 장부 범위·쓰기 권한
-- 장부 = 내 개인 기록(groupId null, 소유자 본인) ∪ 현재 그룹 기록. 요청마다 `FinanceAccessSupport.scopeOf`로 `FinanceScope`를 한 번 만든다. 읽기(`findMyScope`)와 쓰기가 같은 규칙이다
+- 장부 = 내 개인 기록(groupId null, 소유자 본인) ∪ 현재 그룹 기록. 요청마다 `FinanceAccessSupport.scopeOf`로 `FinanceScope`를 한 번 만들어 포트까지 그대로 넘긴다. 읽기(`findMyScope`)와 쓰기가 같은 규칙이다
 - 수정·삭제·복구·공유 전환·해제는 기록이 요청자의 현재 장부에 있을 때만(`GroupShareable.verifyWritableIn`, 아니면 403). 그룹을 떠나면 그룹에 남은 자기 기록을 보지도 쓰지도 못한다
 - 공유 전환은 소유자 본인만, 공유 해제는 지금 그 그룹 멤버면 누구나
 - 검사 순서: 권한(403)이 마감(409)보다 먼저

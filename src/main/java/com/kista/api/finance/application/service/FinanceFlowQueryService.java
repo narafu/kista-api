@@ -58,7 +58,7 @@ public class FinanceFlowQueryService {
         // 필요한 범위를 한 번에 조회한 뒤 메모리에서 자른다
         List<DateRange> ranges = List.of(range, yearRange, previous);
         FinanceScope scope = FinanceAccessSupport.scopeOf(userId, financeGroupPort);
-        List<FinanceTransaction> all = transactionPort.findMyScope(userId, scope.groupId(),
+        List<FinanceTransaction> all = transactionPort.findMyScope(scope,
                 ranges.stream().map(DateRange::from).min(Comparator.naturalOrder()).orElseThrow(),
                 ranges.stream().map(DateRange::to).max(Comparator.naturalOrder()).orElseThrow());
         FlowCategoryIndex index = FlowCategoryIndex.of(flowCategories(scope, all, List.of()));
@@ -89,7 +89,7 @@ public class FinanceFlowQueryService {
         LocalDate last = period.buckets(today, 1).getFirst().range().to();
         List<FlowPeriod.Bucket> buckets = range != null ? period.buckets(today, range) : null;
         // 전체 조회는 하한 없이 가져와 가장 오래된 그 유형 거래로 버킷 수를 정한다
-        List<FinanceTransaction> all = transactionPort.findMyScope(userId, scope.groupId(),
+        List<FinanceTransaction> all = transactionPort.findMyScope(scope,
                 buckets != null ? buckets.getFirst().range().from() : null, last);
         FlowCategoryIndex index = FlowCategoryIndex.of(flowCategories(scope, all, List.of()));
         List<FinanceTransaction> typed = all.stream().filter(typeIs(index, type)).toList();
@@ -118,8 +118,8 @@ public class FinanceFlowQueryService {
         LocalDate today = LocalDate.now(clock);
         DateRange range = period.range(today);
         FinanceScope scope = FinanceAccessSupport.scopeOf(userId, financeGroupPort);
-        List<FinanceTransaction> periodTransactions = transactionPort.findMyScope(userId, scope.groupId(), range.from(), range.to());
-        List<FinanceBudget> budgets = budgetPort.findMyScope(userId, scope.groupId(), null, null);
+        List<FinanceTransaction> periodTransactions = transactionPort.findMyScope(scope, range.from(), range.to());
+        List<FinanceBudget> budgets = budgetPort.findMyScope(scope, null, null);
         // 삭제된 카테고리는 기간 거래가 있을 때만 트리에 들고, 그때만 그 예산도 배정액에 잡힌다(없으면 아래 index에 없어 건너뛴다)
         List<FinanceCategory> categories = flowCategories(scope, periodTransactions, budgets);
         FlowCategoryIndex index = FlowCategoryIndex.of(categories);
@@ -217,7 +217,7 @@ public class FinanceFlowQueryService {
 
     // 범위에서 고를 수 있는 전 유형 카테고리(활성만)
     private List<FinanceCategory> selectable(FinanceScope scope) {
-        return financeCategoryPort.findSelectable(scope.userId(), scope.groupId(), null);
+        return financeCategoryPort.findSelectable(scope, null);
     }
 
     // 집계에 쓸 카테고리 — 선택 가능 카테고리에 기록(거래·예산)이 가리키는 목록 밖 카테고리(삭제된 것, 남의 개인

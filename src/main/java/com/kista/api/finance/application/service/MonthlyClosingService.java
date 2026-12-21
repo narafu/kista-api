@@ -33,7 +33,7 @@ public class MonthlyClosingService {
     public List<MonthlyClosing> list(UUID userId) {
         FinanceScope scope = FinanceAccessSupport.scopeOf(userId, financeGroupPort);
         Map<String, MonthlyClosing> byMonth = new LinkedHashMap<>();
-        for (MonthlyClosing row : monthlyClosingPort.findActiveScope(userId, scope.groupId())) {
+        for (MonthlyClosing row : monthlyClosingPort.findActiveScope(scope)) {
             byMonth.merge(row.month(), row, MonthlyClosingService::representative);
         }
         return List.copyOf(byMonth.values());

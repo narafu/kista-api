@@ -3,6 +3,7 @@ package com.kista.api.finance.adapter.out.persistence;
 import com.kista.shared.platform.crypto.AccountNoHasher;
 import org.springframework.dao.DataIntegrityViolationException;
 import com.kista.api.finance.domain.model.FinanceAccount;
+import com.kista.api.finance.domain.model.FinanceScope;
 import com.kista.api.finance.domain.model.GroupHandover;
 import com.kista.api.finance.application.port.output.FinanceAccountPort;
 import lombok.AccessLevel;
@@ -25,8 +26,8 @@ public class FinanceAccountPersistenceAdapter implements FinanceAccountPort {
     private final Clock clock; // 현재 시각 기준 — 테스트에서 Clock.fixed 주입
 
     @Override
-    public List<FinanceAccount> findMyScope(UUID userId, UUID currentGroupId) {
-        return jpaRepository.findMyScope(userId, currentGroupId).stream()
+    public List<FinanceAccount> findMyScope(FinanceScope scope) {
+        return jpaRepository.findMyScope(scope.userId(), scope.groupId()).stream()
                 .map(FinanceAccountEntity::toDomain)
                 .toList();
     }

@@ -1,6 +1,7 @@
 package com.kista.api.finance.adapter.out.persistence;
 
 import com.kista.api.finance.domain.model.MonthlyClosing;
+import com.kista.api.finance.domain.model.FinanceScope;
 import com.kista.api.finance.application.port.output.MonthlyClosingPort;
 import com.kista.shared.platform.persistence.UuidV7;
 import lombok.AccessLevel;
@@ -18,8 +19,8 @@ public class FinanceMonthlyClosingPersistenceAdapter implements MonthlyClosingPo
     private final FinanceMonthlyClosingJpaRepository jpaRepository;
 
     @Override
-    public List<MonthlyClosing> findActiveScope(UUID userId, UUID currentGroupId) {
-        return jpaRepository.findActiveScope(userId, currentGroupId).stream()
+    public List<MonthlyClosing> findActiveScope(FinanceScope scope) {
+        return jpaRepository.findActiveScope(scope.userId(), scope.groupId()).stream()
                 .map(FinanceMonthlyClosingEntity::toDomain)
                 .toList();
     }

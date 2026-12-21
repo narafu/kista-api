@@ -1,6 +1,7 @@
 package com.kista.api.finance.application.service;
 
 import com.kista.api.finance.domain.model.RestoreBlockedException;
+import com.kista.api.finance.domain.model.FinanceScope;
 import com.kista.api.finance.domain.model.FinanceCategory;
 import com.kista.api.finance.domain.model.FinanceCategoryCommand;
 import com.kista.api.finance.application.port.output.FinanceCategoryPort;
@@ -259,19 +260,19 @@ class FinanceCategoryServiceTest {
     }
 
     @Test
-    @DisplayName("list는 findSelectable(userId, currentGroupId, type) 결과를 sortOrder 오름차순으로 정렬해 반환")
+    @DisplayName("list는 findSelectable(scope, type) 결과를 sortOrder 오름차순으로 정렬해 반환")
     void list_sortsBySortOrder() {
         when(financeGroupPort.findCurrentGroupId(userId)).thenReturn(Optional.of(groupId));
         FinanceCategory c30 = new FinanceCategory(UUID.randomUUID(), groupId, null, userId, FinanceCategory.Type.EXPENSE, "c30", 30, null);
         FinanceCategory c10 = new FinanceCategory(UUID.randomUUID(), groupId, null, userId, FinanceCategory.Type.EXPENSE, "c10", 10, null);
         FinanceCategory c20 = new FinanceCategory(UUID.randomUUID(), groupId, null, userId, FinanceCategory.Type.EXPENSE, "c20", 20, null);
-        when(categoryPort.findSelectable(userId, groupId, FinanceCategory.Type.EXPENSE))
+        when(categoryPort.findSelectable(new FinanceScope(userId, groupId), FinanceCategory.Type.EXPENSE))
                 .thenReturn(List.of(c30, c10, c20));
 
         List<FinanceCategory> result = categoryService.list(userId, FinanceCategory.Type.EXPENSE);
 
         assertThat(result).extracting(FinanceCategory::sortOrder).containsExactly(10, 20, 30);
-        verify(categoryPort).findSelectable(userId, groupId, FinanceCategory.Type.EXPENSE);
+        verify(categoryPort).findSelectable(new FinanceScope(userId, groupId), FinanceCategory.Type.EXPENSE);
     }
 
     // 회귀(플랜 항목 1): 타 사용자의 개인 카테고리가 findSelectable에 유출되면 안 된다 — 서비스는 port에
@@ -280,21 +281,21 @@ class FinanceCategoryServiceTest {
     @DisplayName("list는 무그룹 유저에 대해 currentGroupId=null로 조회해 개인 데이터만 노출한다")
     void list_noCurrentGroup_queriesWithNullGroupId() {
         when(financeGroupPort.findCurrentGroupId(userId)).thenReturn(Optional.empty());
-        when(categoryPort.findSelectable(userId, null, null)).thenReturn(List.of());
+        when(categoryPort.findSelectable(new FinanceScope(userId, null), null)).thenReturn(List.of());
 
         categoryService.list(userId, null);
 
-        verify(categoryPort).findSelectable(userId, null, null);
+        verify(categoryPort).findSelectable(new FinanceScope(userId, null), null);
     }
 
     // ── 시스템 카테고리 admin 관리 ──────────────────────────────────────────────
 
     @Test
-    @DisplayName("listSystem은 findSelectable(null, null, type)을 호출하고 sortOrder로 정렬")
+    @DisplayName("listSystem은 findSystem(type)을 호출하고 sortOrder로 정렬")
     void listSystem_queriesWithNullUserAndGroupId_andSorts() {
         FinanceCategory c20 = new FinanceCategory(UUID.randomUUID(), null, null, null, FinanceCategory.Type.INCOME, "c20", 20, null);
         FinanceCategory c10 = new FinanceCategory(UUID.randomUUID(), null, null, null, FinanceCategory.Type.INCOME, "c10", 10, null);
-        when(categoryPort.findSelectable(null, null, FinanceCategory.Type.INCOME)).thenReturn(List.of(c20, c10));
+        when(categoryPort.findSystem(FinanceCategory.Type.INCOME)).thenReturn(List.of(c20, c10));
 
         List<FinanceCategory> result = categoryService.listSystem(FinanceCategory.Type.INCOME);
 

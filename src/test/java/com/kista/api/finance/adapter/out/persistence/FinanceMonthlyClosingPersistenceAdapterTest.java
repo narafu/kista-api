@@ -2,6 +2,7 @@ package com.kista.api.finance.adapter.out.persistence;
 
 import com.kista.shared.support.DataJpaTestBase;
 import com.kista.api.finance.domain.model.MonthlyClosing;
+import com.kista.api.finance.domain.model.FinanceScope;
 import jakarta.persistence.EntityManager;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -113,7 +114,7 @@ class FinanceMonthlyClosingPersistenceAdapterTest extends DataJpaTestBase {
         adapter.upsert(groupId, userId, "2026-08", false);
         adapter.upsert(null, insertOtherUser(), "2026-08", true);
 
-        var result = adapter.findActiveScope(userId, groupId);
+        var result = adapter.findActiveScope(new FinanceScope(userId, groupId));
 
         assertThat(result).extracting(MonthlyClosing::groupId).containsExactlyInAnyOrder(null, groupId);
         assertThat(result).extracting(MonthlyClosing::userId).containsOnly(userId);
@@ -125,7 +126,7 @@ class FinanceMonthlyClosingPersistenceAdapterTest extends DataJpaTestBase {
         adapter.upsert(groupId, userId, "2026-08", false);
         adapter.upsert(null, insertOtherUser(), "2026-08", true);
 
-        var result = adapter.findActiveScope(userId, null);
+        var result = adapter.findActiveScope(new FinanceScope(userId, null));
 
         assertThat(result).extracting(MonthlyClosing::groupId).containsExactly((UUID) null);
         assertThat(result).extracting(MonthlyClosing::userId).containsExactly(userId);

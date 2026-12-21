@@ -1,6 +1,7 @@
 package com.kista.api.finance.adapter.out.persistence;
 
 import com.kista.api.finance.domain.model.FinanceBudget;
+import com.kista.api.finance.domain.model.FinanceScope;
 import com.kista.api.finance.domain.model.GroupHandover;
 import com.kista.api.finance.application.port.output.FinanceBudgetPort;
 import lombok.AccessLevel;
@@ -20,8 +21,8 @@ public class FinanceBudgetPersistenceAdapter implements FinanceBudgetPort {
     private final FinanceBudgetJpaRepository jpaRepository;
 
     @Override
-    public List<FinanceBudget> findMyScope(UUID userId, UUID currentGroupId, UUID categoryId, LocalDate date) {
-        return jpaRepository.findMyScope(userId, currentGroupId, categoryId, date).stream()
+    public List<FinanceBudget> findMyScope(FinanceScope scope, UUID categoryId, LocalDate date) {
+        return jpaRepository.findMyScope(scope.userId(), scope.groupId(), categoryId, date).stream()
                 .map(FinanceBudgetEntity::toDomain)
                 .toList();
     }

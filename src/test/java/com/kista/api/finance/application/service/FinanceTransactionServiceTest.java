@@ -1,6 +1,7 @@
 package com.kista.api.finance.application.service;
 
 import com.kista.api.finance.domain.model.RestoreBlockedException;
+import com.kista.api.finance.domain.model.FinanceScope;
 import com.kista.api.finance.domain.model.FinanceCategory;
 import com.kista.api.finance.domain.model.FinanceTransaction;
 import com.kista.api.finance.domain.model.FinanceTransactionCommand;
@@ -120,7 +121,7 @@ class FinanceTransactionServiceTest {
     void list_categoryIdSubtree_andTypeIntersection() {
         UUID l1 = UUID.randomUUID(), l2 = UUID.randomUUID(), l3 = UUID.randomUUID(), sibling = UUID.randomUUID(), income = UUID.randomUUID();
         when(financeGroupPort.findCurrentGroupId(userId)).thenReturn(Optional.empty());
-        when(financeCategoryPort.findSelectable(userId, null, null)).thenReturn(List.of(
+        when(financeCategoryPort.findSelectable(new FinanceScope(userId, null), null)).thenReturn(List.of(
                 category(l1, null, FinanceCategory.Type.EXPENSE, "L1"), category(l2, l1, FinanceCategory.Type.EXPENSE, "L2"),
                 category(l3, l2, FinanceCategory.Type.EXPENSE, "L3"), category(sibling, null, FinanceCategory.Type.EXPENSE, "S"),
                 category(income, null, FinanceCategory.Type.INCOME, "I")));
@@ -143,7 +144,7 @@ class FinanceTransactionServiceTest {
     void list_categoryIdOutsideSelectable_stillPassed() {
         UUID outside = UUID.randomUUID();
         when(financeGroupPort.findCurrentGroupId(userId)).thenReturn(Optional.empty());
-        when(financeCategoryPort.findSelectable(userId, null, null)).thenReturn(List.of());
+        when(financeCategoryPort.findSelectable(new FinanceScope(userId, null), null)).thenReturn(List.of());
         when(transactionPort.findPage(any())).thenReturn(List.of());
 
         transactionService.list(userId, filter(null, outside, null), FinanceTransactionSort.DEFAULT, new PageQuery(null, 10));
@@ -158,7 +159,7 @@ class FinanceTransactionServiceTest {
     void list_emptyIntersection_skipsPort() {
         UUID income = UUID.randomUUID();
         when(financeGroupPort.findCurrentGroupId(userId)).thenReturn(Optional.empty());
-        when(financeCategoryPort.findSelectable(userId, null, null)).thenReturn(List.of(category(income, null, FinanceCategory.Type.INCOME, "I")));
+        when(financeCategoryPort.findSelectable(new FinanceScope(userId, null), null)).thenReturn(List.of(category(income, null, FinanceCategory.Type.INCOME, "I")));
 
         CursorPage<FinanceTransaction> page = transactionService.list(userId, filter(FinanceCategory.Type.EXPENSE, income, null),
                 FinanceTransactionSort.DEFAULT, new PageQuery(null, 10));
@@ -532,7 +533,7 @@ class FinanceTransactionServiceTest {
     void export_usesSameFilterResolutionAsList() {
         UUID childId = UUID.randomUUID();
         when(financeGroupPort.findCurrentGroupId(userId)).thenReturn(Optional.of(groupId));
-        when(financeCategoryPort.findSelectable(userId, groupId, null)).thenReturn(List.of(
+        when(financeCategoryPort.findSelectable(new FinanceScope(userId, groupId), null)).thenReturn(List.of(
                 category(categoryId, null, FinanceCategory.Type.EXPENSE, "식비"),
                 category(childId, categoryId, FinanceCategory.Type.EXPENSE, "외식")));
         FinanceTransaction t = personalTransaction();

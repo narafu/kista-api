@@ -5,6 +5,7 @@ import com.kista.api.finance.application.port.output.FinanceAccountPort;
 import com.kista.api.finance.application.port.output.FinanceCategoryPort;
 import com.kista.api.finance.application.port.output.FinanceGroupPort;
 import com.kista.api.finance.domain.model.AssetClass;
+import com.kista.api.finance.domain.model.FinanceScope;
 import com.kista.api.finance.domain.model.AssetSnapshot;
 import com.kista.api.finance.domain.model.AssetSnapshotAggregates.*;
 import com.kista.api.finance.domain.model.FinanceAccount;
@@ -55,8 +56,8 @@ class AssetSnapshotAggregateTest {
     void setUp() {
         lenient().when(financeGroupPort.findCurrentGroupId(userId)).thenReturn(Optional.empty());
         List<FinanceCategory> roots = FinanceCategory.ASSET_L1_DISPLAY_ORDER.stream().map(this::root).toList();
-        lenient().when(financeCategoryPort.findSelectable(userId, null, FinanceCategory.Type.ASSET)).thenReturn(roots);
-        lenient().when(assetSnapshotPort.findMyScope(userId, null, null, null, null)).thenReturn(snapshots);
+        lenient().when(financeCategoryPort.findSelectable(new FinanceScope(userId, null), FinanceCategory.Type.ASSET)).thenReturn(roots);
+        lenient().when(assetSnapshotPort.findMyScope(new FinanceScope(userId, null), null, null, null)).thenReturn(snapshots);
     }
 
     private FinanceCategory root(UUID id) {
@@ -158,7 +159,7 @@ class AssetSnapshotAggregateTest {
         selectable.add(new FinanceCategory(crypto, null, null, userId, FinanceCategory.Type.ASSET, "가상자산", 10, null));
         selectable.add(new FinanceCategory(cryptoChild, null, crypto, userId, FinanceCategory.Type.ASSET, "비트코인", 1, null));
         selectable.add(new FinanceCategory(gold, null, null, userId, FinanceCategory.Type.ASSET, "금", 5, null));
-        when(financeCategoryPort.findSelectable(userId, null, FinanceCategory.Type.ASSET)).thenReturn(selectable);
+        when(financeCategoryPort.findSelectable(new FinanceScope(userId, null), FinanceCategory.Type.ASSET)).thenReturn(selectable);
         add("2026-08-01", INVEST, AssetClass.EQUITY, 1_000);
         add("2026-08-01", cryptoChild, AssetClass.CRYPTO, 1_000_000);
         add("2026-08-01", LOAN, AssetClass.CASH, 300);

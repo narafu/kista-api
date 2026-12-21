@@ -5,6 +5,7 @@ import com.kista.api.finance.application.port.output.FinanceAccountPort;
 import com.kista.api.finance.application.port.output.FinanceCategoryPort;
 import com.kista.api.finance.application.port.output.FinanceGroupPort;
 import com.kista.api.finance.domain.model.AssetClass;
+import com.kista.api.finance.domain.model.FinanceScope;
 import com.kista.api.finance.domain.model.AssetSnapshot;
 import com.kista.api.finance.domain.model.AssetSnapshotListFilter;
 import com.kista.api.finance.domain.model.AssetSnapshotView;
@@ -77,8 +78,8 @@ class AssetSnapshotQueryServiceTest {
 
     private void scope(List<AssetSnapshot> snapshots, FinanceCategory... selectable) {
         when(financeGroupPort.findCurrentGroupId(userId)).thenReturn(Optional.of(groupId));
-        when(financeCategoryPort.findSelectable(userId, groupId, FinanceCategory.Type.ASSET)).thenReturn(List.of(selectable));
-        when(assetSnapshotPort.findMyScope(userId, groupId, LocalDate.of(2026, 8, 1), LocalDate.of(2026, 8, 31), null))
+        when(financeCategoryPort.findSelectable(new FinanceScope(userId, groupId), FinanceCategory.Type.ASSET)).thenReturn(List.of(selectable));
+        when(assetSnapshotPort.findMyScope(new FinanceScope(userId, groupId), LocalDate.of(2026, 8, 1), LocalDate.of(2026, 8, 31), null))
                 .thenReturn(snapshots);
     }
 
@@ -114,7 +115,7 @@ class AssetSnapshotQueryServiceTest {
         assertThat(views).extracting(AssetSnapshotView::accountName).containsExactly("증권", "증권", "은행", null);
         assertThat(views.getFirst().accountInstitution()).isEqualTo("토스증권");
         assertThat(views.getFirst().accountOwner()).isEqualTo("본인");
-        verify(financeCategoryPort, times(1)).findSelectable(any(), any(), any());
+        verify(financeCategoryPort, times(1)).findSelectable(any(), any());
         verify(financeCategoryPort, never()).findByIdOrThrow(any());
         verify(financeAccountPort, times(1)).findAllByIds(any());
         verify(financeAccountPort, never()).findByIdOrThrow(any());

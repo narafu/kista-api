@@ -1,6 +1,7 @@
 package com.kista.api.finance.application.service;
 
 import com.kista.api.finance.domain.model.RestoreBlockedException;
+import com.kista.api.finance.domain.model.FinanceScope;
 import com.kista.api.finance.domain.model.FinanceAccount;
 import com.kista.api.finance.domain.model.FinanceAccountCommand;
 import com.kista.api.finance.application.port.output.AssetSnapshotPort;
@@ -50,12 +51,12 @@ class FinanceAccountServiceTest {
     @DisplayName("list는 findCurrentGroupId로 얻은 currentGroupId로 조회")
     void list_queriesWithCurrentGroupId() {
         when(financeGroupPort.findCurrentGroupId(userId)).thenReturn(Optional.of(groupId));
-        when(accountPort.findMyScope(userId, groupId)).thenReturn(List.of(personalAccount()));
+        when(accountPort.findMyScope(new FinanceScope(userId, groupId))).thenReturn(List.of(personalAccount()));
 
         List<FinanceAccount> result = accountService.list(userId);
 
         assertThat(result).hasSize(1);
-        verify(accountPort).findMyScope(userId, groupId);
+        verify(accountPort).findMyScope(new FinanceScope(userId, groupId));
     }
 
     @Test
@@ -128,7 +129,7 @@ class FinanceAccountServiceTest {
     void delete_loadsThenVerifiesThenSoftDeletes() {
         when(accountPort.findByIdOrThrow(accountId)).thenReturn(personalAccount());
         when(financeGroupPort.findCurrentGroupId(userId)).thenReturn(Optional.empty());
-        when(assetSnapshotPort.existsVisibleByAccountId(accountId, userId, null)).thenReturn(false);
+        when(assetSnapshotPort.existsVisibleByAccountId(accountId, new FinanceScope(userId, null))).thenReturn(false);
 
         accountService.delete(accountId, userId);
 
@@ -140,7 +141,7 @@ class FinanceAccountServiceTest {
     void delete_withLinkedAssetSnapshots_throwsLinkedAssetSnapshotsException() {
         when(accountPort.findByIdOrThrow(accountId)).thenReturn(personalAccount());
         when(financeGroupPort.findCurrentGroupId(userId)).thenReturn(Optional.empty());
-        when(assetSnapshotPort.existsVisibleByAccountId(accountId, userId, null)).thenReturn(true);
+        when(assetSnapshotPort.existsVisibleByAccountId(accountId, new FinanceScope(userId, null))).thenReturn(true);
 
         assertThatThrownBy(() -> accountService.delete(accountId, userId))
                 .isInstanceOf(FinanceAccount.LinkedAssetSnapshotsException.class);

@@ -1,6 +1,7 @@
 package com.kista.api.finance.adapter.out.persistence;
 
 import com.kista.api.finance.domain.model.FinanceCategory;
+import com.kista.api.finance.domain.model.FinanceScope;
 import com.kista.api.finance.domain.model.FinanceTransaction;
 import com.kista.api.finance.domain.model.FinanceTransactionCursor;
 import com.kista.api.finance.domain.model.FinanceTransactionPageQuery;
@@ -32,14 +33,14 @@ public class FinanceTransactionPersistenceAdapter implements FinanceTransactionP
     private final Clock clock; // 현재 시각 기준 — 테스트에서 Clock.fixed 주입
 
     @Override
-    public List<FinanceTransaction> findMyScope(UUID userId, UUID currentGroupId, LocalDate from, LocalDate to) {
-        return jpaRepository.findMyScope(userId, currentGroupId, from, to).stream()
+    public List<FinanceTransaction> findMyScope(FinanceScope scope, LocalDate from, LocalDate to) {
+        return jpaRepository.findMyScope(scope.userId(), scope.groupId(), from, to).stream()
                 .map(FinanceTransactionEntity::toDomain)
                 .toList();
     }
 
     @Override
-    public LedgerActivity ledgerActivity(UUID userId, UUID groupId, LocalDate from, LocalDate to) {
+    public LedgerActivity ledgerActivity(FinanceScope scope, LocalDate from, LocalDate to) {
         // 가계부를 쓰는 사람인가: 내가 볼 수 있는 기록(내 개인 ∪ 현재 그룹)만 — 그룹원 개인 기록만으로는 사용자로 보지 않는다
         String mine = "deleted_at IS NULL AND ((group_id IS NULL AND user_id = CAST(:userId AS uuid)) OR group_id = CAST(:groupId AS uuid))";
         // 이번 달 등록했나: 여기에 현재 그룹 활성 멤버의 개인 기록까지 — 그룹에서 누구든 등록했으면 알리지 않는다
@@ -51,8 +52,8 @@ public class FinanceTransactionPersistenceAdapter implements FinanceTransactionP
                 + "EXISTS (SELECT 1 FROM finance.finance_transactions WHERE " + household + " AND transaction_date BETWEEN :from AND :to) "
                 + "OR EXISTS (SELECT 1 FROM finance.finance_asset_snapshots WHERE " + household + " AND entry_date BETWEEN :from AND :to)";
         Object[] row = (Object[]) entityManager.createNativeQuery(sql)
-                .setParameter("userId", userId)
-                .setParameter("groupId", groupId)
+                .setParameter("userId", scope.userId())
+                .setParameter("groupId", scope.groupId())
                 .setParameter("from", from)
                 .setParameter("to", to)
                 .getSingleResult();

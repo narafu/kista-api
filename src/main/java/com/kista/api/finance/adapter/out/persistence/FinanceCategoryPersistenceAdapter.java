@@ -1,6 +1,7 @@
 package com.kista.api.finance.adapter.out.persistence;
 
 import com.kista.api.finance.domain.model.FinanceCategory;
+import com.kista.api.finance.domain.model.FinanceScope;
 import com.kista.api.finance.domain.model.GroupHandover;
 import com.kista.api.finance.application.port.output.FinanceCategoryPort;
 import lombok.AccessLevel;
@@ -23,8 +24,16 @@ public class FinanceCategoryPersistenceAdapter implements FinanceCategoryPort {
     private final Clock clock; // 현재 시각 기준 — 테스트에서 Clock.fixed 주입
 
     @Override
-    public List<FinanceCategory> findSelectable(UUID userId, UUID currentGroupId, FinanceCategory.Type type) {
-        return jpaRepository.findSelectable(userId, currentGroupId, type == null ? null : type.name()).stream()
+    public List<FinanceCategory> findSelectable(FinanceScope scope, FinanceCategory.Type type) {
+        return jpaRepository.findSelectable(scope.userId(), scope.groupId(), type == null ? null : type.name()).stream()
+                .map(FinanceCategoryEntity::toDomain)
+                .toList();
+    }
+
+    @Override
+    public List<FinanceCategory> findSystem(FinanceCategory.Type type) {
+        // 사용자·그룹이 없으면 3-way 조건 중 시스템 전역(user_id·group_id 둘 다 NULL)만 남는다
+        return jpaRepository.findSelectable(null, null, type == null ? null : type.name()).stream()
                 .map(FinanceCategoryEntity::toDomain)
                 .toList();
     }

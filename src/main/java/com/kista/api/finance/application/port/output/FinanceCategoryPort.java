@@ -1,6 +1,7 @@
 package com.kista.api.finance.application.port.output;
 
 import com.kista.api.finance.domain.model.FinanceCategory;
+import com.kista.api.finance.domain.model.FinanceScope;
 import com.kista.api.finance.domain.model.GroupHandover;
 
 import java.util.Collection;
@@ -11,7 +12,10 @@ import java.util.UUID;
 
 public interface FinanceCategoryPort {
     // 폼 선택지용 — 활성 행만(시스템 전역 ∪ 내 개인 ∪ 내 그룹), type 지정 시 필터링. §4.2의 (A) 읽기 모드.
-    List<FinanceCategory> findSelectable(UUID userId, UUID currentGroupId, FinanceCategory.Type type);
+    List<FinanceCategory> findSelectable(FinanceScope scope, FinanceCategory.Type type);
+
+    // 시스템 카테고리만(활성) — 관리자 관리용
+    List<FinanceCategory> findSystem(FinanceCategory.Type type);
 
     // 삭제 여부 무관 조회 — 과거 거래·자산 기록의 카테고리 이름 렌더링 전용. 수정 같은 쓰기 경로에서
     // 쓰면 안 됨(FinanceCategory에 deletedAt 필드가 없어 save()가 merge 시 삭제 상태를 조용히

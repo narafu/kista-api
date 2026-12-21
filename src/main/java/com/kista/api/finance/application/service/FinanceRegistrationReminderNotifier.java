@@ -43,7 +43,7 @@ public class FinanceRegistrationReminderNotifier {
             // 한 사용자 실패가 나머지 알림을 막지 않게 사용자 단위로 격리한다
             try {
                 FinanceScope scope = FinanceAccessSupport.scopeOf(userId, financeGroupPort);
-                if (financeTransactionPort.ledgerActivity(userId, scope.groupId(), from, to).needsReminder()) {
+                if (financeTransactionPort.ledgerActivity(scope, from, to).needsReminder()) {
                     eventPublisher.publishEvent(new FinanceRegistrationReminderDueEvent(userId, REMINDER_TITLE, body));
                 }
             } catch (Exception e) {

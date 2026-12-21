@@ -3,6 +3,7 @@ package com.kista.api.finance.adapter.out.persistence;
 import com.kista.shared.support.DataJpaTestBase;
 import com.kista.shared.platform.crypto.AccountNoHasher;
 import com.kista.api.finance.domain.model.FinanceAccount;
+import com.kista.api.finance.domain.model.FinanceScope;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.parallel.Execution;
@@ -73,7 +74,7 @@ class FinanceAccountPersistenceAdapterTest extends DataJpaTestBase {
         FinanceAccount second = adapter.save(groupAccount("중복계좌명", "222"));
 
         assertThat(second.id()).isNotEqualTo(first.id());
-        assertThat(adapter.findMyScope(userId, groupId))
+        assertThat(adapter.findMyScope(new FinanceScope(userId, groupId)))
                 .extracting(FinanceAccount::name)
                 .containsExactlyInAnyOrder("중복계좌명", "중복계좌명");
     }
@@ -96,7 +97,7 @@ class FinanceAccountPersistenceAdapterTest extends DataJpaTestBase {
         adapter.softDelete(saved.id());
 
         assertThat(adapter.findById(saved.id())).isPresent();
-        assertThat(adapter.findMyScope(userId, groupId)).isEmpty();
+        assertThat(adapter.findMyScope(new FinanceScope(userId, groupId))).isEmpty();
     }
 
     @Test
@@ -116,7 +117,7 @@ class FinanceAccountPersistenceAdapterTest extends DataJpaTestBase {
         FinanceAccount myGroup = adapter.save(groupAccount("내그룹계좌", null));
         FinanceAccount othersPersonal = adapter.save(personalAccount(otherUserId, "타인개인계좌", null));
 
-        var result = adapter.findMyScope(userId, groupId);
+        var result = adapter.findMyScope(new FinanceScope(userId, groupId));
 
         assertThat(result).extracting(FinanceAccount::id)
                 .contains(myPersonal.id(), myGroup.id())
@@ -128,7 +129,7 @@ class FinanceAccountPersistenceAdapterTest extends DataJpaTestBase {
         FinanceAccount myPersonal = adapter.save(personalAccount(userId, "내개인계좌", null));
         FinanceAccount myGroup = adapter.save(groupAccount("내그룹계좌", null));
 
-        var result = adapter.findMyScope(userId, null);
+        var result = adapter.findMyScope(new FinanceScope(userId, null));
 
         assertThat(result).extracting(FinanceAccount::id)
                 .contains(myPersonal.id())
@@ -203,11 +204,11 @@ class FinanceAccountPersistenceAdapterTest extends DataJpaTestBase {
     void restore_bringsSoftDeletedAccountBackIntoMyScope() {
         FinanceAccount saved = adapter.save(groupAccount("삭제예정계좌", null));
         adapter.softDelete(saved.id());
-        assertThat(adapter.findMyScope(userId, groupId)).isEmpty();
+        assertThat(adapter.findMyScope(new FinanceScope(userId, groupId))).isEmpty();
 
         adapter.restore(saved.id());
 
-        assertThat(adapter.findMyScope(userId, groupId)).extracting(FinanceAccount::id).containsExactly(saved.id());
+        assertThat(adapter.findMyScope(new FinanceScope(userId, groupId))).extracting(FinanceAccount::id).containsExactly(saved.id());
         assertThat(adapter.findActiveById(saved.id())).isPresent();
     }
 }

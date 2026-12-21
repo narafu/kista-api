@@ -1,6 +1,7 @@
 package com.kista.api.finance.application.service;
 
 import com.kista.api.finance.domain.model.MonthlyClosing;
+import com.kista.api.finance.domain.model.FinanceScope;
 import com.kista.api.finance.application.port.output.FinanceGroupPort;
 import com.kista.api.finance.application.port.output.MonthlyClosingPort;
 import org.junit.jupiter.api.DisplayName;
@@ -35,12 +36,12 @@ class MonthlyClosingServiceTest {
     void list_queriesWithCurrentGroupId() {
         when(financeGroupPort.findCurrentGroupId(userId)).thenReturn(Optional.of(groupId));
         MonthlyClosing closing = new MonthlyClosing(UUID.randomUUID(), groupId, userId, "2026-01", false, null, null);
-        when(monthlyClosingPort.findActiveScope(userId, groupId)).thenReturn(List.of(closing));
+        when(monthlyClosingPort.findActiveScope(new FinanceScope(userId, groupId))).thenReturn(List.of(closing));
 
         List<MonthlyClosing> result = monthlyClosingService.list(userId);
 
         assertThat(result).hasSize(1);
-        verify(monthlyClosingPort).findActiveScope(userId, groupId);
+        verify(monthlyClosingPort).findActiveScope(new FinanceScope(userId, groupId));
     }
 
     @Test
@@ -52,7 +53,7 @@ class MonthlyClosingServiceTest {
         MonthlyClosing personalOpen = new MonthlyClosing(UUID.randomUUID(), null, userId, "2026-02", false, null, null);
         MonthlyClosing groupOpen2 = new MonthlyClosing(UUID.randomUUID(), groupId, userId, "2026-02", false, null, null);
         MonthlyClosing personalOnly = new MonthlyClosing(UUID.randomUUID(), null, userId, "2026-03", true, null, null);
-        when(monthlyClosingPort.findActiveScope(userId, groupId))
+        when(monthlyClosingPort.findActiveScope(new FinanceScope(userId, groupId)))
                 .thenReturn(List.of(groupOpen, personalClosed, personalOpen, groupOpen2, personalOnly));
 
         assertThat(monthlyClosingService.list(userId)).containsExactly(personalClosed, groupOpen2, personalOnly);

@@ -54,10 +54,10 @@ public class AssetSnapshotQueryService {
     // 나머지 조건(자산군·시장·메모)은 한 달치를 읽은 뒤 메모리에서 거른다
     public List<AssetSnapshotView> list(UUID userId, AssetSnapshotListFilter filter) {
         FinanceScope scope = FinanceAccessSupport.scopeOf(userId, financeGroupPort);
-        List<FinanceCategory> selectable = financeCategoryPort.findSelectable(userId, scope.groupId(), FinanceCategory.Type.ASSET);
+        List<FinanceCategory> selectable = financeCategoryPort.findSelectable(scope, FinanceCategory.Type.ASSET);
         Set<UUID> categoryIds = filter.categoryId() == null ? null : FinanceCategory.subtreeIds(selectable, filter.categoryId());
         MemoSearch memo = MemoSearch.of(filter.memo()); // 거래 목록과 같은 메모 검색 규칙
-        List<AssetSnapshot> snapshots = assetSnapshotPort.findMyScope(userId, scope.groupId(),
+        List<AssetSnapshot> snapshots = assetSnapshotPort.findMyScope(scope,
                         filter.month().atDay(1), filter.month().atEndOfMonth(), filter.filterUserId()).stream()
                 .filter(a -> categoryIds == null || categoryIds.contains(a.categoryId()))
                 .filter(a -> filter.assetClass() == null || a.assetClass() == filter.assetClass())
@@ -210,11 +210,11 @@ public class AssetSnapshotQueryService {
     // 루트까지 보충한다(수입·소비·저축 집계와 같은 규칙)
     private AssetRows rowsByMonth(UUID userId) {
         FinanceScope scope = FinanceAccessSupport.scopeOf(userId, financeGroupPort);
-        List<FinanceCategory> selectable = financeCategoryPort.findSelectable(userId, scope.groupId(), FinanceCategory.Type.ASSET);
+        List<FinanceCategory> selectable = financeCategoryPort.findSelectable(scope, FinanceCategory.Type.ASSET);
         FinanceCategoryLookup lookup = new FinanceCategoryLookup(financeCategoryPort, selectable);
         Map<YearMonth, List<Row>> byMonth = new TreeMap<>();
         Map<UUID, FinanceCategory> rowRoots = new LinkedHashMap<>(); // 기록이 닿는 루트(삭제된 것 포함)
-        for (AssetSnapshot s : assetSnapshotPort.findMyScope(userId, scope.groupId(), null, null, null)) {
+        for (AssetSnapshot s : assetSnapshotPort.findMyScope(scope, null, null, null)) {
             // 임의 depth 트리 루트까지 거슬러 올라감(AssetSnapshotQueryService.views와 같은 lookup 규칙)
             FinanceCategory root = lookup.rootOf(s.categoryId());
             rowRoots.putIfAbsent(root.id(), root);

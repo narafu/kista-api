@@ -1,6 +1,7 @@
 package com.kista.api.finance.application.service;
 
 import com.kista.api.finance.domain.model.FinanceBudget;
+import com.kista.api.finance.domain.model.FinanceScope;
 import com.kista.api.finance.domain.model.FinanceBudgetCommand;
 import com.kista.api.finance.domain.model.FinanceCategory;
 import com.kista.api.finance.application.port.output.FinanceBudgetPort;
@@ -59,12 +60,12 @@ class FinanceBudgetServiceTest {
     @DisplayName("list는 findCurrentGroupId로 얻은 currentGroupId로 조회")
     void list_queriesWithCurrentGroupId() {
         when(financeGroupPort.findCurrentGroupId(userId)).thenReturn(Optional.of(groupId));
-        when(budgetPort.findMyScope(userId, groupId, categoryId, null)).thenReturn(List.of(personalBudget()));
+        when(budgetPort.findMyScope(new FinanceScope(userId, groupId), categoryId, null)).thenReturn(List.of(personalBudget()));
 
         List<FinanceBudget> result = budgetService.list(userId, categoryId, null);
 
         assertThat(result).hasSize(1);
-        verify(budgetPort).findMyScope(userId, groupId, categoryId, null);
+        verify(budgetPort).findMyScope(new FinanceScope(userId, groupId), categoryId, null);
     }
 
     // shareToGroup=false면 개인 소유(groupId=null)로 저장된다.

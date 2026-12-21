@@ -32,7 +32,7 @@ public class FinanceBudgetService {
     @Transactional(readOnly = true)
     public List<FinanceBudget> list(UUID userId, UUID categoryId, LocalDate date) {
         FinanceScope scope = FinanceAccessSupport.scopeOf(userId, financeGroupPort);
-        return budgetPort.findMyScope(userId, scope.groupId(), categoryId, date);
+        return budgetPort.findMyScope(scope, categoryId, date);
     }
 
     // shareToGroup=true면 소유자의 현재 그룹 소유로, false면 개인 소유로 원자적 생성한다.

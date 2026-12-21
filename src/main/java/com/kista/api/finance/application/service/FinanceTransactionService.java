@@ -75,7 +75,7 @@ public class FinanceTransactionService {
         if (filter.categoryId() == null) {
             return null;
         }
-        List<FinanceCategory> selectable = financeCategoryPort.findSelectable(scope.userId(), scope.groupId(), null);
+        List<FinanceCategory> selectable = financeCategoryPort.findSelectable(scope, null);
         FlowCategoryIndex index = FlowCategoryIndex.of(selectable);
         Set<UUID> ids = new HashSet<>(index.ids());
         ids.retainAll(FinanceCategory.subtreeIds(selectable, filter.categoryId()));

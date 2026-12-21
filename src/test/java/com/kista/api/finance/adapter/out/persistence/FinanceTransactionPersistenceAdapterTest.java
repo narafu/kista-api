@@ -2,6 +2,7 @@ package com.kista.api.finance.adapter.out.persistence;
 
 import com.kista.shared.support.DataJpaTestBase;
 import com.kista.api.finance.domain.model.FinanceCategory;
+import com.kista.api.finance.domain.model.FinanceScope;
 import com.kista.api.finance.domain.model.FinanceTransaction;
 import com.kista.api.finance.domain.model.FinanceTransactionCursor;
 import com.kista.api.finance.domain.model.FinanceTransactionPageQuery;
@@ -90,24 +91,24 @@ class FinanceTransactionPersistenceAdapterTest extends DataJpaTestBase {
         UUID stranger = UUID.randomUUID();
         jdbcTemplate.update("INSERT INTO users (id, kakao_id, status, role, created_at, updated_at) VALUES (?, ?, 'ACTIVE', 'USER', now(), now())",
                 stranger, "kakao_" + stranger);
-        assertThat(adapter.ledgerActivity(userId, null, from, to)).isEqualTo(new LedgerActivity(false, false));
+        assertThat(adapter.ledgerActivity(new FinanceScope(userId, null), from, to)).isEqualTo(new LedgerActivity(false, false));
 
         // 남의 개인 기록과 삭제된 내 기록은 세지 않는다
         adapter.save(personalTransaction(CATEGORY_A, stranger, LocalDate.of(2026, 8, 3), 1_000L));
         adapter.softDelete(adapter.save(personalTransaction(CATEGORY_A, userId, LocalDate.of(2026, 8, 3), 1_000L)).id());
-        assertThat(adapter.ledgerActivity(userId, null, from, to)).isEqualTo(new LedgerActivity(false, false));
+        assertThat(adapter.ledgerActivity(new FinanceScope(userId, null), from, to)).isEqualTo(new LedgerActivity(false, false));
 
         // 지난달 내 개인 자산 기록 — 가계부는 쓰지만 이번 달 기록은 없다
         jdbcTemplate.update("INSERT INTO finance_asset_snapshots (id, category_id, user_id, entry_date, asset_class, market, amount) "
                 + "VALUES (?, 'f1000000-0000-4000-8000-000000000401', ?, ?, 'CASH', 'DOMESTIC', 1)", UUID.randomUUID(), userId, LocalDate.of(2026, 7, 31));
-        assertThat(adapter.ledgerActivity(userId, null, from, to)).isEqualTo(new LedgerActivity(true, false));
+        assertThat(adapter.ledgerActivity(new FinanceScope(userId, null), from, to)).isEqualTo(new LedgerActivity(true, false));
 
         // 같은 그룹원(otherUserId)의 이번 달 개인 거래 — "그룹 내 누구든 등록했으면 스킵"
         jdbcTemplate.update("INSERT INTO finance_group_members (id, group_id, user_id, role) VALUES (?, ?, ?, 'OWNER'), (?, ?, ?, 'MEMBER')",
                 UUID.randomUUID(), groupId, userId, UUID.randomUUID(), groupId, otherUserId);
         adapter.save(personalTransaction(CATEGORY_A, otherUserId, LocalDate.of(2026, 8, 20), 1_000L));
-        assertThat(adapter.ledgerActivity(userId, groupId, from, to)).isEqualTo(new LedgerActivity(true, true));
-        assertThat(adapter.ledgerActivity(userId, null, from, to)).isEqualTo(new LedgerActivity(true, false)); // 무그룹이면 개인만
+        assertThat(adapter.ledgerActivity(new FinanceScope(userId, groupId), from, to)).isEqualTo(new LedgerActivity(true, true));
+        assertThat(adapter.ledgerActivity(new FinanceScope(userId, null), from, to)).isEqualTo(new LedgerActivity(true, false)); // 무그룹이면 개인만
     }
 
     @Test
@@ -118,15 +119,15 @@ class FinanceTransactionPersistenceAdapterTest extends DataJpaTestBase {
         LocalDate from = LocalDate.of(2026, 8, 1);
         LocalDate to = LocalDate.of(2026, 8, 31);
 
-        assertThat(adapter.ledgerActivity(userId, groupId, from, to).needsReminder()).isFalse(); // 나는 가계부를 쓴 적이 없다
-        assertThat(adapter.ledgerActivity(otherUserId, groupId, from, to).needsReminder()).isTrue();
+        assertThat(adapter.ledgerActivity(new FinanceScope(userId, groupId), from, to).needsReminder()).isFalse(); // 나는 가계부를 쓴 적이 없다
+        assertThat(adapter.ledgerActivity(new FinanceScope(otherUserId, groupId), from, to).needsReminder()).isTrue();
     }
 
     @Test
     void ledgerActivity_groupRecordCountsForEveryMember() {
         adapter.save(groupTransaction(CATEGORY_A, otherUserId, LocalDate.of(2026, 8, 31), 1_000L));
 
-        assertThat(adapter.ledgerActivity(userId, groupId, LocalDate.of(2026, 8, 1), LocalDate.of(2026, 8, 31)))
+        assertThat(adapter.ledgerActivity(new FinanceScope(userId, groupId), LocalDate.of(2026, 8, 1), LocalDate.of(2026, 8, 31)))
                 .isEqualTo(new LedgerActivity(true, true));
     }
 
@@ -164,7 +165,7 @@ class FinanceTransactionPersistenceAdapterTest extends DataJpaTestBase {
         adapter.save(groupTransaction(CATEGORY_A, userId, LocalDate.of(2026, 5, 31), 30_000L)); // 하한 밖
         adapter.save(groupTransaction(CATEGORY_A, userId, LocalDate.of(2026, 7, 1), 40_000L));  // 상한 밖
 
-        var result = adapter.findMyScope(userId, groupId, LocalDate.of(2026, 6, 1), LocalDate.of(2026, 6, 30));
+        var result = adapter.findMyScope(new FinanceScope(userId, groupId), LocalDate.of(2026, 6, 1), LocalDate.of(2026, 6, 30));
 
         assertThat(result).extracting(FinanceTransaction::id).containsExactlyInAnyOrder(first.id(), last.id());
     }
@@ -174,7 +175,7 @@ class FinanceTransactionPersistenceAdapterTest extends DataJpaTestBase {
         adapter.save(groupTransaction(CATEGORY_A, userId, LocalDate.of(2026, 1, 1), 1_000L));
         adapter.save(groupTransaction(CATEGORY_B, otherUserId, LocalDate.of(2026, 2, 1), 2_000L));
 
-        var result = adapter.findMyScope(userId, groupId, null, null);
+        var result = adapter.findMyScope(new FinanceScope(userId, groupId), null, null);
 
         assertThat(result).hasSize(2);
     }
@@ -187,7 +188,7 @@ class FinanceTransactionPersistenceAdapterTest extends DataJpaTestBase {
         FinanceTransaction myGroup = adapter.save(groupTransaction(CATEGORY_A, userId, LocalDate.of(2026, 5, 2), 2_000L));
         FinanceTransaction othersPersonal = adapter.save(personalTransaction(CATEGORY_A, otherUserId, LocalDate.of(2026, 5, 3), 3_000L));
 
-        var result = adapter.findMyScope(userId, groupId, null, null);
+        var result = adapter.findMyScope(new FinanceScope(userId, groupId), null, null);
 
         assertThat(result).extracting(FinanceTransaction::id)
                 .contains(myPersonal.id(), myGroup.id())
@@ -199,7 +200,7 @@ class FinanceTransactionPersistenceAdapterTest extends DataJpaTestBase {
         FinanceTransaction myPersonal = adapter.save(personalTransaction(CATEGORY_A, userId, LocalDate.of(2026, 5, 1), 1_000L));
         FinanceTransaction myGroup = adapter.save(groupTransaction(CATEGORY_A, userId, LocalDate.of(2026, 5, 2), 2_000L));
 
-        var result = adapter.findMyScope(userId, null, null, null);
+        var result = adapter.findMyScope(new FinanceScope(userId, null), null, null);
 
         assertThat(result).extracting(FinanceTransaction::id)
                 .contains(myPersonal.id())
@@ -332,13 +333,13 @@ class FinanceTransactionPersistenceAdapterTest extends DataJpaTestBase {
         entityManager.clear();
 
         // 집계가 쓰는 findMyScope에서 빠지고, 삭제 행 조회는 가능
-        assertThat(adapter.findMyScope(userId, null, null, null)).extracting(FinanceTransaction::id).doesNotContain(saved.id());
+        assertThat(adapter.findMyScope(new FinanceScope(userId, null), null, null)).extracting(FinanceTransaction::id).doesNotContain(saved.id());
         assertThat(adapter.findIncludingDeleted(saved.id())).isPresent();
 
         adapter.restore(saved.id());
         entityManager.clear();
 
-        assertThat(adapter.findMyScope(userId, null, null, null)).extracting(FinanceTransaction::id).contains(saved.id());
+        assertThat(adapter.findMyScope(new FinanceScope(userId, null), null, null)).extracting(FinanceTransaction::id).contains(saved.id());
         assertThat(adapter.findById(saved.id())).isPresent();
     }
 

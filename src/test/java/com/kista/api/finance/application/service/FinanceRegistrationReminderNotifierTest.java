@@ -5,6 +5,7 @@ import com.kista.api.finance.application.port.output.FinanceGroupPort;
 import com.kista.api.finance.application.port.output.FinanceMemberPort;
 import com.kista.api.finance.application.port.output.FinanceTransactionPort;
 import com.kista.api.finance.domain.model.LedgerActivity;
+import com.kista.api.finance.domain.model.FinanceScope;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.springframework.context.ApplicationEventPublisher;
@@ -17,7 +18,7 @@ import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
@@ -46,10 +47,10 @@ class FinanceRegistrationReminderNotifierTest {
         when(financeMemberPort.activeMemberIds()).thenReturn(List.of(registered, missing, neverUsed, groupMember));
         when(financeGroupPort.findCurrentGroupId(any())).thenReturn(Optional.empty());
         when(financeGroupPort.findCurrentGroupId(groupMember)).thenReturn(Optional.of(groupId));
-        when(financeTransactionPort.ledgerActivity(registered, null, FROM, TO)).thenReturn(new LedgerActivity(true, true));
-        when(financeTransactionPort.ledgerActivity(missing, null, FROM, TO)).thenReturn(new LedgerActivity(true, false));
-        when(financeTransactionPort.ledgerActivity(neverUsed, null, FROM, TO)).thenReturn(new LedgerActivity(false, false));
-        when(financeTransactionPort.ledgerActivity(groupMember, groupId, FROM, TO)).thenReturn(new LedgerActivity(true, true));
+        when(financeTransactionPort.ledgerActivity(new FinanceScope(registered, null), FROM, TO)).thenReturn(new LedgerActivity(true, true));
+        when(financeTransactionPort.ledgerActivity(new FinanceScope(missing, null), FROM, TO)).thenReturn(new LedgerActivity(true, false));
+        when(financeTransactionPort.ledgerActivity(new FinanceScope(neverUsed, null), FROM, TO)).thenReturn(new LedgerActivity(false, false));
+        when(financeTransactionPort.ledgerActivity(new FinanceScope(groupMember, groupId), FROM, TO)).thenReturn(new LedgerActivity(true, true));
 
         notifier.notifyUsersWithoutThisMonthRegistration(YearMonth.of(2026, 8));
 
@@ -67,8 +68,8 @@ class FinanceRegistrationReminderNotifierTest {
         UUID missing = UUID.randomUUID();
         when(financeMemberPort.activeMemberIds()).thenReturn(List.of(broken, missing));
         when(financeGroupPort.findCurrentGroupId(any())).thenReturn(Optional.empty());
-        when(financeTransactionPort.ledgerActivity(eq(broken), any(), any(), any())).thenThrow(new IllegalStateException("DB 오류입니다."));
-        when(financeTransactionPort.ledgerActivity(missing, null, FROM, TO)).thenReturn(new LedgerActivity(true, false));
+        when(financeTransactionPort.ledgerActivity(argThat(scope -> scope != null && scope.userId().equals(broken)), any(), any())).thenThrow(new IllegalStateException("DB 오류입니다."));
+        when(financeTransactionPort.ledgerActivity(new FinanceScope(missing, null), FROM, TO)).thenReturn(new LedgerActivity(true, false));
 
         notifier.notifyUsersWithoutThisMonthRegistration(YearMonth.of(2026, 8));
 

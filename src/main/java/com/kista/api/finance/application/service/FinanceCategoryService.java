@@ -33,7 +33,7 @@ public class FinanceCategoryService {
     // 조회 스코프는 항상 호출자의 현재 소속 그룹(서버 판단) — type null이면 전체 타입. sortOrder 순 flat 목록.
     @Transactional(readOnly = true)
     List<FinanceCategory> list(UUID userId, FinanceCategory.Type type) {
-        return categoryPort.findSelectable(userId, FinanceAccessSupport.scopeOf(userId, financeGroupPort).groupId(), type).stream()
+        return categoryPort.findSelectable(FinanceAccessSupport.scopeOf(userId, financeGroupPort), type).stream()
                 .sorted(Comparator.comparingInt(FinanceCategory::sortOrder))
                 .toList();
     }
@@ -173,8 +173,7 @@ public class FinanceCategoryService {
     // type null이면 전체 타입. sortOrder 순 flat 목록.
     @Transactional(readOnly = true)
     List<FinanceCategory> listSystem(FinanceCategory.Type type) {
-        // findSelectable(null, null, type)은 (userId IS NULL AND groupId IS NULL) 조건으로 시스템만 정확히 걸러진다.
-        return categoryPort.findSelectable(null, null, type).stream()
+        return categoryPort.findSystem(type).stream()
                 .sorted(Comparator.comparingInt(FinanceCategory::sortOrder))
                 .toList();
     }

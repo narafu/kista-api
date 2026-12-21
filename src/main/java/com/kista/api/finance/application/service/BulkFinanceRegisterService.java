@@ -1,6 +1,7 @@
 package com.kista.api.finance.application.service;
 
 import com.kista.api.finance.domain.model.AssetSnapshotCommand;
+import com.kista.api.finance.domain.model.FinanceScope;
 import com.kista.api.finance.domain.model.BulkFinanceRegisterResult;
 import com.kista.api.finance.domain.model.BulkFinanceRegisterResult.FailedItem;
 import com.kista.api.finance.domain.model.BulkFinanceRegisterResult.FailureCode;
@@ -110,19 +111,19 @@ public class BulkFinanceRegisterService {
     // 소스월의 거래·스냅샷을 카테고리 계층 그룹 트리로 묶는다 (kista-ui bulkRegisterPreview.ts 이식)
     @Transactional(readOnly = true)
     public BulkRegisterPreview preview(UUID userId, YearMonth sourceMonth) {
-        UUID groupId = FinanceAccessSupport.scopeOf(userId, financeGroupPort).groupId();
+        FinanceScope scope = FinanceAccessSupport.scopeOf(userId, financeGroupPort);
         var from = sourceMonth.atDay(1);
         var to = sourceMonth.atEndOfMonth();
 
         // 4유형 selectable 카테고리 인덱스(삭제된 카테고리는 없음) — 한 번에 조회
-        List<FinanceCategory> selectable = categoryPort.findSelectable(userId, groupId, null);
+        List<FinanceCategory> selectable = categoryPort.findSelectable(scope, null);
         Map<UUID, FinanceCategory> byId = new HashMap<>();
         selectable.forEach(c -> byId.put(c.id(), c));
 
         List<Item> income = new ArrayList<>();
         List<Item> expense = new ArrayList<>();
         List<Item> saving = new ArrayList<>();
-        for (FinanceTransaction t : transactionPort.findMyScope(userId, groupId, from, to)) {
+        for (FinanceTransaction t : transactionPort.findMyScope(scope, from, to)) {
             FinanceCategory category = byId.get(t.categoryId());
             List<PathSegment> path = category == null ? null : indexedPath(category, byId);
             if (path == null) continue; // 삭제된 카테고리의 거래는 어느 섹션에도 넣지 않는다
@@ -138,7 +139,7 @@ public class BulkFinanceRegisterService {
 
         // 자산은 목록과 같은 표시 보강(카테고리 경로·계좌, AssetSnapshotQueryService.views)을 쓴다
         List<Item> asset = new ArrayList<>();
-        List<AssetSnapshotView> views = assetSnapshotQueryService.views(assetSnapshotPort.findMyScope(userId, groupId, from, to, null),
+        List<AssetSnapshotView> views = assetSnapshotQueryService.views(assetSnapshotPort.findMyScope(scope, from, to, null),
                 new FinanceCategoryLookup(categoryPort, selectable));
         for (AssetSnapshotView v : views) {
             AssetSnapshot s = v.snapshot();

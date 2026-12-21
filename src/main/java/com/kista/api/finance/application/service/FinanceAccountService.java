@@ -28,7 +28,7 @@ public class FinanceAccountService {
 
     @Transactional(readOnly = true)
     public List<FinanceAccount> list(UUID userId) {
-        return accountPort.findMyScope(userId, FinanceAccessSupport.scopeOf(userId, financeGroupPort).groupId());
+        return accountPort.findMyScope(FinanceAccessSupport.scopeOf(userId, financeGroupPort));
     }
 
     // 신규 등록은 기본 개인 소유. shareToGroup=true면 등록자의 현재 그룹 소유로 원자적 생성.
@@ -57,7 +57,7 @@ public class FinanceAccountService {
     public void delete(UUID accountId, UUID userId) {
         FinanceAccount existing = accountPort.findByIdOrThrow(accountId);
         FinanceScope scope = FinanceAccessSupport.verifyAccessible(existing, userId, financeGroupPort);
-        if (assetSnapshotPort.existsVisibleByAccountId(accountId, userId, scope.groupId())) {
+        if (assetSnapshotPort.existsVisibleByAccountId(accountId, scope)) {
             throw new FinanceAccount.LinkedAssetSnapshotsException();
         }
         accountPort.softDelete(accountId);
