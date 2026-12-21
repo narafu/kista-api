@@ -6,13 +6,17 @@ import com.kista.api.finance.domain.model.FinanceCategoryNode;
 import com.kista.api.finance.application.port.output.FinanceCategoryPort;
 import com.kista.api.finance.application.port.output.FinanceGroupPort;
 import com.kista.api.finance.application.port.output.FinanceMemberPort;
+import com.kista.api.ops.application.event.AdminActionPerformedEvent;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.jspecify.annotations.Nullable;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.Comparator;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 @Slf4j
@@ -24,6 +28,7 @@ public class FinanceCategoryService {
     private final FinanceCategoryPort categoryPort;
     private final FinanceGroupPort financeGroupPort;
     private final FinanceMemberPort financeMemberPort; // 복구 시 입력자 탈퇴 여부 확인
+    private final ApplicationEventPublisher eventPublisher; // 시스템 카테고리 변경 감사 기록 — ops가 같은 트랜잭션에서 저장
 
     // 조회 스코프는 항상 호출자의 현재 소속 그룹(서버 판단) — type null이면 전체 타입. sortOrder 순 flat 목록.
     @Transactional(readOnly = true)
@@ -144,27 +149,37 @@ public class FinanceCategoryService {
         return FinanceCategoryNode.treeOf(listSystem(type));
     }
 
-    public FinanceCategory createSystem(FinanceCategoryCommand command) {
+    public FinanceCategory createSystem(UUID adminId, FinanceCategoryCommand command) {
         resolveParent(command.parentId(), null, null, command.type());
         FinanceCategory category = new FinanceCategory(null, null, command.parentId(), null,
                 command.type(), command.name(), command.sortOrder(), null);
         FinanceCategory saved = categoryPort.save(category);
-        log.info("시스템 카테고리 등록: categoryId={}", saved.id());
+        log.info("시스템 카테고리 등록: adminId={}, categoryId={}", adminId, saved.id());
+        audit(adminId, "FINANCE_SYSTEM_CATEGORY_CREATE", saved.id(), Map.of("type", saved.type().name(), "name", saved.name()));
         return saved;
     }
 
-    public FinanceCategory updateSystem(UUID categoryId, FinanceCategoryCommand command) {
+    public FinanceCategory updateSystem(UUID adminId, UUID categoryId, FinanceCategoryCommand command) {
         // requireSystem()이 아닌 삭제된 카테고리를 제외하는 조회 사용 — update()와 동일한 부활 방지 이유
         FinanceCategory existing = requireSystem(categoryPort.findActiveByIdOrThrow(categoryId));
         // type·parentId는 생성 후 불변 — update()와 동일한 정책. 시스템 카테고리는 groupId·userId가 둘 다 null이다
         // (requireSystem + V1 finance_categories_ownership_check)라 기존 값을 그대로 둬도 같다.
-        return categoryPort.save(existing.with(command));
+        FinanceCategory saved = categoryPort.save(existing.with(command));
+        log.info("시스템 카테고리 수정: adminId={}, categoryId={}", adminId, categoryId);
+        audit(adminId, "FINANCE_SYSTEM_CATEGORY_UPDATE", categoryId, Map.of("name", saved.name()));
+        return saved;
     }
 
-    public void deleteSystem(UUID categoryId) {
+    public void deleteSystem(UUID adminId, UUID categoryId) {
         requireSystem(categoryId);
         categoryPort.softDeleteWithChildren(categoryId);
-        log.info("시스템 카테고리 삭제: categoryId={}", categoryId);
+        log.info("시스템 카테고리 삭제: adminId={}, categoryId={}", adminId, categoryId);
+        audit(adminId, "FINANCE_SYSTEM_CATEGORY_DELETE", categoryId, null);
+    }
+
+    // 관리자 변경 감사 — 동기 리스너가 이 트랜잭션에 합류하므로 기록이 실패하면 변경도 되돌아간다
+    private void audit(UUID adminId, String action, UUID categoryId, @Nullable Map<String, Object> payload) {
+        eventPublisher.publishEvent(new AdminActionPerformedEvent(adminId, action, "FINANCE_CATEGORY", categoryId, payload));
     }
 
     // 대상이 시스템 카테고리가 아니면(즉 그룹 카테고리 id를 잘못 넘기면) 400으로 거부 — update()/delete()의
