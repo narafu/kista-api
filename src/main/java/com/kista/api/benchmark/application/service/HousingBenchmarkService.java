@@ -40,7 +40,7 @@ public class HousingBenchmarkService {
     // 걸러진 경우라, 저장 없이 "완료"로 끝나지 않도록 실패로 던져 FAILED 알림을 받는다
     private static <T> List<T> requireRows(List<T> rows, String label) {
         if (rows.isEmpty()) {
-            throw new IllegalStateException(label + " 수집 결과 0행 — 응답 형식이 바뀌었는지 확인 필요");
+            throw new IllegalStateException(label + " 수집 결과가 0행입니다. 응답 형식이 바뀌었는지 확인이 필요합니다.");
         }
         return rows;
     }
