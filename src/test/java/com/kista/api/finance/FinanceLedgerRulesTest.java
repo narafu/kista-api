@@ -155,6 +155,56 @@ class FinanceLedgerRulesTest {
         assertThatCode(() -> transactions.delete(mine.id(), a)).doesNotThrowAnyException();
     }
 
+    // ----- L10: 마감 판정은 기록의 장부 기준 -----
+
+    @Test
+    void L10_개인_마감_뒤_그룹에_들어가도_개인_기록의_마감이_풀리지_않고_목록에도_마감으로_보인다() {
+        FinanceTransaction mine = expense(a, false, SYS_EXPENSE_LIVING, 10_000);
+        closings.setCompleted(a, "2025-11", true);
+        groupOf(b, a); // 그룹의 11월은 미마감
+
+        assertThatThrownBy(() -> transactions.delete(mine.id(), a)).isInstanceOf(MonthlyClosing.MonthClosedException.class);
+        assertThatThrownBy(() -> expense(a, false, SYS_EXPENSE_LIVING, 1)).isInstanceOf(MonthlyClosing.MonthClosedException.class);
+        assertThatCode(() -> expense(a, true, SYS_EXPENSE_LIVING, 1)).doesNotThrowAnyException(); // 그룹 장부는 열려 있다
+        assertThat(closings.list(a)).filteredOn(c -> c.month().equals("2025-11"))
+                .singleElement().extracting(MonthlyClosing::completed).isEqualTo(true);
+    }
+
+    @Test
+    void L10_그룹_마감은_그룹원의_개인_기록도_막는다() {
+        groupOf(a, b);
+        FinanceTransaction bPersonal = expense(b, false, SYS_EXPENSE_LIVING, 10_000);
+        closings.setCompleted(a, "2025-11", true);
+
+        assertThatThrownBy(() -> transactions.delete(bPersonal.id(), b)).isInstanceOf(MonthlyClosing.MonthClosedException.class);
+        assertThatThrownBy(() -> expense(b, false, SYS_EXPENSE_LIVING, 1)).isInstanceOf(MonthlyClosing.MonthClosedException.class);
+    }
+
+    @Test
+    void L10_그룹원이_마감을_풀면_그룹에_들어오기_전_해_둔_개인_마감도_풀린다() {
+        FinanceTransaction mine = expense(a, false, SYS_EXPENSE_LIVING, 10_000);
+        closings.setCompleted(a, "2025-11", true);
+        groupOf(b, a);
+
+        closings.setCompleted(a, "2025-11", false);
+        em.flush();
+        em.clear(); // 네이티브 upsert는 1차 캐시의 마감 엔티티를 갱신하지 않는다 — 운영에서는 요청마다 새 트랜잭션
+
+        assertThat(closings.list(a)).filteredOn(c -> c.month().equals("2025-11"))
+                .singleElement().extracting(MonthlyClosing::completed).isEqualTo(false);
+        assertThatCode(() -> transactions.delete(mine.id(), a)).doesNotThrowAnyException();
+    }
+
+    @Test
+    void L10_그룹_기록을_남의_개인_장부로_보내는_해제는_소유자의_개인_마감도_본다() {
+        UUID g = groupOf(a, b);
+        FinanceTransaction t = expense(b, true, SYS_EXPENSE_LIVING, 10_000);
+        groups.leaveGroup(g, b, b);
+        closings.setCompleted(b, "2025-11", true); // 그룹을 떠난 b의 개인 11월 마감
+
+        assertThatThrownBy(() -> transactions.unshare(t.id(), a)).isInstanceOf(MonthlyClosing.MonthClosedException.class);
+    }
+
     @Test
     void 마감된_달은_그룹_기록_삭제가_막힌다() {
         groupOf(a, b);

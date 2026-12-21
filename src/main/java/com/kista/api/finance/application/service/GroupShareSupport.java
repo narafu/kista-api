@@ -7,6 +7,7 @@ import org.jspecify.annotations.Nullable;
 
 import java.util.Optional;
 import java.util.UUID;
+import java.util.function.Consumer;
 import java.util.function.UnaryOperator;
 
 // shareToGroup/unshare 공용 로직(13 U6: 공유 전환 한 곳) — FinanceAccount/FinanceBudget/FinanceTransaction/
@@ -28,16 +29,23 @@ final class GroupShareSupport {
         return shareToGroup ? requireCurrentGroup(Optional.ofNullable(scope.groupId())) : null;
     }
 
-    // 공유 전환 공용 흐름: 소유자 검증 → 내 장부의 기록인지 → 그룹 필수 → 멱등 판정 → withGroupId → 저장 → 로그.
-    // 서비스는 자기 가드(마감월·시스템 카테고리)를 먼저 부르고, 저장 방법(persist)만 넘긴다.
+    // 공유 전환 공용 흐름: 소유자 검증 → 내 장부의 기록인지 → 서비스 가드(마감월 등) → 그룹 필수 → 멱등 판정 →
+    // withGroupId → 저장 → 로그. 서비스는 권한과 무관한 자기 가드(시스템 카테고리)를 먼저 부르고, 권한 검사 뒤에 돌
+    // 가드(guard — 권한 없는 사람에게 마감 여부를 알리지 않도록 403이 409보다 먼저)와 저장 방법(persist)을 넘긴다.
     // 이미 같은 그룹에 공유된 상태면 저장 없이 existing을 그대로 돌려준다(멱등).
     static <T extends GroupShareable<T>> T share(T existing, FinanceScope scope,
                                                  String notOwnerMessage, String label, UnaryOperator<T> persist) {
+        return share(existing, scope, notOwnerMessage, label, t -> { }, persist);
+    }
+
+    static <T extends GroupShareable<T>> T share(T existing, FinanceScope scope, String notOwnerMessage, String label,
+                                                 Consumer<T> guard, UnaryOperator<T> persist) {
         if (!existing.isOwnedBy(scope.userId())) {
             throw new SecurityException(notOwnerMessage);
         }
         // 떠난 그룹에 남은 내 기록은 내 장부가 아니다 — 다른 그룹으로 옮기지 못한다(403)
         existing.verifyWritableIn(scope);
+        guard.accept(existing);
         UUID groupId = requireCurrentGroup(Optional.ofNullable(scope.groupId()));
         if (groupId.equals(existing.groupId())) {
             return existing; // 이미 같은 그룹에 공유된 상태
@@ -48,10 +56,16 @@ final class GroupShareSupport {
     }
 
     // 공유 해제 공용 흐름 — 현재 그 그룹 멤버면 누구나 가능(소유자 한정 아님, 문서화된 정책). 그룹을 떠난 입력자는 불가.
-    // 이미 개인 소유면 저장 없이 existing을 그대로 돌려준다(멱등).
+    // 이미 개인 소유면 저장 없이 existing을 그대로 돌려준다(멱등). guard는 share와 같이 권한 검사 뒤에 돈다.
     static <T extends GroupShareable<T>> T unshare(T existing, FinanceScope scope,
                                                    String label, UnaryOperator<T> persist) {
+        return unshare(existing, scope, label, t -> { }, persist);
+    }
+
+    static <T extends GroupShareable<T>> T unshare(T existing, FinanceScope scope, String label,
+                                                   Consumer<T> guard, UnaryOperator<T> persist) {
         existing.verifyWritableIn(scope);
+        guard.accept(existing);
         if (existing.groupId() == null) {
             return existing;
         }

@@ -69,12 +69,12 @@ public class AssetSnapshotService {
     public AssetSnapshot create(UUID userId, boolean shareToGroup, AssetSnapshotCommand command) {
         FinanceScope scope = FinanceAccessSupport.scopeOf(userId, financeGroupPort);
         verifyAssetCategory(scope, command.categoryId());
-        // 기록 점검 완료월에는 신규 등록 차단
-        monthlyClosingGuard.verifyMonthOpen(scope.groupId(), userId, command.entryDate());
         // 그룹 공유를 요청했는데 소속 그룹이 없으면 거부
         UUID ownerGroupId = GroupShareSupport.targetGroupId(shareToGroup, scope);
         AssetSnapshot snapshot = new AssetSnapshot(null, ownerGroupId, command.categoryId(), command.accountId(), userId,
                 command.entryDate(), command.assetClass(), command.market(), command.strategy(), command.memo(), command.amount(), null);
+        // 기록 점검 완료월에는 신규 등록 차단 — 들어갈 장부(그룹/개인) 기준
+        monthlyClosingGuard.verifyMonthOpen(scope, snapshot, command.entryDate());
         AssetSnapshot saved = assetSnapshotPort.save(snapshot);
         log.info("[userId={}] 자산 스냅샷 등록: snapshotId={}", userId, saved.id());
         return saved;
@@ -84,10 +84,11 @@ public class AssetSnapshotService {
         AssetSnapshot existing = assetSnapshotPort.findByIdOrThrow(snapshotId);
         FinanceScope scope = FinanceAccessSupport.verifyAccessible(existing, userId, financeGroupPort);
         verifyAssetCategory(scope, command.categoryId());
-        // 마감월에서 빼내기(existing) + 마감월로 넣기(command) 둘 다 차단
-        monthlyClosingGuard.verifyMonthOpen(scope.groupId(), userId, existing.entryDate());
-        monthlyClosingGuard.verifyMonthOpen(scope.groupId(), userId, command.entryDate());
-        return assetSnapshotPort.save(existing.with(command));
+        // 마감월에서 빼내기(existing) + 마감월로 넣기(command) 둘 다 차단 — 기록의 장부 기준
+        AssetSnapshot updated = existing.with(command);
+        monthlyClosingGuard.verifyMonthOpen(scope, existing, existing.entryDate());
+        monthlyClosingGuard.verifyMonthOpen(scope, updated, command.entryDate());
+        return assetSnapshotPort.save(updated);
     }
 
     // categoryId가 실제로 접근 가능하고(시스템이거나 본인/내 그룹 소유) type=ASSET인지 확인한다.
@@ -103,7 +104,7 @@ public class AssetSnapshotService {
         AssetSnapshot existing = assetSnapshotPort.findByIdOrThrow(snapshotId);
         FinanceScope scope = FinanceAccessSupport.verifyAccessible(existing, userId, financeGroupPort);
         // 마감월 기록은 삭제도 차단
-        monthlyClosingGuard.verifyMonthOpen(scope.groupId(), userId, existing.entryDate());
+        monthlyClosingGuard.verifyMonthOpen(scope, existing, existing.entryDate());
         assetSnapshotPort.softDelete(snapshotId);
         log.info("[userId={}] 자산 스냅샷 삭제: snapshotId={}", userId, snapshotId);
     }
@@ -113,7 +114,7 @@ public class AssetSnapshotService {
         AssetSnapshot existing = assetSnapshotPort.findIncludingDeleted(snapshotId)
                 .orElseThrow(() -> new NoSuchElementException("자산 기록을 찾을 수 없습니다: " + snapshotId));
         FinanceScope scope = FinanceAccessSupport.verifyRestorable(existing, userId, financeGroupPort, financeMemberPort);
-        monthlyClosingGuard.verifyMonthOpen(scope.groupId(), userId, existing.entryDate());
+        monthlyClosingGuard.verifyMonthOpen(scope, existing, existing.entryDate());
         // 계좌 삭제는 활성 스냅샷이 있으면 막힌다 — 그 뒤 스냅샷만 되살려 삭제된 계좌에 묶이지 않게 한다
         if (existing.accountId() != null && financeAccountPort.findActiveById(existing.accountId()).isEmpty()) {
             throw new IllegalStateException("연결된 계좌가 삭제되어 복구할 수 없습니다.");
@@ -126,10 +127,9 @@ public class AssetSnapshotService {
     public AssetSnapshot shareToGroup(UUID snapshotId, UUID userId) {
         AssetSnapshot existing = assetSnapshotPort.findByIdOrThrow(snapshotId);
         FinanceScope scope = FinanceAccessSupport.scopeOf(userId, financeGroupPort);
-        // 마감월 기록은 그룹 공유 전환도 차단
-        monthlyClosingGuard.verifyMonthOpen(scope.groupId(), userId, existing.entryDate());
-        return GroupShareSupport.share(existing, scope,
-                "본인 소유 자산 기록만 그룹에 공유할 수 있습니다", "자산 기록", assetSnapshotPort::save);
+        // 마감월 기록은 그룹 공유 전환도 차단 — 개인 기록 판정이 소유자 현재 그룹 마감까지 보므로 옮겨 갈 그룹 장부도 덮는다
+        return GroupShareSupport.share(existing, scope, "본인 소유 자산 기록만 그룹에 공유할 수 있습니다", "자산 기록",
+                s -> monthlyClosingGuard.verifyMonthOpen(scope, s, s.entryDate()), assetSnapshotPort::save);
     }
 
     // 그룹 공유 자산 기록을 개인 소유로 되돌린다. 소유자는 그대로 유지, groupId만 null로.
@@ -137,9 +137,11 @@ public class AssetSnapshotService {
     public AssetSnapshot unshare(UUID snapshotId, UUID userId) {
         AssetSnapshot existing = assetSnapshotPort.findByIdOrThrow(snapshotId);
         FinanceScope scope = FinanceAccessSupport.scopeOf(userId, financeGroupPort);
-        // 마감월 기록은 귀속 해제도 차단
-        monthlyClosingGuard.verifyMonthOpen(scope.groupId(), userId, existing.entryDate());
-        return GroupShareSupport.unshare(existing, scope, "자산 기록", assetSnapshotPort::save);
+        // 마감월 기록은 귀속 해제도 차단 — 나가는 그룹 장부와 들어갈 소유자 개인 장부 둘 다
+        return GroupShareSupport.unshare(existing, scope, "자산 기록", s -> {
+            monthlyClosingGuard.verifyMonthOpen(scope, s, s.entryDate());
+            monthlyClosingGuard.verifyMonthOpen(scope, s.withGroupId(null), s.entryDate());
+        }, assetSnapshotPort::save);
     }
 
     // ---- 집계 (UI entities/finance/lib/aggregate.ts와 같은 값) ----

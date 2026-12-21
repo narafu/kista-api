@@ -106,16 +106,17 @@ class FinanceMonthlyClosingPersistenceAdapterTest extends DataJpaTestBase {
         return otherId;
     }
 
-    // 목록은 쓰기 가드와 같은 either/or 범위 — 그룹 소속이면 그룹 행만(개인 행·타 유저 개인 행 제외).
+    // 목록은 내 개인 행 ∪ 현재 그룹 행(타 유저 개인 행 제외) — 월별 합치기는 MonthlyClosingService(L10)
     @Test
-    void findActiveScope_withGroup_returnsOnlyGroupRow() {
+    void findActiveScope_withGroup_returnsMyPersonalAndGroupRows() {
         adapter.upsert(null, userId, "2026-08", true);
         adapter.upsert(groupId, userId, "2026-08", false);
         adapter.upsert(null, insertOtherUser(), "2026-08", true);
 
         var result = adapter.findActiveScope(userId, groupId);
 
-        assertThat(result).extracting(MonthlyClosing::groupId).containsExactly(groupId);
+        assertThat(result).extracting(MonthlyClosing::groupId).containsExactlyInAnyOrder(null, groupId);
+        assertThat(result).extracting(MonthlyClosing::userId).containsOnly(userId);
     }
 
     @Test
@@ -130,7 +131,16 @@ class FinanceMonthlyClosingPersistenceAdapterTest extends DataJpaTestBase {
         assertThat(result).extracting(MonthlyClosing::userId).containsExactly(userId);
     }
 
-    // ----- isMonthClosed: 현재 그룹 있으면 그룹 마감, 없으면 개인 마감 (either/or) -----
+    // ----- isMonthClosed: 그룹 마감 행 또는 개인 마감 행 중 하나라도 완료면 마감 (합집합, null 축은 안 봄) -----
+
+    @Test
+    void isMonthClosed_personalRowClosed_isClosedEvenWithGroupAxis() {
+        adapter.upsert(null, userId, "2026-08", true);
+        adapter.upsert(groupId, userId, "2026-08", false);
+
+        assertThat(adapter.isMonthClosed(groupId, userId, "2026-08")).isTrue();
+        assertThat(adapter.isMonthClosed(groupId, null, "2026-08")).isFalse(); // 그룹 기록은 그룹 행만
+    }
 
     @Test
     void isMonthClosed_groupScope_completedTrue_returnsTrue() {
