@@ -1,6 +1,7 @@
 package com.kista.api.finance;
 
 import com.kista.api.finance.application.service.AssetSnapshotService;
+import com.kista.api.finance.application.service.FinanceFlowQueryService;
 import com.kista.api.finance.application.service.BulkFinanceRegisterService;
 import com.kista.api.finance.application.service.FinanceAccountService;
 import com.kista.api.finance.application.service.FinanceBudgetService;
@@ -71,6 +72,7 @@ class FinanceLedgerRulesTest {
     @Autowired JdbcTemplate jdbc;
     @Autowired EntityManager em;
     @Autowired FinanceTransactionService transactions;
+    @Autowired FinanceFlowQueryService flows;
     @Autowired FinanceGroupService groups;
     @Autowired MonthlyClosingService closings;
     @Autowired FinanceCategoryService categories;
@@ -108,7 +110,7 @@ class FinanceLedgerRulesTest {
 
     private long novExpense(UUID user) {
         em.flush();
-        return transactions.summary(user, FinanceCategory.Type.EXPENSE, NOV_PERIOD).total();
+        return flows.summary(user, FinanceCategory.Type.EXPENSE, NOV_PERIOD).total();
     }
 
     private FinanceCategory category(UUID user, boolean share, String name) {

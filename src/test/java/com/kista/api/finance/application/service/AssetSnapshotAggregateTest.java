@@ -33,15 +33,14 @@ import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
-@DisplayName("AssetSnapshotService 집계 단위 테스트 (UI aggregate.test.ts 짝)")
+@DisplayName("AssetSnapshotQueryService 집계 단위 테스트 (UI aggregate.test.ts 짝)")
 class AssetSnapshotAggregateTest {
 
     @Mock AssetSnapshotPort assetSnapshotPort;
     @Mock FinanceGroupPort financeGroupPort;
     @Mock FinanceCategoryPort financeCategoryPort;
     @Mock FinanceAccountPort financeAccountPort;
-    @Mock MonthlyClosingGuard monthlyClosingGuard;
-    @InjectMocks AssetSnapshotService service;
+    @InjectMocks AssetSnapshotQueryService service;
 
     private static final UUID INVEST = FinanceCategory.ASSET_L1_DISPLAY_ORDER.get(0);
     private static final UUID SAVINGS = FinanceCategory.ASSET_L1_DISPLAY_ORDER.get(1);

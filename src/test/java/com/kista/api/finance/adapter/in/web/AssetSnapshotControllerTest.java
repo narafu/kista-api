@@ -6,6 +6,7 @@ import com.kista.api.finance.domain.model.AssetSnapshotCommand;
 import com.kista.api.finance.domain.model.FinanceAccount;
 import com.kista.api.finance.domain.model.FinanceCategory;
 import com.kista.api.finance.domain.model.Market;
+import com.kista.api.finance.application.service.AssetSnapshotQueryService;
 import com.kista.api.finance.application.service.AssetSnapshotService;
 import com.kista.api.ops.application.port.output.AppErrorLogPort;
 import com.kista.api.finance.application.port.output.FinanceAccountPort;
@@ -47,6 +48,7 @@ class AssetSnapshotControllerTest {
 
     @MockitoBean AppErrorLogPort appErrorLogPort;
     @MockitoBean AssetSnapshotService assetSnapshotService;
+    @MockitoBean AssetSnapshotQueryService assetSnapshotQueryService;
     @MockitoBean FinanceCategoryPort financeCategoryPort;
     @MockitoBean FinanceAccountPort financeAccountPort;
 
@@ -260,7 +262,7 @@ class AssetSnapshotControllerTest {
                 new AssetClassAmount(AssetClass.EQUITY, 10L), 2,
                 List.of(new CategoryAmount(FinanceCategory.SYSTEM_LOAN_ID, 3L)),
                 List.of(new AssetClassAmount(AssetClass.EQUITY, 10L)));
-        when(assetSnapshotService.summary(USER_ID, aug))
+        when(assetSnapshotQueryService.summary(USER_ID, aug))
                 .thenReturn(new AssetSummaryResult(aug, List.of(aug), current, null));
 
         mockMvc.perform(get("/api/finance/asset-snapshots/summary").param("month", "2026-08")
@@ -276,7 +278,7 @@ class AssetSnapshotControllerTest {
     @Test
     void trend_returns200() throws Exception {
         YearMonth aug = YearMonth.of(2026, 8);
-        when(assetSnapshotService.trend(USER_ID, 6, null)).thenReturn(List.of(
+        when(assetSnapshotQueryService.trend(USER_ID, 6, null)).thenReturn(List.of(
                 new TrendPoint(aug, 7L, 10L, List.of(new CategoryAmount(FinanceCategory.SYSTEM_LOAN_ID, 3L)),
                         List.of(new AssetClassAmount(AssetClass.CASH, 0L)))));
 
@@ -290,7 +292,7 @@ class AssetSnapshotControllerTest {
     @Test
     void composition_returns200() throws Exception {
         YearMonth aug = YearMonth.of(2026, 8);
-        when(assetSnapshotService.composition(USER_ID, Basis.ASSET_CLASS, null, null)).thenReturn(List.of(
+        when(assetSnapshotQueryService.composition(USER_ID, Basis.ASSET_CLASS, null, null)).thenReturn(List.of(
                 new CompositionColumn(aug, 100L, List.of(new CompositionEntry("EQUITY", 100L, new BigDecimal("100.00"))))));
 
         mockMvc.perform(get("/api/finance/asset-snapshots/composition").param("basis", "ASSET_CLASS")
@@ -304,7 +306,7 @@ class AssetSnapshotControllerTest {
     @Test
     void check_returns200() throws Exception {
         YearMonth aug = YearMonth.of(2026, 8);
-        when(assetSnapshotService.check(USER_ID, aug)).thenReturn(new AssetCheckResult(aug, YearMonth.of(2026, 7),
+        when(assetSnapshotQueryService.check(USER_ID, aug)).thenReturn(new AssetCheckResult(aug, YearMonth.of(2026, 7),
                 List.of(FinanceCategory.SYSTEM_LOAN_ID),
                 List.of(new MissingAccount(null, "투자", AssetClass.EQUITY)),
                 List.of(new DateGroup(LocalDate.of(2026, 8, 1), 2))));

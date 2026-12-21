@@ -1170,7 +1170,7 @@ flows:
           화면이 보여주는 합계·추이·구성비·기록 점검·예산 대비와 일괄 등록 미리보기(지난달 기록을 카테고리 트리로 묶은 것)를 서버가 계산해 준다.
           조회 범위는 목록과 같은 내 기록 + 내 그룹 기록이고, 기준일은 서버 시각(KST)이다. 순자산은 대출 카테고리를 부채로 뺀다.
           삭제된 카테고리의 기록도 루트까지 이어 합계에 넣는다(수입·소비·저축·자산 같은 규칙). 자산 카테고리 내역은 고정 L1 4개 뒤에 사용자가 만든 루트를 붙인다.
-        code: [AssetSnapshotService#summary, AssetSnapshotService#trend, AssetSnapshotService#composition, AssetSnapshotService#check, FinanceTransactionService#summary, FinanceTransactionService#trend, FinanceTransactionService#budgetProgress, BulkFinanceRegisterService#preview]
+        code: [AssetSnapshotQueryService#summary, AssetSnapshotQueryService#trend, AssetSnapshotQueryService#composition, AssetSnapshotQueryService#check, FinanceFlowQueryService#summary, FinanceFlowQueryService#trend, FinanceFlowQueryService#budgetProgress, BulkFinanceRegisterService#preview]
         cond: 가계부 화면을 열거나 기간을 바꿀 때
         fail: 유형이 자산이거나 기간 범위가 틀리면 400.
 

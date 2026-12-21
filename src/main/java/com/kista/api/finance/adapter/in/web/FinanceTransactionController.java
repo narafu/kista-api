@@ -14,6 +14,7 @@ import org.springdoc.core.annotations.ParameterObject;
 import com.kista.api.finance.adapter.in.web.dto.FinanceTransactionListQuery;
 import com.kista.api.finance.adapter.in.web.dto.FinanceTransactionRequest;
 import com.kista.api.finance.adapter.in.web.dto.FinanceTransactionResponse;
+import com.kista.api.finance.application.service.FinanceFlowQueryService;
 import com.kista.api.finance.application.service.FinanceTransactionService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
@@ -43,6 +44,7 @@ import java.util.UUID;
 public class FinanceTransactionController {
 
     private final FinanceTransactionService financeTransactionService;
+    private final FinanceFlowQueryService financeFlowQueryService; // 요약·추이·예산 대비 실적
     private final Clock clock; // 기간 프리셋 환산용 KST 오늘
 
     @Operation(summary = "거래내역 목록 조회", description = "[페이지형] sort=<field>,<asc|desc>(field는 transactionDate|category|memo|amount, 방향 필수, 생략 시 transactionDate,desc, 동순위는 id 같은 방향). "
@@ -104,7 +106,7 @@ public class FinanceTransactionController {
             @RequestParam FinanceCategory.Type type,
             @RequestParam FlowPeriod.Mode mode,
             @RequestParam @DateTimeFormat(pattern = "yyyy-MM") YearMonth month) {
-        return FlowSummaryResponse.from(financeTransactionService.summary(userId, type, new FlowPeriod(month, mode)));
+        return FlowSummaryResponse.from(financeFlowQueryService.summary(userId, type, new FlowPeriod(month, mode)));
     }
 
     @Operation(summary = "거래 추이", description = "월간은 월별, 연간은 연도별 합계와 루트 카테고리별 합계. range 생략 시 가장 오래된 거래부터 전체.")
@@ -119,7 +121,7 @@ public class FinanceTransactionController {
             @RequestParam FlowPeriod.Mode mode,
             @RequestParam @DateTimeFormat(pattern = "yyyy-MM") YearMonth month,
             @RequestParam(required = false) Integer range) {
-        return FlowTrendResponse.from(financeTransactionService.trend(userId, type, new FlowPeriod(month, mode), range));
+        return FlowTrendResponse.from(financeFlowQueryService.trend(userId, type, new FlowPeriod(month, mode), range));
     }
 
     @Operation(summary = "예산 대비 실적", description = "예산 카테고리 트리(소계 포함)와 예산 없는 실적 카테고리.")
@@ -133,7 +135,7 @@ public class FinanceTransactionController {
             @RequestParam FinanceCategory.Type type,
             @RequestParam FlowPeriod.Mode mode,
             @RequestParam @DateTimeFormat(pattern = "yyyy-MM") YearMonth month) {
-        return BudgetProgressResponse.from(financeTransactionService.budgetProgress(userId, type, new FlowPeriod(month, mode)));
+        return BudgetProgressResponse.from(financeFlowQueryService.budgetProgress(userId, type, new FlowPeriod(month, mode)));
     }
 
     @Operation(summary = "거래내역 등록")

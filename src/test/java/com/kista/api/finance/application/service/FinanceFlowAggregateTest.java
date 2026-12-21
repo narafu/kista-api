@@ -35,16 +35,15 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.lenient;
 
 @ExtendWith(MockitoExtension.class)
-@DisplayName("FinanceTransactionService 거래 집계 단위 테스트")
+@DisplayName("FinanceFlowQueryService 거래 집계 단위 테스트")
 class FinanceFlowAggregateTest {
 
     @Mock FinanceTransactionPort transactionPort;
     @Mock FinanceGroupPort financeGroupPort;
     @Mock FinanceCategoryPort financeCategoryPort;
     @Mock FinanceBudgetPort budgetPort;
-    @Mock MonthlyClosingGuard monthlyClosingGuard;
 
-    private FinanceTransactionService service;
+    private FinanceFlowQueryService service;
 
     private static final LocalDate TODAY = LocalDate.of(2026, 8, 23);
     private final UUID userId = UUID.randomUUID();
@@ -81,8 +80,7 @@ class FinanceFlowAggregateTest {
     @BeforeEach
     void setUp() {
         Clock clock = Clock.fixed(TODAY.atTime(12, 0).atZone(ZoneId.of("Asia/Seoul")).toInstant(), ZoneId.of("Asia/Seoul"));
-        service = new FinanceTransactionService(transactionPort, financeGroupPort, financeCategoryPort,
-                monthlyClosingGuard, budgetPort, clock, null);
+        service = new FinanceFlowQueryService(transactionPort, financeGroupPort, financeCategoryPort, budgetPort, clock);
         lenient().when(financeGroupPort.findCurrentGroupId(userId)).thenReturn(Optional.empty());
         lenient().when(financeCategoryPort.findSelectable(userId, null, null))
                 .thenReturn(List.of(food, dining, lunch, dinner, grocery, transport, salary, saving));

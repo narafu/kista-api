@@ -1,6 +1,8 @@
 package com.kista.api.finance;
 
+import com.kista.api.finance.application.service.AssetSnapshotQueryService;
 import com.kista.api.finance.application.service.AssetSnapshotService;
+import com.kista.api.finance.application.service.FinanceFlowQueryService;
 import com.kista.api.finance.application.service.FinanceAccountService;
 import com.kista.api.finance.application.service.FinanceBudgetService;
 import com.kista.api.finance.application.service.FinanceCategoryService;
@@ -66,6 +68,8 @@ class FinanceGroupDataRulesTest {
     @Autowired JdbcTemplate jdbc;
     @Autowired EntityManager em;
     @Autowired FinanceTransactionService transactions;
+    @Autowired FinanceFlowQueryService flows;
+    @Autowired AssetSnapshotQueryService assetQueries;
     @Autowired FinanceGroupService groups;
     @Autowired FinanceCategoryService categories;
     @Autowired MonthlyClosingService closings;
@@ -99,7 +103,7 @@ class FinanceGroupDataRulesTest {
 
     private long novExpense(UUID user) {
         em.flush();
-        return transactions.summary(user, FinanceCategory.Type.EXPENSE, NOV_PERIOD).total();
+        return flows.summary(user, FinanceCategory.Type.EXPENSE, NOV_PERIOD).total();
     }
 
     private FinanceCategory category(UUID user, boolean share, UUID parentId, String name) {
@@ -230,7 +234,7 @@ class FinanceGroupDataRulesTest {
         em.clear();
 
         assertThat(novExpense(a)).isEqualTo(30_000);
-        assertThat(transactions.trend(a, FinanceCategory.Type.EXPENSE, NOV_PERIOD, 1).getFirst().amount()).isEqualTo(30_000);
+        assertThat(flows.trend(a, FinanceCategory.Type.EXPENSE, NOV_PERIOD, 1).getFirst().amount()).isEqualTo(30_000);
         // 소비 유형 목록에도 남아 합계와 목록이 맞는다
         assertThat(transactions.list(a, new FinanceTransactionListFilter(null, null, FinanceCategory.Type.EXPENSE, null, null, null),
                 FinanceTransactionSort.DEFAULT, new PageQuery(null, 10)).items()).hasSize(1);
@@ -244,7 +248,7 @@ class FinanceGroupDataRulesTest {
         assets.create(a, false, new AssetSnapshotCommand(root.id(), null, LocalDate.of(2025, 12, 31), AssetClass.CASH, Market.DOMESTIC, null, null, 1_000_000));
         em.flush();
 
-        var current = assets.summary(a, YearMonth.of(2025, 12)).current();
+        var current = assetQueries.summary(a, YearMonth.of(2025, 12)).current();
 
         assertThat(current.totalAssets()).isEqualTo(1_000_000);
         assertThat(current.categoryBreakdown()).hasSize(5).last()
