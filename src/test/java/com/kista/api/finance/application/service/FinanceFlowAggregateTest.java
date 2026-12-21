@@ -331,6 +331,22 @@ class FinanceFlowAggregateTest {
     }
 
     @Test
+    @DisplayName("L13: 연간 배정액(월 금액 × 개월 수)은 상한 금액에서도 정확하고, long을 넘으면 음수로 뒤집히지 않고 예외")
+    void budgetProgress_yearly_allocatedExactOrOverflowFails() {
+        lenient().when(budgetPort.findMyScope(userId, null, null, null))
+                .thenReturn(List.of(budget(food, "2025-01-01", com.kista.api.finance.domain.model.FinanceAmount.MAX)));
+        transactions();
+        assertThat(service.budgetProgress(userId, Type.EXPENSE, yearly("2025-03")).nodes().getFirst().allocated())
+                .isEqualTo(com.kista.api.finance.domain.model.FinanceAmount.MAX * 12);
+
+        // 상한 검증 전 데이터(예전 예산)처럼 큰 월 금액 — 예전엔 -4 같은 음수 배정액이 나왔다
+        lenient().when(budgetPort.findMyScope(userId, null, null, null))
+                .thenReturn(List.of(budget(food, "2025-01-01", Long.MAX_VALUE / 3)));
+        assertThatThrownBy(() -> service.budgetProgress(userId, Type.EXPENSE, yearly("2025-03")))
+                .isInstanceOf(ArithmeticException.class);
+    }
+
+    @Test
     @DisplayName("[flowAggregate.test] 연간 YTD: 예산 시작이 6월이면 올해 8월 기준 3개월(6~8월)만 할당")
     void budgetProgress_yearly_validMonthsFromStart() {
         lenient().when(budgetPort.findMyScope(userId, null, null, null)).thenReturn(List.of(budget(food, "2026-06-01", 100)));

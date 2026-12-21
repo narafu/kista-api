@@ -13,13 +13,14 @@ import jakarta.validation.constraints.Size;
 public record FinanceAccountRequest(
         @Schema(description = "계좌 타입", example = "SECURITIES")
         @NotNull(message = "계좌 타입은 필수입니다.") FinanceAccount.Type accountType,
-        @Schema(description = "계좌명", example = "토스증권 일반계좌")
-        @NotBlank(message = "계좌명은 필수입니다.") String name,
-        @Schema(description = "계좌번호 (선택, 숫자만)")
+        @Schema(description = "계좌명 (50자 이내, 앞뒤 공백 제거)", example = "토스증권 일반계좌")
+        @NotBlank(message = "계좌명은 필수입니다.") @Size(max = 50, message = "계좌명은 50자 이내여야 합니다.") String name,
+        @Schema(description = "계좌번호 (선택, 숫자만, 50자 이내)")
         @Pattern(regexp = "^\\d*$", message = "계좌번호는 숫자만 입력할 수 있습니다.")
+        @Size(max = 50, message = "계좌번호는 50자 이내여야 합니다.") // 암호문(AES-GCM Base64)이 컬럼 512자 안에 들도록
         @Nullable String accountNo,
-        @Schema(description = "메모 (선택)")
-        @Nullable String memo,
+        @Schema(description = "메모 (선택, 255자 이내)")
+        @Size(max = 255, message = "메모는 255자 이내여야 합니다.") @Nullable String memo,
         @Schema(description = "기관 (선택, 자유 입력)", example = "토스증권")
         @Size(max = 50, message = "기관은 50자 이내여야 합니다.") @Nullable String institution,
         @Schema(description = "소유자 (선택, 자유 입력)", example = "본인")

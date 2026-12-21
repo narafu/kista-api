@@ -160,6 +160,20 @@ class AssetSnapshotControllerTest {
     }
 
     @Test
+    void create_strategyOver50Chars_returns400FieldErrorNotDbError() throws Exception {
+        // L13: strategy 컬럼(50자)을 넘는 값은 저장까지 가지 않고 400 필드 거절이 된다(예전엔 DB 오류 500)
+        mockMvc.perform(post("/api/finance/asset-snapshots")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"categoryId\":\"" + UUID.randomUUID() + "\",\"entryDate\":\"2026-08-01\"," +
+                                "\"assetClass\":\"EQUITY\",\"market\":\"GLOBAL\",\"strategy\":\"" + "가".repeat(51) + "\",\"amount\":1000000}")
+                        .with(csrf()).with(authentication(userToken(USER_ID))))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.fieldErrors[0].field").value("strategy"));
+
+        verifyNoInteractions(assetSnapshotService);
+    }
+
+    @Test
     void delete_returns204() throws Exception {
         UUID id = UUID.randomUUID();
 

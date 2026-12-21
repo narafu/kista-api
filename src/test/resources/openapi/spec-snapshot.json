@@ -845,43 +845,6 @@
         "required" : [ "columns" ],
         "type" : "object"
       },
-      "AssetItem" : {
-        "properties" : {
-          "accountId" : {
-            "format" : "uuid",
-            "type" : [ "string", "null" ]
-          },
-          "amount" : {
-            "format" : "int64",
-            "minimum" : 0,
-            "type" : "integer"
-          },
-          "assetClass" : {
-            "enum" : [ "CASH", "EQUITY", "FIXED_INCOME", "COMMODITY", "CRYPTO", "REAL_ESTATE" ],
-            "type" : "string"
-          },
-          "categoryId" : {
-            "format" : "uuid",
-            "type" : "string"
-          },
-          "entryDate" : {
-            "format" : "date",
-            "type" : "string"
-          },
-          "market" : {
-            "enum" : [ "DOMESTIC", "GLOBAL" ],
-            "type" : "string"
-          },
-          "memo" : {
-            "type" : [ "string", "null" ]
-          },
-          "strategy" : {
-            "type" : [ "string", "null" ]
-          }
-        },
-        "required" : [ "amount", "assetClass", "categoryId", "entryDate", "market" ],
-        "type" : "object"
-      },
       "AssetSnapshotRequest" : {
         "properties" : {
           "accountId" : {
@@ -890,9 +853,10 @@
             "type" : [ "string", "null" ]
           },
           "amount" : {
-            "description" : "금액 (원화 정수, 0 이상)",
+            "description" : "금액 (원화 정수, 0 이상 1조 미만)",
             "example" : 1000000,
             "format" : "int64",
+            "maximum" : 999999999999,
             "minimum" : 0,
             "type" : "integer"
           },
@@ -908,7 +872,7 @@
             "type" : "string"
           },
           "entryDate" : {
-            "description" : "기준 날짜",
+            "description" : "기준 날짜 (1900-01-01 ~ 2100-12-31)",
             "example" : "2026-08-01",
             "format" : "date",
             "type" : "string"
@@ -920,12 +884,16 @@
             "type" : "string"
           },
           "memo" : {
-            "description" : "메모 (선택)",
+            "description" : "메모 (선택, 255자 이내)",
+            "maxLength" : 255,
+            "minLength" : 0,
             "type" : [ "string", "null" ]
           },
           "strategy" : {
-            "description" : "운용전략 (자유 입력, 선택 — 실제 자동매매 전략과 무관한 개인 메모)",
+            "description" : "운용전략 (자유 입력, 선택, 50자 이내 — 실제 자동매매 전략과 무관한 개인 메모)",
             "example" : "VR",
+            "maxLength" : 50,
+            "minLength" : 0,
             "type" : [ "string", "null" ]
           }
         },
@@ -1569,7 +1537,7 @@
         "properties" : {
           "assets" : {
             "items" : {
-              "$ref" : "#/components/schemas/AssetItem"
+              "$ref" : "#/components/schemas/AssetSnapshotRequest"
             },
             "maxItems" : 500,
             "minItems" : 0,
@@ -1577,7 +1545,7 @@
           },
           "transactions" : {
             "items" : {
-              "$ref" : "#/components/schemas/TransactionItem"
+              "$ref" : "#/components/schemas/FinanceTransactionRequest"
             },
             "maxItems" : 500,
             "minItems" : 0,
@@ -2917,7 +2885,9 @@
       "FinanceAccountRequest" : {
         "properties" : {
           "accountNo" : {
-            "description" : "계좌번호 (선택, 숫자만)",
+            "description" : "계좌번호 (선택, 숫자만, 50자 이내)",
+            "maxLength" : 50,
+            "minLength" : 0,
             "pattern" : "^\\d*$",
             "type" : [ "string", "null" ]
           },
@@ -2935,13 +2905,16 @@
             "type" : [ "string", "null" ]
           },
           "memo" : {
-            "description" : "메모 (선택)",
+            "description" : "메모 (선택, 255자 이내)",
+            "maxLength" : 255,
+            "minLength" : 0,
             "type" : [ "string", "null" ]
           },
           "name" : {
-            "description" : "계좌명",
+            "description" : "계좌명 (50자 이내, 앞뒤 공백 제거)",
             "example" : "토스증권 일반계좌",
-            "minLength" : 1,
+            "maxLength" : 50,
+            "minLength" : 0,
             "type" : "string"
           },
           "owner" : {
@@ -3001,20 +2974,21 @@
       "FinanceBudgetRequest" : {
         "properties" : {
           "amount" : {
-            "description" : "월 할당 예산 (원화 정수, 0 초과)",
+            "description" : "월 할당 예산 (원화 정수, 0 초과 1조 미만)",
             "example" : 350000,
             "exclusiveMinimum" : 0,
             "format" : "int64",
+            "maximum" : 999999999999,
             "type" : "integer"
           },
           "applyEndDate" : {
-            "description" : "적용 종료일 (월 말일만, null이면 무기한)",
+            "description" : "적용 종료일 (월 말일만, null이면 무기한, 2100-12-31까지)",
             "example" : "2026-12-31",
             "format" : "date",
             "type" : [ "string", "null" ]
           },
           "applyStartDate" : {
-            "description" : "적용 시작일 (월 1일만)",
+            "description" : "적용 시작일 (월 1일만, 1900-01-01 ~ 2100-12-31)",
             "example" : "2026-01-01",
             "format" : "date",
             "type" : "string"
@@ -3070,7 +3044,7 @@
       "FinanceCategoryRequest" : {
         "properties" : {
           "name" : {
-            "description" : "카테고리명",
+            "description" : "카테고리명 (50자 이내, 앞뒤 공백 제거)",
             "example" : "식비",
             "maxLength" : 50,
             "minLength" : 0,
@@ -3149,10 +3123,11 @@
       "FinanceGroupInvitationRequest" : {
         "properties" : {
           "expiresInHours" : {
-            "description" : "초대 유효 시간 (시간 단위)",
+            "description" : "초대 유효 시간 (시간 단위, 1~720)",
             "example" : 72,
             "exclusiveMinimum" : 0,
             "format" : "int64",
+            "maximum" : 720,
             "type" : "integer"
           }
         },
@@ -3226,9 +3201,10 @@
       "FinanceTransactionRequest" : {
         "properties" : {
           "amount" : {
-            "description" : "금액 (원화 정수 절대값, 0 이상)",
+            "description" : "금액 (원화 정수 절대값, 0 이상 1조 미만)",
             "example" : 344000,
             "format" : "int64",
+            "maximum" : 999999999999,
             "minimum" : 0,
             "type" : "integer"
           },
@@ -3244,7 +3220,7 @@
             "type" : [ "string", "null" ]
           },
           "transactionDate" : {
-            "description" : "거래 날짜",
+            "description" : "거래 날짜 (1900-01-01 ~ 2100-12-31)",
             "example" : "2026-08-01",
             "format" : "date",
             "type" : "string"
@@ -5881,30 +5857,6 @@
           }
         },
         "required" : [ "accountId", "allowedActions", "blockedActions", "cycleAutoStart", "cycleInProgress", "cycleReinvestPercent", "id", "isReverseMode", "status", "ticker", "type" ],
-        "type" : "object"
-      },
-      "TransactionItem" : {
-        "properties" : {
-          "amount" : {
-            "format" : "int64",
-            "minimum" : 0,
-            "type" : "integer"
-          },
-          "categoryId" : {
-            "format" : "uuid",
-            "type" : "string"
-          },
-          "memo" : {
-            "maxLength" : 255,
-            "minLength" : 0,
-            "type" : [ "string", "null" ]
-          },
-          "transactionDate" : {
-            "format" : "date",
-            "type" : "string"
-          }
-        },
-        "required" : [ "amount", "categoryId", "transactionDate" ],
         "type" : "object"
       },
       "TypeStats" : {

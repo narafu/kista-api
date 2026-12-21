@@ -1,6 +1,8 @@
 package com.kista.api.finance.adapter.in.web;
 
+import com.kista.api.finance.adapter.in.web.dto.AssetSnapshotRequest;
 import com.kista.api.finance.adapter.in.web.dto.BulkFinanceRegisterRequest;
+import com.kista.api.finance.adapter.in.web.dto.FinanceTransactionRequest;
 import com.kista.api.finance.adapter.in.web.dto.BulkFinanceRegisterResponse;
 import com.kista.api.finance.adapter.in.web.dto.BulkRegisterPreviewResponse;
 import com.kista.api.finance.domain.model.AssetSnapshotCommand;
@@ -42,9 +44,9 @@ public class FinanceBulkController {
             @RequestParam(required = false, defaultValue = "false") boolean shareToGroup,
             @Valid @RequestBody BulkFinanceRegisterRequest request) {
         List<AssetSnapshotCommand> assets = request.assets() == null ? List.of() : request.assets().stream()
-                .map(BulkFinanceRegisterRequest.AssetItem::toCommand).toList();
+                .map(AssetSnapshotRequest::toCommand).toList();
         List<FinanceTransactionCommand> transactions = request.transactions() == null ? List.of() : request.transactions().stream()
-                .map(BulkFinanceRegisterRequest.TransactionItem::toCommand).toList();
+                .map(FinanceTransactionRequest::toCommand).toList();
         BulkFinanceRegisterResult result = bulkFinanceRegisterService.register(userId, shareToGroup, assets, transactions);
         return BulkFinanceRegisterResponse.from(result);
     }

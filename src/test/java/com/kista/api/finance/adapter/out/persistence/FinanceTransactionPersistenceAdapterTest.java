@@ -67,6 +67,21 @@ class FinanceTransactionPersistenceAdapterTest extends DataJpaTestBase {
     }
 
     @Test
+    void amountMaxCheck_rejectsOverLimit_andIsValidatedOnAllThreeTables() {
+        // L13: 요청 @Max와 같은 상한의 DB CHECK(V14) — 깨끗한 DB에서는 마이그레이션이 VALIDATE까지 한다
+        assertThat(jdbcTemplate.queryForList("SELECT conname FROM pg_constraint WHERE convalidated AND conname IN "
+                        + "('finance_transactions_amount_max_check', 'finance_asset_snapshots_amount_max_check', 'finance_budgets_amount_max_check')",
+                String.class)).hasSize(3);
+        jdbcTemplate.update("INSERT INTO finance_transactions (id, category_id, user_id, transaction_date, amount) VALUES (?, ?, ?, ?, ?)",
+                UUID.randomUUID(), CATEGORY_A, userId, LocalDate.of(2026, 8, 1), 999_999_999_999L);
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> jdbcTemplate.update(
+                        "INSERT INTO finance_transactions (id, category_id, user_id, transaction_date, amount) VALUES (?, ?, ?, ?, ?)",
+                        UUID.randomUUID(), CATEGORY_A, userId, LocalDate.of(2026, 8, 1), 1_000_000_000_000L))
+                .isInstanceOf(org.springframework.dao.DataIntegrityViolationException.class)
+                .hasMessageContaining("finance_transactions_amount_max_check"); // 위반 뒤 트랜잭션은 중단 — 마지막에 둔다
+    }
+
+    @Test
     void save_andFindById_roundTrips() {
         FinanceTransaction saved = adapter.save(groupTransaction(CATEGORY_A, userId, LocalDate.of(2026, 8, 1), 15_000L));
 

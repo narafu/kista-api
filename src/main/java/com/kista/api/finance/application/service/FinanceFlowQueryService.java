@@ -147,7 +147,8 @@ public class FinanceFlowQueryService {
             int months = validMonths(b, fromMonth, toMonth);
             if (months == 0) continue;
             budgetOf.merge(b.categoryId(), b, (a, c) -> c.applyStartDate().isAfter(a.applyStartDate()) ? c : a);
-            allocatedOf.merge(b.categoryId(), b.amount() * months, Long::sum);
+            // 넘침은 조용히 음수로 뒤집히지 않고 예외로 — 금액 상한(FinanceAmount.MAX)이면 닿지 않는다(L13)
+            allocatedOf.merge(b.categoryId(), Math.multiplyExact(b.amount(), months), Math::addExact);
         }
         // 예산이 덮는 카테고리 = 유효 예산 카테고리의 서브트리 전체
         Set<UUID> covered = new HashSet<>();
@@ -176,7 +177,7 @@ public class FinanceFlowQueryService {
             collectSubtree(category.id(), childrenOf, subtree);
             actual = subtree.stream().mapToLong(id -> amountOf.getOrDefault(id, 0L)).sum();
         } else {
-            allocated = children.stream().mapToLong(BudgetProgress.Node::allocated).sum();
+            allocated = children.stream().mapToLong(BudgetProgress.Node::allocated).reduce(0L, Math::addExact);
             actual = children.stream().mapToLong(BudgetProgress.Node::actual).sum();
         }
         BigDecimal usage = allocated > 0 ? ratio(actual, allocated) : BigDecimal.ZERO.setScale(4);

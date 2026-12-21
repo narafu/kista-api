@@ -13,6 +13,7 @@ import org.junit.jupiter.api.parallel.Execution;
 import org.junit.jupiter.api.parallel.ExecutionMode;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
+import org.springframework.http.MediaType;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 
@@ -22,7 +23,10 @@ import java.util.UUID;
 
 import static com.kista.shared.support.WebMvcTestSupport.userToken;
 import static org.hamcrest.Matchers.nullValue;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.authentication;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -59,6 +63,20 @@ class FinanceBulkControllerTest {
                 .andExpect(jsonPath("$.asset[0].items[0].memo").value(nullValue()))
                 .andExpect(jsonPath("$.asset[0].items[0].included").doesNotExist())
                 .andExpect(jsonPath("$.income").isEmpty());
+    }
+
+    @Test
+    void register_nullItemOrOverLimitAmount_returns400() throws Exception {
+        // S1·L13: 항목은 단건 요청 검증을 그대로 받는다 — null 원소(예전 NPE 500)·금액 상한 초과는 400
+        mockMvc.perform(post("/api/finance/bulk-register")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"assets\":[null],\"transactions\":[{\"categoryId\":\"" + UUID.randomUUID()
+                                + "\",\"transactionDate\":\"2026-08-01\",\"amount\":1000000000000}]}")
+                        .with(csrf()).with(authentication(userToken(USER_ID))))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.fieldErrors[?(@.field == 'transactions[0].amount')]").exists());
+
+        verifyNoInteractions(bulkFinanceRegisterService);
     }
 
     @Test
