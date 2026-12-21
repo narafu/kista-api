@@ -30,10 +30,9 @@ interface FinanceCategoryJpaRepository extends JpaRepository<FinanceCategoryEnti
     // 쓰기 경로(update/updateSystem) 전용 — 삭제된 카테고리는 제외해 save() merge로 조용히 되살아나는 것을 막는다
     Optional<FinanceCategoryEntity> findByIdAndDeletedAtIsNull(UUID id);
 
-    // 하위 트리 연쇄 변경의 공통 범위(L6): 대상(r)과 같은 장부(그룹이면 같은 group_id, 개인·시스템이면 같은 user_id·group_id NULL)인
-    // 하위만 따라 내려간다 — 다른 장부 하위(하위 소유 강제 이전 데이터)는 바뀌지 않고 그 아래로도 내려가지 않는다.
-    String SAME_LEDGER_CHILD = "c.group_id IS NOT DISTINCT FROM r.group_id " +
-            "AND (r.group_id IS NOT NULL OR c.user_id IS NOT DISTINCT FROM r.user_id)";
+    // 하위 트리 연쇄 변경(삭제·복구·공유 전환·해제)의 공통 범위(L6): 대상(r)과 같은 장부(그룹이면 같은 group_id,
+    // 개인·시스템이면 같은 user_id·group_id NULL)인 하위만 따라 내려간다 — 다른 장부 하위(하위 소유 강제 이전 데이터)는
+    // 바뀌지 않고 그 아래로도 내려가지 않는다. 아래 네 쿼리의 재귀 조건이 같은 식을 쓴다(스키마 한정 가드가 상수 연결을 못 읽어 인라인).
 
     // 활성 하위 세대 전체(대상 제외) — 장부와 무관하게 활성 행을 따라 내려간다. 서비스가 섞임 판정·옮길 범위 계산에 쓴다
     @Query(nativeQuery = true, value = "WITH RECURSIVE descendants AS (" +
@@ -61,7 +60,7 @@ interface FinanceCategoryJpaRepository extends JpaRepository<FinanceCategoryEnti
             "SELECT id FROM r " +
             "UNION ALL " +
             "SELECT c.id FROM finance.finance_categories c INNER JOIN descendants d ON c.parent_id = d.id CROSS JOIN r " +
-            "WHERE c.deleted_at IS NULL AND " + SAME_LEDGER_CHILD +
+            "WHERE c.deleted_at IS NULL AND c.group_id IS NOT DISTINCT FROM r.group_id AND (r.group_id IS NOT NULL OR c.user_id IS NOT DISTINCT FROM r.user_id)" +
             ") UPDATE finance.finance_categories SET deleted_at = :now WHERE id IN (SELECT id FROM descendants) AND deleted_at IS NULL")
     void softDeleteWithChildren(@Param("id") UUID id, @Param("now") Instant now);
 
@@ -73,7 +72,7 @@ interface FinanceCategoryJpaRepository extends JpaRepository<FinanceCategoryEnti
             "SELECT id FROM r " +
             "UNION ALL " +
             "SELECT c.id FROM finance.finance_categories c INNER JOIN descendants d ON c.parent_id = d.id CROSS JOIN r " +
-            "WHERE c.deleted_at = r.deleted_at AND " + SAME_LEDGER_CHILD +
+            "WHERE c.deleted_at = r.deleted_at AND c.group_id IS NOT DISTINCT FROM r.group_id AND (r.group_id IS NOT NULL OR c.user_id IS NOT DISTINCT FROM r.user_id)" +
             ") UPDATE finance.finance_categories SET deleted_at = NULL WHERE id IN (SELECT id FROM descendants) " +
             "AND deleted_at = (SELECT deleted_at FROM r)")
     void restoreWithChildren(@Param("id") UUID id);
@@ -101,7 +100,7 @@ interface FinanceCategoryJpaRepository extends JpaRepository<FinanceCategoryEnti
             "SELECT id FROM r " +
             "UNION ALL " +
             "SELECT c.id FROM finance.finance_categories c INNER JOIN descendants d ON c.parent_id = d.id CROSS JOIN r " +
-            "WHERE c.deleted_at IS NULL AND " + SAME_LEDGER_CHILD +
+            "WHERE c.deleted_at IS NULL AND c.group_id IS NOT DISTINCT FROM r.group_id AND (r.group_id IS NOT NULL OR c.user_id IS NOT DISTINCT FROM r.user_id)" +
             ") UPDATE finance.finance_categories SET group_id = :groupId WHERE id IN (SELECT id FROM descendants)")
     void shareToGroupWithChildren(@Param("id") UUID id, @Param("groupId") UUID groupId);
 
@@ -112,7 +111,7 @@ interface FinanceCategoryJpaRepository extends JpaRepository<FinanceCategoryEnti
             "SELECT id FROM r " +
             "UNION ALL " +
             "SELECT c.id FROM finance.finance_categories c INNER JOIN descendants d ON c.parent_id = d.id CROSS JOIN r " +
-            "WHERE c.deleted_at IS NULL AND " + SAME_LEDGER_CHILD + " AND c.user_id = r.user_id" +
+            "WHERE c.deleted_at IS NULL AND c.group_id IS NOT DISTINCT FROM r.group_id AND (r.group_id IS NOT NULL OR c.user_id IS NOT DISTINCT FROM r.user_id) AND c.user_id = r.user_id" +
             ") UPDATE finance.finance_categories SET group_id = NULL WHERE id IN (SELECT id FROM descendants)")
     void unshareWithChildren(@Param("id") UUID id);
 }

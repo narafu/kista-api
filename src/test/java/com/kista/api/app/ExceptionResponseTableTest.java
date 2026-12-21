@@ -126,6 +126,8 @@ class ExceptionResponseTableTest {
                     new FinanceAccount.LinkedAssetSnapshotsException().getMessage(), false),
             new Row("DuplicateCategoryName", () -> new FinanceCategory.DuplicateNameException("식비"), 409, "Conflict", null,
                     new FinanceCategory.DuplicateNameException("식비").getMessage(), false),
+            new Row("CategorySubtreeConflict", () -> new FinanceCategory.SubtreeConflictException("다른 장부의 하위 카테고리가 있어 삭제할 수 없습니다: 외식"), 409, "Conflict", null,
+                    "다른 장부의 하위 카테고리가 있어 삭제할 수 없습니다: 외식", false),
             new Row("InvalidInvitationState", () -> new FinanceGroupInvitation.InvalidInvitationStateException("만료된 초대입니다."), 409, "Conflict", null,
                     "만료된 초대입니다.", false),
             new Row("MembershipConflict", () -> new FinanceGroup.MembershipConflictException("이미 소속입니다."), 409, "Conflict", null, "이미 소속입니다.", false),
