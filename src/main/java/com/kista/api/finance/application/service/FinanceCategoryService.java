@@ -3,6 +3,7 @@ package com.kista.api.finance.application.service;
 import com.kista.api.finance.domain.model.FinanceCategory;
 import com.kista.api.finance.domain.model.FinanceCategoryCommand;
 import com.kista.api.finance.domain.model.FinanceCategoryNode;
+import com.kista.api.finance.domain.model.FinanceScope;
 import com.kista.api.finance.application.port.output.FinanceCategoryPort;
 import com.kista.api.finance.application.port.output.FinanceGroupPort;
 import com.kista.api.finance.application.port.output.FinanceMemberPort;
@@ -28,8 +29,7 @@ public class FinanceCategoryService {
     // 조회 스코프는 항상 호출자의 현재 소속 그룹(서버 판단) — type null이면 전체 타입. sortOrder 순 flat 목록.
     @Transactional(readOnly = true)
     List<FinanceCategory> list(UUID userId, FinanceCategory.Type type) {
-        UUID currentGroupId = financeGroupPort.findCurrentGroupId(userId).orElse(null);
-        return categoryPort.findSelectable(userId, currentGroupId, type).stream()
+        return categoryPort.findSelectable(userId, FinanceAccessSupport.scopeOf(userId, financeGroupPort).groupId(), type).stream()
                 .sorted(Comparator.comparingInt(FinanceCategory::sortOrder))
                 .toList();
     }
@@ -43,16 +43,15 @@ public class FinanceCategoryService {
     // shareToGroup=true면 현재 소속 그룹 소유로, false면 개인 소유로 생성한다.
     // 무그룹인데 shareToGroup=true면 거부.
     public FinanceCategory create(UUID userId, boolean shareToGroup, FinanceCategoryCommand command) {
-        UUID currentGroupId = financeGroupPort.findCurrentGroupId(userId).orElse(null);
-        FinanceCategory parent = resolveParent(command.parentId(), userId, currentGroupId, command.type());
+        FinanceScope scope = FinanceAccessSupport.scopeOf(userId, financeGroupPort);
+        FinanceCategory parent = resolveParent(command.parentId(), scope, command.type());
         // 그룹 공유 생성을 요청했는데 소속 그룹이 없으면 거부
-        GroupShareSupport.requireGroupIfSharing(shareToGroup, currentGroupId);
+        UUID ownerGroupId = GroupShareSupport.targetGroupId(shareToGroup, scope);
         // 그룹 소유 카테고리는 그룹 소유 부모 아래에만 생성한다 — 개인 부모 아래 그룹 자식은
         // 다른 멤버에게 부모 없는 트리 고아로 보이고, shareToGroup()/unshare()의 "같은 소유자 트리" 전제를 깬다
-        if (shareToGroup && parent != null && !currentGroupId.equals(parent.groupId())) {
+        if (ownerGroupId != null && parent != null && !ownerGroupId.equals(parent.groupId())) {
             throw new IllegalArgumentException("그룹 공유 카테고리는 그룹 공유 부모 아래에만 만들 수 있습니다.");
         }
-        UUID ownerGroupId = shareToGroup ? currentGroupId : null;
         FinanceCategory category = new FinanceCategory(null, ownerGroupId, command.parentId(), userId,
                 command.type(), command.name(), command.sortOrder(), null);
         FinanceCategory saved = categoryPort.save(category);
@@ -80,9 +79,8 @@ public class FinanceCategoryService {
         if (existing.isSystem()) {
             throw new SecurityException("시스템 카테고리는 공유할 수 없습니다");
         }
-        UUID currentGroupId = financeGroupPort.findCurrentGroupId(userId).orElse(null);
         // 하위까지 벌크 UPDATE한 뒤 다시 읽어 돌려준다(save 한 건이 아님)
-        return GroupShareSupport.share(existing, userId, currentGroupId,
+        return GroupShareSupport.share(existing, FinanceAccessSupport.scopeOf(userId, financeGroupPort),
                 "본인 소유 카테고리만 그룹에 공유할 수 있습니다", "카테고리(하위 포함)", shared -> {
                     categoryPort.shareToGroupWithChildren(categoryId, shared.groupId());
                     return categoryPort.findByIdOrThrow(categoryId);
@@ -96,8 +94,7 @@ public class FinanceCategoryService {
         if (existing.isSystem()) {
             throw new SecurityException("시스템 카테고리는 공유 해제할 수 없습니다");
         }
-        UUID currentGroupId = financeGroupPort.findCurrentGroupId(userId).orElse(null);
-        return GroupShareSupport.unshare(existing, userId, currentGroupId, "카테고리(하위 포함)", personal -> {
+        return GroupShareSupport.unshare(existing, FinanceAccessSupport.scopeOf(userId, financeGroupPort), "카테고리(하위 포함)", personal -> {
             categoryPort.unshareWithChildren(categoryId);
             return categoryPort.findByIdOrThrow(categoryId);
         });
@@ -145,7 +142,7 @@ public class FinanceCategoryService {
     }
 
     public FinanceCategory createSystem(FinanceCategoryCommand command) {
-        resolveParent(command.parentId(), null, null, command.type());
+        resolveParent(command.parentId(), null, command.type());
         FinanceCategory category = new FinanceCategory(null, null, command.parentId(), null,
                 command.type(), command.name(), command.sortOrder(), null);
         FinanceCategory saved = categoryPort.save(category);
@@ -183,10 +180,10 @@ public class FinanceCategoryService {
 
     // V13 복합 FK(parent_id, group_id) 폐기의 유일한 대체 방어선.
     // 부모는 (같은 type) AND (시스템이거나 접근 가능한 개인/그룹 카테고리)이어야 한다.
-    // verifyAccessibleBy가 던지는 SecurityException을 IllegalArgumentException(400)으로 재던진다 —
+    // 접근 검사가 던지는 SecurityException을 IllegalArgumentException(400)으로 재던진다 —
     // "권한 없음"이 아니라 "잘못된 부모 지정"으로 취급하는 게 이 API의 기존 계약이었다.
-    // 부모가 없으면 null, 있으면 검증된 부모 카테고리를 반환한다.
-    private FinanceCategory resolveParent(UUID parentId, UUID userId, UUID currentGroupId, FinanceCategory.Type type) {
+    // 부모가 없으면 null, 있으면 검증된 부모 카테고리를 반환한다. scope가 null이면 관리자 시스템 카테고리 경로(시스템 부모만).
+    private FinanceCategory resolveParent(UUID parentId, FinanceScope scope, FinanceCategory.Type type) {
         if (parentId == null) {
             return null; // 신규 루트 — 허용
         }
@@ -195,7 +192,11 @@ public class FinanceCategoryService {
             throw new IllegalArgumentException("부모 카테고리와 타입이 일치해야 합니다.");
         }
         try {
-            parent.verifyAccessibleBy(userId, currentGroupId);
+            if (scope == null) {
+                if (!parent.isSystem()) throw new SecurityException("시스템 카테고리만 부모로 지정할 수 있습니다");
+            } else {
+                scope.verifyReferable(parent);
+            }
         } catch (SecurityException _) {
             throw new IllegalArgumentException("다른 그룹의 카테고리를 부모로 지정할 수 없습니다.");
         }

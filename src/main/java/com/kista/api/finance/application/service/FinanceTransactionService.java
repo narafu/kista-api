@@ -3,6 +3,7 @@ package com.kista.api.finance.application.service;
 import com.kista.api.finance.domain.model.BudgetProgress;
 import com.kista.api.finance.domain.model.FinanceBudget;
 import com.kista.api.finance.domain.model.FinanceCategory;
+import com.kista.api.finance.domain.model.FinanceScope;
 import com.kista.api.finance.domain.model.FlowPeriod;
 import com.kista.api.finance.domain.model.FlowPeriod.DateRange;
 import com.kista.api.finance.domain.model.FlowSummary;
@@ -77,22 +78,22 @@ public class FinanceTransactionService {
         if (filter.type() == FinanceCategory.Type.ASSET) {
             throw new IllegalArgumentException("자산 유형은 거래 목록에 사용할 수 없습니다.");
         }
-        UUID groupId = financeGroupPort.findCurrentGroupId(userId).orElse(null);
-        Set<UUID> categoryIds = resolveCategoryIds(userId, groupId, filter);
+        FinanceScope scope = FinanceAccessSupport.scopeOf(userId, financeGroupPort);
+        Set<UUID> categoryIds = resolveCategoryIds(scope, filter);
         if (categoryIds != null && categoryIds.isEmpty()) {
             return List.of();
         }
         String memo = filter.memo() == null || filter.memo().isBlank() ? null : filter.memo().trim();
-        return transactionPort.findPage(new FinanceTransactionPageQuery(userId, groupId, filter.from(), filter.to(),
+        return transactionPort.findPage(new FinanceTransactionPageQuery(userId, scope.groupId(), filter.from(), filter.to(),
                 categoryIds, filter.filterUserId(), memo, sort, cursor, limit));
     }
 
     // type·categoryId(하위 트리 포함) 교집합 — 둘 다 없으면 null(미분류 거래 포함 제한 없음)
-    private Set<UUID> resolveCategoryIds(UUID userId, UUID groupId, FinanceTransactionListFilter filter) {
+    private Set<UUID> resolveCategoryIds(FinanceScope scope, FinanceTransactionListFilter filter) {
         if (filter.type() == null && filter.categoryId() == null) {
             return null;
         }
-        List<FinanceCategory> selectable = financeCategoryPort.findSelectable(userId, groupId, null);
+        List<FinanceCategory> selectable = selectable(scope);
         Map<UUID, CategoryEntry> index = flowIndex(selectable);
         Set<UUID> ids = new HashSet<>(index.keySet());
         if (filter.categoryId() != null) {
@@ -122,13 +123,12 @@ public class FinanceTransactionService {
 
     // shareToGroup=true면 소유자의 현재 그룹 소유로, false면 개인 소유로 원자적 생성한다.
     public FinanceTransaction create(UUID userId, boolean shareToGroup, FinanceTransactionCommand command) {
-        UUID currentGroupId = financeGroupPort.findCurrentGroupId(userId).orElse(null);
-        verifyCategory(userId, currentGroupId, command.categoryId());
+        FinanceScope scope = FinanceAccessSupport.scopeOf(userId, financeGroupPort);
+        verifyCategory(scope, command.categoryId());
         // 기록 점검 완료월에는 신규 등록 차단
-        monthlyClosingGuard.verifyMonthOpen(currentGroupId, userId, command.transactionDate());
+        monthlyClosingGuard.verifyMonthOpen(scope.groupId(), userId, command.transactionDate());
         // 그룹 공유 생성을 요청했는데 소속 그룹이 없으면 거부
-        GroupShareSupport.requireGroupIfSharing(shareToGroup, currentGroupId);
-        UUID ownerGroupId = shareToGroup ? currentGroupId : null;
+        UUID ownerGroupId = GroupShareSupport.targetGroupId(shareToGroup, scope);
         FinanceTransaction transaction = new FinanceTransaction(null, ownerGroupId, command.categoryId(), userId,
                 command.transactionDate(), command.amount(), command.memo(), null);
         FinanceTransaction saved = transactionPort.save(transaction);
@@ -138,18 +138,18 @@ public class FinanceTransactionService {
 
     public FinanceTransaction update(UUID transactionId, UUID userId, FinanceTransactionCommand command) {
         FinanceTransaction existing = transactionPort.findByIdOrThrow(transactionId);
-        UUID currentGroupId = FinanceAccessSupport.verifyAccessible(existing, userId, financeGroupPort);
-        verifyCategory(userId, currentGroupId, command.categoryId());
+        FinanceScope scope = FinanceAccessSupport.verifyAccessible(existing, userId, financeGroupPort);
+        verifyCategory(scope, command.categoryId());
         // 마감월에서 빼내기(existing) + 마감월로 넣기(command) 둘 다 차단
-        monthlyClosingGuard.verifyMonthOpen(currentGroupId, userId, existing.transactionDate());
-        monthlyClosingGuard.verifyMonthOpen(currentGroupId, userId, command.transactionDate());
+        monthlyClosingGuard.verifyMonthOpen(scope.groupId(), userId, existing.transactionDate());
+        monthlyClosingGuard.verifyMonthOpen(scope.groupId(), userId, command.transactionDate());
         return transactionPort.save(existing.with(command));
     }
 
     // categoryId가 실제로 접근 가능한지(시스템이거나 본인/내 그룹 소유)와, 자산 스냅샷 전용 타입이 아닌지 확인한다.
-    private void verifyCategory(UUID userId, UUID currentGroupId, UUID categoryId) {
+    private void verifyCategory(FinanceScope scope, UUID categoryId) {
         FinanceCategory category = financeCategoryPort.findByIdOrThrow(categoryId);
-        category.verifyAccessibleBy(userId, currentGroupId);
+        scope.verifyReferable(category);
         if (category.type() == FinanceCategory.Type.ASSET) {
             throw new IllegalArgumentException("자산 카테고리는 거래내역에 사용할 수 없습니다.");
         }
@@ -157,9 +157,9 @@ public class FinanceTransactionService {
 
     public void delete(UUID transactionId, UUID userId) {
         FinanceTransaction existing = transactionPort.findByIdOrThrow(transactionId);
-        UUID currentGroupId = FinanceAccessSupport.verifyAccessible(existing, userId, financeGroupPort);
+        FinanceScope scope = FinanceAccessSupport.verifyAccessible(existing, userId, financeGroupPort);
         // 마감월 거래는 삭제도 차단
-        monthlyClosingGuard.verifyMonthOpen(currentGroupId, userId, existing.transactionDate());
+        monthlyClosingGuard.verifyMonthOpen(scope.groupId(), userId, existing.transactionDate());
         transactionPort.softDelete(transactionId);
         log.info("[userId={}] 거래내역 삭제: transactionId={}", userId, transactionId);
     }
@@ -168,8 +168,8 @@ public class FinanceTransactionService {
     public void restore(UUID transactionId, UUID userId) {
         FinanceTransaction existing = transactionPort.findIncludingDeleted(transactionId)
                 .orElseThrow(() -> new NoSuchElementException("거래내역을 찾을 수 없습니다: " + transactionId));
-        UUID currentGroupId = FinanceAccessSupport.verifyRestorable(existing, userId, financeGroupPort, financeMemberPort);
-        monthlyClosingGuard.verifyMonthOpen(currentGroupId, userId, existing.transactionDate());
+        FinanceScope scope = FinanceAccessSupport.verifyRestorable(existing, userId, financeGroupPort, financeMemberPort);
+        monthlyClosingGuard.verifyMonthOpen(scope.groupId(), userId, existing.transactionDate());
         transactionPort.restore(transactionId);
         log.info("[userId={}] 거래내역 복구: transactionId={}", userId, transactionId);
     }
@@ -191,9 +191,9 @@ public class FinanceTransactionService {
 
         // 필요한 범위를 한 번에 조회한 뒤 메모리에서 자른다
         List<DateRange> ranges = List.of(range, yearRange, previous);
-        UUID groupId = financeGroupPort.findCurrentGroupId(userId).orElse(null);
-        Map<UUID, CategoryEntry> index = flowIndex(financeCategoryPort.findSelectable(userId, groupId, null));
-        List<FinanceTransaction> all = transactionPort.findMyScope(userId, groupId,
+        FinanceScope scope = FinanceAccessSupport.scopeOf(userId, financeGroupPort);
+        Map<UUID, CategoryEntry> index = flowIndex(selectable(scope));
+        List<FinanceTransaction> all = transactionPort.findMyScope(userId, scope.groupId(),
                 ranges.stream().map(DateRange::from).min(Comparator.naturalOrder()).orElseThrow(),
                 ranges.stream().map(DateRange::to).max(Comparator.naturalOrder()).orElseThrow(), null, null);
 
@@ -220,12 +220,12 @@ public class FinanceTransactionService {
             throw new IllegalArgumentException("조회 기간은 1 이상 120 이하여야 합니다.");
         }
         LocalDate today = LocalDate.now(clock);
-        UUID groupId = financeGroupPort.findCurrentGroupId(userId).orElse(null);
-        Map<UUID, CategoryEntry> index = flowIndex(financeCategoryPort.findSelectable(userId, groupId, null));
+        FinanceScope scope = FinanceAccessSupport.scopeOf(userId, financeGroupPort);
+        Map<UUID, CategoryEntry> index = flowIndex(selectable(scope));
         LocalDate last = period.buckets(today, 1).getFirst().range().to();
         List<FlowPeriod.Bucket> buckets = range != null ? period.buckets(today, range) : null;
         // 전체 조회는 하한 없이 가져와 가장 오래된 그 유형 거래로 버킷 수를 정한다
-        List<FinanceTransaction> typed = transactionPort.findMyScope(userId, groupId,
+        List<FinanceTransaction> typed = transactionPort.findMyScope(userId, scope.groupId(),
                         buckets != null ? buckets.getFirst().range().from() : null, last, null, null)
                 .stream().filter(typeIs(index, type)).toList();
         if (buckets == null) {
@@ -253,8 +253,8 @@ public class FinanceTransactionService {
         requireFlowType(type);
         LocalDate today = LocalDate.now(clock);
         DateRange range = period.range(today);
-        UUID groupId = financeGroupPort.findCurrentGroupId(userId).orElse(null);
-        List<FinanceCategory> categories = financeCategoryPort.findSelectable(userId, groupId, null);
+        FinanceScope scope = FinanceAccessSupport.scopeOf(userId, financeGroupPort);
+        List<FinanceCategory> categories = selectable(scope);
         Map<UUID, CategoryEntry> index = flowIndex(categories);
         // 그 유형 카테고리 트리 — 형제 정렬은 sortOrder 오름차순, 동순위 가나다
         Collator collator = Collator.getInstance(Locale.KOREAN);
@@ -265,7 +265,7 @@ public class FinanceTransactionService {
                 .sorted(order).collect(Collectors.groupingBy(FinanceCategory::parentId));
         List<FinanceCategory> roots = ofType.stream().filter(c -> c.parentId() == null).sorted(order).toList();
 
-        Map<UUID, Long> amountOf = transactionPort.findMyScope(userId, groupId, range.from(), range.to(), null, null)
+        Map<UUID, Long> amountOf = transactionPort.findMyScope(userId, scope.groupId(), range.from(), range.to(), null, null)
                 .stream().filter(typeIs(index, type)).collect(
                         Collectors.groupingBy(FinanceTransaction::categoryId, Collectors.summingLong(FinanceTransaction::amount)));
 
@@ -275,7 +275,7 @@ public class FinanceTransactionService {
         // 카테고리별 배정액 = 유효 예산마다 월 금액 × 유효 개월 수의 합(유효 개월 0이면 제외), 대표 예산은 적용 시작일이 가장 늦은 것
         Map<UUID, FinanceBudget> budgetOf = new HashMap<>();
         Map<UUID, Long> allocatedOf = new HashMap<>();
-        for (FinanceBudget b : budgetPort.findMyScope(userId, groupId, null, null)) {
+        for (FinanceBudget b : budgetPort.findMyScope(userId, scope.groupId(), null, null)) {
             CategoryEntry entry = index.get(b.categoryId());
             if (entry == null || entry.type() != type) continue;
             int months = validMonths(b, fromMonth, toMonth);
@@ -348,6 +348,11 @@ public class FinanceTransactionService {
         }
     }
 
+    // 범위에서 고를 수 있는 전 유형 카테고리(활성만)
+    private List<FinanceCategory> selectable(FinanceScope scope) {
+        return financeCategoryPort.findSelectable(scope.userId(), scope.groupId(), null);
+    }
+
     // 수입·소비·저축 카테고리 인덱스 — 거래의 유형·루트 판정용(삭제된 카테고리는 없다)
     private Map<UUID, CategoryEntry> flowIndex(List<FinanceCategory> categories) {
         Map<UUID, FinanceCategory> byId = categories.stream().filter(c -> c.type() != FinanceCategory.Type.ASSET)
@@ -388,19 +393,19 @@ public class FinanceTransactionService {
     // 개인 소유 거래를 소유자가 자신의 현재 그룹으로 전환한다. 본인 것만 전환 가능(그룹 멤버 전체 아님).
     public FinanceTransaction shareToGroup(UUID transactionId, UUID userId) {
         FinanceTransaction existing = transactionPort.findByIdOrThrow(transactionId);
-        UUID currentGroupId = financeGroupPort.findCurrentGroupId(userId).orElse(null);
+        FinanceScope scope = FinanceAccessSupport.scopeOf(userId, financeGroupPort);
         // 마감월 거래는 그룹 공유 전환도 차단
-        monthlyClosingGuard.verifyMonthOpen(currentGroupId, userId, existing.transactionDate());
-        return GroupShareSupport.share(existing, userId, currentGroupId,
+        monthlyClosingGuard.verifyMonthOpen(scope.groupId(), userId, existing.transactionDate());
+        return GroupShareSupport.share(existing, scope,
                 "본인 소유 거래내역만 그룹에 공유할 수 있습니다", "거래내역", transactionPort::save);
     }
 
     // 그룹 공유 거래내역을 개인 소유로 되돌린다. 소유자는 그대로 유지, groupId만 null로.
     public FinanceTransaction unshare(UUID transactionId, UUID userId) {
         FinanceTransaction existing = transactionPort.findByIdOrThrow(transactionId);
-        UUID currentGroupId = financeGroupPort.findCurrentGroupId(userId).orElse(null);
+        FinanceScope scope = FinanceAccessSupport.scopeOf(userId, financeGroupPort);
         // 마감월 거래는 귀속 해제도 차단
-        monthlyClosingGuard.verifyMonthOpen(currentGroupId, userId, existing.transactionDate());
-        return GroupShareSupport.unshare(existing, userId, currentGroupId, "거래내역", transactionPort::save);
+        monthlyClosingGuard.verifyMonthOpen(scope.groupId(), userId, existing.transactionDate());
+        return GroupShareSupport.unshare(existing, scope, "거래내역", transactionPort::save);
     }
 }

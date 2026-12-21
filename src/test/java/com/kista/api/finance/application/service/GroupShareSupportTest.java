@@ -1,6 +1,7 @@
 package com.kista.api.finance.application.service;
 
 import com.kista.api.finance.domain.model.FinanceGroup;
+import com.kista.api.finance.domain.model.FinanceScope;
 import com.kista.api.finance.domain.model.FinanceTransaction;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -36,7 +37,7 @@ class GroupShareSupportTest {
     void 개인_소유를_현재_그룹으로_바꿔_저장한다() {
         FinanceTransaction existing = tx(ownerId, null);
 
-        FinanceTransaction result = GroupShareSupport.share(existing, ownerId, groupId, "not owner", "거래내역", persist);
+        FinanceTransaction result = GroupShareSupport.share(existing, new FinanceScope(ownerId, groupId), "not owner", "거래내역", persist);
 
         assertThat(result).isEqualTo(existing.withGroupId(groupId));
         assertThat(persisted).containsExactly(existing.withGroupId(groupId));
@@ -46,7 +47,7 @@ class GroupShareSupportTest {
     void 이미_같은_그룹에_공유됐으면_저장하지_않고_그대로_돌려준다() {
         FinanceTransaction existing = tx(ownerId, groupId);
 
-        assertThat(GroupShareSupport.share(existing, ownerId, groupId, "not owner", "거래내역", persist)).isSameAs(existing);
+        assertThat(GroupShareSupport.share(existing, new FinanceScope(ownerId, groupId), "not owner", "거래내역", persist)).isSameAs(existing);
         assertThat(persisted).isEmpty();
     }
 
@@ -54,7 +55,7 @@ class GroupShareSupportTest {
     void 다른_그룹에_공유된_항목은_충돌이다() {
         FinanceTransaction existing = tx(ownerId, UUID.randomUUID());
 
-        assertThatThrownBy(() -> GroupShareSupport.share(existing, ownerId, groupId, "not owner", "거래내역", persist))
+        assertThatThrownBy(() -> GroupShareSupport.share(existing, new FinanceScope(ownerId, groupId), "not owner", "거래내역", persist))
                 .isInstanceOf(FinanceGroup.MembershipConflictException.class);
         assertThat(persisted).isEmpty();
     }
@@ -63,14 +64,14 @@ class GroupShareSupportTest {
     void 소유자_검증이_그룹_필수_검증보다_먼저다() {
         FinanceTransaction existing = tx(UUID.randomUUID(), null);
 
-        assertThatThrownBy(() -> GroupShareSupport.share(existing, ownerId, null, "not owner", "거래내역", persist))
+        assertThatThrownBy(() -> GroupShareSupport.share(existing, new FinanceScope(ownerId, null), "not owner", "거래내역", persist))
                 .isInstanceOf(SecurityException.class)
                 .hasMessage("not owner");
     }
 
     @Test
     void 무그룹이면_공유_전환을_거부한다() {
-        assertThatThrownBy(() -> GroupShareSupport.share(tx(ownerId, null), ownerId, null, "not owner", "거래내역", persist))
+        assertThatThrownBy(() -> GroupShareSupport.share(tx(ownerId, null), new FinanceScope(ownerId, null), "not owner", "거래내역", persist))
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessage("소속된 그룹이 없습니다.");
     }
@@ -80,9 +81,9 @@ class GroupShareSupportTest {
         FinanceTransaction shared = tx(ownerId, groupId);
         FinanceTransaction personal = tx(ownerId, null);
 
-        assertThat(GroupShareSupport.unshare(shared, ownerId, groupId, "거래내역", persist))
+        assertThat(GroupShareSupport.unshare(shared, new FinanceScope(ownerId, groupId), "거래내역", persist))
                 .isEqualTo(shared.withGroupId(null));
-        assertThat(GroupShareSupport.unshare(personal, ownerId, groupId, "거래내역", persist)).isSameAs(personal);
+        assertThat(GroupShareSupport.unshare(personal, new FinanceScope(ownerId, groupId), "거래내역", persist)).isSameAs(personal);
         assertThat(persisted).containsExactly(shared.withGroupId(null));
     }
 }

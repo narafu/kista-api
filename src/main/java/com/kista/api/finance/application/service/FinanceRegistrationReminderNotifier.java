@@ -73,7 +73,7 @@ public class FinanceRegistrationReminderNotifier {
     }
 
     private boolean hasRegistrationThisMonth(UUID userId, LocalDate from, LocalDate to) {
-        UUID groupId = financeGroupPort.findCurrentGroupId(userId).orElse(null);
+        UUID groupId = FinanceAccessSupport.scopeOf(userId, financeGroupPort).groupId();
         boolean hasAsset = !assetSnapshotPort.findMyScope(userId, groupId, from, to, null).isEmpty();
         boolean hasTransaction = !financeTransactionPort.findMyScope(userId, groupId, from, to, null, null).isEmpty();
         return hasAsset || hasTransaction;

@@ -25,12 +25,11 @@ public class MonthlyClosingService {
 
     @Transactional(readOnly = true)
     public List<MonthlyClosing> list(UUID userId) {
-        UUID currentGroupId = financeGroupPort.findCurrentGroupId(userId).orElse(null);
-        return monthlyClosingPort.findActiveScope(userId, currentGroupId);
+        return monthlyClosingPort.findActiveScope(userId, FinanceAccessSupport.scopeOf(userId, financeGroupPort).groupId());
     }
 
     public MonthlyClosing setCompleted(UUID userId, String month, boolean completed) {
-        UUID currentGroupId = financeGroupPort.findCurrentGroupId(userId).orElse(null);
+        UUID currentGroupId = FinanceAccessSupport.scopeOf(userId, financeGroupPort).groupId();
         // 형식·범위(월 01~12) 동시 검증 — 실패 시 DateTimeParseException → ProblemDetailExceptionHandler가 400으로 매핑
         YearMonth.parse(month, MONTH_FORMATTER);
         // userId는 영구 소유자 축 — 마감 해제해도 null로 되돌리지 않고 항상 실제 userId를 넘긴다.

@@ -56,8 +56,8 @@ public class BulkFinanceRegisterService {
                                                List<AssetSnapshotCommand> assets,
                                                List<FinanceTransactionCommand> transactions) {
         // 무그룹 유저의 공유 요청은 항목마다 실패시키지 않고 진입에서 차단 (kista-ui가 토글을 숨기므로 방어용)
-        // shareToGroup=false면 그룹 조회 자체를 하지 않는다 — GroupShareSupport.requireGroupIfSharing은
-        // 인자로 이미 조회된 UUID를 받아 이 단락평가를 못 하므로 여기서는 직접 조건문을 유지한다.
+        // shareToGroup=false면 그룹 조회 자체를 하지 않는다 — GroupShareSupport.targetGroupId는
+        // 이미 해석된 범위를 받아 이 단락평가를 못 하므로 여기서는 직접 조건문을 유지한다.
         if (shareToGroup) {
             GroupShareSupport.requireCurrentGroup(financeGroupPort.findCurrentGroupId(userId));
         }
@@ -89,7 +89,7 @@ public class BulkFinanceRegisterService {
     // 소스월의 거래·스냅샷을 카테고리 계층 그룹 트리로 묶는다 (kista-ui bulkRegisterPreview.ts 이식)
     @Transactional(readOnly = true)
     public BulkRegisterPreview preview(UUID userId, YearMonth sourceMonth) {
-        UUID groupId = financeGroupPort.findCurrentGroupId(userId).orElse(null);
+        UUID groupId = FinanceAccessSupport.scopeOf(userId, financeGroupPort).groupId();
         var from = sourceMonth.atDay(1);
         var to = sourceMonth.atEndOfMonth();
 

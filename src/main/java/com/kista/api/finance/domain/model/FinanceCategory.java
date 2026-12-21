@@ -55,17 +55,9 @@ public record FinanceCategory(
         return userId == null;
     }
 
-    // 시스템 카테고리는 전 그룹 공용 읽기 허용, 개인/그룹 카테고리는 본인 소유이거나 현재 소속
-    // 그룹과 같은 group_id일 때만 접근 가능. 불일치 시 SecurityException → 컨트롤러에서 403 매핑
-    public void verifyAccessibleBy(UUID requesterUserId, UUID requesterGroupId) {
-        if (isSystem()) {
-            return;
-        }
-        boolean owned = userId.equals(requesterUserId);
-        boolean sharedInMyGroup = groupId != null && groupId.equals(requesterGroupId);
-        if (!owned && !sharedInMyGroup) {
-            throw new SecurityException("카테고리에 대한 접근 권한이 없습니다");
-        }
+    @Override
+    public String kindLabel() {
+        return "카테고리";
     }
 
     @Getter

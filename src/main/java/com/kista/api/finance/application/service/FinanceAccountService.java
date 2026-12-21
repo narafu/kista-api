@@ -27,8 +27,7 @@ public class FinanceAccountService {
 
     @Transactional(readOnly = true)
     public List<FinanceAccount> list(UUID userId) {
-        UUID currentGroupId = financeGroupPort.findCurrentGroupId(userId).orElse(null);
-        return accountPort.findMyScope(userId, currentGroupId);
+        return accountPort.findMyScope(userId, FinanceAccessSupport.scopeOf(userId, financeGroupPort).groupId());
     }
 
     // 신규 등록은 기본 개인 소유. shareToGroup=true면 등록자의 현재 그룹 소유로 원자적 생성.
@@ -37,9 +36,7 @@ public class FinanceAccountService {
             throw new FinanceAccount.DuplicateAccountNoException(command.accountNo());
         }
         // 대상 그룹은 클라가 아닌 서버가 현재 그룹으로 해석 — 단건 share PATCH와 동일 모델
-        UUID currentGroupId = financeGroupPort.findCurrentGroupId(userId).orElse(null);
-        GroupShareSupport.requireGroupIfSharing(shareToGroup, currentGroupId);
-        UUID ownerGroupId = shareToGroup ? currentGroupId : null;
+        UUID ownerGroupId = GroupShareSupport.targetGroupId(shareToGroup, FinanceAccessSupport.scopeOf(userId, financeGroupPort));
         FinanceAccount account = new FinanceAccount(null, ownerGroupId, userId, command.accountType(),
                 command.name(), command.accountNo(), command.memo(), command.institution(), command.owner(), null);
         FinanceAccount saved = accountPort.save(account);
@@ -82,15 +79,13 @@ public class FinanceAccountService {
     // 개인 소유 계좌를 소유자가 자신의 현재 그룹으로 전환한다. 본인 것만 전환 가능(그룹 멤버 전체 아님).
     public FinanceAccount shareToGroup(UUID accountId, UUID userId) {
         FinanceAccount existing = accountPort.findActiveByIdOrThrow(accountId);
-        UUID currentGroupId = financeGroupPort.findCurrentGroupId(userId).orElse(null);
-        return GroupShareSupport.share(existing, userId, currentGroupId,
+        return GroupShareSupport.share(existing, FinanceAccessSupport.scopeOf(userId, financeGroupPort),
                 "본인 소유 계좌만 그룹에 공유할 수 있습니다", "계좌", accountPort::save);
     }
 
     // 그룹 공유 계좌를 개인 소유로 되돌린다. 소유자는 그대로 유지, groupId만 null로.
     public FinanceAccount unshare(UUID accountId, UUID userId) {
         FinanceAccount existing = accountPort.findActiveByIdOrThrow(accountId);
-        UUID currentGroupId = financeGroupPort.findCurrentGroupId(userId).orElse(null);
-        return GroupShareSupport.unshare(existing, userId, currentGroupId, "계좌", accountPort::save);
+        return GroupShareSupport.unshare(existing, FinanceAccessSupport.scopeOf(userId, financeGroupPort), "계좌", accountPort::save);
     }
 }
