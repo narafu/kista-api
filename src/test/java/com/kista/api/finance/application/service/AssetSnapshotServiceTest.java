@@ -62,7 +62,13 @@ class AssetSnapshotServiceTest {
     }
 
     private FinanceCategory usableCategory() {
-        return new FinanceCategory(categoryId, null, null, userId, FinanceCategory.Type.ASSET, "투자", 0, null);
+        // 시스템 카테고리 — 개인·그룹 기록 어디서나 쓸 수 있다(그룹 기록은 시스템이거나 그 그룹 카테고리만, L2)
+        return new FinanceCategory(categoryId, null, null, null, FinanceCategory.Type.ASSET, "투자", 0, null);
+    }
+
+    // 요청자 본인의 개인 계좌 — 개인·그룹 기록 어디에나 연결할 수 있다(L5)
+    private FinanceAccount ownAccount() {
+        return new FinanceAccount(accountId, null, userId, FinanceAccount.Type.SECURITIES, "토스증권", null, null, null, null, null);
     }
 
     private AssetSnapshot snapshotOf(UUID category, AssetClass assetClass, Market market) {
@@ -128,6 +134,7 @@ class AssetSnapshotServiceTest {
     void create_shareToGroupFalse_savesAsPersonalOwnership() {
         when(financeGroupPort.findCurrentGroupId(userId)).thenReturn(Optional.of(groupId));
         when(financeCategoryPort.findByIdOrThrow(categoryId)).thenReturn(usableCategory());
+        when(financeAccountPort.findActiveByIdOrThrow(accountId)).thenReturn(ownAccount());
         when(assetSnapshotPort.save(any())).thenAnswer(inv -> inv.getArgument(0));
 
         AssetSnapshot result = assetSnapshotService.create(userId, false, command());
@@ -142,6 +149,7 @@ class AssetSnapshotServiceTest {
     void create_shareToGroupTrue_savesAsGroupOwnership() {
         when(financeGroupPort.findCurrentGroupId(userId)).thenReturn(Optional.of(groupId));
         when(financeCategoryPort.findByIdOrThrow(categoryId)).thenReturn(usableCategory());
+        when(financeAccountPort.findActiveByIdOrThrow(accountId)).thenReturn(ownAccount());
         when(assetSnapshotPort.save(any())).thenAnswer(inv -> inv.getArgument(0));
 
         AssetSnapshot result = assetSnapshotService.create(userId, true, command());
@@ -154,7 +162,6 @@ class AssetSnapshotServiceTest {
     @DisplayName("create는 shareToGroup=true인데 소속 그룹이 없으면 IllegalStateException")
     void create_shareToGroupTrue_noCurrentGroup_throwsIllegalState() {
         when(financeGroupPort.findCurrentGroupId(userId)).thenReturn(Optional.empty());
-        when(financeCategoryPort.findByIdOrThrow(categoryId)).thenReturn(usableCategory());
 
         assertThatThrownBy(() -> assetSnapshotService.create(userId, true, command()))
                 .isInstanceOf(IllegalStateException.class)
@@ -167,6 +174,7 @@ class AssetSnapshotServiceTest {
     void create_savesMemo() {
         when(financeGroupPort.findCurrentGroupId(userId)).thenReturn(Optional.of(groupId));
         when(financeCategoryPort.findByIdOrThrow(categoryId)).thenReturn(usableCategory());
+        when(financeAccountPort.findActiveByIdOrThrow(accountId)).thenReturn(ownAccount());
         when(assetSnapshotPort.save(any())).thenAnswer(inv -> inv.getArgument(0));
         AssetSnapshotCommand commandWithMemo = new AssetSnapshotCommand(categoryId, accountId, LocalDate.of(2026, 2, 1),
                 AssetClass.EQUITY, Market.GLOBAL, "장기투자", "비상금 별도 관리", 2_000_000L);
@@ -248,6 +256,8 @@ class AssetSnapshotServiceTest {
     void shareToGroup_ownedPersonalSnapshot_movesToCurrentGroup() {
         when(assetSnapshotPort.findByIdOrThrow(snapshotId)).thenReturn(personalSnapshot());
         when(financeGroupPort.findCurrentGroupId(userId)).thenReturn(Optional.of(groupId));
+        when(financeCategoryPort.findByIdOrThrow(categoryId)).thenReturn(usableCategory());
+        when(financeAccountPort.findActiveByIdOrThrow(accountId)).thenReturn(ownAccount());
         when(assetSnapshotPort.save(any())).thenAnswer(inv -> inv.getArgument(0));
 
         AssetSnapshot result = assetSnapshotService.shareToGroup(snapshotId, userId);
@@ -360,6 +370,7 @@ class AssetSnapshotServiceTest {
     void create_closedMonth_throwsMonthClosed() {
         when(financeGroupPort.findCurrentGroupId(userId)).thenReturn(Optional.empty());
         when(financeCategoryPort.findByIdOrThrow(categoryId)).thenReturn(usableCategory());
+        when(financeAccountPort.findActiveByIdOrThrow(accountId)).thenReturn(ownAccount());
         doThrow(new MonthlyClosing.MonthClosedException("2026-02"))
                 .when(monthlyClosingGuard).verifyMonthOpen(any(), any(), eq(COMMAND_DATE));
 
@@ -415,6 +426,8 @@ class AssetSnapshotServiceTest {
     void shareToGroup_closedMonth_throwsMonthClosed() {
         when(assetSnapshotPort.findByIdOrThrow(snapshotId)).thenReturn(personalSnapshot());
         when(financeGroupPort.findCurrentGroupId(userId)).thenReturn(Optional.of(groupId));
+        when(financeCategoryPort.findByIdOrThrow(categoryId)).thenReturn(usableCategory());
+        when(financeAccountPort.findActiveByIdOrThrow(accountId)).thenReturn(ownAccount());
         doThrow(new MonthlyClosing.MonthClosedException("2026-01"))
                 .when(monthlyClosingGuard).verifyMonthOpen(any(), any(), eq(CLOSED_DATE));
 

@@ -195,7 +195,7 @@ public class FinanceCategoryService {
             if (scope == null) {
                 if (!parent.isSystem()) throw new SecurityException("시스템 카테고리만 부모로 지정할 수 있습니다");
             } else {
-                scope.verifyReferable(parent);
+                scope.verifyReferable(parent, null); // 그룹 자식의 그룹 부모 조건은 create()가 따로 본다
             }
         } catch (SecurityException _) {
             throw new IllegalArgumentException("다른 그룹의 카테고리를 부모로 지정할 수 없습니다.");

@@ -61,7 +61,8 @@ class FinanceTransactionServiceTest {
     }
 
     private FinanceCategory usableCategory() {
-        return new FinanceCategory(categoryId, null, null, userId, FinanceCategory.Type.EXPENSE, "식비", 0, null);
+        // 시스템 카테고리 — 개인·그룹 거래 어디서나 쓸 수 있다(그룹 거래는 시스템이거나 그 그룹 카테고리만, L2)
+        return new FinanceCategory(categoryId, null, null, null, FinanceCategory.Type.EXPENSE, "식비", 0, null);
     }
 
     private static FinanceTransactionListFilter filter(FinanceCategory.Type type, UUID categoryId, String memo) {
@@ -202,7 +203,6 @@ class FinanceTransactionServiceTest {
     @DisplayName("create는 shareToGroup=true인데 무그룹 유저면 IllegalStateException")
     void create_shareToGroupTrue_noGroup_throwsIllegalState() {
         when(financeGroupPort.findCurrentGroupId(userId)).thenReturn(Optional.empty());
-        when(financeCategoryPort.findByIdOrThrow(categoryId)).thenReturn(usableCategory());
 
         assertThatThrownBy(() -> transactionService.create(userId, true, command()))
                 .isInstanceOf(IllegalStateException.class)
@@ -282,6 +282,7 @@ class FinanceTransactionServiceTest {
     void shareToGroup_ownedPersonalTransaction_movesToCurrentGroup() {
         when(transactionPort.findByIdOrThrow(transactionId)).thenReturn(personalTransaction());
         when(financeGroupPort.findCurrentGroupId(userId)).thenReturn(Optional.of(groupId));
+        when(financeCategoryPort.findByIdOrThrow(categoryId)).thenReturn(usableCategory());
         when(transactionPort.save(any())).thenAnswer(inv -> inv.getArgument(0));
 
         FinanceTransaction result = transactionService.shareToGroup(transactionId, userId);
@@ -435,6 +436,7 @@ class FinanceTransactionServiceTest {
     void shareToGroup_closedMonth_throwsMonthClosed() {
         when(transactionPort.findByIdOrThrow(transactionId)).thenReturn(personalTransaction());
         when(financeGroupPort.findCurrentGroupId(userId)).thenReturn(Optional.of(groupId));
+        when(financeCategoryPort.findByIdOrThrow(categoryId)).thenReturn(usableCategory());
         doThrow(new MonthlyClosing.MonthClosedException("2026-01"))
                 .when(monthlyClosingGuard).verifyMonthOpen(any(), any(), eq(CLOSED_DATE));
 

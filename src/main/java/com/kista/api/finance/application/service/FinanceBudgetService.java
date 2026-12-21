@@ -42,8 +42,8 @@ public class FinanceBudgetService {
     // OverlappingPeriodException(409)으로 변환·롤백한다(shareToGroup() PATCH와 동일).
     public FinanceBudget create(UUID userId, boolean shareToGroup, FinanceBudgetCommand command) {
         FinanceScope scope = FinanceAccessSupport.scopeOf(userId, financeGroupPort);
-        verifyBudgetCommand(scope, command);
         UUID ownerGroupId = GroupShareSupport.targetGroupId(shareToGroup, scope);
+        verifyBudgetCommand(scope, command, ownerGroupId);
 
         List<FinanceBudget> candidates = budgetPort.findOverlapping(
                 userId, command.categoryId(), command.applyStartDate(), command.applyEndDate());
@@ -106,7 +106,7 @@ public class FinanceBudgetService {
     public FinanceBudget update(UUID budgetId, UUID userId, FinanceBudgetCommand command) {
         FinanceBudget existing = budgetPort.findByIdOrThrow(budgetId);
         FinanceScope scope = FinanceAccessSupport.verifyAccessible(existing, userId, financeGroupPort);
-        verifyBudgetCommand(scope, command);
+        verifyBudgetCommand(scope, command, existing.groupId());
         return budgetPort.save(existing.with(command));
     }
 
@@ -115,14 +115,19 @@ public class FinanceBudgetService {
     // FinanceBudgetPersistenceAdapter.save()의 catch(DataIntegrityViolationException)에 도달하는 위반은
     // 사실상 finance_budgets_no_overlap 하나만 남아, 그 catch가 무엇이든 OverlappingPeriodException으로
     // 오라벨링하는 문제(다른 위반까지 "기간 중첩"으로 잘못 보고하는 문제)가 실질적으로 발생하지 않는다.
-    private void verifyBudgetCommand(FinanceScope scope, FinanceBudgetCommand command) {
-        FinanceCategory category = financeCategoryPort.findByIdOrThrow(command.categoryId());
-        scope.verifyReferable(category);
-        if (category.type() == FinanceCategory.Type.ASSET) {
-            throw new IllegalArgumentException("자산 카테고리에는 예산을 걸 수 없습니다.");
-        }
+    private void verifyBudgetCommand(FinanceScope scope, FinanceBudgetCommand command, UUID recordGroupId) {
+        verifyCategory(scope, command.categoryId(), recordGroupId);
         if (command.applyEndDate() != null && command.applyEndDate().isBefore(command.applyStartDate())) {
             throw new IllegalArgumentException("적용 종료일은 시작일보다 앞설 수 없습니다.");
+        }
+    }
+
+    // 카테고리가 이 예산이 속한 장부에서 쓸 수 있고(시스템이거나 내 장부 것, 그룹 예산이면 그 그룹 것) 자산 타입이 아닌지
+    private void verifyCategory(FinanceScope scope, UUID categoryId, UUID recordGroupId) {
+        FinanceCategory category = financeCategoryPort.findByIdOrThrow(categoryId);
+        scope.verifyReferable(category, recordGroupId);
+        if (category.type() == FinanceCategory.Type.ASSET) {
+            throw new IllegalArgumentException("자산 카테고리에는 예산을 걸 수 없습니다.");
         }
     }
 
@@ -138,8 +143,10 @@ public class FinanceBudgetService {
     // 그룹 전환/복귀 시 겹침(EXCLUDE 제약)이 있으면 어댑터가 OverlappingPeriodException으로 변환하므로 그대로 전파.
     public FinanceBudget shareToGroup(UUID budgetId, UUID userId) {
         FinanceBudget existing = budgetPort.findByIdOrThrow(budgetId);
-        return GroupShareSupport.share(existing, FinanceAccessSupport.scopeOf(userId, financeGroupPort),
-                "본인 소유 예산만 그룹에 공유할 수 있습니다", "예산", budgetPort::save);
+        FinanceScope scope = FinanceAccessSupport.scopeOf(userId, financeGroupPort);
+        // 그룹 소유가 되므로 카테고리도 시스템이거나 그 그룹 것이어야 한다
+        return GroupShareSupport.share(existing, scope, "본인 소유 예산만 그룹에 공유할 수 있습니다", "예산",
+                b -> verifyCategory(scope, b.categoryId(), scope.groupId()), budgetPort::save);
     }
 
     // 그룹 공유 예산을 개인 소유로 되돌린다. 소유자는 그대로 유지, groupId만 null로.

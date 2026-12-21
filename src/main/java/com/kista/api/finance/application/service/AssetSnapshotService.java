@@ -30,6 +30,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.NoSuchElementException;
+import java.util.Objects;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.UUID;
@@ -68,9 +69,10 @@ public class AssetSnapshotService {
     // shareToGroup=true면 소유자의 현재 그룹 소유로, false면 개인 소유로 원자적 생성한다.
     public AssetSnapshot create(UUID userId, boolean shareToGroup, AssetSnapshotCommand command) {
         FinanceScope scope = FinanceAccessSupport.scopeOf(userId, financeGroupPort);
-        verifyAssetCategory(scope, command.categoryId());
         // 그룹 공유를 요청했는데 소속 그룹이 없으면 거부
         UUID ownerGroupId = GroupShareSupport.targetGroupId(shareToGroup, scope);
+        verifyAssetCategory(scope, command.categoryId(), ownerGroupId);
+        verifyAccount(scope, command.accountId(), ownerGroupId);
         AssetSnapshot snapshot = new AssetSnapshot(null, ownerGroupId, command.categoryId(), command.accountId(), userId,
                 command.entryDate(), command.assetClass(), command.market(), command.strategy(), command.memo(), command.amount(), null);
         // 기록 점검 완료월에는 신규 등록 차단 — 들어갈 장부(그룹/개인) 기준
@@ -83,7 +85,12 @@ public class AssetSnapshotService {
     public AssetSnapshot update(UUID snapshotId, UUID userId, AssetSnapshotCommand command) {
         AssetSnapshot existing = assetSnapshotPort.findByIdOrThrow(snapshotId);
         FinanceScope scope = FinanceAccessSupport.verifyAccessible(existing, userId, financeGroupPort);
-        verifyAssetCategory(scope, command.categoryId());
+        verifyAssetCategory(scope, command.categoryId(), existing.groupId());
+        // 연결 계좌를 바꿀 때만 검사한다 — 그대로 두는 계좌는 새 참조가 아니다(그룹원이 남의 개인 계좌가 연결된
+        // 그룹 기록의 다른 칸을 고칠 수 있어야 한다)
+        if (!Objects.equals(command.accountId(), existing.accountId())) {
+            verifyAccount(scope, command.accountId(), existing.groupId());
+        }
         // 마감월에서 빼내기(existing) + 마감월로 넣기(command) 둘 다 차단 — 기록의 장부 기준
         AssetSnapshot updated = existing.with(command);
         monthlyClosingGuard.verifyMonthOpen(scope, existing, existing.entryDate());
@@ -91,10 +98,17 @@ public class AssetSnapshotService {
         return assetSnapshotPort.save(updated);
     }
 
-    // categoryId가 실제로 접근 가능하고(시스템이거나 본인/내 그룹 소유) type=ASSET인지 확인한다.
-    private void verifyAssetCategory(FinanceScope scope, UUID categoryId) {
+    // 연결 계좌가 있으면 활성 계좌(없거나 삭제됐으면 404)이고 이 기록이 속한 장부에서 연결할 수 있는지 확인한다(L5).
+    private void verifyAccount(FinanceScope scope, UUID accountId, UUID recordGroupId) {
+        if (accountId != null) {
+            scope.verifyReferable(financeAccountPort.findActiveByIdOrThrow(accountId), recordGroupId);
+        }
+    }
+
+    // categoryId가 이 기록이 속한 장부에서 쓸 수 있고(시스템이거나 내 장부 것, 그룹 기록이면 그 그룹 것) type=ASSET인지 확인한다.
+    private void verifyAssetCategory(FinanceScope scope, UUID categoryId, UUID recordGroupId) {
         FinanceCategory category = financeCategoryPort.findByIdOrThrow(categoryId);
-        scope.verifyReferable(category);
+        scope.verifyReferable(category, recordGroupId);
         if (category.type() != FinanceCategory.Type.ASSET) {
             throw new IllegalArgumentException("자산 카테고리만 자산 스냅샷에 사용할 수 있습니다.");
         }
@@ -128,8 +142,12 @@ public class AssetSnapshotService {
         AssetSnapshot existing = assetSnapshotPort.findByIdOrThrow(snapshotId);
         FinanceScope scope = FinanceAccessSupport.scopeOf(userId, financeGroupPort);
         // 마감월 기록은 그룹 공유 전환도 차단 — 개인 기록 판정이 소유자 현재 그룹 마감까지 보므로 옮겨 갈 그룹 장부도 덮는다
-        return GroupShareSupport.share(existing, scope, "본인 소유 자산 기록만 그룹에 공유할 수 있습니다", "자산 기록",
-                s -> monthlyClosingGuard.verifyMonthOpen(scope, s, s.entryDate()), assetSnapshotPort::save);
+        // 그룹 소유가 되므로 카테고리·연결 계좌도 그 그룹에서 쓸 수 있어야 한다
+        return GroupShareSupport.share(existing, scope, "본인 소유 자산 기록만 그룹에 공유할 수 있습니다", "자산 기록", s -> {
+            verifyAssetCategory(scope, s.categoryId(), scope.groupId());
+            verifyAccount(scope, s.accountId(), scope.groupId());
+            monthlyClosingGuard.verifyMonthOpen(scope, s, s.entryDate());
+        }, assetSnapshotPort::save);
     }
 
     // 그룹 공유 자산 기록을 개인 소유로 되돌린다. 소유자는 그대로 유지, groupId만 null로.

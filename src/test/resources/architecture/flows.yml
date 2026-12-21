@@ -1129,7 +1129,9 @@ flows:
         code: [FinanceTransactionController, AssetSnapshotController, FinanceBulkController, FinanceTransactionService#create, AssetSnapshotService#create]
         cond: 입력·수정할 때
         state: "finance_transactions / finance_asset_snapshots 행 생성"
-        fail: 접근할 수 없는 카테고리면 403, 종류가 안 맞으면 400, 그룹 공유를 켰는데 소속 그룹이 없으면 400.
+        fail: >-
+          접근할 수 없는 카테고리·계좌면 403, 종류가 안 맞거나 그룹 기록에 시스템·그 그룹 것이 아닌 카테고리(또는 그 그룹·본인 것이 아닌 계좌)를 붙이면 400,
+          없거나 삭제된 계좌면 404, 그룹 공유를 켰는데 소속 그룹이 없으면 400.
 
       - id: closing-guard
         lane: web

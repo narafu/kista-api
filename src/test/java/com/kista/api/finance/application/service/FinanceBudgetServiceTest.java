@@ -51,7 +51,8 @@ class FinanceBudgetServiceTest {
     // create/update는 저장 전에 categoryId 소유권·타입을 검증하므로, 그 경로를 타는 모든 테스트가
     // 접근 가능한 비-ASSET(EXPENSE) 카테고리를 stub해야 한다.
     private FinanceCategory usableCategory() {
-        return new FinanceCategory(categoryId, null, null, userId, FinanceCategory.Type.EXPENSE, "식비", 0, null);
+        // 시스템 카테고리 — 개인·그룹 예산 어디서나 쓸 수 있다(그룹 예산은 시스템이거나 그 그룹 카테고리만, L2)
+        return new FinanceCategory(categoryId, null, null, null, FinanceCategory.Type.EXPENSE, "식비", 0, null);
     }
 
     @Test
@@ -100,7 +101,6 @@ class FinanceBudgetServiceTest {
     @DisplayName("create shareToGroup=true + 무그룹 유저면 IllegalStateException")
     void create_shareToGroupTrue_noGroup_throwsIllegalState() {
         when(financeGroupPort.findCurrentGroupId(userId)).thenReturn(Optional.empty());
-        when(financeCategoryPort.findByIdOrThrow(categoryId)).thenReturn(usableCategory());
 
         assertThatThrownBy(() -> budgetService.create(userId, true, command()))
                 .isInstanceOf(IllegalStateException.class)
@@ -237,6 +237,7 @@ class FinanceBudgetServiceTest {
     void shareToGroup_ownedPersonalBudget_movesToCurrentGroup() {
         when(budgetPort.findByIdOrThrow(budgetId)).thenReturn(personalBudget());
         when(financeGroupPort.findCurrentGroupId(userId)).thenReturn(Optional.of(groupId));
+        when(financeCategoryPort.findByIdOrThrow(categoryId)).thenReturn(usableCategory());
         when(budgetPort.save(any())).thenAnswer(inv -> inv.getArgument(0));
 
         FinanceBudget result = budgetService.shareToGroup(budgetId, userId);

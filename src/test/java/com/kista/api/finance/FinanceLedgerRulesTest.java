@@ -1,16 +1,26 @@
 package com.kista.api.finance;
 
+import com.kista.api.finance.application.service.AssetSnapshotService;
+import com.kista.api.finance.application.service.FinanceAccountService;
+import com.kista.api.finance.application.service.FinanceBudgetService;
 import com.kista.api.finance.application.service.FinanceCategoryService;
 import com.kista.api.finance.application.service.FinanceGroupService;
 import com.kista.api.finance.application.service.FinanceTransactionService;
 import com.kista.api.finance.application.service.MonthlyClosingService;
 
+import com.kista.api.finance.domain.model.AssetClass;
+import com.kista.api.finance.domain.model.AssetSnapshot;
+import com.kista.api.finance.domain.model.AssetSnapshotCommand;
+import com.kista.api.finance.domain.model.FinanceAccount;
+import com.kista.api.finance.domain.model.FinanceAccountCommand;
+import com.kista.api.finance.domain.model.FinanceBudgetCommand;
 import com.kista.api.finance.domain.model.FinanceCategory;
 import com.kista.api.finance.domain.model.FinanceCategoryCommand;
 import com.kista.api.finance.domain.model.FinanceGroupInvitation;
 import com.kista.api.finance.domain.model.FinanceTransaction;
 import com.kista.api.finance.domain.model.FinanceTransactionCommand;
 import com.kista.api.finance.domain.model.FlowPeriod;
+import com.kista.api.finance.domain.model.Market;
 import com.kista.api.finance.domain.model.MonthlyClosing;
 import com.kista.tradingcore.calendar.application.port.output.MarketCalendarRefreshPort;
 import com.kista.tradingcore.trading.application.port.output.TradingErrorReportPort;
@@ -35,6 +45,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import java.util.NoSuchElementException;
+
 // 장부 범위 규칙을 실제 서비스·실 DB로 잠근다(트랜잭션 롤백, 행을 남기지 않는다) — 2026-12-21 가계부 검토 L1·L2·L5·L8·L10.
 // 그룹 가입·이탈·마감처럼 여러 서비스와 쿼리가 함께 맞물리는 경로라 단위 테스트의 mock으로는 고정되지 않는다.
 // @MockitoBean 구성은 ApplicationContextLoadTest와 같게 둬 컨텍스트 캐시를 함께 쓴다. TradingErrorReportPort를 mock하므로
@@ -46,6 +58,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 @DisplayName("가계부 장부 범위 규칙 (실 DB)")
 class FinanceLedgerRulesTest {
 
+    static final UUID SYS_ASSET_DEPOSIT = UUID.fromString("f1000000-0000-4000-8000-000000000401"); // 시스템 자산 L1 "예적금"
     static final UUID SYS_EXPENSE_LIVING = UUID.fromString("f1000000-0000-4000-8000-000000000202"); // 시스템 소비 "생활비"
     static final LocalDate NOV = LocalDate.of(2025, 11, 10);
     static final FlowPeriod NOV_PERIOD = new FlowPeriod(YearMonth.of(2025, 11), FlowPeriod.Mode.MONTHLY);
@@ -59,6 +72,9 @@ class FinanceLedgerRulesTest {
     @Autowired FinanceGroupService groups;
     @Autowired MonthlyClosingService closings;
     @Autowired FinanceCategoryService categories;
+    @Autowired FinanceBudgetService budgets;
+    @Autowired AssetSnapshotService assets;
+    @Autowired FinanceAccountService accounts;
 
     UUID a;
     UUID b;
@@ -94,6 +110,14 @@ class FinanceLedgerRulesTest {
 
     private FinanceCategory category(UUID user, boolean share, String name) {
         return categories.create(user, share, new FinanceCategoryCommand(null, FinanceCategory.Type.EXPENSE, name, 10));
+    }
+
+    private FinanceAccount account(UUID user, boolean share) {
+        return accounts.create(user, share, new FinanceAccountCommand(FinanceAccount.Type.BANK, "통장", null, null, null, null));
+    }
+
+    private AssetSnapshotCommand assetCommand(UUID categoryId, UUID accountId, String memo) {
+        return new AssetSnapshotCommand(categoryId, accountId, LocalDate.of(2025, 12, 31), AssetClass.CASH, Market.DOMESTIC, null, memo, 1_000);
     }
 
     // ----- L1: 쓰기 권한은 기록이 속한 장부 = 요청자의 현재 장부 -----
@@ -203,6 +227,71 @@ class FinanceLedgerRulesTest {
         closings.setCompleted(b, "2025-11", true); // 그룹을 떠난 b의 개인 11월 마감
 
         assertThatThrownBy(() -> transactions.unshare(t.id(), a)).isInstanceOf(MonthlyClosing.MonthClosedException.class);
+    }
+
+    // ----- L2: 그룹 기록의 카테고리는 시스템이거나 그 그룹 것 -----
+
+    @Test
+    void L2_그룹_거래에_개인_카테고리를_붙이지_못해_그룹원_합계가_같다() {
+        groupOf(a, b);
+        FinanceCategory mine = category(a, false, "A용돈");
+        FinanceCategory shared = category(a, true, "공동생활");
+
+        assertThatThrownBy(() -> expense(a, true, mine.id(), 100_000)).isInstanceOf(IllegalArgumentException.class);
+        FinanceTransaction ok = expense(a, true, shared.id(), 100_000);
+        assertThat(novExpense(a)).isEqualTo(novExpense(b)).isEqualTo(100_000);
+
+        FinanceCategory bMine = category(b, false, "B용돈");
+        assertThatThrownBy(() -> transactions.update(ok.id(), b, new FinanceTransactionCommand(bMine.id(), NOV, 1, "x")))
+                .isInstanceOf(IllegalArgumentException.class);
+        FinanceTransaction personal = expense(a, false, mine.id(), 1_000);
+        assertThatThrownBy(() -> transactions.shareToGroup(personal.id(), a)).isInstanceOf(IllegalArgumentException.class);
+    }
+
+    @Test
+    void L2_그룹_예산과_그룹_자산에도_개인_카테고리를_붙이지_못한다() {
+        groupOf(a, b);
+        FinanceCategory mine = category(a, false, "A용돈");
+        FinanceCategory myAsset = categories.create(a, false, new FinanceCategoryCommand(SYS_ASSET_DEPOSIT, FinanceCategory.Type.ASSET, "A비상금", 10));
+        FinanceBudgetCommand budget = new FinanceBudgetCommand(mine.id(), LocalDate.of(2026, 1, 1), null, 500_000);
+
+        assertThatThrownBy(() -> budgets.create(a, true, budget)).isInstanceOf(IllegalArgumentException.class);
+        var personalBudget = budgets.create(a, false, budget);
+        assertThatThrownBy(() -> budgets.shareToGroup(personalBudget.id(), a)).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> assets.create(a, true, assetCommand(myAsset.id(), null, "m"))).isInstanceOf(IllegalArgumentException.class);
+        AssetSnapshot personalAsset = assets.create(a, false, assetCommand(myAsset.id(), null, "m"));
+        assertThatThrownBy(() -> assets.shareToGroup(personalAsset.id(), a)).isInstanceOf(IllegalArgumentException.class);
+    }
+
+    // ----- L5: 자산 기록의 계좌는 활성이고 내 장부 것 -----
+
+    @Test
+    void L5_남의_계좌_없는_계좌_삭제된_계좌는_연결하지_못한다() {
+        UUID c = user();
+        FinanceAccount aAccount = account(a, false);
+        FinanceAccount cDeleted = account(c, false);
+        accounts.delete(cDeleted.id(), c);
+
+        assertThatThrownBy(() -> assets.create(c, false, assetCommand(SYS_ASSET_DEPOSIT, aAccount.id(), "m"))).isInstanceOf(SecurityException.class);
+        assertThatThrownBy(() -> assets.create(c, false, assetCommand(SYS_ASSET_DEPOSIT, UUID.randomUUID(), "m"))).isInstanceOf(NoSuchElementException.class);
+        assertThatThrownBy(() -> assets.create(c, false, assetCommand(SYS_ASSET_DEPOSIT, cDeleted.id(), "m"))).isInstanceOf(NoSuchElementException.class);
+        AssetSnapshot own = assets.create(c, false, assetCommand(SYS_ASSET_DEPOSIT, null, "m"));
+        assertThatThrownBy(() -> assets.update(own.id(), c, assetCommand(SYS_ASSET_DEPOSIT, aAccount.id(), "m"))).isInstanceOf(SecurityException.class);
+        em.flush();
+        assertThatCode(() -> accounts.delete(aAccount.id(), a)).doesNotThrowAnyException(); // 주인이 계좌를 지울 수 있다
+    }
+
+    @Test
+    void L5_그룹_기록은_그_그룹_계좌나_본인_계좌를_연결하고_그룹원은_연결된_계좌를_그대로_둔_채_고칠_수_있다() {
+        groupOf(a, b);
+        FinanceAccount aPersonal = account(a, false);
+        FinanceAccount groupAccount = account(b, true);
+        FinanceAccount bPersonal = account(b, false);
+
+        AssetSnapshot shared = assets.create(a, true, assetCommand(SYS_ASSET_DEPOSIT, aPersonal.id(), "m"));
+        assertThatCode(() -> assets.create(a, false, assetCommand(SYS_ASSET_DEPOSIT, groupAccount.id(), "m"))).doesNotThrowAnyException();
+        assertThatCode(() -> assets.update(shared.id(), b, assetCommand(SYS_ASSET_DEPOSIT, aPersonal.id(), "고침"))).doesNotThrowAnyException();
+        assertThatThrownBy(() -> assets.create(a, true, assetCommand(SYS_ASSET_DEPOSIT, bPersonal.id(), "m"))).isInstanceOf(SecurityException.class);
     }
 
     @Test

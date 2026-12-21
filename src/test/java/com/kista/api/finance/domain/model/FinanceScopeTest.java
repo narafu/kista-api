@@ -44,7 +44,40 @@ class FinanceScopeTest {
         FinanceCategory system = new FinanceCategory(UUID.randomUUID(), null, null, null, FinanceCategory.Type.EXPENSE, "생활비", 0, null);
         FinanceCategory oldGroupCategory = new FinanceCategory(UUID.randomUUID(), oldGroup, null, me, FinanceCategory.Type.EXPENSE, "공동", 0, null);
 
-        assertThatCode(() -> new FinanceScope(me, null).verifyReferable(system)).doesNotThrowAnyException();
-        assertThatThrownBy(() -> new FinanceScope(me, myGroup).verifyReferable(oldGroupCategory)).isInstanceOf(SecurityException.class);
+        assertThatCode(() -> new FinanceScope(me, null).verifyReferable(system, null)).doesNotThrowAnyException();
+        assertThatCode(() -> new FinanceScope(me, myGroup).verifyReferable(system, myGroup)).doesNotThrowAnyException();
+        assertThatThrownBy(() -> new FinanceScope(me, myGroup).verifyReferable(oldGroupCategory, null)).isInstanceOf(SecurityException.class);
+    }
+
+    // L2: 그룹 기록은 시스템이거나 그 그룹 카테고리만 — 내 개인 카테고리도 안 된다
+    @Test
+    void 그룹_기록은_개인_카테고리를_쓰지_못하고_개인_기록은_그룹_카테고리를_쓸_수_있다() {
+        FinanceCategory mine = new FinanceCategory(UUID.randomUUID(), null, null, me, FinanceCategory.Type.EXPENSE, "내 용돈", 0, null);
+        FinanceCategory groupCategory = new FinanceCategory(UUID.randomUUID(), myGroup, null, other, FinanceCategory.Type.EXPENSE, "공동", 0, null);
+        FinanceScope scope = new FinanceScope(me, myGroup);
+
+        assertThatThrownBy(() -> scope.verifyReferable(mine, myGroup)).isInstanceOf(IllegalArgumentException.class);
+        assertThatCode(() -> scope.verifyReferable(groupCategory, myGroup)).doesNotThrowAnyException();
+        assertThatCode(() -> scope.verifyReferable(groupCategory, null)).doesNotThrowAnyException();
+        assertThatCode(() -> scope.verifyReferable(mine, null)).doesNotThrowAnyException();
+    }
+
+    // L5: 계좌는 내 장부 것이어야 하고, 그룹 기록은 그 그룹 계좌나 본인 개인 계좌만
+    @Test
+    void 자산_기록의_계좌는_내_장부_것이어야_한다() {
+        FinanceAccount mine = account(null, me);
+        FinanceAccount othersPersonal = account(null, other);
+        FinanceAccount groupAccount = account(myGroup, other);
+        FinanceScope scope = new FinanceScope(me, myGroup);
+
+        assertThatCode(() -> scope.verifyReferable(mine, myGroup)).doesNotThrowAnyException();
+        assertThatCode(() -> scope.verifyReferable(groupAccount, myGroup)).doesNotThrowAnyException();
+        assertThatCode(() -> scope.verifyReferable(groupAccount, null)).doesNotThrowAnyException();
+        assertThatThrownBy(() -> scope.verifyReferable(othersPersonal, null)).isInstanceOf(SecurityException.class);
+        assertThatThrownBy(() -> scope.verifyReferable(account(oldGroup, me), null)).isInstanceOf(SecurityException.class);
+    }
+
+    private FinanceAccount account(UUID group, UUID owner) {
+        return new FinanceAccount(UUID.randomUUID(), group, owner, FinanceAccount.Type.BANK, "통장", null, null, null, null, null);
     }
 }

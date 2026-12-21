@@ -124,9 +124,9 @@ public class FinanceTransactionService {
     // shareToGroup=true면 소유자의 현재 그룹 소유로, false면 개인 소유로 원자적 생성한다.
     public FinanceTransaction create(UUID userId, boolean shareToGroup, FinanceTransactionCommand command) {
         FinanceScope scope = FinanceAccessSupport.scopeOf(userId, financeGroupPort);
-        verifyCategory(scope, command.categoryId());
         // 그룹 공유 생성을 요청했는데 소속 그룹이 없으면 거부
         UUID ownerGroupId = GroupShareSupport.targetGroupId(shareToGroup, scope);
+        verifyCategory(scope, command.categoryId(), ownerGroupId);
         FinanceTransaction transaction = new FinanceTransaction(null, ownerGroupId, command.categoryId(), userId,
                 command.transactionDate(), command.amount(), command.memo(), null);
         // 기록 점검 완료월에는 신규 등록 차단 — 들어갈 장부(그룹/개인) 기준
@@ -139,7 +139,7 @@ public class FinanceTransactionService {
     public FinanceTransaction update(UUID transactionId, UUID userId, FinanceTransactionCommand command) {
         FinanceTransaction existing = transactionPort.findByIdOrThrow(transactionId);
         FinanceScope scope = FinanceAccessSupport.verifyAccessible(existing, userId, financeGroupPort);
-        verifyCategory(scope, command.categoryId());
+        verifyCategory(scope, command.categoryId(), existing.groupId());
         // 마감월에서 빼내기(existing) + 마감월로 넣기(command) 둘 다 차단 — 기록의 장부 기준
         FinanceTransaction updated = existing.with(command);
         monthlyClosingGuard.verifyMonthOpen(scope, existing, existing.transactionDate());
@@ -147,10 +147,11 @@ public class FinanceTransactionService {
         return transactionPort.save(updated);
     }
 
-    // categoryId가 실제로 접근 가능한지(시스템이거나 본인/내 그룹 소유)와, 자산 스냅샷 전용 타입이 아닌지 확인한다.
-    private void verifyCategory(FinanceScope scope, UUID categoryId) {
+    // categoryId가 이 거래가 속한 장부에서 쓸 수 있는지(시스템이거나 내 장부 것, 그룹 거래면 그 그룹 것)와,
+    // 자산 스냅샷 전용 타입이 아닌지 확인한다.
+    private void verifyCategory(FinanceScope scope, UUID categoryId, UUID recordGroupId) {
         FinanceCategory category = financeCategoryPort.findByIdOrThrow(categoryId);
-        scope.verifyReferable(category);
+        scope.verifyReferable(category, recordGroupId);
         if (category.type() == FinanceCategory.Type.ASSET) {
             throw new IllegalArgumentException("자산 카테고리는 거래내역에 사용할 수 없습니다.");
         }
@@ -396,8 +397,11 @@ public class FinanceTransactionService {
         FinanceTransaction existing = transactionPort.findByIdOrThrow(transactionId);
         FinanceScope scope = FinanceAccessSupport.scopeOf(userId, financeGroupPort);
         // 마감월 거래는 그룹 공유 전환도 차단 — 개인 기록 판정이 소유자 현재 그룹 마감까지 보므로 옮겨 갈 그룹 장부도 덮는다
-        return GroupShareSupport.share(existing, scope, "본인 소유 거래내역만 그룹에 공유할 수 있습니다", "거래내역",
-                t -> monthlyClosingGuard.verifyMonthOpen(scope, t, t.transactionDate()), transactionPort::save);
+        // 그룹 소유가 되므로 카테고리도 시스템이거나 그 그룹 것이어야 한다
+        return GroupShareSupport.share(existing, scope, "본인 소유 거래내역만 그룹에 공유할 수 있습니다", "거래내역", t -> {
+            verifyCategory(scope, t.categoryId(), scope.groupId());
+            monthlyClosingGuard.verifyMonthOpen(scope, t, t.transactionDate());
+        }, transactionPort::save);
     }
 
     // 그룹 공유 거래내역을 개인 소유로 되돌린다. 소유자는 그대로 유지, groupId만 null로.
