@@ -85,4 +85,11 @@ class AdminTradeCorrectionServiceTest {
         // 체결 명세의 메모·외부 주문번호까지 감사 로그에 남는다
         assertThat(payload.getValue().get("fillDetails").toString()).contains("manual correction", "MANUAL-1");
     }
+
+    // 보정과 감사 기록을 한 트랜잭션으로 묶는다 — 감사 기록 실패가 보정을 되돌려야 기록 없는 원장 변경이 남지 않는다
+    @Test
+    void 보정과_감사기록이_같은_트랜잭션에서_실행된다() {
+        assertThat(AdminTradeCorrectionService.class.isAnnotationPresent(
+                org.springframework.transaction.annotation.Transactional.class)).isTrue();
+    }
 }
