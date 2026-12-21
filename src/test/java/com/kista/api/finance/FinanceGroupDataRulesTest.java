@@ -267,6 +267,7 @@ class FinanceGroupDataRulesTest {
         transactions.create(a, true, new FinanceTransactionCommand(kid.id(), NOV, 50_000, "r"));
         transactions.create(b, true, new FinanceTransactionCommand(kid.id(), NOV, 7_000, "b가 입력"));
         assertThat(novExpense(a)).isEqualTo(57_000);
+        FinanceGroupInvitation pendingByB = groups.invite(kid.groupId(), b, 24);
 
         erase.eraseUserData(b);
         em.flush();
@@ -278,6 +279,7 @@ class FinanceGroupDataRulesTest {
         assertThat(ownerOf("finance_categories", kid.id())).isEqualTo(a);
         assertThat(ownerOf("finance_accounts", family.id())).isEqualTo(a);
         assertThat(ownerOf("finance_budgets", groupBudget.id())).isEqualTo(a);
+        assertThat(invitationStatus(pendingByB.code())).isEqualTo("EXPIRED"); // 탈퇴자가 발급한 대기 초대 만료
         assertThat(deleted(bPersonal.id())).isTrue(); // 개인 구조 데이터는 지금처럼 정리
         assertThat(jdbc.queryForObject("SELECT deleted_at IS NOT NULL FROM finance.finance_accounts WHERE id = ?", Boolean.class, bAccount.id())).isTrue();
         // 넘겨받은 카테고리는 a가 계속 쓰고 고친다
