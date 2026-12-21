@@ -72,7 +72,7 @@ public class AdminUserController {
     @PatchMapping("/{userId}/role")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void changeRole(@PathVariable UUID userId,
-                           @RequestBody AdminRoleRequest body,
+                           @Valid @RequestBody AdminRoleRequest body,
                            @AuthenticationPrincipal UUID adminId) {
         adminUser.changeRole(adminId, userId, body.role());
     }

@@ -333,4 +333,19 @@ class AdminQueryServiceTest {
                 .externalOrderId("E1")
                 .build();
     }
+
+    @Test
+    void getAnomalies_비활성_기준일수가_1보다_작으면_IAE() {
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> service.getAnomalies(0, null, null))
+                .isInstanceOf(IllegalArgumentException.class);
+        org.mockito.Mockito.verifyNoInteractions(accountPort, orderPort);
+    }
+
+    @Test
+    void getAnomalies_시작일이_종료일보다_늦으면_IAE() {
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> service.getAnomalies(7,
+                        java.time.LocalDate.of(2026, 2, 1), java.time.LocalDate.of(2026, 1, 1)))
+                .isInstanceOf(IllegalArgumentException.class);
+        org.mockito.Mockito.verifyNoInteractions(accountPort, orderPort);
+    }
 }

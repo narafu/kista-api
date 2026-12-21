@@ -66,7 +66,7 @@ public class AdminObservabilityController {
     }
 
     // 이상 징후 — 일시중지·비활성 계좌
-    @Operation(summary = "이상 징후 조회", description = "일시중지·비활성 계좌 목록을 반환합니다. 기간: range(메타 dateRangePresets) 또는 from·to, 함께 쓰면 400.")
+    @Operation(summary = "이상 징후 조회", description = "일시중지·비활성 계좌 목록을 반환합니다. inactiveDays는 1 이상(기본 7), 기간을 주지 않을 때 오늘부터 거슬러 볼 일수입니다. 기간: range(메타 dateRangePresets) 또는 from·to, 함께 쓰면 400. 시작일이 종료일보다 늦으면 400.")
     @GetMapping("/anomalies")
     public AnomaliesResponse getAnomalies(
             @RequestParam(defaultValue = "7") int inactiveDays,

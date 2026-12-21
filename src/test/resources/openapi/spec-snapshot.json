@@ -411,10 +411,11 @@
         "properties" : {
           "role" : {
             "description" : "부여할 역할",
-            "enum" : [ "USER", "ADMIN", null ],
-            "type" : [ "string", "null" ]
+            "enum" : [ "USER", "ADMIN" ],
+            "type" : "string"
           }
         },
+        "required" : [ "role" ],
         "type" : "object"
       },
       "AdminSettingsRequest" : {
@@ -453,11 +454,12 @@
         "properties" : {
           "status" : {
             "description" : "변경할 계정 상태",
-            "enum" : [ "PENDING", "ACTIVE", "REJECTED", null ],
+            "enum" : [ "PENDING", "ACTIVE", "REJECTED" ],
             "example" : "ACTIVE",
-            "type" : [ "string", "null" ]
+            "type" : "string"
           }
         },
+        "required" : [ "status" ],
         "type" : "object"
       },
       "AdminStrategyLedgerResponse" : {
@@ -2884,6 +2886,7 @@
         "properties" : {
           "direction" : {
             "description" : "매매 방향",
+            "enum" : [ "BUY", "SELL" ],
             "example" : "BUY",
             "type" : "string"
           },
@@ -5215,11 +5218,12 @@
         "properties" : {
           "status" : {
             "description" : "변경할 전략 상태 — ACTIVE(재개) / PAUSED(일시중지)",
-            "enum" : [ "ACTIVE", "PAUSED", "ARCHIVED", null ],
+            "enum" : [ "ACTIVE", "PAUSED", "ARCHIVED" ],
             "example" : "PAUSED",
-            "type" : [ "string", "null" ]
+            "type" : "string"
           }
         },
+        "required" : [ "status" ],
         "type" : "object"
       },
       "StrategySuggestionsRequest" : {
@@ -7371,7 +7375,7 @@
     },
     "/api/admin/logs/anomalies" : {
       "get" : {
-        "description" : "일시중지·비활성 계좌 목록을 반환합니다. 기간: range(메타 dateRangePresets) 또는 from·to, 함께 쓰면 400.",
+        "description" : "일시중지·비활성 계좌 목록을 반환합니다. inactiveDays는 1 이상(기본 7), 기간을 주지 않을 때 오늘부터 거슬러 볼 일수입니다. 기간: range(메타 dateRangePresets) 또는 from·to, 함께 쓰면 400. 시작일이 종료일보다 늦으면 400.",
         "operationId" : "getAnomalies",
         "parameters" : [ {
           "in" : "query",

@@ -210,4 +210,24 @@ class AdminUserControllerTest {
                 .andExpect(status().isOk());
         verify(adminUser).listPage(isNull(), eq(LocalDate.of(2026, 1, 1)), eq(LocalDate.of(2026, 1, 31)), any());
     }
+
+    @Test
+    void updateStatus_status가_없으면_400이고_서비스를_부르지_않는다() throws Exception {
+        mockMvc.perform(patch("/api/admin/users/{id}/status", UUID.randomUUID())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{}")
+                        .with(authentication(adminToken(ADMIN_UUID))))
+                .andExpect(status().isBadRequest());
+        org.mockito.Mockito.verifyNoInteractions(adminUser);
+    }
+
+    @Test
+    void changeRole_role이_없으면_400이고_서비스를_부르지_않는다() throws Exception {
+        mockMvc.perform(patch("/api/admin/users/{id}/role", UUID.randomUUID())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{}")
+                        .with(authentication(adminToken(ADMIN_UUID))))
+                .andExpect(status().isBadRequest());
+        org.mockito.Mockito.verifyNoInteractions(adminUser);
+    }
 }
