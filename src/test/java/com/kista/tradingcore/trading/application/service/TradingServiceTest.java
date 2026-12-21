@@ -2322,6 +2322,47 @@ class TradingServiceTest {
         verify(brokerOrderPort, never()).place(any(), any());
     }
 
+    // 지난 거래일 리포트가 끝나지 않아(PLACED) 그날 체결이 원장에 없는 전략은 계획하지 않는다 — 낡은 원장으로 주문하지 않게
+    @Test
+    void executeBatch_unreportedPastDay_excludesStrategyAndAlerts() throws InterruptedException {
+        LocalDate yesterday = TODAY.minusDays(1);
+        lenient().when(batchRunPort.findPhase(any(), any())).thenReturn(Optional.empty());
+        when(batchRunPort.findPhase(TradingBatchJob.CLOSE, yesterday)).thenReturn(Optional.of(TradingBatchPhase.PLACED));
+        Order yesterdayOrder = anOrder().accountId(ACCOUNT.id()).strategyCycleId(STRATEGY_CYCLE.id())
+                .tradeDate(yesterday).externalOrderId("ORD-Y").status(OrderStatus.PLACED).build().withLeg("TEST_NORMAL_BUY");
+        when(orderPort.findByStrategyId(STRATEGY.id(), yesterday, yesterday)).thenReturn(List.of(yesterdayOrder));
+        stubStartSnapshots(ACCOUNT_REF, Map.of(StrategyTicker.SOXL, new PriceSnapshot(PRICE, PRICE)));
+        when(marketCalendarPort.isMarketOpen(any())).thenReturn(true);
+
+        service.placeClose(List.of(new BatchContext(STRATEGY, STRATEGY_CYCLE, ACCOUNT, USER)), TODAY);
+
+        verify(cycleHistoryPort, never()).findLatestOneByStrategyId(any()); // 계획(잔고 조회) 전에 빠진다
+        verify(orderPort, never()).saveAll(anyList());
+        verify(brokerOrderPort, never()).place(any(), any());
+        verify(eventPublisher).publishEvent(argThat((Object ev) -> ev instanceof TradingErrorEvent tee
+                && tee.userId() == null && tee.message().startsWith("[리포트 미반영 전략 제외]")));
+        verify(eventPublisher).publishEvent(argThat((Object ev) -> ev instanceof TradingErrorEvent tee
+                && USER.userId().equals(tee.userId()) && tee.message().contains("장부에 반영되지 않아")));
+    }
+
+    // 그날 리포트 마커가 있으면(다른 종목만 보류) 그 전략은 평소대로 계획한다
+    @Test
+    void executeBatch_unreportedPastDay_reportedStrategyStillPlans() throws InterruptedException {
+        LocalDate yesterday = TODAY.minusDays(1);
+        lenient().when(batchRunPort.findPhase(any(), any())).thenReturn(Optional.empty());
+        when(batchRunPort.findPhase(TradingBatchJob.CLOSE, yesterday)).thenReturn(Optional.of(TradingBatchPhase.PLACED));
+        when(batchRunPort.isReported(yesterday, STRATEGY.id())).thenReturn(true);
+        stubStartSnapshots(ACCOUNT_REF, Map.of(StrategyTicker.SOXL, new PriceSnapshot(PRICE, PRICE)));
+        when(marketCalendarPort.isMarketOpen(any())).thenReturn(true);
+        when(cycleHistoryPort.findLatestOneByStrategyId(STRATEGY.id())).thenReturn(Optional.of(NORMAL_HISTORY));
+
+        service.placeClose(List.of(new BatchContext(STRATEGY, STRATEGY_CYCLE, ACCOUNT, USER)), TODAY);
+
+        verify(cycleHistoryPort).findLatestOneByStrategyId(STRATEGY.id());
+        verify(eventPublisher, never()).publishEvent(argThat((Object ev) -> ev instanceof TradingErrorEvent tee
+                && tee.message().startsWith("[리포트 미반영 전략 제외]")));
+    }
+
     // 계획에서 빠진 전략에 개장 선접수 주문이 있으면 접수 단계는 PLACED로 끝나 마감 리포트가 그 체결을 이어받는다
     @Test
     void executeBatch_priceFetchFails_existingPlacedOrder_leavesPlacedForReport() throws InterruptedException {

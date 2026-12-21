@@ -54,6 +54,8 @@ class TradingService {
     private final CyclePositionPort cyclePositionPort;       // 리포트 직전 최신 포지션 재조회 — 계획~리포트 사이 append된 스냅샷 보존
     private final Clock clock;                                 // 현재 시각 기준 — 테스트에서 Clock.fixed 주입
 
+    static final int UNREPORTED_LOOKBACK_DAYS = 14; // 리포트 미완료 거래일을 찾는 달력일 범위(연휴 포함 열흘 남짓의 거래일)
+
     // 증권사 접수 결과: 사이클 상태 + 리포트 대상 주문 목록
     private record CyclePlacedState(TradingCandidatePlanner.CycleState state, List<Order> mainOrders) {}
 
@@ -99,11 +101,14 @@ class TradingService {
             return;
         }
 
+        // 지난 거래일 체결이 원장에 없는 전략(리포트 미완료)은 계획하지 않는다 — 리포트 대상 판정(awaitsReport)은 started 전체로 한다
+        List<BatchContext> plannable = excludeUnreportedDays(started, today);
+
         // 시작 시점 현재가 + 전일종가 + 기준 매매표(PRIVACY) 일괄 조회 (0회차 진입 방향 판단에 모두 필요)
-        TradingPriceFetcher.PriceContext priceCtx = screenPrivacyBase(priceFetcher.loadPriceContext(started, today), today, "마감 배치");
+        TradingPriceFetcher.PriceContext priceCtx = screenPrivacyBase(priceFetcher.loadPriceContext(plannable, today), today, "마감 배치");
 
         // 슬롯별 후보 수집·예산 배정 — 누락된 AT_CLOSE 슬롯만 PLANNED로 저장
-        List<TradingCandidatePlanner.CycleState> states = candidatePlanner.planAll(started, priceCtx.startPriceSnapshots(), priceCtx.privacyBase(), today);
+        List<TradingCandidatePlanner.CycleState> states = candidatePlanner.planAll(plannable, priceCtx.startPriceSnapshots(), priceCtx.privacyBase(), today);
         if (states.isEmpty()) {
             log.warn("매매 배치 중단 — 전략 계산 결과 0건 (대상 {}건 전량 skip, 원인은 위 '주문 계획 오류'/'전략 계산 skip' 로그 참고)",
                     started.size());
@@ -122,6 +127,38 @@ class TradingService {
             checkpoint(TradingBatchJob.CLOSE, today, TradingBatchPhase.PLACED);
             return null;
         });
+    }
+
+    // 리포트가 끝나지 않은 지난 거래일(CLOSE가 PLACED로 남음 — 확정 종가 보류가 그 거래일 자정을 넘기는 등)에 접수 주문이 있고
+    // 리포트 마커가 없는 전략은 그날 체결이 원장(cycle_position)에 없다. 낡은 원장으로 수량·예산·VR pool을 잡지 않도록 계획에서 뺀다(fail-closed).
+    // 마감 리포트가 그날을 끝내면(DONE·마커) 다음 배치부터 다시 계획한다. 확인 범위는 UNREPORTED_LOOKBACK_DAYS 달력일
+    private List<BatchContext> excludeUnreportedDays(List<BatchContext> contexts, LocalDate tradeDate) {
+        if (contexts.isEmpty()) return contexts;
+        List<LocalDate> unfinished = tradeDate.minusDays(UNREPORTED_LOOKBACK_DAYS).datesUntil(tradeDate)
+                .filter(day -> batchRunPort.findPhase(TradingBatchJob.CLOSE, day).orElse(null) == TradingBatchPhase.PLACED)
+                .toList();
+        if (unfinished.isEmpty()) return contexts;
+        List<BatchContext> allowed = new ArrayList<>();
+        List<String> excluded = new ArrayList<>();
+        for (BatchContext ctx : contexts) {
+            UUID strategyId = ctx.strategy().id();
+            boolean unreported = unfinished.stream().anyMatch(day -> !batchRunPort.isReported(day, strategyId)
+                    && orderPort.findByStrategyId(strategyId, day, day).stream()
+                            .anyMatch(order -> order.isStrategyOrder() && order.isBrokerSubmitted()));
+            if (!unreported) {
+                allowed.add(ctx);
+                continue;
+            }
+            excluded.add(ctx.account().nickname() + " " + ctx.strategy().ticker());
+            batchGuard.notifyUser(ctx, "지난 거래일 체결이 아직 장부에 반영되지 않아 이번 주문을 내지 않았습니다. 관리자가 확인 중입니다.");
+        }
+        if (!excluded.isEmpty()) {
+            log.warn("리포트 미완료 거래일 {} — 계획 제외 {}", unfinished, excluded);
+            eventPublisher.publishEvent(new TradingErrorEvent(null,
+                    "[리포트 미반영 전략 제외] 마감 리포트가 끝나지 않은 거래일 " + unfinished + "의 체결이 원장에 없어 이번 배치에서 "
+                            + excluded.size() + "개 전략을 뺐습니다: " + excluded));
+        }
+        return allowed;
     }
 
     // 마감 리포트 대상 판정 — 롤오버 판정이 필요한 활성 전략이거나 당일 리포트할 주문이 있는 전략(접수 단계의 마무리와 리포트 단계가 같은 기준을 쓴다)
@@ -308,8 +345,8 @@ class TradingService {
             return;
         }
 
-        // 시작예정일 미도래 사이클 제외
-        List<BatchContext> started = filterScheduledStart(contexts, tradeDate);
+        // 시작예정일 미도래 사이클 제외, 지난 거래일 체결이 원장에 없는 전략 제외(같은 날 밤 보류 리포트가 아직 재시도 중일 수 있다)
+        List<BatchContext> started = excludeUnreportedDays(filterScheduledStart(contexts, tradeDate), tradeDate);
         if (started.isEmpty()) {
             checkpoint(TradingBatchJob.OPEN, tradeDate, TradingBatchPhase.DONE);
             return;

@@ -34,6 +34,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.TreeSet;
 import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ScheduledFuture;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
@@ -60,6 +61,7 @@ public class TradingCloseScheduler {
     private final TradingBatchSerialExecutor serialExecutor;
     private final Map<LocalDate, Reservation> reservations = new HashMap<>(); // 거래일별 접수(CLOSE_PLACE) 메모리 예약 — 재기동 시 TradingBatchResumer·reconcile이 재등록
     private final Map<LocalDate, Reservation> reportReservations = new HashMap<>(); // 거래일별 리포트(CLOSE_REPORT) 메모리 예약 — 재등록 경로는 접수 예약과 같다
+    private final Set<LocalDate> cutoffAlerted = ConcurrentHashMap.newKeySet(); // 리포트 미반영 거래일 알림을 프로세스당 1회로
     private ScheduledFuture<?> reportRetry; // 보류된 마감 리포트 재시도 1회분 — 끝나기 전 매시 보정이 겹쳐 예약하지 않게
 
     private static final Duration LOCK_TTL = Duration.ofHours(3); // 마감 배치 락 보유시간
@@ -93,6 +95,20 @@ public class TradingCloseScheduler {
         registerReport(today, false);
         registerReport(today.plusDays(1), false);
         retryDeferredReport(today);
+        alertUnreportedPastDay(today.minusDays(1));
+    }
+
+    // 보류된 리포트가 그 거래일 KST 자정을 넘겨 끝난 경우(CLOSE_REPORT 창 밖, PLACED 그대로) — 매시 보류 알림이 멈추고 조용해지므로 1회 알린다.
+    // 그날 체결은 원장에 없고, 해당 전략은 TradingService가 다음 배치부터 계획에서 뺀다. 프로세스당 1회(재기동 뒤 한 번 더 올 수 있다)
+    private void alertUnreportedPastDay(LocalDate tradeDate) {
+        try {
+            if (cutoffAlerted.contains(tradeDate)) return;
+            if (batchRunPort.findPhase(TradingBatchJob.CLOSE, tradeDate).orElse(null) != TradingBatchPhase.PLACED) return;
+            cutoffAlerted.add(tradeDate);
+            alert("[마감 리포트 미반영] " + tradeDate + " 확정 종가 없이 거래일이 지나 그날 체결이 원장에 없습니다 — 해당 전략은 다음 배치부터 주문하지 않습니다");
+        } catch (Exception e) {
+            report("지난 거래일 리포트 상태 확인 실패 (거래일 " + tradeDate + ")", e);
+        }
     }
 
     // 확정 종가가 없어 보류된 마감 리포트(DONE 없이 PLACED) 재시도 — 같은 날 개장 배치 전에 체결을 원장에 반영하려고 매시 한 번 예약한다
