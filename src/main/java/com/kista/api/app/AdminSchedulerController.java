@@ -67,14 +67,6 @@ public class AdminSchedulerController {
         triggerAsync("KB Land 주간 아파트 매매가격지수 스케쥴러", kbLandPriceIndexScheduler::runNow);
     }
 
-    // KB Land 주간 아파트 매매가격지수 월간 풀 리프레시 수동 트리거 — 과거 값 보정을 다음 달 1일까지 기다리지 않고 즉시 반영
-    @Operation(summary = "KB Land 주간 아파트 매매가격지수 월간 풀 리프레시 수동 트리거", description = "20년 전체를 다시 받아 KB Land 과거 값 보정을 즉시 반영하며, 202 반환 후 백그라운드에서 처리합니다.")
-    @PostMapping("/kbland-price-index/full-refresh")
-    @ResponseStatus(HttpStatus.ACCEPTED)
-    public void triggerKbLandPriceIndexFullRefresh() {
-        triggerAsync("KB Land 주간 아파트 매매가격지수 월간 풀 리프레시", kbLandPriceIndexScheduler::runFullRefreshNow);
-    }
-
     // 벤치마크 ETF 지수 종가 동기화 스케쥴러 수동 트리거 — 09:00 크론을 기다리지 않고 즉시 실행, 202 반환 후 백그라운드 실행
     @Operation(summary = "벤치마크 ETF 지수 종가 동기화 스케쥴러 수동 트리거", description = "운영 이슈 발생 시 다음 크론까지 기다리지 않고 즉시 실행하며, 202 반환 후 백그라운드에서 처리합니다.")
     @PostMapping("/market-index-prices")
