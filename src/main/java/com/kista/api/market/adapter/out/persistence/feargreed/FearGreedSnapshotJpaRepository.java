@@ -14,4 +14,7 @@ interface FearGreedSnapshotJpaRepository extends JpaRepository<FearGreedSnapshot
 
     // source의 가장 이른 스냅샷 — 이력 시작 시각
     Optional<FearGreedSnapshotEntity> findFirstBySourceOrderBySnapshotDateAsc(String source);
+
+    // source의 가장 늦은 스냅샷 — 새 값 여부 판정
+    Optional<FearGreedSnapshotEntity> findFirstBySourceOrderBySnapshotDateDesc(String source);
 }

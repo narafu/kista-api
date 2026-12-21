@@ -1,10 +1,11 @@
 package com.kista.api.market.application.service;
 
-import com.kista.api.market.application.event.FearGreedFetchFailedEvent;
-import com.kista.api.market.domain.model.FearGreedRating;
-import com.kista.api.market.domain.model.FearGreedSnapshot;
 import com.kista.api.market.application.port.output.CnnFearGreedPort;
+import com.kista.api.market.application.port.output.CnnFearGreedPort.CnnFearGreedData;
 import com.kista.api.market.application.port.output.FearGreedSnapshotPort;
+import com.kista.api.market.domain.model.FearGreedRating;
+import com.kista.api.market.domain.model.FearGreedScore;
+import com.kista.api.market.domain.model.FearGreedSnapshot;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -13,72 +14,126 @@ import org.junit.jupiter.api.parallel.ExecutionMode;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.MockitoAnnotations;
-import org.springframework.context.ApplicationEventPublisher;
 
+import java.time.Duration;
 import java.time.Instant;
+import java.util.List;
+import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-// FearGreedService 순수 Mockito 단위 테스트 — CNN 수집·저장과 실패 이벤트 검증
+// FearGreedService 순수 Mockito 단위 테스트 — CNN 수집·저장, 재시도, 새 값 판정
 @Execution(ExecutionMode.SAME_THREAD)
 class FearGreedServiceTest {
 
-    @Mock
-    private CnnFearGreedPort cnnFearGreedPort;
+    private static final Instant COLLECTED_AT = Instant.parse("2026-07-16T22:00:00Z"); // KST 07-17 07:00
 
-    @Mock
-    private FearGreedSnapshotPort fearGreedSnapshotPort;
-
-    @Mock
-    private ApplicationEventPublisher eventPublisher;
+    @Mock private CnnFearGreedPort cnnFearGreedPort;
+    @Mock private FearGreedSnapshotPort fearGreedSnapshotPort;
 
     private FearGreedService fearGreedService;
 
     @BeforeEach
     void setUp() {
         MockitoAnnotations.openMocks(this);
-        fearGreedService = new FearGreedService(cnnFearGreedPort, fearGreedSnapshotPort, eventPublisher);
+        fearGreedService = new FearGreedService(cnnFearGreedPort, fearGreedSnapshotPort);
+        fearGreedService.retryDelays = List.of(Duration.ZERO, Duration.ZERO);
+        when(fearGreedSnapshotPort.findLatestSnapshotDate("CNN")).thenReturn(Optional.empty());
+    }
+
+    private static CnnFearGreedData data(double score, Instant observedAt) {
+        return new CnnFearGreedData(FearGreedScore.of(score), FearGreedRating.GREED, observedAt);
     }
 
     @Test
-    @DisplayName("CNN fetch 성공 시 CNN 스냅샷만 저장")
+    @DisplayName("CNN fetch 성공 시 반올림한 점수로 CNN 스냅샷 저장")
     void fetchAndSave_cnnSucceeds_savesCnnSnapshot() {
-        // given: CNN 정상 fetch
-        Instant snapshotDate = Instant.parse("2026-07-16T00:00:00Z");
-        when(cnnFearGreedPort.fetch())
-                .thenReturn(new CnnFearGreedPort.CnnFearGreedData(70, FearGreedRating.GREED));
+        when(cnnFearGreedPort.fetch()).thenReturn(data(69.6, null));
 
-        // when
-        fearGreedService.fetchAndSave(snapshotDate);
+        fearGreedService.fetchAndSave(COLLECTED_AT);
 
-        // then: CNN 1건 저장, 실패 이벤트 없음
         ArgumentCaptor<FearGreedSnapshot> captor = ArgumentCaptor.forClass(FearGreedSnapshot.class);
         verify(fearGreedSnapshotPort, times(1)).save(captor.capture());
         FearGreedSnapshot saved = captor.getValue();
         assertThat(saved.source()).isEqualTo("CNN");
-        assertThat(saved.snapshotDate()).isEqualTo(snapshotDate);
+        assertThat(saved.snapshotDate()).isEqualTo(COLLECTED_AT);
         assertThat(saved.value()).isEqualTo(70);
         assertThat(saved.rating()).isEqualTo(FearGreedRating.GREED);
-        verify(eventPublisher, never()).publishEvent(any(Object.class));
     }
 
     @Test
-    @DisplayName("CNN fetch 실패 시 저장 없이 실패 이벤트 발행")
-    void fetchAndSave_cnnFails_publishesFailedEvent() {
-        // given: CNN fetch가 예외 발생
+    @DisplayName("CNN이 계속 실패하면 3회 시도 뒤 예외를 올린다 — 스케쥴러 골격이 FAILED로 알린다")
+    void fetchAndSave_cnnFailsEveryTime_throwsAfterRetries() {
         RuntimeException cnnFailure = new RuntimeException("cnn api down");
         when(cnnFearGreedPort.fetch()).thenThrow(cnnFailure);
 
-        // when
-        fearGreedService.fetchAndSave(Instant.parse("2026-07-16T00:00:00Z"));
+        assertThatThrownBy(() -> fearGreedService.fetchAndSave(COLLECTED_AT)).isSameAs(cnnFailure);
+        verify(cnnFearGreedPort, times(3)).fetch();
+        verify(fearGreedSnapshotPort, never()).save(any());
+    }
 
-        // then: 예외는 이벤트로 격리, 저장 없음
-        verify(eventPublisher, times(1)).publishEvent(new FearGreedFetchFailedEvent(cnnFailure.getMessage()));
+    @Test
+    @DisplayName("일시 실패 뒤 재시도가 성공하면 저장한다")
+    void fetchAndSave_transientFailure_retriesAndSaves() {
+        when(cnnFearGreedPort.fetch()).thenThrow(new RuntimeException("timeout")).thenReturn(data(40, null));
+
+        fearGreedService.fetchAndSave(COLLECTED_AT);
+
+        verify(cnnFearGreedPort, times(2)).fetch();
+        verify(fearGreedSnapshotPort, times(1)).save(any());
+    }
+
+    @Test
+    @DisplayName("CNN 기준 시각이 직전 저장보다 늦지 않으면 같은 값이라 저장하지 않는다")
+    void fetchAndSave_notNewerThanLatest_skipsSave() {
+        Instant latest = COLLECTED_AT.minus(Duration.ofHours(5));
+        when(fearGreedSnapshotPort.findLatestSnapshotDate("CNN")).thenReturn(Optional.of(latest));
+        when(cnnFearGreedPort.fetch()).thenReturn(data(40, latest.minus(Duration.ofHours(1))));
+
+        fearGreedService.fetchAndSave(COLLECTED_AT);
+
+        verify(fearGreedSnapshotPort, never()).save(any());
+    }
+
+    @Test
+    @DisplayName("CNN 기준 시각이 직전 저장보다 늦으면 저장한다")
+    void fetchAndSave_newerThanLatest_saves() {
+        Instant latest = COLLECTED_AT.minus(Duration.ofDays(1));
+        when(fearGreedSnapshotPort.findLatestSnapshotDate("CNN")).thenReturn(Optional.of(latest));
+        when(cnnFearGreedPort.fetch()).thenReturn(data(40, COLLECTED_AT.minus(Duration.ofHours(1))));
+
+        fearGreedService.fetchAndSave(COLLECTED_AT);
+
+        verify(fearGreedSnapshotPort, times(1)).save(any());
+    }
+
+    @Test
+    @DisplayName("기준 시각이 없으면 예전처럼 저장한다")
+    void fetchAndSave_noObservedAt_saves() {
+        when(fearGreedSnapshotPort.findLatestSnapshotDate("CNN")).thenReturn(Optional.of(COLLECTED_AT.minus(Duration.ofHours(5))));
+        when(cnnFearGreedPort.fetch()).thenReturn(data(40, null));
+
+        fearGreedService.fetchAndSave(COLLECTED_AT);
+
+        verify(fearGreedSnapshotPort, times(1)).save(any());
+    }
+
+    @Test
+    @DisplayName("새 값 없이 5일이 넘으면 CNN 갱신 중단으로 보고 실패시킨다")
+    void fetchAndSave_staleBeyondThreshold_throws() {
+        Instant latest = COLLECTED_AT.minus(Duration.ofDays(6));
+        when(fearGreedSnapshotPort.findLatestSnapshotDate("CNN")).thenReturn(Optional.of(latest));
+        when(cnnFearGreedPort.fetch()).thenReturn(data(40, latest.minus(Duration.ofHours(1))));
+
+        assertThatThrownBy(() -> fearGreedService.fetchAndSave(COLLECTED_AT))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("갱신되지 않았습니다");
         verify(fearGreedSnapshotPort, never()).save(any());
     }
 }

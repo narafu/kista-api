@@ -85,4 +85,16 @@ class FearGreedSnapshotPersistenceAdapterTest extends DataJpaTestBase {
         assertThat(found).hasSize(1);
         assertThat(found.getFirst().value()).isEqualTo(60);
     }
+
+    @Test
+    void findEarliestAndLatestSnapshotDate_returnBoundsPerSource() {
+        Instant base = Instant.now().truncatedTo(ChronoUnit.MILLIS).minus(3, ChronoUnit.HOURS);
+        snapshotAdapter.save(FearGreedSnapshot.of("BOUNDS", base.plus(1, ChronoUnit.HOURS), 50, FearGreedRating.NEUTRAL));
+        snapshotAdapter.save(FearGreedSnapshot.of("BOUNDS", base, 10, FearGreedRating.EXTREME_FEAR));
+        snapshotAdapter.save(FearGreedSnapshot.of("BOUNDS", base.plus(2, ChronoUnit.HOURS), 90, FearGreedRating.EXTREME_GREED));
+
+        assertThat(snapshotAdapter.findEarliestSnapshotDate("BOUNDS")).contains(base);
+        assertThat(snapshotAdapter.findLatestSnapshotDate("BOUNDS")).contains(base.plus(2, ChronoUnit.HOURS));
+        assertThat(snapshotAdapter.findLatestSnapshotDate("NONE")).isEmpty();
+    }
 }
