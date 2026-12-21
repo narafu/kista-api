@@ -104,4 +104,12 @@ class FearGreedLatestServiceTest {
 
         assertThat(service.latest()).contains(new java.math.BigDecimal("44.00"));
     }
+
+    @Test
+    void afterLastClose_reads_snapshot_only_without_calling_cnn() {
+        when(snapshots.findLatest("CNN")).thenReturn(Optional.of(snapshot(MON_CLOSE.plus(Duration.ofHours(10)), 33)));
+
+        assertThat(service.afterLastClose()).contains(new java.math.BigDecimal("33.00"));
+        verify(cnn, never()).fetch();
+    }
 }

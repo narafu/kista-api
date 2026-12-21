@@ -23,8 +23,9 @@ import java.time.ZonedDateTime;
 import java.util.Optional;
 
 // trading이 정의한 FearGreedIndexPort의 market 구현(포트 역전, FearGreedHistoryService와 같은 방식) — DCA FEAR_GREED 조건의 최신 점수.
-// CNN을 한 번 더 시도한 뒤에도 실패하면, 직전 미국 장 마감 뒤에 저장된 스냅샷을 쓴다. 이 대체 규칙은 DCA 백테스트
-// (FearGreedSessions: 장 마감 뒤 값)와 같다. 둘 다 없으면 empty — 호출부가 DATA_UNAVAILABLE로 건너뛴다
+// latest(AT_OPEN): CNN을 한 번 더 시도한 뒤에도 실패하면 직전 미국 장 마감 뒤 저장된 스냅샷을 쓴다.
+// afterLastClose(AT_CLOSE, 사용자 결정 2026-12-21): 장중 값 대신 그 스냅샷만 쓴다 — DCA 백테스트(FearGreedSessions: 장 마감 뒤 값)와 같다.
+// 값이 없으면 empty — 호출부가 DATA_UNAVAILABLE로 건너뛴다
 @Slf4j
 @Service
 @RequiredArgsConstructor
@@ -44,7 +45,7 @@ class FearGreedLatestService implements FearGreedIndexPort {
     public Optional<BigDecimal> latest() {
         BigDecimal live = fetchLiveOrNull();
         if (live != null) return Optional.of(live);
-        Optional<BigDecimal> fallback = snapshotSinceLastClose();
+        Optional<BigDecimal> fallback = afterLastClose();
         fallback.ifPresentOrElse(
                 v -> log.warn("[DCA] CNN 공포탐욕지수 조회 실패 — 직전 장 마감 뒤 스냅샷 {}로 대체", v),
                 () -> log.warn("[DCA] CNN 공포탐욕지수 조회 실패, 대체할 스냅샷도 없음"));
@@ -63,8 +64,9 @@ class FearGreedLatestService implements FearGreedIndexPort {
         return null;
     }
 
-    // 직전 미국 장 마감(지금 이전) 뒤에 저장된 가장 최근 CNN 스냅샷
-    private Optional<BigDecimal> snapshotSinceLastClose() {
+    // 직전 미국 장 마감(지금 이전) 뒤에 저장된 가장 최근 CNN 스냅샷 — AT_CLOSE 규칙의 판정값이자 실시간 조회 실패 시 대체값
+    @Override
+    public Optional<BigDecimal> afterLastClose() {
         Instant now = clock.instant();
         Instant lastClose = lastUsCloseBefore(now);
         if (lastClose == null) return Optional.empty();
