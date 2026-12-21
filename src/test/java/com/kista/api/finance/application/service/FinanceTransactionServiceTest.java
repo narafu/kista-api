@@ -130,7 +130,10 @@ class FinanceTransactionServiceTest {
         var captor = org.mockito.ArgumentCaptor.forClass(FinanceTransactionPageQuery.class);
         verify(transactionPort, times(2)).findPage(captor.capture());
         assertThat(captor.getAllValues().get(0).categoryIds()).containsExactlyInAnyOrder(l1, l2, l3);
-        assertThat(captor.getAllValues().get(1).categoryIds()).containsExactlyInAnyOrder(l1, l2, l3, sibling);
+        assertThat(captor.getAllValues().get(0).categoryType()).isNull();
+        // L9: 유형만 거르면 id 목록 대신 거래 카테고리의 유형으로 거른다 — 삭제·목록 밖 카테고리 거래도 집계와 같이 든다
+        assertThat(captor.getAllValues().get(1).categoryIds()).isNull();
+        assertThat(captor.getAllValues().get(1).categoryType()).isEqualTo(FinanceCategory.Type.EXPENSE);
     }
 
     @Test

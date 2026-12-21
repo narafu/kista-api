@@ -84,25 +84,25 @@ public class FinanceTransactionService {
             return List.of();
         }
         String memo = filter.memo() == null || filter.memo().isBlank() ? null : filter.memo().trim();
+        // 카테고리 지정 없이 유형만 거르면 거래 카테고리의 유형으로 거른다 — 집계와 같이 삭제·목록 밖 카테고리 거래도 든다(L9)
+        FinanceCategory.Type categoryType = filter.categoryId() == null ? filter.type() : null;
         return transactionPort.findPage(new FinanceTransactionPageQuery(userId, scope.groupId(), filter.from(), filter.to(),
-                categoryIds, filter.filterUserId(), memo, sort, cursor, limit));
+                categoryIds, categoryType, filter.filterUserId(), memo, sort, cursor, limit));
     }
 
-    // type·categoryId(하위 트리 포함) 교집합 — 둘 다 없으면 null(미분류 거래 포함 제한 없음)
+    // categoryId(하위 트리 포함) ∩ type — categoryId가 없으면 null(유형만 거를 때는 findRows가 거래 카테고리 유형으로 거른다)
     private Set<UUID> resolveCategoryIds(FinanceScope scope, FinanceTransactionListFilter filter) {
-        if (filter.type() == null && filter.categoryId() == null) {
+        if (filter.categoryId() == null) {
             return null;
         }
         List<FinanceCategory> selectable = selectable(scope);
         Map<UUID, CategoryEntry> index = flowIndex(selectable);
         Set<UUID> ids = new HashSet<>(index.keySet());
-        if (filter.categoryId() != null) {
-            ids.retainAll(FinanceCategory.subtreeIds(selectable, filter.categoryId()));
-        }
+        ids.retainAll(FinanceCategory.subtreeIds(selectable, filter.categoryId()));
         if (filter.type() != null) {
             ids.removeIf(id -> index.get(id).type() != filter.type());
         }
-        if (filter.categoryId() != null && !index.containsKey(filter.categoryId())) {
+        if (!index.containsKey(filter.categoryId())) {
             // 삭제됐거나 타 멤버 개인 카테고리처럼 선택 목록 밖이어도 지정한 카테고리 자체는 포함(목록 안이면 type 교집합 유지)
             ids.add(filter.categoryId());
         }

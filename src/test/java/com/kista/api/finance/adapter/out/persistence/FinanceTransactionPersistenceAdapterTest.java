@@ -1,6 +1,7 @@
 package com.kista.api.finance.adapter.out.persistence;
 
 import com.kista.shared.support.DataJpaTestBase;
+import com.kista.api.finance.domain.model.FinanceCategory;
 import com.kista.api.finance.domain.model.FinanceTransaction;
 import com.kista.api.finance.domain.model.FinanceTransactionCursor;
 import com.kista.api.finance.domain.model.FinanceTransactionPageQuery;
@@ -157,7 +158,7 @@ class FinanceTransactionPersistenceAdapterTest extends DataJpaTestBase {
     }
 
     private FinanceTransactionPageQuery pageQuery(FinanceTransactionSort sort, FinanceTransactionCursor cursor, int limit) {
-        return new FinanceTransactionPageQuery(userId, null, null, null, null, null, null, sort, cursor, limit);
+        return new FinanceTransactionPageQuery(userId, null, null, null, null, null, null, null, sort, cursor, limit);
     }
 
     private static String sortValue(FinanceTransactionSort.Key key, FinanceTransactionPageRow r) {
@@ -235,22 +236,27 @@ class FinanceTransactionPersistenceAdapterTest extends DataJpaTestBase {
         FinanceTransactionSort sort = FinanceTransactionSort.DEFAULT;
 
         // 스코프: 개인 ∪ 그룹(그룹 없으면 개인만)
-        assertThat(adapter.findPage(new FinanceTransactionPageQuery(userId, groupId, null, null, null, null, null, sort, null, 10)))
+        assertThat(adapter.findPage(new FinanceTransactionPageQuery(userId, groupId, null, null, null, null, null, null, sort, null, 10)))
                 .extracting(r -> r.transaction().id()).containsExactlyInAnyOrder(personal.id(), grouped.id());
         assertThat(adapter.findPage(pageQuery(sort, null, 10))).extracting(r -> r.transaction().id()).containsExactly(personal.id());
 
         // 그룹 스코프에서 from/to
         FinanceTransactionPageQuery scoped = new FinanceTransactionPageQuery(userId, groupId, LocalDate.of(2026, 8, 1),
-                LocalDate.of(2026, 8, 31), null, null, null, sort, null, 10);
+                LocalDate.of(2026, 8, 31), null, null, null, null, sort, null, 10);
         assertThat(adapter.findPage(scoped)).extracting(r -> r.transaction().id()).containsExactly(personal.id());
 
         // categoryIds / filterUserId / memo(대소문자 무시)
-        assertThat(adapter.findPage(new FinanceTransactionPageQuery(userId, groupId, null, null, Set.of(CATEGORY_B), null, null, sort, null, 10)))
+        assertThat(adapter.findPage(new FinanceTransactionPageQuery(userId, groupId, null, null, Set.of(CATEGORY_B), null, null, null, sort, null, 10)))
                 .extracting(r -> r.transaction().id()).containsExactly(grouped.id());
-        assertThat(adapter.findPage(new FinanceTransactionPageQuery(userId, groupId, null, null, null, otherUserId, null, sort, null, 10)))
+        assertThat(adapter.findPage(new FinanceTransactionPageQuery(userId, groupId, null, null, null, null, otherUserId, null, sort, null, 10)))
                 .extracting(r -> r.transaction().id()).containsExactly(grouped.id());
-        assertThat(adapter.findPage(new FinanceTransactionPageQuery(userId, groupId, null, null, null, null, "LUNCH b", sort, null, 10)))
+        assertThat(adapter.findPage(new FinanceTransactionPageQuery(userId, groupId, null, null, null, null, null, "LUNCH b", sort, null, 10)))
                 .extracting(r -> r.transaction().id()).containsExactly(personal.id());
+        // categoryType — 거래 카테고리(삭제 여부 무관)의 유형
+        assertThat(adapter.findPage(new FinanceTransactionPageQuery(userId, groupId, null, null, null, FinanceCategory.Type.EXPENSE, null, null, sort, null, 10)))
+                .extracting(r -> r.transaction().id()).containsExactlyInAnyOrder(personal.id(), grouped.id());
+        assertThat(adapter.findPage(new FinanceTransactionPageQuery(userId, groupId, null, null, null, FinanceCategory.Type.INCOME, null, null, sort, null, 10)))
+                .isEmpty();
         assertThat(other.id()).isNotNull();
     }
 

@@ -71,6 +71,10 @@ public class FinanceTransactionPersistenceAdapter implements FinanceTransactionP
             where.add("t.category_id IN (:categoryIds)");
             params.put("categoryIds", q.categoryIds());
         }
+        if (q.categoryType() != null) {
+            where.add("c.type = :categoryType");
+            params.put("categoryType", q.categoryType().name());
+        }
         if (q.filterUserId() != null) {
             where.add("t.user_id = :filterUserId");
             params.put("filterUserId", q.filterUserId());

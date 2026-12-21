@@ -19,8 +19,11 @@ import com.kista.api.finance.domain.model.FinanceCategory;
 import com.kista.api.finance.domain.model.FinanceCategoryCommand;
 import com.kista.api.finance.domain.model.FinanceGroupInvitation;
 import com.kista.api.finance.domain.model.FinanceTransactionCommand;
+import com.kista.api.finance.domain.model.FinanceTransactionListFilter;
+import com.kista.api.finance.domain.model.FinanceTransactionSort;
 import com.kista.api.finance.domain.model.FlowPeriod;
 import com.kista.api.finance.domain.model.Market;
+import com.kista.shared.platform.page.PageQuery;
 import com.kista.tradingcore.calendar.application.port.output.MarketCalendarRefreshPort;
 import com.kista.tradingcore.trading.application.port.output.TradingErrorReportPort;
 import jakarta.persistence.EntityManager;
@@ -228,6 +231,9 @@ class FinanceGroupDataRulesTest {
 
         assertThat(novExpense(a)).isEqualTo(30_000);
         assertThat(transactions.trend(a, FinanceCategory.Type.EXPENSE, NOV_PERIOD, 1).getFirst().amount()).isEqualTo(30_000);
+        // 소비 유형 목록에도 남아 합계와 목록이 맞는다
+        assertThat(transactions.list(a, new FinanceTransactionListFilter(null, null, FinanceCategory.Type.EXPENSE, null, null, null),
+                FinanceTransactionSort.DEFAULT, new PageQuery(null, 10)).items()).hasSize(1);
     }
 
     // ----- L22: 사용자 자산 루트도 카테고리 내역에 든다 -----
