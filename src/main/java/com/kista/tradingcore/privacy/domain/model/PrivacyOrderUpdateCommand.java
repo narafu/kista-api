@@ -7,7 +7,7 @@ import java.math.BigDecimal;
 // 관리자 PRIVACY 주문 명세 수동 보정 — 가격·수량만 교체(방향/유형은 불변)
 public record PrivacyOrderUpdateCommand(
         BigDecimal price,
-        @Nullable Integer quantity  // BUY 주문은 null 불가 — 어댑터에서 대상 주문 direction 확인 후 검증
+        @Nullable Integer quantity  // BUY 주문은 null 불가 — PrivacyService가 수정 결과로 검증
 ) {
     public PrivacyOrderUpdateCommand {
         if (quantity != null && quantity <= 0) {

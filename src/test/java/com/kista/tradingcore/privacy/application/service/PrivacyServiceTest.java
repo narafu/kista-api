@@ -6,6 +6,9 @@ import com.kista.tradingcore.privacy.domain.model.FidaPlannedOrder;
 import com.kista.shared.kernel.OrderDirection;
 import com.kista.shared.kernel.OrderType;
 import com.kista.tradingcore.privacy.domain.model.PrivacyTradeSaveResult;
+import com.kista.tradingcore.privacy.domain.model.PrivacyTradeBaseView;
+import com.kista.tradingcore.privacy.domain.model.PrivacyOrderUpdateCommand;
+import com.kista.tradingcore.privacy.domain.model.PrivacyOrderAddCommand;
 import com.kista.tradingcore.privacy.domain.model.PrivacyTradeValidationReport;
 import com.kista.tradingcore.privacy.application.event.PrivacyAlertRaisedEvent;
 import com.kista.shared.kernel.StrategyTicker;
@@ -144,5 +147,39 @@ class PrivacyServiceTest {
                         && p.message().contains("[FIDA]")
                         && p.message().contains("EXPLICIT_SELL_EXCEEDS_HOLDINGS")));
         verify(privacyTradePort, never()).saveBaseWithOrders(any());
+    }
+
+    // ── 관리자 수동 보정: 수정 결과 전체를 기준표 규칙으로 검사 ──
+
+    private static PrivacyTradeBaseView editedView() {
+        return new PrivacyTradeBaseView(UUID.randomUUID(), LocalDate.of(2026, 6, 10), "SOXL",
+                new BigDecimal("30.00"), BigDecimal.ZERO, null, 5, List.of());
+    }
+
+    @Test
+    void updateOrder_수정_결과에_차단_사유가_있으면_IAE로_되돌린다() {
+        UUID baseId = UUID.randomUUID(), orderId = UUID.randomUUID();
+        PrivacyTradeBaseView edited = editedView();
+        PrivacyOrderUpdateCommand command = new PrivacyOrderUpdateCommand(new BigDecimal("31.00"), 9);
+        when(privacyTradePort.updateOrder(baseId, orderId, command)).thenReturn(edited);
+        when(validationService.inspect(edited)).thenReturn(report(new PrivacyTradeValidationReport.Issue(
+                PrivacyTradeValidationReport.Severity.BLOCKING, "EXPLICIT_SELL_EXCEEDS_HOLDINGS", "명시 SELL 수량 합이 현재 holdings를 초과합니다")));
+
+        assertThatThrownBy(() -> sut.updateOrder(baseId, orderId, command))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("기준 매매표 규칙");
+    }
+
+    @Test
+    void addOrder_경고만_있으면_수정_결과를_돌려준다() {
+        UUID baseId = UUID.randomUUID();
+        PrivacyTradeBaseView edited = editedView();
+        PrivacyOrderAddCommand command = new PrivacyOrderAddCommand(OrderDirection.BUY, OrderType.LOC, new BigDecimal("29.00"), 1);
+        when(privacyTradePort.addOrder(baseId, command)).thenReturn(edited);
+        when(validationService.inspect(edited)).thenReturn(report(new PrivacyTradeValidationReport.Issue(
+                PrivacyTradeValidationReport.Severity.WARNING, "MISSING_SELL", "holdings > 0 인데 SELL 주문이 없습니다")));
+
+        assertThat(sut.addOrder(baseId, command)).isSameAs(edited);
+        verify(eventPublisher, never()).publishEvent(any(Object.class)); // 관리자 수정 경고는 알림을 보내지 않는다
     }
 }
