@@ -265,6 +265,7 @@ class PrivacyTradePersistenceAdapter implements PrivacyTradePort {
         order.setPrice(command.price());
         order.setQuantity(command.quantity());
         base.getOrders().add(order);
+        baseRepository.flush(); // 새 주문 id는 INSERT 때 채번된다 — 응답에 싣기 위해 먼저 반영한다
         return toView(base);
     }
 

@@ -14,7 +14,6 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import java.math.BigDecimal;
 import java.util.Map;
 import java.util.UUID;
 
@@ -63,7 +62,7 @@ public class AdminPrivacyTradeService {
 
     public PrivacyTradeBaseResponse addOrder(UUID adminId, UUID baseId, PrivacyOrderAddRequest command) {
         PrivacyTradeBaseResponse updated = PrivacyTradeBaseResponse.from(privacyService.addOrder(baseId, command.toCommand()));
-        auditLogPort.log(adminId, "PRIVACY_ORDER_ADD", "PRIVACY_TRADE_BASE", baseId, // 새 주문 id는 응답에서만 알 수 있어 대상은 기준표
+        auditLogPort.log(adminId, "PRIVACY_ORDER_ADD", "PRIVACY_TRADE_BASE", baseId, // 수정 결과로는 어느 주문이 새것인지 가릴 수 없어 대상은 기준표
                 Map.of("baseId", baseId.toString(),
                         "direction", command.direction().name(),
                         "orderType", command.orderType().name(),
@@ -86,7 +85,7 @@ public class AdminPrivacyTradeService {
             throw new IllegalArgumentException("평단가는 0보다 커야 합니다.");
         }
         for (FidaOrderRequest.PlannedOrder order : command.orders()) {
-            if (order.price().compareTo(BigDecimal.ZERO) <= 0) {
+            if (order.price().signum() <= 0) {
                 throw new IllegalArgumentException("주문 가격은 0보다 커야 합니다.");
             }
             if (order.quantity() != null && order.quantity() <= 0) {

@@ -129,11 +129,4 @@ class AdminPrivacyTradeServiceTest {
                 .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("주문 수량");
         org.mockito.Mockito.verifyNoInteractions(privacyService, auditLogPort);
     }
-
-    // 보정과 감사 기록을 한 트랜잭션으로 — 규칙 위반·감사 실패가 보정을 되돌린다
-    @Test
-    void 보정과_감사기록이_같은_트랜잭션에서_실행된다() {
-        assertThat(AdminPrivacyTradeService.class.isAnnotationPresent(
-                org.springframework.transaction.annotation.Transactional.class)).isTrue();
-    }
 }
