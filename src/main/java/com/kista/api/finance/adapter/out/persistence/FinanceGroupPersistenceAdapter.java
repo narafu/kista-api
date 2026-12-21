@@ -13,7 +13,6 @@ import org.springframework.stereotype.Component;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.List;
-import java.util.NoSuchElementException;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -89,6 +88,11 @@ public class FinanceGroupPersistenceAdapter implements FinanceGroupPort {
     }
 
     @Override
+    public void releaseMembershipsOfDeletedGroups(UUID userId) {
+        memberJpaRepository.releaseMembershipsOfDeletedGroups(userId, Instant.now(clock));
+    }
+
+    @Override
     public void softDelete(UUID groupId) {
         groupJpaRepository.softDeleteById(groupId, Instant.now(clock));
     }
@@ -110,13 +114,12 @@ public class FinanceGroupPersistenceAdapter implements FinanceGroupPort {
     }
 
     @Override
-    public FinanceGroupInvitation updateInvitationStatus(UUID invitationId, FinanceGroupInvitation.Status status, UUID inviteeUserId) {
-        FinanceGroupInvitationEntity invitation = invitationJpaRepository.findById(invitationId)
-                .orElseThrow(() -> new NoSuchElementException("초대를 찾을 수 없습니다: " + invitationId));
-        invitation.setStatus(status);
-        if (inviteeUserId != null) {
-            invitation.setInviteeUserId(inviteeUserId);
-        }
-        return FinanceGroupInvitationEntity.toDomain(invitationJpaRepository.save(invitation));
+    public boolean respondToPendingInvitation(UUID invitationId, FinanceGroupInvitation.Status status, UUID inviteeUserId, Instant now) {
+        return invitationJpaRepository.respondToPending(invitationId, status.name(), inviteeUserId, now) == 1;
+    }
+
+    @Override
+    public void expirePendingInvitations(UUID groupId, UUID invitedBy) {
+        invitationJpaRepository.expirePending(groupId, invitedBy, Instant.now(clock));
     }
 }

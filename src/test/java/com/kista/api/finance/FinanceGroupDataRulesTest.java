@@ -43,7 +43,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-// 그룹 데이터 규칙을 실제 서비스·실 DB로 잠근다(트랜잭션 롤백) — 2026-12-21 가계부 검토 L3·L6·L7·L9·L22.
+// 그룹 데이터 규칙을 실제 서비스·실 DB로 잠근다(트랜잭션 롤백) — 2026-12-21 가계부 검토 L3·L6·L7·L9·L11·L22.
 // 카테고리 하위 트리·그룹 가입·이탈·탈퇴처럼 여러 서비스와 쿼리가 맞물리는 경로라 mock으로는 고정되지 않는다.
 // @MockitoBean 구성은 FinanceLedgerRulesTest·ApplicationContextLoadTest와 같게 둬 컨텍스트 캐시를 함께 쓴다.
 @SpringBootTest
@@ -333,5 +333,84 @@ class FinanceGroupDataRulesTest {
                 .isEqualTo(bPersonal.id()); // 연결은 끊지 않는다
         assertThat(jdbc.queryForObject("SELECT account_id FROM finance.finance_asset_snapshots WHERE id = ?", UUID.class, bRecord.id()))
                 .isEqualTo(groupAccount.id());
+    }
+
+    // ----- L11: 해체된 그룹·떠난 발급자의 초대는 쓸 수 없고, 해체된 그룹의 멤버십이 사용자를 잠그지 않는다 -----
+
+    private String invitationStatus(String code) {
+        em.flush();
+        return jdbc.queryForObject("SELECT status FROM finance.finance_group_invitations WHERE code = ?", String.class, code);
+    }
+
+    @Test
+    void L11_발급자가_떠나_그룹이_해체되면_대기_초대가_만료돼_수락이_409이고_받을_사람은_잠기지_않는다() {
+        FinanceGroupInvitation invitation = groups.invite(a, a, 24);
+        groups.leaveGroup(invitation.groupId(), a, a); // 마지막 멤버라 그룹 삭제
+
+        assertThat(invitationStatus(invitation.code())).isEqualTo("EXPIRED");
+        assertThatThrownBy(() -> groups.respondToInvitation(invitation.code(), b, FinanceGroupInvitation.Status.ACCEPTED))
+                .isInstanceOf(FinanceGroupInvitation.InvalidInvitationStateException.class);
+        assertThatCode(() -> groups.invite(b, b, 24)).doesNotThrowAnyException();
+    }
+
+    @Test
+    void L11_발급자가_그룹을_떠나면_그_사람의_대기_초대만_만료된다() {
+        UUID g = groupOf(a, b); // a OWNER
+        FinanceGroupInvitation byA = groups.invite(g, a, 24);
+        groups.leaveGroup(g, a, a); // b가 OWNER 승계
+        em.flush();
+        em.clear(); // 역할 갱신은 벌크 UPDATE라 1차 캐시를 갱신하지 않는다 — 운영에서는 요청마다 새 트랜잭션
+        FinanceGroupInvitation byB = groups.invite(g, b, 24);
+        UUID c = user();
+
+        assertThat(invitationStatus(byA.code())).isEqualTo("EXPIRED");
+        assertThatThrownBy(() -> groups.respondToInvitation(byA.code(), c, FinanceGroupInvitation.Status.ACCEPTED))
+                .isInstanceOf(FinanceGroupInvitation.InvalidInvitationStateException.class);
+        assertThatCode(() -> groups.respondToInvitation(byB.code(), c, FinanceGroupInvitation.Status.ACCEPTED)).doesNotThrowAnyException();
+    }
+
+    @Test
+    void L11_예전에_남은_대기_초대도_그룹이_해체됐거나_발급자가_떠났으면_수락하지_못한다() {
+        FinanceGroupInvitation dead = groups.invite(a, a, 24);
+        groups.leaveGroup(dead.groupId(), a, a);
+        // 만료 처리 이전에 남은 초대 — 상태를 PENDING으로 되돌려 재현한다
+        jdbc.update("UPDATE finance.finance_group_invitations SET status = 'PENDING' WHERE code = ?", dead.code());
+
+        assertThatThrownBy(() -> groups.respondToInvitation(dead.code(), b, FinanceGroupInvitation.Status.ACCEPTED))
+                .isInstanceOf(FinanceGroupInvitation.InvalidInvitationStateException.class)
+                .hasMessageContaining("해체");
+        assertThat(groups.listMyGroups(b)).isEmpty();
+        assertThatCode(() -> groups.invite(b, b, 24)).doesNotThrowAnyException(); // 보이지 않는 멤버십이 생기지 않았다
+    }
+
+    @Test
+    void L11_해체된_그룹에_남은_활성_멤버십이_있어도_새_그룹을_만들거나_초대를_수락할_수_있다() {
+        UUID deadGroup = UUID.randomUUID();
+        UUID c = user();
+        // 운영 Q6 상태 재현 — 삭제된 그룹의 활성 멤버십
+        jdbc.update("INSERT INTO finance.finance_groups (id, created_at, updated_at, deleted_at) VALUES (?, now(), now(), now())", deadGroup);
+        jdbc.update("INSERT INTO finance.finance_group_members (id, group_id, user_id, role, joined_at) VALUES (?, ?, ?, 'MEMBER', now())",
+                UUID.randomUUID(), deadGroup, b);
+        jdbc.update("INSERT INTO finance.finance_group_members (id, group_id, user_id, role, joined_at) VALUES (?, ?, ?, 'MEMBER', now())",
+                UUID.randomUUID(), deadGroup, c);
+        assertThat(groups.listMyGroups(b)).isEmpty();
+
+        FinanceGroupInvitation byA = groups.invite(a, a, 24);
+        assertThatCode(() -> groups.respondToInvitation(byA.code(), b, FinanceGroupInvitation.Status.ACCEPTED)).doesNotThrowAnyException();
+        assertThat(groups.listMyGroups(b)).extracting(group -> group.id()).containsExactly(byA.groupId());
+        assertThatCode(() -> groups.invite(c, c, 24)).doesNotThrowAnyException();
+    }
+
+    // ----- L18: 같은 초대를 두 번 수락하지 못한다 -----
+
+    @Test
+    void L18_이미_수락된_초대는_다른_사람이_수락하지_못한다() {
+        FinanceGroupInvitation invitation = groups.invite(a, a, 24);
+        groups.respondToInvitation(invitation.code(), b, FinanceGroupInvitation.Status.ACCEPTED);
+        UUID c = user();
+
+        assertThatThrownBy(() -> groups.respondToInvitation(invitation.code(), c, FinanceGroupInvitation.Status.ACCEPTED))
+                .isInstanceOf(FinanceGroupInvitation.InvalidInvitationStateException.class);
+        assertThat(groups.listMyGroups(c)).isEmpty();
     }
 }

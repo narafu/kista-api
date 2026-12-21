@@ -42,6 +42,8 @@ public class FinanceGroupService {
     public FinanceGroupInvitation invite(UUID groupId, UUID userId, long expiresInHours) {
         UUID targetGroupId = financeGroupPort.findCurrentGroupId(userId).orElse(null);
         if (targetGroupId == null) {
+            // 해체된 그룹에 남은 보이지 않는 멤버십이 1인1그룹 유니크를 막지 않게 먼저 정리한다(L11)
+            financeGroupPort.releaseMembershipsOfDeletedGroups(userId);
             targetGroupId = financeGroupPort.createGroup();
             financeGroupPort.addMember(targetGroupId, userId, FinanceGroup.MemberRole.OWNER);
         } else {
@@ -71,19 +73,31 @@ public class FinanceGroupService {
         if (invitation.invitedBy().equals(userId)) {
             throw new SecurityException("본인이 발급한 초대 코드는 본인이 수락할 수 없습니다");
         }
-        if (invitation.status() != FinanceGroupInvitation.Status.PENDING || invitation.expiresAt().isBefore(Instant.now(clock))) {
+        Instant now = Instant.now(clock);
+        if (invitation.status() != FinanceGroupInvitation.Status.PENDING || !invitation.expiresAt().isAfter(now)) {
             throw new FinanceGroupInvitation.InvalidInvitationStateException("만료되었거나 이미 처리된 초대입니다");
         }
         if (status == FinanceGroupInvitation.Status.ACCEPTED) {
-            // 1인1그룹 강제 — 이미 다른 그룹에 소속돼 있으면 수락 자체를 거부한다.
+            // 그룹이 해체됐거나 발급자가 그룹을 떠났으면 쓸 수 없는 초대다(L11) — 받으면 아무도 없는 그룹의 보이지 않는 멤버십이 생긴다
+            if (financeGroupPort.findById(invitation.groupId()).isEmpty()
+                    || financeGroupPort.findRole(invitation.groupId(), invitation.invitedBy()).isEmpty()) {
+                throw new FinanceGroupInvitation.InvalidInvitationStateException("초대한 그룹이 해체됐거나 초대한 사람이 그룹을 떠나 쓸 수 없는 초대입니다");
+            }
+            // 해체된 그룹에 남은 보이지 않는 멤버십은 정리하고, 1인1그룹 강제 — 이미 다른 그룹에 소속돼 있으면 수락 자체를 거부한다.
+            financeGroupPort.releaseMembershipsOfDeletedGroups(userId);
             if (financeGroupPort.findCurrentGroupId(userId).isPresent()) {
                 throw new FinanceGroup.MembershipConflictException("이미 다른 그룹에 소속되어 있습니다. 먼저 탈퇴해 주세요.");
             }
+        }
+        // 대기·만료 전 조건부 갱신을 멤버 추가보다 먼저(L18) — 같은 코드를 동시에 수락하면 한 요청만 통과하고 나머지는 409
+        if (!financeGroupPort.respondToPendingInvitation(invitation.id(), status, userId, now)) {
+            throw new FinanceGroupInvitation.InvalidInvitationStateException("만료되었거나 이미 처리된 초대입니다");
+        }
+        if (status == FinanceGroupInvitation.Status.ACCEPTED) {
             financeGroupPort.addMember(invitation.groupId(), userId, FinanceGroup.MemberRole.MEMBER);
         }
-        FinanceGroupInvitation updated = financeGroupPort.updateInvitationStatus(invitation.id(), status, userId);
         log.info("[userId={}] 그룹 초대 응답: code={}, status={}", userId, code, status);
-        return updated;
+        return invitation.respondedBy(status, userId);
     }
 
     // 그룹 이탈 — 리소스(finance_transactions 등)의 group_id는 그대로 유지되고 이관하지 않는다.

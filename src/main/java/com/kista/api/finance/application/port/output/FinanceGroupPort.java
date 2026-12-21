@@ -4,6 +4,8 @@ import com.kista.api.finance.domain.model.FinanceGroup;
 import com.kista.api.finance.domain.model.FinanceGroupInvitation;
 import com.kista.api.finance.domain.model.FinanceGroupMember;
 
+import org.jspecify.annotations.Nullable;
+
 import java.time.Instant;
 import java.util.List;
 import java.util.NoSuchElementException;
@@ -40,6 +42,10 @@ public interface FinanceGroupPort {
 
     void softDeleteMembership(UUID groupId, UUID userId);
 
+    // 소프트 삭제된 그룹에 남은 이 사용자의 활성 멤버십을 정리한다(L11) — 1인1그룹 유니크(uq_finance_group_members_one_active_group)가
+    // 보이지 않는 멤버십에 막혀 새 그룹 생성·초대 수락이 409로 잠기지 않게. 정리할 행이 없으면 아무것도 하지 않는다
+    void releaseMembershipsOfDeletedGroups(UUID userId);
+
     void softDelete(UUID groupId);
 
     FinanceGroupInvitation createInvitation(UUID groupId, UUID invitedBy, String code, Instant expiresAt);
@@ -51,5 +57,10 @@ public interface FinanceGroupPort {
                 () -> new NoSuchElementException("초대를 찾을 수 없습니다: " + code));
     }
 
-    FinanceGroupInvitation updateInvitationStatus(UUID invitationId, FinanceGroupInvitation.Status status, UUID inviteeUserId);
+    // 대기(PENDING) 중이고 now 기준 만료 전인 초대만 status로 바꾼다(조건부 UPDATE, L18) — 바꿨으면 true.
+    // 동시에 같은 코드를 수락하면 한 요청만 true를 받는다
+    boolean respondToPendingInvitation(UUID invitationId, FinanceGroupInvitation.Status status, UUID inviteeUserId, Instant now);
+
+    // 그룹의 대기 중 초대를 만료시킨다 — invitedBy가 있으면 그 사람이 발급한 것만(발급자 이탈), null이면 그룹 전체(그룹 삭제)(L11)
+    void expirePendingInvitations(UUID groupId, @Nullable UUID invitedBy);
 }

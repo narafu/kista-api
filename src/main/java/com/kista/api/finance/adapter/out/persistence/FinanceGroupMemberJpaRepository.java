@@ -33,6 +33,13 @@ interface FinanceGroupMemberJpaRepository extends JpaRepository<FinanceGroupMemb
     @Query("UPDATE FinanceGroupMemberEntity m SET m.deletedAt = :now WHERE m.groupId = :groupId AND m.userId = :userId")
     void softDeleteByGroupIdAndUserId(@Param("groupId") UUID groupId, @Param("userId") UUID userId, @Param("now") Instant now);
 
+    // 소프트 삭제된 그룹에 남은 활성 멤버십 정리 — 1인1그룹 유니크가 보이지 않는 멤버십에 막히지 않게
+    @Modifying
+    @Query(nativeQuery = true, value = "UPDATE finance.finance_group_members SET deleted_at = :now " +
+            "WHERE user_id = :userId AND deleted_at IS NULL " +
+            "AND group_id IN (SELECT id FROM finance.finance_groups WHERE deleted_at IS NOT NULL)")
+    void releaseMembershipsOfDeletedGroups(@Param("userId") UUID userId, @Param("now") Instant now);
+
     @Modifying
     @Query("UPDATE FinanceGroupMemberEntity m SET m.role = :role WHERE m.groupId = :groupId AND m.userId = :userId")
     void updateRole(@Param("groupId") UUID groupId, @Param("userId") UUID userId,
