@@ -1,6 +1,5 @@
 package com.kista.api.finance.application.service;
 
-import com.kista.api.finance.domain.model.FinanceGroup;
 import com.kista.api.finance.domain.model.FinanceScope;
 import com.kista.api.finance.domain.model.GroupShareable;
 import lombok.extern.slf4j.Slf4j;
@@ -29,7 +28,7 @@ final class GroupShareSupport {
         return shareToGroup ? requireCurrentGroup(Optional.ofNullable(scope.groupId())) : null;
     }
 
-    // 공유 전환 공용 흐름: 소유자 검증 → 그룹 필수 → 멱등 판정 → withGroupId → 저장 → 로그.
+    // 공유 전환 공용 흐름: 소유자 검증 → 내 장부의 기록인지 → 그룹 필수 → 멱등 판정 → withGroupId → 저장 → 로그.
     // 서비스는 자기 가드(마감월·시스템 카테고리)를 먼저 부르고, 저장 방법(persist)만 넘긴다.
     // 이미 같은 그룹에 공유된 상태면 저장 없이 existing을 그대로 돌려준다(멱등).
     static <T extends GroupShareable<T>> T share(T existing, FinanceScope scope,
@@ -37,19 +36,18 @@ final class GroupShareSupport {
         if (!existing.isOwnedBy(scope.userId())) {
             throw new SecurityException(notOwnerMessage);
         }
+        // 떠난 그룹에 남은 내 기록은 내 장부가 아니다 — 다른 그룹으로 옮기지 못한다(403)
+        existing.verifyWritableIn(scope);
         UUID groupId = requireCurrentGroup(Optional.ofNullable(scope.groupId()));
         if (groupId.equals(existing.groupId())) {
             return existing; // 이미 같은 그룹에 공유된 상태
-        }
-        if (existing.groupId() != null) {
-            throw new FinanceGroup.MembershipConflictException("이미 다른 그룹에 공유된 항목입니다.");
         }
         T saved = persist.apply(existing.withGroupId(groupId));
         log.info("[userId={}] {} 그룹 공유 전환: id={}, groupId={}", scope.userId(), label, existing.id(), saved.groupId());
         return saved;
     }
 
-    // 공유 해제 공용 흐름 — 그룹 멤버 누구나 가능(소유자 한정 아님): verifyWritableIn이 owned/sharedInMyGroup 둘 다 허용.
+    // 공유 해제 공용 흐름 — 현재 그 그룹 멤버면 누구나 가능(소유자 한정 아님, 문서화된 정책). 그룹을 떠난 입력자는 불가.
     // 이미 개인 소유면 저장 없이 existing을 그대로 돌려준다(멱등).
     static <T extends GroupShareable<T>> T unshare(T existing, FinanceScope scope,
                                                    String label, UnaryOperator<T> persist) {

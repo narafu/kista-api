@@ -1,6 +1,5 @@
 package com.kista.api.finance.application.service;
 
-import com.kista.api.finance.domain.model.FinanceGroup;
 import com.kista.api.finance.domain.model.FinanceAccount;
 import com.kista.api.finance.domain.model.FinanceAccountCommand;
 import com.kista.api.finance.application.port.output.AssetSnapshotPort;
@@ -226,15 +225,15 @@ class FinanceAccountServiceTest {
     }
 
     @Test
-    @DisplayName("shareToGroup은 이미 다른 그룹에 공유돼 있으면 MembershipConflictException(409)")
-    void shareToGroup_alreadySharedToAnotherGroup_throwsIllegalState() {
+    @DisplayName("shareToGroup은 떠난 그룹에 남은 내 기록이면 내 장부가 아니라 403(L1, 예전엔 409 충돌)")
+    void shareToGroup_recordLeftInAnotherGroup_throwsSecurity() {
         FinanceAccount alreadyShared = new FinanceAccount(accountId, UUID.randomUUID(), userId,
                 FinanceAccount.Type.SECURITIES, "토스증권", "1234", null, null, null, null);
         when(accountPort.findActiveByIdOrThrow(accountId)).thenReturn(alreadyShared);
         when(financeGroupPort.findCurrentGroupId(userId)).thenReturn(Optional.of(groupId));
 
         assertThatThrownBy(() -> accountService.shareToGroup(accountId, userId))
-                .isInstanceOf(FinanceGroup.MembershipConflictException.class);
+                .isInstanceOf(SecurityException.class);
 
         verify(accountPort, never()).save(any());
     }

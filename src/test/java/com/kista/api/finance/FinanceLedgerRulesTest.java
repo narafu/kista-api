@@ -1,0 +1,166 @@
+package com.kista.api.finance;
+
+import com.kista.api.finance.application.service.FinanceCategoryService;
+import com.kista.api.finance.application.service.FinanceGroupService;
+import com.kista.api.finance.application.service.FinanceTransactionService;
+import com.kista.api.finance.application.service.MonthlyClosingService;
+
+import com.kista.api.finance.domain.model.FinanceCategory;
+import com.kista.api.finance.domain.model.FinanceCategoryCommand;
+import com.kista.api.finance.domain.model.FinanceGroupInvitation;
+import com.kista.api.finance.domain.model.FinanceTransaction;
+import com.kista.api.finance.domain.model.FinanceTransactionCommand;
+import com.kista.api.finance.domain.model.FlowPeriod;
+import com.kista.api.finance.domain.model.MonthlyClosing;
+import com.kista.tradingcore.calendar.application.port.output.MarketCalendarRefreshPort;
+import com.kista.tradingcore.trading.application.port.output.TradingErrorReportPort;
+import jakarta.persistence.EntityManager;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.parallel.Execution;
+import org.junit.jupiter.api.parallel.ExecutionMode;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.test.context.ActiveProfiles;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.time.LocalDate;
+import java.time.YearMonth;
+import java.util.UUID;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatCode;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+// 장부 범위 규칙을 실제 서비스·실 DB로 잠근다(트랜잭션 롤백, 행을 남기지 않는다) — 2026-12-21 가계부 검토 L1·L2·L5·L8·L10.
+// 그룹 가입·이탈·마감처럼 여러 서비스와 쿼리가 함께 맞물리는 경로라 단위 테스트의 mock으로는 고정되지 않는다.
+// @MockitoBean 구성은 ApplicationContextLoadTest와 같게 둬 컨텍스트 캐시를 함께 쓴다. TradingErrorReportPort를 mock하므로
+// application.service 패키지에 두지 않는다(HexagonalArchitectureTest 가드가 테스트 클래스도 본다).
+@SpringBootTest
+@ActiveProfiles("test")
+@Transactional
+@Execution(ExecutionMode.SAME_THREAD) // 실 DB
+@DisplayName("가계부 장부 범위 규칙 (실 DB)")
+class FinanceLedgerRulesTest {
+
+    static final UUID SYS_EXPENSE_LIVING = UUID.fromString("f1000000-0000-4000-8000-000000000202"); // 시스템 소비 "생활비"
+    static final LocalDate NOV = LocalDate.of(2025, 11, 10);
+    static final FlowPeriod NOV_PERIOD = new FlowPeriod(YearMonth.of(2025, 11), FlowPeriod.Mode.MONTHLY);
+
+    @MockitoBean MarketCalendarRefreshPort marketCalendarRefreshPort; // 기동 잡의 외부 호출 차단
+    @MockitoBean TradingErrorReportPort tradingErrorReportPort;
+
+    @Autowired JdbcTemplate jdbc;
+    @Autowired EntityManager em;
+    @Autowired FinanceTransactionService transactions;
+    @Autowired FinanceGroupService groups;
+    @Autowired MonthlyClosingService closings;
+    @Autowired FinanceCategoryService categories;
+
+    UUID a;
+    UUID b;
+
+    @BeforeEach
+    void users() {
+        a = user();
+        b = user();
+    }
+
+    private UUID user() {
+        UUID id = UUID.randomUUID();
+        jdbc.update("INSERT INTO users (id, kakao_id, status, role, created_at, updated_at) VALUES (?, ?, 'ACTIVE', 'USER', now(), now())",
+                id, "k_" + id);
+        return id;
+    }
+
+    // owner가 초대하고 member가 수락해 owner·member 두 사람 그룹을 만든다
+    private UUID groupOf(UUID owner, UUID member) {
+        FinanceGroupInvitation invitation = groups.invite(owner, owner, 24);
+        groups.respondToInvitation(invitation.code(), member, FinanceGroupInvitation.Status.ACCEPTED);
+        return invitation.groupId();
+    }
+
+    private FinanceTransaction expense(UUID user, boolean share, UUID categoryId, long amount) {
+        return transactions.create(user, share, new FinanceTransactionCommand(categoryId, NOV, amount, "메모"));
+    }
+
+    private long novExpense(UUID user) {
+        em.flush();
+        return transactions.summary(user, FinanceCategory.Type.EXPENSE, NOV_PERIOD).total();
+    }
+
+    private FinanceCategory category(UUID user, boolean share, String name) {
+        return categories.create(user, share, new FinanceCategoryCommand(null, FinanceCategory.Type.EXPENSE, name, 10));
+    }
+
+    // ----- L1: 쓰기 권한은 기록이 속한 장부 = 요청자의 현재 장부 -----
+
+    @Test
+    void L1_그룹을_떠난_입력자는_그룹에_남은_자기_기록을_수정_삭제_공유해제_전환_복구하지_못하고_마감된_합계가_지켜진다() {
+        UUID g = groupOf(a, b);
+        FinanceTransaction t = expense(b, true, SYS_EXPENSE_LIVING, 100_000);
+        FinanceTransaction deleted = expense(b, true, SYS_EXPENSE_LIVING, 5_000);
+        transactions.delete(deleted.id(), b);
+        closings.setCompleted(a, "2025-11", true);
+        groups.leaveGroup(g, b, b);
+        FinanceTransactionCommand edit = new FinanceTransactionCommand(SYS_EXPENSE_LIVING, NOV, 1, "고침");
+
+        assertThatThrownBy(() -> transactions.delete(t.id(), b)).isInstanceOf(SecurityException.class);
+        assertThatThrownBy(() -> transactions.update(t.id(), b, edit)).isInstanceOf(SecurityException.class);
+        assertThatThrownBy(() -> transactions.unshare(t.id(), b)).isInstanceOf(SecurityException.class);
+        assertThatThrownBy(() -> transactions.restore(deleted.id(), b)).isInstanceOf(SecurityException.class);
+        assertThat(novExpense(a)).isEqualTo(100_000); // 마감된 그룹 11월 합계 그대로
+    }
+
+    @Test
+    void L1_그룹을_떠나_새_그룹에_들어가도_예전_그룹의_기록을_새_그룹으로_옮기지_못한다() {
+        UUID g = groupOf(a, b);
+        FinanceTransaction t = expense(b, true, SYS_EXPENSE_LIVING, 100_000);
+        groups.leaveGroup(g, b, b);
+        UUID c = user();
+        groupOf(b, c); // b가 새 그룹을 만든다
+
+        assertThatThrownBy(() -> transactions.shareToGroup(t.id(), b)).isInstanceOf(SecurityException.class);
+        assertThatThrownBy(() -> transactions.unshare(t.id(), b)).isInstanceOf(SecurityException.class);
+        assertThat(novExpense(a)).isEqualTo(100_000);
+    }
+
+    @Test
+    void L1_지금_그룹원은_남이_올린_그룹_기록도_공유_해제할_수_있다() {
+        groupOf(a, b);
+        FinanceTransaction t = expense(b, true, SYS_EXPENSE_LIVING, 100_000);
+
+        assertThatCode(() -> transactions.unshare(t.id(), a)).doesNotThrowAnyException(); // 문서화된 정책 유지
+    }
+
+    @Test
+    void L1_그룹을_떠나면_예전_그룹_카테고리를_새_기록에_쓰지_못한다() {
+        UUID g = groupOf(a, b);
+        FinanceCategory groupCategory = category(b, true, "공동식비");
+        groups.leaveGroup(g, b, b);
+
+        assertThatThrownBy(() -> expense(b, false, groupCategory.id(), 1_000)).isInstanceOf(SecurityException.class);
+        assertThatThrownBy(() -> categories.update(groupCategory.id(), b,
+                new FinanceCategoryCommand(null, FinanceCategory.Type.EXPENSE, "바꿈", 1))).isInstanceOf(SecurityException.class);
+    }
+
+    @Test
+    void L1_그룹_밖_사람은_개인_기록을_못_쓰고_본인은_쓴다() {
+        FinanceTransaction mine = expense(a, false, SYS_EXPENSE_LIVING, 1_000);
+
+        assertThatThrownBy(() -> transactions.delete(mine.id(), b)).isInstanceOf(SecurityException.class);
+        assertThatCode(() -> transactions.delete(mine.id(), a)).doesNotThrowAnyException();
+    }
+
+    @Test
+    void 마감된_달은_그룹_기록_삭제가_막힌다() {
+        groupOf(a, b);
+        FinanceTransaction t = expense(b, true, SYS_EXPENSE_LIVING, 100_000);
+        closings.setCompleted(a, "2025-11", true);
+
+        assertThatThrownBy(() -> transactions.delete(t.id(), b)).isInstanceOf(MonthlyClosing.MonthClosedException.class);
+    }
+}

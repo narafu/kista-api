@@ -19,11 +19,17 @@ public interface GroupShareable<T extends GroupShareable<T>> {
         return Objects.equals(userId(), requesterUserId);
     }
 
-    // 쓰기 권한 검사 — 본인 소유(개인이든 그룹이든) 또는 현재 소속 그룹과 같은 group_id면 통과.
+    // 기록이 요청자의 현재 장부에 속하는가 — 개인 기록(groupId null)은 소유자 본인, 그룹 기록은 지금 그 그룹 멤버.
+    // 읽기 범위(findMyScope: 내 개인 기록 ∪ 현재 그룹 기록)와 같은 규칙이라, 그룹을 떠난 입력자는 그 그룹 기록을
+    // 볼 수도 쓸 수도 없다(그룹 기록은 그룹에 남는다).
+    default boolean isInLedgerOf(FinanceScope scope) {
+        return groupId() == null ? isOwnedBy(scope.userId()) : groupId().equals(scope.groupId());
+    }
+
+    // 쓰기(수정·삭제·복구·공유 전환·해제)와 참조 권한 검사 — 기록이 속한 장부가 요청자의 현재 장부여야 한다.
     // 접근 불가 시 SecurityException → 컨트롤러에서 403 매핑
     default void verifyWritableIn(FinanceScope scope) {
-        boolean sharedInMyGroup = groupId() != null && groupId().equals(scope.groupId());
-        if (!isOwnedBy(scope.userId()) && !sharedInMyGroup) {
+        if (!isInLedgerOf(scope)) {
             throw new SecurityException(kindLabel() + "에 대한 접근 권한이 없습니다");
         }
     }

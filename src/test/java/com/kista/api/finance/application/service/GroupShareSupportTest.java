@@ -1,6 +1,5 @@
 package com.kista.api.finance.application.service;
 
-import com.kista.api.finance.domain.model.FinanceGroup;
 import com.kista.api.finance.domain.model.FinanceScope;
 import com.kista.api.finance.domain.model.FinanceTransaction;
 import org.junit.jupiter.api.DisplayName;
@@ -51,13 +50,27 @@ class GroupShareSupportTest {
         assertThat(persisted).isEmpty();
     }
 
+    // L1: 떠난 그룹에 남은 내 기록은 내 장부가 아니다 — 지금 그룹으로 옮기지 못한다(예전엔 409 충돌, 이제 403)
     @Test
-    void 다른_그룹에_공유된_항목은_충돌이다() {
+    void 떠난_그룹에_남은_내_기록은_지금_그룹으로_옮기지_못한다() {
         FinanceTransaction existing = tx(ownerId, UUID.randomUUID());
 
         assertThatThrownBy(() -> GroupShareSupport.share(existing, new FinanceScope(ownerId, groupId), "not owner", "거래내역", persist))
-                .isInstanceOf(FinanceGroup.MembershipConflictException.class);
+                .isInstanceOf(SecurityException.class);
         assertThat(persisted).isEmpty();
+    }
+
+    @Test
+    void 해제는_지금_그_그룹_멤버면_입력자가_아니어도_되고_떠난_입력자는_못_한다() {
+        FinanceTransaction shared = tx(ownerId, groupId);
+        UUID otherMember = UUID.randomUUID();
+
+        assertThat(GroupShareSupport.unshare(shared, new FinanceScope(otherMember, groupId), "거래내역", persist))
+                .isEqualTo(shared.withGroupId(null));
+        assertThatThrownBy(() -> GroupShareSupport.unshare(shared, new FinanceScope(ownerId, null), "거래내역", persist))
+                .isInstanceOf(SecurityException.class);
+        assertThatThrownBy(() -> GroupShareSupport.unshare(shared, new FinanceScope(ownerId, UUID.randomUUID()), "거래내역", persist))
+                .isInstanceOf(SecurityException.class);
     }
 
     @Test
