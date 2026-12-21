@@ -11,8 +11,9 @@ import java.util.Optional;
 import java.util.UUID;
 
 public interface FinanceTransactionPort {
-    // from/to/categoryId/filterUserId는 선택적 필터 — null이면 무시. currentGroupId는 무그룹 유저면 null(개인 데이터만 조회).
-    List<FinanceTransaction> findMyScope(UUID userId, UUID currentGroupId, LocalDate from, LocalDate to, UUID categoryId, UUID filterUserId);
+    // 집계·일괄 등록 미리보기 입력 — from/to는 선택적 필터(null이면 무시), 순서는 보장하지 않는다.
+    // currentGroupId는 무그룹 유저면 null(개인 데이터만 조회).
+    List<FinanceTransaction> findMyScope(UUID userId, UUID currentGroupId, LocalDate from, LocalDate to);
 
     // keyset 페이지 조회 — query.limit건까지 정렬 순서대로 반환
     List<FinanceTransactionPageRow> findPage(FinanceTransactionPageQuery query);

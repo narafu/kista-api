@@ -89,7 +89,7 @@ class FinanceFlowAggregateTest {
     }
 
     private void transactions(FinanceTransaction... txs) {
-        lenient().when(transactionPort.findMyScope(any(), any(), any(), any(), any(), any())).thenAnswer(inv -> {
+        lenient().when(transactionPort.findMyScope(any(), any(), any(), any())).thenAnswer(inv -> {
             LocalDate from = inv.getArgument(2);
             LocalDate to = inv.getArgument(3);
             return List.of(txs).stream()

@@ -103,7 +103,7 @@ public class BulkFinanceRegisterService {
         List<Item> income = new ArrayList<>();
         List<Item> expense = new ArrayList<>();
         List<Item> saving = new ArrayList<>();
-        for (FinanceTransaction t : transactionPort.findMyScope(userId, groupId, from, to, null, null)) {
+        for (FinanceTransaction t : transactionPort.findMyScope(userId, groupId, from, to)) {
             FinanceCategory category = byId.get(t.categoryId());
             List<PathSegment> path = category == null ? null : indexedPath(category, byId);
             if (path == null) continue; // 삭제된 카테고리의 거래는 어느 섹션에도 넣지 않는다
@@ -161,10 +161,11 @@ public class BulkFinanceRegisterService {
         return path;
     }
 
-    // 수입·소비·저축 항목 순서 — 메모 가나다(null은 "") → 금액 오름차순
+    // 수입·소비·저축 항목 순서 — 메모 가나다(null은 "") → 금액 오름차순 → id(코드 단위 — 조회 순서에 기대지 않는다)
     private static int compareFlowItem(Item a, Item b) {
         int c = KO.compare(a.memo() == null ? "" : a.memo(), b.memo() == null ? "" : b.memo());
-        return c != 0 ? c : Long.compare(a.amount(), b.amount());
+        if (c == 0) c = Long.compare(a.amount(), b.amount());
+        return c != 0 ? c : a.id().toString().compareTo(b.id().toString());
     }
 
     // 자산 항목 순서(assetSort.ts compareAssetDetail) — 소유자·기관·계좌명·전략(빈 값 뒤) → 시장·자산군(enum 순) → 금액 큰 순 → 메모 → id

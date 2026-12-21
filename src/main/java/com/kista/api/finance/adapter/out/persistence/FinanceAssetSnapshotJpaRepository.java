@@ -13,12 +13,8 @@ import java.util.UUID;
 
 interface FinanceAssetSnapshotJpaRepository extends JpaRepository<FinanceAssetSnapshotEntity, UUID> {
 
-    // from/to/filterUserId는 선택적 필터 — null이면 무시. entryDate 최신순.
+    // from/to/filterUserId는 선택적 필터 — null이면 무시(CAST 우회는 package-info). entryDate 최신순(자산 목록 순서).
     // 이중축: 내 개인 스냅샷(group_id IS NULL) ∪ 내 현재 그룹 스냅샷(group_id = :currentGroupId).
-    // HQL의 "(:from IS NULL OR ...)" 형태는 PostgreSQL이 IS NULL 자리 바인드 파라미터의 타입을 추론하지 못해
-    // "could not determine data type of parameter"로 실패하고, HQL CAST(:from AS date)로 우회를 시도하면
-    // 이번엔 Hibernate가 그 파라미터를 bytea로 바인딩해 "cannot cast type bytea to date"로 실패한다.
-    // 네이티브 쿼리 + PostgreSQL ::date 캐스트로 우회한다 — JDBC가 LocalDate를 곧바로 바인딩하므로 문제없다.
     @Query(nativeQuery = true, value = "SELECT * FROM finance.finance_asset_snapshots WHERE deleted_at IS NULL " +
             "AND ((user_id = :userId AND group_id IS NULL) OR group_id = :currentGroupId) " +
             "AND (CAST(:from AS date) IS NULL OR entry_date >= CAST(:from AS date)) " +

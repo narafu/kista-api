@@ -53,7 +53,7 @@ class BulkRegisterPreviewTest {
             return categories.stream().filter(c -> c.type() == type).toList();
         });
         when(snapshotPort.findMyScope(any(), any(), any(), any(), any())).thenReturn(List.of());
-        when(txPort.findMyScope(any(), any(), any(), any(), any(), any())).thenReturn(List.of());
+        when(txPort.findMyScope(any(), any(), any(), any())).thenReturn(List.of());
     }
 
     private FinanceCategory cat(Type type, String name, int sortOrder, UUID parent) {
@@ -82,7 +82,7 @@ class BulkRegisterPreviewTest {
     void 거래를_유형별로_분류한다() {
         FinanceCategory income = cat(Type.INCOME, "월급", 0, null);
         FinanceCategory expense = cat(Type.EXPENSE, "식비", 0, null);
-        when(txPort.findMyScope(USER, null, MONTH.atDay(1), MONTH.atEndOfMonth(), null, null))
+        when(txPort.findMyScope(USER, null, MONTH.atDay(1), MONTH.atEndOfMonth()))
                 .thenReturn(List.of(tx(income.id(), "7월급", 3_650_000), tx(expense.id(), "생활비카드", 480_000)));
 
         BulkRegisterPreview r = service.preview(USER, MONTH);
@@ -98,7 +98,7 @@ class BulkRegisterPreviewTest {
     @DisplayName("[bulkRegisterPreview.test] 카테고리가 삭제돼 index에 없는 거래는 어느 섹션에도 넣지 않는다")
     void 삭제된_카테고리_거래는_제외한다() {
         cat(Type.INCOME, "월급", 0, null);
-        when(txPort.findMyScope(any(), any(), any(), any(), any(), any())).thenReturn(List.of(tx(UUID.randomUUID(), null, 1000)));
+        when(txPort.findMyScope(any(), any(), any(), any())).thenReturn(List.of(tx(UUID.randomUUID(), null, 1000)));
 
         BulkRegisterPreview r = service.preview(USER, MONTH);
 
@@ -113,7 +113,7 @@ class BulkRegisterPreviewTest {
         FinanceCategory l1 = cat(Type.EXPENSE, "생활", 0, null);
         FinanceCategory l2 = cat(Type.EXPENSE, "식비", 0, l1.id());
         FinanceCategory l3 = cat(Type.EXPENSE, "외식", 0, l2.id());
-        when(txPort.findMyScope(any(), any(), any(), any(), any(), any())).thenReturn(List.of(tx(l3.id(), "점심", 12_000)));
+        when(txPort.findMyScope(any(), any(), any(), any())).thenReturn(List.of(tx(l3.id(), "점심", 12_000)));
 
         BulkRegisterPreview r = service.preview(USER, MONTH);
 
@@ -242,7 +242,7 @@ class BulkRegisterPreviewTest {
         FinanceCategory b = cat(Type.EXPENSE, "나", 0, null);
         FinanceCategory a = cat(Type.EXPENSE, "가", 0, null);
         FinanceCategory first = cat(Type.EXPENSE, "하", -1, null);
-        when(txPort.findMyScope(any(), any(), any(), any(), any(), any())).thenReturn(List.of(
+        when(txPort.findMyScope(any(), any(), any(), any())).thenReturn(List.of(
                 tx(b.id(), null, 1), tx(a.id(), null, 1), tx(first.id(), null, 1)));
 
         BulkRegisterPreview r = service.preview(USER, MONTH);
@@ -258,7 +258,7 @@ class BulkRegisterPreviewTest {
         FinanceTransaction b = tx(c.id(), "나", 1);
         FinanceTransaction a2 = tx(c.id(), "가", 9);
         FinanceTransaction a1 = tx(c.id(), "가", 2);
-        when(txPort.findMyScope(any(), any(), any(), any(), any(), any())).thenReturn(List.of(b, a2, nullMemo, a1));
+        when(txPort.findMyScope(any(), any(), any(), any())).thenReturn(List.of(b, a2, nullMemo, a1));
 
         BulkRegisterPreview r = service.preview(USER, MONTH);
 

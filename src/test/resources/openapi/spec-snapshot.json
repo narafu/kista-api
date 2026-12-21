@@ -9029,7 +9029,7 @@
           "required" : false,
           "schema" : {
             "format" : "uuid",
-            "type" : "string"
+            "type" : [ "string", "null" ]
           }
         }, {
           "in" : "query",
@@ -9037,7 +9037,7 @@
           "required" : false,
           "schema" : {
             "enum" : [ "CASH", "EQUITY", "FIXED_INCOME", "COMMODITY", "CRYPTO", "REAL_ESTATE" ],
-            "type" : "string"
+            "type" : [ "string", "null" ]
           }
         }, {
           "in" : "query",
@@ -9045,7 +9045,7 @@
           "required" : false,
           "schema" : {
             "enum" : [ "DOMESTIC", "GLOBAL" ],
-            "type" : "string"
+            "type" : [ "string", "null" ]
           }
         }, {
           "in" : "query",
@@ -9053,7 +9053,7 @@
           "required" : false,
           "schema" : {
             "format" : "uuid",
-            "type" : "string"
+            "type" : [ "string", "null" ]
           }
         } ],
         "responses" : {
@@ -9237,7 +9237,7 @@
           "required" : false,
           "schema" : {
             "format" : "uuid",
-            "type" : "string"
+            "type" : [ "string", "null" ]
           }
         }, {
           "in" : "query",
@@ -9245,7 +9245,7 @@
           "required" : false,
           "schema" : {
             "enum" : [ "CASH", "EQUITY", "FIXED_INCOME", "COMMODITY", "CRYPTO", "REAL_ESTATE" ],
-            "type" : "string"
+            "type" : [ "string", "null" ]
           }
         }, {
           "in" : "query",
@@ -9253,7 +9253,7 @@
           "required" : false,
           "schema" : {
             "enum" : [ "DOMESTIC", "GLOBAL" ],
-            "type" : "string"
+            "type" : [ "string", "null" ]
           }
         }, {
           "in" : "query",
@@ -9261,7 +9261,7 @@
           "required" : false,
           "schema" : {
             "format" : "uuid",
-            "type" : "string"
+            "type" : [ "string", "null" ]
           }
         }, {
           "in" : "query",
@@ -10600,7 +10600,7 @@
           "required" : false,
           "schema" : {
             "enum" : [ "INCOME", "EXPENSE", "SAVING", "ASSET" ],
-            "type" : "string"
+            "type" : [ "string", "null" ]
           }
         }, {
           "in" : "query",
@@ -10608,14 +10608,14 @@
           "required" : false,
           "schema" : {
             "format" : "uuid",
-            "type" : "string"
+            "type" : [ "string", "null" ]
           }
         }, {
           "in" : "query",
           "name" : "memo",
           "required" : false,
           "schema" : {
-            "type" : "string"
+            "type" : [ "string", "null" ]
           }
         }, {
           "in" : "query",
@@ -10623,14 +10623,14 @@
           "required" : false,
           "schema" : {
             "format" : "uuid",
-            "type" : "string"
+            "type" : [ "string", "null" ]
           }
         }, {
           "in" : "query",
           "name" : "sort",
           "required" : false,
           "schema" : {
-            "type" : "string"
+            "type" : [ "string", "null" ]
           }
         }, {
           "in" : "query",
@@ -10814,7 +10814,7 @@
           "required" : false,
           "schema" : {
             "enum" : [ "INCOME", "EXPENSE", "SAVING", "ASSET" ],
-            "type" : "string"
+            "type" : [ "string", "null" ]
           }
         }, {
           "in" : "query",
@@ -10822,14 +10822,14 @@
           "required" : false,
           "schema" : {
             "format" : "uuid",
-            "type" : "string"
+            "type" : [ "string", "null" ]
           }
         }, {
           "in" : "query",
           "name" : "memo",
           "required" : false,
           "schema" : {
-            "type" : "string"
+            "type" : [ "string", "null" ]
           }
         }, {
           "in" : "query",
@@ -10837,14 +10837,14 @@
           "required" : false,
           "schema" : {
             "format" : "uuid",
-            "type" : "string"
+            "type" : [ "string", "null" ]
           }
         }, {
           "in" : "query",
           "name" : "sort",
           "required" : false,
           "schema" : {
-            "type" : "string"
+            "type" : [ "string", "null" ]
           }
         } ],
         "responses" : {

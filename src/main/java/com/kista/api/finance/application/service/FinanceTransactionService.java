@@ -196,7 +196,7 @@ public class FinanceTransactionService {
         FinanceScope scope = FinanceAccessSupport.scopeOf(userId, financeGroupPort);
         List<FinanceTransaction> all = transactionPort.findMyScope(userId, scope.groupId(),
                 ranges.stream().map(DateRange::from).min(Comparator.naturalOrder()).orElseThrow(),
-                ranges.stream().map(DateRange::to).max(Comparator.naturalOrder()).orElseThrow(), null, null);
+                ranges.stream().map(DateRange::to).max(Comparator.naturalOrder()).orElseThrow());
         Map<UUID, CategoryEntry> index = flowIndex(flowCategories(scope, all, List.of()));
 
         long total = sum(all, index, type, range);
@@ -227,7 +227,7 @@ public class FinanceTransactionService {
         List<FlowPeriod.Bucket> buckets = range != null ? period.buckets(today, range) : null;
         // 전체 조회는 하한 없이 가져와 가장 오래된 그 유형 거래로 버킷 수를 정한다
         List<FinanceTransaction> all = transactionPort.findMyScope(userId, scope.groupId(),
-                buckets != null ? buckets.getFirst().range().from() : null, last, null, null);
+                buckets != null ? buckets.getFirst().range().from() : null, last);
         Map<UUID, CategoryEntry> index = flowIndex(flowCategories(scope, all, List.of()));
         List<FinanceTransaction> typed = all.stream().filter(typeIs(index, type)).toList();
         if (buckets == null) {
@@ -256,7 +256,7 @@ public class FinanceTransactionService {
         LocalDate today = LocalDate.now(clock);
         DateRange range = period.range(today);
         FinanceScope scope = FinanceAccessSupport.scopeOf(userId, financeGroupPort);
-        List<FinanceTransaction> periodTransactions = transactionPort.findMyScope(userId, scope.groupId(), range.from(), range.to(), null, null);
+        List<FinanceTransaction> periodTransactions = transactionPort.findMyScope(userId, scope.groupId(), range.from(), range.to());
         List<FinanceBudget> budgets = budgetPort.findMyScope(userId, scope.groupId(), null, null);
         // 기간 거래와 예산이 가리키는 삭제된 카테고리도 트리에 넣는다 — 지운 카테고리의 실적·배정액이 빠지지 않게(L9)
         List<FinanceCategory> categories = flowCategories(scope, periodTransactions, budgets);

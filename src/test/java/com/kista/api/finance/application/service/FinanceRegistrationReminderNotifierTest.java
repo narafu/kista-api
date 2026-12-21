@@ -47,7 +47,7 @@ class FinanceRegistrationReminderNotifierTest {
                 .thenReturn(List.of(existingSnapshot));
         when(assetSnapshotPort.findMyScope(eq(userWithoutData), any(), any(), any(), any()))
                 .thenReturn(List.of());
-        when(financeTransactionPort.findMyScope(eq(userWithoutData), any(), any(), any(), any(), any()))
+        when(financeTransactionPort.findMyScope(eq(userWithoutData), any(), any(), any()))
                 .thenReturn(List.of());
 
         var notifier = new FinanceRegistrationReminderNotifier(

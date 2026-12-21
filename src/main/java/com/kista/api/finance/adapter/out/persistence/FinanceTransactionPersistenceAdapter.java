@@ -31,8 +31,8 @@ public class FinanceTransactionPersistenceAdapter implements FinanceTransactionP
     private final Clock clock; // 현재 시각 기준 — 테스트에서 Clock.fixed 주입
 
     @Override
-    public List<FinanceTransaction> findMyScope(UUID userId, UUID currentGroupId, LocalDate from, LocalDate to, UUID categoryId, UUID filterUserId) {
-        return jpaRepository.findMyScope(userId, currentGroupId, from, to, categoryId, filterUserId).stream()
+    public List<FinanceTransaction> findMyScope(UUID userId, UUID currentGroupId, LocalDate from, LocalDate to) {
+        return jpaRepository.findMyScope(userId, currentGroupId, from, to).stream()
                 .map(FinanceTransactionEntity::toDomain)
                 .toList();
     }

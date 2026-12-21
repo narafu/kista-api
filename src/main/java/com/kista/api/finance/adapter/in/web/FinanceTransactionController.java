@@ -11,6 +11,7 @@ import com.kista.shared.platform.page.CursorPage;
 import com.kista.shared.platform.page.PageQuery;
 import com.kista.shared.platform.web.DateRangeQuery;
 import org.springdoc.core.annotations.ParameterObject;
+import com.kista.api.finance.adapter.in.web.dto.FinanceTransactionListQuery;
 import com.kista.api.finance.adapter.in.web.dto.FinanceTransactionRequest;
 import com.kista.api.finance.adapter.in.web.dto.FinanceTransactionResponse;
 import com.kista.api.finance.application.service.FinanceTransactionService;
@@ -57,15 +58,11 @@ public class FinanceTransactionController {
     public CursorPage<FinanceTransactionResponse> list(
             @AuthenticationPrincipal UUID userId,
             @ParameterObject DateRangeQuery period,
-            @RequestParam(required = false) FinanceCategory.Type type,
-            @RequestParam(required = false) UUID categoryId,
-            @RequestParam(required = false) String memo,
-            @RequestParam(name = "userId", required = false) UUID filterUserId,
-            @RequestParam(required = false) String sort,
+            @ParameterObject FinanceTransactionListQuery query,
             @RequestParam(required = false) String cursor,
             @RequestParam(required = false) Integer size) {
-        return financeTransactionService.list(userId, filter(period, type, categoryId, memo, filterUserId),
-                        FinanceTransactionSort.parse(sort), PageQuery.of(cursor, size))
+        return financeTransactionService.list(userId, filter(period, query),
+                        FinanceTransactionSort.parse(query.sort()), PageQuery.of(cursor, size))
                 .map(FinanceTransactionResponse::from);
     }
 
@@ -79,13 +76,9 @@ public class FinanceTransactionController {
     public ResponseEntity<byte[]> export(
             @AuthenticationPrincipal UUID userId,
             @ParameterObject DateRangeQuery period,
-            @RequestParam(required = false) FinanceCategory.Type type,
-            @RequestParam(required = false) UUID categoryId,
-            @RequestParam(required = false) String memo,
-            @RequestParam(name = "userId", required = false) UUID filterUserId,
-            @RequestParam(required = false) String sort) {
-        List<List<?>> rows = financeTransactionService.export(userId, filter(period, type, categoryId, memo, filterUserId),
-                        FinanceTransactionSort.parse(sort)).stream()
+            @ParameterObject FinanceTransactionListQuery query) {
+        List<List<?>> rows = financeTransactionService.export(userId, filter(period, query),
+                        FinanceTransactionSort.parse(query.sort())).stream()
                 .<List<?>>map(r -> Arrays.asList(r.transaction().transactionDate(),
                         r.categoryType() == null ? null : r.categoryType().getLabel(),
                         r.categoryName(), r.transaction().amount(), r.transaction().memo(),
@@ -95,10 +88,9 @@ public class FinanceTransactionController {
     }
 
     // 목록·내보내기 공용 필터 — 기간 프리셋은 서버 KST 오늘 기준으로 해석
-    private FinanceTransactionListFilter filter(DateRangeQuery period, FinanceCategory.Type type, UUID categoryId,
-                                                String memo, UUID filterUserId) {
+    private FinanceTransactionListFilter filter(DateRangeQuery period, FinanceTransactionListQuery query) {
         var bounds = period.resolve(LocalDate.now(clock));
-        return new FinanceTransactionListFilter(bounds.from(), bounds.to(), type, categoryId, memo, filterUserId);
+        return new FinanceTransactionListFilter(bounds.from(), bounds.to(), query.type(), query.categoryId(), query.memo(), query.userId());
     }
 
     @Operation(summary = "거래 기간 요약", description = "수입·소비·저축 한 유형의 합계·건수·전월/전년 비교·월평균. 기준일은 서버 KST 오늘입니다.")

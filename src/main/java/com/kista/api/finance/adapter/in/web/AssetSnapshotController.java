@@ -5,7 +5,9 @@ import com.kista.api.finance.adapter.in.web.dto.AssetCompositionResponse;
 import com.kista.api.finance.adapter.in.web.dto.AssetSummaryResponse;
 import com.kista.api.finance.adapter.in.web.dto.AssetTrendResponse;
 import com.kista.api.finance.domain.model.AssetSnapshotAggregates;
+import com.kista.api.finance.adapter.in.web.dto.AssetSnapshotListQuery;
 import com.kista.api.finance.adapter.in.web.dto.AssetSnapshotRequest;
+import org.springdoc.core.annotations.ParameterObject;
 import com.kista.api.finance.adapter.in.web.dto.AssetSnapshotResponse;
 import com.kista.api.finance.domain.model.AssetClass;
 import com.kista.api.finance.domain.model.AssetSnapshot;
@@ -57,11 +59,8 @@ public class AssetSnapshotController {
     public Items<AssetSnapshotResponse> list(
             @AuthenticationPrincipal UUID userId,
             @RequestParam @DateTimeFormat(pattern = "yyyy-MM") YearMonth month,
-            @RequestParam(required = false) UUID categoryId,
-            @RequestParam(required = false) AssetClass assetClass,
-            @RequestParam(required = false) Market market,
-            @RequestParam(name = "userId", required = false) UUID filterUserId) {
-        return Items.of(assetSnapshotService.list(userId, month, categoryId, assetClass, market, filterUserId).stream()
+            @ParameterObject AssetSnapshotListQuery query) {
+        return Items.of(assetSnapshotService.list(userId, month, query.categoryId(), query.assetClass(), query.market(), query.userId()).stream()
                 .map(this::enrich)
                 .toList());
     }
@@ -76,14 +75,11 @@ public class AssetSnapshotController {
     public ResponseEntity<byte[]> export(
             @AuthenticationPrincipal UUID userId,
             @RequestParam @DateTimeFormat(pattern = "yyyy-MM") YearMonth month,
-            @RequestParam(required = false) UUID categoryId,
-            @RequestParam(required = false) AssetClass assetClass,
-            @RequestParam(required = false) Market market,
-            @RequestParam(name = "userId", required = false) UUID filterUserId,
+            @ParameterObject AssetSnapshotListQuery filter,
             @RequestParam(required = false) String memo) {
         // ui 목록의 메모 검색과 같은 규칙 — 목록 GET은 월 전량이라 ui가 거르고, 파일은 화면과 같은 행만 담는다
         String query = memo == null ? "" : memo.replaceAll("^[\\s\\p{Zs}\\uFEFF]+|[\\s\\p{Zs}\\uFEFF]+$", "").toLowerCase(Locale.ROOT); // JS trim()처럼 NBSP·BOM까지 자른다
-        List<List<?>> rows = assetSnapshotService.list(userId, month, categoryId, assetClass, market, filterUserId).stream()
+        List<List<?>> rows = assetSnapshotService.list(userId, month, filter.categoryId(), filter.assetClass(), filter.market(), filter.userId()).stream()
                 .filter(a -> query.isEmpty() || (a.memo() != null && a.memo().toLowerCase(Locale.ROOT).contains(query)))
                 .map(this::enrich)
                 .<List<?>>map(a -> Arrays.asList(a.entryDate(), a.categoryName(), a.accountName(), a.accountInstitution(),

@@ -94,16 +94,15 @@ class FinanceTransactionPersistenceAdapterTest extends DataJpaTestBase {
     }
 
     @Test
-    void findMyScope_categoryAndFilterUserIdFilters_matchExactCombination() {
-        LocalDate targetDate = LocalDate.of(2026, 6, 15);
-        FinanceTransaction target = adapter.save(groupTransaction(CATEGORY_A, userId, targetDate, 10_000L));
+    void findMyScope_dateRange_includesBothEndsOnly() {
+        FinanceTransaction first = adapter.save(groupTransaction(CATEGORY_A, userId, LocalDate.of(2026, 6, 1), 10_000L));
+        FinanceTransaction last = adapter.save(groupTransaction(CATEGORY_B, otherUserId, LocalDate.of(2026, 6, 30), 20_000L));
+        adapter.save(groupTransaction(CATEGORY_A, userId, LocalDate.of(2026, 5, 31), 30_000L)); // 하한 밖
+        adapter.save(groupTransaction(CATEGORY_A, userId, LocalDate.of(2026, 7, 1), 40_000L));  // 상한 밖
 
-        adapter.save(groupTransaction(CATEGORY_B, userId, targetDate, 40_000L));      // 다른 카테고리
-        adapter.save(groupTransaction(CATEGORY_A, otherUserId, targetDate, 50_000L)); // 다른 입력자
+        var result = adapter.findMyScope(userId, groupId, LocalDate.of(2026, 6, 1), LocalDate.of(2026, 6, 30));
 
-        var result = adapter.findMyScope(userId, groupId, null, null, CATEGORY_A, userId);
-
-        assertThat(result).extracting(FinanceTransaction::id).containsExactly(target.id());
+        assertThat(result).extracting(FinanceTransaction::id).containsExactlyInAnyOrder(first.id(), last.id());
     }
 
     @Test
@@ -111,7 +110,7 @@ class FinanceTransactionPersistenceAdapterTest extends DataJpaTestBase {
         adapter.save(groupTransaction(CATEGORY_A, userId, LocalDate.of(2026, 1, 1), 1_000L));
         adapter.save(groupTransaction(CATEGORY_B, otherUserId, LocalDate.of(2026, 2, 1), 2_000L));
 
-        var result = adapter.findMyScope(userId, groupId, null, null, null, null);
+        var result = adapter.findMyScope(userId, groupId, null, null);
 
         assertThat(result).hasSize(2);
     }
@@ -124,7 +123,7 @@ class FinanceTransactionPersistenceAdapterTest extends DataJpaTestBase {
         FinanceTransaction myGroup = adapter.save(groupTransaction(CATEGORY_A, userId, LocalDate.of(2026, 5, 2), 2_000L));
         FinanceTransaction othersPersonal = adapter.save(personalTransaction(CATEGORY_A, otherUserId, LocalDate.of(2026, 5, 3), 3_000L));
 
-        var result = adapter.findMyScope(userId, groupId, null, null, null, null);
+        var result = adapter.findMyScope(userId, groupId, null, null);
 
         assertThat(result).extracting(FinanceTransaction::id)
                 .contains(myPersonal.id(), myGroup.id())
@@ -136,7 +135,7 @@ class FinanceTransactionPersistenceAdapterTest extends DataJpaTestBase {
         FinanceTransaction myPersonal = adapter.save(personalTransaction(CATEGORY_A, userId, LocalDate.of(2026, 5, 1), 1_000L));
         FinanceTransaction myGroup = adapter.save(groupTransaction(CATEGORY_A, userId, LocalDate.of(2026, 5, 2), 2_000L));
 
-        var result = adapter.findMyScope(userId, null, null, null, null, null);
+        var result = adapter.findMyScope(userId, null, null, null);
 
         assertThat(result).extracting(FinanceTransaction::id)
                 .contains(myPersonal.id())
@@ -269,13 +268,13 @@ class FinanceTransactionPersistenceAdapterTest extends DataJpaTestBase {
         entityManager.clear();
 
         // 집계가 쓰는 findMyScope에서 빠지고, 삭제 행 조회는 가능
-        assertThat(adapter.findMyScope(userId, null, null, null, null, null)).extracting(FinanceTransaction::id).doesNotContain(saved.id());
+        assertThat(adapter.findMyScope(userId, null, null, null)).extracting(FinanceTransaction::id).doesNotContain(saved.id());
         assertThat(adapter.findIncludingDeleted(saved.id())).isPresent();
 
         adapter.restore(saved.id());
         entityManager.clear();
 
-        assertThat(adapter.findMyScope(userId, null, null, null, null, null)).extracting(FinanceTransaction::id).contains(saved.id());
+        assertThat(adapter.findMyScope(userId, null, null, null)).extracting(FinanceTransaction::id).contains(saved.id());
         assertThat(adapter.findById(saved.id())).isPresent();
     }
 
