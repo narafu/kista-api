@@ -20,6 +20,7 @@ import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Component;
 
 import java.math.BigDecimal;
+import java.time.Duration;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.Collection;
@@ -38,6 +39,8 @@ import java.util.stream.Collectors;
 @RequiredArgsConstructor
 @Slf4j
 class TradingPriceFetcher {
+
+    static final Duration RETRY_DELAY = Duration.ofSeconds(1); // 현재가 재조회 전 대기 — 일시 장애가 풀릴 시간(배치 접수 창은 분 단위라 영향 없음)
 
     private final BrokerPricePort brokerPricePort; // 계좌 증권사 현재가(currentPrices) — 관리자 시세를 거치지 않는다
     private final MarketDataClient marketData; // 전일종가·확정종가 공용 시세
@@ -160,9 +163,22 @@ class TradingPriceFetcher {
         return parallelRunner.runAll(tasks);
     }
 
-    // 한 계좌 currentPrices 1회 — 예외면 그 계좌 종목 전부 실패, null 값도 실패. 다른 출처로 대체하지 않는다
-    private AccountPrices fetchAccount(UUID accountId, BrokerAccountRef ref, List<StrategyTicker> tickers) {
+    // 한 계좌 현재가 — 빠진 종목만 RETRY_DELAY 뒤 같은 증권사에 한 번 더 묻는다(연결 끊김·타임아웃·5xx 같은 일시 장애 흡수).
+    // 그래도 없으면 그 종목은 실패다. 다른 출처로 대체하지 않는다(decisions.md "공용 시세는 Alpaca, 주문 경로의 현재가는 계좌 증권사")
+    private AccountPrices fetchAccount(UUID accountId, BrokerAccountRef ref, List<StrategyTicker> tickers) throws InterruptedException {
         Map<StrategyTicker, BigDecimal> prices = new HashMap<>();
+        fetchInto(prices, accountId, ref, tickers);
+        List<StrategyTicker> missing = tickers.stream().filter(t -> !prices.containsKey(t)).toList();
+        if (!missing.isEmpty()) {
+            Thread.sleep(RETRY_DELAY);
+            log.info("[accountId={}] 현재가 재조회: {}", accountId, names(missing));
+            fetchInto(prices, accountId, ref, missing);
+        }
+        return new AccountPrices(accountId, tickers, prices);
+    }
+
+    // currentPrices 1회 — 예외면 요청 종목 전부 실패, null 값도 실패
+    private void fetchInto(Map<StrategyTicker, BigDecimal> prices, UUID accountId, BrokerAccountRef ref, List<StrategyTicker> tickers) {
         try {
             Map<StrategyTicker, BigDecimal> fetched = brokerPricePort.currentPrices(ref, tickers);
             if (fetched != null) {
@@ -174,7 +190,6 @@ class TradingPriceFetcher {
         } catch (RuntimeException e) {
             log.warn("[accountId={}] 현재가 조회 실패: {}", accountId, e.getMessage());
         }
-        return new AccountPrices(accountId, tickers, prices);
     }
 
     // 현재가 실패 문구 — "<label>: 계좌 N개 [SOXL, TQQQ]", 실패 없으면 empty
@@ -187,8 +202,10 @@ class TradingPriceFetcher {
             failedAccounts++;
             failedTickers.addAll(failed);
         }
-        return failedAccounts == 0 ? Optional.empty()
-                : Optional.of(label + ": 계좌 " + failedAccounts + "개 " + names(failedTickers));
+        if (failedAccounts == 0) return Optional.empty();
+        String message = label + ": 계좌 " + failedAccounts + "개 " + names(failedTickers);
+        // 모든 계좌가 실패한 날은 가격이 필요한 전략이 하나도 주문하지 않는다 — 배치는 정상 완료로 끝나므로 알림에서 드러낸다
+        return Optional.of(failedAccounts == currents.size() ? message + " — 재조회 후에도 모든 계좌 실패" : message);
     }
 
     // 문구가 있으면 TradingErrorEvent 1건으로 묶어 발행 — 종목·계좌 수만큼 알림이 반복되는 것 방지
