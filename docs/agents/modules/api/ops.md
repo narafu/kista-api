@@ -21,4 +21,4 @@ Spring Modulith 모듈(CLOSED, id `ops`) — 옛 `api.admin`. 관리자 조회·
 - `approvalRequired`가 `true → false`로 바뀌면 그 시점의 모든 PENDING 사용자를 `UserService.approve()`로 활성화한다. 갱신은 `RUNTIME_SETTINGS_UPDATE` 감사 로그를 남긴다.
 
 ### ADMIN 권한
-- ADMIN seed는 `ADMIN_KAKAO_IDS`이고 로그인 시 idempotent하게 promote한다. `/api/admin/**`는 `hasRole("ADMIN")`이며 관리자 액션은 `audit_logs`에 영구 기록한다.
+- ADMIN seed는 `ADMIN_KAKAO_IDS`이고 로그인 시 idempotent하게 promote한다. `/api/admin/**`는 `hasRole("ADMIN")`이며(`status`가 `ACTIVE`가 아닌 ADMIN AT엔 `JwtAuthFilter`가 권한을 주지 않는다) 관리자 액션은 `audit_logs`에 영구 기록한다.
