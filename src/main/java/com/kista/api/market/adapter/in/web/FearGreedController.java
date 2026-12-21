@@ -2,7 +2,7 @@ package com.kista.api.market.adapter.in.web;
 
 import com.kista.api.market.adapter.in.web.dto.FearGreedResponse;
 import com.kista.api.market.application.service.FearGreedQueryService;
-import com.kista.api.market.domain.model.FearGreedSnapshot;
+import com.kista.api.market.domain.model.FearGreedSource;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
@@ -23,7 +23,6 @@ import java.util.concurrent.TimeUnit;
 @RequiredArgsConstructor
 public class FearGreedController {
 
-    private static final String SOURCE_CRYPTO = "CRYPTO";
     private static final CacheControl FEAR_GREED_CACHE = CacheControl.maxAge(10, TimeUnit.MINUTES).cachePublic();
 
     private final FearGreedQueryService fearGreedQueryService;
@@ -35,8 +34,8 @@ public class FearGreedController {
             @Parameter(description = "조회 기간(일, 1~365). 0=전체(주 단위 축약 — KST ISO 주별 마지막 값 1건)", example = "200") @RequestParam(defaultValue = "200") int days) {
         // 두 소스를 각각 조회해 번들 응답으로 조립
         FearGreedResponse response = FearGreedResponse.from(
-                fearGreedQueryService.getRecent(FearGreedSnapshot.SOURCE_CNN, days),
-                fearGreedQueryService.getRecent(SOURCE_CRYPTO, days));
+                fearGreedQueryService.getRecent(FearGreedSource.CNN, days),
+                fearGreedQueryService.getRecent(FearGreedSource.CRYPTO, days));
         // crypto 조회 실패로 빈 응답이면 공개 캐시하지 않는다(오래된 최신값 경우는 대상 아님)
         ResponseEntity.BodyBuilder ok = ResponseEntity.ok();
         if (response.crypto().current() != null) {

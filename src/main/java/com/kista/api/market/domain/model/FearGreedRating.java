@@ -12,12 +12,6 @@ public enum FearGreedRating {
     GREED,
     EXTREME_GREED;
 
-    // API 응답 문자열(대소문자 무관)을 enum으로 변환
-    public static FearGreedRating fromLabel(String label) {
-        return parse(label).orElseThrow(
-                () -> new IllegalArgumentException("알 수 없는 공포탐욕 등급(%s)입니다.".formatted(label)));
-    }
-
     // 응답 라벨 우선, 없거나 모르는 라벨이면 점수 구간(CNN 표기 0~24·25~44·45~55·56~75·76~100)으로 정한다 —
     // 라벨 하나가 바뀌었다고 정상 점수까지 버리지 않도록
     public static FearGreedRating fromLabelOrScore(@Nullable String label, FearGreedScore score) {
@@ -32,6 +26,7 @@ public enum FearGreedRating {
         return EXTREME_GREED;
     }
 
+    // API 응답 문자열(대소문자 무관) — 모르는 라벨이면 empty
     private static Optional<FearGreedRating> parse(@Nullable String label) {
         if (label == null) return Optional.empty();
         return switch (label.toLowerCase().trim()) {

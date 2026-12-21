@@ -4,6 +4,7 @@ import com.kista.api.market.application.port.output.CnnFearGreedPort;
 import com.kista.api.market.application.port.output.CnnFearGreedPort.CnnFearGreedData;
 import com.kista.api.market.application.port.output.FearGreedSnapshotPort;
 import com.kista.api.market.domain.model.FearGreedSnapshot;
+import com.kista.api.market.domain.model.FearGreedSource;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -30,7 +31,7 @@ public class FearGreedService {
     // collectedAt 시각으로 CNN 공포탐욕지수를 저장 — 직전 저장 이후 CNN 값이 바뀌지 않았으면 저장하지 않는다
     public void fetchAndSave(Instant collectedAt) {
         CnnFearGreedData data = fetchWithRetry();
-        Optional<Instant> latest = fearGreedSnapshotPort.findLatestSnapshotDate(FearGreedSnapshot.SOURCE_CNN);
+        Optional<Instant> latest = fearGreedSnapshotPort.findLatestSnapshotDate(FearGreedSource.CNN.name());
         // CNN 기준 시각이 직전 저장보다 늦지 않으면 같은 값의 재수집(주말·12:00·18:00) — 저장 생략.
         // 기준 시각을 모르면 예전처럼 저장한다(형식 변화로 수집이 멈추지 않게)
         if (data.observedAt() != null && latest.isPresent() && !data.observedAt().isAfter(latest.get())) {
@@ -40,7 +41,7 @@ public class FearGreedService {
             log.info("CNN 공포탐욕지수 새 값 없음 — 저장 생략 (observedAt={}, latest={})", data.observedAt(), latest.get());
             return;
         }
-        FearGreedSnapshot snapshot = FearGreedSnapshot.of(FearGreedSnapshot.SOURCE_CNN, collectedAt, data.score().rounded(), data.rating());
+        FearGreedSnapshot snapshot = FearGreedSnapshot.of(FearGreedSource.CNN.name(), collectedAt, data.score().rounded(), data.rating());
         fearGreedSnapshotPort.save(snapshot);
         log.info("CNN 공포탐욕지수 저장 (snapshotDate={}, value={}, rating={}, observedAt={})",
                 collectedAt, snapshot.value(), snapshot.rating(), data.observedAt());
