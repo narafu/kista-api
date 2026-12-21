@@ -76,6 +76,16 @@ class AdminQueryServiceTest {
     }
 
     @Test
+    void resolveErrorLog_조치_완료하고_감사로그를_남긴다() {
+        java.util.UUID adminId = java.util.UUID.randomUUID(), id = java.util.UUID.randomUUID();
+
+        service.resolveErrorLog(adminId, id);
+
+        org.mockito.Mockito.verify(appErrorLogPort).resolve(id);
+        org.mockito.Mockito.verify(auditLogPort).log(adminId, "ERROR_LOG_RESOLVE", "APP_ERROR_LOG", id, null);
+    }
+
+    @Test
     void getStats_상태별_카운트를_단일_GROUP_BY_조회로_합산한다() {
         Map<UserStatus, Long> byStatus = new EnumMap<>(UserStatus.class);
         byStatus.put(UserStatus.PENDING, 3L);
@@ -332,15 +342,5 @@ class AdminQueryServiceTest {
                 .status(OrderStatus.PLACED)
                 .externalOrderId("E1")
                 .build();
-    }
-
-    @Test
-    void resolveErrorLog_조치_완료하고_감사로그를_남긴다() {
-        java.util.UUID adminId = java.util.UUID.randomUUID(), id = java.util.UUID.randomUUID();
-
-        service.resolveErrorLog(adminId, id);
-
-        org.mockito.Mockito.verify(appErrorLogPort).resolve(id);
-        org.mockito.Mockito.verify(auditLogPort).log(adminId, "ERROR_LOG_RESOLVE", "APP_ERROR_LOG", id, null);
     }
 }
