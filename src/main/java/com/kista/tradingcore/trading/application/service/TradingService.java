@@ -107,7 +107,10 @@ class TradingService {
         if (states.isEmpty()) {
             log.warn("매매 배치 중단 — 전략 계산 결과 0건 (대상 {}건 전량 skip, 원인은 위 '주문 계획 오류'/'전략 계산 skip' 로그 참고)",
                     started.size());
-            finishWithoutPlacement(paused, today);
+            // 계획에서 빠진 전략(현재가 없음 등)도 이미 접수된 주문(개장 선접수)이나 롤오버 판정이 있으면 리포트가 이어받아야 한다
+            boolean awaitsReport = started.stream().anyMatch(ctx -> awaitsReport(ctx, today));
+            checkpoint(TradingBatchJob.CLOSE, today,
+                    paused.isEmpty() && !awaitsReport ? TradingBatchPhase.DONE : TradingBatchPhase.PLACED);
             return;
         }
         checkpoint(TradingBatchJob.CLOSE, today, TradingBatchPhase.PLANNED);
@@ -119,6 +122,12 @@ class TradingService {
             checkpoint(TradingBatchJob.CLOSE, today, TradingBatchPhase.PLACED);
             return null;
         });
+    }
+
+    // 마감 리포트 대상 판정 — 롤오버 판정이 필요한 활성 전략이거나 당일 리포트할 주문이 있는 전략(접수 단계의 마무리와 리포트 단계가 같은 기준을 쓴다)
+    private boolean awaitsReport(BatchContext ctx, LocalDate today) {
+        return ctx.strategy().isActive() && ctx.strategy().type().capability().requiresRolloverCheck()
+                || CloseReportScope.awaitsCloseReport(ctx.strategy(), orderPort.findByStrategyId(ctx.strategy().id(), today, today));
     }
 
     // 활성 전략이 접수할 게 없는 날의 마무리 — 정지 리포트 대상이 있으면 PLACED로 남겨 CLOSE_REPORT가 이어받게 한다
@@ -137,9 +146,7 @@ class TradingService {
             // (롤오버 판정 제외 — 주문 없는 정지 VR에 0체결 스냅샷 방지). PRIVACY 기준 미수신·장중 신규 전략은 원래도 리포트하지 않는다
             List<BatchContext> targets = filterScheduledStart(contexts, today).stream()
                     .filter(ctx -> !batchRunPort.isReported(today, ctx.strategy().id()))
-                    .filter(ctx -> ctx.strategy().isActive()
-                            && ctx.strategy().type().capability().requiresRolloverCheck()
-                            || CloseReportScope.awaitsCloseReport(ctx.strategy(), orderPort.findByStrategyId(ctx.strategy().id(), today, today)))
+                    .filter(ctx -> awaitsReport(ctx, today))
                     .toList();
             log.info("마감 리포트 — 대상 {}건 (전체 {}건)", targets.size(), contexts.size());
 

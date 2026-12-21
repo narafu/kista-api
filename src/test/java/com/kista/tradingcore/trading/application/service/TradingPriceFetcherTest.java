@@ -187,7 +187,8 @@ class TradingPriceFetcherTest {
         assertThat(prices).containsOnlyKeys(new PriceKey(accountA.id(), StrategyTicker.SOXL))
                 .containsEntry(new PriceKey(accountA.id(), StrategyTicker.SOXL), P_A);
         verify(pricePort, times(2)).currentPrices(any(), any());
-        assertThat(singleAlertMessage()).contains("현재가 조회 실패: 계좌 1개 [SOXL]");
+        // 시작 조회와 다른 문구 — 같은 장애가 같은 문장으로 두 번 오지 않는다
+        assertThat(singleAlertMessage()).contains("접수 직전 현재가 재조회 실패(배치 시작가로 접수): 계좌 1개 [SOXL]");
     }
 
     @Test

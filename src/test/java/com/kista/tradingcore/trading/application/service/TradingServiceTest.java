@@ -2287,16 +2287,55 @@ class TradingServiceTest {
     @Test
     void executeBatch_getPricesFails_cycleFailsAndNotifiesAdmin() throws InterruptedException {
         when(tossPricePort.currentPrices(eq(ACCOUNT_REF), anyCollection())).thenThrow(new RuntimeException("API 오류"));
-        // 계좌 현재가 실패 → 대체 없이 snapshot 제외 → price=null + prevClosePrice=null → holdings=0 → IllegalStateException
+        // 계좌 현재가 실패 → 대체 없이 snapshot 제외 → 가격이 필요한 전략(INFINITE)은 계획 전에 제외
         when(marketCalendarPort.isMarketOpen(any())).thenReturn(true);
-        when(cycleHistoryPort.findLatestOneByStrategyId(STRATEGY.id())).thenReturn(Optional.of(FRESH_HISTORY));
 
         service.placeClose(List.of(new BatchContext(STRATEGY, STRATEGY_CYCLE, ACCOUNT, USER)), TODAY);
 
         verify(marketData, never()).latestPrices(any()); // 다른 출처로 대체하지 않는다
-        // 시세 조회 실패 알림 1건 + 사이클 실패 알림 1건
-        verify(eventPublisher, times(2)).publishEvent(argThat((Object ev) -> ev instanceof TradingErrorEvent tee
-                && tee.userId() == null)); // 현재가·전일종가 null → 실패
+        // 관리자에겐 시세 조회 실패 1건만(전략별 실패 알림 없음), 사용자에겐 계좌·종목만 담은 1건
+        verify(eventPublisher, times(1)).publishEvent(argThat((Object ev) -> ev instanceof TradingErrorEvent tee
+                && tee.userId() == null));
+        verify(eventPublisher).publishEvent(argThat((Object ev) -> ev instanceof TradingErrorEvent tee
+                && USER.userId().equals(tee.userId()) && tee.message().contains("현재가를 받지 못해")));
+        verify(cycleHistoryPort, never()).findLatestOneByStrategyId(any()); // 잔고 조회 전에 빠진다
+        verify(orderPort, never()).saveAll(anyList());
+        verify(batchRunPort).recordPhase(TradingBatchJob.CLOSE, TODAY, TradingBatchPhase.DONE); // 리포트할 주문·롤오버가 없다
+    }
+
+    // 보유 중 INFINITE가 현재가 없이 BUY를 캡 없이 저장·접수하던 회귀 — 전략이 계획 전에 빠져야 한다
+    @Test
+    void executeBatch_priceFetchFails_holdingInfinite_skipsWithoutPlacingUncappedBuys() throws InterruptedException {
+        Order template = anOrder().id(null).accountId(null).strategyCycleId(null)
+                .tradeDate(LocalDate.now(FIXED)).quantity(BigDecimal.ONE).price(new BigDecimal("30.00"))
+                .build().withLeg("TEST_NORMAL_BUY");
+        lenient().when(infiniteStrategy.buildOrders(any(InfinitePosition.class), any(LocalDate.class))).thenReturn(List.of(template.toPlanned()));
+        lenient().when(cycleHistoryPort.findLatestOneByStrategyId(STRATEGY.id())).thenReturn(Optional.of(NORMAL_HISTORY));
+        when(tossPricePort.currentPrices(eq(ACCOUNT_REF), anyCollection())).thenThrow(new RuntimeException("API 오류"));
+        lenient().when(marketData.closesBefore(anyCollection(), any(LocalDate.class))).thenReturn(Map.of(StrategyTicker.SOXL, PRICE));
+        when(marketCalendarPort.isMarketOpen(any())).thenReturn(true);
+
+        service.placeClose(List.of(new BatchContext(STRATEGY, STRATEGY_CYCLE, ACCOUNT, USER)), TODAY);
+
+        verify(infiniteStrategy, never()).buildOrders(any(), any());
+        verify(orderPort, never()).saveAll(anyList());
+        verify(brokerOrderPort, never()).place(any(), any());
+    }
+
+    // 계획에서 빠진 전략에 개장 선접수 주문이 있으면 접수 단계는 PLACED로 끝나 마감 리포트가 그 체결을 이어받는다
+    @Test
+    void executeBatch_priceFetchFails_existingPlacedOrder_leavesPlacedForReport() throws InterruptedException {
+        when(tossPricePort.currentPrices(eq(ACCOUNT_REF), anyCollection())).thenThrow(new RuntimeException("API 오류"));
+        when(marketCalendarPort.isMarketOpen(any())).thenReturn(true);
+        Order openSell = anOrder().accountId(ACCOUNT.id()).strategyCycleId(STRATEGY_CYCLE.id())
+                .tradeDate(TODAY).externalOrderId("ORD-OPEN").status(OrderStatus.PLACED).build().withLeg("TEST_OPEN_SELL");
+        when(orderPort.findByStrategyId(STRATEGY.id(), TODAY, TODAY)).thenReturn(List.of(openSell));
+
+        service.placeClose(List.of(new BatchContext(STRATEGY, STRATEGY_CYCLE, ACCOUNT, USER)), TODAY);
+
+        verify(brokerOrderPort, never()).place(any(), any());
+        verify(batchRunPort).recordPhase(TradingBatchJob.CLOSE, TODAY, TradingBatchPhase.PLACED);
+        verify(batchRunPort, never()).recordPhase(TradingBatchJob.CLOSE, TODAY, TradingBatchPhase.DONE);
     }
 
     // ── 사이클 재시작 정책 재등록 테스트 ─────────────────────────────────
