@@ -14,50 +14,76 @@ import com.kista.tradingcore.trading.domain.model.StrategyFieldSettings;
 import com.kista.api.benchmark.domain.model.EtfBenchmarkSymbol;
 import com.kista.shared.kernel.StrategyTicker;
 import com.kista.shared.kernel.StrategyType;
+import com.kista.shared.platform.web.FieldRejectionException;
+import com.kista.shared.platform.web.ProblemDetailMappings.FieldRejection;
 import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotNull;
 
 import java.math.BigDecimal;
+import java.util.ArrayList;
 import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
+import java.util.function.Supplier;
 
 // 관리자 전체 런타임 설정 갱신 요청
 public record AdminSettingsRequest(
         @Schema(description = "가입 승인 정책 설정")
         @NotNull(message = "가입 승인 정책 설정은 필수입니다.") @Valid AuthRequest auth,
-        @Schema(description = "증권사별 신규 등록/연결 테스트 활성화 설정 (key=Broker, 생략한 증권사는 현재 값 유지)")
+        @Schema(description = "증권사별 신규 등록/연결 테스트 활성화 설정 (key=Broker, 모든 증권사 필수)")
         @NotNull(message = "증권사별 설정은 필수입니다.") Map<Broker, @Valid BrokerRequest> brokers,
-        @Schema(description = "전략별 신규 생성 정책 설정 (key=StrategyType)")
+        @Schema(description = "전략별 신규 생성 정책 설정 (key=StrategyType, 모든 전략 필수)")
         @NotNull(message = "전략별 설정은 필수입니다.") Map<StrategyType, @Valid StrategyRequest> strategies,
         @Schema(description = "ETF 벤치마크 비교 자산 설정 (생략 시 기존 값 유지)")
         @Valid @Nullable BenchmarkRequest benchmarks
 ) {
-    // currentBrokers: 현재 저장된 증권사 정책 — 요청에 없는 증권사 키는 현재 값을 유지하고(구 UI 호환)
-    public RuntimeSettingsBundle toDomain(Map<Broker, BrokerSettings> currentBrokers) {
-        // 모든 enum 키와 전략별 필수 필드를 먼저 변환·검증한 뒤 도메인 설정을 생성한다 — brokers/strategies는
-        // trading-core 소유 정책(TradingPolicySettings), auth/benchmarks는 root 소유(RuntimeSettings)로 갈라 담는다.
-        Map<Broker, BrokerSettings> brokerSettings = new EnumMap<>(currentBrokers);
-        brokers.forEach((key, value) -> brokerSettings.put(key,
-                new BrokerSettings(require(value, "broker").enabled())));
+    // 요청 전체를 도메인 설정으로 바꾼다 — 칸별 거절을 모두 모아 한 번에 400 fieldErrors(경로 포함)로 돌려준다.
+    // brokers/strategies는 trading-core 소유 정책(TradingPolicySettings), auth/benchmarks는 root 소유(RuntimeSettings)로 갈라 담는다
+    public RuntimeSettingsBundle toDomain() {
+        List<FieldRejection> rejections = new ArrayList<>();
+        Map<Broker, BrokerSettings> brokerSettings = new EnumMap<>(Broker.class);
+        for (Broker broker : Broker.values()) {
+            BrokerRequest value = brokers.get(broker);
+            if (value == null) {
+                rejections.add(new FieldRejection("brokers[" + broker + "]", "증권사 설정은 필수입니다."));
+            } else {
+                brokerSettings.put(broker, new BrokerSettings(value.enabled()));
+            }
+        }
         Map<StrategyType, StrategyCreationSettings> strategySettings = new EnumMap<>(StrategyType.class);
-        strategies.forEach((key, value) -> strategySettings.put(key,
-                require(value, "strategy").toDomain(key)));
+        for (StrategyType type : StrategyType.values()) {
+            StrategyRequest value = strategies.get(type);
+            String path = "strategies[" + type + "]";
+            if (value == null) {
+                rejections.add(new FieldRejection(path, "전략 설정은 필수입니다."));
+                continue;
+            }
+            StrategyCreationSettings converted = value.toDomain(type, path, rejections);
+            if (converted != null) strategySettings.put(type, converted);
+        }
+        if (!rejections.isEmpty()) throw new FieldRejectionException(rejections);
+
+        TradingPolicySettings policy = convert(rejections, "strategies", () -> new TradingPolicySettings(brokerSettings, strategySettings));
+        if (!rejections.isEmpty()) throw new FieldRejectionException(rejections);
         BenchmarkSettings benchmarkSettings = benchmarks != null ? benchmarks.toDomain() : null;
-        return new RuntimeSettingsBundle(new RuntimeSettings(auth.approvalRequired(), benchmarkSettings),
-                new TradingPolicySettings(brokerSettings, strategySettings));
+        return new RuntimeSettingsBundle(new RuntimeSettings(auth.approvalRequired(), benchmarkSettings), policy);
     }
 
-    private static <T> T require(T value, String label) {
-        if (value == null) throw new IllegalArgumentException(label + " settings are required");
-        return value;
+    // 변환 1건 — 도메인 검증(IllegalArgumentException)은 그 칸의 거절로 모으고 null을 돌려준다
+    private static <T> @Nullable T convert(List<FieldRejection> rejections, String path, Supplier<T> conversion) {
+        try {
+            return conversion.get();
+        } catch (IllegalArgumentException e) {
+            rejections.add(new FieldRejection(path, e.getMessage()));
+            return null;
+        }
     }
 
     // 필드 허용값이 모두 양수인지 검증 — divisionCount/bandWidth/intervalWeeks 3곳 공통
-    private static void requirePositive(List<? extends Number> allowedValues, String label) {
+    private static void requirePositive(List<? extends Number> allowedValues) {
         if (allowedValues.stream().anyMatch(v -> v.doubleValue() <= 0)) {
-            throw new IllegalArgumentException(label + " 허용값은 0보다 커야 합니다");
+            throw new IllegalArgumentException("허용값은 0보다 커야 합니다.");
         }
     }
 
@@ -77,19 +103,21 @@ public record AdminSettingsRequest(
             @Schema(description = "전략별 생성 필드 설정")
             @NotNull(message = "전략별 생성 필드 설정은 필수입니다.") @Valid FieldRequests fields
     ) { // 전략 생성 관리자 입력
-        StrategyCreationSettings toDomain(StrategyType type) {
-            FieldRequests value = require(fields, type.name() + " fields");
-            return switch (type) {
-                case INFINITE -> new StrategyCreationSettings(enabled,
-                        value.tickerValue(), value.divisionCountValue(), null, null, null);
-                case PRIVACY -> new StrategyCreationSettings(enabled,
-                        value.tickerValue(), null, null, null, null);
-                case VR -> new StrategyCreationSettings(enabled,
-                        value.tickerValue(), null, value.recurringModeValue(),
-                        value.bandWidthValue(), value.intervalWeeksValue());
-                case DCA -> new StrategyCreationSettings(enabled,
-                        value.tickerValue(), null, null, null, null);
-            };
+        // 전략 1건 변환 — 칸별 거절은 rejections에 모으고, 하나라도 있으면 null
+        @Nullable StrategyCreationSettings toDomain(StrategyType type, String path, List<FieldRejection> rejections) {
+            int before = rejections.size();
+            String fieldsPath = path + ".fields";
+            var ticker = convert(rejections, fieldsPath + ".ticker", () -> fields.tickerValue());
+            var divisionCount = type == StrategyType.INFINITE
+                    ? convert(rejections, fieldsPath + ".divisionCount", () -> fields.divisionCountValue()) : null;
+            var recurringMode = type == StrategyType.VR
+                    ? convert(rejections, fieldsPath + ".recurringMode", () -> fields.recurringModeValue()) : null;
+            var bandWidth = type == StrategyType.VR
+                    ? convert(rejections, fieldsPath + ".bandWidth", () -> fields.bandWidthValue()) : null;
+            var intervalWeeks = type == StrategyType.VR
+                    ? convert(rejections, fieldsPath + ".intervalWeeks", () -> fields.intervalWeeksValue()) : null;
+            if (rejections.size() > before) return null;
+            return convert(rejections, path, () -> new StrategyCreationSettings(enabled, ticker, divisionCount, recurringMode, bandWidth, intervalWeeks));
         }
     }
 
@@ -105,25 +133,23 @@ public record AdminSettingsRequest(
             @Schema(description = "VR 롤오버 주기 필드 설정 (주 단위, VR 전용)")
             @Valid @Nullable FieldRequest<Integer> intervalWeeks
     ) { // 전략별 관리자 생성 필드 입력
-        StrategyFieldSettings<StrategyTicker> tickerValue() { return require(ticker, "ticker").toDomain(); }
+        StrategyFieldSettings<StrategyTicker> tickerValue() { return require(ticker).toDomain(); }
 
-        StrategyFieldSettings<Integer> divisionCountValue() {
-            FieldRequest<Integer> value = require(divisionCount, "divisionCount");
-            requirePositive(value.allowedValues(), "무한매수 분할 수(divisionCount)");
-            return value.toDomain();
+        StrategyFieldSettings<Integer> divisionCountValue() { return positive(require(divisionCount)); }
+
+        StrategyFieldSettings<RecurringMode> recurringModeValue() { return require(recurringMode).toDomain(); }
+
+        StrategyFieldSettings<BigDecimal> bandWidthValue() { return positive(require(bandWidth)); }
+
+        StrategyFieldSettings<Integer> intervalWeeksValue() { return positive(require(intervalWeeks)); }
+
+        private static <T> FieldRequest<T> require(@Nullable FieldRequest<T> value) {
+            if (value == null) throw new IllegalArgumentException("이 전략에 필요한 필드 설정입니다.");
+            return value;
         }
 
-        StrategyFieldSettings<RecurringMode> recurringModeValue() { return require(recurringMode, "recurringMode").toDomain(); }
-
-        StrategyFieldSettings<BigDecimal> bandWidthValue() {
-            FieldRequest<BigDecimal> value = require(bandWidth, "bandWidth");
-            requirePositive(value.allowedValues(), "VR 밴드 폭(bandWidth)");
-            return value.toDomain();
-        }
-
-        StrategyFieldSettings<Integer> intervalWeeksValue() {
-            FieldRequest<Integer> value = require(intervalWeeks, "intervalWeeks");
-            requirePositive(value.allowedValues(), "VR 리밸런싱 주기(intervalWeeks)");
+        private static <T extends Number> StrategyFieldSettings<T> positive(FieldRequest<T> value) {
+            requirePositive(value.allowedValues());
             return value.toDomain();
         }
     }

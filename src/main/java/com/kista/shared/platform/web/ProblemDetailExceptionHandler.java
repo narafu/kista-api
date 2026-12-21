@@ -60,6 +60,12 @@ public class ProblemDetailExceptionHandler {
         return ProblemDetailMappings.fieldProblem("Validation Failed", ProblemDetailMappings.fieldErrors(ex));
     }
 
+    // 요청 → 도메인 변환 중 찾은 필드별 거절 — Bean Validation 위반과 같은 모양
+    @ExceptionHandler(FieldRejectionException.class)
+    public ProblemDetail handleFieldRejection(FieldRejectionException ex) {
+        return ProblemDetailMappings.fieldProblem("Validation Failed", ex.rejections());
+    }
+
     // SSE 타임아웃·연결 종료는 이미 끝난 스트림에 별도 응답 본문을 쓰지 않고 종료 처리
     @ExceptionHandler({AsyncRequestTimeoutException.class, AsyncRequestNotUsableException.class})
     public void handleAsyncLifecycle(Exception ex, HttpServletResponse response) {

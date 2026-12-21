@@ -91,7 +91,7 @@ class AdminSettingsControllerTest {
                         .content("""
                                 {
                                   "auth":{"approvalRequired":false},
-                                  "brokers":{"TOSS":{"enabled":true},"MOCK":{"enabled":true}},
+                                  "brokers":{"MERITZ":{"enabled":false},"TOSS":{"enabled":true},"MOCK":{"enabled":true}},
                                   "strategies":{
                                     "INFINITE":{"enabled":true,"fields":{"ticker":{"customizable":true,"allowedValues":["MAGX","USD","TQQQ","SOXL"],"defaultValue":"SOXL"},"divisionCount":{"customizable":true,"allowedValues":[20,30,40],"defaultValue":20}}},
                                     "PRIVACY":{"enabled":true,"fields":{"ticker":{"customizable":false,"allowedValues":["SOXL"],"defaultValue":"SOXL"}}},
@@ -121,7 +121,7 @@ class AdminSettingsControllerTest {
                         .content("""
                                 {
                                   "auth":{"approvalRequired":true},
-                                  "brokers":{"TOSS":{"enabled":true},"MOCK":{"enabled":true}},
+                                  "brokers":{"MERITZ":{"enabled":false},"TOSS":{"enabled":true},"MOCK":{"enabled":true}},
                                   "strategies":{
                                     "INFINITE":{"enabled":true,"fields":{"ticker":{"customizable":true,"allowedValues":["MAGX","USD","TQQQ","SOXL"],"defaultValue":"SOXL"},"divisionCount":{"customizable":true,"allowedValues":[20,30,40],"defaultValue":20}}},
                                     "PRIVACY":{"enabled":true,"fields":{"ticker":{"customizable":false,"allowedValues":["SOXL"],"defaultValue":"SOXL"}}},
@@ -145,7 +145,7 @@ class AdminSettingsControllerTest {
                         .content("""
                                 {
                                   "auth":{"approvalRequired":true},
-                                  "brokers":{"TOSS":{"enabled":true},"MOCK":{"enabled":true}},
+                                  "brokers":{"MERITZ":{"enabled":false},"TOSS":{"enabled":true},"MOCK":{"enabled":true}},
                                   "strategies":{
                                     "INFINITE":{"enabled":true,"fields":{"ticker":{"customizable":true,"allowedValues":["MAGX","USD","TQQQ","SOXL"],"defaultValue":"SOXL"},"divisionCount":{"customizable":true,"allowedValues":[20,30,40],"defaultValue":20}}},
                                     "PRIVACY":{"enabled":true,"fields":{"ticker":{"customizable":false,"allowedValues":["SOXL"],"defaultValue":"SOXL"}}},
@@ -167,7 +167,7 @@ class AdminSettingsControllerTest {
                         .content("""
                                 {
                                   "auth":{"approvalRequired":true},
-                                  "brokers":{"TOSS":{"enabled":true},"MOCK":{"enabled":true}},
+                                  "brokers":{"MERITZ":{"enabled":false},"TOSS":{"enabled":true},"MOCK":{"enabled":true}},
                                   "strategies":{
                                     "INFINITE":{"enabled":true,"fields":{"ticker":{"customizable":true,"allowedValues":["MAGX","USD","TQQQ","SOXL"],"defaultValue":"SOXL"},"divisionCount":{"customizable":true,"allowedValues":[0,20,30],"defaultValue":20}}},
                                     "PRIVACY":{"enabled":true,"fields":{"ticker":{"customizable":false,"allowedValues":["SOXL"],"defaultValue":"SOXL"}}},
@@ -189,7 +189,7 @@ class AdminSettingsControllerTest {
                         .content("""
                                 {
                                   "auth":{"approvalRequired":true},
-                                  "brokers":{"TOSS":{"enabled":true},"MOCK":{"enabled":true}},
+                                  "brokers":{"MERITZ":{"enabled":false},"TOSS":{"enabled":true},"MOCK":{"enabled":true}},
                                   "strategies":{
                                     "INFINITE":{"enabled":true,"fields":{"ticker":{"customizable":true,"allowedValues":["MAGX","USD","TQQQ","SOXL"],"defaultValue":"SOXL"},"divisionCount":{"customizable":true,"allowedValues":[20,30,40],"defaultValue":20}}},
                                     "PRIVACY":{"enabled":true,"fields":{"ticker":{"customizable":false,"allowedValues":["SOXL"],"defaultValue":"SOXL"}}},
@@ -211,7 +211,7 @@ class AdminSettingsControllerTest {
                         .content("""
                                 {
                                   "auth":{"approvalRequired":true},
-                                  "brokers":{"TOSS":{"enabled":true},"MOCK":{"enabled":true}},
+                                  "brokers":{"MERITZ":{"enabled":false},"TOSS":{"enabled":true},"MOCK":{"enabled":true}},
                                   "strategies":{
                                     "INFINITE":{"enabled":true,"fields":{"ticker":{"customizable":true,"allowedValues":["MAGX","USD","TQQQ","SOXL"],"defaultValue":"SOXL"},"divisionCount":{"customizable":true,"allowedValues":[20,30,40],"defaultValue":20}}},
                                     "PRIVACY":{"enabled":true,"fields":{"ticker":{"customizable":false,"allowedValues":["SOXL"],"defaultValue":"SOXL"}}},
@@ -233,7 +233,7 @@ class AdminSettingsControllerTest {
                         .content("""
                                 {
                                   "auth":{"approvalRequired":true},
-                                  "brokers":{"TOSS":{"enabled":true},"MOCK":{"enabled":true}},
+                                  "brokers":{"MERITZ":{"enabled":false},"TOSS":{"enabled":true},"MOCK":{"enabled":true}},
                                   "strategies":{
                                     "INFINITE":{"enabled":true,"fields":{"ticker":{"customizable":true,"allowedValues":["MAGX","USD","TQQQ","SOXL"],"defaultValue":"SOXL"},"divisionCount":{"customizable":true,"allowedValues":[20,30,40],"defaultValue":20}}},
                                     "PRIVACY":{"enabled":true,"fields":{"ticker":{"customizable":false,"allowedValues":["SOXL"],"defaultValue":"SOXL"}}},
@@ -249,15 +249,8 @@ class AdminSettingsControllerTest {
     }
 
     @Test
-    void updateSettings_withoutMeritzKey_preservesCurrentMeritzSettings() throws Exception {
-        // 현재 저장 값: MERITZ 활성 — 현행 UI는 brokers에 MERITZ를 보내지 않는다
-        java.util.Map<Broker, BrokerSettings> currentBrokers = new java.util.EnumMap<>(TradingPolicySettings.defaults().brokers());
-        currentBrokers.put(Broker.MERITZ, new BrokerSettings(true));
-        TradingPolicySettings current = new TradingPolicySettings(currentBrokers, TradingPolicySettings.defaults().strategies());
-        when(adminSettingsService.getSettings()).thenReturn(new RuntimeSettingsBundle(RuntimeSettings.defaults(), current));
-        when(adminSettingsService.updateSettings(eq(ADMIN_ID), any(), eq(false)))
-                .thenAnswer(inv -> inv.getArgument(1));
-
+    void updateSettings_withoutBrokerKey_returns400WithFieldPath() throws Exception {
+        // 증권사 키는 모두 필요하다 — 화면은 서버 값(전체 키)을 그대로 고쳐 보낸다
         mockMvc.perform(put("/api/admin/settings")
                         .with(authentication(adminToken(ADMIN_ID)))
                         .contentType(MediaType.APPLICATION_JSON)
@@ -273,8 +266,38 @@ class AdminSettingsControllerTest {
                                   }
                                 }
                                 """))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.brokers.MERITZ.enabled").value(true))
-                .andExpect(jsonPath("$.brokers.TOSS.enabled").value(false));
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.fieldErrors[0].field").value("brokers[MERITZ]"));
+
+        verify(adminSettingsService, never()).updateSettings(any(), any(), anyBoolean());
+    }
+
+    @Test
+    void putSettings_fieldRejections_carryPathsForEveryBadField() throws Exception {
+        // 칸별 거절을 모두 모아 경로와 함께 돌려준다 — 화면이 해당 칸에 붙인다
+        mockMvc.perform(put("/api/admin/settings")
+                        .with(authentication(adminToken(ADMIN_ID)))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "auth":{"approvalRequired":true},
+                                  "brokers":{"MERITZ":{"enabled":false},"TOSS":{"enabled":true},"MOCK":{"enabled":true}},
+                                  "strategies":{
+                                    "INFINITE":{"enabled":true,"fields":{"ticker":{"customizable":true,"allowedValues":["MAGX","USD","TQQQ","SOXL"],"defaultValue":"SOXL"},"divisionCount":{"customizable":true,"allowedValues":[0,20,30],"defaultValue":20}}},
+                                    "PRIVACY":{"enabled":true,"fields":{"ticker":{"customizable":false,"allowedValues":["SOXL"],"defaultValue":"SOXL"}}},
+                                    "VR":{"enabled":true,"fields":{"ticker":{"customizable":false,"allowedValues":["TQQQ"],"defaultValue":"TQQQ"},"recurringMode":{"customizable":true,"allowedValues":["DEPOSIT","HOLD","WITHDRAW"],"defaultValue":"HOLD"},"bandWidth":{"customizable":true,"allowedValues":[10,15,20],"defaultValue":25},"intervalWeeks":{"customizable":true,"allowedValues":[1,2,4],"defaultValue":2}}},
+                                    "DCA":{"enabled":false,"fields":{"ticker":{"customizable":true,"allowedValues":["UPRO","QLD","BITO","EETH"],"defaultValue":"UPRO"}}}
+                                  }
+                                }
+                                """))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.detail").value("입력값을 확인해 주세요."))
+                .andExpect(jsonPath("$.fieldErrors.length()").value(2))
+                .andExpect(jsonPath("$.fieldErrors[0].field").value("strategies[INFINITE].fields.divisionCount"))
+                .andExpect(jsonPath("$.fieldErrors[0].detail").value("허용값은 0보다 커야 합니다."))
+                .andExpect(jsonPath("$.fieldErrors[1].field").value("strategies[VR].fields.bandWidth"))
+                .andExpect(jsonPath("$.fieldErrors[1].detail").value("기본값은 허용 값 목록에 포함되어야 합니다."));
+
+        verify(adminSettingsService, never()).updateSettings(any(), any(), anyBoolean());
     }
 }

@@ -333,4 +333,14 @@ class AdminQueryServiceTest {
                 .externalOrderId("E1")
                 .build();
     }
+
+    @Test
+    void resolveErrorLog_조치_완료하고_감사로그를_남긴다() {
+        java.util.UUID adminId = java.util.UUID.randomUUID(), id = java.util.UUID.randomUUID();
+
+        service.resolveErrorLog(adminId, id);
+
+        org.mockito.Mockito.verify(appErrorLogPort).resolve(id);
+        org.mockito.Mockito.verify(auditLogPort).log(adminId, "ERROR_LOG_RESOLVE", "APP_ERROR_LOG", id, null);
+    }
 }

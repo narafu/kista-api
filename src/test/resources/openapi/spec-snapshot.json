@@ -435,14 +435,14 @@
             "additionalProperties" : {
               "$ref" : "#/components/schemas/BrokerRequest"
             },
-            "description" : "증권사별 신규 등록/연결 테스트 활성화 설정 (key=Broker, 생략한 증권사는 현재 값 유지)",
+            "description" : "증권사별 신규 등록/연결 테스트 활성화 설정 (key=Broker, 모든 증권사 필수)",
             "type" : "object"
           },
           "strategies" : {
             "additionalProperties" : {
               "$ref" : "#/components/schemas/StrategyRequest"
             },
-            "description" : "전략별 신규 생성 정책 설정 (key=StrategyType)",
+            "description" : "전략별 신규 생성 정책 설정 (key=StrategyType, 모든 전략 필수)",
             "type" : "object"
           }
         },

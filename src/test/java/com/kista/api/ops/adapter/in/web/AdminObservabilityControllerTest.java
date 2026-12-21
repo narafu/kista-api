@@ -191,4 +191,17 @@ class AdminObservabilityControllerTest {
                 .andExpect(status().isOk());
         verify(adminQueryService).getAnomalies(eq(7), eq(LocalDate.of(2026, 1, 1)), eq(LocalDate.of(2026, 1, 31)));
     }
+
+    // 오류 로그 조치 완료 — 누가 처리했는지 감사 기록에 남기도록 관리자 id를 넘긴다
+    @Test
+    void softDeleteErrorLog_관리자_id와_함께_조치_완료를_위임한다() throws Exception {
+        java.util.UUID id = java.util.UUID.randomUUID();
+
+        mockMvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete("/api/admin/logs/errors/{id}", id)
+                        .with(org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf())
+                        .with(authentication(adminToken(ADMIN_UUID))))
+                .andExpect(status().isNoContent());
+
+        verify(adminQueryService).resolveErrorLog(ADMIN_UUID, id);
+    }
 }

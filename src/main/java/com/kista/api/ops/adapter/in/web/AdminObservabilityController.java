@@ -17,6 +17,7 @@ import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
 
 
@@ -61,8 +62,8 @@ public class AdminObservabilityController {
     @Operation(summary = "오류 로그 소프트 삭제", description = "조치 완료 처리를 위해 오류 로그를 소프트 삭제합니다.")
     @DeleteMapping("/errors/{id}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
-    public void softDeleteErrorLog(@PathVariable UUID id) {
-        adminQueryService.deleteErrorLog(id);
+    public void softDeleteErrorLog(@AuthenticationPrincipal UUID adminId, @PathVariable UUID id) {
+        adminQueryService.resolveErrorLog(adminId, id);
     }
 
     // 이상 징후 — 일시중지·비활성 계좌

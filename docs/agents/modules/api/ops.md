@@ -14,8 +14,8 @@ Spring Modulith 모듈(CLOSED, id `ops`) — 옛 `api.admin`. 관리자 조회·
 ### 런타임 설정 API 규칙
 - 공개 런타임 설정은 메타 번들 `GET /api/meta`가 `RuntimeConfigService`로 싣는다(`no-store`, 정책은 `TradingPolicyService`를 직접 읽는다).
 - `GET|PUT /api/admin/settings`는 ADMIN 전용, 응답 모두 `no-store`. 조회는 엄격하다(실패가 그대로 오류로 드러난다). PUT은 전체 설정을 검증한 뒤 한 번에 교체하며 부분 갱신 API가 아니다.
-- 갱신 순서는 `TradingPolicyService` 교체 → root 저장 → 감사 로그다(DB 트랜잭션으로 묶지 않는다). 후자가 실패하면 정책만 바뀌지만 PUT이 멱등이라 재시도하면 수렴한다.
-- PUT의 brokers는 부분 맵을 허용한다(생략한 증권사 키는 현재 값 유지 — 신규 증권사를 모르는 구 관리자 화면 호환). MERITZ·DCA는 기본 비활성.
+- 갱신 순서는 `TradingPolicyService` 교체 → root 저장 → 감사 로그이고 한 트랜잭션이다(같은 DataSource). 하나라도 실패하면 모두 되돌린다.
+- PUT은 모든 증권사·전략 키가 필요하다. 요청→도메인 변환에서 찾은 칸별 거절은 경로(`strategies[VR].fields.bandWidth` 등)를 담은 400 `fieldErrors`(`FieldRejectionException`)로 모아 준다. MERITZ·DCA는 기본 비활성.
 - 증권사 활성화·전략 생성 정책의 **적용 규칙**은 정책 소유자인 trading-core가 집행한다 → `modules/tradingcore/trading.md` "런타임 매매 정책 적용". ops는 `TradingPolicyService`로 조회·교체만 한다.
 - 응답은 `NON_NULL` 직렬화 — 전략 유형에 적용되지 않는 field(예: PRIVACY의 `divisionCount`)는 null이 아니라 생략한다.
 - `approvalRequired`가 `true → false`로 바뀌면 그 시점의 모든 PENDING 사용자를 `UserService.approve()`로 활성화한다. 갱신은 `RUNTIME_SETTINGS_UPDATE` 감사 로그를 남긴다.
