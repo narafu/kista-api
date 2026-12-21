@@ -189,10 +189,22 @@ class FinanceBudgetPersistenceAdapterTest extends DataJpaTestBase {
         adapter.save(personalBudget(otherUserId, CATEGORY_A, LocalDate.of(2026, 6, 1), null));
         adapter.save(budget(groupId, CATEGORY_A, LocalDate.of(2026, 6, 1), LocalDate.of(2026, 6, 30)));
 
-        List<FinanceBudget> result = adapter.findOverlapping(userId, CATEGORY_A,
+        List<FinanceBudget> result = adapter.findOverlapping(userId, null, CATEGORY_A,
                 LocalDate.of(2026, 6, 1), LocalDate.of(2026, 12, 31));
 
         assertThat(result).extracting(FinanceBudget::id).containsExactly(overlapping.id());
+    }
+
+    // L12: 그룹 예산 생성의 겹침 조회는 그 그룹 예산끼리만 — 개인 예산은 후보가 아니다
+    @Test
+    void findOverlapping_withGroupId_returnsOnlyThatGroupsBudgets() {
+        adapter.save(personalBudget(userId, CATEGORY_A, LocalDate.of(2026, 1, 1), null));
+        FinanceBudget groupOverlap = adapter.save(budget(groupId, CATEGORY_A, LocalDate.of(2026, 6, 1), LocalDate.of(2026, 6, 30)));
+        adapter.save(budget(groupId, CATEGORY_B, LocalDate.of(2026, 6, 1), null));
+
+        List<FinanceBudget> result = adapter.findOverlapping(userId, groupId, CATEGORY_A, LocalDate.of(2026, 6, 1), null);
+
+        assertThat(result).extracting(FinanceBudget::id).containsExactly(groupOverlap.id());
     }
 
     @Test
@@ -202,7 +214,7 @@ class FinanceBudgetPersistenceAdapterTest extends DataJpaTestBase {
                 personalBudget(userId, CATEGORY_A, LocalDate.of(2026, 1, 1), LocalDate.of(2026, 3, 31)));
         adapter.save(personalBudget(userId, CATEGORY_A, LocalDate.of(2024, 1, 1), LocalDate.of(2024, 12, 31)));
 
-        List<FinanceBudget> result = adapter.findOverlapping(userId, CATEGORY_A, LocalDate.of(2026, 1, 1), null);
+        List<FinanceBudget> result = adapter.findOverlapping(userId, null, CATEGORY_A, LocalDate.of(2026, 1, 1), null);
 
         assertThat(result).extracting(FinanceBudget::id).containsExactly(overlapping.id());
     }

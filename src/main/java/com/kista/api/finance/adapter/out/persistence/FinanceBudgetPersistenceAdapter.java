@@ -26,8 +26,8 @@ public class FinanceBudgetPersistenceAdapter implements FinanceBudgetPort {
     }
 
     @Override
-    public List<FinanceBudget> findOverlapping(UUID userId, UUID categoryId, LocalDate startDate, LocalDate endDate) {
-        return jpaRepository.findOverlapping(userId, categoryId, startDate, endDate).stream()
+    public List<FinanceBudget> findOverlapping(UUID userId, UUID groupId, UUID categoryId, LocalDate startDate, LocalDate endDate) {
+        return jpaRepository.findOverlapping(userId, groupId, categoryId, startDate, endDate).stream()
                 .map(FinanceBudgetEntity::toDomain)
                 .toList();
     }

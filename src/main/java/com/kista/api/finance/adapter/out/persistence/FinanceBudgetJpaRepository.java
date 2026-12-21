@@ -25,15 +25,17 @@ interface FinanceBudgetJpaRepository extends JpaRepository<FinanceBudgetEntity, 
     List<FinanceBudgetEntity> findMyScope(@Param("userId") UUID userId, @Param("currentGroupId") UUID currentGroupId,
             @Param("categoryId") UUID categoryId, @Param("date") LocalDate date);
 
-    // 개인 스코프(user_id 일치, group_id IS NULL) + 동일 category에서 [startDate, endDate]와 겹치는 예산.
-    // endDate가 NULL(무기한)이면 시작일 이후 전부가 겹침 대상 — findMyScope와 동일한 CAST(:x AS date) IS NULL
+    // 생성 대상 장부(groupId가 있으면 그 그룹, NULL이면 userId 개인) + 동일 category에서 [startDate, endDate]와 겹치는 예산.
+    // EXCLUDE 제약(finance_budgets_group_no_overlap·..._personal_no_overlap)과 같은 범위다.
+    // endDate가 NULL(무기한)이면 시작일 이후 전부가 겹침 대상 — findMyScope와 동일한 CAST(:x AS ...) IS NULL
     // 우회 패턴 사용(PostgreSQL이 NULL 파라미터 타입을 추론 못 하는 문제 회피).
     @Query(nativeQuery = true, value = "SELECT * FROM finance.finance_budgets WHERE " +
-            "user_id = :userId AND group_id IS NULL AND category_id = :categoryId " +
+            "(CASE WHEN CAST(:groupId AS uuid) IS NULL THEN user_id = :userId AND group_id IS NULL " +
+            "ELSE group_id = CAST(:groupId AS uuid) END) AND category_id = :categoryId " +
             "AND (CAST(:endDate AS date) IS NULL OR apply_start_date <= CAST(:endDate AS date)) " +
             "AND (apply_end_date IS NULL OR apply_end_date >= :startDate)")
-    List<FinanceBudgetEntity> findOverlapping(@Param("userId") UUID userId, @Param("categoryId") UUID categoryId,
-            @Param("startDate") LocalDate startDate, @Param("endDate") LocalDate endDate);
+    List<FinanceBudgetEntity> findOverlapping(@Param("userId") UUID userId, @Param("groupId") UUID groupId,
+            @Param("categoryId") UUID categoryId, @Param("startDate") LocalDate startDate, @Param("endDate") LocalDate endDate);
 
     // 회원 탈퇴 시 그 사람이 만든 그룹 예산을 그 그룹의 현재 OWNER(가장 먼저 합류한 OWNER)에게 넘긴다.
     // 활성 OWNER가 없는(사라진) 그룹의 행은 대상이 아니다

@@ -13,6 +13,7 @@ import com.kista.api.finance.domain.model.AssetSnapshotAggregates;
 import com.kista.api.finance.domain.model.AssetSnapshotCommand;
 import com.kista.api.finance.domain.model.FinanceAccount;
 import com.kista.api.finance.domain.model.FinanceAccountCommand;
+import com.kista.api.finance.domain.model.FinanceBudget;
 import com.kista.api.finance.domain.model.FinanceBudgetCommand;
 import com.kista.api.finance.domain.model.FinanceCategory;
 import com.kista.api.finance.domain.model.FinanceCategoryCommand;
@@ -43,7 +44,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-// 그룹 데이터 규칙을 실제 서비스·실 DB로 잠근다(트랜잭션 롤백) — 2026-12-21 가계부 검토 L3·L6·L7·L9·L11·L22.
+// 그룹 데이터 규칙을 실제 서비스·실 DB로 잠근다(트랜잭션 롤백) — 2026-12-21 가계부 검토 L3·L6·L7·L9·L11·L12·L18·L22.
 // 카테고리 하위 트리·그룹 가입·이탈·탈퇴처럼 여러 서비스와 쿼리가 맞물리는 경로라 mock으로는 고정되지 않는다.
 // @MockitoBean 구성은 FinanceLedgerRulesTest·ApplicationContextLoadTest와 같게 둬 컨텍스트 캐시를 함께 쓴다.
 @SpringBootTest
@@ -412,5 +413,43 @@ class FinanceGroupDataRulesTest {
         assertThatThrownBy(() -> groups.respondToInvitation(invitation.code(), c, FinanceGroupInvitation.Status.ACCEPTED))
                 .isInstanceOf(FinanceGroupInvitation.InvalidInvitationStateException.class);
         assertThat(groups.listMyGroups(c)).isEmpty();
+    }
+
+    // ----- L12: 예산 기간은 월 단위, 감싸는 겹침은 409, 겹침 조정은 같은 장부끼리 -----
+
+    @Test
+    void L12_무기한_예산이_새_예산을_감싸면_409이고_뒤쪽_예산이_사라지지_않는다() {
+        FinanceCategory food = category(a, false, null, "식비B");
+        budgets.create(a, false, new FinanceBudgetCommand(food.id(), LocalDate.of(2026, 1, 1), null, 500_000));
+
+        assertThatThrownBy(() -> budgets.create(a, false, new FinanceBudgetCommand(food.id(), LocalDate.of(2026, 6, 1), LocalDate.of(2026, 6, 30), 700_000)))
+                .isInstanceOf(FinanceBudget.OverlappingPeriodException.class);
+        em.flush();
+        assertThat(budgets.list(a, food.id(), LocalDate.of(2026, 7, 15))).extracting(FinanceBudget::amount).containsExactly(500_000L);
+    }
+
+    @Test
+    void L12_월_중간_시작_예산은_400이라_그_달_배정액이_이중으로_잡히지_않는다() {
+        FinanceCategory food = category(a, false, null, "식비C");
+        budgets.create(a, false, new FinanceBudgetCommand(food.id(), LocalDate.of(2026, 1, 1), null, 500_000));
+
+        assertThatThrownBy(() -> budgets.create(a, false, new FinanceBudgetCommand(food.id(), LocalDate.of(2026, 6, 15), null, 700_000)))
+                .isInstanceOf(IllegalArgumentException.class);
+        assertThatCode(() -> budgets.create(a, false, new FinanceBudgetCommand(food.id(), LocalDate.of(2026, 6, 1), null, 700_000)))
+                .doesNotThrowAnyException(); // 월 1일이면 앞 예산을 5월 말로 잘라 넘겨받는다
+    }
+
+    @Test
+    void L12_그룹_예산을_만들어도_겹치는_개인_예산은_그대로다() {
+        groupOf(a, b);
+        FinanceCategory food = category(a, true, null, "식비G");
+        FinanceBudget personal = budgets.create(a, false, new FinanceBudgetCommand(food.id(), LocalDate.of(2026, 1, 1), LocalDate.of(2026, 12, 31), 300_000));
+
+        budgets.create(a, true, new FinanceBudgetCommand(food.id(), LocalDate.of(2026, 1, 1), LocalDate.of(2026, 12, 31), 900_000));
+        em.flush();
+        em.clear();
+
+        assertThat(jdbc.queryForObject("SELECT apply_end_date FROM finance.finance_budgets WHERE id = ?", LocalDate.class, personal.id()))
+                .isEqualTo(LocalDate.of(2026, 12, 31));
     }
 }

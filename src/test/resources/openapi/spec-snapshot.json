@@ -3008,13 +3008,13 @@
             "type" : "integer"
           },
           "applyEndDate" : {
-            "description" : "적용 종료일 (null이면 무기한)",
+            "description" : "적용 종료일 (월 말일만, null이면 무기한)",
             "example" : "2026-12-31",
             "format" : "date",
             "type" : [ "string", "null" ]
           },
           "applyStartDate" : {
-            "description" : "적용 시작일",
+            "description" : "적용 시작일 (월 1일만)",
             "example" : "2026-01-01",
             "format" : "date",
             "type" : "string"

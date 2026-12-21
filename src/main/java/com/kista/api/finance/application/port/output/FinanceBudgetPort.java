@@ -2,6 +2,8 @@ package com.kista.api.finance.application.port.output;
 
 import com.kista.api.finance.domain.model.FinanceBudget;
 
+import org.jspecify.annotations.Nullable;
+
 import java.time.LocalDate;
 import java.util.List;
 import java.util.NoSuchElementException;
@@ -13,9 +15,10 @@ public interface FinanceBudgetPort {
     // currentGroupId는 무그룹 유저면 null(개인 예산만 조회).
     List<FinanceBudget> findMyScope(UUID userId, UUID currentGroupId, UUID categoryId, LocalDate date);
 
-    // 개인 스코프(group_id IS NULL, userId 소유) + 동일 categoryId 중 [startDate, endDate]와 겹치는 예산 조회.
+    // 생성 대상 장부의 같은 categoryId 예산 중 [startDate, endDate]와 겹치는 것 — groupId가 있으면 그 그룹 예산끼리,
+    // null이면 userId의 개인 예산끼리(L12: 그룹 예산 생성이 개인 예산을 자르거나 지우지 않는다).
     // endDate=null이면 무기한 새 예산 — 시작일 이후 전부와 겹침 대상.
-    List<FinanceBudget> findOverlapping(UUID userId, UUID categoryId, LocalDate startDate, LocalDate endDate);
+    List<FinanceBudget> findOverlapping(UUID userId, @Nullable UUID groupId, UUID categoryId, LocalDate startDate, @Nullable LocalDate endDate);
 
     Optional<FinanceBudget> findById(UUID id);
 

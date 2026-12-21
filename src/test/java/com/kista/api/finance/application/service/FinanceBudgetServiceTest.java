@@ -120,24 +120,47 @@ class FinanceBudgetServiceTest {
                 .isInstanceOf(FinanceBudget.OverlappingPeriodException.class);
     }
 
-    // shareToGroup=true여도 내 개인 예산 겹침은 먼저 트림하고 그 다음 그룹 소유로 save한다(스펙 Option A).
+    // L12(2026-12-21 결정): 겹침 조회·자동 조정은 생성 대상 장부로만 — 그룹 예산 생성이 개인 예산을 자르거나 지우지 않는다.
+    // 예전에는 "스펙 Option A"로 그룹 예산을 만들 때도 내 개인 예산을 트림했다(이 테스트가 그 동작을 고정했다).
     @Test
-    @DisplayName("create shareToGroup=true + 내 개인 예산만 겹치면 트림 후 그룹 소유 저장 성공")
-    void create_shareToGroupTrue_personalOverlap_trimsThenSavesGroupOwned() {
-        FinanceBudget personalOverlap = budgetOf(LocalDate.of(2020, 1, 1), null); // 무기한 개인 예산
+    @DisplayName("L12 create shareToGroup=true는 그 그룹 예산끼리만 겹침을 조회하고 개인 예산은 건드리지 않는다")
+    void create_shareToGroupTrue_queriesOnlyGroupBudgets() {
+        FinanceBudget groupOverlap = new FinanceBudget(UUID.randomUUID(), groupId, categoryId, UUID.randomUUID(),
+                LocalDate.of(2026, 1, 1), LocalDate.of(2026, 9, 30), 500_000L, null);
         when(financeGroupPort.findCurrentGroupId(userId)).thenReturn(Optional.of(groupId));
         when(financeCategoryPort.findActiveByIdOrThrow(categoryId)).thenReturn(usableCategory());
-        when(budgetPort.findOverlapping(userId, categoryId, LocalDate.of(2026, 6, 1), LocalDate.of(2026, 12, 31)))
-                .thenReturn(List.of(personalOverlap));
+        when(budgetPort.findOverlapping(userId, groupId, categoryId, LocalDate.of(2026, 6, 1), LocalDate.of(2026, 12, 31)))
+                .thenReturn(List.of(groupOverlap));
         when(budgetPort.save(any())).thenAnswer(inv -> inv.getArgument(0));
 
         budgetService.create(userId, true, command());
 
         ArgumentCaptor<FinanceBudget> captor = ArgumentCaptor.forClass(FinanceBudget.class);
-        verify(budgetPort, times(2)).save(captor.capture()); // 1) 트림된 개인 예산 2) 신규 그룹 예산
-        assertThat(captor.getAllValues().getFirst().id()).isEqualTo(personalOverlap.id());
+        verify(budgetPort, times(2)).save(captor.capture()); // 1) 트림된 그룹 예산 2) 신규 그룹 예산
+        assertThat(captor.getAllValues().getFirst().id()).isEqualTo(groupOverlap.id());
         assertThat(captor.getAllValues().getFirst().applyEndDate()).isEqualTo(LocalDate.of(2026, 5, 31));
-        assertThat(captor.getAllValues().get(1).groupId()).isEqualTo(groupId);
+        verify(budgetPort, never()).findOverlapping(any(), eq(null), any(), any(), any());
+    }
+
+    @Test
+    @DisplayName("L12 시작일은 월 1일, 종료일은 월 말일만 허용(400)")
+    void create_monthBoundaries_required() {
+        when(financeGroupPort.findCurrentGroupId(userId)).thenReturn(Optional.empty());
+        when(financeCategoryPort.findActiveByIdOrThrow(categoryId)).thenReturn(usableCategory());
+
+        assertThatThrownBy(() -> budgetService.create(userId, false,
+                new FinanceBudgetCommand(categoryId, LocalDate.of(2026, 6, 15), null, 1)))
+                .isInstanceOf(IllegalArgumentException.class).hasMessage("적용 시작일은 월 1일이어야 합니다.");
+        assertThatThrownBy(() -> budgetService.create(userId, false,
+                new FinanceBudgetCommand(categoryId, LocalDate.of(2026, 6, 1), LocalDate.of(2026, 6, 29), 1)))
+                .isInstanceOf(IllegalArgumentException.class).hasMessage("적용 종료일은 월 말일이어야 합니다.");
+        when(budgetPort.findByIdOrThrow(budgetId)).thenReturn(personalBudget());
+        when(financeCategoryPort.findByIdOrThrow(categoryId)).thenReturn(usableCategory()); // 그대로 둔 카테고리
+        assertThatThrownBy(() -> budgetService.update(budgetId, userId,
+                new FinanceBudgetCommand(categoryId, LocalDate.of(2026, 6, 2), null, 1)))
+                .isInstanceOf(IllegalArgumentException.class).hasMessage("적용 시작일은 월 1일이어야 합니다.");
+        verify(budgetPort, never()).save(any());
+        verify(budgetPort, never()).findOverlapping(any(), any(), any(), any(), any());
     }
 
     @Test
@@ -352,10 +375,10 @@ class FinanceBudgetServiceTest {
     @Test
     @DisplayName("create: 기존이 새 예산 시작일 이전부터 시작해 시작일 이후로 걸치면 기존 종료일을 트림")
     void create_trimsExistingEndDate_whenExistingStartsBeforeNewStart() {
-        FinanceBudget existing = budgetOf(LocalDate.of(2020, 1, 1), null); // 무기한
+        FinanceBudget existing = budgetOf(LocalDate.of(2020, 1, 1), LocalDate.of(2026, 9, 30)); // 새 예산 종료일 안에서 끝남
         when(financeGroupPort.findCurrentGroupId(userId)).thenReturn(Optional.empty());
         when(financeCategoryPort.findActiveByIdOrThrow(categoryId)).thenReturn(usableCategory());
-        when(budgetPort.findOverlapping(userId, categoryId, LocalDate.of(2026, 6, 1), LocalDate.of(2026, 12, 31)))
+        when(budgetPort.findOverlapping(userId, null, categoryId, LocalDate.of(2026, 6, 1), LocalDate.of(2026, 12, 31)))
                 .thenReturn(List.of(existing));
         when(budgetPort.save(any())).thenAnswer(inv -> inv.getArgument(0));
 
@@ -375,7 +398,7 @@ class FinanceBudgetServiceTest {
         FinanceBudget existing = budgetOf(LocalDate.of(2026, 7, 1), LocalDate.of(2026, 9, 30));
         when(financeGroupPort.findCurrentGroupId(userId)).thenReturn(Optional.empty());
         when(financeCategoryPort.findActiveByIdOrThrow(categoryId)).thenReturn(usableCategory());
-        when(budgetPort.findOverlapping(userId, categoryId, LocalDate.of(2026, 6, 1), LocalDate.of(2026, 12, 31)))
+        when(budgetPort.findOverlapping(userId, null, categoryId, LocalDate.of(2026, 6, 1), LocalDate.of(2026, 12, 31)))
                 .thenReturn(List.of(existing));
         when(budgetPort.save(any())).thenAnswer(inv -> inv.getArgument(0));
 
@@ -391,7 +414,7 @@ class FinanceBudgetServiceTest {
         FinanceBudget existing = budgetOf(LocalDate.of(2020, 1, 1), LocalDate.of(2027, 12, 31));
         when(financeGroupPort.findCurrentGroupId(userId)).thenReturn(Optional.empty());
         when(financeCategoryPort.findActiveByIdOrThrow(categoryId)).thenReturn(usableCategory());
-        when(budgetPort.findOverlapping(userId, categoryId, LocalDate.of(2026, 6, 1), LocalDate.of(2026, 12, 31)))
+        when(budgetPort.findOverlapping(userId, null, categoryId, LocalDate.of(2026, 6, 1), LocalDate.of(2026, 12, 31)))
                 .thenReturn(List.of(existing));
 
         assertThatThrownBy(() -> budgetService.create(userId, false, command()))
@@ -407,7 +430,7 @@ class FinanceBudgetServiceTest {
         FinanceBudget existing = budgetOf(LocalDate.of(2026, 9, 1), null); // 무기한
         when(financeGroupPort.findCurrentGroupId(userId)).thenReturn(Optional.empty());
         when(financeCategoryPort.findActiveByIdOrThrow(categoryId)).thenReturn(usableCategory());
-        when(budgetPort.findOverlapping(userId, categoryId, LocalDate.of(2026, 6, 1), LocalDate.of(2026, 12, 31)))
+        when(budgetPort.findOverlapping(userId, null, categoryId, LocalDate.of(2026, 6, 1), LocalDate.of(2026, 12, 31)))
                 .thenReturn(List.of(existing));
 
         assertThatThrownBy(() -> budgetService.create(userId, false, command()))
@@ -420,11 +443,11 @@ class FinanceBudgetServiceTest {
     @Test
     @DisplayName("create: 트림 대상과 삭제 대상이 함께 있으면 둘 다 처리")
     void create_handlesMixedTrimAndDeleteCandidates() {
-        FinanceBudget toTrim = budgetOf(LocalDate.of(2020, 1, 1), null);
+        FinanceBudget toTrim = budgetOf(LocalDate.of(2020, 1, 1), LocalDate.of(2026, 8, 31));
         FinanceBudget toDelete = budgetOf(LocalDate.of(2026, 7, 1), LocalDate.of(2026, 9, 30));
         when(financeGroupPort.findCurrentGroupId(userId)).thenReturn(Optional.empty());
         when(financeCategoryPort.findActiveByIdOrThrow(categoryId)).thenReturn(usableCategory());
-        when(budgetPort.findOverlapping(userId, categoryId, LocalDate.of(2026, 6, 1), LocalDate.of(2026, 12, 31)))
+        when(budgetPort.findOverlapping(userId, null, categoryId, LocalDate.of(2026, 6, 1), LocalDate.of(2026, 12, 31)))
                 .thenReturn(List.of(toTrim, toDelete));
         when(budgetPort.save(any())).thenAnswer(inv -> inv.getArgument(0));
 
@@ -440,11 +463,11 @@ class FinanceBudgetServiceTest {
     @Test
     @DisplayName("create: 거부 후보가 하나라도 있으면 다른 정상 후보도 변경/삭제되지 않음")
     void create_rejectsWithoutPartialMutation_whenAnyCandidateRejected() {
-        FinanceBudget validTrim = budgetOf(LocalDate.of(2020, 1, 1), null);
+        FinanceBudget validTrim = budgetOf(LocalDate.of(2020, 1, 1), LocalDate.of(2026, 8, 31));
         FinanceBudget wrapsAround = budgetOf(LocalDate.of(2020, 1, 1), LocalDate.of(2027, 12, 31));
         when(financeGroupPort.findCurrentGroupId(userId)).thenReturn(Optional.empty());
         when(financeCategoryPort.findActiveByIdOrThrow(categoryId)).thenReturn(usableCategory());
-        when(budgetPort.findOverlapping(userId, categoryId, LocalDate.of(2026, 6, 1), LocalDate.of(2026, 12, 31)))
+        when(budgetPort.findOverlapping(userId, null, categoryId, LocalDate.of(2026, 6, 1), LocalDate.of(2026, 12, 31)))
                 .thenReturn(List.of(validTrim, wrapsAround));
 
         assertThatThrownBy(() -> budgetService.create(userId, false, command()))
@@ -452,5 +475,37 @@ class FinanceBudgetServiceTest {
 
         verify(budgetPort, never()).save(any());
         verify(budgetPort, never()).delete(any());
+    }
+
+    // L12(2026-12-21 결정): 무기한 기존 예산이 기한 있는 새 예산을 감싸면 기한 있는 경우와 같이 409 — 예전에는 기존이
+    // 새 예산 시작 전날로 잘려 새 예산 뒤로 예산이 비었다(식비 50만 원 무기한에 6월만 70만 원 → 7월부터 식비 예산 없음)
+    @Test
+    @DisplayName("L12 create: 무기한 기존 예산이 기한 있는 새 예산을 감싸면 409")
+    void create_rejects_whenOpenEndedExistingWrapsBoundedNew() {
+        FinanceBudget existing = budgetOf(LocalDate.of(2020, 1, 1), null);
+        when(financeGroupPort.findCurrentGroupId(userId)).thenReturn(Optional.empty());
+        when(financeCategoryPort.findActiveByIdOrThrow(categoryId)).thenReturn(usableCategory());
+        when(budgetPort.findOverlapping(userId, null, categoryId, LocalDate.of(2026, 6, 1), LocalDate.of(2026, 12, 31)))
+                .thenReturn(List.of(existing));
+
+        assertThatThrownBy(() -> budgetService.create(userId, false, command()))
+                .isInstanceOf(FinanceBudget.OverlappingPeriodException.class);
+        verify(budgetPort, never()).save(any());
+    }
+
+    @Test
+    @DisplayName("L12 create: 새 예산도 무기한이면 무기한 기존 예산 앞부분을 잘라 넘겨받는다")
+    void create_trimsOpenEndedExisting_whenNewIsOpenEnded() {
+        FinanceBudget existing = budgetOf(LocalDate.of(2020, 1, 1), null);
+        when(financeGroupPort.findCurrentGroupId(userId)).thenReturn(Optional.empty());
+        when(financeCategoryPort.findActiveByIdOrThrow(categoryId)).thenReturn(usableCategory());
+        when(budgetPort.findOverlapping(userId, null, categoryId, LocalDate.of(2026, 6, 1), null)).thenReturn(List.of(existing));
+        when(budgetPort.save(any())).thenAnswer(inv -> inv.getArgument(0));
+
+        budgetService.create(userId, false, new FinanceBudgetCommand(categoryId, LocalDate.of(2026, 6, 1), null, 700_000L));
+
+        ArgumentCaptor<FinanceBudget> captor = ArgumentCaptor.forClass(FinanceBudget.class);
+        verify(budgetPort, times(2)).save(captor.capture());
+        assertThat(captor.getAllValues().getFirst().applyEndDate()).isEqualTo(LocalDate.of(2026, 5, 31));
     }
 }
