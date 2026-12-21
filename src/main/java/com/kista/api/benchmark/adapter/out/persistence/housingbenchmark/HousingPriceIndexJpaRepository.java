@@ -13,8 +13,12 @@ interface HousingPriceIndexJpaRepository extends JpaRepository<HousingPriceIndex
     List<HousingPriceIndexEntity> findByMetricCodeAndRegionCodeAndBaseDateBetweenOrderByBaseDateAsc(
             String metricCode, String regionCode, LocalDate from, LocalDate to);
 
-    // 지표별 실제 수집된 지역 카탈로그 — KB Land 응답이 결정하는 값이라 하드코딩 금지
+    // 지표별 실제 수집된 지역 카탈로그 — KB Land 응답이 결정하는 값이라 하드코딩 금지.
+    // 지역명은 코드마다 가장 최근 행의 것 하나 — KB가 이름을 바꾸면 과거 행은 옛 이름으로 남아 코드가 두 번 나오기 때문
     @Query("select distinct new com.kista.api.benchmark.domain.model.HousingBenchmarkRegion(e.regionCode, e.regionName) "
-            + "from HousingPriceIndexEntity e where e.metricCode = :metricCode order by e.regionCode")
+            + "from HousingPriceIndexEntity e where e.metricCode = :metricCode "
+            + "and e.baseDate = (select max(l.baseDate) from HousingPriceIndexEntity l "
+            + "where l.metricCode = e.metricCode and l.regionCode = e.regionCode) "
+            + "order by e.regionCode")
     List<HousingBenchmarkRegion> findDistinctRegionsByMetricCode(@Param("metricCode") String metricCode);
 }

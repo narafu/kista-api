@@ -39,6 +39,9 @@ class KbLandHousingBenchmarkAdapter implements HousingBenchmarkFeedPort {
             + "&%EC%9B%94%EA%B0%84%EC%A3%BC%EA%B0%84%EA%B5%AC%EB%B6%84%EC%BD%94%EB%93%9C=02"
             + "&%EA%B8%B0%EA%B0%84=";
 
+    private static final String QUINTILE_LABEL = "KB Land 주택 벤치마크";
+    private static final String INDEX_LABEL = "KB Land 주간 아파트 매매가격지수";
+
     private static final DateTimeFormatter BASE_MONTH_FORMATTER = DateTimeFormatter.ofPattern("yyyyMM");
     private static final DateTimeFormatter UPDATED_DATE_FORMATTER = DateTimeFormatter.ofPattern("yyyyMMdd");
 
@@ -52,13 +55,13 @@ class KbLandHousingBenchmarkAdapter implements HousingBenchmarkFeedPort {
 
     @Override
     public List<HousingBenchmarkPrice> fetchAptQteSalePrices() {
-        KbLandData data = fetch(APT_QTE_SALE_PRICE_PATH, PRICE_ENVELOPE, "KB Land 주택 벤치마크");
-        LocalDate sourceUpdatedDate = parseUpdatedDate(data.updatedDate());
+        KbLandData data = fetch(APT_QTE_SALE_PRICE_PATH, PRICE_ENVELOPE, QUINTILE_LABEL);
+        LocalDate sourceUpdatedDate = parseUpdatedDate(data.updatedDate(), QUINTILE_LABEL);
         Instant fetchedAt = Instant.now(clock);
+        // 지역 목록이 없으면 응답 구조가 바뀐 것 — 빈 목록으로 넘기면 0행 저장이 "완료"로 보인다
+        requireField(data.regionList(), "데이터리스트", QUINTILE_LABEL);
         List<HousingBenchmarkPrice> prices = new ArrayList<>();
-        if (data.regionList() == null) {
-            return prices;
-        }
+        SkipCounter skipped = new SkipCounter();
 
         // 지역별 dataList를 월별 도메인 행으로 평탄화한다. 결측·형식 오류 행은 주간 지수와 같이 그 행만 건너뛴다.
         for (KbLandRegion region : data.regionList()) {
@@ -66,43 +69,44 @@ class KbLandHousingBenchmarkAdapter implements HousingBenchmarkFeedPort {
             for (KbLandMonthlyPrice monthlyPrice : region.dataList()) {
                 LocalDate baseMonth = parseBaseMonth(monthlyPrice.baseMonth());
                 if (baseMonth == null || !hasCompleteQuintileData(monthlyPrice)) {
-                    log.warn("KB Land 5분위 가격 결측·형식 오류 스킵: region={}({}), baseMonth={}",
-                            region.regionCode(), region.regionName(), monthlyPrice.baseMonth());
+                    skipped.add(region.regionCode(), monthlyPrice.baseMonth());
                     continue;
                 }
                 prices.add(toDomain(region, monthlyPrice, baseMonth, sourceUpdatedDate, fetchedAt));
             }
         }
 
+        skipped.logIfAny("KB Land 5분위 가격 결측·형식 오류 스킵");
         log.info("KB Land 주택 벤치마크 조회 완료: rows={}", prices.size());
         return prices;
     }
 
     @Override
     public List<HousingPriceIndex> fetchWeeklyAptSalePriceIndex(int years) {
-        KbLandIndexData data = fetch(
-                WEEKLY_APT_SALE_PRICE_INDEX_PATH + years, INDEX_ENVELOPE, "KB Land 주간 아파트 매매가격지수");
-        List<String> baseDates = data.baseDates();
-        LocalDate sourceUpdatedDate = parseUpdatedDate(data.updatedDate());
+        KbLandIndexData data = fetch(WEEKLY_APT_SALE_PRICE_INDEX_PATH + years, INDEX_ENVELOPE, INDEX_LABEL);
+        List<String> baseDates = requireField(data.baseDates(), "날짜리스트", INDEX_LABEL);
+        requireField(data.regionList(), "데이터리스트", INDEX_LABEL);
+        LocalDate sourceUpdatedDate = parseUpdatedDate(data.updatedDate(), INDEX_LABEL);
         Instant fetchedAt = Instant.now(clock);
         List<HousingPriceIndex> indices = new ArrayList<>();
-        if (baseDates == null || data.regionList() == null) {
-            return indices;
-        }
+        SkipCounter skipped = new SkipCounter();
 
         // 지역마다 반복 파싱하지 않도록 baseDates를 1회만 LocalDate로 변환한다(형식 오류 시 해당 인덱스는 null로 남겨 skip).
         List<LocalDate> parsedBaseDates = parseBaseDates(baseDates);
 
-        // 지역별 dataList를 주별 도메인 행으로 평탄화한다. dataList 마지막 원소는 지수가 아닌 전주대비 변동률이라 baseDates 길이로 zip한다.
+        // 지역별 dataList를 주별 도메인 행으로 평탄화한다. dataList는 날짜마다 지수 하나 + 맨 뒤 전주대비 변동률 하나다.
+        // 길이가 다르면 날짜와 값의 짝이 어긋난 것이라(변동률이 지수로, 또는 전 구간이 한 칸 밀려 저장된다) 그 수집을 실패시킨다.
         for (KbLandIndexRegion region : data.regionList()) {
             if (region.dataList() == null) continue;
-            int size = Math.min(parsedBaseDates.size(), region.dataList().size());
-            for (int i = 0; i < size; i++) {
+            if (region.dataList().size() != baseDates.size() + 1) {
+                throw new IllegalStateException(INDEX_LABEL + " 응답 형식 오류: region=" + region.regionCode()
+                        + " 값 " + region.dataList().size() + "개, 날짜 " + baseDates.size() + "개(값은 날짜+1개여야 함)");
+            }
+            for (int i = 0; i < baseDates.size(); i++) {
                 BigDecimal indexValue = region.dataList().get(i);
                 LocalDate baseDate = parsedBaseDates.get(i);
                 if (indexValue == null || baseDate == null) {
-                    log.warn("KB Land 주간 아파트 매매가격지수 결측 스킵: region={}({}), baseDate={}",
-                            region.regionCode(), region.regionName(), baseDates.get(i));
+                    skipped.add(region.regionCode(), baseDates.get(i));
                     continue;
                 }
                 indices.add(new HousingPriceIndex(
@@ -118,6 +122,7 @@ class KbLandHousingBenchmarkAdapter implements HousingBenchmarkFeedPort {
             }
         }
 
+        skipped.logIfAny("KB Land 주간 아파트 매매가격지수 결측 스킵");
         log.info("KB Land 주간 아파트 매매가격지수 조회 완료: rows={}", indices.size());
         return indices;
     }
@@ -169,8 +174,36 @@ class KbLandHousingBenchmarkAdapter implements HousingBenchmarkFeedPort {
         }
     }
 
-    private static LocalDate parseUpdatedDate(String value) {
-        return value == null || value.isBlank() ? null : LocalDate.parse(value, UPDATED_DATE_FORMATTER);
+    // 업데이트일자는 표시용 메타데이터지만 형식이 바뀌면 응답 구조가 바뀐 신호라 실패시킨다 — 알림에서 어느 값인지 보이게 감싼다
+    private static @Nullable LocalDate parseUpdatedDate(String value, String apiLabel) {
+        if (value == null || value.isBlank()) return null;
+        try {
+            return LocalDate.parse(value, UPDATED_DATE_FORMATTER);
+        } catch (DateTimeParseException e) {
+            throw new IllegalStateException(apiLabel + " 응답 형식 오류: 업데이트일자=" + value, e);
+        }
+    }
+
+    // 응답의 필수 목록이 없으면 구조가 바뀐 것 — 빈 목록으로 바꾸지 않고 실패시킨다
+    private static <T> T requireField(@Nullable T value, String field, String apiLabel) {
+        if (value == null) {
+            throw new IllegalStateException(apiLabel + " 응답 형식 오류: " + field + " 없음");
+        }
+        return value;
+    }
+
+    // 건너뛴 행을 행마다 warn하면 필드가 통째로 빠졌을 때 수만 줄이 된다 — 개수와 첫 예시만 한 줄로 남긴다
+    private static final class SkipCounter {
+        private int count;
+        private @Nullable String first;
+
+        void add(String regionCode, String baseDate) {
+            if (count++ == 0) first = "region=" + regionCode + ", baseDate=" + baseDate;
+        }
+
+        void logIfAny(String message) {
+            if (count > 0) log.warn("{}: {}행 (첫 행 {})", message, count, first);
+        }
     }
 
     // 날짜리스트를 1회만 파싱 — 형식 오류나 null은 해당 인덱스만 null로 남겨 skip 대상으로 취급한다.
@@ -180,8 +213,7 @@ class KbLandHousingBenchmarkAdapter implements HousingBenchmarkFeedPort {
             try {
                 parsed.add(baseDate == null ? null : LocalDate.parse(baseDate, UPDATED_DATE_FORMATTER));
             } catch (DateTimeParseException _) {
-                log.warn("KB Land 주간 아파트 매매가격지수 날짜 파싱 실패 스킵: baseDate={}", baseDate);
-                parsed.add(null);
+                parsed.add(null); // 해당 날짜 행은 결측 스킵 요약에 함께 센다
             }
         }
         return parsed;
