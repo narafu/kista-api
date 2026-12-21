@@ -30,7 +30,7 @@ class PlatformJsonConfigTest {
 
     private static JsonMapper strictMapper() {
         JsonMapper.Builder builder = JsonMapper.builder();
-        new PlatformJsonConfig().rejectFractionalIntegerCustomizer().customize(builder);
+        new PlatformJsonConfig().rejectFloatForIntCustomizer().customize(builder);
         return builder.build();
     }
 
@@ -48,12 +48,13 @@ class PlatformJsonConfigTest {
                 .isInstanceOf(InvalidFormatException.class);
     }
 
-    // 소수부가 0인 값·정수·null은 지금처럼 받는다 — 정수를 2.0으로 보내는 외부 연동 호환
+    // 소수 표기는 소수부가 0이어도 거절하고, 정수·null은 그대로 받는다
     @Test
-    void 소수부가_0인_값과_정수와_null은_그대로_받는다() {
+    void 소수부가_0이어도_거절하고_정수와_null은_그대로_받는다() {
         JsonMapper mapper = strictMapper();
 
-        assertThat(mapper.readValue("{\"boxed\":2.0,\"primitive\":3.0,\"big\":4,\"list\":[1,2.00]}", Ints.class))
+        assertThatThrownBy(() -> mapper.readValue("{\"boxed\":2.0,\"primitive\":1}", Ints.class)).isInstanceOf(InvalidFormatException.class);
+        assertThat(mapper.readValue("{\"boxed\":2,\"primitive\":3,\"big\":4,\"list\":[1,2]}", Ints.class))
                 .isEqualTo(new Ints(2, 3, 4L, List.of(1, 2)));
         assertThat(mapper.readValue("{\"boxed\":null,\"primitive\":1}", Ints.class).boxed()).isNull();
     }

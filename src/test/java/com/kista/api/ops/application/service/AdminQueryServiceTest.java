@@ -340,4 +340,14 @@ class AdminQueryServiceTest {
                 .isInstanceOf(IllegalArgumentException.class);
         org.mockito.Mockito.verifyNoInteractions(accountPort, orderPort);
     }
+
+    // 7일이면 오늘을 포함한 7일 — 6일 전부터 오늘까지
+    @Test
+    void getAnomalies_오늘을_포함한_기준일수만큼_거래를_조회한다() {
+        LocalDate today = LocalDate.now(clock);
+
+        service.getAnomalies(7);
+
+        verify(orderPort).findDistinctAccountIdsByTradeDateBetween(today.minusDays(6), today);
+    }
 }
