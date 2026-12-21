@@ -6,6 +6,7 @@ import com.kista.api.finance.application.port.output.FinanceMemberPort;
 import com.kista.api.finance.domain.model.FinanceCategory;
 import com.kista.api.finance.domain.model.FinanceScope;
 import com.kista.api.finance.domain.model.GroupShareable;
+import com.kista.api.finance.domain.model.RestoreBlockedException;
 
 import org.jspecify.annotations.Nullable;
 
@@ -54,7 +55,7 @@ final class FinanceAccessSupport {
             T existing, UUID userId, FinanceGroupPort financeGroupPort, FinanceMemberPort financeMemberPort) {
         FinanceScope scope = verifyAccessible(existing, userId, financeGroupPort);
         if (!existing.isOwnedBy(userId) && !financeMemberPort.exists(existing.userId())) {
-            throw new IllegalStateException("탈퇴한 사용자의 기록은 복구할 수 없습니다.");
+            throw new RestoreBlockedException("탈퇴한 사용자의 기록은 복구할 수 없습니다.");
         }
         return scope;
     }

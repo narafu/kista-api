@@ -1,5 +1,6 @@
 package com.kista.api.finance.application.service;
 
+import com.kista.api.finance.domain.model.RestoreBlockedException;
 import com.kista.api.finance.domain.model.FinanceAccount;
 import com.kista.api.finance.domain.model.FinanceAccountCommand;
 import com.kista.api.finance.application.port.output.AssetSnapshotPort;
@@ -398,8 +399,8 @@ class FinanceAccountServiceTest {
     }
 
     @Test
-    @DisplayName("restore는 같은 그룹 공유 기록의 입력자가 탈퇴했으면 IllegalStateException, restore 미호출")
-    void restore_leftMemberShared_throwsIllegalState() {
+    @DisplayName("restore는 같은 그룹 공유 기록의 입력자가 탈퇴했으면 RestoreBlockedException(409), restore 미호출")
+    void restore_leftMemberShared_throwsRestoreBlocked() {
         UUID leaver = UUID.randomUUID();
         when(accountPort.findByIdOrThrow(accountId)).thenReturn(new FinanceAccount(accountId, groupId, leaver,
                 FinanceAccount.Type.SECURITIES, "토스증권", "1234", null, null, null, null));
@@ -407,7 +408,7 @@ class FinanceAccountServiceTest {
         when(financeMemberPort.exists(leaver)).thenReturn(false);
 
         assertThatThrownBy(() -> accountService.restore(accountId, userId))
-                .isInstanceOf(IllegalStateException.class);
+                .isInstanceOf(RestoreBlockedException.class);
         verify(accountPort, never()).restore(any());
     }
 }

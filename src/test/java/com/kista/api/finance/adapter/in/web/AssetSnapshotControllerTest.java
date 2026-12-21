@@ -304,6 +304,20 @@ class AssetSnapshotControllerTest {
     }
 
     @Test
+    void restore_linkedAccountDeleted_returns409WithRestoreBlockedCode() throws Exception {
+        // D4: 상태 충돌은 400 Invalid State가 아니라 409 + code RESTORE_BLOCKED — ui가 문구가 아닌 코드로 구분한다
+        UUID id = UUID.randomUUID();
+        doThrow(new com.kista.api.finance.domain.model.RestoreBlockedException("연결된 계좌가 삭제되어 복구할 수 없습니다."))
+                .when(assetSnapshotService).restore(id, USER_ID);
+
+        mockMvc.perform(post("/api/finance/asset-snapshots/{id}/restore", id)
+                        .with(csrf()).with(authentication(userToken(USER_ID))))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("RESTORE_BLOCKED"))
+                .andExpect(jsonPath("$.detail").value("연결된 계좌가 삭제되어 복구할 수 없습니다."));
+    }
+
+    @Test
     void export_passesSameArgsAsList_andWritesLabels() throws Exception {
         UUID categoryId = UUID.randomUUID();
         UUID filterUser = UUID.randomUUID();

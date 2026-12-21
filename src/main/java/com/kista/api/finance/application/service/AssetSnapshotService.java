@@ -5,6 +5,7 @@ import com.kista.api.finance.application.port.output.FinanceAccountPort;
 import com.kista.api.finance.domain.model.AssetSnapshotCommand;
 import com.kista.api.finance.domain.model.FinanceCategory;
 import com.kista.api.finance.domain.model.FinanceScope;
+import com.kista.api.finance.domain.model.RestoreBlockedException;
 import com.kista.api.finance.application.port.output.AssetSnapshotPort;
 import com.kista.api.finance.application.port.output.FinanceCategoryPort;
 import com.kista.api.finance.application.port.output.FinanceGroupPort;
@@ -109,7 +110,7 @@ public class AssetSnapshotService {
         monthlyClosingGuard.verifyMonthOpen(scope, existing, existing.entryDate());
         // 계좌 삭제는 활성 스냅샷이 있으면 막힌다 — 그 뒤 스냅샷만 되살려 삭제된 계좌에 묶이지 않게 한다
         if (existing.accountId() != null && financeAccountPort.findActiveById(existing.accountId()).isEmpty()) {
-            throw new IllegalStateException("연결된 계좌가 삭제되어 복구할 수 없습니다.");
+            throw new RestoreBlockedException("연결된 계좌가 삭제되어 복구할 수 없습니다.");
         }
         assetSnapshotPort.restore(snapshotId);
         log.info("[userId={}] 자산 스냅샷 복구: snapshotId={}", userId, snapshotId);

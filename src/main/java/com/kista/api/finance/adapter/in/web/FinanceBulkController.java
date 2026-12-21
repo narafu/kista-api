@@ -12,6 +12,7 @@ import com.kista.api.finance.application.service.BulkFinanceRegisterService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
+import io.swagger.v3.oas.annotations.responses.ApiResponses;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
@@ -36,7 +37,10 @@ public class FinanceBulkController {
     private final BulkFinanceRegisterService bulkFinanceRegisterService;
 
     @Operation(summary = "가계부 일괄 등록", description = "자산/수입/소비/저축 기록 여러 건을 한 번에 등록합니다 (항목별 날짜는 요청 값 그대로 사용).")
-    @ApiResponse(responseCode = "200", description = "등록 처리 완료 (항목별 성공/실패는 응답 본문 참고)")
+    @ApiResponses({
+            @ApiResponse(responseCode = "200", description = "등록 처리 완료 (항목별 성공/실패는 응답 본문 failedItems 참고)"),
+            @ApiResponse(responseCode = "400", description = "요청 검증 실패(항목의 길이·금액·날짜·null 항목, 500건 초과) 또는 그룹 공유인데 소속 그룹 없음")
+    })
     @PostMapping
     public BulkFinanceRegisterResponse register(
             @AuthenticationPrincipal UUID userId,
@@ -52,7 +56,10 @@ public class FinanceBulkController {
     }
 
     @Operation(summary = "가계부 일괄 등록 미리보기", description = "소스월의 자산·수입·소비·저축 기록을 카테고리 계층 그룹 트리로 묶어 반환합니다.")
-    @ApiResponse(responseCode = "200", description = "조회 성공")
+    @ApiResponses({
+            @ApiResponse(responseCode = "200", description = "조회 성공"),
+            @ApiResponse(responseCode = "400", description = "sourceMonth 형식 오류")
+    })
     @GetMapping("/preview")
     public BulkRegisterPreviewResponse preview(
             @AuthenticationPrincipal UUID userId,

@@ -131,7 +131,10 @@ public class AssetSnapshotController {
     @Operation(summary = "자산 기록 등록")
     @ApiResponses({
             @ApiResponse(responseCode = "201", description = "등록 성공"),
-            @ApiResponse(responseCode = "400", description = "잘못된 요청")
+            @ApiResponse(responseCode = "400", description = "잘못된 요청(검증 실패, 그룹 기록에 쓸 수 없는 카테고리·계좌, 자산 카테고리 아님, 소속 그룹 없음)"),
+            @ApiResponse(responseCode = "403", description = "쓸 수 없는 카테고리·계좌(내 장부 것이 아님)"),
+            @ApiResponse(responseCode = "404", description = "카테고리 또는 계좌를 찾을 수 없음(삭제 포함)"),
+            @ApiResponse(responseCode = "409", description = "기록 점검이 완료된 달(MONTH_CLOSED)")
     })
     @PostMapping
     public ResponseEntity<AssetSnapshotResponse> create(
@@ -146,8 +149,10 @@ public class AssetSnapshotController {
     @Operation(summary = "자산 기록 수정")
     @ApiResponses({
             @ApiResponse(responseCode = "200", description = "수정 성공"),
-            @ApiResponse(responseCode = "403", description = "접근 권한 없음"),
-            @ApiResponse(responseCode = "404", description = "자산 기록을 찾을 수 없음")
+            @ApiResponse(responseCode = "400", description = "잘못된 요청(검증 실패, 그룹 기록에 쓸 수 없는 카테고리·계좌)"),
+            @ApiResponse(responseCode = "403", description = "접근 권한 없음(내 장부의 기록·카테고리·계좌가 아님)"),
+            @ApiResponse(responseCode = "404", description = "자산 기록·카테고리·계좌를 찾을 수 없음"),
+            @ApiResponse(responseCode = "409", description = "기록 점검이 완료된 달(MONTH_CLOSED)")
     })
     @PutMapping("/{id}")
     public AssetSnapshotResponse update(
@@ -160,8 +165,10 @@ public class AssetSnapshotController {
     @Operation(summary = "자산 기록 그룹 공유 전환", description = "개인 소유 자산 기록을 소유자의 현재 그룹으로 공유 전환합니다.")
     @ApiResponses({
             @ApiResponse(responseCode = "200", description = "전환 성공"),
-            @ApiResponse(responseCode = "403", description = "접근 권한 없음"),
-            @ApiResponse(responseCode = "404", description = "자산 기록을 찾을 수 없음")
+            @ApiResponse(responseCode = "400", description = "소속 그룹 없음 또는 그룹에 쓸 수 없는 카테고리·계좌"),
+            @ApiResponse(responseCode = "403", description = "본인 소유가 아니거나 내 장부의 기록이 아님"),
+            @ApiResponse(responseCode = "404", description = "자산 기록 또는 연결 계좌를 찾을 수 없음"),
+            @ApiResponse(responseCode = "409", description = "기록 점검이 완료된 달(MONTH_CLOSED)")
     })
     @PatchMapping("/{id}/share")
     public AssetSnapshotResponse share(
@@ -174,7 +181,8 @@ public class AssetSnapshotController {
     @ApiResponses({
             @ApiResponse(responseCode = "200", description = "해제 성공"),
             @ApiResponse(responseCode = "403", description = "접근 권한 없음"),
-            @ApiResponse(responseCode = "404", description = "자산 기록을 찾을 수 없음")
+            @ApiResponse(responseCode = "404", description = "자산 기록을 찾을 수 없음"),
+            @ApiResponse(responseCode = "409", description = "기록 점검이 완료된 달(MONTH_CLOSED)")
     })
     @PatchMapping("/{id}/unshare")
     public AssetSnapshotResponse unshare(
@@ -187,7 +195,8 @@ public class AssetSnapshotController {
     @ApiResponses({
             @ApiResponse(responseCode = "204", description = "삭제 성공"),
             @ApiResponse(responseCode = "403", description = "접근 권한 없음"),
-            @ApiResponse(responseCode = "404", description = "자산 기록을 찾을 수 없음")
+            @ApiResponse(responseCode = "404", description = "자산 기록을 찾을 수 없음"),
+            @ApiResponse(responseCode = "409", description = "기록 점검이 완료된 달(MONTH_CLOSED)")
     })
     @DeleteMapping("/{id}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
@@ -202,7 +211,7 @@ public class AssetSnapshotController {
             @ApiResponse(responseCode = "204", description = "복구 성공"),
             @ApiResponse(responseCode = "403", description = "접근 권한 없음"),
             @ApiResponse(responseCode = "404", description = "자산 기록을 찾을 수 없음"),
-            @ApiResponse(responseCode = "409", description = "기록 점검이 완료된 달(MONTH_CLOSED)")
+            @ApiResponse(responseCode = "409", description = "기록 점검이 완료된 달(MONTH_CLOSED) 또는 연결된 계좌가 삭제됨·입력자가 탈퇴함(RESTORE_BLOCKED)")
     })
     @PostMapping("/{id}/restore")
     @ResponseStatus(HttpStatus.NO_CONTENT)

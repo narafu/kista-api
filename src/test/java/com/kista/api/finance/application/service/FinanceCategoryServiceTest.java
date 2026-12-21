@@ -1,5 +1,6 @@
 package com.kista.api.finance.application.service;
 
+import com.kista.api.finance.domain.model.RestoreBlockedException;
 import com.kista.api.finance.domain.model.FinanceCategory;
 import com.kista.api.finance.domain.model.FinanceCategoryCommand;
 import com.kista.api.finance.application.port.output.FinanceCategoryPort;
@@ -533,8 +534,8 @@ class FinanceCategoryServiceTest {
     }
 
     @Test
-    @DisplayName("restore는 부모가 비활성이면 IllegalStateException")
-    void restore_inactiveParent_throwsIllegalState() {
+    @DisplayName("restore는 부모가 비활성이면 RestoreBlockedException(409)")
+    void restore_inactiveParent_throwsRestoreBlocked() {
         UUID parentId = UUID.randomUUID();
         FinanceCategory child = new FinanceCategory(categoryId, null, parentId, userId,
                 FinanceCategory.Type.EXPENSE, "외식", 10, null);
@@ -543,7 +544,7 @@ class FinanceCategoryServiceTest {
         when(categoryPort.findActiveById(parentId)).thenReturn(Optional.empty());
 
         assertThatThrownBy(() -> categoryService.restore(categoryId, userId))
-                .isInstanceOf(IllegalStateException.class);
+                .isInstanceOf(RestoreBlockedException.class);
         verify(categoryPort, never()).restoreWithChildren(any());
     }
 
@@ -583,8 +584,8 @@ class FinanceCategoryServiceTest {
     }
 
     @Test
-    @DisplayName("restore는 같은 그룹 공유 기록의 입력자가 탈퇴했으면 IllegalStateException, restore 미호출")
-    void restore_leftMemberShared_throwsIllegalState() {
+    @DisplayName("restore는 같은 그룹 공유 기록의 입력자가 탈퇴했으면 RestoreBlockedException(409), restore 미호출")
+    void restore_leftMemberShared_throwsRestoreBlocked() {
         UUID leaver = UUID.randomUUID();
         when(categoryPort.findByIdOrThrow(categoryId)).thenReturn(new FinanceCategory(categoryId, groupId, null, leaver,
                 FinanceCategory.Type.EXPENSE, "식비", 10, null));
@@ -592,7 +593,7 @@ class FinanceCategoryServiceTest {
         when(financeMemberPort.exists(leaver)).thenReturn(false);
 
         assertThatThrownBy(() -> categoryService.restore(categoryId, userId))
-                .isInstanceOf(IllegalStateException.class);
+                .isInstanceOf(RestoreBlockedException.class);
         verify(categoryPort, never()).restoreWithChildren(any());
     }
 
@@ -692,7 +693,7 @@ class FinanceCategoryServiceTest {
     }
 
     @Test
-    @DisplayName("L6 복구: 삭제 뒤 부모가 공유 전환돼 장부가 다르면 IllegalStateException")
+    @DisplayName("L6 복구: 삭제 뒤 부모가 공유 전환돼 장부가 다르면 RestoreBlockedException(409)")
     void restore_parentLedgerChanged_throws() {
         UUID parentId = UUID.randomUUID();
         FinanceCategory deletedChild = child(parentId, userId, null, "외식");
@@ -702,7 +703,7 @@ class FinanceCategoryServiceTest {
                 new FinanceCategory(parentId, groupId, null, userId, FinanceCategory.Type.EXPENSE, "식비", 1, null)));
 
         assertThatThrownBy(() -> categoryService.restore(deletedChild.id(), userId))
-                .isInstanceOf(IllegalStateException.class)
+                .isInstanceOf(RestoreBlockedException.class)
                 .hasMessageContaining("공유 상태");
         verify(categoryPort, never()).restoreWithChildren(any());
     }

@@ -1,5 +1,6 @@
 package com.kista.api.finance.application.service;
 
+import com.kista.api.finance.domain.model.RestoreBlockedException;
 import com.kista.api.finance.domain.model.AssetClass;
 import com.kista.api.finance.domain.model.AssetSnapshot;
 import com.kista.api.finance.domain.model.AssetSnapshotCommand;
@@ -457,8 +458,8 @@ class AssetSnapshotServiceTest {
     }
 
     @Test
-    @DisplayName("restore는 같은 그룹 공유 기록의 입력자가 탈퇴했으면 IllegalStateException, restore 미호출")
-    void restore_leftMemberShared_throwsIllegalState() {
+    @DisplayName("restore는 같은 그룹 공유 기록의 입력자가 탈퇴했으면 RestoreBlockedException(409), restore 미호출")
+    void restore_leftMemberShared_throwsRestoreBlocked() {
         UUID leaver = UUID.randomUUID();
         when(assetSnapshotPort.findIncludingDeleted(snapshotId)).thenReturn(Optional.of(new AssetSnapshot(snapshotId, groupId,
                 categoryId, null, leaver, CLOSED_DATE, AssetClass.CASH, Market.DOMESTIC, null, null, 1_000_000L, null)));
@@ -466,19 +467,19 @@ class AssetSnapshotServiceTest {
         when(financeMemberPort.exists(leaver)).thenReturn(false);
 
         assertThatThrownBy(() -> assetSnapshotService.restore(snapshotId, userId))
-                .isInstanceOf(IllegalStateException.class);
+                .isInstanceOf(RestoreBlockedException.class);
         verify(assetSnapshotPort, never()).restore(any());
     }
 
     @Test
-    @DisplayName("restore는 연결 계좌가 삭제돼 있으면 IllegalStateException, restore 미호출")
-    void restore_linkedAccountDeleted_throwsIllegalState() {
+    @DisplayName("restore는 연결 계좌가 삭제돼 있으면 RestoreBlockedException(409), restore 미호출")
+    void restore_linkedAccountDeleted_throwsRestoreBlocked() {
         when(assetSnapshotPort.findIncludingDeleted(snapshotId)).thenReturn(Optional.of(personalSnapshot()));
         when(financeGroupPort.findCurrentGroupId(userId)).thenReturn(Optional.empty());
         when(financeAccountPort.findActiveById(accountId)).thenReturn(Optional.empty());
 
         assertThatThrownBy(() -> assetSnapshotService.restore(snapshotId, userId))
-                .isInstanceOf(IllegalStateException.class);
+                .isInstanceOf(RestoreBlockedException.class);
         verify(assetSnapshotPort, never()).restore(any());
     }
 }

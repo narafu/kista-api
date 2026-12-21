@@ -308,6 +308,23 @@ class FinanceTransactionControllerTest {
     }
 
     @Test
+    void export_filenameCarriesTypeAndPeriod() throws Exception {
+        // D4: 파일명에 유형·기간 — 여러 파일을 받아도 구분된다. 조건이 없으면 예전 이름 그대로
+        when(financeTransactionService.export(any(), any(), any())).thenReturn(List.of());
+
+        mockMvc.perform(get("/api/finance/transactions/export").param("type", "EXPENSE")
+                        .param("from", "2026-01-01").param("to", "2026-08-31")
+                        .with(authentication(userToken(USER_ID))))
+                .andExpect(status().isOk())
+                .andExpect(header().string("Content-Disposition",
+                        org.hamcrest.Matchers.containsString("filename=\"finance-transactions-expense-2026-01-01~2026-08-31.csv\"")));
+        mockMvc.perform(get("/api/finance/transactions/export").with(authentication(userToken(USER_ID))))
+                .andExpect(header().string("Content-Disposition", org.hamcrest.Matchers.containsString("filename=\"finance-transactions.csv\"")));
+        mockMvc.perform(get("/api/finance/transactions/export").param("from", "2026-03-01").with(authentication(userToken(USER_ID))))
+                .andExpect(header().string("Content-Disposition", org.hamcrest.Matchers.containsString("filename=\"finance-transactions-2026-03-01~.csv\"")));
+    }
+
+    @Test
     void export_neutralizesFormulaAndEscapesCommaQuote() throws Exception {
         String csv = exportCsv(csvRow("=SUM(A1)", 1L, FinanceCategory.Type.EXPENSE, null),
                 csvRow("a,\"b\"", 2L, FinanceCategory.Type.EXPENSE, null));

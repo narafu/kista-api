@@ -6,6 +6,7 @@ import com.kista.api.finance.domain.model.FinanceCategory;
 import com.kista.api.finance.domain.model.FinanceGroup;
 import com.kista.api.finance.domain.model.FinanceGroupInvitation;
 import com.kista.api.finance.domain.model.MonthlyClosing;
+import com.kista.api.finance.domain.model.RestoreBlockedException;
 import com.kista.shared.platform.web.ErrorCode;
 import com.kista.shared.platform.web.ProblemDetailMappingContributor;
 import com.kista.shared.platform.web.ProblemDetailMappings.Mapping;
@@ -30,6 +31,7 @@ class FinanceProblemDetails implements ProblemDetailMappingContributor {
                 FinanceCategory.SubtreeConflictException.class,               CONFLICT,
                 FinanceGroupInvitation.InvalidInvitationStateException.class, CONFLICT,
                 FinanceGroup.MembershipConflictException.class,               CONFLICT,
-                MonthlyClosing.MonthClosedException.class,                    new Mapping(HttpStatus.CONFLICT, "Conflict", ErrorCode.MONTH_CLOSED));
+                MonthlyClosing.MonthClosedException.class,                    new Mapping(HttpStatus.CONFLICT, "Conflict", ErrorCode.MONTH_CLOSED),
+                RestoreBlockedException.class,                                new Mapping(HttpStatus.CONFLICT, "Conflict", ErrorCode.RESTORE_BLOCKED));
     }
 }

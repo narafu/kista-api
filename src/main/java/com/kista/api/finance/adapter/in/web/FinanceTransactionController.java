@@ -35,6 +35,7 @@ import java.time.LocalDate;
 import java.time.YearMonth;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Locale;
 import java.util.UUID;
 
 @Tag(name = "재무")
@@ -69,7 +70,8 @@ public class FinanceTransactionController {
     }
 
     @Operation(summary = "거래내역 CSV 내보내기", description = "목록과 같은 필터·정렬(range·from·to·type·categoryId·memo·userId·sort)의 전 건을 text/csv(UTF-8 BOM)로 내려줍니다. "
-            + "열: 거래일, 유형, 카테고리, 금액(원 정수 절대값, 금액 숨김과 무관한 원값), 메모, 공유(개인·그룹).")
+            + "열: 거래일, 유형, 카테고리, 금액(원 정수 절대값, 금액 숨김과 무관한 원값), 메모, 공유(개인·그룹). "
+            + "파일명: finance-transactions[-유형 소문자][-시작일~종료일].csv(예: finance-transactions-expense-2026-01-01~2026-08-31.csv, 기간 경계가 없는 쪽은 비움, range는 시작일로 풀린다).")
     @ApiResponses({
             @ApiResponse(responseCode = "200", description = "내보내기 성공"),
             @ApiResponse(responseCode = "400", description = "잘못된 파라미터(sort 형식, type=ASSET, range와 from·to 혼용)")
@@ -79,14 +81,27 @@ public class FinanceTransactionController {
             @AuthenticationPrincipal UUID userId,
             @ParameterObject DateRangeQuery period,
             @ParameterObject FinanceTransactionListQuery query) {
-        List<List<?>> rows = financeTransactionService.export(userId, filter(period, query),
+        FinanceTransactionListFilter filter = filter(period, query);
+        List<List<?>> rows = financeTransactionService.export(userId, filter,
                         FinanceTransactionSort.parse(query.sort())).stream()
                 .<List<?>>map(r -> Arrays.asList(r.transaction().transactionDate(),
                         r.categoryType() == null ? null : r.categoryType().getLabel(),
                         r.categoryName(), r.transaction().amount(), r.transaction().memo(),
                         r.transaction().groupId() == null ? "개인" : "그룹"))
                 .toList();
-        return FinanceCsv.response("finance-transactions.csv", List.of("거래일", "유형", "카테고리", "금액", "메모", "공유"), rows);
+        return FinanceCsv.response(exportFilename(filter), List.of("거래일", "유형", "카테고리", "금액", "메모", "공유"), rows);
+    }
+
+    // 내보내기 파일명 — 유형·기간을 담는다: finance-transactions[-유형 소문자][-시작일~종료일].csv (경계가 없는 쪽은 비움)
+    static String exportFilename(FinanceTransactionListFilter filter) {
+        StringBuilder name = new StringBuilder("finance-transactions");
+        if (filter.type() != null) {
+            name.append('-').append(filter.type().name().toLowerCase(Locale.ROOT));
+        }
+        if (filter.from() != null || filter.to() != null) {
+            name.append('-').append(filter.from() == null ? "" : filter.from()).append('~').append(filter.to() == null ? "" : filter.to());
+        }
+        return name.append(".csv").toString();
     }
 
     // 목록·내보내기 공용 필터 — 기간 프리셋은 서버 KST 오늘 기준으로 해석
@@ -141,7 +156,10 @@ public class FinanceTransactionController {
     @Operation(summary = "거래내역 등록")
     @ApiResponses({
             @ApiResponse(responseCode = "201", description = "등록 성공"),
-            @ApiResponse(responseCode = "400", description = "잘못된 요청")
+            @ApiResponse(responseCode = "400", description = "잘못된 요청(검증 실패, 그룹 기록에 쓸 수 없는 카테고리, 소속 그룹 없음)"),
+            @ApiResponse(responseCode = "403", description = "쓸 수 없는 카테고리(내 장부 것이 아님)"),
+            @ApiResponse(responseCode = "404", description = "카테고리를 찾을 수 없음(삭제 포함)"),
+            @ApiResponse(responseCode = "409", description = "기록 점검이 완료된 달(MONTH_CLOSED)")
     })
     @PostMapping
     public ResponseEntity<FinanceTransactionResponse> create(
@@ -156,8 +174,10 @@ public class FinanceTransactionController {
     @Operation(summary = "거래내역 수정")
     @ApiResponses({
             @ApiResponse(responseCode = "200", description = "수정 성공"),
-            @ApiResponse(responseCode = "403", description = "접근 권한 없음"),
-            @ApiResponse(responseCode = "404", description = "거래내역을 찾을 수 없음")
+            @ApiResponse(responseCode = "400", description = "잘못된 요청(검증 실패, 그룹 기록에 쓸 수 없는 카테고리)"),
+            @ApiResponse(responseCode = "403", description = "접근 권한 없음(내 장부의 기록·카테고리가 아님)"),
+            @ApiResponse(responseCode = "404", description = "거래내역 또는 카테고리를 찾을 수 없음"),
+            @ApiResponse(responseCode = "409", description = "기록 점검이 완료된 달(MONTH_CLOSED)")
     })
     @PutMapping("/{id}")
     public FinanceTransactionResponse update(
@@ -170,8 +190,10 @@ public class FinanceTransactionController {
     @Operation(summary = "거래내역 그룹 공유 전환", description = "개인 소유 거래내역을 소유자의 현재 그룹으로 공유 전환합니다.")
     @ApiResponses({
             @ApiResponse(responseCode = "200", description = "전환 성공"),
-            @ApiResponse(responseCode = "403", description = "접근 권한 없음"),
-            @ApiResponse(responseCode = "404", description = "거래내역을 찾을 수 없음")
+            @ApiResponse(responseCode = "400", description = "소속 그룹 없음 또는 그룹에 쓸 수 없는 카테고리"),
+            @ApiResponse(responseCode = "403", description = "본인 소유가 아니거나 내 장부의 기록이 아님"),
+            @ApiResponse(responseCode = "404", description = "거래내역을 찾을 수 없음"),
+            @ApiResponse(responseCode = "409", description = "기록 점검이 완료된 달(MONTH_CLOSED)")
     })
     @PatchMapping("/{id}/share")
     public FinanceTransactionResponse share(
@@ -184,7 +206,8 @@ public class FinanceTransactionController {
     @ApiResponses({
             @ApiResponse(responseCode = "200", description = "해제 성공"),
             @ApiResponse(responseCode = "403", description = "접근 권한 없음"),
-            @ApiResponse(responseCode = "404", description = "거래내역을 찾을 수 없음")
+            @ApiResponse(responseCode = "404", description = "거래내역을 찾을 수 없음"),
+            @ApiResponse(responseCode = "409", description = "기록 점검이 완료된 달(MONTH_CLOSED)")
     })
     @PatchMapping("/{id}/unshare")
     public FinanceTransactionResponse unshare(
@@ -197,7 +220,8 @@ public class FinanceTransactionController {
     @ApiResponses({
             @ApiResponse(responseCode = "204", description = "삭제 성공"),
             @ApiResponse(responseCode = "403", description = "접근 권한 없음"),
-            @ApiResponse(responseCode = "404", description = "거래내역을 찾을 수 없음")
+            @ApiResponse(responseCode = "404", description = "거래내역을 찾을 수 없음"),
+            @ApiResponse(responseCode = "409", description = "기록 점검이 완료된 달(MONTH_CLOSED)")
     })
     @DeleteMapping("/{id}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
@@ -212,7 +236,7 @@ public class FinanceTransactionController {
             @ApiResponse(responseCode = "204", description = "복구 성공"),
             @ApiResponse(responseCode = "403", description = "접근 권한 없음"),
             @ApiResponse(responseCode = "404", description = "거래내역을 찾을 수 없음"),
-            @ApiResponse(responseCode = "409", description = "기록 점검이 완료된 달(MONTH_CLOSED)")
+            @ApiResponse(responseCode = "409", description = "기록 점검이 완료된 달(MONTH_CLOSED) 또는 입력자가 탈퇴함(RESTORE_BLOCKED)")
     })
     @PostMapping("/{id}/restore")
     @ResponseStatus(HttpStatus.NO_CONTENT)

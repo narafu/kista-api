@@ -40,7 +40,8 @@ public class FinanceAccountController {
     @Operation(summary = "계좌 등록", description = "같은 그룹 안에서도 계좌명 중복이 허용됩니다.")
     @ApiResponses({
             @ApiResponse(responseCode = "201", description = "등록 성공"),
-            @ApiResponse(responseCode = "400", description = "잘못된 요청")
+            @ApiResponse(responseCode = "400", description = "잘못된 요청(검증 실패, 소속 그룹 없음)"),
+            @ApiResponse(responseCode = "409", description = "같은 장부에 같은 계좌번호가 있음")
     })
     @PostMapping
     public ResponseEntity<FinanceAccountResponse> create(
@@ -55,8 +56,10 @@ public class FinanceAccountController {
     @Operation(summary = "계좌 수정")
     @ApiResponses({
             @ApiResponse(responseCode = "200", description = "수정 성공"),
+            @ApiResponse(responseCode = "400", description = "잘못된 요청(검증 실패)"),
             @ApiResponse(responseCode = "403", description = "접근 권한 없음"),
-            @ApiResponse(responseCode = "404", description = "계좌를 찾을 수 없음")
+            @ApiResponse(responseCode = "404", description = "계좌를 찾을 수 없음"),
+            @ApiResponse(responseCode = "409", description = "같은 장부에 같은 계좌번호가 있음")
     })
     @PutMapping("/{id}")
     public FinanceAccountResponse update(
@@ -70,7 +73,8 @@ public class FinanceAccountController {
     @ApiResponses({
             @ApiResponse(responseCode = "204", description = "삭제 성공"),
             @ApiResponse(responseCode = "403", description = "접근 권한 없음"),
-            @ApiResponse(responseCode = "404", description = "계좌를 찾을 수 없음")
+            @ApiResponse(responseCode = "404", description = "계좌를 찾을 수 없음"),
+            @ApiResponse(responseCode = "409", description = "내가 볼 수 있는 자산 기록이 연결돼 있음")
     })
     @DeleteMapping("/{id}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
@@ -85,7 +89,7 @@ public class FinanceAccountController {
             @ApiResponse(responseCode = "204", description = "복구 성공"),
             @ApiResponse(responseCode = "403", description = "접근 권한 없음"),
             @ApiResponse(responseCode = "404", description = "계좌를 찾을 수 없음"),
-            @ApiResponse(responseCode = "409", description = "삭제 뒤 같은 계좌번호가 새로 등록됨")
+            @ApiResponse(responseCode = "409", description = "삭제 뒤 같은 장부에 같은 계좌번호가 새로 등록됨 또는 입력자가 탈퇴함(RESTORE_BLOCKED)")
     })
     @PostMapping("/{id}/restore")
     @ResponseStatus(HttpStatus.NO_CONTENT)
@@ -98,8 +102,10 @@ public class FinanceAccountController {
     @Operation(summary = "계좌 그룹 공유 전환", description = "개인 소유 계좌를 소유자의 현재 그룹으로 공유 전환합니다.")
     @ApiResponses({
             @ApiResponse(responseCode = "200", description = "전환 성공"),
-            @ApiResponse(responseCode = "403", description = "접근 권한 없음"),
-            @ApiResponse(responseCode = "404", description = "계좌를 찾을 수 없음")
+            @ApiResponse(responseCode = "400", description = "소속 그룹 없음"),
+            @ApiResponse(responseCode = "403", description = "본인 소유가 아니거나 내 장부의 계좌가 아님"),
+            @ApiResponse(responseCode = "404", description = "계좌를 찾을 수 없음"),
+            @ApiResponse(responseCode = "409", description = "그룹 장부에 같은 계좌번호가 있음")
     })
     @PatchMapping("/{id}/share")
     public FinanceAccountResponse share(
@@ -112,7 +118,8 @@ public class FinanceAccountController {
     @ApiResponses({
             @ApiResponse(responseCode = "200", description = "해제 성공"),
             @ApiResponse(responseCode = "403", description = "접근 권한 없음"),
-            @ApiResponse(responseCode = "404", description = "계좌를 찾을 수 없음")
+            @ApiResponse(responseCode = "404", description = "계좌를 찾을 수 없음"),
+            @ApiResponse(responseCode = "409", description = "소유자 개인 장부에 같은 계좌번호가 있음")
     })
     @PatchMapping("/{id}/unshare")
     public FinanceAccountResponse unshare(

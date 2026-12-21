@@ -6,6 +6,7 @@ import com.kista.api.finance.domain.model.FinanceCategory;
 import com.kista.api.finance.domain.model.FinanceGroup;
 import com.kista.api.finance.domain.model.FinanceGroupInvitation;
 import com.kista.api.finance.domain.model.MonthlyClosing;
+import com.kista.api.finance.domain.model.RestoreBlockedException;
 import com.kista.api.market.domain.model.CandleUnavailableException;
 import com.kista.api.user.domain.auth.InvalidRefreshTokenException;
 import com.kista.api.user.domain.model.User;
@@ -133,6 +134,8 @@ class ExceptionResponseTableTest {
             new Row("MembershipConflict", () -> new FinanceGroup.MembershipConflictException("이미 소속입니다."), 409, "Conflict", null, "이미 소속입니다.", false),
             new Row("MonthClosed", () -> new MonthlyClosing.MonthClosedException("2026-10"), 409, "Conflict", "MONTH_CLOSED",
                     new MonthlyClosing.MonthClosedException("2026-10").getMessage(), false),
+            new Row("RestoreBlocked", () -> new RestoreBlockedException("연결된 계좌가 삭제되어 복구할 수 없습니다."), 409, "Conflict", "RESTORE_BLOCKED",
+                    "연결된 계좌가 삭제되어 복구할 수 없습니다.", false),
             // 범용 JDK 예외(GENERIC)
             new Row("Security", () -> new SecurityException("본인 자료가 아닙니다."), 403, "Access Denied", "ACCESS_DENIED", "본인 자료가 아닙니다.", false),
             new Row("IllegalState", () -> new IllegalStateException("상태가 맞지 않습니다."), 400, "Invalid State", null, "상태가 맞지 않습니다.", false),

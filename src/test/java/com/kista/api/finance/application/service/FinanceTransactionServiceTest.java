@@ -1,5 +1,6 @@
 package com.kista.api.finance.application.service;
 
+import com.kista.api.finance.domain.model.RestoreBlockedException;
 import com.kista.api.finance.domain.model.FinanceCategory;
 import com.kista.api.finance.domain.model.FinanceTransaction;
 import com.kista.api.finance.domain.model.FinanceTransactionCommand;
@@ -567,8 +568,8 @@ class FinanceTransactionServiceTest {
     }
 
     @Test
-    @DisplayName("restore는 같은 그룹 공유 기록의 입력자가 탈퇴했으면 IllegalStateException, restore 미호출")
-    void restore_leftMemberShared_throwsIllegalState() {
+    @DisplayName("restore는 같은 그룹 공유 기록의 입력자가 탈퇴했으면 RestoreBlockedException(409), restore 미호출")
+    void restore_leftMemberShared_throwsRestoreBlocked() {
         UUID leaver = UUID.randomUUID();
         when(transactionPort.findIncludingDeleted(transactionId)).thenReturn(Optional.of(new FinanceTransaction(
                 transactionId, groupId, categoryId, leaver, CLOSED_DATE, 50_000L, "점심", null)));
@@ -576,7 +577,7 @@ class FinanceTransactionServiceTest {
         when(financeMemberPort.exists(leaver)).thenReturn(false);
 
         assertThatThrownBy(() -> transactionService.restore(transactionId, userId))
-                .isInstanceOf(IllegalStateException.class);
+                .isInstanceOf(RestoreBlockedException.class);
         verify(transactionPort, never()).restore(any());
     }
 

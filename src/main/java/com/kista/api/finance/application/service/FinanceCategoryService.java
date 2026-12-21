@@ -4,6 +4,7 @@ import com.kista.api.finance.domain.model.FinanceCategory;
 import com.kista.api.finance.domain.model.FinanceCategoryCommand;
 import com.kista.api.finance.domain.model.FinanceCategoryNode;
 import com.kista.api.finance.domain.model.FinanceScope;
+import com.kista.api.finance.domain.model.RestoreBlockedException;
 import com.kista.api.finance.application.port.output.FinanceCategoryPort;
 import com.kista.api.finance.application.port.output.FinanceGroupPort;
 import com.kista.api.finance.application.port.output.FinanceMemberPort;
@@ -135,10 +136,10 @@ public class FinanceCategoryService {
         if (existing.parentId() != null) {
             // 부모가 삭제돼 있으면 되살려도 선택 목록에 닿지 않는 고아가 된다
             FinanceCategory parent = categoryPort.findActiveById(existing.parentId())
-                    .orElseThrow(() -> new IllegalStateException("상위 카테고리가 삭제되어 복구할 수 없습니다."));
+                    .orElseThrow(() -> new RestoreBlockedException("상위 카테고리가 삭제되어 복구할 수 없습니다."));
             // 삭제된 뒤 부모가 공유 전환·해제됐으면 장부가 달라 트리에 섞인다(L6)
             if (!parent.canParent(existing.userId(), existing.groupId())) {
-                throw new IllegalStateException("상위 카테고리와 공유 상태가 달라 복구할 수 없습니다.");
+                throw new RestoreBlockedException("상위 카테고리와 공유 상태가 달라 복구할 수 없습니다.");
             }
         }
         categoryPort.restoreWithChildren(existing);

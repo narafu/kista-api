@@ -1,5 +1,6 @@
 package com.kista.api.finance;
 
+import com.kista.api.finance.domain.model.RestoreBlockedException;
 import com.kista.api.finance.application.service.AssetSnapshotQueryService;
 import com.kista.api.finance.application.service.AssetSnapshotService;
 import com.kista.api.finance.application.service.FinanceFlowQueryService;
@@ -198,7 +199,7 @@ class FinanceGroupDataRulesTest {
 
         assertThat(jdbc.queryForObject("SELECT group_id IS NOT NULL FROM finance.finance_categories WHERE id = ?", Boolean.class, kept.id())).isTrue();
         assertThat(jdbc.queryForObject("SELECT group_id IS NULL FROM finance.finance_categories WHERE id = ?", Boolean.class, removed.id())).isTrue();
-        assertThatThrownBy(() -> categories.restore(removed.id(), a)).isInstanceOf(IllegalStateException.class)
+        assertThatThrownBy(() -> categories.restore(removed.id(), a)).isInstanceOf(RestoreBlockedException.class)
                 .hasMessageContaining("공유 상태");
     }
 
