@@ -176,7 +176,7 @@ class FinanceTransactionServiceTest {
     @DisplayName("create는 shareToGroup=false면 개인 소유(groupId=null)로 저장")
     void create_shareToGroupFalse_savesAsPersonalOwnership() {
         when(financeGroupPort.findCurrentGroupId(userId)).thenReturn(Optional.of(groupId));
-        when(financeCategoryPort.findByIdOrThrow(categoryId)).thenReturn(usableCategory());
+        when(financeCategoryPort.findActiveByIdOrThrow(categoryId)).thenReturn(usableCategory());
         when(transactionPort.save(any())).thenAnswer(inv -> inv.getArgument(0));
 
         FinanceTransaction result = transactionService.create(userId, false, command());
@@ -190,7 +190,7 @@ class FinanceTransactionServiceTest {
     @DisplayName("create는 shareToGroup=true면 현재 그룹 소유(groupId=currentGroupId)로 저장")
     void create_shareToGroupTrue_savesAsGroupOwnership() {
         when(financeGroupPort.findCurrentGroupId(userId)).thenReturn(Optional.of(groupId));
-        when(financeCategoryPort.findByIdOrThrow(categoryId)).thenReturn(usableCategory());
+        when(financeCategoryPort.findActiveByIdOrThrow(categoryId)).thenReturn(usableCategory());
         when(transactionPort.save(any())).thenAnswer(inv -> inv.getArgument(0));
 
         FinanceTransaction result = transactionService.create(userId, true, command());
@@ -230,7 +230,7 @@ class FinanceTransactionServiceTest {
         when(financeGroupPort.findCurrentGroupId(userId)).thenReturn(Optional.empty());
         FinanceCategory assetCategory = new FinanceCategory(categoryId, null, null, userId,
                 FinanceCategory.Type.ASSET, "투자", 0, null);
-        when(financeCategoryPort.findByIdOrThrow(categoryId)).thenReturn(assetCategory);
+        when(financeCategoryPort.findActiveByIdOrThrow(categoryId)).thenReturn(assetCategory);
 
         assertThatThrownBy(() -> transactionService.create(userId, false, command()))
                 .isInstanceOf(IllegalArgumentException.class);
@@ -243,7 +243,7 @@ class FinanceTransactionServiceTest {
         when(financeGroupPort.findCurrentGroupId(userId)).thenReturn(Optional.empty());
         FinanceCategory othersPersonalCategory = new FinanceCategory(categoryId, null, null, UUID.randomUUID(),
                 FinanceCategory.Type.EXPENSE, "식비", 0, null);
-        when(financeCategoryPort.findByIdOrThrow(categoryId)).thenReturn(othersPersonalCategory);
+        when(financeCategoryPort.findActiveByIdOrThrow(categoryId)).thenReturn(othersPersonalCategory);
 
         assertThatThrownBy(() -> transactionService.create(userId, false, command()))
                 .isInstanceOf(SecurityException.class);
@@ -380,7 +380,7 @@ class FinanceTransactionServiceTest {
     @DisplayName("create는 대상 월이 마감됐으면 MonthClosedException")
     void create_closedMonth_throwsMonthClosed() {
         when(financeGroupPort.findCurrentGroupId(userId)).thenReturn(Optional.empty());
-        when(financeCategoryPort.findByIdOrThrow(categoryId)).thenReturn(usableCategory());
+        when(financeCategoryPort.findActiveByIdOrThrow(categoryId)).thenReturn(usableCategory());
         doThrow(new MonthlyClosing.MonthClosedException("2026-02"))
                 .when(monthlyClosingGuard).verifyMonthOpen(any(), any(), eq(COMMAND_DATE));
 

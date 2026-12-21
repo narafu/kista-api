@@ -1116,7 +1116,7 @@ flows:
           수입·소비·저축·자산 종류와 상위·하위 구조는 만든 뒤 바꿀 수 없다. 시스템 카테고리는 일반 사용자가 수정·삭제·공유할 수 없다.
         code: [FinanceCategoryController, FinanceCategoryService#create, FinanceCategoryService#update, FinanceCategoryService#delete]
         state: "finance_categories 생성·수정·소프트 삭제"
-        fail: 시스템 카테고리를 수정·삭제하면 403, 그룹 공유 카테고리를 개인 부모 아래에 만들면 400.
+        fail: 시스템 카테고리를 수정·삭제하면 403, 그룹 공유 카테고리를 개인 부모 아래에 만들면 400, 부모가 없거나 삭제됐으면 404.
 
       - id: write
         lane: ui
@@ -1131,7 +1131,7 @@ flows:
         state: "finance_transactions / finance_asset_snapshots 행 생성"
         fail: >-
           접근할 수 없는 카테고리·계좌면 403, 종류가 안 맞거나 그룹 기록에 시스템·그 그룹 것이 아닌 카테고리(또는 그 그룹·본인 것이 아닌 계좌)를 붙이면 400,
-          없거나 삭제된 계좌면 404, 그룹 공유를 켰는데 소속 그룹이 없으면 400.
+          없거나 삭제된 카테고리(일괄 등록의 자산·그대로 둔 카테고리는 예외)·계좌면 404, 그룹 공유를 켰는데 소속 그룹이 없으면 400.
 
       - id: closing-guard
         lane: web

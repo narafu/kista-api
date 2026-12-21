@@ -85,7 +85,7 @@ class FinanceCategoryServiceTest {
         when(financeGroupPort.findCurrentGroupId(userId)).thenReturn(Optional.of(groupId));
         FinanceCategory otherGroupParent = new FinanceCategory(UUID.randomUUID(), otherGroupId, null, otherOwnerId,
                 FinanceCategory.Type.EXPENSE, "타그룹부모", 10, null);
-        when(categoryPort.findByIdOrThrow(otherGroupParent.id())).thenReturn(otherGroupParent);
+        when(categoryPort.findActiveByIdOrThrow(otherGroupParent.id())).thenReturn(otherGroupParent);
 
         FinanceCategoryCommand command = new FinanceCategoryCommand(
                 otherGroupParent.id(), FinanceCategory.Type.EXPENSE, "새카테고리", 10);
@@ -104,7 +104,7 @@ class FinanceCategoryServiceTest {
     void create_parentIsOwnPersonalCategory_noNpe_succeeds() {
         when(financeGroupPort.findCurrentGroupId(userId)).thenReturn(Optional.empty());
         FinanceCategory personalParent = personalCategory();
-        when(categoryPort.findByIdOrThrow(personalParent.id())).thenReturn(personalParent);
+        when(categoryPort.findActiveByIdOrThrow(personalParent.id())).thenReturn(personalParent);
         FinanceCategory saved = new FinanceCategory(UUID.randomUUID(), null, personalParent.id(), userId,
                 FinanceCategory.Type.EXPENSE, "새카테고리", 10, null);
         when(categoryPort.save(any())).thenReturn(saved);
@@ -123,7 +123,7 @@ class FinanceCategoryServiceTest {
         when(financeGroupPort.findCurrentGroupId(userId)).thenReturn(Optional.empty());
         FinanceCategory othersPersonalParent = new FinanceCategory(UUID.randomUUID(), null, null, otherUserId,
                 FinanceCategory.Type.EXPENSE, "타인개인카테고리", 10, null);
-        when(categoryPort.findByIdOrThrow(othersPersonalParent.id())).thenReturn(othersPersonalParent);
+        when(categoryPort.findActiveByIdOrThrow(othersPersonalParent.id())).thenReturn(othersPersonalParent);
 
         FinanceCategoryCommand command = new FinanceCategoryCommand(
                 othersPersonalParent.id(), FinanceCategory.Type.EXPENSE, "새카테고리", 10);
@@ -141,7 +141,7 @@ class FinanceCategoryServiceTest {
         when(financeGroupPort.findCurrentGroupId(userId)).thenReturn(Optional.of(groupId));
         FinanceCategory incomeParent = new FinanceCategory(UUID.randomUUID(), groupId, null, userId,
                 FinanceCategory.Type.INCOME, "수입부모", 10, null);
-        when(categoryPort.findByIdOrThrow(incomeParent.id())).thenReturn(incomeParent);
+        when(categoryPort.findActiveByIdOrThrow(incomeParent.id())).thenReturn(incomeParent);
 
         FinanceCategoryCommand command = new FinanceCategoryCommand(
                 incomeParent.id(), FinanceCategory.Type.EXPENSE, "새카테고리", 10);
@@ -189,7 +189,7 @@ class FinanceCategoryServiceTest {
     void create_shareToGroupTrue_personalParent_throws() {
         when(financeGroupPort.findCurrentGroupId(userId)).thenReturn(Optional.of(groupId));
         FinanceCategory personalParent = personalCategory();
-        when(categoryPort.findByIdOrThrow(personalParent.id())).thenReturn(personalParent);
+        when(categoryPort.findActiveByIdOrThrow(personalParent.id())).thenReturn(personalParent);
         FinanceCategoryCommand command = new FinanceCategoryCommand(
                 personalParent.id(), FinanceCategory.Type.EXPENSE, "새카테고리", 10);
 
@@ -206,7 +206,7 @@ class FinanceCategoryServiceTest {
     void create_shareToGroupTrue_groupParent_succeeds() {
         when(financeGroupPort.findCurrentGroupId(userId)).thenReturn(Optional.of(groupId));
         FinanceCategory groupParent = groupCategory(groupId);
-        when(categoryPort.findByIdOrThrow(groupParent.id())).thenReturn(groupParent);
+        when(categoryPort.findActiveByIdOrThrow(groupParent.id())).thenReturn(groupParent);
         when(categoryPort.save(any())).thenAnswer(inv -> inv.getArgument(0));
         FinanceCategoryCommand command = new FinanceCategoryCommand(
                 groupParent.id(), FinanceCategory.Type.EXPENSE, "새카테고리", 10);
@@ -320,7 +320,7 @@ class FinanceCategoryServiceTest {
     @DisplayName("createSystem 시 parentId가 시스템이 아닌(그룹 소유) 카테고리를 가리키면 IllegalArgumentException")
     void createSystem_parentNotSystem_throws() {
         FinanceCategory groupParent = groupCategory(groupId);
-        when(categoryPort.findByIdOrThrow(groupParent.id())).thenReturn(groupParent);
+        when(categoryPort.findActiveByIdOrThrow(groupParent.id())).thenReturn(groupParent);
         FinanceCategoryCommand command = new FinanceCategoryCommand(
                 groupParent.id(), FinanceCategory.Type.EXPENSE, "새카테고리", 10);
 

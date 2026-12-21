@@ -187,7 +187,8 @@ public class FinanceCategoryService {
         if (parentId == null) {
             return null; // 신규 루트 — 허용
         }
-        FinanceCategory parent = categoryPort.findByIdOrThrow(parentId);
+        // 삭제된 카테고리 아래에는 만들지 않는다(L8) — 선택 목록에 닿지 않는 고아가 된다. 없거나 삭제면 404
+        FinanceCategory parent = categoryPort.findActiveByIdOrThrow(parentId);
         if (parent.type() != type) {
             throw new IllegalArgumentException("부모 카테고리와 타입이 일치해야 합니다.");
         }

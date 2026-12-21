@@ -63,7 +63,8 @@ public class BulkFinanceRegisterService {
         }
 
         List<String> failures = new ArrayList<>();
-        int assetSuccess = processAll(assets, c -> assetSnapshotService.create(userId, shareToGroup, c),
+        // 자산은 지난달 기록을 이어 등록하는 경로라 삭제된 카테고리도 받는다(createCarriedOver — 미리보기가 그 항목을 포함한다)
+        int assetSuccess = processAll(assets, c -> assetSnapshotService.createCarriedOver(userId, shareToGroup, c),
                 AssetSnapshotCommand::memo, "자산", failures);
         int txSuccess = processAll(transactions, c -> financeTransactionService.create(userId, shareToGroup, c),
                 FinanceTransactionCommand::memo, "거래", failures);

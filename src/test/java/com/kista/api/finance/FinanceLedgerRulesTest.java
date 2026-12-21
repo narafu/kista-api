@@ -1,6 +1,7 @@
 package com.kista.api.finance;
 
 import com.kista.api.finance.application.service.AssetSnapshotService;
+import com.kista.api.finance.application.service.BulkFinanceRegisterService;
 import com.kista.api.finance.application.service.FinanceAccountService;
 import com.kista.api.finance.application.service.FinanceBudgetService;
 import com.kista.api.finance.application.service.FinanceCategoryService;
@@ -39,6 +40,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDate;
 import java.time.YearMonth;
+import java.util.List;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -75,6 +77,7 @@ class FinanceLedgerRulesTest {
     @Autowired FinanceBudgetService budgets;
     @Autowired AssetSnapshotService assets;
     @Autowired FinanceAccountService accounts;
+    @Autowired BulkFinanceRegisterService bulk;
 
     UUID a;
     UUID b;
@@ -292,6 +295,50 @@ class FinanceLedgerRulesTest {
         assertThatCode(() -> assets.create(a, false, assetCommand(SYS_ASSET_DEPOSIT, groupAccount.id(), "m"))).doesNotThrowAnyException();
         assertThatCode(() -> assets.update(shared.id(), b, assetCommand(SYS_ASSET_DEPOSIT, aPersonal.id(), "고침"))).doesNotThrowAnyException();
         assertThatThrownBy(() -> assets.create(a, true, assetCommand(SYS_ASSET_DEPOSIT, bPersonal.id(), "m"))).isInstanceOf(SecurityException.class);
+    }
+
+    // ----- L8: 삭제된 카테고리를 새로 참조하지 않는다 -----
+
+    @Test
+    void L8_삭제된_카테고리로_거래_예산_자산을_새로_등록하거나_그_아래_카테고리를_만들지_못한다() {
+        FinanceCategory dining = category(a, false, "외식");
+        FinanceCategory myAsset = categories.create(a, false, new FinanceCategoryCommand(SYS_ASSET_DEPOSIT, FinanceCategory.Type.ASSET, "A비상금", 10));
+        FinanceTransaction other = expense(a, false, SYS_EXPENSE_LIVING, 1_000);
+        categories.delete(dining.id(), a);
+        categories.delete(myAsset.id(), a);
+        em.flush();
+
+        assertThatThrownBy(() -> expense(a, false, dining.id(), 30_000)).isInstanceOf(NoSuchElementException.class);
+        assertThatThrownBy(() -> transactions.update(other.id(), a, new FinanceTransactionCommand(dining.id(), NOV, 1, "x")))
+                .isInstanceOf(NoSuchElementException.class);
+        assertThatThrownBy(() -> budgets.create(a, false, new FinanceBudgetCommand(dining.id(), LocalDate.of(2026, 1, 1), null, 1)))
+                .isInstanceOf(NoSuchElementException.class);
+        assertThatThrownBy(() -> assets.create(a, false, assetCommand(myAsset.id(), null, "m"))).isInstanceOf(NoSuchElementException.class);
+        assertThatThrownBy(() -> categories.create(a, false, new FinanceCategoryCommand(dining.id(), FinanceCategory.Type.EXPENSE, "하위", 1)))
+                .isInstanceOf(NoSuchElementException.class);
+    }
+
+    @Test
+    void L8_카테고리가_지워진_기록도_카테고리를_그대로_둔_채_고칠_수_있다() {
+        FinanceCategory dining = category(a, false, "외식");
+        FinanceTransaction t = expense(a, false, dining.id(), 30_000);
+        categories.delete(dining.id(), a);
+        em.flush();
+
+        assertThatCode(() -> transactions.update(t.id(), a, new FinanceTransactionCommand(dining.id(), NOV, 31_000, "고침")))
+                .doesNotThrowAnyException();
+    }
+
+    @Test
+    void L8_예외_일괄_등록은_지난달_자산을_삭제된_카테고리_그대로_이어_등록한다() {
+        FinanceCategory myAsset = categories.create(a, false, new FinanceCategoryCommand(SYS_ASSET_DEPOSIT, FinanceCategory.Type.ASSET, "A비상금", 10));
+        categories.delete(myAsset.id(), a);
+        em.flush();
+
+        var result = bulk.register(a, false, List.of(assetCommand(myAsset.id(), null, "이월")), List.of());
+
+        assertThat(result.assetSuccessCount()).isEqualTo(1);
+        assertThat(result.failures()).isEmpty();
     }
 
     @Test
