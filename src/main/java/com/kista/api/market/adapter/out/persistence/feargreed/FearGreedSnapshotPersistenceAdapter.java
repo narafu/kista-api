@@ -35,7 +35,7 @@ public class FearGreedSnapshotPersistenceAdapter implements FearGreedSnapshotPor
     }
 
     @Override
-    public Optional<Instant> findLatestSnapshotDate(String source) {
-        return repository.findFirstBySourceOrderBySnapshotDateDesc(source).map(FearGreedSnapshotEntity::getSnapshotDate);
+    public Optional<FearGreedSnapshot> findLatest(String source) {
+        return repository.findFirstBySourceOrderBySnapshotDateDesc(source).map(FearGreedSnapshotEntity::toDomain);
     }
 }

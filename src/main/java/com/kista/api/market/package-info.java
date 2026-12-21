@@ -8,6 +8,7 @@
         "calendar :: api",
         "matching :: kernel",
         "stats :: api",
+        "trading :: api",
         "kernel",
         "platform"
     }

@@ -94,7 +94,7 @@ class FearGreedSnapshotPersistenceAdapterTest extends DataJpaTestBase {
         snapshotAdapter.save(FearGreedSnapshot.of("BOUNDS", base.plus(2, ChronoUnit.HOURS), 90, FearGreedRating.EXTREME_GREED));
 
         assertThat(snapshotAdapter.findEarliestSnapshotDate("BOUNDS")).contains(base);
-        assertThat(snapshotAdapter.findLatestSnapshotDate("BOUNDS")).contains(base.plus(2, ChronoUnit.HOURS));
-        assertThat(snapshotAdapter.findLatestSnapshotDate("NONE")).isEmpty();
+        assertThat(snapshotAdapter.findLatest("BOUNDS")).map(FearGreedSnapshot::value).contains(90);
+        assertThat(snapshotAdapter.findLatest("NONE")).isEmpty();
     }
 }
