@@ -75,14 +75,7 @@ public record User(
     // 승인된 사용자(관리자 포함)를 거절로 바꾸는 경로는 없다(관리자 화면도 승인 대기 행에만 거절 버튼을 둔다)
     public User reject(Instant now) {
         if (status != UserStatus.PENDING) throw new IllegalStateException("승인 대기 중인 사용자만 거절할 수 있습니다.");
-        return withRejection(now);
-    }
-
-    // 거절 전용 — REJECTED 전환 + lastReappliedAt 갱신(24h 카운트다운 시작)
-    public User withRejection(Instant now) {
-        return new User(id, kakaoId, nickname, email, UserStatus.REJECTED, role,
-                telegramBotToken, telegramChatId, telegramBotUsername,
-                now, notificationChannel);
+        return withStatus(UserStatus.REJECTED, now);
     }
 
     // 텔레그램 설정 교체

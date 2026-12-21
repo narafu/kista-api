@@ -59,8 +59,8 @@ class UserJpaRepositoryCountTest extends DataJpaTestBase {
 
     // 마지막 관리자 보호가 세는 대상 — 승인(ACTIVE)된 ADMIN만, soft delete 제외
     @Test
-    void findByRoleAndStatus_승인된_관리자만_잠그고_돌려준다() {
-        long before = userJpaRepository.findByRoleAndStatus(UserRole.ADMIN, UserStatus.ACTIVE).size();
+    void findByRoleAndStatusOrderById_승인된_관리자만_잠그고_돌려준다() {
+        long before = userJpaRepository.findByRoleAndStatusOrderById(UserRole.ADMIN, UserStatus.ACTIVE).size();
 
         insertUser(UserStatus.ACTIVE, "ADMIN", false);
         insertUser(UserStatus.REJECTED, "ADMIN", false);  // 반려된 관리자 계정 — 제외
@@ -68,6 +68,6 @@ class UserJpaRepositoryCountTest extends DataJpaTestBase {
         insertUser(UserStatus.ACTIVE, "USER", false);     // 일반 사용자 — 제외
         insertUser(UserStatus.ACTIVE, "ADMIN", true);     // soft-deleted — 제외
 
-        assertThat(userJpaRepository.findByRoleAndStatus(UserRole.ADMIN, UserStatus.ACTIVE).size() - before).isEqualTo(1);
+        assertThat(userJpaRepository.findByRoleAndStatusOrderById(UserRole.ADMIN, UserStatus.ACTIVE).size() - before).isEqualTo(1);
     }
 }

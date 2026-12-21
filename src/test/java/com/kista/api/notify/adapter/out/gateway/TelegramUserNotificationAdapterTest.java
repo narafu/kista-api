@@ -1,7 +1,5 @@
 package com.kista.api.notify.adapter.out.gateway;
 
-import java.time.Instant;
-import com.kista.shared.support.FixedClockTestConfig;
 import com.kista.shared.platform.telegram.TelegramHttpClient;
 import com.kista.shared.platform.telegram.TelegramProperties;
 import com.kista.api.user.domain.model.User;
@@ -46,8 +44,7 @@ class TelegramUserNotificationAdapterTest {
 
     @Test
     void notifyRejected_sendsFixedMessage() {
-        User user = DomainFixtures.telegramUser(UUID.randomUUID(), "user-bot-token", "user-chat-789")
-                .withRejection(Instant.now(FixedClockTestConfig.FIXED));
+        User user = DomainFixtures.telegramUser(UUID.randomUUID(), "user-bot-token", "user-chat-789");
 
         adapter.notifyRejected(DomainFixtures.recipientOf(user));
 

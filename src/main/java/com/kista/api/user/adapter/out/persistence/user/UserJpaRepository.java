@@ -20,9 +20,9 @@ interface UserJpaRepository extends JpaRepository<UserEntity, UUID> {
     List<UserEntity> findAllByStatus(UserStatus status); // 상태별 조회 (관리자용)
     @Query("SELECT u.id FROM UserEntity u WHERE u.status = :status")
     List<UUID> findIdsByStatus(@Param("status") UserStatus status); // 상태별 id만 조회
-    // 역할·상태가 같은 사용자 행 잠금 조회 — 마지막 관리자 판정을 직렬화한다(동시 강등·삭제가 서로를 보지 못해 0명이 되는 경합 차단)
+    // 역할·상태가 같은 사용자 행 잠금 조회 — 마지막 관리자 판정을 직렬화한다(동시 강등·삭제가 서로를 보지 못해 0명이 되는 경합 차단). id 순으로 잠가 잠금 순서를 고정한다
     @Lock(LockModeType.PESSIMISTIC_WRITE)
-    List<UserEntity> findByRoleAndStatus(UserRole role, UserStatus status);
+    List<UserEntity> findByRoleAndStatusOrderById(UserRole role, UserStatus status);
 
     // 상태별 사용자 수 단일 GROUP BY 집계 (관리자 통계용) — countAll+countByStatus×3 직렬 호출 대체
     @Query("SELECT u.status AS status, COUNT(u) AS count FROM UserEntity u GROUP BY u.status")
