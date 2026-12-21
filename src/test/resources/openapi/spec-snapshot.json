@@ -1533,6 +1533,32 @@
         "required" : [ "amount", "categoryId", "categoryName" ],
         "type" : "object"
       },
+      "BulkFailedItem" : {
+        "properties" : {
+          "code" : {
+            "description" : "실패 사유 코드 — MONTH_CLOSED·ACCESS_DENIED·INVALID는 문구가 도메인 사유, NOT_FOUND·FAILED는 고정 문구",
+            "enum" : [ "MONTH_CLOSED", "ACCESS_DENIED", "INVALID", "NOT_FOUND", "FAILED" ],
+            "type" : "string"
+          },
+          "index" : {
+            "description" : "요청 배열 안 순번(0부터)",
+            "example" : 0,
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "kind" : {
+            "description" : "항목 종류(메타 financeBulkItemKinds) — ASSET이면 요청 assets, TRANSACTION이면 transactions",
+            "enum" : [ "ASSET", "TRANSACTION" ],
+            "type" : "string"
+          },
+          "message" : {
+            "description" : "사용자에게 보일 문구(내부 정보 없음)",
+            "type" : "string"
+          }
+        },
+        "required" : [ "code", "index", "kind", "message" ],
+        "type" : "object"
+      },
       "BulkFinanceRegisterRequest" : {
         "properties" : {
           "assets" : {
@@ -1557,21 +1583,31 @@
       "BulkFinanceRegisterResponse" : {
         "properties" : {
           "assetSuccessCount" : {
+            "description" : "등록된 자산 기록 수",
             "format" : "int32",
             "type" : "integer"
           },
+          "failedItems" : {
+            "description" : "실패한 항목 — 종류·요청 배열 안 0부터 순번·사유 코드(메타 financeBulkFailureCodes)·사용자용 문구",
+            "items" : {
+              "$ref" : "#/components/schemas/BulkFailedItem"
+            },
+            "type" : "array"
+          },
           "failures" : {
+            "description" : "실패 문구 목록(하위 호환 — failedItems의 \"자산 1번째: 문구\" 형태). 새 클라이언트는 failedItems를 쓴다",
             "items" : {
               "type" : "string"
             },
             "type" : "array"
           },
           "transactionSuccessCount" : {
+            "description" : "등록된 거래 수",
             "format" : "int32",
             "type" : "integer"
           }
         },
-        "required" : [ "assetSuccessCount", "failures", "transactionSuccessCount" ],
+        "required" : [ "assetSuccessCount", "failedItems", "failures", "transactionSuccessCount" ],
         "type" : "object"
       },
       "BulkRegisterPreviewResponse" : {
@@ -4134,6 +4170,20 @@
             },
             "type" : "array"
           },
+          "financeBulkFailureCodes" : {
+            "description" : "가계부 일괄 등록 실패 사유 코드 목록 (일괄 등록 응답 failedItems[].code 코드값)",
+            "items" : {
+              "$ref" : "#/components/schemas/EnumMeta"
+            },
+            "type" : "array"
+          },
+          "financeBulkItemKinds" : {
+            "description" : "가계부 일괄 등록 항목 종류 목록 (일괄 등록 응답 failedItems[].kind 코드값)",
+            "items" : {
+              "$ref" : "#/components/schemas/EnumMeta"
+            },
+            "type" : "array"
+          },
           "financeCategoryTypes" : {
             "description" : "재무 카테고리 유형 목록",
             "items" : {
@@ -4289,7 +4339,7 @@
             "type" : "array"
           }
         },
-        "required" : [ "apiKeyExpirySources", "apiKeyExpiryStatuses", "approvalRequired", "assetClasses", "benchmarkAssetTypes", "benchmarkEmptyReasons", "benchmarkEtf", "brokers", "currencies", "dateRangePresets", "dcaCashFlowModeDefault", "dcaCashFlowModes", "dcaExecutionStatuses", "dcaFrequencies", "dcaIndicators", "dcaOperators", "dcaShortfallPolicies", "dcaSizingTypes", "dcaSkipReasons", "etfBenchmarkSymbols", "financeAccountTypes", "financeCategoryTypes", "financeGroupRoles", "financeInvitationStatuses", "marketSessions", "markets", "nextOrdersSkipReasons", "notificationChannels", "notificationTypes", "orderDirections", "orderPreviewWarningCodes", "orderStatuses", "orderTimings", "orderTypes", "recurringModes", "strategyActionBlockReasons", "strategyActions", "strategyStatuses", "strategyTypes", "strategyValidationWarningCodes", "tickers", "userRoles", "userStatuses" ],
+        "required" : [ "apiKeyExpirySources", "apiKeyExpiryStatuses", "approvalRequired", "assetClasses", "benchmarkAssetTypes", "benchmarkEmptyReasons", "benchmarkEtf", "brokers", "currencies", "dateRangePresets", "dcaCashFlowModeDefault", "dcaCashFlowModes", "dcaExecutionStatuses", "dcaFrequencies", "dcaIndicators", "dcaOperators", "dcaShortfallPolicies", "dcaSizingTypes", "dcaSkipReasons", "etfBenchmarkSymbols", "financeAccountTypes", "financeBulkFailureCodes", "financeBulkItemKinds", "financeCategoryTypes", "financeGroupRoles", "financeInvitationStatuses", "marketSessions", "markets", "nextOrdersSkipReasons", "notificationChannels", "notificationTypes", "orderDirections", "orderPreviewWarningCodes", "orderStatuses", "orderTimings", "orderTypes", "recurringModes", "strategyActionBlockReasons", "strategyActions", "strategyStatuses", "strategyTypes", "strategyValidationWarningCodes", "tickers", "userRoles", "userStatuses" ],
         "type" : "object"
       },
       "MissingAccount" : {

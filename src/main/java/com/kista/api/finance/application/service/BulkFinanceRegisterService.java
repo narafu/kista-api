@@ -2,6 +2,10 @@ package com.kista.api.finance.application.service;
 
 import com.kista.api.finance.domain.model.AssetSnapshotCommand;
 import com.kista.api.finance.domain.model.BulkFinanceRegisterResult;
+import com.kista.api.finance.domain.model.BulkFinanceRegisterResult.FailedItem;
+import com.kista.api.finance.domain.model.BulkFinanceRegisterResult.FailureCode;
+import com.kista.api.finance.domain.model.BulkFinanceRegisterResult.Kind;
+import com.kista.api.finance.domain.model.MonthlyClosing;
 import com.kista.api.finance.domain.model.FinanceTransactionCommand;
 import com.kista.api.finance.application.port.output.AssetSnapshotPort;
 import com.kista.api.finance.application.port.output.FinanceCategoryPort;
@@ -16,6 +20,7 @@ import com.kista.api.finance.domain.model.BulkRegisterPreview.PathSegment;
 import com.kista.api.finance.domain.model.FinanceCategory;
 import com.kista.api.finance.domain.model.FinanceTransaction;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -28,13 +33,14 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.NoSuchElementException;
 import java.util.UUID;
 import java.util.function.Consumer;
-import java.util.function.Function;
 
 // 항목별 독립 처리 — AssetSnapshotService/FinanceTransactionService의 create()가 이미 자체 트랜잭션 경계라
 // 여기서 전체를 하나의 @Transactional로 묶지 않는다. 한 항목 실패가 나머지 항목 등록을 막지 않기 위함.
 // shareToGroup=true면 각 create가 원자적으로 그룹 소유로 생성한다(별도 share 전환 단계 없음).
+@Slf4j
 @Service
 @RequiredArgsConstructor
 public class BulkFinanceRegisterService {
@@ -61,29 +67,44 @@ public class BulkFinanceRegisterService {
             GroupShareSupport.requireCurrentGroup(financeGroupPort.findCurrentGroupId(userId));
         }
 
-        List<String> failures = new ArrayList<>();
+        List<FailedItem> failed = new ArrayList<>();
         // 자산은 지난달 기록을 이어 등록하는 경로라 삭제된 카테고리도 받는다(createCarriedOver — 미리보기가 그 항목을 포함한다)
-        int assetSuccess = processAll(assets, c -> assetSnapshotService.createCarriedOver(userId, shareToGroup, c),
-                AssetSnapshotCommand::memo, "자산", failures);
-        int txSuccess = processAll(transactions, c -> financeTransactionService.create(userId, shareToGroup, c),
-                FinanceTransactionCommand::memo, "거래", failures);
+        int assetSuccess = processAll(userId, assets, c -> assetSnapshotService.createCarriedOver(userId, shareToGroup, c),
+                Kind.ASSET, failed);
+        int txSuccess = processAll(userId, transactions, c -> financeTransactionService.create(userId, shareToGroup, c),
+                Kind.TRANSACTION, failed);
 
-        return new BulkFinanceRegisterResult(assetSuccess, txSuccess, failures);
+        return new BulkFinanceRegisterResult(assetSuccess, txSuccess, failed);
     }
 
-    // 항목별 독립 처리 — 하나 실패해도 나머지는 계속 진행하고 실패 사유만 수집
-    private <T> int processAll(List<T> items, Consumer<T> create, Function<T, String> labelOf,
-                                String kind, List<String> failures) {
+    // 항목별 독립 처리 — 하나 실패해도 나머지는 계속 진행하고 실패를 (종류, 요청 내 순번, 코드, 문구)로 수집
+    private <T> int processAll(UUID userId, List<T> items, Consumer<T> create, Kind kind, List<FailedItem> failed) {
         int success = 0;
-        for (T item : items) {
+        for (int index = 0; index < items.size(); index++) {
             try {
-                create.accept(item);
+                create.accept(items.get(index));
                 success++;
             } catch (Exception e) {
-                failures.add(kind + "(" + labelOf.apply(item) + "): " + e.getMessage());
+                failed.add(failure(userId, kind, index, e));
             }
         }
         return success;
+    }
+
+    // 실패 분류 — 마감·권한·검증 예외는 도메인 문구(사용자용 한국어 문장, ExceptionMessageFormatTest)를 그대로 싣는다.
+    // 없음은 id가 실린 문구라 고정 문구로, 그 밖의 예외(DB 오류 등)는 SQL·테이블명이 응답에 실리지 않게 고정 문구 + 서버 로그
+    private static FailedItem failure(UUID userId, Kind kind, int index, Exception e) {
+        return switch (e) {
+            case MonthlyClosing.MonthClosedException closed -> new FailedItem(kind, index, FailureCode.MONTH_CLOSED, closed.getMessage());
+            case SecurityException denied -> new FailedItem(kind, index, FailureCode.ACCESS_DENIED, denied.getMessage());
+            case NoSuchElementException _ -> new FailedItem(kind, index, FailureCode.NOT_FOUND, "카테고리나 계좌를 찾을 수 없습니다.");
+            case IllegalArgumentException invalid -> new FailedItem(kind, index, FailureCode.INVALID, invalid.getMessage());
+            case IllegalStateException invalid -> new FailedItem(kind, index, FailureCode.INVALID, invalid.getMessage());
+            default -> {
+                log.error("[userId={}] 일괄 등록 항목 실패: kind={}, index={}", userId, kind, index, e);
+                yield new FailedItem(kind, index, FailureCode.FAILED, "등록하지 못했습니다. 잠시 후 다시 시도해 주세요.");
+            }
+        };
     }
 
     // 소스월의 거래·스냅샷을 카테고리 계층 그룹 트리로 묶는다 (kista-ui bulkRegisterPreview.ts 이식)

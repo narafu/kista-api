@@ -3,6 +3,9 @@ package com.kista.api.finance.application.service;
 import com.kista.api.finance.domain.model.AssetClass;
 import com.kista.api.finance.domain.model.AssetSnapshotCommand;
 import com.kista.api.finance.domain.model.BulkFinanceRegisterResult;
+import com.kista.api.finance.domain.model.BulkFinanceRegisterResult.FailedItem;
+import com.kista.api.finance.domain.model.BulkFinanceRegisterResult.FailureCode;
+import com.kista.api.finance.domain.model.BulkFinanceRegisterResult.Kind;
 import com.kista.api.finance.domain.model.FinanceTransactionCommand;
 import com.kista.api.finance.domain.model.Market;
 import com.kista.api.finance.domain.model.MonthlyClosing;
@@ -70,8 +73,9 @@ class BulkFinanceRegisterServiceTest {
         BulkFinanceRegisterResult result = service.register(userId, false, List.of(asset1, asset2), List.of());
 
         assertThat(result.assetSuccessCount()).isEqualTo(1);
-        assertThat(result.failures()).hasSize(1);
-        assertThat(result.failures().getFirst()).contains("메모1", "카테고리 없음");
+        // 항목 식별은 메모가 아니라 요청 내 순번(L17) — 예전엔 "자산(메모1): …"으로 메모가 비면 "자산(null)"이었다
+        assertThat(result.failedItems()).containsExactly(new FailedItem(Kind.ASSET, 0, FailureCode.INVALID, "카테고리 없음"));
+        assertThat(result.failures()).containsExactly("자산 1번째: 카테고리 없음");
         verify(assetSnapshotService, times(1)).createCarriedOver(eq(userId), eq(false), argThat(c -> c.memo().equals("메모2")));
     }
 
@@ -86,8 +90,11 @@ class BulkFinanceRegisterServiceTest {
         BulkFinanceRegisterResult result = service.register(userId, false, List.of(closed, open), List.of());
 
         assertThat(result.assetSuccessCount()).isEqualTo(1);
-        assertThat(result.failures()).hasSize(1);
-        assertThat(result.failures().getFirst()).contains("마감월자산", "기록 점검이 완료된 달");
+        assertThat(result.failedItems()).singleElement().satisfies(f -> {
+            assertThat(f.code()).isEqualTo(FailureCode.MONTH_CLOSED);
+            assertThat(f.index()).isZero();
+            assertThat(f.message()).contains("기록 점검이 완료된 달");
+        });
         verify(assetSnapshotService, times(1)).createCarriedOver(eq(userId), eq(false), argThat(c -> c.memo().equals("정상월자산")));
     }
 
@@ -136,7 +143,29 @@ class BulkFinanceRegisterServiceTest {
                 userId, true, List.of(), List.of(tx("거래1"), tx("거래2")));
 
         assertThat(result.transactionSuccessCount()).isEqualTo(1);
-        assertThat(result.failures()).hasSize(1);
-        assertThat(result.failures().getFirst()).contains("거래1");
+        assertThat(result.failedItems()).containsExactly(
+                new FailedItem(Kind.TRANSACTION, 0, FailureCode.INVALID, "이미 다른 그룹에 공유된 항목입니다"));
+    }
+
+    @Test
+    void L17_권한_없음은_도메인_문구를_싣고_없음과_DB_오류는_내부_정보_없는_고정_문구다() {
+        // 거래 0번: 권한(403 사유) / 1번: 없는 카테고리(id 실린 문구) / 2번: DB 오류(SQL·테이블명 실린 문구) / 3번: 성공
+        doThrow(new SecurityException("카테고리에 대한 접근 권한이 없습니다"))
+                .when(financeTransactionService).create(eq(userId), eq(false), argThat(c -> c.memo().equals("권한")));
+        doThrow(new java.util.NoSuchElementException("카테고리를 찾을 수 없습니다: 3f2c…"))
+                .when(financeTransactionService).create(eq(userId), eq(false), argThat(c -> c.memo().equals("없음")));
+        doThrow(new org.springframework.dao.DataIntegrityViolationException(
+                "ERROR: value too long for type character varying(255) [insert into finance.finance_transactions ...]"))
+                .when(financeTransactionService).create(eq(userId), eq(false), argThat(c -> c.memo().equals("DB")));
+
+        BulkFinanceRegisterResult result = service.register(userId, false, List.of(),
+                List.of(tx("권한"), tx("없음"), tx("DB"), tx("정상")));
+
+        assertThat(result.transactionSuccessCount()).isEqualTo(1);
+        assertThat(result.failedItems()).containsExactly(
+                new FailedItem(Kind.TRANSACTION, 0, FailureCode.ACCESS_DENIED, "카테고리에 대한 접근 권한이 없습니다"),
+                new FailedItem(Kind.TRANSACTION, 1, FailureCode.NOT_FOUND, "카테고리나 계좌를 찾을 수 없습니다."),
+                new FailedItem(Kind.TRANSACTION, 2, FailureCode.FAILED, "등록하지 못했습니다. 잠시 후 다시 시도해 주세요."));
+        assertThat(String.join("\n", result.failures())).doesNotContain("finance_transactions", "varying", "3f2c");
     }
 }

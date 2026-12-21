@@ -4,6 +4,7 @@ import com.kista.api.benchmark.domain.model.BenchmarkAssetType;
 import com.kista.api.benchmark.domain.model.BenchmarkEmptyReason;
 import com.kista.api.benchmark.domain.model.EtfBenchmarkSymbol;
 import com.kista.api.finance.domain.model.AssetClass;
+import com.kista.api.finance.domain.model.BulkFinanceRegisterResult;
 import com.kista.api.finance.domain.model.FinanceAccount;
 import com.kista.api.finance.domain.model.FinanceCategory;
 import com.kista.api.finance.domain.model.FinanceGroup;
@@ -102,6 +103,8 @@ public final class MetaEnumRegistry {
             new Spec<>("benchmarkEmptyReasons", BenchmarkEmptyReason.class, BenchmarkEmptyReason::getLabel),
             new Spec<>("financeInvitationStatuses", FinanceGroupInvitation.Status.class, FinanceGroupInvitation.Status::getLabel),
             new Spec<>("financeGroupRoles", FinanceGroup.MemberRole.class, FinanceGroup.MemberRole::getLabel),
+            new Spec<>("financeBulkItemKinds", BulkFinanceRegisterResult.Kind.class, BulkFinanceRegisterResult.Kind::getLabel),
+            new Spec<>("financeBulkFailureCodes", BulkFinanceRegisterResult.FailureCode.class, BulkFinanceRegisterResult.FailureCode::getLabel),
             new Spec<>("nextOrdersSkipReasons", NextOrdersPreview.SkipReason.class, NextOrdersPreview.SkipReason::getLabel),
             new Spec<>("strategyActions", StrategyAction.class, StrategyAction::getLabel),
             new Spec<>("strategyActionBlockReasons", StrategyAction.BlockReason.class, StrategyAction.BlockReason::getLabel),
