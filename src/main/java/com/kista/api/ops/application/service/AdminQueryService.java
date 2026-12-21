@@ -122,14 +122,13 @@ public class AdminQueryService {
     }
 
     // from/to null = inactiveDays 기준
-    public AdminAnomalies getAnomalies(int inactiveDays, LocalDate from, LocalDate to) {
+    public AdminAnomalies getAnomalies(int inactiveDays) {
         if (inactiveDays < 1) {
             throw new IllegalArgumentException("비활성 기준 일수는 1일 이상이어야 합니다.");
         }
-        LocalDate today = LocalDate.now(clock);
-        LocalDate rangeFrom = from != null ? from : today.minusDays(inactiveDays);
-        LocalDate rangeTo   = to   != null ? to   : today;
-        KstDateRange.of(rangeFrom, rangeTo); // 다른 기간 조회와 같은 규칙 — 시작일이 종료일보다 늦으면 IAE(400)
+        // 비활성 판정 창: 오늘부터 inactiveDays일 전까지(양끝 포함) — 화면은 기준 일수(7·14·30일)만 고른다
+        LocalDate rangeTo = LocalDate.now(clock);
+        LocalDate rangeFrom = rangeTo.minusDays(inactiveDays);
         List<AccountSummaryResponse> allAccounts = listAccounts();
 
         // 배치 조회: 모든 계좌의 전략을 한 번에 조회 (N+1 방지)

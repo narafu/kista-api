@@ -152,11 +152,6 @@
       },
       "AdminAccountItem" : {
         "properties" : {
-          "accountNo" : {
-            "description" : "원본 계좌번호 (ADMIN 전용)",
-            "example" : "12345678-01",
-            "type" : [ "string", "null" ]
-          },
           "accountNoMasked" : {
             "description" : "마스킹된 계좌번호",
             "example" : "****1234",
@@ -7375,7 +7370,7 @@
     },
     "/api/admin/logs/anomalies" : {
       "get" : {
-        "description" : "일시중지·비활성 계좌 목록을 반환합니다. inactiveDays는 1 이상(기본 7), 기간을 주지 않을 때 오늘부터 거슬러 볼 일수입니다. 기간: range(메타 dateRangePresets) 또는 from·to, 함께 쓰면 400. 시작일이 종료일보다 늦으면 400.",
+        "description" : "일시중지 전략이 있는 계좌와, 활성 전략이 있지만 최근 inactiveDays일(오늘 포함, 1 이상·기본 7) 동안 거래가 없는 계좌를 반환합니다. 계좌번호는 마스킹 값만 싣습니다.",
         "operationId" : "getAnomalies",
         "parameters" : [ {
           "in" : "query",
@@ -7385,36 +7380,6 @@
             "default" : 7,
             "format" : "int32",
             "type" : "integer"
-          }
-        }, {
-          "description" : "기간 프리셋 코드(메타 dateRangePresets). from·to와 함께 쓰면 400",
-          "in" : "query",
-          "name" : "range",
-          "required" : false,
-          "schema" : {
-            "description" : "기간 프리셋 코드(메타 dateRangePresets). from·to와 함께 쓰면 400",
-            "enum" : [ "LAST_7_DAYS", "LAST_30_DAYS", "LAST_90_DAYS", "LAST_180_DAYS", "LAST_3_MONTHS", "LAST_6_MONTHS", "LAST_1_YEAR", "LAST_5_YEARS", "YEAR_TO_DATE", "ALL" ],
-            "type" : [ "string", "null" ]
-          }
-        }, {
-          "description" : "시작일(KST, 포함). range와 함께 쓰면 400",
-          "in" : "query",
-          "name" : "from",
-          "required" : false,
-          "schema" : {
-            "description" : "시작일(KST, 포함). range와 함께 쓰면 400",
-            "format" : "date",
-            "type" : [ "string", "null" ]
-          }
-        }, {
-          "description" : "종료일(KST, 포함). range와 함께 쓰면 400",
-          "in" : "query",
-          "name" : "to",
-          "required" : false,
-          "schema" : {
-            "description" : "종료일(KST, 포함). range와 함께 쓰면 400",
-            "format" : "date",
-            "type" : [ "string", "null" ]
           }
         } ],
         "responses" : {

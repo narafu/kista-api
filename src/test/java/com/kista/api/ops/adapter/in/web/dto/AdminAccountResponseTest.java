@@ -21,7 +21,6 @@ class AdminAccountResponseTest {
         assertThat(AdminAccountResponse.from(meritz, null, List.of()).accountNoMasked()).isNull();
         AdminAccountItem item = AdminAccountItem.from(meritz, Map.of());
         assertThat(item.accountNoMasked()).isNull();
-        assertThat(item.accountNo()).isNull();
     }
 
     @Test
