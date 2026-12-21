@@ -6,6 +6,7 @@ import com.kista.api.finance.domain.model.FinanceTransactionCursor;
 import com.kista.api.finance.domain.model.FinanceTransactionPageQuery;
 import com.kista.api.finance.domain.model.FinanceTransactionPageRow;
 import com.kista.api.finance.domain.model.FinanceTransactionSort;
+import com.kista.api.finance.domain.model.LedgerActivity;
 import jakarta.persistence.EntityManager;
 import org.hibernate.query.NativeQuery;
 import com.kista.api.finance.application.port.output.FinanceTransactionPort;
@@ -35,6 +36,25 @@ public class FinanceTransactionPersistenceAdapter implements FinanceTransactionP
         return jpaRepository.findMyScope(userId, currentGroupId, from, to).stream()
                 .map(FinanceTransactionEntity::toDomain)
                 .toList();
+    }
+
+    @Override
+    public LedgerActivity ledgerActivity(UUID userId, UUID groupId, LocalDate from, LocalDate to) {
+        // 장부 범위: 내 개인 ∪ 현재 그룹 기록 ∪ 현재 그룹 활성 멤버의 개인 기록. 거래·자산을 합쳐 기간 무관·기간 안 유무를 한 번에
+        String scope = "deleted_at IS NULL AND ((group_id IS NULL AND user_id IN (SELECT CAST(:userId AS uuid) UNION "
+                + "SELECT m.user_id FROM finance.finance_group_members m WHERE m.group_id = CAST(:groupId AS uuid) AND m.deleted_at IS NULL)) "
+                + "OR group_id = CAST(:groupId AS uuid))";
+        String sql = "SELECT EXISTS (SELECT 1 FROM finance.finance_transactions WHERE " + scope + ") "
+                + "OR EXISTS (SELECT 1 FROM finance.finance_asset_snapshots WHERE " + scope + "), "
+                + "EXISTS (SELECT 1 FROM finance.finance_transactions WHERE " + scope + " AND transaction_date BETWEEN :from AND :to) "
+                + "OR EXISTS (SELECT 1 FROM finance.finance_asset_snapshots WHERE " + scope + " AND entry_date BETWEEN :from AND :to)";
+        Object[] row = (Object[]) entityManager.createNativeQuery(sql)
+                .setParameter("userId", userId)
+                .setParameter("groupId", groupId)
+                .setParameter("from", from)
+                .setParameter("to", to)
+                .getSingleResult();
+        return new LedgerActivity((Boolean) row[0], (Boolean) row[1]);
     }
 
     @Override

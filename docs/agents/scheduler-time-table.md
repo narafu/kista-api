@@ -51,7 +51,7 @@
 
 | 작업 | 실행 시점 | 락 TTL | 용도 |
 |---|---:|---:|---|
-| 가계부 등록 리마인더 (`FinanceRegistrationReminderScheduler`) | 매월 말일 21:00 KST | 30m | 이번 달 가계부 미등록 사용자 알림 |
+| 가계부 등록 리마인더 (`FinanceRegistrationReminderScheduler`) | 매월 말일 21:00 KST | 30m | 가계부 기록이 있는 ACTIVE 사용자 중 이번 달 장부(내 개인·현재 그룹·그룹원 개인) 기록이 없는 사람에게 알림 — 가계부를 쓴 적 없는 사용자는 제외 |
 
 ## 참고
 
