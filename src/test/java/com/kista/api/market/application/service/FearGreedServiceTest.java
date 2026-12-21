@@ -1,5 +1,6 @@
 package com.kista.api.market.application.service;
 
+import com.kista.api.market.domain.model.FearGreedSource;
 import com.kista.api.market.application.port.output.CnnFearGreedPort;
 import com.kista.api.market.application.port.output.CnnFearGreedPort.CnnFearGreedData;
 import com.kista.api.market.application.port.output.FearGreedSnapshotPort;
@@ -44,7 +45,7 @@ class FearGreedServiceTest {
         MockitoAnnotations.openMocks(this);
         fearGreedService = new FearGreedService(cnnFearGreedPort, fearGreedSnapshotPort);
         fearGreedService.retryDelays = List.of(Duration.ZERO, Duration.ZERO);
-        when(fearGreedSnapshotPort.findLatestSnapshotDate("CNN")).thenReturn(Optional.empty());
+        when(fearGreedSnapshotPort.findLatestSnapshotDate(FearGreedSource.CNN)).thenReturn(Optional.empty());
     }
 
     private static CnnFearGreedData data(double score, Instant observedAt) {
@@ -61,7 +62,7 @@ class FearGreedServiceTest {
         ArgumentCaptor<FearGreedSnapshot> captor = ArgumentCaptor.forClass(FearGreedSnapshot.class);
         verify(fearGreedSnapshotPort, times(1)).save(captor.capture());
         FearGreedSnapshot saved = captor.getValue();
-        assertThat(saved.source()).isEqualTo("CNN");
+        assertThat(saved.source()).isEqualTo(FearGreedSource.CNN);
         assertThat(saved.snapshotDate()).isEqualTo(COLLECTED_AT);
         assertThat(saved.value()).isEqualTo(70);
         assertThat(saved.rating()).isEqualTo(FearGreedRating.GREED);
@@ -93,7 +94,7 @@ class FearGreedServiceTest {
     @DisplayName("CNN 기준 시각이 직전 저장보다 늦지 않으면 같은 값이라 저장하지 않는다")
     void fetchAndSave_notNewerThanLatest_skipsSave() {
         Instant latest = COLLECTED_AT.minus(Duration.ofHours(5));
-        when(fearGreedSnapshotPort.findLatestSnapshotDate("CNN")).thenReturn(Optional.of(latest));
+        when(fearGreedSnapshotPort.findLatestSnapshotDate(FearGreedSource.CNN)).thenReturn(Optional.of(latest));
         when(cnnFearGreedPort.fetch()).thenReturn(data(40, latest.minus(Duration.ofHours(1))));
 
         fearGreedService.fetchAndSave(COLLECTED_AT);
@@ -105,7 +106,7 @@ class FearGreedServiceTest {
     @DisplayName("CNN 기준 시각이 직전 저장보다 늦으면 저장한다")
     void fetchAndSave_newerThanLatest_saves() {
         Instant latest = COLLECTED_AT.minus(Duration.ofDays(1));
-        when(fearGreedSnapshotPort.findLatestSnapshotDate("CNN")).thenReturn(Optional.of(latest));
+        when(fearGreedSnapshotPort.findLatestSnapshotDate(FearGreedSource.CNN)).thenReturn(Optional.of(latest));
         when(cnnFearGreedPort.fetch()).thenReturn(data(40, COLLECTED_AT.minus(Duration.ofHours(1))));
 
         fearGreedService.fetchAndSave(COLLECTED_AT);
@@ -116,7 +117,7 @@ class FearGreedServiceTest {
     @Test
     @DisplayName("기준 시각이 없으면 예전처럼 저장한다")
     void fetchAndSave_noObservedAt_saves() {
-        when(fearGreedSnapshotPort.findLatestSnapshotDate("CNN")).thenReturn(Optional.of(COLLECTED_AT.minus(Duration.ofHours(5))));
+        when(fearGreedSnapshotPort.findLatestSnapshotDate(FearGreedSource.CNN)).thenReturn(Optional.of(COLLECTED_AT.minus(Duration.ofHours(5))));
         when(cnnFearGreedPort.fetch()).thenReturn(data(40, null));
 
         fearGreedService.fetchAndSave(COLLECTED_AT);
@@ -128,7 +129,7 @@ class FearGreedServiceTest {
     @DisplayName("새 값 없이 5일이 넘으면 CNN 갱신 중단으로 보고 실패시킨다")
     void fetchAndSave_staleBeyondThreshold_throws() {
         Instant latest = COLLECTED_AT.minus(Duration.ofDays(6));
-        when(fearGreedSnapshotPort.findLatestSnapshotDate("CNN")).thenReturn(Optional.of(latest));
+        when(fearGreedSnapshotPort.findLatestSnapshotDate(FearGreedSource.CNN)).thenReturn(Optional.of(latest));
         when(cnnFearGreedPort.fetch()).thenReturn(data(40, latest.minus(Duration.ofHours(1))));
 
         assertThatThrownBy(() -> fearGreedService.fetchAndSave(COLLECTED_AT))

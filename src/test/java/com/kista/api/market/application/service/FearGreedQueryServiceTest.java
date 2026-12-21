@@ -49,7 +49,7 @@ class FearGreedQueryServiceTest {
     }
 
     private static FearGreedSnapshot crypto(String utcMidnight, int value) {
-        return FearGreedSnapshot.of("CRYPTO", Instant.parse(utcMidnight), value, FearGreedRating.NEUTRAL);
+        return FearGreedSnapshot.of(FearGreedSource.CRYPTO, Instant.parse(utcMidnight), value, FearGreedRating.NEUTRAL);
     }
 
     private static List<FearGreedSnapshot> history(FearGreedSnapshot... snapshots) {
@@ -58,15 +58,15 @@ class FearGreedQueryServiceTest {
 
     @Test
     void getRecent_passes_source_and_since_cutoff() {
-        var snap = new FearGreedSnapshot(null, "CNN", Instant.parse("2026-06-22T00:00:00Z"), 72, FearGreedRating.GREED, null);
-        when(port.findBySourceSince(eq("CNN"), any(Instant.class)))
+        var snap = new FearGreedSnapshot(null, FearGreedSource.CNN, Instant.parse("2026-06-22T00:00:00Z"), 72, FearGreedRating.GREED, null);
+        when(port.findBySourceSince(eq(FearGreedSource.CNN), any(Instant.class)))
                 .thenReturn(List.of(snap));
 
         List<FearGreedSnapshot> result = service.getRecent(FearGreedSource.CNN, 90);
 
         assertThat(result).containsExactly(snap);
         ArgumentCaptor<Instant> since = ArgumentCaptor.forClass(Instant.class);
-        verify(port).findBySourceSince(eq("CNN"), since.capture());
+        verify(port).findBySourceSince(eq(FearGreedSource.CNN), since.capture());
         // 90일 전 KST 자정으로 조회해야 함
         Instant expected = LocalDate.of(2026, 10, 20).minusDays(90)
                 .atStartOfDay(ZoneId.of("Asia/Seoul"))
@@ -77,11 +77,11 @@ class FearGreedQueryServiceTest {
 
     @Test
     void getRecent_returns_latest_snapshot_per_kst_day() {
-        var day1Morning = new FearGreedSnapshot(null, "CNN", Instant.parse("2026-06-21T00:00:00Z"), 40, FearGreedRating.FEAR, null);
-        var day1Evening = new FearGreedSnapshot(null, "CNN", Instant.parse("2026-06-21T09:00:00Z"), 55, FearGreedRating.NEUTRAL, null);
-        var day2Morning = new FearGreedSnapshot(null, "CNN", Instant.parse("2026-06-22T00:00:00Z"), 60, FearGreedRating.GREED, null);
-        var day2Evening = new FearGreedSnapshot(null, "CNN", Instant.parse("2026-06-22T09:00:00Z"), 72, FearGreedRating.GREED, null);
-        when(port.findBySourceSince(eq("CNN"), any(Instant.class)))
+        var day1Morning = new FearGreedSnapshot(null, FearGreedSource.CNN, Instant.parse("2026-06-21T00:00:00Z"), 40, FearGreedRating.FEAR, null);
+        var day1Evening = new FearGreedSnapshot(null, FearGreedSource.CNN, Instant.parse("2026-06-21T09:00:00Z"), 55, FearGreedRating.NEUTRAL, null);
+        var day2Morning = new FearGreedSnapshot(null, FearGreedSource.CNN, Instant.parse("2026-06-22T00:00:00Z"), 60, FearGreedRating.GREED, null);
+        var day2Evening = new FearGreedSnapshot(null, FearGreedSource.CNN, Instant.parse("2026-06-22T09:00:00Z"), 72, FearGreedRating.GREED, null);
+        when(port.findBySourceSince(eq(FearGreedSource.CNN), any(Instant.class)))
                 .thenReturn(List.of(day1Morning, day1Evening, day2Morning, day2Evening));
 
         List<FearGreedSnapshot> result = service.getRecent(FearGreedSource.CNN, 90);
@@ -155,8 +155,8 @@ class FearGreedQueryServiceTest {
 
     @Test
     void cnn_is_unaffected_by_crypto_failure() {
-        var snap = new FearGreedSnapshot(null, "CNN", Instant.parse("2026-10-20T00:00:00Z"), 72, FearGreedRating.GREED, null);
-        when(port.findBySourceSince(eq("CNN"), any(Instant.class))).thenReturn(List.of(snap));
+        var snap = new FearGreedSnapshot(null, FearGreedSource.CNN, Instant.parse("2026-10-20T00:00:00Z"), 72, FearGreedRating.GREED, null);
+        when(port.findBySourceSince(eq(FearGreedSource.CNN), any(Instant.class))).thenReturn(List.of(snap));
         when(cryptoPort.fetchHistory(anyInt())).thenThrow(new IllegalStateException("alternative.me down"));
 
         // CRYPTO는 빈 이력(null이 아님), CNN은 그대로
@@ -167,16 +167,16 @@ class FearGreedQueryServiceTest {
     @Test
     void days_zero_collapses_to_last_per_kst_iso_week_with_boundary() {
         // KST 월요일 00:00 직전(일요일 23:59)은 앞 주, 직후(월 00:00)는 새 주
-        var sunLate = FearGreedSnapshot.of("CNN", Instant.parse("2026-10-18T14:59:00Z"), 40, FearGreedRating.FEAR); // KST 10-18(일) 23:59
-        var monStart = FearGreedSnapshot.of("CNN", Instant.parse("2026-10-18T15:00:00Z"), 50, FearGreedRating.NEUTRAL); // KST 10-19(월) 00:00
-        var wedB = FearGreedSnapshot.of("CNN", Instant.parse("2026-10-21T03:00:00Z"), 60, FearGreedRating.GREED);
-        when(port.findBySourceSince(eq("CNN"), any(Instant.class))).thenReturn(List.of(sunLate, monStart, wedB));
+        var sunLate = FearGreedSnapshot.of(FearGreedSource.CNN, Instant.parse("2026-10-18T14:59:00Z"), 40, FearGreedRating.FEAR); // KST 10-18(일) 23:59
+        var monStart = FearGreedSnapshot.of(FearGreedSource.CNN, Instant.parse("2026-10-18T15:00:00Z"), 50, FearGreedRating.NEUTRAL); // KST 10-19(월) 00:00
+        var wedB = FearGreedSnapshot.of(FearGreedSource.CNN, Instant.parse("2026-10-21T03:00:00Z"), 60, FearGreedRating.GREED);
+        when(port.findBySourceSince(eq(FearGreedSource.CNN), any(Instant.class))).thenReturn(List.of(sunLate, monStart, wedB));
 
         List<FearGreedSnapshot> result = service.getRecent(FearGreedSource.CNN, 0);
 
         assertThat(result).containsExactly(sunLate, wedB); // 앞 주 마지막=일요일 23:59, 이번 주(진행 중) 마지막=wedB(=실제 최신값)
         var since = ArgumentCaptor.forClass(Instant.class);
-        verify(port).findBySourceSince(eq("CNN"), since.capture());
+        verify(port).findBySourceSince(eq(FearGreedSource.CNN), since.capture());
         assertThat(since.getValue()).isEqualTo(Instant.EPOCH);
     }
 
@@ -195,8 +195,8 @@ class FearGreedQueryServiceTest {
 
     @Test
     void days_zero_crypto_failure_keeps_cnn() {
-        var snap = FearGreedSnapshot.of("CNN", Instant.parse("2026-10-20T00:00:00Z"), 72, FearGreedRating.GREED);
-        when(port.findBySourceSince(eq("CNN"), any(Instant.class))).thenReturn(List.of(snap));
+        var snap = FearGreedSnapshot.of(FearGreedSource.CNN, Instant.parse("2026-10-20T00:00:00Z"), 72, FearGreedRating.GREED);
+        when(port.findBySourceSince(eq(FearGreedSource.CNN), any(Instant.class))).thenReturn(List.of(snap));
         when(cryptoPort.fetchHistory(anyInt())).thenThrow(new IllegalStateException("down"));
 
         assertThat(service.getRecent(FearGreedSource.CRYPTO, 0)).isEmpty();

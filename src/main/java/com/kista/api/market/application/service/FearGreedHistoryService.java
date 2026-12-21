@@ -27,7 +27,7 @@ class FearGreedHistoryService implements FearGreedHistoryPort {
     @Override
     public List<FearGreedReading> findSince(Instant since) {
         // 정수 지수를 BigDecimal로 바꿔 DCA 조건 평가 타입에 맞춘다
-        return fearGreedSnapshotPort.findBySourceSince(FearGreedSource.CNN.name(), since).stream()
+        return fearGreedSnapshotPort.findBySourceSince(FearGreedSource.CNN, since).stream()
                 .map(snapshot -> new FearGreedReading(snapshot.snapshotDate(), BigDecimal.valueOf(snapshot.value())))
                 .toList();
     }
@@ -35,6 +35,6 @@ class FearGreedHistoryService implements FearGreedHistoryPort {
     @Override
     public @Nullable Instant earliest() {
         // 이력이 비어 있으면 null — 호출부가 공포탐욕 조건을 400으로 거부한다
-        return fearGreedSnapshotPort.findEarliestSnapshotDate(FearGreedSource.CNN.name()).orElse(null);
+        return fearGreedSnapshotPort.findEarliestSnapshotDate(FearGreedSource.CNN).orElse(null);
     }
 }

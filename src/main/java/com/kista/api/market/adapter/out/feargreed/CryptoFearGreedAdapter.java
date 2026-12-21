@@ -48,7 +48,7 @@ public class CryptoFearGreedAdapter { // 구현 하나뿐이라 포트 없이 �
     private static @Nullable FearGreedSnapshot toSnapshot(FngEntry e) {
         try {
             FearGreedScore score = FearGreedScore.of(Double.parseDouble(e.value()));
-            return FearGreedSnapshot.of(FearGreedSource.CRYPTO.name(),
+            return FearGreedSnapshot.of(FearGreedSource.CRYPTO,
                     Instant.ofEpochSecond(Long.parseLong(e.timestamp())), // UTC 00:00 = KST 같은 날 09:00이라 KST 일자 그대로
                     score.rounded(),
                     FearGreedRating.fromLabelOrScore(e.valueClassification(), score));
