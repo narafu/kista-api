@@ -7,7 +7,7 @@ import java.util.List;
 import java.util.UUID;
 
 public interface MonthlyClosingPort {
-    // 내 개인 마감 행 ∪ 현재 그룹 마감 행(currentGroupId는 무그룹 유저면 null — 개인 행만). 월별 합치기는 서비스가 한다.
+    // 내 개인 마감 행 ∪ 현재 그룹 마감 행(scope.groupId()는 무그룹 유저면 null — 개인 행만). 월별 합치기는 서비스가 한다.
     List<MonthlyClosing> findActiveScope(FinanceScope scope);
 
     // (group_id, month) 유니크 제약 위 upsert — 어댑터가 ON CONFLICT로 race 없이 처리

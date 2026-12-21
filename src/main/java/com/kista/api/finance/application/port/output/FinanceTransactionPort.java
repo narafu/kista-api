@@ -14,11 +14,11 @@ import java.util.UUID;
 
 public interface FinanceTransactionPort {
     // 집계·일괄 등록 미리보기 입력 — from/to는 선택적 필터(null이면 무시), 순서는 보장하지 않는다.
-    // currentGroupId는 무그룹 유저면 null(개인 데이터만 조회).
+    // scope.groupId()는 무그룹 유저면 null(개인 데이터만 조회).
     List<FinanceTransaction> findMyScope(FinanceScope scope, LocalDate from, LocalDate to);
 
-    // 등록 리마인더용 기록 유무(거래·자산 합산) — 범위는 userId 개인 ∪ groupId 그룹 기록 ∪ 그 그룹 활성 멤버의 개인 기록
-    // ("그룹 내 누구든 등록했으면 스킵"). 기간 무관 유무와 [from, to] 안 유무를 한 쿼리(EXISTS)로 본다
+    // 등록 리마인더용 기록 유무(거래·자산 합산) — 기간 무관 유무는 내 개인 ∪ 현재 그룹 기록만,
+    // [from, to] 안 유무는 현재 그룹 활성 멤버의 개인 기록까지 본다("그룹 내 누구든 등록했으면 스킵"). 한 쿼리(EXISTS)로 조회
     LedgerActivity ledgerActivity(FinanceScope scope, LocalDate from, LocalDate to);
 
     // keyset 페이지 조회 — query.limit건까지 정렬 순서대로 반환

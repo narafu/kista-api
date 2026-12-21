@@ -10,7 +10,7 @@ import java.util.Optional;
 import java.util.UUID;
 
 public interface AssetSnapshotPort {
-    // from/to/filterUserId는 선택적 필터 — null이면 무시. entryDate 최신순. currentGroupId는 무그룹 유저면 null.
+    // from/to/filterUserId는 선택적 필터 — null이면 무시. entryDate 최신순. scope.groupId()는 무그룹 유저면 null.
     List<AssetSnapshot> findMyScope(FinanceScope scope, LocalDate from, LocalDate to, UUID filterUserId);
 
     Optional<AssetSnapshot> findById(UUID id);
@@ -21,7 +21,7 @@ public interface AssetSnapshotPort {
     }
 
     AssetSnapshot save(AssetSnapshot snapshot);
-    // 계좌에 연결된 활성 자산 기록이 요청자 범위(내 개인 ∪ 현재 그룹, currentGroupId null이면 개인만) 안에 있는가 — 계좌 삭제 검사.
+    // 계좌에 연결된 활성 자산 기록이 요청자 범위(내 개인 ∪ 현재 그룹, scope.groupId() null이면 개인만) 안에 있는가 — 계좌 삭제 검사.
     // 범위 밖 연결(그룹을 떠난 사람의 개인 기록이 그룹 계좌를, 그룹 기록이 떠난 사람의 개인 계좌를 가리키는 것)은 요청자가 보지도
     // 풀지도 못하므로 막지 않는다 — 계좌는 소프트 삭제라 그 기록은 계좌 이름을 그대로 보여 준다
     boolean existsVisibleByAccountId(UUID accountId, FinanceScope scope);

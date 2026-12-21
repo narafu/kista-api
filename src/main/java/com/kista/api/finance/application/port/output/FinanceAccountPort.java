@@ -13,7 +13,7 @@ import java.util.Optional;
 import java.util.UUID;
 
 public interface FinanceAccountPort {
-    // currentGroupId는 무그룹 유저면 null(개인 계좌만 조회).
+    // scope.groupId()는 무그룹 유저면 null(개인 계좌만 조회).
     List<FinanceAccount> findMyScope(FinanceScope scope);
     // 삭제된 계좌도 조회됨 — 과거 자산 기록 렌더링(AssetSnapshotQueryService.views) 전용. 수정·삭제 같은
     // 쓰기 경로에서 쓰면 안 됨(FinanceAccount에 deletedAt 필드가 없어 save()가 merge 시 삭제 상태를
