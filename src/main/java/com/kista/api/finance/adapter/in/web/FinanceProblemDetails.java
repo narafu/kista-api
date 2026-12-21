@@ -27,6 +27,7 @@ class FinanceProblemDetails implements ProblemDetailMappingContributor {
                 FinanceAccount.DuplicateAccountNoException.class,             CONFLICT,
                 FinanceAccount.LinkedAssetSnapshotsException.class,           CONFLICT,
                 FinanceCategory.DuplicateNameException.class,                 CONFLICT,
+                FinanceCategory.SubtreeConflictException.class,               CONFLICT,
                 FinanceGroupInvitation.InvalidInvitationStateException.class, CONFLICT,
                 FinanceGroup.MembershipConflictException.class,               CONFLICT,
                 MonthlyClosing.MonthClosedException.class,                    new Mapping(HttpStatus.CONFLICT, "Conflict", ErrorCode.MONTH_CLOSED));

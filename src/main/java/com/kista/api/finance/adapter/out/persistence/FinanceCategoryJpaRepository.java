@@ -6,6 +6,7 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
 import java.time.Instant;
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -29,25 +30,52 @@ interface FinanceCategoryJpaRepository extends JpaRepository<FinanceCategoryEnti
     // 쓰기 경로(update/updateSystem) 전용 — 삭제된 카테고리는 제외해 save() merge로 조용히 되살아나는 것을 막는다
     Optional<FinanceCategoryEntity> findByIdAndDeletedAtIsNull(UUID id);
 
-    // 소프트 삭제 시 모든 하위 세대(임의 depth) 동반 — recursive CTE로 전체 서브트리 조회 후 일괄 UPDATE.
-    // 이미 삭제된 행은 시각을 덮어쓰지 않는다 — 복구가 "같은 시각에 함께 지운 행"만 되살리는 기준이다
-    @Modifying
+    // 하위 트리 연쇄 변경의 공통 범위(L6): 대상(r)과 같은 장부(그룹이면 같은 group_id, 개인·시스템이면 같은 user_id·group_id NULL)인
+    // 하위만 따라 내려간다 — 다른 장부 하위(하위 소유 강제 이전 데이터)는 바뀌지 않고 그 아래로도 내려가지 않는다.
+    String SAME_LEDGER_CHILD = "c.group_id IS NOT DISTINCT FROM r.group_id " +
+            "AND (r.group_id IS NOT NULL OR c.user_id IS NOT DISTINCT FROM r.user_id)";
+
+    // 활성 하위 세대 전체(대상 제외) — 장부와 무관하게 활성 행을 따라 내려간다. 서비스가 섞임 판정·옮길 범위 계산에 쓴다
     @Query(nativeQuery = true, value = "WITH RECURSIVE descendants AS (" +
-            "SELECT id FROM finance.finance_categories WHERE id = :id " +
+            "SELECT c.* FROM finance.finance_categories c WHERE c.parent_id = :id AND c.deleted_at IS NULL " +
             "UNION ALL " +
-            "SELECT c.id FROM finance.finance_categories c INNER JOIN descendants d ON c.parent_id = d.id" +
+            "SELECT c.* FROM finance.finance_categories c INNER JOIN descendants d ON c.parent_id = d.id WHERE c.deleted_at IS NULL" +
+            ") SELECT * FROM descendants")
+    List<FinanceCategoryEntity> findActiveDescendants(@Param("id") UUID id);
+
+    // 옮길 행(ids)이 대상 장부에서 같은 부모·같은 이름의 활성 행과 겹치는 이름들(L7) — 유니크 인덱스
+    // uq_finance_categories_group_parent_name·..._personal_parent_name과 같은 키. groupId NULL이면 각 행 입력자의 개인 장부
+    @Query(nativeQuery = true, value = "SELECT DISTINCT m.name FROM finance.finance_categories m " +
+            "JOIN finance.finance_categories x ON x.name = m.name " +
+            "AND COALESCE(x.parent_id, '00000000-0000-0000-0000-000000000000'::uuid) = COALESCE(m.parent_id, '00000000-0000-0000-0000-000000000000'::uuid) " +
+            "AND x.deleted_at IS NULL AND x.id NOT IN (:ids) " +
+            "AND ((CAST(:groupId AS uuid) IS NULL AND x.group_id IS NULL AND x.user_id = m.user_id) OR x.group_id = CAST(:groupId AS uuid)) " +
+            "WHERE m.id IN (:ids) ORDER BY m.name")
+    List<String> findNameConflicts(@Param("ids") Collection<UUID> ids, @Param("groupId") UUID groupId);
+
+    // 소프트 삭제 — 같은 장부의 활성 하위 세대(임의 depth)도 함께. 이미 삭제된 행은 시각을 덮어쓰지 않는다 —
+    // 복구가 "같은 시각에 함께 지운 행"만 되살리는 기준이다
+    @Modifying
+    @Query(nativeQuery = true, value = "WITH RECURSIVE r AS (SELECT id, user_id, group_id FROM finance.finance_categories WHERE id = :id), " +
+            "descendants AS (" +
+            "SELECT id FROM r " +
+            "UNION ALL " +
+            "SELECT c.id FROM finance.finance_categories c INNER JOIN descendants d ON c.parent_id = d.id CROSS JOIN r " +
+            "WHERE c.deleted_at IS NULL AND " + SAME_LEDGER_CHILD +
             ") UPDATE finance.finance_categories SET deleted_at = :now WHERE id IN (SELECT id FROM descendants) AND deleted_at IS NULL")
     void softDeleteWithChildren(@Param("id") UUID id, @Param("now") Instant now);
 
-    // 삭제 실행 취소 — 서브트리 중 대상과 같은 시각에 삭제된 행만 되살린다(그 전에 따로 지운 하위는 그대로).
+    // 삭제 실행 취소 — 같은 장부 하위 중 대상과 같은 시각에 삭제된 행만 되살린다(그 전에 따로 지운 하위는 그대로).
     // 대상이 활성이면 deleted_at = NULL 비교가 거짓이라 아무 행도 바뀌지 않는다(멱등)
     @Modifying
-    @Query(nativeQuery = true, value = "WITH RECURSIVE descendants AS (" +
-            "SELECT id FROM finance.finance_categories WHERE id = :id " +
+    @Query(nativeQuery = true, value = "WITH RECURSIVE r AS (SELECT id, user_id, group_id, deleted_at FROM finance.finance_categories WHERE id = :id), " +
+            "descendants AS (" +
+            "SELECT id FROM r " +
             "UNION ALL " +
-            "SELECT c.id FROM finance.finance_categories c INNER JOIN descendants d ON c.parent_id = d.id" +
+            "SELECT c.id FROM finance.finance_categories c INNER JOIN descendants d ON c.parent_id = d.id CROSS JOIN r " +
+            "WHERE c.deleted_at = r.deleted_at AND " + SAME_LEDGER_CHILD +
             ") UPDATE finance.finance_categories SET deleted_at = NULL WHERE id IN (SELECT id FROM descendants) " +
-            "AND deleted_at = (SELECT deleted_at FROM finance.finance_categories WHERE id = :id)")
+            "AND deleted_at = (SELECT deleted_at FROM r)")
     void restoreWithChildren(@Param("id") UUID id);
 
     // 회원 탈퇴 시 내가 만든 그룹 카테고리만 (시스템은 userId NULL이라 자동 제외)
@@ -55,21 +83,25 @@ interface FinanceCategoryJpaRepository extends JpaRepository<FinanceCategoryEnti
     @Query("UPDATE FinanceCategoryEntity c SET c.deletedAt = :now WHERE c.userId = :userId AND c.deletedAt IS NULL")
     void softDeleteByUserId(@Param("userId") UUID userId, @Param("now") Instant now);
 
-    // 그룹 공유 전환 시 모든 하위 세대(임의 depth) 동반 — softDeleteWithChildren과 동일한 recursive CTE 패턴
+    // 그룹 공유 전환 — 같은 장부(그 사람의 개인)의 활성 하위 세대(임의 depth)도 함께
     @Modifying
-    @Query(nativeQuery = true, value = "WITH RECURSIVE descendants AS (" +
-            "SELECT id FROM finance.finance_categories WHERE id = :id " +
+    @Query(nativeQuery = true, value = "WITH RECURSIVE r AS (SELECT id, user_id, group_id FROM finance.finance_categories WHERE id = :id), " +
+            "descendants AS (" +
+            "SELECT id FROM r " +
             "UNION ALL " +
-            "SELECT c.id FROM finance.finance_categories c INNER JOIN descendants d ON c.parent_id = d.id" +
+            "SELECT c.id FROM finance.finance_categories c INNER JOIN descendants d ON c.parent_id = d.id CROSS JOIN r " +
+            "WHERE c.deleted_at IS NULL AND " + SAME_LEDGER_CHILD +
             ") UPDATE finance.finance_categories SET group_id = :groupId WHERE id IN (SELECT id FROM descendants)")
     void shareToGroupWithChildren(@Param("id") UUID id, @Param("groupId") UUID groupId);
 
-    // 그룹 공유 해제 시 모든 하위 세대(임의 depth) 동반
+    // 그룹 공유 해제 — 같은 그룹의 활성 하위 중 대상과 같은 입력자 것만 따라 내려간다(다른 입력자 하위가 있으면 서비스가 409로 먼저 막는다)
     @Modifying
-    @Query(nativeQuery = true, value = "WITH RECURSIVE descendants AS (" +
-            "SELECT id FROM finance.finance_categories WHERE id = :id " +
+    @Query(nativeQuery = true, value = "WITH RECURSIVE r AS (SELECT id, user_id, group_id FROM finance.finance_categories WHERE id = :id), " +
+            "descendants AS (" +
+            "SELECT id FROM r " +
             "UNION ALL " +
-            "SELECT c.id FROM finance.finance_categories c INNER JOIN descendants d ON c.parent_id = d.id" +
+            "SELECT c.id FROM finance.finance_categories c INNER JOIN descendants d ON c.parent_id = d.id CROSS JOIN r " +
+            "WHERE c.deleted_at IS NULL AND " + SAME_LEDGER_CHILD + " AND c.user_id = r.user_id" +
             ") UPDATE finance.finance_categories SET group_id = NULL WHERE id IN (SELECT id FROM descendants)")
     void unshareWithChildren(@Param("id") UUID id);
 }

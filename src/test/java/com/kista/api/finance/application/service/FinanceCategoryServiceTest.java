@@ -195,7 +195,7 @@ class FinanceCategoryServiceTest {
 
         assertThatThrownBy(() -> categoryService.create(userId, true, command))
                 .isInstanceOf(IllegalArgumentException.class)
-                .hasMessageContaining("그룹 공유 부모");
+                .hasMessageContaining("개인 카테고리 아래에는 본인 개인 카테고리만");
 
         verify(categoryPort, never()).save(any());
     }
@@ -416,7 +416,7 @@ class FinanceCategoryServiceTest {
         FinanceCategory result = categoryService.shareToGroup(categoryId, userId);
 
         assertThat(result).isEqualTo(reloaded);
-        verify(categoryPort).shareToGroupWithChildren(categoryId, groupId);
+        verify(categoryPort).shareToGroupWithChildren(personalCategory(), groupId);
         verify(categoryPort, never()).save(any());
     }
 
@@ -461,7 +461,7 @@ class FinanceCategoryServiceTest {
         FinanceCategory result = categoryService.unshare(categoryId, userId);
 
         assertThat(result).isEqualTo(reloaded);
-        verify(categoryPort).unshareWithChildren(categoryId);
+        verify(categoryPort).unshareWithChildren(shared);
         verify(categoryPort, never()).save(any());
     }
 
@@ -593,6 +593,117 @@ class FinanceCategoryServiceTest {
 
         assertThatThrownBy(() -> categoryService.restore(categoryId, userId))
                 .isInstanceOf(IllegalStateException.class);
+        verify(categoryPort, never()).restoreWithChildren(any());
+    }
+
+    // ----- L6·L7: 하위 트리는 부모와 같은 장부, 연쇄 변경은 같은 장부 하위만 -----
+
+    private FinanceCategory child(UUID parentId, UUID ownerUserId, UUID ownerGroupId, String name) {
+        return new FinanceCategory(UUID.randomUUID(), ownerGroupId, parentId, ownerUserId, FinanceCategory.Type.EXPENSE, name, 10, null);
+    }
+
+    @Test
+    @DisplayName("L6 그룹 부모 아래에는 개인 하위를 만들지 못한다(400)")
+    void create_personalChildUnderGroupParent_throws() {
+        when(financeGroupPort.findCurrentGroupId(userId)).thenReturn(Optional.of(groupId));
+        FinanceCategory groupParent = groupCategory(groupId);
+        when(categoryPort.findActiveByIdOrThrow(groupParent.id())).thenReturn(groupParent);
+
+        assertThatThrownBy(() -> categoryService.create(userId, false,
+                new FinanceCategoryCommand(groupParent.id(), FinanceCategory.Type.EXPENSE, "개인하위", 10)))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("그 그룹 공유 카테고리만");
+        verify(categoryPort, never()).save(any());
+    }
+
+    @Test
+    @DisplayName("L6 시스템 부모 아래에는 개인·그룹 하위 모두 만든다")
+    void create_underSystemParent_personalAndGroupAllowed() {
+        when(financeGroupPort.findCurrentGroupId(userId)).thenReturn(Optional.of(groupId));
+        FinanceCategory systemParent = new FinanceCategory(UUID.randomUUID(), null, null, null, FinanceCategory.Type.EXPENSE, "생활비", 1, null);
+        when(categoryPort.findActiveByIdOrThrow(systemParent.id())).thenReturn(systemParent);
+        when(categoryPort.save(any())).thenAnswer(inv -> inv.getArgument(0));
+
+        assertThat(categoryService.create(userId, false, new FinanceCategoryCommand(systemParent.id(), FinanceCategory.Type.EXPENSE, "a", 1)).groupId()).isNull();
+        assertThat(categoryService.create(userId, true, new FinanceCategoryCommand(systemParent.id(), FinanceCategory.Type.EXPENSE, "b", 1)).groupId()).isEqualTo(groupId);
+    }
+
+    @Test
+    @DisplayName("L6 삭제: 다른 장부 하위가 섞여 있으면 409이고 아무것도 지우지 않는다")
+    void delete_foreignDescendant_conflict() {
+        FinanceCategory parent = groupCategory(groupId);
+        when(categoryPort.findByIdOrThrow(categoryId)).thenReturn(parent);
+        when(financeGroupPort.findCurrentGroupId(userId)).thenReturn(Optional.of(groupId));
+        UUID other = UUID.randomUUID();
+        when(categoryPort.findActiveDescendants(categoryId)).thenReturn(List.of(
+                child(categoryId, other, groupId, "그룹하위"), child(categoryId, other, null, "B커피")));
+
+        assertThatThrownBy(() -> categoryService.delete(categoryId, userId))
+                .isInstanceOf(FinanceCategory.SubtreeConflictException.class)
+                .hasMessageContaining("B커피")
+                .hasMessageNotContaining("그룹하위"); // 같은 그룹 하위는 누가 만들었든 함께 지운다
+        verify(categoryPort, never()).softDeleteWithChildren(any());
+    }
+
+    @Test
+    @DisplayName("L6 공유 해제: 다른 사람이 만든 그룹 하위가 있으면 409")
+    void unshare_otherMembersDescendant_conflict() {
+        FinanceCategory shared = groupCategory(groupId);
+        when(categoryPort.findActiveByIdOrThrow(categoryId)).thenReturn(shared);
+        when(financeGroupPort.findCurrentGroupId(userId)).thenReturn(Optional.of(groupId));
+        when(categoryPort.findActiveDescendants(categoryId)).thenReturn(List.of(child(categoryId, UUID.randomUUID(), groupId, "외식")));
+
+        assertThatThrownBy(() -> categoryService.unshare(categoryId, userId))
+                .isInstanceOf(FinanceCategory.SubtreeConflictException.class)
+                .hasMessageContaining("외식");
+        verify(categoryPort, never()).unshareWithChildren(any());
+    }
+
+    @Test
+    @DisplayName("L7 공유 전환: 그룹에 같은 부모·같은 이름이 있으면 겹친 이름을 담아 409, 옮길 범위는 같은 장부 하위만")
+    void shareToGroup_nameConflict_throwsDuplicateName() {
+        FinanceCategory personal = personalCategory();
+        when(categoryPort.findActiveByIdOrThrow(categoryId)).thenReturn(personal);
+        when(financeGroupPort.findCurrentGroupId(userId)).thenReturn(Optional.of(groupId));
+        FinanceCategory mine = child(categoryId, userId, null, "내하위");
+        FinanceCategory foreign = child(categoryId, UUID.randomUUID(), null, "남의하위");
+        when(categoryPort.findActiveDescendants(categoryId)).thenReturn(List.of(mine, foreign));
+        when(categoryPort.findNameConflicts(java.util.Set.of(categoryId, mine.id()), groupId)).thenReturn(List.of("개인카테고리", "내하위"));
+
+        assertThatThrownBy(() -> categoryService.shareToGroup(categoryId, userId))
+                .isInstanceOf(FinanceCategory.DuplicateNameException.class)
+                .hasMessage("이미 같은 이름의 카테고리가 있습니다: 개인카테고리, 내하위");
+        verify(categoryPort, never()).shareToGroupWithChildren(any(), any());
+    }
+
+    @Test
+    @DisplayName("L6 관리자 시스템 카테고리 삭제: 사용자 하위가 달려 있으면 409")
+    void deleteSystem_userDescendant_conflict() {
+        when(categoryPort.findByIdOrThrow(categoryId)).thenReturn(systemCategory());
+        when(categoryPort.findActiveDescendants(categoryId)).thenReturn(List.of(
+                new FinanceCategory(UUID.randomUUID(), null, categoryId, null, FinanceCategory.Type.INCOME, "시스템하위", 1, null),
+                child(categoryId, userId, null, "내부업")));
+
+        assertThatThrownBy(() -> categoryService.deleteSystem(categoryId))
+                .isInstanceOf(FinanceCategory.SubtreeConflictException.class)
+                .hasMessageContaining("내부업")
+                .hasMessageNotContaining("시스템하위");
+        verify(categoryPort, never()).softDeleteWithChildren(any());
+    }
+
+    @Test
+    @DisplayName("L6 복구: 삭제 뒤 부모가 공유 전환돼 장부가 다르면 IllegalStateException")
+    void restore_parentLedgerChanged_throws() {
+        UUID parentId = UUID.randomUUID();
+        FinanceCategory deletedChild = child(parentId, userId, null, "외식");
+        when(categoryPort.findByIdOrThrow(deletedChild.id())).thenReturn(deletedChild);
+        when(financeGroupPort.findCurrentGroupId(userId)).thenReturn(Optional.of(groupId));
+        when(categoryPort.findActiveById(parentId)).thenReturn(Optional.of(
+                new FinanceCategory(parentId, groupId, null, userId, FinanceCategory.Type.EXPENSE, "식비", 1, null)));
+
+        assertThatThrownBy(() -> categoryService.restore(deletedChild.id(), userId))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("공유 상태");
         verify(categoryPort, never()).restoreWithChildren(any());
     }
 }

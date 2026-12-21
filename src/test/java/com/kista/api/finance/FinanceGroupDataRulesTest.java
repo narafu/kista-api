@@ -1,0 +1,196 @@
+package com.kista.api.finance;
+
+import com.kista.api.finance.application.service.FinanceCategoryService;
+import com.kista.api.finance.application.service.FinanceGroupService;
+import com.kista.api.finance.application.service.FinanceTransactionService;
+import com.kista.api.finance.domain.model.FinanceCategory;
+import com.kista.api.finance.domain.model.FinanceCategoryCommand;
+import com.kista.api.finance.domain.model.FinanceGroupInvitation;
+import com.kista.api.finance.domain.model.FinanceTransactionCommand;
+import com.kista.api.finance.domain.model.FlowPeriod;
+import com.kista.tradingcore.calendar.application.port.output.MarketCalendarRefreshPort;
+import com.kista.tradingcore.trading.application.port.output.TradingErrorReportPort;
+import jakarta.persistence.EntityManager;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.parallel.Execution;
+import org.junit.jupiter.api.parallel.ExecutionMode;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.test.context.ActiveProfiles;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.time.LocalDate;
+import java.time.YearMonth;
+import java.util.UUID;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatCode;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+// 그룹 데이터 규칙을 실제 서비스·실 DB로 잠근다(트랜잭션 롤백) — 2026-12-21 가계부 검토 L6·L7.
+// 카테고리 하위 트리·그룹 가입·이탈·탈퇴처럼 여러 서비스와 쿼리가 맞물리는 경로라 mock으로는 고정되지 않는다.
+// @MockitoBean 구성은 FinanceLedgerRulesTest·ApplicationContextLoadTest와 같게 둬 컨텍스트 캐시를 함께 쓴다.
+@SpringBootTest
+@ActiveProfiles("test")
+@Transactional
+@Execution(ExecutionMode.SAME_THREAD) // 실 DB
+@DisplayName("가계부 그룹 데이터 규칙 (실 DB)")
+class FinanceGroupDataRulesTest {
+
+    static final LocalDate NOV = LocalDate.of(2025, 11, 10);
+    static final FlowPeriod NOV_PERIOD = new FlowPeriod(YearMonth.of(2025, 11), FlowPeriod.Mode.MONTHLY);
+
+    @MockitoBean MarketCalendarRefreshPort marketCalendarRefreshPort; // 기동 잡의 외부 호출 차단
+    @MockitoBean TradingErrorReportPort tradingErrorReportPort;
+
+    @Autowired JdbcTemplate jdbc;
+    @Autowired EntityManager em;
+    @Autowired FinanceTransactionService transactions;
+    @Autowired FinanceGroupService groups;
+    @Autowired FinanceCategoryService categories;
+
+    UUID a;
+    UUID b;
+
+    @BeforeEach
+    void users() {
+        a = user();
+        b = user();
+    }
+
+    private UUID user() {
+        UUID id = UUID.randomUUID();
+        jdbc.update("INSERT INTO users (id, kakao_id, status, role, created_at, updated_at) VALUES (?, ?, 'ACTIVE', 'USER', now(), now())",
+                id, "k_" + id);
+        return id;
+    }
+
+    // owner가 초대하고 member가 수락해 owner·member 두 사람 그룹을 만든다
+    private UUID groupOf(UUID owner, UUID member) {
+        FinanceGroupInvitation invitation = groups.invite(owner, owner, 24);
+        groups.respondToInvitation(invitation.code(), member, FinanceGroupInvitation.Status.ACCEPTED);
+        return invitation.groupId();
+    }
+
+    private long novExpense(UUID user) {
+        em.flush();
+        return transactions.summary(user, FinanceCategory.Type.EXPENSE, NOV_PERIOD).total();
+    }
+
+    private FinanceCategory category(UUID user, boolean share, UUID parentId, String name) {
+        return categories.create(user, share, new FinanceCategoryCommand(parentId, FinanceCategory.Type.EXPENSE, name, 10));
+    }
+
+    private boolean deleted(UUID categoryId) {
+        em.flush();
+        return Boolean.TRUE.equals(jdbc.queryForObject("SELECT deleted_at IS NOT NULL FROM finance.finance_categories WHERE id = ?",
+                Boolean.class, categoryId));
+    }
+
+    // 하위 소유 강제 이전에 만들어진 데이터 — 서비스로는 더 만들 수 없어 SQL로 넣는다
+    private UUID legacyChild(UUID ownerUserId, UUID ownerGroupId, UUID parentId, String name) {
+        UUID id = UUID.randomUUID();
+        jdbc.update("INSERT INTO finance.finance_categories (id, group_id, parent_id, user_id, type, name, sort_order, created_at, updated_at) "
+                + "VALUES (?, ?, ?, ?, 'EXPENSE', ?, 10, now(), now())", id, ownerGroupId, parentId, ownerUserId, name);
+        return id;
+    }
+
+    // ----- L6: 하위 트리는 부모와 같은 장부, 연쇄 변경은 같은 장부 하위만 -----
+
+    @Test
+    void L6_그룹_부모_아래에는_그룹_하위만_개인_부모_아래에는_본인_하위만_만든다() {
+        UUID g = groupOf(a, b);
+        FinanceCategory groupParent = category(a, true, null, "공동생활");
+        FinanceCategory aPersonal = category(a, false, null, "A개인");
+
+        assertThatThrownBy(() -> category(b, false, groupParent.id(), "B커피")).isInstanceOf(IllegalArgumentException.class);
+        assertThat(category(b, true, groupParent.id(), "외식").groupId()).isEqualTo(g);
+        assertThatThrownBy(() -> category(a, true, aPersonal.id(), "공유하위")).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> category(b, false, aPersonal.id(), "남의하위")).isInstanceOf(IllegalArgumentException.class);
+    }
+
+    @Test
+    void L6_다른_그룹원이_만든_하위가_있으면_공유_해제를_409로_막아_그_사람_합계가_지켜진다() {
+        groupOf(a, b);
+        FinanceCategory parent = category(a, true, null, "공동생활");
+        FinanceCategory child = category(b, true, parent.id(), "외식");
+        transactions.create(b, true, new FinanceTransactionCommand(child.id(), NOV, 30_000, "r"));
+
+        assertThatThrownBy(() -> categories.unshare(parent.id(), a)).isInstanceOf(FinanceCategory.SubtreeConflictException.class)
+                .hasMessageContaining("외식");
+        assertThat(novExpense(b)).isEqualTo(30_000);
+    }
+
+    @Test
+    void L6_그룹_부모_삭제는_같은_그룹_하위는_누가_만들었든_함께_지우고_다른_장부_하위가_섞이면_409() {
+        groupOf(a, b);
+        FinanceCategory parent = category(a, true, null, "공동식비");
+        FinanceCategory groupChild = category(b, true, parent.id(), "외식");
+        UUID bPersonalChild = legacyChild(b, null, parent.id(), "B커피"); // 하위 소유 강제 이전 데이터
+
+        assertThatThrownBy(() -> categories.delete(parent.id(), a)).isInstanceOf(FinanceCategory.SubtreeConflictException.class)
+                .hasMessageContaining("B커피");
+        assertThat(deleted(bPersonalChild)).isFalse();
+
+        jdbc.update("DELETE FROM finance.finance_categories WHERE id = ?", bPersonalChild);
+        categories.delete(parent.id(), a);
+        assertThat(deleted(parent.id())).isTrue();
+        assertThat(deleted(groupChild.id())).isTrue();
+        assertThatCode(() -> categories.restore(parent.id(), b)).doesNotThrowAnyException(); // 함께 지운 그룹 하위도 복구
+        assertThat(deleted(groupChild.id())).isFalse();
+    }
+
+    @Test
+    void L6_관리자_시스템_카테고리_삭제는_사용자_하위가_있으면_409이고_시스템_하위만_연쇄한다() {
+        FinanceCategory systemRoot = categories.createSystem(new FinanceCategoryCommand(null, FinanceCategory.Type.EXPENSE, "시스템루트" + a.toString().substring(0, 8), 99));
+        FinanceCategory systemChild = categories.createSystem(new FinanceCategoryCommand(systemRoot.id(), FinanceCategory.Type.EXPENSE, "시스템하위", 1));
+        FinanceCategory userChild = category(a, false, systemRoot.id(), "내하위");
+
+        assertThatThrownBy(() -> categories.deleteSystem(systemRoot.id())).isInstanceOf(FinanceCategory.SubtreeConflictException.class)
+                .hasMessageContaining("내하위");
+        assertThat(deleted(systemChild.id())).isFalse();
+
+        categories.delete(userChild.id(), a);
+        categories.deleteSystem(systemRoot.id());
+        assertThat(deleted(systemChild.id())).isTrue();
+    }
+
+    @Test
+    void L6_공유_전환은_삭제된_하위를_옮기지_않고_그_하위는_장부가_달라_복구되지_않는다() {
+        groupOf(a, b);
+        FinanceCategory root = category(a, false, null, "내식비");
+        FinanceCategory kept = category(a, false, root.id(), "점심");
+        FinanceCategory removed = category(a, false, root.id(), "야식");
+        categories.delete(removed.id(), a);
+
+        categories.shareToGroup(root.id(), a);
+        em.flush();
+        em.clear();
+
+        assertThat(jdbc.queryForObject("SELECT group_id IS NOT NULL FROM finance.finance_categories WHERE id = ?", Boolean.class, kept.id())).isTrue();
+        assertThat(jdbc.queryForObject("SELECT group_id IS NULL FROM finance.finance_categories WHERE id = ?", Boolean.class, removed.id())).isTrue();
+        assertThatThrownBy(() -> categories.restore(removed.id(), a)).isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("공유 상태");
+    }
+
+    // ----- L7: 공유 전환·해제의 이름 충돌은 409 -----
+
+    @Test
+    void L7_공유_전환_해제의_이름_충돌은_겹친_이름을_담은_409() {
+        groupOf(a, b);
+        category(b, true, null, "식비X");
+        FinanceCategory mine = category(a, false, null, "식비X");
+
+        assertThatThrownBy(() -> categories.shareToGroup(mine.id(), a)).isInstanceOf(FinanceCategory.DuplicateNameException.class)
+                .hasMessage("이미 같은 이름의 카테고리가 있습니다: 식비X");
+
+        FinanceCategory shared = category(a, true, null, "기타Y");
+        category(a, false, null, "기타Y");
+        assertThatThrownBy(() -> categories.unshare(shared.id(), b)).isInstanceOf(FinanceCategory.DuplicateNameException.class)
+                .hasMessageContaining("기타Y");
+    }
+}
