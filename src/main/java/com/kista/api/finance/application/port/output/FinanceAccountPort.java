@@ -1,6 +1,7 @@
 package com.kista.api.finance.application.port.output;
 
 import com.kista.api.finance.domain.model.FinanceAccount;
+import com.kista.api.finance.domain.model.GroupHandover;
 
 import java.util.List;
 import java.util.NoSuchElementException;
@@ -34,7 +35,6 @@ public interface FinanceAccountPort {
     void softDelete(UUID id);
     void softDeleteByUserId(UUID userId); // 회원 탈퇴 시 내가 만든 계좌(개인·그룹) — 그룹 공유분은 먼저 reassignGroupOwned로 넘긴다
 
-    // 회원 탈퇴 시 그 사람이 만든 그룹 공유 계좌(삭제된 행 포함)의 소유자를 그 그룹의 현재 OWNER로 넘긴다.
-    // 활성 OWNER가 없는(사라진) 그룹 몫은 그대로 둔다 — 뒤이은 softDeleteByUserId가 지운다
-    void reassignGroupOwned(UUID userId);
+    // 회원 탈퇴 시 그 사람이 만든 그룹 공유 계좌(삭제된 행 포함)의 소유자를 그룹의 현재 OWNER로 넘긴다
+    void reassignGroupOwned(GroupHandover handover);
 }

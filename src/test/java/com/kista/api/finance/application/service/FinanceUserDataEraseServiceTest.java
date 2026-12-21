@@ -8,6 +8,7 @@ import com.kista.api.finance.application.port.output.FinanceGroupPort;
 import com.kista.api.finance.application.port.output.FinanceTransactionPort;
 import com.kista.api.finance.domain.model.FinanceGroup;
 import com.kista.api.finance.domain.model.FinanceGroupMember;
+import com.kista.api.finance.domain.model.GroupHandover;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -118,14 +119,16 @@ class FinanceUserDataEraseServiceTest {
         when(financeGroupPort.findRole(groupId, userId)).thenReturn(Optional.of(FinanceGroup.MemberRole.OWNER));
         when(financeGroupPort.findActiveMembers(groupId)).thenReturn(List.of(
                 new FinanceGroupMember(UUID.randomUUID(), groupId, UUID.randomUUID(), FinanceGroup.MemberRole.MEMBER, Instant.now(), null)));
+        GroupHandover handover = new GroupHandover(groupId, userId, UUID.randomUUID());
+        when(financeGroupPort.findHandovers(userId)).thenReturn(List.of(handover));
 
         fire();
 
         InOrder order = inOrder(financeGroupPort, financeCategoryPort, financeAccountPort, financeBudgetPort);
         order.verify(financeGroupPort).updateMemberRole(any(), any(), any());
-        order.verify(financeCategoryPort).reassignGroupOwned(userId);
-        order.verify(financeAccountPort).reassignGroupOwned(userId);
-        order.verify(financeBudgetPort).reassignGroupOwned(userId);
+        order.verify(financeCategoryPort).reassignGroupOwned(handover);
+        order.verify(financeAccountPort).reassignGroupOwned(handover);
+        order.verify(financeBudgetPort).reassignGroupOwned(handover);
         order.verify(financeAccountPort).softDeleteByUserId(userId);
         order.verify(financeCategoryPort).softDeleteByUserId(userId);
         order.verify(financeBudgetPort).deleteByUserId(userId);

@@ -3,6 +3,7 @@ package com.kista.api.finance.adapter.out.persistence;
 import com.kista.api.finance.domain.model.FinanceGroup;
 import com.kista.api.finance.domain.model.FinanceGroupInvitation;
 import com.kista.api.finance.domain.model.FinanceGroupMember;
+import com.kista.api.finance.domain.model.GroupHandover;
 import com.kista.api.finance.application.port.output.FinanceGroupPort;
 import com.kista.shared.platform.persistence.UuidV7;
 import lombok.AccessLevel;
@@ -85,6 +86,13 @@ public class FinanceGroupPersistenceAdapter implements FinanceGroupPort {
     @Override
     public void softDeleteMembership(UUID groupId, UUID userId) {
         memberJpaRepository.softDeleteByGroupIdAndUserId(groupId, userId, Instant.now(clock));
+    }
+
+    @Override
+    public List<GroupHandover> findHandovers(UUID leaverUserId) {
+        return memberJpaRepository.findCurrentOwnersOfGroupsJoinedBy(leaverUserId).stream()
+                .map(owner -> new GroupHandover(owner.getGroupId(), leaverUserId, owner.getUserId()))
+                .toList();
     }
 
     @Override

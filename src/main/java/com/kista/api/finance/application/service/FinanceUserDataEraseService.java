@@ -38,9 +38,11 @@ public class FinanceUserDataEraseService {
 
         // 2) 그룹 구조 데이터 이관 — 탈퇴자가 만든 그룹 카테고리·공유 계좌·그룹 예산은 남은 그룹원의 장부 뼈대라
         // 지우지 않고 그 그룹의 현재 OWNER에게 넘긴다(이미 떠난 그룹 몫 포함). 남은 멤버가 없어 사라진 그룹 몫만 3)에서 지운다.
-        financeCategoryPort.reassignGroupOwned(userId);
-        financeAccountPort.reassignGroupOwned(userId);
-        financeBudgetPort.reassignGroupOwned(userId);
+        for (var handover : financeGroupPort.findHandovers(userId)) {
+            financeCategoryPort.reassignGroupOwned(handover);
+            financeAccountPort.reassignGroupOwned(handover);
+            financeBudgetPort.reassignGroupOwned(handover);
+        }
 
         // 3) 재무 기록 — userId(입력자) 단위로 정리한다. 그룹을 통째로 지우면 배우자 등 다른 그룹원의 데이터까지 함께
         // 삭제되므로, 소유 축인 group_id가 아니라 입력자 축으로 스코프한다. 거래·자산은 그룹 공유분도 입력자 기준으로

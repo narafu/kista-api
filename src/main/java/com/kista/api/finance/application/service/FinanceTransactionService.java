@@ -126,7 +126,7 @@ public class FinanceTransactionService {
         FinanceScope scope = FinanceAccessSupport.scopeOf(userId, financeGroupPort);
         // 그룹 공유 생성을 요청했는데 소속 그룹이 없으면 거부
         UUID ownerGroupId = GroupShareSupport.targetGroupId(shareToGroup, scope);
-        verifyCategory(scope, command.categoryId(), ownerGroupId, null);
+        verifyCategory(scope, financeCategoryPort.findActiveByIdOrThrow(command.categoryId()), ownerGroupId);
         FinanceTransaction transaction = new FinanceTransaction(null, ownerGroupId, command.categoryId(), userId,
                 command.transactionDate(), command.amount(), command.memo(), null);
         // 기록 점검 완료월에는 신규 등록 차단 — 들어갈 장부(그룹/개인) 기준
@@ -139,7 +139,11 @@ public class FinanceTransactionService {
     public FinanceTransaction update(UUID transactionId, UUID userId, FinanceTransactionCommand command) {
         FinanceTransaction existing = transactionPort.findByIdOrThrow(transactionId);
         FinanceScope scope = FinanceAccessSupport.verifyAccessible(existing, userId, financeGroupPort);
-        verifyCategory(scope, command.categoryId(), existing.groupId(), existing.categoryId());
+        // 카테고리를 바꿀 때만 검사한다 — 그대로 두면 새 참조가 아니다. 카테고리가 삭제됐거나 공유 해제·그룹 이탈로
+        // 장부 밖이 됐어도 금액·메모는 고칠 수 있어야 한다(유형은 생성 후 불변이라 다시 볼 필요가 없다)
+        if (!Objects.equals(command.categoryId(), existing.categoryId())) {
+            verifyCategory(scope, financeCategoryPort.findActiveByIdOrThrow(command.categoryId()), existing.groupId());
+        }
         // 마감월에서 빼내기(existing) + 마감월로 넣기(command) 둘 다 차단 — 기록의 장부 기준
         FinanceTransaction updated = existing.with(command);
         monthlyClosingGuard.verifyMonthOpen(scope, existing, existing.transactionDate());
@@ -147,10 +151,9 @@ public class FinanceTransactionService {
         return transactionPort.save(updated);
     }
 
-    // categoryId가 이 거래가 속한 장부에서 쓸 수 있는지(시스템이거나 내 장부 것, 그룹 거래면 그 그룹 것)와,
-    // 자산 스냅샷 전용 타입이 아닌지 확인한다. 새로 참조하는 카테고리는 활성이어야 한다(keptId — FinanceAccessSupport.referenceCategory).
-    private void verifyCategory(FinanceScope scope, UUID categoryId, UUID recordGroupId, UUID keptId) {
-        FinanceCategory category = FinanceAccessSupport.referenceCategory(financeCategoryPort, categoryId, keptId);
+    // 카테고리가 이 거래가 속한 장부에서 쓸 수 있는지(시스템이거나 내 장부 것, 그룹 거래면 그 그룹 것)와,
+    // 자산 스냅샷 전용 타입이 아닌지 확인한다. 새 참조는 활성 카테고리만, 공유 전환은 삭제된 카테고리도 되므로 조회는 호출부가 고른다.
+    private void verifyCategory(FinanceScope scope, FinanceCategory category, UUID recordGroupId) {
         scope.verifyReferable(category, recordGroupId);
         if (category.type() == FinanceCategory.Type.ASSET) {
             throw new IllegalArgumentException("자산 카테고리는 거래내역에 사용할 수 없습니다.");
@@ -258,7 +261,7 @@ public class FinanceTransactionService {
         FinanceScope scope = FinanceAccessSupport.scopeOf(userId, financeGroupPort);
         List<FinanceTransaction> periodTransactions = transactionPort.findMyScope(userId, scope.groupId(), range.from(), range.to(), null, null);
         List<FinanceBudget> budgets = budgetPort.findMyScope(userId, scope.groupId(), null, null);
-        // 기간 거래와 예산이 가리키는 삭제된 카테고리도 트리에 넣는다 — 지운 카테고리의 실적·배정액이 빠지지 않게
+        // 삭제된 카테고리는 기간 거래가 있을 때만 트리에 들고, 그때만 그 예산도 배정액에 잡힌다(없으면 아래 index에 없어 건너뛴다)
         List<FinanceCategory> categories = flowCategories(scope, periodTransactions, budgets);
         Map<UUID, CategoryEntry> index = flowIndex(categories);
         // 그 유형 카테고리 트리 — 형제 정렬은 sortOrder 오름차순, 동순위 가나다
@@ -360,11 +363,16 @@ public class FinanceTransactionService {
     // 집계에 쓸 카테고리 — 선택 가능 카테고리에 기록(거래·예산)이 가리키는 목록 밖 카테고리(삭제된 것, 남의 개인
     // 카테고리를 쓴 예전 그룹 기록)를 루트까지 보충한다. 자산 집계와 같은 규칙(FinanceCategoryLookup):
     // 카테고리를 지워도 그 기록은 계속 합계·추이·예산 대비 실적에 잡혀, 마감된 달 합계가 바뀌지 않는다.
+    // 예산만 있고 거래가 없는 삭제된 카테고리는 보충하지 않는다 — 지운 뒤에도 무기한 예산이 매달 배정액에 잡히지 않게.
     private List<FinanceCategory> flowCategories(FinanceScope scope, List<FinanceTransaction> transactions, List<FinanceBudget> budgets) {
         Set<UUID> referenced = new LinkedHashSet<>();
         transactions.forEach(t -> referenced.add(t.categoryId()));
-        budgets.forEach(b -> referenced.add(b.categoryId()));
-        return new FinanceCategoryLookup(financeCategoryPort, selectable(scope)).withAncestorsOf(referenced);
+        List<FinanceCategory> selectable = selectable(scope);
+        Set<UUID> selectableIds = selectable.stream().map(FinanceCategory::id).collect(Collectors.toSet());
+        budgets.stream().map(FinanceBudget::categoryId).distinct()
+                .filter(id -> !selectableIds.contains(id) && financeCategoryPort.findActiveById(id).isPresent())
+                .forEach(referenced::add);
+        return new FinanceCategoryLookup(financeCategoryPort, selectable).withAncestorsOf(referenced);
     }
 
     // 수입·소비·저축 카테고리 인덱스 — 거래의 유형·루트 판정용
@@ -411,7 +419,7 @@ public class FinanceTransactionService {
         // 마감월 거래는 그룹 공유 전환도 차단 — 개인 기록 판정이 소유자 현재 그룹 마감까지 보므로 옮겨 갈 그룹 장부도 덮는다
         // 그룹 소유가 되므로 카테고리도 시스템이거나 그 그룹 것이어야 한다
         return GroupShareSupport.share(existing, scope, "본인 소유 거래내역만 그룹에 공유할 수 있습니다", "거래내역", t -> {
-            verifyCategory(scope, t.categoryId(), scope.groupId(), t.categoryId());
+            verifyCategory(scope, financeCategoryPort.findByIdOrThrow(t.categoryId()), scope.groupId());
             monthlyClosingGuard.verifyMonthOpen(scope, t, t.transactionDate());
         }, transactionPort::save);
     }

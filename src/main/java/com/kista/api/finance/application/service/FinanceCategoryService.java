@@ -84,12 +84,12 @@ public class FinanceCategoryService {
             throw new SecurityException("시스템 카테고리는 공유할 수 없습니다");
         }
         FinanceScope scope = FinanceAccessSupport.scopeOf(userId, financeGroupPort);
-        // 하위까지 벌크 UPDATE한 뒤 다시 읽어 돌려준다(save 한 건이 아님)
+        Set<UUID> ids = sameLedgerSubtree(existing, categoryPort.findActiveDescendants(categoryId));
         return GroupShareSupport.share(existing, scope, "본인 소유 카테고리만 그룹에 공유할 수 있습니다", "카테고리(하위 포함)",
-                c -> verifyNoNameConflict(movingSubtree(c, categoryPort.findActiveDescendants(c.id())), scope.groupId()),
+                _ -> verifyNoNameConflict(ids, scope.groupId()),
                 shared -> {
-                    categoryPort.shareToGroupWithChildren(existing, shared.groupId());
-                    return categoryPort.findByIdOrThrow(categoryId);
+                    categoryPort.moveToLedger(shared, ids);
+                    return shared;
                 });
     }
 
@@ -101,14 +101,15 @@ public class FinanceCategoryService {
         if (existing.isSystem()) {
             throw new SecurityException("시스템 카테고리는 공유 해제할 수 없습니다");
         }
+        List<FinanceCategory> descendants = categoryPort.findActiveDescendants(categoryId);
+        Set<UUID> ids = sameLedgerSubtree(existing, descendants);
         return GroupShareSupport.unshare(existing, FinanceAccessSupport.scopeOf(userId, financeGroupPort), "카테고리(하위 포함)", c -> {
-            List<FinanceCategory> descendants = categoryPort.findActiveDescendants(c.id());
             verifyNoForeignDescendant(descendants, d -> c.sameLedgerAs(d) && c.isOwnedBy(d.userId()),
                     "다른 사람이 만든 하위 카테고리가 있어 공유 해제할 수 없습니다: ");
-            verifyNoNameConflict(movingSubtree(c, descendants), null);
+            verifyNoNameConflict(ids, null);
         }, personal -> {
-            categoryPort.unshareWithChildren(existing);
-            return categoryPort.findByIdOrThrow(categoryId);
+            categoryPort.moveToLedger(personal, ids);
+            return personal;
         });
     }
 
@@ -119,9 +120,9 @@ public class FinanceCategoryService {
             throw new SecurityException("시스템 카테고리는 삭제할 수 없습니다");
         }
         FinanceAccessSupport.verifyAccessible(existing, userId, financeGroupPort);
-        verifyNoForeignDescendant(categoryPort.findActiveDescendants(categoryId), existing::sameLedgerAs,
-                "다른 장부의 하위 카테고리가 있어 삭제할 수 없습니다: ");
-        categoryPort.softDeleteWithChildren(categoryId);
+        List<FinanceCategory> descendants = categoryPort.findActiveDescendants(categoryId);
+        verifyNoForeignDescendant(descendants, existing::sameLedgerAs, "다른 장부의 하위 카테고리가 있어 삭제할 수 없습니다: ");
+        categoryPort.softDeleteAll(sameLedgerSubtree(existing, descendants));
         log.info("[userId={}] 카테고리 삭제: categoryId={}", userId, categoryId);
     }
 
@@ -145,8 +146,8 @@ public class FinanceCategoryService {
         log.info("[userId={}] 카테고리 복구: categoryId={}", userId, categoryId);
     }
 
-    // 대상과 함께 옮길 id — 대상 + 같은 장부 하위만 따라 내려간 것(저장소 CTE와 같은 범위)
-    private static Set<UUID> movingSubtree(FinanceCategory root, List<FinanceCategory> descendants) {
+    // 대상과 함께 바꿀 id(공유 전환·해제·삭제 공용) — 대상 + 같은 장부의 활성 하위만 따라 내려간 것
+    private static Set<UUID> sameLedgerSubtree(FinanceCategory root, List<FinanceCategory> descendants) {
         return FinanceCategory.subtreeIds(descendants.stream().filter(root::sameLedgerAs).toList(), root.id());
     }
 
@@ -184,7 +185,10 @@ public class FinanceCategoryService {
     }
 
     public FinanceCategory createSystem(FinanceCategoryCommand command) {
-        resolveParent(command.parentId(), null, command.type());
+        FinanceCategory parent = findParent(command.parentId(), command.type());
+        if (parent != null && !parent.isSystem()) {
+            throw new IllegalArgumentException("다른 그룹의 카테고리를 부모로 지정할 수 없습니다.");
+        }
         FinanceCategory category = new FinanceCategory(null, null, command.parentId(), null,
                 command.type(), command.name(), command.sortOrder(), null);
         FinanceCategory saved = categoryPort.save(category);
@@ -202,10 +206,10 @@ public class FinanceCategoryService {
 
     // 시스템 하위만 연쇄 삭제한다. 사용자(개인·그룹) 하위가 달려 있으면 그 사람들의 카테고리를 지우게 되므로 409
     public void deleteSystem(UUID categoryId) {
-        requireSystem(categoryId);
-        verifyNoForeignDescendant(categoryPort.findActiveDescendants(categoryId), FinanceCategory::isSystem,
-                "사용자가 만든 하위 카테고리가 있어 삭제할 수 없습니다: ");
-        categoryPort.softDeleteWithChildren(categoryId);
+        FinanceCategory existing = requireSystem(categoryId);
+        List<FinanceCategory> descendants = categoryPort.findActiveDescendants(categoryId);
+        verifyNoForeignDescendant(descendants, existing::sameLedgerAs, "사용자가 만든 하위 카테고리가 있어 삭제할 수 없습니다: ");
+        categoryPort.softDeleteAll(sameLedgerSubtree(existing, descendants));
         log.info("시스템 카테고리 삭제: categoryId={}", categoryId);
     }
 
@@ -227,24 +231,29 @@ public class FinanceCategoryService {
     // 부모는 (같은 type) AND (시스템이거나 접근 가능한 개인/그룹 카테고리)이어야 한다.
     // 접근 검사가 던지는 SecurityException을 IllegalArgumentException(400)으로 재던진다 —
     // "권한 없음"이 아니라 "잘못된 부모 지정"으로 취급하는 게 이 API의 기존 계약이었다.
-    // 부모가 없으면 null, 있으면 검증된 부모 카테고리를 반환한다. scope가 null이면 관리자 시스템 카테고리 경로(시스템 부모만).
+    // 부모가 없으면 null, 있으면 검증된 부모 카테고리를 반환한다.
     private FinanceCategory resolveParent(UUID parentId, FinanceScope scope, FinanceCategory.Type type) {
+        FinanceCategory parent = findParent(parentId, type);
+        if (parent == null) {
+            return null;
+        }
+        try {
+            scope.verifyReferable(parent, null); // 그룹 자식의 그룹 부모 조건은 create()가 따로 본다
+        } catch (SecurityException _) {
+            throw new IllegalArgumentException("다른 그룹의 카테고리를 부모로 지정할 수 없습니다.");
+        }
+        return parent;
+    }
+
+    // 부모 조회 + 유형 일치 확인 — 사용자·관리자 경로 공용. parentId가 null이면 신규 루트라 null
+    private FinanceCategory findParent(UUID parentId, FinanceCategory.Type type) {
         if (parentId == null) {
-            return null; // 신규 루트 — 허용
+            return null;
         }
         // 삭제된 카테고리 아래에는 만들지 않는다 — 선택 목록에 닿지 않는 고아가 된다. 없거나 삭제면 404
         FinanceCategory parent = categoryPort.findActiveByIdOrThrow(parentId);
         if (parent.type() != type) {
             throw new IllegalArgumentException("부모 카테고리와 타입이 일치해야 합니다.");
-        }
-        try {
-            if (scope == null) {
-                if (!parent.isSystem()) throw new SecurityException("시스템 카테고리만 부모로 지정할 수 있습니다");
-            } else {
-                scope.verifyReferable(parent, null); // 그룹 자식의 그룹 부모 조건은 create()가 따로 본다
-            }
-        } catch (SecurityException _) {
-            throw new IllegalArgumentException("다른 그룹의 카테고리를 부모로 지정할 수 없습니다.");
         }
         return parent;
     }

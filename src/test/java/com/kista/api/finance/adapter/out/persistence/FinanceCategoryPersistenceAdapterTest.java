@@ -10,6 +10,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.annotation.Import;
 import org.springframework.jdbc.core.JdbcTemplate;
 
+import java.util.List;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -63,7 +64,7 @@ class FinanceCategoryPersistenceAdapterTest extends DataJpaTestBase {
         assertThat(personal.id().version()).isEqualTo(7);
         FinanceCategory group = adapter.save(groupCategory(null, FinanceCategory.Type.EXPENSE, "그룹카테고리"));
         FinanceCategory toDelete = adapter.save(personalCategory(userId, FinanceCategory.Type.EXPENSE, "삭제될카테고리"));
-        adapter.softDeleteWithChildren(toDelete.id());
+        adapter.softDeleteAll(List.of(toDelete.id()));
 
         var result = adapter.findSelectable(userId, groupId, null);
 
@@ -113,7 +114,7 @@ class FinanceCategoryPersistenceAdapterTest extends DataJpaTestBase {
         // 이 테스트가 즉시 실패해 과거 거래/자산 렌더링이 깨지는 것을 막는다.
         FinanceCategory saved = adapter.save(groupCategory(null, FinanceCategory.Type.EXPENSE, "삭제예정카테고리"));
 
-        adapter.softDeleteWithChildren(saved.id());
+        adapter.softDeleteAll(List.of(saved.id()));
 
         var found = adapter.findById(saved.id());
         assertThat(found).isPresent();
@@ -130,33 +131,33 @@ class FinanceCategoryPersistenceAdapterTest extends DataJpaTestBase {
     void findActiveById_onSoftDeletedCategory_returnsEmpty() {
         FinanceCategory saved = adapter.save(groupCategory(null, FinanceCategory.Type.EXPENSE, "삭제예정카테고리"));
 
-        adapter.softDeleteWithChildren(saved.id());
+        adapter.softDeleteAll(List.of(saved.id()));
 
         assertThat(adapter.findActiveById(saved.id())).isEmpty();
         assertThat(adapter.findById(saved.id())).isPresent();
     }
 
     @Test
-    void softDeleteWithChildren_cascadesThroughArbitraryDepth() {
+    void softDeleteAll_deletesGivenIdsOnly() {
         FinanceCategory l1 = adapter.save(groupCategory(null, FinanceCategory.Type.EXPENSE, "L1카테고리"));
         FinanceCategory l2 = adapter.save(groupCategory(l1.id(), FinanceCategory.Type.EXPENSE, "L2카테고리"));
         FinanceCategory l3 = adapter.save(groupCategory(l2.id(), FinanceCategory.Type.EXPENSE, "L3카테고리"));
 
-        adapter.softDeleteWithChildren(l1.id());
+        adapter.softDeleteAll(List.of(l1.id(), l2.id()));
 
         Integer deletedCount = jdbcTemplate.queryForObject(
                 "SELECT COUNT(*) FROM finance_categories WHERE id IN (?, ?, ?) AND deleted_at IS NOT NULL",
                 Integer.class, l1.id(), l2.id(), l3.id());
-        assertThat(deletedCount).isEqualTo(3);
+        assertThat(deletedCount).isEqualTo(2);
     }
 
     @Test
-    void shareToGroupWithChildren_cascadesThroughArbitraryDepth() {
+    void moveToLedger_toGroup_movesGivenIds() {
         FinanceCategory l1 = adapter.save(personalCategory(userId, FinanceCategory.Type.EXPENSE, "L1카테고리"));
         FinanceCategory l2 = adapter.save(new FinanceCategory(null, null, l1.id(), userId, FinanceCategory.Type.EXPENSE, "L2카테고리", 0, null));
         FinanceCategory l3 = adapter.save(new FinanceCategory(null, null, l2.id(), userId, FinanceCategory.Type.EXPENSE, "L3카테고리", 0, null));
 
-        adapter.shareToGroupWithChildren(l1, groupId);
+        adapter.moveToLedger(l1.withGroupId(groupId), List.of(l1.id(), l2.id(), l3.id()));
 
         Integer sharedCount = jdbcTemplate.queryForObject(
                 "SELECT COUNT(*) FROM finance_categories WHERE id IN (?, ?, ?) AND group_id = ?",
@@ -165,12 +166,12 @@ class FinanceCategoryPersistenceAdapterTest extends DataJpaTestBase {
     }
 
     @Test
-    void unshareWithChildren_cascadesThroughArbitraryDepth() {
+    void moveToLedger_toPersonal_movesGivenIds() {
         FinanceCategory l1 = adapter.save(groupCategory(null, FinanceCategory.Type.EXPENSE, "L1카테고리"));
         FinanceCategory l2 = adapter.save(groupCategory(l1.id(), FinanceCategory.Type.EXPENSE, "L2카테고리"));
         FinanceCategory l3 = adapter.save(groupCategory(l2.id(), FinanceCategory.Type.EXPENSE, "L3카테고리"));
 
-        adapter.unshareWithChildren(l1);
+        adapter.moveToLedger(l1.withGroupId(null), List.of(l1.id(), l2.id(), l3.id()));
 
         Integer nullGroupCount = jdbcTemplate.queryForObject(
                 "SELECT COUNT(*) FROM finance_categories WHERE id IN (?, ?, ?) AND group_id IS NULL",
@@ -219,7 +220,7 @@ class FinanceCategoryPersistenceAdapterTest extends DataJpaTestBase {
     void restoreWithChildren_revivesParentAndChildrenDeletedTogether() {
         FinanceCategory l1 = adapter.save(groupCategory(null, FinanceCategory.Type.EXPENSE, "L1"));
         FinanceCategory l2 = adapter.save(groupCategory(l1.id(), FinanceCategory.Type.EXPENSE, "L2"));
-        adapter.softDeleteWithChildren(l1.id());
+        adapter.softDeleteAll(List.of(l1.id(), l2.id()));
         assertThat(isDeleted(l1.id())).isTrue();
         assertThat(isDeleted(l2.id())).isTrue();
 
@@ -235,10 +236,10 @@ class FinanceCategoryPersistenceAdapterTest extends DataJpaTestBase {
         FinanceCategory l1 = adapter.save(groupCategory(null, FinanceCategory.Type.EXPENSE, "L1"));
         FinanceCategory early = adapter.save(groupCategory(l1.id(), FinanceCategory.Type.EXPENSE, "먼저삭제"));
         FinanceCategory late = adapter.save(groupCategory(l1.id(), FinanceCategory.Type.EXPENSE, "함께삭제"));
-        adapter.softDeleteWithChildren(early.id());
+        adapter.softDeleteAll(List.of(early.id()));
         jdbcTemplate.update("UPDATE finance_categories SET deleted_at = deleted_at - interval '1 day' WHERE id = ?", early.id());
 
-        adapter.softDeleteWithChildren(l1.id());
+        adapter.softDeleteAll(List.of(l1.id(), early.id(), late.id()));
         // 이미 삭제된 하위의 시각은 덮어쓰지 않는다
         Boolean earlyKeptOlder = jdbcTemplate.queryForObject(
                 "SELECT e.deleted_at < p.deleted_at FROM finance_categories e, finance_categories p WHERE e.id = ? AND p.id = ?",
@@ -256,7 +257,7 @@ class FinanceCategoryPersistenceAdapterTest extends DataJpaTestBase {
     void restoreWithChildren_activeTarget_isNoOp() {
         FinanceCategory l1 = adapter.save(groupCategory(null, FinanceCategory.Type.EXPENSE, "L1"));
         FinanceCategory l2 = adapter.save(groupCategory(l1.id(), FinanceCategory.Type.EXPENSE, "L2"));
-        adapter.softDeleteWithChildren(l2.id());
+        adapter.softDeleteAll(List.of(l2.id()));
 
         adapter.restoreWithChildren(l1);
 
@@ -267,17 +268,17 @@ class FinanceCategoryPersistenceAdapterTest extends DataJpaTestBase {
     @Test
     void restoreWithChildren_sameParentSameNameActive_throwsDuplicateName() {
         FinanceCategory old = adapter.save(personalCategory(userId, FinanceCategory.Type.EXPENSE, "중복이름"));
-        adapter.softDeleteWithChildren(old.id());
+        adapter.softDeleteAll(List.of(old.id()));
         adapter.save(personalCategory(userId, FinanceCategory.Type.EXPENSE, "중복이름"));
 
         org.assertj.core.api.Assertions.assertThatThrownBy(() -> adapter.restoreWithChildren(old))
                 .isInstanceOf(FinanceCategory.DuplicateNameException.class);
     }
 
-    // ----- 연쇄 변경은 같은 장부의 활성 하위만, 이름 충돌은 미리 찾고 경쟁은 409로 -----
+    // ----- 활성 하위 조회, 이름 충돌은 미리 찾고 경쟁은 409로 -----
 
     @Test
-    void cascades_followOnlySameLedgerActiveChildren() {
+    void findActiveDescendants_followsActiveRowsAcrossLedgers() {
         FinanceCategory root = adapter.save(groupCategory(null, FinanceCategory.Type.EXPENSE, "공동"));
         FinanceCategory groupChild = adapter.save(new FinanceCategory(null, groupId, root.id(), otherUserId, FinanceCategory.Type.EXPENSE, "그룹하위", 0, null));
         // 하위 소유 강제 이전 데이터 — 그룹 부모 아래 다른 사람의 개인 하위와 그 아래 손자
@@ -287,37 +288,10 @@ class FinanceCategoryPersistenceAdapterTest extends DataJpaTestBase {
         assertThat(adapter.findActiveDescendants(root.id())).extracting(FinanceCategory::id)
                 .containsExactlyInAnyOrder(groupChild.id(), foreign.id(), foreignGrandchild.id());
 
-        adapter.softDeleteWithChildren(root.id());
+        adapter.softDeleteAll(List.of(foreign.id()));
 
-        assertThat(isDeleted(root.id())).isTrue();
-        assertThat(isDeleted(groupChild.id())).isTrue();
-        assertThat(isDeleted(foreign.id())).isFalse();
-        assertThat(isDeleted(foreignGrandchild.id())).isFalse();
         assertThat(adapter.findActiveDescendants(root.id())).extracting(FinanceCategory::id)
-                .containsExactlyInAnyOrder(foreign.id(), foreignGrandchild.id()); // 삭제된 행 아래로 내려가지 않음
-    }
-
-    @Test
-    void share_skipsDeletedAndOtherOwnersChildren_unshare_skipsOtherMembersChildren() {
-        FinanceCategory root = adapter.save(personalCategory(userId, FinanceCategory.Type.EXPENSE, "내루트"));
-        FinanceCategory mine = adapter.save(new FinanceCategory(null, null, root.id(), userId, FinanceCategory.Type.EXPENSE, "내하위", 0, null));
-        FinanceCategory deleted = adapter.save(new FinanceCategory(null, null, root.id(), userId, FinanceCategory.Type.EXPENSE, "지운하위", 0, null));
-        adapter.softDeleteWithChildren(deleted.id());
-        FinanceCategory foreign = adapter.save(new FinanceCategory(null, null, root.id(), otherUserId, FinanceCategory.Type.EXPENSE, "남의하위", 0, null));
-
-        adapter.shareToGroupWithChildren(root, groupId);
-
-        assertThat(groupOf(root.id())).isEqualTo(groupId);
-        assertThat(groupOf(mine.id())).isEqualTo(groupId);
-        assertThat(groupOf(deleted.id())).isNull();
-        assertThat(groupOf(foreign.id())).isNull();
-
-        FinanceCategory otherMembers = adapter.save(new FinanceCategory(null, groupId, root.id(), otherUserId, FinanceCategory.Type.EXPENSE, "그룹원하위", 0, null));
-        adapter.unshareWithChildren(root);
-
-        assertThat(groupOf(root.id())).isNull();
-        assertThat(groupOf(mine.id())).isNull();
-        assertThat(groupOf(otherMembers.id())).isEqualTo(groupId);
+                .containsExactly(groupChild.id()); // 삭제된 행 아래로 내려가지 않는다
     }
 
     @Test
@@ -335,16 +309,12 @@ class FinanceCategoryPersistenceAdapterTest extends DataJpaTestBase {
     }
 
     @Test
-    void shareToGroupWithChildren_uniqueViolation_throwsDuplicateName() {
+    void moveToLedger_uniqueViolation_throwsDuplicateName() {
         adapter.save(groupCategory(null, FinanceCategory.Type.EXPENSE, "식비X"));
         FinanceCategory mine = adapter.save(personalCategory(userId, FinanceCategory.Type.EXPENSE, "식비X"));
 
-        org.assertj.core.api.Assertions.assertThatThrownBy(() -> adapter.shareToGroupWithChildren(mine, groupId))
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> adapter.moveToLedger(mine.withGroupId(groupId), List.of(mine.id())))
                 .isInstanceOf(FinanceCategory.DuplicateNameException.class)
                 .hasMessageContaining("식비X");
-    }
-
-    private UUID groupOf(UUID id) {
-        return jdbcTemplate.queryForObject("SELECT group_id FROM finance_categories WHERE id = ?", UUID.class, id);
     }
 }

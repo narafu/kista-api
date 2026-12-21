@@ -330,6 +330,45 @@ class FinanceLedgerRulesTest {
     }
 
     @Test
+    void 카테고리_공유가_해제돼도_그룹원은_그_카테고리를_둔_채_그룹_거래_예산_자산을_고칠_수_있다() {
+        groupOf(a, b);
+        FinanceCategory shared = category(a, true, "공동식비");
+        FinanceCategory sharedAsset = categories.create(a, true, new FinanceCategoryCommand(null, FinanceCategory.Type.ASSET, "공동자산", 10));
+        FinanceTransaction t = expense(b, true, shared.id(), 10_000);
+        LocalDate jan = LocalDate.of(2026, 1, 1);
+        var budget = budgets.create(b, true, new FinanceBudgetCommand(shared.id(), jan, null, 100_000));
+        AssetSnapshot asset = assets.create(b, true, assetCommand(sharedAsset.id(), null, "m"));
+        em.flush();
+        categories.unshare(shared.id(), a);
+        categories.unshare(sharedAsset.id(), a);
+        em.flush();
+        em.clear();
+
+        // 그대로 두면 새 참조가 아니다 — 입력자(b)도, 카테고리 주인(a)도 고친다
+        for (UUID member : List.of(b, a)) {
+            assertThatCode(() -> transactions.update(t.id(), member, new FinanceTransactionCommand(shared.id(), NOV, 11_000, "고침"))).doesNotThrowAnyException();
+            assertThatCode(() -> budgets.update(budget.id(), member, new FinanceBudgetCommand(shared.id(), jan, null, 110_000))).doesNotThrowAnyException();
+            assertThatCode(() -> assets.update(asset.id(), member, assetCommand(sharedAsset.id(), null, "고침"))).doesNotThrowAnyException();
+        }
+        // 장부 밖 카테고리로 바꾸는 것은 막는다
+        FinanceTransaction other = expense(b, true, SYS_EXPENSE_LIVING, 1_000);
+        FinanceTransactionCommand move = new FinanceTransactionCommand(shared.id(), NOV, 1_000, "옮김");
+        assertThatThrownBy(() -> transactions.update(other.id(), b, move)).isInstanceOf(SecurityException.class);
+        assertThatThrownBy(() -> transactions.update(other.id(), a, move)).isInstanceOf(IllegalArgumentException.class);
+    }
+
+    @Test
+    void 그룹을_떠나도_그룹_카테고리를_쓴_내_개인_거래를_고칠_수_있다() {
+        UUID g = groupOf(a, b);
+        FinanceCategory shared = category(a, true, "공동식비");
+        FinanceTransaction mine = expense(b, false, shared.id(), 10_000);
+        groups.leaveGroup(g, b, b);
+
+        assertThatCode(() -> transactions.update(mine.id(), b, new FinanceTransactionCommand(shared.id(), NOV, 11_000, "고침")))
+                .doesNotThrowAnyException();
+    }
+
+    @Test
     void 예외_일괄_등록은_지난달_자산을_삭제된_카테고리_그대로_이어_등록한다() {
         FinanceCategory myAsset = categories.create(a, false, new FinanceCategoryCommand(SYS_ASSET_DEPOSIT, FinanceCategory.Type.ASSET, "A비상금", 10));
         categories.delete(myAsset.id(), a);
@@ -339,6 +378,31 @@ class FinanceLedgerRulesTest {
 
         assertThat(result.assetSuccessCount()).isEqualTo(1);
         assertThat(result.failures()).isEmpty();
+    }
+
+    @Test
+    void 삭제된_카테고리의_무기한_예산은_거래가_있던_달에만_배정액에_잡힌다() {
+        FinanceCategory dining = category(a, false, "외식");
+        expense(a, false, dining.id(), 30_000);
+        budgets.create(a, false, new FinanceBudgetCommand(dining.id(), LocalDate.of(2025, 11, 1), null, 100_000));
+        categories.delete(dining.id(), a);
+        em.flush();
+        em.clear();
+
+        assertThat(transactions.budgetProgress(a, FinanceCategory.Type.EXPENSE, NOV_PERIOD).nodes()).singleElement()
+                .satisfies(n -> assertThat(n.allocated()).isEqualTo(100_000));
+        FlowPeriod december = new FlowPeriod(YearMonth.of(2025, 12), FlowPeriod.Mode.MONTHLY);
+        assertThat(transactions.budgetProgress(a, FinanceCategory.Type.EXPENSE, december).nodes()).isEmpty();
+    }
+
+    @Test
+    void 카테고리_공유_전환과_해제는_바뀐_장부를_응답한다() {
+        UUID g = groupOf(a, b);
+        FinanceCategory mine = category(a, false, "외식");
+
+        assertThat(categories.shareToGroup(mine.id(), a).groupId()).isEqualTo(g);
+        em.clear();
+        assertThat(categories.unshare(mine.id(), a).groupId()).isNull();
     }
 
     @Test

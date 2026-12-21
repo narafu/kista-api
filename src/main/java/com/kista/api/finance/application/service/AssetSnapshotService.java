@@ -36,6 +36,7 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.UUID;
+import java.util.function.Function;
 import java.util.function.Predicate;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
@@ -71,21 +72,22 @@ public class AssetSnapshotService {
 
     // shareToGroup=true면 소유자의 현재 그룹 소유로, false면 개인 소유로 원자적 생성한다.
     public AssetSnapshot create(UUID userId, boolean shareToGroup, AssetSnapshotCommand command) {
-        return create(userId, shareToGroup, command, null);
+        return create(userId, shareToGroup, command, financeCategoryPort::findActiveByIdOrThrow);
     }
 
     // 일괄 등록(지난달 자산 이어 등록) 전용 — 삭제된 카테고리도 허용한다(유일한 예외). 자산은 카테고리가 지워져도
     // 집계(루트까지 보충해 포함)와 일괄 등록 미리보기에 남고, 미리보기 항목의 categoryId가 그대로 확정 요청으로 온다.
     // 장부·타입 검사는 그대로다.
     AssetSnapshot createCarriedOver(UUID userId, boolean shareToGroup, AssetSnapshotCommand command) {
-        return create(userId, shareToGroup, command, command.categoryId());
+        return create(userId, shareToGroup, command, financeCategoryPort::findByIdOrThrow);
     }
 
-    private AssetSnapshot create(UUID userId, boolean shareToGroup, AssetSnapshotCommand command, UUID keptCategoryId) {
+    private AssetSnapshot create(UUID userId, boolean shareToGroup, AssetSnapshotCommand command,
+                                 Function<UUID, FinanceCategory> categoryFinder) {
         FinanceScope scope = FinanceAccessSupport.scopeOf(userId, financeGroupPort);
         // 그룹 공유를 요청했는데 소속 그룹이 없으면 거부
         UUID ownerGroupId = GroupShareSupport.targetGroupId(shareToGroup, scope);
-        verifyAssetCategory(scope, command.categoryId(), ownerGroupId, keptCategoryId);
+        verifyAssetCategory(scope, categoryFinder.apply(command.categoryId()), ownerGroupId);
         verifyAccount(scope, command.accountId(), ownerGroupId);
         AssetSnapshot snapshot = new AssetSnapshot(null, ownerGroupId, command.categoryId(), command.accountId(), userId,
                 command.entryDate(), command.assetClass(), command.market(), command.strategy(), command.memo(), command.amount(), null);
@@ -99,8 +101,12 @@ public class AssetSnapshotService {
     public AssetSnapshot update(UUID snapshotId, UUID userId, AssetSnapshotCommand command) {
         AssetSnapshot existing = assetSnapshotPort.findByIdOrThrow(snapshotId);
         FinanceScope scope = FinanceAccessSupport.verifyAccessible(existing, userId, financeGroupPort);
-        verifyAssetCategory(scope, command.categoryId(), existing.groupId(), existing.categoryId());
-        // 연결 계좌를 바꿀 때만 검사한다 — 그대로 두는 계좌는 새 참조가 아니다(그룹원이 남의 개인 계좌가 연결된
+        // 카테고리를 바꿀 때만 검사한다 — 그대로 두면 새 참조가 아니다. 카테고리가 삭제됐거나 공유 해제·그룹 이탈로
+        // 장부 밖이 됐어도 금액·메모는 고칠 수 있어야 한다(유형은 생성 후 불변이라 다시 볼 필요가 없다)
+        if (!Objects.equals(command.categoryId(), existing.categoryId())) {
+            verifyAssetCategory(scope, financeCategoryPort.findActiveByIdOrThrow(command.categoryId()), existing.groupId());
+        }
+        // 연결 계좌도 바꿀 때만 검사한다(그룹원이 남의 개인 계좌가 연결된
         // 그룹 기록의 다른 칸을 고칠 수 있어야 한다)
         if (!Objects.equals(command.accountId(), existing.accountId())) {
             verifyAccount(scope, command.accountId(), existing.groupId());
@@ -119,10 +125,9 @@ public class AssetSnapshotService {
         }
     }
 
-    // categoryId가 이 기록이 속한 장부에서 쓸 수 있고(시스템이거나 내 장부 것, 그룹 기록이면 그 그룹 것) type=ASSET인지 확인한다.
-    // 새로 참조하는 카테고리는 활성이어야 한다(keptId — FinanceAccessSupport.referenceCategory)
-    private void verifyAssetCategory(FinanceScope scope, UUID categoryId, UUID recordGroupId, UUID keptId) {
-        FinanceCategory category = FinanceAccessSupport.referenceCategory(financeCategoryPort, categoryId, keptId);
+    // 카테고리가 이 기록이 속한 장부에서 쓸 수 있고(시스템이거나 내 장부 것, 그룹 기록이면 그 그룹 것) type=ASSET인지 확인한다.
+    // 새 참조는 활성 카테고리만, 공유 전환·이어 등록은 삭제된 카테고리도 되므로 조회는 호출부가 고른다.
+    private void verifyAssetCategory(FinanceScope scope, FinanceCategory category, UUID recordGroupId) {
         scope.verifyReferable(category, recordGroupId);
         if (category.type() != FinanceCategory.Type.ASSET) {
             throw new IllegalArgumentException("자산 카테고리만 자산 스냅샷에 사용할 수 있습니다.");
@@ -159,7 +164,7 @@ public class AssetSnapshotService {
         // 마감월 기록은 그룹 공유 전환도 차단 — 개인 기록 판정이 소유자 현재 그룹 마감까지 보므로 옮겨 갈 그룹 장부도 덮는다
         // 그룹 소유가 되므로 카테고리·연결 계좌도 그 그룹에서 쓸 수 있어야 한다
         return GroupShareSupport.share(existing, scope, "본인 소유 자산 기록만 그룹에 공유할 수 있습니다", "자산 기록", s -> {
-            verifyAssetCategory(scope, s.categoryId(), scope.groupId(), s.categoryId());
+            verifyAssetCategory(scope, financeCategoryPort.findByIdOrThrow(s.categoryId()), scope.groupId());
             verifyAccount(scope, s.accountId(), scope.groupId());
             monthlyClosingGuard.verifyMonthOpen(scope, s, s.entryDate());
         }, assetSnapshotPort::save);

@@ -155,7 +155,6 @@ class FinanceBudgetServiceTest {
                 new FinanceBudgetCommand(categoryId, LocalDate.of(2026, 6, 1), LocalDate.of(2026, 6, 29), 1)))
                 .isInstanceOf(IllegalArgumentException.class).hasMessage("적용 종료일은 월 말일이어야 합니다.");
         when(budgetPort.findByIdOrThrow(budgetId)).thenReturn(personalBudget());
-        when(financeCategoryPort.findByIdOrThrow(categoryId)).thenReturn(usableCategory()); // 그대로 둔 카테고리
         assertThatThrownBy(() -> budgetService.update(budgetId, userId,
                 new FinanceBudgetCommand(categoryId, LocalDate.of(2026, 6, 2), null, 1)))
                 .isInstanceOf(IllegalArgumentException.class).hasMessage("적용 시작일은 월 1일이어야 합니다.");
@@ -168,7 +167,6 @@ class FinanceBudgetServiceTest {
     void update_loadsThenVerifiesAccess() {
         when(budgetPort.findByIdOrThrow(budgetId)).thenReturn(personalBudget());
         when(financeGroupPort.findCurrentGroupId(userId)).thenReturn(Optional.empty());
-        when(financeCategoryPort.findByIdOrThrow(categoryId)).thenReturn(usableCategory());
         when(budgetPort.save(any())).thenAnswer(inv -> inv.getArgument(0));
 
         FinanceBudget result = budgetService.update(budgetId, userId, command());
