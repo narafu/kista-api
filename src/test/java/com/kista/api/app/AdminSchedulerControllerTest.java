@@ -10,6 +10,9 @@ import com.kista.shared.platform.security.JwtAuthFilter;
 import com.kista.shared.platform.security.SecurityConfig;
 import com.kista.shared.platform.security.TokenBlacklistPort;
 import com.kista.api.ops.application.port.output.AppErrorLogPort;
+import com.kista.api.ops.application.event.AdminActionPerformedEvent;
+import org.springframework.test.context.event.ApplicationEvents;
+import org.springframework.test.context.event.RecordApplicationEvents;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.parallel.Execution;
 import org.junit.jupiter.api.parallel.ExecutionMode;
@@ -33,6 +36,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @WebMvcTest(controllers = AdminSchedulerController.class, properties = "kista.role=all") // worker 전용 컨트롤러 — 슬라이스는 test 프로필이 없어 기본값(web)이면 빈이 없다
 @Import({SecurityConfig.class, RootSecurityPolicy.class, JwtAuthFilter.class, InternalTokenAuthFilter.class})
 @Execution(ExecutionMode.SAME_THREAD)
+@RecordApplicationEvents
 class AdminSchedulerControllerTest {
 
     @Autowired
@@ -48,6 +52,7 @@ class AdminSchedulerControllerTest {
     @MockitoBean private MarketIndexPriceSyncScheduler marketIndexPriceSyncScheduler;
     @MockitoBean private TradingOpenScheduler openScheduler;
     @MockitoBean private TradingCloseScheduler closeScheduler;
+    @Autowired ApplicationEvents events; // 감사 이벤트 발행 확인
 
     private static final java.util.UUID ADMIN_UUID = DEV_ADMIN_UUID;
     private static final java.util.UUID USER_UUID = DEV_USER_UUID;
@@ -60,6 +65,7 @@ class AdminSchedulerControllerTest {
                 .andExpect(status().isAccepted());
 
         verify(kbLandScheduler, timeout(2000)).runNow();
+        verifyAudited("kbland-housing-benchmark");
     }
 
     @Test
@@ -70,6 +76,7 @@ class AdminSchedulerControllerTest {
                 .andExpect(status().isAccepted());
 
         verify(kbLandPriceIndexScheduler, timeout(2000)).runNow();
+        verifyAudited("kbland-price-index");
     }
 
     @Test
@@ -80,6 +87,7 @@ class AdminSchedulerControllerTest {
                 .andExpect(status().isAccepted());
 
         verify(kbLandPriceIndexScheduler, timeout(2000)).runFullRefreshNow();
+        verifyAudited("kbland-price-index-full-refresh");
     }
 
     @Test
@@ -90,6 +98,7 @@ class AdminSchedulerControllerTest {
                 .andExpect(status().isAccepted());
 
         verify(marketIndexPriceSyncScheduler, timeout(2000)).runNow();
+        verifyAudited("market-index-prices");
     }
 
     @Test
@@ -100,6 +109,7 @@ class AdminSchedulerControllerTest {
                 .andExpect(status().isAccepted());
 
         verify(openScheduler, timeout(2000)).runNow();
+        verifyAudited("open");
     }
 
     @Test
@@ -110,5 +120,12 @@ class AdminSchedulerControllerTest {
                 .andExpect(status().isAccepted());
 
         verify(closeScheduler, timeout(2000)).runNow();
+        verifyAudited("close");
+    }
+
+    // 접수 시점에 누가 어떤 트리거를 눌렀는지 감사 로그에 남긴다
+    private void verifyAudited(String job) {
+        org.assertj.core.api.Assertions.assertThat(events.stream(AdminActionPerformedEvent.class)).containsExactly(
+                new AdminActionPerformedEvent(ADMIN_UUID, "SCHEDULER_TRIGGER", "SCHEDULER", null, java.util.Map.of("job", job)));
     }
 }

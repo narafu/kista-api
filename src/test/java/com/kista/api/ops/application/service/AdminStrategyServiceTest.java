@@ -52,13 +52,13 @@ class AdminStrategyServiceTest {
     }
 
     @Test
-    void 이미_같은_상태면_pause_resume을_부르지_않고_감사로그만_남긴다() {
+    void 이미_같은_상태면_pause_resume도_감사로그도_남기지_않는다() {
         when(strategyService.adminStatusChangeOwner(ACCOUNT_ID, STRATEGY_ID, StrategyStatus.PAUSED)).thenReturn(Optional.empty());
 
         service.pauseStrategy(ADMIN_ID, ACCOUNT_ID, STRATEGY_ID);
 
         verify(strategyService, never()).pause(any(), any());
         verify(strategyService, never()).resume(any(), any());
-        verify(auditLogPort).log(ADMIN_ID, "STRATEGY_PAUSE", "STRATEGY", STRATEGY_ID, Map.of("accountId", ACCOUNT_ID.toString()));
+        verify(auditLogPort, never()).log(any(), any(), any(), any(), any()); // 바뀐 게 없으면 기록하지 않는다(역할 변경과 같은 기준)
     }
 }

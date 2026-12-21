@@ -9,6 +9,9 @@ import com.kista.api.finance.domain.model.FinanceCategoryNode;
 import com.kista.shared.platform.security.TokenBlacklistPort;
 import com.kista.api.finance.application.service.FinanceCategoryService;
 import com.kista.api.ops.application.port.output.AppErrorLogPort;
+import com.kista.api.ops.application.event.AdminActionPerformedEvent;
+import org.springframework.test.context.event.ApplicationEvents;
+import org.springframework.test.context.event.RecordApplicationEvents;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.parallel.Execution;
 import org.junit.jupiter.api.parallel.ExecutionMode;
@@ -39,6 +42,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @WebMvcTest(AdminFinanceCategoryController.class)
 @Import({SecurityConfig.class, RootSecurityPolicy.class, JwtAuthFilter.class, InternalTokenAuthFilter.class})
 @Execution(ExecutionMode.SAME_THREAD)
+@RecordApplicationEvents
 class AdminFinanceCategoryControllerTest {
 
     @Autowired MockMvc mockMvc;
@@ -47,6 +51,7 @@ class AdminFinanceCategoryControllerTest {
     @MockitoBean JwtDecoder jwtDecoder;
     @MockitoBean TokenBlacklistPort tokenBlacklistPort;
     @MockitoBean FinanceCategoryService financeCategoryService;
+    @Autowired ApplicationEvents events; // 감사 이벤트 발행 확인
 
     @Test
     void list_adminToken_returnsNestedTree() throws Exception {
@@ -78,6 +83,8 @@ class AdminFinanceCategoryControllerTest {
                         .with(csrf()).with(authentication(adminToken(DEV_ADMIN_UUID))))
                 .andExpect(status().isCreated())
                 .andExpect(header().string("Location", "/api/admin/finance/categories/" + savedId));
+        assertAudited(new AdminActionPerformedEvent(DEV_ADMIN_UUID, "FINANCE_SYSTEM_CATEGORY_CREATE", "FINANCE_CATEGORY", savedId,
+                java.util.Map.of("type", "EXPENSE", "name", "새시스템카테고리")));
     }
 
     @Test
@@ -102,6 +109,8 @@ class AdminFinanceCategoryControllerTest {
                         .with(csrf()).with(authentication(adminToken(DEV_ADMIN_UUID))))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.name").value("수정된시스템카테고리"));
+        assertAudited(new AdminActionPerformedEvent(DEV_ADMIN_UUID, "FINANCE_SYSTEM_CATEGORY_UPDATE", "FINANCE_CATEGORY", id,
+                java.util.Map.of("name", "수정된시스템카테고리")));
     }
 
     @Test
@@ -111,5 +120,11 @@ class AdminFinanceCategoryControllerTest {
         mockMvc.perform(delete("/api/admin/finance/categories/{id}", id)
                         .with(csrf()).with(authentication(adminToken(DEV_ADMIN_UUID))))
                 .andExpect(status().isNoContent());
+        assertAudited(new AdminActionPerformedEvent(DEV_ADMIN_UUID, "FINANCE_SYSTEM_CATEGORY_DELETE", "FINANCE_CATEGORY", id, null));
+    }
+
+    // 변경 1건마다 ops가 감사 로그로 남길 관리자 행위 이벤트를 하나 발행한다
+    private void assertAudited(AdminActionPerformedEvent expected) {
+        org.assertj.core.api.Assertions.assertThat(events.stream(AdminActionPerformedEvent.class)).containsExactly(expected);
     }
 }
