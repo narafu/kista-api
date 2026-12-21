@@ -55,6 +55,7 @@ public class AlpacaIndexPriceAdapter implements IndexPriceFeedPort {
         LocalDate nyToday = LocalDate.ofInstant(now, TimeZones.NY);
         boolean todayUnsettled = now.isBefore(nyToday.atTime(BAR_SETTLED_AT).atZone(TimeZones.NY).toInstant());
         return bars.stream()
+                .filter(bar -> validClose(symbol, bar))
                 .map(bar -> new IndexPrice(
                         symbol,
                         Instant.parse(bar.t()).atZone(TimeZones.NY).toLocalDate(),
@@ -62,6 +63,14 @@ public class AlpacaIndexPriceAdapter implements IndexPriceFeedPort {
                 .filter(price -> !price.tradeDate().isAfter(to))
                 .filter(price -> !(todayUnsettled && price.tradeDate().equals(nyToday)))
                 .toList();
+    }
+
+    // 종가가 없거나 0 이하인 봉은 버린다 — 저장 단계(종가 맵)에서 NPE가 나 그 심볼 동기화가 매번 같은 자리에서 멈추지 않게.
+    // 버린 날은 다음 동기화의 겹침 구간(MarketIndexPriceSyncService)이 다시 받는다
+    private static boolean validClose(String symbol, Bar bar) {
+        if (bar.t() != null && bar.c() != null && bar.c().signum() > 0) return true;
+        log.warn("{} 지수 종가 봉 무시 — 시각 {} 종가 {}", symbol, bar.t(), bar.c());
+        return false;
     }
 
     record Bar(@JsonProperty("t") String t, @JsonProperty("o") BigDecimal o, @JsonProperty("h") BigDecimal h,

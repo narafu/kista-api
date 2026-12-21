@@ -4,6 +4,7 @@ import com.kista.shared.kernel.StrategyTicker;
 import com.kista.tradingcore.broker.adapter.out.marketdata.MarketDataClient;
 import com.kista.tradingcore.broker.application.port.output.BrokerPricePort;
 import com.kista.tradingcore.broker.domain.model.BrokerCandle;
+import com.kista.tradingcore.broker.domain.model.MarketDataApiException;
 import com.kista.tradingcore.broker.domain.model.PriceSnapshot;
 import com.kista.tradingcore.calendar.application.port.output.MarketCalendarPort;
 import com.kista.tradingcore.privacy.application.port.output.PrivacyTradePort;
@@ -226,11 +227,43 @@ class TradingPriceFetcherTest {
                 new BrokerCandle(US_SESSION, P_A, P_A, P_A, new BigDecimal("30.50"), 100)));
 
         Map<StrategyTicker, BigDecimal> closes = priceFetcher.fetchClosingPrices(
-                List.of(StrategyTicker.SOXL, StrategyTicker.TQQQ), KST_TRADE_DATE);
+                List.of(StrategyTicker.SOXL, StrategyTicker.TQQQ), KST_TRADE_DATE).closes();
 
         assertThat(closes).containsOnlyKeys(StrategyTicker.SOXL).containsEntry(StrategyTicker.SOXL, new BigDecimal("30.50"));
         verify(eventPublisher, never()).publishEvent(any());
         verify(pricePort, never()).currentPrices(any(), any());
+    }
+
+    @Test
+    @DisplayName("확정종가 조회가 실패하면 빈 결과와 원인을 돌려준다 — 알림은 호출부 몫")
+    void 확정종가_조회가_실패하면_빈_결과와_원인을_돌려준다() {
+        when(marketData.confirmedBars(anyCollection(), eq(US_SESSION)))
+                .thenThrow(new MarketDataApiException("시세 조회에 실패했습니다.", new IllegalStateException("403 Forbidden")));
+
+        TradingPriceFetcher.ClosingPrices result = priceFetcher.fetchClosingPrices(List.of(StrategyTicker.SOXL), KST_TRADE_DATE);
+
+        assertThat(result.closes()).isEmpty();
+        assertThat(result.failure()).isEqualTo("시세 조회에 실패했습니다. (403 Forbidden)");
+        verify(eventPublisher, never()).publishEvent(any());
+    }
+
+    @Test
+    @DisplayName("전일종가는 달력의 직전 세션 봉만 쓴다 — 그 봉이 없으면 더 오래된 봉 대신 현재가로 대체하고 알린다")
+    void 전일종가는_달력의_직전_세션_봉만_쓴다() throws Exception {
+        LocalDate prevSession = LocalDate.of(2026, 11, 20); // 11-23(월)의 직전 세션은 11-20(금)
+        when(calendar.isUsSessionOpen(any())).thenAnswer(inv -> inv.<LocalDate>getArgument(0).equals(prevSession));
+        when(pricePort.currentPrices(eq(accountA.brokerRef()), any()))
+                .thenReturn(Map.of(StrategyTicker.SOXL, P_A, StrategyTicker.TQQQ, P_B));
+        when(marketData.closesOn(anyCollection(), eq(prevSession))).thenReturn(Map.of(StrategyTicker.SOXL, PREV));
+
+        var priceCtx = priceFetcher.loadPriceContext(
+                List.of(ctx(accountA, StrategyTicker.SOXL), ctx(accountA, StrategyTicker.TQQQ)), KST_TRADE_DATE);
+
+        assertThat(priceCtx.startPriceSnapshots())
+                .containsEntry(new PriceKey(accountA.id(), StrategyTicker.SOXL), new PriceSnapshot(P_A, PREV))
+                .containsEntry(new PriceKey(accountA.id(), StrategyTicker.TQQQ), new PriceSnapshot(P_B, P_B));
+        assertThat(singleAlertMessage()).contains("TQQQ").contains("전일종가 조회 실패(현재가로 대체)");
+        verify(marketData, never()).closesBefore(anyCollection(), any());
     }
 
     @Test

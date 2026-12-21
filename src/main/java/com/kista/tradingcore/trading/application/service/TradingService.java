@@ -14,6 +14,7 @@ import com.kista.tradingcore.trading.application.event.MarketClosedEvent;
 import com.kista.tradingcore.trading.application.event.TradingErrorEvent;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.jspecify.annotations.Nullable;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 
@@ -197,36 +198,43 @@ class TradingService {
             }
 
             runState.critical(() -> {
-                deferred.addAll(reportRebuilt(targets, today));
-                finishCloseReport(deferred, today, alertDeferred);
+                DeferredClose result = reportRebuilt(targets, today);
+                deferred.addAll(result.tickers());
+                finishCloseReport(result, today, alertDeferred);
                 return null;
             });
         });
         return deferred;
     }
 
+    // 확정 종가가 없어 보류한 종목 + 조회 자체가 실패했다면 그 원인(봉이 없을 뿐이면 null)
+    private record DeferredClose(Set<StrategyTicker> tickers, @Nullable String failure) {}
+
     // 마감 리포트 마무리 — 확정 종가가 없어 보류된 종목이 있으면 DONE을 남기지 않아(PLACED 유지) 재조회 예약·매시 보정(TradingCloseScheduler.reconcile)·재기동 재개가 이어받게 한다
-    private void finishCloseReport(Set<StrategyTicker> deferred, LocalDate today, boolean alertDeferred) {
-        if (deferred.isEmpty()) {
+    private void finishCloseReport(DeferredClose deferred, LocalDate today, boolean alertDeferred) {
+        if (deferred.tickers().isEmpty()) {
             checkpoint(TradingBatchJob.CLOSE, today, TradingBatchPhase.DONE);
             return;
         }
+        // 인증 실패·장애로 조회가 실패한 것과 봉이 아직 없는 것은 대응이 다르다 — 원인이 있으면 그대로 적는다
+        String reason = deferred.failure() != null ? "확정 종가 조회 실패: " + deferred.failure() : "확정 종가 없음";
         if (!alertDeferred) {
-            log.info("확정 종가 없음 {} — 재조회 예약", deferred);
+            log.info("{} {} — 재조회 예약", reason, deferred.tickers());
             return;
         }
         eventPublisher.publishEvent(new TradingErrorEvent(null,
-                "[마감 리포트 보류] " + deferred + " 확정 종가 없음 — 매시 정각 5분에 리포트를 다시 시도합니다"));
+                "[마감 리포트 보류] " + deferred.tickers() + " " + reason + " — 매시 정각 5분에 리포트를 다시 시도합니다"));
     }
 
     // 접수 이후 상태를 재구성해 리포트 — 기준표·확정 종가는 대상 기준으로 조회(현재가 미조회)
     // 기준표는 접수 때와 같은 점검(PrivacyBaseGuard)을 알림 없이 다시 적용한다 — 로테이션 최소금액 판단이 접수 때 쓴 기준표와 같게
-    private Set<StrategyTicker> reportRebuilt(List<BatchContext> targets, LocalDate today) throws InterruptedException {
+    private DeferredClose reportRebuilt(List<BatchContext> targets, LocalDate today) throws InterruptedException {
         List<StrategyTicker> tickers = targets.stream().map(ctx -> ctx.strategy().ticker()).distinct().toList();
         PrivacyTradeBase loaded = priceFetcher.privacyBaseFor(targets, today);
         PrivacyTradeBase privacyBase = privacyBaseGuard.usable(loaded) ? loaded : null;
-        Map<StrategyTicker, BigDecimal> closingPrices = priceFetcher.fetchClosingPrices(tickers, today);
-        return reportAll(rebuildPlacedStates(targets, privacyBase, today), closingPrices, today);
+        TradingPriceFetcher.ClosingPrices closing = priceFetcher.fetchClosingPrices(tickers, today);
+        Set<StrategyTicker> deferred = reportAll(rebuildPlacedStates(targets, privacyBase, today), closing.closes(), today);
+        return new DeferredClose(deferred, deferred.isEmpty() ? null : closing.failure());
     }
 
     // 당일 접수된 적 있는 주문(externalOrderId 보유) — 수동 체결 보정 행(UNKNOWN_LEG)은 포지션을 직접 기록했으므로 제외

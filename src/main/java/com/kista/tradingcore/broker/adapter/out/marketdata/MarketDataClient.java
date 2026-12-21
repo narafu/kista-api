@@ -107,6 +107,16 @@ public class MarketDataClient {
         });
     }
 
+    // usDate 하루의 종가(분할 조정) — 그날 봉이 없으면 키가 없다. 배치 전일종가가 직전 세션 봉 누락 때 더 오래된 봉을 조용히 쓰지 않게 한다
+    public Map<StrategyTicker, BigDecimal> closesOn(Collection<StrategyTicker> tickers, LocalDate usDate) {
+        boolean settled = !clock.instant().isBefore(usDate.atTime(BAR_SETTLED_AT).atZone(TimeZones.NY).toInstant());
+        return cachedPerTicker("closeOn", usDate, tickers, settled ? SESSION_VALUE_TTL : Duration.ZERO, missing -> {
+            Map<String, List<Bar>> bars = fetchBars(symbols(missing), usDate, null, DailyCandleQuery.Adjustment.SPLIT, false, null);
+            return pickPerTicker(missing, bars, list -> list.stream()
+                    .filter(bar -> bar.date().equals(usDate)).findFirst().map(Bar::c).orElse(null));
+        });
+    }
+
     // 지금 기준 마지막 확정 종가 — 배치 밖 호출부(등록·미리보기·이력·통계)의 공용 규칙
     public Map<StrategyTicker, BigDecimal> latestCloses(Collection<StrategyTicker> tickers) {
         return closesBefore(tickers, LocalDate.now(clock.withZone(TimeZones.NY)).plusDays(1));

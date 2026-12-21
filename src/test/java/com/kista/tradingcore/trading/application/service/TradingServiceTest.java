@@ -15,6 +15,7 @@ import com.kista.tradingcore.trading.application.event.CycleCompletedEvent;
 import com.kista.tradingcore.trading.application.event.InsufficientBalanceEvent;
 import com.kista.tradingcore.trading.application.event.MarketClosedEvent;
 import com.kista.tradingcore.trading.application.event.TradingErrorEvent;
+import com.kista.tradingcore.broker.domain.model.MarketDataApiException;
 import com.kista.tradingcore.broker.domain.model.BrokerAccountRef;
 import com.kista.tradingcore.trading.domain.model.TradingAccount;
 import com.kista.tradingcore.broker.domain.model.SellableQuantity;
@@ -2982,6 +2983,21 @@ class TradingServiceTest {
         verify(batchRunPort, never()).markReported(today, STRATEGY.id());
         verify(cycleHistoryPort, never()).save(argThat(p -> p.strategyCycleId().equals(STRATEGY_CYCLE.id())));
         verify(batchRunPort).recordPhase(TradingBatchJob.CLOSE, today, TradingBatchPhase.DONE);
+    }
+
+    // 조회 자체가 실패하면(인증 실패·장애) "종가 없음"이 아니라 원인을 알림에 적는다 — 기다려도 풀리지 않는 실패를 가린다
+    @Test
+    void 확정_종가_조회가_실패하면_보류_알림에_원인을_적는다() throws InterruptedException {
+        List<BatchContext> contexts = stubResumeWithTqqqPending();
+        when(marketData.confirmedBars(anyCollection(), any(LocalDate.class)))
+                .thenThrow(new MarketDataApiException("시세 조회에 실패했습니다.", new IllegalStateException("403 Forbidden")));
+
+        Set<StrategyTicker> deferred = service.reportClose(contexts, TODAY, false, true);
+
+        assertThat(deferred).containsExactly(StrategyTicker.TQQQ);
+        verify(batchRunPort, never()).recordPhase(any(), any(), eq(TradingBatchPhase.DONE));
+        verify(eventPublisher).publishEvent(new TradingErrorEvent(null,
+                "[마감 리포트 보류] [TQQQ] 확정 종가 조회 실패: 시세 조회에 실패했습니다. (403 Forbidden) — 매시 정각 5분에 리포트를 다시 시도합니다"));
     }
 
     @Test
