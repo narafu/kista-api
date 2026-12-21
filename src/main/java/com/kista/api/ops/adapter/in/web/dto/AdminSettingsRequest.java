@@ -14,7 +14,6 @@ import com.kista.tradingcore.trading.domain.model.StrategyFieldSettings;
 import com.kista.api.benchmark.domain.model.EtfBenchmarkSymbol;
 import com.kista.shared.kernel.StrategyTicker;
 import com.kista.shared.kernel.StrategyType;
-import com.kista.shared.platform.web.FieldRejectionException;
 import com.kista.shared.platform.web.ProblemDetailMappings.FieldRejection;
 import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.Valid;
@@ -62,12 +61,11 @@ public record AdminSettingsRequest(
             StrategyCreationSettings converted = value.toDomain(type, path, rejections);
             if (converted != null) strategySettings.put(type, converted);
         }
-        if (!rejections.isEmpty()) throw new FieldRejectionException(rejections);
+        if (!rejections.isEmpty()) throw new SettingsRejectedException(rejections);
 
-        TradingPolicySettings policy = convert(rejections, "strategies", () -> new TradingPolicySettings(brokerSettings, strategySettings));
-        if (!rejections.isEmpty()) throw new FieldRejectionException(rejections);
         BenchmarkSettings benchmarkSettings = benchmarks != null ? benchmarks.toDomain() : null;
-        return new RuntimeSettingsBundle(new RuntimeSettings(auth.approvalRequired(), benchmarkSettings), policy);
+        return new RuntimeSettingsBundle(new RuntimeSettings(auth.approvalRequired(), benchmarkSettings),
+                new TradingPolicySettings(brokerSettings, strategySettings));
     }
 
     // 변환 1건 — 도메인 검증(IllegalArgumentException)은 그 칸의 거절로 모으고 null을 돌려준다
@@ -107,7 +105,11 @@ public record AdminSettingsRequest(
         @Nullable StrategyCreationSettings toDomain(StrategyType type, String path, List<FieldRejection> rejections) {
             int before = rejections.size();
             String fieldsPath = path + ".fields";
-            var ticker = convert(rejections, fieldsPath + ".ticker", () -> fields.tickerValue());
+            var ticker = convert(rejections, fieldsPath + ".ticker", () -> {
+                StrategyFieldSettings<StrategyTicker> value = fields.tickerValue();
+                TradingPolicySettings.requireTickersWithinCapability(type, value);
+                return value;
+            });
             var divisionCount = type == StrategyType.INFINITE
                     ? convert(rejections, fieldsPath + ".divisionCount", () -> fields.divisionCountValue()) : null;
             var recurringMode = type == StrategyType.VR

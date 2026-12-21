@@ -7,6 +7,7 @@ import com.kista.api.finance.domain.model.FinanceGroup;
 import com.kista.api.finance.domain.model.FinanceGroupInvitation;
 import com.kista.api.finance.domain.model.MonthlyClosing;
 import com.kista.api.market.domain.model.CandleUnavailableException;
+import com.kista.api.ops.adapter.in.web.dto.SettingsRejectedException;
 import com.kista.api.user.domain.auth.InvalidRefreshTokenException;
 import com.kista.api.user.domain.model.User;
 import com.kista.shared.kernel.AppErrorRaisedEvent;
@@ -137,6 +138,8 @@ class ExceptionResponseTableTest {
             new Row("IllegalArgument", () -> new IllegalArgumentException("값이 틀렸습니다."), 400, "Invalid Request", null, "값이 틀렸습니다.", false),
             // 필드 귀속 IAE 하위 예외 — detail은 요약 문장, 필드 문장은 fieldErrors(아래 field_rejection_… 테스트)
             new Row("FieldRejected", () -> new FieldRejectedException("ticker", "값이 틀렸습니다."), 400, "Invalid Request", null, "입력값을 확인해 주세요.", false),
+            new Row("SettingsRejected", () -> new SettingsRejectedException(List.of(new ProblemDetailMappings.FieldRejection("brokers[TOSS]", "증권사 설정은 필수입니다."))),
+                    400, "Validation Failed", null, "입력값을 확인해 주세요.", false),
             new Row("NoSuchElement", () -> new NoSuchElementException("id=abc"), 404, "Resource Not Found", null, "요청한 정보를 찾을 수 없습니다.", false),
             new Row("DateTimeParse", () -> {
                 try { LocalDate.parse("2026-13-01"); return null; } catch (Exception e) { return e; }

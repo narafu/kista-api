@@ -21,7 +21,7 @@ public record TradingPolicySettings(
     public TradingPolicySettings {
         brokers = immutableEnumMap(Broker.class, brokers, "broker");
         strategies = immutableEnumMap(StrategyType.class, strategies, "strategy");
-        validateTickersWithinCapability(strategies);
+        strategies.forEach((type, settings) -> requireTickersWithinCapability(type, settings.ticker()));
     }
 
     // 현재 운영 동작을 보존하는 기본값 — 저장 행이 없을 때와 신규 enum 상수 백필에 쓰인다
@@ -63,12 +63,11 @@ public record TradingPolicySettings(
     }
 
     // 각 타입 ticker 허용값은 capability 티커의 부분집합 — 관리자가 INFINITE에 DCA 전용 티커를 여는 설정을 저장 시점에 거부
-    private static void validateTickersWithinCapability(Map<StrategyType, StrategyCreationSettings> strategies) {
-        strategies.forEach((type, settings) -> {
-            if (!type.capability().availableTickers().containsAll(settings.ticker().allowedValues())) {
-                throw new IllegalArgumentException(type + " 전략의 ticker 허용값은 전략 유형이 지원하는 종목 안에 있어야 합니다.");
-            }
-        });
+    // 관리자 요청 변환도 같은 검사를 전략별로 불러 거절을 그 전략의 ticker 칸에 붙인다
+    public static void requireTickersWithinCapability(StrategyType type, StrategyFieldSettings<StrategyTicker> ticker) {
+        if (!type.capability().availableTickers().containsAll(ticker.allowedValues())) {
+            throw new IllegalArgumentException(type + " 전략의 ticker 허용값은 전략 유형이 지원하는 종목 안에 있어야 합니다.");
+        }
     }
 
     // 알 수 없는 문자열 키는 JSON 역직렬화에서 거부되고, 누락된 enum 키·null 값은 여기서 거부한다

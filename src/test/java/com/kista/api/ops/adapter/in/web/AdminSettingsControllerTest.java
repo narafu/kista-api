@@ -300,4 +300,30 @@ class AdminSettingsControllerTest {
 
         verify(adminSettingsService, never()).updateSettings(any(), any(), anyBoolean());
     }
+
+    @Test
+    void putSettings_tickerOutsideCapability_pointsAtThatStrategy() throws Exception {
+        // 전략이 지원하지 않는 종목이면 어느 전략의 종목 칸인지 경로로 알려준다
+        mockMvc.perform(put("/api/admin/settings")
+                        .with(authentication(adminToken(ADMIN_ID)))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "auth":{"approvalRequired":true},
+                                  "brokers":{"MERITZ":{"enabled":false},"TOSS":{"enabled":true},"MOCK":{"enabled":true}},
+                                  "strategies":{
+                                    "INFINITE":{"enabled":true,"fields":{"ticker":{"customizable":true,"allowedValues":["MAGX","USD","TQQQ","SOXL"],"defaultValue":"SOXL"},"divisionCount":{"customizable":true,"allowedValues":[20,30],"defaultValue":20}}},
+                                    "PRIVACY":{"enabled":true,"fields":{"ticker":{"customizable":false,"allowedValues":["SOXL"],"defaultValue":"SOXL"}}},
+                                    "VR":{"enabled":true,"fields":{"ticker":{"customizable":false,"allowedValues":["TQQQ"],"defaultValue":"TQQQ"},"recurringMode":{"customizable":true,"allowedValues":["DEPOSIT","HOLD","WITHDRAW"],"defaultValue":"HOLD"},"bandWidth":{"customizable":true,"allowedValues":[10,15,20],"defaultValue":15},"intervalWeeks":{"customizable":true,"allowedValues":[1,2,4],"defaultValue":2}}},
+                                    "DCA":{"enabled":false,"fields":{"ticker":{"customizable":true,"allowedValues":["UPRO","SOXL"],"defaultValue":"UPRO"}}}
+                                  }
+                                }
+                                """))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.detail").value("입력값을 확인해 주세요."))
+                .andExpect(jsonPath("$.fieldErrors.length()").value(1))
+                .andExpect(jsonPath("$.fieldErrors[0].field").value("strategies[DCA].fields.ticker"));
+
+        verify(adminSettingsService, never()).updateSettings(any(), any(), anyBoolean());
+    }
 }
