@@ -3,6 +3,7 @@ package com.kista.api.finance.application.service;
 import com.kista.api.finance.domain.model.FinanceCategory;
 import com.kista.api.finance.domain.model.FinanceScope;
 import com.kista.api.finance.domain.model.FlowCategoryIndex;
+import com.kista.api.finance.domain.model.MemoSearch;
 import com.kista.api.finance.domain.model.FinanceTransaction;
 import com.kista.api.finance.domain.model.FinanceTransactionCommand;
 import com.kista.api.finance.domain.model.FinanceTransactionCursor;
@@ -62,11 +63,11 @@ public class FinanceTransactionService {
         if (categoryIds != null && categoryIds.isEmpty()) {
             return List.of();
         }
-        String memo = filter.memo() == null || filter.memo().isBlank() ? null : filter.memo().trim();
+        MemoSearch memo = MemoSearch.of(filter.memo()); // 자산 내보내기와 같은 메모 검색 규칙
         // 카테고리 지정 없이 유형만 거르면 거래 카테고리의 유형으로 거른다 — 집계와 같이 삭제·목록 밖 카테고리 거래도 든다(L9)
         FinanceCategory.Type categoryType = filter.categoryId() == null ? filter.type() : null;
         return transactionPort.findPage(new FinanceTransactionPageQuery(userId, scope.groupId(), filter.from(), filter.to(),
-                categoryIds, categoryType, filter.filterUserId(), memo, sort, cursor, limit));
+                categoryIds, categoryType, filter.filterUserId(), memo == null ? null : memo.text(), sort, cursor, limit));
     }
 
     // categoryId(하위 트리 포함) ∩ type — categoryId가 없으면 null(유형만 거를 때는 findRows가 거래 카테고리 유형으로 거른다)

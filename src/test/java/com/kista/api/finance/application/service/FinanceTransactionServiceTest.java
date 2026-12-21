@@ -74,7 +74,7 @@ class FinanceTransactionServiceTest {
     }
 
     @Test
-    @DisplayName("list: type·categoryId 없으면 categoryIds=null, memo는 trim, 한 건 더 읽어 hasMore 판정")
+    @DisplayName("list: type·categoryId 없으면 categoryIds=null, memo는 NBSP·BOM까지 trim, 한 건 더 읽어 hasMore 판정")
     void list_noCategoryFilter_passesNullAndBuildsNextCursor() {
         when(financeGroupPort.findCurrentGroupId(userId)).thenReturn(Optional.of(groupId));
         FinanceTransaction t1 = new FinanceTransaction(UUID.randomUUID(), null, categoryId, userId, LocalDate.of(2026, 1, 15), 10L, "a", null);
@@ -82,7 +82,8 @@ class FinanceTransactionServiceTest {
         when(transactionPort.findPage(any())).thenReturn(List.of(
                 new FinanceTransactionPageRow(t1, "식비", null), new FinanceTransactionPageRow(t2, "식비", null)));
 
-        CursorPage<FinanceTransaction> page = transactionService.list(userId, filter(null, null, "  점심 "),
+        // 앞뒤 공백은 NBSP·BOM까지 자른다(자산 내보내기와 같은 MemoSearch 규칙)
+        CursorPage<FinanceTransaction> page = transactionService.list(userId, filter(null, null, "\u00A0 점심\uFEFF "),
                 FinanceTransactionSort.DEFAULT, new PageQuery(null, 1));
 
         var captor = org.mockito.ArgumentCaptor.forClass(FinanceTransactionPageQuery.class);

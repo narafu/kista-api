@@ -12,6 +12,7 @@ import com.kista.api.finance.domain.model.AssetSnapshotView;
 import com.kista.api.finance.domain.model.FinanceAccount;
 import com.kista.api.finance.domain.model.FinanceCategory;
 import com.kista.api.finance.domain.model.FinanceScope;
+import com.kista.api.finance.domain.model.MemoSearch;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -24,7 +25,6 @@ import java.time.YearMonth;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Comparator;
-import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
@@ -56,14 +56,13 @@ public class AssetSnapshotQueryService {
         FinanceScope scope = FinanceAccessSupport.scopeOf(userId, financeGroupPort);
         List<FinanceCategory> selectable = financeCategoryPort.findSelectable(userId, scope.groupId(), FinanceCategory.Type.ASSET);
         Set<UUID> categoryIds = filter.categoryId() == null ? null : FinanceCategory.subtreeIds(selectable, filter.categoryId());
-        // ui 목록의 메모 검색과 같은 규칙 — JS trim()처럼 NBSP·BOM까지 자르고 대소문자 무시 부분 일치(메모 없는 행 제외)
-        String memo = filter.memo() == null ? "" : filter.memo().replaceAll("^[\\s\\p{Zs}\\uFEFF]+|[\\s\\p{Zs}\\uFEFF]+$", "").toLowerCase(Locale.ROOT);
+        MemoSearch memo = MemoSearch.of(filter.memo()); // 거래 목록과 같은 메모 검색 규칙
         List<AssetSnapshot> snapshots = assetSnapshotPort.findMyScope(userId, scope.groupId(),
                         filter.month().atDay(1), filter.month().atEndOfMonth(), filter.filterUserId()).stream()
                 .filter(a -> categoryIds == null || categoryIds.contains(a.categoryId()))
                 .filter(a -> filter.assetClass() == null || a.assetClass() == filter.assetClass())
                 .filter(a -> filter.market() == null || a.market() == filter.market())
-                .filter(a -> memo.isEmpty() || (a.memo() != null && a.memo().toLowerCase(Locale.ROOT).contains(memo)))
+                .filter(a -> memo == null || memo.matches(a.memo()))
                 .toList();
         return views(snapshots, new FinanceCategoryLookup(financeCategoryPort, selectable));
     }
