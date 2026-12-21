@@ -24,6 +24,10 @@ import java.util.UUID;
 @RequiredArgsConstructor
 public class JwtAuthFilter extends OncePerRequestFilter {
 
+    // platform은 user 모듈 enum을 모른다 — JwtIssuerService가 발급하는 UserRole·UserStatus 이름과 같아야 한다
+    private static final String ADMIN_ROLE = "ADMIN";
+    private static final String ACTIVE_STATUS = "ACTIVE";
+
     private final JwtDecoder jwtDecoder;
     private final TokenBlacklistPort tokenBlacklistPort; // Redis 블랙리스트 체크 (포트 역전 — user/trading 각자 구현)
     private final ObjectProvider<SecurityRoutePolicy> policies; // 무효 토큰을 익명으로 통과시킬 공개 경로 공급원
@@ -65,9 +69,11 @@ public class JwtAuthFilter extends OncePerRequestFilter {
                         "{\"error\":\"TOKEN_STALE_ROLE\",\"message\":\"계정 상태 또는 권한이 변경되었습니다. 다시 로그인해 주세요.\"}");
             }
 
-            // role claim → ROLE_* authority 변환 (claim 없으면 빈 authorities)
+            // role claim → ROLE_* authority 변환 (claim 없으면 빈 authorities).
+            // ADMIN 권한은 승인된(status=ACTIVE) 계정에만 준다 — 승인 대기·반려 상태로 남은 관리자 계정의 refresh AT가 관리자 API를 열지 않게
             String roleClaim = jwt.getClaimAsString("role");
-            List<SimpleGrantedAuthority> authorities = roleClaim == null
+            boolean adminWithoutApproval = ADMIN_ROLE.equals(roleClaim) && !ACTIVE_STATUS.equals(jwt.getClaimAsString("status"));
+            List<SimpleGrantedAuthority> authorities = roleClaim == null || adminWithoutApproval
                     ? List.of()
                     : List.of(new SimpleGrantedAuthority("ROLE_" + roleClaim));
             SecurityContextHolder.getContext().setAuthentication(
