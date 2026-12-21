@@ -54,7 +54,7 @@ public class FearGreedQueryService {
         // 두 경로 모두 시각 오름차순 — (source, snapshot_date) 유일 제약이라 같은 시각 중복은 없다
         List<FearGreedSnapshot> sorted = source == FearGreedSource.CRYPTO
                 ? cryptoHistory().stream().filter(s -> !s.snapshotDate().isBefore(since)).toList()
-                : fearGreedSnapshotPort.findBySourceSince(source.name(), since);
+                : fearGreedSnapshotPort.findBySourceSince(source, since);
         // KST 일자별(전체는 ISO 주 월요일별) 마지막 1건만 남긴다 — CRYPTO UTC 00:00은 KST 같은 날 09:00이라 일자가 변하지 않는다
         return List.copyOf(sorted.stream()
                 .collect(Collectors.toMap(

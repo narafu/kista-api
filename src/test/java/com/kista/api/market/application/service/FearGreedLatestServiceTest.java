@@ -1,5 +1,6 @@
 package com.kista.api.market.application.service;
 
+import com.kista.api.market.domain.model.FearGreedSource;
 import com.kista.api.market.application.port.output.CnnFearGreedPort;
 import com.kista.api.market.application.port.output.CnnFearGreedPort.CnnFearGreedData;
 import com.kista.api.market.application.port.output.FearGreedSnapshotPort;
@@ -50,7 +51,7 @@ class FearGreedLatestServiceTest {
     }
 
     private static FearGreedSnapshot snapshot(Instant at, int value) {
-        return FearGreedSnapshot.of("CNN", at, value, FearGreedRating.FEAR);
+        return FearGreedSnapshot.of(FearGreedSource.CNN, at, value, FearGreedRating.FEAR);
     }
 
     @Test
@@ -72,7 +73,7 @@ class FearGreedLatestServiceTest {
     @Test
     void falls_back_to_snapshot_saved_after_last_us_close() {
         when(cnn.fetch()).thenThrow(new RuntimeException("down"));
-        when(snapshots.findLatest("CNN")).thenReturn(Optional.of(snapshot(MON_CLOSE.plus(Duration.ofHours(1)), 21))); // KST 07:00 수집분
+        when(snapshots.findLatest(FearGreedSource.CNN)).thenReturn(Optional.of(snapshot(MON_CLOSE.plus(Duration.ofHours(1)), 21))); // KST 07:00 수집분
 
         assertThat(service.latest()).contains(new java.math.BigDecimal("21.00"));
         verify(cnn, times(2)).fetch();
@@ -81,7 +82,7 @@ class FearGreedLatestServiceTest {
     @Test
     void does_not_use_snapshot_older_than_last_us_close() {
         when(cnn.fetch()).thenThrow(new RuntimeException("down"));
-        when(snapshots.findLatest("CNN")).thenReturn(Optional.of(snapshot(MON_CLOSE.minus(Duration.ofMinutes(1)), 21)));
+        when(snapshots.findLatest(FearGreedSource.CNN)).thenReturn(Optional.of(snapshot(MON_CLOSE.minus(Duration.ofMinutes(1)), 21)));
 
         assertThat(service.latest()).isEmpty();
     }
@@ -89,7 +90,7 @@ class FearGreedLatestServiceTest {
     @Test
     void out_of_range_live_score_is_rejected_and_falls_back() {
         when(cnn.fetch()).thenThrow(new IllegalArgumentException("공포탐욕지수(150)는 0~100이어야 합니다."));
-        when(snapshots.findLatest("CNN")).thenReturn(Optional.empty());
+        when(snapshots.findLatest(FearGreedSource.CNN)).thenReturn(Optional.empty());
 
         assertThat(service.latest()).isEmpty();
     }
@@ -100,14 +101,14 @@ class FearGreedLatestServiceTest {
         service = new FearGreedLatestService(cnn, snapshots, calendar, Clock.fixed(Instant.parse("2026-12-13T12:00:00Z"), ZoneOffset.UTC));
         service.retryDelay = Duration.ZERO;
         when(cnn.fetch()).thenThrow(new RuntimeException("down"));
-        when(snapshots.findLatest("CNN")).thenReturn(Optional.of(snapshot(Instant.parse("2026-12-11T22:00:00Z"), 44)));
+        when(snapshots.findLatest(FearGreedSource.CNN)).thenReturn(Optional.of(snapshot(Instant.parse("2026-12-11T22:00:00Z"), 44)));
 
         assertThat(service.latest()).contains(new java.math.BigDecimal("44.00"));
     }
 
     @Test
     void afterLastClose_reads_snapshot_only_without_calling_cnn() {
-        when(snapshots.findLatest("CNN")).thenReturn(Optional.of(snapshot(MON_CLOSE.plus(Duration.ofHours(10)), 33)));
+        when(snapshots.findLatest(FearGreedSource.CNN)).thenReturn(Optional.of(snapshot(MON_CLOSE.plus(Duration.ofHours(10)), 33)));
 
         assertThat(service.afterLastClose()).contains(new java.math.BigDecimal("33.00"));
         verify(cnn, never()).fetch();

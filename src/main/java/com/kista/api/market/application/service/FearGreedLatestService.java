@@ -70,7 +70,7 @@ class FearGreedLatestService implements FearGreedIndexPort {
         Instant now = clock.instant();
         Instant lastClose = lastUsCloseBefore(now);
         if (lastClose == null) return Optional.empty();
-        return fearGreedSnapshotPort.findLatest(FearGreedSource.CNN.name())
+        return fearGreedSnapshotPort.findLatest(FearGreedSource.CNN)
                 .filter(s -> !s.snapshotDate().isBefore(lastClose))
                 .map(FearGreedSnapshot::value)
                 .map(v -> BigDecimal.valueOf(v).setScale(2, RoundingMode.HALF_UP));

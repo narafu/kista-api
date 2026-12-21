@@ -50,10 +50,10 @@ class FearGreedControllerTest {
     @Test
     void getFearGreed_returns_cnn_and_crypto_bundle() throws Exception {
         when(fearGreedQueryService.getRecent(eq(FearGreedSource.CNN), anyInt())).thenReturn(List.of(
-                new FearGreedSnapshot(null, "CNN", Instant.parse("2026-06-21T00:00:00Z"), 60, FearGreedRating.GREED, null),
-                new FearGreedSnapshot(null, "CNN", Instant.parse("2026-06-22T00:00:00Z"), 72, FearGreedRating.GREED, null)));
+                new FearGreedSnapshot(null, FearGreedSource.CNN, Instant.parse("2026-06-21T00:00:00Z"), 60, FearGreedRating.GREED, null),
+                new FearGreedSnapshot(null, FearGreedSource.CNN, Instant.parse("2026-06-22T00:00:00Z"), 72, FearGreedRating.GREED, null)));
         when(fearGreedQueryService.getRecent(eq(FearGreedSource.CRYPTO), anyInt())).thenReturn(List.of(
-                new FearGreedSnapshot(null, "CRYPTO", Instant.parse("2026-06-22T00:00:00Z"), 30, FearGreedRating.FEAR, null)));
+                new FearGreedSnapshot(null, FearGreedSource.CRYPTO, Instant.parse("2026-06-22T00:00:00Z"), 30, FearGreedRating.FEAR, null)));
 
         mockMvc.perform(get("/api/market/fear-greed")
                         .param("days", "90")
@@ -71,7 +71,7 @@ class FearGreedControllerTest {
     void getFearGreed_empty_crypto_keeps_cnn_and_nulls_crypto_current() throws Exception {
         // CRYPTO 외부 조회 실패 시 서비스가 빈 이력을 돌려준다 — CNN은 정상, crypto.current=null
         when(fearGreedQueryService.getRecent(eq(FearGreedSource.CNN), anyInt())).thenReturn(List.of(
-                new FearGreedSnapshot(null, "CNN", Instant.parse("2026-06-22T00:00:00Z"), 72, FearGreedRating.GREED, null)));
+                new FearGreedSnapshot(null, FearGreedSource.CNN, Instant.parse("2026-06-22T00:00:00Z"), 72, FearGreedRating.GREED, null)));
         when(fearGreedQueryService.getRecent(eq(FearGreedSource.CRYPTO), anyInt())).thenReturn(List.of());
 
         mockMvc.perform(get("/api/market/fear-greed").param("days", "90"))

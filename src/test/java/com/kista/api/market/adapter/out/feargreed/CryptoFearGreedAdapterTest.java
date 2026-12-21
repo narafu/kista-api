@@ -1,5 +1,6 @@
 package com.kista.api.market.adapter.out.feargreed;
 
+import com.kista.api.market.domain.model.FearGreedSource;
 import com.kista.api.market.domain.model.FearGreedRating;
 import com.kista.api.market.domain.model.FearGreedSnapshot;
 import com.kista.shared.platform.http.CnnRestClients;
@@ -57,7 +58,7 @@ class CryptoFearGreedAdapterTest {
         // 최신순 응답을 오름차순으로 뒤집고, timestamp(UTC 자정 Unix 초)를 그대로 Instant로 쓴다
         assertThat(result).extracting(FearGreedSnapshot::snapshotDate)
                 .containsExactly(Instant.ofEpochSecond(1782691200L), Instant.ofEpochSecond(1782777600L));
-        assertThat(result).extracting(FearGreedSnapshot::source).containsOnly("CRYPTO");
+        assertThat(result).extracting(FearGreedSnapshot::source).containsOnly(FearGreedSource.CRYPTO);
         assertThat(result.getLast().value()).isEqualTo(15);
         assertThat(result.getLast().rating()).isEqualTo(FearGreedRating.EXTREME_FEAR);
         assertThat(result.getFirst().rating()).isEqualTo(FearGreedRating.NEUTRAL);
