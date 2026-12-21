@@ -26,10 +26,8 @@ public class FearGreedScheduler {
 
     @Scheduled(cron = "0 0 7,12 * * *", zone = "Asia/Seoul") // KST 07:00 / 12:00
     public void run() throws InterruptedException {
-        schedulerLockService.tryRun("fear-greed", Duration.ofMinutes(30), this::runLocked);
-    }
-
-    private void runLocked() {
-        jobRunner.run("공포탐욕지수 수집 스케쥴러", () -> fearGreedService.fetchAndSave(Instant.now(clock)));
+        // 실패면 락을 바로 풀어 재시도를 막지 않는다(tryRunJob)
+        schedulerLockService.tryRunJob("fear-greed", Duration.ofMinutes(30),
+                () -> jobRunner.run("공포탐욕지수 수집 스케쥴러", () -> fearGreedService.fetchAndSave(Instant.now(clock))));
     }
 }

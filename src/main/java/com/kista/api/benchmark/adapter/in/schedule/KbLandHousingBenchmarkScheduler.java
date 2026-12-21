@@ -31,13 +31,15 @@ public class KbLandHousingBenchmarkScheduler {
         trigger(LABEL);
     }
 
-    // 수동 트리거 — 크론 대기 없이 즉시 실행. run()과 락 이름을 공유해 크론과 동시 실행되지 않음
+    // 수동 트리거 — 크론 대기 없이 즉시 실행. run()과 락 이름을 공유해 크론과 동시 실행되지 않음.
+    // 락에 막히면 관리자에게 건너뜀을 알린다
     public void runNow() throws InterruptedException {
-        trigger(LABEL + " 수동");
+        String label = LABEL + " 수동";
+        if (!trigger(label)) jobRunner.skipped(label);
     }
 
-    private void trigger(String label) throws InterruptedException {
-        schedulerLockService.tryRun(LOCK_NAME, Duration.ofMinutes(30),
+    private boolean trigger(String label) throws InterruptedException {
+        return schedulerLockService.tryRunJob(LOCK_NAME, Duration.ofMinutes(30),
                 () -> jobRunner.run(label, housingBenchmarkService::fetchQuintilePrices));
     }
 }

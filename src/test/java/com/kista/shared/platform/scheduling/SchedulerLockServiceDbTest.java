@@ -51,4 +51,36 @@ class SchedulerLockServiceDbTest extends DataJpaTestBase {
 
         assertThat(innerRan).isFalse();
     }
+
+    @Test
+    void tryRunJob_작업이_false면_락을_바로_풀어_재시도할_수_있다() throws InterruptedException {
+        String lock = "test-run-job-failed";
+        var runner = new SchedulerJobRunner(event -> { });
+
+        boolean acquired = lockService.tryRunJob(lock, Duration.ofMinutes(30),
+                () -> runner.run("KB Land 수집", () -> { throw new IllegalStateException("KB Land API 오류"); }));
+
+        assertThat(acquired).isTrue();
+        assertThat(jdbcTemplate.queryForObject(
+                "SELECT lock_until <= now() FROM trading.scheduler_locks WHERE name = ?", Boolean.class, lock)).isTrue();
+        assertThat(jdbcTemplate.queryForObject(
+                "SELECT finished_at IS NULL FROM trading.scheduler_locks WHERE name = ?", Boolean.class, lock)).isTrue();
+        AtomicBoolean retried = new AtomicBoolean();
+        assertThat(lockService.tryRunJob(lock, Duration.ofMinutes(30), () -> { retried.set(true); return true; })).isTrue();
+        assertThat(retried).isTrue();
+    }
+
+    @Test
+    void tryRunJob_작업이_true면_완료를_기록하고_TTL까지_락을_유지한다() throws InterruptedException {
+        String lock = "test-run-job-ok";
+
+        assertThat(lockService.tryRunJob(lock, Duration.ofMinutes(30), () -> true)).isTrue();
+
+        assertThat(jdbcTemplate.queryForObject(
+                "SELECT finished_at IS NOT NULL AND lock_until > now() FROM trading.scheduler_locks WHERE name = ?",
+                Boolean.class, lock)).isTrue();
+        AtomicBoolean ranAgain = new AtomicBoolean();
+        assertThat(lockService.tryRunJob(lock, Duration.ofMinutes(30), () -> { ranAgain.set(true); return true; })).isFalse();
+        assertThat(ranAgain).isFalse();
+    }
 }

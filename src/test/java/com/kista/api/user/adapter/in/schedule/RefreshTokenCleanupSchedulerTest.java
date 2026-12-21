@@ -29,10 +29,10 @@ class RefreshTokenCleanupSchedulerTest {
         scheduler = new RefreshTokenCleanupScheduler(tokenService, jobRunner, schedulerLockService);
 
         lenient().doAnswer((Answer<Boolean>) invocation -> {
-            SchedulerLockService.LockedTask task = invocation.getArgument(2);
+            SchedulerLockService.LockedJob task = invocation.getArgument(2);
             task.run();
             return true;
-        }).when(schedulerLockService).tryRun(any(), any(), any());
+        }).when(schedulerLockService).tryRunJob(any(), any(), any());
     }
 
     @Test

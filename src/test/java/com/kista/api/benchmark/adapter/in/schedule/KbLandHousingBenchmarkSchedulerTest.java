@@ -24,8 +24,8 @@ class KbLandHousingBenchmarkSchedulerTest {
 
         scheduler.run();
 
-        ArgumentCaptor<SchedulerLockService.LockedTask> taskCaptor = ArgumentCaptor.forClass(SchedulerLockService.LockedTask.class);
-        verify(lockService).tryRun(eq("kbland-housing-benchmark"), eq(Duration.ofMinutes(30)), taskCaptor.capture());
+        ArgumentCaptor<SchedulerLockService.LockedJob> taskCaptor = ArgumentCaptor.forClass(SchedulerLockService.LockedJob.class);
+        verify(lockService).tryRunJob(eq("kbland-housing-benchmark"), eq(Duration.ofMinutes(30)), taskCaptor.capture());
 
         taskCaptor.getValue().run();
 
@@ -35,5 +35,18 @@ class KbLandHousingBenchmarkSchedulerTest {
 
         verify(housingBenchmarkService).fetchQuintilePrices();
         assertThat(taskCaptor.getValue()).isNotNull();
+    }
+
+    @Test
+    void runNow_락에_막히면_건너뜀을_알린다() throws Exception {
+        SchedulerJobRunner jobRunner = mock(SchedulerJobRunner.class);
+        SchedulerLockService lockService = mock(SchedulerLockService.class);
+        org.mockito.Mockito.when(lockService.tryRunJob(eq("kbland-housing-benchmark"), eq(Duration.ofMinutes(30)), org.mockito.ArgumentMatchers.any()))
+                .thenReturn(false);
+        KbLandHousingBenchmarkScheduler scheduler = new KbLandHousingBenchmarkScheduler(mock(HousingBenchmarkService.class), jobRunner, lockService);
+
+        scheduler.runNow();
+
+        verify(jobRunner).skipped("KB Land 주택 벤치마크 수집 스케쥴러 수동");
     }
 }

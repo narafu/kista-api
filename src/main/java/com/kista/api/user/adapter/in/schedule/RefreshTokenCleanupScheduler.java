@@ -24,7 +24,7 @@ public class RefreshTokenCleanupScheduler {
     // 매일 04:00 KST — 만료된 RT 일괄 삭제
     @Scheduled(cron = "0 0 4 * * *", zone = "Asia/Seoul")
     public void cleanupExpiredTokens() throws InterruptedException {
-        schedulerLockService.tryRun("refresh-token-expired-cleanup", Duration.ofMinutes(30),
+        schedulerLockService.tryRunJob("refresh-token-expired-cleanup", Duration.ofMinutes(30),
                 () -> jobRunner.run("만료 RT 정리 스케쥴러", () -> {
                     int deleted = tokenService.cleanupExpiredTokens();
                     log.info("만료 refresh_token {} 건 정리 완료", deleted);

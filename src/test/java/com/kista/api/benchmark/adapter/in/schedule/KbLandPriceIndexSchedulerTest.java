@@ -25,8 +25,8 @@ class KbLandPriceIndexSchedulerTest {
         scheduler.run();
 
         // 5분위 배치와 별도 락 이름 사용 — 대용량 주간 지수 배치가 소용량 배치에 무음 차단되지 않도록 함
-        ArgumentCaptor<SchedulerLockService.LockedTask> taskCaptor = ArgumentCaptor.forClass(SchedulerLockService.LockedTask.class);
-        verify(lockService).tryRun(eq("kbland-price-index"), eq(Duration.ofMinutes(30)), taskCaptor.capture());
+        ArgumentCaptor<SchedulerLockService.LockedJob> taskCaptor = ArgumentCaptor.forClass(SchedulerLockService.LockedJob.class);
+        verify(lockService).tryRunJob(eq("kbland-price-index"), eq(Duration.ofMinutes(30)), taskCaptor.capture());
 
         taskCaptor.getValue().run();
 
@@ -48,13 +48,26 @@ class KbLandPriceIndexSchedulerTest {
 
         scheduler.runNow();
 
-        ArgumentCaptor<SchedulerLockService.LockedTask> taskCaptor = ArgumentCaptor.forClass(SchedulerLockService.LockedTask.class);
-        verify(lockService).tryRun(eq("kbland-price-index"), eq(Duration.ofMinutes(30)), taskCaptor.capture());
+        ArgumentCaptor<SchedulerLockService.LockedJob> taskCaptor = ArgumentCaptor.forClass(SchedulerLockService.LockedJob.class);
+        verify(lockService).tryRunJob(eq("kbland-price-index"), eq(Duration.ofMinutes(30)), taskCaptor.capture());
         taskCaptor.getValue().run();
 
         ArgumentCaptor<Runnable> runnableCaptor = ArgumentCaptor.forClass(Runnable.class);
         verify(jobRunner).run(eq("KB Land 주간 아파트 매매가격지수 수집 스케쥴러 수동"), runnableCaptor.capture());
         runnableCaptor.getValue().run();
         verify(housingBenchmarkService).fetchWeeklyIndex(20);
+    }
+
+    @Test
+    void runNow_락에_막히면_건너뜀을_알린다() throws Exception {
+        SchedulerJobRunner jobRunner = mock(SchedulerJobRunner.class);
+        SchedulerLockService lockService = mock(SchedulerLockService.class);
+        org.mockito.Mockito.when(lockService.tryRunJob(eq("kbland-price-index"), eq(Duration.ofMinutes(30)), org.mockito.ArgumentMatchers.any()))
+                .thenReturn(false);
+        KbLandPriceIndexScheduler scheduler = new KbLandPriceIndexScheduler(mock(HousingBenchmarkService.class), jobRunner, lockService);
+
+        scheduler.runNow();
+
+        verify(jobRunner).skipped("KB Land 주간 아파트 매매가격지수 수집 스케쥴러 수동");
     }
 }

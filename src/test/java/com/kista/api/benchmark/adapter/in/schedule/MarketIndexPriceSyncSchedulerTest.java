@@ -24,8 +24,8 @@ class MarketIndexPriceSyncSchedulerTest {
 
         scheduler.run();
 
-        ArgumentCaptor<SchedulerLockService.LockedTask> taskCaptor = ArgumentCaptor.forClass(SchedulerLockService.LockedTask.class);
-        verify(lockService).tryRun(eq("market-index-price-sync"), eq(Duration.ofMinutes(30)), taskCaptor.capture());
+        ArgumentCaptor<SchedulerLockService.LockedJob> taskCaptor = ArgumentCaptor.forClass(SchedulerLockService.LockedJob.class);
+        verify(lockService).tryRunJob(eq("market-index-price-sync"), eq(Duration.ofMinutes(30)), taskCaptor.capture());
 
         taskCaptor.getValue().run();
 
@@ -47,8 +47,8 @@ class MarketIndexPriceSyncSchedulerTest {
         scheduler.runNow();
 
         // 크론과 같은 락 이름 — 수동 실행과 09:00 크론이 겹치지 않음
-        ArgumentCaptor<SchedulerLockService.LockedTask> taskCaptor = ArgumentCaptor.forClass(SchedulerLockService.LockedTask.class);
-        verify(lockService).tryRun(eq("market-index-price-sync"), eq(Duration.ofMinutes(30)), taskCaptor.capture());
+        ArgumentCaptor<SchedulerLockService.LockedJob> taskCaptor = ArgumentCaptor.forClass(SchedulerLockService.LockedJob.class);
+        verify(lockService).tryRunJob(eq("market-index-price-sync"), eq(Duration.ofMinutes(30)), taskCaptor.capture());
         taskCaptor.getValue().run();
 
         ArgumentCaptor<Runnable> runnableCaptor = ArgumentCaptor.forClass(Runnable.class);
@@ -56,5 +56,18 @@ class MarketIndexPriceSyncSchedulerTest {
         runnableCaptor.getValue().run();
 
         verify(marketIndexPriceSyncService).syncAndSave();
+    }
+
+    @Test
+    void runNow_락에_막히면_건너뜀을_알린다() throws Exception {
+        SchedulerJobRunner jobRunner = mock(SchedulerJobRunner.class);
+        SchedulerLockService lockService = mock(SchedulerLockService.class);
+        org.mockito.Mockito.when(lockService.tryRunJob(eq("market-index-price-sync"), eq(Duration.ofMinutes(30)), org.mockito.ArgumentMatchers.any()))
+                .thenReturn(false);
+        MarketIndexPriceSyncScheduler scheduler = new MarketIndexPriceSyncScheduler(mock(MarketIndexPriceSyncService.class), jobRunner, lockService);
+
+        scheduler.runNow();
+
+        verify(jobRunner).skipped("벤치마크 ETF 지수 종가 동기화 스케쥴러 수동");
     }
 }

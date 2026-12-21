@@ -248,9 +248,9 @@ class TradingCloseSchedulerTest {
 
         // notify 직접 호출 대신 FAILED 생명주기 이벤트 발행 — 이벤트는 예외 identity가 아닌 message만 담는다
         ArgumentCaptor<SchedulerLifecycleEvent> captor = ArgumentCaptor.forClass(SchedulerLifecycleEvent.class);
-        verify(events, org.mockito.Mockito.times(2)).publishEvent(captor.capture());
-        assertThat(captor.getAllValues().get(1).phase()).isEqualTo(SchedulerLifecycleEvent.Phase.FAILED);
-        assertThat(captor.getAllValues().get(1).errorMessage()).isEqualTo("Toss API 호출 실패");
+        verify(events).publishEvent(captor.capture());
+        assertThat(captor.getValue().phase()).isEqualTo(SchedulerLifecycleEvent.Phase.FAILED);
+        assertThat(captor.getValue().errorMessage()).isEqualTo("Toss API 호출 실패");
         verify(heartbeatPort, never()).pingClose(); // 실패한 배치는 완료 신호를 보내지 않는다 — dead-man's switch가 감지
     }
 
