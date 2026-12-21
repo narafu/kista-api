@@ -39,7 +39,7 @@ import java.util.function.Predicate;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
-// 자산 집계 조회(월 요약·추이·구성비·기록 점검) — 자산 기록 쓰기(AssetSnapshotService)와 나눈 읽기 전용 서비스(D2)
+// 자산 읽기(목록·표시 보강·월 요약·추이·구성비·기록 점검) — 자산 기록 쓰기(AssetSnapshotService)와 나눈 읽기 전용 서비스(D2·D3)
 @Service
 @RequiredArgsConstructor
 @Transactional(readOnly = true)
