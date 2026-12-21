@@ -1,6 +1,7 @@
 package com.kista.tradingcore.trading.application.service;
 import java.util.NoSuchElementException;
 import com.kista.tradingcore.calendar.application.port.output.MarketCalendarPort;
+import com.kista.tradingcore.calendar.application.service.SessionTradeDates;
 import com.kista.tradingcore.trading.application.service.support.CycleCloser;
 import com.kista.tradingcore.trading.application.service.support.SelectionChain;
 
@@ -35,6 +36,7 @@ import org.springframework.transaction.annotation.Transactional;
 import java.util.ArrayList;
 import java.time.Clock;
 import java.time.LocalDate;
+import java.time.ZonedDateTime;
 import java.util.List;
 import java.util.Set;
 import java.util.TreeSet;
@@ -123,9 +125,9 @@ public class ManualTradeCorrectionService {
 
     // 체결일 범위 — 아직 오지 않은 거래일 체결과 현재 사이클 시작일 이전 체결은 이 사이클 원장에 넣지 않는다
     // 이전 사이클 체결을 현재 사이클 포지션에 더하면 평단·보유가 어긋나고, 오지 않은 날짜는 마감 리포트·중복 검사 기준을 비켜 간다.
-    // 진행 중 세션의 거래일은 KST 오늘 또는 내일(SessionTradeDates.tradeDateCandidates와 같은 기준)이라 내일까지 받는다
+    // 시작일 당일 체결은 이전 사이클 것인지 날짜만으로 가릴 수 없어 받는다(관리자가 확인한다)
     private void rejectTradeDatesOutsideCycle(ManualTradeCorrectionCommand command, StrategyCycle currentCycle) {
-        LocalDate latestTradeDate = LocalDate.now(clock).plusDays(1);
+        LocalDate latestTradeDate = SessionTradeDates.tradeDateCandidates(ZonedDateTime.now(clock)).getLast(); // 진행 중 세션의 거래일은 오늘 또는 내일
         for (ManualTradeCorrectionCommand.Fill fill : command.fills()) {
             if (fill.tradeDate().isAfter(latestTradeDate)) {
                 throw new IllegalArgumentException("아직 오지 않은 거래일(미래 날짜)의 체결은 보정할 수 없습니다.");
