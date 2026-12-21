@@ -1,6 +1,7 @@
 package com.kista.api.finance.adapter.out.persistence;
 
 import com.kista.api.finance.domain.model.FinanceBudget;
+import com.kista.api.finance.domain.model.GroupHandover;
 import com.kista.api.finance.application.port.output.FinanceBudgetPort;
 import lombok.AccessLevel;
 import lombok.RequiredArgsConstructor;
@@ -60,8 +61,8 @@ public class FinanceBudgetPersistenceAdapter implements FinanceBudgetPort {
     }
 
     @Override
-    public void reassignGroupOwned(UUID userId) {
-        jpaRepository.reassignGroupOwned(userId);
+    public void reassignGroupOwned(GroupHandover handover) {
+        jpaRepository.reassignGroupOwned(handover.groupId(), handover.fromUserId(), handover.toUserId());
     }
 
     @Override

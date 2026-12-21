@@ -69,7 +69,7 @@ class FinanceTransactionPersistenceAdapterTest extends DataJpaTestBase {
 
     @Test
     void amountMaxCheck_rejectsOverLimit_andIsValidatedOnAllThreeTables() {
-        // 요청 @Max와 같은 상한의 DB CHECK(V14) — 깨끗한 DB에서는 마이그레이션이 VALIDATE까지 한다
+        // 요청 @Max와 같은 상한의 DB CHECK — 기존 행까지 검사된 상태다
         assertThat(jdbcTemplate.queryForList("SELECT conname FROM pg_constraint WHERE convalidated AND conname IN "
                         + "('finance_transactions_amount_max_check', 'finance_asset_snapshots_amount_max_check', 'finance_budgets_amount_max_check')",
                 String.class)).hasSize(3);
@@ -84,7 +84,7 @@ class FinanceTransactionPersistenceAdapterTest extends DataJpaTestBase {
 
     @Test
     void ledgerActivity_scopeIsPersonalAndCurrentGroupAndGroupMembersPersonal() {
-        // 리마인더 범위 — 내 개인 ∪ 현재 그룹 ∪ 현재 그룹원 개인 기록(거래·자산 합산). 남의 개인·삭제 기록은 세지 않는다
+        // 가계부 사용자 판정은 내 개인 ∪ 현재 그룹, 이번 달 등록 판정은 현재 그룹원 개인 기록까지(거래·자산 합산). 남의 개인·삭제 기록은 세지 않는다
         LocalDate from = LocalDate.of(2026, 8, 1);
         LocalDate to = LocalDate.of(2026, 8, 31);
         UUID stranger = UUID.randomUUID();
@@ -108,6 +108,18 @@ class FinanceTransactionPersistenceAdapterTest extends DataJpaTestBase {
         adapter.save(personalTransaction(CATEGORY_A, otherUserId, LocalDate.of(2026, 8, 20), 1_000L));
         assertThat(adapter.ledgerActivity(userId, groupId, from, to)).isEqualTo(new LedgerActivity(true, true));
         assertThat(adapter.ledgerActivity(userId, null, from, to)).isEqualTo(new LedgerActivity(true, false)); // 무그룹이면 개인만
+    }
+
+    @Test
+    void ledgerActivity_membersPersonalRecordAlone_doesNotMakeMeALedgerUser() {
+        jdbcTemplate.update("INSERT INTO finance_group_members (id, group_id, user_id, role) VALUES (?, ?, ?, 'OWNER'), (?, ?, ?, 'MEMBER')",
+                UUID.randomUUID(), groupId, userId, UUID.randomUUID(), groupId, otherUserId);
+        adapter.save(personalTransaction(CATEGORY_A, otherUserId, LocalDate.of(2026, 7, 20), 1_000L));
+        LocalDate from = LocalDate.of(2026, 8, 1);
+        LocalDate to = LocalDate.of(2026, 8, 31);
+
+        assertThat(adapter.ledgerActivity(userId, groupId, from, to).needsReminder()).isFalse(); // 나는 가계부를 쓴 적이 없다
+        assertThat(adapter.ledgerActivity(otherUserId, groupId, from, to).needsReminder()).isTrue();
     }
 
     @Test

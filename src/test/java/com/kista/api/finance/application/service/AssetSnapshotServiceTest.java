@@ -130,7 +130,6 @@ class AssetSnapshotServiceTest {
     void update_loadsThenVerifiesAccess() {
         when(assetSnapshotPort.findByIdOrThrow(snapshotId)).thenReturn(personalSnapshot());
         when(financeGroupPort.findCurrentGroupId(userId)).thenReturn(Optional.empty());
-        when(financeCategoryPort.findByIdOrThrow(categoryId)).thenReturn(usableCategory());
         when(assetSnapshotPort.save(any())).thenAnswer(inv -> inv.getArgument(0));
 
         AssetSnapshot result = assetSnapshotService.update(snapshotId, userId, command());
@@ -325,7 +324,6 @@ class AssetSnapshotServiceTest {
     void update_existingInClosedMonth_throwsMonthClosed() {
         when(assetSnapshotPort.findByIdOrThrow(snapshotId)).thenReturn(personalSnapshot());
         when(financeGroupPort.findCurrentGroupId(userId)).thenReturn(Optional.empty());
-        when(financeCategoryPort.findByIdOrThrow(categoryId)).thenReturn(usableCategory());
         doThrow(new MonthlyClosing.MonthClosedException("2026-01"))
                 .when(monthlyClosingGuard).verifyMonthOpen(any(), any(), eq(CLOSED_DATE));
 
@@ -339,7 +337,6 @@ class AssetSnapshotServiceTest {
     void update_commandTargetsClosedMonth_throwsMonthClosed() {
         when(assetSnapshotPort.findByIdOrThrow(snapshotId)).thenReturn(personalSnapshot());
         when(financeGroupPort.findCurrentGroupId(userId)).thenReturn(Optional.empty());
-        when(financeCategoryPort.findByIdOrThrow(categoryId)).thenReturn(usableCategory());
         doNothing().when(monthlyClosingGuard).verifyMonthOpen(any(), any(), eq(CLOSED_DATE)); // 기존 기록 월은 정상
         doThrow(new MonthlyClosing.MonthClosedException("2026-02"))
                 .when(monthlyClosingGuard).verifyMonthOpen(any(), any(), eq(COMMAND_DATE));

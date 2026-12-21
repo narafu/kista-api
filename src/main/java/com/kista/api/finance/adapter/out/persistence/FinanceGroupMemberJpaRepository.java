@@ -44,4 +44,12 @@ interface FinanceGroupMemberJpaRepository extends JpaRepository<FinanceGroupMemb
     @Query("UPDATE FinanceGroupMemberEntity m SET m.role = :role WHERE m.groupId = :groupId AND m.userId = :userId")
     void updateRole(@Param("groupId") UUID groupId, @Param("userId") UUID userId,
             @Param("role") com.kista.api.finance.domain.model.FinanceGroup.MemberRole role);
+
+    // userId가 속한 적 있는 살아 있는 그룹마다 활성 OWNER 한 명 — OWNER가 여럿이면 가장 먼저 합류한 사람
+    @Query(nativeQuery = true, value = "SELECT DISTINCT ON (m.group_id) m.* FROM finance.finance_group_members m " +
+            "JOIN finance.finance_groups g ON g.id = m.group_id AND g.deleted_at IS NULL " +
+            "WHERE m.role = 'OWNER' AND m.deleted_at IS NULL AND m.user_id <> :userId " +
+            "AND m.group_id IN (SELECT group_id FROM finance.finance_group_members WHERE user_id = :userId) " +
+            "ORDER BY m.group_id, m.joined_at")
+    List<FinanceGroupMemberEntity> findCurrentOwnersOfGroupsJoinedBy(@Param("userId") UUID userId);
 }

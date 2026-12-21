@@ -120,7 +120,7 @@ public class FinanceFlowQueryService {
         FinanceScope scope = FinanceAccessSupport.scopeOf(userId, financeGroupPort);
         List<FinanceTransaction> periodTransactions = transactionPort.findMyScope(userId, scope.groupId(), range.from(), range.to());
         List<FinanceBudget> budgets = budgetPort.findMyScope(userId, scope.groupId(), null, null);
-        // 기간 거래와 예산이 가리키는 삭제된 카테고리도 트리에 넣는다 — 지운 카테고리의 실적·배정액이 빠지지 않게
+        // 삭제된 카테고리는 기간 거래가 있을 때만 트리에 들고, 그때만 그 예산도 배정액에 잡힌다(없으면 아래 index에 없어 건너뛴다)
         List<FinanceCategory> categories = flowCategories(scope, periodTransactions, budgets);
         FlowCategoryIndex index = FlowCategoryIndex.of(categories);
         // 그 유형 카테고리 트리 — 형제 정렬은 sortOrder 오름차순, 동순위 가나다
@@ -223,11 +223,16 @@ public class FinanceFlowQueryService {
     // 집계에 쓸 카테고리 — 선택 가능 카테고리에 기록(거래·예산)이 가리키는 목록 밖 카테고리(삭제된 것, 남의 개인
     // 카테고리를 쓴 예전 그룹 기록)를 루트까지 보충한다. 자산 집계와 같은 규칙(FinanceCategoryLookup):
     // 카테고리를 지워도 그 기록은 계속 합계·추이·예산 대비 실적에 잡혀, 마감된 달 합계가 바뀌지 않는다.
+    // 예산만 있고 거래가 없는 삭제된 카테고리는 보충하지 않는다 — 지운 뒤에도 무기한 예산이 매달 배정액에 잡히지 않게.
     private List<FinanceCategory> flowCategories(FinanceScope scope, List<FinanceTransaction> transactions, List<FinanceBudget> budgets) {
         Set<UUID> referenced = new LinkedHashSet<>();
         transactions.forEach(t -> referenced.add(t.categoryId()));
-        budgets.forEach(b -> referenced.add(b.categoryId()));
-        return new FinanceCategoryLookup(financeCategoryPort, selectable(scope)).withAncestorsOf(referenced);
+        List<FinanceCategory> selectable = selectable(scope);
+        Set<UUID> selectableIds = selectable.stream().map(FinanceCategory::id).collect(Collectors.toSet());
+        budgets.stream().map(FinanceBudget::categoryId).distinct()
+                .filter(id -> !selectableIds.contains(id) && financeCategoryPort.findActiveById(id).isPresent())
+                .forEach(referenced::add);
+        return new FinanceCategoryLookup(financeCategoryPort, selectable).withAncestorsOf(referenced);
     }
 
     private Predicate<FinanceTransaction> typeIs(FlowCategoryIndex index, FinanceCategory.Type type) {

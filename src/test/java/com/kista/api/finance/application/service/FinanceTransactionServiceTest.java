@@ -220,7 +220,6 @@ class FinanceTransactionServiceTest {
     void update_loadsThenVerifiesAccess() {
         when(transactionPort.findByIdOrThrow(transactionId)).thenReturn(personalTransaction());
         when(financeGroupPort.findCurrentGroupId(userId)).thenReturn(Optional.empty());
-        when(financeCategoryPort.findByIdOrThrow(categoryId)).thenReturn(usableCategory());
         when(transactionPort.save(any())).thenAnswer(inv -> inv.getArgument(0));
 
         FinanceTransaction result = transactionService.update(transactionId, userId, command());
@@ -399,7 +398,6 @@ class FinanceTransactionServiceTest {
     void update_existingInClosedMonth_throwsMonthClosed() {
         when(transactionPort.findByIdOrThrow(transactionId)).thenReturn(personalTransaction());
         when(financeGroupPort.findCurrentGroupId(userId)).thenReturn(Optional.empty());
-        when(financeCategoryPort.findByIdOrThrow(categoryId)).thenReturn(usableCategory());
         doThrow(new MonthlyClosing.MonthClosedException("2026-01"))
                 .when(monthlyClosingGuard).verifyMonthOpen(any(), any(), eq(CLOSED_DATE));
 
@@ -413,7 +411,6 @@ class FinanceTransactionServiceTest {
     void update_commandTargetsClosedMonth_throwsMonthClosed() {
         when(transactionPort.findByIdOrThrow(transactionId)).thenReturn(personalTransaction());
         when(financeGroupPort.findCurrentGroupId(userId)).thenReturn(Optional.empty());
-        when(financeCategoryPort.findByIdOrThrow(categoryId)).thenReturn(usableCategory());
         doNothing().when(monthlyClosingGuard).verifyMonthOpen(any(), any(), eq(CLOSED_DATE)); // 기존 거래 월은 정상
         doThrow(new MonthlyClosing.MonthClosedException("2026-02"))
                 .when(monthlyClosingGuard).verifyMonthOpen(any(), any(), eq(COMMAND_DATE));

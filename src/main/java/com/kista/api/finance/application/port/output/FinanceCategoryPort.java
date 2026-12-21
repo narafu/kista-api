@@ -1,6 +1,7 @@
 package com.kista.api.finance.application.port.output;
 
 import com.kista.api.finance.domain.model.FinanceCategory;
+import com.kista.api.finance.domain.model.GroupHandover;
 
 import java.util.Collection;
 import java.util.List;
@@ -38,8 +39,8 @@ public interface FinanceCategoryPort {
     // 이미 있는 이름들 — 공유 전환·해제 전 충돌 검사. 옮길 행끼리는 원래 장부에서 이미 유일하다
     List<String> findNameConflicts(Collection<UUID> ids, UUID targetGroupId);
 
-    // 소프트 삭제 — 같은 장부의 활성 하위 세대(임의 depth)도 함께. 다른 장부 하위는 건드리지 않는다
-    void softDeleteWithChildren(UUID id);
+    // 소프트 삭제 — 이미 삭제된 행은 그대로 둔다(복구가 "같은 시각에 함께 지운 행"을 삭제 시각으로 가린다)
+    void softDeleteAll(Collection<UUID> ids);
 
     // 삭제 실행 취소 — 같은 시각에 함께 삭제된 같은 장부 하위 세대도 복구. 이름 충돌은 DuplicateNameException
     void restoreWithChildren(FinanceCategory category);
@@ -48,13 +49,10 @@ public interface FinanceCategoryPort {
     // 남은 그룹원에게 넘길 그룹 소유분은 먼저 reassignGroupOwned로 옮긴 뒤 부른다
     void softDeleteByUserId(UUID userId);
 
-    // 회원 탈퇴 시 그 사람이 만든 그룹 소유 카테고리(삭제된 행 포함)의 입력자를 그 그룹의 현재 OWNER로 넘긴다.
-    // 활성 OWNER가 없는(사라진) 그룹 몫은 그대로 둔다 — 뒤이은 softDeleteByUserId가 지운다
-    void reassignGroupOwned(UUID userId);
+    // 회원 탈퇴 시 그 사람이 만든 그룹 소유 카테고리(삭제된 행 포함)의 입력자를 그룹의 현재 OWNER로 넘긴다
+    void reassignGroupOwned(GroupHandover handover);
 
-    // 그룹 공유 전환/해제 — 같은 장부의 활성 하위 세대(임의 depth)도 함께 group_id 전환(벌크 UPDATE, 개별 save() 아님).
+    // 그룹 공유 전환/해제 — ids를 moved의 장부(groupId, 해제면 null)로 한 번에 옮긴다. moved는 옮긴 뒤 모습의 대상 카테고리.
     // 서비스가 이름 충돌·섞임을 미리 막고, 경쟁으로 남은 유니크 위반은 DuplicateNameException(409)
-    void shareToGroupWithChildren(FinanceCategory category, UUID groupId);
-
-    void unshareWithChildren(FinanceCategory category);
+    void moveToLedger(FinanceCategory moved, Collection<UUID> ids);
 }

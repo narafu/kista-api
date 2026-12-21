@@ -3,6 +3,7 @@ package com.kista.api.finance.adapter.out.persistence;
 import com.kista.shared.platform.crypto.AccountNoHasher;
 import org.springframework.dao.DataIntegrityViolationException;
 import com.kista.api.finance.domain.model.FinanceAccount;
+import com.kista.api.finance.domain.model.GroupHandover;
 import com.kista.api.finance.application.port.output.FinanceAccountPort;
 import lombok.AccessLevel;
 import lombok.RequiredArgsConstructor;
@@ -86,8 +87,8 @@ public class FinanceAccountPersistenceAdapter implements FinanceAccountPort {
     }
 
     @Override
-    public void reassignGroupOwned(UUID userId) {
-        jpaRepository.reassignGroupOwned(userId);
+    public void reassignGroupOwned(GroupHandover handover) {
+        jpaRepository.reassignGroupOwned(handover.groupId(), handover.fromUserId(), handover.toUserId());
     }
 
     @Override

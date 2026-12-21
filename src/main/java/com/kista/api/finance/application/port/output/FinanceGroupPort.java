@@ -3,6 +3,7 @@ package com.kista.api.finance.application.port.output;
 import com.kista.api.finance.domain.model.FinanceGroup;
 import com.kista.api.finance.domain.model.FinanceGroupInvitation;
 import com.kista.api.finance.domain.model.FinanceGroupMember;
+import com.kista.api.finance.domain.model.GroupHandover;
 
 import org.jspecify.annotations.Nullable;
 
@@ -45,6 +46,10 @@ public interface FinanceGroupPort {
     // 소프트 삭제된 그룹에 남은 이 사용자의 활성 멤버십을 정리한다 — 1인1그룹 유니크(uq_finance_group_members_one_active_group)가
     // 보이지 않는 멤버십에 막혀 새 그룹 생성·초대 수락이 409로 잠기지 않게. 정리할 행이 없으면 아무것도 하지 않는다
     void releaseMembershipsOfDeletedGroups(UUID userId);
+
+    // 이 사용자가 한 번이라도 속했던 그룹(이미 떠난 그룹 포함)마다 구조 데이터를 넘겨받을 현재 OWNER(가장 먼저 합류한 OWNER).
+    // 활성 OWNER가 없는(사라진) 그룹은 담지 않는다
+    List<GroupHandover> findHandovers(UUID leaverUserId);
 
     void softDelete(UUID groupId);
 

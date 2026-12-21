@@ -32,15 +32,10 @@ interface FinanceBudgetJpaRepository extends JpaRepository<FinanceBudgetEntity, 
     List<FinanceBudgetEntity> findOverlapping(@Param("userId") UUID userId, @Param("groupId") UUID groupId,
             @Param("categoryId") UUID categoryId, @Param("startDate") LocalDate startDate, @Param("endDate") LocalDate endDate);
 
-    // 회원 탈퇴 시 그 사람이 만든 그룹 예산을 그 그룹의 현재 OWNER(가장 먼저 합류한 OWNER)에게 넘긴다.
-    // 활성 OWNER가 없는(사라진) 그룹의 행은 대상이 아니다
+    // 회원 탈퇴 시 그 사람이 만든 그룹 예산을 넘겨받을 사람 앞으로 바꾼다
     @Modifying
-    @Query(nativeQuery = true, value = "UPDATE finance.finance_budgets b SET user_id = o.user_id " +
-            "FROM (SELECT DISTINCT ON (m.group_id) m.group_id, m.user_id FROM finance.finance_group_members m " +
-            "JOIN finance.finance_groups g ON g.id = m.group_id " +
-            "WHERE m.role = 'OWNER' AND m.deleted_at IS NULL AND g.deleted_at IS NULL ORDER BY m.group_id, m.joined_at) o " +
-            "WHERE b.group_id = o.group_id AND b.user_id = :userId")
-    void reassignGroupOwned(@Param("userId") UUID userId);
+    @Query("UPDATE FinanceBudgetEntity e SET e.userId = :toUserId WHERE e.groupId = :groupId AND e.userId = :fromUserId")
+    void reassignGroupOwned(@Param("groupId") UUID groupId, @Param("fromUserId") UUID fromUserId, @Param("toUserId") UUID toUserId);
 
     // 파생 설정이므로 하드 삭제 (회원 탈퇴 시 — 넘기지 못한 개인·사라진 그룹 몫)
     @Modifying

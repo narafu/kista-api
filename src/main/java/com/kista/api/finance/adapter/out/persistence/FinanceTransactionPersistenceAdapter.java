@@ -40,14 +40,16 @@ public class FinanceTransactionPersistenceAdapter implements FinanceTransactionP
 
     @Override
     public LedgerActivity ledgerActivity(UUID userId, UUID groupId, LocalDate from, LocalDate to) {
-        // 장부 범위: 내 개인 ∪ 현재 그룹 기록 ∪ 현재 그룹 활성 멤버의 개인 기록. 거래·자산을 합쳐 기간 무관·기간 안 유무를 한 번에
-        String scope = "deleted_at IS NULL AND ((group_id IS NULL AND user_id IN (SELECT CAST(:userId AS uuid) UNION "
+        // 가계부를 쓰는 사람인가: 내가 볼 수 있는 기록(내 개인 ∪ 현재 그룹)만 — 그룹원 개인 기록만으로는 사용자로 보지 않는다
+        String mine = "deleted_at IS NULL AND ((group_id IS NULL AND user_id = CAST(:userId AS uuid)) OR group_id = CAST(:groupId AS uuid))";
+        // 이번 달 등록했나: 여기에 현재 그룹 활성 멤버의 개인 기록까지 — 그룹에서 누구든 등록했으면 알리지 않는다
+        String household = "deleted_at IS NULL AND ((group_id IS NULL AND user_id IN (SELECT CAST(:userId AS uuid) UNION "
                 + "SELECT m.user_id FROM finance.finance_group_members m WHERE m.group_id = CAST(:groupId AS uuid) AND m.deleted_at IS NULL)) "
                 + "OR group_id = CAST(:groupId AS uuid))";
-        String sql = "SELECT EXISTS (SELECT 1 FROM finance.finance_transactions WHERE " + scope + ") "
-                + "OR EXISTS (SELECT 1 FROM finance.finance_asset_snapshots WHERE " + scope + "), "
-                + "EXISTS (SELECT 1 FROM finance.finance_transactions WHERE " + scope + " AND transaction_date BETWEEN :from AND :to) "
-                + "OR EXISTS (SELECT 1 FROM finance.finance_asset_snapshots WHERE " + scope + " AND entry_date BETWEEN :from AND :to)";
+        String sql = "SELECT EXISTS (SELECT 1 FROM finance.finance_transactions WHERE " + mine + ") "
+                + "OR EXISTS (SELECT 1 FROM finance.finance_asset_snapshots WHERE " + mine + "), "
+                + "EXISTS (SELECT 1 FROM finance.finance_transactions WHERE " + household + " AND transaction_date BETWEEN :from AND :to) "
+                + "OR EXISTS (SELECT 1 FROM finance.finance_asset_snapshots WHERE " + household + " AND entry_date BETWEEN :from AND :to)";
         Object[] row = (Object[]) entityManager.createNativeQuery(sql)
                 .setParameter("userId", userId)
                 .setParameter("groupId", groupId)

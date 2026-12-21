@@ -300,6 +300,35 @@ class FinanceFlowAggregateTest {
                 .containsExactly(org.assertj.core.groups.Tuple.tuple(deletedRoot.id(), 70L));
     }
 
+    @Test
+    @DisplayName("예산 대비 실적: 삭제된 카테고리의 예산은 기간에 거래가 있을 때만 배정액에 잡힌다")
+    void budgetProgress_deletedCategoryBudget_onlyWithTransactions() {
+        FinanceCategory deleted = cat("지운외식", null, Type.EXPENSE, 9);
+        lenient().when(financeCategoryPort.findByIdOrThrow(deleted.id())).thenReturn(deleted);
+        lenient().when(financeCategoryPort.findActiveById(deleted.id())).thenReturn(java.util.Optional.empty());
+        lenient().when(budgetPort.findMyScope(userId, null, null, null)).thenReturn(List.of(budget(deleted, "2026-01-01", 1000)));
+
+        transactions(tx(deleted, "2026-08-05", 300));
+        assertThat(service.budgetProgress(userId, Type.EXPENSE, monthly("2026-08")).nodes()).singleElement()
+                .satisfies(n -> assertThat(n.allocated()).isEqualTo(1000));
+
+        // 거래가 없는 달에는 무기한 예산이 있어도 빠진다
+        assertThat(service.budgetProgress(userId, Type.EXPENSE, monthly("2026-07")).nodes()).isEmpty();
+    }
+
+    @Test
+    @DisplayName("예산 대비 실적: 목록 밖이어도 살아 있는 카테고리(남의 개인 카테고리)의 예산은 거래가 없어도 보인다")
+    void budgetProgress_activeForeignCategoryBudget_kept() {
+        FinanceCategory foreign = cat("남의식비", null, Type.EXPENSE, 9);
+        lenient().when(financeCategoryPort.findByIdOrThrow(foreign.id())).thenReturn(foreign);
+        lenient().when(financeCategoryPort.findActiveById(foreign.id())).thenReturn(java.util.Optional.of(foreign));
+        lenient().when(budgetPort.findMyScope(userId, null, null, null)).thenReturn(List.of(budget(foreign, "2026-01-01", 1000)));
+        transactions();
+
+        assertThat(service.budgetProgress(userId, Type.EXPENSE, monthly("2026-08")).nodes()).singleElement()
+                .satisfies(n -> assertThat(n.allocated()).isEqualTo(1000));
+    }
+
     // ---- budget-progress ----
 
     @Test

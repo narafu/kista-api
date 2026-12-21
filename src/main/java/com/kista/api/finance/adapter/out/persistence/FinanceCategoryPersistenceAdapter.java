@@ -1,6 +1,7 @@
 package com.kista.api.finance.adapter.out.persistence;
 
 import com.kista.api.finance.domain.model.FinanceCategory;
+import com.kista.api.finance.domain.model.GroupHandover;
 import com.kista.api.finance.application.port.output.FinanceCategoryPort;
 import lombok.AccessLevel;
 import lombok.RequiredArgsConstructor;
@@ -61,8 +62,8 @@ public class FinanceCategoryPersistenceAdapter implements FinanceCategoryPort {
     }
 
     @Override
-    public void softDeleteWithChildren(UUID id) {
-        jpaRepository.softDeleteWithChildren(id, Instant.now(clock));
+    public void softDeleteAll(Collection<UUID> ids) {
+        jpaRepository.softDeleteAll(ids, Instant.now(clock));
     }
 
     @Override
@@ -76,8 +77,8 @@ public class FinanceCategoryPersistenceAdapter implements FinanceCategoryPort {
     }
 
     @Override
-    public void reassignGroupOwned(UUID userId) {
-        jpaRepository.reassignGroupOwned(userId);
+    public void reassignGroupOwned(GroupHandover handover) {
+        jpaRepository.reassignGroupOwned(handover.groupId(), handover.fromUserId(), handover.toUserId());
     }
 
     @Override
@@ -86,22 +87,12 @@ public class FinanceCategoryPersistenceAdapter implements FinanceCategoryPort {
     }
 
     @Override
-    public void shareToGroupWithChildren(FinanceCategory category, UUID groupId) {
+    public void moveToLedger(FinanceCategory moved, Collection<UUID> ids) {
         try {
-            jpaRepository.shareToGroupWithChildren(category.id(), groupId);
+            jpaRepository.moveToLedger(ids, moved.groupId());
         } catch (DataIntegrityViolationException _) {
-            // 서비스의 사전 검사(findNameConflicts) 뒤 경쟁으로 같은 이름이 생긴 경우(uq_finance_categories_group_parent_name)
-            throw new FinanceCategory.DuplicateNameException(category.name());
-        }
-    }
-
-    @Override
-    public void unshareWithChildren(FinanceCategory category) {
-        try {
-            jpaRepository.unshareWithChildren(category.id());
-        } catch (DataIntegrityViolationException _) {
-            // 경쟁으로 입력자 개인 장부에 같은 이름이 생긴 경우(uq_finance_categories_personal_parent_name)
-            throw new FinanceCategory.DuplicateNameException(category.name());
+            // 서비스의 사전 검사(findNameConflicts) 뒤 경쟁으로 대상 장부에 같은 이름이 생긴 경우(uq_finance_categories_*_parent_name)
+            throw new FinanceCategory.DuplicateNameException(moved.name());
         }
     }
 }

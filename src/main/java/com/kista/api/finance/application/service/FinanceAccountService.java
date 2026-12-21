@@ -39,7 +39,7 @@ public class FinanceAccountService {
         FinanceAccount account = new FinanceAccount(null, ownerGroupId, userId, command.accountType(),
                 command.name(), command.accountNo(), command.memo(), command.institution(), command.owner(), null);
         FinanceAccount saved = accountPort.save(account);
-        log.info("계좌 등록: userId={}, accountId={}", userId, saved.id());
+        log.info("[userId={}] 계좌 등록: accountId={}", userId, saved.id());
         return saved;
     }
 
@@ -61,7 +61,7 @@ public class FinanceAccountService {
             throw new FinanceAccount.LinkedAssetSnapshotsException();
         }
         accountPort.softDelete(accountId);
-        log.info("계좌 삭제: accountId={}, userId={}", accountId, userId);
+        log.info("[userId={}] 계좌 삭제: accountId={}", userId, accountId);
     }
 
     // 삭제 실행 취소 — 삭제와 같은 접근(그룹 공유 잠금) 검사. 삭제 뒤 같은 장부에 같은 계좌번호가 새로 등록됐으면 409
@@ -70,7 +70,7 @@ public class FinanceAccountService {
         FinanceAccessSupport.verifyRestorable(existing, userId, financeGroupPort, financeMemberPort);
         verifyAccountNoFree(existing.accountNo(), existing.userId(), existing.groupId(), accountId);
         accountPort.restore(accountId);
-        log.info("[accountId={}] 계좌 복구: userId={}", accountId, userId);
+        log.info("[userId={}] 계좌 복구: accountId={}", userId, accountId);
     }
 
     // 개인 소유 계좌를 소유자가 자신의 현재 그룹으로 전환한다. 본인 것만 전환 가능(그룹 멤버 전체 아님).
