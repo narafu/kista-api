@@ -20,6 +20,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
+import java.text.Collator;
 import java.time.LocalDate;
 import java.time.YearMonth;
 import java.util.ArrayList;
@@ -28,6 +29,7 @@ import java.util.Comparator;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.NoSuchElementException;
 import java.util.Objects;
@@ -36,6 +38,7 @@ import java.util.TreeMap;
 import java.util.UUID;
 import java.util.function.Predicate;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 // 구 AssetService 대체 — category/subcategory enum+자유텍스트가 categoryId FK로 승격됐다.
 @Slf4j
@@ -193,9 +196,15 @@ public class AssetSnapshotService {
 
     private record AccountKey(String accountName, String categoryName, AssetClass assetClass) {}
 
+    // 범위의 스냅샷을 월별로 묶은 것 + 카테고리 내역의 루트 순서 + 기록 점검이 챙길 루트.
+    // rootOrder: 고정 L1 4개 뒤에 그 밖의 루트(사용자가 만든 자산 루트, 관리자가 더한 시스템 루트, 기록이 가리키는 삭제된 루트)를
+    // sortOrder·이름 순으로 붙인다(L22) — 카테고리 내역 합계가 총자산·부채와 맞는다. checkedRoots: 고정 L1 + 활성 루트(삭제된 루트 제외)
+    private record AssetRows(Map<YearMonth, List<Row>> byMonth, List<UUID> rootOrder, List<UUID> checkedRoots) {}
+
     @Transactional(readOnly = true)
     public AssetSummaryResult summary(UUID userId, YearMonth month) {
-        Map<YearMonth, List<Row>> byMonth = rowsByMonth(userId);
+        AssetRows assetRows = rowsByMonth(userId);
+        Map<YearMonth, List<Row>> byMonth = assetRows.byMonth();
         // 내림차순 기록 월
         List<YearMonth> available = new ArrayList<>(byMonth.keySet());
         available.sort(Comparator.reverseOrder());
@@ -205,30 +214,32 @@ public class AssetSnapshotService {
         }
         YearMonth previous = previousMonthOf(available, target);
         return new AssetSummaryResult(target, available,
-                summarize(target, byMonth.getOrDefault(target, List.of())),
-                previous != null ? summarize(previous, byMonth.get(previous)) : null);
+                summarize(target, byMonth.getOrDefault(target, List.of()), assetRows.rootOrder()),
+                previous != null ? summarize(previous, byMonth.get(previous), assetRows.rootOrder()) : null);
     }
 
     @Transactional(readOnly = true)
     public List<TrendPoint> trend(UUID userId, Integer months, YearMonth endMonth) {
-        Map<YearMonth, List<Row>> byMonth = rowsByMonth(userId);
+        AssetRows assetRows = rowsByMonth(userId);
+        Map<YearMonth, List<Row>> byMonth = assetRows.byMonth();
         return selectMonths(byMonth, months, endMonth).stream().map(m -> {
             List<Row> rows = byMonth.get(m);
             long totalAssets = sum(rows, r -> !r.liability());
             return new TrendPoint(m, totalAssets - sum(rows, Row::liability), totalAssets,
-                    categoryAmounts(rows), assetClassAmounts(rows, true));
+                    categoryAmounts(rows, assetRows.rootOrder()), assetClassAmounts(rows, true));
         }).toList();
     }
 
     @Transactional(readOnly = true)
     public List<CompositionColumn> composition(UUID userId, Basis basis, Integer months, YearMonth endMonth) {
-        Map<YearMonth, List<Row>> byMonth = rowsByMonth(userId);
+        AssetRows assetRows = rowsByMonth(userId);
+        Map<YearMonth, List<Row>> byMonth = assetRows.byMonth();
         return selectMonths(byMonth, months, endMonth).stream().map(m -> {
             List<Row> rows = byMonth.get(m);
             // 항목별 금액 — 카테고리는 대출 포함, 자산군은 대출 제외
             Map<String, Long> amounts = new LinkedHashMap<>();
             if (basis == Basis.CATEGORY) {
-                categoryAmounts(rows).forEach(c -> amounts.put(c.categoryId().toString(), c.amount()));
+                categoryAmounts(rows, assetRows.rootOrder()).forEach(c -> amounts.put(c.categoryId().toString(), c.amount()));
             } else {
                 assetClassAmounts(rows, true).forEach(c -> amounts.put(c.assetClass().name(), c.amount()));
             }
@@ -242,13 +253,14 @@ public class AssetSnapshotService {
 
     @Transactional(readOnly = true)
     public AssetCheckResult check(UUID userId, YearMonth month) {
-        Map<YearMonth, List<Row>> byMonth = rowsByMonth(userId);
+        AssetRows assetRows = rowsByMonth(userId);
+        Map<YearMonth, List<Row>> byMonth = assetRows.byMonth();
         List<Row> rows = byMonth.getOrDefault(month, List.of());
         YearMonth previous = previousMonthOf(new ArrayList<>(byMonth.keySet()), month);
 
-        // 이번 달 기록이 없는 L1
+        // 이번 달 기록이 없는 루트 — 고정 L1과 활성 사용자 루트(L22)
         List<UUID> present = rows.stream().map(Row::rootId).distinct().toList();
-        List<UUID> missingCategoryIds = FinanceCategory.ASSET_L1_DISPLAY_ORDER.stream()
+        List<UUID> missingCategoryIds = assetRows.checkedRoots().stream()
                 .filter(id -> !present.contains(id)).toList();
 
         // 전월에는 있었지만 이번 달에 없는 (계좌명, 카테고리명, 자산군) — 키별 한 건, 전월 등장 순서
@@ -283,37 +295,39 @@ public class AssetSnapshotService {
         return new AccountKey(name, row.categoryName(), row.snapshot().assetClass());
     }
 
-    // 스코프 전체 스냅샷을 루트 판정해 기록 월별로 묶는다(월 오름차순)
-    private Map<YearMonth, List<Row>> rowsByMonth(UUID userId) {
+    // 스코프 전체 스냅샷을 루트 판정해 기록 월별로 묶는다(월 오름차순). 삭제된 카테고리는 FinanceCategoryLookup이
+    // 루트까지 보충한다(수입·소비·저축 집계와 같은 규칙)
+    private AssetRows rowsByMonth(UUID userId) {
         FinanceScope scope = FinanceAccessSupport.scopeOf(userId, financeGroupPort);
-        // 선택 가능 카테고리로 시드하고, 삭제된 카테고리는 findByIdOrThrow로 보충하는 요청 단위 메모
-        Map<UUID, FinanceCategory> memo = new HashMap<>();
-        financeCategoryPort.findSelectable(userId, scope.groupId(), FinanceCategory.Type.ASSET)
-                .forEach(c -> memo.put(c.id(), c));
+        List<FinanceCategory> selectable = financeCategoryPort.findSelectable(userId, scope.groupId(), FinanceCategory.Type.ASSET);
+        FinanceCategoryLookup lookup = new FinanceCategoryLookup(financeCategoryPort, selectable);
         Map<YearMonth, List<Row>> byMonth = new TreeMap<>();
+        Map<UUID, FinanceCategory> rowRoots = new LinkedHashMap<>(); // 기록이 닿는 루트(삭제된 것 포함)
         for (AssetSnapshot s : assetSnapshotPort.findMyScope(userId, scope.groupId(), null, null, null)) {
-            FinanceCategory category = category(memo, s.categoryId());
-            FinanceCategory root = category;
             // 임의 depth 트리 루트까지 거슬러 올라감(AssetSnapshotController.enrich와 같은 규칙)
-            while (root.parentId() != null) {
-                root = category(memo, root.parentId());
-            }
-            Row row = new Row(s, root.id(), category.name());
+            FinanceCategory root = lookup.rootOf(s.categoryId());
+            rowRoots.putIfAbsent(root.id(), root);
+            Row row = new Row(s, root.id(), lookup.get(s.categoryId()).name());
             byMonth.computeIfAbsent(row.month(), m -> new ArrayList<>()).add(row);
         }
-        return byMonth;
+        // 고정 L1 밖 루트 — 활성 루트(선택 가능 목록의 최상위)와 기록이 닿는 루트, sortOrder·이름 순
+        List<FinanceCategory> activeExtraRoots = selectable.stream()
+                .filter(c -> c.parentId() == null && !FinanceCategory.ASSET_L1_DISPLAY_ORDER.contains(c.id())).toList();
+        Map<UUID, FinanceCategory> extraRoots = new LinkedHashMap<>();
+        activeExtraRoots.forEach(c -> extraRoots.put(c.id(), c));
+        rowRoots.values().stream().filter(c -> !FinanceCategory.ASSET_L1_DISPLAY_ORDER.contains(c.id()))
+                .forEach(c -> extraRoots.putIfAbsent(c.id(), c));
+        Comparator<FinanceCategory> order = Comparator.comparingInt(FinanceCategory::sortOrder)
+                .thenComparing(FinanceCategory::name, Collator.getInstance(Locale.KOREAN))
+                .thenComparing(FinanceCategory::id);
+        List<UUID> rootOrder = Stream.concat(FinanceCategory.ASSET_L1_DISPLAY_ORDER.stream(),
+                extraRoots.values().stream().sorted(order).map(FinanceCategory::id)).toList();
+        List<UUID> checkedRoots = Stream.concat(FinanceCategory.ASSET_L1_DISPLAY_ORDER.stream(),
+                activeExtraRoots.stream().sorted(order).map(FinanceCategory::id)).toList();
+        return new AssetRows(byMonth, rootOrder, checkedRoots);
     }
 
-    private FinanceCategory category(Map<UUID, FinanceCategory> memo, UUID id) {
-        FinanceCategory found = memo.get(id);
-        if (found == null) {
-            found = financeCategoryPort.findByIdOrThrow(id);
-            memo.put(id, found);
-        }
-        return found;
-    }
-
-    private static MonthlyAssetSummary summarize(YearMonth month, List<Row> rows) {
+    private static MonthlyAssetSummary summarize(YearMonth month, List<Row> rows, List<UUID> rootOrder) {
         long totalAssets = sum(rows, r -> !r.liability());
         long totalLiabilities = sum(rows, Row::liability);
         // 대출 제외 자산군 최대 — 동액이면 먼저 나온 자산군(엄격한 > 비교)
@@ -327,12 +341,12 @@ public class AssetSnapshotService {
             }
         }
         return new MonthlyAssetSummary(month, totalAssets - totalLiabilities, totalAssets, totalLiabilities, largest,
-                rows.size(), categoryAmounts(rows), assetClassAmounts(rows, false));
+                rows.size(), categoryAmounts(rows, rootOrder), assetClassAmounts(rows, false));
     }
 
-    // L1 4개 고정 순서, 0 포함
-    private static List<CategoryAmount> categoryAmounts(List<Row> rows) {
-        return FinanceCategory.ASSET_L1_DISPLAY_ORDER.stream()
+    // 루트 순서(고정 L1 4개 + 그 밖의 루트), 0 포함
+    private static List<CategoryAmount> categoryAmounts(List<Row> rows, List<UUID> rootOrder) {
+        return rootOrder.stream()
                 .map(id -> new CategoryAmount(id, sum(rows, r -> id.equals(r.rootId())))).toList();
     }
 

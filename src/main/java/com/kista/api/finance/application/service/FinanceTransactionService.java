@@ -194,10 +194,10 @@ public class FinanceTransactionService {
         // 필요한 범위를 한 번에 조회한 뒤 메모리에서 자른다
         List<DateRange> ranges = List.of(range, yearRange, previous);
         FinanceScope scope = FinanceAccessSupport.scopeOf(userId, financeGroupPort);
-        Map<UUID, CategoryEntry> index = flowIndex(selectable(scope));
         List<FinanceTransaction> all = transactionPort.findMyScope(userId, scope.groupId(),
                 ranges.stream().map(DateRange::from).min(Comparator.naturalOrder()).orElseThrow(),
                 ranges.stream().map(DateRange::to).max(Comparator.naturalOrder()).orElseThrow(), null, null);
+        Map<UUID, CategoryEntry> index = flowIndex(flowCategories(scope, all, List.of()));
 
         long total = sum(all, index, type, range);
         int count = (int) inRange(all, index, type, range).count();
@@ -223,13 +223,13 @@ public class FinanceTransactionService {
         }
         LocalDate today = LocalDate.now(clock);
         FinanceScope scope = FinanceAccessSupport.scopeOf(userId, financeGroupPort);
-        Map<UUID, CategoryEntry> index = flowIndex(selectable(scope));
         LocalDate last = period.buckets(today, 1).getFirst().range().to();
         List<FlowPeriod.Bucket> buckets = range != null ? period.buckets(today, range) : null;
         // 전체 조회는 하한 없이 가져와 가장 오래된 그 유형 거래로 버킷 수를 정한다
-        List<FinanceTransaction> typed = transactionPort.findMyScope(userId, scope.groupId(),
-                        buckets != null ? buckets.getFirst().range().from() : null, last, null, null)
-                .stream().filter(typeIs(index, type)).toList();
+        List<FinanceTransaction> all = transactionPort.findMyScope(userId, scope.groupId(),
+                buckets != null ? buckets.getFirst().range().from() : null, last, null, null);
+        Map<UUID, CategoryEntry> index = flowIndex(flowCategories(scope, all, List.of()));
+        List<FinanceTransaction> typed = all.stream().filter(typeIs(index, type)).toList();
         if (buckets == null) {
             int limit = typed.stream().map(FinanceTransaction::transactionDate).min(Comparator.naturalOrder())
                     .map(period::bucketCountSince).orElse(1);
@@ -256,7 +256,10 @@ public class FinanceTransactionService {
         LocalDate today = LocalDate.now(clock);
         DateRange range = period.range(today);
         FinanceScope scope = FinanceAccessSupport.scopeOf(userId, financeGroupPort);
-        List<FinanceCategory> categories = selectable(scope);
+        List<FinanceTransaction> periodTransactions = transactionPort.findMyScope(userId, scope.groupId(), range.from(), range.to(), null, null);
+        List<FinanceBudget> budgets = budgetPort.findMyScope(userId, scope.groupId(), null, null);
+        // 기간 거래와 예산이 가리키는 삭제된 카테고리도 트리에 넣는다 — 지운 카테고리의 실적·배정액이 빠지지 않게(L9)
+        List<FinanceCategory> categories = flowCategories(scope, periodTransactions, budgets);
         Map<UUID, CategoryEntry> index = flowIndex(categories);
         // 그 유형 카테고리 트리 — 형제 정렬은 sortOrder 오름차순, 동순위 가나다
         Collator collator = Collator.getInstance(Locale.KOREAN);
@@ -267,8 +270,7 @@ public class FinanceTransactionService {
                 .sorted(order).collect(Collectors.groupingBy(FinanceCategory::parentId));
         List<FinanceCategory> roots = ofType.stream().filter(c -> c.parentId() == null).sorted(order).toList();
 
-        Map<UUID, Long> amountOf = transactionPort.findMyScope(userId, scope.groupId(), range.from(), range.to(), null, null)
-                .stream().filter(typeIs(index, type)).collect(
+        Map<UUID, Long> amountOf = periodTransactions.stream().filter(typeIs(index, type)).collect(
                         Collectors.groupingBy(FinanceTransaction::categoryId, Collectors.summingLong(FinanceTransaction::amount)));
 
         // 예산 유효 개월 수 구간 — 연간은 1월부터, 끝은 기간 끝의 월(올해면 오늘 달)
@@ -277,7 +279,7 @@ public class FinanceTransactionService {
         // 카테고리별 배정액 = 유효 예산마다 월 금액 × 유효 개월 수의 합(유효 개월 0이면 제외), 대표 예산은 적용 시작일이 가장 늦은 것
         Map<UUID, FinanceBudget> budgetOf = new HashMap<>();
         Map<UUID, Long> allocatedOf = new HashMap<>();
-        for (FinanceBudget b : budgetPort.findMyScope(userId, scope.groupId(), null, null)) {
+        for (FinanceBudget b : budgets) {
             CategoryEntry entry = index.get(b.categoryId());
             if (entry == null || entry.type() != type) continue;
             int months = validMonths(b, fromMonth, toMonth);
@@ -355,7 +357,17 @@ public class FinanceTransactionService {
         return financeCategoryPort.findSelectable(scope.userId(), scope.groupId(), null);
     }
 
-    // 수입·소비·저축 카테고리 인덱스 — 거래의 유형·루트 판정용(삭제된 카테고리는 없다)
+    // 집계에 쓸 카테고리 — 선택 가능 카테고리에 기록(거래·예산)이 가리키는 목록 밖 카테고리(삭제된 것, 남의 개인
+    // 카테고리를 쓴 예전 그룹 기록)를 루트까지 보충한다. 자산 집계와 같은 규칙(L9 — FinanceCategoryLookup):
+    // 카테고리를 지워도 그 기록은 계속 합계·추이·예산 대비 실적에 잡혀, 마감된 달 합계가 바뀌지 않는다.
+    private List<FinanceCategory> flowCategories(FinanceScope scope, List<FinanceTransaction> transactions, List<FinanceBudget> budgets) {
+        Set<UUID> referenced = new LinkedHashSet<>();
+        transactions.forEach(t -> referenced.add(t.categoryId()));
+        budgets.forEach(b -> referenced.add(b.categoryId()));
+        return new FinanceCategoryLookup(financeCategoryPort, selectable(scope)).withAncestorsOf(referenced);
+    }
+
+    // 수입·소비·저축 카테고리 인덱스 — 거래의 유형·루트 판정용
     private Map<UUID, CategoryEntry> flowIndex(List<FinanceCategory> categories) {
         Map<UUID, FinanceCategory> byId = categories.stream().filter(c -> c.type() != FinanceCategory.Type.ASSET)
                 .collect(Collectors.toMap(FinanceCategory::id, Function.identity()));

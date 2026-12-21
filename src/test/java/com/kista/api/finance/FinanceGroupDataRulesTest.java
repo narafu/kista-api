@@ -1,13 +1,19 @@
 package com.kista.api.finance;
 
+import com.kista.api.finance.application.service.AssetSnapshotService;
 import com.kista.api.finance.application.service.FinanceCategoryService;
 import com.kista.api.finance.application.service.FinanceGroupService;
 import com.kista.api.finance.application.service.FinanceTransactionService;
+import com.kista.api.finance.application.service.MonthlyClosingService;
+import com.kista.api.finance.domain.model.AssetClass;
+import com.kista.api.finance.domain.model.AssetSnapshotAggregates;
+import com.kista.api.finance.domain.model.AssetSnapshotCommand;
 import com.kista.api.finance.domain.model.FinanceCategory;
 import com.kista.api.finance.domain.model.FinanceCategoryCommand;
 import com.kista.api.finance.domain.model.FinanceGroupInvitation;
 import com.kista.api.finance.domain.model.FinanceTransactionCommand;
 import com.kista.api.finance.domain.model.FlowPeriod;
+import com.kista.api.finance.domain.model.Market;
 import com.kista.tradingcore.calendar.application.port.output.MarketCalendarRefreshPort;
 import com.kista.tradingcore.trading.application.port.output.TradingErrorReportPort;
 import jakarta.persistence.EntityManager;
@@ -31,7 +37,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-// 그룹 데이터 규칙을 실제 서비스·실 DB로 잠근다(트랜잭션 롤백) — 2026-12-21 가계부 검토 L6·L7.
+// 그룹 데이터 규칙을 실제 서비스·실 DB로 잠근다(트랜잭션 롤백) — 2026-12-21 가계부 검토 L6·L7·L9·L22.
 // 카테고리 하위 트리·그룹 가입·이탈·탈퇴처럼 여러 서비스와 쿼리가 맞물리는 경로라 mock으로는 고정되지 않는다.
 // @MockitoBean 구성은 FinanceLedgerRulesTest·ApplicationContextLoadTest와 같게 둬 컨텍스트 캐시를 함께 쓴다.
 @SpringBootTest
@@ -52,6 +58,8 @@ class FinanceGroupDataRulesTest {
     @Autowired FinanceTransactionService transactions;
     @Autowired FinanceGroupService groups;
     @Autowired FinanceCategoryService categories;
+    @Autowired MonthlyClosingService closings;
+    @Autowired AssetSnapshotService assets;
 
     UUID a;
     UUID b;
@@ -192,5 +200,39 @@ class FinanceGroupDataRulesTest {
         category(a, false, null, "기타Y");
         assertThatThrownBy(() -> categories.unshare(shared.id(), b)).isInstanceOf(FinanceCategory.DuplicateNameException.class)
                 .hasMessageContaining("기타Y");
+    }
+
+    // ----- L9: 삭제된 카테고리의 거래도 집계에 남는다 -----
+
+    @Test
+    void L9_마감된_달의_카테고리를_지워도_그_달_소비_합계가_그대로다() {
+        FinanceCategory dining = category(a, false, null, "외식");
+        FinanceCategory late = category(a, false, dining.id(), "야식");
+        transactions.create(a, false, new FinanceTransactionCommand(late.id(), NOV, 30_000, "r"));
+        closings.setCompleted(a, "2025-11", true);
+        assertThat(novExpense(a)).isEqualTo(30_000);
+
+        categories.delete(dining.id(), a);
+        em.flush();
+        em.clear();
+
+        assertThat(novExpense(a)).isEqualTo(30_000);
+        assertThat(transactions.trend(a, FinanceCategory.Type.EXPENSE, NOV_PERIOD, 1).getFirst().amount()).isEqualTo(30_000);
+    }
+
+    // ----- L22: 사용자 자산 루트도 카테고리 내역에 든다 -----
+
+    @Test
+    void L22_사용자_자산_루트도_카테고리_내역에_들어_합계가_총자산과_같다() {
+        FinanceCategory root = categories.create(a, false, new FinanceCategoryCommand(null, FinanceCategory.Type.ASSET, "가상자산", 10));
+        assets.create(a, false, new AssetSnapshotCommand(root.id(), null, LocalDate.of(2025, 12, 31), AssetClass.CASH, Market.DOMESTIC, null, null, 1_000_000));
+        em.flush();
+
+        var current = assets.summary(a, YearMonth.of(2025, 12)).current();
+
+        assertThat(current.totalAssets()).isEqualTo(1_000_000);
+        assertThat(current.categoryBreakdown()).hasSize(5).last()
+                .isEqualTo(new AssetSnapshotAggregates.CategoryAmount(root.id(), 1_000_000));
+        assertThat(current.categoryBreakdown().stream().mapToLong(AssetSnapshotAggregates.CategoryAmount::amount).sum()).isEqualTo(1_000_000);
     }
 }

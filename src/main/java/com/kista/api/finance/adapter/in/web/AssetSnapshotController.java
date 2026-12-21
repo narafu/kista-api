@@ -116,7 +116,7 @@ public class AssetSnapshotController {
         return AssetTrendResponse.from(assetSnapshotService.trend(userId, months, endMonth));
     }
 
-    @Operation(summary = "자산 구성비", description = "basis=CATEGORY(대출 포함 L1) 또는 ASSET_CLASS(대출 제외 자산군)")
+    @Operation(summary = "자산 구성비", description = "basis=CATEGORY(대출 포함 루트 카테고리 — 고정 L1 4개 뒤에 사용자가 만든 루트) 또는 ASSET_CLASS(대출 제외 자산군)")
     @ApiResponses({
             @ApiResponse(responseCode = "200", description = "조회 성공"),
             @ApiResponse(responseCode = "400", description = "잘못된 basis 또는 months")
@@ -130,7 +130,7 @@ public class AssetSnapshotController {
         return AssetCompositionResponse.from(assetSnapshotService.composition(userId, basis, months, endMonth));
     }
 
-    @Operation(summary = "월별 기록 점검", description = "누락 L1 카테고리·전월 대비 누락 계좌·기준일별 건수를 반환합니다.")
+    @Operation(summary = "월별 기록 점검", description = "누락 루트 카테고리(고정 L1 4개와 사용자가 만든 활성 루트)·전월 대비 누락 계좌·기준일별 건수를 반환합니다.")
     @ApiResponses({
             @ApiResponse(responseCode = "200", description = "조회 성공"),
             @ApiResponse(responseCode = "400", description = "month 누락 또는 형식 오류")

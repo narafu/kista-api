@@ -149,6 +149,49 @@ class AssetSnapshotAggregateTest {
     }
 
     @Test
+    @DisplayName("L22 사용자 자산 루트는 고정 L1 4개 뒤에 sortOrder 순으로 붙어 내역 합계가 총자산+부채와 같다")
+    void summary_userAssetRootsAppendedAfterFixedL1() {
+        UUID crypto = UUID.randomUUID();
+        UUID gold = UUID.randomUUID();
+        UUID cryptoChild = UUID.randomUUID();
+        List<FinanceCategory> selectable = new ArrayList<>(FinanceCategory.ASSET_L1_DISPLAY_ORDER.stream().map(this::root).toList());
+        selectable.add(new FinanceCategory(crypto, null, null, userId, FinanceCategory.Type.ASSET, "가상자산", 10, null));
+        selectable.add(new FinanceCategory(cryptoChild, null, crypto, userId, FinanceCategory.Type.ASSET, "비트코인", 1, null));
+        selectable.add(new FinanceCategory(gold, null, null, userId, FinanceCategory.Type.ASSET, "금", 5, null));
+        when(financeCategoryPort.findSelectable(userId, null, FinanceCategory.Type.ASSET)).thenReturn(selectable);
+        add("2026-08-01", INVEST, AssetClass.EQUITY, 1_000);
+        add("2026-08-01", cryptoChild, AssetClass.CRYPTO, 1_000_000);
+        add("2026-08-01", LOAN, AssetClass.CASH, 300);
+
+        MonthlyAssetSummary current = service.summary(userId, YearMonth.of(2026, 8)).current();
+
+        assertThat(current.categoryBreakdown()).extracting(CategoryAmount::categoryId)
+                .containsExactly(INVEST, SAVINGS, LOAN, REAL_ESTATE, gold, crypto);
+        assertThat(current.categoryBreakdown()).extracting(CategoryAmount::amount).containsExactly(1_000L, 0L, 300L, 0L, 0L, 1_000_000L);
+        assertThat(current.categoryBreakdown().stream().mapToLong(CategoryAmount::amount).sum())
+                .isEqualTo(current.totalAssets() + current.totalLiabilities());
+        assertThat(service.composition(userId, Basis.CATEGORY, null, null).getFirst().entries())
+                .extracting(CompositionEntry::item).contains(crypto.toString(), gold.toString());
+        assertThat(service.check(userId, YearMonth.of(2026, 8)).missingCategoryIds())
+                .containsExactly(SAVINGS, REAL_ESTATE, gold);
+    }
+
+    @Test
+    @DisplayName("L22 기록이 가리키는 삭제된 사용자 루트도 내역에 남고 기록 점검 대상은 아니다")
+    void summary_deletedUserRootKeptInBreakdown() {
+        UUID deletedRoot = UUID.randomUUID();
+        when(financeCategoryPort.findByIdOrThrow(deletedRoot)).thenReturn(
+                new FinanceCategory(deletedRoot, null, null, userId, FinanceCategory.Type.ASSET, "지운루트", 1, null));
+        add("2026-08-01", deletedRoot, AssetClass.CASH, 500);
+
+        MonthlyAssetSummary current = service.summary(userId, YearMonth.of(2026, 8)).current();
+
+        assertThat(current.categoryBreakdown()).extracting(CategoryAmount::categoryId)
+                .containsExactly(INVEST, SAVINGS, LOAN, REAL_ESTATE, deletedRoot);
+        assertThat(service.check(userId, YearMonth.of(2026, 8)).missingCategoryIds()).doesNotContain(deletedRoot);
+    }
+
+    @Test
     @DisplayName("[aggregate.test] 자산군은 enum 순서, 대출·0원 제외")
     void summary_assetClassBreakdown() {
         add("2026-08-01", INVEST, AssetClass.CRYPTO, 500_000);

@@ -9130,7 +9130,7 @@
     },
     "/api/finance/asset-snapshots/check" : {
       "get" : {
-        "description" : "누락 L1 카테고리·전월 대비 누락 계좌·기준일별 건수를 반환합니다.",
+        "description" : "누락 루트 카테고리(고정 L1 4개와 사용자가 만든 활성 루트)·전월 대비 누락 계좌·기준일별 건수를 반환합니다.",
         "operationId" : "check",
         "parameters" : [ {
           "in" : "query",
@@ -9168,7 +9168,7 @@
     },
     "/api/finance/asset-snapshots/composition" : {
       "get" : {
-        "description" : "basis=CATEGORY(대출 포함 L1) 또는 ASSET_CLASS(대출 제외 자산군)",
+        "description" : "basis=CATEGORY(대출 포함 루트 카테고리 — 고정 L1 4개 뒤에 사용자가 만든 루트) 또는 ASSET_CLASS(대출 제외 자산군)",
         "operationId" : "composition",
         "parameters" : [ {
           "in" : "query",

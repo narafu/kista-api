@@ -189,16 +189,21 @@ class FinanceFlowAggregateTest {
         assertThat(service.summary(userId, Type.EXPENSE, monthly("2026-08")).incomeRatio()).isNull();
     }
 
+    // L9(2026-12-21 결정): 삭제된 카테고리의 거래도 자산 집계처럼 루트까지 보충해 합계에 넣는다 — 예전에는 빠졌다(마감된 달 합계가 줄었다)
     @Test
-    @DisplayName("[flowAggregate.test] filterByType: 인덱스에 없는(삭제된) 카테고리 거래는 어느 유형에도 넣지 않는다")
-    void summary_ignoresDeletedCategoryTransactions() {
-        FinanceCategory deleted = cat("삭제", null, Type.EXPENSE, 9);
-        transactions(tx(deleted, "2026-08-05", 500), tx(lunch, "2026-08-05", 100));
+    @DisplayName("L9 선택 목록에 없는(삭제된) 카테고리 거래도 루트까지 보충해 그 유형 합계에 넣는다")
+    void summary_includesDeletedCategoryTransactions() {
+        FinanceCategory deletedRoot = cat("지운루트", null, Type.EXPENSE, 9);
+        FinanceCategory deletedChild = cat("지운하위", deletedRoot.id(), Type.EXPENSE, 1);
+        lenient().when(financeCategoryPort.findByIdOrThrow(deletedChild.id())).thenReturn(deletedChild);
+        lenient().when(financeCategoryPort.findByIdOrThrow(deletedRoot.id())).thenReturn(deletedRoot);
+        transactions(tx(deletedChild, "2026-08-05", 500), tx(lunch, "2026-08-05", 100));
 
         FlowSummary result = service.summary(userId, Type.EXPENSE, monthly("2026-08"));
 
-        assertThat(result.total()).isEqualTo(100);
-        assertThat(result.count()).isEqualTo(1);
+        assertThat(result.total()).isEqualTo(600);
+        assertThat(result.count()).isEqualTo(2);
+        assertThat(service.summary(userId, Type.INCOME, monthly("2026-08")).total()).isZero(); // 유형은 그 카테고리 것
     }
 
     @Test
@@ -264,15 +269,37 @@ class FinanceFlowAggregateTest {
     }
 
     @Test
-    @DisplayName("[flowAggregate.test] 삭제된 카테고리 거래는 추이에서 제외(유형 필터 단계)")
-    void trend_deletedCategoryExcluded() {
-        FinanceCategory deleted = cat("삭제", null, Type.EXPENSE, 9);
-        transactions(tx(deleted, "2026-08-05", 500));
+    @DisplayName("L9 삭제된 카테고리 거래도 추이에 넣고 그 루트로 묶는다")
+    void trend_includesDeletedCategoryUnderItsRoot() {
+        FinanceCategory deletedChild = cat("지운외식", food.id(), Type.EXPENSE, 9);
+        lenient().when(financeCategoryPort.findByIdOrThrow(deletedChild.id())).thenReturn(deletedChild);
+        transactions(tx(deletedChild, "2026-08-05", 500), tx(lunch, "2026-08-06", 100));
 
         List<FlowTrendPoint> result = service.trend(userId, Type.EXPENSE, monthly("2026-08"), 1);
 
-        assertThat(result.getFirst().amount()).isZero();
-        assertThat(result.getFirst().byCategory()).isEmpty();
+        assertThat(result.getFirst().amount()).isEqualTo(600);
+        assertThat(result.getFirst().byCategory()).extracting(FlowTrendPoint.RootAmount::categoryId, FlowTrendPoint.RootAmount::amount)
+                .containsExactly(org.assertj.core.groups.Tuple.tuple(food.id(), 600L));
+    }
+
+    @Test
+    @DisplayName("L9 예산 대비 실적: 삭제된 하위 카테고리 실적이 부모 예산 실적에 들어가고, 예산 없는 삭제 카테고리는 미예산 실적에 남는다")
+    void budgetProgress_includesDeletedCategories() {
+        FinanceCategory deletedChild = cat("지운외식", food.id(), Type.EXPENSE, 9);
+        FinanceCategory deletedRoot = cat("지운루트", null, Type.EXPENSE, 9);
+        lenient().when(financeCategoryPort.findByIdOrThrow(deletedChild.id())).thenReturn(deletedChild);
+        lenient().when(financeCategoryPort.findByIdOrThrow(deletedRoot.id())).thenReturn(deletedRoot);
+        lenient().when(budgetPort.findMyScope(userId, null, null, null)).thenReturn(List.of(budget(food, "2026-01-01", 1000)));
+        transactions(tx(deletedChild, "2026-08-05", 300), tx(deletedRoot, "2026-08-05", 70));
+
+        BudgetProgress result = service.budgetProgress(userId, Type.EXPENSE, monthly("2026-08"));
+
+        assertThat(result.nodes()).singleElement().satisfies(n -> {
+            assertThat(n.categoryId()).isEqualTo(food.id());
+            assertThat(n.actual()).isEqualTo(300);
+        });
+        assertThat(result.unbudgeted()).extracting(BudgetProgress.Unbudgeted::categoryId, BudgetProgress.Unbudgeted::amount)
+                .containsExactly(org.assertj.core.groups.Tuple.tuple(deletedRoot.id(), 70L));
     }
 
     // ---- budget-progress ----
@@ -422,16 +449,20 @@ class FinanceFlowAggregateTest {
         }
     }
 
+    // L9: 부모가 선택 목록 밖(삭제됐거나 남의 개인 카테고리)인 카테고리 거래도 부모를 보충해 루트까지 잇는다 — 예전에는 고아로 빠졌다
     @Test
-    @DisplayName("부모가 selectable에 없는 고아 카테고리 거래는 summary·trend에서 제외")
-    void orphanCategoryExcluded() {
-        FinanceCategory orphan = cat("고아", UUID.randomUUID(), Type.EXPENSE, 9);
+    @DisplayName("L9 부모가 selectable에 없는 카테고리 거래도 부모를 보충해 summary·trend에 넣는다")
+    void orphanCategoryIncludedThroughSupplementedParent() {
+        FinanceCategory missingParent = cat("지운부모", null, Type.EXPENSE, 9);
+        FinanceCategory orphan = cat("고아", missingParent.id(), Type.EXPENSE, 9);
         lenient().when(financeCategoryPort.findSelectable(userId, null, null))
                 .thenReturn(List.of(food, dining, lunch, orphan));
+        lenient().when(financeCategoryPort.findByIdOrThrow(missingParent.id())).thenReturn(missingParent);
         transactions(tx(orphan, "2026-08-05", 500), tx(lunch, "2026-08-05", 100));
 
-        assertThat(service.summary(userId, Type.EXPENSE, monthly("2026-08")).total()).isEqualTo(100);
-        assertThat(service.trend(userId, Type.EXPENSE, monthly("2026-08"), 1).getFirst().amount()).isEqualTo(100);
+        assertThat(service.summary(userId, Type.EXPENSE, monthly("2026-08")).total()).isEqualTo(600);
+        assertThat(service.trend(userId, Type.EXPENSE, monthly("2026-08"), 1).getFirst().byCategory())
+                .extracting(FlowTrendPoint.RootAmount::categoryId).containsExactly(food.id(), missingParent.id());
     }
 
     @Test
