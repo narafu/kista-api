@@ -21,7 +21,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
-// L10: 마감 판정은 보는 사람의 범위가 아니라 기록의 장부 기준
+// 마감 판정은 보는 사람의 범위가 아니라 기록의 장부 기준
 @ExtendWith(MockitoExtension.class)
 @DisplayName("MonthlyClosingGuard — 기록의 장부로 마감 판정")
 class MonthlyClosingGuardTest {

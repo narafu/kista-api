@@ -101,7 +101,7 @@ class AssetSnapshotQueryServiceTest {
     }
 
     @Test
-    @DisplayName("D3: list는 행마다 조회하지 않는다 — 카테고리는 선택 가능 목록 1회, 계좌는 한 번에 1회")
+    @DisplayName("list는 행마다 조회하지 않는다 — 카테고리는 선택 가능 목록 1회, 계좌는 한 번에 1회")
     void list_noPerRowLookups() {
         UUID broker = UUID.randomUUID();
         UUID bank = UUID.randomUUID();

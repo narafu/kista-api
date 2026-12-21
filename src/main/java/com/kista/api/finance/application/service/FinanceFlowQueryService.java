@@ -29,7 +29,7 @@ import java.util.function.Predicate;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
-// 수입·소비·저축 집계 조회(요약·추이·예산 대비 실적) — 거래 쓰기(FinanceTransactionService)와 나눈 읽기 전용 서비스(D2)
+// 수입·소비·저축 집계 조회(요약·추이·예산 대비 실적) — 거래 쓰기(FinanceTransactionService)와 나눈 읽기 전용 서비스
 @Service
 @RequiredArgsConstructor
 @Transactional(readOnly = true)
@@ -120,7 +120,7 @@ public class FinanceFlowQueryService {
         FinanceScope scope = FinanceAccessSupport.scopeOf(userId, financeGroupPort);
         List<FinanceTransaction> periodTransactions = transactionPort.findMyScope(userId, scope.groupId(), range.from(), range.to());
         List<FinanceBudget> budgets = budgetPort.findMyScope(userId, scope.groupId(), null, null);
-        // 기간 거래와 예산이 가리키는 삭제된 카테고리도 트리에 넣는다 — 지운 카테고리의 실적·배정액이 빠지지 않게(L9)
+        // 기간 거래와 예산이 가리키는 삭제된 카테고리도 트리에 넣는다 — 지운 카테고리의 실적·배정액이 빠지지 않게
         List<FinanceCategory> categories = flowCategories(scope, periodTransactions, budgets);
         FlowCategoryIndex index = FlowCategoryIndex.of(categories);
         // 그 유형 카테고리 트리 — 형제 정렬은 sortOrder 오름차순, 동순위 가나다
@@ -147,7 +147,7 @@ public class FinanceFlowQueryService {
             int months = validMonths(b, fromMonth, toMonth);
             if (months == 0) continue;
             budgetOf.merge(b.categoryId(), b, (a, c) -> c.applyStartDate().isAfter(a.applyStartDate()) ? c : a);
-            // 넘침은 조용히 음수로 뒤집히지 않고 예외로 — 금액 상한(FinanceAmount.MAX)이면 닿지 않는다(L13)
+            // 넘침은 조용히 음수로 뒤집히지 않고 예외로 — 금액 상한(FinanceAmount.MAX)이면 닿지 않는다
             allocatedOf.merge(b.categoryId(), Math.multiplyExact(b.amount(), months), Math::addExact);
         }
         // 예산이 덮는 카테고리 = 유효 예산 카테고리의 서브트리 전체
@@ -221,7 +221,7 @@ public class FinanceFlowQueryService {
     }
 
     // 집계에 쓸 카테고리 — 선택 가능 카테고리에 기록(거래·예산)이 가리키는 목록 밖 카테고리(삭제된 것, 남의 개인
-    // 카테고리를 쓴 예전 그룹 기록)를 루트까지 보충한다. 자산 집계와 같은 규칙(L9 — FinanceCategoryLookup):
+    // 카테고리를 쓴 예전 그룹 기록)를 루트까지 보충한다. 자산 집계와 같은 규칙(FinanceCategoryLookup):
     // 카테고리를 지워도 그 기록은 계속 합계·추이·예산 대비 실적에 잡혀, 마감된 달 합계가 바뀌지 않는다.
     private List<FinanceCategory> flowCategories(FinanceScope scope, List<FinanceTransaction> transactions, List<FinanceBudget> budgets) {
         Set<UUID> referenced = new LinkedHashSet<>();

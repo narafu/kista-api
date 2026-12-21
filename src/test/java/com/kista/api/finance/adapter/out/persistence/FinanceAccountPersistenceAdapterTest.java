@@ -149,7 +149,7 @@ class FinanceAccountPersistenceAdapterTest extends DataJpaTestBase {
         adapter.save(personalAccount(userId, "내 통장", "123456"));
 
         assertThat(adapter.existsByAccountNo("123456", userId, null, null)).isTrue();
-        assertThat(adapter.existsByAccountNo("123456", otherUserId, null, null)).isFalse(); // L14: 다른 사용자는 모른다
+        assertThat(adapter.existsByAccountNo("123456", otherUserId, null, null)).isFalse(); // 다른 사용자는 모른다
         assertThat(adapter.existsByAccountNo("123456", userId, groupId, null)).isFalse();
     }
 
@@ -171,7 +171,7 @@ class FinanceAccountPersistenceAdapterTest extends DataJpaTestBase {
 
     @Test
     void save_sameAccountNoInOtherLedger_allowed_sameLedger_conflict409() {
-        // L14: 유니크는 장부 범위 — 다른 사용자 개인 장부·그룹 장부의 같은 번호는 저장되고, 같은 장부 중복은 409 도메인 예외(500 아님)
+        // 유니크는 장부 범위 — 다른 사용자 개인 장부·그룹 장부의 같은 번호는 저장되고, 같은 장부 중복은 409 도메인 예외(500 아님)
         adapter.save(personalAccount(userId, "내 통장", "123456"));
         adapter.save(personalAccount(otherUserId, "배우자 통장", "123456"));
         adapter.save(groupAccount("가족 통장", "123456"));

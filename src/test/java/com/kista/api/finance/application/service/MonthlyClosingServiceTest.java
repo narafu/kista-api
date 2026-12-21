@@ -44,7 +44,7 @@ class MonthlyClosingServiceTest {
     }
 
     @Test
-    @DisplayName("list는 월마다 한 행 — 개인·그룹 행 중 완료인 행, 완료 여부가 같으면 그룹 행(L10)")
+    @DisplayName("list는 월마다 한 행 — 개인·그룹 행 중 완료인 행, 완료 여부가 같으면 그룹 행")
     void list_mergesPersonalAndGroupRowsPerMonth() {
         when(financeGroupPort.findCurrentGroupId(userId)).thenReturn(Optional.of(groupId));
         MonthlyClosing personalClosed = new MonthlyClosing(UUID.randomUUID(), null, userId, "2026-01", true, null, null);
@@ -59,7 +59,7 @@ class MonthlyClosingServiceTest {
     }
 
     @Test
-    @DisplayName("그룹 소속 사용자의 마감 해제는 그룹에 들어오기 전 해 둔 개인 마감도 푼다(L10)")
+    @DisplayName("그룹 소속 사용자의 마감 해제는 그룹에 들어오기 전 해 둔 개인 마감도 푼다")
     void setCompleted_false_inGroup_alsoReopensOwnPersonalClosing() {
         when(financeGroupPort.findCurrentGroupId(userId)).thenReturn(Optional.of(groupId));
         when(monthlyClosingPort.isMonthClosed(null, userId, "2026-08")).thenReturn(true);

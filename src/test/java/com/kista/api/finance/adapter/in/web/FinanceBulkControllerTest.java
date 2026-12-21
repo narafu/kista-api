@@ -70,7 +70,7 @@ class FinanceBulkControllerTest {
 
     @Test
     void register_returnsLegacyFailuresAndStructuredFailedItems() throws Exception {
-        // L17: failures(하위 호환 문구)와 failedItems(종류·0부터 순번·코드·문구)를 함께 내려준다
+        // failures(하위 호환 문구)와 failedItems(종류·0부터 순번·코드·문구)를 함께 내려준다
         when(bulkFinanceRegisterService.register(any(), anyBoolean(), any(), any())).thenReturn(new BulkFinanceRegisterResult(0, 1,
                 List.of(new BulkFinanceRegisterResult.FailedItem(BulkFinanceRegisterResult.Kind.ASSET, 0,
                         BulkFinanceRegisterResult.FailureCode.MONTH_CLOSED, "기록 점검이 완료된 달(2026-08)입니다."))));
@@ -89,7 +89,7 @@ class FinanceBulkControllerTest {
 
     @Test
     void register_nullItemOrOverLimitAmount_returns400() throws Exception {
-        // S1·L13: 항목은 단건 요청 검증을 그대로 받는다 — null 원소(예전 NPE 500)·금액 상한 초과는 400
+        // 항목은 단건 요청 검증을 그대로 받는다 — null 원소(예전 NPE 500)·금액 상한 초과는 400
         mockMvc.perform(post("/api/finance/bulk-register")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"assets\":[null],\"transactions\":[{\"categoryId\":\"" + UUID.randomUUID()

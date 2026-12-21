@@ -19,7 +19,7 @@ import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-// L13: 요청 검증이 DB 컬럼 길이·금액 상한·날짜 범위와 맞는다 — 넘는 값이 DB 오류(500)가 아니라 400 필드 거절이 되게
+// 요청 검증이 DB 컬럼 길이·금액 상한·날짜 범위와 맞는다 — 넘는 값이 DB 오류(500)가 아니라 400 필드 거절이 되게
 @DisplayName("가계부 요청 DTO 검증")
 class FinanceRequestValidationTest {
 
@@ -101,7 +101,7 @@ class FinanceRequestValidationTest {
     }
 
     @Test
-    @DisplayName("S1: 일괄 등록 항목은 단건 요청과 같은 검증을 받고, null 원소는 거절한다")
+    @DisplayName("일괄 등록 항목은 단건 요청과 같은 검증을 받고, null 원소는 거절한다")
     void bulk() {
         BulkFinanceRegisterRequest request = new BulkFinanceRegisterRequest(
                 Arrays.asList(asset(DATE, chars(51), null, 0), null),

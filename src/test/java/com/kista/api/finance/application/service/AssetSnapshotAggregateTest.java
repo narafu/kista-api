@@ -149,7 +149,7 @@ class AssetSnapshotAggregateTest {
     }
 
     @Test
-    @DisplayName("L22 사용자 자산 루트는 고정 L1 4개 뒤에 sortOrder 순으로 붙어 내역 합계가 총자산+부채와 같다")
+    @DisplayName("사용자 자산 루트는 고정 L1 4개 뒤에 sortOrder 순으로 붙어 내역 합계가 총자산+부채와 같다")
     void summary_userAssetRootsAppendedAfterFixedL1() {
         UUID crypto = UUID.randomUUID();
         UUID gold = UUID.randomUUID();
@@ -177,7 +177,7 @@ class AssetSnapshotAggregateTest {
     }
 
     @Test
-    @DisplayName("L22 기록이 가리키는 삭제된 사용자 루트도 내역에 남고 기록 점검 대상은 아니다")
+    @DisplayName("기록이 가리키는 삭제된 사용자 루트도 내역에 남고 기록 점검 대상은 아니다")
     void summary_deletedUserRootKeptInBreakdown() {
         UUID deletedRoot = UUID.randomUUID();
         when(financeCategoryPort.findByIdOrThrow(deletedRoot)).thenReturn(

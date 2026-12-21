@@ -51,7 +51,7 @@ public class FinanceCategoryService {
         FinanceCategory parent = resolveParent(command.parentId(), scope, command.type());
         // 그룹 공유 생성을 요청했는데 소속 그룹이 없으면 거부
         UUID ownerGroupId = GroupShareSupport.targetGroupId(shareToGroup, scope);
-        // 하위는 부모와 같은 장부에만 만든다(L6) — 그룹 부모 아래는 그 그룹 하위, 개인 부모 아래는 본인 개인 하위,
+        // 하위는 부모와 같은 장부에만 만든다 — 그룹 부모 아래는 그 그룹 하위, 개인 부모 아래는 본인 개인 하위,
         // 시스템 부모 아래는 어느 쪽이든. 다른 장부 하위가 섞이면 공유 해제·삭제가 남의 카테고리를 함께 바꾸거나 고아를 만든다
         if (parent != null && !parent.canParent(userId, ownerGroupId)) {
             throw new IllegalArgumentException(parent.groupId() != null
@@ -78,7 +78,7 @@ public class FinanceCategoryService {
     }
 
     // 개인 소유 카테고리를 소유자가 자신의 현재 그룹으로 전환한다. 같은 장부(본인 개인)의 활성 하위(임의 depth)도 함께 옮긴다 —
-    // 삭제된 하위와 다른 장부 하위(하위 소유 강제 이전 데이터)는 남는다. 옮겼을 때 그룹에 같은 부모·같은 이름이 있으면 409(L7)
+    // 삭제된 하위와 다른 장부 하위(하위 소유 강제 이전 데이터)는 남는다. 옮겼을 때 그룹에 같은 부모·같은 이름이 있으면 409
     public FinanceCategory shareToGroup(UUID categoryId, UUID userId) {
         FinanceCategory existing = categoryPort.findActiveByIdOrThrow(categoryId);
         if (existing.isSystem()) {
@@ -95,8 +95,8 @@ public class FinanceCategoryService {
     }
 
     // 그룹 공유 카테고리를 입력자 개인 소유로 되돌린다. 같은 그룹 멤버면 누구든 가능. 활성 하위(임의 depth)도 함께 되돌아가는데,
-    // 하위에 다른 사람이 만든 것(또는 다른 장부 것)이 있으면 그 사람 카테고리가 남의 개인 트리 아래 고아가 되므로 409로 거부한다(L6).
-    // 되돌렸을 때 입력자 개인 장부에 같은 부모·같은 이름이 있으면 409(L7)
+    // 하위에 다른 사람이 만든 것(또는 다른 장부 것)이 있으면 그 사람 카테고리가 남의 개인 트리 아래 고아가 되므로 409로 거부한다.
+    // 되돌렸을 때 입력자 개인 장부에 같은 부모·같은 이름이 있으면 409
     public FinanceCategory unshare(UUID categoryId, UUID userId) {
         FinanceCategory existing = categoryPort.findActiveByIdOrThrow(categoryId);
         if (existing.isSystem()) {
@@ -113,7 +113,7 @@ public class FinanceCategoryService {
         });
     }
 
-    // 같은 장부의 활성 하위(임의 depth)도 함께 소프트 삭제한다. 다른 장부 하위가 섞여 있으면 남의 카테고리까지 지우게 되므로 409(L6)
+    // 같은 장부의 활성 하위(임의 depth)도 함께 소프트 삭제한다. 다른 장부 하위가 섞여 있으면 남의 카테고리까지 지우게 되므로 409
     public void delete(UUID categoryId, UUID userId) {
         FinanceCategory existing = categoryPort.findByIdOrThrow(categoryId);
         if (existing.isSystem()) {
@@ -137,7 +137,7 @@ public class FinanceCategoryService {
             // 부모가 삭제돼 있으면 되살려도 선택 목록에 닿지 않는 고아가 된다
             FinanceCategory parent = categoryPort.findActiveById(existing.parentId())
                     .orElseThrow(() -> new RestoreBlockedException("상위 카테고리가 삭제되어 복구할 수 없습니다."));
-            // 삭제된 뒤 부모가 공유 전환·해제됐으면 장부가 달라 트리에 섞인다(L6)
+            // 삭제된 뒤 부모가 공유 전환·해제됐으면 장부가 달라 트리에 섞인다
             if (!parent.canParent(existing.userId(), existing.groupId())) {
                 throw new RestoreBlockedException("상위 카테고리와 공유 상태가 달라 복구할 수 없습니다.");
             }
@@ -160,7 +160,7 @@ public class FinanceCategoryService {
         }
     }
 
-    // 옮길 카테고리가 대상 장부(targetGroupId, null이면 입력자 개인)에서 같은 부모·같은 이름과 겹치면 겹친 이름을 담아 409(L7)
+    // 옮길 카테고리가 대상 장부(targetGroupId, null이면 입력자 개인)에서 같은 부모·같은 이름과 겹치면 겹친 이름을 담아 409
     private void verifyNoNameConflict(Set<UUID> ids, UUID targetGroupId) {
         List<String> conflicts = categoryPort.findNameConflicts(ids, targetGroupId);
         if (!conflicts.isEmpty()) {
@@ -201,7 +201,7 @@ public class FinanceCategoryService {
         return categoryPort.save(existing.with(command));
     }
 
-    // 시스템 하위만 연쇄 삭제한다. 사용자(개인·그룹) 하위가 달려 있으면 그 사람들의 카테고리를 지우게 되므로 409(L6)
+    // 시스템 하위만 연쇄 삭제한다. 사용자(개인·그룹) 하위가 달려 있으면 그 사람들의 카테고리를 지우게 되므로 409
     public void deleteSystem(UUID categoryId) {
         requireSystem(categoryId);
         verifyNoForeignDescendant(categoryPort.findActiveDescendants(categoryId), FinanceCategory::isSystem,
@@ -233,7 +233,7 @@ public class FinanceCategoryService {
         if (parentId == null) {
             return null; // 신규 루트 — 허용
         }
-        // 삭제된 카테고리 아래에는 만들지 않는다(L8) — 선택 목록에 닿지 않는 고아가 된다. 없거나 삭제면 404
+        // 삭제된 카테고리 아래에는 만들지 않는다 — 선택 목록에 닿지 않는 고아가 된다. 없거나 삭제면 404
         FinanceCategory parent = categoryPort.findActiveByIdOrThrow(parentId);
         if (parent.type() != type) {
             throw new IllegalArgumentException("부모 카테고리와 타입이 일치해야 합니다.");

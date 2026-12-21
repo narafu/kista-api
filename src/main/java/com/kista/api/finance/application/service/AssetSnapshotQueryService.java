@@ -39,7 +39,7 @@ import java.util.function.Predicate;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
-// 자산 읽기(목록·표시 보강·월 요약·추이·구성비·기록 점검) — 자산 기록 쓰기(AssetSnapshotService)와 나눈 읽기 전용 서비스(D2·D3)
+// 자산 읽기(목록·표시 보강·월 요약·추이·구성비·기록 점검) — 자산 기록 쓰기(AssetSnapshotService)와 나눈 읽기 전용 서비스
 @Service
 @RequiredArgsConstructor
 @Transactional(readOnly = true)
@@ -115,7 +115,7 @@ public class AssetSnapshotQueryService {
 
     // 범위의 스냅샷을 월별로 묶은 것 + 카테고리 내역의 루트 순서 + 기록 점검이 챙길 루트.
     // rootOrder: 고정 L1 4개 뒤에 그 밖의 루트(사용자가 만든 자산 루트, 관리자가 더한 시스템 루트, 기록이 가리키는 삭제된 루트)를
-    // sortOrder·이름 순으로 붙인다(L22) — 카테고리 내역 합계가 총자산·부채와 맞는다. checkedRoots: 고정 L1 + 활성 루트(삭제된 루트 제외)
+    // sortOrder·이름 순으로 붙인다 — 카테고리 내역 합계가 총자산·부채와 맞는다. checkedRoots: 고정 L1 + 활성 루트(삭제된 루트 제외)
     private record AssetRows(Map<YearMonth, List<Row>> byMonth, List<UUID> rootOrder, List<UUID> checkedRoots) {}
 
     public AssetSummaryResult summary(UUID userId, YearMonth month) {
@@ -171,7 +171,7 @@ public class AssetSnapshotQueryService {
         List<Row> rows = byMonth.getOrDefault(month, List.of());
         YearMonth previous = previousMonthOf(new ArrayList<>(byMonth.keySet()), month);
 
-        // 이번 달 기록이 없는 루트 — 고정 L1과 활성 사용자 루트(L22)
+        // 이번 달 기록이 없는 루트 — 고정 L1과 활성 사용자 루트
         List<UUID> present = rows.stream().map(Row::rootId).distinct().toList();
         List<UUID> missingCategoryIds = assetRows.checkedRoots().stream()
                 .filter(id -> !present.contains(id)).toList();

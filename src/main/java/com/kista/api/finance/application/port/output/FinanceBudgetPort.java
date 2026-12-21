@@ -16,7 +16,7 @@ public interface FinanceBudgetPort {
     List<FinanceBudget> findMyScope(UUID userId, UUID currentGroupId, UUID categoryId, LocalDate date);
 
     // 생성 대상 장부의 같은 categoryId 예산 중 [startDate, endDate]와 겹치는 것 — groupId가 있으면 그 그룹 예산끼리,
-    // null이면 userId의 개인 예산끼리(L12: 그룹 예산 생성이 개인 예산을 자르거나 지우지 않는다).
+    // null이면 userId의 개인 예산끼리(그룹 예산 생성이 개인 예산을 자르거나 지우지 않는다).
     // endDate=null이면 무기한 새 예산 — 시작일 이후 전부와 겹침 대상.
     List<FinanceBudget> findOverlapping(UUID userId, @Nullable UUID groupId, UUID categoryId, LocalDate startDate, @Nullable LocalDate endDate);
 
@@ -33,7 +33,7 @@ public interface FinanceBudgetPort {
     void delete(UUID id); // 파생 설정이므로 하드 삭제
     void deleteByUserId(UUID userId); // 회원 탈퇴 시 하드 삭제(개인·그룹) — 그룹 예산은 먼저 reassignGroupOwned로 넘긴다
 
-    // 회원 탈퇴 시 그 사람이 만든 그룹 예산의 소유자를 그 그룹의 현재 OWNER로 넘긴다(L3).
+    // 회원 탈퇴 시 그 사람이 만든 그룹 예산의 소유자를 그 그룹의 현재 OWNER로 넘긴다.
     // 활성 OWNER가 없는(사라진) 그룹 몫은 그대로 둔다 — 뒤이은 deleteByUserId가 지운다
     void reassignGroupOwned(UUID userId);
 }

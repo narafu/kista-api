@@ -64,7 +64,7 @@ public class FinanceTransactionService {
             return List.of();
         }
         MemoSearch memo = MemoSearch.of(filter.memo()); // 자산 내보내기와 같은 메모 검색 규칙
-        // 카테고리 지정 없이 유형만 거르면 거래 카테고리의 유형으로 거른다 — 집계와 같이 삭제·목록 밖 카테고리 거래도 든다(L9)
+        // 카테고리 지정 없이 유형만 거르면 거래 카테고리의 유형으로 거른다 — 집계와 같이 삭제·목록 밖 카테고리 거래도 든다
         FinanceCategory.Type categoryType = filter.categoryId() == null ? filter.type() : null;
         return transactionPort.findPage(new FinanceTransactionPageQuery(userId, scope.groupId(), filter.from(), filter.to(),
                 categoryIds, categoryType, filter.filterUserId(), memo == null ? null : memo.text(), sort, cursor, limit));

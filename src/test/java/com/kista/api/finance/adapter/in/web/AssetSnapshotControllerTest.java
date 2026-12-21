@@ -161,7 +161,7 @@ class AssetSnapshotControllerTest {
 
     @Test
     void create_strategyOver50Chars_returns400FieldErrorNotDbError() throws Exception {
-        // L13: strategy 컬럼(50자)을 넘는 값은 저장까지 가지 않고 400 필드 거절이 된다(예전엔 DB 오류 500)
+        // strategy 컬럼(50자)을 넘는 값은 저장까지 가지 않고 400 필드 거절이 된다(예전엔 DB 오류 500)
         mockMvc.perform(post("/api/finance/asset-snapshots")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"categoryId\":\"" + UUID.randomUUID() + "\",\"entryDate\":\"2026-08-01\"," +
@@ -305,7 +305,7 @@ class AssetSnapshotControllerTest {
 
     @Test
     void restore_linkedAccountDeleted_returns409WithRestoreBlockedCode() throws Exception {
-        // D4: 상태 충돌은 400 Invalid State가 아니라 409 + code RESTORE_BLOCKED — ui가 문구가 아닌 코드로 구분한다
+        // 상태 충돌은 400 Invalid State가 아니라 409 + code RESTORE_BLOCKED — ui가 문구가 아닌 코드로 구분한다
         UUID id = UUID.randomUUID();
         doThrow(new com.kista.api.finance.domain.model.RestoreBlockedException("연결된 계좌가 삭제되어 복구할 수 없습니다."))
                 .when(assetSnapshotService).restore(id, USER_ID);

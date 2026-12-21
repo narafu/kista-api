@@ -49,7 +49,7 @@ class FinanceScopeTest {
         assertThatThrownBy(() -> new FinanceScope(me, myGroup).verifyReferable(oldGroupCategory, null)).isInstanceOf(SecurityException.class);
     }
 
-    // L2: 그룹 기록은 시스템이거나 그 그룹 카테고리만 — 내 개인 카테고리도 안 된다
+    // 그룹 기록은 시스템이거나 그 그룹 카테고리만 — 내 개인 카테고리도 안 된다
     @Test
     void 그룹_기록은_개인_카테고리를_쓰지_못하고_개인_기록은_그룹_카테고리를_쓸_수_있다() {
         FinanceCategory mine = new FinanceCategory(UUID.randomUUID(), null, null, me, FinanceCategory.Type.EXPENSE, "내 용돈", 0, null);
@@ -62,7 +62,7 @@ class FinanceScopeTest {
         assertThatCode(() -> scope.verifyReferable(mine, null)).doesNotThrowAnyException();
     }
 
-    // L5: 계좌는 내 장부 것이어야 하고, 그룹 기록은 그 그룹 계좌나 본인 개인 계좌만
+    // 계좌는 내 장부 것이어야 하고, 그룹 기록은 그 그룹 계좌나 본인 개인 계좌만
     @Test
     void 자산_기록의_계좌는_내_장부_것이어야_한다() {
         FinanceAccount mine = account(null, me);

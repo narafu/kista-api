@@ -36,7 +36,7 @@ public class FinanceUserDataEraseService {
             GroupMembershipSupport.removeMemberAndHandleSuccession(financeGroupPort, group.id(), userId);
         }
 
-        // 2) 그룹 구조 데이터 이관(L3) — 탈퇴자가 만든 그룹 카테고리·공유 계좌·그룹 예산은 남은 그룹원의 장부 뼈대라
+        // 2) 그룹 구조 데이터 이관 — 탈퇴자가 만든 그룹 카테고리·공유 계좌·그룹 예산은 남은 그룹원의 장부 뼈대라
         // 지우지 않고 그 그룹의 현재 OWNER에게 넘긴다(이미 떠난 그룹 몫 포함). 남은 멤버가 없어 사라진 그룹 몫만 3)에서 지운다.
         financeCategoryPort.reassignGroupOwned(userId);
         financeAccountPort.reassignGroupOwned(userId);

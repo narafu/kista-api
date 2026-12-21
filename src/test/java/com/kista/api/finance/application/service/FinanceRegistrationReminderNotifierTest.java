@@ -40,7 +40,7 @@ class FinanceRegistrationReminderNotifierTest {
     void 가계부를_쓰는데_이번달_등록이_없는_유저에게만_알림을_요청한다() {
         UUID registered = UUID.randomUUID();   // 이번 달 기록 있음
         UUID missing = UUID.randomUUID();      // 기록은 있는데 이번 달 없음 → 알림
-        UUID neverUsed = UUID.randomUUID();    // L19: 가계부 기록이 한 번도 없음(매매만 사용) → 알림 없음
+        UUID neverUsed = UUID.randomUUID();    // 가계부 기록이 한 번도 없음(매매만 사용) → 알림 없음
         UUID groupMember = UUID.randomUUID();  // 그룹 소속 — 그룹 장부로 조회
         UUID groupId = UUID.randomUUID();
         when(financeMemberPort.activeMemberIds()).thenReturn(List.of(registered, missing, neverUsed, groupMember));

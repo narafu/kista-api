@@ -73,7 +73,7 @@ class BulkFinanceRegisterServiceTest {
         BulkFinanceRegisterResult result = service.register(userId, false, List.of(asset1, asset2), List.of());
 
         assertThat(result.assetSuccessCount()).isEqualTo(1);
-        // 항목 식별은 메모가 아니라 요청 내 순번(L17) — 예전엔 "자산(메모1): …"으로 메모가 비면 "자산(null)"이었다
+        // 항목 식별은 메모가 아니라 요청 내 순번 — 예전엔 "자산(메모1): …"으로 메모가 비면 "자산(null)"이었다
         assertThat(result.failedItems()).containsExactly(new FailedItem(Kind.ASSET, 0, FailureCode.INVALID, "카테고리 없음"));
         assertThat(result.failures()).containsExactly("자산 1번째: 카테고리 없음");
         verify(assetSnapshotService, times(1)).createCarriedOver(eq(userId), eq(false), argThat(c -> c.memo().equals("메모2")));
@@ -148,7 +148,7 @@ class BulkFinanceRegisterServiceTest {
     }
 
     @Test
-    void L17_권한_없음은_도메인_문구를_싣고_없음과_DB_오류는_내부_정보_없는_고정_문구다() {
+    void 권한_없음은_도메인_문구를_싣고_없음과_DB_오류는_내부_정보_없는_고정_문구다() {
         // 거래 0번: 권한(403 사유) / 1번: 없는 카테고리(id 실린 문구) / 2번: DB 오류(SQL·테이블명 실린 문구) / 3번: 성공
         doThrow(new SecurityException("카테고리에 대한 접근 권한이 없습니다"))
                 .when(financeTransactionService).create(eq(userId), eq(false), argThat(c -> c.memo().equals("권한")));

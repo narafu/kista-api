@@ -1,4 +1,4 @@
--- 계좌번호 중복 범위를 전역에서 장부로 좁힌다(L14) — 전역 유니크는 아무 사용자나 계좌번호를 넣어 보면 그 번호가 시스템 어딘가에
+-- 계좌번호 중복 범위를 전역에서 장부로 좁힌다 — 전역 유니크는 아무 사용자나 계좌번호를 넣어 보면 그 번호가 시스템 어딘가에
 -- 있는지 409로 알 수 있었고, 배우자가 같은 공동 계좌를 각자 개인 장부에 등록할 수도 없었다.
 -- 개인 장부: (user_id, account_no_hash) WHERE group_id IS NULL / 그룹 장부: (group_id, account_no_hash) WHERE group_id IS NOT NULL.
 -- 두 인덱스 모두 기존 조건(deleted_at IS NULL AND account_no_hash IS NOT NULL)을 그대로 둔다.

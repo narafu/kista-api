@@ -62,7 +62,7 @@ class FinanceGroupServiceTest {
 
         assertThat(result).isEqualTo(invitation);
         InOrder order = inOrder(financeGroupPort);
-        order.verify(financeGroupPort).releaseMembershipsOfDeletedGroups(userId); // 해체된 그룹의 보이지 않는 멤버십 정리(L11)
+        order.verify(financeGroupPort).releaseMembershipsOfDeletedGroups(userId); // 해체된 그룹의 보이지 않는 멤버십 정리
         order.verify(financeGroupPort).createGroup();
         order.verify(financeGroupPort).addMember(groupId, userId, FinanceGroup.MemberRole.OWNER);
     }
@@ -120,7 +120,7 @@ class FinanceGroupServiceTest {
     }
 
     @Test
-    @DisplayName("L18 PENDING + 미만료 + ACCEPTED + 무그룹 유저 → 해체 그룹 멤버십 정리, 조건부 상태 갱신 후 addMember 순서로 호출")
+    @DisplayName("PENDING + 미만료 + ACCEPTED + 무그룹 유저 → 해체 그룹 멤버십 정리, 조건부 상태 갱신 후 addMember 순서로 호출")
     void respond_pendingNotExpiredAccepted_noCurrentGroup_updatesStatusThenAddsMember() {
         FinanceGroupInvitation invitation = pendingInvitation(Instant.now(CLOCK).plus(1, ChronoUnit.HOURS));
         when(financeGroupPort.findInvitationByCodeOrThrow(invitation.code())).thenReturn(invitation);
@@ -140,7 +140,7 @@ class FinanceGroupServiceTest {
     }
 
     @Test
-    @DisplayName("L18 조건부 갱신이 0건(동시 수락·그새 만료)이면 InvalidInvitationStateException, addMember 호출 안 됨")
+    @DisplayName("조건부 갱신이 0건(동시 수락·그새 만료)이면 InvalidInvitationStateException, addMember 호출 안 됨")
     void respond_conditionalUpdateLost_throwsInvalidState() {
         FinanceGroupInvitation invitation = pendingInvitation(Instant.now(CLOCK).plus(1, ChronoUnit.HOURS));
         when(financeGroupPort.findInvitationByCodeOrThrow(invitation.code())).thenReturn(invitation);
@@ -154,7 +154,7 @@ class FinanceGroupServiceTest {
     }
 
     @Test
-    @DisplayName("L11 초대한 그룹이 해체됐거나 발급자가 그룹을 떠났으면 수락은 InvalidInvitationStateException")
+    @DisplayName("초대한 그룹이 해체됐거나 발급자가 그룹을 떠났으면 수락은 InvalidInvitationStateException")
     void respond_accepted_groupGoneOrIssuerLeft_throwsInvalidState() {
         FinanceGroupInvitation invitation = pendingInvitation(Instant.now(CLOCK).plus(1, ChronoUnit.HOURS));
         when(financeGroupPort.findInvitationByCodeOrThrow(invitation.code())).thenReturn(invitation);
@@ -296,7 +296,7 @@ class FinanceGroupServiceTest {
         financeGroupService.leaveGroup(groupId, userId, userId);
 
         verify(financeGroupPort).softDelete(groupId);
-        verify(financeGroupPort).expirePendingInvitations(groupId, null); // 그룹이 사라지면 그 그룹의 대기 초대 전부 만료(L11)
+        verify(financeGroupPort).expirePendingInvitations(groupId, null); // 그룹이 사라지면 그 그룹의 대기 초대 전부 만료
         verify(financeGroupPort, never()).updateMemberRole(any(), any(), any());
     }
 
@@ -329,7 +329,7 @@ class FinanceGroupServiceTest {
         financeGroupService.leaveGroup(groupId, userId, userId);
 
         verify(financeGroupPort).softDeleteMembership(groupId, userId);
-        verify(financeGroupPort).expirePendingInvitations(groupId, userId); // 떠난 사람이 발급한 대기 초대 만료(L11)
+        verify(financeGroupPort).expirePendingInvitations(groupId, userId); // 떠난 사람이 발급한 대기 초대 만료
         verifyNoMoreInteractions(financeGroupPort);
     }
 

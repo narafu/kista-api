@@ -14,11 +14,11 @@ import java.time.LocalDate;
 import java.time.YearMonth;
 import java.util.UUID;
 
-// 가계부를 쓰는(기록이 한 번이라도 있는) ACTIVE 사용자 중 이번 달 등록이 없는 사람에게 알림을 요청한다(L19 — 매매만 쓰는
+// 가계부를 쓰는(기록이 한 번이라도 있는) ACTIVE 사용자 중 이번 달 등록이 없는 사람에게 알림을 요청한다(매매만 쓰는
 // 사용자에게는 보내지 않는다). 이 모듈은 등록 여부만 판단하고 발송(채널 라우팅·사용자 알림 설정 게이트)은
 // FinanceRegistrationReminderDueEvent 구독자(notify)가 맡는다. 장부는 내 개인 ∪ 현재 그룹 ∪ 현재 그룹원 개인 기록이라
 // 그룹 내 누구든 등록했으면 스킵된다. 사용자마다 그룹 조회 + 기록 유무 EXISTS 한 쿼리를 순차로 돈다 — 초대제 소규모 사용자 수
-// 전제라 virtual thread 팬아웃을 두지 않는다(S6). 설정 게이트를 finance가 읽지 않는 대가로 알림 off 사용자도 조회한다 —
+// 전제라 virtual thread 팬아웃을 두지 않는다. 설정 게이트를 finance가 읽지 않는 대가로 알림 off 사용자도 조회한다 —
 // 커지면 FinanceMemberPort에 알림 활성 사용자 id 조회를 추가할 것.
 @Component
 @RequiredArgsConstructor

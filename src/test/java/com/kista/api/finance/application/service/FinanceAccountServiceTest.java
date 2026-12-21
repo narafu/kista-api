@@ -162,7 +162,7 @@ class FinanceAccountServiceTest {
     }
 
     @Test
-    @DisplayName("create는 들어갈 장부(개인)에 같은 계좌번호가 있으면 409 — 문구에 계좌번호를 싣지 않는다(L14)")
+    @DisplayName("create는 들어갈 장부(개인)에 같은 계좌번호가 있으면 409 — 문구에 계좌번호를 싣지 않는다")
     void create_duplicateAccountNo_throwsDuplicateAccountNoException() {
         when(accountPort.existsByAccountNo("5678", userId, null, null)).thenReturn(true);
 
@@ -201,7 +201,7 @@ class FinanceAccountServiceTest {
     }
 
     @Test
-    @DisplayName("create shareToGroup=true는 그룹 장부 범위로 중복을 본다(L14)")
+    @DisplayName("create shareToGroup=true는 그룹 장부 범위로 중복을 본다")
     void create_shareToGroup_checksGroupLedger() {
         when(financeGroupPort.findCurrentGroupId(userId)).thenReturn(Optional.of(groupId));
         when(accountPort.existsByAccountNo("5678", userId, groupId, null)).thenReturn(true);
@@ -212,7 +212,7 @@ class FinanceAccountServiceTest {
     }
 
     @Test
-    @DisplayName("shareToGroup은 그룹 장부에 같은 계좌번호가 있으면 409(L14) — 범위가 바뀌며 생기는 충돌")
+    @DisplayName("shareToGroup은 그룹 장부에 같은 계좌번호가 있으면 409 — 범위가 바뀌며 생기는 충돌")
     void shareToGroup_accountNoTakenInGroup_throwsConflict() {
         when(accountPort.findActiveByIdOrThrow(accountId)).thenReturn(personalAccount());
         when(financeGroupPort.findCurrentGroupId(userId)).thenReturn(Optional.of(groupId));
@@ -224,7 +224,7 @@ class FinanceAccountServiceTest {
     }
 
     @Test
-    @DisplayName("unshare는 소유자 개인 장부에 같은 계좌번호가 있으면 409(L14)")
+    @DisplayName("unshare는 소유자 개인 장부에 같은 계좌번호가 있으면 409")
     void unshare_accountNoTakenInOwnersPersonalLedger_throwsConflict() {
         UUID owner = UUID.randomUUID();
         FinanceAccount groupAccount = new FinanceAccount(accountId, groupId, owner, FinanceAccount.Type.BANK,
@@ -264,7 +264,7 @@ class FinanceAccountServiceTest {
     }
 
     @Test
-    @DisplayName("shareToGroup은 떠난 그룹에 남은 내 기록이면 내 장부가 아니라 403(L1, 예전엔 409 충돌)")
+    @DisplayName("shareToGroup은 떠난 그룹에 남은 내 기록이면 내 장부가 아니라 403(예전엔 409 충돌)")
     void shareToGroup_recordLeftInAnotherGroup_throwsSecurity() {
         FinanceAccount alreadyShared = new FinanceAccount(accountId, UUID.randomUUID(), userId,
                 FinanceAccount.Type.SECURITIES, "토스증권", "1234", null, null, null, null);

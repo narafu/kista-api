@@ -6,7 +6,7 @@ import org.springframework.modulith.NamedInterface;
 
 import java.util.List;
 
-// 항목별 성공/실패를 구분 반환 — 한 항목 실패가 전체를 막지 않음. 실패는 (종류, 요청 내 순번, 코드, 문구)로 구조화한다(L17)
+// 항목별 성공/실패를 구분 반환 — 한 항목 실패가 전체를 막지 않음. 실패는 (종류, 요청 내 순번, 코드, 문구)로 구조화한다
 public record BulkFinanceRegisterResult(
         int assetSuccessCount,
         int transactionSuccessCount,

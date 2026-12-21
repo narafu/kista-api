@@ -61,11 +61,11 @@ class AssetSnapshotServiceTest {
     }
 
     private FinanceCategory usableCategory() {
-        // 시스템 카테고리 — 개인·그룹 기록 어디서나 쓸 수 있다(그룹 기록은 시스템이거나 그 그룹 카테고리만, L2)
+        // 시스템 카테고리 — 개인·그룹 기록 어디서나 쓸 수 있다(그룹 기록은 시스템이거나 그 그룹 카테고리만)
         return new FinanceCategory(categoryId, null, null, null, FinanceCategory.Type.ASSET, "투자", 0, null);
     }
 
-    // 요청자 본인의 개인 계좌 — 개인·그룹 기록 어디에나 연결할 수 있다(L5)
+    // 요청자 본인의 개인 계좌 — 개인·그룹 기록 어디에나 연결할 수 있다
     private FinanceAccount ownAccount() {
         return new FinanceAccount(accountId, null, userId, FinanceAccount.Type.SECURITIES, "토스증권", null, null, null, null, null);
     }
@@ -232,7 +232,7 @@ class AssetSnapshotServiceTest {
     }
 
     @Test
-    @DisplayName("shareToGroup은 떠난 그룹에 남은 내 기록이면 내 장부가 아니라 403(L1, 예전엔 409 충돌)")
+    @DisplayName("shareToGroup은 떠난 그룹에 남은 내 기록이면 내 장부가 아니라 403(예전엔 409 충돌)")
     void shareToGroup_recordLeftInAnotherGroup_throwsSecurity() {
         AssetSnapshot alreadyShared = new AssetSnapshot(snapshotId, UUID.randomUUID(), categoryId, accountId, userId,
                 LocalDate.of(2026, 1, 1), AssetClass.CASH, Market.DOMESTIC, null, null, 1_000_000L, null);

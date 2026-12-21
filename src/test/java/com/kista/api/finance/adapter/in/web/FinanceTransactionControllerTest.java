@@ -309,7 +309,7 @@ class FinanceTransactionControllerTest {
 
     @Test
     void export_filenameCarriesTypeAndPeriod() throws Exception {
-        // D4: 파일명에 유형·기간 — 여러 파일을 받아도 구분된다. 조건이 없으면 예전 이름 그대로
+        // 파일명에 유형·기간 — 여러 파일을 받아도 구분된다. 조건이 없으면 예전 이름 그대로
         when(financeTransactionService.export(any(), any(), any())).thenReturn(List.of());
 
         mockMvc.perform(get("/api/finance/transactions/export").param("type", "EXPENSE")

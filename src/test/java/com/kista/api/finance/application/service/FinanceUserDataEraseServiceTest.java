@@ -112,7 +112,7 @@ class FinanceUserDataEraseServiceTest {
     }
 
     @Test
-    @DisplayName("L3 멤버십 정리·승계 → 그룹 구조 데이터 OWNER 이관 → 입력자 기준 정리 순서로 실행한다")
+    @DisplayName("멤버십 정리·승계 → 그룹 구조 데이터 OWNER 이관 → 입력자 기준 정리 순서로 실행한다")
     void onUserDeleted_reassignsGroupStructureAfterSuccessionBeforeDeletion() {
         when(financeGroupPort.findByMemberUserId(userId)).thenReturn(List.of(sharedGroup()));
         when(financeGroupPort.findRole(groupId, userId)).thenReturn(Optional.of(FinanceGroup.MemberRole.OWNER));

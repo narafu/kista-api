@@ -5,7 +5,7 @@ import org.jspecify.annotations.Nullable;
 import java.util.List;
 import java.util.UUID;
 
-// 자산 기록 + 표시용 보강(카테고리 경로·계좌) — 목록·내보내기·쓰기 응답·일괄 등록 미리보기가 같은 보강을 쓴다(D3).
+// 자산 기록 + 표시용 보강(카테고리 경로·계좌) — 목록·내보내기·쓰기 응답·일괄 등록 미리보기가 같은 보강을 쓴다.
 // categoryPath는 루트→자신(삭제된 카테고리 포함, 끝까지 거슬러 올라간 사슬), account는 삭제된 계좌도 이름을 보인다.
 public record AssetSnapshotView(
         AssetSnapshot snapshot,

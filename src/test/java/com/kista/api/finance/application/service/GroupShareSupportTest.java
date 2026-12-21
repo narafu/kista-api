@@ -50,7 +50,7 @@ class GroupShareSupportTest {
         assertThat(persisted).isEmpty();
     }
 
-    // L1: 떠난 그룹에 남은 내 기록은 내 장부가 아니다 — 지금 그룹으로 옮기지 못한다(예전엔 409 충돌, 이제 403)
+    // 떠난 그룹에 남은 내 기록은 내 장부가 아니다 — 지금 그룹으로 옮기지 못한다(예전엔 409 충돌, 이제 403)
     @Test
     void 떠난_그룹에_남은_내_기록은_지금_그룹으로_옮기지_못한다() {
         FinanceTransaction existing = tx(ownerId, UUID.randomUUID());

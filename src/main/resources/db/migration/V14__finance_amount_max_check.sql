@@ -1,4 +1,4 @@
--- 가계부 금액 업무 상한(1조 원 미만, FinanceAmount.MAX = 999999999999) — 요청 검증(@Max)과 같은 값의 DB 제약(L13).
+-- 가계부 금액 업무 상한(1조 원 미만, FinanceAmount.MAX = 999999999999) — 요청 검증(@Max)과 같은 값의 DB 제약.
 -- 운영에 이미 상한을 넘는 행이 있어도 배포가 실패하지 않도록 NOT VALID로 추가한다: 새로 쓰는 행(INSERT·UPDATE)부터 검사하고,
 -- 기존 행은 위반이 없을 때만 같은 마이그레이션에서 VALIDATE한다. 위반이 있으면 제약은 NOT VALID로 남는다 —
 -- prod-check 쿼리로 행을 확인·정정한 뒤 ALTER TABLE ... VALIDATE CONSTRAINT를 별도 마이그레이션으로 건다.

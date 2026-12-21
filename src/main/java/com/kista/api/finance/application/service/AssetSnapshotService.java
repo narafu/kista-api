@@ -38,7 +38,7 @@ public class AssetSnapshotService {
         return create(userId, shareToGroup, command, null);
     }
 
-    // 일괄 등록(지난달 자산 이어 등록) 전용 — 삭제된 카테고리도 허용한다(L8의 유일한 예외). 자산은 카테고리가 지워져도
+    // 일괄 등록(지난달 자산 이어 등록) 전용 — 삭제된 카테고리도 허용한다(유일한 예외). 자산은 카테고리가 지워져도
     // 집계(루트까지 보충해 포함)와 일괄 등록 미리보기에 남고, 미리보기 항목의 categoryId가 그대로 확정 요청으로 온다.
     // 장부·타입 검사는 그대로다.
     AssetSnapshot createCarriedOver(UUID userId, boolean shareToGroup, AssetSnapshotCommand command) {
@@ -76,7 +76,7 @@ public class AssetSnapshotService {
         return assetSnapshotPort.save(updated);
     }
 
-    // 연결 계좌가 있으면 활성 계좌(없거나 삭제됐으면 404)이고 이 기록이 속한 장부에서 연결할 수 있는지 확인한다(L5).
+    // 연결 계좌가 있으면 활성 계좌(없거나 삭제됐으면 404)이고 이 기록이 속한 장부에서 연결할 수 있는지 확인한다.
     private void verifyAccount(FinanceScope scope, UUID accountId, UUID recordGroupId) {
         if (accountId != null) {
             scope.verifyReferable(financeAccountPort.findActiveByIdOrThrow(accountId), recordGroupId);

@@ -31,7 +31,7 @@ public interface FinanceAccountPort {
                 () -> new NoSuchElementException("계좌를 찾을 수 없습니다: " + id));
     }
 
-    // 장부 안 계좌번호 중복 체크(L14, HMAC-SHA256 해시 기반) — ledgerGroupId가 있으면 그 그룹 장부, null이면 ledgerUserId의
+    // 장부 안 계좌번호 중복 체크(HMAC-SHA256 해시 기반) — ledgerGroupId가 있으면 그 그룹 장부, null이면 ledgerUserId의
     // 개인 장부에서 활성 계좌만 본다(uq_finance_accounts_personal·group_account_no_hash와 같은 범위). 다른 사용자·다른 장부의
     // 같은 번호는 허용한다(배우자가 공동 계좌를 각자 개인 장부에 등록). excludeId는 자기 자신 제외용, 신규 등록은 null.
     boolean existsByAccountNo(String accountNo, UUID ledgerUserId, @Nullable UUID ledgerGroupId, @Nullable UUID excludeId);
@@ -42,7 +42,7 @@ public interface FinanceAccountPort {
     void softDelete(UUID id);
     void softDeleteByUserId(UUID userId); // 회원 탈퇴 시 내가 만든 계좌(개인·그룹) — 그룹 공유분은 먼저 reassignGroupOwned로 넘긴다
 
-    // 회원 탈퇴 시 그 사람이 만든 그룹 공유 계좌(삭제된 행 포함)의 소유자를 그 그룹의 현재 OWNER로 넘긴다(L3).
+    // 회원 탈퇴 시 그 사람이 만든 그룹 공유 계좌(삭제된 행 포함)의 소유자를 그 그룹의 현재 OWNER로 넘긴다.
     // 활성 OWNER가 없는(사라진) 그룹 몫은 그대로 둔다 — 뒤이은 softDeleteByUserId가 지운다
     void reassignGroupOwned(UUID userId);
 }

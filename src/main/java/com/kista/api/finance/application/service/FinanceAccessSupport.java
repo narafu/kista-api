@@ -25,7 +25,7 @@ final class FinanceAccessSupport {
         return new FinanceScope(userId, financeGroupPort.findCurrentGroupId(userId).orElse(null));
     }
 
-    // 기록(거래·자산·예산)이 참조할 카테고리 조회 — 활성 카테고리만(L8: 삭제된 카테고리로 새 기록을 만들거나 옮기지 않는다,
+    // 기록(거래·자산·예산)이 참조할 카테고리 조회 — 활성 카테고리만(삭제된 카테고리로 새 기록을 만들거나 옮기지 않는다,
     // 없거나 삭제면 404). 기록이 이미 가리키던 카테고리를 그대로 두는 경우(keptId와 같음)는 삭제됐어도 돌려준다 —
     // 새 참조가 아니고, 카테고리가 지워진 기록의 금액·메모 수정이나 공유 전환이 막히면 안 된다.
     static FinanceCategory referenceCategory(FinanceCategoryPort categoryPort, UUID categoryId, @Nullable UUID keptId) {

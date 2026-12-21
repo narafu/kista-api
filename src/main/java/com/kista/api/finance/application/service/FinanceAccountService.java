@@ -77,7 +77,7 @@ public class FinanceAccountService {
     public FinanceAccount shareToGroup(UUID accountId, UUID userId) {
         FinanceAccount existing = accountPort.findActiveByIdOrThrow(accountId);
         FinanceScope scope = FinanceAccessSupport.scopeOf(userId, financeGroupPort);
-        // 그룹 장부로 옮기므로 그 그룹에 같은 계좌번호가 있으면 409(L14)
+        // 그룹 장부로 옮기므로 그 그룹에 같은 계좌번호가 있으면 409
         return GroupShareSupport.share(existing, scope, "본인 소유 계좌만 그룹에 공유할 수 있습니다", "계좌",
                 a -> verifyAccountNoFree(a.accountNo(), a.userId(), scope.groupId(), a.id()), accountPort::save);
     }
@@ -85,13 +85,13 @@ public class FinanceAccountService {
     // 그룹 공유 계좌를 개인 소유로 되돌린다. 소유자는 그대로 유지, groupId만 null로.
     public FinanceAccount unshare(UUID accountId, UUID userId) {
         FinanceAccount existing = accountPort.findActiveByIdOrThrow(accountId);
-        // 소유자 개인 장부로 옮기므로 그 장부에 같은 계좌번호가 있으면 409(L14)
+        // 소유자 개인 장부로 옮기므로 그 장부에 같은 계좌번호가 있으면 409
         return GroupShareSupport.unshare(existing, FinanceAccessSupport.scopeOf(userId, financeGroupPort), "계좌",
                 a -> verifyAccountNoFree(a.accountNo(), a.userId(), null, a.id()), accountPort::save);
     }
 
     // 계좌번호가 들어갈 장부(ledgerGroupId가 있으면 그 그룹, 없으면 ledgerUserId의 개인 장부)에서 겹치지 않는지 — 겹치면 409.
-    // 다른 장부·다른 사용자의 같은 번호는 허용한다(L14). 계좌번호 없는 계좌는 검사하지 않는다
+    // 다른 장부·다른 사용자의 같은 번호는 허용한다. 계좌번호 없는 계좌는 검사하지 않는다
     private void verifyAccountNoFree(String accountNo, UUID ledgerUserId, UUID ledgerGroupId, UUID excludeId) {
         if (accountNo != null && accountPort.existsByAccountNo(accountNo, ledgerUserId, ledgerGroupId, excludeId)) {
             throw new FinanceAccount.DuplicateAccountNoException();

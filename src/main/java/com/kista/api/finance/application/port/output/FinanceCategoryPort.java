@@ -31,11 +31,11 @@ public interface FinanceCategoryPort {
     FinanceCategory save(FinanceCategory category);
 
     // 활성 하위 세대 전체(대상 자신 제외, 임의 depth) — 활성 행을 따라 내려간다. 장부가 다른 하위도 담아
-    // 서비스가 연쇄 변경 전에 섞임(L6)을 판정하고 옮길 범위를 정한다
+    // 서비스가 연쇄 변경 전에 섞임을 판정하고 옮길 범위를 정한다
     List<FinanceCategory> findActiveDescendants(UUID id);
 
     // 옮길 카테고리(ids)를 targetGroupId 장부로(null이면 각자 입력자 개인 장부로) 옮겼을 때 같은 부모·같은 이름이
-    // 이미 있는 이름들 — 공유 전환·해제 전 충돌 검사(L7). 옮길 행끼리는 원래 장부에서 이미 유일하다
+    // 이미 있는 이름들 — 공유 전환·해제 전 충돌 검사. 옮길 행끼리는 원래 장부에서 이미 유일하다
     List<String> findNameConflicts(Collection<UUID> ids, UUID targetGroupId);
 
     // 소프트 삭제 — 같은 장부의 활성 하위 세대(임의 depth)도 함께. 다른 장부 하위는 건드리지 않는다
@@ -48,7 +48,7 @@ public interface FinanceCategoryPort {
     // 남은 그룹원에게 넘길 그룹 소유분은 먼저 reassignGroupOwned로 옮긴 뒤 부른다
     void softDeleteByUserId(UUID userId);
 
-    // 회원 탈퇴 시 그 사람이 만든 그룹 소유 카테고리(삭제된 행 포함)의 입력자를 그 그룹의 현재 OWNER로 넘긴다(L3).
+    // 회원 탈퇴 시 그 사람이 만든 그룹 소유 카테고리(삭제된 행 포함)의 입력자를 그 그룹의 현재 OWNER로 넘긴다.
     // 활성 OWNER가 없는(사라진) 그룹 몫은 그대로 둔다 — 뒤이은 softDeleteByUserId가 지운다
     void reassignGroupOwned(UUID userId);
 

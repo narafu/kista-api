@@ -69,7 +69,7 @@ class FinanceTransactionPersistenceAdapterTest extends DataJpaTestBase {
 
     @Test
     void amountMaxCheck_rejectsOverLimit_andIsValidatedOnAllThreeTables() {
-        // L13: 요청 @Max와 같은 상한의 DB CHECK(V14) — 깨끗한 DB에서는 마이그레이션이 VALIDATE까지 한다
+        // 요청 @Max와 같은 상한의 DB CHECK(V14) — 깨끗한 DB에서는 마이그레이션이 VALIDATE까지 한다
         assertThat(jdbcTemplate.queryForList("SELECT conname FROM pg_constraint WHERE convalidated AND conname IN "
                         + "('finance_transactions_amount_max_check', 'finance_asset_snapshots_amount_max_check', 'finance_budgets_amount_max_check')",
                 String.class)).hasSize(3);
@@ -84,7 +84,7 @@ class FinanceTransactionPersistenceAdapterTest extends DataJpaTestBase {
 
     @Test
     void ledgerActivity_scopeIsPersonalAndCurrentGroupAndGroupMembersPersonal() {
-        // L19: 리마인더 범위 — 내 개인 ∪ 현재 그룹 ∪ 현재 그룹원 개인 기록(거래·자산 합산). 남의 개인·삭제 기록은 세지 않는다
+        // 리마인더 범위 — 내 개인 ∪ 현재 그룹 ∪ 현재 그룹원 개인 기록(거래·자산 합산). 남의 개인·삭제 기록은 세지 않는다
         LocalDate from = LocalDate.of(2026, 8, 1);
         LocalDate to = LocalDate.of(2026, 8, 31);
         UUID stranger = UUID.randomUUID();

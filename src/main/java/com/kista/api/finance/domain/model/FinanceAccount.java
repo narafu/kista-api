@@ -54,7 +54,7 @@ public record FinanceAccount(
         }
     }
 
-    // 같은 장부(개인 장부 또는 그룹 장부) 안 계좌번호 중복(L14, HMAC-SHA256 해시 기반 partial unique index 2개).
+    // 같은 장부(개인 장부 또는 그룹 장부) 안 계좌번호 중복(HMAC-SHA256 해시 기반 partial unique index 2개).
     // 문구에 계좌번호를 싣지 않는다 — 다른 장부의 번호 존재를 알리지 않고, 응답·로그에 번호가 남지 않게
     public static class DuplicateAccountNoException extends RuntimeException {
         public DuplicateAccountNoException() {
