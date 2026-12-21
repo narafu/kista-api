@@ -24,6 +24,7 @@ import java.time.YearMonth;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -304,8 +305,8 @@ class AssetSnapshotAggregateTest {
     void check_missingAccounts() {
         UUID bank = UUID.randomUUID();
         UUID broker = UUID.randomUUID();
-        when(financeAccountPort.findByIdOrThrow(bank)).thenReturn(account("국민은행"));
-        when(financeAccountPort.findByIdOrThrow(broker)).thenReturn(account("미래에셋증권"));
+        // 두 달치 계좌를 한 번에 조회한다
+        when(financeAccountPort.findAllByIds(Set.of(bank, broker))).thenReturn(List.of(account(bank, "국민은행"), account(broker, "미래에셋증권")));
         UUID loanL2 = UUID.randomUUID();
         when(financeCategoryPort.findByIdOrThrow(loanL2)).thenReturn(
                 new FinanceCategory(loanL2, null, LOAN, null, FinanceCategory.Type.ASSET, "전세자금대출", 0, null));
@@ -351,7 +352,7 @@ class AssetSnapshotAggregateTest {
                 new DateGroup(LocalDate.of(2026, 8, 1), 2), new DateGroup(LocalDate.of(2026, 8, 15), 1));
     }
 
-    private FinanceAccount account(String name) {
-        return new FinanceAccount(UUID.randomUUID(), null, userId, FinanceAccount.Type.BANK, name, null, null, null, null, null);
+    private FinanceAccount account(UUID id, String name) {
+        return new FinanceAccount(id, null, userId, FinanceAccount.Type.BANK, name, null, null, null, null, null);
     }
 }

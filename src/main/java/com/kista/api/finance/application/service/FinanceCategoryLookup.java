@@ -5,6 +5,7 @@ import com.kista.api.finance.domain.model.FinanceCategory;
 
 import java.util.Collection;
 import java.util.LinkedHashMap;
+import java.util.LinkedList;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -39,6 +40,17 @@ final class FinanceCategoryLookup {
             root = get(root.parentId());
         }
         return root;
+    }
+
+    // 루트→id 경로(조상 포함, 끝까지) — 지나는 조상도 함께 보충된다
+    List<FinanceCategory> pathOf(UUID id) {
+        LinkedList<FinanceCategory> path = new LinkedList<>();
+        for (FinanceCategory c = get(id); ; c = get(c.parentId())) {
+            path.addFirst(c);
+            if (c.parentId() == null) {
+                return List.copyOf(path);
+            }
+        }
     }
 
     // 기록들이 가리키는 카테고리와 그 조상을 모두 보충한 뒤의 전체(시드 + 보충)

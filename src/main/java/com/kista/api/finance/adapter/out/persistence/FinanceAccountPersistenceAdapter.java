@@ -9,6 +9,7 @@ import org.springframework.stereotype.Component;
 
 import java.time.Clock;
 import java.time.Instant;
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -36,6 +37,11 @@ public class FinanceAccountPersistenceAdapter implements FinanceAccountPort {
     @Override
     public Optional<FinanceAccount> findActiveById(UUID id) {
         return jpaRepository.findByIdAndDeletedAtIsNull(id).map(FinanceAccountEntity::toDomain);
+    }
+
+    @Override
+    public List<FinanceAccount> findAllByIds(Collection<UUID> ids) {
+        return jpaRepository.findAllById(ids).stream().map(FinanceAccountEntity::toDomain).toList();
     }
 
     @Override

@@ -4,16 +4,15 @@ import com.kista.api.finance.domain.model.AssetSnapshotCommand;
 import com.kista.api.finance.domain.model.BulkFinanceRegisterResult;
 import com.kista.api.finance.domain.model.FinanceTransactionCommand;
 import com.kista.api.finance.application.port.output.AssetSnapshotPort;
-import com.kista.api.finance.application.port.output.FinanceAccountPort;
 import com.kista.api.finance.application.port.output.FinanceCategoryPort;
 import com.kista.api.finance.application.port.output.FinanceGroupPort;
 import com.kista.api.finance.application.port.output.FinanceTransactionPort;
 import com.kista.api.finance.domain.model.AssetSnapshot;
+import com.kista.api.finance.domain.model.AssetSnapshotView;
 import com.kista.api.finance.domain.model.BulkRegisterPreview;
 import com.kista.api.finance.domain.model.BulkRegisterPreview.GroupNode;
 import com.kista.api.finance.domain.model.BulkRegisterPreview.Item;
 import com.kista.api.finance.domain.model.BulkRegisterPreview.PathSegment;
-import com.kista.api.finance.domain.model.FinanceAccount;
 import com.kista.api.finance.domain.model.FinanceCategory;
 import com.kista.api.finance.domain.model.FinanceTransaction;
 import lombok.RequiredArgsConstructor;
@@ -46,7 +45,7 @@ public class BulkFinanceRegisterService {
     private final AssetSnapshotPort assetSnapshotPort; // 소스월 자산 스냅샷 조회
     private final FinanceTransactionPort transactionPort; // 소스월 거래 조회
     private final FinanceCategoryPort categoryPort; // 카테고리 인덱스·삭제 카테고리 폴백 조회
-    private final FinanceAccountPort accountPort; // 스냅샷 계좌 조인
+    private final AssetSnapshotQueryService assetSnapshotQueryService; // 자산 표시 보강(카테고리 경로·계좌)
 
     private static final Collator KO = Collator.getInstance(Locale.KOREAN); // 가나다순 비교
 
@@ -94,11 +93,10 @@ public class BulkFinanceRegisterService {
         var from = sourceMonth.atDay(1);
         var to = sourceMonth.atEndOfMonth();
 
-        // 4유형 selectable 카테고리 인덱스 (삭제된 카테고리는 없음)
+        // 4유형 selectable 카테고리 인덱스(삭제된 카테고리는 없음) — 한 번에 조회
+        List<FinanceCategory> selectable = categoryPort.findSelectable(userId, groupId, null);
         Map<UUID, FinanceCategory> byId = new HashMap<>();
-        for (FinanceCategory.Type type : FinanceCategory.Type.values()) {
-            categoryPort.findSelectable(userId, groupId, type).forEach(c -> byId.put(c.id(), c));
-        }
+        selectable.forEach(c -> byId.put(c.id(), c));
 
         List<Item> income = new ArrayList<>();
         List<Item> expense = new ArrayList<>();
@@ -117,31 +115,15 @@ public class BulkFinanceRegisterService {
             }
         }
 
-        Map<UUID, FinanceAccount> accounts = new HashMap<>();
-        // 삭제 카테고리 폴백 조회 메모 — byId로 시드, 없으면 findByIdOrThrow로 채운다
-        Map<UUID, FinanceCategory> memo = new HashMap<>(byId);
+        // 자산은 목록과 같은 표시 보강(카테고리 경로·계좌, AssetSnapshotQueryService.views)을 쓴다
         List<Item> asset = new ArrayList<>();
-        for (AssetSnapshot s : assetSnapshotPort.findMyScope(userId, groupId, from, to, null)) {
-            FinanceCategory category = byId.get(s.categoryId());
-            List<PathSegment> path = category == null ? null : indexedPath(category, byId);
-            if (path == null) {
-                // 삭제된 카테고리라도 자산은 루트·자기 이름으로 1~2단 경로를 만들어 포함한다 — sortOrder 미상이라 맨 뒤
-                category = memo.computeIfAbsent(s.categoryId(), categoryPort::findByIdOrThrow);
-                FinanceCategory root = category;
-                while (root.parentId() != null) root = memo.computeIfAbsent(root.parentId(), categoryPort::findByIdOrThrow);
-                path = new ArrayList<>(List.of(new PathSegment(root.id(), root.name(), Integer.MAX_VALUE)));
-                if (!category.id().equals(root.id())) {
-                    path.add(new PathSegment(category.id(), category.name(), Integer.MAX_VALUE));
-                }
-            }
-            // 계좌는 서버에서 조인 — 그룹 공유 스냅샷이 다른 멤버 계좌를 가리켜도 채워진다
-            FinanceAccount account = s.accountId() == null ? null
-                    : accounts.computeIfAbsent(s.accountId(), accountPort::findByIdOrThrow);
-            asset.add(new Item(s.id(), s.categoryId(), category.name(), path, s.memo(), s.amount(),
+        List<AssetSnapshotView> views = assetSnapshotQueryService.views(assetSnapshotPort.findMyScope(userId, groupId, from, to, null),
+                new FinanceCategoryLookup(categoryPort, selectable));
+        for (AssetSnapshotView v : views) {
+            AssetSnapshot s = v.snapshot();
+            asset.add(new Item(s.id(), s.categoryId(), v.categoryName(), assetPath(v, byId), s.memo(), s.amount(),
                     s.assetClass(), s.market(), s.strategy(), s.accountId(),
-                    account == null ? null : account.name(),
-                    account == null ? null : account.institution(),
-                    account == null ? null : account.owner()));
+                    v.accountName(), v.accountInstitution(), v.accountOwner()));
         }
 
         return new BulkRegisterPreview(
@@ -157,6 +139,21 @@ public class BulkFinanceRegisterService {
         for (FinanceCategory c = category; c != null; c = c.parentId() == null ? null : byId.get(c.parentId())) {
             path.add(0, new PathSegment(c.id(), c.name(), c.sortOrder()));
             if (c.parentId() != null && !byId.containsKey(c.parentId())) return null;
+        }
+        return path;
+    }
+
+    // 자산 항목 경로 — 경로 전체가 선택 가능 카테고리면 각자의 sortOrder로, 삭제된 카테고리가 끼면 루트·자기 이름으로
+    // 1~2단 경로를 만들어 포함한다(sortOrder 미상이라 맨 뒤)
+    private static List<PathSegment> assetPath(AssetSnapshotView view, Map<UUID, FinanceCategory> byId) {
+        if (view.categoryPath().stream().allMatch(c -> byId.containsKey(c.id()))) {
+            return view.categoryPath().stream().map(c -> new PathSegment(c.id(), c.name(), c.sortOrder())).toList();
+        }
+        FinanceCategory root = view.root();
+        FinanceCategory category = view.category();
+        List<PathSegment> path = new ArrayList<>(List.of(new PathSegment(root.id(), root.name(), Integer.MAX_VALUE)));
+        if (!category.id().equals(root.id())) {
+            path.add(new PathSegment(category.id(), category.name(), Integer.MAX_VALUE));
         }
         return path;
     }

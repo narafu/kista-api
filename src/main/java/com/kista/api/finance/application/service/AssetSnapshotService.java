@@ -1,27 +1,21 @@
 package com.kista.api.finance.application.service;
 
-import com.kista.api.finance.domain.model.AssetClass;
 import com.kista.api.finance.domain.model.AssetSnapshot;
 import com.kista.api.finance.application.port.output.FinanceAccountPort;
 import com.kista.api.finance.domain.model.AssetSnapshotCommand;
 import com.kista.api.finance.domain.model.FinanceCategory;
 import com.kista.api.finance.domain.model.FinanceScope;
-import com.kista.api.finance.domain.model.Market;
 import com.kista.api.finance.application.port.output.AssetSnapshotPort;
 import com.kista.api.finance.application.port.output.FinanceCategoryPort;
 import com.kista.api.finance.application.port.output.FinanceGroupPort;
 import com.kista.api.finance.application.port.output.FinanceMemberPort;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import java.time.YearMonth;
-import java.util.List;
 import java.util.NoSuchElementException;
 import java.util.Objects;
-import java.util.Set;
 import java.util.UUID;
 
 // 구 AssetService 대체 — category/subcategory enum+자유텍스트가 categoryId FK로 승격됐다.
@@ -37,21 +31,6 @@ public class AssetSnapshotService {
     private final FinanceAccountPort financeAccountPort; // 스냅샷 계좌명 조회
     private final MonthlyClosingGuard monthlyClosingGuard;
     private final FinanceMemberPort financeMemberPort; // 복구 시 입력자 탈퇴 여부 확인
-
-    @Transactional(readOnly = true)
-    public List<AssetSnapshot> list(UUID userId, YearMonth month, @Nullable UUID categoryId,
-                                    @Nullable AssetClass assetClass, @Nullable Market market, @Nullable UUID filterUserId) {
-        FinanceScope scope = FinanceAccessSupport.scopeOf(userId, financeGroupPort);
-        // 카테고리 필터는 하위 트리 포함 — 선택 가능한 자산 카테고리에서 후손 id를 구한다
-        Set<UUID> categoryIds = categoryId == null ? null : FinanceCategory.subtreeIds(
-                financeCategoryPort.findSelectable(userId, scope.groupId(), FinanceCategory.Type.ASSET), categoryId);
-        // 한 달치를 읽은 뒤 나머지 조건은 메모리에서 거른다
-        return assetSnapshotPort.findMyScope(userId, scope.groupId(), month.atDay(1), month.atEndOfMonth(), filterUserId).stream()
-                .filter(a -> categoryIds == null || categoryIds.contains(a.categoryId()))
-                .filter(a -> assetClass == null || a.assetClass() == assetClass)
-                .filter(a -> market == null || a.market() == market)
-                .toList();
-    }
 
     // shareToGroup=true면 소유자의 현재 그룹 소유로, false면 개인 소유로 원자적 생성한다.
     public AssetSnapshot create(UUID userId, boolean shareToGroup, AssetSnapshotCommand command) {

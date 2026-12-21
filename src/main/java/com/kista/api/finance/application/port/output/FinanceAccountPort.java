@@ -2,6 +2,7 @@ package com.kista.api.finance.application.port.output;
 
 import com.kista.api.finance.domain.model.FinanceAccount;
 
+import java.util.Collection;
 import java.util.List;
 import java.util.NoSuchElementException;
 import java.util.Optional;
@@ -10,11 +11,13 @@ import java.util.UUID;
 public interface FinanceAccountPort {
     // currentGroupId는 무그룹 유저면 null(개인 계좌만 조회).
     List<FinanceAccount> findMyScope(UUID userId, UUID currentGroupId);
-    // 삭제된 계좌도 조회됨 — 과거 자산 기록 렌더링(AssetSnapshotController.enrich) 전용. 수정·삭제 같은
+    // 삭제된 계좌도 조회됨 — 과거 자산 기록 렌더링(AssetSnapshotQueryService.views) 전용. 수정·삭제 같은
     // 쓰기 경로에서 쓰면 안 됨(FinanceAccount에 deletedAt 필드가 없어 save()가 merge 시 삭제 상태를
     // 조용히 되살릴 수 있다) — 그런 경로는 findActiveByIdOrThrow를 쓴다.
     Optional<FinanceAccount> findById(UUID id);
     Optional<FinanceAccount> findActiveById(UUID id);
+    // ids의 계좌를 한 번에(삭제된 계좌 포함, 없는 id는 빠진다) — 자산 기록 표시 보강 전용(findById와 같은 읽기 모드)
+    List<FinanceAccount> findAllByIds(Collection<UUID> ids);
 
     default FinanceAccount findByIdOrThrow(UUID id) {
         return findById(id).orElseThrow(

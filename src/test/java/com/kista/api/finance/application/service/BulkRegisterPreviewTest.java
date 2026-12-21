@@ -41,16 +41,22 @@ class BulkRegisterPreviewTest {
     private final FinanceCategoryPort categoryPort = mock(FinanceCategoryPort.class);
     private final FinanceAccountPort accountPort = mock(FinanceAccountPort.class);
     private final List<FinanceCategory> categories = new ArrayList<>();
+    private final List<FinanceAccount> accounts = new ArrayList<>();
     private BulkFinanceRegisterService service;
 
     @BeforeEach
     void setUp() {
         service = new BulkFinanceRegisterService(mock(AssetSnapshotService.class), mock(FinanceTransactionService.class),
-                groupPort, snapshotPort, txPort, categoryPort, accountPort);
+                groupPort, snapshotPort, txPort, categoryPort,
+                new AssetSnapshotQueryService(snapshotPort, groupPort, categoryPort, accountPort));
+        when(accountPort.findAllByIds(any())).thenAnswer(inv -> {
+            java.util.Collection<UUID> ids = inv.getArgument(0);
+            return accounts.stream().filter(a -> ids.contains(a.id())).toList();
+        });
         when(groupPort.findCurrentGroupId(USER)).thenReturn(Optional.empty());
         when(categoryPort.findSelectable(any(), any(), any())).thenAnswer(inv -> {
             Type type = inv.getArgument(2);
-            return categories.stream().filter(c -> c.type() == type).toList();
+            return categories.stream().filter(c -> type == null || c.type() == type).toList();
         });
         when(snapshotPort.findMyScope(any(), any(), any(), any(), any())).thenReturn(List.of());
         when(txPort.findMyScope(any(), any(), any(), any())).thenReturn(List.of());
@@ -73,7 +79,7 @@ class BulkRegisterPreviewTest {
 
     private FinanceAccount account(String name, String institution, String owner) {
         FinanceAccount a = new FinanceAccount(UUID.randomUUID(), null, USER, FinanceAccount.Type.BANK, name, null, null, institution, owner, null);
-        when(accountPort.findByIdOrThrow(a.id())).thenReturn(a);
+        accounts.add(a);
         return a;
     }
 
