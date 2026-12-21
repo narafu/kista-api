@@ -1,9 +1,9 @@
 package com.kista.tradingcore.trading.application.service;
 
+import com.kista.tradingcore.trading.domain.model.RecurringMode;
 import com.kista.tradingcore.calendar.application.service.SessionTradeDates;
 import java.util.NoSuchElementException;
 import com.kista.tradingcore.trading.domain.creation.VrRampParams;
-import com.kista.tradingcore.trading.domain.creation.StrategyCreationResolver;
 import com.kista.tradingcore.trading.domain.creation.VrRampValidator;
 import com.kista.tradingcore.trading.domain.model.StrategyValidation;
 import com.kista.tradingcore.trading.domain.model.CyclePosition;
@@ -76,7 +76,7 @@ public class VrReconfigureService {
             BigDecimal requiredWithdrawal = r.recurringAmount() < 0
                     ? VrRampValidator.requiredWithdrawalAssets(r.recurringAmount(), r.intervalWeeks()) : null;
             return new StrategyValidation(List.of(), List.of(), new StrategyValidation.Derived(
-                    null, null, StrategyCreationResolver.recurringModeOf(r.recurringAmount()), r.bandWidth(), r.intervalWeeks(),
+                    null, null, RecurringMode.ofAmount(r.recurringAmount()), r.bandWidth(), r.intervalWeeks(),
                     r.ramp(), requiredWithdrawal, null, null, null, null));
         } catch (IllegalArgumentException | IllegalStateException e) {
             return new StrategyValidation(List.of(StrategyValidation.FieldError.of(e)), List.of(), StrategyValidation.Derived.EMPTY);

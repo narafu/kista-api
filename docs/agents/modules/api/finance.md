@@ -1,4 +1,4 @@
-## com.kista.api.finance (`:api`)
+## com.kista.api.finance
 
 com.kista.api.finance/   ← Spring Modulith 모듈(CLOSED) — 가계부 애그리게이트
   domain/model/      ← AssetSnapshot/FinanceAccount/FinanceBudget/FinanceCategory/FinanceGroup/FinanceTransaction/MonthlyClosing 등 record + Command + FinanceCategoryNode(트리 조립) — 비공개, app이 쓰는 enum만 "api"

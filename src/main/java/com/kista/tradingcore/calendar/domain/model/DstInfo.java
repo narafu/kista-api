@@ -69,10 +69,6 @@ public record DstInfo(
         return atKst(date, marketOpenTime(isDst));
     }
 
-    public Duration waitUntilMarketOpen(Instant now) {
-        return Duration.between(now, marketOpen);
-    }
-
     // 주어진 KST 시각 기준 당일 DstInfo 산출
     public static DstInfo calculate(ZonedDateTime nowKst) {
         boolean isDst = resolveDst(nowKst.toInstant());
@@ -93,36 +89,17 @@ public record DstInfo(
         return KstTradeDates.nextTradeDateAt(today, now);
     }
 
-    // 개장 배치 발화 시각 — TradingOpenScheduler cron(22:00 KST 월~금)과 동일. 이 시각에 대상 전략을 확정한다(DST 무관)
-    public static final LocalTime OPEN_BATCH_FIRE_TIME = LocalTime.of(22, 0);
-
-    // 시각 주입식 판단 — 오늘 시작 전략을 그날 개장 배치(22:00 KST) 이후에 등록했는지 — 그날 밤 AT_OPEN 주문(INFINITE 지정가 매도·VR 사다리)이 자동 생성되지 않는다
+    // 시각 주입식 판단 — 오늘 시작 전략을 그날 개장 배치(미 정규장 개장, DST 22:30·비DST 23:30 KST) 이후에 등록했는지
+    // 개장 배치가 개장 시각에 대상 전략을 확정하므로(06 D1) 그 뒤 등록분은 그날 밤 AT_OPEN 주문(INFINITE 지정가 매도·VR 사다리)이 자동 생성되지 않는다
     public static boolean openBatchMissedAt(LocalDate scheduledStart, ZonedDateTime nowKst) {
         DayOfWeek day = nowKst.getDayOfWeek();
         return scheduledStart.equals(nowKst.toLocalDate())
                 && day != DayOfWeek.SATURDAY && day != DayOfWeek.SUNDAY
-                && !nowKst.toLocalTime().isBefore(OPEN_BATCH_FIRE_TIME);
-    }
-
-    // 개장 배치용: 거래일 T의 개장 시각(T-1일 저녁) — 자정 이후 재개돼도 이미 지난 개장을 기다리지 않도록 거래일 기준 산출
-    public static DstInfo forOpenBatch(LocalDate tradeDate, ZonedDateTime nowKst) {
-        DstInfo now = calculate(nowKst);
-        return new DstInfo(now.isDst(), now.orderAt(), now.postClose(),
-                atKst(tradeDate.minusDays(1), marketOpenTime(now.isDst())));
+                && !nowKst.toLocalTime().isBefore(marketOpenTime(resolveDst(nowKst.toInstant())));
     }
 
     // orderAt과 같은 KST 일자의 장마감 시각 — 재개 시 마감 접수 마감 판정용
     public Instant marketCloseAt() {
         return atKst(orderAt.atZone(KST).toLocalDate(), marketCloseTime(isDst));
-    }
-
-    // 개장 스케쥴러 수동 트리거용: marketOpen을 과거로 설정해 waitUntilMarketOpen 스킵
-    public static DstInfo immediateOpen(ZonedDateTime now) {
-        boolean isDst = resolveDst(now.toInstant());
-        LocalDate date = now.toLocalDate();
-        return new DstInfo(isDst,
-                atKst(date, orderTime(isDst)),
-                atKst(date, postCloseTime(isDst)),
-                now.toInstant().minusMillis(1));
     }
 }

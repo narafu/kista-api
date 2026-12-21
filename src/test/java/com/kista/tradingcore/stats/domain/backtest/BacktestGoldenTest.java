@@ -1,5 +1,7 @@
 package com.kista.tradingcore.stats.domain.backtest;
 
+import com.kista.tradingcore.matching.domain.strategy.PlanCommon;
+import com.kista.tradingcore.matching.domain.strategy.InfiniteInput;
 import com.kista.shared.kernel.OrderDirection;
 import com.kista.shared.kernel.OrderType;
 import com.kista.shared.kernel.StrategyTicker;
@@ -53,9 +55,9 @@ class BacktestGoldenTest {
         }
 
         @Override
-        public Optional<OrderPlan> plan(PlanContext ctx) {
-            if (ctx.infinite().isReverseMode()) reverseDays++;
-            return super.plan(ctx);
+        public Optional<OrderPlan> plan(PlanCommon ctx, InfiniteInput in) {
+            if (in.isReverseMode()) reverseDays++;
+            return super.plan(ctx, in);
         }
     }
 

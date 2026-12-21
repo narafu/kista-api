@@ -3,7 +3,7 @@ package com.kista.tradingcore.trading.domain.model;
 import com.kista.shared.kernel.StrategyTicker;
 import java.math.BigDecimal;
 
-// 전략별 신규 생성 정책 — admin RuntimeSettings.strategies() 값 타입, trading StrategyCreationResolvers가 그대로 소비
+// 전략별 신규 생성 정책 — admin RuntimeSettings.strategies() 값 타입, trading StrategyKind.resolveCreation이 그대로 소비
 public record StrategyCreationSettings(
         boolean enabled, // 신규 전략 생성 허용 여부
         StrategyFieldSettings<StrategyTicker> ticker, // 종목 생성 설정

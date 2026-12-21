@@ -321,7 +321,7 @@
 - 걸린 곳: 05 4-1 M2 "`TradingApplication` 삭제"와 14-2 M12는 trading-core 테스트가 그 뒤 어떤 `@SpringBootConfiguration`을 쓸지 정하지 않았다. trading-core 테스트 약 54개(`@SpringBootTest` 4·`@DataJpaTest` 11·`@WebMvcTest` 22·`DataJpaTestBase` 상속 27)가 상향 탐색으로 `com.kista.tradingcore.TradingApplication`을 찾는다. `ApiApplication`은 조상 패키지가 아니고 trading-core 테스트 classpath에도 없다.
 - 근거: 재측정(2026-11-20) — findings/10·29, 05 4-1·14-2·15, 07에 해당 계획 없음.
 - 선택지: ① `TradingApplication`을 trading-core test 소스셋으로 옮기고 trading-core main `application.yml`을 테스트 리소스로 옮긴다(참조 4파일·테스트 54개 그대로 컴파일) ② 테스트 54개를 root로 옮기고 테스트 전용 설정 클래스 ③ 54곳에 `@ContextConfiguration`.
-- 답: 자체 결정(2026-11-20) ①. diff가 가장 작고 trading-core 테스트의 search_path·Flyway·EPR 스키마가 지금과 같다. 운영 컨텍스트 전체는 root `ApplicationContextLoadTest`가 검증한다. 계획 `docs/superpowers/plans/2026-11-20-05-m-merge.md`(M 브랜치) D1.
+- 답: 자체 결정(2026-11-20) ①. diff가 가장 작고 trading-core 테스트의 search_path·Flyway·EPR 스키마가 지금과 같다. 운영 컨텍스트 전체는 root `ApplicationContextLoadTest`가 검증한다. 계획 `docs/superpowers/plans/2026-11-20-05-m-merge.md`(M 브랜치, 2026-12-18 삭제 — git 이력) D1.
 
 ### Q-26 M4(search_path를 `public`으로 단순화)를 하지 않는다
 - 상태: 자체 결정

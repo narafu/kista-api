@@ -1,4 +1,6 @@
 package com.kista.tradingcore.trading.application.service;
+import com.kista.tradingcore.trading.application.service.kind.PlanRequest;
+import com.kista.tradingcore.matching.domain.strategy.DcaInput;
 import com.kista.tradingcore.trading.application.service.support.TradingBalanceLoader;
 
 import com.kista.tradingcore.broker.application.service.BrokerCallGuard;
@@ -10,7 +12,7 @@ import com.kista.tradingcore.trading.domain.model.Strategy;
 import com.kista.tradingcore.trading.domain.model.StrategyCycle;
 import com.kista.tradingcore.privacy.application.port.output.PrivacyTradePort;
 import com.kista.tradingcore.broker.adapter.out.marketdata.MarketDataClient;
-import com.kista.tradingcore.matching.domain.strategy.CycleOrderStrategies;
+import com.kista.shared.kernel.StrategyCapability;
 import com.kista.tradingcore.matching.domain.strategy.CycleOrderStrategy;
 import com.kista.shared.kernel.OrderTiming;
 import com.kista.tradingcore.trading.application.port.output.OrderPort;
@@ -38,7 +40,6 @@ class StrategyOrderPlanBuilder {
     private final MarketDataClient marketData; // 전일종가 공용 시세
     private final PrivacyTradePort privacyTradePort;         // PRIVACY 기준매매표 조회
     private final CycleOrderComputer orderComputer;          // 전략 계산 + 유효성 검증
-    private final CycleOrderStrategies cycleOrderStrategies; // 전략 타입별 capability 조회
     private final PrivacyBaseGuard privacyBaseGuard;         // PRIVACY 기준표 장전 점검 (무알림 판정)
     private final OrderPort orderPort;                       // 회차 판정 전략(DCA)의 당일 기존 주문 조회
     private final DcaPlanInputCollector dcaInputCollector;   // 회차 판정 전략(DCA) 입력 수집 — 부작용 없음
@@ -62,9 +63,9 @@ class StrategyOrderPlanBuilder {
         }
         AccountBalance balance = load.balance();
 
-        CycleOrderStrategy orderStrategy = cycleOrderStrategies.of(strategy.type());
+        StrategyCapability capability = strategy.type().capability();
         BigDecimal prevClosePrice = null;
-        if (orderStrategy.requiresPrevClose()) {
+        if (capability.requiresPrevClose()) {
             prevClosePrice = prevCloseCache.containsKey(strategy.ticker())
                     ? prevCloseCache.get(strategy.ticker())
                     : BrokerCallGuard.wrap("전일종가 조회",
@@ -79,15 +80,15 @@ class StrategyOrderPlanBuilder {
         }
 
         // 회차 판정 전략(DCA)은 배치와 같은 수집 경로로 plan 입력을 채운다 — 양 timing 대상, 당일 기존 주문 규칙은 제외(복구 기록은 배치 몫)
-        CycleOrderStrategy.PlanContext.DcaPlanInputs dcaInputs = orderStrategy.recordsRounds()
+        DcaInput dcaInputs = capability.recordsRounds()
                 ? dcaInputCollector.collect(new BatchContext(strategy, currentCycle, account, null), today,
                         EnumSet.of(OrderTiming.AT_OPEN, OrderTiming.AT_CLOSE), orderPort.findPlannedOrPlacedByCycleAndDate(currentCycle.id(), today),
                         null, balance).inputs()
                 : null;
         CycleOrderStrategy.OrderPlan plan;
         try {
-            plan = orderComputer.compute(
-                    balance, strategy, prevClosePrice, today, currentCycle, privacyBase, account.id(), null, dcaInputs)
+            plan = orderComputer.compute(balance, account.id(),
+                            new PlanRequest(strategy, currentCycle, today, prevClosePrice, null, privacyBase, dcaInputs))
                     .orElse(null);
         } catch (PrivacyValuationException e) {
             // 자산 평가 불가 — 미리보기는 500 대신 기준표 차단으로 표시

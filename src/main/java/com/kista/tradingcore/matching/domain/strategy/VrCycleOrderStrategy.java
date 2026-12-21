@@ -2,7 +2,7 @@ package com.kista.tradingcore.matching.domain.strategy;
 
 import com.kista.tradingcore.matching.domain.model.PlannedOrder;
 import com.kista.tradingcore.matching.domain.model.PrivacyPlan;
-import com.kista.tradingcore.matching.domain.model.InfinitePosition;
+import com.kista.tradingcore.matching.domain.model.PlanState;
 import com.kista.tradingcore.matching.domain.model.VrPosition;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -20,7 +20,7 @@ import com.kista.shared.kernel.StrategyTicker;
 // holdings=0에도 사이클 유지 — endsCycleOnLiquidation()=false
 @Slf4j
 @RequiredArgsConstructor
-public class VrCycleOrderStrategy implements CycleOrderStrategy {
+public class VrCycleOrderStrategy implements CycleOrderStrategy<VrInput> {
 
     private final VrStrategy vrStrategy;
 
@@ -28,19 +28,11 @@ public class VrCycleOrderStrategy implements CycleOrderStrategy {
     public StrategyType cycleType() { return StrategyType.VR; }
 
     @Override
-    public boolean requiresPrevClose() { return true; }
-
-    // VR은 전량 청산 후에도 사이클을 유지하며 다시 매수 사다리를 생성
-    @Override
-    public boolean endsCycleOnLiquidation() { return false; }
+    public Class<VrInput> inputType() { return VrInput.class; }
 
     @Override
-    public boolean requiresRolloverCheck() { return true; }
-
-    @Override
-    public Optional<OrderPlan> plan(PlanContext ctx) {
-        PlanContext.VrInputs inputs = ctx.vr();
-        // VrPosition 조립 — VrInputs + AccountBalance 결합
+    public Optional<OrderPlan> plan(PlanCommon ctx, VrInput inputs) {
+        // VrPosition 조립 — VrInput + AccountBalance 결합
         VrPosition position = new VrPosition(
                 ctx.balance(),
                 inputs.value(),
@@ -55,8 +47,8 @@ public class VrCycleOrderStrategy implements CycleOrderStrategy {
         log.info("[accountId={}] VR 전략 계산: holdings={}, value={}, lowerBand={}, upperBand={}, orders={}",
                 ctx.accountId(), position.holdings(), position.value(),
                 position.lowerBand(), position.upperBand(), orders.size());
-        // vrPosition을 OrderPlan에 함께 실어 보낸다 — BuyOrderPriceCapper가 접수 전 VR BUY 재산정(capBuyOrders)에 재사용
-        return Optional.of(new OrderPlan(null, position, orders));
+        // position을 OrderPlan.state에 실어 보낸다 — BuyOrderPriceCapper가 접수 전 VR BUY 재산정(capBuyOrders)에 재사용
+        return Optional.of(new OrderPlan(position, orders));
     }
 
     @Override
@@ -66,10 +58,9 @@ public class VrCycleOrderStrategy implements CycleOrderStrategy {
     }
 
     @Override
-    public List<PlannedOrder> capBuyOrders(List<PlannedOrder> buyOrders, BigDecimal cap,
-                                            InfinitePosition position, VrPosition vrPosition,
+    public List<PlannedOrder> capBuyOrders(List<PlannedOrder> buyOrders, BigDecimal cap, PlanState state,
                                             StrategyTicker ticker, LocalDate tradeDate) {
-        if (vrPosition == null || isVrBootstrapShaped(buyOrders)) return buyOrders;
+        if (!(state instanceof VrPosition vrPosition) || isVrBootstrapShaped(buyOrders)) return buyOrders;
         return vrStrategy.buildCappedBuyOrders(vrPosition, ticker, tradeDate, cap);
     }
 
@@ -95,8 +86,8 @@ public class VrCycleOrderStrategy implements CycleOrderStrategy {
     }
 
     @Override
-    public boolean needsCapCheck(InfinitePosition position, VrPosition vrPosition) {
-        return vrPosition != null;
+    public boolean needsCapCheck(PlanState state) {
+        return state instanceof VrPosition;
     }
 
     // VR bootstrap 주문(LOC+AT_CLOSE)은 사다리 재산정 대상이 아니다 — BuyOrderPriceCapper에서 이동.

@@ -1,7 +1,6 @@
 package com.kista.tradingcore.stats.domain.backtest;
 
 import com.kista.shared.platform.time.TimeZones;
-import com.kista.tradingcore.calendar.domain.model.DstInfo;
 import com.kista.tradingcore.stats.domain.model.FearGreedReading;
 
 import java.math.BigDecimal;
@@ -20,6 +19,8 @@ import java.util.TreeMap;
 public final class FearGreedSessions {
 
     private static final LocalTime US_CLOSE = LocalTime.of(16, 0);   // 미국 정규장 마감(뉴욕)
+    // 계획 기준 시각(KST) — 옛 개장 배치 발화 시각. 실매매는 06 T3부터 개장 시각에 계획하지만 백테스트 기준은 그대로 둔다
+    private static final LocalTime PLAN_CUTOFF_KST = LocalTime.of(22, 0);
 
     private FearGreedSessions() {}
 
@@ -31,7 +32,7 @@ public final class FearGreedSessions {
         Map<LocalDate, BigDecimal> result = new HashMap<>();
         for (int i = 0; i < planDays.size(); i++) {
             Instant from = closeOf(planDays.get(i));
-            Instant to = nextSessions.get(i).atTime(DstInfo.OPEN_BATCH_FIRE_TIME).atZone(TimeZones.KST).toInstant();
+            Instant to = nextSessions.get(i).atTime(PLAN_CUTOFF_KST).atZone(TimeZones.KST).toInstant();
             Map.Entry<Instant, BigDecimal> latest = timeline.floorEntry(to);
             if (latest != null && !latest.getKey().isBefore(from)) result.put(planDays.get(i), latest.getValue());
         }

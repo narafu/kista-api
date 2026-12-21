@@ -2,18 +2,12 @@ package com.kista.tradingcore.trading.config;
 
 import com.kista.tradingcore.matching.domain.strategy.CycleOrderStrategies;
 import com.kista.tradingcore.matching.domain.strategy.CycleOrderStrategy;
-import com.kista.tradingcore.trading.domain.creation.DcaCreationResolver;
-import com.kista.tradingcore.trading.domain.creation.InfiniteCreationResolver;
 import com.kista.tradingcore.matching.domain.strategy.DcaCycleOrderStrategy;
 import com.kista.tradingcore.matching.domain.strategy.InfiniteCycleOrderStrategy;
 import com.kista.tradingcore.matching.domain.strategy.InfiniteStrategy;
-import com.kista.tradingcore.trading.domain.creation.PrivacyCreationResolver;
 import com.kista.tradingcore.matching.domain.strategy.PrivacyCycleOrderStrategy;
 import com.kista.tradingcore.matching.domain.strategy.PrivacyStrategy;
 import com.kista.tradingcore.matching.domain.strategy.ReverseInfiniteStrategy;
-import com.kista.tradingcore.trading.domain.creation.StrategyCreationResolver;
-import com.kista.tradingcore.trading.domain.creation.StrategyCreationResolvers;
-import com.kista.tradingcore.trading.domain.creation.VrCreationResolver;
 import com.kista.tradingcore.matching.domain.strategy.VrCycleOrderStrategy;
 import com.kista.tradingcore.matching.domain.strategy.VrStrategy;
 import org.springframework.context.annotation.Bean;
@@ -59,29 +53,9 @@ class CycleStrategyBeanConfig {
     @Bean
     DcaCycleOrderStrategy dcaCycleOrderStrategy() { return new DcaCycleOrderStrategy(); }
 
-    // 전략 등록 시 런타임 설정 해석 리졸버 — 의존성 없음
-    @Bean
-    InfiniteCreationResolver infiniteCreationResolver() { return new InfiniteCreationResolver(); }
-
-    @Bean
-    PrivacyCreationResolver privacyCreationResolver() { return new PrivacyCreationResolver(); }
-
-    @Bean
-    VrCreationResolver vrCreationResolver() { return new VrCreationResolver(); }
-
-    @Bean
-    DcaCreationResolver dcaCreationResolver() {
-        return new DcaCreationResolver();
-    }
-
     // 타입 → 구현 라우터 — Spring이 위 @Bean 컬렉션을 주입
     @Bean
-    CycleOrderStrategies cycleOrderStrategies(List<CycleOrderStrategy> strategies) {
+    CycleOrderStrategies cycleOrderStrategies(List<CycleOrderStrategy<?>> strategies) {
         return new CycleOrderStrategies(strategies);
-    }
-
-    @Bean
-    StrategyCreationResolvers strategyCreationResolvers(List<StrategyCreationResolver> resolvers) {
-        return new StrategyCreationResolvers(resolvers);
     }
 }

@@ -10,7 +10,6 @@ import com.kista.tradingcore.privacy.domain.model.PrivacyTradeBase;
 import com.kista.tradingcore.matching.domain.model.BootstrapPosition;
 import com.kista.tradingcore.trading.application.port.output.StrategyCreationPolicyPort;
 import com.kista.tradingcore.trading.domain.creation.VrRampValidator;
-import com.kista.tradingcore.trading.domain.creation.StrategyCreationResolver;
 import com.kista.tradingcore.trading.domain.model.RecurringMode;
 import com.kista.tradingcore.trading.domain.model.StrategyCreationSettings;
 import com.kista.tradingcore.broker.adapter.out.marketdata.MarketDataClient;
@@ -145,8 +144,8 @@ public class BacktestService {
         if (bandWidths.stream().noneMatch(v -> v.compareTo(command.vrBandWidth()) == 0)) {
             throw new IllegalArgumentException("밴드 폭은 " + bandWidths + " 중 하나여야 합니다.");
         }
-        // 적립/거치/인출 방향도 운영 VrCreationResolver와 같은 정책 — 고정 정책이면 allowedValues=[HOLD]라 같은 비교로 막힌다
-        RecurringMode mode = StrategyCreationResolver.recurringModeOf(command.vrRecurringAmount());
+        // 적립/거치/인출 방향도 운영 VrKind 생성 해석과 같은 정책 — 고정 정책이면 allowedValues=[HOLD]라 같은 비교로 막힌다
+        RecurringMode mode = RecurringMode.ofAmount(command.vrRecurringAmount());
         if (!settings.recurringMode().allowedValues().contains(mode)) {
             throw new IllegalArgumentException("지원하지 않는 입출금 방식입니다.");
         }

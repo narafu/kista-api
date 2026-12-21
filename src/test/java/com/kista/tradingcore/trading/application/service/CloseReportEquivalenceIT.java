@@ -87,6 +87,8 @@ import static org.mockito.Mockito.when;
 @org.springframework.context.annotation.Import(com.kista.tradingcore.support.MockErrorReportConfig.class) // 관리자 텔레그램 대체
 @ActiveProfiles("test")
 @org.junit.jupiter.api.parallel.Execution(ExecutionMode.SAME_THREAD) // 실 DB 커밋
+// 기동 재개 끄기 — 개장 판정이 세션만 보게 된 뒤(06 T3) "세션 진행 중" stub과 경합하면 개장 배치가 돌아 이벤트 대조를 흐린다
+@com.kista.tradingcore.support.MockTradingBatchResumer
 class CloseReportEquivalenceIT {
 
     private static final BigDecimal PREV_CLOSE = new BigDecimal("20.00"); // 전일 종가
@@ -190,9 +192,9 @@ class CloseReportEquivalenceIT {
 
         // (d) 접수 예외 — 대상 전략이 아니면 실제 메서드
         doAnswer(inv -> {
-            if (failingPlacement.contains(inv.<Strategy>getArgument(6).id())) throw new IllegalStateException("주입된 접수 실패");
+            if (failingPlacement.contains(inv.<Strategy>getArgument(5).id())) throw new IllegalStateException("주입된 접수 실패");
             return inv.callRealMethod();
-        }).when(orderExecutor).placeOrders(any(), any(), any(), any(), any(), any(), any());
+        }).when(orderExecutor).placeOrders(any(), any(), any(), any(), any(), any());
     }
 
     @AfterEach

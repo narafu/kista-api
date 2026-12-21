@@ -1,4 +1,6 @@
 package com.kista.tradingcore.trading.application.service;
+import com.kista.tradingcore.trading.application.service.kind.PlanRequest;
+import com.kista.tradingcore.matching.domain.strategy.DcaInput;
 import com.kista.tradingcore.trading.application.service.support.TradingBalanceLoader;
 import com.kista.tradingcore.trading.application.service.support.TradingBatchGuard;
 import com.kista.tradingcore.trading.application.service.support.TradingOrderPlanner;
@@ -27,7 +29,7 @@ import java.time.LocalDate;
 import java.util.*;
 import java.util.stream.Collectors;
 
-// 전략별 후보 수집(잔고 로드 + 전략 계산 + 가격 캡) + 전략별 원장 상한 적용 — executeBatch(AT_CLOSE)/placeOpenOrders(AT_OPEN) 공용
+// 전략별 후보 수집(잔고 로드 + 전략 계산 + 가격 캡) + 전략별 원장 상한 적용 — executeBatch(AT_CLOSE)/placeOpen(AT_OPEN) 공용
 @Component
 @RequiredArgsConstructor
 @Slf4j
@@ -51,12 +53,12 @@ class TradingCandidatePlanner {
     record CycleState(
             BatchContext ctx,
             AccountBalance balance,
-            InfinitePosition position,      // INFINITE만 non-null (신규 계산 시 — pre-existing skip 케이스는 null)
-            VrPosition vrPosition,          // VR만 non-null (신규 계산 시 — VrCycleOrderStrategy.capBuyOrders() 보정용)
+            PlanState planState,            // 전략별 캡 재산정 상태 — INFINITE·VR 신규 계산 시만 상태 있음(pre-existing skip·PRIVACY·DCA는 NONE)
             BigDecimal startPrice,          // 배치 시작 시점 가격 — placeAll()에서 접수 직전 재조회(reloadPlacementPrices) 실패 시 폴백으로만 사용
             PrivacyTradeBase privacyBase    // PRIVACY만 non-null (rotation 시 최소금액 산정용)
     ) {
         CycleState {
+            if (planState == null) planState = PlanState.NONE;
             // 혼합 배치에서 조회된 기준표가 PRIVACY 외 전략 상태에 섞이지 않게 비운다
             if (privacyBase != null && !ctx.strategy().requiresPrivacyBase()) privacyBase = null;
         }
@@ -93,12 +95,12 @@ class TradingCandidatePlanner {
                         || result.savedContexts().contains(candidate.state().ctx())
                         // 롤오버 판정이 필요한 전략(VR)은 당일 주문 0건이어도 마감 리포트까지 흘려보내야
                         // saveCyclePosition→rollIfDue가 매일 실행된다 (예수금 0으로 사다리를 못 만드는 날에도 롤오버는 계속 판정돼야 함)
-                        || cycleOrderStrategies.of(candidate.state().ctx().strategy().type()).requiresRolloverCheck())
+                        || candidate.state().ctx().strategy().type().capability().requiresRolloverCheck())
                 .map(CyclePlanCandidate::state)
                 .toList();
     }
 
-    // 개장 후보 수집 — placeOpenOrders 전용, planAll과 달리 저장까지 이 메서드 밖(TradingService)에서 처리
+    // 개장 후보 수집 — placeOpen 전용, planAll과 달리 저장까지 이 메서드 밖(TradingService)에서 처리
     List<CyclePlanCandidate> collectOpenCandidates(List<BatchContext> contexts,
             Map<PriceKey, PriceSnapshot> startPriceSnapshots, PrivacyTradeBase privacyBase,
             LocalDate tradeDate) throws InterruptedException {
@@ -140,7 +142,7 @@ class TradingCandidatePlanner {
         BigDecimal price = PriceSnapshot.currentOrNull(priceSnapshot);
         BigDecimal prevClosePrice = PriceSnapshot.prevCloseOrNull(priceSnapshot);
         List<Order> existingOrders = orderPort.findPlannedOrPlacedByCycleAndDate(ctx.currentCycle().id(), tradeDate);
-        CycleOrderStrategy strategyHandler = cycleOrderStrategies.of(strategy.type());
+        CycleOrderStrategy<?> strategyHandler = cycleOrderStrategies.of(strategy.type());
         if (!existingOrders.isEmpty()
                 && strategyHandler.canSkipOrderComputation(
                         existingOrders.stream().map(Order::toPlanned).toList(), creatableTimings)) {
@@ -150,14 +152,14 @@ class TradingCandidatePlanner {
         }
         // 회차 판정 전략(DCA)은 규칙 입력을 수집해 plan()에 넘기고, 이력 없이 남은 당일 규칙 주문은 ORDERED로 복구 기록한다
         // 원장(balance)이 규칙 판정의 AVG_PRICE 평단·SELL 보유 상한 기준
-        DcaCollected dca = strategyHandler.recordsRounds()
+        DcaCollected dca = strategy.type().capability().recordsRounds()
                 ? dcaInputCollector.collect(ctx, tradeDate, creatableTimings, existingOrders, price, balance)
                 : null;
         if (dca != null) {
             dca.recoveries().forEach((ruleKey, order) -> dcaExecutionRecorder.recordOrdered(ctx, tradeDate, ruleKey, order, null));
         }
-        Optional<CycleOrderStrategy.OrderPlan> planOpt = orderComputer.compute(balance, strategy, prevClosePrice, tradeDate,
-                ctx.currentCycle(), privacyBase, account.id(), price, dca == null ? null : dca.inputs());
+        Optional<CycleOrderStrategy.OrderPlan> planOpt = orderComputer.compute(balance, account.id(),
+                new PlanRequest(strategy, ctx.currentCycle(), tradeDate, prevClosePrice, price, privacyBase, dca == null ? null : dca.inputs()));
         if (planOpt.isEmpty()) {
             log.info("[accountId={}] 전략 계산 skip (PRIVACY 기준 미수신 등)", account.id());
             if (existingOrders.isEmpty()) return null;
@@ -169,22 +171,22 @@ class TradingCandidatePlanner {
         if (dca != null) recordDcaSkips(ctx, tradeDate, plan.skips(), dca.inputs());
 
         // 예산 배정 전에 전략별 가격 cap을 반영해 최종 BUY 수량과 correction 주문까지 포함한다.
-        List<PlannedOrder> preparedOrders = strategyHandler.fixesPricesAtPlan()
+        List<PlannedOrder> preparedOrders = strategy.type().capability().fixesPricesAtPlan()
                 ? plan.orders() // 계획 시점 캡가 고정 — 현재가 기준 재캡 없음
                 : priceCapper.prepareForAllocation(
-                        plan.orders(), price, plan.position(), plan.vrPosition(), strategy.ticker(),
+                        plan.orders(), price, plan.state(), strategy.ticker(),
                         strategy.type(), tradeDate);
         // 저장 지점(TradingOrderPlanner)도 막지만 여기서 먼저 거절한다 — 없으면 결함이 원장 부족 알림·슬롯 중복 제외로 가려진다
         validateConcreteOrderLegs(strategy, preparedOrders);
         List<PlannedOrder> creatableOrders = filterCreatableOrders(
                 preparedOrders, existingOrders, creatableTimings);
-        CycleState state = new CycleState(ctx, balance, plan.position(), plan.vrPosition(), price, privacyBase);
+        CycleState state = new CycleState(ctx, balance, plan.state(), price, privacyBase);
         return new CyclePlanCandidate(state, creatableOrders, !existingOrders.isEmpty(), plan.referencePrices());
     }
 
     // 규칙 skip 판정 이력 기록 — 방향은 판정 입력의 규칙에서 찾는다(ruleKey는 버전 내 유일)
     private void recordDcaSkips(BatchContext ctx, LocalDate tradeDate, List<DcaRuleDecision.Skipped> skips,
-                                CycleOrderStrategy.PlanContext.DcaPlanInputs inputs) {
+                                DcaInput inputs) {
         Map<String, OrderDirection> directions = inputs.dueRules().stream()
                 .collect(Collectors.toMap(in -> in.rule().ruleKey(), in -> in.rule().direction()));
         for (DcaRuleDecision.Skipped skip : skips) {
@@ -194,7 +196,7 @@ class TradingCandidatePlanner {
     }
 
     private boolean recordsRounds(BatchContext ctx) {
-        return cycleOrderStrategies.of(ctx.strategy().type()).recordsRounds();
+        return ctx.strategy().type().capability().recordsRounds();
     }
 
     private void validateConcreteOrderLegs(Strategy strategy, List<PlannedOrder> orders) {
@@ -207,8 +209,8 @@ class TradingCandidatePlanner {
         }
     }
 
-    // 오늘 PLANNED·PLACED 주문이 이미 있을 때 캡 보정을 위해 position만 재계산 (저장 없음)
-    // INFINITE: 필요할 때만 position 재계산, PRIVACY: privacyBase만 담아 반환
+    // 오늘 PLANNED·PLACED 주문이 이미 있을 때 캡 보정을 위해 상태만 재계산 (저장 없음)
+    // INFINITE: 필요할 때만 상태(일반·리버스) 재계산, PRIVACY: privacyBase만 담아 반환
     private CycleState buildCycleStateFromExistingOrders(BatchContext ctx, AccountBalance balance,
             PriceSnapshot priceSnapshot, PrivacyTradeBase privacyBase, LocalDate today, int existingCount,
             boolean recalculateInfinitePosition) {
@@ -219,15 +221,15 @@ class TradingCandidatePlanner {
         if (strategy.isInfinite() && recalculateInfinitePosition) {
             // position 재계산: 저장 없이 매수 보정(BuyOrderPriceCapper)용으로만 사용
             BigDecimal prevClosePrice = PriceSnapshot.prevCloseOrNull(priceSnapshot);
-            InfinitePosition recalcPos = orderComputer.compute(
-                    balance, strategy, prevClosePrice, today, ctx.currentCycle(), null, account.id(), price)
-                    .map(CycleOrderStrategy.OrderPlan::position).orElse(null);
-            return new CycleState(ctx, balance, recalcPos, null, price, null);
+            PlanState recalcState = orderComputer.compute(balance, account.id(),
+                            new PlanRequest(strategy, ctx.currentCycle(), today, prevClosePrice, price, null, null))
+                    .map(CycleOrderStrategy.OrderPlan::state).orElse(PlanState.NONE);
+            return new CycleState(ctx, balance, recalcState, price, null);
         }
         // PRIVACY: price 전달 — BuyOrderPriceCapper.capIfNeeded(type=PRIVACY, ...)에서 현재가 기반 BUY 가격 캡 적용
         // VR: privacyBase 오염 방지 (혼합 배치 시 hasPrivacy=true로 조회됐을 수 있음)
-        // VR은 canSkipOrderComputation()이 항상 false라 이 메서드에 도달하지 않음 — vrPosition은 항상 null로 둔다
-        return new CycleState(ctx, balance, null, null, price, privacyBase);
+        // VR은 canSkipOrderComputation()이 항상 false라 이 메서드에 도달하지 않음 — 상태는 NONE으로 둔다
+        return new CycleState(ctx, balance, PlanState.NONE, price, privacyBase);
     }
 
     // 전략 원장 상한을 통과한 주문만 PLANNED 저장하고 BUY가 거절된 사이클에는 기존 잔고 부족 알림을 재사용한다

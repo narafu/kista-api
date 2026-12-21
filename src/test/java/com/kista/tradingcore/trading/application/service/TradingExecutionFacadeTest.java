@@ -4,18 +4,15 @@ import static com.kista.shared.support.FixedClockTestConfig.FIXED;
 import com.kista.tradingcore.trading.domain.model.CancelResult;
 import com.kista.tradingcore.trading.domain.model.NextOrdersPreview;
 import com.kista.tradingcore.trading.domain.model.BatchContext;
-import com.kista.tradingcore.calendar.domain.model.DstInfo;
 import com.kista.shared.kernel.StrategyTicker;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
-import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 import java.math.BigDecimal;
-import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.Map;
@@ -24,12 +21,11 @@ import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-// placeOpenOrdersNow/executeBatchNow/reportClose가 올바른
+// placeOpen/executeBatchNow/reportClose가 올바른
 // TradingService 메서드에 위임되는지 검증 — 매핑이 뒤바뀌면 실매매 사고로 이어짐
 @ExtendWith(MockitoExtension.class)
 @DisplayName("TradingExecutionFacade 단위 테스트")
@@ -48,24 +44,19 @@ class TradingExecutionFacadeTest {
 
     @BeforeEach
     void setUp() {
-        facade = new TradingExecutionFacade(tradingService, orderCancelService, tradingPreviewService, preOpenShortageWarningService, FIXED);
+        facade = new TradingExecutionFacade(tradingService, orderCancelService, tradingPreviewService, preOpenShortageWarningService);
     }
 
     @Test
-    @DisplayName("placeOpenOrdersNow는 immediateOpen DstInfo로 tradingService.placeOpenOrders에 위임한다")
-    void placeOpenOrdersNow_delegatesWithImmediateOpen() throws InterruptedException {
+    @DisplayName("placeOpen은 거래일과 함께 tradingService.placeOpen에 위임한다")
+    void placeOpen_delegatesWithTradeDate() throws InterruptedException {
         List<BatchContext> contexts = List.of();
+        LocalDate tradeDate = LocalDate.now(FIXED);
 
-        facade.placeOpenOrdersNow(contexts);
+        facade.placeOpen(contexts, tradeDate);
 
-        ArgumentCaptor<DstInfo> dstCaptor = ArgumentCaptor.forClass(DstInfo.class);
-        verify(tradingService).placeOpenOrders(eq(contexts), dstCaptor.capture());
+        verify(tradingService).placeOpen(contexts, tradeDate);
         verify(tradingService, never()).placeClose(any(), any());
-        DstInfo captured = dstCaptor.getValue();
-        // immediateOpen(nowKst)은 marketOpen만 과거 시각(호출 직전)으로 설정 — now-1ms 정확값
-        assertThat(captured.marketOpen()).isEqualTo(Instant.now(FIXED).minusMillis(1));
-        // orderAt/postClose는 스케쥴 고정 시각으로 서로 40분 간격 — immediateClose(nowKst)의 past 패턴과 달리 절대 같지 않다
-        assertThat(captured.orderAt()).isNotEqualTo(captured.postClose());
     }
 
     @Test
@@ -77,7 +68,7 @@ class TradingExecutionFacadeTest {
         facade.executeBatchNow(contexts, tradeDate);
 
         verify(tradingService).placeClose(contexts, tradeDate);
-        verify(tradingService, never()).placeOpenOrders(any(), any());
+        verify(tradingService, never()).placeOpen(any(), any());
     }
 
     @Test
@@ -157,7 +148,7 @@ class TradingExecutionFacadeTest {
         assertThat(facade.warnPreOpenShortages(tradeDate)).isEqualTo(2);
 
         verify(preOpenShortageWarningService).warn(tradeDate);
-        verify(tradingService, never()).placeOpenOrders(any(), any());
+        verify(tradingService, never()).placeOpen(any(), any());
         verify(tradingService, never()).placeClose(any(), any());
     }
 }

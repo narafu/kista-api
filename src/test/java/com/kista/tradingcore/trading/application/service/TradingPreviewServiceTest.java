@@ -1,5 +1,6 @@
 package com.kista.tradingcore.trading.application.service;
 
+import com.kista.tradingcore.matching.domain.model.PlanState;
 import static com.kista.tradingcore.support.TradingFixtures.aStrategy;
 import static com.kista.tradingcore.support.TradingFixtures.anAccount;
 import static com.kista.tradingcore.support.TradingFixtures.aStrategyCycle;
@@ -128,7 +129,7 @@ class TradingPreviewServiceTest {
     void preview_returnsNoLedgerCheck_whenPlanHasNoBuyOrders() {
         PlannedOrder sellOrder = PlannedOrder.of(LocalDate.now(FIXED), StrategyTicker.SOXL, OrderType.LIMIT,
                 OrderDirection.SELL, 3, new BigDecimal("25.00"));
-        CycleOrderStrategy.OrderPlan plan = new CycleOrderStrategy.OrderPlan(null, null, List.of(sellOrder));
+        CycleOrderStrategy.OrderPlan plan = new CycleOrderStrategy.OrderPlan(PlanState.NONE, List.of(sellOrder));
         when(planBuilder.build(eq(STRATEGY), eq(TRADING_ACCOUNT), eq(STRATEGY_CYCLE), any(), any()))
                 .thenReturn(new StrategyOrderPlanBuilder.PlanResult(plan, null));
 
@@ -150,7 +151,7 @@ class TradingPreviewServiceTest {
                 .thenReturn(Map.of(STRATEGY.id(), STRATEGY_CYCLE));
         when(orderPort.findPlannedOrPlacedByCycleIdsAndDate(any(), any())).thenReturn(Map.of());
 
-        CycleOrderStrategy.OrderPlan noOrderPlan = new CycleOrderStrategy.OrderPlan(null, null, List.of());
+        CycleOrderStrategy.OrderPlan noOrderPlan = new CycleOrderStrategy.OrderPlan(PlanState.NONE, List.of());
         when(planBuilder.build(eq(STRATEGY), eq(TRADING_ACCOUNT), eq(STRATEGY_CYCLE), any(), any()))
                 .thenThrow(new RuntimeException("일시적 계산 오류"))
                 .thenReturn(new StrategyOrderPlanBuilder.PlanResult(noOrderPlan, null));
@@ -182,7 +183,7 @@ class TradingPreviewServiceTest {
 
         PlannedOrder sellOrder = PlannedOrder.of(LocalDate.now(FIXED), StrategyTicker.SOXL, OrderType.LIMIT,
                 OrderDirection.SELL, 3, new BigDecimal("25.00"));
-        CycleOrderStrategy.OrderPlan targetPlan = new CycleOrderStrategy.OrderPlan(null, null, List.of(sellOrder));
+        CycleOrderStrategy.OrderPlan targetPlan = new CycleOrderStrategy.OrderPlan(PlanState.NONE, List.of(sellOrder));
         when(planBuilder.build(eq(STRATEGY), eq(TRADING_ACCOUNT), eq(STRATEGY_CYCLE), any(), any()))
                 .thenReturn(new StrategyOrderPlanBuilder.PlanResult(targetPlan, null));
         // 형제 전략은 사전계산·재시도 양쪽 모두 지속적으로 실패한다 — thenReturn 없이 항상 throw
@@ -375,7 +376,7 @@ class TradingPreviewServiceTest {
     void previewBatch_returnsPreviewPerStrategy_keyedByStrategyId() {
         PlannedOrder sellOrder = PlannedOrder.of(LocalDate.now(FIXED), StrategyTicker.SOXL, OrderType.LIMIT,
                 OrderDirection.SELL, 3, new BigDecimal("25.00"));
-        CycleOrderStrategy.OrderPlan plan = new CycleOrderStrategy.OrderPlan(null, null, List.of(sellOrder));
+        CycleOrderStrategy.OrderPlan plan = new CycleOrderStrategy.OrderPlan(PlanState.NONE, List.of(sellOrder));
         when(strategyPort.findByAccountId(ACCOUNT.id())).thenReturn(List.of(STRATEGY));
         when(planBuilder.build(eq(STRATEGY), eq(TRADING_ACCOUNT), eq(STRATEGY_CYCLE), any(), any()))
                 .thenReturn(new StrategyOrderPlanBuilder.PlanResult(plan, null));
@@ -390,7 +391,7 @@ class TradingPreviewServiceTest {
     void previewBatchForOwner_usesAccountOwner_andReturnsProjection() {
         PlannedOrder sellOrder = PlannedOrder.of(LocalDate.now(FIXED), StrategyTicker.SOXL, OrderType.LIMIT,
                 OrderDirection.SELL, 3, new BigDecimal("25.00"));
-        CycleOrderStrategy.OrderPlan plan = new CycleOrderStrategy.OrderPlan(null, null, List.of(sellOrder));
+        CycleOrderStrategy.OrderPlan plan = new CycleOrderStrategy.OrderPlan(PlanState.NONE, List.of(sellOrder));
         when(accountPort.findByIdOrThrow(ACCOUNT.id())).thenReturn(ACCOUNT);
         when(strategyPort.findByAccountId(ACCOUNT.id())).thenReturn(List.of(STRATEGY));
         when(planBuilder.build(eq(STRATEGY), eq(TRADING_ACCOUNT), eq(STRATEGY_CYCLE), any(), any()))
@@ -415,7 +416,7 @@ class TradingPreviewServiceTest {
                 OrderDirection.SELL, 3, new BigDecimal("25.00"));
         when(strategyPort.findByAccountId(ACCOUNT.id())).thenReturn(List.of(STRATEGY, archived));
         when(planBuilder.build(eq(STRATEGY), eq(TRADING_ACCOUNT), eq(STRATEGY_CYCLE), any(), any()))
-                .thenReturn(new StrategyOrderPlanBuilder.PlanResult(new CycleOrderStrategy.OrderPlan(null, null, List.of(sellOrder)), null));
+                .thenReturn(new StrategyOrderPlanBuilder.PlanResult(new CycleOrderStrategy.OrderPlan(PlanState.NONE, List.of(sellOrder)), null));
 
         assertThat(service.previewBatch(ACCOUNT.id(), ACCOUNT.userId())).containsOnlyKeys(STRATEGY.id());
     }
@@ -434,7 +435,7 @@ class TradingPreviewServiceTest {
     void previewBatch_fetchesPrevClosesOnceInBulk_andPassesCacheToPlanBuilder() {
         PlannedOrder sellOrder = PlannedOrder.of(LocalDate.now(FIXED), StrategyTicker.SOXL, OrderType.LIMIT,
                 OrderDirection.SELL, 3, new BigDecimal("25.00"));
-        CycleOrderStrategy.OrderPlan plan = new CycleOrderStrategy.OrderPlan(null, null, List.of(sellOrder));
+        CycleOrderStrategy.OrderPlan plan = new CycleOrderStrategy.OrderPlan(PlanState.NONE, List.of(sellOrder));
         when(strategyPort.findByAccountId(ACCOUNT.id())).thenReturn(List.of(STRATEGY));
         Map<StrategyTicker, BigDecimal> prevCloseCache = Map.of(StrategyTicker.SOXL, new BigDecimal("22.00"));
         when(priceFetcher.fetchPrevCloses(List.of(StrategyTicker.SOXL))).thenReturn(prevCloseCache);
@@ -469,7 +470,7 @@ class TradingPreviewServiceTest {
             cyclesById.put(s.id(), cycle);
             PlannedOrder sellOrder = PlannedOrder.of(LocalDate.now(FIXED), s.ticker(), OrderType.LIMIT,
                     OrderDirection.SELL, 3, new BigDecimal("25.00"));
-            CycleOrderStrategy.OrderPlan plan = new CycleOrderStrategy.OrderPlan(null, null, List.of(sellOrder));
+            CycleOrderStrategy.OrderPlan plan = new CycleOrderStrategy.OrderPlan(PlanState.NONE, List.of(sellOrder));
             when(planBuilder.build(eq(s), eq(TRADING_ACCOUNT), eq(cycle), any(), any()))
                     .thenReturn(new StrategyOrderPlanBuilder.PlanResult(plan, null));
         }
@@ -511,7 +512,7 @@ class TradingPreviewServiceTest {
 
             PlannedOrder buy = PlannedOrder.of(LocalDate.now(FIXED), s.ticker(), OrderType.LOC,
                     OrderDirection.BUY, 1, new BigDecimal("10.00"));
-            CycleOrderStrategy.OrderPlan plan = new CycleOrderStrategy.OrderPlan(null, null, List.of(buy));
+            CycleOrderStrategy.OrderPlan plan = new CycleOrderStrategy.OrderPlan(PlanState.NONE, List.of(buy));
             when(planBuilder.build(eq(s), eq(TRADING_ACCOUNT), eq(cycle), any(), any()))
                     .thenReturn(new StrategyOrderPlanBuilder.PlanResult(plan, null));
         }
@@ -532,7 +533,7 @@ class TradingPreviewServiceTest {
         PlannedOrder buy = PlannedOrder.of(LocalDate.now(FIXED), StrategyTicker.SOXL, OrderType.LOC,
                 OrderDirection.BUY, 8, new BigDecimal("38.04"));
         when(planBuilder.build(eq(STRATEGY), eq(TRADING_ACCOUNT), eq(STRATEGY_CYCLE), any(), any()))
-                .thenReturn(new StrategyOrderPlanBuilder.PlanResult(new CycleOrderStrategy.OrderPlan(null, null, List.of(buy)), null));
+                .thenReturn(new StrategyOrderPlanBuilder.PlanResult(new CycleOrderStrategy.OrderPlan(PlanState.NONE, List.of(buy)), null));
         // 배치 조회한 사이클 최신 포지션과 이미 로드한 당일 주문(없음)이 그대로 원장 계산에 넘어가야 한다
         CyclePosition latest = mock(CyclePosition.class);
         when(cyclePositionPort.findLatestByCycleIds(any())).thenReturn(Map.of(STRATEGY_CYCLE.id(), latest));
@@ -558,7 +559,7 @@ class TradingPreviewServiceTest {
         Order existing = Order.fromPlanned(buy, null, null);
         when(orderPort.findPlannedOrPlacedByCycleIdsAndDate(any(), any())).thenReturn(Map.of(STRATEGY_CYCLE.id(), List.of(existing)));
         when(planBuilder.build(eq(STRATEGY), eq(TRADING_ACCOUNT), eq(STRATEGY_CYCLE), any(), any()))
-                .thenReturn(new StrategyOrderPlanBuilder.PlanResult(new CycleOrderStrategy.OrderPlan(null, null, List.of(buy)), null));
+                .thenReturn(new StrategyOrderPlanBuilder.PlanResult(new CycleOrderStrategy.OrderPlan(PlanState.NONE, List.of(buy)), null));
 
         assertThat(service.preview(STRATEGY.id(), ACCOUNT.userId()).ledgerCheck()).isNull();
         verify(ledgerBudget, never()).fit(any(), any(), any());
@@ -589,7 +590,7 @@ class TradingPreviewServiceTest {
         PlannedOrder dcaBuy = PlannedOrder.of(LocalDate.now(FIXED), StrategyTicker.UPRO, OrderType.MOC, OrderDirection.BUY, 3,
                 new BigDecimal("91.48"), OrderTiming.AT_CLOSE, "DCA_" + DCA_KEY);
         when(planBuilder.build(eq(STOCK_DCA), eq(TRADING_ACCOUNT), eq(DCA_CYCLE), any(), any()))
-                .thenReturn(new StrategyOrderPlanBuilder.PlanResult(new CycleOrderStrategy.OrderPlan(null, null, List.of(dcaBuy)), null));
+                .thenReturn(new StrategyOrderPlanBuilder.PlanResult(new CycleOrderStrategy.OrderPlan(PlanState.NONE, List.of(dcaBuy)), null));
 
         NextOrdersPreview result = service.preview(STOCK_DCA.id(), ACCOUNT.userId());
 
@@ -625,7 +626,7 @@ class TradingPreviewServiceTest {
         when(balanceLoader.tryLoadBalance(STOCK_DCA)).thenReturn(new TradingBalanceLoader.BalanceLoad(
                 new AccountBalance(0, null, BigDecimal.ZERO), null));
         StrategyOrderPlanBuilder realBuilder = new StrategyOrderPlanBuilder(balanceLoader, null, null,
-                new CycleOrderComputer(strategies, null, null, null, null, null, orderPort, mock(com.kista.tradingcore.broker.adapter.out.marketdata.MarketDataClient.class), mock(com.kista.tradingcore.calendar.application.port.output.MarketCalendarPort.class), mock(com.kista.tradingcore.trading.application.port.output.CycleCapitalEventPort.class)), strategies, null, orderPort, collector);
+                TestCycleOrderComputers.create(strategies, null, null, null, null, null, orderPort, mock(com.kista.tradingcore.broker.adapter.out.marketdata.MarketDataClient.class), mock(com.kista.tradingcore.calendar.application.port.output.MarketCalendarPort.class), mock(com.kista.tradingcore.trading.application.port.output.CycleCapitalEventPort.class)), null, orderPort, collector);
         TradingPreviewService wired = new TradingPreviewService(accountPort, strategyPort, strategyCyclePort, orderPort, cyclePositionPort, realBuilder,
                 ledgerBudget, priceFetcher, marginPort, sellableQuantityPort, marketCalendarPort, FIXED);
 
@@ -643,7 +644,7 @@ class TradingPreviewServiceTest {
 
     private void stubPlan(Strategy strategy, StrategyCycle cycle, PlannedOrder... orders) {
         when(planBuilder.build(eq(strategy), eq(TRADING_ACCOUNT), eq(cycle), any(), any()))
-                .thenReturn(new StrategyOrderPlanBuilder.PlanResult(new CycleOrderStrategy.OrderPlan(null, null, List.of(orders)), null));
+                .thenReturn(new StrategyOrderPlanBuilder.PlanResult(new CycleOrderStrategy.OrderPlan(PlanState.NONE, List.of(orders)), null));
     }
 
     @Test
@@ -720,7 +721,7 @@ class TradingPreviewServiceTest {
         when(strategyCyclePort.findLatestByStrategyIds(List.of(mockStrategy.id()))).thenReturn(Map.of(mockStrategy.id(), mockCycle));
         when(planBuilder.build(eq(mockStrategy), any(), eq(mockCycle), any(), any()))
                 .thenReturn(new StrategyOrderPlanBuilder.PlanResult(
-                        new CycleOrderStrategy.OrderPlan(null, null, List.of(buyOrder(StrategyTicker.SOXL, 8, "38.04"))), null));
+                        new CycleOrderStrategy.OrderPlan(PlanState.NONE, List.of(buyOrder(StrategyTicker.SOXL, 8, "38.04"))), null));
 
         Map<UUID, NextOrdersPreview> result = service.previewBatch(mock.id(), mock.userId());
 
@@ -867,7 +868,7 @@ class TradingPreviewServiceTest {
         when(strategyCyclePort.findLatestByStrategyIds(List.of(mockStrategy.id()))).thenReturn(Map.of(mockStrategy.id(), mockCycle));
         when(planBuilder.build(eq(mockStrategy), any(), eq(mockCycle), any(), any()))
                 .thenReturn(new StrategyOrderPlanBuilder.PlanResult(
-                        new CycleOrderStrategy.OrderPlan(null, null, List.of(sellOrder(StrategyTicker.SOXL, 5, "40.00"))), null));
+                        new CycleOrderStrategy.OrderPlan(PlanState.NONE, List.of(sellOrder(StrategyTicker.SOXL, 5, "40.00"))), null));
 
         Map<UUID, NextOrdersPreview> result = service.previewBatch(mock.id(), mock.userId());
 

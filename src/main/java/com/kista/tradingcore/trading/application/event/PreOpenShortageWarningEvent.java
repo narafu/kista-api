@@ -8,7 +8,7 @@ import java.time.LocalDate;
 import java.util.List;
 import java.util.UUID;
 
-// 개장 전 부족 경고 — 개장 배치(22:00) 전에 미리보기와 같은 판정으로 계좌별 부족을 모아 사용자에게 알린다(조회 전용, 주문 경로와 무관)
+// 개장 전 부족 경고 — 개장 배치(개장 시각) 전에 미리보기와 같은 판정으로 계좌별 부족을 모아 사용자에게 알린다(조회 전용, 주문 경로와 무관)
 public record PreOpenShortageWarningEvent(
         UUID userId,             // 알림 수신자(계좌 소유자)
         String accountNickname,  // 알림 표기

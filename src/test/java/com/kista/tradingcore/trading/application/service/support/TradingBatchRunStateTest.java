@@ -14,33 +14,32 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 class TradingBatchRunStateTest {
 
     @Test
-    void requestStop_whileSleeping_interruptsImmediately() throws Exception {
+    void requestStop_whileWaiting_interruptsImmediately() throws Exception {
         TradingBatchRunState state = new TradingBatchRunState();
-        CountDownLatch sleeping = new CountDownLatch(1);
+        CountDownLatch waiting = new CountDownLatch(1);
         AtomicReference<Throwable> thrown = new AtomicReference<>();
         Thread batch = Thread.ofVirtual().start(() -> {
             try {
                 state.track(() -> {
-                    sleeping.countDown();
-                    state.sleep(Duration.ofHours(1));
+                    waiting.countDown();
+                    new CountDownLatch(1).await(); // 임계구역 밖 대기 — 종료 요청의 인터럽트로만 풀린다
                 });
             } catch (Throwable t) {
                 thrown.set(t);
             }
         });
-        sleeping.await(5, TimeUnit.SECONDS);
-        Thread.sleep(50); // sleep 진입 대기
+        waiting.await(5, TimeUnit.SECONDS);
 
         boolean stoppedCleanly = state.requestStop(Duration.ofSeconds(5));
 
         batch.join(5_000);
         assertThat(stoppedCleanly).isTrue();
         assertThat(thrown.get()).isInstanceOf(InterruptedException.class);
-        assertThat(state.isStopping()).isTrue();
+        assertThatThrownBy(() -> state.track(() -> {})).isInstanceOf(InterruptedException.class); // 종료 요청 상태 유지
     }
 
     @Test
-    void requestStop_whileCritical_waitsUntilCriticalEnds_thenInterruptsNextSleep() throws Exception {
+    void requestStop_whileCritical_waitsUntilCriticalEnds_thenInterruptsNextWait() throws Exception {
         TradingBatchRunState state = new TradingBatchRunState();
         CountDownLatch inCritical = new CountDownLatch(1);
         CountDownLatch releaseCritical = new CountDownLatch(1);
@@ -55,7 +54,7 @@ class TradingBatchRunStateTest {
                         criticalCompleted.set(true);
                         return null;
                     });
-                    state.sleep(Duration.ofHours(1)); // 임계구역 뒤 대기 — 종료 요청으로 즉시 중단돼야 함
+                    new CountDownLatch(1).await(); // 임계구역 뒤 대기 — 종료 요청으로 즉시 중단돼야 함
                 });
             } catch (Throwable t) {
                 thrown.set(t);
@@ -98,11 +97,10 @@ class TradingBatchRunStateTest {
     }
 
     @Test
-    void sleep_afterStopRequestedWithoutBatch_throwsImmediately() {
+    void requestStop_withoutBatch_returnsTrue() {
         TradingBatchRunState state = new TradingBatchRunState();
-        assertThat(state.requestStop(Duration.ZERO)).isTrue(); // 실행 중 배치 없음
 
-        assertThatThrownBy(() -> state.sleep(Duration.ofHours(1))).isInstanceOf(InterruptedException.class);
+        assertThat(state.requestStop(Duration.ZERO)).isTrue(); // 실행 중 배치 없음
     }
 
     @Test
@@ -154,12 +152,41 @@ class TradingBatchRunStateTest {
     }
 
     @Test
-    void sleep_whenStopping_clearsInterruptFlag() {
+    void critical_whenStopping_clearsInterruptFlag() throws Exception {
         TradingBatchRunState state = new TradingBatchRunState();
-        state.requestStop(Duration.ZERO);
-        Thread.currentThread().interrupt(); // 비sleep 구간에서 받은 인터럽트
+        CountDownLatch tracked = new CountDownLatch(1);
+        CountDownLatch go = new CountDownLatch(1);
+        AtomicReference<Throwable> thrown = new AtomicReference<>();
+        AtomicBoolean interruptedAfter = new AtomicBoolean(true);
+        Thread batch = Thread.ofVirtual().start(() -> {
+            try {
+                state.track(() -> {
+                    tracked.countDown();
+                    while (true) { // 종료 요청의 인터럽트를 받아도 진행
+                        try {
+                            go.await();
+                            break;
+                        } catch (InterruptedException _) {
+                        }
+                    }
+                    Thread.currentThread().interrupt(); // 임계구역 밖에서 받은 인터럽트
+                    try {
+                        state.critical(() -> null);
+                    } finally {
+                        interruptedAfter.set(Thread.currentThread().isInterrupted());
+                    }
+                });
+            } catch (Throwable t) {
+                thrown.set(t);
+            }
+        });
+        tracked.await(5, TimeUnit.SECONDS);
 
-        assertThatThrownBy(() -> state.sleep(Duration.ofHours(1))).isInstanceOf(InterruptedException.class);
-        assertThat(Thread.currentThread().isInterrupted()).isFalse(); // 후속 알림 HTTP가 인터럽트로 실패하지 않도록
+        state.requestStop(Duration.ofSeconds(1));
+        go.countDown();
+        batch.join(5_000);
+
+        assertThat(thrown.get()).isInstanceOf(InterruptedException.class);
+        assertThat(interruptedAfter).isFalse(); // 후속 알림 HTTP가 인터럽트로 실패하지 않도록
     }
 }

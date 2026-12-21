@@ -1,4 +1,4 @@
-## com.kista.api.ops (`:api`)
+## com.kista.api.ops
 
 Spring Modulith 모듈(CLOSED, id `ops`) — 옛 `api.admin`. 관리자 조회·정정·감사·오류 로그·런타임 설정. R5에서 리스너 2개도 `adapter/in/event`로 옮겼다. "api"는 `RuntimeConfigService` 하나(시그니처 타입 propagate), 나머지 internal.
 

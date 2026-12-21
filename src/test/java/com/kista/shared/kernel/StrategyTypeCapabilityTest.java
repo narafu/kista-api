@@ -55,10 +55,32 @@ class StrategyTypeCapabilityTest {
         }
     }
 
+    // 사이클 동작 플래그 7개 — CycleOrderStrategy default 메서드에서 옮겨 온 값 그대로 (03 T2)
+    @org.junit.jupiter.params.ParameterizedTest(name = "{0}")
+    @org.junit.jupiter.params.provider.CsvSource({
+            // type,    prevClose, endsCycle, reverse, rollover, capsEach, fixesPrice, rounds
+            "INFINITE, true,      true,      true,    false,    false,    false,      false",
+            "PRIVACY,  true,      true,      false,   false,    true,     false,      false",
+            "VR,       true,      false,     false,   true,     false,    false,      false",
+            "DCA,      false,     false,     false,   false,    false,    true,       true"})
+    @DisplayName("사이클 동작 플래그는 타입별 상수로 정해진다")
+    void cycleFlags(StrategyType type, boolean prevClose, boolean endsCycle, boolean reverse, boolean rollover,
+                    boolean capsEach, boolean fixesPrice, boolean rounds) {
+        StrategyCapability c = type.capability();
+        assertThat(c.requiresPrevClose()).isEqualTo(prevClose);
+        assertThat(c.endsCycleOnLiquidation()).isEqualTo(endsCycle);
+        assertThat(c.tracksReverseMode()).isEqualTo(reverse);
+        assertThat(c.requiresRolloverCheck()).isEqualTo(rollover);
+        assertThat(c.capsIndividualOrders()).isEqualTo(capsEach);
+        assertThat(c.fixesPricesAtPlan()).isEqualTo(fixesPrice);
+        assertThat(c.recordsRounds()).isEqualTo(rounds);
+    }
+
     @Test
     @DisplayName("빈 availableTickers(Set.of())도 예외 없이 빈 집합으로 방어 복사한다")
     void emptyAvailableTickersIsAccepted() {
-        StrategyCapability c = StrategyCapability.basic(Set.of(), false, false, false, false, List.of(), Set.of(), false);
+        StrategyCapability c = StrategyCapability.basic(Set.of(), false, false, false, false, List.of(), Set.of(), false,
+                new StrategyCapability.CycleFlags(false, false, false, false, false, false, false));
         assertThat(c.availableTickers()).isEmpty();
         assertThat(c.divisionCounts()).isEmpty();
     }

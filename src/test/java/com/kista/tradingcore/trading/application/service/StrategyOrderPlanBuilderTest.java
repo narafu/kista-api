@@ -1,7 +1,12 @@
 package com.kista.tradingcore.trading.application.service;
+
+import com.kista.tradingcore.trading.application.service.kind.PlanRequest;
+import com.kista.tradingcore.matching.domain.model.PlanState;
+import com.kista.tradingcore.matching.domain.strategy.DcaInput;
 import com.kista.tradingcore.trading.application.service.support.TradingBalanceLoader;
 
 import com.kista.tradingcore.trading.domain.model.TradingAccount;
+import com.kista.tradingcore.trading.application.port.output.OrderPort;
 import com.kista.tradingcore.trading.domain.model.NextOrdersPreview.SkipReason;
 import com.kista.tradingcore.matching.domain.model.AccountBalance;
 import com.kista.tradingcore.privacy.domain.model.PrivacyTradeBase;
@@ -10,10 +15,7 @@ import com.kista.tradingcore.trading.domain.model.StrategyCycle;
 import com.kista.shared.kernel.StrategyTicker;
 import com.kista.tradingcore.privacy.application.port.output.PrivacyTradePort;
 import com.kista.tradingcore.broker.adapter.out.marketdata.MarketDataClient;
-import com.kista.tradingcore.matching.domain.strategy.CycleOrderStrategies;
 import com.kista.tradingcore.matching.domain.strategy.CycleOrderStrategy;
-import com.kista.tradingcore.matching.domain.strategy.VrCycleOrderStrategy;
-import com.kista.tradingcore.matching.domain.strategy.VrStrategy;
 import com.kista.tradingcore.support.TradingFixtures;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -33,6 +35,7 @@ import static com.kista.tradingcore.support.TradingFixtures.aStrategyCycle;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.ArgumentMatchers.nullable;
 import static org.mockito.Mockito.*;
 import com.kista.shared.kernel.StrategyType;
@@ -44,8 +47,8 @@ class StrategyOrderPlanBuilderTest {
     @Mock MarketDataClient marketData;
     @Mock PrivacyTradePort privacyTradePort;
     @Mock CycleOrderComputer orderComputer;
-    @Mock CycleOrderStrategies cycleOrderStrategies;
-    @Mock CycleOrderStrategy orderStrategy;
+    @Mock OrderPort orderPort;
+    @Mock DcaPlanInputCollector dcaInputCollector;
     @Mock PrivacyBaseGuard privacyBaseGuard;
 
     StrategyOrderPlanBuilder builder;
@@ -59,11 +62,13 @@ class StrategyOrderPlanBuilderTest {
             .startDate(LocalDate.now())
             .build();
     LocalDate today = LocalDate.now();
+    // 전일종가가 필요한 전략(INFINITE·PRIVACY·VR) 테스트에서 시세 호출 stub 대신 쓰는 캐시
+    static final Map<StrategyTicker, BigDecimal> PREV_CLOSES = Map.of(StrategyTicker.SOXL, new BigDecimal("21.00"));
 
     @BeforeEach
     void setUp() {
-        builder = new StrategyOrderPlanBuilder(balanceLoader, marketData, privacyTradePort, orderComputer, cycleOrderStrategies, privacyBaseGuard, null, null);
-        lenient().when(cycleOrderStrategies.of(strategy.type())).thenReturn(orderStrategy);
+        builder = new StrategyOrderPlanBuilder(balanceLoader, marketData, privacyTradePort, orderComputer, privacyBaseGuard,
+                orderPort, dcaInputCollector);
     }
 
     @Test
@@ -83,10 +88,10 @@ class StrategyOrderPlanBuilderTest {
         AccountBalance balance = new AccountBalance(10, new BigDecimal("20.00"), new BigDecimal("1000.00"));
         when(balanceLoader.tryLoadBalance(strategy))
                 .thenReturn(new TradingBalanceLoader.BalanceLoad(balance, null));
-        when(orderStrategy.requiresPrevClose()).thenReturn(true);
         when(marketData.requireLatestClose(StrategyTicker.SOXL)).thenReturn(new BigDecimal("21.00"));
-        CycleOrderStrategy.OrderPlan plan = new CycleOrderStrategy.OrderPlan(null, null, List.of());
-        when(orderComputer.compute(balance, strategy, new BigDecimal("21.00"), today, cycle, null, account.id(), null, null))
+        CycleOrderStrategy.OrderPlan plan = new CycleOrderStrategy.OrderPlan(PlanState.NONE, List.of());
+        when(orderComputer.compute(balance, account.id(),
+                new PlanRequest(strategy, cycle, today, new BigDecimal("21.00"), null, null, null)))
                 .thenReturn(Optional.of(plan));
 
         StrategyOrderPlanBuilder.PlanResult result = builder.build(strategy, account, cycle, today, Map.of());
@@ -109,15 +114,11 @@ class StrategyOrderPlanBuilderTest {
                 .startDate(today)
                 .build();
         AccountBalance balance = new AccountBalance(0, BigDecimal.ZERO, new BigDecimal("1000.00"));
-        CycleOrderStrategy vrOrderStrategy = new VrCycleOrderStrategy(new VrStrategy());
-
-        when(cycleOrderStrategies.of(vrStrategy.type())).thenReturn(vrOrderStrategy);
         when(balanceLoader.tryLoadBalance(vrStrategy))
                 .thenReturn(new TradingBalanceLoader.BalanceLoad(balance, null));
         when(marketData.requireLatestClose(StrategyTicker.TQQQ)).thenReturn(new BigDecimal("100.00"));
-        CycleOrderStrategy.OrderPlan plan = new CycleOrderStrategy.OrderPlan(null, null, List.of());
-        when(orderComputer.compute(eq(balance), eq(vrStrategy), nullable(BigDecimal.class),
-                eq(today), eq(vrCycle), eq(null), eq(account.id()), eq(null), eq(null)))
+        CycleOrderStrategy.OrderPlan plan = new CycleOrderStrategy.OrderPlan(PlanState.NONE, List.of());
+        when(orderComputer.compute(eq(balance), eq(account.id()), any(PlanRequest.class)))
                 .thenReturn(Optional.of(plan));
 
         StrategyOrderPlanBuilder.PlanResult result = builder.build(vrStrategy, account, vrCycle, today, Map.of());
@@ -125,21 +126,27 @@ class StrategyOrderPlanBuilderTest {
         assertThat(result.isSkip()).isFalse();
         assertThat(result.plan()).isSameAs(plan);
         verify(marketData).requireLatestClose(StrategyTicker.TQQQ);
-        verify(orderComputer).compute(balance, vrStrategy, new BigDecimal("100.00"),
-                today, vrCycle, null, account.id(), null, null);
+        verify(orderComputer).compute(balance, account.id(),
+                new PlanRequest(vrStrategy, vrCycle, today, new BigDecimal("100.00"), null, null, null));
     }
 
+    // 전일종가가 필요 없는 전략(DCA) — 시세 조회 없이 회차 입력만 수집해 계산한다
     @Test
     void build_skipsPrevCloseFetch_whenStrategyDoesNotRequireIt() {
+        Strategy dca = aStrategy().accountId(account.id()).type(StrategyType.DCA).ticker(StrategyTicker.QLD).build();
         AccountBalance balance = new AccountBalance(10, new BigDecimal("20.00"), new BigDecimal("1000.00"));
-        when(balanceLoader.tryLoadBalance(strategy))
+        when(balanceLoader.tryLoadBalance(dca))
                 .thenReturn(new TradingBalanceLoader.BalanceLoad(balance, null));
-        when(orderStrategy.requiresPrevClose()).thenReturn(false);
-        CycleOrderStrategy.OrderPlan plan = new CycleOrderStrategy.OrderPlan(null, null, List.of());
-        when(orderComputer.compute(balance, strategy, null, today, cycle, null, account.id(), null, null))
+        var dcaInputs = new DcaInput(List.of());
+        when(orderPort.findPlannedOrPlacedByCycleAndDate(cycle.id(), today)).thenReturn(List.of());
+        when(dcaInputCollector.collect(any(), eq(today), any(), eq(List.of()), isNull(), eq(balance)))
+                .thenReturn(new DcaCollected(dcaInputs, Map.of()));
+        CycleOrderStrategy.OrderPlan plan = new CycleOrderStrategy.OrderPlan(PlanState.NONE, List.of());
+        when(orderComputer.compute(balance, account.id(),
+                new PlanRequest(dca, cycle, today, null, null, null, dcaInputs)))
                 .thenReturn(Optional.of(plan));
 
-        StrategyOrderPlanBuilder.PlanResult result = builder.build(strategy, account, cycle, today, Map.of());
+        StrategyOrderPlanBuilder.PlanResult result = builder.build(dca, account, cycle, today, Map.of());
 
         assertThat(result.isSkip()).isFalse();
         verify(marketData, never()).requireLatestClose(any());
@@ -150,9 +157,9 @@ class StrategyOrderPlanBuilderTest {
         AccountBalance balance = new AccountBalance(10, new BigDecimal("20.00"), new BigDecimal("1000.00"));
         when(balanceLoader.tryLoadBalance(strategy))
                 .thenReturn(new TradingBalanceLoader.BalanceLoad(balance, null));
-        when(orderStrategy.requiresPrevClose()).thenReturn(true);
-        CycleOrderStrategy.OrderPlan plan = new CycleOrderStrategy.OrderPlan(null, null, List.of());
-        when(orderComputer.compute(balance, strategy, new BigDecimal("22.00"), today, cycle, null, account.id(), null, null))
+        CycleOrderStrategy.OrderPlan plan = new CycleOrderStrategy.OrderPlan(PlanState.NONE, List.of());
+        when(orderComputer.compute(balance, account.id(),
+                new PlanRequest(strategy, cycle, today, new BigDecimal("22.00"), null, null, null)))
                 .thenReturn(Optional.of(plan));
         Map<StrategyTicker, BigDecimal> prevCloseCache = Map.of(StrategyTicker.SOXL, new BigDecimal("22.00"));
 
@@ -168,10 +175,10 @@ class StrategyOrderPlanBuilderTest {
         AccountBalance balance = new AccountBalance(10, new BigDecimal("20.00"), new BigDecimal("1000.00"));
         when(balanceLoader.tryLoadBalance(strategy))
                 .thenReturn(new TradingBalanceLoader.BalanceLoad(balance, null));
-        when(orderStrategy.requiresPrevClose()).thenReturn(true);
         when(marketData.requireLatestClose(StrategyTicker.SOXL)).thenReturn(new BigDecimal("21.00"));
-        CycleOrderStrategy.OrderPlan plan = new CycleOrderStrategy.OrderPlan(null, null, List.of());
-        when(orderComputer.compute(balance, strategy, new BigDecimal("21.00"), today, cycle, null, account.id(), null, null))
+        CycleOrderStrategy.OrderPlan plan = new CycleOrderStrategy.OrderPlan(PlanState.NONE, List.of());
+        when(orderComputer.compute(balance, account.id(),
+                new PlanRequest(strategy, cycle, today, new BigDecimal("21.00"), null, null, null)))
                 .thenReturn(Optional.of(plan));
 
         StrategyOrderPlanBuilder.PlanResult result = builder.build(strategy, account, cycle, today, Map.of());
@@ -185,11 +192,11 @@ class StrategyOrderPlanBuilderTest {
         AccountBalance balance = new AccountBalance(10, new BigDecimal("20.00"), new BigDecimal("1000.00"));
         when(balanceLoader.tryLoadBalance(strategy))
                 .thenReturn(new TradingBalanceLoader.BalanceLoad(balance, null));
-        when(orderStrategy.requiresPrevClose()).thenReturn(false);
-        when(orderComputer.compute(balance, strategy, null, today, cycle, null, account.id(), null, null))
+        when(orderComputer.compute(balance, account.id(),
+                new PlanRequest(strategy, cycle, today, new BigDecimal("21.00"), null, null, null)))
                 .thenReturn(Optional.empty());
 
-        StrategyOrderPlanBuilder.PlanResult result = builder.build(strategy, account, cycle, today, Map.of());
+        StrategyOrderPlanBuilder.PlanResult result = builder.build(strategy, account, cycle, today, PREV_CLOSES);
 
         assertThat(result.isSkip()).isTrue();
         assertThat(result.skipReason()).isEqualTo(SkipReason.NO_PRIVACY_BASE);
@@ -202,12 +209,10 @@ class StrategyOrderPlanBuilderTest {
         PrivacyTradeBase base = new PrivacyTradeBase(
                 UUID.randomUUID(), new BigDecimal("20.00"), 10, BigDecimal.ZERO, new BigDecimal("20.00"), List.of());
         when(balanceLoader.tryLoadBalance(privacy)).thenReturn(new TradingBalanceLoader.BalanceLoad(balance, null));
-        when(cycleOrderStrategies.of(privacy.type())).thenReturn(orderStrategy);
-        when(orderStrategy.requiresPrevClose()).thenReturn(false);
         when(privacyTradePort.findTodayTrade(today)).thenReturn(Optional.of(base));
         when(privacyBaseGuard.usable(base)).thenReturn(false);
 
-        StrategyOrderPlanBuilder.PlanResult result = builder.build(privacy, account, cycle, today, Map.of());
+        StrategyOrderPlanBuilder.PlanResult result = builder.build(privacy, account, cycle, today, PREV_CLOSES);
 
         assertThat(result.isSkip()).isTrue();
         assertThat(result.skipReason()).isEqualTo(SkipReason.PRIVACY_BASE_BLOCKED);
@@ -220,16 +225,15 @@ class StrategyOrderPlanBuilderTest {
         AccountBalance balance = new AccountBalance(10, new BigDecimal("20.00"), new BigDecimal("1000.00"));
         PrivacyTradeBase base = new PrivacyTradeBase(
                 UUID.randomUUID(), new BigDecimal("20.00"), 10, BigDecimal.ZERO, new BigDecimal("20.00"), List.of());
-        CycleOrderStrategy.OrderPlan plan = new CycleOrderStrategy.OrderPlan(null, null, List.of());
+        CycleOrderStrategy.OrderPlan plan = new CycleOrderStrategy.OrderPlan(PlanState.NONE, List.of());
         when(balanceLoader.tryLoadBalance(privacy)).thenReturn(new TradingBalanceLoader.BalanceLoad(balance, null));
-        when(cycleOrderStrategies.of(privacy.type())).thenReturn(orderStrategy);
-        when(orderStrategy.requiresPrevClose()).thenReturn(false);
         when(privacyTradePort.findTodayTrade(today)).thenReturn(Optional.of(base));
         when(privacyBaseGuard.usable(base)).thenReturn(true);
-        when(orderComputer.compute(balance, privacy, null, today, cycle, base, account.id(), null, null))
+        when(orderComputer.compute(balance, account.id(),
+                new PlanRequest(privacy, cycle, today, new BigDecimal("21.00"), null, base, null)))
                 .thenReturn(Optional.of(plan));
 
-        StrategyOrderPlanBuilder.PlanResult result = builder.build(privacy, account, cycle, today, Map.of());
+        StrategyOrderPlanBuilder.PlanResult result = builder.build(privacy, account, cycle, today, PREV_CLOSES);
 
         assertThat(result.plan()).isSameAs(plan);
     }
@@ -239,12 +243,11 @@ class StrategyOrderPlanBuilderTest {
         Strategy privacy = aStrategy().accountId(account.id()).type(StrategyType.PRIVACY).build();
         AccountBalance balance = new AccountBalance(0, null, new BigDecimal("1000.00"));
         when(balanceLoader.tryLoadBalance(privacy)).thenReturn(new TradingBalanceLoader.BalanceLoad(balance, null));
-        when(cycleOrderStrategies.of(privacy.type())).thenReturn(orderStrategy);
-        when(orderStrategy.requiresPrevClose()).thenReturn(false);
-        when(orderComputer.compute(balance, privacy, null, today, cycle, null, account.id(), null, null))
+        when(orderComputer.compute(balance, account.id(),
+                new PlanRequest(privacy, cycle, today, new BigDecimal("21.00"), null, null, null)))
                 .thenThrow(new com.kista.tradingcore.matching.domain.strategy.PrivacyValuationException("FIDA 자산이 유효하지 않습니다."));
 
-        StrategyOrderPlanBuilder.PlanResult result = builder.build(privacy, account, cycle, today, Map.of());
+        StrategyOrderPlanBuilder.PlanResult result = builder.build(privacy, account, cycle, today, PREV_CLOSES);
 
         assertThat(result.plan()).isNull();
         assertThat(result.skipReason()).isEqualTo(SkipReason.PRIVACY_BASE_BLOCKED);

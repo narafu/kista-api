@@ -88,7 +88,7 @@ class TradingCandidatePlannerLedgerTest {
         when(orderPort.findPlannedOrPlacedByCycleAndDate(cycle.id(), DAY)).thenReturn(List.of(savedA));
 
         planner.saveAllocatedOrders(List.of(new TradingCandidatePlanner.CyclePlanCandidate(
-                new TradingCandidatePlanner.CycleState(ctx, null, null, null, null, null), List.of(slotA, slotB), true)), DAY);
+                new TradingCandidatePlanner.CycleState(ctx, null, null, null, null), List.of(slotA, slotB), true)), DAY);
 
         verify(orderPlanner).savePlannedOrders(List.of(slotB), account, cycle.id());
         verify(publisher, never()).publishEvent(any(InsufficientBalanceEvent.class));

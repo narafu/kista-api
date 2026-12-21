@@ -1,23 +1,23 @@
 package com.kista.tradingcore.trading.application.service;
 
-import com.kista.tradingcore.matching.domain.model.DcaStrategyConfig;
-import com.kista.tradingcore.matching.domain.model.StrategyVrDetail;
-import com.kista.tradingcore.trading.domain.model.CycleRestartPolicy;
+import com.kista.tradingcore.trading.application.port.output.CyclePositionPort;
+import com.kista.tradingcore.trading.application.port.output.StrategyCyclePort;
+import com.kista.tradingcore.trading.application.port.output.StrategyPort;
+import com.kista.tradingcore.trading.application.port.output.StrategyVersionPort;
+import com.kista.tradingcore.trading.application.service.kind.CreationDraft;
+import com.kista.tradingcore.trading.application.service.kind.CreationSaved;
+import com.kista.tradingcore.trading.application.service.kind.StrategyKinds;
+import com.kista.tradingcore.trading.domain.creation.ResolvedCreation;
+import com.kista.tradingcore.trading.domain.model.CyclePosition;
+import com.kista.tradingcore.trading.domain.model.Strategy;
+import com.kista.tradingcore.trading.domain.model.StrategyCycle;
 import com.kista.tradingcore.trading.domain.model.StrategyStatus;
-import com.kista.shared.kernel.StrategyType;
-import com.kista.tradingcore.trading.application.port.output.*;
-import com.kista.tradingcore.trading.domain.model.*;
-import com.kista.tradingcore.trading.domain.creation.StrategyCreationResolver.ResolvedCreation;
-import com.kista.tradingcore.trading.domain.creation.VrRampParams;
+import com.kista.tradingcore.trading.domain.model.StrategyVersion;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
-import java.math.BigDecimal;
-import java.time.LocalDate;
-import java.util.UUID;
-
-// 신규 전략 저장 5단계(strategy·version·detail·cycle·position)의 트랜잭션 경계 —
+// 신규 전략 저장(strategy·version·cycle·position + 종류별 상세)의 트랜잭션 경계 —
 // StrategyCreationService.register는 증권사 호출 때문에 NOT_SUPPORTED라, 저장만 이 빈의 @Transactional 하나로 묶는다.
 // 같은 클래스 내부 호출은 프록시를 우회하므로(self-invocation) 별도 빈으로 분리했다.
 @Component
@@ -26,45 +26,20 @@ class StrategyCreationPersister {
 
     private final StrategyPort strategyPort;
     private final StrategyVersionPort strategyVersionPort;
-    private final StrategyInfiniteDetailPort strategyInfiniteDetailPort;
-    private final VrStrategyDetailService vrStrategyDetailService;
     private final StrategyCyclePort strategyCyclePort;
     private final CyclePositionPort cyclePositionPort;
-    private final CyclePositionInfiniteDetailPort cyclePositionInfiniteDetailPort;
-    private final StrategyDcaDetailPort dcaDetailPort;
-
-    // 저장 입력 — 같은 타입 인자(BigDecimal 7)의 자리 바뀜을 막으려고 묶는다
-    // resolved: 런타임 정책이 해석한 ticker·divisionCount·VR 주기/밴드/적립액, ramp: VR 등록일 때만 non-null,
-    // vrValue: VR V값(override 반영) — 비VR은 null, dca: DCA 등록일 때만 non-null
-    record Draft(UUID accountId, StrategyType type, CycleRestartPolicy cycleRestart, ResolvedCreation resolved,
-                 VrRampParams ramp, BigDecimal initialDeposit, BigDecimal initialHoldings, BigDecimal initialAvgPrice,
-                 BigDecimal marketPrice, BigDecimal startAmount, BigDecimal openAmount, BigDecimal vrValue, LocalDate scheduledStart,
-                 DcaStrategyConfig dca) {}
+    private final StrategyKinds strategyKinds; // 종류별 버전·사이클 상세 저장
 
     @Transactional
-    Strategy persist(Draft d) {
+    Strategy persist(CreationDraft d) {
         ResolvedCreation resolved = d.resolved();
-        // strategy → strategy_versions → 전략 타입별 detail 순 저장
+        // strategy → strategy_versions
         Strategy saved = strategyPort.save(new Strategy(null, d.accountId(), d.type(), StrategyStatus.ACTIVE, resolved.ticker(), d.cycleRestart()));
         StrategyVersion version = strategyVersionPort.save(
                 new StrategyVersion(null, saved.id(), strategyVersionPort.nextVersionNo(saved.id()), null)
         );
-        // default 없는 switch 식 — StrategyType 추가 시 여기서 컴파일 오류가 나 detail 저장 누락을 막는다
-        StrategyVrDetail vrDetail = switch (saved.type()) {
-            case INFINITE -> {
-                strategyInfiniteDetailPort.save(new StrategyInfiniteDetail(version.id(), resolved.divisionCount()));
-                yield null;
-            }
-            case VR -> vrStrategyDetailService.saveVersionDetail(
-                    version.id(), resolved.intervalWeeks(), resolved.bandWidth(), resolved.recurringAmount(), d.ramp());
-            case DCA -> {
-                dcaDetailPort.save(version.id(), d.dca()); // DCA 버전 규칙 (ruleKey는 호출부가 확정)
-                yield null;
-            }
-            case PRIVACY -> null; // version detail 없음
-        };
 
-        // strategy_cycles → cycle_positions → 전략 타입별 cycle_detail 순 저장
+        // strategy_cycles → cycle_positions
         // startAmount 산출 규칙은 호출부(StrategyCreationService) 소유
         StrategyCycle cycle = strategyCyclePort.save(StrategyCycle.start(saved.id(), version.id(), d.startAmount(), d.openAmount(), d.scheduledStart()));
 
@@ -74,11 +49,8 @@ class StrategyCreationPersister {
                         cycle.id(), d.initialDeposit(), d.initialHoldings(), d.initialAvgPrice(), d.marketPrice()))
                 : cyclePositionPort.save(CyclePosition.initialSnapshot(cycle.id(), d.initialDeposit()));
 
-        switch (saved.type()) {
-            case INFINITE -> cyclePositionInfiniteDetailPort.save(new CyclePositionInfiniteDetail(initialPosition.id(), false));
-            case VR -> vrStrategyDetailService.saveInitialCycleDetail(cycle.id(), d.vrValue(), vrDetail);
-            case PRIVACY, DCA -> { } // cycle detail 없음
-        }
+        // 종류별 버전 상세 → 사이클 상세 (PRIVACY는 없음)
+        strategyKinds.of(saved.type()).saveCreationDetail(new CreationSaved(saved, version, cycle, initialPosition), d);
         return saved;
     }
 }

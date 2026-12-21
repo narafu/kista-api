@@ -11,7 +11,6 @@ import com.kista.tradingcore.trading.application.port.output.TradingBatchRunPort
 import com.kista.shared.kernel.Broker;
 import com.kista.tradingcore.trading.domain.model.OrderStatus;
 import com.kista.tradingcore.trading.application.event.TradingReportReadyEvent;
-import com.kista.tradingcore.trading.application.event.BatchInterruptedEvent;
 import com.kista.tradingcore.trading.application.event.CycleCompletedEvent;
 import com.kista.tradingcore.trading.application.event.InsufficientBalanceEvent;
 import com.kista.tradingcore.trading.application.event.MarketClosedEvent;
@@ -119,10 +118,7 @@ class TradingServiceTest {
     @Mock com.kista.tradingcore.broker.adapter.out.marketdata.MarketDataClient marketData; // 공용 시세 — 전일종가·확정종가
     AccountBudgetLock budgetLock = spy(new AccountBudgetLock()); // 배치 allocator 경로용 실제 락 + 구간 추적
 
-    static final DstInfo PAST_DST = new DstInfo(true,
-            Instant.now(FIXED).minusSeconds(3600),
-            Instant.now(FIXED).minusSeconds(1800),
-            Instant.now(FIXED).minusSeconds(7200)); // marketOpen도 과거로 설정해 대기 skip
+    static final LocalDate OPEN_TRADE_DATE = DstInfo.nextTradeDate(ZonedDateTime.now(FIXED)); // 개장 배치 거래일 — 스케줄러가 넘기는 값(04:30 경계)
 
     static final BigDecimal PRICE = new BigDecimal("22.00");
     static final LocalDate TODAY = LocalDate.now(FIXED); // 마감 배치 거래일
@@ -208,7 +204,7 @@ class TradingServiceTest {
                 new PrivacyCycleOrderStrategy(privacyStrategy),
                 new VrCycleOrderStrategy(vrStrategy),
                 new DcaCycleOrderStrategy())); // VR executeBatch 테스트용 · DCA 개장 주문 테스트용
-        CycleOrderComputer orderComputer = new CycleOrderComputer(
+        CycleOrderComputer orderComputer = TestCycleOrderComputers.create(
                 cycleStrategies, cycleHistoryPort, cyclePositionInfiniteDetailPort, strategyInfiniteDetailPort,
                 strategyCycleVrPort, strategyVrDetailPort, orderPort, mock(com.kista.tradingcore.broker.adapter.out.marketdata.MarketDataClient.class), mock(com.kista.tradingcore.calendar.application.port.output.MarketCalendarPort.class), mock(com.kista.tradingcore.trading.application.port.output.CycleCapitalEventPort.class));
         CycleRotationService rotationService = new CycleRotationService(
@@ -233,7 +229,7 @@ class TradingServiceTest {
         // CyclePositionPersistor: 포지션 스냅샷 저장 책임 분리 (TradingReporter에서 추출)
         CyclePositionPersistor positionPersistor = new CyclePositionPersistor(
                 cycleHistoryPort, cyclePositionInfiniteDetailPort, strategyInfiniteDetailPort,
-                strategyCyclePort, rotationService, cycleStrategies, vrRolloverService, batchRunPort,
+                strategyCyclePort, rotationService, vrRolloverService, batchRunPort,
                 org.springframework.transaction.support.TransactionOperations.withoutTransaction());
         reporter = spy(new TradingReporter(
                 tossExecutionPort, brokerOrderPort, orderPort,
@@ -277,7 +273,7 @@ class TradingServiceTest {
                 marketEventNotifier,
                 parallelRunner,
                 batchGuard, candidatePlanner, batchRunPort, runState, balanceLoader,
-                new PrivacyBaseGuard(privacyValidation, eventPublisher), cycleStrategies, cycleHistoryPort, FIXED);
+                new PrivacyBaseGuard(privacyValidation, eventPublisher), cycleHistoryPort, FIXED);
         service = serviceWith.apply(new TradingParallelRunner(0)); // 순차 모드 — 기존 테스트 결정성 보존
         // 기준표 장전 점검 기본값: 이슈 없음 — 가드 발동 시나리오만 개별 stub
         lenient().when(privacyValidation.inspect(any(PrivacyTradeBase.class)))
@@ -527,13 +523,13 @@ class TradingServiceTest {
 
     // 개장 접수도 입력 순서와 무관하게 같은 계좌의 AT_OPEN 주문을 Strategy.PLACEMENT_ORDER대로 접수한다
     @Test
-    void placeOpenOrders_sameAccount_placesInPlacementOrder() throws InterruptedException {
+    void placeOpen_sameAccount_placesInPlacementOrder() throws InterruptedException {
         SameAccountPair pair = stubSameAccountPair(OrderTiming.AT_OPEN);
         when(orderPort.findAtOpenPlannedByCycleAndDate(eq(pair.earlierCycle().id()), any())).thenReturn(List.of(pair.earlierPlanned()));
         when(orderPort.findAtOpenPlannedByCycleAndDate(eq(pair.laterCycle().id()), any())).thenReturn(List.of(pair.laterPlanned()));
         when(brokerOrderPort.place(any(), eq(ACCOUNT_REF))).thenReturn(brokerResult("ORD-001"));
 
-        service.placeOpenOrders(pair.contextsLaterFirst(), PAST_DST);
+        service.placeOpen(pair.contextsLaterFirst(), OPEN_TRADE_DATE);
 
         InOrder inOrder = inOrder(brokerOrderPort);
         inOrder.verify(brokerOrderPort).place(argThat(i -> i.ticker() == StrategyTicker.SOXL), eq(ACCOUNT_REF));
@@ -665,10 +661,10 @@ class TradingServiceTest {
                         && e.userId().equals(USER.userId()) && e.accountId().equals(ACCOUNT.id())));
     }
 
-    // ── placeOpenOrders 테스트 ────────────────────────────────────────────────
+    // ── placeOpen 테스트 ────────────────────────────────────────────────
 
     @Test
-    void placeOpenOrders_savesAllOrdersAndPlacesSellsOnly() throws InterruptedException {
+    void placeOpen_savesAllOrdersAndPlacesSellsOnly() throws InterruptedException {
         // AT_OPEN SELL 주문은 개장 시 선접수. AT_CLOSE BUY는 stale-cap 방지를 위해 마감 스케쥴러 전담이라
         // 전략 계산 결과에 섞여 있어도 개장 경로에서는 저장 대상에서 제외돼야 한다 (회귀 가드).
         BigDecimal prevClose = new BigDecimal("19.00");
@@ -727,7 +723,7 @@ class TradingServiceTest {
                 .thenReturn(List.of(sellPlanned)); // AT_OPEN SELL만 반환 — placement 필터로 선접수 대상 결정
         when(brokerOrderPort.place(any(), eq(ACCOUNT_REF))).thenReturn(brokerResult(sellPlacedToss.externalOrderId()));
 
-        service.placeOpenOrders(List.of(new BatchContext(STRATEGY, STRATEGY_CYCLE, ACCOUNT, USER)), PAST_DST);
+        service.placeOpen(List.of(new BatchContext(STRATEGY, STRATEGY_CYCLE, ACCOUNT, USER)), OPEN_TRADE_DATE);
 
         // AT_OPEN SELL만 저장 — 후보에 섞여 있던 AT_CLOSE BUY는 개장 경로에서 제외돼야 한다
         verify(orderPort).saveAll(argThat(saved -> saved.size() == 1
@@ -741,7 +737,7 @@ class TradingServiceTest {
     }
 
     @Test
-    void placeOpenOrders_existingAtCloseBuy_doesNotBlockMissingAtOpenSell() throws InterruptedException {
+    void placeOpen_existingAtCloseBuy_doesNotBlockMissingAtOpenSell() throws InterruptedException {
         // 기존 AT_CLOSE BUY는 반대 timing/direction 슬롯인 AT_OPEN SELL 생성을 막지 않는다.
         UUID sellPlannedId = UUID.randomUUID();
         Order existingBuy = anOrder()
@@ -795,7 +791,7 @@ class TradingServiceTest {
                 .thenReturn(List.of(sellPlanned));
         when(brokerOrderPort.place(any(), eq(ACCOUNT_REF))).thenReturn(brokerResult(sellPlacedToss.externalOrderId()));
 
-        service.placeOpenOrders(List.of(new BatchContext(STRATEGY, STRATEGY_CYCLE, ACCOUNT, USER)), PAST_DST);
+        service.placeOpen(List.of(new BatchContext(STRATEGY, STRATEGY_CYCLE, ACCOUNT, USER)), OPEN_TRADE_DATE);
 
         verify(orderPort).saveAll(argThat(saved -> saved.size() == 1
                 && saved.getFirst().timing() == OrderTiming.AT_OPEN
@@ -805,7 +801,7 @@ class TradingServiceTest {
     }
 
     @Test
-    void placeOpenOrders_insufficientBalance_notifiesUserAndSkipsSave() throws InterruptedException {
+    void placeOpen_insufficientBalance_notifiesUserAndSkipsSave() throws InterruptedException {
         // 매수 금액 초과 → 전략 원장 부족 → 사용자 알람, 저장 건너뜀
         // AT_CLOSE는 이제 개장 스케쥴러에서 생성되지 않음(close 전담) — AT_OPEN BUY로 대체
         BigDecimal prevClose = new BigDecimal("19.00");
@@ -829,7 +825,7 @@ class TradingServiceTest {
                 .thenReturn(List.of());
         // 원장 부족: BUY $50,000 > 전략 원장
 
-        service.placeOpenOrders(List.of(new BatchContext(STRATEGY, STRATEGY_CYCLE, ACCOUNT, USER)), PAST_DST);
+        service.placeOpen(List.of(new BatchContext(STRATEGY, STRATEGY_CYCLE, ACCOUNT, USER)), OPEN_TRADE_DATE);
 
         // 예수금 부족 — 사용자 알람 발송
         verify(eventPublisher).publishEvent(new InsufficientBalanceEvent(USER.userId(), ACCOUNT.id(), ACCOUNT.nickname(), 0, null, StrategyTicker.SOXL, StrategyType.INFINITE, 0, false, OrderDirection.BUY));
@@ -863,7 +859,7 @@ class TradingServiceTest {
         when(orderPort.findPlannedOrPlacedByCycleAndDate(eq(STRATEGY_CYCLE.id()), any()))
                 .thenReturn(List.of());
 
-        service.placeOpenOrders(List.of(new BatchContext(STRATEGY, STRATEGY_CYCLE, ACCOUNT, USER)), PAST_DST);
+        service.placeOpen(List.of(new BatchContext(STRATEGY, STRATEGY_CYCLE, ACCOUNT, USER)), OPEN_TRADE_DATE);
 
         verify(orderPort).saveAll(argThat(saved -> saved.size() == 1 && saved.getFirst().direction() == OrderDirection.SELL));
         verify(eventPublisher, never()).publishEvent(any(InsufficientBalanceEvent.class));
@@ -871,7 +867,7 @@ class TradingServiceTest {
     }
 
     @Test
-    void placeOpenOrders_saveFailureWithoutExistingOrders_skipsAtOpenPlacement() throws InterruptedException {
+    void placeOpen_saveFailureWithoutExistingOrders_skipsAtOpenPlacement() throws InterruptedException {
         RuntimeException saveFailure = new RuntimeException("save failed");
         Order sell = anOrder()
                 .id(null)
@@ -893,7 +889,7 @@ class TradingServiceTest {
                 .thenReturn(List.of());
         doThrow(saveFailure).when(orderPort).saveAll(anyList());
 
-        service.placeOpenOrders(List.of(new BatchContext(STRATEGY, STRATEGY_CYCLE, ACCOUNT, USER)), PAST_DST);
+        service.placeOpen(List.of(new BatchContext(STRATEGY, STRATEGY_CYCLE, ACCOUNT, USER)), OPEN_TRADE_DATE);
 
         verify(eventPublisher).publishEvent(argThat((Object ev) -> ev instanceof TradingErrorEvent tee
                 && tee.userId() == null && tee.message().equals(saveFailure.getMessage())));
@@ -902,7 +898,7 @@ class TradingServiceTest {
     }
 
     @Test
-    void placeOpenOrders_cappedBuyExceedsBudget_savesOnlyApprovedSell() throws InterruptedException {
+    void placeOpen_cappedBuyExceedsBudget_savesOnlyApprovedSell() throws InterruptedException {
         // AT_CLOSE는 이제 개장 스케쥴러에서 생성되지 않음(close 전담) — AT_OPEN BUY로 대체
         Order originalBuy = anOrder()
                 .id(null)
@@ -951,7 +947,7 @@ class TradingServiceTest {
                 .holdings(BigDecimal.valueOf(10))
                 .build()));
 
-        service.placeOpenOrders(List.of(new BatchContext(STRATEGY, STRATEGY_CYCLE, ACCOUNT, USER)), PAST_DST);
+        service.placeOpen(List.of(new BatchContext(STRATEGY, STRATEGY_CYCLE, ACCOUNT, USER)), OPEN_TRADE_DATE);
 
         verify(orderPort).saveAll(argThat(saved -> saved.size() == 1
                 && saved.getFirst().direction() == OrderDirection.SELL));
@@ -1016,9 +1012,9 @@ class TradingServiceTest {
                 .thenReturn(List.of(buyTemplate(StrategyTicker.SOXL, "90.00", OrderTiming.AT_OPEN).toPlanned()));
         when(privacyStrategy.buildOrders(any(), any(), any())).thenReturn(List.of(privacyBuy.toPlanned()));
 
-        service.placeOpenOrders(List.of(
+        service.placeOpen(List.of(
                 new BatchContext(privacy, privacyCycle, ACCOUNT, USER),
-                new BatchContext(infinite, infiniteCycle, ACCOUNT, USER)), PAST_DST);
+                new BatchContext(infinite, infiniteCycle, ACCOUNT, USER)), OPEN_TRADE_DATE);
 
         verify(orderPort).saveAll(argThat(saved -> saved.stream()
                 .allMatch(order -> order.strategyCycleId().equals(infiniteCycle.id()))));
@@ -1030,13 +1026,13 @@ class TradingServiceTest {
         verifyNoInteractions(sellableQuantityPort); // 계획 단계는 판매가능수량을 조회하지 않는다
     }
 
-    // Task 4: AT_OPEN 접수 경로(placeOpenOrders)도 AT_CLOSE 접수(placeAll)와 동일한 BUY cap 정책을 적용해야 한다.
+    // Task 4: AT_OPEN 접수 경로(placeOpen)도 AT_CLOSE 접수(placeAll)와 동일한 BUY cap 정책을 적용해야 한다.
     // 시나리오: 최초 계획 시점(currentPrice=100.00, cap=105.00)엔 사다리 BUY(90.00)가 cap 이하라 그대로 PLANNED 저장되지만,
     // 개장 대기 이후 재조회한 최신가(80.00)로 cap이 84.00까지 좁아져 저장돼 있던 90.00 주문이 새로 cap을 초과하게 된다.
     // 이 staleness를 orderExecutor.placeAtOpenOrders()의 AT_OPEN 스코프 보정(capVrIfNeededAtOpen)이 잡아야 한다
     // (수정 전에는 placeGiven()이 캡 보정 없이 그대로 접수해 89.00 초과 주문이 그대로 증권사에 나갔다).
     @Test
-    void placeOpenOrders_vrLadderBuyStalePrice_appliesCapAtOpenBeforePlacing() throws InterruptedException {
+    void placeOpen_vrLadderBuyStalePrice_appliesCapAtOpenBeforePlacing() throws InterruptedException {
         Strategy vr = aStrategy().accountId(ACCOUNT.id()).type(StrategyType.VR).ticker(StrategyTicker.TQQQ).build();
         StrategyCycle vrCycle = aStrategyCycle()
                 .strategyId(vr.id())
@@ -1141,7 +1137,7 @@ class TradingServiceTest {
                 .thenReturn(List.of(cappedPlanned));
         when(brokerOrderPort.place(eq(instructionOf(cappedPlanned)), eq(ACCOUNT_REF))).thenReturn(brokerResult("ORD-VR-OPEN-CAP"));
 
-        service.placeOpenOrders(List.of(new BatchContext(vr, vrCycle, ACCOUNT, USER)), PAST_DST);
+        service.placeOpen(List.of(new BatchContext(vr, vrCycle, ACCOUNT, USER)), OPEN_TRADE_DATE);
 
         // 접수 전 AT_OPEN 스코프 캡 재산정이 새 cap(84.00)으로 호출됐는지 확인 — stale 90.00 주문을 잡아낸 증거
         // 총액 증가라 원장 예산 요청(1차)·반영(2차)으로 2회 재산정
@@ -1157,7 +1153,7 @@ class TradingServiceTest {
     }
 
     @Test
-    void placeOpenOrders_noSellOrders_skipsTossPlace() throws InterruptedException {
+    void placeOpen_noSellOrders_skipsTossPlace() throws InterruptedException {
         // 후반 최종회차 등 SELL 없음 — Toss 접수 0건 (정상)
         // AT_CLOSE는 이제 개장 스케쥴러에서 생성되지 않음(close 전담) — AT_OPEN BUY만 있는 시나리오로 대체
         BigDecimal prevClose = new BigDecimal("19.00");
@@ -1179,7 +1175,7 @@ class TradingServiceTest {
                 .thenReturn(List.of(buyTemplate.toPlanned()));
         // findAtOpenPlannedByCycleAndDate 미스텁 → Mockito 기본값 빈 목록 → Toss 접수 없음
 
-        service.placeOpenOrders(List.of(new BatchContext(STRATEGY, STRATEGY_CYCLE, ACCOUNT, USER)), PAST_DST);
+        service.placeOpen(List.of(new BatchContext(STRATEGY, STRATEGY_CYCLE, ACCOUNT, USER)), OPEN_TRADE_DATE);
 
         verify(orderPort).saveAll(anyList());
         verify(brokerOrderPort, never()).place(any(), any());
@@ -1230,33 +1226,11 @@ class TradingServiceTest {
         stubOpenBatchBasics(account.brokerRef());
         BatchContext ctx = dcaContext(account);
 
-        service.placeOpenOrders(List.of(ctx), PAST_DST);
+        service.placeOpen(List.of(ctx), OPEN_TRADE_DATE);
 
         InOrder inOrder = inOrder(tradingUserProfilePort, brokerOrderPort);
         inOrder.verify(tradingUserProfilePort).findAllActive();
         inOrder.verify(brokerOrderPort).place(any(), eq(account.brokerRef()));
-    }
-
-    @Test
-    void placeOpenOrders_interruptedAtMarketOpenWait_notifiesAllContextUsersAndRethrows() {
-        // marketOpen을 충분히 미래로 설정 → waitUntilMarketOpen(now)이 양수 → Thread.sleep 호출 즉시 인터럽트 플래그로 예외(실제 대기 없음).
-        // 300ms였을 땐 느린 CI에서 setup이 그보다 오래 걸려 대기 0 → sleep 미호출로 간헐 실패했다
-        DstInfo interruptingDst = new DstInfo(true,
-                Instant.now(FIXED).minusSeconds(3600),
-                Instant.now(FIXED).minusSeconds(1800),
-                Instant.now(FIXED).plusSeconds(60));
-
-        when(marketCalendarPort.isMarketOpen(any())).thenReturn(true);
-        stubStartSnapshots(ACCOUNT_REF, Map.of(StrategyTicker.SOXL, new PriceSnapshot(PRICE, PRICE)));
-
-        Thread.currentThread().interrupt();
-
-        List<BatchContext> contexts = List.of(new BatchContext(STRATEGY, STRATEGY_CYCLE, ACCOUNT, USER));
-        assertThrows(InterruptedException.class, () -> service.placeOpenOrders(contexts, interruptingDst));
-
-        verify(eventPublisher).publishEvent(new BatchInterruptedEvent(USER.userId(), ACCOUNT.id(), ACCOUNT.nickname()));
-        // 대기 단계에서 인터럽트되므로 order 생성·접수 루프는 시작조차 하지 않아야 함
-        verify(orderPort, never()).saveAll(anyList());
     }
 
     @Test
@@ -1679,7 +1653,7 @@ class TradingServiceTest {
     }
 
     @Test
-    void placeOpenOrders_existingCompleteAtCloseBuyLegs_doesNotSkipMissingAtOpenSell() throws InterruptedException {
+    void placeOpen_existingCompleteAtCloseBuyLegs_doesNotSkipMissingAtOpenSell() throws InterruptedException {
         Order avg = anOrder()
                 .accountId(ACCOUNT.id())
                 .strategyCycleId(STRATEGY_CYCLE.id())
@@ -1734,7 +1708,7 @@ class TradingServiceTest {
         when(brokerOrderPort.place(eq(instructionOf(sellPlanned)), eq(ACCOUNT_REF)))
                 .thenReturn(brokerResult("ORD-OPEN-SELL"));
 
-        service.placeOpenOrders(List.of(new BatchContext(STRATEGY, STRATEGY_CYCLE, ACCOUNT, USER)), PAST_DST);
+        service.placeOpen(List.of(new BatchContext(STRATEGY, STRATEGY_CYCLE, ACCOUNT, USER)), OPEN_TRADE_DATE);
 
         verify(infiniteStrategy).buildOrders(any(InfinitePosition.class), any(LocalDate.class));
         verify(orderPort).saveAll(argThat(saved -> saved.size() == 1
@@ -2059,7 +2033,7 @@ class TradingServiceTest {
 
     // 개장 배치 장전 가드 — MISSING_SELL 기준표면 신규 PRIVACY 주문을 만들지 않고 "개장 배치" 알림
     @Test
-    void placeOpenOrders_privacyBaseWithIssues_noExistingOrders_placesNothing() throws InterruptedException {
+    void placeOpen_privacyBaseWithIssues_noExistingOrders_placesNothing() throws InterruptedException {
         Strategy privacy = aStrategy().accountId(ACCOUNT.id()).type(StrategyType.PRIVACY).build();
         StrategyCycle privacyCycle = aStrategyCycle()
                 .strategyId(privacy.id())
@@ -2085,7 +2059,7 @@ class TradingServiceTest {
         when(privacyValidation.inspect(missingSellBase)).thenReturn(missingSellReport());
         lenient().when(orderPort.findPlannedOrPlacedByCycleAndDate(eq(privacyCycle.id()), any())).thenReturn(List.of());
 
-        service.placeOpenOrders(List.of(new BatchContext(privacy, privacyCycle, ACCOUNT, USER)), PAST_DST);
+        service.placeOpen(List.of(new BatchContext(privacy, privacyCycle, ACCOUNT, USER)), OPEN_TRADE_DATE);
 
         verify(privacyStrategy, never()).buildOrders(any(), any(), any());
         verify(orderPort, never()).saveAll(anyList());
@@ -2474,7 +2448,7 @@ class TradingServiceTest {
         CyclePosition vrOpening = CyclePosition.cycleStartSnapshot(
                 vrCycle.id(), new BigDecimal("5000.00"), new BigDecimal("22.00"));
 
-        // VR 사이클·버전 상세 — CycleOrderComputer에서 VrInputs 조립 시 조회됨
+        // VR 사이클·버전 상세 — CycleOrderComputer에서 VrInput 조립 시 조회됨
         StrategyCycleVrDetail cycleVr = new StrategyCycleVrDetail(
                 vrCycle.id(), new BigDecimal("1000.00"), 10, new BigDecimal("2500.00"), 0L);
         StrategyVrDetail vrDetail = new StrategyVrDetail(vrVersionId, 4, new BigDecimal("15.00"), 0,
@@ -2510,7 +2484,7 @@ class TradingServiceTest {
         when(cycleHistoryPort.findLatestOneByStrategyId(vrStrat.id())).thenReturn(Optional.of(vrHistory));
         when(cycleHistoryPort.findFirstOne(vrCycle.id())).thenReturn(Optional.of(vrOpening));
         when(orderPort.findPlannedOrPlacedByCycleAndDate(eq(vrCycle.id()), any())).thenReturn(List.of());
-        // VR 전용 포트 — CycleOrderComputer가 VrInputs 조립 시 호출
+        // VR 전용 포트 — CycleOrderComputer가 VrInput 조립 시 호출
         when(strategyCycleVrPort.findByCycleId(vrCycle.id())).thenReturn(Optional.of(cycleVr));
         when(strategyVrDetailPort.findByStrategyVersionId(vrVersionId)).thenReturn(Optional.of(vrDetail));
         when(orderPort.sumFilledBuyAmountByCycleId(vrCycle.id())).thenReturn(BigDecimal.ZERO);
@@ -2524,7 +2498,7 @@ class TradingServiceTest {
 
         placeAndReport(List.of(new BatchContext(vrStrat, vrCycle, ACCOUNT, USER)), TODAY);
 
-        // VR 전용 포트 호출 검증 — CycleOrderComputer가 VrInputs를 올바르게 조립했음을 확인
+        // VR 전용 포트 호출 검증 — CycleOrderComputer가 VrInput를 올바르게 조립했음을 확인
         verify(strategyCycleVrPort).findByCycleId(vrCycle.id());
         verify(strategyVrDetailPort).findByStrategyVersionId(vrVersionId);
         verify(orderPort).sumFilledBuyAmountByCycleId(vrCycle.id());
@@ -2597,7 +2571,7 @@ class TradingServiceTest {
                 .withLeg("TEST_" + ticker + "_" + timing + "_BUY_" + amount.replace(".", "_"));
     }
 
-    // ── filterScheduledStart 경계 테스트 (executeBatch/placeOpenOrders 공통) ───────
+    // ── filterScheduledStart 경계 테스트 (executeBatch/placeOpen 공통) ───────
 
     @Test
     void executeBatch_scheduledStartEqualsTradeDate_skipsCycleWithoutProcessing() throws InterruptedException {
@@ -2669,8 +2643,8 @@ class TradingServiceTest {
     }
 
     @Test
-    void placeOpenOrders_scheduledStartEqualsTradeDate_skipsCycleWithoutProcessing() throws InterruptedException {
-        // 개장 스케쥴러는 tradeDate = DstInfo.nextTradeDate(ZonedDateTime.now(FIXED))(익일 거래일) 기준 — 실제 계산값을 그대로 경계로 사용
+    void placeOpen_scheduledStartEqualsTradeDate_skipsCycleWithoutProcessing() throws InterruptedException {
+        // 개장 스케쥴러가 넘기는 거래일(OPEN_TRADE_DATE)을 그대로 경계로 사용
         // (월 22:30 발화 시 tradeDate=화, 화 22:30 발화 시 tradeDate=수 — 어느 시각에 실행되든 boundary는 동일 규칙)
         LocalDate tradeDate = DstInfo.nextTradeDate(ZonedDateTime.now(FIXED));
         StrategyCycle scheduledCycle = aStrategyCycle()
@@ -2682,7 +2656,7 @@ class TradingServiceTest {
 
         when(marketCalendarPort.isMarketOpen(any())).thenReturn(true);
 
-        service.placeOpenOrders(List.of(new BatchContext(STRATEGY, scheduledCycle, ACCOUNT, USER)), PAST_DST);
+        service.placeOpen(List.of(new BatchContext(STRATEGY, scheduledCycle, ACCOUNT, USER)), OPEN_TRADE_DATE);
 
         verify(cycleHistoryPort, never()).findLatestOneByStrategyId(any());
         verify(orderPort, never()).saveAll(any());
@@ -2690,7 +2664,7 @@ class TradingServiceTest {
     }
 
     @Test
-    void placeOpenOrders_scheduledStartBeforeTradeDate_executesNormally() throws InterruptedException {
+    void placeOpen_scheduledStartBeforeTradeDate_executesNormally() throws InterruptedException {
         // startDate가 다음 거래일 하루 전 — 정상적으로 개장 order 생성까지 진행
         LocalDate tradeDate = DstInfo.nextTradeDate(ZonedDateTime.now(FIXED));
         StrategyCycle startedCycle = aStrategyCycle()
@@ -2708,7 +2682,7 @@ class TradingServiceTest {
         when(infiniteStrategy.buildOrders(any(InfinitePosition.class), any(LocalDate.class)))
                 .thenReturn(List.of(template.toPlanned()));
 
-        service.placeOpenOrders(List.of(new BatchContext(STRATEGY, startedCycle, ACCOUNT, USER)), PAST_DST);
+        service.placeOpen(List.of(new BatchContext(STRATEGY, startedCycle, ACCOUNT, USER)), OPEN_TRADE_DATE);
 
         verify(cycleHistoryPort).findLatestOneByStrategyId(STRATEGY.id());
         verify(orderPort).saveAll(anyList());
@@ -2767,10 +2741,10 @@ class TradingServiceTest {
     }
 
     @Test
-    void placeOpenOrders_holiday_recordsStartedThenDone() throws InterruptedException {
+    void placeOpen_holiday_recordsStartedThenDone() throws InterruptedException {
         when(marketCalendarPort.isMarketOpen(any())).thenReturn(false);
 
-        service.placeOpenOrders(List.of(new BatchContext(STRATEGY, STRATEGY_CYCLE, ACCOUNT, USER)), PAST_DST);
+        service.placeOpen(List.of(new BatchContext(STRATEGY, STRATEGY_CYCLE, ACCOUNT, USER)), OPEN_TRADE_DATE);
 
         LocalDate tradeDate = DstInfo.nextTradeDate(ZonedDateTime.now(FIXED));
         InOrder inOrder = inOrder(batchRunPort);
@@ -3432,7 +3406,7 @@ class TradingServiceTest {
         List<BatchContext> contexts = List.of(new BatchContext(STRATEGY, STRATEGY_CYCLE, ACCOUNT, USER));
         ArgumentCaptor<LocalDate> sessionDate = ArgumentCaptor.forClass(LocalDate.class);
 
-        service.placeOpenOrders(contexts, PAST_DST);
+        service.placeOpen(contexts, OPEN_TRADE_DATE);
         service.placeClose(contexts, TODAY);
 
         verify(marketData, times(2)).closesBefore(anyCollection(), sessionDate.capture());

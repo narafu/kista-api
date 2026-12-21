@@ -1,7 +1,6 @@
 package com.kista.tradingcore.trading.domain.creation;
 
 import com.kista.shared.kernel.StrategyTicker;
-import com.kista.tradingcore.trading.domain.creation.StrategyCreationResolver.ResolvedCreation;
 import com.kista.tradingcore.trading.domain.model.RegisterStrategyCommand;
 import org.junit.jupiter.api.Test;
 

@@ -1,5 +1,7 @@
 package com.kista.tradingcore.matching.domain.strategy;
 
+import com.kista.tradingcore.matching.domain.model.PlanState;
+
 import com.kista.shared.kernel.DcaFrequency;
 import com.kista.shared.kernel.DcaIndicator;
 import com.kista.shared.kernel.DcaOperator;
@@ -101,9 +103,8 @@ class DcaCycleOrderStrategyTest {
         List<DcaCycleOrderStrategy.DcaRuleInputs> due = List.of(r1, r2).stream()
                 .map(r -> new DcaCycleOrderStrategy.DcaRuleInputs(r, Currency.USD, List.of(new BigDecimal("100")), null,
                         null, null, null, cash)).toList();
-        var plan = strategy.plan(new com.kista.tradingcore.matching.domain.strategy.CycleOrderStrategy.PlanContext(
-                new AccountBalance(0, null, BigDecimal.ZERO), StrategyTicker.UPRO, DAY, null, null, null, null,
-                new com.kista.tradingcore.matching.domain.strategy.CycleOrderStrategy.PlanContext.DcaPlanInputs(due))).orElseThrow();
+        var plan = strategy.plan(new PlanCommon(new AccountBalance(0, null, BigDecimal.ZERO), StrategyTicker.UPRO, DAY, null),
+                new DcaInput(due)).orElseThrow();
         assertThat(plan.orders()).extracting(PlannedOrder::quantity).containsExactly(2, 1);
     }
 
@@ -348,8 +349,7 @@ class DcaCycleOrderStrategyTest {
                 .map(r -> new DcaCycleOrderStrategy.DcaRuleInputs(r, Currency.USD, List.of(new BigDecimal("87.12")), SELL_LEDGER,
                         r.direction() == OrderDirection.SELL ? BigDecimal.valueOf(10) : null, null, null,
                         r.direction() == OrderDirection.BUY ? new BigDecimal("100000") : null)).toList();
-        var plan = strategy.plan(new CycleOrderStrategy.PlanContext(SELL_LEDGER, StrategyTicker.UPRO, DAY, null, null, null, null,
-                new CycleOrderStrategy.PlanContext.DcaPlanInputs(due))).orElseThrow();
+        var plan = strategy.plan(new PlanCommon(SELL_LEDGER, StrategyTicker.UPRO, DAY, null), new DcaInput(due)).orElseThrow();
 
         assertThat(plan.skips()).isEmpty();
         assertThat(plan.orders()).extracting(PlannedOrder::orderType, PlannedOrder::timing, PlannedOrder::direction, PlannedOrder::quantity)
@@ -381,7 +381,7 @@ class DcaCycleOrderStrategyTest {
 
     @Test
     void policy_flags() {
-        assertThat(strategy.endsCycleOnLiquidation()).isFalse();
-        assertThat(strategy.needsCapCheck(null, null)).isFalse();
+        assertThat(strategy.capability().endsCycleOnLiquidation()).isFalse();
+        assertThat(strategy.needsCapCheck(PlanState.NONE)).isFalse();
     }
 }

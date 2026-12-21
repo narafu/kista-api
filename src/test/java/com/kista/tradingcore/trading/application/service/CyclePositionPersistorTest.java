@@ -89,19 +89,11 @@ class CyclePositionPersistorTest {
 
     @BeforeEach
     void setUp() {
-        // CycleOrderStrategies 실제 객체 조립 — VrCycleOrderStrategy(capability: endsCycleOnLiquidation=false)
-        VrStrategy vrStrategy = mock(VrStrategy.class);
-        VrCycleOrderStrategy vrOrderStrategy = new VrCycleOrderStrategy(vrStrategy);
-        InfiniteStrategy infStrategy = mock(InfiniteStrategy.class);
-        ReverseInfiniteStrategy reverseStrategy = mock(ReverseInfiniteStrategy.class);
-        InfiniteCycleOrderStrategy infiniteOrderStrategy = new InfiniteCycleOrderStrategy(infStrategy, reverseStrategy);
-        CycleOrderStrategies cycleOrderStrategies = new CycleOrderStrategies(
-                List.of(vrOrderStrategy, infiniteOrderStrategy));
-
+        // 사이클 동작 플래그(청산 시 종료·리버스 기록·롤오버)는 StrategyType.capability() 상수에서 읽는다
         persistor = new CyclePositionPersistor(
                 cyclePositionPort, cyclePositionInfiniteDetailPort, strategyInfiniteDetailPort,
                 strategyCyclePort, cycleRotationService,
-                cycleOrderStrategies, vrCycleRolloverService, batchRunPort,
+                vrCycleRolloverService, batchRunPort,
                 org.springframework.transaction.support.TransactionOperations.withoutTransaction());
     }
 

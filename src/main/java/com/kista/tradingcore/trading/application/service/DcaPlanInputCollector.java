@@ -1,5 +1,6 @@
 package com.kista.tradingcore.trading.application.service;
 
+import com.kista.tradingcore.matching.domain.strategy.DcaInput;
 import java.util.NoSuchElementException;
 import com.kista.tradingcore.broker.application.service.BrokerCallGuard;
 import com.kista.shared.kernel.DcaIndicator;
@@ -128,7 +129,7 @@ class DcaPlanInputCollector {
                     loadCloses(strategy.ticker(), usSession), ledger, sell ? sellable : null,
                     loadFearGreed(rule), currentPrice, sell ? null : buyCash));
         }
-        return new DcaCollected(new CycleOrderStrategy.PlanContext.DcaPlanInputs(List.copyOf(due)), Map.copyOf(recoveries));
+        return new DcaCollected(new DcaInput(List.copyOf(due)), Map.copyOf(recoveries));
     }
 
     // 조회 US 세션 이전 확정 종가 250봉 — 실패·피드 지연(마지막 봉 ≠ 직전 개장일)이면 null(DATA_UNAVAILABLE)

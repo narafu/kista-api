@@ -4,7 +4,7 @@ import java.math.BigDecimal;
 import java.util.List;
 import java.util.Objects;
 
-// 전략 생성 필드 하나의 허용값/기본값 정책 — admin RuntimeSettings + trading StrategyCreationResolvers 공용
+// 전략 생성 필드 하나의 허용값/기본값 정책 — admin RuntimeSettings + trading StrategyKind.resolveCreation 공용
 public record StrategyFieldSettings<T>(
         boolean customizable, // 사용자 입력 허용 여부
         List<T> allowedValues, // 허용 값 목록

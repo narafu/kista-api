@@ -7,7 +7,7 @@ import java.time.Duration;
 import java.util.concurrent.locks.Condition;
 import java.util.concurrent.locks.ReentrantLock;
 
-// 실행 중 매매 배치 스레드와 임계구역(증권사 접수·리포트) 여부 — 종료 시 대기 구간만 끊고 임계구역은 완료를 기다리기 위한 상태
+// 실행 중 매매 배치 스레드와 임계구역(증권사 접수·리포트) 여부 — 종료 시 임계구역 밖은 인터럽트로 끊고 임계구역은 완료를 기다리기 위한 상태
 @Slf4j
 @Component
 public class TradingBatchRunState {
@@ -16,7 +16,7 @@ public class TradingBatchRunState {
     private final Condition criticalExited = lock.newCondition(); // 임계구역 이탈 신호
     private Thread batchThread;        // 추적 중인 배치 스레드 (없으면 null)
     private boolean critical;          // 임계구역 진행 여부
-    private volatile boolean stopping; // 종료 요청 수신 — 이후 대기는 즉시 중단
+    private boolean stopping;          // 종료 요청 수신 — 이후 새 배치·임계구역 진입 거부(lock 안에서만 읽고 쓴다)
 
     // 배치 전체를 추적 대상으로 실행
     // ponytail: 단일 슬롯 — 스케쥴러 경로는 TradingBatchSerialExecutor가 개장·마감을 직렬화한다. 그 밖에서 겹치면 뒤 배치는 추적 없이 실행(종료 시 보호 안 됨)
@@ -37,21 +37,6 @@ public class TradingBatchRunState {
         } finally {
             if (owner) setCritical(false);
         }
-    }
-
-    // 배치 대기 — 종료 요청 상태면 대기 없이 즉시 InterruptedException
-    // 인터럽트 플래그는 지운다 — 남겨두면 이어지는 관리자 알림(텔레그램 HTTP)이 VT 소켓 인터럽트로 실패한다
-    public void sleep(Duration duration) throws InterruptedException {
-        if (stopping) {
-            Thread.interrupted();
-            throw new InterruptedException("종료 요청 — 대기 중단");
-        }
-        long ms = duration.toMillis();
-        if (ms > 0) Thread.sleep(ms);
-    }
-
-    public boolean isStopping() {
-        return stopping;
     }
 
     // 종료 요청 — 임계구역이면 이탈까지 최대 maxCriticalWait 대기 후 배치 스레드 인터럽트. 상한 초과 시 false

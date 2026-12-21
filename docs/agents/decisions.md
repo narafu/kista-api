@@ -103,13 +103,13 @@ CLOSED 모듈의 NamedInterface는 타입 단위 `api`(바깥이 쓰는 타입�
 이유: 2026-07 검토에서 기각했다. 재검토 조건: 없음. (2026-07)
 
 ### 긴 파라미터는 같은 타입 인접 2쌍 이상인 곳만 record로 묶는다
-이유: 기준 적용 결과 7곳이었다. 이 기준보다 앞서 생긴 8~10인자 메서드(`BuyOrderPriceCapper.capIfNeeded`, `DcaExecutionRecorder.recordSkipped`·`buildPreview` 등)도 재제안하지 않는다. 재검토 조건: 없음. `CycleOrderComputer.compute()`는 예외로 03에서 묶는다. (2026-10-31, 2026-11-08·09 감사)
+이유: 기준 적용 결과 7곳이었다. 이 기준보다 앞서 생긴 8~10인자 메서드(`BuyOrderPriceCapper.capIfNeeded`, `DcaExecutionRecorder.recordSkipped`·`buildPreview` 등)도 재제안하지 않는다. 재검토 조건: 없음. `CycleOrderComputer.compute()`만 예외로 03에서 `PlanRequest`로 묶었다. (2026-10-31, 2026-11-08·09 감사)
 
 ### 2곳 중복은 추출하지 않는다(목록)
 이유: 추출 기준(3곳 이상 + 같은 이유로 변경)에 미달한다. 대상은 아래와 같다.
 - 가격 문자열 포맷: `MeritzOrderApi`, 증권사 wire 포맷
-- 라이브·백테스트 별지점 평균: `CycleOrderComputer`·`BacktestEngine`. 공식이므로 바꿀 때 양쪽을 함께 본다
-- 평단 필수 규칙: `BootstrapPosition`·`BacktestEngine`
+- 라이브·백테스트 별지점 평균: `InfiniteKind`·`InfiniteBacktestKind`. 공식이므로 바꿀 때 양쪽을 함께 본다
+- 평단 필수 규칙: `BootstrapPosition`·`BacktestKind`
 - "사용자를 찾을 수 없습니다": `BatchContextFactory`
 - `validateWithdrawalSufficiency` 호출 2곳(인자·시점이 다르다)
 - 평단 가중평균 3곳(`AccountBalance`·`CapitalInjectionService`·`CapitalLedgerService`): 체결 대 투입, VR 0주 null로 의미가 다르고 공식에 닿는다
@@ -215,7 +215,7 @@ CLOSED 모듈의 NamedInterface는 타입 단위 `api`(바깥이 쓰는 타입�
 
 ### 날짜 계산 예외(KST 기준 변환이 아닌 것) 유지
 대상과 이유:
-- `TradingBatchResumer`의 04:30 경계 주석: 요일 조합 판정이라 `nextTradeDate`와 계산이 다르다
+- `TradingBatchResumer`의 화~토 당일 마감 복구 조건: 요일 조합 판정이라 `nextTradeDate`와 계산이 다르다(04:30 경계 개장 판정은 06 T3에서 판정표로 옮겨 없어졌다)
 - `CycleSnapshotCreator`의 `LocalDate.now(KST)`: 주석이 `r.today()`(다음 거래일)와 다름을 밝힌다
 - `DcaSummaryAssembler.plusDays(1)`: KST 안의 다음 실행 후보일 계산이다
 - 어댑터·컨트롤러의 조회 창 `minusDays`/`plusDays`: 단순 조회 창이다

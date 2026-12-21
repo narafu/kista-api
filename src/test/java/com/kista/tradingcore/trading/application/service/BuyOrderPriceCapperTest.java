@@ -1,4 +1,8 @@
 package com.kista.tradingcore.trading.application.service;
+
+import com.kista.tradingcore.matching.domain.model.PlanState;
+import com.kista.tradingcore.matching.domain.strategy.InfiniteInput;
+import com.kista.tradingcore.matching.domain.strategy.PlanCommon;
 import com.kista.tradingcore.trading.application.service.support.TradingOrderPlanner;
 
 import com.kista.tradingcore.trading.domain.model.OrderStatus;
@@ -47,7 +51,7 @@ import static com.kista.tradingcore.support.TradingFixtures.anOrder;
 
 // BUY PLANNED 가격이 currentPrice × 1.05 초과 시 전략별 재산정 위임 후 영속화 — I/O 오케스트레이션만 검증
 // 캡 가격 재산정 공식(병합/보정 등)은 InfiniteStrategyTypeTest.buildCappedBuyOrders / VrStrategyTypeTest.buildCappedBuyOrders 참고
-// CycleOrderStrategy 자체를 mock해 capBuyOrders/capsIndividualOrders만 stub한다 — 실제 계산 로직 검증은 이 파일의 책임이 아니다
+// CycleOrderStrategy 자체를 mock해 capBuyOrders만 stub한다(개별 캡 여부는 StrategyType.capability() 상수) — 실제 계산 로직 검증은 이 파일의 책임이 아니다
 @ExtendWith(MockitoExtension.class)
 class BuyOrderPriceCapperTest {
 
@@ -79,7 +83,6 @@ class BuyOrderPriceCapperTest {
         lenient().when(infiniteType.cycleType()).thenReturn(StrategyType.INFINITE);
         lenient().when(privacyType.cycleType()).thenReturn(StrategyType.PRIVACY);
         lenient().when(vrType.cycleType()).thenReturn(StrategyType.VR);
-        lenient().when(privacyType.capsIndividualOrders()).thenReturn(true);
         CycleOrderStrategies cycleOrderStrategies = new CycleOrderStrategies(List.of(infiniteType, privacyType, vrType));
         capper = new BuyOrderPriceCapper(orderPort, orderPlanner, cycleOrderStrategies, strategyCyclePort);
     }
@@ -127,11 +130,11 @@ class BuyOrderPriceCapperTest {
         PlannedOrder cappedBuy = buy("52.50", 9).toPlanned();
         PlannedOrder correction = buy("50.00", 1).toPlanned();
         when(infiniteType.capBuyOrders(eq(List.of(originalBuy)), eq(new BigDecimal("52.50")),
-                eq(POSITION), isNull(), eq(StrategyTicker.SOXL), eq(TODAY)))
+                eq(POSITION), eq(StrategyTicker.SOXL), eq(TODAY)))
                 .thenReturn(List.of(cappedBuy, correction));
 
         List<PlannedOrder> prepared = capper.prepareForAllocation(
-                List.of(originalBuy), new BigDecimal("50.00"), POSITION, null, StrategyTicker.SOXL,
+                List.of(originalBuy), new BigDecimal("50.00"), POSITION, StrategyTicker.SOXL,
                 StrategyType.INFINITE, TODAY);
 
         assertThat(prepared).containsExactly(cappedBuy, correction);
@@ -144,11 +147,11 @@ class BuyOrderPriceCapperTest {
         PlannedOrder sell = sell("45.00", 2).toPlanned();
         PlannedOrder withinCapBuy = buy("28.00", 3).toPlanned();
         when(privacyType.capBuyOrders(eq(List.of(exceedingBuy, withinCapBuy)), eq(new BigDecimal("31.50")),
-                isNull(), isNull(), eq(StrategyTicker.SOXL), eq(TODAY)))
+                eq(PlanState.NONE), eq(StrategyTicker.SOXL), eq(TODAY)))
                 .thenReturn(List.of(exceedingBuy.withPrice(new BigDecimal("31.50")), withinCapBuy));
 
         List<PlannedOrder> prepared = capper.prepareForAllocation(
-                List.of(exceedingBuy, sell, withinCapBuy), new BigDecimal("30.00"), null, null, StrategyTicker.SOXL,
+                List.of(exceedingBuy, sell, withinCapBuy), new BigDecimal("30.00"), PlanState.NONE, StrategyTicker.SOXL,
                 StrategyType.PRIVACY, TODAY);
 
         assertThat(prepared.getFirst().price()).isEqualByComparingTo("31.50");
@@ -164,11 +167,11 @@ class BuyOrderPriceCapperTest {
         List<PlannedOrder> orders = List.of(buy("50.00", 1).toPlanned(), sell("70.00", 1).toPlanned());
 
         List<PlannedOrder> prepared = capper.prepareForAllocation(
-                orders, new BigDecimal("50.00"), POSITION, null, StrategyTicker.SOXL, StrategyType.INFINITE, TODAY);
+                orders, new BigDecimal("50.00"), POSITION, StrategyTicker.SOXL, StrategyType.INFINITE, TODAY);
 
         assertThat(prepared).isSameAs(orders);
         verifyNoInteractions(orderPort, orderPlanner);
-        verify(infiniteType, never()).capBuyOrders(any(), any(), any(), any(), any(), any());
+        verify(infiniteType, never()).capBuyOrders(any(), any(), any(), any(), any());
     }
 
     @Test
@@ -176,13 +179,13 @@ class BuyOrderPriceCapperTest {
         List<PlannedOrder> orders = List.of(buy("60.00", 1).toPlanned(), sell("70.00", 1).toPlanned());
 
         List<PlannedOrder> prepared = capper.prepareForAllocation(
-                orders, null, POSITION, null, StrategyTicker.SOXL, StrategyType.INFINITE, TODAY);
+                orders, null, POSITION, StrategyTicker.SOXL, StrategyType.INFINITE, TODAY);
 
         assertThat(prepared).isSameAs(orders);
         verifyNoInteractions(orderPort, orderPlanner);
         // setUp()의 CycleOrderStrategies 조립이 이미 각 mock의 cycleType()을 1회 호출해두므로
         // verifyNoInteractions(infiniteType) 대신 capBuyOrders 미호출만 좁혀서 검증한다
-        verify(infiniteType, never()).capBuyOrders(any(), any(), any(), any(), any(), any());
+        verify(infiniteType, never()).capBuyOrders(any(), any(), any(), any(), any());
     }
 
     @Test
@@ -191,11 +194,11 @@ class BuyOrderPriceCapperTest {
         PlannedOrder sell = sell("11500.00", 1).toPlanned();
         PlannedOrder cappedBuy = buy("525.00", 2).toPlanned();
         when(vrType.capBuyOrders(eq(List.of(originalBuy)), eq(new BigDecimal("52.50")),
-                isNull(), eq(VR_POSITION), eq(StrategyTicker.TQQQ), eq(TODAY)))
+                eq(VR_POSITION), eq(StrategyTicker.TQQQ), eq(TODAY)))
                 .thenReturn(List.of(cappedBuy));
 
         List<PlannedOrder> prepared = capper.prepareForAllocation(
-                List.of(originalBuy, sell), new BigDecimal("50.00"), null, VR_POSITION, StrategyTicker.TQQQ,
+                List.of(originalBuy, sell), new BigDecimal("50.00"), VR_POSITION, StrategyTicker.TQQQ,
                 StrategyType.VR, TODAY);
 
         assertThat(prepared).containsExactly(cappedBuy, sell);
@@ -205,11 +208,9 @@ class BuyOrderPriceCapperTest {
     // 리버스 쿼터매수 실제 plan — 보유 100주·원장 1000(쿼터 예산 250)·별지점 100 → LOC BUY 99.99 × 2주
     private static CycleOrderStrategy.OrderPlan reversePlan(InfiniteCycleOrderStrategy strategy) {
         AccountBalance balance = new AccountBalance(new BigDecimal("100"), new BigDecimal("10.00"), new BigDecimal("1000.00"));
-        CycleOrderStrategy.PlanContext.InfiniteInputs inputs = new CycleOrderStrategy.PlanContext.InfiniteInputs(
+        InfiniteInput inputs = new InfiniteInput(
                 20, new BigDecimal("50.00"), new BigDecimal("100.00"), true, false);
-        CycleOrderStrategy.PlanContext ctx = new CycleOrderStrategy.PlanContext(
-                balance, StrategyTicker.SOXL, TODAY, null, inputs, null, null, null);
-        return strategy.plan(ctx).orElseThrow();
+        return strategy.plan(new PlanCommon(balance, StrategyTicker.SOXL, TODAY, null), inputs).orElseThrow();
     }
 
     @Test
@@ -224,8 +225,8 @@ class BuyOrderPriceCapperTest {
         assertThat(reverseBuy.quantity()).isEqualTo(2);
 
         // 리버스 plan도 캡 재산정용 position을 싣는다 → 접수 직전 재캡(capIfNeeded) 대상, 미리보기 표시용 position은 null
-        assertThat(realInfinite.needsCapCheck(plan.position(), null)).isTrue();
-        assertThat(plan.reverseMode()).isTrue();
+        assertThat(realInfinite.needsCapCheck(plan.state())).isTrue();
+        assertThat(plan.state()).isInstanceOf(PlanState.ReverseInfinite.class);
         assertThat(plan.displayPosition()).isNull();
 
         CycleOrderStrategies real = new CycleOrderStrategies(List.of(realInfinite));
@@ -233,7 +234,7 @@ class BuyOrderPriceCapperTest {
 
         // 현재가 50 → cap 52.50, 수량 = floor(250 / 52.50) = 4
         List<PlannedOrder> prepared = realCapper.prepareForAllocation(
-                plan.orders(), new BigDecimal("50.00"), plan.position(), null, StrategyTicker.SOXL, StrategyType.INFINITE, TODAY);
+                plan.orders(), new BigDecimal("50.00"), plan.state(), StrategyTicker.SOXL, StrategyType.INFINITE, TODAY);
 
         PlannedOrder cappedBuy = prepared.stream()
                 .filter(o -> ReverseInfiniteStrategy.LOC_BUY_LEG.equals(o.orderLeg())).findFirst().orElseThrow();
@@ -256,7 +257,7 @@ class BuyOrderPriceCapperTest {
 
         // 현재가 100 → cap 105.00 ≥ 매수가 99.99
         List<PlannedOrder> prepared = realCapper.prepareForAllocation(
-                plan.orders(), new BigDecimal("100.00"), plan.position(), null, StrategyTicker.SOXL, StrategyType.INFINITE, TODAY);
+                plan.orders(), new BigDecimal("100.00"), plan.state(), StrategyTicker.SOXL, StrategyType.INFINITE, TODAY);
 
         assertThat(prepared).isEqualTo(plan.orders());
     }
@@ -268,10 +269,10 @@ class BuyOrderPriceCapperTest {
         when(orderPort.findPlannedByCycleAndDate(STRATEGY_CYCLE_ID, TODAY)).thenReturn(List.of());
 
         capper.capIfNeeded(StrategyType.INFINITE, false, TODAY, ACCOUNT, STRATEGY_CYCLE_ID,
-                new BigDecimal("50.00"), POSITION, null, StrategyTicker.SOXL, null);
+                new BigDecimal("50.00"), POSITION, StrategyTicker.SOXL, null);
 
         verify(strategyCyclePort).lockForUpdate(STRATEGY_CYCLE_ID);
-        verify(infiniteType, never()).capBuyOrders(any(), any(), any(), any(), any(), any());
+        verify(infiniteType, never()).capBuyOrders(any(), any(), any(), any(), any());
         verify(orderPort, never()).cancelPlanned(any());
         verify(orderPlanner, never()).savePlannedOrders(any(), any(), any());
     }
@@ -283,10 +284,10 @@ class BuyOrderPriceCapperTest {
                 .thenReturn(List.of(buy("50.00", 18)));
 
         capper.capIfNeeded(StrategyType.INFINITE, false, TODAY, ACCOUNT, STRATEGY_CYCLE_ID,
-                new BigDecimal("50.00"), POSITION, null, StrategyTicker.SOXL, null);
+                new BigDecimal("50.00"), POSITION, StrategyTicker.SOXL, null);
 
         verify(strategyCyclePort).lockForUpdate(STRATEGY_CYCLE_ID);
-        verify(infiniteType, never()).capBuyOrders(any(), any(), any(), any(), any(), any());
+        verify(infiniteType, never()).capBuyOrders(any(), any(), any(), any(), any());
         verify(orderPort, never()).cancelPlanned(any());
         verify(orderPlanner, never()).savePlannedOrders(any(), any(), any());
     }
@@ -297,11 +298,11 @@ class BuyOrderPriceCapperTest {
         List<Order> buyOrders = List.of(buy("8500.00", 1));
         when(orderPort.findPlannedByCycleAndDate(STRATEGY_CYCLE_ID, TODAY)).thenReturn(buyOrders);
         List<PlannedOrder> plannedBuyOrders = buyOrders.stream().map(Order::toPlanned).toList();
-        when(vrType.capBuyOrders(eq(plannedBuyOrders), any(), isNull(), eq(VR_POSITION), eq(StrategyTicker.TQQQ), eq(TODAY)))
+        when(vrType.capBuyOrders(eq(plannedBuyOrders), any(), eq(VR_POSITION), eq(StrategyTicker.TQQQ), eq(TODAY)))
                 .thenReturn(plannedBuyOrders); // 변경 없음 — bootstrap 스킵을 흉내
 
         capper.capIfNeeded(StrategyType.VR, false, TODAY, ACCOUNT, STRATEGY_CYCLE_ID,
-                new BigDecimal("90.00"), null, VR_POSITION, StrategyTicker.TQQQ, null);
+                new BigDecimal("90.00"), VR_POSITION, StrategyTicker.TQQQ, null);
 
         verify(strategyCyclePort).lockForUpdate(STRATEGY_CYCLE_ID);
         verify(orderPort, never()).cancelPlanned(any());
@@ -317,10 +318,10 @@ class BuyOrderPriceCapperTest {
         when(orderPort.findPlannedOrPlacedByCycleAndDate(STRATEGY_CYCLE_ID, TODAY)).thenReturn(List.of(placedAvg, plannedRef));
         PlannedOrder cappedAvg = buy("52.50", 9).withLeg("INFINITE_EARLY_AVG_BUY").toPlanned();
         PlannedOrder cappedRef = buy("52.50", 9).withLeg("INFINITE_EARLY_REF_BUY").toPlanned();
-        when(infiniteType.capBuyOrders(any(), any(), any(), any(), any(), any())).thenReturn(List.of(cappedAvg, cappedRef));
+        when(infiniteType.capBuyOrders(any(), any(), any(), any(), any())).thenReturn(List.of(cappedAvg, cappedRef));
 
         capper.capIfNeeded(StrategyType.INFINITE, false, TODAY, ACCOUNT, STRATEGY_CYCLE_ID,
-                new BigDecimal("50.00"), POSITION, null, StrategyTicker.SOXL, new BigDecimal("100000"));
+                new BigDecimal("50.00"), POSITION, StrategyTicker.SOXL, new BigDecimal("100000"));
 
         verify(orderPlanner).savePlannedOrders(ordersCaptor.capture(), eq(ACCOUNT), eq(STRATEGY_CYCLE_ID));
         assertThat(ordersCaptor.getValue()).containsExactly(cappedRef);
@@ -333,12 +334,12 @@ class BuyOrderPriceCapperTest {
         when(orderPort.findPlannedByCycleAndDate(STRATEGY_CYCLE_ID, TODAY)).thenReturn(buyOrders);
         List<PlannedOrder> plannedBuyOrders = buyOrders.stream().map(Order::toPlanned).toList();
         List<PlannedOrder> capped = List.of(buy("52.50", 9).toPlanned(), buy("52.00", 11).toPlanned());
-        when(infiniteType.capBuyOrders(eq(plannedBuyOrders), any(), eq(POSITION), isNull(), eq(StrategyTicker.SOXL), eq(TODAY)))
+        when(infiniteType.capBuyOrders(eq(plannedBuyOrders), any(), eq(POSITION), eq(StrategyTicker.SOXL), eq(TODAY)))
                 .thenReturn(capped);
 
         // 재캡 총액(1044.50)이 원본(112.00)보다 커지므로 live 예산이 필요 — 충분한 예산이면 재캡 결과 그대로 반영
         boolean budgetRequired = capper.capIfNeeded(StrategyType.INFINITE, false, TODAY, ACCOUNT, STRATEGY_CYCLE_ID,
-                new BigDecimal("50.00"), POSITION, null, StrategyTicker.SOXL, new BigDecimal("10000.00"));
+                new BigDecimal("50.00"), POSITION, StrategyTicker.SOXL, new BigDecimal("10000.00"));
 
         assertThat(budgetRequired).isFalse();
         InOrder inOrder = inOrder(strategyCyclePort, orderPort, orderPlanner);
@@ -356,11 +357,11 @@ class BuyOrderPriceCapperTest {
         List<Order> buyOrders = List.of(buy("200.00", 1));
         when(orderPort.findPlannedByCycleAndDate(STRATEGY_CYCLE_ID, TODAY)).thenReturn(buyOrders);
         List<PlannedOrder> plannedBuyOrders = buyOrders.stream().map(Order::toPlanned).toList();
-        when(infiniteType.capBuyOrders(eq(plannedBuyOrders), any(), eq(POSITION), isNull(), eq(StrategyTicker.SOXL), eq(TODAY)))
+        when(infiniteType.capBuyOrders(eq(plannedBuyOrders), any(), eq(POSITION), eq(StrategyTicker.SOXL), eq(TODAY)))
                 .thenReturn(List.of());
 
         capper.capIfNeeded(StrategyType.INFINITE, false, TODAY, ACCOUNT, STRATEGY_CYCLE_ID,
-                new BigDecimal("50.00"), POSITION, null, StrategyTicker.SOXL, null);
+                new BigDecimal("50.00"), POSITION, StrategyTicker.SOXL, null);
 
         verify(strategyCyclePort).lockForUpdate(STRATEGY_CYCLE_ID);
         verify(orderPort).cancelPlanned(isNull());
@@ -376,11 +377,11 @@ class BuyOrderPriceCapperTest {
         when(orderPort.findPlannedByCycleAndDate(STRATEGY_CYCLE_ID, TODAY)).thenReturn(buyOrders);
         List<PlannedOrder> plannedBuyOrders = buyOrders.stream().map(Order::toPlanned).toList();
         PlannedOrder cappedFirst = plannedBuyOrders.getFirst().withPrice(new BigDecimal("31.50"));
-        when(privacyType.capBuyOrders(eq(plannedBuyOrders), eq(new BigDecimal("31.50")), isNull(), isNull(), eq(StrategyTicker.SOXL), eq(TODAY)))
+        when(privacyType.capBuyOrders(eq(plannedBuyOrders), eq(new BigDecimal("31.50")), eq(PlanState.NONE), eq(StrategyTicker.SOXL), eq(TODAY)))
                 .thenReturn(List.of(cappedFirst, plannedBuyOrders.get(1))); // 두 번째는 변경 없음(동일 값)
 
         capper.capIfNeeded(StrategyType.PRIVACY, false, TODAY, ACCOUNT, STRATEGY_CYCLE_ID,
-                new BigDecimal("30.00"), null, null, StrategyTicker.SOXL, null);
+                new BigDecimal("30.00"), PlanState.NONE, StrategyTicker.SOXL, null);
 
         InOrder inOrder = inOrder(strategyCyclePort, orderPort, orderPlanner);
         inOrder.verify(strategyCyclePort).lockForUpdate(STRATEGY_CYCLE_ID);
@@ -401,10 +402,10 @@ class BuyOrderPriceCapperTest {
                 .thenReturn(List.of(buy("50.00", 5)));
 
         capper.capIfNeeded(StrategyType.PRIVACY, false, TODAY, ACCOUNT, STRATEGY_CYCLE_ID,
-                new BigDecimal("50.00"), null, null, StrategyTicker.SOXL, null);
+                new BigDecimal("50.00"), PlanState.NONE, StrategyTicker.SOXL, null);
 
         verify(strategyCyclePort).lockForUpdate(STRATEGY_CYCLE_ID);
-        verify(privacyType, never()).capBuyOrders(any(), any(), any(), any(), any(), any());
+        verify(privacyType, never()).capBuyOrders(any(), any(), any(), any(), any());
         verify(orderPort, never()).cancelPlanned(any());
         verify(orderPlanner, never()).savePlannedOrders(any(), any(), any());
     }
@@ -416,11 +417,11 @@ class BuyOrderPriceCapperTest {
         // 원본 60×1=60 → 재캡 52.5×2=105 — 총액 증가인데 예산이 없으면 반영하지 않고 호출부에 live 예산을 요청한다
         List<Order> buyOrders = List.of(buy("60.00", 1));
         when(orderPort.findPlannedByCycleAndDate(STRATEGY_CYCLE_ID, TODAY)).thenReturn(buyOrders);
-        when(infiniteType.capBuyOrders(any(), any(), eq(POSITION), isNull(), eq(StrategyTicker.SOXL), eq(TODAY)))
+        when(infiniteType.capBuyOrders(any(), any(), eq(POSITION), eq(StrategyTicker.SOXL), eq(TODAY)))
                 .thenReturn(List.of(buy("52.50", 2).toPlanned()));
 
         boolean budgetRequired = capper.capIfNeeded(StrategyType.INFINITE, false, TODAY, ACCOUNT, STRATEGY_CYCLE_ID,
-                new BigDecimal("50.00"), POSITION, null, StrategyTicker.SOXL, null);
+                new BigDecimal("50.00"), POSITION, StrategyTicker.SOXL, null);
 
         assertThat(budgetRequired).isTrue();
         verify(orderPort, never()).cancelPlanned(any());
@@ -433,11 +434,11 @@ class BuyOrderPriceCapperTest {
         List<Order> buyOrders = List.of(buy("60.00", 2));
         when(orderPort.findPlannedByCycleAndDate(STRATEGY_CYCLE_ID, TODAY)).thenReturn(buyOrders);
         List<PlannedOrder> capped = List.of(buy("52.50", 2).toPlanned());
-        when(infiniteType.capBuyOrders(any(), any(), eq(POSITION), isNull(), eq(StrategyTicker.SOXL), eq(TODAY)))
+        when(infiniteType.capBuyOrders(any(), any(), eq(POSITION), eq(StrategyTicker.SOXL), eq(TODAY)))
                 .thenReturn(capped);
 
         boolean budgetRequired = capper.capIfNeeded(StrategyType.INFINITE, false, TODAY, ACCOUNT, STRATEGY_CYCLE_ID,
-                new BigDecimal("50.00"), POSITION, null, StrategyTicker.SOXL, null);
+                new BigDecimal("50.00"), POSITION, StrategyTicker.SOXL, null);
 
         assertThat(budgetRequired).isFalse();
         verify(orderPlanner).savePlannedOrders(capped, ACCOUNT, STRATEGY_CYCLE_ID);
@@ -450,12 +451,12 @@ class BuyOrderPriceCapperTest {
         when(orderPort.findPlannedByCycleAndDate(STRATEGY_CYCLE_ID, TODAY)).thenReturn(buyOrders);
         PlannedOrder base = buy("52.50", 1).toPlanned();
         List<PlannedOrder> capped = List.of(base, buy("50.00", 1).toPlanned());
-        when(infiniteType.capBuyOrders(any(), any(), eq(POSITION), isNull(), eq(StrategyTicker.SOXL), eq(TODAY)))
+        when(infiniteType.capBuyOrders(any(), any(), eq(POSITION), eq(StrategyTicker.SOXL), eq(TODAY)))
                 .thenReturn(capped);
         when(infiniteType.fitBuysToBudget(capped, new BigDecimal("100.00"))).thenReturn(List.of(base));
 
         capper.capIfNeeded(StrategyType.INFINITE, false, TODAY, ACCOUNT, STRATEGY_CYCLE_ID,
-                new BigDecimal("50.00"), POSITION, null, StrategyTicker.SOXL, new BigDecimal("40.00"));
+                new BigDecimal("50.00"), POSITION, StrategyTicker.SOXL, new BigDecimal("40.00"));
 
         verify(orderPort).cancelPlanned(isNull());
         verify(orderPlanner).savePlannedOrders(List.of(base), ACCOUNT, STRATEGY_CYCLE_ID);
@@ -467,12 +468,12 @@ class BuyOrderPriceCapperTest {
         List<Order> buyOrders = List.of(buy("60.00", 1));
         when(orderPort.findPlannedByCycleAndDate(STRATEGY_CYCLE_ID, TODAY)).thenReturn(buyOrders);
         List<PlannedOrder> capped = List.of(buy("52.50", 2).toPlanned());
-        when(infiniteType.capBuyOrders(any(), any(), eq(POSITION), isNull(), eq(StrategyTicker.SOXL), eq(TODAY)))
+        when(infiniteType.capBuyOrders(any(), any(), eq(POSITION), eq(StrategyTicker.SOXL), eq(TODAY)))
                 .thenReturn(capped);
         when(infiniteType.fitBuysToBudget(any(), any())).thenReturn(capped);
 
         capper.capIfNeeded(StrategyType.INFINITE, false, TODAY, ACCOUNT, STRATEGY_CYCLE_ID,
-                new BigDecimal("50.00"), POSITION, null, StrategyTicker.SOXL, BigDecimal.ZERO);
+                new BigDecimal("50.00"), POSITION, StrategyTicker.SOXL, BigDecimal.ZERO);
 
         verify(orderPort, never()).cancelPlanned(any());
         verify(orderPlanner, never()).savePlannedOrders(any(), any(), any());
@@ -492,7 +493,7 @@ class BuyOrderPriceCapperTest {
                 .thenReturn(List.of(ladderBuy("85.00"), ladderBuy("77.27")));
 
         realVrCapper.capIfNeeded(StrategyType.VR, false, TODAY, ACCOUNT, STRATEGY_CYCLE_ID,
-                new BigDecimal("50.00"), null, position, StrategyTicker.TQQQ, BigDecimal.ZERO);
+                new BigDecimal("50.00"), position, StrategyTicker.TQQQ, BigDecimal.ZERO);
 
         verify(orderPlanner).savePlannedOrders(ordersCaptor.capture(), eq(ACCOUNT), eq(STRATEGY_CYCLE_ID));
         assertThat(ordersCaptor.getValue()).singleElement().satisfies(order -> {
