@@ -85,4 +85,29 @@ class MeritzPriceApiTest {
         assertThat(prices.get(StrategyTicker.SOXL)).isEqualByComparingTo("82.1100");
         server.verify();
     }
+
+    // 한 종목 실패는 그 종목 키만 빠진다 — 같은 계좌의 다른 종목 전략까지 빠지지 않게(토스와 같은 계약)
+    @Test
+    void currentPrices_oneTickerFails_dropsOnlyThatKey() {
+        expectPrice(PRICE);
+        server.expect(requestTo(org.hamcrest.Matchers.startsWith(BASE + "/market/v1/overseas/prices")))
+                .andExpect(queryParam("iscd", "TQQQ"))
+                .andRespond(withStatus(HttpStatus.OK).contentType(MediaType.APPLICATION_JSON)
+                        .body("{\"rsp_cd\":\"0000\",\"data\":{\"prpr\":\"0\"}}"));
+
+        Map<StrategyTicker, BigDecimal> prices = api.currentPrices(ACCOUNT, List.of(StrategyTicker.SOXL, StrategyTicker.TQQQ));
+
+        assertThat(prices).containsOnlyKeys(StrategyTicker.SOXL);
+        assertThat(prices.get(StrategyTicker.SOXL)).isEqualByComparingTo("82.1100");
+        server.verify();
+    }
+
+    // 모든 종목이 실패하면 예외 — 단건 호출부(투자금 주식 추가의 BrokerCallGuard.wrap)가 원인 타입을 그대로 받는다
+    @Test
+    void currentPrices_allTickersFail_throws() {
+        expectPrice("{\"rsp_cd\":\"0000\",\"data\":{\"prpr\":\"0.0000\"}}");
+
+        assertThatThrownBy(() -> api.currentPrices(ACCOUNT, List.of(StrategyTicker.SOXL)))
+                .isInstanceOf(MeritzApiException.class);
+    }
 }
