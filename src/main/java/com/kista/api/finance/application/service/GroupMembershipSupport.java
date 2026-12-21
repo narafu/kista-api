@@ -23,7 +23,7 @@ final class GroupMembershipSupport {
                 .filter(role -> role == FinanceGroup.MemberRole.OWNER)
                 .isPresent();
         financeGroupPort.softDeleteMembership(groupId, targetUserId);
-        // 떠난 사람이 발급한 초대로 들어오면 발급자 없는 그룹에 합류하게 된다(L11)
+        // 떠난 사람이 발급한 초대로 들어오면 발급자 없는 그룹에 합류하게 된다
         financeGroupPort.expirePendingInvitations(groupId, targetUserId);
 
         // findActiveMembers가 방금 소프트 삭제한 멤버십을 아직 반영하지 않았을 수 있어 방어적으로 재필터링

@@ -84,7 +84,7 @@ public class FinanceTransactionService {
             return List.of();
         }
         String memo = filter.memo() == null || filter.memo().isBlank() ? null : filter.memo().trim();
-        // 카테고리 지정 없이 유형만 거르면 거래 카테고리의 유형으로 거른다 — 집계와 같이 삭제·목록 밖 카테고리 거래도 든다(L9)
+        // 카테고리 지정 없이 유형만 거르면 거래 카테고리의 유형으로 거른다 — 집계와 같이 삭제·목록 밖 카테고리 거래도 든다
         FinanceCategory.Type categoryType = filter.categoryId() == null ? filter.type() : null;
         return transactionPort.findPage(new FinanceTransactionPageQuery(userId, scope.groupId(), filter.from(), filter.to(),
                 categoryIds, categoryType, filter.filterUserId(), memo, sort, cursor, limit));
@@ -258,7 +258,7 @@ public class FinanceTransactionService {
         FinanceScope scope = FinanceAccessSupport.scopeOf(userId, financeGroupPort);
         List<FinanceTransaction> periodTransactions = transactionPort.findMyScope(userId, scope.groupId(), range.from(), range.to(), null, null);
         List<FinanceBudget> budgets = budgetPort.findMyScope(userId, scope.groupId(), null, null);
-        // 기간 거래와 예산이 가리키는 삭제된 카테고리도 트리에 넣는다 — 지운 카테고리의 실적·배정액이 빠지지 않게(L9)
+        // 기간 거래와 예산이 가리키는 삭제된 카테고리도 트리에 넣는다 — 지운 카테고리의 실적·배정액이 빠지지 않게
         List<FinanceCategory> categories = flowCategories(scope, periodTransactions, budgets);
         Map<UUID, CategoryEntry> index = flowIndex(categories);
         // 그 유형 카테고리 트리 — 형제 정렬은 sortOrder 오름차순, 동순위 가나다
@@ -358,7 +358,7 @@ public class FinanceTransactionService {
     }
 
     // 집계에 쓸 카테고리 — 선택 가능 카테고리에 기록(거래·예산)이 가리키는 목록 밖 카테고리(삭제된 것, 남의 개인
-    // 카테고리를 쓴 예전 그룹 기록)를 루트까지 보충한다. 자산 집계와 같은 규칙(L9 — FinanceCategoryLookup):
+    // 카테고리를 쓴 예전 그룹 기록)를 루트까지 보충한다. 자산 집계와 같은 규칙(FinanceCategoryLookup):
     // 카테고리를 지워도 그 기록은 계속 합계·추이·예산 대비 실적에 잡혀, 마감된 달 합계가 바뀌지 않는다.
     private List<FinanceCategory> flowCategories(FinanceScope scope, List<FinanceTransaction> transactions, List<FinanceBudget> budgets) {
         Set<UUID> referenced = new LinkedHashSet<>();

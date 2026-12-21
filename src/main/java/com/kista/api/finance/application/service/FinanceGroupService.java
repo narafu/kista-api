@@ -42,7 +42,7 @@ public class FinanceGroupService {
     public FinanceGroupInvitation invite(UUID groupId, UUID userId, long expiresInHours) {
         UUID targetGroupId = financeGroupPort.findCurrentGroupId(userId).orElse(null);
         if (targetGroupId == null) {
-            // 해체된 그룹에 남은 보이지 않는 멤버십이 1인1그룹 유니크를 막지 않게 먼저 정리한다(L11)
+            // 해체된 그룹에 남은 보이지 않는 멤버십이 1인1그룹 유니크를 막지 않게 먼저 정리한다
             financeGroupPort.releaseMembershipsOfDeletedGroups(userId);
             targetGroupId = financeGroupPort.createGroup();
             financeGroupPort.addMember(targetGroupId, userId, FinanceGroup.MemberRole.OWNER);
@@ -78,7 +78,7 @@ public class FinanceGroupService {
             throw new FinanceGroupInvitation.InvalidInvitationStateException("만료되었거나 이미 처리된 초대입니다");
         }
         if (status == FinanceGroupInvitation.Status.ACCEPTED) {
-            // 그룹이 해체됐거나 발급자가 그룹을 떠났으면 쓸 수 없는 초대다(L11) — 받으면 아무도 없는 그룹의 보이지 않는 멤버십이 생긴다
+            // 그룹이 해체됐거나 발급자가 그룹을 떠났으면 쓸 수 없는 초대다 — 받으면 아무도 없는 그룹의 보이지 않는 멤버십이 생긴다
             if (financeGroupPort.findById(invitation.groupId()).isEmpty()
                     || financeGroupPort.findRole(invitation.groupId(), invitation.invitedBy()).isEmpty()) {
                 throw new FinanceGroupInvitation.InvalidInvitationStateException("초대한 그룹이 해체됐거나 초대한 사람이 그룹을 떠나 쓸 수 없는 초대입니다");
@@ -89,7 +89,7 @@ public class FinanceGroupService {
                 throw new FinanceGroup.MembershipConflictException("이미 다른 그룹에 소속되어 있습니다. 먼저 탈퇴해 주세요.");
             }
         }
-        // 대기·만료 전 조건부 갱신을 멤버 추가보다 먼저(L18) — 같은 코드를 동시에 수락하면 한 요청만 통과하고 나머지는 409
+        // 대기·만료 전 조건부 갱신을 멤버 추가보다 먼저 — 같은 코드를 동시에 수락하면 한 요청만 통과하고 나머지는 409
         if (!financeGroupPort.respondToPendingInvitation(invitation.id(), status, userId, now)) {
             throw new FinanceGroupInvitation.InvalidInvitationStateException("만료되었거나 이미 처리된 초대입니다");
         }

@@ -11,7 +11,7 @@ import java.util.UUID;
 
 // 집계용 카테고리 조회의 요청 단위 메모 — 선택 가능 카테고리로 시드하고, 기록이 가리키는데 목록 밖인 카테고리
 // (삭제된 것, 남의 개인 카테고리를 쓴 예전 그룹 기록)는 조상까지 findByIdOrThrow로 보충한다.
-// 자산 집계와 수입·소비·저축 집계가 같은 규칙을 쓴다(L9) — 카테고리를 지워도 그 기록은 루트까지 이어져 합계에 남는다.
+// 자산 집계와 수입·소비·저축 집계가 같은 규칙을 쓴다 — 카테고리를 지워도 그 기록은 루트까지 이어져 합계에 남는다.
 final class FinanceCategoryLookup {
 
     private final FinanceCategoryPort categoryPort;

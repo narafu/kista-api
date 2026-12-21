@@ -195,7 +195,7 @@ class FinanceBudgetPersistenceAdapterTest extends DataJpaTestBase {
         assertThat(result).extracting(FinanceBudget::id).containsExactly(overlapping.id());
     }
 
-    // L12: 그룹 예산 생성의 겹침 조회는 그 그룹 예산끼리만 — 개인 예산은 후보가 아니다
+    // 그룹 예산 생성의 겹침 조회는 그 그룹 예산끼리만 — 개인 예산은 후보가 아니다
     @Test
     void findOverlapping_withGroupId_returnsOnlyThatGroupsBudgets() {
         adapter.save(personalBudget(userId, CATEGORY_A, LocalDate.of(2026, 1, 1), null));

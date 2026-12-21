@@ -106,7 +106,7 @@ class FinanceMonthlyClosingPersistenceAdapterTest extends DataJpaTestBase {
         return otherId;
     }
 
-    // 목록은 내 개인 행 ∪ 현재 그룹 행(타 유저 개인 행 제외) — 월별 합치기는 MonthlyClosingService(L10)
+    // 목록은 내 개인 행 ∪ 현재 그룹 행(타 유저 개인 행 제외) — 월별 합치기는 MonthlyClosingService
     @Test
     void findActiveScope_withGroup_returnsMyPersonalAndGroupRows() {
         adapter.upsert(null, userId, "2026-08", true);

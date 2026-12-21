@@ -35,7 +35,7 @@ public class FinanceBudgetService {
     }
 
     // shareToGroup=true면 소유자의 현재 그룹 소유로, false면 개인 소유로 원자적 생성한다.
-    // 등록 전 생성 대상 장부(그룹 예산이면 그 그룹 예산끼리, 개인이면 본인 개인 예산끼리 — L12, 그룹 예산이 개인 예산을
+    // 등록 전 생성 대상 장부(그룹 예산이면 그 그룹 예산끼리, 개인이면 본인 개인 예산끼리 — 그룹 예산이 개인 예산을
     // 자르거나 지우지 않는다)에서 같은 카테고리로 겹치는 기존 예산을 규칙에 따라 자동 트림/삭제한다.
     // 규칙으로 판단 불가한 겹침(기존이 새 예산을 감싸거나 새 예산 종료일 뒤로 이어짐)은 409로 거부하며,
     // 거부 시 어떤 후보도 변경하지 않는다(전량 판정 후 실행) — resolveOverlapActions() 참고.
@@ -70,7 +70,7 @@ public class FinanceBudgetService {
             LocalDate existingEnd = existing.applyEndDate();
             if (existingStart.isBefore(newStart)) {
                 // 앞을 잘라도 기존이 새 예산 종료일 뒤로 남으면(감쌈) 뒤쪽 기간이 사라지므로 거부한다 — 기존이 무기한이고
-                // 새 예산에 종료일이 있는 경우도 같다(L12, 예전에는 무기한 기존이 잘려 새 예산 뒤로 예산이 비었다)
+                // 새 예산에 종료일이 있는 경우도 같다(예전에는 무기한 기존이 잘려 새 예산 뒤로 예산이 비었다)
                 boolean fitsWithinNewEnd = newEnd == null || (existingEnd != null && !existingEnd.isAfter(newEnd));
                 if (!fitsWithinNewEnd) {
                     throw new FinanceBudget.OverlappingPeriodException("해당 기간에 자동조정할 수 없는 기존 예산이 있습니다");
@@ -118,7 +118,7 @@ public class FinanceBudgetService {
     // FinanceBudgetPersistenceAdapter.save()의 catch(DataIntegrityViolationException)에 도달하는 위반은
     // 사실상 finance_budgets_no_overlap 하나만 남아, 그 catch가 무엇이든 OverlappingPeriodException으로
     // 오라벨링하는 문제(다른 위반까지 "기간 중첩"으로 잘못 보고하는 문제)가 실질적으로 발생하지 않는다.
-    // 예산은 월 단위 배정액이라 기간도 월 단위다(L12) — 시작일이 월 중간이면 그 달 배정액이 앞 예산과 이중으로 잡힌다.
+    // 예산은 월 단위 배정액이라 기간도 월 단위다 — 시작일이 월 중간이면 그 달 배정액이 앞 예산과 이중으로 잡힌다.
     private void verifyBudgetCommand(FinanceScope scope, FinanceBudgetCommand command, UUID recordGroupId, UUID keptCategoryId) {
         verifyCategory(scope, command.categoryId(), recordGroupId, keptCategoryId);
         LocalDate end = command.applyEndDate();

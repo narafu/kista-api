@@ -274,7 +274,7 @@ class FinanceCategoryPersistenceAdapterTest extends DataJpaTestBase {
                 .isInstanceOf(FinanceCategory.DuplicateNameException.class);
     }
 
-    // ----- L6·L7: 연쇄 변경은 같은 장부의 활성 하위만, 이름 충돌은 미리 찾고 경쟁은 409로 -----
+    // ----- 연쇄 변경은 같은 장부의 활성 하위만, 이름 충돌은 미리 찾고 경쟁은 409로 -----
 
     @Test
     void cascades_followOnlySameLedgerActiveChildren() {

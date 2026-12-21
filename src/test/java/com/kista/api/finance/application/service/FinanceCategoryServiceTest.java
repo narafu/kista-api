@@ -596,14 +596,14 @@ class FinanceCategoryServiceTest {
         verify(categoryPort, never()).restoreWithChildren(any());
     }
 
-    // ----- L6·L7: 하위 트리는 부모와 같은 장부, 연쇄 변경은 같은 장부 하위만 -----
+    // ----- 하위 트리는 부모와 같은 장부, 연쇄 변경은 같은 장부 하위만 -----
 
     private FinanceCategory child(UUID parentId, UUID ownerUserId, UUID ownerGroupId, String name) {
         return new FinanceCategory(UUID.randomUUID(), ownerGroupId, parentId, ownerUserId, FinanceCategory.Type.EXPENSE, name, 10, null);
     }
 
     @Test
-    @DisplayName("L6 그룹 부모 아래에는 개인 하위를 만들지 못한다(400)")
+    @DisplayName("그룹 부모 아래에는 개인 하위를 만들지 못한다(400)")
     void create_personalChildUnderGroupParent_throws() {
         when(financeGroupPort.findCurrentGroupId(userId)).thenReturn(Optional.of(groupId));
         FinanceCategory groupParent = groupCategory(groupId);
@@ -617,7 +617,7 @@ class FinanceCategoryServiceTest {
     }
 
     @Test
-    @DisplayName("L6 시스템 부모 아래에는 개인·그룹 하위 모두 만든다")
+    @DisplayName("시스템 부모 아래에는 개인·그룹 하위 모두 만든다")
     void create_underSystemParent_personalAndGroupAllowed() {
         when(financeGroupPort.findCurrentGroupId(userId)).thenReturn(Optional.of(groupId));
         FinanceCategory systemParent = new FinanceCategory(UUID.randomUUID(), null, null, null, FinanceCategory.Type.EXPENSE, "생활비", 1, null);
@@ -629,7 +629,7 @@ class FinanceCategoryServiceTest {
     }
 
     @Test
-    @DisplayName("L6 삭제: 다른 장부 하위가 섞여 있으면 409이고 아무것도 지우지 않는다")
+    @DisplayName("삭제: 다른 장부 하위가 섞여 있으면 409이고 아무것도 지우지 않는다")
     void delete_foreignDescendant_conflict() {
         FinanceCategory parent = groupCategory(groupId);
         when(categoryPort.findByIdOrThrow(categoryId)).thenReturn(parent);
@@ -646,7 +646,7 @@ class FinanceCategoryServiceTest {
     }
 
     @Test
-    @DisplayName("L6 공유 해제: 다른 사람이 만든 그룹 하위가 있으면 409")
+    @DisplayName("공유 해제: 다른 사람이 만든 그룹 하위가 있으면 409")
     void unshare_otherMembersDescendant_conflict() {
         FinanceCategory shared = groupCategory(groupId);
         when(categoryPort.findActiveByIdOrThrow(categoryId)).thenReturn(shared);
@@ -660,7 +660,7 @@ class FinanceCategoryServiceTest {
     }
 
     @Test
-    @DisplayName("L7 공유 전환: 그룹에 같은 부모·같은 이름이 있으면 겹친 이름을 담아 409, 옮길 범위는 같은 장부 하위만")
+    @DisplayName("공유 전환: 그룹에 같은 부모·같은 이름이 있으면 겹친 이름을 담아 409, 옮길 범위는 같은 장부 하위만")
     void shareToGroup_nameConflict_throwsDuplicateName() {
         FinanceCategory personal = personalCategory();
         when(categoryPort.findActiveByIdOrThrow(categoryId)).thenReturn(personal);
@@ -677,7 +677,7 @@ class FinanceCategoryServiceTest {
     }
 
     @Test
-    @DisplayName("L6 관리자 시스템 카테고리 삭제: 사용자 하위가 달려 있으면 409")
+    @DisplayName("관리자 시스템 카테고리 삭제: 사용자 하위가 달려 있으면 409")
     void deleteSystem_userDescendant_conflict() {
         when(categoryPort.findByIdOrThrow(categoryId)).thenReturn(systemCategory());
         when(categoryPort.findActiveDescendants(categoryId)).thenReturn(List.of(
@@ -692,7 +692,7 @@ class FinanceCategoryServiceTest {
     }
 
     @Test
-    @DisplayName("L6 복구: 삭제 뒤 부모가 공유 전환돼 장부가 다르면 IllegalStateException")
+    @DisplayName("복구: 삭제 뒤 부모가 공유 전환돼 장부가 다르면 IllegalStateException")
     void restore_parentLedgerChanged_throws() {
         UUID parentId = UUID.randomUUID();
         FinanceCategory deletedChild = child(parentId, userId, null, "외식");

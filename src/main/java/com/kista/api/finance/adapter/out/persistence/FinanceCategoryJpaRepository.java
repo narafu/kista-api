@@ -30,7 +30,7 @@ interface FinanceCategoryJpaRepository extends JpaRepository<FinanceCategoryEnti
     // 쓰기 경로(update/updateSystem) 전용 — 삭제된 카테고리는 제외해 save() merge로 조용히 되살아나는 것을 막는다
     Optional<FinanceCategoryEntity> findByIdAndDeletedAtIsNull(UUID id);
 
-    // 하위 트리 연쇄 변경(삭제·복구·공유 전환·해제)의 공통 범위(L6): 대상(r)과 같은 장부(그룹이면 같은 group_id,
+    // 하위 트리 연쇄 변경(삭제·복구·공유 전환·해제)의 공통 범위: 대상(r)과 같은 장부(그룹이면 같은 group_id,
     // 개인·시스템이면 같은 user_id·group_id NULL)인 하위만 따라 내려간다 — 다른 장부 하위(하위 소유 강제 이전 데이터)는
     // 바뀌지 않고 그 아래로도 내려가지 않는다. 아래 네 쿼리의 재귀 조건이 같은 식을 쓴다(스키마 한정 가드가 상수 연결을 못 읽어 인라인).
 
@@ -42,7 +42,7 @@ interface FinanceCategoryJpaRepository extends JpaRepository<FinanceCategoryEnti
             ") SELECT * FROM descendants")
     List<FinanceCategoryEntity> findActiveDescendants(@Param("id") UUID id);
 
-    // 옮길 행(ids)이 대상 장부에서 같은 부모·같은 이름의 활성 행과 겹치는 이름들(L7) — 유니크 인덱스
+    // 옮길 행(ids)이 대상 장부에서 같은 부모·같은 이름의 활성 행과 겹치는 이름들 — 유니크 인덱스
     // uq_finance_categories_group_parent_name·..._personal_parent_name과 같은 키. groupId NULL이면 각 행 입력자의 개인 장부
     @Query(nativeQuery = true, value = "SELECT DISTINCT m.name FROM finance.finance_categories m " +
             "JOIN finance.finance_categories x ON x.name = m.name " +

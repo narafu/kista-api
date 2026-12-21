@@ -189,9 +189,9 @@ class FinanceFlowAggregateTest {
         assertThat(service.summary(userId, Type.EXPENSE, monthly("2026-08")).incomeRatio()).isNull();
     }
 
-    // L9(2026-12-21 결정): 삭제된 카테고리의 거래도 자산 집계처럼 루트까지 보충해 합계에 넣는다 — 예전에는 빠졌다(마감된 달 합계가 줄었다)
+    // 삭제된 카테고리의 거래도 자산 집계처럼 루트까지 보충해 합계에 넣는다 — 예전에는 빠졌다(마감된 달 합계가 줄었다)
     @Test
-    @DisplayName("L9 선택 목록에 없는(삭제된) 카테고리 거래도 루트까지 보충해 그 유형 합계에 넣는다")
+    @DisplayName("선택 목록에 없는(삭제된) 카테고리 거래도 루트까지 보충해 그 유형 합계에 넣는다")
     void summary_includesDeletedCategoryTransactions() {
         FinanceCategory deletedRoot = cat("지운루트", null, Type.EXPENSE, 9);
         FinanceCategory deletedChild = cat("지운하위", deletedRoot.id(), Type.EXPENSE, 1);
@@ -269,7 +269,7 @@ class FinanceFlowAggregateTest {
     }
 
     @Test
-    @DisplayName("L9 삭제된 카테고리 거래도 추이에 넣고 그 루트로 묶는다")
+    @DisplayName("삭제된 카테고리 거래도 추이에 넣고 그 루트로 묶는다")
     void trend_includesDeletedCategoryUnderItsRoot() {
         FinanceCategory deletedChild = cat("지운외식", food.id(), Type.EXPENSE, 9);
         lenient().when(financeCategoryPort.findByIdOrThrow(deletedChild.id())).thenReturn(deletedChild);
@@ -283,7 +283,7 @@ class FinanceFlowAggregateTest {
     }
 
     @Test
-    @DisplayName("L9 예산 대비 실적: 삭제된 하위 카테고리 실적이 부모 예산 실적에 들어가고, 예산 없는 삭제 카테고리는 미예산 실적에 남는다")
+    @DisplayName("예산 대비 실적: 삭제된 하위 카테고리 실적이 부모 예산 실적에 들어가고, 예산 없는 삭제 카테고리는 미예산 실적에 남는다")
     void budgetProgress_includesDeletedCategories() {
         FinanceCategory deletedChild = cat("지운외식", food.id(), Type.EXPENSE, 9);
         FinanceCategory deletedRoot = cat("지운루트", null, Type.EXPENSE, 9);
@@ -449,9 +449,9 @@ class FinanceFlowAggregateTest {
         }
     }
 
-    // L9: 부모가 선택 목록 밖(삭제됐거나 남의 개인 카테고리)인 카테고리 거래도 부모를 보충해 루트까지 잇는다 — 예전에는 고아로 빠졌다
+    // 부모가 선택 목록 밖(삭제됐거나 남의 개인 카테고리)인 카테고리 거래도 부모를 보충해 루트까지 잇는다 — 예전에는 고아로 빠졌다
     @Test
-    @DisplayName("L9 부모가 selectable에 없는 카테고리 거래도 부모를 보충해 summary·trend에 넣는다")
+    @DisplayName("부모가 selectable에 없는 카테고리 거래도 부모를 보충해 summary·trend에 넣는다")
     void orphanCategoryIncludedThroughSupplementedParent() {
         FinanceCategory missingParent = cat("지운부모", null, Type.EXPENSE, 9);
         FinanceCategory orphan = cat("고아", missingParent.id(), Type.EXPENSE, 9);

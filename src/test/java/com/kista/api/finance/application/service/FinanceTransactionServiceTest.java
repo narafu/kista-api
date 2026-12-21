@@ -61,7 +61,7 @@ class FinanceTransactionServiceTest {
     }
 
     private FinanceCategory usableCategory() {
-        // 시스템 카테고리 — 개인·그룹 거래 어디서나 쓸 수 있다(그룹 거래는 시스템이거나 그 그룹 카테고리만, L2)
+        // 시스템 카테고리 — 개인·그룹 거래 어디서나 쓸 수 있다(그룹 거래는 시스템이거나 그 그룹 카테고리만)
         return new FinanceCategory(categoryId, null, null, null, FinanceCategory.Type.EXPENSE, "식비", 0, null);
     }
 
@@ -131,7 +131,7 @@ class FinanceTransactionServiceTest {
         verify(transactionPort, times(2)).findPage(captor.capture());
         assertThat(captor.getAllValues().get(0).categoryIds()).containsExactlyInAnyOrder(l1, l2, l3);
         assertThat(captor.getAllValues().get(0).categoryType()).isNull();
-        // L9: 유형만 거르면 id 목록 대신 거래 카테고리의 유형으로 거른다 — 삭제·목록 밖 카테고리 거래도 집계와 같이 든다
+        // 유형만 거르면 id 목록 대신 거래 카테고리의 유형으로 거른다 — 삭제·목록 밖 카테고리 거래도 집계와 같이 든다
         assertThat(captor.getAllValues().get(1).categoryIds()).isNull();
         assertThat(captor.getAllValues().get(1).categoryType()).isEqualTo(FinanceCategory.Type.EXPENSE);
     }

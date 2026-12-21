@@ -47,7 +47,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-// 그룹 데이터 규칙을 실제 서비스·실 DB로 잠근다(트랜잭션 롤백) — 2026-12-21 가계부 검토 L3·L6·L7·L9·L11·L12·L18·L22.
+// 그룹 데이터 규칙을 실제 서비스·실 DB로 잠근다(트랜잭션 롤백) — 2026-12-21 가계부 검토.
 // 카테고리 하위 트리·그룹 가입·이탈·탈퇴처럼 여러 서비스와 쿼리가 맞물리는 경로라 mock으로는 고정되지 않는다.
 // @MockitoBean 구성은 FinanceLedgerRulesTest·ApplicationContextLoadTest와 같게 둬 컨텍스트 캐시를 함께 쓴다.
 @SpringBootTest
@@ -120,10 +120,10 @@ class FinanceGroupDataRulesTest {
         return id;
     }
 
-    // ----- L6: 하위 트리는 부모와 같은 장부, 연쇄 변경은 같은 장부 하위만 -----
+    // ----- 하위 트리는 부모와 같은 장부, 연쇄 변경은 같은 장부 하위만 -----
 
     @Test
-    void L6_그룹_부모_아래에는_그룹_하위만_개인_부모_아래에는_본인_하위만_만든다() {
+    void 그룹_부모_아래에는_그룹_하위만_개인_부모_아래에는_본인_하위만_만든다() {
         UUID g = groupOf(a, b);
         FinanceCategory groupParent = category(a, true, null, "공동생활");
         FinanceCategory aPersonal = category(a, false, null, "A개인");
@@ -135,7 +135,7 @@ class FinanceGroupDataRulesTest {
     }
 
     @Test
-    void L6_다른_그룹원이_만든_하위가_있으면_공유_해제를_409로_막아_그_사람_합계가_지켜진다() {
+    void 다른_그룹원이_만든_하위가_있으면_공유_해제를_409로_막아_그_사람_합계가_지켜진다() {
         groupOf(a, b);
         FinanceCategory parent = category(a, true, null, "공동생활");
         FinanceCategory child = category(b, true, parent.id(), "외식");
@@ -147,7 +147,7 @@ class FinanceGroupDataRulesTest {
     }
 
     @Test
-    void L6_그룹_부모_삭제는_같은_그룹_하위는_누가_만들었든_함께_지우고_다른_장부_하위가_섞이면_409() {
+    void 그룹_부모_삭제는_같은_그룹_하위는_누가_만들었든_함께_지우고_다른_장부_하위가_섞이면_409() {
         groupOf(a, b);
         FinanceCategory parent = category(a, true, null, "공동식비");
         FinanceCategory groupChild = category(b, true, parent.id(), "외식");
@@ -166,7 +166,7 @@ class FinanceGroupDataRulesTest {
     }
 
     @Test
-    void L6_관리자_시스템_카테고리_삭제는_사용자_하위가_있으면_409이고_시스템_하위만_연쇄한다() {
+    void 관리자_시스템_카테고리_삭제는_사용자_하위가_있으면_409이고_시스템_하위만_연쇄한다() {
         FinanceCategory systemRoot = categories.createSystem(new FinanceCategoryCommand(null, FinanceCategory.Type.EXPENSE, "시스템루트" + a.toString().substring(0, 8), 99));
         FinanceCategory systemChild = categories.createSystem(new FinanceCategoryCommand(systemRoot.id(), FinanceCategory.Type.EXPENSE, "시스템하위", 1));
         FinanceCategory userChild = category(a, false, systemRoot.id(), "내하위");
@@ -181,7 +181,7 @@ class FinanceGroupDataRulesTest {
     }
 
     @Test
-    void L6_공유_전환은_삭제된_하위를_옮기지_않고_그_하위는_장부가_달라_복구되지_않는다() {
+    void 공유_전환은_삭제된_하위를_옮기지_않고_그_하위는_장부가_달라_복구되지_않는다() {
         groupOf(a, b);
         FinanceCategory root = category(a, false, null, "내식비");
         FinanceCategory kept = category(a, false, root.id(), "점심");
@@ -198,10 +198,10 @@ class FinanceGroupDataRulesTest {
                 .hasMessageContaining("공유 상태");
     }
 
-    // ----- L7: 공유 전환·해제의 이름 충돌은 409 -----
+    // ----- 공유 전환·해제의 이름 충돌은 409 -----
 
     @Test
-    void L7_공유_전환_해제의_이름_충돌은_겹친_이름을_담은_409() {
+    void 공유_전환_해제의_이름_충돌은_겹친_이름을_담은_409() {
         groupOf(a, b);
         category(b, true, null, "식비X");
         FinanceCategory mine = category(a, false, null, "식비X");
@@ -215,10 +215,10 @@ class FinanceGroupDataRulesTest {
                 .hasMessageContaining("기타Y");
     }
 
-    // ----- L9: 삭제된 카테고리의 거래도 집계에 남는다 -----
+    // ----- 삭제된 카테고리의 거래도 집계에 남는다 -----
 
     @Test
-    void L9_마감된_달의_카테고리를_지워도_그_달_소비_합계가_그대로다() {
+    void 마감된_달의_카테고리를_지워도_그_달_소비_합계가_그대로다() {
         FinanceCategory dining = category(a, false, null, "외식");
         FinanceCategory late = category(a, false, dining.id(), "야식");
         transactions.create(a, false, new FinanceTransactionCommand(late.id(), NOV, 30_000, "r"));
@@ -236,10 +236,10 @@ class FinanceGroupDataRulesTest {
                 FinanceTransactionSort.DEFAULT, new PageQuery(null, 10)).items()).hasSize(1);
     }
 
-    // ----- L22: 사용자 자산 루트도 카테고리 내역에 든다 -----
+    // ----- 사용자 자산 루트도 카테고리 내역에 든다 -----
 
     @Test
-    void L22_사용자_자산_루트도_카테고리_내역에_들어_합계가_총자산과_같다() {
+    void 사용자_자산_루트도_카테고리_내역에_들어_합계가_총자산과_같다() {
         FinanceCategory root = categories.create(a, false, new FinanceCategoryCommand(null, FinanceCategory.Type.ASSET, "가상자산", 10));
         assets.create(a, false, new AssetSnapshotCommand(root.id(), null, LocalDate.of(2025, 12, 31), AssetClass.CASH, Market.DOMESTIC, null, null, 1_000_000));
         em.flush();
@@ -252,7 +252,7 @@ class FinanceGroupDataRulesTest {
         assertThat(current.categoryBreakdown().stream().mapToLong(AssetSnapshotAggregates.CategoryAmount::amount).sum()).isEqualTo(1_000_000);
     }
 
-    // ----- L3: 탈퇴 시 그룹 구조 데이터는 남은 그룹원(OWNER)에게 넘어간다 -----
+    // ----- 탈퇴 시 그룹 구조 데이터는 남은 그룹원(OWNER)에게 넘어간다 -----
 
     private FinanceAccount account(UUID user, boolean share, String name) {
         return accounts.create(user, share, new FinanceAccountCommand(FinanceAccount.Type.BANK, name, null, null, null, null));
@@ -263,7 +263,7 @@ class FinanceGroupDataRulesTest {
     }
 
     @Test
-    void L3_탈퇴자가_만든_그룹_카테고리_공유_계좌_그룹_예산은_승계_OWNER에게_넘어가_남은_그룹원_장부가_그대로다() {
+    void 탈퇴자가_만든_그룹_카테고리_공유_계좌_그룹_예산은_승계_OWNER에게_넘어가_남은_그룹원_장부가_그대로다() {
         groupOf(b, a); // b가 OWNER, 탈퇴하면 a가 승계
         FinanceCategory kid = category(b, true, null, "육아");
         FinanceAccount family = account(b, true, "가족통장");
@@ -298,7 +298,7 @@ class FinanceGroupDataRulesTest {
     }
 
     @Test
-    void L3_이미_떠난_그룹에_남긴_구조_데이터도_그_그룹_OWNER에게_넘어가고_혼자_쓰던_그룹_것은_지워진다() {
+    void 이미_떠난_그룹에_남긴_구조_데이터도_그_그룹_OWNER에게_넘어가고_혼자_쓰던_그룹_것은_지워진다() {
         UUID g = groupOf(a, b);
         FinanceCategory leftBehind = category(b, true, null, "공동식비");
         groups.leaveGroup(g, b, b);
@@ -344,7 +344,7 @@ class FinanceGroupDataRulesTest {
                 .isEqualTo(groupAccount.id());
     }
 
-    // ----- L11: 해체된 그룹·떠난 발급자의 초대는 쓸 수 없고, 해체된 그룹의 멤버십이 사용자를 잠그지 않는다 -----
+    // ----- 해체된 그룹·떠난 발급자의 초대는 쓸 수 없고, 해체된 그룹의 멤버십이 사용자를 잠그지 않는다 -----
 
     private String invitationStatus(String code) {
         em.flush();
@@ -352,7 +352,7 @@ class FinanceGroupDataRulesTest {
     }
 
     @Test
-    void L11_발급자가_떠나_그룹이_해체되면_대기_초대가_만료돼_수락이_409이고_받을_사람은_잠기지_않는다() {
+    void 발급자가_떠나_그룹이_해체되면_대기_초대가_만료돼_수락이_409이고_받을_사람은_잠기지_않는다() {
         FinanceGroupInvitation invitation = groups.invite(a, a, 24);
         groups.leaveGroup(invitation.groupId(), a, a); // 마지막 멤버라 그룹 삭제
 
@@ -363,7 +363,7 @@ class FinanceGroupDataRulesTest {
     }
 
     @Test
-    void L11_발급자가_그룹을_떠나면_그_사람의_대기_초대만_만료된다() {
+    void 발급자가_그룹을_떠나면_그_사람의_대기_초대만_만료된다() {
         UUID g = groupOf(a, b); // a OWNER
         FinanceGroupInvitation byA = groups.invite(g, a, 24);
         groups.leaveGroup(g, a, a); // b가 OWNER 승계
@@ -379,7 +379,7 @@ class FinanceGroupDataRulesTest {
     }
 
     @Test
-    void L11_예전에_남은_대기_초대도_그룹이_해체됐거나_발급자가_떠났으면_수락하지_못한다() {
+    void 예전에_남은_대기_초대도_그룹이_해체됐거나_발급자가_떠났으면_수락하지_못한다() {
         FinanceGroupInvitation dead = groups.invite(a, a, 24);
         groups.leaveGroup(dead.groupId(), a, a);
         // 만료 처리 이전에 남은 초대 — 상태를 PENDING으로 되돌려 재현한다
@@ -393,7 +393,7 @@ class FinanceGroupDataRulesTest {
     }
 
     @Test
-    void L11_해체된_그룹에_남은_활성_멤버십이_있어도_새_그룹을_만들거나_초대를_수락할_수_있다() {
+    void 해체된_그룹에_남은_활성_멤버십이_있어도_새_그룹을_만들거나_초대를_수락할_수_있다() {
         UUID deadGroup = UUID.randomUUID();
         UUID c = user();
         // 운영 Q6 상태 재현 — 삭제된 그룹의 활성 멤버십
@@ -410,10 +410,10 @@ class FinanceGroupDataRulesTest {
         assertThatCode(() -> groups.invite(c, c, 24)).doesNotThrowAnyException();
     }
 
-    // ----- L18: 같은 초대를 두 번 수락하지 못한다 -----
+    // ----- 같은 초대를 두 번 수락하지 못한다 -----
 
     @Test
-    void L18_이미_수락된_초대는_다른_사람이_수락하지_못한다() {
+    void 이미_수락된_초대는_다른_사람이_수락하지_못한다() {
         FinanceGroupInvitation invitation = groups.invite(a, a, 24);
         groups.respondToInvitation(invitation.code(), b, FinanceGroupInvitation.Status.ACCEPTED);
         UUID c = user();
@@ -423,10 +423,10 @@ class FinanceGroupDataRulesTest {
         assertThat(groups.listMyGroups(c)).isEmpty();
     }
 
-    // ----- L12: 예산 기간은 월 단위, 감싸는 겹침은 409, 겹침 조정은 같은 장부끼리 -----
+    // ----- 예산 기간은 월 단위, 감싸는 겹침은 409, 겹침 조정은 같은 장부끼리 -----
 
     @Test
-    void L12_무기한_예산이_새_예산을_감싸면_409이고_뒤쪽_예산이_사라지지_않는다() {
+    void 무기한_예산이_새_예산을_감싸면_409이고_뒤쪽_예산이_사라지지_않는다() {
         FinanceCategory food = category(a, false, null, "식비B");
         budgets.create(a, false, new FinanceBudgetCommand(food.id(), LocalDate.of(2026, 1, 1), null, 500_000));
 
@@ -437,7 +437,7 @@ class FinanceGroupDataRulesTest {
     }
 
     @Test
-    void L12_월_중간_시작_예산은_400이라_그_달_배정액이_이중으로_잡히지_않는다() {
+    void 월_중간_시작_예산은_400이라_그_달_배정액이_이중으로_잡히지_않는다() {
         FinanceCategory food = category(a, false, null, "식비C");
         budgets.create(a, false, new FinanceBudgetCommand(food.id(), LocalDate.of(2026, 1, 1), null, 500_000));
 
@@ -448,7 +448,7 @@ class FinanceGroupDataRulesTest {
     }
 
     @Test
-    void L12_그룹_예산을_만들어도_겹치는_개인_예산은_그대로다() {
+    void 그룹_예산을_만들어도_겹치는_개인_예산은_그대로다() {
         groupOf(a, b);
         FinanceCategory food = category(a, true, null, "식비G");
         FinanceBudget personal = budgets.create(a, false, new FinanceBudgetCommand(food.id(), LocalDate.of(2026, 1, 1), LocalDate.of(2026, 12, 31), 300_000));

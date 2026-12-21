@@ -49,7 +49,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.util.NoSuchElementException;
 
-// 장부 범위 규칙을 실제 서비스·실 DB로 잠근다(트랜잭션 롤백, 행을 남기지 않는다) — 2026-12-21 가계부 검토 L1·L2·L5·L8·L10.
+// 장부 범위 규칙을 실제 서비스·실 DB로 잠근다(트랜잭션 롤백, 행을 남기지 않는다) — 2026-12-21 가계부 검토.
 // 그룹 가입·이탈·마감처럼 여러 서비스와 쿼리가 함께 맞물리는 경로라 단위 테스트의 mock으로는 고정되지 않는다.
 // @MockitoBean 구성은 ApplicationContextLoadTest와 같게 둬 컨텍스트 캐시를 함께 쓴다. TradingErrorReportPort를 mock하므로
 // application.service 패키지에 두지 않는다(HexagonalArchitectureTest 가드가 테스트 클래스도 본다).
@@ -123,10 +123,10 @@ class FinanceLedgerRulesTest {
         return new AssetSnapshotCommand(categoryId, accountId, LocalDate.of(2025, 12, 31), AssetClass.CASH, Market.DOMESTIC, null, memo, 1_000);
     }
 
-    // ----- L1: 쓰기 권한은 기록이 속한 장부 = 요청자의 현재 장부 -----
+    // ----- 쓰기 권한은 기록이 속한 장부 = 요청자의 현재 장부 -----
 
     @Test
-    void L1_그룹을_떠난_입력자는_그룹에_남은_자기_기록을_수정_삭제_공유해제_전환_복구하지_못하고_마감된_합계가_지켜진다() {
+    void 그룹을_떠난_입력자는_그룹에_남은_자기_기록을_수정_삭제_공유해제_전환_복구하지_못하고_마감된_합계가_지켜진다() {
         UUID g = groupOf(a, b);
         FinanceTransaction t = expense(b, true, SYS_EXPENSE_LIVING, 100_000);
         FinanceTransaction deleted = expense(b, true, SYS_EXPENSE_LIVING, 5_000);
@@ -143,7 +143,7 @@ class FinanceLedgerRulesTest {
     }
 
     @Test
-    void L1_그룹을_떠나_새_그룹에_들어가도_예전_그룹의_기록을_새_그룹으로_옮기지_못한다() {
+    void 그룹을_떠나_새_그룹에_들어가도_예전_그룹의_기록을_새_그룹으로_옮기지_못한다() {
         UUID g = groupOf(a, b);
         FinanceTransaction t = expense(b, true, SYS_EXPENSE_LIVING, 100_000);
         groups.leaveGroup(g, b, b);
@@ -156,7 +156,7 @@ class FinanceLedgerRulesTest {
     }
 
     @Test
-    void L1_지금_그룹원은_남이_올린_그룹_기록도_공유_해제할_수_있다() {
+    void 지금_그룹원은_남이_올린_그룹_기록도_공유_해제할_수_있다() {
         groupOf(a, b);
         FinanceTransaction t = expense(b, true, SYS_EXPENSE_LIVING, 100_000);
 
@@ -164,7 +164,7 @@ class FinanceLedgerRulesTest {
     }
 
     @Test
-    void L1_그룹을_떠나면_예전_그룹_카테고리를_새_기록에_쓰지_못한다() {
+    void 그룹을_떠나면_예전_그룹_카테고리를_새_기록에_쓰지_못한다() {
         UUID g = groupOf(a, b);
         FinanceCategory groupCategory = category(b, true, "공동식비");
         groups.leaveGroup(g, b, b);
@@ -175,17 +175,17 @@ class FinanceLedgerRulesTest {
     }
 
     @Test
-    void L1_그룹_밖_사람은_개인_기록을_못_쓰고_본인은_쓴다() {
+    void 그룹_밖_사람은_개인_기록을_못_쓰고_본인은_쓴다() {
         FinanceTransaction mine = expense(a, false, SYS_EXPENSE_LIVING, 1_000);
 
         assertThatThrownBy(() -> transactions.delete(mine.id(), b)).isInstanceOf(SecurityException.class);
         assertThatCode(() -> transactions.delete(mine.id(), a)).doesNotThrowAnyException();
     }
 
-    // ----- L10: 마감 판정은 기록의 장부 기준 -----
+    // ----- 마감 판정은 기록의 장부 기준 -----
 
     @Test
-    void L10_개인_마감_뒤_그룹에_들어가도_개인_기록의_마감이_풀리지_않고_목록에도_마감으로_보인다() {
+    void 개인_마감_뒤_그룹에_들어가도_개인_기록의_마감이_풀리지_않고_목록에도_마감으로_보인다() {
         FinanceTransaction mine = expense(a, false, SYS_EXPENSE_LIVING, 10_000);
         closings.setCompleted(a, "2025-11", true);
         groupOf(b, a); // 그룹의 11월은 미마감
@@ -198,7 +198,7 @@ class FinanceLedgerRulesTest {
     }
 
     @Test
-    void L10_그룹_마감은_그룹원의_개인_기록도_막는다() {
+    void 그룹_마감은_그룹원의_개인_기록도_막는다() {
         groupOf(a, b);
         FinanceTransaction bPersonal = expense(b, false, SYS_EXPENSE_LIVING, 10_000);
         closings.setCompleted(a, "2025-11", true);
@@ -208,7 +208,7 @@ class FinanceLedgerRulesTest {
     }
 
     @Test
-    void L10_그룹원이_마감을_풀면_그룹에_들어오기_전_해_둔_개인_마감도_풀린다() {
+    void 그룹원이_마감을_풀면_그룹에_들어오기_전_해_둔_개인_마감도_풀린다() {
         FinanceTransaction mine = expense(a, false, SYS_EXPENSE_LIVING, 10_000);
         closings.setCompleted(a, "2025-11", true);
         groupOf(b, a);
@@ -223,7 +223,7 @@ class FinanceLedgerRulesTest {
     }
 
     @Test
-    void L10_그룹_기록을_남의_개인_장부로_보내는_해제는_소유자의_개인_마감도_본다() {
+    void 그룹_기록을_남의_개인_장부로_보내는_해제는_소유자의_개인_마감도_본다() {
         UUID g = groupOf(a, b);
         FinanceTransaction t = expense(b, true, SYS_EXPENSE_LIVING, 10_000);
         groups.leaveGroup(g, b, b);
@@ -232,10 +232,10 @@ class FinanceLedgerRulesTest {
         assertThatThrownBy(() -> transactions.unshare(t.id(), a)).isInstanceOf(MonthlyClosing.MonthClosedException.class);
     }
 
-    // ----- L2: 그룹 기록의 카테고리는 시스템이거나 그 그룹 것 -----
+    // ----- 그룹 기록의 카테고리는 시스템이거나 그 그룹 것 -----
 
     @Test
-    void L2_그룹_거래에_개인_카테고리를_붙이지_못해_그룹원_합계가_같다() {
+    void 그룹_거래에_개인_카테고리를_붙이지_못해_그룹원_합계가_같다() {
         groupOf(a, b);
         FinanceCategory mine = category(a, false, "A용돈");
         FinanceCategory shared = category(a, true, "공동생활");
@@ -252,7 +252,7 @@ class FinanceLedgerRulesTest {
     }
 
     @Test
-    void L2_그룹_예산과_그룹_자산에도_개인_카테고리를_붙이지_못한다() {
+    void 그룹_예산과_그룹_자산에도_개인_카테고리를_붙이지_못한다() {
         groupOf(a, b);
         FinanceCategory mine = category(a, false, "A용돈");
         FinanceCategory myAsset = categories.create(a, false, new FinanceCategoryCommand(SYS_ASSET_DEPOSIT, FinanceCategory.Type.ASSET, "A비상금", 10));
@@ -266,10 +266,10 @@ class FinanceLedgerRulesTest {
         assertThatThrownBy(() -> assets.shareToGroup(personalAsset.id(), a)).isInstanceOf(IllegalArgumentException.class);
     }
 
-    // ----- L5: 자산 기록의 계좌는 활성이고 내 장부 것 -----
+    // ----- 자산 기록의 계좌는 활성이고 내 장부 것 -----
 
     @Test
-    void L5_남의_계좌_없는_계좌_삭제된_계좌는_연결하지_못한다() {
+    void 남의_계좌_없는_계좌_삭제된_계좌는_연결하지_못한다() {
         UUID c = user();
         FinanceAccount aAccount = account(a, false);
         FinanceAccount cDeleted = account(c, false);
@@ -285,7 +285,7 @@ class FinanceLedgerRulesTest {
     }
 
     @Test
-    void L5_그룹_기록은_그_그룹_계좌나_본인_계좌를_연결하고_그룹원은_연결된_계좌를_그대로_둔_채_고칠_수_있다() {
+    void 그룹_기록은_그_그룹_계좌나_본인_계좌를_연결하고_그룹원은_연결된_계좌를_그대로_둔_채_고칠_수_있다() {
         groupOf(a, b);
         FinanceAccount aPersonal = account(a, false);
         FinanceAccount groupAccount = account(b, true);
@@ -297,10 +297,10 @@ class FinanceLedgerRulesTest {
         assertThatThrownBy(() -> assets.create(a, true, assetCommand(SYS_ASSET_DEPOSIT, bPersonal.id(), "m"))).isInstanceOf(SecurityException.class);
     }
 
-    // ----- L8: 삭제된 카테고리를 새로 참조하지 않는다 -----
+    // ----- 삭제된 카테고리를 새로 참조하지 않는다 -----
 
     @Test
-    void L8_삭제된_카테고리로_거래_예산_자산을_새로_등록하거나_그_아래_카테고리를_만들지_못한다() {
+    void 삭제된_카테고리로_거래_예산_자산을_새로_등록하거나_그_아래_카테고리를_만들지_못한다() {
         FinanceCategory dining = category(a, false, "외식");
         FinanceCategory myAsset = categories.create(a, false, new FinanceCategoryCommand(SYS_ASSET_DEPOSIT, FinanceCategory.Type.ASSET, "A비상금", 10));
         FinanceTransaction other = expense(a, false, SYS_EXPENSE_LIVING, 1_000);
@@ -319,7 +319,7 @@ class FinanceLedgerRulesTest {
     }
 
     @Test
-    void L8_카테고리가_지워진_기록도_카테고리를_그대로_둔_채_고칠_수_있다() {
+    void 카테고리가_지워진_기록도_카테고리를_그대로_둔_채_고칠_수_있다() {
         FinanceCategory dining = category(a, false, "외식");
         FinanceTransaction t = expense(a, false, dining.id(), 30_000);
         categories.delete(dining.id(), a);
@@ -330,7 +330,7 @@ class FinanceLedgerRulesTest {
     }
 
     @Test
-    void L8_예외_일괄_등록은_지난달_자산을_삭제된_카테고리_그대로_이어_등록한다() {
+    void 예외_일괄_등록은_지난달_자산을_삭제된_카테고리_그대로_이어_등록한다() {
         FinanceCategory myAsset = categories.create(a, false, new FinanceCategoryCommand(SYS_ASSET_DEPOSIT, FinanceCategory.Type.ASSET, "A비상금", 10));
         categories.delete(myAsset.id(), a);
         em.flush();
