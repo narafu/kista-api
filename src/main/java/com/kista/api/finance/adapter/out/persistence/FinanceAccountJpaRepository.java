@@ -20,9 +20,13 @@ interface FinanceAccountJpaRepository extends JpaRepository<FinanceAccountEntity
 
     Optional<FinanceAccountEntity> findByIdAndDeletedAtIsNull(UUID id);
 
-    // 전역 계좌번호 중복 체크(HMAC-SHA256 해시). excludeId 없는 버전은 신규 등록용, 있는 버전은 update 시 자기 자신 제외용.
-    boolean existsByAccountNoHashAndDeletedAtIsNull(String accountNoHash);
-    boolean existsByAccountNoHashAndDeletedAtIsNullAndIdNot(String accountNoHash, UUID excludeId);
+    // 장부 안 계좌번호 중복 체크(HMAC-SHA256 해시) — groupId가 있으면 그 그룹 장부, NULL이면 userId 개인 장부의 활성 계좌.
+    // 유니크 인덱스 uq_finance_accounts_personal·group_account_no_hash와 같은 범위. excludeId는 자기 자신 제외(CAST 우회는 package-info)
+    @Query(nativeQuery = true, value = "SELECT EXISTS (SELECT 1 FROM finance.finance_accounts WHERE account_no_hash = :hash " +
+            "AND deleted_at IS NULL AND (CASE WHEN CAST(:groupId AS uuid) IS NULL THEN user_id = :userId AND group_id IS NULL " +
+            "ELSE group_id = CAST(:groupId AS uuid) END) AND (CAST(:excludeId AS uuid) IS NULL OR id <> CAST(:excludeId AS uuid)))")
+    boolean existsInLedger(@Param("hash") String hash, @Param("userId") UUID userId, @Param("groupId") UUID groupId,
+            @Param("excludeId") UUID excludeId);
 
     // 삭제 실행 취소
     @Modifying

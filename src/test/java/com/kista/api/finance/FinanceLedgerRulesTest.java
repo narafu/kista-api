@@ -343,6 +343,36 @@ class FinanceLedgerRulesTest {
         assertThat(result.failures()).isEmpty();
     }
 
+    // ----- L14: 계좌번호 중복은 장부(개인 장부·그룹 장부) 범위 -----
+
+    private FinanceAccount numbered(UUID user, boolean share, String accountNo) {
+        return accounts.create(user, share, new FinanceAccountCommand(FinanceAccount.Type.BANK, "통장", accountNo, null, null, null));
+    }
+
+    @Test
+    void L14_계좌번호_중복은_같은_장부에서만_409이고_문구에_번호가_없다() {
+        UUID c = user();
+        FinanceAccount aPersonal = numbered(a, false, "1234567890");
+        // 다른 사용자(C)의 개인 장부 — 예전엔 409 "이미 등록된 계좌번호입니다: 1234567890"으로 번호 존재가 드러났다
+        assertThatCode(() -> numbered(c, false, "1234567890")).doesNotThrowAnyException();
+        assertThatThrownBy(() -> numbered(a, false, "1234567890"))
+                .isInstanceOf(FinanceAccount.DuplicateAccountNoException.class)
+                .hasMessageNotContaining("1234567890");
+
+        // 그룹 장부는 개인 장부와 따로 — B가 그룹에 같은 번호를 올릴 수 있고, A가 개인 계좌를 그 그룹으로 옮기면 409
+        groupOf(a, b);
+        FinanceAccount bShared = numbered(b, true, "1234567890");
+        assertThatThrownBy(() -> accounts.shareToGroup(aPersonal.id(), a)).isInstanceOf(FinanceAccount.DuplicateAccountNoException.class);
+        // 그룹 계좌를 소유자(B) 개인 장부로 되돌릴 때 B 개인 장부에 같은 번호가 있으면 409
+        numbered(b, false, "1234567890");
+        assertThatThrownBy(() -> accounts.unshare(bShared.id(), a)).isInstanceOf(FinanceAccount.DuplicateAccountNoException.class);
+        // A 개인 계좌를 지운 뒤 같은 장부에 새로 등록했으면 복구는 409
+        accounts.delete(aPersonal.id(), a);
+        numbered(a, false, "1234567890");
+        em.flush();
+        assertThatThrownBy(() -> accounts.restore(aPersonal.id(), a)).isInstanceOf(FinanceAccount.DuplicateAccountNoException.class);
+    }
+
     @Test
     void 마감된_달은_그룹_기록_삭제가_막힌다() {
         groupOf(a, b);

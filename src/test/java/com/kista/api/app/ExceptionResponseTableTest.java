@@ -120,8 +120,8 @@ class ExceptionResponseTableTest {
             // 사용자·가계부 409
             new Row("UserAlreadyActive", User.AlreadyActiveException::new, 409, "Conflict", null, new User.AlreadyActiveException().getMessage(), false),
             new Row("BudgetOverlappingPeriod", () -> new FinanceBudget.OverlappingPeriodException("기간이 겹칩니다."), 409, "Conflict", null, "기간이 겹칩니다.", false),
-            new Row("DuplicateAccountNo", () -> new FinanceAccount.DuplicateAccountNoException("1234"), 409, "Conflict", null,
-                    new FinanceAccount.DuplicateAccountNoException("1234").getMessage(), false),
+            new Row("DuplicateAccountNo", () -> new FinanceAccount.DuplicateAccountNoException(), 409, "Conflict", null,
+                    new FinanceAccount.DuplicateAccountNoException().getMessage(), false),
             new Row("LinkedAssetSnapshots", FinanceAccount.LinkedAssetSnapshotsException::new, 409, "Conflict", null,
                     new FinanceAccount.LinkedAssetSnapshotsException().getMessage(), false),
             new Row("DuplicateCategoryName", () -> new FinanceCategory.DuplicateNameException("식비"), 409, "Conflict", null,

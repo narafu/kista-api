@@ -54,10 +54,11 @@ public record FinanceAccount(
         }
     }
 
-    // 전역 계좌번호 중복 등록 방지 (HMAC-SHA256 해시 기반 partial unique index, V20)
+    // 같은 장부(개인 장부 또는 그룹 장부) 안 계좌번호 중복(L14, HMAC-SHA256 해시 기반 partial unique index 2개).
+    // 문구에 계좌번호를 싣지 않는다 — 다른 장부의 번호 존재를 알리지 않고, 응답·로그에 번호가 남지 않게
     public static class DuplicateAccountNoException extends RuntimeException {
-        public DuplicateAccountNoException(String accountNo) {
-            super("이미 등록된 계좌번호입니다: " + accountNo);
+        public DuplicateAccountNoException() {
+            super("이 장부에 이미 등록된 계좌번호입니다.");
         }
     }
 }

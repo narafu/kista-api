@@ -48,7 +48,7 @@ class FinanceAccountEntity extends BaseAuditEntity {
     private String accountNo;             // 평문 보유 — DB에는 AES-256 암호문 저장(컨버터), 선택
 
     @Column(name = "account_no_hash", length = 64)
-    private String accountNoHash;         // HMAC-SHA256 해시 (전역 중복 체크용, accountNo 없으면 null)
+    private String accountNoHash;         // HMAC-SHA256 해시 (장부 안 중복 체크용, accountNo 없으면 null)
 
     @Column(length = 255)
     private String memo;                  // 선택

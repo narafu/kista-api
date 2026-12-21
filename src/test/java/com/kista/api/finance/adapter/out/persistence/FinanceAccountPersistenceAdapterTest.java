@@ -14,6 +14,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 // accountNo AES-256 암/복호화 round-trip 검증이 핵심 — 평문이 컬럼에 그대로 저장되면 안 된다
 @Import({FinanceAccountPersistenceAdapter.class, AccountNoHasher.class})
@@ -135,27 +136,56 @@ class FinanceAccountPersistenceAdapterTest extends DataJpaTestBase {
     }
 
     @Test
-    void existsByAccountNo_activeDuplicate_returnsTrue() {
-        adapter.save(groupAccount("토스증권 일반계좌", "999-888-777"));
+    void existsByAccountNo_activeDuplicate_inSameGroupLedgerOnly() {
+        adapter.save(groupAccount("토스증권 일반계좌", "999888777"));
 
-        assertThat(adapter.existsByAccountNo("999-888-777", null)).isTrue();
-        assertThat(adapter.existsByAccountNo("000-000-000", null)).isFalse();
+        assertThat(adapter.existsByAccountNo("999888777", otherUserId, groupId, null)).isTrue(); // 같은 그룹 장부 — 누가 넣든
+        assertThat(adapter.existsByAccountNo("000000000", userId, groupId, null)).isFalse();
+        assertThat(adapter.existsByAccountNo("999888777", userId, null, null)).isFalse();       // 내 개인 장부는 다른 장부
+    }
+
+    @Test
+    void existsByAccountNo_personalLedger_isPerUser() {
+        adapter.save(personalAccount(userId, "내 통장", "123456"));
+
+        assertThat(adapter.existsByAccountNo("123456", userId, null, null)).isTrue();
+        assertThat(adapter.existsByAccountNo("123456", otherUserId, null, null)).isFalse(); // L14: 다른 사용자는 모른다
+        assertThat(adapter.existsByAccountNo("123456", userId, groupId, null)).isFalse();
     }
 
     @Test
     void existsByAccountNo_excludesGivenId_forSelfUpdate() {
-        FinanceAccount saved = adapter.save(groupAccount("토스증권 일반계좌", "999-888-777"));
+        FinanceAccount saved = adapter.save(groupAccount("토스증권 일반계좌", "999888777"));
 
-        assertThat(adapter.existsByAccountNo("999-888-777", saved.id())).isFalse();
-        assertThat(adapter.existsByAccountNo("999-888-777", UUID.randomUUID())).isTrue();
+        assertThat(adapter.existsByAccountNo("999888777", userId, groupId, saved.id())).isFalse();
+        assertThat(adapter.existsByAccountNo("999888777", userId, groupId, UUID.randomUUID())).isTrue();
     }
 
     @Test
     void existsByAccountNo_softDeletedAccount_isExcluded() {
-        FinanceAccount saved = adapter.save(groupAccount("토스증권 일반계좌", "999-888-777"));
+        FinanceAccount saved = adapter.save(groupAccount("토스증권 일반계좌", "999888777"));
         adapter.softDelete(saved.id());
 
-        assertThat(adapter.existsByAccountNo("999-888-777", null)).isFalse();
+        assertThat(adapter.existsByAccountNo("999888777", userId, groupId, null)).isFalse();
+    }
+
+    @Test
+    void save_sameAccountNoInOtherLedger_allowed_sameLedger_conflict409() {
+        // L14: 유니크는 장부 범위 — 다른 사용자 개인 장부·그룹 장부의 같은 번호는 저장되고, 같은 장부 중복은 409 도메인 예외(500 아님)
+        adapter.save(personalAccount(userId, "내 통장", "123456"));
+        adapter.save(personalAccount(otherUserId, "배우자 통장", "123456"));
+        adapter.save(groupAccount("가족 통장", "123456"));
+
+        assertThatThrownBy(() -> adapter.save(personalAccount(userId, "같은 통장", "123456")))
+                .isInstanceOf(FinanceAccount.DuplicateAccountNoException.class);
+    }
+
+    @Test
+    void save_sameAccountNoInSameGroupLedger_conflict409() {
+        adapter.save(groupAccount("가족 통장", "123456"));
+
+        assertThatThrownBy(() -> adapter.save(groupAccount("가족 통장2", "123456")))
+                .isInstanceOf(FinanceAccount.DuplicateAccountNoException.class);
     }
 
     @Test
