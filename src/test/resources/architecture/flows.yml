@@ -564,7 +564,7 @@ flows:
         to: [db, telegram]
         title: kista-web 쪽 정리
         desc: >-
-          커밋 뒤 구독자들이 각자 정리한다 — 가계부(거래·자산 스냅샷·계정·카테고리 소프트 삭제, 그룹 탈퇴와 OWNER 승계), FCM 기기 토큰 삭제,
+          커밋 뒤 구독자들이 각자 정리한다 — 가계부(그룹 탈퇴와 OWNER 승계, 그룹 카테고리·공유 계좌·그룹 예산은 남은 OWNER에게 이관, 거래·자산 스냅샷·개인 계정·카테고리 소프트 삭제), FCM 기기 토큰 삭제,
           관리자에게 삭제 완료 알림.
         code: [FinanceUserCascadeListener#onUserDeleted, UserFcmCleanupListener#onUserDeleted, UserDeletedNotifier#onUserDeleted]
 
@@ -1278,6 +1278,7 @@ flows:
         desc: >-
           본인이 그룹을 나가거나 소유자가 다른 멤버를 내보낸다. 이전에 공유한 기록은 그룹에 그대로 남고, 나간 사람은 더 이상 멤버가 아니라 그룹 데이터가 보이지 않는다.
           자기가 입력한 그 그룹 기록도 수정·삭제·공유 해제·공유 전환·복구할 수 없다(쓰기 권한은 기록이 속한 장부 = 요청자의 현재 장부).
+          떠난 뒤 서로 볼 수 없게 된 자산 기록의 계좌 연결은 계좌 삭제를 막지 않는다(연결은 그대로 남는다).
         code: [FinanceGroupController#leaveGroup, FinanceGroupService#leaveGroup]
         state: "멤버십 소프트 삭제"
         fail: 본인도 소유자도 아니면 403.
@@ -1297,11 +1298,12 @@ flows:
         to: [db]
         title: 회원 탈퇴 때 정리
         desc: >-
-          사용자가 탈퇴하면 커밋 뒤 가계부 모듈이 그 사용자가 입력한 거래·자산·계좌·카테고리를 정리하고, 속한 그룹에서 같은 승계 규칙으로 빠진다.
-          그룹을 통째로 지우지 않아 다른 멤버의 기록은 남는다.
+          사용자가 탈퇴하면 커밋 뒤 가계부 모듈이 먼저 속한 그룹에서 같은 승계 규칙으로 빠지고, 그 사람이 만든 그룹 카테고리·공유 계좌·그룹 예산은
+          그 그룹의 현재 소유자에게 넘긴다(남은 멤버가 없어 사라진 그룹 것만 지운다). 그다음 그 사람이 입력한 거래·자산(그룹 공유분 포함)과 개인 계좌·카테고리·예산을 정리한다.
+          그룹을 통째로 지우지 않아 다른 멤버의 기록과 장부 뼈대는 남는다. 다시 돌려도 결과가 같다.
         code: [FinanceUserCascadeListener#onUserDeleted, FinanceUserDataEraseService#eraseUserData, GroupMembershipSupport#removeMemberAndHandleSuccession]
         cond: 회원 탈퇴가 커밋된 뒤
-        state: "사용자 입력 기록 소프트 삭제 · 멤버십 제거"
+        state: "멤버십 제거 · 그룹 구조 데이터 user_id → 소유자 · 사용자 입력 기록 소프트 삭제"
 
   admin-runtime:
     title: 런타임 매매 정책

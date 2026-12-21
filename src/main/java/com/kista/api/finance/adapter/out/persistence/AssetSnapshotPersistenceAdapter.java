@@ -39,8 +39,8 @@ public class AssetSnapshotPersistenceAdapter implements AssetSnapshotPort {
     }
 
     @Override
-    public boolean existsByAccountId(UUID accountId) {
-        return jpaRepository.existsByAccountIdAndDeletedAtIsNull(accountId);
+    public boolean existsVisibleByAccountId(UUID accountId, UUID userId, UUID currentGroupId) {
+        return jpaRepository.existsVisibleByAccountId(accountId, userId, currentGroupId);
     }
 
     @Override

@@ -1,13 +1,19 @@
 package com.kista.api.finance;
 
 import com.kista.api.finance.application.service.AssetSnapshotService;
+import com.kista.api.finance.application.service.FinanceAccountService;
+import com.kista.api.finance.application.service.FinanceBudgetService;
 import com.kista.api.finance.application.service.FinanceCategoryService;
 import com.kista.api.finance.application.service.FinanceGroupService;
 import com.kista.api.finance.application.service.FinanceTransactionService;
+import com.kista.api.finance.application.service.FinanceUserDataEraseService;
 import com.kista.api.finance.application.service.MonthlyClosingService;
 import com.kista.api.finance.domain.model.AssetClass;
 import com.kista.api.finance.domain.model.AssetSnapshotAggregates;
 import com.kista.api.finance.domain.model.AssetSnapshotCommand;
+import com.kista.api.finance.domain.model.FinanceAccount;
+import com.kista.api.finance.domain.model.FinanceAccountCommand;
+import com.kista.api.finance.domain.model.FinanceBudgetCommand;
 import com.kista.api.finance.domain.model.FinanceCategory;
 import com.kista.api.finance.domain.model.FinanceCategoryCommand;
 import com.kista.api.finance.domain.model.FinanceGroupInvitation;
@@ -37,7 +43,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-// 그룹 데이터 규칙을 실제 서비스·실 DB로 잠근다(트랜잭션 롤백) — 2026-12-21 가계부 검토 L6·L7·L9·L22.
+// 그룹 데이터 규칙을 실제 서비스·실 DB로 잠근다(트랜잭션 롤백) — 2026-12-21 가계부 검토 L3·L6·L7·L9·L22.
 // 카테고리 하위 트리·그룹 가입·이탈·탈퇴처럼 여러 서비스와 쿼리가 맞물리는 경로라 mock으로는 고정되지 않는다.
 // @MockitoBean 구성은 FinanceLedgerRulesTest·ApplicationContextLoadTest와 같게 둬 컨텍스트 캐시를 함께 쓴다.
 @SpringBootTest
@@ -60,6 +66,9 @@ class FinanceGroupDataRulesTest {
     @Autowired FinanceCategoryService categories;
     @Autowired MonthlyClosingService closings;
     @Autowired AssetSnapshotService assets;
+    @Autowired FinanceAccountService accounts;
+    @Autowired FinanceBudgetService budgets;
+    @Autowired FinanceUserDataEraseService erase;
 
     UUID a;
     UUID b;
@@ -234,5 +243,95 @@ class FinanceGroupDataRulesTest {
         assertThat(current.categoryBreakdown()).hasSize(5).last()
                 .isEqualTo(new AssetSnapshotAggregates.CategoryAmount(root.id(), 1_000_000));
         assertThat(current.categoryBreakdown().stream().mapToLong(AssetSnapshotAggregates.CategoryAmount::amount).sum()).isEqualTo(1_000_000);
+    }
+
+    // ----- L3: 탈퇴 시 그룹 구조 데이터는 남은 그룹원(OWNER)에게 넘어간다 -----
+
+    private FinanceAccount account(UUID user, boolean share, String name) {
+        return accounts.create(user, share, new FinanceAccountCommand(FinanceAccount.Type.BANK, name, null, null, null, null));
+    }
+
+    private UUID ownerOf(String table, UUID id) {
+        return jdbc.queryForObject("SELECT user_id FROM finance." + table + " WHERE id = ?", UUID.class, id);
+    }
+
+    @Test
+    void L3_탈퇴자가_만든_그룹_카테고리_공유_계좌_그룹_예산은_승계_OWNER에게_넘어가_남은_그룹원_장부가_그대로다() {
+        groupOf(b, a); // b가 OWNER, 탈퇴하면 a가 승계
+        FinanceCategory kid = category(b, true, null, "육아");
+        FinanceAccount family = account(b, true, "가족통장");
+        var groupBudget = budgets.create(b, true, new FinanceBudgetCommand(kid.id(), LocalDate.of(2025, 1, 1), null, 500_000));
+        FinanceCategory bPersonal = category(b, false, null, "B용돈");
+        FinanceAccount bAccount = account(b, false, "B통장");
+        transactions.create(a, true, new FinanceTransactionCommand(kid.id(), NOV, 50_000, "r"));
+        transactions.create(b, true, new FinanceTransactionCommand(kid.id(), NOV, 7_000, "b가 입력"));
+        assertThat(novExpense(a)).isEqualTo(57_000);
+
+        erase.eraseUserData(b);
+        em.flush();
+        em.clear();
+
+        assertThat(novExpense(a)).isEqualTo(50_000); // 탈퇴자가 입력한 그룹 거래만 빠진다(문서화된 결정)
+        assertThat(accounts.list(a)).extracting(FinanceAccount::id).contains(family.id());
+        assertThat(budgets.list(a, kid.id(), NOV)).extracting(budget -> budget.id()).containsExactly(groupBudget.id());
+        assertThat(ownerOf("finance_categories", kid.id())).isEqualTo(a);
+        assertThat(ownerOf("finance_accounts", family.id())).isEqualTo(a);
+        assertThat(ownerOf("finance_budgets", groupBudget.id())).isEqualTo(a);
+        assertThat(deleted(bPersonal.id())).isTrue(); // 개인 구조 데이터는 지금처럼 정리
+        assertThat(jdbc.queryForObject("SELECT deleted_at IS NOT NULL FROM finance.finance_accounts WHERE id = ?", Boolean.class, bAccount.id())).isTrue();
+        // 넘겨받은 카테고리는 a가 계속 쓰고 고친다
+        assertThatCode(() -> categories.update(kid.id(), a, new FinanceCategoryCommand(null, FinanceCategory.Type.EXPENSE, "육아비", 10)))
+                .doesNotThrowAnyException();
+
+        assertThatCode(() -> erase.eraseUserData(b)).doesNotThrowAnyException(); // 다시 돌려도 같다
+        em.flush();
+        assertThat(ownerOf("finance_categories", kid.id())).isEqualTo(a);
+    }
+
+    @Test
+    void L3_이미_떠난_그룹에_남긴_구조_데이터도_그_그룹_OWNER에게_넘어가고_혼자_쓰던_그룹_것은_지워진다() {
+        UUID g = groupOf(a, b);
+        FinanceCategory leftBehind = category(b, true, null, "공동식비");
+        groups.leaveGroup(g, b, b);
+        UUID solo = groups.invite(b, b, 24).groupId(); // b 혼자인 새 그룹(초대만 발급)
+        FinanceCategory soloCategory = category(b, true, null, "혼자");
+
+        erase.eraseUserData(b);
+        em.flush();
+        em.clear();
+
+        assertThat(ownerOf("finance_categories", leftBehind.id())).isEqualTo(a);
+        assertThat(deleted(leftBehind.id())).isFalse();
+        assertThat(deleted(soloCategory.id())).isTrue(); // 남은 멤버가 없어 사라진 그룹 몫
+        assertThat(jdbc.queryForObject("SELECT deleted_at IS NOT NULL FROM finance.finance_groups WHERE id = ?", Boolean.class, solo)).isTrue();
+    }
+
+    // ----- 그룹 이탈 뒤 남은 계좌 연결은 계좌 삭제를 막지 않는다 -----
+
+    @Test
+    void 그룹을_떠난_뒤_볼_수_없는_기록의_계좌_연결은_계좌_삭제를_막지_않고_기록은_계좌를_그대로_가리킨다() {
+        UUID g = groupOf(a, b);
+        FinanceAccount bPersonal = account(b, false, "B통장");
+        FinanceAccount groupAccount = account(a, true, "가족통장");
+        var groupRecord = assets.create(b, true, new AssetSnapshotCommand(FinanceLedgerRulesTest.SYS_ASSET_DEPOSIT, bPersonal.id(),
+                LocalDate.of(2025, 12, 31), AssetClass.CASH, Market.DOMESTIC, null, null, 1_000));
+        var bRecord = assets.create(b, false, new AssetSnapshotCommand(FinanceLedgerRulesTest.SYS_ASSET_DEPOSIT, groupAccount.id(),
+                LocalDate.of(2025, 12, 31), AssetClass.CASH, Market.DOMESTIC, null, null, 2_000));
+        em.flush();
+        // 그룹에 있는 동안은 자기가 볼 수 있는 연결이라 막힌다
+        assertThatThrownBy(() -> accounts.delete(bPersonal.id(), b)).isInstanceOf(FinanceAccount.LinkedAssetSnapshotsException.class);
+        assertThatThrownBy(() -> accounts.delete(groupAccount.id(), b)).isInstanceOf(FinanceAccount.LinkedAssetSnapshotsException.class);
+
+        groups.leaveGroup(g, b, b);
+        em.flush();
+
+        assertThatCode(() -> accounts.delete(bPersonal.id(), b)).doesNotThrowAnyException();     // 그룹 기록이 가리켜도
+        assertThatCode(() -> accounts.delete(groupAccount.id(), a)).doesNotThrowAnyException();  // 떠난 b의 개인 기록이 가리켜도
+        em.flush();
+        em.clear();
+        assertThat(jdbc.queryForObject("SELECT account_id FROM finance.finance_asset_snapshots WHERE id = ?", UUID.class, groupRecord.id()))
+                .isEqualTo(bPersonal.id()); // 연결은 끊지 않는다
+        assertThat(jdbc.queryForObject("SELECT account_id FROM finance.finance_asset_snapshots WHERE id = ?", UUID.class, bRecord.id()))
+                .isEqualTo(groupAccount.id());
     }
 }

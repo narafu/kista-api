@@ -2,6 +2,7 @@ package com.kista.api.finance.application.service;
 
 import com.kista.api.finance.domain.model.FinanceAccount;
 import com.kista.api.finance.domain.model.FinanceAccountCommand;
+import com.kista.api.finance.domain.model.FinanceScope;
 import com.kista.api.finance.application.port.output.AssetSnapshotPort;
 import com.kista.api.finance.application.port.output.FinanceAccountPort;
 import com.kista.api.finance.application.port.output.FinanceGroupPort;
@@ -55,10 +56,12 @@ public class FinanceAccountService {
         return accountPort.save(existing.with(command));
     }
 
+    // 내가 볼 수 있는 활성 자산 기록이 연결돼 있으면 409. 볼 수 없는 연결(그룹 이탈 뒤 남은 것)은 막지 않고 끊지도 않는다 —
+    // 요청자가 풀 방법이 없고, 계좌는 소프트 삭제라 그 기록은 계좌 이름을 그대로 보여 준다(AssetSnapshotPort.existsVisibleByAccountId)
     public void delete(UUID accountId, UUID userId) {
-        FinanceAccount existing = FinanceAccessSupport.loadAccessible(
-                accountPort::findByIdOrThrow, accountId, userId, financeGroupPort);
-        if (assetSnapshotPort.existsByAccountId(accountId)) {
+        FinanceAccount existing = accountPort.findByIdOrThrow(accountId);
+        FinanceScope scope = FinanceAccessSupport.verifyAccessible(existing, userId, financeGroupPort);
+        if (assetSnapshotPort.existsVisibleByAccountId(accountId, userId, scope.groupId())) {
             throw new FinanceAccount.LinkedAssetSnapshotsException();
         }
         accountPort.softDelete(accountId);

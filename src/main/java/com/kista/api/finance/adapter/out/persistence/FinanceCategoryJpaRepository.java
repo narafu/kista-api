@@ -78,10 +78,21 @@ interface FinanceCategoryJpaRepository extends JpaRepository<FinanceCategoryEnti
             "AND deleted_at = (SELECT deleted_at FROM r)")
     void restoreWithChildren(@Param("id") UUID id);
 
-    // 회원 탈퇴 시 내가 만든 그룹 카테고리만 (시스템은 userId NULL이라 자동 제외)
+    // 회원 탈퇴 시 그 사람이 만든 카테고리 — 개인·그룹 소유 모두(시스템은 userId NULL이라 자동 제외).
+    // 남은 그룹원에게 넘길 그룹 소유분은 서비스가 먼저 reassignGroupOwned로 옮긴다
     @Modifying
     @Query("UPDATE FinanceCategoryEntity c SET c.deletedAt = :now WHERE c.userId = :userId AND c.deletedAt IS NULL")
     void softDeleteByUserId(@Param("userId") UUID userId, @Param("now") Instant now);
+
+    // 회원 탈퇴 시 그 사람이 만든 그룹 소유 카테고리(삭제된 행 포함)를 그 그룹의 현재 OWNER(가장 먼저 합류한 OWNER)에게 넘긴다.
+    // 활성 OWNER가 없는(사라진) 그룹의 행은 대상이 아니다
+    @Modifying
+    @Query(nativeQuery = true, value = "UPDATE finance.finance_categories c SET user_id = o.user_id " +
+            "FROM (SELECT DISTINCT ON (m.group_id) m.group_id, m.user_id FROM finance.finance_group_members m " +
+            "JOIN finance.finance_groups g ON g.id = m.group_id " +
+            "WHERE m.role = 'OWNER' AND m.deleted_at IS NULL AND g.deleted_at IS NULL ORDER BY m.group_id, m.joined_at) o " +
+            "WHERE c.group_id = o.group_id AND c.user_id = :userId")
+    void reassignGroupOwned(@Param("userId") UUID userId);
 
     // 그룹 공유 전환 — 같은 장부(그 사람의 개인)의 활성 하위 세대(임의 depth)도 함께
     @Modifying

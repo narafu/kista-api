@@ -161,4 +161,22 @@ class AssetSnapshotPersistenceAdapterTest extends DataJpaTestBase {
         assertThat(adapter.findMyScope(userId, null, null, null, null)).extracting(AssetSnapshot::id).contains(saved.id());
         assertThat(adapter.findById(saved.id())).isPresent();
     }
+
+    // 계좌 삭제 검사는 요청자가 볼 수 있는 활성 기록만 본다 — 그룹 이탈 뒤 남은 연결이 계좌 삭제를 막지 않게
+    @Test
+    void existsVisibleByAccountId_onlyCountsActiveSnapshotsInRequesterScope() {
+        adapter.save(groupSnapshot(accountId, userId));
+        AssetSnapshot othersPersonal = new AssetSnapshot(null, null, CATEGORY_ASSET, accountId, otherUserId, LocalDate.of(2026, 8, 1),
+                AssetClass.CASH, Market.DOMESTIC, null, null, 1L, null);
+        AssetSnapshot savedPersonal = adapter.save(othersPersonal);
+        entityManager.flush();
+
+        assertThat(adapter.existsVisibleByAccountId(accountId, userId, groupId)).isTrue();       // 그룹 기록
+        assertThat(adapter.existsVisibleByAccountId(accountId, userId, null)).isFalse();         // 그룹을 떠나면 안 보인다
+        assertThat(adapter.existsVisibleByAccountId(accountId, otherUserId, null)).isTrue();     // 본인 개인 기록
+
+        adapter.softDelete(savedPersonal.id());
+        entityManager.flush();
+        assertThat(adapter.existsVisibleByAccountId(accountId, otherUserId, null)).isFalse();    // 삭제된 기록은 세지 않는다
+    }
 }

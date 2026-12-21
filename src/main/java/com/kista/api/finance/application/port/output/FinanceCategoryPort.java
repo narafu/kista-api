@@ -44,7 +44,13 @@ public interface FinanceCategoryPort {
     // 삭제 실행 취소 — 같은 시각에 함께 삭제된 같은 장부 하위 세대도 복구. 이름 충돌은 DuplicateNameException
     void restoreWithChildren(FinanceCategory category);
 
-    void softDeleteByUserId(UUID userId); // 회원 탈퇴 시 내가 만든 그룹 카테고리만 (시스템은 userId null이라 자동 제외)
+    // 회원 탈퇴 시 그 사람이 만든 카테고리 소프트 삭제 — 개인·그룹 소유 모두(시스템은 userId null이라 제외).
+    // 남은 그룹원에게 넘길 그룹 소유분은 먼저 reassignGroupOwned로 옮긴 뒤 부른다
+    void softDeleteByUserId(UUID userId);
+
+    // 회원 탈퇴 시 그 사람이 만든 그룹 소유 카테고리(삭제된 행 포함)의 입력자를 그 그룹의 현재 OWNER로 넘긴다(L3).
+    // 활성 OWNER가 없는(사라진) 그룹 몫은 그대로 둔다 — 뒤이은 softDeleteByUserId가 지운다
+    void reassignGroupOwned(UUID userId);
 
     // 그룹 공유 전환/해제 — 같은 장부의 활성 하위 세대(임의 depth)도 함께 group_id 전환(벌크 UPDATE, 개별 save() 아님).
     // 서비스가 이름 충돌·섞임을 미리 막고, 경쟁으로 남은 유니크 위반은 DuplicateNameException(409)

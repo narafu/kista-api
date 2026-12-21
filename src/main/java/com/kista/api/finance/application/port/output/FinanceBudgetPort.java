@@ -28,5 +28,9 @@ public interface FinanceBudgetPort {
     FinanceBudget save(FinanceBudget budget);
 
     void delete(UUID id); // 파생 설정이므로 하드 삭제
-    void deleteByUserId(UUID userId); // 회원 탈퇴 시 하드 삭제
+    void deleteByUserId(UUID userId); // 회원 탈퇴 시 하드 삭제(개인·그룹) — 그룹 예산은 먼저 reassignGroupOwned로 넘긴다
+
+    // 회원 탈퇴 시 그 사람이 만든 그룹 예산의 소유자를 그 그룹의 현재 OWNER로 넘긴다(L3).
+    // 활성 OWNER가 없는(사라진) 그룹 몫은 그대로 둔다 — 뒤이은 deleteByUserId가 지운다
+    void reassignGroupOwned(UUID userId);
 }

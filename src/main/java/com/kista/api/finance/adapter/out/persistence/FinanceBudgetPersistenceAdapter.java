@@ -60,6 +60,11 @@ public class FinanceBudgetPersistenceAdapter implements FinanceBudgetPort {
     }
 
     @Override
+    public void reassignGroupOwned(UUID userId) {
+        jpaRepository.reassignGroupOwned(userId);
+    }
+
+    @Override
     public void deleteByUserId(UUID userId) {
         jpaRepository.deleteByUserId(userId);
     }

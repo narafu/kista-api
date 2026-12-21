@@ -127,7 +127,7 @@ class FinanceAccountServiceTest {
     void delete_loadsThenVerifiesThenSoftDeletes() {
         when(accountPort.findByIdOrThrow(accountId)).thenReturn(personalAccount());
         when(financeGroupPort.findCurrentGroupId(userId)).thenReturn(Optional.empty());
-        when(assetSnapshotPort.existsByAccountId(accountId)).thenReturn(false);
+        when(assetSnapshotPort.existsVisibleByAccountId(accountId, userId, null)).thenReturn(false);
 
         accountService.delete(accountId, userId);
 
@@ -139,7 +139,7 @@ class FinanceAccountServiceTest {
     void delete_withLinkedAssetSnapshots_throwsLinkedAssetSnapshotsException() {
         when(accountPort.findByIdOrThrow(accountId)).thenReturn(personalAccount());
         when(financeGroupPort.findCurrentGroupId(userId)).thenReturn(Optional.empty());
-        when(assetSnapshotPort.existsByAccountId(accountId)).thenReturn(true);
+        when(assetSnapshotPort.existsVisibleByAccountId(accountId, userId, null)).thenReturn(true);
 
         assertThatThrownBy(() -> accountService.delete(accountId, userId))
                 .isInstanceOf(FinanceAccount.LinkedAssetSnapshotsException.class);

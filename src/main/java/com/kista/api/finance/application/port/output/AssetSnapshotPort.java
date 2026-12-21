@@ -20,7 +20,10 @@ public interface AssetSnapshotPort {
     }
 
     AssetSnapshot save(AssetSnapshot snapshot);
-    boolean existsByAccountId(UUID accountId);
+    // 계좌에 연결된 활성 자산 기록이 요청자 범위(내 개인 ∪ 현재 그룹, currentGroupId null이면 개인만) 안에 있는가 — 계좌 삭제 검사.
+    // 범위 밖 연결(그룹을 떠난 사람의 개인 기록이 그룹 계좌를, 그룹 기록이 떠난 사람의 개인 계좌를 가리키는 것)은 요청자가 보지도
+    // 풀지도 못하므로 막지 않는다 — 계좌는 소프트 삭제라 그 기록은 계좌 이름을 그대로 보여 준다
+    boolean existsVisibleByAccountId(UUID accountId, UUID userId, UUID currentGroupId);
     Optional<AssetSnapshot> findIncludingDeleted(UUID id); // 삭제 실행 취소용 — 삭제된 행도 조회
     void restore(UUID id);  // 삭제 실행 취소
     void softDelete(UUID id);
