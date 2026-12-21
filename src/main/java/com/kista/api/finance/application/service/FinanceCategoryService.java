@@ -142,7 +142,10 @@ public class FinanceCategoryService {
     }
 
     public FinanceCategory createSystem(FinanceCategoryCommand command) {
-        resolveParent(command.parentId(), null, command.type());
+        FinanceCategory parent = findParent(command.parentId(), command.type());
+        if (parent != null && !parent.isSystem()) {
+            throw new IllegalArgumentException("다른 그룹의 카테고리를 부모로 지정할 수 없습니다.");
+        }
         FinanceCategory category = new FinanceCategory(null, null, command.parentId(), null,
                 command.type(), command.name(), command.sortOrder(), null);
         FinanceCategory saved = categoryPort.save(category);
@@ -182,24 +185,29 @@ public class FinanceCategoryService {
     // 부모는 (같은 type) AND (시스템이거나 접근 가능한 개인/그룹 카테고리)이어야 한다.
     // 접근 검사가 던지는 SecurityException을 IllegalArgumentException(400)으로 재던진다 —
     // "권한 없음"이 아니라 "잘못된 부모 지정"으로 취급하는 게 이 API의 기존 계약이었다.
-    // 부모가 없으면 null, 있으면 검증된 부모 카테고리를 반환한다. scope가 null이면 관리자 시스템 카테고리 경로(시스템 부모만).
+    // 부모가 없으면 null, 있으면 검증된 부모 카테고리를 반환한다.
     private FinanceCategory resolveParent(UUID parentId, FinanceScope scope, FinanceCategory.Type type) {
-        if (parentId == null) {
-            return null; // 신규 루트 — 허용
+        FinanceCategory parent = findParent(parentId, type);
+        if (parent == null) {
+            return null;
         }
-        // 삭제된 카테고리 아래에는 만들지 않는다(L8) — 선택 목록에 닿지 않는 고아가 된다. 없거나 삭제면 404
+        try {
+            scope.verifyReferable(parent, null); // 그룹 자식의 그룹 부모 조건은 create()가 따로 본다
+        } catch (SecurityException _) {
+            throw new IllegalArgumentException("다른 그룹의 카테고리를 부모로 지정할 수 없습니다.");
+        }
+        return parent;
+    }
+
+    // 부모 조회 + 유형 일치 확인 — 사용자·관리자 경로 공용. parentId가 null이면 신규 루트라 null
+    private FinanceCategory findParent(UUID parentId, FinanceCategory.Type type) {
+        if (parentId == null) {
+            return null;
+        }
+        // 삭제된 카테고리 아래에는 만들지 않는다 — 선택 목록에 닿지 않는 고아가 된다. 없거나 삭제면 404
         FinanceCategory parent = categoryPort.findActiveByIdOrThrow(parentId);
         if (parent.type() != type) {
             throw new IllegalArgumentException("부모 카테고리와 타입이 일치해야 합니다.");
-        }
-        try {
-            if (scope == null) {
-                if (!parent.isSystem()) throw new SecurityException("시스템 카테고리만 부모로 지정할 수 있습니다");
-            } else {
-                scope.verifyReferable(parent, null); // 그룹 자식의 그룹 부모 조건은 create()가 따로 본다
-            }
-        } catch (SecurityException _) {
-            throw new IllegalArgumentException("다른 그룹의 카테고리를 부모로 지정할 수 없습니다.");
         }
         return parent;
     }

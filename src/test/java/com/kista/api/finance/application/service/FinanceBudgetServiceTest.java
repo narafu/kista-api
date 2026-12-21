@@ -51,7 +51,7 @@ class FinanceBudgetServiceTest {
     // create/update는 저장 전에 categoryId 소유권·타입을 검증하므로, 그 경로를 타는 모든 테스트가
     // 접근 가능한 비-ASSET(EXPENSE) 카테고리를 stub해야 한다.
     private FinanceCategory usableCategory() {
-        // 시스템 카테고리 — 개인·그룹 예산 어디서나 쓸 수 있다(그룹 예산은 시스템이거나 그 그룹 카테고리만, L2)
+        // 시스템 카테고리 — 개인·그룹 예산 어디서나 쓸 수 있다(그룹 예산은 시스템이거나 그 그룹 카테고리만)
         return new FinanceCategory(categoryId, null, null, null, FinanceCategory.Type.EXPENSE, "식비", 0, null);
     }
 
@@ -145,7 +145,6 @@ class FinanceBudgetServiceTest {
     void update_loadsThenVerifiesAccess() {
         when(budgetPort.findByIdOrThrow(budgetId)).thenReturn(personalBudget());
         when(financeGroupPort.findCurrentGroupId(userId)).thenReturn(Optional.empty());
-        when(financeCategoryPort.findByIdOrThrow(categoryId)).thenReturn(usableCategory());
         when(budgetPort.save(any())).thenAnswer(inv -> inv.getArgument(0));
 
         FinanceBudget result = budgetService.update(budgetId, userId, command());
@@ -271,7 +270,7 @@ class FinanceBudgetServiceTest {
     }
 
     @Test
-    @DisplayName("shareToGroup은 떠난 그룹에 남은 내 기록이면 내 장부가 아니라 403(L1, 예전엔 409 충돌)")
+    @DisplayName("shareToGroup은 떠난 그룹에 남은 내 기록이면 내 장부가 아니라 403(예전엔 409 충돌)")
     void shareToGroup_recordLeftInAnotherGroup_throwsSecurity() {
         FinanceBudget alreadyShared = new FinanceBudget(budgetId, UUID.randomUUID(), categoryId, userId,
                 LocalDate.of(2026, 1, 1), null, 500_000L, null);

@@ -61,7 +61,7 @@ class FinanceTransactionServiceTest {
     }
 
     private FinanceCategory usableCategory() {
-        // 시스템 카테고리 — 개인·그룹 거래 어디서나 쓸 수 있다(그룹 거래는 시스템이거나 그 그룹 카테고리만, L2)
+        // 시스템 카테고리 — 개인·그룹 거래 어디서나 쓸 수 있다(그룹 거래는 시스템이거나 그 그룹 카테고리만)
         return new FinanceCategory(categoryId, null, null, null, FinanceCategory.Type.EXPENSE, "식비", 0, null);
     }
 
@@ -215,7 +215,6 @@ class FinanceTransactionServiceTest {
     void update_loadsThenVerifiesAccess() {
         when(transactionPort.findByIdOrThrow(transactionId)).thenReturn(personalTransaction());
         when(financeGroupPort.findCurrentGroupId(userId)).thenReturn(Optional.empty());
-        when(financeCategoryPort.findByIdOrThrow(categoryId)).thenReturn(usableCategory());
         when(transactionPort.save(any())).thenAnswer(inv -> inv.getArgument(0));
 
         FinanceTransaction result = transactionService.update(transactionId, userId, command());
@@ -394,7 +393,6 @@ class FinanceTransactionServiceTest {
     void update_existingInClosedMonth_throwsMonthClosed() {
         when(transactionPort.findByIdOrThrow(transactionId)).thenReturn(personalTransaction());
         when(financeGroupPort.findCurrentGroupId(userId)).thenReturn(Optional.empty());
-        when(financeCategoryPort.findByIdOrThrow(categoryId)).thenReturn(usableCategory());
         doThrow(new MonthlyClosing.MonthClosedException("2026-01"))
                 .when(monthlyClosingGuard).verifyMonthOpen(any(), any(), eq(CLOSED_DATE));
 
@@ -408,7 +406,6 @@ class FinanceTransactionServiceTest {
     void update_commandTargetsClosedMonth_throwsMonthClosed() {
         when(transactionPort.findByIdOrThrow(transactionId)).thenReturn(personalTransaction());
         when(financeGroupPort.findCurrentGroupId(userId)).thenReturn(Optional.empty());
-        when(financeCategoryPort.findByIdOrThrow(categoryId)).thenReturn(usableCategory());
         doNothing().when(monthlyClosingGuard).verifyMonthOpen(any(), any(), eq(CLOSED_DATE)); // 기존 거래 월은 정상
         doThrow(new MonthlyClosing.MonthClosedException("2026-02"))
                 .when(monthlyClosingGuard).verifyMonthOpen(any(), any(), eq(COMMAND_DATE));

@@ -1,18 +1,21 @@
 ## com.kista.api.finance (`:api`)
 
-com.kista.api.finance/   ← Spring Modulith 모듈(CLOSED) — 가계부 애그리게이트
-  domain/model/      ← AssetSnapshot/FinanceAccount/FinanceBudget/FinanceCategory/FinanceGroup/FinanceTransaction/MonthlyClosing 등 record + Command + FinanceCategoryNode(트리 조립) + FinanceScope(요청자의 장부 범위 `(userId, groupId)`) — 비공개, app이 쓰는 enum만 "api"
-  application/port/output/ ← *Port(8개 — `FinanceMemberPort` 포함) — 비공개
-  application/event/  ← `FinanceRegistrationReminderDueEvent(userId, title, body)` — 리마인더 알림 요청. 같은 모듈 `adapter/out/notify/FinanceReminderChannelNotifier`가 동기 `@EventListener`로 구독 — "events" NamedInterface
-  application/service/  ← FinanceAccountService/FinanceBudgetService/FinanceCategoryService/FinanceGroupService/FinanceTransactionService/AssetSnapshotService/BulkFinanceRegisterService/MonthlyClosingService/FinanceUserDataEraseService(탈퇴 cascade — 재무 기록 userId 축 soft-delete + 그룹 멤버십 정리·OWNER 승계, 호출자 트랜잭션 합류)/FinanceAccessSupport/GroupMembershipSupport(package-private)/GroupShareSupport(공유 전환·해제 검사·저장·로그)/FinanceRegistrationReminderNotifier(`FinanceMemberPort.activeMemberIds()`(ACTIVE 사용자 id)로 사용자 id 목록만 얻어 이번 달 등록 여부만 판단하고, 미등록자마다 `FinanceRegistrationReminderDueEvent(userId, title, body)`를 발행한다(body는 텔레그램 아이콘 `📒 ` 포함 완성 문구까지 finance 소유 — FCM body에도 `📒 ` 접두가 붙는다) — 사용자 알림 설정 게이트(FINANCE_REMINDER)·채널 라우팅·발송은 `FinanceReminderChannelNotifier`가 notify에 맡긴다. 설정 게이트를 finance가 읽지 않는 대가로 알림 off 사용자도 등록 여부 조회(3회)를 한다 — 초대제 소규모 사용자 수 전제, 커지면 `FinanceMemberPort`에 알림 활성 사용자 id 조회를 추가할 것. virtual thread 팬아웃·세마포어는 등록 여부 조회(3회)용) + MonthlyClosingGuard(package-private) — internal
-    - **장부 범위·쓰기 권한**: 요청마다 `FinanceAccessSupport.scopeOf`로 `FinanceScope(userId, 현재 groupId)`를 한 번 해석한다. 기록(거래·자산·예산·계좌·카테고리)의 수정·삭제·복구·공유 전환·해제는 "기록이 속한 장부 = 요청자의 현재 장부"일 때만 된다(`GroupShareable.verifyWritableIn`) — 개인 기록(groupId null)은 소유자 본인, 그룹 기록은 지금 그 그룹 멤버. 읽기 범위(`findMyScope`: 내 개인 ∪ 현재 그룹)와 같은 규칙이라, 그룹을 떠난 사람은 그 그룹에 남은 자기 기록을 보지도 쓰지도 못한다(기록은 그룹에 남는다). 공유 전환은 여기에 소유자 본인 조건이 더해지고, 공유 해제는 지금 그 그룹 멤버면 입력자가 아니어도 된다. "참조 대상도 같은 장부인가"는 `FinanceScope.verifyReferable` 한 곳이 본다 — 카테고리 참조·부모 지정은 시스템이거나 내 장부 것(아니면 403), 그룹 소유가 되는 기록(공유 등록·공유 전환·그룹 기록 수정 — 거래·자산·예산)의 카테고리는 시스템이거나 그 그룹 것(아니면 400, 개인 카테고리를 붙인 그룹 기록은 그룹원마다 합계가 달라진다). 자산 기록의 계좌는 활성 계좌여야 하고(없거나 삭제면 404) 내 장부 것이어야 하며(403), 그룹 기록이면 그 그룹 계좌나 요청자 본인 개인 계좌만(400). 자산 수정에서 연결 계좌를 그대로 두면 검사하지 않는다(그룹원이 남의 개인 계좌가 연결된 그룹 기록을 고칠 수 있게). 새로 참조하는 카테고리(거래·자산·예산의 카테고리, 하위 카테고리의 부모)는 활성이어야 한다(없거나 삭제면 404, `FinanceAccessSupport.referenceCategory`) — 기록이 이미 가리키던 카테고리를 그대로 두는 수정·공유 전환과, 지난달 자산을 이어 등록하는 일괄 등록(`AssetSnapshotService.createCarriedOver` — 자산은 삭제 카테고리도 집계·미리보기에 남는다)만 예외
-    - **마감월 쓰기 차단**: `MonthlyClosing.completed=true`인 달은 자산 스냅샷·거래의 create/update/delete/restore/shareToGroup/unshare를 `MonthClosedException`(409)으로 전면 차단. `MonthlyClosingGuard.verifyMonthOpen(requester, record, date)`가 SSOT(`AssetSnapshotService`/`FinanceTransactionService`가 주입). 판정은 보는 사람이 아니라 **기록의 장부** 기준 — 그룹 기록은 그 그룹 마감 행, 개인 기록은 소유자 개인 마감 행 **또는** 소유자가 지금 속한 그룹 마감 행(`MonthlyClosingPort.isMonthClosed(groupId, userId, month)`는 두 축의 합집합). 그룹 소속 유저의 개인 기록은 그룹 마감으로도 막히고, 그룹에 들어오기 전 해 둔 개인 마감도 그대로 남는다. 신규 등록은 들어갈 장부(shareToGroup이면 그룹, 아니면 개인)로 만든 기록으로, update는 기존 날짜+대상 날짜 양방향, 공유 해제는 나가는 그룹 장부+들어갈 소유자 개인 장부 둘 다 검사한다(권한 검사 뒤 — 403이 409보다 먼저). 목록(`MonthlyClosingService.list`)은 내 개인 행 ∪ 현재 그룹 행을 월마다 한 행으로 합친다(하나라도 완료면 완료, ui는 이 목록으로 폼을 미리 잠근다). 그룹 소속 유저가 마감을 해제(`setCompleted(false)`)하면 그룹 행과 함께 내 개인 마감 행도 푼다. 마감 해제는 가드 대상 아님. bulk 등록은 항목별 try/catch라 마감월 항목만 실패 수집
-    - **restore**: 소프트 삭제 4종만(예산은 하드 삭제). 거래·자산은 `@SQLRestriction`이라 네이티브 쿼리, 카테고리는 같은 `deleted_at` 하위만 복구
-  adapter/in/web/     ← Finance*Controller/AssetSnapshotController/MonthlyClosingController/AdminFinanceCategoryController(경로만 /api/admin/**, finance 소유) + dto/ + `FinanceCsv`(CSV 내보내기 공용)
-  adapter/in/schedule/ ← FinanceRegistrationReminderScheduler
-  adapter/out/notify/ ← FinanceReminderChannelNotifier(동기 `@EventListener`, EPR 행 없음 — (FINANCE_REMINDER, 제목, 본문)으로 바꿔 notify `UserChannelNotifier`에 위임, 05 R5)
-  adapter/out/user/   ← UserModuleFinanceMemberAdapter(package-private — `FinanceMemberPort` 구현: `activeMemberIds()`=user `UserPort.findIdsByStatus(ACTIVE)`, `nicknameOf(userId)`=user `UserSummaryPort.findById(...).map(UserSummary::nickname)`, 사용자가 없으면 empty. **finance → user import가 있는 유일한 파일**)
-  adapter/in/event/FinanceUserCascadeListener ← `UserDeletedEvent`(AFTER_COMMIT, REQUIRES_NEW) 구독 → `FinanceUserDataEraseService.eraseUserData`(정리 전체가 한 트랜잭션). FQCN·메서드명이 EPR listener_id라 개명·이동 시 docker-infra.md "배포 직전 EPR 정리 런북" 확인
-  adapter/out/persistence/ ← Entity + *JpaRepository + *PersistenceAdapter 3종
+Spring Modulith 모듈(CLOSED) — 가계부 애그리게이트. 장부·마감·참조 불변식은 `finance-rules.md`.
 
-**모듈 의존**: `finance → notify`는 `adapter/out/notify` 1곳의 `UserChannelNotifier`("api")뿐이고 notify는 finance를 모른다. `finance → user`는 finance 소유 포트 `FinanceMemberPort`(ACTIVE 사용자 id 목록 + 닉네임 조회 — "finance가 필요로 하는 사용자 정보의 전부") 뒤의 어댑터 1곳(`adapter/out/user/UserModuleFinanceMemberAdapter`)으로 한정된다. `FinanceGroupController`(멤버 닉네임 표시, 없으면 null)와 `FinanceRegistrationReminderNotifier`는 user를 직접 모른다. 사용자 설정·수신자 정보는 finance가 읽지 않는다. finance가 사용자 정보를 더 필요로 하면 이 포트에 메서드를 추가한다.
+- `domain/model/`: record + Command + `FinanceCategoryNode`(트리 조립) + `FinanceScope`(요청자 장부 범위). app이 쓰는 enum만 "api"로 공개
+- `application/port/output/`: `*Port` — 비공개
+- `application/event/`: `FinanceRegistrationReminderDueEvent(userId, title, body)`("events") — 구독은 같은 모듈 `FinanceReminderChannelNotifier`
+- `application/service/`: 애그리게이트별 `Finance*Service`·`AssetSnapshotService`·`MonthlyClosingService`·`BulkFinanceRegisterService`. 내부 헬퍼는 package-private — `FinanceAccessSupport`(범위 해석·접근 검사), `GroupShareSupport`(공유 전환·해제), `GroupMembershipSupport`, `MonthlyClosingGuard`
+- `adapter/in/web/`: 컨트롤러 + `dto/` + `FinanceCsv`. `AdminFinanceCategoryController`는 경로만 `/api/admin/**`이고 finance 소유
+- `adapter/in/schedule/`: `FinanceRegistrationReminderScheduler`
+- `adapter/in/event/FinanceUserCascadeListener`: `UserDeletedEvent`(AFTER_COMMIT, REQUIRES_NEW) → `FinanceUserDataEraseService`(한 트랜잭션). FQCN·메서드명이 EPR listener_id라 개명·이동 시 docker-infra.md "배포 직전 EPR 정리 런북" 확인
+- `adapter/out/notify/FinanceReminderChannelNotifier`: 동기 `@EventListener`(EPR 행 없음). 설정 게이트·채널 라우팅은 notify `UserChannelNotifier`에 위임
+- `adapter/out/user/UserModuleFinanceMemberAdapter`: `FinanceMemberPort` 구현 — finance → user import가 있는 유일한 파일
+- `adapter/out/persistence/`: Entity + `*JpaRepository` + `*PersistenceAdapter`
+
+### 등록 리마인더
+`FinanceRegistrationReminderNotifier`가 ACTIVE 사용자 중 이번 달 등록이 없는 사람에게 이벤트를 낸다. 문구는 아이콘 `📒 `까지 finance 소유다. finance는 알림 설정을 읽지 않으므로 알림을 끈 사용자도 조회한다 — 소규모 전제이고, 커지면 `FinanceMemberPort`에 알림 활성 사용자 id 조회를 추가한다.
+
+### 모듈 의존
+- `finance → notify`: `adapter/out/notify`의 `UserChannelNotifier`("api") 하나뿐. notify는 finance를 모른다
+- `finance → user`: `FinanceMemberPort`(ACTIVE 사용자 id·존재·닉네임) 뒤 어댑터 하나뿐. 사용자 정보가 더 필요하면 이 포트에 메서드를 추가한다. 사용자 설정·수신자 정보는 읽지 않는다
