@@ -166,12 +166,12 @@ public class UserService {
     }
 
     // 역할 저장 + 기존 AT 무효화. 바뀌었으면 true, 이미 그 역할이면 아무것도 하지 않고 false.
-    // ADMIN은 승인된(ACTIVE) 사용자에게만 주고, 마지막 관리자는 강등하지 않는다(자기 강등 검증은 호출자 정책)
+    // 역할은 승인된(ACTIVE) 사용자만 바꾼다(관리자 화면과 같은 기준), 마지막 관리자는 강등하지 않는다(자기 강등 검증은 호출자 정책)
     public boolean changeRole(UUID userId, UserRole role) {
         User user = userPort.findByIdOrThrow(userId);
         if (user.role() == role) return false;
-        if (role == UserRole.ADMIN && user.status() != UserStatus.ACTIVE) {
-            throw new IllegalStateException("승인된 사용자만 관리자로 지정할 수 있습니다.");
+        if (user.status() != UserStatus.ACTIVE) {
+            throw new IllegalStateException("승인된 사용자만 역할을 바꿀 수 있습니다.");
         }
         requireAnotherAdmin(user);
         // 1단계: 역할 저장

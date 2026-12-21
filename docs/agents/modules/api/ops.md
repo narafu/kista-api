@@ -7,7 +7,7 @@ Spring Modulith 모듈(CLOSED, id `ops`) — 옛 `api.admin`. 관리자 조회·
 - 엔진 경로: `AdminAccountController`·`AdminTradeController`·`AdminPrivacyTradeController`·`AdminSettingsController`는 `@EngineEndpoint`+Caddy `@trading`이라 worker가 서빙하고 web으로 오면 503 `WRONG_ROLE`이다. `GET /api/admin/settings`도 클래스 단위라 worker 경로다. 대시보드·사용자·관측 화면의 `AdminQueryService`는 web이 trading-core 포트로 엔진 데이터를 읽기만 한다(목록은 `fable-review/questions.md`).
 - 관리자 계좌 목록 `GET /api/admin/accounts`는 `AdminAccountLedgerService`가 계좌·전략별 원장을 함께 싣는다. trading `AccountLedgerTotalsService.ledgersOf`로 읽어 조회 수가 계좌 수와 무관하고, 합계 기준은 사용자 계좌 상세 "전략 합산"과 같다(종료 전략 제외, 시세 실패면 평가금 null). 사용자별 계좌(`/api/admin/users/{userId}/accounts`)는 `ledger=null`이다.
 - 가입 승인·거절은 `AdminUserController`(`PATCH /api/admin/users/{id}/status`) → `AdminService.approveUser/rejectUser`만이다. 텔레그램 인바운드(웹훅·봇 명령·인라인 버튼)는 두지 않는다(`decisions.md`).
-- `AdminService`는 본인 강등·본인 삭제만 막고 user에 위임하며, 실제로 바뀐 경우만 감사 로그를 남긴다. 마지막 ACTIVE ADMIN 보호·ADMIN 지정 대상(ACTIVE만)·거절 대상(PENDING만)은 user `UserService`가 검사한다.
+- `AdminService`는 본인 강등·본인 삭제만 막고 user에 위임하며, 실제로 바뀐 경우만 감사 로그를 남긴다. 마지막 ACTIVE ADMIN 보호·역할 변경 대상(ACTIVE만)·거절 대상(PENDING만)은 user `UserService`가 검사한다.
 - 개장·마감 수동 트리거(`/api/admin/scheduler/{open,close}`, 202)는 `app.AdminSchedulerController`(`@ConditionalOnWorkerRole`)가 `TradingOpenScheduler`·`TradingCloseScheduler`를 직접 호출한다 — web에는 빈이 없다(503 `WRONG_ROLE`).
 - 감사·앱오류·런타임 설정 엔티티는 플랫폼 공통 테이블이라 `@Table(schema="public")`를 유지한다.
 

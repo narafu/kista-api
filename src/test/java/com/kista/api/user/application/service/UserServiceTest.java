@@ -389,7 +389,7 @@ class UserServiceTest {
     }
 
     @Test
-    @DisplayName("승인되지 않은(PENDING·REJECTED) 사용자는 관리자로 지정할 수 없다")
+    @DisplayName("승인되지 않은(PENDING·REJECTED) 사용자는 역할을 바꿀 수 없다")
     void changeRole_promoteNonActive_throws() {
         UUID pendingId = UUID.randomUUID(), rejectedId = UUID.randomUUID();
         when(userPort.findByIdOrThrow(pendingId)).thenReturn(pendingUser(pendingId));
@@ -428,15 +428,15 @@ class UserServiceTest {
     }
 
     @Test
-    @DisplayName("승인되지 않은 관리자 계정 강등은 관리자 수를 세지 않는다")
-    void changeRole_demoteNonActiveAdmin_skipsCount() {
+    @DisplayName("승인되지 않은 관리자 계정도 강등할 수 없다 — 먼저 승인해야 역할을 바꾼다")
+    void changeRole_demoteNonActiveAdmin_throws() {
         UUID userId = UUID.randomUUID();
         when(userPort.findByIdOrThrow(userId)).thenReturn(DomainFixtures.userWithStatus(userId, UserStatus.REJECTED, UserRole.ADMIN));
-        when(userPort.save(any())).thenAnswer(inv -> inv.getArgument(0));
 
-        assertThat(userService.changeRole(userId, UserRole.USER)).isTrue();
-
+        assertThatThrownBy(() -> userService.changeRole(userId, UserRole.USER))
+                .isInstanceOf(IllegalStateException.class).hasMessageContaining("승인된 사용자만");
         verify(userPort, never()).lockAndCountActiveAdmins();
+        verify(userPort, never()).save(any());
     }
 
     @Test
