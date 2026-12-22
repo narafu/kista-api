@@ -52,6 +52,13 @@ class StrategyLedgerBudget {
         return ledger.subtract(committed).subtract(pendingCancelledFill(unreportedCancelled));
     }
 
+    // 여러 거래일에 걸친 가용 예수금 — 인출·시드 수정은 오늘 마감 전 주문과 미리 저장된 다음 거래일 주문을 모두 본다
+    BigDecimal remaining(StrategyCycle cycle, CyclePosition latest, List<LocalDate> dates) {
+        return remaining(cycle, Optional.of(latest),
+                dates.stream().flatMap(date -> orderPort.findPlannedOrPlacedByCycleAndDate(cycle.id(), date).stream()).toList(),
+                dates.stream().flatMap(date -> unreportedCancelledBuys(cycle, date).stream()).toList());
+    }
+
     // 마감 리포트 전 거래일의 취소 BUY(증권사 접수분, 레그 확인된 것) — 리포트 후엔 체결분이 이미 장부에 반영돼 빈 목록
     List<Order> unreportedCancelledBuys(StrategyCycle cycle, LocalDate tradeDate) {
         if (batchRunPort.isReported(tradeDate, cycle.strategyId())) return List.of();

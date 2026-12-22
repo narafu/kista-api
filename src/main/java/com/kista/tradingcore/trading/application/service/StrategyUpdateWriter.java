@@ -1,6 +1,7 @@
 package com.kista.tradingcore.trading.application.service;
 
 import com.kista.tradingcore.calendar.application.port.output.MarketCalendarPort;
+import com.kista.tradingcore.calendar.application.service.SessionTradeDates;
 import com.kista.shared.kernel.Currency;
 import com.kista.tradingcore.trading.domain.model.CycleRestartPolicy;
 import com.kista.tradingcore.trading.domain.model.CycleRestartInput;
@@ -29,8 +30,10 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.time.Clock;
 import java.time.Instant;
+import java.time.ZonedDateTime;
 import java.util.NoSuchElementException;
 import java.util.UUID;
 
@@ -52,6 +55,7 @@ class StrategyUpdateWriter {
     private final TradingBatchRunPort batchRunPort;            // 마감 리포트 마커 조회(리포트 창 거절)
     private final OrderPort orderPort;                         // 오늘 주문 조회(리포트 대상 판정)
     private final MarketCalendarPort marketCalendarPort;       // 실제 마감 리포트 시각
+    private final StrategyLedgerBudget ledgerBudget;           // 체결 전 매수 약정 — 인출과 같은 정의
 
     private static final String ENDED_CYCLE = "종료된 사이클은 예수금을 수정할 수 없습니다. 재개한 뒤 수정해야 합니다.";
 
@@ -153,7 +157,7 @@ class StrategyUpdateWriter {
         log.info("[strategyId={}] 시드 수정: newSeed={}, delta={}", strategyId, newSeed, delta);
     }
 
-    // 사이클 확정 뒤 시드 수정 검사 — 마감 리포트 창, 보유 수량, INFINITE 최소 시드 순. 최신 포지션을 돌려준다
+    // 사이클 확정 뒤 시드 수정 검사 — 마감 리포트 창, 보유 수량, INFINITE 최소 시드, 체결 전 매수 약정 순. 최신 포지션을 돌려준다
     private CyclePosition requireSeedEditable(OwnedStrategy owned, StrategyCycle cycle, BigDecimal newSeed, BigDecimal minSeed) {
         // 마감 리포트 창에는 in-place 예수금 변경이 리포트 append에 덮어써진다
         if (CloseReportScope.inReportWindow(owned.strategy(), clock, batchRunPort, orderPort, marketCalendarPort)) {
@@ -167,6 +171,19 @@ class StrategyUpdateWriter {
         }
         // INFINITE는 등록과 같은 최소 시드 미만 거부(기존 거절 사유 뒤)
         FieldRejectedException.attribute("initialDeposit", () -> InfiniteMinSeedGuard.requireAtLeast(minSeed, newSeed));
+        requireCoversCommittedBuys(owned, cycle, latest, newSeed);
         return latest;
+    }
+
+    // 예수금을 줄일 때 체결 전 매수 주문(취소 전 체결분 포함)보다 적으면 거절 — 체결되면 원장이 음수가 된다. 유지·증액은 검사하지 않는다
+    private void requireCoversCommittedBuys(OwnedStrategy owned, StrategyCycle cycle, CyclePosition latest, BigDecimal newSeed) {
+        if (newSeed.compareTo(latest.deposit()) >= 0) return;
+        BigDecimal committed = latest.deposit().subtract(ledgerBudget.remaining(cycle, latest,
+                SessionTradeDates.tradeDateCandidates(ZonedDateTime.now(clock))));
+        if (newSeed.compareTo(committed) >= 0) return;
+        // 표시액을 그대로 요청해도 통과하도록 올림
+        String minimum = owned.currency().display(committed.setScale(owned.currency().amountScale(), RoundingMode.CEILING));
+        throw new FieldRejectedException("initialDeposit",
+                "예수금을 체결 전 매수 주문 금액 %s보다 적게 수정할 수 없습니다. 매수 주문을 취소하거나 마감 후에 수정해야 합니다.".formatted(minimum));
     }
 }

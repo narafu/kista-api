@@ -60,15 +60,10 @@ public class CapitalAdjustmentService {
         CapitalLedgerService.requireValidWithdrawal(cmd, owned.currency());
         BigDecimal minSeed = minSeedGuard.minSeed(owned.strategy()); // INFINITE 외·조회 실패는 null(검사 건너뜀)
         // 배치가 원장 잔여를 읽고 주문을 저장하는 사이에 인출이 끼면 둘 다 통과해 원장이 음수가 된다 — 같은 계좌 락으로 한쪽씩 처리한다
-        try {
-            budgetLock.call(owned.account().id(), () -> {
-                capitalLedger.withdraw(strategyId, requesterId, cmd, minSeed);
-                return null;
-            });
-        } catch (InterruptedException e) {
-            Thread.currentThread().interrupt();
-            throw new IllegalStateException("서버 종료 중이라 인출을 처리하지 못했습니다.", e);
-        }
+        budgetLock.callForRequest(owned.account().id(), () -> {
+            capitalLedger.withdraw(strategyId, requesterId, cmd, minSeed);
+            return null;
+        });
     }
 
     // 계좌 증권사 현재가 — 장부 원가·V에 바로 쓰는 값이라 공용 시세로 대체하지 않는다
