@@ -27,6 +27,7 @@ import java.util.stream.Collectors;
 
 import static com.kista.shared.kernel.OrderDirection.BUY;
 import com.kista.shared.kernel.StrategyTicker;
+import com.kista.shared.kernel.OrderTiming;
 import com.kista.shared.kernel.StrategyType;
 
 // BUY PLANNED 가격이 캡(PriceCapPolicy) 초과 시 — 전략별 CycleOrderStrategy.capBuyOrders()에 위임해 가격 캡 적용 후 재저장
@@ -77,6 +78,11 @@ class BuyOrderPriceCapper {
         if (plannedBuyOrders.stream().noneMatch(o -> o.price().compareTo(cap) > 0)) return false;
 
         CycleOrderStrategy strategy = cycleOrderStrategies.of(type);
+        // 일부 단이 이미 접수된 VR — 남은 단의 leg·수량은 두고 가격만 낮춘다(총액이 늘지 않아 예산 확인 불필요)
+        if (strategy.capsOnlyPriceAfterPartialSubmit() && hasSubmittedBuy(strategyCycleId, date, buyOrders)) {
+            applyIndividualCap(account, strategyCycleId, buyOrders, plannedBuyOrders, PriceCapPolicy.capPrices(plannedBuyOrders, cap), cap);
+            return false;
+        }
         List<PlannedOrder> corrected = strategy.capBuyOrders(plannedBuyOrders, cap, position, vrPosition, ticker, date);
 
         BigDecimal originalTotal = AccountBalance.buyTotal(plannedBuyOrders);
@@ -92,6 +98,14 @@ class BuyOrderPriceCapper {
             applyBatchCap(account, strategyCycleId, strategy, buyOrders, plannedBuyOrders, corrected);
         }
         return false;
+    }
+
+    // 재캡 대상과 같은 접수 시점에 이미 접수된(대상 밖의 활성) BUY가 있는지
+    private boolean hasSubmittedBuy(UUID strategyCycleId, LocalDate date, List<Order> buyOrders) {
+        Set<UUID> targetIds = buyOrders.stream().map(Order::id).collect(Collectors.toSet());
+        Set<OrderTiming> timings = buyOrders.stream().map(Order::timing).collect(Collectors.toSet());
+        return orderPort.findPlannedOrPlacedByCycleAndDate(strategyCycleId, date).stream()
+                .anyMatch(o -> o.direction() == BUY && timings.contains(o.timing()) && !targetIds.contains(o.id()));
     }
 
     // 재캡 결과를 원장 예산(자기 스코프 원본 BUY를 되돌린 금액)에 맞춘다 — 전략 원장 초과 방지
@@ -110,9 +124,9 @@ class BuyOrderPriceCapper {
         return null;
     }
 
-    // PRIVACY 전용 — 값이 바뀐 행만 취소·재저장(변하지 않은 행은 DB에 그대로 둔다)
-    // 개별 취소는 원본·재산정 목록이 같은 개수·순서라는 전제 위에서만 안전하다(현재 capsIndividualOrders()=true는 PRIVACY 하나뿐이고,
-    // PrivacyCycleOrderStrategy.capBuyOrders()는 단순 가격 치환이라 개수·순서를 바꾸지 않는다) — 위반 시 조용히 잘못된 행을 취소하는 대신 즉시 실패시킨다
+    // PRIVACY와 일부 접수된 VR 전용 — 값이 바뀐 행만 취소·재저장(변하지 않은 행은 DB에 그대로 둔다)
+    // 개별 취소는 원본·재산정 목록이 같은 개수·순서라는 전제 위에서만 안전하다(두 경로 모두
+    // PriceCapPolicy.capPrices의 단순 가격 치환이라 개수·순서를 바꾸지 않는다) — 위반 시 조용히 잘못된 행을 취소하는 대신 즉시 실패시킨다
     private void applyIndividualCap(TradingAccount account, UUID strategyCycleId, List<Order> buyOrders,
                                     List<PlannedOrder> plannedBuyOrders, List<PlannedOrder> corrected, BigDecimal cap) {
         if (corrected.size() != plannedBuyOrders.size()) {

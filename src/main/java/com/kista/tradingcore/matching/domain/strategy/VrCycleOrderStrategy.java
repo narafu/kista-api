@@ -77,6 +77,9 @@ public class VrCycleOrderStrategy implements CycleOrderStrategy {
         return vrStrategy.buildCappedBuyOrders(vrPosition, ticker, tradeDate, cap);
     }
 
+    @Override
+    public boolean capsOnlyPriceAfterPartialSubmit() { return true; }
+
     // 예산 축소 — 싼 단(꼬리)부터 덜어낸다. buildBuyLadder가 pool 예산 초과 시 m 증가 방향으로 break하는 것과 같아
     // "예산이 budget이었다면 사다리가 냈을 결과"를 재현할 뿐 공식은 바뀌지 않는다. 캡 병합 단(1주 rung N개 묶음)은
     // rung 단위로 수량을 줄인다 — 단 통째 제외면 갭다운 시 결과가 비어 캡 없는 원본 사다리가 접수된다

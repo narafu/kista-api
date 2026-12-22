@@ -35,6 +35,7 @@ import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.UUID;
+import java.util.stream.Stream;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
@@ -308,6 +309,78 @@ class BuyOrderPriceCapperTest {
         verify(strategyCyclePort).lockForUpdate(STRATEGY_CYCLE_ID);
         verify(orderPort, never()).cancelPlanned(any());
         verify(orderPlanner, never()).savePlannedOrders(any(), any(), any());
+    }
+
+    @Test
+    void VR_일부_단이_접수된_뒤_재캡은_남은_단의_가격만_낮추고_수량은_그대로_둔다() {
+        List<Order> ladder = vrLadder();
+        List<Order> remaining = ladder.subList(5, 20); // 01~05는 접수됨
+        stubVrLadder(ladder, 5);
+
+        realVrCapper().capIfNeeded(StrategyType.VR, true, TODAY, ACCOUNT, STRATEGY_CYCLE_ID,
+                new BigDecimal("41.90"), null, LADDER_POSITION, StrategyTicker.TQQQ, null); // cap 44.00(41.90×1.05=43.995)
+
+        // 캡보다 싼 단은 손대지 않고, 비싼 단만 취소한 뒤 같은 leg·수량으로 다시 저장한다
+        List<Order> overCap = remaining.stream().filter(o -> o.price().compareTo(new BigDecimal("44.00")) > 0).toList();
+        assertThat(overCap).isNotEmpty().hasSizeLessThan(remaining.size()); // 전제
+        overCap.forEach(o -> verify(orderPort).cancelPlanned(o.id()));
+        verify(orderPort, times(overCap.size())).cancelPlanned(any());
+        verify(orderPlanner).savePlannedOrders(ordersCaptor.capture(), eq(ACCOUNT), eq(STRATEGY_CYCLE_ID));
+        assertThat(ordersCaptor.getValue()).isEqualTo(overCap.stream().map(o -> o.toPlanned().withPrice(new BigDecimal("44.00"))).toList());
+    }
+
+    @Test
+    void VR_접수된_단이_없으면_재캡은_사다리를_다시_만든다() {
+        List<Order> ladder = vrLadder();
+        stubVrLadder(ladder, 0);
+
+        realVrCapper().capIfNeeded(StrategyType.VR, true, TODAY, ACCOUNT, STRATEGY_CYCLE_ID,
+                new BigDecimal("41.90"), null, LADDER_POSITION, StrategyTicker.TQQQ, null);
+
+        verify(orderPort, times(20)).cancelPlanned(any());
+        verify(orderPlanner).savePlannedOrders(ordersCaptor.capture(), eq(ACCOUNT), eq(STRATEGY_CYCLE_ID));
+        assertThat(ordersCaptor.getValue()).hasSizeLessThan(20); // 같은 캡 가격 단이 병합된다
+        assertThat(ordersCaptor.getValue().stream().mapToInt(PlannedOrder::quantity).sum()).isEqualTo(20);
+    }
+
+    @Test
+    void VR_마감_첫_매수만_접수됐으면_개장_사다리_재캡은_사다리를_다시_만든다() {
+        List<Order> ladder = vrLadder();
+        Order bootstrap = anOrder().accountId(null).strategyCycleId(STRATEGY_CYCLE_ID).tradeDate(TODAY)
+                .timing(OrderTiming.AT_CLOSE).orderLeg("VR_BUY_01").quantity(BigDecimal.ONE).price(new BigDecimal("50.00")).status(OrderStatus.PLACED).build();
+        when(orderPort.findAtOpenPlannedByCycleAndDate(STRATEGY_CYCLE_ID, TODAY)).thenReturn(ladder);
+        when(orderPort.findPlannedOrPlacedByCycleAndDate(STRATEGY_CYCLE_ID, TODAY))
+                .thenReturn(Stream.concat(ladder.stream(), Stream.of(bootstrap)).toList());
+
+        realVrCapper().capIfNeeded(StrategyType.VR, true, TODAY, ACCOUNT, STRATEGY_CYCLE_ID,
+                new BigDecimal("41.90"), null, LADDER_POSITION, StrategyTicker.TQQQ, null);
+
+        verify(orderPort, times(20)).cancelPlanned(any()); // 시점이 다른 매수는 "일부 접수"로 보지 않는다
+    }
+
+    // 보유 100·V 6000·밴드 15% — 51.00부터 42.86까지 1주씩 20단
+    static final VrPosition LADDER_POSITION = new VrPosition(
+            new AccountBalance(100, new BigDecimal("50.00"), new BigDecimal("50000.00")),
+            new BigDecimal("6000.00"), new BigDecimal("15.00"), new BigDecimal("50000.00"), BigDecimal.ZERO, 0);
+
+    private List<Order> vrLadder() {
+        return new VrStrategy().buildOrders(LADDER_POSITION, StrategyTicker.TQQQ, new BigDecimal("50.00"), TODAY).stream()
+                .filter(o -> o.direction() == OrderDirection.BUY)
+                .map(o -> anOrder().accountId(null).strategyCycleId(STRATEGY_CYCLE_ID).tradeDate(TODAY).ticker(o.ticker())
+                        .orderType(o.orderType()).timing(o.timing()).orderLeg(o.orderLeg())
+                        .quantity(BigDecimal.valueOf(o.quantity())).price(o.price()).build())
+                .toList();
+    }
+
+    // 앞쪽 placedCount단은 접수됨, 나머지는 PLANNED
+    private void stubVrLadder(List<Order> ladder, int placedCount) {
+        when(orderPort.findAtOpenPlannedByCycleAndDate(STRATEGY_CYCLE_ID, TODAY)).thenReturn(ladder.subList(placedCount, ladder.size()));
+        when(orderPort.findPlannedOrPlacedByCycleAndDate(STRATEGY_CYCLE_ID, TODAY)).thenReturn(ladder);
+    }
+
+    private BuyOrderPriceCapper realVrCapper() {
+        return new BuyOrderPriceCapper(orderPort, orderPlanner,
+                new CycleOrderStrategies(List.of(new VrCycleOrderStrategy(new VrStrategy()))), strategyCyclePort);
     }
 
     @Test

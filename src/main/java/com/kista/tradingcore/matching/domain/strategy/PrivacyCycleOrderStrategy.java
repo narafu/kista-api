@@ -55,9 +55,7 @@ public class PrivacyCycleOrderStrategy implements CycleOrderStrategy {
     public List<PlannedOrder> capBuyOrders(List<PlannedOrder> buyOrders, BigDecimal cap,
                                             InfinitePosition position, VrPosition vrPosition,
                                             StrategyTicker ticker, LocalDate tradeDate) {
-        return buyOrders.stream()
-                .map(o -> o.price().compareTo(cap) > 0 ? o.withPrice(cap) : o)
-                .toList();
+        return PriceCapPolicy.capPrices(buyOrders, cap);
     }
 
     @Override

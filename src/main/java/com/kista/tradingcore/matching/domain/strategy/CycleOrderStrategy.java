@@ -83,8 +83,12 @@ public interface CycleOrderStrategy {
     }
 
     // true: capBuyOrders 결과를 buyOrders와 인덱스별로 비교해 값이 바뀐 주문만 개별 취소·재저장(PRIVACY)
-    // false: buyOrders 전체를 한 번에 취소하고 결과 전체를 재저장(INFINITE/VR — 사다리 재구성은 개별 대응이 무의미)
+    // false: buyOrders 전체를 한 번에 취소하고 결과 전체를 재저장(INFINITE/VR — 사다리 재구성은 개별 대응이 무의미, 일부 접수된 VR은 capsOnlyPriceAfterPartialSubmit)
     default boolean capsIndividualOrders() { return false; }
+
+    // true: 같은 시점 BUY가 일부 접수된 뒤의 재캡은 사다리를 다시 만들지 않고 남은 주문의 가격만 낮춘다(VR)
+    // — 다시 만들면 병합으로 당겨진 단 번호가 접수된 leg와 겹쳐 남은 수량이 빠진다
+    default boolean capsOnlyPriceAfterPartialSubmit() { return false; }
 
     // 가격 캡 로직을 시도하기 전에 필요한 입력(position/vrPosition)이 갖춰졌는지 여부 —
     // false면 호출부가 DB 조회·트랜잭션을 열지 않고 즉시 스킵한다(스케쥴러 매 틱 빈 트랜잭션 방지)

@@ -27,7 +27,8 @@ INFINITE/PRIVACY/VR 세 전략 모두 대상이며, 단일 진입점 `BuyOrderPr
 - 재캡 멱등성: 전체 취소·재저장(`applyBatchCap`) 직전에 같은 사이클·거래일의 활성 주문(PLANNED 취소 대상 제외, SUBMITTING·PLACED)과 같은 슬롯은 `TradingOrderSlots.excludeExisting`으로 걸러 이미 접수된 leg(예: 평단가 매수①)를 다시 만들지 않는다
 - 재실행 중복 방지: 가격이 바뀐 재실행은 leg 구성이 달라져 이미 저장된(PLANNED 포함) 몫이 다른 leg 이름으로 다시 나온다. `excludeExisting`이 같은 슬롯을 뺀 뒤 `CycleOrderStrategy.excludeCoveredBuys`로 그 몫도 뺀다(배치·재캡·미리보기 공용, 기본은 그대로).
   - INFINITE: base 매수 구성이 같으면 빠진 leg를 그대로 보충한다. 구성이 다르면(①② ↔ 병합 등) base를 더 내지 않고, ①② 중 한쪽만 살아 있으면 이번 base 합계에서 그 금액을 뺀 만큼만 낸다(잔여가 있으면 최소 1주). 보정·매도는 leg로만 판정한다
-  - VR: 캡 병합으로 단 번호가 밀리므로 leg가 겹치는 단을 뺀 나머지에 총수량 상한(이번 사다리 수량 − 같은 접수 시점의 저장된 수량)을 걸어 비싼 단부터 낸다. 일부 단이 접수된 뒤 재캡으로 단이 병합되면 leg가 겹쳐 남은 수량이 덜 나갈 수 있다(과소 매수 쪽, 전부 겹치면 log.warn)
+  - VR: 캡 병합으로 단 번호가 밀리므로 leg가 겹치는 단을 뺀 나머지에 총수량 상한(이번 사다리 수량 − 같은 접수 시점의 저장된 수량)을 걸어 비싼 단부터 낸다.
+  - VR 재캡: 같은 접수 시점의 단이 일부 접수된 뒤면 사다리를 다시 만들지 않고 남은 PLANNED 단의 가격만 캡으로 낮춘다(`capsOnlyPriceAfterPartialSubmit()`, leg·수량 유지). 다시 만들면 병합으로 당겨진 단 번호가 접수된 leg와 겹쳐 남은 수량이 빠진다
 - INFINITE BUY는 항상 AT_CLOSE라 `capIfNeeded(StrategyType.INFINITE, atOpen=true, ...)`은 실질 no-op — 전략별 분기 대칭성 유지 목적으로만 존재
 
 #### PRIVACY 전략 (StrategyType.PRIVACY)
@@ -43,4 +44,4 @@ INFINITE/PRIVACY/VR 세 전략 모두 대상이며, 단일 진입점 `BuyOrderPr
 - bootstrap 주문(LOC+AT_CLOSE, `PriceCapPolicy.capFor(referencePrice)` = referencePrice×1.05)은 사다리 공식과 무관한 별도 산정식이라 보정 대상에서 제외한다 — BUY 중 하나라도 `OrderType.LOC`이면 이번 배치 전체를 bootstrap으로 판별해 skip(`VrCycleOrderStrategy.isVrBootstrapShaped`, private static — `capBuyOrders()` 내부에서 호출)
 - 사다리(LIMIT+AT_OPEN) BUY만 보정 대상: cap 초과 시 기존 buyOrders 인자 없이 `VrPosition`+cap만으로 `VrStrategy.buildCappedBuyOrders()`가 사다리 전체를 자기완결적으로 재생성 — poolLimit·pool 한도 내로 자연 재수렴
 - AT_CLOSE 스코프(`capIfNeeded(StrategyType.VR, atOpen=false, ...)`)는 사이클+거래일 전체 PLANNED BUY를, AT_OPEN 스코프(`atOpen=true`)는 `findAtOpenPlannedByCycleAndDate`로 사다리 BUY만 조회 — bootstrap이 같은 사이클에 공존해도 스코프 밖이라 자연히 제외됨
-- `VrCycleOrderStrategy.capsIndividualOrders()`는 기본값(false) 유지 — 사다리 전체 취소·재저장(`BuyOrderPriceCapper.applyBatchCap`)
+- `VrCycleOrderStrategy.capsIndividualOrders()`는 기본값(false) 유지 — 사다리 전체 취소·재저장(`BuyOrderPriceCapper.applyBatchCap`). 일부 단이 접수된 뒤만 예외(위 "재실행 중복 방지"의 VR 재캡)
