@@ -1639,7 +1639,7 @@ lifecycles:
         desc: >-
           청산으로 사이클이 끝났을 때 자동 시작이 꺼져 있거나, 다음 시드가 1주 가격 미만이거나, 완료 알림 발행·시드 계산·사이클 재등록 중 하나라도 실패하면
           좀비 사이클을 막으려고 전략을 멈춘다.
-        code: [CycleRotationService#rotate, StrategyPort#pause]
+        code: [CycleRotationService#rotate, StrategyPort#updateStatusUnlessArchived]
         tag: 시스템
         flow: close-batch/rotate
       - {from: ACTIVE, to: PAUSED, title: 수동 체결 보정으로 보유 0, code: [ManualTradeCorrectionService#correctManualFills, CycleCloser#closeIfExhausted], tag: 관리자, flow: admin-orders/close-cycle}
