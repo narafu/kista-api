@@ -1,5 +1,6 @@
 package com.kista.api.market.adapter.out.feargreed;
 
+import com.kista.api.market.domain.model.FearGreedSource;
 import com.kista.api.market.domain.model.FearGreedRating;
 import com.kista.api.market.domain.model.FearGreedSnapshot;
 import com.kista.shared.platform.http.CnnRestClients;
@@ -9,10 +10,10 @@ import org.springframework.http.MediaType;
 import org.springframework.test.web.client.MockRestServiceServer;
 import org.springframework.web.client.RestClient;
 
-import java.time.Duration;
 import java.time.Instant;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.header;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.method;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.requestTo;
@@ -52,14 +53,12 @@ class CryptoFearGreedAdapterTest {
                         }
                         """, MediaType.APPLICATION_JSON));
 
-        var history = adapter.fetchHistory(2);
-        var result = history.snapshots();
+        var result = adapter.fetchHistory(2);
 
         // 최신순 응답을 오름차순으로 뒤집고, timestamp(UTC 자정 Unix 초)를 그대로 Instant로 쓴다
         assertThat(result).extracting(FearGreedSnapshot::snapshotDate)
                 .containsExactly(Instant.ofEpochSecond(1782691200L), Instant.ofEpochSecond(1782777600L));
-        assertThat(result).extracting(FearGreedSnapshot::source).containsOnly("CRYPTO");
-        assertThat(history.untilNextUpdate()).isEqualTo(Duration.ofSeconds(3600));
+        assertThat(result).extracting(FearGreedSnapshot::source).containsOnly(FearGreedSource.CRYPTO);
         assertThat(result.getLast().value()).isEqualTo(15);
         assertThat(result.getLast().rating()).isEqualTo(FearGreedRating.EXTREME_FEAR);
         assertThat(result.getFirst().rating()).isEqualTo(FearGreedRating.NEUTRAL);
@@ -67,32 +66,35 @@ class CryptoFearGreedAdapterTest {
     }
 
     @Test
-    void fetchHistory_untilNextUpdate_isNull_whenFieldAbsent() {
+    void fetchHistory_skips_unparseable_rows_and_keeps_the_rest() {
+        RestClient.Builder builder = RestClient.builder();
+        MockRestServiceServer server = MockRestServiceServer.bindTo(builder).build();
+        CryptoFearGreedAdapter adapter = new CryptoFearGreedAdapter(builder.build());
+
+        server.expect(requestTo("https://api.alternative.me/fng/?limit=0"))
+                .andRespond(withSuccess("""
+                        {"data": [
+                          {"value": "40", "value_classification": "Fear", "timestamp": "1782777600"},
+                          {"value": "", "value_classification": "Fear", "timestamp": "1782691200"},
+                          {"value": "130", "value_classification": "Greed", "timestamp": "1782604800"},
+                          {"value": "55", "value_classification": "Neutral", "timestamp": "1782518400"}
+                        ]}
+                        """, MediaType.APPLICATION_JSON));
+
+        assertThat(adapter.fetchHistory(0)).extracting(FearGreedSnapshot::value).containsExactly(55, 40);
+    }
+
+    @Test
+    void fetchHistory_fails_when_no_row_is_parseable() {
         RestClient.Builder builder = RestClient.builder();
         MockRestServiceServer server = MockRestServiceServer.bindTo(builder).build();
         CryptoFearGreedAdapter adapter = new CryptoFearGreedAdapter(builder.build());
 
         server.expect(requestTo("https://api.alternative.me/fng/?limit=1"))
                 .andRespond(withSuccess("""
-                        {"data": [{"value": "15", "value_classification": "Extreme Fear", "timestamp": "1782777600"}]}
+                        {"data": [{"value": "x", "value_classification": "Fear", "timestamp": "1782777600"}]}
                         """, MediaType.APPLICATION_JSON));
 
-        assertThat(adapter.fetchHistory(1).untilNextUpdate()).isNull();
-    }
-
-    @Test
-    void fetchHistory_untilNextUpdate_isNull_whenBlankOrNonNumeric() {
-        for (String raw : new String[]{"", "soon"}) {
-            RestClient.Builder builder = RestClient.builder();
-            MockRestServiceServer server = MockRestServiceServer.bindTo(builder).build();
-            CryptoFearGreedAdapter adapter = new CryptoFearGreedAdapter(builder.build());
-
-            server.expect(requestTo("https://api.alternative.me/fng/?limit=1"))
-                    .andRespond(withSuccess("""
-                            {"data": [{"value": "15", "value_classification": "Extreme Fear", "timestamp": "1782777600", "time_until_update": "%s"}]}
-                            """.formatted(raw), MediaType.APPLICATION_JSON));
-
-            assertThat(adapter.fetchHistory(1).untilNextUpdate()).isNull();
-        }
+        assertThatThrownBy(() -> adapter.fetchHistory(1)).isInstanceOf(IllegalStateException.class);
     }
 }
