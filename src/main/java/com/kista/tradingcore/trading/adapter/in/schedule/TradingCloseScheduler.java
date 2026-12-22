@@ -318,7 +318,7 @@ public class TradingCloseScheduler {
         return runBatch("마감 매매 스케쥴러", tradeDate, AUTOMATIC_WINDOW);
     }
 
-    // 접수 도중 끊긴 뒤의 재실행 — 가격이 달라져 leg 구성이 바뀌면(INFINITE 병합·VR 단 병합) 추가 접수될 수 있어 관리자 확인을 요청한다
+    // 접수 도중 끊긴 뒤의 재실행 — 이미 접수된 몫은 다시 내지 않지만, 접수 결과를 모르는 주문(SUBMITTING)이 남아 있을 수 있어 관리자 확인을 요청한다
     private void warnIfPlacingInterrupted(TradingBatchPhase phase, LocalDate tradeDate) {
         if (phase == TradingBatchPhase.PLACING) alert("[재개 경고] 마감 접수 도중 중단 — 이중 접수 확인 필요 (거래일 " + tradeDate + ")");
     }
