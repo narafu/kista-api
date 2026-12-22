@@ -55,7 +55,7 @@ public class InfiniteStrategy {
     public List<PlannedOrder> buildCappedBuyOrders(InfinitePosition position, LocalDate tradeDate, List<PlannedOrder> buyOrders, BigDecimal cap) {
         BigDecimal unitAmount = position.unitAmount(); // 단위금액 (실값)
         List<PlannedOrder> baseOrders = buyOrders.stream().filter(order -> !isCorrectionLeg(order)).toList();
-        // base 주문 없이 correction leg만 남은 비정상 상태(부분 저장 실패 등) — 재산정 근거가 없어 보정 없이 원본 유지
+        // base 주문 없이 correction leg만 남은 상태(base 접수 뒤 재실행 등) — 재산정 근거가 없어 원본 유지, 가격 캡은 BuyOrderPriceCapper가 건다
         if (baseOrders.isEmpty()) return buyOrders;
 
         // 원래 BUY 주문의 가격 순서: buy①=averagePrice(또는 currentPrice), buy②=locBuyPrice(별지점 − 0.01)
