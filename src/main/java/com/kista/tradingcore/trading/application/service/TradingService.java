@@ -164,9 +164,10 @@ class TradingService {
     // CLOSE_REPORT — 당일 접수 주문과 최신 cycle_position을 DB에서 재조립해 체결 조회·원장 기록·알림. 정상 실행·재시도·재기동 재개가 같은 경로다
     // notifyClose: 예약된 첫 실행만 장 마감 알림을 보낸다(재시도·재개는 이전 실행이 보냈다)
     // alertDeferred: 확정 종가가 없어 보류한 종목을 관리자에게 알린다 — 첫 실행은 스케줄러가 재조회를 예약하므로 알리지 않는다
-    // 반환: 확정 종가가 없어 보류한 종목(스케줄러가 10분 뒤 재조회를 예약한다). DONE은 대상 전원에 마커가 있고 결과 불명·지난 거래일 미리포트 전략이 없을 때만 남긴다
+    // 반환: 리포트를 끝내지 못한 종목(확정 종가 보류·전략별 실패·지난 거래일 미리포트) — 예약 실행이면 스케줄러가 10분 뒤 한 번 더 돌린다.
+    //       DONE은 대상 전원에 마커가 있고 결과 불명·지난 거래일 미리포트 전략이 없을 때만 남긴다
     Set<StrategyTicker> reportClose(List<BatchContext> contexts, LocalDate today, boolean notifyClose, boolean alertDeferred) throws InterruptedException {
-        Set<StrategyTicker> deferred = new TreeSet<>();
+        Set<StrategyTicker> incomplete = new TreeSet<>();
         runState.track(() -> {
             // 리포트 대상: 당일 주문이 있거나 리포트가 상태를 넘기는 활성 전략(planAll과 같은 기준), 정지 전략은 주문이 있을 때만
             // (주문 없는 정지 전략에 0체결 스냅샷 방지). PRIVACY 기준 미수신·장중 신규 전략은 원래도 리포트하지 않는다
@@ -185,6 +186,7 @@ class TradingService {
             List<BatchContext> targets = behind.get(false);
             List<UUID> waitingPastDays = behind.get(true).stream().map(ctx -> {
                 log.warn("[strategyId={}] 지난 거래일 리포트 미완료 — 거래일 {} 리포트를 미룹니다", ctx.strategy().id(), today);
+                incomplete.add(ctx.strategy().ticker());
                 return ctx.strategy().id();
             }).toList();
             log.info("마감 리포트 — 대상 {}건 (전체 {}건)", targets.size(), contexts.size());
@@ -212,12 +214,14 @@ class TradingService {
 
             runState.critical(() -> {
                 DeferredClose result = reportRebuilt(targets, today, notifyClose);
-                deferred.addAll(result.tickers());
+                incomplete.addAll(result.tickers());
+                targets.stream().filter(ctx -> !batchRunPort.isReported(today, ctx.strategy().id()))
+                        .forEach(ctx -> incomplete.add(ctx.strategy().ticker())); // 전략별 실패
                 finishCloseReport(targets, blocking, result, today, alertDeferred);
                 return null;
             });
         });
-        return deferred;
+        return incomplete;
     }
 
     // 확정 종가가 없어 보류한 종목 + 조회 자체가 실패했다면 그 원인(봉이 없을 뿐이면 null)

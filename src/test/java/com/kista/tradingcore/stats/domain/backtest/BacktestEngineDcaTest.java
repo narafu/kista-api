@@ -136,8 +136,8 @@ class BacktestEngineDcaTest {
                 command("0", DcaCashFlowMode.DEPOSIT_PER_ROUND, moo), inputs(candles, Map.of())).dca();
 
         assertThat(dca.filledCount()).isEqualTo(5);
-        // 첫날은 입금 200으로 캡가 52.50 3주까지, 남은 현금이 쌓인 다음 날은 4주, 갭 뒤는 기준가 60으로 3주
-        assertThat(dca.totalBuyQuantity()).isEqualTo(3 + 4 + 3 + 3 + 3);
+        // 첫날·다음 날은 4주(회차 금액이 캡가 52.50 × 4주에 모자라면 부족분을 충전한다 — backtest-findings), 갭 뒤는 기준가 60으로 3주
+        assertThat(dca.totalBuyQuantity()).isEqualTo(4 + 4 + 3 + 3 + 3);
     }
 
     @Test

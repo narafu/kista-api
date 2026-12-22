@@ -161,7 +161,7 @@ public class TradingOpenScheduler {
         try {
             Optional<LocalDate> tradeDate = Stream.of(today, today.plusDays(1))
                     .filter(date -> manualOpenStep(date) instanceof TradingBatchStep.Decision.Run).findFirst();
-            if (tradeDate.isEmpty()) alert("[개장 수동 실행 불가] 개장 창 밖 또는 휴장 — 시각 " + clock.instant());
+            if (tradeDate.isEmpty()) alert("[개장 접수 불가] 개장 창 밖 또는 휴장 — 시각 " + clock.instant());
             return tradeDate;
         } catch (RuntimeException e) {
             report("개장 세션 조회 실패 — 수동 실행 (" + today + ")", e);
