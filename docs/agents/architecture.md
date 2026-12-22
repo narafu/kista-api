@@ -16,7 +16,7 @@ Hexagonal Architecture(Port & Adapter) + Spring Modulith 애그리게이트 모�
 # 한 애플리케이션(ApiApplication) — api 7 + trading-core 8 + shared 3 = 18     NamedInterface
 api.finance     가계부                                  api/events
 api.notify      Telegram/FCM 아웃바운드 게이트웨이       api
-api.market      공포탐욕지수                             events
+api.market      공포탐욕지수                             (없음)
 api.benchmark   주택/ETF 벤치마크 비교                   api
 api.ops         관리자 조회·정정·런타임 설정·감사     api
 api.user        가입·승인·프로필·JWT 인증                api/events
