@@ -16,7 +16,7 @@ public record DcaBacktestStats(
         int roundCount,                    // 판정 건수 = 실행일이 된 규칙 수 누계 (주문 + 건너뜀)
         int orderedCount,                  // 낸 주문 수
         int filledCount,                   // 체결된 주문 수
-        int unfilledCount,                 // 시가·종가가 캡 지정가를 넘어 체결되지 않은 주문 수
+        int unfilledCount,                 // 체결 가격이 캡 지정가를 넘어 체결되지 않은 주문 수(MOC 매수)
         List<SkipCount> skips,             // 건너뜀 사유별 건수 (건수 있는 사유만)
         List<RuleStats> rules              // 규칙별 집계 (입력 순서)
 ) {

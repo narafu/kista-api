@@ -524,6 +524,18 @@ class DcaPlanInputCollectorTest {
     }
 
     @Test
+    void preview_does_not_leave_fear_greed_memo_for_batch() {
+        fearGreedDca("25");
+        when(fearGreedPort.afterLastClose()).thenReturn(Optional.of(new BigDecimal("20.00")), Optional.of(new BigDecimal("40.00")));
+
+        collector.collectForPreview(ctx, TRADE_DATE, EnumSet.of(OrderTiming.AT_CLOSE), List.of(), ledger);
+
+        // 배치는 미리보기 값(20)이 아니라 자기 시점 값(40)으로 판정한다
+        assertThat(plan(EnumSet.of(OrderTiming.AT_CLOSE), List.of(), null, ledger)).isEmpty();
+        assertSkipped(DcaSkipReason.CONDITION_NOT_MET);
+    }
+
+    @Test
     void fear_greed_refetched_after_ttl_expires() {
         fearGreedDca("25");
         when(fearGreedPort.afterLastClose()).thenReturn(Optional.of(new BigDecimal("20.00")));

@@ -73,6 +73,17 @@ class StrategyLedgerBudget {
         return holdings.subtract(reserved).subtract(pendingFilled);
     }
 
+    // 계획 뒤 보유가 줄어(주식 인출) SELL 합계가 남은 가용 수량을 넘는지 — 보유가 그대로면 항상 false
+    boolean sellsExceedReducedHoldings(StrategyCycle cycle, LocalDate tradeDate, BigDecimal plannedHoldings, List<PlannedOrder> orders) {
+        int sellTotal = orders.stream().filter(o -> o.direction() == OrderDirection.SELL).mapToInt(PlannedOrder::quantity).sum();
+        if (sellTotal == 0) return false;
+        BigDecimal holdings = cyclePositionPort.findLatestOne(cycle.id()).map(CyclePosition::holdings).orElse(plannedHoldings);
+        if (holdings.compareTo(plannedHoldings) >= 0) return false;
+        BigDecimal available = withdrawableShares(holdings, orderPort.findPlannedOrPlacedByCycleAndDate(cycle.id(), tradeDate),
+                unreportedCancelledSells(cycle, tradeDate));
+        return BigDecimal.valueOf(sellTotal).compareTo(available) > 0;
+    }
+
     // 마감 리포트 전 거래일의 취소 SELL(증권사 접수분) — 체결분이 아직 장부 보유에서 빠지지 않았다. 리포트 후엔 빈 목록
     List<Order> unreportedCancelledSells(StrategyCycle cycle, LocalDate tradeDate) {
         if (batchRunPort.isReported(tradeDate, cycle.strategyId())) return List.of();

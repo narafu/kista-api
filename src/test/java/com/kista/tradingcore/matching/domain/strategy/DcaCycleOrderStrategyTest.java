@@ -72,7 +72,7 @@ class DcaCycleOrderStrategyTest {
     void 주식_BUY_REJECT은_가용_부족이면_INSUFFICIENT_BALANCE() {
         DcaRuleDecision d = decideBuyWithCash(DcaShortfallPolicy.REJECT, "500", CAP_100.toPlainString());
         assertThat(((DcaRuleDecision.Skipped) d).reason()).isEqualTo(DcaSkipReason.INSUFFICIENT_BALANCE);
-        assertThat(((DcaRuleDecision.Skipped) d).detail()).startsWith("필요 ").contains("> 가용");
+        assertThat(((DcaRuleDecision.Skipped) d).detail()).isEqualTo("필요 525.00(기준가의 105%) > 가용 105.00");
     }
 
     @Test

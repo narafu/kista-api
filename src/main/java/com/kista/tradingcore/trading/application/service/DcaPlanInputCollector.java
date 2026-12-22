@@ -79,6 +79,17 @@ class DcaPlanInputCollector {
     // existingOrders: 같은 사이클·거래일 PLANNED/PLACED 주문 — 규칙 leg가 있으면 재판정 없이 복구 대상
     DcaCollected collect(BatchContext ctx, LocalDate tradeDate, Set<OrderTiming> creatableTimings,
                          List<Order> existingOrders, BigDecimal currentPrice, AccountBalance ledger) {
+        return collect(ctx, tradeDate, creatableTimings, existingOrders, currentPrice, ledger, true);
+    }
+
+    // 미리보기용 — 공포탐욕 메모를 읽기만 한다. 개장 직전 미리보기가 남긴 값으로 개장 배치가 판정하지 않게 한다
+    DcaCollected collectForPreview(BatchContext ctx, LocalDate tradeDate, Set<OrderTiming> creatableTimings,
+                                   List<Order> existingOrders, AccountBalance ledger) {
+        return collect(ctx, tradeDate, creatableTimings, existingOrders, null, ledger, false);
+    }
+
+    private DcaCollected collect(BatchContext ctx, LocalDate tradeDate, Set<OrderTiming> creatableTimings,
+                                 List<Order> existingOrders, BigDecimal currentPrice, AccountBalance ledger, boolean memoizeFearGreed) {
         Strategy strategy = ctx.strategy();
         DcaStrategyConfig config = dcaDetailPort.findActiveByStrategyId(strategy.id())
                 .orElseThrow(() -> new NoSuchElementException("DCA 설정이 없습니다: " + strategy.id()));
@@ -126,7 +137,7 @@ class DcaPlanInputCollector {
             }
             due.add(new DcaCycleOrderStrategy.DcaRuleInputs(rule, ctx.account().brokerRef().broker().getCurrency(),
                     loadCloses(strategy.ticker(), usSession), ledger, sell ? sellable : null,
-                    loadFearGreed(rule), currentPrice, sell ? null : buyCash));
+                    loadFearGreed(rule, memoizeFearGreed), currentPrice, sell ? null : buyCash));
         }
         return new DcaCollected(new DcaInput(List.copyOf(due)), Map.copyOf(recoveries));
     }
@@ -169,14 +180,14 @@ class DcaPlanInputCollector {
     // FEAR_GREED 조건이 있을 때만 CNN 지수 — AT_OPEN은 배치 시점 최신값, AT_CLOSE는 직전 장 마감 뒤 스냅샷(백테스트와 같은 값, 사용자 결정 2026-12-21).
     // timing별 TTL 메모, 실패면 null(DATA_UNAVAILABLE)·캐시 안 함
     // ponytail: 병렬 그룹이 동시에 만료를 보면 CNN을 중복 호출할 수 있다 — 호출 수가 문제되면 락으로 감쌀 것
-    private BigDecimal loadFearGreed(DcaRule rule) {
+    private BigDecimal loadFearGreed(DcaRule rule, boolean memoize) {
         if (!rule.hasIndicator(DcaIndicator.FEAR_GREED)) return null;
         OrderTiming timing = rule.timing();
         FearGreedMemo memo = fearGreedMemo.get(timing);
         Instant now = clock.instant();
         if (memo != null && memo.fetchedAt().plus(FEAR_GREED_TTL).isAfter(now)) return memo.value();
         BigDecimal value = (timing == OrderTiming.AT_CLOSE ? fearGreedIndexPort.afterLastClose() : fearGreedIndexPort.latest()).orElse(null);
-        if (value != null) fearGreedMemo.put(timing, new FearGreedMemo(value, now));
+        if (memoize && value != null) fearGreedMemo.put(timing, new FearGreedMemo(value, now));
         return value;
     }
 

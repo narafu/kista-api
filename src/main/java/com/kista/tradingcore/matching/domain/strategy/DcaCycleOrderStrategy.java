@@ -131,13 +131,15 @@ public class DcaCycleOrderStrategy implements CycleOrderStrategy<DcaInput> {
             if (want.compareTo(affordable) > 0 && (rule.shortfall() == DcaShortfallPolicy.REJECT || affordable.signum() == 0)) {
                 // PARTIAL이어도 1주조차 못 사면 INSUFFICIENT_BALANCE — 회차 금액 부족(BELOW_ONE_SHARE)과 구분
                 return new DcaRuleDecision.Skipped(key, DcaSkipReason.INSUFFICIENT_BALANCE,
-                        "필요 " + DcaConditions.money(want.multiply(limit), in.currency().amountScale()) + " > 가용 " + DcaConditions.money(in.availableCash(), in.currency().amountScale()), basis);
+                        "필요 " + DcaConditions.money(want.multiply(limit), in.currency().amountScale()) + "(기준가의 105%) > 가용 " + DcaConditions.money(in.availableCash(), in.currency().amountScale()), basis);
             }
             quantity = want.min(affordable);
         }
         if (quantity.signum() == 0) {
             return new DcaRuleDecision.Skipped(key, DcaSkipReason.BELOW_ONE_SHARE,
-                    "회차 금액 < 기준가 " + DcaConditions.money(basis, in.currency().amountScale()), basis);
+                    rule.sizing().type() == DcaSizingType.HOLDING_PERCENT
+                            ? "보유 " + DcaConditions.plain(in.ledger().holdings()) + "주의 " + DcaConditions.plain(rule.sizing().percent()) + "%가 1주 미만"
+                            : "회차 금액 < 기준가 " + DcaConditions.money(basis, in.currency().amountScale()), basis);
         }
         return new DcaRuleDecision.Planned(key, rule.direction(), quantity, basis, limit);
     }

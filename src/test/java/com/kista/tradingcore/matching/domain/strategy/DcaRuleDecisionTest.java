@@ -64,6 +64,14 @@ class DcaRuleDecisionTest {
     }
 
     @Test
+    void 주식_보유비율이_1주_미만이면_금액이_아니라_비율로_설명한다() {
+        DcaRule r = stock(OrderDirection.SELL, percent("10"), DcaShortfallPolicy.PARTIAL, List.of());
+        DcaRuleDecision.Skipped s = skipped(stockSell(r, "5", "5"));
+        assertThat(s.reason()).isEqualTo(DcaSkipReason.BELOW_ONE_SHARE);
+        assertThat(s.detail()).isEqualTo("보유 5주의 10%가 1주 미만");
+    }
+
+    @Test
     void 원장보다_판매가능이_적으면_PARTIAL은_판매가능만큼() {
         DcaRule r = stock(OrderDirection.SELL, amount("1000"), DcaShortfallPolicy.PARTIAL, List.of()); // 1000/50 = 20주
         assertThat(planned(stockSell(r, "20", "5")).quantity()).isEqualByComparingTo("5");
