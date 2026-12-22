@@ -51,7 +51,7 @@ class StrategyDetailAssembler {
                 ? latestCycle.map(cycle -> VrOpeningPool.of(cyclePositionPort.findFirstOne(cycle.id())
                         .orElseThrow(() -> new IllegalStateException(
                                 "VR 시작 포지션이 없습니다.")), capitalEventsOf(cycle),
-                        VrCycleStart.startedAt(cycle, isFirstCycle(cycle, strategyCyclePort.findFirstByStrategyId(strategy.id())),
+                        VrCycleStart.startedAt(cycle, () -> strategyCyclePort.findFirstByStrategyId(strategy.id()),
                                 marketCalendarPort, SessionTradeDates.tradeDateResolver(marketCalendarPort))))
                 : Optional.empty();
 
@@ -151,7 +151,7 @@ class StrategyDetailAssembler {
                     ? latestCycle.map(cycle -> VrOpeningPool.of(Optional.ofNullable(openingPositions.get(cycle.id()))
                             .orElseThrow(() -> new IllegalStateException(
                                     "VR 시작 포지션이 없습니다.")), vrCycleEvents.getOrDefault(cycle.id(), List.of()),
-                            VrCycleStart.startedAt(cycle, isFirstCycle(cycle, Optional.ofNullable(firstCycles.get(strategy.id()))),
+                            VrCycleStart.startedAt(cycle, () -> Optional.ofNullable(firstCycles.get(strategy.id())),
                                     marketCalendarPort, tradeDateAt)))
                     : Optional.empty();
             Optional<StrategyVersion> activeVersion = Optional.ofNullable(activeVersions.get(strategy.id()));
@@ -234,10 +234,4 @@ class StrategyDetailAssembler {
                 latestPosition.map(CyclePosition::deposit).map(currency::truncate).orElse(null),
                 latestPosition.map(CyclePosition::avgPrice).orElse(null));
     }
-
-    // 전략의 최초 사이클인지 — 최초 사이클만 첫 매매 개장 시각까지를 시작 전으로 본다(VrCycleStart)
-    private static boolean isFirstCycle(StrategyCycle cycle, Optional<StrategyCycle> firstCycle) {
-        return firstCycle.map(first -> first.id().equals(cycle.id())).orElse(false);
-    }
-
 }

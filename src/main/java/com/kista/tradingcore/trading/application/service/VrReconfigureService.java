@@ -97,9 +97,7 @@ public class VrReconfigureService {
         StrategyCycle currentCycle = strategyCyclePort.requireLatestByStrategyId(strategyId);
         // 매매 시작 여부 — 시작 전이면 새 버전을 이 사이클에 바로 붙인다. 최초 사이클은 첫 매매 개장 시각까지 시작 전(VrCycleStart, 개장 pool과 같은 기준)
         LocalDate today = SessionTradeDates.nextTradeDate(ZonedDateTime.now(clock), marketCalendarPort);
-        boolean firstCycle = strategyCyclePort.findFirstByStrategyId(strategyId)
-                .map(first -> first.id().equals(currentCycle.id())).orElse(false);
-        boolean beforeStart = !VrCycleStart.startedAt(currentCycle, firstCycle, marketCalendarPort,
+        boolean beforeStart = !VrCycleStart.startedAt(currentCycle, () -> strategyCyclePort.findFirstByStrategyId(strategyId), marketCalendarPort,
                 SessionTradeDates.tradeDateResolver(marketCalendarPort)).test(clock.instant());
         // 상속 기준은 활성(최신) 버전 — 시작 후 재설정을 연달아 하면 아직 롤오버 전인 앞선 변경값을 이어받아야 한다
         StrategyVrDetail currentDetail = strategyVrDetailPort.findActiveByStrategyId(strategyId)

@@ -65,8 +65,8 @@ public final class SessionTradeDates {
     // 거래일 > startDate만 집행하므로(TradingService.filterScheduledStart) 시작일 저녁·주말·휴장일은 아직 첫 매매 전이다. 캘린더 미적재·검증 실패면 empty
     public static Optional<Instant> firstSessionOpenAfter(LocalDate startDate, MarketCalendarPort calendar) {
         try {
-            return firstOpenOnOrAfter(startDate.plusDays(1), calendar)
-                    .flatMap(calendar::findSession)
+            return startDate.plusDays(1).datesUntil(startDate.plusDays(1 + MAX_OPEN_SEARCH_DAYS))
+                    .map(calendar::findSession).flatMap(Optional::stream).findFirst()
                     .map(MarketSessionTimes::openAt);
         } catch (IllegalStateException e) {
             log.warn("첫 매매 시각 판정 — 세션을 읽지 못했습니다(시작일 {}): {}", startDate, e.getMessage());
