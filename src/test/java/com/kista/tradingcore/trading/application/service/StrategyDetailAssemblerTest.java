@@ -301,6 +301,32 @@ class StrategyDetailAssemblerTest {
     }
 
     @Test
+    void detail_vr_firstCycleKeepsCashAddedOverHolidayWeekendBeforeFirstOpen() {
+        // 금 12-25 시작 → 첫 매매는 12-29 거래일(개장 월 12-28 23:30 KST). 토·월 저녁 입금은 첫 매매 전이라 첫 사이클 pool에 남는다
+        Strategy vr = aStrategy().type(StrategyType.VR).ticker(StrategyTicker.TQQQ).build();
+        StrategyCycle first = aStrategyCycle().strategyId(vr.id()).startAmount(new BigDecimal("10000"))
+                .startDate(LocalDate.of(2026, 12, 25)).createdAt(Instant.EPOCH).build();
+        UUID openingRowId = UUID.randomUUID();
+        CyclePosition opening = aCyclePosition().id(openingRowId).strategyCycleId(first.id())
+                .deposit(new BigDecimal("13000")).holdings(BigDecimal.ZERO).createdAt(Instant.EPOCH).build();
+        when(strategyCyclePort.findLatestByStrategyId(vr.id())).thenReturn(Optional.of(first));
+        when(strategyCyclePort.findFirstByStrategyId(vr.id())).thenReturn(Optional.of(first));
+        when(cyclePositionPort.findFirstOne(first.id())).thenReturn(Optional.of(opening));
+        when(cyclePositionPort.findLatestOneByStrategyId(vr.id())).thenReturn(Optional.of(opening));
+        when(cycleCapitalEventPort.findByCycleIds(List.of(first.id()))).thenReturn(List.of(
+                cashEventAtKst(first.id(), openingRowId, "2000.00", java.time.LocalDateTime.of(2026, 12, 26, 10, 0)),
+                cashEventAtKst(first.id(), openingRowId, "1000.00", java.time.LocalDateTime.of(2026, 12, 28, 20, 0))));
+        when(marketCalendarPort.isMarketOpen(any())).thenAnswer(inv -> inv.getArgument(0).equals(LocalDate.of(2026, 12, 29)));
+        when(marketCalendarPort.findSession(LocalDate.of(2026, 12, 29))).thenReturn(Optional.of(
+                new com.kista.tradingcore.calendar.domain.model.MarketSessionTimes(
+                        Instant.parse("2026-12-28T14:30:00Z"), Instant.parse("2026-12-28T21:00:00Z"))));
+
+        StrategyDetail detail = assembler().toDetail(vr, Currency.USD);
+
+        assertThat(detail.initialDeposit()).isEqualByComparingTo("13000.00");
+    }
+
+    @Test
     void detail_vr_startDayCashEventDoesNotFailWhenMarketSessionRowIsMissing() {
         // 시작일 당일 조정을 분류할 세션 행이 없어도(연도 미적재·검증 실패) 상세를 막지 않고 04:30 KST 경계로 본다
         Strategy vr = aStrategy().type(StrategyType.VR).ticker(StrategyTicker.TQQQ).build();
