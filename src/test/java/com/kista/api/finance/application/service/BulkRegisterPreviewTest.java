@@ -6,6 +6,7 @@ import com.kista.api.finance.application.port.output.FinanceCategoryPort;
 import com.kista.api.finance.application.port.output.FinanceGroupPort;
 import com.kista.api.finance.application.port.output.FinanceTransactionPort;
 import com.kista.api.finance.domain.model.AssetClass;
+import com.kista.api.finance.domain.model.FinanceScope;
 import com.kista.api.finance.domain.model.AssetSnapshot;
 import com.kista.api.finance.domain.model.BulkRegisterPreview;
 import com.kista.api.finance.domain.model.FinanceAccount;
@@ -41,19 +42,25 @@ class BulkRegisterPreviewTest {
     private final FinanceCategoryPort categoryPort = mock(FinanceCategoryPort.class);
     private final FinanceAccountPort accountPort = mock(FinanceAccountPort.class);
     private final List<FinanceCategory> categories = new ArrayList<>();
+    private final List<FinanceAccount> accounts = new ArrayList<>();
     private BulkFinanceRegisterService service;
 
     @BeforeEach
     void setUp() {
         service = new BulkFinanceRegisterService(mock(AssetSnapshotService.class), mock(FinanceTransactionService.class),
-                groupPort, snapshotPort, txPort, categoryPort, accountPort);
-        when(groupPort.findCurrentGroupId(USER)).thenReturn(Optional.empty());
-        when(categoryPort.findSelectable(any(), any(), any())).thenAnswer(inv -> {
-            Type type = inv.getArgument(2);
-            return categories.stream().filter(c -> c.type() == type).toList();
+                groupPort, snapshotPort, txPort, categoryPort,
+                new AssetSnapshotQueryService(snapshotPort, groupPort, categoryPort, accountPort));
+        when(accountPort.findAllByIds(any())).thenAnswer(inv -> {
+            java.util.Collection<UUID> ids = inv.getArgument(0);
+            return accounts.stream().filter(a -> ids.contains(a.id())).toList();
         });
-        when(snapshotPort.findMyScope(any(), any(), any(), any(), any())).thenReturn(List.of());
-        when(txPort.findMyScope(any(), any(), any(), any(), any(), any())).thenReturn(List.of());
+        when(groupPort.findCurrentGroupId(USER)).thenReturn(Optional.empty());
+        when(categoryPort.findSelectable(any(), any())).thenAnswer(inv -> {
+            Type type = inv.getArgument(1);
+            return categories.stream().filter(c -> type == null || c.type() == type).toList();
+        });
+        when(snapshotPort.findMyScope(any(), any(), any(), any())).thenReturn(List.of());
+        when(txPort.findMyScope(any(), any(), any())).thenReturn(List.of());
     }
 
     private FinanceCategory cat(Type type, String name, int sortOrder, UUID parent) {
@@ -73,7 +80,7 @@ class BulkRegisterPreviewTest {
 
     private FinanceAccount account(String name, String institution, String owner) {
         FinanceAccount a = new FinanceAccount(UUID.randomUUID(), null, USER, FinanceAccount.Type.BANK, name, null, null, institution, owner, null);
-        when(accountPort.findByIdOrThrow(a.id())).thenReturn(a);
+        accounts.add(a);
         return a;
     }
 
@@ -82,7 +89,7 @@ class BulkRegisterPreviewTest {
     void 거래를_유형별로_분류한다() {
         FinanceCategory income = cat(Type.INCOME, "월급", 0, null);
         FinanceCategory expense = cat(Type.EXPENSE, "식비", 0, null);
-        when(txPort.findMyScope(USER, null, MONTH.atDay(1), MONTH.atEndOfMonth(), null, null))
+        when(txPort.findMyScope(new FinanceScope(USER, null), MONTH.atDay(1), MONTH.atEndOfMonth()))
                 .thenReturn(List.of(tx(income.id(), "7월급", 3_650_000), tx(expense.id(), "생활비카드", 480_000)));
 
         BulkRegisterPreview r = service.preview(USER, MONTH);
@@ -98,7 +105,7 @@ class BulkRegisterPreviewTest {
     @DisplayName("[bulkRegisterPreview.test] 카테고리가 삭제돼 index에 없는 거래는 어느 섹션에도 넣지 않는다")
     void 삭제된_카테고리_거래는_제외한다() {
         cat(Type.INCOME, "월급", 0, null);
-        when(txPort.findMyScope(any(), any(), any(), any(), any(), any())).thenReturn(List.of(tx(UUID.randomUUID(), null, 1000)));
+        when(txPort.findMyScope(any(), any(), any())).thenReturn(List.of(tx(UUID.randomUUID(), null, 1000)));
 
         BulkRegisterPreview r = service.preview(USER, MONTH);
 
@@ -113,7 +120,7 @@ class BulkRegisterPreviewTest {
         FinanceCategory l1 = cat(Type.EXPENSE, "생활", 0, null);
         FinanceCategory l2 = cat(Type.EXPENSE, "식비", 0, l1.id());
         FinanceCategory l3 = cat(Type.EXPENSE, "외식", 0, l2.id());
-        when(txPort.findMyScope(any(), any(), any(), any(), any(), any())).thenReturn(List.of(tx(l3.id(), "점심", 12_000)));
+        when(txPort.findMyScope(any(), any(), any())).thenReturn(List.of(tx(l3.id(), "점심", 12_000)));
 
         BulkRegisterPreview r = service.preview(USER, MONTH);
 
@@ -138,7 +145,7 @@ class BulkRegisterPreviewTest {
         when(categoryPort.findByIdOrThrow(root.id())).thenReturn(root);
         when(categoryPort.findByIdOrThrow(leaf.id())).thenReturn(leaf);
         FinanceAccount acc = account("정기예금", "KB국민은행", "홍길동");
-        when(snapshotPort.findMyScope(any(), any(), any(), any(), any())).thenReturn(List.of(
+        when(snapshotPort.findMyScope(any(), any(), any(), any())).thenReturn(List.of(
                 snap(UUID.randomUUID(), leaf.id(), acc.id(), AssetClass.CASH, Market.DOMESTIC, null, null, 5_000_000)));
 
         BulkRegisterPreview r = service.preview(USER, MONTH);
@@ -159,7 +166,7 @@ class BulkRegisterPreviewTest {
     void 자산_트리가_있으면_인덱스_경로를_쓴다() {
         FinanceCategory root = cat(Type.ASSET, "예적금", 0, null);
         FinanceCategory leaf = cat(Type.ASSET, "예금", 0, root.id());
-        when(snapshotPort.findMyScope(any(), any(), any(), any(), any())).thenReturn(List.of(
+        when(snapshotPort.findMyScope(any(), any(), any(), any())).thenReturn(List.of(
                 snap(UUID.randomUUID(), leaf.id(), null, AssetClass.CASH, Market.DOMESTIC, null, null, 5_000_000)));
 
         BulkRegisterPreview r = service.preview(USER, MONTH);
@@ -176,7 +183,7 @@ class BulkRegisterPreviewTest {
         FinanceAccount wife = account("a", "i", "아내");
         FinanceAccount me = account("a", "i", "나");
         UUID s1 = UUID.randomUUID(), s2 = UUID.randomUUID(), s3 = UUID.randomUUID();
-        when(snapshotPort.findMyScope(any(), any(), any(), any(), any())).thenReturn(List.of(
+        when(snapshotPort.findMyScope(any(), any(), any(), any())).thenReturn(List.of(
                 snap(s1, leaf.id(), wife.id(), AssetClass.CASH, Market.DOMESTIC, null, null, 9),
                 snap(s2, leaf.id(), me.id(), AssetClass.CASH, Market.DOMESTIC, null, null, 1),
                 snap(s3, leaf.id(), me.id(), AssetClass.CASH, Market.DOMESTIC, null, null, 5)));
@@ -198,7 +205,7 @@ class BulkRegisterPreviewTest {
         for (int i = 0; i < id.length; i++) id[i] = UUID.fromString("00000000-0000-0000-0000-00000000000" + i);
         // 인덱스: 0 owner(아내), 1 institution(현대), 2 account(일반), 3 strategy(성장), 4 market, 5 assetClass, 6 small, 7 memo, 8 b-tie, 9 a-tie
         // UI 케이스와 달리 enum 순서가 서버(선언 순서 CASH<EQUITY, DOMESTIC<GLOBAL)라 market/assetClass 항목의 방향만 다르다
-        when(snapshotPort.findMyScope(any(), any(), any(), any(), any())).thenReturn(List.of(
+        when(snapshotPort.findMyScope(any(), any(), any(), any())).thenReturn(List.of(
                 snap(id[0], leaf.id(), owner.id(), AssetClass.EQUITY, Market.GLOBAL, "배당", "적립", 100),
                 snap(id[1], leaf.id(), inst.id(), AssetClass.EQUITY, Market.GLOBAL, "배당", "적립", 100),
                 snap(id[2], leaf.id(), acct.id(), AssetClass.EQUITY, Market.GLOBAL, "가", "적립", 100),
@@ -226,7 +233,7 @@ class BulkRegisterPreviewTest {
         FinanceAccount empty = account("a", "i", "");
         FinanceAccount nul = account("a", "i", null);
         UUID f = UUID.randomUUID();
-        when(snapshotPort.findMyScope(any(), any(), any(), any(), any())).thenReturn(List.of(
+        when(snapshotPort.findMyScope(any(), any(), any(), any())).thenReturn(List.of(
                 snap(UUID.randomUUID(), leaf.id(), nul.id(), AssetClass.CASH, Market.DOMESTIC, null, null, 1),
                 snap(UUID.randomUUID(), leaf.id(), empty.id(), AssetClass.CASH, Market.DOMESTIC, null, null, 1),
                 snap(f, leaf.id(), filled.id(), AssetClass.CASH, Market.DOMESTIC, null, null, 1)));
@@ -242,7 +249,7 @@ class BulkRegisterPreviewTest {
         FinanceCategory b = cat(Type.EXPENSE, "나", 0, null);
         FinanceCategory a = cat(Type.EXPENSE, "가", 0, null);
         FinanceCategory first = cat(Type.EXPENSE, "하", -1, null);
-        when(txPort.findMyScope(any(), any(), any(), any(), any(), any())).thenReturn(List.of(
+        when(txPort.findMyScope(any(), any(), any())).thenReturn(List.of(
                 tx(b.id(), null, 1), tx(a.id(), null, 1), tx(first.id(), null, 1)));
 
         BulkRegisterPreview r = service.preview(USER, MONTH);
@@ -258,7 +265,7 @@ class BulkRegisterPreviewTest {
         FinanceTransaction b = tx(c.id(), "나", 1);
         FinanceTransaction a2 = tx(c.id(), "가", 9);
         FinanceTransaction a1 = tx(c.id(), "가", 2);
-        when(txPort.findMyScope(any(), any(), any(), any(), any(), any())).thenReturn(List.of(b, a2, nullMemo, a1));
+        when(txPort.findMyScope(any(), any(), any())).thenReturn(List.of(b, a2, nullMemo, a1));
 
         BulkRegisterPreview r = service.preview(USER, MONTH);
 

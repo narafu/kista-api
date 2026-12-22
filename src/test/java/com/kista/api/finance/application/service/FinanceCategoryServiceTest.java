@@ -1,5 +1,7 @@
 package com.kista.api.finance.application.service;
 
+import com.kista.api.finance.domain.model.RestoreBlockedException;
+import com.kista.api.finance.domain.model.FinanceScope;
 import com.kista.api.finance.domain.model.FinanceCategory;
 import com.kista.api.finance.domain.model.FinanceCategoryCommand;
 import com.kista.api.finance.application.port.output.FinanceCategoryPort;
@@ -74,7 +76,7 @@ class FinanceCategoryServiceTest {
                 .hasMessageContaining("시스템");
 
         verify(financeGroupPort, never()).findCurrentGroupId(any());
-        verify(categoryPort, never()).softDeleteWithChildren(any());
+        verify(categoryPort, never()).softDeleteAll(any());
     }
 
     @Test
@@ -85,7 +87,7 @@ class FinanceCategoryServiceTest {
         when(financeGroupPort.findCurrentGroupId(userId)).thenReturn(Optional.of(groupId));
         FinanceCategory otherGroupParent = new FinanceCategory(UUID.randomUUID(), otherGroupId, null, otherOwnerId,
                 FinanceCategory.Type.EXPENSE, "타그룹부모", 10, null);
-        when(categoryPort.findByIdOrThrow(otherGroupParent.id())).thenReturn(otherGroupParent);
+        when(categoryPort.findActiveByIdOrThrow(otherGroupParent.id())).thenReturn(otherGroupParent);
 
         FinanceCategoryCommand command = new FinanceCategoryCommand(
                 otherGroupParent.id(), FinanceCategory.Type.EXPENSE, "새카테고리", 10);
@@ -104,7 +106,7 @@ class FinanceCategoryServiceTest {
     void create_parentIsOwnPersonalCategory_noNpe_succeeds() {
         when(financeGroupPort.findCurrentGroupId(userId)).thenReturn(Optional.empty());
         FinanceCategory personalParent = personalCategory();
-        when(categoryPort.findByIdOrThrow(personalParent.id())).thenReturn(personalParent);
+        when(categoryPort.findActiveByIdOrThrow(personalParent.id())).thenReturn(personalParent);
         FinanceCategory saved = new FinanceCategory(UUID.randomUUID(), null, personalParent.id(), userId,
                 FinanceCategory.Type.EXPENSE, "새카테고리", 10, null);
         when(categoryPort.save(any())).thenReturn(saved);
@@ -123,7 +125,7 @@ class FinanceCategoryServiceTest {
         when(financeGroupPort.findCurrentGroupId(userId)).thenReturn(Optional.empty());
         FinanceCategory othersPersonalParent = new FinanceCategory(UUID.randomUUID(), null, null, otherUserId,
                 FinanceCategory.Type.EXPENSE, "타인개인카테고리", 10, null);
-        when(categoryPort.findByIdOrThrow(othersPersonalParent.id())).thenReturn(othersPersonalParent);
+        when(categoryPort.findActiveByIdOrThrow(othersPersonalParent.id())).thenReturn(othersPersonalParent);
 
         FinanceCategoryCommand command = new FinanceCategoryCommand(
                 othersPersonalParent.id(), FinanceCategory.Type.EXPENSE, "새카테고리", 10);
@@ -141,7 +143,7 @@ class FinanceCategoryServiceTest {
         when(financeGroupPort.findCurrentGroupId(userId)).thenReturn(Optional.of(groupId));
         FinanceCategory incomeParent = new FinanceCategory(UUID.randomUUID(), groupId, null, userId,
                 FinanceCategory.Type.INCOME, "수입부모", 10, null);
-        when(categoryPort.findByIdOrThrow(incomeParent.id())).thenReturn(incomeParent);
+        when(categoryPort.findActiveByIdOrThrow(incomeParent.id())).thenReturn(incomeParent);
 
         FinanceCategoryCommand command = new FinanceCategoryCommand(
                 incomeParent.id(), FinanceCategory.Type.EXPENSE, "새카테고리", 10);
@@ -189,13 +191,13 @@ class FinanceCategoryServiceTest {
     void create_shareToGroupTrue_personalParent_throws() {
         when(financeGroupPort.findCurrentGroupId(userId)).thenReturn(Optional.of(groupId));
         FinanceCategory personalParent = personalCategory();
-        when(categoryPort.findByIdOrThrow(personalParent.id())).thenReturn(personalParent);
+        when(categoryPort.findActiveByIdOrThrow(personalParent.id())).thenReturn(personalParent);
         FinanceCategoryCommand command = new FinanceCategoryCommand(
                 personalParent.id(), FinanceCategory.Type.EXPENSE, "새카테고리", 10);
 
         assertThatThrownBy(() -> categoryService.create(userId, true, command))
                 .isInstanceOf(IllegalArgumentException.class)
-                .hasMessageContaining("그룹 공유 부모");
+                .hasMessageContaining("개인 카테고리 아래에는 본인 개인 카테고리만");
 
         verify(categoryPort, never()).save(any());
     }
@@ -206,7 +208,7 @@ class FinanceCategoryServiceTest {
     void create_shareToGroupTrue_groupParent_succeeds() {
         when(financeGroupPort.findCurrentGroupId(userId)).thenReturn(Optional.of(groupId));
         FinanceCategory groupParent = groupCategory(groupId);
-        when(categoryPort.findByIdOrThrow(groupParent.id())).thenReturn(groupParent);
+        when(categoryPort.findActiveByIdOrThrow(groupParent.id())).thenReturn(groupParent);
         when(categoryPort.save(any())).thenAnswer(inv -> inv.getArgument(0));
         FinanceCategoryCommand command = new FinanceCategoryCommand(
                 groupParent.id(), FinanceCategory.Type.EXPENSE, "새카테고리", 10);
@@ -232,14 +234,14 @@ class FinanceCategoryServiceTest {
     }
 
     @Test
-    @DisplayName("삭제는 softDeleteWithChildren 단일 호출 — find+delete 2단계가 아님")
-    void delete_callsSoftDeleteWithChildren() {
+    @DisplayName("삭제는 대상과 같은 장부 하위를 한 번에 지운다")
+    void delete_callsSoftDeleteAll() {
         when(categoryPort.findByIdOrThrow(categoryId)).thenReturn(groupCategory(groupId));
         when(financeGroupPort.findCurrentGroupId(userId)).thenReturn(Optional.of(groupId));
 
         categoryService.delete(categoryId, userId);
 
-        verify(categoryPort).softDeleteWithChildren(categoryId);
+        verify(categoryPort).softDeleteAll(java.util.Set.of(categoryId));
         verify(categoryPort, never()).save(any());
     }
 
@@ -254,23 +256,23 @@ class FinanceCategoryServiceTest {
         assertThatThrownBy(() -> categoryService.delete(categoryId, userId))
                 .isInstanceOf(SecurityException.class);
 
-        verify(categoryPort, never()).softDeleteWithChildren(any());
+        verify(categoryPort, never()).softDeleteAll(any());
     }
 
     @Test
-    @DisplayName("list는 findSelectable(userId, currentGroupId, type) 결과를 sortOrder 오름차순으로 정렬해 반환")
+    @DisplayName("list는 findSelectable(scope, type) 결과를 sortOrder 오름차순으로 정렬해 반환")
     void list_sortsBySortOrder() {
         when(financeGroupPort.findCurrentGroupId(userId)).thenReturn(Optional.of(groupId));
         FinanceCategory c30 = new FinanceCategory(UUID.randomUUID(), groupId, null, userId, FinanceCategory.Type.EXPENSE, "c30", 30, null);
         FinanceCategory c10 = new FinanceCategory(UUID.randomUUID(), groupId, null, userId, FinanceCategory.Type.EXPENSE, "c10", 10, null);
         FinanceCategory c20 = new FinanceCategory(UUID.randomUUID(), groupId, null, userId, FinanceCategory.Type.EXPENSE, "c20", 20, null);
-        when(categoryPort.findSelectable(userId, groupId, FinanceCategory.Type.EXPENSE))
+        when(categoryPort.findSelectable(new FinanceScope(userId, groupId), FinanceCategory.Type.EXPENSE))
                 .thenReturn(List.of(c30, c10, c20));
 
         List<FinanceCategory> result = categoryService.list(userId, FinanceCategory.Type.EXPENSE);
 
         assertThat(result).extracting(FinanceCategory::sortOrder).containsExactly(10, 20, 30);
-        verify(categoryPort).findSelectable(userId, groupId, FinanceCategory.Type.EXPENSE);
+        verify(categoryPort).findSelectable(new FinanceScope(userId, groupId), FinanceCategory.Type.EXPENSE);
     }
 
     // 회귀(플랜 항목 1): 타 사용자의 개인 카테고리가 findSelectable에 유출되면 안 된다 — 서비스는 port에
@@ -279,21 +281,21 @@ class FinanceCategoryServiceTest {
     @DisplayName("list는 무그룹 유저에 대해 currentGroupId=null로 조회해 개인 데이터만 노출한다")
     void list_noCurrentGroup_queriesWithNullGroupId() {
         when(financeGroupPort.findCurrentGroupId(userId)).thenReturn(Optional.empty());
-        when(categoryPort.findSelectable(userId, null, null)).thenReturn(List.of());
+        when(categoryPort.findSelectable(new FinanceScope(userId, null), null)).thenReturn(List.of());
 
         categoryService.list(userId, null);
 
-        verify(categoryPort).findSelectable(userId, null, null);
+        verify(categoryPort).findSelectable(new FinanceScope(userId, null), null);
     }
 
     // ── 시스템 카테고리 admin 관리 ──────────────────────────────────────────────
 
     @Test
-    @DisplayName("listSystem은 findSelectable(null, null, type)을 호출하고 sortOrder로 정렬")
+    @DisplayName("listSystem은 findSystem(type)을 호출하고 sortOrder로 정렬")
     void listSystem_queriesWithNullUserAndGroupId_andSorts() {
         FinanceCategory c20 = new FinanceCategory(UUID.randomUUID(), null, null, null, FinanceCategory.Type.INCOME, "c20", 20, null);
         FinanceCategory c10 = new FinanceCategory(UUID.randomUUID(), null, null, null, FinanceCategory.Type.INCOME, "c10", 10, null);
-        when(categoryPort.findSelectable(null, null, FinanceCategory.Type.INCOME)).thenReturn(List.of(c20, c10));
+        when(categoryPort.findSystem(FinanceCategory.Type.INCOME)).thenReturn(List.of(c20, c10));
 
         List<FinanceCategory> result = categoryService.listSystem(FinanceCategory.Type.INCOME);
 
@@ -320,7 +322,7 @@ class FinanceCategoryServiceTest {
     @DisplayName("createSystem 시 parentId가 시스템이 아닌(그룹 소유) 카테고리를 가리키면 IllegalArgumentException")
     void createSystem_parentNotSystem_throws() {
         FinanceCategory groupParent = groupCategory(groupId);
-        when(categoryPort.findByIdOrThrow(groupParent.id())).thenReturn(groupParent);
+        when(categoryPort.findActiveByIdOrThrow(groupParent.id())).thenReturn(groupParent);
         FinanceCategoryCommand command = new FinanceCategoryCommand(
                 groupParent.id(), FinanceCategory.Type.EXPENSE, "새카테고리", 10);
 
@@ -357,13 +359,13 @@ class FinanceCategoryServiceTest {
     }
 
     @Test
-    @DisplayName("deleteSystem은 대상이 시스템 카테고리면 softDeleteWithChildren 호출")
-    void deleteSystem_callsSoftDeleteWithChildren() {
+    @DisplayName("deleteSystem은 대상이 시스템 카테고리면 softDeleteAll 호출")
+    void deleteSystem_callsSoftDeleteAll() {
         when(categoryPort.findByIdOrThrow(categoryId)).thenReturn(systemCategory());
 
         categoryService.deleteSystem(categoryId);
 
-        verify(categoryPort).softDeleteWithChildren(categoryId);
+        verify(categoryPort).softDeleteAll(java.util.Set.of(categoryId));
     }
 
     @Test
@@ -374,7 +376,7 @@ class FinanceCategoryServiceTest {
         assertThatThrownBy(() -> categoryService.deleteSystem(categoryId))
                 .isInstanceOf(IllegalArgumentException.class);
 
-        verify(categoryPort, never()).softDeleteWithChildren(any());
+        verify(categoryPort, never()).softDeleteAll(any());
     }
 
     // 삭제된 카테고리는 findActiveByIdOrThrow가 못 찾아야 함 — findByIdOrThrow(삭제 카테고리도 조회됨)를
@@ -410,13 +412,18 @@ class FinanceCategoryServiceTest {
     void shareToGroup_ownedPersonalCategory_cascadesToChildren() {
         when(categoryPort.findActiveByIdOrThrow(categoryId)).thenReturn(personalCategory());
         when(financeGroupPort.findCurrentGroupId(userId)).thenReturn(Optional.of(groupId));
-        FinanceCategory reloaded = groupCategory(groupId);
-        when(categoryPort.findByIdOrThrow(categoryId)).thenReturn(reloaded);
+        FinanceCategory child = child(categoryId, userId, null, "내하위");
+        FinanceCategory grandchild = child(child.id(), userId, null, "손자");
+        FinanceCategory foreign = child(categoryId, UUID.randomUUID(), null, "남의하위");
+        FinanceCategory underForeign = child(foreign.id(), userId, null, "남의하위아래");
+        when(categoryPort.findActiveDescendants(categoryId)).thenReturn(List.of(child, grandchild, foreign, underForeign));
 
         FinanceCategory result = categoryService.shareToGroup(categoryId, userId);
 
-        assertThat(result).isEqualTo(reloaded);
-        verify(categoryPort).shareToGroupWithChildren(categoryId, groupId);
+        FinanceCategory moved = personalCategory().withGroupId(groupId);
+        assertThat(result).isEqualTo(moved);
+        // 다른 장부 하위와 그 아래로는 내려가지 않는다
+        verify(categoryPort).moveToLedger(moved, java.util.Set.of(categoryId, child.id(), grandchild.id()));
         verify(categoryPort, never()).save(any());
     }
 
@@ -430,7 +437,7 @@ class FinanceCategoryServiceTest {
                 .hasMessageContaining("시스템");
 
         verify(financeGroupPort, never()).findCurrentGroupId(any());
-        verify(categoryPort, never()).shareToGroupWithChildren(any(), any());
+        verify(categoryPort, never()).moveToLedger(any(), any());
     }
 
     @Test
@@ -444,7 +451,7 @@ class FinanceCategoryServiceTest {
         assertThatThrownBy(() -> categoryService.shareToGroup(categoryId, userId))
                 .isInstanceOf(SecurityException.class);
 
-        verify(categoryPort, never()).shareToGroupWithChildren(any(), any());
+        verify(categoryPort, never()).moveToLedger(any(), any());
     }
 
     // ── unshare ─────────────────────────────────────────────────────────────
@@ -455,13 +462,13 @@ class FinanceCategoryServiceTest {
         FinanceCategory shared = groupCategory(groupId);
         when(categoryPort.findActiveByIdOrThrow(categoryId)).thenReturn(shared);
         when(financeGroupPort.findCurrentGroupId(userId)).thenReturn(Optional.of(groupId));
-        FinanceCategory reloaded = personalCategory();
-        when(categoryPort.findByIdOrThrow(categoryId)).thenReturn(reloaded);
+        FinanceCategory child = child(categoryId, userId, groupId, "하위");
+        when(categoryPort.findActiveDescendants(categoryId)).thenReturn(List.of(child));
 
         FinanceCategory result = categoryService.unshare(categoryId, userId);
 
-        assertThat(result).isEqualTo(reloaded);
-        verify(categoryPort).unshareWithChildren(categoryId);
+        assertThat(result).isEqualTo(shared.withGroupId(null));
+        verify(categoryPort).moveToLedger(shared.withGroupId(null), java.util.Set.of(categoryId, child.id()));
         verify(categoryPort, never()).save(any());
     }
 
@@ -475,7 +482,7 @@ class FinanceCategoryServiceTest {
                 .hasMessageContaining("시스템");
 
         verify(financeGroupPort, never()).findCurrentGroupId(any());
-        verify(categoryPort, never()).unshareWithChildren(any());
+        verify(categoryPort, never()).moveToLedger(any(), any());
     }
 
     @Test
@@ -488,7 +495,7 @@ class FinanceCategoryServiceTest {
         FinanceCategory result = categoryService.unshare(categoryId, userId);
 
         assertThat(result).isEqualTo(personal);
-        verify(categoryPort, never()).unshareWithChildren(any());
+        verify(categoryPort, never()).moveToLedger(any(), any());
         verify(categoryPort, never()).findByIdOrThrow(any());
     }
 
@@ -533,8 +540,8 @@ class FinanceCategoryServiceTest {
     }
 
     @Test
-    @DisplayName("restore는 부모가 비활성이면 IllegalStateException")
-    void restore_inactiveParent_throwsIllegalState() {
+    @DisplayName("restore는 부모가 비활성이면 RestoreBlockedException(409)")
+    void restore_inactiveParent_throwsRestoreBlocked() {
         UUID parentId = UUID.randomUUID();
         FinanceCategory child = new FinanceCategory(categoryId, null, parentId, userId,
                 FinanceCategory.Type.EXPENSE, "외식", 10, null);
@@ -543,7 +550,7 @@ class FinanceCategoryServiceTest {
         when(categoryPort.findActiveById(parentId)).thenReturn(Optional.empty());
 
         assertThatThrownBy(() -> categoryService.restore(categoryId, userId))
-                .isInstanceOf(IllegalStateException.class);
+                .isInstanceOf(RestoreBlockedException.class);
         verify(categoryPort, never()).restoreWithChildren(any());
     }
 
@@ -583,8 +590,8 @@ class FinanceCategoryServiceTest {
     }
 
     @Test
-    @DisplayName("restore는 같은 그룹 공유 기록의 입력자가 탈퇴했으면 IllegalStateException, restore 미호출")
-    void restore_leftMemberShared_throwsIllegalState() {
+    @DisplayName("restore는 같은 그룹 공유 기록의 입력자가 탈퇴했으면 RestoreBlockedException(409), restore 미호출")
+    void restore_leftMemberShared_throwsRestoreBlocked() {
         UUID leaver = UUID.randomUUID();
         when(categoryPort.findByIdOrThrow(categoryId)).thenReturn(new FinanceCategory(categoryId, groupId, null, leaver,
                 FinanceCategory.Type.EXPENSE, "식비", 10, null));
@@ -592,7 +599,118 @@ class FinanceCategoryServiceTest {
         when(financeMemberPort.exists(leaver)).thenReturn(false);
 
         assertThatThrownBy(() -> categoryService.restore(categoryId, userId))
-                .isInstanceOf(IllegalStateException.class);
+                .isInstanceOf(RestoreBlockedException.class);
+        verify(categoryPort, never()).restoreWithChildren(any());
+    }
+
+    // ----- 하위 트리는 부모와 같은 장부, 연쇄 변경은 같은 장부 하위만 -----
+
+    private FinanceCategory child(UUID parentId, UUID ownerUserId, UUID ownerGroupId, String name) {
+        return new FinanceCategory(UUID.randomUUID(), ownerGroupId, parentId, ownerUserId, FinanceCategory.Type.EXPENSE, name, 10, null);
+    }
+
+    @Test
+    @DisplayName("그룹 부모 아래에는 개인 하위를 만들지 못한다(400)")
+    void create_personalChildUnderGroupParent_throws() {
+        when(financeGroupPort.findCurrentGroupId(userId)).thenReturn(Optional.of(groupId));
+        FinanceCategory groupParent = groupCategory(groupId);
+        when(categoryPort.findActiveByIdOrThrow(groupParent.id())).thenReturn(groupParent);
+
+        assertThatThrownBy(() -> categoryService.create(userId, false,
+                new FinanceCategoryCommand(groupParent.id(), FinanceCategory.Type.EXPENSE, "개인하위", 10)))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("그 그룹 공유 카테고리만");
+        verify(categoryPort, never()).save(any());
+    }
+
+    @Test
+    @DisplayName("시스템 부모 아래에는 개인·그룹 하위 모두 만든다")
+    void create_underSystemParent_personalAndGroupAllowed() {
+        when(financeGroupPort.findCurrentGroupId(userId)).thenReturn(Optional.of(groupId));
+        FinanceCategory systemParent = new FinanceCategory(UUID.randomUUID(), null, null, null, FinanceCategory.Type.EXPENSE, "생활비", 1, null);
+        when(categoryPort.findActiveByIdOrThrow(systemParent.id())).thenReturn(systemParent);
+        when(categoryPort.save(any())).thenAnswer(inv -> inv.getArgument(0));
+
+        assertThat(categoryService.create(userId, false, new FinanceCategoryCommand(systemParent.id(), FinanceCategory.Type.EXPENSE, "a", 1)).groupId()).isNull();
+        assertThat(categoryService.create(userId, true, new FinanceCategoryCommand(systemParent.id(), FinanceCategory.Type.EXPENSE, "b", 1)).groupId()).isEqualTo(groupId);
+    }
+
+    @Test
+    @DisplayName("삭제: 다른 장부 하위가 섞여 있으면 409이고 아무것도 지우지 않는다")
+    void delete_foreignDescendant_conflict() {
+        FinanceCategory parent = groupCategory(groupId);
+        when(categoryPort.findByIdOrThrow(categoryId)).thenReturn(parent);
+        when(financeGroupPort.findCurrentGroupId(userId)).thenReturn(Optional.of(groupId));
+        UUID other = UUID.randomUUID();
+        when(categoryPort.findActiveDescendants(categoryId)).thenReturn(List.of(
+                child(categoryId, other, groupId, "그룹하위"), child(categoryId, other, null, "B커피")));
+
+        assertThatThrownBy(() -> categoryService.delete(categoryId, userId))
+                .isInstanceOf(FinanceCategory.SubtreeConflictException.class)
+                .hasMessageContaining("B커피")
+                .hasMessageNotContaining("그룹하위"); // 같은 그룹 하위는 누가 만들었든 함께 지운다
+        verify(categoryPort, never()).softDeleteAll(any());
+    }
+
+    @Test
+    @DisplayName("공유 해제: 다른 사람이 만든 그룹 하위가 있으면 409")
+    void unshare_otherMembersDescendant_conflict() {
+        FinanceCategory shared = groupCategory(groupId);
+        when(categoryPort.findActiveByIdOrThrow(categoryId)).thenReturn(shared);
+        when(financeGroupPort.findCurrentGroupId(userId)).thenReturn(Optional.of(groupId));
+        when(categoryPort.findActiveDescendants(categoryId)).thenReturn(List.of(child(categoryId, UUID.randomUUID(), groupId, "외식")));
+
+        assertThatThrownBy(() -> categoryService.unshare(categoryId, userId))
+                .isInstanceOf(FinanceCategory.SubtreeConflictException.class)
+                .hasMessageContaining("외식");
+        verify(categoryPort, never()).moveToLedger(any(), any());
+    }
+
+    @Test
+    @DisplayName("공유 전환: 그룹에 같은 부모·같은 이름이 있으면 겹친 이름을 담아 409, 옮길 범위는 같은 장부 하위만")
+    void shareToGroup_nameConflict_throwsDuplicateName() {
+        FinanceCategory personal = personalCategory();
+        when(categoryPort.findActiveByIdOrThrow(categoryId)).thenReturn(personal);
+        when(financeGroupPort.findCurrentGroupId(userId)).thenReturn(Optional.of(groupId));
+        FinanceCategory mine = child(categoryId, userId, null, "내하위");
+        FinanceCategory foreign = child(categoryId, UUID.randomUUID(), null, "남의하위");
+        when(categoryPort.findActiveDescendants(categoryId)).thenReturn(List.of(mine, foreign));
+        when(categoryPort.findNameConflicts(java.util.Set.of(categoryId, mine.id()), groupId)).thenReturn(List.of("개인카테고리", "내하위"));
+
+        assertThatThrownBy(() -> categoryService.shareToGroup(categoryId, userId))
+                .isInstanceOf(FinanceCategory.DuplicateNameException.class)
+                .hasMessage("이미 같은 이름의 카테고리가 있습니다: 개인카테고리, 내하위");
+        verify(categoryPort, never()).moveToLedger(any(), any());
+    }
+
+    @Test
+    @DisplayName("관리자 시스템 카테고리 삭제: 사용자 하위가 달려 있으면 409")
+    void deleteSystem_userDescendant_conflict() {
+        when(categoryPort.findByIdOrThrow(categoryId)).thenReturn(systemCategory());
+        when(categoryPort.findActiveDescendants(categoryId)).thenReturn(List.of(
+                new FinanceCategory(UUID.randomUUID(), null, categoryId, null, FinanceCategory.Type.INCOME, "시스템하위", 1, null),
+                child(categoryId, userId, null, "내부업")));
+
+        assertThatThrownBy(() -> categoryService.deleteSystem(categoryId))
+                .isInstanceOf(FinanceCategory.SubtreeConflictException.class)
+                .hasMessageContaining("내부업")
+                .hasMessageNotContaining("시스템하위");
+        verify(categoryPort, never()).softDeleteAll(any());
+    }
+
+    @Test
+    @DisplayName("복구: 삭제 뒤 부모가 공유 전환돼 장부가 다르면 RestoreBlockedException(409)")
+    void restore_parentLedgerChanged_throws() {
+        UUID parentId = UUID.randomUUID();
+        FinanceCategory deletedChild = child(parentId, userId, null, "외식");
+        when(categoryPort.findByIdOrThrow(deletedChild.id())).thenReturn(deletedChild);
+        when(financeGroupPort.findCurrentGroupId(userId)).thenReturn(Optional.of(groupId));
+        when(categoryPort.findActiveById(parentId)).thenReturn(Optional.of(
+                new FinanceCategory(parentId, groupId, null, userId, FinanceCategory.Type.EXPENSE, "식비", 1, null)));
+
+        assertThatThrownBy(() -> categoryService.restore(deletedChild.id(), userId))
+                .isInstanceOf(RestoreBlockedException.class)
+                .hasMessageContaining("공유 상태");
         verify(categoryPort, never()).restoreWithChildren(any());
     }
 }

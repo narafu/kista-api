@@ -1,6 +1,7 @@
 package com.kista.api.finance.adapter.out.persistence;
 
 import com.kista.api.finance.domain.model.MonthlyClosing;
+import com.kista.api.finance.domain.model.FinanceScope;
 import com.kista.api.finance.application.port.output.MonthlyClosingPort;
 import com.kista.shared.platform.persistence.UuidV7;
 import lombok.AccessLevel;
@@ -18,8 +19,8 @@ public class FinanceMonthlyClosingPersistenceAdapter implements MonthlyClosingPo
     private final FinanceMonthlyClosingJpaRepository jpaRepository;
 
     @Override
-    public List<MonthlyClosing> findActiveScope(UUID userId, UUID currentGroupId) {
-        return jpaRepository.findActiveScope(userId, currentGroupId).stream()
+    public List<MonthlyClosing> findActiveScope(FinanceScope scope) {
+        return jpaRepository.findActiveScope(scope.userId(), scope.groupId()).stream()
                 .map(FinanceMonthlyClosingEntity::toDomain)
                 .toList();
     }
@@ -44,13 +45,11 @@ public class FinanceMonthlyClosingPersistenceAdapter implements MonthlyClosingPo
     }
 
     @Override
-    public boolean isMonthClosed(UUID currentGroupId, UUID userId, String month) {
-        // 그룹 있으면 그룹 마감 행, 없으면 개인 마감 행 — either/or (union 아님)
-        return (currentGroupId != null
-                ? jpaRepository.findByGroupIdAndMonth(currentGroupId, month)
-                : jpaRepository.findByUserIdAndGroupIdIsNullAndMonth(userId, month))
-                .map(FinanceMonthlyClosingEntity::toDomain)
-                .map(MonthlyClosing::completed)
-                .orElse(false);
+    public boolean isMonthClosed(UUID groupId, UUID userId, String month) {
+        // 그룹 마감 행 또는 개인 마감 행 — 합집합(null인 축은 보지 않는다)
+        boolean groupClosed = groupId != null && jpaRepository.findByGroupIdAndMonth(groupId, month)
+                .map(FinanceMonthlyClosingEntity::toDomain).map(MonthlyClosing::completed).orElse(false);
+        return groupClosed || userId != null && jpaRepository.findByUserIdAndGroupIdIsNullAndMonth(userId, month)
+                .map(FinanceMonthlyClosingEntity::toDomain).map(MonthlyClosing::completed).orElse(false);
     }
 }

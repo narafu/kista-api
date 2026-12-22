@@ -6,6 +6,7 @@ import com.kista.api.finance.domain.model.FinanceCategory;
 import com.kista.api.finance.domain.model.FinanceGroup;
 import com.kista.api.finance.domain.model.FinanceGroupInvitation;
 import com.kista.api.finance.domain.model.MonthlyClosing;
+import com.kista.api.finance.domain.model.RestoreBlockedException;
 import com.kista.api.market.domain.model.CandleUnavailableException;
 import com.kista.api.user.domain.auth.InvalidRefreshTokenException;
 import com.kista.api.user.domain.model.User;
@@ -120,17 +121,21 @@ class ExceptionResponseTableTest {
             // 사용자·가계부 409
             new Row("UserAlreadyActive", User.AlreadyActiveException::new, 409, "Conflict", null, new User.AlreadyActiveException().getMessage(), false),
             new Row("BudgetOverlappingPeriod", () -> new FinanceBudget.OverlappingPeriodException("기간이 겹칩니다."), 409, "Conflict", null, "기간이 겹칩니다.", false),
-            new Row("DuplicateAccountNo", () -> new FinanceAccount.DuplicateAccountNoException("1234"), 409, "Conflict", null,
-                    new FinanceAccount.DuplicateAccountNoException("1234").getMessage(), false),
+            new Row("DuplicateAccountNo", () -> new FinanceAccount.DuplicateAccountNoException(), 409, "Conflict", null,
+                    new FinanceAccount.DuplicateAccountNoException().getMessage(), false),
             new Row("LinkedAssetSnapshots", FinanceAccount.LinkedAssetSnapshotsException::new, 409, "Conflict", null,
                     new FinanceAccount.LinkedAssetSnapshotsException().getMessage(), false),
             new Row("DuplicateCategoryName", () -> new FinanceCategory.DuplicateNameException("식비"), 409, "Conflict", null,
                     new FinanceCategory.DuplicateNameException("식비").getMessage(), false),
+            new Row("CategorySubtreeConflict", () -> new FinanceCategory.SubtreeConflictException("다른 장부의 하위 카테고리가 있어 삭제할 수 없습니다: 외식"), 409, "Conflict", null,
+                    "다른 장부의 하위 카테고리가 있어 삭제할 수 없습니다: 외식", false),
             new Row("InvalidInvitationState", () -> new FinanceGroupInvitation.InvalidInvitationStateException("만료된 초대입니다."), 409, "Conflict", null,
                     "만료된 초대입니다.", false),
             new Row("MembershipConflict", () -> new FinanceGroup.MembershipConflictException("이미 소속입니다."), 409, "Conflict", null, "이미 소속입니다.", false),
             new Row("MonthClosed", () -> new MonthlyClosing.MonthClosedException("2026-10"), 409, "Conflict", "MONTH_CLOSED",
                     new MonthlyClosing.MonthClosedException("2026-10").getMessage(), false),
+            new Row("RestoreBlocked", () -> new RestoreBlockedException("연결된 계좌가 삭제되어 복구할 수 없습니다."), 409, "Conflict", "RESTORE_BLOCKED",
+                    "연결된 계좌가 삭제되어 복구할 수 없습니다.", false),
             // 범용 JDK 예외(GENERIC)
             new Row("Security", () -> new SecurityException("본인 자료가 아닙니다."), 403, "Access Denied", "ACCESS_DENIED", "본인 자료가 아닙니다.", false),
             new Row("IllegalState", () -> new IllegalStateException("상태가 맞지 않습니다."), 400, "Invalid State", null, "상태가 맞지 않습니다.", false),
