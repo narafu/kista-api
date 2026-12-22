@@ -83,4 +83,17 @@ class SchedulerLockServiceDbTest extends DataJpaTestBase {
         assertThat(lockService.tryRunJob(lock, Duration.ofMinutes(30), () -> { ranAgain.set(true); return true; })).isFalse();
         assertThat(ranAgain).isFalse();
     }
+
+    @Test
+    void takeOverJob_작업이_false면_인수한_락을_바로_푼다() throws InterruptedException {
+        jdbcTemplate.update("""
+                INSERT INTO trading.scheduler_locks (name, lock_until, locked_at, locked_by, finished_at)
+                VALUES (?, now() + interval '2 hours', now(), 'dead-host-1@dead', NULL)
+                """, LOCK);
+
+        assertThat(lockService.takeOverJob(LOCK, Duration.ofHours(3), () -> false)).isTrue();
+
+        assertThat(jdbcTemplate.queryForObject(
+                "SELECT lock_until <= now() AND finished_at IS NULL FROM trading.scheduler_locks WHERE name = ?", Boolean.class, LOCK)).isTrue();
+    }
 }

@@ -76,8 +76,8 @@ flows:
         lane: worker
         to: [db]
         title: 마감 예약·중복 실행 방지
-        desc: 개장 배치(22:00)가 다음 거래일의 실제 마감 시각(us_market_sessions, 조기 마감 포함)에서 30분 전으로 1회 예약하고 재기동 시 재개 로직이 다시 등록한다. 예약이 발화하면 개장 배치와 직렬화한 뒤 DB 분산 락(trading-close, TTL 3h)을 잡아 같은 배치가 두 번 돌지 않게 한다.
-        code: [TradingOpenScheduler#run, TradingCloseScheduler#schedule, MarketCalendarPort#findSession, SchedulerLockService#tryRun]
+        desc: 개장 배치(22:00)가 다음 거래일의 실제 마감 시각(us_market_sessions, 조기 마감 포함)에서 30분 전으로 1회 예약하고 재기동 시 재개 로직이 다시 등록한다. 예약이 발화하면 개장 배치와 직렬화한 뒤 DB 분산 락(trading-close, TTL 3h)을 잡아 같은 배치가 두 번 돌지 않게 한다. 배치가 실패하면 락을 바로 풀어 재실행할 수 있다.
+        code: [TradingOpenScheduler#run, TradingCloseScheduler#schedule, MarketCalendarPort#findSession, SchedulerLockService#tryRunJob]
         fail: 휴장일이면 예약하지 않는다. 캘린더 미적재·예약 시각 경과·락 획득 실패(DONE 아님)는 관리자에게 알린다.
 
       - id: contexts
@@ -276,8 +276,8 @@ flows:
         lane: worker
         to: [db]
         title: 배치 시작·중복 실행 방지
-        desc: cron이 발화하면 DB 분산 락(trading-open, TTL 2h)을 잡는다.
-        code: [TradingOpenScheduler#run, SchedulerLockService#tryRun]
+        desc: cron이 발화하면 DB 분산 락(trading-open, TTL 2h)을 잡는다. 배치가 실패하면 바로 푼다.
+        code: [TradingOpenScheduler#run, SchedulerLockService#tryRunJob]
         fail: 다른 프로세스가 락을 쥐고 있으면 조용히 건너뛴다.
 
       - id: contexts

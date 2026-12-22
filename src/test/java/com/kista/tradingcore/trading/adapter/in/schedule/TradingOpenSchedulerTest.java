@@ -62,6 +62,7 @@ class TradingOpenSchedulerTest {
     @Mock TradingBatchRunPort batchRunPort;
 
     TradingOpenScheduler scheduler;
+    Boolean lockedJobResult; // 락 서비스에 돌려준 성공 여부 — 실행되지 않았으면 null
 
     private static final UUID USER_ID    = UUID.randomUUID();
     private static final List<UUID> ACTIVE_USER_IDS = List.of(USER_ID); // 활성 사용자 id — 전략 조회에 그대로 전달돼야 한다
@@ -100,22 +101,19 @@ class TradingOpenSchedulerTest {
         lenient().when(calendar.findSession(any())).thenReturn(Optional.of(new MarketSessionTimes(
                 Instant.parse("2026-10-05T13:30:00Z"), Instant.parse("2026-10-05T20:00:00Z"))));
 
-        lenient().doAnswer((Answer<Boolean>) invocation -> {
-            SchedulerLockService.LockedTask task = invocation.getArgument(2);
+        // 락을 얻은 것으로 보고 작업을 바로 실행 — 돌려준 성공 여부는 lockedJobResult에 남긴다(false면 락이 풀린다)
+        Answer<Boolean> runJob = invocation -> {
+            SchedulerLockService.LockedJob job = invocation.getArgument(2);
             try {
-                task.run();
+                lockedJobResult = job.run();
                 return true;
             } catch (InterruptedException e) {
                 Thread.currentThread().interrupt();
                 throw e;
             }
-        }).when(schedulerLockService).tryRun(any(), any(), any());
-        // 재개 경로(takeOver)도 같은 방식으로 task 즉시 실행
-        lenient().doAnswer((Answer<Boolean>) invocation -> {
-            SchedulerLockService.LockedTask task = invocation.getArgument(2);
-            task.run();
-            return true;
-        }).when(schedulerLockService).takeOver(any(), any(), any());
+        };
+        lenient().doAnswer(runJob).when(schedulerLockService).tryRunJob(any(), any(), any());
+        lenient().doAnswer(runJob).when(schedulerLockService).takeOverJob(any(), any(), any());
     }
 
     @Test
@@ -197,6 +195,7 @@ class TradingOpenSchedulerTest {
         scheduler.run();
 
         verify(useCase).placeOpenOrders(List.of(infiniteCtx, privacyCtx));
+        assertThat(lockedJobResult).isTrue(); // 성공은 TTL까지 락 유지
         verify(heartbeatPort).pingOpen();
         verify(closeScheduler).schedule(LocalDate.of(2026, 10, 6));
     }
@@ -253,13 +252,14 @@ class TradingOpenSchedulerTest {
         verify(events).publishEvent(captor.capture());
         assertThat(captor.getValue().phase()).isEqualTo(SchedulerLifecycleEvent.Phase.FAILED);
         assertThat(captor.getValue().errorMessage()).isEqualTo("Toss API 오류");
+        assertThat(lockedJobResult).isFalse(); // 락을 2시간 쥐면 수동 재실행이 막힌다
         verify(heartbeatPort, never()).pingOpen(); // 실패한 배치는 완료 신호를 보내지 않는다 — dead-man's switch가 감지
         verify(closeScheduler).schedule(LocalDate.of(2026, 10, 6));
     }
 
     @Test
     void run_lockNotAcquired_skipsSchedulerBody() throws InterruptedException {
-        doReturn(false).when(schedulerLockService).tryRun(any(), any(), any());
+        doReturn(false).when(schedulerLockService).tryRunJob(any(), any(), any());
 
         scheduler.run();
 
@@ -274,7 +274,7 @@ class TradingOpenSchedulerTest {
 
         scheduler.resume();
 
-        verify(schedulerLockService).takeOver(eq("trading-open"), eq(Duration.ofHours(2)), any());
+        verify(schedulerLockService).takeOverJob(eq("trading-open"), eq(Duration.ofHours(2)), any());
         verify(useCase).placeOpenOrders(List.of());
     }
 
@@ -286,5 +286,23 @@ class TradingOpenSchedulerTest {
 
         verify(closeScheduler).schedule(LocalDate.of(2026, 10, 6));
         verifyNoInteractions(useCase, schedulerLockService);
+    }
+
+    @Test
+    void runNow_실패하면_락에_실패를_전달한다() throws InterruptedException {
+        when(contextFactory.buildAll(any())).thenThrow(new IllegalStateException("DB 오류"));
+
+        scheduler.runNow();
+
+        assertThat(lockedJobResult).isFalse();
+    }
+
+    @Test
+    void resume_실패하면_락에_실패를_전달한다() throws InterruptedException {
+        when(contextFactory.buildAll(any())).thenThrow(new IllegalStateException("DB 오류"));
+
+        scheduler.resume();
+
+        assertThat(lockedJobResult).isFalse();
     }
 }

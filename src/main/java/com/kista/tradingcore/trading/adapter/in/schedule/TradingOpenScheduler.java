@@ -56,13 +56,13 @@ public class TradingOpenScheduler {
         LocalDate tradeDate = LocalDate.now(clock.withZone(TimeZones.KST)).plusDays(1);
         closeScheduler.schedule(tradeDate);
         serialExecutor.run(() -> {
-            if (canRun(tradeDate)) schedulerLockService.tryRun(TradingBatchJob.OPEN.lockName(), LOCK_TTL, () -> runLocked(tradeDate));
+            if (canRun(tradeDate)) schedulerLockService.tryRunJob(TradingBatchJob.OPEN.lockName(), LOCK_TTL, () -> runLocked(tradeDate));
         });
     }
 
     // 수동 트리거 — 개장 대기 없이 즉시 실행
     public void runNow() throws InterruptedException {
-        serialExecutor.run(() -> schedulerLockService.tryRun(TradingBatchJob.OPEN.lockName(), LOCK_TTL, () ->
+        serialExecutor.run(() -> schedulerLockService.tryRunJob(TradingBatchJob.OPEN.lockName(), LOCK_TTL, () ->
                 jobRunner.run("장 개시 스케쥴러 수동",
                         () -> contextFactory.buildAll(strategyPort.findAllActive(userProfilePort.findActiveUserIds())),
                         useCase::placeOpenOrdersNow)));
@@ -73,11 +73,12 @@ public class TradingOpenScheduler {
         ZonedDateTime now = ZonedDateTime.now(clock.withZone(TimeZones.KST));
         LocalDate tradeDate = now.toLocalTime().isBefore(LocalTime.of(4, 30)) ? now.toLocalDate() : now.toLocalDate().plusDays(1);
         serialExecutor.run(() -> {
-            if (canRun(tradeDate)) schedulerLockService.takeOver(TradingBatchJob.OPEN.lockName(), LOCK_TTL, () -> runLocked(tradeDate));
+            if (canRun(tradeDate)) schedulerLockService.takeOverJob(TradingBatchJob.OPEN.lockName(), LOCK_TTL, () -> runLocked(tradeDate));
         });
     }
 
-    private void runLocked(LocalDate tradeDate) throws InterruptedException {
+    // 반환: 정상 완료 여부 — 실패면 락을 바로 풀어 수동 재실행을 막지 않는다(재기동 재개와 같은 재실행 — 이미 접수된 leg는 다시 만들지 않는다)
+    private boolean runLocked(LocalDate tradeDate) throws InterruptedException {
         // PRIVACY 기준표 장전 점검은 TradingService가 계획 직전에 공용 가드(PrivacyBaseGuard)로 수행한다
         boolean completed = jobRunner.run("장 개시 스케쥴러",
                 () -> contextFactory.buildAll(strategyPort.findAllActive(userProfilePort.findActiveUserIds())),
@@ -86,6 +87,7 @@ public class TradingOpenScheduler {
                     useCase.placeOpenOrders(contexts);
                 });
         if (completed) heartbeatPort.pingOpen(); // 실패·인터럽트 시 미발송 — dead-man's switch가 실패도 감지
+        return completed;
     }
 
     // healthchecks.io 개장 체크는 cron(월~금 22:30 KST, grace 2h)이라 22:30 슬롯 "뒤"에 온 핑만 그날 몫으로 센다 — 22:00 핑은 슬롯 전이라 00:30에 DOWN이 났다(2026-11-26 추수감사절)
