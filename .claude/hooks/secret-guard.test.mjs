@@ -18,6 +18,8 @@ test('통째로 출력하는 명령은 막는다', () => {
     `sed -n 's/x/i/p' ${YML}`, `grep -n token ${YML}`, 'grep . .env', "ssh kista-server 'cat /opt/x/.env'",
     'find .. -name .env | xargs cat', "find .. -name '.env*' -exec cat {} +", 'echo "$(cat ../fida/.env)"',
     "bash -c 'cat ../fida/.env'", 'docker exec c cat /app/.env', 'timeout 5 cat .env', 'cat ../kista-ui/{.env,.env.local}',
+    "grep -v '^url:' .env", "grep -A9 '^url:' .env", "grep -e '^url:' -e . .env", "grep -E '^url:|.' .env", 'grep name .env', 'rg -L . .env',
+    'cut -d= -f2 .env', 'cut -d= -f1,2 .env', 'sort .env', "ssh h <<'EOF'\ncat /opt/.env\nEOF", 'cd a && bash -s <<EOF\ncat .env\nEOF',
     '$x = Get-Content ..\\fida\\.env', 'X=1 cat .env', "ssh h 'cd /a && cat .env'",
   ]) assert.equal(dumpsSecretFile(c), true, c);
 });
@@ -29,7 +31,8 @@ test('필요한 줄만 뽑기·수정·무관한 파일은 허용한다', () => 
     'cat docs/a.md; grep -c x .env', 'cat process.env.md', 'grep -c x .env',
     "jq '.env' .claude/settings.json", 'tail -100 logs/application*.log', "cat > a.md <<'EOF'\ncat .env\nEOF",
     "find . -name '*.md' | xargs cat", "ssh h 'ls -l /opt/.env'", 'docker compose --env-file .env up -d',
-    'node x.mjs .env', 'KISTA_ROLE=all java -jar app.jar',
+    'node x.mjs .env', 'git add .env.example', `git commit -m "docs: ${YML} 설명"`, 'grep -E "^(url|role)=" .env', 'grep -rl x .env',
+    'KISTA_ROLE=all java -jar app.jar',
   ]) assert.equal(dumpsSecretFile(c), false, c);
 });
 
@@ -40,6 +43,10 @@ test('Read·IDE 읽기 도구도 막는다', () => {
   assert.equal(shouldBlock('Read', { file_path: '/a/.env.example' }), false);
   assert.equal(shouldBlock('mcp__idea__execute_tool', { command: `read_file --file_path ${YML}` }), true);
   assert.equal(shouldBlock('Read', null), false);
+  assert.equal(shouldBlock('Grep', { path: YML, pattern: '.', output_mode: 'content' }), true);
+  assert.equal(shouldBlock('Grep', { glob: '.env*', pattern: 'x', output_mode: 'content' }), true);
+  assert.equal(shouldBlock('Grep', { path: YML, pattern: '^ *(url|role):', output_mode: 'content' }), false);
+  assert.equal(shouldBlock('Grep', { path: YML, pattern: '.' }), false);
   assert.equal(shouldBlock('Edit', { file_path: `/a/${YML}` }), false);
 });
 

@@ -14,7 +14,7 @@ const SIBLING_REPOS = ['kista-api', 'kista-ui', 'kista-infra', 'fida']; // 한 �
 // 비밀값 파일 이름 — .env.example은 제외, application*.yml 같은 glob은 포함
 const SECRET_FILE = /(?:^|[\s\/\\'"=:<@{,])(?:application-local\.ya?ml|application[^\s'"\/\\]*[*?{\[][^\s'"\/\\]*(?:ya?ml|\*)|\.env(?!\.example)(?:[.*][\w.*-]*)?)(?=$|[\s'"`)\]};,])/i;
 // 내용을 그대로 내보내는 명령(read_file은 IDE 도구 이름)
-const DUMP_COMMAND = /^(?:cat|tac|nl|head|tail|less|more|bat|sed|awk|gawk|strings|xxd|od|hexdump|base64|jq|yq|diff|type|gc|get-content|read_file)(?:\.exe)?$/i;
+const DUMP_COMMAND = /^(?:cat|tac|nl|head|tail|less|more|bat|sed|awk|gawk|strings|xxd|od|hexdump|base64|jq|yq|diff|cut|sort|uniq|paste|column|rev|fold|type|gc|get-content|read_file)(?:\.exe)?$/i;
 const SEARCH_COMMAND = /^(?:[ef]?grep|rg|select-string|sls)(?:\.exe)?$/i;
 // 인자로 받은 다른 명령을 실행하는 명령
 const WRAPPER_COMMAND = /^(?:ssh|docker|bash|sh|zsh|xargs|find|timeout|nohup|sudo|command|env|time|eval|powershell|pwsh|wsl)(?:\.exe)?$/i;
@@ -44,12 +44,18 @@ export function splitCommands(command) {
 
 const commandName = (word = '') => word.replace(/^['"]|['"]$/g, '').split(/[\/\\]/).pop();
 
-// 검색은 개수·파일명만 내거나 안전한 키만 찾을 때 허용한다 — 실패로 끝난 명령의 출력은 PostToolUse가 가릴 수 없다
+// 검색은 개수·파일명만 내거나, 줄 시작에 고정한 안전한 키만 찾을 때 허용한다(예: '^ *(url|role):').
+// 모르는 옵션(-v·-A·-f·-e 등)은 거부한다 — 실패로 끝난 명령의 출력은 PostToolUse가 가릴 수 없다
+function isSafePattern(pattern) {
+  const m = pattern.match(/^\^(?: \*|\\s\*|\[\[:space:\]\]\*)?(?:\(([\w|-]+)\)|([\w-]+))[:=]?$/);
+  return !!m && (m[1] ?? m[2]).split('|').every((k) => SAFE_KEY.test(k));
+}
+
 function isSafeSearch(part) {
-  if (/\s(?:-[a-zA-Z]*[clqL][a-zA-Z]*|--count|--quiet|--files-with(?:out)?-matche?s?|-Quiet)(?=\s|$)/.test(part)) return true;
-  const pattern = part.match(/(['"])(.*?)\1/)?.[2] ?? part.split(/\s+/).slice(1).find((w) => !w.startsWith('-')) ?? '';
-  const keys = pattern.replace(/\\[a-zA-Z]|\[[^\]]*\]/g, ' ').match(/[A-Za-z][\w-]*/g) ?? [];
-  return keys.length > 0 && keys.every((k) => SAFE_KEY.test(k));
+  const flags = part.replace(/(['"]).*?\1/g, ' ').split(/\s+/).filter((w) => w.startsWith('-'));
+  if (flags.some((f) => /^(?:-[nEiFowrhHs]*[clq][nEiFowrhHsclq]*|--count|--quiet|--files-with-matches|-Quiet)$/.test(f))) return true;
+  if (!flags.every((f) => /^(?:-[nEiowrhHs]+|--color(?:=\w+)?|-Pattern|-Path)$/.test(f))) return false;
+  return isSafePattern(part.match(/(['"])(.*?)\1/)?.[2] ?? part.split(/\s+/).slice(1).find((w) => !w.startsWith('-')) ?? '');
 }
 
 function partDumps(part) {
@@ -71,11 +77,16 @@ function partDumps(part) {
   const target = /^[jy]q/i.test(name) ? readPart.replace(/(['"]).*?\1/, ' ') : readPart; // jq '.env' 필터는 파일이 아니다
   if (!SECRET_FILE.test(target)) return false;
   if (SEARCH_COMMAND.test(name)) return !isSafeSearch(readPart);
+  if (/^cut/i.test(name) && /\s-f\s*1(?=\s|$)/.test(readPart)) return false; // 키 이름만 출력
   return DUMP_COMMAND.test(name) && !(/^sed/i.test(name) && /\s(?:-[a-zA-Z]*i|--in-place)/.test(readPart)); // sed -i는 출력 없는 수정
 }
 
 export function dumpsSecretFile(command) {
-  const text = command.replace(/(<<-?\s*(['"]?)(\w+)\2[^\n]*)\n[\s\S]*?\n[ \t]*\3(?=\s|$)/g, '$1'); // heredoc 본문은 명령이 아니다
+  // heredoc 본문은 글이라 빼되, 셸·ssh처럼 본문을 실행하는 명령이면 남겨서 검사한다
+  const text = command.replace(/^([^\n]*)(<<-?\s*(['"]?)(\w+)\3[^\n]*)\n([\s\S]*?)\n[ \t]*\4(?=\s|$)/gm, (all, before, op) => {
+    const receiver = splitCommands(before).pop() ?? '';
+    return WRAPPER_COMMAND.test(commandName(receiver.split(/\s+/)[0])) ? all : before + op;
+  });
   const parts = splitCommands(text);
   const substitutions = [...text.matchAll(/\$\(([^()]*)\)/g)].map((m) => m[1]);
   if (substitutions.some((c) => splitCommands(c).some(partDumps)) || parts.some(partDumps)) return true;
@@ -86,6 +97,9 @@ export function dumpsSecretFile(command) {
 
 export function shouldBlock(toolName, input) {
   if (typeof input?.command === 'string') return dumpsSecretFile(input.command);
+  if (toolName === 'Grep') {
+    return input?.output_mode === 'content' && [input.path, input.glob].some((v) => SECRET_FILE.test(v ?? '')) && !isSafePattern(input.pattern ?? '');
+  }
   if (!/read_file|^Read$/.test(toolName)) return false;
   return Object.values(input ?? {}).some((v) => typeof v === 'string' && SECRET_FILE.test(v));
 }
