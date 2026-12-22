@@ -1,6 +1,7 @@
 package com.kista.tradingcore.trading.adapter.out.persistence;
 
 import com.kista.tradingcore.trading.domain.model.StrategyCycleVrDetail;
+import com.kista.tradingcore.trading.domain.model.VrRolloverHoldReason;
 import com.kista.tradingcore.trading.application.port.output.StrategyCycleVrPort;
 import lombok.AccessLevel;
 import lombok.RequiredArgsConstructor;
@@ -8,6 +9,7 @@ import org.springframework.stereotype.Component;
 
 import java.util.Collection;
 import java.util.Map;
+import java.util.NoSuchElementException;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.stream.Collectors;
@@ -21,6 +23,16 @@ class StrategyCycleVrPersistenceAdapter implements StrategyCycleVrPort {
     @Override
     public StrategyCycleVrDetail save(StrategyCycleVrDetail detail) {
         return toDomain(jpaRepository.save(toEntity(detail)));
+    }
+
+    @Override
+    public boolean markRolloverHold(UUID strategyCycleId, VrRolloverHoldReason reason) {
+        StrategyCycleVrEntity entity = jpaRepository.findById(strategyCycleId)
+                .orElseThrow(() -> new NoSuchElementException("VR 사이클 상세가 없습니다: cycleId=" + strategyCycleId));
+        if (entity.getRolloverHoldReason() == reason) return false;
+        entity.setRolloverHoldReason(reason);
+        jpaRepository.save(entity);
+        return true;
     }
 
     @Override

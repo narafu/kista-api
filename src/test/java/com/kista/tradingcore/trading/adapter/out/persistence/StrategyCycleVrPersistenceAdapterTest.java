@@ -4,6 +4,7 @@ import com.kista.tradingcore.support.TradingFixtures;
 import com.kista.tradingcore.trading.domain.model.Strategy;
 import com.kista.tradingcore.trading.domain.model.StrategyCycle;
 import com.kista.tradingcore.trading.domain.model.StrategyCycleVrDetail;
+import com.kista.tradingcore.trading.domain.model.VrRolloverHoldReason;
 import com.kista.tradingcore.trading.domain.model.StrategyVersion;
 import com.kista.shared.support.DataJpaTestBase;
 import jakarta.persistence.EntityManager;
@@ -109,6 +110,28 @@ class StrategyCycleVrPersistenceAdapterTest extends DataJpaTestBase {
                 .extracting(StrategyCycleVrDetail::rampWeeks).isNull();
         assertThat(jdbcTemplate.queryForObject("SELECT ramp_weeks FROM trading.strategy_cycle_vr WHERE strategy_cycle_id = ?",
                 Integer.class, scheduled.id())).isEqualTo(16);
+    }
+
+    @Test
+    void markRolloverHold_returnsTrueOnlyWhenReasonChanges_andSurvivesReloadAndValueSave() {
+        StrategyCycle cycle = createCycle();
+        cycleVrAdapter.save(new StrategyCycleVrDetail(cycle.id(), new BigDecimal("5000.00"), 10, new BigDecimal("0.75"), 0L));
+        reload();
+
+        assertThat(cycleVrAdapter.markRolloverHold(cycle.id(), VrRolloverHoldReason.NEGATIVE_DEPOSIT)).isTrue();
+        reload(); // 재기동처럼 DB에서 다시 읽어도 같은 사유는 새 보류가 아니다
+        assertThat(cycleVrAdapter.markRolloverHold(cycle.id(), VrRolloverHoldReason.NEGATIVE_DEPOSIT)).isFalse();
+
+        // 투자금 주식 조정이 V를 바꿔 저장해도 사유는 남는다
+        cycleVrAdapter.save(cycleVrAdapter.findByCycleId(cycle.id()).orElseThrow().withValue(new BigDecimal("4000.00")));
+        reload();
+        assertThat(cycleVrAdapter.markRolloverHold(cycle.id(), VrRolloverHoldReason.NEGATIVE_DEPOSIT)).isFalse();
+        assertThat(cycleVrAdapter.markRolloverHold(cycle.id(), VrRolloverHoldReason.NON_POSITIVE_VALUE)).isTrue();
+    }
+
+    private void reload() {
+        entityManager.flush();
+        entityManager.clear();
     }
 
     @Test
