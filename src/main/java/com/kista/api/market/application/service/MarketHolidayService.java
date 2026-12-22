@@ -36,6 +36,10 @@ public class MarketHolidayService {
     private final Clock clock;                           // 현재 시각 기준 — 테스트에서 Clock.fixed 주입
 
     public List<LocalDate> getMonthlyHolidays(int year, int month) {
+        // 범위 밖 연·월은 LocalDate.of·DB date 범위 오류(500) 대신 400으로 돌려준다
+        if (month < 1 || month > 12 || year < 1 || year > 9999) {
+            throw new IllegalArgumentException("연도·월 값이 올바르지 않습니다.");
+        }
         return marketCalendarPort.findHolidaysForMonth(year, month);
     }
 
