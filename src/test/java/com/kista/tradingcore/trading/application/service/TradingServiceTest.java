@@ -1,4 +1,7 @@
 package com.kista.tradingcore.trading.application.service;
+import com.kista.tradingcore.trading.domain.model.UnreportedDay;
+import org.springframework.transaction.support.TransactionOperations;
+import com.kista.tradingcore.trading.application.port.output.StrategyCyclePort;
 import com.kista.tradingcore.calendar.domain.model.DstInfo;
 import static com.kista.shared.support.FixedClockTestConfig.FIXED;
 import com.kista.tradingcore.trading.application.service.support.TradingBatchGuard;
@@ -239,10 +242,10 @@ class TradingServiceTest {
         CyclePositionPersistor positionPersistor = new CyclePositionPersistor(
                 cycleHistoryPort, cyclePositionInfiniteDetailPort, strategyInfiniteDetailPort,
                 strategyCyclePort, rotationService, vrRolloverService, batchRunPort,
-                org.springframework.transaction.support.TransactionOperations.withoutTransaction());
+                TransactionOperations.withoutTransaction());
         reporter = spy(new TradingReporter(
                 tossExecutionPort, brokerOrderPort, orderPort,
-                positionPersistor, eventPublisher));
+                positionPersistor, eventPublisher, FIXED));
         lenient().when(sellableQuantityPort.getSellableQuantity(any(), any()))
                 .thenReturn(new SellableQuantity("SOXL", 100));
         lenient().when(orderPort.sumPlannedBuyByAccountAndDate(any(), any())).thenReturn(BigDecimal.ZERO);
@@ -274,7 +277,8 @@ class TradingServiceTest {
         TradingBatchGuard batchGuard = new TradingBatchGuard(eventPublisher);
         TradingCandidatePlanner candidatePlanner = new TradingCandidatePlanner(
                 orderPort, orderComputer, orderPlanner, priceCapper, cycleStrategies,
-                ledgerBudget, balanceLoader, eventPublisher, batchGuard, budgetLock, dcaInputCollector, dcaExecutionRecorder, new TradingParallelRunner(0));
+                ledgerBudget, balanceLoader, eventPublisher, batchGuard, budgetLock, dcaInputCollector, dcaExecutionRecorder, new TradingParallelRunner(0), strategyCyclePort,
+                TransactionOperations.withoutTransaction());
         serviceWith = parallelRunner -> new TradingService(
                 marketCalendarPort, eventPublisher,
                 orderPort,
@@ -2368,13 +2372,10 @@ class TradingServiceTest {
         verify(brokerOrderPort, never()).place(any(), any());
     }
 
-    // 지난 거래일에 접수 주문이 있는데 리포트 마커가 없어 그날 체결이 원장에 없는 전략은 계획하지 않는다 — 낡은 원장으로 주문하지 않게
+    // 지난 거래일 리포트가 끝나지 않아 그날 체결이 원장에 없는 전략은 계획하지 않는다 — 낡은 원장으로 주문하지 않게
     @Test
     void executeBatch_unreportedPastDay_excludesStrategyAndAlerts() throws InterruptedException {
-        LocalDate yesterday = TODAY.minusDays(1);
-        Order yesterdayOrder = anOrder().accountId(ACCOUNT.id()).strategyCycleId(STRATEGY_CYCLE.id())
-                .tradeDate(yesterday).externalOrderId("ORD-Y").status(OrderStatus.PLACED).build().withLeg("TEST_NORMAL_BUY");
-        when(orderPort.findByStrategyId(STRATEGY.id(), TODAY.minusDays(TradingService.UNREPORTED_LOOKBACK_DAYS), yesterday)).thenReturn(List.of(yesterdayOrder));
+        when(batchRunPort.findUnreportedBefore(TODAY)).thenReturn(List.of(new UnreportedDay(STRATEGY.id(), TODAY.minusDays(1))));
         stubStartSnapshots(ACCOUNT_REF, Map.of(StrategyTicker.SOXL, new PriceSnapshot(PRICE, PRICE)));
         when(marketCalendarPort.isMarketOpen(any())).thenReturn(true);
 
@@ -2389,30 +2390,10 @@ class TradingServiceTest {
                 && USER.userId().equals(tee.userId()) && tee.message().contains("장부에 반영되지 않아")));
     }
 
-    // 수동 보정으로 끝난 사이클은 리포트되지 않아 마커가 없다 — 새 사이클까지 막지 않는다
+    // 다른 전략만 미리포트면 이 전략은 평소대로 계획한다
     @Test
-    void executeBatch_unreportedOrderOfEndedCycle_stillPlans() throws InterruptedException {
-        LocalDate yesterday = TODAY.minusDays(1);
-        when(orderPort.findByStrategyId(STRATEGY.id(), TODAY.minusDays(TradingService.UNREPORTED_LOOKBACK_DAYS), yesterday)).thenReturn(List.of(
-                anOrder().accountId(ACCOUNT.id()).strategyCycleId(UUID.randomUUID()).tradeDate(yesterday).orderLeg("BUY_LOC")
-                        .externalOrderId("ORD-OLD").status(OrderStatus.CANCELLED).build()));
-        stubStartSnapshots(ACCOUNT_REF, Map.of(StrategyTicker.SOXL, new PriceSnapshot(PRICE, PRICE)));
-        when(marketCalendarPort.isMarketOpen(any())).thenReturn(true);
-        when(cycleHistoryPort.findLatestOneByStrategyId(STRATEGY.id())).thenReturn(Optional.of(NORMAL_HISTORY));
-
-        service.placeClose(List.of(new BatchContext(STRATEGY, STRATEGY_CYCLE, ACCOUNT, USER)), TODAY);
-
-        verify(cycleHistoryPort).findLatestOneByStrategyId(STRATEGY.id());
-    }
-
-    // 그날 리포트 마커가 있으면(다른 종목만 보류) 그 전략은 평소대로 계획한다
-    @Test
-    void executeBatch_unreportedPastDay_reportedStrategyStillPlans() throws InterruptedException {
-        LocalDate yesterday = TODAY.minusDays(1);
-        when(batchRunPort.isReported(yesterday, STRATEGY.id())).thenReturn(true);
-        when(orderPort.findByStrategyId(STRATEGY.id(), TODAY.minusDays(TradingService.UNREPORTED_LOOKBACK_DAYS), yesterday)).thenReturn(List.of(
-                anOrder().accountId(ACCOUNT.id()).strategyCycleId(STRATEGY_CYCLE.id()).tradeDate(yesterday).orderLeg("BUY_LOC")
-                        .externalOrderId("ORD-Y").status(OrderStatus.FILLED).build()));
+    void executeBatch_unreportedPastDay_otherStrategyStillPlans() throws InterruptedException {
+        when(batchRunPort.findUnreportedBefore(TODAY)).thenReturn(List.of(new UnreportedDay(UUID.randomUUID(), TODAY.minusDays(1))));
         stubStartSnapshots(ACCOUNT_REF, Map.of(StrategyTicker.SOXL, new PriceSnapshot(PRICE, PRICE)));
         when(marketCalendarPort.isMarketOpen(any())).thenReturn(true);
         when(cycleHistoryPort.findLatestOneByStrategyId(STRATEGY.id())).thenReturn(Optional.of(NORMAL_HISTORY));
@@ -3359,6 +3340,42 @@ class TradingServiceTest {
         service.reportClose(contexts, TODAY, true, false);
 
         verify(tradingUserProfilePort, times(1)).findAllActive(); // 장 마감 알림은 사용자 목록 조회로 시작
+    }
+
+    @Test
+    void reportClose_strategyFailure_keepsPlacedAndReturnsTicker() throws InterruptedException {
+        List<BatchContext> contexts = stubActiveReportTarget();
+        when(tossExecutionPort.getExecutions(any(), any(), any(), eq(ACCOUNT_REF))).thenThrow(new RuntimeException("체결 조회 장애"));
+
+        assertThat(service.reportClose(contexts, TODAY, true, false)).containsExactly(StrategyTicker.SOXL);
+
+        verify(batchRunPort, never()).recordPhase(TradingBatchJob.CLOSE, TODAY, TradingBatchPhase.DONE); // 매시 재시도가 이어받는다
+        verify(eventPublisher).publishEvent(argThat((Object ev) -> ev instanceof TradingErrorEvent tee && USER.userId().equals(tee.userId())));
+    }
+
+    // 자동 재시도의 실패는 관리자에게만 알린다 — 사용자는 첫 실패 때 이미 받았다
+    @Test
+    void reportClose_retryFailure_alertsAdminOnly() throws InterruptedException {
+        List<BatchContext> contexts = stubActiveReportTarget();
+        when(tossExecutionPort.getExecutions(any(), any(), any(), eq(ACCOUNT_REF))).thenThrow(new RuntimeException("체결 조회 장애"));
+
+        service.reportClose(contexts, TODAY, false, true);
+
+        verify(eventPublisher, atLeastOnce()).publishEvent(argThat((Object ev) -> ev instanceof TradingErrorEvent tee && tee.userId() == null));
+        verify(eventPublisher, never()).publishEvent(argThat((Object ev) -> ev instanceof TradingErrorEvent tee && USER.userId().equals(tee.userId())));
+    }
+
+    // 지난 거래일이 미리포트인 전략은 오늘 리포트·VR 롤오버도 미룬다 — 체결이 빠진 원장으로 새 사이클을 열지 않는다
+    @Test
+    void reportClose_unreportedPastDay_defersReportAndRollover() throws InterruptedException {
+        List<BatchContext> contexts = stubActiveReportTarget();
+        when(batchRunPort.findUnreportedBefore(TODAY)).thenReturn(List.of(new UnreportedDay(STRATEGY.id(), TODAY.minusDays(1))));
+
+        assertThat(service.reportClose(contexts, TODAY, false, true)).containsExactly(StrategyTicker.SOXL);
+
+        verify(tossExecutionPort, never()).getExecutions(any(), any(), any(), any());
+        verify(vrRolloverService, never()).rollIfDue(any(), any(), any());
+        verify(batchRunPort, never()).recordPhase(TradingBatchJob.CLOSE, TODAY, TradingBatchPhase.DONE);
     }
 
     @Test

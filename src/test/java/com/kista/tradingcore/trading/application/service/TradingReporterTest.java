@@ -1,5 +1,8 @@
 package com.kista.tradingcore.trading.application.service;
 
+import static org.mockito.Mockito.never;
+import com.kista.shared.platform.time.TimeZones;
+import java.time.Clock;
 import com.kista.tradingcore.trading.domain.model.OrderStatus;
 import com.kista.tradingcore.trading.application.event.TradingReportReadyEvent;
 import com.kista.tradingcore.broker.domain.model.BrokerAccountRef;
@@ -90,7 +93,7 @@ class TradingReporterTest {
     void setUp() {
         lenient().when(brokerOrderPort.cancel(any(), any())).thenReturn(CancelOutcome.CANCELLED); // 기본: 취소 접수
         reporter = new TradingReporter(executionPort, brokerOrderPort, orderPort,
-                cyclePositionPersistor, eventPublisher);
+                cyclePositionPersistor, eventPublisher, Clock.fixed(TODAY.atTime(6, 20).atZone(TimeZones.KST).toInstant(), TimeZones.KST));
         // TRADING_ALERT 기본 활성 — USER/TOSS_USER 모두 notificationPrefs 비어있어 isNotificationEnabled()가 true 반환
     }
 
@@ -485,5 +488,12 @@ class TradingReporterTest {
         verify(eventPublisher).publishEvent(argThat((Object ev) -> ev instanceof TradingErrorEvent tee
                 && tee.message().contains("리포트 제외") && tee.message().contains(leftover.id().toString())));
     }
-}
 
+    // 지난 거래일 재리포트 — 만료된 주문을 취소하지 않는다(일자별 채번이라 같은 번호의 오늘 주문을 취소할 수 있다)
+    @Test
+    void recordAndNotify_pastTradeDate_doesNotCancelOrders() {
+        reporter.recordAndNotify(TODAY.minusDays(1), CTX, BALANCE, CLOSE, List.of(placedOrder(UUID.randomUUID(), "E-PAST", 3)), null);
+
+        verify(brokerOrderPort, never()).cancel(any(), any());
+    }
+}

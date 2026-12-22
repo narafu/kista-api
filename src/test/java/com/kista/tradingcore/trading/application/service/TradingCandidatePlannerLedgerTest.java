@@ -1,6 +1,12 @@
 package com.kista.tradingcore.trading.application.service;
 
 import com.kista.tradingcore.trading.application.event.TradingErrorEvent;
+import static org.mockito.Mockito.inOrder;
+import static org.mockito.Mockito.atLeastOnce;
+import com.kista.tradingcore.trading.application.service.support.TradingBalanceLoader;
+import com.kista.tradingcore.matching.domain.model.AccountBalance;
+import org.springframework.transaction.support.TransactionOperations;
+import com.kista.tradingcore.trading.application.port.output.StrategyCyclePort;
 import com.kista.shared.kernel.OrderDirection;
 import com.kista.shared.kernel.OrderTiming;
 import com.kista.shared.kernel.OrderType;
@@ -56,7 +62,8 @@ class TradingCandidatePlannerLedgerTest {
         CycleOrderStrategies strategies = new CycleOrderStrategies(List.of(new InfiniteCycleOrderStrategy(null, null)));
         TradingCandidatePlanner planner = new TradingCandidatePlanner(orderPort, null, orderPlanner, null, strategies,
                 new StrategyLedgerBudget(positionPort, orderPort, mock(TradingBatchRunPort.class), strategies), null, publisher,
-                new TradingBatchGuard(publisher), new AccountBudgetLock(), null, null, new TradingParallelRunner(0));
+                new TradingBatchGuard(publisher), new AccountBudgetLock(), null, null, new TradingParallelRunner(0), mock(StrategyCyclePort.class),
+                TransactionOperations.withoutTransaction());
 
         TradingAccount account = TradingFixtures.tradingAccount(UUID.randomUUID(), UUID.randomUUID());
         Strategy strategy = aStrategy().accountId(account.id()).build();
@@ -103,10 +110,12 @@ class TradingCandidatePlannerLedgerTest {
         CyclePositionPort positionPort = mock(CyclePositionPort.class);
         TradingOrderPlanner orderPlanner = mock(TradingOrderPlanner.class);
         ApplicationEventPublisher publisher = mock(ApplicationEventPublisher.class);
+        StrategyCyclePort cyclePort = mock(StrategyCyclePort.class);
         CycleOrderStrategies strategies = new CycleOrderStrategies(List.of(new InfiniteCycleOrderStrategy(null, null)));
         TradingCandidatePlanner planner = new TradingCandidatePlanner(orderPort, null, orderPlanner, null, strategies,
                 new StrategyLedgerBudget(positionPort, orderPort, mock(TradingBatchRunPort.class), strategies), null, publisher,
-                new TradingBatchGuard(publisher), new AccountBudgetLock(), null, null, new TradingParallelRunner(0));
+                new TradingBatchGuard(publisher), new AccountBudgetLock(), null, null, new TradingParallelRunner(0), cyclePort,
+                TransactionOperations.withoutTransaction());
         TradingAccount account = TradingFixtures.tradingAccount(UUID.randomUUID(), UUID.randomUUID());
         Strategy strategy = aStrategy().accountId(account.id()).build();
         StrategyCycle cycle = aStrategyCycle().strategyId(strategy.id()).strategyVersionId(UUID.randomUUID())
@@ -122,7 +131,11 @@ class TradingCandidatePlannerLedgerTest {
                 new TradingCandidatePlanner.CycleState(ctx, new AccountBalance(10, new BigDecimal("20"), new BigDecimal("100")), null, null, null),
                 List.of(SELL, BUY), true)), DAY);
 
-        verify(orderPlanner).savePlannedOrders(expectedSaved, account, cycle.id());
+        // 투자금 인출과 같은 사이클 행을 잠근 뒤 원장을 읽고 저장한다(ledger-unreported-days의 직렬화를 함께 고정)
+        var order = inOrder(cyclePort, positionPort, orderPlanner);
+        order.verify(cyclePort).lockForUpdate(cycle.id());
+        order.verify(positionPort, atLeastOnce()).findLatestOne(cycle.id());
+        order.verify(orderPlanner).savePlannedOrders(expectedSaved, account, cycle.id());
         verify(publisher, times(expectedAlerts)).publishEvent(any(TradingErrorEvent.class));
     }
 

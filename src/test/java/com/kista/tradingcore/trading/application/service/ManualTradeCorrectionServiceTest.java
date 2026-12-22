@@ -96,7 +96,7 @@ class ManualTradeCorrectionServiceTest {
                 .strategyId(STRATEGY_ID)
                 .strategyVersionId(VERSION_ID)
                 .startAmount(new BigDecimal("6989.00"))
-                .startDate(LocalDate.of(2026, 6, 21))
+                .startDate(LocalDate.of(2025, 12, 21))
                 .createdAt(Instant.now())
                 .build();
         CyclePosition latest = aCyclePosition()
@@ -110,7 +110,7 @@ class ManualTradeCorrectionServiceTest {
         ManualTradeCorrectionCommand command = new ManualTradeCorrectionCommand(
                 USER_ID, ACCOUNT_ID, STRATEGY_ID,
                 List.of(new ManualTradeCorrectionCommand.Fill(
-                        LocalDate.of(2026, 7, 1), OrderDirection.SELL, BigDecimal.valueOf(2),
+                        LocalDate.of(2026, 1, 5), OrderDirection.SELL, BigDecimal.valueOf(2),
                         new BigDecimal("267.37"), "MANUAL-1", "manual correction")));
 
         when(accountPort.findByIdOrThrow(ACCOUNT_ID)).thenReturn(account);
@@ -124,7 +124,7 @@ class ManualTradeCorrectionServiceTest {
         assertThat(result.finalHoldings()).isZero();
         assertThat(result.strategyStatus()).isEqualTo(StrategyStatus.PAUSED);
         verify(orderPort).saveAll(any());
-        verify(strategyCyclePort).markEnded(CYCLE_ID, new BigDecimal("7200.05"), LocalDate.of(2026, 7, 1));
+        verify(strategyCyclePort).markEnded(CYCLE_ID, new BigDecimal("7200.05"), LocalDate.of(2026, 1, 5));
         verify(strategyPort).updateStatusUnlessArchived(STRATEGY_ID, StrategyStatus.PAUSED);
         // 청산 발생 → 사이클 종료 이벤트 발행
         verify(eventPublisher).publishEvent(any(CycleEndedEvent.class));
@@ -224,6 +224,53 @@ class ManualTradeCorrectionServiceTest {
     }
 
     @Test
+    void correctManualFills_tradeDateBeyondNextTradeDate_rejected() {
+        stubGuardFixture(List.of());
+
+        assertThatThrownBy(() -> service.correctManualFills(guardCommand(TODAY.plusDays(2), "EXT-1")))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("미래 날짜");
+
+        verify(cyclePositionPort, never()).save(any());
+        verify(orderPort, never()).saveAll(any());
+    }
+
+    @Test
+    void correctManualFills_tradeDateBeforeCycleStart_rejected() {
+        stubGuardFixture(List.of()); // 사이클 시작일 2026-01-01
+
+        assertThatThrownBy(() -> service.correctManualFills(guardCommand(LocalDate.of(2025, 12, 31), "EXT-1")))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("사이클 시작일");
+
+        verify(orderPort, never()).saveAll(any());
+    }
+
+    @Test
+    void correctManualFills_endedCycle_rejectedBeforeOtherChecks() {
+        StrategyCycle ended = aStrategyCycle()
+                .id(CYCLE_ID)
+                .strategyId(STRATEGY_ID)
+                .strategyVersionId(VERSION_ID)
+                .startAmount(new BigDecimal("6989.00"))
+                .startDate(LocalDate.of(2025, 12, 21))
+                .endDate(LocalDate.of(2026, 1, 2))
+                .createdAt(Instant.now())
+                .build();
+        when(accountPort.findByIdOrThrow(ACCOUNT_ID)).thenReturn(account());
+        when(strategyPort.findByIdOrThrow(STRATEGY_ID)).thenReturn(privacy());
+        when(strategyCyclePort.requireLatestByStrategyId(STRATEGY_ID)).thenReturn(ended);
+
+        assertThatThrownBy(() -> service.correctManualFills(command(sell(1, "EXT-1"))))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("종료된 사이클");
+
+        // 종료 사이클이면 중복·리포트 검사와 포지션 조회 전에 끝난다
+        verify(orderPort, never()).existsByStrategyCycleIdAndTradeDateAndExternalOrderId(any(), any(), any());
+        verify(cyclePositionPort, never()).findLatestOne(any());
+    }
+
+    @Test
     void correctManualFills_withExternalOrderNo_passes() {
         stubGuardFixture(List.of(orderWithLeg("LOC_BUY")));
 
@@ -277,7 +324,7 @@ class ManualTradeCorrectionServiceTest {
                 .strategyId(STRATEGY_ID)
                 .strategyVersionId(VERSION_ID)
                 .startAmount(new BigDecimal("6989.00"))
-                .startDate(LocalDate.of(2026, 6, 21))
+                .startDate(LocalDate.of(2025, 12, 21))
                 .createdAt(Instant.now())
                 .build();
         CyclePosition latest = aCyclePosition()
@@ -291,7 +338,7 @@ class ManualTradeCorrectionServiceTest {
         ManualTradeCorrectionCommand command = new ManualTradeCorrectionCommand(
                 USER_ID, ACCOUNT_ID, STRATEGY_ID,
                 List.of(new ManualTradeCorrectionCommand.Fill(
-                        LocalDate.of(2026, 7, 1), OrderDirection.SELL, BigDecimal.valueOf(3),
+                        LocalDate.of(2026, 1, 5), OrderDirection.SELL, BigDecimal.valueOf(3),
                         new BigDecimal("267.37"), null, null)));
 
         when(accountPort.findByIdOrThrow(ACCOUNT_ID)).thenReturn(account);
@@ -357,7 +404,7 @@ class ManualTradeCorrectionServiceTest {
     @Test
     void 주식_소수_보정은_400() {
         stubSelection(privacy());
-        ManualTradeCorrectionCommand.Fill buy = new ManualTradeCorrectionCommand.Fill(LocalDate.of(2026, 7, 1),
+        ManualTradeCorrectionCommand.Fill buy = new ManualTradeCorrectionCommand.Fill(LocalDate.of(2026, 1, 5),
                 OrderDirection.BUY, new BigDecimal("1.5"), new BigDecimal("267.37"), "S-1", null);
 
         assertThatThrownBy(() -> service.correctManualFills(command(buy)))
@@ -371,7 +418,7 @@ class ManualTradeCorrectionServiceTest {
     void correctManualFills_alreadyAppliedExternalOrderId_rejected() {
         // 타임아웃 후 재요청 — 같은 증권사 주문번호가 이미 반영돼 있으면 이중 반영하지 않는다
         stubSelection(privacy());
-        when(orderPort.existsByStrategyCycleIdAndTradeDateAndExternalOrderId(CYCLE_ID, LocalDate.of(2026, 7, 1), "DUP-1")).thenReturn(true);
+        when(orderPort.existsByStrategyCycleIdAndTradeDateAndExternalOrderId(CYCLE_ID, LocalDate.of(2026, 1, 5), "DUP-1")).thenReturn(true);
 
         assertThatThrownBy(() -> service.correctManualFills(command(sell(1, "DUP-1"))))
                 .isInstanceOf(IllegalArgumentException.class)
@@ -395,7 +442,7 @@ class ManualTradeCorrectionServiceTest {
         // 증권사 주문번호는 일자별 채번 — 다른 거래일의 같은 번호는 별개 체결, 판정 전 사이클 행을 잠근다
         stubSelection(privacy());
         ManualTradeCorrectionCommand.Fill day1 = sell(1, "ODNO-1");
-        ManualTradeCorrectionCommand.Fill day2 = new ManualTradeCorrectionCommand.Fill(LocalDate.of(2026, 7, 2),
+        ManualTradeCorrectionCommand.Fill day2 = new ManualTradeCorrectionCommand.Fill(LocalDate.of(2026, 1, 6),
                 OrderDirection.SELL, BigDecimal.ONE, new BigDecimal("267.37"), "ODNO-1", null);
 
         ManualTradeCorrectionResult result = service.correctManualFills(command(day1, day2));
@@ -419,7 +466,7 @@ class ManualTradeCorrectionServiceTest {
                 .strategyId(STRATEGY_ID)
                 .strategyVersionId(VERSION_ID)
                 .startAmount(new BigDecimal("6989.00"))
-                .startDate(LocalDate.of(2026, 6, 21))
+                .startDate(LocalDate.of(2025, 12, 21))
                 .createdAt(Instant.now())
                 .build();
         CyclePosition latest = aCyclePosition()
@@ -437,7 +484,7 @@ class ManualTradeCorrectionServiceTest {
     }
 
     private static ManualTradeCorrectionCommand.Fill sell(int quantity, String externalOrderId) {
-        return new ManualTradeCorrectionCommand.Fill(LocalDate.of(2026, 7, 1), OrderDirection.SELL, BigDecimal.valueOf(quantity),
+        return new ManualTradeCorrectionCommand.Fill(LocalDate.of(2026, 1, 5), OrderDirection.SELL, BigDecimal.valueOf(quantity),
                 new BigDecimal("267.37"), externalOrderId, null);
     }
 
@@ -462,7 +509,7 @@ class ManualTradeCorrectionServiceTest {
     }
 
     // ===== 마감 리포트 창 가드 — FIXED(12:00 KST)는 postClose 이후 =====
-    private static final String WINDOW_MSG = "오늘 마감 리포트가 끝나기 전에는 수동 체결 보정을 할 수 없습니다.";
+    private static final String WINDOW_MSG = "마감 리포트가 끝나기 전에는 수동 체결 보정을 할 수 없습니다.";
 
     @Test
     void reportWindow_afterPostCloseUnreportedWithStrategyOrder_rejected() {

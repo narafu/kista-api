@@ -13,6 +13,7 @@ import com.kista.tradingcore.trading.application.port.output.TradingErrorReportP
 import com.kista.tradingcore.trading.domain.model.TradingBatchJob;
 import com.kista.tradingcore.trading.domain.model.TradingBatchPhase;
 import com.kista.tradingcore.trading.domain.model.TradingBatchStep;
+import com.kista.tradingcore.trading.domain.model.UnreportedDay;
 import com.kista.shared.kernel.StrategyTicker;
 import com.kista.tradingcore.trading.domain.model.Strategy;
 import com.kista.tradingcore.trading.domain.model.BatchContext;
@@ -32,6 +33,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.TreeMap;
 import java.util.TreeSet;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
@@ -63,7 +65,6 @@ public class TradingCloseScheduler {
     private final Map<LocalDate, Reservation> reportReservations = new HashMap<>(); // 거래일별 리포트(CLOSE_REPORT) 메모리 예약 — 재등록 경로는 접수 예약과 같다
     // ponytail: 접수가 끝나지 않은 날 — 리포트가 DONE을 남겨도 하트비트 슬롯이 핑하지 않게 한다. 메모리라 조기 마감일 리포트~04:35 사이 재기동이면 잊는다(관리자 알림은 이미 갔다)
     private final Set<LocalDate> placementMissedDays = ConcurrentHashMap.newKeySet();
-    private final Set<LocalDate> cutoffAlerted = ConcurrentHashMap.newKeySet(); // 리포트 미반영 거래일 알림을 프로세스당 1회로
     private ScheduledFuture<?> reportRetry; // 보류된 마감 리포트 재시도 1회분 — 끝나기 전 매시 보정이 겹쳐 예약하지 않게
 
     private static final Duration LOCK_TTL = Duration.ofHours(3); // 마감 배치 락 보유시간
@@ -97,35 +98,24 @@ public class TradingCloseScheduler {
         registerReport(today, false);
         registerReport(today.plusDays(1), false);
         retryDeferredReport(today);
-        alertUnreportedPastDay(today.minusDays(1));
     }
 
-    // 리포트가 끝나지 않은 채 그 거래일 KST 자정을 넘긴 경우(CLOSE_REPORT 창 밖, DONE 아님) — 매시 알림이 멈추고 조용해지므로 1회 알린다.
-    // 그날 체결은 원장에 없고, 해당 전략은 TradingService가 다음 배치부터 계획에서 뺀다. 프로세스당 1회(재기동 뒤 한 번 더 올 수 있다)
-    private void alertUnreportedPastDay(LocalDate tradeDate) {
-        try {
-            if (cutoffAlerted.contains(tradeDate)) return;
-            TradingBatchPhase phase = batchRunPort.findPhase(TradingBatchJob.CLOSE, tradeDate).orElse(null);
-            if (phase == null || phase == TradingBatchPhase.DONE) return; // 휴장일·배치가 돌지 않은 날은 행이 없다
-            cutoffAlerted.add(tradeDate);
-            alert("[마감 리포트 미반영] " + tradeDate + " 마감 리포트가 끝나지 않은 채 거래일이 지났습니다 — 그날 접수 주문이 있는데 리포트되지 않은 전략은 다음 배치부터 주문하지 않습니다");
-        } catch (Exception e) {
-            report("지난 거래일 리포트 상태 확인 실패 (거래일 " + tradeDate + ")", e);
-        }
-    }
-
-    // 끝나지 않은 마감 리포트(DONE 아님 — 확정 종가 보류·전략별 실패·접수 중단) 재시도 — 같은 날 개장 배치 전에 체결을 원장에 반영하려고 매시 한 번 예약한다
+    // 끝나지 않은 리포트 재시도 — 오늘 보류분(DONE 없이 PLACED)과 지난 거래일 미리포트를 다음 배치 전에 원장에 반영하려고 매시 한 번 예약한다
     private synchronized void retryDeferredReport(LocalDate today) {
         try {
-            var session = marketCalendarPort.findSession(today);
-            if (session.isEmpty() || clock.instant().isBefore(session.get().closeAt().plus(REPORT_RETRY_AFTER))) return;
-            if (batchRunPort.findPhase(TradingBatchJob.CLOSE, today).orElse(null) == TradingBatchPhase.DONE) return;
+            if (!isReportDeferred(today) && batchRunPort.findUnreportedBefore(today).isEmpty()) return;
             if (reportRetry != null && !reportRetry.isDone()) return;
             log.info("끝나지 않은 마감 리포트 재시도 예약 — 거래일 {}", today);
             scheduleReportRetry(today, clock.instant());
         } catch (Exception e) {
             report("마감 리포트 재시도 예약 실패 (거래일 " + today + ")", e);
         }
+    }
+
+    private boolean isReportDeferred(LocalDate today) {
+        var session = marketCalendarPort.findSession(today);
+        return session.isPresent() && !clock.instant().isBefore(session.get().closeAt().plus(REPORT_RETRY_AFTER))
+                && batchRunPort.findPhase(TradingBatchJob.CLOSE, today).orElse(null) != TradingBatchPhase.DONE; // 확정 종가 보류·전략별 실패·접수 중단 모두
     }
 
     private synchronized void scheduleReportRetry(LocalDate tradeDate, Instant at) {
@@ -312,13 +302,13 @@ public class TradingCloseScheduler {
     }
 
     // 마감 배치 대상 = ACTIVE + 정지·보관됐지만 당일 접수 주문이 있는 전략(체결 리포트 전용) — 중복은 ACTIVE 우선
-    private List<Strategy> closeBatchStrategies() {
+    private List<Strategy> closeBatchStrategies(LocalDate tradeDate) {
         // 활성 사용자 id는 root 원본에서 한 번만 구해 두 조회에 같이 쓴다
         List<UUID> activeUserIds = userProfilePort.findActiveUserIds();
         List<Strategy> active = strategyPort.findAllActive(activeUserIds);
         Set<UUID> activeIds = active.stream().map(Strategy::id).collect(Collectors.toSet());
         return Stream.concat(active.stream(),
-                        strategyPort.findNotActiveWithReportableOrders(LocalDate.now(clock.withZone(TimeZones.KST)), activeUserIds).stream()
+                        strategyPort.findNotActiveWithReportableOrders(tradeDate, activeUserIds).stream()
                                 .filter(s -> !activeIds.contains(s.id())))
                 .toList();
     }
@@ -346,7 +336,7 @@ public class TradingCloseScheduler {
     // 반환: 정상 완료 여부
     private boolean runBatch(String name, LocalDate tradeDate, Duration earliest) throws InterruptedException {
         boolean completed = jobRunner.run(name,
-                () -> contextFactory.buildAll(closeBatchStrategies()),
+                () -> contextFactory.buildAll(closeBatchStrategies(tradeDate)),
                 contexts -> {
                     if (!canPlace(tradeDate, earliest)) throw new IllegalStateException("마감 접수 창 경과: " + tradeDate);
                     useCase.executeBatchNow(contexts, tradeDate);
@@ -363,6 +353,7 @@ public class TradingCloseScheduler {
 
     // CLOSE_REPORT 실행 — 판정표가 Run이면 리포트, 거래일이 지났으면 관리자 알림, 그 밖(휴장·완료·리포트 시각 전)은 넘긴다
     private void runReport(LocalDate tradeDate, ReportRun run) throws InterruptedException {
+        reportUnreportedPastDays(tradeDate); // 지난 날 체결이 먼저 원장에 들어가야 이 거래일을 리포트할 수 있다
         boolean placementMissed = false; // 마감 접수가 끝나지 않은 날 — 이미 접수된 주문만 리포트한다
         switch (reportStep(tradeDate)) {
             case TradingBatchStep.Decision.Missed missed -> {
@@ -391,11 +382,27 @@ public class TradingCloseScheduler {
                 contexts -> deferred.addAll(useCase.reportClose(contexts, tradeDate, scheduled, !scheduled));
         // 잡 이름은 리터럴로 둔다 — SchedulerNotifier가 매매 잡 알림을 이름으로 거른다(SchedulerNotifierTradingJobsTest)
         boolean completed = scheduled
-                ? jobRunner.run("마감 리포트", () -> contextFactory.buildAll(closeBatchStrategies()), report)
-                : jobRunner.run("마감 리포트 재개", () -> contextFactory.buildAll(closeBatchStrategies()), report);
+                ? jobRunner.run("마감 리포트", () -> contextFactory.buildAll(closeBatchStrategies(tradeDate)), report)
+                : jobRunner.run("마감 리포트 재개", () -> contextFactory.buildAll(closeBatchStrategies(tradeDate)), report);
         // 예약 리포트에서 확정 종가가 빠진 종목은 10분 뒤 1회 다시 리포트한다(그때도 없으면 보류 알림 후 매시 보정)
         if (scheduled && !deferred.isEmpty()) scheduleReportRetry(tradeDate, clock.instant().plus(CLOSE_RETRY_DELAY));
         if (completed && !placementMissed) heartbeatPort.pingClose(); // 실패·인터럽트·접수 미완료 시 미발송 — dead-man's switch가 실패도 감지
+    }
+
+    // 지난 거래일 미리포트 전략만 오래된 날부터 다시 리포트한다 — 그 전략은 계획에서 빠져 있어 뒤 거래일 체결과 순서가 섞이지 않는다.
+    // 그날의 배치 단계는 보지 않는다(전략별 실패로 DONE이 남았거나 마감 접수 전에 끊긴 날도 대상)
+    private void reportUnreportedPastDays(LocalDate tradeDate) throws InterruptedException {
+        Map<LocalDate, Set<UUID>> strategyIdsByDay = batchRunPort.findUnreportedBefore(tradeDate).stream()
+                .collect(Collectors.groupingBy(UnreportedDay::tradeDate, TreeMap::new,
+                        Collectors.mapping(UnreportedDay::strategyId, Collectors.toSet())));
+        for (var day : strategyIdsByDay.entrySet()) {
+            List<Strategy> targets = closeBatchStrategies(day.getKey()).stream()
+                    .filter(s -> day.getValue().contains(s.id())).toList();
+            log.warn("지난 거래일 {} 마감 리포트 재시도 — 미리포트 {}, 대상 {}건", day.getKey(), day.getValue(), targets.size());
+            if (targets.isEmpty()) continue; // 비활성 사용자의 전략뿐 — 배치 대상이 아니다
+            jobRunner.run("마감 리포트 재개", () -> contextFactory.buildAll(targets),
+                    contexts -> useCase.reportClose(contexts, day.getKey(), false, true));
+        }
     }
 
     // 판정표의 CLOSE_REPORT 판정 — 세션·체크포인트·현재 시각만 본다

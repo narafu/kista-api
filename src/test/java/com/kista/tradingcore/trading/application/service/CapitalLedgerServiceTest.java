@@ -1,5 +1,6 @@
 package com.kista.tradingcore.trading.application.service;
 
+import com.kista.tradingcore.trading.domain.model.CycleRestartPolicy;
 import com.kista.shared.kernel.OrderDirection;
 import com.kista.tradingcore.trading.domain.model.OrderStatus;
 import com.kista.shared.kernel.OrderTiming;
@@ -780,8 +781,8 @@ class CapitalLedgerServiceTest {
     }
 
     // ===== 마감 리포트 창 가드 — FIXED(12:00 KST, 비DST postClose 06:10 이후), 기본은 미보고·오늘 주문 없음(통과) =====
-    private static final String WINDOW_ADD = "오늘 마감 리포트가 끝나기 전에는 투자금을 추가할 수 없습니다.";
-    private static final String WINDOW_WITHDRAW = "오늘 마감 리포트가 끝나기 전에는 투자금을 인출할 수 없습니다.";
+    private static final String WINDOW_ADD = "마감 리포트가 끝나기 전에는 투자금을 추가할 수 없습니다.";
+    private static final String WINDOW_WITHDRAW = "마감 리포트가 끝나기 전에는 투자금을 인출할 수 없습니다.";
 
     private void stubTodayOrder(String leg) {
         when(orderPort.findByStrategyId(strategyId, TODAY, TODAY)).thenReturn(List.of(
@@ -1171,5 +1172,56 @@ class CapitalLedgerServiceTest {
         assertThatThrownBy(() -> withdrawal.withdraw(strategyId, userId, new WithdrawCapitalCommand(new BigDecimal("100.00"), null)))
                 .isInstanceOf(IllegalArgumentException.class);
         verify(cyclePositionPort, never()).updateBalance(any(), any());
+    }
+
+    // 최소 시드 2,400(전일종가 60 × 분할 20 × 2) — 시작 금액·예수금·보유(평단 100)·재투자 비율
+    private void stubMinSeed(String startAmount, String deposit, int holdings, int reinvestPercent) {
+        when(strategyPort.findByIdOrThrow(strategyId)).thenReturn(aStrategy().id(strategyId).accountId(accountId)
+                .type(StrategyType.INFINITE).cycleRestart(new CycleRestartPolicy(true, reinvestPercent)).build());
+        when(strategyCyclePort.requireLatestByStrategyId(strategyId)).thenReturn(aStrategyCycle().id(cycleId).strategyId(strategyId)
+                .strategyVersionId(UUID.randomUUID()).startAmount(new BigDecimal(startAmount)).startDate(LocalDate.of(2026, 1, 1)).build());
+        when(cyclePositionPort.findLatestOne(cycleId)).thenReturn(Optional.of(aCyclePosition().id(latestId).strategyCycleId(cycleId)
+                .deposit(new BigDecimal(deposit)).closingPrice(new BigDecimal("60.00"))
+                .avgPrice(holdings == 0 ? null : new BigDecimal("100.00")).holdings(BigDecimal.valueOf(holdings)).build()));
+        when(strategyInfiniteDetailPort.findActiveByStrategyId(strategyId)).thenReturn(Optional.of(new StrategyInfiniteDetail(UUID.randomUUID(), 20)));
+        when(marketData.requireLatestClose(eq(StrategyTicker.SOXL))).thenReturn(new BigDecimal("60"));
+    }
+
+    @Test
+    @DisplayName("무한매수 최소 시드 — 시작 금액이 커도 인출 후 장부가가 모자라면 거절한다")
+    void withdraw_infinite_bookValueBelowMinSeed_rejected() {
+        stubMinSeed("5000.00", "1500.00", 10, 100);
+
+        withdrawRejected("1000.00", IllegalArgumentException.class, "최소 투자금 $2,400.00 이상이 필요합니다.");
+    }
+
+    @Test
+    @DisplayName("무한매수 최소 시드 — 전액 재투자면 시작 금액이 최소보다 작아져도 장부가로 통과한다")
+    void withdraw_infinite_reinvestAll_usesBookValue() {
+        stubMinSeed("2500.00", "5000.00", 0, 100);
+
+        withdrawal.withdraw(strategyId, userId, new WithdrawCapitalCommand(new BigDecimal("200.00"), null));
+
+        verify(strategyCyclePort).updateStartAmount(cycleId, new BigDecimal("2300.00"));
+    }
+
+    @Test
+    @DisplayName("무한매수 최소 시드 — 재투자 0%면 다음 시드가 시작 금액이라 거절한다")
+    void withdraw_infinite_reinvestNone_nextSeedBelowMin_rejected() {
+        stubMinSeed("2500.00", "5000.00", 0, 0);
+
+        withdrawRejected("200.00", IllegalArgumentException.class, "최소 투자금 $2,400.00 이상이 필요합니다.");
+    }
+
+    @Test
+    @DisplayName("무한매수 최대 인출 원금 안내 — 다음 시드가 최소 시드로 남는 금액이고, 그대로 인출하면 통과한다")
+    void withdraw_infinite_maxPrincipalOut_followsNextSeed() {
+        stubMinSeed("2500.00", "5000.00", 0, 50); // 다음 시드 3,750 → 최대 1,350
+
+        withdrawRejected("2500.00", IllegalArgumentException.class,
+                "무한매수는 인출 후 시작 금액이 0 이하가 되면 인출할 수 없습니다. 이번에 뺄 수 있는 원금(예수금 + 평단 × 주식 수)은 최대 $1,350.00입니다.");
+        withdrawal.withdraw(strategyId, userId, new WithdrawCapitalCommand(new BigDecimal("1350.00"), null));
+
+        verify(strategyCyclePort).updateStartAmount(cycleId, new BigDecimal("1150.00"));
     }
 }

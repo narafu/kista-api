@@ -18,6 +18,7 @@ import com.kista.shared.kernel.OrderDirection;
 import com.kista.shared.kernel.OrderTiming;
 import com.kista.tradingcore.trading.application.event.InsufficientBalanceEvent;
 import com.kista.tradingcore.trading.application.port.output.OrderPort;
+import com.kista.tradingcore.trading.application.port.output.StrategyCyclePort;
 import com.kista.tradingcore.trading.domain.model.BatchContext;
 import com.kista.tradingcore.trading.domain.model.Order;
 import com.kista.tradingcore.trading.domain.model.Strategy;
@@ -25,6 +26,7 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Component;
+import org.springframework.transaction.support.TransactionOperations;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
@@ -50,6 +52,8 @@ class TradingCandidatePlanner {
     private final DcaPlanInputCollector dcaInputCollector;      // 회차 판정 전략(DCA) plan 입력 수집 — 부작용 없음
     private final DcaExecutionRecorder dcaExecutionRecorder;    // DCA 회차 이력·skip 알림 기록
     private final TradingParallelRunner parallelRunner;         // 계좌별 원장 판정+저장 병렬 실행
+    private final StrategyCyclePort strategyCyclePort;          // 사이클 행 잠금 — 투자금 인출·보정과 직렬화
+    private final TransactionOperations transactionOperations;  // 원장 판정~계획 저장을 한 트랜잭션으로
 
     // 슬롯별 후보 수집 결과: 전략별 잔고·전략 계산 상태
     record CycleState(
@@ -321,16 +325,25 @@ class TradingCandidatePlanner {
                 continue;
             }
             Optional<BatchContext> savedCtx = batchGuard.runSafely("원장 판정·계획 주문 저장", ctx, () -> {
-                // 계획(락 밖) 뒤 주식 인출로 보유가 줄어 못 파는 매도면 SELL을 모두 뺀다
-                boolean sellsDropped = ledgerBudget.sellsExceedReducedHoldings(
-                        ctx.currentCycle(), tradeDate, slot.balance().holdings(), fresh.get());
-                List<PlannedOrder> candidates = sellsDropped ? ordersOf(fresh.get(), OrderDirection.BUY) : fresh.get();
-                // 저장 직전 원장 잔여 — 위 재확인으로 걸러진 신규 주문만 판정하므로 이미 저장된 슬롯은 remaining에서 한 번만 빠진다
-                BigDecimal remaining = ledgerBudget.remaining(ctx.currentCycle(), tradeDate);
-                StrategyLedgerBudget.LedgerFit fit = ledgerBudget.fit(ctx.strategy().type(), candidates, remaining);
-                if (!fit.orders().isEmpty()) {
-                    orderPlanner.savePlannedOrders(fit.orders(), ctx.account(), ctx.currentCycle().id());
-                }
+                // 사이클 행을 잠그고 판정·저장한다 — 투자금 인출(CapitalLedgerService)이 같은 행을 잠가 서로의 결과를 보고 판정한다
+                Judged judged = transactionOperations.execute(_ -> {
+                    strategyCyclePort.lockForUpdate(ctx.currentCycle().id());
+                    // 계획(락 밖) 뒤 주식 인출로 보유가 줄어 못 파는 매도면 SELL을 모두 뺀다
+                    boolean reduced = ledgerBudget.sellsExceedReducedHoldings(
+                            ctx.currentCycle(), tradeDate, slot.balance().holdings(), fresh.get());
+                    List<PlannedOrder> kept = reduced ? ordersOf(fresh.get(), OrderDirection.BUY) : fresh.get();
+                    // 저장 직전 원장 잔여 — 위 재확인으로 걸러진 신규 주문만 판정하므로 이미 저장된 슬롯은 remaining에서 한 번만 빠진다
+                    BigDecimal left = ledgerBudget.remaining(ctx.currentCycle(), tradeDate);
+                    StrategyLedgerBudget.LedgerFit locked = ledgerBudget.fit(ctx.strategy().type(), kept, left);
+                    if (!locked.orders().isEmpty()) {
+                        orderPlanner.savePlannedOrders(locked.orders(), ctx.account(), ctx.currentCycle().id());
+                    }
+                    return new Judged(reduced, kept, left, locked);
+                });
+                boolean sellsDropped = judged.sellsDropped();
+                List<PlannedOrder> candidates = judged.candidates();
+                BigDecimal remaining = judged.remaining();
+                StrategyLedgerBudget.LedgerFit fit = judged.fit();
                 // 저장 성공 뒤에만 알림 대상으로 — 저장 실패는 runSafely가 별도 알림
                 if (sellsDropped) {
                     dropped.add(new DroppedOrders(ctx, ordersOf(fresh.get(), OrderDirection.SELL),
@@ -352,4 +365,7 @@ class TradingCandidatePlanner {
         }
         return Optional.of(new AccountAllocation(saved, rejected, dropped));
     }
+
+    // 행 잠금 안의 판정 결과 — SELL을 뺐는지, 판정한 주문, 저장 직전 원장 잔여, 원장 판정
+    private record Judged(boolean sellsDropped, List<PlannedOrder> candidates, BigDecimal remaining, StrategyLedgerBudget.LedgerFit fit) {}
 }

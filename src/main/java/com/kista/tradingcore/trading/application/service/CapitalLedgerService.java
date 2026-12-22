@@ -53,8 +53,8 @@ public class CapitalLedgerService {
     private static final String NO_ACTIVE_CYCLE = "진행 중인 사이클이 없어 투자금을 추가할 수 없습니다.";
     private static final String NO_ACTIVE_CYCLE_WITHDRAW = "진행 중인 사이클이 없어 투자금을 인출할 수 없습니다.";
     private static final String CYCLE_CHANGED = "진행 중인 사이클이 방금 바뀌어 처리하지 못했습니다. 다시 시도하면 됩니다.";
-    private static final String REPORT_WINDOW = "오늘 마감 리포트가 끝나기 전에는 투자금을 추가할 수 없습니다.";
-    private static final String REPORT_WINDOW_WITHDRAW = "오늘 마감 리포트가 끝나기 전에는 투자금을 인출할 수 없습니다.";
+    private static final String REPORT_WINDOW = "마감 리포트가 끝나기 전에는 투자금을 추가할 수 없습니다.";
+    private static final String REPORT_WINDOW_WITHDRAW = "마감 리포트가 끝나기 전에는 투자금을 인출할 수 없습니다.";
 
     // 잠금 후 재조회한 진행 중 사이클과 그 최신 포지션
     private record LockedCycle(StrategyCycle cycle, CyclePosition latest) {}
@@ -157,16 +157,17 @@ public class CapitalLedgerService {
                 // 무한매수는 시작 금액이 다음 사이클 시드라 0 이하로 둘 수 없다 — 뺄 수 있는 최대 원금을 알려 준다
                 throw new IllegalArgumentException(
                         "무한매수는 인출 후 시작 금액이 0 이하가 되면 인출할 수 없습니다. 이번에 뺄 수 있는 원금(예수금 + 평단 × 주식 수)은 최대 %s입니다."
-                                .formatted(owned.currency().display(maxInfinitePrincipalOut(cycle, minSeed, owned.currency()))));
+                                .formatted(owned.currency().display(maxInfinitePrincipalOut(strategy, cycle, old, minSeed, owned.currency()))));
             }
             // VR·DCA·PRIVACY는 시작 금액이 주문 크기를 정하지 않는다 — 인출은 허용하고 시작 금액만 0에서 멈춘다(이력은 실제 원금 그대로)
             newStartAmount = BigDecimal.ZERO.setScale(owned.currency().amountScale());
         }
-        InfiniteMinSeedGuard.requireAtLeast(minSeed, newStartAmount); // INFINITE는 인출 후에도 0회차 교착 시드 미만이 되면 거부
-
         BigDecimal newHoldings = old.holdings().subtract(sharesBd);
         BigDecimal newAvg = newHoldings.signum() == 0 ? null : old.avgPrice(); // 남은 수량의 원가는 그대로
         AccountBalance newBalance = new AccountBalance(newHoldings, newAvg, old.deposit().subtract(amount));
+        // INFINITE 최소 시드 — 지금 장부가로 사이클이 끝날 때의 다음 시드로 본다. 다음 시드는 장부가를 넘지 않으므로
+        // 이번 사이클의 1회 매수금(장부가 ÷ 분할)과 다음 사이클 시드가 함께 최소를 지킨다
+        InfiniteMinSeedGuard.requireAtLeast(minSeed, strategy.cycleRestart().nextSeed(newStartAmount, newBalance.bookValue()));
         // 종류별 검사·후처리 — VR V 비례 축소·최소자산 검사, 무한매수 0주면 리버스모드 해제
         strategyKinds.of(strategy.type()).beforeCapitalWithdrawn(
                 new CapitalAdjustment(strategy, cycle, latest, old, newBalance, shares, null));
@@ -190,16 +191,18 @@ public class CapitalLedgerService {
         if (cycle.startAmount().signum() > 0) {
             return cycle.startAmount();
         }
-        BigDecimal holdingsCost = old.avgPrice() != null
-                ? old.avgPrice().multiply(old.holdings()).setScale(AccountBalance.LEDGER_SCALE, RoundingMode.HALF_UP)
-                : BigDecimal.ZERO;
-        return old.deposit().add(holdingsCost);
+        return old.bookValue().setScale(AccountBalance.LEDGER_SCALE, RoundingMode.HALF_UP);
     }
 
-    // 무한매수 최대 인출 원금 = 시작 금액 − (최소 시드 또는 최소 단위) — 음수면 0
-    private static BigDecimal maxInfinitePrincipalOut(StrategyCycle cycle, BigDecimal minSeed, Currency currency) {
-        BigDecimal floor = minSeed != null ? minSeed : BigDecimal.ONE.movePointLeft(currency.amountScale());
-        return cycle.startAmount().subtract(floor).max(BigDecimal.ZERO).setScale(currency.amountScale(), RoundingMode.DOWN);
+    // 무한매수 최대 인출 원금 — 시작 금액이 0보다 크게 남고 다음 시드가 최소 시드 이상인 한도, 음수면 0.
+    // 인출은 시작 금액과 장부가를 같은 만큼 줄이므로(수익 불변) 다음 시드도 그만큼 준다
+    private static BigDecimal maxInfinitePrincipalOut(Strategy strategy, StrategyCycle cycle, AccountBalance old,
+                                                      BigDecimal minSeed, Currency currency) {
+        BigDecimal max = cycle.startAmount().subtract(BigDecimal.ONE.movePointLeft(currency.amountScale()));
+        if (minSeed != null) {
+            max = max.min(cycle.nextSeed(strategy.cycleRestart(), old.bookValue()).subtract(minSeed));
+        }
+        return max.max(BigDecimal.ZERO).setScale(currency.amountScale(), RoundingMode.DOWN);
     }
 
     // 인출 가능 예수금 = 장부 예수금 − 체결 전 BUY 약정 − 장중 취소 BUY의 보류 체결분
@@ -293,7 +296,7 @@ public class CapitalLedgerService {
     // 같은 기준: ManualTradeCorrectionService#rejectDuringReportWindow
     // 마감 리포트 창(오늘 postClose 이후 ~ 리포트 마커 전) 거절 — 리포트는 postClose 이후 읽은 최신 포지션 잔고에 브로커 호출(수 초) 뒤 체결을 반영해 새 행을 append하므로,
     // 그 사이 커밋된 in-place 변경(예수금)은 덮어써지고 startAmount 변경만 남는다. postClose 이전 변경은 리포트가 재조회하므로 안전하다.
-    // 리포트가 실패해 마커가 안 찍히면 그날은 계속 거절된다(다음 날 해제). 리포트 대상이 아닌 전략(주문 없는 PRIVACY·DCA, 정지 전략의 미접수 주문)은 제외(CloseReportScope)
+    // 리포트가 실패해 마커가 안 찍히면 재리포트가 끝날 때까지 계속 거절된다(지난 거래일 포함). 리포트 대상이 아닌 전략(주문 없음, 정지 전략의 미접수 주문)은 제외(CloseReportScope)
     private void requireOutsideReportWindow(Strategy strategy, String message) {
         if (CloseReportScope.inReportWindow(strategy, clock, batchRunPort, orderPort, marketCalendarPort)) {
             throw new IllegalStateException(message);
