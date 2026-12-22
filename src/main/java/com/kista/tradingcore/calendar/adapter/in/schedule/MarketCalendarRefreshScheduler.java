@@ -18,6 +18,7 @@ import org.springframework.stereotype.Component;
 import java.time.Duration;
 import java.time.Clock;
 import java.time.LocalDate;
+import java.util.List;
 import java.util.Set;
 import java.util.TreeSet;
 
@@ -60,16 +61,21 @@ public class MarketCalendarRefreshScheduler {
         jobRunner.run("연간 캘린더 갱신 스케쥴러", () -> refreshYears(year, 3));
     }
 
-    // 매월 1일 01:00 KST — 해당 월 데이터만 최신화
-    @Scheduled(cron = "0 0 1 1 * *", zone = TimeZones.KST_ID)
-    public void refreshCurrentMonth() throws InterruptedException {
-        schedulerLockService.tryRun("market-calendar-monthly", Duration.ofMinutes(30), this::refreshCurrentMonthLocked);
+    // 매일 12:00 KST — 이번 달과 다음 달을 다시 받는다. 임시 휴장·조기 마감은 며칠 전에 공지되므로(국장·기상 등)
+    // 월초 한 번만 받으면 다음 달 1일까지 세션 표가 개장으로 남는다. 개장·마감·리포트 예약이 이 표를 읽고,
+    // 매시 :05 예약 보정이 바뀐 시각을 취소·재등록한다. 12:00은 개장·마감 배치와 겹치지 않는 시각이다
+    @Scheduled(cron = "0 0 12 * * *", zone = TimeZones.KST_ID)
+    public void refreshCurrentAndNextMonth() throws InterruptedException {
+        schedulerLockService.tryRun("market-calendar-daily", Duration.ofMinutes(30), this::refreshCurrentAndNextMonthLocked);
     }
 
-    private void refreshCurrentMonthLocked() {
-        LocalDate today = LocalDate.now(clock);
-        jobRunner.run("월간 캘린더 갱신 스케쥴러",
-            () -> marketCalendarRefreshPort.refreshMonth(today.getYear(), today.getMonthValue()));
+    private void refreshCurrentAndNextMonthLocked() {
+        LocalDate thisMonth = LocalDate.now(clock).withDayOfMonth(1);
+        jobRunner.run("일간 캘린더 갱신 스케쥴러", () -> {
+            for (LocalDate month : List.of(thisMonth, thisMonth.plusMonths(1))) {
+                marketCalendarRefreshPort.refreshMonth(month.getYear(), month.getMonthValue());
+            }
+        });
     }
 
     private void refreshYears(int startYear, int count) {

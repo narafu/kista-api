@@ -163,4 +163,28 @@ class MarketCalendarRefreshSchedulerTest {
         verify(refreshPort).refreshCalendar(year + 2);
         verify(calendarStore, never()).countByYear(org.mockito.ArgumentMatchers.anyInt());
     }
+
+    @Test
+    void daily_refreshesThisAndNextMonth_acrossYearEnd() throws Exception {
+        // 월중에 공지된 임시 휴장·조기 마감을 다음 달 1일까지 기다리지 않게 매일 이번 달·다음 달을 다시 받는다
+        MarketCalendarRefreshPort refreshPort = mock(MarketCalendarRefreshPort.class);
+        SchedulerJobRunner jobRunner = mock(SchedulerJobRunner.class);
+        SchedulerLockService lockService = mock(SchedulerLockService.class);
+        java.time.Clock december = java.time.Clock.fixed(java.time.Instant.parse("2026-12-15T03:00:00Z"),
+                com.kista.shared.platform.time.TimeZones.KST);
+        MarketCalendarRefreshScheduler scheduler =
+                new MarketCalendarRefreshScheduler(refreshPort, mock(MarketCalendarStore.class), jobRunner, lockService, december);
+
+        scheduler.refreshCurrentAndNextMonth();
+
+        ArgumentCaptor<SchedulerLockService.LockedTask> lockCaptor = ArgumentCaptor.forClass(SchedulerLockService.LockedTask.class);
+        verify(lockService).tryRun(eq("market-calendar-daily"), eq(Duration.ofMinutes(30)), lockCaptor.capture());
+        lockCaptor.getValue().run();
+        ArgumentCaptor<Runnable> jobCaptor = ArgumentCaptor.forClass(Runnable.class);
+        verify(jobRunner).run(eq("일간 캘린더 갱신 스케쥴러"), jobCaptor.capture());
+        jobCaptor.getValue().run();
+
+        verify(refreshPort).refreshMonth(2026, 12);
+        verify(refreshPort).refreshMonth(2027, 1);
+    }
 }
