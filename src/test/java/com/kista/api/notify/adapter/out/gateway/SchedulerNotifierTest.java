@@ -48,4 +48,20 @@ class SchedulerNotifierTest {
 
         verifyNoInteractions(notifyPort);
     }
+
+    @Test
+    void 캘린더_잡은_실패만_알린다() {
+        SchedulerNotifier notifier = new SchedulerNotifier(notifyPort);
+
+        for (String job : SchedulerNotifier.FAILURE_ONLY_JOBS) {
+            notifier.onSchedulerLifecycle(SchedulerLifecycleEvent.started(job));
+            notifier.onSchedulerLifecycle(SchedulerLifecycleEvent.completed(job));
+        }
+        verifyNoInteractions(notifyPort);
+
+        notifier.onSchedulerLifecycle(SchedulerLifecycleEvent.failed("일간 캘린더 갱신 스케쥴러", new IllegalStateException("boom")));
+        ArgumentCaptor<Exception> captor = ArgumentCaptor.forClass(Exception.class);
+        verify(notifyPort).notifyError(captor.capture());
+        assertThat(captor.getValue().getMessage()).isEqualTo("[일간 캘린더 갱신 스케쥴러] boom");
+    }
 }

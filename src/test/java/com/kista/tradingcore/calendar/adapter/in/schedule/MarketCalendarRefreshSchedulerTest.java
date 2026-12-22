@@ -3,12 +3,15 @@ package com.kista.tradingcore.calendar.adapter.in.schedule;
 import com.kista.shared.support.FixedClockTestConfig;
 import com.kista.shared.platform.scheduling.SchedulerJobRunner;
 import com.kista.shared.platform.scheduling.SchedulerLockService;
+import com.kista.shared.platform.time.TimeZones;
 import com.kista.tradingcore.calendar.application.port.output.MarketCalendarRefreshPort;
 import com.kista.tradingcore.calendar.adapter.out.persistence.MarketCalendarStore;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 
+import java.time.Clock;
 import java.time.Duration;
+import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
 
@@ -170,8 +173,7 @@ class MarketCalendarRefreshSchedulerTest {
         MarketCalendarRefreshPort refreshPort = mock(MarketCalendarRefreshPort.class);
         SchedulerJobRunner jobRunner = mock(SchedulerJobRunner.class);
         SchedulerLockService lockService = mock(SchedulerLockService.class);
-        java.time.Clock december = java.time.Clock.fixed(java.time.Instant.parse("2026-12-15T03:00:00Z"),
-                com.kista.shared.platform.time.TimeZones.KST);
+        Clock december = Clock.fixed(Instant.parse("2026-12-15T03:00:00Z"), TimeZones.KST);
         MarketCalendarRefreshScheduler scheduler =
                 new MarketCalendarRefreshScheduler(refreshPort, mock(MarketCalendarStore.class), jobRunner, lockService, december);
 
@@ -185,6 +187,27 @@ class MarketCalendarRefreshSchedulerTest {
         jobCaptor.getValue().run();
 
         verify(refreshPort).refreshMonth(2026, 12);
+        verify(refreshPort).refreshMonth(2027, 1);
+    }
+
+    @Test
+    void daily_firstMonthFailure_stillRefreshesNextMonthAndReportsFailedMonth() throws Exception {
+        MarketCalendarRefreshPort refreshPort = mock(MarketCalendarRefreshPort.class);
+        SchedulerJobRunner jobRunner = mock(SchedulerJobRunner.class);
+        SchedulerLockService lockService = mock(SchedulerLockService.class);
+        Clock december = Clock.fixed(Instant.parse("2026-12-15T03:00:00Z"), TimeZones.KST);
+        doThrow(new IllegalStateException("Alpaca 오류")).when(refreshPort).refreshMonth(2026, 12);
+
+        new MarketCalendarRefreshScheduler(refreshPort, mock(MarketCalendarStore.class), jobRunner, lockService, december)
+                .refreshCurrentAndNextMonth();
+        ArgumentCaptor<SchedulerLockService.LockedTask> lockCaptor = ArgumentCaptor.forClass(SchedulerLockService.LockedTask.class);
+        verify(lockService).tryRun(eq("market-calendar-daily"), eq(Duration.ofMinutes(30)), lockCaptor.capture());
+        lockCaptor.getValue().run();
+        ArgumentCaptor<Runnable> jobCaptor = ArgumentCaptor.forClass(Runnable.class);
+        verify(jobRunner).run(eq("일간 캘린더 갱신 스케쥴러"), jobCaptor.capture());
+
+        assertThatThrownBy(() -> jobCaptor.getValue().run())
+                .isInstanceOf(IllegalStateException.class).hasMessageContaining("2026-12").hasMessageContaining("Alpaca 오류").hasMessageNotContaining("2027-01");
         verify(refreshPort).refreshMonth(2027, 1);
     }
 }
