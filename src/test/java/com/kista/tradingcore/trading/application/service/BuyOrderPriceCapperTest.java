@@ -406,8 +406,7 @@ class BuyOrderPriceCapperTest {
         // 실제 커널 — AVG 9주@$60 접수 뒤 REF만 남은 상태에서 캡이 낮아져 MERGED로 바뀐다
         InfinitePosition early = new InfinitePosition(
                 new AccountBalance(10, new BigDecimal("60.00"), new BigDecimal("20000")), StrategyTicker.SOXL, new BigDecimal("60.00"), 20);
-        InfiniteCycleOrderStrategy real = new InfiniteCycleOrderStrategy(new InfiniteStrategy(), new ReverseInfiniteStrategy());
-        BuyOrderPriceCapper wired = new BuyOrderPriceCapper(orderPort, orderPlanner, new CycleOrderStrategies(List.of(real)), strategyCyclePort);
+        BuyOrderPriceCapper wired = realInfiniteCapper();
         Order placedAvg = leg("INFINITE_EARLY_AVG_BUY", OrderStatus.PLACED);
         Order plannedRef = leg("INFINITE_EARLY_REF_BUY", OrderStatus.PLANNED);
         when(orderPort.findPlannedByCycleAndDate(STRATEGY_CYCLE_ID, TODAY)).thenReturn(List.of(plannedRef));
@@ -420,6 +419,41 @@ class BuyOrderPriceCapperTest {
         assertThat(needsBudget).isFalse();
         verify(orderPlanner).savePlannedOrders(ordersCaptor.capture(), eq(ACCOUNT), eq(STRATEGY_CYCLE_ID));
         assertThat(ordersCaptor.getValue()).containsExactly(plannedRef.toPlanned().withPrice(new BigDecimal("42.00")));
+    }
+
+    @Test
+    void 기본_매수가_모두_접수된_뒤_보정_매수만_남으면_캡을_넘는_보정의_가격만_낮춘다() {
+        // 실제 커널 — 단위금액 $1000, 계획 때도 캡이 걸려 ①② 8주씩 접수된 뒤 보정 3건($58.82·$55.55·$52.63)만 남고 현재가가 $53으로 내려 cap $55.65
+        InfinitePosition early = new InfinitePosition(
+                new AccountBalance(10, new BigDecimal("60.00"), new BigDecimal("19400")), StrategyTicker.SOXL, new BigDecimal("60.00"), 20);
+        BuyOrderPriceCapper wired = realInfiniteCapper();
+        Order placedAvg = leg("INFINITE_EARLY_AVG_BUY", OrderStatus.PLACED);
+        Order placedRef = leg("INFINITE_EARLY_REF_BUY", OrderStatus.PLACED);
+        List<Order> corrections = List.of(correction(1, "58.82"), correction(2, "55.55"), correction(3, "52.63"));
+        when(orderPort.findPlannedByCycleAndDate(STRATEGY_CYCLE_ID, TODAY)).thenReturn(corrections);
+        when(orderPort.findPlannedOrPlacedByCycleAndDate(STRATEGY_CYCLE_ID, TODAY))
+                .thenReturn(Stream.concat(Stream.of(placedAvg, placedRef), corrections.stream()).toList());
+
+        // 총액이 줄기만 하므로 예산(null)을 묻지 않는다
+        boolean needsBudget = wired.capIfNeeded(StrategyType.INFINITE, false, TODAY, ACCOUNT, STRATEGY_CYCLE_ID,
+                new BigDecimal("53.00"), early, StrategyTicker.SOXL, null);
+
+        assertThat(needsBudget).isFalse();
+        // 캡을 넘는 01만 같은 leg·수량으로 다시 저장하고, 접수된 기본 매수는 다시 만들지 않는다
+        verify(orderPlanner).savePlannedOrders(ordersCaptor.capture(), eq(ACCOUNT), eq(STRATEGY_CYCLE_ID));
+        assertThat(ordersCaptor.getValue()).containsExactly(corrections.getFirst().toPlanned().withPrice(new BigDecimal("55.65")));
+        verify(orderPort).cancelPlanned(corrections.getFirst().id());
+        verify(orderPort, times(1)).cancelPlanned(any());
+    }
+
+    private Order correction(int index, String price) {
+        return anOrder().accountId(null).strategyCycleId(STRATEGY_CYCLE_ID).tradeDate(TODAY)
+                .orderLeg("INFINITE_CORRECTION_0" + index).quantity(BigDecimal.ONE).price(new BigDecimal(price)).build();
+    }
+
+    private BuyOrderPriceCapper realInfiniteCapper() {
+        return new BuyOrderPriceCapper(orderPort, orderPlanner,
+                new CycleOrderStrategies(List.of(new InfiniteCycleOrderStrategy(new InfiniteStrategy(), new ReverseInfiniteStrategy()))), strategyCyclePort);
     }
 
     @Test

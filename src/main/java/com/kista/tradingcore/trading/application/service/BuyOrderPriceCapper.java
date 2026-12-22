@@ -10,6 +10,7 @@ import com.kista.tradingcore.trading.application.port.output.OrderPort;
 import com.kista.tradingcore.trading.application.port.output.StrategyCyclePort;
 import com.kista.tradingcore.matching.domain.strategy.CycleOrderStrategies;
 import com.kista.tradingcore.matching.domain.strategy.CycleOrderStrategy;
+import com.kista.tradingcore.matching.domain.strategy.InfiniteStrategy;
 import com.kista.tradingcore.matching.domain.strategy.PriceCapPolicy;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -80,10 +81,9 @@ class BuyOrderPriceCapper {
         CycleOrderStrategy<?> strategy = cycleOrderStrategies.of(type);
         List<PlannedOrder> corrected = strategy.capBuyOrders(plannedBuyOrders, cap, planState, ticker, date);
 
-        // 이미 접수된 매수가 있어 다시 만들 수 없으면 남은 주문의 leg·수량은 두고 가격만 낮춘다(총액이 늘지 않아 예산 확인 불필요)
+        // 매수를 다시 만들 수 없으면 남은 주문의 leg·수량은 두고 가격만 낮춘다(총액이 늘지 않아 예산 확인 불필요)
         List<Order> alreadyActive = findActiveExcept(strategyCycleId, date, buyOrders);
-        if (type.capability().buysFormLadder() && hasSubmittedRung(strategyCycleId, date, buyOrders, alreadyActive)
-                 || TradingOrderSlots.conflicts(strategy, corrected, alreadyActive)) {
+        if (cannotRebuild(type, strategy, strategyCycleId, date, buyOrders, corrected, alreadyActive)) {
             applyIndividualCap(account, strategyCycleId, buyOrders, plannedBuyOrders, PriceCapPolicy.capPrices(plannedBuyOrders, cap), cap);
             return false;
         }
@@ -101,6 +101,14 @@ class BuyOrderPriceCapper {
             applyBatchCap(account, strategyCycleId, strategy, buyOrders, plannedBuyOrders, corrected, alreadyActive, planState);
         }
         return false;
+    }
+
+    // 매수를 취소하고 다시 만들 수 없는 재캡인지 — VR은 일부 단이 접수된 뒤, INFINITE는 접수된 주문과 구성이 다르거나 재산정 근거인 기본 매수 없이 보정만 남았을 때
+    private boolean cannotRebuild(StrategyType type, CycleOrderStrategy<?> strategy, UUID strategyCycleId, LocalDate date,
+                                  List<Order> buyOrders, List<PlannedOrder> corrected, List<Order> alreadyActive) {
+        return type.capability().buysFormLadder() && hasSubmittedRung(strategyCycleId, date, buyOrders, alreadyActive)
+                || buyOrders.stream().allMatch(o -> InfiniteStrategy.isCorrectionLeg(o.orderLeg()))
+                || TradingOrderSlots.conflicts(strategy, corrected, alreadyActive);
     }
 
     // 재캡 대상과 같은 접수 시점에 이미 접수된 사다리 단이 있는지 — 접수 뒤 취소한 단도 센다
@@ -134,7 +142,7 @@ class BuyOrderPriceCapper {
         return null;
     }
 
-    // PRIVACY와 이미 접수된 매수가 있어 다시 만들 수 없는 VR·INFINITE 전용 — 값이 바뀐 행만 취소·재저장(변하지 않은 행은 DB에 그대로 둔다)
+    // PRIVACY와 다시 만들 수 없는(cannotRebuild) VR·INFINITE 전용 — 값이 바뀐 행만 취소·재저장(변하지 않은 행은 DB에 그대로 둔다)
     // 개별 취소는 원본·재산정 목록이 같은 개수·순서라는 전제 위에서만 안전하다(두 경로 모두
     // PriceCapPolicy.capPrices의 단순 가격 치환이라 개수·순서를 바꾸지 않는다) — 위반 시 조용히 잘못된 행을 취소하는 대신 즉시 실패시킨다
     private void applyIndividualCap(TradingAccount account, UUID strategyCycleId, List<Order> buyOrders,
