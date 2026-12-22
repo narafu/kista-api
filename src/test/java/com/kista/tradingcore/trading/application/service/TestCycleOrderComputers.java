@@ -34,7 +34,8 @@ final class TestCycleOrderComputers {
                 new InfiniteKind(cyclePositionPort, cyclePositionInfiniteDetailPort, strategyInfiniteDetailPort,
                         orderPort, alpaca, marketCalendarPort),
                 new VrKind(strategyCycleVrPort, strategyVrDetailPort, orderPort, cyclePositionPort,
-                        cycleCapitalEventPort, marketCalendarPort, null),
+                        cycleCapitalEventPort, marketCalendarPort,
+                        org.mockito.Mockito.mock(com.kista.tradingcore.trading.application.port.output.StrategyCyclePort.class), null), // 최초 사이클 없음 → 롤오버 사이클 규칙
                 new PrivacyKind(cyclePositionPort),
                 new DcaKind(null)));
     }
