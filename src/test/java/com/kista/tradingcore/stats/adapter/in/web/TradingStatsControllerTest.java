@@ -51,14 +51,15 @@ class TradingStatsControllerTest {
         when(statsSummary.getSummary(USER_ID, Currency.USD)).thenReturn(new StatsSummary(
                 new BigDecimal("50.00"), new BigDecimal("10.00"), new BigDecimal("1000.00"),
                 List.of(new StrategyTypeStats(StrategyType.INFINITE, 2, 1,
-                        new BigDecimal("0.5000"), new BigDecimal("0.0250"), new BigDecimal("20.0"),
+                        new BigDecimal("0.0250"), new BigDecimal("20.0"),
                         new BigDecimal("50.00"), new BigDecimal("10.00"))), List.of(Currency.USD)));
 
         mockMvc.perform(get("/api/stats/summary").with(authentication(userToken(USER_ID))))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.totalRealizedPnl").value(50.00))
                 .andExpect(jsonPath("$.byType[0].type").value("INFINITE"))
-                .andExpect(jsonPath("$.byType[0].winRate").value(0.5))
+                .andExpect(jsonPath("$.byType[0].avgReturnRate").value(0.025))
+                .andExpect(jsonPath("$.byType[0].winRate").doesNotExist())
                 .andExpect(jsonPath("$.totalActiveCycleCount").value(1));
     }
 
@@ -140,14 +141,14 @@ class TradingStatsControllerTest {
                 .thenReturn(new CursorPage<>(
                         List.of(new CyclePerformance(UUID.randomUUID(), UUID.randomUUID(), StrategyType.INFINITE,
                                 StrategyTicker.SOXL, LocalDate.parse("2026-01-01"),
-                                LocalDate.parse("2026-01-31"), new BigDecimal("1000.00"),
-                                new BigDecimal("1100.00"), new BigDecimal("100.00"),
-                                new BigDecimal("0.1000"), 30, true)),
+                                LocalDate.parse("2026-01-31"), new BigDecimal("100.00"),
+                                new BigDecimal("0.1000"), Currency.USD)),
                         "next-cursor", true));
 
         mockMvc.perform(get("/api/stats/cycles").with(authentication(userToken(USER_ID))))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.items[0].closed").value(true))
+                .andExpect(jsonPath("$.items[0].pnl").value(100.00))
+                .andExpect(jsonPath("$.items[0].currency").value("USD"))
                 .andExpect(jsonPath("$.nextCursor").value("next-cursor"))
                 .andExpect(jsonPath("$.hasMore").value(true))
                 .andExpect(jsonPath("$.totalElements").doesNotExist());

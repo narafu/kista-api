@@ -67,6 +67,7 @@ import static org.mockito.Mockito.when;
 // 골든 파일이 없으면 현재 결과를 써 넣고 실패한다(재실행하면 비교 모드). 리팩토링 커밋에서 기대값을 고쳐 통과시키지 않는다(00-roadmap 9-5).
 // 수명: R7 rebase 안전망이다. R7 병합 뒤 이 클래스와 골든 파일을 지운다(13-unassigned-areas "U4 실행 기록" 골든 수명).
 // 기대값을 바꾼 커밋: 유효 사이클 규칙 통일(U4, 2026-12-18 사용자 결정) — 바뀐 날과 이유는 13 지침서 "U4 실행 기록".
+//   응답 필드 정리(성과 검토 F3·F7, 2026-12-20) — 승률·사이클 원금·종료 금액·경과일·종료 여부를 빼고 통화를 더했다. 계산값은 그대로
 class StatsDailyBookGoldenTest {
 
     private static final Path GOLDEN = Path.of("src/test/resources/stats-golden/daily-cycle-book.txt");
@@ -143,8 +144,6 @@ class StatsDailyBookGoldenTest {
                 Set<UUID> ids = inv.getArgument(0);
                 return s.positionsInRange(inv.getArgument(1), inv.getArgument(2), p -> ids.contains(p.strategyCycleId()));
             });
-            when(cyclePositionPort.findByUserAndRange(any(), any(), any())).thenAnswer(inv ->
-                    s.positionsInRange(inv.getArgument(1), inv.getArgument(2), _ -> true));
             when(cyclePositionPort.findByStrategyAndRange(any(), any(), any())).thenAnswer(inv -> {
                 UUID strategyId = inv.getArgument(0);
                 return s.positionsInRange(inv.getArgument(1), inv.getArgument(2),
@@ -184,9 +183,8 @@ class StatsDailyBookGoldenTest {
             for (CyclePerformance p : page.items()) {
                 out.append("  ").append(s.label(p.cycleId())).append(' ').append(p.strategyType())
                         .append(' ').append(p.startDate()).append('~').append(p.endDate())
-                        .append(" principal=").append(p.startAmount()).append(" end=").append(p.endAmount())
                         .append(" pnl=").append(p.pnl()).append(" rate=").append(p.returnRate())
-                        .append(" days=").append(p.durationDays()).append(" closed=").append(p.closed()).append('\n');
+                        .append(" currency=").append(p.currency()).append('\n');
             }
 
             index(out, "index portfolio all", InvestmentPointsScope.PORTFOLIO, null, null, null);

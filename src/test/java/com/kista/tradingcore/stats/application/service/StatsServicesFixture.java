@@ -36,7 +36,7 @@ final class StatsServicesFixture {
         this.ledgerLoader = new CycleLedgerLoader(accountPort, strategyPort, strategyCyclePort, cycleCapitalEventPort);
         this.summary = new StatsSummaryService(ledgerLoader, cyclePositionPort, cache, clock);
         this.equityCurve = new EquityCurveService(ledgerLoader, cyclePositionPort, cache, clock);
-        this.cyclePerformance = new CyclePerformanceService(strategyCyclePort, cyclePositionPort, ledgerLoader, clock);
+        this.cyclePerformance = new CyclePerformanceService(strategyCyclePort, cyclePositionPort, ledgerLoader);
     }
 
     StatsSummary getSummary(UUID userId, Currency currency) {

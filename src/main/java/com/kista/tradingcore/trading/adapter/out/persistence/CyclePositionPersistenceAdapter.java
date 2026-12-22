@@ -26,7 +26,6 @@ import com.kista.tradingcore.trading.domain.model.Strategy;
 @RequiredArgsConstructor(access = AccessLevel.PACKAGE)
 class CyclePositionPersistenceAdapter implements CyclePositionPort {
 
-
     private final CyclePositionJpaRepository positionRepo;
     private final StrategyCycleJpaRepository cycleRepo;     // strategy_cycle 조인: 현재 사이클 조회
     private final StrategyPort strategyPort;            // ticker 조회: strategy_cycle → strategy (trading own-type 포트 경유)
@@ -85,12 +84,6 @@ class CyclePositionPersistenceAdapter implements CyclePositionPort {
         return positionRepo.findLatestByStrategyCycleIdIn(cycleIds).stream()
                 .map(this::toDomain)
                 .collect(Collectors.toMap(CyclePosition::strategyCycleId, p -> p));
-    }
-
-    @Override
-    public List<CyclePosition> findByUserAndRange(UUID userId, Instant from, Instant to) {
-        return positionRepo.findByUserIdAndRange(userId, from, to)
-                .stream().map(this::toDomain).toList();
     }
 
     @Override

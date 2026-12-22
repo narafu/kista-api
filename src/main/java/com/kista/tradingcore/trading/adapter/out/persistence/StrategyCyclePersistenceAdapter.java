@@ -112,7 +112,7 @@ class StrategyCyclePersistenceAdapter implements StrategyCyclePort {
             sql.append(" AND s.ticker = :ticker");
             params.put("ticker", q.ticker().name());
         }
-        // 종료 = end_amount·end_date 둘 다 기록 (CycleView.closed()와 같은 정의)
+        // 종료 = end_amount·end_date 둘 다 기록 — markEnded가 둘을 함께 쓰므로 StrategyCycle.isEnded()(end_date)와 같은 집합
         if (q.closed() != null) {
             sql.append(q.closed()
                     ? " AND sc.end_amount IS NOT NULL AND sc.end_date IS NOT NULL"

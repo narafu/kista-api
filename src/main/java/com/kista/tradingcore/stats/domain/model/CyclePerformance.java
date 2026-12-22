@@ -1,12 +1,14 @@
 package com.kista.tradingcore.stats.domain.model;
 
+import com.kista.shared.kernel.Currency;
+
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.UUID;
 import com.kista.shared.kernel.StrategyType;
 import com.kista.shared.kernel.StrategyTicker;
 
-// 사이클 1개의 성과 — 진행 중이면 endAmount=최신 스냅샷 평가액, closed=false
+// 사이클 1개의 성과 — 진행 중이면 손익·수익률을 최신 스냅샷 평가액으로 잰다(스냅샷이 없으면 null)
 // 근사 한계: 수수료 미반영. VR 적립금(recurringAmount)은 V' 목표값 계산과 주문 사이징 입력으로만 쓰이고
 // 사이클 도중 deposit에 가산되지 않는다는 전제 — 그런 경로가 생기면 pnl이 과대평가된다
 public record CyclePerformance(
@@ -16,10 +18,7 @@ public record CyclePerformance(
         StrategyTicker ticker,
         LocalDate startDate,
         LocalDate endDate,          // 진행 중이면 null
-        BigDecimal startAmount,
-        BigDecimal endAmount,       // 진행 중 + 스냅샷 없으면 null
-        BigDecimal pnl,             // endAmount 없으면 null
-        BigDecimal returnRate,      // scale 4, endAmount 없으면 null
-        Integer durationDays,       // 진행 중이면 오늘(KST) 기준, 시작 전이면 0
-        boolean closed
+        BigDecimal pnl,             // 진행 중 + 스냅샷 없으면 null
+        BigDecimal returnRate,      // scale 4, pnl이 없거나 원금이 0 이하면 null
+        Currency currency           // 계좌 통화 — pnl 금액 단위
 ) {}

@@ -13,7 +13,7 @@ import java.util.List;
 record CycleView(StrategyCycle cycle, Strategy strategy, List<CycleCapitalEvent> events, Currency currency) {
 
     boolean closed() {
-        return cycle.endAmount() != null && cycle.isEnded();
+        return cycle.isEnded();
     }
 
     BigDecimal principal() {
@@ -25,8 +25,8 @@ record CycleView(StrategyCycle cycle, Strategy strategy, List<CycleCapitalEvent>
         return principal().subtract(CapitalLedgerTimeline.principalDeltaAfter(events, date));
     }
 
-    // 구간 손익(종료 − 시작) — 승률·평균 수익률·성과 목록·체인 보정 기준
-    BigDecimal realizedPnl() {
+    // 구간 손익(종료 − 시작) — 종료 사이클 전용(진행 중이면 endAmount가 null). 평균 수익률·성과 목록·체인 보정 기준
+    BigDecimal periodPnl() {
         return cycle.endAmount().subtract(principal());
     }
 }
