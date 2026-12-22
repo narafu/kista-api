@@ -80,6 +80,8 @@ class BuyOrderPriceCapperTest {
         lenient().when(privacyType.cycleType()).thenReturn(StrategyType.PRIVACY);
         lenient().when(vrType.cycleType()).thenReturn(StrategyType.VR);
         lenient().when(privacyType.capsIndividualOrders()).thenReturn(true);
+        // 이미 접수된 몫 제외는 기본 구현(그대로) — 전략별 규칙은 TradingOrderSlotsTest가 실제 커널로 검증한다
+        lenient().when(infiniteType.excludeCoveredBuys(any(), any(), any())).thenCallRealMethod();
         CycleOrderStrategies cycleOrderStrategies = new CycleOrderStrategies(List.of(infiniteType, privacyType, vrType));
         capper = new BuyOrderPriceCapper(orderPort, orderPlanner, cycleOrderStrategies, strategyCyclePort);
     }
@@ -306,6 +308,28 @@ class BuyOrderPriceCapperTest {
         verify(strategyCyclePort).lockForUpdate(STRATEGY_CYCLE_ID);
         verify(orderPort, never()).cancelPlanned(any());
         verify(orderPlanner, never()).savePlannedOrders(any(), any(), any());
+    }
+
+    @Test
+    void 재캡으로_병합돼도_이미_접수된_평단_매수만큼은_다시_저장하지_않는다() {
+        // 실제 커널 — AVG 9주@$60 접수 뒤 REF만 남은 상태에서 캡이 낮아져 MERGED로 바뀐다
+        InfinitePosition early = new InfinitePosition(
+                new AccountBalance(10, new BigDecimal("60.00"), new BigDecimal("20000")), StrategyTicker.SOXL, new BigDecimal("60.00"), 20);
+        InfiniteCycleOrderStrategy real = new InfiniteCycleOrderStrategy(new InfiniteStrategy(), new ReverseInfiniteStrategy());
+        BuyOrderPriceCapper wired = new BuyOrderPriceCapper(orderPort, orderPlanner, new CycleOrderStrategies(List.of(real)), strategyCyclePort);
+        Order placedAvg = leg("INFINITE_EARLY_AVG_BUY", OrderStatus.PLACED);
+        Order plannedRef = leg("INFINITE_EARLY_REF_BUY", OrderStatus.PLANNED);
+        when(orderPort.findPlannedByCycleAndDate(STRATEGY_CYCLE_ID, TODAY)).thenReturn(List.of(plannedRef));
+        when(orderPort.findPlannedOrPlacedByCycleAndDate(STRATEGY_CYCLE_ID, TODAY)).thenReturn(List.of(placedAvg, plannedRef));
+        PlannedOrder merged = real.capBuyOrders(List.of(plannedRef.toPlanned()), new BigDecimal("42.00"), early, null, StrategyTicker.SOXL, TODAY)
+                .stream().filter(o -> o.orderLeg().equals("INFINITE_EARLY_MERGED_BUY")).findFirst().orElseThrow();
+
+        wired.capIfNeeded(StrategyType.INFINITE, false, TODAY, ACCOUNT, STRATEGY_CYCLE_ID,
+                new BigDecimal("40.00"), early, null, StrategyTicker.SOXL, new BigDecimal("100000"));
+
+        verify(orderPlanner).savePlannedOrders(ordersCaptor.capture(), eq(ACCOUNT), eq(STRATEGY_CYCLE_ID));
+        PlannedOrder saved = ordersCaptor.getValue().stream().filter(o -> o.orderLeg().equals("INFINITE_EARLY_MERGED_BUY")).findFirst().orElseThrow();
+        assertThat(saved.quantity()).isPositive().isLessThan(merged.quantity());
     }
 
     @Test

@@ -1577,6 +1577,33 @@ class TradingServiceTest {
     }
 
     @Test
+    void 병합_매수가_접수된_날의_재실행은_갈라진_평단_별지점_매수를_저장하지_않고_빠진_보정만_저장한다() throws InterruptedException {
+        Order merged = anOrder()
+                .accountId(ACCOUNT.id())
+                .strategyCycleId(STRATEGY_CYCLE.id())
+                .tradeDate(LocalDate.now(FIXED))
+                .orderLeg("INFINITE_EARLY_MERGED_BUY")
+                .quantity(BigDecimal.valueOf(2))
+                .price(new BigDecimal("18.00"))
+                .status(OrderStatus.PLACED)
+                .build();
+        Order avg = buyTemplate(StrategyTicker.SOXL, "20.00", OrderTiming.AT_CLOSE).withLeg("INFINITE_EARLY_AVG_BUY");
+        Order ref = buyTemplate(StrategyTicker.SOXL, "22.00", OrderTiming.AT_CLOSE).withLeg("INFINITE_EARLY_REF_BUY");
+        Order correction = buyTemplate(StrategyTicker.SOXL, "17.00", OrderTiming.AT_CLOSE).withLeg("INFINITE_CORRECTION_01");
+        when(marketCalendarPort.isMarketOpen(any())).thenReturn(true);
+        stubStartSnapshots(ACCOUNT_REF, Map.of(StrategyTicker.SOXL, new PriceSnapshot(PRICE, PRICE)));
+        when(cycleHistoryPort.findLatestOneByStrategyId(STRATEGY.id())).thenReturn(Optional.of(NORMAL_HISTORY));
+        when(orderPort.findPlannedOrPlacedByCycleAndDate(eq(STRATEGY_CYCLE.id()), any())).thenReturn(List.of(merged));
+        when(infiniteStrategy.buildOrders(any(InfinitePosition.class), any(LocalDate.class)))
+                .thenReturn(List.of(avg.toPlanned(), ref.toPlanned(), correction.toPlanned()));
+
+        service.placeClose(List.of(new BatchContext(STRATEGY, STRATEGY_CYCLE, ACCOUNT, USER)), TODAY);
+
+        verify(orderPort).saveAll(argThat(saved -> saved.stream().map(Order::orderLeg).toList()
+                .equals(List.of("INFINITE_CORRECTION_01"))));
+    }
+
+    @Test
     void executeBatch_existingCompleteInfiniteEarlyConcreteLegs_skipsOrderComputer() throws InterruptedException {
         Order avg = anOrder()
                 .accountId(ACCOUNT.id())

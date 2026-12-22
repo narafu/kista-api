@@ -161,7 +161,7 @@ public class TradingCloseScheduler {
             if (orderAt == null) return; // 휴장 — 체크포인트 조회 불필요
             TradingBatchPhase phase = batchRunPort.findPhase(TradingBatchJob.CLOSE, tradeDate).orElse(null);
             // 접수가 끝났으면(PLACED·DONE) 접수 예약은 필요 없다 — 리포트는 registerReport가 맡는다
-            if (phase == TradingBatchPhase.PLACED || phase == TradingBatchPhase.DONE) return;
+            if (isPlacementFinished(phase)) return;
             if (!clock.instant().isBefore(orderAt)) {
                 if (alertIfPast) alert("[마감 예약 누락] 예약 시각 경과 — 거래일 " + tradeDate);
                 return;
@@ -233,7 +233,8 @@ public class TradingCloseScheduler {
             serialExecutor.run(() -> {
                 if (!schedulerLockService.tryRunJob(TradingBatchJob.CLOSE.lockName(), LOCK_TTL,
                         () -> runAutomatic(tradeDate))
-                        && batchRunPort.findPhase(TradingBatchJob.CLOSE, tradeDate).orElse(null) != TradingBatchPhase.DONE) {
+                        // 수동 접수가 성공하면 락이 TTL까지 남는다 — 접수가 끝난 날은 누락이 아니다
+                        && !isPlacementFinished(batchRunPort.findPhase(TradingBatchJob.CLOSE, tradeDate).orElse(null))) {
                     alert("[마감 예약 누락] 락 획득 실패 — 거래일 " + tradeDate);
                 }
             });
@@ -302,11 +303,16 @@ public class TradingCloseScheduler {
                 .toList();
     }
 
+    // 접수까지 끝난 단계 — 남은 일은 리포트뿐이다
+    private static boolean isPlacementFinished(TradingBatchPhase phase) {
+        return phase == TradingBatchPhase.PLACED || phase == TradingBatchPhase.DONE;
+    }
+
     // 반환: false면 실패(접수 창 밖·세션 조회 실패 포함)라 락을 바로 푼다 — 재기동 재개와 같은 재실행으로, 이미 접수된 leg는 다시 만들지 않는다
     private boolean runAutomatic(LocalDate tradeDate) throws InterruptedException {
         TradingBatchPhase phase = batchRunPort.findPhase(TradingBatchJob.CLOSE, tradeDate).orElse(null);
         // 접수가 끝났으면(수동 실행 등) 다시 접수하지 않는다 — 리포트는 마감 +20분 예약이 한다
-        if (phase == TradingBatchPhase.PLACED || phase == TradingBatchPhase.DONE) return true;
+        if (isPlacementFinished(phase)) return true;
         warnIfPlacingInterrupted(phase, tradeDate);
         if (!canPlace(tradeDate, AUTOMATIC_WINDOW)) return false;
         return runBatch("마감 매매 스케쥴러", tradeDate, AUTOMATIC_WINDOW);

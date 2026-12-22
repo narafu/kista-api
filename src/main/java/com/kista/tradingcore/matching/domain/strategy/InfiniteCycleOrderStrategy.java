@@ -177,6 +177,11 @@ public class InfiniteCycleOrderStrategy implements CycleOrderStrategy {
     }
 
     @Override
+    public List<PlannedOrder> excludeCoveredBuys(List<PlannedOrder> missing, List<PlannedOrder> candidates, List<PlannedOrder> existing) {
+        return InfiniteStrategy.excludeCoveredBaseBuys(missing, candidates, existing);
+    }
+
+    @Override
     public boolean needsCapCheck(InfinitePosition position, VrPosition vrPosition) {
         return position != null;
     }

@@ -12,7 +12,11 @@ import java.math.RoundingMode;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Set;
+import java.util.stream.Collectors;
 import java.util.Optional;
+import com.kista.shared.kernel.OrderTiming;
+import com.kista.shared.kernel.OrderDirection;
 import com.kista.shared.kernel.StrategyType;
 import com.kista.shared.kernel.StrategyTicker;
 
@@ -92,6 +96,34 @@ public class VrCycleOrderStrategy implements CycleOrderStrategy {
             break;
         }
         return fitted;
+    }
+
+    // 단 번호는 캡 병합에 따라 밀리므로 leg가 겹치지 않는 단(missing)에도 총수량 상한을 건다 — 이번 사다리 수량에서 이미 저장된 수량을 뺀 만큼만 비싼 단부터 낸다
+    @Override
+    public List<PlannedOrder> excludeCoveredBuys(List<PlannedOrder> missing, List<PlannedOrder> candidates, List<PlannedOrder> existing) {
+        Set<OrderTiming> timings = candidates.stream().filter(VrCycleOrderStrategy::isBuy).map(PlannedOrder::timing).collect(Collectors.toSet());
+        int remaining = buyQuantity(candidates)
+                - buyQuantity(existing.stream().filter(order -> timings.contains(order.timing())).toList()); // 사다리와 bootstrap은 시점이 다른 별개 매수
+        List<PlannedOrder> result = new ArrayList<>();
+        for (PlannedOrder order : missing) {
+            if (!isBuy(order)) {
+                result.add(order);
+                continue;
+            }
+            int quantity = Math.min(order.quantity(), remaining);
+            if (quantity <= 0) continue;
+            result.add(order.withQuantity(quantity));
+            remaining -= quantity;
+        }
+        return result;
+    }
+
+    private static boolean isBuy(PlannedOrder order) {
+        return order.direction() == OrderDirection.BUY;
+    }
+
+    private static int buyQuantity(List<PlannedOrder> orders) {
+        return orders.stream().filter(VrCycleOrderStrategy::isBuy).mapToInt(PlannedOrder::quantity).sum();
     }
 
     @Override

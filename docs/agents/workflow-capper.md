@@ -21,10 +21,13 @@ INFINITE/PRIVACY/VR 세 전략 모두 대상이며, 단일 진입점 `BuyOrderPr
   - 접수는 보정 주문을 마지막에 한다(`TradingOrderExecutor.placeEach`가 `INFINITE_CORRECTION_*`를 뒤로 안정 정렬) — 증권사는 접수 시 지정가 × 수량 전체를 주문가능금액에서 묶으므로(체결은 단위금액 안에서 끝나도) 예수금이 모자라면 거절이 보정에만 생기고 base는 접수된다. 미리보기 `accountCashCheck.correctionBuyUsd`는 `requiredBuyUsd` 중 보정 주문 지정가 합계(신규 + 저장된 PLANNED, SUBMITTING 제외)다
   - 보정 합계가 원장 예수금(`position.deposit()`)을 넘으면 `InfiniteStrategy.trimCorrectionsToBudget`이 뒤쪽 보정(03→02→01)부터 생략 — base(수량·가격)는 불변, 지정가 합계가 원장 밖이면 원장 상한 판정이 BUY 전체를 매일 거절해 잔고가 그대로 남고 리버스모드(isFinalRound) 진입도 못 하는 교착이 되기 때문
   - `StrategyLedgerBudget.fit`은 원장 한도가 전체 BUY를 못 담을 때 `CycleOrderStrategy.fitBuysToBudget`(호출자는 `StrategyLedgerBudget` 하나, DCA override 없음)으로 1회 축소(INFINITE=보정 생략, VR=싼 단부터 rung 단위 절단·병합 단 수량 축소, PRIVACY=축소 없음)해 한도 안이면 축소안을 승인·저장하고, base조차 못 담을 때만 거절한다
-  - 보정이 생략된 날은 `canSkipOrderComputation`의 correctionComplete(보정 3건 전부 존재)가 성립하지 않아 같은 날 재실행 시 재계산한다 — 같은 leg는 `excludeExisting`이 걸러 중복은 없다
+  - 보정이 생략된 날은 `canSkipOrderComputation`의 correctionComplete(보정 3건 전부 존재)가 성립하지 않아 같은 날 재실행 시 재계산한다 — 같은 leg와 이미 접수된 몫은 `excludeExisting`이 걸러 중복은 없다(아래 "재실행 중복 방지")
   - 접수 직전 재캡(`capIfNeeded`)의 원장 가드: 재캡이 BUY 총액을 늘리지 않으면(PRIVACY 가격 치환 등) 이미 승인된 범위 안이라 그대로 반영한다. 늘리면 `capIfNeeded`가 아무것도 반영하지 않고 true를 반환하고, `TradingOrderExecutor.applyCap`이 `StrategyLedgerBudget.remaining(cycle, date)`(같은 날 저장된 PLANNED·SUBMITTING·PLACED BUY 차감 후 한도)를 예산으로 다시 호출한다 — capper가 자기 스코프 원본 PLANNED BUY를 되돌려 더하고, 예산 초과분은 `fitBuysToBudget`으로 축소하며 축소로도 못 담으면 재캡을 생략하고 기존 PLANNED를 유지한다. 증권사 live 잔고 조회는 없다. 이 구간(원장 조회→재캡 커밋)은 계좌별 JVM 락(`AccountBudgetLock`)으로 직렬화하고 접수는 락 밖에서 한다(계좌 사이 병렬, 계좌 안 순차). 같은 락이 배치 `TradingCandidatePlanner`의 계좌별 태스크의 판정~PLANNED 커밋도 감싼다 — 락이 없으면 같은 사이클의 판정과 재캡이 같은 한도를 이중으로 쓴다. 백테스트는 VR 사다리·bootstrap이 전략 잔고(pool) 이내로만 생성돼 한도 초과 자체가 없어 축소 훅을 타지 않는다
 - 재산정 결과가 모두 비어있으면 BUY 주문 전체 제외 (log.warn)
 - 재캡 멱등성: 전체 취소·재저장(`applyBatchCap`) 직전에 같은 사이클·거래일의 활성 주문(PLANNED 취소 대상 제외, SUBMITTING·PLACED)과 같은 슬롯은 `TradingOrderSlots.excludeExisting`으로 걸러 이미 접수된 leg(예: 평단가 매수①)를 다시 만들지 않는다
+- 재실행 중복 방지: 가격이 바뀐 재실행은 leg 구성이 달라져 이미 저장된(PLANNED 포함) 몫이 다른 leg 이름으로 다시 나온다. `excludeExisting`이 같은 슬롯을 뺀 뒤 `CycleOrderStrategy.excludeCoveredBuys`로 그 몫도 뺀다(배치·재캡·미리보기 공용, 기본은 그대로).
+  - INFINITE: base 매수 구성이 같으면 빠진 leg를 그대로 보충한다. 구성이 다르면(①② ↔ 병합 등) base를 더 내지 않고, ①② 중 한쪽만 살아 있으면 이번 base 합계에서 그 금액을 뺀 만큼만 낸다(잔여가 있으면 최소 1주). 보정·매도는 leg로만 판정한다
+  - VR: 캡 병합으로 단 번호가 밀리므로 leg가 겹치는 단을 뺀 나머지에 총수량 상한(이번 사다리 수량 − 같은 접수 시점의 저장된 수량)을 걸어 비싼 단부터 낸다. 일부 단이 접수된 뒤 재캡으로 단이 병합되면 leg가 겹쳐 남은 수량이 덜 나갈 수 있다(과소 매수 쪽, 전부 겹치면 log.warn)
 - INFINITE BUY는 항상 AT_CLOSE라 `capIfNeeded(StrategyType.INFINITE, atOpen=true, ...)`은 실질 no-op — 전략별 분기 대칭성 유지 목적으로만 존재
 
 #### PRIVACY 전략 (StrategyType.PRIVACY)

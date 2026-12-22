@@ -12,6 +12,7 @@ import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
+import java.util.stream.Collectors;
 import java.util.Set;
 
 import static com.kista.shared.kernel.OrderDirection.BUY;
@@ -32,6 +33,8 @@ public class InfiniteStrategy {
     static final String FIRST_BUY_LEG = "INFINITE_FIRST_BUY";
     // 매수① 자리로 식별하는 leg(병합 포함)
     private static final Set<String> AVG_LEGS = Set.of(EARLY_AVG_LEG, EARLY_MERGED_LEG);
+    // 전반 1회분을 나눠 갖는 leg — 하나만 있으면 1회분이 다 접수됐다고 볼 수 없다
+    private static final Set<String> HALF_LEGS = Set.of(EARLY_AVG_LEG, EARLY_REF_LEG);
 
     // 전략 계산 — 전반/후반 분기 후 주문 목록 반환
     public List<PlannedOrder> buildOrders(InfinitePosition position, LocalDate tradeDate) {
@@ -79,6 +82,36 @@ public class InfiniteStrategy {
             trimmed.remove(last);
         }
         return trimmed;
+    }
+
+    // 재실행 때 base 매수 구성이 달라졌으면(①② ↔ 병합 등) 이미 저장된(PLANNED 포함) 1회분만큼 새 base 매수를 뺀다 — 보정·매도는 그대로 둔다
+    // 구성이 같으면 빠진 leg를 그대로 보충한다. 전반 ①②의 한쪽만 살아 있으면 이번 1회분에서 그 금액을 뺀 만큼만 낸다
+    static List<PlannedOrder> excludeCoveredBaseBuys(List<PlannedOrder> missing, List<PlannedOrder> candidates, List<PlannedOrder> existing) {
+        List<PlannedOrder> existingBase = existing.stream().filter(InfiniteStrategy::isBaseBuy).toList();
+        List<PlannedOrder> candidateBase = candidates.stream().filter(InfiniteStrategy::isBaseBuy).toList();
+        Set<String> candidateLegs = candidateBase.stream().map(PlannedOrder::orderLeg).collect(Collectors.toSet());
+        if (existingBase.stream().allMatch(order -> candidateLegs.contains(order.orderLeg()))) return missing;
+
+        boolean halfOnly = existingBase.size() == 1 && HALF_LEGS.contains(existingBase.getFirst().orderLeg());
+        BigDecimal remaining = halfOnly
+                ? AccountBalance.buyTotal(candidateBase).subtract(AccountBalance.buyTotal(existingBase))
+                : BigDecimal.ZERO;
+        // 한쪽만 있는데 구성이 달라졌으면 새 base는 1건(병합·후반)뿐이라 남은 금액을 나눌 필요가 없다
+        return missing.stream()
+                .filter(order -> !isBaseBuy(order) || remaining.signum() > 0)
+                .map(order -> isBaseBuy(order) ? fitToRemaining(order, remaining) : order)
+                .toList();
+    }
+
+    // 남은 금액만큼 수량 축소 — 잔여가 있으면 최소 1주(earlyBuyQuantity2와 같은 규칙, 소액 1회분의 나머지 절반이 0주가 되지 않게)
+    private static PlannedOrder fitToRemaining(PlannedOrder order, BigDecimal remaining) {
+        int affordable = Math.max(1, remaining.divide(order.price(), 0, RoundingMode.DOWN).intValue());
+        return order.withQuantity(Math.min(order.quantity(), affordable));
+    }
+
+    // 1회분 매수(보정 제외) 여부
+    private static boolean isBaseBuy(PlannedOrder order) {
+        return order.direction() == BUY && !isCorrectionLeg(order);
     }
 
     // BUY 목록 뒤에 보정 주문 3건을 붙이고, 원장 예수금을 넘으면 뒤쪽부터 생략한다 — 지정가 합계가 예산 밖이면 접수 전체가 거절돼 교착된다

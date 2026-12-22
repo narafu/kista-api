@@ -667,6 +667,28 @@ class TradingCloseSchedulerTest {
     }
 
     @Test
+    void 수동_접수가_끝나_락이_남은_날은_자동_예약이_누락_알림을_보내지_않는다() throws InterruptedException {
+        doReturn(false).when(schedulerLockService).tryRunJob(any(), any(), any());
+        // 예약 등록 때는 접수 전, 발화 때는 그 사이 끝난 수동 접수
+        when(batchRunPort.findPhase(any(), eq(DATE))).thenReturn(Optional.empty(), Optional.of(TradingBatchPhase.PLACED));
+
+        fire();
+
+        verify(schedulerLockService).tryRunJob(any(), any(), any()); // 접수 예약이 실제로 발화했는지
+        verifyNoInteractions(useCase, errorReportPort);
+    }
+
+    @Test
+    void 접수가_끝나지_않았는데_락을_못_얻으면_누락을_알린다() throws InterruptedException {
+        doReturn(false).when(schedulerLockService).tryRunJob(any(), any(), any());
+        when(batchRunPort.findPhase(any(), eq(DATE))).thenReturn(Optional.of(TradingBatchPhase.PLACING));
+
+        fire();
+
+        verify(errorReportPort).reportError(any(IllegalStateException.class));
+    }
+
+    @Test
     void callback_doneAfterReservationDoesNotRun() {
         now = Instant.parse("2026-10-06T19:00:00Z");
         doReturn(future).when(taskScheduler).schedule(any(Runnable.class), any(Instant.class));

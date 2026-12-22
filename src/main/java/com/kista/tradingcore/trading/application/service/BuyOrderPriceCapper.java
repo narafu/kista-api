@@ -89,7 +89,7 @@ class BuyOrderPriceCapper {
         if (strategy.capsIndividualOrders()) {
             applyIndividualCap(account, strategyCycleId, buyOrders, plannedBuyOrders, corrected, cap);
         } else {
-            applyBatchCap(account, strategyCycleId, buyOrders, plannedBuyOrders, corrected);
+            applyBatchCap(account, strategyCycleId, strategy, buyOrders, plannedBuyOrders, corrected);
         }
         return false;
     }
@@ -133,7 +133,7 @@ class BuyOrderPriceCapper {
     }
 
     // INFINITE/VR 전용 — 사다리 전체를 취소하고 재산정 결과 전체를 재저장(개별 행 대응이 무의미)
-    private void applyBatchCap(TradingAccount account, UUID strategyCycleId, List<Order> buyOrders,
+    private void applyBatchCap(TradingAccount account, UUID strategyCycleId, CycleOrderStrategy strategy, List<Order> buyOrders,
                                List<PlannedOrder> plannedBuyOrders, List<PlannedOrder> corrected) {
         if (plannedBuyOrders.equals(corrected)) return; // 예: VR bootstrap — 캡 재산정 대상 아님
         log.info("[accountId={}] BUY 가격 보정 필요 — 원래 주문: {}", account.id(), describePlannedOrders(plannedBuyOrders));
@@ -146,8 +146,11 @@ class BuyOrderPriceCapper {
         Set<UUID> cancelledIds = buyOrders.stream().map(Order::id).collect(Collectors.toSet());
         List<Order> alreadyActive = orderPort.findPlannedOrPlacedByCycleAndDate(strategyCycleId, plannedBuyOrders.getFirst().tradeDate()).stream()
                 .filter(o -> !cancelledIds.contains(o.id())).toList();
-        corrected = TradingOrderSlots.excludeExisting(corrected, alreadyActive);
-        if (corrected.isEmpty()) return;
+        corrected = TradingOrderSlots.excludeExisting(strategy, corrected, alreadyActive);
+        if (corrected.isEmpty()) {
+            log.warn("[accountId={}] 보정 주문이 모두 기존 주문과 겹침 — 취소한 {}건을 다시 만들지 않음", account.id(), buyOrders.size());
+            return;
+        }
         orderPlanner.savePlannedOrders(corrected, account, strategyCycleId);
         log.info("[accountId={}] BUY 가격 보정 완료(전체) — 보정 주문: {}", account.id(), describePlannedOrders(corrected));
     }

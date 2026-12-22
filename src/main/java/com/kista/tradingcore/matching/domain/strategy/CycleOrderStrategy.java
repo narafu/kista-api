@@ -75,6 +75,13 @@ public interface CycleOrderStrategy {
         return buyOrders;
     }
 
+    // 재실행 보충분에서 이미 저장된(PLANNED 포함) 매수가 채운 몫을 뺀다 — 가격이 달라져 leg 구성이 바뀌면 같은 몫이 다른 leg 이름으로 다시 나온다
+    // missing: candidates 중 같은 leg가 없는 주문, candidates: 이번 계산의 전체 주문, existing: 같은 날 살아 있는 주문
+    // 기본은 그대로 — leg가 가격과 무관하게 고정된 전략(PRIVACY·DCA)
+    default List<PlannedOrder> excludeCoveredBuys(List<PlannedOrder> missing, List<PlannedOrder> candidates, List<PlannedOrder> existing) {
+        return missing;
+    }
+
     // true: capBuyOrders 결과를 buyOrders와 인덱스별로 비교해 값이 바뀐 주문만 개별 취소·재저장(PRIVACY)
     // false: buyOrders 전체를 한 번에 취소하고 결과 전체를 재저장(INFINITE/VR — 사다리 재구성은 개별 대응이 무의미)
     default boolean capsIndividualOrders() { return false; }

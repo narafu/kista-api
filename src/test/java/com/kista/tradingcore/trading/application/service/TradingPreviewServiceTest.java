@@ -60,6 +60,9 @@ import com.kista.tradingcore.calendar.application.port.output.MarketCalendarPort
 import com.kista.tradingcore.matching.domain.model.AccountBalance;
 import com.kista.tradingcore.matching.domain.strategy.CycleOrderStrategies;
 import com.kista.tradingcore.matching.domain.strategy.DcaCycleOrderStrategy;
+import com.kista.tradingcore.matching.domain.strategy.InfiniteCycleOrderStrategy;
+import com.kista.tradingcore.matching.domain.strategy.PrivacyCycleOrderStrategy;
+import com.kista.tradingcore.matching.domain.strategy.VrCycleOrderStrategy;
 import com.kista.tradingcore.trading.application.port.output.DcaExecutionPort;
 import com.kista.tradingcore.trading.application.port.output.FearGreedIndexPort;
 import com.kista.tradingcore.trading.application.port.output.StrategyDcaDetailPort;
@@ -99,10 +102,15 @@ class TradingPreviewServiceTest {
             .startDate(LocalDate.now(FIXED).minusDays(7))
             .build();
 
+    // 이미 저장된 주문 제외 판정용 — 계산 커널은 쓰지 않는다
+    static final CycleOrderStrategies STRATEGIES = new CycleOrderStrategies(List.of(
+            new InfiniteCycleOrderStrategy(null, null), new PrivacyCycleOrderStrategy(null),
+            new VrCycleOrderStrategy(null), new DcaCycleOrderStrategy()));
+
     @BeforeEach
     void setUp() {
         // 브로커 조회는 경고 전용 포트(MarginPort·SellableQuantityPort)뿐이다 — 매매 판정에는 쓰지 않는다
-        service = new TradingPreviewService(accountPort, strategyPort, strategyCyclePort, orderPort, cyclePositionPort, planBuilder, ledgerBudget, priceFetcher, marginPort, sellableQuantityPort, marketCalendarPort, FIXED);
+        service = new TradingPreviewService(accountPort, strategyPort, strategyCyclePort, orderPort, cyclePositionPort, planBuilder, ledgerBudget, STRATEGIES, priceFetcher, marginPort, sellableQuantityPort, marketCalendarPort, FIXED);
         lenient().when(marketCalendarPort.isMarketOpen(any())).thenReturn(true); // 기본은 개장일
         lenient().when(priceFetcher.fetchPrevCloses(any())).thenReturn(Map.of());
         // 원장 상한은 모든 전략에 적용된다 — 기본은 넉넉한 잔여로 주문을 그대로 통과시킨다 (개별 테스트가 재스텁)
@@ -564,6 +572,21 @@ class TradingPreviewServiceTest {
         verify(ledgerBudget, never()).fit(any(), any(), any());
     }
 
+    // 병합 매수가 접수된 뒤 가격이 올라 평단·별지점 매수로 갈라져도 신규 필요액으로 세지 않는다
+    @Test
+    void 병합_매수가_접수됐으면_갈라진_매수를_신규로_세지_않는다() {
+        PlannedOrder merged = PlannedOrder.of(LocalDate.now(FIXED), StrategyTicker.SOXL, OrderType.LOC, OrderDirection.BUY, 4, new BigDecimal("10.00"), "INFINITE_EARLY_MERGED_BUY");
+        when(orderPort.findPlannedOrPlacedByCycleIdsAndDate(any(), any()))
+                .thenReturn(Map.of(STRATEGY_CYCLE.id(), List.of(Order.fromPlanned(merged, null, null))));
+        when(planBuilder.build(eq(STRATEGY), eq(TRADING_ACCOUNT), eq(STRATEGY_CYCLE), any(), any()))
+                .thenReturn(new StrategyOrderPlanBuilder.PlanResult(new CycleOrderStrategy.OrderPlan(null, null, List.of(
+                        merged.withPrice(new BigDecimal("12.00")).withQuantity(2).withLeg("INFINITE_EARLY_AVG_BUY"),
+                        merged.withPrice(new BigDecimal("13.00")).withQuantity(2).withLeg("INFINITE_EARLY_REF_BUY"))), null));
+
+        assertThat(service.preview(STRATEGY.id(), ACCOUNT.userId()).ledgerCheck()).isNull();
+        verify(ledgerBudget, never()).fit(any(), any(), any());
+    }
+
     static final Strategy STOCK_DCA = aStrategy()
             .accountId(ACCOUNT.id())
             .type(StrategyType.DCA)
@@ -627,7 +650,7 @@ class TradingPreviewServiceTest {
         StrategyOrderPlanBuilder realBuilder = new StrategyOrderPlanBuilder(balanceLoader, null, null,
                 new CycleOrderComputer(strategies, null, null, null, null, null, orderPort, mock(com.kista.tradingcore.broker.adapter.out.marketdata.MarketDataClient.class), mock(com.kista.tradingcore.calendar.application.port.output.MarketCalendarPort.class), mock(com.kista.tradingcore.trading.application.port.output.CycleCapitalEventPort.class)), strategies, null, orderPort, collector);
         TradingPreviewService wired = new TradingPreviewService(accountPort, strategyPort, strategyCyclePort, orderPort, cyclePositionPort, realBuilder,
-                ledgerBudget, priceFetcher, marginPort, sellableQuantityPort, marketCalendarPort, FIXED);
+                ledgerBudget, strategies, priceFetcher, marginPort, sellableQuantityPort, marketCalendarPort, FIXED);
 
         NextOrdersPreview result = wired.preview(STOCK_DCA.id(), ACCOUNT.userId());
 
