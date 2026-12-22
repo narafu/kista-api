@@ -19,6 +19,7 @@ test('통째로 출력하는 명령은 막는다', () => {
     'find .. -name .env | xargs cat', "find .. -name '.env*' -exec cat {} +", 'echo "$(cat ../fida/.env)"',
     "bash -c 'cat ../fida/.env'", 'docker exec c cat /app/.env', 'timeout 5 cat .env', 'cat ../kista-ui/{.env,.env.local}',
     "grep -v '^url:' .env", "grep -A9 '^url:' .env", "grep -e '^url:' -e . .env", "grep -E '^url:|.' .env", 'grep name .env', 'rg -L . .env',
+    'cat <<EOF | bash\ncat .env\nEOF', 'X=1 bash <<EOF\ncat .env\nEOF', 'cut -d, -f1 .env', 'cut -f1 .env',
     'cut -d= -f2 .env', 'cut -d= -f1,2 .env', 'sort .env', "ssh h <<'EOF'\ncat /opt/.env\nEOF", 'cd a && bash -s <<EOF\ncat .env\nEOF',
     '$x = Get-Content ..\\fida\\.env', 'X=1 cat .env', "ssh h 'cd /a && cat .env'",
   ]) assert.equal(dumpsSecretFile(c), true, c);
@@ -46,6 +47,7 @@ test('Read·IDE 읽기 도구도 막는다', () => {
   assert.equal(shouldBlock('Grep', { path: YML, pattern: '.', output_mode: 'content' }), true);
   assert.equal(shouldBlock('Grep', { glob: '.env*', pattern: 'x', output_mode: 'content' }), true);
   assert.equal(shouldBlock('Grep', { path: YML, pattern: '^ *(url|role):', output_mode: 'content' }), false);
+  assert.equal(shouldBlock('Grep', { path: YML, pattern: '^url:', output_mode: 'content', '-A': 9 }), true);
   assert.equal(shouldBlock('Grep', { path: YML, pattern: '.' }), false);
   assert.equal(shouldBlock('Edit', { file_path: `/a/${YML}` }), false);
 });

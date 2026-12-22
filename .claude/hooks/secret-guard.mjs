@@ -77,15 +77,15 @@ function partDumps(part) {
   const target = /^[jy]q/i.test(name) ? readPart.replace(/(['"]).*?\1/, ' ') : readPart; // jq '.env' 필터는 파일이 아니다
   if (!SECRET_FILE.test(target)) return false;
   if (SEARCH_COMMAND.test(name)) return !isSafeSearch(readPart);
-  if (/^cut/i.test(name) && /\s-f\s*1(?=\s|$)/.test(readPart)) return false; // 키 이름만 출력
+  if (/^cut/i.test(name) && /\s-d\s*['"]?[=:]['"]?\s+-f\s*1(?=\s|$)/.test(readPart)) return false; // 키 이름만 출력
   return DUMP_COMMAND.test(name) && !(/^sed/i.test(name) && /\s(?:-[a-zA-Z]*i|--in-place)/.test(readPart)); // sed -i는 출력 없는 수정
 }
 
 export function dumpsSecretFile(command) {
   // heredoc 본문은 글이라 빼되, 셸·ssh처럼 본문을 실행하는 명령이면 남겨서 검사한다
   const text = command.replace(/^([^\n]*)(<<-?\s*(['"]?)(\w+)\3[^\n]*)\n([\s\S]*?)\n[ \t]*\4(?=\s|$)/gm, (all, before, op) => {
-    const receiver = splitCommands(before).pop() ?? '';
-    return WRAPPER_COMMAND.test(commandName(receiver.split(/\s+/)[0])) ? all : before + op;
+    const runs = splitCommands(before + op).some((c) => WRAPPER_COMMAND.test(commandName(c.replace(/^(?:\w+=\S*\s+)+/, '').split(/\s+/)[0])));
+    return runs ? all : before + op; // cat <<EOF | bash 처럼 뒤에서 실행하는 경우 포함
   });
   const parts = splitCommands(text);
   const substitutions = [...text.matchAll(/\$\(([^()]*)\)/g)].map((m) => m[1]);
@@ -98,7 +98,8 @@ export function dumpsSecretFile(command) {
 export function shouldBlock(toolName, input) {
   if (typeof input?.command === 'string') return dumpsSecretFile(input.command);
   if (toolName === 'Grep') {
-    return input?.output_mode === 'content' && [input.path, input.glob].some((v) => SECRET_FILE.test(v ?? '')) && !isSafePattern(input.pattern ?? '');
+    return input?.output_mode === 'content' && [input.path, input.glob].some((v) => SECRET_FILE.test(v ?? '')) 
+      && (['-A', '-B', '-C', 'context', 'multiline'].some((k) => input[k]) || !isSafePattern(input.pattern ?? '')); // 앞뒤 줄까지 나오면 안전하지 않다
   }
   if (!/read_file|^Read$/.test(toolName)) return false;
   return Object.values(input ?? {}).some((v) => typeof v === 'string' && SECRET_FILE.test(v));
