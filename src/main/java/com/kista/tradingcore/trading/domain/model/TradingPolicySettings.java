@@ -12,8 +12,8 @@ import java.util.Map;
 import java.util.Objects;
 
 // 매매 프로세스가 소유하는 런타임 정책 묶음 — 증권사별 신규 등록 허용 + 전략 타입별 생성 정책.
-// 저장·집행은 trading-core(TradingPolicyService)가, 편집은 root admin이 내부 API(PUT)로 위임한다.
-// root↔trading-core 사이 내부 API body이기도 해서 JDK + shared.kernel 타입만 참조한다(outbound-zero).
+// 저장·집행은 trading-core(TradingPolicyService)가, 편집은 root admin이 TradingPolicyService를 직접 호출해 맡긴다(같은 프로세스).
+// JDK + shared.kernel 타입만 참조한다(outbound-zero).
 public record TradingPolicySettings(
         Map<Broker, BrokerSettings> brokers, // 증권사별 신규 등록 설정 (모든 Broker 키 필수)
         Map<StrategyType, StrategyCreationSettings> strategies // 전략별 신규 생성 설정 (모든 StrategyType 키 필수)
@@ -21,7 +21,7 @@ public record TradingPolicySettings(
     public TradingPolicySettings {
         brokers = immutableEnumMap(Broker.class, brokers, "broker");
         strategies = immutableEnumMap(StrategyType.class, strategies, "strategy");
-        validateTickersWithinCapability(strategies);
+        strategies.forEach((type, settings) -> requireTickersWithinCapability(type, settings.ticker()));
     }
 
     // 현재 운영 동작을 보존하는 기본값 — 저장 행이 없을 때와 신규 enum 상수 백필에 쓰인다
@@ -63,12 +63,11 @@ public record TradingPolicySettings(
     }
 
     // 각 타입 ticker 허용값은 capability 티커의 부분집합 — 관리자가 INFINITE에 DCA 전용 티커를 여는 설정을 저장 시점에 거부
-    private static void validateTickersWithinCapability(Map<StrategyType, StrategyCreationSettings> strategies) {
-        strategies.forEach((type, settings) -> {
-            if (!type.capability().availableTickers().containsAll(settings.ticker().allowedValues())) {
-                throw new IllegalArgumentException(type + " 전략의 ticker 허용값은 전략 유형이 지원하는 종목 안에 있어야 합니다.");
-            }
-        });
+    // 관리자 요청 변환도 같은 검사를 전략별로 불러 거절을 그 전략의 ticker 칸에 붙인다
+    public static void requireTickersWithinCapability(StrategyType type, StrategyFieldSettings<StrategyTicker> ticker) {
+        if (!type.capability().availableTickers().containsAll(ticker.allowedValues())) {
+            throw new IllegalArgumentException(type + " 전략의 ticker 허용값은 전략 유형이 지원하는 종목 안에 있어야 합니다.");
+        }
     }
 
     // 알 수 없는 문자열 키는 JSON 역직렬화에서 거부되고, 누락된 enum 키·null 값은 여기서 거부한다
