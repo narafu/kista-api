@@ -30,13 +30,13 @@ public final class FillSimulator {
     // LOC는 candle.close() 기준으로 fills()와 동일 조건, LIMIT은 low/high, MOO·MOC는 시가·종가 시장가(캡 있는 매수는 MOO=LIMIT, MOC=LOC와 같은 판정)
     // 실물 주문번호가 없으므로 체결에는 계획 주문 leg를 남긴다
     static List<SimulatedFill> simulate(List<PlannedOrder> pendingOrders, DailyCandle candle) {
-        List<SimulatedFill> executions = new ArrayList<>();
+        List<SimulatedFill> fills = new ArrayList<>();
         for (PlannedOrder order : pendingOrders) {
             if (!fillsOhlc(order, candle)) continue;
             BigDecimal fillPrice = isLimitLike(order) ? limitFillPrice(order, candle) : marketFillBasis(order, candle);
-            executions.add(new SimulatedFill(candle.date(), order.direction(), order.quantity(), fillPrice, order.orderLeg()));
+            fills.add(new SimulatedFill(candle.date(), order.direction(), order.quantity(), fillPrice, order.orderLeg()));
         }
-        return executions;
+        return fills;
     }
 
     // LIMIT 체결가 — 시가가 지정가보다 유리하게 열리면(매수: 시가<지정가, 매도: 시가>지정가) 개장 즉시 시가에 체결된다

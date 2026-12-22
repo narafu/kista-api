@@ -3,6 +3,7 @@ package com.kista.tradingcore.stats.application.service;
 import com.kista.shared.kernel.DcaIndicator;
 import com.kista.shared.kernel.OrderDirection;
 import com.kista.shared.kernel.StrategyType;
+import com.kista.shared.platform.time.DailyBarSettlement;
 import com.kista.shared.platform.time.TimeZones;
 import com.kista.tradingcore.broker.adapter.out.marketdata.MarketDataClient;
 import com.kista.tradingcore.broker.domain.model.DailyCandleQuery;
@@ -55,7 +56,7 @@ public class DcaBacktestService {
                     + "넣은 돈 대비 결과는 원금 대비 수익률로 봅니다.";
 
     private final MarketDataClient marketData;              // 과거 일봉 조달 (공용 시세)
-    private final Clock clock;                               // 미정산 당일 봉을 빼는 to 클램프 기준
+    private final Clock clock;                               // 미확정 당일 봉을 빼는 to 클램프 기준
     private final CycleOrderStrategies cycleOrderStrategies; // 전략 capability 라우터 (엔진에 그대로 위임)
     private final MarketCalendarPort marketCalendarPort;     // 조회한 일봉 밖 날짜의 개장 여부 — 실행일 판정 보완
     private final FearGreedHistoryPort fearGreedHistoryPort; // 공포탐욕 조건용 CNN 스냅샷 이력 (root market 구현)
@@ -63,13 +64,13 @@ public class DcaBacktestService {
     public BacktestResult run(DcaBacktestCommand command) {
         validate(command);
 
-        LocalDate latestAllowed = LocalDate.now(clock.withZone(TimeZones.NY)).minusDays(1); // 진행 중인 당일 봉 배제
-        LocalDate to = command.to().isAfter(latestAllowed) ? latestAllowed : command.to();
+        Instant now = clock.instant(); // 종료일·실행일 판정 구간 클램프 기준 — 진행 중인 당일 봉 배제
+        LocalDate to = DailyBarSettlement.clampToSettled(command.to(), now);
         if (command.from().isAfter(to)) {
             throw new IllegalArgumentException("해당 기간의 과거 일봉 데이터가 없습니다.");
         }
         // 체결·평가는 분할 수정 — 시작일 직전 세션(계획 전용)과 종료일 뒤(실행일 판정 전용)까지 한 번에 받는다
-        LocalDate splitTo = min(to.plusDays(SCHEDULE_LOOKAHEAD_DAYS), latestAllowed);
+        LocalDate splitTo = DailyBarSettlement.clampToSettled(to.plusDays(SCHEDULE_LOOKAHEAD_DAYS), now);
         List<DailyCandle> split = candles(command, command.from().minusDays(PLAN_LOOKBACK_DAYS), splitTo, DailyCandleQuery.Adjustment.SPLIT);
         List<DailyCandle> simulated = split.stream().filter(c -> !c.date().isBefore(command.from()) && !c.date().isAfter(to)).toList();
         if (simulated.isEmpty()) {
@@ -84,6 +85,7 @@ public class DcaBacktestService {
         BacktestEngine.Output output = new BacktestEngine(cycleOrderStrategies).runDca(simulated, command, inputs);
 
         List<String> warnings = new ArrayList<>(output.warnings()); // 엔진 경고를 앞, 항상 붙는 안내를 뒤로
+        if (to.isBefore(command.to())) warnings.addFirst(BacktestSummaries.endDateClampWarning(command.to(), simulated.getLast().date()));
         warnings.add(FILL_MODEL_WARNING);
         warnings.add(REFERENCE_PRICE_WARNING);
         warnings.add(BacktestSummaries.COST_WARNING);
@@ -167,9 +169,5 @@ public class DcaBacktestService {
         split.forEach(c -> sessions.add(c.date()));
         indicator.forEach(c -> sessions.add(c.date()));
         return date -> date.isAfter(fetchedUntil) ? marketCalendarPort.isUsSessionOpen(date) : sessions.contains(date);
-    }
-
-    private static LocalDate min(LocalDate a, LocalDate b) {
-        return a.isBefore(b) ? a : b;
     }
 }

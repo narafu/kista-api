@@ -84,10 +84,21 @@ class DcaBacktestServiceTest {
         BacktestResult result = service.run(command(StrategyTicker.UPRO, FROM, "0", null, dailyBuy()));
 
         assertThat(result.dca().cashFlowMode()).isEqualTo(DcaCashFlowMode.DEPOSIT_PER_ROUND); // 미입력 기본값
-        assertThat(result.dca().totalDeposited()).isEqualByComparingTo("1000");
+        assertThat(result.dca().totalDeposited()).isEqualByComparingTo("1010"); // 5회차 × 200 + 첫 회차 캡가 부족분 10
         assertThat(result.summary().totalReturnRate()).isEqualByComparingTo("0"); // 입금은 수익이 아니다
         assertThat(result.points()).hasSize(5);
         assertThat(result.warnings()).anyMatch(w -> w.startsWith("회차마다 입금한 금액은 원금에 더해집니다."));
+    }
+
+    @Test
+    void 종료일이_미래면_마지막_확정_일봉까지_계산하고_안내한다() {
+        when(marketData.dailyCandles(anyString(), any())).thenReturn(flatCandles());
+        DcaBacktestCommand future = new DcaBacktestCommand(StrategyTicker.UPRO, FROM, LocalDate.of(2030, 1, 1), BigDecimal.ZERO,
+                null, null, null, new DcaStrategyConfig(List.of(dailyBuy())));
+
+        BacktestResult result = service.run(future);
+
+        assertThat(result.warnings().getFirst()).isEqualTo("종료일 2030-01-01의 일봉은 아직 확정되지 않아 2025-03-07까지 계산했습니다.");
     }
 
     @Test

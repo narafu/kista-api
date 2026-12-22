@@ -4,6 +4,7 @@ import com.kista.tradingcore.privacy.domain.model.*;
 
 import java.time.LocalDate;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -17,6 +18,9 @@ public interface PrivacyTradePort {
 
     // 당일 기준 매매표 조회 — 미수신 일자면 empty
     Optional<PrivacyTradeBase> findTodayTrade(LocalDate today);
+
+    // 기간 기준 매매표 일괄 조회(백테스트) — KST 거래일 [from, to]에 적용되는 표를 거래일 키로. 미수신 일자는 키 없음
+    Map<LocalDate, PrivacyTradeBase> findTradesBetween(LocalDate fromKstTradeDate, LocalDate toKstTradeDate);
 
     // 관리자 keyset 조회 — 주문 명세 포함, release_date DESC·id DESC. 사이클 경계·연초 재설정 플래그는 종목 전체 이력 기준으로 계산해 채운다
     List<PrivacyTradeBaseView> findPageForAdmin(PrivacyBasePageQuery query);

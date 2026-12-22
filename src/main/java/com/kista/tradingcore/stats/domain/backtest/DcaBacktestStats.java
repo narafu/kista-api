@@ -9,7 +9,8 @@ import java.util.List;
 public record DcaBacktestStats(
         DcaCashFlowMode cashFlowMode,      // 적용한 현금 흐름 방식
         BigDecimal principalReturnRate,    // 원금 대비 수익률 = (최종 자산 − 원금) ÷ 원금 (0.15 = +15%), 원금 0이면 null
-        BigDecimal totalDeposited,         // 회차마다 입금한 금액 합계 (시작 예수금 제외)
+        BigDecimal totalDeposited,         // 회차마다 입금한 금액 합계 (시작 예수금 제외, 부족분 충전 포함)
+        BigDecimal endingCash,             // 마지막 날 남은 예수금 — 조건 미충족 회차 입금·매도 대금이 쌓인 현금
         BigDecimal totalBuyAmount,         // 매수 체결 금액 합계
         int totalBuyQuantity,              // 매수 체결 수량 합계
         BigDecimal averageBuyPrice,        // 평균 매입 단가 = 매수 금액 ÷ 매수 수량, 매수 없으면 null

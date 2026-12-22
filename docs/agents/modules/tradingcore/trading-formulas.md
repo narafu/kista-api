@@ -86,7 +86,7 @@ LOC 매도 가격 = starPointPrice, 쿼터매수 LOC 가격 = starPointPrice −
 - 원문과 일치(2026-11-15 원장 행 5건에서 변경), 대체 경로만 원장 행이다. 미리보기 경로도 같은 조회를 쓴다. 같은 거래일에 저장된 리버스 LOC 매도가 있으면 그 가격을 별지점으로 재사용한다(누락 매수 leg와 값이 어긋나지 않게). 일봉 조회는 확정 봉만 쓴다(마감+16분 전이면 진행 중인 오늘 봉 제외).
 - 쿼터매수는 접수 전 가격 캡 대상이다: 주문가 = min(starPointPrice − 0.01, 현재가 × 1.05), 수량 = floor(round2(deposit/4) ÷ 주문가) — 상세 `workflow-capper.md`.
 - 리버스모드 첫날은 별지점 없이 MOC 매도만 낸다 — 별지점은 2일차부터 계산(`InfiniteKind.computeStarPointPrice`).
-- 백테스트(`InfiniteBacktestKind.STAR_POINT_WINDOW`)도 같은 5개 윈도우 — 두 값은 함께 바꾼다.
+- 백테스트(`InfiniteBacktestKind.STAR_POINT_WINDOW` = `SeedMarketInputs.CLOSES_BEFORE_START`)도 같은 5개 윈도우 — 두 값은 함께 바꾼다. 운영처럼 사이클 경계에서 비우지 않고, 시작 전 확정 종가 5개(분할 수정)로 미리 채운다(2026-12-20, 백테스트 검토 A9). 운영은 RAW 일봉이라 분할일 전후 5거래일만 값이 다를 수 있다.
 - 최신 N건 조회는 Pageable이 건수를 정하는 파생 쿼리로 한다. `findTopN…` 같은 숫자 없는 `Top`/`First`는 PartTree가 1건으로 고정해 별지점이 종가 1개로 계산된 적이 있다(`RepositoryLimitingQueryTest`가 재발 차단).
 
 ## 2. VR (밸류 리밸런싱)

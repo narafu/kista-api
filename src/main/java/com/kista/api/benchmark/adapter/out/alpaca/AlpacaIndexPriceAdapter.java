@@ -1,6 +1,7 @@
 package com.kista.api.benchmark.adapter.out.alpaca;
 
 import com.fasterxml.jackson.annotation.JsonProperty;
+import com.kista.shared.platform.time.DailyBarSettlement;
 import com.kista.shared.platform.time.TimeZones;
 import com.kista.api.benchmark.domain.model.IndexPrice;
 import com.kista.api.benchmark.application.port.output.IndexPriceFeedPort;
@@ -14,15 +15,12 @@ import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
-import java.time.LocalTime;
 import java.util.List;
 
 @Slf4j
 @Component
 @RequiredArgsConstructor
 public class AlpacaIndexPriceAdapter implements IndexPriceFeedPort {
-
-    private static final LocalTime BAR_SETTLED_AT = LocalTime.of(16, 16); // 뉴욕 시각 — 정규 마감 16:00 + 통합 시세 지연 15분 뒤라야 당일 봉이 확정
 
     private final RestClient alpacaRestClient;
     private final AlpacaProperties alpacaProperties;
@@ -53,7 +51,7 @@ public class AlpacaIndexPriceAdapter implements IndexPriceFeedPort {
         // 뉴욕 오늘 봉은 16:16 전이면 진행 중이라 버린다 — 조기 마감일도 보수적으로 같은 시각을 쓰고, 버린 날은 다음 동기화(from=최대일+1)가 받는다
         Instant now = clock.instant();
         LocalDate nyToday = LocalDate.ofInstant(now, TimeZones.NY);
-        boolean todayUnsettled = now.isBefore(nyToday.atTime(BAR_SETTLED_AT).atZone(TimeZones.NY).toInstant());
+        boolean todayUnsettled = !DailyBarSettlement.isSettled(nyToday, now);
         return bars.stream()
                 .filter(bar -> validClose(symbol, bar))
                 .map(bar -> new IndexPrice(

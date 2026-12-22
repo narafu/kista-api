@@ -19,6 +19,10 @@ interface PrivacyTradeBaseJpaRepository extends JpaRepository<PrivacyTradeBaseEn
     @EntityGraph(attributePaths = "orders")
     Optional<PrivacyTradeBaseEntity> findWithOrdersByReleaseDateAndTicker(LocalDate releaseDate, StrategyTicker ticker);
 
+    @EntityGraph(attributePaths = "orders")
+    List<PrivacyTradeBaseEntity> findWithOrdersByReleaseDateBetweenAndTicker(LocalDate fromReleaseDate, LocalDate toReleaseDate,
+                                                                             StrategyTicker ticker);
+
     // N+1 방지: id 목록의 마스터를 주문(orders)과 함께 한 번에 로드
     @EntityGraph(attributePaths = "orders")
     List<PrivacyTradeBaseEntity> findWithOrdersByIdIn(Collection<UUID> ids);

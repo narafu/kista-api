@@ -7,6 +7,7 @@ import com.kista.tradingcore.stats.domain.model.ReturnMetrics;
 
 import java.math.BigDecimal;
 import java.math.MathContext;
+import java.time.LocalDate;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.List;
@@ -19,6 +20,11 @@ final class BacktestSummaries {
     private static final BigDecimal HUNDRED = BigDecimal.valueOf(100); // 투자지수 기준값
 
     private BacktestSummaries() {}
+
+    // 종료일 클램프 안내 — 요청 종료일의 일봉이 아직 확정되지 않아 마지막 확정 일봉까지만 계산했다
+    static String endDateClampWarning(LocalDate requestedTo, LocalDate lastCandle) {
+        return "종료일 " + requestedTo + "의 일봉은 아직 확정되지 않아 " + lastCandle + "까지 계산했습니다.";
+    }
 
     // 수익률 지표는 적립·인출을 뺀 시간가중수익률(TWR) — 벤치마크 화면(InvestmentIndexCalculator)과 같은 정의
     static BacktestSummary summarize(BacktestEngine.Output output) {

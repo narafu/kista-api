@@ -129,6 +129,21 @@ class PrivacyTradePersistenceAdapterDbTest extends DataJpaTestBase {
                 all.subList(3, 6).stream().map(PrivacyTradeBaseView::id).toList());
     }
 
+    @Test
+    void 기간_조회는_SOXL_기준표를_적용_거래일_키로_주문과_함께_돌려준다() {
+        // 거래일 2098-01-06 ~ 2098-03-03 → 발행일 2098-01-05 ~ 2098-03-02 (TQQQ 행·구간 밖 발행일 제외)
+        var trades = adapter.findTradesBetween(LocalDate.of(2098, 1, 6), LocalDate.of(2098, 3, 3));
+
+        assertThat(trades).containsOnlyKeys(LocalDate.of(2098, 1, 6), LocalDate.of(2098, 2, 3), LocalDate.of(2098, 3, 3));
+        assertThat(trades.get(LocalDate.of(2098, 1, 6)).trades()).singleElement().satisfies(t -> {
+            assertThat(t.tradeDate()).isEqualTo(LocalDate.of(2098, 1, 6));
+            assertThat(t.ticker()).isEqualTo(StrategyTicker.SOXL);
+        });
+        // 단건 조회와 같은 표
+        assertThat(trades.get(LocalDate.of(2098, 2, 3)))
+                .isEqualTo(adapter.findTodayTrade(LocalDate.of(2098, 2, 3)).orElseThrow());
+    }
+
     private void insert(String releaseDate, String ticker, String cycleStart) {
         UUID id = UUID.randomUUID();
         jdbcTemplate.update(
