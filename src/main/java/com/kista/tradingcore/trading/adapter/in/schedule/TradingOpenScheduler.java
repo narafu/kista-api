@@ -4,7 +4,6 @@ import com.kista.shared.platform.scheduling.SchedulerJobRunner;
 import com.kista.shared.platform.scheduling.SchedulerLockService;
 import com.kista.shared.platform.time.TimeZones;
 import com.kista.tradingcore.calendar.application.port.output.MarketCalendarPort;
-import com.kista.tradingcore.calendar.domain.model.KstTradeDates;
 import com.kista.tradingcore.trading.application.service.TradingExecutionFacade;
 import com.kista.tradingcore.trading.application.port.output.HeartbeatPort;
 import com.kista.tradingcore.trading.application.port.output.StrategyPort;
@@ -26,10 +25,11 @@ import java.time.Duration;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
-import java.time.ZonedDateTime;
 import java.util.HashMap;
 import java.util.Map;
+import java.util.Optional;
 import java.util.concurrent.ScheduledFuture;
+import java.util.stream.Stream;
 
 // 미 정규장 개장 시 order 전량 생성 + INFINITE 지정가 매도 선접수 + 예수금 부족 사용자 알람
 // 개장 단계(TradingBatchStep OPEN_PLACE)는 cron이 아니라 거래일마다 실제 개장 시각(us_market_sessions.open_at)에 TaskScheduler로 1회 예약된다(06 T3)
@@ -141,25 +141,38 @@ public class TradingOpenScheduler {
         }
     }
 
-    // 수동 트리거 — 개장 접수 창 안에서만 체크포인트와 무관하게 실행한다. 창 밖·휴장이면 접수하지 않고 관리자에게 알린다(락 획득 뒤 판정)
+    // 수동 트리거 — 지금 개장 접수 창(개장 ~ min(마감 30분 전, 거래일 04:30 KST)) 안인 거래일만 체크포인트와 무관하게 실행한다
+    // 창은 오늘·내일 거래일 중 하나에만 열린다(저녁 개장 뒤 = 내일, 자정 뒤 = 오늘). 둘 다 아니면 실행하지 않고 관리자에게 알린다
+    // 판정은 락을 잡기 전에 한다 — 거절이 락을 남겨 자동 개장을 막지 않게. 실행이 실패하면 tryRunJob이 락을 바로 푼다
     public void runNow() throws InterruptedException {
-        LocalDate tradeDate = KstTradeDates.nextTradeDate(ZonedDateTime.now(clock.withZone(TimeZones.KST)));
-        serialExecutor.run(() -> schedulerLockService.tryRunJob(TradingBatchJob.OPEN.lockName(), LOCK_TTL, () -> {
-            switch (openStep(tradeDate, TradingBatchStep.Trigger.MANUAL)) {
-                case TradingBatchStep.Decision.Run _ -> { }
-                case TradingBatchStep.Decision.Missed missed -> {
-                    alert(missed.alert());
-                    return false;
-                }
-                default -> {
-                    alert("[개장 접수 불가] 휴장 — 거래일 " + tradeDate);
-                    return false;
-                }
-            }
-            return jobRunner.run("장 개시 스케쥴러 수동",
-                    () -> contextFactory.buildAll(strategyPort.findAllActive(userProfilePort.findActiveUserIds())),
-                    contexts -> useCase.placeOpen(contexts, tradeDate));
-        }));
+        serialExecutor.run(() -> {
+            Optional<LocalDate> tradeDate = manualTradeDate();
+            if (tradeDate.isEmpty()) return;
+            schedulerLockService.tryRunJob(TradingBatchJob.OPEN.lockName(), LOCK_TTL, () ->
+                    jobRunner.run("장 개시 스케쥴러 수동",
+                            () -> contextFactory.buildAll(strategyPort.findAllActive(userProfilePort.findActiveUserIds())),
+                            contexts -> useCase.placeOpen(contexts, tradeDate.get())));
+        });
+    }
+
+    // 지금 개장 창이 열린 거래일 — 없거나 세션을 읽지 못하면 관리자에게 알리고 empty
+    private Optional<LocalDate> manualTradeDate() {
+        LocalDate today = LocalDate.now(clock.withZone(TimeZones.KST));
+        try {
+            Optional<LocalDate> tradeDate = Stream.of(today, today.plusDays(1))
+                    .filter(date -> manualOpenStep(date) instanceof TradingBatchStep.Decision.Run).findFirst();
+            if (tradeDate.isEmpty()) alert("[개장 수동 실행 불가] 개장 창 밖 또는 휴장 — 시각 " + clock.instant());
+            return tradeDate;
+        } catch (RuntimeException e) {
+            report("개장 세션 조회 실패 — 수동 실행 (" + today + ")", e);
+            return Optional.empty();
+        }
+    }
+
+    // 수동은 체크포인트를 보지 않으므로 읽지 않는다
+    private TradingBatchStep.Decision manualOpenStep(LocalDate tradeDate) {
+        return new TradingBatchStep(TradingBatchStep.Kind.OPEN_PLACE, tradeDate).decide(
+                marketCalendarPort.findSession(tradeDate), Optional.empty(), clock.instant(), TradingBatchStep.Trigger.MANUAL);
     }
 
     // 재기동 재개 — 이전 프로세스 락을 인수해 개장 배치 재실행 (AT_OPEN slot 멱등, 개장 뒤라 즉시 접수)

@@ -61,6 +61,7 @@ public record TradingBatchStep(Kind kind, LocalDate tradeDate) {
         Instant closeAt = session.get().closeAt();
         TradingBatchPhase current = phase.orElse(null);
         return switch (kind) {
+            // 수동 실행도 창은 자동과 같다 — 체크포인트만 보지 않아 DONE 뒤에도 다시 돈다(슬롯 멱등)
             case OPEN_PLACE -> trigger == Trigger.MANUAL ? manualOpenPlace(session.get(), now) : openPlace(session.get(), current, now);
             case CLOSE_PLACE -> trigger == Trigger.MANUAL ? manualClosePlace(closeAt, now) : closePlace(closeAt, current, now);
             case CLOSE_REPORT -> closeReport(closeAt, current, now);
