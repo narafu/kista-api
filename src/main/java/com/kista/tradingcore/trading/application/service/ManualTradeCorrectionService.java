@@ -1,6 +1,7 @@
 package com.kista.tradingcore.trading.application.service;
 import java.util.NoSuchElementException;
 import com.kista.tradingcore.calendar.application.port.output.MarketCalendarPort;
+import com.kista.tradingcore.calendar.application.service.SessionTradeDates;
 import com.kista.tradingcore.trading.application.service.support.CycleCloser;
 import com.kista.tradingcore.trading.application.service.support.SelectionChain;
 
@@ -33,6 +34,7 @@ import org.springframework.transaction.annotation.Transactional;
 import java.util.ArrayList;
 import java.time.Clock;
 import java.time.LocalDate;
+import java.time.ZonedDateTime;
 import java.util.List;
 import java.util.Set;
 import java.util.TreeSet;
@@ -65,14 +67,15 @@ public class ManualTradeCorrectionService {
         StrategyCycle currentCycle = strategyCyclePort.requireLatestByStrategyId(strategy.id());
         // 사이클 행 잠금 — 동시에 들어온 같은 보정(원 요청 + 재시도)이 중복 검사를 함께 통과하지 않도록 직렬화
         strategyCyclePort.lockForUpdate(currentCycle.id());
+        if (currentCycle.isEnded()) {
+            throw new IllegalStateException("이미 종료된 사이클은 수동 체결 보정을 지원하지 않습니다.");
+        }
+        rejectTradeDatesOutsideCycle(command, currentCycle);
         rejectDuringReportWindow(account, strategy);
         rejectDuplicateFills(command, currentCycle);
         rejectUnidentifiedFillsBeforeReport(command, account, strategy);
         CyclePosition latest = cyclePositionPort.findLatestOne(currentCycle.id())
                 .orElseThrow(() -> new NoSuchElementException("최신 포지션 이력이 없습니다: cycleId=" + currentCycle.id()));
-        if (currentCycle.isEnded()) {
-            throw new IllegalStateException("이미 종료된 사이클은 수동 체결 보정을 지원하지 않습니다.");
-        }
 
         AccountBalance balance = latest.toBalance();
         boolean endsCycleOnLiquidation = strategy.type().capability().endsCycleOnLiquidation();
@@ -109,12 +112,26 @@ public class ManualTradeCorrectionService {
         orderPort.saveAll(manualOrders);
         eventPublisher.publishEvent(new StrategyCapitalChangedEvent(command.userId())); // FILLED 주문·스냅샷 추가 — stats 캐시 무효화
 
-        // trading 쪽 독립 감사 기록 — admin 프록시(AdminTradeCorrectionService.auditLogPort)와 별개로,
-        // 내부 엔드포인트를 직접 호출한 경우에도 trading 로그에는 반드시 남긴다
+        // trading 쪽 처리 로그 — 관리자 감사 기록(AdminTradeCorrectionService.auditLogPort, 같은 트랜잭션)과 별개로 운영 로그에도 남긴다
         log.info("[strategyId={}] [accountId={}] [userId={}] 수동 체결 보정 처리: fillCount={}, holdings={}, cycleEnded={}",
                 strategy.id(), account.id(), command.userId(), command.fills().size(), balance.holdings(), cycleEnded);
 
         return buildResult(account, strategy, command, balance, updatedStrategy, cycleEnded);
+    }
+
+    // 체결일 범위 — 아직 오지 않은 거래일 체결과 현재 사이클 시작일 이전 체결은 이 사이클 원장에 넣지 않는다
+    // 이전 사이클 체결을 현재 사이클 포지션에 더하면 평단·보유가 어긋나고, 오지 않은 날짜는 마감 리포트·중복 검사 기준을 비켜 간다.
+    // 시작일 당일 체결은 이전 사이클 것인지 날짜만으로 가릴 수 없어 받는다(관리자가 확인한다)
+    private void rejectTradeDatesOutsideCycle(ManualTradeCorrectionCommand command, StrategyCycle currentCycle) {
+        LocalDate latestTradeDate = SessionTradeDates.tradeDateCandidates(ZonedDateTime.now(clock)).getLast(); // 진행 중 세션의 거래일은 오늘 또는 내일
+        for (ManualTradeCorrectionCommand.Fill fill : command.fills()) {
+            if (fill.tradeDate().isAfter(latestTradeDate)) {
+                throw new IllegalArgumentException("아직 오지 않은 거래일(미래 날짜)의 체결은 보정할 수 없습니다.");
+            }
+            if (fill.tradeDate().isBefore(currentCycle.startDate())) {
+                throw new IllegalArgumentException("현재 사이클 시작일 이전의 체결은 보정할 수 없습니다.");
+            }
+        }
     }
 
     // 마감 리포트 창(오늘 postClose 이후 ~ 리포트 마커 전) 거절 — 리포트는 postClose 이후 읽은 최신 포지션 잔고에 브로커 호출(수 초) 뒤 체결을 반영해 새 행을 append하므로,
