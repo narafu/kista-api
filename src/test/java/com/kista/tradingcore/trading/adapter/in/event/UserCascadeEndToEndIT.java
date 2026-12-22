@@ -133,7 +133,7 @@ class UserCascadeEndToEndIT {
         assertThat(cascadePublicationStatus()).isEqualTo("FAILED");
         assertThat(cascadePublicationAttempts()).isEqualTo(1);
 
-        ReflectionTestUtils.invokeMethod(context.getBean("userEventResubmitScheduler"), "resubmitFailedCascadeAndSyncEvents");
+        ReflectionTestUtils.invokeMethod(context.getBean("userEventResubmitScheduler"), "resubmitFailedEvents");
 
         verify(errorReportPort, atLeastOnce()).reportError(any());
         assertThat(jdbcTemplate.queryForObject("SELECT deleted_at IS NOT NULL FROM trading.accounts WHERE id = ?", Boolean.class, accountId)).isTrue();

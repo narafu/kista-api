@@ -18,7 +18,7 @@ for pair in ${HOOK_ROLES:-}; do
       || { echo "::error::${schema}.event_publication 조회 실패 — 고아 여부를 판정할 수 없어 차단(fail-closed). 확인 후 kista-infra Reconcile App force=true로 우회"; exit 1; }
     if ! out=$(EPR_REF="$sha" bash "$dir/epr-orphans.sh" <<<"$pending"); then
       echo "$out"
-      echo "::error::미완료 EPR row가 ${role}(${sha:0:8})에 없는 이벤트·리스너를 참조 — 런북대로 ${schema}.event_publication 정리 후 재실행"
+      echo "::error::미완료 EPR row가 ${role}(${sha:0:8})에 없거나 재시도하지 않는 이벤트·리스너를 참조 — 런북대로 ${schema}.event_publication 정리 후 재실행"
       rc=1
     fi
   done

@@ -46,11 +46,12 @@ public class PrivacyService {
             eventPublisher.publishEvent(new PrivacyAlertRaisedEvent(PrivacyAlertRaisedEvent.Severity.BLOCKING, message));
             throw new IllegalArgumentException(message);
         }
+        PrivacyTradeSaveResult result = privacyTradePort.saveBaseWithOrders(command);
         if (report.hasIssues()) {
-            // 경고는 저장을 막지 않고 알림만 — 발행 후 정상 저장 진행
+            // 경고는 저장한 뒤에 알린다 — 알림 실패가 저장을 막지 않고, 저장되지 않은 기준표의 경고도 보내지 않는다
             eventPublisher.publishEvent(new PrivacyAlertRaisedEvent(
                     PrivacyAlertRaisedEvent.Severity.WARNING, "[PRIVACY] 기준 매매표 경고: " + report.summary()));
         }
-        return privacyTradePort.saveBaseWithOrders(command);
+        return result;
     }
 }

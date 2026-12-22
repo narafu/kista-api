@@ -2,10 +2,9 @@ package com.kista.tradingcore.trading.adapter.in.event;
 
 import com.kista.shared.kernel.UserDeletedEvent;
 import com.kista.tradingcore.trading.application.service.UserTradingDataEraseService;
+import com.kista.shared.platform.event.DurableEventListener;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
-import org.springframework.transaction.event.TransactionPhase;
-import org.springframework.transaction.event.TransactionalEventListener;
 
 // 사용자 탈퇴 cascade — trading-core의 UserDeletedEvent 구독자를 이 리스너 하나로 모은다.
 // 1) 계좌마다 전략 PAUSED + 증권사 미체결 취소(계좌 단건 삭제 AccountService.delete와 같은 정리, 실패는 관리자 알림 후 계속)
@@ -21,8 +20,7 @@ public class TradingUserCascadeListener {
 
     private final UserTradingDataEraseService eraser; // 단계별 트랜잭션 경계를 가진 정리 유스케이스
 
-    // fallbackExecution — 발행(UserCascadeDeleter)은 트랜잭션 안이지만, 트랜잭션 밖 발행이 생겨도 조용히 버려지지 않게 한다
-    @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT, fallbackExecution = true)
+    @DurableEventListener
     public void onUserDeleted(UserDeletedEvent event) {
         eraser.cancelOpenOrders(event.userId());
         eraser.erase(event.userId());

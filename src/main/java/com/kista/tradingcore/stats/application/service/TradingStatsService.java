@@ -112,7 +112,7 @@ public class TradingStatsService {
 
     // 투자금 추가·인출·시드 수정·VR 재설정·체결 보정·재개·삭제 — 트랜잭션 동기화가 활성이면 커밋 뒤(afterCommit)에, 아니면 즉시 그 사용자 캐시를 비운다.
     // 삭제(StrategyService.delete)는 NOT_SUPPORTED지만 동기화는 활성(SYNCHRONIZE_ALWAYS)이라 무효화가 메서드 스코프 종료 시점에 실행된다.
-    // @TransactionalEventListener는 모듈리스 event_publication 행을 남겨 메모리 캐시 무효화엔 과하므로 @EventListener + 동기화 콜백을 쓴다
+    // 메서드 스코프 종료 시점까지 맞추려고 @TransactionalEventListener 대신 @EventListener + 동기화 콜백을 쓴다
     @EventListener
     void onStrategyCapitalChanged(StrategyCapitalChangedEvent event) {
         UUID userId = event.userId();

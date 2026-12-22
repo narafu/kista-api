@@ -52,3 +52,17 @@ check() { printf '%s\n' "$1" | bash "$SCRIPT"; }
 ' '$row' | bash '$SCRIPT'"
   [ "$status" -eq 1 ]
 }
+
+@test "DurableEventListener가 있는 커밋에서는 그 애너테이션이 없는 리스너의 row를 차단" {
+  mkdir -p src/main/java/com/kista/platform
+  echo "public @interface DurableEventListener {}" > src/main/java/com/kista/platform/DurableEventListener.java
+  printf 'class CycleEndedNotifier {\n    @DurableEventListener\n    @Transactional\n    void onCascade(CycleEndedEvent e) {}\n\n    @TransactionalEventListener\n    void onCycleEnded(CycleEndedEvent e) {}\n}\n' \
+    > src/main/java/com/kista/tradingnotify/CycleEndedNotifier.java
+  git add -A
+  git -c user.email=t@t -c user.name=t commit -qm durable
+  run check "com.kista.trading.event.CycleEndedEvent|com.kista.tradingnotify.CycleEndedNotifier.onCascade(com.kista.trading.event.CycleEndedEvent)"
+  [ "$status" -eq 0 ]
+  run check "com.kista.trading.event.CycleEndedEvent|com.kista.tradingnotify.CycleEndedNotifier.onCycleEnded(com.kista.trading.event.CycleEndedEvent)"
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"재시도하지 않는 리스너 com.kista.tradingnotify.CycleEndedNotifier.onCycleEnded"* ]]
+}

@@ -24,8 +24,10 @@ import java.util.Optional;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
@@ -129,5 +131,16 @@ class TradingReportNotifierTest {
         notifier.onTradingReportReady(event);
 
         verify(tradeEventPublisher, times(2)).notifyTrade(eq(PROFILE.userId()), any());
+    }
+
+    @Test
+    void SSE_발행이_실패해도_결산은_한_번만_보내고_발행자에게_예외를_던지지_않는다() {
+        TradingReportNotifier notifier = new TradingReportNotifier(userNotificationAdapter, tradeEventPublisher, userProfilePort, FixedClockTestConfig.FIXED);
+        doThrow(new IllegalStateException("Redis 연결 실패")).when(tradeEventPublisher).notifyTrade(any(), any());
+        TradingReportReadyEvent event = new TradingReportReadyEvent(USER_ID, ACCOUNT_ID, STRATEGY_ID, ACCOUNT_NICKNAME, REPORT, List.of(buyLeg()), true);
+
+        assertThatCode(() -> notifier.onTradingReportReady(event)).doesNotThrowAnyException();
+
+        verify(userNotificationAdapter, times(1)).notifyTradingReport(PROFILE, ACCOUNT_NICKNAME, REPORT);
     }
 }

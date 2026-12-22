@@ -28,8 +28,8 @@ class PrivacyAlertNotifierTest {
 
     @Test
     void warningSeverity_routesToNotifyInfo() {
-        notifier().onPrivacyAlert(new PrivacyAlertRaisedEvent(PrivacyAlertRaisedEvent.Severity.WARNING, "경고 메시지"));
+        notifier().onPrivacyAlert(new PrivacyAlertRaisedEvent(PrivacyAlertRaisedEvent.Severity.WARNING, "수량 < 1 & 경고"));
 
-        verify(notifyAdapter).notifyInfo("경고 메시지");
+        verify(notifyAdapter).notifyInfo("수량 &lt; 1 &amp; 경고");
     }
 }

@@ -6,6 +6,7 @@ import com.kista.shared.platform.scheduling.SchedulerLockService;
 import com.kista.tradingcore.account.application.event.ApiKeyExpiringEvent;
 import com.kista.tradingcore.account.application.port.output.AccountPort;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import com.kista.shared.platform.role.ConditionalOnWorkerRole;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.scheduling.annotation.Scheduled;
@@ -17,6 +18,7 @@ import java.time.LocalDate;
 import java.util.Set;
 
 // 증권사 API 키 만료 일일 점검 — 30·7·0일 전에만 알림 이벤트 발행
+@Slf4j
 @Component
 @RequiredArgsConstructor
 @ConditionalOnWorkerRole // web role(kista-api)에서는 미등록 — 운영 DB·텔레그램 중복 실행 방지
@@ -39,8 +41,13 @@ public class ApiKeyExpiryScheduler {
         accountPort.findAll().stream().filter(a -> a.broker().isApiKeyExpiring() && a.apiKeyExpiresAt() != null).forEach(a -> {
             ApiKeyExpiry expiry = ApiKeyExpiry.of(a.apiKeyExpiresAt(), today); // 만료일·남은 일수는 계좌 응답과 같은 판정
             if (NOTIFY_DAYS_LEFT.contains(expiry.daysLeft())) {
-                eventPublisher.publishEvent(new ApiKeyExpiringEvent(
-                        a.userId(), a.id(), a.nickname(), a.broker(), expiry.expiresOn(), expiry.daysLeft()));
+                // 리스너가 동기로 돌아 예외가 여기로 올라온다 — 한 계좌 실패가 나머지 계좌 알림을 막지 않게 격리
+                try {
+                    eventPublisher.publishEvent(new ApiKeyExpiringEvent(
+                            a.userId(), a.id(), a.nickname(), a.broker(), expiry.expiresOn(), expiry.daysLeft()));
+                } catch (RuntimeException e) {
+                    log.error("[accountId={}] API 키 만료 알림 실패", a.id(), e);
+                }
             }
         });
     }

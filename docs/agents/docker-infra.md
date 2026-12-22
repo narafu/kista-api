@@ -119,7 +119,12 @@ docker exec kista-api-postgres-1 pg_restore -U kista -d kistadb --data-only --di
 ```
 
 ### 배포 직전 EPR 정리 런북
-**자동 검사**: kista-infra `Reconcile App`이 서버 적용 직전 이 레포 `deploy/hooks/pre-apply.sh`를 실행한다 — 이미지가 바뀌는 role이 kista-worker면 `public.event_publication`과 레거시 `trading.event_publication`(3 role 시절 잔여 row)의 미완료 row를 조회해, 이벤트 클래스·리스너 클래스·리스너 메서드가 **그 role의 배포 대상 커밋** 소스에 있는지 확인하고(`epr-orphans.sh`, `EPR_REF`) 없으면 적용을 막는다(조회 실패도 차단). 막히면 아래 절차로 정리한 뒤 앱 커밋의 deploy 잡을 Re-run(또는 kista-infra `Reconcile App` 재실행). 긴급 우회는 kista-infra Actions에서 `Reconcile App`을 직접 실행해 `force=true`와 `config`·`roles`에 목표 SHA를 넣는다(비우면 state 유지라 "변경 없음"으로 끝난다). 이 레포 Server Deploy에는 force 입력이 없다 — App 토큰의 force는 infra가 거부한다. 소스 존재만 보므로 이벤트 필드 구조 변경(역직렬화 불일치)은 잡지 못한다.
+**자동 검사**: kista-infra `Reconcile App`이 서버 적용 직전 이 레포 `deploy/hooks/pre-apply.sh`를 실행한다 — 이미지가 바뀌는 role이 kista-worker면 `public.event_publication`과 레거시 `trading.event_publication`(3 role 시절 잔여 row)의 미완료 row를 조회해, 이벤트 클래스·리스너 클래스·리스너 메서드가 **그 role의 배포 대상 커밋** 소스에 있는지 확인하고(`epr-orphans.sh`, `EPR_REF`) 없거나 `@DurableEventListener`가 없는 리스너(알림 — 재발행이 찾지 못해 계속 실패한다)면 적용을 막는다(조회 실패도 차단). 막히면 아래 절차로 정리한 뒤 앱 커밋의 deploy 잡을 Re-run(또는 kista-infra `Reconcile App` 재실행). 긴급 우회는 kista-infra Actions에서 `Reconcile App`을 직접 실행해 `force=true`와 `config`·`roles`에 목표 SHA를 넣는다(비우면 state 유지라 "변경 없음"으로 끝난다). 이 레포 Server Deploy에는 force 입력이 없다 — App 토큰의 force는 infra가 거부한다. 소스 존재만 보므로 이벤트 필드 구조 변경(역직렬화 불일치)은 잡지 못한다.
+
+**알림 EPR 제외(`fix/notify-delivery`) 첫 배포**: 배포 직전 아래 결과에 알림 리스너 행이 없어야 한다(있으면 확인 뒤 삭제 — 재시도 포기). 교체 중 옛 이미지가 행을 남길 수 있어 kista-web·kista-worker가 모두 바뀐 뒤 한 번 더 조회한다. 이미지를 되돌리면 옛 방식(모든 리스너가 행을 남김)으로 돌아간다.
+```sql
+SELECT event_type, listener_id, status, publication_date FROM public.event_publication WHERE completion_date IS NULL;
+```
 
 이벤트 클래스 또는 리스너(`@TransactionalEventListener`/`@EventListener` 메서드 소유 클래스)를 다른 패키지로 옮기거나 개명한 커밋은, 재발행 role(kista-worker, `public.event_publication`)의 이미지 교체 **직전**에 옛 이름으로 남은 미완료 row를 확인·삭제한다. 삭제된 미완료 알림은 유실되므로 필요하면 배포 공지에 명시한다. `completion_date`를 채워 "완료"로 위장하는 방식은 리스너 실행 없이 완료 처리되므로 금지.
 
