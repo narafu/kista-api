@@ -35,7 +35,7 @@ final class TestCycleOrderComputers {
                         orderPort, alpaca, marketCalendarPort),
                 new VrKind(strategyCycleVrPort, strategyVrDetailPort, orderPort, cyclePositionPort,
                         cycleCapitalEventPort, marketCalendarPort, null),
-                new PrivacyKind(cyclePositionPort),
+                new PrivacyKind(),
                 new DcaKind(null)));
     }
 

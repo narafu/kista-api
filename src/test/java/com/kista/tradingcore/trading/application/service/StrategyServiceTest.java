@@ -174,7 +174,7 @@ class StrategyServiceTest {
                         orderPort, marketData, marketCalendarPort),
                 new VrKind(strategyCycleVrPort, strategyVrDetailPort, orderPort, cyclePositionPort,
                         cycleCapitalEventPort, marketCalendarPort, vrStrategyDetailService),
-                new PrivacyKind(cyclePositionPort),
+                new PrivacyKind(),
                 new DcaKind(dcaDetailPort)));
         StrategyCreationService creationService = new StrategyCreationService(
                 strategyPort,

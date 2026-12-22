@@ -94,7 +94,8 @@ class BuyOrderPriceCapper {
     }
 
     // 재캡 결과를 원장 예산(자기 스코프 원본 BUY를 되돌린 금액)에 맞춘다 — 전략 원장 초과 방지
-    // 축소(INFINITE=보정 생략, VR=싼 단부터 rung 절단, PRIVACY=비싼 매수부터 수량 축소)로도 못 담으면 null — 기존 PLANNED 원본을 그대로 둔다(base 공식은 불변)
+    // 축소(INFINITE=보정 생략, VR=싼 단부터 rung 절단)로도 못 담으면 null — 기존 PLANNED 원본을 그대로 둔다(base 공식은 불변)
+    // PRIVACY는 캡이 가격만 내려 총액이 늘지 않으므로 여기 오지 않는다
     private List<PlannedOrder> fitToBudget(TradingAccount account, CycleOrderStrategy<?> strategy,
                                            List<PlannedOrder> corrected, BigDecimal budget) {
         if (AccountBalance.buyTotal(corrected).compareTo(budget) <= 0) return corrected;
