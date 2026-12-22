@@ -66,7 +66,7 @@ class CycleCloserTest {
         // 사이클 종료 기록 — 종료금액=deposit, 종료일자=tradeDate
         verify(strategyCyclePort).markEnded(cycle.id(), balance.deposit(), tradeDate);
         // 조건부 pause — 전체 save는 동시 보관(ARCHIVED)을 덮어쓸 수 있다
-        verify(strategyPort).pause(strategyId);
+        verify(strategyPort).updateStatusUnlessArchived(strategyId, StrategyStatus.PAUSED);
         verify(strategyPort, never()).save(any());
         assertThat(result.strategy()).isEqualTo(pausedStrategy);
         assertThat(result.ended()).isTrue();

@@ -135,7 +135,7 @@ class ManualTradeCorrectionServiceTest {
         assertThat(result.strategyStatus()).isEqualTo(StrategyStatus.PAUSED);
         verify(orderPort).saveAll(any());
         verify(strategyCyclePort).markEnded(CYCLE_ID, new BigDecimal("7200.05"), LocalDate.of(2026, 7, 1));
-        verify(strategyPort).pause(STRATEGY_ID);
+        verify(strategyPort).updateStatusUnlessArchived(STRATEGY_ID, StrategyStatus.PAUSED);
         // 청산 발생 → 사이클 종료 이벤트 발행
         verify(eventPublisher).publishEvent(any(CycleEndedEvent.class));
         verify(eventPublisher).publishEvent(any(StrategyCapitalChangedEvent.class)); // stats 캐시 무효화
