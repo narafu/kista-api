@@ -37,7 +37,7 @@ public record AdminManualTradeCorrectionRequest(
             @Schema(description = "체결 거래일 (KST)")
             @NotNull(message = "체결 거래일은 필수입니다.") LocalDate tradeDate,
             @Schema(description = "매매 방향", example = "BUY")
-            @NotNull(message = "매매 방향은 필수입니다.") String direction,
+            @NotNull(message = "매매 방향은 필수입니다.") OrderDirection direction,
             @Schema(description = "체결 수량 (정수)")
             @NotNull(message = "체결 수량은 필수입니다.") @Positive(message = "체결 수량은 0보다 커야 합니다.") BigDecimal quantity,
             @Schema(description = "체결 가격")
@@ -50,7 +50,7 @@ public record AdminManualTradeCorrectionRequest(
         public TradeCorrectionRequest.Fill toCommand() {
             return new TradeCorrectionRequest.Fill(
                     tradeDate,
-                    OrderDirection.valueOf(direction),
+                    direction,
                     quantity,
                     price,
                     externalOrderId,

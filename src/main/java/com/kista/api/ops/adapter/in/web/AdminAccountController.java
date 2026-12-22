@@ -21,6 +21,7 @@ import com.kista.api.ops.application.service.AdminService;
 import com.kista.shared.platform.role.EngineEndpoint;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
+import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -84,7 +85,7 @@ public class AdminAccountController {
     public void updateStrategyStatus(
             @PathVariable UUID accountId,
             @PathVariable UUID strategyId,
-            @RequestBody StrategyStatusRequest body,
+            @Valid @RequestBody StrategyStatusRequest body,
             @AuthenticationPrincipal UUID adminId) {
         switch (body.status()) {
             case ACTIVE -> adminStrategy.resumeStrategy(adminId, accountId, strategyId);

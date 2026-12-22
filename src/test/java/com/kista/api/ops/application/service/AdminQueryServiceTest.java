@@ -333,4 +333,21 @@ class AdminQueryServiceTest {
                 .externalOrderId("E1")
                 .build();
     }
+
+    @Test
+    void getAnomalies_비활성_기준일수가_1보다_작으면_IAE() {
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> service.getAnomalies(0))
+                .isInstanceOf(IllegalArgumentException.class);
+        org.mockito.Mockito.verifyNoInteractions(accountPort, orderPort);
+    }
+
+    // 7일이면 오늘을 포함한 7일 — 6일 전부터 오늘까지
+    @Test
+    void getAnomalies_오늘을_포함한_기준일수만큼_거래를_조회한다() {
+        LocalDate today = LocalDate.now(clock);
+
+        service.getAnomalies(7);
+
+        verify(orderPort).findDistinctAccountIdsByTradeDateBetween(today.minusDays(6), today);
+    }
 }
