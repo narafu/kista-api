@@ -28,6 +28,7 @@ import com.kista.tradingcore.trading.application.port.output.OrderPort;
 import com.kista.tradingcore.trading.application.port.output.StrategyCyclePort;
 import com.kista.tradingcore.trading.application.port.output.StrategyPort;
 import com.kista.tradingcore.trading.application.service.support.OwnedStrategy;
+import com.kista.tradingcore.matching.domain.strategy.CycleOrderStrategies;
 import com.kista.tradingcore.matching.domain.strategy.CycleOrderStrategy;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -58,6 +59,7 @@ class TradingPreviewService {
     private final OrderPort orderPort;
     private final CyclePositionPort cyclePositionPort; // 원장 잔여 계산용 최신 포지션 일괄 조회
     private final StrategyOrderPlanBuilder planBuilder;
+    private final CycleOrderStrategies cycleOrderStrategies; // 기존 주문과 구성이 다른지 판정 — 배치와 같은 기준
     private final StrategyLedgerBudget ledgerBudget; // 배치와 같은 전략 원장 상한 판정
     private final TradingPriceFetcher priceFetcher; // 배치 미리보기 전일종가 일괄 조회(공용 시세)
     private final MarginPort marginPort; // 계좌 실제 주문가능 USD 조회 — 경고 전용, 매매 판정에는 쓰지 않는다
@@ -294,7 +296,7 @@ class TradingPreviewService {
 
         // 배치(TradingCandidatePlanner)와 같은 판정 — 이미 저장된 슬롯을 뺀 신규 주문만 원장 잔여에 대조한다
         // 신규 BUY 없음이면 경고 없음(null)
-        List<PlannedOrder> freshOrders = TradingOrderSlots.excludeExisting(plan.orders(), todayOrders);
+        List<PlannedOrder> freshOrders = TradingOrderSlots.creatable(cycleOrderStrategies.of(strategy.type()), plan.orders(), todayOrders);
         LedgerCheckPreview ledgerCheck = null;
         List<PlannedOrder> buyCandidates = freshOrders; // 원장 fit 후 신규 주문 — 신규 BUY가 없으면 freshOrders 그대로
         if (freshOrders.stream().anyMatch(o -> o.direction() == OrderDirection.BUY)) {

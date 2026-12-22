@@ -1263,10 +1263,8 @@ class TradingServiceTest {
         verify(eventPublisher).publishEvent(new InsufficientBalanceEvent(USER.userId(), ACCOUNT.id(), ACCOUNT.nickname(), 0, null, StrategyTicker.SOXL, StrategyType.INFINITE, 0, false, OrderDirection.BUY));
         // 저장 없음
         verify(orderPort, never()).saveAll(any());
-        // 기존 주문이 없는 사이클은 접수·포지션 저장·리포트 모두 호출되지 않는다
         verify(cycleHistoryPort, never()).save(any());
-        verify(orderPort, never()).findPlannedByCycleAndDate(any(), any());
-        // 증권사 접수 없음
+        // 증권사 접수 없음 — 접수 단계는 거치지만(INFINITE는 주문 0건이어도 리포트 대상) 낼 주문이 없다
         verify(brokerOrderPort, never()).place(any(), any());
     }
 
@@ -1551,68 +1549,70 @@ class TradingServiceTest {
                 .containsAll(List.of("INFINITE_EARLY_REF_BUY", "INFINITE_CORRECTION_01"))));
     }
 
-    @Test
-    void executeBatch_existingCompleteInfiniteEarlyConcreteLegs_skipsOrderComputer() throws InterruptedException {
-        Order avg = anOrder()
-                .accountId(ACCOUNT.id())
-                .strategyCycleId(STRATEGY_CYCLE.id())
-                .tradeDate(LocalDate.now(FIXED))
-                .orderLeg("INFINITE_EARLY_AVG_BUY")
-                .quantity(BigDecimal.valueOf(1))
-                .price(new BigDecimal("20.00"))
-                .build();
-        Order ref = anOrder()
-                .accountId(ACCOUNT.id())
-                .strategyCycleId(STRATEGY_CYCLE.id())
-                .tradeDate(LocalDate.now(FIXED))
-                .orderLeg("INFINITE_EARLY_REF_BUY")
-                .quantity(BigDecimal.valueOf(1))
-                .price(new BigDecimal("22.00"))
-                .build();
-        Order correction1 = anOrder()
-                .accountId(ACCOUNT.id())
-                .strategyCycleId(STRATEGY_CYCLE.id())
-                .tradeDate(LocalDate.now(FIXED))
-                .orderLeg("INFINITE_CORRECTION_01")
-                .quantity(BigDecimal.valueOf(1))
-                .price(new BigDecimal("19.00"))
-                .build();
-        Order correction2 = anOrder()
-                .accountId(ACCOUNT.id())
-                .strategyCycleId(STRATEGY_CYCLE.id())
-                .tradeDate(LocalDate.now(FIXED))
-                .orderLeg("INFINITE_CORRECTION_02")
-                .quantity(BigDecimal.valueOf(1))
-                .price(new BigDecimal("18.00"))
-                .build();
-        Order correction3 = anOrder()
-                .accountId(ACCOUNT.id())
-                .strategyCycleId(STRATEGY_CYCLE.id())
-                .tradeDate(LocalDate.now(FIXED))
-                .orderLeg("INFINITE_CORRECTION_03")
-                .quantity(BigDecimal.valueOf(1))
-                .price(new BigDecimal("17.00"))
-                .build();
+    private Order infiniteOrder(OrderDirection direction, String leg, String price) {
+        return anOrder().accountId(ACCOUNT.id()).strategyCycleId(STRATEGY_CYCLE.id()).tradeDate(TODAY)
+                .direction(direction).orderLeg(leg).quantity(BigDecimal.ONE).price(new BigDecimal(price)).build();
+    }
 
+    // 같은 날 재실행 — 기존 주문 existing을 두고 전략이 planned를 다시 계산하는 상황
+    private void rerunClose(List<Order> existing, List<Order> planned) throws InterruptedException {
         when(marketCalendarPort.isMarketOpen(any())).thenReturn(true);
         stubStartSnapshots(ACCOUNT_REF, Map.of(StrategyTicker.SOXL, new PriceSnapshot(PRICE, PRICE)));
-        lenient().when(marketData.confirmedBars(anyCollection(), any(LocalDate.class))).thenReturn(bars(Map.of(StrategyTicker.SOXL, PRICE)));
         when(cycleHistoryPort.findLatestOneByStrategyId(STRATEGY.id())).thenReturn(Optional.of(NORMAL_HISTORY));
-        when(orderPort.findPlannedOrPlacedByCycleAndDate(eq(STRATEGY_CYCLE.id()), any()))
-                .thenReturn(List.of(avg, ref, correction1, correction2, correction3));
-        when(orderPort.findPlannedByCycleAndDate(eq(STRATEGY_CYCLE.id()), any()))
-                .thenReturn(List.of(avg, ref, correction1, correction2, correction3));
-        when(brokerOrderPort.place(any(), eq(ACCOUNT_REF))).thenReturn(brokerResult("ORD-001"));
-        lenient().when(tossExecutionPort.getExecutions(any(), any(), any(), eq(ACCOUNT_REF))).thenReturn(List.of());
+        lenient().when(cycleHistoryPort.findLatestOne(STRATEGY_CYCLE.id())).thenReturn(Optional.of(NORMAL_HISTORY));
+        when(infiniteStrategy.buildOrders(any(InfinitePosition.class), any(LocalDate.class)))
+                .thenReturn(planned.stream().map(Order::toPlanned).toList());
+        when(orderPort.findPlannedOrPlacedByCycleAndDate(eq(STRATEGY_CYCLE.id()), any())).thenReturn(existing);
+        when(orderPort.findPlannedByCycleAndDate(eq(STRATEGY_CYCLE.id()), any())).thenReturn(existing);
+        lenient().when(brokerOrderPort.place(any(), eq(ACCOUNT_REF))).thenReturn(brokerResult("ORD-001"));
 
-        placeAndReportSubmitted(List.of(new BatchContext(STRATEGY, STRATEGY_CYCLE, ACCOUNT, USER)), TODAY);
+        service.placeClose(List.of(new BatchContext(STRATEGY, STRATEGY_CYCLE, ACCOUNT, USER)), TODAY);
+    }
 
-        verify(infiniteStrategy, never()).buildOrders(any(InfinitePosition.class), any(LocalDate.class));
-        verify(brokerOrderPort, times(5)).place(any(), eq(ACCOUNT_REF));
-        verify(tossExecutionPort).getExecutions(any(), any(), any(), eq(ACCOUNT_REF));
-        verify(eventPublisher).publishEvent(argThat((Object event) ->
-                event instanceof TradingReportReadyEvent e
-                        && e.userId().equals(USER.userId()) && e.accountId().equals(ACCOUNT.id())));
+    @Test
+    void executeBatch_rerunWithSameLegs_savesNothingAndPlacesExisting() throws InterruptedException {
+        List<Order> orders = List.of(infiniteOrder(OrderDirection.BUY, "INFINITE_EARLY_AVG_BUY", "20.00"),
+                infiniteOrder(OrderDirection.BUY, "INFINITE_EARLY_REF_BUY", "22.00"),
+                infiniteOrder(OrderDirection.BUY, "INFINITE_CORRECTION_01", "19.00"));
+
+        rerunClose(orders, orders);
+
+        verify(orderPort, never()).saveAll(any());
+        verify(brokerOrderPort, times(3)).place(any(), eq(ACCOUNT_REF));
+    }
+
+    // 사용자가 취소한 leg는 매수·매도 모두 재실행이 다시 만든다
+    @Test
+    void executeBatch_rerunAfterCancel_recreatesMissingSellLeg() throws InterruptedException {
+        Order buy = infiniteOrder(OrderDirection.BUY, "INFINITE_LATE_REF_BUY", "20.00");
+        Order sell = infiniteOrder(OrderDirection.SELL, "INFINITE_LOC_SELL", "21.00");
+
+        rerunClose(List.of(buy), List.of(buy, sell));
+
+        verify(orderPort).saveAll(argThat(saved -> saved.size() == 1 && saved.getFirst().orderLeg().equals("INFINITE_LOC_SELL")));
+    }
+
+    // 재실행 사이 현재가가 올라 캡 병합이 풀려도 1회분을 다시 사지 않는다
+    @Test
+    void executeBatch_rerunWithDifferentShape_doesNotBuyTwice() throws InterruptedException {
+        Order merged = infiniteOrder(OrderDirection.BUY, "INFINITE_EARLY_MERGED_BUY", "20.00");
+
+        rerunClose(List.of(merged), List.of(infiniteOrder(OrderDirection.BUY, "INFINITE_EARLY_AVG_BUY", "20.00"),
+                infiniteOrder(OrderDirection.BUY, "INFINITE_EARLY_REF_BUY", "22.00")));
+
+        verify(orderPort, never()).saveAll(any());
+        verify(brokerOrderPort, times(1)).place(any(), eq(ACCOUNT_REF));
+    }
+
+    // 저장된 BUY가 접수 직전 캡(현재가×1.05)을 넘으면 재실행에서도 재캡한다 — 예전엔 재계산을 건너뛰어 빠졌다
+    @Test
+    void executeBatch_rerun_stillRecapsBeforePlacement() throws InterruptedException {
+        Order buy = infiniteOrder(OrderDirection.BUY, "INFINITE_LATE_REF_BUY", "99.00");
+
+        rerunClose(List.of(buy), List.of(buy));
+
+        verify(infiniteStrategy, atLeastOnce()).buildCappedBuyOrders(any(), any(), any(), any());
+        verify(strategyCyclePort, atLeastOnce()).lockForUpdate(STRATEGY_CYCLE.id());
     }
 
     @Test
@@ -2279,7 +2279,8 @@ class TradingServiceTest {
                 new BatchContext(strategy2, cycle2, ACCOUNT, USER)
         ), TODAY);
 
-        verify(eventPublisher).publishEvent(argThat((Object ev) -> ev instanceof TradingErrorEvent tee
+        // 계획과 리포트 준비에서 한 번씩 — INFINITE는 계획이 실패한 날도 리포트 대상이다
+        verify(eventPublisher, times(2)).publishEvent(argThat((Object ev) -> ev instanceof TradingErrorEvent tee
                 && tee.userId() == null && tee.message().equals(ex.getMessage())));
         // strategy2는 정상 실행 → cycleHistoryPort.save 호출 확인
         verify(cycleHistoryPort, atLeastOnce()).save(any());
@@ -2301,7 +2302,7 @@ class TradingServiceTest {
                 && USER.userId().equals(tee.userId()) && tee.message().contains("현재가를 받지 못해")));
         verify(cycleHistoryPort, never()).findLatestOneByStrategyId(any()); // 잔고 조회 전에 빠진다
         verify(orderPort, never()).saveAll(anyList());
-        verify(batchRunPort).recordPhase(TradingBatchJob.CLOSE, TODAY, TradingBatchPhase.DONE); // 리포트할 주문·롤오버가 없다
+        verify(batchRunPort).recordPhase(TradingBatchJob.CLOSE, TODAY, TradingBatchPhase.PLACED); // 주문 0건이어도 리버스모드 전이를 리포트가 이어받는다
     }
 
     // 보유 중 INFINITE가 현재가 없이 BUY를 캡 없이 저장·접수하던 회귀 — 전략이 계획 전에 빠져야 한다
@@ -2369,11 +2370,13 @@ class TradingServiceTest {
     void executeBatch_priceFetchFails_existingPlacedOrder_leavesPlacedForReport() throws InterruptedException {
         when(tossPricePort.currentPrices(eq(ACCOUNT_REF), anyCollection())).thenThrow(new RuntimeException("API 오류"));
         when(marketCalendarPort.isMarketOpen(any())).thenReturn(true);
+        // 주문이 있어야만 리포트하는 종류(PRIVACY)로 확인한다
+        Strategy privacy = aStrategy().id(STRATEGY.id()).accountId(ACCOUNT.id()).type(StrategyType.PRIVACY).build();
         Order openSell = anOrder().accountId(ACCOUNT.id()).strategyCycleId(STRATEGY_CYCLE.id())
                 .tradeDate(TODAY).externalOrderId("ORD-OPEN").status(OrderStatus.PLACED).build().withLeg("TEST_OPEN_SELL");
         when(orderPort.findByStrategyId(STRATEGY.id(), TODAY, TODAY)).thenReturn(List.of(openSell));
 
-        service.placeClose(List.of(new BatchContext(STRATEGY, STRATEGY_CYCLE, ACCOUNT, USER)), TODAY);
+        service.placeClose(List.of(new BatchContext(privacy, STRATEGY_CYCLE, ACCOUNT, USER)), TODAY);
 
         verify(brokerOrderPort, never()).place(any(), any());
         verify(batchRunPort).recordPhase(TradingBatchJob.CLOSE, TODAY, TradingBatchPhase.PLACED);
@@ -2844,8 +2847,8 @@ class TradingServiceTest {
                 .startAmount(new BigDecimal("1000.00"))
                 .startDate(LocalDate.now(FIXED).minusDays(1))
                 .build();
-        // 세 번째 전략 — 당일 주문 없음(원래 배치의 리포트 대상 아님: PRIVACY 기준 미수신·장중 신규 등)
-        Strategy idleStrategy = aStrategy().accountId(ACCOUNT.id()).build();
+        // 세 번째 전략 — 당일 주문 없는 PRIVACY(기준 미수신·장중 신규 등)는 리포트 대상 아님
+        Strategy idleStrategy = aStrategy().accountId(ACCOUNT.id()).type(StrategyType.PRIVACY).build();
         StrategyCycle idleCycle = aStrategyCycle()
                 .strategyId(idleStrategy.id())
                 .strategyVersionId(STRATEGY_VERSION_ID)
@@ -3187,6 +3190,35 @@ class TradingServiceTest {
         service.reportClose(List.of(new BatchContext(vr, vrCycle, ACCOUNT, USER)), TODAY, false, true);
 
         verify(vrRolloverService).rollIfDue(any(), any(), eq(today));
+    }
+
+    @Test
+    void resumeCloseReport_includesInfiniteWithoutOrders_soReverseModeAdvances() throws InterruptedException {
+        LocalDate today = LocalDate.now(FIXED);
+        // 리버스에서 보유 < 분할수/2면 주문이 0건이다 — 리포트가 돌지 않으면 첫날 판정이 매일 반복돼 영구히 멈춘다
+        Strategy infinite = aStrategy().accountId(ACCOUNT.id()).type(StrategyType.INFINITE).ticker(StrategyTicker.TQQQ).build();
+        StrategyCycle cycle = aStrategyCycle()
+                .strategyId(infinite.id())
+                .strategyVersionId(STRATEGY_VERSION_ID)
+                .startAmount(new BigDecimal("1000.00"))
+                .startDate(LocalDate.now(FIXED).minusDays(1))
+                .build();
+        when(batchRunPort.isReported(today, infinite.id())).thenReturn(false);
+        stubStartSnapshots(ACCOUNT_REF, Map.of(StrategyTicker.TQQQ, new PriceSnapshot(PRICE, PRICE)));
+        lenient().when(marketData.confirmedBars(anyCollection(), any(LocalDate.class))).thenReturn(bars(Map.of(StrategyTicker.TQQQ, PRICE)));
+        when(cycleHistoryPort.findLatestOneByStrategyId(infinite.id())).thenReturn(Optional.of(aCyclePosition()
+                .id(null)
+                .strategyCycleId(cycle.id())
+                .deposit(new BigDecimal("1000.00"))
+                .closingPrice(PRICE)
+                .avgPrice(PRICE)
+                .holdings(BigDecimal.valueOf(10))
+                .build()));
+        lenient().when(tossExecutionPort.getExecutions(any(), any(), any(), eq(ACCOUNT_REF))).thenReturn(List.of());
+
+        service.reportClose(List.of(new BatchContext(infinite, cycle, ACCOUNT, USER)), TODAY, false, true);
+
+        verify(batchRunPort).markReported(today, infinite.id());
     }
 
     // --- 마감 리포트(reportClose) — 장 마감 알림·기준표 점검 ---

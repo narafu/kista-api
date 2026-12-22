@@ -106,10 +106,10 @@ public class CapitalLedgerService {
         }
         AccountBalance newBalance = new AccountBalance(newHoldings, newAvg, old.deposit().add(deposit));
 
-        // 최신 행 in-place 갱신 — detail(리버스모드)은 같은 행에 붙어 있어 그대로 유지
+        // 최신 행 in-place 갱신 — detail(리버스모드)은 같은 행에 붙어 있고 해제 여부는 아래 종류별 후처리가 정한다
         cyclePositionPort.updateBalance(latest.id(), newBalance);
         strategyCyclePort.updateStartAmount(cycle.id(), principalBase(cycle, old).add(deposit).add(injectedCost));
-        // 종류별 후처리 — VR 주식 추가는 V 증분(VrKind)
+        // 종류별 후처리 — VR 주식 추가는 V 증분(VrKind), 무한매수는 소진이 아니면 리버스모드 해제(InfiniteKind)
         strategyKinds.of(strategy.type()).afterCapitalInjected(
                 new CapitalAdjustment(strategy, cycle, latest, old, newBalance, shares, currentPrice));
         // 이력 기록 — 원금 변화 = 예수금 추가분 + 주식 매입원가
@@ -297,7 +297,7 @@ public class CapitalLedgerService {
     // 같은 기준: ManualTradeCorrectionService#rejectDuringReportWindow
     // 마감 리포트 창(오늘 postClose 이후 ~ 리포트 마커 전) 거절 — 리포트는 postClose 이후 읽은 최신 포지션 잔고에 브로커 호출(수 초) 뒤 체결을 반영해 새 행을 append하므로,
     // 그 사이 커밋된 in-place 변경(예수금)은 덮어써지고 startAmount 변경만 남는다. postClose 이전 변경은 리포트가 재조회하므로 안전하다.
-    // 리포트가 실패해 마커가 안 찍히면 그날은 계속 거절된다(다음 날 해제). 리포트 대상이 아닌 전략(주문 없음, 정지 전략의 미접수 주문)은 제외(CloseReportScope)
+    // 리포트가 실패해 마커가 안 찍히면 그날은 계속 거절된다(다음 날 해제). 리포트 대상이 아닌 전략(주문 없는 PRIVACY·DCA, 정지 전략의 미접수 주문)은 제외(CloseReportScope)
     private void requireOutsideReportWindow(Strategy strategy, String message) {
         if (CloseReportScope.inReportWindow(strategy, clock, batchRunPort, orderPort, marketCalendarPort)) {
             throw new IllegalStateException(message);

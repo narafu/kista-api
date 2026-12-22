@@ -27,7 +27,7 @@ class ReverseInfiniteStrategyTest {
     void buildFirstDayOrders_assignsMocSellLeg() {
         ReverseModePosition position = new ReverseModePosition(
                 100, new BigDecimal("10.00"), new BigDecimal("1000.00"),
-                StrategyTicker.SOXL, 20, new BigDecimal("20.00"), true);
+                StrategyTicker.SOXL, 20, new BigDecimal("20.00"));
 
         List<PlannedOrder> orders = strategy.buildFirstDayOrders(position, TODAY);
 
@@ -40,7 +40,7 @@ class ReverseInfiniteStrategyTest {
     void buildOrders_assignsLocSellAndBuyLegs() {
         ReverseModePosition position = new ReverseModePosition(
                 100, new BigDecimal("10.00"), new BigDecimal("1000.00"),
-                StrategyTicker.SOXL, 20, new BigDecimal("20.00"), false);
+                StrategyTicker.SOXL, 20, new BigDecimal("20.00"));
 
         List<PlannedOrder> orders = strategy.buildOrders(position, TODAY);
 
@@ -51,10 +51,10 @@ class ReverseInfiniteStrategyTest {
     @Test
     @DisplayName("쿼터매수 예산 소진 시 동일 수량 MOC SELL leg 한 건만 생성한다")
     void buildOrders_quotaBuyExhausted_producesMocSellOnly() {
-        // deposit=3.00 → 쿼터매수 예산 소진, holdings=100·divisionCount=20 → calcLocSellQuantity=10
+        // deposit=3.00 → 쿼터매수 예산 소진, holdings=100·divisionCount=20 → calcSellQuantity=10
         ReverseModePosition position = new ReverseModePosition(
                 100, new BigDecimal("10.00"), new BigDecimal("3.00"),
-                StrategyTicker.SOXL, 20, new BigDecimal("20.00"), false);
+                StrategyTicker.SOXL, 20, new BigDecimal("20.00"));
 
         List<PlannedOrder> orders = strategy.buildOrders(position, TODAY);
 
@@ -69,10 +69,10 @@ class ReverseInfiniteStrategyTest {
     @Test
     @DisplayName("쿼터매수 예산 소진이지만 매도 수량도 0이면 빈 리스트를 반환한다")
     void buildOrders_quotaBuyExhausted_emptyWhenSellQuantityZero() {
-        // holdings=5·divisionCount=20 → calcLocSellQuantity=0
+        // holdings=5·divisionCount=20 → calcSellQuantity=0
         ReverseModePosition position = new ReverseModePosition(
                 5, new BigDecimal("10.00"), new BigDecimal("3.00"),
-                StrategyTicker.SOXL, 20, new BigDecimal("20.00"), false);
+                StrategyTicker.SOXL, 20, new BigDecimal("20.00"));
 
         List<PlannedOrder> orders = strategy.buildOrders(position, TODAY);
 
