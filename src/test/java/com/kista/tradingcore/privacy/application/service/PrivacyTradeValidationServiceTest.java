@@ -19,8 +19,12 @@ class PrivacyTradeValidationServiceTest {
     private final PrivacyTradeValidationService service = new PrivacyTradeValidationService();
 
     private static PrivacyTradeBaseView view(int holdings, PrivacyTradeBaseView.OrderLine... orders) {
+        return viewWithAvg(holdings, new BigDecimal("29.00"), orders);
+    }
+
+    private static PrivacyTradeBaseView viewWithAvg(int holdings, BigDecimal avgPrice, PrivacyTradeBaseView.OrderLine... orders) {
         return new PrivacyTradeBaseView(UUID.randomUUID(), LocalDate.of(2026, 6, 10), "SOXL",
-                new BigDecimal("30.00"), BigDecimal.ZERO, null, holdings, List.of(orders));
+                new BigDecimal("30.00"), BigDecimal.ZERO, avgPrice, holdings, List.of(orders));
     }
 
     private static PrivacyTradeBaseView.OrderLine line(OrderDirection direction, Integer quantity) {
@@ -52,5 +56,18 @@ class PrivacyTradeValidationServiceTest {
         PrivacyTradeValidationReport report = service.inspect(view(5, line(OrderDirection.BUY, 1), line(OrderDirection.SELL, null)));
 
         assertThat(report.hasBlockingIssues()).isFalse();
+    }
+
+    @Test
+    void 보유가_있는데_평단이_없으면_차단() {
+        PrivacyTradeValidationReport report = service.inspect(viewWithAvg(5, null, line(OrderDirection.SELL, 5)));
+
+        assertThat(codes(report)).containsExactly("HOLDINGS_WITHOUT_AVG_PRICE");
+        assertThat(report.blockingMessage()).isEqualTo("보유가 있으면 평단가가 필요합니다.");
+    }
+
+    @Test
+    void 보유가_없으면_평단이_없어도_된다() {
+        assertThat(service.inspect(viewWithAvg(0, null, line(OrderDirection.BUY, 1))).hasIssues()).isFalse();
     }
 }

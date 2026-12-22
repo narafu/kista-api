@@ -87,7 +87,7 @@ class AdminPrivacyTradeRollbackIT {
     }
 
     private static FidaOrderRequest base(int holdings, FidaOrderRequest.PlannedOrder... orders) {
-        return new FidaOrderRequest(RELEASE_DATE, StrategyTicker.SOXL, new BigDecimal("28.50"), BigDecimal.ZERO, null, holdings, List.of(orders));
+        return new FidaOrderRequest(RELEASE_DATE, StrategyTicker.SOXL, new BigDecimal("28.50"), BigDecimal.ZERO, holdings > 0 ? new BigDecimal("29.00") : null, holdings, List.of(orders));
     }
 
     private static FidaOrderRequest.PlannedOrder sell(int quantity) {

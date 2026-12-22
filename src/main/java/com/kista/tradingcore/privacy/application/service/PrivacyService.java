@@ -46,11 +46,10 @@ public class PrivacyService {
         // FIDA 수신값은 KST 발행일 원본 — 변환 없이 그대로 검증·저장 (release_date는 거래일이 아님)
         PrivacyTradeValidationReport report = validationService.inspect(command);
         if (report.hasBlockingIssues()) {
-            String message = "[FIDA] " + report.summary();
             log.error("[FIDA] 기준 매매표 저장 차단: {}", report.summary());
             // 관리자 알림은 notify 모듈이 이벤트로 구독 — 발행 후 예외를 던져 저장을 차단한다(순서 고정)
-            eventPublisher.publishEvent(new PrivacyAlertRaisedEvent(PrivacyAlertRaisedEvent.Severity.BLOCKING, message));
-            throw new IllegalArgumentException(message);
+            eventPublisher.publishEvent(new PrivacyAlertRaisedEvent(PrivacyAlertRaisedEvent.Severity.BLOCKING, "[FIDA] " + report.summary()));
+            throw new IllegalArgumentException(report.blockingMessage());
         }
         if (report.hasIssues()) {
             // 경고는 저장을 막지 않고 알림만 — 발행 후 정상 저장 진행
@@ -88,7 +87,7 @@ public class PrivacyService {
         PrivacyTradeValidationReport report = validationService.inspect(edited);
         if (report.hasBlockingIssues()) {
             log.warn("[PRIVACY] 관리자 수정 차단: baseId={}, {}", edited.id(), report.summary());
-            throw new IllegalArgumentException("수정하면 기준 매매표 규칙(매수 수량 필수, 매도 수량 합은 보유 이하, 보유 0이면 매도 없음, 잔량 매도는 1건)에 어긋나 저장하지 않았습니다.");
+            throw new IllegalArgumentException(report.blockingMessage());
         }
         return edited;
     }

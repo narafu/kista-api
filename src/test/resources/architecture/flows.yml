@@ -602,7 +602,7 @@ flows:
       - id: auth
         lane: worker
         title: 내부 토큰 인증·형식 검증
-        desc: X-Internal-Token이 설정값과 같아야 통과한다. 이어서 필수값과 BUY 수량 누락을 검증한다.
+        desc: X-Internal-Token이 설정값과 같아야 통과한다. 이어서 필수값·양수 하한과 BUY 수량 누락을 검증한다.
         code: [InternalTokenAuthFilter#doFilterInternal, FidaOrderController#placeFidaOrder]
         fail: 토큰 불일치 401, 형식 위반 400.
 
@@ -611,7 +611,7 @@ flows:
         to: [telegram]
         title: 위험 패턴 점검·관리자 알림
         desc: >-
-          보유수량과 매도 계획이 맞는지 점검한다. 차단 사유(보유 0인데 매도, 매도 합 > 보유, 수량 없는 매도 2건 이상)면 저장하지 않고,
+          보유수량과 매도 계획이 맞는지 점검한다. 차단 사유(수량 없는 매수, 보유 중인데 평단 없음, 보유 0인데 매도, 매도 합 > 보유, 수량 없는 매도 2건 이상)면 저장하지 않고,
           경고 사유(보유 중인데 매도 없음)면 저장은 진행하되, 그날 개장·마감 배치의 장전 점검이 PRIVACY 주문을 막는다. 둘 다 관리자 텔레그램으로 알린다.
         code: [com.kista.tradingcore.privacy.application.service.PrivacyService#executeFidaOrder, PrivacyTradeValidationService#inspect, PrivacyAlertNotifier#onPrivacyAlert, PrivacyAlertNotifier#onPrivacyAlertRolledBack]
         cond: 경고·차단 이슈가 있을 때 알림

@@ -2668,6 +2668,7 @@
       "FidaOrderRequest" : {
         "properties" : {
           "avgPrice" : {
+            "exclusiveMinimum" : 0,
             "type" : [ "number", "null" ]
           },
           "currentCycleRealizedPnl" : {
@@ -4684,9 +4685,11 @@
             "type" : "string"
           },
           "price" : {
+            "exclusiveMinimum" : 0,
             "type" : "number"
           },
           "quantity" : {
+            "exclusiveMinimum" : 0,
             "format" : "int32",
             "type" : [ "integer", "null" ]
           }

@@ -29,7 +29,6 @@ public class AdminPrivacyTradeService {
     private final AuditLogPort auditLogPort;
 
     public PrivacyBaseCreateResult createBase(UUID adminId, FidaOrderRequest command) {
-        requireSameBoundsAsEdit(command);
         // FIDA 수신 경로를 그대로 재사용 — 같은 (releaseDate, ticker)에 내용이 다르면 PrivacyTradeConflictException(409)
         PrivacyTradeSaveResult saved = privacyService.executeFidaOrder(command);
         // 응답엔 주문 명세 id가 필요해 저장 뒤 전체 view를 재조회한다
@@ -76,21 +75,5 @@ public class AdminPrivacyTradeService {
         auditLogPort.log(adminId, "PRIVACY_ORDER_DELETE", "PRIVACY_TRADE_BASE_ORDER", orderId,
                 Map.of("baseId", baseId.toString()));
         return updated;
-    }
-
-    // 관리자 등록은 FIDA와 같은 요청 계약(FidaOrderRequest)을 쓰지만, 값의 하한은 관리자 수정 요청과 맞춘다
-    // (평단가·주문 가격은 0보다 커야 하고 주문 수량은 있으면 양수). FIDA 수신 경로는 바꾸지 않는다
-    private static void requireSameBoundsAsEdit(FidaOrderRequest command) {
-        if (command.avgPrice() != null && command.avgPrice().signum() <= 0) {
-            throw new IllegalArgumentException("평단가는 0보다 커야 합니다.");
-        }
-        for (FidaOrderRequest.PlannedOrder order : command.orders()) {
-            if (order.price().signum() <= 0) {
-                throw new IllegalArgumentException("주문 가격은 0보다 커야 합니다.");
-            }
-            if (order.quantity() != null && order.quantity() <= 0) {
-                throw new IllegalArgumentException("주문 수량은 0보다 커야 합니다.");
-            }
-        }
     }
 }

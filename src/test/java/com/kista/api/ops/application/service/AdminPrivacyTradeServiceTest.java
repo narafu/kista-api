@@ -108,25 +108,4 @@ class AdminPrivacyTradeServiceTest {
         verify(auditLogPort).log(eq(ADMIN_ID), eq("PRIVACY_ORDER_ADD"), eq("PRIVACY_TRADE_BASE"), eq(BASE_ID), any());
         verify(auditLogPort).log(eq(ADMIN_ID), eq("PRIVACY_ORDER_DELETE"), eq("PRIVACY_TRADE_BASE_ORDER"), eq(ORDER_ID), any());
     }
-
-    // 관리자 등록은 FIDA 계약을 쓰지만 값 하한은 관리자 수정 요청과 같다 — 위반이면 저장 전에 400
-    @Test
-    void createBase_수정_요청과_같은_하한을_어기면_IAE이고_저장하지_않는다() {
-        FidaOrderRequest zeroAvg = new FidaOrderRequest(LocalDate.of(2026, 6, 10), StrategyTicker.SOXL,
-                new BigDecimal("28.50"), BigDecimal.ZERO, BigDecimal.ZERO, 0, List.of());
-        FidaOrderRequest zeroPrice = new FidaOrderRequest(LocalDate.of(2026, 6, 10), StrategyTicker.SOXL,
-                new BigDecimal("28.50"), BigDecimal.ZERO, null, 0,
-                List.of(new FidaOrderRequest.PlannedOrder(OrderDirection.BUY, OrderType.LOC, 1, BigDecimal.ZERO)));
-        FidaOrderRequest zeroQuantity = new FidaOrderRequest(LocalDate.of(2026, 6, 10), StrategyTicker.SOXL,
-                new BigDecimal("28.50"), BigDecimal.ZERO, null, 0,
-                List.of(new FidaOrderRequest.PlannedOrder(OrderDirection.BUY, OrderType.LOC, 0, new BigDecimal("28.00"))));
-
-        org.assertj.core.api.Assertions.assertThatThrownBy(() -> service.createBase(ADMIN_ID, zeroAvg))
-                .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("평단가");
-        org.assertj.core.api.Assertions.assertThatThrownBy(() -> service.createBase(ADMIN_ID, zeroPrice))
-                .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("주문 가격");
-        org.assertj.core.api.Assertions.assertThatThrownBy(() -> service.createBase(ADMIN_ID, zeroQuantity))
-                .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("주문 수량");
-        org.mockito.Mockito.verifyNoInteractions(privacyService, auditLogPort);
-    }
 }

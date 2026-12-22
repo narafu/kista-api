@@ -353,7 +353,7 @@ class CloseReportEquivalenceIT {
             return s.strategyId();
         });
 
-        String guard = "[PRIVACY] 마감 배치 장전 가드 발동 — 기준 매매표 이상으로 신규 PRIVACY 주문 생성 skip (거래일 <today>): [MISSING_SELL] holdings > 0 인데 SELL 주문이 없습니다";
+        String guard = "[PRIVACY] 마감 배치 장전 가드 발동 — 기준 매매표 이상으로 신규 PRIVACY 주문 생성 skip (거래일 <today>): [MISSING_SELL] 보유가 있는데 매도 주문이 없습니다.";
         assertOutcome(r, "DONE",
                 List.of(
                         "s0 status=ACTIVE reported=1",

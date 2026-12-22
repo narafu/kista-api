@@ -140,7 +140,7 @@ class PrivacyServiceTest {
 
         assertThatThrownBy(() -> sut.executeFidaOrder(req))
                 .isInstanceOf(IllegalArgumentException.class)
-                .hasMessageContaining("EXPLICIT_SELL_EXCEEDS_HOLDINGS");
+                .hasMessage("매도 수량 초과"); // 응답 detail엔 내부 코드를 싣지 않는다(관리자 알림에만)
 
         verify(eventPublisher).publishEvent(argThat((PrivacyAlertRaisedEvent p) ->
                 p.severity() == PrivacyAlertRaisedEvent.Severity.BLOCKING
@@ -163,11 +163,11 @@ class PrivacyServiceTest {
         PrivacyOrderUpdateCommand command = new PrivacyOrderUpdateCommand(new BigDecimal("31.00"), 9);
         when(privacyTradePort.updateOrder(baseId, orderId, command)).thenReturn(edited);
         when(validationService.inspect(edited)).thenReturn(report(new PrivacyTradeValidationReport.Issue(
-                PrivacyTradeValidationReport.Severity.BLOCKING, "EXPLICIT_SELL_EXCEEDS_HOLDINGS", "명시 SELL 수량 합이 현재 holdings를 초과합니다")));
+                PrivacyTradeValidationReport.Severity.BLOCKING, "EXPLICIT_SELL_EXCEEDS_HOLDINGS", "매도 수량 합계가 보유 수량을 넘습니다.")));
 
         assertThatThrownBy(() -> sut.updateOrder(baseId, orderId, command))
                 .isInstanceOf(IllegalArgumentException.class)
-                .hasMessageContaining("기준 매매표 규칙");
+                .hasMessage("매도 수량 합계가 보유 수량을 넘습니다.");
     }
 
     @Test
@@ -177,7 +177,7 @@ class PrivacyServiceTest {
         PrivacyOrderAddCommand command = new PrivacyOrderAddCommand(OrderDirection.BUY, OrderType.LOC, new BigDecimal("29.00"), 1);
         when(privacyTradePort.addOrder(baseId, command)).thenReturn(edited);
         when(validationService.inspect(edited)).thenReturn(report(new PrivacyTradeValidationReport.Issue(
-                PrivacyTradeValidationReport.Severity.WARNING, "MISSING_SELL", "holdings > 0 인데 SELL 주문이 없습니다")));
+                PrivacyTradeValidationReport.Severity.WARNING, "MISSING_SELL", "보유가 있는데 매도 주문이 없습니다.")));
 
         assertThat(sut.addOrder(baseId, command)).isSameAs(edited);
         verify(eventPublisher, never()).publishEvent(any(Object.class)); // 관리자 수정 경고는 알림을 보내지 않는다
