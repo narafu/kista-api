@@ -117,7 +117,7 @@ public class TradingOpenScheduler {
                 TradingBatchStep.Decision decision = openStepOrReport(tradeDate);
                 if (decision == null) return;
                 switch (decision) {
-                    // 락을 못 잡았는데 아직 DONE이 아니면 알린다 — 개장 전 수동 실행이 실패해 락이 TTL까지 남으면 자동 개장이 조용히 빠진다
+                    // 락을 못 잡았는데 아직 DONE이 아니면 알린다 — 다른 실행이 남긴 락 때문에 자동 개장이 조용히 빠지지 않게
                     case TradingBatchStep.Decision.Run _ -> {
                         if (!schedulerLockService.tryRun(TradingBatchJob.OPEN.lockName(), LOCK_TTL, () -> runLocked(tradeDate))
                                 && batchRunPort.findPhase(TradingBatchJob.OPEN, tradeDate).orElse(null) != TradingBatchPhase.DONE) {
@@ -143,24 +143,30 @@ public class TradingOpenScheduler {
 
     // 수동 트리거 — 지금 개장 창(개장 ~ 마감 30분 전) 안인 거래일만 즉시 실행한다(판정표 MANUAL OPEN_PLACE, 체크포인트는 보지 않음)
     // 창은 오늘·내일 거래일 중 하나에만 열린다(저녁 개장 뒤 = 내일, 자정 뒤 = 오늘). 둘 다 아니면 실행하지 않고 관리자에게 알린다
+    // 판정은 락을 잡기 전에 한다 — 락 안에서 거절하면 정상 종료로 남아 락이 TTL까지 유지되고, 그 뒤 자동 개장이 락을 못 잡는다
     public void runNow() throws InterruptedException {
-        serialExecutor.run(() -> schedulerLockService.tryRun(TradingBatchJob.OPEN.lockName(), LOCK_TTL, () -> {
-            LocalDate today = LocalDate.now(clock.withZone(TimeZones.KST));
-            Optional<LocalDate> tradeDate;
-            try {
-                tradeDate = Stream.of(today, today.plusDays(1)).filter(date -> manualOpenStep(date) instanceof TradingBatchStep.Decision.Run).findFirst();
-            } catch (RuntimeException e) {
-                report("개장 세션 조회 실패 — 수동 실행 (" + today + ")", e);
-                return;
-            }
-            if (tradeDate.isEmpty()) {
-                alert("[개장 수동 실행 불가] 개장 창 밖 또는 휴장 — 시각 " + clock.instant());
-                return;
-            }
-            jobRunner.run("장 개시 스케쥴러 수동",
-                    () -> contextFactory.buildAll(strategyPort.findAllActive(userProfilePort.findActiveUserIds())),
-                    contexts -> useCase.placeOpen(contexts, tradeDate.get()));
-        }));
+        serialExecutor.run(() -> {
+            Optional<LocalDate> tradeDate = manualTradeDate();
+            if (tradeDate.isEmpty()) return;
+            schedulerLockService.tryRun(TradingBatchJob.OPEN.lockName(), LOCK_TTL, () ->
+                    jobRunner.run("장 개시 스케쥴러 수동",
+                            () -> contextFactory.buildAll(strategyPort.findAllActive(userProfilePort.findActiveUserIds())),
+                            contexts -> useCase.placeOpen(contexts, tradeDate.get())));
+        });
+    }
+
+    // 지금 개장 창이 열린 거래일 — 없거나 세션을 읽지 못하면 관리자에게 알리고 empty
+    private Optional<LocalDate> manualTradeDate() {
+        LocalDate today = LocalDate.now(clock.withZone(TimeZones.KST));
+        try {
+            Optional<LocalDate> tradeDate = Stream.of(today, today.plusDays(1))
+                    .filter(date -> manualOpenStep(date) instanceof TradingBatchStep.Decision.Run).findFirst();
+            if (tradeDate.isEmpty()) alert("[개장 수동 실행 불가] 개장 창 밖 또는 휴장 — 시각 " + clock.instant());
+            return tradeDate;
+        } catch (RuntimeException e) {
+            report("개장 세션 조회 실패 — 수동 실행 (" + today + ")", e);
+            return Optional.empty();
+        }
     }
 
     // 수동은 체크포인트를 보지 않으므로 읽지 않는다
