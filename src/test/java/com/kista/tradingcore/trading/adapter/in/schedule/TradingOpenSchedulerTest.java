@@ -381,7 +381,7 @@ class TradingOpenSchedulerTest {
 
         verify(useCase, never()).placeOpen(any(), any());
         verify(errors).reportError(any());
-        verifyNoInteractions(taskScheduler);
+        verifyNoInteractions(taskScheduler, schedulerLockService); // 거절이 락을 TTL까지 쥐면 뒤이은 자동 개장이 막힌다
     }
 
     @Test
@@ -398,6 +398,48 @@ class TradingOpenSchedulerTest {
 
         verify(useCase, never()).placeOpen(any(), any());
         verify(errors).reportError(any());
+    }
+
+    @Test
+    void runNow_afterMidnight_placesForToday() throws InterruptedException {
+        // KST 10-06(화) 01:00 — 월요일 밤에 열린 장의 거래일은 오늘(10-06)이다
+        clock.now = Instant.parse("2026-10-05T16:00:00Z");
+        when(strategyPort.findAllActive(ACTIVE_USER_IDS)).thenReturn(List.of());
+        when(contextFactory.buildAll(any())).thenReturn(List.of());
+
+        scheduler.runNow();
+
+        verify(useCase).placeOpen(List.of(), TRADE_DATE);
+    }
+
+    @Test
+    void runNow_earlyCloseDay_windowEndsThirtyMinutesBeforeActualClose() throws InterruptedException {
+        // 비DST 조기 마감 — 마감 03:00 KST라 창은 02:30에 닫힌다(04:30이 아니다)
+        LocalDate tradeDate = LocalDate.of(2026, 11, 28);
+        when(calendar.findSession(tradeDate)).thenReturn(Optional.of(new MarketSessionTimes(
+                Instant.parse("2026-11-27T14:30:00Z"), Instant.parse("2026-11-27T18:00:00Z"))));
+        when(calendar.findSession(tradeDate.plusDays(1))).thenReturn(Optional.empty());
+        when(strategyPort.findAllActive(ACTIVE_USER_IDS)).thenReturn(List.of());
+        when(contextFactory.buildAll(any())).thenReturn(List.of());
+
+        clock.now = Instant.parse("2026-11-27T17:29:00Z"); // 02:29 KST
+        scheduler.runNow();
+        verify(useCase).placeOpen(List.of(), tradeDate);
+
+        clock.now = Instant.parse("2026-11-27T17:30:00Z"); // 02:30 KST
+        scheduler.runNow();
+        verify(useCase, times(1)).placeOpen(any(), any());
+        verify(errors).reportError(any());
+    }
+
+    @Test
+    void runNow_sessionLookupFails_alertsWithoutTakingLock() throws InterruptedException {
+        when(calendar.findSession(any())).thenThrow(new IllegalStateException("시장 세션 미적재"));
+
+        scheduler.runNow();
+
+        verify(errors).reportError(any());
+        verifyNoInteractions(useCase, schedulerLockService);
     }
 
     @Test
