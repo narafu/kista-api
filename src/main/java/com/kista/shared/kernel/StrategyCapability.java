@@ -45,6 +45,9 @@ public record StrategyCapability(
 
     public boolean requiresRolloverCheck() { return cycleFlags.requiresRolloverCheck(); }
 
+    // 마감 리포트가 날마다 상태를 넘기는지(리버스모드 전이·롤오버 판정) — 주문 0건인 날도 리포트해야 상태가 멈추지 않는다 (INFINITE·VR)
+    public boolean advancesStateOnReport() { return tracksReverseMode() || requiresRolloverCheck(); }
+
     public boolean capsIndividualOrders() { return cycleFlags.capsIndividualOrders(); }
 
     public boolean fixesPricesAtPlan() { return cycleFlags.fixesPricesAtPlan(); }

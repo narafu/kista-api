@@ -71,6 +71,7 @@ class StrategyTypeCapabilityTest {
         assertThat(c.endsCycleOnLiquidation()).isEqualTo(endsCycle);
         assertThat(c.tracksReverseMode()).isEqualTo(reverse);
         assertThat(c.requiresRolloverCheck()).isEqualTo(rollover);
+        assertThat(c.advancesStateOnReport()).isEqualTo(reverse || rollover);
         assertThat(c.capsIndividualOrders()).isEqualTo(capsEach);
         assertThat(c.fixesPricesAtPlan()).isEqualTo(fixesPrice);
         assertThat(c.recordsRounds()).isEqualTo(rounds);

@@ -1030,6 +1030,29 @@ class CapitalLedgerServiceTest {
         verify(strategyCyclePort, never()).markEnded(any(), any(), any()); // 사이클은 닫지 않는다
     }
 
+    // 100주·평단 200·예수금 500, 20분할(기본) — 추가 전 1회분 1,025 > 500(소진), 5,000 추가 뒤 1,275 < 5,500
+    @Test
+    @DisplayName("리버스 중 투자금 추가 — 추가 뒤 소진이 아니면 일반모드로 돌린다")
+    void inject_infinite_releasesReverseModeWhenNoLongerFinalRound() {
+        stub(StrategyType.INFINITE, new BigDecimal("100"), new BigDecimal("200.0000"), null);
+        when(infiniteDetailPort.findLatestByCycleId(cycleId, 1)).thenReturn(List.of(new CyclePositionInfiniteDetail(latestId, true)));
+
+        service.inject(strategyId, userId, new InjectCapitalCommand(new BigDecimal("5000.00"), null, null), null);
+
+        verify(infiniteDetailPort).save(new CyclePositionInfiniteDetail(latestId, false));
+    }
+
+    @Test
+    @DisplayName("리버스 중 투자금 추가 — 추가 뒤에도 소진이면 리버스모드를 유지한다")
+    void inject_infinite_keepsReverseModeWhileFinalRound() {
+        // 100주·평단 200, 예수금 510 → 1회분 (20000+510)/20 = 1025.50 > 510
+        stub(StrategyType.INFINITE, new BigDecimal("100"), new BigDecimal("200.0000"), null);
+
+        service.inject(strategyId, userId, new InjectCapitalCommand(new BigDecimal("10.00"), null, null), null);
+
+        verify(infiniteDetailPort, never()).save(any());
+    }
+
     @Test
     @DisplayName("무한매수 일부 주식 인출 — 리버스모드는 그대로 둔다")
     void withdrawSomeShares_infinite_keepsReverseMode() {

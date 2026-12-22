@@ -1,6 +1,5 @@
 package com.kista.tradingcore.matching.domain.strategy;
 
-import com.kista.shared.kernel.OrderTiming;
 import com.kista.tradingcore.matching.domain.model.PlannedOrder;
 import com.kista.tradingcore.matching.domain.model.PrivacyPlan;
 import com.kista.tradingcore.matching.domain.model.InfinitePosition;
@@ -12,7 +11,6 @@ import java.time.LocalDate;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
-import java.util.Set;
 import com.kista.shared.kernel.StrategyCapability;
 import com.kista.shared.kernel.StrategyType;
 import com.kista.shared.kernel.StrategyTicker;
@@ -78,9 +76,9 @@ public interface CycleOrderStrategy<I extends PlanInput> {
     // "상태 없음이면 건너뜀"으로 일반화하지 않는다 — PRIVACY는 상태 없이도 캡을 적용하고, DCA는 상태와 무관하게 건너뛴다
     default boolean needsCapCheck(PlanState state) { return true; }
 
-    // 기존 주문만으로 오늘 생성 가능한 주문 슬롯이 모두 점유됐는지 여부
-    // existingOrders: 호출부(TradingService)가 영속 Order를 Order::toPlanned로 강등해 전달한다
-    default boolean canSkipOrderComputation(List<PlannedOrder> existingOrders, Set<OrderTiming> creatableTimings) {
+    // 오늘 이미 있는 주문과 후보의 주문 구성이 달라 후보를 함께 내면 안 되는지 여부 — 같은 슬롯 제외(TradingOrderSlots)보다 먼저 본다
+    // existingOrders: 호출부가 영속 Order를 Order::toPlanned로 강등해 전달한다
+    default boolean conflictsWithExisting(List<PlannedOrder> candidates, List<PlannedOrder> existingOrders) {
         return false;
     }
 

@@ -135,7 +135,7 @@ flows:
         to: [broker, db]
         title: 주문 계획·원장 상한 판정
         desc: >-
-          전략 공식으로 주문을 계산하고, 오늘 아직 없는 AT_CLOSE 슬롯만 후보로 남긴다. BUY는 현재가×1.05 cap을 미리 적용한다(INFINITE 리버스 쿼터매수 포함).
+          전략 공식으로 주문을 계산하고, 오늘 아직 없는 AT_CLOSE 슬롯만 후보로 남긴다(재실행 때 INFINITE 주문 구성이 달라졌으면 새로 만들지 않는다). BUY는 현재가×1.05 cap을 미리 적용한다(INFINITE 리버스 쿼터매수 포함).
           각 전략의 BUY를 자기 원장(사이클 예수금, 포지션이 없으면 시작 금액)에서 오늘 이미 저장된 BUY를 뺀 한도와 비교한다. 넘으면 전략이 줄일 수 있는 만큼 줄이고(INFINITE 보정 생략, VR 사다리 꼬리 절단), 그래도 못 담으면 BUY만 제외하며 SELL은 유지한다. DCA도 같은 원장 상한 대상이다(축소 없이 초과하면 BUY 제외). 이 단계에서 모든 전략(DCA 포함)은 브로커 잔고·판매가능수량을 조회하지 않는다(주식 DCA: 매수 상한 = 원장 예수금 − 당일 체결 전 BUY, 매도 상한 = 원장 보유 − 기존 예약분 − 취소된 접수 SELL). 통과한 주문을 PLANNED로 저장한다.
         code: [TradingCandidatePlanner#planAll, StrategyLedgerBudget#fit]
         state: "orders → PLANNED · trading_batch_run → PLANNED"
@@ -207,7 +207,7 @@ flows:
         lane: worker
         to: [db]
         title: 포지션 스냅샷 기록
-        desc: 사이클 포지션(예수금·평단·보유수량·종가)을 한 행 추가하고 리포트 완료 마커를 남긴다. INFINITE는 리버스모드도 함께 판정한다.
+        desc: 사이클 포지션(예수금·평단·보유수량·종가)을 한 행 추가하고 리포트 완료 마커를 남긴다. INFINITE는 리버스모드도 함께 판정한다. 활성 INFINITE·VR은 당일 주문이 0건이어도 이 단계를 거친다.
         code: [CyclePositionPersistor#saveCyclePosition]
         state: "cycle_position +1행 · 리포트 완료 마커"
 
@@ -821,10 +821,10 @@ flows:
         title: 투자금 추가
         desc: >-
           POST /api/trading-cycles/{id}/capital-injection. 내 전략인지 확인하고 주식 추가에 매수단가가 없으면 INFINITE·DCA는 거절, VR·PRIVACY는 현재가로 채운다(VR은 매수단가를 입력해도 V 가산용 현재가를 조회한다).
-          진행 중인 사이클 행을 잠가 수동 체결 보정과 직렬화한 뒤 사이클을 다시 읽어 종료 여부를 재확인하고, 예수금을 더하고 주식은 가중평균 평단가로 합쳐 최신 포지션 행을 갱신한다(행을 늘리지 않아 INFINITE 리버스 판정·별점가·이력이 그대로다).
+          진행 중인 사이클 행을 잠가 수동 체결 보정과 직렬화한 뒤 사이클을 다시 읽어 종료 여부를 재확인하고, 예수금을 더하고 주식은 가중평균 평단가로 합쳐 최신 포지션 행을 갱신한다(행을 늘리지 않아 INFINITE 별점가·이력이 그대로다). INFINITE는 추가 뒤 소진 상태가 아니면 리버스 모드를 끈다.
           VR은 같은 사이클 안에서 V에 추가 수량×현재가를 더한다(예수금 추가는 V 불변).
         code: [TradingCycleController#injectCapital, CapitalAdjustmentService#inject, CapitalLedgerService#inject, StrategyCyclePort#lockForUpdate, StrategyCyclePort#updateStartAmount, CyclePositionPort#updateBalance, CycleCapitalEventPort#save, StrategyCycleVrPort#save]
-        state: "최신 cycle_position 갱신 · strategy_cycle.start_amount += 추가 원금 · VR은 strategy_cycle_vr.value += 수량×현재가 · cycle_capital_event(INJECT) 이력 추가"
+        state: "최신 cycle_position 갱신 · strategy_cycle.start_amount += 추가 원금 · VR은 strategy_cycle_vr.value += 수량×현재가 · INFINITE는 소진이 아니면 리버스 해제 · cycle_capital_event(INJECT) 이력 추가"
         fail: 입력 누락·0 이하·매수단가만 입력·INFINITE·DCA 주식 추가에 매수단가 없음·금액 자릿수 초과이면 400, 현재가 조회 실패면 502(BROKER_CALL_FAILED, 증권사 타입 오류는 503/422/429), 사이클이 이미 종료됐거나 마감 리포트 진행 중(오늘 postClose 이후·리포트 마커 전)이면 400, 내 전략이 아니면 403, 없으면 404.
       - id: withdraw
         lane: worker

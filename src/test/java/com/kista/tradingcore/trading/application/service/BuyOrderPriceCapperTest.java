@@ -328,6 +328,25 @@ class BuyOrderPriceCapperTest {
     }
 
     @Test
+    void capIfNeeded_shapeConflictsWithPlacedLeg_keepsRemainingOrderAtCapPrice() {
+        // AVG는 이미 PLACED, 재캡이 ①②를 병합 — 1회분을 다시 사지도, 남은 REF를 잃지도 않고 가격만 캡으로 낮춘다
+        Order placedAvg = leg("INFINITE_EARLY_AVG_BUY", OrderStatus.PLACED);
+        Order plannedRef = leg("INFINITE_EARLY_REF_BUY", OrderStatus.PLANNED);
+        when(orderPort.findPlannedByCycleAndDate(STRATEGY_CYCLE_ID, TODAY)).thenReturn(List.of(plannedRef));
+        when(orderPort.findPlannedOrPlacedByCycleAndDate(STRATEGY_CYCLE_ID, TODAY)).thenReturn(List.of(placedAvg, plannedRef));
+        when(infiniteType.capBuyOrders(any(), any(), any(), any(), any()))
+                .thenReturn(List.of(buy("52.50", 18).withLeg("INFINITE_EARLY_MERGED_BUY").toPlanned()));
+        when(infiniteType.conflictsWithExisting(any(), any())).thenReturn(true);
+
+        capper.capIfNeeded(StrategyType.INFINITE, false, TODAY, ACCOUNT, STRATEGY_CYCLE_ID,
+                new BigDecimal("50.00"), POSITION, StrategyTicker.SOXL, new BigDecimal("100000"));
+
+        verify(orderPort).cancelPlanned(plannedRef.id());
+        verify(orderPlanner).savePlannedOrders(ordersCaptor.capture(), eq(ACCOUNT), eq(STRATEGY_CYCLE_ID));
+        assertThat(ordersCaptor.getValue()).containsExactly(plannedRef.toPlanned().withPrice(new BigDecimal("52.50")));
+    }
+
+    @Test
     void buysExceedCap_delegatesToStrategyAndPersistsResult() {
         // cap = 50 × 1.05 = 52.50
         List<Order> buyOrders = List.of(buy("60.00", 1), buy("52.00", 1));

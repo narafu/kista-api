@@ -69,6 +69,18 @@ class AlpacaIndexPriceAdapterTest {
     }
 
     @Test
+    void 종가가_없거나_0_이하인_봉은_버린다() {
+        MockRestServiceServer server = MockRestServiceServer.bindTo(builder).build();
+        AlpacaIndexPriceAdapter adapter = buildAdapter();
+        server.expect(requestTo(org.hamcrest.Matchers.startsWith("https://data.test")))
+                .andRespond(withSuccess(barsJson("2024-01-02", "null", "2024-01-03", "0", "2024-01-04", "471.00"),
+                        MediaType.APPLICATION_JSON));
+
+        assertThat(adapter.fetchDailyCloses("SPY", LocalDate.of(2024, 1, 1), LocalDate.of(2024, 1, 5)))
+                .containsExactly(new IndexPrice("SPY", LocalDate.of(2024, 1, 4), new BigDecimal("471.00")));
+    }
+
+    @Test
     void bars가_null이면_빈_목록을_반환한다() {
         MockRestServiceServer server = MockRestServiceServer.bindTo(builder).build();
         AlpacaIndexPriceAdapter adapter = buildAdapter();

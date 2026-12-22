@@ -8,6 +8,8 @@ import com.kista.tradingcore.calendar.application.port.output.MarketCalendarPort
 import com.kista.tradingcore.calendar.domain.model.MarketSessionTimes;
 import com.kista.tradingcore.trading.domain.model.Order;
 import com.kista.tradingcore.trading.domain.model.Strategy;
+import com.kista.tradingcore.trading.domain.model.TradingBatchJob;
+import com.kista.tradingcore.trading.domain.model.TradingBatchPhase;
 import org.junit.jupiter.api.Test;
 
 import java.time.Clock;
@@ -133,5 +135,35 @@ class CloseReportScopeTest {
         org.assertj.core.api.Assertions.assertThatThrownBy(() ->
                 CloseReportScope.inReportWindow(s, BEFORE_POST_CLOSE, batch, orders, calendar))
                 .isInstanceOf(IllegalStateException.class);
+    }
+
+    @Test
+    void reportsWithoutOrders_activeStateAdvancingTypesOnly() {
+        assertThat(CloseReportScope.reportsWithoutOrders(aStrategy().type(StrategyType.INFINITE).build())).isTrue();
+        assertThat(CloseReportScope.reportsWithoutOrders(aStrategy().type(StrategyType.VR).build())).isTrue();
+        assertThat(CloseReportScope.reportsWithoutOrders(aStrategy().type(StrategyType.PRIVACY).build())).isFalse();
+        assertThat(CloseReportScope.reportsWithoutOrders(aStrategy().type(StrategyType.DCA).build())).isFalse();
+        assertThat(CloseReportScope.reportsWithoutOrders(
+                aStrategy().type(StrategyType.INFINITE).status(StrategyStatus.PAUSED).build())).isFalse();
+    }
+
+    // 주문 0건 리포트는 마감 배치가 남겨 둔 동안만 창을 막는다 — 휴장일(행 없음)·배치 종료 뒤 등록 전략은 추가·인출이 막히지 않아야 한다
+    @Test
+    void inReportWindow_withoutOrders_followsBatchPhase() {
+        Strategy s = aStrategy().type(StrategyType.INFINITE).build();
+        TradingBatchRunPort batch = mock(TradingBatchRunPort.class);
+        OrderPort orders = mock(OrderPort.class);
+        when(orders.findByStrategyId(s.id(), TODAY, TODAY)).thenReturn(List.of());
+
+        when(batch.findPhase(TradingBatchJob.CLOSE, TODAY)).thenReturn(Optional.of(TradingBatchPhase.PLACED));
+        assertThat(CloseReportScope.inReportWindow(s, AFTER_POST_CLOSE, batch, orders, regularCalendar())).isTrue();
+        when(batch.findPhase(TradingBatchJob.CLOSE, TODAY)).thenReturn(Optional.of(TradingBatchPhase.PLACING)); // 접수 중단 — 리포트가 돌지 않는다
+        assertThat(CloseReportScope.inReportWindow(s, AFTER_POST_CLOSE, batch, orders, regularCalendar())).isFalse();
+        when(batch.findPhase(TradingBatchJob.CLOSE, TODAY)).thenReturn(Optional.of(TradingBatchPhase.DONE));
+        assertThat(CloseReportScope.inReportWindow(s, AFTER_POST_CLOSE, batch, orders, regularCalendar())).isFalse();
+        when(batch.findPhase(TradingBatchJob.CLOSE, TODAY)).thenReturn(Optional.empty());
+        MarketCalendarPort holiday = mock(MarketCalendarPort.class);
+        when(holiday.findSession(TODAY)).thenReturn(Optional.empty());
+        assertThat(CloseReportScope.inReportWindow(s, AFTER_POST_CLOSE, batch, orders, holiday)).isFalse();
     }
 }

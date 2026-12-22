@@ -88,7 +88,7 @@ class BuyOrderPriceCapper {
         if (type.capability().capsIndividualOrders()) {
             applyIndividualCap(account, strategyCycleId, buyOrders, plannedBuyOrders, corrected, cap);
         } else {
-            applyBatchCap(account, strategyCycleId, buyOrders, plannedBuyOrders, corrected);
+            applyBatchCap(account, strategyCycleId, strategy, buyOrders, plannedBuyOrders, corrected, cap);
         }
         return false;
     }
@@ -132,19 +132,23 @@ class BuyOrderPriceCapper {
     }
 
     // INFINITE/VR 전용 — 사다리 전체를 취소하고 재산정 결과 전체를 재저장(개별 행 대응이 무의미)
-    private void applyBatchCap(TradingAccount account, UUID strategyCycleId, List<Order> buyOrders,
-                               List<PlannedOrder> plannedBuyOrders, List<PlannedOrder> corrected) {
+    private void applyBatchCap(TradingAccount account, UUID strategyCycleId, CycleOrderStrategy<?> strategy, List<Order> buyOrders,
+                               List<PlannedOrder> plannedBuyOrders, List<PlannedOrder> corrected, BigDecimal cap) {
         if (plannedBuyOrders.equals(corrected)) return; // 예: VR bootstrap — 캡 재산정 대상 아님
         log.info("[accountId={}] BUY 가격 보정 필요 — 원래 주문: {}", account.id(), describePlannedOrders(plannedBuyOrders));
+        // 이미 PLACED/SUBMITTING인 leg(예: 접수 도중 인터럽트 후 재개 시 PLACED된 평단가 매수①)는 재생성분에서 제외 — 이중 매수 방지
+        Set<UUID> rebuiltIds = buyOrders.stream().map(Order::id).collect(Collectors.toSet());
+        List<Order> alreadyActive = orderPort.findPlannedOrPlacedByCycleAndDate(strategyCycleId, plannedBuyOrders.getFirst().tradeDate()).stream()
+                .filter(o -> !rebuiltIds.contains(o.id())).toList();
+        // 접수된 leg와 재산정 구성이 다르면(예: 매수① 접수 뒤 ①②가 캡에서 병합) 사다리를 다시 만들지 않고 남은 주문의 가격만 캡으로 낮춘다
+        if (TradingOrderSlots.conflicts(strategy, corrected, alreadyActive)) {
+            corrected = plannedBuyOrders.stream().map(o -> o.withPrice(o.price().min(cap))).toList();
+        }
         buyOrders.forEach(o -> orderPort.cancelPlanned(o.id())); // 하나라도 그 사이 취소됐으면 경합 예외로 재캡 전체 롤백
         if (corrected.isEmpty()) {
             log.warn("[accountId={}] 보정 후 BUY 주문 없음 — 매수 제외", account.id());
             return;
         }
-        // 이미 PLACED/SUBMITTING인 leg(예: 접수 도중 인터럽트 후 재개 시 PLACED된 평단가 매수①)는 재생성분에서 제외 — 이중 매수 방지
-        Set<UUID> cancelledIds = buyOrders.stream().map(Order::id).collect(Collectors.toSet());
-        List<Order> alreadyActive = orderPort.findPlannedOrPlacedByCycleAndDate(strategyCycleId, plannedBuyOrders.getFirst().tradeDate()).stream()
-                .filter(o -> !cancelledIds.contains(o.id())).toList();
         corrected = TradingOrderSlots.excludeExisting(corrected, alreadyActive);
         if (corrected.isEmpty()) return;
         orderPlanner.savePlannedOrders(corrected, account, strategyCycleId);
