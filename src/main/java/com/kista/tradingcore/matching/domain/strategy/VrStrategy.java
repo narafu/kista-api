@@ -178,7 +178,7 @@ public class VrStrategy {
         return merged;
     }
 
-    // 매도 사다리 생성 — 최대 MAX_RUNGS단, 1주씩 (holdings>MAX_RUNGS이면 마지막 단에 잔여 전량)
+    // 매도 사다리 생성 — 최대 MAX_RUNGS단, 1주씩. 하루 매도는 최대 MAX_RUNGS주이고 남은 보유분은 다음 날 사다리가 잇는다
     private List<PlannedOrder> buildSellOrders(VrPosition position, StrategyTicker ticker,
                                         LocalDate tradeDate) {
         // holdings=0이면 매도 없음
@@ -189,11 +189,7 @@ public class VrStrategy {
 
         for (int s = 1; s <= maxS; s++) {
             BigDecimal price = position.sellPrice(s);
-            // holdings > MAX_RUNGS이면 마지막 단에 잔여 전량 — holdings - (MAX_RUNGS - 1)
-            int quantity = (position.holdings() > MAX_RUNGS && s == MAX_RUNGS)
-                    ? position.holdings() - (MAX_RUNGS - 1)
-                    : 1;
-            sells.add(PlannedOrder.of(tradeDate, ticker, LIMIT, SELL, quantity, price, AT_OPEN,
+            sells.add(PlannedOrder.of(tradeDate, ticker, LIMIT, SELL, 1, price, AT_OPEN,
                     PlannedOrder.leg("VR_SELL", s)));
         }
         return sells;
