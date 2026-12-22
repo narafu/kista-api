@@ -66,7 +66,7 @@ public record Order(
                 OrderStatus.PLANNED, null, null, null);
     }
 
-    // 영속 Order → 계획 주문 강등 (사후 가격 캡 재산정·canSkipOrderComputation 판정 시 커널에 재입력)
+    // 영속 Order → 계획 주문 강등 (사후 가격 캡 재산정·conflictsWithExisting 판정 시 커널에 재입력)
     public PlannedOrder toPlanned() {
         return new PlannedOrder(ticker, tradeDate, orderType, timing, direction, orderLeg, quantity.intValueExact(), price);
     }

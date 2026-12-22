@@ -220,7 +220,7 @@ class CycleOrderPlanSnapshotTest {
                 "VR_SELL_17|SELL|LIMIT|AT_OPEN|27.38|1",
                 "VR_SELL_18|SELL|LIMIT|AT_OPEN|27.71|1",
                 "VR_SELL_19|SELL|LIMIT|AT_OPEN|28.05|1",
-                "VR_SELL_20|SELL|LIMIT|AT_OPEN|28.40|81"));
+                "VR_SELL_20|SELL|LIMIT|AT_OPEN|28.40|1"));
         assertThat(plan.state()).isInstanceOf(VrPosition.class);
     }
 

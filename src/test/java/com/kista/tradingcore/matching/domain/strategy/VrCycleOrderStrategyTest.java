@@ -29,7 +29,7 @@ class VrCycleOrderStrategyTest {
         // V=0, pool>0 bootstrap 포지션 — 사다리 공식(lowerBand=V×(1-bandWidth))이 무의미해 bootstrap 전용 경로를 탄다
         VrPosition bootstrapPosition = new VrPosition(
                 new AccountBalance(0, null, new BigDecimal("10000.00")),
-                BigDecimal.ZERO, new BigDecimal("15.00"), new BigDecimal("5000.00"), BigDecimal.ZERO, 0);
+                BigDecimal.ZERO, new BigDecimal("15.00"), new BigDecimal("5000.00"), BigDecimal.ZERO);
         // referencePrice=100.00×1.05=105.00 — VrStrategy가 실제로 생성하는 bootstrap 주문 그대로 사용
         PlannedOrder bootstrapBuy = realVrStrategy.buildOrders(bootstrapPosition, StrategyTicker.TQQQ,
                 new BigDecimal("100.00"), TODAY).getFirst();

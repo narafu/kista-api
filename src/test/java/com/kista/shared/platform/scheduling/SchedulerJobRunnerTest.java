@@ -27,13 +27,13 @@ class SchedulerJobRunnerTest {
     }
 
     @Test
-    void 정상_완료_시_STARTED와_COMPLETED_이벤트를_발행한다() throws InterruptedException {
+    void 정상_완료_시_COMPLETED_이벤트만_발행한다() throws InterruptedException {
         assertThat(runner.run("장 개시 스케쥴러", List::of, contexts -> {})).isTrue();
 
         ArgumentCaptor<SchedulerLifecycleEvent> captor = ArgumentCaptor.forClass(SchedulerLifecycleEvent.class);
-        verify(events, org.mockito.Mockito.times(2)).publishEvent(captor.capture());
+        verify(events).publishEvent(captor.capture());
         assertThat(captor.getAllValues()).extracting(SchedulerLifecycleEvent::phase)
-                .containsExactly(Phase.STARTED, Phase.COMPLETED);
+                .containsExactly(Phase.COMPLETED);
         assertThat(captor.getAllValues()).allSatisfy(e -> assertThat(e.jobName()).isEqualTo("장 개시 스케쥴러"));
     }
 
@@ -43,10 +43,10 @@ class SchedulerJobRunnerTest {
                 contexts -> { throw new IllegalStateException("boom"); })).isFalse();
 
         ArgumentCaptor<SchedulerLifecycleEvent> captor = ArgumentCaptor.forClass(SchedulerLifecycleEvent.class);
-        verify(events, org.mockito.Mockito.times(2)).publishEvent(captor.capture());
+        verify(events).publishEvent(captor.capture());
         assertThat(captor.getAllValues()).extracting(SchedulerLifecycleEvent::phase)
-                .containsExactly(Phase.STARTED, Phase.FAILED);
-        assertThat(captor.getAllValues().get(1).errorMessage()).isEqualTo("boom");
+                .containsExactly(Phase.FAILED);
+        assertThat(captor.getValue().errorMessage()).isEqualTo("boom");
     }
 
     @Test
@@ -57,17 +57,32 @@ class SchedulerJobRunnerTest {
                 .isInstanceOf(InterruptedException.class);
 
         ArgumentCaptor<SchedulerLifecycleEvent> captor = ArgumentCaptor.forClass(SchedulerLifecycleEvent.class);
-        verify(events, org.mockito.Mockito.times(2)).publishEvent(captor.capture());
-        assertThat(captor.getAllValues().get(1).phase()).isEqualTo(Phase.FAILED);
+        verify(events).publishEvent(captor.capture());
+        assertThat(captor.getValue().phase()).isEqualTo(Phase.FAILED);
     }
 
     @Test
-    void Runnable_작업_예외_시_FAILED_이벤트만_발행한다() {
-        runner.run("FearGreed 수집", () -> { throw new IllegalStateException("boom"); });
+    void Runnable_작업_예외_시_FAILED_이벤트만_발행하고_false를_돌려준다() {
+        assertThat(runner.run("FearGreed 수집", () -> { throw new IllegalStateException("boom"); })).isFalse();
 
         ArgumentCaptor<SchedulerLifecycleEvent> captor = ArgumentCaptor.forClass(SchedulerLifecycleEvent.class);
-        verify(events, org.mockito.Mockito.times(2)).publishEvent(captor.capture());
+        verify(events).publishEvent(captor.capture());
         assertThat(captor.getAllValues()).extracting(SchedulerLifecycleEvent::phase)
-                .containsExactly(Phase.STARTED, Phase.FAILED);
+                .containsExactly(Phase.FAILED);
+    }
+
+    @Test
+    void Runnable_작업_정상_완료_시_true를_돌려준다() {
+        assertThat(runner.run("KB Land 수집", () -> { })).isTrue();
+    }
+
+    @Test
+    void skipped는_SKIPPED_이벤트를_발행한다() {
+        runner.skipped("KB Land 수집 수동");
+
+        ArgumentCaptor<SchedulerLifecycleEvent> captor = ArgumentCaptor.forClass(SchedulerLifecycleEvent.class);
+        verify(events).publishEvent(captor.capture());
+        assertThat(captor.getValue().phase()).isEqualTo(Phase.SKIPPED);
+        assertThat(captor.getValue().jobName()).isEqualTo("KB Land 수집 수동");
     }
 }

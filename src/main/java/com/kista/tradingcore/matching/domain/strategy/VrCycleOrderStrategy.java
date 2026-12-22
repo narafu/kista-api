@@ -1,5 +1,6 @@
 package com.kista.tradingcore.matching.domain.strategy;
 
+import com.kista.tradingcore.matching.domain.model.AccountBalance;
 import com.kista.tradingcore.matching.domain.model.PlannedOrder;
 import com.kista.tradingcore.matching.domain.model.PrivacyPlan;
 import com.kista.tradingcore.matching.domain.model.PlanState;
@@ -12,7 +13,11 @@ import java.math.RoundingMode;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Set;
+import java.util.stream.Collectors;
 import java.util.Optional;
+import com.kista.shared.kernel.OrderTiming;
+import com.kista.shared.kernel.OrderDirection;
 import com.kista.shared.kernel.StrategyType;
 import com.kista.shared.kernel.StrategyTicker;
 
@@ -38,11 +43,10 @@ public class VrCycleOrderStrategy implements CycleOrderStrategy<VrInput> {
                 inputs.value(),
                 inputs.bandWidth(),
                 inputs.poolLimit(),
-                inputs.poolUsed(),
-                inputs.recurringAmount()
+                inputs.poolUsed()
         );
         StrategyTicker ticker = ctx.ticker(); // 거래 종목 (strategy에서 결정)
-        // referencePrice: bootstrap·캡 판정 공용 기준가(전일종가 대체 허용)
+        // referencePrice: bootstrap 매수의 캡 기준가(전일종가 대체 허용)
         List<PlannedOrder> orders = vrStrategy.buildOrders(position, ticker, inputs.referencePrice(), ctx.tradeDate());
         log.info("[accountId={}] VR 전략 계산: holdings={}, value={}, lowerBand={}, upperBand={}, orders={}",
                 ctx.accountId(), position.holdings(), position.value(),
@@ -85,14 +89,48 @@ public class VrCycleOrderStrategy implements CycleOrderStrategy<VrInput> {
         return fitted;
     }
 
+    // 단 번호는 캡 병합에 따라 밀리므로 leg가 겹치지 않는 단(missing)에도 총수량 상한을 건다 — 이번 사다리 수량에서 이미 저장된 수량을 뺀 만큼만 비싼 단부터 낸다
+    @Override
+    public List<PlannedOrder> excludeCoveredBuys(List<PlannedOrder> missing, List<PlannedOrder> candidates, List<PlannedOrder> existing,
+                                                   PlanState state) {
+        if (!(state instanceof VrPosition vrPosition)) return missing;
+        Set<OrderTiming> timings = candidates.stream().filter(VrCycleOrderStrategy::isBuy).map(PlannedOrder::timing).collect(Collectors.toSet());
+        int remaining = buyQuantity(candidates)
+                - buyQuantity(existing.stream().filter(order -> timings.contains(order.timing())).toList()); // 사다리와 bootstrap은 시점이 다른 별개 매수
+        // 캡이 달라진 사다리는 수량 상한만으로 사이클 매수 한도를 넘을 수 있어 저장된 매수 금액을 뺀 잔여 한도로도 제한한다
+        // 부분 체결 뒤 취소한 단은 poolUsed와 겹쳐 두 번 빠진다 — 덜 사는 쪽이라 그대로 둔다
+        BigDecimal budget = VrStrategy.remainingBudget(vrPosition).subtract(AccountBalance.buyTotal(existing));
+        List<PlannedOrder> result = new ArrayList<>();
+        for (PlannedOrder order : missing) {
+            if (!isBuy(order)) {
+                result.add(order);
+                continue;
+            }
+            int affordable = budget.max(BigDecimal.ZERO).divide(order.price(), 0, RoundingMode.DOWN).intValue();
+            int quantity = Math.min(order.quantity(), Math.min(remaining, affordable));
+            if (quantity <= 0) continue;
+            result.add(order.withQuantity(quantity));
+            remaining -= quantity;
+            budget = budget.subtract(order.price().multiply(BigDecimal.valueOf(quantity)));
+        }
+        return result;
+    }
+
+    private static boolean isBuy(PlannedOrder order) {
+        return order.direction() == OrderDirection.BUY;
+    }
+
+    private static int buyQuantity(List<PlannedOrder> orders) {
+        return orders.stream().filter(VrCycleOrderStrategy::isBuy).mapToInt(PlannedOrder::quantity).sum();
+    }
+
     @Override
     public boolean needsCapCheck(PlanState state) {
         return state instanceof VrPosition;
     }
 
     // VR bootstrap 주문(LOC+AT_CLOSE)은 사다리 재산정 대상이 아니다 — BuyOrderPriceCapper에서 이동.
-    // VrStrategy.buildOrders()는 holdings=0에서 첫 포지션을 못 만든 상태(needsBootstrap)면 bootstrap
-    // 주문만 단독 반환하지만, holdings>0인데 사다리 첫 유효 단조차 예산 초과인 드리프트 상태에서는
+    // VrStrategy.buildOrders()는 보유 0에서 bootstrap으로 가면 그 주문만 반환하지만, 보유가 있는데 사다리 첫 단조차 예산 초과인 상태에서는
     // bootstrap BUY(LOC+AT_CLOSE)와 정상 매도 사다리(LIMIT+AT_OPEN)가 같은 배치에 섞여 반환될 수 있다.
     // 사다리 매수는 항상 LIMIT+AT_OPEN이므로, BUY 중 하나라도 LOC이면 이번 배치의 매수가 bootstrap이라는 뜻이다.
     private static boolean isVrBootstrapShaped(List<PlannedOrder> buyOrders) {

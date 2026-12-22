@@ -25,18 +25,23 @@ class SchedulerNotifierTradingJobsTest {
 
     @Test
     void 필터는_trading_core_잡_이름과_정확히_같다() {
-        String sources = read(Path.of("src/main/java/com/kista/tradingcore"));
+        String sources = read(Path.of("src/main/java/com/kista/tradingcore"), "");
 
         assertThat(literalJobs(sources)).isEqualTo(SchedulerNotifier.TRADING_JOBS);
         // 이름을 변수로 넘기는 호출이 늘면 위 수집이 놓친다 — 늘었으면 이 테스트와 필터를 함께 고친다
         assertThat(count(ANY_JOB_CALL, sources) - count(Pattern.compile("jobRunner\\.run\\(\\s*\""), sources)).isEqualTo(DYNAMIC_NAME_CALLS);
         // 수집 정규식이 필드명 jobRunner에 기대므로 다른 이름으로 주입하면 놓친다 — 주입 이름을 jobRunner 하나로 잠근다
         assertThat(INJECTED_RUNNER.matcher(sources).results().map(r -> r.group(1)).collect(Collectors.toSet())).containsOnly("jobRunner");
+        // LockedJobRunner로 넘긴 이름도 위 정규식이 못 본다 — trading-core는 SchedulerJobRunner를 직접 쓴다
+        assertThat(sources).doesNotContain("LockedJobRunner");
     }
 
     @Test
     void root_잡은_필터에_걸리지_않는다() {
-        assertThat(literalJobs(read(Path.of("src/main/java/com/kista/api")))).doesNotContainAnyElementsOf(SchedulerNotifier.TRADING_JOBS);
+        // root 잡은 상수·LockedJobRunner로 이름을 넘겨 호출 모양으로는 못 모은다 — 매매 잡 이름 리터럴 자체가 없는지 본다(필터 정의 파일 제외)
+        String sources = read(Path.of("src/main/java/com/kista/api"), SchedulerNotifier.class.getSimpleName() + ".java");
+
+        assertThat(SchedulerNotifier.TRADING_JOBS).noneMatch(job -> sources.contains("\"" + job + "\""));
     }
 
     private static Set<String> literalJobs(String sources) {
@@ -48,10 +53,10 @@ class SchedulerNotifierTradingJobsTest {
         return pattern.matcher(sources).results().count();
     }
 
-    // 디렉토리 아래 .java 전부를 하나의 문자열로
-    private static String read(Path root) {
+    // 디렉토리 아래 .java 전부(excludedFile 제외)를 하나의 문자열로
+    private static String read(Path root, String excludedFile) {
         try (Stream<Path> files = Files.walk(root)) {
-            return files.filter(p -> p.toString().endsWith(".java")).map(p -> {
+            return files.filter(p -> p.toString().endsWith(".java") && !p.getFileName().toString().equals(excludedFile)).map(p -> {
                 try {
                     return Files.readString(p);
                 } catch (IOException e) {

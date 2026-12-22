@@ -157,6 +157,26 @@ class MarketDataClientTest {
     }
 
     @Test
+    @DisplayName("그날 종가: 분할 조정으로 그 날짜 봉만 준다 — 봉이 없는 종목은 더 오래된 봉 대신 키가 없다")
+    void closesOn_onlyThatDay() {
+        server.expect(ExpectedCount.once(), requestTo(startsWith(BARS)))
+                .andExpect(queryParam("symbols", "SOXL,TQQQ"))
+                .andExpect(queryParam("adjustment", "split"))
+                .andExpect(queryParam("start", "2026-01-02"))
+                .andExpect(noQueryParam("end"))
+                .andRespond(withSuccess("""
+                        {"bars":{"SOXL":[{"t":"2026-01-02T05:00:00Z","o":64.0,"h":66.0,"l":63.5,"c":65.53,"v":95300000,"n":1,"vw":65.0},
+                                         {"t":"2026-01-05T05:00:00Z","o":55.1,"h":55.4,"l":53.2,"c":53.81,"v":95300000,"n":1,"vw":54.1}],
+                                 "TQQQ":[{"t":"2026-01-05T05:00:00Z","o":59.0,"h":60.2,"l":58.8,"c":59.88,"v":36800000,"n":1,"vw":59.5}]},
+                         "next_page_token":null}
+                        """, MediaType.APPLICATION_JSON));
+
+        assertThat(adapter.closesOn(List.of(SOXL, TQQQ), LocalDate.of(2026, 1, 2)))
+                .containsOnly(Map.entry(SOXL, new BigDecimal("65.53")));
+        server.verify();
+    }
+
+    @Test
     @DisplayName("확정 일봉: end 없이 원주가로 받아 세션일 봉만 준다 — 봉이 없는 종목은 키가 없고 캐시하지 않는다")
     void confirmedBars_returnsSessionBarOnly_andDoesNotCacheMissing() {
         // 첫 응답: SOXL은 세션일 봉이 있고 TQQQ는 전일 봉만 있다(아직 확정 전)

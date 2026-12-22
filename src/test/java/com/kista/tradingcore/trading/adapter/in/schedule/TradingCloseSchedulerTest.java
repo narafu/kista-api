@@ -76,6 +76,7 @@ class TradingCloseSchedulerTest {
     private static final LocalDate DATE = LocalDate.of(2026, 10, 7);
 
     TradingCloseScheduler scheduler;
+    Boolean lockedJobResult; // 락 서비스에 돌려준 성공 여부 — 실행되지 않았으면 null
 
     private static final UUID USER_ID    = UUID.randomUUID();
     private static final List<UUID> ACTIVE_USER_IDS = List.of(USER_ID); // 활성 사용자 id — 전략 조회에 그대로 전달돼야 한다
@@ -122,22 +123,26 @@ class TradingCloseSchedulerTest {
                     date.atTime(closeHour, 0).atZone(TimeZones.KST).toInstant()));
         });
 
-        lenient().doAnswer((Answer<Boolean>) invocation -> {
-            SchedulerLockService.LockedTask task = invocation.getArgument(2);
+        // 락을 얻은 것으로 보고 작업을 바로 실행 — 돌려준 성공 여부는 lockedJobResult에 남긴다(false면 락이 풀린다)
+        Answer<Boolean> runJob = invocation -> {
+            SchedulerLockService.LockedJob job = invocation.getArgument(2);
             try {
-                task.run();
+                lockedJobResult = job.run();
                 return true;
             } catch (InterruptedException e) {
                 Thread.currentThread().interrupt();
                 throw e;
             }
-        }).when(schedulerLockService).tryRun(any(), any(), any());
-        // 재개 경로(takeOver)도 같은 방식으로 task 즉시 실행
-        lenient().doAnswer((Answer<Boolean>) invocation -> {
-            SchedulerLockService.LockedTask task = invocation.getArgument(2);
-            task.run();
+        };
+        lenient().doAnswer(runJob).when(schedulerLockService).tryRunJob(any(), any(), any());
+        lenient().doAnswer(runJob).when(schedulerLockService).takeOverJob(any(), any(), any());
+        // 리포트 경로 — 멱등이라 성패와 무관하게 끝나면 락을 푼다
+        Answer<Boolean> runTask = invocation -> {
+            invocation.getArgument(2, SchedulerLockService.LockedTask.class).run();
             return true;
-        }).when(schedulerLockService).takeOver(any(), any(), any());
+        };
+        lenient().doAnswer(runTask).when(schedulerLockService).tryRun(any(), any(), any());
+        lenient().doAnswer(runTask).when(schedulerLockService).takeOver(any(), any(), any());
     }
 
     private void fire() {
@@ -181,6 +186,7 @@ class TradingCloseSchedulerTest {
         fire();
 
         verify(useCase).executeBatchNow(List.of(context), DATE);
+        assertThat(lockedJobResult).isTrue(); // 성공은 TTL까지 락 유지
         verify(heartbeatPort).pingClose();
     }
 
@@ -248,9 +254,10 @@ class TradingCloseSchedulerTest {
 
         // notify 직접 호출 대신 FAILED 생명주기 이벤트 발행 — 이벤트는 예외 identity가 아닌 message만 담는다
         ArgumentCaptor<SchedulerLifecycleEvent> captor = ArgumentCaptor.forClass(SchedulerLifecycleEvent.class);
-        verify(events, org.mockito.Mockito.times(2)).publishEvent(captor.capture());
-        assertThat(captor.getAllValues().get(1).phase()).isEqualTo(SchedulerLifecycleEvent.Phase.FAILED);
-        assertThat(captor.getAllValues().get(1).errorMessage()).isEqualTo("Toss API 호출 실패");
+        verify(events).publishEvent(captor.capture());
+        assertThat(captor.getValue().phase()).isEqualTo(SchedulerLifecycleEvent.Phase.FAILED);
+        assertThat(captor.getValue().errorMessage()).isEqualTo("Toss API 호출 실패");
+        assertThat(lockedJobResult).isFalse(); // 락을 3시간 쥐면 접수 창 안의 수동 재실행이 막힌다
         verify(heartbeatPort, never()).pingClose(); // 실패한 배치는 완료 신호를 보내지 않는다 — dead-man's switch가 감지
     }
 
@@ -302,7 +309,7 @@ class TradingCloseSchedulerTest {
 
     @Test
     void run_lockNotAcquired_skipsSchedulerBody() throws InterruptedException {
-        doReturn(false).when(schedulerLockService).tryRun(any(), any(), any());
+        doReturn(false).when(schedulerLockService).tryRunJob(any(), any(), any());
 
         fire();
 
@@ -317,7 +324,7 @@ class TradingCloseSchedulerTest {
 
         scheduler.resume();
 
-        verify(schedulerLockService).takeOver(eq("trading-close"), eq(Duration.ofHours(3)), any());
+        verify(schedulerLockService).takeOverJob(eq("trading-close"), eq(Duration.ofHours(3)), any());
         verify(useCase).executeBatchNow(List.of(), DATE);
         verify(heartbeatPort).pingClose();
     }
@@ -434,6 +441,7 @@ class TradingCloseSchedulerTest {
 
         verify(useCase, never()).executeBatchNow(any(), any());
         verify(errorReportPort).reportError(argThat(e -> e.getMessage().contains("[마감 접수 불가] 접수 완료 후 리포트 대기 중 — 거래일 " + DATE)));
+        assertThat(lockedJobResult).isTrue();
     }
 
     @Test
@@ -480,6 +488,7 @@ class TradingCloseSchedulerTest {
 
         verify(useCase, never()).executeBatchNow(any(), any());
         verify(useCase, never()).reportClose(any(), any(), anyBoolean(), anyBoolean());
+        assertThat(lockedJobResult).isTrue();
     }
 
     @Test
@@ -562,6 +571,23 @@ class TradingCloseSchedulerTest {
         verify(useCase).reportClose(List.of(), DATE, false, true);
         verify(useCase, never()).executeBatchNow(any(), any());
         verify(schedulerLockService, never()).takeOver(any(), any(), any());
+    }
+
+    // 보류 리포트가 그 거래일 KST 자정을 넘기면(창 밖, PLACED 그대로) 매시 보류 알림이 멈춘다 — 미반영 사실을 1회 알린다
+    @Test
+    void reconcile_afterCutoffWithDeferredReport_alertsOnce() {
+        Instant afterMidnight = DATE.plusDays(1).atTime(0, 5).atZone(TimeZones.KST).toInstant();
+        reconcileAt(afterMidnight, TradingBatchPhase.PLACED);
+        scheduler.reconcile(); // 다음 매시 보정 — 같은 거래일은 다시 알리지 않는다
+
+        verify(errorReportPort, times(1)).reportError(argThat(e -> e.getMessage().contains("[마감 리포트 미반영] " + DATE)));
+    }
+
+    @Test
+    void reconcile_afterCutoffWithReportDone_doesNotAlert() {
+        reconcileAt(DATE.plusDays(1).atTime(0, 5).atZone(TimeZones.KST).toInstant(), TradingBatchPhase.DONE);
+
+        verify(errorReportPort, never()).reportError(argThat(e -> e.getMessage().contains("[마감 리포트 미반영]")));
     }
 
     @Test
@@ -654,6 +680,29 @@ class TradingCloseSchedulerTest {
 
         verify(errorReportPort).reportError(any(IllegalStateException.class));
         verifyNoInteractions(useCase, heartbeatPort);
+        assertThat(lockedJobResult).isFalse();
+    }
+
+    @Test
+    void 수동_접수가_끝나_락이_남은_날은_자동_예약이_누락_알림을_보내지_않는다() throws InterruptedException {
+        doReturn(false).when(schedulerLockService).tryRunJob(any(), any(), any());
+        // 예약 등록 때는 접수 전, 발화 때는 그 사이 끝난 수동 접수
+        when(batchRunPort.findPhase(any(), eq(DATE))).thenReturn(Optional.empty(), Optional.of(TradingBatchPhase.PLACED));
+
+        fire();
+
+        verify(schedulerLockService).tryRunJob(any(), any(), any()); // 접수 예약이 실제로 발화했는지
+        verifyNoInteractions(useCase, errorReportPort);
+    }
+
+    @Test
+    void 접수가_끝나지_않았는데_락을_못_얻으면_누락을_알린다() throws InterruptedException {
+        doReturn(false).when(schedulerLockService).tryRunJob(any(), any(), any());
+        when(batchRunPort.findPhase(any(), eq(DATE))).thenReturn(Optional.of(TradingBatchPhase.PLACING));
+
+        fire();
+
+        verify(errorReportPort).reportError(any(IllegalStateException.class));
     }
 
     @Test
@@ -669,6 +718,7 @@ class TradingCloseSchedulerTest {
         callback.getAllValues().get(0).run();
 
         verifyNoInteractions(useCase, heartbeatPort);
+        assertThat(lockedJobResult).isTrue();
     }
 
     @Test
@@ -678,7 +728,7 @@ class TradingCloseSchedulerTest {
         scheduler.schedule(DATE);
         ArgumentCaptor<Runnable> callback = ArgumentCaptor.forClass(Runnable.class);
         verify(taskScheduler, atLeastOnce()).schedule(callback.capture(), any(Instant.class));
-        doThrow(new IllegalStateException("lock failed")).when(schedulerLockService).tryRun(any(), any(), any());
+        doThrow(new IllegalStateException("lock failed")).when(schedulerLockService).tryRunJob(any(), any(), any());
 
         callback.getAllValues().get(0).run();
 
@@ -733,5 +783,43 @@ class TradingCloseSchedulerTest {
         scheduler.pingHeartbeatSlot();
 
         verify(heartbeatPort, never()).pingClose();
+    }
+
+    @Test
+    void runNow_실패하면_락에_실패를_전달해_뒤이은_자동_접수를_막지_않는다() throws InterruptedException {
+        when(contextFactory.buildAll(any())).thenThrow(new IllegalStateException("DB 오류"));
+
+        runNow(ZonedDateTime.of(2026, 10, 7, 4, 40, 0, 0, TimeZones.KST));
+
+        assertThat(lockedJobResult).isFalse();
+    }
+
+    @Test
+    void resume_실패하면_락에_실패를_전달한다() throws InterruptedException {
+        when(contextFactory.buildAll(any())).thenThrow(new IllegalStateException("DB 오류"));
+
+        scheduler.resume();
+
+        assertThat(lockedJobResult).isFalse();
+    }
+
+    @Test
+    void run_실패해도_락_획득_실패로_잘못_알리지_않는다() throws InterruptedException {
+        when(contextFactory.buildAll(any())).thenThrow(new IllegalStateException("DB 오류"));
+
+        fire();
+
+        verifyNoInteractions(errorReportPort); // 실패는 FAILED 이벤트가 알린다
+    }
+
+    @Test
+    void runNow_접수_도중_끊긴_날이면_이중_접수_확인을_알리고_실행한다() throws InterruptedException {
+        when(batchRunPort.findPhase(any(), eq(DATE))).thenReturn(Optional.of(TradingBatchPhase.PLACING));
+        when(contextFactory.buildAll(any())).thenReturn(List.of());
+
+        runNow(ZonedDateTime.of(2026, 10, 7, 4, 40, 0, 0, TimeZones.KST));
+
+        verify(errorReportPort).reportError(argThat(e -> e.getMessage().contains("이중 접수 확인 필요")));
+        verify(useCase).executeBatchNow(List.of(), DATE);
     }
 }

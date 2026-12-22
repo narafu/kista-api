@@ -60,7 +60,8 @@ isFinalRound = unitAmount > deposit  또는  referencePrice > deposit
 - **최소 1주 보장**: 전반 매수②(별지점)·매수①(잔여 > 0일 때)·후반 매수·첫 매수·최종회차 MOC.
 - **리버스 진입 추가 조건** `referencePrice > deposit`: 기준가로 1주도 못 사면 진입. 진입 `unitAmount > deposit`은 문헌 `T > n − 1`과 같다(`(D+C)/n > D ⟺ n·C/(D+C) > n − 1`).
 - **리버스 예산 소진**: 쿼터매수로 1주도 못 사면 같은 수량을 MOC 매도(`REVERSE_INFINITE_QUOTA_MOC_SELL`). 고유 요소가 아니라 원문 규칙이다(`laor/infinite-v4.md` 5절, quantstack에는 누락).
-- **리버스 종료**: 종가 > round2(평단 × (1 − targetProfitRate)), holdings > 0, 체결 후 평단 기준(`ReverseModePosition.shouldExit`). 원문과 일치(2026-11-15 `≥`에서 변경).
+- **리버스 종료**: 종가 > round2(평단 × (1 − targetProfitRate)), holdings > 0, 체결 후 평단 기준(`ReverseModePosition.shouldExit`). 원문과 일치(2026-11-15 `≥`에서 변경). 투자금 추가 뒤 원장이 isFinalRound가 아니어도 종료한다(추가액 무관)(KISTA 고유 — 원문은 외부 자금을 넣지 않는다).
+- **리버스 소량 보유**: 보유 < 분할수/2면 매도 0주(원문 내림 그대로). 주문 0건인 날도 마감 리포트가 상태를 넘긴다.
 - **보정 주문·가격 cap**: 아래 1-5·1-6.
 
 ### 1-5. 보정 주문 (INFINITE 가격 캡 경로)
@@ -120,9 +121,9 @@ V' = V + pool/G + recurringAmount + (평가금 − V) / (2√G)  (scale=2 HALF_U
 - V′ ≤ 0이면 롤오버 보류 — 사이클 유지, 관리자·사용자 알림. V=0·holdings=0인 채로 롤오버가 진행되는 경우도 `nextValue()` 결과를 그대로 쓴다(예전 존재했던 "V 강제 0 유지" 가드는 폐기됨) — `pool/G+recurringAmount` 항으로 다음 사이클 V가 자연 성장하고, 실제 매수는 항상 pool/poolLimit 실측 잔고 한도 내에서만 이뤄지므로 과다지출 위험이 없다
 
 ### 2-3. KISTA 고유 요소
-- **주문 사다리**: 문헌은 "목적지는 V"까지만 말하고 주문표 산식이 없다. KISTA는 위 buyPrice/sellPrice로 1주씩 계단을 만든다(2주치 예약 주문 운용). 동일 가격 연속 rung은 수량 병합(매수), 매도는 holdings>20이면 마지막 단(s=20)에 잔여 전량.
+- **주문 사다리**: 문헌은 "목적지는 V"까지만 말하고 주문표 산식이 없다. KISTA는 위 buyPrice/sellPrice로 1주씩 계단을 만든다(2주치 예약 주문 운용). 동일 가격 연속 rung은 수량 병합(매수), 매도는 모든 단이 1주라 하루 최대 20주다.
 - **G·poolLimitRate 자동 램프**: 문헌의 점진 조정 권고(G는 1년마다 +1, Pool 한도는 6개월마다 5%p씩 — `laor/vr-velog.md`)를 자동화한 것.
-- **bootstrap 진입 판정(`VrStrategy.buildOrders`/`needsBootstrap`)**: `firstCycle` 개념 없이 순수 상태 기반으로 게이팅. holdings=0인데 V=0이면 사다리 공식 자체가 무의미(lowerBand=0)해 bootstrap 대상. holdings=0이고 V>0이어도 사다리 첫 유효 단(m=2, 가격=lowerBand 그대로)이 잔여예산을 초과하면 마찬가지로 bootstrap 대상 — `nextValue()` 공식이 holdings와 무관하게 매 롤오버 V를 키우므로(`pool/G+recurringAmount` 항), holdings=0이 지속되면 V가 예산 대비 과도하게 커져 사다리로는 영원히 매수가 불가능해질 수 있기 때문
+- **bootstrap 진입 판정(`VrStrategy.buildOrders`)**: `firstCycle` 개념 없이 현재 상태만 본다. V=0이면 밴드가 0이라 사다리가 무의미하므로 보유 0일 때만 bootstrap 매수를 내고, 보유가 있으면 주문하지 않는다. V>0이면 매수 사다리를 만들고, 첫 유효 단(보유 0이면 m=2, 가격=lowerBand 그대로)조차 잔여예산을 넘어 비면 bootstrap 매수로 대체한다 — `nextValue()` 공식이 holdings와 무관하게 매 롤오버 V를 키우므로(`pool/G+recurringAmount` 항), 그대로 두면 V가 예산 대비 과도하게 커져 사다리로는 영원히 매수가 불가능해질 수 있기 때문
   - **holdings>0 드리프트 케이스**: 등록 시 V=전일 종가×수량(`StrategyCreationService` — `requireLatestClose`)으로 확립되지만, 이후 holdings가 늘지 않는 채로 롤오버가 반복되면(`nextValue()`가 holdings 무관하게 V를 계속 키움) 사다리 첫 유효 단(m=1, divisor=holdings)조차 잔여예산을 초과할 수 있다. 이 경우도 매수만 bootstrap(예산 내 캡 가격 LOC)으로 대체하고, 매도 사다리는 이 드리프트와 무관하게 정상 생성한다(전량 bootstrap 전환과 달리 매도까지 사라지지 않음)
 - **bootstrap 잔여예산(`remainingBudget`)**: 원칙은 `poolLimit − poolUsed`(이번 사이클에 이미 매수 체결된 금액 차감). 단 `poolLimit`이 0(사이클 개장 시점 예수금 자체가 0이었던 완전 무일푼 시작이라 poolLimit이 그 사이클 내내 영구 고정)이면 DB상 예수금(`pool`, `cycle_position` 최신 스냅샷)을 그대로 상한으로 대신 쓴다. 어느 쪽이든 DB상 예수금은 넘지 않는다(`governanceLimit.min(pool)`). `poolUsed`가 실제 체결 기준이라 부분/미체결 여부와 무관하게 다음날 정확한 잔여예산이 재계산된다. 예산<=0이면 빈 주문(다음 롤오버에서 `nextValue()` 공식이 V를 자연 성장시킴 — 실제로 holdings가 생기면 이 판정 자체가 꺼지므로 별도 처리 불필요)
 - bootstrap LOC 가격: `PriceCapPolicy.capFor(referencePrice)`(= referencePrice × 1.05, currentPrice 없으면 전일종가로 대체 가능) — 일반 매수 캡과 동일 기준 사용. 주문 수량은 잔여예산/가격 내림 정수

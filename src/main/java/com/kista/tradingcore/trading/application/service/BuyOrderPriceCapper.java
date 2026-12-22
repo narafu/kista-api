@@ -23,9 +23,11 @@ import java.util.List;
 import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 import static com.kista.shared.kernel.OrderDirection.BUY;
 import com.kista.shared.kernel.StrategyTicker;
+import com.kista.shared.kernel.OrderTiming;
 import com.kista.shared.kernel.StrategyType;
 
 // BUY PLANNED 가격이 캡(PriceCapPolicy) 초과 시 — 전략별 CycleOrderStrategy.capBuyOrders()에 위임해 가격 캡 적용 후 재저장
@@ -78,6 +80,14 @@ class BuyOrderPriceCapper {
         CycleOrderStrategy<?> strategy = cycleOrderStrategies.of(type);
         List<PlannedOrder> corrected = strategy.capBuyOrders(plannedBuyOrders, cap, planState, ticker, date);
 
+        // 이미 접수된 매수가 있어 다시 만들 수 없으면 남은 주문의 leg·수량은 두고 가격만 낮춘다(총액이 늘지 않아 예산 확인 불필요)
+        List<Order> alreadyActive = findActiveExcept(strategyCycleId, date, buyOrders);
+        if (type.capability().buysFormLadder() && hasSubmittedRung(strategyCycleId, date, buyOrders, alreadyActive)
+                 || TradingOrderSlots.conflicts(strategy, corrected, alreadyActive)) {
+            applyIndividualCap(account, strategyCycleId, buyOrders, plannedBuyOrders, PriceCapPolicy.capPrices(plannedBuyOrders, cap), cap);
+            return false;
+        }
+
         BigDecimal originalTotal = AccountBalance.buyTotal(plannedBuyOrders);
         if (AccountBalance.buyTotal(corrected).compareTo(originalTotal) > 0) {
             if (cycleLedgerBudget == null) return true;
@@ -88,9 +98,24 @@ class BuyOrderPriceCapper {
         if (type.capability().capsIndividualOrders()) {
             applyIndividualCap(account, strategyCycleId, buyOrders, plannedBuyOrders, corrected, cap);
         } else {
-            applyBatchCap(account, strategyCycleId, buyOrders, plannedBuyOrders, corrected);
+            applyBatchCap(account, strategyCycleId, strategy, buyOrders, plannedBuyOrders, corrected, alreadyActive, planState);
         }
         return false;
+    }
+
+    // 재캡 대상과 같은 접수 시점에 이미 접수된 사다리 단이 있는지 — 접수 뒤 취소한 단도 센다
+    private boolean hasSubmittedRung(UUID strategyCycleId, LocalDate date, List<Order> buyOrders, List<Order> alreadyActive) {
+        Set<OrderTiming> timings = buyOrders.stream().map(Order::timing).collect(Collectors.toSet());
+        return Stream.concat(alreadyActive.stream(),
+                        orderPort.findCancelledByCycleAndDate(strategyCycleId, date).stream().filter(Order::isBrokerSubmitted))
+                .anyMatch(o -> o.direction() == BUY && timings.contains(o.timing()));
+    }
+
+    // 재캡 대상을 뺀 오늘 살아 있는 주문
+    private List<Order> findActiveExcept(UUID strategyCycleId, LocalDate date, List<Order> buyOrders) {
+        Set<UUID> targetIds = buyOrders.stream().map(Order::id).collect(Collectors.toSet());
+        return orderPort.findPlannedOrPlacedByCycleAndDate(strategyCycleId, date).stream()
+                .filter(o -> !targetIds.contains(o.id())).toList();
     }
 
     // 재캡 결과를 원장 예산(자기 스코프 원본 BUY를 되돌린 금액)에 맞춘다 — 전략 원장 초과 방지
@@ -109,9 +134,9 @@ class BuyOrderPriceCapper {
         return null;
     }
 
-    // PRIVACY 전용 — 값이 바뀐 행만 취소·재저장(변하지 않은 행은 DB에 그대로 둔다)
-    // 개별 취소는 원본·재산정 목록이 같은 개수·순서라는 전제 위에서만 안전하다(현재 capsIndividualOrders()=true는 PRIVACY 하나뿐이고,
-    // PrivacyCycleOrderStrategy.capBuyOrders()는 단순 가격 치환이라 개수·순서를 바꾸지 않는다) — 위반 시 조용히 잘못된 행을 취소하는 대신 즉시 실패시킨다
+    // PRIVACY와 이미 접수된 매수가 있어 다시 만들 수 없는 VR·INFINITE 전용 — 값이 바뀐 행만 취소·재저장(변하지 않은 행은 DB에 그대로 둔다)
+    // 개별 취소는 원본·재산정 목록이 같은 개수·순서라는 전제 위에서만 안전하다(두 경로 모두
+    // PriceCapPolicy.capPrices의 단순 가격 치환이라 개수·순서를 바꾸지 않는다) — 위반 시 조용히 잘못된 행을 취소하는 대신 즉시 실패시킨다
     private void applyIndividualCap(TradingAccount account, UUID strategyCycleId, List<Order> buyOrders,
                                     List<PlannedOrder> plannedBuyOrders, List<PlannedOrder> corrected, BigDecimal cap) {
         if (corrected.size() != plannedBuyOrders.size()) {
@@ -132,8 +157,9 @@ class BuyOrderPriceCapper {
     }
 
     // INFINITE/VR 전용 — 사다리 전체를 취소하고 재산정 결과 전체를 재저장(개별 행 대응이 무의미)
-    private void applyBatchCap(TradingAccount account, UUID strategyCycleId, List<Order> buyOrders,
-                               List<PlannedOrder> plannedBuyOrders, List<PlannedOrder> corrected) {
+    private void applyBatchCap(TradingAccount account, UUID strategyCycleId, CycleOrderStrategy<?> strategy, List<Order> buyOrders,
+                               List<PlannedOrder> plannedBuyOrders, List<PlannedOrder> corrected,
+                               List<Order> alreadyActive, PlanState planState) {
         if (plannedBuyOrders.equals(corrected)) return; // 예: VR bootstrap — 캡 재산정 대상 아님
         log.info("[accountId={}] BUY 가격 보정 필요 — 원래 주문: {}", account.id(), describePlannedOrders(plannedBuyOrders));
         buyOrders.forEach(o -> orderPort.cancelPlanned(o.id())); // 하나라도 그 사이 취소됐으면 경합 예외로 재캡 전체 롤백
@@ -142,11 +168,11 @@ class BuyOrderPriceCapper {
             return;
         }
         // 이미 PLACED/SUBMITTING인 leg(예: 접수 도중 인터럽트 후 재개 시 PLACED된 평단가 매수①)는 재생성분에서 제외 — 이중 매수 방지
-        Set<UUID> cancelledIds = buyOrders.stream().map(Order::id).collect(Collectors.toSet());
-        List<Order> alreadyActive = orderPort.findPlannedOrPlacedByCycleAndDate(strategyCycleId, plannedBuyOrders.getFirst().tradeDate()).stream()
-                .filter(o -> !cancelledIds.contains(o.id())).toList();
-        corrected = TradingOrderSlots.excludeExisting(corrected, alreadyActive);
-        if (corrected.isEmpty()) return;
+        corrected = TradingOrderSlots.creatable(strategy, corrected, alreadyActive, planState);
+        if (corrected.isEmpty()) {
+            log.warn("[accountId={}] 보정 주문이 모두 기존 주문과 겹침 — 취소한 {}건을 다시 만들지 않음", account.id(), buyOrders.size());
+            return;
+        }
         orderPlanner.savePlannedOrders(corrected, account, strategyCycleId);
         log.info("[accountId={}] BUY 가격 보정 완료(전체) — 보정 주문: {}", account.id(), describePlannedOrders(corrected));
     }

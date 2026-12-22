@@ -34,6 +34,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.TreeSet;
 import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ScheduledFuture;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
@@ -60,6 +61,7 @@ public class TradingCloseScheduler {
     private final TradingBatchSerialExecutor serialExecutor;
     private final Map<LocalDate, Reservation> reservations = new HashMap<>(); // 거래일별 접수(CLOSE_PLACE) 메모리 예약 — 재기동 시 TradingBatchResumer·reconcile이 재등록
     private final Map<LocalDate, Reservation> reportReservations = new HashMap<>(); // 거래일별 리포트(CLOSE_REPORT) 메모리 예약 — 재등록 경로는 접수 예약과 같다
+    private final Set<LocalDate> cutoffAlerted = ConcurrentHashMap.newKeySet(); // 리포트 미반영 거래일 알림을 프로세스당 1회로
     private ScheduledFuture<?> reportRetry; // 보류된 마감 리포트 재시도 1회분 — 끝나기 전 매시 보정이 겹쳐 예약하지 않게
 
     private static final Duration LOCK_TTL = Duration.ofHours(3); // 마감 배치 락 보유시간
@@ -93,6 +95,20 @@ public class TradingCloseScheduler {
         registerReport(today, false);
         registerReport(today.plusDays(1), false);
         retryDeferredReport(today);
+        alertUnreportedPastDay(today.minusDays(1));
+    }
+
+    // 보류된 리포트가 그 거래일 KST 자정을 넘겨 끝난 경우(CLOSE_REPORT 창 밖, PLACED 그대로) — 매시 보류 알림이 멈추고 조용해지므로 1회 알린다.
+    // 그날 체결은 원장에 없고, 해당 전략은 TradingService가 다음 배치부터 계획에서 뺀다. 프로세스당 1회(재기동 뒤 한 번 더 올 수 있다)
+    private void alertUnreportedPastDay(LocalDate tradeDate) {
+        try {
+            if (cutoffAlerted.contains(tradeDate)) return;
+            if (batchRunPort.findPhase(TradingBatchJob.CLOSE, tradeDate).orElse(null) != TradingBatchPhase.PLACED) return;
+            cutoffAlerted.add(tradeDate);
+            alert("[마감 리포트 미반영] " + tradeDate + " 확정 종가 없이 거래일이 지나 그날 체결이 원장에 없습니다 — 해당 전략은 다음 배치부터 주문하지 않습니다");
+        } catch (Exception e) {
+            report("지난 거래일 리포트 상태 확인 실패 (거래일 " + tradeDate + ")", e);
+        }
     }
 
     // 확정 종가가 없어 보류된 마감 리포트(DONE 없이 PLACED) 재시도 — 같은 날 개장 배치 전에 체결을 원장에 반영하려고 매시 한 번 예약한다
@@ -161,7 +177,7 @@ public class TradingCloseScheduler {
             if (orderAt == null) return; // 휴장 — 체크포인트 조회 불필요
             TradingBatchPhase phase = batchRunPort.findPhase(TradingBatchJob.CLOSE, tradeDate).orElse(null);
             // 접수가 끝났으면(PLACED·DONE) 접수 예약은 필요 없다 — 리포트는 registerReport가 맡는다
-            if (phase == TradingBatchPhase.PLACED || phase == TradingBatchPhase.DONE) return;
+            if (isPlacementFinished(phase)) return;
             if (!clock.instant().isBefore(orderAt)) {
                 if (alertIfPast) alert("[마감 예약 누락] 예약 시각 경과 — 거래일 " + tradeDate);
                 return;
@@ -231,9 +247,10 @@ public class TradingCloseScheduler {
     private void scheduledCallback(LocalDate tradeDate) {
         try {
             serialExecutor.run(() -> {
-                if (!schedulerLockService.tryRun(TradingBatchJob.CLOSE.lockName(), LOCK_TTL,
+                if (!schedulerLockService.tryRunJob(TradingBatchJob.CLOSE.lockName(), LOCK_TTL,
                         () -> runAutomatic(tradeDate))
-                        && batchRunPort.findPhase(TradingBatchJob.CLOSE, tradeDate).orElse(null) != TradingBatchPhase.DONE) {
+                        // 수동 접수가 성공하면 락이 TTL까지 남는다 — 접수가 끝난 날은 누락이 아니다
+                        && !isPlacementFinished(batchRunPort.findPhase(TradingBatchJob.CLOSE, tradeDate).orElse(null))) {
                     alert("[마감 예약 누락] 락 획득 실패 — 거래일 " + tradeDate);
                 }
             });
@@ -251,14 +268,16 @@ public class TradingCloseScheduler {
         if (!canPlace(tradeDate, MANUAL_WINDOW)) return;
         serialExecutor.run(() -> {
             if (!canPlace(tradeDate, MANUAL_WINDOW)) return;
-            schedulerLockService.tryRun(TradingBatchJob.CLOSE.lockName(), LOCK_TTL, () -> {
-                if (!canPlace(tradeDate, MANUAL_WINDOW)) return;
+            schedulerLockService.tryRunJob(TradingBatchJob.CLOSE.lockName(), LOCK_TTL, () -> {
+                if (!canPlace(tradeDate, MANUAL_WINDOW)) return false;
                 // DONE 뒤 수동 재실행은 지금처럼 허용한다(06 12절 — 슬롯 멱등). 접수가 끝나 리포트를 기다리는 날(PLACED)에 다시 접수하면 STARTED가 PLACED를 덮어써, 재실행이 실패할 때 리포트가 빠진다
-                if (batchRunPort.findPhase(TradingBatchJob.CLOSE, tradeDate).orElse(null) == TradingBatchPhase.PLACED) {
+                TradingBatchPhase phase = batchRunPort.findPhase(TradingBatchJob.CLOSE, tradeDate).orElse(null);
+                if (phase == TradingBatchPhase.PLACED) {
                     alert("[마감 접수 불가] 접수 완료 후 리포트 대기 중 — 거래일 " + tradeDate);
-                    return;
+                    return true;
                 }
-                runBatch("마감 매매 스케쥴러 수동", tradeDate, MANUAL_WINDOW);
+                warnIfPlacingInterrupted(phase, tradeDate);
+                return runBatch("마감 매매 스케쥴러 수동", tradeDate, MANUAL_WINDOW);
             });
         });
     }
@@ -266,7 +285,7 @@ public class TradingCloseScheduler {
     // 재기동 재개 — 이전 프로세스 락을 인수해 마감 배치 전체 재실행 (slot 멱등 재계획, 남은 시간만 대기)
     public void resume() throws InterruptedException {
         LocalDate tradeDate = LocalDate.now(clock.withZone(TimeZones.KST));
-        serialExecutor.run(() -> schedulerLockService.takeOver(TradingBatchJob.CLOSE.lockName(), LOCK_TTL,
+        serialExecutor.run(() -> schedulerLockService.takeOverJob(TradingBatchJob.CLOSE.lockName(), LOCK_TTL,
                 () -> runAutomatic(tradeDate)));
     }
 
@@ -300,29 +319,42 @@ public class TradingCloseScheduler {
                 .toList();
     }
 
-    private void runAutomatic(LocalDate tradeDate) throws InterruptedException {
-        TradingBatchPhase phase = batchRunPort.findPhase(TradingBatchJob.CLOSE, tradeDate).orElse(null);
-        // 접수가 끝났으면(수동 실행 등) 다시 접수하지 않는다 — 리포트는 마감 +20분 예약이 한다
-        if (phase == TradingBatchPhase.PLACED || phase == TradingBatchPhase.DONE) return;
-        if (phase == TradingBatchPhase.PLACING) alert("[재개 경고] 마감 접수 도중 중단 — 이중 접수 확인 필요 (거래일 " + tradeDate + ")");
-        if (!canPlace(tradeDate, AUTOMATIC_WINDOW)) return;
-        runBatch("마감 매매 스케쥴러", tradeDate, AUTOMATIC_WINDOW);
+    // 접수까지 끝난 단계 — 남은 일은 리포트뿐이다
+    private static boolean isPlacementFinished(TradingBatchPhase phase) {
+        return phase == TradingBatchPhase.PLACED || phase == TradingBatchPhase.DONE;
     }
 
-    private void runBatch(String name, LocalDate tradeDate, Duration earliest) throws InterruptedException {
+    // 반환: false면 실패(접수 창 밖·세션 조회 실패 포함)라 락을 바로 푼다 — 재기동 재개와 같은 재실행으로, 이미 접수된 leg는 다시 만들지 않는다
+    private boolean runAutomatic(LocalDate tradeDate) throws InterruptedException {
+        TradingBatchPhase phase = batchRunPort.findPhase(TradingBatchJob.CLOSE, tradeDate).orElse(null);
+        // 접수가 끝났으면(수동 실행 등) 다시 접수하지 않는다 — 리포트는 마감 +20분 예약이 한다
+        if (isPlacementFinished(phase)) return true;
+        warnIfPlacingInterrupted(phase, tradeDate);
+        if (!canPlace(tradeDate, AUTOMATIC_WINDOW)) return false;
+        return runBatch("마감 매매 스케쥴러", tradeDate, AUTOMATIC_WINDOW);
+    }
+
+    // 접수 도중 끊긴 뒤의 재실행 — 이미 접수된 몫은 다시 내지 않지만, 접수 결과를 모르는 주문(SUBMITTING)이 남아 있을 수 있어 관리자 확인을 요청한다
+    private void warnIfPlacingInterrupted(TradingBatchPhase phase, LocalDate tradeDate) {
+        if (phase == TradingBatchPhase.PLACING) alert("[재개 경고] 마감 접수 도중 중단 — 이중 접수 확인 필요 (거래일 " + tradeDate + ")");
+    }
+
+    // 반환: 정상 완료 여부
+    private boolean runBatch(String name, LocalDate tradeDate, Duration earliest) throws InterruptedException {
         boolean completed = jobRunner.run(name,
                 () -> contextFactory.buildAll(closeBatchStrategies()),
                 contexts -> {
                     if (!canPlace(tradeDate, earliest)) throw new IllegalStateException("마감 접수 창 경과: " + tradeDate);
                     useCase.executeBatchNow(contexts, tradeDate);
                 });
-        if (!completed) return; // 실패·인터럽트 시 핑 미발송 — dead-man's switch가 실패도 감지
+        if (!completed) return false; // 실패·인터럽트 시 핑 미발송 — dead-man's switch가 실패도 감지
         // 리포트할 게 없어 접수 단계에서 끝난 날(DONE)만 여기서 핑한다 — 그 밖의 날은 리포트 완료 핑이 대신한다
         if (batchRunPort.findPhase(TradingBatchJob.CLOSE, tradeDate).orElse(null) == TradingBatchPhase.DONE) {
             heartbeatPort.pingClose();
-            return;
+            return true;
         }
         registerReport(tradeDate, true); // 수동 실행 등으로 리포트 예약이 없을 수 있다 — 접수 뒤 예약 실패는 장 마감 알림까지 빠지므로 알린다
+        return true;
     }
 
     // CLOSE_REPORT 실행 — 판정표가 Run이면 리포트, 거래일이 지났으면 관리자 알림, 그 밖(휴장·완료·접수 미완료·리포트 시각 전)은 넘긴다
