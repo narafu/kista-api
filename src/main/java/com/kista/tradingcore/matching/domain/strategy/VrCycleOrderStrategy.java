@@ -1,5 +1,6 @@
 package com.kista.tradingcore.matching.domain.strategy;
 
+import com.kista.tradingcore.matching.domain.model.AccountBalance;
 import com.kista.tradingcore.matching.domain.model.PlannedOrder;
 import com.kista.tradingcore.matching.domain.model.PrivacyPlan;
 import com.kista.tradingcore.matching.domain.model.InfinitePosition;
@@ -78,7 +79,7 @@ public class VrCycleOrderStrategy implements CycleOrderStrategy {
     }
 
     @Override
-    public boolean capsOnlyPriceAfterPartialSubmit() { return true; }
+    public boolean buysFormLadder() { return true; }
 
     // 예산 축소 — 싼 단(꼬리)부터 덜어낸다. buildBuyLadder가 pool 예산 초과 시 m 증가 방향으로 break하는 것과 같아
     // "예산이 budget이었다면 사다리가 냈을 결과"를 재현할 뿐 공식은 바뀌지 않는다. 캡 병합 단(1주 rung N개 묶음)은
@@ -103,20 +104,26 @@ public class VrCycleOrderStrategy implements CycleOrderStrategy {
 
     // 단 번호는 캡 병합에 따라 밀리므로 leg가 겹치지 않는 단(missing)에도 총수량 상한을 건다 — 이번 사다리 수량에서 이미 저장된 수량을 뺀 만큼만 비싼 단부터 낸다
     @Override
-    public List<PlannedOrder> excludeCoveredBuys(List<PlannedOrder> missing, List<PlannedOrder> candidates, List<PlannedOrder> existing) {
+    public List<PlannedOrder> excludeCoveredBuys(List<PlannedOrder> missing, List<PlannedOrder> candidates, List<PlannedOrder> existing,
+                                                   VrPosition vrPosition) {
         Set<OrderTiming> timings = candidates.stream().filter(VrCycleOrderStrategy::isBuy).map(PlannedOrder::timing).collect(Collectors.toSet());
         int remaining = buyQuantity(candidates)
                 - buyQuantity(existing.stream().filter(order -> timings.contains(order.timing())).toList()); // 사다리와 bootstrap은 시점이 다른 별개 매수
+        // 캡이 달라진 사다리는 수량 상한만으로 사이클 매수 한도를 넘을 수 있어 저장된 매수 금액을 뺀 잔여 한도로도 제한한다
+        // 부분 체결 뒤 취소한 단은 poolUsed와 겹쳐 두 번 빠진다 — 덜 사는 쪽이라 그대로 둔다
+        BigDecimal budget = VrStrategy.remainingBudget(vrPosition).subtract(AccountBalance.buyTotal(existing));
         List<PlannedOrder> result = new ArrayList<>();
         for (PlannedOrder order : missing) {
             if (!isBuy(order)) {
                 result.add(order);
                 continue;
             }
-            int quantity = Math.min(order.quantity(), remaining);
+            int affordable = budget.max(BigDecimal.ZERO).divide(order.price(), 0, RoundingMode.DOWN).intValue();
+            int quantity = Math.min(order.quantity(), Math.min(remaining, affordable));
             if (quantity <= 0) continue;
             result.add(order.withQuantity(quantity));
             remaining -= quantity;
+            budget = budget.subtract(order.price().multiply(BigDecimal.valueOf(quantity)));
         }
         return result;
     }

@@ -122,11 +122,12 @@ class TradingCandidatePlanner {
 
     // creatableTimings 필터 후 TradingOrderSlots로 기존 주문과 동일 슬롯을 제외한다 (TradingPreviewService와 공유 기준)
     private List<PlannedOrder> filterCreatableOrders(List<PlannedOrder> plannedTemplates, List<Order> existingOrders,
-                                              Set<OrderTiming> creatableTimings, CycleOrderStrategy strategy) {
+                                              Set<OrderTiming> creatableTimings, CycleOrderStrategy strategy,
+                                              VrPosition vrPosition) {
         List<PlannedOrder> timingFiltered = plannedTemplates.stream()
                 .filter(order -> creatableTimings.contains(order.timing()))
                 .toList();
-        return TradingOrderSlots.excludeExisting(strategy, timingFiltered, existingOrders);
+        return TradingOrderSlots.excludeExisting(strategy, timingFiltered, existingOrders, vrPosition);
     }
 
     // 사이클별 후보 수집 — 기존 주문은 보존하고 새 슬롯만 allocator 검증 대상으로 분리한다
@@ -177,7 +178,10 @@ class TradingCandidatePlanner {
         // 저장 지점(TradingOrderPlanner)도 막지만 여기서 먼저 거절한다 — 없으면 결함이 원장 부족 알림·슬롯 중복 제외로 가려진다
         validateConcreteOrderLegs(strategy, preparedOrders);
         List<PlannedOrder> creatableOrders = filterCreatableOrders(
-                preparedOrders, existingOrders, creatableTimings, strategyHandler);
+                preparedOrders,
+                TradingOrderSlots.withCancelledRungs(strategyHandler, existingOrders,
+                        () -> ledgerBudget.unreportedCancelledBuys(ctx.currentCycle(), tradeDate)),
+                creatableTimings, strategyHandler, plan.vrPosition());
         CycleState state = new CycleState(ctx, balance, plan.position(), plan.vrPosition(), price, privacyBase);
         return new CyclePlanCandidate(state, creatableOrders, !existingOrders.isEmpty(), plan.referencePrices());
     }

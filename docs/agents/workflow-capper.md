@@ -27,8 +27,9 @@ INFINITE/PRIVACY/VR 세 전략 모두 대상이며, 단일 진입점 `BuyOrderPr
 - 재캡 멱등성: 전체 취소·재저장(`applyBatchCap`) 직전에 같은 사이클·거래일의 활성 주문(PLANNED 취소 대상 제외, SUBMITTING·PLACED)과 같은 슬롯은 `TradingOrderSlots.excludeExisting`으로 걸러 이미 접수된 leg(예: 평단가 매수①)를 다시 만들지 않는다
 - 재실행 중복 방지: 가격이 바뀐 재실행은 leg 구성이 달라져 이미 저장된(PLANNED 포함) 몫이 다른 leg 이름으로 다시 나온다. `excludeExisting`이 같은 슬롯을 뺀 뒤 `CycleOrderStrategy.excludeCoveredBuys`로 그 몫도 뺀다(배치·재캡·미리보기 공용, 기본은 그대로).
   - INFINITE: base 매수 구성이 같으면 빠진 leg를 그대로 보충한다. 구성이 다르면(①② ↔ 병합 등) base를 더 내지 않고, ①② 중 한쪽만 살아 있으면 이번 base 합계에서 그 금액을 뺀 만큼만 낸다(잔여가 있으면 최소 1주). 보정·매도는 leg로만 판정한다
-  - VR: 캡 병합으로 단 번호가 밀리므로 leg가 겹치는 단을 뺀 나머지에 총수량 상한(이번 사다리 수량 − 같은 접수 시점의 저장된 수량)을 걸어 비싼 단부터 낸다.
-  - VR 재캡: 같은 접수 시점의 단이 일부 접수된 뒤면 사다리를 다시 만들지 않고 남은 PLANNED 단의 가격만 캡으로 낮춘다(`capsOnlyPriceAfterPartialSubmit()`, leg·수량 유지). 다시 만들면 병합으로 당겨진 단 번호가 접수된 leg와 겹쳐 남은 수량이 빠진다
+  - VR: 캡 병합으로 단 번호가 밀리므로 leg가 겹치는 단을 뺀 나머지에 총수량 상한(이번 사다리 수량 − 같은 접수 시점의 저장된 수량)과 금액 상한(`remainingBudget` − 저장된 BUY 금액, 사이클 매수 한도 `poolLimit` 초과 방지)을 걸어 비싼 단부터 낸다.
+  - VR 재캡: 같은 접수 시점의 단이 일부 접수된 뒤면(접수 뒤 취소 포함) 사다리를 다시 만들지 않고 남은 PLANNED 단의 가격만 캡으로 낮춘다(`buysFormLadder()`, leg·수량 유지). 다시 만들면 병합으로 당겨진 단 번호가 접수된 leg와 겹쳐 남은 수량이 빠진다
+  - VR 취소 단: 증권사 접수 뒤 취소된 단은 같은 시점의 다른 매수가 열려 있으면 이미 낸 몫으로 보아 재실행·재캡·미리보기가 되살리지 않는다(`TradingOrderSlots.withCancelledRungs`). 열린 매수가 하나도 없으면(정지·일괄 취소 뒤 재개) 사다리를 새로 낸다. 정지 때 이미 체결됐거나 취소에 실패한 단이 PLACED·SUBMITTING으로 남아 있으면 개별 취소와 구분할 수 없어 그날은 나머지를 내지 않는다. 접수 전(PLANNED) 취소는 재캡의 취소와 구분되지 않아 대상이 아니다. INFINITE·PRIVACY·DCA는 취소한 leg를 재실행이 다시 낸다
 - INFINITE BUY는 항상 AT_CLOSE라 `capIfNeeded(StrategyType.INFINITE, atOpen=true, ...)`은 실질 no-op — 전략별 분기 대칭성 유지 목적으로만 존재
 
 #### PRIVACY 전략 (StrategyType.PRIVACY)

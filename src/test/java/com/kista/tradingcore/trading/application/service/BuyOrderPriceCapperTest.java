@@ -82,7 +82,7 @@ class BuyOrderPriceCapperTest {
         lenient().when(vrType.cycleType()).thenReturn(StrategyType.VR);
         lenient().when(privacyType.capsIndividualOrders()).thenReturn(true);
         // 이미 접수된 몫 제외는 기본 구현(그대로) — 전략별 규칙은 TradingOrderSlotsTest가 실제 커널로 검증한다
-        lenient().when(infiniteType.excludeCoveredBuys(any(), any(), any())).thenCallRealMethod();
+        lenient().when(infiniteType.excludeCoveredBuys(any(), any(), any(), any())).thenCallRealMethod();
         CycleOrderStrategies cycleOrderStrategies = new CycleOrderStrategies(List.of(infiniteType, privacyType, vrType));
         capper = new BuyOrderPriceCapper(orderPort, orderPlanner, cycleOrderStrategies, strategyCyclePort);
     }
@@ -327,6 +327,23 @@ class BuyOrderPriceCapperTest {
         verify(orderPort, times(overCap.size())).cancelPlanned(any());
         verify(orderPlanner).savePlannedOrders(ordersCaptor.capture(), eq(ACCOUNT), eq(STRATEGY_CYCLE_ID));
         assertThat(ordersCaptor.getValue()).isEqualTo(overCap.stream().map(o -> o.toPlanned().withPrice(new BigDecimal("44.00"))).toList());
+    }
+
+    @Test
+    void VR_접수된_단을_모두_취소한_뒤의_재캡은_취소한_단을_되살리지_않는다() {
+        List<Order> ladder = vrLadder();
+        List<Order> remaining = ladder.subList(5, 20);
+        when(orderPort.findAtOpenPlannedByCycleAndDate(STRATEGY_CYCLE_ID, TODAY)).thenReturn(remaining);
+        when(orderPort.findPlannedOrPlacedByCycleAndDate(STRATEGY_CYCLE_ID, TODAY)).thenReturn(remaining);
+        when(orderPort.findCancelledByCycleAndDate(STRATEGY_CYCLE_ID, TODAY))
+                .thenReturn(ladder.subList(0, 5).stream().map(o -> o.withPlaced("ORD-" + o.orderLeg())).toList());
+
+        realVrCapper().capIfNeeded(StrategyType.VR, true, TODAY, ACCOUNT, STRATEGY_CYCLE_ID,
+                new BigDecimal("41.90"), null, LADDER_POSITION, StrategyTicker.TQQQ, null);
+
+        verify(orderPlanner).savePlannedOrders(ordersCaptor.capture(), eq(ACCOUNT), eq(STRATEGY_CYCLE_ID));
+        assertThat(ordersCaptor.getValue()).allSatisfy(o -> assertThat(o.quantity()).isEqualTo(1))
+                .extracting(PlannedOrder::orderLeg).doesNotContain("VR_BUY_01", "VR_BUY_05").contains("VR_BUY_06");
     }
 
     @Test

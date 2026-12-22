@@ -49,12 +49,12 @@ class TradingOrderSlotsTest {
         List<PlannedOrder> rerun = infiniteBuys("100.00");
         assertThat(legs(rerun)).contains("INFINITE_EARLY_AVG_BUY", "INFINITE_EARLY_REF_BUY"); // 전제 — 다시 갈라짐
 
-        assertThat(TradingOrderSlots.excludeExisting(infinite, rerun, placed(first))).isEmpty();
+        assertThat(TradingOrderSlots.excludeExisting(infinite, rerun, placed(first), vrPosition)).isEmpty();
     }
 
     @Test
     void 무한매수_평단_별지점_매수가_모두_접수됐으면_병합_매수를_다시_만들지_않는다() {
-        assertThat(TradingOrderSlots.excludeExisting(infinite, infiniteBuys("45.00"), placed(infiniteBuys("100.00")))).isEmpty();
+        assertThat(TradingOrderSlots.excludeExisting(infinite, infiniteBuys("45.00"), placed(infiniteBuys("100.00")), vrPosition)).isEmpty();
     }
 
     @Test
@@ -63,7 +63,7 @@ class TradingOrderSlotsTest {
         List<PlannedOrder> rerun = infiniteBuys("45.00");
         PlannedOrder merged = rerun.stream().filter(o -> o.orderLeg().equals("INFINITE_EARLY_MERGED_BUY")).findFirst().orElseThrow();
 
-        List<PlannedOrder> fresh = TradingOrderSlots.excludeExisting(infinite, rerun, placed(avgOnly));
+        List<PlannedOrder> fresh = TradingOrderSlots.excludeExisting(infinite, rerun, placed(avgOnly), vrPosition);
 
         PlannedOrder shrunk = fresh.stream().filter(o -> o.orderLeg().equals("INFINITE_EARLY_MERGED_BUY")).findFirst().orElseThrow();
         assertThat(shrunk.quantity()).isPositive().isLessThan(merged.quantity());
@@ -80,7 +80,7 @@ class TradingOrderSlotsTest {
         List<PlannedOrder> avgOnly = first.stream().filter(o -> o.orderLeg().equals("INFINITE_EARLY_AVG_BUY")).toList();
         List<PlannedOrder> rerun = infinite.capBuyOrders(first, new BigDecimal("42.00"), small, null, StrategyTicker.SOXL, TODAY);
 
-        List<PlannedOrder> fresh = TradingOrderSlots.excludeExisting(infinite, rerun, placed(avgOnly));
+        List<PlannedOrder> fresh = TradingOrderSlots.excludeExisting(infinite, rerun, placed(avgOnly), vrPosition);
 
         assertThat(fresh.stream().filter(o -> o.orderLeg().equals("INFINITE_EARLY_MERGED_BUY")).toList())
                 .singleElement().extracting(PlannedOrder::quantity).isEqualTo(1);
@@ -92,7 +92,7 @@ class TradingOrderSlotsTest {
         List<PlannedOrder> live = all.stream()
                 .filter(o -> !o.orderLeg().equals("INFINITE_EARLY_REF_BUY") && !o.orderLeg().equals("INFINITE_CORRECTION_02")).toList();
 
-        assertThat(legs(TradingOrderSlots.excludeExisting(infinite, all, placed(live))))
+        assertThat(legs(TradingOrderSlots.excludeExisting(infinite, all, placed(live), vrPosition)))
                 .containsExactlyInAnyOrder("INFINITE_EARLY_REF_BUY", "INFINITE_CORRECTION_02");
     }
 
@@ -101,7 +101,7 @@ class TradingOrderSlotsTest {
         PlannedOrder sell = PlannedOrder.of(TODAY, StrategyTicker.SOXL, OrderType.LOC, OrderDirection.SELL, 2, new BigDecimal("55.00"), "INFINITE_LOC_SELL");
         List<PlannedOrder> rerun = Stream.concat(infiniteBuys("100.00").stream(), Stream.of(sell)).toList();
 
-        assertThat(TradingOrderSlots.excludeExisting(infinite, rerun, placed(infiniteBuys("45.00")))).containsExactly(sell);
+        assertThat(TradingOrderSlots.excludeExisting(infinite, rerun, placed(infiniteBuys("45.00")), vrPosition)).containsExactly(sell);
     }
 
     @Test
@@ -110,7 +110,7 @@ class TradingOrderSlotsTest {
         List<PlannedOrder> rerun = vrLadder("100.00");
         assertThat(rerun).hasSizeGreaterThan(first.size()); // 전제 — 병합이 풀려 단 번호가 늘어난다
 
-        assertThat(TradingOrderSlots.excludeExisting(vr, rerun, placed(first))).isEmpty();
+        assertThat(TradingOrderSlots.excludeExisting(vr, rerun, placed(first), vrPosition)).isEmpty();
     }
 
     @Test
@@ -118,7 +118,7 @@ class TradingOrderSlotsTest {
         List<PlannedOrder> all = vrLadder("100.00");
         List<PlannedOrder> live = all.stream().filter(o -> !o.orderLeg().equals("VR_BUY_03")).toList();
 
-        assertThat(legs(TradingOrderSlots.excludeExisting(vr, all, placed(live)))).containsExactly("VR_BUY_03");
+        assertThat(legs(TradingOrderSlots.excludeExisting(vr, all, placed(live), vrPosition))).containsExactly("VR_BUY_03");
     }
 
     @Test
@@ -126,10 +126,60 @@ class TradingOrderSlotsTest {
         List<PlannedOrder> first = vrLadder("47.00");
         List<PlannedOrder> live = first.stream().filter(o -> !o.orderLeg().equals("VR_BUY_03")).toList(); // 1주 거절됨
 
-        List<PlannedOrder> fresh = TradingOrderSlots.excludeExisting(vr, vrLadder("100.00"), placed(live));
+        List<PlannedOrder> fresh = TradingOrderSlots.excludeExisting(vr, vrLadder("100.00"), placed(live), vrPosition);
 
         assertThat(quantity(fresh)).isEqualTo(1);
         assertThat(quantity(live) + quantity(fresh)).isEqualTo(quantity(first));
+    }
+
+    @Test
+    void VR_보충분은_사이클_매수_한도를_넘지_않는다() {
+        // 보유 1·V 118·밴드 15%·한도 $120 — 1주@100.30 접수 뒤 캡 40이면 사다리가 40×2 + 33.43이 된다
+        VrPosition small = new VrPosition(new AccountBalance(1, new BigDecimal("50.00"), new BigDecimal("1000.00")),
+                new BigDecimal("118.00"), new BigDecimal("15.00"), new BigDecimal("120.00"), BigDecimal.ZERO, 0);
+        List<PlannedOrder> first = buys(new VrStrategy().buildOrders(small, StrategyTicker.TQQQ, new BigDecimal("50.00"), TODAY));
+        assertThat(AccountBalance.buyTotal(first)).isEqualByComparingTo("100.30"); // 전제
+        List<PlannedOrder> rerun = vr.capBuyOrders(first, new BigDecimal("40.00"), null, small, StrategyTicker.TQQQ, TODAY);
+        assertThat(quantity(rerun)).isEqualTo(3); // 전제 — 수량 상한만으로는 2주를 더 낼 수 있다
+
+        assertThat(TradingOrderSlots.excludeExisting(vr, rerun, placed(first), small)).isEmpty();
+    }
+
+    @Test
+    void VR_접수_뒤_취소한_단은_다른_단이_살아_있으면_되살리지_않는다() {
+        List<PlannedOrder> all = vrLadder("100.00");
+        List<Order> open = placed(all.subList(5, all.size()));
+
+        List<Order> existing = TradingOrderSlots.withCancelledRungs(vr, open, () -> placed(all.subList(0, 5)));
+
+        assertThat(TradingOrderSlots.excludeExisting(vr, all, existing, vrPosition)).isEmpty();
+        assertThat(TradingOrderSlots.excludeExisting(vr, vrLadder("47.00"), existing, vrPosition)).isEmpty(); // 캡이 바뀌어도
+    }
+
+    @Test
+    void VR_모두_취소된_날의_재실행은_사다리를_새로_낸다() {
+        List<PlannedOrder> all = vrLadder("100.00");
+
+        List<Order> existing = TradingOrderSlots.withCancelledRungs(vr, List.of(), () -> placed(all));
+
+        assertThat(TradingOrderSlots.excludeExisting(vr, all, existing, vrPosition)).isEqualTo(all);
+    }
+
+    // 정지 때 이미 체결된 단은 PLACED로 남는다 — 개별 취소와 구분할 수 없어 덜 사는 쪽을 택한다
+    @Test
+    void VR_한_단이라도_열려_있으면_나머지가_모두_취소됐어도_새로_내지_않는다() {
+        List<PlannedOrder> all = vrLadder("100.00");
+
+        List<Order> existing = TradingOrderSlots.withCancelledRungs(vr, placed(all.subList(0, 1)), () -> placed(all.subList(1, all.size())));
+
+        assertThat(TradingOrderSlots.excludeExisting(vr, all, existing, vrPosition)).isEmpty();
+    }
+
+    @Test
+    void 무한매수는_취소한_주문을_전처럼_보충한다() {
+        List<Order> open = placed(infiniteBuys("100.00"));
+
+        assertThat(TradingOrderSlots.withCancelledRungs(infinite, open, () -> { throw new AssertionError("조회하지 않는다"); })).isSameAs(open);
     }
 
     @Test
@@ -137,7 +187,7 @@ class TradingOrderSlotsTest {
         PlannedOrder bootstrap = PlannedOrder.of(TODAY, StrategyTicker.TQQQ, OrderType.LOC, OrderDirection.BUY, 3,
                 new BigDecimal("50.00"), OrderTiming.AT_CLOSE, "VR_BUY_01");
 
-        assertThat(TradingOrderSlots.excludeExisting(vr, List.of(bootstrap), placed(vrLadder("100.00")))).containsExactly(bootstrap);
+        assertThat(TradingOrderSlots.excludeExisting(vr, List.of(bootstrap), placed(vrLadder("100.00")), vrPosition)).containsExactly(bootstrap);
     }
 
     // 1차·재실행 후보 — 계획 때와 같이 캡을 적용한다(캡이 모든 매수가보다 높으면 원본 그대로)

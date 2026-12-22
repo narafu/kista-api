@@ -1030,6 +1030,42 @@ class TradingServiceTest {
         verifyNoInteractions(sellableQuantityPort); // 계획 단계는 판매가능수량을 조회하지 않는다
     }
 
+    // 접수 도중 끊긴 개장 배치의 재실행 — 사용자가 취소한 01단은 02단이 살아 있는 한 다시 만들지 않는다
+    @Test
+    void 개장_재실행은_접수_뒤_취소한_VR_단을_다시_저장하지_않는다() throws InterruptedException {
+        Strategy vr = aStrategy().accountId(ACCOUNT.id()).type(StrategyType.VR).ticker(StrategyTicker.TQQQ).build();
+        StrategyCycle vrCycle = aStrategyCycle().strategyId(vr.id()).strategyVersionId(UUID.randomUUID())
+                .startAmount(new BigDecimal("1000.00")).startDate(LocalDate.now(FIXED).minusDays(1)).build();
+        CyclePosition history = aCyclePosition().id(null).strategyCycleId(vrCycle.id()).deposit(new BigDecimal("1000.00"))
+                .closingPrice(new BigDecimal("100.00")).avgPrice(new BigDecimal("100.00")).holdings(BigDecimal.valueOf(10)).build();
+        when(marketCalendarPort.isMarketOpen(any())).thenReturn(true);
+        stubStartSnapshots(ACCOUNT_REF, Map.of(StrategyTicker.TQQQ, new PriceSnapshot(new BigDecimal("100.00"), new BigDecimal("95.00"))));
+        when(cycleHistoryPort.findLatestOneByStrategyId(vr.id())).thenReturn(Optional.of(history));
+        when(cycleHistoryPort.findFirstOne(vrCycle.id())).thenReturn(Optional.of(
+                CyclePosition.cycleStartSnapshot(vrCycle.id(), new BigDecimal("1000.00"), new BigDecimal("100.00"))));
+        when(strategyCycleVrPort.findByCycleId(vrCycle.id())).thenReturn(Optional.of(
+                new StrategyCycleVrDetail(vrCycle.id(), new BigDecimal("1000.00"), 10, new BigDecimal("2500.00"), 0L)));
+        when(strategyVrDetailPort.findByStrategyVersionId(vrCycle.strategyVersionId())).thenReturn(Optional.of(new StrategyVrDetail(
+                vrCycle.strategyVersionId(), 4, new BigDecimal("15.00"), 0, 10, 52, 26, 10, new BigDecimal("0.75"), 52, 26, new BigDecimal("0.75"))));
+        when(orderPort.sumFilledBuyAmountByCycleId(vrCycle.id())).thenReturn(BigDecimal.ZERO);
+        Order rung1 = vrRung(vrCycle, "VR_BUY_01", "85.00");
+        Order rung2 = vrRung(vrCycle, "VR_BUY_02", "77.27");
+        when(vrStrategy.buildOrders(any(VrPosition.class), eq(StrategyTicker.TQQQ), any(), any()))
+                .thenReturn(List.of(rung1.toPlanned(), rung2.toPlanned()));
+        when(orderPort.findPlannedOrPlacedByCycleAndDate(eq(vrCycle.id()), any())).thenReturn(List.of(rung2.withPlaced("ORD-2")));
+        when(orderPort.findCancelledByCycleAndDate(eq(vrCycle.id()), any())).thenReturn(List.of(rung1.withPlaced("ORD-1")));
+
+        service.placeOpenOrders(List.of(new BatchContext(vr, vrCycle, ACCOUNT, USER)), PAST_DST);
+
+        verify(orderPort, never()).saveAll(any());
+    }
+
+    private static Order vrRung(StrategyCycle cycle, String leg, String price) {
+        return anOrder().accountId(ACCOUNT.id()).strategyCycleId(cycle.id()).tradeDate(LocalDate.now(FIXED)).ticker(StrategyTicker.TQQQ)
+                .orderType(OrderType.LIMIT).timing(OrderTiming.AT_OPEN).orderLeg(leg)
+                .quantity(BigDecimal.ONE).price(new BigDecimal(price)).build();
+    }
+
     // Task 4: AT_OPEN 접수 경로(placeOpenOrders)도 AT_CLOSE 접수(placeAll)와 동일한 BUY cap 정책을 적용해야 한다.
     // 시나리오: 최초 계획 시점(currentPrice=100.00, cap=105.00)엔 사다리 BUY(90.00)가 cap 이하라 그대로 PLANNED 저장되지만,
     // 개장 대기 이후 재조회한 최신가(80.00)로 cap이 84.00까지 좁아져 저장돼 있던 90.00 주문이 새로 cap을 초과하게 된다.

@@ -9,6 +9,7 @@ import com.kista.tradingcore.trading.domain.model.TradingAccount;
 import com.kista.tradingcore.trading.domain.model.NextOrdersPreview;
 import com.kista.tradingcore.trading.domain.model.NextOrdersPreview.SkipReason;
 import com.kista.tradingcore.trading.domain.model.Order;
+import com.kista.tradingcore.matching.domain.model.VrPosition;
 import com.kista.tradingcore.matching.domain.model.PlannedOrder;
 import com.kista.shared.kernel.OrderType;
 import com.kista.shared.kernel.OrderTiming;
@@ -585,6 +586,29 @@ class TradingPreviewServiceTest {
 
         assertThat(service.preview(STRATEGY.id(), ACCOUNT.userId()).ledgerCheck()).isNull();
         verify(ledgerBudget, never()).fit(any(), any(), any());
+    }
+
+    // 접수 뒤 취소한 VR 단은 다른 단이 열려 있으면 신규 필요액으로 세지 않는다(배치와 같은 판정)
+    @Test
+    void VR_취소한_단을_신규로_세지_않는다() {
+        Strategy vr = aStrategy().accountId(ACCOUNT.id()).type(StrategyType.VR).ticker(StrategyTicker.TQQQ).build();
+        StrategyCycle cycle = aStrategyCycle().strategyId(vr.id()).strategyVersionId(UUID.randomUUID())
+                .startAmount(new BigDecimal("1000.00")).startDate(LocalDate.now(FIXED).minusDays(7)).build();
+        when(strategyPort.findByIdOrThrow(vr.id())).thenReturn(vr);
+        when(strategyPort.findByAccountId(ACCOUNT.id())).thenReturn(List.of(vr));
+        when(strategyCyclePort.findLatestByStrategyIds(List.of(vr.id()))).thenReturn(Map.of(vr.id(), cycle));
+        PlannedOrder rung1 = PlannedOrder.of(LocalDate.now(FIXED), StrategyTicker.TQQQ, OrderType.LIMIT, OrderDirection.BUY, 1,
+                new BigDecimal("85.00"), OrderTiming.AT_OPEN, "VR_BUY_01");
+        PlannedOrder rung2 = rung1.withPrice(new BigDecimal("77.27")).withLeg("VR_BUY_02");
+        VrPosition position = new VrPosition(new AccountBalance(10, new BigDecimal("100.00"), new BigDecimal("1000.00")),
+                new BigDecimal("1000.00"), new BigDecimal("15.00"), new BigDecimal("750.00"), BigDecimal.ZERO, 0);
+        when(orderPort.findPlannedOrPlacedByCycleIdsAndDate(any(), any()))
+                .thenReturn(Map.of(cycle.id(), List.of(Order.fromPlanned(rung2, null, null))));
+        when(ledgerBudget.unreportedCancelledBuys(eq(cycle), any())).thenReturn(List.of(Order.fromPlanned(rung1, null, null)));
+        when(planBuilder.build(eq(vr), any(), eq(cycle), any(), any())).thenReturn(new StrategyOrderPlanBuilder.PlanResult(
+                new CycleOrderStrategy.OrderPlan(null, position, List.of(rung1, rung2)), null));
+
+        assertThat(service.preview(vr.id(), ACCOUNT.userId()).ledgerCheck()).isNull();
     }
 
     static final Strategy STOCK_DCA = aStrategy()

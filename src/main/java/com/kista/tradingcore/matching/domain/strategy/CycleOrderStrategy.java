@@ -77,18 +77,20 @@ public interface CycleOrderStrategy {
 
     // 재실행 보충분에서 이미 저장된(PLANNED 포함) 매수가 채운 몫을 뺀다 — 가격이 달라져 leg 구성이 바뀌면 같은 몫이 다른 leg 이름으로 다시 나온다
     // missing: candidates 중 같은 leg가 없는 주문, candidates: 이번 계산의 전체 주문, existing: 같은 날 살아 있는 주문
+    // vrPosition: VR 전용 — 사이클 매수 한도(poolLimit) 확인용, 그 외 전략은 null
     // 기본은 그대로 — leg가 가격과 무관하게 고정된 전략(PRIVACY·DCA)
-    default List<PlannedOrder> excludeCoveredBuys(List<PlannedOrder> missing, List<PlannedOrder> candidates, List<PlannedOrder> existing) {
+    default List<PlannedOrder> excludeCoveredBuys(List<PlannedOrder> missing, List<PlannedOrder> candidates, List<PlannedOrder> existing,
+                                                   VrPosition vrPosition) {
         return missing;
     }
 
     // true: capBuyOrders 결과를 buyOrders와 인덱스별로 비교해 값이 바뀐 주문만 개별 취소·재저장(PRIVACY)
-    // false: buyOrders 전체를 한 번에 취소하고 결과 전체를 재저장(INFINITE/VR — 사다리 재구성은 개별 대응이 무의미, 일부 접수된 VR은 capsOnlyPriceAfterPartialSubmit)
+    // false: buyOrders 전체를 한 번에 취소하고 결과 전체를 재저장(INFINITE/VR — 사다리 재구성은 개별 대응이 무의미, 일부 접수된 VR은 buysFormLadder)
     default boolean capsIndividualOrders() { return false; }
 
-    // true: 같은 시점 BUY가 일부 접수된 뒤의 재캡은 사다리를 다시 만들지 않고 남은 주문의 가격만 낮춘다(VR)
-    // — 다시 만들면 병합으로 당겨진 단 번호가 접수된 leg와 겹쳐 남은 수량이 빠진다
-    default boolean capsOnlyPriceAfterPartialSubmit() { return false; }
+    // true: 매수가 단 번호로 이어지는 사다리 한 벌(VR) — 일부 단이 접수되거나 접수 뒤 취소된 날은 사다리를 다시 만들지 않는다
+    // 재캡은 남은 주문의 가격만 낮추고(다시 만들면 병합으로 당겨진 단 번호가 접수된 leg와 겹쳐 남은 수량이 빠진다), 재실행은 취소한 단을 되살리지 않는다
+    default boolean buysFormLadder() { return false; }
 
     // 가격 캡 로직을 시도하기 전에 필요한 입력(position/vrPosition)이 갖춰졌는지 여부 —
     // false면 호출부가 DB 조회·트랜잭션을 열지 않고 즉시 스킵한다(스케쥴러 매 틱 빈 트랜잭션 방지)
