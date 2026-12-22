@@ -146,7 +146,7 @@ FROM trading.orders WHERE status = 'SUBMITTING' ORDER BY updated_at;
 UPDATE trading.orders SET status = 'PLACED', external_order_id = '<증권사 주문번호>' WHERE id = '<id>' AND status = 'SUBMITTING'; -- 접수됨
 UPDATE trading.orders SET status = 'FAILED' WHERE id = '<id>' AND status = 'SUBMITTING';                                          -- 미접수(같은 날 재실행이 leg를 다시 만든다)
 ```
-- 리포트가 이미 지난 거래일에 PLACED로 정정했고 실제 체결됐다면 관리자 수동 체결 보정으로 포지션을 반영한다(리포트는 PLACED만 매칭).
+- 리포트가 이미 지난 거래일에 PLACED로 정정했고 실제 체결됐다면 관리자 수동 체결 보정으로 포지션을 반영한다. 그날 리포트 마커가 없는 전략은 다음 배치부터 계획에서 빠지므로(`TradingService.excludeUnreportedDays`) 보정 뒤 마커도 넣는다: `INSERT INTO trading.trading_batch_report (trade_date, strategy_id) VALUES ('<거래일>', '<전략 id>') ON CONFLICT DO NOTHING;` 접수 도중 끊긴 날은 당일 자정 전에 정정하면 매시 정각 5분 리포트가 이어받으므로 수동 보정·마커가 필요 없다.
 
 ### 패키지 루트 분리 배포
 

@@ -359,15 +359,28 @@ class TradingOpenSchedulerTest {
     // ── 수동·재개 ──
 
     @Test
-    void runNow_placesOpenForNextTradeDateWithoutCheckingSession() throws InterruptedException {
+    void runNow_창_안이면_완료된_날도_다시_접수한다() throws InterruptedException {
         when(strategyPort.findAllActive(ACTIVE_USER_IDS)).thenReturn(List.of());
         when(contextFactory.buildAll(any())).thenReturn(List.of());
+        lenient().when(batchRunPort.findPhase(any(), any())).thenReturn(Optional.of(TradingBatchPhase.DONE));
+        clock.now = OPEN_AT;
 
         scheduler.runNow();
 
         verify(useCase).placeOpen(List.of(), TRADE_DATE);
-        verify(calendar, never()).findSession(any()); // 수동은 휴장·시각을 보지 않는다
         verifyNoInteractions(taskScheduler, closeScheduler);
+    }
+
+    // 개장 전(setUp 시각 22:00) 실행은 DONE을 남겨 그날 자동 개장을 건너뛰게 하므로 접수하지 않는다
+    @Test
+    void runNow_창_밖이나_휴장이면_접수하지_않고_관리자에게_알린다() throws InterruptedException {
+        scheduler.runNow();
+        when(calendar.findSession(any())).thenReturn(Optional.empty());
+        scheduler.runNow();
+
+        verifyNoInteractions(useCase);
+        assertThat(lockedJobResult).isFalse(); // 락을 바로 풀어 자동 개장을 막지 않는다
+        verify(errors, times(2)).reportError(argThat(e -> e.getMessage().contains("[개장 접수 불가]")));
     }
 
     @Test
@@ -401,6 +414,7 @@ class TradingOpenSchedulerTest {
     @Test
     void runNow_실패하면_락에_실패를_전달한다() throws InterruptedException {
         when(contextFactory.buildAll(any())).thenThrow(new IllegalStateException("DB 오류"));
+        clock.now = OPEN_AT;
 
         scheduler.runNow();
 

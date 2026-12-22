@@ -97,8 +97,13 @@ class TradingBatchStepTest {
                 row("run_holiday_skipsBatchWithoutHeartbeat", OPEN_PLACE, WED, holiday(), null, kst(10, 6, 22, 0), AUTOMATIC, skip()),
                 row("resume_takesOverOpenLock_runsOpenBatch", OPEN_PLACE, WED, dst(WED), null, kst(10, 6, 23, 0), AUTOMATIC, run(false)),
                 // 수동 개장 실행은 지금 휴장·시각·체크포인트를 보지 않는다(TradingOpenScheduler.runNow)
-                row("runNow(개장 수동 — 휴장)", OPEN_PLACE, WED, holiday(), null, kst(10, 6, 12, 0), MANUAL, run(false)),
-                row("runNow(개장 수동 — 완료 뒤)", OPEN_PLACE, WED, dst(WED), DONE, kst(10, 7, 4, 45), MANUAL, run(false)),
+                row("runNow(개장 수동 — 휴장)", OPEN_PLACE, WED, holiday(), null, kst(10, 6, 12, 0), MANUAL, skip()),
+                row("runNow(개장 수동 — 개장 전 낮)", OPEN_PLACE, WED, dst(WED), null, kst(10, 6, 15, 0), MANUAL, missed("[개장 접수 불가]", false)),
+                row("runNow(개장 수동 — 다음 거래일의 새벽)", OPEN_PLACE, WED, dst(WED), null, kst(10, 6, 5, 0), MANUAL, missed("[개장 접수 불가]", false)),
+                row("runNow(개장 수동 — 창 안, 완료 뒤에도 다시 실행)", OPEN_PLACE, WED, dst(WED), DONE, kst(10, 6, 23, 0), MANUAL, run(false)),
+                row("runNow(개장 수동 — 개장 시각)", OPEN_PLACE, WED, dst(WED), null, kst(10, 6, 22, 30), MANUAL, run(false)),
+                row("runNow(개장 수동 — 창 끝 04:30)", OPEN_PLACE, WED, dst(WED), null, kst(10, 7, 4, 30), MANUAL, missed("[개장 접수 불가]", false)),
+                row("runNow(개장 수동 — 완료 뒤)", OPEN_PLACE, WED, dst(WED), DONE, kst(10, 7, 4, 45), MANUAL, missed("[개장 접수 불가]", false)),
 
                 // 경계 — 개장 접수
                 row("경계: 개장 시각 정각", OPEN_PLACE, WED, dst(WED), null, kst(10, 6, 22, 30), AUTOMATIC, run(false)),
@@ -125,8 +130,9 @@ class TradingBatchStepTest {
                 row("경계: 리포트 시각 전(접수 완료)", CLOSE_REPORT, WED, dst(WED), PLACED, kst(10, 7, 4, 55), AUTOMATIC, reserve(kst(10, 7, 5, 20))),
                 row("경계: 마감 15분 뒤는 아직 리포트 전", CLOSE_REPORT, WED, dst(WED), PLACED, kst(10, 7, 5, 15), AUTOMATIC, reserve(kst(10, 7, 5, 20))),
                 row("경계: 리포트 시각 전(접수 전)", CLOSE_REPORT, WED, dst(WED), null, kst(10, 7, 0, 30), AUTOMATIC, reserve(kst(10, 7, 5, 20))),
-                row("경계: 접수가 끝나지 않은 날은 리포트 없음", CLOSE_REPORT, WED, dst(WED), PLANNED, kst(10, 7, 5, 30), AUTOMATIC, skip()),
-                row("경계: 접수 도중 끊긴 날은 리포트 없음", CLOSE_REPORT, WED, dst(WED), PLACING, kst(10, 7, 5, 30), AUTOMATIC, skip()),
+                row("경계: 접수가 끝나지 않은 날도 접수분은 리포트", CLOSE_REPORT, WED, dst(WED), PLANNED, kst(10, 7, 5, 30), AUTOMATIC, run(true)),
+                row("경계: 접수 도중 끊긴 날도 접수분은 리포트", CLOSE_REPORT, WED, dst(WED), PLACING, kst(10, 7, 5, 30), AUTOMATIC, run(true)),
+                row("경계: 마감 배치가 아예 돌지 않은 날도 리포트", CLOSE_REPORT, WED, dst(WED), null, kst(10, 7, 5, 30), AUTOMATIC, run(true)),
                 row("경계: 거래일 KST 자정 직전", CLOSE_REPORT, WED, dst(WED), PLACED, kst(10, 7, 23, 59), AUTOMATIC, run(false)),
                 row("경계: 거래일 경과(다음 날 00:00)", CLOSE_REPORT, WED, dst(WED), PLACED, kst(10, 8, 0, 0), AUTOMATIC, missed("[마감 리포트 누락]", false)),
                 row("경계: 조기 마감일 리포트(02:20)", CLOSE_REPORT, WED, early(WED), PLACED, kst(10, 7, 2, 20), AUTOMATIC, run(false)),

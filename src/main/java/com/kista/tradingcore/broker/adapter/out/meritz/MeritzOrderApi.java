@@ -72,7 +72,7 @@ class MeritzOrderApi implements BrokerOrderCorrectionPort {
         boolean buy = instruction.direction() == OrderDirection.BUY;
         // 수량 누락은 송신 전 차단 — "null" 문자열 전송 방지
         if (instruction.quantity() == null || instruction.quantity() <= 0) {
-            throw new IllegalArgumentException("Meritz 주문 수량이 없습니다: " + instruction.quantity());
+            throw MeritzApiException.rejected(null, "Meritz 주문 수량이 없습니다: " + instruction.quantity());
         }
         // 유형 → [oder_cls_code, oder_cond_cls_code, 가격] — 지정가 계열만 단가, 시장가 매도만 "0"
         BigDecimal p = instruction.price();
@@ -229,7 +229,7 @@ class MeritzOrderApi implements BrokerOrderCorrectionPort {
     // 소수 2자리 반올림 — 메리츠 한도(4자리) 이내
     // 가격 지정 주문의 단가 누락은 송신 전 차단 — "0"으로 보내면 사실상 무가격 주문이 된다
     private static String formatPrice(BigDecimal price) {
-        if (price == null) throw new IllegalArgumentException("Meritz 지정가 계열 주문 단가가 없습니다");
+        if (price == null) throw MeritzApiException.rejected(null, "Meritz 지정가 계열 주문 단가가 없습니다");
         return price.setScale(Currency.USD.amountScale(), RoundingMode.HALF_UP).toPlainString();
     }
 }

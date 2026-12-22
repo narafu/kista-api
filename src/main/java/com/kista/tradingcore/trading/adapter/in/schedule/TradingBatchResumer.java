@@ -110,6 +110,8 @@ public class TradingBatchResumer {
         if (!now.isBefore(session.get().closeAt().minus(TradingCloseScheduler.PLACEMENT_MARGIN))
                 || !tradeDate.equals(now.atZone(TimeZones.KST).toLocalDate())) {
             alert("[재개 불가] trading-close 접수 마감 경과 (phase=" + phase + ", 거래일 " + tradeDate + ") — 마감 매매 미접수, 수동 확인 필요");
+            // 접수는 못 해도 개장 접수분·중단 전 접수분의 체결은 리포트한다(리포트 시각 전이면 예약만)
+            if (tradeDate.equals(now.atZone(TimeZones.KST).toLocalDate())) closeScheduler.resumeReport();
             return;
         }
         alert("[재개] trading-close 마감 배치 재실행 (phase=" + phase + ", 거래일 " + tradeDate + ")");

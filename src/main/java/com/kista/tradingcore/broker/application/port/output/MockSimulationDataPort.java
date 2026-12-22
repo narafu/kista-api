@@ -1,5 +1,6 @@
 package com.kista.tradingcore.broker.application.port.output;
 
+import com.kista.shared.kernel.StrategyTicker;
 import com.kista.tradingcore.broker.domain.model.PlacedOrderView;
 import com.kista.tradingcore.broker.domain.model.PositionView;
 import com.kista.tradingcore.broker.domain.model.StrategyRefLite;
@@ -16,15 +17,12 @@ import org.springframework.modulith.NamedInterface;
 @NamedInterface("api")
 public interface MockSimulationDataPort {
 
-    // 전략의 현재 활성 사이클 ID — StrategyCycle 전체가 아닌 id만 필요
-    UUID findActiveCycleId(UUID strategyId);
-
-    // 사이클·거래일 기준 PLACED 주문 조회 (체결 시뮬레이션 대상)
-    List<PlacedOrderView> findPlacedOrders(UUID cycleId, LocalDate tradeDate);
+    // 계좌·종목의 그 거래일 접수 주문(취소 제외) — 실제 증권사처럼 전략 상태·사이클과 무관하게 돌려준다(체결 시뮬레이션 대상)
+    List<PlacedOrderView> findSubmittedOrders(UUID accountId, StrategyTicker ticker, LocalDate tradeDate);
 
     // 전략 기준 최신 포지션 스냅샷 (없으면 empty — 아직 체결 이력 없음)
     Optional<PositionView> findLatestPosition(UUID strategyId);
 
-    // 계좌에 속한 전략 목록(id+ticker만) — MockBrokerAdapter가 계좌+ticker로 전략을 해석할 때 사용
+    // 계좌에 속한 전략 목록(id+ticker만, 보관 제외 — 원장 합계와 같은 기준) — MockBrokerAdapter가 계좌+ticker로 전략을 해석할 때 사용
     List<StrategyRefLite> findStrategiesByAccountId(UUID accountId);
 }

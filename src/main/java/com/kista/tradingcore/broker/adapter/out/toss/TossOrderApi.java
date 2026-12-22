@@ -112,8 +112,9 @@ class TossOrderApi implements BrokerOrderCorrectionPort, ExecutionPort {
             MultiValueMap<String, String> params = buildOrderParams(status, queryFrom, to, ticker, cursor);
             TossResult<OrdersResponse> wrapper = tossHttpClient.get(ORDER_PATH, account, params,
                     new ParameterizedTypeReference<TossResult<OrdersResponse>>() {});
-            OrdersResponse response = wrapper != null ? wrapper.result() : null;
-            if (response == null || response.orders() == null) break;
+            // 빈 응답을 체결 0건으로 보면 체결된 주문이 취소로 기록된다 — 규약 위반이면 실패시킨다
+            OrdersResponse response = TossResponseParser.unwrap(wrapper);
+            if (response.orders() == null) throw new TossApiException("Toss 주문 목록 응답에 orders가 없습니다", null);
 
             // 체결된 주문만 Execution으로 변환 후 날짜 범위 필터링
             for (OrderItem order : response.orders()) {
@@ -185,7 +186,7 @@ class TossOrderApi implements BrokerOrderCorrectionPort, ExecutionPort {
         return switch (type) {
             case LOC, MOC -> "CLS"; // MOC 미지원 → LIMIT+CLS로 장마감 경매 참여
             case LIMIT, MOO -> "DAY";
-            case LIMIT_VWAP -> throw new IllegalArgumentException("토스증권은 Limit VWAP 주문을 지원하지 않습니다.");
+            case LIMIT_VWAP -> throw TossApiException.rejected("토스증권은 Limit VWAP 주문을 지원하지 않습니다.", null);
         };
     }
 
