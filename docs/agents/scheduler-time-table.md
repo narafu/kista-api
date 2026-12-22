@@ -62,6 +62,6 @@
 
 거래일 경계는 "그날 거래일 주문을 마감 배치가 넘겨받는 시각"이다. 조기 마감일(13:00 ET 마감, KST 02:00/03:00)을 맞추려고 고정 04:30에서 **그 거래일 실제 마감 30분 전**으로 바꿨다(`calendar`의 `SessionTradeDates.nextTradeDate` — 미리보기·VR 재설정·DCA 다음 실행일 공용, 계산 본체는 `MarketSessionTimes.nextTradeDate`라 시장 세션 API `tradeDateKst`도 같은 경계). 휴장일은 기존 `KstTradeDates`(04:30) 경계로 폴백한다.
 
-- 예외: 개장 배치 판정(`TradingBatchStep` OPEN_PLACE — 예약·재개 공용)과 수동 실행(`TradingOpenScheduler.runNow`의 `KstTradeDates.nextTradeDate`)은 04:30 경계를 유지한다 — 자동 판정은 min(실제 마감 30분 전, 거래일 04:30 KST)을 넘기면 실행하지 않는다.
+- 예외: 개장 배치 판정(`TradingBatchStep` OPEN_PLACE — 예약·재개·수동 공용)은 04:30 경계를 유지한다 — min(실제 마감 30분 전, 거래일 04:30 KST)을 넘기면 실행하지 않는다. 수동 실행(`TradingOpenScheduler.runNow`)은 오늘·내일 거래일 중 지금 개장 창(개장 ~ 그 경계) 안인 날만 돌고, 둘 다 아니면 관리자 알림만 보낸다(체크포인트는 보지 않아 DONE 뒤에도 다시 돈다).
 - 기존 결정의 손해(마감 30분 전~마감 동안 다음 거래일 계획 표시)는 그대로다.
 - 취소·인출 약정·보관 점검의 대상 날짜는 경계를 계산하지 않고 `SessionTradeDates.tradeDateCandidates`가 오늘·내일(KST)을 항상 함께 본다(다음 거래일은 둘 중 하나라 빠지는 주문이 없다). 그래서 캘린더가 미적재여도 전략 정지·삭제·탈퇴·인출은 막히지 않는다 — fail-closed는 주문 생성·마감 예약 경로(`nextTradeDate`)에만 남긴다.

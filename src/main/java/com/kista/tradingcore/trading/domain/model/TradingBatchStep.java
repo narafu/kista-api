@@ -57,13 +57,11 @@ public record TradingBatchStep(Kind kind, LocalDate tradeDate) {
 
     public Decision decide(Optional<MarketSessionTimes> session, Optional<TradingBatchPhase> phase,
                            Instant now, Trigger trigger) {
-        // 수동 개장 실행은 지금 세션·시각·체크포인트를 보지 않는다
-        if (kind == Kind.OPEN_PLACE && trigger == Trigger.MANUAL) return new Decision.Run(false);
         if (session.isEmpty()) return new Decision.Skip("휴장");
         Instant closeAt = session.get().closeAt();
         TradingBatchPhase current = phase.orElse(null);
         return switch (kind) {
-            case OPEN_PLACE -> openPlace(session.get(), current, now);
+            case OPEN_PLACE -> trigger == Trigger.MANUAL ? manualOpenPlace(session.get(), now) : openPlace(session.get(), current, now);
             case CLOSE_PLACE -> trigger == Trigger.MANUAL ? manualClosePlace(closeAt, now) : closePlace(closeAt, current, now);
             case CLOSE_REPORT -> closeReport(closeAt, current, now);
         };
@@ -74,12 +72,25 @@ public record TradingBatchStep(Kind kind, LocalDate tradeDate) {
         if (phase == TradingBatchPhase.DONE) return new Decision.Skip("개장 배치 완료");
         if (now.isBefore(session.openAt())) return new Decision.Reserve(session.openAt());
         boolean interrupted = phase == TradingBatchPhase.PLACING;
-        Instant cutoff = tradeDate.atTime(OPEN_TRADE_DATE_CUTOFF).atZone(TimeZones.KST).toInstant();
-        Instant end = session.closeAt().minus(ORDER_MARGIN);
-        if (!now.isBefore(end.isBefore(cutoff) ? end : cutoff)) {
+        if (!now.isBefore(openPlaceEnd(session))) {
             return new Decision.Missed("[개장 재개 누락] 거래일 또는 시각 경과 — " + tradeDate, interrupted);
         }
         return new Decision.Run(interrupted);
+    }
+
+    // 수동 실행 창: 자동과 같다(개장 ~ min(마감 30분 전, 거래일 04:30 KST)) — 체크포인트는 보지 않고 다시 돈다(슬롯 멱등).
+    // 창 밖이면 다른 거래일 주문이 지금 장에 들어가거나(겨울 04:30~06:00) 장이 닫힌 시각에 나가고, DONE이 그 거래일 자동 개장을 건너뛰게 한다
+    private Decision manualOpenPlace(MarketSessionTimes session, Instant now) {
+        if (now.isBefore(session.openAt()) || !now.isBefore(openPlaceEnd(session))) {
+            return new Decision.Missed("[개장 수동 실행 불가] 개장 창 밖 — 거래일 " + tradeDate + ", 시각 " + now, false);
+        }
+        return new Decision.Run(false);
+    }
+
+    private Instant openPlaceEnd(MarketSessionTimes session) {
+        Instant cutoff = tradeDate.atTime(OPEN_TRADE_DATE_CUTOFF).atZone(TimeZones.KST).toInstant();
+        Instant end = session.closeAt().minus(ORDER_MARGIN);
+        return end.isBefore(cutoff) ? end : cutoff;
     }
 
     // 창: 마감 31분 전 ~ 마감 10분 전

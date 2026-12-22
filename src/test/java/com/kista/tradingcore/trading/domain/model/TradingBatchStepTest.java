@@ -96,9 +96,13 @@ class TradingBatchStepTest {
                 // TradingOpenSchedulerTest
                 row("run_holiday_skipsBatchWithoutHeartbeat", OPEN_PLACE, WED, holiday(), null, kst(10, 6, 22, 0), AUTOMATIC, skip()),
                 row("resume_takesOverOpenLock_runsOpenBatch", OPEN_PLACE, WED, dst(WED), null, kst(10, 6, 23, 0), AUTOMATIC, run(false)),
-                // 수동 개장 실행은 지금 휴장·시각·체크포인트를 보지 않는다(TradingOpenScheduler.runNow)
-                row("runNow(개장 수동 — 휴장)", OPEN_PLACE, WED, holiday(), null, kst(10, 6, 12, 0), MANUAL, run(false)),
-                row("runNow(개장 수동 — 완료 뒤)", OPEN_PLACE, WED, dst(WED), DONE, kst(10, 7, 4, 45), MANUAL, run(false)),
+                // 수동 개장은 체크포인트만 보지 않고 휴장·개장 창은 자동과 같이 본다(TradingOpenScheduler.runNow)
+                row("runNow(개장 수동 — 휴장)", OPEN_PLACE, WED, holiday(), null, kst(10, 6, 23, 0), MANUAL, skip()),
+                row("runNow(개장 수동 — 완료 뒤 창 안)", OPEN_PLACE, WED, dst(WED), DONE, kst(10, 6, 23, 0), MANUAL, run(false)),
+                row("runNow(개장 수동 — 개장 전 낮)", OPEN_PLACE, WED, dst(WED), null, kst(10, 6, 12, 0), MANUAL, missed("[개장 수동 실행 불가]", false)),
+                row("runNow(개장 수동 — 마감 30분 전 뒤)", OPEN_PLACE, WED, dst(WED), DONE, kst(10, 7, 4, 45), MANUAL, missed("[개장 수동 실행 불가]", false)),
+                row("runNow(개장 수동 — 겨울 04:30 뒤, 장은 열려 있음)", OPEN_PLACE, DEC, nonDst(DEC), null, kst(12, 2, 4, 40), MANUAL, missed("[개장 수동 실행 불가]", false)),
+                row("runNow(개장 수동 — 겨울 자정 뒤 창 안)", OPEN_PLACE, DEC, nonDst(DEC), null, kst(12, 2, 1, 0), MANUAL, run(false)),
 
                 // 경계 — 개장 접수
                 row("경계: 개장 시각 정각", OPEN_PLACE, WED, dst(WED), null, kst(10, 6, 22, 30), AUTOMATIC, run(false)),

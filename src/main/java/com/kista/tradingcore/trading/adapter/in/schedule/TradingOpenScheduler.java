@@ -4,7 +4,6 @@ import com.kista.shared.platform.scheduling.SchedulerJobRunner;
 import com.kista.shared.platform.scheduling.SchedulerLockService;
 import com.kista.shared.platform.time.TimeZones;
 import com.kista.tradingcore.calendar.application.port.output.MarketCalendarPort;
-import com.kista.tradingcore.calendar.domain.model.KstTradeDates;
 import com.kista.tradingcore.trading.application.service.TradingExecutionFacade;
 import com.kista.tradingcore.trading.application.port.output.HeartbeatPort;
 import com.kista.tradingcore.trading.application.port.output.StrategyPort;
@@ -26,10 +25,11 @@ import java.time.Duration;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
-import java.time.ZonedDateTime;
 import java.util.HashMap;
 import java.util.Map;
+import java.util.Optional;
 import java.util.concurrent.ScheduledFuture;
+import java.util.stream.Stream;
 
 // 미 정규장 개장 시 order 전량 생성 + INFINITE 지정가 매도 선접수 + 예수금 부족 사용자 알람
 // 개장 단계(TradingBatchStep OPEN_PLACE)는 cron이 아니라 거래일마다 실제 개장 시각(us_market_sessions.open_at)에 TaskScheduler로 1회 예약된다(06 T3)
@@ -141,13 +141,32 @@ public class TradingOpenScheduler {
         }
     }
 
-    // 수동 트리거 — 세션·시각·체크포인트를 보지 않고 즉시 실행(판정표 MANUAL OPEN_PLACE = 항상 Run)
+    // 수동 트리거 — 지금 개장 창(개장 ~ 마감 30분 전) 안인 거래일만 즉시 실행한다(판정표 MANUAL OPEN_PLACE, 체크포인트는 보지 않음)
+    // 창은 오늘·내일 거래일 중 하나에만 열린다(저녁 개장 뒤 = 내일, 자정 뒤 = 오늘). 둘 다 아니면 실행하지 않고 관리자에게 알린다
     public void runNow() throws InterruptedException {
-        LocalDate tradeDate = KstTradeDates.nextTradeDate(ZonedDateTime.now(clock.withZone(TimeZones.KST)));
-        serialExecutor.run(() -> schedulerLockService.tryRun(TradingBatchJob.OPEN.lockName(), LOCK_TTL, () ->
-                jobRunner.run("장 개시 스케쥴러 수동",
-                        () -> contextFactory.buildAll(strategyPort.findAllActive(userProfilePort.findActiveUserIds())),
-                        contexts -> useCase.placeOpen(contexts, tradeDate))));
+        serialExecutor.run(() -> schedulerLockService.tryRun(TradingBatchJob.OPEN.lockName(), LOCK_TTL, () -> {
+            LocalDate today = LocalDate.now(clock.withZone(TimeZones.KST));
+            Optional<LocalDate> tradeDate;
+            try {
+                tradeDate = Stream.of(today, today.plusDays(1)).filter(date -> manualOpenStep(date) instanceof TradingBatchStep.Decision.Run).findFirst();
+            } catch (RuntimeException e) {
+                report("개장 세션 조회 실패 — 수동 실행 (" + today + ")", e);
+                return;
+            }
+            if (tradeDate.isEmpty()) {
+                alert("[개장 수동 실행 불가] 개장 창 밖 또는 휴장 — 시각 " + clock.instant());
+                return;
+            }
+            jobRunner.run("장 개시 스케쥴러 수동",
+                    () -> contextFactory.buildAll(strategyPort.findAllActive(userProfilePort.findActiveUserIds())),
+                    contexts -> useCase.placeOpen(contexts, tradeDate.get()));
+        }));
+    }
+
+    // 수동은 체크포인트를 보지 않으므로 읽지 않는다
+    private TradingBatchStep.Decision manualOpenStep(LocalDate tradeDate) {
+        return new TradingBatchStep(TradingBatchStep.Kind.OPEN_PLACE, tradeDate).decide(
+                marketCalendarPort.findSession(tradeDate), Optional.empty(), clock.instant(), TradingBatchStep.Trigger.MANUAL);
     }
 
     // 재기동 재개 — 이전 프로세스 락을 인수해 개장 배치 재실행 (AT_OPEN slot 멱등, 개장 뒤라 즉시 접수)

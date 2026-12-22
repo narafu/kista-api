@@ -98,7 +98,7 @@ public class AdminSchedulerController {
         triggerAsync(adminId, "open", "개장 스케쥴러", openScheduler::runNow);
     }
 
-    // 마감은 접수 창 밖이면 실행 단계에서 조용히 거부하고 관리자 알림만 보낸다(개장 runNow는 창 판정 없음) — 응답은 항상 202(CQ-60 현행 유지)
+    // 개장·마감 모두 실행 창 밖이면 실행 단계에서 조용히 거부하고 관리자 알림만 보낸다 — 응답은 항상 202(CQ-60 현행 유지)
     @Operation(summary = "마감 스케쥴러 수동 트리거")
     @PostMapping("/close")
     @ResponseStatus(HttpStatus.ACCEPTED)
