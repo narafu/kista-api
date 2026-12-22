@@ -11,6 +11,7 @@ import com.kista.tradingcore.trading.domain.model.CyclePosition;
 import com.kista.tradingcore.trading.domain.model.Strategy;
 import com.kista.tradingcore.trading.domain.model.StrategyCycle;
 import com.kista.tradingcore.trading.domain.model.StrategyInfiniteDetail;
+import com.kista.tradingcore.trading.domain.model.StrategyStatus;
 import com.kista.tradingcore.trading.domain.model.StrategyVersion;
 import com.kista.tradingcore.trading.domain.model.TradingUserProfile;
 import com.kista.tradingcore.trading.application.port.output.*;
@@ -54,7 +55,7 @@ class CycleRotationService {
 
             if (!strategy.cycleRestart().autoStart()) {
                 // 자동 시작 꺼짐 → 전략 PAUSED (연속 없음)
-                strategyPort.pause(strategy.id());
+                strategyPort.updateStatusUnlessArchived(strategy.id(), StrategyStatus.PAUSED);
                 pausedByPolicy = true;
                 log.info("[strategyId={}] 사이클 종료 (자동 시작 꺼짐) → PAUSED", strategy.id());
                 return;
@@ -69,7 +70,7 @@ class CycleRotationService {
             // 관리자 알림은 최소금액 미달과 같은 이벤트, 사용자에게는 자동 일시정지 알림
             boolean belowOneShare = price != null ? targetSeed.compareTo(price) < 0 : targetSeed.signum() <= 0;
             if (belowOneShare) {
-                strategyPort.pause(strategy.id());
+                strategyPort.updateStatusUnlessArchived(strategy.id(), StrategyStatus.PAUSED);
                 pausedByPolicy = true;
                 log.warn("[strategyId={}] 원장 1주 미만({} < {}) — 새 사이클 없이 PAUSED", strategy.id(), targetSeed, price);
                 eventPublisher.publishEvent(InsufficientBalanceEvent.adminSeedShortage(account.id(), account.nickname(), targetSeed, strategy.ticker()));
@@ -101,7 +102,7 @@ class CycleRotationService {
             // (생성 성공 뒤 알림(최소금액 미달·새 사이클 시작)은 이 try 밖 — 리스너 예외로 건강한 전략이 PAUSED되지 않도록)
             log.error("[strategyId={}] 사이클 재등록 실패 → PAUSED 시도 (좀비 사이클 방지)", strategy.id(), e);
             try {
-                strategyPort.pause(strategy.id());
+                strategyPort.updateStatusUnlessArchived(strategy.id(), StrategyStatus.PAUSED);
             } catch (RuntimeException pauseFailure) {
                 e.addSuppressed(pauseFailure); // PAUSE마저 실패해도 원래 원인을 잃지 않는다 — 좀비는 BatchContextFactory가 보고
                 throw e;
