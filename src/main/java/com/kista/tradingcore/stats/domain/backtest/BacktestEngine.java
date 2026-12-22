@@ -48,25 +48,24 @@ public class BacktestEngine {
         }
     }
 
-    // candles는 command.from()~to() 구간이 날짜 오름차순으로 정렬돼 들어온다고 가정한다 (조달은 호출측 책임)
+    // 기준 매매표가 필요 없는 호출용(VR·INFINITE 테스트 등) — 빈 맵이면 PRIVACY는 전 구간 "기준 매매표 미수신"으로 돈다
     public Output run(List<DailyCandle> candles, BacktestCommand command) {
-        if (candles.isEmpty()) return new Output(List.of(), 0, 0, List.of(), List.of());
-        return switch (command.type()) {
-            case VR -> runDays(candles, new VrBacktestKind(command, candles.getFirst()));
-            case INFINITE -> runDays(candles, new InfiniteBacktestKind(command, candles.getFirst().close()));
-            // PRIVACY는 기준 매매표가 있어야 주문을 만들 수 있다 — 맵을 받는 3-arg 오버로드를 쓰라는 신호로 명확히 실패시킨다
-            case PRIVACY -> throw new IllegalArgumentException("이 전략은 백테스트를 지원하지 않습니다.");
-            // DCA는 규칙 목록·지표 입력이 필요하다 — runDca를 쓰라는 신호로 명확히 실패시킨다
-            case DCA -> throw new IllegalArgumentException("DCA 백테스트는 전용 요청으로 실행해야 합니다.");
-        };
+        return run(candles, command, Map.of());
     }
 
-    // PRIVACY 전용 진입점 — 기준 매매표 조회는 DB I/O라 순수 도메인에서 못 하므로 날짜별 맵을 호출측(BacktestService)이 미리 조달한다
-    // 맵에 키가 없는 날짜는 "기준 매매표 미수신"과 동일 취급 (그날 주문 없음)
+    // 시드 전략(VR·INFINITE·PRIVACY) 진입점 — candles는 command.from()~to() 구간이 날짜 오름차순으로 정렬돼 들어온다고 가정한다(조달은 호출측 책임)
+    // privacyBases: PRIVACY 기준 매매표 — 조회는 DB I/O라 순수 도메인에서 못 하므로 호출측(BacktestService)이 미리 조달한다.
+    // 키가 없는 날짜는 "기준 매매표 미수신"(그날 주문 없음)이고 다른 전략은 읽지 않는다
     public Output run(List<DailyCandle> candles, BacktestCommand command, Map<LocalDate, PrivacyTradeBase> privacyBases) {
-        if (command.type() != StrategyType.PRIVACY) return run(candles, command);
         if (candles.isEmpty()) return new Output(List.of(), 0, 0, List.of(), List.of());
-        return runDays(candles, new PrivacyBacktestKind(command, candles.getFirst().close(), privacyBases));
+        BacktestKind kind = switch (command.type()) {
+            case VR -> new VrBacktestKind(command, candles.getFirst());
+            case INFINITE -> new InfiniteBacktestKind(command, candles.getFirst().close());
+            case PRIVACY -> new PrivacyBacktestKind(command, candles.getFirst().close(), privacyBases);
+            // DCA는 규칙 목록·지표 입력이 필요하다 — 서비스가 먼저 거절하므로 여기 오면 호출 오류
+            case DCA -> throw new IllegalArgumentException("DCA 백테스트는 전용 요청으로 실행해야 합니다.");
+        };
+        return runDays(candles, kind);
     }
 
     // DCA 전용 진입점 — 규칙 목록·현금 흐름 방식·지표/공포탐욕 입력이 있어 run()과 분리했다
@@ -92,10 +91,9 @@ public class BacktestEngine {
         List<PlannedOrder> pending = kind.planOnlyCandle()
                 .map(c -> planDay(kind, c, candles.getFirst().date(), warnings))
                 .orElse(List.of());
-        // 매수 예산 거절 연속구간 커서 — VR 보류·PRIVACY 결측요약과 동일 취지로 일별 경고 폭주를 막는다
-        LocalDate rejectFrom = null;
-        LocalDate rejectTo = null;
-        int rejectDays = 0;
+        // 매수 예산 거절 연속구간 — 일별 경고 폭주를 막는다(체결 세션 날짜 기준)
+        GapSummary rejects = new GapSummary((from, to, days) ->
+                from + " ~ " + to + "(총 " + days + "일): 매수 주문 합계가 예수금을 넘어 그날 매수 주문을 모두 거절했습니다.");
 
         for (int i = 0; i < candles.size(); i++) {
             DailyCandle candle = candles.get(i);
@@ -123,19 +121,12 @@ public class BacktestEngine {
                 rejected = fitted.isEmpty() || AccountBalance.buyTotal(fitted).compareTo(budget) > 0;
                 planned = PriceCapPolicy.replaceBuysPreservingOrder(planned, rejected ? List.of() : fitted);
             }
-            if (rejected) {
-                if (rejectFrom == null) rejectFrom = nextSession;
-                rejectTo = nextSession;
-                rejectDays++;
-            } else if (rejectFrom != null) {
-                warnings.add(buyRejectGapWarning(rejectFrom, rejectTo, rejectDays));
-                rejectFrom = null;
-                rejectDays = 0;
-            }
+            if (rejected) rejects.record(nextSession);
+            else rejects.flush(warnings);
             pending = planned;
         }
         // 마지막 캔들까지 이어진 거절 구간은 루프 안에서 닫힐 기회가 없다 — 여기서 flush
-        if (rejectFrom != null) warnings.add(buyRejectGapWarning(rejectFrom, rejectTo, rejectDays));
+        rejects.flush(warnings);
         // 종류별 마무리 경고(PRIVACY 결측 구간·DCA 데이터 결측 flush) — 거절 구간 flush 뒤 순서를 유지한다
         kind.finish(warnings);
         // 마지막 pending은 체결 기회가 없어 자연히 버려진다
@@ -155,11 +146,6 @@ public class BacktestEngine {
         if (kind.type().capability().fixesPricesAtPlan()) return orders;
         // 다음 세션 기준 전일종가 = 오늘 종가 — 캡 기준가
         return applyBuyCap(kind, orders, candle.close(), plan, candle.date());
-    }
-
-    // 매수 예산 거절 연속구간 1건 요약(체결 세션 날짜 기준) — PRIVACY 결측 요약과 동일 포맷 관용구
-    private static String buyRejectGapWarning(LocalDate from, LocalDate to, int days) {
-        return from + " ~ " + to + "(총 " + days + "일): 매수 주문 합계가 예수금을 넘어 그날 매수 주문을 모두 거절했습니다.";
     }
 
     // 주문 목록 중 BUY만 — 예산 축소·가격 캡 입력

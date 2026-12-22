@@ -91,7 +91,7 @@ public class DcaBacktestService {
         if (output.dca().totalDeposited().signum() > 0) warnings.add(DEPOSIT_WARNING);
 
         // 시드 0에서 입금으로 시작할 수 있어 연쇄 지수를 쓴다 — 자산이 양수인 구간은 시드 전략과 같은 값
-        BacktestSummary summary = BacktestSummaries.summarize(output, BacktestSummaries.chainLinkedIndices(output.points()));
+        BacktestSummary summary = BacktestSummaries.summarize(output);
         return new BacktestResult(output.points(), summary, output.cycleStartDates(), List.copyOf(warnings), output.dca());
     }
 

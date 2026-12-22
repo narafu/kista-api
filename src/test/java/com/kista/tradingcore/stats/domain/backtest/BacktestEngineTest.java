@@ -351,15 +351,23 @@ class BacktestEngineTest {
     }
 
     @Test
-    @DisplayName("PRIVACY를 2-arg 경로로 호출하면 실패한다 — 기준 매매표 맵을 받는 3-arg 오버로드를 쓰라는 신호")
-    void 기준매매표_없는_2arg_경로의_PRIVACY는_예외를_던진다() {
-        assertThatThrownBy(() -> engine.run(List.of(candle("2024-01-02", 100, 105, 95, 100)), privacyCommand("1000")))
-                .isInstanceOf(IllegalArgumentException.class)
-                .hasMessage("이 전략은 백테스트를 지원하지 않습니다.");
+    @DisplayName("기준 매매표 없이 PRIVACY를 돌리면 주문 없이 결측 구간 경고 1건만 남긴다")
+    void 기준매매표_없는_PRIVACY는_결측_경고만_남긴다() {
+        BacktestEngine privacyEngine = new BacktestEngine(new CycleOrderStrategies(List.of(
+                new PrivacyCycleOrderStrategy(new PrivacyStrategy()))));
+
+        BacktestEngine.Output output = privacyEngine.run(List.of(
+                candle("2024-01-02", 100, 105, 95, 100),
+                candle("2024-01-03", 100, 105, 95, 100),
+                candle("2024-01-04", 100, 105, 95, 100)
+        ), privacyCommand("1000"));
+
+        assertThat(output.tradeCount()).isZero();
+        assertThat(output.warnings()).containsExactly("2024-01-03 ~ 2024-01-04(총 2일): 기준 매매표가 없어 매매하지 않았습니다.");
     }
 
     @Test
-    @DisplayName("3-arg 오버로드는 VR·INFINITE 커맨드를 기존 2-arg 경로로 그대로 넘긴다")
+    @DisplayName("기준 매매표 맵은 PRIVACY만 읽는다 — VR은 맵 유무와 결과가 같다")
     void 오버로드는_비PRIVACY를_기존_경로로_위임한다() {
         List<DailyCandle> candles = List.of(
                 candle("2024-01-02", 800, 810, 790, 800),

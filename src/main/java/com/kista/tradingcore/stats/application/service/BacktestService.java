@@ -69,9 +69,7 @@ public class BacktestService {
         }
 
         BacktestEngine engine = new BacktestEngine(cycleOrderStrategies); // 무상태 순수 클래스 — Spring 빈 아님
-        BacktestEngine.Output output = command.type().capability().requiresPrivacyBase()
-                ? engine.run(candles, command, privacyBases)
-                : engine.run(candles, command);
+        BacktestEngine.Output output = engine.run(candles, command, privacyBases);
 
         warnings.addAll(0, output.warnings()); // 엔진 경고를 앞, 항상 붙는 안내를 뒤로
         warnings.add(FILL_MODEL_WARNING);
@@ -79,7 +77,7 @@ public class BacktestService {
         warnings.add(BacktestSummaries.COST_WARNING);
         if (command.type() == StrategyType.VR && command.vrRecurringAmount() != 0) warnings.add(VR_CASH_FLOW_WARNING);
 
-        BacktestSummary summary = BacktestSummaries.summarize(output, BacktestSummaries.investmentIndices(output.points()));
+        BacktestSummary summary = BacktestSummaries.summarize(output);
         return new BacktestResult(output.points(), summary, output.cycleStartDates(), List.copyOf(warnings));
     }
 

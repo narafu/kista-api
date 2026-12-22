@@ -18,6 +18,16 @@ import com.kista.tradingcore.privacy.domain.model.PrivacyTradeBase;
 import com.kista.tradingcore.privacy.domain.model.PrivacyTradeBase.PrivacyTrade;
 import com.kista.tradingcore.stats.domain.model.DailyCandle;
 import com.kista.tradingcore.stats.domain.backtest.BacktestCommand;
+import com.kista.shared.kernel.DcaFrequency;
+import com.kista.shared.kernel.DcaIndicator;
+import com.kista.shared.kernel.DcaOperator;
+import com.kista.shared.kernel.DcaShortfallPolicy;
+import com.kista.shared.kernel.DcaSizingType;
+import com.kista.tradingcore.matching.domain.model.DcaCondition;
+import com.kista.tradingcore.matching.domain.model.DcaRule;
+import com.kista.tradingcore.matching.domain.model.DcaSizing;
+import com.kista.tradingcore.matching.domain.model.DcaStrategyConfig;
+import com.kista.tradingcore.matching.domain.strategy.DcaCycleOrderStrategy;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 
@@ -34,6 +44,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Random;
+import java.util.Set;
+import java.util.stream.Collectors;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.fail;
@@ -82,6 +94,36 @@ class BacktestGoldenTest {
     }
 
     // --- 캔들·명령 생성 ---
+
+    // DCA — 매주 월 MOO 매수(SMA20 위·RSI 70 미만), 매월 말일 MOC 보유 20% 매도(평단 +10% 이상), 매일 MOC 소액 매수(REJECT)
+    // 회차마다 입금·시작 예수금만 두 현금 흐름을 고정한다. 지표 일봉은 체결 일봉과 같다(배당 없음)
+    @ParameterizedTest
+    @ValueSource(strings = {"DEPOSIT_PER_ROUND", "SEED_ONLY"})
+    void DCA_백테스트_결과가_골든과_같다(String mode) {
+        BacktestEngine engine = new BacktestEngine(new CycleOrderStrategies(List.of(new DcaCycleOrderStrategy())));
+        List<DailyCandle> all = candles("dca");
+        DailyCandle planOnly = all.get(59);
+        List<DailyCandle> simulated = all.subList(60, all.size()); // 앞 60봉은 지표 워밍업
+        Set<LocalDate> sessions = all.stream().map(DailyCandle::date).collect(Collectors.toSet());
+        DcaMarketInputs inputs = new DcaMarketInputs(all.subList(0, all.size()), planOnly, Map.of(), sessions::contains);
+        List<DcaRule> rules = List.of(
+                new DcaRule("rule-1", OrderDirection.BUY, DcaFrequency.WEEKLY, DayOfWeek.MONDAY, null, OrderType.MOO,
+                        new DcaSizing(DcaSizingType.AMOUNT, new BigDecimal("500"), null), DcaShortfallPolicy.PARTIAL,
+                        List.of(new DcaCondition(DcaIndicator.SMA, DcaOperator.GTE, 20, null),
+                                new DcaCondition(DcaIndicator.RSI, DcaOperator.LT, null, new BigDecimal("70")))),
+                new DcaRule("rule-2", OrderDirection.SELL, DcaFrequency.MONTHLY, null, null, OrderType.MOC,
+                        new DcaSizing(DcaSizingType.HOLDING_PERCENT, null, new BigDecimal("20")), DcaShortfallPolicy.PARTIAL,
+                        List.of(new DcaCondition(DcaIndicator.AVG_PRICE, DcaOperator.GTE, null, new BigDecimal("10")))),
+                new DcaRule("rule-3", OrderDirection.BUY, DcaFrequency.DAILY, null, null, OrderType.MOC,
+                        new DcaSizing(DcaSizingType.AMOUNT, new BigDecimal("150"), null), DcaShortfallPolicy.REJECT, List.of()));
+        DcaBacktestCommand command = new DcaBacktestCommand(StrategyTicker.UPRO, simulated.getFirst().date(), simulated.getLast().date(),
+                new BigDecimal("3000"), null, null, DcaCashFlowMode.valueOf(mode), new DcaStrategyConfig(rules));
+
+        BacktestEngine.Output output = engine.runDca(simulated, command, inputs);
+
+        String rendered = render(output) + "dca=" + output.dca() + '\n';
+        assertThat(rendered).isEqualTo(readGolden("dca-" + mode.toLowerCase(), rendered));
+    }
 
     // seed 고정 랜덤워크 — 시나리오별 일 드리프트만 다르다(infinite=상승, reverse=초반 상승 후 장기 하락)
     private static List<DailyCandle> candles(String scenario) {

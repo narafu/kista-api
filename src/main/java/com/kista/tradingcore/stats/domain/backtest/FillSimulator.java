@@ -3,7 +3,6 @@ package com.kista.tradingcore.stats.domain.backtest;
 import com.kista.shared.kernel.OrderDirection;
 import com.kista.shared.kernel.OrderType;
 import com.kista.tradingcore.stats.domain.model.DailyCandle;
-import com.kista.tradingcore.broker.domain.model.Execution;
 import com.kista.tradingcore.matching.domain.model.PlannedOrder;
 
 import java.math.BigDecimal;
@@ -20,7 +19,7 @@ public final class FillSimulator {
 
     // 종가 기준 판정 — MOC: 항상 체결 / LOC·LIMIT: 매수는 종가<=지정가, 매도는 종가>=지정가 (경계값 포함)
     // LIMIT의 실제 판정은 fillsOhlc가 저가/고가로 재판정한다
-    public static boolean fills(PlannedOrder order, BigDecimal closingPrice) {
+    static boolean fills(PlannedOrder order, BigDecimal closingPrice) {
         if (order.orderType() == OrderType.MOC || order.orderType() == OrderType.MOO) return true;
         return order.direction() == OrderDirection.BUY
                 ? closingPrice.compareTo(order.price()) <= 0
@@ -29,14 +28,13 @@ public final class FillSimulator {
 
     // 백테스트 전용 OHLC 기반 체결 판정 — LIMIT은 고가/저가 터치로 판정(종가 기준 fills와 다름)
     // LOC는 candle.close() 기준으로 fills()와 동일 조건, LIMIT은 low/high, MOO·MOC는 시가·종가 시장가(캡 있는 매수는 MOO=LIMIT, MOC=LOC와 같은 판정)
-    // externalOrderId는 백테스트엔 실물 주문번호가 없으므로 order.orderLeg()를 그대로 실어 보낸다
-    public static List<Execution> simulate(List<PlannedOrder> pendingOrders, DailyCandle candle) {
-        List<Execution> executions = new ArrayList<>();
+    // 실물 주문번호가 없으므로 체결에는 계획 주문 leg를 남긴다
+    static List<SimulatedFill> simulate(List<PlannedOrder> pendingOrders, DailyCandle candle) {
+        List<SimulatedFill> executions = new ArrayList<>();
         for (PlannedOrder order : pendingOrders) {
             if (!fillsOhlc(order, candle)) continue;
             BigDecimal fillPrice = isLimitLike(order) ? limitFillPrice(order, candle) : marketFillBasis(order, candle);
-            executions.add(Execution.ofManualFill(candle.date(), order.ticker(), order.direction(),
-                    order.quantity(), fillPrice, order.orderLeg()));
+            executions.add(new SimulatedFill(candle.date(), order.direction(), order.quantity(), fillPrice, order.orderLeg()));
         }
         return executions;
     }

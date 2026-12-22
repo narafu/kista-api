@@ -6,7 +6,6 @@ import com.kista.shared.kernel.DcaSkipReason;
 import com.kista.shared.kernel.OrderDirection;
 import com.kista.shared.kernel.OrderType;
 import com.kista.shared.kernel.StrategyType;
-import com.kista.tradingcore.broker.domain.model.Execution;
 import com.kista.tradingcore.matching.domain.model.DcaIndicators;
 import com.kista.tradingcore.matching.domain.model.DcaRule;
 import com.kista.tradingcore.matching.domain.model.DcaRuleDecision;
@@ -50,9 +49,9 @@ final class DcaBacktestKind extends BacktestKind {
     int filledCount;                             // 체결된 주문 수
     final Map<DcaSkipReason, Integer> skipCounts = new EnumMap<>(DcaSkipReason.class); // 건너뜀 사유별 건수
     final Map<String, RuleTally> ruleTallies = new HashMap<>(); // ruleKey → 규칙별 주문·체결·건너뜀 건수
-    LocalDate dataGapFrom;   // 데이터 결측으로 건너뛴 첫 회차 세션
-    LocalDate dataGapTo;     // 데이터 결측으로 건너뛴 마지막 회차 세션
-    int dataGapRounds;       // 데이터 결측으로 건너뛴 판정 건수(규칙 × 실행일)
+    // 데이터 결측(지표 워밍업 부족·상장 전·공포탐욕지수 결측)으로 건너뛴 판정 — 규칙 × 실행일 건수를 경고 1건으로
+    private final GapSummary dataGaps = new GapSummary((from, to, rounds) ->
+            from + " ~ " + to + " 사이 " + rounds + "건은 종가·지표·공포탐욕지수 데이터가 없어 주문하지 않았습니다.");
 
     DcaBacktestKind(DcaBacktestCommand command, DcaMarketInputs inputs, List<DailyCandle> candles) {
         super(command.ticker(), command.seedOrZero(), command.holdingsOrZero(), command.initialAvgPrice(), candles.getFirst().close());
@@ -125,7 +124,7 @@ final class DcaBacktestKind extends BacktestKind {
 
     @Override
     void finish(List<String> warnings) {
-        flushDataGap(warnings);
+        dataGaps.flush(warnings);
     }
 
     // 회차 입금 — 원장 예수금과 원금에 같이 더한다(TWR은 원금 증감을 흐름으로 뺀다)
@@ -145,11 +144,7 @@ final class DcaBacktestKind extends BacktestKind {
         for (DcaRuleDecision.Skipped skip : skips) {
             skipCounts.merge(skip.reason(), 1, Integer::sum);
             tally(skip.ruleKey()).skipped++;
-            if (skip.reason() == DcaSkipReason.DATA_UNAVAILABLE) {
-                if (dataGapFrom == null) dataGapFrom = session;
-                dataGapTo = session;
-                dataGapRounds++;
-            }
+            if (skip.reason() == DcaSkipReason.DATA_UNAVAILABLE) dataGaps.record(session);
         }
     }
 
@@ -164,25 +159,18 @@ final class DcaBacktestKind extends BacktestKind {
         int skipped; // 건너뜀 수
     }
 
-    // 체결 반영 + 체결 집계 — 체결의 주문번호 자리엔 백테스트가 orderLeg("DCA_" + ruleKey)를 싣는다
+    // 체결 반영 + 체결 집계 — 체결의 orderLeg("DCA_" + ruleKey)로 규칙을 찾는다
     @Override
-    void applyFills(List<Execution> executions) {
-        super.applyFills(executions);
-        for (Execution e : executions) {
+    void applyFills(List<SimulatedFill> fills) {
+        super.applyFills(fills);
+        for (SimulatedFill f : fills) {
             filledCount++;
-            tally(DcaRule.ruleKeyOf(e.externalOrderId())).filled++;
-            if (e.direction() == BUY) {
-                buyAmount = buyAmount.add(e.amount());
-                buyQuantity += e.quantity();
+            tally(DcaRule.ruleKeyOf(f.orderLeg())).filled++;
+            if (f.direction() == BUY) {
+                buyAmount = buyAmount.add(f.amount());
+                buyQuantity += f.shares();
             }
         }
-    }
-
-    // 데이터 결측 회차 요약 경고 — 지표 워밍업 부족·상장 전·공포탐욕지수 결측이 원인
-    private void flushDataGap(List<String> warnings) {
-        if (dataGapFrom == null) return;
-        warnings.add(dataGapFrom + " ~ " + dataGapTo + " 사이 " + dataGapRounds
-                + "건은 종가·지표·공포탐욕지수 데이터가 없어 주문하지 않았습니다.");
     }
 
     // 최종 집계 — 원금 대비 수익률은 마지막 포인트(총자산·원금) 기준
