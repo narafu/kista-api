@@ -172,16 +172,16 @@ class FinanceGroupDataRulesTest {
 
     @Test
     void 관리자_시스템_카테고리_삭제는_사용자_하위가_있으면_409이고_시스템_하위만_연쇄한다() {
-        FinanceCategory systemRoot = categories.createSystem(new FinanceCategoryCommand(null, FinanceCategory.Type.EXPENSE, "시스템루트" + a.toString().substring(0, 8), 99));
-        FinanceCategory systemChild = categories.createSystem(new FinanceCategoryCommand(systemRoot.id(), FinanceCategory.Type.EXPENSE, "시스템하위", 1));
+        FinanceCategory systemRoot = categories.createSystem(a, new FinanceCategoryCommand(null, FinanceCategory.Type.EXPENSE, "시스템루트" + a.toString().substring(0, 8), 99));
+        FinanceCategory systemChild = categories.createSystem(a, new FinanceCategoryCommand(systemRoot.id(), FinanceCategory.Type.EXPENSE, "시스템하위", 1));
         FinanceCategory userChild = category(a, false, systemRoot.id(), "내하위");
 
-        assertThatThrownBy(() -> categories.deleteSystem(systemRoot.id())).isInstanceOf(FinanceCategory.SubtreeConflictException.class)
+        assertThatThrownBy(() -> categories.deleteSystem(a, systemRoot.id())).isInstanceOf(FinanceCategory.SubtreeConflictException.class)
                 .hasMessageContaining("내하위");
         assertThat(deleted(systemChild.id())).isFalse();
 
         categories.delete(userChild.id(), a);
-        categories.deleteSystem(systemRoot.id());
+        categories.deleteSystem(a, systemRoot.id());
         assertThat(deleted(systemChild.id())).isTrue();
     }
 
