@@ -1,5 +1,8 @@
 package com.kista.tradingcore.trading.application.service;
 
+import com.kista.shared.kernel.OrderDirection;
+import com.kista.shared.kernel.OrderType;
+import com.kista.shared.kernel.StrategyTicker;
 import com.kista.tradingcore.privacy.application.service.PrivacyTradeValidationService;
 import com.kista.tradingcore.privacy.domain.model.PrivacyTradeBase;
 import com.kista.tradingcore.privacy.domain.model.PrivacyTradeValidationReport;
@@ -90,6 +93,28 @@ class PrivacyBaseGuardTest {
         when(validationService.inspect(base)).thenThrow(new IllegalStateException("db down"));
 
         assertThat(guard.usable(base)).isFalse();
+
+        verifyNoInteractions(eventPublisher);
+    }
+
+    private PrivacyTradeBase sellAt(String price) {
+        return new PrivacyTradeBase(UUID.randomUUID(), new BigDecimal("20.00"), 10, BigDecimal.ZERO, new BigDecimal("20.00"),
+                List.of(new PrivacyTradeBase.PrivacyTrade(today, StrategyTicker.SOXL, OrderType.LIMIT, OrderDirection.SELL, 10, new BigDecimal(price))));
+    }
+
+    @Test
+    void warnFarSellPrices_전일종가와_30퍼센트_넘게_다르면_관리자에게_알린다() {
+        guard.warnFarSellPrices(sellAt("69.99"), new BigDecimal("100"), today);
+        guard.warnFarSellPrices(sellAt("130.01"), new BigDecimal("100"), today);
+
+        verify(eventPublisher, times(2)).publishEvent(argThat((Object ev) -> ev instanceof TradingErrorEvent t && t.userId() == null && t.message().contains("매도가 확인 필요")));
+    }
+
+    @Test
+    void warnFarSellPrices_범위_안이거나_비교값이_없으면_조용하다() {
+        guard.warnFarSellPrices(sellAt("70.00"), new BigDecimal("100"), today);
+        guard.warnFarSellPrices(sellAt("1.00"), null, today);
+        guard.warnFarSellPrices(null, new BigDecimal("100"), today);
 
         verifyNoInteractions(eventPublisher);
     }

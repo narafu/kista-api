@@ -310,6 +310,7 @@ class TradingService {
 
         // 가격 스냅샷 + PRIVACY 기준 매매표 일괄 조회 (개장 시점, 그 거래일 기준)
         TradingPriceFetcher.PriceContext priceCtx = screenPrivacyBase(priceFetcher.loadPriceContext(started, tradeDate), tradeDate, "개장 배치");
+        privacyBaseGuard.warnFarSellPrices(priceCtx.privacyBase(), priceCtx.privacyPrevClose(), tradeDate); // 하루 한 번 — 마감 배치는 반복하지 않는다
 
         // 개장 알림·계획·예산 배정·AT_OPEN 접수 — 임계구역
         runState.critical(() -> {

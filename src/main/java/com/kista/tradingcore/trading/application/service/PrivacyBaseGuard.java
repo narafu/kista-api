@@ -1,5 +1,7 @@
 package com.kista.tradingcore.trading.application.service;
 
+import com.kista.shared.kernel.Currency;
+import com.kista.shared.kernel.OrderDirection;
 import com.kista.tradingcore.privacy.application.service.PrivacyTradeValidationService;
 import com.kista.tradingcore.privacy.domain.model.PrivacyTradeBase;
 import com.kista.tradingcore.privacy.domain.model.PrivacyTradeValidationReport;
@@ -9,7 +11,9 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Component;
 
+import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.util.stream.Collectors;
 
 // 개장·마감 배치 공용 PRIVACY 기준표 장전 점검 — "저장 시 경고, 장전 시 차단".
 // 저장 때 경고로 통과한 기준표(예: 보유 중인데 매도 없음)도 배치 계획 직전 재점검에서 이슈가 있으면 기준표를 쓰지 않는다(null).
@@ -19,6 +23,9 @@ import java.time.LocalDate;
 @Component
 @RequiredArgsConstructor
 class PrivacyBaseGuard {
+
+    // 전일 종가에서 이 비율보다 멀면 OCR 자릿수 오류 등을 의심한다 — 막지 않고 알리기만 하는 운영값
+    private static final BigDecimal SELL_PRICE_ALERT_RATIO = new BigDecimal("0.30");
 
     private final PrivacyTradeValidationService validationService;
     private final ApplicationEventPublisher eventPublisher; // 가드 발동 관리자 알림 (TradingErrorEvent 발행)
@@ -39,6 +46,21 @@ class PrivacyBaseGuard {
                     "[PRIVACY] " + batchLabel + " 기준 매매표 점검 실패 — 신규 PRIVACY 주문 생성 skip (거래일 " + tradeDate + "): " + e.getMessage()));
         }
         return null;
+    }
+
+    // 매도가가 전일 종가와 크게 다르면 관리자에게 알린다 — 매수는 가격 캡이 막지만 매도는 하한이 없다. 주문은 막지 않는다
+    void warnFarSellPrices(PrivacyTradeBase base, BigDecimal prevClose, LocalDate tradeDate) {
+        if (base == null || prevClose == null || prevClose.signum() <= 0) return;
+        String farPrices = base.trades().stream()
+                .filter(t -> t.direction() == OrderDirection.SELL)
+                .map(PrivacyTradeBase.PrivacyTrade::price)
+                .filter(p -> p.subtract(prevClose).abs().compareTo(prevClose.multiply(SELL_PRICE_ALERT_RATIO)) > 0)
+                .map(Currency.USD::display)
+                .collect(Collectors.joining(", "));
+        if (farPrices.isEmpty()) return;
+        eventPublisher.publishEvent(new TradingErrorEvent(null,
+                "[PRIVACY] 기준 매매표 매도가 확인 필요 (거래일 " + tradeDate + "): " + farPrices
+                        + " — 전일 종가 " + Currency.USD.display(prevClose) + "와 30% 넘게 다릅니다. 주문은 막지 않았습니다."));
     }
 
     // 알림 없는 조용한 판정 — 미리보기처럼 반복 호출되는 경로용. base 없음·이슈·점검 실패는 모두 false

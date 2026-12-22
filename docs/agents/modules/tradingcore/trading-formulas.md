@@ -148,7 +148,7 @@ V' = V + pool/G + recurringAmount + (평가금 − V) / (2√G)  (scale=2 HALF_U
 
 ## 3. PRIVACY (KISTA 고유 — 문헌 없음)
 - **주문 방식**: PRIVACY 전략은 매수·매도 모두 장마감 30분 전 LIMIT VWAP(메리츠 35)으로 접수한다, 등록은 MERITZ·MOCK만. FIDA 기준표의 LIMIT 주문을 `PrivacyStrategy.executionType`이 `LIMIT_VWAP`(지정가 + 접수부터 장마감까지 VWAP 분할 체결)으로 바꾸고, 토스 등 미지원 증권사는 등록 단계에서 400으로 막는다(`StrategyCapability.supportedBrokers`).
-- **배수(자산비)** (`PrivacyStrategy.multiple` — 운영 주문 계획·미리보기·백테스트 공용): 배수 = `ourAsset ÷ fidaAsset`, 소수 2자리 FLOOR. `ourAsset` = 예수금 + 보유 × P, `fidaAsset` = (FIDA `current_cycle_start` + `current_cycle_realized_pnl` − FIDA 보유 × FIDA 평단) + FIDA 보유 × P. P는 전일 종가(최신 `cycle_position.closing_price`, 없으면 공용 시세(Alpaca) 전일 종가, 그 조회도 실패하면 그 계좌 현재가 — `workflow-ledger-price.md` "시세 출처")다. FIDA 보유가 0이고 평단이 null이면 보유 항은 0이다. 무효(`PrivacyValuationException`)는 `fidaAsset ≤ 0`, `ourAsset ≤ 0`, FIDA 보유 > 0인데 평단 null, P가 필요한데 null일 때다 — 배치는 해당 전략만 격리하고 관리자에게 알리며, 미리보기는 `PRIVACY_BASE_BLOCKED`, 백테스트는 경고만 남기고 그 세션 주문을 건너뛴다. BUY 가감·SELL cap·버림 보정은 이 배수를 입력으로 쓸 뿐 공식은 그대로다. 추가 투입·인출은 최신 행 예수금을 바꾸므로 다음 계산 배수에 자동 반영된다. 예시(2026-11-11 운영 검증): P 56.20, 우리 자산 33814.11, FIDA 자산 661.13 + 6294.40 = 6955.53 → 배수 4.86, 계획 BUY 11주 기준 가감 후 BUY 45주. 2026-11-11 사용자 승인으로 고정 배수(start_amount ÷ currentCycleStart)에서 자산비 배수로 변경했다.
+- **배수(자산비)** (`PrivacyStrategy.multiple` — 운영 주문 계획·미리보기·백테스트 공용): 배수 = `ourAsset ÷ fidaAsset`, 소수 2자리 FLOOR. `ourAsset` = 예수금 + 보유 × P, `fidaAsset` = (FIDA `current_cycle_start` + `current_cycle_realized_pnl` − FIDA 보유 × FIDA 평단) + FIDA 보유 × P. P는 공용 시세(Alpaca) 전일 종가(배치 조회가 실패하면 그 계좌 현재가, 값이 없으면 최신 `cycle_position.closing_price` — `workflow-ledger-price.md` "시세 출처")다. 수동 체결 보정 행은 종가 자리에 체결가가 들어가 먼저 쓰지 않는다. FIDA 보유가 0이고 평단이 null이면 보유 항은 0이다. 무효(`PrivacyValuationException`)는 `fidaAsset ≤ 0`, `ourAsset ≤ 0`, FIDA 보유 > 0인데 평단 null, P가 필요한데 null일 때다 — 배치는 해당 전략만 격리하고 관리자에게 알리며, 미리보기는 `PRIVACY_BASE_BLOCKED`, 백테스트는 경고만 남기고 그 세션 주문을 건너뛴다. BUY 가감·SELL cap·버림 보정은 이 배수를 입력으로 쓸 뿐 공식은 그대로다. 추가 투입·인출은 최신 행 예수금을 바꾸므로 다음 계산 배수에 자동 반영된다. 예시(2026-11-11 운영 검증): P 56.20, 우리 자산 33814.11, FIDA 자산 661.13 + 6294.40 = 6955.53 → 배수 4.86, 계획 BUY 11주 기준 가감 후 BUY 45주. 2026-11-11 사용자 승인으로 고정 배수(start_amount ÷ currentCycleStart)에서 자산비 배수로 변경했다.
 
 ## 4. 운영 기본값 (공식 아님 — 운영 판단으로 바뀔 수 있다)
 값을 바꾸는 것은 공식 변경이 아니다. 기존 전략은 등록 시점 값이 저장돼 있어 영향받지 않는다(가격 cap 제외).
@@ -158,6 +158,8 @@ V' = V + pool/G + recurringAmount + (평가금 − V) / (2√G)  (scale=2 HALF_U
 | 무한매수 분할수 | 20/30/40, 기본 20 | `StrategyDefaults.DEFAULT_DIVISION_COUNT`, `StrategyType.capability()` `divisionCounts`, RuntimeSettings |
 | 종목별 목표수익률 | `StrategyTicker.getTargetProfitRate()` | `StrategyTicker` |
 | 매수 가격 cap 배수 | 1.05(1-6 경위) | `PriceCapPolicy.CAP_MULTIPLIER` |
+| PRIVACY 최소금액 | FIDA `current_cycle_start` × 0.5 — 배수 0.5면 FIDA 2주가 우리 1주다. 그보다 작으면 버림으로 빠지는 주문이 늘어난다. 서버는 알리기만 하고 등록·시드 수정은 UI가 막는다 | `PrivacyCycleOrderStrategy.minRequiredDeposit` |
+| PRIVACY 매도가 확인 알림 | 전일 종가와 ±30% 초과 | `PrivacyBaseGuard.SELL_PRICE_ALERT_RATIO` |
 | 무한매수 재등록 최소금액 계수 | 현재가 × 분할수 × 2 | `InfiniteCycleOrderStrategy.MIN_DEPOSIT_FACTOR` |
 | VR 밴드폭 | 허용 10/15/20, 기본 15(%) — 카페 밴드폭 백테스트의 권고와 같다(`laor/vr-velog.md` 9-1) | `TradingPolicySettings` `bandWidth` |
 | VR 램프 | 아래 표 | `VrRampInput.withDefaults()`/`VrRampValidator` |

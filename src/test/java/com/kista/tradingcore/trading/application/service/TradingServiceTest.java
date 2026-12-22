@@ -969,7 +969,7 @@ class TradingServiceTest {
         StrategyCycle privacyCycle = aStrategyCycle()
                 .strategyId(privacy.id())
                 .strategyVersionId(UUID.randomUUID())
-                .startAmount(new BigDecimal("177.61"))
+                .startAmount(new BigDecimal("100.00"))
                 .startDate(LocalDate.now(FIXED).minusDays(1))
                 .build();
         CyclePosition infiniteHistory = aCyclePosition()
@@ -983,7 +983,7 @@ class TradingServiceTest {
         CyclePosition privacyHistory = aCyclePosition()
                 .id(null)
                 .strategyCycleId(privacyCycle.id())
-                .deposit(new BigDecimal("177.61"))
+                .deposit(new BigDecimal("100.00"))
                 .closingPrice(PRICE)
                 .avgPrice(new BigDecimal("20.00"))
                 .holdings(BigDecimal.valueOf(10))
@@ -999,7 +999,7 @@ class TradingServiceTest {
                 .timing(OrderTiming.AT_OPEN)
                 .quantity(BigDecimal.valueOf(3))
                 .price(new BigDecimal("101.44"))
-                .build().withLeg("TEST_PRIVACY_BUY"); // 304.32 > 원장 177.61
+                .build().withLeg("TEST_PRIVACY_BUY"); // 1주 101.44 > 원장 100.00 — 줄여도 못 산다
 
         when(marketCalendarPort.isMarketOpen(any())).thenReturn(true);
         stubStartSnapshots(ACCOUNT_REF, Map.of(StrategyTicker.SOXL, new PriceSnapshot(new BigDecimal("100.00"), new BigDecimal("99.00"))));
@@ -1427,13 +1427,13 @@ class TradingServiceTest {
         StrategyCycle privacyCycle = aStrategyCycle()
                 .strategyId(privacy.id())
                 .strategyVersionId(UUID.randomUUID())
-                .startAmount(new BigDecimal("1000.00"))
+                .startAmount(new BigDecimal("10.00"))
                 .startDate(LocalDate.now(FIXED).minusDays(1))
                 .build();
         CyclePosition history = aCyclePosition()
                 .id(null)
                 .strategyCycleId(privacyCycle.id())
-                .deposit(new BigDecimal("1000.00"))
+                .deposit(new BigDecimal("10.00"))
                 .closingPrice(PRICE)
                 .avgPrice(new BigDecimal("20.00"))
                 .holdings(BigDecimal.valueOf(10))

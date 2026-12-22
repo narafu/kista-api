@@ -63,7 +63,7 @@ final class PrivacyBacktestKind extends BacktestKind {
 
         // 오늘 종가 = 다음 세션 기준 전일종가라 look-ahead 아님 — 배수 평가가격(valuationPrice)으로 쓴다
         BigDecimal refClose = candle.close();
-        return Optional.of(new PrivacyInput(refClose, base == null ? null : base.toPlan(), refClose));
+        return Optional.of(new PrivacyInput(refClose, base == null ? null : base.toPlan()));
     }
 
     // 자산 무효 세션은 주문 없이 경고만 남기고 다음 세션으로 진행

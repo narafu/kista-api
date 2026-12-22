@@ -637,7 +637,7 @@ class CycleOrderComputerTest {
                 .startAmount(new BigDecimal("5000.00"))
                 .startDate(LocalDate.now())
                 .build();
-        when(cyclePositionPort.findLatestOne(cycle.id())).thenReturn(Optional.of(
+        lenient().when(cyclePositionPort.findLatestOne(cycle.id())).thenReturn(Optional.of(
                 aCyclePosition()
                         .strategyCycleId(cycle.id())
                         .deposit(BigDecimal.ONE)
@@ -657,15 +657,15 @@ class CycleOrderComputerTest {
     }
 
     @Test
-    @DisplayName("PRIVACY 평가가는 최신 cycle_position 종가")
-    void PRIVACY_평가가는_최신_cycle_position_종가() {
+    @DisplayName("PRIVACY 평가가는 전일종가 — 최신 cycle_position 종가 자리에 수동 보정 체결가가 있어도 쓰지 않는다")
+    void PRIVACY_평가가는_전일종가() {
         assertThat(privacyValuationPrice(new BigDecimal("56.20"), new BigDecimal("99")))
-                .isEqualByComparingTo("56.20");
+                .isEqualByComparingTo("99");
     }
 
     @Test
-    @DisplayName("PRIVACY 종가 null이면 prevClose 폴백")
-    void PRIVACY_종가_null이면_prevClose_폴백() {
-        assertThat(privacyValuationPrice(null, new BigDecimal("55.00"))).isEqualByComparingTo("55.00");
+    @DisplayName("PRIVACY 전일종가가 없으면 최신 cycle_position 종가로 폴백")
+    void PRIVACY_전일종가_null이면_포지션_종가_폴백() {
+        assertThat(privacyValuationPrice(new BigDecimal("55.00"), null)).isEqualByComparingTo("55.00");
     }
 }

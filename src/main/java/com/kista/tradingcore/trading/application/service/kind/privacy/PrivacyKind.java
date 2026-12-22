@@ -24,16 +24,15 @@ public class PrivacyKind implements StrategyKind {
         return StrategyType.PRIVACY;
     }
 
-    // 평가가: 최신 cycle_position 종가(추가 투입 반영 행), 없으면 전일종가
+    // 평가가: 전일종가, 없으면 최신 cycle_position 종가 — 수동 체결 보정 행은 종가 자리에 체결가가 들어가므로 먼저 쓰지 않는다
     @Override
     public PlanInput loadPlanInput(PlanRequest request) {
         BigDecimal valuationPrice = request.prevClosePrice();
-        if (request.cycle() != null) {
+        if (valuationPrice == null && request.cycle() != null) {
             valuationPrice = cyclePositionPort.findLatestOne(request.cycle().id())
                     .map(CyclePosition::closingPrice).orElse(null);
-            if (valuationPrice == null) valuationPrice = request.prevClosePrice();
         }
         return new PrivacyInput(valuationPrice,
-                request.privacyBase() == null ? null : request.privacyBase().toPlan(), request.currentPrice());
+                request.privacyBase() == null ? null : request.privacyBase().toPlan());
     }
 }

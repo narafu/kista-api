@@ -106,7 +106,9 @@ class TradingCandidatePlanner {
             LocalDate tradeDate) throws InterruptedException {
         List<CyclePlanCandidate> candidates = new ArrayList<>();
         for (BatchContext ctx : contexts) {
-            batchGuard.runSafely("개장 주문 계획", ctx,
+            // PRIVACY 주문은 전부 AT_CLOSE라 개장 계획 실패는 조기 경보일 뿐이다 — 사용자에겐 마감 배치가 한 번만 알린다
+            boolean notifyUser = !ctx.strategy().type().capability().requiresPrivacyBase();
+            batchGuard.runSafely("개장 주문 계획", ctx, notifyUser,
                     () -> collectCycleCandidate(ctx, startPriceSnapshots, privacyBase, tradeDate,
                             EnumSet.of(OrderTiming.AT_OPEN)))
                     .ifPresent(candidates::add);

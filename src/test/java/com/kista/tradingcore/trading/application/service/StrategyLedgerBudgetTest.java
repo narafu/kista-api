@@ -83,10 +83,20 @@ class StrategyLedgerBudgetTest {
     }
 
     @Test
-    void privacyOverLedgerRejectsAllBuysKeepsSells() {
+    void privacyOverLedgerTrimsBuyQuantityKeepsSells() {
         PlannedOrder sell = order(OrderDirection.SELL, OrderType.LIMIT, 1, "110.00", "PRIVACY_SELL_01");
         StrategyLedgerBudget.LedgerFit fit = budget.fit(StrategyType.PRIVACY,
                 List.of(buy(3, "101.44", "PRIVACY_BUY_01"), sell), new BigDecimal("177.61"));
+        assertThat(fit.orders()).containsExactly(buy(1, "101.44", "PRIVACY_BUY_01"), sell);
+        assertThat(fit.trimmed()).isTrue();
+        assertThat(fit.rejected()).isFalse();
+    }
+
+    @Test
+    void privacyBelowOneShareRejectsAllBuysKeepsSells() {
+        PlannedOrder sell = order(OrderDirection.SELL, OrderType.LIMIT, 1, "110.00", "PRIVACY_SELL_01");
+        StrategyLedgerBudget.LedgerFit fit = budget.fit(StrategyType.PRIVACY,
+                List.of(buy(3, "101.44", "PRIVACY_BUY_01"), sell), new BigDecimal("101.43"));
         assertThat(fit.orders()).containsExactly(sell);
         assertThat(fit.requiredBuyUsd()).isEqualByComparingTo("304.32");
         assertThat(fit.rejected()).isTrue();
