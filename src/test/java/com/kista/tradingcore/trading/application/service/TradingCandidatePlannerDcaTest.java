@@ -1,5 +1,7 @@
 package com.kista.tradingcore.trading.application.service;
 
+import org.springframework.transaction.support.TransactionOperations;
+import com.kista.tradingcore.trading.application.port.output.StrategyCyclePort;
 import com.kista.tradingcore.matching.domain.strategy.DcaInput;
 import com.kista.shared.kernel.DcaSkipReason;
 import com.kista.shared.kernel.OrderDirection;
@@ -75,6 +77,7 @@ class TradingCandidatePlannerDcaTest {
     DcaExecutionRecorder recorder = mock(DcaExecutionRecorder.class);
     TradingCandidatePlanner planner;
     BatchContext ctx;
+    StrategyCyclePort cyclePort = mock(StrategyCyclePort.class);
     PlannedOrder planned;
 
     @BeforeEach
@@ -82,7 +85,8 @@ class TradingCandidatePlannerDcaTest {
         ledgerBudget = new StrategyLedgerBudget(positionPort, orderPort, mock(TradingBatchRunPort.class), STRATEGIES);
         planner = new TradingCandidatePlanner(orderPort, null, orderPlanner, null, STRATEGIES, ledgerBudget, null,
                 publisher, new TradingBatchGuard(publisher), new AccountBudgetLock(), mock(DcaPlanInputCollector.class), recorder,
-                new TradingParallelRunner(0));
+                new TradingParallelRunner(0), cyclePort,
+                TransactionOperations.withoutTransaction());
         TradingAccount account = TradingFixtures.tradingAccount(UUID.randomUUID(), UUID.randomUUID());
         Strategy strategy = aStrategy()
                 .accountId(account.id())
@@ -95,6 +99,7 @@ class TradingCandidatePlannerDcaTest {
                 .startAmount(BigDecimal.ZERO)
                 .startDate(LocalDate.of(2026, 10, 1))
                 .build();
+        when(cyclePort.requireLatestByStrategyId(strategy.id())).thenReturn(cycle);
         ctx = new BatchContext(strategy, cycle, account, TradingFixtures.tradingUserProfile(account.userId()));
         planned = PlannedOrder.of(DAY, StrategyTicker.UPRO, OrderType.MOC, OrderDirection.BUY, 3,
                 new BigDecimal("91.48"), OrderTiming.AT_CLOSE, "DCA_" + KEY);
@@ -121,7 +126,8 @@ class TradingCandidatePlannerDcaTest {
         CycleOrderComputer computer = TestCycleOrderComputers.create(STRATEGIES, null, null, null, null, null, orderPort, mock(com.kista.tradingcore.broker.adapter.out.marketdata.MarketDataClient.class), mock(com.kista.tradingcore.calendar.application.port.output.MarketCalendarPort.class), mock(com.kista.tradingcore.trading.application.port.output.CycleCapitalEventPort.class));
         return new TradingCandidatePlanner(orderPort, computer, orderPlanner, null, STRATEGIES, ledgerBudget,
                 balanceLoader, publisher, new TradingBatchGuard(publisher), new AccountBudgetLock(), collector, recorder,
-                new TradingParallelRunner(0));
+                new TradingParallelRunner(0), cyclePort,
+                TransactionOperations.withoutTransaction());
     }
 
     private void stubCollected(Map<String, Order> recoveries, DcaRule... rules) {

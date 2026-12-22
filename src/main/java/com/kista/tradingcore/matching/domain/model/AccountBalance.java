@@ -56,6 +56,11 @@ public record AccountBalance(
                 .reduce(BigDecimal.ZERO, BigDecimal::add);
     }
 
+    // 장부가 = 예수금 + 보유 × 평단(평단 기록이 없으면 원가 0) — 반올림하지 않는다
+    public BigDecimal bookValue() {
+        return avgPrice == null ? deposit : deposit.add(holdings.multiply(avgPrice));
+    }
+
     // 예수금만 교체 — 예수금 플로어 클램프·적립/인출 반영·사이클 롤오버 개장잔고 구성에 사용
     public AccountBalance withDeposit(BigDecimal newDeposit) {
         return new AccountBalance(holdings, avgPrice, newDeposit);

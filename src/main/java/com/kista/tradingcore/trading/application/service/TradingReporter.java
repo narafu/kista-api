@@ -20,7 +20,9 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Component;
 
+import com.kista.shared.platform.time.TimeZones;
 import java.math.BigDecimal;
+import java.time.Clock;
 import java.time.LocalDate;
 import java.util.HashSet;
 import java.util.List;
@@ -46,6 +48,7 @@ class TradingReporter {
     private final OrderPort orderPort;                              // 주문 체결 상태 갱신
     private final CyclePositionPersistor cyclePositionPersistor;   // 포지션 스냅샷 저장 위임
     private final ApplicationEventPublisher eventPublisher;        // 리포트/SSE 알림 이벤트 발행
+    private final Clock clock;                                     // 지난 거래일 재리포트 판정
 
     void recordAndNotify(LocalDate today, BatchContext ctx, AccountBalance balance,
                          BigDecimal closingPrice, List<Order> mainOrders, PrivacyTradeBase privacyBase) {
@@ -54,7 +57,10 @@ class TradingReporter {
         TradingUserProfile userProfile = ctx.userProfile();
         warnLeftoverSubmitting(today, ctx);
         // 장마감 후에도 체결 가능한 잔여 PLACED 주문을 취소 — 애프터마켓 체결이 CANCELLED로 오기록되는 것을 방지
-        Set<String> filledIds = cancelUnresolvedOrders(mainOrders, account);
+        // 취소는 그 거래일의 미국 날짜가 끝나기 전에만 — 이후엔 주문이 이미 만료됐고, 주문번호가 일자별 채번이라 같은 번호의 새 거래일 주문을 취소할 수 있다
+        // (지난 거래일 재리포트뿐 아니라 같은 KST 날짜라도 다음 거래일 개장 뒤에 도는 매시 재시도 포함)
+        boolean cancellable = LocalDate.now(clock.withZone(TimeZones.NY)).isBefore(today);
+        Set<String> filledIds = cancellable ? cancelUnresolvedOrders(mainOrders, account) : Set.of();
 
         // today는 KST — Toss는 KST 날짜 그대로 전달
         List<Execution> executions = executionPort.getExecutions(today, today, strategy.ticker(), account.brokerRef());

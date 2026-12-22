@@ -1,6 +1,9 @@
 package com.kista.tradingcore.trading.application.service;
 
+import static org.mockito.Mockito.inOrder;
+import com.kista.tradingcore.trading.application.port.output.StrategyCyclePort;
 import com.kista.tradingcore.trading.application.event.TradingErrorEvent;
+import org.springframework.transaction.support.TransactionOperations;
 import com.kista.shared.kernel.OrderDirection;
 import com.kista.shared.kernel.OrderTiming;
 import com.kista.shared.kernel.OrderType;
@@ -54,9 +57,11 @@ class TradingCandidatePlannerLedgerTest {
         TradingOrderPlanner orderPlanner = mock(TradingOrderPlanner.class);
         ApplicationEventPublisher publisher = mock(ApplicationEventPublisher.class);
         CycleOrderStrategies strategies = new CycleOrderStrategies(List.of(new InfiniteCycleOrderStrategy(null, null)));
+        StrategyCyclePort cyclePort = mock(StrategyCyclePort.class);
         TradingCandidatePlanner planner = new TradingCandidatePlanner(orderPort, null, orderPlanner, null, strategies,
                 new StrategyLedgerBudget(positionPort, orderPort, mock(TradingBatchRunPort.class), strategies), null, publisher,
-                new TradingBatchGuard(publisher), new AccountBudgetLock(), null, null, new TradingParallelRunner(0));
+                new TradingBatchGuard(publisher), new AccountBudgetLock(), null, null, new TradingParallelRunner(0), cyclePort,
+                TransactionOperations.withoutTransaction());
 
         TradingAccount account = TradingFixtures.tradingAccount(UUID.randomUUID(), UUID.randomUUID());
         Strategy strategy = aStrategy().accountId(account.id()).build();
@@ -67,6 +72,7 @@ class TradingCandidatePlannerLedgerTest {
                 .startDate(DAY.minusDays(1))
                 .build();
         BatchContext ctx = new BatchContext(strategy, cycle, account, TradingFixtures.tradingUserProfile(account.userId()));
+        when(cyclePort.requireLatestByStrategyId(strategy.id())).thenReturn(cycle);
 
         // 원장 100: 슬롯 A(60)는 이미 저장됨, 신규 후보는 A(중복)+B(30) — A를 다시 세면 40 < 90으로 B까지 거절된다
         PlannedOrder slotA = PlannedOrder.of(DAY, StrategyTicker.SOXL, OrderType.LOC, OrderDirection.BUY, 3,
@@ -99,6 +105,12 @@ class TradingCandidatePlannerLedgerTest {
 
     // INFINITE: 계획 때 보유 10주, 이미 예약된 SELL 6주, 신규 SELL 5주(합계 11 > 10) + BUY 1건을 저장 단계에 넘긴다
     private void saveSellAndBuy(BigDecimal latestHoldings, List<PlannedOrder> expectedSaved, int expectedAlerts) throws Exception {
+        saveSellAndBuy(latestHoldings, expectedSaved, expectedAlerts, null);
+    }
+
+    // cycleEnd: 저장 직전 다시 읽은 사이클의 종료일(진행 중이면 null)
+    private void saveSellAndBuy(BigDecimal latestHoldings, List<PlannedOrder> expectedSaved, int expectedAlerts, LocalDate cycleEnd) throws Exception {
+        StrategyCyclePort cyclePort = mock(StrategyCyclePort.class);
         OrderPort orderPort = mock(OrderPort.class);
         CyclePositionPort positionPort = mock(CyclePositionPort.class);
         TradingOrderPlanner orderPlanner = mock(TradingOrderPlanner.class);
@@ -106,12 +118,15 @@ class TradingCandidatePlannerLedgerTest {
         CycleOrderStrategies strategies = new CycleOrderStrategies(List.of(new InfiniteCycleOrderStrategy(null, null)));
         TradingCandidatePlanner planner = new TradingCandidatePlanner(orderPort, null, orderPlanner, null, strategies,
                 new StrategyLedgerBudget(positionPort, orderPort, mock(TradingBatchRunPort.class), strategies), null, publisher,
-                new TradingBatchGuard(publisher), new AccountBudgetLock(), null, null, new TradingParallelRunner(0));
+                new TradingBatchGuard(publisher), new AccountBudgetLock(), null, null, new TradingParallelRunner(0), cyclePort,
+                TransactionOperations.withoutTransaction());
         TradingAccount account = TradingFixtures.tradingAccount(UUID.randomUUID(), UUID.randomUUID());
         Strategy strategy = aStrategy().accountId(account.id()).build();
         StrategyCycle cycle = aStrategyCycle().strategyId(strategy.id()).strategyVersionId(UUID.randomUUID())
                 .startAmount(new BigDecimal("100")).startDate(DAY.minusDays(1)).build();
         BatchContext ctx = new BatchContext(strategy, cycle, account, TradingFixtures.tradingUserProfile(account.userId()));
+        when(cyclePort.requireLatestByStrategyId(strategy.id())).thenReturn(cycleEnd == null ? cycle
+                : aStrategyCycle().id(cycle.id()).strategyId(strategy.id()).startAmount(cycle.startAmount()).startDate(cycle.startDate()).endDate(cycleEnd).build());
         Order reserved = anOrder().accountId(account.id()).strategyCycleId(cycle.id()).tradeDate(DAY)
                 .direction(OrderDirection.SELL).orderLeg("RESERVED").quantity(BigDecimal.valueOf(6)).price(new BigDecimal("30")).build();
         when(positionPort.findLatestOne(cycle.id())).thenReturn(Optional.of(aCyclePosition().id(null).strategyCycleId(cycle.id())
@@ -122,7 +137,15 @@ class TradingCandidatePlannerLedgerTest {
                 new TradingCandidatePlanner.CycleState(ctx, new AccountBalance(10, new BigDecimal("20"), new BigDecimal("100")), null, null, null),
                 List.of(SELL, BUY), true)), DAY);
 
-        verify(orderPlanner).savePlannedOrders(expectedSaved, account, cycle.id());
+        if (cycleEnd != null) {
+            verify(orderPlanner, never()).savePlannedOrders(any(), any(), any());
+            return;
+        }
+        // 투자금 변경과 같은 사이클 행을 잠근 뒤 원장을 다시 읽고 저장한다
+        var order = inOrder(cyclePort, positionPort, orderPlanner);
+        order.verify(cyclePort).lockForUpdate(cycle.id());
+        order.verify(positionPort, times(2)).findLatestOne(cycle.id());
+        order.verify(orderPlanner).savePlannedOrders(expectedSaved, account, cycle.id());
         verify(publisher, times(expectedAlerts)).publishEvent(any(TradingErrorEvent.class));
     }
 
@@ -139,5 +162,11 @@ class TradingCandidatePlannerLedgerTest {
     @Test
     void onlySellIsDroppedWithUserAlertWhenHoldingsReduced() throws Exception {
         saveSellAndBuy(new BigDecimal("9"), List.of(BUY), 1); // 9 − 예약 6 = 3 < 5
+    }
+
+    // 배치 시작 뒤 수동 보정으로 청산돼 사이클이 끝났으면 BUY도 저장하지 않는다 — 끝난 사이클의 체결은 리포트되지 않는다
+    @Test
+    void nothingIsSavedWhenCycleEndedWhilePlanning() throws Exception {
+        saveSellAndBuy(BigDecimal.ZERO, List.of(), 0, DAY);
     }
 }

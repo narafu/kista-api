@@ -1215,7 +1215,7 @@ class StrategyServiceTest {
         assertThatThrownBy(() -> strategyService.update(STRATEGY_ID, USER_ID,
                 new UpdateStrategyCommand(null, new BigDecimal("3000"))))
                 .isInstanceOf(IllegalStateException.class)
-                .hasMessage("오늘 마감 리포트가 끝나기 전에는 예수금을 수정할 수 없습니다.");
+                .hasMessage("마감 리포트가 끝나기 전에는 예수금을 수정할 수 없습니다.");
 
         verify(strategyCyclePort, never()).updateStartAmount(any(), any());
         verify(cycleCapitalEventPort, never()).save(any());
@@ -3742,5 +3742,16 @@ lenient().when(strategyCreationPolicyPort.find(StrategyType.DCA)).thenReturn(Opt
         when(accountPort.findByIdOrThrow(ACCOUNT_ID)).thenReturn(ownerAccount());
         assertThatThrownBy(() -> strategyService.adminStatusChangeOwner(ACCOUNT_ID, STRATEGY_ID, StrategyStatus.ARCHIVED))
                 .isInstanceOf(IllegalArgumentException.class).hasMessage("종료 상태로는 변경할 수 없습니다.");
+    }
+
+    @Test
+    void archive_rejects_when_past_day_not_reported() {
+        stubArchivable(ACTIVE_STRATEGY);
+        when(cyclePositionPort.findLatestOneByStrategyId(STRATEGY_ID)).thenReturn(Optional.of(positionWithHoldings(0)));
+        when(batchRunPort.hasUnreportedBefore(LocalDate.now(FIXED), STRATEGY_ID)).thenReturn(true);
+
+        assertThatThrownBy(() -> strategyService.archive(STRATEGY_ID, USER_ID))
+                .isInstanceOf(IllegalStateException.class).hasMessage("지난 거래일에 접수된 주문이 마감 반영된 뒤 종료할 수 있습니다.");
+        verify(strategyPort, never()).archiveIfPaused(any());
     }
 }

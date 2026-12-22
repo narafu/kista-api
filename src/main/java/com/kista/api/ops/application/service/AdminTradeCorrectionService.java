@@ -6,15 +6,17 @@ import com.kista.api.ops.domain.model.TradeCorrectionResponse;
 import com.kista.tradingcore.trading.application.service.ManualTradeCorrectionService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.UUID;
 
-// 관리자 수동 체결 보정 — 실제 로직은 trading-core ManualTradeCorrectionService(자체 @Transactional), 여기는 요청/응답 전달 + 커밋 뒤 감사 로그만 담당.
-// 감사 로그를 보정 트랜잭션과 묶지 않으므로 이 서비스에 @Transactional을 두지 않는다
+// 관리자 수동 체결 보정 — 실제 로직은 trading-core ManualTradeCorrectionService, 여기는 요청/응답 전달 + 감사 로그.
+// 보정과 감사 기록을 한 트랜잭션으로 묶는다 — 감사 기록이 실패하면 보정도 되돌려 "기록 없는 원장 변경"을 남기지 않는다(AdminService와 같은 기준)
 @Service
 @RequiredArgsConstructor
+@Transactional
 public class AdminTradeCorrectionService {
 
     private static final String AUDIT_ACTION = "TRADE_MANUAL_CORRECTION"; // 감사 로그 액션 코드

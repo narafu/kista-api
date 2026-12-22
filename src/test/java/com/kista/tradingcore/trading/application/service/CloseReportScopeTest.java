@@ -75,7 +75,7 @@ class CloseReportScopeTest {
                 Instant.parse("2026-01-04T14:30:00Z"), Instant.parse("2026-01-04T21:00:00Z"))));
 
         assertThat(CloseReportScope.inReportWindow(strategy(StrategyStatus.ACTIVE), BEFORE_POST_CLOSE, batchRunPort, orderPort, calendar)).isFalse();
-        verifyNoInteractions(batchRunPort, orderPort);
+        verifyNoInteractions(orderPort);
     }
 
     @Test
@@ -165,5 +165,15 @@ class CloseReportScopeTest {
         MarketCalendarPort holiday = mock(MarketCalendarPort.class);
         when(holiday.findSession(TODAY)).thenReturn(Optional.empty());
         assertThat(CloseReportScope.inReportWindow(s, AFTER_POST_CLOSE, batch, orders, holiday)).isFalse();
+    }
+
+    // 지난 거래일 리포트가 안 끝났으면 오늘 마감 전이라도 원장 변경을 막는다 — 그날 체결이 원장에 없다
+    @Test
+    void inReportWindow_unreportedPastDay_trueEvenBeforePostClose() {
+        Strategy s = strategy(StrategyStatus.ACTIVE);
+        TradingBatchRunPort batchRunPort = mock(TradingBatchRunPort.class);
+        when(batchRunPort.hasUnreportedBefore(TODAY, s.id())).thenReturn(true);
+
+        assertThat(CloseReportScope.inReportWindow(s, BEFORE_POST_CLOSE, batchRunPort, mock(OrderPort.class), mock(MarketCalendarPort.class))).isTrue();
     }
 }
