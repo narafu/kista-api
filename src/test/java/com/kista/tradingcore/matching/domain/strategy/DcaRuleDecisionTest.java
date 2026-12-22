@@ -40,7 +40,7 @@ class DcaRuleDecisionTest {
 
     private DcaRuleDecision decide(DcaRule r, Currency m, AccountBalance ledger, String sellable, String close, String current, String cash) {
         return strategy.decideRule(new DcaCycleOrderStrategy.DcaRuleInputs(r, m, List.of(bd(close)), ledger, bd(sellable), null, bd(current),
-                cash == null && r.direction() == OrderDirection.BUY ? new BigDecimal("999999999999") : bd(cash)));
+                cash == null && r.direction() == OrderDirection.BUY ? new BigDecimal("999999999999") : bd(cash)), BigDecimal.ZERO);
     }
 
     private DcaRuleDecision stockSell(DcaRule r, String ledgerQty, String sellable) {
@@ -92,12 +92,6 @@ class DcaRuleDecisionTest {
     }
 
     @Test
-    void 원장_조회실패는_DATA_UNAVAILABLE() {
-        DcaRule r = stock(OrderDirection.SELL, amount("1000"), DcaShortfallPolicy.PARTIAL, List.of());
-        assertThat(skipped(stockSell(r, "20", null)).reason()).isEqualTo(DcaSkipReason.DATA_UNAVAILABLE);
-    }
-
-    @Test
     void AVG_PRICE_조건은_원장_평단으로_판정() { // 평단 100, 종가 99, LTE 0% → 통과
         DcaCondition c = new DcaCondition(DcaIndicator.AVG_PRICE, DcaOperator.LTE, null, BigDecimal.ZERO);
         DcaRule r = stock(OrderDirection.BUY, amount("1000"), DcaShortfallPolicy.PARTIAL, List.of(c));
@@ -124,9 +118,4 @@ class DcaRuleDecisionTest {
                 .isEqualTo(DcaSkipReason.BELOW_ONE_SHARE);
     }
 
-    @Test
-    void SELL인데_원장이_null이면_DATA_UNAVAILABLE() {
-        DcaRule r = stock(OrderDirection.SELL, amount("1000"), DcaShortfallPolicy.PARTIAL, List.of());
-        assertThat(skipped(decide(r, Currency.USD, null, "5", "50", null, null)).reason()).isEqualTo(DcaSkipReason.DATA_UNAVAILABLE);
-    }
 }

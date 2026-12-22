@@ -60,8 +60,8 @@ class StrategyLedgerBudget {
                 .toList();
     }
 
-    // 주식 인출 가능 수량 — 장부 보유 − 체결 전 SELL 약정 수량 − 리포트 전 취소 SELL의 보류 체결 수량(모름이면 주문 수량 전체를 상한으로)
-    // 체결 전 SELL이 장부 보유분을 이미 쓰기로 했으므로, 인출로 보유를 줄이면 체결 후 보유가 음수가 된다(DcaPlanInputCollector.reservedSell과 같은 약정 정의)
+    // 주식 인출·DCA 매도 가능 수량 — 장부 보유 − 체결 전 SELL 약정 수량 − 리포트 전 취소 SELL의 보류 체결 수량(모름이면 주문 수량 전체를 상한으로)
+    // 체결 전 SELL이 장부 보유분을 이미 쓰기로 했으므로, 인출로 보유를 줄이면 체결 후 보유가 음수가 된다
     static BigDecimal withdrawableShares(BigDecimal holdings, List<Order> sameDayOrders, List<Order> unreportedCancelledSells) {
         BigDecimal reserved = sameDayOrders.stream()
                 .filter(o -> o.direction() == OrderDirection.SELL)

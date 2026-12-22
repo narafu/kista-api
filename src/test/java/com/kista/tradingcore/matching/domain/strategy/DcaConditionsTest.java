@@ -13,7 +13,6 @@ import com.kista.shared.kernel.DcaSizingType;
 import com.kista.tradingcore.matching.domain.model.AccountBalance;
 import com.kista.tradingcore.matching.domain.model.DcaRule;
 import com.kista.tradingcore.matching.domain.model.DcaSizing;
-import com.kista.tradingcore.matching.domain.model.DcaDecision;
 import org.junit.jupiter.api.Test;
 
 import java.math.BigDecimal;
@@ -34,24 +33,13 @@ class DcaConditionsTest {
         return java.util.Arrays.stream(v).map(BigDecimal::new).toList();
     }
 
-    private static Optional<DcaDecision.Skipped> check(DcaRule c, List<BigDecimal> closes, AccountBalance h) {
-        BigDecimal ref = closes == null || closes.isEmpty() ? null : closes.getLast();
-        return DcaConditions.check(c, Currency.USD, closes, h, null, ref);
+    private static Optional<DcaConditions.Failure> check(DcaRule c, List<BigDecimal> closes, AccountBalance h) {
+        return DcaConditions.check(c, Currency.USD, closes, h, null);
     }
 
     @Test
     void noConditionsPasses() {
         assertThat(check(config(), closes("100"), null)).isEmpty();
-    }
-
-    @Test
-    void missingPrevCloseIsDataUnavailableWithNullReference() {
-        Optional<DcaDecision.Skipped> r = DcaConditions.check(config(), Currency.USD, null, null, null, new BigDecimal("1"));
-        assertThat(r).hasValueSatisfying(s -> {
-            assertThat(s.reason()).isEqualTo(DcaSkipReason.DATA_UNAVAILABLE);
-            assertThat(s.detail()).isEqualTo("전일 종가 조회 실패");
-            assertThat(s.referencePrice()).isNull();
-        });
     }
 
     @Test
@@ -82,27 +70,14 @@ class DcaConditionsTest {
     }
 
     @Test
-    void skipKeepsReferencePriceUnchanged() {
-        DcaRule c = config(new DcaCondition(DcaIndicator.AVG_PRICE, DcaOperator.LTE, null, new BigDecimal("-5")));
-        var holding = new AccountBalance(BigDecimal.ONE, new BigDecimal("1000"), BigDecimal.ZERO);
-        BigDecimal ref = new BigDecimal("123.45");
-        // 조건 미충족 skip
-        assertThat(DcaConditions.check(c, Currency.USD, closes("951"), holding, null, ref))
-                .hasValueSatisfying(s -> assertThat(s.referencePrice()).isSameAs(ref));
-        // 지표 계산 불가 skip
-        assertThat(DcaConditions.check(c, Currency.USD, closes("951"), null, null, ref))
-                .hasValueSatisfying(s -> assertThat(s.referencePrice()).isSameAs(ref));
-    }
-
-    @Test
     void fearGreedConditionBoundary() {
         DcaRule c = config(new DcaCondition(DcaIndicator.FEAR_GREED, DcaOperator.LTE, null, new BigDecimal("25")));
-        assertThat(DcaConditions.check(c, Currency.USD, closes("100"), null, new BigDecimal("25"), new BigDecimal("100"))).isEmpty();
-        assertThat(DcaConditions.check(c, Currency.USD, closes("100"), null, new BigDecimal("26"), new BigDecimal("100"))).hasValueSatisfying(s -> {
+        assertThat(DcaConditions.check(c, Currency.USD, closes("100"), null, new BigDecimal("25"))).isEmpty();
+        assertThat(DcaConditions.check(c, Currency.USD, closes("100"), null, new BigDecimal("26"))).hasValueSatisfying(s -> {
             assertThat(s.reason()).isEqualTo(DcaSkipReason.CONDITION_NOT_MET);
             assertThat(s.detail()).isEqualTo("공포탐욕지수 26.00 > 25");
         });
-        assertThat(DcaConditions.check(c, Currency.USD, closes("100"), null, null, new BigDecimal("100"))).hasValueSatisfying(s -> {
+        assertThat(DcaConditions.check(c, Currency.USD, closes("100"), null, null)).hasValueSatisfying(s -> {
             assertThat(s.reason()).isEqualTo(DcaSkipReason.DATA_UNAVAILABLE);
             assertThat(s.detail()).isEqualTo("공포탐욕지수 조회 실패");
         });
@@ -142,7 +117,7 @@ class DcaConditionsTest {
         // 목표가 1000.51 × 0.985 = 985.50235 — USD(2자리)는 985.50이라 전일 종가 986은 미충족
         var holding = new AccountBalance(BigDecimal.ONE, new BigDecimal("1000.51"), BigDecimal.ZERO);
         var prev = new BigDecimal("986");
-        assertThat(DcaConditions.check(c, Currency.USD, List.of(prev), holding, null, prev)).hasValueSatisfying(s ->
+        assertThat(DcaConditions.check(c, Currency.USD, List.of(prev), holding, null)).hasValueSatisfying(s ->
                 assertThat(s.reason()).isEqualTo(DcaSkipReason.CONDITION_NOT_MET));
     }
 }

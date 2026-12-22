@@ -117,9 +117,6 @@ CLOSED 모듈의 NamedInterface는 타입 단위 `api`(바깥이 쓰는 타입�
 
 재검토 조건: 같은 이유로 바뀌는 세 번째 사례가 생길 때. (2026-11-01~10 감사)
 
-### `DcaCycleOrderStrategy.withLimits` 9필드 복사 유지
-이유: 파일 안 헬퍼 한 곳이고 호출처도 이 파일뿐이다. 재검토 조건: 03 전략 축 재편 때. (2026-11)
-
 ### `CycleCompletedEvent`·`CycleEndedEvent`를 합치지 않는다
 이유: 발행 흐름과 리스너 phase가 다르고 동시에 발행되지 않는다. 재검토 조건: 없음. (2026-11)
 

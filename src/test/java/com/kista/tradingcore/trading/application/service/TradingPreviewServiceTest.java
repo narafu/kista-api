@@ -666,8 +666,7 @@ class TradingPreviewServiceTest {
         when(dcaLedgerBudget.remaining(any(), any())).thenReturn(new BigDecimal("100000"));
         DcaPlanInputCollector collector = new DcaPlanInputCollector(calendar, marketData,
                 mock(FearGreedIndexPort.class), orderPort, dcaDetailPort, executionPort,
-                dcaLedgerBudget,
-                mock(TradingBatchRunPort.class));
+                dcaLedgerBudget);
         var strategies = new CycleOrderStrategies(
                 List.of(new DcaCycleOrderStrategy()));
         var balanceLoader = mock(TradingBalanceLoader.class);
