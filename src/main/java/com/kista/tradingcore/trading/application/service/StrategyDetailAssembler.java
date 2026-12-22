@@ -40,7 +40,7 @@ class StrategyDetailAssembler {
     private final DcaExecutionPort dcaExecutionPort;               // DCA 최근 회차 조회
     private final DcaSummaryAssembler dcaSummaryAssembler;         // DCA 조회 요약 조립
     private final CycleCapitalEventPort cycleCapitalEventPort;     // VR 개장 pool 복원(개장 행에 들어간 현금 조정 되돌림)
-    private final MarketCalendarPort marketCalendarPort;           // VR 개장 pool — 조정 시각의 거래일로 시작 전 여부 판정
+    private final MarketCalendarPort marketCalendarPort;           // VR 개장 pool — 조정이 사이클 매매 시작 전인지 판정(VrCycleStart)
     private final Clock clock; // 현재 시각 기준 — 테스트에서 Clock.fixed 주입
 
     // 최신 사이클 개장금액을 조립하고, VR pool은 개장 포지션, 리버스모드는 최신 포지션에서 판단한다. (단건 경로 — 단건 port 호출로 입력 구성 후 assemble 위임)
@@ -48,9 +48,11 @@ class StrategyDetailAssembler {
         var latestCycle = strategyCyclePort.findLatestByStrategyId(strategy.id());
         // VR 개장 pool — 주문 계산(CycleOrderComputer)과 같은 규칙: 사이클 중 현금 조정은 다음 롤오버부터
         Optional<BigDecimal> openingPool = strategy.isVr()
-                ? latestCycle.map(cycle -> VrOpeningPool.of(cycle, cyclePositionPort.findFirstOne(cycle.id())
+                ? latestCycle.map(cycle -> VrOpeningPool.of(cyclePositionPort.findFirstOne(cycle.id())
                         .orElseThrow(() -> new IllegalStateException(
-                                "VR 시작 포지션이 없습니다.")), capitalEventsOf(cycle), SessionTradeDates.tradeDateResolver(marketCalendarPort)))
+                                "VR 시작 포지션이 없습니다.")), capitalEventsOf(cycle),
+                        VrCycleStart.startedAt(cycle, isFirstCycle(cycle, strategyCyclePort.findFirstByStrategyId(strategy.id())),
+                                marketCalendarPort, SessionTradeDates.tradeDateResolver(marketCalendarPort))))
                 : Optional.empty();
 
         Integer divisionCount = strategy.isInfinite()
@@ -141,14 +143,16 @@ class StrategyDetailAssembler {
         Map<UUID, CyclePositionInfiniteDetail> infinitePositionDetails =
                 cyclePositionInfiniteDetailPort.findLatestByCycleIds(cycleIds);
 
-        // VR 개장 pool의 시작일 당일 조정 분류 — 목록 전체에서 날짜별 세션을 한 번만 읽는다
+        // VR 롤오버 사이클의 시작일 당일 조정 분류 — 목록 전체에서 날짜별 세션을 한 번만 읽는다
         Function<Instant, LocalDate> tradeDateAt = SessionTradeDates.tradeDateResolver(marketCalendarPort);
         return strategies.stream().map(strategy -> {
             Optional<StrategyCycle> latestCycle = Optional.ofNullable(latestCycles.get(strategy.id()));
             Optional<BigDecimal> openingPool = strategy.isVr()
-                    ? latestCycle.map(cycle -> VrOpeningPool.of(cycle, Optional.ofNullable(openingPositions.get(cycle.id()))
+                    ? latestCycle.map(cycle -> VrOpeningPool.of(Optional.ofNullable(openingPositions.get(cycle.id()))
                             .orElseThrow(() -> new IllegalStateException(
-                                    "VR 시작 포지션이 없습니다.")), vrCycleEvents.getOrDefault(cycle.id(), List.of()), tradeDateAt))
+                                    "VR 시작 포지션이 없습니다.")), vrCycleEvents.getOrDefault(cycle.id(), List.of()),
+                            VrCycleStart.startedAt(cycle, isFirstCycle(cycle, Optional.ofNullable(firstCycles.get(strategy.id()))),
+                                    marketCalendarPort, tradeDateAt)))
                     : Optional.empty();
             Optional<StrategyVersion> activeVersion = Optional.ofNullable(activeVersions.get(strategy.id()));
 
@@ -230,4 +234,10 @@ class StrategyDetailAssembler {
                 latestPosition.map(CyclePosition::deposit).map(currency::truncate).orElse(null),
                 latestPosition.map(CyclePosition::avgPrice).orElse(null));
     }
+
+    // 전략의 최초 사이클인지 — 최초 사이클만 첫 매매 개장 시각까지를 시작 전으로 본다(VrCycleStart)
+    private static boolean isFirstCycle(StrategyCycle cycle, Optional<StrategyCycle> firstCycle) {
+        return firstCycle.map(first -> first.id().equals(cycle.id())).orElse(false);
+    }
+
 }
