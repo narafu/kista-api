@@ -2,7 +2,9 @@ package com.kista.api;
 
 import com.kista.shared.platform.security.TokenBlacklistPort;
 import com.kista.tradingcore.calendar.application.port.output.MarketCalendarRefreshPort;
+import com.kista.shared.kernel.StrategyType;
 import com.kista.tradingcore.trading.application.port.output.TradingErrorReportPort;
+import com.kista.tradingcore.trading.application.service.kind.StrategyKinds;
 import com.kista.shared.platform.web.ExceptionReporter;
 import com.kista.shared.platform.web.ProblemDetailExceptionHandler;
 import org.junit.jupiter.api.Test;
@@ -67,6 +69,15 @@ class ApplicationContextLoadTest {
         assertThat(context.getBeanNamesForType(ExceptionReporter.class)).hasSize(1);
         // JwtAuthFilter가 요구하는 블랙리스트 포트도 하나 — platform 조건부 빈과 user 어댑터가 겹치지 않는다
         assertThat(context.getBeanNamesForType(TokenBlacklistPort.class)).hasSize(1);
+    }
+
+    @Test
+    void 모든_전략_종류에_핸들러가_등록된다() {
+        // 종류를 추가하고 StrategyKind 빈을 빠뜨리면 매매 시각의 첫 조회에서야 실패한다 — 빌드에서 먼저 잡는다
+        StrategyKinds kinds = context.getBean(StrategyKinds.class);
+        for (StrategyType type : StrategyType.values()) {
+            assertThat(kinds.of(type).type()).isEqualTo(type);
+        }
     }
 
     @Test

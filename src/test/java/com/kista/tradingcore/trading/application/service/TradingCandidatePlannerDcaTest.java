@@ -1,5 +1,6 @@
 package com.kista.tradingcore.trading.application.service;
 
+import com.kista.tradingcore.matching.domain.strategy.DcaInput;
 import com.kista.shared.kernel.DcaSkipReason;
 import com.kista.shared.kernel.OrderDirection;
 import com.kista.tradingcore.trading.domain.model.OrderStatus;
@@ -104,7 +105,7 @@ class TradingCandidatePlannerDcaTest {
 
     private TradingCandidatePlanner.CyclePlanCandidate candidate() {
         return new TradingCandidatePlanner.CyclePlanCandidate(
-                new TradingCandidatePlanner.CycleState(ctx, null, null, null, null, null), List.of(planned), false, Map.of("DCA_" + KEY, REFERENCE));
+                new TradingCandidatePlanner.CycleState(ctx, null, null, null, null), List.of(planned), false, Map.of("DCA_" + KEY, REFERENCE));
     }
 
     static final CycleOrderStrategies STRATEGIES = new CycleOrderStrategies(List.of(new DcaCycleOrderStrategy()));
@@ -117,7 +118,7 @@ class TradingCandidatePlannerDcaTest {
 
     // 실제 CycleOrderComputer·DCA 커널로 plan() 정규 경로를 태우고 수집기만 스텁한다
     private TradingCandidatePlanner wiredPlanner() {
-        CycleOrderComputer computer = new CycleOrderComputer(STRATEGIES, null, null, null, null, null, orderPort, mock(com.kista.tradingcore.broker.adapter.out.marketdata.MarketDataClient.class), mock(com.kista.tradingcore.calendar.application.port.output.MarketCalendarPort.class), mock(com.kista.tradingcore.trading.application.port.output.CycleCapitalEventPort.class));
+        CycleOrderComputer computer = TestCycleOrderComputers.create(STRATEGIES, null, null, null, null, null, orderPort, mock(com.kista.tradingcore.broker.adapter.out.marketdata.MarketDataClient.class), mock(com.kista.tradingcore.calendar.application.port.output.MarketCalendarPort.class), mock(com.kista.tradingcore.trading.application.port.output.CycleCapitalEventPort.class));
         return new TradingCandidatePlanner(orderPort, computer, orderPlanner, null, STRATEGIES, ledgerBudget,
                 balanceLoader, publisher, new TradingBatchGuard(publisher), new AccountBudgetLock(), collector, recorder,
                 new TradingParallelRunner(0));
@@ -132,7 +133,7 @@ class TradingCandidatePlannerDcaTest {
                         r.direction() == OrderDirection.BUY ? new BigDecimal("999999999999") : null))
                 .toList();
         when(collector.collect(eq(ctx), eq(DAY), any(), eq(List.of()), eq(PREMARKET), eq(LEDGER)))
-                .thenReturn(new DcaCollected(new CycleOrderStrategy.PlanContext.DcaPlanInputs(due), recoveries));
+                .thenReturn(new DcaCollected(new DcaInput(due), recoveries));
     }
 
     private List<TradingCandidatePlanner.CyclePlanCandidate> collectOpen() throws Exception {

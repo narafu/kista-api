@@ -7,6 +7,11 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.ResponseCookie;
 import org.springframework.stereotype.Component;
 
+// 불변 조건: RT 쿠키의 Secure·SameSite는 설정값(app.cookie.*)으로만 만들고 Domain을 달지 않는다 — 요청의 scheme·Host로 만들지 않는다.
+// kista-ui 서버가 Caddy 내부 리스너(http://caddy:8080, X-Forwarded-Proto: http)로 호출해 받은 Set-Cookie를 브라우저에 그대로 중계하므로,
+// Secure를 request.isSecure()·요청 scheme에서 가져오면 Secure가 빠진 쿠키가 브라우저로 간다(05 지침서 7절).
+// server.forward-headers-strategy도 끈다 — 켜면 내부 리스너의 X-Forwarded-Proto: http가 request.isSecure()와 리다이렉트 주소에 반영된다.
+// 고정 테스트: RefreshTokenCookieHelperTest, AuthControllerTokenTest(내부 리스너 http 요청)
 @Component
 public class RefreshTokenCookieHelper {
 

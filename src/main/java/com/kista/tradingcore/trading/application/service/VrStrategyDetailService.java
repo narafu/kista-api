@@ -25,13 +25,13 @@ import java.util.UUID;
 // VR 전략의 버전 상세·사이클 상세 저장과 요약 조립을 담당
 @Service
 @RequiredArgsConstructor
-class VrStrategyDetailService {
+public class VrStrategyDetailService {
 
     private final StrategyVrDetailPort strategyVrDetailPort;
     private final StrategyCycleVrPort strategyCycleVrPort;
     private final MarketCalendarPort marketCalendarPort; // 다음 롤오버일(due일 이전 마지막 거래일) 탐색
 
-    StrategyVrDetail saveVersionDetail(UUID strategyVersionId, Integer intervalWeeks,
+    public StrategyVrDetail saveVersionDetail(UUID strategyVersionId, Integer intervalWeeks,
                                        BigDecimal bandWidth, Integer recurringAmount, VrRampParams ramp) {
         int normalizedRecurringAmount = recurringAmount != null ? recurringAmount : 0;
         return strategyVrDetailPort.save(
@@ -40,7 +40,7 @@ class VrStrategyDetailService {
                         ramp.initialPoolLimitRate(), ramp.pGraceWeeks(), ramp.pStepWeeks(), ramp.poolLimitFloor()));
     }
 
-    StrategyCycleVrDetail saveInitialCycleDetail(UUID cycleId, BigDecimal initialValue, StrategyVrDetail vrDetail) {
+    public StrategyCycleVrDetail saveInitialCycleDetail(UUID cycleId, BigDecimal initialValue, StrategyVrDetail vrDetail) {
         BigDecimal initialV = initialValue != null ? initialValue : BigDecimal.ZERO;
         return strategyCycleVrPort.save(
                 new StrategyCycleVrDetail(cycleId, initialV, vrDetail.gradientAt(0), vrDetail.poolLimitRateAt(0), 0L)); // 최초 사이클 = 램프 0주

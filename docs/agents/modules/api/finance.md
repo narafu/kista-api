@@ -1,4 +1,4 @@
-## com.kista.api.finance (`:api`)
+## com.kista.api.finance
 
 Spring Modulith 모듈(CLOSED) — 가계부 애그리게이트. 장부·마감·참조 불변식은 `finance-rules.md`, 입력 검증·일괄 등록·표시는 `finance-input.md`.
 

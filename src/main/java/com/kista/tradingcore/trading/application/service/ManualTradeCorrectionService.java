@@ -8,14 +8,12 @@ import com.kista.tradingcore.trading.application.event.CycleEndedEvent;
 import com.kista.tradingcore.trading.application.event.StrategyCapitalChangedEvent;
 import com.kista.tradingcore.account.domain.model.Account;
 import com.kista.shared.kernel.Quantities;
-import com.kista.tradingcore.matching.domain.strategy.CycleOrderStrategy;
 import com.kista.tradingcore.trading.domain.model.ManualTradeCorrectionCommand;
 import com.kista.tradingcore.trading.domain.model.ManualTradeCorrectionResult;
 import com.kista.tradingcore.trading.domain.model.Order;
 import com.kista.shared.kernel.OrderTiming;
 import com.kista.shared.kernel.OrderDirection;
 import com.kista.tradingcore.matching.domain.model.AccountBalance;
-import com.kista.tradingcore.matching.domain.strategy.CycleOrderStrategies;
 import com.kista.tradingcore.trading.domain.model.CyclePosition;
 import com.kista.tradingcore.trading.domain.model.Strategy;
 import com.kista.tradingcore.trading.domain.model.StrategyCycle;
@@ -57,7 +55,6 @@ public class ManualTradeCorrectionService {
     private final MarketCalendarPort marketCalendarPort; // 실제 마감 리포트 시각
     private final Clock clock;
     private final ApplicationEventPublisher eventPublisher; // 사이클 종료 시 사용자 알림 — 커밋 후 이벤트로 위임
-    private final CycleOrderStrategies cycleOrderStrategies; // 청산 시 사이클 종료 여부(endsCycleOnLiquidation) SSOT
 
     public ManualTradeCorrectionResult correctManualFills(ManualTradeCorrectionCommand command) {
         SelectionChain.Selection sel = SelectionChain.resolveAndValidate(
@@ -78,8 +75,7 @@ public class ManualTradeCorrectionService {
         }
 
         AccountBalance balance = latest.toBalance();
-        CycleOrderStrategy cycleStrategy = cycleOrderStrategies.of(strategy.type());
-        boolean endsCycleOnLiquidation = cycleStrategy.endsCycleOnLiquidation();
+        boolean endsCycleOnLiquidation = strategy.type().capability().endsCycleOnLiquidation();
         Strategy updatedStrategy = strategy;
         boolean cycleEnded = false;
         List<Order> manualOrders = new ArrayList<>();

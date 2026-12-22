@@ -13,7 +13,7 @@ public record VrPosition(
         BigDecimal poolLimit,    // 이 사이클에서 사용 가능한 pool 상한 (USD)
         BigDecimal poolUsed,     // 이미 사용한 pool 누적 금액 (USD) — V=0,pool>0 bootstrap 잔여예산 계산에도 사용
         int recurringAmount      // 주기당 입출금액 (양수=적립, 0=거치, 음수=인출)
-) {
+) implements PlanState {
 
     public VrPosition {
         value = value != null ? value : BigDecimal.ZERO;

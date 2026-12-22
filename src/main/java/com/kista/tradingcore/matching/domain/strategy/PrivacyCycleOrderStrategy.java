@@ -3,8 +3,7 @@ package com.kista.tradingcore.matching.domain.strategy;
 import com.kista.shared.kernel.Currency;
 import com.kista.tradingcore.matching.domain.model.PlannedOrder;
 import com.kista.tradingcore.matching.domain.model.PrivacyPlan;
-import com.kista.tradingcore.matching.domain.model.InfinitePosition;
-import com.kista.tradingcore.matching.domain.model.VrPosition;
+import com.kista.tradingcore.matching.domain.model.PlanState;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 
@@ -21,7 +20,7 @@ import com.kista.shared.kernel.StrategyTicker;
 // 기존 TradingOrderPlanner.calcPrivacy + CycleRotationService.resolveMinRequired(PRIVACY) 이전
 @Slf4j
 @RequiredArgsConstructor
-public class PrivacyCycleOrderStrategy implements CycleOrderStrategy {
+public class PrivacyCycleOrderStrategy implements CycleOrderStrategy<PrivacyInput> {
 
     private final PrivacyStrategy privacyStrategy;
 
@@ -29,19 +28,18 @@ public class PrivacyCycleOrderStrategy implements CycleOrderStrategy {
     public StrategyType cycleType() { return StrategyType.PRIVACY; }
 
     @Override
-    public boolean requiresPrevClose() { return true; }
+    public Class<PrivacyInput> inputType() { return PrivacyInput.class; }
 
     @Override
-    public Optional<OrderPlan> plan(PlanContext ctx) {
-        PlanContext.PrivacyInputs inputs = ctx.privacy();
+    public Optional<OrderPlan> plan(PlanCommon ctx, PrivacyInput inputs) {
         // 기준매매표 없으면 전략 차원 skip — 서비스는 OrderPlan absent로 skip 처리
         if (inputs.privacyPlan() == null) {
             log.warn("[PRIVACY] 기준 매매표 미수신 — 매매 건너뜀: [accountId={}]", ctx.accountId());
             return Optional.empty();
         }
-        // 배수 산출용 평가가(전일종가 등)는 PlanContext에서 수신
+        // 배수 산출용 평가가(전일종가 등)는 PrivacyInput에서 수신
         List<PlannedOrder> orders = privacyStrategy.buildOrders(ctx.balance(), inputs.valuationPrice(), inputs.privacyPlan());
-        return Optional.of(new OrderPlan(null, null, orders));
+        return Optional.of(new OrderPlan(PlanState.NONE, orders));
     }
 
     @Override
@@ -52,14 +50,10 @@ public class PrivacyCycleOrderStrategy implements CycleOrderStrategy {
     }
 
     @Override
-    public List<PlannedOrder> capBuyOrders(List<PlannedOrder> buyOrders, BigDecimal cap,
-                                            InfinitePosition position, VrPosition vrPosition,
+    public List<PlannedOrder> capBuyOrders(List<PlannedOrder> buyOrders, BigDecimal cap, PlanState state,
                                             StrategyTicker ticker, LocalDate tradeDate) {
         return buyOrders.stream()
                 .map(o -> o.price().compareTo(cap) > 0 ? o.withPrice(cap) : o)
                 .toList();
     }
-
-    @Override
-    public boolean capsIndividualOrders() { return true; }
 }

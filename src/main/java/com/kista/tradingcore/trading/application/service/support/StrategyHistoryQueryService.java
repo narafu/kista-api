@@ -66,7 +66,7 @@ public class StrategyHistoryQueryService {
     public StrategySeedPreview strategySeedPreview(Account account, StrategyType type, StrategyTicker ticker, int divisionCount,
                                                    @Nullable UUID excludedStrategyId) {
         // 1단계: 전략 타입별 capability 로드
-        CycleOrderStrategy strategy = cycleStrategies.of(type);
+        CycleOrderStrategy<?> strategy = cycleStrategies.of(type);
 
         // 2단계: PRIVACY 기준 매매표 조회 — 미리보기는 전일 DB trade_date를 잡지 않도록 스케쥴러 조회와 분리
         PrivacyCurrentBase currentBase = strategy.requiresPrivacyBase()

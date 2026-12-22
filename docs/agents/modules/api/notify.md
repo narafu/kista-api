@@ -1,4 +1,4 @@
-## com.kista.api.notify (`:api`)
+## com.kista.api.notify
 
 Spring Modulith 모듈(CLOSED) — Telegram/FCM **순수 아웃바운드 알림 게이트웨이**. 자체 서비스 없음, 다른 모듈 서비스·trading-core HTTP 호출 0 (가드: `HexagonalArchitectureTest.notify_must_stay_pure_outbound_gateway` — `..application.service..`·`org.springframework.web.client..` 의존 금지). 타입 단위 "api"는 `UserChannelNotifier`·`NotifyPort` 둘(시그니처 타입 propagate), 나머지 internal.
 

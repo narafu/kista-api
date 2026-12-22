@@ -5,20 +5,14 @@ import com.kista.shared.kernel.Currency;
 import com.kista.tradingcore.account.application.port.output.AccountPort;
 import com.kista.tradingcore.calendar.application.port.output.MarketCalendarPort;
 import com.kista.tradingcore.matching.domain.model.AccountBalance;
-import com.kista.tradingcore.matching.domain.model.StrategyVrDetail;
 import com.kista.tradingcore.trading.application.port.output.CycleCapitalEventPort;
-import com.kista.tradingcore.trading.application.port.output.CyclePositionInfiniteDetailPort;
-import com.kista.tradingcore.trading.application.port.output.StrategyCycleVrPort;
-import com.kista.tradingcore.trading.application.port.output.StrategyVrDetailPort;
-import com.kista.tradingcore.trading.domain.creation.VrRampValidator;
-import com.kista.tradingcore.trading.domain.model.CyclePositionInfiniteDetail;
-import com.kista.tradingcore.trading.domain.model.StrategyCycleVrDetail;
-import com.kista.tradingcore.trading.domain.model.VrValueAdjustment;
 import com.kista.tradingcore.trading.application.port.output.CyclePositionPort;
 import com.kista.tradingcore.trading.application.port.output.OrderPort;
 import com.kista.tradingcore.trading.application.port.output.StrategyCyclePort;
 import com.kista.tradingcore.trading.application.port.output.TradingBatchRunPort;
 import com.kista.tradingcore.trading.application.port.output.StrategyPort;
+import com.kista.tradingcore.trading.application.service.kind.CapitalAdjustment;
+import com.kista.tradingcore.trading.application.service.kind.StrategyKinds;
 import com.kista.tradingcore.trading.application.service.support.OwnedStrategy;
 import com.kista.tradingcore.trading.domain.model.CycleCapitalEvent;
 import com.kista.tradingcore.trading.domain.model.CyclePosition;
@@ -77,9 +71,7 @@ public class CapitalLedgerService {
     private final Clock clock;
     private final ApplicationEventPublisher eventPublisher; // stats 캐시 무효화 이벤트 발행
     private final CycleCapitalEventPort cycleCapitalEventPort; // 투자금 추가·인출 이력 기록
-    private final StrategyCycleVrPort strategyCycleVrPort;     // VR 사이클 V 갱신
-    private final StrategyVrDetailPort strategyVrDetailPort;   // VR 인출식 최소자산 검사(활성 버전 적립금·주기)
-    private final CyclePositionInfiniteDetailPort infiniteDetailPort; // 무한매수 0주 인출 시 리버스모드 해제
+    private final StrategyKinds strategyKinds;                 // 종류별 후처리 — VR V 갱신·최소자산 검사, 무한매수 0주 인출 시 리버스모드 해제
 
     // 진행 중 사이클에 예수금·주식 추가 — 사이클 유지, 최신 포지션 in-place, startAmount 가산(시작 금액 0이면 남은 장부가부터, principalBase). cmd.sharePrice는 호출부가 채운다(현재가 대입 포함)
     // currentPrice: VR 주식 추가의 V 증분 기준(그 외·주식 없음은 null)
@@ -117,17 +109,9 @@ public class CapitalLedgerService {
         // 최신 행 in-place 갱신 — detail(리버스모드)은 같은 행에 붙어 있어 그대로 유지
         cyclePositionPort.updateBalance(latest.id(), newBalance);
         strategyCyclePort.updateStartAmount(cycle.id(), principalBase(cycle, old).add(deposit).add(injectedCost));
-        if (strategy.isVr() && shares > 0) {
-            // 추가 주식은 현재 시장가치만큼 V에 더한다 — 밴드 안 위치 유지(현금 추가는 V 그대로, 다음 롤오버 pool/G 항이 반영)
-            StrategyCycleVrDetail vr = requireCycleVr(cycle);
-            // V=0인데 이미 보유 주식이 있으면(현금 시작 후 첫 롤오버 전) V는 0으로 둔다 — 추가분만 V로 잡으면 매도 사다리가 보유 전량을 헐값에 판다. 첫 롤오버가 평가금 기준으로 V를 정한다
-            boolean bootstrapWithHoldings = vr.value().signum() == 0 && old.holdings().signum() > 0;
-            if (!bootstrapWithHoldings) {
-                BigDecimal newValue = vr.value().add(sharesBd.multiply(currentPrice))
-                        .setScale(Currency.USD.amountScale(), RoundingMode.HALF_UP);
-                strategyCycleVrPort.save(vr.withValue(newValue));
-            }
-        }
+        // 종류별 후처리 — VR 주식 추가는 V 증분(VrKind)
+        strategyKinds.of(strategy.type()).afterCapitalInjected(
+                new CapitalAdjustment(strategy, cycle, latest, old, newBalance, shares, currentPrice));
         // 이력 기록 — 원금 변화 = 예수금 추가분 + 주식 매입원가
         cycleCapitalEventPort.save(new CycleCapitalEvent(null, cycle.id(), latest.id(), CycleCapitalEvent.Kind.INJECT,
                 deposit, sharesBd, deposit.add(injectedCost), Instant.now(clock)));
@@ -184,16 +168,13 @@ public class CapitalLedgerService {
         BigDecimal newHoldings = old.holdings().subtract(sharesBd);
         BigDecimal newAvg = newHoldings.signum() == 0 ? null : old.avgPrice(); // 남은 수량의 원가는 그대로
         AccountBalance newBalance = new AccountBalance(newHoldings, newAvg, old.deposit().subtract(amount));
-        if (strategy.isVr()) {
-            applyVrWithdrawal(strategy, cycle, old, newBalance, shares);
-        }
+        // 종류별 검사·후처리 — VR V 비례 축소·최소자산 검사, 무한매수 0주면 리버스모드 해제
+        strategyKinds.of(strategy.type()).beforeCapitalWithdrawn(
+                new CapitalAdjustment(strategy, cycle, latest, old, newBalance, shares, null));
 
         // 최신 행 in-place 갱신 — append하면 리버스 판정·별점가·이력이 왜곡되고 detail은 같은 행에 유지된다
         cyclePositionPort.updateBalance(latest.id(), newBalance);
         strategyCyclePort.updateStartAmount(cycle.id(), newStartAmount);
-        if (newHoldings.signum() == 0 && strategy.type().capability().supportsReverseMode()) {
-            leaveReverseMode(cycle, latest);
-        }
         // 이력 기록 — 인출은 예수금·보유·원금 모두 음수(원금은 평단 원가 기준)
         cycleCapitalEventPort.save(new CycleCapitalEvent(null, cycle.id(), latest.id(), CycleCapitalEvent.Kind.WITHDRAW,
                 amount.negate(), sharesBd.negate(), principalOut.negate(), Instant.now(clock)));
@@ -258,35 +239,6 @@ public class CapitalLedgerService {
             // 0주가 되면 V도 비례로 0 → 남은 현금으로 V=0 재시작 경로를 탄다. 그 경로가 안정될 때까지 막는다
             throw new FieldRejectedException("shares", "VR 전략은 보유 주식을 모두 인출할 수 없으니 1주 이상 남겨야 합니다.");
         }
-    }
-
-    // VR 인출 — 주식 인출은 V × 남은/기존 수량(밴드 안 위치 유지, 음수 불가), 현금만은 V 그대로. 인출식은 인출 후 자산(V + 예수금)이 최소자산 이상이어야 한다
-    private void applyVrWithdrawal(Strategy strategy, StrategyCycle cycle, AccountBalance old, AccountBalance newBalance, int shares) {
-        StrategyCycleVrDetail vr = requireCycleVr(cycle);
-        BigDecimal newValue = shares > 0
-                ? VrValueAdjustment.afterShareWithdrawal(vr.value(), old.wholeShares(), shares)
-                : vr.value();
-        // 인출식 최소자산은 다음 롤오버가 쓸 활성(최신) 버전 적립금·주기로 본다(재설정 때와 같은 규칙)
-        StrategyVrDetail active = strategyVrDetailPort.findActiveByStrategyId(strategy.id())
-                .orElseThrow(() -> new NoSuchElementException("VR 전략 버전 상세가 없습니다: strategyId=" + strategy.id()));
-        BigDecimal totalAssets = newValue.add(newBalance.deposit());
-        VrRampValidator.validateWithdrawalSufficiency(active.recurringAmount(), active.intervalWeeks(), totalAssets, totalAssets);
-        if (shares > 0) {
-            strategyCycleVrPort.save(vr.withValue(newValue));
-        }
-    }
-
-    // 무한매수 0주 — 리버스모드는 보유분을 쪼개 파는 모드라 0주로 이어가면 다음 주문이 리버스 매도를 낸다. 최신 행을 일반 모드로 덮어쓴다(PK=포지션 행 upsert)
-    private void leaveReverseMode(StrategyCycle cycle, CyclePosition latest) {
-        List<CyclePositionInfiniteDetail> recent = infiniteDetailPort.findLatestByCycleId(cycle.id(), 1);
-        if (!recent.isEmpty() && recent.getFirst().isReverseMode()) {
-            infiniteDetailPort.save(new CyclePositionInfiniteDetail(latest.id(), false));
-        }
-    }
-
-    private StrategyCycleVrDetail requireCycleVr(StrategyCycle cycle) {
-        return strategyCycleVrPort.findByCycleId(cycle.id())
-                .orElseThrow(() -> new NoSuchElementException("VR 사이클 상세가 없습니다: cycleId=" + cycle.id()));
     }
 
     // 인출 입력 검증 — 예수금·주식 중 하나 이상, 금액은 부호·자릿수, 주식은 1 이상. HTTP 전 선검증과 트랜잭션 본문이 함께 쓴다

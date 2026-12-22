@@ -25,11 +25,6 @@ import org.mockito.ArgumentCaptor;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.Spy;
-import com.kista.tradingcore.matching.domain.strategy.CycleOrderStrategies;
-import com.kista.tradingcore.matching.domain.strategy.DcaCycleOrderStrategy;
-import com.kista.tradingcore.matching.domain.strategy.InfiniteCycleOrderStrategy;
-import com.kista.tradingcore.matching.domain.strategy.PrivacyCycleOrderStrategy;
-import com.kista.tradingcore.matching.domain.strategy.VrCycleOrderStrategy;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.context.ApplicationEventPublisher;
 
@@ -73,11 +68,6 @@ class ManualTradeCorrectionServiceTest {
     @Mock MarketCalendarPort marketCalendarPort;
     @Spy Clock clock = FixedClockTestConfig.FIXED; // 2026-01-06 12:00 KST
 
-    @Spy CycleOrderStrategies cycleOrderStrategies = new CycleOrderStrategies(List.of(
-            new InfiniteCycleOrderStrategy(null, null),
-            new DcaCycleOrderStrategy(),
-            new PrivacyCycleOrderStrategy(null),
-            new VrCycleOrderStrategy(null)));
     @InjectMocks ManualTradeCorrectionService service;
 
     private static final UUID USER_ID = UUID.randomUUID();

@@ -84,8 +84,8 @@ LOC 매도 가격 = starPointPrice, 쿼터매수 LOC 가격 = starPointPrice −
 ```
 - 원문과 일치(2026-11-15 원장 행 5건에서 변경), 대체 경로만 원장 행이다. 미리보기 경로도 같은 조회를 쓴다. 같은 거래일에 저장된 리버스 LOC 매도가 있으면 그 가격을 별지점으로 재사용한다(누락 매수 leg와 값이 어긋나지 않게). 일봉 조회는 확정 봉만 쓴다(마감+16분 전이면 진행 중인 오늘 봉 제외).
 - 쿼터매수는 접수 전 가격 캡 대상이다: 주문가 = min(starPointPrice − 0.01, 현재가 × 1.05), 수량 = floor(round2(deposit/4) ÷ 주문가) — 상세 `workflow-capper.md`.
-- 리버스모드 첫날은 별지점 없이 MOC 매도만 낸다 — 별지점은 2일차부터 계산(`CycleOrderComputer.computeStarPointPrice`).
-- 백테스트(`BacktestEngine.STAR_POINT_WINDOW`)도 같은 5개 윈도우 — 두 값은 함께 바꾼다.
+- 리버스모드 첫날은 별지점 없이 MOC 매도만 낸다 — 별지점은 2일차부터 계산(`InfiniteKind.computeStarPointPrice`).
+- 백테스트(`InfiniteBacktestKind.STAR_POINT_WINDOW`)도 같은 5개 윈도우 — 두 값은 함께 바꾼다.
 - 최신 N건 조회는 Pageable이 건수를 정하는 파생 쿼리로 한다. `findTopN…` 같은 숫자 없는 `Top`/`First`는 PartTree가 1건으로 고정해 별지점이 종가 1개로 계산된 적이 있다(`RepositoryLimitingQueryTest`가 재발 차단).
 
 ## 2. VR (밸류 리밸런싱)
@@ -116,7 +116,7 @@ V' = V + pool/G + recurringAmount + (평가금 − V) / (2√G)  (scale=2 HALF_U
 - rollover 시점: due일 = `cycle.startDate() + intervalWeeks`, 롤오버일 = due일 이전(당일 포함) 마지막 거래일(`SessionTradeDates.lastOpenOnOrBefore`, 캘린더 미적재로 못 찾으면 due일). `today ≥ 롤오버일`이면 롤오버하고, 평가 종가·옛 사이클 종료일·새 사이클 시작일은 모두 롤오버일
   - due일이 비거래일(KST 일·월 = 미국 토·일, 미국 휴장)이면 다음 거래일까지 기다리지 않고 직전 거래일 마감 리포트에서 미리 롤오버한다 — 늦게 돌면 평가일(직전 거래일) 종가에 실행일까지의 체결 잔고가 섞인다. 일·월 시작 전략은 첫 롤오버부터 토요일 사이클이 되고(토요일 등록과 같은 매매 세션), 휴장 due일이면 사이클 요일이 직전 거래일로 당겨진다
   - 종가 누락으로 롤오버가 밀리면 다음 매매일에 재시도하되 평가일은 롤오버일로 고정(이 경우만 실행일 체결이 섞이는 근사가 남는다)
-  - 백테스트(`BacktestEngine.rolloverIfDue`)도 같은 규칙: 오늘 캔들이 due일 이후이거나 다음 캔들이 due일을 넘으면 오늘 롤오버
+  - 백테스트(`VrBacktestKind.rolloverIfDue`)도 같은 규칙: 오늘 캔들이 due일 이후이거나 다음 캔들이 due일을 넘으면 오늘 롤오버
 - V′ ≤ 0이면 롤오버 보류 — 사이클 유지, 관리자·사용자 알림. V=0·holdings=0인 채로 롤오버가 진행되는 경우도 `nextValue()` 결과를 그대로 쓴다(예전 존재했던 "V 강제 0 유지" 가드는 폐기됨) — `pool/G+recurringAmount` 항으로 다음 사이클 V가 자연 성장하고, 실제 매수는 항상 pool/poolLimit 실측 잔고 한도 내에서만 이뤄지므로 과다지출 위험이 없다
 
 ### 2-3. KISTA 고유 요소

@@ -260,6 +260,7 @@ market  benchmark  finance  notification  ops  platform  app(모듈 아님: 앱 
   - 통합 OpenAPI 스펙 주소: `/api-docs`(지금의 root 주소 그대로, 단계 M부터 trading 경로 포함). UI의 스펙 병합 스크립트(`scripts/fetch-spec.mjs`)는 단일 주소 내려받기로 바뀐다.
   - 상세: kista-infra 지침서 03 5-4절.
 - 문서 전면 갱신(지침서 09): `architecture.md`, `constraints.md`, `docker-infra.md`, `commands.md`, `local-dev.md`, `flyway.md`, `flows.yml`.
+- G 실행 기록(2026-12-18, 브랜치 `duet/refactor/05-g-finish`, 바탕 `origin/deploy/1229-03` 03b0cbc01, 커밋 4614ac7, push·배포 안 함): Gradle 단일 프로젝트, Caddy `{$API_DOMAIN}, http://:8080`, `handle_errors 502 503 504`, `ErrorCode` `ENGINE_RESTARTING`·`WRONG_ROLE`, 엔진 `lb_try_duration` 5초, testFixtures·`workingDir` 특례 삭제, 통합 스펙 `/api-docs` 하나는 이미 되어 있었다. 남은 것만 고정했다(동작 변경 없음) — `RefreshTokenCookieHelper` 불변 조건 주석과 `RefreshTokenCookieHelperTest`(Secure·SameSite 설정값, Domain 없음, 설정·compose에 forward-headers-strategy 없음), `AuthControllerTokenTest`의 내부 리스너 http 요청 테스트, `CaddyRoutingTest`의 사이트 줄·`vars engine 1`·`handle_errors` 응답 검사, `flows.yml` 미리보기 문구와 `architecture.md`·모듈 문서의 `:api` 표기. kista-ui는 `API_BASE_URL` 하나로 이미 바뀌었고 `scripts/visual-diff/run.mjs`의 `TRADING_API_BASE_URL` 주입만 남았다(ui 몫).
 
 ## 8. 선택 단계 (지금은 하지 않는다)
 

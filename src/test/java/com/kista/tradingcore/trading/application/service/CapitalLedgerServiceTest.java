@@ -119,7 +119,8 @@ class CapitalLedgerServiceTest {
     private CapitalLedgerService newService(Clock clock) {
         return new CapitalLedgerService(strategyPort, accountPort, strategyCyclePort, cyclePositionPort, orderPort, batchRunPort,
                 new StrategyLedgerBudget(cyclePositionPort, orderPort, batchRunPort, cycleOrderStrategies), marketCalendarPort, clock, eventPublisher, cycleCapitalEventPort,
-                strategyCycleVrPort, strategyVrDetailPort, infiniteDetailPort);
+                TestCycleOrderComputers.kinds(cyclePositionPort, infiniteDetailPort, strategyInfiniteDetailPort,
+                        strategyCycleVrPort, strategyVrDetailPort, orderPort, marketData, marketCalendarPort, cycleCapitalEventPort));
     }
 
     private void stub(StrategyType type, BigDecimal holdings, BigDecimal avg, LocalDate endDate) {

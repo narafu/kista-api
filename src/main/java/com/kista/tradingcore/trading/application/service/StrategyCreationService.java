@@ -1,5 +1,6 @@
 package com.kista.tradingcore.trading.application.service;
 
+import com.kista.tradingcore.trading.domain.model.RecurringMode;
 import com.kista.tradingcore.matching.domain.model.AccountBalance;
 import com.kista.tradingcore.account.application.port.output.AccountPort;
 import com.kista.tradingcore.account.domain.model.Account;
@@ -25,10 +26,10 @@ import com.kista.tradingcore.trading.domain.model.RegisterStrategyCommand;
 import com.kista.tradingcore.trading.domain.model.Strategy;
 import com.kista.tradingcore.trading.domain.model.StrategyDetail;
 import com.kista.tradingcore.trading.domain.creation.StrategyCreationRequest;
-import com.kista.tradingcore.trading.domain.creation.StrategyCreationResolver;
-import com.kista.tradingcore.trading.domain.creation.StrategyCreationResolver.ResolvedCreation;
+import com.kista.tradingcore.trading.domain.creation.ResolvedCreation;
 import com.kista.tradingcore.trading.domain.creation.VrRampValidator;
-import com.kista.tradingcore.trading.domain.creation.StrategyCreationResolvers;
+import com.kista.tradingcore.trading.application.service.kind.CreationDraft;
+import com.kista.tradingcore.trading.application.service.kind.StrategyKinds;
 import com.kista.tradingcore.trading.domain.creation.VrRegistration;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -59,7 +60,7 @@ class StrategyCreationService {
     private final TradingUserProfilePort tradingUserProfilePort; // 사용자 존재 확인용(root 원본 조회)
     private final MarketDataClient marketData; // 전일종가 공용 시세
     private final StrategyCreationPolicyPort strategyCreationPolicyPort;
-    private final StrategyCreationResolvers creationResolvers;
+    private final StrategyKinds strategyKinds;                   // 종류별 생성 정책 해석
     private final StrategyCreationPersister creationPersister; // 저장 5단계 트랜잭션 경계 (self-invocation 회피용 별도 빈)
     private final InfiniteMinSeedGuard minSeedGuard;            // INFINITE 최소 시드 검사(등록·시드 수정·인출 공유)
     private final StrategyDetailAssembler detailAssembler;      // 응답 조립(조회 경로와 동일 SSOT)
@@ -71,9 +72,9 @@ class StrategyCreationService {
     StrategyDetail register(UUID userId, UUID accountId, RegisterStrategyCommand cmd) {
         Account account = accountPort.requireOwnedAccount(accountId, userId);
         ResolvedCreation resolved = resolveCreationSettings(cmd);
-        StrategyCreationPersister.Draft draft = plan(userId, account, cmd, resolved);
+        CreationDraft draft = plan(userId, account, cmd, resolved);
 
-        // 저장 5단계(strategy·version·detail·cycle·position)는 별도 빈의 한 트랜잭션 — 중간 실패 시 부분 저장 없이 롤백
+        // 저장 5단계(strategy·version·cycle·position·종류별 상세)는 별도 빈의 한 트랜잭션 — 중간 실패 시 부분 저장 없이 롤백
         // (증권사 호출은 plan에서 이미 끝났으므로 트랜잭션이 HTTP 대기를 물지 않는다)
         Strategy strategy;
         try {
@@ -125,7 +126,7 @@ class StrategyCreationService {
                 ? VrRampValidator.requiredWithdrawalAssets(recurringAmount, intervalWeeks) : null;
         return new StrategyValidation.Derived(
                 resolved.ticker(), resolved.divisionCount(),
-                vr ? StrategyCreationResolver.recurringModeOf(recurringAmount) : null,
+                vr ? RecurringMode.ofAmount(recurringAmount) : null,
                 resolved.bandWidth(), intervalWeeks,
                 vr ? cmd.vrRamp().withDefaults(recurringAmount) : null,
                 requiredWithdrawal,
@@ -136,7 +137,7 @@ class StrategyCreationService {
     }
 
     // 등록 해석 뒤 검증·저장 입력 산출 — 쓰기 없음(시세 HTTP·조회만). register와 validate가 공유하는 거절 순서의 SSOT
-    private StrategyCreationPersister.Draft plan(UUID userId, Account account, RegisterStrategyCommand cmd, ResolvedCreation resolved) {
+    private CreationDraft plan(UUID userId, Account account, RegisterStrategyCommand cmd, ResolvedCreation resolved) {
         UUID accountId = account.id();
         boolean dca = cmd.type() == StrategyType.DCA;
         if (dca && cmd.dca() == null) {
@@ -193,7 +194,7 @@ class StrategyCreationService {
             FieldRejectedException.attribute("initialDeposit", () -> InfiniteMinSeedGuard.requireAtLeast(minSeed, openAmount));
         }
 
-        return new StrategyCreationPersister.Draft(
+        return new CreationDraft(
                 accountId, cmd.type(), cycleRestart, resolved, vr != null ? vr.ramp() : null, initialDeposit, initialHoldings,
                 cmd.initialAvgPrice(), marketPrice, openAmount, openAmount, vr != null ? vr.vrValue() : null, scheduledStart, dcaConfig);
     }
@@ -216,7 +217,7 @@ class StrategyCreationService {
     }
 
     // 등록 시점에만 런타임 생성 정책을 적용해 기존 전략 흐름과 설정 조회를 분리한다.
-    // 전략 타입별 필드 해석은 CycleOrderStrategy와 동일한 capability 패턴(StrategyCreationResolvers)에 위임한다.
+    // 전략 종류별 필드 해석은 종류 핸들러(StrategyKind.resolveCreation)에 위임한다.
     private ResolvedCreation resolveCreationSettings(RegisterStrategyCommand cmd) {
         StrategyCreationSettings settings = strategyCreationPolicyPort.find(cmd.type())
                 .orElseThrow(() -> new FieldRejectedException("type", "지원하지 않는 전략 유형입니다."));
@@ -226,7 +227,7 @@ class StrategyCreationService {
         StrategyCreationRequest request =
                 new StrategyCreationRequest(
                         cmd.ticker(), cmd.divisionCount(), cmd.intervalWeeks(), cmd.bandWidth(), cmd.recurringAmount());
-        return creationResolvers.of(cmd.type()).resolve(request, settings);
+        return strategyKinds.of(cmd.type()).resolveCreation(request, settings);
     }
 
     // PostgreSQL 위반 메시지에 인덱스 이름이 들어 있다
