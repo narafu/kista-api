@@ -13,6 +13,6 @@ public interface FearGreedSnapshotPort {
     List<FearGreedSnapshot> findBySourceSince(FearGreedSource source, Instant since);
     // source의 가장 이른 스냅샷 시각 — 없으면 empty
     Optional<Instant> findEarliestSnapshotDate(FearGreedSource source);
-    // source의 가장 늦은 스냅샷 시각 — 없으면 empty
-    Optional<Instant> findLatestSnapshotDate(FearGreedSource source);
+    // source의 가장 늦은 스냅샷 — 없으면 empty
+    Optional<FearGreedSnapshot> findLatest(FearGreedSource source);
 }
