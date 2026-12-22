@@ -58,7 +58,7 @@ final class DcaBacktestKind extends BacktestKind {
             from + " ~ " + to + " 사이 " + rounds + "건은 종가·지표·공포탐욕지수 데이터가 없어 주문하지 않았습니다.");
 
     DcaBacktestKind(DcaBacktestCommand command, DcaMarketInputs inputs, List<DailyCandle> candles) {
-        super(command.ticker(), command.seedOrZero(), command.holdingsOrZero(), command.initialAvgPrice(), candles.getFirst().close());
+        super(command.ticker(), command.seed(), command.initialHoldings(), command.initialAvgPrice(), candles.getFirst().close());
         this.command = command;
         this.inputs = inputs;
         this.window = new IndicatorWindow(inputs.indicatorCandles());

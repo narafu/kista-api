@@ -102,18 +102,19 @@ class BacktestControllerTest {
     }
 
     @Test
-    void vrRecurringAmount는_생략하면_0으로_기본값을_쓴다() throws Exception {
+    void seed와_vrRecurringAmount는_생략하면_커맨드가_0으로_정한다() throws Exception {
         when(backtestService.run(any())).thenReturn(result());
 
         mockMvc.perform(get("/api/backtest")
                         .param("type", "INFINITE").param("ticker", "TQQQ")
                         .param("from", "2024-01-01").param("to", "2024-01-05")
-                        .param("seed", "1000")
+                        .param("initialHoldings", "10").param("initialAvgPrice", "50")
                         .with(authentication(auth())))
                 .andExpect(status().isOk());
 
         ArgumentCaptor<BacktestCommand> captor = ArgumentCaptor.forClass(BacktestCommand.class);
         verify(backtestService).run(captor.capture());
+        assertThat(captor.getValue().seed()).isEqualByComparingTo("0");
         assertThat(captor.getValue().vrRecurringAmount()).isZero();
     }
 
@@ -124,7 +125,10 @@ class BacktestControllerTest {
                         .param("from", "2024-01-01").param("to", "2024-01-05")
                         .param("seed", "1000")
                         .with(authentication(auth())))
-                .andExpect(status().isBadRequest());
+                .andExpect(status().isBadRequest())
+                // @ParameterObject + @Valid — 누락 칸은 fieldErrors로 준다(칸 이름 = 쿼리 이름)
+                .andExpect(jsonPath("$.fieldErrors[0].field").value("type"))
+                .andExpect(jsonPath("$.fieldErrors[0].detail").value("전략 종류는 필수입니다."));
 
         verifyNoInteractions(backtestService);
     }

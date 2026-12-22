@@ -109,15 +109,15 @@ public class DcaBacktestService {
         if (!StrategyType.DCA.availableTickers().contains(command.ticker())) {
             throw new IllegalArgumentException("이 전략이 지원하지 않는 종목입니다.");
         }
-        if (command.seed() != null && command.seed().signum() < 0) {
+        if (command.seed().signum() < 0) {
             throw new IllegalArgumentException("예수금은 0 이상이어야 합니다.");
         }
-        int holdings = BootstrapPosition.validate(command.initialHoldings() == null ? null : BigDecimal.valueOf(command.initialHoldings()),
+        int holdings = BootstrapPosition.validate(BigDecimal.valueOf(command.initialHoldings()),
                 command.initialAvgPrice()).intValueExact(); // 정수 보유
         if (command.from().isAfter(command.to())) {
             throw new IllegalArgumentException("시작일이 종료일보다 늦을 수 없습니다.");
         }
-        boolean hasSeed = command.seedOrZero().signum() > 0;
+        boolean hasSeed = command.seed().signum() > 0;
         boolean hasBuyRule = command.config().rules().stream().anyMatch(r -> r.direction() == OrderDirection.BUY);
         // 회차마다 입금이면 매수 규칙이 돈을 넣는다 — 시드·보유 없이도 시작할 수 있다
         boolean deposits = command.cashFlowModeOrDefault() == DcaCashFlowMode.DEPOSIT_PER_ROUND && hasBuyRule;

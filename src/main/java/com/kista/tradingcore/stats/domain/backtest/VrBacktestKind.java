@@ -34,7 +34,7 @@ final class VrBacktestKind extends BacktestKind {
         this.detail = vrDetail(command);
         this.value = BacktestEngine.initialVrValue(command, firstCandle.close());
         this.cycleStartDate = firstCandle.date();
-        this.poolLimit = StrategyVrDetail.poolLimitOf(command.seedOrZero(), detail.poolLimitRateAt(0));
+        this.poolLimit = StrategyVrDetail.poolLimitOf(command.seed(), detail.poolLimitRateAt(0));
     }
 
     @Override
