@@ -80,7 +80,7 @@ public class TradingOpenScheduler {
     // 반환: 판정표 결과(재개기가 Run이면 바로 재개한다). 실패는 alertOnFail이면 관리자 알림, 아니면 로그만 남기고 null
     private synchronized TradingBatchStep.Decision register(LocalDate tradeDate, boolean alertOnFail) {
         try {
-            TradingBatchStep.Decision decision = openStep(tradeDate);
+            TradingBatchStep.Decision decision = openStep(tradeDate, TradingBatchStep.Trigger.AUTOMATIC);
             Instant openAt = decision instanceof TradingBatchStep.Decision.Reserve reserve ? reserve.fireAt() : null;
             Reservation existing = reservations.get(tradeDate);
             if (existing != null) {
@@ -141,13 +141,25 @@ public class TradingOpenScheduler {
         }
     }
 
-    // 수동 트리거 — 세션·시각·체크포인트를 보지 않고 즉시 실행(판정표 MANUAL OPEN_PLACE = 항상 Run)
+    // 수동 트리거 — 개장 접수 창 안에서만 체크포인트와 무관하게 실행한다. 창 밖·휴장이면 접수하지 않고 관리자에게 알린다(락 획득 뒤 판정)
     public void runNow() throws InterruptedException {
         LocalDate tradeDate = KstTradeDates.nextTradeDate(ZonedDateTime.now(clock.withZone(TimeZones.KST)));
-        serialExecutor.run(() -> schedulerLockService.tryRunJob(TradingBatchJob.OPEN.lockName(), LOCK_TTL, () ->
-                jobRunner.run("장 개시 스케쥴러 수동",
-                        () -> contextFactory.buildAll(strategyPort.findAllActive(userProfilePort.findActiveUserIds())),
-                        contexts -> useCase.placeOpen(contexts, tradeDate))));
+        serialExecutor.run(() -> schedulerLockService.tryRunJob(TradingBatchJob.OPEN.lockName(), LOCK_TTL, () -> {
+            switch (openStep(tradeDate, TradingBatchStep.Trigger.MANUAL)) {
+                case TradingBatchStep.Decision.Run _ -> { }
+                case TradingBatchStep.Decision.Missed missed -> {
+                    alert(missed.alert());
+                    return false;
+                }
+                default -> {
+                    alert("[개장 접수 불가] 휴장 — 거래일 " + tradeDate);
+                    return false;
+                }
+            }
+            return jobRunner.run("장 개시 스케쥴러 수동",
+                    () -> contextFactory.buildAll(strategyPort.findAllActive(userProfilePort.findActiveUserIds())),
+                    contexts -> useCase.placeOpen(contexts, tradeDate));
+        }));
     }
 
     // 재기동 재개 — 이전 프로세스 락을 인수해 개장 배치 재실행 (AT_OPEN slot 멱등, 개장 뒤라 즉시 접수)
@@ -196,17 +208,17 @@ public class TradingOpenScheduler {
         }
     }
 
-    // 판정표의 OPEN_PLACE 자동 판정 — 세션·체크포인트·현재 시각만 본다
-    TradingBatchStep.Decision openStep(LocalDate tradeDate) {
+    // 판정표의 OPEN_PLACE 판정 — 세션·체크포인트·현재 시각만 본다
+    private TradingBatchStep.Decision openStep(LocalDate tradeDate, TradingBatchStep.Trigger trigger) {
         return new TradingBatchStep(TradingBatchStep.Kind.OPEN_PLACE, tradeDate).decide(
                 marketCalendarPort.findSession(tradeDate), batchRunPort.findPhase(TradingBatchJob.OPEN, tradeDate),
-                clock.instant(), TradingBatchStep.Trigger.AUTOMATIC);
+                clock.instant(), trigger);
     }
 
     // 세션 조회 실패는 옛 canRun 문구로 관리자 알림 후 null
     private TradingBatchStep.Decision openStepOrReport(LocalDate tradeDate) {
         try {
-            return openStep(tradeDate);
+            return openStep(tradeDate, TradingBatchStep.Trigger.AUTOMATIC);
         } catch (Exception e) {
             report("개장 세션 조회 실패 — " + tradeDate, e);
             return null;

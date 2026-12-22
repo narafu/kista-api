@@ -546,6 +546,26 @@ class TradingCloseSchedulerTest {
 
     // --- 보류된 마감 리포트 매시 재시도 — DATE 세션 마감 05:00 KST(= 10-06T20:00Z), 재시도는 05:40 KST부터 ---
 
+    // 마감 접수가 끝나지 않은 날 — 접수된 주문은 리포트하되 핑은 보내지 않아 접수 누락이 가려지지 않게 한다
+    @Test
+    void 접수가_끝나지_않은_날의_리포트는_관리자에게_알리고_핑을_보내지_않는다() throws InterruptedException {
+        when(strategyPort.findAllActive(ACTIVE_USER_IDS)).thenReturn(List.of());
+        when(contextFactory.buildAll(any())).thenReturn(List.of());
+
+        reconcileAt(RETRY_FROM, TradingBatchPhase.PLACING);
+        ArgumentCaptor<Runnable> callback = ArgumentCaptor.forClass(Runnable.class);
+        verify(taskScheduler).schedule(callback.capture(), eq(RETRY_FROM));
+        callback.getValue().run();
+
+        verify(useCase).reportClose(List.of(), DATE, false, true);
+        verify(errorReportPort).reportError(argThat(e -> e.getMessage().contains("[마감 접수 미완료]")));
+
+        // 조기 마감일은 리포트가 하트비트 슬롯(04:35)보다 먼저 DONE을 남긴다 — 그래도 핑하지 않는다
+        when(batchRunPort.findPhase(any(), eq(DATE))).thenReturn(Optional.of(TradingBatchPhase.DONE));
+        scheduler.pingHeartbeatSlot();
+        verify(heartbeatPort, never()).pingClose();
+    }
+
     private static final Instant RETRY_FROM = Instant.parse("2026-10-06T20:40:00Z");
 
     private void reconcileAt(Instant at, TradingBatchPhase phase) {

@@ -61,6 +61,8 @@ public class TradingCloseScheduler {
     private final TradingBatchSerialExecutor serialExecutor;
     private final Map<LocalDate, Reservation> reservations = new HashMap<>(); // 거래일별 접수(CLOSE_PLACE) 메모리 예약 — 재기동 시 TradingBatchResumer·reconcile이 재등록
     private final Map<LocalDate, Reservation> reportReservations = new HashMap<>(); // 거래일별 리포트(CLOSE_REPORT) 메모리 예약 — 재등록 경로는 접수 예약과 같다
+    // ponytail: 접수가 끝나지 않은 날 — 리포트가 DONE을 남겨도 하트비트 슬롯이 핑하지 않게 한다. 메모리라 조기 마감일 리포트~04:35 사이 재기동이면 잊는다(관리자 알림은 이미 갔다)
+    private final Set<LocalDate> placementMissedDays = ConcurrentHashMap.newKeySet();
     private final Set<LocalDate> cutoffAlerted = ConcurrentHashMap.newKeySet(); // 리포트 미반영 거래일 알림을 프로세스당 1회로
     private ScheduledFuture<?> reportRetry; // 보류된 마감 리포트 재시도 1회분 — 끝나기 전 매시 보정이 겹쳐 예약하지 않게
 
@@ -98,27 +100,28 @@ public class TradingCloseScheduler {
         alertUnreportedPastDay(today.minusDays(1));
     }
 
-    // 보류된 리포트가 그 거래일 KST 자정을 넘겨 끝난 경우(CLOSE_REPORT 창 밖, PLACED 그대로) — 매시 보류 알림이 멈추고 조용해지므로 1회 알린다.
+    // 리포트가 끝나지 않은 채 그 거래일 KST 자정을 넘긴 경우(CLOSE_REPORT 창 밖, DONE 아님) — 매시 알림이 멈추고 조용해지므로 1회 알린다.
     // 그날 체결은 원장에 없고, 해당 전략은 TradingService가 다음 배치부터 계획에서 뺀다. 프로세스당 1회(재기동 뒤 한 번 더 올 수 있다)
     private void alertUnreportedPastDay(LocalDate tradeDate) {
         try {
             if (cutoffAlerted.contains(tradeDate)) return;
-            if (batchRunPort.findPhase(TradingBatchJob.CLOSE, tradeDate).orElse(null) != TradingBatchPhase.PLACED) return;
+            TradingBatchPhase phase = batchRunPort.findPhase(TradingBatchJob.CLOSE, tradeDate).orElse(null);
+            if (phase == null || phase == TradingBatchPhase.DONE) return; // 휴장일·배치가 돌지 않은 날은 행이 없다
             cutoffAlerted.add(tradeDate);
-            alert("[마감 리포트 미반영] " + tradeDate + " 확정 종가 없이 거래일이 지나 그날 체결이 원장에 없습니다 — 해당 전략은 다음 배치부터 주문하지 않습니다");
+            alert("[마감 리포트 미반영] " + tradeDate + " 마감 리포트가 끝나지 않은 채 거래일이 지났습니다 — 그날 접수 주문이 있는데 리포트되지 않은 전략은 다음 배치부터 주문하지 않습니다");
         } catch (Exception e) {
             report("지난 거래일 리포트 상태 확인 실패 (거래일 " + tradeDate + ")", e);
         }
     }
 
-    // 확정 종가가 없어 보류된 마감 리포트(DONE 없이 PLACED) 재시도 — 같은 날 개장 배치 전에 체결을 원장에 반영하려고 매시 한 번 예약한다
+    // 끝나지 않은 마감 리포트(DONE 아님 — 확정 종가 보류·전략별 실패·접수 중단) 재시도 — 같은 날 개장 배치 전에 체결을 원장에 반영하려고 매시 한 번 예약한다
     private synchronized void retryDeferredReport(LocalDate today) {
         try {
             var session = marketCalendarPort.findSession(today);
             if (session.isEmpty() || clock.instant().isBefore(session.get().closeAt().plus(REPORT_RETRY_AFTER))) return;
-            if (batchRunPort.findPhase(TradingBatchJob.CLOSE, today).orElse(null) != TradingBatchPhase.PLACED) return;
+            if (batchRunPort.findPhase(TradingBatchJob.CLOSE, today).orElse(null) == TradingBatchPhase.DONE) return;
             if (reportRetry != null && !reportRetry.isDone()) return;
-            log.info("보류된 마감 리포트 재시도 예약 — 거래일 {}", today);
+            log.info("끝나지 않은 마감 리포트 재시도 예약 — 거래일 {}", today);
             scheduleReportRetry(today, clock.instant());
         } catch (Exception e) {
             report("마감 리포트 재시도 예약 실패 (거래일 " + today + ")", e);
@@ -153,7 +156,8 @@ public class TradingCloseScheduler {
         try {
             LocalDate today = LocalDate.now(clock.withZone(TimeZones.KST));
             boolean noBatchPending = marketCalendarPort.findSession(today).isEmpty()
-                    || batchRunPort.findPhase(TradingBatchJob.CLOSE, today).orElse(null) == TradingBatchPhase.DONE;
+                    || batchRunPort.findPhase(TradingBatchJob.CLOSE, today).orElse(null) == TradingBatchPhase.DONE
+                            && !placementMissedDays.contains(today);
             if (noBatchPending) heartbeatPort.pingClose();
         } catch (RuntimeException e) {
             log.warn("마감 하트비트 판정 실패 — 핑 생략: {}", e.getMessage());
@@ -357,14 +361,15 @@ public class TradingCloseScheduler {
         return true;
     }
 
-    // CLOSE_REPORT 실행 — 판정표가 Run이면 리포트, 거래일이 지났으면 관리자 알림, 그 밖(휴장·완료·접수 미완료·리포트 시각 전)은 넘긴다
+    // CLOSE_REPORT 실행 — 판정표가 Run이면 리포트, 거래일이 지났으면 관리자 알림, 그 밖(휴장·완료·리포트 시각 전)은 넘긴다
     private void runReport(LocalDate tradeDate, ReportRun run) throws InterruptedException {
+        boolean placementMissed = false; // 마감 접수가 끝나지 않은 날 — 이미 접수된 주문만 리포트한다
         switch (reportStep(tradeDate)) {
             case TradingBatchStep.Decision.Missed missed -> {
                 alert(missed.alert());
                 return;
             }
-            case TradingBatchStep.Decision.Run _ -> { }
+            case TradingBatchStep.Decision.Run decision -> placementMissed = decision.warnInterrupted();
             // 예약이 벽시계보다 조금 일찍 발화했으면(EARLY_FIRE_TOLERANCE와 같은 이유) 그 시각에 다시 예약한다 — 그냥 넘기면 매시 보정(+40분)까지 리포트가 밀린다
             case TradingBatchStep.Decision.Reserve reserve when run == ReportRun.SCHEDULED -> {
                 // 최소 1초 뒤 — 예약기 시계와 판정 시계가 어긋나도 즉시 재발화가 반복되지 않게
@@ -376,6 +381,10 @@ public class TradingCloseScheduler {
                 return;
             }
         }
+        if (placementMissed) {
+            placementMissedDays.add(tradeDate);
+            alert("[마감 접수 미완료] 거래일 " + tradeDate + " — 마감 접수가 끝나지 않아 이미 접수된 주문만 리포트합니다. 미접수 전략은 수동 확인 필요");
+        }
         boolean scheduled = run == ReportRun.SCHEDULED;
         Set<StrategyTicker> deferred = new TreeSet<>();
         SchedulerJobRunner.Action<BatchContext> report =
@@ -386,7 +395,7 @@ public class TradingCloseScheduler {
                 : jobRunner.run("마감 리포트 재개", () -> contextFactory.buildAll(closeBatchStrategies()), report);
         // 예약 리포트에서 확정 종가가 빠진 종목은 10분 뒤 1회 다시 리포트한다(그때도 없으면 보류 알림 후 매시 보정)
         if (scheduled && !deferred.isEmpty()) scheduleReportRetry(tradeDate, clock.instant().plus(CLOSE_RETRY_DELAY));
-        if (completed) heartbeatPort.pingClose(); // 실패·인터럽트 시 미발송 — dead-man's switch가 실패도 감지
+        if (completed && !placementMissed) heartbeatPort.pingClose(); // 실패·인터럽트·접수 미완료 시 미발송 — dead-man's switch가 실패도 감지
     }
 
     // 판정표의 CLOSE_REPORT 판정 — 세션·체크포인트·현재 시각만 본다

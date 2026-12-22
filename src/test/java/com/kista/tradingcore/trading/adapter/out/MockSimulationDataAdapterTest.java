@@ -1,52 +1,68 @@
 package com.kista.tradingcore.trading.adapter.out;
 
-import com.kista.tradingcore.trading.application.port.output.StrategyPort;
-import com.kista.tradingcore.broker.domain.model.StrategyRefLite;
-import com.kista.tradingcore.trading.domain.model.Strategy;
 import com.kista.shared.kernel.StrategyTicker;
-import com.kista.shared.kernel.StrategyType;
+import com.kista.tradingcore.broker.domain.model.PlacedOrderView;
+import com.kista.tradingcore.broker.domain.model.StrategyRefLite;
 import com.kista.tradingcore.trading.application.port.output.CyclePositionPort;
 import com.kista.tradingcore.trading.application.port.output.OrderPort;
-import com.kista.tradingcore.trading.application.port.output.StrategyCyclePort;
+import com.kista.tradingcore.trading.application.port.output.StrategyPort;
+import com.kista.tradingcore.trading.domain.model.Order;
+import com.kista.tradingcore.trading.domain.model.OrderStatus;
+import com.kista.tradingcore.trading.domain.model.Strategy;
+import com.kista.tradingcore.trading.domain.model.StrategyStatus;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.extension.ExtendWith;
-import org.mockito.Mock;
-import org.mockito.junit.jupiter.MockitoExtension;
 
+import java.math.BigDecimal;
+import java.time.LocalDate;
 import java.util.List;
 import java.util.UUID;
 
-import static org.assertj.core.api.Assertions.assertThat;
-import static org.mockito.Mockito.when;
 import static com.kista.tradingcore.support.TradingFixtures.aStrategy;
+import static com.kista.tradingcore.support.TradingFixtures.anOrder;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
-// broker↔strategy-config 순환 해소로 추가된 findStrategiesByAccountId 매핑만 검증 — 나머지 메서드는 기존 통합 테스트가 간접 커버
-@ExtendWith(MockitoExtension.class)
 class MockSimulationDataAdapterTest {
 
-    @Mock OrderPort orderPort;
-    @Mock CyclePositionPort cyclePositionPort;
-    @Mock StrategyCyclePort strategyCyclePort;
-    @Mock StrategyPort strategyPort;
+    private static final UUID ACCOUNT_ID = UUID.randomUUID();
+    private static final LocalDate DATE = LocalDate.of(2026, 7, 25);
 
-    private MockSimulationDataAdapter adapter() {
-        return new MockSimulationDataAdapter(orderPort, cyclePositionPort, strategyCyclePort, strategyPort);
+    private final OrderPort orderPort = mock(OrderPort.class);
+    private final StrategyPort strategyPort = mock(StrategyPort.class);
+    private final MockSimulationDataAdapter adapter =
+            new MockSimulationDataAdapter(orderPort, mock(CyclePositionPort.class), strategyPort);
+
+    private final Strategy archived = strategy(StrategyStatus.ARCHIVED);
+    private final Strategy active = strategy(StrategyStatus.ACTIVE);
+
+    // 보관 전략이 목록 앞에 있어도 활성 전략 주문이 빠지지 않고, 이미 체결 기록된 주문도 재시도에서 다시 보인다
+    @Test
+    void 접수_주문은_전략_상태와_체결_기록_여부에_상관없이_돌려주고_취소와_미접수는_뺀다() {
+        when(strategyPort.findByAccountIdAndTicker(ACCOUNT_ID, StrategyTicker.SOXL)).thenReturn(List.of(archived, active));
+        when(orderPort.findByStrategyId(archived.id(), DATE, DATE)).thenReturn(List.of(order("A", OrderStatus.PLACED)));
+        when(orderPort.findByStrategyId(active.id(), DATE, DATE)).thenReturn(List.of(
+                order("B", OrderStatus.PLACED), order("C", OrderStatus.FILLED),
+                order("D", OrderStatus.CANCELLED), order(null, OrderStatus.PLANNED)));
+
+        assertThat(adapter.findSubmittedOrders(ACCOUNT_ID, StrategyTicker.SOXL, DATE))
+                .extracting(PlacedOrderView::externalOrderId).containsExactly("A", "B", "C");
     }
 
+    // 보관 전략의 예수금·보유가 모의 잔고에 합산되지 않는다
     @Test
-    void findStrategiesByAccountId_mapsStrategyToStrategyRefLite() {
-        UUID accountId = UUID.randomUUID();
-        UUID strategyId = UUID.randomUUID();
-        Strategy strategy = aStrategy()
-                .id(strategyId)
-                .accountId(accountId)
-                .type(StrategyType.VR)
-                .ticker(StrategyTicker.TQQQ)
-                .build();
-        when(strategyPort.findByAccountId(accountId)).thenReturn(List.of(strategy));
+    void findStrategiesByAccountId_mapsStrategyToStrategyRefLite_보관_전략은_뺀다() {
+        when(strategyPort.findByAccountId(ACCOUNT_ID)).thenReturn(List.of(archived, active));
 
-        List<StrategyRefLite> result = adapter().findStrategiesByAccountId(accountId);
+        assertThat(adapter.findStrategiesByAccountId(ACCOUNT_ID))
+                .containsExactly(new StrategyRefLite(active.id(), StrategyTicker.SOXL));
+    }
 
-        assertThat(result).containsExactly(new StrategyRefLite(strategyId, StrategyTicker.TQQQ));
+    private static Strategy strategy(StrategyStatus status) {
+        return aStrategy().id(UUID.randomUUID()).accountId(ACCOUNT_ID).ticker(StrategyTicker.SOXL).status(status).build();
+    }
+
+    private static Order order(String externalOrderId, OrderStatus status) {
+        return anOrder().accountId(ACCOUNT_ID).orderLeg("BUY_LOC").quantity(BigDecimal.ONE).tradeDate(DATE).status(status).externalOrderId(externalOrderId).build();
     }
 }

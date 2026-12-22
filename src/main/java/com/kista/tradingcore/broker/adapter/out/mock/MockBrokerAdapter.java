@@ -86,18 +86,16 @@ public class MockBrokerAdapter implements PortfolioPort, MarginPort, SellableQua
     }
 
     // --- ExecutionPort — 체결 시뮬레이션 코어 ---
-    // MOC: 항상 체결(종가) / MOO: 체결가 시가(매수는 시가<=캡 지정가일 때만) / LOC: 매수는 종가<=지정가, 매도는 종가>=지정가 (체결가는 종가)
+    // MOO·MOC 매도: 항상 체결(시가·종가). 매수는 DCA 캡 지정가를 달고 오므로 실제 접수 방식대로 본다 —
+    // MOO 매수는 개장 뒤 지정가로 접수돼 LIMIT과 같고, MOC 매수는 종가 지정가로 접수돼 LOC와 같다
+    // LOC: 매수는 종가<=지정가, 매도는 종가>=지정가 (체결가는 종가)
     // LIMIT: 일봉 OHLC 터치로 판정 — 매수는 저가<=지정가(체결가 min(지정가, 시가)), 매도는 고가>=지정가(체결가 max(지정가, 시가))
-    // (LIMIT은 백테스트 FillSimulator.simulate와 동일 규칙. MOC 매수는 백테스트만 캡 지정가로 막는다 — 모의계좌 MOC 매수 캡은 별도 과제)
+    // (백테스트 FillSimulator.simulate와 동일 규칙)
     // ponytail: 장중 접수 주문도 시가·장중 터치 혜택을 받음 — 접수 시각 이후 분봉으로 판정하면 개선 가능
     @Override
     public List<Execution> getExecutions(LocalDate from, LocalDate to, StrategyTicker ticker, BrokerAccountRef account) {
         // 실제 호출부(TradingReporter)는 항상 from==to(당일)로만 호출 — to를 거래일로 사용
-        // cycleId로 스코프 — account+ticker만으로 조회하면 사이클 롤오버 당일 종료된 이전 사이클의
-        // 잔류 PLACED 주문(취소 실패 등)이 새 사이클의 체결에 잘못 합산될 수 있어 활성 사이클 격리 조회를 재사용한다
-        StrategyRefLite strategy = resolveStrategy(account, ticker);
-        UUID cycleId = mockSimulationDataPort.findActiveCycleId(strategy.id());
-        List<PlacedOrderView> placed = mockSimulationDataPort.findPlacedOrders(cycleId, to);
+        List<PlacedOrderView> placed = mockSimulationDataPort.findSubmittedOrders(account.id(), ticker, to);
         if (placed.isEmpty()) return List.of();
 
         // 일봉은 호출당 1회 조회 — 확정 봉이 없으면 현재가로 대신하지 않고 예외(주문 상태를 바꾸지 않는다)
@@ -110,7 +108,7 @@ public class MockBrokerAdapter implements PortfolioPort, MarginPort, SellableQua
             if (!fills(order, candle)) continue; // 미체결 — TradingReporter.markFilledOrders가 CANCELLED로 기록
             BigDecimal fillPrice = switch (order.orderType()) {
                 case LIMIT, LIMIT_VWAP -> limitFillPrice(order, candle);
-                case MOO -> candle.open(); // 장개시 시장가 — 시가 체결
+                case MOO -> cappedMarketBuy(order) ? limitFillPrice(order, candle) : candle.open(); // 캡 있는 매수는 지정가 체결, 그 외 시가
                 default -> candle.close(); // MOC/LOC — 종가 체결
             };
             executions.add(Execution.ofManualFill(to, ticker, order.direction(), order.quantity(), fillPrice, order.externalOrderId()));
@@ -122,13 +120,17 @@ public class MockBrokerAdapter implements PortfolioPort, MarginPort, SellableQua
     // 동일 로직을 broker 소유 타입(PlacedOrderView/BrokerCandle)으로 재구현한다(PersistenceSupport/DstInfo 부분 복제와 동일 기준)
     private static boolean fills(PlacedOrderView order, BrokerCandle candle) {
         boolean buy = order.direction() == OrderDirection.BUY;
-        // MOO 매수는 DCA 캡 지정가를 달고 온다 — 운영처럼 시가가 캡을 넘으면 미체결
-        if (order.orderType() == OrderType.MOO) return !buy || order.price() == null || candle.open().compareTo(order.price()) <= 0;
-        if (order.orderType() == OrderType.MOC) return true; // 시장가 — 항상 체결
+        if (order.orderType() == OrderType.MOO) return !cappedMarketBuy(order) || candle.low().compareTo(order.price()) <= 0;
+        if (order.orderType() == OrderType.MOC) return !cappedMarketBuy(order) || candle.close().compareTo(order.price()) <= 0;
         if (order.orderType() == OrderType.LIMIT || order.orderType() == OrderType.LIMIT_VWAP) { // VWAP도 지정가로 근사
             return buy ? candle.low().compareTo(order.price()) <= 0 : candle.high().compareTo(order.price()) >= 0; // 저가/고가 터치
         }
         return buy ? candle.close().compareTo(order.price()) <= 0 : candle.close().compareTo(order.price()) >= 0; // LOC: 종가 기준
+    }
+
+    // 캡 지정가를 단 시장가 매수(DCA) — 캡을 넘으면 체결되지 않는다
+    private static boolean cappedMarketBuy(PlacedOrderView order) {
+        return order.direction() == OrderDirection.BUY && order.price() != null && order.price().signum() > 0;
     }
 
     // LIMIT 체결가 — 시가가 지정가보다 유리하게 열리면 시가, 아니면 지정가

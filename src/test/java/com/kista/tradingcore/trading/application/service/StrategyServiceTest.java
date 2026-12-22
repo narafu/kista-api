@@ -147,6 +147,8 @@ class StrategyServiceTest {
             .startDate(LocalDate.now(FIXED))
             .build();
 
+    private final AccountBudgetLock budgetLock = new AccountBudgetLock(); // 시드 수정·배치 공용 계좌 락
+
     @BeforeEach
     void setUp() {
         lenient().when(strategyPort.archiveIfPaused(any())).thenReturn(true); // 보관 확정 기본 성공
@@ -202,7 +204,9 @@ class StrategyServiceTest {
                 new StrategyStateWriter(strategyPort),
                 orderPort, batchRunPort, minSeedGuard,
                 new StrategyUpdateWriter(strategyPort, accountPort, strategyCyclePort, cyclePositionPort, cycleCapitalEventPort,
-                        detailAssembler, eventPublisher, FIXED, batchRunPort, orderPort, marketCalendarPort),
+                        detailAssembler, eventPublisher, FIXED, batchRunPort, orderPort, marketCalendarPort,
+                        new StrategyLedgerBudget(cyclePositionPort, orderPort, batchRunPort, null)),
+                budgetLock,
                 FIXED);
         lenient().when(orderCancelService.cancelOpenOrders(any(), any())).thenReturn(new CancelResult(0, 0));
         for (StrategyType type : StrategyType.values()) {
@@ -1112,6 +1116,55 @@ class StrategyServiceTest {
         assertThat(event.getValue().holdingsDelta()).isEqualByComparingTo("0");
         assertThat(event.getValue().principalDelta()).isEqualByComparingTo("2000");
         verify(eventPublisher).publishEvent(new StrategyCapitalChangedEvent(USER_ID));
+    }
+
+    @Test
+    @DisplayName("update() 예수금을 체결 전 매수 주문 금액보다 적게 줄이면 거절하고, 같으면 허용한다")
+    void update_seed_belowCommittedBuys_rejected() {
+        stubSeedUpdate(CYCLE);
+        Order buy = anOrder().accountId(ACCOUNT_ID).strategyCycleId(CYCLE_ID).direction(OrderDirection.BUY)
+                .quantity(BigDecimal.valueOf(3)).price(new BigDecimal("200.00")).build();
+        LocalDate today = LocalDate.now(FIXED);
+        when(orderPort.findPlannedOrPlacedByCycleAndDate(eq(CYCLE_ID), any()))
+                .thenAnswer(i -> today.equals(i.getArgument(1)) ? List.of(buy) : List.of());
+
+        assertThatThrownBy(() -> strategyService.update(STRATEGY_ID, USER_ID, new UpdateStrategyCommand(null, new BigDecimal("599.99"))))
+                .isInstanceOf(FieldRejectedException.class).hasMessageContaining("$600.00");
+        verify(cyclePositionPort, never()).updateBalance(any(), any());
+
+        strategyService.update(STRATEGY_ID, USER_ID, new UpdateStrategyCommand(null, new BigDecimal("600.00")));
+        verify(strategyCyclePort).updateStartAmount(CYCLE_ID, new BigDecimal("600.00"));
+    }
+
+    @Test
+    @DisplayName("update() 예수금 증액은 체결 전 매수 주문 금액보다 적어도 허용한다")
+    void update_seed_increase_notCheckedAgainstCommittedBuys() {
+        stubSeedUpdate(CYCLE); // 예수금 1000
+        Order buy = anOrder().accountId(ACCOUNT_ID).strategyCycleId(CYCLE_ID).direction(OrderDirection.BUY)
+                .quantity(BigDecimal.valueOf(6)).price(new BigDecimal("200.00")).build(); // 약정 1200
+        lenient().when(orderPort.findPlannedOrPlacedByCycleAndDate(eq(CYCLE_ID), any())).thenReturn(List.of(buy));
+
+        strategyService.update(STRATEGY_ID, USER_ID, new UpdateStrategyCommand(null, new BigDecimal("1100")));
+
+        verify(strategyCyclePort).updateStartAmount(CYCLE_ID, new BigDecimal("1100"));
+    }
+
+    @Test
+    @DisplayName("update() 시드 수정은 배치가 같은 계좌의 원장 판정~주문 저장 락을 쥔 동안 기다린다")
+    void update_seed_waitsForAccountBudgetLock() throws Exception {
+        stubSeedUpdate(CYCLE);
+        Thread request = Thread.ofVirtual().unstarted(() ->
+                strategyService.update(STRATEGY_ID, USER_ID, new UpdateStrategyCommand(null, new BigDecimal("500"))));
+
+        budgetLock.call(ACCOUNT_ID, () -> {
+            request.start();
+            request.join(java.time.Duration.ofMillis(300));
+            verify(cyclePositionPort, never()).updateBalance(any(), any());
+            return null;
+        });
+        request.join(java.time.Duration.ofSeconds(5));
+
+        verify(strategyCyclePort).updateStartAmount(CYCLE_ID, new BigDecimal("500"));
     }
 
     @Test

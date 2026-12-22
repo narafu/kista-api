@@ -18,9 +18,9 @@ Spring Modulith 모듈(CLOSED) — 주문생성 커널(순수 계산). `domain/m
 ### DCA 전략 (`DcaCycleOrderStrategy`)
 - 공통 `plan`(규칙마다 `decideRule` → `Planned`/`Skipped`). `needsCapCheck=false`.
 - BUY 부족 정책은 `decideRule`이 `DcaRuleInputs.availableCash`(원장 예수금 잔여)로 직접 판정한다: 가용 수량 = `floor(가용 / 캡가)`. REJECT는 부족하면 `INSUFFICIENT_BALANCE` skip, PARTIAL은 가용 수량으로 축소(1주도 못 사면 `INSUFFICIENT_BALANCE`). `plan()`이 앞 규칙의 BUY(수량 × 캡가)를 뒤 규칙 가용에서 빼 규칙 합계가 가용을 넘지 않게 한다(SELL의 `plannedSell`과 같은 방식).
-- `availableCash`·SELL 상한 `sellableAfterReserved`가 null이면 "원장 조회 실패" `DATA_UNAVAILABLE` skip이다(상한 없음 값은 없다). SELL 상한은 수집기가 원장 보유 − 기존 SELL − 취소된 접수 SELL 체결분으로 계산하고 브로커는 조회하지 않는다.
-- 판정 순서(`decideRule`): ① 데이터(종가·원장·SELL 상한·모든 지표 계산 가능 여부) → ② 조건 AND(입력 순서, 처음 실패한 조건이 `CONDITION_NOT_MET`와 뒤집힌 연산자 detail을 남긴다) → ③ `NO_HOLDINGS`/`INSUFFICIENT_HOLDINGS`(SELL, 원장 보유 기준) → ④ `BELOW_ONE_SHARE`. AVG_PRICE는 보유 0주일 때 BUY는 통과하고 SELL은 통과 후 `NO_HOLDINGS`로 막힌다.
-- FEAR_GREED는 CNN 값을 쓴다.
+- SELL 상한 `sellableAfterReserved`는 수집기가 `StrategyLedgerBudget.withdrawableShares`(주식 인출과 같은 식)로 계산하고 브로커는 조회하지 않는다. 원장은 항상 있다(없으면 잔고 로드가 계획 전에 실패한다). 앞 규칙이 쓴 상한은 `decideRule(in, plannedBefore)`로 넘긴다.
+- 판정 순서(`decideRule`): ① 데이터(종가·모든 지표 계산 가능 여부) → ② 조건 AND(입력 순서, 처음 실패한 조건이 `CONDITION_NOT_MET`와 뒤집힌 연산자 detail을 남긴다) → ③ 수량(`sizeSell`: `NO_HOLDINGS` → `BELOW_ONE_SHARE` → `INSUFFICIENT_HOLDINGS`, `sizeBuy`: `BELOW_ONE_SHARE` → `INSUFFICIENT_BALANCE`). AVG_PRICE는 보유 0주일 때 BUY는 통과하고 SELL은 통과 후 `NO_HOLDINGS`로 막힌다.
+- FEAR_GREED는 CNN 값을 쓴다. AT_OPEN은 배치 시점 실시간 값(실패하면 직전 장 마감 뒤 스냅샷), AT_CLOSE는 직전 장 마감 뒤 스냅샷만 쓴다(백테스트와 같은 값, 2026-12-21 사용자 결정) — market `FearGreedLatestService`.
 
 ## 테스트 패턴
 - `currentRound`(double) 단언: 정확한 정수는 `isEqualTo(5.0)`, 소수점은 `isCloseTo(1.33, within(0.01))`

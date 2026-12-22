@@ -58,7 +58,10 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doReturn;
+import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -79,9 +82,10 @@ class DcaPlanInputCollectorTest {
     DcaExecutionPort executionPort = mock(DcaExecutionPort.class);
     com.kista.tradingcore.trading.application.port.output.TradingBatchRunPort batchRunPort =
             mock(com.kista.tradingcore.trading.application.port.output.TradingBatchRunPort.class); // isReported 기본 false
-    StrategyLedgerBudget ledgerBudget = mock(StrategyLedgerBudget.class); // BUY 가용 = 원장 예수금 잔여
+    // BUY 가용(remaining)만 stub하고 취소 SELL 판정은 실제 로직을 태운다
+    StrategyLedgerBudget ledgerBudget = spy(new StrategyLedgerBudget(null, orderPort, batchRunPort, null));
     DcaPlanInputCollector collector = new DcaPlanInputCollector(calendar, marketData, fearGreedPort, orderPort,
-            dcaDetailPort, executionPort, ledgerBudget, batchRunPort);
+            dcaDetailPort, executionPort, ledgerBudget);
     DcaCycleOrderStrategy kernel = new DcaCycleOrderStrategy();
     DcaCollected collected; // 직전 plan() 호출의 수집 결과 — 복구 대상 단언용
 
@@ -106,7 +110,7 @@ class DcaPlanInputCollectorTest {
                 .startDate(LocalDate.of(2026, 10, 1))
                 .build();
         ctx = new BatchContext(strategy, cycle, account, TradingFixtures.tradingUserProfile(account.userId()));
-        when(ledgerBudget.remaining(any(), eq(TRADE_DATE))).thenReturn(new BigDecimal("100000")); // 기본: BUY 가용 충분
+        doReturn(new BigDecimal("100000")).when(ledgerBudget).remaining(any(), eq(TRADE_DATE)); // 기본: BUY 가용 충분
         when(calendar.usSessionDateOf(TRADE_DATE)).thenReturn(US_SESSION);
         when(calendar.isUsSessionOpen(any())).thenReturn(true);
         when(executionPort.find(any(), any(), eq(TRADE_DATE))).thenReturn(Optional.empty());
@@ -295,7 +299,7 @@ class DcaPlanInputCollectorTest {
                 .filledQuantity(filledQuantity)
                 .filledPrice(filledQuantity == null ? null : new BigDecimal("91.48"))
                 .build();
-        when(orderPort.findByStrategyId(ctx.strategy().id(), TRADE_DATE, TRADE_DATE)).thenReturn(List.of(cancelled));
+        when(orderPort.findCancelledByCycleAndDate(ctx.currentCycle().id(), TRADE_DATE)).thenReturn(List.of(cancelled));
     }
 
     @Test
@@ -470,20 +474,32 @@ class DcaPlanInputCollectorTest {
     }
 
     @Test
-    void fear_greed_condition_uses_latest_value() {
+    void at_close_fear_greed_uses_snapshot_after_last_close_not_live_value() {
         fearGreedDca("25");
-        when(fearGreedPort.latest()).thenReturn(Optional.of(new BigDecimal("20.00")));
+        when(fearGreedPort.afterLastClose()).thenReturn(Optional.of(new BigDecimal("20.00")));
 
         List<PlannedOrder> plan = plan(EnumSet.of(OrderTiming.AT_CLOSE), List.of(), null, ledger);
 
         assertThat(plan).isNotEmpty();
+        verify(fearGreedPort).afterLastClose();
+        verify(fearGreedPort, never()).latest();
+    }
+
+    @Test
+    void at_open_fear_greed_uses_latest_value() {
+        dcaWith(OrderDirection.BUY, OrderType.MOO, new DcaCondition(DcaIndicator.FEAR_GREED, DcaOperator.LTE, null, new BigDecimal("25")));
+        when(fearGreedPort.latest()).thenReturn(Optional.of(new BigDecimal("20.00")));
+
+        collector.collect(ctx, TRADE_DATE, EnumSet.of(OrderTiming.AT_OPEN), List.of(), null, ledger);
+
         verify(fearGreedPort).latest();
+        verify(fearGreedPort, never()).afterLastClose();
     }
 
     @Test
     void fear_greed_unavailable_records_data_unavailable() {
         fearGreedDca("25");
-        when(fearGreedPort.latest()).thenReturn(Optional.empty());
+        when(fearGreedPort.afterLastClose()).thenReturn(Optional.empty());
 
         assertThat(plan(EnumSet.of(OrderTiming.AT_CLOSE), List.of(), null, ledger)).isEmpty();
         assertSkipped(DcaSkipReason.DATA_UNAVAILABLE).extracting(DcaRuleDecision.Skipped::detail).isEqualTo("공포탐욕지수 조회 실패");
@@ -501,19 +517,31 @@ class DcaPlanInputCollectorTest {
     @Test
     void fear_greed_memoized_within_ttl_and_failure_not_cached() {
         fearGreedDca("25");
-        when(fearGreedPort.latest()).thenReturn(Optional.empty(), Optional.of(new BigDecimal("20.00")));
+        when(fearGreedPort.afterLastClose()).thenReturn(Optional.empty(), Optional.of(new BigDecimal("20.00")));
 
         plan(EnumSet.of(OrderTiming.AT_CLOSE), List.of(), null, ledger); // 실패 — 캐시 안 됨
         plan(EnumSet.of(OrderTiming.AT_CLOSE), List.of(), null, ledger); // 재조회 성공 — 캐시
         plan(EnumSet.of(OrderTiming.AT_CLOSE), List.of(), null, ledger); // 캐시 적중
 
-        verify(fearGreedPort, times(2)).latest();
+        verify(fearGreedPort, times(2)).afterLastClose();
+    }
+
+    @Test
+    void preview_does_not_leave_fear_greed_memo_for_batch() {
+        fearGreedDca("25");
+        when(fearGreedPort.afterLastClose()).thenReturn(Optional.of(new BigDecimal("20.00")), Optional.of(new BigDecimal("40.00")));
+
+        collector.collectForPreview(ctx, TRADE_DATE, EnumSet.of(OrderTiming.AT_CLOSE), List.of(), ledger);
+
+        // 배치는 미리보기 값(20)이 아니라 자기 시점 값(40)으로 판정한다
+        assertThat(plan(EnumSet.of(OrderTiming.AT_CLOSE), List.of(), null, ledger)).isEmpty();
+        assertSkipped(DcaSkipReason.CONDITION_NOT_MET);
     }
 
     @Test
     void fear_greed_refetched_after_ttl_expires() {
         fearGreedDca("25");
-        when(fearGreedPort.latest()).thenReturn(Optional.of(new BigDecimal("20.00")));
+        when(fearGreedPort.afterLastClose()).thenReturn(Optional.of(new BigDecimal("20.00")));
         Instant start = Instant.parse("2026-10-13T19:30:00Z");
         AtomicReference<Instant> now = new AtomicReference<>(start);
         collector.clock = now::get;
@@ -524,7 +552,7 @@ class DcaPlanInputCollectorTest {
         now.set(start.plus(Duration.ofMinutes(10)));
         plan(EnumSet.of(OrderTiming.AT_CLOSE), List.of(), null, ledger); // TTL 경과 — 재조회
 
-        verify(fearGreedPort, times(2)).latest();
+        verify(fearGreedPort, times(2)).afterLastClose();
     }
 
     private static Order plannedBuy(BatchContext c, OrderStatus status, int qty, String price) {
@@ -543,7 +571,7 @@ class DcaPlanInputCollectorTest {
     @Test
     void buy_cash_is_ledger_remaining() {
         dca(OrderDirection.BUY, OrderType.MOC);
-        when(ledgerBudget.remaining(any(), eq(TRADE_DATE))).thenReturn(new BigDecimal("750"));
+        doReturn(new BigDecimal("750")).when(ledgerBudget).remaining(any(), eq(TRADE_DATE));
         collected = collector.collect(ctx, TRADE_DATE, EnumSet.of(OrderTiming.AT_CLOSE), List.of(), null, ledger);
         assertThat(collected.inputs().dueRules()).singleElement().extracting(DcaCycleOrderStrategy.DcaRuleInputs::availableCash)
                 .isEqualTo(new BigDecimal("750"));
@@ -552,7 +580,7 @@ class DcaPlanInputCollectorTest {
     @Test
     void negative_ledger_remaining_clamps_buy_cash_to_zero() {
         dca(OrderDirection.BUY, OrderType.MOC);
-        when(ledgerBudget.remaining(any(), eq(TRADE_DATE))).thenReturn(new BigDecimal("-30"));
+        doReturn(new BigDecimal("-30")).when(ledgerBudget).remaining(any(), eq(TRADE_DATE));
         collected = collector.collect(ctx, TRADE_DATE, EnumSet.of(OrderTiming.AT_CLOSE), List.of(), null, ledger);
         assertThat(collected.inputs().dueRules()).singleElement().extracting(DcaCycleOrderStrategy.DcaRuleInputs::availableCash)
                 .isEqualTo(BigDecimal.ZERO);
@@ -570,13 +598,13 @@ class DcaPlanInputCollectorTest {
         config(sellRule(DcaShortfallPolicy.PARTIAL));
         ledger = new AccountBalance(10, new BigDecimal("80.00"), BigDecimal.ZERO);
         plan(EnumSet.of(OrderTiming.AT_CLOSE), List.of(), null, ledger);
-        verifyNoInteractions(ledgerBudget);
+        verify(ledgerBudget, never()).remaining(any(), any());
     }
 
     @Test
     void buy_partial_trims_to_cash_and_reject_skips() {
         // 300/87.12 → 3주, 캡가 약 91.5 — 가용 200이면 2주(PARTIAL) / REJECT는 skip
-        when(ledgerBudget.remaining(any(), eq(TRADE_DATE))).thenReturn(new BigDecimal("200"));
+        doReturn(new BigDecimal("200")).when(ledgerBudget).remaining(any(), eq(TRADE_DATE));
         dca(OrderDirection.BUY, OrderType.MOC);
         assertThat(plan(EnumSet.of(OrderTiming.AT_CLOSE), List.of(), null, ledger)).extracting(PlannedOrder::quantity).containsExactly(2);
         config(new DcaRule(KEY, OrderDirection.BUY, DcaFrequency.DAILY, null, null, OrderType.MOC,

@@ -40,7 +40,7 @@ class DcaRuleDecisionTest {
 
     private DcaRuleDecision decide(DcaRule r, Currency m, AccountBalance ledger, String sellable, String close, String current, String cash) {
         return strategy.decideRule(new DcaCycleOrderStrategy.DcaRuleInputs(r, m, List.of(bd(close)), ledger, bd(sellable), null, bd(current),
-                cash == null && r.direction() == OrderDirection.BUY ? new BigDecimal("999999999999") : bd(cash)));
+                cash == null && r.direction() == OrderDirection.BUY ? new BigDecimal("999999999999") : bd(cash)), BigDecimal.ZERO);
     }
 
     private DcaRuleDecision stockSell(DcaRule r, String ledgerQty, String sellable) {
@@ -64,6 +64,14 @@ class DcaRuleDecisionTest {
     }
 
     @Test
+    void 주식_보유비율이_1주_미만이면_금액이_아니라_비율로_설명한다() {
+        DcaRule r = stock(OrderDirection.SELL, percent("10"), DcaShortfallPolicy.PARTIAL, List.of());
+        DcaRuleDecision.Skipped s = skipped(stockSell(r, "5", "5"));
+        assertThat(s.reason()).isEqualTo(DcaSkipReason.BELOW_ONE_SHARE);
+        assertThat(s.detail()).isEqualTo("보유 5주의 10%가 1주 미만");
+    }
+
+    @Test
     void 원장보다_판매가능이_적으면_PARTIAL은_판매가능만큼() {
         DcaRule r = stock(OrderDirection.SELL, amount("1000"), DcaShortfallPolicy.PARTIAL, List.of()); // 1000/50 = 20주
         assertThat(planned(stockSell(r, "20", "5")).quantity()).isEqualByComparingTo("5");
@@ -81,12 +89,6 @@ class DcaRuleDecisionTest {
             DcaRule r = stock(OrderDirection.SELL, amount("1000"), p, List.of());
             assertThat(skipped(stockSell(r, "20", "0")).reason()).isEqualTo(DcaSkipReason.NO_HOLDINGS);
         }
-    }
-
-    @Test
-    void 원장_조회실패는_DATA_UNAVAILABLE() {
-        DcaRule r = stock(OrderDirection.SELL, amount("1000"), DcaShortfallPolicy.PARTIAL, List.of());
-        assertThat(skipped(stockSell(r, "20", null)).reason()).isEqualTo(DcaSkipReason.DATA_UNAVAILABLE);
     }
 
     @Test
@@ -116,9 +118,4 @@ class DcaRuleDecisionTest {
                 .isEqualTo(DcaSkipReason.BELOW_ONE_SHARE);
     }
 
-    @Test
-    void SELL인데_원장이_null이면_DATA_UNAVAILABLE() {
-        DcaRule r = stock(OrderDirection.SELL, amount("1000"), DcaShortfallPolicy.PARTIAL, List.of());
-        assertThat(skipped(decide(r, Currency.USD, null, "5", "50", null, null)).reason()).isEqualTo(DcaSkipReason.DATA_UNAVAILABLE);
-    }
 }

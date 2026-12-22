@@ -121,6 +121,21 @@ class BacktestEngineDcaTest {
     }
 
     @Test
+    @DisplayName("MOO 매수는 그날 시가가 전일 종가보다 높으면 시가를 기준가로 삼아 갭 상승일에도 줄어든 수량으로 체결한다")
+    void MOO_매수는_시가를_기준가로_쓴다() {
+        List<DailyCandle> candles = week(50, 50, 60, 60, 60); // 03-05 시가 60 > 전일 종가 캡 52.50
+        DcaRule moo = new DcaRule("rule-1", OrderDirection.BUY, DcaFrequency.DAILY, null, null, OrderType.MOO,
+                new DcaSizing(DcaSizingType.AMOUNT, new BigDecimal("200"), null), DcaShortfallPolicy.PARTIAL, List.of());
+
+        DcaBacktestStats dca = engine.runDca(candles,
+                command("0", DcaCashFlowMode.DEPOSIT_PER_ROUND, moo), inputs(candles, Map.of())).dca();
+
+        assertThat(dca.filledCount()).isEqualTo(5);
+        // 첫날은 입금 200으로 캡가 52.50 3주까지, 남은 현금이 쌓인 다음 날은 4주, 갭 뒤는 기준가 60으로 3주
+        assertThat(dca.totalBuyQuantity()).isEqualTo(3 + 4 + 3 + 3 + 3);
+    }
+
+    @Test
     @DisplayName("공포탐욕 값이 없는 회차는 데이터 결측으로 건너뛰고 경고 1건으로 요약한다")
     void 공포탐욕_결측은_건너뛰고_경고한다() {
         List<DailyCandle> candles = week(50, 50, 50, 50, 50);
