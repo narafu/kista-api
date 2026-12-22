@@ -1,5 +1,7 @@
 package com.kista.tradingcore.trading.application.service.support;
 
+import java.time.LocalDate;
+import com.kista.tradingcore.trading.domain.model.CycleRestartPolicy;
 import com.kista.shared.kernel.Broker;
 import com.kista.tradingcore.trading.domain.model.StrategyStatus;
 import com.kista.shared.kernel.StrategyTicker;
@@ -178,5 +180,16 @@ class UnassignedCashCalculatorTest {
     void applies_to_every_broker_except_mock() {
         assertThat(UnassignedCashCalculator.applies(Broker.TOSS)).isTrue();
         assertThat(UnassignedCashCalculator.applies(Broker.MOCK)).isFalse();
+    }
+
+    // 끝난 사이클은 재개 때 쓸 다음 시드만 점유한다 — 재투자 비율 밖 수익은 미배정 현금
+    @Test
+    void reserved_endedCycle_countsOnlyNextSeed() {
+        Strategy half = aStrategy().cycleRestart(new CycleRestartPolicy(false, 50)).build();
+        StrategyCycle ended = aStrategyCycle().strategyId(half.id()).startAmount(new BigDecimal("1000"))
+                .endAmount(new BigDecimal("1400")).endDate(LocalDate.of(2026, 10, 1)).build();
+        var holder = new UnassignedCashCalculator.SeedHolder(half, aCyclePosition().deposit(new BigDecimal("1400")).build(), ended);
+
+        assertThat(UnassignedCashCalculator.reserved(List.of(holder))).isEqualByComparingTo("1200");
     }
 }

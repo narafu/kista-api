@@ -139,7 +139,7 @@ public class ManualTradeCorrectionService {
     private void rejectDuringReportWindow(Account account, Strategy strategy) {
         // 창 판정과 리포트 대상 판정은 마감 배치와 같은 기준(CloseReportScope)
         if (CloseReportScope.inReportWindow(strategy, clock, batchRunPort, orderPort, marketCalendarPort)) {
-            throw new IllegalStateException("오늘 마감 리포트가 끝나기 전에는 수동 체결 보정을 할 수 없습니다.");
+            throw new IllegalStateException("마감 리포트가 끝나기 전에는 수동 체결 보정을 할 수 없습니다.");
         }
     }
 
@@ -161,8 +161,8 @@ public class ManualTradeCorrectionService {
 
     // 마감 리포트 전 거래일의 우리 주문 체결을 주문번호 없이 보정하면 리포트가 같은 체결을 다시 더해 이중 반영된다
     // 번호가 있으면 리포트가 집계하지 않는 외부 매매거나 rejectDuplicateFills가 막는다
-    // 오늘(KST) 이후 거래일만 — 마감 리포트·재개는 KST 당일 기준이라 어제 이전은 리포트가 끝났거나 재개되지 않는다
-    // 과거에 리포트가 실패한 우리 주문 체결은 번호를 넣으면 중복 검사에 걸리므로 번호 없는 보정을 막지 않는다
+    // 오늘(KST) 이후 거래일만 — 어제 이전이 미리포트면 rejectDuringReportWindow가 먼저 거절하므로 여기 오면 리포트가 끝난 날이다
+    // 재리포트가 계속 실패해 런북으로 마커를 넣은 날의 체결은 번호를 넣으면 중복 검사에 걸리므로 번호 없는 보정을 막지 않는다
     private void rejectUnidentifiedFillsBeforeReport(ManualTradeCorrectionCommand command, Account account, Strategy strategy) {
         LocalDate reportableFrom = LocalDate.now(clock);
         Set<LocalDate> dates = command.fills().stream()
@@ -209,6 +209,10 @@ public class ManualTradeCorrectionService {
         // 소수 수량을 쓰므로 브로커 Execution(int) 대신 원장 Fill을 직접 만든다
         AccountBalance updated = balance.applyExecutions(List.of(ExecutionFillMapper.of(
                 fill.direction(), fill.quantity(), fill.price().multiply(fill.quantity()))));
+        // 실제 체결 기록이라 거절하지 않는다 — 음수는 원장에 없는 입금·매도가 있다는 신호이고, 응답 finalDeposit으로도 드러난다
+        if (updated.deposit().signum() < 0) {
+            log.warn("[strategyId={}] 수동 체결 보정으로 장부 예수금이 음수가 됩니다: deposit={}", currentCycle.strategyId(), updated.deposit());
+        }
         cyclePositionPort.save(CyclePosition.tradeSnapshot(currentCycle.id(), updated, fill.price()));
         return updated;
     }

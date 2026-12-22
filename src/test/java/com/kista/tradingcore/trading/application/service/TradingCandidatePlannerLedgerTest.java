@@ -1,5 +1,10 @@
 package com.kista.tradingcore.trading.application.service;
 
+import static org.mockito.Mockito.inOrder;
+import com.kista.tradingcore.trading.application.service.support.TradingBalanceLoader;
+import com.kista.tradingcore.matching.domain.model.AccountBalance;
+import org.springframework.transaction.support.TransactionOperations;
+import com.kista.tradingcore.trading.application.port.output.StrategyCyclePort;
 import com.kista.shared.kernel.OrderDirection;
 import com.kista.shared.kernel.OrderTiming;
 import com.kista.shared.kernel.OrderType;
@@ -53,7 +58,8 @@ class TradingCandidatePlannerLedgerTest {
         CycleOrderStrategies strategies = new CycleOrderStrategies(List.of(new InfiniteCycleOrderStrategy(null, null)));
         TradingCandidatePlanner planner = new TradingCandidatePlanner(orderPort, null, orderPlanner, null, strategies,
                 new StrategyLedgerBudget(positionPort, orderPort, mock(TradingBatchRunPort.class), strategies), null, publisher,
-                new TradingBatchGuard(publisher), new AccountBudgetLock(), null, null, new TradingParallelRunner(0));
+                new TradingBatchGuard(publisher), new AccountBudgetLock(), null, null, new TradingParallelRunner(0), mock(StrategyCyclePort.class),
+                TransactionOperations.withoutTransaction());
 
         TradingAccount account = TradingFixtures.tradingAccount(UUID.randomUUID(), UUID.randomUUID());
         Strategy strategy = aStrategy().accountId(account.id()).build();
@@ -92,5 +98,43 @@ class TradingCandidatePlannerLedgerTest {
 
         verify(orderPlanner).savePlannedOrders(List.of(slotB), account, cycle.id());
         verify(publisher, never()).publishEvent(any(InsufficientBalanceEvent.class));
+    }
+
+    // 투자금 인출과 같은 사이클 행을 잠근 뒤 원장을 다시 읽는다. 계산 뒤 보유가 줄었으면 매도를 저장하지 않는다
+    @Test
+    void locksCycleBeforeLedgerRead_andDropsSellWhenHoldingsShrank() throws Exception {
+        OrderPort orderPort = mock(OrderPort.class);
+        CyclePositionPort positionPort = mock(CyclePositionPort.class);
+        StrategyCyclePort cyclePort = mock(StrategyCyclePort.class);
+        TradingOrderPlanner orderPlanner = mock(TradingOrderPlanner.class);
+        ApplicationEventPublisher publisher = mock(ApplicationEventPublisher.class);
+        TradingBalanceLoader balanceLoader = mock(TradingBalanceLoader.class);
+        CycleOrderStrategies strategies = new CycleOrderStrategies(List.of(new InfiniteCycleOrderStrategy(null, null)));
+        TradingCandidatePlanner planner = new TradingCandidatePlanner(orderPort, null, orderPlanner, null, strategies,
+                new StrategyLedgerBudget(positionPort, orderPort, mock(TradingBatchRunPort.class), strategies), balanceLoader, publisher,
+                new TradingBatchGuard(publisher), new AccountBudgetLock(), null, null, new TradingParallelRunner(0), cyclePort,
+                TransactionOperations.withoutTransaction());
+        TradingAccount account = TradingFixtures.tradingAccount(UUID.randomUUID(), UUID.randomUUID());
+        Strategy strategy = aStrategy().accountId(account.id()).build();
+        StrategyCycle cycle = aStrategyCycle().strategyId(strategy.id()).strategyVersionId(UUID.randomUUID())
+                .startAmount(new BigDecimal("100")).startDate(DAY.minusDays(1)).build();
+        BatchContext ctx = new BatchContext(strategy, cycle, account, TradingFixtures.tradingUserProfile(account.userId()));
+        PlannedOrder sell = PlannedOrder.of(DAY, StrategyTicker.SOXL, OrderType.LOC, OrderDirection.SELL, 3,
+                new BigDecimal("20"), OrderTiming.AT_CLOSE, "INFINITE_LOC_SELL");
+        AccountBalance planned = new AccountBalance(10, new BigDecimal("18"), new BigDecimal("100"));
+        var candidates = List.of(new TradingCandidatePlanner.CyclePlanCandidate(
+                new TradingCandidatePlanner.CycleState(ctx, planned, null, null, null), List.of(sell), false));
+
+        when(balanceLoader.loadBalanceOrThrow(strategy)).thenReturn(planned);
+        planner.saveAllocatedOrders(candidates, DAY);
+        var order = inOrder(cyclePort, balanceLoader, positionPort, orderPlanner);
+        order.verify(cyclePort).lockForUpdate(cycle.id());
+        order.verify(balanceLoader).loadBalanceOrThrow(strategy);
+        order.verify(positionPort).findLatestOne(cycle.id());
+        order.verify(orderPlanner).savePlannedOrders(List.of(sell), account, cycle.id());
+
+        when(balanceLoader.loadBalanceOrThrow(strategy)).thenReturn(new AccountBalance(2, new BigDecimal("18"), new BigDecimal("100")));
+        planner.saveAllocatedOrders(candidates, DAY);
+        verify(orderPlanner).savePlannedOrders(any(), any(), any()); // 두 번째 저장 없음(1회 그대로)
     }
 }

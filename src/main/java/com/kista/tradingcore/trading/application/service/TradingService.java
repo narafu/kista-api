@@ -30,6 +30,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.TreeSet;
 import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.stream.Collectors;
 
 @Slf4j
@@ -53,8 +54,6 @@ class TradingService {
     private final PrivacyBaseGuard privacyBaseGuard;           // PRIVACY 기준표 장전 점검 — 이슈 시 신규 PRIVACY 주문 생성 차단
     private final CyclePositionPort cyclePositionPort;       // 리포트 직전 최신 포지션 재조회 — 계획~리포트 사이 append된 스냅샷 보존
     private final Clock clock;                                 // 현재 시각 기준 — 테스트에서 Clock.fixed 주입
-
-    static final int UNREPORTED_LOOKBACK_DAYS = 14; // 리포트 미완료 거래일을 찾는 달력일 범위(연휴 포함 열흘 남짓의 거래일)
 
     // 증권사 접수 결과: 사이클 상태 + 리포트 대상 주문 목록
     private record CyclePlacedState(TradingCandidatePlanner.CycleState state, List<Order> mainOrders) {}
@@ -129,36 +128,26 @@ class TradingService {
         });
     }
 
-    // 리포트가 끝나지 않은 지난 거래일(CLOSE가 PLACED로 남음 — 확정 종가 보류가 그 거래일 자정을 넘기는 등)에 접수 주문이 있고
-    // 리포트 마커가 없는 전략은 그날 체결이 원장(cycle_position)에 없다. 낡은 원장으로 수량·예산·VR pool을 잡지 않도록 계획에서 뺀다(fail-closed).
-    // 마감 리포트가 그날을 끝내면(DONE·마커) 다음 배치부터 다시 계획한다. 확인 범위는 UNREPORTED_LOOKBACK_DAYS 달력일
+    // 지난 거래일 리포트가 끝나지 않은 전략은 그날 체결이 원장(cycle_position)에 없다. 낡은 원장으로 수량·예산을 잡지 않도록 계획에서 뺀다(fail-closed).
+    // 재리포트(TradingCloseScheduler 매시 보정)가 그날을 끝내면 다음 배치부터 다시 계획한다
     private List<BatchContext> excludeUnreportedDays(List<BatchContext> contexts, LocalDate tradeDate) {
         if (contexts.isEmpty()) return contexts;
-        List<LocalDate> unfinished = tradeDate.minusDays(UNREPORTED_LOOKBACK_DAYS).datesUntil(tradeDate)
-                .filter(day -> batchRunPort.findPhase(TradingBatchJob.CLOSE, day).orElse(null) == TradingBatchPhase.PLACED)
-                .toList();
-        if (unfinished.isEmpty()) return contexts;
-        List<BatchContext> allowed = new ArrayList<>();
-        List<String> excluded = new ArrayList<>();
-        for (BatchContext ctx : contexts) {
-            UUID strategyId = ctx.strategy().id();
-            boolean unreported = unfinished.stream().anyMatch(day -> !batchRunPort.isReported(day, strategyId)
-                    && orderPort.findByStrategyId(strategyId, day, day).stream()
-                            .anyMatch(order -> order.isStrategyOrder() && order.isBrokerSubmitted()));
-            if (!unreported) {
-                allowed.add(ctx);
-                continue;
-            }
-            excluded.add(ctx.account().nickname() + " " + ctx.strategy().ticker());
-            batchGuard.notifyUser(ctx, "지난 거래일 체결이 아직 장부에 반영되지 않아 이번 주문을 내지 않았습니다. 관리자가 확인 중입니다.");
-        }
-        if (!excluded.isEmpty()) {
-            log.warn("리포트 미완료 거래일 {} — 계획 제외 {}", unfinished, excluded);
-            eventPublisher.publishEvent(new TradingErrorEvent(null,
-                    "[리포트 미반영 전략 제외] 마감 리포트가 끝나지 않은 거래일 " + unfinished + "의 체결이 원장에 없어 이번 배치에서 "
-                            + excluded.size() + "개 전략을 뺐습니다: " + excluded));
-        }
-        return allowed;
+        Map<Boolean, List<BatchContext>> behind = splitByUnreported(contexts, tradeDate);
+        List<BatchContext> excluded = behind.get(true);
+        if (excluded.isEmpty()) return contexts;
+        excluded.forEach(ctx -> batchGuard.notifyUser(ctx, "지난 거래일 체결이 아직 장부에 반영되지 않아 이번 주문을 내지 않았습니다. 관리자가 확인 중입니다."));
+        List<String> names = excluded.stream().map(ctx -> ctx.account().nickname() + " " + ctx.strategy().ticker()).toList();
+        log.warn("지난 거래일 리포트 미완료 — 거래일 {} 계획 제외 {}", tradeDate, names);
+        eventPublisher.publishEvent(new TradingErrorEvent(null, "[리포트 미반영 전략 제외] 지난 거래일 마감 리포트가 끝나지 않아 거래일 "
+                + tradeDate + " 배치에서 " + names.size() + "개 전략을 뺐습니다: " + names));
+        return behind.get(false);
+    }
+
+    // true = tradeDate보다 앞선 미리포트 거래일이 있는 전략
+    private Map<Boolean, List<BatchContext>> splitByUnreported(List<BatchContext> contexts, LocalDate tradeDate) {
+        Set<UUID> unreported = batchRunPort.findUnreportedBefore(tradeDate).stream()
+                .map(UnreportedDay::strategyId).collect(Collectors.toSet());
+        return contexts.stream().collect(Collectors.partitioningBy(ctx -> unreported.contains(ctx.strategy().id())));
     }
 
     // 마감 리포트 대상 판정 — 롤오버 판정이 필요한 활성 전략이거나 당일 리포트할 주문이 있는 전략(접수 단계의 마무리와 리포트 단계가 같은 기준을 쓴다)
@@ -175,42 +164,42 @@ class TradingService {
     // CLOSE_REPORT — 당일 접수 주문과 최신 cycle_position을 DB에서 재조립해 체결 조회·원장 기록·알림. 정상 실행·재시도·재기동 재개가 같은 경로다
     // notifyClose: 예약된 첫 실행만 장 마감 알림을 보낸다(재시도·재개는 이전 실행이 보냈다)
     // alertDeferred: 확정 종가가 없어 보류한 종목을 관리자에게 알린다 — 첫 실행은 스케줄러가 재조회를 예약하므로 알리지 않는다
-    // 반환: 확정 종가가 없어 보류한 종목(비어 있지 않으면 DONE을 남기지 않는다)
+    // 반환: 리포트를 끝내지 못한 종목(확정 종가 없음·전략별 실패·지난 거래일 미리포트) — 비어 있지 않으면 DONE을 남기지 않아(PLACED 유지)
+    //       재조회 예약·매시 보정(TradingCloseScheduler.reconcile)·재기동 재개가 이어받는다
     Set<StrategyTicker> reportClose(List<BatchContext> contexts, LocalDate today, boolean notifyClose, boolean alertDeferred) throws InterruptedException {
-        Set<StrategyTicker> deferred = new TreeSet<>();
+        Set<StrategyTicker> incomplete = new TreeSet<>();
         runState.track(() -> {
             // 리포트 대상: 당일 주문이 있거나 롤오버 판정이 필요한 활성 전략(planAll과 같은 기준), 정지 전략은 주문이 있을 때만
             // (롤오버 판정 제외 — 주문 없는 정지 VR에 0체결 스냅샷 방지). PRIVACY 기준 미수신·장중 신규 전략은 원래도 리포트하지 않는다
-            List<BatchContext> targets = filterScheduledStart(contexts, today).stream()
+            List<BatchContext> pending = filterScheduledStart(contexts, today).stream()
                     .filter(ctx -> !batchRunPort.isReported(today, ctx.strategy().id()))
                     .filter(ctx -> awaitsReport(ctx, today))
                     .toList();
+            // 지난 거래일 체결이 빠진 원장 위에 오늘 스냅샷을 쌓거나 VR을 롤오버하지 않는다 — 지난 날이 끝난 뒤 이어서 리포트한다
+            Map<Boolean, List<BatchContext>> behind = splitByUnreported(pending, today);
+            List<BatchContext> targets = behind.get(false);
+            behind.get(true).forEach(ctx -> {
+                log.warn("[strategyId={}] 지난 거래일 리포트 미완료 — 거래일 {} 리포트를 미룹니다", ctx.strategy().id(), today);
+                incomplete.add(ctx.strategy().ticker());
+            });
             log.info("마감 리포트 — 대상 {}건 (전체 {}건)", targets.size(), contexts.size());
 
             // 장 마감 알림은 활성 전략을 접수한 날에만 — 정지 전략만 리포트하는 날은 보내지 않는다(예전 단일 배치와 같다)
             if (notifyClose && targets.stream().anyMatch(ctx -> ctx.strategy().isActive())) {
                 marketEventNotifier.notifyMarketClose();
             }
-            if (targets.isEmpty()) {
-                checkpoint(TradingBatchJob.CLOSE, today, TradingBatchPhase.DONE);
-                return;
-            }
-
             runState.critical(() -> {
-                deferred.addAll(reportRebuilt(targets, today));
-                finishCloseReport(deferred, today, alertDeferred);
+                if (!targets.isEmpty()) incomplete.addAll(reportRebuilt(targets, today, alertDeferred));
+                if (incomplete.isEmpty()) checkpoint(TradingBatchJob.CLOSE, today, TradingBatchPhase.DONE);
                 return null;
             });
         });
-        return deferred;
+        return incomplete;
     }
 
-    // 마감 리포트 마무리 — 확정 종가가 없어 보류된 종목이 있으면 DONE을 남기지 않아(PLACED 유지) 재조회 예약·매시 보정(TradingCloseScheduler.reconcile)·재기동 재개가 이어받게 한다
-    private void finishCloseReport(Set<StrategyTicker> deferred, LocalDate today, boolean alertDeferred) {
-        if (deferred.isEmpty()) {
-            checkpoint(TradingBatchJob.CLOSE, today, TradingBatchPhase.DONE);
-            return;
-        }
+    // 확정 종가가 없어 보류한 종목 알림 — 첫 실행(alertDeferred=false)은 스케줄러가 재조회를 예약하므로 로그만 남긴다
+    private void notifyDeferred(Set<StrategyTicker> deferred, boolean alertDeferred) {
+        if (deferred.isEmpty()) return;
         if (!alertDeferred) {
             log.info("확정 종가 없음 {} — 재조회 예약", deferred);
             return;
@@ -221,12 +210,21 @@ class TradingService {
 
     // 접수 이후 상태를 재구성해 리포트 — 기준표·확정 종가는 대상 기준으로 조회(현재가 미조회)
     // 기준표는 접수 때와 같은 점검(PrivacyBaseGuard)을 알림 없이 다시 적용한다 — 로테이션 최소금액 판단이 접수 때 쓴 기준표와 같게
-    private Set<StrategyTicker> reportRebuilt(List<BatchContext> targets, LocalDate today) throws InterruptedException {
+    // retry: 자동 재시도 실행 — 전략별 실패를 사용자에게 다시 알리지 않는다. 반환은 끝내지 못한 종목
+    private Set<StrategyTicker> reportRebuilt(List<BatchContext> targets, LocalDate today, boolean retry) throws InterruptedException {
         List<StrategyTicker> tickers = targets.stream().map(ctx -> ctx.strategy().ticker()).distinct().toList();
         PrivacyTradeBase loaded = priceFetcher.privacyBaseFor(targets, today);
         PrivacyTradeBase privacyBase = privacyBaseGuard.usable(loaded) ? loaded : null;
         Map<StrategyTicker, BigDecimal> closingPrices = priceFetcher.fetchClosingPrices(tickers, today);
-        return reportAll(rebuildPlacedStates(targets, privacyBase, today), closingPrices, today);
+        Set<UUID> finished = ConcurrentHashMap.newKeySet(); // 리포트가 예외 없이 끝난 전략
+        Set<StrategyTicker> deferred = reportAll(rebuildPlacedStates(targets, privacyBase, today, retry), closingPrices, today, retry, finished);
+        notifyDeferred(deferred, retry);
+        // 마커까지 커밋된 뒤의 실패(사이클 재등록 등)는 원장 반영이 끝났으므로 다시 돌릴 게 없다
+        Set<StrategyTicker> incomplete = new TreeSet<>(deferred);
+        targets.stream()
+                .filter(ctx -> !finished.contains(ctx.strategy().id()) && !batchRunPort.isReported(today, ctx.strategy().id()))
+                .forEach(ctx -> incomplete.add(ctx.strategy().ticker()));
+        return incomplete;
     }
 
     // 당일 접수된 적 있는 주문(externalOrderId 보유) — 수동 체결 보정 행(UNKNOWN_LEG)은 포지션을 직접 기록했으므로 제외
@@ -237,10 +235,10 @@ class TradingService {
     }
 
     // 접수 이후 리포트 단계 상태 재구성 — 사전 잔고는 최신 cycle_position, 전략별 실패는 격리
-    private List<CyclePlacedState> rebuildPlacedStates(List<BatchContext> targets, PrivacyTradeBase privacyBase, LocalDate today) throws InterruptedException {
+    private List<CyclePlacedState> rebuildPlacedStates(List<BatchContext> targets, PrivacyTradeBase privacyBase, LocalDate today, boolean retry) throws InterruptedException {
         List<CyclePlacedState> placedStates = new ArrayList<>();
         for (BatchContext ctx : targets) {
-            batchGuard.runSafely("리포트 준비", ctx, () -> placedStates.add(new CyclePlacedState(
+            batchGuard.runSafely("리포트 준비", ctx, !retry, () -> placedStates.add(new CyclePlacedState(
                     new TradingCandidatePlanner.CycleState(ctx,
                             balanceLoader.loadBalanceOrThrow(ctx.strategy()),
                             PlanState.NONE, null,
@@ -299,7 +297,8 @@ class TradingService {
 
     // 전략별: 체결 조회 + 이력 저장 + 알림 (실패 사이클은 격리, 계좌별 동시 상한 내 병렬 실행)
     // 확정 종가가 없는 종목의 전략은 리포터에 넘기지 않는다(종가 없는 스냅샷·리포트 마커 방지) — 반환은 보류한 종목
-    private Set<StrategyTicker> reportAll(List<CyclePlacedState> placedStates, Map<StrategyTicker, BigDecimal> closingPrices, LocalDate today) throws InterruptedException {
+    private Set<StrategyTicker> reportAll(List<CyclePlacedState> placedStates, Map<StrategyTicker, BigDecimal> closingPrices, LocalDate today,
+                                          boolean retry, Set<UUID> finished) throws InterruptedException {
         Map<Boolean, List<CyclePlacedState>> byClose = placedStates.stream()
                 .collect(Collectors.partitioningBy(ps -> closingPrices.containsKey(ps.state().ctx().strategy().ticker())));
         Set<StrategyTicker> deferred = new TreeSet<>();
@@ -310,7 +309,7 @@ class TradingService {
         List<TradingParallelRunner.Task<Void>> tasks = byClose.get(true).stream()
                 .map(ps -> new TradingParallelRunner.Task<Void>(
                         ps.state().ctx().account().id(),
-                        () -> batchGuard.runSafely("체결 리포트", ps.state().ctx(), () -> {
+                        () -> batchGuard.runSafely("체결 리포트", ps.state().ctx(), !retry, () -> {
                             // 계획 시점 잔고는 메모리에 오래 남아 그 사이 append된 스냅샷(투자금 추가·수동 보정)을 덮어쓰므로 최신 행으로 재조회
                             // ponytail: 재조회~스냅샷 저장 사이에 브로커 호출(미체결 취소·체결 조회)로 수 초 창이 있다. 투자금 추가·인출(CapitalLedgerService)과 수동 체결 보정(ManualTradeCorrectionService)도 같은 창(postClose~리포트 마커)에 거절한다.
                             AccountBalance reportBalance = cyclePositionPort.findLatestOne(ps.state().ctx().currentCycle().id())
@@ -318,6 +317,7 @@ class TradingService {
                             reporter.recordAndNotify(today, ps.state().ctx(), reportBalance,
                                     closingPrices.get(ps.state().ctx().strategy().ticker()),
                                     ps.mainOrders(), ps.state().privacyBase());
+                            finished.add(ps.state().ctx().strategy().id());
                             return null;
                         })))
                 .toList();

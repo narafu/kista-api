@@ -1,5 +1,7 @@
 package com.kista.tradingcore.trading.application.service;
 
+import static org.mockito.Mockito.doThrow;
+import com.kista.tradingcore.trading.application.port.output.TradingBatchRunPort;
 import com.kista.shared.kernel.OrderDirection;
 import com.kista.shared.kernel.OrderType;
 import com.kista.shared.kernel.StrategyTicker;
@@ -97,6 +99,7 @@ class CloseReportEquivalenceIT {
     private static final String DCA_RULE_KEY = "11111111-1111-1111-1111-111111111111"; // DCA 주문 leg(DCA_{ruleKey}) 고정
 
     @Autowired TradingService tradingService;
+    @Autowired TradingBatchRunPort batchRunPort;
     @Autowired JdbcTemplate jdbc;
     @Autowired AesCryptoService crypto;
     @Autowired StrategyPort strategyPort;
@@ -398,6 +401,31 @@ class CloseReportEquivalenceIT {
 
         assertThat(tradingService.reportClose(contexts(List.of(id)), today, false, true)).isEmpty();
         assertOutcome(outcome(List.of(id)), "DONE", INFINITE_LEDGER, INFINITE_ORDERS, INFINITE_EVENTS);
+    }
+
+    // (e) 체결 조회 실패 — DONE을 남기지 않고 미리포트로 잡히며, 다시 돌리면 골든과 같은 원장이 된다(당일 재시도·지난 거래일 재리포트가 같은 경로)
+    @Test
+    void e_리포트_실패_후_재리포트() throws Exception {
+        UUID id = infiniteWithOpenSell(false, "8000", "100", "19.50");
+        UUID markerOnly = UUID.randomUUID(); // 미리포트 판정 하한(첫 마커 날짜)
+        batchRunPort.markReported(today, markerOnly);
+        try {
+            tradingService.placeClose(contexts(List.of(id)), today);
+            doThrow(new IllegalStateException("주입된 체결 조회 실패")).when(broker).getExecutions(any(), any(), any(), any());
+            assertThat(tradingService.reportClose(contexts(List.of(id)), today, true, false)).containsExactly(StrategyTicker.SOXL);
+            assertThat(outcome(List.of(id)).phase()).isEqualTo("PLACED");
+            assertThat(batchRunPort.hasUnreportedBefore(today.plusDays(1), id)).isTrue();
+
+            doAnswer(inv -> executions(inv.getArgument(0), inv.getArgument(2), inv.getArgument(3))).when(broker).getExecutions(any(), any(), any(), any());
+            assertThat(tradingService.reportClose(contexts(List.of(id)), today, false, true)).isEmpty();
+            Outcome recovered = outcome(List.of(id));
+            assertThat(recovered.ledger()).containsExactlyElementsOf(INFINITE_LEDGER);
+            assertThat(recovered.orders()).containsExactlyInAnyOrderElementsOf(INFINITE_ORDERS);
+            assertThat(recovered.phase()).isEqualTo("DONE");
+            assertThat(batchRunPort.hasUnreportedBefore(today.plusDays(1), id)).isFalse();
+        } finally {
+            jdbc.update("DELETE FROM trading.trading_batch_report WHERE strategy_id = ?", markerOnly);
+        }
     }
 
     // (d) 접수 단계 예외 전략(AT_OPEN 지정가 매도 25주 선접수 보유).

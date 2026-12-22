@@ -36,10 +36,15 @@ public class UnassignedCashCalculator {
     }
 
     // 시드 점유 전략(ARCHIVED 제외)과 각 전략의 최신 원장 — 원장 합산·미배정 계산이 한 번 읽은 목록을 공유한다
-    public record SeedHolder(Strategy strategy, @Nullable CyclePosition latest) {
+    public record SeedHolder(Strategy strategy, @Nullable CyclePosition latest, @Nullable StrategyCycle cycle) {
         // 최신 원장이 없으면 예수금 0
         public BigDecimal deposit() {
             return latest == null ? BigDecimal.ZERO : latest.deposit();
+        }
+
+        // 시드로 점유한 예수금 — 끝난 사이클은 재개 때 쓸 다음 시드만 점유한다(재투자 비율 밖 수익은 미배정 현금)
+        public BigDecimal reserved() {
+            return cycle != null && cycle.isEnded() ? cycle.nextSeed(strategy.cycleRestart(), cycle.endAmount()) : deposit();
         }
 
         // 최신 원장이 없으면 보유 0
@@ -66,14 +71,14 @@ public class UnassignedCashCalculator {
         return strategies.stream()
                 .map(s -> {
                     StrategyCycle cycle = cycleByStrategyId.get(s.id());
-                    return new SeedHolder(s, cycle == null ? null : positionByCycleId.get(cycle.id()));
+                    return new SeedHolder(s, cycle == null ? null : positionByCycleId.get(cycle.id()), cycle);
                 })
                 .toList();
     }
 
-    // 시드 점유 전략들의 원장 예수금 합
+    // 시드 점유 전략들의 점유 예수금 합
     public static BigDecimal reserved(List<SeedHolder> holders) {
-        return holders.stream().map(SeedHolder::deposit).reduce(BigDecimal.ZERO, BigDecimal::add);
+        return holders.stream().map(SeedHolder::reserved).reduce(BigDecimal.ZERO, BigDecimal::add);
     }
 
     // 주문 가능 현금 − reserved. 증권사가 금액을 주지 않으면 null

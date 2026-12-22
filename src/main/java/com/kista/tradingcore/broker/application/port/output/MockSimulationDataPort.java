@@ -19,7 +19,7 @@ public interface MockSimulationDataPort {
     // 전략의 현재 활성 사이클 ID — StrategyCycle 전체가 아닌 id만 필요
     UUID findActiveCycleId(UUID strategyId);
 
-    // 사이클·거래일 기준 PLACED 주문 조회 (체결 시뮬레이션 대상)
+    // 사이클·거래일 기준 접수된 주문(PLACED·이미 체결 기록된 FILLED) 조회 (체결 시뮬레이션 대상)
     List<PlacedOrderView> findPlacedOrders(UUID cycleId, LocalDate tradeDate);
 
     // 전략 기준 최신 포지션 스냅샷 (없으면 empty — 아직 체결 이력 없음)

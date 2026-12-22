@@ -157,7 +157,7 @@ class StrategyUpdateWriter {
     private CyclePosition requireSeedEditable(OwnedStrategy owned, StrategyCycle cycle, BigDecimal newSeed, BigDecimal minSeed) {
         // 마감 리포트 창에는 in-place 예수금 변경이 리포트 append에 덮어써진다
         if (CloseReportScope.inReportWindow(owned.strategy(), clock, batchRunPort, orderPort, marketCalendarPort)) {
-            throw new IllegalStateException("오늘 마감 리포트가 끝나기 전에는 예수금을 수정할 수 없습니다.");
+            throw new IllegalStateException("마감 리포트가 끝나기 전에는 예수금을 수정할 수 없습니다.");
         }
         CyclePosition latest = cyclePositionPort.findLatestOne(cycle.id())
                 .orElseThrow(() -> new NoSuchElementException("포지션 이력 없음: " + owned.strategy().id()));

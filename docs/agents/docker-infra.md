@@ -146,7 +146,32 @@ FROM trading.orders WHERE status = 'SUBMITTING' ORDER BY updated_at;
 UPDATE trading.orders SET status = 'PLACED', external_order_id = '<증권사 주문번호>' WHERE id = '<id>' AND status = 'SUBMITTING'; -- 접수됨
 UPDATE trading.orders SET status = 'FAILED' WHERE id = '<id>' AND status = 'SUBMITTING';                                          -- 미접수(같은 날 재실행이 leg를 다시 만든다)
 ```
-- 리포트가 이미 지난 거래일에 PLACED로 정정했고 실제 체결됐다면 관리자 수동 체결 보정으로 포지션을 반영한다(리포트는 PLACED만 매칭).
+- 리포트가 이미 지난 거래일에 PLACED로 정정했고 실제 체결됐다면, 그날 리포트 마커(`trading_batch_report`)가 있을 때만 관리자 수동 체결 보정으로 포지션을 반영한다. 마커가 없으면 다음 매시 :05 자동 재리포트가 반영하므로 보정하지 않는다(이중 반영).
+
+### 미리포트 거래일 수동 해제 런북
+지난 거래일 리포트가 매시 재시도에도 계속 실패하는 전략(`[리포트 미반영 전략 제외]` 반복)만 해당한다. 원인을 고칠 수 있으면 기다린다 — 다음 매시 :05에 자동으로 풀린다.
+```sql
+-- 1. 대상 확인(TradingBatchRunPort.findUnreportedBefore와 같은 조건)
+SELECT DISTINCT c.strategy_id, o.trade_date FROM trading.orders o JOIN trading.strategy_cycle c ON c.id = o.strategy_cycle_id
+JOIN trading.strategy s ON s.id = c.strategy_id AND s.deleted_at IS NULL
+WHERE o.external_order_id IS NOT NULL AND o.order_leg <> 'UNKNOWN' AND c.end_date IS NULL
+  AND o.trade_date >= (SELECT MIN(trade_date) FROM trading.trading_batch_report) AND o.trade_date < (now() AT TIME ZONE 'Asia/Seoul')::date
+  AND NOT EXISTS (SELECT 1 FROM trading.trading_batch_report r WHERE r.trade_date = o.trade_date AND r.strategy_id = c.strategy_id);
+-- 2. 증권사에서 그날 체결을 확인한 뒤 마커 기록(자동 재리포트 중단)
+INSERT INTO trading.trading_batch_report (trade_date, strategy_id) VALUES ('<거래일>', '<strategy_id>');
+```
+3. 곧바로 관리자 수동 체결 보정으로 그날 체결을 넣는다(주문번호 없이 — 번호를 넣으면 우리 주문과 겹쳐 거절된다). 다음 배치 전에 끝내지 않으면 낡은 원장으로 주문한다.
+
+### 주식 분할·병합 런북
+원장은 분할을 자동 반영하지 않는다(TQQQ·SOXL 등 분할 공시 확인은 수동). 분할 적용일 첫 개장 전에 그 종목의 전략마다 한다. 투자금 추가·인출로 흉내 내지 않는다(VR은 V가 커지고, 인출은 평단이 그대로다).
+1. 전략을 일시중지하고(미체결 주문 취소) 마감 리포트까지 끝났는지 확인한다.
+2. 백업 뒤 최신 포지션 행을 비율대로 고친다. `r` = 새 주식 수 ÷ 옛 주식 수(2:1 분할 = 2, 1:10 병합 = 0.1). 병합 단수주가 현금으로 정산되면 보유는 내림하고 정산금을 `deposit`에 더한다.
+```sql
+UPDATE trading.cycle_position SET holdings = holdings * <r>, avg_price = ROUND(avg_price / <r>, 2), closing_price = ROUND(closing_price / <r>, 2)
+WHERE id = (SELECT p.id FROM trading.cycle_position p JOIN trading.strategy_cycle c ON c.id = p.strategy_cycle_id
+            WHERE c.strategy_id = '<strategy_id>' AND c.end_date IS NULL ORDER BY p.created_at DESC LIMIT 1);
+```
+3. 증권사 보유 수량과 맞는지 본 뒤 재개한다. `start_amount`·VR `value`는 금액이라 바꾸지 않는다. INFINITE 리버스모드 별지점은 RAW 5거래일 종가 평균이라 분할 뒤 5거래일은 옛 가격이 섞인다 — 리버스모드면 그동안 재개하지 않는다. PRIVACY는 FIDA 매매표가 분할 뒤 값으로 바뀐 것을 확인하고 재개한다.
 
 ### 패키지 루트 분리 배포
 

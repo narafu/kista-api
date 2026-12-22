@@ -16,6 +16,7 @@ import com.kista.shared.kernel.OrderDirection;
 import com.kista.shared.kernel.OrderTiming;
 import com.kista.tradingcore.trading.application.event.InsufficientBalanceEvent;
 import com.kista.tradingcore.trading.application.port.output.OrderPort;
+import com.kista.tradingcore.trading.application.port.output.StrategyCyclePort;
 import com.kista.tradingcore.trading.domain.model.BatchContext;
 import com.kista.tradingcore.trading.domain.model.Order;
 import com.kista.tradingcore.trading.domain.model.Strategy;
@@ -23,6 +24,7 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Component;
+import org.springframework.transaction.support.TransactionOperations;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
@@ -48,6 +50,8 @@ class TradingCandidatePlanner {
     private final DcaPlanInputCollector dcaInputCollector;      // 회차 판정 전략(DCA) plan 입력 수집 — 부작용 없음
     private final DcaExecutionRecorder dcaExecutionRecorder;    // DCA 회차 이력·skip 알림 기록
     private final TradingParallelRunner parallelRunner;         // 계좌별 원장 판정+저장 병렬 실행
+    private final StrategyCyclePort strategyCyclePort;          // 사이클 행 잠금 — 투자금 인출·보정과 직렬화
+    private final TransactionOperations transactionOperations;  // 원장 판정~계획 저장을 한 트랜잭션으로
 
     // 슬롯별 후보 수집 결과: 전략별 잔고·전략 계산 상태
     record CycleState(
@@ -245,7 +249,7 @@ class TradingCandidatePlanner {
         Map<UUID, List<Slot>> slotsByAccount = new LinkedHashMap<>();
         candidates.stream()
                 .filter(candidate -> !candidate.creatableOrders().isEmpty())
-                .map(candidate -> new Slot(candidate.state().ctx(), candidate.creatableOrders()))
+                .map(candidate -> new Slot(candidate.state().ctx(), candidate.creatableOrders(), candidate.state().balance()))
                 .forEach(slot -> slotsByAccount
                         .computeIfAbsent(slot.ctx().account().id(), _ -> new ArrayList<>())
                         .add(slot));
@@ -294,8 +298,8 @@ class TradingCandidatePlanner {
         });
     }
 
-    // 원장 판정 대상 슬롯 — 사이클(ctx)과 신규 생성 가능한 주문
-    private record Slot(BatchContext ctx, List<PlannedOrder> orders) {}
+    // 원장 판정 대상 슬롯 — 사이클(ctx)과 신규 생성 가능한 주문, 그 주문을 계산한 잔고
+    private record Slot(BatchContext ctx, List<PlannedOrder> orders, AccountBalance plannedBalance) {}
 
     // 계좌 1개의 저장 성공 사이클과 원장 상한으로 BUY가 거절된 사이클
     private record AccountAllocation(List<BatchContext> savedContexts, List<BatchContext> rejectedContexts) {}
@@ -320,11 +324,17 @@ class TradingCandidatePlanner {
             }
             Optional<BatchContext> savedCtx = batchGuard.runSafely("원장 판정·계획 주문 저장", ctx, () -> {
                 // 저장 직전 원장 잔여 — 위 재확인으로 걸러진 신규 주문만 판정하므로 이미 저장된 슬롯은 remaining에서 한 번만 빠진다
-                StrategyLedgerBudget.LedgerFit fit = ledgerBudget.fit(ctx.strategy().type(), fresh.get(),
-                        ledgerBudget.remaining(ctx.currentCycle(), tradeDate));
-                if (!fit.orders().isEmpty()) {
-                    orderPlanner.savePlannedOrders(fit.orders(), ctx.account(), ctx.currentCycle().id());
-                }
+                // 사이클 행을 잠그고 판정·저장한다 — 투자금 인출(CapitalLedgerService)이 같은 행을 잠가 서로의 결과를 보고 판정한다
+                StrategyLedgerBudget.LedgerFit fit = transactionOperations.execute(_ -> {
+                    strategyCyclePort.lockForUpdate(ctx.currentCycle().id());
+                    requireHoldingsKept(slot, fresh.get());
+                    StrategyLedgerBudget.LedgerFit locked = ledgerBudget.fit(ctx.strategy().type(), fresh.get(),
+                            ledgerBudget.remaining(ctx.currentCycle(), tradeDate));
+                    if (!locked.orders().isEmpty()) {
+                        orderPlanner.savePlannedOrders(locked.orders(), ctx.account(), ctx.currentCycle().id());
+                    }
+                    return locked;
+                });
                 if (fit.rejected()) rejected.add(ctx); // 저장 성공 뒤에만 알림 대상으로 — 저장 실패는 runSafely가 별도 알림
                 return fit.orders().isEmpty() ? null : ctx; // SELL 없이 BUY만 거절된 사이클은 저장 대상 아님
             });
@@ -334,5 +344,13 @@ class TradingCandidatePlanner {
             }
         }
         return Optional.of(new AccountAllocation(saved, rejected));
+    }
+
+    // 계획 계산 뒤 주식이 인출됐으면 매도 수량이 원장 보유를 넘을 수 있다 — 저장하지 않고 이번 배치에서 그 전략을 뺀다
+    private void requireHoldingsKept(Slot slot, List<PlannedOrder> orders) {
+        if (orders.stream().noneMatch(o -> o.direction() == OrderDirection.SELL)) return;
+        if (balanceLoader.loadBalanceOrThrow(slot.ctx().strategy()).holdings().compareTo(slot.plannedBalance().holdings()) < 0) {
+            throw new IllegalStateException("주문을 계획하는 사이 보유 주식이 줄어 이번 주문을 내지 않습니다.");
+        }
     }
 }

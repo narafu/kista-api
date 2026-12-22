@@ -87,6 +87,12 @@ class OrderPersistenceAdapter implements OrderPort {
     }
 
     @Override
+    public List<Order> findFilledByCycleAndDate(UUID strategyCycleId, LocalDate tradeDate) {
+        return toDomainList(repository.findByStrategyCycleIdAndTradeDateAndStatus(
+                strategyCycleId, tradeDate, OrderStatus.FILLED));
+    }
+
+    @Override
     public List<Order> findCancelledByCycleAndDate(UUID strategyCycleId, LocalDate tradeDate) {
         return toDomainList(repository.findByStrategyCycleIdAndTradeDateAndStatus(
                 strategyCycleId, tradeDate, OrderStatus.CANCELLED));

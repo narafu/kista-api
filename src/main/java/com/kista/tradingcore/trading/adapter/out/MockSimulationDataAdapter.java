@@ -1,5 +1,6 @@
 package com.kista.tradingcore.trading.adapter.out;
 
+import java.util.stream.Stream;
 import com.kista.tradingcore.trading.application.port.output.StrategyPort;
 import com.kista.tradingcore.broker.domain.model.PlacedOrderView;
 import com.kista.tradingcore.broker.domain.model.PositionView;
@@ -44,7 +45,9 @@ class MockSimulationDataAdapter implements MockSimulationDataPort {
 
     @Override
     public List<PlacedOrderView> findPlacedOrders(UUID cycleId, LocalDate tradeDate) {
-        return orderPort.findPlacedByCycleAndDate(cycleId, tradeDate).stream()
+        // FILLED도 포함 — 체결 기록 뒤 원장 저장 전에 실패한 리포트를 다시 돌릴 때 실제 증권사처럼 같은 체결을 돌려줘야 원장에서 빠지지 않는다
+        return Stream.concat(orderPort.findPlacedByCycleAndDate(cycleId, tradeDate).stream(),
+                        orderPort.findFilledByCycleAndDate(cycleId, tradeDate).stream().filter(Order::isBrokerSubmitted))
                 .map(MockSimulationDataAdapter::toPlacedOrderView)
                 .toList();
     }
