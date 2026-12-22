@@ -7,6 +7,7 @@ import com.kista.tradingcore.broker.application.port.output.BrokerPricePort;
 import com.kista.tradingcore.broker.domain.model.BrokerAccountRef;
 import com.kista.tradingcore.broker.domain.model.meritz.MeritzApiException;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
 import org.springframework.util.LinkedMultiValueMap;
 import org.springframework.util.MultiValueMap;
@@ -14,11 +15,10 @@ import org.springframework.util.MultiValueMap;
 import java.math.BigDecimal;
 import java.util.Collection;
 import java.util.LinkedHashMap;
-import java.util.List;
 import java.util.Map;
-import java.util.function.Function;
 
 // 메리츠 해외주식 현재가 — prices API
+@Slf4j
 @Component
 @RequiredArgsConstructor
 class MeritzPriceApi implements BrokerPricePort {
@@ -46,16 +46,21 @@ class MeritzPriceApi implements BrokerPricePort {
         return current;
     }
 
-    // 메리츠는 다건 시세 API가 없어 종목마다 getPrice를 부른다 — 실패한 종목은 키가 빠진다(perTicker)
+    // 메리츠는 다건 시세 API가 없어 종목마다 getPrice를 부른다 — 한 종목 실패는 그 종목 키만 빠지고(토스와 같은 계약),
+    // 모든 종목이 실패하면 첫 예외를 그대로 던진다(자격증명·한도 등 타입 예외를 단건 호출부가 그대로 받게)
     @Override
     public Map<StrategyTicker, BigDecimal> currentPrices(BrokerAccountRef account, Collection<StrategyTicker> tickers) {
-        return perTicker(List.copyOf(tickers), t -> getPrice(t, account));
-    }
-
-    // 메리츠 단건 API를 티커마다 호출해 입력 순서대로 담는다(LinkedHashMap — 순서 보존, null 값 허용)
-    private static <V> Map<StrategyTicker, V> perTicker(List<StrategyTicker> tickers, Function<StrategyTicker, V> fetch) {
-        Map<StrategyTicker, V> result = new LinkedHashMap<>();
-        for (StrategyTicker t : tickers) result.put(t, fetch.apply(t));
+        Map<StrategyTicker, BigDecimal> result = new LinkedHashMap<>();
+        RuntimeException firstFailure = null;
+        for (StrategyTicker ticker : tickers) {
+            try {
+                result.put(ticker, getPrice(ticker, account));
+            } catch (RuntimeException e) {
+                log.warn("[accountId={}] 메리츠 현재가 조회 실패 — 종목 건너뜀: ticker={}, {}", account.id(), ticker, e.getMessage());
+                if (firstFailure == null) firstFailure = e;
+            }
+        }
+        if (result.isEmpty() && firstFailure != null) throw firstFailure;
         return result;
     }
 }
