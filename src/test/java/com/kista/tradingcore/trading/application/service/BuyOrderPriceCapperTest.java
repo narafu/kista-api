@@ -75,7 +75,7 @@ class BuyOrderPriceCapperTest {
 
     static final VrPosition VR_POSITION = new VrPosition(
             new AccountBalance(1, new BigDecimal("100.00"), new BigDecimal("5000.00")),
-            new BigDecimal("10000.00"), new BigDecimal("15.00"), new BigDecimal("5000.00"), BigDecimal.ZERO, 0);
+            new BigDecimal("10000.00"), new BigDecimal("15.00"), new BigDecimal("5000.00"), BigDecimal.ZERO);
 
     BuyOrderPriceCapper capper;
 
@@ -379,7 +379,7 @@ class BuyOrderPriceCapperTest {
     // 보유 100·V 6000·밴드 15% — 51.00부터 42.86까지 1주씩 20단
     static final VrPosition LADDER_POSITION = new VrPosition(
             new AccountBalance(100, new BigDecimal("50.00"), new BigDecimal("50000.00")),
-            new BigDecimal("6000.00"), new BigDecimal("15.00"), new BigDecimal("50000.00"), BigDecimal.ZERO, 0);
+            new BigDecimal("6000.00"), new BigDecimal("15.00"), new BigDecimal("50000.00"), BigDecimal.ZERO);
 
     private List<Order> vrLadder() {
         return new VrStrategy().buildOrders(LADDER_POSITION, StrategyTicker.TQQQ, new BigDecimal("50.00"), TODAY).stream()
@@ -618,7 +618,7 @@ class BuyOrderPriceCapperTest {
         // 재캡 사다리 52.50×4 = 210 > 원본 → 여유 0(live 실패)이면 예산 = 원본 162.27 → 병합 단을 3주로 줄여 157.50
         VrPosition position = new VrPosition(
                 new AccountBalance(10, new BigDecimal("100.00"), new BigDecimal("5000.00")),
-                new BigDecimal("1000.00"), new BigDecimal("15.00"), new BigDecimal("230.00"), BigDecimal.ZERO, 0);
+                new BigDecimal("1000.00"), new BigDecimal("15.00"), new BigDecimal("230.00"), BigDecimal.ZERO);
         BuyOrderPriceCapper realVrCapper = new BuyOrderPriceCapper(orderPort, orderPlanner,
                 new CycleOrderStrategies(List.of(new VrCycleOrderStrategy(new VrStrategy()))), strategyCyclePort);
         when(orderPort.findPlannedByCycleAndDate(STRATEGY_CYCLE_ID, TODAY))

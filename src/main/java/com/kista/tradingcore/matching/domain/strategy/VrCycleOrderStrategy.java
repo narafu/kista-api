@@ -43,11 +43,10 @@ public class VrCycleOrderStrategy implements CycleOrderStrategy<VrInput> {
                 inputs.value(),
                 inputs.bandWidth(),
                 inputs.poolLimit(),
-                inputs.poolUsed(),
-                inputs.recurringAmount()
+                inputs.poolUsed()
         );
         StrategyTicker ticker = ctx.ticker(); // 거래 종목 (strategy에서 결정)
-        // referencePrice: bootstrap·캡 판정 공용 기준가(전일종가 대체 허용)
+        // referencePrice: bootstrap 매수의 캡 기준가(전일종가 대체 허용)
         List<PlannedOrder> orders = vrStrategy.buildOrders(position, ticker, inputs.referencePrice(), ctx.tradeDate());
         log.info("[accountId={}] VR 전략 계산: holdings={}, value={}, lowerBand={}, upperBand={}, orders={}",
                 ctx.accountId(), position.holdings(), position.value(),
@@ -131,8 +130,7 @@ public class VrCycleOrderStrategy implements CycleOrderStrategy<VrInput> {
     }
 
     // VR bootstrap 주문(LOC+AT_CLOSE)은 사다리 재산정 대상이 아니다 — BuyOrderPriceCapper에서 이동.
-    // VrStrategy.buildOrders()는 holdings=0에서 첫 포지션을 못 만든 상태(needsBootstrap)면 bootstrap
-    // 주문만 단독 반환하지만, holdings>0인데 사다리 첫 유효 단조차 예산 초과인 드리프트 상태에서는
+    // VrStrategy.buildOrders()는 보유 0에서 bootstrap으로 가면 그 주문만 반환하지만, 보유가 있는데 사다리 첫 단조차 예산 초과인 상태에서는
     // bootstrap BUY(LOC+AT_CLOSE)와 정상 매도 사다리(LIMIT+AT_OPEN)가 같은 배치에 섞여 반환될 수 있다.
     // 사다리 매수는 항상 LIMIT+AT_OPEN이므로, BUY 중 하나라도 LOC이면 이번 배치의 매수가 bootstrap이라는 뜻이다.
     private static boolean isVrBootstrapShaped(List<PlannedOrder> buyOrders) {

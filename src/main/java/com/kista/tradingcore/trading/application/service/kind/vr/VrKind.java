@@ -73,11 +73,10 @@ public class VrKind implements StrategyKind {
         BigDecimal openingPool = VrOpeningPool.of(currentCycle, openingPosition,
                 cycleCapitalEventPort.findByCycleIds(List.of(currentCycle.id())), SessionTradeDates.tradeDateResolver(marketCalendarPort));
         BigDecimal poolLimit = StrategyVrDetail.poolLimitOf(openingPool, cycleVr.poolLimitRate());
-        // referencePrice: bootstrap·일반 사다리 캡 판정 공용 기준가 — currentPrice 없으면(preview) 전일종가로 대체
+        // referencePrice: bootstrap 매수의 캡 기준가 — currentPrice 없으면(preview) 전일종가로 대체
         BigDecimal referencePrice = request.currentPrice() != null ? request.currentPrice() : request.prevClosePrice();
         return new VrInput(
-                cycleVr.value(), vrDetail.bandWidth(), poolLimit, poolUsed, referencePrice, request.currentPrice(),
-                vrDetail.recurringAmount());
+                cycleVr.value(), vrDetail.bandWidth(), poolLimit, poolUsed, referencePrice);
     }
 
     @Override
