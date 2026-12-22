@@ -244,6 +244,20 @@ fable-ui 요청 반영(2026-11-13, `cross-repo.md` B절 U1·U2): ① 토큰에 `
 
 중단 조건: U4에서 규칙을 하나로 맞추면 운영 계좌의 곡선·지수 값이 달라진다(→ 사용자 확인). U5에서 사용자에게 가던 `TradingErrorEvent` 문장 중 대응하는 종류 이벤트가 없는 것이 나온다(→ 새 이벤트를 만들지 묻는다). U7에서 두 설정 저장소의 값이 서로 어긋나 있다.
 
+
+U4 실행 기록(2026-12-18, 브랜치 `duet/refactor/13-u4-daily-cycle-book`, 바탕 `deploy/1229-03` 4f19b97, 배포 전·push 전):
+
+- 골든 고정 `db53c3a`: `StatsDailyBookGoldenTest`가 무작위 30개 시나리오(교체 4종: 연속·공백·시작 전 초기화·교체 지연, 같은 시각 스냅샷, 종가·평단 누락, 투자금 이벤트)의 요약·곡선(전체·기간)·사이클 성과·지수(포트폴리오 전체·기간, 전략별) 출력을 `stats-golden/daily-cycle-book.txt`로 고정한다. 곡선·지수의 종료일 비교를 각각 한 글자 바꾸면 실패하는 것을 확인했다.
+- 장부 추출 `23e1dc0`: `stats/domain/model/DailyCycleBook`(일자·사이클별 마지막 스냅샷, 커서)과 `EffectiveCycleRule`(`LATEST_WITH_SNAPSHOT` = 곡선, `STARTED_BY_DATE` = 지수). 곡선과 `InvestmentIndexCalculator`가 함께 쓴다. 이 커밋에서는 규칙을 합치지 않았다(아래 "규칙 통일" 커밋에서 합쳤다).
+- 서비스 3분할 `a04c0d8`: `TradingStatsService`를 `StatsSummaryService`·`EquityCurveService`·`CyclePerformanceService`로 나누고, `CycleLedgerLoader`(사이클·스냅샷 적재), `StatsResultCache`(TTL 캐시와 무효화 리스너), `CycleView`를 뽑았다. `InvestmentPointsQueryService`도 로더를 쓴다. `flows.yml`·`constraints.md` 예외 클래스·`stats.md`·`decisions.md`를 같이 고쳤다.
+- 백테스트: 03 T7 뒤 `BacktestSummaries`는 `InvestmentIndexCalculator`를 호출하지 않는다(주석 언급뿐). 맞출 경로가 없다.
+- 테스트: stats·benchmark·architecture 통과, 전체 `./gradlew test` 3,815건 실패 0(PG18, Redis).
+- 규칙 통일(2026-12-18 사용자 결정 "권고 규칙으로 통일", 이 기록을 고친 커밋): `EffectiveCycleRule`을 한 규칙으로 바꿨다 — 시작일이 지난 가장 나중 사이클(`started`)이 대표하고, 값은 그 이하 생성순에서 스냅샷이 있는 가장 나중 사이클(`source`)에서 읽는다. 곡선은 `source`와 그까지의 체인을 쓴다. 지수는 `started`의 종료 판정(`representsOn`)을 그대로 두고, 연속 교체의 바로 앞 사이클일 때만 이어 쓰며, 교체·진입 흐름을 새 사이클 값을 처음 쓰는 날(`switchDate`)로 옮긴다. 공백 뒤 재시작한 사이클은 첫 스냅샷 전까지 그 전략만 포트폴리오에서 뺀다(전에는 그날 계좌 전체 점이 빠졌다). 종료일 구성(시나리오 5)과 공백 기간의 곡선 이어 쓰기는 계산별 모델로 남겼다(`decisions.md`).
+- 바뀐 골든 값(30개 중 29개 시나리오, 요약·사이클 성과는 그대로): 곡선은 첫 사이클이 아닌 사이클이 시작일 전에 스냅샷을 남긴 날 158일(시작예정일 전 재설정과 공백 교체의 시작 전날)이 앞 사이클 값으로 바뀌었다. 지수는 지연 롤오버로 건너뛰던 날에 앞 사이클 값을 이은 점이 생겼고(포트폴리오 전체 46점, 전략별 지수 합계 74점), 일수익률이 바뀐 날은 그 다음 날(나뉘었던 구간의 마지막)과 기간 지수의 첫 점(기준일이 앞당겨짐) 65곳이다. 그 밖의 지수 차이는 하루를 더 곱해 생긴 소수 10째 자리 반올림이다. 스크립트로 바뀐 날이 모두 이 조건에 들어가는 것을 확인했다. 예외 1곳: 시나리오 12는 생성 시각이 같은 두 사이클을 무작위 id가 시작 순서와 거꾸로 정렬해 한 사이클이 한 번도 대표하지 못하는데, 그 진입 흐름이 `switchDate`로 옮겨지며 그 계좌의 포트폴리오 지수(전체·기간)와 그 전략 지수의 마지막 점이 2/15에서 2/1로 바뀌었다(운영 id는 UUIDv7이라 이 정렬이 생기지 않는다). 갈림 테스트는 지연 롤오버(단일·두 전략)와 시작예정일 전 재설정이 "같음"으로 바뀌고 종료일 구성 1건이 남는다.
+- 운영 영향 확인: 배포 전 `findings/25` 6절 쿼리로 바뀔 계좌·날짜를 뽑는다(이 세션은 운영 접속 없음).
+- 골든 수명(2026-12-18 사용자 결정): `StatsDailyBookGoldenTest`와 `stats-golden/daily-cycle-book.txt`는 R7 rebase 때 통계 숫자가 실수로 바뀌지 않았는지 보는 안전망으로만 남긴다. **R7(N2 ⑦) 병합 뒤 커밋에서 테스트 클래스와 골든 파일을 지운다.** 의도한 동작 변경마다 파일이 통째로 다시 생성돼(규칙 통일 커밋 +993/−837줄) diff를 검토할 수 없고, 시나리오 단위 회귀는 `StatsCurveIndexDivergenceTest`·`InvestmentIndexCalculatorTest`·`StatsServicesTest`가 맡는다. 그 전에 의도한 변경으로 골든을 고쳐야 하면 파일을 지우고 테스트를 두 번 돌린다(첫 실행이 새로 쓰고 실패, 둘째 실행이 비교) — 고친 이유는 이 기록에 남긴다.
+- R7 rebase 때 볼 새 클래스: `DailyCycleBook`, `EffectiveCycleRule`(통일 뒤 enum이 아닌 final 클래스), `CycleLedgerLoader`, `CycleView`, `StatsResultCache`, `StatsSummaryService`, `EquityCurveService`, `CyclePerformanceService`, 테스트 `StatsDailyBookGoldenTest`·`StatsServicesFixture`·`StatsServicesTest`. 지운 클래스: `TradingStatsService`(테스트 `TradingStatsServiceTest`). 옮긴 클래스: `InvestmentIndexCalculator`·`InvestmentIndexCalculatorTest`(`stats.application` → `stats.domain.model`, 검토 수정).
+
 ## 12. 하지 말 것
 
 - 가계부에 제네릭 CRUD 기반 클래스를 만들지 않는다.
@@ -281,7 +295,7 @@ fable-ui 요청 반영(2026-11-13, `cross-repo.md` B절 U1·U2): ① 토큰에 `
 
 중단 조건의 대체 경로(11절에 더한다):
 
-- U4에서 유효 사이클 규칙을 하나로 맞추면 운영 계좌의 곡선·지수가 달라진다: 규칙을 합치지 않는다. 두 규칙의 차이를 계좌별 수치 표로 findings 파일에 남기고 사용자 결정을 기다린다. 장부를 하나로 모으는 구조 변경은 두 규칙을 인자로 받게 해서 값이 변하지 않는 범위로 먼저 한다.
+- U4에서 유효 사이클 규칙을 하나로 맞추면 운영 계좌의 곡선·지수가 달라진다: 규칙을 합치지 않는다. 두 규칙의 차이를 계좌별 수치 표로 findings 파일에 남기고 사용자 결정을 기다린다. 장부를 하나로 모으는 구조 변경은 두 규칙을 인자로 받게 해서 값이 변하지 않는 범위로 먼저 한다. (2026-12-18 사용자가 권고 규칙으로 통일하기로 정했다 — 위 "U4 실행 기록".)
 - U5에서 `TradingErrorEvent`를 종류별 이벤트로 나누다 대응하는 종류가 없는 것이 나온다: 새 이벤트를 만들지 않고 그 발행 지점은 `TradingErrorEvent`로 둔다. 남긴 목록을 커밋 메시지에 적는다.
 - U7에서 두 설정 저장소(root와 trading)의 값이 서로 다르다: 운영에서 실제로 읽히는 쪽(매매 정책은 trading 쪽)을 기준으로 삼고, 어긋난 키와 두 값을 표로 사용자에게 보인 뒤 승인을 받아 합친다. `trading_runtime_settings` drop은 합친 코드가 배포되고 그 값이 전환 전후 같다는 것을 SELECT로 확인한 **다음 배포**에 한다.
 - U1의 PENDING 차단은 kista-ui가 승인 대기 사용자의 허용 경로 목록을 줘야 한다(`cross-repo.md` E절). 목록이 없으면 PENDING 차단만 빼고 나머지(로그아웃 jti 차단, 내부 토큰 상수 시간 비교, 공개 경로 명시)를 한다. **목록은 왔다(2026-11-14, `cross-repo.md` G절 끝 "ui 회신"의 13 U1 행, 경로 9개).** `GET /api/auth/status-stream`은 ui가 먼저 지우는 경로라 ui 배포 전까지는 허용 목록에 둔다.

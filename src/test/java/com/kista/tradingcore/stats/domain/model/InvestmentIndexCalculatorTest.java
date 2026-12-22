@@ -1,7 +1,6 @@
-package com.kista.tradingcore.stats.application;
+package com.kista.tradingcore.stats.domain.model;
 
 import com.kista.shared.platform.time.TimeZones;
-import com.kista.tradingcore.stats.domain.model.InvestmentPoint;
 import com.kista.tradingcore.trading.domain.model.CycleCapitalEvent;
 import com.kista.tradingcore.trading.domain.model.CyclePosition;
 import com.kista.tradingcore.trading.domain.model.StrategyCycle;

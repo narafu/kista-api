@@ -51,18 +51,19 @@ import com.kista.shared.kernel.StrategyTicker;
 // BenchmarkService(com.kista.api.benchmark)에서 이관된 trading 소유 통계(summary/equity-curve/cycles) 테스트 —
 // housing/ETF 벤치마크 비교 테스트는 api의 BenchmarkServiceTest에 잔류
 @ExtendWith(MockitoExtension.class)
-class TradingStatsServiceTest {
+// 요약(StatsSummaryService)·자산 곡선(EquityCurveService)·사이클 성과(CyclePerformanceService)·결과 캐시(StatsResultCache)
+class StatsServicesTest {
 
     @Mock AccountPort accountPort;
     @Mock StrategyPort strategyPort;
     @Mock StrategyCyclePort strategyCyclePort;
     @Mock CyclePositionPort cyclePositionPort;
     @Mock CycleCapitalEventPort cycleCapitalEventPort;
-    TradingStatsService statsService;
+    StatsServicesFixture statsService;
 
     @BeforeEach
     void setUp() {
-        statsService = new TradingStatsService(accountPort, strategyPort, strategyCyclePort, cyclePositionPort, cycleCapitalEventPort, FixedClockTestConfig.FIXED);
+        statsService = new StatsServicesFixture(accountPort, strategyPort, strategyCyclePort, cyclePositionPort, cycleCapitalEventPort, FixedClockTestConfig.FIXED);
     }
 
     private static final UUID USER_ID = UUID.randomUUID();

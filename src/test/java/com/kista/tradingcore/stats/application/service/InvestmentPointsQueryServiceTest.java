@@ -59,7 +59,9 @@ class InvestmentPointsQueryServiceTest {
 
     @BeforeEach
     void setUp() {
-        service = new InvestmentPointsQueryService(accountPort, strategyPort, strategyCyclePort, cyclePositionPort, cycleCapitalEventPort, FixedClockTestConfig.FIXED);
+        service = new InvestmentPointsQueryService(accountPort, strategyPort,
+                new CycleLedgerLoader(accountPort, strategyPort, strategyCyclePort, cycleCapitalEventPort),
+                cyclePositionPort, FixedClockTestConfig.FIXED);
     }
 
     private static final UUID USER_ID = UUID.randomUUID();
