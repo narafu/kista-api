@@ -11,10 +11,9 @@ import java.util.UUID;
 
 interface FinanceMonthlyClosingJpaRepository extends JpaRepository<FinanceMonthlyClosingEntity, UUID> {
 
-    // 쓰기 가드 isMonthClosed와 같은 either/or 범위 — 그룹 있으면 그룹 행, 없으면 내 개인 행(group_id IS NULL).
+    // 내 개인 행(group_id IS NULL) ∪ 현재 그룹 행 — 그룹 소속 사용자의 개인 기록은 둘 중 하나라도 완료면 마감(MonthlyClosingGuard)
     @Query(nativeQuery = true, value = "SELECT * FROM finance.finance_monthly_closings WHERE " +
-            "(CAST(:currentGroupId AS uuid) IS NULL AND user_id = :userId AND group_id IS NULL) " +
-            "OR group_id = :currentGroupId")
+            "(user_id = :userId AND group_id IS NULL) OR group_id = CAST(:currentGroupId AS uuid)")
     List<FinanceMonthlyClosingEntity> findActiveScope(@Param("userId") UUID userId, @Param("currentGroupId") UUID currentGroupId);
 
     Optional<FinanceMonthlyClosingEntity> findByGroupIdAndMonth(UUID groupId, String month);

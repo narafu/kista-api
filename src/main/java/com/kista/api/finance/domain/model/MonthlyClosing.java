@@ -15,15 +15,6 @@ public record MonthlyClosing(
         Instant closedAt, // completed=true로 전환된 시각, null 허용
         Instant createdAt // DB created_at, 신규 등록 시 null
 ) {
-    // 접근 불가 시 SecurityException → 컨트롤러에서 403 매핑
-    public void verifyAccessibleBy(UUID requesterUserId, UUID requesterGroupId) {
-        boolean owned = userId.equals(requesterUserId);
-        boolean sharedInMyGroup = groupId != null && groupId.equals(requesterGroupId);
-        if (!owned && !sharedInMyGroup) {
-            throw new SecurityException("월간 마감에 대한 접근 권한이 없습니다");
-        }
-    }
-
     // 기록 점검 완료(completed=true)된 달에 재무 쓰기(등록/수정/삭제/공유)를 시도하면 던진다 → 409
     public static class MonthClosedException extends RuntimeException {
         public MonthClosedException(String month) {

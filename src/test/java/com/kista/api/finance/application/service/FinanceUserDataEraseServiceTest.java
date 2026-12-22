@@ -8,9 +8,11 @@ import com.kista.api.finance.application.port.output.FinanceGroupPort;
 import com.kista.api.finance.application.port.output.FinanceTransactionPort;
 import com.kista.api.finance.domain.model.FinanceGroup;
 import com.kista.api.finance.domain.model.FinanceGroupMember;
+import com.kista.api.finance.domain.model.GroupHandover;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.InOrder;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
@@ -21,6 +23,7 @@ import java.util.Optional;
 import java.util.UUID;
 
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -107,5 +110,27 @@ class FinanceUserDataEraseServiceTest {
 
         verify(financeGroupPort, never()).updateMemberRole(any(), any(), any());
         verify(financeGroupPort, never()).softDelete(any());
+    }
+
+    @Test
+    @DisplayName("멤버십 정리·승계 → 그룹 구조 데이터 OWNER 이관 → 입력자 기준 정리 순서로 실행한다")
+    void onUserDeleted_reassignsGroupStructureAfterSuccessionBeforeDeletion() {
+        when(financeGroupPort.findByMemberUserId(userId)).thenReturn(List.of(sharedGroup()));
+        when(financeGroupPort.findRole(groupId, userId)).thenReturn(Optional.of(FinanceGroup.MemberRole.OWNER));
+        when(financeGroupPort.findActiveMembers(groupId)).thenReturn(List.of(
+                new FinanceGroupMember(UUID.randomUUID(), groupId, UUID.randomUUID(), FinanceGroup.MemberRole.MEMBER, Instant.now(), null)));
+        GroupHandover handover = new GroupHandover(groupId, userId, UUID.randomUUID());
+        when(financeGroupPort.findHandovers(userId)).thenReturn(List.of(handover));
+
+        fire();
+
+        InOrder order = inOrder(financeGroupPort, financeCategoryPort, financeAccountPort, financeBudgetPort);
+        order.verify(financeGroupPort).updateMemberRole(any(), any(), any());
+        order.verify(financeCategoryPort).reassignGroupOwned(handover);
+        order.verify(financeAccountPort).reassignGroupOwned(handover);
+        order.verify(financeBudgetPort).reassignGroupOwned(handover);
+        order.verify(financeAccountPort).softDeleteByUserId(userId);
+        order.verify(financeCategoryPort).softDeleteByUserId(userId);
+        order.verify(financeBudgetPort).deleteByUserId(userId);
     }
 }

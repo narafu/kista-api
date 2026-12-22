@@ -1,17 +1,16 @@
 package com.kista.api.finance.application.service;
 
 import com.kista.api.finance.application.event.FinanceRegistrationReminderDueEvent;
-import com.kista.api.finance.application.port.output.AssetSnapshotPort;
 import com.kista.api.finance.application.port.output.FinanceGroupPort;
 import com.kista.api.finance.application.port.output.FinanceMemberPort;
 import com.kista.api.finance.application.port.output.FinanceTransactionPort;
-import com.kista.api.finance.domain.model.AssetClass;
-import com.kista.api.finance.domain.model.AssetSnapshot;
-import com.kista.api.finance.domain.model.Market;
+import com.kista.api.finance.domain.model.LedgerActivity;
+import com.kista.api.finance.domain.model.FinanceScope;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.springframework.context.ApplicationEventPublisher;
 
+import java.time.LocalDate;
 import java.time.YearMonth;
 import java.util.List;
 import java.util.Optional;
@@ -19,7 +18,7 @@ import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
@@ -28,50 +27,60 @@ import static org.mockito.Mockito.when;
 
 class FinanceRegistrationReminderNotifierTest {
 
+    private static final LocalDate FROM = LocalDate.of(2026, 8, 1);
+    private static final LocalDate TO = LocalDate.of(2026, 8, 31);
+
+    private final FinanceMemberPort financeMemberPort = mock(FinanceMemberPort.class);
+    private final FinanceGroupPort financeGroupPort = mock(FinanceGroupPort.class);
+    private final FinanceTransactionPort financeTransactionPort = mock(FinanceTransactionPort.class);
+    private final ApplicationEventPublisher eventPublisher = mock(ApplicationEventPublisher.class);
+    private final FinanceRegistrationReminderNotifier notifier = new FinanceRegistrationReminderNotifier(
+            financeMemberPort, financeGroupPort, financeTransactionPort, eventPublisher);
+
     @Test
-    void 이번달_등록이_없는_유저에게만_알림을_요청한다() {
-        FinanceMemberPort financeMemberPort = mock(FinanceMemberPort.class);
-        FinanceGroupPort financeGroupPort = mock(FinanceGroupPort.class);
-        AssetSnapshotPort assetSnapshotPort = mock(AssetSnapshotPort.class);
-        FinanceTransactionPort financeTransactionPort = mock(FinanceTransactionPort.class);
-        ApplicationEventPublisher eventPublisher = mock(ApplicationEventPublisher.class);
-
-        UUID userWithData = UUID.randomUUID();
-        UUID userWithoutData = UUID.randomUUID();
-
-        when(financeMemberPort.activeMemberIds()).thenReturn(List.of(userWithData, userWithoutData));
+    void 가계부를_쓰는데_이번달_등록이_없는_유저에게만_알림을_요청한다() {
+        UUID registered = UUID.randomUUID();   // 이번 달 기록 있음
+        UUID missing = UUID.randomUUID();      // 기록은 있는데 이번 달 없음 → 알림
+        UUID neverUsed = UUID.randomUUID();    // 가계부 기록이 한 번도 없음(매매만 사용) → 알림 없음
+        UUID groupMember = UUID.randomUUID();  // 그룹 소속 — 그룹 장부로 조회
+        UUID groupId = UUID.randomUUID();
+        when(financeMemberPort.activeMemberIds()).thenReturn(List.of(registered, missing, neverUsed, groupMember));
         when(financeGroupPort.findCurrentGroupId(any())).thenReturn(Optional.empty());
-        AssetSnapshot existingSnapshot = new AssetSnapshot(UUID.randomUUID(), null, UUID.randomUUID(), null,
-                userWithData, java.time.LocalDate.of(2026, 8, 1), AssetClass.CASH, Market.DOMESTIC, null, null, 1000L, null);
-        when(assetSnapshotPort.findMyScope(eq(userWithData), any(), any(), any(), any()))
-                .thenReturn(List.of(existingSnapshot));
-        when(assetSnapshotPort.findMyScope(eq(userWithoutData), any(), any(), any(), any()))
-                .thenReturn(List.of());
-        when(financeTransactionPort.findMyScope(eq(userWithoutData), any(), any(), any(), any(), any()))
-                .thenReturn(List.of());
-
-        var notifier = new FinanceRegistrationReminderNotifier(
-                financeMemberPort, financeGroupPort, assetSnapshotPort, financeTransactionPort, eventPublisher);
+        when(financeGroupPort.findCurrentGroupId(groupMember)).thenReturn(Optional.of(groupId));
+        when(financeTransactionPort.ledgerActivity(new FinanceScope(registered, null), FROM, TO)).thenReturn(new LedgerActivity(true, true));
+        when(financeTransactionPort.ledgerActivity(new FinanceScope(missing, null), FROM, TO)).thenReturn(new LedgerActivity(true, false));
+        when(financeTransactionPort.ledgerActivity(new FinanceScope(neverUsed, null), FROM, TO)).thenReturn(new LedgerActivity(false, false));
+        when(financeTransactionPort.ledgerActivity(new FinanceScope(groupMember, groupId), FROM, TO)).thenReturn(new LedgerActivity(true, true));
 
         notifier.notifyUsersWithoutThisMonthRegistration(YearMonth.of(2026, 8));
 
         ArgumentCaptor<FinanceRegistrationReminderDueEvent> captor = ArgumentCaptor.forClass(FinanceRegistrationReminderDueEvent.class);
         verify(eventPublisher, times(1)).publishEvent(captor.capture());
         FinanceRegistrationReminderDueEvent event = captor.getValue();
-        assertThat(event.userId()).isEqualTo(userWithoutData);
+        assertThat(event.userId()).isEqualTo(missing);
         assertThat(event.title()).isEqualTo("가계부 등록을 아직 안 하셨어요");
         assertThat(event.body()).isEqualTo("📒 8월 가계부(자산·수입·소비·저축) 등록이 아직 없어요. 지금 등록해보세요.");
     }
 
     @Test
-    void ACTIVE_유저가_없으면_이벤트를_발행하지_않는다() {
-        FinanceMemberPort financeMemberPort = mock(FinanceMemberPort.class);
-        ApplicationEventPublisher eventPublisher = mock(ApplicationEventPublisher.class);
-        when(financeMemberPort.activeMemberIds()).thenReturn(List.of());
+    void 한_사용자_조회가_실패해도_나머지는_알림을_받는다() {
+        UUID broken = UUID.randomUUID();
+        UUID missing = UUID.randomUUID();
+        when(financeMemberPort.activeMemberIds()).thenReturn(List.of(broken, missing));
+        when(financeGroupPort.findCurrentGroupId(any())).thenReturn(Optional.empty());
+        when(financeTransactionPort.ledgerActivity(argThat(scope -> scope != null && scope.userId().equals(broken)), any(), any())).thenThrow(new IllegalStateException("DB 오류입니다."));
+        when(financeTransactionPort.ledgerActivity(new FinanceScope(missing, null), FROM, TO)).thenReturn(new LedgerActivity(true, false));
 
-        var notifier = new FinanceRegistrationReminderNotifier(
-                financeMemberPort, mock(FinanceGroupPort.class), mock(AssetSnapshotPort.class),
-                mock(FinanceTransactionPort.class), eventPublisher);
+        notifier.notifyUsersWithoutThisMonthRegistration(YearMonth.of(2026, 8));
+
+        ArgumentCaptor<FinanceRegistrationReminderDueEvent> captor = ArgumentCaptor.forClass(FinanceRegistrationReminderDueEvent.class);
+        verify(eventPublisher, times(1)).publishEvent(captor.capture());
+        assertThat(captor.getValue().userId()).isEqualTo(missing);
+    }
+
+    @Test
+    void ACTIVE_유저가_없으면_이벤트를_발행하지_않는다() {
+        when(financeMemberPort.activeMemberIds()).thenReturn(List.of());
 
         notifier.notifyUsersWithoutThisMonthRegistration(YearMonth.of(2026, 8));
 

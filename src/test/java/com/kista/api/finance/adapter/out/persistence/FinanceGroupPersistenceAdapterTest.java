@@ -115,19 +115,60 @@ class FinanceGroupPersistenceAdapterTest extends DataJpaTestBase {
     }
 
     @Test
-    void updateInvitationStatus_setsStatusAndInviteeUserId() {
+    void respondToPendingInvitation_updatesOnlyPendingNotExpired() {
         UUID groupId = adapter.createGroup();
         UUID inviteeId = UUID.randomUUID();
         jdbcTemplate.update(
                 "INSERT INTO users (id, kakao_id, status, role, created_at, updated_at) VALUES (?, ?, ?, ?, now(), now())",
                 inviteeId, "kakao_" + inviteeId, "ACTIVE", "USER");
-        FinanceGroupInvitation invitation = adapter.createInvitation(groupId, userId, "code9999zzzz0000",
-                Instant.now().plus(72, ChronoUnit.HOURS));
+        Instant now = Instant.parse("2026-12-21T00:00:00Z");
+        FinanceGroupInvitation invitation = adapter.createInvitation(groupId, userId, "code9999zzzz0000", now.plus(72, ChronoUnit.HOURS));
+        FinanceGroupInvitation expired = adapter.createInvitation(groupId, userId, "code9999zzzz0001", now.minusSeconds(1));
 
-        FinanceGroupInvitation updated = adapter.updateInvitationStatus(
-                invitation.id(), FinanceGroupInvitation.Status.ACCEPTED, inviteeId);
+        assertThat(adapter.respondToPendingInvitation(invitation.id(), FinanceGroupInvitation.Status.ACCEPTED, inviteeId, now)).isTrue();
+        // 두 번째 응답(동시 수락의 진 쪽)과 만료된 초대는 0건
+        assertThat(adapter.respondToPendingInvitation(invitation.id(), FinanceGroupInvitation.Status.ACCEPTED, inviteeId, now)).isFalse();
+        assertThat(adapter.respondToPendingInvitation(expired.id(), FinanceGroupInvitation.Status.ACCEPTED, inviteeId, now)).isFalse();
 
+        entityManager.clear();
+        FinanceGroupInvitation updated = adapter.findInvitationByCode("code9999zzzz0000").orElseThrow();
         assertThat(updated.status()).isEqualTo(FinanceGroupInvitation.Status.ACCEPTED);
         assertThat(updated.inviteeUserId()).isEqualTo(inviteeId);
+    }
+
+    @Test
+    void expirePendingInvitations_byIssuerOrWholeGroup() {
+        UUID groupId = adapter.createGroup();
+        UUID otherIssuer = UUID.randomUUID();
+        jdbcTemplate.update(
+                "INSERT INTO users (id, kakao_id, status, role, created_at, updated_at) VALUES (?, ?, ?, ?, now(), now())",
+                otherIssuer, "kakao_" + otherIssuer, "ACTIVE", "USER");
+        Instant later = Instant.now().plus(72, ChronoUnit.HOURS);
+        adapter.createInvitation(groupId, userId, "codeissuer000001", later);
+        adapter.createInvitation(groupId, otherIssuer, "codeissuer000002", later);
+
+        adapter.expirePendingInvitations(groupId, userId);
+        entityManager.clear();
+        assertThat(adapter.findInvitationByCode("codeissuer000001").orElseThrow().status()).isEqualTo(FinanceGroupInvitation.Status.EXPIRED);
+        assertThat(adapter.findInvitationByCode("codeissuer000002").orElseThrow().status()).isEqualTo(FinanceGroupInvitation.Status.PENDING);
+
+        adapter.expirePendingInvitations(groupId, null);
+        entityManager.clear();
+        assertThat(adapter.findInvitationByCode("codeissuer000002").orElseThrow().status()).isEqualTo(FinanceGroupInvitation.Status.EXPIRED);
+    }
+
+    @Test
+    void releaseMembershipsOfDeletedGroups_freesOneActiveGroupSlot() {
+        UUID deletedGroup = adapter.createGroup();
+        adapter.addMember(deletedGroup, userId, FinanceGroup.MemberRole.MEMBER);
+        adapter.softDelete(deletedGroup);
+        entityManager.flush();
+        UUID newGroup = adapter.createGroup();
+        assertThat(adapter.findCurrentGroupId(userId)).isEmpty(); // 해체된 그룹 멤버십은 현재 그룹으로 안 보인다
+
+        adapter.releaseMembershipsOfDeletedGroups(userId);
+        adapter.addMember(newGroup, userId, FinanceGroup.MemberRole.OWNER); // 1인1그룹 유니크에 막히지 않는다
+
+        assertThat(adapter.findCurrentGroupId(userId)).contains(newGroup);
     }
 }

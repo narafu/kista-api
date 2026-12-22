@@ -7,6 +7,7 @@ import java.time.Instant;
 import java.util.Collection;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
 import org.springframework.modulith.NamedInterface;
@@ -55,17 +56,24 @@ public record FinanceCategory(
         return userId == null;
     }
 
-    // 시스템 카테고리는 전 그룹 공용 읽기 허용, 개인/그룹 카테고리는 본인 소유이거나 현재 소속
-    // 그룹과 같은 group_id일 때만 접근 가능. 불일치 시 SecurityException → 컨트롤러에서 403 매핑
-    public void verifyAccessibleBy(UUID requesterUserId, UUID requesterGroupId) {
+    // 같은 장부 소유인가 — 둘 다 시스템, 같은 그룹, 또는 같은 사람의 개인 카테고리
+    public boolean sameLedgerAs(FinanceCategory other) {
+        return Objects.equals(groupId, other.groupId) && (groupId != null || Objects.equals(userId, other.userId));
+    }
+
+    // 이 카테고리 아래에 (childUserId, childGroupId) 소유 하위를 둘 수 있는가 — 하위 트리는 부모와 같은 장부다.
+    // 시스템 부모 아래는 누구의 하위든, 그룹 부모 아래는 그 그룹 하위만, 개인 부모 아래는 그 사람의 개인 하위만.
+    // 다른 장부의 하위가 섞이면 공유 해제·삭제가 남의 카테고리를 함께 바꾸거나 트리 고아를 만든다.
+    public boolean canParent(UUID childUserId, UUID childGroupId) {
         if (isSystem()) {
-            return;
+            return true;
         }
-        boolean owned = userId.equals(requesterUserId);
-        boolean sharedInMyGroup = groupId != null && groupId.equals(requesterGroupId);
-        if (!owned && !sharedInMyGroup) {
-            throw new SecurityException("카테고리에 대한 접근 권한이 없습니다");
-        }
+        return groupId != null ? groupId.equals(childGroupId) : childGroupId == null && userId.equals(childUserId);
+    }
+
+    @Override
+    public String kindLabel() {
+        return "카테고리";
     }
 
     @Getter
@@ -91,10 +99,19 @@ public record FinanceCategory(
         return new FinanceCategory(id, groupId, parentId, userId, type, command.name(), command.sortOrder(), createdAt);
     }
 
-    // 같은 그룹·같은 부모 아래 카테고리명 중복 — uq_finance_categories_group_parent_name 위반을 어댑터가 이 예외로 변환
+    // 같은 장부·같은 부모 아래 카테고리명 중복 — uq_finance_categories_*_parent_name 위반을 어댑터가 이 예외로 변환.
+    // 공유 전환·해제는 옮길 하위 트리 전체를 미리 검사해 겹친 이름들을 담는다
     public static class DuplicateNameException extends RuntimeException {
-        public DuplicateNameException(String name) {
-            super("이미 같은 이름의 카테고리가 있습니다: " + name);
+        public DuplicateNameException(String names) {
+            super("이미 같은 이름의 카테고리가 있습니다: " + names);
+        }
+    }
+
+    // 하위 트리에 다른 장부(또는 공유 해제 뒤 다른 사람 소유가 될) 카테고리가 섞여 있어 한꺼번에 바꿀 수 없음 — 409.
+    // 하위 소유 강제(canParent) 이전에 만든 데이터에서만 생긴다
+    public static class SubtreeConflictException extends RuntimeException {
+        public SubtreeConflictException(String message) {
+            super(message);
         }
     }
 }
