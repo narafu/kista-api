@@ -65,7 +65,10 @@ class KbLandHousingBenchmarkAdapter implements HousingBenchmarkFeedPort {
 
         // 지역별 dataList를 월별 도메인 행으로 평탄화한다. 결측·형식 오류 행은 주간 지수와 같이 그 행만 건너뛴다.
         for (KbLandRegion region : data.regionList()) {
-            if (region.dataList() == null) continue;
+            if (region.dataList() == null) {
+                skipped.add(region.regionCode(), "전체(dataList 없음)");
+                continue;
+            }
             for (KbLandMonthlyPrice monthlyPrice : region.dataList()) {
                 LocalDate baseMonth = parseBaseMonth(monthlyPrice.baseMonth());
                 if (baseMonth == null || !hasCompleteQuintileData(monthlyPrice)) {
@@ -97,13 +100,20 @@ class KbLandHousingBenchmarkAdapter implements HousingBenchmarkFeedPort {
         // 지역별 dataList를 주별 도메인 행으로 평탄화한다. dataList는 날짜마다 지수 하나 + 맨 뒤 전주대비 변동률 하나다.
         // 길이가 다르면 날짜와 값의 짝이 어긋난 것이라(변동률이 지수로, 또는 전 구간이 한 칸 밀려 저장된다) 그 수집을 실패시킨다.
         for (KbLandIndexRegion region : data.regionList()) {
-            if (region.dataList() == null) continue;
+            if (region.dataList() == null) {
+                skipped.add(region.regionCode(), "전체(dataList 없음)");
+                continue;
+            }
             if (region.dataList().size() != baseDates.size() + 1) {
                 throw new IllegalStateException(INDEX_LABEL + " 응답 형식 오류: region=" + region.regionCode()
                         + " 값 " + region.dataList().size() + "개, 날짜 " + baseDates.size() + "개(값은 날짜+1개여야 함)");
             }
+            // 조사가 늦게 시작된 지역(세종 2013년·광주 2026년)은 첫 값 이전이 모두 null이다 — 결측으로 세면 매주 천 행 넘게 경고돼 진짜 결측이 묻힌다
+            boolean started = false;
             for (int i = 0; i < baseDates.size(); i++) {
                 BigDecimal indexValue = region.dataList().get(i);
+                if (indexValue == null && !started) continue;
+                started = true;
                 LocalDate baseDate = parsedBaseDates.get(i);
                 if (indexValue == null || baseDate == null) {
                     skipped.add(region.regionCode(), baseDates.get(i));
@@ -120,6 +130,8 @@ class KbLandHousingBenchmarkAdapter implements HousingBenchmarkFeedPort {
                         fetchedAt
                 ));
             }
+            // 값이 하나도 없는 지역은 시작 전이 아니라 결측이다
+            if (!started) skipped.add(region.regionCode(), "전체(값 없음)");
         }
 
         skipped.logIfAny("KB Land 주간 아파트 매매가격지수 결측 스킵");
@@ -192,7 +204,7 @@ class KbLandHousingBenchmarkAdapter implements HousingBenchmarkFeedPort {
         return value;
     }
 
-    // 건너뛴 행을 행마다 warn하면 필드가 통째로 빠졌을 때 수만 줄이 된다 — 개수와 첫 예시만 한 줄로 남긴다
+    // 건너뛴 행(값이 통째로 없는 지역은 1건)을 행마다 warn하면 필드가 통째로 빠졌을 때 수만 줄이 된다 — 개수와 첫 예시만 한 줄로 남긴다
     private static final class SkipCounter {
         private int count;
         private @Nullable String first;
@@ -202,7 +214,7 @@ class KbLandHousingBenchmarkAdapter implements HousingBenchmarkFeedPort {
         }
 
         void logIfAny(String message) {
-            if (count > 0) log.warn("{}: {}행 (첫 행 {})", message, count, first);
+            if (count > 0) log.warn("{}: {}건 (첫 건 {})", message, count, first);
         }
     }
 
