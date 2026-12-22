@@ -1,6 +1,7 @@
 package com.kista.api.finance.application.service;
 
-import com.kista.api.finance.domain.model.FinanceGroup;
+import com.kista.api.finance.domain.model.RestoreBlockedException;
+import com.kista.api.finance.domain.model.FinanceScope;
 import com.kista.api.finance.domain.model.FinanceAccount;
 import com.kista.api.finance.domain.model.FinanceAccountCommand;
 import com.kista.api.finance.application.port.output.AssetSnapshotPort;
@@ -50,12 +51,12 @@ class FinanceAccountServiceTest {
     @DisplayName("list는 findCurrentGroupId로 얻은 currentGroupId로 조회")
     void list_queriesWithCurrentGroupId() {
         when(financeGroupPort.findCurrentGroupId(userId)).thenReturn(Optional.of(groupId));
-        when(accountPort.findMyScope(userId, groupId)).thenReturn(List.of(personalAccount()));
+        when(accountPort.findMyScope(new FinanceScope(userId, groupId))).thenReturn(List.of(personalAccount()));
 
         List<FinanceAccount> result = accountService.list(userId);
 
         assertThat(result).hasSize(1);
-        verify(accountPort).findMyScope(userId, groupId);
+        verify(accountPort).findMyScope(new FinanceScope(userId, groupId));
     }
 
     @Test
@@ -128,7 +129,7 @@ class FinanceAccountServiceTest {
     void delete_loadsThenVerifiesThenSoftDeletes() {
         when(accountPort.findByIdOrThrow(accountId)).thenReturn(personalAccount());
         when(financeGroupPort.findCurrentGroupId(userId)).thenReturn(Optional.empty());
-        when(assetSnapshotPort.existsByAccountId(accountId)).thenReturn(false);
+        when(assetSnapshotPort.existsVisibleByAccountId(accountId, new FinanceScope(userId, null))).thenReturn(false);
 
         accountService.delete(accountId, userId);
 
@@ -140,7 +141,7 @@ class FinanceAccountServiceTest {
     void delete_withLinkedAssetSnapshots_throwsLinkedAssetSnapshotsException() {
         when(accountPort.findByIdOrThrow(accountId)).thenReturn(personalAccount());
         when(financeGroupPort.findCurrentGroupId(userId)).thenReturn(Optional.empty());
-        when(assetSnapshotPort.existsByAccountId(accountId)).thenReturn(true);
+        when(assetSnapshotPort.existsVisibleByAccountId(accountId, new FinanceScope(userId, null))).thenReturn(true);
 
         assertThatThrownBy(() -> accountService.delete(accountId, userId))
                 .isInstanceOf(FinanceAccount.LinkedAssetSnapshotsException.class);
@@ -162,23 +163,23 @@ class FinanceAccountServiceTest {
     }
 
     @Test
-    @DisplayName("create는 계좌번호가 전역 중복이면 DuplicateAccountNoException")
+    @DisplayName("create는 들어갈 장부(개인)에 같은 계좌번호가 있으면 409 — 문구에 계좌번호를 싣지 않는다")
     void create_duplicateAccountNo_throwsDuplicateAccountNoException() {
-        when(accountPort.existsByAccountNo("5678", null)).thenReturn(true);
+        when(accountPort.existsByAccountNo("5678", userId, null, null)).thenReturn(true);
 
         assertThatThrownBy(() -> accountService.create(userId, false, command()))
                 .isInstanceOf(FinanceAccount.DuplicateAccountNoException.class)
-                .hasMessageContaining("5678");
+                .hasMessage("이 장부에 이미 등록된 계좌번호입니다.");
 
         verify(accountPort, never()).save(any());
     }
 
     @Test
-    @DisplayName("update는 계좌번호가 자신을 제외한 다른 계좌와 중복이면 DuplicateAccountNoException")
+    @DisplayName("update는 계좌번호가 같은 장부의 다른 계좌와 중복이면 DuplicateAccountNoException")
     void update_duplicateAccountNo_throwsDuplicateAccountNoException() {
         when(accountPort.findActiveByIdOrThrow(accountId)).thenReturn(personalAccount());
         when(financeGroupPort.findCurrentGroupId(userId)).thenReturn(Optional.empty());
-        when(accountPort.existsByAccountNo("5678", accountId)).thenReturn(true);
+        when(accountPort.existsByAccountNo("5678", userId, null, accountId)).thenReturn(true);
 
         assertThatThrownBy(() -> accountService.update(accountId, userId, command()))
                 .isInstanceOf(FinanceAccount.DuplicateAccountNoException.class);
@@ -198,6 +199,44 @@ class FinanceAccountServiceTest {
         FinanceAccount result = accountService.shareToGroup(accountId, userId);
 
         assertThat(result.groupId()).isEqualTo(groupId);
+    }
+
+    @Test
+    @DisplayName("create shareToGroup=true는 그룹 장부 범위로 중복을 본다")
+    void create_shareToGroup_checksGroupLedger() {
+        when(financeGroupPort.findCurrentGroupId(userId)).thenReturn(Optional.of(groupId));
+        when(accountPort.existsByAccountNo("5678", userId, groupId, null)).thenReturn(true);
+
+        assertThatThrownBy(() -> accountService.create(userId, true, command()))
+                .isInstanceOf(FinanceAccount.DuplicateAccountNoException.class);
+        verify(accountPort, never()).save(any());
+    }
+
+    @Test
+    @DisplayName("shareToGroup은 그룹 장부에 같은 계좌번호가 있으면 409 — 범위가 바뀌며 생기는 충돌")
+    void shareToGroup_accountNoTakenInGroup_throwsConflict() {
+        when(accountPort.findActiveByIdOrThrow(accountId)).thenReturn(personalAccount());
+        when(financeGroupPort.findCurrentGroupId(userId)).thenReturn(Optional.of(groupId));
+        when(accountPort.existsByAccountNo("1234", userId, groupId, accountId)).thenReturn(true);
+
+        assertThatThrownBy(() -> accountService.shareToGroup(accountId, userId))
+                .isInstanceOf(FinanceAccount.DuplicateAccountNoException.class);
+        verify(accountPort, never()).save(any());
+    }
+
+    @Test
+    @DisplayName("unshare는 소유자 개인 장부에 같은 계좌번호가 있으면 409")
+    void unshare_accountNoTakenInOwnersPersonalLedger_throwsConflict() {
+        UUID owner = UUID.randomUUID();
+        FinanceAccount groupAccount = new FinanceAccount(accountId, groupId, owner, FinanceAccount.Type.BANK,
+                "가족 통장", "1234", null, null, null, null);
+        when(accountPort.findActiveByIdOrThrow(accountId)).thenReturn(groupAccount);
+        when(financeGroupPort.findCurrentGroupId(userId)).thenReturn(Optional.of(groupId));
+        when(accountPort.existsByAccountNo("1234", owner, null, accountId)).thenReturn(true);
+
+        assertThatThrownBy(() -> accountService.unshare(accountId, userId))
+                .isInstanceOf(FinanceAccount.DuplicateAccountNoException.class);
+        verify(accountPort, never()).save(any());
     }
 
     @Test
@@ -226,15 +265,15 @@ class FinanceAccountServiceTest {
     }
 
     @Test
-    @DisplayName("shareToGroup은 이미 다른 그룹에 공유돼 있으면 MembershipConflictException(409)")
-    void shareToGroup_alreadySharedToAnotherGroup_throwsIllegalState() {
+    @DisplayName("shareToGroup은 떠난 그룹에 남은 내 기록이면 내 장부가 아니라 403(예전엔 409 충돌)")
+    void shareToGroup_recordLeftInAnotherGroup_throwsSecurity() {
         FinanceAccount alreadyShared = new FinanceAccount(accountId, UUID.randomUUID(), userId,
                 FinanceAccount.Type.SECURITIES, "토스증권", "1234", null, null, null, null);
         when(accountPort.findActiveByIdOrThrow(accountId)).thenReturn(alreadyShared);
         when(financeGroupPort.findCurrentGroupId(userId)).thenReturn(Optional.of(groupId));
 
         assertThatThrownBy(() -> accountService.shareToGroup(accountId, userId))
-                .isInstanceOf(FinanceGroup.MembershipConflictException.class);
+                .isInstanceOf(SecurityException.class);
 
         verify(accountPort, never()).save(any());
     }
@@ -305,7 +344,7 @@ class FinanceAccountServiceTest {
     void restore_callsPortRestore() {
         when(accountPort.findByIdOrThrow(accountId)).thenReturn(personalAccount());
         when(financeGroupPort.findCurrentGroupId(userId)).thenReturn(Optional.empty());
-        when(accountPort.existsByAccountNo("1234", accountId)).thenReturn(false);
+        when(accountPort.existsByAccountNo("1234", userId, null, accountId)).thenReturn(false);
 
         accountService.restore(accountId, userId);
 
@@ -317,7 +356,7 @@ class FinanceAccountServiceTest {
     void restore_duplicateAccountNo_throws() {
         when(accountPort.findByIdOrThrow(accountId)).thenReturn(personalAccount());
         when(financeGroupPort.findCurrentGroupId(userId)).thenReturn(Optional.empty());
-        when(accountPort.existsByAccountNo("1234", accountId)).thenReturn(true);
+        when(accountPort.existsByAccountNo("1234", userId, null, accountId)).thenReturn(true);
 
         assertThatThrownBy(() -> accountService.restore(accountId, userId))
                 .isInstanceOf(FinanceAccount.DuplicateAccountNoException.class);
@@ -361,8 +400,8 @@ class FinanceAccountServiceTest {
     }
 
     @Test
-    @DisplayName("restore는 같은 그룹 공유 기록의 입력자가 탈퇴했으면 IllegalStateException, restore 미호출")
-    void restore_leftMemberShared_throwsIllegalState() {
+    @DisplayName("restore는 같은 그룹 공유 기록의 입력자가 탈퇴했으면 RestoreBlockedException(409), restore 미호출")
+    void restore_leftMemberShared_throwsRestoreBlocked() {
         UUID leaver = UUID.randomUUID();
         when(accountPort.findByIdOrThrow(accountId)).thenReturn(new FinanceAccount(accountId, groupId, leaver,
                 FinanceAccount.Type.SECURITIES, "토스증권", "1234", null, null, null, null));
@@ -370,7 +409,7 @@ class FinanceAccountServiceTest {
         when(financeMemberPort.exists(leaver)).thenReturn(false);
 
         assertThatThrownBy(() -> accountService.restore(accountId, userId))
-                .isInstanceOf(IllegalStateException.class);
+                .isInstanceOf(RestoreBlockedException.class);
         verify(accountPort, never()).restore(any());
     }
 }

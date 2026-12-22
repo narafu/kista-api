@@ -61,8 +61,10 @@ class FinanceGroupServiceTest {
         FinanceGroupInvitation result = financeGroupService.invite(groupId, userId, 72);
 
         assertThat(result).isEqualTo(invitation);
-        verify(financeGroupPort).createGroup();
-        verify(financeGroupPort).addMember(groupId, userId, FinanceGroup.MemberRole.OWNER);
+        InOrder order = inOrder(financeGroupPort);
+        order.verify(financeGroupPort).releaseMembershipsOfDeletedGroups(userId); // 해체된 그룹의 보이지 않는 멤버십 정리
+        order.verify(financeGroupPort).createGroup();
+        order.verify(financeGroupPort).addMember(groupId, userId, FinanceGroup.MemberRole.OWNER);
     }
 
     @Test
@@ -111,20 +113,64 @@ class FinanceGroupServiceTest {
                 "codeabcd12345678", FinanceGroupInvitation.Status.PENDING, expiresAt, null);
     }
 
+    // 초대한 그룹이 살아 있고 발급자가 아직 그 그룹 멤버인 상태
+    private void liveGroupWithIssuer() {
+        when(financeGroupPort.findById(groupId)).thenReturn(Optional.of(new FinanceGroup(groupId, null)));
+        when(financeGroupPort.findRole(groupId, userId)).thenReturn(Optional.of(FinanceGroup.MemberRole.OWNER));
+    }
+
     @Test
-    @DisplayName("PENDING + 미만료 + ACCEPTED + 무그룹 유저 → addMember 후 updateInvitationStatus 순서로 호출")
-    void respond_pendingNotExpiredAccepted_noCurrentGroup_callsAddMemberThenUpdateStatus() {
+    @DisplayName("PENDING + 미만료 + ACCEPTED + 무그룹 유저 → 해체 그룹 멤버십 정리, 조건부 상태 갱신 후 addMember 순서로 호출")
+    void respond_pendingNotExpiredAccepted_noCurrentGroup_updatesStatusThenAddsMember() {
         FinanceGroupInvitation invitation = pendingInvitation(Instant.now(CLOCK).plus(1, ChronoUnit.HOURS));
         when(financeGroupPort.findInvitationByCodeOrThrow(invitation.code())).thenReturn(invitation);
+        liveGroupWithIssuer();
         when(financeGroupPort.findCurrentGroupId(targetUserId)).thenReturn(Optional.empty());
-        when(financeGroupPort.updateInvitationStatus(invitation.id(), FinanceGroupInvitation.Status.ACCEPTED, targetUserId))
-                .thenReturn(invitation);
+        when(financeGroupPort.respondToPendingInvitation(invitation.id(), FinanceGroupInvitation.Status.ACCEPTED, targetUserId, Instant.now(CLOCK)))
+                .thenReturn(true);
 
-        financeGroupService.respondToInvitation(invitation.code(), targetUserId, FinanceGroupInvitation.Status.ACCEPTED);
+        FinanceGroupInvitation result = financeGroupService.respondToInvitation(invitation.code(), targetUserId, FinanceGroupInvitation.Status.ACCEPTED);
 
+        assertThat(result.status()).isEqualTo(FinanceGroupInvitation.Status.ACCEPTED);
+        assertThat(result.inviteeUserId()).isEqualTo(targetUserId);
         InOrder inOrder = inOrder(financeGroupPort);
+        inOrder.verify(financeGroupPort).releaseMembershipsOfDeletedGroups(targetUserId);
+        inOrder.verify(financeGroupPort).respondToPendingInvitation(invitation.id(), FinanceGroupInvitation.Status.ACCEPTED, targetUserId, Instant.now(CLOCK));
         inOrder.verify(financeGroupPort).addMember(invitation.groupId(), targetUserId, FinanceGroup.MemberRole.MEMBER);
-        inOrder.verify(financeGroupPort).updateInvitationStatus(invitation.id(), FinanceGroupInvitation.Status.ACCEPTED, targetUserId);
+    }
+
+    @Test
+    @DisplayName("조건부 갱신이 0건(동시 수락·그새 만료)이면 InvalidInvitationStateException, addMember 호출 안 됨")
+    void respond_conditionalUpdateLost_throwsInvalidState() {
+        FinanceGroupInvitation invitation = pendingInvitation(Instant.now(CLOCK).plus(1, ChronoUnit.HOURS));
+        when(financeGroupPort.findInvitationByCodeOrThrow(invitation.code())).thenReturn(invitation);
+        liveGroupWithIssuer();
+        when(financeGroupPort.findCurrentGroupId(targetUserId)).thenReturn(Optional.empty());
+        when(financeGroupPort.respondToPendingInvitation(any(), any(), any(), any())).thenReturn(false);
+
+        assertThatThrownBy(() -> financeGroupService.respondToInvitation(invitation.code(), targetUserId, FinanceGroupInvitation.Status.ACCEPTED))
+                .isInstanceOf(FinanceGroupInvitation.InvalidInvitationStateException.class);
+        verify(financeGroupPort, never()).addMember(any(), any(), any());
+    }
+
+    @Test
+    @DisplayName("초대한 그룹이 해체됐거나 발급자가 그룹을 떠났으면 수락은 InvalidInvitationStateException")
+    void respond_accepted_groupGoneOrIssuerLeft_throwsInvalidState() {
+        FinanceGroupInvitation invitation = pendingInvitation(Instant.now(CLOCK).plus(1, ChronoUnit.HOURS));
+        when(financeGroupPort.findInvitationByCodeOrThrow(invitation.code())).thenReturn(invitation);
+        when(financeGroupPort.findById(groupId)).thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> financeGroupService.respondToInvitation(invitation.code(), targetUserId, FinanceGroupInvitation.Status.ACCEPTED))
+                .isInstanceOf(FinanceGroupInvitation.InvalidInvitationStateException.class)
+                .hasMessageContaining("해체");
+
+        when(financeGroupPort.findById(groupId)).thenReturn(Optional.of(new FinanceGroup(groupId, null)));
+        when(financeGroupPort.findRole(groupId, userId)).thenReturn(Optional.empty());
+        assertThatThrownBy(() -> financeGroupService.respondToInvitation(invitation.code(), targetUserId, FinanceGroupInvitation.Status.ACCEPTED))
+                .isInstanceOf(FinanceGroupInvitation.InvalidInvitationStateException.class);
+
+        verify(financeGroupPort, never()).respondToPendingInvitation(any(), any(), any(), any());
+        verify(financeGroupPort, never()).addMember(any(), any(), any());
     }
 
     // 회귀(플랜 항목 7): 1인1그룹 강제 — 이미 다른 그룹에 소속된 사용자가 초대를 수락하려 하면 거부돼야 한다.
@@ -133,6 +179,7 @@ class FinanceGroupServiceTest {
     void respond_accepted_alreadyBelongsToAnotherGroup_rejected() {
         FinanceGroupInvitation invitation = pendingInvitation(Instant.now(CLOCK).plus(1, ChronoUnit.HOURS));
         when(financeGroupPort.findInvitationByCodeOrThrow(invitation.code())).thenReturn(invitation);
+        liveGroupWithIssuer();
         when(financeGroupPort.findCurrentGroupId(targetUserId)).thenReturn(Optional.of(UUID.randomUUID()));
 
         assertThatThrownBy(() -> financeGroupService.respondToInvitation(
@@ -140,21 +187,21 @@ class FinanceGroupServiceTest {
                 .isInstanceOf(FinanceGroup.MembershipConflictException.class);
 
         verify(financeGroupPort, never()).addMember(any(), any(), any());
-        verify(financeGroupPort, never()).updateInvitationStatus(any(), any(), any());
+        verify(financeGroupPort, never()).respondToPendingInvitation(any(), any(), any(), any());
     }
 
     @Test
-    @DisplayName("PENDING + 미만료 + DECLINED → updateInvitationStatus만 호출, addMember는 호출 안 됨")
+    @DisplayName("PENDING + 미만료 + DECLINED → 조건부 상태 갱신만 호출, addMember는 호출 안 됨")
     void respond_pendingNotExpiredDeclined_callsOnlyUpdateStatus() {
         FinanceGroupInvitation invitation = pendingInvitation(Instant.now(CLOCK).plus(1, ChronoUnit.HOURS));
         when(financeGroupPort.findInvitationByCodeOrThrow(invitation.code())).thenReturn(invitation);
-        when(financeGroupPort.updateInvitationStatus(invitation.id(), FinanceGroupInvitation.Status.DECLINED, targetUserId))
-                .thenReturn(invitation);
+        when(financeGroupPort.respondToPendingInvitation(invitation.id(), FinanceGroupInvitation.Status.DECLINED, targetUserId, Instant.now(CLOCK)))
+                .thenReturn(true);
 
         financeGroupService.respondToInvitation(invitation.code(), targetUserId, FinanceGroupInvitation.Status.DECLINED);
 
         verify(financeGroupPort, never()).addMember(any(), any(), any());
-        verify(financeGroupPort).updateInvitationStatus(invitation.id(), FinanceGroupInvitation.Status.DECLINED, targetUserId);
+        verify(financeGroupPort).respondToPendingInvitation(invitation.id(), FinanceGroupInvitation.Status.DECLINED, targetUserId, Instant.now(CLOCK));
         verify(financeGroupPort, never()).findCurrentGroupId(any());
     }
 
@@ -169,7 +216,7 @@ class FinanceGroupServiceTest {
                 .isInstanceOf(FinanceGroupInvitation.InvalidInvitationStateException.class);
 
         verify(financeGroupPort, never()).addMember(any(), any(), any());
-        verify(financeGroupPort, never()).updateInvitationStatus(any(), any(), any());
+        verify(financeGroupPort, never()).respondToPendingInvitation(any(), any(), any(), any());
     }
 
     @Test
@@ -182,7 +229,7 @@ class FinanceGroupServiceTest {
                 .isInstanceOf(SecurityException.class);
 
         verify(financeGroupPort, never()).addMember(any(), any(), any());
-        verify(financeGroupPort, never()).updateInvitationStatus(any(), any(), any());
+        verify(financeGroupPort, never()).respondToPendingInvitation(any(), any(), any(), any());
     }
 
     @Test
@@ -195,7 +242,7 @@ class FinanceGroupServiceTest {
                 .isInstanceOf(FinanceGroupInvitation.InvalidInvitationStateException.class);
 
         verify(financeGroupPort, never()).addMember(any(), any(), any());
-        verify(financeGroupPort, never()).updateInvitationStatus(any(), any(), any());
+        verify(financeGroupPort, never()).respondToPendingInvitation(any(), any(), any(), any());
     }
 
     // ----- leaveGroup -----
@@ -249,6 +296,7 @@ class FinanceGroupServiceTest {
         financeGroupService.leaveGroup(groupId, userId, userId);
 
         verify(financeGroupPort).softDelete(groupId);
+        verify(financeGroupPort).expirePendingInvitations(groupId, null); // 그룹이 사라지면 그 그룹의 대기 초대 전부 만료
         verify(financeGroupPort, never()).updateMemberRole(any(), any(), any());
     }
 
@@ -281,6 +329,7 @@ class FinanceGroupServiceTest {
         financeGroupService.leaveGroup(groupId, userId, userId);
 
         verify(financeGroupPort).softDeleteMembership(groupId, userId);
+        verify(financeGroupPort).expirePendingInvitations(groupId, userId); // 떠난 사람이 발급한 대기 초대 만료
         verifyNoMoreInteractions(financeGroupPort);
     }
 

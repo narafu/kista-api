@@ -2,6 +2,7 @@ package com.kista.api.finance.application.service;
 
 import com.kista.api.finance.domain.model.FinanceAccount;
 import com.kista.api.finance.domain.model.FinanceAccountCommand;
+import com.kista.api.finance.domain.model.FinanceScope;
 import com.kista.api.finance.application.port.output.AssetSnapshotPort;
 import com.kista.api.finance.application.port.output.FinanceAccountPort;
 import com.kista.api.finance.application.port.output.FinanceGroupPort;
@@ -27,23 +28,18 @@ public class FinanceAccountService {
 
     @Transactional(readOnly = true)
     public List<FinanceAccount> list(UUID userId) {
-        UUID currentGroupId = financeGroupPort.findCurrentGroupId(userId).orElse(null);
-        return accountPort.findMyScope(userId, currentGroupId);
+        return accountPort.findMyScope(FinanceAccessSupport.scopeOf(userId, financeGroupPort));
     }
 
     // 신규 등록은 기본 개인 소유. shareToGroup=true면 등록자의 현재 그룹 소유로 원자적 생성.
     public FinanceAccount create(UUID userId, boolean shareToGroup, FinanceAccountCommand command) {
-        if (command.accountNo() != null && accountPort.existsByAccountNo(command.accountNo(), null)) {
-            throw new FinanceAccount.DuplicateAccountNoException(command.accountNo());
-        }
         // 대상 그룹은 클라가 아닌 서버가 현재 그룹으로 해석 — 단건 share PATCH와 동일 모델
-        UUID currentGroupId = financeGroupPort.findCurrentGroupId(userId).orElse(null);
-        GroupShareSupport.requireGroupIfSharing(shareToGroup, currentGroupId);
-        UUID ownerGroupId = shareToGroup ? currentGroupId : null;
+        UUID ownerGroupId = GroupShareSupport.targetGroupId(shareToGroup, FinanceAccessSupport.scopeOf(userId, financeGroupPort));
+        verifyAccountNoFree(command.accountNo(), userId, ownerGroupId, null);
         FinanceAccount account = new FinanceAccount(null, ownerGroupId, userId, command.accountType(),
                 command.name(), command.accountNo(), command.memo(), command.institution(), command.owner(), null);
         FinanceAccount saved = accountPort.save(account);
-        log.info("계좌 등록: userId={}, accountId={}", userId, saved.id());
+        log.info("[userId={}] 계좌 등록: accountId={}", userId, saved.id());
         return saved;
     }
 
@@ -52,45 +48,53 @@ public class FinanceAccountService {
         // save() merge 시 삭제 상태가 조용히 풀려버린다(코드리뷰에서 발견, 2026-08-19).
         FinanceAccount existing = FinanceAccessSupport.loadAccessible(
                 accountPort::findActiveByIdOrThrow, accountId, userId, financeGroupPort);
-        if (command.accountNo() != null && accountPort.existsByAccountNo(command.accountNo(), accountId)) {
-            throw new FinanceAccount.DuplicateAccountNoException(command.accountNo());
-        }
+        verifyAccountNoFree(command.accountNo(), existing.userId(), existing.groupId(), accountId);
         return accountPort.save(existing.with(command));
     }
 
+    // 내가 볼 수 있는 활성 자산 기록이 연결돼 있으면 409. 볼 수 없는 연결(그룹 이탈 뒤 남은 것)은 막지 않고 끊지도 않는다 —
+    // 요청자가 풀 방법이 없고, 계좌는 소프트 삭제라 그 기록은 계좌 이름을 그대로 보여 준다(AssetSnapshotPort.existsVisibleByAccountId)
     public void delete(UUID accountId, UUID userId) {
-        FinanceAccount existing = FinanceAccessSupport.loadAccessible(
-                accountPort::findByIdOrThrow, accountId, userId, financeGroupPort);
-        if (assetSnapshotPort.existsByAccountId(accountId)) {
+        FinanceAccount existing = accountPort.findByIdOrThrow(accountId);
+        FinanceScope scope = FinanceAccessSupport.verifyAccessible(existing, userId, financeGroupPort);
+        if (assetSnapshotPort.existsVisibleByAccountId(accountId, scope)) {
             throw new FinanceAccount.LinkedAssetSnapshotsException();
         }
         accountPort.softDelete(accountId);
-        log.info("계좌 삭제: accountId={}, userId={}", accountId, userId);
+        log.info("[userId={}] 계좌 삭제: accountId={}", userId, accountId);
     }
 
-    // 삭제 실행 취소 — 삭제와 같은 접근(그룹 공유 잠금) 검사. 삭제 뒤 같은 계좌번호가 새로 등록됐으면 409
+    // 삭제 실행 취소 — 삭제와 같은 접근(그룹 공유 잠금) 검사. 삭제 뒤 같은 장부에 같은 계좌번호가 새로 등록됐으면 409
     public void restore(UUID accountId, UUID userId) {
         FinanceAccount existing = accountPort.findByIdOrThrow(accountId);
         FinanceAccessSupport.verifyRestorable(existing, userId, financeGroupPort, financeMemberPort);
-        if (existing.accountNo() != null && accountPort.existsByAccountNo(existing.accountNo(), accountId)) {
-            throw new FinanceAccount.DuplicateAccountNoException(existing.accountNo());
-        }
+        verifyAccountNoFree(existing.accountNo(), existing.userId(), existing.groupId(), accountId);
         accountPort.restore(accountId);
-        log.info("[accountId={}] 계좌 복구: userId={}", accountId, userId);
+        log.info("[userId={}] 계좌 복구: accountId={}", userId, accountId);
     }
 
     // 개인 소유 계좌를 소유자가 자신의 현재 그룹으로 전환한다. 본인 것만 전환 가능(그룹 멤버 전체 아님).
     public FinanceAccount shareToGroup(UUID accountId, UUID userId) {
         FinanceAccount existing = accountPort.findActiveByIdOrThrow(accountId);
-        UUID currentGroupId = financeGroupPort.findCurrentGroupId(userId).orElse(null);
-        return GroupShareSupport.share(existing, userId, currentGroupId,
-                "본인 소유 계좌만 그룹에 공유할 수 있습니다", "계좌", accountPort::save);
+        FinanceScope scope = FinanceAccessSupport.scopeOf(userId, financeGroupPort);
+        // 그룹 장부로 옮기므로 그 그룹에 같은 계좌번호가 있으면 409
+        return GroupShareSupport.share(existing, scope, "본인 소유 계좌만 그룹에 공유할 수 있습니다", "계좌",
+                a -> verifyAccountNoFree(a.accountNo(), a.userId(), scope.groupId(), a.id()), accountPort::save);
     }
 
     // 그룹 공유 계좌를 개인 소유로 되돌린다. 소유자는 그대로 유지, groupId만 null로.
     public FinanceAccount unshare(UUID accountId, UUID userId) {
         FinanceAccount existing = accountPort.findActiveByIdOrThrow(accountId);
-        UUID currentGroupId = financeGroupPort.findCurrentGroupId(userId).orElse(null);
-        return GroupShareSupport.unshare(existing, userId, currentGroupId, "계좌", accountPort::save);
+        // 소유자 개인 장부로 옮기므로 그 장부에 같은 계좌번호가 있으면 409
+        return GroupShareSupport.unshare(existing, FinanceAccessSupport.scopeOf(userId, financeGroupPort), "계좌",
+                a -> verifyAccountNoFree(a.accountNo(), a.userId(), null, a.id()), accountPort::save);
+    }
+
+    // 계좌번호가 들어갈 장부(ledgerGroupId가 있으면 그 그룹, 없으면 ledgerUserId의 개인 장부)에서 겹치지 않는지 — 겹치면 409.
+    // 다른 장부·다른 사용자의 같은 번호는 허용한다. 계좌번호 없는 계좌는 검사하지 않는다
+    private void verifyAccountNoFree(String accountNo, UUID ledgerUserId, UUID ledgerGroupId, UUID excludeId) {
+        if (accountNo != null && accountPort.existsByAccountNo(accountNo, ledgerUserId, ledgerGroupId, excludeId)) {
+            throw new FinanceAccount.DuplicateAccountNoException();
+        }
     }
 }

@@ -77,6 +77,10 @@ public record MetaBundle(
         List<EnumMeta> financeInvitationStatuses, // 가계부 그룹 초대 상태 목록
         @Schema(description = "가계부 그룹 멤버 역할 목록")
         List<EnumMeta> financeGroupRoles,      // 가계부 그룹 멤버 역할 목록
+        @Schema(description = "가계부 일괄 등록 항목 종류 목록 (일괄 등록 응답 failedItems[].kind 코드값)")
+        List<EnumMeta> financeBulkItemKinds,   // 가계부 일괄 등록 항목 종류 목록
+        @Schema(description = "가계부 일괄 등록 실패 사유 코드 목록 (일괄 등록 응답 failedItems[].code 코드값)")
+        List<EnumMeta> financeBulkFailureCodes, // 가계부 일괄 등록 실패 사유 코드 목록
         @Schema(description = "다음 주문 미리보기 skip 사유 목록")
         List<EnumMeta> nextOrdersSkipReasons,  // 다음 주문 미리보기 skip 사유 목록
         @Schema(description = "전략 행위 목록 (전략 응답 allowedActions·blockedActions 코드값)")

@@ -19,13 +19,9 @@ public record AssetSnapshot(
         long amount,          // 원화 정수, 0 이상
         Instant createdAt    // DB created_at, 신규 등록 시 null
 ) implements GroupShareable<AssetSnapshot> {
-    // 접근 불가 시 SecurityException → 컨트롤러에서 403 매핑
-    public void verifyAccessibleBy(UUID requesterUserId, UUID requesterGroupId) {
-        boolean owned = userId.equals(requesterUserId);
-        boolean sharedInMyGroup = groupId != null && groupId.equals(requesterGroupId);
-        if (!owned && !sharedInMyGroup) {
-            throw new SecurityException("자산 기록에 대한 접근 권한이 없습니다");
-        }
+    @Override
+    public String kindLabel() {
+        return "자산 기록";
     }
 
     @Override

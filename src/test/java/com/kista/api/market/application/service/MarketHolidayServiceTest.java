@@ -50,6 +50,14 @@ class MarketHolidayServiceTest {
     }
 
     @Test
+    void getMonthlyHolidays_범위_밖_월은_IAE로_거절하고_포트를_부르지_않는다() {
+        assertThatThrownBy(() -> target().getMonthlyHolidays(2026, 13)).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> target().getMonthlyHolidays(2026, 0)).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> target().getMonthlyHolidays(900_000_000, 1)).isInstanceOf(IllegalArgumentException.class);
+        verifyNoInteractions(marketCalendarPort);
+    }
+
+    @Test
     void getDailyCandles_최신_count를_RAW_조회로_위임한다() {
         BrokerCandle candle = new BrokerCandle(LocalDate.of(2026, 1, 2), BigDecimal.TEN, BigDecimal.TEN, BigDecimal.TEN, BigDecimal.TEN, 100L);
         when(marketData.dailyCandles("QQQ", DailyCandleQuery.latest(200, Adjustment.RAW))).thenReturn(List.of(candle));

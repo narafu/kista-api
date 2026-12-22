@@ -564,7 +564,7 @@ flows:
         to: [db, telegram]
         title: kista-web 쪽 정리
         desc: >-
-          커밋 뒤 구독자들이 각자 정리한다 — 가계부(거래·자산 스냅샷·계정·카테고리 소프트 삭제, 그룹 탈퇴와 OWNER 승계), FCM 기기 토큰 삭제,
+          커밋 뒤 구독자들이 각자 정리한다 — 가계부(그룹 탈퇴와 OWNER 승계, 그룹 카테고리·공유 계좌·그룹 예산은 남은 OWNER에게 이관, 거래·자산 스냅샷·개인 계정·카테고리 소프트 삭제), FCM 기기 토큰 삭제,
           관리자에게 삭제 완료 알림.
         code: [FinanceUserCascadeListener#onUserDeleted, UserFcmCleanupListener#onUserDeleted, UserDeletedNotifier#onUserDeleted]
 
@@ -1114,9 +1114,14 @@ flows:
         desc: >-
           거래·자산은 카테고리에 묶인다. 관리자가 만든 시스템 카테고리와 사용자 본인 또는 내 그룹 소유 카테고리를 쓸 수 있고,
           수입·소비·저축·자산 종류와 상위·하위 구조는 만든 뒤 바꿀 수 없다. 시스템 카테고리는 일반 사용자가 수정·삭제·공유할 수 없다.
+          하위는 부모와 같은 장부에만 만들고(그룹 부모 아래는 그 그룹 것, 개인 부모 아래는 본인 것, 시스템 부모 아래는 어느 쪽이든),
+          삭제·공유 전환·해제·복구는 같은 장부의 하위만 함께 바꾼다.
         code: [FinanceCategoryController, FinanceCategoryService#create, FinanceCategoryService#update, FinanceCategoryService#delete]
         state: "finance_categories 생성·수정·소프트 삭제"
-        fail: 시스템 카테고리를 수정·삭제하면 403, 그룹 공유 카테고리를 개인 부모 아래에 만들면 400.
+        fail: >-
+          시스템 카테고리를 수정·삭제하면 403, 부모와 다른 장부로 하위를 만들면 400, 부모가 없거나 삭제됐으면 404.
+          하위에 다른 장부 카테고리가 섞여 있으면 삭제가, 다른 사람이 만든 하위가 있으면 공유 해제가, 사용자 하위가 달린 시스템 카테고리는 관리자 삭제가 409.
+          공유 전환·해제 때 옮길 장부에 같은 부모·같은 이름이 있으면 겹친 이름을 담아 409.
 
       - id: write
         lane: ui
@@ -1129,7 +1134,9 @@ flows:
         code: [FinanceTransactionController, AssetSnapshotController, FinanceBulkController, FinanceTransactionService#create, AssetSnapshotService#create]
         cond: 입력·수정할 때
         state: "finance_transactions / finance_asset_snapshots 행 생성"
-        fail: 접근할 수 없는 카테고리면 403, 종류가 안 맞으면 400, 그룹 공유를 켰는데 소속 그룹이 없으면 400.
+        fail: >-
+          접근할 수 없는 카테고리·계좌면 403, 종류가 안 맞거나 그룹 기록에 시스템·그 그룹 것이 아닌 카테고리(또는 그 그룹·본인 것이 아닌 계좌)를 붙이면 400,
+          없거나 삭제된 카테고리(일괄 등록의 자산·그대로 둔 카테고리는 예외)·계좌면 404, 그룹 공유를 켰는데 소속 그룹이 없으면 400.
 
       - id: closing-guard
         lane: web
@@ -1138,7 +1145,8 @@ flows:
         desc: >-
           거래·자산을 등록·수정·삭제하거나 그룹 공유로 옮기기 전에 그 날짜의 달이 "기록 점검 완료"인지 확인한다.
           수정은 원래 날짜의 달과 새 날짜의 달 둘 다 확인해, 마감월에서 빼내거나 마감월로 넣는 것도 막는다.
-          그룹 소속이면 그룹 단위 마감, 아니면 개인 마감을 본다.
+          보는 사람이 아니라 기록의 장부로 판정한다 — 그룹 기록은 그 그룹의 마감, 개인 기록은 소유자의 개인 마감 또는 소유자가 지금 속한 그룹의 마감(둘 중 하나라도 완료면 마감).
+          그래서 개인 마감 뒤 그룹에 들어가도 개인 마감이 풀리지 않는다. 신규 등록은 들어갈 장부(그룹 공유면 그룹, 아니면 개인)로 판정한다.
         code: [MonthlyClosingGuard#verifyMonthOpen, FinanceMonthlyClosingPersistenceAdapter#isMonthClosed]
         cond: 거래·자산 쓰기마다
         fail: 마감된 달이면 409(code MONTH_CLOSED) — 화면이 마감 해제 안내를 보여준다. 일괄 등록에서는 그 항목만 실패 목록에 담긴다.
@@ -1148,11 +1156,12 @@ flows:
         to: [db]
         title: 일괄 등록
         desc: >-
-          자산 기록과 거래를 한 번에 여러 건 등록한다. 항목마다 독립적으로 처리해 한 건이 실패(마감월 등)해도 나머지는 저장하고, 실패한 항목 사유만 모아 돌려준다.
+          자산 기록과 거래를 한 번에 여러 건 등록한다. 항목마다 독립적으로 처리해 한 건이 실패(마감월 등)해도 나머지는 저장하고, 실패한 항목을 (종류, 요청 내 순번, 코드, 문구)로 모아 돌려준다.
+          항목 검증은 단건 등록과 같고, 마감·권한·검증 실패만 도메인 문구를 싣고 그 밖의 오류는 고정 문구로 감춘다.
         code: [BulkFinanceRegisterService#register]
         cond: 일괄 등록 화면을 쓸 때
         state: "항목별 거래·자산 행 생성"
-        fail: 그룹 공유를 켰는데 소속 그룹이 없으면 전체를 400으로 거부한다. 항목 단위 실패는 응답의 실패 목록으로 알린다.
+        fail: 그룹 공유를 켰는데 소속 그룹이 없거나 항목 검증(길이·금액·날짜·null 항목)에 걸리면 전체를 400으로 거부한다. 항목 단위 실패는 응답의 failedItems(하위 호환 failures)로 알린다.
 
       - id: aggregate
         lane: web
@@ -1161,7 +1170,8 @@ flows:
         desc: >-
           화면이 보여주는 합계·추이·구성비·기록 점검·예산 대비와 일괄 등록 미리보기(지난달 기록을 카테고리 트리로 묶은 것)를 서버가 계산해 준다.
           조회 범위는 목록과 같은 내 기록 + 내 그룹 기록이고, 기준일은 서버 시각(KST)이다. 순자산은 대출 카테고리를 부채로 뺀다.
-        code: [AssetSnapshotService#summary, AssetSnapshotService#trend, AssetSnapshotService#composition, AssetSnapshotService#check, FinanceTransactionService#summary, FinanceTransactionService#trend, FinanceTransactionService#budgetProgress, BulkFinanceRegisterService#preview]
+          삭제된 카테고리의 기록도 루트까지 이어 합계에 넣는다(수입·소비·저축·자산 같은 규칙). 자산 카테고리 내역은 고정 L1 4개 뒤에 사용자가 만든 루트를 붙인다.
+        code: [AssetSnapshotQueryService#summary, AssetSnapshotQueryService#trend, AssetSnapshotQueryService#composition, AssetSnapshotQueryService#check, FinanceFlowQueryService#summary, FinanceFlowQueryService#trend, FinanceFlowQueryService#budgetProgress, BulkFinanceRegisterService#preview]
         cond: 가계부 화면을 열거나 기간을 바꿀 때
         fail: 유형이 자산이거나 기간 범위가 틀리면 400.
 
@@ -1197,7 +1207,7 @@ flows:
           거래(GET /api/finance/transactions/export)와 자산 기록(GET /api/finance/asset-snapshots/export)을 목록과 같은 필터로 text/csv(UTF-8 BOM) 파일로 내려준다.
           자산 기록은 ui 목록의 메모 검색과 같은 memo 필터(대소문자 무시 부분 일치, 메모 없는 행 제외)도 받는다.
           금액은 화면의 금액 숨김과 무관하게 원값이다.
-        code: [FinanceTransactionController#export, AssetSnapshotController#export, FinanceTransactionService#export]
+        code: [FinanceTransactionController#export, AssetSnapshotController#export, FinanceTransactionService#export, AssetSnapshotQueryService#list]
         cond: 목록의 내보내기 링크를 누를 때
         fail: 목록과 같은 파라미터 오류는 400.
 
@@ -1217,8 +1227,8 @@ flows:
         to: [telegram]
         title: 월말 등록 리마인더
         desc: >-
-          매월 마지막 날 21시(KST)에 이번 달 자산·거래 기록이 하나도 없는 활성 사용자에게 "가계부 등록을 아직 안 하셨어요" 알림을 보낸다.
-          그룹 소속이면 그룹 안에서 누구든 등록했으면 건너뛴다. 알림 종류 설정(가계부 리마인더)과 채널에 따라 텔레그램·푸시로 전달된다.
+          매월 마지막 날 21시(KST)에 가계부 기록이 한 번이라도 있는데 이번 달 자산·거래 기록이 하나도 없는 활성 사용자에게 "가계부 등록을 아직 안 하셨어요" 알림을 보낸다.
+          가계부를 쓴 적 없는(본인·현재 그룹 기록이 없는) 사용자에게는 보내지 않는다. 그룹 소속이면 그룹 기록이나 그룹원 누구의 개인 기록이든 이번 달에 있으면 건너뛴다. 알림 종류 설정(가계부 리마인더)과 채널에 따라 텔레그램·푸시로 전달된다.
           kista-worker가 중복 실행 방지 락을 잡고 실행한다.
         code: [FinanceRegistrationReminderScheduler#run, FinanceRegistrationReminderNotifier#notifyUsersWithoutThisMonthRegistration, FinanceReminderChannelNotifier#onReminderDue]
         cond: 매월 말일 21:00 KST
@@ -1247,10 +1257,12 @@ flows:
         title: 초대 수락·거절
         desc: >-
           초대받은 사용자가 코드를 입력(AcceptInvitationForm)해 수락하거나 거절한다. 본인이 발급한 코드는 수락할 수 없고,
-          만료됐거나 이미 처리된 초대는 쓸 수 없다. 한 사람은 한 그룹에만 속하므로 이미 다른 그룹 소속이면 수락이 거부된다.
+          만료됐거나 이미 처리된 초대는 쓸 수 없다(대기·만료 전일 때만 바꾸는 조건부 갱신이라 같은 코드를 동시에 수락해도 한 사람만 들어간다).
+          초대한 그룹이 해체됐거나 발급자가 그룹을 떠났으면 수락할 수 없다. 한 사람은 한 그룹에만 속하므로 이미 다른 그룹 소속이면 수락이 거부된다
+          (해체된 그룹에 남은 보이지 않는 멤버십은 수락·첫 초대 때 정리한다).
         code: [FinanceGroupController#respondToInvitation, FinanceGroupService#respondToInvitation]
         state: "초대 → ACCEPTED 또는 DECLINED · 수락 시 멤버(MEMBER) 추가"
-        fail: 코드가 없으면 404, 만료·처리 완료는 409, 본인 코드면 403, 이미 다른 그룹 소속이면 409, 수락·거절 외 값이면 400.
+        fail: 코드가 없으면 404, 만료·처리 완료·해체된 그룹·떠난 발급자의 초대는 409, 본인 코드면 403, 이미 다른 그룹 소속이면 409, 수락·거절 외 값이면 400.
 
       - id: scope
         lane: web
@@ -1268,6 +1280,8 @@ flows:
         title: 탈퇴·추방
         desc: >-
           본인이 그룹을 나가거나 소유자가 다른 멤버를 내보낸다. 이전에 공유한 기록은 그룹에 그대로 남고, 나간 사람은 더 이상 멤버가 아니라 그룹 데이터가 보이지 않는다.
+          자기가 입력한 그 그룹 기록도 수정·삭제·공유 해제·공유 전환·복구할 수 없다(쓰기 권한은 기록이 속한 장부 = 요청자의 현재 장부).
+          떠난 뒤 서로 볼 수 없게 된 자산 기록의 계좌 연결은 계좌 삭제를 막지 않는다(연결은 그대로 남는다).
         code: [FinanceGroupController#leaveGroup, FinanceGroupService#leaveGroup]
         state: "멤버십 소프트 삭제"
         fail: 본인도 소유자도 아니면 403.
@@ -1278,20 +1292,22 @@ flows:
         title: 소유자 승계·그룹 정리
         desc: >-
           소유자가 나가고 남은 멤버 중 소유자가 없으면 가장 먼저 합류한 멤버가 소유자가 된다. 마지막 멤버가 나가면 그룹 자체를 소프트 삭제해 아무도 초대할 수 없는 고아 그룹을 막는다.
+          나간 사람이 발급한 대기 중 초대는 만료되고, 그룹이 사라지면 그 그룹의 대기 중 초대가 모두 만료된다.
         code: [GroupMembershipSupport#removeMemberAndHandleSuccession]
         cond: 소유자가 나갈 때 또는 마지막 멤버가 나갈 때
-        state: "멤버 역할 MEMBER → OWNER · 그룹 소프트 삭제"
+        state: "멤버 역할 MEMBER → OWNER · 그룹 소프트 삭제 · 대기 초대 → EXPIRED"
 
       - id: withdraw-cascade
         lane: web
         to: [db]
         title: 회원 탈퇴 때 정리
         desc: >-
-          사용자가 탈퇴하면 커밋 뒤 가계부 모듈이 그 사용자가 입력한 거래·자산·계좌·카테고리를 정리하고, 속한 그룹에서 같은 승계 규칙으로 빠진다.
-          그룹을 통째로 지우지 않아 다른 멤버의 기록은 남는다.
+          사용자가 탈퇴하면 커밋 뒤 가계부 모듈이 먼저 속한 그룹에서 같은 승계 규칙으로 빠지고, 그 사람이 만든 그룹 카테고리·공유 계좌·그룹 예산은
+          그 그룹의 현재 소유자에게 넘긴다(남은 멤버가 없어 사라진 그룹 것만 지운다). 그다음 그 사람이 입력한 거래·자산(그룹 공유분 포함)과 개인 계좌·카테고리·예산을 정리한다.
+          그룹을 통째로 지우지 않아 다른 멤버의 기록과 장부 뼈대는 남는다. 다시 돌려도 결과가 같다.
         code: [FinanceUserCascadeListener#onUserDeleted, FinanceUserDataEraseService#eraseUserData, GroupMembershipSupport#removeMemberAndHandleSuccession]
         cond: 회원 탈퇴가 커밋된 뒤
-        state: "사용자 입력 기록 소프트 삭제 · 멤버십 제거"
+        state: "멤버십 제거 · 그룹 구조 데이터 user_id → 소유자 · 사용자 입력 기록 소프트 삭제"
 
   admin-runtime:
     title: 런타임 매매 정책

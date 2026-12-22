@@ -8,4 +8,9 @@ public record FinanceCategoryCommand(
         FinanceCategory.Type type,
         String name,
         int sortOrder
-) {}
+) {
+    // 이름 앞뒤 공백 제거 — "식비"와 "식비 "가 같은 부모 아래 이름 유니크를 피하지 못하게. 웹·일괄 등록 등 입력 경로와 무관한 한 곳
+    public FinanceCategoryCommand {
+        name = name == null ? null : name.strip();
+    }
+}

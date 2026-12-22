@@ -12,6 +12,7 @@ public enum ErrorCode {
     DCA_MANUAL_EXECUTION_UNSUPPORTED, // 409 발행처 없음(2026-11 바로 주문 삭제), kista-ui 계약상 보존
     ORDER_NOT_CANCELLABLE,       // 409 취소 불가 상태의 주문
     MONTH_CLOSED,                // 409 기록 점검 완료(마감)된 달의 가계부 쓰기
+    RESTORE_BLOCKED,             // 409 가계부 삭제 실행 취소가 상태 충돌로 막힘(연결 계좌·상위 카테고리 삭제, 입력자 탈퇴 — 사유는 detail)
     ACCESS_DENIED,               // 403 소유·권한 위반
     COOLDOWN_ACTIVE,             // 429 재신청 대기 시간 미경과
     TRADING_CORE_UNAVAILABLE,    // 503 매매 서버(trading-core) 도달 실패
