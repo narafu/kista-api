@@ -1,22 +1,27 @@
 package com.kista.api.finance.application.service;
 
 import com.kista.api.finance.domain.model.AssetSnapshotCommand;
+import com.kista.api.finance.domain.model.FinanceScope;
 import com.kista.api.finance.domain.model.BulkFinanceRegisterResult;
+import com.kista.api.finance.domain.model.BulkFinanceRegisterResult.FailedItem;
+import com.kista.api.finance.domain.model.BulkFinanceRegisterResult.FailureCode;
+import com.kista.api.finance.domain.model.BulkFinanceRegisterResult.Kind;
+import com.kista.api.finance.domain.model.MonthlyClosing;
 import com.kista.api.finance.domain.model.FinanceTransactionCommand;
 import com.kista.api.finance.application.port.output.AssetSnapshotPort;
-import com.kista.api.finance.application.port.output.FinanceAccountPort;
 import com.kista.api.finance.application.port.output.FinanceCategoryPort;
 import com.kista.api.finance.application.port.output.FinanceGroupPort;
 import com.kista.api.finance.application.port.output.FinanceTransactionPort;
 import com.kista.api.finance.domain.model.AssetSnapshot;
+import com.kista.api.finance.domain.model.AssetSnapshotView;
 import com.kista.api.finance.domain.model.BulkRegisterPreview;
 import com.kista.api.finance.domain.model.BulkRegisterPreview.GroupNode;
 import com.kista.api.finance.domain.model.BulkRegisterPreview.Item;
 import com.kista.api.finance.domain.model.BulkRegisterPreview.PathSegment;
-import com.kista.api.finance.domain.model.FinanceAccount;
 import com.kista.api.finance.domain.model.FinanceCategory;
 import com.kista.api.finance.domain.model.FinanceTransaction;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -29,13 +34,14 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.NoSuchElementException;
 import java.util.UUID;
 import java.util.function.Consumer;
-import java.util.function.Function;
 
 // 항목별 독립 처리 — AssetSnapshotService/FinanceTransactionService의 create()가 이미 자체 트랜잭션 경계라
 // 여기서 전체를 하나의 @Transactional로 묶지 않는다. 한 항목 실패가 나머지 항목 등록을 막지 않기 위함.
 // shareToGroup=true면 각 create가 원자적으로 그룹 소유로 생성한다(별도 share 전환 단계 없음).
+@Slf4j
 @Service
 @RequiredArgsConstructor
 public class BulkFinanceRegisterService {
@@ -46,7 +52,7 @@ public class BulkFinanceRegisterService {
     private final AssetSnapshotPort assetSnapshotPort; // 소스월 자산 스냅샷 조회
     private final FinanceTransactionPort transactionPort; // 소스월 거래 조회
     private final FinanceCategoryPort categoryPort; // 카테고리 인덱스·삭제 카테고리 폴백 조회
-    private final FinanceAccountPort accountPort; // 스냅샷 계좌 조인
+    private final AssetSnapshotQueryService assetSnapshotQueryService; // 자산 표시 보강(카테고리 경로·계좌)
 
     private static final Collator KO = Collator.getInstance(Locale.KOREAN); // 가나다순 비교
 
@@ -56,53 +62,68 @@ public class BulkFinanceRegisterService {
                                                List<AssetSnapshotCommand> assets,
                                                List<FinanceTransactionCommand> transactions) {
         // 무그룹 유저의 공유 요청은 항목마다 실패시키지 않고 진입에서 차단 (kista-ui가 토글을 숨기므로 방어용)
-        // shareToGroup=false면 그룹 조회 자체를 하지 않는다 — GroupShareSupport.requireGroupIfSharing은
-        // 인자로 이미 조회된 UUID를 받아 이 단락평가를 못 하므로 여기서는 직접 조건문을 유지한다.
+        // shareToGroup=false면 그룹 조회 자체를 하지 않는다 — GroupShareSupport.targetGroupId는
+        // 이미 해석된 범위를 받아 이 단락평가를 못 하므로 여기서는 직접 조건문을 유지한다.
         if (shareToGroup) {
             GroupShareSupport.requireCurrentGroup(financeGroupPort.findCurrentGroupId(userId));
         }
 
-        List<String> failures = new ArrayList<>();
-        int assetSuccess = processAll(assets, c -> assetSnapshotService.create(userId, shareToGroup, c),
-                AssetSnapshotCommand::memo, "자산", failures);
-        int txSuccess = processAll(transactions, c -> financeTransactionService.create(userId, shareToGroup, c),
-                FinanceTransactionCommand::memo, "거래", failures);
+        List<FailedItem> failed = new ArrayList<>();
+        // 자산은 지난달 기록을 이어 등록하는 경로라 삭제된 카테고리도 받는다(createCarriedOver — 미리보기가 그 항목을 포함한다)
+        int assetSuccess = processAll(userId, assets, c -> assetSnapshotService.createCarriedOver(userId, shareToGroup, c),
+                Kind.ASSET, failed);
+        int txSuccess = processAll(userId, transactions, c -> financeTransactionService.create(userId, shareToGroup, c),
+                Kind.TRANSACTION, failed);
 
-        return new BulkFinanceRegisterResult(assetSuccess, txSuccess, failures);
+        return new BulkFinanceRegisterResult(assetSuccess, txSuccess, failed);
     }
 
-    // 항목별 독립 처리 — 하나 실패해도 나머지는 계속 진행하고 실패 사유만 수집
-    private <T> int processAll(List<T> items, Consumer<T> create, Function<T, String> labelOf,
-                                String kind, List<String> failures) {
+    // 항목별 독립 처리 — 하나 실패해도 나머지는 계속 진행하고 실패를 (종류, 요청 내 순번, 코드, 문구)로 수집
+    private <T> int processAll(UUID userId, List<T> items, Consumer<T> create, Kind kind, List<FailedItem> failed) {
         int success = 0;
-        for (T item : items) {
+        for (int index = 0; index < items.size(); index++) {
             try {
-                create.accept(item);
+                create.accept(items.get(index));
                 success++;
             } catch (Exception e) {
-                failures.add(kind + "(" + labelOf.apply(item) + "): " + e.getMessage());
+                failed.add(failure(userId, kind, index, e));
             }
         }
         return success;
     }
 
+    // 실패 분류 — 마감·권한·검증 예외는 도메인 문구(사용자용 한국어 문장, ExceptionMessageFormatTest)를 그대로 싣는다.
+    // 없음은 id가 실린 문구라 고정 문구로, 그 밖의 예외(DB 오류 등)는 SQL·테이블명이 응답에 실리지 않게 고정 문구 + 서버 로그
+    private static FailedItem failure(UUID userId, Kind kind, int index, Exception e) {
+        return switch (e) {
+            case MonthlyClosing.MonthClosedException closed -> new FailedItem(kind, index, FailureCode.MONTH_CLOSED, closed.getMessage());
+            case SecurityException denied -> new FailedItem(kind, index, FailureCode.ACCESS_DENIED, denied.getMessage());
+            case NoSuchElementException _ -> new FailedItem(kind, index, FailureCode.NOT_FOUND, "카테고리나 계좌를 찾을 수 없습니다.");
+            case IllegalArgumentException invalid -> new FailedItem(kind, index, FailureCode.INVALID, invalid.getMessage());
+            case IllegalStateException invalid -> new FailedItem(kind, index, FailureCode.INVALID, invalid.getMessage());
+            default -> {
+                log.error("[userId={}] 일괄 등록 항목 실패: kind={}, index={}", userId, kind, index, e);
+                yield new FailedItem(kind, index, FailureCode.FAILED, "등록하지 못했습니다. 잠시 후 다시 시도해 주세요.");
+            }
+        };
+    }
+
     // 소스월의 거래·스냅샷을 카테고리 계층 그룹 트리로 묶는다 (kista-ui bulkRegisterPreview.ts 이식)
     @Transactional(readOnly = true)
     public BulkRegisterPreview preview(UUID userId, YearMonth sourceMonth) {
-        UUID groupId = financeGroupPort.findCurrentGroupId(userId).orElse(null);
+        FinanceScope scope = FinanceAccessSupport.scopeOf(userId, financeGroupPort);
         var from = sourceMonth.atDay(1);
         var to = sourceMonth.atEndOfMonth();
 
-        // 4유형 selectable 카테고리 인덱스 (삭제된 카테고리는 없음)
+        // 4유형 selectable 카테고리 인덱스(삭제된 카테고리는 없음) — 한 번에 조회
+        List<FinanceCategory> selectable = categoryPort.findSelectable(scope, null);
         Map<UUID, FinanceCategory> byId = new HashMap<>();
-        for (FinanceCategory.Type type : FinanceCategory.Type.values()) {
-            categoryPort.findSelectable(userId, groupId, type).forEach(c -> byId.put(c.id(), c));
-        }
+        selectable.forEach(c -> byId.put(c.id(), c));
 
         List<Item> income = new ArrayList<>();
         List<Item> expense = new ArrayList<>();
         List<Item> saving = new ArrayList<>();
-        for (FinanceTransaction t : transactionPort.findMyScope(userId, groupId, from, to, null, null)) {
+        for (FinanceTransaction t : transactionPort.findMyScope(scope, from, to)) {
             FinanceCategory category = byId.get(t.categoryId());
             List<PathSegment> path = category == null ? null : indexedPath(category, byId);
             if (path == null) continue; // 삭제된 카테고리의 거래는 어느 섹션에도 넣지 않는다
@@ -116,31 +137,15 @@ public class BulkFinanceRegisterService {
             }
         }
 
-        Map<UUID, FinanceAccount> accounts = new HashMap<>();
-        // 삭제 카테고리 폴백 조회 메모 — byId로 시드, 없으면 findByIdOrThrow로 채운다
-        Map<UUID, FinanceCategory> memo = new HashMap<>(byId);
+        // 자산은 목록과 같은 표시 보강(카테고리 경로·계좌, AssetSnapshotQueryService.views)을 쓴다
         List<Item> asset = new ArrayList<>();
-        for (AssetSnapshot s : assetSnapshotPort.findMyScope(userId, groupId, from, to, null)) {
-            FinanceCategory category = byId.get(s.categoryId());
-            List<PathSegment> path = category == null ? null : indexedPath(category, byId);
-            if (path == null) {
-                // 삭제된 카테고리라도 자산은 루트·자기 이름으로 1~2단 경로를 만들어 포함한다 — sortOrder 미상이라 맨 뒤
-                category = memo.computeIfAbsent(s.categoryId(), categoryPort::findByIdOrThrow);
-                FinanceCategory root = category;
-                while (root.parentId() != null) root = memo.computeIfAbsent(root.parentId(), categoryPort::findByIdOrThrow);
-                path = new ArrayList<>(List.of(new PathSegment(root.id(), root.name(), Integer.MAX_VALUE)));
-                if (!category.id().equals(root.id())) {
-                    path.add(new PathSegment(category.id(), category.name(), Integer.MAX_VALUE));
-                }
-            }
-            // 계좌는 서버에서 조인 — 그룹 공유 스냅샷이 다른 멤버 계좌를 가리켜도 채워진다
-            FinanceAccount account = s.accountId() == null ? null
-                    : accounts.computeIfAbsent(s.accountId(), accountPort::findByIdOrThrow);
-            asset.add(new Item(s.id(), s.categoryId(), category.name(), path, s.memo(), s.amount(),
+        List<AssetSnapshotView> views = assetSnapshotQueryService.views(assetSnapshotPort.findMyScope(scope, from, to, null),
+                new FinanceCategoryLookup(categoryPort, selectable));
+        for (AssetSnapshotView v : views) {
+            AssetSnapshot s = v.snapshot();
+            asset.add(new Item(s.id(), s.categoryId(), v.categoryName(), assetPath(v, byId), s.memo(), s.amount(),
                     s.assetClass(), s.market(), s.strategy(), s.accountId(),
-                    account == null ? null : account.name(),
-                    account == null ? null : account.institution(),
-                    account == null ? null : account.owner()));
+                    v.accountName(), v.accountInstitution(), v.accountOwner()));
         }
 
         return new BulkRegisterPreview(
@@ -160,10 +165,26 @@ public class BulkFinanceRegisterService {
         return path;
     }
 
-    // 수입·소비·저축 항목 순서 — 메모 가나다(null은 "") → 금액 오름차순
+    // 자산 항목 경로 — 경로 전체가 선택 가능 카테고리면 각자의 sortOrder로, 삭제된 카테고리가 끼면 루트·자기 이름으로
+    // 1~2단 경로를 만들어 포함한다(sortOrder 미상이라 맨 뒤)
+    private static List<PathSegment> assetPath(AssetSnapshotView view, Map<UUID, FinanceCategory> byId) {
+        if (view.categoryPath().stream().allMatch(c -> byId.containsKey(c.id()))) {
+            return view.categoryPath().stream().map(c -> new PathSegment(c.id(), c.name(), c.sortOrder())).toList();
+        }
+        FinanceCategory root = view.root();
+        FinanceCategory category = view.category();
+        List<PathSegment> path = new ArrayList<>(List.of(new PathSegment(root.id(), root.name(), Integer.MAX_VALUE)));
+        if (!category.id().equals(root.id())) {
+            path.add(new PathSegment(category.id(), category.name(), Integer.MAX_VALUE));
+        }
+        return path;
+    }
+
+    // 수입·소비·저축 항목 순서 — 메모 가나다(null은 "") → 금액 오름차순 → id(코드 단위 — 조회 순서에 기대지 않는다)
     private static int compareFlowItem(Item a, Item b) {
         int c = KO.compare(a.memo() == null ? "" : a.memo(), b.memo() == null ? "" : b.memo());
-        return c != 0 ? c : Long.compare(a.amount(), b.amount());
+        if (c == 0) c = Long.compare(a.amount(), b.amount());
+        return c != 0 ? c : a.id().toString().compareTo(b.id().toString());
     }
 
     // 자산 항목 순서(assetSort.ts compareAssetDetail) — 소유자·기관·계좌명·전략(빈 값 뒤) → 시장·자산군(enum 순) → 금액 큰 순 → 메모 → id

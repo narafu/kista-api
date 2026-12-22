@@ -60,7 +60,8 @@ public class FinanceGroupController {
     @Operation(summary = "그룹 초대 생성", description = "그룹 OWNER만 생성할 수 있습니다.")
     @ApiResponses({
             @ApiResponse(responseCode = "201", description = "생성 성공"),
-            @ApiResponse(responseCode = "403", description = "그룹 OWNER가 아님")
+            @ApiResponse(responseCode = "400", description = "유효 시간이 1~720시간 밖"),
+            @ApiResponse(responseCode = "403", description = "내 그룹이 아니거나 그룹 OWNER가 아님")
     })
     @PostMapping("/groups/{id}/invitations")
     public ResponseEntity<FinanceGroupInvitationResponse> invite(
@@ -75,8 +76,10 @@ public class FinanceGroupController {
     @Operation(summary = "그룹 초대 수락/거절")
     @ApiResponses({
             @ApiResponse(responseCode = "200", description = "처리 성공"),
+            @ApiResponse(responseCode = "400", description = "수락·거절이 아닌 상태"),
+            @ApiResponse(responseCode = "403", description = "본인이 발급한 초대"),
             @ApiResponse(responseCode = "404", description = "초대를 찾을 수 없음"),
-            @ApiResponse(responseCode = "409", description = "만료되었거나 이미 처리된 초대")
+            @ApiResponse(responseCode = "409", description = "만료·처리된 초대, 해체된 그룹·떠난 발급자의 초대, 또는 이미 다른 그룹 소속")
     })
     @PatchMapping("/invitations/{code}")
     public FinanceGroupResponse respondToInvitation(

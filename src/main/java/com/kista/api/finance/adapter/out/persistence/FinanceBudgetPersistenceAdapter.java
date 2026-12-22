@@ -1,6 +1,8 @@
 package com.kista.api.finance.adapter.out.persistence;
 
 import com.kista.api.finance.domain.model.FinanceBudget;
+import com.kista.api.finance.domain.model.FinanceScope;
+import com.kista.api.finance.domain.model.GroupHandover;
 import com.kista.api.finance.application.port.output.FinanceBudgetPort;
 import lombok.AccessLevel;
 import lombok.RequiredArgsConstructor;
@@ -19,15 +21,15 @@ public class FinanceBudgetPersistenceAdapter implements FinanceBudgetPort {
     private final FinanceBudgetJpaRepository jpaRepository;
 
     @Override
-    public List<FinanceBudget> findMyScope(UUID userId, UUID currentGroupId, UUID categoryId, LocalDate date) {
-        return jpaRepository.findMyScope(userId, currentGroupId, categoryId, date).stream()
+    public List<FinanceBudget> findMyScope(FinanceScope scope, UUID categoryId, LocalDate date) {
+        return jpaRepository.findMyScope(scope.userId(), scope.groupId(), categoryId, date).stream()
                 .map(FinanceBudgetEntity::toDomain)
                 .toList();
     }
 
     @Override
-    public List<FinanceBudget> findOverlapping(UUID userId, UUID categoryId, LocalDate startDate, LocalDate endDate) {
-        return jpaRepository.findOverlapping(userId, categoryId, startDate, endDate).stream()
+    public List<FinanceBudget> findOverlapping(UUID userId, UUID groupId, UUID categoryId, LocalDate startDate, LocalDate endDate) {
+        return jpaRepository.findOverlapping(userId, groupId, categoryId, startDate, endDate).stream()
                 .map(FinanceBudgetEntity::toDomain)
                 .toList();
     }
@@ -57,6 +59,11 @@ public class FinanceBudgetPersistenceAdapter implements FinanceBudgetPort {
         // 오탐 409가 날 수 있다.
         jpaRepository.deleteById(id);
         jpaRepository.flush();
+    }
+
+    @Override
+    public void reassignGroupOwned(GroupHandover handover) {
+        jpaRepository.reassignGroupOwned(handover.groupId(), handover.fromUserId(), handover.toUserId());
     }
 
     @Override

@@ -3,13 +3,14 @@ package com.kista.api.finance.adapter.in.web;
 import com.kista.api.finance.domain.model.AssetClass;
 import com.kista.api.finance.domain.model.AssetSnapshot;
 import com.kista.api.finance.domain.model.AssetSnapshotCommand;
+import com.kista.api.finance.domain.model.AssetSnapshotListFilter;
+import com.kista.api.finance.domain.model.AssetSnapshotView;
 import com.kista.api.finance.domain.model.FinanceAccount;
 import com.kista.api.finance.domain.model.FinanceCategory;
 import com.kista.api.finance.domain.model.Market;
+import com.kista.api.finance.application.service.AssetSnapshotQueryService;
 import com.kista.api.finance.application.service.AssetSnapshotService;
 import com.kista.api.ops.application.port.output.AppErrorLogPort;
-import com.kista.api.finance.application.port.output.FinanceAccountPort;
-import com.kista.api.finance.application.port.output.FinanceCategoryPort;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.parallel.Execution;
 import org.junit.jupiter.api.parallel.ExecutionMode;
@@ -47,10 +48,23 @@ class AssetSnapshotControllerTest {
 
     @MockitoBean AppErrorLogPort appErrorLogPort;
     @MockitoBean AssetSnapshotService assetSnapshotService;
-    @MockitoBean FinanceCategoryPort financeCategoryPort;
-    @MockitoBean FinanceAccountPort financeAccountPort;
+    @MockitoBean AssetSnapshotQueryService assetSnapshotQueryService;
 
     private static final UUID USER_ID = UUID.fromString("00000000-0000-0000-0000-000000000001");
+
+    private static FinanceCategory category(UUID id, UUID parentId, String name) {
+        return new FinanceCategory(id, null, parentId, null, FinanceCategory.Type.ASSET, name, 0, Instant.now());
+    }
+
+    // 서비스가 보강한 행 — 카테고리 경로는 "주식" 한 단
+    private static AssetSnapshotView view(AssetSnapshot snapshot) {
+        return new AssetSnapshotView(snapshot, List.of(category(snapshot.categoryId() == null ? UUID.randomUUID() : snapshot.categoryId(), null, "주식")), null);
+    }
+
+    // 쓰기 응답 보강은 서비스가 한다 — 받은 기록을 그대로 "주식" 경로로 감싼다
+    private void viewsAsIs() {
+        when(assetSnapshotQueryService.view(any())).thenAnswer(inv -> view(inv.getArgument(0)));
+    }
 
     private static AssetSnapshot snapshot(UUID categoryId, UUID accountId) {
         return new AssetSnapshot(UUID.randomUUID(), null, categoryId, accountId, USER_ID,
@@ -65,87 +79,31 @@ class AssetSnapshotControllerTest {
     }
 
     @Test
-    void list_categoryIsL1_rootCategoryIdEqualsOwnId() throws Exception {
-        UUID categoryId = UUID.randomUUID();
-        when(assetSnapshotService.list(any(), any(), any(), any(), any(), any()))
-                .thenReturn(List.of(snapshot(categoryId, null)));
-        FinanceCategory l1Category = new FinanceCategory(categoryId, null, null, null,
-                FinanceCategory.Type.ASSET, "주식", 0, Instant.now());
-        when(financeCategoryPort.findByIdOrThrow(categoryId)).thenReturn(l1Category);
-
-        mockMvc.perform(get("/api/finance/asset-snapshots").param("month", "2026-08")
-                        .with(authentication(userToken(USER_ID))))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.items[0].rootCategoryId").value(categoryId.toString()))
-                .andExpect(jsonPath("$.items[0].categoryName").value("주식"))
-                .andExpect(jsonPath("$.items[0].accountName").value(nullValue()))
-                .andExpect(jsonPath("$.items[0].accountInstitution").value(nullValue()))
-                .andExpect(jsonPath("$.items[0].accountOwner").value(nullValue()));
-    }
-
-    @Test
-    void list_categoryIsL2_rootCategoryIdEqualsParentId() throws Exception {
-        UUID parentId = UUID.randomUUID();
-        UUID categoryId = UUID.randomUUID();
-        when(assetSnapshotService.list(any(), any(), any(), any(), any(), any()))
-                .thenReturn(List.of(snapshot(categoryId, null)));
-        FinanceCategory l2Category = new FinanceCategory(categoryId, null, parentId, null,
-                FinanceCategory.Type.ASSET, "국내주식", 0, Instant.now());
-        FinanceCategory rootCategory = new FinanceCategory(parentId, null, null, null,
-                FinanceCategory.Type.ASSET, "주식", 0, Instant.now());
-        when(financeCategoryPort.findByIdOrThrow(categoryId)).thenReturn(l2Category);
-        when(financeCategoryPort.findByIdOrThrow(parentId)).thenReturn(rootCategory);
-
-        mockMvc.perform(get("/api/finance/asset-snapshots").param("month", "2026-08")
-                        .with(authentication(userToken(USER_ID))))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.items[0].rootCategoryId").value(parentId.toString()))
-                .andExpect(jsonPath("$.items[0].categoryName").value("국내주식"));
-    }
-
-    @Test
-    void list_categoryIsL3_rootCategoryIdEqualsGrandparentId() throws Exception {
+    void list_mapsViewToResponse_rootCategoryAndAccountFields() throws Exception {
         UUID rootId = UUID.randomUUID();
         UUID parentId = UUID.randomUUID();
         UUID categoryId = UUID.randomUUID();
-        when(assetSnapshotService.list(any(), any(), any(), any(), any(), any()))
-                .thenReturn(List.of(snapshot(categoryId, null)));
-        FinanceCategory l3Category = new FinanceCategory(categoryId, null, parentId, null,
-                FinanceCategory.Type.ASSET, "미국주식", 0, Instant.now());
-        FinanceCategory l2Category = new FinanceCategory(parentId, null, rootId, null,
-                FinanceCategory.Type.ASSET, "해외주식", 0, Instant.now());
-        FinanceCategory rootCategory = new FinanceCategory(rootId, null, null, null,
-                FinanceCategory.Type.ASSET, "주식", 0, Instant.now());
-        when(financeCategoryPort.findByIdOrThrow(categoryId)).thenReturn(l3Category);
-        when(financeCategoryPort.findByIdOrThrow(parentId)).thenReturn(l2Category);
-        when(financeCategoryPort.findByIdOrThrow(rootId)).thenReturn(rootCategory);
+        UUID accountId = UUID.randomUUID();
+        FinanceAccount account = new FinanceAccount(accountId, null, USER_ID,
+                FinanceAccount.Type.SECURITIES, "토스증권 일반계좌", null, null, "토스증권", "본인", Instant.now());
+        AssetSnapshotView l3 = new AssetSnapshotView(snapshot(categoryId, accountId),
+                List.of(category(rootId, null, "주식"), category(parentId, rootId, "해외주식"), category(categoryId, parentId, "미국주식")), account);
+        AssetSnapshotView noAccount = view(snapshot(UUID.randomUUID(), null));
+        when(assetSnapshotQueryService.list(any(), any())).thenReturn(List.of(l3, noAccount));
 
         mockMvc.perform(get("/api/finance/asset-snapshots").param("month", "2026-08")
                         .with(authentication(userToken(USER_ID))))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.items[0].rootCategoryId").value(rootId.toString()))
-                .andExpect(jsonPath("$.items[0].categoryName").value("미국주식"));
-    }
-
-    @Test
-    void list_withAccountId_accountNamePresent() throws Exception {
-        UUID categoryId = UUID.randomUUID();
-        UUID accountId = UUID.randomUUID();
-        when(assetSnapshotService.list(any(), any(), any(), any(), any(), any()))
-                .thenReturn(List.of(snapshot(categoryId, accountId)));
-        FinanceCategory category = new FinanceCategory(categoryId, null, null, null,
-                FinanceCategory.Type.ASSET, "주식", 0, Instant.now());
-        when(financeCategoryPort.findByIdOrThrow(categoryId)).thenReturn(category);
-        FinanceAccount account = new FinanceAccount(accountId, null, USER_ID,
-                FinanceAccount.Type.SECURITIES, "토스증권 일반계좌", null, null, "토스증권", "본인", Instant.now());
-        when(financeAccountPort.findByIdOrThrow(accountId)).thenReturn(account);
-
-        mockMvc.perform(get("/api/finance/asset-snapshots").param("month", "2026-08")
-                        .with(authentication(userToken(USER_ID))))
-                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.items[0].categoryName").value("미국주식"))
                 .andExpect(jsonPath("$.items[0].accountName").value("토스증권 일반계좌"))
                 .andExpect(jsonPath("$.items[0].accountInstitution").value("토스증권"))
-                .andExpect(jsonPath("$.items[0].accountOwner").value("본인"));
+                .andExpect(jsonPath("$.items[0].accountOwner").value("본인"))
+                .andExpect(jsonPath("$.items[1].accountName").value(nullValue()))
+                .andExpect(jsonPath("$.items[1].accountInstitution").value(nullValue()))
+                .andExpect(jsonPath("$.items[1].accountOwner").value(nullValue()));
+
+        verify(assetSnapshotQueryService).list(USER_ID, new AssetSnapshotListFilter(YearMonth.of(2026, 8), null, null, null, null, null));
     }
 
     @Test
@@ -153,9 +111,7 @@ class AssetSnapshotControllerTest {
         UUID categoryId = UUID.randomUUID();
         AssetSnapshot saved = snapshot(categoryId, null);
         when(assetSnapshotService.create(any(), anyBoolean(), any(AssetSnapshotCommand.class))).thenReturn(saved);
-        FinanceCategory category = new FinanceCategory(categoryId, null, null, null,
-                FinanceCategory.Type.ASSET, "주식", 0, Instant.now());
-        when(financeCategoryPort.findByIdOrThrow(categoryId)).thenReturn(category);
+        viewsAsIs();
 
         mockMvc.perform(post("/api/finance/asset-snapshots")
                         .contentType(MediaType.APPLICATION_JSON)
@@ -172,9 +128,7 @@ class AssetSnapshotControllerTest {
         AssetSnapshot saved = new AssetSnapshot(UUID.randomUUID(), null, categoryId, null, USER_ID,
                 LocalDate.of(2026, 8, 1), AssetClass.EQUITY, Market.GLOBAL, "VR", "비상금 별도 관리", 1_000_000L, Instant.now());
         when(assetSnapshotService.create(any(), anyBoolean(), any(AssetSnapshotCommand.class))).thenReturn(saved);
-        FinanceCategory category = new FinanceCategory(categoryId, null, null, null,
-                FinanceCategory.Type.ASSET, "주식", 0, Instant.now());
-        when(financeCategoryPort.findByIdOrThrow(categoryId)).thenReturn(category);
+        viewsAsIs();
 
         mockMvc.perform(post("/api/finance/asset-snapshots")
                         .contentType(MediaType.APPLICATION_JSON)
@@ -192,9 +146,7 @@ class AssetSnapshotControllerTest {
         UUID categoryId = UUID.randomUUID();
         AssetSnapshot saved = snapshot(categoryId, null);
         when(assetSnapshotService.create(any(), anyBoolean(), any(AssetSnapshotCommand.class))).thenReturn(saved);
-        FinanceCategory category = new FinanceCategory(categoryId, null, null, null,
-                FinanceCategory.Type.ASSET, "주식", 0, Instant.now());
-        when(financeCategoryPort.findByIdOrThrow(categoryId)).thenReturn(category);
+        viewsAsIs();
 
         mockMvc.perform(post("/api/finance/asset-snapshots")
                         .param("shareToGroup", "true")
@@ -205,6 +157,20 @@ class AssetSnapshotControllerTest {
                 .andExpect(status().isCreated());
 
         verify(assetSnapshotService).create(eq(USER_ID), eq(true), any(AssetSnapshotCommand.class));
+    }
+
+    @Test
+    void create_strategyOver50Chars_returns400FieldErrorNotDbError() throws Exception {
+        // strategy 컬럼(50자)을 넘는 값은 저장까지 가지 않고 400 필드 거절이 된다(예전엔 DB 오류 500)
+        mockMvc.perform(post("/api/finance/asset-snapshots")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"categoryId\":\"" + UUID.randomUUID() + "\",\"entryDate\":\"2026-08-01\"," +
+                                "\"assetClass\":\"EQUITY\",\"market\":\"GLOBAL\",\"strategy\":\"" + "가".repeat(51) + "\",\"amount\":1000000}")
+                        .with(csrf()).with(authentication(userToken(USER_ID))))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.fieldErrors[0].field").value("strategy"));
+
+        verifyNoInteractions(assetSnapshotService);
     }
 
     @Test
@@ -226,9 +192,7 @@ class AssetSnapshotControllerTest {
         AssetSnapshot shared = new AssetSnapshot(id, groupId, categoryId, null, USER_ID,
                 LocalDate.of(2026, 8, 1), AssetClass.EQUITY, Market.GLOBAL, "VR", null, 1_000_000L, Instant.now());
         when(assetSnapshotService.shareToGroup(id, USER_ID)).thenReturn(shared);
-        FinanceCategory category = new FinanceCategory(categoryId, null, null, null,
-                FinanceCategory.Type.ASSET, "주식", 0, Instant.now());
-        when(financeCategoryPort.findByIdOrThrow(categoryId)).thenReturn(category);
+        viewsAsIs();
 
         mockMvc.perform(patch("/api/finance/asset-snapshots/{id}/share", id)
                         .with(csrf()).with(authentication(userToken(USER_ID))))
@@ -243,9 +207,7 @@ class AssetSnapshotControllerTest {
         AssetSnapshot personal = new AssetSnapshot(id, null, categoryId, null, USER_ID,
                 LocalDate.of(2026, 8, 1), AssetClass.EQUITY, Market.GLOBAL, "VR", null, 1_000_000L, Instant.now());
         when(assetSnapshotService.unshare(id, USER_ID)).thenReturn(personal);
-        FinanceCategory category = new FinanceCategory(categoryId, null, null, null,
-                FinanceCategory.Type.ASSET, "주식", 0, Instant.now());
-        when(financeCategoryPort.findByIdOrThrow(categoryId)).thenReturn(category);
+        viewsAsIs();
 
         mockMvc.perform(patch("/api/finance/asset-snapshots/{id}/unshare", id)
                         .with(csrf()).with(authentication(userToken(USER_ID))))
@@ -260,7 +222,7 @@ class AssetSnapshotControllerTest {
                 new AssetClassAmount(AssetClass.EQUITY, 10L), 2,
                 List.of(new CategoryAmount(FinanceCategory.SYSTEM_LOAN_ID, 3L)),
                 List.of(new AssetClassAmount(AssetClass.EQUITY, 10L)));
-        when(assetSnapshotService.summary(USER_ID, aug))
+        when(assetSnapshotQueryService.summary(USER_ID, aug))
                 .thenReturn(new AssetSummaryResult(aug, List.of(aug), current, null));
 
         mockMvc.perform(get("/api/finance/asset-snapshots/summary").param("month", "2026-08")
@@ -276,7 +238,7 @@ class AssetSnapshotControllerTest {
     @Test
     void trend_returns200() throws Exception {
         YearMonth aug = YearMonth.of(2026, 8);
-        when(assetSnapshotService.trend(USER_ID, 6, null)).thenReturn(List.of(
+        when(assetSnapshotQueryService.trend(USER_ID, 6, null)).thenReturn(List.of(
                 new TrendPoint(aug, 7L, 10L, List.of(new CategoryAmount(FinanceCategory.SYSTEM_LOAN_ID, 3L)),
                         List.of(new AssetClassAmount(AssetClass.CASH, 0L)))));
 
@@ -290,7 +252,7 @@ class AssetSnapshotControllerTest {
     @Test
     void composition_returns200() throws Exception {
         YearMonth aug = YearMonth.of(2026, 8);
-        when(assetSnapshotService.composition(USER_ID, Basis.ASSET_CLASS, null, null)).thenReturn(List.of(
+        when(assetSnapshotQueryService.composition(USER_ID, Basis.ASSET_CLASS, null, null)).thenReturn(List.of(
                 new CompositionColumn(aug, 100L, List.of(new CompositionEntry("EQUITY", 100L, new BigDecimal("100.00"))))));
 
         mockMvc.perform(get("/api/finance/asset-snapshots/composition").param("basis", "ASSET_CLASS")
@@ -304,7 +266,7 @@ class AssetSnapshotControllerTest {
     @Test
     void check_returns200() throws Exception {
         YearMonth aug = YearMonth.of(2026, 8);
-        when(assetSnapshotService.check(USER_ID, aug)).thenReturn(new AssetCheckResult(aug, YearMonth.of(2026, 7),
+        when(assetSnapshotQueryService.check(USER_ID, aug)).thenReturn(new AssetCheckResult(aug, YearMonth.of(2026, 7),
                 List.of(FinanceCategory.SYSTEM_LOAN_ID),
                 List.of(new MissingAccount(null, "투자", AssetClass.EQUITY)),
                 List.of(new DateGroup(LocalDate.of(2026, 8, 1), 2))));
@@ -342,13 +304,25 @@ class AssetSnapshotControllerTest {
     }
 
     @Test
+    void restore_linkedAccountDeleted_returns409WithRestoreBlockedCode() throws Exception {
+        // 상태 충돌은 400 Invalid State가 아니라 409 + code RESTORE_BLOCKED — ui가 문구가 아닌 코드로 구분한다
+        UUID id = UUID.randomUUID();
+        doThrow(new com.kista.api.finance.domain.model.RestoreBlockedException("연결된 계좌가 삭제되어 복구할 수 없습니다."))
+                .when(assetSnapshotService).restore(id, USER_ID);
+
+        mockMvc.perform(post("/api/finance/asset-snapshots/{id}/restore", id)
+                        .with(csrf()).with(authentication(userToken(USER_ID))))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("RESTORE_BLOCKED"))
+                .andExpect(jsonPath("$.detail").value("연결된 계좌가 삭제되어 복구할 수 없습니다."));
+    }
+
+    @Test
     void export_passesSameArgsAsList_andWritesLabels() throws Exception {
         UUID categoryId = UUID.randomUUID();
         UUID filterUser = UUID.randomUUID();
-        when(assetSnapshotService.list(any(), any(), any(), any(), any(), any()))
-                .thenReturn(List.of(snapshot(categoryId, null)));
-        when(financeCategoryPort.findByIdOrThrow(categoryId)).thenReturn(new FinanceCategory(categoryId, null, null, null,
-                FinanceCategory.Type.ASSET, "주식", 0, Instant.now()));
+        when(assetSnapshotQueryService.list(any(), any()))
+                .thenReturn(List.of(view(snapshot(categoryId, null))));
 
         byte[] body = mockMvc.perform(get("/api/finance/asset-snapshots/export").param("month", "2026-08")
                         .param("categoryId", categoryId.toString()).param("assetClass", "EQUITY")
@@ -359,7 +333,7 @@ class AssetSnapshotControllerTest {
                 .andExpect(header().string("Content-Disposition", org.hamcrest.Matchers.containsString("attachment")))
                 .andReturn().getResponse().getContentAsByteArray();
 
-        verify(assetSnapshotService).list(USER_ID, YearMonth.of(2026, 8), categoryId, AssetClass.EQUITY, Market.GLOBAL, filterUser);
+        verify(assetSnapshotQueryService).list(USER_ID, new AssetSnapshotListFilter(YearMonth.of(2026, 8), categoryId, AssetClass.EQUITY, Market.GLOBAL, filterUser, null));
         String csv = new String(body, java.nio.charset.StandardCharsets.UTF_8);
         String[] lines = csv.split("\r\n");
         org.assertj.core.api.Assertions.assertThat(lines[0]).isEqualTo("\uFEFF기준일,카테고리,계좌,금융기관,소유자,자산군,시장,전략,메모,금액,공유");
@@ -367,39 +341,14 @@ class AssetSnapshotControllerTest {
     }
 
     @Test
-    void export_memoFiltersCaseInsensitivePartial_excludesNullMemo() throws Exception {
-        // 메모 없음·일치·불일치 3행 — 대문자·NBSP 섞인 검색어로 일치 1행만 남는지 본다
-        AssetSnapshot base = snapshot(null, null);
-        AssetSnapshot hit = new AssetSnapshot(UUID.randomUUID(), null, null, null, USER_ID, base.entryDate(),
-                AssetClass.EQUITY, Market.GLOBAL, "VR", "ISA 계좌 Rebalance", 1L, Instant.now());
-        AssetSnapshot miss = new AssetSnapshot(UUID.randomUUID(), null, null, null, USER_ID, base.entryDate(),
-                AssetClass.EQUITY, Market.GLOBAL, "VR", "연금", 2L, Instant.now());
-        when(assetSnapshotService.list(any(), any(), any(), any(), any(), any())).thenReturn(List.of(base, hit, miss));
-        when(financeCategoryPort.findByIdOrThrow(any())).thenReturn(new FinanceCategory(UUID.randomUUID(), null, null, null,
-                FinanceCategory.Type.ASSET, "주식", 0, Instant.now()));
+    void export_passesMemoToService() throws Exception {
+        // 메모 필터는 서비스가 한다(AssetSnapshotQueryServiceTest) — 컨트롤러는 원문 그대로 넘긴다
+        when(assetSnapshotQueryService.list(any(), any())).thenReturn(List.of());
 
-        String csv = mockMvc.perform(get("/api/finance/asset-snapshots/export").param("month", "2026-08")
+        mockMvc.perform(get("/api/finance/asset-snapshots/export").param("month", "2026-08")
                         .param("memo", "\u00A0 REBAL ").with(authentication(userToken(USER_ID))))
-                .andExpect(status().isOk())
-                .andReturn().getResponse().getContentAsString(java.nio.charset.StandardCharsets.UTF_8);
+                .andExpect(status().isOk());
 
-        String[] lines = csv.split("\r\n");
-        org.assertj.core.api.Assertions.assertThat(lines).hasSize(2);
-        org.assertj.core.api.Assertions.assertThat(lines[1]).contains("ISA 계좌 Rebalance");
-    }
-
-    @Test
-    void export_blankMemo_noFilter() throws Exception {
-        // 공백뿐인 memo는 필터 없음 — 메모 없는 행도 남는다
-        when(assetSnapshotService.list(any(), any(), any(), any(), any(), any())).thenReturn(List.of(snapshot(null, null)));
-        when(financeCategoryPort.findByIdOrThrow(any())).thenReturn(new FinanceCategory(UUID.randomUUID(), null, null, null,
-                FinanceCategory.Type.ASSET, "주식", 0, Instant.now()));
-
-        String csv = mockMvc.perform(get("/api/finance/asset-snapshots/export").param("month", "2026-08")
-                        .param("memo", "  ").with(authentication(userToken(USER_ID))))
-                .andExpect(status().isOk())
-                .andReturn().getResponse().getContentAsString(java.nio.charset.StandardCharsets.UTF_8);
-
-        org.assertj.core.api.Assertions.assertThat(csv.split("\r\n")).hasSize(2);
+        verify(assetSnapshotQueryService).list(USER_ID, new AssetSnapshotListFilter(YearMonth.of(2026, 8), null, null, null, null, "\u00A0 REBAL "));
     }
 }

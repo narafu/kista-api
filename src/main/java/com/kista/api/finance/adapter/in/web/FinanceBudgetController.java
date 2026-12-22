@@ -44,7 +44,9 @@ public class FinanceBudgetController {
     @Operation(summary = "예산 등록")
     @ApiResponses({
             @ApiResponse(responseCode = "201", description = "등록 성공"),
-            @ApiResponse(responseCode = "400", description = "잘못된 요청"),
+            @ApiResponse(responseCode = "400", description = "잘못된 요청(검증 실패, 월 단위가 아닌 기간, 그룹 기록에 쓸 수 없는 카테고리, 소속 그룹 없음)"),
+            @ApiResponse(responseCode = "403", description = "쓸 수 없는 카테고리(내 장부 것이 아님)"),
+            @ApiResponse(responseCode = "404", description = "카테고리를 찾을 수 없음(삭제 포함)"),
             @ApiResponse(responseCode = "409", description = "같은 카테고리에 적용 기간이 겹치는 예산 존재")
     })
     @PostMapping
@@ -61,8 +63,9 @@ public class FinanceBudgetController {
     @Operation(summary = "예산 수정")
     @ApiResponses({
             @ApiResponse(responseCode = "200", description = "수정 성공"),
+            @ApiResponse(responseCode = "400", description = "잘못된 요청(검증 실패, 월 단위가 아닌 기간, 그룹 기록에 쓸 수 없는 카테고리)"),
             @ApiResponse(responseCode = "403", description = "접근 권한 없음"),
-            @ApiResponse(responseCode = "404", description = "예산을 찾을 수 없음"),
+            @ApiResponse(responseCode = "404", description = "예산 또는 카테고리를 찾을 수 없음"),
             @ApiResponse(responseCode = "409", description = "같은 카테고리에 적용 기간이 겹치는 예산 존재")
     })
     @PutMapping("/{id}")
@@ -76,8 +79,10 @@ public class FinanceBudgetController {
     @Operation(summary = "예산 그룹 공유 전환", description = "개인 소유 예산을 소유자의 현재 그룹으로 공유 전환합니다.")
     @ApiResponses({
             @ApiResponse(responseCode = "200", description = "전환 성공"),
-            @ApiResponse(responseCode = "403", description = "접근 권한 없음"),
-            @ApiResponse(responseCode = "404", description = "예산을 찾을 수 없음")
+            @ApiResponse(responseCode = "400", description = "소속 그룹 없음 또는 그룹에 쓸 수 없는 카테고리"),
+            @ApiResponse(responseCode = "403", description = "본인 소유가 아니거나 내 장부의 예산이 아님"),
+            @ApiResponse(responseCode = "404", description = "예산을 찾을 수 없음"),
+            @ApiResponse(responseCode = "409", description = "같은 카테고리에 적용 기간이 겹치는 그룹 예산 존재")
     })
     @PatchMapping("/{id}/share")
     public FinanceBudgetResponse share(

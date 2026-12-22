@@ -8,4 +8,9 @@ public record FinanceAccountCommand(
         String memo,       // null 허용
         String institution, // 기관, null 허용
         String owner        // 소유자, null 허용
-) {}
+) {
+    // 계좌명 앞뒤 공백 제거 — 입력 경로와 무관한 한 곳
+    public FinanceAccountCommand {
+        name = name == null ? null : name.strip();
+    }
+}

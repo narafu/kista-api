@@ -75,4 +75,11 @@ class FinanceRecordWithTest {
         assertThat(existing.with(command)).isEqualTo(new FinanceCategory(ID, GROUP_ID, parentId, USER_ID,
                 FinanceCategory.Type.EXPENSE, "new", 9, CREATED_AT));
     }
+
+    @Test
+    void 카테고리명과_계좌명은_앞뒤_공백을_뗀다() {
+        // "식비"와 "식비 "가 같은 부모 아래 이름 유니크를 피하지 못하게 — 입력 경로와 무관하게 커맨드 한 곳에서
+        assertThat(new FinanceCategoryCommand(null, FinanceCategory.Type.EXPENSE, " 식비\u3000", 1).name()).isEqualTo("식비");
+        assertThat(new FinanceAccountCommand(FinanceAccount.Type.BANK, "  생활비 통장 ", null, null, null, null).name()).isEqualTo("생활비 통장");
+    }
 }

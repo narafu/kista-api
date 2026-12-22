@@ -1,6 +1,8 @@
 package com.kista.api.finance.adapter.in.web.dto;
 
 import com.kista.api.finance.domain.model.AssetClass;
+import com.kista.api.finance.domain.model.AssetSnapshot;
+import com.kista.api.finance.domain.model.AssetSnapshotView;
 import com.kista.api.finance.domain.model.Market;
 import org.jspecify.annotations.Nullable;
 import io.swagger.v3.oas.annotations.media.Schema;
@@ -9,8 +11,7 @@ import java.time.LocalDate;
 import java.util.UUID;
 
 // categoryName/accountName/accountInstitution/accountOwner/rootCategoryId는 UI가 카테고리·계좌 목록을 재조회하지 않고 이름 표시·순자산/총부채
-// 판정(rootCategoryId == FinanceCategory.SYSTEM_LOAN_ID)을 할 수 있도록 컨트롤러가 조회해 채운다.
-// 도메인 AssetSnapshot record에는 없는 필드라 여기서는 from() 팩토리 없이 컨트롤러가 직접 생성한다.
+// 판정(rootCategoryId == FinanceCategory.SYSTEM_LOAN_ID)을 할 수 있도록 서비스가 보강한 AssetSnapshotView에서 채운다.
 public record AssetSnapshotResponse(
         @Schema(description = "자산 기록 고유 ID")
         UUID id,
@@ -42,4 +43,11 @@ public record AssetSnapshotResponse(
         @Nullable String memo,
         @Schema(description = "금액 (원화 정수)", example = "1000000")
         long amount
-) {}
+) {
+    public static AssetSnapshotResponse from(AssetSnapshotView view) {
+        AssetSnapshot s = view.snapshot();
+        return new AssetSnapshotResponse(s.id(), s.groupId(), s.categoryId(), view.rootCategoryId(), view.categoryName(),
+                s.accountId(), view.accountName(), view.accountInstitution(), view.accountOwner(), s.entryDate(),
+                s.assetClass(), s.market(), s.strategy(), s.memo(), s.amount());
+    }
+}

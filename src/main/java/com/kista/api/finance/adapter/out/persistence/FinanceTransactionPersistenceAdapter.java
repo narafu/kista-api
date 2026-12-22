@@ -1,11 +1,13 @@
 package com.kista.api.finance.adapter.out.persistence;
 
 import com.kista.api.finance.domain.model.FinanceCategory;
+import com.kista.api.finance.domain.model.FinanceScope;
 import com.kista.api.finance.domain.model.FinanceTransaction;
 import com.kista.api.finance.domain.model.FinanceTransactionCursor;
 import com.kista.api.finance.domain.model.FinanceTransactionPageQuery;
 import com.kista.api.finance.domain.model.FinanceTransactionPageRow;
 import com.kista.api.finance.domain.model.FinanceTransactionSort;
+import com.kista.api.finance.domain.model.LedgerActivity;
 import jakarta.persistence.EntityManager;
 import org.hibernate.query.NativeQuery;
 import com.kista.api.finance.application.port.output.FinanceTransactionPort;
@@ -31,10 +33,31 @@ public class FinanceTransactionPersistenceAdapter implements FinanceTransactionP
     private final Clock clock; // 현재 시각 기준 — 테스트에서 Clock.fixed 주입
 
     @Override
-    public List<FinanceTransaction> findMyScope(UUID userId, UUID currentGroupId, LocalDate from, LocalDate to, UUID categoryId, UUID filterUserId) {
-        return jpaRepository.findMyScope(userId, currentGroupId, from, to, categoryId, filterUserId).stream()
+    public List<FinanceTransaction> findMyScope(FinanceScope scope, LocalDate from, LocalDate to) {
+        return jpaRepository.findMyScope(scope.userId(), scope.groupId(), from, to).stream()
                 .map(FinanceTransactionEntity::toDomain)
                 .toList();
+    }
+
+    @Override
+    public LedgerActivity ledgerActivity(FinanceScope scope, LocalDate from, LocalDate to) {
+        // 가계부를 쓰는 사람인가: 내가 볼 수 있는 기록(내 개인 ∪ 현재 그룹)만 — 그룹원 개인 기록만으로는 사용자로 보지 않는다
+        String mine = "deleted_at IS NULL AND ((group_id IS NULL AND user_id = CAST(:userId AS uuid)) OR group_id = CAST(:groupId AS uuid))";
+        // 이번 달 등록했나: 여기에 현재 그룹 활성 멤버의 개인 기록까지 — 그룹에서 누구든 등록했으면 알리지 않는다
+        String household = "deleted_at IS NULL AND ((group_id IS NULL AND user_id IN (SELECT CAST(:userId AS uuid) UNION "
+                + "SELECT m.user_id FROM finance.finance_group_members m WHERE m.group_id = CAST(:groupId AS uuid) AND m.deleted_at IS NULL)) "
+                + "OR group_id = CAST(:groupId AS uuid))";
+        String sql = "SELECT EXISTS (SELECT 1 FROM finance.finance_transactions WHERE " + mine + ") "
+                + "OR EXISTS (SELECT 1 FROM finance.finance_asset_snapshots WHERE " + mine + "), "
+                + "EXISTS (SELECT 1 FROM finance.finance_transactions WHERE " + household + " AND transaction_date BETWEEN :from AND :to) "
+                + "OR EXISTS (SELECT 1 FROM finance.finance_asset_snapshots WHERE " + household + " AND entry_date BETWEEN :from AND :to)";
+        Object[] row = (Object[]) entityManager.createNativeQuery(sql)
+                .setParameter("userId", scope.userId())
+                .setParameter("groupId", scope.groupId())
+                .setParameter("from", from)
+                .setParameter("to", to)
+                .getSingleResult();
+        return new LedgerActivity((Boolean) row[0], (Boolean) row[1]);
     }
 
     @Override
@@ -70,6 +93,10 @@ public class FinanceTransactionPersistenceAdapter implements FinanceTransactionP
         if (q.categoryIds() != null) {
             where.add("t.category_id IN (:categoryIds)");
             params.put("categoryIds", q.categoryIds());
+        }
+        if (q.categoryType() != null) {
+            where.add("c.type = :categoryType");
+            params.put("categoryType", q.categoryType().name());
         }
         if (q.filterUserId() != null) {
             where.add("t.user_id = :filterUserId");

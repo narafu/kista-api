@@ -5,6 +5,7 @@ import com.kista.api.finance.application.port.output.FinanceCategoryPort;
 import com.kista.api.finance.application.port.output.FinanceGroupPort;
 import com.kista.api.finance.application.port.output.FinanceTransactionPort;
 import com.kista.api.finance.domain.model.BudgetProgress;
+import com.kista.api.finance.domain.model.FinanceScope;
 import com.kista.api.finance.domain.model.FinanceBudget;
 import com.kista.api.finance.domain.model.FinanceCategory;
 import com.kista.api.finance.domain.model.FinanceCategory.Type;
@@ -35,16 +36,15 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.lenient;
 
 @ExtendWith(MockitoExtension.class)
-@DisplayName("FinanceTransactionService 거래 집계 단위 테스트")
+@DisplayName("FinanceFlowQueryService 거래 집계 단위 테스트")
 class FinanceFlowAggregateTest {
 
     @Mock FinanceTransactionPort transactionPort;
     @Mock FinanceGroupPort financeGroupPort;
     @Mock FinanceCategoryPort financeCategoryPort;
     @Mock FinanceBudgetPort budgetPort;
-    @Mock MonthlyClosingGuard monthlyClosingGuard;
 
-    private FinanceTransactionService service;
+    private FinanceFlowQueryService service;
 
     private static final LocalDate TODAY = LocalDate.of(2026, 8, 23);
     private final UUID userId = UUID.randomUUID();
@@ -81,17 +81,16 @@ class FinanceFlowAggregateTest {
     @BeforeEach
     void setUp() {
         Clock clock = Clock.fixed(TODAY.atTime(12, 0).atZone(ZoneId.of("Asia/Seoul")).toInstant(), ZoneId.of("Asia/Seoul"));
-        service = new FinanceTransactionService(transactionPort, financeGroupPort, financeCategoryPort,
-                monthlyClosingGuard, budgetPort, clock, null);
+        service = new FinanceFlowQueryService(transactionPort, financeGroupPort, financeCategoryPort, budgetPort, clock);
         lenient().when(financeGroupPort.findCurrentGroupId(userId)).thenReturn(Optional.empty());
-        lenient().when(financeCategoryPort.findSelectable(userId, null, null))
+        lenient().when(financeCategoryPort.findSelectable(new FinanceScope(userId, null), null))
                 .thenReturn(List.of(food, dining, lunch, dinner, grocery, transport, salary, saving));
     }
 
     private void transactions(FinanceTransaction... txs) {
-        lenient().when(transactionPort.findMyScope(any(), any(), any(), any(), any(), any())).thenAnswer(inv -> {
-            LocalDate from = inv.getArgument(2);
-            LocalDate to = inv.getArgument(3);
+        lenient().when(transactionPort.findMyScope(any(), any(), any())).thenAnswer(inv -> {
+            LocalDate from = inv.getArgument(1);
+            LocalDate to = inv.getArgument(2);
             return List.of(txs).stream()
                     .filter(t -> (from == null || !t.transactionDate().isBefore(from)) && !t.transactionDate().isAfter(to))
                     .toList();
@@ -189,16 +188,21 @@ class FinanceFlowAggregateTest {
         assertThat(service.summary(userId, Type.EXPENSE, monthly("2026-08")).incomeRatio()).isNull();
     }
 
+    // 삭제된 카테고리의 거래도 자산 집계처럼 루트까지 보충해 합계에 넣는다 — 예전에는 빠졌다(마감된 달 합계가 줄었다)
     @Test
-    @DisplayName("[flowAggregate.test] filterByType: 인덱스에 없는(삭제된) 카테고리 거래는 어느 유형에도 넣지 않는다")
-    void summary_ignoresDeletedCategoryTransactions() {
-        FinanceCategory deleted = cat("삭제", null, Type.EXPENSE, 9);
-        transactions(tx(deleted, "2026-08-05", 500), tx(lunch, "2026-08-05", 100));
+    @DisplayName("선택 목록에 없는(삭제된) 카테고리 거래도 루트까지 보충해 그 유형 합계에 넣는다")
+    void summary_includesDeletedCategoryTransactions() {
+        FinanceCategory deletedRoot = cat("지운루트", null, Type.EXPENSE, 9);
+        FinanceCategory deletedChild = cat("지운하위", deletedRoot.id(), Type.EXPENSE, 1);
+        lenient().when(financeCategoryPort.findByIdOrThrow(deletedChild.id())).thenReturn(deletedChild);
+        lenient().when(financeCategoryPort.findByIdOrThrow(deletedRoot.id())).thenReturn(deletedRoot);
+        transactions(tx(deletedChild, "2026-08-05", 500), tx(lunch, "2026-08-05", 100));
 
         FlowSummary result = service.summary(userId, Type.EXPENSE, monthly("2026-08"));
 
-        assertThat(result.total()).isEqualTo(100);
-        assertThat(result.count()).isEqualTo(1);
+        assertThat(result.total()).isEqualTo(600);
+        assertThat(result.count()).isEqualTo(2);
+        assertThat(service.summary(userId, Type.INCOME, monthly("2026-08")).total()).isZero(); // 유형은 그 카테고리 것
     }
 
     @Test
@@ -264,15 +268,66 @@ class FinanceFlowAggregateTest {
     }
 
     @Test
-    @DisplayName("[flowAggregate.test] 삭제된 카테고리 거래는 추이에서 제외(유형 필터 단계)")
-    void trend_deletedCategoryExcluded() {
-        FinanceCategory deleted = cat("삭제", null, Type.EXPENSE, 9);
-        transactions(tx(deleted, "2026-08-05", 500));
+    @DisplayName("삭제된 카테고리 거래도 추이에 넣고 그 루트로 묶는다")
+    void trend_includesDeletedCategoryUnderItsRoot() {
+        FinanceCategory deletedChild = cat("지운외식", food.id(), Type.EXPENSE, 9);
+        lenient().when(financeCategoryPort.findByIdOrThrow(deletedChild.id())).thenReturn(deletedChild);
+        transactions(tx(deletedChild, "2026-08-05", 500), tx(lunch, "2026-08-06", 100));
 
         List<FlowTrendPoint> result = service.trend(userId, Type.EXPENSE, monthly("2026-08"), 1);
 
-        assertThat(result.getFirst().amount()).isZero();
-        assertThat(result.getFirst().byCategory()).isEmpty();
+        assertThat(result.getFirst().amount()).isEqualTo(600);
+        assertThat(result.getFirst().byCategory()).extracting(FlowTrendPoint.RootAmount::categoryId, FlowTrendPoint.RootAmount::amount)
+                .containsExactly(org.assertj.core.groups.Tuple.tuple(food.id(), 600L));
+    }
+
+    @Test
+    @DisplayName("예산 대비 실적: 삭제된 하위 카테고리 실적이 부모 예산 실적에 들어가고, 예산 없는 삭제 카테고리는 미예산 실적에 남는다")
+    void budgetProgress_includesDeletedCategories() {
+        FinanceCategory deletedChild = cat("지운외식", food.id(), Type.EXPENSE, 9);
+        FinanceCategory deletedRoot = cat("지운루트", null, Type.EXPENSE, 9);
+        lenient().when(financeCategoryPort.findByIdOrThrow(deletedChild.id())).thenReturn(deletedChild);
+        lenient().when(financeCategoryPort.findByIdOrThrow(deletedRoot.id())).thenReturn(deletedRoot);
+        lenient().when(budgetPort.findMyScope(new FinanceScope(userId, null), null, null)).thenReturn(List.of(budget(food, "2026-01-01", 1000)));
+        transactions(tx(deletedChild, "2026-08-05", 300), tx(deletedRoot, "2026-08-05", 70));
+
+        BudgetProgress result = service.budgetProgress(userId, Type.EXPENSE, monthly("2026-08"));
+
+        assertThat(result.nodes()).singleElement().satisfies(n -> {
+            assertThat(n.categoryId()).isEqualTo(food.id());
+            assertThat(n.actual()).isEqualTo(300);
+        });
+        assertThat(result.unbudgeted()).extracting(BudgetProgress.Unbudgeted::categoryId, BudgetProgress.Unbudgeted::amount)
+                .containsExactly(org.assertj.core.groups.Tuple.tuple(deletedRoot.id(), 70L));
+    }
+
+    @Test
+    @DisplayName("예산 대비 실적: 삭제된 카테고리의 예산은 기간에 거래가 있을 때만 배정액에 잡힌다")
+    void budgetProgress_deletedCategoryBudget_onlyWithTransactions() {
+        FinanceCategory deleted = cat("지운외식", null, Type.EXPENSE, 9);
+        lenient().when(financeCategoryPort.findByIdOrThrow(deleted.id())).thenReturn(deleted);
+        lenient().when(financeCategoryPort.findActiveById(deleted.id())).thenReturn(java.util.Optional.empty());
+        lenient().when(budgetPort.findMyScope(new FinanceScope(userId, null), null, null)).thenReturn(List.of(budget(deleted, "2026-01-01", 1000)));
+
+        transactions(tx(deleted, "2026-08-05", 300));
+        assertThat(service.budgetProgress(userId, Type.EXPENSE, monthly("2026-08")).nodes()).singleElement()
+                .satisfies(n -> assertThat(n.allocated()).isEqualTo(1000));
+
+        // 거래가 없는 달에는 무기한 예산이 있어도 빠진다
+        assertThat(service.budgetProgress(userId, Type.EXPENSE, monthly("2026-07")).nodes()).isEmpty();
+    }
+
+    @Test
+    @DisplayName("예산 대비 실적: 목록 밖이어도 살아 있는 카테고리(남의 개인 카테고리)의 예산은 거래가 없어도 보인다")
+    void budgetProgress_activeForeignCategoryBudget_kept() {
+        FinanceCategory foreign = cat("남의식비", null, Type.EXPENSE, 9);
+        lenient().when(financeCategoryPort.findByIdOrThrow(foreign.id())).thenReturn(foreign);
+        lenient().when(financeCategoryPort.findActiveById(foreign.id())).thenReturn(java.util.Optional.of(foreign));
+        lenient().when(budgetPort.findMyScope(new FinanceScope(userId, null), null, null)).thenReturn(List.of(budget(foreign, "2026-01-01", 1000)));
+        transactions();
+
+        assertThat(service.budgetProgress(userId, Type.EXPENSE, monthly("2026-08")).nodes()).singleElement()
+                .satisfies(n -> assertThat(n.allocated()).isEqualTo(1000));
     }
 
     // ---- budget-progress ----
@@ -280,7 +335,7 @@ class FinanceFlowAggregateTest {
     @Test
     @DisplayName("[flowAggregate.test] calcBudgetProgress: 카테고리 순번(sortOrder)으로 정렬한다")
     void budgetProgress_sortedBySortOrder() {
-        lenient().when(budgetPort.findMyScope(userId, null, null, null))
+        lenient().when(budgetPort.findMyScope(new FinanceScope(userId, null), null, null))
                 .thenReturn(List.of(budget(transport, "2026-01-01", 100), budget(food, "2026-01-01", 100)));
         transactions(tx(food, "2026-08-05", 10), tx(transport, "2026-08-05", 90));
 
@@ -293,7 +348,7 @@ class FinanceFlowAggregateTest {
     @DisplayName("[flowAggregate.test] calcBudgetProgress 연간: 과거 연도는 mm과 무관하게 12개월을 할당")
     void budgetProgress_yearly_pastYear() {
         FinanceBudget b = budget(food, "2025-01-01", 100);
-        lenient().when(budgetPort.findMyScope(userId, null, null, null)).thenReturn(List.of(b));
+        lenient().when(budgetPort.findMyScope(new FinanceScope(userId, null), null, null)).thenReturn(List.of(b));
         transactions(tx(food, "2025-03-01", 50), tx(food, "2025-11-01", 50));
 
         BudgetProgress.Node node = service.budgetProgress(userId, Type.EXPENSE, yearly("2025-03")).nodes().getFirst();
@@ -306,9 +361,25 @@ class FinanceFlowAggregateTest {
     }
 
     @Test
+    @DisplayName("연간 배정액(월 금액 × 개월 수)은 상한 금액에서도 정확하고, long을 넘으면 음수로 뒤집히지 않고 예외")
+    void budgetProgress_yearly_allocatedExactOrOverflowFails() {
+        lenient().when(budgetPort.findMyScope(new FinanceScope(userId, null), null, null))
+                .thenReturn(List.of(budget(food, "2025-01-01", com.kista.api.finance.domain.model.FinanceAmount.MAX)));
+        transactions();
+        assertThat(service.budgetProgress(userId, Type.EXPENSE, yearly("2025-03")).nodes().getFirst().allocated())
+                .isEqualTo(com.kista.api.finance.domain.model.FinanceAmount.MAX * 12);
+
+        // 상한 검증 전 데이터(예전 예산)처럼 큰 월 금액 — 예전엔 -4 같은 음수 배정액이 나왔다
+        lenient().when(budgetPort.findMyScope(new FinanceScope(userId, null), null, null))
+                .thenReturn(List.of(budget(food, "2025-01-01", Long.MAX_VALUE / 3)));
+        assertThatThrownBy(() -> service.budgetProgress(userId, Type.EXPENSE, yearly("2025-03")))
+                .isInstanceOf(ArithmeticException.class);
+    }
+
+    @Test
     @DisplayName("[flowAggregate.test] 연간 YTD: 예산 시작이 6월이면 올해 8월 기준 3개월(6~8월)만 할당")
     void budgetProgress_yearly_validMonthsFromStart() {
-        lenient().when(budgetPort.findMyScope(userId, null, null, null)).thenReturn(List.of(budget(food, "2026-06-01", 100)));
+        lenient().when(budgetPort.findMyScope(new FinanceScope(userId, null), null, null)).thenReturn(List.of(budget(food, "2026-06-01", 100)));
         transactions();
 
         assertThat(service.budgetProgress(userId, Type.EXPENSE, yearly("2026-03")).nodes().getFirst().allocated()).isEqualTo(300);
@@ -317,7 +388,7 @@ class FinanceFlowAggregateTest {
     @Test
     @DisplayName("[flowAggregate.test] 자체 예산 없는 부모는 하위 예산 합을 소계로 갖는 그룹 노드가 된다")
     void budgetProgress_groupNode() {
-        lenient().when(budgetPort.findMyScope(userId, null, null, null)).thenReturn(List.of(
+        lenient().when(budgetPort.findMyScope(new FinanceScope(userId, null), null, null)).thenReturn(List.of(
                 budget(lunch, "2026-01-01", 200), budget(dinner, "2026-01-01", 150), budget(grocery, "2026-01-01", 200)));
         transactions(tx(lunch, "2026-08-02", 180), tx(dinner, "2026-08-02", 90), tx(grocery, "2026-08-03", 200));
 
@@ -343,7 +414,7 @@ class FinanceFlowAggregateTest {
     @Test
     @DisplayName("[flowAggregate.test] 부모에 자체 예산이 있으면 그 예산을 노드로 쓰고 하위를 중첩한다(실적은 서브트리 전체)")
     void budgetProgress_ownBudgetWithNestedChildren() {
-        lenient().when(budgetPort.findMyScope(userId, null, null, null))
+        lenient().when(budgetPort.findMyScope(new FinanceScope(userId, null), null, null))
                 .thenReturn(List.of(budget(food, "2026-01-01", 600), budget(dining, "2026-01-01", 400), budget(lunch, "2026-01-01", 200)));
         transactions(tx(lunch, "2026-08-02", 180), tx(dinner, "2026-08-02", 140), tx(grocery, "2026-08-03", 210));
 
@@ -362,7 +433,7 @@ class FinanceFlowAggregateTest {
     @Test
     @DisplayName("[flowAggregate.test] 예산이 하나도 없는 가지는 제외한다")
     void budgetProgress_prunesBranchesWithoutBudget() {
-        lenient().when(budgetPort.findMyScope(userId, null, null, null)).thenReturn(List.of(budget(grocery, "2026-01-01", 200)));
+        lenient().when(budgetPort.findMyScope(new FinanceScope(userId, null), null, null)).thenReturn(List.of(budget(grocery, "2026-01-01", 200)));
         transactions();
 
         BudgetProgress result = service.budgetProgress(userId, Type.EXPENSE, monthly("2026-08"));
@@ -374,7 +445,7 @@ class FinanceFlowAggregateTest {
     @Test
     @DisplayName("[flowAggregate.test] 자체 예산 없고 하위가 1개뿐인 그룹 노드도 생략하지 않는다")
     void budgetProgress_singleChildGroupKept() {
-        lenient().when(budgetPort.findMyScope(userId, null, null, null)).thenReturn(List.of(budget(lunch, "2026-01-01", 100)));
+        lenient().when(budgetPort.findMyScope(new FinanceScope(userId, null), null, null)).thenReturn(List.of(budget(lunch, "2026-01-01", 100)));
         transactions(tx(lunch, "2026-08-02", 50));
 
         BudgetProgress.Node foodNode = service.budgetProgress(userId, Type.EXPENSE, monthly("2026-08")).nodes().getFirst();
@@ -392,7 +463,7 @@ class FinanceFlowAggregateTest {
                 LocalDate.of(2025, 1, 1), LocalDate.of(2025, 12, 31), 100, null);
         FinanceBudget oldBudget = budget(food, "2026-01-01", 100);
         FinanceBudget newBudget = budget(food, "2026-06-01", 300);
-        lenient().when(budgetPort.findMyScope(userId, null, null, null))
+        lenient().when(budgetPort.findMyScope(new FinanceScope(userId, null), null, null))
                 .thenReturn(List.of(expired, oldBudget, newBudget, budget(salary, "2026-01-01", 999)));
         transactions();
 
@@ -411,7 +482,7 @@ class FinanceFlowAggregateTest {
                 LocalDate.of(2026, 1, 1), LocalDate.of(2026, 6, 30), 100_000, null);
         FinanceBudget b = budget(food, "2026-07-01", 200_000);
         for (List<FinanceBudget> order : List.of(List.of(a, b), List.of(b, a))) {
-            lenient().when(budgetPort.findMyScope(userId, null, null, null)).thenReturn(order);
+            lenient().when(budgetPort.findMyScope(new FinanceScope(userId, null), null, null)).thenReturn(order);
             transactions();
 
             BudgetProgress.Node node = service.budgetProgress(userId, Type.EXPENSE, yearly("2026-08")).nodes().getFirst();
@@ -422,22 +493,26 @@ class FinanceFlowAggregateTest {
         }
     }
 
+    // 부모가 선택 목록 밖(삭제됐거나 남의 개인 카테고리)인 카테고리 거래도 부모를 보충해 루트까지 잇는다 — 예전에는 고아로 빠졌다
     @Test
-    @DisplayName("부모가 selectable에 없는 고아 카테고리 거래는 summary·trend에서 제외")
-    void orphanCategoryExcluded() {
-        FinanceCategory orphan = cat("고아", UUID.randomUUID(), Type.EXPENSE, 9);
-        lenient().when(financeCategoryPort.findSelectable(userId, null, null))
+    @DisplayName("부모가 selectable에 없는 카테고리 거래도 부모를 보충해 summary·trend에 넣는다")
+    void orphanCategoryIncludedThroughSupplementedParent() {
+        FinanceCategory missingParent = cat("지운부모", null, Type.EXPENSE, 9);
+        FinanceCategory orphan = cat("고아", missingParent.id(), Type.EXPENSE, 9);
+        lenient().when(financeCategoryPort.findSelectable(new FinanceScope(userId, null), null))
                 .thenReturn(List.of(food, dining, lunch, orphan));
+        lenient().when(financeCategoryPort.findByIdOrThrow(missingParent.id())).thenReturn(missingParent);
         transactions(tx(orphan, "2026-08-05", 500), tx(lunch, "2026-08-05", 100));
 
-        assertThat(service.summary(userId, Type.EXPENSE, monthly("2026-08")).total()).isEqualTo(100);
-        assertThat(service.trend(userId, Type.EXPENSE, monthly("2026-08"), 1).getFirst().amount()).isEqualTo(100);
+        assertThat(service.summary(userId, Type.EXPENSE, monthly("2026-08")).total()).isEqualTo(600);
+        assertThat(service.trend(userId, Type.EXPENSE, monthly("2026-08"), 1).getFirst().byCategory())
+                .extracting(FlowTrendPoint.RootAmount::categoryId).containsExactly(food.id(), missingParent.id());
     }
 
     @Test
     @DisplayName("[flowAggregate.test] calcUnbudgetedCategories: 예산 서브트리에 덮이지 않은 실적만, 카테고리 표시 순서")
     void budgetProgress_unbudgeted() {
-        lenient().when(budgetPort.findMyScope(userId, null, null, null)).thenReturn(List.of(budget(dining, "2026-01-01", 100)));
+        lenient().when(budgetPort.findMyScope(new FinanceScope(userId, null), null, null)).thenReturn(List.of(budget(dining, "2026-01-01", 100)));
         transactions(tx(lunch, "2026-08-02", 10), tx(grocery, "2026-08-03", 20), tx(transport, "2026-08-04", 30),
                 tx(transport, "2026-08-05", 5), tx(grocery, "2026-07-31", 999));
 

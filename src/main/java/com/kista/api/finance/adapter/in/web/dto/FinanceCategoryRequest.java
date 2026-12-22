@@ -19,7 +19,7 @@ public record FinanceCategoryRequest(
         FinanceCategory.@Nullable Type type,
         // finance_categories.name 컬럼 길이(50)와 일치 — 미검증 시 초과분이 DB 제약 위반(DataIntegrityViolationException)으로
         // 떨어져 FinanceCategoryPersistenceAdapter.save()의 catch-all이 "이름 중복" 409로 오분류한다.
-        @Schema(description = "카테고리명", example = "식비")
+        @Schema(description = "카테고리명 (50자 이내, 앞뒤 공백 제거)", example = "식비")
         @NotBlank(message = "카테고리명은 필수입니다.") @Size(max = 50, message = "카테고리명은 50자 이내여야 합니다.") String name,
         @Schema(description = "정렬 순서", example = "10")
         int sortOrder

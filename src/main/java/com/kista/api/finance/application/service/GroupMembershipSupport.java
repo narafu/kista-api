@@ -10,8 +10,8 @@ import java.util.UUID;
 
 // 그룹 멤버십 제거 공용 로직 — FinanceGroupService.leaveGroup(그룹 이탈)과
 // FinanceUserDataEraseService.eraseUserData(회원 탈퇴 cascade)가 재사용한다.
-// 규칙: 마지막 멤버가 나가면 그룹도 소프트 삭제, OWNER가 나갔는데 남은 멤버 중 OWNER가 없으면
-// 가장 먼저 합류한 멤버를 새 OWNER로 승격.
+// 규칙: 나간 사람이 발급한 대기 중 초대는 만료, 마지막 멤버가 나가면 그룹도 소프트 삭제하고 그 그룹의 대기 중 초대를 모두 만료,
+// OWNER가 나갔는데 남은 멤버 중 OWNER가 없으면 가장 먼저 합류한 멤버를 새 OWNER로 승격.
 @Slf4j
 final class GroupMembershipSupport {
 
@@ -23,6 +23,8 @@ final class GroupMembershipSupport {
                 .filter(role -> role == FinanceGroup.MemberRole.OWNER)
                 .isPresent();
         financeGroupPort.softDeleteMembership(groupId, targetUserId);
+        // 떠난 사람이 발급한 초대로 들어오면 발급자 없는 그룹에 합류하게 된다
+        financeGroupPort.expirePendingInvitations(groupId, targetUserId);
 
         // findActiveMembers가 방금 소프트 삭제한 멤버십을 아직 반영하지 않았을 수 있어 방어적으로 재필터링
         var remaining = financeGroupPort.findActiveMembers(groupId).stream()
@@ -30,6 +32,7 @@ final class GroupMembershipSupport {
                 .toList();
         if (remaining.isEmpty()) {
             financeGroupPort.softDelete(groupId);
+            financeGroupPort.expirePendingInvitations(groupId, null);
         } else if (wasOwner && remaining.stream().noneMatch(m -> m.role() == FinanceGroup.MemberRole.OWNER)) {
             FinanceGroupMember successor = remaining.stream()
                     .min(Comparator.comparing(FinanceGroupMember::joinedAt))

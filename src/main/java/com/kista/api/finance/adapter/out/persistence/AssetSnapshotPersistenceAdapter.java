@@ -1,6 +1,7 @@
 package com.kista.api.finance.adapter.out.persistence;
 
 import com.kista.api.finance.domain.model.AssetSnapshot;
+import com.kista.api.finance.domain.model.FinanceScope;
 import com.kista.api.finance.application.port.output.AssetSnapshotPort;
 import lombok.AccessLevel;
 import lombok.RequiredArgsConstructor;
@@ -21,8 +22,8 @@ public class AssetSnapshotPersistenceAdapter implements AssetSnapshotPort {
     private final Clock clock; // 현재 시각 기준 — 테스트에서 Clock.fixed 주입
 
     @Override
-    public List<AssetSnapshot> findMyScope(UUID userId, UUID currentGroupId, LocalDate from, LocalDate to, UUID filterUserId) {
-        return jpaRepository.findMyScope(userId, currentGroupId, from, to, filterUserId).stream()
+    public List<AssetSnapshot> findMyScope(FinanceScope scope, LocalDate from, LocalDate to, UUID filterUserId) {
+        return jpaRepository.findMyScope(scope.userId(), scope.groupId(), from, to, filterUserId).stream()
                 .map(FinanceAssetSnapshotEntity::toDomain)
                 .toList();
     }
@@ -39,8 +40,8 @@ public class AssetSnapshotPersistenceAdapter implements AssetSnapshotPort {
     }
 
     @Override
-    public boolean existsByAccountId(UUID accountId) {
-        return jpaRepository.existsByAccountIdAndDeletedAtIsNull(accountId);
+    public boolean existsVisibleByAccountId(UUID accountId, FinanceScope scope) {
+        return jpaRepository.existsVisibleByAccountId(accountId, scope.userId(), scope.groupId());
     }
 
     @Override

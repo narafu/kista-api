@@ -1,6 +1,7 @@
 package com.kista.api.finance.application.service;
 
 import com.kista.api.finance.domain.model.MonthlyClosing;
+import com.kista.api.finance.domain.model.FinanceScope;
 import com.kista.api.finance.application.port.output.FinanceGroupPort;
 import com.kista.api.finance.application.port.output.MonthlyClosingPort;
 import org.junit.jupiter.api.DisplayName;
@@ -35,12 +36,54 @@ class MonthlyClosingServiceTest {
     void list_queriesWithCurrentGroupId() {
         when(financeGroupPort.findCurrentGroupId(userId)).thenReturn(Optional.of(groupId));
         MonthlyClosing closing = new MonthlyClosing(UUID.randomUUID(), groupId, userId, "2026-01", false, null, null);
-        when(monthlyClosingPort.findActiveScope(userId, groupId)).thenReturn(List.of(closing));
+        when(monthlyClosingPort.findActiveScope(new FinanceScope(userId, groupId))).thenReturn(List.of(closing));
 
         List<MonthlyClosing> result = monthlyClosingService.list(userId);
 
         assertThat(result).hasSize(1);
-        verify(monthlyClosingPort).findActiveScope(userId, groupId);
+        verify(monthlyClosingPort).findActiveScope(new FinanceScope(userId, groupId));
+    }
+
+    @Test
+    @DisplayName("list는 월마다 한 행 — 개인·그룹 행 중 완료인 행, 완료 여부가 같으면 그룹 행")
+    void list_mergesPersonalAndGroupRowsPerMonth() {
+        when(financeGroupPort.findCurrentGroupId(userId)).thenReturn(Optional.of(groupId));
+        MonthlyClosing personalClosed = new MonthlyClosing(UUID.randomUUID(), null, userId, "2026-01", true, null, null);
+        MonthlyClosing groupOpen = new MonthlyClosing(UUID.randomUUID(), groupId, userId, "2026-01", false, null, null);
+        MonthlyClosing personalOpen = new MonthlyClosing(UUID.randomUUID(), null, userId, "2026-02", false, null, null);
+        MonthlyClosing groupOpen2 = new MonthlyClosing(UUID.randomUUID(), groupId, userId, "2026-02", false, null, null);
+        MonthlyClosing personalOnly = new MonthlyClosing(UUID.randomUUID(), null, userId, "2026-03", true, null, null);
+        when(monthlyClosingPort.findActiveScope(new FinanceScope(userId, groupId)))
+                .thenReturn(List.of(groupOpen, personalClosed, personalOpen, groupOpen2, personalOnly));
+
+        assertThat(monthlyClosingService.list(userId)).containsExactly(personalClosed, groupOpen2, personalOnly);
+    }
+
+    @Test
+    @DisplayName("그룹 소속 사용자의 마감 해제는 그룹에 들어오기 전 해 둔 개인 마감도 푼다")
+    void setCompleted_false_inGroup_alsoReopensOwnPersonalClosing() {
+        when(financeGroupPort.findCurrentGroupId(userId)).thenReturn(Optional.of(groupId));
+        when(monthlyClosingPort.isMonthClosed(null, userId, "2026-08")).thenReturn(true);
+        when(monthlyClosingPort.upsert(null, userId, "2026-08", false))
+                .thenReturn(new MonthlyClosing(UUID.randomUUID(), null, userId, "2026-08", false, null, null));
+        when(monthlyClosingPort.upsert(groupId, userId, "2026-08", false))
+                .thenReturn(new MonthlyClosing(UUID.randomUUID(), groupId, userId, "2026-08", false, null, null));
+
+        monthlyClosingService.setCompleted(userId, "2026-08", false);
+
+        verify(monthlyClosingPort).upsert(null, userId, "2026-08", false);
+        verify(monthlyClosingPort).upsert(groupId, userId, "2026-08", false);
+    }
+
+    @Test
+    @DisplayName("마감은 그룹 행만 바꾸고 개인 행은 건드리지 않는다")
+    void setCompleted_true_inGroup_touchesOnlyGroupRow() {
+        when(financeGroupPort.findCurrentGroupId(userId)).thenReturn(Optional.of(groupId));
+
+        monthlyClosingService.setCompleted(userId, "2026-08", true);
+
+        verify(monthlyClosingPort).upsert(groupId, userId, "2026-08", true);
+        verifyNoMoreInteractions(monthlyClosingPort);
     }
 
     @Test
