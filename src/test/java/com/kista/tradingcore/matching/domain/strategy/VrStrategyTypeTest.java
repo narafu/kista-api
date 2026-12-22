@@ -341,30 +341,24 @@ class VrStrategyTypeTest {
         assertThat(buys).allMatch(o -> o.direction() == BUY && o.quantity() >= 1);
     }
 
-    // ── holdings > 20: 마지막 단 잔여 전량 ───────────────────────────────────
+    // ── holdings ≥ 20: 마지막 단도 1주 ─────────────────────────────────────
 
     @Test
-    @DisplayName("holdings=25: 매도 20단, 20단째 수량 = holdings − 19 = 6")
-    void holdings25_sell20Rungs_lastRungRemainder() {
-        // holdings=25 → maxS = min(20, 25) = 20
-        // 마지막 단(s=20): quantity = holdings - 19 = 6
-        VrPosition position = pos(25, new BigDecimal("10000"), new BigDecimal("1000"),
-                new BigDecimal("10.00"), new BigDecimal("10000.00"));
+    @DisplayName("holdings=229: 매도 20단 모두 1주 — 마지막 단이 닿아도 잔여 전량을 팔지 않는다")
+    void holdings229_sell20Rungs_allOneShare() {
+        VrPosition position = pos(229, new BigDecimal("10000"), new BigDecimal("11450"),
+                new BigDecimal("15.00"), new BigDecimal("10000.00"));
 
         List<PlannedOrder> sells = strategy.buildOrders(position, TQQQ, null, TODAY)
                 .stream().filter(o -> o.direction() == SELL).toList();
 
-        assertThat(sells).hasSize(20);
-        // s=1..19: 각 1주
-        assertThat(sells.subList(0, 19)).allMatch(o -> o.quantity() == 1);
-        // s=20: 잔여 = 25 - 19 = 6주
-        assertThat(sells.get(19).quantity()).isEqualTo(6);
+        assertThat(sells).hasSize(20).allMatch(o -> o.quantity() == 1);
+        assertThat(sells.getLast().price()).isEqualByComparingTo("62.70"); // 상단 13167.50 ÷ 210 — 가격식은 그대로
     }
 
     @Test
-    @DisplayName("holdings=20: 매도 20단, 마지막 단 수량=1 (holdigns=20이면 잔여=1)")
+    @DisplayName("holdings=20: 매도 20단, 마지막 단 수량=1")
     void holdings20_sell20Rungs_lastRungIs1() {
-        // holdings=20 → 20단, 20단째 수량 = holdings - 19 = 1 (잔여 전량 = 1주)
         VrPosition position = pos(20, new BigDecimal("10000"), new BigDecimal("1000"),
                 new BigDecimal("10.00"), new BigDecimal("10000.00"));
 

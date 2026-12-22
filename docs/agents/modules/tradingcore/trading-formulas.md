@@ -120,7 +120,7 @@ V' = V + pool/G + recurringAmount + (평가금 − V) / (2√G)  (scale=2 HALF_U
 - V′ ≤ 0이면 롤오버 보류 — 사이클 유지, 관리자·사용자 알림. V=0·holdings=0인 채로 롤오버가 진행되는 경우도 `nextValue()` 결과를 그대로 쓴다(예전 존재했던 "V 강제 0 유지" 가드는 폐기됨) — `pool/G+recurringAmount` 항으로 다음 사이클 V가 자연 성장하고, 실제 매수는 항상 pool/poolLimit 실측 잔고 한도 내에서만 이뤄지므로 과다지출 위험이 없다
 
 ### 2-3. KISTA 고유 요소
-- **주문 사다리**: 문헌은 "목적지는 V"까지만 말하고 주문표 산식이 없다. KISTA는 위 buyPrice/sellPrice로 1주씩 계단을 만든다(2주치 예약 주문 운용). 동일 가격 연속 rung은 수량 병합(매수), 매도는 holdings>20이면 마지막 단(s=20)에 잔여 전량.
+- **주문 사다리**: 문헌은 "목적지는 V"까지만 말하고 주문표 산식이 없다. KISTA는 위 buyPrice/sellPrice로 1주씩 계단을 만든다(2주치 예약 주문 운용). 동일 가격 연속 rung은 수량 병합(매수), 매도는 모든 단이 1주라 하루 최대 20주다.
 - **G·poolLimitRate 자동 램프**: 문헌의 점진 조정 권고(G는 1년마다 +1, Pool 한도는 6개월마다 5%p씩 — `laor/vr-velog.md`)를 자동화한 것.
 - **bootstrap 진입 판정(`VrStrategy.buildOrders`/`needsBootstrap`)**: `firstCycle` 개념 없이 순수 상태 기반으로 게이팅. holdings=0인데 V=0이면 사다리 공식 자체가 무의미(lowerBand=0)해 bootstrap 대상. holdings=0이고 V>0이어도 사다리 첫 유효 단(m=2, 가격=lowerBand 그대로)이 잔여예산을 초과하면 마찬가지로 bootstrap 대상 — `nextValue()` 공식이 holdings와 무관하게 매 롤오버 V를 키우므로(`pool/G+recurringAmount` 항), holdings=0이 지속되면 V가 예산 대비 과도하게 커져 사다리로는 영원히 매수가 불가능해질 수 있기 때문
   - **holdings>0 드리프트 케이스**: 등록 시 V=전일 종가×수량(`StrategyCreationService` — `requireLatestClose`)으로 확립되지만, 이후 holdings가 늘지 않는 채로 롤오버가 반복되면(`nextValue()`가 holdings 무관하게 V를 계속 키움) 사다리 첫 유효 단(m=1, divisor=holdings)조차 잔여예산을 초과할 수 있다. 이 경우도 매수만 bootstrap(예산 내 캡 가격 LOC)으로 대체하고, 매도 사다리는 이 드리프트와 무관하게 정상 생성한다(전량 bootstrap 전환과 달리 매도까지 사라지지 않음)
