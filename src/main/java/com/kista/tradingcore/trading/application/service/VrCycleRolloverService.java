@@ -22,7 +22,6 @@ import java.util.NoSuchElementException;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.LocalDate;
-import java.util.UUID;
 
 // VR 전략: N주 경과 시 V′ 계산 후 사이클 롤오버
 // package-private — application/service 패키지 전용
@@ -136,7 +135,7 @@ class VrCycleRolloverService {
             BigDecimal value = strategyCycleStore.findVrDetail(cycle.id())
                     .orElseThrow(() -> new NoSuchElementException("VR 사이클 상세가 없습니다: cycleId=" + cycle.id()))
                     .value();
-            return rolloverLocked(cycle, strategy, ctx.userProfile().userId(), detail, balance, value, evaluationClosingPrice, evaluationDate, weeks);
+            return rolloverLocked(ctx, detail, balance, value, evaluationClosingPrice, evaluationDate, weeks);
         });
         if (rollover == null || rollover.held()) {
             return;
@@ -148,9 +147,11 @@ class VrCycleRolloverService {
                 strategy.type(), strategy.ticker(), adjustedPool));
     }
 
-    // 잠금 안에서 다시 읽은 잔고(balance)·V(value)로 V′ 계산 후 사이클 교체 — 보류 사유는 알림 후 HELD
-    private Rollover rolloverLocked(StrategyCycle cycle, Strategy strategy, UUID userId, StrategyVrDetail detail,
+    // 잠금 안에서 다시 읽은 잔고(balance)·V(value)로 V′ 계산 후 사이클 교체 — 보류 사유가 있으면 HELD
+    private Rollover rolloverLocked(BatchContext ctx, StrategyVrDetail detail,
                                     AccountBalance balance, BigDecimal value, BigDecimal evaluationClosingPrice, LocalDate evaluationDate, long weeks) {
+        StrategyCycle cycle = ctx.currentCycle();
+        Strategy strategy = ctx.strategy();
         // 적립/인출 반영 pool — recurringAmount(양수=적립·음수=인출)를 실측 예수금에 실제로 더해 다음 사이클의 실 현금으로 승계
         int recurringAmount = detail.recurringAmount();
         BigDecimal adjustedPool = balance.deposit()
@@ -158,11 +159,9 @@ class VrCycleRolloverService {
         if (adjustedPool.compareTo(BigDecimal.ZERO) < 0) {
             log.warn("[strategyId={}] VR 롤오버 보류 — 인출 반영 후 예수금 음수 (pool={}, recurringAmount={})",
                     strategy.id(), balance.deposit(), recurringAmount);
-            eventPublisher.publishEvent(new TradingErrorEvent(null,
-                    "VR 인출 반영 후 예수금 음수 — 롤오버 보류: strategyId=" + strategy.id() + " adjustedPool=" + adjustedPool));
-            eventPublisher.publishEvent(new TradingErrorEvent(userId,
-                    "VR 인출 금액이 예수금을 초과합니다 — 설정 조정 필요: strategyId=" + strategy.id()));
-            return Rollover.HELD;
+            return hold(ctx, VrRolloverHoldReason.NEGATIVE_DEPOSIT,
+                    "VR 인출 반영 후 예수금 음수 — 롤오버 보류: strategyId=" + strategy.id() + " adjustedPool=" + adjustedPool,
+                    "인출 금액이 예수금보다 커서 다음 주기로 넘어가지 못했습니다. 인출 금액을 조정해 주세요.");
         }
 
         // V′ 계산: evaluation = holdings × due일 기준 확정 종가, gradient는 경과 주수 기준 램프 재계산값 사용
@@ -183,11 +182,9 @@ class VrCycleRolloverService {
         //  실제 매수는 항상 pool/poolLimit 실측 잔고 한도 내에서만 이뤄지므로 과다지출 위험이 없다)
         if (newValue.compareTo(BigDecimal.ZERO) <= 0) {
             log.warn("[strategyId={}] VR 롤오버 보류 — V′≤0 (newValue={})", strategy.id(), newValue);
-            eventPublisher.publishEvent(new TradingErrorEvent(null,
-                    "VR V′≤0 — 롤오버 보류: strategyId=" + strategy.id() + " newValue=" + newValue));
-            eventPublisher.publishEvent(new TradingErrorEvent(userId,
-                    "VR V′≤0 — 설정 조정 필요: strategyId=" + strategy.id()));
-            return Rollover.HELD;
+            return hold(ctx, VrRolloverHoldReason.NON_POSITIVE_VALUE,
+                    "VR V′≤0 — 롤오버 보류: strategyId=" + strategy.id() + " newValue=" + newValue,
+                    "다음 주기 목표 평가금(V)이 0 이하로 계산돼 다음 주기로 넘어가지 못했습니다. 설정을 조정해 주세요.");
         }
 
         // 사이클 종료 — 종료금액=마감 후 예수금+보유분 종가 평가액, 종료일자=evaluationDate(due일 기준 실제 거래일 — 배치 실행일 아님)
@@ -215,6 +212,16 @@ class VrCycleRolloverService {
         ));
         log.info("[strategyId={}] VR 사이클 종료·롤오버 완료: cycleId={}, newValue={}, newPoolLimitRate={}", strategy.id(), cycle.id(), newValue, newPoolLimitRate);
         return new Rollover(adjustedPool);
+    }
+
+    // 롤오버 보류 — 매 거래일 다시 판정하므로 보류가 시작되거나 사유가 바뀔 때만 관리자·사용자에게 알린다(백테스트 warnHold와 같은 규칙)
+    private Rollover hold(BatchContext ctx, VrRolloverHoldReason reason, String adminMessage, String userReason) {
+        if (strategyCycleStore.markRolloverHold(ctx.currentCycle().id(), reason)) {
+            eventPublisher.publishEvent(new TradingErrorEvent(null, adminMessage));
+            eventPublisher.publishEvent(new TradingErrorEvent(ctx.userProfile().userId(),
+                    "[%s] %s VR: %s".formatted(ctx.account().nickname(), ctx.strategy().ticker(), userReason)));
+        }
+        return Rollover.HELD;
     }
 
     // 롤오버 결과 — adjustedPool: 새 사이클 개장 예수금(알림용), null이면 보류

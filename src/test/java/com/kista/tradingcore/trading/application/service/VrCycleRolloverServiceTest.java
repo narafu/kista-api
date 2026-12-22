@@ -29,6 +29,9 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.concurrent.atomic.AtomicReference;
+import java.util.Objects;
+import java.util.List;
 
 import static com.kista.tradingcore.support.TradingFixtures.aStrategy;
 import static com.kista.tradingcore.support.TradingFixtures.aStrategyCycle;
@@ -119,6 +122,10 @@ class VrCycleRolloverServiceTest {
         lenient().when(marketData.requireConfirmedClose(any(), any())).thenReturn(CLOSING_PRICE);
         // 롤오버는 잠금 뒤 최신 포지션을 다시 읽는다 — 기본은 마감 리포트가 저장한 POST_BALANCE 그대로
         lenient().when(cyclePositionStore.findLatestOne(CYCLE_ID)).thenReturn(Optional.of(position(POST_BALANCE)));
+        // 보류 사유 저장 — 실제 어댑터처럼 직전 사유를 기억하고 바뀌었을 때만 true
+        AtomicReference<VrRolloverHoldReason> savedHold = new AtomicReference<>();
+        lenient().when(strategyCycleStore.markRolloverHold(eq(CYCLE_ID), any()))
+                .thenAnswer(inv -> savedHold.getAndSet(inv.getArgument(1)) != inv.getArgument(1));
         // 잠금 뒤 재확인 — 기본은 이 사이클이 여전히 열린 최신 사이클
         lenient().when(strategyCycleStore.requireLatestByStrategyId(STRATEGY_ID)).thenReturn(CYCLE);
     }
@@ -578,6 +585,71 @@ class VrCycleRolloverServiceTest {
                 && tee.userId() == null));
         verify(eventPublisher).publishEvent(argThat((Object ev) -> ev instanceof TradingErrorEvent tee
                 && USER.userId().equals(tee.userId())));
+    }
+
+    @Test
+    @DisplayName("같은 사유로 보류가 이어지면 첫날만 알린다 — 매 거래일 재판정은 그대로")
+    void heldForSameReason_notifiesOnlyOnFirstDay() {
+        stubHold(detailWithRecurring(-2000), POST_BALANCE); // 예수금 1000 − 인출 2000 → 음수
+
+        LocalDate due = CYCLE_START.plusWeeks(4);
+        for (int day = 0; day < 3; day++) service.rollIfDue(ctx, CLOSING_PRICE, due.plusDays(day));
+
+        verify(cyclePositionStore, times(3)).findLatestOne(CYCLE_ID); // 매일 재판정
+        assertThat(errorMessages(null)).hasSize(1);
+        assertThat(errorMessages(USER_ID)).hasSize(1);
+    }
+
+    @Test
+    @DisplayName("종가 누락으로 밀린 뒤 시작된 보류도 알린다")
+    void holdStartingAfterRolloverDate_notifies() {
+        stubHold(detailWithRecurring(-2000), POST_BALANCE);
+
+        service.rollIfDue(ctx, CLOSING_PRICE, CYCLE_START.plusWeeks(4).plusDays(2));
+
+        assertThat(errorMessages(USER_ID)).hasSize(1);
+    }
+
+    @Test
+    @DisplayName("보류 사유가 바뀌면 다시 알린다")
+    void holdReasonChanged_notifiesAgain() {
+        LocalDate due = CYCLE_START.plusWeeks(4);
+        // 1일차: 예수금 1000 − 인출 2000 → 음수
+        stubHold(detailWithRecurring(-2000), POST_BALANCE);
+        service.rollIfDue(ctx, CLOSING_PRICE, due);
+        // 2일차: 예수금이 2000으로 늘어 인출은 되지만 V′ = 55 + 200 − 2000 + … < 0
+        when(cyclePositionStore.findLatestOne(CYCLE_ID)).thenReturn(Optional.of(position(
+                new AccountBalance(10, new BigDecimal("45.00"), new BigDecimal("2000.00")))));
+        service.rollIfDue(ctx, CLOSING_PRICE, due.plusDays(1));
+
+        verify(cycleSnapshotCreator, never()).rolloverVrCycle(any(), any(), any(), any());
+        assertThat(errorMessages(null)).hasSize(2).allMatch(m -> m.contains(STRATEGY_ID.toString())); // 관리자 문구는 strategyId 유지
+        // 사용자 문구는 계좌 별칭·종목으로 알아보게 하고 UUID를 내보내지 않는다
+        assertThat(errorMessages(USER_ID)).containsExactly(
+                "[" + ACCOUNT.nickname() + "] TQQQ VR: 인출 금액이 예수금보다 커서 다음 주기로 넘어가지 못했습니다. 인출 금액을 조정해 주세요.",
+                "[" + ACCOUNT.nickname() + "] TQQQ VR: 다음 주기 목표 평가금(V)이 0 이하로 계산돼 다음 주기로 넘어가지 못했습니다. 설정을 조정해 주세요.");
+    }
+
+    // 4주 주기, 램프 미개입 — recurringAmount만 다르다
+    private static StrategyVrDetail detailWithRecurring(int recurringAmount) {
+        return new StrategyVrDetail(STRATEGY_VERSION_ID, 4, new BigDecimal("15.00"), recurringAmount,
+                10, 52, 26, 10, new BigDecimal("0.50"), 52, 26, new BigDecimal("0.50"));
+    }
+
+    private void stubHold(StrategyVrDetail detail, AccountBalance balance) {
+        when(strategyCycleStore.findVrDetail(CYCLE_ID)).thenReturn(Optional.of(CYCLE_VR));
+        when(strategyStore.findVrDetail(STRATEGY_VERSION_ID)).thenReturn(Optional.of(detail));
+        when(cyclePositionStore.findLatestOne(CYCLE_ID)).thenReturn(Optional.of(position(balance)));
+    }
+
+    // 발행된 오류 알림 문구 — userId가 null이면 관리자용
+    private List<String> errorMessages(UUID userId) {
+        ArgumentCaptor<Object> events = ArgumentCaptor.forClass(Object.class);
+        verify(eventPublisher, atLeast(0)).publishEvent(events.capture());
+        return events.getAllValues().stream()
+                .filter(TradingErrorEvent.class::isInstance).map(TradingErrorEvent.class::cast)
+                .filter(e -> Objects.equals(e.userId(), userId))
+                .map(TradingErrorEvent::message).toList();
     }
 
     @Test

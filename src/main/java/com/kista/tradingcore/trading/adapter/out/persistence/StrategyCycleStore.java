@@ -5,6 +5,7 @@ import com.kista.tradingcore.trading.domain.model.CycleCapitalEvent;
 import com.kista.tradingcore.trading.domain.model.StrategyCycle;
 import com.kista.tradingcore.trading.domain.model.StrategyCyclePageQuery;
 import com.kista.tradingcore.trading.domain.model.StrategyCycleVrDetail;
+import com.kista.tradingcore.trading.domain.model.VrRolloverHoldReason;
 import jakarta.persistence.EntityManager;
 import lombok.AccessLevel;
 import lombok.RequiredArgsConstructor;
@@ -188,6 +189,16 @@ public class StrategyCycleStore implements StrategyCyclePort {
     // VR 사이클 상세 저장 (upsert — strategy_cycle_id PK 기준)
     public StrategyCycleVrDetail saveVrDetail(StrategyCycleVrDetail detail) {
         return toDomain(vrRepository.save(toEntity(detail)));
+    }
+
+    // 롤오버 보류 사유 기록 — 직전 기록과 다르면(처음이거나 사유가 바뀌면) 저장하고 true. 호출측이 사이클 행을 잠근 상태여야 한다
+    public boolean markRolloverHold(UUID strategyCycleId, VrRolloverHoldReason reason) {
+        StrategyCycleVrEntity entity = vrRepository.findById(strategyCycleId)
+                .orElseThrow(() -> new NoSuchElementException("VR 사이클 상세가 없습니다: cycleId=" + strategyCycleId));
+        if (entity.getRolloverHoldReason() == reason) return false;
+        entity.setRolloverHoldReason(reason);
+        vrRepository.save(entity);
+        return true;
     }
 
     // 사이클 ID 기준 단건 조회
