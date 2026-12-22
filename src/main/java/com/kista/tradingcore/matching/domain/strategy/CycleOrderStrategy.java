@@ -76,6 +76,13 @@ public interface CycleOrderStrategy<I extends PlanInput> {
     // "상태 없음이면 건너뜀"으로 일반화하지 않는다 — PRIVACY는 상태 없이도 캡을 적용하고, DCA는 상태와 무관하게 건너뛴다
     default boolean needsCapCheck(PlanState state) { return true; }
 
+    // 재실행 보충분에서 이미 저장된(PLANNED 포함) 매수가 채운 몫을 뺀다 — VR만 재정의한다(캡 병합으로 단 번호가 밀려 같은 몫이 다른 leg 이름으로 다시 나온다)
+    // missing: candidates 중 같은 leg가 없는 주문, candidates: 이번 계산의 전체 주문, existing: 같은 날 살아 있는 주문(접수 뒤 취소한 단 포함)
+    default List<PlannedOrder> excludeCoveredBuys(List<PlannedOrder> missing, List<PlannedOrder> candidates, List<PlannedOrder> existing,
+                                                   PlanState state) {
+        return missing;
+    }
+
     // 오늘 이미 있는 주문과 후보의 주문 구성이 달라 후보를 함께 내면 안 되는지 여부 — 같은 슬롯 제외(TradingOrderSlots)보다 먼저 본다
     // existingOrders: 호출부가 영속 Order를 Order::toPlanned로 강등해 전달한다
     default boolean conflictsWithExisting(List<PlannedOrder> candidates, List<PlannedOrder> existingOrders) {

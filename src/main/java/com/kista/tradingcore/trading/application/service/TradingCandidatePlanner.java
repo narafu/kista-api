@@ -123,11 +123,11 @@ class TradingCandidatePlanner {
 
     // creatableTimings 필터 후 TradingOrderSlots로 기존 주문과 동일 슬롯을 제외한다 (TradingPreviewService와 공유 기준)
     private List<PlannedOrder> filterCreatableOrders(CycleOrderStrategy<?> strategyHandler, List<PlannedOrder> plannedTemplates, List<Order> existingOrders,
-                                              Set<OrderTiming> creatableTimings) {
+                                              Set<OrderTiming> creatableTimings, PlanState planState) {
         List<PlannedOrder> timingFiltered = plannedTemplates.stream()
                 .filter(order -> creatableTimings.contains(order.timing()))
                 .toList();
-        return TradingOrderSlots.creatable(strategyHandler, timingFiltered, existingOrders);
+        return TradingOrderSlots.creatable(strategyHandler, timingFiltered, existingOrders, planState);
     }
 
     // 사이클별 후보 수집 — 기존 주문은 보존하고 새 슬롯만 allocator 검증 대상으로 분리한다
@@ -178,7 +178,10 @@ class TradingCandidatePlanner {
         // 저장 지점(TradingOrderPlanner)도 막지만 여기서 먼저 거절한다 — 없으면 결함이 원장 부족 알림·슬롯 중복 제외로 가려진다
         validateConcreteOrderLegs(strategy, preparedOrders);
         List<PlannedOrder> creatableOrders = filterCreatableOrders(
-                strategyHandler, preparedOrders, existingOrders, creatableTimings);
+                strategyHandler, preparedOrders,
+                TradingOrderSlots.withCancelledRungs(strategy.type(), existingOrders,
+                        () -> ledgerBudget.unreportedCancelledBuys(ctx.currentCycle(), tradeDate)),
+                creatableTimings, plan.state());
         CycleState state = new CycleState(ctx, balance, plan.state(), price, privacyBase);
         return new CyclePlanCandidate(state, creatableOrders, !existingOrders.isEmpty(), plan.referencePrices());
     }
@@ -280,7 +283,7 @@ class TradingCandidatePlanner {
             BatchContext ctx = slot.ctx();
             // 후보 수집(락 밖) 이후 같은 사이클에 다른 경로가 저장한 슬롯은 제외 — 중복 주문 방지.
             // 전부 겹친 사이클은 이미 PLANNED가 있으므로 판정 없이 접수 대상(saved)에 넣는다
-            Optional<List<PlannedOrder>> fresh = batchGuard.runSafely("기존 주문 재확인", ctx, () -> TradingOrderSlots.excludeExisting(
+            Optional<List<PlannedOrder>> fresh = batchGuard.runSafely("기존 주문 재확인", ctx, () -> TradingOrderSlots.excludeSameSlots(
                     slot.orders(), orderPort.findPlannedOrPlacedByCycleAndDate(ctx.currentCycle().id(), tradeDate)));
             if (fresh.isEmpty()) continue;
             if (fresh.get().isEmpty()) {

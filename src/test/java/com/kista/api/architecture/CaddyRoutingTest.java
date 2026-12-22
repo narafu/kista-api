@@ -70,7 +70,7 @@ class CaddyRoutingTest {
                 .isEmpty();
     }
 
-    // 스케쥴러 수동 트리거는 깊이와 무관하게 kista-worker로 가야 한다 — `/**` path 매처가 2단 경로(kbland-price-index/full-refresh)를 놓치던 결함 재발 방지
+    // 스케쥴러 수동 트리거는 깊이와 무관하게 kista-worker로 가야 한다 — `/**` path 매처가 2단 경로(옛 kbland-price-index/full-refresh)를 놓치던 결함 재발 방지
     @Test
     void schedulerPathsAreRoutedToWorker() {
         var schedulerPaths = controllerPaths(true).stream()

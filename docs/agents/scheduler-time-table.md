@@ -4,6 +4,7 @@
 스케쥴러 빈은 `kista.role`이 `worker`·`all`(`@ConditionalOnWorkerRole`, env `KISTA_ROLE`)일 때만 등록된다 — 운영에서는 매매·캘린더·KB Land·시세·finance·토큰 정리 전부 `kista-worker` 한 컨테이너에서 실행된다.
 `kista-web`은 `KISTA_ROLE=web`이라 어느 스케쥴러도 등록하지 않는다(`deploy/server/docker-compose.yml`).
 모든 시각은 `KST` 기준이다.
+락 TTL은 성공했을 때만 유지된다. `SchedulerJobRunner.run(name, Runnable)`처럼 예외를 삼키고 성공 여부를 돌려주는 작업은 `SchedulerLockService.tryRunJob`(수집·정리 스케쥴러는 이를 묶은 `LockedJobRunner`)으로 감싸 실패면 락을 바로 푼다(`tryRun`이면 실패도 성공으로 보고 TTL 동안 수동 재실행이 막힌다). 수동 실행이 락에 막히면 관리자에게 건너뜀 알림이 간다.
 거래 관련 시각을 바꾸면 `deploy/server/trading-windows`(kista-infra 배포 가드가 읽는 매매 보호 창)도 함께 고친다 — `TradingWindowsFileTest`가 개장·마감 배치 시각(DST·비DST·조기 마감)을 창이 덮는지 대조한다.
 
 ## 거래 관련
@@ -44,8 +45,7 @@
 | 작업 | 실행 시점 | 락 TTL | 용도 |
 |---|---:|---:|---|
 | KB Land 아파트 5분위 매매평균가격 수집 스케쥴러 | 매주 토요일 08:00 KST | 30m | 주택 벤치마크(월간 5분위 가격) 수집/저장 |
-| KB Land 아파트 주간 매매가격지수 수집 스케쥴러 (최근 2년) | 매주 토요일 08:10 KST | 30m | 주택 벤치마크(주간 매매가격지수) 수집/저장 |
-| KB Land 아파트 주간 매매가격지수 월간 풀 리프레시 스케쥴러 (20년 전체) | 매월 1일 08:20 KST | 30m | 과거 기준일 값 사후 보정 반영 (수동: `POST /api/admin/scheduler/kbland-price-index/full-refresh`) |
+| KB Land 아파트 주간 매매가격지수 수집 스케쥴러 (20년 전체) | 매주 토요일 08:10 KST | 30m | 주택 벤치마크(주간 매매가격지수) 수집/저장 |
 
 ## 알림
 

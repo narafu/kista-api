@@ -29,8 +29,8 @@ public class SchedulerNotifier {
     public void onSchedulerLifecycle(SchedulerLifecycleEvent event) {
         if (TRADING_JOBS.contains(event.jobName())) return;
         switch (event.phase()) {
-            case STARTED -> notifyPort.notifyInfo(event.jobName() + " 시작");
             case COMPLETED -> notifyPort.notifyInfo(event.jobName() + " 완료");
+            case SKIPPED -> notifyPort.notifyInfo(event.jobName() + " 건너뜀 — 같은 작업이 실행 중이거나 방금 성공해 락이 남아 있어요");
             // 전체 스택은 SchedulerJobRunner.log.error가 남기므로 여기선 message만 래핑 (EPR 직렬화 안전)
             case FAILED -> notifyPort.notifyError(new RuntimeException("[" + event.jobName() + "] " + event.errorMessage()));
         }

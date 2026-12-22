@@ -18,9 +18,9 @@ class SchedulerNotifierTest {
     @Mock NotifyPort notifyPort;
 
     @Test
-    void STARTED는_시작_정보_알림() {
-        new SchedulerNotifier(notifyPort).onSchedulerLifecycle(SchedulerLifecycleEvent.started("공포탐욕지수 수집 스케쥴러"));
-        verify(notifyPort).notifyInfo("공포탐욕지수 수집 스케쥴러 시작");
+    void SKIPPED는_건너뜀_정보_알림() {
+        new SchedulerNotifier(notifyPort).onSchedulerLifecycle(SchedulerLifecycleEvent.skipped("KB Land 주택 벤치마크 수집 스케쥴러 수동"));
+        verify(notifyPort).notifyInfo(org.mockito.ArgumentMatchers.startsWith("KB Land 주택 벤치마크 수집 스케쥴러 수동 건너뜀"));
     }
 
     @Test
@@ -42,7 +42,7 @@ class SchedulerNotifierTest {
     void 매매_잡은_시작_완료_실패_모두_알리지_않는다() {
         SchedulerNotifier notifier = new SchedulerNotifier(notifyPort);
 
-        notifier.onSchedulerLifecycle(SchedulerLifecycleEvent.started("장 개시 스케쥴러"));
+        notifier.onSchedulerLifecycle(SchedulerLifecycleEvent.skipped("장 개시 스케쥴러"));
         notifier.onSchedulerLifecycle(SchedulerLifecycleEvent.completed("마감 매매 스케쥴러"));
         notifier.onSchedulerLifecycle(SchedulerLifecycleEvent.failed("마감 리포트 재개", new IllegalStateException("boom")));
 

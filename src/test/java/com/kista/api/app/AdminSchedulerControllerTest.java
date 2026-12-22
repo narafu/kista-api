@@ -73,16 +73,6 @@ class AdminSchedulerControllerTest {
     }
 
     @Test
-    void triggerKbLandPriceIndexFullRefresh_adminToken_returns202AndRunsScheduler() throws Exception {
-        mockMvc.perform(post("/api/admin/scheduler/kbland-price-index/full-refresh")
-                        .with(csrf())
-                        .with(authentication(adminToken(ADMIN_UUID))))
-                .andExpect(status().isAccepted());
-
-        verify(kbLandPriceIndexScheduler, timeout(2000)).runFullRefreshNow();
-    }
-
-    @Test
     void triggerMarketIndexPriceSync_adminToken_returns202AndRunsScheduler() throws Exception {
         mockMvc.perform(post("/api/admin/scheduler/market-index-prices")
                         .with(csrf())

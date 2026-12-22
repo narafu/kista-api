@@ -296,7 +296,9 @@ class TradingPreviewService {
 
         // 배치(TradingCandidatePlanner)와 같은 판정 — 이미 저장된 슬롯을 뺀 신규 주문만 원장 잔여에 대조한다
         // 신규 BUY 없음이면 경고 없음(null)
-        List<PlannedOrder> freshOrders = TradingOrderSlots.creatable(cycleOrderStrategies.of(strategy.type()), plan.orders(), todayOrders);
+        List<PlannedOrder> freshOrders = TradingOrderSlots.creatable(cycleOrderStrategies.of(strategy.type()), plan.orders(),
+                TradingOrderSlots.withCancelledRungs(strategy.type(), todayOrders, () -> ledgerBudget.unreportedCancelledBuys(currentCycle, today)),
+                plan.state());
         LedgerCheckPreview ledgerCheck = null;
         List<PlannedOrder> buyCandidates = freshOrders; // 원장 fit 후 신규 주문 — 신규 BUY가 없으면 freshOrders 그대로
         if (freshOrders.stream().anyMatch(o -> o.direction() == OrderDirection.BUY)) {

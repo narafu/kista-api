@@ -32,7 +32,7 @@ class KbLandHousingBenchmarkAdapter implements HousingBenchmarkFeedPort {
             + "&%EB%A9%94%EB%89%B4%EC%BD%94%EB%93%9C=01"
             + "&%EA%B8%B0%EA%B0%84=1"; // 최근 1년치
 
-    // years는 요청마다 동적으로 붙는다 (매주는 최근 구간만, 매월 풀 리프레시는 20년 전체)
+    // years는 요청마다 붙는다 (스케줄러가 매주 20년 전체를 받는다)
     private static final String WEEKLY_APT_SALE_PRICE_INDEX_PATH = "/bfmstat/weekMnthlyHuseTrnd/priceIndex"
             + "?%EB%A7%A4%EB%AC%BC%EC%A2%85%EB%B3%84%EA%B5%AC%EB%B6%84=01"
             + "&%EB%A7%A4%EB%A7%A4%EC%A0%84%EC%84%B8%EC%BD%94%EB%93%9C=01"

@@ -9,8 +9,9 @@ Spring Modulith 모듈(CLOSED) — 주문생성 커널(순수 계산). `domain/m
 
 ### capability와 보정 훅
 - capability SSOT = `StrategyType.capability()`(sharedkernel `StrategyCapability` 컴파일 타임 상수). `CycleOrderStrategy.requiresPrivacyBase()`/`supportsReverseMode()`/`availableDivisionCounts()`는 이를 위임하는 기본 메서드이고 구현체가 재정의하지 않는다. `GET /api/meta`도 같은 상수를 직접 읽어 UI가 `isInfinite` 휴리스틱 없이 소비한다. 값을 바꾸려면 `StrategyType.capability()` 한 곳만 고친다. 신규 전략 타입 = `StrategyType` case + `CycleOrderStrategy` 구현체 + `StrategyKind`(trading)·`BacktestKind`(stats) 구현체 각 1개.
-- BUY 가격 사후 보정(`capBuyOrders()`/`capsIndividualOrders()`/`needsCapCheck()`): INFINITE/VR은 사다리 전체 재구성(`capsIndividualOrders()=false`), PRIVACY는 개별 주문 가격만 치환(`true`). VR도 생성 시점 cap 없이 접수 전 `BuyOrderPriceCapper`가 `capBuyOrders()`로 보정한다. 공용 BUY 치환은 `PriceCapPolicy.replaceBuysPreservingOrder`.
-- `fitBuysToBudget(buyOrders, budget)`: `StrategyLedgerBudget.fit`(유일한 호출자)이 원장 잔여 부족 시 부르는 BUY 축소 훅. 기본은 축소 없음(전체 거절)이고 DCA는 override하지 않는다. INFINITE는 `InfiniteStrategy.trimCorrectionsToBudget`(뒤쪽 correction leg부터 제거, base 불변), VR은 싼 단(꼬리)부터 rung 단위로 자른다(`buildBuyLadder`의 pool 예산 break와 같은 방향이라 공식 불변). 입력 BUY의 순서를 유지한 축소본을 반환하며 호출자는 leg 이름을 모른다.
+- BUY 가격 사후 보정(`capBuyOrders()`/`capsIndividualOrders()`/`needsCapCheck()`): INFINITE/VR은 사다리 전체 재구성(`capsIndividualOrders()=false`), PRIVACY는 개별 주문 가격만 치환(`true`, 이미 접수된 매수가 있어 다시 만들 수 없는 VR·INFINITE도 같다). VR도 생성 시점 cap 없이 접수 전 `BuyOrderPriceCapper`가 `capBuyOrders()`로 보정한다. 공용 BUY 치환은 `PriceCapPolicy.replaceBuysPreservingOrder`.
+- `fitBuysToBudget(buyOrders, budget)`: `StrategyLedgerBudget.fit`과 접수 직전 재캡(`BuyOrderPriceCapper`)이 원장 잔여 부족 시 부르는 BUY 축소 훅. 기본은 축소 없음(전체 거절)이고 DCA는 override하지 않는다. INFINITE는 `InfiniteStrategy.trimCorrectionsToBudget`(뒤쪽 correction leg부터 제거, base 불변), VR은 싼 단(꼬리)부터 rung 단위로 자른다(`buildBuyLadder`의 pool 예산 break와 같은 방향이라 공식 불변). 입력 BUY의 순서를 유지한 축소본을 반환하며 호출자는 leg 이름을 모른다.
+- `excludeCoveredBuys()`: 재실행 때 단 번호만 밀린 이미 접수된 몫을 빼는 훅(VR만 override) → `workflow-capper.md` "재실행 중복 방지".
 - `conflictsWithExisting()`은 기본 false, INFINITE만 재계산한 마감 base 주문 구성이 기존 주문과 다른지 판단한다(→ `workflow-batch.md` "같은 날 재실행").
 - 최소시드 미리보기 `GET /api/accounts/{id}/strategy-seed-preview`(`StrategyHistoryQueryService.strategySeedPreview`)는 브로커 HTTP 호출을 포함해 `@Transactional(NOT_SUPPORTED)`다(`register()`와 동일). PRIVACY + 기준 매매표 없는 날은 `skipReason="NO_PRIVACY_BASE"`(basePrice/minSeed=null).
 
