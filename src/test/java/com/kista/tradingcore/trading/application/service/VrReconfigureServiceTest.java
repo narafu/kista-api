@@ -370,7 +370,6 @@ class VrReconfigureServiceTest {
                 .build();
         when(strategyCyclePort.requireLatestByStrategyId(strategyId)).thenReturn(currentCycle);
         when(strategyCyclePort.findFirstByStrategyId(strategyId)).thenReturn(Optional.of(currentCycle));
-        lenient().when(marketCalendarPort.isMarketOpen(any())).thenAnswer(inv -> inv.getArgument(0).equals(LocalDate.of(2026, 12, 29)));
         lenient().when(marketCalendarPort.findSession(any())).thenReturn(Optional.empty()); // 12-26·12-28 KST는 세션 없음
         lenient().when(marketCalendarPort.findSession(LocalDate.of(2026, 12, 29))).thenReturn(Optional.of(new MarketSessionTimes(
                 Instant.parse("2026-12-28T14:30:00Z"), Instant.parse("2026-12-28T21:00:00Z"))));

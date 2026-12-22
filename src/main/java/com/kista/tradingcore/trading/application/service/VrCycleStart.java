@@ -5,11 +5,14 @@ import com.kista.tradingcore.calendar.application.port.output.MarketCalendarPort
 import com.kista.tradingcore.calendar.application.service.SessionTradeDates;
 import com.kista.tradingcore.trading.domain.model.StrategyCycle;
 
+import org.springframework.util.function.SingletonSupplier;
+
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.Optional;
 import java.util.function.Function;
 import java.util.function.Predicate;
+import java.util.function.Supplier;
 
 // VR 사이클이 그 시각에 이미 매매를 시작했는지 — 시작 전 현금 조정은 개장 pool에 그대로 두고(VrOpeningPool), 시작 전 재설정은 그 사이클에 바로 붙인다(VrReconfigureService)
 // 최초 사이클: 첫 매매 거래일 세션의 개장 시각부터 시작(SessionTradeDates.firstSessionOpenAfter) — 시작일 저녁·주말·휴장일에 넣은 돈도 첫 사이클 한도에 들어간다
@@ -20,20 +23,14 @@ public final class VrCycleStart {
     private VrCycleStart() {
     }
 
-    // tradeDateAt: 시각 → 그 시각의 거래일(SessionTradeDates.tradeDateResolver) — 시작일 당일 시각에만 부른다. 첫 개장 시각은 처음 물을 때 한 번만 읽는다
-    public static Predicate<Instant> startedAt(StrategyCycle cycle, boolean firstCycle, MarketCalendarPort calendar,
-                                               Function<Instant, LocalDate> tradeDateAt) {
-        Predicate<Instant> byTradeDate = at -> byTradeDate(cycle, at, tradeDateAt);
-        if (!firstCycle) return byTradeDate;
-        return new Predicate<>() {
-            private Optional<Instant> firstOpen; // 지연 조회 — 개장 행에 조정이 없으면 캘린더를 읽지 않는다
-
-            @Override
-            public boolean test(Instant at) {
-                if (firstOpen == null) firstOpen = SessionTradeDates.firstSessionOpenAfter(cycle.startDate(), calendar);
-                return firstOpen.map(openAt -> !at.isBefore(openAt)).orElseGet(() -> byTradeDate.test(at));
-            }
-        };
+    // firstCycle: 전략의 최초 사이클 조회, tradeDateAt: 시각 → 그 시각의 거래일(SessionTradeDates.tradeDateResolver)
+    // 최초 사이클·첫 개장 시각은 처음 물을 때 한 번만 읽는다 — 개장 행에 조정이 없으면 조회가 없다
+    public static Predicate<Instant> startedAt(StrategyCycle cycle, Supplier<Optional<StrategyCycle>> firstCycle,
+                                               MarketCalendarPort calendar, Function<Instant, LocalDate> tradeDateAt) {
+        Supplier<Optional<Instant>> firstOpen = SingletonSupplier.of(() -> firstCycle.get()
+                .filter(first -> first.id().equals(cycle.id()))
+                .flatMap(first -> SessionTradeDates.firstSessionOpenAfter(first.startDate(), calendar)));
+        return at -> firstOpen.get().map(openAt -> !at.isBefore(openAt)).orElseGet(() -> byTradeDate(cycle, at, tradeDateAt));
     }
 
     // 거래일은 그 시각의 KST 날짜이거나 다음 날이다 — KST 날짜가 시작일과 다르면 세션 조회 없이 판정되고(앞이면 시작 전, 뒤면 시작 후),

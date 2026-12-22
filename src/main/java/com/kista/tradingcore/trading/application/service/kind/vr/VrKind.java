@@ -73,11 +73,10 @@ public class VrKind implements StrategyKind {
         // poolLimit(달러)은 개장 pool × 고정 poolLimitRate 스냅샷 — 시작 뒤 개장 행에 in-place로 들어간 현금 조정은 되돌린다(다음 롤오버부터 반영, 시작 전 조정은 바로 반영)
         CyclePosition openingPosition = cyclePositionPort.findFirstOne(currentCycle.id())
                 .orElseThrow(() -> new IllegalStateException("VR 시작 포지션이 없습니다."));
-        boolean firstCycle = strategyCyclePort.findFirstByStrategyId(currentCycle.strategyId())
-                .map(first -> first.id().equals(currentCycle.id())).orElse(false);
         BigDecimal openingPool = VrOpeningPool.of(openingPosition,
                 cycleCapitalEventPort.findByCycleIds(List.of(currentCycle.id())),
-                VrCycleStart.startedAt(currentCycle, firstCycle, marketCalendarPort, SessionTradeDates.tradeDateResolver(marketCalendarPort)));
+                VrCycleStart.startedAt(currentCycle, () -> strategyCyclePort.findFirstByStrategyId(currentCycle.strategyId()),
+                        marketCalendarPort, SessionTradeDates.tradeDateResolver(marketCalendarPort)));
         BigDecimal poolLimit = StrategyVrDetail.poolLimitOf(openingPool, cycleVr.poolLimitRate());
         // referencePrice: bootstrap·일반 사다리 캡 판정 공용 기준가 — currentPrice 없으면(preview) 전일종가로 대체
         BigDecimal referencePrice = request.currentPrice() != null ? request.currentPrice() : request.prevClosePrice();

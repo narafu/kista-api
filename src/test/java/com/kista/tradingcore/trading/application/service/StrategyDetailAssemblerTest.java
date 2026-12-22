@@ -316,7 +316,7 @@ class StrategyDetailAssemblerTest {
         when(cycleCapitalEventPort.findByCycleIds(List.of(first.id()))).thenReturn(List.of(
                 cashEventAtKst(first.id(), openingRowId, "2000.00", java.time.LocalDateTime.of(2026, 12, 26, 10, 0)),
                 cashEventAtKst(first.id(), openingRowId, "1000.00", java.time.LocalDateTime.of(2026, 12, 28, 20, 0))));
-        when(marketCalendarPort.isMarketOpen(any())).thenAnswer(inv -> inv.getArgument(0).equals(LocalDate.of(2026, 12, 29)));
+        when(marketCalendarPort.findSession(any())).thenReturn(Optional.empty()); // 12-26~12-28 KST는 세션 없음
         when(marketCalendarPort.findSession(LocalDate.of(2026, 12, 29))).thenReturn(Optional.of(
                 new com.kista.tradingcore.calendar.domain.model.MarketSessionTimes(
                         Instant.parse("2026-12-28T14:30:00Z"), Instant.parse("2026-12-28T21:00:00Z"))));
