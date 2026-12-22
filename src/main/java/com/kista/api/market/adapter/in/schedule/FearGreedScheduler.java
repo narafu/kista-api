@@ -1,7 +1,6 @@
 package com.kista.api.market.adapter.in.schedule;
 
-import com.kista.shared.platform.scheduling.SchedulerJobRunner;
-import com.kista.shared.platform.scheduling.SchedulerLockService;
+import com.kista.shared.platform.scheduling.LockedJobRunner;
 import com.kista.api.market.application.service.FearGreedService;
 import lombok.RequiredArgsConstructor;
 import com.kista.shared.platform.role.ConditionalOnWorkerRole;
@@ -20,14 +19,12 @@ import java.time.Instant;
 public class FearGreedScheduler {
 
     private final FearGreedService fearGreedService;
-    private final SchedulerJobRunner jobRunner;
-    private final SchedulerLockService schedulerLockService;
+    private final LockedJobRunner lockedJobRunner;
     private final Clock clock; // 현재 시각 기준 — 테스트에서 Clock.fixed 주입
 
     @Scheduled(cron = "0 0 7,12 * * *", zone = "Asia/Seoul") // KST 07:00 / 12:00
     public void run() throws InterruptedException {
-        // 실패면 락을 바로 풀어 재시도를 막지 않는다(tryRunJob)
-        schedulerLockService.tryRunJob("fear-greed", Duration.ofMinutes(30),
-                () -> jobRunner.run("공포탐욕지수 수집 스케쥴러", () -> fearGreedService.fetchAndSave(Instant.now(clock))));
+        lockedJobRunner.run("fear-greed", Duration.ofMinutes(30), "공포탐욕지수 수집 스케쥴러",
+                () -> fearGreedService.fetchAndSave(Instant.now(clock)));
     }
 }

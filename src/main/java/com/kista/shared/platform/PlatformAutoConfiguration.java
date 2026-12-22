@@ -10,6 +10,7 @@ import com.kista.shared.platform.persistence.KistaFlywayConfig;
 import com.kista.shared.platform.redis.RedisPubSubConfig;
 import com.kista.shared.platform.role.KistaRole;
 import com.kista.shared.platform.role.RoleRoutingGuard;
+import com.kista.shared.platform.scheduling.LockedJobRunner;
 import com.kista.shared.platform.scheduling.SchedulerJobRunner;
 import com.kista.shared.platform.scheduling.SchedulerLockService;
 import com.kista.shared.platform.security.InternalTokenAuthFilter;
@@ -45,7 +46,7 @@ import java.util.List;
 @Import({
         SecurityConfig.class, JwtDecoderConfig.class, JwtAuthFilter.class, InternalTokenAuthFilter.class,
         RedisPubSubConfig.class, TelegramConfig.class, MetricsConfig.class,
-        AesCryptoService.class, AccountNoHasher.class, SchedulerJobRunner.class, SchedulerLockService.class,
+        AesCryptoService.class, AccountNoHasher.class, SchedulerJobRunner.class, SchedulerLockService.class, LockedJobRunner.class,
         JpaAuditingConfig.class, KistaFlywayConfig.class, NullMarkedRecordModelConverter.class, PlatformJsonConfig.class,
         ErrorCodeOpenApiCustomizer.class,
 })

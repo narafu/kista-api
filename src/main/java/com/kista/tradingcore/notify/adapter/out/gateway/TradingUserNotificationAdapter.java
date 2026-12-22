@@ -101,7 +101,7 @@ class TradingUserNotificationAdapter {
     }
 
     public void notifyError(TradingUserProfile profile, Exception e) {
-        notify(profile, "매매 오류 발생", "⚠️ <b>매매 오류 발생</b>\n%s".formatted(TelegramHttpClient.escapeHtml(e.getMessage())));
+        notify(profile, "매매 오류 발생", "⚠️ <b>매매 오류 발생</b>\n" + TelegramHttpClient.userErrorText(e.getMessage()));
     }
 
     public void notifyBatchInterrupted(TradingUserProfile profile, String accountNickname) {

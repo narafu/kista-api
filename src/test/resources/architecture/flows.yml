@@ -1411,8 +1411,8 @@ flows:
         to: [db]
         title: 중복 실행 방지 락
         desc: >-
-          scheduler_locks 행을 원자적으로 선점해 같은 이름의 작업이 동시에 두 번 돌지 않게 한다. 성공하면 만료까지 락을 유지하고 실패(예외)하면 즉시 풀어 재시도할 수 있게 한다.
-        code: [SchedulerLockService#tryRun]
+          scheduler_locks 행을 원자적으로 선점해 같은 이름의 작업이 동시에 두 번 돌지 않게 한다. 성공하면 만료까지 락을 유지하고, 작업이 예외를 던지거나 실패(false)를 돌려주면 즉시 풀어 재시도할 수 있게 한다.
+        code: [SchedulerLockService#tryRun, SchedulerLockService#tryRunJob]
 
       - id: bench-run
         lane: worker
@@ -1420,16 +1420,16 @@ flows:
         title: 벤치마크 수집 수동 실행
         desc: >-
           KB부동산 주택 벤치마크·주간 매매가격지수(20년 전체)·ETF 지수 종가 수집은 Caddy가 kista-worker로 보낸 요청을 그 프로세스가 직접 받아 가상 스레드로 실행하고 202를 돌려준다.
-          cron과 같은 락 이름을 공유해 동시 실행되지 않는다.
-        code: [AdminSchedulerController#triggerKbLandHousingBenchmark, AdminSchedulerController#triggerKbLandPriceIndex, AdminSchedulerController#triggerMarketIndexPriceSync, KbLandHousingBenchmarkScheduler#runNow, KbLandPriceIndexScheduler#runNow, MarketIndexPriceSyncScheduler#runNow]
+          cron과 같은 락 이름을 공유해 동시 실행되지 않는다. 수집이 실패하면 락을 바로 풀어 다시 실행할 수 있고, 락에 막히면 실행하지 않고 관리자에게 건너뜀을 알린다.
+        code: [AdminSchedulerController#triggerKbLandHousingBenchmark, AdminSchedulerController#triggerKbLandPriceIndex, AdminSchedulerController#triggerMarketIndexPriceSync, KbLandHousingBenchmarkScheduler#runNow, KbLandPriceIndexScheduler#runNow, MarketIndexPriceSyncScheduler#runNow, LockedJobRunner#runManually]
         fail: 이 컨트롤러는 worker role(kista.role=worker·all) 프로세스에만 있다. kista-web으로 잘못 라우팅되면 503 WRONG_ROLE이 된다.
 
       - id: notify
         lane: worker
         to: [telegram]
-        title: 시작·완료·실패 알림
-        desc: 수집 작업은 시작과 완료를 관리자 텔레그램에 알리고, 실패하면 오류 알림과 오류 로그 저장으로 이어진다(오류 로그 흐름 참고).
-        code: [SchedulerJobRunner#run, SchedulerNotifier#onSchedulerLifecycle]
+        title: 완료·실패·건너뜀 알림
+        desc: 수집 작업은 완료와 수동 실행 건너뜀을 관리자 텔레그램에 알리고(시작은 알리지 않는다), 실패하면 오류 알림과 오류 로그 저장으로 이어진다(오류 로그 흐름 참고).
+        code: [SchedulerJobRunner#run, SchedulerJobRunner#skipped, SchedulerNotifier#onSchedulerLifecycle]
 
   admin-error-logs:
     title: 오류 로그

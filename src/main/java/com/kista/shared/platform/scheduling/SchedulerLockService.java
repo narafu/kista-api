@@ -60,11 +60,7 @@ public class SchedulerLockService {
     }
 
     public boolean tryRun(String lockName, Duration lockAtMostFor, LockedTask task) throws InterruptedException {
-        if (!tryAcquire(lockName, lockAtMostFor)) {
-            log.info("[{}] 스케쥴러 락 획득 실패 — 다른 인스턴스가 실행 중", lockName);
-            return false;
-        }
-        return runAcquired(lockName, asJob(task));
+        return tryRunJob(lockName, lockAtMostFor, asJob(task));
     }
 
     // 예외를 삼키고 성공 여부를 돌려주는 작업(SchedulerJobRunner.run(name, Runnable))용 — false면 실패로 보고 락을 즉시 푼다.

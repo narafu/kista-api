@@ -12,6 +12,7 @@ import java.time.Duration;
 import java.time.LocalDate;
 import java.util.List;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doThrow;
@@ -73,7 +74,8 @@ class MarketCalendarRefreshSchedulerTest {
 
         ArgumentCaptor<SchedulerLockService.LockedJob> lockCaptor = ArgumentCaptor.forClass(SchedulerLockService.LockedJob.class);
         verify(lockService).tryRunJob(eq("market-calendar-startup"), eq(Duration.ofHours(1)), lockCaptor.capture());
-        lockCaptor.getValue().run();
+        // 적재할 것이 없는 기동도 성공 — false면 락이 바로 풀려 완료가 기록되지 않는다
+        assertThat(lockCaptor.getValue().run()).isTrue();
 
         // 3년치 모두 존재 — jobRunner 자체를 호출하지 않아 텔레그램 알림도 발생하지 않음
         verify(jobRunner, never()).run(org.mockito.ArgumentMatchers.anyString(), org.mockito.ArgumentMatchers.any(Runnable.class));

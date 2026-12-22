@@ -2,6 +2,7 @@ package com.kista.shared.platform.telegram;
 
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.jspecify.annotations.Nullable;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientException;
 
@@ -15,6 +16,7 @@ public class TelegramHttpClient {
 
     static final String LOCAL_PREFIX = "[LOCAL] "; // local 프로파일 발송 메시지 접두사 — 운영 알림과 구분
 
+    private static final int MAX_ERROR_MESSAGE_LENGTH = 500; // 텔레그램 4,096자 한도 안에서 HTML 이스케이프로 늘어나도 넉넉한 길이
     private static final String API_BASE = "https://api.telegram.org";
     private static final Pattern BOT_TOKEN_PATTERN = Pattern.compile("/bot[^/\\s\"']+"); // URL 경로의 봇 토큰 구간
 
@@ -30,6 +32,26 @@ public class TelegramHttpClient {
     public static String escapeHtml(String text) {
         if (text == null) return "";
         return text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;");
+    }
+
+    // 관리자 오류 알림 본문 — 자른 나머지는 AppErrorRaisedEvent로 app_error_logs에 남으므로 그 위치를 함께 알린다
+    public static String adminErrorText(@Nullable String message) {
+        return "<b>⚠️ 관리자 알림</b>\n" + escapeHtml(truncate(message, ", 전체는 오류 로그"));
+    }
+
+    // 사용자에게 보내는 오류 본문 — 사용자는 오류 로그를 볼 수 없어 생략 길이만 적는다
+    public static String userErrorText(@Nullable String message) {
+        return escapeHtml(truncate(message, ""));
+    }
+
+    // 외부 API 오류는 응답 본문 전체가 예외 메시지에 들어와 수천~만 자가 된다(Spring 7은 본문을 자르지 않는다).
+    // 텔레그램 한도(4,096자, 이스케이프 뒤)를 넘으면 발송 자체가 실패해 알림이 사라지므로 앞부분만 보낸다
+    private static @Nullable String truncate(@Nullable String message, String omittedNote) {
+        if (message == null || message.length() <= MAX_ERROR_MESSAGE_LENGTH) return message;
+        // 이모지 한가운데(서로게이트 쌍)를 자르면 깨진 문자가 남는다 — 그 글자째 뺀다
+        int end = Character.isHighSurrogate(message.charAt(MAX_ERROR_MESSAGE_LENGTH - 1))
+                ? MAX_ERROR_MESSAGE_LENGTH - 1 : MAX_ERROR_MESSAGE_LENGTH;
+        return message.substring(0, end) + "…(" + (message.length() - end) + "자 생략" + omittedNote + ")";
     }
 
     // 일반 텍스트 메시지 전송

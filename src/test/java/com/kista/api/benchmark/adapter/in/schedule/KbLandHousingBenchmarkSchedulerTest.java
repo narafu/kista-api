@@ -1,52 +1,40 @@
 package com.kista.api.benchmark.adapter.in.schedule;
 
-import com.kista.shared.platform.scheduling.SchedulerJobRunner;
-import com.kista.shared.platform.scheduling.SchedulerLockService;
 import com.kista.api.benchmark.application.service.HousingBenchmarkService;
+import com.kista.shared.platform.scheduling.LockedJobRunner;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 
 import java.time.Duration;
 
-import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 
+// 락·실패 해제·건너뜀 알림은 LockedJobRunnerTest가 검증 — 여기선 락 이름·표시명·작업만 확인한다
 class KbLandHousingBenchmarkSchedulerTest {
 
-    @Test
-    void run_acquiresLockAndRunsHousingBenchmarkFetchJob() throws Exception {
-        HousingBenchmarkService housingBenchmarkService = mock(HousingBenchmarkService.class);
-        SchedulerJobRunner jobRunner = mock(SchedulerJobRunner.class);
-        SchedulerLockService lockService = mock(SchedulerLockService.class);
-        KbLandHousingBenchmarkScheduler scheduler = new KbLandHousingBenchmarkScheduler(housingBenchmarkService, jobRunner, lockService);
+    private final HousingBenchmarkService housingBenchmarkService = mock(HousingBenchmarkService.class);
+    private final LockedJobRunner lockedJobRunner = mock(LockedJobRunner.class);
+    private final KbLandHousingBenchmarkScheduler scheduler = new KbLandHousingBenchmarkScheduler(housingBenchmarkService, lockedJobRunner);
 
+    @Test
+    void run_락_이름과_작업을_넘긴다() throws InterruptedException {
         scheduler.run();
 
-        ArgumentCaptor<SchedulerLockService.LockedJob> taskCaptor = ArgumentCaptor.forClass(SchedulerLockService.LockedJob.class);
-        verify(lockService).tryRunJob(eq("kbland-housing-benchmark"), eq(Duration.ofMinutes(30)), taskCaptor.capture());
-
-        taskCaptor.getValue().run();
-
-        ArgumentCaptor<Runnable> runnableCaptor = ArgumentCaptor.forClass(Runnable.class);
-        verify(jobRunner).run(eq("KB Land 주택 벤치마크 수집 스케쥴러"), runnableCaptor.capture());
-        runnableCaptor.getValue().run();
-
+        ArgumentCaptor<Runnable> job = ArgumentCaptor.forClass(Runnable.class);
+        verify(lockedJobRunner).run(eq("kbland-housing-benchmark"), eq(Duration.ofMinutes(30)), eq("KB Land 주택 벤치마크 수집 스케쥴러"), job.capture());
+        job.getValue().run();
         verify(housingBenchmarkService).fetchQuintilePrices();
-        assertThat(taskCaptor.getValue()).isNotNull();
     }
 
     @Test
-    void runNow_락에_막히면_건너뜀을_알린다() throws Exception {
-        SchedulerJobRunner jobRunner = mock(SchedulerJobRunner.class);
-        SchedulerLockService lockService = mock(SchedulerLockService.class);
-        org.mockito.Mockito.when(lockService.tryRunJob(eq("kbland-housing-benchmark"), eq(Duration.ofMinutes(30)), org.mockito.ArgumentMatchers.any()))
-                .thenReturn(false);
-        KbLandHousingBenchmarkScheduler scheduler = new KbLandHousingBenchmarkScheduler(mock(HousingBenchmarkService.class), jobRunner, lockService);
-
+    void runNow_크론과_같은_락_이름으로_같은_작업을_돌린다() throws InterruptedException {
         scheduler.runNow();
 
-        verify(jobRunner).skipped("KB Land 주택 벤치마크 수집 스케쥴러 수동");
+        ArgumentCaptor<Runnable> job = ArgumentCaptor.forClass(Runnable.class);
+        verify(lockedJobRunner).runManually(eq("kbland-housing-benchmark"), eq(Duration.ofMinutes(30)), eq("KB Land 주택 벤치마크 수집 스케쥴러"), job.capture());
+        job.getValue().run();
+        verify(housingBenchmarkService).fetchQuintilePrices();
     }
 }
