@@ -8,6 +8,7 @@ import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.Collection;
+import java.util.EnumMap;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -27,12 +28,7 @@ public class UserSettingsPersistenceAdapter implements UserSettingsPort {
         // user_settings 행이 없으면 empty 반환 — 서비스 레이어에서 defaultFor() 분기 처리
         return settingsRepo.findById(userId).map(entity -> {
             // 알림 선호도 맵 조립 — 없으면 빈 Map (isNotificationEnabled가 기본값 true 반환)
-            Map<NotificationType, Boolean> prefs = prefRepo.findByUserId(userId).stream()
-                    .collect(Collectors.toMap(
-                            p -> NotificationType.valueOf(p.getType()),
-                            UserNotificationPrefJpaEntity::isEnabled
-                    ));
-            return new UserSettings(userId, prefs,
+            return new UserSettings(userId, toPrefs(prefRepo.findByUserId(userId)),
                     resolveSuggestions(entity.getStrategySuggestions()));
         });
     }
@@ -64,21 +60,14 @@ public class UserSettingsPersistenceAdapter implements UserSettingsPort {
                 .collect(Collectors.toMap(UserSettingsJpaEntity::getUserId, e -> e));
 
         // 모든 알림 선호도 한 번에 조회
-        Map<UUID, Map<NotificationType, Boolean>> prefsByUserId = prefRepo.findByUserIdIn(userIds).stream()
-                .collect(Collectors.groupingBy(
-                        UserNotificationPrefJpaEntity::getUserId,
-                        Collectors.toMap(
-                                p -> NotificationType.valueOf(p.getType()),
-                                UserNotificationPrefJpaEntity::isEnabled
-                        )
-                ));
+        Map<UUID, List<UserNotificationPrefJpaEntity>> prefsByUserId = prefRepo.findByUserIdIn(userIds).stream()
+                .collect(Collectors.groupingBy(UserNotificationPrefJpaEntity::getUserId));
 
         // 사용자별 설정 구성
         for (UUID userId : userIds) {
             if (entities.containsKey(userId)) {
                 UserSettingsJpaEntity entity = entities.get(userId);
-                Map<NotificationType, Boolean> prefs = prefsByUserId.getOrDefault(userId, Map.of());
-                result.put(userId, new UserSettings(userId, prefs,
+                result.put(userId, new UserSettings(userId, toPrefs(prefsByUserId.getOrDefault(userId, List.of())),
                         resolveSuggestions(entity.getStrategySuggestions())));
             } else {
                 // 설정이 없는 사용자는 기본값으로 채운다
@@ -87,6 +76,13 @@ public class UserSettingsPersistenceAdapter implements UserSettingsPort {
         }
 
         return result;
+    }
+
+    // 모르는 유형은 건너뛴다 — 새 이미지가 저장한 유형을 이전 이미지(순차 교체·롤백)가 읽어도 매매 배치의 프로필 조회가 실패하지 않아야 한다
+    private static Map<NotificationType, Boolean> toPrefs(List<UserNotificationPrefJpaEntity> rows) {
+        Map<NotificationType, Boolean> prefs = new EnumMap<>(NotificationType.class);
+        rows.forEach(row -> NotificationType.tryParse(row.getType()).ifPresent(type -> prefs.put(type, row.isEnabled())));
+        return prefs;
     }
 
     // null(컬럼 미설정)이면 기본 추천 목록으로 대체 — Hibernate가 이미 List로 매핑했으므로 여기선 null 분기만 담당
