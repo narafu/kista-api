@@ -2355,10 +2355,38 @@ class TradingServiceTest {
         verify(eventPublisher, times(1)).publishEvent(argThat((Object ev) -> ev instanceof TradingErrorEvent tee
                 && tee.userId() == null));
         verify(eventPublisher).publishEvent(argThat((Object ev) -> ev instanceof TradingErrorEvent tee
-                && USER.userId().equals(tee.userId()) && tee.message().contains("현재가를 받지 못해")));
+                && USER.userId().equals(tee.userId()) && tee.message().contains("현재가를 받지 못해 마감 주문을")));
         verify(cycleHistoryPort, never()).findLatestOneByStrategyId(any()); // 잔고 조회 전에 빠진다
         verify(orderPort, never()).saveAll(anyList());
         verify(batchRunPort).recordPhase(TradingBatchJob.CLOSE, TODAY, TradingBatchPhase.PLACED); // 주문 0건이어도 리버스모드 전이를 리포트가 이어받는다
+    }
+
+    // 개장 배치만 현재가를 못 받은 날도 마감 주문은 나간다 — 사용자 문구가 어느 배치인지 밝힌다
+    @Test
+    void placeOpen_priceFetchFails_userMessageNamesOpenBatch() throws InterruptedException {
+        when(tossPricePort.currentPrices(eq(ACCOUNT_REF), anyCollection())).thenThrow(new RuntimeException("API 오류"));
+        when(marketCalendarPort.isMarketOpen(any())).thenReturn(true);
+
+        service.placeOpen(List.of(new BatchContext(STRATEGY, STRATEGY_CYCLE, ACCOUNT, USER)), OPEN_TRADE_DATE);
+
+        verify(eventPublisher).publishEvent(argThat((Object ev) -> ev instanceof TradingErrorEvent tee
+                && USER.userId().equals(tee.userId()) && tee.message().contains("현재가를 받지 못해 개장 주문을")));
+        verify(brokerOrderPort, never()).place(any(), any());
+    }
+
+    // PRIVACY는 개장 주문이 없다 — 개장 배치에서 현재가가 실패해도 사용자에게 "주문을 내지 않았다"고 알리지 않는다
+    @Test
+    void placeOpen_priceFetchFails_privacyUserNotNotified() throws InterruptedException {
+        Strategy privacy = aStrategy().accountId(ACCOUNT.id()).type(StrategyType.PRIVACY).build();
+        when(tossPricePort.currentPrices(eq(ACCOUNT_REF), anyCollection())).thenThrow(new RuntimeException("API 오류"));
+        when(marketCalendarPort.isMarketOpen(any())).thenReturn(true);
+
+        service.placeOpen(List.of(new BatchContext(privacy, STRATEGY_CYCLE, ACCOUNT, USER)), OPEN_TRADE_DATE);
+
+        verify(eventPublisher, never()).publishEvent(argThat((Object ev) -> ev instanceof TradingErrorEvent tee
+                && USER.userId().equals(tee.userId())));
+        verify(eventPublisher).publishEvent(argThat((Object ev) -> ev instanceof TradingErrorEvent tee
+                && tee.userId() == null && tee.message().contains("현재가 조회 실패")));
     }
 
     // 보유 중 INFINITE가 현재가 없이 BUY를 캡 없이 저장·접수하던 회귀 — 전략이 계획 전에 빠져야 한다

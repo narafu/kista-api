@@ -148,7 +148,11 @@ class TradingCandidatePlanner {
         // (관리자 알림은 TradingPriceFetcher가 배치당 1건, 사용자에겐 계좌·종목만 담은 알림 1건). DCA는 현재가 없이 전일종가로 계획한다
         if (priceSnapshot == null && strategy.type().capability().requiresPrevClose()) {
             log.warn("[strategyId={}] 현재가 없음 — 이번 배치 계획·접수 제외", strategy.id());
-            batchGuard.notifyUser(ctx, "현재가를 받지 못해 이번 주문을 내지 않았습니다. 관리자가 확인 중입니다.");
+            // 어느 배치인지 밝힌다 — 개장 배치만 실패한 날도 마감 주문은 정상으로 나간다. PRIVACY는 개장 주문이 없어 개장 배치에서는 알리지 않는다
+            boolean open = creatableTimings.contains(OrderTiming.AT_OPEN);
+            if (!open || !strategy.isPrivacy()) {
+                batchGuard.notifyUser(ctx, "현재가를 받지 못해 " + (open ? "개장" : "마감") + " 주문을 내지 않았습니다. 관리자가 확인 중입니다.");
+            }
             return null;
         }
         AccountBalance balance = loadBalance(strategy, account);

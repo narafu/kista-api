@@ -99,7 +99,7 @@ class TradingPriceFetcherTest {
         assertThat(priceCtx.startPriceSnapshots())
                 .containsOnlyKeys(new PriceKey(accountB.id(), StrategyTicker.SOXL))
                 .containsEntry(new PriceKey(accountB.id(), StrategyTicker.SOXL), new PriceSnapshot(P_B, PREV));
-        assertThat(singleAlertMessage()).contains("계좌 1개").contains("SOXL");
+        assertThat(singleAlertMessage()).contains("계좌 1개").contains("SOXL").doesNotContain("모든 계좌 실패");
     }
 
     @Test
@@ -128,6 +128,20 @@ class TradingPriceFetcherTest {
 
         verify(pricePort, times(4)).currentPrices(any(), any()); // 계좌마다 1회 + 재조회 1회
         assertThat(singleAlertMessage()).contains("계좌 2개").contains("모든 계좌 실패");
+    }
+
+    @Test
+    @DisplayName("계좌마다 일부 종목만 빠졌으면 모든 계좌 실패라고 적지 않는다")
+    void 계좌마다_일부_종목만_빠졌으면_모든_계좌_실패라고_적지_않는다() throws Exception {
+        when(pricePort.currentPrices(any(), any())).thenReturn(Map.of(StrategyTicker.SOXL, P_A));
+        when(marketData.closesBefore(anyCollection(), eq(US_SESSION)))
+                .thenReturn(Map.of(StrategyTicker.SOXL, PREV, StrategyTicker.TQQQ, PREV));
+
+        priceFetcher.loadPriceContext(List.of(
+                ctx(accountA, StrategyTicker.SOXL), ctx(accountA, StrategyTicker.TQQQ),
+                ctx(accountB, StrategyTicker.SOXL), ctx(accountB, StrategyTicker.TQQQ)), KST_TRADE_DATE);
+
+        assertThat(singleAlertMessage()).isEqualTo("현재가 조회 실패: 계좌 2개 [TQQQ]");
     }
 
     @Test

@@ -177,6 +177,34 @@ class MarketDataClientTest {
     }
 
     @Test
+    @DisplayName("종가가 0이거나 없는 봉은 없는 봉으로 본다 — 0원이 전일종가로 쓰이지 않는다")
+    void closesOn_ignoresBarsWithoutPositiveClose() {
+        server.expect(ExpectedCount.once(), requestTo(startsWith(BARS)))
+                .andRespond(withSuccess("""
+                        {"bars":{"SOXL":[{"t":"2026-01-02T05:00:00Z","o":64.0,"h":66.0,"l":63.5,"c":0,"v":0,"n":0,"vw":0}],
+                                 "TQQQ":[{"t":"2026-01-02T05:00:00Z","o":59.0,"h":60.2,"l":58.8,"c":null,"v":0,"n":0,"vw":0}]},
+                         "next_page_token":null}
+                        """, MediaType.APPLICATION_JSON));
+
+        assertThat(adapter.closesOn(List.of(SOXL, TQQQ), LocalDate.of(2026, 1, 2))).isEmpty();
+        server.verify();
+    }
+
+    @Test
+    @DisplayName("전일 종가: 마지막 봉의 종가가 0이면 더 오래된 봉으로 물러서지 않고 키가 없다")
+    void closesBefore_lastBarWithoutClose_doesNotFallBackToOlderBar() {
+        server.expect(ExpectedCount.once(), requestTo(startsWith(BARS)))
+                .andRespond(withSuccess("""
+                        {"bars":{"SOXL":[{"t":"2025-12-31T05:00:00Z","o":60.1,"h":61.0,"l":59.0,"c":60.5,"v":90000000,"n":1,"vw":60.2},
+                                         {"t":"2026-01-02T05:00:00Z","o":64.0,"h":66.0,"l":63.5,"c":0,"v":0,"n":0,"vw":0}]},
+                         "next_page_token":null}
+                        """, MediaType.APPLICATION_JSON));
+
+        assertThat(adapter.closesBefore(List.of(SOXL), SESSION)).isEmpty();
+        server.verify();
+    }
+
+    @Test
     @DisplayName("확정 일봉: end 없이 원주가로 받아 세션일 봉만 준다 — 봉이 없는 종목은 키가 없고 캐시하지 않는다")
     void confirmedBars_returnsSessionBarOnly_andDoesNotCacheMissing() {
         // 첫 응답: SOXL은 세션일 봉이 있고 TQQQ는 전일 봉만 있다(아직 확정 전)

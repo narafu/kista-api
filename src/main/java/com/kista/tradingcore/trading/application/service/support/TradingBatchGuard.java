@@ -39,7 +39,7 @@ public class TradingBatchGuard {
         }
     }
 
-    // 사용자에게 계좌·종목을 붙인 고정 문구 1건 — 단계 실패가 아니라 배치가 일부러 건너뛴 경우(관리자 알림은 호출부가 따로 묶어 보낸다)
+    // 사용자에게 계좌·종목을 붙인 고정 문구 1건 — 단계 실패와 배치가 일부러 건너뛴 경우가 함께 쓴다(건너뛴 경우의 관리자 알림은 호출부가 묶어 보낸다)
     public void notifyUser(BatchContext ctx, String message) {
         try {
             eventPublisher.publishEvent(new TradingErrorEvent(ctx.userProfile().userId(),
@@ -56,13 +56,6 @@ public class TradingBatchGuard {
         } catch (Exception notifyEx) {
             log.warn("[strategyId={}] 관리자 오류 알림 실패: {}", ctx.strategy().id(), notifyEx.getMessage());
         }
-        if (!notifyUser) return;
-        try {
-            eventPublisher.publishEvent(new TradingErrorEvent(ctx.userProfile().userId(),
-                    "[%s %s] %s 단계에서 오류가 발생했습니다. 관리자가 확인 중입니다.".formatted(
-                            ctx.account().nickname(), ctx.strategy().ticker(), phase)));
-        } catch (Exception notifyEx) {
-            log.warn("[strategyId={}] 사용자 오류 알림 실패: {}", ctx.strategy().id(), notifyEx.getMessage());
-        }
+        if (notifyUser) notifyUser(ctx, phase + " 단계에서 오류가 발생했습니다. 관리자가 확인 중입니다.");
     }
 }

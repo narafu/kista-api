@@ -86,7 +86,7 @@ class TradingService {
         }
         if (contexts.isEmpty()) {
             log.info("매매 배치 중단 — 활성 대상 전략 0건 (정지 전략 {}건)", paused.size());
-            finishWithoutPlacement(paused, today);
+            finishWithoutPlacement(!paused.isEmpty(), today);
             return;
         }
 
@@ -95,7 +95,7 @@ class TradingService {
         List<BatchContext> started = filterScheduledStart(contexts, today);
         if (started.isEmpty()) {
             log.info("매매 배치 중단 — 시작예정일 미도래로 대상 {}건 전량 제외", contextsBeforeScheduledFilter);
-            finishWithoutPlacement(paused, today);
+            finishWithoutPlacement(!paused.isEmpty(), today);
             return;
         }
 
@@ -112,8 +112,7 @@ class TradingService {
                     started.size());
             // 계획에서 빠진 전략(현재가 없음 등)도 이미 접수된 주문(개장 선접수)이나 롤오버 판정이 있으면 리포트가 이어받아야 한다
             boolean awaitsReport = started.stream().anyMatch(ctx -> awaitsReport(ctx, today));
-            checkpoint(TradingBatchJob.CLOSE, today,
-                    paused.isEmpty() && !awaitsReport ? TradingBatchPhase.DONE : TradingBatchPhase.PLACED);
+            finishWithoutPlacement(!paused.isEmpty() || awaitsReport, today);
             return;
         }
         checkpoint(TradingBatchJob.CLOSE, today, TradingBatchPhase.PLANNED);
@@ -155,9 +154,9 @@ class TradingService {
                 || CloseReportScope.awaitsCloseReport(ctx.strategy(), orderPort.findByStrategyId(ctx.strategy().id(), today, today));
     }
 
-    // 활성 전략이 접수할 게 없는 날의 마무리 — 정지 리포트 대상이 있으면 PLACED로 남겨 CLOSE_REPORT가 이어받게 한다
-    private void finishWithoutPlacement(List<BatchContext> paused, LocalDate today) {
-        checkpoint(TradingBatchJob.CLOSE, today, paused.isEmpty() ? TradingBatchPhase.DONE : TradingBatchPhase.PLACED);
+    // 활성 전략이 접수할 게 없는 날의 마무리 — 리포트할 전략(정지 전략 포함)이 있으면 PLACED로 남겨 CLOSE_REPORT가 이어받게 한다
+    private void finishWithoutPlacement(boolean reportPending, LocalDate today) {
+        checkpoint(TradingBatchJob.CLOSE, today, reportPending ? TradingBatchPhase.PLACED : TradingBatchPhase.DONE);
     }
 
     // CLOSE_REPORT — 당일 접수 주문과 최신 cycle_position을 DB에서 재조립해 체결 조회·원장 기록·알림. 정상 실행·재시도·재기동 재개가 같은 경로다

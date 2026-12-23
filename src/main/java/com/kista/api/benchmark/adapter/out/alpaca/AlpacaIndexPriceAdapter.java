@@ -50,7 +50,7 @@ public class AlpacaIndexPriceAdapter implements IndexPriceFeedPort {
                 .body(BarsResponse.class);
         List<Bar> bars = response != null && response.bars() != null ? response.bars() : List.of();
         log.info("{} 지수 종가 {}건 수신 ({} ~ {})", symbol, bars.size(), from, to);
-        // 뉴욕 오늘 봉은 16:16 전이면 진행 중이라 버린다 — 조기 마감일도 보수적으로 같은 시각을 쓰고, 버린 날은 다음 동기화(from=최대일+1)가 받는다
+        // 뉴욕 오늘 봉은 16:16 전이면 진행 중이라 버린다 — 조기 마감일도 보수적으로 같은 시각을 쓰고, 버린 날은 다음 동기화의 겹침 구간이 받는다
         Instant now = clock.instant();
         LocalDate nyToday = LocalDate.ofInstant(now, TimeZones.NY);
         boolean todayUnsettled = now.isBefore(nyToday.atTime(BAR_SETTLED_AT).atZone(TimeZones.NY).toInstant());

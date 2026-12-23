@@ -8,6 +8,7 @@ import com.kista.tradingcore.broker.domain.model.BrokerAccountRef;
 import com.kista.tradingcore.broker.domain.model.BrokerCandle;
 import com.kista.tradingcore.broker.domain.model.PriceSnapshot;
 import com.kista.tradingcore.calendar.application.port.output.MarketCalendarPort;
+import com.kista.tradingcore.calendar.application.service.SessionTradeDates;
 import com.kista.tradingcore.privacy.application.port.output.PrivacyTradePort;
 import com.kista.tradingcore.privacy.domain.model.PrivacyTradeBase;
 import com.kista.tradingcore.trading.application.event.TradingErrorEvent;
@@ -44,7 +45,6 @@ class TradingPriceFetcher {
     static final Duration RETRY_DELAY = Duration.ofSeconds(1); // 현재가 재조회 전 대기 — 일시 장애가 풀릴 시간(배치 접수 창은 분 단위라 영향 없음)
 
     private static final int FAILURE_CAUSE_MAX = 200;        // 알림에 넣는 실패 원인 최대 길이(응답 본문이 길게 붙는 경우)
-    private static final int PREV_SESSION_LOOKBACK_DAYS = 10; // 직전 세션을 찾는 달력일 범위(연휴 포함)
 
     private final BrokerPricePort brokerPricePort; // 계좌 증권사 현재가(currentPrices) — 관리자 시세를 거치지 않는다
     private final MarketDataClient marketData; // 전일종가·확정종가 공용 시세
@@ -163,22 +163,13 @@ class TradingPriceFetcher {
     private Map<StrategyTicker, BigDecimal> fetchPrevClosesBefore(List<StrategyTicker> tickers, LocalDate kstTradeDate) {
         if (tickers.isEmpty()) return Map.of();
         LocalDate usSessionDate = marketCalendarPort.usSessionDateOf(kstTradeDate);
-        Optional<LocalDate> prevSession = previousUsSession(usSessionDate);
+        Optional<LocalDate> prevSession = SessionTradeDates.previousUsSession(usSessionDate, marketCalendarPort);
         if (prevSession.isEmpty()) {
             log.warn("직전 세션을 달력에서 찾지 못함(세션 {}) — 세션 전 마지막 봉을 전일종가로 쓴다", usSessionDate);
         }
         return BrokerCallGuard.tryGet("전일종가 조회", () -> prevSession
                 .map(day -> marketData.closesOn(tickers, day))
                 .orElseGet(() -> marketData.closesBefore(tickers, usSessionDate))).orElse(Map.of());
-    }
-
-    // usSessionDate 직전 개장 세션 — PREV_SESSION_LOOKBACK_DAYS 안에 없으면 empty
-    private Optional<LocalDate> previousUsSession(LocalDate usSessionDate) {
-        for (int back = 1; back <= PREV_SESSION_LOOKBACK_DAYS; back++) {
-            LocalDate day = usSessionDate.minusDays(back);
-            if (marketCalendarPort.isUsSessionOpen(day)) return Optional.of(day);
-        }
-        return Optional.empty();
     }
 
     // 계좌별로 그 계좌 전략의 종목만 모아 조회 — 같은 종목이라도 계좌마다 따로, 계좌 사이는 병렬
@@ -237,8 +228,9 @@ class TradingPriceFetcher {
         }
         if (failedAccounts == 0) return Optional.empty();
         String message = label + ": 계좌 " + failedAccounts + "개 " + names(failedTickers);
-        // 모든 계좌가 실패한 날은 가격이 필요한 전략이 하나도 주문하지 않는다 — 배치는 정상 완료로 끝나므로 알림에서 드러낸다
-        return Optional.of(failedAccounts == currents.size() ? message + " — 재조회 후에도 모든 계좌 실패" : message);
+        // 어느 계좌도 가격을 하나도 못 받은 날은 가격이 필요한 전략이 하나도 주문하지 않는다 — 배치는 정상 완료로 끝나므로 알림에서 드러낸다
+        // 계좌마다 일부 종목만 빠진 날은 나머지 전략이 주문하므로 해당하지 않는다
+        return Optional.of(currents.stream().allMatch(account -> account.prices().isEmpty()) ? message + " — 재조회 후에도 모든 계좌 실패" : message);
     }
 
     // 문구가 있으면 TradingErrorEvent 1건으로 묶어 발행 — 종목·계좌 수만큼 알림이 반복되는 것 방지

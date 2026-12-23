@@ -113,9 +113,9 @@ flows:
         title: 시세·기준표 일괄 조회
         desc: >-
           종목별 현재가와 전일종가, PRIVACY 기준 매매표(전날 07:00 fida가 보낸 것)를 한 번에 조회한다. 0회차의 진입 방향을 판단하는 데 쓴다.
-          현재가는 계좌마다 그 계좌 증권사에서 그 계좌 전략 종목만 조회하고(계좌 사이 병렬), 전일종가는 공용 시세(Alpaca)에서 KST 거래일의 미국 세션 직전 확정 종가를 한 번에 조회한다.
-        code: [TradingPriceFetcher#loadPriceContext, BrokerPricePort#currentPrices, MarketDataClient#closesBefore]
-        fail: 현재가가 실패한 계좌·종목은 다른 출처로 대체하지 않고 시작가 없이 진행하며, 전일종가가 없으면 그 계좌 현재가로 대체한다. 실패는 배치당 관리자 알림 1건으로 묶는다.
+          현재가는 계좌마다 그 계좌 증권사에서 그 계좌 전략 종목만 조회하고(계좌 사이 병렬), 전일종가는 공용 시세(Alpaca)에서 달력의 직전 미국 세션 봉만 한 번에 조회한다(달력이 직전 세션을 모를 때만 세션 전 마지막 봉). 빠진 현재가는 1초 뒤 같은 증권사에 한 번 더 묻는다.
+        code: [TradingPriceFetcher#loadPriceContext, BrokerPricePort#currentPrices, MarketDataClient#closesOn]
+        fail: 재조회 뒤에도 현재가가 없는 계좌·종목은 다른 출처로 대체하지 않는다. 그 INFINITE·PRIVACY·VR 전략은 이번 배치에서 계획·접수하지 않고 사용자에게 알리며, DCA는 전일종가로 계획한다. 전일종가가 없으면 그 계좌 현재가로 대체한다. 관리자 알림은 배치당 1건으로 묶는다.
 
       - id: privacy-guard
         lane: worker
@@ -326,8 +326,9 @@ flows:
         lane: worker
         to: [broker, db]
         title: 시세·기준표 일괄 조회
-        desc: 계좌별 현재가(그 계좌 증권사)·전일종가(공용 시세)와 PRIVACY 기준표를 거래일 기준으로 한 번에 조회한다.
-        code: [TradingPriceFetcher#loadPriceContext, BrokerPricePort#currentPrices, MarketDataClient#closesBefore]
+        desc: 계좌별 현재가(그 계좌 증권사)·전일종가(공용 시세의 직전 미국 세션 봉)와 PRIVACY 기준표를 거래일 기준으로 한 번에 조회한다.
+        code: [TradingPriceFetcher#loadPriceContext, BrokerPricePort#currentPrices, MarketDataClient#closesOn]
+        fail: 마감 배치와 같다 — 현재가가 끝내 없는 INFINITE·PRIVACY·VR 전략은 개장 배치에서 빼고 사용자에게 알린다(개장 주문이 없는 PRIVACY는 알림 생략).
 
       - id: privacy-guard
         lane: worker

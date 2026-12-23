@@ -82,7 +82,7 @@ public class MarketDataClient {
             // 최근 세션에 end를 주면 무료 키는 403이다 — end 없이 받아 봉 날짜로 고른다
             Map<String, List<Bar>> bars = fetchBars(symbols(missing), usSessionDate, null, DailyCandleQuery.Adjustment.RAW, false, null);
             return pickPerTicker(missing, bars, list -> list.stream()
-                    .filter(bar -> bar.date().equals(usSessionDate)).findFirst().map(Bar::toCandle).orElse(null));
+                    .filter(bar -> bar.date().equals(usSessionDate)).findFirst().filter(Bar::hasClose).map(Bar::toCandle).orElse(null));
         });
     }
 
@@ -103,7 +103,7 @@ public class MarketDataClient {
             return pickPerTicker(missing, bars, list -> list.stream()
                     .filter(bar -> bar.date().isBefore(usSessionDate))
                     .filter(bar -> !(todayUnsettled && bar.date().equals(nyToday)))
-                    .max(Comparator.comparing(Bar::date)).map(Bar::c).orElse(null));
+                    .max(Comparator.comparing(Bar::date)).filter(Bar::hasClose).map(Bar::c).orElse(null));
         });
     }
 
@@ -113,7 +113,7 @@ public class MarketDataClient {
         return cachedPerTicker("closeOn", usDate, tickers, settled ? SESSION_VALUE_TTL : Duration.ZERO, missing -> {
             Map<String, List<Bar>> bars = fetchBars(symbols(missing), usDate, null, DailyCandleQuery.Adjustment.SPLIT, false, null);
             return pickPerTicker(missing, bars, list -> list.stream()
-                    .filter(bar -> bar.date().equals(usDate)).findFirst().map(Bar::c).orElse(null));
+                    .filter(bar -> bar.date().equals(usDate)).findFirst().filter(Bar::hasClose).map(Bar::c).orElse(null));
         });
     }
 
@@ -185,6 +185,7 @@ public class MarketDataClient {
         if (query.count() == null) {
             return fetchBars(symbol, query.from(), end, query.adjustment(), false, null).getOrDefault(symbol, List.of()).stream()
                     .filter(bar -> query.to() == null || !bar.date().isAfter(query.to()))
+                    .filter(Bar::hasClose)
                     .map(Bar::toCandle).toList();
         }
         // 최근 N개: 내림차순으로 N개만 받아 뒤집는다. 시작일은 거래일이 달력일의 절반을 넘는다는 여유로 잡는다
@@ -195,6 +196,7 @@ public class MarketDataClient {
         return fetchBars(symbol, start, end, query.adjustment(), true, query.count() + (dropOpenBar ? 1 : 0)).getOrDefault(symbol, List.of()).stream()
                 .filter(bar -> query.to() == null || !bar.date().isAfter(query.to()))
                 .filter(bar -> !dropOpenBar || !bar.date().equals(today))
+                .filter(Bar::hasClose)
                 .limit(query.count())
                 .sorted(Comparator.comparing(Bar::date))
                 .map(Bar::toCandle).toList();
@@ -318,6 +320,14 @@ public class MarketDataClient {
         // 일봉 시각은 뉴욕 자정이다 — 미국 세션일로 읽는다
         LocalDate date() {
             return Instant.parse(t).atZone(TimeZones.NY).toLocalDate();
+        }
+
+        // 종가가 없거나 0 이하인 봉은 값 없음으로 본다 — 0원이 전일종가·확정 종가로 계산에 들어가지 않게.
+        // 봉을 고른 뒤에 판정한다(먼저 버리면 더 오래된 봉이 전일종가로 조용히 쓰인다)
+        boolean hasClose() {
+            if (c != null && c.signum() > 0) return true;
+            log.warn("[시세] 종가 없는 봉 무시 — 시각 {}, 종가 {}", t, c);
+            return false;
         }
 
         BrokerCandle toCandle() {
