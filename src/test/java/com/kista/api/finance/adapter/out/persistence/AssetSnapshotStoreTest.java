@@ -1,10 +1,10 @@
 package com.kista.api.finance.adapter.out.persistence;
 
-import com.kista.shared.support.DataJpaTestBase;
 import com.kista.api.finance.domain.model.AssetClass;
-import com.kista.api.finance.domain.model.FinanceScope;
 import com.kista.api.finance.domain.model.AssetSnapshot;
+import com.kista.api.finance.domain.model.FinanceScope;
 import com.kista.api.finance.domain.model.Market;
+import com.kista.shared.support.DataJpaTestBase;
 import jakarta.persistence.EntityManager;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -19,16 +19,16 @@ import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-@Import({AssetSnapshotPersistenceAdapter.class})
+@Import({AssetSnapshotStore.class})
 @Execution(ExecutionMode.SAME_THREAD)
-class AssetSnapshotPersistenceAdapterTest extends DataJpaTestBase {
+class AssetSnapshotStoreTest extends DataJpaTestBase {
 
     // V13 시드값 — 시스템 카테고리 (ASSET L1) '투자'
     private static final UUID CATEGORY_ASSET = UUID.fromString("f1000000-0000-4000-8000-000000000403");
 
     @Autowired JdbcTemplate jdbcTemplate;
     @Autowired EntityManager entityManager;
-    @Autowired AssetSnapshotPersistenceAdapter adapter;
+    @Autowired AssetSnapshotStore adapter;
 
     private UUID userId;
     private UUID otherUserId;

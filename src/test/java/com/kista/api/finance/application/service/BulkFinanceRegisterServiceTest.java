@@ -1,18 +1,18 @@
 package com.kista.api.finance.application.service;
 
+import com.kista.api.finance.adapter.out.persistence.AssetSnapshotStore;
+import com.kista.api.finance.adapter.out.persistence.FinanceCategoryStore;
+import com.kista.api.finance.adapter.out.persistence.FinanceGroupStore;
+import com.kista.api.finance.adapter.out.persistence.FinanceTransactionStore;
 import com.kista.api.finance.domain.model.AssetClass;
 import com.kista.api.finance.domain.model.AssetSnapshotCommand;
-import com.kista.api.finance.domain.model.BulkFinanceRegisterResult;
 import com.kista.api.finance.domain.model.BulkFinanceRegisterResult.FailedItem;
 import com.kista.api.finance.domain.model.BulkFinanceRegisterResult.FailureCode;
 import com.kista.api.finance.domain.model.BulkFinanceRegisterResult.Kind;
+import com.kista.api.finance.domain.model.BulkFinanceRegisterResult;
 import com.kista.api.finance.domain.model.FinanceTransactionCommand;
 import com.kista.api.finance.domain.model.Market;
 import com.kista.api.finance.domain.model.MonthlyClosing;
-import com.kista.api.finance.application.port.output.AssetSnapshotPort;
-import com.kista.api.finance.application.port.output.FinanceCategoryPort;
-import com.kista.api.finance.application.port.output.FinanceGroupPort;
-import com.kista.api.finance.application.port.output.FinanceTransactionPort;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
@@ -38,7 +38,7 @@ class BulkFinanceRegisterServiceTest {
 
     private AssetSnapshotService assetSnapshotService;
     private FinanceTransactionService financeTransactionService;
-    private FinanceGroupPort financeGroupPort;
+    private FinanceGroupStore financeGroupStore;
     private BulkFinanceRegisterService service;
 
     private final UUID userId = UUID.randomUUID();
@@ -48,9 +48,9 @@ class BulkFinanceRegisterServiceTest {
     void setUp() {
         assetSnapshotService = mock(AssetSnapshotService.class);
         financeTransactionService = mock(FinanceTransactionService.class);
-        financeGroupPort = mock(FinanceGroupPort.class);
-        service = new BulkFinanceRegisterService(assetSnapshotService, financeTransactionService, financeGroupPort,
-                mock(AssetSnapshotPort.class), mock(FinanceTransactionPort.class), mock(FinanceCategoryPort.class), mock(AssetSnapshotQueryService.class));
+        financeGroupStore = mock(FinanceGroupStore.class);
+        service = new BulkFinanceRegisterService(assetSnapshotService, financeTransactionService, financeGroupStore,
+                mock(AssetSnapshotStore.class), mock(FinanceTransactionStore.class), mock(FinanceCategoryStore.class), mock(AssetSnapshotQueryService.class));
     }
 
     private AssetSnapshotCommand asset(String memo) {
@@ -100,7 +100,7 @@ class BulkFinanceRegisterServiceTest {
 
     @Test
     void shareToGroup_true_그룹소속이면_각_항목을_shareToGroup_true로_생성한다() {
-        when(financeGroupPort.findCurrentGroupId(userId)).thenReturn(Optional.of(groupId));
+        when(financeGroupStore.findCurrentGroupId(userId)).thenReturn(Optional.of(groupId));
 
         BulkFinanceRegisterResult result = service.register(
                 userId, true, List.of(asset("자산1")), List.of(tx("거래1")));
@@ -114,7 +114,7 @@ class BulkFinanceRegisterServiceTest {
 
     @Test
     void shareToGroup_true_무그룹유저면_아무것도_생성하지_않고_예외() {
-        when(financeGroupPort.findCurrentGroupId(userId)).thenReturn(Optional.empty());
+        when(financeGroupStore.findCurrentGroupId(userId)).thenReturn(Optional.empty());
 
         assertThatThrownBy(() -> service.register(userId, true, List.of(asset("자산1")), List.of(tx("거래1"))))
                 .isInstanceOf(IllegalStateException.class)
@@ -130,12 +130,12 @@ class BulkFinanceRegisterServiceTest {
 
         assertThat(result.assetSuccessCount()).isEqualTo(1);
         verify(assetSnapshotService, times(1)).createCarriedOver(eq(userId), eq(false), any());
-        verify(financeGroupPort, never()).findCurrentGroupId(any());
+        verify(financeGroupStore, never()).findCurrentGroupId(any());
     }
 
     @Test
     void 한_항목의_create가_실패해도_나머지_거래는_등록되고_failures로_수집된다() {
-        when(financeGroupPort.findCurrentGroupId(userId)).thenReturn(Optional.of(groupId));
+        when(financeGroupStore.findCurrentGroupId(userId)).thenReturn(Optional.of(groupId));
         doThrow(new IllegalStateException("이미 다른 그룹에 공유된 항목입니다"))
                 .when(financeTransactionService).create(eq(userId), eq(true), argThat(c -> c.memo().equals("거래1")));
 

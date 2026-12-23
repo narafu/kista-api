@@ -17,7 +17,7 @@ interface FinanceCategoryJpaRepository extends JpaRepository<FinanceCategoryEnti
     // 3-way 매칭: 시스템 전역(user_id IS NULL AND group_id IS NULL) ∪ 내 개인(user_id = :userId AND group_id IS NULL)
     // ∪ 내 그룹(group_id = :currentGroupId). "(group_id IS NULL OR group_id = :groupId)" 형태는 새 모델에서
     // 전 사용자의 개인 카테고리(group_id NULL)를 전원에게 노출시키는 데이터 유출 버그라 반드시 이 3-way로 유지한다.
-    // type은 nullable 파라미터라 네이티브 쿼리(package-info) — enum 바인딩 모호성을 피하려 String으로 받아 어댑터가 type.name()을 넘긴다.
+    // type은 nullable 파라미터라 네이티브 쿼리(package-info) — enum 바인딩 모호성을 피하려 String으로 받아 FinanceCategoryStore가 type.name()을 넘긴다.
     @Query(nativeQuery = true, value = "SELECT * FROM finance.finance_categories WHERE deleted_at IS NULL AND (" +
             "(user_id IS NULL AND group_id IS NULL) " +
             "OR (user_id = :userId AND group_id IS NULL) " +

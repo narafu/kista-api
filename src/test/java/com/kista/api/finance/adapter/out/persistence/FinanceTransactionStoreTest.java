@@ -1,6 +1,5 @@
 package com.kista.api.finance.adapter.out.persistence;
 
-import com.kista.shared.support.DataJpaTestBase;
 import com.kista.api.finance.domain.model.FinanceCategory;
 import com.kista.api.finance.domain.model.FinanceScope;
 import com.kista.api.finance.domain.model.FinanceTransaction;
@@ -9,6 +8,7 @@ import com.kista.api.finance.domain.model.FinanceTransactionPageQuery;
 import com.kista.api.finance.domain.model.FinanceTransactionPageRow;
 import com.kista.api.finance.domain.model.FinanceTransactionSort;
 import com.kista.api.finance.domain.model.LedgerActivity;
+import com.kista.shared.support.DataJpaTestBase;
 import jakarta.persistence.EntityManager;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -27,9 +27,9 @@ import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-@Import({FinanceTransactionPersistenceAdapter.class})
+@Import({FinanceTransactionStore.class})
 @Execution(ExecutionMode.SAME_THREAD)
-class FinanceTransactionPersistenceAdapterTest extends DataJpaTestBase {
+class FinanceTransactionStoreTest extends DataJpaTestBase {
 
     // V13 시드값 — 시스템 카테고리 (EXPENSE L1) 두 개
     private static final UUID CATEGORY_A = UUID.fromString("f1000000-0000-4000-8000-000000000201"); // 주거비
@@ -37,7 +37,7 @@ class FinanceTransactionPersistenceAdapterTest extends DataJpaTestBase {
 
     @Autowired JdbcTemplate jdbcTemplate;
     @Autowired EntityManager entityManager;
-    @Autowired FinanceTransactionPersistenceAdapter adapter;
+    @Autowired FinanceTransactionStore adapter;
 
     private UUID userId;
     private UUID otherUserId;

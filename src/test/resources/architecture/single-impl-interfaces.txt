@@ -9,14 +9,7 @@ com.kista.api.benchmark.application.port.output.HousingBenchmarkPricePort
 com.kista.api.benchmark.application.port.output.HousingPriceIndexPort
 com.kista.api.benchmark.application.port.output.IndexPriceFeedPort
 com.kista.api.benchmark.application.port.output.IndexPricePort
-com.kista.api.finance.application.port.output.AssetSnapshotPort
-com.kista.api.finance.application.port.output.FinanceAccountPort
-com.kista.api.finance.application.port.output.FinanceBudgetPort
-com.kista.api.finance.application.port.output.FinanceCategoryPort
-com.kista.api.finance.application.port.output.FinanceGroupPort
 com.kista.api.finance.application.port.output.FinanceMemberPort
-com.kista.api.finance.application.port.output.FinanceTransactionPort
-com.kista.api.finance.application.port.output.MonthlyClosingPort
 com.kista.api.market.application.port.output.CnnFearGreedPort
 com.kista.api.market.application.port.output.FearGreedSnapshotPort
 com.kista.api.notify.application.port.output.FcmDeviceTokenPort

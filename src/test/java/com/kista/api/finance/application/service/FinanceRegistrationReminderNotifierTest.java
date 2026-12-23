@@ -1,11 +1,11 @@
 package com.kista.api.finance.application.service;
 
+import com.kista.api.finance.adapter.out.persistence.FinanceGroupStore;
+import com.kista.api.finance.adapter.out.persistence.FinanceTransactionStore;
 import com.kista.api.finance.application.event.FinanceRegistrationReminderDueEvent;
-import com.kista.api.finance.application.port.output.FinanceGroupPort;
 import com.kista.api.finance.application.port.output.FinanceMemberPort;
-import com.kista.api.finance.application.port.output.FinanceTransactionPort;
-import com.kista.api.finance.domain.model.LedgerActivity;
 import com.kista.api.finance.domain.model.FinanceScope;
+import com.kista.api.finance.domain.model.LedgerActivity;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.springframework.context.ApplicationEventPublisher;
@@ -31,11 +31,11 @@ class FinanceRegistrationReminderNotifierTest {
     private static final LocalDate TO = LocalDate.of(2026, 8, 31);
 
     private final FinanceMemberPort financeMemberPort = mock(FinanceMemberPort.class);
-    private final FinanceGroupPort financeGroupPort = mock(FinanceGroupPort.class);
-    private final FinanceTransactionPort financeTransactionPort = mock(FinanceTransactionPort.class);
+    private final FinanceGroupStore financeGroupStore = mock(FinanceGroupStore.class);
+    private final FinanceTransactionStore financeTransactionStore = mock(FinanceTransactionStore.class);
     private final ApplicationEventPublisher eventPublisher = mock(ApplicationEventPublisher.class);
     private final FinanceRegistrationReminderNotifier notifier = new FinanceRegistrationReminderNotifier(
-            financeMemberPort, financeGroupPort, financeTransactionPort, eventPublisher);
+            financeMemberPort, financeGroupStore, financeTransactionStore, eventPublisher);
 
     @Test
     void 가계부를_쓰는데_이번달_등록이_없는_유저에게만_알림을_요청한다() {
@@ -45,12 +45,12 @@ class FinanceRegistrationReminderNotifierTest {
         UUID groupMember = UUID.randomUUID();  // 그룹 소속 — 그룹 장부로 조회
         UUID groupId = UUID.randomUUID();
         when(financeMemberPort.activeMemberIds()).thenReturn(List.of(registered, missing, neverUsed, groupMember));
-        when(financeGroupPort.findCurrentGroupId(any())).thenReturn(Optional.empty());
-        when(financeGroupPort.findCurrentGroupId(groupMember)).thenReturn(Optional.of(groupId));
-        when(financeTransactionPort.ledgerActivity(new FinanceScope(registered, null), FROM, TO)).thenReturn(new LedgerActivity(true, true));
-        when(financeTransactionPort.ledgerActivity(new FinanceScope(missing, null), FROM, TO)).thenReturn(new LedgerActivity(true, false));
-        when(financeTransactionPort.ledgerActivity(new FinanceScope(neverUsed, null), FROM, TO)).thenReturn(new LedgerActivity(false, false));
-        when(financeTransactionPort.ledgerActivity(new FinanceScope(groupMember, groupId), FROM, TO)).thenReturn(new LedgerActivity(true, true));
+        when(financeGroupStore.findCurrentGroupId(any())).thenReturn(Optional.empty());
+        when(financeGroupStore.findCurrentGroupId(groupMember)).thenReturn(Optional.of(groupId));
+        when(financeTransactionStore.ledgerActivity(new FinanceScope(registered, null), FROM, TO)).thenReturn(new LedgerActivity(true, true));
+        when(financeTransactionStore.ledgerActivity(new FinanceScope(missing, null), FROM, TO)).thenReturn(new LedgerActivity(true, false));
+        when(financeTransactionStore.ledgerActivity(new FinanceScope(neverUsed, null), FROM, TO)).thenReturn(new LedgerActivity(false, false));
+        when(financeTransactionStore.ledgerActivity(new FinanceScope(groupMember, groupId), FROM, TO)).thenReturn(new LedgerActivity(true, true));
 
         notifier.notifyUsersWithoutThisMonthRegistration(YearMonth.of(2026, 8));
 
@@ -67,9 +67,9 @@ class FinanceRegistrationReminderNotifierTest {
         UUID broken = UUID.randomUUID();
         UUID missing = UUID.randomUUID();
         when(financeMemberPort.activeMemberIds()).thenReturn(List.of(broken, missing));
-        when(financeGroupPort.findCurrentGroupId(any())).thenReturn(Optional.empty());
-        when(financeTransactionPort.ledgerActivity(argThat(scope -> scope != null && scope.userId().equals(broken)), any(), any())).thenThrow(new IllegalStateException("DB 오류입니다."));
-        when(financeTransactionPort.ledgerActivity(new FinanceScope(missing, null), FROM, TO)).thenReturn(new LedgerActivity(true, false));
+        when(financeGroupStore.findCurrentGroupId(any())).thenReturn(Optional.empty());
+        when(financeTransactionStore.ledgerActivity(argThat(scope -> scope != null && scope.userId().equals(broken)), any(), any())).thenThrow(new IllegalStateException("DB 오류입니다."));
+        when(financeTransactionStore.ledgerActivity(new FinanceScope(missing, null), FROM, TO)).thenReturn(new LedgerActivity(true, false));
 
         notifier.notifyUsersWithoutThisMonthRegistration(YearMonth.of(2026, 8));
 

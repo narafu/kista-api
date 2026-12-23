@@ -36,7 +36,7 @@ public record FinanceBudget(
     }
 
     // finance_budgets_group_no_overlap/finance_budgets_personal_no_overlap EXCLUDE 제약 위반을
-    // 어댑터가 이 예외로 변환 → 컨트롤러에서 409 매핑
+    // FinanceBudgetStore가 이 예외로 변환 → 컨트롤러에서 409 매핑
     public static class OverlappingPeriodException extends RuntimeException {
         public OverlappingPeriodException(String message) {
             super(message);

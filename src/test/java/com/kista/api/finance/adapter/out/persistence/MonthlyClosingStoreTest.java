@@ -1,8 +1,8 @@
 package com.kista.api.finance.adapter.out.persistence;
 
-import com.kista.shared.support.DataJpaTestBase;
-import com.kista.api.finance.domain.model.MonthlyClosing;
 import com.kista.api.finance.domain.model.FinanceScope;
+import com.kista.api.finance.domain.model.MonthlyClosing;
+import com.kista.shared.support.DataJpaTestBase;
 import jakarta.persistence.EntityManager;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -17,13 +17,13 @@ import java.util.UUID;
 import static org.assertj.core.api.Assertions.assertThat;
 
 // (group_id, month)/(user_id, month) 유니크 partial index 위 네이티브 upsert 검증 — race 없는 in-place 갱신이 핵심
-@Import(FinanceMonthlyClosingPersistenceAdapter.class)
+@Import(MonthlyClosingStore.class)
 @Execution(ExecutionMode.SAME_THREAD)
-class FinanceMonthlyClosingPersistenceAdapterTest extends DataJpaTestBase {
+class MonthlyClosingStoreTest extends DataJpaTestBase {
 
     @Autowired JdbcTemplate jdbcTemplate;
     @Autowired EntityManager entityManager;
-    @Autowired FinanceMonthlyClosingPersistenceAdapter adapter;
+    @Autowired MonthlyClosingStore adapter;
 
     private UUID userId;
     private UUID groupId;
@@ -59,7 +59,7 @@ class FinanceMonthlyClosingPersistenceAdapterTest extends DataJpaTestBase {
         assertThat(result.completed()).isTrue();
         assertThat(result.userId()).isEqualTo(userId); // 소유자 축 — 마감 해제해도 null로 되돌지 않는다
         assertThat(result.closedAt()).isNotNull();
-        // native upsert도 DB 기본값(v4) 대신 어댑터가 넘긴 v7 PK로 저장된다
+        // native upsert도 DB 기본값(v4) 대신 Store가 넘긴 v7 PK로 저장된다
         assertThat(result.id().version()).isEqualTo(7);
     }
 
@@ -77,7 +77,7 @@ class FinanceMonthlyClosingPersistenceAdapterTest extends DataJpaTestBase {
         assertThat(result.closedAt()).isNull();
     }
 
-    // groupId=null(개인 마감) 경로 — 어댑터가 upsertPersonal로 분기해야 한다
+    // groupId=null(개인 마감) 경로 — Store가 upsertPersonal로 분기해야 한다
     @Test
     void upsert_personal_nullGroupId_updatesInPlace_notDuplicateKey() {
         adapter.upsert(null, userId, "2026-08", true);

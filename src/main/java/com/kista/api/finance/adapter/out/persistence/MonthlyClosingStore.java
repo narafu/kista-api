@@ -1,8 +1,7 @@
 package com.kista.api.finance.adapter.out.persistence;
 
-import com.kista.api.finance.domain.model.MonthlyClosing;
 import com.kista.api.finance.domain.model.FinanceScope;
-import com.kista.api.finance.application.port.output.MonthlyClosingPort;
+import com.kista.api.finance.domain.model.MonthlyClosing;
 import com.kista.shared.platform.persistence.UuidV7;
 import lombok.AccessLevel;
 import lombok.RequiredArgsConstructor;
@@ -14,18 +13,18 @@ import java.util.UUID;
 
 @Component
 @RequiredArgsConstructor(access = AccessLevel.PACKAGE)
-public class FinanceMonthlyClosingPersistenceAdapter implements MonthlyClosingPort {
+public class MonthlyClosingStore {
 
     private final FinanceMonthlyClosingJpaRepository jpaRepository;
 
-    @Override
+    // 내 개인 마감 행 ∪ 현재 그룹 마감 행(scope.groupId()는 무그룹 유저면 null — 개인 행만). 월별 합치기는 서비스가 한다.
     public List<MonthlyClosing> findActiveScope(FinanceScope scope) {
         return jpaRepository.findActiveScope(scope.userId(), scope.groupId()).stream()
                 .map(FinanceMonthlyClosingEntity::toDomain)
                 .toList();
     }
 
-    @Override
+    // (group_id, month) 유니크 제약 위 upsert — ON CONFLICT로 race 없이 처리
     public MonthlyClosing upsert(UUID groupId, UUID userId, String month, boolean completed) {
         // group_id null 여부에 따라 서로 다른 partial unique index를 대상으로 하는 upsert로 분기한다
         // (finance_monthly_closings는 group_id IS NOT NULL/IS NULL 두 개의 partial unique index를 갖는다).
@@ -44,7 +43,8 @@ public class FinanceMonthlyClosingPersistenceAdapter implements MonthlyClosingPo
                 .orElseThrow(() -> new NoSuchElementException("월 마감 upsert 직후 조회 실패: " + userId + "/" + month));
     }
 
-    @Override
+    // groupId의 그룹 마감 행 또는 userId의 개인 마감 행 중 하나라도 completed면 true(합집합). null인 축은 보지 않고,
+    // 행이 없으면 false. 어느 축을 넘길지는 MonthlyClosingGuard가 기록의 장부로 정한다.
     public boolean isMonthClosed(UUID groupId, UUID userId, String month) {
         // 그룹 마감 행 또는 개인 마감 행 — 합집합(null인 축은 보지 않는다)
         boolean groupClosed = groupId != null && jpaRepository.findByGroupIdAndMonth(groupId, month)

@@ -1,11 +1,11 @@
 package com.kista.api.finance.application.service;
 
-import com.kista.api.finance.application.port.output.AssetSnapshotPort;
-import com.kista.api.finance.application.port.output.FinanceAccountPort;
-import com.kista.api.finance.application.port.output.FinanceBudgetPort;
-import com.kista.api.finance.application.port.output.FinanceCategoryPort;
-import com.kista.api.finance.application.port.output.FinanceGroupPort;
-import com.kista.api.finance.application.port.output.FinanceTransactionPort;
+import com.kista.api.finance.adapter.out.persistence.AssetSnapshotStore;
+import com.kista.api.finance.adapter.out.persistence.FinanceAccountStore;
+import com.kista.api.finance.adapter.out.persistence.FinanceBudgetStore;
+import com.kista.api.finance.adapter.out.persistence.FinanceCategoryStore;
+import com.kista.api.finance.adapter.out.persistence.FinanceGroupStore;
+import com.kista.api.finance.adapter.out.persistence.FinanceTransactionStore;
 import com.kista.api.finance.domain.model.FinanceGroup;
 import com.kista.api.finance.domain.model.FinanceGroupMember;
 import com.kista.api.finance.domain.model.GroupHandover;
@@ -32,12 +32,12 @@ import static org.mockito.Mockito.when;
 @DisplayName("FinanceUserDataEraseService 단위 테스트")
 class FinanceUserDataEraseServiceTest {
 
-    @Mock FinanceTransactionPort financeTransactionPort;
-    @Mock AssetSnapshotPort assetSnapshotPort;
-    @Mock FinanceAccountPort financeAccountPort;
-    @Mock FinanceCategoryPort financeCategoryPort;
-    @Mock FinanceBudgetPort financeBudgetPort;
-    @Mock FinanceGroupPort financeGroupPort;
+    @Mock FinanceTransactionStore financeTransactionStore;
+    @Mock AssetSnapshotStore assetSnapshotStore;
+    @Mock FinanceAccountStore financeAccountStore;
+    @Mock FinanceCategoryStore financeCategoryStore;
+    @Mock FinanceBudgetStore financeBudgetStore;
+    @Mock FinanceGroupStore financeGroupStore;
 
     @InjectMocks FinanceUserDataEraseService service;
 
@@ -55,82 +55,82 @@ class FinanceUserDataEraseServiceTest {
     @Test
     @DisplayName("userId 단위로 재무 기록을 정리하고, 그룹 통째 삭제 대신 멤버십만 정리한다")
     void onUserDeleted_scopesFinanceCleanupByUserId() {
-        when(financeGroupPort.findByMemberUserId(userId)).thenReturn(List.of());
+        when(financeGroupStore.findByMemberUserId(userId)).thenReturn(List.of());
 
         fire();
 
-        verify(financeTransactionPort).softDeleteByUserId(userId);
-        verify(assetSnapshotPort).softDeleteByUserId(userId);
-        verify(financeAccountPort).softDeleteByUserId(userId);
-        verify(financeCategoryPort).softDeleteByUserId(userId);
-        verify(financeBudgetPort).deleteByUserId(userId);
+        verify(financeTransactionStore).softDeleteByUserId(userId);
+        verify(assetSnapshotStore).softDeleteByUserId(userId);
+        verify(financeAccountStore).softDeleteByUserId(userId);
+        verify(financeCategoryStore).softDeleteByUserId(userId);
+        verify(financeBudgetStore).deleteByUserId(userId);
     }
 
     @Test
     @DisplayName("마지막 멤버가 탈퇴하면(남은 활성 멤버 0명) 그룹도 소프트 삭제된다")
     void onUserDeleted_lastMemberOfGroup_softDeletesGroup() {
-        when(financeGroupPort.findByMemberUserId(userId)).thenReturn(List.of(sharedGroup()));
-        when(financeGroupPort.findRole(groupId, userId)).thenReturn(Optional.of(FinanceGroup.MemberRole.OWNER));
-        when(financeGroupPort.findActiveMembers(groupId)).thenReturn(List.of());
+        when(financeGroupStore.findByMemberUserId(userId)).thenReturn(List.of(sharedGroup()));
+        when(financeGroupStore.findRole(groupId, userId)).thenReturn(Optional.of(FinanceGroup.MemberRole.OWNER));
+        when(financeGroupStore.findActiveMembers(groupId)).thenReturn(List.of());
 
         fire();
 
-        verify(financeGroupPort).softDeleteMembership(groupId, userId);
-        verify(financeGroupPort).softDelete(groupId);
-        verify(financeGroupPort, never()).updateMemberRole(any(), any(), any());
+        verify(financeGroupStore).softDeleteMembership(groupId, userId);
+        verify(financeGroupStore).softDelete(groupId);
+        verify(financeGroupStore, never()).updateMemberRole(any(), any(), any());
     }
 
     @Test
     @DisplayName("탈퇴 사용자가 유일한 OWNER였고 다른 멤버가 남아 있으면 가장 먼저 합류한 멤버가 새 OWNER로 승격된다")
     void onUserDeleted_soleOwnerWithRemainingMembers_promotesEarliestMember() {
         UUID remainingUserId = UUID.randomUUID();
-        when(financeGroupPort.findByMemberUserId(userId)).thenReturn(List.of(sharedGroup()));
-        when(financeGroupPort.findRole(groupId, userId)).thenReturn(Optional.of(FinanceGroup.MemberRole.OWNER));
-        when(financeGroupPort.findActiveMembers(groupId)).thenReturn(List.of(
+        when(financeGroupStore.findByMemberUserId(userId)).thenReturn(List.of(sharedGroup()));
+        when(financeGroupStore.findRole(groupId, userId)).thenReturn(Optional.of(FinanceGroup.MemberRole.OWNER));
+        when(financeGroupStore.findActiveMembers(groupId)).thenReturn(List.of(
                 new FinanceGroupMember(UUID.randomUUID(), groupId, remainingUserId,
                         FinanceGroup.MemberRole.MEMBER, Instant.now(), null)));
 
         fire();
 
-        verify(financeGroupPort).updateMemberRole(groupId, remainingUserId, FinanceGroup.MemberRole.OWNER);
-        verify(financeGroupPort, never()).softDelete(any());
+        verify(financeGroupStore).updateMemberRole(groupId, remainingUserId, FinanceGroup.MemberRole.OWNER);
+        verify(financeGroupStore, never()).softDelete(any());
     }
 
     @Test
     @DisplayName("탈퇴 사용자가 일반 MEMBER였고 다른 멤버가 남아 있으면 승격도 그룹 삭제도 없다")
     void onUserDeleted_plainMemberWithRemainingMembers_noPromotionNoDeletion() {
         UUID remainingOwnerId = UUID.randomUUID();
-        when(financeGroupPort.findByMemberUserId(userId)).thenReturn(List.of(sharedGroup()));
-        when(financeGroupPort.findRole(groupId, userId)).thenReturn(Optional.of(FinanceGroup.MemberRole.MEMBER));
-        when(financeGroupPort.findActiveMembers(groupId)).thenReturn(List.of(
+        when(financeGroupStore.findByMemberUserId(userId)).thenReturn(List.of(sharedGroup()));
+        when(financeGroupStore.findRole(groupId, userId)).thenReturn(Optional.of(FinanceGroup.MemberRole.MEMBER));
+        when(financeGroupStore.findActiveMembers(groupId)).thenReturn(List.of(
                 new FinanceGroupMember(UUID.randomUUID(), groupId, remainingOwnerId,
                         FinanceGroup.MemberRole.OWNER, Instant.now(), null)));
 
         fire();
 
-        verify(financeGroupPort, never()).updateMemberRole(any(), any(), any());
-        verify(financeGroupPort, never()).softDelete(any());
+        verify(financeGroupStore, never()).updateMemberRole(any(), any(), any());
+        verify(financeGroupStore, never()).softDelete(any());
     }
 
     @Test
     @DisplayName("멤버십 정리·승계 → 그룹 구조 데이터 OWNER 이관 → 입력자 기준 정리 순서로 실행한다")
     void onUserDeleted_reassignsGroupStructureAfterSuccessionBeforeDeletion() {
-        when(financeGroupPort.findByMemberUserId(userId)).thenReturn(List.of(sharedGroup()));
-        when(financeGroupPort.findRole(groupId, userId)).thenReturn(Optional.of(FinanceGroup.MemberRole.OWNER));
-        when(financeGroupPort.findActiveMembers(groupId)).thenReturn(List.of(
+        when(financeGroupStore.findByMemberUserId(userId)).thenReturn(List.of(sharedGroup()));
+        when(financeGroupStore.findRole(groupId, userId)).thenReturn(Optional.of(FinanceGroup.MemberRole.OWNER));
+        when(financeGroupStore.findActiveMembers(groupId)).thenReturn(List.of(
                 new FinanceGroupMember(UUID.randomUUID(), groupId, UUID.randomUUID(), FinanceGroup.MemberRole.MEMBER, Instant.now(), null)));
         GroupHandover handover = new GroupHandover(groupId, userId, UUID.randomUUID());
-        when(financeGroupPort.findHandovers(userId)).thenReturn(List.of(handover));
+        when(financeGroupStore.findHandovers(userId)).thenReturn(List.of(handover));
 
         fire();
 
-        InOrder order = inOrder(financeGroupPort, financeCategoryPort, financeAccountPort, financeBudgetPort);
-        order.verify(financeGroupPort).updateMemberRole(any(), any(), any());
-        order.verify(financeCategoryPort).reassignGroupOwned(handover);
-        order.verify(financeAccountPort).reassignGroupOwned(handover);
-        order.verify(financeBudgetPort).reassignGroupOwned(handover);
-        order.verify(financeAccountPort).softDeleteByUserId(userId);
-        order.verify(financeCategoryPort).softDeleteByUserId(userId);
-        order.verify(financeBudgetPort).deleteByUserId(userId);
+        InOrder order = inOrder(financeGroupStore, financeCategoryStore, financeAccountStore, financeBudgetStore);
+        order.verify(financeGroupStore).updateMemberRole(any(), any(), any());
+        order.verify(financeCategoryStore).reassignGroupOwned(handover);
+        order.verify(financeAccountStore).reassignGroupOwned(handover);
+        order.verify(financeBudgetStore).reassignGroupOwned(handover);
+        order.verify(financeAccountStore).softDeleteByUserId(userId);
+        order.verify(financeCategoryStore).softDeleteByUserId(userId);
+        order.verify(financeBudgetStore).deleteByUserId(userId);
     }
 }

@@ -1146,7 +1146,7 @@ flows:
           수정은 원래 날짜의 달과 새 날짜의 달 둘 다 확인해, 마감월에서 빼내거나 마감월로 넣는 것도 막는다.
           보는 사람이 아니라 기록의 장부로 판정한다 — 그룹 기록은 그 그룹의 마감, 개인 기록은 소유자의 개인 마감 또는 소유자가 지금 속한 그룹의 마감(둘 중 하나라도 완료면 마감).
           그래서 개인 마감 뒤 그룹에 들어가도 개인 마감이 풀리지 않는다. 신규 등록은 들어갈 장부(그룹 공유면 그룹, 아니면 개인)로 판정한다.
-        code: [MonthlyClosingGuard#verifyMonthOpen, FinanceMonthlyClosingPersistenceAdapter#isMonthClosed]
+        code: [MonthlyClosingGuard#verifyMonthOpen, MonthlyClosingStore#isMonthClosed]
         cond: 거래·자산 쓰기마다
         fail: 마감된 달이면 409(code MONTH_CLOSED) — 화면이 마감 해제 안내를 보여준다. 일괄 등록에서는 그 항목만 실패 목록에 담긴다.
 

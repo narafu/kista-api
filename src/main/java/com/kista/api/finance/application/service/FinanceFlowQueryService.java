@@ -1,17 +1,17 @@
 package com.kista.api.finance.application.service;
 
-import com.kista.api.finance.application.port.output.FinanceBudgetPort;
-import com.kista.api.finance.application.port.output.FinanceCategoryPort;
-import com.kista.api.finance.application.port.output.FinanceGroupPort;
-import com.kista.api.finance.application.port.output.FinanceTransactionPort;
+import com.kista.api.finance.adapter.out.persistence.FinanceBudgetStore;
+import com.kista.api.finance.adapter.out.persistence.FinanceCategoryStore;
+import com.kista.api.finance.adapter.out.persistence.FinanceGroupStore;
+import com.kista.api.finance.adapter.out.persistence.FinanceTransactionStore;
 import com.kista.api.finance.domain.model.BudgetProgress;
 import com.kista.api.finance.domain.model.FinanceBudget;
 import com.kista.api.finance.domain.model.FinanceCategory;
 import com.kista.api.finance.domain.model.FinanceScope;
 import com.kista.api.finance.domain.model.FinanceTransaction;
 import com.kista.api.finance.domain.model.FlowCategoryIndex;
-import com.kista.api.finance.domain.model.FlowPeriod;
 import com.kista.api.finance.domain.model.FlowPeriod.DateRange;
+import com.kista.api.finance.domain.model.FlowPeriod;
 import com.kista.api.finance.domain.model.FlowSummary;
 import com.kista.api.finance.domain.model.FlowTrendPoint;
 import lombok.RequiredArgsConstructor;
@@ -35,10 +35,10 @@ import java.util.stream.Stream;
 @Transactional(readOnly = true)
 public class FinanceFlowQueryService {
 
-    private final FinanceTransactionPort transactionPort;
-    private final FinanceGroupPort financeGroupPort;
-    private final FinanceCategoryPort financeCategoryPort;
-    private final FinanceBudgetPort budgetPort; // 예산 조회(예산 대비 실적)
+    private final FinanceTransactionStore transactionStore;
+    private final FinanceGroupStore financeGroupStore;
+    private final FinanceCategoryStore financeCategoryStore;
+    private final FinanceBudgetStore budgetStore; // 예산 조회(예산 대비 실적)
     private final Clock clock; // 집계의 "오늘" 기준 — 테스트에서 Clock.fixed 주입
 
     // 수입·소비·저축 기간 요약. 월간은 전월 비교, 연간은 전년 비교를 함께 계산한다.
@@ -57,8 +57,8 @@ public class FinanceFlowQueryService {
 
         // 필요한 범위를 한 번에 조회한 뒤 메모리에서 자른다
         List<DateRange> ranges = List.of(range, yearRange, previous);
-        FinanceScope scope = FinanceAccessSupport.scopeOf(userId, financeGroupPort);
-        List<FinanceTransaction> all = transactionPort.findMyScope(scope,
+        FinanceScope scope = FinanceAccessSupport.scopeOf(userId, financeGroupStore);
+        List<FinanceTransaction> all = transactionStore.findMyScope(scope,
                 ranges.stream().map(DateRange::from).min(Comparator.naturalOrder()).orElseThrow(),
                 ranges.stream().map(DateRange::to).max(Comparator.naturalOrder()).orElseThrow());
         FlowCategoryIndex index = FlowCategoryIndex.of(flowCategories(scope, all, List.of()));
@@ -85,11 +85,11 @@ public class FinanceFlowQueryService {
             throw new IllegalArgumentException("조회 기간은 1 이상 120 이하여야 합니다.");
         }
         LocalDate today = LocalDate.now(clock);
-        FinanceScope scope = FinanceAccessSupport.scopeOf(userId, financeGroupPort);
+        FinanceScope scope = FinanceAccessSupport.scopeOf(userId, financeGroupStore);
         LocalDate last = period.buckets(today, 1).getFirst().range().to();
         List<FlowPeriod.Bucket> buckets = range != null ? period.buckets(today, range) : null;
         // 전체 조회는 하한 없이 가져와 가장 오래된 그 유형 거래로 버킷 수를 정한다
-        List<FinanceTransaction> all = transactionPort.findMyScope(scope,
+        List<FinanceTransaction> all = transactionStore.findMyScope(scope,
                 buckets != null ? buckets.getFirst().range().from() : null, last);
         FlowCategoryIndex index = FlowCategoryIndex.of(flowCategories(scope, all, List.of()));
         List<FinanceTransaction> typed = all.stream().filter(typeIs(index, type)).toList();
@@ -117,9 +117,9 @@ public class FinanceFlowQueryService {
         requireFlowType(type);
         LocalDate today = LocalDate.now(clock);
         DateRange range = period.range(today);
-        FinanceScope scope = FinanceAccessSupport.scopeOf(userId, financeGroupPort);
-        List<FinanceTransaction> periodTransactions = transactionPort.findMyScope(scope, range.from(), range.to());
-        List<FinanceBudget> budgets = budgetPort.findMyScope(scope, null, null);
+        FinanceScope scope = FinanceAccessSupport.scopeOf(userId, financeGroupStore);
+        List<FinanceTransaction> periodTransactions = transactionStore.findMyScope(scope, range.from(), range.to());
+        List<FinanceBudget> budgets = budgetStore.findMyScope(scope, null, null);
         // 삭제된 카테고리는 기간 거래가 있을 때만 트리에 들고, 그때만 그 예산도 배정액에 잡힌다(없으면 아래 index에 없어 건너뛴다)
         List<FinanceCategory> categories = flowCategories(scope, periodTransactions, budgets);
         FlowCategoryIndex index = FlowCategoryIndex.of(categories);
@@ -217,7 +217,7 @@ public class FinanceFlowQueryService {
 
     // 범위에서 고를 수 있는 전 유형 카테고리(활성만)
     private List<FinanceCategory> selectable(FinanceScope scope) {
-        return financeCategoryPort.findSelectable(scope, null);
+        return financeCategoryStore.findSelectable(scope, null);
     }
 
     // 집계에 쓸 카테고리 — 선택 가능 카테고리에 기록(거래·예산)이 가리키는 목록 밖 카테고리(삭제된 것, 남의 개인
@@ -230,9 +230,9 @@ public class FinanceFlowQueryService {
         List<FinanceCategory> selectable = selectable(scope);
         Set<UUID> selectableIds = selectable.stream().map(FinanceCategory::id).collect(Collectors.toSet());
         budgets.stream().map(FinanceBudget::categoryId).distinct()
-                .filter(id -> !selectableIds.contains(id) && financeCategoryPort.findActiveById(id).isPresent())
+                .filter(id -> !selectableIds.contains(id) && financeCategoryStore.findActiveById(id).isPresent())
                 .forEach(referenced::add);
-        return new FinanceCategoryLookup(financeCategoryPort, selectable).withAncestorsOf(referenced);
+        return new FinanceCategoryLookup(financeCategoryStore, selectable).withAncestorsOf(referenced);
     }
 
     private Predicate<FinanceTransaction> typeIs(FlowCategoryIndex index, FinanceCategory.Type type) {

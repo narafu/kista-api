@@ -1,9 +1,9 @@
 package com.kista.api.finance.application.service;
 
+import com.kista.api.finance.adapter.out.persistence.FinanceGroupStore;
+import com.kista.api.finance.adapter.out.persistence.FinanceTransactionStore;
 import com.kista.api.finance.application.event.FinanceRegistrationReminderDueEvent;
-import com.kista.api.finance.application.port.output.FinanceGroupPort;
 import com.kista.api.finance.application.port.output.FinanceMemberPort;
-import com.kista.api.finance.application.port.output.FinanceTransactionPort;
 import com.kista.api.finance.domain.model.FinanceScope;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -29,8 +29,8 @@ public class FinanceRegistrationReminderNotifier {
     private static final String BODY_ICON = "📒 "; // 본문 앞 유형 식별 아이콘 — 텔레그램·FCM body 공통(finance 소유)
 
     private final FinanceMemberPort financeMemberPort;          // ACTIVE 사용자 id 목록만 조회 (identity 조회)
-    private final FinanceGroupPort financeGroupPort;
-    private final FinanceTransactionPort financeTransactionPort; // 장부 기록 유무(거래·자산 합산 EXISTS)
+    private final FinanceGroupStore financeGroupStore;
+    private final FinanceTransactionStore financeTransactionStore; // 장부 기록 유무(거래·자산 합산 EXISTS)
     private final ApplicationEventPublisher eventPublisher;     // 리마인더 요청 이벤트 발행
 
     // 대상 월(month) 가계부 등록이 없는 사용자에게 알림 요청 — 트랜잭션 밖 스케쥴러 경로라 구독자는 동기 @EventListener로 받는다
@@ -42,8 +42,8 @@ public class FinanceRegistrationReminderNotifier {
         for (UUID userId : financeMemberPort.activeMemberIds()) {
             // 한 사용자 실패가 나머지 알림을 막지 않게 사용자 단위로 격리한다
             try {
-                FinanceScope scope = FinanceAccessSupport.scopeOf(userId, financeGroupPort);
-                if (financeTransactionPort.ledgerActivity(scope, from, to).needsReminder()) {
+                FinanceScope scope = FinanceAccessSupport.scopeOf(userId, financeGroupStore);
+                if (financeTransactionStore.ledgerActivity(scope, from, to).needsReminder()) {
                     eventPublisher.publishEvent(new FinanceRegistrationReminderDueEvent(userId, REMINDER_TITLE, body));
                 }
             } catch (Exception e) {

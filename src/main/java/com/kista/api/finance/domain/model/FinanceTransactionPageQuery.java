@@ -6,7 +6,7 @@ import java.time.LocalDate;
 import java.util.Set;
 import java.util.UUID;
 
-// 거래 keyset 페이지 조회 조건 — 포트 파라미터
+// 거래 keyset 페이지 조회 조건 — FinanceTransactionStore.findPage 파라미터
 public record FinanceTransactionPageQuery(
         UUID userId, // 요청 사용자
         @Nullable UUID groupId, // 현재 그룹

@@ -1,6 +1,6 @@
 package com.kista.api.finance.application.service;
 
-import com.kista.api.finance.application.port.output.FinanceCategoryPort;
+import com.kista.api.finance.adapter.out.persistence.FinanceCategoryStore;
 import com.kista.api.finance.domain.model.FinanceCategory;
 
 import java.util.Collection;
@@ -15,11 +15,11 @@ import java.util.UUID;
 // 자산 집계와 수입·소비·저축 집계가 같은 규칙을 쓴다 — 카테고리를 지워도 그 기록은 루트까지 이어져 합계에 남는다.
 final class FinanceCategoryLookup {
 
-    private final FinanceCategoryPort categoryPort;
+    private final FinanceCategoryStore categoryStore;
     private final Map<UUID, FinanceCategory> byId = new LinkedHashMap<>(); // 시드 + 보충, 시드 순서 유지
 
-    FinanceCategoryLookup(FinanceCategoryPort categoryPort, Collection<FinanceCategory> selectable) {
-        this.categoryPort = categoryPort;
+    FinanceCategoryLookup(FinanceCategoryStore categoryStore, Collection<FinanceCategory> selectable) {
+        this.categoryStore = categoryStore;
         selectable.forEach(c -> byId.put(c.id(), c));
     }
 
@@ -27,7 +27,7 @@ final class FinanceCategoryLookup {
     FinanceCategory get(UUID id) {
         FinanceCategory found = byId.get(id);
         if (found == null) {
-            found = categoryPort.findByIdOrThrow(id);
+            found = categoryStore.findByIdOrThrow(id);
             byId.put(id, found);
         }
         return found;

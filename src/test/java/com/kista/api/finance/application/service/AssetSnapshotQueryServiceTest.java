@@ -1,16 +1,16 @@
 package com.kista.api.finance.application.service;
 
-import com.kista.api.finance.application.port.output.AssetSnapshotPort;
-import com.kista.api.finance.application.port.output.FinanceAccountPort;
-import com.kista.api.finance.application.port.output.FinanceCategoryPort;
-import com.kista.api.finance.application.port.output.FinanceGroupPort;
+import com.kista.api.finance.adapter.out.persistence.AssetSnapshotStore;
+import com.kista.api.finance.adapter.out.persistence.FinanceAccountStore;
+import com.kista.api.finance.adapter.out.persistence.FinanceCategoryStore;
+import com.kista.api.finance.adapter.out.persistence.FinanceGroupStore;
 import com.kista.api.finance.domain.model.AssetClass;
-import com.kista.api.finance.domain.model.FinanceScope;
 import com.kista.api.finance.domain.model.AssetSnapshot;
 import com.kista.api.finance.domain.model.AssetSnapshotListFilter;
 import com.kista.api.finance.domain.model.AssetSnapshotView;
 import com.kista.api.finance.domain.model.FinanceAccount;
 import com.kista.api.finance.domain.model.FinanceCategory;
+import com.kista.api.finance.domain.model.FinanceScope;
 import com.kista.api.finance.domain.model.Market;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -40,10 +40,10 @@ import static org.mockito.Mockito.when;
 @DisplayName("AssetSnapshotQueryService 자산 목록·표시 보강 단위 테스트")
 class AssetSnapshotQueryServiceTest {
 
-    @Mock AssetSnapshotPort assetSnapshotPort;
-    @Mock FinanceGroupPort financeGroupPort;
-    @Mock FinanceCategoryPort financeCategoryPort;
-    @Mock FinanceAccountPort financeAccountPort;
+    @Mock AssetSnapshotStore assetSnapshotStore;
+    @Mock FinanceGroupStore financeGroupStore;
+    @Mock FinanceCategoryStore financeCategoryStore;
+    @Mock FinanceAccountStore financeAccountStore;
     @InjectMocks AssetSnapshotQueryService service;
 
     private final UUID userId = UUID.randomUUID();
@@ -77,9 +77,9 @@ class AssetSnapshotQueryServiceTest {
     }
 
     private void scope(List<AssetSnapshot> snapshots, FinanceCategory... selectable) {
-        when(financeGroupPort.findCurrentGroupId(userId)).thenReturn(Optional.of(groupId));
-        when(financeCategoryPort.findSelectable(new FinanceScope(userId, groupId), FinanceCategory.Type.ASSET)).thenReturn(List.of(selectable));
-        when(assetSnapshotPort.findMyScope(new FinanceScope(userId, groupId), LocalDate.of(2026, 8, 1), LocalDate.of(2026, 8, 31), null))
+        when(financeGroupStore.findCurrentGroupId(userId)).thenReturn(Optional.of(groupId));
+        when(financeCategoryStore.findSelectable(new FinanceScope(userId, groupId), FinanceCategory.Type.ASSET)).thenReturn(List.of(selectable));
+        when(assetSnapshotStore.findMyScope(new FinanceScope(userId, groupId), LocalDate.of(2026, 8, 1), LocalDate.of(2026, 8, 31), null))
                 .thenReturn(snapshots);
     }
 
@@ -108,24 +108,24 @@ class AssetSnapshotQueryServiceTest {
         UUID bank = UUID.randomUUID();
         scope(List.of(snapshot(us.id(), broker), snapshot(us.id(), broker), snapshot(invest.id(), bank), snapshot(savings.id(), null)),
                 invest, overseas, us, savings);
-        when(financeAccountPort.findAllByIds(Set.of(broker, bank))).thenReturn(List.of(account(broker, "증권"), account(bank, "은행")));
+        when(financeAccountStore.findAllByIds(Set.of(broker, bank))).thenReturn(List.of(account(broker, "증권"), account(bank, "은행")));
 
         List<AssetSnapshotView> views = service.list(userId, filter(null, null, null, null));
 
         assertThat(views).extracting(AssetSnapshotView::accountName).containsExactly("증권", "증권", "은행", null);
         assertThat(views.getFirst().accountInstitution()).isEqualTo("토스증권");
         assertThat(views.getFirst().accountOwner()).isEqualTo("본인");
-        verify(financeCategoryPort, times(1)).findSelectable(any(), any());
-        verify(financeCategoryPort, never()).findByIdOrThrow(any());
-        verify(financeAccountPort, times(1)).findAllByIds(any());
-        verify(financeAccountPort, never()).findByIdOrThrow(any());
+        verify(financeCategoryStore, times(1)).findSelectable(any(), any());
+        verify(financeCategoryStore, never()).findByIdOrThrow(any());
+        verify(financeAccountStore, times(1)).findAllByIds(any());
+        verify(financeAccountStore, never()).findByIdOrThrow(any());
     }
 
     @Test
     @DisplayName("list는 선택 목록 밖(삭제된) 카테고리를 루트까지 보충해 이름을 보인다")
     void list_deletedCategory_fallsBackToLookup() {
         FinanceCategory deletedLeaf = category(UUID.randomUUID(), savings.id(), "지운 예금");
-        when(financeCategoryPort.findByIdOrThrow(deletedLeaf.id())).thenReturn(deletedLeaf);
+        when(financeCategoryStore.findByIdOrThrow(deletedLeaf.id())).thenReturn(deletedLeaf);
         scope(List.of(snapshot(deletedLeaf.id(), null)), invest, savings);
 
         AssetSnapshotView view = service.list(userId, filter(null, null, null, null)).getFirst();
@@ -178,23 +178,23 @@ class AssetSnapshotQueryServiceTest {
     @DisplayName("view는 한 건을 같은 규칙으로 보강한다 — 삭제된 계좌도 이름을 보인다")
     void view_singleSnapshot() {
         UUID accountId = UUID.randomUUID();
-        when(financeCategoryPort.findByIdOrThrow(overseas.id())).thenReturn(overseas);
-        when(financeCategoryPort.findByIdOrThrow(invest.id())).thenReturn(invest);
-        when(financeAccountPort.findAllByIds(Set.of(accountId))).thenReturn(List.of(account(accountId, "토스증권 일반계좌")));
+        when(financeCategoryStore.findByIdOrThrow(overseas.id())).thenReturn(overseas);
+        when(financeCategoryStore.findByIdOrThrow(invest.id())).thenReturn(invest);
+        when(financeAccountStore.findAllByIds(Set.of(accountId))).thenReturn(List.of(account(accountId, "토스증권 일반계좌")));
 
         AssetSnapshotView view = service.view(snapshot(overseas.id(), accountId));
 
         assertThat(view.rootCategoryId()).isEqualTo(invest.id());
         assertThat(view.categoryName()).isEqualTo("해외주식");
         assertThat(view.accountName()).isEqualTo("토스증권 일반계좌");
-        verifyNoInteractions(financeGroupPort);
+        verifyNoInteractions(financeGroupStore);
     }
 
     @Test
     @DisplayName("없는 계좌 id는 404(NoSuchElementException) — FK가 막아 실제로는 없다")
     void view_missingAccount_throwsNotFound() {
         UUID accountId = UUID.randomUUID();
-        when(financeAccountPort.findAllByIds(Set.of(accountId))).thenReturn(List.of());
+        when(financeAccountStore.findAllByIds(Set.of(accountId))).thenReturn(List.of());
 
         assertThatThrownBy(() -> service.view(snapshot(invest.id(), accountId)))
                 .isInstanceOf(NoSuchElementException.class);

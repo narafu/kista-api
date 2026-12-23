@@ -1,7 +1,7 @@
 package com.kista.api.finance.adapter.out.persistence;
 
-import com.kista.shared.support.DataJpaTestBase;
 import com.kista.api.finance.domain.model.FinanceBudget;
+import com.kista.shared.support.DataJpaTestBase;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.parallel.Execution;
@@ -20,16 +20,16 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 // finance_budgets_no_overlap EXCLUDE 제약(§4.1) 실효성 검증 — 이 테스트가 이 파일의 핵심 목적이다.
 // 주의: DataIntegrityViolationException을 유발하는 saveAndFlush 호출은 Postgres 트랜잭션을
 // aborted 상태로 만든다 — 예외를 기대하는 각 테스트는 그 save() 호출을 메서드의 마지막 DB 접촉으로 둔다.
-@Import(FinanceBudgetPersistenceAdapter.class)
+@Import(FinanceBudgetStore.class)
 @Execution(ExecutionMode.SAME_THREAD)
-class FinanceBudgetPersistenceAdapterTest extends DataJpaTestBase {
+class FinanceBudgetStoreTest extends DataJpaTestBase {
 
     // V13 시드값 — 시스템 카테고리 (EXPENSE L1) 두 개, 예산 FK 대상으로만 사용
     private static final UUID CATEGORY_A = UUID.fromString("f1000000-0000-4000-8000-000000000201"); // 주거비
     private static final UUID CATEGORY_B = UUID.fromString("f1000000-0000-4000-8000-000000000202"); // 생활비
 
     @Autowired JdbcTemplate jdbcTemplate;
-    @Autowired FinanceBudgetPersistenceAdapter adapter;
+    @Autowired FinanceBudgetStore adapter;
 
     private UUID userId;
     private UUID otherUserId;
