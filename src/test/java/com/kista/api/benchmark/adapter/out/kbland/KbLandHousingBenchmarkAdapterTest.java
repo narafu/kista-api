@@ -175,7 +175,7 @@ class KbLandHousingBenchmarkAdapterTest {
     }
 
     @Test
-    void fetchAptQteSalePrices_지역_목록이_없으면_빈_목록이다() {
+    void fetchAptQteSalePrices_지역_목록이_없으면_형식_오류로_실패한다() {
         RestClient.Builder builder = RestClient.builder().uriBuilderFactory(KbLandConfig.kbLandUriBuilderFactory("https://data-api.kbland.kr")).requestFactory(KbLandConfig.kbLandRequestFactory()).requestInterceptor(KbLandConfig.kbLandHeaderInterceptor());
         MockRestServiceServer server = MockRestServiceServer.bindTo(builder).build();
         KbLandHousingBenchmarkAdapter adapter = new KbLandHousingBenchmarkAdapter(builder.build(), FixedClockTestConfig.FIXED);
@@ -183,7 +183,9 @@ class KbLandHousingBenchmarkAdapterTest {
                 {"dataHeader": {"resultCode": "10000"}, "dataBody": {"data": {"업데이트일자": "20260715"}}}
                 """, MediaType.APPLICATION_JSON));
 
-        assertThat(adapter.fetchAptQteSalePrices()).isEmpty();
+        assertThatThrownBy(adapter::fetchAptQteSalePrices)
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("데이터리스트 없음");
         server.verify();
     }
 
@@ -302,5 +304,64 @@ class KbLandHousingBenchmarkAdapterTest {
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessageContaining("90000");
         server.verify();
+    }
+
+    private static KbLandHousingBenchmarkAdapter weeklyAdapterResponding(String data) {
+        RestClient.Builder builder = RestClient.builder().uriBuilderFactory(KbLandConfig.kbLandUriBuilderFactory("https://data-api.kbland.kr")).requestFactory(KbLandConfig.kbLandRequestFactory()).requestInterceptor(KbLandConfig.kbLandHeaderInterceptor());
+        MockRestServiceServer server = MockRestServiceServer.bindTo(builder).build();
+        server.expect(requestTo(WEEKLY_INDEX_URL)).andRespond(withSuccess(
+                "{\"dataHeader\": {\"resultCode\": \"10000\"}, \"dataBody\": {\"data\": " + data + "}}",
+                MediaType.APPLICATION_JSON));
+        return new KbLandHousingBenchmarkAdapter(builder.build(), FixedClockTestConfig.FIXED);
+    }
+
+    @Test
+    void fetchWeeklyAptSalePriceIndex_값이_날짜_수와_같으면_변동률을_지수로_저장하지_않고_실패한다() {
+        // 지수 하나가 빠지고 변동률만 남은 꼴 — 예전에는 0.15가 07-20 지수로 저장됐다
+        KbLandHousingBenchmarkAdapter adapter = weeklyAdapterResponding("""
+                {"업데이트일자": "20260803", "날짜리스트": ["20260706", "20260713", "20260720"],
+                 "데이터리스트": [{"지역코드": "1100000000", "지역명": "서울", "dataList": [100.0, 101.5, 0.15]}]}
+                """);
+
+        assertThatThrownBy(() -> adapter.fetchWeeklyAptSalePriceIndex(5))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("region=1100000000")
+                .hasMessageContaining("값 3개, 날짜 3개");
+    }
+
+    @Test
+    void fetchWeeklyAptSalePriceIndex_값이_날짜보다_둘_이상_많으면_한_칸_밀림으로_보고_실패한다() {
+        KbLandHousingBenchmarkAdapter adapter = weeklyAdapterResponding("""
+                {"업데이트일자": "20260803", "날짜리스트": ["20260713", "20260720"],
+                 "데이터리스트": [{"지역코드": "1100000000", "지역명": "서울", "dataList": [100.0, 101.5, 102.75, 0.5]}]}
+                """);
+
+        assertThatThrownBy(() -> adapter.fetchWeeklyAptSalePriceIndex(5))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("값 4개, 날짜 2개");
+    }
+
+    @Test
+    void fetchWeeklyAptSalePriceIndex_날짜리스트가_없으면_형식_오류로_실패한다() {
+        KbLandHousingBenchmarkAdapter adapter = weeklyAdapterResponding("""
+                {"업데이트일자": "20260803",
+                 "데이터리스트": [{"지역코드": "1100000000", "지역명": "서울", "dataList": [100.0, 0.5]}]}
+                """);
+
+        assertThatThrownBy(() -> adapter.fetchWeeklyAptSalePriceIndex(5))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("날짜리스트 없음");
+    }
+
+    @Test
+    void fetchWeeklyAptSalePriceIndex_업데이트일자_형식이_바뀌면_어느_값인지_밝히고_실패한다() {
+        KbLandHousingBenchmarkAdapter adapter = weeklyAdapterResponding("""
+                {"업데이트일자": "2026.08.03", "날짜리스트": ["20260706"],
+                 "데이터리스트": [{"지역코드": "1100000000", "지역명": "서울", "dataList": [100.0, 0.5]}]}
+                """);
+
+        assertThatThrownBy(() -> adapter.fetchWeeklyAptSalePriceIndex(5))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessage("KB Land 주간 아파트 매매가격지수 응답 형식 오류: 업데이트일자=2026.08.03");
     }
 }

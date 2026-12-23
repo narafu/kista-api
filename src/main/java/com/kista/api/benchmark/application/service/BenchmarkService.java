@@ -82,9 +82,8 @@ public class BenchmarkService {
             snappedPoints.add(new InvestmentPoint(surveyDate, asOf.getValue().investmentIndex(), null));
         }
 
-        // 구간에 지수 행이 없어도 라벨은 지역 코드가 아니라 카탈로그 지역명으로 보인다
-        String regionName = indexRows.stream().findFirst().map(HousingPriceIndex::regionName)
-                .orElseGet(() -> catalogRegionName(regionCode));
+        // 라벨은 구간 마지막 행(가장 최근 이름) — KB가 지역명을 바꿔도 옛 이름이 보이지 않게. 행이 없으면 카탈로그 지역명
+        String regionName = indexRows.isEmpty() ? catalogRegionName(regionCode) : indexRows.getLast().regionName();
         LocalDate sourceUpdatedDate = indexRows.stream()
                 .map(HousingPriceIndex::sourceUpdatedDate)
                 .filter(Objects::nonNull)
