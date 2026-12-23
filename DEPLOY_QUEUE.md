@@ -2,7 +2,7 @@
 
 **목적: 각 PC가 자기 PC에서 한 작업을 직접 배포하되, 서로 충돌하지 않게 한다.**
 
-- 마지막 갱신: 2026-12-23 11:55 KST (아이맥)
+- 마지막 갱신: 2026-12-23 12:01 KST (맥북)
 - 운영(origin/main): afa870c0f
 - 모든 PC가 함께 고치는 문서다. 자기 PC가 맡은 배포는 3절에 직접 추가하고 갱신한다.
 - 공개 저장소다. 계좌, 전략 ID, 보유 수량, 운영 조회 결과, 고치지 않은 결함의 자세한 내용은 적지 않는다.
@@ -61,6 +61,7 @@ ui 일정: kista-ui 저장소에서 같은 명령을 실행한다.
 |---|---|---|---|---|---|
 | 1 | 12-23(수) 10:17 | 아이맥 | 완료 | duet/refactor/kbland-weekly-full-index (765111080), duet/fix/kbland-collect-validation (3394ca62d). 슬롯 deploy/1223-kb (7195a2aa2) | 매매와 무관해 먼저 낸다. #9가 앞 브랜치를 품고 있다. |
 | 1-1 | 12-23(수) 11:17 | 아이맥 | 완료 | feat/notification-groups의 d61c8e7c3만. 슬롯 deploy/1223-settings (afa870c0f) | #8-0의 선행 커밋이다. |
+| 1-2 | 12-23(수) 14:17 | 맥북 | 예정 | fix/list-account-no-masking (71bab31a2) | 매매와 무관해 가장 이른 빈 시간에 낸다. API 스펙이 바뀐다. 짝 ui(ui #0-1)는 이 배포 뒤에 나간다. |
 | 2 | 12-24(목) 10:17 | 아이맥 | 예정 | duet/fix/admin-request-validation (05e6cafab), duet/fix/admin-protection (a161d1623), duet/fix/manual-correction-audit-tx (a32c7f8f5), duet/fix/admin-audit-gaps (9f7112329), duet/fix/privacy-edit-validation (fd5faaafa), duet/refactor/admin-query-simplify (38713e04e) | 같은 관리자 영역이라 한 번에 검증한다. 표의 순서대로 병합한다. 짝 ui가 있다. |
 | 3 | 12-24(목) 14:17 | 아이맥 | 예정 | fix/vr-sell-last-rung (21e8e37cb) | 03 없이 단독으로 나갈 수 있다. #11이 품고 있다. |
 | 4 | 12-25(금) 10:17 | 아이맥 | 예정 | duet/fix/calendar-manual-open-vr-start의 a83b3acc4, 0212fe92c, 436ca162a, a1d497655만 | 03 없이 main에 올라가고, 그날 밤 미국이 휴장이다. |
@@ -129,7 +130,7 @@ ui 일정: kista-ui 저장소에서 같은 명령을 실행한다.
 
 | 요청일 | 요청한 곳 | 상태 | 브랜치 (HEAD SHA) | 기준 SHA·품고 있는 브랜치 | 내용과 매매 동작 변경 여부 | 마이그레이션·스펙·짝 ui | 테스트 결과 | 희망 시기와 이유 |
 |---|---|---|---|---|---|---|---|---|
-| 12-23 | 아이맥이 아닌 PC | 작업한 PC가 직접 배포 | fix/list-account-no-masking (71bab31a2) | 688391a54. 품고 있는 브랜치 없음. 고유 커밋 423edbeec, 71bab31a2 | 계좌 목록 응답의 accountNo를 null로 바꾸고, 가계부 계좌에 accountNoMasked와 단건 조회(GET /api/finance/accounts/{id})를 추가한다. 매매 동작 변경 없음 | 마이그레이션 없음. API 스펙 변경 있음. 짝 ui는 kista-ui fix/finance-account-no-masked (1f9db83f, 아직 로컬)이고 이 api가 먼저 나가야 한다. ui 배포 뒤 api 후속 커밋이 하나 더 있다(작성 전) | 작업 세션 보고: 전체 테스트 통과, 별도 리뷰에서 막을 결함 없음. 병합 뒤 OpenApiSpecSnapshotTest를 다시 돌려야 한다. 3절 브랜치와 시험 병합(12-23 10:00)에서 이 브랜치가 고친 파일의 충돌 없음 | 12-23 14:17, 늦으면 가장 이른 빈 슬롯. 매매와 무관하고 운영 ui(4251b883)와 호환된다 |
+| 12-23 | 맥북 | 승인됨(#1-2), 맥북이 직접 배포 | fix/list-account-no-masking (71bab31a2) | 688391a54. 품고 있는 브랜치 없음. 고유 커밋 423edbeec, 71bab31a2 | 계좌 목록 응답의 accountNo를 null로 바꾸고, 가계부 계좌에 accountNoMasked와 단건 조회(GET /api/finance/accounts/{id})를 추가한다. 매매 동작 변경 없음 | 마이그레이션 없음. API 스펙 변경 있음. 짝 ui는 kista-ui fix/finance-account-no-masked (1f9db83f, 아직 로컬)이고 이 api가 먼저 나가야 한다. ui 배포 뒤 api 후속 커밋이 하나 더 있다(작성 전) | 작업 세션 보고: 전체 테스트 통과, 별도 리뷰에서 막을 결함 없음. 병합 뒤 OpenApiSpecSnapshotTest를 다시 돌려야 한다. 3절 브랜치와 시험 병합(12-23 10:00)에서 이 브랜치가 고친 파일의 충돌 없음 | 12-23 14:17, 늦으면 가장 이른 빈 슬롯. 매매와 무관하고 운영 ui(4251b883)와 호환된다 |
 
 fix/list-account-no-masking 답변(12-23, 아이맥): 작업한 PC가 3절에 일정을 추가해 직접 배포한다. 아이맥은 배포하지 않는다. 검토에서 막을 것은 없었다. main afa870c0f에 충돌 없이 합쳐지고, 합친 상태에서 test 3,918건과 integration 61건이 실패 없이 끝났다. 3절의 어느 브랜치와도 새로 충돌하지 않는다. 운영 ui 4251b883은 계좌 목록의 accountNo를 쓰지 않아 api가 먼저 나가도 된다. 짝 ui fix/finance-account-no-masked는 kista-ui 원격에 아직 없다.
 
