@@ -25,3 +25,4 @@ Spring Modulith 모듈(CLOSED) — 가계부 애그리게이트. 장부·마감�
 ### 모듈 의존
 - `finance → notify`: `adapter/out/notify`의 `UserChannelNotifier`("api") 하나뿐. notify는 finance를 모른다
 - `finance → user`: `FinanceMemberPort`(ACTIVE 사용자 id·존재·닉네임) 뒤 어댑터 하나뿐. 사용자 정보가 더 필요하면 이 포트에 메서드를 추가한다. 사용자 설정·수신자 정보는 읽지 않는다
+- `finance → ops`: 관리자 시스템 카테고리 변경 감사 이벤트 `AdminActionPerformedEvent` 하나뿐

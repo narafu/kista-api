@@ -19,16 +19,23 @@ public class AdminStrategyService {
     private final AuditLogPort auditLogPort;
 
     public void pauseStrategy(UUID adminId, UUID accountId, UUID strategyId) {
+        // 이미 PAUSED면 owner가 비어 아무것도 바꾸지 않는다 — 바뀐 게 없으니 감사 기록도 남기지 않는다
         strategyService.adminStatusChangeOwner(accountId, strategyId, StrategyStatus.PAUSED)
-                .ifPresent(ownerId -> strategyService.pause(strategyId, ownerId));
-        auditLogPort.log(adminId, "STRATEGY_PAUSE", "STRATEGY", strategyId,
-                Map.of("accountId", accountId.toString()));
+                .ifPresent(ownerId -> {
+                    strategyService.pause(strategyId, ownerId);
+                    audit(adminId, "STRATEGY_PAUSE", accountId, strategyId);
+                });
     }
 
     public void resumeStrategy(UUID adminId, UUID accountId, UUID strategyId) {
         strategyService.adminStatusChangeOwner(accountId, strategyId, StrategyStatus.ACTIVE)
-                .ifPresent(ownerId -> strategyService.resume(strategyId, ownerId));
-        auditLogPort.log(adminId, "STRATEGY_RESUME", "STRATEGY", strategyId,
-                Map.of("accountId", accountId.toString()));
+                .ifPresent(ownerId -> {
+                    strategyService.resume(strategyId, ownerId);
+                    audit(adminId, "STRATEGY_RESUME", accountId, strategyId);
+                });
+    }
+
+    private void audit(UUID adminId, String action, UUID accountId, UUID strategyId) {
+        auditLogPort.log(adminId, action, "STRATEGY", strategyId, Map.of("accountId", accountId.toString()));
     }
 }

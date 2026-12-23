@@ -921,7 +921,7 @@ flows:
         title: 관리자 상태 변경 호출과 감사 기록
         desc: >-
           같은 프로세스(kista-worker)에서 admin 서비스가 StrategyService를 직접 호출해 소유 검증·상태 변경을 한 뒤,
-          관리자 행위를 감사 로그(STRATEGY_PAUSE·STRATEGY_RESUME)에 남긴다. 감사 로그는 상태 변경이 성공해야 기록한다.
+          관리자 행위를 감사 로그(STRATEGY_PAUSE·STRATEGY_RESUME)에 남긴다. 감사 로그는 상태가 실제로 바뀌었을 때만 기록한다(이미 그 상태면 남기지 않는다).
         code: [AdminStrategyService#pauseStrategy, AdminStrategyService#resumeStrategy, StrategyService#adminStatusChangeOwner]
         fail: 계좌나 전략이 없으면 404, 전략이 그 계좌 소속이 아니면 400.
 
@@ -1116,6 +1116,7 @@ flows:
           수입·소비·저축·자산 종류와 상위·하위 구조는 만든 뒤 바꿀 수 없다. 시스템 카테고리는 일반 사용자가 수정·삭제·공유할 수 없다.
           하위는 부모와 같은 장부에만 만들고(그룹 부모 아래는 그 그룹 것, 개인 부모 아래는 본인 것, 시스템 부모 아래는 어느 쪽이든),
           삭제·공유 전환·해제·복구는 같은 장부의 하위만 함께 바꾼다.
+          관리자의 시스템 카테고리 등록·수정·삭제는 같은 트랜잭션에서 감사 로그(FINANCE_SYSTEM_CATEGORY_*)를 남긴다.
         code: [FinanceCategoryController, FinanceCategoryService#create, FinanceCategoryService#update, FinanceCategoryService#delete]
         state: "finance_categories 생성·수정·소프트 삭제"
         fail: >-
@@ -1404,8 +1405,8 @@ flows:
         title: 개장·마감 수동 트리거 호출
         desc: >-
           /open·/close 컨트롤러는 worker role(@ConditionalOnWorkerRole)에만 등록된다. 컨트롤러는 TradingOpenScheduler·TradingCloseScheduler를
-          직접 호출하고(내부 HTTP 없음) 202를 돌려준다.
-        code: [AdminSchedulerController#triggerOpen, AdminSchedulerController#triggerClose]
+          직접 호출하고(내부 HTTP 없음) 202를 돌려준다. 모든 수동 트리거는 실행 전에 감사 로그(SCHEDULER_TRIGGER)로 누가 무엇을 눌렀는지 접수 기록을 남긴다.
+        code: [AdminSchedulerController#triggerOpen, AdminSchedulerController#triggerClose, AdminActionAuditListener]
         fail: 스케줄러 실행 중 예외는 500으로 나온다(별도 변환 없음).
 
       - id: trading-run

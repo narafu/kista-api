@@ -7,14 +7,17 @@ import com.kista.api.finance.domain.model.FinanceCategoryCommand;
 import com.kista.api.finance.application.port.output.FinanceCategoryPort;
 import com.kista.api.finance.application.port.output.FinanceGroupPort;
 import com.kista.api.finance.application.port.output.FinanceMemberPort;
+import com.kista.api.ops.application.event.AdminActionPerformedEvent;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.context.ApplicationEventPublisher;
 
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -31,9 +34,11 @@ class FinanceCategoryServiceTest {
     @Mock FinanceCategoryPort categoryPort;
     @Mock FinanceGroupPort financeGroupPort;
     @Mock FinanceMemberPort financeMemberPort;
+    @Mock ApplicationEventPublisher eventPublisher;
     @InjectMocks FinanceCategoryService categoryService;
 
     private final UUID userId = UUID.randomUUID();
+    private final UUID adminId = UUID.randomUUID();
     private final UUID groupId = UUID.randomUUID();
     private final UUID categoryId = UUID.randomUUID();
 
@@ -311,11 +316,12 @@ class FinanceCategoryServiceTest {
                 FinanceCategory.Type.EXPENSE, "새시스템카테고리", 10, null);
         when(categoryPort.save(any())).thenReturn(saved);
 
-        FinanceCategory result = categoryService.createSystem(command);
+        FinanceCategory result = categoryService.createSystem(adminId, command);
 
         assertThat(result).isEqualTo(saved);
         verify(categoryPort).save(argThat(c -> c.groupId() == null && c.userId() == null));
         verifyNoInteractions(financeGroupPort);
+        verify(eventPublisher).publishEvent(new AdminActionPerformedEvent(adminId, "FINANCE_SYSTEM_CATEGORY_CREATE", "FINANCE_CATEGORY", saved.id(), Map.of("type", "EXPENSE", "name", "새시스템카테고리")));
     }
 
     @Test
@@ -326,7 +332,7 @@ class FinanceCategoryServiceTest {
         FinanceCategoryCommand command = new FinanceCategoryCommand(
                 groupParent.id(), FinanceCategory.Type.EXPENSE, "새카테고리", 10);
 
-        assertThatThrownBy(() -> categoryService.createSystem(command))
+        assertThatThrownBy(() -> categoryService.createSystem(adminId, command))
                 .isInstanceOf(IllegalArgumentException.class);
 
         verify(categoryPort, never()).save(any());
@@ -338,12 +344,13 @@ class FinanceCategoryServiceTest {
         when(categoryPort.findActiveByIdOrThrow(categoryId)).thenReturn(systemCategory());
         when(categoryPort.save(any())).thenAnswer(inv -> inv.getArgument(0));
 
-        FinanceCategory result = categoryService.updateSystem(categoryId,
+        FinanceCategory result = categoryService.updateSystem(adminId, categoryId,
                 new FinanceCategoryCommand(null, FinanceCategory.Type.INCOME, "변경명", 20));
 
         assertThat(result.name()).isEqualTo("변경명");
         assertThat(result.sortOrder()).isEqualTo(20);
         assertThat(result.groupId()).isNull();
+        verify(eventPublisher).publishEvent(new AdminActionPerformedEvent(adminId, "FINANCE_SYSTEM_CATEGORY_UPDATE", "FINANCE_CATEGORY", categoryId, Map.of("name", "변경명")));
     }
 
     @Test
@@ -351,7 +358,7 @@ class FinanceCategoryServiceTest {
     void updateSystem_targetIsGroupCategory_throws() {
         when(categoryPort.findActiveByIdOrThrow(categoryId)).thenReturn(groupCategory(groupId));
 
-        assertThatThrownBy(() -> categoryService.updateSystem(categoryId,
+        assertThatThrownBy(() -> categoryService.updateSystem(adminId, categoryId,
                 new FinanceCategoryCommand(null, FinanceCategory.Type.EXPENSE, "변경명", 20)))
                 .isInstanceOf(IllegalArgumentException.class);
 
@@ -363,9 +370,10 @@ class FinanceCategoryServiceTest {
     void deleteSystem_callsSoftDeleteAll() {
         when(categoryPort.findByIdOrThrow(categoryId)).thenReturn(systemCategory());
 
-        categoryService.deleteSystem(categoryId);
+        categoryService.deleteSystem(adminId, categoryId);
 
         verify(categoryPort).softDeleteAll(java.util.Set.of(categoryId));
+        verify(eventPublisher).publishEvent(new AdminActionPerformedEvent(adminId, "FINANCE_SYSTEM_CATEGORY_DELETE", "FINANCE_CATEGORY", categoryId, null));
     }
 
     @Test
@@ -373,7 +381,7 @@ class FinanceCategoryServiceTest {
     void deleteSystem_targetIsGroupCategory_throws() {
         when(categoryPort.findByIdOrThrow(categoryId)).thenReturn(groupCategory(groupId));
 
-        assertThatThrownBy(() -> categoryService.deleteSystem(categoryId))
+        assertThatThrownBy(() -> categoryService.deleteSystem(adminId, categoryId))
                 .isInstanceOf(IllegalArgumentException.class);
 
         verify(categoryPort, never()).softDeleteAll(any());
@@ -399,7 +407,7 @@ class FinanceCategoryServiceTest {
         when(categoryPort.findActiveByIdOrThrow(categoryId))
                 .thenThrow(new java.util.NoSuchElementException("카테고리를 찾을 수 없습니다: " + categoryId));
 
-        assertThatThrownBy(() -> categoryService.updateSystem(categoryId,
+        assertThatThrownBy(() -> categoryService.updateSystem(adminId, categoryId,
                 new FinanceCategoryCommand(null, FinanceCategory.Type.INCOME, "변경명", 20)))
                 .isInstanceOf(java.util.NoSuchElementException.class);
         verify(categoryPort, never()).save(any());
