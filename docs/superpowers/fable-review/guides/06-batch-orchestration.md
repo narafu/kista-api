@@ -1,5 +1,7 @@
 # 지침서 06. 배치 오케스트레이션 — 긴 메서드와 대기를 단계와 판정표로
 
+> T4·T5·T7의 설계는 [06-t4-t7-design.md](06-t4-t7-design.md)가 우선한다(2026-12-23). D3은 대상 코드가 없어 폐기했다.
+
 > **실행 세션은 먼저 맨 끝의 11절 "실행 전 보정"과 `00-roadmap.md` 9절(공통 규칙)을 읽는다.** 본문과 다르면 그쪽이 우선한다. (2026-11-14)
 
 작성 2026-11-12 (Fable). 근거 측정: `findings/03-parallel-structures.md` C·D절과 비일관 5번, `findings/05-frozen-decisions.md` S-25·C-02·C-30. 직접 읽은 코드(조기 마감 커밋 `9e542baf7`~`d3d78b0b3` 반영 상태): `TradingCloseScheduler`(239줄), `TradingOpenScheduler`(111), `TradingBatchResumer`(144), `TradingService`(485), `DstInfo`(161), `SessionTradeDates`, `KstTradeDates`, `MarketSessionTimes`, `CryptoDcaRunner`·`CryptoDcaScheduler`·`CryptoDcaRoundExecutor`.
