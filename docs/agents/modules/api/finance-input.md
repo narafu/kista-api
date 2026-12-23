@@ -10,6 +10,10 @@
 - 범위는 장부다 — 개인 장부 `(user_id, account_no_hash)`, 그룹 장부 `(group_id, account_no_hash)` 부분 유니크. 다른 사용자·다른 장부의 같은 번호는 허용한다(공동 계좌를 각자 등록)
 - 등록·수정·복구는 그 계좌의 장부, 공유 전환은 그룹 장부, 해제는 소유자 개인 장부로 검사한다. 경쟁으로 남은 위반도 `DuplicateAccountNoException`(409). 문구에 계좌번호를 싣지 않는다
 
+### 계좌번호 노출
+- 화면 표시는 `accountNoMasked`, 전체 번호는 단건 `GET /api/finance/accounts/{id}`로 받는다. 단건 권한은 수정과 같다(내 개인 계좌 또는 현재 그룹 공유 계좌)
+- 목록의 `accountNo` 평문은 kista-ui가 단건 조회로 옮길 때까지만 둔다. UI 전환 배포 뒤 목록에서 null로 바꾼다(먼저 빼면 수정 창이 빈 번호를 저장해 지운다)
+
 ### 일괄 등록
 - 항목은 단건 요청 DTO를 그대로 쓴다. 요청 검증에 걸리면 전체 400, 그 뒤는 항목마다 독립 처리한다
 - 실패는 `FailedItem(kind, index, code, message)`로 모은다. 마감·권한·검증은 도메인 문구, 없음(`NOT_FOUND`)과 그 밖(`FAILED`, `log.error`)은 고정 문구라 SQL·테이블명·UUID가 응답에 실리지 않는다

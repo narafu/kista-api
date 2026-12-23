@@ -60,6 +60,27 @@ class FinanceAccountServiceTest {
     }
 
     @Test
+    @DisplayName("get은 그룹 공유 계좌를 같은 그룹의 다른 멤버에게도 돌려준다")
+    void get_sharedAccount_allowsOtherGroupMember() {
+        UUID memberId = UUID.randomUUID();
+        FinanceAccount shared = personalAccount().withGroupId(groupId);
+        when(accountPort.findActiveByIdOrThrow(accountId)).thenReturn(shared);
+        when(financeGroupPort.findCurrentGroupId(memberId)).thenReturn(Optional.of(groupId));
+
+        assertThat(accountService.get(accountId, memberId)).isEqualTo(shared);
+    }
+
+    @Test
+    @DisplayName("get은 다른 사람의 개인 계좌를 같은 그룹원에게도 거부한다")
+    void get_othersPersonalAccount_throws() {
+        UUID memberId = UUID.randomUUID();
+        when(accountPort.findActiveByIdOrThrow(accountId)).thenReturn(personalAccount());
+        when(financeGroupPort.findCurrentGroupId(memberId)).thenReturn(Optional.of(groupId));
+
+        assertThatThrownBy(() -> accountService.get(accountId, memberId)).isInstanceOf(SecurityException.class);
+    }
+
+    @Test
     @DisplayName("create는 shareToGroup=false면 개인 소유(groupId=null)로 저장")
     void create_shareToGroupFalse_savesAsPersonal() {
         when(accountPort.save(any())).thenAnswer(inv -> inv.getArgument(0));

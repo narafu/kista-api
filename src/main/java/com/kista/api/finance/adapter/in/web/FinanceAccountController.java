@@ -37,6 +37,19 @@ public class FinanceAccountController {
                 .toList());
     }
 
+    @Operation(summary = "계좌 단건 조회", description = "전체 계좌번호를 포함한 계좌 1건. 그룹 공유 계좌는 수정과 같은 기준으로 현재 그룹 멤버 누구나 조회합니다.")
+    @ApiResponses({
+            @ApiResponse(responseCode = "200", description = "조회 성공"),
+            @ApiResponse(responseCode = "403", description = "접근 권한 없음"),
+            @ApiResponse(responseCode = "404", description = "계좌를 찾을 수 없음")
+    })
+    @GetMapping("/{id}")
+    public FinanceAccountResponse get(
+            @Parameter(description = "계좌 ID") @PathVariable UUID id,
+            @AuthenticationPrincipal UUID userId) {
+        return FinanceAccountResponse.from(financeAccountService.get(id, userId));
+    }
+
     @Operation(summary = "계좌 등록", description = "같은 그룹 안에서도 계좌명 중복이 허용됩니다.")
     @ApiResponses({
             @ApiResponse(responseCode = "201", description = "등록 성공"),

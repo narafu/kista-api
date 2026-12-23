@@ -93,6 +93,20 @@ class HousingPriceIndexPersistenceAdapterTest extends DataJpaTestBase {
     }
 
     @Test
+    void findDistinctRegions_지역명이_바뀌면_가장_최근_행의_이름_하나만_돌려준다() {
+        adapter.upsertAll(List.of(
+                index("옛이름", "9900000000", LocalDate.of(2020, 1, 6), "100.000000000000"),
+                index("새이름", "9900000000", LocalDate.of(2026, 12, 14), "120.000000000000")));
+
+        List<HousingBenchmarkRegion> result =
+                adapter.findDistinctRegions(HousingPriceIndex.METRIC_WEEKLY_APT_SALE_PRICE_INDEX);
+
+        assertThat(result).filteredOn(region -> region.regionCode().equals("9900000000"))
+                .extracting(HousingBenchmarkRegion::regionName)
+                .containsExactly("새이름");
+    }
+
+    @Test
     void findDistinctRegions_returnsRegionCodeAndNameOrderedByCode() {
         adapter.upsertAll(List.of(
                 index("서울", "1100000000", LocalDate.of(2026, 1, 5), "100.000000000000"),

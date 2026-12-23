@@ -20,6 +20,7 @@ import java.util.List;
 import java.util.UUID;
 
 import static com.kista.shared.support.WebMvcTestSupport.*;
+import static org.hamcrest.Matchers.nullValue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
@@ -64,6 +65,36 @@ class AccountControllerTest {
                         .with(authentication(userToken(UUID.fromString(USER_ID)))))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.id").value(id.toString()));
+    }
+
+    // 목록은 가린 번호만, 전체 계좌번호는 단건과 쓰기 응답에만 — kista-ui가 쓰기 응답을 상세 캐시에 그대로 넣는다
+    @Test
+    void fullAccountNo_notInList() throws Exception {
+        UUID id = UUID.randomUUID();
+        Account account = anAccount().id(id).userId(UUID.fromString(USER_ID)).accountNo("131-01-001931").build();
+        when(accountService.listByUser(UUID.fromString(USER_ID))).thenReturn(List.of(account));
+        when(accountService.getOwned(id, UUID.fromString(USER_ID))).thenReturn(account);
+        when(accountService.register(any(), any())).thenReturn(account);
+        when(accountService.update(any(), any(), any())).thenReturn(account);
+        when(accountService.updateCredentials(any(), any(), any())).thenReturn(account);
+
+        mockMvc.perform(get("/api/accounts")
+                        .with(authentication(userToken(UUID.fromString(USER_ID)))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.items[0].accountNoMasked").value("****1931"))
+                .andExpect(jsonPath("$.items[0].accountNo").value(nullValue()));
+        mockMvc.perform(get("/api/accounts/" + id)
+                        .with(authentication(userToken(UUID.fromString(USER_ID)))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.accountNo").value("131-01-001931"));
+
+        String body = "{\"nickname\":\"토스계좌\",\"accountNo\":\"131-01-001931\",\"appKey\":\"cid\",\"secretKey\":\"csecret\",\"broker\":\"TOSS\"}";
+        for (var write : List.of(post("/api/accounts"), put("/api/accounts/" + id), put("/api/accounts/" + id + "/credentials"))) {
+            mockMvc.perform(write.contentType(MediaType.APPLICATION_JSON).content(body)
+                            .with(csrf()).with(authentication(userToken(UUID.fromString(USER_ID)))))
+                    .andExpect(status().is2xxSuccessful())
+                    .andExpect(jsonPath("$.accountNo").value("131-01-001931"));
+        }
     }
 
     @Test

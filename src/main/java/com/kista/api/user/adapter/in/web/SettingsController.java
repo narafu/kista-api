@@ -74,12 +74,9 @@ public class SettingsController {
                                        @PathVariable String type,
                                        @RequestBody NotificationPrefRequest body) {
         // type → NotificationType 변환 (불일치 시 IllegalArgumentException → 400)
-        NotificationType notificationType;
-        try {
-            notificationType = NotificationType.valueOf(type.toUpperCase());
-        } catch (IllegalArgumentException _) {
-            throw new IllegalArgumentException("알 수 없는 알림 타입: " + type + ". 허용값: " + Arrays.stream(NotificationType.values()).map(Enum::name).collect(Collectors.joining(", ")));
-        }
+        NotificationType notificationType = NotificationType.tryParse(type)
+                .orElseThrow(() -> new IllegalArgumentException("알 수 없는 알림 타입: " + type + ". 허용값: "
+                        + Arrays.stream(NotificationType.values()).map(Enum::name).collect(Collectors.joining(", "))));
         userSettingsService.updateNotificationPref(userId, notificationType, body.enabled());
     }
 

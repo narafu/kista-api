@@ -49,6 +49,46 @@ class FinanceAccountControllerTest {
                 .andExpect(jsonPath("$.items").isArray());
     }
 
+    // 목록의 accountNo 평문은 kista-ui가 단건 조회로 옮길 때까지 함께 내린다
+    @Test
+    void list_carriesMaskedAccountNo() throws Exception {
+        FinanceAccount withNo = new FinanceAccount(UUID.randomUUID(), null, USER_ID,
+                FinanceAccount.Type.BANK, "월급통장", "12345678", null, null, null, Instant.now());
+        FinanceAccount withoutNo = new FinanceAccount(UUID.randomUUID(), null, USER_ID,
+                FinanceAccount.Type.BANK, "현금", null, null, null, null, Instant.now());
+        when(financeAccountService.list(USER_ID)).thenReturn(List.of(withNo, withoutNo));
+
+        mockMvc.perform(get("/api/finance/accounts")
+                        .with(authentication(userToken(USER_ID))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.items[0].accountNoMasked").value("****5678"))
+                .andExpect(jsonPath("$.items[0].accountNo").value("12345678"))
+                .andExpect(jsonPath("$.items[1].accountNoMasked").value(nullValue()));
+    }
+
+    @Test
+    void get_returnsFullAccountNo() throws Exception {
+        UUID id = UUID.randomUUID();
+        when(financeAccountService.get(id, USER_ID)).thenReturn(new FinanceAccount(id, null, USER_ID,
+                FinanceAccount.Type.BANK, "월급통장", "12345678", null, null, null, Instant.now()));
+
+        mockMvc.perform(get("/api/finance/accounts/{id}", id)
+                        .with(authentication(userToken(USER_ID))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.accountNo").value("12345678"))
+                .andExpect(jsonPath("$.accountNoMasked").value("****5678"));
+    }
+
+    @Test
+    void get_outsideLedger_returns403() throws Exception {
+        UUID id = UUID.randomUUID();
+        when(financeAccountService.get(id, USER_ID)).thenThrow(new SecurityException("계좌에 대한 접근 권한이 없습니다"));
+
+        mockMvc.perform(get("/api/finance/accounts/{id}", id)
+                        .with(authentication(userToken(USER_ID))))
+                .andExpect(status().isForbidden());
+    }
+
     @Test
     void create_returns201WithLocationHeader() throws Exception {
         UUID savedId = UUID.randomUUID();
