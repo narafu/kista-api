@@ -2,7 +2,7 @@
 
 **목적: 각 PC가 자기 PC에서 한 작업을 직접 배포하되, 서로 충돌하지 않게 한다.**
 
-- 마지막 갱신: 2026-12-23 15:04 KST (맥북)
+- 마지막 갱신: 2026-12-23 15:20 KST (아이맥)
 - 운영(origin/main): 83f6aa17e
 - 모든 PC가 함께 고치는 문서다. 자기 PC가 맡은 배포는 3절에 직접 추가하고 갱신한다.
 - 공개 저장소다. 계좌, 전략 ID, 보유 수량, 운영 조회 결과, 고치지 않은 결함의 자세한 내용은 적지 않는다.
@@ -67,6 +67,7 @@ ui 일정: kista-ui 저장소에서 같은 명령을 실행한다.
 | 3 | 12-24(목) 14:17 | 아이맥 | 예정 | fix/vr-sell-last-rung (21e8e37cb) | 03 없이 단독으로 나갈 수 있다. #11이 품고 있다. |
 | 3-1 | 12-24(목) 15:17 | 맥북 | 예정 | fix/finance-account-list-no-plain (2cdf233c1) | #1-2의 후속이다. 짝 ui(ui #0-1)는 12-23에 반영됐고, 그 전에 열린 화면이 정리될 시간을 하루 둔다. 매매와 무관하고 마이그레이션이 없다. API 스펙은 설명만 바뀐다. #3이 정상일 때만 낸다. |
 | 4 | 12-25(금) 10:17 | 아이맥 | 예정 | duet/fix/calendar-manual-open-vr-start의 a83b3acc4, 0212fe92c, 436ca162a, a1d497655만 | 03 없이 main에 올라가고, 그날 밤 미국이 휴장이다. |
+| 4-1 | 12-25(금) 11:47 | 아이맥 | 예정 | duet/fix/finance-review (67c46bc71) | 매매와 무관하고 마이그레이션이 없다. #2와 같은 파일을 고쳐 #2 뒤에, #4가 끝난 뒤 낸다. API 스펙이 바뀐다(필드 추가). 짝 ui는 이 배포 뒤에 나간다. 슬롯은 10:47에 deploy/1225-finance로 준비한다. |
 | 5 | 12-26(토) 07:23 | 아이맥 | 예정 | deploy/1229-03 (duet/refactor/03-strategy-axis-on-1230 b03695a13, duet/refactor/05-g-finish ba5b352ef 포함) | 03 전략 축 리팩토링이다. 뒤의 브랜치 대부분이 품고 있다. 12-25에 주문을 비교해 전 전략이 일치해야 나간다. 슬롯 SHA는 main 재병합으로 바뀐다. |
 | 5-1 | 12-26(토) 11:17 | 아이맥 | 예정 | duet/fix/auth-access-ttl (bf8b5547f) | #2-1을 품고 있다. **짝 ui(ui #8)가 먼저 운영에 나가야 한다.** 그때까지 나가지 않았으면 배포하지 않고 날짜를 다시 정한다. |
 | 6 | 12-28(월) 10:17 | 아이맥 | 예정 | duet/fix/stats-performance-review (39acf9919) | 03을 품고 있다. duet/refactor/13-u4-daily-cycle-book을 포함한다. 짝 ui가 있다. |
@@ -112,6 +113,7 @@ ui 일정: kista-ui 저장소에서 같은 명령을 실행한다.
 - **#13과 #15:** TradingBatchGuard와 매매 문서
 - **#14-1과 #2, #7-1, #8-0, #9, #11, #12, #13:** UserJpaRepository(#2), TelegramHttpClient와 테스트(나머지). #14-1을 옮길 때 푼다.
 - **#2-1과 #7-1, #8-0:** modules/api/user.md, modules/shared/platform.md. #14-1과는 flows.yml
+- **#4-1과 #2:** FinanceCategoryService. #6과는 flows.yml
 - **여러 배포 공통:** src/test/resources/architecture/flows.yml
 
 ## 6. 새 작업을 시작할 때
@@ -140,7 +142,7 @@ ui 일정: kista-ui 저장소에서 같은 명령을 실행한다.
 | 12-23 | 맥북 | 승인됨(#1-2), 맥북이 직접 배포 | fix/list-account-no-masking (71bab31a2) | 688391a54. 품고 있는 브랜치 없음. 고유 커밋 423edbeec, 71bab31a2 | 계좌 목록 응답의 accountNo를 null로 바꾸고, 가계부 계좌에 accountNoMasked와 단건 조회(GET /api/finance/accounts/{id})를 추가한다. 매매 동작 변경 없음 | 마이그레이션 없음. API 스펙 변경 있음. 짝 ui는 kista-ui fix/finance-account-no-masked (1f9db83f, 아직 로컬)이고 이 api가 먼저 나가야 한다. ui 배포 뒤 api 후속 커밋이 하나 더 있다(작성 전) | 작업 세션 보고: 전체 테스트 통과, 별도 리뷰에서 막을 결함 없음. 병합 뒤 OpenApiSpecSnapshotTest를 다시 돌려야 한다. 3절 브랜치와 시험 병합(12-23 10:00)에서 이 브랜치가 고친 파일의 충돌 없음 | 12-23 14:17, 늦으면 가장 이른 빈 슬롯. 매매와 무관하고 운영 ui(4251b883)와 호환된다 |
 | 12-23 | 아이맥(인증 검토 세션) | 승인됨(#2-1) | duet/fix/auth-token-lifetime (b2495790a) | duet/fix/admin-protection(a161d1623, #2)과 main afa870c0f를 품고 있어 #2 뒤에만 나간다. 고유 커밋 c0f2e0525, 7f8ff4fef, b2495790a | 로그인·토큰 처리 보강. 매매 계산·주문 로직 변경 없음. Redis 명령 제한 시간을 2초로 정해 web·worker 모두에 적용된다 | 마이그레이션 없음. API 스펙 스냅샷 변경 없음. Caddy 설정(kista-api.caddy) 변경 있음. 짝 ui 필수 아님. ui #8이 먼저 나가면 더 안전하다 | test 3,932건, integration 65건(5건 건너뜀) 실패 없음. Caddy 설정 검증 통과. 별도 리뷰 수행. #7-1, #8-0과 modules/api/user.md, modules/shared/platform.md, #14-1과 flows.yml 충돌 | #2 뒤 가장 이른 빈 슬롯. 보안 보강이라 미루지 않는 것이 좋다 |
 | 12-23 | 아이맥(인증 검토 세션) | 승인됨(#5-1) | duet/fix/auth-access-ttl (bf8b5547f) | duet/fix/auth-token-lifetime(b2495790a)을 품고 있다. 고유 커밋 bf8b5547f | 액세스 토큰 수명을 1일에서 1시간으로 줄인다. 매매 동작 변경 없음 | 마이그레이션·스펙 스냅샷 변경 없음. **짝 ui가 먼저 나가야 한다**: kista-ui fix/trade-stream-auth-refresh (023bdead, ui #8 요청) | test 3,933건, integration 65건(5건 건너뜀) 실패 없음. 별도 리뷰 수행 | 짝 ui 배포를 확인한 뒤, R7(#14) 전 |
-| 12-23 | 아이맥(가계부 검토 세션) | 확인 중 | duet/fix/finance-review (67c46bc71) | afa870c0f. 품고 있는 브랜치 없음. 고유 커밋 67c46bc71 | 가계부 그룹 공유 규칙 보강, 목록의 카테고리 필터와 기록 점검을 집계 기준과 맞춤. 가계부 목록과 기록 점검 화면의 표시가 일부 바뀐다. 매매 동작 변경 없음 | 마이그레이션 없음. API 스펙 변경 있음(필드 추가와 설명만, 삭제 없음). 짝 ui는 작성 전이고 이 api가 먼저 나가야 한다 | test 3,920건, integration 62건(5건 건너뜀) 실패 없음. 별도 리뷰 수행. #1-2와 합친 상태에서 가계부 테스트와 스펙 스냅샷 통과. 시험 병합에서 원격 예정 브랜치와 main에 없던 새 충돌 파일은 없다. #2의 admin-audit-gaps와 FinanceCategoryService, flows.yml을 함께 고치므로 #2 뒤에 다시 합쳐 확인한다 | #1-2, #2 뒤 가장 이른 빈 슬롯, R7(#14) 전. 매매와 무관하다 |
+| 12-23 | 아이맥(가계부 검토 세션) | 승인됨(#4-1) | duet/fix/finance-review (67c46bc71) | afa870c0f. 품고 있는 브랜치 없음. 고유 커밋 67c46bc71 | 가계부 그룹 공유 규칙 보강, 목록의 카테고리 필터와 기록 점검을 집계 기준과 맞춤. 가계부 목록과 기록 점검 화면의 표시가 일부 바뀐다. 매매 동작 변경 없음 | 마이그레이션 없음. API 스펙 변경 있음(필드 추가와 설명만, 삭제 없음). 짝 ui는 작성 전이고 이 api가 먼저 나가야 한다 | test 3,920건, integration 62건(5건 건너뜀) 실패 없음. 별도 리뷰 수행. #1-2와 합친 상태에서 가계부 테스트와 스펙 스냅샷 통과. 시험 병합에서 원격 예정 브랜치와 main에 없던 새 충돌 파일은 없다. #2의 admin-audit-gaps와 FinanceCategoryService, flows.yml을 함께 고치므로 #2 뒤에 다시 합쳐 확인한다 | #1-2, #2 뒤 가장 이른 빈 슬롯, R7(#14) 전. 매매와 무관하다 |
 
 fix/list-account-no-masking 답변(12-23, 아이맥): 작업한 PC가 3절에 일정을 추가해 직접 배포한다. 아이맥은 배포하지 않는다. 검토에서 막을 것은 없었다. main afa870c0f에 충돌 없이 합쳐지고, 합친 상태에서 test 3,918건과 integration 61건이 실패 없이 끝났다. 3절의 어느 브랜치와도 새로 충돌하지 않는다. 운영 ui 4251b883은 계좌 목록의 accountNo를 쓰지 않아 api가 먼저 나가도 된다. 짝 ui fix/finance-account-no-masked는 kista-ui 원격에 아직 없다.
 
