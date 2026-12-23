@@ -2,7 +2,7 @@
 
 **목적: 각 PC가 자기 PC에서 한 작업을 직접 배포하되, 서로 충돌하지 않게 한다.**
 
-- 마지막 갱신: 2026-12-23 16:05 KST (아이맥)
+- 마지막 갱신: 2026-12-23 16:15 KST (아이맥)
 - 운영(origin/main): 83f6aa17e
 - 모든 PC가 함께 고치는 문서다. 자기 PC가 맡은 배포는 3절에 직접 추가하고 갱신한다.
 - 공개 저장소다. 계좌, 전략 ID, 보유 수량, 운영 조회 결과, 고치지 않은 결함의 자세한 내용은 적지 않는다.
@@ -90,6 +90,7 @@ ui 일정: kista-ui 저장소에서 같은 명령을 실행한다.
 | 15 | 1-14(목) 10:17 | 아이맥 | 예정 | duet/fix/privacy-valuation-and-budget (73292ba69) | #8-1이 먼저 있어야 한다. R7 관찰이 끝난 뒤 새 패키지 이름에 맞춰 낸다. |
 | 16 | 1-15(금) 10:17 | 아이맥 | 예정 | duet/chore/actions-minor-patch (1aad158f6) | 배포 워크플로가 바뀌므로 다른 배포가 없는 날 단독으로 낸다. 앱은 재배포되지 않는다. push 뒤 build_only 수동 실행으로 GHCR 로그인을 확인한다. |
 | 17 | 1-16(토) 10:17 | 아이맥 | 예정 | duet/chore/springdoc-3.3.0 (13f893b4e, duet/chore/deps-after-boot-4.2 290c6dc6b 포함) | #10을 품고 있다. #15의 둘째 거래일을 확인한 뒤 미국 장이 없는 주말에 낸다. 1-15 13:17에 deploy/0116-deps로 준비한다. |
+| 18 | 1-20(수) 10:17 | 아이맥 | 예정 | duet/feat/fcm-fid (c8dc0e14c) | root V16을 쓴다. #17에서 firebase-admin이 올라가므로 첫 미국 세션(1-19)의 알림을 확인한 뒤 낸다. 짝 ui는 이 배포 뒤에 나간다. 1-19 13:17에 deploy/0120-fid로 준비한다. |
 
 ## 4. 따로 배포하지 않는 브랜치
 
@@ -123,7 +124,7 @@ ui 일정: kista-ui 저장소에서 같은 명령을 실행한다.
 
 - **기준 브랜치:** #5 배포 전에 전략·매매 코드를 고치면 origin/deploy/1229-03, 그 밖에는 origin/main에서 시작한다. #5 배포 뒤에는 모두 origin/main에서 시작한다.
 - **배포 예정 브랜치 위에 쌓으면** 그 브랜치보다 먼저 배포할 수 없다. 이유와 기준 SHA를 보고한다.
-- **마이그레이션:** trading V30은 #6-1이 쓴다. 새 trading 마이그레이션은 V31부터 쓰고, push 전에 다른 원격 브랜치와 번호가 겹치지 않는지 확인한다.
+- **마이그레이션:** trading V30은 #6-1이 쓴다. root V16은 #18이 쓴다. 새 root 마이그레이션은 V17부터 쓴다. 새 trading 마이그레이션은 V31부터 쓰고, push 전에 다른 원격 브랜치와 번호가 겹치지 않는지 확인한다.
 - **R7(#14) 전후:** 1-9까지 배포되지 않을 새 브랜치는 되도록 만들지 않는다. R7 뒤에는 새 패키지 이름으로 시작한다.
 - **완료 보고:** 브랜치, HEAD SHA, 기준 SHA, 고유 커밋, 품고 있는 브랜치, 매매 동작 변경 여부, 마이그레이션, API 스펙 변경과 짝 ui, 테스트 결과, 예상 충돌을 사용자에게 보고한다.
 
@@ -150,7 +151,7 @@ ui 일정: kista-ui 저장소에서 같은 명령을 실행한다.
 | 12-23 | 아이맥(의존성 검토 세션) | 승인됨(#16) | duet/chore/actions-minor-patch (1aad158f6) | 83f6aa17e. 품고 있는 브랜치 없음. 고유 커밋 1aad158f6 | GitHub Actions 3개 갱신(setup-java 6.3.0, create-github-app-token 3.4.0, docker/login-action 4.8.0). 앱 코드와 매매 동작 변경 없음. 배포 워크플로 자체가 바뀌고, 컴파일 경고·오류가 PR 주석으로 달리지 않는다(로그에는 남는다) | 마이그레이션·스펙 변경, 짝 ui 없음 | actionlint와 bats 통과, 액션 SHA와 태그 일치 확인, 같은 변경의 dependabot PR CI 통과. 이 커밋만 main에 올리면 이미지 빌드와 앱 배포가 없어 plan 잡의 App 토큰 발급까지만 확인된다. GHCR 로그인은 server-deploy.yml을 build_only=true로 수동 실행해 확인한다. 별도 리뷰 수행. 예정 브랜치와 충돌 없음 | R7 관찰 뒤(1-12 이후). 배포 워크플로가 깨지면 뒤 배포가 모두 막히므로 다른 배포가 없는 날이 좋다 |
 | 12-23 | 아이맥(의존성 검토 세션) | 승인됨(#17) | duet/chore/deps-after-boot-4.2 (290c6dc6b) | duet/chore/boot-4.2.0(b90f7c59a, #10)을 품고 있어 #10 뒤에만 나간다. 고유 커밋 290c6dc6b | firebase-admin 9.12.0, okhttp mockwebserver3 5.5.1(테스트 전용), Gradle 9.9.4, 쓰지 않는 swagger 카탈로그 항목 삭제. 매매 동작 변경 없음. web·worker가 모두 재기동된다 | 마이그레이션·스펙 변경, 짝 ui 없음 | main 83f6aa17e와 합친 상태에서 test 3,944건, integration 56건(LiveIT 제외), bootJar 실패 없음. 그 뒤 주석 한 줄만 고쳐 컴파일을 확인했다. 별도 리뷰 수행. 예정 브랜치와 새 충돌 없음 | R7 관찰 뒤(1-12 이후). 패키지 이름과 무관해 #10 뒤라면 앞당길 수 있다 |
 | 12-23 | 아이맥(의존성 검토 세션) | 승인됨(#17) | duet/chore/springdoc-3.3.0 (13f893b4e) | duet/chore/deps-after-boot-4.2(290c6dc6b)를 품고 있다. 고유 커밋 13f893b4e | springdoc 3.3.0(swagger-core 3.0.0). 운영에서는 API 문서를 꺼 두어 로컬 문서와 ui 타입 생성에만 쓴다. 매매 동작 변경 없음 | 마이그레이션 없음. API 스펙 스냅샷 변경 없음. 짝 ui 없음 | main 83f6aa17e와 합친 상태에서 test 3,944건, integration 56건(LiveIT 제외) 실패 없음. 버전 한 줄 변경이라 별도 리뷰는 하지 않았다 | 위 브랜치와 함께 또는 그 뒤 |
-| 12-23 | 아이맥(의존성 검토 세션) | 요청 | duet/feat/fcm-fid (c8dc0e14c) | 83f6aa17e. 품고 있는 브랜치 없음. 고유 커밋 c8dc0e14c | 푸시 발송 대상으로 FID(Firebase 설치 ID)를 받아 기존 토큰과 함께 쓴다. 매매 계산·주문 로직 변경 없음. 푸시는 worker도 보내므로 web·worker를 함께 배포한다 | **root V16**(새 테이블 추가뿐이라 직전 이미지와 호환). 원격 브랜치에 같은 번호 없음(12-23). API 스펙 변경 있음(추가만). 짝 ui는 작성 전이고 **이 api가 먼저 나가야 한다**. ui가 나간 뒤 api를 되돌리면 ui도 함께 되돌린다 | test 3,927건, integration 57건(LiveIT 제외) 실패 없음. 별도 리뷰 수행. R7 뒤 새 main으로 옮기면 패키지 이름이 바뀌므로 다시 테스트하고 V16 번호를 다시 확인한다. ApplicationContextLoadTest의 리포지토리 수(40→41)도 맞춘다. flows.yml이 여러 브랜치와, decisions.md가 duet/refactor/13-u4-daily-cycle-book과 충돌한다 | R7(#14) 관찰 뒤. 급하지 않다(기존 토큰 방식이 정상 동작한다). 실기기 푸시 수신은 아직 확인하지 않았다 |
+| 12-23 | 아이맥(의존성 검토 세션) | 승인됨(#18) | duet/feat/fcm-fid (c8dc0e14c) | 83f6aa17e. 품고 있는 브랜치 없음. 고유 커밋 c8dc0e14c | 푸시 발송 대상으로 FID(Firebase 설치 ID)를 받아 기존 토큰과 함께 쓴다. 매매 계산·주문 로직 변경 없음. 푸시는 worker도 보내므로 web·worker를 함께 배포한다 | **root V16**(새 테이블 추가뿐이라 직전 이미지와 호환). 원격 브랜치에 같은 번호 없음(12-23). API 스펙 변경 있음(추가만). 짝 ui는 작성 전이고 **이 api가 먼저 나가야 한다**. ui가 나간 뒤 api를 되돌리면 ui도 함께 되돌린다 | test 3,927건, integration 57건(LiveIT 제외) 실패 없음. 별도 리뷰 수행. R7 뒤 새 main으로 옮기면 패키지 이름이 바뀌므로 다시 테스트하고 V16 번호를 다시 확인한다. ApplicationContextLoadTest의 리포지토리 수(40→41)도 맞춘다. flows.yml이 여러 브랜치와, decisions.md가 duet/refactor/13-u4-daily-cycle-book과 충돌한다 | R7(#14) 관찰 뒤. 급하지 않다(기존 토큰 방식이 정상 동작한다). 실기기 푸시 수신은 아직 확인하지 않았다 |
 
 fix/list-account-no-masking 답변(12-23, 아이맥): 작업한 PC가 3절에 일정을 추가해 직접 배포한다. 아이맥은 배포하지 않는다. 검토에서 막을 것은 없었다. main afa870c0f에 충돌 없이 합쳐지고, 합친 상태에서 test 3,918건과 integration 61건이 실패 없이 끝났다. 3절의 어느 브랜치와도 새로 충돌하지 않는다. 운영 ui 4251b883은 계좌 목록의 accountNo를 쓰지 않아 api가 먼저 나가도 된다. 짝 ui fix/finance-account-no-masked는 kista-ui 원격에 아직 없다.
 
