@@ -1,6 +1,6 @@
 # kista-api 배포 일정
 
-- 마지막 갱신: 2026-12-23 11:50 KST (메인 PC)
+- 마지막 갱신: 2026-12-23 11:53 KST (아이맥)
 - 운영(origin/main): afa870c0f
 - 함께 고치는 문서다. 다른 PC의 작업자는 8절 "배포 요청"에 적고, 나머지 절은 api-deploy가 고친다.
 - 공개 저장소다. 계좌, 전략 ID, 보유 수량, 운영 조회 결과, 고치지 않은 결함의 자세한 내용은 적지 않는다.
@@ -15,13 +15,13 @@ ui 일정: kista-ui 저장소에서 같은 명령을 실행한다.
 
 | 이름 | 어디서 | 하는 일 | 하지 않는 일 |
 |---|---|---|---|
-| **메인 PC** | Claude Code의 api-deploy 세션 | main 병합, `deploy/*` 준비, **모든 운영 배포**, 배포 뒤 확인, 끝난 브랜치 삭제, 3절 관리 | |
+| **아이맥** | Claude Code의 api-deploy 세션 | main 병합, `deploy/*` 준비, **모든 운영 배포**, 배포 뒤 확인, 끝난 브랜치 삭제, 3절 관리 | |
 | **Duet PC** | 다른 PC의 Duet | 작업 브랜치 개발과 push, 8절에 배포 요청 작성 | main·`deploy/*` push, 운영 배포 |
 
-- 이 문서에서 "api-deploy"는 항상 메인 PC를 뜻한다.
+- 이 문서에서 "api-deploy"는 항상 아이맥을 뜻한다.
 - 배포 담당은 3절의 "배포 담당" 칸이 정한다. 자기 이름이 아닌 배포는 하지 않는다.
 - 예정 시각이 지났는데 "완료"가 아니어도 다른 PC가 대신 배포하지 않는다. 사용자에게 알린다.
-- 담당을 바꾸려면 사용자가 정하고, 메인 PC가 이 칸을 먼저 고친 뒤에 배포한다.
+- 담당을 바꾸려면 사용자가 정하고, 아이맥이 이 칸을 먼저 고친 뒤에 배포한다.
 
 ## 1. 규칙
 
@@ -44,28 +44,28 @@ ui 일정: kista-ui 저장소에서 같은 명령을 실행한다.
 
 | # | 일시 | 배포 담당 | 상태 | 대상 브랜치 (SHA) | 순서 근거 |
 |---|---|---|---|---|---|
-| 1 | 12-23(수) 10:17 | 메인 PC | 완료 | duet/refactor/kbland-weekly-full-index (765111080), duet/fix/kbland-collect-validation (3394ca62d). 슬롯 deploy/1223-kb (7195a2aa2) | 매매와 무관해 먼저 낸다. #9가 앞 브랜치를 품고 있다. |
-| 1-1 | 12-23(수) 11:17 | 메인 PC | 완료 | feat/notification-groups의 d61c8e7c3만. 슬롯 deploy/1223-settings (afa870c0f) | #8-0의 선행 커밋이다. |
-| 2 | 12-24(목) 10:17 | 메인 PC | 예정 | duet/fix/admin-request-validation (05e6cafab), duet/fix/admin-protection (a161d1623), duet/fix/manual-correction-audit-tx (a32c7f8f5), duet/fix/admin-audit-gaps (9f7112329), duet/fix/privacy-edit-validation (fd5faaafa), duet/refactor/admin-query-simplify (38713e04e) | 같은 관리자 영역이라 한 번에 검증한다. 표의 순서대로 병합한다. 짝 ui가 있다. |
-| 3 | 12-24(목) 14:17 | 메인 PC | 예정 | fix/vr-sell-last-rung (21e8e37cb) | 03 없이 단독으로 나갈 수 있다. #11이 품고 있다. |
-| 4 | 12-25(금) 10:17 | 메인 PC | 예정 | duet/fix/calendar-manual-open-vr-start의 a83b3acc4, 0212fe92c, 436ca162a, a1d497655만 | 03 없이 main에 올라가고, 그날 밤 미국이 휴장이다. |
-| 5 | 12-26(토) 07:23 | 메인 PC | 예정 | deploy/1229-03 (duet/refactor/03-strategy-axis-on-1230 b03695a13, duet/refactor/05-g-finish ba5b352ef 포함) | 03 전략 축 리팩토링이다. 뒤의 브랜치 대부분이 품고 있다. 12-25에 주문을 비교해 전 전략이 일치해야 나간다. 슬롯 SHA는 main 재병합으로 바뀐다. |
-| 6 | 12-28(월) 10:17 | 메인 PC | 예정 | duet/fix/stats-performance-review (39acf9919) | 03을 품고 있다. duet/refactor/13-u4-daily-cycle-book을 포함한다. 짝 ui가 있다. |
-| 6-1 | 12-29(화) 08:47 | 메인 PC | 예정 | fix/vr-rollover-hold-notify (456bc37a1) | trading V30을 쓴다. 03(#5)의 첫 미국 세션(12-28 밤)을 07:23에 확인한 뒤 낸다. 슬롯은 12-28 14:17에 준비한다. |
-| 7 | 12-29(화) 10:17 | 메인 PC | 예정 | duet/fix/calendar-manual-open-vr-start의 e890c2b72, 704d89dbc | 03의 VrKind가 필요해 #4와 나눴다. 짝 ui가 있다. |
-| 7-1 | 12-29(화) 11:47 | 메인 PC | 예정 | fix/notify-delivery (c3c1b5ca2) | 03 첫 거래일은 기존 알림 방식으로 관찰한다. #9, #10과 충돌하므로 그 앞에 넣는다. |
-| 8 | 12-30(수) 10:17 | 메인 PC | 예정 | duet/fix/backtest-findings (8f1655c26), duet/refactor/backtest-query-object (924dcb325) | 03을 품고 있다. duet/refactor/backtest-engine-tidy를 포함한다. 짝 ui가 있다. |
-| 8-0 | 12-30(수) 11:47 | 메인 PC | 예정 | feat/notification-groups의 5f2f5b232 (설계 문서 6feb185c6 포함) | #7-1 위에 쌓여 있어 첫 거래일 관찰 뒤에 낸다. #9보다 앞에 넣는다. 짝 ui가 있다. |
-| 8-1 | 12-30(수) 14:17 | 메인 PC | 예정 | duet/fix/market-data-checks (7bb0497ac) | duet/fix/price-missing-skip, duet/fix/price-fetch-retry, duet/fix/unreported-day-guard를 포함한다. #9, #11, #12, #13이 품고 있고 #15의 전제다. |
-| 8-2 | 12-31(목) 10:17 | 메인 PC | 예정 | duet/fix/fear-greed-live-input (2cb001117) | 03을 품고 있고, #12가 이것을 품고 있다. |
-| 9 | 12-31(목) 14:17 | 메인 PC | 예정 | fix/infinite-recap-correction-only (484444825) | 매매 수정 통합본이다. 원본은 따로 병합하지 않는다(4절). 짝 ui가 있다. |
-| 10 | 1-2(토) 10:17 | 메인 PC | 예정 | duet/chore/boot-4.2.0 (b90f7c59a) | 프레임워크 변경이라 단독으로, 미국 장이 없는 주말에 낸다. |
-| 11 | 1-5(화) 10:17 | 메인 PC | 예정 | refactor/vr-build-orders-two-rules (a67360aef) | #3과 #9의 일부를 품고 있다. Boot 첫 관찰 뒤에 낸다. |
-| 12 | 1-5(화) 14:17 | 메인 PC | 예정 | fix/dca-review (f910ddaa5) | #8-2와 #9의 일부를 품고 있다. |
-| 12-1 | 1-6(수) 07:23 | 메인 PC | 예정 | refactor/r7-prep-on-1229-03 (a99e60e6f) | R7 준비 커밋이다. 이름 변경과 분리해 먼저 관찰한다. |
-| 13 | 1-7(목) 10:17 | 메인 PC | 예정 | fix/ledger-report-completeness (cad2af093) | fix/close-report-completeness와 duet/fix/ledger-unreported-days를 합친 브랜치다. #12 위에 있고 R7 전에 넣는다. |
-| 14 | 1-9(토) 10:17 | 메인 PC | 예정 | R7 패키지 루트 이름 변경 (브랜치 없음, 1-8에 main에서 생성) | 주말에 단독으로 내고 2거래일 관찰한다. |
-| 15 | 1-14(목) 10:17 | 메인 PC | 예정 | duet/fix/privacy-valuation-and-budget (73292ba69) | #8-1이 먼저 있어야 한다. R7 관찰이 끝난 뒤 새 패키지 이름에 맞춰 낸다. |
+| 1 | 12-23(수) 10:17 | 아이맥 | 완료 | duet/refactor/kbland-weekly-full-index (765111080), duet/fix/kbland-collect-validation (3394ca62d). 슬롯 deploy/1223-kb (7195a2aa2) | 매매와 무관해 먼저 낸다. #9가 앞 브랜치를 품고 있다. |
+| 1-1 | 12-23(수) 11:17 | 아이맥 | 완료 | feat/notification-groups의 d61c8e7c3만. 슬롯 deploy/1223-settings (afa870c0f) | #8-0의 선행 커밋이다. |
+| 2 | 12-24(목) 10:17 | 아이맥 | 예정 | duet/fix/admin-request-validation (05e6cafab), duet/fix/admin-protection (a161d1623), duet/fix/manual-correction-audit-tx (a32c7f8f5), duet/fix/admin-audit-gaps (9f7112329), duet/fix/privacy-edit-validation (fd5faaafa), duet/refactor/admin-query-simplify (38713e04e) | 같은 관리자 영역이라 한 번에 검증한다. 표의 순서대로 병합한다. 짝 ui가 있다. |
+| 3 | 12-24(목) 14:17 | 아이맥 | 예정 | fix/vr-sell-last-rung (21e8e37cb) | 03 없이 단독으로 나갈 수 있다. #11이 품고 있다. |
+| 4 | 12-25(금) 10:17 | 아이맥 | 예정 | duet/fix/calendar-manual-open-vr-start의 a83b3acc4, 0212fe92c, 436ca162a, a1d497655만 | 03 없이 main에 올라가고, 그날 밤 미국이 휴장이다. |
+| 5 | 12-26(토) 07:23 | 아이맥 | 예정 | deploy/1229-03 (duet/refactor/03-strategy-axis-on-1230 b03695a13, duet/refactor/05-g-finish ba5b352ef 포함) | 03 전략 축 리팩토링이다. 뒤의 브랜치 대부분이 품고 있다. 12-25에 주문을 비교해 전 전략이 일치해야 나간다. 슬롯 SHA는 main 재병합으로 바뀐다. |
+| 6 | 12-28(월) 10:17 | 아이맥 | 예정 | duet/fix/stats-performance-review (39acf9919) | 03을 품고 있다. duet/refactor/13-u4-daily-cycle-book을 포함한다. 짝 ui가 있다. |
+| 6-1 | 12-29(화) 08:47 | 아이맥 | 예정 | fix/vr-rollover-hold-notify (456bc37a1) | trading V30을 쓴다. 03(#5)의 첫 미국 세션(12-28 밤)을 07:23에 확인한 뒤 낸다. 슬롯은 12-28 14:17에 준비한다. |
+| 7 | 12-29(화) 10:17 | 아이맥 | 예정 | duet/fix/calendar-manual-open-vr-start의 e890c2b72, 704d89dbc | 03의 VrKind가 필요해 #4와 나눴다. 짝 ui가 있다. |
+| 7-1 | 12-29(화) 11:47 | 아이맥 | 예정 | fix/notify-delivery (c3c1b5ca2) | 03 첫 거래일은 기존 알림 방식으로 관찰한다. #9, #10과 충돌하므로 그 앞에 넣는다. |
+| 8 | 12-30(수) 10:17 | 아이맥 | 예정 | duet/fix/backtest-findings (8f1655c26), duet/refactor/backtest-query-object (924dcb325) | 03을 품고 있다. duet/refactor/backtest-engine-tidy를 포함한다. 짝 ui가 있다. |
+| 8-0 | 12-30(수) 11:47 | 아이맥 | 예정 | feat/notification-groups의 5f2f5b232 (설계 문서 6feb185c6 포함) | #7-1 위에 쌓여 있어 첫 거래일 관찰 뒤에 낸다. #9보다 앞에 넣는다. 짝 ui가 있다. |
+| 8-1 | 12-30(수) 14:17 | 아이맥 | 예정 | duet/fix/market-data-checks (7bb0497ac) | duet/fix/price-missing-skip, duet/fix/price-fetch-retry, duet/fix/unreported-day-guard를 포함한다. #9, #11, #12, #13이 품고 있고 #15의 전제다. |
+| 8-2 | 12-31(목) 10:17 | 아이맥 | 예정 | duet/fix/fear-greed-live-input (2cb001117) | 03을 품고 있고, #12가 이것을 품고 있다. |
+| 9 | 12-31(목) 14:17 | 아이맥 | 예정 | fix/infinite-recap-correction-only (484444825) | 매매 수정 통합본이다. 원본은 따로 병합하지 않는다(4절). 짝 ui가 있다. |
+| 10 | 1-2(토) 10:17 | 아이맥 | 예정 | duet/chore/boot-4.2.0 (b90f7c59a) | 프레임워크 변경이라 단독으로, 미국 장이 없는 주말에 낸다. |
+| 11 | 1-5(화) 10:17 | 아이맥 | 예정 | refactor/vr-build-orders-two-rules (a67360aef) | #3과 #9의 일부를 품고 있다. Boot 첫 관찰 뒤에 낸다. |
+| 12 | 1-5(화) 14:17 | 아이맥 | 예정 | fix/dca-review (f910ddaa5) | #8-2와 #9의 일부를 품고 있다. |
+| 12-1 | 1-6(수) 07:23 | 아이맥 | 예정 | refactor/r7-prep-on-1229-03 (a99e60e6f) | R7 준비 커밋이다. 이름 변경과 분리해 먼저 관찰한다. |
+| 13 | 1-7(목) 10:17 | 아이맥 | 예정 | fix/ledger-report-completeness (cad2af093) | fix/close-report-completeness와 duet/fix/ledger-unreported-days를 합친 브랜치다. #12 위에 있고 R7 전에 넣는다. |
+| 14 | 1-9(토) 10:17 | 아이맥 | 예정 | R7 패키지 루트 이름 변경 (브랜치 없음, 1-8에 main에서 생성) | 주말에 단독으로 내고 2거래일 관찰한다. |
+| 15 | 1-14(목) 10:17 | 아이맥 | 예정 | duet/fix/privacy-valuation-and-budget (73292ba69) | #8-1이 먼저 있어야 한다. R7 관찰이 끝난 뒤 새 패키지 이름에 맞춰 낸다. |
 
 ## 4. 따로 배포하지 않는 브랜치
 
@@ -104,13 +104,13 @@ api-deploy가 슬롯에서 풀고 별도 검수를 받는다. 미리 풀려고 �
 
 | 일시 | 배포한 곳 | 내용 | 운영 SHA |
 |---|---|---|---|
-| 12-23 07:31 | 메인 PC | 06 T3 개장 예약 | 688391a54 |
-| 12-23 10:23 | 메인 PC | #1 KB Land 수집 | 7195a2aa2 |
-| 12-23 11:23 | 메인 PC | #1-1 알림 설정 조회 | afa870c0f |
+| 12-23 07:31 | 아이맥 | 06 T3 개장 예약 | 688391a54 |
+| 12-23 10:23 | 아이맥 | #1 KB Land 수집 | 7195a2aa2 |
+| 12-23 11:23 | 아이맥 | #1-1 알림 설정 조회 | afa870c0f |
 
 ## 8. 배포 요청
 
-메인 PC의 api-deploy가 아닌 곳에서 생긴 작업을 여기에 한 줄씩 추가한다. "요청한 곳"에는 `Duet PC` 또는 `메인 PC(세션 이름)`을 적는다. api-deploy가 처리하면 상태를 바꾸고, 일정이 정해지면 3절의 번호를 적는다.
+아이맥의 api-deploy가 아닌 곳에서 생긴 작업을 여기에 한 줄씩 추가한다. "요청한 곳"에는 `Duet PC` 또는 `아이맥(세션 이름)`을 적는다. api-deploy가 처리하면 상태를 바꾸고, 일정이 정해지면 3절의 번호를 적는다.
 
 | 요청일 | 요청한 곳 | 상태 | 브랜치 (HEAD SHA) | 기준 SHA·품고 있는 브랜치 | 내용과 매매 동작 변경 여부 | 마이그레이션·스펙·짝 ui | 테스트 결과 | 희망 시기와 이유 |
 |---|---|---|---|---|---|---|---|---|
