@@ -2,7 +2,7 @@
 
 **목적: 각 PC가 자기 PC에서 한 작업을 직접 배포하되, 서로 충돌하지 않게 한다.**
 
-- 마지막 갱신: 2026-12-24 (아이맥, 매도 수량 판정 보강 #15-2와 R7 뒤 배치 정리 #20~#24를 추가)
+- 마지막 갱신: 2026-12-24 (아이맥, 공개 경로 보강 #3-2를 추가)
 - 운영(origin/main): 83f6aa17e
 - 모든 PC가 함께 고치는 문서다. 자기 PC가 맡은 배포는 3절에 직접 추가하고 갱신한다.
 - 공개 저장소다. 계좌, 전략 ID, 보유 수량, 운영 조회 결과, 고치지 않은 결함의 자세한 내용은 적지 않는다.
@@ -67,6 +67,7 @@ ui 일정: kista-ui 저장소에서 같은 명령을 실행한다.
 | 2-1 | 12-24(목) 12:17 | 아이맥 | 예정 | duet/fix/auth-token-lifetime (b2495790a) | #2의 duet/fix/admin-protection을 품고 있어 #2 뒤에 낸다. 보안 보강이라 가장 이른 빈 시간에 낸다. Caddy 설정이 바뀐다. |
 | 3 | 12-24(목) 14:17 | 아이맥 | 예정 | fix/vr-sell-last-rung (21e8e37cb) | 03 없이 단독으로 나갈 수 있다. #11이 품고 있다. |
 | 3-1 | 12-24(목) 15:17 | 맥북 | 예정 | fix/finance-account-list-no-plain (2cdf233c1) | #1-2의 후속이다. 짝 ui(ui #0-1)는 12-23에 반영됐고, 그 전에 열린 화면이 정리될 시간을 하루 둔다. 매매와 무관하고 마이그레이션이 없다. API 스펙은 설명만 바뀐다. #4-1이 이 변경 위에서 준비되므로 그 전에 낸다. #1-3~#3과 코드 의존이 없어, 그중 밀린 것이 있어도 `배포 중`인 줄이 없고 운영이 정상이면 낸다. |
+| 3-2 | 12-25(금) 08:47 | 아이맥 | 예정 | duet/fix/public-candles-bounds (46d4f570a), duet/fix/client-error-limits (7cd2a2d21), duet/fix/trade-sse-limits (fd5fe3d98), duet/fix/internal-route-private (cf959480c) | 공개 경로 보강이다. 매매 계산과 무관하고 마이그레이션과 짝 ui가 없어 가장 이른 빈 시간에 낸다. API 스펙은 설명만 바뀐다. 12-24 배포분과 충돌이 없다. 한 번에 push한다(슬롯 deploy/1225-public). |
 | 4 | 12-25(금) 10:17 | 아이맥 | 예정 | duet/fix/calendar-manual-open-vr-start의 a83b3acc4, 0212fe92c, 436ca162a, a1d497655만 | 03 없이 main에 올라가고, 그날 밤 미국이 휴장이다. |
 | 4-1 | 12-25(금) 12:17 | 아이맥 | 예정 | duet/fix/finance-review (67c46bc71), fix/trading-batch-failure-alert (651d3ef93), docs/06-t4-t7-design (9fe265ff9) | 매매와 무관하고 마이그레이션이 없다. #2와 같은 파일을 고쳐 #2 뒤에 낸다. #6-0, #5-1과 한 번에 push한다(슬롯 deploy/1225-finance). API 스펙이 바뀐다(필드 추가). 짝 ui(ui #11)는 이 뒤에 나간다. 651d3ef93은 배치 실패 알림이라 매매 배포 전에 넣는다. 9fe265ff9는 문서뿐이다. |
 | 6-0 | 12-25(금) 12:17 | 아이맥 | 예정 | duet/refactor/02-t3-finance-dto (b830a8852). duet/test/07-t4-stats-asserts (27d1e2658)는 #6의 슬롯에 넣는다 | #4-1의 67c46bc71을 품고 있어 같은 push에 넣는다. 가계부 리팩토링이고 마이그레이션, 스펙 변경, 짝 ui가 없다. 테스트 전용 27d1e2658은 #6을 품어 12-26 #6과 함께 낸다. |
@@ -108,6 +109,7 @@ ui 일정: kista-ui 저장소에서 같은 명령을 실행한다.
 - **#6에 포함:** duet/test/07-t2-strategy-service-test, duet/test/07-t4-stats-asserts
 - **다른 배포로 대신함:** dependabot 브랜치 2개. 자동 PR을 병합하면 main이 바뀌어 준비한 슬롯을 모두 다시 합쳐야 하므로 병합하지 않는다. 같은 갱신은 #10, #16, #17로 나간다.
 - **시험 통합:** duet/integ/merge-order-2026-12-23 (2e8bb198c). 배포하지 않고 충돌 해결만 참고한다. 병합 순서가 3절과 다르고 #7-1, #8-0, #13이 없다. #13의 충돌 해결은 cad2af093을 따른다. 수동 개장은 #4의 구현을 남긴다.
+- **보류:** duet/fix/client-error-body-cap (2472cd4c2). kista-infra 정책 검사가 이 설정을 허용하는 변경이 운영에 반영된 뒤에만 main에 넣는다. 먼저 넣으면 kista-api 배포가 모두 막힌다.
 - **중복:** 알림 전달 수정은 #7-1을 쓴다. duet/fix/notify-delivery는 push하지 않는다.
 
 ## 5. 알려진 충돌
@@ -138,6 +140,7 @@ ui 일정: kista-ui 저장소에서 같은 명령을 실행한다.
 - **#5와 #2-1:** 텍스트 충돌은 없지만 AuthControllerTokenTest의 SameSite 기대값을 Lax로 고쳐야 통과한다.
 - **#6-0과 #2:** FinanceOwnershipTest가 FinanceCategoryService의 새 생성자 인자 때문에 컴파일되지 않는다.
 - **#6, #8:** 합치면 문서 예산을 넘는다. 슬롯에서 stats.md, platform.md와 자동 로드 문서를 줄인다.
+- **#3-2의 internal-route-private와 #12-1:** CaddyRoutingTest
 - **#15-2와 #15, #20~#24:** docs/agents/workflow-ledger-price.md, flows.yml. 양쪽 내용을 모두 살린다.
 - **#20~#24와 #1-3:** SchedulerLockService
 - **#20~#24 옮기는 법:** 예정 브랜치를 미리 합친 로컬 기준 위에 있어 그대로 병합하지 않는다. 고유 커밋 64c46a250, ce962c457, 6036a4f4b, 0af096e41, 563e69fa0만 순서대로 옮기고 fee370c4d는 버린다.
