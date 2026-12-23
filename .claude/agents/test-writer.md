@@ -80,8 +80,8 @@ private TradingUserProfilePort userProfilePort; // 누락 시 NPE
 
 ## TradingService 테스트 특이사항
 
-- `holdings=0` (신규 계좌) 테스트 → `executeBatch` 경로 필수 (`getPrices` stub으로 price 주입)
-- `executeBatch(List, DstInfo)` package-private 오버로드로 DST 대기 우회 가능
+- `holdings=0` (신규 계좌) 테스트 → `placeClose` 경로 필수 (`getPrices` stub으로 price 주입)
+- 접수(`placeClose`·`placeOpen`)와 리포트(`reportClose`)는 기다리지 않고 바로 실행된다. 시각은 거래일 인자와 세션 stub으로 준다
 
 ## 테스트 DB
 
