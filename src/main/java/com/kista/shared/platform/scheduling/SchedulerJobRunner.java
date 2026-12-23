@@ -43,7 +43,7 @@ public class SchedulerJobRunner {
 
     // name: 스케쥴러 표시명 (e.g., "장 개시 스케쥴러", "마감 매매 스케쥴러 수동")
     // contexts 타입은 호출 모듈 소유 — 골격은 size()만 로그에 쓰고 그대로 Action에 넘긴다 (모듈 경계상 제네릭)
-    // 반환: 정상 완료 여부 — 예외로 FAILED 처리됐으면 false (heartbeat 등 완료 신호를 성공 시에만 보내기 위함)
+    // 반환: 정상 완료 여부 — 예외로 FAILED 처리됐으면 false (락을 풀지와 완료 뒤 할 일을 부르는 쪽이 정한다)
     public <T> boolean run(String name, Supplier<List<T>> contextSupplier, Action<T> action) throws InterruptedException {
         try {
             List<T> contexts = contextSupplier.get(); // try 안 — 조회 실패도 FAILED로 잡히도록

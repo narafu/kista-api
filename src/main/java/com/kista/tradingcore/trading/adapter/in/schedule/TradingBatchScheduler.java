@@ -79,18 +79,14 @@ public class TradingBatchScheduler {
     private final TradingBatchSerialExecutor serialExecutor;
     private final Environment environment; // local 프로파일에서 기동 재개를 끈다
     private final Map<TradingBatchStep, Reservation> reservations = new HashMap<>(); // (단계, 거래일)별 메모리 예약
-    // ponytail: 접수가 끝나지 않은 날 — 리포트가 DONE을 남겨도 하트비트 슬롯이 핑하지 않게 한다. 메모리라 조기 마감일 리포트~04:35 사이 재기동이면 잊는다(관리자 알림은 이미 갔다)
-    private final Set<LocalDate> placementMissedDays = ConcurrentHashMap.newKeySet();
     private final Set<LocalDate> cutoffAlerted = ConcurrentHashMap.newKeySet(); // 리포트 미반영 거래일 알림을 프로세스당 1회로
     private ScheduledFuture<?> reportRetry; // 보류된 마감 리포트 재시도 1회분 — 끝나기 전 매시 보정이 겹쳐 예약하지 않게
 
-    private static final Duration OPEN_LOCK_TTL = Duration.ofHours(2);  // 개장 배치 락 보유시간
-    private static final Duration CLOSE_LOCK_TTL = Duration.ofHours(3); // 마감 배치·리포트 락 보유시간
-    static final String REPORT_LOCK = TradingBatchJob.CLOSE.lockName() + "-report"; // 리포트 전용 락 — 접수 락은 성공 후 TTL까지 유지돼 같은 이름이면 리포트가 3시간 막힌다
+    private static final Duration LOCK_TTL = Duration.ofMinutes(30); // 접수·리포트 실행 시간 상한 — 끝나면 바로 풀고, 비정상 종료한 프로세스의 락은 기동 재개가 인수한다
+    static final String REPORT_LOCK = TradingBatchJob.CLOSE.lockName() + "-report"; // 리포트 전용 락 — 비정상 종료로 남은 접수 락이 리포트를 막지 않게 이름을 나눈다
     static final Duration REPORT_RETRY_AFTER = Duration.ofMinutes(40); // 리포트(마감 +20분)와 확정 종가 재조회(+10분)가 끝난 뒤에만 보류 리포트를 재시도
     static final Duration CLOSE_RETRY_DELAY = Duration.ofMinutes(10);  // 예약 리포트에서 확정 종가가 빠진 종목을 다시 리포트하기까지 대기
-    static final String OPEN_HEARTBEAT_CRON = "0 35 22 * * MON-FRI"; // healthchecks.io 개장 체크 슬롯(22:30) 5분 뒤 — 시계 오차에도 슬롯 전으로 세지 않게
-    static final String CLOSE_HEARTBEAT_CRON = "0 35 4 * * TUE-SAT"; // healthchecks.io 마감 체크 슬롯(04:30) 5분 뒤 — 이유는 위와 같다
+    static final String HEARTBEAT_CRON = "0 35 7 * * *"; // healthchecks.io 체크 슬롯(매일 07:30) 5분 뒤 — 슬롯보다 먼저 온 핑은 그날 몫으로 세지 않아 시계 오차 여유를 둔다
 
     // 리포트 실행 경로 — 예약된 첫 실행만 장 마감 알림을 보내고, 보류 종목은 알리는 대신 재조회를 예약한다
     private enum ReportRun { SCHEDULED, RETRY }
@@ -175,8 +171,7 @@ public class TradingBatchScheduler {
         alert("[재개] " + step.kind().job().lockName() + " " + label(step) + " 배치 재실행 (phase=" + findPhase(step).orElse(null)
                 + ", 거래일 " + step.tradeDate() + ")");
         // 중단 경고는 위에서 이미 보냈다
-        serialExecutor.run(() -> schedulerLockService.takeOverJob(step.kind().job().lockName(), lockTtl(step),
-                () -> place(step, Trigger.AUTOMATIC)));
+        serialExecutor.run(() -> runPlacementLocked(true, step, () -> place(step, Trigger.AUTOMATIC)));
     }
 
     private void warnInterruptedOnRecover(TradingBatchStep step) {
@@ -282,8 +277,7 @@ public class TradingBatchScheduler {
         switch (decideOrReport(step, Trigger.AUTOMATIC)) {
             case null -> {} // 세션 조회 실패 — 이미 알렸다
             case Decision.Run run -> {
-                boolean acquired = schedulerLockService.tryRunJob(step.kind().job().lockName(), lockTtl(step),
-                        () -> warnAndPlace(step, Trigger.AUTOMATIC, run));
+                boolean acquired = runPlacementLocked(false, step, () -> warnAndPlace(step, Trigger.AUTOMATIC, run));
                 // 락을 못 잡았는데 접수가 끝나지도 않았으면 알린다 — 다른 실행이 락을 쥔 채 끝내지 못하면 자동 접수가 조용히 빠진다(실패한 실행의 락은 바로 풀린다)
                 if (!acquired && !(decide(step, Trigger.AUTOMATIC) instanceof Decision.Skip)) {
                     alert("[" + label(step) + " 예약 누락] 락 획득 실패 — 거래일 " + step.tradeDate());
@@ -343,7 +337,7 @@ public class TradingBatchScheduler {
         return new ManualRunCheck(rejectReason(nearest, nearestSession, now), nearest.tradeDate(), nearest.manualWindow(nearestSession));
     }
 
-    // 접수할 수 있으면 null. 자동 접수가 성공하면 PLACED와 락이 함께 남으므로 더 구체적인 리포트 대기를 먼저 본다
+    // 접수할 수 있으면 null. 락보다 더 구체적인 사유인 리포트 대기를 먼저 본다
     private @Nullable RejectReason rejectReason(TradingBatchStep step, MarketSessionTimes session, Instant now) {
         if (!step.manualWindow(session).contains(now)) return RejectReason.OUTSIDE_WINDOW;
         // 창 안에서 표가 거절하는 경우는 접수가 끝난 마감뿐이다(M3)
@@ -389,15 +383,26 @@ public class TradingBatchScheduler {
     }
 
     private void placeManually(TradingBatchStep step, Decision.Run run) throws InterruptedException {
-        boolean acquired = schedulerLockService.tryRunJob(step.kind().job().lockName(), lockTtl(step),
-                () -> warnAndPlace(step, Trigger.MANUAL, run));
-        // 자동 접수가 성공하면 락이 TTL까지 남는다 — 응답 뒤에 다른 실행이 락을 잡은 경우라 여기서 알리지 않으면 아무 일도 없었던 것을 모른다
+        boolean acquired = runPlacementLocked(false, step, () -> warnAndPlace(step, Trigger.MANUAL, run));
+        // 응답 뒤에 락을 얻지 못한 경우라 여기서 알리지 않으면 아무 일도 없었던 것을 모른다
         if (!acquired) {
             alert("[" + label(step) + " 접수 불가] 이미 실행 중이거나 앞선 실행의 락이 남아 있음(주문 내역 확인) — 거래일 " + step.tradeDate());
         }
     }
 
-    // ── 접수 실행(락 안) — 반환: 정상 완료 여부. false면 락을 바로 푼다(같은 거래일 재실행은 이미 접수된 leg를 다시 만들지 않는다) ──
+    // ── 접수 실행 ──
+
+    // 중복 실행은 배치 단계와 주문 슬롯이 막으므로 접수가 끝나면 락을 바로 푼다 — 같은 거래일 재실행은 이미 접수된 leg를 다시 만들지 않는다. 반환: 락을 얻었는지
+    private boolean runPlacementLocked(boolean takeOver, TradingBatchStep step, SchedulerLockService.LockedJob job) throws InterruptedException {
+        String lockName = step.kind().job().lockName();
+        try {
+            return takeOver
+                    ? schedulerLockService.takeOverJob(lockName, LOCK_TTL, job)
+                    : schedulerLockService.tryRunJob(lockName, LOCK_TTL, job);
+        } finally {
+            schedulerLockService.release(lockName); // 다른 owner 락이면 locked_by 조건으로 무시된다
+        }
+    }
 
     // 접수 도중 끊긴 뒤의 재실행 — 이미 접수된 몫은 다시 내지 않지만, 접수 결과를 모르는 주문(SUBMITTING)이 남아 있을 수 있어 관리자 확인을 요청한다
     private boolean warnAndPlace(TradingBatchStep step, Trigger trigger, Decision.Run run) throws InterruptedException {
@@ -405,21 +410,17 @@ public class TradingBatchScheduler {
         return place(step, trigger);
     }
 
+    // 락 안에서 실행한다 — 반환: 정상 완료 여부
     private boolean place(TradingBatchStep step, Trigger trigger) throws InterruptedException {
         boolean manual = trigger == Trigger.MANUAL;
         // 잡 이름은 리터럴로 둔다 — SchedulerNotifier가 매매 잡 알림을 이름으로 거른다(SchedulerNotifierTradingJobsTest)
         if (step.kind() == Kind.OPEN_PLACE) {
-            boolean completed = manual ? runBatch("장 개시 스케쥴러 수동", step, trigger) : runBatch("장 개시 스케쥴러", step, trigger);
-            if (completed && !manual) heartbeatPort.pingOpen(); // 실패·인터럽트 시 미발송 — dead-man's switch가 실패도 감지
-            return completed;
+            return manual ? runBatch("장 개시 스케쥴러 수동", step, trigger) : runBatch("장 개시 스케쥴러", step, trigger);
         }
         boolean completed = manual ? runBatch("마감 매매 스케쥴러 수동", step, trigger) : runBatch("마감 매매 스케쥴러", step, trigger);
-        if (!completed) return false;
-        // 리포트할 게 없어 접수 단계에서 끝난 날(DONE)만 여기서 핑한다 — 그 밖의 날은 리포트 완료 핑이 대신한다
-        if (findPhase(step).orElse(null) == TradingBatchPhase.DONE) heartbeatPort.pingClose();
-        // 수동 실행 등으로 리포트 예약이 없을 수 있다 — 접수 뒤 예약 실패는 장 마감 알림까지 빠지므로 알린다
-        else reserve(new TradingBatchStep(Kind.CLOSE_REPORT, step.tradeDate()), true);
-        return true;
+        // 수동 실행 등으로 리포트 예약이 없을 수 있다 — 접수 뒤 예약 실패는 장 마감 알림까지 빠지므로 알린다(리포트할 게 없어 DONE으로 끝난 날은 판정표가 건너뛴다)
+        if (completed) reserve(new TradingBatchStep(Kind.CLOSE_REPORT, step.tradeDate()), true);
+        return completed;
     }
 
     private boolean runBatch(String name, TradingBatchStep step, Trigger trigger) throws InterruptedException {
@@ -509,8 +510,8 @@ public class TradingBatchScheduler {
     private boolean runReportLocked(boolean takeOver, LocalDate tradeDate, ReportRun run) throws InterruptedException {
         try {
             return takeOver
-                    ? schedulerLockService.takeOver(REPORT_LOCK, CLOSE_LOCK_TTL, () -> runReport(tradeDate, run))
-                    : schedulerLockService.tryRun(REPORT_LOCK, CLOSE_LOCK_TTL, () -> runReport(tradeDate, run));
+                    ? schedulerLockService.takeOver(REPORT_LOCK, LOCK_TTL, () -> runReport(tradeDate, run))
+                    : schedulerLockService.tryRun(REPORT_LOCK, LOCK_TTL, () -> runReport(tradeDate, run));
         } finally {
             schedulerLockService.release(REPORT_LOCK); // 다른 owner 락이면 locked_by 조건으로 무시된다
         }
@@ -519,14 +520,16 @@ public class TradingBatchScheduler {
     // CLOSE_REPORT 실행 — 판정표가 Run이면 리포트, 거래일이 지났으면 관리자 알림, 그 밖(휴장·완료·리포트 시각 전)은 넘긴다
     private void runReport(LocalDate tradeDate, ReportRun run) throws InterruptedException {
         TradingBatchStep step = new TradingBatchStep(Kind.CLOSE_REPORT, tradeDate);
-        boolean placementMissed = false; // 마감 접수가 끝나지 않은 날 — 이미 접수된 주문만 리포트한다
         reportUnreportedPastDays(tradeDate); // 지난 날 체결이 먼저 원장에 들어가야 이 거래일을 리포트할 수 있다
         switch (decide(step, Trigger.AUTOMATIC)) {
             case Decision.Missed missed -> {
                 alert(missed.alert());
                 return;
             }
-            case Decision.Run decision -> placementMissed = decision.warnInterrupted();
+            case Decision.Run decision -> {
+                // 마감 접수가 끝나지 않은 날 — 이미 접수된 주문만 리포트한다
+                if (decision.warnInterrupted()) alert("[마감 접수 미완료] 거래일 " + tradeDate + " — 마감 접수가 끝나지 않아 이미 접수된 주문만 리포트합니다. 미접수 전략은 수동 확인 필요");
+            }
             // 그냥 넘기면 매시 보정(+40분)까지 리포트가 밀린다
             case Decision.Reserve reserve when run == ReportRun.SCHEDULED -> {
                 rebook(step, reserve);
@@ -536,20 +539,14 @@ public class TradingBatchScheduler {
                 return;
             }
         }
-        if (placementMissed) {
-            placementMissedDays.add(tradeDate);
-            alert("[마감 접수 미완료] 거래일 " + tradeDate + " — 마감 접수가 끝나지 않아 이미 접수된 주문만 리포트합니다. 미접수 전략은 수동 확인 필요");
-        }
         boolean scheduled = run == ReportRun.SCHEDULED;
         Set<StrategyTicker> deferred = new TreeSet<>();
         SchedulerJobRunner.Action<BatchContext> report =
                 contexts -> deferred.addAll(useCase.reportClose(contexts, tradeDate, scheduled, !scheduled));
-        boolean completed = scheduled
-                ? jobRunner.run("마감 리포트", () -> contextFactory.buildAll(closeBatchStrategies(tradeDate)), report)
-                : jobRunner.run("마감 리포트 재개", () -> contextFactory.buildAll(closeBatchStrategies(tradeDate)), report);
+        if (scheduled) jobRunner.run("마감 리포트", () -> contextFactory.buildAll(closeBatchStrategies(tradeDate)), report);
+        else jobRunner.run("마감 리포트 재개", () -> contextFactory.buildAll(closeBatchStrategies(tradeDate)), report);
         // 예약 리포트에서 확정 종가가 빠졌거나 실패한 종목은 10분 뒤 1회 다시 리포트한다(그때도 없으면 보류 알림 후 매시 보정)
         if (scheduled && !deferred.isEmpty()) scheduleReportRetry(tradeDate, clock.instant().plus(CLOSE_RETRY_DELAY));
-        if (completed && !placementMissed) heartbeatPort.pingClose(); // 실패·인터럽트·접수 미완료 시 미발송 — dead-man's switch가 실패도 감지
     }
 
     // 지난 거래일 미리포트 전략만 오래된 날부터 다시 리포트한다 — 그 전략은 계획에서 빠져 있어 뒤 거래일 체결과 순서가 섞이지 않는다.
@@ -569,34 +566,26 @@ public class TradingBatchScheduler {
         }
     }
 
-    // ── 하트비트 슬롯 — healthchecks.io 체크는 cron이라 슬롯 "뒤"에 온 핑만 그날 몫으로 센다(슬롯 전 핑은 00:30에 DOWN이 났다 — 2026-11-26 추수감사절) ──
+    // ── 하트비트 ──
 
-    // 휴장일(다음 거래일 세션 없음)과 이미 DONE인 거래일(DST 개장 22:30에 대상 없음 등으로 바로 끝난 날, 수동 실행)을 대신 핑한다
-    // 개장을 기다리는 정상 배치(비DST 23:30)는 완료 핑에 맡긴다(실패를 덮지 않음). 세션 조회 실패(캘린더 미적재)는 핑을 생략해 알림으로 드러낸다
-    @Scheduled(cron = OPEN_HEARTBEAT_CRON, zone = TimeZones.KST_ID)
-    public void pingOpenHeartbeatSlot() {
-        try {
-            LocalDate tradeDate = LocalDate.now(clock.withZone(TimeZones.KST)).plusDays(1);
-            if (isHolidayOrDone(TradingBatchJob.OPEN, tradeDate)) heartbeatPort.pingOpen();
-        } catch (RuntimeException e) {
-            log.warn("개장 하트비트 판정 실패 — 핑 생략: {}", e.getMessage());
-        }
-    }
-
-    // 휴장일과 조기 마감일(02:30대 핑 뒤에도 04:30을 기대)에 대신 핑한다. 정상 거래일은 배치 완료 핑이 이 시각 이후(비DST 05:30)에 온다
-    @Scheduled(cron = CLOSE_HEARTBEAT_CRON, zone = TimeZones.KST_ID)
-    public void pingCloseHeartbeatSlot() {
+    // 하루 한 번, 오늘 거래일(간밤 세션)의 개장·마감 배치가 모두 DONE이거나 휴장이면 핑한다 — 프로세스가 죽어 관리자 알림조차 못 보낸 날을 외부 감시가 잡는다.
+    // 접수 미완료여도 리포트가 끝났으면 핑한다(관리자 알림이 따로 간다). 세션 조회 실패(캘린더 미적재)는 핑을 생략해 알림으로 드러낸다
+    @Scheduled(cron = HEARTBEAT_CRON, zone = TimeZones.KST_ID)
+    public void pingDailyHeartbeat() {
         try {
             LocalDate today = LocalDate.now(clock.withZone(TimeZones.KST));
-            if (isHolidayOrDone(TradingBatchJob.CLOSE, today) && !placementMissedDays.contains(today)) heartbeatPort.pingClose();
+            if (marketCalendarPort.findSession(today).isEmpty() || (isDone(TradingBatchJob.OPEN, today) && isDone(TradingBatchJob.CLOSE, today))) {
+                heartbeatPort.ping();
+            } else {
+                log.warn("하트비트 핑 생략 — 거래일 {} 매매 배치 미완료", today);
+            }
         } catch (RuntimeException e) {
-            log.warn("마감 하트비트 판정 실패 — 핑 생략: {}", e.getMessage());
+            log.warn("하트비트 판정 실패 — 핑 생략: {}", e.getMessage());
         }
     }
 
-    private boolean isHolidayOrDone(TradingBatchJob job, LocalDate tradeDate) {
-        return marketCalendarPort.findSession(tradeDate).isEmpty()
-                || batchRunPort.findPhase(job, tradeDate).orElse(null) == TradingBatchPhase.DONE;
+    private boolean isDone(TradingBatchJob job, LocalDate tradeDate) {
+        return batchRunPort.findPhase(job, tradeDate).orElse(null) == TradingBatchPhase.DONE;
     }
 
     // ── 공용 ──
@@ -623,10 +612,6 @@ public class TradingBatchScheduler {
 
     private Optional<TradingBatchPhase> findPhase(TradingBatchStep step) {
         return batchRunPort.findPhase(step.kind().job(), step.tradeDate());
-    }
-
-    private static Duration lockTtl(TradingBatchStep step) {
-        return step.kind() == Kind.OPEN_PLACE ? OPEN_LOCK_TTL : CLOSE_LOCK_TTL;
     }
 
     // 알림·로그에 쓰는 단계 이름

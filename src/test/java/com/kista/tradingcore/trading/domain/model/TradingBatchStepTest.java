@@ -93,7 +93,7 @@ class TradingBatchStepTest {
                 row("callback_doneAfterReservationDoesNotRun", CLOSE_PLACE, WED, dst(WED), DONE, kst(10, 7, 4, 30), AUTOMATIC, skip()),
 
                 // 개장 예약·수동 실행
-                row("run_holiday_skipsBatchWithoutHeartbeat", OPEN_PLACE, WED, holiday(), null, kst(10, 6, 22, 0), AUTOMATIC, skip()),
+                row("run_holiday_skipsBatch", OPEN_PLACE, WED, holiday(), null, kst(10, 6, 22, 0), AUTOMATIC, skip()),
                 row("resume_takesOverOpenLock_runsOpenBatch", OPEN_PLACE, WED, dst(WED), null, kst(10, 6, 23, 0), AUTOMATIC, run(false)),
                 // 수동 개장은 체크포인트만 보지 않고 휴장·개장 창은 자동과 같이 본다(TradingBatchScheduler.runOpenNow)
                 row("runNow(개장 수동 — 휴장)", OPEN_PLACE, WED, holiday(), null, kst(10, 6, 23, 0), MANUAL, skip()),

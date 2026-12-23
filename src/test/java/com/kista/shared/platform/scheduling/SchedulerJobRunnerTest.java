@@ -51,7 +51,7 @@ class SchedulerJobRunnerTest {
 
     @Test
     void 인터럽트_발생_시_FAILED_이벤트_발행_후_rethrow한다() {
-        // 인터럽트를 삼키면 SchedulerLockService가 성공으로 간주해 락을 2~3h 유지 → 수동 복구 불가
+        // 인터럽트를 삼키면 SchedulerLockService가 성공으로 간주해 락을 TTL까지 유지 → 수동 복구 불가
         assertThatThrownBy(() -> runner.run("마감 매매 스케쥴러", List::of,
                 contexts -> { throw new InterruptedException("배포 재시작"); }))
                 .isInstanceOf(InterruptedException.class);
