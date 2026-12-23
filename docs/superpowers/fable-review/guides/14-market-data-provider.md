@@ -356,3 +356,9 @@ T5 실행 결과(2026-11-28, N19 — T5a·T5b로 나눔):
 
 - **T5a(`adaa4ab1f`)**: 4-4절 중 관리자 키와 무관한 것만 지웠다(옛 `BrokerPricePort` 메서드, 관리자 시세 체인, 토스 캔들, `TossPriceApi`·`MeritzPriceApi`의 현재가 외 전부, `CandlePort`). `MeritzBrokerAdapter.currentPrices`는 옛 default와 같은 위임으로 명시 구현했다. 실패 모양(메리츠는 한 종목 예외면 계좌 전체 실패)은 동작 보존을 위해 맞추지 않았다.
 - **T5b(T4 뒤)**: 환율(`BenchmarkService` → `BrokerStatisticsService` → `TossHoldingsApi.getExchangeRate`, 토스 잔고 원화 환산)이 아직 관리자 토큰 `getCommon`을 쓴다. T4로 `ExchangeRatePort`를 Frankfurter로 바꾼 뒤 관리자 토큰·`getCommon`·`UsdKrwRateCache`·`BrokerStatisticsPort(s)`·`toss.admin-*`/`TOSS_ADMIN_*`를 지우고, 배포 뒤 G8을 infra에 알린다.
+
+T7 실행 결과(2026-12-24, 브랜치 `refactor/14-t7-single-price-fetch`, 배포는 R7 뒤 별도 승인):
+
+- `TradingPriceFetcher.reloadPlacementPrices`와 호출 2곳(마감·개장 접수), 실패 시 시작가 폴백, "접수 직전 현재가 재조회 실패" 알림을 지웠다. 접수 BUY 캡은 계획과 같은 `CycleState.startPrice`를 쓴다.
+- 달라지는 것: 캡을 계산하는 가격의 시점, 조회 1회 감소, 재조회 실패 알림 삭제뿐이다. 현재가가 없는 INFINITE·PRIVACY·VR은 계획에서 빠지고, DCA는 원래 접수 캡 대상이 아니다.
+- 배포 전 확인: 최근 거래일 개장·마감 배치의 시세 조회(계획 시작)와 접수 시작 시각의 간격을 운영 로그에서 읽는다. 1분을 넘는 날이 있으면 배포하지 않고 보고한다.

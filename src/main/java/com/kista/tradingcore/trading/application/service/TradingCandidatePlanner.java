@@ -63,7 +63,7 @@ class TradingCandidatePlanner {
             BatchContext ctx,
             AccountBalance balance,
             PlanState planState,            // 전략별 캡 재산정 상태 — INFINITE·VR만 상태 있음(PRIVACY·DCA는 NONE)
-            BigDecimal startPrice,          // 배치 시작 시점 가격 — placeAll()에서 접수 직전 재조회(reloadPlacementPrices) 실패 시 폴백으로만 사용
+            BigDecimal startPrice,          // 배치 시작 시점 계좌 현재가 — 계획과 접수 직전 BUY 캡이 함께 쓴다(배치당 1회 조회). 조회 실패면 null(캡 생략)
             PrivacyTradeBase privacyBase    // PRIVACY만 non-null (rotation 시 최소금액 산정용)
     ) {
         CycleState {
