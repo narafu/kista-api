@@ -12,12 +12,15 @@ import org.springframework.stereotype.Component;
 
 import java.time.Duration;
 
-// 매주 토요일 KST 08:00 KB Land 주택 벤치마크 수집 및 저장
+// 매주 토요일 KST 08:00 KB Land 주택 벤치마크(월간 5분위, 최근 1년) 수집 및 저장
 @Component
 @RequiredArgsConstructor
 @ConditionalOnWorkerRole
 @NamedInterface("api")
 public class KbLandHousingBenchmarkScheduler {
+
+    private static final String LOCK_NAME = "kbland-housing-benchmark";
+    private static final String LABEL = "KB Land 주택 벤치마크 수집 스케쥴러";
 
     private final HousingBenchmarkService housingBenchmarkService;
     private final SchedulerJobRunner jobRunner;
@@ -25,16 +28,16 @@ public class KbLandHousingBenchmarkScheduler {
 
     @Scheduled(cron = "0 0 8 * * SAT", zone = TimeZones.KST_ID) // 매주 토요일 08:00 KST
     public void run() throws InterruptedException {
-        schedulerLockService.tryRun("kbland-housing-benchmark", Duration.ofMinutes(30), this::runLocked);
+        trigger(LABEL);
     }
 
     // 수동 트리거 — 크론 대기 없이 즉시 실행. run()과 락 이름을 공유해 크론과 동시 실행되지 않음
     public void runNow() throws InterruptedException {
-        schedulerLockService.tryRun("kbland-housing-benchmark", Duration.ofMinutes(30),
-                () -> jobRunner.run("KB Land 주택 벤치마크 수집 스케쥴러 수동", housingBenchmarkService::fetchQuintilePrices));
+        trigger(LABEL + " 수동");
     }
 
-    private void runLocked() {
-        jobRunner.run("KB Land 주택 벤치마크 수집 스케쥴러", housingBenchmarkService::fetchQuintilePrices);
+    private void trigger(String label) throws InterruptedException {
+        schedulerLockService.tryRun(LOCK_NAME, Duration.ofMinutes(30),
+                () -> jobRunner.run(label, housingBenchmarkService::fetchQuintilePrices));
     }
 }

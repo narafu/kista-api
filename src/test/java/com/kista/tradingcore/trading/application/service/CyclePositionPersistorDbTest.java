@@ -7,6 +7,7 @@ import com.kista.tradingcore.matching.domain.strategy.InfiniteCycleOrderStrategy
 import com.kista.tradingcore.support.TradingFixtures;
 import com.kista.tradingcore.trading.application.port.output.*;
 import com.kista.tradingcore.trading.domain.model.BatchContext;
+import com.kista.tradingcore.trading.domain.model.CycleRestartPolicy;
 import com.kista.tradingcore.trading.domain.model.Strategy;
 import com.kista.tradingcore.trading.domain.model.StrategyCycle;
 import org.junit.jupiter.api.AfterEach;
@@ -16,6 +17,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.parallel.Execution;
 import org.junit.jupiter.api.parallel.ExecutionMode;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.context.annotation.ComponentScan;
 import org.springframework.context.annotation.FilterType;
 import org.springframework.context.annotation.Import;
@@ -65,6 +67,7 @@ class CyclePositionPersistorDbTest extends DataJpaTestBase {
     @Autowired CyclePositionInfiniteDetailPort detailPort;
     @Autowired TradingBatchRunPort batchRunPort;
     @Autowired StrategyCyclePort strategyCyclePort;
+    @Autowired StrategyPort strategyPort;
 
     private UUID accountId;
     private UUID strategyId;
@@ -155,6 +158,23 @@ class CyclePositionPersistorDbTest extends DataJpaTestBase {
         assertThat(count("trading.trading_batch_report WHERE strategy_id = ?", strategyId)).isEqualTo(1);
     }
 
+    @Test
+    @DisplayName("자동 시작이 꺼진 전략은 청산하면 바깥 트랜잭션 없이도 사이클 종료와 함께 PAUSED가 저장된다")
+    void saveCyclePosition_pausesStrategy_whenAutoStartOff() {
+        jdbcTemplate.update("INSERT INTO trading.cycle_position (id, strategy_cycle_id, deposit, holdings, created_at) VALUES (?, ?, ?, ?, now() - interval '1 hour')",
+                UUID.randomUUID(), cycleId, new BigDecimal("500.00"), new BigDecimal("5"));
+        // 정지 저장 경로만 실 어댑터 — 자동 시작 꺼짐은 나머지 협력자를 부르지 않는다
+        CycleRotationService rotation = new CycleRotationService(strategyPort, mock(StrategyVersionPort.class),
+                mock(StrategyInfiniteDetailPort.class), cyclePositionPort, mock(CycleSnapshotCreator.class),
+                mock(ApplicationEventPublisher.class), mock());
+
+        persistor(batchRunPort, strategyCyclePort, rotation).saveCyclePosition(TODAY,
+                new AccountBalance(0, null, new BigDecimal("1050.00")), ctx(CycleRestartPolicy.STOP), new BigDecimal("50.00"), null);
+
+        assertThat(count("trading.strategy_cycle WHERE id = ? AND end_date IS NOT NULL", cycleId)).isEqualTo(1);
+        assertThat(count("trading.strategy WHERE id = ? AND status = 'PAUSED'", strategyId)).isEqualTo(1);
+    }
+
     private CyclePositionPersistor persistor(TradingBatchRunPort batchRun) {
         return persistor(batchRun, mock(StrategyCyclePort.class));
     }
@@ -176,7 +196,11 @@ class CyclePositionPersistorDbTest extends DataJpaTestBase {
     }
 
     private BatchContext ctx() {
-        Strategy strategy = aStrategy().id(strategyId).accountId(accountId).build();
+        return ctx(aStrategy().build().cycleRestart());
+    }
+
+    private BatchContext ctx(CycleRestartPolicy cycleRestart) {
+        Strategy strategy = aStrategy().id(strategyId).accountId(accountId).cycleRestart(cycleRestart).build();
         StrategyCycle cycle = aStrategyCycle()
                 .id(cycleId)
                 .strategyId(strategyId)

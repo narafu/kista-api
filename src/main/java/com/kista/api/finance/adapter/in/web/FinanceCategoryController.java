@@ -42,8 +42,9 @@ public class FinanceCategoryController {
     @Operation(summary = "카테고리 등록")
     @ApiResponses({
             @ApiResponse(responseCode = "201", description = "등록 성공"),
-            @ApiResponse(responseCode = "400", description = "잘못된 요청"),
-            @ApiResponse(responseCode = "403", description = "그룹 접근 권한 없음"),
+            @ApiResponse(responseCode = "400", description = "잘못된 요청(검증 실패, 하위는 부모와 같은 장부만, 소속 그룹 없음)"),
+            @ApiResponse(responseCode = "403", description = "쓸 수 없는 상위 카테고리(내 장부 것이 아님)"),
+            @ApiResponse(responseCode = "404", description = "상위 카테고리를 찾을 수 없음(삭제 포함)"),
             @ApiResponse(responseCode = "409", description = "같은 부모 아래 이름 중복")
     })
     @PostMapping
@@ -64,6 +65,7 @@ public class FinanceCategoryController {
     @Operation(summary = "카테고리 수정", description = "이름·정렬 순서만 반영됩니다 — 타입·상위 카테고리는 생성 후 불변입니다.")
     @ApiResponses({
             @ApiResponse(responseCode = "200", description = "수정 성공"),
+            @ApiResponse(responseCode = "400", description = "잘못된 요청(검증 실패)"),
             @ApiResponse(responseCode = "403", description = "시스템 카테고리이거나 접근 권한 없음"),
             @ApiResponse(responseCode = "404", description = "카테고리를 찾을 수 없음"),
             @ApiResponse(responseCode = "409", description = "같은 부모 아래 이름 중복")
@@ -79,8 +81,10 @@ public class FinanceCategoryController {
     @Operation(summary = "카테고리 그룹 공유 전환", description = "개인 소유 카테고리를 소유자의 현재 그룹으로 공유 전환합니다. 하위 카테고리도 함께 전환됩니다.")
     @ApiResponses({
             @ApiResponse(responseCode = "200", description = "전환 성공"),
-            @ApiResponse(responseCode = "403", description = "시스템 카테고리이거나 접근 권한 없음"),
-            @ApiResponse(responseCode = "404", description = "카테고리를 찾을 수 없음")
+            @ApiResponse(responseCode = "400", description = "소속 그룹 없음"),
+            @ApiResponse(responseCode = "403", description = "시스템 카테고리이거나 본인 소유가 아님"),
+            @ApiResponse(responseCode = "404", description = "카테고리를 찾을 수 없음"),
+            @ApiResponse(responseCode = "409", description = "그룹 장부의 같은 부모 아래 같은 이름(하위 포함)이 있음")
     })
     @PatchMapping("/{id}/share")
     public FinanceCategoryResponse share(
@@ -93,7 +97,8 @@ public class FinanceCategoryController {
     @ApiResponses({
             @ApiResponse(responseCode = "200", description = "해제 성공"),
             @ApiResponse(responseCode = "403", description = "시스템 카테고리이거나 접근 권한 없음"),
-            @ApiResponse(responseCode = "404", description = "카테고리를 찾을 수 없음")
+            @ApiResponse(responseCode = "404", description = "카테고리를 찾을 수 없음"),
+            @ApiResponse(responseCode = "409", description = "개인 장부의 같은 부모 아래 같은 이름이 있거나 다른 사람이 만든 하위가 있음")
     })
     @PatchMapping("/{id}/unshare")
     public FinanceCategoryResponse unshare(
@@ -106,7 +111,8 @@ public class FinanceCategoryController {
     @ApiResponses({
             @ApiResponse(responseCode = "204", description = "삭제 성공"),
             @ApiResponse(responseCode = "403", description = "시스템 카테고리이거나 접근 권한 없음"),
-            @ApiResponse(responseCode = "404", description = "카테고리를 찾을 수 없음")
+            @ApiResponse(responseCode = "404", description = "카테고리를 찾을 수 없음"),
+            @ApiResponse(responseCode = "409", description = "하위에 다른 장부 카테고리가 섞여 있음")
     })
     @DeleteMapping("/{id}")
     @ResponseStatus(org.springframework.http.HttpStatus.NO_CONTENT)
@@ -119,10 +125,9 @@ public class FinanceCategoryController {
     @Operation(summary = "카테고리 삭제 실행 취소", description = "삭제한 카테고리와, 그때 함께 삭제된 하위 카테고리를 되살립니다. 삭제와 같은 검사를 거칩니다. 이미 활성이면 그대로 204입니다.")
     @ApiResponses({
             @ApiResponse(responseCode = "204", description = "복구 성공"),
-            @ApiResponse(responseCode = "400", description = "상위 카테고리가 삭제돼 있음"),
             @ApiResponse(responseCode = "403", description = "시스템 카테고리이거나 접근 권한 없음"),
             @ApiResponse(responseCode = "404", description = "카테고리를 찾을 수 없음"),
-            @ApiResponse(responseCode = "409", description = "삭제 뒤 같은 이름의 카테고리가 새로 생김")
+            @ApiResponse(responseCode = "409", description = "삭제 뒤 같은 이름의 카테고리가 새로 생김 또는 상위 카테고리가 삭제됨·공유 상태가 바뀜·입력자가 탈퇴함(RESTORE_BLOCKED)")
     })
     @PostMapping("/{id}/restore")
     @ResponseStatus(org.springframework.http.HttpStatus.NO_CONTENT)

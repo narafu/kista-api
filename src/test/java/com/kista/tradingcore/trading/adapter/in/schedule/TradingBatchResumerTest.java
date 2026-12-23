@@ -7,6 +7,7 @@ import com.kista.tradingcore.trading.application.port.output.TradingBatchRunPort
 import com.kista.tradingcore.trading.application.port.output.TradingErrorReportPort;
 import com.kista.tradingcore.trading.domain.model.TradingBatchJob;
 import com.kista.tradingcore.trading.domain.model.TradingBatchPhase;
+import com.kista.tradingcore.trading.domain.model.TradingBatchStep;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -20,6 +21,7 @@ import java.time.DayOfWeek;
 import java.time.ZonedDateTime;
 import java.util.Optional;
 
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.Mockito.*;
 
@@ -38,6 +40,7 @@ class TradingBatchResumerTest {
 
     TradingBatchResumer resumer;
 
+    private static final LocalDate TUE = LocalDate.of(2026, 10, 6);
     private static final LocalDate WED = LocalDate.of(2026, 10, 7);
 
     @BeforeEach
@@ -122,71 +125,82 @@ class TradingBatchResumerTest {
     }
 
     @Test
-    void close_done_nothing() {
+    void close_done_nothing() throws Exception {
         phase(TradingBatchJob.CLOSE, WED, TradingBatchPhase.DONE);
 
         resume(kst(10, 7, 4, 40));
 
-        verifyNoInteractions(closeScheduler, openScheduler, errorReportPort);
+        verify(closeScheduler, never()).resume();
+        verify(closeScheduler, never()).resumeReport();
+        verify(openScheduler, never()).resume(any());
+        verifyNoInteractions(errorReportPort);
     }
 
     @Test
-    void monday_morning_noWindow() {
-        resume(kst(10, 5, 5, 0)); // 월요일 — 마감 배치 없음, 개장 자정 이후 창(화~토)도 아님
+    void monday_morning_reservesOnlyWithoutResuming() throws Exception {
+        resume(kst(10, 5, 5, 0)); // 월요일 — 당일 마감 배치 없음, 화요일 마감·개장은 예약만
 
-        verifyNoInteractions(batchRunPort, closeScheduler, openScheduler);
+        verify(closeScheduler).schedule(TUE);
+        verify(openScheduler).register(LocalDate.of(2026, 10, 5));
+        verify(openScheduler).register(TUE);
+        verify(closeScheduler, never()).resume();
+        verify(openScheduler, never()).resume(any());
+        verifyNoInteractions(errorReportPort);
+    }
+
+    // 개장 단계 판정은 TradingOpenScheduler#register(판정표 OPEN_PLACE)가 한다 — 재개기는 Run일 때만 알림·재실행
+
+    @Test
+    void open_registersTodayAndTomorrow() {
+        resume(kst(10, 5, 21, 59)); // 개장 전 기동 — 예약만 걸고 알림 없음
+
+        verify(openScheduler).register(LocalDate.of(2026, 10, 5));
+        verify(openScheduler).register(TUE);
+        verifyNoInteractions(errorReportPort);
     }
 
     @Test
-    void open_mondayEvening_noRow_resumesWithTuesdayTradeDate() throws Exception {
-        phase(TradingBatchJob.OPEN, LocalDate.of(2026, 10, 6), null);
+    void open_run_alertsAndResumesWithTradeDate() throws Exception {
+        phase(TradingBatchJob.OPEN, TUE, null);
+        when(openScheduler.register(TUE)).thenReturn(new TradingBatchStep.Decision.Run(false));
 
         resume(kst(10, 5, 23, 0));
 
-        verify(openScheduler).resume();
+        verify(errorReportPort).reportError(argThat(e -> e.getMessage().equals("[재개] trading-open 개장 배치 재실행 (phase=null, 거래일 2026-10-06)")));
+        verify(openScheduler).resume(TUE);
     }
 
     @Test
-    void open_mondayAfter2200_resumesWithTuesdayTradeDate() throws Exception {
-        phase(TradingBatchJob.OPEN, LocalDate.of(2026, 10, 6), null);
-
-        resume(kst(10, 5, 22, 10)); // 월 22:10 — 개장 배치 cron(22:00) 이후
-
-        verify(openScheduler).resume();
-    }
-
-    @Test
-    void open_mondayBefore2200_noWindow() {
-        resume(kst(10, 5, 21, 59));
-
-        verifyNoInteractions(openScheduler);
-    }
-
-    @Test
-    void open_afterMidnight_tradeDateIsToday() throws Exception {
-        phase(TradingBatchJob.OPEN, LocalDate.of(2026, 10, 6), null);
+    void open_runAfterMidnight_tradeDateIsToday() throws Exception {
+        phase(TradingBatchJob.OPEN, TUE, TradingBatchPhase.STARTED);
+        when(openScheduler.register(TUE)).thenReturn(new TradingBatchStep.Decision.Run(false));
 
         resume(kst(10, 6, 0, 30)); // 화 00:30 — 거래일 화
 
-        verify(openScheduler).resume();
+        verify(openScheduler).resume(TUE);
+        verify(openScheduler, never()).resume(WED);
     }
 
     @Test
-    void open_done_nothing() throws Exception {
-        phase(TradingBatchJob.OPEN, LocalDate.of(2026, 10, 6), TradingBatchPhase.DONE);
+    void open_runInterruptedWhilePlacing_warnsThenResumes() throws Exception {
+        phase(TradingBatchJob.OPEN, TUE, TradingBatchPhase.PLACING);
+        when(openScheduler.register(TUE)).thenReturn(new TradingBatchStep.Decision.Run(true));
 
         resume(kst(10, 5, 23, 0));
 
-        verify(openScheduler, never()).resume();
+        verify(errorReportPort).reportError(argThat(e -> e.getMessage().contains("[재개 경고] trading-open 접수 도중 중단")));
+        verify(openScheduler).resume(TUE);
     }
 
     @Test
-    void saturdayEvening_sundayNight_noWindow() {
-        phase(TradingBatchJob.CLOSE, LocalDate.of(2026, 10, 10), TradingBatchPhase.DONE);
-        resume(kst(10, 10, 23, 0));
-        resume(kst(10, 11, 3, 0));
+    void open_reserveSkipOrMissed_noAlertNoResume() throws Exception {
+        when(openScheduler.register(LocalDate.of(2026, 10, 5))).thenReturn(new TradingBatchStep.Decision.Missed("[개장 재개 누락] 거래일 또는 시각 경과 — 2026-10-05", false));
+        when(openScheduler.register(TUE)).thenReturn(new TradingBatchStep.Decision.Reserve(Instant.parse("2026-10-05T13:30:00Z")));
 
-        verifyNoInteractions(closeScheduler, openScheduler);
+        resume(kst(10, 5, 22, 10));
+
+        verify(openScheduler, never()).resume(any());
+        verifyNoInteractions(errorReportPort); // 기동 재개의 창 경과는 옛 재개기처럼 조용히 넘긴다
     }
 
     @Test
@@ -209,21 +223,14 @@ class TradingBatchResumerTest {
     }
 
     @Test
-    void open_started_resumes() throws Exception {
-        phase(TradingBatchJob.OPEN, LocalDate.of(2026, 10, 6), TradingBatchPhase.STARTED);
-
-        resume(kst(10, 5, 23, 0));
-
-        verify(openScheduler).resume();
-    }
-
-    @Test
     void beforeOrderTime_reservesCloseAndResumesOpen() throws Exception {
+        when(openScheduler.register(WED)).thenReturn(new TradingBatchStep.Decision.Run(false));
+
         resume(kst(10, 7, 0, 30));
 
         verify(closeScheduler).schedule(WED);
         verify(closeScheduler, never()).resume();
-        verify(openScheduler).resume();
+        verify(openScheduler).resume(WED);
     }
 
     @Test
@@ -235,25 +242,30 @@ class TradingBatchResumerTest {
         resume(time);
 
         verify(closeScheduler).resume();
-        verify(openScheduler, never()).resume();
+        verify(openScheduler, never()).resume(any()); // 조기 마감 접수 창이면 개장 판정은 Missed(register 목 기본값은 null)
     }
 
     @Test
-    void holiday_skipsReservationAndRecovery() {
+    void holiday_skipsReservationAndRecovery() throws Exception {
         when(calendar.findSession(WED)).thenReturn(Optional.empty());
 
         resume(kst(10, 7, 0, 30));
 
-        verifyNoInteractions(closeScheduler, openScheduler, batchRunPort, errorReportPort);
+        verify(closeScheduler, never()).schedule(WED);
+        verify(closeScheduler, never()).resume();
+        verify(openScheduler, never()).resume(any());
+        verifyNoInteractions(errorReportPort);
     }
 
     @Test
-    void missingSession_reportsErrorWithoutRunning() {
+    void missingSession_reportsErrorAndContinuesOtherSteps() throws Exception {
         when(calendar.findSession(WED)).thenThrow(new IllegalStateException("not loaded"));
 
         resume(kst(10, 7, 0, 30));
 
-        verify(errorReportPort, atLeastOnce()).reportError(argThat(e -> e.getMessage().contains("not loaded"))); // 단계별 격리 — 마감·개장 각각 보고
-        verifyNoInteractions(closeScheduler, openScheduler);
+        verify(errorReportPort).reportError(argThat(e -> e.getMessage().contains("not loaded"))); // 단계별 격리 — 다른 거래일 예약·개장 판정은 계속
+        verify(closeScheduler, never()).resume();
+        verify(openScheduler).register(WED);
+        verify(openScheduler, never()).resume(any());
     }
 }

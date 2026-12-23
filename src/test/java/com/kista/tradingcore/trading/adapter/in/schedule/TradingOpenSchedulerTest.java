@@ -12,6 +12,7 @@ import com.kista.tradingcore.trading.domain.model.StrategyCycle;
 import com.kista.tradingcore.trading.domain.model.TradingUserProfile;
 import com.kista.tradingcore.trading.domain.model.TradingBatchJob;
 import com.kista.tradingcore.trading.domain.model.TradingBatchPhase;
+import com.kista.tradingcore.trading.domain.model.TradingBatchStep;
 import com.kista.tradingcore.trading.application.service.TradingExecutionFacade;
 import com.kista.tradingcore.trading.application.port.output.*;
 import com.kista.tradingcore.trading.application.port.output.HeartbeatPort;
@@ -25,6 +26,7 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.mockito.stubbing.Answer;
 import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.scheduling.TaskScheduler;
 import org.springframework.scheduling.support.CronExpression;
 
 import java.math.BigDecimal;
@@ -32,10 +34,12 @@ import java.time.Duration;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.time.ZoneId;
 import java.time.ZonedDateTime;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.concurrent.ScheduledFuture;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
@@ -60,8 +64,29 @@ class TradingOpenSchedulerTest {
     @Mock MarketCalendarPort calendar;
     @Mock TradingErrorReportPort errors;
     @Mock TradingBatchRunPort batchRunPort;
+    @Mock TaskScheduler taskScheduler;
+    @Mock ScheduledFuture<Object> future;
 
     TradingOpenScheduler scheduler;
+    MutableClock clock;
+
+    // 개장 예약 발화 전후를 한 테스트 안에서 오가도록 시각을 바꿀 수 있는 시계
+    static final class MutableClock extends Clock {
+        Instant now;
+
+        MutableClock(Instant now) {
+            this.now = now;
+        }
+
+        @Override public ZoneId getZone() { return TimeZones.KST; }
+        @Override public Clock withZone(ZoneId zone) { return this; }
+        @Override public Instant instant() { return now; }
+    }
+
+    // 거래일 10-06(화)의 정규장 — KST 10-05(월) 22:30 ~ 10-06 05:00
+    private static final LocalDate TRADE_DATE = LocalDate.of(2026, 10, 6);
+    private static final Instant OPEN_AT = Instant.parse("2026-10-05T13:30:00Z");
+    private static final Instant CLOSE_AT = Instant.parse("2026-10-05T20:00:00Z");
 
     private static final UUID USER_ID    = UUID.randomUUID();
     private static final List<UUID> ACTIVE_USER_IDS = List.of(USER_ID); // 활성 사용자 id — 전략 조회에 그대로 전달돼야 한다
@@ -92,13 +117,13 @@ class TradingOpenSchedulerTest {
     void setUp() throws InterruptedException {
         // SchedulerJobRunner는 실제 인스턴스로 생성 — 실행 골격(인터럽트/예외 처리)까지 검증
         SchedulerJobRunner jobRunner = new SchedulerJobRunner(events);
-        Clock clock = Clock.fixed(Instant.parse("2026-10-05T13:00:00Z"), TimeZones.KST);
+        clock = new MutableClock(Instant.parse("2026-10-05T13:00:00Z")); // KST 10-05(월) 22:00 — 개장 30분 전
         lenient().when(userProfilePort.findActiveUserIds()).thenReturn(ACTIVE_USER_IDS);
         scheduler = new TradingOpenScheduler(useCase, strategyPort, userProfilePort, schedulerLockService,
                 contextFactory, jobRunner, heartbeatPort, closeScheduler,
-                new TradingBatchSerialExecutor(), clock, calendar, errors, batchRunPort);
-        lenient().when(calendar.findSession(any())).thenReturn(Optional.of(new MarketSessionTimes(
-                Instant.parse("2026-10-05T13:30:00Z"), Instant.parse("2026-10-05T20:00:00Z"))));
+                new TradingBatchSerialExecutor(), clock, calendar, errors, batchRunPort, taskScheduler);
+        lenient().when(calendar.findSession(any())).thenReturn(Optional.of(new MarketSessionTimes(OPEN_AT, CLOSE_AT)));
+        lenient().doReturn(future).when(taskScheduler).schedule(any(Runnable.class), any(Instant.class));
 
         lenient().doAnswer((Answer<Boolean>) invocation -> {
             SchedulerLockService.LockedTask task = invocation.getArgument(2);
@@ -118,22 +143,265 @@ class TradingOpenSchedulerTest {
         }).when(schedulerLockService).takeOver(any(), any(), any());
     }
 
-    @Test
-    void run_holiday_skipsBatchWithoutHeartbeat() throws InterruptedException {
-        // 22:00 핑은 healthchecks.io 개장 슬롯(22:30) 전이라 세지 않는다 — 휴장일 핑은 22:35 슬롯 핑, 마감은 04:30 슬롯 핑이 맡는다
-        when(calendar.findSession(any())).thenReturn(Optional.empty());
-
-        scheduler.run();
-
-        verifyNoInteractions(heartbeatPort);
-        verifyNoInteractions(useCase);
+    // 예약을 등록하고 개장 시각(at)에 발화시킨다
+    private void registerAndFireAt(Instant at) {
+        scheduler.register(TRADE_DATE);
+        ArgumentCaptor<Runnable> callback = ArgumentCaptor.forClass(Runnable.class);
+        verify(taskScheduler).schedule(callback.capture(), eq(OPEN_AT));
+        clock.now = at;
+        callback.getValue().run();
     }
 
-    // 22:35 하트비트 슬롯 — setUp의 clock은 KST 2026-10-05(월), 다음 거래일은 10-06
+    private List<BatchContext> stubContexts() {
+        Strategy infinite = mockStrategy(ACCOUNT_ID, StrategyType.INFINITE);
+        Strategy privacy  = mockStrategy(ACCOUNT_ID, StrategyType.PRIVACY);
+        TradingAccount account = mockAccount(ACCOUNT_ID);
+        TradingUserProfile user = mockUser();
+        List<BatchContext> contexts = List.of(
+                new BatchContext(infinite, mockCycle(infinite.id()), account, user),
+                new BatchContext(privacy, mockCycle(privacy.id()), account, user));
+        when(strategyPort.findAllActive(ACTIVE_USER_IDS)).thenReturn(List.of(infinite, privacy));
+        when(contextFactory.buildAll(List.of(infinite, privacy))).thenReturn(contexts);
+        return contexts;
+    }
+
+    // ── 예약 등록 ──
+
+    @Test
+    void register_beforeOpen_reservesAtOpenAtWithoutRunning() {
+        TradingBatchStep.Decision decision = scheduler.register(TRADE_DATE);
+
+        assertThat(decision).isEqualTo(new TradingBatchStep.Decision.Reserve(OPEN_AT));
+        verify(taskScheduler).schedule(any(Runnable.class), eq(OPEN_AT));
+        verifyNoInteractions(useCase, schedulerLockService, closeScheduler);
+    }
+
+    @Test
+    void register_sameOpenAtTwice_reservesOnce() {
+        scheduler.register(TRADE_DATE);
+        scheduler.register(TRADE_DATE);
+
+        verify(taskScheduler, times(1)).schedule(any(Runnable.class), any(Instant.class));
+    }
+
+    @Test
+    void register_openAtChanged_cancelsAndReservesAgain() {
+        scheduler.register(TRADE_DATE);
+        Instant moved = OPEN_AT.plus(Duration.ofHours(1)); // 캘린더 갱신으로 세션이 바뀐 경우
+        when(calendar.findSession(TRADE_DATE)).thenReturn(Optional.of(new MarketSessionTimes(moved, CLOSE_AT)));
+
+        scheduler.register(TRADE_DATE);
+
+        verify(future).cancel(false);
+        verify(taskScheduler).schedule(any(Runnable.class), eq(moved));
+    }
+
+    @Test
+    void register_holiday_doesNotReserve() {
+        when(calendar.findSession(TRADE_DATE)).thenReturn(Optional.empty());
+
+        TradingBatchStep.Decision decision = scheduler.register(TRADE_DATE);
+
+        assertThat(decision).isInstanceOf(TradingBatchStep.Decision.Skip.class);
+        verifyNoInteractions(taskScheduler, useCase);
+    }
+
+    @Test
+    void register_doneBatch_doesNotReserve() {
+        // 수동 실행 등으로 이미 DONE이면 자동 실행은 건너뛴다
+        when(batchRunPort.findPhase(TradingBatchJob.OPEN, TRADE_DATE)).thenReturn(Optional.of(TradingBatchPhase.DONE));
+
+        assertThat(scheduler.register(TRADE_DATE)).isInstanceOf(TradingBatchStep.Decision.Skip.class);
+        verifyNoInteractions(taskScheduler);
+    }
+
+    @Test
+    void register_sessionLookupFails_reportsAndReturnsNull() {
+        doThrow(new IllegalStateException("시장 세션 미적재")).when(calendar).findSession(TRADE_DATE);
+
+        assertThat(scheduler.register(TRADE_DATE)).isNull();
+        verify(errors).reportError(any());
+        verifyNoInteractions(taskScheduler);
+    }
+
+    @Test
+    void reconcile_sessionLookupFails_logsOnlyWithoutAlert() {
+        // 같은 :05에 마감 reconcile이 같은 세션 조회 실패를 이미 알린다 — 개장 쪽은 로그만
+        doThrow(new IllegalStateException("시장 세션 미적재")).when(calendar).findSession(any());
+
+        scheduler.reconcile();
+
+        verifyNoInteractions(errors, taskScheduler);
+    }
+
+    @Test
+    void reconcile_registersTodayAndTomorrow() {
+        scheduler.reconcile();
+
+        verify(calendar).findSession(LocalDate.of(2026, 10, 5));
+        verify(calendar).findSession(TRADE_DATE);
+    }
+
+    // ── 예약 발화 ──
+
+    @Test
+    void callback_atOpen_schedulesCloseAndPlacesOpenWithTradeDate() throws InterruptedException {
+        List<BatchContext> contexts = stubContexts();
+
+        registerAndFireAt(OPEN_AT);
+
+        verify(closeScheduler).schedule(TRADE_DATE);
+        verify(schedulerLockService).tryRun(eq("trading-open"), eq(Duration.ofHours(2)), any());
+        verify(useCase).placeOpen(contexts, TRADE_DATE);
+        verify(heartbeatPort).pingOpen();
+    }
+
+    @Test
+    void callback_noActiveStrategies_placesOpenWithEmptyList() throws InterruptedException {
+        when(strategyPort.findAllActive(ACTIVE_USER_IDS)).thenReturn(List.of());
+        when(contextFactory.buildAll(List.of())).thenReturn(List.of());
+
+        registerAndFireAt(OPEN_AT);
+
+        verify(useCase).placeOpen(List.of(), TRADE_DATE);
+        verify(heartbeatPort).pingOpen();
+    }
+
+    @Test
+    void callback_firedSlightlyEarly_reservesAgainWithoutRunning() {
+        registerAndFireAt(OPEN_AT.minusMillis(300));
+
+        verify(taskScheduler).schedule(any(Runnable.class), eq(OPEN_AT.minusMillis(300).plusSeconds(1)));
+        verify(closeScheduler).schedule(TRADE_DATE);
+        verifyNoInteractions(useCase, schedulerLockService);
+    }
+
+    @Test
+    void callback_pastWindow_alertsMissedWithoutRunning() {
+        registerAndFireAt(CLOSE_AT.minus(Duration.ofMinutes(30))); // 마감 30분 전 = 거래일 04:30 KST
+
+        ArgumentCaptor<Exception> captor = ArgumentCaptor.forClass(Exception.class);
+        verify(errors).reportError(captor.capture());
+        assertThat(captor.getValue().getMessage()).isEqualTo("[개장 재개 누락] 거래일 또는 시각 경과 — " + TRADE_DATE);
+        verifyNoInteractions(useCase, schedulerLockService);
+    }
+
+    @Test
+    void callback_doneBeforeFire_skips() {
+        scheduler.register(TRADE_DATE);
+        ArgumentCaptor<Runnable> callback = ArgumentCaptor.forClass(Runnable.class);
+        verify(taskScheduler).schedule(callback.capture(), eq(OPEN_AT));
+        when(batchRunPort.findPhase(TradingBatchJob.OPEN, TRADE_DATE)).thenReturn(Optional.of(TradingBatchPhase.DONE)); // 그사이 수동 실행 완료
+        clock.now = OPEN_AT;
+
+        callback.getValue().run();
+
+        verify(closeScheduler).schedule(TRADE_DATE);
+        verifyNoInteractions(useCase, schedulerLockService, errors);
+    }
+
+    @Test
+    void callback_lockNotAcquired_notDone_alertsMissedButSchedulesClose() throws InterruptedException {
+        doReturn(false).when(schedulerLockService).tryRun(any(), any(), any());
+
+        registerAndFireAt(OPEN_AT);
+
+        // 개장 전 수동 실행이 실패해 락이 TTL까지 남은 경우 등 — 자동 개장이 알림 없이 빠지지 않게 알린다
+        verifyNoInteractions(strategyPort, contextFactory, useCase, events, heartbeatPort);
+        verify(closeScheduler).schedule(TRADE_DATE);
+        ArgumentCaptor<Exception> captor = ArgumentCaptor.forClass(Exception.class);
+        verify(errors).reportError(captor.capture());
+        assertThat(captor.getValue().getMessage()).isEqualTo("[개장 예약 누락] 락 획득 실패 — 거래일 " + TRADE_DATE);
+    }
+
+    @Test
+    void callback_lockNotAcquired_doneMeanwhile_noAlert() throws InterruptedException {
+        // 판정 때는 미완료였다가 락을 기다리는 사이 다른 실행이 DONE을 남긴 경우 — 빠진 게 아니라 알리지 않는다
+        when(batchRunPort.findPhase(TradingBatchJob.OPEN, TRADE_DATE))
+                .thenReturn(Optional.empty(), Optional.empty(), Optional.of(TradingBatchPhase.DONE));
+        doReturn(false).when(schedulerLockService).tryRun(any(), any(), any());
+
+        registerAndFireAt(OPEN_AT);
+
+        verify(closeScheduler).schedule(TRADE_DATE);
+        verifyNoInteractions(useCase, errors);
+    }
+
+    @Test
+    void callback_placeOpenFails_publishesFailedLifecycleEventWithoutHeartbeat() throws InterruptedException {
+        stubContexts();
+        doThrow(new RuntimeException("Toss API 오류")).when(useCase).placeOpen(any(), any());
+
+        registerAndFireAt(OPEN_AT);
+
+        // notify 직접 호출 대신 FAILED 생명주기 이벤트 발행 — 이벤트는 예외 identity가 아닌 message만 담는다
+        ArgumentCaptor<SchedulerLifecycleEvent> captor = ArgumentCaptor.forClass(SchedulerLifecycleEvent.class);
+        verify(events, times(2)).publishEvent(captor.capture());
+        assertThat(captor.getAllValues().get(1).phase()).isEqualTo(SchedulerLifecycleEvent.Phase.FAILED);
+        assertThat(captor.getAllValues().get(1).errorMessage()).isEqualTo("Toss API 오류");
+        verify(heartbeatPort, never()).pingOpen(); // 실패한 배치는 완료 신호를 보내지 않는다 — dead-man's switch가 감지
+    }
+
+    @Test
+    void callback_interrupted_restoresInterruptFlagAndReports() throws InterruptedException {
+        stubContexts();
+        doAnswer(invocation -> {
+            Thread.currentThread().interrupt();
+            throw new InterruptedException("interrupted");
+        }).when(useCase).placeOpen(anyList(), any());
+
+        registerAndFireAt(OPEN_AT);
+
+        assertThat(Thread.interrupted()).isTrue(); // 플래그 복원 확인 후 초기화
+        verify(errors).reportError(any());
+        verify(heartbeatPort, never()).pingOpen();
+    }
+
+    // ── 수동·재개 ──
+
+    @Test
+    void runNow_placesOpenForNextTradeDateWithoutCheckingSession() throws InterruptedException {
+        when(strategyPort.findAllActive(ACTIVE_USER_IDS)).thenReturn(List.of());
+        when(contextFactory.buildAll(any())).thenReturn(List.of());
+
+        scheduler.runNow();
+
+        verify(useCase).placeOpen(List.of(), TRADE_DATE);
+        verify(calendar, never()).findSession(any()); // 수동은 휴장·시각을 보지 않는다
+        verifyNoInteractions(taskScheduler, closeScheduler);
+    }
+
+    @Test
+    void resume_takesOverOpenLock_runsOpenBatch() throws InterruptedException {
+        clock.now = OPEN_AT.plus(Duration.ofMinutes(5));
+        when(strategyPort.findAllActive(ACTIVE_USER_IDS)).thenReturn(List.of());
+        when(contextFactory.buildAll(any())).thenReturn(List.of());
+
+        scheduler.resume(TRADE_DATE);
+
+        verify(schedulerLockService).takeOver(eq("trading-open"), eq(Duration.ofHours(2)), any());
+        verify(useCase).placeOpen(List.of(), TRADE_DATE);
+        verify(heartbeatPort).pingOpen();
+    }
+
+    @Test
+    void resume_windowPassedWhileWaitingForLock_alertsAndDoesNotPlace() throws InterruptedException {
+        clock.now = CLOSE_AT; // 락을 잡는 사이 창이 지난 경우 — 실행 직전 재판정
+        when(strategyPort.findAllActive(ACTIVE_USER_IDS)).thenReturn(List.of());
+        when(contextFactory.buildAll(any())).thenReturn(List.of());
+
+        scheduler.resume(TRADE_DATE);
+
+        verify(useCase, never()).placeOpen(any(), any());
+        verify(errors).reportError(any());
+        verify(heartbeatPort, never()).pingOpen();
+    }
+
+    // 22:35 하트비트 슬롯 — clock은 KST 2026-10-05(월), 다음 거래일은 10-06
 
     @Test
     void heartbeatSlot_holidayWithoutSession_pingsOpen() {
-        when(calendar.findSession(LocalDate.of(2026, 10, 6))).thenReturn(Optional.empty());
+        when(calendar.findSession(TRADE_DATE)).thenReturn(Optional.empty());
 
         scheduler.pingHeartbeatSlot();
 
@@ -144,7 +412,7 @@ class TradingOpenSchedulerTest {
     @Test
     void heartbeatSlot_tradingDayBatchStillPending_doesNotPing() {
         // 개장을 기다리는 배치는 완료 핑이 대신 간다 — 실패한 배치를 슬롯 핑이 덮으면 안 된다
-        when(batchRunPort.findPhase(TradingBatchJob.OPEN, LocalDate.of(2026, 10, 6))).thenReturn(Optional.of(TradingBatchPhase.STARTED));
+        when(batchRunPort.findPhase(TradingBatchJob.OPEN, TRADE_DATE)).thenReturn(Optional.of(TradingBatchPhase.STARTED));
 
         scheduler.pingHeartbeatSlot();
 
@@ -153,8 +421,8 @@ class TradingOpenSchedulerTest {
 
     @Test
     void heartbeatSlot_tradingDayBatchDoneEarly_pingsOpen() {
-        // 대상 전략 없음 등으로 개장 대기 전 조기 반환한 배치는 22:00대에 핑해 슬롯(22:30) 몫으로 세지 않는다 — 슬롯 뒤에 다시 핑
-        when(batchRunPort.findPhase(TradingBatchJob.OPEN, LocalDate.of(2026, 10, 6))).thenReturn(Optional.of(TradingBatchPhase.DONE));
+        // DST 개장(22:30)에 대상 없음 등으로 바로 끝난 배치는 슬롯(22:30) 몫으로 세지 않을 수 있다 — 슬롯 뒤에 다시 핑
+        when(batchRunPort.findPhase(TradingBatchJob.OPEN, TRADE_DATE)).thenReturn(Optional.of(TradingBatchPhase.DONE));
 
         scheduler.pingHeartbeatSlot();
 
@@ -179,112 +447,5 @@ class TradingOpenSchedulerTest {
 
         assertThat(fire).isAfter(healthchecksSlot);
         assertThat(fire).isBefore(healthchecksSlot.plusHours(2)); // grace 2h 안
-    }
-
-    @Test
-    void run_includesBothInfiniteAndPrivacyStrategies() throws InterruptedException {
-        // INFINITE + PRIVACY 모두 포함 — 장 개시 스케쥴러 전략 타입 불문 모두 처리
-        Strategy infinite = mockStrategy(ACCOUNT_ID, StrategyType.INFINITE);
-        Strategy privacy  = mockStrategy(ACCOUNT_ID, StrategyType.PRIVACY);
-        TradingAccount account   = mockAccount(ACCOUNT_ID);
-        TradingUserProfile user         = mockUser();
-        BatchContext infiniteCtx = new BatchContext(infinite, mockCycle(infinite.id()), account, user);
-        BatchContext privacyCtx  = new BatchContext(privacy,  mockCycle(privacy.id()),  account, user);
-
-        when(strategyPort.findAllActive(ACTIVE_USER_IDS)).thenReturn(List.of(infinite, privacy));
-        when(contextFactory.buildAll(List.of(infinite, privacy))).thenReturn(List.of(infiniteCtx, privacyCtx));
-
-        scheduler.run();
-
-        verify(useCase).placeOpenOrders(List.of(infiniteCtx, privacyCtx));
-        verify(heartbeatPort).pingOpen();
-        verify(closeScheduler).schedule(LocalDate.of(2026, 10, 6));
-    }
-
-    @Test
-    void run_noActiveStrategies_callsPlaceOpenOrdersWithEmptyList() throws InterruptedException {
-        when(strategyPort.findAllActive(ACTIVE_USER_IDS)).thenReturn(List.of());
-        when(contextFactory.buildAll(List.of())).thenReturn(List.of());
-
-        scheduler.run();
-
-        verify(useCase).placeOpenOrders(List.of());
-        verify(heartbeatPort).pingOpen();
-        verify(closeScheduler).schedule(LocalDate.of(2026, 10, 6));
-    }
-
-    @Test
-    void run_interruptedException_restoresInterruptFlag() throws InterruptedException {
-        Strategy strategy = mockStrategy(ACCOUNT_ID, StrategyType.INFINITE);
-        BatchContext context = new BatchContext(strategy, mockCycle(strategy.id()), mockAccount(ACCOUNT_ID), mockUser());
-
-        when(strategyPort.findAllActive(ACTIVE_USER_IDS)).thenReturn(List.of(strategy));
-        when(contextFactory.buildAll(any())).thenReturn(List.of(context));
-        doAnswer(invocation -> {
-            Thread.currentThread().interrupt();
-            throw new InterruptedException("interrupted");
-        }).when(useCase).placeOpenOrders(anyList());
-
-        try {
-            scheduler.run();
-        } catch (InterruptedException _) {
-            // 인터럽트 플래그 복원 확인
-        }
-
-        assertThat(Thread.currentThread().isInterrupted()).isTrue();
-        Thread.interrupted(); // 플래그 초기화
-        verify(heartbeatPort, never()).pingOpen(); // 인터럽트 시 핑 도달 안 함
-    }
-
-    @Test
-    void run_placeOpenOrdersException_publishesFailedLifecycleEvent() throws InterruptedException {
-        Strategy strategy = mockStrategy(ACCOUNT_ID, StrategyType.INFINITE);
-        BatchContext context = new BatchContext(strategy, mockCycle(strategy.id()), mockAccount(ACCOUNT_ID), mockUser());
-        RuntimeException ex = new RuntimeException("Toss API 오류");
-
-        when(strategyPort.findAllActive(ACTIVE_USER_IDS)).thenReturn(List.of(strategy));
-        when(contextFactory.buildAll(any())).thenReturn(List.of(context));
-        doThrow(ex).when(useCase).placeOpenOrders(any());
-
-        scheduler.run();
-
-        // notify 직접 호출 대신 FAILED 생명주기 이벤트 발행 — 이벤트는 예외 identity가 아닌 message만 담는다
-        ArgumentCaptor<SchedulerLifecycleEvent> captor = ArgumentCaptor.forClass(SchedulerLifecycleEvent.class);
-        verify(events, org.mockito.Mockito.times(2)).publishEvent(captor.capture());
-        assertThat(captor.getAllValues().get(1).phase()).isEqualTo(SchedulerLifecycleEvent.Phase.FAILED);
-        assertThat(captor.getAllValues().get(1).errorMessage()).isEqualTo("Toss API 오류");
-        verify(heartbeatPort, never()).pingOpen(); // 실패한 배치는 완료 신호를 보내지 않는다 — dead-man's switch가 감지
-        verify(closeScheduler).schedule(LocalDate.of(2026, 10, 6));
-    }
-
-    @Test
-    void run_lockNotAcquired_skipsSchedulerBody() throws InterruptedException {
-        doReturn(false).when(schedulerLockService).tryRun(any(), any(), any());
-
-        scheduler.run();
-
-        verifyNoInteractions(strategyPort, contextFactory, useCase, events, heartbeatPort);
-        verify(closeScheduler).schedule(LocalDate.of(2026, 10, 6));
-    }
-
-    @Test
-    void resume_takesOverOpenLock_runsOpenBatch() throws InterruptedException {
-        when(strategyPort.findAllActive(ACTIVE_USER_IDS)).thenReturn(List.of());
-        when(contextFactory.buildAll(any())).thenReturn(List.of());
-
-        scheduler.resume();
-
-        verify(schedulerLockService).takeOver(eq("trading-open"), eq(Duration.ofHours(2)), any());
-        verify(useCase).placeOpenOrders(List.of());
-    }
-
-    @Test
-    void holiday_stillRequestsCloseReservationButSkipsOpenBatch() throws InterruptedException {
-        when(calendar.findSession(any())).thenReturn(Optional.empty());
-
-        scheduler.run();
-
-        verify(closeScheduler).schedule(LocalDate.of(2026, 10, 6));
-        verifyNoInteractions(useCase, schedulerLockService);
     }
 }

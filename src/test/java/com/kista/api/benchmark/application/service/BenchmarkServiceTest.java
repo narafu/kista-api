@@ -294,6 +294,35 @@ class BenchmarkServiceTest {
     }
 
     @Test
+    void 지역명이_바뀌면_라벨은_구간의_가장_최근_이름을_쓴다() {
+        stubPortfolioWeekly(List.of(
+                point("2026-01-05", "100.00"),
+                point("2026-02-23", "184.20")), LocalDate.of(2026, 1, 5), LocalDate.of(2026, 2, 23));
+        when(housingPriceIndexPort.findByMetricCodeAndRegionCodeAndBaseDateBetween(
+                eq(HousingPriceIndex.METRIC_WEEKLY_APT_SALE_PRICE_INDEX), eq("2600000000"), any(), any()))
+                .thenReturn(List.of(
+                        new HousingPriceIndex(HousingPriceIndex.SOURCE_KBLAND,
+                                HousingPriceIndex.METRIC_WEEKLY_APT_SALE_PRICE_INDEX,
+                                "2600000000", "부산", LocalDate.of(2026, 1, 5), new BigDecimal("100"),
+                                null, java.time.Instant.parse("2026-02-16T00:00:00Z")),
+                        new HousingPriceIndex(HousingPriceIndex.SOURCE_KBLAND,
+                                HousingPriceIndex.METRIC_WEEKLY_APT_SALE_PRICE_INDEX,
+                                "2600000000", "부산광역시", LocalDate.of(2026, 2, 23), new BigDecimal("110"),
+                                null, java.time.Instant.parse("2026-02-16T00:00:00Z"))));
+
+        BenchmarkComparison result = compareHousing(
+                USER_ID, BenchmarkScope.PORTFOLIO, null, Currency.USD, "2600000000",
+                LocalDate.of(2026, 1, 5), LocalDate.of(2026, 2, 23));
+
+        assertThat(result.benchmark().regionCode()).isEqualTo("2600000000");
+        assertThat(result.benchmark().regionName()).isEqualTo("부산광역시");
+        assertThat(result.benchmark().label()).isEqualTo("부산광역시 아파트 매매가격지수");
+        verify(housingPriceIndexPort).findByMetricCodeAndRegionCodeAndBaseDateBetween(
+                HousingPriceIndex.METRIC_WEEKLY_APT_SALE_PRICE_INDEX, "2600000000",
+                LocalDate.of(2026, 1, 5), LocalDate.of(2026, 2, 23));
+    }
+
+    @Test
     void 구간에_지수가_없어도_라벨은_카탈로그_지역명을_쓴다() {
         stubPortfolioWeekly(List.of(point("2026-01-05", "100.00")), LocalDate.of(2026, 1, 5), LocalDate.of(2026, 2, 23));
         when(housingPriceIndexPort.findByMetricCodeAndRegionCodeAndBaseDateBetween(any(), any(), any(), any()))

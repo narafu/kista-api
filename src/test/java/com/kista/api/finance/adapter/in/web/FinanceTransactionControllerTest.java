@@ -12,6 +12,7 @@ import com.kista.api.finance.domain.model.FlowTrendPoint;
 import com.kista.api.finance.domain.model.FinanceTransactionCommand;
 import com.kista.api.finance.domain.model.FinanceTransactionPageRow;
 import com.kista.shared.support.FixedClockTestConfig;
+import com.kista.api.finance.application.service.FinanceFlowQueryService;
 import com.kista.api.finance.application.service.FinanceTransactionService;
 import com.kista.api.ops.application.port.output.AppErrorLogPort;
 import org.junit.jupiter.api.Test;
@@ -51,6 +52,7 @@ class FinanceTransactionControllerTest {
 
     @MockitoBean AppErrorLogPort appErrorLogPort;
     @MockitoBean FinanceTransactionService financeTransactionService;
+    @MockitoBean FinanceFlowQueryService financeFlowQueryService;
 
     private static final UUID USER_ID = UUID.fromString("00000000-0000-0000-0000-000000000001");
 
@@ -194,7 +196,7 @@ class FinanceTransactionControllerTest {
 
     @Test
     void summary_returns200WithShape() throws Exception {
-        when(financeTransactionService.summary(eq(USER_ID), eq(FinanceCategory.Type.EXPENSE),
+        when(financeFlowQueryService.summary(eq(USER_ID), eq(FinanceCategory.Type.EXPENSE),
                 eq(new FlowPeriod(YearMonth.of(2026, 8), FlowPeriod.Mode.MONTHLY))))
                 .thenReturn(new FlowSummary(3_500_000L, 12, 3_000_000L, null, 3_200_000L, null, new BigDecimal("0.4521")));
 
@@ -214,7 +216,7 @@ class FinanceTransactionControllerTest {
     @Test
     void trend_returns200WithMonthLabel() throws Exception {
         UUID rootId = UUID.randomUUID();
-        when(financeTransactionService.trend(eq(USER_ID), eq(FinanceCategory.Type.EXPENSE),
+        when(financeFlowQueryService.trend(eq(USER_ID), eq(FinanceCategory.Type.EXPENSE),
                 eq(new FlowPeriod(YearMonth.of(2026, 8), FlowPeriod.Mode.MONTHLY)), eq(2)))
                 .thenReturn(List.of(new FlowTrendPoint("2026-08", 2000L, List.of(new FlowTrendPoint.RootAmount(rootId, 2000L)))));
 
@@ -234,7 +236,7 @@ class FinanceTransactionControllerTest {
         UUID budgetId = UUID.randomUUID();
         var node = new BudgetProgress.Node(categoryId, "식비", 0, false, budgetId, 1200L, 100L, 1100L,
                 new BigDecimal("0.0833"), List.of());
-        when(financeTransactionService.budgetProgress(eq(USER_ID), eq(FinanceCategory.Type.EXPENSE),
+        when(financeFlowQueryService.budgetProgress(eq(USER_ID), eq(FinanceCategory.Type.EXPENSE),
                 eq(new FlowPeriod(YearMonth.of(2025, 3), FlowPeriod.Mode.YEARLY))))
                 .thenReturn(new BudgetProgress(List.of(node), List.of(new BudgetProgress.Unbudgeted(UUID.randomUUID(), "교통", 35L))));
 
@@ -303,6 +305,23 @@ class FinanceTransactionControllerTest {
         org.assertj.core.api.Assertions.assertThat(lines[0]).isEqualTo("\uFEFF거래일,유형,카테고리,금액,메모,공유");
         org.assertj.core.api.Assertions.assertThat(lines[1]).isEqualTo("2026-08-01,소비,식비,1234567,점심,개인");
         org.assertj.core.api.Assertions.assertThat(lines[2]).isEqualTo("2026-08-01,소비,식비,5000,회식,그룹");
+    }
+
+    @Test
+    void export_filenameCarriesTypeAndPeriod() throws Exception {
+        // 파일명에 유형·기간 — 여러 파일을 받아도 구분된다. 조건이 없으면 예전 이름 그대로
+        when(financeTransactionService.export(any(), any(), any())).thenReturn(List.of());
+
+        mockMvc.perform(get("/api/finance/transactions/export").param("type", "EXPENSE")
+                        .param("from", "2026-01-01").param("to", "2026-08-31")
+                        .with(authentication(userToken(USER_ID))))
+                .andExpect(status().isOk())
+                .andExpect(header().string("Content-Disposition",
+                        org.hamcrest.Matchers.containsString("filename=\"finance-transactions-expense-2026-01-01~2026-08-31.csv\"")));
+        mockMvc.perform(get("/api/finance/transactions/export").with(authentication(userToken(USER_ID))))
+                .andExpect(header().string("Content-Disposition", org.hamcrest.Matchers.containsString("filename=\"finance-transactions.csv\"")));
+        mockMvc.perform(get("/api/finance/transactions/export").param("from", "2026-03-01").with(authentication(userToken(USER_ID))))
+                .andExpect(header().string("Content-Disposition", org.hamcrest.Matchers.containsString("filename=\"finance-transactions-2026-03-01~.csv\"")));
     }
 
     @Test

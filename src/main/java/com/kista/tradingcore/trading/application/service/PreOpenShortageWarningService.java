@@ -25,7 +25,7 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
 
-// 노션 16번 A안 — 개장 배치(22:00) 전에 미리보기와 같은 판정(TradingPreviewService.previewBatch)으로 부족을 찾아 계좌별 1건 알린다.
+// 노션 16번 A안 — 개장 배치(개장 시각) 전에 미리보기와 같은 판정(TradingPreviewService.previewBatch)으로 부족을 찾아 계좌별 1건 알린다.
 // 조회 전용: 주문·원장·사이클을 쓰지 않고, 배치의 부족 처리(원장 축소·증권사 거절·알림)는 그대로 둔다.
 // 증권사 조회 실패는 미리보기가 경고만 생략(fail-open)하므로 여기서도 알림 없이 넘어간다.
 @Slf4j

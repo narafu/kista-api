@@ -13,16 +13,20 @@ import java.util.UUID;
 interface FinanceAccountJpaRepository extends JpaRepository<FinanceAccountEntity, UUID> {
 
     // 폼 선택지·목록용, 활성 행만. 이중축: 내 개인 계좌(group_id IS NULL) ∪ 내 현재 그룹 계좌(group_id = :currentGroupId).
-    // HQL의 "(:param IS NULL OR ...)" IS NULL 타입 추론 실패 패턴(다른 finance 리포지토리 참고)을 피하려 네이티브 쿼리 사용.
+    // nullable 파라미터라 네이티브 쿼리(package-info).
     @Query(nativeQuery = true, value = "SELECT * FROM finance.finance_accounts WHERE deleted_at IS NULL " +
             "AND ((user_id = :userId AND group_id IS NULL) OR group_id = :currentGroupId)")
     List<FinanceAccountEntity> findMyScope(@Param("userId") UUID userId, @Param("currentGroupId") UUID currentGroupId);
 
     Optional<FinanceAccountEntity> findByIdAndDeletedAtIsNull(UUID id);
 
-    // 전역 계좌번호 중복 체크(HMAC-SHA256 해시). excludeId 없는 버전은 신규 등록용, 있는 버전은 update 시 자기 자신 제외용.
-    boolean existsByAccountNoHashAndDeletedAtIsNull(String accountNoHash);
-    boolean existsByAccountNoHashAndDeletedAtIsNullAndIdNot(String accountNoHash, UUID excludeId);
+    // 장부 안 계좌번호 중복 체크(HMAC-SHA256 해시) — groupId가 있으면 그 그룹 장부, NULL이면 userId 개인 장부의 활성 계좌.
+    // 유니크 인덱스 uq_finance_accounts_personal·group_account_no_hash와 같은 범위. excludeId는 자기 자신 제외(CAST 우회는 package-info)
+    @Query(nativeQuery = true, value = "SELECT EXISTS (SELECT 1 FROM finance.finance_accounts WHERE account_no_hash = :hash " +
+            "AND deleted_at IS NULL AND (CASE WHEN CAST(:groupId AS uuid) IS NULL THEN user_id = :userId AND group_id IS NULL " +
+            "ELSE group_id = CAST(:groupId AS uuid) END) AND (CAST(:excludeId AS uuid) IS NULL OR id <> CAST(:excludeId AS uuid)))")
+    boolean existsInLedger(@Param("hash") String hash, @Param("userId") UUID userId, @Param("groupId") UUID groupId,
+            @Param("excludeId") UUID excludeId);
 
     // 삭제 실행 취소
     @Modifying
@@ -32,6 +36,11 @@ interface FinanceAccountJpaRepository extends JpaRepository<FinanceAccountEntity
     @Modifying
     @Query("UPDATE FinanceAccountEntity a SET a.deletedAt = :now WHERE a.id = :id")
     void softDeleteById(@Param("id") UUID id, @Param("now") Instant now);
+
+    // 회원 탈퇴 시 그 사람이 만든 그룹 공유 계좌(삭제된 행 포함)를 넘겨받을 사람 앞으로 바꾼다
+    @Modifying
+    @Query("UPDATE FinanceAccountEntity e SET e.userId = :toUserId WHERE e.groupId = :groupId AND e.userId = :fromUserId")
+    void reassignGroupOwned(@Param("groupId") UUID groupId, @Param("fromUserId") UUID fromUserId, @Param("toUserId") UUID toUserId);
 
     @Modifying
     @Query("UPDATE FinanceAccountEntity a SET a.deletedAt = :now WHERE a.userId = :userId AND a.deletedAt IS NULL")

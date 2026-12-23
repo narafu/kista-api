@@ -24,6 +24,8 @@ scripts/dev-seed/seed.sh   # web(8080)·worker(8081) local 기동 상태에서 �
 - Toss가 로컬 IP를 허용하지 않으면(로그 `IP address not allowed`) MOCK 전략 API 등록이 422로 실패한다 — SQL 시드(MAGX·USD 사이클 포함)는 그대로 적용된다
 - role이 worker·all이면 스케쥴러가 켜져 ACTIVE MOCK 전략이 실제로 돈다(DB 주문만 생성, 실패 시 관리자 텔레그램 알림)
 - 로컬 `application-local.yml`의 `telegram.bot-token`은 운영과 다른 테스트 봇 토큰을 쓸 것 — 운영 봇이면 로컬 알림이 운영 관리자 chat에 섞인다
+- `firebase.service-account-json`은 `application-local.yml`에 넣지 않는다(비면 FCM만 꺼진다). 푸시를 시험할 때만 환경변수 `FIREBASE_SERVICE_ACCOUNT_JSON`으로 준다
+- 비밀값 파일(`application-local.yml`·`.env*`)은 필요한 줄만 grep으로 본다. Claude 세션은 `.claude/hooks/secret-guard.mjs`가 전체 출력을 막고 출력 속 비밀값을 가린다(Node 필요, 테스트 `node --test .claude/hooks/secret-guard.test.mjs`)
 - 로컬 `application-local.yml`에 `kista.role: web`을 넣는다. 기본값도 web이다
 - 합병 뒤 trading-core의 `application-local.yml`은 읽히지 않는다. 다른 PC는 키(`alpaca.*`·`toss.*`·`meritz.*`·`telegram.*`)를 root 파일로 옮긴다
 - 벤치마크(`kista_ref`)는 가짜 행 없이 수집기 트리거(kbland 2종 + ETF 지수 종가 `/api/admin/scheduler/market-index-prices`) — root를 `KISTA_ROLE=all`로 잠시 띄워야 엔드포인트가 열린다

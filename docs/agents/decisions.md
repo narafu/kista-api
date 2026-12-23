@@ -207,6 +207,9 @@ CLOSED 모듈의 NamedInterface는 타입 단위 `api`(바깥이 쓰는 타입�
 ### `ErrorCode` 상수 이름 변경·삭제 금지
 이유: kista-ui 계약이다. 예외: `BROKER_IP_NOT_ALLOWED`·`BROKER_WITHDRAWAL_ENABLED`는 삭제했다. 재검토 조건: 없음. (2026-11 fable 10 재심 유지)
 
+### `DataIntegrityViolationException`을 공용 예외 매핑(GENERIC)에 넣지 않는다
+DB 제약 위반은 미매핑 500 + 오류 보고로 둔다. 이유: 예상한 위반은 소유 모듈이 이미 도메인 예외로 바꾼다(예산 겹침·카테고리 이름·계좌번호 중복 → 409, 가계부 길이·금액·날짜는 요청 검증 400). 남는 위반(FK·NOT NULL·길이 초과)은 검증 누락이라는 코드 결함이고, 일괄 409·400으로 덮으면 오류 보고가 사라지고 원인(제약 이름·SQL)이 숨는다. 고유 위반 하나를 둘로 쪼갠 매핑도 제약 이름 파싱이 필요해 모듈 경계를 넘는다. 재검토 조건: 모듈마다 같은 변환 코드가 3곳 넘게 같은 이유로 늘어날 때. (2026-12-21, 가계부 검토)
+
 ### stats 서비스의 `to` null→today 인라인 유지
 이유: CQ-04에서 호출부에 남기기로 했다. CQ-17의 Clock 주입과 충돌하지 않게 하기 위해서다. 재검토 조건: 없음. (2026-11)
 
@@ -215,7 +218,7 @@ CLOSED 모듈의 NamedInterface는 타입 단위 `api`(바깥이 쓰는 타입�
 
 ### 날짜 계산 예외(KST 기준 변환이 아닌 것) 유지
 대상과 이유:
-- `TradingBatchResumer`의 04:30 경계 주석: 요일 조합 판정이라 `nextTradeDate`와 계산이 다르다
+- `TradingBatchResumer`의 화~토 당일 마감 복구 조건: 요일 조합 판정이라 `nextTradeDate`와 계산이 다르다(04:30 경계 개장 판정은 06 T3에서 판정표로 옮겨 없어졌다)
 - `CycleSnapshotCreator`의 `LocalDate.now(KST)`: 주석이 `r.today()`(다음 거래일)와 다름을 밝힌다
 - `DcaSummaryAssembler.plusDays(1)`: KST 안의 다음 실행 후보일 계산이다
 - 어댑터·컨트롤러의 조회 창 `minusDays`/`plusDays`: 단순 조회 창이다

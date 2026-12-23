@@ -6,6 +6,7 @@ import com.kista.tradingcore.trading.application.port.output.TradingBatchRunPort
 import com.kista.tradingcore.trading.application.port.output.TradingErrorReportPort;
 import com.kista.tradingcore.trading.domain.model.TradingBatchJob;
 import com.kista.tradingcore.trading.domain.model.TradingBatchPhase;
+import com.kista.tradingcore.trading.domain.model.TradingBatchStep;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import com.kista.shared.platform.role.ConditionalOnWorkerRole;
@@ -20,7 +21,6 @@ import java.time.Clock;
 import java.time.DayOfWeek;
 import java.time.Instant;
 import java.time.LocalDate;
-import java.time.LocalTime;
 import java.time.ZonedDateTime;
 
 // 기동 시 오늘 거래일의 미완료 매매 배치를 체크포인트 단계부터 재개 — 단일 인스턴스·비겹침 배포 전제(잔여 락 인수)
@@ -30,9 +30,6 @@ import java.time.ZonedDateTime;
 @ConditionalOnWorkerRole // web role이면 재개도 비활성
 @Profile("!local") // local은 상시 기동이 아니라 기동마다 "재개 불가"를 운영과 같은 관리자 봇에 보낸다 — 재개 비활성
 public class TradingBatchResumer {
-
-    private static final LocalTime OPEN_CRON = TradingOpenScheduler.CRON_TIME;  // TradingOpenScheduler cron 시각
-    private static final LocalTime OPEN_RESUME_END = LocalTime.of(4, 30); // 기존 개장 유스케이스의 거래일 경계
 
     private final TradingBatchRunPort batchRunPort;
     private final TradingCloseScheduler closeScheduler;
@@ -50,15 +47,16 @@ public class TradingBatchResumer {
 
     // 익일 예약을 먼저 등록해 당일 리포트 복구의 대기가 예약을 지연시키지 않게 한다
     // 단계마다 실패를 격리한다 — 한 거래일 복구 실패가 다른 거래일 예약·개장 재개를 막지 않게
+    // 익일 마감 예약은 시각과 무관하게 맞춘다 — 옛 22:00 개장 cron이 하던 등록을 개장 예약 발화와 매시 보정이 나눠 맡아, 기동 때도 미리 걸어 둔다(같은 거래일 중복 예약은 무시된다)
     void resume(ZonedDateTime nowKst) {
         ZonedDateTime now = nowKst.withZoneSameInstant(TimeZones.KST);
         LocalDate today = now.toLocalDate();
         int day = now.getDayOfWeek().getValue();
-        if (day <= DayOfWeek.FRIDAY.getValue() && !now.toLocalTime().isBefore(OPEN_CRON)
-                && !step(() -> recoverClose(today.plusDays(1), now.toInstant()))) return;
+        if (!step(() -> recoverClose(today.plusDays(1), now.toInstant()))) return;
         if (day >= DayOfWeek.TUESDAY.getValue() && day <= DayOfWeek.SATURDAY.getValue()
                 && !step(() -> recoverClose(today, now.toInstant()))) return;
-        step(() -> resumeOpen(ZonedDateTime.now(clock.withZone(TimeZones.KST))));
+        if (!step(() -> resumeOpen(today))) return;
+        step(() -> resumeOpen(today.plusDays(1)));
     }
 
     // 인터럽트면 false(이후 단계 중단), 그 밖의 실패는 관리자 알림 후 다음 단계 계속
@@ -118,25 +116,16 @@ public class TradingBatchResumer {
         closeScheduler.resume();
     }
 
-    // 개장 유스케이스가 현재 시각으로 거래일을 계산하므로 기존 04:30 경계를 넘겨 재개하지 않는다
-    private void resumeOpen(ZonedDateTime nowKst) throws InterruptedException {
-        int day = nowKst.getDayOfWeek().getValue();
-        LocalTime time = nowKst.toLocalTime();
-        boolean evening = day <= DayOfWeek.FRIDAY.getValue() && !time.isBefore(OPEN_CRON);
-        boolean afterMidnight = day >= DayOfWeek.TUESDAY.getValue() && day <= DayOfWeek.SATURDAY.getValue()
-                && time.isBefore(OPEN_RESUME_END);
-        if (!evening && !afterMidnight) return;
-
-        LocalDate tradeDate = evening ? nowKst.toLocalDate().plusDays(1) : nowKst.toLocalDate();
-        var session = marketCalendarPort.findSession(tradeDate);
-        if (session.isEmpty() || !nowKst.toInstant().isBefore(session.get().closeAt().minus(TradingCloseScheduler.ORDER_MARGIN))) return;
+    // 개장 단계(OPEN_PLACE)는 판정표대로 — 개장 전이면 알림 없이 예약만, 창 안이면 재실행, 창이 지났거나 휴장·완료면 조용히 넘긴다(옛 재개기와 같다)
+    private void resumeOpen(LocalDate tradeDate) throws InterruptedException {
+        TradingBatchStep.Decision decision = openScheduler.register(tradeDate);
+        if (!(decision instanceof TradingBatchStep.Decision.Run run)) return;
         TradingBatchPhase phase = batchRunPort.findPhase(TradingBatchJob.OPEN, tradeDate).orElse(null);
-        if (phase == TradingBatchPhase.DONE) return;
-        if (phase == TradingBatchPhase.PLACING) {
+        if (run.warnInterrupted()) {
             alert("[재개 경고] trading-open 접수 도중 중단 — 이중 접수 여부 확인 필요 (거래일 " + tradeDate + ") — SUBMITTING 잔류 주문은 재접수되지 않음");
         }
         alert("[재개] trading-open 개장 배치 재실행 (phase=" + phase + ", 거래일 " + tradeDate + ")");
-        openScheduler.resume();
+        openScheduler.resume(tradeDate);
     }
 
     private void alert(String message) {
