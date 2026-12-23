@@ -1429,7 +1429,7 @@ flows:
         code: [AdminSchedulerController#triggerOpen, TradingOpenScheduler#runNow, TradingCloseScheduler#runNow, TradingExecutionFacade#placeOpen, TradingExecutionFacade#executeBatchNow]
         state: "trading_batch_run → STARTED 이후 진행"
         fail: >-
-          같은 락을 다른 실행이 쥐고 있으면(cron 배치 진행 중 등) 아무 일 없이 건너뛰고, 요청자는 202만 받는다. 수동 실행이 접수 창 밖이거나 개장이 휴장이면
+          같은 락을 다른 실행이 쥐고 있으면(cron 배치 진행 중 등) 실행하지 않고 관리자 텔레그램으로 접수 불가를 알린다. 요청자의 응답은 그대로 202다. 수동 실행이 접수 창 밖이거나 개장이 휴장이면
           배치를 돌리지 않고 관리자 알림만 보낸다(LOC가 다음 세션으로 넘어가 거래일·리포트가 어긋나므로). 실행 중 오류는 로그와 관리자 알림으로만 남는다.
 
       - id: lock

@@ -434,6 +434,17 @@ class TradingCloseSchedulerTest {
         verifyNoInteractions(errorReportPort);
     }
 
+    // 자동 접수가 성공하면 락이 TTL까지 남는다 — 202만 받은 관리자가 실행되지 않은 것을 알 수 있어야 한다
+    @Test
+    void runNow_락을_얻지_못하면_관리자에게_알린다() throws InterruptedException {
+        doReturn(false).when(schedulerLockService).tryRunJob(any(), any(), any());
+
+        runNow(ZonedDateTime.of(2026, 10, 7, 4, 40, 0, 0, TimeZones.KST));
+
+        verifyNoInteractions(useCase);
+        verify(errorReportPort).reportError(argThat(e -> e.getMessage().contains("[마감 접수 불가] 이미 실행 중")));
+    }
+
     @Test
     void runNow_phasePlaced_alertsWithoutPlacing() throws InterruptedException {
         when(batchRunPort.findPhase(any(), eq(DATE))).thenReturn(Optional.of(TradingBatchPhase.PLACED));

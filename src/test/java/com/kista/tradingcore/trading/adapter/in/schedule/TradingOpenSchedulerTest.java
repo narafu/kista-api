@@ -383,6 +383,18 @@ class TradingOpenSchedulerTest {
         verify(errors, times(2)).reportError(argThat(e -> e.getMessage().contains("[개장 접수 불가]")));
     }
 
+    // 자동 개장이 성공하면 락이 TTL까지 남는다 — 202만 받은 관리자가 실행되지 않은 것을 알 수 있어야 한다
+    @Test
+    void runNow_락을_얻지_못하면_관리자에게_알린다() throws InterruptedException {
+        doReturn(false).when(schedulerLockService).tryRunJob(any(), any(), any());
+        clock.now = OPEN_AT;
+
+        scheduler.runNow();
+
+        verifyNoInteractions(useCase);
+        verify(errors).reportError(argThat(e -> e.getMessage().contains("[개장 접수 불가] 이미 실행 중")));
+    }
+
     @Test
     void resume_takesOverOpenLock_runsOpenBatch() throws InterruptedException {
         clock.now = OPEN_AT.plus(Duration.ofMinutes(5));

@@ -278,7 +278,7 @@ public class TradingCloseScheduler {
         if (!canPlace(tradeDate, MANUAL_WINDOW)) return;
         serialExecutor.run(() -> {
             if (!canPlace(tradeDate, MANUAL_WINDOW)) return;
-            schedulerLockService.tryRunJob(TradingBatchJob.CLOSE.lockName(), LOCK_TTL, () -> {
+            boolean acquired = schedulerLockService.tryRunJob(TradingBatchJob.CLOSE.lockName(), LOCK_TTL, () -> {
                 if (!canPlace(tradeDate, MANUAL_WINDOW)) return false;
                 // DONE 뒤 수동 재실행은 지금처럼 허용한다(06 12절 — 슬롯 멱등). 접수가 끝나 리포트를 기다리는 날(PLACED)에 다시 접수하면 STARTED가 PLACED를 덮어써, 재실행이 실패할 때 리포트가 빠진다
                 TradingBatchPhase phase = batchRunPort.findPhase(TradingBatchJob.CLOSE, tradeDate).orElse(null);
@@ -289,6 +289,8 @@ public class TradingCloseScheduler {
                 warnIfPlacingInterrupted(phase, tradeDate);
                 return runBatch("마감 매매 스케쥴러 수동", tradeDate, MANUAL_WINDOW);
             });
+            // 자동 접수가 성공하면 락이 TTL까지 남는다 — 응답은 이미 202라 여기서 알리지 않으면 아무 일도 없었던 것을 모른다
+            if (!acquired) alert("[마감 접수 불가] 이미 실행 중이거나 앞선 실행의 락이 남아 있음(주문 내역 확인) — 거래일 " + tradeDate);
         });
     }
 

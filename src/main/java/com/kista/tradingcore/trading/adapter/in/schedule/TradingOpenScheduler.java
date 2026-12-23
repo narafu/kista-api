@@ -144,22 +144,26 @@ public class TradingOpenScheduler {
     // 수동 트리거 — 개장 접수 창 안에서만 체크포인트와 무관하게 실행한다. 창 밖·휴장이면 접수하지 않고 관리자에게 알린다(락 획득 뒤 판정)
     public void runNow() throws InterruptedException {
         LocalDate tradeDate = KstTradeDates.nextTradeDate(ZonedDateTime.now(clock.withZone(TimeZones.KST)));
-        serialExecutor.run(() -> schedulerLockService.tryRunJob(TradingBatchJob.OPEN.lockName(), LOCK_TTL, () -> {
-            switch (openStep(tradeDate, TradingBatchStep.Trigger.MANUAL)) {
-                case TradingBatchStep.Decision.Run _ -> { }
-                case TradingBatchStep.Decision.Missed missed -> {
-                    alert(missed.alert());
-                    return false;
+        serialExecutor.run(() -> {
+            boolean acquired = schedulerLockService.tryRunJob(TradingBatchJob.OPEN.lockName(), LOCK_TTL, () -> {
+                switch (openStep(tradeDate, TradingBatchStep.Trigger.MANUAL)) {
+                    case TradingBatchStep.Decision.Run _ -> { }
+                    case TradingBatchStep.Decision.Missed missed -> {
+                        alert(missed.alert());
+                        return false;
+                    }
+                    default -> {
+                        alert("[개장 접수 불가] 휴장 — 거래일 " + tradeDate);
+                        return false;
+                    }
                 }
-                default -> {
-                    alert("[개장 접수 불가] 휴장 — 거래일 " + tradeDate);
-                    return false;
-                }
-            }
-            return jobRunner.run("장 개시 스케쥴러 수동",
-                    () -> contextFactory.buildAll(strategyPort.findAllActive(userProfilePort.findActiveUserIds())),
-                    contexts -> useCase.placeOpen(contexts, tradeDate));
-        }));
+                return jobRunner.run("장 개시 스케쥴러 수동",
+                        () -> contextFactory.buildAll(strategyPort.findAllActive(userProfilePort.findActiveUserIds())),
+                        contexts -> useCase.placeOpen(contexts, tradeDate));
+            });
+            // 자동 개장이 성공하면 락이 TTL까지 남는다 — 응답은 이미 202라 여기서 알리지 않으면 아무 일도 없었던 것을 모른다
+            if (!acquired) alert("[개장 접수 불가] 이미 실행 중이거나 앞선 실행의 락이 남아 있음(주문 내역 확인) — 거래일 " + tradeDate);
+        });
     }
 
     // 재기동 재개 — 이전 프로세스 락을 인수해 개장 배치 재실행 (AT_OPEN slot 멱등, 개장 뒤라 즉시 접수)
