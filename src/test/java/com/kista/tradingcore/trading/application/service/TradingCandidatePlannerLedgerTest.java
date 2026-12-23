@@ -22,6 +22,7 @@ import com.kista.tradingcore.trading.application.service.support.TradingOrderPla
 import com.kista.tradingcore.trading.application.service.support.TradingParallelRunner;
 import com.kista.tradingcore.trading.domain.model.BatchContext;
 import com.kista.tradingcore.trading.domain.model.Order;
+import com.kista.tradingcore.trading.domain.model.OrderStatus;
 import com.kista.tradingcore.trading.domain.model.Strategy;
 import com.kista.tradingcore.trading.domain.model.StrategyCycle;
 import com.kista.tradingcore.trading.domain.model.TradingAccount;
@@ -105,11 +106,12 @@ class TradingCandidatePlannerLedgerTest {
 
     // INFINITE: 계획 때 보유 10주, 이미 예약된 SELL 6주, 신규 SELL 5주(합계 11 > 10) + BUY 1건을 저장 단계에 넘긴다
     private void saveSellAndBuy(BigDecimal latestHoldings, List<PlannedOrder> expectedSaved, int expectedAlerts) throws Exception {
-        saveSellAndBuy(latestHoldings, expectedSaved, expectedAlerts, null);
+        saveSellAndBuy(latestHoldings, expectedSaved, expectedAlerts, null, 6, List.of());
     }
 
-    // cycleEnd: 저장 직전 다시 읽은 사이클의 종료일(진행 중이면 null)
-    private void saveSellAndBuy(BigDecimal latestHoldings, List<PlannedOrder> expectedSaved, int expectedAlerts, LocalDate cycleEnd) throws Exception {
+    // cycleEnd: 저장 직전 다시 읽은 사이클의 종료일(진행 중이면 null), reservedSell: 이미 예약된 SELL 수량, cancelledSells: 같은 날 접수 뒤 취소된 SELL
+    private void saveSellAndBuy(BigDecimal latestHoldings, List<PlannedOrder> expectedSaved, int expectedAlerts, LocalDate cycleEnd,
+                                int reservedSell, List<Order> cancelledSells) throws Exception {
         StrategyCyclePort cyclePort = mock(StrategyCyclePort.class);
         OrderPort orderPort = mock(OrderPort.class);
         CyclePositionPort positionPort = mock(CyclePositionPort.class);
@@ -128,10 +130,11 @@ class TradingCandidatePlannerLedgerTest {
         when(cyclePort.requireLatestByStrategyId(strategy.id())).thenReturn(cycleEnd == null ? cycle
                 : aStrategyCycle().id(cycle.id()).strategyId(strategy.id()).startAmount(cycle.startAmount()).startDate(cycle.startDate()).endDate(cycleEnd).build());
         Order reserved = anOrder().accountId(account.id()).strategyCycleId(cycle.id()).tradeDate(DAY)
-                .direction(OrderDirection.SELL).orderLeg("RESERVED").quantity(BigDecimal.valueOf(6)).price(new BigDecimal("30")).build();
+                .direction(OrderDirection.SELL).orderLeg("RESERVED").quantity(BigDecimal.valueOf(reservedSell)).price(new BigDecimal("30")).build();
         when(positionPort.findLatestOne(cycle.id())).thenReturn(Optional.of(aCyclePosition().id(null).strategyCycleId(cycle.id())
                 .deposit(new BigDecimal("100")).holdings(latestHoldings).build()));
         when(orderPort.findPlannedOrPlacedByCycleAndDate(cycle.id(), DAY)).thenReturn(List.of(reserved));
+        when(orderPort.findCancelledByCycleAndDate(cycle.id(), DAY)).thenReturn(cancelledSells);
 
         planner.saveAllocatedOrders(List.of(new TradingCandidatePlanner.CyclePlanCandidate(
                 new TradingCandidatePlanner.CycleState(ctx, new AccountBalance(10, new BigDecimal("20"), new BigDecimal("100")), null, null, null),
@@ -164,9 +167,36 @@ class TradingCandidatePlannerLedgerTest {
         saveSellAndBuy(new BigDecimal("9"), List.of(BUY), 1); // 9 − 예약 6 = 3 < 5
     }
 
+    // 접수된 SELL 5주가 취소된 뒤 같은 날 다시 계획했다 — 체결분은 리포트 전이라 원장 보유(10주)에 아직 남아 있다
+    private static Order cancelledSell(String filledQuantity) {
+        return anOrder().tradeDate(DAY).direction(OrderDirection.SELL).orderLeg("SELL_LEG").quantity(BigDecimal.valueOf(5))
+                .price(new BigDecimal("40")).status(OrderStatus.CANCELLED).externalOrderId("E1")
+                .filledQuantity(filledQuantity == null ? null : new BigDecimal(filledQuantity)).build();
+    }
+
+    @Test
+    void sellIsDroppedWhenCancelledSellWasPartiallyFilled() throws Exception {
+        saveSellAndBuy(BigDecimal.TEN, List.of(BUY), 1, null, 4, List.of(cancelledSell("2"))); // 10 − 예약 4 − 체결 2 = 4 < 5
+    }
+
+    @Test
+    void sellIsKeptWhenItFitsAfterPartialFillOfCancelledSell() throws Exception {
+        saveSellAndBuy(BigDecimal.TEN, List.of(SELL, BUY), 0, null, 4, List.of(cancelledSell("1"))); // 10 − 4 − 1 = 5
+    }
+
+    @Test
+    void sellIsKeptWhenCancelledSellHadNoFill() throws Exception {
+        saveSellAndBuy(BigDecimal.TEN, List.of(SELL, BUY), 0, null, 6, List.of(cancelledSell("0"))); // 체결이 없으면 기존 동작 불변
+    }
+
+    @Test
+    void sellIsDroppedWhenCancelledSellFillIsUnknown() throws Exception {
+        saveSellAndBuy(BigDecimal.TEN, List.of(BUY), 1, null, 4, List.of(cancelledSell(null))); // 체결량을 모르면 주문 수량 5주가 다 체결된 것으로 본다
+    }
+
     // 배치 시작 뒤 수동 보정으로 청산돼 사이클이 끝났으면 BUY도 저장하지 않는다 — 끝난 사이클의 체결은 리포트되지 않는다
     @Test
     void nothingIsSavedWhenCycleEndedWhilePlanning() throws Exception {
-        saveSellAndBuy(BigDecimal.ZERO, List.of(), 0, DAY);
+        saveSellAndBuy(BigDecimal.ZERO, List.of(), 0, DAY, 6, List.of());
     }
 }

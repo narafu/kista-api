@@ -257,7 +257,7 @@ class TradingCandidatePlanner {
                 if (recordsRounds(dropped.ctx())) {
                     recordDcaDropped(dropped, tradeDate, dcaReferencePrices.getOrDefault(dropped.ctx(), Map.of()));
                 } else {
-                    batchGuard.notifyUser(dropped.ctx(), "주문 계획 뒤 보유 수량이 줄어 이번 매도 주문을 내지 않았습니다.");
+                    batchGuard.notifyUser(dropped.ctx(), "팔 수 있는 수량이 부족해 이번 매도 주문을 내지 않았습니다.");
                 }
             }
             for (BatchContext ctx : accountAllocation.rejectedContexts()) {
@@ -370,7 +370,7 @@ class TradingCandidatePlanner {
     // 사이클 행 잠금 안에서 실행 — 원장·보유를 다시 읽어 판정하고 통과분을 저장한다
     private SlotFit fitAndSave(Slot slot, List<PlannedOrder> fresh, LocalDate tradeDate) {
         BatchContext ctx = slot.ctx();
-        // 계획(락 밖) 뒤 주식 인출로 보유가 줄어 못 파는 매도면 SELL을 모두 뺀다
+        // 계획(락 밖) 뒤 주식 인출이나 같은 날 취소한 SELL의 체결로 보유가 줄어 못 파는 매도면 SELL을 모두 뺀다
         boolean sellsDropped = ledgerBudget.sellsExceedReducedHoldings(
                 ctx.currentCycle(), tradeDate, slot.balance().holdings(), fresh);
         List<PlannedOrder> candidates = sellsDropped ? ordersOf(fresh, OrderDirection.BUY) : fresh;
