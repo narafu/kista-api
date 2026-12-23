@@ -2,7 +2,7 @@
 
 **목적: 각 PC가 자기 PC에서 한 작업을 직접 배포하되, 서로 충돌하지 않게 한다.**
 
-- 마지막 갱신: 2026-12-23 15:45 KST (아이맥)
+- 마지막 갱신: 2026-12-23 16:05 KST (아이맥)
 - 운영(origin/main): 83f6aa17e
 - 모든 PC가 함께 고치는 문서다. 자기 PC가 맡은 배포는 3절에 직접 추가하고 갱신한다.
 - 공개 저장소다. 계좌, 전략 ID, 보유 수량, 운영 조회 결과, 고치지 않은 결함의 자세한 내용은 적지 않는다.
@@ -88,6 +88,8 @@ ui 일정: kista-ui 저장소에서 같은 명령을 실행한다.
 | 14 | 1-9(토) 10:17 | 아이맥 | 예정 | R7 패키지 루트 이름 변경 (브랜치 없음, 1-8에 main에서 생성) | 주말에 단독으로 내고 2거래일 관찰한다. |
 | 14-1 | 1-13(수) 10:17 | 아이맥 | 예정 | duet/fix/secret-storage (0b91076e9, 아이맥 로컬. 1-12에 새 main으로 옮겨 deploy/0113-secret으로 push하므로 SHA가 바뀐다) | 비밀값 보관 보강. 매매와 무관하고 마이그레이션, API 스펙 변경, 짝 ui가 없다. R7 관찰 뒤, #15 앞에 단독으로 낸다. |
 | 15 | 1-14(목) 10:17 | 아이맥 | 예정 | duet/fix/privacy-valuation-and-budget (73292ba69) | #8-1이 먼저 있어야 한다. R7 관찰이 끝난 뒤 새 패키지 이름에 맞춰 낸다. |
+| 16 | 1-15(금) 10:17 | 아이맥 | 예정 | duet/chore/actions-minor-patch (1aad158f6) | 배포 워크플로가 바뀌므로 다른 배포가 없는 날 단독으로 낸다. 앱은 재배포되지 않는다. push 뒤 build_only 수동 실행으로 GHCR 로그인을 확인한다. |
+| 17 | 1-16(토) 10:17 | 아이맥 | 예정 | duet/chore/springdoc-3.3.0 (13f893b4e, duet/chore/deps-after-boot-4.2 290c6dc6b 포함) | #10을 품고 있다. #15의 둘째 거래일을 확인한 뒤 미국 장이 없는 주말에 낸다. 1-15 13:17에 deploy/0116-deps로 준비한다. |
 
 ## 4. 따로 배포하지 않는 브랜치
 
@@ -145,9 +147,9 @@ ui 일정: kista-ui 저장소에서 같은 명령을 실행한다.
 | 12-23 | 아이맥(인증 검토 세션) | 승인됨(#5-1) | duet/fix/auth-access-ttl (bf8b5547f) | duet/fix/auth-token-lifetime(b2495790a)을 품고 있다. 고유 커밋 bf8b5547f | 액세스 토큰 수명을 1일에서 1시간으로 줄인다. 매매 동작 변경 없음 | 마이그레이션·스펙 스냅샷 변경 없음. **짝 ui가 먼저 나가야 한다**: kista-ui fix/trade-stream-auth-refresh (023bdead, ui #8 요청) | test 3,933건, integration 65건(5건 건너뜀) 실패 없음. 별도 리뷰 수행 | 짝 ui 배포를 확인한 뒤, R7(#14) 전 |
 | 12-23 | 아이맥(가계부 검토 세션) | 승인됨(#4-1) | duet/fix/finance-review (67c46bc71) | afa870c0f. 품고 있는 브랜치 없음. 고유 커밋 67c46bc71 | 가계부 그룹 공유 규칙 보강, 목록의 카테고리 필터와 기록 점검을 집계 기준과 맞춤. 가계부 목록과 기록 점검 화면의 표시가 일부 바뀐다. 매매 동작 변경 없음 | 마이그레이션 없음. API 스펙 변경 있음(필드 추가와 설명만, 삭제 없음). 짝 ui는 작성 전이고 이 api가 먼저 나가야 한다 | test 3,920건, integration 62건(5건 건너뜀) 실패 없음. 별도 리뷰 수행. #1-2와 합친 상태에서 가계부 테스트와 스펙 스냅샷 통과. 시험 병합에서 원격 예정 브랜치와 main에 없던 새 충돌 파일은 없다. #2의 admin-audit-gaps와 FinanceCategoryService, flows.yml을 함께 고치므로 #2 뒤에 다시 합쳐 확인한다 | #1-2, #2 뒤 가장 이른 빈 슬롯, R7(#14) 전. 매매와 무관하다 |
 | 12-23 | 아이맥(설정 검토 세션) | 승인됨(#1-3) | duet/fix/config-properties (101458647) | 83f6aa17e. 품고 있는 브랜치 없음. 고유 커밋 101458647 | Alpaca 키가 비면 기동을 실패시킨다. 하트비트 핑에 연결 3초·읽기 7초 제한을 둔다. 락 테이블 이름과 종료 대기 150초를 설정에서 상수로 바꾼다(값은 같다). 매매 계산·주문 로직 변경 없음. web·worker가 모두 재기동된다 | 마이그레이션 없음. API 스펙 변경 없음. 짝 ui 없음. **배포 전에 운영 컨테이너의 ALPACA_API_KEY와 ALPACA_API_SECRET이 비어 있지 않은지 확인한다**(kista-infra 암호문에는 두 키가 있다) | test 3,920건, integration 61건(5건 건너뜀) 실패 없음. 그 뒤 필수 키 테스트와 문서만 고쳤고 그 테스트를 다시 통과했다. 별도 리뷰 수행. 원격 브랜치와 duet/fix/secret-storage를 시험 병합했을 때 새로 생기는 충돌 파일 없음 | 가장 이른 빈 슬롯, R7(#14) 전. 다른 배포를 기다릴 이유가 없다 |
-| 12-23 | 아이맥(의존성 검토 세션) | 요청 | duet/chore/actions-minor-patch (1aad158f6) | 83f6aa17e. 품고 있는 브랜치 없음. 고유 커밋 1aad158f6 | GitHub Actions 3개 갱신(setup-java 6.3.0, create-github-app-token 3.4.0, docker/login-action 4.8.0). 앱 코드와 매매 동작 변경 없음. 배포 워크플로 자체가 바뀌고, 컴파일 경고·오류가 PR 주석으로 달리지 않는다(로그에는 남는다) | 마이그레이션·스펙 변경, 짝 ui 없음 | actionlint와 bats 통과, 액션 SHA와 태그 일치 확인, 같은 변경의 dependabot PR CI 통과. 이 커밋만 main에 올리면 이미지 빌드와 앱 배포가 없어 plan 잡의 App 토큰 발급까지만 확인된다. GHCR 로그인은 server-deploy.yml을 build_only=true로 수동 실행해 확인한다. 별도 리뷰 수행. 예정 브랜치와 충돌 없음 | R7 관찰 뒤(1-12 이후). 배포 워크플로가 깨지면 뒤 배포가 모두 막히므로 다른 배포가 없는 날이 좋다 |
-| 12-23 | 아이맥(의존성 검토 세션) | 요청 | duet/chore/deps-after-boot-4.2 (290c6dc6b) | duet/chore/boot-4.2.0(b90f7c59a, #10)을 품고 있어 #10 뒤에만 나간다. 고유 커밋 290c6dc6b | firebase-admin 9.12.0, okhttp mockwebserver3 5.5.1(테스트 전용), Gradle 9.9.4, 쓰지 않는 swagger 카탈로그 항목 삭제. 매매 동작 변경 없음. web·worker가 모두 재기동된다 | 마이그레이션·스펙 변경, 짝 ui 없음 | main 83f6aa17e와 합친 상태에서 test 3,944건, integration 56건(LiveIT 제외), bootJar 실패 없음. 그 뒤 주석 한 줄만 고쳐 컴파일을 확인했다. 별도 리뷰 수행. 예정 브랜치와 새 충돌 없음 | R7 관찰 뒤(1-12 이후). 패키지 이름과 무관해 #10 뒤라면 앞당길 수 있다 |
-| 12-23 | 아이맥(의존성 검토 세션) | 요청 | duet/chore/springdoc-3.3.0 (13f893b4e) | duet/chore/deps-after-boot-4.2(290c6dc6b)를 품고 있다. 고유 커밋 13f893b4e | springdoc 3.3.0(swagger-core 3.0.0). 운영에서는 API 문서를 꺼 두어 로컬 문서와 ui 타입 생성에만 쓴다. 매매 동작 변경 없음 | 마이그레이션 없음. API 스펙 스냅샷 변경 없음. 짝 ui 없음 | main 83f6aa17e와 합친 상태에서 test 3,944건, integration 56건(LiveIT 제외) 실패 없음. 버전 한 줄 변경이라 별도 리뷰는 하지 않았다 | 위 브랜치와 함께 또는 그 뒤 |
+| 12-23 | 아이맥(의존성 검토 세션) | 승인됨(#16) | duet/chore/actions-minor-patch (1aad158f6) | 83f6aa17e. 품고 있는 브랜치 없음. 고유 커밋 1aad158f6 | GitHub Actions 3개 갱신(setup-java 6.3.0, create-github-app-token 3.4.0, docker/login-action 4.8.0). 앱 코드와 매매 동작 변경 없음. 배포 워크플로 자체가 바뀌고, 컴파일 경고·오류가 PR 주석으로 달리지 않는다(로그에는 남는다) | 마이그레이션·스펙 변경, 짝 ui 없음 | actionlint와 bats 통과, 액션 SHA와 태그 일치 확인, 같은 변경의 dependabot PR CI 통과. 이 커밋만 main에 올리면 이미지 빌드와 앱 배포가 없어 plan 잡의 App 토큰 발급까지만 확인된다. GHCR 로그인은 server-deploy.yml을 build_only=true로 수동 실행해 확인한다. 별도 리뷰 수행. 예정 브랜치와 충돌 없음 | R7 관찰 뒤(1-12 이후). 배포 워크플로가 깨지면 뒤 배포가 모두 막히므로 다른 배포가 없는 날이 좋다 |
+| 12-23 | 아이맥(의존성 검토 세션) | 승인됨(#17) | duet/chore/deps-after-boot-4.2 (290c6dc6b) | duet/chore/boot-4.2.0(b90f7c59a, #10)을 품고 있어 #10 뒤에만 나간다. 고유 커밋 290c6dc6b | firebase-admin 9.12.0, okhttp mockwebserver3 5.5.1(테스트 전용), Gradle 9.9.4, 쓰지 않는 swagger 카탈로그 항목 삭제. 매매 동작 변경 없음. web·worker가 모두 재기동된다 | 마이그레이션·스펙 변경, 짝 ui 없음 | main 83f6aa17e와 합친 상태에서 test 3,944건, integration 56건(LiveIT 제외), bootJar 실패 없음. 그 뒤 주석 한 줄만 고쳐 컴파일을 확인했다. 별도 리뷰 수행. 예정 브랜치와 새 충돌 없음 | R7 관찰 뒤(1-12 이후). 패키지 이름과 무관해 #10 뒤라면 앞당길 수 있다 |
+| 12-23 | 아이맥(의존성 검토 세션) | 승인됨(#17) | duet/chore/springdoc-3.3.0 (13f893b4e) | duet/chore/deps-after-boot-4.2(290c6dc6b)를 품고 있다. 고유 커밋 13f893b4e | springdoc 3.3.0(swagger-core 3.0.0). 운영에서는 API 문서를 꺼 두어 로컬 문서와 ui 타입 생성에만 쓴다. 매매 동작 변경 없음 | 마이그레이션 없음. API 스펙 스냅샷 변경 없음. 짝 ui 없음 | main 83f6aa17e와 합친 상태에서 test 3,944건, integration 56건(LiveIT 제외) 실패 없음. 버전 한 줄 변경이라 별도 리뷰는 하지 않았다 | 위 브랜치와 함께 또는 그 뒤 |
 
 fix/list-account-no-masking 답변(12-23, 아이맥): 작업한 PC가 3절에 일정을 추가해 직접 배포한다. 아이맥은 배포하지 않는다. 검토에서 막을 것은 없었다. main afa870c0f에 충돌 없이 합쳐지고, 합친 상태에서 test 3,918건과 integration 61건이 실패 없이 끝났다. 3절의 어느 브랜치와도 새로 충돌하지 않는다. 운영 ui 4251b883은 계좌 목록의 accountNo를 쓰지 않아 api가 먼저 나가도 된다. 짝 ui fix/finance-account-no-masked는 kista-ui 원격에 아직 없다.
 
