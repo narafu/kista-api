@@ -10,18 +10,21 @@ import lombok.extern.slf4j.Slf4j;
 import java.util.Arrays;
 import java.util.List;
 import com.kista.api.ops.domain.model.RuntimeSettings;
+import com.kista.shared.kernel.StrategyTicker;
+import com.kista.shared.kernel.StrategyType;
 import com.kista.api.ops.application.port.output.RuntimeSettingsPort;
 import lombok.AccessLevel;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
-
 
 @Slf4j
 @Component
 @RequiredArgsConstructor(access = AccessLevel.PACKAGE)
 class RuntimeSettingsPersistenceAdapter implements RuntimeSettingsPort {
 
-    static final String SETTING_KEY = "runtime"; // 단일 런타임 설정 행 키
+    // 단일 런타임 설정 행 키 — V17이 옛 두 행(이 테이블의 'runtime', trading.trading_runtime_settings의 'trading-policy')을 합쳐 만든다.
+    // 옛 키를 다시 쓰지 않는 이유: 순차 교체 중인 직전 이미지가 'runtime' 행을 옛 모양으로 읽고 쓴다
+    static final String SETTING_KEY = "runtime-settings";
 
     private final RuntimeSettingsJpaRepository repository; // 설정 JPA 저장소
     private final ObjectMapper objectMapper; // JSON 직렬화 경계
@@ -56,45 +59,68 @@ class RuntimeSettingsPersistenceAdapter implements RuntimeSettingsPort {
         try {
             return objectMapper.writeValueAsString(settings);
         } catch (JacksonException e) {
-            throw new IllegalArgumentException("runtime settings serialization failed", e);
+            throw new IllegalArgumentException("런타임 설정 직렬화에 실패했습니다.", e);
         }
     }
 
     private RuntimeSettings deserialize(String json) {
         try {
-            return objectMapper.treeToValue(dropUnsupportedEtfSymbols(dropLegacyTradingSections(objectMapper.readTree(json))), RuntimeSettings.class);
+            JsonNode root = objectMapper.readTree(json);
+            backfillMissingEnumKeys((ObjectNode) root);
+            dropUnsupportedValues(root);
+            return objectMapper.treeToValue(root, RuntimeSettings.class);
         } catch (JacksonException | IllegalArgumentException e) {
-            throw new IllegalStateException("runtime settings deserialization failed", e);
+            throw new IllegalStateException("런타임 설정 역직렬화에 실패했습니다.", e);
         }
     }
 
-    // brokers/strategies 섹션은 trading-core 소유(trading.trading_runtime_settings)로 이동했다 — 이동 이전에 저장된
-    // 행에 남아 있는 두 키는 무시한다(다음 save()에서 자연히 사라진다). benchmarks 누락은 RuntimeSettings 생성자가 보충한다.
-    private static JsonNode dropLegacyTradingSections(JsonNode root) {
-        if (root instanceof ObjectNode node) {
-            node.remove("brokers");
-            node.remove("strategies");
+    // DB 행 저장 이후 Broker/StrategyType에 신규 enum 상수가 추가된 경우, 관리자가 아직 값을
+    // 채워넣지 않은 새 키를 defaults()로 보충해 전체 앱 장애(누락 키 검증 실패) 대신 안전하게 로드되게 한다.
+    private void backfillMissingEnumKeys(ObjectNode root) {
+        JsonNode defaults = objectMapper.valueToTree(RuntimeSettings.defaults());
+        for (String section : List.of("brokers", "strategies")) {
+            ObjectNode defaultsSection = (ObjectNode) defaults.get(section);
+            // 섹션 자체가 없으면 기본 섹션을 통째로 채운다
+            if (!(root.get(section) instanceof ObjectNode sectionNode)) {
+                root.set(section, defaultsSection);
+                continue;
+            }
+            // 삭제된 enum 상수 키(예: 삭제된 증권사)는 버린다 — DB 행은 관리자가 다시 저장할 때 바뀐다
+            sectionNode.propertyNames().removeIf(name -> {
+                if (defaultsSection.has(name)) return false;
+                log.warn("[설정] 알 수 없는 키를 버립니다: {}.{}", section, name);
+                return true;
+            });
+            defaultsSection.properties().forEach(entry -> {
+                if (!sectionNode.has(entry.getKey())) sectionNode.set(entry.getKey(), entry.getValue());
+            });
         }
-        return root;
     }
 
-    // EtfBenchmarkSymbol에서 빠진 심볼이 저장 행에 남아 있으면 읽기 시점에 버려 로드 실패를 막는다(저장 시 검증은 그대로).
-    private static JsonNode dropUnsupportedEtfSymbols(JsonNode root) {
-        if (!(root.path("benchmarks").path("etf") instanceof ObjectNode etf) || !(etf.get("allowedValues") instanceof ArrayNode allowed)) {
-            return root;
+    // 지원 목록에서 빠진 ticker·ETF 심볼(삭제된 enum 상수 포함)이 저장 행에 남아 있으면 읽기 시점에 버려
+    // 도메인 검증 실패로 전체 로드가 깨지지 않게 한다. 저장 시 검증(400)은 그대로다.
+    private static void dropUnsupportedValues(JsonNode root) {
+        for (StrategyType type : StrategyType.values()) {
+            keepSupported(root.path("strategies").path(type.name()).path("fields").path("ticker"),
+                    type.capability().availableTickers().stream().map(StrategyTicker::name).toList(), type + " ticker");
         }
-        List<String> supported = Arrays.stream(EtfBenchmarkSymbol.values()).map(Enum::name).toList();
-        // 지원하지 않는 허용값 제거
-        allowed.valueStream().map(JsonNode::asString).filter(v -> !supported.contains(v))
-                .toList().forEach(v -> log.warn("[설정] 지원하지 않는 ETF 벤치마크 심볼을 버립니다: {}", v));
-        List<String> kept = allowed.valueStream().map(JsonNode::asString).filter(supported::contains).toList();
-        // 전부 사라지면 첫 심볼 하나로, 기본값이 사라졌으면 남은 첫 값으로 대체한다
-        List<String> result = kept.isEmpty() ? List.of(supported.get(0)) : kept;
+        keepSupported(root.path("benchmarks").path("etf"),
+                Arrays.stream(EtfBenchmarkSymbol.values()).map(Enum::name).toList(), "ETF 벤치마크 심볼");
+    }
+
+    // 허용값·기본값 한 칸에서 지원하지 않는 값을 버린다
+    private static void keepSupported(JsonNode field, List<String> supported, String label) {
+        if (!(field instanceof ObjectNode node) || !(node.get("allowedValues") instanceof ArrayNode allowed)) return;
+        List<String> stored = allowed.valueStream().map(JsonNode::asString).toList();
+        stored.stream().filter(v -> !supported.contains(v))
+                .forEach(v -> log.warn("[설정] 지원하지 않는 {} 값을 버립니다: {}", label, v));
+        List<String> kept = stored.stream().filter(supported::contains).toList();
+        // 전부 사라지면 첫 지원 값 하나로, 기본값이 사라졌으면 남은 첫 값으로 대체한다
+        List<String> result = kept.isEmpty() ? List.of(supported.getFirst()) : kept;
         allowed.removeAll();
         result.forEach(allowed::add);
-        if (!result.contains(etf.path("defaultValue").asString(""))) {
-            etf.put("defaultValue", result.get(0));
+        if (!result.contains(node.path("defaultValue").asString(""))) {
+            node.put("defaultValue", result.getFirst());
         }
-        return root;
     }
 }

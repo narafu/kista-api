@@ -30,6 +30,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.contains;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.verify;
+
 // 관리자 기준 매매표 보정의 롤백 — 규칙 위반·감사 실패면 저장이 되돌아가고, 차단 경보는 롤백돼도 관리자에게 간다
 @Tag("integration")
 @SpringBootTest
@@ -71,7 +72,7 @@ class AdminPrivacyTradeRollbackIT {
     @Test
     void 감사_기록이_실패하면_수정도_되돌린다() {
         UUID baseId = privacyService.executeFidaOrder(base(5, sell(5))).id();
-        doThrow(new IllegalStateException("감사 저장 실패")).when(auditLogPort).log(any(), any(), any(), any(), any());
+        doThrow(new IllegalStateException("감사 저장 실패")).when(auditLogPort).log(any(), any(), any(), any());
 
         assertThatThrownBy(() -> service.updateBase(ADMIN_ID, baseId, update(9))).hasMessage("감사 저장 실패");
 

@@ -1,6 +1,7 @@
 package com.kista.api.app.dto;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
+import com.kista.api.ops.domain.model.RuntimeSettings;
 import io.swagger.v3.oas.annotations.media.Schema;
 
 import java.util.List;
@@ -8,7 +9,6 @@ import com.kista.shared.kernel.StrategyCapability;
 import com.kista.tradingcore.trading.domain.model.RecurringMode;
 import com.kista.tradingcore.trading.domain.model.StrategyCreationSettings;
 import com.kista.shared.kernel.StrategyType;
-import com.kista.tradingcore.trading.domain.model.TradingPolicySettings;
 import com.kista.tradingcore.trading.domain.creation.VrRampInput;
 import com.kista.tradingcore.trading.domain.creation.VrRampParams;
 import org.jspecify.annotations.Nullable;
@@ -53,9 +53,9 @@ public record StrategyTypeMeta(
         @Schema(description = "VR 램프 기본값표 — 적립 모드(DEPOSIT·HOLD·WITHDRAW)별. VR 외 전략은 생략")
         @Nullable Map<RecurringMode, VrRampParams> vrRampDefaults // VR 전용 램프 기본값표
 ) {
-    // 런타임 정책 없이 쓰는 정적 조립 — 정책은 기본 정책(TradingPolicySettings.defaults)을 쓴다
+    // 런타임 정책 없이 쓰는 정적 조립 — 정책은 기본 정책(RuntimeSettings.defaults)을 쓴다
     public static StrategyTypeMeta from(StrategyType t) {
-        return from(t, TradingPolicySettings.defaults().strategy(t));
+        return from(t, RuntimeSettings.defaults().strategy(t));
     }
 
     public static StrategyTypeMeta from(StrategyType t, StrategyCreationSettings policy) {

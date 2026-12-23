@@ -8,6 +8,7 @@ import com.kista.api.finance.application.port.output.FinanceCategoryPort;
 import com.kista.api.finance.application.port.output.FinanceGroupPort;
 import com.kista.api.finance.application.port.output.FinanceMemberPort;
 import com.kista.api.ops.application.event.AdminActionPerformedEvent;
+import com.kista.api.ops.domain.model.AuditAction;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -321,7 +322,7 @@ class FinanceCategoryServiceTest {
         assertThat(result).isEqualTo(saved);
         verify(categoryPort).save(argThat(c -> c.groupId() == null && c.userId() == null));
         verifyNoInteractions(financeGroupPort);
-        verify(eventPublisher).publishEvent(new AdminActionPerformedEvent(adminId, "FINANCE_SYSTEM_CATEGORY_CREATE", "FINANCE_CATEGORY", saved.id(), Map.of("type", "EXPENSE", "name", "새시스템카테고리")));
+        verify(eventPublisher).publishEvent(new AdminActionPerformedEvent(adminId, AuditAction.FINANCE_SYSTEM_CATEGORY_CREATE, saved.id(), Map.of("type", "EXPENSE", "name", "새시스템카테고리")));
     }
 
     @Test
@@ -350,7 +351,7 @@ class FinanceCategoryServiceTest {
         assertThat(result.name()).isEqualTo("변경명");
         assertThat(result.sortOrder()).isEqualTo(20);
         assertThat(result.groupId()).isNull();
-        verify(eventPublisher).publishEvent(new AdminActionPerformedEvent(adminId, "FINANCE_SYSTEM_CATEGORY_UPDATE", "FINANCE_CATEGORY", categoryId, Map.of("name", "변경명")));
+        verify(eventPublisher).publishEvent(new AdminActionPerformedEvent(adminId, AuditAction.FINANCE_SYSTEM_CATEGORY_UPDATE, categoryId, Map.of("name", "변경명")));
     }
 
     @Test
@@ -373,7 +374,7 @@ class FinanceCategoryServiceTest {
         categoryService.deleteSystem(adminId, categoryId);
 
         verify(categoryPort).softDeleteAll(java.util.Set.of(categoryId));
-        verify(eventPublisher).publishEvent(new AdminActionPerformedEvent(adminId, "FINANCE_SYSTEM_CATEGORY_DELETE", "FINANCE_CATEGORY", categoryId, null));
+        verify(eventPublisher).publishEvent(new AdminActionPerformedEvent(adminId, AuditAction.FINANCE_SYSTEM_CATEGORY_DELETE, categoryId, null));
     }
 
     @Test

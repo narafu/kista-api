@@ -1,6 +1,7 @@
 package com.kista.api.ops.adapter.in.event;
 
 import com.kista.api.ops.application.port.output.AuditLogPort;
+import com.kista.api.ops.domain.model.AuditAction;
 import com.kista.api.user.domain.model.UserRole;
 import com.kista.api.user.application.event.UserSeedPromotedEvent;
 import lombok.RequiredArgsConstructor;
@@ -24,7 +25,7 @@ class UserSeedPromotedAuditListener {
     @TransactionalEventListener
     @Transactional(propagation = Propagation.REQUIRES_NEW)
     void on(UserSeedPromotedEvent event) {
-        auditLogPort.log(null, "USER_ROLE_CHANGE", "USER", event.userId(),
+        auditLogPort.log(null, AuditAction.USER_ROLE_CHANGE, event.userId(),
                 Map.of("newRole", UserRole.ADMIN.name(), "actor", SEED_ACTOR));
     }
 }

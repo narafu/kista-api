@@ -4,6 +4,7 @@ import com.kista.api.benchmark.adapter.in.schedule.KbLandHousingBenchmarkSchedul
 import com.kista.api.benchmark.adapter.in.schedule.KbLandPriceIndexScheduler;
 import com.kista.api.benchmark.adapter.in.schedule.MarketIndexPriceSyncScheduler;
 import com.kista.api.ops.application.event.AdminActionPerformedEvent;
+import com.kista.api.ops.domain.model.AuditAction;
 import com.kista.tradingcore.trading.adapter.in.schedule.TradingCloseScheduler;
 import com.kista.tradingcore.trading.adapter.in.schedule.TradingOpenScheduler;
 import io.swagger.v3.oas.annotations.Operation;
@@ -47,12 +48,9 @@ public class AdminSchedulerController {
         void run() throws InterruptedException;
     }
 
-    private static final String AUDIT_ACTION = "SCHEDULER_TRIGGER";
-    private static final String AUDIT_TARGET_TYPE = "SCHEDULER";
-
     // 트리거 엔드포인트 공통 골격 — 감사 기록 후 백그라운드 가상 스레드 실행 + 인터럽트/예외 처리
     private void triggerAsync(UUID adminId, String job, String label, InterruptibleAction action) {
-        eventPublisher.publishEvent(new AdminActionPerformedEvent(adminId, AUDIT_ACTION, AUDIT_TARGET_TYPE, null, Map.of("job", job)));
+        eventPublisher.publishEvent(new AdminActionPerformedEvent(adminId, AuditAction.SCHEDULER_TRIGGER, null, Map.of("job", job)));
         log.info("{} 수동 트리거: adminId={}", label, adminId);
         Thread.ofVirtual().start(() -> {
             try {

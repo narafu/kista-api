@@ -15,7 +15,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 import com.kista.api.ops.application.port.output.AppErrorLogPort;
 import com.kista.api.ops.application.service.RuntimeConfigService;
-import com.kista.api.ops.domain.model.RuntimeSettingsBundle;
+import com.kista.api.ops.domain.model.RuntimeSettings;
 import org.junit.jupiter.api.BeforeEach;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
@@ -32,7 +32,7 @@ class MetaControllerTest {
 
     @BeforeEach
     void stubRuntimeConfig() {
-        when(runtimeConfigService.getSettings()).thenReturn(RuntimeSettingsBundle.defaults());
+        when(runtimeConfigService.getSettings()).thenReturn(RuntimeSettings.defaults());
     }
 
     @Test

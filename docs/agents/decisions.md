@@ -387,7 +387,10 @@ DB 제약 위반은 미매핑 500 + 오류 보고로 둔다. 이유: 예상한 �
 `OrderInstruction`·`OrderResult`·`CancelInstruction`·`PriceSnapshot`(broker)은 복제본이 없고 trading이 직접 소비한다. 순환은 `BrokerAccountRef`로 끊는다.
 
 ### 게이트 대상 아님: 포트 역전(DIP)
-필요한 쪽이 정의하고 가진 쪽이 구현하는 정상 설계다. 사례는 다음과 같다. `ApprovalPolicyPort`(user 정의, admin 구현), `BrokerEnabledPort`(account 정의, trading `TradingPolicyService` 구현), `AccountOpenOrderCancelPort`(account 정의, trading `AccountOpenOrderCanceller` 구현), `MockSimulationDataPort`(broker 정의, trading 구현), `FearGreedHistoryPort`(stats 정의, root market 구현 — DCA 백테스트 공포탐욕 이력), `TradingUserProfilePort`(trading-core 정의, root `TradingUserProfileService` 구현).
+필요한 쪽이 정의하고 가진 쪽이 구현하는 정상 설계다. 사례는 다음과 같다. `ApprovalPolicyPort`(user 정의, admin 구현), `BrokerEnabledPort`(account 정의, root ops `RuntimeSettingsService` 구현), `StrategyCreationPolicyPort`(trading 정의, 같은 서비스 구현), `AccountOpenOrderCancelPort`(account 정의, trading `AccountOpenOrderCanceller` 구현), `MockSimulationDataPort`(broker 정의, trading 구현), `FearGreedHistoryPort`(stats 정의, root market 구현 — DCA 백테스트 공포탐욕 이력), `TradingUserProfilePort`(trading-core 정의, root `TradingUserProfileService` 구현).
+
+### 런타임 설정 PUT 요청은 `RuntimeSettings`로 직접 받지 않는다
+이유: `RuntimeSettings`와 하위 record는 생성자가 불변식을 지켜 잘못된 값이 하나라도 있으면 역직렬화가 첫 오류에서 멈춘다. 화면은 칸별 거절을 모두 모은 400 `fieldErrors`를 쓰므로 잘못된 값도 담는 `AdminSettingsRequest`가 필요하다. 응답과 저장은 같은 record를 쓴다("도메인 객체 직접 반환 금지"의 예외 — 저장 모양과 화면 모양이 같아 DTO를 두면 필드 목록만 두 벌이 된다). 재검토 조건: 응답 모양이 저장 모양과 달라져야 하거나 칸별 거절을 한 번에 모으지 않아도 될 때. (2026-12-23, 13 U7)
 
 ### 복제본·제3자 구현을 새 설계 선례로 삼지 않는다
 이유: 제3자(정의자도 소유자도 아닌 모듈)의 구현은 선례가 될 수 없다. 소유자 이벤트 + 소비자 소유 복제 테이블은 마이그레이션 백필과 원본 쓰기 지점 전수 발행이 필요하고, 복제본이 비면 소비처마다 실패 양상이 달랐다(`user_notify_profile` 사례). 단계 X(2026-11-29)가 05 통합 조건을 충족해 `user_notify_profile` 복제본을 지우고 trading-core 포트(`TradingUserProfilePort`) + root 구현(포트 역전)으로 원본을 읽게 했다. 테이블은 2026-12 trading `V25`로 drop했다. 한 컨텍스트라 모듈 간 데이터 의존은 포트 역전이나 직접 호출로 한다. 재검토 조건: 없음. (2026-11)

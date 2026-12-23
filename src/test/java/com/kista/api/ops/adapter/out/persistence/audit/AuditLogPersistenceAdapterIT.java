@@ -1,5 +1,6 @@
 package com.kista.api.ops.adapter.out.persistence.audit;
 
+import com.kista.api.ops.domain.model.AuditAction;
 import com.kista.shared.support.DataJpaTestBase;
 import com.kista.api.ops.domain.model.AuditLog;
 import com.kista.shared.platform.page.InstantKeyset;
@@ -54,7 +55,7 @@ class AuditLogPersistenceAdapterIT extends DataJpaTestBase {
         Map<String, Object> payload = Map.of("before", "PENDING", "after", "ACTIVE");
         insertAdmin(adminId);
 
-        adapter.log(adminId, "USER_APPROVE", "USER", targetId, payload);
+        adapter.log(adminId, AuditAction.USER_APPROVE, targetId, payload);
         // 1차 캐시(identity map)에 남은 인스턴스가 아니라 DB에 저장된 jsonb를 실제로 역직렬화해 읽는지 검증
         entityManager.flush();
         entityManager.clear();
@@ -83,13 +84,13 @@ class AuditLogPersistenceAdapterIT extends DataJpaTestBase {
     void findPage_returns_list_ordered_by_created_at_desc() {
         UUID adminId = UUID.randomUUID();
         insertAdmin(adminId);
-        adapter.log(adminId, "ACTION_A", "USER", UUID.randomUUID(), null);
-        adapter.log(adminId, "ACTION_B", "USER", UUID.randomUUID(), null);
+        adapter.log(adminId, AuditAction.USER_APPROVE, UUID.randomUUID(), null);
+        adapter.log(adminId, AuditAction.USER_REJECT, UUID.randomUUID(), null);
 
         List<AuditLog> all = adapter.findPage(new KstDateRange(null, null), null, 50);
         assertThat(all).hasSizeGreaterThanOrEqualTo(2);
         // 최신순 — ACTION_B가 더 나중에 저장됐으므로 앞에 와야 함
-        assertThat(all.getFirst().action()).isEqualTo("ACTION_B");
+        assertThat(all.getFirst().action()).isEqualTo("USER_REJECT");
     }
 
     // created_at을 지정해 행 삽입 — keyset 경계·동률 검증용

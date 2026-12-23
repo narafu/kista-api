@@ -19,6 +19,6 @@ class AdminActionAuditListener {
     @EventListener
     @Transactional
     void on(AdminActionPerformedEvent event) {
-        auditLogPort.log(event.adminId(), event.action(), event.targetType(), event.targetId(), event.payload());
+        auditLogPort.log(event.adminId(), event.action(), event.targetId(), event.payload());
     }
 }

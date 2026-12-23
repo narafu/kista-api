@@ -1,27 +1,25 @@
 package com.kista.tradingcore.trading.adapter.out.persistence.policy;
 
-import com.kista.shared.kernel.Broker;
-import com.kista.shared.kernel.StrategyTicker;
-import com.kista.shared.kernel.StrategyType;
-import com.kista.tradingcore.trading.domain.model.TradingPolicySettings;
 import com.kista.shared.support.DataJpaTestBase;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.parallel.Execution;
 import org.junit.jupiter.api.parallel.ExecutionMode;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
+import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.List;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-// V23(코인 삭제) SQL을 실 DB에서 다시 실행해 운영 정책 JSON이 새 코드로 읽히는지, 코인 행이 지워지는지, 가드가 막는지 확인한다
+// V23(코인 삭제) SQL을 실 DB에서 다시 실행해 정책 JSON이 정리되는지, 코인 행이 지워지는지, 가드가 막는지 확인한다
 @Execution(ExecutionMode.SAME_THREAD)
 class V23CryptoRemovalMigrationDbTest extends DataJpaTestBase {
 
@@ -37,28 +35,23 @@ class V23CryptoRemovalMigrationDbTest extends DataJpaTestBase {
             .replace("[\"UPRO\", \"QLD\", \"BITO\", \"EETH\"]", "[\"UPRO\", \"QLD\", \"BTC\", \"ETH\"]");
 
     @Autowired JdbcTemplate jdbc;
-    @Autowired TradingPolicySettingsJpaRepository repository;
 
     @Test
-    void 운영_정책_JSON은_V23_뒤_새_코드로_역직렬화된다() throws IOException {
-        TradingPolicySettings loaded = loadAfterV23(PROD_POLICY);
+    void 운영_정책_JSON에서_코인_증권사_키와_allowedIp를_지운다() throws IOException {
+        JsonNode policy = policyAfterV23(PROD_POLICY);
 
-        assertThat(loaded.brokers().keySet()).containsExactlyInAnyOrder(Broker.values());
-        assertThat(loaded.brokerEnabled(Broker.MERITZ)).isTrue();
-        assertThat(loaded.strategy(StrategyType.DCA).ticker().allowedValues())
-                .containsExactly(StrategyTicker.UPRO, StrategyTicker.QLD, StrategyTicker.BITO, StrategyTicker.EETH);
-        assertThat(jdbc.queryForObject("SELECT setting_value::text FROM trading.trading_runtime_settings WHERE setting_key = 'trading-policy'", String.class))
-                .doesNotContain("UPBIT", "BINANCE", "allowedIp");
+        assertThat(policy.path("brokers").propertyNames()).containsExactlyInAnyOrder("MOCK", "TOSS", "MERITZ");
+        assertThat(policy.path("brokers").path("MERITZ").path("enabled").asBoolean()).isTrue();
+        assertThat(dcaTickers(policy)).containsExactly("UPRO", "QLD", "BITO", "EETH");
+        assertThat(policy.toString()).doesNotContain("UPBIT", "BINANCE", "allowedIp");
     }
 
     @Test
     void KIS_키와_BTC_ETH가_남은_옛_정책도_V23이_정리한다() throws IOException {
-        TradingPolicySettings loaded = loadAfterV23(OLDER_POLICY);
+        JsonNode policy = policyAfterV23(OLDER_POLICY);
 
-        assertThat(loaded.strategy(StrategyType.DCA).ticker().allowedValues())
-                .containsExactly(StrategyTicker.UPRO, StrategyTicker.QLD);
-        assertThat(jdbc.queryForObject("SELECT setting_value::text FROM trading.trading_runtime_settings WHERE setting_key = 'trading-policy'", String.class))
-                .doesNotContain("KIS", "BTC", "ETH");
+        assertThat(dcaTickers(policy)).containsExactly("UPRO", "QLD");
+        assertThat(policy.toString()).doesNotContain("KIS", "BTC", "ETH");
     }
 
     @Test
@@ -105,12 +98,17 @@ class V23CryptoRemovalMigrationDbTest extends DataJpaTestBase {
                 .hasMessageContaining("삭제된 코인 값");
     }
 
-    private TradingPolicySettings loadAfterV23(String policyJson) throws IOException {
+    private JsonNode policyAfterV23(String policyJson) throws IOException {
         jdbc.update("""
                 INSERT INTO trading.trading_runtime_settings (setting_key, setting_value) VALUES ('trading-policy', ?::jsonb)
                 ON CONFLICT (setting_key) DO UPDATE SET setting_value = EXCLUDED.setting_value""", policyJson);
         jdbc.execute(Files.readString(V23, StandardCharsets.UTF_8));
-        return new TradingPolicySettingsPersistenceAdapter(repository, new ObjectMapper()).load();
+        return new ObjectMapper().readTree(jdbc.queryForObject(
+                "SELECT setting_value::text FROM trading.trading_runtime_settings WHERE setting_key = 'trading-policy'", String.class));
+    }
+
+    private static List<String> dcaTickers(JsonNode policy) {
+        return policy.at("/strategies/DCA/ticker/allowedValues").valueStream().map(JsonNode::asString).toList();
     }
 
     private UUID insertAccount(String broker, boolean deleted) {

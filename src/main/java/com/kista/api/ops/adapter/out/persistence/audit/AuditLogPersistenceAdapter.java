@@ -2,6 +2,7 @@ package com.kista.api.ops.adapter.out.persistence.audit;
 
 import com.kista.api.ops.domain.model.AuditLog;
 import com.kista.api.ops.application.port.output.AuditLogPort;
+import com.kista.api.ops.domain.model.AuditAction;
 import com.kista.shared.platform.page.InstantKeyset;
 import com.kista.shared.platform.time.KstDateRange;
 import jakarta.persistence.EntityManager;
@@ -23,9 +24,9 @@ class AuditLogPersistenceAdapter implements AuditLogPort {
     private final EntityManager entityManager; // 기간·커서 조합 조회용
 
     @Override
-    public void log(UUID adminId, String action, String targetType, UUID targetId, Map<String, Object> payload) {
+    public void log(@Nullable UUID adminId, AuditAction action, @Nullable UUID targetId, @Nullable Map<String, Object> payload) {
         // 엔티티 생성 후 저장 (id·createdAt은 DB 자동 부여, payload는 Hibernate가 jsonb로 직접 매핑)
-        AuditLogEntity entity = new AuditLogEntity(null, adminId, action, targetType, targetId, payload);
+        AuditLogEntity entity = new AuditLogEntity(null, adminId, action.name(), action.getTargetType(), targetId, payload);
         repo.save(entity);
     }
 

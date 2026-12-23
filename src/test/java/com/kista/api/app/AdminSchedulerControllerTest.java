@@ -10,6 +10,7 @@ import com.kista.shared.platform.security.JwtAuthFilter;
 import com.kista.shared.platform.security.SecurityConfig;
 import com.kista.shared.platform.security.TokenBlacklistPort;
 import com.kista.api.ops.application.port.output.AppErrorLogPort;
+import com.kista.api.ops.domain.model.AuditAction;
 import com.kista.api.ops.application.event.AdminActionPerformedEvent;
 import org.springframework.test.context.event.ApplicationEvents;
 import org.springframework.test.context.event.RecordApplicationEvents;
@@ -115,6 +116,6 @@ class AdminSchedulerControllerTest {
     // 접수 시점에 누가 어떤 트리거를 눌렀는지 감사 로그에 남긴다
     private void verifyAudited(String job) {
         org.assertj.core.api.Assertions.assertThat(events.stream(AdminActionPerformedEvent.class)).containsExactly(
-                new AdminActionPerformedEvent(ADMIN_UUID, "SCHEDULER_TRIGGER", "SCHEDULER", null, java.util.Map.of("job", job)));
+                new AdminActionPerformedEvent(ADMIN_UUID, AuditAction.SCHEDULER_TRIGGER, null, java.util.Map.of("job", job)));
     }
 }
