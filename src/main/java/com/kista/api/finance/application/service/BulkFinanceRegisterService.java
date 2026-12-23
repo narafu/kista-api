@@ -127,7 +127,7 @@ public class BulkFinanceRegisterService {
             FinanceCategory category = byId.get(t.categoryId());
             List<PathSegment> path = category == null ? null : indexedPath(category, byId);
             if (path == null) continue; // 삭제된 카테고리의 거래는 어느 섹션에도 넣지 않는다
-            Item item = new Item(t.id(), t.categoryId(), category.name(), path, t.memo(), t.amount(),
+            Item item = new Item(t.id(), t.groupId(), t.categoryId(), category.name(), path, t.memo(), t.amount(),
                     null, null, null, null, null, null, null);
             switch (category.type()) {
                 case INCOME -> income.add(item);
@@ -143,7 +143,7 @@ public class BulkFinanceRegisterService {
                 new FinanceCategoryLookup(categoryPort, selectable));
         for (AssetSnapshotView v : views) {
             AssetSnapshot s = v.snapshot();
-            asset.add(new Item(s.id(), s.categoryId(), v.categoryName(), assetPath(v, byId), s.memo(), s.amount(),
+            asset.add(new Item(s.id(), s.groupId(), s.categoryId(), v.categoryName(), assetPath(v, byId), s.memo(), s.amount(),
                     s.assetClass(), s.market(), s.strategy(), s.accountId(),
                     v.accountName(), v.accountInstitution(), v.accountOwner()));
         }

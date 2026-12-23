@@ -25,6 +25,7 @@ public interface AssetSnapshotPort {
     // 범위 밖 연결(그룹을 떠난 사람의 개인 기록이 그룹 계좌를, 그룹 기록이 떠난 사람의 개인 계좌를 가리키는 것)은 요청자가 보지도
     // 풀지도 못하므로 막지 않는다 — 계좌는 소프트 삭제라 그 기록은 계좌 이름을 그대로 보여 준다
     boolean existsVisibleByAccountId(UUID accountId, FinanceScope scope);
+    boolean existsInGroupByAccountId(UUID accountId, UUID groupId); // 그 그룹의 활성 기록에 연결된 계좌인가 — 이어 등록 검사
     Optional<AssetSnapshot> findIncludingDeleted(UUID id); // 삭제 실행 취소용 — 삭제된 행도 조회
     void restore(UUID id);  // 삭제 실행 취소
     void softDelete(UUID id);

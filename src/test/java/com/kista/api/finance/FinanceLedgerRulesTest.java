@@ -226,10 +226,9 @@ class FinanceLedgerRulesTest {
 
     @Test
     void 그룹_기록을_남의_개인_장부로_보내는_해제는_소유자의_개인_마감도_본다() {
-        UUID g = groupOf(a, b);
-        FinanceTransaction t = expense(b, true, SYS_EXPENSE_LIVING, 10_000);
-        groups.leaveGroup(g, b, b);
-        closings.setCompleted(b, "2025-11", true); // 그룹을 떠난 b의 개인 11월 마감
+        closings.setCompleted(b, "2025-11", true); // 그룹에 들어오기 전 해 둔 b의 개인 11월 마감
+        groupOf(a, b);
+        FinanceTransaction t = expense(b, true, SYS_EXPENSE_LIVING, 10_000); // 그룹 장부의 11월은 열려 있다
 
         assertThatThrownBy(() -> transactions.unshare(t.id(), a)).isInstanceOf(MonthlyClosing.MonthClosedException.class);
     }

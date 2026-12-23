@@ -305,8 +305,8 @@ class AssetSnapshotAggregateTest {
     void check_missingAccounts() {
         UUID bank = UUID.randomUUID();
         UUID broker = UUID.randomUUID();
-        // 두 달치 계좌를 한 번에 조회한다
-        when(financeAccountPort.findAllByIds(Set.of(bank, broker))).thenReturn(List.of(account(bank, "국민은행"), account(broker, "미래에셋증권")));
+        // 표시할 전월 계좌만 조회한다
+        when(financeAccountPort.findAllByIds(Set.of(bank))).thenReturn(List.of(account(bank, "국민은행")));
         UUID loanL2 = UUID.randomUUID();
         when(financeCategoryPort.findByIdOrThrow(loanL2)).thenReturn(
                 new FinanceCategory(loanL2, null, LOAN, null, FinanceCategory.Type.ASSET, "전세자금대출", 0, null));
@@ -316,7 +316,7 @@ class AssetSnapshotAggregateTest {
         AssetCheckResult result = service.check(userId, YearMonth.of(2026, 8));
 
         assertThat(result.previousMonth()).isEqualTo(YearMonth.of(2026, 7));
-        assertThat(result.missingAccounts()).containsExactly(new MissingAccount("국민은행", "전세자금대출", AssetClass.CASH));
+        assertThat(result.missingAccounts()).containsExactly(new MissingAccount("국민은행", null, null, "전세자금대출", AssetClass.CASH));
     }
 
     @Test
@@ -327,7 +327,7 @@ class AssetSnapshotAggregateTest {
         add("2026-08-01", INVEST, AssetClass.EQUITY, 1);
 
         assertThat(service.check(userId, YearMonth.of(2026, 8)).missingAccounts())
-                .containsExactly(new MissingAccount(null, "투자", AssetClass.CRYPTO));
+                .containsExactly(new MissingAccount(null, null, null, "투자", AssetClass.CRYPTO));
     }
 
     @Test

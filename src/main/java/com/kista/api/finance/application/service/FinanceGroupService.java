@@ -105,6 +105,8 @@ public class FinanceGroupService {
     // 계속 조회된다. 회원 탈퇴(UserCascadeDeleter)와 달리 그룹 자체는 남길 수 있다.
     @Transactional
     public void leaveGroup(UUID groupId, UUID userId, UUID targetUserId) {
+        // 역할을 읽기 전에 잠근다 — 동시에 떠나는 사람을 승계자로 고르면 그룹에 OWNER가 없어진다
+        financeGroupPort.lockGroup(groupId);
         boolean isSelf = userId.equals(targetUserId);
         boolean isOwner = financeGroupPort.findRole(groupId, userId)
                 .filter(role -> role == FinanceGroup.MemberRole.OWNER)

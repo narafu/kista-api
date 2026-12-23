@@ -3,12 +3,11 @@ package com.kista.api.finance.domain.model;
 import java.util.Collection;
 import java.util.HashMap;
 import java.util.Map;
-import java.util.Set;
 import java.util.UUID;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 
-// 수입·소비·저축 카테고리 인덱스 — 거래의 유형·루트 판정용(집계·거래 목록 유형 필터 공용).
+// 수입·소비·저축 카테고리 인덱스 — 거래의 유형·루트 판정용(집계).
 // 자산(ASSET) 카테고리와, 조상 사슬이 루트까지 이어지지 않는 고아는 담지 않는다(UI는 루트에서 내려가며 인덱싱).
 public record FlowCategoryIndex(Map<UUID, Entry> entries) {
 
@@ -33,14 +32,6 @@ public record FlowCategoryIndex(Map<UUID, Entry> entries) {
             index.put(c.id(), new Entry(c.type(), root.id(), root.name(), root.sortOrder(), c.name()));
         });
         return new FlowCategoryIndex(index);
-    }
-
-    public Set<UUID> ids() {
-        return entries.keySet();
-    }
-
-    public boolean contains(UUID categoryId) {
-        return entries.containsKey(categoryId);
     }
 
     // 없으면 null

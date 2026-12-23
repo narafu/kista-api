@@ -86,7 +86,7 @@ public class FinanceAccountService {
     public FinanceAccount unshare(UUID accountId, UUID userId) {
         FinanceAccount existing = accountPort.findActiveByIdOrThrow(accountId);
         // 소유자 개인 장부로 옮기므로 그 장부에 같은 계좌번호가 있으면 409
-        return GroupShareSupport.unshare(existing, FinanceAccessSupport.scopeOf(userId, financeGroupPort), "계좌",
+        return GroupShareSupport.unshare(existing, FinanceAccessSupport.scopeOf(userId, financeGroupPort), financeGroupPort, "계좌",
                 a -> verifyAccountNoFree(a.accountNo(), a.userId(), null, a.id()), accountPort::save);
     }
 

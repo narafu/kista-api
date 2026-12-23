@@ -33,6 +33,7 @@ public class FinanceUserDataEraseService {
         // 그룹은 그룹 자체도 소프트 삭제, OWNER였으면 승계까지 처리한다(FinanceGroupService.leaveGroup과 동일 규칙 —
         // GroupMembershipSupport로 공유). 이관 대상 OWNER가 정해지도록 구조 데이터 이관보다 먼저 한다.
         for (var group : financeGroupPort.findByMemberUserId(userId)) {
+            financeGroupPort.lockGroup(group.id()); // 동시 이탈과 승계 판정이 엇갈리지 않게
             GroupMembershipSupport.removeMemberAndHandleSuccession(financeGroupPort, group.id(), userId);
         }
 

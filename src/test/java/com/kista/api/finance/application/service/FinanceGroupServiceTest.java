@@ -328,6 +328,7 @@ class FinanceGroupServiceTest {
 
         financeGroupService.leaveGroup(groupId, userId, userId);
 
+        verify(financeGroupPort).lockGroup(groupId); // 동시 이탈을 줄 세운다
         verify(financeGroupPort).softDeleteMembership(groupId, userId);
         verify(financeGroupPort).expirePendingInvitations(groupId, userId); // 떠난 사람이 발급한 대기 초대 만료
         verifyNoMoreInteractions(financeGroupPort);

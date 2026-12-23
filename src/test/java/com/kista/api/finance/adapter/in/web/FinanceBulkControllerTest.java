@@ -50,7 +50,8 @@ class FinanceBulkControllerTest {
     void preview_returnsGroupTreeWithoutIncludedFlag() throws Exception {
         UUID catId = UUID.randomUUID();
         UUID itemId = UUID.randomUUID();
-        Item item = new Item(itemId, catId, "예금", List.of(new PathSegment(catId, "예금", 0)),
+        UUID groupId = UUID.randomUUID();
+        Item item = new Item(itemId, groupId, catId, "예금", List.of(new PathSegment(catId, "예금", 0)),
                 null, 5_000_000L, AssetClass.CASH, Market.DOMESTIC, null, null, null, null, null);
         BulkRegisterPreview preview = new BulkRegisterPreview(
                 List.of(new GroupNode(catId, "예금", 0, List.of(item), List.of())), List.of(), List.of(), List.of());
@@ -61,6 +62,7 @@ class FinanceBulkControllerTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.asset[0].name").value("예금"))
                 .andExpect(jsonPath("$.asset[0].items[0].id").value(itemId.toString()))
+                .andExpect(jsonPath("$.asset[0].items[0].groupId").value(groupId.toString())) // 개인/그룹 기록 구분
                 .andExpect(jsonPath("$.asset[0].items[0].assetClass").value("CASH"))
                 .andExpect(jsonPath("$.asset[0].items[0].market").value("DOMESTIC"))
                 .andExpect(jsonPath("$.asset[0].items[0].memo").value(nullValue()))

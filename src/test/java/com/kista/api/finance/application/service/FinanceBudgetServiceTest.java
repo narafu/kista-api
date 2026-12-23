@@ -316,6 +316,7 @@ class FinanceBudgetServiceTest {
                 LocalDate.of(2026, 1, 1), null, 500_000L, null);
         when(budgetPort.findByIdOrThrow(budgetId)).thenReturn(sharedBudget);
         when(financeGroupPort.findCurrentGroupId(userId)).thenReturn(Optional.of(groupId));
+        when(financeGroupPort.findCurrentGroupId(ownerId)).thenReturn(Optional.of(groupId)); // 입력자도 아직 그룹원
         when(budgetPort.save(any())).thenAnswer(inv -> inv.getArgument(0));
 
         FinanceBudget result = budgetService.unshare(budgetId, userId);
@@ -332,6 +333,7 @@ class FinanceBudgetServiceTest {
                 LocalDate.of(2026, 1, 1), null, 500_000L, null);
         when(budgetPort.findByIdOrThrow(budgetId)).thenReturn(sharedBudget);
         when(financeGroupPort.findCurrentGroupId(userId)).thenReturn(Optional.of(groupId));
+        when(financeGroupPort.findCurrentGroupId(ownerId)).thenReturn(Optional.of(groupId)); // 입력자도 아직 그룹원
         when(budgetPort.save(any())).thenAnswer(inv -> inv.getArgument(0));
 
         FinanceBudget result = budgetService.unshare(budgetId, userId);

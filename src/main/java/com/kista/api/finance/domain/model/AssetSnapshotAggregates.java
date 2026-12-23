@@ -50,7 +50,8 @@ public final class AssetSnapshotAggregates {
 
     public record CompositionColumn(YearMonth month, long total, List<CompositionEntry> entries) {}
 
-    public record MissingAccount(@Nullable String accountName, String categoryName, AssetClass assetClass) {}
+    public record MissingAccount(@Nullable String accountName, @Nullable String accountInstitution, @Nullable String accountOwner,
+                                 String categoryName, AssetClass assetClass) {}
 
     public record DateGroup(LocalDate date, long count) {}
 

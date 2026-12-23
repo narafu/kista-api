@@ -36,6 +36,14 @@ interface FinanceCategoryJpaRepository extends JpaRepository<FinanceCategoryEnti
             ") SELECT * FROM descendants")
     List<FinanceCategoryEntity> findActiveDescendants(@Param("id") UUID id);
 
+    // 자신과 하위 세대 id — 삭제된 행도 따라 내려간다(지운 카테고리의 기록도 상위 필터에 들게)
+    @Query(nativeQuery = true, value = "WITH RECURSIVE subtree AS (" +
+            "SELECT id FROM finance.finance_categories WHERE id = :id " +
+            "UNION ALL " +
+            "SELECT c.id FROM finance.finance_categories c INNER JOIN subtree s ON c.parent_id = s.id" +
+            ") SELECT id FROM subtree")
+    List<UUID> findSubtreeIds(@Param("id") UUID id);
+
     // 옮길 행(ids)이 대상 장부에서 같은 부모·같은 이름의 활성 행과 겹치는 이름들 — 유니크 인덱스
     // uq_finance_categories_group_parent_name·..._personal_parent_name과 같은 키. groupId NULL이면 각 행 입력자의 개인 장부
     @Query(nativeQuery = true, value = "SELECT DISTINCT m.name FROM finance.finance_categories m " +

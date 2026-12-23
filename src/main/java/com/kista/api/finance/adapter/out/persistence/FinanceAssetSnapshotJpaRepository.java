@@ -24,6 +24,8 @@ interface FinanceAssetSnapshotJpaRepository extends JpaRepository<FinanceAssetSn
     List<FinanceAssetSnapshotEntity> findMyScope(@Param("userId") UUID userId, @Param("currentGroupId") UUID currentGroupId,
             @Param("from") LocalDate from, @Param("to") LocalDate to, @Param("filterUserId") UUID filterUserId);
 
+    boolean existsByAccountIdAndGroupId(UUID accountId, UUID groupId);
+
     // 계좌에 연결된 활성 기록이 요청자 범위(findMyScope와 같은 이중축) 안에 있는가
     @Query(nativeQuery = true, value = "SELECT EXISTS (SELECT 1 FROM finance.finance_asset_snapshots WHERE account_id = :accountId " +
             "AND deleted_at IS NULL AND ((user_id = :userId AND group_id IS NULL) OR group_id = :currentGroupId))")

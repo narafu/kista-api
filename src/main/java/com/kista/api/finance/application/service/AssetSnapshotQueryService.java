@@ -26,6 +26,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -50,21 +51,22 @@ public class AssetSnapshotQueryService {
     private final FinanceCategoryPort financeCategoryPort;
     private final FinanceAccountPort financeAccountPort; // 표시 보강·기록 점검의 계좌 조회
 
-    // 한 달치 자산 기록(기준 날짜 최신순, 동일하면 id 역순) + 표시 보강. 카테고리 필터는 하위 트리 포함,
+    // 한 달치 자산 기록(기준 날짜 최신순, 동일하면 id 역순) + 표시 보강. 카테고리 필터는 하위 트리(집계처럼 삭제된 하위도) 포함,
     // 나머지 조건(자산군·시장·메모)은 한 달치를 읽은 뒤 메모리에서 거른다
     public List<AssetSnapshotView> list(UUID userId, AssetSnapshotListFilter filter) {
         FinanceScope scope = FinanceAccessSupport.scopeOf(userId, financeGroupPort);
         List<FinanceCategory> selectable = financeCategoryPort.findSelectable(scope, FinanceCategory.Type.ASSET);
-        Set<UUID> categoryIds = filter.categoryId() == null ? null : FinanceCategory.subtreeIds(selectable, filter.categoryId());
+        FinanceCategoryLookup lookup = new FinanceCategoryLookup(financeCategoryPort, selectable);
         MemoSearch memo = MemoSearch.of(filter.memo()); // 거래 목록과 같은 메모 검색 규칙
         List<AssetSnapshot> snapshots = assetSnapshotPort.findMyScope(scope,
                         filter.month().atDay(1), filter.month().atEndOfMonth(), filter.filterUserId()).stream()
-                .filter(a -> categoryIds == null || categoryIds.contains(a.categoryId()))
+                .filter(a -> filter.categoryId() == null
+                        || lookup.pathOf(a.categoryId()).stream().anyMatch(c -> c.id().equals(filter.categoryId())))
                 .filter(a -> filter.assetClass() == null || a.assetClass() == filter.assetClass())
                 .filter(a -> filter.market() == null || a.market() == filter.market())
                 .filter(a -> memo == null || memo.matches(a.memo()))
                 .toList();
-        return views(snapshots, new FinanceCategoryLookup(financeCategoryPort, selectable));
+        return views(snapshots, lookup);
     }
 
     // 쓰기(등록·수정·공유 전환·해제) 응답용 한 건 보강
@@ -111,7 +113,12 @@ public class AssetSnapshotQueryService {
         }
     }
 
-    private record AccountKey(String accountName, String categoryName, AssetClass assetClass) {}
+    // 기록 점검의 비교 단위 — 계좌는 이름이 겹칠 수 있어(중복 허용) id로 가른다. 계좌 없는 자산은 null
+    private record AccountKey(UUID accountId, String categoryName, AssetClass assetClass) {
+        static AccountKey of(Row row) {
+            return new AccountKey(row.snapshot().accountId(), row.categoryName(), row.snapshot().assetClass());
+        }
+    }
 
     // 범위의 스냅샷을 월별로 묶은 것 + 카테고리 내역의 루트 순서 + 기록 점검이 챙길 루트.
     // rootOrder: 고정 L1 4개 뒤에 그 밖의 루트(사용자가 만든 자산 루트, 관리자가 더한 시스템 루트, 기록이 가리키는 삭제된 루트)를
@@ -176,22 +183,19 @@ public class AssetSnapshotQueryService {
         List<UUID> missingCategoryIds = assetRows.checkedRoots().stream()
                 .filter(id -> !present.contains(id)).toList();
 
-        // 전월에는 있었지만 이번 달에 없는 (계좌명, 카테고리명, 자산군) — 키별 한 건, 전월 등장 순서
+        // 전월에는 있었지만 이번 달에 없는 (계좌, 카테고리명, 자산군) — 키별 한 건, 전월 등장 순서
         List<MissingAccount> missingAccounts = List.of();
         if (previous != null) {
-            // 두 달치 기록의 계좌를 한 번에 조회한다(삭제된 계좌도 이름을 보인다)
-            Map<UUID, FinanceAccount> accounts = accountsOf(Stream.concat(rows.stream(), byMonth.get(previous).stream())
-                    .map(Row::snapshot).toList());
-            Set<AccountKey> current = rows.stream().map(r -> accountKey(r, accounts)).collect(Collectors.toSet());
-            Map<AccountKey, Row> missing = new LinkedHashMap<>();
-            for (Row r : byMonth.get(previous)) {
-                AccountKey key = accountKey(r, accounts);
-                if (!current.contains(key)) {
-                    missing.put(key, r);
-                }
-            }
-            missingAccounts = missing.keySet().stream()
-                    .map(k -> new MissingAccount(k.accountName(), k.categoryName(), k.assetClass())).toList();
+            Set<AccountKey> current = rows.stream().map(AccountKey::of).collect(Collectors.toSet());
+            Set<AccountKey> missing = byMonth.get(previous).stream().map(AccountKey::of)
+                    .filter(k -> !current.contains(k)).collect(Collectors.toCollection(LinkedHashSet::new));
+            // 삭제된 계좌도 이름을 보인다
+            Map<UUID, FinanceAccount> accounts = accountsOf(byMonth.get(previous).stream().map(Row::snapshot).toList());
+            missingAccounts = missing.stream().map(k -> {
+                FinanceAccount account = k.accountId() == null ? null : accounts.get(k.accountId());
+                return account == null ? new MissingAccount(null, null, null, k.categoryName(), k.assetClass())
+                        : new MissingAccount(account.name(), account.institution(), account.owner(), k.categoryName(), k.assetClass());
+            }).toList();
         }
 
         // 날짜 오름차순 건수
@@ -199,11 +203,6 @@ public class AssetSnapshotQueryService {
         rows.forEach(r -> counts.merge(r.snapshot().entryDate(), 1L, Long::sum));
         List<DateGroup> dateGroups = counts.entrySet().stream().map(e -> new DateGroup(e.getKey(), e.getValue())).toList();
         return new AssetCheckResult(month, previous, missingCategoryIds, missingAccounts, dateGroups);
-    }
-
-    private AccountKey accountKey(Row row, Map<UUID, FinanceAccount> accounts) {
-        UUID accountId = row.snapshot().accountId();
-        return new AccountKey(accountId == null ? null : accounts.get(accountId).name(), row.categoryName(), row.snapshot().assetClass());
     }
 
     // 스코프 전체 스냅샷을 루트 판정해 기록 월별로 묶는다(월 오름차순). 삭제된 카테고리는 FinanceCategoryLookup이
