@@ -2,7 +2,7 @@
 
 **목적: 각 PC가 자기 PC에서 한 작업을 직접 배포하되, 서로 충돌하지 않게 한다.**
 
-- 마지막 갱신: 2026-12-23 (아이맥, #6-0 가계부 리팩토링 추가)
+- 마지막 갱신: 2026-12-23 (아이맥, #19 런타임 설정 통합 추가)
 - 운영(origin/main): 83f6aa17e
 - 모든 PC가 함께 고치는 문서다. 자기 PC가 맡은 배포는 3절에 직접 추가하고 갱신한다.
 - 공개 저장소다. 계좌, 전략 ID, 보유 수량, 운영 조회 결과, 고치지 않은 결함의 자세한 내용은 적지 않는다.
@@ -92,6 +92,7 @@ ui 일정: kista-ui 저장소에서 같은 명령을 실행한다.
 | 16 | 1-15(금) 10:17 | 아이맥 | 예정 | duet/chore/actions-minor-patch (1aad158f6) | 배포 워크플로가 바뀌므로 다른 배포가 없는 날 단독으로 낸다. 앱은 재배포되지 않는다. push 뒤 build_only 수동 실행으로 GHCR 로그인을 확인한다. |
 | 17 | 1-16(토) 10:17 | 아이맥 | 예정 | duet/chore/springdoc-3.3.0 (13f893b4e, duet/chore/deps-after-boot-4.2 290c6dc6b 포함) | #10을 품고 있다. #15의 둘째 거래일을 확인한 뒤 미국 장이 없는 주말에 낸다. 1-15 13:17에 deploy/0116-deps로 준비한다. |
 | 18 | 1-20(수) 10:17 | 아이맥 | 예정 | duet/feat/fcm-fid (c8dc0e14c) | root V16을 쓴다. #17에서 firebase-admin이 올라가므로 첫 미국 세션(1-19)의 알림을 확인한 뒤 낸다. 짝 ui는 이 배포 뒤에 나간다. 1-19 13:17에 deploy/0120-fid로 준비한다. |
+| 19 | 1-21(목) 10:17 | 아이맥 | 예정 | duet/refactor/13-u7-runtime-settings (a0a00324d) | root V17을 쓴다. **V16(#18)이 먼저 적용돼야 한다**(거꾸로면 #18이 기동하지 못한다). 매매 계산과 주문은 바뀌지 않는다. API 스펙은 타입 이름만 바뀌고 짝 ui는 필수가 아니다. 1-20 13:17에 deploy/0121-settings로 준비한다. 배포 중에는 관리자 설정을 저장하지 않는다. |
 
 ## 4. 따로 배포하지 않는 브랜치
 
@@ -121,13 +122,14 @@ ui 일정: kista-ui 저장소에서 같은 명령을 실행한다.
 - **#2-1과 #7-1, #8-0:** modules/api/user.md, modules/shared/platform.md. #14-1과는 flows.yml
 - **#4-1과 #2:** FinanceCategoryService. #6과는 flows.yml
 - **#6-0과 #1-2, #3-1:** 텍스트 충돌은 없지만 컴파일이 깨진다. FinanceAccountService와 테스트의 accountPort를 accountStore로, financeGroupPort를 financeGroupStore로 바꾼다. #2와는 FinanceCategoryService와 테스트, #6과는 flows.yml과 decisions.md, #12-1과는 OpenApiSchemaNameCollisionTest가 충돌한다. #6-0 뒤에 가계부 포트(`*Port`)를 쓰는 새 코드는 `*Store`로 맞춘다.
+- **#19와 앞선 배포:** #5 이후 StrategyCreationSettings, #6-0과 FinanceCategoryService·테스트·HexagonalArchitectureTest, #8-0과 kernel.md, #18과 ApplicationContextLoadTest. #15의 감사 호출은 AuditAction으로 바꿔야 컴파일된다.
 - **여러 배포 공통:** src/test/resources/architecture/flows.yml
 
 ## 6. 새 작업을 시작할 때
 
 - **기준 브랜치:** #5 배포 전에 전략·매매 코드를 고치면 origin/deploy/1229-03, 그 밖에는 origin/main에서 시작한다. #5 배포 뒤에는 모두 origin/main에서 시작한다.
 - **배포 예정 브랜치 위에 쌓으면** 그 브랜치보다 먼저 배포할 수 없다. 이유와 기준 SHA를 보고한다.
-- **마이그레이션:** trading V30은 #6-1이 쓴다. root V16은 #18이 쓴다. 새 root 마이그레이션은 V17부터 쓴다. 새 trading 마이그레이션은 V31부터 쓰고, push 전에 다른 원격 브랜치와 번호가 겹치지 않는지 확인한다.
+- **마이그레이션:** trading V30은 #6-1이 쓴다. root V16은 #18이, root V17은 #19가 쓴다. 새 root 마이그레이션은 V18부터 쓰고 #19 뒤에 배포한다. 새 trading 마이그레이션은 V31부터 쓰고, push 전에 다른 원격 브랜치와 번호가 겹치지 않는지 확인한다.
 - **R7(#14) 전후:** 1-9까지 배포되지 않을 새 브랜치는 되도록 만들지 않는다. R7 뒤에는 새 패키지 이름으로 시작한다.
 - **완료 보고:** 브랜치, HEAD SHA, 기준 SHA, 고유 커밋, 품고 있는 브랜치, 매매 동작 변경 여부, 마이그레이션, API 스펙 변경과 짝 ui, 테스트 결과, 예상 충돌을 사용자에게 보고한다.
 
