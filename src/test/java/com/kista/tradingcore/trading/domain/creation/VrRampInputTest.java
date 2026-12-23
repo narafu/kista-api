@@ -58,6 +58,13 @@ class VrRampInputTest {
         assertThat(p.poolLimitFloor()).isEqualByComparingTo("0.2");
     }
 
+    // 0은 램프 비활성·유예 없음을 뜻하는 명시값 — 생략(null)과 달리 기본값으로 바꾸지 않는다
+    @Test
+    void withDefaults_explicitZerosKept() {
+        VrRampInput in = new VrRampInput(10, 0, 0, 0, new BigDecimal("0.60"), 0, 0, BigDecimal.ZERO);
+        assertThat(in.withDefaults(0)).isEqualTo(new VrRampParams(10, 0, 0, 0, new BigDecimal("0.60"), 0, 0, BigDecimal.ZERO));
+    }
+
     private static StrategyVrDetail detail() {
         return new StrategyVrDetail(UUID.randomUUID(), 2, new BigDecimal("15.00"), 100, 12, 30, 13, 25,
                 new BigDecimal("0.80"), 31, 14, new BigDecimal("0.30"));

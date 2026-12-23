@@ -47,14 +47,11 @@ class VrStrategyDetailServiceTest {
 
         StrategyVrDetail result = vrStrategyDetailService.saveVersionDetail(
                 versionId, 4, new BigDecimal("15.00"), null,
-                new VrRampParams(10, 52, 26, 10, new BigDecimal("0.75"), 52, 26, new BigDecimal("0.75")));
+                new VrRampParams(10, 51, 25, 20, new BigDecimal("0.75"), 53, 27, new BigDecimal("0.50")));
 
-        assertThat(result.strategyVersionId()).isEqualTo(versionId);
-        assertThat(result.recurringAmount()).isZero();
-        assertThat(result.initialGradient()).isEqualTo(10);
-        assertThat(result.gMax()).isEqualTo(10);
-        assertThat(result.initialPoolLimitRate()).isEqualByComparingTo("0.75");
-        assertThat(result.poolLimitFloor()).isEqualByComparingTo("0.75");
+        // 위치 인자 12개 — 자리 바뀜을 잡도록 값을 모두 다르게 두고 전체를 비교한다
+        assertThat(result).isEqualTo(new StrategyVrDetail(versionId, 4, new BigDecimal("15.00"), 0,
+                10, 51, 25, 20, new BigDecimal("0.75"), 53, 27, new BigDecimal("0.50")));
         verify(strategyVrDetailPort).save(any(StrategyVrDetail.class));
     }
 
