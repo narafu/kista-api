@@ -4,7 +4,8 @@
 - 단위 `*Test`, 통합 `*IT` + Docker 필요 테스트는 `@Tag("integration")`(`./gradlew integration`)
 - 스펙 전체를 `OpenApiSpecSnapshotTest`가 비교한다. API·설명을 바꾸면 같은 커밋에 갱신(방법: 실패 메시지)
 - 지원 코드: `src/test`의 `DataJpaTestBase`/`WebMvcTestSupport`/`FixedClockTestConfig`/`application-test.yml`(`com.kista.shared.support`), `DomainFixtures`(User), `TradingFixtures`·`StubBrokerApiException`(`tradingcore.support`). `Strategy`·`StrategyCycle`·`CyclePosition`·`Order`·`Account`는 `TradingFixtures` 빌더(`aStrategy()` 등)로만 만든다 — 기본값은 빌더 필드 주석(가드: `TestFixtureConstructorTest`, 도메인 모델 패키지 테스트는 예외)
-- 슬라이스 테스트(`@DataJpaTest`/`@WebMvcTest`)는 상향 탐색으로 앱 클래스를 찾으므로 `@ContextConfiguration`을 쓰지 않는다. 모든 테스트는 같은 `application.yml`·`application-test.yml`로 뜨고, `com.kista.api` 밖(tradingcore·shared) 테스트는 부트스트랩 `com.kista.KistaTestApplication`(`@SpringBootConfiguration @Import(ApiApplication.class)`)을 상향 탐색으로 찾는다. search_path는 root(`finance, kista_ref, public`) 하나라 trading 테이블을 쓰는 테스트 SQL은 `trading.`·`trading_ref.`로 스키마를 한정한다
+- 슬라이스 테스트(`@DataJpaTest`/`@WebMvcTest`)는 상향 탐색으로 앱 클래스를 찾으므로 `@ContextConfiguration`을 쓰지 않는다. 모든 테스트는 같은 `application.yml`·`application-test.yml`로 뜨고, `com.kista.api` 밖(tradingcore·shared) 테스트는 부트스트랩 `com.kista.KistaTestApplication`(`@SpringBootConfiguration @Import(ApiApplication.class)`)을 상향 탐색으로 찾는다. 테스트 SQL의 trading 테이블은 `trading.`·`trading_ref.`로 한정한다(`flyway.md`)
+- 테스트에서 `@Scheduled`·`ApplicationReadyEvent` 작업은 실행되지 않는다(`LiveJobBlocker`, 빈은 등록). 필요하면 직접 부른다
 - shared 빈은 `PlatformAutoConfiguration`이 올린다. `@WebMvcTest`는 `JwtAuthFilter`/`InternalTokenAuthFilter`가 필요하면 `@Import`하고, 보안이 필요 없는 자체 `@EnableAutoConfiguration` 테스트는 `PlatformAutoConfiguration`을 exclude한다(예: `HousingBenchmarkApiDocsTest`)
 - Clock: `DataJpaTestBase`가 `FixedClockTestConfig`(고정 KST)를 포함한다. `@WebMvcTest`는 필요하면 `@Import(FixedClockTestConfig.class)`
 - ArchUnit `failOnEmptyShould=true` — 규칙 대상이 비면 실패한다
@@ -15,7 +16,6 @@
 - 슬라이스는 커스텀 `SecurityConfig` 대신 Boot 기본 Security가 적용된다. POST는 `.with(csrf())` 필수(없으면 403)
 - **`@WithMockUser` 금지**(principal이 UserDetails라 `@AuthenticationPrincipal UUID`에서 ClassCastException). `.with(authentication(new UsernamePasswordAuthenticationToken(UUID.fromString(uuid), null, List.of())))`, principal은 항상 `UUID`
 - `JwtAuthFilter`를 `@Import`하면 `@MockitoBean JwtDecoder jwtDecoder` 필수. `hasRole` 인가 검증은 `@Import({SecurityConfig.class, JwtAuthFilter.class})` 필수(없으면 ROLE 검사 없이 200 — `SecurityRouteTableTest` 참고)
-- `@SpringBootTest @ActiveProfiles("test")`는 `application-test.yml`에 `jwt.signing-key` EC JWK가 필요하다
 
 ### Mockito 주의
 - interface default 메서드는 mock이 override한다. 내부에서 부르는 메서드를 stub해도 연결되지 않으므로 default 메서드 자체를 stub한다(예: `findByIdOrThrow`, 안 하면 NPE)
