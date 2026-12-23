@@ -2,7 +2,7 @@
 
 **목적: 각 PC가 자기 PC에서 한 작업을 직접 배포하되, 서로 충돌하지 않게 한다.**
 
-- 마지막 갱신: 2026-12-23 16:50 KST (아이맥)
+- 마지막 갱신: 2026-12-23 17:00 KST (아이맥)
 - 운영(origin/main): 83f6aa17e
 - 모든 PC가 함께 고치는 문서다. 자기 PC가 맡은 배포는 3절에 직접 추가하고 갱신한다.
 - 공개 저장소다. 계좌, 전략 ID, 보유 수량, 운영 조회 결과, 고치지 않은 결함의 자세한 내용은 적지 않는다.
@@ -77,7 +77,7 @@ ui 일정: kista-ui 저장소에서 같은 명령을 실행한다.
 | 7-1 | 12-29(화) 11:47 | 아이맥 | 예정 | fix/notify-delivery (c3c1b5ca2) | 03 첫 거래일은 기존 알림 방식으로 관찰한다. #9, #10과 충돌하므로 그 앞에 넣는다. |
 | 8 | 12-30(수) 10:17 | 아이맥 | 예정 | duet/fix/backtest-findings (8f1655c26), duet/refactor/backtest-query-object (924dcb325) | 03을 품고 있다. duet/refactor/backtest-engine-tidy를 포함한다. 짝 ui가 있다. |
 | 8-0 | 12-30(수) 11:47 | 아이맥 | 예정 | feat/notification-groups의 5f2f5b232 (설계 문서 6feb185c6 포함) | #7-1 위에 쌓여 있어 첫 거래일 관찰 뒤에 낸다. #9보다 앞에 넣는다. 짝 ui가 있다. |
-| 8-1 | 12-30(수) 14:17 | 아이맥 | 예정 | duet/fix/market-data-checks (7bb0497ac) | duet/fix/price-missing-skip, duet/fix/price-fetch-retry, duet/fix/unreported-day-guard를 포함한다. #9, #11, #12, #13이 품고 있고 #15의 전제다. |
+| 8-1 | 12-30(수) 14:17 | 아이맥 | 예정 | duet/fix/market-data-checks (7bb0497ac), duet/fix/meritz-price-per-ticker의 296452042만 | duet/fix/price-missing-skip, duet/fix/price-fetch-retry, duet/fix/unreported-day-guard를 포함한다. #9, #11, #12, #13이 품고 있고 #15의 전제다. |
 | 8-2 | 12-31(목) 10:17 | 아이맥 | 예정 | duet/fix/fear-greed-live-input (2cb001117) | 03을 품고 있고, #12가 이것을 품고 있다. |
 | 9 | 12-31(목) 14:17 | 아이맥 | 예정 | fix/infinite-recap-correction-only (484444825) | 매매 수정 통합본이다. 원본은 따로 병합하지 않는다(4절). 짝 ui가 있다. |
 | 10 | 1-2(토) 10:17 | 아이맥 | 예정 | duet/chore/boot-4.2.0 (b90f7c59a) | 프레임워크 변경이라 단독으로, 미국 장이 없는 주말에 낸다. |
@@ -96,7 +96,6 @@ ui 일정: kista-ui 저장소에서 같은 명령을 실행한다.
 
 - **#9에 포함:** duet/fix/infinite-review, duet/fix/scheduler-failure-handling, fix/infinite-review-vr-pool-limit, fix/vr-pool-limit-and-cancelled-rungs, fix/vr-recap-keep-remaining-rungs, fix/trading-rerun-duplicate-legs, fix/trading-batch-lock-release
 - **#13에 포함:** fix/close-report-completeness, duet/fix/ledger-unreported-days
-- **일정 미정:** duet/fix/meritz-price-per-ticker (296452042). #8-1에 넣지 않기로 했으나 이유가 기록돼 있지 않다. 다른 예정 브랜치에 들어 있지 않아 일정을 다시 정한다.
 - **다른 배포로 대신함:** dependabot 브랜치 2개. 자동 PR을 병합하면 main이 바뀌어 준비한 슬롯을 모두 다시 합쳐야 하므로 병합하지 않는다. 같은 갱신은 #10, #16, #17로 나간다.
 - **시험 통합:** duet/integ/merge-order-2026-12-23 (2e8bb198c). 배포하지 않고 충돌 해결만 참고한다. 병합 순서가 3절과 다르고 #7-1, #8-0, #13이 없다. #13의 충돌 해결은 cad2af093을 따른다. 수동 개장은 #4의 구현을 남긴다.
 - **중복:** 알림 전달 수정은 #7-1을 쓴다. duet/fix/notify-delivery는 push하지 않는다.
