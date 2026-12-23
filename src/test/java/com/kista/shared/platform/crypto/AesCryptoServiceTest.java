@@ -3,6 +3,8 @@ package com.kista.shared.platform.crypto;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import java.util.Base64;
 
@@ -50,5 +52,16 @@ class AesCryptoServiceTest {
     void decrypt_invalid_ciphertext_throws() {
         assertThatThrownBy(() -> service.decrypt("invalid-base64!!"))
                 .isInstanceOf(IllegalStateException.class);
+    }
+
+    @ParameterizedTest
+    @ValueSource(ints = {8, 16, 24, 31, 33})
+    @DisplayName("32바이트가 아닌 키는 생성 시점에 거부한다 — 16·24바이트는 AES-128·192로 조용히 동작한다")
+    void rejects_key_that_is_not_256_bit(int length) {
+        String key = Base64.getEncoder().encodeToString(new byte[length]);
+        assertThatThrownBy(() -> new AesCryptoService(key))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("32바이트")
+                .hasMessageNotContaining(key);
     }
 }
