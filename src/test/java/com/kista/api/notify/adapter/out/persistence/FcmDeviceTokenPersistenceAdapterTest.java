@@ -18,12 +18,13 @@ import static org.mockito.Mockito.*;
 class FcmDeviceTokenPersistenceAdapterTest {
 
     @Mock FcmDeviceTokenJpaRepository repository;
+    @Mock FcmInstallationJpaRepository installationRepository;
 
     FcmDeviceTokenPersistenceAdapter adapter;
 
     @BeforeEach
     void setUp() {
-        adapter = new FcmDeviceTokenPersistenceAdapter(repository);
+        adapter = new FcmDeviceTokenPersistenceAdapter(repository, installationRepository);
     }
 
     @Test
@@ -62,6 +63,7 @@ class FcmDeviceTokenPersistenceAdapterTest {
         adapter.deleteAllByUserId(userId);
 
         verify(repository).deleteAllByUserId(userId);
+        verify(installationRepository).deleteAllByUserId(userId);
     }
 
     @Test

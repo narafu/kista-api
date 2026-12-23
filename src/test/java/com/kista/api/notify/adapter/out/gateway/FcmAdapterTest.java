@@ -99,6 +99,39 @@ class FcmAdapterTest {
         verify(fcmDeviceTokenPort, never()).delete(userId, "no-code");
     }
 
+    @Test
+    void 토큰과_FID에_함께_보내고_무효인_쪽만_지운다() throws Exception {
+        UUID userId = UUID.randomUUID();
+        when(fcmDeviceTokenPort.findTokensByUserId(userId)).thenReturn(List.of("bad-token", "token"));
+        when(fcmDeviceTokenPort.findFidsByUserId(userId)).thenReturn(List.of("fid", "bad-fid"));
+        // 응답은 토큰 → FID 순서로 온다
+        List<SendResponse> responses = List.of(
+                failure(MessagingErrorCode.UNREGISTERED), success(), success(), failure(MessagingErrorCode.UNREGISTERED));
+        BatchResponse batchResponse = mock(BatchResponse.class);
+        when(batchResponse.getResponses()).thenReturn(responses);
+        when(firebaseMessaging.sendEachForMulticast(any(MulticastMessage.class))).thenReturn(batchResponse);
+
+        adapter.notifyApproved(user(userId));
+
+        verify(fcmDeviceTokenPort).delete(userId, "bad-token");
+        verify(fcmDeviceTokenPort).deleteInstallation(userId, "bad-fid");
+        verify(fcmDeviceTokenPort, never()).delete(userId, "token");
+        verify(fcmDeviceTokenPort, never()).deleteInstallation(userId, "fid");
+    }
+
+    @Test
+    void FID만_있어도_전송한다() throws Exception {
+        UUID userId = UUID.randomUUID();
+        when(fcmDeviceTokenPort.findFidsByUserId(userId)).thenReturn(List.of("fid"));
+        BatchResponse batchResponse = mock(BatchResponse.class);
+        when(batchResponse.getResponses()).thenReturn(List.of());
+        when(firebaseMessaging.sendEachForMulticast(any(MulticastMessage.class))).thenReturn(batchResponse);
+
+        adapter.notifyApproved(user(userId));
+
+        verify(firebaseMessaging).sendEachForMulticast(any(MulticastMessage.class));
+    }
+
     private static SendResponse success() {
         SendResponse response = mock(SendResponse.class);
         when(response.isSuccessful()).thenReturn(true);
