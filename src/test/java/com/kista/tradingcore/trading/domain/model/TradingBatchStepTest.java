@@ -27,7 +27,7 @@ import static com.kista.tradingcore.trading.domain.model.TradingBatchStep.Trigge
 import static com.kista.tradingcore.trading.domain.model.TradingBatchStep.Trigger.MANUAL;
 import static org.assertj.core.api.Assertions.assertThat;
 
-// 판정표의 행 = 기존 스케줄러 테스트의 시각 시나리오. source는 옮겨 온 테스트 이름이고 "경계"는 이 표에서 새로 고정한 창 경계다
+// 판정표의 행 = 기존 스케줄러 테스트의 시각 시나리오. source는 옮겨 온 테스트 이름(06 T4에서 합치기 전 클래스별)이고 "경계"는 이 표에서 새로 고정한 창 경계다
 class TradingBatchStepTest {
 
     private static final LocalDate MON = LocalDate.of(2026, 10, 5);
@@ -45,7 +45,7 @@ class TradingBatchStepTest {
 
     static List<Row> rows() {
         return List.of(
-                // TradingBatchResumerTest
+                // 기동 재개
                 row("close_noRow_beforeCutoff_resumesFullBatch", CLOSE_PLACE, WED, dst(WED), null, kst(10, 7, 4, 40), AUTOMATIC, run(false)),
                 row("close_planned_afterCutoff_alertsOnly", CLOSE_PLACE, WED, dst(WED), PLANNED, kst(10, 7, 4, 55), AUTOMATIC, missed("[재개 불가]", false)),
                 row("close_placing_beforeCutoff_warnsThenResumes", CLOSE_PLACE, WED, dst(WED), PLACING, kst(10, 7, 4, 40), AUTOMATIC, run(true)),
@@ -55,9 +55,8 @@ class TradingBatchStepTest {
                 row("close_done_nothing(리포트)", CLOSE_REPORT, WED, dst(WED), DONE, kst(10, 7, 5, 30), AUTOMATIC, skip()),
                 row("monday_morning_noWindow", CLOSE_PLACE, MON, holiday(), null, kst(10, 5, 5, 0), AUTOMATIC, skip()),
                 row("open_mondayEvening_noRow_resumesWithTuesdayTradeDate", OPEN_PLACE, TUE, dst(TUE), null, kst(10, 5, 23, 0), AUTOMATIC, run(false)),
-                // 지금은 22:00부터 스레드가 개장까지 잔다 — 표는 개장 시각 예약으로 답한다(접수 시각은 같다)
+                // 개장 전이면 언제든 개장 시각 예약으로 답한다
                 row("open_mondayAfter2200_resumesWithTuesdayTradeDate", OPEN_PLACE, TUE, dst(TUE), null, kst(10, 5, 22, 10), AUTOMATIC, reserve(kst(10, 5, 22, 30))),
-                // 지금 재개기는 22:00 전이면 아무것도 하지 않고 cron에 맡긴다 — 표는 개장 시각 예약으로 답한다
                 row("open_mondayBefore2200_noWindow", OPEN_PLACE, TUE, dst(TUE), null, kst(10, 5, 21, 59), AUTOMATIC, reserve(kst(10, 5, 22, 30))),
                 row("open_afterMidnight_tradeDateIsToday", OPEN_PLACE, TUE, dst(TUE), null, kst(10, 6, 0, 30), AUTOMATIC, run(false)),
                 row("open_done_nothing", OPEN_PLACE, TUE, dst(TUE), DONE, kst(10, 5, 23, 0), AUTOMATIC, skip()),
@@ -67,11 +66,11 @@ class TradingBatchStepTest {
                 row("beforeOrderTime_reservesCloseAndResumesOpen(마감)", CLOSE_PLACE, WED, dst(WED), null, kst(10, 7, 0, 30), AUTOMATIC, reserve(kst(10, 7, 4, 30))),
                 row("beforeOrderTime_reservesCloseAndResumesOpen(개장)", OPEN_PLACE, WED, dst(WED), null, kst(10, 7, 0, 30), AUTOMATIC, run(false)),
                 row("earlyClose_afterOrderTimePrioritizesCloseAndSkipsOpen(마감)", CLOSE_PLACE, WED, early(WED), null, kst(10, 7, 1, 35), AUTOMATIC, run(false)),
-                // 지금 재개기는 알림 없이 건너뛰고 개장 스케줄러의 canRun은 알린다 — 표는 Missed로 답하고 알릴지는 호출자가 정한다
+                // 표는 Missed로 답하고 알릴지는 호출자가 정한다 — 예약 발화는 알리고 기동 재개는 조용히 넘긴다
                 row("earlyClose_afterOrderTimePrioritizesCloseAndSkipsOpen(개장)", OPEN_PLACE, WED, early(WED), null, kst(10, 7, 1, 35), AUTOMATIC, missed("[개장 재개 누락]", false)),
                 row("holiday_skipsReservationAndRecovery", CLOSE_PLACE, WED, holiday(), null, kst(10, 7, 0, 30), AUTOMATIC, skip()),
 
-                // TradingCloseSchedulerTest
+                // 마감 예약·수동 실행
                 row("runNow_insidePlacementWindow_runsImmediateBatch", CLOSE_PLACE, WED, dst(WED), null, kst(10, 7, 4, 40), MANUAL, run(false)),
                 row("runNow_afterPlacementCutoff_rejectsWithAdminAlert", CLOSE_PLACE, WED, dst(WED), null, kst(10, 7, 4, 55), MANUAL, missed("[마감 접수 불가]", false)),
                 row("runNow_windowBoundaries_dstAndNonDst(04:30)", CLOSE_PLACE, WED, dst(WED), null, kst(10, 7, 4, 30), MANUAL, run(false)),
@@ -86,23 +85,26 @@ class TradingBatchStepTest {
                 row("reconcile_changedCloseReschedulesAndPastTodayIsSilent(변경 뒤)", CLOSE_PLACE, WED, early(WED), null, kst(10, 6, 22, 0), AUTOMATIC, reserve(kst(10, 7, 1, 30))),
                 // 지난 예약을 조용히 넘기는 것은 호출자(매시 보정)의 몫이다
                 row("reconcile_changedCloseReschedulesAndPastTodayIsSilent(오늘 경과)", CLOSE_PLACE, TUE, dst(TUE), null, kst(10, 6, 22, 0), AUTOMATIC, missed("[재개 불가]", false)),
-                // 1분 조기 허용은 지금 예약 콜백(canPlace)에만 있다 — 재개기·예약 등록은 이 구간에서 예약한다. 표는 호출 경로를 구분하지 않고 Run이다
+                // 1분 조기 허용 — 표는 호출 경로를 구분하지 않고 Run이다(기동 재개는 바로 실행하고 매시 보정은 걸린 예약을 유지한다)
                 row("callback_firesSlightlyEarly_stillRuns", CLOSE_PLACE, WED, dst(WED), null, kst(10, 7, 4, 29).plusSeconds(30), AUTOMATIC, run(false)),
                 row("schedule_holidayAndDoneDoNotRegister(휴장)", CLOSE_PLACE, WED, holiday(), null, kst(10, 6, 22, 0), AUTOMATIC, skip()),
                 row("schedule_holidayAndDoneDoNotRegister(완료)", CLOSE_PLACE, WED, dst(WED), DONE, kst(10, 6, 22, 0), AUTOMATIC, skip()),
                 row("callback_afterCutoffAlertsWithoutExecuting", CLOSE_PLACE, WED, dst(WED), null, kst(10, 7, 4, 50), AUTOMATIC, missed("[재개 불가]", false)),
                 row("callback_doneAfterReservationDoesNotRun", CLOSE_PLACE, WED, dst(WED), DONE, kst(10, 7, 4, 30), AUTOMATIC, skip()),
 
-                // TradingOpenSchedulerTest
+                // 개장 예약·수동 실행
                 row("run_holiday_skipsBatchWithoutHeartbeat", OPEN_PLACE, WED, holiday(), null, kst(10, 6, 22, 0), AUTOMATIC, skip()),
                 row("resume_takesOverOpenLock_runsOpenBatch", OPEN_PLACE, WED, dst(WED), null, kst(10, 6, 23, 0), AUTOMATIC, run(false)),
-                // 수동 개장은 체크포인트만 보지 않고 휴장·개장 창은 자동과 같이 본다(TradingOpenScheduler.runNow)
+                // 수동 개장은 체크포인트만 보지 않고 휴장·개장 창은 자동과 같이 본다(TradingBatchScheduler.runOpenNow)
                 row("runNow(개장 수동 — 휴장)", OPEN_PLACE, WED, holiday(), null, kst(10, 6, 23, 0), MANUAL, skip()),
                 row("runNow(개장 수동 — 완료 뒤 창 안)", OPEN_PLACE, WED, dst(WED), DONE, kst(10, 6, 23, 0), MANUAL, run(false)),
                 row("runNow(개장 수동 — 개장 전 낮)", OPEN_PLACE, WED, dst(WED), null, kst(10, 6, 12, 0), MANUAL, reserve(kst(10, 6, 22, 30))),
                 row("runNow(개장 수동 — 마감 30분 전 뒤)", OPEN_PLACE, WED, dst(WED), DONE, kst(10, 7, 4, 45), MANUAL, missed("[개장 재개 누락]", false)),
                 row("runNow(개장 수동 — 겨울 04:30 뒤, 장은 열려 있음)", OPEN_PLACE, DEC, nonDst(DEC), null, kst(12, 2, 4, 40), MANUAL, missed("[개장 재개 누락]", false)),
                 row("runNow(개장 수동 — 겨울 자정 뒤 창 안)", OPEN_PLACE, DEC, nonDst(DEC), null, kst(12, 2, 1, 0), MANUAL, run(false)),
+
+                row("runNow_earlyCloseDay_windowEndsThirtyMinutesBeforeActualClose(직전)", OPEN_PLACE, WED, early(WED), null, kst(10, 7, 1, 29), MANUAL, run(false)),
+                row("runNow_earlyCloseDay_windowEndsThirtyMinutesBeforeActualClose", OPEN_PLACE, WED, early(WED), null, kst(10, 7, 1, 30), MANUAL, missed("[개장 재개 누락]", false)),
 
                 // 경계 — 개장 접수
                 row("경계: 개장 시각 정각", OPEN_PLACE, WED, dst(WED), null, kst(10, 6, 22, 30), AUTOMATIC, run(false)),
@@ -122,6 +124,9 @@ class TradingBatchStepTest {
                 row("경계: 수동 창 시작(마감 90분 전)", CLOSE_PLACE, WED, dst(WED), null, kst(10, 7, 3, 30), MANUAL, run(false)),
                 row("경계: 수동 창 시작 직전", CLOSE_PLACE, WED, dst(WED), null, kst(10, 7, 3, 30).minusSeconds(1), MANUAL, missed("[마감 접수 불가]", false)),
                 row("경계: 수동은 완료 뒤에도 다시 실행", CLOSE_PLACE, WED, dst(WED), DONE, kst(10, 7, 4, 40), MANUAL, run(false)),
+                row("runNow_phasePlaced_alertsWithoutPlacing", CLOSE_PLACE, WED, dst(WED), PLACED, kst(10, 7, 4, 40), MANUAL, missed("[마감 접수 불가] 접수 완료 후 리포트 대기 중", false)),
+                row("경계: 접수 완료 뒤라도 창 밖이면 창 밖 문구", CLOSE_PLACE, WED, dst(WED), PLACED, kst(10, 7, 4, 55), MANUAL, missed("[마감 접수 불가] 접수 창 밖", false)),
+                row("runNow_접수_도중_끊긴_날이면_이중_접수_확인을_알리고_실행한다", CLOSE_PLACE, WED, dst(WED), PLACING, kst(10, 7, 4, 40), MANUAL, run(true)),
                 row("경계: 수동도 휴장이면 건너뜀", CLOSE_PLACE, WED, holiday(), null, kst(10, 7, 4, 40), MANUAL, skip()),
                 row("경계: 조기 마감일 수동 창(00:30~01:50)", CLOSE_PLACE, WED, early(WED), null, kst(10, 7, 0, 30), MANUAL, run(false)),
 

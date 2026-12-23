@@ -28,13 +28,13 @@ class ArchitectureMapTest {
         // 프로세스 판별·KST 시각 계산 회귀 가드 — 개장·마감 배치는 cron이 아니라 거래일 openAt·closeAt 기준 1회 예약이고,
         // 예약을 맞추는 reconcile만 kista-worker에서 매시 :05에 돈다 (06 T3 이전의 22:00 개장 cron은 없어야 한다)
         var jobs = ArchitectureMapExporter.jobs(classes);
-        assertThat(jobs).filteredOn(j -> j.name().equals("TradingOpenScheduler#reconcile"))
+        assertThat(jobs).filteredOn(j -> j.name().equals("TradingBatchScheduler#reconcile"))
                 .singleElement()
                 .satisfies(j -> {
                     assertThat(j.process()).isEqualTo("kista-worker");
                     assertThat(j.times()).hasSize(24).contains("22:05");
                 });
-        assertThat(jobs).filteredOn(j -> j.name().startsWith("TradingOpenScheduler#"))
+        assertThat(jobs).filteredOn(j -> j.name().startsWith("TradingBatchScheduler#"))
                 .allSatisfy(j -> assertThat(j.times()).doesNotContain("22:00"));
 
         var modules = ModuleGraphExporter.graph(ApplicationModules.of(ApiApplication.class));

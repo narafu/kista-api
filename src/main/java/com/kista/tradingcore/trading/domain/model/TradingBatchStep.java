@@ -11,10 +11,10 @@ import java.time.LocalTime;
 import java.util.Optional;
 
 // 매매 배치 단계와 실행 판정표 — (세션, 체크포인트, 현재 시각, 트리거)만으로 지금 할 일을 정한다(Spring·DB·시계 의존 없음)
-// 규칙은 TradingOpenScheduler·TradingCloseScheduler·TradingBatchResumer의 현재 동작을 옮긴 것이다. 지금은 TradingCloseScheduler가 CLOSE_REPORT(06 T2), TradingOpenScheduler·TradingBatchResumer가 OPEN_PLACE(06 T3) 판정에 쓴다
+// TradingBatchScheduler의 예약·발화·매시 보정·기동 재개·수동 실행이 모두 이 표로 판정한다. 같은 판정이라도 부르는 쪽마다 하는 일은 다르다
 public record TradingBatchStep(Kind kind, LocalDate tradeDate) {
 
-    static final Duration ORDER_MARGIN = Duration.ofMinutes(30);        // 마감 30분 전 접수 시작(개장 접수 창의 끝이기도 하다)
+    public static final Duration ORDER_MARGIN = Duration.ofMinutes(30);        // 마감 30분 전 접수 시작(개장 접수 창의 끝이기도 하다)
     static final Duration PLACEMENT_MARGIN = Duration.ofMinutes(10);    // 마감 10분 전까지만 접수
     static final Duration EARLY_FIRE_TOLERANCE = Duration.ofMinutes(1); // 예약이 벽시계보다 조금 일찍 발화해도 실행
     static final Duration MANUAL_WINDOW = Duration.ofMinutes(90);       // 수동 마감 접수 허용 시작
@@ -63,7 +63,7 @@ public record TradingBatchStep(Kind kind, LocalDate tradeDate) {
         return switch (kind) {
             // 수동 실행도 창은 자동과 같다 — 체크포인트만 보지 않아 DONE 뒤에도 다시 돈다(슬롯 멱등)
             case OPEN_PLACE -> openPlace(session.get(), trigger == Trigger.MANUAL ? null : current, now);
-            case CLOSE_PLACE -> trigger == Trigger.MANUAL ? manualClosePlace(closeAt, now) : closePlace(closeAt, current, now);
+            case CLOSE_PLACE -> trigger == Trigger.MANUAL ? manualClosePlace(closeAt, current, now) : closePlace(closeAt, current, now);
             case CLOSE_REPORT -> closeReport(closeAt, current, now);
         };
     }
@@ -98,12 +98,21 @@ public record TradingBatchStep(Kind kind, LocalDate tradeDate) {
         return new Decision.Run(interrupted);
     }
 
-    // 창: 마감 90분 전 ~ 마감 10분 전 — 수동 실행은 체크포인트를 보지 않고 다시 돈다(슬롯 멱등)
-    private Decision manualClosePlace(Instant closeAt, Instant now) {
+    // 창: 마감 90분 전 ~ 마감 10분 전 — DONE 뒤 수동 재실행은 허용한다(슬롯 멱등)
+    private Decision manualClosePlace(Instant closeAt, TradingBatchPhase phase, Instant now) {
         if (now.isBefore(closeAt.minus(MANUAL_WINDOW)) || !now.isBefore(closeAt.minus(PLACEMENT_MARGIN))) {
-            return new Decision.Missed("[마감 접수 불가] 접수 창 밖 또는 거래일 경과 — " + tradeDate + ", 시각 " + now, false);
+            return new Decision.Missed(outsideCloseWindowAlert(now), false);
         }
-        return new Decision.Run(false);
+        // 접수가 끝나 리포트를 기다리는 날에 다시 접수하면 STARTED가 PLACED를 덮어써, 재실행이 실패할 때 리포트가 빠진다
+        if (phase == TradingBatchPhase.PLACED) {
+            return new Decision.Missed("[마감 접수 불가] 접수 완료 후 리포트 대기 중 — 거래일 " + tradeDate, false);
+        }
+        return new Decision.Run(phase == TradingBatchPhase.PLACING);
+    }
+
+    // 마감 접수 창 밖 알림 문구 — 수동 실행 거절과 예약 발화가 창을 놓쳤을 때 같이 쓴다(기동 재개는 closePlace의 "[재개 불가]")
+    public String outsideCloseWindowAlert(Instant now) {
+        return "[마감 접수 불가] 접수 창 밖 또는 거래일 경과 — " + tradeDate + ", 시각 " + now;
     }
 
     // 창: 마감 20분 뒤 ~ 거래일 KST 자정. 접수가 끝나지 않은 날도 돈다 — 개장 접수분·중단 전 접수분의 체결이 원장에서 빠지지 않게(접수 창은 이미 닫혀 겹치지 않는다)

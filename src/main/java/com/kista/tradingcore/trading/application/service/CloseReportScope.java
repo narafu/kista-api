@@ -25,7 +25,7 @@ final class CloseReportScope {
     static boolean inReportWindow(Strategy strategy, Clock clock, TradingBatchRunPort batchRunPort, OrderPort orderPort,
                                   MarketCalendarPort calendar) {
         ZonedDateTime now = ZonedDateTime.now(clock).withZoneSameInstant(TimeZones.KST);
-        // 지난 거래일 리포트가 안 끝났으면 그날 체결이 원장에 없고, 재리포트(TradingCloseScheduler)가 언제든 최신 행 위에 append한다
+        // 지난 거래일 리포트가 안 끝났으면 그날 체결이 원장에 없고, 재리포트(TradingBatchScheduler)가 언제든 최신 행 위에 append한다
         if (batchRunPort.hasUnreportedBefore(now.toLocalDate(), strategy.id())) {
             return true;
         }

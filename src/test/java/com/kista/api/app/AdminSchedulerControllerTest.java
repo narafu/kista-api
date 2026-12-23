@@ -3,8 +3,7 @@ package com.kista.api.app;
 import com.kista.api.benchmark.adapter.in.schedule.KbLandHousingBenchmarkScheduler;
 import com.kista.api.benchmark.adapter.in.schedule.KbLandPriceIndexScheduler;
 import com.kista.api.benchmark.adapter.in.schedule.MarketIndexPriceSyncScheduler;
-import com.kista.tradingcore.trading.adapter.in.schedule.TradingCloseScheduler;
-import com.kista.tradingcore.trading.adapter.in.schedule.TradingOpenScheduler;
+import com.kista.tradingcore.trading.adapter.in.schedule.TradingBatchScheduler;
 import com.kista.shared.platform.security.InternalTokenAuthFilter;
 import com.kista.shared.platform.security.JwtAuthFilter;
 import com.kista.shared.platform.security.SecurityConfig;
@@ -46,8 +45,7 @@ class AdminSchedulerControllerTest {
     @MockitoBean private KbLandHousingBenchmarkScheduler kbLandScheduler;
     @MockitoBean private KbLandPriceIndexScheduler kbLandPriceIndexScheduler;
     @MockitoBean private MarketIndexPriceSyncScheduler marketIndexPriceSyncScheduler;
-    @MockitoBean private TradingOpenScheduler openScheduler;
-    @MockitoBean private TradingCloseScheduler closeScheduler;
+    @MockitoBean private TradingBatchScheduler tradingBatchScheduler;
 
     private static final java.util.UUID ADMIN_UUID = DEV_ADMIN_UUID;
     private static final java.util.UUID USER_UUID = DEV_USER_UUID;
@@ -89,7 +87,7 @@ class AdminSchedulerControllerTest {
                         .with(authentication(adminToken(ADMIN_UUID))))
                 .andExpect(status().isAccepted());
 
-        verify(openScheduler, timeout(2000)).runNow();
+        verify(tradingBatchScheduler, timeout(2000)).runOpenNow();
     }
 
     @Test
@@ -99,6 +97,6 @@ class AdminSchedulerControllerTest {
                         .with(authentication(adminToken(ADMIN_UUID))))
                 .andExpect(status().isAccepted());
 
-        verify(closeScheduler, timeout(2000)).runNow();
+        verify(tradingBatchScheduler, timeout(2000)).runCloseNow();
     }
 }

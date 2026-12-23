@@ -103,7 +103,7 @@ import static org.mockito.Mockito.when;
 @ActiveProfiles("test")
 @org.junit.jupiter.api.parallel.Execution(ExecutionMode.SAME_THREAD) // 실 DB 커밋
 // 기동 재개 끄기 — 개장 판정이 세션만 보게 된 뒤(06 T3) "세션 진행 중" stub과 경합하면 개장 배치가 돌아 이벤트 대조를 흐린다
-@com.kista.tradingcore.support.MockTradingBatchResumer
+@com.kista.tradingcore.support.MockTradingBatchScheduler
 class CloseReportEquivalenceIT {
 
     private static final BigDecimal PREV_CLOSE = new BigDecimal("20.00"); // 전일 종가
