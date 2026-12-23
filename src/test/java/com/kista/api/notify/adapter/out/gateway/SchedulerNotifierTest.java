@@ -39,13 +39,25 @@ class SchedulerNotifierTest {
     }
 
     @Test
-    void 매매_잡은_시작_완료_실패_모두_알리지_않는다() {
+    void 매매_잡은_시작_완료를_알리지_않는다() {
         SchedulerNotifier notifier = new SchedulerNotifier(notifyPort);
 
-        notifier.onSchedulerLifecycle(SchedulerLifecycleEvent.started("장 개시 스케쥴러"));
-        notifier.onSchedulerLifecycle(SchedulerLifecycleEvent.completed("마감 매매 스케쥴러"));
-        notifier.onSchedulerLifecycle(SchedulerLifecycleEvent.failed("마감 리포트 재개", new IllegalStateException("boom")));
+        for (String job : SchedulerNotifier.TRADING_JOBS) {
+            notifier.onSchedulerLifecycle(SchedulerLifecycleEvent.started(job));
+            notifier.onSchedulerLifecycle(SchedulerLifecycleEvent.completed(job));
+        }
 
         verifyNoInteractions(notifyPort);
+    }
+
+    // 배치 전체 실패는 SchedulerJobRunner가 삼키므로 이 알림이 없으면 드러나지 않는다
+    @Test
+    void 매매_잡도_실패는_알린다() {
+        new SchedulerNotifier(notifyPort).onSchedulerLifecycle(
+                SchedulerLifecycleEvent.failed("장 개시 스케쥴러", new IllegalStateException("boom")));
+
+        ArgumentCaptor<Exception> captor = ArgumentCaptor.forClass(Exception.class);
+        verify(notifyPort).notifyError(captor.capture());
+        assertThat(captor.getValue().getMessage()).isEqualTo("[장 개시 스케쥴러] boom");
     }
 }
