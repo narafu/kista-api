@@ -1,6 +1,6 @@
 # kista-api 배포 일정
 
-- 마지막 갱신: 2026-12-23 10:25 KST
+- 마지막 갱신: 2026-12-23 10:47 KST
 - 운영(origin/main): 7195a2aa2
 - 함께 고치는 문서다. 다른 PC의 작업자는 8절 "배포 요청"에 적고, 나머지 절은 api-deploy가 고친다.
 - 공개 저장소다. 계좌, 전략 ID, 보유 수량, 운영 조회 결과, 고치지 않은 결함의 자세한 내용은 적지 않는다.
@@ -39,7 +39,7 @@ ui 일정: kista-ui 저장소에서 같은 명령을 실행한다.
 | 4 | 12-25(금) 10:17 | 예정 | duet/fix/calendar-manual-open-vr-start의 a83b3acc4, 0212fe92c, 436ca162a, a1d497655만 | 03 없이 main에 올라가고, 그날 밤 미국이 휴장이다. |
 | 5 | 12-26(토) 07:23 | 예정 | deploy/1229-03 (duet/refactor/03-strategy-axis-on-1230 b03695a13, duet/refactor/05-g-finish ba5b352ef 포함) | 03 전략 축 리팩토링이다. 뒤의 브랜치 대부분이 품고 있다. 12-25에 주문을 비교해 전 전략이 일치해야 나간다. 슬롯 SHA는 main 재병합으로 바뀐다. |
 | 6 | 12-28(월) 10:17 | 예정 | duet/fix/stats-performance-review (39acf9919) | 03을 품고 있다. duet/refactor/13-u4-daily-cycle-book을 포함한다. 짝 ui가 있다. |
-| 6-1 | 12-28(월) 14:17 | 예정 | fix/vr-rollover-hold-notify (456bc37a1) | trading V30을 쓴다. #5와 #6이 정상인지 확인한 뒤 낸다. |
+| 6-1 | 12-29(화) 08:47 | 예정 | fix/vr-rollover-hold-notify (456bc37a1) | trading V30을 쓴다. 03(#5)의 첫 미국 세션(12-28 밤)을 07:23에 확인한 뒤 낸다. 슬롯은 12-28 14:17에 준비한다. |
 | 7 | 12-29(화) 10:17 | 예정 | duet/fix/calendar-manual-open-vr-start의 e890c2b72, 704d89dbc | 03의 VrKind가 필요해 #4와 나눴다. 짝 ui가 있다. |
 | 7-1 | 12-29(화) 11:47 | 예정 | fix/notify-delivery (c3c1b5ca2) | 03 첫 거래일은 기존 알림 방식으로 관찰한다. #9, #10과 충돌하므로 그 앞에 넣는다. |
 | 8 | 12-30(수) 10:17 | 예정 | duet/fix/backtest-findings (8f1655c26), duet/refactor/backtest-query-object (924dcb325) | 03을 품고 있다. duet/refactor/backtest-engine-tidy를 포함한다. 짝 ui가 있다. |
@@ -65,7 +65,7 @@ ui 일정: kista-ui 저장소에서 같은 명령을 실행한다.
 
 ## 5. 알려진 충돌
 
-api-deploy가 슬롯에서 풀고 별도 검수를 받는다. 미리 풀려고 브랜치를 고치지 않는다.
+api-deploy가 슬롯에서 풀고 별도 검수를 받는다. 미리 풀려고 브랜치를 고치지 않는다. 파일 충돌로 드러나지 않는 것은 2026-12-23 시험 병합 결과를 받아 슬롯 준비 절차에 넣었다.
 
 - **#2와 #7-1:** PrivacyAlertNotifier, PrivacyServiceTest, ManualTradeCorrectionServiceTest
 - **#4와 #9:** MarketCalendarRefreshScheduler, TradingOpenScheduler, notify.md, workflow-batch.md
