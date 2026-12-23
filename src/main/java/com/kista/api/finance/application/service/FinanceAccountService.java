@@ -31,6 +31,13 @@ public class FinanceAccountService {
         return accountPort.findMyScope(FinanceAccessSupport.scopeOf(userId, financeGroupPort));
     }
 
+    // 활성 계좌 단건 — 수정과 같은 접근 검사(내 개인 계좌 또는 현재 그룹 공유 계좌)
+    @Transactional(readOnly = true)
+    public FinanceAccount get(UUID accountId, UUID userId) {
+        return FinanceAccessSupport.loadAccessible(
+                accountPort::findActiveByIdOrThrow, accountId, userId, financeGroupPort);
+    }
+
     // 신규 등록은 기본 개인 소유. shareToGroup=true면 등록자의 현재 그룹 소유로 원자적 생성.
     public FinanceAccount create(UUID userId, boolean shareToGroup, FinanceAccountCommand command) {
         // 대상 그룹은 클라가 아닌 서버가 현재 그룹으로 해석 — 단건 share PATCH와 동일 모델
