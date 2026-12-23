@@ -4,9 +4,9 @@ import com.kista.api.finance.adapter.in.web.dto.AssetSnapshotRequest;
 import com.kista.api.finance.adapter.in.web.dto.BulkFinanceRegisterRequest;
 import com.kista.api.finance.adapter.in.web.dto.FinanceTransactionRequest;
 import com.kista.api.finance.adapter.in.web.dto.BulkFinanceRegisterResponse;
-import com.kista.api.finance.adapter.in.web.dto.BulkRegisterPreviewResponse;
 import com.kista.api.finance.domain.model.AssetSnapshotCommand;
 import com.kista.api.finance.domain.model.BulkFinanceRegisterResult;
+import com.kista.api.finance.domain.model.BulkRegisterPreview;
 import com.kista.api.finance.domain.model.FinanceTransactionCommand;
 import com.kista.api.finance.application.service.BulkFinanceRegisterService;
 import io.swagger.v3.oas.annotations.Operation;
@@ -61,9 +61,9 @@ public class FinanceBulkController {
             @ApiResponse(responseCode = "400", description = "sourceMonth 형식 오류")
     })
     @GetMapping("/preview")
-    public BulkRegisterPreviewResponse preview(
+    public BulkRegisterPreview preview(
             @AuthenticationPrincipal UUID userId,
             @Parameter(description = "복사 원본 월 (yyyy-MM)", example = "2026-07") @RequestParam YearMonth sourceMonth) {
-        return BulkRegisterPreviewResponse.from(bulkFinanceRegisterService.preview(userId, sourceMonth));
+        return bulkFinanceRegisterService.preview(userId, sourceMonth);
     }
 }

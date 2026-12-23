@@ -1,8 +1,6 @@
 package com.kista.api.finance.adapter.in.web;
 
-import com.kista.api.finance.adapter.in.web.dto.AssetCheckResponse;
 import com.kista.api.finance.adapter.in.web.dto.AssetCompositionResponse;
-import com.kista.api.finance.adapter.in.web.dto.AssetSummaryResponse;
 import com.kista.api.finance.adapter.in.web.dto.AssetTrendResponse;
 import com.kista.api.finance.domain.model.AssetSnapshotAggregates;
 import com.kista.api.finance.adapter.in.web.dto.AssetSnapshotListQuery;
@@ -83,10 +81,10 @@ public class AssetSnapshotController {
     @Operation(summary = "자산 월 요약", description = "month 생략 시 가장 최근 기록 월. 직전 기록 월 요약(previous)을 함께 반환합니다.")
     @ApiResponse(responseCode = "200", description = "조회 성공")
     @GetMapping("/summary")
-    public AssetSummaryResponse summary(
+    public AssetSnapshotAggregates.AssetSummaryResult summary(
             @AuthenticationPrincipal UUID userId,
             @RequestParam(required = false) @DateTimeFormat(pattern = "yyyy-MM") YearMonth month) {
-        return AssetSummaryResponse.from(assetSnapshotQueryService.summary(userId, month));
+        return assetSnapshotQueryService.summary(userId, month);
     }
 
     @Operation(summary = "자산 추이", description = "기록 월 중 endMonth 이하의 최근 months개를 월 오름차순으로 반환합니다.")
@@ -99,7 +97,7 @@ public class AssetSnapshotController {
             @AuthenticationPrincipal UUID userId,
             @RequestParam(required = false) Integer months,
             @RequestParam(required = false) @DateTimeFormat(pattern = "yyyy-MM") YearMonth endMonth) {
-        return AssetTrendResponse.from(assetSnapshotQueryService.trend(userId, months, endMonth));
+        return new AssetTrendResponse(assetSnapshotQueryService.trend(userId, months, endMonth));
     }
 
     @Operation(summary = "자산 구성비", description = "basis=CATEGORY(대출 포함 루트 카테고리 — 고정 L1 4개 뒤에 사용자가 만든 루트) 또는 ASSET_CLASS(대출 제외 자산군)")
@@ -113,7 +111,7 @@ public class AssetSnapshotController {
             @RequestParam AssetSnapshotAggregates.Basis basis,
             @RequestParam(required = false) Integer months,
             @RequestParam(required = false) @DateTimeFormat(pattern = "yyyy-MM") YearMonth endMonth) {
-        return AssetCompositionResponse.from(assetSnapshotQueryService.composition(userId, basis, months, endMonth));
+        return new AssetCompositionResponse(assetSnapshotQueryService.composition(userId, basis, months, endMonth));
     }
 
     @Operation(summary = "월별 기록 점검", description = "누락 루트 카테고리(고정 L1 4개와 사용자가 만든 활성 루트)·전월 대비 누락 계좌·기준일별 건수를 반환합니다.")
@@ -122,10 +120,10 @@ public class AssetSnapshotController {
             @ApiResponse(responseCode = "400", description = "month 누락 또는 형식 오류")
     })
     @GetMapping("/check")
-    public AssetCheckResponse check(
+    public AssetSnapshotAggregates.AssetCheckResult check(
             @AuthenticationPrincipal UUID userId,
             @RequestParam @DateTimeFormat(pattern = "yyyy-MM") YearMonth month) {
-        return AssetCheckResponse.from(assetSnapshotQueryService.check(userId, month));
+        return assetSnapshotQueryService.check(userId, month);
     }
 
     @Operation(summary = "자산 기록 등록")
