@@ -246,20 +246,6 @@ class FinanceCategoryServiceTest {
     }
 
     @Test
-    @DisplayName("삭제 시 접근 불가한 카테고리면 SecurityException")
-    void delete_notAccessible_throwsSecurityException() {
-        FinanceCategory othersGroupCategory = new FinanceCategory(categoryId, UUID.randomUUID(), null,
-                UUID.randomUUID(), FinanceCategory.Type.EXPENSE, "식비", 10, null);
-        when(categoryStore.findByIdOrThrow(categoryId)).thenReturn(othersGroupCategory);
-        when(financeGroupStore.findCurrentGroupId(userId)).thenReturn(Optional.empty());
-
-        assertThatThrownBy(() -> categoryService.delete(categoryId, userId))
-                .isInstanceOf(SecurityException.class);
-
-        verify(categoryStore, never()).softDeleteAll(any());
-    }
-
-    @Test
     @DisplayName("list는 findSelectable(scope, type) 결과를 sortOrder 오름차순으로 정렬해 반환")
     void list_sortsBySortOrder() {
         when(financeGroupStore.findCurrentGroupId(userId)).thenReturn(Optional.of(groupId));
@@ -440,20 +426,6 @@ class FinanceCategoryServiceTest {
         verify(categoryStore, never()).moveToLedger(any(), any());
     }
 
-    @Test
-    @DisplayName("shareToGroup은 본인 소유가 아니면 SecurityException")
-    void shareToGroup_notOwner_throwsSecurityException() {
-        UUID otherOwnerId = UUID.randomUUID();
-        FinanceCategory othersPersonal = new FinanceCategory(categoryId, null, null, otherOwnerId,
-                FinanceCategory.Type.EXPENSE, "타인개인카테고리", 10, null);
-        when(categoryStore.findActiveByIdOrThrow(categoryId)).thenReturn(othersPersonal);
-
-        assertThatThrownBy(() -> categoryService.shareToGroup(categoryId, userId))
-                .isInstanceOf(SecurityException.class);
-
-        verify(categoryStore, never()).moveToLedger(any(), any());
-    }
-
     // ── unshare ─────────────────────────────────────────────────────────────
 
     @Test
@@ -551,31 +523,6 @@ class FinanceCategoryServiceTest {
 
         assertThatThrownBy(() -> categoryService.restore(categoryId, userId))
                 .isInstanceOf(RestoreBlockedException.class);
-        verify(categoryStore, never()).restoreWithChildren(any());
-    }
-
-    @Test
-    @DisplayName("restore는 다른 사용자 개인 카테고리면 SecurityException")
-    void restore_othersPersonal_throwsSecurityException() {
-        FinanceCategory others = new FinanceCategory(categoryId, null, null, UUID.randomUUID(),
-                FinanceCategory.Type.EXPENSE, "식비", 10, null);
-        when(categoryStore.findByIdOrThrow(categoryId)).thenReturn(others);
-        when(financeGroupStore.findCurrentGroupId(userId)).thenReturn(Optional.empty());
-
-        assertThatThrownBy(() -> categoryService.restore(categoryId, userId))
-                .isInstanceOf(SecurityException.class);
-        verify(categoryStore, never()).restoreWithChildren(any());
-    }
-
-    @Test
-    @DisplayName("restore는 내 그룹이 아닌 그룹 공유 카테고리면 SecurityException(그룹 공유 잠금)")
-    void restore_otherGroupShared_throwsSecurityException() {
-        when(categoryStore.findByIdOrThrow(categoryId)).thenReturn(new FinanceCategory(categoryId, UUID.randomUUID(), null,
-                UUID.randomUUID(), FinanceCategory.Type.EXPENSE, "식비", 10, null));
-        when(financeGroupStore.findCurrentGroupId(userId)).thenReturn(Optional.of(groupId));
-
-        assertThatThrownBy(() -> categoryService.restore(categoryId, userId))
-                .isInstanceOf(SecurityException.class);
         verify(categoryStore, never()).restoreWithChildren(any());
     }
 

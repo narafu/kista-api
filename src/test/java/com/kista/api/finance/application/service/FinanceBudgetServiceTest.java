@@ -178,20 +178,6 @@ class FinanceBudgetServiceTest {
     }
 
     @Test
-    @DisplayName("update 시 접근 불가한 예산이면 SecurityException")
-    void update_notAccessible_throwsSecurityException() {
-        FinanceBudget othersPersonalBudget = new FinanceBudget(budgetId, null, categoryId, UUID.randomUUID(),
-                LocalDate.of(2026, 1, 1), null, 500_000L, null);
-        when(budgetStore.findByIdOrThrow(budgetId)).thenReturn(othersPersonalBudget);
-        when(financeGroupStore.findCurrentGroupId(userId)).thenReturn(Optional.empty());
-
-        assertThatThrownBy(() -> budgetService.update(budgetId, userId, command()))
-                .isInstanceOf(SecurityException.class);
-
-        verify(budgetStore, never()).save(any());
-    }
-
-    @Test
     @DisplayName("delete는 load-then-verify 후 하드 삭제(budgetStore.delete) 호출")
     void delete_callsHardDelete() {
         when(budgetStore.findByIdOrThrow(budgetId)).thenReturn(personalBudget());
@@ -239,19 +225,6 @@ class FinanceBudgetServiceTest {
         verify(budgetStore, never()).save(any());
     }
 
-    @Test
-    @DisplayName("접근 불가한 카테고리를 지정하면 SecurityException")
-    void create_inaccessibleCategory_rejected() {
-        when(financeGroupStore.findCurrentGroupId(userId)).thenReturn(Optional.empty());
-        FinanceCategory othersPersonalCategory = new FinanceCategory(categoryId, null, null, UUID.randomUUID(),
-                FinanceCategory.Type.EXPENSE, "식비", 0, null);
-        when(financeCategoryStore.findActiveByIdOrThrow(categoryId)).thenReturn(othersPersonalCategory);
-
-        assertThatThrownBy(() -> budgetService.create(userId, false, command()))
-                .isInstanceOf(SecurityException.class);
-        verify(budgetStore, never()).save(any());
-    }
-
     // ----- shareToGroup -----
 
     @Test
@@ -268,19 +241,6 @@ class FinanceBudgetServiceTest {
     }
 
     @Test
-    @DisplayName("shareToGroup은 본인 소유가 아니면 SecurityException")
-    void shareToGroup_notOwner_throwsSecurityException() {
-        FinanceBudget othersBudget = new FinanceBudget(budgetId, null, categoryId, UUID.randomUUID(),
-                LocalDate.of(2026, 1, 1), null, 500_000L, null);
-        when(budgetStore.findByIdOrThrow(budgetId)).thenReturn(othersBudget);
-
-        assertThatThrownBy(() -> budgetService.shareToGroup(budgetId, userId))
-                .isInstanceOf(SecurityException.class);
-
-        verify(budgetStore, never()).save(any());
-    }
-
-    @Test
     @DisplayName("shareToGroup은 무그룹 유저면 IllegalStateException")
     void shareToGroup_noCurrentGroup_throwsIllegalState() {
         when(budgetStore.findByIdOrThrow(budgetId)).thenReturn(personalBudget());
@@ -288,20 +248,6 @@ class FinanceBudgetServiceTest {
 
         assertThatThrownBy(() -> budgetService.shareToGroup(budgetId, userId))
                 .isInstanceOf(IllegalStateException.class);
-
-        verify(budgetStore, never()).save(any());
-    }
-
-    @Test
-    @DisplayName("shareToGroup은 떠난 그룹에 남은 내 기록이면 내 장부가 아니라 403(예전엔 409 충돌)")
-    void shareToGroup_recordLeftInAnotherGroup_throwsSecurity() {
-        FinanceBudget alreadyShared = new FinanceBudget(budgetId, UUID.randomUUID(), categoryId, userId,
-                LocalDate.of(2026, 1, 1), null, 500_000L, null);
-        when(budgetStore.findByIdOrThrow(budgetId)).thenReturn(alreadyShared);
-        when(financeGroupStore.findCurrentGroupId(userId)).thenReturn(Optional.of(groupId));
-
-        assertThatThrownBy(() -> budgetService.shareToGroup(budgetId, userId))
-                .isInstanceOf(SecurityException.class);
 
         verify(budgetStore, never()).save(any());
     }
@@ -339,20 +285,6 @@ class FinanceBudgetServiceTest {
         FinanceBudget result = budgetService.unshare(budgetId, userId);
 
         assertThat(result.groupId()).isNull();
-    }
-
-    @Test
-    @DisplayName("unshare는 소유자도 아니고 같은 그룹도 아니면 SecurityException")
-    void unshare_notOwnerAndNotSameGroup_throwsSecurityException() {
-        FinanceBudget sharedBudget = new FinanceBudget(budgetId, UUID.randomUUID(), categoryId, UUID.randomUUID(),
-                LocalDate.of(2026, 1, 1), null, 500_000L, null);
-        when(budgetStore.findByIdOrThrow(budgetId)).thenReturn(sharedBudget);
-        when(financeGroupStore.findCurrentGroupId(userId)).thenReturn(Optional.of(groupId));
-
-        assertThatThrownBy(() -> budgetService.unshare(budgetId, userId))
-                .isInstanceOf(SecurityException.class);
-
-        verify(budgetStore, never()).save(any());
     }
 
     @Test

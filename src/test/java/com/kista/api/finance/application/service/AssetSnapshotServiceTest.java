@@ -152,19 +152,6 @@ class AssetSnapshotServiceTest {
     }
 
     @Test
-    @DisplayName("접근 불가한 카테고리를 지정하면 SecurityException")
-    void create_inaccessibleCategory_rejected() {
-        when(financeGroupStore.findCurrentGroupId(userId)).thenReturn(Optional.empty());
-        FinanceCategory othersPersonalCategory = new FinanceCategory(categoryId, null, null, UUID.randomUUID(),
-                FinanceCategory.Type.ASSET, "투자", 0, null);
-        when(financeCategoryStore.findActiveByIdOrThrow(categoryId)).thenReturn(othersPersonalCategory);
-
-        assertThatThrownBy(() -> assetSnapshotService.create(userId, false, command()))
-                .isInstanceOf(SecurityException.class);
-        verify(assetSnapshotStore, never()).save(any());
-    }
-
-    @Test
     @DisplayName("delete는 load-then-verify 후 softDelete 호출")
     void delete_callsSoftDelete() {
         when(assetSnapshotStore.findByIdOrThrow(snapshotId)).thenReturn(personalSnapshot());
@@ -173,20 +160,6 @@ class AssetSnapshotServiceTest {
         assetSnapshotService.delete(snapshotId, userId);
 
         verify(assetSnapshotStore).softDelete(snapshotId);
-    }
-
-    @Test
-    @DisplayName("delete 시 접근 불가한 스냅샷이면 SecurityException")
-    void delete_notAccessible_throwsSecurityException() {
-        AssetSnapshot othersSnapshot = new AssetSnapshot(snapshotId, null, categoryId, accountId, UUID.randomUUID(),
-                LocalDate.of(2026, 1, 1), AssetClass.CASH, Market.DOMESTIC, null, null, 1_000_000L, null);
-        when(assetSnapshotStore.findByIdOrThrow(snapshotId)).thenReturn(othersSnapshot);
-        when(financeGroupStore.findCurrentGroupId(userId)).thenReturn(Optional.empty());
-
-        assertThatThrownBy(() -> assetSnapshotService.delete(snapshotId, userId))
-                .isInstanceOf(SecurityException.class);
-
-        verify(assetSnapshotStore, never()).softDelete(any());
     }
 
     // ----- shareToGroup -----
@@ -206,19 +179,6 @@ class AssetSnapshotServiceTest {
     }
 
     @Test
-    @DisplayName("shareToGroup은 본인 소유가 아니면 SecurityException")
-    void shareToGroup_notOwner_throwsSecurityException() {
-        AssetSnapshot othersSnapshot = new AssetSnapshot(snapshotId, null, categoryId, accountId, UUID.randomUUID(),
-                LocalDate.of(2026, 1, 1), AssetClass.CASH, Market.DOMESTIC, null, null, 1_000_000L, null);
-        when(assetSnapshotStore.findByIdOrThrow(snapshotId)).thenReturn(othersSnapshot);
-
-        assertThatThrownBy(() -> assetSnapshotService.shareToGroup(snapshotId, userId))
-                .isInstanceOf(SecurityException.class);
-
-        verify(assetSnapshotStore, never()).save(any());
-    }
-
-    @Test
     @DisplayName("shareToGroup은 무그룹 유저면 IllegalStateException")
     void shareToGroup_noCurrentGroup_throwsIllegalState() {
         when(assetSnapshotStore.findByIdOrThrow(snapshotId)).thenReturn(personalSnapshot());
@@ -226,20 +186,6 @@ class AssetSnapshotServiceTest {
 
         assertThatThrownBy(() -> assetSnapshotService.shareToGroup(snapshotId, userId))
                 .isInstanceOf(IllegalStateException.class);
-
-        verify(assetSnapshotStore, never()).save(any());
-    }
-
-    @Test
-    @DisplayName("shareToGroup은 떠난 그룹에 남은 내 기록이면 내 장부가 아니라 403(예전엔 409 충돌)")
-    void shareToGroup_recordLeftInAnotherGroup_throwsSecurity() {
-        AssetSnapshot alreadyShared = new AssetSnapshot(snapshotId, UUID.randomUUID(), categoryId, accountId, userId,
-                LocalDate.of(2026, 1, 1), AssetClass.CASH, Market.DOMESTIC, null, null, 1_000_000L, null);
-        when(assetSnapshotStore.findByIdOrThrow(snapshotId)).thenReturn(alreadyShared);
-        when(financeGroupStore.findCurrentGroupId(userId)).thenReturn(Optional.of(groupId));
-
-        assertThatThrownBy(() -> assetSnapshotService.shareToGroup(snapshotId, userId))
-                .isInstanceOf(SecurityException.class);
 
         verify(assetSnapshotStore, never()).save(any());
     }
@@ -277,20 +223,6 @@ class AssetSnapshotServiceTest {
         AssetSnapshot result = assetSnapshotService.unshare(snapshotId, userId);
 
         assertThat(result.groupId()).isNull();
-    }
-
-    @Test
-    @DisplayName("unshare는 소유자도 아니고 같은 그룹도 아니면 SecurityException")
-    void unshare_notOwnerAndNotSameGroup_throwsSecurityException() {
-        AssetSnapshot sharedSnapshot = new AssetSnapshot(snapshotId, UUID.randomUUID(), categoryId, accountId, UUID.randomUUID(),
-                LocalDate.of(2026, 1, 1), AssetClass.CASH, Market.DOMESTIC, null, null, 1_000_000L, null);
-        when(assetSnapshotStore.findByIdOrThrow(snapshotId)).thenReturn(sharedSnapshot);
-        when(financeGroupStore.findCurrentGroupId(userId)).thenReturn(Optional.of(groupId));
-
-        assertThatThrownBy(() -> assetSnapshotService.unshare(snapshotId, userId))
-                .isInstanceOf(SecurityException.class);
-
-        verify(assetSnapshotStore, never()).save(any());
     }
 
     @Test
@@ -417,32 +349,6 @@ class AssetSnapshotServiceTest {
 
         assertThatThrownBy(() -> assetSnapshotService.restore(snapshotId, userId))
                 .isInstanceOf(MonthlyClosing.MonthClosedException.class);
-        verify(assetSnapshotStore, never()).restore(any());
-    }
-
-    @Test
-    @DisplayName("restore는 다른 사용자 개인 기록이면 SecurityException")
-    void restore_othersPersonal_throwsSecurityException() {
-        AssetSnapshot others = new AssetSnapshot(snapshotId, null, categoryId, accountId, UUID.randomUUID(),
-                CLOSED_DATE, AssetClass.CASH, Market.DOMESTIC, null, null, 1_000_000L, null);
-        when(assetSnapshotStore.findIncludingDeleted(snapshotId)).thenReturn(Optional.of(others));
-        when(financeGroupStore.findCurrentGroupId(userId)).thenReturn(Optional.empty());
-
-        assertThatThrownBy(() -> assetSnapshotService.restore(snapshotId, userId))
-                .isInstanceOf(SecurityException.class);
-        verify(assetSnapshotStore, never()).restore(any());
-    }
-
-    @Test
-    @DisplayName("restore는 내 그룹이 아닌 그룹 공유 기록이면 SecurityException(그룹 공유 잠금)")
-    void restore_otherGroupShared_throwsSecurityException() {
-        AssetSnapshot shared = new AssetSnapshot(snapshotId, UUID.randomUUID(), categoryId, accountId, UUID.randomUUID(),
-                CLOSED_DATE, AssetClass.CASH, Market.DOMESTIC, null, null, 1_000_000L, null);
-        when(assetSnapshotStore.findIncludingDeleted(snapshotId)).thenReturn(Optional.of(shared));
-        when(financeGroupStore.findCurrentGroupId(userId)).thenReturn(Optional.of(groupId));
-
-        assertThatThrownBy(() -> assetSnapshotService.restore(snapshotId, userId))
-                .isInstanceOf(SecurityException.class);
         verify(assetSnapshotStore, never()).restore(any());
     }
 

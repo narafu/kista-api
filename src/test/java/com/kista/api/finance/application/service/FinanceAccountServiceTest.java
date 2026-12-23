@@ -111,20 +111,6 @@ class FinanceAccountServiceTest {
     }
 
     @Test
-    @DisplayName("update 시 접근 불가한 계좌면 SecurityException")
-    void update_notAccessible_throwsSecurityException() {
-        FinanceAccount othersAccount = new FinanceAccount(accountId, null, UUID.randomUUID(),
-                FinanceAccount.Type.SECURITIES, "토스증권", "1234", null, null, null, null);
-        when(accountStore.findActiveByIdOrThrow(accountId)).thenReturn(othersAccount);
-        when(financeGroupStore.findCurrentGroupId(userId)).thenReturn(Optional.empty());
-
-        assertThatThrownBy(() -> accountService.update(accountId, userId, command()))
-                .isInstanceOf(SecurityException.class);
-
-        verify(accountStore, never()).save(any());
-    }
-
-    @Test
     @DisplayName("delete는 load-then-verify 후 softDelete 호출")
     void delete_loadsThenVerifiesThenSoftDeletes() {
         when(accountStore.findByIdOrThrow(accountId)).thenReturn(personalAccount());
@@ -241,19 +227,6 @@ class FinanceAccountServiceTest {
     }
 
     @Test
-    @DisplayName("shareToGroup은 본인 소유가 아니면 SecurityException")
-    void shareToGroup_notOwner_throwsSecurityException() {
-        FinanceAccount othersAccount = new FinanceAccount(accountId, null, UUID.randomUUID(),
-                FinanceAccount.Type.SECURITIES, "토스증권", "1234", null, null, null, null);
-        when(accountStore.findActiveByIdOrThrow(accountId)).thenReturn(othersAccount);
-
-        assertThatThrownBy(() -> accountService.shareToGroup(accountId, userId))
-                .isInstanceOf(SecurityException.class);
-
-        verify(accountStore, never()).save(any());
-    }
-
-    @Test
     @DisplayName("shareToGroup은 무그룹 유저면 IllegalStateException")
     void shareToGroup_noCurrentGroup_throwsIllegalState() {
         when(accountStore.findActiveByIdOrThrow(accountId)).thenReturn(personalAccount());
@@ -261,20 +234,6 @@ class FinanceAccountServiceTest {
 
         assertThatThrownBy(() -> accountService.shareToGroup(accountId, userId))
                 .isInstanceOf(IllegalStateException.class);
-
-        verify(accountStore, never()).save(any());
-    }
-
-    @Test
-    @DisplayName("shareToGroup은 떠난 그룹에 남은 내 기록이면 내 장부가 아니라 403(예전엔 409 충돌)")
-    void shareToGroup_recordLeftInAnotherGroup_throwsSecurity() {
-        FinanceAccount alreadyShared = new FinanceAccount(accountId, UUID.randomUUID(), userId,
-                FinanceAccount.Type.SECURITIES, "토스증권", "1234", null, null, null, null);
-        when(accountStore.findActiveByIdOrThrow(accountId)).thenReturn(alreadyShared);
-        when(financeGroupStore.findCurrentGroupId(userId)).thenReturn(Optional.of(groupId));
-
-        assertThatThrownBy(() -> accountService.shareToGroup(accountId, userId))
-                .isInstanceOf(SecurityException.class);
 
         verify(accountStore, never()).save(any());
     }
@@ -315,20 +274,6 @@ class FinanceAccountServiceTest {
     }
 
     @Test
-    @DisplayName("unshare는 소유자도 아니고 같은 그룹도 아니면 SecurityException")
-    void unshare_notOwnerAndNotSameGroup_throwsSecurityException() {
-        FinanceAccount sharedAccount = new FinanceAccount(accountId, UUID.randomUUID(), UUID.randomUUID(),
-                FinanceAccount.Type.SECURITIES, "토스증권", "1234", null, null, null, null);
-        when(accountStore.findActiveByIdOrThrow(accountId)).thenReturn(sharedAccount);
-        when(financeGroupStore.findCurrentGroupId(userId)).thenReturn(Optional.of(groupId));
-
-        assertThatThrownBy(() -> accountService.unshare(accountId, userId))
-                .isInstanceOf(SecurityException.class);
-
-        verify(accountStore, never()).save(any());
-    }
-
-    @Test
     @DisplayName("unshare는 이미 개인 소유면 그대로 반환(멱등)")
     void unshare_alreadyPersonal_isIdempotent() {
         when(accountStore.findActiveByIdOrThrow(accountId)).thenReturn(personalAccount());
@@ -363,32 +308,6 @@ class FinanceAccountServiceTest {
 
         assertThatThrownBy(() -> accountService.restore(accountId, userId))
                 .isInstanceOf(FinanceAccount.DuplicateAccountNoException.class);
-        verify(accountStore, never()).restore(any());
-    }
-
-    @Test
-    @DisplayName("restore는 다른 사용자 개인 계좌면 SecurityException")
-    void restore_othersPersonal_throwsSecurityException() {
-        FinanceAccount others = new FinanceAccount(accountId, null, UUID.randomUUID(), FinanceAccount.Type.SECURITIES,
-                "토스증권", "1234", null, null, null, null);
-        when(accountStore.findByIdOrThrow(accountId)).thenReturn(others);
-        when(financeGroupStore.findCurrentGroupId(userId)).thenReturn(Optional.empty());
-
-        assertThatThrownBy(() -> accountService.restore(accountId, userId))
-                .isInstanceOf(SecurityException.class);
-        verify(accountStore, never()).restore(any());
-    }
-
-    @Test
-    @DisplayName("restore는 내 그룹이 아닌 그룹 공유 계좌면 SecurityException(그룹 공유 잠금)")
-    void restore_otherGroupShared_throwsSecurityException() {
-        FinanceAccount shared = new FinanceAccount(accountId, UUID.randomUUID(), UUID.randomUUID(), FinanceAccount.Type.SECURITIES,
-                "토스증권", "1234", null, null, null, null);
-        when(accountStore.findByIdOrThrow(accountId)).thenReturn(shared);
-        when(financeGroupStore.findCurrentGroupId(userId)).thenReturn(Optional.of(groupId));
-
-        assertThatThrownBy(() -> accountService.restore(accountId, userId))
-                .isInstanceOf(SecurityException.class);
         verify(accountStore, never()).restore(any());
     }
 

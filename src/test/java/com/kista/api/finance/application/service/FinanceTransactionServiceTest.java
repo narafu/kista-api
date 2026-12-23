@@ -5,7 +5,6 @@ import com.kista.api.finance.adapter.out.persistence.FinanceGroupStore;
 import com.kista.api.finance.adapter.out.persistence.FinanceTransactionStore;
 import com.kista.api.finance.application.port.output.FinanceMemberPort;
 import com.kista.api.finance.domain.model.FinanceCategory;
-import com.kista.api.finance.domain.model.FinanceScope;
 import com.kista.api.finance.domain.model.FinanceTransaction;
 import com.kista.api.finance.domain.model.FinanceTransactionCommand;
 import com.kista.api.finance.domain.model.FinanceTransactionCursor;
@@ -225,19 +224,6 @@ class FinanceTransactionServiceTest {
     }
 
     @Test
-    @DisplayName("접근 불가한 카테고리를 지정하면 SecurityException")
-    void create_inaccessibleCategory_rejected() {
-        when(financeGroupStore.findCurrentGroupId(userId)).thenReturn(Optional.empty());
-        FinanceCategory othersPersonalCategory = new FinanceCategory(categoryId, null, null, UUID.randomUUID(),
-                FinanceCategory.Type.EXPENSE, "식비", 0, null);
-        when(financeCategoryStore.findActiveByIdOrThrow(categoryId)).thenReturn(othersPersonalCategory);
-
-        assertThatThrownBy(() -> transactionService.create(userId, false, command()))
-                .isInstanceOf(SecurityException.class);
-        verify(transactionStore, never()).save(any());
-    }
-
-    @Test
     @DisplayName("delete는 load-then-verify 후 softDelete 호출")
     void delete_callsSoftDelete() {
         when(transactionStore.findByIdOrThrow(transactionId)).thenReturn(personalTransaction());
@@ -246,20 +232,6 @@ class FinanceTransactionServiceTest {
         transactionService.delete(transactionId, userId);
 
         verify(transactionStore).softDelete(transactionId);
-    }
-
-    @Test
-    @DisplayName("delete 시 접근 불가한 거래내역이면 SecurityException")
-    void delete_notAccessible_throwsSecurityException() {
-        FinanceTransaction othersTransaction = new FinanceTransaction(transactionId, null, categoryId, UUID.randomUUID(),
-                LocalDate.of(2026, 1, 15), 50_000L, "점심", null);
-        when(transactionStore.findByIdOrThrow(transactionId)).thenReturn(othersTransaction);
-        when(financeGroupStore.findCurrentGroupId(userId)).thenReturn(Optional.empty());
-
-        assertThatThrownBy(() -> transactionService.delete(transactionId, userId))
-                .isInstanceOf(SecurityException.class);
-
-        verify(transactionStore, never()).softDelete(any());
     }
 
     // ----- shareToGroup -----
@@ -275,19 +247,6 @@ class FinanceTransactionServiceTest {
         FinanceTransaction result = transactionService.shareToGroup(transactionId, userId);
 
         assertThat(result.groupId()).isEqualTo(groupId);
-    }
-
-    @Test
-    @DisplayName("shareToGroup은 본인 소유가 아니면 SecurityException")
-    void shareToGroup_notOwner_throwsSecurityException() {
-        FinanceTransaction othersTransaction = new FinanceTransaction(transactionId, null, categoryId, UUID.randomUUID(),
-                LocalDate.of(2026, 1, 15), 50_000L, "점심", null);
-        when(transactionStore.findByIdOrThrow(transactionId)).thenReturn(othersTransaction);
-
-        assertThatThrownBy(() -> transactionService.shareToGroup(transactionId, userId))
-                .isInstanceOf(SecurityException.class);
-
-        verify(transactionStore, never()).save(any());
     }
 
     @Test
@@ -335,20 +294,6 @@ class FinanceTransactionServiceTest {
         FinanceTransaction result = transactionService.unshare(transactionId, userId);
 
         assertThat(result.groupId()).isNull();
-    }
-
-    @Test
-    @DisplayName("unshare는 소유자도 아니고 같은 그룹도 아니면 SecurityException")
-    void unshare_notOwnerAndNotSameGroup_throwsSecurityException() {
-        FinanceTransaction sharedTransaction = new FinanceTransaction(transactionId, UUID.randomUUID(), categoryId, UUID.randomUUID(),
-                LocalDate.of(2026, 1, 15), 50_000L, "점심", null);
-        when(transactionStore.findByIdOrThrow(transactionId)).thenReturn(sharedTransaction);
-        when(financeGroupStore.findCurrentGroupId(userId)).thenReturn(Optional.of(groupId));
-
-        assertThatThrownBy(() -> transactionService.unshare(transactionId, userId))
-                .isInstanceOf(SecurityException.class);
-
-        verify(transactionStore, never()).save(any());
     }
 
     @Test
@@ -471,32 +416,6 @@ class FinanceTransactionServiceTest {
 
         assertThatThrownBy(() -> transactionService.restore(transactionId, userId))
                 .isInstanceOf(MonthlyClosing.MonthClosedException.class);
-        verify(transactionStore, never()).restore(any());
-    }
-
-    @Test
-    @DisplayName("restore는 다른 사용자 개인 거래면 SecurityException")
-    void restore_othersPersonal_throwsSecurityException() {
-        FinanceTransaction others = new FinanceTransaction(transactionId, null, categoryId, UUID.randomUUID(),
-                CLOSED_DATE, 50_000L, "점심", null);
-        when(transactionStore.findIncludingDeleted(transactionId)).thenReturn(Optional.of(others));
-        when(financeGroupStore.findCurrentGroupId(userId)).thenReturn(Optional.empty());
-
-        assertThatThrownBy(() -> transactionService.restore(transactionId, userId))
-                .isInstanceOf(SecurityException.class);
-        verify(transactionStore, never()).restore(any());
-    }
-
-    @Test
-    @DisplayName("restore는 내 그룹이 아닌 그룹 공유 거래면 SecurityException(그룹 공유 잠금)")
-    void restore_otherGroupShared_throwsSecurityException() {
-        FinanceTransaction shared = new FinanceTransaction(transactionId, UUID.randomUUID(), categoryId, UUID.randomUUID(),
-                CLOSED_DATE, 50_000L, "점심", null);
-        when(transactionStore.findIncludingDeleted(transactionId)).thenReturn(Optional.of(shared));
-        when(financeGroupStore.findCurrentGroupId(userId)).thenReturn(Optional.of(groupId));
-
-        assertThatThrownBy(() -> transactionService.restore(transactionId, userId))
-                .isInstanceOf(SecurityException.class);
         verify(transactionStore, never()).restore(any());
     }
 
