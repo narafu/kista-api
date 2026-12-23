@@ -2,7 +2,7 @@
 
 **목적: 각 PC가 자기 PC에서 한 작업을 직접 배포하되, 서로 충돌하지 않게 한다.**
 
-- 마지막 갱신: 2026-12-23 (아이맥, 통계 테스트 정리를 #6-0에 합침)
+- 마지막 갱신: 2026-12-23 (아이맥, 배치 알림 수정 2건을 #4-1과 #13에 합침)
 - 운영(origin/main): 83f6aa17e
 - 모든 PC가 함께 고치는 문서다. 자기 PC가 맡은 배포는 3절에 직접 추가하고 갱신한다.
 - 공개 저장소다. 계좌, 전략 ID, 보유 수량, 운영 조회 결과, 고치지 않은 결함의 자세한 내용은 적지 않는다.
@@ -68,7 +68,7 @@ ui 일정: kista-ui 저장소에서 같은 명령을 실행한다.
 | 3 | 12-24(목) 14:17 | 아이맥 | 예정 | fix/vr-sell-last-rung (21e8e37cb) | 03 없이 단독으로 나갈 수 있다. #11이 품고 있다. |
 | 3-1 | 12-24(목) 15:17 | 맥북 | 예정 | fix/finance-account-list-no-plain (2cdf233c1) | #1-2의 후속이다. 짝 ui(ui #0-1)는 12-23에 반영됐고, 그 전에 열린 화면이 정리될 시간을 하루 둔다. 매매와 무관하고 마이그레이션이 없다. API 스펙은 설명만 바뀐다. #3이 정상일 때만 낸다. |
 | 4 | 12-25(금) 10:17 | 아이맥 | 예정 | duet/fix/calendar-manual-open-vr-start의 a83b3acc4, 0212fe92c, 436ca162a, a1d497655만 | 03 없이 main에 올라가고, 그날 밤 미국이 휴장이다. |
-| 4-1 | 12-25(금) 11:47 | 아이맥 | 예정 | duet/fix/finance-review (67c46bc71) | 매매와 무관하고 마이그레이션이 없다. #2와 같은 파일을 고쳐 #2 뒤에, #4가 끝난 뒤 낸다. API 스펙이 바뀐다(필드 추가). 짝 ui는 이 배포 뒤에 나간다. 슬롯은 10:47에 deploy/1225-finance로 준비한다. |
+| 4-1 | 12-25(금) 11:47 | 아이맥 | 예정 | duet/fix/finance-review (67c46bc71), fix/trading-batch-failure-alert (651d3ef93), docs/06-t4-t7-design (9fe265ff9) | 매매와 무관하고 마이그레이션이 없다. #2와 같은 파일을 고쳐 #2 뒤에, #4가 끝난 뒤 낸다. API 스펙이 바뀐다(필드 추가). 짝 ui는 이 배포 뒤에 나간다. 슬롯은 10:47에 deploy/1225-finance로 준비한다. 651d3ef93은 배치 실패를 관리자에게 알리는 수정이라 #5부터 이어지는 매매 배포 전에 넣는다. 9fe265ff9는 문서뿐이다. |
 | 5 | 12-26(토) 07:23 | 아이맥 | 예정 | deploy/1229-03 (duet/refactor/03-strategy-axis-on-1230 b03695a13, duet/refactor/05-g-finish ba5b352ef 포함) | 03 전략 축 리팩토링이다. 뒤의 브랜치 대부분이 품고 있다. 12-25에 주문을 비교해 전 전략이 일치해야 나간다. 슬롯 SHA는 main 재병합으로 바뀐다. |
 | 5-1 | 12-26(토) 11:17 | 아이맥 | 예정 | duet/fix/auth-access-ttl (bf8b5547f) | #2-1을 품고 있다. **짝 ui(ui #8)가 먼저 운영에 나가야 한다.** 그때까지 나가지 않았으면 배포하지 않고 날짜를 다시 정한다. |
 | 6 | 12-28(월) 10:17 | 아이맥 | 예정 | duet/fix/stats-performance-review (39acf9919) | 03을 품고 있다. duet/refactor/13-u4-daily-cycle-book을 포함한다. 짝 ui가 있다. |
@@ -85,7 +85,7 @@ ui 일정: kista-ui 저장소에서 같은 명령을 실행한다.
 | 11 | 1-5(화) 10:17 | 아이맥 | 예정 | refactor/vr-build-orders-two-rules (a67360aef) | #3과 #9의 일부를 품고 있다. Boot 첫 관찰 뒤에 낸다. |
 | 12 | 1-5(화) 14:17 | 아이맥 | 예정 | fix/dca-review (f910ddaa5) | #8-2와 #9의 일부를 품고 있다. |
 | 12-1 | 1-6(수) 07:23 | 아이맥 | 예정 | refactor/r7-prep-on-1229-03 (a99e60e6f) | R7 준비 커밋이다. 이름 변경과 분리해 먼저 관찰한다. |
-| 13 | 1-7(목) 10:17 | 아이맥 | 예정 | fix/price-failure-followups (2d99275bc, fix/ledger-report-completeness cad2af093 포함) | fix/close-report-completeness와 duet/fix/ledger-unreported-days를 합친 브랜치다. #12 위에 있고 R7 전에 넣는다. |
+| 13 | 1-7(목) 10:17 | 아이맥 | 예정 | fix/manual-run-lock-alert (266ce855f, fix/price-failure-followups 2d99275bc와 fix/ledger-report-completeness cad2af093 포함) | fix/close-report-completeness와 duet/fix/ledger-unreported-days를 합친 브랜치다. #12 위에 있고 R7 전에 넣는다. |
 | 14 | 1-9(토) 10:17 | 아이맥 | 예정 | R7 패키지 루트 이름 변경 (브랜치 없음, 1-8에 main에서 생성) | 주말에 단독으로 내고 2거래일 관찰한다. |
 | 14-1 | 1-13(수) 10:17 | 아이맥 | 예정 | duet/fix/secret-storage (0b91076e9, 아이맥 로컬. 1-12에 새 main으로 옮겨 deploy/0113-secret으로 push하므로 SHA가 바뀐다) | 비밀값 보관 보강. 매매와 무관하고 마이그레이션, API 스펙 변경, 짝 ui가 없다. R7 관찰 뒤, #15 앞에 단독으로 낸다. |
 | 15 | 1-14(목) 10:17 | 아이맥 | 예정 | duet/fix/privacy-review-followups (cf7906505, duet/fix/privacy-valuation-and-budget 73292ba69 포함) | #8-1이 먼저 있어야 한다. R7 관찰이 끝난 뒤 새 패키지 이름에 맞춰 낸다. cf7906505는 백테스트와 모의계좌의 체결 판정만 바꾼다. |
@@ -97,7 +97,7 @@ ui 일정: kista-ui 저장소에서 같은 명령을 실행한다.
 ## 4. 따로 배포하지 않는 브랜치
 
 - **#9에 포함:** duet/fix/infinite-review, duet/fix/scheduler-failure-handling, fix/infinite-review-vr-pool-limit, fix/vr-pool-limit-and-cancelled-rungs, fix/vr-recap-keep-remaining-rungs, fix/trading-rerun-duplicate-legs, fix/trading-batch-lock-release
-- **#13에 포함:** fix/ledger-report-completeness, fix/close-report-completeness, duet/fix/ledger-unreported-days
+- **#13에 포함:** fix/price-failure-followups, fix/ledger-report-completeness, fix/close-report-completeness, duet/fix/ledger-unreported-days
 - **#17에 포함:** duet/chore/deps-after-boot-4.2, duet/test/07-t2-strategy-service-test. 번호 #15-1은 쓰지 않는다.
 - **다른 배포로 대신함:** dependabot 브랜치 2개. 자동 PR을 병합하면 main이 바뀌어 준비한 슬롯을 모두 다시 합쳐야 하므로 병합하지 않는다. 같은 갱신은 #10, #16, #17로 나간다.
 - **시험 통합:** duet/integ/merge-order-2026-12-23 (2e8bb198c). 배포하지 않고 충돌 해결만 참고한다. 병합 순서가 3절과 다르고 #7-1, #8-0, #13이 없다. #13의 충돌 해결은 cad2af093을 따른다. 수동 개장은 #4의 구현을 남긴다.
@@ -122,6 +122,8 @@ ui 일정: kista-ui 저장소에서 같은 명령을 실행한다.
 - **#14-1과 #2, #7-1, #8-0, #9, #11, #12, #13:** UserJpaRepository(#2), TelegramHttpClient와 테스트(나머지). #14-1을 옮길 때 푼다.
 - **#2-1과 #7-1, #8-0:** modules/api/user.md, modules/shared/platform.md. #14-1과는 flows.yml
 - **#6-0의 07-t4와 #1:** BenchmarkServiceTest. 07-t4가 지운 3건을 지우는 쪽으로 푼다. 같은 값은 BenchmarkComparisonBuilderTest가 지킨다.
+- **#4-1의 batch-failure-alert와 #4, #9, #11, #12, #13:** SchedulerNotifier(#4), SchedulerNotifierTest, modules/api/notify.md. 매매 잡은 FAILED만 알린다는 조건을 남기고 #4의 FAILURE_ONLY_JOBS는 지운다.
+- **#13의 manual-run-lock-alert와 #4:** TradingOpenScheduler.runNow. #4의 본문에 락을 얻지 못했을 때 알리는 줄만 더한다.
 - **#4-1과 #2:** FinanceCategoryService. #6과는 flows.yml
 - **#6-0과 #1-2, #3-1:** 텍스트 충돌은 없지만 컴파일이 깨진다. FinanceAccountService와 테스트의 accountPort를 accountStore로, financeGroupPort를 financeGroupStore로 바꾼다. #2와는 FinanceCategoryService와 테스트, #6과는 flows.yml과 decisions.md, #12-1과는 OpenApiSchemaNameCollisionTest가 충돌한다. #6-0 뒤에 가계부 포트(`*Port`)를 쓰는 새 코드는 `*Store`로 맞춘다.
 - **#17의 07-t2와 #7, #13, #15:** 모두 StrategyServiceTest를 고치지만 각각 시험 병합했을 때 충돌이 없었고 관련 테스트가 통과했다. 등록 테스트는 StrategyCreationServiceTest와 순수 규칙 테스트로 옮겨졌다.
