@@ -699,7 +699,7 @@ class FinanceCategoryServiceTest {
                 new FinanceCategory(UUID.randomUUID(), null, categoryId, null, FinanceCategory.Type.INCOME, "시스템하위", 1, null),
                 child(categoryId, userId, null, "내부업")));
 
-        assertThatThrownBy(() -> categoryService.deleteSystem(categoryId))
+        assertThatThrownBy(() -> categoryService.deleteSystem(adminId, categoryId))
                 .isInstanceOf(FinanceCategory.SubtreeConflictException.class)
                 .hasMessageContaining("내부업")
                 .hasMessageNotContaining("시스템하위");
