@@ -1,13 +1,14 @@
 package com.kista.tradingcore.notify.adapter.out.gateway;
 
 import com.kista.tradingcore.privacy.application.event.PrivacyAlertRaisedEvent;
+import com.kista.shared.platform.telegram.TelegramHttpClient;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.event.TransactionPhase;
 import org.springframework.transaction.event.TransactionalEventListener;
 
 // privacy가 발행하는 FIDA 기준 매매표 검증 경보를 구독해 TradingNotifyAdapter로 중계한다.
-// FIDA 수신은 트랜잭션 밖에서 발행하므로 fallbackExecution=true로 발행 시점에 동기 실행한다.
+// FIDA 수신은 트랜잭션 밖에서 차단은 발행 뒤 예외를 던지고 경고는 저장 뒤 발행하므로 fallbackExecution=true로 발행 시점에 동기 실행한다.
 // 관리자 수동 등록(AdminPrivacyTradeService)은 트랜잭션 안에서 발행하고, 차단이면 예외로 롤백돼 커밋 후 리스너가 돌지 않으므로 롤백 뒤 리스너를 따로 둔다.
 @Component
 @RequiredArgsConstructor
@@ -21,7 +22,7 @@ public class PrivacyAlertNotifier {
         if (event.severity() == PrivacyAlertRaisedEvent.Severity.BLOCKING) {
             notifyAdapter.notifyError(new RuntimeException(event.message()));
         } else {
-            notifyAdapter.notifyInfo(event.message());
+            notifyAdapter.notifyInfo(TelegramHttpClient.escapeHtml(event.message()));
         }
     }
 

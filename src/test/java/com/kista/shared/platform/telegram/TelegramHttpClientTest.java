@@ -1,16 +1,26 @@
 package com.kista.shared.platform.telegram;
 
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.client.MockRestServiceServer;
+import org.springframework.mock.http.client.MockClientHttpRequest;
+import org.springframework.test.web.client.ExpectedCount;
+import org.springframework.test.web.client.response.DefaultResponseCreator;
 import org.springframework.web.client.RestClient;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
+
+import java.util.concurrent.atomic.AtomicReference;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.content;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.requestTo;
 import static org.springframework.test.web.client.response.MockRestResponseCreators.withServerError;
+import static org.springframework.test.web.client.response.MockRestResponseCreators.withStatus;
 import static org.springframework.test.web.client.response.MockRestResponseCreators.withSuccess;
 
 class TelegramHttpClientTest {
@@ -18,11 +28,36 @@ class TelegramHttpClientTest {
     MockRestServiceServer server;
     TelegramHttpClient client;
 
+    final SimpleMeterRegistry meters = new SimpleMeterRegistry();
+
+    private TelegramHttpClient client(RestClient.Builder builder, String prefix) {
+        return new TelegramHttpClient(builder.build(), prefix, new TelegramProperties("admin", "admin-chat"), meters);
+    }
+
+    private double failures(String target, String reason) {
+        return meters.counter(TelegramHttpClient.FAILURE_COUNTER, "target", target, "reason", reason).count();
+    }
+
+    // 발송 본문을 잡아 둔다
+    private AtomicReference<JsonNode> captureBody() {
+        AtomicReference<JsonNode> body = new AtomicReference<>();
+        server.expect(requestTo("https://api.telegram.org/bottok/sendMessage")).andRespond(request -> {
+            body.set(new ObjectMapper().readTree(((MockClientHttpRequest) request).getBodyAsString()));
+            return withSuccess("{}", MediaType.APPLICATION_JSON).createResponse(request);
+        });
+        return body;
+    }
+
+    private static DefaultResponseCreator tooManyRequests(int retryAfter) {
+        return withStatus(HttpStatus.TOO_MANY_REQUESTS).contentType(MediaType.APPLICATION_JSON)
+                .body("{\"ok\":false,\"error_code\":429,\"parameters\":{\"retry_after\":" + retryAfter + "}}");
+    }
+
     @BeforeEach
     void setUp() {
         RestClient.Builder builder = RestClient.builder();
         server = MockRestServiceServer.bindTo(builder).build();
-        client = new TelegramHttpClient(builder.build());
+        client = client(builder, "");
     }
 
     @Test
@@ -41,7 +76,7 @@ class TelegramHttpClientTest {
     void 접두사가_있으면_sendMessage_본문_앞에_붙인다() {
         RestClient.Builder builder = RestClient.builder();
         server = MockRestServiceServer.bindTo(builder).build();
-        TelegramHttpClient local = new TelegramHttpClient(builder.build(), TelegramHttpClient.LOCAL_PREFIX);
+        TelegramHttpClient local = client(builder, TelegramHttpClient.LOCAL_PREFIX);
         server.expect(requestTo("https://api.telegram.org/bottok/sendMessage"))
                 .andExpect(content().string(org.hamcrest.Matchers.containsString("\"text\":\"[LOCAL] hi\"")))
                 .andRespond(withSuccess("{}", MediaType.APPLICATION_JSON));
@@ -147,5 +182,90 @@ class TelegramHttpClientTest {
     @Test
     void 오류_메시지가_없으면_빈_본문이다() {
         assertThat(TelegramHttpClient.userErrorText(null)).isEmpty();
+    }
+
+    @Test
+    void 실패는_대상과_이유별로_집계한다() {
+        server.expect(requestTo("https://api.telegram.org/bottok/sendMessage")).andRespond(withServerError());
+        server.expect(requestTo("https://api.telegram.org/botadmin/sendMessage"))
+                .andRespond(request -> { throw new java.net.SocketTimeoutException("Read timed out"); });
+
+        client.sendMessage("c1", "hi", "tok");
+        client.sendMessage("c1", "hi", "admin");
+
+        assertThat(failures("user", "500")).isEqualTo(1);
+        assertThat(failures("admin", "timeout")).isEqualTo(1);
+    }
+
+    @Test
+    void 짧은_429는_한_번_기다렸다_다시_보내고_실패로_세지_않는다() {
+        server.expect(requestTo("https://api.telegram.org/bottok/sendMessage")).andRespond(tooManyRequests(0));
+        server.expect(requestTo("https://api.telegram.org/bottok/sendMessage")).andRespond(withSuccess("{}", MediaType.APPLICATION_JSON));
+
+        client.sendMessage("c1", "hi", "tok");
+
+        server.verify();
+        assertThat(failures("user", "429")).isZero();
+    }
+
+    @Test
+    void 재시도도_429면_포기하고_한_번만_집계한다() {
+        server.expect(ExpectedCount.twice(), requestTo("https://api.telegram.org/bottok/sendMessage")).andRespond(tooManyRequests(0));
+
+        client.sendMessage("c1", "hi", "tok");
+
+        server.verify();
+        assertThat(failures("user", "429")).isEqualTo(1);
+    }
+
+    @Test
+    void 오래_기다려야_하는_429는_재시도하지_않는다() {
+        server.expect(ExpectedCount.once(), requestTo("https://api.telegram.org/bottok/sendMessage")).andRespond(tooManyRequests(6));
+
+        client.sendMessage("c1", "hi", "tok");
+
+        server.verify();
+        assertThat(failures("user", "429")).isEqualTo(1);
+    }
+
+    @Test
+    void 한도_안의_본문은_HTML_그대로_보낸다() {
+        AtomicReference<JsonNode> body = captureBody();
+
+        client.sendMessage("c1", "a".repeat(4_096), "tok");
+
+        assertThat(body.get().get("text").asString()).hasSize(4_096);
+        assertThat(body.get().get("parse_mode").asString()).isEqualTo("HTML");
+    }
+
+    @Test
+    void 한도를_넘으면_태그와_엔티티를_푼_평문_앞부분과_생략_길이를_보낸다() {
+        AtomicReference<JsonNode> body = captureBody();
+
+        client.sendMessage("c1", "<b>제목</b>&lt;" + "a".repeat(5_000), "tok");
+
+        String text = body.get().get("text").asString();
+        assertThat(text).startsWith("제목<a").endsWith("…(939자 생략)").hasSizeLessThanOrEqualTo(4_096);
+        assertThat(body.get().has("parse_mode")).isFalse();
+    }
+
+    @Test
+    void 태그를_지워_한도_안이면_생략_없이_평문으로_보낸다() {
+        AtomicReference<JsonNode> body = captureBody();
+
+        client.sendMessage("c1", "<b>" + "a".repeat(4_093) + "</b>", "tok");
+
+        assertThat(body.get().get("text").asString()).isEqualTo("a".repeat(4_093));
+        assertThat(body.get().has("parse_mode")).isFalse();
+    }
+
+    @Test
+    void 이모지_한가운데를_자르지_않는다() {
+        AtomicReference<JsonNode> body = captureBody();
+
+        client.sendMessage("c1", "a" + "😀".repeat(3_000), "tok");
+
+        String kept = body.get().get("text").asString().split("…")[0];
+        assertThat(Character.isLowSurrogate(kept.charAt(kept.length() - 1))).isTrue();
     }
 }

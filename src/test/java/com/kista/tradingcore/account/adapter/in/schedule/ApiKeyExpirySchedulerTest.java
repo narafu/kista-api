@@ -19,6 +19,7 @@ import java.util.List;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
@@ -57,6 +58,16 @@ class ApiKeyExpirySchedulerTest {
         ArgumentCaptor<ApiKeyExpiringEvent> ev = ArgumentCaptor.forClass(ApiKeyExpiringEvent.class);
         verify(publisher, times(3)).publishEvent(ev.capture());
         assertThat(ev.getAllValues()).extracting(ApiKeyExpiringEvent::daysLeft).containsExactly(30, 7, 0);
+    }
+
+    @Test
+    void 한_계좌의_알림_실패가_다음_계좌를_막지_않는다() {
+        when(accountPort.findAll()).thenReturn(List.of(account(now.plus(Duration.ofDays(30))), account(now)));
+        doThrow(new IllegalStateException("리스너 실패")).doNothing().when(publisher).publishEvent(any(ApiKeyExpiringEvent.class));
+
+        scheduler.publishDue();
+
+        verify(publisher, times(2)).publishEvent(any(ApiKeyExpiringEvent.class));
     }
 
     @Test

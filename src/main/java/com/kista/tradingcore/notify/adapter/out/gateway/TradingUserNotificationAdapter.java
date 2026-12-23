@@ -11,6 +11,7 @@ import com.kista.tradingcore.trading.domain.model.TradingUserProfile;
 import com.kista.tradingcore.account.application.event.ApiKeyExpiringEvent;
 import com.kista.tradingcore.trading.application.event.DcaRoundSkippedEvent;
 import com.kista.tradingcore.trading.application.event.PreOpenShortageWarningEvent;
+import com.kista.shared.kernel.NotificationType;
 import com.kista.shared.kernel.OrderDirection;
 import lombok.RequiredArgsConstructor;
 import org.springframework.context.ApplicationEventPublisher;
@@ -36,7 +37,7 @@ class TradingUserNotificationAdapter {
                 report.date(), TelegramHttpClient.escapeHtml(accountNickname),
                 report.strategyType().name(), report.ticker().name(),
                 report.totalBoughtUsd(), report.totalSoldUsd());
-        notify(profile, "매매 결산", text);
+        notify(profile, NotificationType.TRADING_ALERT, "매매 결산", text);
     }
 
     public void notifyCycleCompleted(TradingUserProfile profile, String accountNickname, StrategyType strategyType,
@@ -46,7 +47,7 @@ class TradingUserNotificationAdapter {
                 [%s] %s 사이클이 완료되었습니다.\n\
                 다음 사이클 정책: %s""".formatted(
                 TelegramHttpClient.escapeHtml(accountNickname), strategyType.name(), ticker.name(), cycleRestart.label());
-        notify(profile, "사이클 종료", text);
+        notify(profile, NotificationType.CYCLE_ALERT, "사이클 종료", text);
     }
 
     public void notifyNewCycleStarted(TradingUserProfile profile, String accountNickname, StrategyType strategyType,
@@ -56,7 +57,7 @@ class TradingUserNotificationAdapter {
                 [%s] %s 사이클이 시작되었습니다.\n\
                 투자금: $%.2f""".formatted(
                 TelegramHttpClient.escapeHtml(accountNickname), strategyType.name(), ticker.name(), initialDeposit);
-        notify(profile, "새 사이클 시작", text);
+        notify(profile, NotificationType.CYCLE_ALERT, "새 사이클 시작", text);
     }
 
     // 소액 시드로 새 사이클을 열 수 없어 전략이 자동 일시정지됨
@@ -67,7 +68,7 @@ class TradingUserNotificationAdapter {
                 [%s] %s 다음 사이클 투자금 $%.2f가 1주 가격 $%.2f보다 작아 새 사이클을 열지 않았습니다.\n\
                 재개해도 매수할 수 없으니 전략을 삭제하고 충분한 투자금으로 다시 등록해 주세요.""".formatted(
                 TelegramHttpClient.escapeHtml(accountNickname), strategyType.name(), ticker.name(), seed, price);
-        notify(profile, "전략 자동 일시정지", text);
+        notify(profile, NotificationType.PROBLEM_ALERT, "전략 자동 일시정지", text);
     }
 
     // 사이클 종료 뒤 다음 사이클을 여는 중 오류가 나 전략이 자동 일시정지됨 — 재개가 새 사이클 시작을 다시 시도한다
@@ -78,7 +79,7 @@ class TradingUserNotificationAdapter {
                 [%s] %s 사이클은 정상 종료됐지만 다음 사이클을 여는 중 오류가 나 전략을 일시정지했습니다.\n\
                 재개하면 새 사이클 시작을 다시 시도합니다(남은 원장이 1주 가격보다 작으면 재개되지 않습니다).""".formatted(
                 TelegramHttpClient.escapeHtml(accountNickname), strategyType.name(), ticker.name());
-        notify(profile, "전략 자동 일시정지", text);
+        notify(profile, NotificationType.PROBLEM_ALERT, "전략 자동 일시정지", text);
     }
 
     // failedCount>0: 증권사 잔고·수량 부족 거절 건수(direction 방향), 0: 전략 원장 상한 거절(BUY)
@@ -87,7 +88,7 @@ class TradingUserNotificationAdapter {
         String account = TelegramHttpClient.escapeHtml(accountNickname);
         // SELL 거절은 판매 가능 수량 부족 — 예수금이 아니라 보유 수량 확인을 안내한다
         if (failedCount > 0 && direction == OrderDirection.SELL) {
-            notify(profile, "보유 수량 부족", "⚠️ <b>증권사 판매 가능 수량 부족</b> — %s %s %s 매도 %d건 실패%s. 보유 수량 확인 바랍니다.".formatted(
+            notify(profile, NotificationType.PROBLEM_ALERT, "보유 수량 부족", "⚠️ <b>증권사 판매 가능 수량 부족</b> — %s %s %s 매도 %d건 실패%s. 보유 수량 확인 바랍니다.".formatted(
                     account, ticker.name(), strategyType.name(), failedCount, partiallyPlaced ? " (일부 접수)" : ""));
             return;
         }
@@ -97,27 +98,19 @@ class TradingUserNotificationAdapter {
                         account, ticker.name(), strategyType.name(), failedCount, partiallyPlaced ? " (일부 접수)" : "")
                 : "⚠️ <b>전략 원장 예수금 부족</b> — %s %s %s 오늘 매수 주문을 내지 않았습니다.".formatted(
                         account, ticker.name(), strategyType.name());
-        notify(profile, "예수금 부족", text);
+        notify(profile, NotificationType.PROBLEM_ALERT, "예수금 부족", text);
     }
 
     public void notifyError(TradingUserProfile profile, Exception e) {
-        notify(profile, "매매 오류 발생", "⚠️ <b>매매 오류 발생</b>\n" + TelegramHttpClient.userErrorText(e.getMessage()));
-    }
-
-    public void notifyBatchInterrupted(TradingUserProfile profile, String accountNickname) {
-        String text = """
-                ⏸️ <b>매매 일시 중단</b> — %s\n\
-                시스템 재배포로 오늘 매매가 일시 중단됐습니다. 잠시 후 자동 재시도되거나, 필요 시 관리자에게 문의해주세요.""".formatted(
-                TelegramHttpClient.escapeHtml(accountNickname));
-        notify(profile, "매매 일시 중단", text);
+        notify(profile, NotificationType.PROBLEM_ALERT, "매매 오류 발생", "⚠️ <b>매매 오류 발생</b>\n" + TelegramHttpClient.userErrorText(e.getMessage()));
     }
 
     public void notifyMarketOpen(TradingUserProfile profile) {
-        notify(profile, "장 개시", "🟢 미국 장이 열렸습니다.");
+        notify(profile, NotificationType.MARKET_ALERT, "장 개시", "🟢 미국 장이 열렸습니다.");
     }
 
     public void notifyMarketClose(TradingUserProfile profile) {
-        notify(profile, "장 마감", "🔴 미국 장이 마감되었습니다.");
+        notify(profile, NotificationType.MARKET_ALERT, "장 마감", "🔴 미국 장이 마감되었습니다.");
     }
 
     // DCA 회차 미주문 사용자 알림
@@ -130,7 +123,7 @@ class TradingUserNotificationAdapter {
                 사유: %s%s""".formatted(
                 TelegramHttpClient.escapeHtml(e.accountNickname()), e.ticker().name(), direction, rule, e.tradeDate(), e.reason().getLabel(),
                 e.detail() == null ? "" : " — " + TelegramHttpClient.escapeHtml(e.detail()));
-        notify(profile, "DCA 미주문", text);
+        notify(profile, NotificationType.CYCLE_ALERT, "DCA 미주문", text);
     }
 
     // API 키 만료 임박·당일 알림
@@ -144,7 +137,7 @@ class TradingUserNotificationAdapter {
         if (e.broker().getApiKeyExpirySource() == ApiKeyExpirySource.ESTIMATED) {
             text += " 실제 만료일과 다르면 계좌 설정에서 고칠 수 있습니다.";
         }
-        notify(profile, "API 키 만료", text);
+        notify(profile, NotificationType.API_KEY_ALERT, "API 키 만료", text);
     }
 
     public void notifyPreOpenShortage(TradingUserProfile profile, PreOpenShortageWarningEvent e) {
@@ -160,19 +153,16 @@ class TradingUserNotificationAdapter {
                 %s\n\
                 개장 전에 예수금·보유 수량 확인 바랍니다.""".formatted(
                 TelegramHttpClient.escapeHtml(e.accountNickname()), e.tradeDate(), lines);
-        notify(profile, "개장 전 부족 경고", text);
+        notify(profile, NotificationType.PROBLEM_ALERT, "개장 전 부족 경고", text);
     }
 
     // 계좌 닉네임(사용자 입력)·DCA 사유 상세("주문가능금액 < 1주 캡가" 등)는 parse_mode=HTML이라 이스케이프 — 미이스케이프 '<'·'&'는 텔레그램 400으로 알림 유실
     // 텔레그램 직접 발송 + FCM은 root PushNotificationRequestedListener(동기 이벤트)에 위임
-    private void notify(TradingUserProfile profile, String title, String text) {
+    // 알림 유형 설정은 여기서만 확인한다 — 끄면 텔레그램·푸시가 함께 멈춘다
+    private void notify(TradingUserProfile profile, NotificationType type, String title, String text) {
+        if (!profile.isNotificationEnabled(type)) return;
         sendIfLinked(profile, text);
-        eventPublisher.publishEvent(new UserPushNotificationRequestedEvent(profile.userId(), title, toPlainText(text)));
-    }
-
-    // FCM은 HTML을 렌더링하지 않는다 — 텔레그램용 태그를 지우고 엔티티를 되돌린다(&amp;는 마지막에 — 이중 해제 방지)
-    static String toPlainText(String html) {
-        return html.replaceAll("<[^>]+>", "").replace("&lt;", "<").replace("&gt;", ">").replace("&amp;", "&");
+        eventPublisher.publishEvent(new UserPushNotificationRequestedEvent(profile.userId(), title, TelegramHttpClient.toPlainText(text)));
     }
 
     private void sendIfLinked(TradingUserProfile profile, String text) {

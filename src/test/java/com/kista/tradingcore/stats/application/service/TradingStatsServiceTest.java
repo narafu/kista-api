@@ -895,7 +895,7 @@ class TradingStatsServiceTest {
     }
 
     private static TradingReportReadyEvent reportEvent(UUID userId) {
-        return new TradingReportReadyEvent(userId, ACCOUNT_ID, STRATEGY_ID, "계좌", null, List.of(), true);
+        return new TradingReportReadyEvent(userId, ACCOUNT_ID, STRATEGY_ID, "계좌", null, List.of());
     }
 
     @Test

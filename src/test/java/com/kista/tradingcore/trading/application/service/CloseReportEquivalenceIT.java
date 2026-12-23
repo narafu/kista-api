@@ -252,7 +252,7 @@ class CloseReportEquivalenceIT {
             "s0 c0 AT_CLOSE SELL LOC INFINITE_LOC_SELL price=21.87 qty=25 PARTIALLY_FILLED filled=12@21.87 submitted=true",
             "s0 c0 AT_OPEN SELL LIMIT INFINITE_LIMIT_SELL price=23 qty=25 PARTIALLY_FILLED filled=12@23 submitted=true");
     private static final List<String> INFINITE_EVENTS = with(MARKET_CLOSE,
-            "TradingReportReadyEvent bought=546.57 sold=538.44 legs=7 enabled=true",
+            "TradingReportReadyEvent bought=546.57 sold=538.44 legs=7",
             REPORT_PUSH);
 
     @Test
@@ -275,7 +275,7 @@ class CloseReportEquivalenceIT {
                         "s0 c0 pos deposit=554 holdings=380 avg=24 close=20.2 reverse=false"),
                 List.of(
                         "s0 c0 AT_CLOSE SELL MOC REVERSE_INFINITE_MOC_SELL price=0 qty=40 PARTIALLY_FILLED filled=20@20.2 submitted=true"),
-                with(MARKET_CLOSE, "TradingReportReadyEvent bought=0 sold=404.00 legs=1 enabled=true", REPORT_PUSH));
+                with(MARKET_CLOSE, "TradingReportReadyEvent bought=0 sold=404.00 legs=1", REPORT_PUSH));
     }
 
     // VR — 사이클 시작 14일 전·2주 간격이라 오늘이 롤오버 도래일, AT_OPEN 사다리 매수 10주 @19.80 선접수
@@ -302,7 +302,7 @@ class CloseReportEquivalenceIT {
                         "s0 c0 AT_OPEN BUY LIMIT VR_BUY_01 price=19.8 qty=10 FILLED filled=10@19.8 submitted=true"),
                 with(MARKET_CLOSE,
                         "NewCycleStartedEvent NewCycleStartedEvent[userId=<id>, accountId=<id>, accountNickname=동등성IT, strategyType=VR, ticker=TQQQ, initialDeposit=4802.00]",
-                        "TradingReportReadyEvent bought=198.00 sold=0 legs=1 enabled=true",
+                        "TradingReportReadyEvent bought=198.00 sold=0 legs=1",
                         REPORT_PUSH,
                         "UserPushNotificationRequestedEvent UserPushNotificationRequestedEvent[userId=<id>, title=새 사이클 시작"));
     }
@@ -321,7 +321,7 @@ class CloseReportEquivalenceIT {
                         "s0 c0 pos deposit=6075 holdings=50 avg=19.5 close=20.2 reverse=null"),
                 List.of(
                         "s0 c0 AT_CLOSE SELL LOC PRIVACY_SELL_01 price=21.5 qty=100 PARTIALLY_FILLED filled=50@21.5 submitted=true"),
-                with(MARKET_CLOSE, "TradingReportReadyEvent bought=0 sold=1075.00 legs=1 enabled=true", REPORT_PUSH));
+                with(MARKET_CLOSE, "TradingReportReadyEvent bought=0 sold=1075.00 legs=1", REPORT_PUSH));
     }
 
     // 주식 DCA — 매일 MOC 500달러 매수: 수량은 현재가 20.40 기준 내림 24주, 주문가는 캡 21.42. 확정 종가 20.20에 전량 체결
@@ -337,7 +337,7 @@ class CloseReportEquivalenceIT {
                         "s0 c0 pos deposit=2515.2 holdings=34 avg=20.14 close=20.2 reverse=null"),
                 List.of(
                         "s0 c0 AT_CLOSE BUY MOC DCA_" + DCA_RULE_KEY + " price=21.42 qty=24 FILLED filled=24@20.2 submitted=true"),
-                with(MARKET_CLOSE, "TradingReportReadyEvent bought=484.80 sold=0 legs=1 enabled=true", REPORT_PUSH));
+                with(MARKET_CLOSE, "TradingReportReadyEvent bought=484.80 sold=0 legs=1", REPORT_PUSH));
     }
 
     // 정지 전략 — 당일 접수 주문 보유. 정지 전략만 있으면 placeClose는 PLACED만 기록하고 reportClose가 리포트한다(마감 알림 없음)
@@ -359,7 +359,7 @@ class CloseReportEquivalenceIT {
                 List.of(
                         "s0 c0 AT_CLOSE BUY LOC INFINITE_EARLY_AVG_BUY price=19.5 qty=10 FILLED filled=10@19.5 submitted=true",
                         "s0 c0 AT_CLOSE SELL LOC INFINITE_LOC_SELL price=21.87 qty=25 PARTIALLY_FILLED filled=12@21.87 submitted=true"),
-                List.of("TradingReportReadyEvent bought=195.00 sold=262.44 legs=2 enabled=true", REPORT_PUSH));
+                List.of("TradingReportReadyEvent bought=195.00 sold=262.44 legs=2", REPORT_PUSH));
     }
 
     // (a) PRIVACY 기준표가 장전 가드(MISSING_SELL)로 비워지는 날 — 선접수 SELL 100주 전량 체결로 청산 → 재투자 0% 로테이션.
@@ -390,7 +390,7 @@ class CloseReportEquivalenceIT {
                         "TradingErrorEvent admin " + guard,
                         "CycleCompletedEvent CycleCompletedEvent[userId=<id>, accountId=<id>, accountNickname=동등성IT, strategyType=PRIVACY, ticker=SOXL, cycleRestart=CycleRestartPolicy[autoStart=true, reinvestPercent=0]]",
                         "NewCycleStartedEvent NewCycleStartedEvent[userId=<id>, accountId=<id>, accountNickname=동등성IT, strategyType=PRIVACY, ticker=SOXL, initialDeposit=7100.00]",
-                        "TradingReportReadyEvent bought=0 sold=2100.00 legs=1 enabled=true",
+                        "TradingReportReadyEvent bought=0 sold=2100.00 legs=1",
                         REPORT_PUSH,
                         "UserPushNotificationRequestedEvent UserPushNotificationRequestedEvent[userId=<id>, title=사이클 종료",
                         "UserPushNotificationRequestedEvent UserPushNotificationRequestedEvent[userId=<id>, title=새 사이클 시작"));
@@ -578,7 +578,7 @@ class CloseReportEquivalenceIT {
                         "s0 c0 pos deposit=8000 holdings=100 avg=19.5 close=20 reverse=false",
                         "s0 c0 pos deposit=8276 holdings=88 avg=19.5 close=20.2 reverse=false"),
                 with(plannedOnly, "s0 c0 AT_OPEN SELL LIMIT INFINITE_LIMIT_SELL price=23 qty=25 PARTIALLY_FILLED filled=12@23 submitted=true"),
-                with(MARKET_CLOSE, with(placementErrors, "TradingReportReadyEvent bought=0 sold=276.00 legs=1 enabled=true", REPORT_PUSH).toArray(String[]::new)));
+                with(MARKET_CLOSE, with(placementErrors, "TradingReportReadyEvent bought=0 sold=276.00 legs=1", REPORT_PUSH).toArray(String[]::new)));
     }
 
     private UUID infiniteWithOpenSell(boolean reverse, String deposit, String holdings, String avg) {
@@ -667,7 +667,7 @@ class CloseReportEquivalenceIT {
     private String normalize(Object event) {
         String body = switch (event) {
             case TradingReportReadyEvent e -> "bought=" + e.report().totalBoughtUsd() + " sold=" + e.report().totalSoldUsd()
-                    + " legs=" + e.executions().size() + " enabled=" + e.reportEnabled();
+                    + " legs=" + e.executions().size();
             case TradingErrorEvent e -> (e.userId() == null ? "admin " : "user ") + e.message();
             default -> event.toString();
         };

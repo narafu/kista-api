@@ -1,27 +1,48 @@
 package com.kista.tradingcore.notify.adapter.out.gateway;
 
 import org.springframework.context.ApplicationEventPublisher;
+import com.kista.shared.kernel.Broker;
+import com.kista.shared.kernel.DcaSkipReason;
+import com.kista.shared.kernel.NotificationType;
 import com.kista.shared.kernel.NotificationChannel;
 import com.kista.shared.kernel.OrderDirection;
 import com.kista.shared.platform.telegram.TelegramHttpClient;
+import com.kista.shared.platform.telegram.TelegramProperties;
 import com.kista.shared.kernel.StrategyTicker;
 import com.kista.shared.kernel.StrategyType;
 import com.kista.shared.kernel.UserPushNotificationRequestedEvent;
+import com.kista.tradingcore.account.application.event.ApiKeyExpiringEvent;
+import com.kista.tradingcore.trading.application.event.DcaRoundSkippedEvent;
+import com.kista.tradingcore.trading.application.event.PreOpenShortageWarningEvent;
+import com.kista.tradingcore.trading.domain.model.CycleRestartPolicy;
+import com.kista.tradingcore.trading.domain.model.TradingReport;
 import com.kista.tradingcore.trading.domain.model.TradingUserProfile;
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.mockito.Answers;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.web.client.RestClient;
 
+import java.math.BigDecimal;
+import java.time.LocalDate;
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.function.BiConsumer;
+import java.util.stream.Stream;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.contains;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 
@@ -43,7 +64,8 @@ class TradingUserNotificationAdapterTest {
 
     @BeforeEach
     void setUp() {
-        TelegramHttpClient httpClient = new TelegramHttpClient(restClient);
+        TelegramHttpClient httpClient = new TelegramHttpClient(restClient, "",
+                new TelegramProperties("admin-token", "admin-chat"), new SimpleMeterRegistry());
         adapter = new TradingUserNotificationAdapter(httpClient, pushNotificationPublisher);
     }
 
@@ -192,5 +214,49 @@ class TradingUserNotificationAdapterTest {
         // 사용자는 오류 로그를 볼 수 없다
         verify(pushNotificationPublisher).publishEvent(new UserPushNotificationRequestedEvent(USER_ID, "매매 오류 발생",
                 "⚠️ 매매 오류 발생\n" + "y".repeat(500) + "…(9500자 생략)"));
+    }
+
+    // 알림마다 속한 유형 — 새 알림을 어댑터에 추가하면 여기에도 한 줄 추가한다
+    static Stream<Arguments> alerts() {
+        var report = new TradingReport(LocalDate.of(2026, 10, 14), StrategyType.INFINITE, StrategyTicker.SOXL, BigDecimal.ONE, BigDecimal.ZERO);
+        var skipped = new DcaRoundSkippedEvent(UUID.randomUUID(), "계좌", StrategyTicker.UPRO, 2, OrderDirection.BUY,
+                LocalDate.of(2026, 10, 14), DcaSkipReason.NO_HOLDINGS, null);
+        var expiring = new ApiKeyExpiringEvent(USER_ID, UUID.randomUUID(), "계좌", Broker.TOSS, LocalDate.of(2026, 10, 14), 7);
+        var shortage = new PreOpenShortageWarningEvent(USER_ID, "계좌", LocalDate.of(2026, 10, 14), List.of());
+        return Stream.of(
+                alert("매매 결산", NotificationType.TRADING_ALERT, (a, p) -> a.notifyTradingReport(p, "계좌", report)),
+                alert("사이클 종료", NotificationType.CYCLE_ALERT, (a, p) -> a.notifyCycleCompleted(p, "계좌", StrategyType.INFINITE, StrategyTicker.SOXL, CycleRestartPolicy.STOP)),
+                alert("새 사이클 시작", NotificationType.CYCLE_ALERT, (a, p) -> a.notifyNewCycleStarted(p, "계좌", StrategyType.INFINITE, StrategyTicker.SOXL, BigDecimal.TEN)),
+                alert("DCA 미주문", NotificationType.CYCLE_ALERT, (a, p) -> a.notifyDcaRoundSkipped(p, skipped)),
+                alert("시드 부족 자동 일시정지", NotificationType.PROBLEM_ALERT, (a, p) -> a.notifyStrategyAutoPaused(p, "계좌", StrategyType.INFINITE, StrategyTicker.SOXL, BigDecimal.ONE, BigDecimal.TEN)),
+                alert("사이클 전환 실패", NotificationType.PROBLEM_ALERT, (a, p) -> a.notifyCycleRotationFailed(p, "계좌", StrategyType.INFINITE, StrategyTicker.SOXL)),
+                alert("예수금 부족", NotificationType.PROBLEM_ALERT, (a, p) -> a.notifyInsufficientBalance(p, "계좌", StrategyType.INFINITE, StrategyTicker.SOXL, 1, false, OrderDirection.BUY)),
+                alert("보유 수량 부족", NotificationType.PROBLEM_ALERT, (a, p) -> a.notifyInsufficientBalance(p, "계좌", StrategyType.INFINITE, StrategyTicker.SOXL, 1, false, OrderDirection.SELL)),
+                alert("매매 오류", NotificationType.PROBLEM_ALERT, (a, p) -> a.notifyError(p, new IllegalStateException("오류"))),
+                alert("개장 전 부족 경고", NotificationType.PROBLEM_ALERT, (a, p) -> a.notifyPreOpenShortage(p, shortage)),
+                alert("API 키 만료", NotificationType.API_KEY_ALERT, (a, p) -> a.notifyApiKeyExpiring(p, expiring)),
+                alert("장 개시", NotificationType.MARKET_ALERT, TradingUserNotificationAdapter::notifyMarketOpen),
+                alert("장 마감", NotificationType.MARKET_ALERT, TradingUserNotificationAdapter::notifyMarketClose));
+    }
+
+    private static Arguments alert(String name, NotificationType type, BiConsumer<TradingUserNotificationAdapter, TradingUserProfile> send) {
+        return Arguments.of(name, type, send);
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("alerts")
+    void 자기_유형을_껐을_때만_텔레그램과_푸시가_함께_멈춘다(String name, NotificationType own,
+                                             BiConsumer<TradingUserNotificationAdapter, TradingUserProfile> send) {
+        for (NotificationType off : NotificationType.values()) {
+            TelegramHttpClient telegram = mock(TelegramHttpClient.class);
+            ApplicationEventPublisher push = mock(ApplicationEventPublisher.class);
+
+            send.accept(new TradingUserNotificationAdapter(telegram, push),
+                    new TradingUserProfile(USER_ID, Map.of(off, false), "bot-token", "chat-123"));
+
+            int expected = off == own ? 0 : 1;
+            verify(telegram, times(expected)).sendMessage(any(), any(), any());
+            verify(push, times(expected)).publishEvent(any(UserPushNotificationRequestedEvent.class));
+        }
     }
 }

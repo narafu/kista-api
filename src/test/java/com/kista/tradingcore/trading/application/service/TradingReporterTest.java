@@ -17,7 +17,6 @@ import com.kista.tradingcore.trading.domain.model.BatchContext;
 import com.kista.tradingcore.trading.domain.model.Strategy;
 import com.kista.tradingcore.trading.domain.model.StrategyCycle;
 import com.kista.shared.kernel.StrategyTicker;
-import com.kista.shared.kernel.NotificationType;
 import com.kista.tradingcore.trading.domain.model.TradingUserProfile;
 import com.kista.tradingcore.trading.application.event.TradingErrorEvent;
 import com.kista.tradingcore.trading.application.port.output.OrderPort;
@@ -38,7 +37,6 @@ import org.springframework.context.ApplicationEventPublisher;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.List;
-import java.util.Map;
 import java.util.UUID;
 
 import static com.kista.tradingcore.support.TradingFixtures.aStrategy;
@@ -94,7 +92,6 @@ class TradingReporterTest {
         lenient().when(brokerOrderPort.cancel(any(), any())).thenReturn(CancelOutcome.CANCELLED); // 기본: 취소 접수
         reporter = new TradingReporter(executionPort, brokerOrderPort, orderPort,
                 cyclePositionPersistor, eventPublisher, Clock.fixed(TODAY.atTime(6, 20).atZone(TimeZones.KST).toInstant(), TimeZones.KST));
-        // TRADING_ALERT 기본 활성 — USER/TOSS_USER 모두 notificationPrefs 비어있어 isNotificationEnabled()가 true 반환
     }
 
     // PLACED 주문 픽스처 — id·externalOrderId 지정 (Toss 계좌/사이클 기준)
@@ -186,20 +183,6 @@ class TradingReporterTest {
 
         verify(orderPort).markCancelled(orderId);
         verify(orderPort, never()).markFilled(any(), any(BigDecimal.class), any(), any());
-    }
-
-    @Test
-    void TRADING_ALERT_비활성이면_리포트를_발송하지_않는다() {
-        TradingUserProfile mutedProfile = new TradingUserProfile(USER.userId(),
-                Map.of(NotificationType.TRADING_ALERT, false), null, null);
-        BatchContext mutedCtx = new BatchContext(STRATEGY, CYCLE, ACCOUNT, mutedProfile);
-        when(executionPort.getExecutions(TODAY, TODAY, StrategyTicker.SOXL, ACCOUNT_REF)).thenReturn(List.of());
-
-        reporter.recordAndNotify(TODAY, mutedCtx, BALANCE, CLOSE, List.of(), null);
-
-        ArgumentCaptor<TradingReportReadyEvent> captor = ArgumentCaptor.forClass(TradingReportReadyEvent.class);
-        verify(eventPublisher).publishEvent(captor.capture());
-        assertThat(captor.getValue().reportEnabled()).isFalse();
     }
 
     @Test
