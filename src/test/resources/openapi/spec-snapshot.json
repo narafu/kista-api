@@ -2967,7 +2967,7 @@
       "FinanceAccountResponse" : {
         "properties" : {
           "accountNo" : {
-            "description" : "전체 계좌번호. 목록에서는 곧 빠지므로 수정 화면은 단건 조회로 받는다",
+            "description" : "전체 계좌번호. 목록에서는 항상 null이고 단건 조회와 쓰기 응답에만 있다",
             "type" : [ "string", "null" ]
           },
           "accountNoMasked" : {

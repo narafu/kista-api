@@ -33,7 +33,7 @@ public class FinanceAccountController {
     public Items<FinanceAccountResponse> list(
             @AuthenticationPrincipal UUID userId) {
         return Items.of(financeAccountService.list(userId).stream()
-                .map(FinanceAccountResponse::from)
+                .map(FinanceAccountResponse::forList)
                 .toList());
     }
 

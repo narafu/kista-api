@@ -12,7 +12,7 @@
 
 ### 계좌번호 노출
 - 화면 표시는 `accountNoMasked`, 전체 번호는 단건 `GET /api/finance/accounts/{id}`로 받는다. 단건 권한은 수정과 같다(내 개인 계좌 또는 현재 그룹 공유 계좌)
-- 목록의 `accountNo` 평문은 kista-ui가 단건 조회로 옮길 때까지만 둔다. UI 전환 배포 뒤 목록에서 null로 바꾼다(먼저 빼면 수정 창이 빈 번호를 저장해 지운다)
+- 전체 번호 `accountNo`는 단건·쓰기 응답에만 싣고 목록은 null이다(`FinanceAccountResponse.forList`). PUT에서 `accountNo`를 생략하면 번호가 지워지므로 수정 화면은 목록 값이 아니라 단건 조회 값으로 채운다
 
 ### 일괄 등록
 - 항목은 단건 요청 DTO를 그대로 쓴다. 요청 검증에 걸리면 전체 400, 그 뒤는 항목마다 독립 처리한다
