@@ -1,6 +1,5 @@
 package com.kista.tradingcore.trading.adapter.in.web.dto;
 
-import com.kista.tradingcore.calendar.domain.model.DstInfo;
 import com.fasterxml.jackson.annotation.JsonInclude;
 import com.kista.tradingcore.trading.domain.model.Strategy;
 import com.kista.tradingcore.trading.domain.model.StrategyAction;
@@ -10,7 +9,6 @@ import io.swagger.v3.oas.annotations.media.Schema;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
-import java.time.ZonedDateTime;
 import java.util.List;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
@@ -54,7 +52,7 @@ public record TradingCycleResponse(
         boolean cycleInProgress,
         @Schema(description = "최신 포지션 장부 예수금 (계좌 통화 USD, 포지션 없으면 null) — 투자금 인출 최대 기준(체결 전·장중 취소된 매수 주문 금액은 인출 시 추가로 제외)", example = "1500.00")
         @Nullable BigDecimal ledgerDeposit,
-        @Schema(description = "등록 응답 전용 — 오늘 시작인데 오늘 개장 배치 이후 등록돼 오늘 밤 장 시작 주문(INFINITE 지정가 매도·VR 사다리)이 자동 생성되지 않으면 true(PRIVACY는 항상 false, 미국 휴장일엔 거짓 양성 가능). 등록 외 응답에선 생략")
+        @Schema(description = "등록 응답 전용 — 오늘 시작인데 오늘 개장 배치 이후 등록돼 오늘 밤 장 시작 주문(INFINITE 지정가 매도·VR 사다리)이 자동 생성되지 않으면 true(PRIVACY·DCA, 그날 밤이 휴장이거나 시장 일정을 읽지 못하면 false). 등록 외 응답에선 생략")
         @JsonInclude(JsonInclude.Include.NON_NULL)
         @Nullable Boolean todayOpenBatchMissed,
         @Schema(description = "지금 가능한 전략 행위 (enum 선언순). allowedActions ∪ blockedActions[].action = 이 전략 종류가 지원하는 행위 전체 — 둘 다에 없으면 미지원. 마감 리포트 창·종료 전 당일 주문 마감 반영·재개 시 원장 부족은 판정하지 않아 요청 시 거절될 수 있다")
@@ -122,10 +120,6 @@ public record TradingCycleResponse(
     }
 
     public static TradingCycleResponse from(StrategyDetail detail) {
-        return of(detail, null);
-    }
-
-    private static TradingCycleResponse of(StrategyDetail detail, Boolean todayOpenBatchMissed) {
         Strategy c = detail.strategy();
         StrategyActionJudgment actions = StrategyActionJudgment.of(detail); // 이미 조립된 상세만으로 판정 — 추가 조회 없음
         return new TradingCycleResponse(
@@ -144,16 +138,9 @@ public record TradingCycleResponse(
                 detail.dca() != null ? DcaResponse.from(detail.dca()) : null,
                 detail.cycleInProgress(),
                 detail.ledgerDeposit(),
-                todayOpenBatchMissed,
+                detail.todayOpenBatchMissed(),
                 actions.allowed(),
                 actions.blocked().stream().map(b -> new BlockedAction(b.action(), b.reason())).toList()
         );
-    }
-
-    // 등록 응답 — 오늘 개장 배치 이후 등록 여부를 함께 싣는다(판정 SSOT는 DstInfo). 동작은 바꾸지 않고 안내만 —
-    // 그날 AT_OPEN 주문은 이번 개장 배치가 이미 지나 자동 접수되지 않는다
-    public static TradingCycleResponse forRegistration(StrategyDetail detail, ZonedDateTime nowKst) {
-        return of(detail,
-                !detail.strategy().isPrivacy() && !detail.strategy().isDca() && DstInfo.openBatchMissedAt(detail.startDate(), nowKst)); // PRIVACY는 AT_OPEN 주문이 없고 DCA는 자체 판정 기준이 있어 해당 없음
     }
 }

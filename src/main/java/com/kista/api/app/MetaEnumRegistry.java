@@ -22,7 +22,6 @@ import com.kista.shared.kernel.DcaOperator;
 import com.kista.shared.kernel.DcaShortfallPolicy;
 import com.kista.shared.kernel.DcaSizingType;
 import com.kista.shared.kernel.DcaSkipReason;
-import com.kista.tradingcore.calendar.domain.model.MarketSession;
 import com.kista.shared.kernel.NotificationChannel;
 import com.kista.shared.kernel.NotificationType;
 import com.kista.shared.kernel.OrderDirection;
@@ -98,7 +97,6 @@ public final class MetaEnumRegistry {
             new Spec<>("apiKeyExpirySources", ApiKeyExpirySource.class, ApiKeyExpirySource::getLabel),
             new Spec<>("notificationChannels", NotificationChannel.class, NotificationChannel::getLabel),
             new Spec<>("notificationTypes", NotificationType.class, NotificationType::getLabel),
-            new Spec<>("marketSessions", MarketSession.class, MarketSession::getLabel),
             new Spec<>("benchmarkAssetTypes", BenchmarkAssetType.class, BenchmarkAssetType::getLabel),
             new Spec<>("etfBenchmarkSymbols", EtfBenchmarkSymbol.class, EtfBenchmarkSymbol::name), // 라벨=티커(정식 명칭 없음)
             new Spec<>("benchmarkEmptyReasons", BenchmarkEmptyReason.class, BenchmarkEmptyReason::getLabel),

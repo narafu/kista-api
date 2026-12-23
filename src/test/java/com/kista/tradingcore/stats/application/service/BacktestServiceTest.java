@@ -439,7 +439,7 @@ class BacktestServiceTest {
         when(planner.planChecked(any(), any())).thenReturn(Optional.empty());
         when(candlePort.dailyCandles(anyString(), any())).thenReturn(List.of(candle(1, "100"), candle(3, "100")));
         // 보유 10주인데 매도 계획이 없다(MISSING_SELL 경고) — 운영 PrivacyBaseGuard가 신규 주문을 막는 표
-        when(privacyTradePort.findTodayTrade(any())).thenReturn(Optional.of(new PrivacyTradeBase(UUID.randomUUID(), bd("100"), 10,
+        when(privacyTradePort.findTradesBetween(any(), any())).thenReturn(Map.of(LocalDate.of(2024, 1, 4), new PrivacyTradeBase(UUID.randomUUID(), bd("100"), 10,
                 BigDecimal.ZERO, bd("100"), baseFor(LocalDate.of(2024, 1, 4)).trades())));
 
         BacktestResult result = service.run(privacy());

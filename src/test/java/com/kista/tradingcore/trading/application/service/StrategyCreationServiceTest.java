@@ -41,7 +41,9 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.dao.DataIntegrityViolationException;
 
 import java.math.BigDecimal;
+import java.time.Instant;
 import java.time.LocalDate;
+import com.kista.tradingcore.calendar.domain.model.MarketSessionTimes;
 import java.util.List;
 import java.util.NoSuchElementException;
 import java.util.Optional;
@@ -111,7 +113,7 @@ class StrategyCreationServiceTest {
                 new StrategyHistoryQueryService(accountPort, strategyPort, cyclePositionPort, orderPort,
                         new CycleOrderStrategies(List.of(infiniteOrders, new PrivacyCycleOrderStrategy(null))), privacyTradePort, marketData,
                         new UnassignedCashCalculator(strategyPort, strategyCyclePort, cyclePositionPort, marginPort), FIXED),
-                FIXED);
+                marketCalendarPort, FIXED);
 
         // PRIVACY까지 전 유형을 등록할 수 있는 증권사 계좌
         lenient().when(accountPort.requireOwnedAccount(ACCOUNT_ID, USER_ID))
@@ -507,6 +509,54 @@ class StrategyCreationServiceTest {
         clearInvocations(strategyCyclePort, cyclePositionPort, strategyInfiniteDetailPort);
         register(StrategyCommands.register(StrategyType.PRIVACY));
         assertThat(savedCycle().startDate()).isEqualTo(TODAY);
+    }
+
+    // --- 그날 밤 개장 안내 ---
+
+    // 시작일(1/6) 밤 세션 = KST 거래일 1/7. FIXED = 1/6 12:00 KST라 개장 시각을 그 앞뒤로 옮겨 경계를 본다
+    @ParameterizedTest(name = "{0} 개장 {1}초 뒤 → {2}")
+    @CsvSource({
+            "INFINITE, 1,  false", // 개장 전 등록
+            "INFINITE, 0,  true",  // 개장 시각 — 배치가 이미 대상을 확정했다
+            "VR,       -1, true",
+            "PRIVACY,  -1, false", // 장 시작 주문이 없다
+    })
+    void register_그날_밤_개장_뒤면_장_시작_주문을_놓쳤다고_답한다(StrategyType type, long openAfterSeconds, boolean missed) {
+        stubPersistence();
+        openSession(LocalDate.of(2026, 1, 7), openAfterSeconds);
+
+        assertThat(register(openBatchCommand(type)).todayOpenBatchMissed()).isEqualTo(missed);
+    }
+
+    // 자정 뒤에 등록하면 진행 중인 세션은 시작일 전날 밤 것이다 — 시작일 밤 개장은 아직 오지 않았다
+    @Test
+    void register_진행_중인_전날_밤_세션은_놓친_것으로_보지_않는다() {
+        stubPersistence();
+        openSession(LocalDate.of(2026, 1, 6), -3_600);
+        openSession(LocalDate.of(2026, 1, 7), 36_000);
+
+        assertThat(register(openBatchCommand(StrategyType.INFINITE)).todayOpenBatchMissed()).isFalse();
+    }
+
+    // 예전에는 요일과 고정 시각표만 봐 평일 휴장일 저녁에도 놓쳤다고 답했다
+    @Test
+    void register_그날_밤이_휴장이거나_세션을_읽지_못하면_놓치지_않은_것으로_답한다() {
+        stubPersistence();
+        openSession(LocalDate.of(2026, 1, 8), 86_400); // 1/7은 세션 없음 — 다음 세션은 아직 전
+        assertThat(register(openBatchCommand(StrategyType.INFINITE)).todayOpenBatchMissed()).isFalse();
+
+        clearInvocations(strategyPort, strategyCyclePort, cyclePositionPort, strategyInfiniteDetailPort);
+        when(marketCalendarPort.findSession(any())).thenThrow(new IllegalStateException("시장 세션 미적재"));
+        assertThat(register(openBatchCommand(StrategyType.INFINITE)).todayOpenBatchMissed()).isFalse();
+    }
+
+    private void openSession(LocalDate tradeDate, long openAfterSeconds) {
+        Instant openAt = FIXED.instant().plusSeconds(openAfterSeconds);
+        lenient().when(marketCalendarPort.findSession(tradeDate)).thenReturn(Optional.of(new MarketSessionTimes(openAt, openAt.plusSeconds(23_400))));
+    }
+
+    private static StrategyCommands.Register openBatchCommand(StrategyType type) {
+        return type == StrategyType.VR ? validCommand(type).recurringAmount(0).vrValue("3000") : validCommand(type);
     }
 
     // --- 검증 전용(validate) — 등록 경로와 대칭 ---

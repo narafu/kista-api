@@ -4243,13 +4243,6 @@
             },
             "type" : "array"
           },
-          "marketSessions" : {
-            "description" : "시장 주문 접수 세션 목록",
-            "items" : {
-              "$ref" : "#/components/schemas/EnumMeta"
-            },
-            "type" : "array"
-          },
           "markets" : {
             "description" : "시장 목록",
             "items" : {
@@ -4377,7 +4370,7 @@
             "type" : "array"
           }
         },
-        "required" : [ "apiKeyExpirySources", "apiKeyExpiryStatuses", "approvalRequired", "assetClasses", "benchmarkAssetTypes", "benchmarkEmptyReasons", "benchmarkEtf", "brokers", "currencies", "dateRangePresets", "dcaCashFlowModeDefault", "dcaCashFlowModes", "dcaExecutionStatuses", "dcaFrequencies", "dcaIndicators", "dcaOperators", "dcaShortfallPolicies", "dcaSizingTypes", "dcaSkipReasons", "etfBenchmarkSymbols", "financeAccountTypes", "financeBulkFailureCodes", "financeBulkItemKinds", "financeCategoryTypes", "financeGroupRoles", "financeInvitationStatuses", "manualRunRejectReasons", "marketSessions", "markets", "nextOrdersSkipReasons", "notificationChannels", "notificationTypes", "orderDirections", "orderPreviewWarningCodes", "orderStatuses", "orderTimings", "orderTypes", "recurringModes", "strategyActionBlockReasons", "strategyActions", "strategyStatuses", "strategyTypes", "strategyValidationWarningCodes", "tickers", "userRoles", "userStatuses" ],
+        "required" : [ "apiKeyExpirySources", "apiKeyExpiryStatuses", "approvalRequired", "assetClasses", "benchmarkAssetTypes", "benchmarkEmptyReasons", "benchmarkEtf", "brokers", "currencies", "dateRangePresets", "dcaCashFlowModeDefault", "dcaCashFlowModes", "dcaExecutionStatuses", "dcaFrequencies", "dcaIndicators", "dcaOperators", "dcaShortfallPolicies", "dcaSizingTypes", "dcaSkipReasons", "etfBenchmarkSymbols", "financeAccountTypes", "financeBulkFailureCodes", "financeBulkItemKinds", "financeCategoryTypes", "financeGroupRoles", "financeInvitationStatuses", "manualRunRejectReasons", "markets", "nextOrdersSkipReasons", "notificationChannels", "notificationTypes", "orderDirections", "orderPreviewWarningCodes", "orderStatuses", "orderTimings", "orderTypes", "recurringModes", "strategyActionBlockReasons", "strategyActions", "strategyStatuses", "strategyTypes", "strategyValidationWarningCodes", "tickers", "userRoles", "userStatuses" ],
         "type" : "object"
       },
       "MissingAccount" : {
@@ -6013,7 +6006,7 @@
             "type" : "string"
           },
           "todayOpenBatchMissed" : {
-            "description" : "등록 응답 전용 — 오늘 시작인데 오늘 개장 배치 이후 등록돼 오늘 밤 장 시작 주문(INFINITE 지정가 매도·VR 사다리)이 자동 생성되지 않으면 true(PRIVACY는 항상 false, 미국 휴장일엔 거짓 양성 가능). 등록 외 응답에선 생략",
+            "description" : "등록 응답 전용 — 오늘 시작인데 오늘 개장 배치 이후 등록돼 오늘 밤 장 시작 주문(INFINITE 지정가 매도·VR 사다리)이 자동 생성되지 않으면 true(PRIVACY·DCA, 그날 밤이 휴장이거나 시장 일정을 읽지 못하면 false). 등록 외 응답에선 생략",
             "type" : [ "boolean", "null" ]
           },
           "type" : {

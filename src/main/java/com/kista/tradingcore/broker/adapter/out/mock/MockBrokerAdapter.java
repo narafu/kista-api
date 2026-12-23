@@ -118,7 +118,7 @@ public class MockBrokerAdapter implements PortfolioPort, MarginPort, SellableQua
     }
 
     // 체결 판정 SSOT는 FillSimulator(trading 타입 PlannedOrder 기반)지만 broker는 trading 타입을 참조할 수 없어
-    // 동일 로직을 broker 소유 타입(PlacedOrderView/BrokerCandle)으로 재구현한다(PersistenceSupport/DstInfo 부분 복제와 동일 기준)
+    // 동일 로직을 broker 소유 타입(PlacedOrderView/BrokerCandle)으로 재구현한다(PersistenceSupport 부분 복제와 동일 기준)
     private static boolean fills(PlacedOrderView order, BrokerCandle candle) {
         boolean buy = order.direction() == OrderDirection.BUY;
         if (order.orderType() == OrderType.MOO) return !cappedMarketBuy(order) || candle.low().compareTo(order.price()) <= 0;

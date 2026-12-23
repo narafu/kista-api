@@ -64,8 +64,6 @@ import org.junit.jupiter.params.provider.CsvSource;
 import com.kista.shared.kernel.StrategyDefaults;
 import com.kista.shared.kernel.DcaSkipReason;
 import com.kista.tradingcore.privacy.application.port.output.PrivacyTradePort;
-import com.kista.tradingcore.calendar.domain.model.DstInfo;
-import java.time.ZonedDateTime;
 
 @ExtendWith(MockitoExtension.class)
 @DisplayName("StrategyService 단위 테스트")
@@ -170,7 +168,7 @@ class StrategyServiceTest {
                 kinds,
                 new StrategyCreationPersister(strategyPort, strategyVersionPort, strategyCyclePort, cyclePositionPort, kinds),
                 minSeedGuard,
-                detailAssembler, strategyHistoryQueryService, FIXED);
+                detailAssembler, strategyHistoryQueryService, marketCalendarPort, FIXED);
         strategyService = new StrategyService(
                 strategyPort,
                 strategyVersionPort,
@@ -501,7 +499,7 @@ class StrategyServiceTest {
 
     @Test
     void archive_rejects_when_next_trade_date_orders_not_reported() {
-        LocalDate nextDate = DstInfo.nextTradeDate(ZonedDateTime.now(FIXED));
+        LocalDate nextDate = LocalDate.of(2026, 1, 7);
         stubArchivable(PAUSED_STRATEGY);
         when(cyclePositionPort.findLatestOneByStrategyId(STRATEGY_ID)).thenReturn(Optional.empty());
         lenient().when(orderPort.findByStrategyId(STRATEGY_ID, LocalDate.now(FIXED), LocalDate.now(FIXED))).thenReturn(List.of()); // 오늘 날짜 주문 없음
@@ -517,7 +515,7 @@ class StrategyServiceTest {
 
     @Test
     void archive_recheck_after_cancel_catches_order_placed_in_between() {
-        LocalDate nextDate = DstInfo.nextTradeDate(ZonedDateTime.now(FIXED));
+        LocalDate nextDate = LocalDate.of(2026, 1, 7);
         stubArchivable(PAUSED_STRATEGY);
         when(cyclePositionPort.findLatestOneByStrategyId(STRATEGY_ID)).thenReturn(Optional.empty());
         // 첫 점검(보관 전)엔 없고 취소 뒤 재점검에서 접수 주문이 보인다
@@ -1279,7 +1277,9 @@ class StrategyServiceTest {
         verify(accountPort, times(1)).requireOwnedAccount(ACCOUNT_ID, USER_ID);
         verify(eventPublisher).publishEvent(new StrategyCapitalChangedEvent(USER_ID)); // stats 캐시 무효화
         when(strategyPort.findByIdOrThrow(registered.strategy().id())).thenReturn(registered.strategy());
-        assertThat(strategyService.getById(registered.strategy().id(), USER_ID)).isEqualTo(registered);
+        StrategyDetail queried = strategyService.getById(registered.strategy().id(), USER_ID);
+        assertThat(queried.todayOpenBatchMissed()).isNull(); // 등록 응답에만 싣는다
+        assertThat(queried.withTodayOpenBatchMissed(false)).isEqualTo(registered);
     }
 
     @Test

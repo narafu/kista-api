@@ -2,7 +2,6 @@ package com.kista.tradingcore.trading.application.service;
 import com.kista.tradingcore.trading.domain.model.UnreportedDay;
 import org.springframework.transaction.support.TransactionOperations;
 import com.kista.tradingcore.trading.application.port.output.StrategyCyclePort;
-import com.kista.tradingcore.calendar.domain.model.DstInfo;
 import static com.kista.shared.support.FixedClockTestConfig.FIXED;
 import com.kista.tradingcore.trading.application.service.support.TradingBatchGuard;
 import com.kista.tradingcore.trading.application.service.support.TradingParallelRunner;
@@ -60,7 +59,6 @@ import org.springframework.context.ApplicationEventPublisher;
 
 import java.math.BigDecimal;
 import java.time.Duration;
-import java.time.ZonedDateTime;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.HashMap;
@@ -126,7 +124,7 @@ class TradingServiceTest {
     @Mock com.kista.tradingcore.broker.adapter.out.marketdata.MarketDataClient marketData; // 공용 시세 — 전일종가·확정종가
     AccountBudgetLock budgetLock = spy(new AccountBudgetLock()); // 배치 allocator 경로용 실제 락 + 구간 추적
 
-    static final LocalDate OPEN_TRADE_DATE = DstInfo.nextTradeDate(ZonedDateTime.now(FIXED)); // 개장 배치 거래일 — 스케줄러가 넘기는 값(04:30 경계)
+    static final LocalDate OPEN_TRADE_DATE = LocalDate.of(2026, 1, 7); // 개장 배치 거래일 — FIXED(1/6 12:00 KST) 다음 거래일
 
     static final BigDecimal PRICE = new BigDecimal("22.00");
     static final LocalDate TODAY = LocalDate.now(FIXED); // 마감 배치 거래일
@@ -2845,7 +2843,7 @@ class TradingServiceTest {
     void placeOpen_scheduledStartEqualsTradeDate_skipsCycleWithoutProcessing() throws InterruptedException {
         // 개장 스케쥴러가 넘기는 거래일(OPEN_TRADE_DATE)을 그대로 경계로 사용
         // (월 22:30 발화 시 tradeDate=화, 화 22:30 발화 시 tradeDate=수 — 어느 시각에 실행되든 boundary는 동일 규칙)
-        LocalDate tradeDate = DstInfo.nextTradeDate(ZonedDateTime.now(FIXED));
+        LocalDate tradeDate = OPEN_TRADE_DATE;
         StrategyCycle scheduledCycle = aStrategyCycle()
                 .strategyId(STRATEGY.id())
                 .strategyVersionId(STRATEGY_VERSION_ID)
@@ -2865,7 +2863,7 @@ class TradingServiceTest {
     @Test
     void placeOpen_scheduledStartBeforeTradeDate_executesNormally() throws InterruptedException {
         // startDate가 다음 거래일 하루 전 — 정상적으로 개장 order 생성까지 진행
-        LocalDate tradeDate = DstInfo.nextTradeDate(ZonedDateTime.now(FIXED));
+        LocalDate tradeDate = OPEN_TRADE_DATE;
         StrategyCycle startedCycle = aStrategyCycle()
                 .strategyId(STRATEGY.id())
                 .strategyVersionId(STRATEGY_VERSION_ID)
@@ -2945,7 +2943,7 @@ class TradingServiceTest {
 
         service.placeOpen(List.of(new BatchContext(STRATEGY, STRATEGY_CYCLE, ACCOUNT, USER)), OPEN_TRADE_DATE);
 
-        LocalDate tradeDate = DstInfo.nextTradeDate(ZonedDateTime.now(FIXED));
+        LocalDate tradeDate = OPEN_TRADE_DATE;
         InOrder inOrder = inOrder(batchRunPort);
         inOrder.verify(batchRunPort).recordPhase(TradingBatchJob.OPEN, tradeDate, TradingBatchPhase.STARTED);
         inOrder.verify(batchRunPort).recordPhase(TradingBatchJob.OPEN, tradeDate, TradingBatchPhase.DONE);
@@ -3737,7 +3735,7 @@ class TradingServiceTest {
 
         verify(marketData, times(2)).closesBefore(anyCollection(), sessionDate.capture());
         assertThat(sessionDate.getAllValues()).containsExactly(
-                DstInfo.nextTradeDate(ZonedDateTime.now(FIXED)).minusDays(1), // 개장: 내일 KST 거래일의 미국 세션
+                OPEN_TRADE_DATE.minusDays(1), // 개장: 내일 KST 거래일의 미국 세션
                 LocalDate.now(FIXED).minusDays(1));                           // 마감: 오늘 KST 거래일의 미국 세션
     }
 }
