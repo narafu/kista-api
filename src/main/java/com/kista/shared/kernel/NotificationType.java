@@ -3,6 +3,8 @@ package com.kista.shared.kernel;
 import lombok.Getter;
 import lombok.RequiredArgsConstructor;
 
+import java.util.Optional;
+
 // 사용자별 알림 on/off 단위 — user(설정 저장)·trading/finance(발송 전 활성 여부 확인)가 공유.
 // 상수명 byte-identical 유지 필수 — user_notification_prefs.type 컬럼값과 직결.
 @Getter
@@ -13,4 +15,14 @@ public enum NotificationType {
     FINANCE_REMINDER("가계부 리마인더"); // 가계부 등록 리마인더
 
     private final String label; // 한국어 표시 이름 (메타 번들)
+
+    // 안전한 파싱 — 대소문자 무시, 불일치 시 empty 반환
+    public static Optional<NotificationType> tryParse(String value) {
+        if (value == null) return Optional.empty();
+        try {
+            return Optional.of(valueOf(value.toUpperCase()));
+        } catch (IllegalArgumentException _) {
+            return Optional.empty();
+        }
+    }
 }
