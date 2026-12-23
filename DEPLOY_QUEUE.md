@@ -2,7 +2,7 @@
 
 **목적: 각 PC가 자기 PC에서 한 작업을 직접 배포하되, 서로 충돌하지 않게 한다.**
 
-- 마지막 갱신: 2026-12-23 14:24 KST (맥북)
+- 마지막 갱신: 2026-12-23 15:04 KST (맥북)
 - 운영(origin/main): 83f6aa17e
 - 모든 PC가 함께 고치는 문서다. 자기 PC가 맡은 배포는 3절에 직접 추가하고 갱신한다.
 - 공개 저장소다. 계좌, 전략 ID, 보유 수량, 운영 조회 결과, 고치지 않은 결함의 자세한 내용은 적지 않는다.
@@ -65,6 +65,7 @@ ui 일정: kista-ui 저장소에서 같은 명령을 실행한다.
 | 2 | 12-24(목) 10:17 | 아이맥 | 예정 | duet/fix/admin-request-validation (05e6cafab), duet/fix/admin-protection (a161d1623), duet/fix/manual-correction-audit-tx (a32c7f8f5), duet/fix/admin-audit-gaps (9f7112329), duet/fix/privacy-edit-validation (fd5faaafa), duet/refactor/admin-query-simplify (38713e04e). 슬롯 deploy/1224-admin (#1-2가 나가면 main을 다시 합쳐 SHA가 바뀐다) | 같은 관리자 영역이라 한 번에 검증한다. 표의 순서대로 병합한다. 짝 ui가 있다. |
 | 2-1 | 12-24(목) 12:17 | 아이맥 | 예정 | duet/fix/auth-token-lifetime (b2495790a) | #2의 duet/fix/admin-protection을 품고 있어 #2 뒤에 낸다. 보안 보강이라 가장 이른 빈 시간에 낸다. Caddy 설정이 바뀐다. |
 | 3 | 12-24(목) 14:17 | 아이맥 | 예정 | fix/vr-sell-last-rung (21e8e37cb) | 03 없이 단독으로 나갈 수 있다. #11이 품고 있다. |
+| 3-1 | 12-24(목) 15:17 | 맥북 | 예정 | fix/finance-account-list-no-plain (2cdf233c1) | #1-2의 후속이다. 짝 ui(ui #0-1)는 12-23에 반영됐고, 그 전에 열린 화면이 정리될 시간을 하루 둔다. 매매와 무관하고 마이그레이션이 없다. API 스펙은 설명만 바뀐다. #3이 정상일 때만 낸다. |
 | 4 | 12-25(금) 10:17 | 아이맥 | 예정 | duet/fix/calendar-manual-open-vr-start의 a83b3acc4, 0212fe92c, 436ca162a, a1d497655만 | 03 없이 main에 올라가고, 그날 밤 미국이 휴장이다. |
 | 5 | 12-26(토) 07:23 | 아이맥 | 예정 | deploy/1229-03 (duet/refactor/03-strategy-axis-on-1230 b03695a13, duet/refactor/05-g-finish ba5b352ef 포함) | 03 전략 축 리팩토링이다. 뒤의 브랜치 대부분이 품고 있다. 12-25에 주문을 비교해 전 전략이 일치해야 나간다. 슬롯 SHA는 main 재병합으로 바뀐다. |
 | 5-1 | 12-26(토) 11:17 | 아이맥 | 예정 | duet/fix/auth-access-ttl (bf8b5547f) | #2-1을 품고 있다. **짝 ui(ui #8)가 먼저 운영에 나가야 한다.** 그때까지 나가지 않았으면 배포하지 않고 날짜를 다시 정한다. |
