@@ -1434,9 +1434,9 @@ flows:
         to: [db]
         title: 벤치마크 수집 수동 실행
         desc: >-
-          KB부동산 주택 벤치마크·주간 매매가격지수(월간 전체 갱신 포함)·ETF 지수 종가 수집은 Caddy가 kista-worker로 보낸 요청을 그 프로세스가 직접 받아 가상 스레드로 실행하고 202를 돌려준다.
+          KB부동산 주택 벤치마크·주간 매매가격지수(20년 전체)·ETF 지수 종가 수집은 Caddy가 kista-worker로 보낸 요청을 그 프로세스가 직접 받아 가상 스레드로 실행하고 202를 돌려준다.
           cron과 같은 락 이름을 공유해 동시 실행되지 않는다.
-        code: [AdminSchedulerController#triggerKbLandHousingBenchmark, AdminSchedulerController#triggerKbLandPriceIndex, AdminSchedulerController#triggerKbLandPriceIndexFullRefresh, AdminSchedulerController#triggerMarketIndexPriceSync, KbLandHousingBenchmarkScheduler#runNow, KbLandPriceIndexScheduler#runNow, MarketIndexPriceSyncScheduler#runNow]
+        code: [AdminSchedulerController#triggerKbLandHousingBenchmark, AdminSchedulerController#triggerKbLandPriceIndex, AdminSchedulerController#triggerMarketIndexPriceSync, KbLandHousingBenchmarkScheduler#runNow, KbLandPriceIndexScheduler#runNow, MarketIndexPriceSyncScheduler#runNow]
         fail: 이 컨트롤러는 worker role(kista.role=worker·all) 프로세스에만 있다. kista-web으로 잘못 라우팅되면 503 WRONG_ROLE이 된다.
 
       - id: notify
