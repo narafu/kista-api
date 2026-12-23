@@ -1,24 +1,43 @@
-package com.kista.api.support;
+package com.kista.shared.support;
 
 import org.mockito.Mockito;
+import org.springframework.beans.factory.config.BeanPostProcessor;
+import org.springframework.boot.autoconfigure.AutoConfiguration;
 import org.springframework.boot.context.event.ApplicationReadyEvent;
 import org.springframework.context.ApplicationListener;
+import org.springframework.context.annotation.Bean;
 import org.springframework.context.event.EventListener;
 import org.springframework.context.event.EventListenerFactory;
 import org.springframework.core.Ordered;
 import org.springframework.core.annotation.AnnotatedElementUtils;
+import org.springframework.http.HttpStatus;
+import org.springframework.mock.http.client.MockClientHttpResponse;
 import org.springframework.scheduling.TaskScheduler;
 import org.springframework.scheduling.annotation.SchedulingConfigurer;
 import org.springframework.scheduling.config.ScheduledTaskRegistrar;
-import org.springframework.stereotype.Component;
+import org.springframework.web.client.RestClient;
 
 import java.lang.reflect.Method;
 import java.util.List;
 
-// 테스트 컨텍스트에서 실제 @Scheduled·기동 작업을 실행하지 않게 막는다 — 외부 API 호출과 테스트 DB 커밋 방지(가드: NoLiveJobsContextTest).
-// ApiApplication의 com.kista.api 스캔이 자동으로 등록하므로 테스트마다 @Import할 필요가 없다. 스케줄러 빈·cron 해석·TaskScheduler 빈은 그대로다
-@Component
-class LiveJobBlocker implements SchedulingConfigurer, EventListenerFactory, Ordered {
+// 테스트 컨텍스트에서 실제 @Scheduled·기동 작업·텔레그램 전송을 막는다 — 외부 호출과 테스트 DB 커밋 방지(가드: NoLiveCallsContextTest).
+// src/test/resources의 AutoConfiguration.imports가 등록하므로 @Import도 컴포넌트 스캔 범위도 필요 없다. 스케줄러 빈·cron 해석·TaskScheduler 빈은 그대로다
+@AutoConfiguration
+class LiveCallBlocker implements SchedulingConfigurer, EventListenerFactory, Ordered {
+
+    // 텔레그램 요청을 보내지 않고 빈 200으로 답한다 — TelegramHttpClient와 발송 어댑터 코드는 그대로 실행된다
+    @Bean
+    static BeanPostProcessor telegramRequestBlocker() {
+        return new BeanPostProcessor() {
+            @Override
+            public Object postProcessAfterInitialization(Object bean, String beanName) {
+                if (!beanName.equals("telegramRestClient")) return bean;
+                return ((RestClient) bean).mutate()
+                        .requestInterceptor((_, _, _) -> new MockClientHttpResponse(new byte[0], HttpStatus.OK))
+                        .build();
+            }
+        };
+    }
 
     // 아무것도 예약하지 않는 스케줄러를 @Scheduled 등록에만 쓴다 — getClock() 기본 구현은 필요해 실제 메서드를 부른다
     @Override
