@@ -19,7 +19,7 @@ class FcmConfig {
 
     @Bean
     FirebaseMessaging firebaseMessaging(
-            @Value("${firebase.service-account-json:}") String serviceAccountJson) throws IOException {
+            @Value("${firebase.service-account-json}") String serviceAccountJson) throws IOException {
         // 환경변수 미설정 시 FCM 비활성화
         if (serviceAccountJson == null || serviceAccountJson.isBlank()) {
             log.warn("firebase.service-account-json 미설정 — FCM 알림 비활성화");

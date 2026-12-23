@@ -109,7 +109,7 @@ internal:
   api:
     token: ${INTERNAL_API_TOKEN:}
 
-alpaca: # calendar(휴장일)·stats(백테스트 과거 일봉)·broker(공용 시세)·benchmark 공용
+alpaca: # calendar(휴장일)·broker(공용 시세·백테스트 일봉)·benchmark(지수 종가) 공용. 키의 빈 기본값은 telegram과 동일 이유(AlpacaProperties @NotBlank)
   base-url: https://paper-api.alpaca.markets
   api-key: ${ALPACA_API_KEY:}
   api-secret: ${ALPACA_API_SECRET:}
@@ -146,5 +146,3 @@ kista:
       - locations: classpath:db/migration-trading
         table: flyway_schema_history_trading
         schema: trading   # 서비스 소유 스키마여야 baseline 판정(비어있음 여부)이 정확하다
-  scheduler-lock:
-    table: trading.scheduler_locks # SchedulerLockService 락 테이블 — 스키마 한정 필수(매매 배치 락 행이 있는 쪽 하나로)

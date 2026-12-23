@@ -27,6 +27,12 @@ class ProdPublicSurfaceConfigTest {
     }
 
     @Test
+    void prod_enablesHealthProbes() {
+        // Docker 헬스체크(readiness)와 Caddy health_uri(liveness)가 쓴다. 옛 키 management.health.probes.enabled는 Boot가 읽지 않는다
+        assertThat(prodYaml().getProperty("management.endpoint.health.probes.enabled")).isEqualTo("true");
+    }
+
+    @Test
     void prod_disablesOpenApiDocsAndSwaggerUi() {
         Properties props = prodYaml();
         assertThat(props.getProperty("springdoc.api-docs.enabled")).isEqualTo("false");

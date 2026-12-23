@@ -452,6 +452,9 @@ DB 제약 위반은 미매핑 500 + 오류 보고로 둔다. 이유: 예상한 �
 ### 운영 키 목록의 원본은 `.env.example`, `API_DOMAIN`은 Caddy가 infra.env에서 받는다
 이유: 시크릿은 sops + age로 kista-infra가 관리한다. 재검토 조건: 없음. (2026-11-11, cross-repo 결정 3·6)
 
+### 락 테이블과 종료 대기 상한은 상수, 계좌별 병렬도만 설정으로 남긴다
+이유: 락 테이블(`SchedulerLockService`)을 바꾸면 이전 프로세스의 락이 보이지 않아 이중 실행되고, 종료 대기 150초(`TradingBatchShutdownCoordinator`)는 compose `stop_grace_period`와 쌍이라 따로 바꾸면 안 된다. `app.trading.parallel-per-account`(기본 2)는 0이면 순차 실행으로 되돌리는 비상용 설정이라 `@Value`로 둔다. 평소에는 어디에도 지정하지 않는다. 재검토 조건: 없음. (2026-12-23, 설정 검토)
+
 ## 8. 되돌릴 수 없는 운영 사실
 
 ### Supabase 프로젝트는 2026-08-14에 영구 삭제됐다
