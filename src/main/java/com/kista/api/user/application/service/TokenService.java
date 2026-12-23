@@ -30,10 +30,9 @@ import java.util.UUID;
 public class TokenService {
 
     private static final Duration RT_TTL = TokenConstants.RT_TTL; // 리프레시 토큰 유효 기간
-    private static final Duration AT_TTL = TokenConstants.AT_TTL; // AT 수명 — 블랙리스트 등재 기간
     // 회전 직후 연속 회전 허용 창 — 이 안에서는 체인을 따라가 미사용 후계를 반환
     static final Duration RT_GRACE = Duration.ofSeconds(60);
-    private static final Duration RETRY_WINDOW = AT_TTL; // 회전 RT 재시도 허용 창 — 넘으면 이 기기만 거부(탈취 RT 노출 상한)
+    private static final Duration RETRY_WINDOW = Duration.ofDays(1); // 회전 RT 재시도 허용 창 — 넘으면 이 기기만 거부(탈취 RT 노출 상한)
     private static final int USER_AGENT_MAX = 512; // refresh_tokens.user_agent 컬럼 길이 — 넘는 헤더가 저장 실패(500)로 로그인을 막지 않게 자른다
     private static final int MAX_CHAIN_WALK = 5; // grace 안 체인 따라가기 상한 — 넘으면 재사용 공격으로 간주
 
@@ -187,8 +186,7 @@ public class TokenService {
     private InvalidRefreshTokenException revokeAllSessionsAndReject(UUID userId, String warnContext) {
         log.warn("[userId={}] [RT] {}", userId, warnContext);
         refreshTokenPort.deleteAllByUserId(userId);
-        // RT만 지우면 탈취자의 AT가 만료까지 주문 권한을 가진다
-        blockAtOrLog(() -> blacklistPort.markClaimsChanged(userId, AT_TTL), "userId=" + userId);
+        blockAtOrLog(() -> blacklistPort.markClaimsChanged(userId, TokenConstants.REVOCATION_TTL), "userId=" + userId);
         return new InvalidRefreshTokenException("유효하지 않은 refresh token");
     }
 
