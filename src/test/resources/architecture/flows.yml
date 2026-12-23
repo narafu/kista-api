@@ -553,17 +553,17 @@ flows:
         to: [db, redis]
         title: 사용자 삭제·세션 종료
         desc: >-
-          한 트랜잭션에서 사용자를 소프트 삭제하고, 사용자 설정·알림 선호도를 지우고, 리프레시 토큰을 모두 지우고,
+          한 트랜잭션에서 사용자를 소프트 삭제하면서 이메일·텔레그램 연결 정보를 비우고, 사용자 설정·알림 선호도를 지우고, 리프레시 토큰을 모두 지우고,
           액세스 토큰 수명(1일) 동안 블랙리스트에 올린 뒤 UserDeletedEvent를 발행한다.
         code: [UserCascadeDeleter#deleteCascade, UserSettingsPort#deleteByUserId]
-        state: "users.deleted_at 설정 · user_settings·user_notification_prefs 삭제"
+        state: "users.deleted_at 설정, 이메일·텔레그램 정보 null · user_settings·user_notification_prefs 삭제"
 
       - id: root-cleanup
         lane: web
         to: [db, telegram]
         title: kista-web 쪽 정리
         desc: >-
-          커밋 뒤 구독자들이 각자 정리한다 — 가계부(그룹 탈퇴와 OWNER 승계, 그룹 카테고리·공유 계좌·그룹 예산은 남은 OWNER에게 이관, 거래·자산 스냅샷·개인 계정·카테고리 소프트 삭제), FCM 기기 토큰 삭제,
+          커밋 뒤 구독자들이 각자 정리한다 — 가계부(그룹 탈퇴와 OWNER 승계, 그룹 카테고리·공유 계좌·그룹 예산은 남은 OWNER에게 이관, 거래·자산 스냅샷·개인 계정·카테고리 소프트 삭제, 계정은 계좌번호도 비움), FCM 기기 토큰 삭제,
           관리자에게 삭제 완료 알림.
         code: [FinanceUserCascadeListener#onUserDeleted, UserFcmCleanupListener#onUserDeleted, UserDeletedNotifier#onUserDeleted]
 

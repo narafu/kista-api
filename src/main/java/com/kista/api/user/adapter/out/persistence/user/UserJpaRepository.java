@@ -30,7 +30,8 @@ interface UserJpaRepository extends JpaRepository<UserEntity, UUID> {
         long getCount();
     }
 
+    // 소프트 삭제와 함께 이메일·텔레그램 연결 정보를 비운다 — 탈퇴한 사용자의 비밀값·연락처를 보관할 이유가 없다(계좌 자격증명과 같은 기준)
     @Modifying
-    @Query("UPDATE UserEntity u SET u.deletedAt = :now WHERE u.id = :id")
+    @Query("UPDATE UserEntity u SET u.deletedAt = :now, u.email = NULL, u.telegramBotToken = NULL, u.telegramChatId = NULL, u.telegramBotUsername = NULL WHERE u.id = :id")
     void softDeleteById(@Param("id") UUID id, @Param("now") Instant now);
 }
