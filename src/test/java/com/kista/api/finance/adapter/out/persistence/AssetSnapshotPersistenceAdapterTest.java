@@ -2,6 +2,7 @@ package com.kista.api.finance.adapter.out.persistence;
 
 import com.kista.shared.support.DataJpaTestBase;
 import com.kista.api.finance.domain.model.AssetClass;
+import com.kista.api.finance.domain.model.FinanceScope;
 import com.kista.api.finance.domain.model.AssetSnapshot;
 import com.kista.api.finance.domain.model.Market;
 import jakarta.persistence.EntityManager;
@@ -112,7 +113,7 @@ class AssetSnapshotPersistenceAdapterTest extends DataJpaTestBase {
         AssetSnapshot myGroup = adapter.save(groupSnapshot(null, userId));
         AssetSnapshot othersPersonal = adapter.save(personalSnapshot(otherUserId));
 
-        var result = adapter.findMyScope(userId, groupId, null, null, null);
+        var result = adapter.findMyScope(new FinanceScope(userId, groupId), null, null, null);
 
         assertThat(result).extracting(AssetSnapshot::id)
                 .contains(myPersonal.id(), myGroup.id())
@@ -124,7 +125,7 @@ class AssetSnapshotPersistenceAdapterTest extends DataJpaTestBase {
         AssetSnapshot myPersonal = adapter.save(personalSnapshot(userId));
         AssetSnapshot myGroup = adapter.save(groupSnapshot(null, userId));
 
-        var result = adapter.findMyScope(userId, null, null, null, null);
+        var result = adapter.findMyScope(new FinanceScope(userId, null), null, null, null);
 
         assertThat(result).extracting(AssetSnapshot::id)
                 .contains(myPersonal.id())
@@ -152,13 +153,31 @@ class AssetSnapshotPersistenceAdapterTest extends DataJpaTestBase {
         entityManager.clear();
 
         // 집계가 쓰는 findMyScope에서 빠지고, 삭제 행 조회는 가능
-        assertThat(adapter.findMyScope(userId, null, null, null, null)).extracting(AssetSnapshot::id).doesNotContain(saved.id());
+        assertThat(adapter.findMyScope(new FinanceScope(userId, null), null, null, null)).extracting(AssetSnapshot::id).doesNotContain(saved.id());
         assertThat(adapter.findIncludingDeleted(saved.id())).isPresent();
 
         adapter.restore(saved.id());
         entityManager.clear();
 
-        assertThat(adapter.findMyScope(userId, null, null, null, null)).extracting(AssetSnapshot::id).contains(saved.id());
+        assertThat(adapter.findMyScope(new FinanceScope(userId, null), null, null, null)).extracting(AssetSnapshot::id).contains(saved.id());
         assertThat(adapter.findById(saved.id())).isPresent();
+    }
+
+    // 계좌 삭제 검사는 요청자가 볼 수 있는 활성 기록만 본다 — 그룹 이탈 뒤 남은 연결이 계좌 삭제를 막지 않게
+    @Test
+    void existsVisibleByAccountId_onlyCountsActiveSnapshotsInRequesterScope() {
+        adapter.save(groupSnapshot(accountId, userId));
+        AssetSnapshot othersPersonal = new AssetSnapshot(null, null, CATEGORY_ASSET, accountId, otherUserId, LocalDate.of(2026, 8, 1),
+                AssetClass.CASH, Market.DOMESTIC, null, null, 1L, null);
+        AssetSnapshot savedPersonal = adapter.save(othersPersonal);
+        entityManager.flush();
+
+        assertThat(adapter.existsVisibleByAccountId(accountId, new FinanceScope(userId, groupId))).isTrue();       // 그룹 기록
+        assertThat(adapter.existsVisibleByAccountId(accountId, new FinanceScope(userId, null))).isFalse();         // 그룹을 떠나면 안 보인다
+        assertThat(adapter.existsVisibleByAccountId(accountId, new FinanceScope(otherUserId, null))).isTrue();     // 본인 개인 기록
+
+        adapter.softDelete(savedPersonal.id());
+        entityManager.flush();
+        assertThat(adapter.existsVisibleByAccountId(accountId, new FinanceScope(otherUserId, null))).isFalse();    // 삭제된 기록은 세지 않는다
     }
 }

@@ -54,9 +54,4 @@ public interface StrategyPort {
 
     // 같은 계좌·종목의 전략 — 등록 중복 규칙(DCA는 방향별 공존) 판정용
     List<Strategy> findByAccountIdAndTicker(UUID accountId, StrategyTicker ticker);
-
-    // 시스템 자동 일시중지(사이클 재등록 실패 등) — 사용자 승인 흐름을 거치지 않는 강제 전이
-    default void pause(UUID strategyId) {
-        updateStatusUnlessArchived(strategyId, StrategyStatus.PAUSED); // 보관 전략은 되돌리지 않는다
-    }
 }

@@ -29,6 +29,11 @@ public record FinanceGroupInvitation(
         }
     }
 
+    // 응답(수락·거절)이 반영된 사본 — 조건부 UPDATE가 성공한 뒤 돌려줄 값
+    public FinanceGroupInvitation respondedBy(Status responded, UUID invitee) {
+        return new FinanceGroupInvitation(id, groupId, invitedBy, invitee, code, responded, expiresAt, createdAt);
+    }
+
     // 만료되었거나 이미 처리된 초대 수락/거절 시도 — 컨트롤러에서 409 매핑
     public static class InvalidInvitationStateException extends RuntimeException {
         public InvalidInvitationStateException(String message) {

@@ -77,6 +77,26 @@ class HousingBenchmarkServiceTest {
         verify(indexPort, never()).upsertAll(any());
     }
 
+    @Test
+    void fetchQuintilePrices_0행이면_저장하지_않고_실패한다() {
+        when(feedPort.fetchAptQteSalePrices()).thenReturn(List.of());
+
+        assertThatThrownBy(service::fetchQuintilePrices)
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("0행");
+        verify(pricePort, never()).upsertAll(any());
+    }
+
+    @Test
+    void fetchWeeklyIndex_0행이면_저장하지_않고_실패한다() {
+        when(feedPort.fetchWeeklyAptSalePriceIndex(2)).thenReturn(List.of());
+
+        assertThatThrownBy(() -> service.fetchWeeklyIndex(2))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("0행");
+        verify(indexPort, never()).upsertAll(any());
+    }
+
     private static HousingPriceIndex index(String regionName, String regionCode) {
         return new HousingPriceIndex(
                 "KBLAND",

@@ -1,5 +1,6 @@
 package com.kista.api.market.adapter.out.persistence.feargreed;
 
+import com.kista.api.market.domain.model.FearGreedSource;
 import com.kista.shared.support.DataJpaTestBase;
 import com.kista.api.market.domain.model.FearGreedRating;
 import com.kista.api.market.domain.model.FearGreedSnapshot;
@@ -24,14 +25,14 @@ class FearGreedSnapshotPersistenceAdapterTest extends DataJpaTestBase {
     @Test
     void save_thenFindBySourceSince_returnsSavedSnapshot() {
         Instant snapshotDate = Instant.now().truncatedTo(ChronoUnit.MILLIS);
-        FearGreedSnapshot snapshot = FearGreedSnapshot.of("CNN", snapshotDate, 42, FearGreedRating.FEAR);
+        FearGreedSnapshot snapshot = FearGreedSnapshot.of(FearGreedSource.CNN, snapshotDate, 42, FearGreedRating.FEAR);
 
         snapshotAdapter.save(snapshot);
 
-        List<FearGreedSnapshot> found = snapshotAdapter.findBySourceSince("CNN", snapshotDate.minus(1, ChronoUnit.HOURS));
+        List<FearGreedSnapshot> found = snapshotAdapter.findBySourceSince(FearGreedSource.CNN, snapshotDate.minus(1, ChronoUnit.HOURS));
 
         assertThat(found).hasSize(1);
-        assertThat(found.getFirst().source()).isEqualTo("CNN");
+        assertThat(found.getFirst().source()).isEqualTo(FearGreedSource.CNN);
         assertThat(found.getFirst().value()).isEqualTo(42);
         assertThat(found.getFirst().rating()).isEqualTo(FearGreedRating.FEAR);
         assertThat(found.getFirst().id()).isNotNull();
@@ -40,12 +41,13 @@ class FearGreedSnapshotPersistenceAdapterTest extends DataJpaTestBase {
     @Test
     void findBySourceSince_multipleSnapshots_returnsAscendingWithLatestLast() {
         Instant base = Instant.now().truncatedTo(ChronoUnit.MILLIS).minus(3, ChronoUnit.HOURS);
+        assertThat(snapshotAdapter.findLatestSnapshotDate(FearGreedSource.CRYPTO)).isEmpty(); // 저장 전엔 없음 — CRYPTO는 운영에서 저장하지 않는 출처라 격리용
 
-        snapshotAdapter.save(FearGreedSnapshot.of("OTHER", base, 10, FearGreedRating.EXTREME_FEAR));
-        snapshotAdapter.save(FearGreedSnapshot.of("OTHER", base.plus(1, ChronoUnit.HOURS), 50, FearGreedRating.NEUTRAL));
-        snapshotAdapter.save(FearGreedSnapshot.of("OTHER", base.plus(2, ChronoUnit.HOURS), 90, FearGreedRating.EXTREME_GREED));
+        snapshotAdapter.save(FearGreedSnapshot.of(FearGreedSource.CRYPTO, base, 10, FearGreedRating.EXTREME_FEAR));
+        snapshotAdapter.save(FearGreedSnapshot.of(FearGreedSource.CRYPTO, base.plus(1, ChronoUnit.HOURS), 50, FearGreedRating.NEUTRAL));
+        snapshotAdapter.save(FearGreedSnapshot.of(FearGreedSource.CRYPTO, base.plus(2, ChronoUnit.HOURS), 90, FearGreedRating.EXTREME_GREED));
 
-        List<FearGreedSnapshot> found = snapshotAdapter.findBySourceSince("OTHER", base);
+        List<FearGreedSnapshot> found = snapshotAdapter.findBySourceSince(FearGreedSource.CRYPTO, base);
 
         assertThat(found).hasSize(3);
         assertThat(found).extracting(FearGreedSnapshot::value).containsExactly(10, 50, 90); // 시각 오름차순
@@ -58,17 +60,17 @@ class FearGreedSnapshotPersistenceAdapterTest extends DataJpaTestBase {
     void findBySourceSince_separatesBySource() {
         Instant now = Instant.now().truncatedTo(ChronoUnit.MILLIS);
 
-        snapshotAdapter.save(FearGreedSnapshot.of("OTHER", now, 20, FearGreedRating.FEAR));
-        snapshotAdapter.save(FearGreedSnapshot.of("CNN", now, 80, FearGreedRating.GREED));
+        snapshotAdapter.save(FearGreedSnapshot.of(FearGreedSource.CRYPTO, now, 20, FearGreedRating.FEAR));
+        snapshotAdapter.save(FearGreedSnapshot.of(FearGreedSource.CNN, now, 80, FearGreedRating.GREED));
 
-        List<FearGreedSnapshot> otherOnly = snapshotAdapter.findBySourceSince("OTHER", now.minus(1, ChronoUnit.HOURS));
-        List<FearGreedSnapshot> cnnOnly = snapshotAdapter.findBySourceSince("CNN", now.minus(1, ChronoUnit.HOURS));
+        List<FearGreedSnapshot> cryptoOnly = snapshotAdapter.findBySourceSince(FearGreedSource.CRYPTO, now.minus(1, ChronoUnit.HOURS));
+        List<FearGreedSnapshot> cnnOnly = snapshotAdapter.findBySourceSince(FearGreedSource.CNN, now.minus(1, ChronoUnit.HOURS));
 
-        assertThat(otherOnly).hasSize(1);
-        assertThat(otherOnly.getFirst().source()).isEqualTo("OTHER");
-        assertThat(otherOnly.getFirst().value()).isEqualTo(20);
+        assertThat(cryptoOnly).hasSize(1);
+        assertThat(cryptoOnly.getFirst().source()).isEqualTo(FearGreedSource.CRYPTO);
+        assertThat(cryptoOnly.getFirst().value()).isEqualTo(20);
         assertThat(cnnOnly).hasSize(1);
-        assertThat(cnnOnly.getFirst().source()).isEqualTo("CNN");
+        assertThat(cnnOnly.getFirst().source()).isEqualTo(FearGreedSource.CNN);
         assertThat(cnnOnly.getFirst().value()).isEqualTo(80);
     }
 
@@ -77,12 +79,23 @@ class FearGreedSnapshotPersistenceAdapterTest extends DataJpaTestBase {
         Instant now = Instant.now().truncatedTo(ChronoUnit.MILLIS);
         Instant older = now.minus(2, ChronoUnit.HOURS);
 
-        snapshotAdapter.save(FearGreedSnapshot.of("CNN", older, 30, FearGreedRating.FEAR));
-        snapshotAdapter.save(FearGreedSnapshot.of("CNN", now, 60, FearGreedRating.NEUTRAL));
+        snapshotAdapter.save(FearGreedSnapshot.of(FearGreedSource.CNN, older, 30, FearGreedRating.FEAR));
+        snapshotAdapter.save(FearGreedSnapshot.of(FearGreedSource.CNN, now, 60, FearGreedRating.NEUTRAL));
 
-        List<FearGreedSnapshot> found = snapshotAdapter.findBySourceSince("CNN", now.minus(1, ChronoUnit.HOURS));
+        List<FearGreedSnapshot> found = snapshotAdapter.findBySourceSince(FearGreedSource.CNN, now.minus(1, ChronoUnit.HOURS));
 
         assertThat(found).hasSize(1);
         assertThat(found.getFirst().value()).isEqualTo(60);
+    }
+
+    @Test
+    void findEarliestAndLatestSnapshotDate_returnBoundsPerSource() {
+        Instant base = Instant.now().truncatedTo(ChronoUnit.MILLIS).minus(3, ChronoUnit.HOURS);
+        snapshotAdapter.save(FearGreedSnapshot.of(FearGreedSource.CRYPTO, base.plus(1, ChronoUnit.HOURS), 50, FearGreedRating.NEUTRAL));
+        snapshotAdapter.save(FearGreedSnapshot.of(FearGreedSource.CRYPTO, base, 10, FearGreedRating.EXTREME_FEAR));
+        snapshotAdapter.save(FearGreedSnapshot.of(FearGreedSource.CRYPTO, base.plus(2, ChronoUnit.HOURS), 90, FearGreedRating.EXTREME_GREED));
+
+        assertThat(snapshotAdapter.findEarliestSnapshotDate(FearGreedSource.CRYPTO)).contains(base);
+        assertThat(snapshotAdapter.findLatestSnapshotDate(FearGreedSource.CRYPTO)).contains(base.plus(2, ChronoUnit.HOURS));
     }
 }

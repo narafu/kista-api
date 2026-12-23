@@ -1,5 +1,7 @@
 package com.kista.api.finance.application.service;
 
+import com.kista.api.finance.domain.model.RestoreBlockedException;
+import com.kista.api.finance.domain.model.FinanceScope;
 import com.kista.api.finance.domain.model.FinanceCategory;
 import com.kista.api.finance.domain.model.FinanceTransaction;
 import com.kista.api.finance.domain.model.FinanceTransactionCommand;
@@ -61,7 +63,8 @@ class FinanceTransactionServiceTest {
     }
 
     private FinanceCategory usableCategory() {
-        return new FinanceCategory(categoryId, null, null, userId, FinanceCategory.Type.EXPENSE, "식비", 0, null);
+        // 시스템 카테고리 — 개인·그룹 거래 어디서나 쓸 수 있다(그룹 거래는 시스템이거나 그 그룹 카테고리만)
+        return new FinanceCategory(categoryId, null, null, null, FinanceCategory.Type.EXPENSE, "식비", 0, null);
     }
 
     private static FinanceTransactionListFilter filter(FinanceCategory.Type type, UUID categoryId, String memo) {
@@ -73,7 +76,7 @@ class FinanceTransactionServiceTest {
     }
 
     @Test
-    @DisplayName("list: type·categoryId 없으면 categoryIds=null, memo는 trim, 한 건 더 읽어 hasMore 판정")
+    @DisplayName("list: type·categoryId 없으면 categoryIds=null, memo는 NBSP·BOM까지 trim, 한 건 더 읽어 hasMore 판정")
     void list_noCategoryFilter_passesNullAndBuildsNextCursor() {
         when(financeGroupPort.findCurrentGroupId(userId)).thenReturn(Optional.of(groupId));
         FinanceTransaction t1 = new FinanceTransaction(UUID.randomUUID(), null, categoryId, userId, LocalDate.of(2026, 1, 15), 10L, "a", null);
@@ -81,7 +84,8 @@ class FinanceTransactionServiceTest {
         when(transactionPort.findPage(any())).thenReturn(List.of(
                 new FinanceTransactionPageRow(t1, "식비", null), new FinanceTransactionPageRow(t2, "식비", null)));
 
-        CursorPage<FinanceTransaction> page = transactionService.list(userId, filter(null, null, "  점심 "),
+        // 앞뒤 공백은 NBSP·BOM까지 자른다(자산 내보내기와 같은 MemoSearch 규칙)
+        CursorPage<FinanceTransaction> page = transactionService.list(userId, filter(null, null, "\u00A0 점심\uFEFF "),
                 FinanceTransactionSort.DEFAULT, new PageQuery(null, 1));
 
         var captor = org.mockito.ArgumentCaptor.forClass(FinanceTransactionPageQuery.class);
@@ -117,7 +121,7 @@ class FinanceTransactionServiceTest {
     void list_categoryIdSubtree_andTypeIntersection() {
         UUID l1 = UUID.randomUUID(), l2 = UUID.randomUUID(), l3 = UUID.randomUUID(), sibling = UUID.randomUUID(), income = UUID.randomUUID();
         when(financeGroupPort.findCurrentGroupId(userId)).thenReturn(Optional.empty());
-        when(financeCategoryPort.findSelectable(userId, null, null)).thenReturn(List.of(
+        when(financeCategoryPort.findSelectable(new FinanceScope(userId, null), null)).thenReturn(List.of(
                 category(l1, null, FinanceCategory.Type.EXPENSE, "L1"), category(l2, l1, FinanceCategory.Type.EXPENSE, "L2"),
                 category(l3, l2, FinanceCategory.Type.EXPENSE, "L3"), category(sibling, null, FinanceCategory.Type.EXPENSE, "S"),
                 category(income, null, FinanceCategory.Type.INCOME, "I")));
@@ -129,7 +133,10 @@ class FinanceTransactionServiceTest {
         var captor = org.mockito.ArgumentCaptor.forClass(FinanceTransactionPageQuery.class);
         verify(transactionPort, times(2)).findPage(captor.capture());
         assertThat(captor.getAllValues().get(0).categoryIds()).containsExactlyInAnyOrder(l1, l2, l3);
-        assertThat(captor.getAllValues().get(1).categoryIds()).containsExactlyInAnyOrder(l1, l2, l3, sibling);
+        assertThat(captor.getAllValues().get(0).categoryType()).isNull();
+        // 유형만 거르면 id 목록 대신 거래 카테고리의 유형으로 거른다 — 삭제·목록 밖 카테고리 거래도 집계와 같이 든다
+        assertThat(captor.getAllValues().get(1).categoryIds()).isNull();
+        assertThat(captor.getAllValues().get(1).categoryType()).isEqualTo(FinanceCategory.Type.EXPENSE);
     }
 
     @Test
@@ -137,7 +144,7 @@ class FinanceTransactionServiceTest {
     void list_categoryIdOutsideSelectable_stillPassed() {
         UUID outside = UUID.randomUUID();
         when(financeGroupPort.findCurrentGroupId(userId)).thenReturn(Optional.empty());
-        when(financeCategoryPort.findSelectable(userId, null, null)).thenReturn(List.of());
+        when(financeCategoryPort.findSelectable(new FinanceScope(userId, null), null)).thenReturn(List.of());
         when(transactionPort.findPage(any())).thenReturn(List.of());
 
         transactionService.list(userId, filter(null, outside, null), FinanceTransactionSort.DEFAULT, new PageQuery(null, 10));
@@ -152,7 +159,7 @@ class FinanceTransactionServiceTest {
     void list_emptyIntersection_skipsPort() {
         UUID income = UUID.randomUUID();
         when(financeGroupPort.findCurrentGroupId(userId)).thenReturn(Optional.empty());
-        when(financeCategoryPort.findSelectable(userId, null, null)).thenReturn(List.of(category(income, null, FinanceCategory.Type.INCOME, "I")));
+        when(financeCategoryPort.findSelectable(new FinanceScope(userId, null), null)).thenReturn(List.of(category(income, null, FinanceCategory.Type.INCOME, "I")));
 
         CursorPage<FinanceTransaction> page = transactionService.list(userId, filter(FinanceCategory.Type.EXPENSE, income, null),
                 FinanceTransactionSort.DEFAULT, new PageQuery(null, 10));
@@ -175,7 +182,7 @@ class FinanceTransactionServiceTest {
     @DisplayName("create는 shareToGroup=false면 개인 소유(groupId=null)로 저장")
     void create_shareToGroupFalse_savesAsPersonalOwnership() {
         when(financeGroupPort.findCurrentGroupId(userId)).thenReturn(Optional.of(groupId));
-        when(financeCategoryPort.findByIdOrThrow(categoryId)).thenReturn(usableCategory());
+        when(financeCategoryPort.findActiveByIdOrThrow(categoryId)).thenReturn(usableCategory());
         when(transactionPort.save(any())).thenAnswer(inv -> inv.getArgument(0));
 
         FinanceTransaction result = transactionService.create(userId, false, command());
@@ -189,7 +196,7 @@ class FinanceTransactionServiceTest {
     @DisplayName("create는 shareToGroup=true면 현재 그룹 소유(groupId=currentGroupId)로 저장")
     void create_shareToGroupTrue_savesAsGroupOwnership() {
         when(financeGroupPort.findCurrentGroupId(userId)).thenReturn(Optional.of(groupId));
-        when(financeCategoryPort.findByIdOrThrow(categoryId)).thenReturn(usableCategory());
+        when(financeCategoryPort.findActiveByIdOrThrow(categoryId)).thenReturn(usableCategory());
         when(transactionPort.save(any())).thenAnswer(inv -> inv.getArgument(0));
 
         FinanceTransaction result = transactionService.create(userId, true, command());
@@ -202,7 +209,6 @@ class FinanceTransactionServiceTest {
     @DisplayName("create는 shareToGroup=true인데 무그룹 유저면 IllegalStateException")
     void create_shareToGroupTrue_noGroup_throwsIllegalState() {
         when(financeGroupPort.findCurrentGroupId(userId)).thenReturn(Optional.empty());
-        when(financeCategoryPort.findByIdOrThrow(categoryId)).thenReturn(usableCategory());
 
         assertThatThrownBy(() -> transactionService.create(userId, true, command()))
                 .isInstanceOf(IllegalStateException.class)
@@ -215,7 +221,6 @@ class FinanceTransactionServiceTest {
     void update_loadsThenVerifiesAccess() {
         when(transactionPort.findByIdOrThrow(transactionId)).thenReturn(personalTransaction());
         when(financeGroupPort.findCurrentGroupId(userId)).thenReturn(Optional.empty());
-        when(financeCategoryPort.findByIdOrThrow(categoryId)).thenReturn(usableCategory());
         when(transactionPort.save(any())).thenAnswer(inv -> inv.getArgument(0));
 
         FinanceTransaction result = transactionService.update(transactionId, userId, command());
@@ -230,7 +235,7 @@ class FinanceTransactionServiceTest {
         when(financeGroupPort.findCurrentGroupId(userId)).thenReturn(Optional.empty());
         FinanceCategory assetCategory = new FinanceCategory(categoryId, null, null, userId,
                 FinanceCategory.Type.ASSET, "투자", 0, null);
-        when(financeCategoryPort.findByIdOrThrow(categoryId)).thenReturn(assetCategory);
+        when(financeCategoryPort.findActiveByIdOrThrow(categoryId)).thenReturn(assetCategory);
 
         assertThatThrownBy(() -> transactionService.create(userId, false, command()))
                 .isInstanceOf(IllegalArgumentException.class);
@@ -243,7 +248,7 @@ class FinanceTransactionServiceTest {
         when(financeGroupPort.findCurrentGroupId(userId)).thenReturn(Optional.empty());
         FinanceCategory othersPersonalCategory = new FinanceCategory(categoryId, null, null, UUID.randomUUID(),
                 FinanceCategory.Type.EXPENSE, "식비", 0, null);
-        when(financeCategoryPort.findByIdOrThrow(categoryId)).thenReturn(othersPersonalCategory);
+        when(financeCategoryPort.findActiveByIdOrThrow(categoryId)).thenReturn(othersPersonalCategory);
 
         assertThatThrownBy(() -> transactionService.create(userId, false, command()))
                 .isInstanceOf(SecurityException.class);
@@ -282,6 +287,7 @@ class FinanceTransactionServiceTest {
     void shareToGroup_ownedPersonalTransaction_movesToCurrentGroup() {
         when(transactionPort.findByIdOrThrow(transactionId)).thenReturn(personalTransaction());
         when(financeGroupPort.findCurrentGroupId(userId)).thenReturn(Optional.of(groupId));
+        when(financeCategoryPort.findByIdOrThrow(categoryId)).thenReturn(usableCategory());
         when(transactionPort.save(any())).thenAnswer(inv -> inv.getArgument(0));
 
         FinanceTransaction result = transactionService.shareToGroup(transactionId, userId);
@@ -379,7 +385,7 @@ class FinanceTransactionServiceTest {
     @DisplayName("create는 대상 월이 마감됐으면 MonthClosedException")
     void create_closedMonth_throwsMonthClosed() {
         when(financeGroupPort.findCurrentGroupId(userId)).thenReturn(Optional.empty());
-        when(financeCategoryPort.findByIdOrThrow(categoryId)).thenReturn(usableCategory());
+        when(financeCategoryPort.findActiveByIdOrThrow(categoryId)).thenReturn(usableCategory());
         doThrow(new MonthlyClosing.MonthClosedException("2026-02"))
                 .when(monthlyClosingGuard).verifyMonthOpen(any(), any(), eq(COMMAND_DATE));
 
@@ -393,7 +399,6 @@ class FinanceTransactionServiceTest {
     void update_existingInClosedMonth_throwsMonthClosed() {
         when(transactionPort.findByIdOrThrow(transactionId)).thenReturn(personalTransaction());
         when(financeGroupPort.findCurrentGroupId(userId)).thenReturn(Optional.empty());
-        when(financeCategoryPort.findByIdOrThrow(categoryId)).thenReturn(usableCategory());
         doThrow(new MonthlyClosing.MonthClosedException("2026-01"))
                 .when(monthlyClosingGuard).verifyMonthOpen(any(), any(), eq(CLOSED_DATE));
 
@@ -407,7 +412,6 @@ class FinanceTransactionServiceTest {
     void update_commandTargetsClosedMonth_throwsMonthClosed() {
         when(transactionPort.findByIdOrThrow(transactionId)).thenReturn(personalTransaction());
         when(financeGroupPort.findCurrentGroupId(userId)).thenReturn(Optional.empty());
-        when(financeCategoryPort.findByIdOrThrow(categoryId)).thenReturn(usableCategory());
         doNothing().when(monthlyClosingGuard).verifyMonthOpen(any(), any(), eq(CLOSED_DATE)); // 기존 거래 월은 정상
         doThrow(new MonthlyClosing.MonthClosedException("2026-02"))
                 .when(monthlyClosingGuard).verifyMonthOpen(any(), any(), eq(COMMAND_DATE));
@@ -435,6 +439,7 @@ class FinanceTransactionServiceTest {
     void shareToGroup_closedMonth_throwsMonthClosed() {
         when(transactionPort.findByIdOrThrow(transactionId)).thenReturn(personalTransaction());
         when(financeGroupPort.findCurrentGroupId(userId)).thenReturn(Optional.of(groupId));
+        when(financeCategoryPort.findByIdOrThrow(categoryId)).thenReturn(usableCategory());
         doThrow(new MonthlyClosing.MonthClosedException("2026-01"))
                 .when(monthlyClosingGuard).verifyMonthOpen(any(), any(), eq(CLOSED_DATE));
 
@@ -528,7 +533,7 @@ class FinanceTransactionServiceTest {
     void export_usesSameFilterResolutionAsList() {
         UUID childId = UUID.randomUUID();
         when(financeGroupPort.findCurrentGroupId(userId)).thenReturn(Optional.of(groupId));
-        when(financeCategoryPort.findSelectable(userId, groupId, null)).thenReturn(List.of(
+        when(financeCategoryPort.findSelectable(new FinanceScope(userId, groupId), null)).thenReturn(List.of(
                 category(categoryId, null, FinanceCategory.Type.EXPENSE, "식비"),
                 category(childId, categoryId, FinanceCategory.Type.EXPENSE, "외식")));
         FinanceTransaction t = personalTransaction();
@@ -561,8 +566,8 @@ class FinanceTransactionServiceTest {
     }
 
     @Test
-    @DisplayName("restore는 같은 그룹 공유 기록의 입력자가 탈퇴했으면 IllegalStateException, restore 미호출")
-    void restore_leftMemberShared_throwsIllegalState() {
+    @DisplayName("restore는 같은 그룹 공유 기록의 입력자가 탈퇴했으면 RestoreBlockedException(409), restore 미호출")
+    void restore_leftMemberShared_throwsRestoreBlocked() {
         UUID leaver = UUID.randomUUID();
         when(transactionPort.findIncludingDeleted(transactionId)).thenReturn(Optional.of(new FinanceTransaction(
                 transactionId, groupId, categoryId, leaver, CLOSED_DATE, 50_000L, "점심", null)));
@@ -570,7 +575,7 @@ class FinanceTransactionServiceTest {
         when(financeMemberPort.exists(leaver)).thenReturn(false);
 
         assertThatThrownBy(() -> transactionService.restore(transactionId, userId))
-                .isInstanceOf(IllegalStateException.class);
+                .isInstanceOf(RestoreBlockedException.class);
         verify(transactionPort, never()).restore(any());
     }
 

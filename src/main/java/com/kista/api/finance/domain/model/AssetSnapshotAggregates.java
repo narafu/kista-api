@@ -27,7 +27,7 @@ public final class AssetSnapshotAggregates {
             long totalLiabilities,                          // 대출 합
             @Nullable AssetClassAmount largestAssetClass,   // 대출 제외 최대 자산군, 없으면 null
             int recordCount,
-            List<CategoryAmount> categoryBreakdown,         // L1 4개 고정 순서(0 포함)
+            List<CategoryAmount> categoryBreakdown,         // 루트별 — 고정 L1 4개 뒤에 그 밖의 루트(사용자 자산 루트 등), 0 포함
             List<AssetClassAmount> assetClassBreakdown      // 부채 제외, enum 순서, 0원 제외
     ) {}
 
@@ -42,7 +42,7 @@ public final class AssetSnapshotAggregates {
             YearMonth month,
             long netWorth,
             long totalAssets,
-            List<CategoryAmount> byCategory,                // L1 4개 고정 순서(대출 포함)
+            List<CategoryAmount> byCategory,                // categoryBreakdown과 같은 루트 순서(대출 포함)
             List<AssetClassAmount> byAssetClass             // 6개 전부(부채 제외)
     ) {}
 
