@@ -359,16 +359,87 @@ class TradingOpenSchedulerTest {
     // ── 수동·재개 ──
 
     @Test
-    void runNow_창_안이면_완료된_날도_다시_접수한다() throws InterruptedException {
+    void runNow_insideOpenWindow_placesForThatTradeDate() throws InterruptedException {
+        clock.now = OPEN_AT.plus(Duration.ofMinutes(5)); // KST 10-05(월) 22:35 — 거래일 10-06 개장 창 안
+        when(calendar.findSession(TRADE_DATE.minusDays(1))).thenReturn(Optional.empty()); // KST 월요일 = 미국 일요일
         when(strategyPort.findAllActive(ACTIVE_USER_IDS)).thenReturn(List.of());
         when(contextFactory.buildAll(any())).thenReturn(List.of());
-        lenient().when(batchRunPort.findPhase(any(), any())).thenReturn(Optional.of(TradingBatchPhase.DONE));
-        clock.now = OPEN_AT;
+        lenient().when(batchRunPort.findPhase(any(), any())).thenReturn(Optional.of(TradingBatchPhase.DONE)); // 완료된 날도 다시 접수한다
 
         scheduler.runNow();
 
         verify(useCase).placeOpen(List.of(), TRADE_DATE);
-        verifyNoInteractions(taskScheduler, closeScheduler);
+        verifyNoInteractions(taskScheduler, closeScheduler, errors);
+    }
+
+    @Test
+    void runNow_outsideOpenWindow_alertsWithoutPlacing() throws InterruptedException {
+        // KST 10-05(월) 22:00 — 거래일 10-06 개장(22:30) 전, 10-05는 휴장(미국 일요일)
+        when(calendar.findSession(TRADE_DATE.minusDays(1))).thenReturn(Optional.empty());
+
+        scheduler.runNow();
+
+        verify(useCase, never()).placeOpen(any(), any());
+        verify(errors).reportError(any());
+        verifyNoInteractions(taskScheduler, schedulerLockService); // 거절이 락을 TTL까지 쥐면 뒤이은 자동 개장이 막힌다
+    }
+
+    @Test
+    void runNow_afterTradeDateCutoffWhileSessionStillOpen_doesNotPlaceNextDay() throws InterruptedException {
+        // 비DST 화 04:40 KST — 미국 월 세션은 06:00까지 열려 있지만 개장 창(04:30까지)은 지났다. 옛 동작은 내일 거래일 주문을 지금 장에 냈다
+        LocalDate tue = LocalDate.of(2026, 12, 22);
+        clock.now = java.time.ZonedDateTime.of(2026, 12, 22, 4, 40, 0, 0, TimeZones.KST).toInstant();
+        when(calendar.findSession(tue)).thenReturn(Optional.of(new MarketSessionTimes(
+                Instant.parse("2026-12-21T14:30:00Z"), Instant.parse("2026-12-21T21:00:00Z"))));
+        when(calendar.findSession(tue.plusDays(1))).thenReturn(Optional.of(new MarketSessionTimes(
+                Instant.parse("2026-12-22T14:30:00Z"), Instant.parse("2026-12-22T21:00:00Z"))));
+
+        scheduler.runNow();
+
+        verify(useCase, never()).placeOpen(any(), any());
+        verify(errors).reportError(any());
+    }
+
+    @Test
+    void runNow_afterMidnight_placesForToday() throws InterruptedException {
+        // KST 10-06(화) 01:00 — 월요일 밤에 열린 장의 거래일은 오늘(10-06)이다
+        clock.now = Instant.parse("2026-10-05T16:00:00Z");
+        when(strategyPort.findAllActive(ACTIVE_USER_IDS)).thenReturn(List.of());
+        when(contextFactory.buildAll(any())).thenReturn(List.of());
+
+        scheduler.runNow();
+
+        verify(useCase).placeOpen(List.of(), TRADE_DATE);
+    }
+
+    @Test
+    void runNow_earlyCloseDay_windowEndsThirtyMinutesBeforeActualClose() throws InterruptedException {
+        // 비DST 조기 마감 — 마감 03:00 KST라 창은 02:30에 닫힌다(04:30이 아니다)
+        LocalDate tradeDate = LocalDate.of(2026, 11, 28);
+        when(calendar.findSession(tradeDate)).thenReturn(Optional.of(new MarketSessionTimes(
+                Instant.parse("2026-11-27T14:30:00Z"), Instant.parse("2026-11-27T18:00:00Z"))));
+        when(calendar.findSession(tradeDate.plusDays(1))).thenReturn(Optional.empty());
+        when(strategyPort.findAllActive(ACTIVE_USER_IDS)).thenReturn(List.of());
+        when(contextFactory.buildAll(any())).thenReturn(List.of());
+
+        clock.now = Instant.parse("2026-11-27T17:29:00Z"); // 02:29 KST
+        scheduler.runNow();
+        verify(useCase).placeOpen(List.of(), tradeDate);
+
+        clock.now = Instant.parse("2026-11-27T17:30:00Z"); // 02:30 KST
+        scheduler.runNow();
+        verify(useCase, times(1)).placeOpen(any(), any());
+        verify(errors).reportError(any());
+    }
+
+    @Test
+    void runNow_sessionLookupFails_alertsWithoutTakingLock() throws InterruptedException {
+        when(calendar.findSession(any())).thenThrow(new IllegalStateException("시장 세션 미적재"));
+
+        scheduler.runNow();
+
+        verify(errors).reportError(any());
+        verifyNoInteractions(useCase, schedulerLockService);
     }
 
     // 개장 전(setUp 시각 22:00) 실행은 DONE을 남겨 그날 자동 개장을 건너뛰게 하므로 접수하지 않는다
@@ -378,8 +449,7 @@ class TradingOpenSchedulerTest {
         when(calendar.findSession(any())).thenReturn(Optional.empty());
         scheduler.runNow();
 
-        verifyNoInteractions(useCase);
-        assertThat(lockedJobResult).isFalse(); // 락을 바로 풀어 자동 개장을 막지 않는다
+        verifyNoInteractions(useCase, schedulerLockService); // 락을 잡지 않아 자동 개장을 막지 않는다
         verify(errors, times(2)).reportError(argThat(e -> e.getMessage().contains("[개장 접수 불가]")));
     }
 

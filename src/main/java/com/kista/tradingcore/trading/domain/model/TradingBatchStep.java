@@ -61,7 +61,8 @@ public record TradingBatchStep(Kind kind, LocalDate tradeDate) {
         Instant closeAt = session.get().closeAt();
         TradingBatchPhase current = phase.orElse(null);
         return switch (kind) {
-            case OPEN_PLACE -> trigger == Trigger.MANUAL ? manualOpenPlace(session.get(), now) : openPlace(session.get(), current, now);
+            // 수동 실행도 창은 자동과 같다 — 체크포인트만 보지 않아 DONE 뒤에도 다시 돈다(슬롯 멱등)
+            case OPEN_PLACE -> openPlace(session.get(), trigger == Trigger.MANUAL ? null : current, now);
             case CLOSE_PLACE -> trigger == Trigger.MANUAL ? manualClosePlace(closeAt, now) : closePlace(closeAt, current, now);
             case CLOSE_REPORT -> closeReport(closeAt, current, now);
         };
@@ -78,15 +79,6 @@ public record TradingBatchStep(Kind kind, LocalDate tradeDate) {
         return new Decision.Run(interrupted);
     }
 
-    // 창은 자동과 같다 — 수동 실행은 체크포인트를 보지 않고 다시 돈다(슬롯 멱등). 개장 전 실행은 DONE을 남겨 그날 자동 개장까지 건너뛰게 하므로 거절한다
-    private Decision manualOpenPlace(MarketSessionTimes session, Instant now) {
-        if (now.isBefore(session.openAt()) || !now.isBefore(openPlaceEnd(session))) {
-            return new Decision.Missed("[개장 접수 불가] 접수 창 밖 — 거래일 " + tradeDate + ", 시각 " + now, false);
-        }
-        return new Decision.Run(false);
-    }
-
-    // 개장 접수 창의 끝 — min(마감 30분 전, 거래일 04:30 KST)
     private Instant openPlaceEnd(MarketSessionTimes session) {
         Instant cutoff = tradeDate.atTime(OPEN_TRADE_DATE_CUTOFF).atZone(TimeZones.KST).toInstant();
         Instant end = session.closeAt().minus(ORDER_MARGIN);
