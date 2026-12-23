@@ -1,17 +1,16 @@
 package com.kista.api.finance.adapter.in.web;
 
 import com.kista.api.finance.adapter.in.web.dto.AssetCompositionResponse;
-import com.kista.api.finance.adapter.in.web.dto.AssetTrendResponse;
-import com.kista.api.finance.domain.model.AssetSnapshotAggregates;
 import com.kista.api.finance.adapter.in.web.dto.AssetSnapshotListQuery;
-import com.kista.api.finance.domain.model.AssetSnapshotListFilter;
-import com.kista.api.finance.adapter.in.web.dto.AssetSnapshotRequest;
-import org.springdoc.core.annotations.ParameterObject;
 import com.kista.api.finance.adapter.in.web.dto.AssetSnapshotResponse;
-import com.kista.api.finance.domain.model.AssetSnapshot;
-import com.kista.shared.platform.page.Items;
+import com.kista.api.finance.adapter.in.web.dto.AssetTrendResponse;
 import com.kista.api.finance.application.service.AssetSnapshotQueryService;
 import com.kista.api.finance.application.service.AssetSnapshotService;
+import com.kista.api.finance.domain.model.AssetSnapshot;
+import com.kista.api.finance.domain.model.AssetSnapshotAggregates;
+import com.kista.api.finance.domain.model.AssetSnapshotCommand;
+import com.kista.api.finance.domain.model.AssetSnapshotListFilter;
+import com.kista.shared.platform.page.Items;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
@@ -19,6 +18,7 @@ import io.swagger.v3.oas.annotations.responses.ApiResponses;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
+import org.springdoc.core.annotations.ParameterObject;
 import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -138,8 +138,8 @@ public class AssetSnapshotController {
     public ResponseEntity<AssetSnapshotResponse> create(
             @AuthenticationPrincipal UUID userId,
             @RequestParam(required = false, defaultValue = "false") boolean shareToGroup,
-            @Valid @RequestBody AssetSnapshotRequest request) {
-        AssetSnapshot saved = assetSnapshotService.create(userId, shareToGroup, request.toCommand());
+            @Valid @RequestBody AssetSnapshotCommand command) {
+        AssetSnapshot saved = assetSnapshotService.create(userId, shareToGroup, command);
         return ResponseEntity.created(URI.create("/api/finance/asset-snapshots/" + saved.id()))
                 .body(AssetSnapshotResponse.from(assetSnapshotQueryService.view(saved)));
     }
@@ -156,8 +156,8 @@ public class AssetSnapshotController {
     public AssetSnapshotResponse update(
             @Parameter(description = "자산 기록 ID") @PathVariable UUID id,
             @AuthenticationPrincipal UUID userId,
-            @Valid @RequestBody AssetSnapshotRequest request) {
-        return AssetSnapshotResponse.from(assetSnapshotQueryService.view(assetSnapshotService.update(id, userId, request.toCommand())));
+            @Valid @RequestBody AssetSnapshotCommand command) {
+        return AssetSnapshotResponse.from(assetSnapshotQueryService.view(assetSnapshotService.update(id, userId, command)));
     }
 
     @Operation(summary = "자산 기록 그룹 공유 전환", description = "개인 소유 자산 기록을 소유자의 현재 그룹으로 공유 전환합니다.")

@@ -1,8 +1,8 @@
 package com.kista.api.finance.adapter.in.web;
 
-import com.kista.api.finance.adapter.in.web.dto.FinanceBudgetRequest;
 import com.kista.api.finance.adapter.in.web.dto.FinanceBudgetResponse;
 import com.kista.api.finance.application.service.FinanceBudgetService;
+import com.kista.api.finance.domain.model.FinanceBudgetCommand;
 import com.kista.shared.platform.page.Items;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
@@ -54,8 +54,8 @@ public class FinanceBudgetController {
             @AuthenticationPrincipal UUID userId,
             @Parameter(description = "true면 현재 그룹 소유로 생성")
             @RequestParam(required = false, defaultValue = "false") boolean shareToGroup,
-            @Valid @RequestBody FinanceBudgetRequest request) {
-        var saved = financeBudgetService.create(userId, shareToGroup, request.toCommand());
+            @Valid @RequestBody FinanceBudgetCommand command) {
+        var saved = financeBudgetService.create(userId, shareToGroup, command);
         return ResponseEntity.created(URI.create("/api/finance/budgets/" + saved.id()))
                 .body(FinanceBudgetResponse.from(saved));
     }
@@ -72,8 +72,8 @@ public class FinanceBudgetController {
     public FinanceBudgetResponse update(
             @Parameter(description = "예산 ID") @PathVariable UUID id,
             @AuthenticationPrincipal UUID userId,
-            @Valid @RequestBody FinanceBudgetRequest request) {
-        return FinanceBudgetResponse.from(financeBudgetService.update(id, userId, request.toCommand()));
+            @Valid @RequestBody FinanceBudgetCommand command) {
+        return FinanceBudgetResponse.from(financeBudgetService.update(id, userId, command));
     }
 
     @Operation(summary = "예산 그룹 공유 전환", description = "개인 소유 예산을 소유자의 현재 그룹으로 공유 전환합니다.")
