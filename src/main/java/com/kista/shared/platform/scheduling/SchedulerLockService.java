@@ -25,6 +25,7 @@ public class SchedulerLockService {
     private final String forceAcquireSql; // takeOver용 — 다른 owner 락도 덮어쓴다
     private final String markFinishedSql; // 완료 시각 기록
     private final String releaseSql; // 락 즉시 해제
+    private final String isLockedSql; // 락 보유 여부 읽기
 
     // 락 테이블은 프로세스별 스키마가 다르다(root public, trading-core trading) — 한 풀로 합쳐도 구분되도록 프로퍼티로 받는다
     public SchedulerLockService(JdbcTemplate jdbcTemplate, @Value("${kista.scheduler-lock.table}") String table) {
@@ -57,6 +58,7 @@ public class SchedulerLockService {
                  WHERE name = ?
                    AND locked_by = ?
                 """.formatted(table);
+        this.isLockedSql = "SELECT EXISTS (SELECT 1 FROM %s WHERE name = ? AND lock_until > now())".formatted(table);
     }
 
     public boolean tryRun(String lockName, Duration lockAtMostFor, LockedTask task) throws InterruptedException {
@@ -90,6 +92,11 @@ public class SchedulerLockService {
         log.warn("[{}] 이전 프로세스 락 인수 — 재개 실행", lockName);
         runAcquired(lockName, job);
         return true;
+    }
+
+    // 지금 누군가(이 프로세스 포함) 락을 쥐고 있는지 — 안내용 읽기다. 실행 여부는 tryRun 계열의 획득 결과로만 정한다
+    public boolean isLocked(String lockName) {
+        return Boolean.TRUE.equals(jdbcTemplate.queryForObject(isLockedSql, Boolean.class, lockName));
     }
 
     // 작업 성공 시 락을 lockAtMostFor 동안 유지 — 즉시 해제하면 스케쥴링 지터로 다른 인스턴스가 순차 획득 가능

@@ -4211,6 +4211,13 @@
             },
             "type" : "array"
           },
+          "manualRunRejectReasons" : {
+            "description" : "개장·마감 수동 실행 거절 사유 목록 (수동 실행 응답 reasonCode 코드값)",
+            "items" : {
+              "$ref" : "#/components/schemas/EnumMeta"
+            },
+            "type" : "array"
+          },
           "marketSessions" : {
             "description" : "시장 주문 접수 세션 목록",
             "items" : {
@@ -4345,7 +4352,7 @@
             "type" : "array"
           }
         },
-        "required" : [ "apiKeyExpirySources", "apiKeyExpiryStatuses", "approvalRequired", "assetClasses", "benchmarkAssetTypes", "benchmarkEmptyReasons", "benchmarkEtf", "brokers", "currencies", "dateRangePresets", "dcaCashFlowModeDefault", "dcaCashFlowModes", "dcaExecutionStatuses", "dcaFrequencies", "dcaIndicators", "dcaOperators", "dcaShortfallPolicies", "dcaSizingTypes", "dcaSkipReasons", "etfBenchmarkSymbols", "financeAccountTypes", "financeBulkFailureCodes", "financeBulkItemKinds", "financeCategoryTypes", "financeGroupRoles", "financeInvitationStatuses", "marketSessions", "markets", "nextOrdersSkipReasons", "notificationChannels", "notificationTypes", "orderDirections", "orderPreviewWarningCodes", "orderStatuses", "orderTimings", "orderTypes", "recurringModes", "strategyActionBlockReasons", "strategyActions", "strategyStatuses", "strategyTypes", "strategyValidationWarningCodes", "tickers", "userRoles", "userStatuses" ],
+        "required" : [ "apiKeyExpirySources", "apiKeyExpiryStatuses", "approvalRequired", "assetClasses", "benchmarkAssetTypes", "benchmarkEmptyReasons", "benchmarkEtf", "brokers", "currencies", "dateRangePresets", "dcaCashFlowModeDefault", "dcaCashFlowModes", "dcaExecutionStatuses", "dcaFrequencies", "dcaIndicators", "dcaOperators", "dcaShortfallPolicies", "dcaSizingTypes", "dcaSkipReasons", "etfBenchmarkSymbols", "financeAccountTypes", "financeBulkFailureCodes", "financeBulkItemKinds", "financeCategoryTypes", "financeGroupRoles", "financeInvitationStatuses", "manualRunRejectReasons", "marketSessions", "markets", "nextOrdersSkipReasons", "notificationChannels", "notificationTypes", "orderDirections", "orderPreviewWarningCodes", "orderStatuses", "orderTimings", "orderTypes", "recurringModes", "strategyActionBlockReasons", "strategyActions", "strategyStatuses", "strategyTypes", "strategyValidationWarningCodes", "tickers", "userRoles", "userStatuses" ],
         "type" : "object"
       },
       "MissingAccount" : {

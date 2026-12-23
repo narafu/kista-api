@@ -36,6 +36,7 @@ import com.kista.shared.kernel.StrategyType;
 import com.kista.api.user.domain.model.UserRole;
 import com.kista.api.user.domain.model.UserStatus;
 import com.kista.tradingcore.account.domain.model.ApiKeyExpiry;
+import com.kista.tradingcore.trading.domain.model.ManualRunCheck;
 import com.kista.tradingcore.trading.domain.model.NextOrdersPreview;
 import com.kista.tradingcore.trading.domain.model.OrderPreviewWarning;
 import com.kista.tradingcore.trading.domain.model.StrategyValidation;
@@ -110,7 +111,8 @@ public final class MetaEnumRegistry {
             new Spec<>("strategyActionBlockReasons", StrategyAction.BlockReason.class, StrategyAction.BlockReason::getLabel),
             new Spec<>("apiKeyExpiryStatuses", ApiKeyExpiry.Status.class, ApiKeyExpiry.Status::getLabel),
             new Spec<>("orderPreviewWarningCodes", OrderPreviewWarning.Code.class, OrderPreviewWarning.Code::getLabel),
-            new Spec<>("strategyValidationWarningCodes", StrategyValidation.Code.class, StrategyValidation.Code::getLabel)
+            new Spec<>("strategyValidationWarningCodes", StrategyValidation.Code.class, StrategyValidation.Code::getLabel),
+            new Spec<>("manualRunRejectReasons", ManualRunCheck.RejectReason.class, ManualRunCheck.RejectReason::getLabel)
     );
 
     // 전용 DTO(StrategyTypeMeta·TickerMeta·BrokerMeta·DcaIndicatorMeta)로 싣는 enum — 필드 구조가 달라 SPECS 밖

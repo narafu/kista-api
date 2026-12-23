@@ -1413,8 +1413,8 @@ flows:
         title: 개장·마감 수동 트리거 호출
         desc: >-
           /open·/close 컨트롤러는 worker role(@ConditionalOnWorkerRole)에만 등록된다. 컨트롤러는 TradingBatchScheduler를
-          직접 호출하고(내부 HTTP 없음) 202를 돌려준다. 모든 수동 트리거는 실행 전에 감사 로그(SCHEDULER_TRIGGER)로 누가 무엇을 눌렀는지 접수 기록을 남긴다.
-        code: [AdminSchedulerController#triggerOpen, AdminSchedulerController#triggerClose, AdminActionAuditListener]
+          직접 호출한다(내부 HTTP 없음). 먼저 실행 창·휴장·리포트 대기·락을 읽어 받을 수 있으면 202, 없으면 실행하지 않고 200과 거절 사유·가장 가까운 창을 돌려준다. 모든 수동 트리거는 실행 전에 감사 로그(SCHEDULER_TRIGGER)로 누가 무엇을 눌렀는지 접수 기록을 남기고, 거절이면 사유도 함께 적는다.
+        code: [AdminSchedulerController#triggerOpen, AdminSchedulerController#triggerClose, TradingBatchScheduler#checkOpenNow, TradingBatchScheduler#checkCloseNow, AdminActionAuditListener]
         fail: 실행은 백그라운드라 스케줄러 예외는 응답에 나타나지 않고 로그와 관리자 알림으로만 남는다.
 
       - id: trading-run
@@ -1422,13 +1422,13 @@ flows:
         to: [db, broker]
         title: kista-worker가 매매 배치 실행
         desc: >-
-          kista-worker가 백그라운드 스레드에서 개장·마감 스케쥴러를 즉시 실행하고 바로 202를 돌려준다. 수동 실행은 주문 시각 대기 없이 곧바로 주문을 계산·접수한다.
+          kista-worker가 202를 돌려준 요청만 백그라운드 스레드에서 개장·마감 스케쥴러를 즉시 실행한다. 실행 직전에 창과 락을 다시 판정한다. 수동 실행은 주문 시각 대기 없이 곧바로 주문을 계산·접수한다.
           개장 수동 실행은 그 거래일 개장 창(실제 개장 ~ 마감 30분 전, 거래일 04:30 KST까지)에서만 받고, 마감 수동 실행은 당일 마감 접수 창(실제 마감 90분 전 ~ 10분 전)에서만 받는다. 접수만 하고 끝나며 체결 리포트는 마감 20분 뒤 예약이 한다.
           예약 실행과 같은 분산 락 이름(trading-open·trading-close)을 쓴다.
         code: [AdminSchedulerController#triggerOpen, TradingBatchScheduler#runOpenNow, TradingBatchScheduler#runCloseNow, TradingExecutionFacade#placeOpen, TradingExecutionFacade#executeBatchNow]
         state: "trading_batch_run → STARTED 이후 진행"
         fail: >-
-          같은 락을 다른 실행이 쥐고 있으면(cron 배치 진행 중 등) 실행하지 않고 관리자 텔레그램으로 접수 불가를 알린다. 요청자의 응답은 그대로 202다. 개장·마감 수동 실행이 창 밖이거나 휴장이거나, 마감 접수가 이미 끝나 리포트를 기다리는 중(PLACED)이면
+          같은 락을 다른 실행이 쥐고 있으면(cron 배치 진행 중 등) 실행하지 않고 관리자 텔레그램으로 접수 불가를 알린다. 요청자의 응답은 이미 202로 나간 뒤다. 응답과 실행 사이에 창이 지났거나 마감 접수가 이미 끝나 리포트를 기다리는 중(PLACED)이면
           배치를 돌리지 않고 관리자 알림만 보낸다(주문이 다른 세션으로 넘어가 거래일·리포트가 어긋나고, 개장은 DONE이 그 거래일 자동 개장을 건너뛰게 하므로). 실행 중 오류는 로그와 관리자 알림으로만 남는다.
 
       - id: lock
@@ -1447,7 +1447,7 @@ flows:
           KB부동산 주택 벤치마크·주간 매매가격지수(20년 전체)·ETF 지수 종가 수집은 Caddy가 kista-worker로 보낸 요청을 그 프로세스가 직접 받아 가상 스레드로 실행하고 202를 돌려준다.
           cron과 같은 락 이름을 공유해 동시 실행되지 않는다. 수집이 실패하면 락을 바로 풀어 다시 실행할 수 있고, 락에 막히면 실행하지 않고 관리자에게 건너뜀을 알린다.
         code: [AdminSchedulerController#triggerKbLandHousingBenchmark, AdminSchedulerController#triggerKbLandPriceIndex, AdminSchedulerController#triggerMarketIndexPriceSync, KbLandHousingBenchmarkScheduler#runNow, KbLandPriceIndexScheduler#runNow, MarketIndexPriceSyncScheduler#runNow, LockedJobRunner#runManually]
-        fail: 이 컨트롤러는 worker role(kista.role=worker·all) 프로세스에만 있다. kista-web으로 잘못 라우팅되면 503 WRONG_ROLE이 된다.
+        fail: 이 컨트롤러는 worker role(kista.role=worker·all) 프로세스에만 있다. kista-web으로 잘못 라우팅되면 404가 된다.
 
       - id: notify
         lane: worker

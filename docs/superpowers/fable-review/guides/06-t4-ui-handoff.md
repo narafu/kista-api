@@ -16,14 +16,15 @@ api가 06 T5에서 메타 응답의 `marketSessions`(DIRECT·BLOCKED)를 지운�
 
 **선행**: api `feat/admin-manual-run-response`가 운영에 나가고 `api-types.ts`를 다시 만든 뒤 시작한다. 지금의 api는 항상 본문 없는 202를 주므로 먼저 만들면 거절을 표시할 수 없다.
 
-### api 계약 (제안, 승인 전)
+### api 계약 (확정, `feat/admin-manual-run-response`에 구현)
 
 `POST /api/admin/scheduler/open`, `POST /api/admin/scheduler/close`. 요청 본문은 없다.
 
 - 202: `{ "accepted": true, "reasonCode": null, "tradeDate": "2027-01-26", "windowStart": …, "windowEnd": … }`
 - 200: `accepted: false`와 `reasonCode`. 오류가 아니므로 오류 토스트로 처리하지 않는다.
 - `reasonCode`: `HOLIDAY`, `OUTSIDE_WINDOW`, `ALREADY_RUNNING`, `REPORT_PENDING`, `CALENDAR_UNAVAILABLE`
-- 사유 문구는 `GET /api/meta`가 준다. 코드별 문구를 ui에 적지 않는다.
+- 사유 문구는 `GET /api/meta`의 `manualRunRejectReasons`가 준다. 코드별 문구를 ui에 적지 않는다.
+- `windowStart`·`windowEnd`는 `+09:00` 시각이다. `HOLIDAY`·`CALENDAR_UNAVAILABLE`이면 null이고, 이때 `tradeDate`는 오늘이다.
 - 배포 직후 옛 api와 만나면 본문이 없을 수 있다. 본문이 없으면 접수됨으로 본다.
 
 ### 화면

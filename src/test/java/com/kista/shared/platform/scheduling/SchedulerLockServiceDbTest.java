@@ -41,6 +41,18 @@ class SchedulerLockServiceDbTest extends DataJpaTestBase {
     }
 
     @Test
+    void isLocked_만료_전에만_true다() throws InterruptedException {
+        String lock = "test-is-locked";
+        assertThat(lockService.isLocked(lock)).isFalse(); // 행 없음
+
+        lockService.tryRun(lock, Duration.ofMinutes(30), () -> assertThat(lockService.isLocked(lock)).isTrue());
+        assertThat(lockService.isLocked(lock)).isTrue(); // 성공한 실행의 락은 TTL까지 남는다
+
+        jdbcTemplate.update("UPDATE trading.scheduler_locks SET lock_until = now() WHERE name = ?", lock);
+        assertThat(lockService.isLocked(lock)).isFalse();
+    }
+
+    @Test
     void takeOver_ownLockHeld_skips() throws InterruptedException {
         AtomicBoolean innerRan = new AtomicBoolean();
         // 같은 프로세스가 cron(tryRun)으로 이미 실행 중인 상황
