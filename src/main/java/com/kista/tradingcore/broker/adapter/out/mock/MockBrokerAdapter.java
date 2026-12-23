@@ -90,6 +90,7 @@ public class MockBrokerAdapter implements PortfolioPort, MarginPort, SellableQua
     // MOO 매수는 개장 뒤 지정가로 접수돼 LIMIT과 같고, MOC 매수는 종가 지정가로 접수돼 LOC와 같다
     // LOC: 매수는 종가<=지정가, 매도는 종가>=지정가 (체결가는 종가)
     // LIMIT: 일봉 OHLC 터치로 판정 — 매수는 저가<=지정가(체결가 min(지정가, 시가)), 매도는 고가>=지정가(체결가 max(지정가, 시가))
+    // LIMIT_VWAP: 마감 30분 전 접수라 장중 터치가 아니라 LOC처럼 종가로 판정·체결
     // (백테스트 FillSimulator.simulate와 동일 규칙)
     // ponytail: 장중 접수 주문도 시가·장중 터치 혜택을 받음 — 접수 시각 이후 분봉으로 판정하면 개선 가능
     @Override
@@ -107,9 +108,9 @@ public class MockBrokerAdapter implements PortfolioPort, MarginPort, SellableQua
         for (PlacedOrderView order : placed) {
             if (!fills(order, candle)) continue; // 미체결 — TradingReporter.markFilledOrders가 CANCELLED로 기록
             BigDecimal fillPrice = switch (order.orderType()) {
-                case LIMIT, LIMIT_VWAP -> limitFillPrice(order, candle);
+                case LIMIT -> limitFillPrice(order, candle);
                 case MOO -> cappedMarketBuy(order) ? limitFillPrice(order, candle) : candle.open(); // 캡 있는 매수는 지정가 체결, 그 외 시가
-                default -> candle.close(); // MOC/LOC — 종가 체결
+                default -> candle.close(); // MOC/LOC/LIMIT_VWAP — 종가 체결
             };
             executions.add(Execution.ofManualFill(to, ticker, order.direction(), order.quantity(), fillPrice, order.externalOrderId()));
         }
@@ -122,10 +123,10 @@ public class MockBrokerAdapter implements PortfolioPort, MarginPort, SellableQua
         boolean buy = order.direction() == OrderDirection.BUY;
         if (order.orderType() == OrderType.MOO) return !cappedMarketBuy(order) || candle.low().compareTo(order.price()) <= 0;
         if (order.orderType() == OrderType.MOC) return !cappedMarketBuy(order) || candle.close().compareTo(order.price()) <= 0;
-        if (order.orderType() == OrderType.LIMIT || order.orderType() == OrderType.LIMIT_VWAP) { // VWAP도 지정가로 근사
+        if (order.orderType() == OrderType.LIMIT) {
             return buy ? candle.low().compareTo(order.price()) <= 0 : candle.high().compareTo(order.price()) >= 0; // 저가/고가 터치
         }
-        return buy ? candle.close().compareTo(order.price()) <= 0 : candle.close().compareTo(order.price()) >= 0; // LOC: 종가 기준
+        return buy ? candle.close().compareTo(order.price()) <= 0 : candle.close().compareTo(order.price()) >= 0; // LOC·LIMIT_VWAP: 종가 기준
     }
 
     // 캡 지정가를 단 시장가 매수(DCA) — 캡을 넘으면 체결되지 않는다

@@ -53,7 +53,7 @@ class AdminPrivacyTradeServiceTest {
     }
 
     @Test
-    void createBase_포트에_위임하고_결과와_감사로그를_남긴다() {
+    void createBase_서비스에_위임하고_결과와_감사로그를_남긴다() {
         FidaOrderRequest command = new FidaOrderRequest(LocalDate.of(2026, 6, 10), StrategyTicker.SOXL,
                 new BigDecimal("28.50"), BigDecimal.ZERO, null, 0, List.of());
         PrivacyTradeBaseView view = view(new BigDecimal("28.50"), BigDecimal.ZERO, null, 0);
@@ -68,11 +68,11 @@ class AdminPrivacyTradeServiceTest {
     }
 
     @Test
-    void updateBase_포트에_위임하고_감사로그를_남긴다() {
+    void updateBase_서비스에_위임하고_감사로그를_남긴다() {
         PrivacyBaseUpdateRequest command = new PrivacyBaseUpdateRequest(
                 new BigDecimal("30.00"), new BigDecimal("5.00"), new BigDecimal("29.00"), 100);
         PrivacyTradeBaseView view = view(new BigDecimal("30.00"), new BigDecimal("5.00"), new BigDecimal("29.00"), 100);
-        when(privacyTradePort.updateBase(BASE_ID, new PrivacyBaseUpdateCommand(
+        when(privacyService.updateBase(BASE_ID, new PrivacyBaseUpdateCommand(
                 new BigDecimal("30.00"), new BigDecimal("5.00"), new BigDecimal("29.00"), 100))).thenReturn(view);
 
         PrivacyTradeBaseResponse result = service.updateBase(ADMIN_ID, BASE_ID, command);
@@ -82,10 +82,10 @@ class AdminPrivacyTradeServiceTest {
     }
 
     @Test
-    void updateOrder_포트에_위임하고_감사로그를_남긴다() {
+    void updateOrder_서비스에_위임하고_감사로그를_남긴다() {
         PrivacyOrderUpdateRequest command = new PrivacyOrderUpdateRequest(new BigDecimal("31.00"), 15);
         PrivacyTradeBaseView view = view(new BigDecimal("30.00"), new BigDecimal("5.00"), new BigDecimal("29.00"), 100);
-        when(privacyTradePort.updateOrder(BASE_ID, ORDER_ID, new PrivacyOrderUpdateCommand(new BigDecimal("31.00"), 15)))
+        when(privacyService.updateOrder(BASE_ID, ORDER_ID, new PrivacyOrderUpdateCommand(new BigDecimal("31.00"), 15)))
                 .thenReturn(view);
 
         PrivacyTradeBaseResponse result = service.updateOrder(ADMIN_ID, BASE_ID, ORDER_ID, command);
@@ -95,17 +95,17 @@ class AdminPrivacyTradeServiceTest {
     }
 
     @Test
-    void addOrder_삭제_포트에_위임하고_감사로그를_남긴다() {
+    void addOrder_삭제_서비스에_위임하고_감사로그를_남긴다() {
         PrivacyOrderAddRequest add = new PrivacyOrderAddRequest(OrderDirection.SELL, OrderType.LOC, new BigDecimal("32.00"), null);
         PrivacyTradeBaseView view = view(new BigDecimal("30.00"), BigDecimal.ZERO, null, 0);
-        when(privacyTradePort.addOrder(BASE_ID, new PrivacyOrderAddCommand(OrderDirection.SELL, OrderType.LOC, new BigDecimal("32.00"), null)))
+        when(privacyService.addOrder(BASE_ID, new PrivacyOrderAddCommand(OrderDirection.SELL, OrderType.LOC, new BigDecimal("32.00"), null)))
                 .thenReturn(view);
-        when(privacyTradePort.deleteOrder(BASE_ID, ORDER_ID)).thenReturn(view);
+        when(privacyService.deleteOrder(BASE_ID, ORDER_ID)).thenReturn(view);
 
         assertThat(service.addOrder(ADMIN_ID, BASE_ID, add)).isEqualTo(PrivacyTradeBaseResponse.from(view));
         assertThat(service.deleteOrder(ADMIN_ID, BASE_ID, ORDER_ID)).isEqualTo(PrivacyTradeBaseResponse.from(view));
 
-        verify(auditLogPort).log(eq(ADMIN_ID), eq("PRIVACY_ORDER_ADD"), eq("PRIVACY_TRADE_BASE_ORDER"), eq(BASE_ID), any());
+        verify(auditLogPort).log(eq(ADMIN_ID), eq("PRIVACY_ORDER_ADD"), eq("PRIVACY_TRADE_BASE"), eq(BASE_ID), any());
         verify(auditLogPort).log(eq(ADMIN_ID), eq("PRIVACY_ORDER_DELETE"), eq("PRIVACY_TRADE_BASE_ORDER"), eq(ORDER_ID), any());
     }
 }

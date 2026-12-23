@@ -8,6 +8,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
 
 import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 
 // privacy가 발행하는 PrivacyAlertRaisedEvent가 severity별로 기존 TradingNotifyAdapter 채널로 라우팅되는지 검증
 @ExtendWith(MockitoExtension.class)
@@ -31,5 +32,15 @@ class PrivacyAlertNotifierTest {
         notifier().onPrivacyAlert(new PrivacyAlertRaisedEvent(PrivacyAlertRaisedEvent.Severity.WARNING, "경고 메시지"));
 
         verify(notifyAdapter).notifyInfo("경고 메시지");
+    }
+
+    // 롤백 뒤에는 차단 경보만 — 저장되지 않은 기준표의 경고는 의미가 없다
+    @Test
+    void rolledBack_sendsOnlyBlocking() {
+        notifier().onPrivacyAlertRolledBack(new PrivacyAlertRaisedEvent(PrivacyAlertRaisedEvent.Severity.WARNING, "경고 메시지"));
+        verifyNoInteractions(notifyAdapter);
+
+        notifier().onPrivacyAlertRolledBack(new PrivacyAlertRaisedEvent(PrivacyAlertRaisedEvent.Severity.BLOCKING, "차단 사유"));
+        verify(notifyAdapter).notifyError(argThat(e -> "차단 사유".equals(e.getMessage())));
     }
 }

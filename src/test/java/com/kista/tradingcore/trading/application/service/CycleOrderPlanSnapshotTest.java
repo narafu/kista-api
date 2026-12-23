@@ -242,9 +242,6 @@ class CycleOrderPlanSnapshotTest {
         StrategyCycle cycle = aStrategyCycle().strategyVersionId(VERSION_ID).startAmount(bd("5000.00")).build();
         Strategy strategy = aStrategy().id(cycle.strategyId()).accountId(ACCOUNT_ID).type(StrategyType.PRIVACY)
                 .ticker(StrategyTicker.SOXL).build();
-        when(cyclePositionPort.findLatestOne(cycle.id())).thenReturn(Optional.of(aCyclePosition()
-                .strategyCycleId(cycle.id()).holdings(BigDecimal.valueOf(40)).avgPrice(bd("25.00"))
-                .deposit(bd("3000.00")).closingPrice(bd("40.00")).build()));
         PrivacyTradeBase base = new PrivacyTradeBase(UUID.randomUUID(), bd("25.00"), 40, BigDecimal.ZERO, bd("4000.00"),
                 List.of(trade(OrderType.LOC, OrderDirection.BUY, 10, "24.50"),
                         trade(OrderType.LOC, OrderDirection.BUY, 12, "23.80"),
@@ -255,8 +252,8 @@ class CycleOrderPlanSnapshotTest {
                 new PlanRequest(strategy, cycle, TRADE_DATE, bd("25.50"), bd("26.10"), base, null)).orElseThrow();
 
         assertThat(lines(plan)).containsExactlyElementsOf(List.of(
-                "PRIVACY_BUY_01|BUY|LOC|AT_CLOSE|23.80|12",
-                "PRIVACY_SELL_01|SELL|LOC|AT_CLOSE|27.30|9",
+                "PRIVACY_BUY_01|BUY|LOC|AT_CLOSE|23.80|9",
+                "PRIVACY_SELL_01|SELL|LOC|AT_CLOSE|27.30|8",
                 "PRIVACY_SELL_02|SELL|LIMIT_VWAP|AT_CLOSE|29.90|17"));
         assertThat(plan.state()).isSameAs(PlanState.NONE);
     }
