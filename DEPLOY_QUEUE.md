@@ -1,0 +1,92 @@
+# kista-api 배포 일정
+
+- 마지막 갱신: 2026-12-23 09:49 KST
+- 운영(origin/main): 688391a54
+- 이 문서는 api-deploy 세션만 고친다. 다른 작업자는 읽기만 한다.
+- 공개 저장소다. 계좌, 전략 ID, 보유 수량, 운영 조회 결과, 고치지 않은 결함의 자세한 내용은 적지 않는다.
+
+읽는 방법: `git fetch origin && git show origin/docs/deploy-queue:DEPLOY_QUEUE.md`
+
+모든 시각은 KST다. 앞 배포나 관찰이 정상이 아니면 뒤 일정은 멈추거나 밀린다.
+
+## 1. 규칙
+
+- main 병합, `deploy/*` 준비, 운영 배포는 api-deploy가 맡는다. main과 `deploy/*`에 push하지 않는다.
+- 아래 표의 브랜치에 커밋 추가, rebase, force push, 삭제를 하지 않는다. SHA가 바뀌면 그 배포가 멈춘다.
+- 고칠 것을 찾으면 브랜치는 그대로 두고 사용자에게 먼저 보고한다.
+- 배포가 끝난 브랜치는 api-deploy가 지운다. 원격에서 사라졌으면 다시 push하지 않는다.
+- 새 브랜치는 자동으로 일정에 들어가지 않는다. 사용자가 승인하면 이 문서에 추가된다.
+
+## 2. 순서를 정하는 기준
+
+1. 다른 브랜치를 품은 브랜치는 품은 것이 먼저 나간 뒤에 배포한다.
+2. 매매 동작 변경은 나눠서 배포하고 미국 세션을 관찰한다.
+3. 매매와 무관하고 다른 관찰에 영향이 없으면 가장 이른 날에 낸다.
+4. 짝 ui가 있으면 api 반영을 확인한 뒤 ui를 낸다.
+5. 패키지 이름 변경(R7)은 열린 브랜치를 모두 충돌시키므로, 열린 브랜치를 줄인 뒤에 한다.
+
+## 3. 배포 일정
+
+| # | 일시 | 상태 | 대상 브랜치 (SHA) | 순서 근거 |
+|---|---|---|---|---|
+| 1 | 12-23(수) 10:17 | 준비됨 | duet/refactor/kbland-weekly-full-index (765111080), duet/fix/kbland-collect-validation (3394ca62d). 슬롯 deploy/1223-kb (7195a2aa2) | 매매와 무관해 먼저 낸다. #9가 앞 브랜치를 품고 있다. |
+| 1-1 | 12-23(수) 11:17 | 준비됨 | feat/notification-groups의 d61c8e7c3만. 슬롯 deploy/1223-settings (afa870c0f) | #8-0의 선행 커밋이다. |
+| 2 | 12-24(목) 10:17 | 예정 | duet/fix/admin-request-validation (05e6cafab), duet/fix/admin-protection (a161d1623), duet/fix/manual-correction-audit-tx (a32c7f8f5), duet/fix/admin-audit-gaps (9f7112329), duet/fix/privacy-edit-validation (fd5faaafa), duet/refactor/admin-query-simplify (38713e04e) | 같은 관리자 영역이라 한 번에 검증한다. 표의 순서대로 병합한다. 짝 ui가 있다. |
+| 3 | 12-24(목) 14:17 | 예정 | fix/vr-sell-last-rung (21e8e37cb) | 03 없이 단독으로 나갈 수 있다. #11이 품고 있다. |
+| 4 | 12-25(금) 10:17 | 예정 | duet/fix/calendar-manual-open-vr-start의 a83b3acc4, 0212fe92c, 436ca162a, a1d497655만 | 03 없이 main에 올라가고, 그날 밤 미국이 휴장이다. |
+| 5 | 12-26(토) 07:23 | 예정 | deploy/1229-03 (duet/refactor/03-strategy-axis-on-1230 b03695a13, duet/refactor/05-g-finish ba5b352ef 포함) | 03 전략 축 리팩토링이다. 뒤의 브랜치 대부분이 품고 있다. 12-25에 주문을 비교해 전 전략이 일치해야 나간다. 슬롯 SHA는 main 재병합으로 바뀐다. |
+| 6 | 12-28(월) 10:17 | 예정 | duet/fix/stats-performance-review (39acf9919) | 03을 품고 있다. duet/refactor/13-u4-daily-cycle-book을 포함한다. 짝 ui가 있다. |
+| 6-1 | 12-28(월) 14:17 | 예정 | fix/vr-rollover-hold-notify (456bc37a1) | trading V30을 쓴다. #5와 #6이 정상인지 확인한 뒤 낸다. |
+| 7 | 12-29(화) 10:17 | 예정 | duet/fix/calendar-manual-open-vr-start의 e890c2b72, 704d89dbc | 03의 VrKind가 필요해 #4와 나눴다. 짝 ui가 있다. |
+| 7-1 | 12-29(화) 11:47 | 예정 | fix/notify-delivery (c3c1b5ca2) | 03 첫 거래일은 기존 알림 방식으로 관찰한다. #9, #10과 충돌하므로 그 앞에 넣는다. |
+| 8 | 12-30(수) 10:17 | 예정 | duet/fix/backtest-findings (8f1655c26), duet/refactor/backtest-query-object (924dcb325) | 03을 품고 있다. duet/refactor/backtest-engine-tidy를 포함한다. 짝 ui가 있다. |
+| 8-0 | 12-30(수) 11:47 | 예정 | feat/notification-groups의 5f2f5b232 (설계 문서 6feb185c6 포함) | #7-1 위에 쌓여 있어 첫 거래일 관찰 뒤에 낸다. #9보다 앞에 넣는다. 짝 ui가 있다. |
+| 8-1 | 12-30(수) 14:17 | 예정 | duet/fix/market-data-checks (7bb0497ac) | duet/fix/price-missing-skip, duet/fix/price-fetch-retry, duet/fix/unreported-day-guard를 포함한다. #9, #11, #12, #13이 품고 있고 #15의 전제다. |
+| 8-2 | 12-31(목) 10:17 | 예정 | duet/fix/fear-greed-live-input (2cb001117) | 03을 품고 있고, #12가 이것을 품고 있다. |
+| 9 | 12-31(목) 14:17 | 예정 | fix/infinite-recap-correction-only (484444825) | 매매 수정 통합본이다. 원본은 따로 병합하지 않는다(4절). 짝 ui가 있다. |
+| 10 | 1-2(토) 10:17 | 예정 | duet/chore/boot-4.2.0 (b90f7c59a) | 프레임워크 변경이라 단독으로, 미국 장이 없는 주말에 낸다. |
+| 11 | 1-5(화) 10:17 | 예정 | refactor/vr-build-orders-two-rules (a67360aef) | #3과 #9의 일부를 품고 있다. Boot 첫 관찰 뒤에 낸다. |
+| 12 | 1-5(화) 14:17 | 예정 | fix/dca-review (f910ddaa5) | #8-2와 #9의 일부를 품고 있다. |
+| 12-1 | 1-6(수) 07:23 | 예정 | refactor/r7-prep-on-1229-03 (a99e60e6f) | R7 준비 커밋이다. 이름 변경과 분리해 먼저 관찰한다. |
+| 13 | 1-7(목) 10:17 | 예정 | fix/ledger-report-completeness (cad2af093) | fix/close-report-completeness와 duet/fix/ledger-unreported-days를 합친 브랜치다. #12 위에 있고 R7 전에 넣는다. |
+| 14 | 1-9(토) 10:17 | 예정 | R7 패키지 루트 이름 변경 (브랜치 없음, 1-8에 main에서 생성) | 주말에 단독으로 내고 2거래일 관찰한다. |
+| 15 | 1-14(목) 10:17 | 예정 | duet/fix/privacy-valuation-and-budget (73292ba69) | #8-1이 먼저 있어야 한다. R7 관찰이 끝난 뒤 새 패키지 이름에 맞춰 낸다. |
+
+## 4. 따로 배포하지 않는 브랜치
+
+- **#9에 포함:** duet/fix/infinite-review, duet/fix/scheduler-failure-handling, fix/infinite-review-vr-pool-limit, fix/vr-pool-limit-and-cancelled-rungs, fix/vr-recap-keep-remaining-rungs, fix/trading-rerun-duplicate-legs, fix/trading-batch-lock-release
+- **#13에 포함:** fix/close-report-completeness, duet/fix/ledger-unreported-days
+- **일정 없음:** duet/fix/meritz-price-per-ticker (296452042), dependabot 브랜치 2개
+- **시험 통합:** duet/integ/merge-order-2026-12-23 (2e8bb198c). 배포하지 않고 충돌 해결만 참고한다. 병합 순서가 3절과 다르고 #7-1, #8-0, #13이 없다. #13의 충돌 해결은 cad2af093을 따른다. 수동 개장은 #4의 구현을 남긴다.
+- **중복:** 알림 전달 수정은 #7-1을 쓴다. duet/fix/notify-delivery는 push하지 않는다.
+
+## 5. 알려진 충돌
+
+api-deploy가 슬롯에서 풀고 별도 검수를 받는다. 미리 풀려고 브랜치를 고치지 않는다.
+
+- **#2와 #7-1:** PrivacyAlertNotifier, PrivacyServiceTest, ManualTradeCorrectionServiceTest
+- **#4와 #9:** MarketCalendarRefreshScheduler, TradingOpenScheduler, notify.md, workflow-batch.md
+- **#4와 #13:** 위 두 스케줄러, TradingBatchStep, AdminSchedulerController와 관련 테스트·문서
+- **#7과 #15:** StrategyServiceTest, TestCycleOrderComputers
+- **#7-1과 #8-1:** TradingPriceFetcherTest
+- **#7-1과 #9, #11, #12, #13:** TelegramHttpClient와 테스트, TradingPriceFetcherTest
+- **#7-1과 #10:** UserEventResubmitScheduler, EventPublicationRegistryTest
+- **#8-0과 #9, #11, #12, #13:** TradingUserNotificationAdapter와 테스트. #13은 TradingReporterTest도 충돌한다.
+- **#8과 #12:** FillSimulator, DcaBacktestKind
+- **#8과 #15:** BacktestService, BacktestEngineTest
+- **#13과 #15:** TradingBatchGuard와 매매 문서
+- **여러 배포 공통:** src/test/resources/architecture/flows.yml
+
+## 6. 새 작업을 시작할 때
+
+- **기준 브랜치:** #5 배포 전에 전략·매매 코드를 고치면 origin/deploy/1229-03, 그 밖에는 origin/main에서 시작한다. #5 배포 뒤에는 모두 origin/main에서 시작한다.
+- **배포 예정 브랜치 위에 쌓으면** 그 브랜치보다 먼저 배포할 수 없다. 이유와 기준 SHA를 보고한다.
+- **마이그레이션:** trading V30은 #6-1이 쓴다. 새 trading 마이그레이션은 V31부터 쓰고, push 전에 다른 원격 브랜치와 번호가 겹치지 않는지 확인한다.
+- **R7(#14) 전후:** 1-9까지 배포되지 않을 새 브랜치는 되도록 만들지 않는다. R7 뒤에는 새 패키지 이름으로 시작한다.
+- **완료 보고:** 브랜치, HEAD SHA, 기준 SHA, 고유 커밋, 품고 있는 브랜치, 매매 동작 변경 여부, 마이그레이션, API 스펙 변경과 짝 ui, 테스트 결과, 예상 충돌을 사용자에게 보고한다.
+
+## 7. 배포 기록
+
+| 일시 | 내용 | 운영 SHA |
+|---|---|---|
+| 12-23 07:31 | 06 T3 개장 예약 | 688391a54 |
