@@ -24,6 +24,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.NullSource;
 import org.mockito.ArgumentCaptor;
@@ -82,6 +83,8 @@ import static org.mockito.Mockito.when;
 // 예약·락·알림·핑·실행 순서만 본다 — 언제 무엇을 할지(창 경계·단계별 판정)는 TradingBatchStepTest의 표가 고정한다
 @ExtendWith(MockitoExtension.class)
 class TradingBatchSchedulerTest {
+
+    private static final Duration LOCK_TTL = Duration.ofMinutes(30); // 접수·리포트 공통
 
     // 거래일 10-06(화)·10-07(수) 정규장 — DST라 KST 전날 22:30 ~ 당일 05:00. 그 밖의 날은 휴장
     private static final LocalDate MON = LocalDate.of(2026, 10, 5);
@@ -338,7 +341,7 @@ class TradingBatchSchedulerTest {
     // ── 예약 발화: 접수 ──
 
     @Test
-    void fire_open_placesWithContextsAndPings() throws InterruptedException {
+    void fire_open_placesWithContextsAndReleasesLock() throws InterruptedException {
         Strategy infinite = aStrategy().build();
         List<BatchContext> contexts = List.of(context(infinite));
         when(strategyPort.findAllActive(ACTIVE_USER_IDS)).thenReturn(List.of(infinite));
@@ -346,10 +349,10 @@ class TradingBatchSchedulerTest {
 
         bookAndFire(Placement.OPEN);
 
-        verify(locks).tryRunJob(eq("trading-open"), eq(Duration.ofHours(2)), any());
+        verify(locks).tryRunJob(eq("trading-open"), eq(LOCK_TTL), any());
         verify(useCase).placeOpen(contexts, TUE);
-        verify(heartbeat).pingOpen();
-        assertThat(lockedJobResult).isTrue(); // 성공은 TTL까지 락 유지
+        assertThat(lockedJobResult).isTrue();
+        verify(locks).release("trading-open"); // 끝나면 바로 푼다
         assertThat(alerts()).isEmpty();
     }
 
@@ -391,9 +394,10 @@ class TradingBatchSchedulerTest {
 
         bookAndFire(Placement.CLOSE);
 
-        verify(locks).tryRunJob(eq("trading-close"), eq(Duration.ofHours(3)), any());
+        verify(locks).tryRunJob(eq("trading-close"), eq(LOCK_TTL), any());
         verify(useCase).executeBatchNow(contexts, TUE);
         assertThat(lockedJobResult).isTrue();
+        verify(locks).release("trading-close");
     }
 
     @ParameterizedTest
@@ -405,22 +409,22 @@ class TradingBatchSchedulerTest {
     }
 
     @Test
-    void afterClosePlacement_phaseDone_pings() throws InterruptedException {
+    void afterClosePlacement_phaseDone_doesNotRegisterReport() throws InterruptedException {
         closePlacementEndsWith(DONE); // 리포트할 게 없어 접수 단계에서 끝난 날
+        clock.now = kst(TUE, 4, 40);
 
-        bookAndFire(Placement.CLOSE);
+        scheduler.runCloseNow();
 
-        verify(heartbeat).pingClose();
+        assertThat(bookedTimes()).isEmpty();
     }
 
     @Test
-    void afterClosePlacement_phasePlaced_doesNotPingAndRegistersReport() throws InterruptedException {
+    void afterClosePlacement_phasePlaced_registersReport() throws InterruptedException {
         closePlacementEndsWith(PLACED);
         clock.now = kst(TUE, 4, 40); // 예약 없이 수동으로만 실행한 날
 
         scheduler.runCloseNow();
 
-        verify(heartbeat, never()).pingClose(); // 리포트 완료 핑이 대신한다
         assertThat(bookedTimes()).containsExactly(REPORT_AT);
     }
 
@@ -472,7 +476,7 @@ class TradingBatchSchedulerTest {
     @ParameterizedTest
     @EnumSource(Placement.class)
     void fire_lockNotAcquired_finishedMeanwhile_noAlert(Placement placement) throws InterruptedException {
-        // 수동 접수가 성공하면 락이 TTL까지 남는다 — 접수가 끝난 날은 누락이 아니다
+        // 접수가 끝난 날은 락을 못 잡아도 누락이 아니다
         doAnswer(_ -> {
             phase(placement.job, TUE, placement == Placement.OPEN ? DONE : PLACED);
             return false;
@@ -524,9 +528,8 @@ class TradingBatchSchedulerTest {
         verify(events).publishEvent(captor.capture());
         assertThat(captor.getValue().phase()).isEqualTo(SchedulerLifecycleEvent.Phase.FAILED);
         assertThat(captor.getValue().errorMessage()).isEqualTo("Toss API 오류");
-        assertThat(lockedJobResult).isFalse(); // 락을 TTL까지 쥐면 수동 재실행이 막힌다
+        assertThat(lockedJobResult).isFalse(); // 실패는 완료 시각을 남기지 않는다
         assertThat(alerts()).isEmpty();        // 락 획득 실패로 잘못 알리지 않는다
-        verifyNoInteractions(heartbeat);       // 실패한 배치는 완료 신호를 보내지 않는다 — dead-man's switch가 감지
     }
 
     @ParameterizedTest
@@ -538,7 +541,6 @@ class TradingBatchSchedulerTest {
 
         assertThat(Thread.interrupted()).isTrue(); // 플래그 복원 확인 후 초기화
         assertThat(alerts()).containsExactly(placement.label + " 예약 실행 인터럽트 (거래일 " + TUE + ")");
-        verifyNoInteractions(heartbeat);
     }
 
     @Test
@@ -572,7 +574,7 @@ class TradingBatchSchedulerTest {
         scheduler.runOpenNow();
 
         verify(useCase, times(2)).placeOpen(List.of(), TUE);
-        verify(locks, times(2)).tryRunJob(eq("trading-open"), eq(Duration.ofHours(2)), any());
+        verify(locks, times(2)).tryRunJob(eq("trading-open"), eq(LOCK_TTL), any());
         verifyNoInteractions(taskScheduler, errors, heartbeat);
     }
 
@@ -625,7 +627,7 @@ class TradingBatchSchedulerTest {
         verifyNoInteractions(useCase, locks);
     }
 
-    // 자동 접수가 성공하면 락이 TTL까지 남는다 — 202만 받은 관리자가 실행되지 않은 것을 알 수 있어야 한다
+    // 비정상 종료한 실행의 락은 TTL까지 남는다 — 202만 받은 관리자가 실행되지 않은 것을 알 수 있어야 한다
     @ParameterizedTest
     @EnumSource(Placement.class)
     void runNow_락을_얻지_못하면_관리자에게_알린다(Placement placement) throws InterruptedException {
@@ -767,9 +769,8 @@ class TradingBatchSchedulerTest {
         recoverAt(kst(MON, 23, 0));
 
         assertThat(alerts()).containsExactly("[재개] trading-open 개장 배치 재실행 (phase=null, 거래일 " + TUE + ")");
-        verify(locks).takeOverJob(eq("trading-open"), eq(Duration.ofHours(2)), any());
+        verify(locks).takeOverJob(eq("trading-open"), eq(LOCK_TTL), any());
         verifyPlaced(Placement.OPEN);
-        verify(heartbeat).pingOpen();
     }
 
     @Test
@@ -777,7 +778,7 @@ class TradingBatchSchedulerTest {
         recoverCloseAt(kst(TUE, 4, 40), STARTED);
 
         assertThat(alerts()).containsExactly("[재개] trading-close 마감 배치 재실행 (phase=STARTED, 거래일 " + TUE + ")");
-        verify(locks).takeOverJob(eq("trading-close"), eq(Duration.ofHours(3)), any());
+        verify(locks).takeOverJob(eq("trading-close"), eq(LOCK_TTL), any());
         verifyPlaced(Placement.CLOSE);
         verify(useCase, never()).reportClose(any(), any(), anyBoolean(), anyBoolean());
     }
@@ -855,11 +856,10 @@ class TradingBatchSchedulerTest {
         recoverCloseAt(kst(TUE, 10, 0), PLACED);
 
         assertThat(alerts()).containsExactly("[재개] trading-close 접수 완료 이후 중단 — 리포트 재개 (거래일 " + TUE + ")");
-        verify(locks).takeOver(eq("trading-close-report"), eq(Duration.ofHours(3)), any());
+        verify(locks).takeOver(eq("trading-close-report"), eq(LOCK_TTL), any());
         verify(locks).release("trading-close-report"); // 리포트 락은 끝나면 바로 푼다
         verify(useCase).reportClose(List.of(), TUE, false, true);
         verify(useCase, never()).executeBatchNow(any(), any());
-        verify(heartbeat).pingClose();
     }
 
     // 예약 등록만 실패한 날도 매시 재시도까지 미루지 않고 바로 리포트한다
@@ -969,16 +969,15 @@ class TradingBatchSchedulerTest {
     // ── 마감 리포트 ──
 
     @Test
-    void fireReport_placed_reportsWithCloseNoticeAndPings() throws InterruptedException {
+    void fireReport_placed_reportsWithCloseNotice() throws InterruptedException {
         phase(TradingBatchJob.CLOSE, TUE, PLACED);
 
         bookAndFire(REPORT_AT, REPORT_AT);
 
-        // 접수 락(trading-close)은 성공 후 TTL까지 유지되므로 리포트는 별도 락을 잡고 끝나면 푼다
-        verify(locks).tryRun(eq("trading-close-report"), eq(Duration.ofHours(3)), any());
+        // 접수 락(trading-close)이 비정상 종료로 남아도 막히지 않게 리포트는 별도 락을 잡고 끝나면 푼다
+        verify(locks).tryRun(eq("trading-close-report"), eq(LOCK_TTL), any());
         verify(locks).release("trading-close-report");
         verify(useCase).reportClose(List.of(), TUE, true, false);
-        verify(heartbeat).pingClose();
     }
 
     @Test
@@ -1012,19 +1011,15 @@ class TradingBatchSchedulerTest {
         verify(useCase).reportClose(List.of(), TUE, false, true); // 재시도는 장 마감 알림 없이, 그때도 없으면 보류를 알린다
     }
 
-    // 접수된 주문은 리포트하되 핑은 보내지 않아 접수 누락이 가려지지 않게 한다
+    // 하트비트는 접수 미완료를 드러내지 않으므로(리포트가 DONE을 남겨 핑이 간다) 관리자 알림이 유일한 신호다
     @Test
-    void 접수가_끝나지_않은_날의_리포트는_관리자에게_알리고_핑을_보내지_않는다() throws InterruptedException {
+    void 접수가_끝나지_않은_날의_리포트는_관리자에게_알린다() throws InterruptedException {
         phase(TradingBatchJob.CLOSE, TUE, PLACING);
 
         bookAndFire(REPORT_AT, REPORT_AT);
 
         verify(useCase).reportClose(List.of(), TUE, true, false);
         assertThat(alerts()).singleElement().asString().startsWith("[마감 접수 미완료]");
-        // 조기 마감일은 리포트가 하트비트 슬롯(04:35)보다 먼저 DONE을 남긴다 — 그래도 핑하지 않는다
-        phase(TradingBatchJob.CLOSE, TUE, DONE);
-        scheduler.pingCloseHeartbeatSlot();
-        verifyNoInteractions(heartbeat);
     }
 
     private void reconcileAt(Instant at, TradingBatchPhase phase) {
@@ -1042,7 +1037,7 @@ class TradingBatchSchedulerTest {
 
         booked(RETRY_FROM).task().run();
 
-        verify(locks).tryRun(eq("trading-close-report"), eq(Duration.ofHours(3)), any());
+        verify(locks).tryRun(eq("trading-close-report"), eq(LOCK_TTL), any());
         verify(locks, never()).takeOver(any(), any(), any());
         verify(useCase).reportClose(List.of(), TUE, false, true);
         verify(useCase, never()).executeBatchNow(any(), any());
@@ -1113,65 +1108,54 @@ class TradingBatchSchedulerTest {
         assertThat(alerts()).singleElement().asString().startsWith("[마감 리포트 미반영]").contains("자동으로 다시 리포트");
     }
 
-    // ── 하트비트 슬롯 — healthchecks.io 체크(개장 22:30 월~금, 마감 04:30 화~토) 뒤에 발화해야 그날 몫으로 센다 ──
+    // ── 하트비트 — healthchecks.io 체크(매일 07:30 KST, grace 30분) 뒤에 발화해야 그날 몫으로 센다 ──
 
     @Test
-    void heartbeatSlotCrons_fireAfterHealthchecksSlots() {
-        ZonedDateTime thursdayEvening = ZonedDateTime.of(2026, 11, 26, 21, 0, 0, 0, TimeZones.KST);
-        Map<String, String> slotByCron = Map.of(TradingBatchScheduler.OPEN_HEARTBEAT_CRON, "0 30 22 * * MON-FRI",
-                TradingBatchScheduler.CLOSE_HEARTBEAT_CRON, "0 30 4 * * TUE-SAT");
+    void 하트비트는_체크_슬롯_뒤_grace_안에_발화한다() {
+        ZonedDateTime saturdayDawn = ZonedDateTime.of(2026, 11, 28, 0, 0, 0, 0, TimeZones.KST);
 
-        assertThat(slotByCron).allSatisfy((cron, slotCron) -> {
-            ZonedDateTime slot = CronExpression.parse(slotCron).next(thursdayEvening);
-            assertThat(CronExpression.parse(cron).next(thursdayEvening)).isAfter(slot).isBefore(slot.plusHours(2)); // grace 2h 안
-        });
+        ZonedDateTime slot = saturdayDawn.withHour(7).withMinute(30);
+        assertThat(CronExpression.parse(TradingBatchScheduler.HEARTBEAT_CRON).next(saturdayDawn)).isAfter(slot).isBefore(slot.plusMinutes(30));
+        // 주말에도 매일 보낸다
+        assertThat(CronExpression.parse(TradingBatchScheduler.HEARTBEAT_CRON).next(saturdayDawn.plusDays(1))).isEqualTo(slot.plusDays(1).plusMinutes(5));
     }
 
-    // 개장 슬롯은 내일 거래일, 마감 슬롯은 오늘 거래일을 본다 — 둘 다 화요일 몫이 되는 시각에 부른다
-    private void pingSlots() {
-        clock.now = kst(MON, 22, 35);
-        scheduler.pingOpenHeartbeatSlot();
-        clock.now = kst(TUE, 4, 35);
-        scheduler.pingCloseHeartbeatSlot();
+    private void pingOnTuesday(TradingBatchPhase open, TradingBatchPhase close) {
+        phase(TradingBatchJob.OPEN, TUE, open);
+        phase(TradingBatchJob.CLOSE, TUE, close);
+        clock.now = kst(TUE, 7, 35);
+        scheduler.pingDailyHeartbeat();
     }
 
     @Test
-    void heartbeatSlot_holidayWithoutSession_pings() {
+    void 하트비트_개장과_마감이_모두_끝난_날은_핑한다() {
+        pingOnTuesday(DONE, DONE);
+
+        verify(heartbeat).ping();
+    }
+
+    @Test
+    void 하트비트_휴장일은_핑한다() {
         sessions.clear();
 
-        pingSlots();
+        pingOnTuesday(null, null);
 
-        verify(heartbeat).pingOpen();
-        verify(heartbeat).pingClose();
+        verify(heartbeat).ping();
     }
 
-    @Test
-    void heartbeatSlot_batchAlreadyDone_pings() {
-        phase(TradingBatchJob.OPEN, TUE, DONE);
-        phase(TradingBatchJob.CLOSE, TUE, DONE);
-
-        pingSlots();
-
-        verify(heartbeat).pingOpen();
-        verify(heartbeat).pingClose();
-    }
-
-    // 완료 핑이 대신 간다 — 실패한 배치를 슬롯 핑이 덮으면 안 된다
-    @Test
-    void heartbeatSlot_batchStillPending_doesNotPing() {
-        phase(TradingBatchJob.OPEN, TUE, STARTED);
-        phase(TradingBatchJob.CLOSE, TUE, PLACED);
-
-        pingSlots();
+    @ParameterizedTest
+    @CsvSource(value = {"null, DONE", "PLACING, DONE", "DONE, null", "DONE, PLACED"}, nullValues = "null")
+    void 하트비트_한쪽이라도_끝나지_않은_날은_핑하지_않는다(TradingBatchPhase open, TradingBatchPhase close) {
+        pingOnTuesday(open, close);
 
         verifyNoInteractions(heartbeat);
     }
 
     @Test
-    void heartbeatSlot_calendarNotLoaded_doesNotPingOrThrow() {
+    void 하트비트_캘린더를_읽지_못하면_핑도_예외도_없다() {
         doThrow(new IllegalStateException("시장 세션 미적재")).when(calendar).findSession(any());
 
-        pingSlots();
+        pingOnTuesday(DONE, DONE);
 
         verifyNoInteractions(heartbeat);
     }

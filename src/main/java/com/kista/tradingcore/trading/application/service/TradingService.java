@@ -115,7 +115,6 @@ class TradingService {
             finishWithoutPlacement(!paused.isEmpty() || awaitsReport, today);
             return;
         }
-        checkpoint(TradingBatchJob.CLOSE, today, TradingBatchPhase.PLANNED);
 
         // 증권사 접수 — 임계구역: 재기동 종료 요청이 와도 완료까지 기다린다 (전략별: BUY 가격 보정 후 PLANNED → 증권사 접수)
         runState.critical(() -> {

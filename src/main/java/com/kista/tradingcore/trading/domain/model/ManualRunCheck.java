@@ -20,7 +20,7 @@ public record ManualRunCheck(
     public enum RejectReason {
         HOLIDAY("오늘과 내일은 휴장일입니다"),                          // 오늘·내일 거래일에 세션이 없음
         OUTSIDE_WINDOW("지금은 실행할 수 있는 시간이 아닙니다"),           // 수동 실행 창 밖
-        ALREADY_RUNNING("이미 실행 중이거나 앞선 실행의 잠금이 아직 남아 있습니다"), // 접수 락이 잡혀 있음(성공한 실행의 락은 TTL까지 남는다)
+        ALREADY_RUNNING("이미 실행 중이거나 앞선 실행의 잠금이 아직 남아 있습니다"), // 접수 락이 잡혀 있음(끝난 실행은 바로 풀고, 비정상 종료한 실행의 락만 TTL까지 남는다)
         REPORT_PENDING("마감 접수가 끝나 체결 리포트를 기다리는 중입니다"),   // 판정표 M3
         CALENDAR_UNAVAILABLE("시장 일정을 확인하지 못했습니다");          // 세션 미적재·조회 실패
 

@@ -20,20 +20,20 @@ class HeartbeatAdapterTest {
     RestClient heartbeatRestClient;
 
     @Test
-    void pingOpen_urlSet_sendsGet() {
+    void ping_urlSet_sendsGet() {
         HeartbeatAdapter adapter = new HeartbeatAdapter(heartbeatRestClient,
-                new HeartbeatProperties("https://hc-ping.com/open-uuid", "https://hc-ping.com/close-uuid"));
-        adapter.pingOpen();
+                new HeartbeatProperties("https://hc-ping.com/daily-uuid"));
+        adapter.ping();
 
         ArgumentCaptor<String> urlCaptor = ArgumentCaptor.forClass(String.class);
         verify(heartbeatRestClient.get()).uri(urlCaptor.capture());
-        assertThat(urlCaptor.getValue()).isEqualTo("https://hc-ping.com/open-uuid");
+        assertThat(urlCaptor.getValue()).isEqualTo("https://hc-ping.com/daily-uuid");
     }
 
     @Test
-    void pingClose_urlBlank_skipsWithoutCall() {
-        HeartbeatAdapter adapter = new HeartbeatAdapter(heartbeatRestClient, new HeartbeatProperties("", ""));
-        adapter.pingClose();
+    void ping_urlBlank_skipsWithoutCall() {
+        HeartbeatAdapter adapter = new HeartbeatAdapter(heartbeatRestClient, new HeartbeatProperties(""));
+        adapter.ping();
         verifyNoInteractions(heartbeatRestClient);
     }
 
@@ -41,9 +41,9 @@ class HeartbeatAdapterTest {
     void ping_httpFailure_swallowedNotThrown() {
         // 핑 실패가 매매 흐름을 깨면 안 됨 — 로그만 남기고 삼킴
         HeartbeatAdapter adapter = new HeartbeatAdapter(heartbeatRestClient,
-                new HeartbeatProperties("https://hc-ping.com/open-uuid", null));
+                new HeartbeatProperties("https://hc-ping.com/daily-uuid"));
         when(heartbeatRestClient.get().uri(anyString()).retrieve().body(String.class))
                 .thenThrow(new RestClientException("timeout"));
-        assertThatCode(adapter::pingOpen).doesNotThrowAnyException();
+        assertThatCode(adapter::ping).doesNotThrowAnyException();
     }
 }

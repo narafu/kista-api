@@ -123,9 +123,8 @@ toss:
 meritz:
   base-url: https://openapi.imeritz.com:9443  # 앱키마다 계좌 1개 — 서버 공용 시크릿 없음
 
-heartbeat: # 스케쥴러별 healthchecks.io 핑 — 미설정 시 핑 생략
-  open-url: ${HEARTBEAT_OPEN_URL:}
-  close-url: ${HEARTBEAT_CLOSE_URL:}
+heartbeat: # healthchecks.io 하루 1회 핑 — 미설정 시 핑 생략
+  url: ${HEARTBEAT_URL:}
 
 kbland:
   base-url: https://data-api.kbland.kr

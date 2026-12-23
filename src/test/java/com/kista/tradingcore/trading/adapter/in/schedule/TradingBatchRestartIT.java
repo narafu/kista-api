@@ -150,9 +150,9 @@ class TradingBatchRestartIT {
         clearSharedRows();
     }
 
-    // 오늘 체크포인트와 매매 락은 전략과 무관한 공용 행이다
+    // 오늘·내일 체크포인트와 매매 락은 전략과 무관한 공용 행이다
     private void clearSharedRows() {
-        jdbc.update("DELETE FROM trading.trading_batch_run WHERE trade_date = ?", today);
+        jdbc.update("DELETE FROM trading.trading_batch_run WHERE trade_date IN (?, ?)", today, today.plusDays(1));
         jdbc.update("DELETE FROM " + LOCK_TABLE + " WHERE name IN ('trading-open', 'trading-close', ?)", REPORT_LOCK);
     }
 
@@ -177,11 +177,30 @@ class TradingBatchRestartIT {
         assertThat(alerts()).isEmpty();
     }
 
+    // 성공한 개장도 락을 바로 풀어 곧바로 다시 돌 수 있다 — 같은 거래일을 다시 접수해도 증권사에는 새 주문이 가지 않는다
+    @Test
+    void 개장_접수가_끝난_뒤_바로_다시_돌려도_주문을_다시_내지_않는다() throws Exception {
+        LocalDate tomorrow = today.plusDays(1); // 개장 창은 거래일 04:30 KST에 닫혀, 언제 돌려도 열려 있는 내일 거래일을 쓴다
+        Instant closeAt = clock.instant().plus(Duration.ofHours(5));
+        sessionOn(tomorrow, closeAt);
+        TradingBatchScheduler scheduler = new Process().scheduler;
+
+        scheduler.runOpenNow();
+        int orders = orderCount("PLACED");
+        assertThat(orders).isPositive();
+        batchRunPort.recordPhase(TradingBatchJob.OPEN, tomorrow, TradingBatchPhase.PLACING); // 다시 돌았는지 보이게 되돌린다
+        scheduler.runOpenNow();
+
+        assertThat(batchRunPort.findPhase(TradingBatchJob.OPEN, tomorrow)).contains(TradingBatchPhase.DONE); // 락에 막히지 않고 끝까지 돌았다
+        assertThat(orderCount(null)).isEqualTo(orders);
+        verify((BrokerOrderCorrectionPort) broker, times(orders)).place(any(), any());
+    }
+
     @Test
     void 리포트_시각_뒤_재기동이면_죽은_프로세스의_락을_인수해_바로_리포트한다() throws Exception {
         placeInFirstProcess();
         // 이전 프로세스가 리포트 도중 죽어 리포트 락이 남은 상태
-        new SchedulerLockService(jdbc, LOCK_TABLE).tryRun(REPORT_LOCK, Duration.ofHours(3), () -> {});
+        new SchedulerLockService(jdbc, LOCK_TABLE).tryRun(REPORT_LOCK, Duration.ofMinutes(30), () -> {});
         marketClosedAgo(Duration.ofMinutes(25));
 
         new Process().scheduler.recover();
@@ -194,7 +213,7 @@ class TradingBatchRestartIT {
         assertThat(alerts()).hasSize(1);
     }
 
-    // 접수까지 끝낸 첫 프로세스 — 접수 락은 TTL까지 남는다
+    // 접수까지 끝낸 첫 프로세스 — 접수 락은 끝나면 바로 풀린다
     private void placeInFirstProcess() throws InterruptedException {
         marketClosedAgo(Duration.ofMinutes(-15)); // 마감 15분 전 = 수동·자동 접수 창 안
 
@@ -202,7 +221,7 @@ class TradingBatchRestartIT {
 
         assertThat(phase()).isEqualTo(TradingBatchPhase.PLACED);
         assertThat(orderCount("PLACED")).isPositive().isEqualTo(orderCount(null));
-        assertThat(jdbc.queryForObject("SELECT lock_until > now() FROM " + LOCK_TABLE + " WHERE name = 'trading-close'", Boolean.class)).isTrue();
+        assertThat(jdbc.queryForObject("SELECT lock_until <= now() FROM " + LOCK_TABLE + " WHERE name = 'trading-close'", Boolean.class)).isTrue();
         verify((BrokerOrderCorrectionPort) broker, times(orderCount(null))).place(any(), any());
     }
 
@@ -213,7 +232,6 @@ class TradingBatchRestartIT {
         assertThat(batchRunPort.isReported(today, strategyId)).isTrue();
         assertThat(orderCount("FILLED")).isEqualTo(orderCount(null));
         verify((BrokerOrderCorrectionPort) broker, times(orderCount(null))).place(any(), any());
-        verify(heartbeat, times(1)).pingClose();
         assertThat(jdbc.queryForObject("SELECT lock_until <= now() FROM " + LOCK_TABLE + " WHERE name = ?", Boolean.class, REPORT_LOCK)).isTrue();
     }
 
@@ -237,8 +255,11 @@ class TradingBatchRestartIT {
 
     // 실제 시계를 그대로 두고 오늘 세션의 마감 시각을 옮긴다(음수면 아직 마감 전). 다른 날은 휴장
     private void marketClosedAgo(Duration ago) {
-        Instant closeAt = clock.instant().minus(ago);
-        doAnswer(inv -> today.equals(inv.getArgument(0))
+        sessionOn(today, clock.instant().minus(ago));
+    }
+
+    private void sessionOn(LocalDate tradeDate, Instant closeAt) {
+        doAnswer(inv -> tradeDate.equals(inv.getArgument(0))
                 ? Optional.of(new MarketSessionTimes(closeAt.minus(Duration.ofMinutes(390)), closeAt))
                 : Optional.empty()).when(calendar).findSession(any());
     }

@@ -2906,7 +2906,6 @@ class TradingServiceTest {
         LocalDate today = LocalDate.now(FIXED);
         InOrder inOrder = inOrder(batchRunPort, brokerOrderPort, tossExecutionPort);
         inOrder.verify(batchRunPort).recordPhase(TradingBatchJob.CLOSE, today, TradingBatchPhase.STARTED);
-        inOrder.verify(batchRunPort).recordPhase(TradingBatchJob.CLOSE, today, TradingBatchPhase.PLANNED);
         inOrder.verify(batchRunPort).recordPhase(TradingBatchJob.CLOSE, today, TradingBatchPhase.PLACING);
         inOrder.verify(brokerOrderPort).place(any(), eq(ACCOUNT_REF));
         inOrder.verify(batchRunPort).recordPhase(TradingBatchJob.CLOSE, today, TradingBatchPhase.PLACED);
@@ -2924,7 +2923,7 @@ class TradingServiceTest {
         InOrder inOrder = inOrder(batchRunPort);
         inOrder.verify(batchRunPort).recordPhase(TradingBatchJob.CLOSE, LocalDate.now(FIXED), TradingBatchPhase.STARTED);
         inOrder.verify(batchRunPort).recordPhase(TradingBatchJob.CLOSE, LocalDate.now(FIXED), TradingBatchPhase.DONE);
-        verify(batchRunPort, never()).recordPhase(any(), any(), eq(TradingBatchPhase.PLANNED));
+        verify(batchRunPort, never()).recordPhase(any(), any(), eq(TradingBatchPhase.PLACING));
     }
 
     @Test

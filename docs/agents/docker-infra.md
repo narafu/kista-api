@@ -83,7 +83,7 @@ gh workflow run "Server Deploy" --repo narafu/kista-api          # 수동 재배
 컨테이너 자체 healthcheck(`docker-compose.yml`의 `healthcheck:`, `/actuator/health/readiness`)는 배포 헬스 게이트만 쓴다. unhealthy여도 재시작하지 않는다(`restart: unless-stopped`, autoheal 금지). unhealthy 컨테이너는 kista-infra `drift-check.sh`(cron 15분)가 텔레그램으로 1회 알린다 — readiness에 DB·Redis가 있어 연결 장애가 90초(30s×3) 넘게 이어져 drift 회차에 걸리면 알림이 간다(스냅샷 검사라 짧은 장애는 놓칠 수 있다). 아래 3개는 사람이 실제로 장애를 인지하기 위한 외부 계층.
 
 - **가동 여부**: UptimeRobot(무료) → `https://api.kista-app.com/actuator/health` 5분 간격 외부 체크, 알림 채널(이메일/텔레그램) 연결
-- **스케줄러 미실행 감지(dead-man's switch)**: healthchecks.io(무료) — `HeartbeatPort`/`HeartbeatAdapter`가 `TradingBatchScheduler`의 개장(거래일 실제 개장 시각 1회 예약)·마감(거래일 실제 마감 30분 전) 배치 정상 완료 시에만 ping(healthchecks.io 체크 cron은 개장 22:30·마감 04:30, 배치가 없는 휴장일 등은 22:35·04:35 하트비트 슬롯이 대신 핑 — `scheduler-time-table.md`)(배치가 예외로 실패하면 미발송 — `SchedulerJobRunner.run`의 완료 여부). `HEARTBEAT_OPEN_URL`/`HEARTBEAT_CLOSE_URL` 미설정 시 핑 생략(배포 안전) — healthchecks.io 콘솔에서 각 체크 예상 주기 등록 필요
+- **스케줄러 미실행 감지(dead-man's switch)**: healthchecks.io(무료) — `TradingBatchScheduler#pingDailyHeartbeat`가 매일 07:35 KST에 그날 개장·마감 배치가 모두 끝났거나 휴장이면 `HEARTBEAT_URL`로 핑한다(체크 설정은 매일 07:30 KST, grace 30분 — `scheduler-time-table.md`). 배포는 07:30~07:40을 피한다(그때 worker가 내려가 있으면 핑이 빠진다). `HEARTBEAT_URL` 미설정 시 핑 생략(배포 안전)
 - **메트릭 가시성**: Grafana Cloud OTLP push — 호스팅 위치 무관하게 `micrometer-registry-otlp`가 앱에서 직접 `management.otlp.metrics.export.url`로 60초 간격 push (`GRAFANA_CLOUD_OTLP_*` 환경변수, kista-infra의 `secrets/kista-api.env`로 관리 — 값 목록은 저장소 루트 `.env.example` 참고)
   - 운영 HTTP로 여는 actuator는 health뿐(`application-prod.yml` exposure, OpenAPI·Swagger UI도 운영에서 끔). Caddy 스니펫도 health 밖의 `/actuator`와 문서 경로를 404로 막는다 — 지표는 push라 `/actuator/prometheus`를 외부에서 긁지 않는다
   - 대시보드 JSON: `deploy/grafana/kista-api-dashboard.json` — Grafana Cloud 계정 유실 시 재구성용, Dashboards → New → Import로 재적용
@@ -96,7 +96,7 @@ gh workflow run "Server Deploy" --repo narafu/kista-api          # 수동 재배
 cd ../kista-infra
 sops edit secrets/kista-api.env      # $EDITOR로 열기 → 저장 시 바뀐 값만 재암호화 → commit/push하면 다음 배포에 반영
 ```
-- 필수/선택 키 전체 목록은 이 저장소 루트 `.env.example` 참고(JWT_SIGNING_KEY·AES_ENCRYPTION_KEY·ADMIN_KAKAO_IDS·INTERNAL_API_TOKEN·카카오 OAuth·텔레그램 봇·DB_URL/USERNAME/PASSWORD·CORS_ALLOWED_ORIGINS·HEARTBEAT_*_URL·GRAFANA_CLOUD_OTLP_* 등). 
+- 필수/선택 키 전체 목록은 이 저장소 루트 `.env.example` 참고(JWT_SIGNING_KEY·AES_ENCRYPTION_KEY·ADMIN_KAKAO_IDS·INTERNAL_API_TOKEN·카카오 OAuth·텔레그램 봇·DB_URL/USERNAME/PASSWORD·CORS_ALLOWED_ORIGINS·HEARTBEAT_URL·GRAFANA_CLOUD_OTLP_* 등).
 - 프로세스 경계 Redis 경로는 `trade.event` Pub/Sub만 남는다(체결 푸시·사용자 이벤트·알림 프로필은 한 컨텍스트라 이벤트·직접 호출). 내부 HTTP·`INTERNAL_API_BASE_URL`은 없다(단계 X 제거, `INTERNAL_API_TOKEN`은 FIDA 경로용). **배포는 kista-web·kista-worker를 같은 이미지로 함께 한다** — 단계 X가 worker 내부 엔드포인트를 지워서 옛 web 단독 롤백·SHA 어긋남은 관리자 화면·캔들·투자 지점을 실패시킨다
 - `SPRING_PROFILES_ACTIVE=prod`는 `deploy/server/docker-compose.yml`의 `environment:`에 고정
 - 편집한 시크릿은 push해야 서버에 반영된다 — kista-infra 배포 워크플로가 `/opt/kista-api/.env`를 렌더링·덮어쓰고 내용이 바뀌면 `reconcile.sh kista-api current`로 재적용한다(위 GitHub Secrets 항목)
