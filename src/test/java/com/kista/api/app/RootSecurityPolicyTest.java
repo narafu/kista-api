@@ -66,6 +66,9 @@ class RootSecurityPolicyTest {
 
         @GetMapping("/api/accounts/probe")
         String accounts() { return "accounts"; }
+
+        @GetMapping("/api/admin/probe")
+        String admin() { return "admin"; }
     }
 
     private static final UUID USER_ID = UUID.fromString("00000000-0000-0000-0000-000000000001");
@@ -138,5 +141,26 @@ class RootSecurityPolicyTest {
         mockMvc.perform(post("/api/auth/approval-requests").header("Authorization", "Bearer fresh")).andExpect(status().isOk());
         mockMvc.perform(get("/api/auth/me").header("Authorization", "Bearer old"))
                 .andExpect(status().isUnauthorized()).andExpect(jsonPath("$.error").value("TOKEN_STALE_ROLE"));
+    }
+
+    @Test
+    void adminRoleWithoutActiveStatus_getsNoAdminAuthority() throws Exception {
+        Instant now = Instant.now();
+        // 반려·대기 상태로 남은 ADMIN 계정의 AT는 관리자 API에서 403, 승인된 ADMIN AT만 통과
+        when(jwtDecoder.decode("rejected-admin")).thenReturn(Jwt.withTokenValue("rejected-admin").header("alg", "ES256")
+                .subject(USER_ID.toString()).jti("jti-ra").claim("role", "ADMIN").claim("status", "REJECTED").issuedAt(now).build());
+        when(jwtDecoder.decode("pending-admin")).thenReturn(Jwt.withTokenValue("pending-admin").header("alg", "ES256")
+                .subject(USER_ID.toString()).jti("jti-pa").claim("role", "ADMIN").claim("status", "PENDING").issuedAt(now).build());
+        when(jwtDecoder.decode("active-admin")).thenReturn(Jwt.withTokenValue("active-admin").header("alg", "ES256")
+                .subject(USER_ID.toString()).jti("jti-aa").claim("role", "ADMIN").claim("status", "ACTIVE").issuedAt(now).build());
+        when(tokenBlacklistPort.isJtiBlacklisted(any())).thenReturn(false);
+        when(tokenBlacklistPort.isBlacklisted(any())).thenReturn(false);
+        when(tokenBlacklistPort.claimsChangedAt(USER_ID)).thenReturn(now);
+
+        mockMvc.perform(get("/api/admin/probe").header("Authorization", "Bearer rejected-admin")).andExpect(status().isForbidden());
+        mockMvc.perform(get("/api/admin/probe").header("Authorization", "Bearer pending-admin")).andExpect(status().isForbidden());
+        mockMvc.perform(get("/api/admin/probe").header("Authorization", "Bearer active-admin")).andExpect(status().isOk());
+        // 반려된 관리자도 재신청 경로는 그대로 쓴다
+        mockMvc.perform(post("/api/auth/approval-requests").header("Authorization", "Bearer rejected-admin")).andExpect(status().isOk());
     }
 }
