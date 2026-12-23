@@ -2,7 +2,7 @@
 
 **목적: 각 PC가 자기 PC에서 한 작업을 직접 배포하되, 서로 충돌하지 않게 한다.**
 
-- 마지막 갱신: 2026-12-23 12:01 KST (맥북)
+- 마지막 갱신: 2026-12-23 12:11 KST (아이맥)
 - 운영(origin/main): afa870c0f
 - 모든 PC가 함께 고치는 문서다. 자기 PC가 맡은 배포는 3절에 직접 추가하고 갱신한다.
 - 공개 저장소다. 계좌, 전략 ID, 보유 수량, 운영 조회 결과, 고치지 않은 결함의 자세한 내용은 적지 않는다.
@@ -81,6 +81,7 @@ ui 일정: kista-ui 저장소에서 같은 명령을 실행한다.
 | 12-1 | 1-6(수) 07:23 | 아이맥 | 예정 | refactor/r7-prep-on-1229-03 (a99e60e6f) | R7 준비 커밋이다. 이름 변경과 분리해 먼저 관찰한다. |
 | 13 | 1-7(목) 10:17 | 아이맥 | 예정 | fix/ledger-report-completeness (cad2af093) | fix/close-report-completeness와 duet/fix/ledger-unreported-days를 합친 브랜치다. #12 위에 있고 R7 전에 넣는다. |
 | 14 | 1-9(토) 10:17 | 아이맥 | 예정 | R7 패키지 루트 이름 변경 (브랜치 없음, 1-8에 main에서 생성) | 주말에 단독으로 내고 2거래일 관찰한다. |
+| 14-1 | 1-13(수) 10:17 | 아이맥 | 예정 | duet/fix/secret-storage (0b91076e9, 아이맥 로컬. 1-12에 새 main으로 옮겨 deploy/0113-secret으로 push하므로 SHA가 바뀐다) | 비밀값 보관 보강. 매매와 무관하고 마이그레이션, API 스펙 변경, 짝 ui가 없다. R7 관찰 뒤, #15 앞에 단독으로 낸다. |
 | 15 | 1-14(목) 10:17 | 아이맥 | 예정 | duet/fix/privacy-valuation-and-budget (73292ba69) | #8-1이 먼저 있어야 한다. R7 관찰이 끝난 뒤 새 패키지 이름에 맞춰 낸다. |
 
 ## 4. 따로 배포하지 않는 브랜치
@@ -106,6 +107,7 @@ ui 일정: kista-ui 저장소에서 같은 명령을 실행한다.
 - **#8과 #12:** FillSimulator, DcaBacktestKind
 - **#8과 #15:** BacktestService, BacktestEngineTest
 - **#13과 #15:** TradingBatchGuard와 매매 문서
+- **#14-1과 #2, #7-1, #8-0, #9, #11, #12, #13:** UserJpaRepository(#2), TelegramHttpClient와 테스트(나머지). #14-1을 옮길 때 푼다.
 - **여러 배포 공통:** src/test/resources/architecture/flows.yml
 
 ## 6. 새 작업을 시작할 때
