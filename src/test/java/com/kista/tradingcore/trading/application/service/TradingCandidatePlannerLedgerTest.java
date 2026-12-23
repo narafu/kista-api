@@ -158,8 +158,14 @@ class TradingCandidatePlannerLedgerTest {
             new BigDecimal("30"), OrderTiming.AT_CLOSE, "BUY_LEG");
 
     @Test
-    void sellIsKeptWhenHoldingsUnchangedEvenIfReservedSumExceeds() throws Exception {
-        saveSellAndBuy(BigDecimal.TEN, List.of(SELL, BUY), 0); // 보유가 그대로면 기존 동작 불변
+    void sellIsDroppedWhenReservedSumExceedsHoldingsWithdrawnBeforePlanning() throws Exception {
+        // 개장 매도 접수 뒤 인출하면 마감 계획도 줄어든 보유(10주)를 쓴다 — 계획 뒤 보유가 그대로여도 예약 6 + 신규 5 = 11 > 10
+        saveSellAndBuy(BigDecimal.TEN, List.of(BUY), 1);
+    }
+
+    @Test
+    void sellIsKeptWhenReservedSumEqualsHoldings() throws Exception {
+        saveSellAndBuy(BigDecimal.TEN, List.of(SELL, BUY), 0, null, 5, List.of()); // 5 + 5 = 10 — 평소의 3/4 + 1/4
     }
 
     @Test
@@ -186,7 +192,7 @@ class TradingCandidatePlannerLedgerTest {
 
     @Test
     void sellIsKeptWhenCancelledSellHadNoFill() throws Exception {
-        saveSellAndBuy(BigDecimal.TEN, List.of(SELL, BUY), 0, null, 6, List.of(cancelledSell("0"))); // 체결이 없으면 기존 동작 불변
+        saveSellAndBuy(BigDecimal.TEN, List.of(SELL, BUY), 0, null, 5, List.of(cancelledSell("0"))); // 체결이 없으면 가용 수량이 줄지 않는다
     }
 
     @Test
