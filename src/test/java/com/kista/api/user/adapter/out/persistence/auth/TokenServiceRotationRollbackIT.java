@@ -162,6 +162,21 @@ class TokenServiceRotationRollbackIT extends DataJpaTestBase {
     }
 
     @Test
+    @DisplayName("Redis 장애 중 재사용 탐지 → AT 무효화는 못 해도 전체 RT 폐기는 커밋된다")
+    void reuseDetection_blacklistDown_commitsRevocation() {
+        seedUser();
+        String rawToken = "reuseRedisDownIT";
+        seedRt(rawToken, Instant.now(clock).minus(Duration.ofSeconds(120)));
+        seedRt(successorOf(rawToken), Instant.now(clock).minus(Duration.ofSeconds(60)));
+        commitSeed();
+        willThrow(new QueryTimeoutException("redis")).given(blacklistPort).markClaimsChanged(any(), any());
+
+        assertThatThrownBy(() -> tokenService.refresh(rawToken, "ua")).isInstanceOf(InvalidRefreshTokenException.class);
+
+        assertThat(rowCount()).isZero();
+    }
+
+    @Test
     @DisplayName("Redis 장애 중 로그아웃 → RT 삭제는 커밋된다")
     void logout_blacklistDown_commitsRtDeletion() {
         seedUser();

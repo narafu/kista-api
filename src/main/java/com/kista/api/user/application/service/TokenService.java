@@ -131,7 +131,7 @@ public class TokenService {
         if (jti != null && atExpiresAt != null) {
             Duration remaining = Duration.between(Instant.now(clock), atExpiresAt);
             if (remaining.isPositive()) {
-                blacklistOrWarn(jti, remaining);
+                blockAtOrLog(() -> blacklistPort.addJti(jti, remaining), "jti=" + jti);
             }
         }
     }
@@ -147,12 +147,12 @@ public class TokenService {
         }
     }
 
-    // Redis 장애로 AT를 차단하지 못해도 RT 삭제는 커밋한다 — 예외를 내보내면 롤백돼 로그아웃한 RT가 만료까지 살아남는다
-    private void blacklistOrWarn(String jti, Duration remaining) {
+    // Redis 장애로 AT를 차단하지 못해도 RT 삭제는 커밋한다 — 예외를 내보내면 롤백돼 폐기한 RT가 만료까지 살아남는다
+    private static void blockAtOrLog(Runnable block, String target) {
         try {
-            blacklistPort.addJti(jti, remaining);
+            block.run();
         } catch (DataAccessException e) {
-            log.error("[RT] 로그아웃 AT 차단 실패 — 이 AT는 만료까지 유효하다: jti={}", jti, e);
+            log.error("[RT] AT 차단 실패 — 이미 발급된 AT는 만료까지 유효하다: {}", target, e);
         }
     }
 
@@ -187,7 +187,8 @@ public class TokenService {
     private InvalidRefreshTokenException revokeAllSessionsAndReject(UUID userId, String warnContext) {
         log.warn("[userId={}] [RT] {}", userId, warnContext);
         refreshTokenPort.deleteAllByUserId(userId);
-        blacklistPort.markClaimsChanged(userId, AT_TTL); // RT만 지우면 탈취자의 AT가 만료까지 주문 권한을 가진다
+        // RT만 지우면 탈취자의 AT가 만료까지 주문 권한을 가진다
+        blockAtOrLog(() -> blacklistPort.markClaimsChanged(userId, AT_TTL), "userId=" + userId);
         return new InvalidRefreshTokenException("유효하지 않은 refresh token");
     }
 

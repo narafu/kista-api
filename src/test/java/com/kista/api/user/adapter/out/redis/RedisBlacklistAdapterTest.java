@@ -6,6 +6,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.dao.QueryTimeoutException;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.data.redis.core.ValueOperations;
 import org.springframework.transaction.support.TransactionSynchronization;
@@ -15,6 +16,7 @@ import java.time.Duration;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
@@ -56,6 +58,21 @@ class RedisBlacklistAdapterTest {
             TransactionSynchronizationManager.getSynchronizations().forEach(TransactionSynchronization::afterCommit);
 
             verify(valueOps, times(2)).set(key, stamp, Duration.ofDays(1)); // 커밋 뒤 덮어쓰기
+        } finally {
+            TransactionSynchronizationManager.clearSynchronization();
+        }
+    }
+
+    // 이미 커밋된 요청이다 — 덮어쓰기 실패를 내보내면 성공한 승인·탈퇴가 500으로 보인다. 커밋 전 기록은 남아 있다
+    @Test
+    void markClaimsChanged_afterCommit_덮어쓰기_실패는_전파하지_않는다() {
+        given(redisTemplate.opsForValue()).willReturn(valueOps).willThrow(new QueryTimeoutException("redis"));
+        TransactionSynchronizationManager.initSynchronization();
+        try {
+            adapter.markClaimsChanged(UUID.randomUUID(), Duration.ofDays(1));
+
+            assertThatCode(() -> TransactionSynchronizationManager.getSynchronizations().forEach(TransactionSynchronization::afterCommit))
+                    .doesNotThrowAnyException();
         } finally {
             TransactionSynchronizationManager.clearSynchronization();
         }
