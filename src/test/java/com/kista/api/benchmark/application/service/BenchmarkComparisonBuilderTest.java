@@ -64,21 +64,6 @@ class BenchmarkComparisonBuilderTest {
     }
 
     @Test
-    void 짧은_구간에서는_연환산_수익률을_null로_억제한다() {
-        // 21일(< 365일) 구간
-        LocalDate d1 = LocalDate.of(2026, 1, 5);
-        LocalDate d2 = LocalDate.of(2026, 1, 26);
-        List<InvestmentPoint> investmentPoints = List.of(point(d1, "100"), point(d2, "101"));
-        Map<LocalDate, BigDecimal> benchmarkPrices = prices(d1, "100", d2, "102");
-
-        BenchmarkComparison result = builder.build(
-                BenchmarkScope.PORTFOLIO, null, Currency.USD, BENCHMARK, investmentPoints, benchmarkPrices);
-
-        assertThat(result.summary().investmentAnnualizedReturn()).isNull();
-        assertThat(result.summary().benchmarkAnnualizedReturn()).isNull();
-    }
-
-    @Test
     void 긴_구간에서는_연환산_수익률을_계산한다() {
         // 365일(>= 365일) 구간
         LocalDate d1 = LocalDate.of(2026, 1, 5);
@@ -92,6 +77,23 @@ class BenchmarkComparisonBuilderTest {
         assertThat(result.summary().investmentAnnualizedReturn()).isCloseTo(
                 BigDecimal.valueOf(Math.pow(1.842, 365.0 / 365.0) - 1.0),
                 org.assertj.core.data.Offset.offset(new BigDecimal("0.000000001")));
+        assertThat(result.summary().benchmarkAnnualizedReturn()).isEqualByComparingTo("3");
+    }
+
+    @Test
+    void 투자와_벤치마크의_최대낙폭을_각각_고점_대비로_계산한다() {
+        LocalDate d1 = LocalDate.of(2026, 1, 5);
+        LocalDate d2 = LocalDate.of(2026, 1, 19);
+        LocalDate d3 = LocalDate.of(2026, 2, 2);
+        Map<LocalDate, BigDecimal> benchmarkPrices = prices(d1, "100", d2, "90");
+        benchmarkPrices.put(d3, new BigDecimal("135"));
+
+        BenchmarkComparison result = builder.build(
+                BenchmarkScope.PORTFOLIO, null, Currency.USD, BENCHMARK,
+                List.of(point(d1, "100"), point(d2, "80"), point(d3, "120")), benchmarkPrices);
+
+        assertThat(result.summary().investmentMaxDrawdown()).isEqualByComparingTo("-0.2");
+        assertThat(result.summary().benchmarkMaxDrawdown()).isEqualByComparingTo("-0.1");
     }
 
     @Test

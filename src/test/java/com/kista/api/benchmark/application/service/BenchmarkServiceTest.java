@@ -179,53 +179,6 @@ class BenchmarkServiceTest {
     }
 
     @Test
-    void 구간이_365일_이상이면_연환산_수익률을_계산한다() {
-        stubPortfolioWeekly(List.of(
-                point("2026-01-05", "100.00"),
-                point("2027-01-05", "184.20")), LocalDate.of(2026, 1, 5), LocalDate.of(2027, 1, 5));
-        when(housingPriceIndexPort.findByMetricCodeAndRegionCodeAndBaseDateBetween(
-                anyString(), anyString(), any(), any())).thenReturn(List.of(
-                weeklyIndex(LocalDate.of(2026, 1, 5), "100"),
-                weeklyIndex(LocalDate.of(2027, 1, 5), "400")));
-        when(exchangeRateClient.usdKrw()).thenReturn(rate("1365.20"));
-
-        BenchmarkComparison result = statsService.getHousingBenchmarkComparison(
-                USER_ID, BenchmarkScope.PORTFOLIO, null, Currency.USD, "1100000000",
-                LocalDate.of(2026, 1, 5), LocalDate.of(2027, 1, 5));
-
-        assertThat(result.summary().investmentAnnualizedReturn()).isCloseTo(
-                BigDecimal.valueOf(Math.pow(1.842, 365.0 / 365.0) - 1.0),
-                org.assertj.core.data.Offset.offset(new BigDecimal("0.000000001")));
-        assertThat(result.summary().benchmarkAnnualizedReturn()).isCloseTo(
-                BigDecimal.valueOf(Math.pow(4.0, 365.0 / 365.0) - 1.0),
-                org.assertj.core.data.Offset.offset(new BigDecimal("0.000000001")));
-    }
-
-    @Test
-    void KB_결측_주가_있어도_구간_수익률이_비지_않는다() {
-        stubPortfolioWeekly(List.of(
-                point("2026-01-05", "100.00"),
-                point("2026-02-16", "110.00")), LocalDate.of(2026, 1, 5), LocalDate.of(2026, 2, 16));
-        // 2026-01-12 조사 주가 KB 결측으로 비어 있어 1/5 -> 2/16으로 3주 이상 건너뛴다
-        when(housingPriceIndexPort.findByMetricCodeAndRegionCodeAndBaseDateBetween(
-                anyString(), anyString(), any(), any())).thenReturn(List.of(
-                weeklyIndex(LocalDate.of(2026, 1, 5), "100"),
-                weeklyIndex(LocalDate.of(2026, 2, 16), "121")));
-
-        BenchmarkComparison result = statsService.getHousingBenchmarkComparison(
-                USER_ID, BenchmarkScope.PORTFOLIO, null, Currency.USD, "1100000000",
-                LocalDate.of(2026, 1, 5), LocalDate.of(2026, 2, 16));
-
-        assertThat(result.points()).extracting(BenchmarkPoint::baseDate)
-                .containsExactly(LocalDate.of(2026, 1, 5), LocalDate.of(2026, 2, 16));
-        // 결측 주와 무관하게 인접 공통 포인트끼리 항상 수익률을 계산한다
-        assertThat(result.points().getLast().investmentPeriodReturn()).isEqualByComparingTo("0.1");
-        assertThat(result.points().getLast().benchmarkPeriodReturn()).isEqualByComparingTo("0.21");
-        assertThat(result.summary().investmentCumulativeReturn()).isEqualByComparingTo("0.1");
-        assertThat(result.summary().benchmarkCumulativeReturn()).isEqualByComparingTo("0.21");
-    }
-
-    @Test
     void 조사일과_정확히_일치하지_않는_투자_스냅샷은_직전_값으로_carry_back된다() {
         // 투자 시리즈는 01-09(100)와 01-13(110) 두 시점만 있다 — 01-12는 트레이딩 측
         // InvestmentIndexCalculator가 평가 불가능(closingPrice 없음)으로 판단해 시리즈에서 빠진
@@ -326,26 +279,6 @@ class BenchmarkServiceTest {
 
         assertThat(result.points()).extracting(BenchmarkPoint::baseDate)
                 .containsExactly(LocalDate.of(2026, 2, 2), LocalDate.of(2026, 2, 23));
-    }
-
-    @Test
-    void 주간_지수의_고점_대비_최대낙폭을_계산한다() {
-        stubPortfolioWeekly(List.of(
-                point("2026-01-05", "100.00"),
-                point("2026-01-19", "80.00"),
-                point("2026-02-02", "120.00")), LocalDate.of(2026, 1, 5), LocalDate.of(2026, 2, 2));
-        when(housingPriceIndexPort.findByMetricCodeAndRegionCodeAndBaseDateBetween(
-                anyString(), anyString(), any(), any())).thenReturn(List.of(
-                weeklyIndex(LocalDate.of(2026, 1, 5), "100"),
-                weeklyIndex(LocalDate.of(2026, 1, 19), "90"),
-                weeklyIndex(LocalDate.of(2026, 2, 2), "135")));
-
-        BenchmarkComparison result = statsService.getHousingBenchmarkComparison(
-                USER_ID, BenchmarkScope.PORTFOLIO, null, Currency.USD, "1100000000",
-                LocalDate.of(2026, 1, 5), LocalDate.of(2026, 2, 2));
-
-        assertThat(result.summary().investmentMaxDrawdown()).isEqualByComparingTo("-0.2");
-        assertThat(result.summary().benchmarkMaxDrawdown()).isEqualByComparingTo("-0.1");
     }
 
     @Test

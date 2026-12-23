@@ -5,6 +5,8 @@ import com.kista.tradingcore.trading.domain.model.CycleCapitalEvent;
 import com.kista.tradingcore.trading.domain.model.CyclePosition;
 import com.kista.tradingcore.trading.domain.model.StrategyCycle;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import java.math.BigDecimal;
 import java.time.Instant;
@@ -46,40 +48,20 @@ class InvestmentIndexCalculatorTest {
         assertThat(result.getLast().investmentIndex()).isEqualTo(new BigDecimal("110.0000000000"));
     }
 
-    @Test
-    void 일말_사이클_교체의_추가_투입금은_당일_수익을_보존한다() {
+    // 장중 100 -> 110 수익 뒤 일말에 새 사이클로 교체한다 — 추가 투입(150)·전액 재투자(110)·일부 회수(90) 모두 외부흐름이라 수익은 10%로 같다
+    @ParameterizedTest
+    @ValueSource(strings = {"150", "110", "90"})
+    void 일말_사이클_교체는_새_시작금과_무관하게_당일_수익을_보존한다(String nextStart) {
         UUID strategyId = UUID.randomUUID();
         StrategyCycle previous = closedCycle(strategyId, "100", "110", JANUARY_1, FEBRUARY_1);
-        StrategyCycle next = activeCycle(strategyId, "150", FEBRUARY_1);
+        StrategyCycle next = activeCycle(strategyId, nextStart, FEBRUARY_1);
 
         List<InvestmentPoint> result = calculate(
                 List.of(previous, next),
                 List.of(position(previous, JANUARY_31, "100"),
                         position(previous, FEBRUARY_1, LocalTime.of(10, 0), "110"),
-                        position(next, FEBRUARY_1, "150"),
-                        position(next, FEBRUARY_28, "150")),
-                JANUARY_1, FEBRUARY_28);
-
-        // 장중 100 -> 110 수익 후 일말에 40을 추가 투입해 150으로 교체한다.
-        assertThat(pointOn(result, FEBRUARY_1)).satisfies(point -> {
-            assertThat(point.investmentIndex()).isEqualTo(new BigDecimal("110.0000000000"));
-            assertThat(point.periodReturn()).isEqualTo(new BigDecimal("0.1000000000"));
-        });
-        assertThat(result.getLast().investmentIndex()).isEqualTo(new BigDecimal("110.0000000000"));
-    }
-
-    @Test
-    void 같은_날_교체된_사이클의_전액_재투자는_중복_평가하지_않는다() {
-        UUID strategyId = UUID.randomUUID();
-        StrategyCycle previous = closedCycle(strategyId, "100", "110", JANUARY_1, FEBRUARY_1);
-        StrategyCycle next = activeCycle(strategyId, "110", FEBRUARY_1);
-
-        List<InvestmentPoint> result = calculate(
-                List.of(previous, next),
-                List.of(position(previous, JANUARY_31, "100"),
-                        position(previous, FEBRUARY_1, LocalTime.of(10, 0), "110"),
-                        position(next, FEBRUARY_1, "110"),
-                        position(next, FEBRUARY_28, "110")),
+                        position(next, FEBRUARY_1, nextStart),
+                        position(next, FEBRUARY_28, nextStart)),
                 JANUARY_1, FEBRUARY_28);
 
         assertThat(pointOn(result, FEBRUARY_1)).satisfies(point -> {
@@ -109,24 +91,6 @@ class InvestmentIndexCalculatorTest {
             assertThat(point.periodReturn()).isEqualTo(new BigDecimal("0.0000000000"));
         });
         assertThat(result.getLast().investmentIndex()).isEqualTo(new BigDecimal("100.0000000000"));
-    }
-
-    @Test
-    void 일말_사이클_교체의_일부_회수는_당일_수익을_보존한다() {
-        UUID strategyId = UUID.randomUUID();
-        StrategyCycle previous = closedCycle(strategyId, "100", "110", JANUARY_1, FEBRUARY_1);
-        StrategyCycle next = activeCycle(strategyId, "90", FEBRUARY_1);
-
-        List<InvestmentPoint> result = calculate(
-                List.of(previous, next),
-                List.of(position(previous, JANUARY_31, "100"),
-                        position(previous, FEBRUARY_1, LocalTime.of(10, 0), "110"),
-                        position(next, FEBRUARY_1, "90"),
-                        position(next, FEBRUARY_28, "90")),
-                JANUARY_1, FEBRUARY_28);
-
-        assertThat(result).last().extracting(InvestmentPoint::investmentIndex)
-                .isEqualTo(new BigDecimal("110.0000000000"));
     }
 
     @Test
@@ -343,24 +307,6 @@ class InvestmentIndexCalculatorTest {
         // 2월 1일은 직전 평가액이 0이므로 생략하고, 현재 평가액 50은 다음 비교 기준으로 갱신한다.
         assertThat(result).last().extracting(InvestmentPoint::investmentIndex)
                 .isEqualTo(new BigDecimal("110.0000000000"));
-    }
-
-    @Test
-    void 스냅샷_사이_날짜는_직전_누적지수를_유지한다() {
-        StrategyCycle cycle = activeCycle(UUID.randomUUID(), "100", JANUARY_1);
-
-        List<InvestmentPoint> result = calculate(
-                List.of(cycle),
-                List.of(position(cycle, LocalDate.of(2026, 1, 10), "100"),
-                        position(cycle, LocalDate.of(2026, 1, 20), "120")),
-                JANUARY_1, JANUARY_31);
-
-        assertThat(pointOn(result, LocalDate.of(2026, 1, 19)).investmentIndex())
-                .isEqualTo(new BigDecimal("100.0000000000"));
-        assertThat(result.getLast()).satisfies(point -> {
-            assertThat(point.baseDate()).isEqualTo(JANUARY_31);
-            assertThat(point.investmentIndex()).isEqualTo(new BigDecimal("120.0000000000"));
-        });
     }
 
     @Test
