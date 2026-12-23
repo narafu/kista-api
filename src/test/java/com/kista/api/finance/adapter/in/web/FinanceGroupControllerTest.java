@@ -22,7 +22,6 @@ import java.util.Optional;
 import java.util.UUID;
 
 import static com.kista.shared.support.WebMvcTestSupport.*;
-import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.*;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.authentication;
