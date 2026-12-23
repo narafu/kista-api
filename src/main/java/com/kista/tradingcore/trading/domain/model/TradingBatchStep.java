@@ -42,6 +42,19 @@ public record TradingBatchStep(Kind kind, LocalDate tradeDate) {
         MANUAL     // 관리자 수동 실행
     }
 
+    // 수동 실행 창 — start 포함, end 미포함
+    public record Window(Instant start, Instant end) {
+        public boolean contains(Instant now) {
+            return !now.isBefore(start) && now.isBefore(end);
+        }
+
+        // now에서 창까지 떨어진 시간 — 창 안이면 0
+        public Duration distanceFrom(Instant now) {
+            if (contains(now)) return Duration.ZERO;
+            return now.isBefore(start) ? Duration.between(now, start) : Duration.between(end, now);
+        }
+    }
+
     public sealed interface Decision {
         // warnInterrupted: 이전 실행이 접수 도중(PLACING) 끊겼다 — 이중 접수 확인 알림을 함께 낸다
         record Run(boolean warnInterrupted) implements Decision {}
@@ -63,7 +76,7 @@ public record TradingBatchStep(Kind kind, LocalDate tradeDate) {
         return switch (kind) {
             // 수동 실행도 창은 자동과 같다 — 체크포인트만 보지 않아 DONE 뒤에도 다시 돈다(슬롯 멱등)
             case OPEN_PLACE -> openPlace(session.get(), trigger == Trigger.MANUAL ? null : current, now);
-            case CLOSE_PLACE -> trigger == Trigger.MANUAL ? manualClosePlace(closeAt, current, now) : closePlace(closeAt, current, now);
+            case CLOSE_PLACE -> trigger == Trigger.MANUAL ? manualClosePlace(session.get(), current, now) : closePlace(closeAt, current, now);
             case CLOSE_REPORT -> closeReport(closeAt, current, now);
         };
     }
@@ -77,6 +90,15 @@ public record TradingBatchStep(Kind kind, LocalDate tradeDate) {
             return new Decision.Missed("[개장 재개 누락] 거래일 또는 시각 경과 — " + tradeDate, interrupted);
         }
         return new Decision.Run(interrupted);
+    }
+
+    // 수동 실행을 받는 창 — 개장은 자동과 같은 창, 마감은 마감 90분 전 ~ 10분 전
+    public Window manualWindow(MarketSessionTimes session) {
+        return switch (kind) {
+            case OPEN_PLACE -> new Window(session.openAt(), openPlaceEnd(session));
+            case CLOSE_PLACE -> new Window(session.closeAt().minus(MANUAL_WINDOW), session.closeAt().minus(PLACEMENT_MARGIN));
+            case CLOSE_REPORT -> throw new IllegalStateException("마감 리포트는 수동 실행 창이 없습니다.");
+        };
     }
 
     // 개장 접수 창의 끝 — min(마감 30분 전, 거래일 04:30 KST)
@@ -100,8 +122,8 @@ public record TradingBatchStep(Kind kind, LocalDate tradeDate) {
     }
 
     // 창: 마감 90분 전 ~ 마감 10분 전 — DONE 뒤 수동 재실행은 허용한다(슬롯 멱등)
-    private Decision manualClosePlace(Instant closeAt, TradingBatchPhase phase, Instant now) {
-        if (now.isBefore(closeAt.minus(MANUAL_WINDOW)) || !now.isBefore(closeAt.minus(PLACEMENT_MARGIN))) {
+    private Decision manualClosePlace(MarketSessionTimes session, TradingBatchPhase phase, Instant now) {
+        if (!manualWindow(session).contains(now)) {
             return new Decision.Missed(outsideCloseWindowAlert(now), false);
         }
         // 접수가 끝나 리포트를 기다리는 날에 다시 접수하면 STARTED가 PLACED를 덮어써, 재실행이 실패할 때 리포트가 빠진다

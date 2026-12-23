@@ -49,6 +49,10 @@ public class SchedulerLockService {
 
     private final JdbcTemplate jdbcTemplate;
     private final String ownerId = buildOwnerId();
+    // 락 보유 여부 읽기
+    private static final String IS_LOCKED_SQL =
+            "SELECT EXISTS (SELECT 1 FROM trading.scheduler_locks WHERE name = ? AND lock_until > now())";
+
 
     public boolean tryRun(String lockName, Duration lockAtMostFor, LockedTask task) throws InterruptedException {
         return tryRunJob(lockName, lockAtMostFor, asJob(task));
@@ -81,6 +85,11 @@ public class SchedulerLockService {
         log.warn("[{}] 이전 프로세스 락 인수 — 재개 실행", lockName);
         runAcquired(lockName, job);
         return true;
+    }
+
+    // 지금 누군가(이 프로세스 포함) 락을 쥐고 있는지 — 안내용 읽기다. 실행 여부는 tryRun 계열의 획득 결과로만 정한다
+    public boolean isLocked(String lockName) {
+        return Boolean.TRUE.equals(jdbcTemplate.queryForObject(IS_LOCKED_SQL, Boolean.class, lockName));
     }
 
     // 작업 성공 시 락을 lockAtMostFor 동안 유지 — 즉시 해제하면 스케쥴링 지터로 다른 인스턴스가 순차 획득 가능

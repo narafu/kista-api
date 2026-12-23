@@ -6,6 +6,7 @@ import com.kista.shared.platform.scheduling.SchedulerJobRunner;
 import com.kista.shared.platform.scheduling.SchedulerLockService;
 import com.kista.shared.platform.time.TimeZones;
 import com.kista.tradingcore.calendar.application.port.output.MarketCalendarPort;
+import com.kista.tradingcore.calendar.domain.model.MarketSessionTimes;
 import com.kista.tradingcore.trading.application.port.output.HeartbeatPort;
 import com.kista.tradingcore.trading.application.port.output.StrategyPort;
 import com.kista.tradingcore.trading.application.port.output.TradingBatchRunPort;
@@ -13,6 +14,8 @@ import com.kista.tradingcore.trading.application.port.output.TradingErrorReportP
 import com.kista.tradingcore.trading.application.port.output.TradingUserProfilePort;
 import com.kista.tradingcore.trading.application.service.TradingExecutionFacade;
 import com.kista.tradingcore.trading.domain.model.BatchContext;
+import com.kista.tradingcore.trading.domain.model.ManualRunCheck;
+import com.kista.tradingcore.trading.domain.model.ManualRunCheck.RejectReason;
 import com.kista.tradingcore.trading.domain.model.Strategy;
 import com.kista.tradingcore.trading.domain.model.TradingBatchJob;
 import com.kista.tradingcore.trading.domain.model.TradingBatchPhase;
@@ -23,6 +26,7 @@ import com.kista.tradingcore.trading.domain.model.TradingBatchStep.Trigger;
 import com.kista.tradingcore.trading.domain.model.UnreportedDay;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.jspecify.annotations.Nullable;
 import org.springframework.boot.context.event.ApplicationReadyEvent;
 import org.springframework.context.event.EventListener;
 import org.springframework.core.Ordered;
@@ -305,6 +309,48 @@ public class TradingBatchScheduler {
 
     // ── 수동 실행 — 판정은 락을 잡기 전에 한다(창 밖 거절이 락을 건드리지 않는다) ──
 
+    // 수동 실행 응답용 사전 판정 — 거절하면 부르는 쪽이 실행 스레드를 띄우지 않으므로 관리자 알림 없이 사유만 돌려준다
+    public ManualRunCheck checkOpenNow() {
+        return checkManual(Kind.OPEN_PLACE);
+    }
+
+    public ManualRunCheck checkCloseNow() {
+        return checkManual(Kind.CLOSE_PLACE);
+    }
+
+    private ManualRunCheck checkManual(Kind kind) {
+        Instant now = clock.instant();
+        LocalDate today = LocalDate.now(clock.withZone(TimeZones.KST));
+        TradingBatchStep nearest = null;
+        MarketSessionTimes nearestSession = null;
+        try {
+            // 오늘 창이 열려 있으면 내일 세션은 읽지 않는다 — 실행 스레드가 받아 줄 요청을 내일 조회 실패로 거절하지 않게
+            for (LocalDate date : List.of(today, today.plusDays(1))) {
+                MarketSessionTimes session = marketCalendarPort.findSession(date).orElse(null);
+                if (session == null) continue;
+                TradingBatchStep step = new TradingBatchStep(kind, date);
+                if (nearest == null || step.manualWindow(session).distanceFrom(now).compareTo(nearest.manualWindow(nearestSession).distanceFrom(now)) < 0) {
+                    nearest = step;
+                    nearestSession = session;
+                }
+                if (nearest.manualWindow(nearestSession).contains(now)) break;
+            }
+        } catch (RuntimeException e) {
+            log.warn("수동 실행 판정 — 세션 조회 실패 (기준일 {}): {}", today, e.getMessage());
+            return new ManualRunCheck(RejectReason.CALENDAR_UNAVAILABLE, today, null);
+        }
+        if (nearest == null) return new ManualRunCheck(RejectReason.HOLIDAY, today, null);
+        return new ManualRunCheck(rejectReason(nearest, nearestSession, now), nearest.tradeDate(), nearest.manualWindow(nearestSession));
+    }
+
+    // 접수할 수 있으면 null. 자동 접수가 성공하면 PLACED와 락이 함께 남으므로 더 구체적인 리포트 대기를 먼저 본다
+    private @Nullable RejectReason rejectReason(TradingBatchStep step, MarketSessionTimes session, Instant now) {
+        if (!step.manualWindow(session).contains(now)) return RejectReason.OUTSIDE_WINDOW;
+        // 창 안에서 표가 거절하는 경우는 접수가 끝난 마감뿐이다(M3)
+        if (!(step.decide(Optional.of(session), findPhase(step), now, Trigger.MANUAL) instanceof Decision.Run)) return RejectReason.REPORT_PENDING;
+        return schedulerLockService.isLocked(step.kind().job().lockName()) ? RejectReason.ALREADY_RUNNING : null;
+    }
+
     // 지금 개장 창(개장 ~ 마감 30분 전) 안인 거래일만 즉시 실행한다. 창은 오늘·내일 거래일 중 하나에만 열린다(저녁 개장 뒤 = 내일, 자정 뒤 = 오늘)
     public void runOpenNow() throws InterruptedException {
         serialExecutor.run(() -> {
@@ -345,7 +391,7 @@ public class TradingBatchScheduler {
     private void placeManually(TradingBatchStep step, Decision.Run run) throws InterruptedException {
         boolean acquired = schedulerLockService.tryRunJob(step.kind().job().lockName(), lockTtl(step),
                 () -> warnAndPlace(step, Trigger.MANUAL, run));
-        // 자동 접수가 성공하면 락이 TTL까지 남는다 — 응답은 이미 202라 여기서 알리지 않으면 아무 일도 없었던 것을 모른다
+        // 자동 접수가 성공하면 락이 TTL까지 남는다 — 응답 뒤에 다른 실행이 락을 잡은 경우라 여기서 알리지 않으면 아무 일도 없었던 것을 모른다
         if (!acquired) {
             alert("[" + label(step) + " 접수 불가] 이미 실행 중이거나 앞선 실행의 락이 남아 있음(주문 내역 확인) — 거래일 " + step.tradeDate());
         }

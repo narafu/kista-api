@@ -6,7 +6,7 @@ Spring Modulith 앱셸 모듈(옛 `api.web`, 모듈 id `app`), `Type.CLOSED`, Na
 - `UserEventResubmitScheduler`는 앱셸이 아니라 `tradingcore.trading.adapter.in.schedule`에 있다(worker role, EPR 재발행 소유자 kista-worker에서만 돈다).
 - `ApiExceptionReporter`가 애플리케이션 유일의 `ExceptionReporter`다(옛 trading-core `TradingExceptionReporter`는 합병으로 삭제).
 - `MetaController`(`GET /api/meta`): enum 메타 단일 번들(fan-out). 외부 호출 금지. enum 라벨은 등록부 `MetaEnumRegistry`(새 enum은 한 줄 추가, 가드 `MetaEnumCoverageTest`), 런타임 값(`enabled`·`fields`·`approvalRequired`·`benchmarkEtf`·VR `vrRampDefaults`=`VrRampInput.defaultsFor`)은 `RuntimeConfigService`(ops `NamedInterface("api")`, 앱셸 의존 금지의 유일 예외)가 주고 실패하면 기본 정책으로 강등한다. 런타임 값이 섞여 `no-store`.
-- `AdminSchedulerController`(`/kbland-*`·`/market-index-prices`·`/open`·`/close`)는 worker role 전용이라 kista-web엔 빈이 없다(핸들러가 없어 404, `@EngineEndpoint`의 503 `WRONG_ROLE`과 다르다). 트리거마다 ops `AdminActionPerformedEvent`("events")를 내 `SCHEDULER_TRIGGER` 감사 로그를 남긴다(접수 기록).
+- `AdminSchedulerController`(`/kbland-*`·`/market-index-prices`·`/open`·`/close`)는 worker role 전용이라 kista-web엔 빈이 없다(핸들러가 없어 404, `@EngineEndpoint`의 503 `WRONG_ROLE`과 다르다). 트리거마다 ops `AdminActionPerformedEvent`("events")를 내 `SCHEDULER_TRIGGER` 감사 로그를 남긴다(접수 기록, `/open`·`/close` 거절은 `reasonCode` 포함).
 
 ### 예외 응답 자동 처리 (공용 advice)
 - Controller에서 catch/rethrow 하지 않는다. advice는 프로세스당 `platform.web.ProblemDetailExceptionHandler` 하나이고(`ProblemDetailAutoConfiguration` 등록, `@WebMvcTest`에도 올라온다) 다른 `@RestControllerAdvice`를 만들지 않는다(catch-all이 둘이면 먼저 평가된 쪽이 모두 잡는다).

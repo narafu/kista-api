@@ -35,6 +35,10 @@ import org.springframework.mock.env.MockEnvironment;
 import org.springframework.scheduling.TaskScheduler;
 import org.springframework.scheduling.support.CronExpression;
 
+import com.kista.tradingcore.trading.domain.model.ManualRunCheck;
+import com.kista.tradingcore.trading.domain.model.ManualRunCheck.RejectReason;
+import com.kista.tradingcore.trading.domain.model.TradingBatchStep;
+import org.jspecify.annotations.Nullable;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
@@ -654,6 +658,94 @@ class TradingBatchSchedulerTest {
 
         assertThat(alerts()).containsExactly("[재개 경고] 마감 접수 도중 중단 — 이중 접수 확인 필요 (거래일 " + TUE + ")");
         verifyPlaced(Placement.CLOSE);
+    }
+
+    // ── 수동 실행 응답용 판정 ──
+
+    private static ManualRunCheck check(@Nullable RejectReason reason, LocalDate tradeDate, Instant start, Instant end) {
+        return new ManualRunCheck(reason, tradeDate, new TradingBatchStep.Window(start, end));
+    }
+
+    @Test
+    void checkOpenNow_창이_열린_거래일을_받고_밖이면_가장_가까운_창을_알려준다() {
+        Instant tueEnd = kst(TUE, 4, 30); // 마감 30분 전 = 04:30 경계
+        clock.now = OPEN_AT.minusSeconds(1);
+        assertThat(scheduler.checkOpenNow()).isEqualTo(check(RejectReason.OUTSIDE_WINDOW, TUE, OPEN_AT, tueEnd));
+        clock.now = OPEN_AT; // 저녁 — 내일 거래일
+        assertThat(scheduler.checkOpenNow()).isEqualTo(check(null, TUE, OPEN_AT, tueEnd));
+        clock.now = tueEnd.minusSeconds(1); // 새벽 — 오늘 거래일
+        assertThat(scheduler.checkOpenNow()).isEqualTo(check(null, TUE, OPEN_AT, tueEnd));
+        clock.now = tueEnd;
+        assertThat(scheduler.checkOpenNow()).isEqualTo(check(RejectReason.OUTSIDE_WINDOW, TUE, OPEN_AT, tueEnd));
+        clock.now = kst(TUE, 20, 0); // 지난 오늘 창보다 다음 창이 가깝다
+        assertThat(scheduler.checkOpenNow()).isEqualTo(check(RejectReason.OUTSIDE_WINDOW, WED, kst(TUE, 22, 30), kst(WED, 4, 30)));
+        verifyNoInteractions(useCase, errors); // 판정만 한다 — 거절은 응답이 알린다
+    }
+
+    @Test
+    void checkCloseNow_마감_90분_전부터_10분_전까지_받는다() {
+        Instant start = kst(TUE, 3, 30);
+        Instant end = kst(TUE, 4, 50);
+        for (Instant inside : List.of(start, end.minusSeconds(1))) {
+            clock.now = inside;
+            assertThat(scheduler.checkCloseNow()).isEqualTo(check(null, TUE, start, end));
+        }
+        for (Instant outside : List.of(start.minusSeconds(1), end)) {
+            clock.now = outside;
+            assertThat(scheduler.checkCloseNow()).isEqualTo(check(RejectReason.OUTSIDE_WINDOW, TUE, start, end));
+        }
+        verifyNoInteractions(useCase, errors);
+    }
+
+    @Test
+    void checkCloseNow_오늘이_휴장이면_내일_창을_알려준다() {
+        clock.now = kst(MON, 4, 0);
+
+        assertThat(scheduler.checkCloseNow()).isEqualTo(check(RejectReason.OUTSIDE_WINDOW, TUE, kst(TUE, 3, 30), kst(TUE, 4, 50)));
+    }
+
+    @ParameterizedTest
+    @EnumSource(Placement.class)
+    void check_락이_잡혀_있으면_ALREADY_RUNNING이다(Placement placement) {
+        clock.now = placement.fireAt;
+        when(locks.isLocked(placement.job.lockName())).thenReturn(true);
+
+        assertThat(checkNow(placement).rejectReason()).isEqualTo(RejectReason.ALREADY_RUNNING);
+    }
+
+    // 자동 접수가 성공한 날은 락과 PLACED가 함께 남는다 — 락보다 구체적인 사유를 준다
+    @Test
+    void checkCloseNow_접수가_끝난_날은_락이_남아_있어도_REPORT_PENDING이다() {
+        clock.now = ORDER_AT;
+        phase(TradingBatchJob.CLOSE, TUE, PLACED);
+        lenient().when(locks.isLocked(any())).thenReturn(true);
+
+        assertThat(scheduler.checkCloseNow().rejectReason()).isEqualTo(RejectReason.REPORT_PENDING);
+    }
+
+    @ParameterizedTest
+    @EnumSource(Placement.class)
+    void check_오늘_내일_세션이_없으면_휴장이고_읽지_못하면_따로_알린다(Placement placement) {
+        sessions.clear();
+        assertThat(checkNow(placement)).isEqualTo(new ManualRunCheck(RejectReason.HOLIDAY, MON, null));
+
+        doThrow(new IllegalStateException("시장 세션 미적재")).when(calendar).findSession(any());
+        assertThat(checkNow(placement)).isEqualTo(new ManualRunCheck(RejectReason.CALENDAR_UNAVAILABLE, MON, null));
+        verifyNoInteractions(errors);
+    }
+
+    // 실행은 오늘 세션만으로 받아 준다 — 연말처럼 내일 세션이 아직 없을 때 응답만 거절하면 안 된다
+    @ParameterizedTest
+    @EnumSource(Placement.class)
+    void check_오늘_창_안이면_내일_세션을_읽지_못해도_받는다(Placement placement) {
+        clock.now = kst(TUE, 4, 0);
+        lenient().doThrow(new IllegalStateException("시장 세션 미적재")).when(calendar).findSession(WED);
+
+        assertThat(checkNow(placement).rejectReason()).isNull();
+    }
+
+    private ManualRunCheck checkNow(Placement placement) {
+        return placement == Placement.OPEN ? scheduler.checkOpenNow() : scheduler.checkCloseNow();
     }
 
     // ── 기동 재개 ──
