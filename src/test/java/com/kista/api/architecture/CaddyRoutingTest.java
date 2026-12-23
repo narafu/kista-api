@@ -74,6 +74,13 @@ class CaddyRoutingTest {
         assertThat(ENGINE_INTERNAL_PATHS).allMatch(p -> p.startsWith("/api/internal/") && TRADING_ROUTE.matcher(p).matches());
     }
 
+    // 익명 POST라 앱의 검증(@Size)보다 앞에서 큰 본문을 끊어야 한다 — 413 동작은 caddy 2.11.9 컨테이너로 확인(2026-12-24)
+    @Test
+    void clientErrorReportBodyIsLimited() throws IOException {
+        assertThat(Files.readString(CADDY_SNIPPET))
+                .containsPattern("(?m)^\\trequest_body /api/client-errors \\{\\s+max_size 32KB\\s+}");
+    }
+
     @Test
     void nonEnginePathsAreNotRoutedToWorker() {
         var web = controllerPaths(false);

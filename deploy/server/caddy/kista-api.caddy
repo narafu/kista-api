@@ -27,6 +27,10 @@
 	handle @internal_public {
 		respond 404
 	}
+	# 익명 오류 리포트 — 앱이 본문을 읽기 전에 크기를 끊는다(넘으면 413). 정상 리포트는 메시지 2,000자·스택 8,000자와 짧은 메타라 이보다 작다
+	request_body /api/client-errors {
+		max_size 32KB
+	}
 	# 스케쥴러 수동 트리거 — `/**`는 2단 이상 깊이(kbland-price-index/full-refresh)에서 매치 실패해 kista-web으로 새던 것을 path_regexp로 교체(2026-10-01 실측)
 	@scheduler path_regexp ^/api/admin/scheduler/.+$
 	handle @scheduler {
