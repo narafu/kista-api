@@ -1334,7 +1334,7 @@ flows:
           admin 서비스가 TradingPolicyService로 증권사 허용과 전략 유형별 생성 정책을 직접 넘긴다.
           정책이 거절되면 가입 승인 설정은 건드리지 않는다.
         code: [AdminSettingsService#updateSettings, TradingPolicyService#replacePolicy]
-        fail: 정책 값이 잘못되면(전략·증권사 키 누락 등) 400으로 거절된다. 
+        fail: 정책 값이 잘못되면(전략·증권사 키 누락 등) 칸별 경로를 담은 400 fieldErrors로 거절된다.
 
       - id: persist-trading
         lane: worker
@@ -1353,7 +1353,7 @@ flows:
           변경된 항목만 담아 관리자 감사 로그에 남긴다. 가입 승인을 끄면 대기 중 사용자 일괄 승인이 이어진다(가입·승인 흐름 참고).
         code: [RuntimeSettingsService#update, AuditLogPersistenceAdapter#log]
         state: "public.admin_runtime_settings → 새 설정 · audit_logs → RUNTIME_SETTINGS_UPDATE"
-        fail: 이 단계가 실패하면 매매 정책만 바뀐 상태로 남는다. 저장은 멱등이라 관리자가 다시 저장하면 맞춰진다.
+        fail: 매매 정책·가입 승인 설정·감사 로그가 한 트랜잭션이라 하나라도 실패하면 모두 되돌아간다.
 
       - id: enforce-account
         lane: worker
@@ -1494,8 +1494,8 @@ flows:
         lane: ui
         to: [web, db]
         title: 조치 완료 처리
-        desc: 오류 로그 항목에서 삭제를 누르면 행을 지우지 않고 처리 시각(resolved_at)만 기록해 목록에서 사라지게 한다.
-        code: [AdminObservabilityController#softDeleteErrorLog, AdminQueryService#deleteErrorLog, AppErrorLogPersistenceAdapter#resolve]
+        desc: 오류 로그 항목에서 삭제를 누르면 행을 지우지 않고 처리 시각(resolved_at)만 기록해 목록에서 사라지게 하고, 같은 트랜잭션에서 감사 로그(ERROR_LOG_RESOLVE)를 남긴다.
+        code: [AdminObservabilityController#softDeleteErrorLog, AdminQueryService#resolveErrorLog, AppErrorLogPersistenceAdapter#resolve]
         state: "app_error_logs.resolved_at → 현재 시각"
         fail: 없는 id면 404.
 

@@ -205,8 +205,10 @@ public class AdminQueryService {
         return CursorPage.of(fetched, page.size(), l -> InstantKeyset.encode(l.createdAt(), l.id()));
     }
 
+    // 오류 로그 조치 완료(소프트 삭제) — 관리자 변경이라 감사 기록을 같은 트랜잭션에 남긴다
     @Transactional
-    public void deleteErrorLog(UUID id) {
+    public void resolveErrorLog(UUID adminId, UUID id) {
         appErrorLogPort.resolve(id);
+        auditLogPort.log(adminId, "ERROR_LOG_RESOLVE", "APP_ERROR_LOG", id, null);
     }
 }
