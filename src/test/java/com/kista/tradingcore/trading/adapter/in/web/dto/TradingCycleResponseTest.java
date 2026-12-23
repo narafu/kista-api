@@ -15,7 +15,7 @@ class TradingCycleResponseTest {
     @Test
     void from_strategyDetail_mapsDivisionCountAndHoldings() {
         Strategy strategy = aStrategy().build();
-        StrategyDetail detail = new StrategyDetail(strategy, new BigDecimal("1000"), LocalDate.now(), 20, false, null, 0, null, null, true, null, null);
+        StrategyDetail detail = new StrategyDetail(strategy, new BigDecimal("1000"), LocalDate.now(), 20, false, null, 0, null, null, true, null, null, null);
 
         TradingCycleResponse response = TradingCycleResponse.from(detail);
 
@@ -27,7 +27,7 @@ class TradingCycleResponseTest {
     @Test
     void from_strategyDetail_mapsCycleInProgressFalseWhenCycleEnded() {
         Strategy strategy = aStrategy().build();
-        StrategyDetail detail = new StrategyDetail(strategy, new BigDecimal("1000"), LocalDate.now(), 20, false, null, 0, null, null, false, null, null);
+        StrategyDetail detail = new StrategyDetail(strategy, new BigDecimal("1000"), LocalDate.now(), 20, false, null, 0, null, null, false, null, null, null);
 
         TradingCycleResponse response = TradingCycleResponse.from(detail);
 
@@ -38,7 +38,7 @@ class TradingCycleResponseTest {
     void from_strategyDetail_mapsStartDate() {
         Strategy strategy = aStrategy().build();
         LocalDate startDate = LocalDate.of(2026, 8, 1);
-        StrategyDetail detail = new StrategyDetail(strategy, new BigDecimal("1000"), startDate, 20, false, null, 0, null, null, true, null, null);
+        StrategyDetail detail = new StrategyDetail(strategy, new BigDecimal("1000"), startDate, 20, false, null, 0, null, null, true, null, null, null);
 
         TradingCycleResponse response = TradingCycleResponse.from(detail);
 

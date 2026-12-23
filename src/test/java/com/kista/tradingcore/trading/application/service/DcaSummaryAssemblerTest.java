@@ -13,7 +13,6 @@ import com.kista.tradingcore.matching.domain.model.DcaRule;
 import com.kista.tradingcore.matching.domain.model.DcaSizing;
 import com.kista.tradingcore.trading.domain.model.DcaExecution;
 import com.kista.tradingcore.trading.domain.model.DcaSummary;
-import com.kista.tradingcore.calendar.domain.model.DstInfo;
 import org.junit.jupiter.api.Test;
 
 import java.math.BigDecimal;
@@ -71,7 +70,7 @@ class DcaSummaryAssemblerTest {
 
     @Test
     void firstEligibleDate_skips_start_day_itself() {
-        LocalDate today = DstInfo.nextTradeDate(NOW.atZone(TimeZones.KST));
+        LocalDate today = LocalDate.of(2026, 10, 15);
         assertThat(assembler.firstEligibleDate(today.plusDays(3), null, NOW)).isEqualTo(today.plusDays(4));
         // 시작일이 오늘이면 시작일 당일은 판정 제외 — 다음 날부터
         assertThat(assembler.firstEligibleDate(today, null, NOW)).isEqualTo(today.plusDays(1));
@@ -79,7 +78,7 @@ class DcaSummaryAssemblerTest {
 
     @Test
     void firstEligibleDate_moves_to_next_day_when_today_already_decided() {
-        LocalDate today = DstInfo.nextTradeDate(NOW.atZone(TimeZones.KST));
+        LocalDate today = LocalDate.of(2026, 10, 15);
         DcaExecution decidedToday = DcaExecution.ordered(UUID.randomUUID(), "k", com.kista.shared.kernel.OrderDirection.BUY, today, UUID.randomUUID(), BigDecimal.valueOf(1), BigDecimal.ONE);
         assertThat(assembler.firstEligibleDate(today.minusDays(10), decidedToday, NOW)).isEqualTo(today.plusDays(1));
     }

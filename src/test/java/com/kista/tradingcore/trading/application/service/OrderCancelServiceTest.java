@@ -4,7 +4,6 @@ import static com.kista.shared.support.FixedClockTestConfig.FIXED;
 import com.kista.tradingcore.broker.domain.model.BrokerCredentialException;
 import com.kista.tradingcore.trading.domain.model.OrderStatus;
 import com.kista.tradingcore.account.domain.model.Account;
-import com.kista.tradingcore.calendar.domain.model.DstInfo;
 import com.kista.tradingcore.trading.domain.model.CancelResult;
 import com.kista.tradingcore.trading.domain.model.Order;
 import com.kista.tradingcore.trading.domain.model.OrderCancelException;
@@ -34,7 +33,6 @@ import org.springframework.transaction.annotation.Transactional;
 import java.lang.reflect.Method;
 import java.math.BigDecimal;
 import java.time.LocalDate;
-import java.time.ZonedDateTime;
 import java.util.List;
 import java.util.NoSuchElementException;
 import java.util.Optional;
@@ -52,6 +50,8 @@ import static com.kista.tradingcore.support.TradingFixtures.anOrder;
 @ExtendWith(MockitoExtension.class)
 @DisplayName("OrderCancelService 단위 테스트")
 class OrderCancelServiceTest {
+
+    private static final LocalDate NEXT_TRADE_DATE = LocalDate.of(2026, 1, 7); // FIXED(1/6 12:00 KST)의 다음 거래일
 
     @Mock OrderPort orderPort;
     @Mock BrokerOrderCorrectionPort brokerPort;
@@ -109,16 +109,16 @@ class OrderCancelServiceTest {
         when(cyclePort.findByIdOrThrow(cycleId)).thenReturn(cycle);
         when(accountPort.requireOwnedAccount(accountId, requesterId)).thenReturn(ownedAccount);
         when(strategyCyclePort.findLatestByStrategyId(cycleId)).thenReturn(Optional.of(currentCycle));
-        when(orderPort.deletePlannedByCycleAndDate(eq(strategyCycleId), eq(DstInfo.nextTradeDate(ZonedDateTime.now(FIXED)))))
+        when(orderPort.deletePlannedByCycleAndDate(eq(strategyCycleId), eq(NEXT_TRADE_DATE)))
                 .thenReturn(1); // 실제 삭제 건수로 집계
-        when(orderPort.findPlacedByCycleAndDate(eq(strategyCycleId), eq(DstInfo.nextTradeDate(ZonedDateTime.now(FIXED)))))
+        when(orderPort.findPlacedByCycleAndDate(eq(strategyCycleId), eq(NEXT_TRADE_DATE)))
                 .thenReturn(List.of(order1, order2));
 
         CancelResult result = service.cancelByCycle(cycleId, requesterId);
 
         assertThat(result.cancelledCount()).isEqualTo(3);
         assertThat(result.failedCount()).isEqualTo(0);
-        verify(orderPort).deletePlannedByCycleAndDate(eq(strategyCycleId), eq(DstInfo.nextTradeDate(ZonedDateTime.now(FIXED))));
+        verify(orderPort).deletePlannedByCycleAndDate(eq(strategyCycleId), eq(NEXT_TRADE_DATE));
         verify(brokerPort, times(2)).cancel(any(), eq(ownedAccount.toBrokerRef()));
         verify(orderPort, times(2)).markCancelled(any());
         verifyNoInteractions(eventPublisher);
@@ -163,7 +163,7 @@ class OrderCancelServiceTest {
         when(cyclePort.findByIdOrThrow(cycleId)).thenReturn(cycle);
         when(accountPort.requireOwnedAccount(accountId, requesterId)).thenReturn(ownedAccount);
         when(strategyCyclePort.findLatestByStrategyId(cycleId)).thenReturn(Optional.of(currentCycle));
-        when(orderPort.findPlacedByCycleAndDate(eq(strategyCycleId), eq(DstInfo.nextTradeDate(ZonedDateTime.now(FIXED)))))
+        when(orderPort.findPlacedByCycleAndDate(eq(strategyCycleId), eq(NEXT_TRADE_DATE)))
                 .thenReturn(List.of(order1, order2));
         // order1은 성공, order2는 Toss 오류
         doReturn(CancelOutcome.CANCELLED).when(brokerPort).cancel(eq(cancelOf(order1)), any());
@@ -188,7 +188,7 @@ class OrderCancelServiceTest {
     void cancelOpenOrders_alreadyFilledConflict_notCountedAsFailure() {
         Order order = placedOrder(UUID.randomUUID(), "ORD_1");
         when(strategyCyclePort.findLatestByStrategyId(cycleId)).thenReturn(Optional.of(currentCycle));
-        when(orderPort.findPlacedByCycleAndDate(eq(strategyCycleId), eq(DstInfo.nextTradeDate(ZonedDateTime.now(FIXED)))))
+        when(orderPort.findPlacedByCycleAndDate(eq(strategyCycleId), eq(NEXT_TRADE_DATE)))
                 .thenReturn(List.of(order));
         doReturn(CancelOutcome.ALREADY_FILLED)
                 .when(brokerPort).cancel(eq(cancelOf(order)), any());
@@ -208,7 +208,7 @@ class OrderCancelServiceTest {
         when(cyclePort.findByIdOrThrow(cycleId)).thenReturn(cycle);
         when(accountPort.requireOwnedAccount(accountId, requesterId)).thenReturn(ownedAccount);
         when(strategyCyclePort.findLatestByStrategyId(cycleId)).thenReturn(Optional.of(currentCycle));
-        when(orderPort.findPlacedByCycleAndDate(eq(strategyCycleId), eq(DstInfo.nextTradeDate(ZonedDateTime.now(FIXED)))))
+        when(orderPort.findPlacedByCycleAndDate(eq(strategyCycleId), eq(NEXT_TRADE_DATE)))
                 .thenReturn(List.of(order));
         doThrow(new BrokerCredentialException()).when(brokerPort).cancel(eq(cancelOf(order)), any());
 
@@ -228,7 +228,7 @@ class OrderCancelServiceTest {
         when(cyclePort.findByIdOrThrow(cycleId)).thenReturn(cycle);
         when(accountPort.requireOwnedAccount(accountId, requesterId)).thenReturn(ownedAccount);
         when(strategyCyclePort.findLatestByStrategyId(cycleId)).thenReturn(Optional.of(currentCycle));
-        when(orderPort.findPlacedByCycleAndDate(eq(strategyCycleId), eq(DstInfo.nextTradeDate(ZonedDateTime.now(FIXED)))))
+        when(orderPort.findPlacedByCycleAndDate(eq(strategyCycleId), eq(NEXT_TRADE_DATE)))
                 .thenReturn(List.of(order1, order2));
         // 동일 사이클에 대한 중복 취소 요청(경쟁 상태)의 예상된 결과 — 이미 취소된 주문
         doReturn(CancelOutcome.CANCELLED).when(brokerPort).cancel(eq(cancelOf(order1)), any());
@@ -249,7 +249,7 @@ class OrderCancelServiceTest {
         when(cyclePort.findByIdOrThrow(cycleId)).thenReturn(cycle);
         when(accountPort.requireOwnedAccount(accountId, requesterId)).thenReturn(ownedAccount);
         when(strategyCyclePort.findLatestByStrategyId(cycleId)).thenReturn(Optional.of(currentCycle));
-        when(orderPort.findPlacedByCycleAndDate(eq(strategyCycleId), eq(DstInfo.nextTradeDate(ZonedDateTime.now(FIXED)))))
+        when(orderPort.findPlacedByCycleAndDate(eq(strategyCycleId), eq(NEXT_TRADE_DATE)))
                 .thenReturn(List.of());
 
         CancelResult result = service.cancelByCycle(cycleId, requesterId);
@@ -491,7 +491,7 @@ class OrderCancelServiceTest {
     @DisplayName("cancelOpenOrders: 접수 중 주문은 PLANNED 삭제 후 대기 → PLACED가 되면 PLACED 조회에 합류해 증권사 취소")
     void cancelOpenOrders_submittingSettlesToPlaced_cancelsAtBroker() {
         Order settled = placedOrder(UUID.randomUUID(), "ORD_SETTLED");
-        LocalDate next = DstInfo.nextTradeDate(ZonedDateTime.now(FIXED));
+        LocalDate next = NEXT_TRADE_DATE;
         when(strategyCyclePort.findLatestByStrategyId(cycleId)).thenReturn(Optional.of(currentCycle));
         when(orderPort.deletePlannedByCycleAndDate(strategyCycleId, next)).thenReturn(0);
         when(awaiter.awaitCycle(strategyCycleId, next)).thenReturn(List.of());
@@ -511,7 +511,7 @@ class OrderCancelServiceTest {
     @DisplayName("cancelOpenOrders: 대기 후에도 접수 중이면 재시도 가능한 실패로 집계 + 관리자 알림")
     void cancelOpenOrders_stillSubmitting_countsRetryableFailure() {
         Order stuck = submittingOrder(UUID.randomUUID());
-        LocalDate next = DstInfo.nextTradeDate(ZonedDateTime.now(FIXED));
+        LocalDate next = NEXT_TRADE_DATE;
         when(strategyCyclePort.findLatestByStrategyId(cycleId)).thenReturn(Optional.of(currentCycle));
         when(orderPort.deletePlannedByCycleAndDate(strategyCycleId, next)).thenReturn(0);
         when(awaiter.awaitCycle(strategyCycleId, next)).thenReturn(List.of(stuck));

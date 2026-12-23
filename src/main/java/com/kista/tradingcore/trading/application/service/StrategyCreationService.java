@@ -1,5 +1,7 @@
 package com.kista.tradingcore.trading.application.service;
 
+import com.kista.tradingcore.calendar.application.port.output.MarketCalendarPort;
+import com.kista.tradingcore.calendar.application.service.SessionTradeDates;
 import com.kista.tradingcore.trading.domain.model.RecurringMode;
 import com.kista.tradingcore.matching.domain.model.AccountBalance;
 import com.kista.tradingcore.account.application.port.output.AccountPort;
@@ -65,6 +67,7 @@ class StrategyCreationService {
     private final InfiniteMinSeedGuard minSeedGuard;            // INFINITE 최소 시드 검사(등록·시드 수정·인출 공유)
     private final StrategyDetailAssembler detailAssembler;      // 응답 조립(조회 경로와 동일 SSOT)
     private final StrategyHistoryQueryService seedPreviewQuery;  // 검증 파생값의 시드 미리보기(GET strategy-seed-preview와 같은 계산)
+    private final MarketCalendarPort marketCalendarPort;         // 시작일 밤 개장 시각(등록 안내)
     private final Clock clock; // 현재 시각 기준 — 테스트에서 Clock.fixed 주입
 
     // 응답은 조회 경로와 같은 StrategyDetailAssembler로 조립한다(UI가 POST 응답을 캐시) — 이미 조회한 계좌의 market 재사용
@@ -87,7 +90,16 @@ class StrategyCreationService {
         }
 
         log.info("[strategyId={}] [accountId={}] 전략 등록: type={}", strategy.id(), accountId, strategy.type());
-        return detailAssembler.toDetail(strategy, account.broker().getCurrency());
+        StrategyDetail detail = detailAssembler.toDetail(strategy, account.broker().getCurrency());
+        return detail.withTodayOpenBatchMissed(openBatchMissed(strategy, detail.startDate()));
+    }
+
+    // 시작일 밤 개장 배치가 이미 대상을 확정했는지 — 그 뒤 등록분은 그날 장 시작 주문(INFINITE 지정가 매도·VR 사다리)이 자동 생성되지 않는다.
+    // 안내일 뿐이라 세션을 읽지 못하면 놓치지 않은 것으로 본다. PRIVACY는 장 시작 주문이 없고 DCA는 자체 판정 기준이 있어 해당 없음
+    private boolean openBatchMissed(Strategy strategy, LocalDate startDate) {
+        return !strategy.isPrivacy() && !strategy.isDca()
+                && SessionTradeDates.firstSessionOpenAfter(startDate, marketCalendarPort)
+                        .filter(openAt -> !clock.instant().isBefore(openAt)).isPresent();
     }
 
     // 등록 검증 전용 — register와 같은 해석(resolveCreationSettings)·검증(plan)만 태우고 저장·이벤트는 없다

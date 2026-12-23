@@ -1,7 +1,6 @@
 package com.kista.tradingcore.trading.domain.model;
 
 import com.kista.shared.platform.time.TimeZones;
-import com.kista.tradingcore.calendar.domain.model.KstTradeDates;
 import com.kista.tradingcore.calendar.domain.model.MarketSessionTimes;
 
 import java.time.Duration;
@@ -19,7 +18,7 @@ public record TradingBatchStep(Kind kind, LocalDate tradeDate) {
     static final Duration EARLY_FIRE_TOLERANCE = Duration.ofMinutes(1); // 예약이 벽시계보다 조금 일찍 발화해도 실행
     static final Duration MANUAL_WINDOW = Duration.ofMinutes(90);       // 수동 마감 접수 허용 시작
     static final Duration REPORT_DELAY = Duration.ofMinutes(20);        // 마감 20분 뒤 체결 리포트(공용 시세 SIP 일봉 정산 대기)
-    static final LocalTime OPEN_TRADE_DATE_CUTOFF = KstTradeDates.SCHEDULER_RUN_TIME; // 개장 배치의 거래일 경계(04:30 KST) — 세션 기반 통일 때 KstTradeDates와 함께 없앤다
+    static final LocalTime OPEN_TRADE_DATE_CUTOFF = LocalTime.of(4, 30); // 개장 배치의 거래일 경계(KST) — 비DST 마감 30분 전(05:30)보다 앞서 창을 닫는다
 
     public enum Kind {
         OPEN_PLACE(TradingBatchJob.OPEN),    // 개장 시각에 AT_OPEN 주문 접수

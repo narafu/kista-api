@@ -35,7 +35,6 @@ import org.mockito.junit.jupiter.MockitoExtension;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
-import java.time.ZonedDateTime;
 import com.kista.tradingcore.trading.application.port.output.CyclePositionPort;
 import com.kista.tradingcore.trading.domain.model.CyclePosition;
 
@@ -70,7 +69,6 @@ import com.kista.tradingcore.trading.application.port.output.FearGreedIndexPort;
 import com.kista.tradingcore.trading.application.port.output.StrategyDcaDetailPort;
 import com.kista.tradingcore.trading.application.port.output.TradingBatchRunPort;
 import com.kista.tradingcore.trading.application.service.support.TradingBalanceLoader;
-import com.kista.tradingcore.calendar.domain.model.DstInfo;
 import java.util.HashMap;
 
 @ExtendWith(MockitoExtension.class)
@@ -96,7 +94,7 @@ class TradingPreviewServiceTest {
     static final Strategy STRATEGY = aStrategy().accountId(ACCOUNT.id()).build();
 
     // startDate는 항상 과거로 고정 — LocalDate.now(FIXED)를 쓰면 KST 00:00~04:30 사이 테스트 실행 시
-    // DstInfo.nextTradeDate(ZonedDateTime.now(FIXED))가 오늘 날짜를 반환해 신규 SCHEDULED_START_NOT_REACHED skip과 경합하는 flaky 테스트가 됨
+    // 다음 거래일 계산이 오늘 날짜를 반환해 신규 SCHEDULED_START_NOT_REACHED skip과 경합하는 flaky 테스트가 됨
     static final StrategyCycle STRATEGY_CYCLE = aStrategyCycle()
             .strategyId(STRATEGY.id())
             .strategyVersionId(UUID.randomUUID())
@@ -225,7 +223,7 @@ class TradingPreviewServiceTest {
     // 시작예정일 미도래 사이클 — TradingService.filterScheduledStart와 동일 기준으로 미리보기도 skip해야 함
     @Test
     void preview_returnsScheduledStartNotReached_whenCycleStartDateIsFuture() {
-        // DstInfo.nextTradeDate(ZonedDateTime.now(FIXED))는 KST 04:30 이전엔 오늘, 이후엔 내일을 반환하므로 명확히 먼 미래로 고정해야
+        // 다음 거래일 계산은 KST 04:30 이전엔 오늘, 이후엔 내일을 반환하므로 명확히 먼 미래로 고정해야
         // 테스트 실행 시각과 무관하게 항상 시작예정일 미도래로 판정된다
         StrategyCycle futureCycle = aStrategyCycle()
                 .id(STRATEGY_CYCLE.id())
@@ -469,7 +467,7 @@ class TradingPreviewServiceTest {
 
         Map<UUID, StrategyCycle> cyclesById = new HashMap<>();
         for (Strategy s : strategies) {
-            // startDate는 과거로 고정 — LocalDate.now(FIXED)면 KST 00:00~04:30 사이 실행 시 DstInfo.nextTradeDate(ZonedDateTime.now(FIXED))가
+            // startDate는 과거로 고정 — LocalDate.now(FIXED)면 KST 00:00~04:30 사이 실행 시 다음 거래일 계산이
             // 오늘 날짜를 반환해 SCHEDULED_START_NOT_REACHED skip과 경합하는 flaky 테스트가 됨 (58번째 줄 주석 참고)
             StrategyCycle cycle = aStrategyCycle()
                     .strategyId(s.id())
@@ -651,7 +649,7 @@ class TradingPreviewServiceTest {
         // 실제 planBuilder → CycleOrderComputer → DcaPlanInputCollector → DCA 커널 경로. 수집기는 이력 기록 의존이 없고,
         // 판정 완료 여부 조회(find)만 읽는다 — insertIfAbsent(기록)는 한 번도 호출되지 않아야 한다
         stubDcaAccount();
-        LocalDate usSession = DstInfo.nextTradeDate(ZonedDateTime.now(FIXED)).minusDays(1);
+        LocalDate usSession = LocalDate.of(2026, 1, 6); // 다음 거래일 1/7의 미국 세션
         var calendar = mock(MarketCalendarPort.class);
         when(calendar.usSessionDateOf(any())).thenReturn(usSession);
         when(calendar.isUsSessionOpen(any())).thenReturn(true);

@@ -56,12 +56,12 @@
 ## 참고
 
 - 모든 스케줄러는 `kista.role`이 worker·all일 때만 동작한다 — 운영에서는 `kista-worker` 컨테이너만 worker다.
-- 거래 스케줄러는 cron 시간 외에 내부 대기 로직을 추가로 가질 수 있다.
+- 매매 배치(개장·마감 접수·리포트)는 cron이 아니라 실제 개장·마감 시각의 예약으로 돌고, 단계 안에서 기다리지 않는다.
 - 실제 운영 흐름은 [docs/agents/workflow.md](workflow.md)도 함께 보면 된다.
 
 ## 거래일 경계: 실제 마감 30분 전 (2026-11-11 변경)
 
-거래일 경계는 "그날 거래일 주문을 마감 배치가 넘겨받는 시각"이다. 조기 마감일(13:00 ET 마감, KST 02:00/03:00)을 맞추려고 고정 04:30에서 **그 거래일 실제 마감 30분 전**으로 바꿨다(`calendar`의 `SessionTradeDates.nextTradeDate` — 미리보기·VR 재설정·DCA 다음 실행일 공용, 계산 본체는 `MarketSessionTimes.nextTradeDate`라 시장 세션 API `tradeDateKst`도 같은 경계). 휴장일은 기존 `KstTradeDates`(04:30) 경계로 폴백한다.
+거래일 경계는 "그날 거래일 주문을 마감 배치가 넘겨받는 시각"이다. 조기 마감일(13:00 ET 마감, KST 02:00/03:00)을 맞추려고 고정 04:30에서 **그 거래일 실제 마감 30분 전**으로 바꿨다(`calendar`의 `SessionTradeDates.nextTradeDate` — 미리보기·VR 재설정·DCA 다음 실행일 공용, 계산 본체는 `MarketSessionTimes.nextTradeDate`라 시장 세션 API `tradeDateKst`도 같은 경계). 휴장일은 04:30 KST 경계로 폴백한다(`MarketSessionTimes`).
 
 - 예외: 개장 배치 판정(`TradingBatchStep` OPEN_PLACE — 예약·재개·수동 공용)은 04:30 경계를 유지한다 — min(실제 마감 30분 전, 거래일 04:30 KST)을 넘기면 실행하지 않는다. 수동 실행(`TradingBatchScheduler.runOpenNow`)은 오늘·내일 거래일 중 지금 개장 창(개장 ~ 그 경계) 안인 날만 돌고, 둘 다 아니면 응답으로 거절한다(→ `workflow-batch.md`)(체크포인트는 보지 않아 DONE 뒤에도 다시 돈다).
 - 기존 결정의 손해(마감 30분 전~마감 동안 다음 거래일 계획 표시)는 그대로다.

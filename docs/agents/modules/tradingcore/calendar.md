@@ -1,7 +1,7 @@
 ## com.kista.tradingcore.calendar
 
-com.kista.tradingcore.calendar/ ← Spring Modulith 모듈(CLOSED, ID `calendar`, 구 marketcalendar) — 미국 시장 휴장일 캘린더·세션·거래일 계산. 타입 단위 "api" 하나(`SessionTradeDates`·`KstTradeDates`·`UsTradeDates`·`DstInfo`·`MarketSession`, `MarketCalendarPort`·`MarketSessionTimes`는 propagate로 함께 공개), 나머지 service·adapter internal
-  domain/model/       ← MarketSessionTimes(실제 개장·마감 Instant + KST 거래일 전환 규칙 `nextTradeDate`)/MarketCalendarTradingDay(Alpaca 원본 뉴욕 현지 일자·시각)/`DstInfo`·`UsTradeDates`·`KstTradeDates`·`MarketSession`(R2에서 trading·shared로부터 흡수)
+com.kista.tradingcore.calendar/ ← Spring Modulith 모듈(CLOSED, ID `calendar`, 구 marketcalendar) — 미국 시장 휴장일 캘린더·세션·거래일 계산. 타입 단위 "api" 하나(`SessionTradeDates`·`UsTradeDates`, `MarketCalendarPort`·`MarketSessionTimes`는 propagate로 함께 공개), 나머지 service·adapter internal
+  domain/model/       ← MarketSessionTimes(실제 개장·마감 Instant + KST 거래일 전환 규칙 `nextTradeDate`, 휴장일은 04:30 KST)/MarketCalendarTradingDay(Alpaca 원본 뉴욕 현지 일자·시각)/`UsTradeDates`
   application/service/ ← `SessionTradeDates`(public, `@NamedInterface("api")` — trading·root market·stats가 쓰는 다음 거래일 계산이라 모듈 밖에 공개)
   application/port/output/ ← MarketCalendarPort/MarketCalendarRefreshPort
   (web 어댑터 없음 — root `MarketHolidayService`가 `MarketCalendarPort`·`MarketSessionTimes.nextTradeDate`를 직접 호출해 `/api/market/{holidays,session}`을 조립한다. `tradeDateKst`는 그 날짜 실제 마감 30분 전 경계, 휴장일은 04:30 폴백 — `SessionTradeDates`와 같은 규칙, 캘린더 미적재면 `findSession` 예외로 실패)

@@ -1,6 +1,5 @@
 package com.kista.tradingcore.trading.application.service;
 
-import com.kista.tradingcore.calendar.domain.model.DstInfo;
 import static com.kista.shared.support.FixedClockTestConfig.FIXED;
 import static com.kista.tradingcore.support.StrategyCommands.*;
 import static com.kista.tradingcore.support.TradingFixtures.aCyclePosition;
@@ -59,7 +58,6 @@ import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
-import java.time.ZonedDateTime;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -129,8 +127,7 @@ class VrReconfigureServiceTest {
                 .avgPrice(new BigDecimal("50.00"))
                 .holdings(BigDecimal.valueOf(10))
                 .build();
-        // 서비스 내부와 동일한 SSOT 호출 — DstInfo.nextTradeDate(고정 시각)를 테스트에서도 그대로 재사용
-        today = com.kista.tradingcore.calendar.domain.model.DstInfo.nextTradeDate(ZonedDateTime.now(FIXED));
+        today = LocalDate.of(2026, 1, 7); // FIXED(1/6 12:00 KST)의 다음 거래일
     }
 
     // reconfigure()가 검증을 통과해 cycleSnapshotCreator.issueVrVersion(시작 후)까지 도달하는 공통 스텁 체인.

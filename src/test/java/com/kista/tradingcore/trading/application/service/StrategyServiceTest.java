@@ -73,15 +73,15 @@ import com.kista.shared.kernel.StrategyTicker;
 import com.kista.tradingcore.trading.domain.model.CycleRestartInput;
 import com.kista.tradingcore.trading.domain.model.FieldRejectedException;
 import com.kista.tradingcore.trading.domain.model.CycleRestartPolicy;
+import com.kista.tradingcore.calendar.domain.model.MarketSessionTimes;
+import java.time.Instant;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import com.kista.shared.kernel.StrategyDefaults;
 import com.kista.shared.kernel.DcaSkipReason;
 import com.kista.tradingcore.privacy.application.port.output.PrivacyTradePort;
-import com.kista.tradingcore.calendar.domain.model.DstInfo;
 import com.kista.tradingcore.trading.domain.model.OrderCancelException;
 import java.math.RoundingMode;
-import java.time.ZonedDateTime;
 import java.util.NoSuchElementException;
 
 @ExtendWith(MockitoExtension.class)
@@ -187,7 +187,7 @@ class StrategyServiceTest {
                 kinds,
                 new StrategyCreationPersister(strategyPort, strategyVersionPort, strategyCyclePort, cyclePositionPort, kinds),
                 minSeedGuard,
-                detailAssembler, strategyHistoryQueryService, FIXED);
+                detailAssembler, strategyHistoryQueryService, marketCalendarPort, FIXED);
         strategyService = new StrategyService(
                 strategyPort,
                 strategyVersionPort,
@@ -625,7 +625,7 @@ class StrategyServiceTest {
 
     @Test
     void archive_rejects_when_next_trade_date_orders_not_reported() {
-        LocalDate nextDate = DstInfo.nextTradeDate(ZonedDateTime.now(FIXED));
+        LocalDate nextDate = LocalDate.of(2026, 1, 7);
         stubArchivable(PAUSED_STRATEGY);
         when(cyclePositionPort.findLatestOneByStrategyId(STRATEGY_ID)).thenReturn(Optional.empty());
         lenient().when(orderPort.findByStrategyId(STRATEGY_ID, LocalDate.now(FIXED), LocalDate.now(FIXED))).thenReturn(List.of()); // 오늘 날짜 주문 없음
@@ -641,7 +641,7 @@ class StrategyServiceTest {
 
     @Test
     void archive_recheck_after_cancel_catches_order_placed_in_between() {
-        LocalDate nextDate = DstInfo.nextTradeDate(ZonedDateTime.now(FIXED));
+        LocalDate nextDate = LocalDate.of(2026, 1, 7);
         stubArchivable(PAUSED_STRATEGY);
         when(cyclePositionPort.findLatestOneByStrategyId(STRATEGY_ID)).thenReturn(Optional.empty());
         // 첫 점검(보관 전)엔 없고 취소 뒤 재점검에서 접수 주문이 보인다
@@ -1417,7 +1417,55 @@ class StrategyServiceTest {
         verify(accountPort, times(1)).requireOwnedAccount(ACCOUNT_ID, USER_ID);
         verify(eventPublisher).publishEvent(new StrategyCapitalChangedEvent(USER_ID)); // stats 캐시 무효화
         when(strategyPort.findByIdOrThrow(registered.strategy().id())).thenReturn(registered.strategy());
-        assertThat(strategyService.getById(registered.strategy().id(), USER_ID)).isEqualTo(registered);
+        StrategyDetail queried = strategyService.getById(registered.strategy().id(), USER_ID);
+        assertThat(queried.todayOpenBatchMissed()).isNull(); // 등록 응답에만 싣는다
+        assertThat(queried.withTodayOpenBatchMissed(false)).isEqualTo(registered);
+    }
+
+    // 시작일(1/6) 밤 세션 = KST 거래일 1/7. FIXED = 1/6 12:00 KST라 개장 시각을 그 앞뒤로 옮겨 경계를 본다
+    @ParameterizedTest(name = "{0} 개장 {1}초 뒤 → {2}")
+    @CsvSource({
+            "INFINITE, 1,  false", // 개장 전 등록
+            "INFINITE, 0,  true",  // 개장 시각 — 배치가 이미 대상을 확정했다
+            "VR,       -1, true",
+            "PRIVACY,  -1, false", // 장 시작 주문이 없다
+    })
+    void register_그날_밤_개장_뒤면_장_시작_주문을_놓쳤다고_답한다(StrategyType type, long openAfterSeconds, boolean missed) {
+        stubSuccessfulRegistration(type, defaultTicker(type));
+        openSession(LocalDate.of(2026, 1, 7), openAfterSeconds);
+
+        assertThat(strategyService.register(USER_ID, ACCOUNT_ID, openBatchCommand(type)).todayOpenBatchMissed()).isEqualTo(missed);
+    }
+
+    // 자정 뒤에 등록하면 진행 중인 세션은 시작일 전날 밤 것이다 — 시작일 밤 개장은 아직 오지 않았다
+    @Test
+    void register_진행_중인_전날_밤_세션은_놓친_것으로_보지_않는다() {
+        stubSuccessfulRegistration(StrategyType.INFINITE, StrategyTicker.SOXL);
+        openSession(LocalDate.of(2026, 1, 6), -3_600);
+        openSession(LocalDate.of(2026, 1, 7), 36_000);
+
+        assertThat(strategyService.register(USER_ID, ACCOUNT_ID, openBatchCommand(StrategyType.INFINITE)).todayOpenBatchMissed()).isFalse();
+    }
+
+    // 예전에는 요일과 고정 시각표만 봐 평일 휴장일 저녁에도 놓쳤다고 답했다
+    @Test
+    void register_그날_밤이_휴장이거나_세션을_읽지_못하면_놓치지_않은_것으로_답한다() {
+        stubSuccessfulRegistration(StrategyType.INFINITE, StrategyTicker.SOXL);
+        openSession(LocalDate.of(2026, 1, 8), 86_400); // 1/7은 세션 없음 — 다음 세션은 아직 전
+        assertThat(strategyService.register(USER_ID, ACCOUNT_ID, openBatchCommand(StrategyType.INFINITE)).todayOpenBatchMissed()).isFalse();
+
+        when(marketCalendarPort.findSession(any())).thenThrow(new IllegalStateException("시장 세션 미적재"));
+        assertThat(strategyService.register(USER_ID, ACCOUNT_ID, openBatchCommand(StrategyType.INFINITE)).todayOpenBatchMissed()).isFalse();
+    }
+
+    private void openSession(LocalDate tradeDate, long openAfterSeconds) {
+        Instant openAt = FIXED.instant().plusSeconds(openAfterSeconds);
+        lenient().when(marketCalendarPort.findSession(tradeDate)).thenReturn(Optional.of(new MarketSessionTimes(openAt, openAt.plusSeconds(23_400))));
+    }
+
+    private RegisterStrategyCommand openBatchCommand(StrategyType type) {
+        var command = register(type);
+        return type == StrategyType.VR ? command.recurringAmount(0).vrValue("3000").build() : command.build();
     }
 
     @Test
@@ -3190,9 +3238,12 @@ lenient().when(strategyCreationPolicyPort.find(StrategyType.DCA)).thenReturn(Opt
     void register_dca_assignsRuleKeys() {
         stubDcaRegistration(StrategyTicker.UPRO);
         stubUsCalendar();
+        openSession(LocalDate.of(2026, 1, 7), -1); // 그날 밤 개장 뒤 등록
         when(strategyPort.findByAccountIdAndTicker(ACCOUNT_ID, StrategyTicker.UPRO)).thenReturn(List.of());
 
         StrategyDetail detail = strategyService.register(USER_ID, ACCOUNT_ID, dcaCommand(StrategyTicker.UPRO, dcaConfig(OrderDirection.SELL)));
+
+        assertThat(detail.todayOpenBatchMissed()).isFalse(); // DCA는 자체 판정 기준이 있다
 
         assertThat(capturedSavedConfig()).isEqualTo(dcaConfig(OrderDirection.SELL));
         assertThat(detail.strategy().type()).isEqualTo(StrategyType.DCA);

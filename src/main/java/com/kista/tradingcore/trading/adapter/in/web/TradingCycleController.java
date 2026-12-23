@@ -29,7 +29,6 @@ import org.springframework.web.bind.annotation.*;
 import java.net.URI;
 import java.time.Clock;
 import java.time.LocalDate;
-import java.time.ZonedDateTime;
 import java.util.Map;
 import java.util.UUID;
 import java.util.stream.Collectors;
@@ -78,8 +77,7 @@ public class TradingCycleController {
             @PathVariable UUID accountId,
             @AuthenticationPrincipal UUID userId,
             @Valid @RequestBody TradingCycleRequest request) {
-        TradingCycleResponse body = TradingCycleResponse.forRegistration(
-                tradingCycle.register(userId, accountId, request.toRegisterCommand()), ZonedDateTime.now(clock));
+        TradingCycleResponse body = TradingCycleResponse.from(tradingCycle.register(userId, accountId, request.toRegisterCommand()));
         // 201 + 신규 리소스 URI
         return ResponseEntity.created(URI.create("/api/trading-cycles/" + body.id())).body(body);
     }
