@@ -1,5 +1,6 @@
 package com.kista.api;
 
+import com.kista.api.architecture.ModuleGroups;
 import com.kista.shared.kernel.Broker;
 import com.kista.shared.kernel.Currency;
 import com.kista.shared.kernel.OrderDirection;
@@ -37,8 +38,8 @@ class OpenApiNullMarkedRecordContractTest {
     void NullMarked_record_스키마의_required와_nullable은_컴포넌트_null성과_일치한다() throws Exception {
         String spec = NullMarkedRecordSpecGuard.fetchSpec(port, Path.of("build/openapi/spec-root.json"));
 
-        // root·매매 엔진·shared 패키지를 모두 본다
-        NullMarkedRecordSpecGuard.Report report = NullMarkedRecordSpecGuard.verify(spec, "com.kista.api", "com.kista.tradingcore", "com.kista.shared");
+        // web·매매 엔진·shared 모듈을 모두 본다
+        NullMarkedRecordSpecGuard.Report report = NullMarkedRecordSpecGuard.verify(spec, ModuleGroups.all().toArray(String[]::new));
 
         assertThat(report.checked()).as("검증 대상 @NullMarked record 수(0이면 가드가 비어 있음)").isPositive();
         assertThat(report.violations()).isEmpty();
