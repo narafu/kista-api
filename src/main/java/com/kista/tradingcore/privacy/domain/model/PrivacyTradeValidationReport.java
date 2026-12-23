@@ -19,10 +19,19 @@ public record PrivacyTradeValidationReport(
         return issues.stream().anyMatch(i -> i.severity() == Severity.BLOCKING);
     }
 
+    // 관리자 알림·로그용 — 코드 포함
     public String summary() {
         return issues.stream()
                 .map(i -> "[" + i.code() + "] " + i.message())
                 .collect(Collectors.joining(" | "));
+    }
+
+    // 응답 detail용 — 저장을 막은 사유만 문장으로 잇는다(코드 제외)
+    public String blockingMessage() {
+        return issues.stream()
+                .filter(i -> i.severity() == Severity.BLOCKING)
+                .map(Issue::message)
+                .collect(Collectors.joining(" "));
     }
 
     public enum Severity {
