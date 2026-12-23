@@ -58,8 +58,8 @@ CLOSED 모듈의 NamedInterface는 타입 단위 `api`(바깥이 쓰는 타입�
 ### 관리자 ETF 벤치마크 허용 목록은 화면 노출 목록이고 API가 강제하지 않는다
 이유: 허용 목록은 ops 런타임 설정(`BenchmarkSettings`)이고 ops가 이미 benchmark를 의존한다. benchmark가 비교 요청마다 그 설정을 확인하면 benchmark→ops 의존이 생겨 순환이 된다. 목록 밖 심볼(`EtfBenchmarkSymbol` 안의 값)로 직접 호출해도 시세 조회일 뿐이라 막을 이유가 약하다. 재검토 조건: 허용 목록이 비용·라이선스 제한이 되어 실제로 막아야 할 때(그때는 설정을 kernel/platform 쪽 포트로 내린다). (2026-12-20, 벤치마크 메뉴 검토 L10)
 
-### `UserFcmCleanupListener`는 user 모듈에 둔다
-이유: notify는 순수 outbound여야 한다. 재검토 조건: 없음. (2026-10-31)
+### `UserFcmCleanupListener`는 지금은 notify 모듈에 둔다
+이유: notify가 user(`UserPort`·`UserSettingsPort` 등)를 읽으므로 user로 옮기면 user → notify가 생겨 순환이다. notify를 순수 outbound로 만들어 리스너를 user로 옮기는 것은 R7 뒤 13 U5(발송 통로)·알림 모듈 병합과 함께 한다(fable-review Q-38). 재검토 조건: notify가 user를 의존하지 않게 될 때. (2026-10-31, 2026-12-23 실제 위치에 맞게 정정)
 
 ### feargreed 어댑터 중복(root ↔ trading-core) 유지
 이유: trading-core는 root를 호출할 수 없다. DCA FEAR_GREED 조건은 최신 점수 1건을 fail-open으로 즉시 읽어야 한다. 재검토 조건: 05 통합(단계 M·X)으로 프로세스 경계가 없어질 때. (2026-10-31)
