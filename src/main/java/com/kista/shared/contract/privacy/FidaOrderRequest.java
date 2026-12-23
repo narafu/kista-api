@@ -22,7 +22,7 @@ public record FidaOrderRequest(
         @NotNull(message = "종목은 필수입니다.") StrategyTicker ticker,                         // 거래 종목
         @NotNull(message = "기준가는 필수입니다.") @Positive(message = "기준가는 0보다 커야 합니다.") BigDecimal currentCycleStart,        // 기준가
         @NotNull(message = "사이클 실현 수익은 필수입니다.") BigDecimal currentCycleRealizedPnl,            // 사이클 실현 수익($)
-        @Nullable BigDecimal avgPrice,                                    // 평단가 (nullable)
+        @Positive(message = "평단가는 0보다 커야 합니다.") @Nullable BigDecimal avgPrice, // 평단가 (nullable, 값이 있으면 양수)
         @PositiveOrZero(message = "보유 수량은 0 이상이어야 합니다.") int holdings,                           // 보유 수량
         @NotNull(message = "계획 주문은 필수입니다.") List<@NotNull(message = "계획 주문 항목은 비워 둘 수 없습니다.") @Valid PlannedOrder> orders      // 계획 주문 — 누락·null 원소면 400(빈 목록은 허용)
 ) {
@@ -39,7 +39,7 @@ public record FidaOrderRequest(
     public record PlannedOrder(
             @NotNull(message = "매매 방향은 필수입니다.") OrderDirection direction,    // 매수/매도
             @NotNull(message = "주문 유형은 필수입니다.") OrderType orderType,      // LOC / MOC / LIMIT
-            @Nullable Integer quantity,         // 주문 수량 (nullable — SELL "잔량 전부" 의미)
-            @NotNull(message = "주문 가격은 필수입니다.") BigDecimal price          // 주문 가격
+            @Positive(message = "주문 수량은 0보다 커야 합니다.") @Nullable Integer quantity, // 주문 수량 (nullable — SELL "잔량 전부" 의미, 값이 있으면 양수)
+            @NotNull(message = "주문 가격은 필수입니다.") @Positive(message = "주문 가격은 0보다 커야 합니다.") BigDecimal price          // 주문 가격
     ) {}
 }

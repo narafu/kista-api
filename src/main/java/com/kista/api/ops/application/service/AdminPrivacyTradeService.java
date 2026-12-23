@@ -12,18 +12,20 @@ import com.kista.tradingcore.privacy.application.service.PrivacyService;
 import com.kista.tradingcore.privacy.domain.model.PrivacyTradeSaveResult;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.util.Map;
 import java.util.UUID;
 
-// 클래스 레벨 @Transactional을 두지 않는다 — 각 쓰기는 trading-core가 자기 트랜잭션으로 커밋하고, 감사 로그는 그 뒤에 남긴다.
-// 관리자 PRIVACY 기준 매매표 수동 보정 — 등록(FIDA 오류 대응)·마스터 필드 수정·개별 주문 가격·수량 수정
+// 관리자 PRIVACY 기준 매매표 수동 보정 — 등록(FIDA 오류 대응)·마스터 필드 수정·개별 주문 가격·수량 수정.
+// 보정과 감사 기록을 한 트랜잭션으로 묶는다 — 수정 결과가 기준표 규칙에 어긋나거나 감사 기록이 실패하면 함께 되돌린다
 @Service
 @RequiredArgsConstructor
+@Transactional
 public class AdminPrivacyTradeService {
 
     private final PrivacyService privacyService; // FIDA 수신과 같은 등록 경로(멱등·검증)
-    private final PrivacyTradePort privacyTradePort; // 기준 매매표 단건 조회·수정
+    private final PrivacyTradePort privacyTradePort; // 기준 매매표 단건 조회
     private final AuditLogPort auditLogPort;
 
     public PrivacyBaseCreateResult createBase(UUID adminId, FidaOrderRequest command) {
@@ -40,7 +42,7 @@ public class AdminPrivacyTradeService {
     }
 
     public PrivacyTradeBaseResponse updateBase(UUID adminId, UUID baseId, PrivacyBaseUpdateRequest command) {
-        PrivacyTradeBaseResponse updated = PrivacyTradeBaseResponse.from(privacyTradePort.updateBase(baseId, command.toCommand()));
+        PrivacyTradeBaseResponse updated = PrivacyTradeBaseResponse.from(privacyService.updateBase(baseId, command.toCommand()));
         auditLogPort.log(adminId, "PRIVACY_BASE_UPDATE", "PRIVACY_TRADE_BASE", baseId,
                 Map.of("currentCycleStart", command.currentCycleStart().toString(),
                         "currentCycleRealizedPnl", command.currentCycleRealizedPnl().toString(),
@@ -49,7 +51,7 @@ public class AdminPrivacyTradeService {
     }
 
     public PrivacyTradeBaseResponse updateOrder(UUID adminId, UUID baseId, UUID orderId, PrivacyOrderUpdateRequest command) {
-        PrivacyTradeBaseResponse updated = PrivacyTradeBaseResponse.from(privacyTradePort.updateOrder(baseId, orderId, command.toCommand()));
+        PrivacyTradeBaseResponse updated = PrivacyTradeBaseResponse.from(privacyService.updateOrder(baseId, orderId, command.toCommand()));
         auditLogPort.log(adminId, "PRIVACY_ORDER_UPDATE", "PRIVACY_TRADE_BASE_ORDER", orderId,
                 Map.of("baseId", baseId.toString(),
                         "price", command.price().toString(),
@@ -58,8 +60,8 @@ public class AdminPrivacyTradeService {
     }
 
     public PrivacyTradeBaseResponse addOrder(UUID adminId, UUID baseId, PrivacyOrderAddRequest command) {
-        PrivacyTradeBaseResponse updated = PrivacyTradeBaseResponse.from(privacyTradePort.addOrder(baseId, command.toCommand()));
-        auditLogPort.log(adminId, "PRIVACY_ORDER_ADD", "PRIVACY_TRADE_BASE_ORDER", baseId,
+        PrivacyTradeBaseResponse updated = PrivacyTradeBaseResponse.from(privacyService.addOrder(baseId, command.toCommand()));
+        auditLogPort.log(adminId, "PRIVACY_ORDER_ADD", "PRIVACY_TRADE_BASE", baseId, // 수정 결과로는 어느 주문이 새것인지 가릴 수 없어 대상은 기준표
                 Map.of("baseId", baseId.toString(),
                         "direction", command.direction().name(),
                         "orderType", command.orderType().name(),
@@ -69,7 +71,7 @@ public class AdminPrivacyTradeService {
     }
 
     public PrivacyTradeBaseResponse deleteOrder(UUID adminId, UUID baseId, UUID orderId) {
-        PrivacyTradeBaseResponse updated = PrivacyTradeBaseResponse.from(privacyTradePort.deleteOrder(baseId, orderId));
+        PrivacyTradeBaseResponse updated = PrivacyTradeBaseResponse.from(privacyService.deleteOrder(baseId, orderId));
         auditLogPort.log(adminId, "PRIVACY_ORDER_DELETE", "PRIVACY_TRADE_BASE_ORDER", orderId,
                 Map.of("baseId", baseId.toString()));
         return updated;

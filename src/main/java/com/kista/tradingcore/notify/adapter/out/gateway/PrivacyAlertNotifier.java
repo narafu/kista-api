@@ -3,11 +3,12 @@ package com.kista.tradingcore.notify.adapter.out.gateway;
 import com.kista.tradingcore.privacy.application.event.PrivacyAlertRaisedEvent;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
+import org.springframework.transaction.event.TransactionPhase;
 import org.springframework.transaction.event.TransactionalEventListener;
 
 // privacy가 발행하는 FIDA 기준 매매표 검증 경보를 구독해 TradingNotifyAdapter로 중계한다.
-// PrivacyService.executeFidaOrder()가 @Transactional 없이 이벤트 발행 직후 예외를 던지거나 저장을 진행하므로
-// fallbackExecution=true로 트랜잭션이 없으면 발행 시점에 동기 실행되게 한다.
+// FIDA 수신은 트랜잭션 밖에서 발행하므로 fallbackExecution=true로 발행 시점에 동기 실행한다.
+// 관리자 수동 등록(AdminPrivacyTradeService)은 트랜잭션 안에서 발행하고, 차단이면 예외로 롤백돼 커밋 후 리스너가 돌지 않으므로 롤백 뒤 리스너를 따로 둔다.
 @Component
 @RequiredArgsConstructor
 public class PrivacyAlertNotifier {
@@ -22,5 +23,11 @@ public class PrivacyAlertNotifier {
         } else {
             notifyAdapter.notifyInfo(event.message());
         }
+    }
+
+    // 차단으로 롤백된 등록의 경보 — 저장되지 않은 기준표의 경고(WARNING)는 보내지 않는다
+    @TransactionalEventListener(phase = TransactionPhase.AFTER_ROLLBACK)
+    public void onPrivacyAlertRolledBack(PrivacyAlertRaisedEvent event) {
+        if (event.severity() == PrivacyAlertRaisedEvent.Severity.BLOCKING) onPrivacyAlert(event);
     }
 }

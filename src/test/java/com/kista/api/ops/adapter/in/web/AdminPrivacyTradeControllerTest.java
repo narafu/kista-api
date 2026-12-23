@@ -18,9 +18,12 @@ import com.kista.shared.platform.security.TokenBlacklistPort;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.parallel.Execution;
 import org.junit.jupiter.api.parallel.ExecutionMode;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
 import org.springframework.context.annotation.Import;
+import org.springframework.http.MediaType;
 import org.springframework.security.oauth2.jwt.JwtDecoder;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
@@ -36,6 +39,7 @@ import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.authentication;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
@@ -181,6 +185,24 @@ class AdminPrivacyTradeControllerTest {
                              "currentCycleRealizedPnl":0,"avgPrice":null,"holdings":0,"orders":[]}
                             """))
                 .andExpect(status().isOk());
+    }
+
+    // 등록도 수정과 같은 하한(평단가·주문 가격·수량은 0보다 커야 함)을 요청 검증이 400으로 막는다
+    @ParameterizedTest
+    @CsvSource({"0, 14.25, 60, avgPrice", "27.80, 0, 60, orders[0].price", "27.80, 14.25, 0, orders[0].quantity"})
+    void createBase_0이하_값이면_400이고_필드를_알려준다(String avgPrice, String price, int quantity, String field) throws Exception {
+        String body = """
+                {"releaseDate":"2026-06-10","ticker":"SOXL","currentCycleStart":28.50,"currentCycleRealizedPnl":0,
+                 "avgPrice":%s,"holdings":120,"orders":[{"direction":"BUY","orderType":"LOC","price":%s,"quantity":%d}]}
+                """.formatted(avgPrice, price, quantity);
+
+        mockMvc.perform(post("/api/admin/privacy-trade-bases")
+                        .with(authentication(adminToken(ADMIN_UUID))).with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON).content(body))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.fieldErrors[0].field").value(field));
+
+        verifyNoInteractions(adminPrivacyTrade);
     }
 
     // 같은 (releaseDate, ticker)에 내용이 다른 데이터가 이미 있으면 trading-core가 PrivacyTradeConflictException을 던진다 —

@@ -5,6 +5,7 @@ import com.kista.shared.kernel.OrderType;
 import com.kista.shared.kernel.StrategyTicker;
 import com.kista.shared.support.DataJpaTestBase;
 import com.kista.tradingcore.privacy.domain.model.PrivacyBasePageQuery;
+import com.kista.tradingcore.privacy.domain.model.PrivacyOrderAddCommand;
 import com.kista.tradingcore.privacy.domain.model.PrivacyTradeBaseView;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -55,6 +56,17 @@ class PrivacyTradePersistenceAdapterDbTest extends DataJpaTestBase {
     private static List<String> flags(List<PrivacyTradeBaseView> views) {
         return views.stream()
                 .map(v -> v.releaseDate() + ":" + v.ticker() + ":" + v.cycleBoundary() + "/" + v.yearlyReset()).toList();
+    }
+
+    // 화면이 추가 직후 그 주문을 수정·삭제하려면 응답에 id가 있어야 한다
+    @Test
+    void 추가한_주문의_id가_결과에_실린다() {
+        UUID baseId = adapter.findPageForAdmin(query(FLOOR, null, false, null, null, 1)).getFirst().id();
+
+        PrivacyTradeBaseView view = adapter.addOrder(baseId,
+                new PrivacyOrderAddCommand(OrderDirection.BUY, OrderType.LOC, new BigDecimal("29.00"), 1));
+
+        assertThat(view.orders()).isNotEmpty().allSatisfy(order -> assertThat(order.id()).isNotNull());
     }
 
     @Test

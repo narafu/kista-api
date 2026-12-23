@@ -247,9 +247,7 @@ class PrivacyTradePersistenceAdapter implements PrivacyTradePort {
                 .filter(o -> o.getId().equals(orderId))
                 .findFirst()
                 .orElseThrow(() -> new NoSuchElementException("주문 명세를 찾을 수 없습니다: " + orderId));
-        if (order.getDirection() == OrderDirection.BUY && command.quantity() == null) {
-            throw new IllegalArgumentException("BUY 주문의 quantity는 null일 수 없습니다.");
-        }
+        // BUY 수량 필수 등 기준표 규칙은 PrivacyService가 수정 결과 전체로 검사한다(PrivacyTradeValidationService)
         order.setPrice(command.price());
         order.setQuantity(command.quantity());
         return toView(base);
@@ -267,6 +265,7 @@ class PrivacyTradePersistenceAdapter implements PrivacyTradePort {
         order.setPrice(command.price());
         order.setQuantity(command.quantity());
         base.getOrders().add(order);
+        baseRepository.flush(); // 새 주문 id는 INSERT 때 채번된다 — 응답에 싣기 위해 먼저 반영한다
         return toView(base);
     }
 

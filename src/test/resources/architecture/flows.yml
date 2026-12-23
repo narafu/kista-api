@@ -601,7 +601,7 @@ flows:
       - id: auth
         lane: worker
         title: 내부 토큰 인증·형식 검증
-        desc: X-Internal-Token이 설정값과 같아야 통과한다. 이어서 필수값과 BUY 수량 누락을 검증한다.
+        desc: X-Internal-Token이 설정값과 같아야 통과한다. 이어서 필수값·양수 하한과 BUY 수량 누락을 검증한다.
         code: [InternalTokenAuthFilter#doFilterInternal, FidaOrderController#placeFidaOrder]
         fail: 토큰 불일치 401, 형식 위반 400.
 
@@ -610,9 +610,9 @@ flows:
         to: [telegram]
         title: 위험 패턴 점검·관리자 알림
         desc: >-
-          보유수량과 매도 계획이 맞는지 점검한다. 차단 사유(보유 0인데 매도, 매도 합 > 보유, 수량 없는 매도 2건 이상)면 저장하지 않고,
+          보유수량과 매도 계획이 맞는지 점검한다. 차단 사유(수량 없는 매수, 보유 중인데 평단 없음, 보유 0인데 매도, 매도 합 > 보유, 수량 없는 매도 2건 이상)면 저장하지 않고,
           경고 사유(보유 중인데 매도 없음)면 저장은 진행하되, 그날 개장·마감 배치의 장전 점검이 PRIVACY 주문을 막는다. 둘 다 관리자 텔레그램으로 알린다.
-        code: [com.kista.tradingcore.privacy.application.service.PrivacyService#executeFidaOrder, PrivacyTradeValidationService#inspect, PrivacyAlertNotifier#onPrivacyAlert]
+        code: [com.kista.tradingcore.privacy.application.service.PrivacyService#executeFidaOrder, PrivacyTradeValidationService#inspect, PrivacyAlertNotifier#onPrivacyAlert, PrivacyAlertNotifier#onPrivacyAlertRolledBack]
         cond: 경고·차단 이슈가 있을 때 알림
         fail: 차단이면 400, 저장 안 됨.
 
@@ -643,7 +643,7 @@ flows:
         title: 관리자 수동 보정
         desc: >-
           수신이 실패했거나 틀렸으면 관리자가 기준표를 수동 등록하거나 마스터·주문 명세를 고친다. 수동 등록은 FIDA 수신과 같은 서비스 진입점(PrivacyService#executeFidaOrder)을 쓰므로
-          점검·멱등 규칙이 같다. 수정·추가·삭제는 저장 때 점검을 거치지 않고, 개장·마감 배치의 장전 점검이 다시 잡는다.
+          점검·멱등 규칙이 같다. 수정·추가·삭제도 결과 전체를 같은 규칙으로 점검해 차단 사유가 있으면 400으로 되돌리고, 경고는 막지 않는다(개장·마감 배치의 장전 점검이 다시 잡는다). 보정과 감사 로그는 한 트랜잭션이다.
         code: [AdminPrivacyTradeController#createBase, AdminPrivacyTradeController#updateBase, AdminPrivacyTradeController#updateOrder,
                AdminPrivacyTradeController#addOrder, AdminPrivacyTradeController#deleteOrder]
         cond: 관리자가 직접 실행할 때
