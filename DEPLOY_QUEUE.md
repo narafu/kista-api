@@ -2,7 +2,7 @@
 
 **목적: 각 PC가 자기 PC에서 한 작업을 직접 배포하되, 서로 충돌하지 않게 한다.**
 
-- 마지막 갱신: 2026-12-23 (아이맥, #15-1 등록 테스트 분해 추가)
+- 마지막 갱신: 2026-12-23 (아이맥, 등록 테스트 분해를 #17에 합침)
 - 운영(origin/main): 83f6aa17e
 - 모든 PC가 함께 고치는 문서다. 자기 PC가 맡은 배포는 3절에 직접 추가하고 갱신한다.
 - 공개 저장소다. 계좌, 전략 ID, 보유 수량, 운영 조회 결과, 고치지 않은 결함의 자세한 내용은 적지 않는다.
@@ -89,9 +89,8 @@ ui 일정: kista-ui 저장소에서 같은 명령을 실행한다.
 | 14 | 1-9(토) 10:17 | 아이맥 | 예정 | R7 패키지 루트 이름 변경 (브랜치 없음, 1-8에 main에서 생성) | 주말에 단독으로 내고 2거래일 관찰한다. |
 | 14-1 | 1-13(수) 10:17 | 아이맥 | 예정 | duet/fix/secret-storage (0b91076e9, 아이맥 로컬. 1-12에 새 main으로 옮겨 deploy/0113-secret으로 push하므로 SHA가 바뀐다) | 비밀값 보관 보강. 매매와 무관하고 마이그레이션, API 스펙 변경, 짝 ui가 없다. R7 관찰 뒤, #15 앞에 단독으로 낸다. |
 | 15 | 1-14(목) 10:17 | 아이맥 | 예정 | duet/fix/privacy-review-followups (cf7906505, duet/fix/privacy-valuation-and-budget 73292ba69 포함) | #8-1이 먼저 있어야 한다. R7 관찰이 끝난 뒤 새 패키지 이름에 맞춰 낸다. cf7906505는 백테스트와 모의계좌의 체결 판정만 바꾼다. |
-| 15-1 | 1-14(목) 14:17 | 아이맥 | 예정 | duet/test/07-t2-strategy-service-test (81d729ee3) | #5를 품고 있다. 테스트와 본문 주석 한 곳만 바꿔 매매 동작, 마이그레이션, API 스펙 변경과 짝 ui가 없다. src/main 주석 때문에 web·worker는 재기동된다. StrategyServiceTest를 고치는 #7, #12, #13, #15 뒤에 넣는다. R7 뒤이므로 슬롯에서 scripts/r7/package-rename.sh를 먼저 돌리고 main을 합친다. #15가 정상일 때만 낸다. |
 | 16 | 1-15(금) 10:17 | 아이맥 | 예정 | duet/chore/actions-minor-patch (1aad158f6) | 배포 워크플로가 바뀌므로 다른 배포가 없는 날 단독으로 낸다. 앱은 재배포되지 않는다. push 뒤 build_only 수동 실행으로 GHCR 로그인을 확인한다. |
-| 17 | 1-16(토) 10:17 | 아이맥 | 예정 | duet/chore/springdoc-3.3.0 (13f893b4e, duet/chore/deps-after-boot-4.2 290c6dc6b 포함) | #10을 품고 있다. #15의 둘째 거래일을 확인한 뒤 미국 장이 없는 주말에 낸다. 1-15 13:17에 deploy/0116-deps로 준비한다. |
+| 17 | 1-16(토) 10:17 | 아이맥 | 예정 | duet/chore/springdoc-3.3.0 (13f893b4e, duet/chore/deps-after-boot-4.2 290c6dc6b 포함), duet/test/07-t2-strategy-service-test (81d729ee3) | #10을 품고 있다. #15의 둘째 거래일을 확인한 뒤 미국 장이 없는 주말에 낸다. 1-15 13:17에 deploy/0116-deps로 준비한다. 81d729ee3은 테스트와 주석만 바꾸므로 따로 재기동하지 않고 여기에 합친다(StrategyServiceTest를 고치는 #15 뒤). |
 | 18 | 1-20(수) 10:17 | 아이맥 | 예정 | duet/feat/fcm-fid (c8dc0e14c) | root V16을 쓴다. #17에서 firebase-admin이 올라가므로 첫 미국 세션(1-19)의 알림을 확인한 뒤 낸다. 짝 ui는 이 배포 뒤에 나간다. 1-19 13:17에 deploy/0120-fid로 준비한다. |
 | 19 | 1-21(목) 10:17 | 아이맥 | 예정 | duet/refactor/13-u7-runtime-settings (a0a00324d) | root V17을 쓴다. **V16(#18)이 먼저 적용돼야 한다**(거꾸로면 #18이 기동하지 못한다). 매매 계산과 주문은 바뀌지 않는다. API 스펙은 타입 이름만 바뀌고 짝 ui는 필수가 아니다. 1-20 13:17에 deploy/0121-settings로 준비한다. 배포 중에는 관리자 설정을 저장하지 않는다. |
 
@@ -99,6 +98,7 @@ ui 일정: kista-ui 저장소에서 같은 명령을 실행한다.
 
 - **#9에 포함:** duet/fix/infinite-review, duet/fix/scheduler-failure-handling, fix/infinite-review-vr-pool-limit, fix/vr-pool-limit-and-cancelled-rungs, fix/vr-recap-keep-remaining-rungs, fix/trading-rerun-duplicate-legs, fix/trading-batch-lock-release
 - **#13에 포함:** fix/ledger-report-completeness, fix/close-report-completeness, duet/fix/ledger-unreported-days
+- **#17에 포함:** duet/chore/deps-after-boot-4.2, duet/test/07-t2-strategy-service-test. 번호 #15-1은 쓰지 않는다.
 - **다른 배포로 대신함:** dependabot 브랜치 2개. 자동 PR을 병합하면 main이 바뀌어 준비한 슬롯을 모두 다시 합쳐야 하므로 병합하지 않는다. 같은 갱신은 #10, #16, #17로 나간다.
 - **시험 통합:** duet/integ/merge-order-2026-12-23 (2e8bb198c). 배포하지 않고 충돌 해결만 참고한다. 병합 순서가 3절과 다르고 #7-1, #8-0, #13이 없다. #13의 충돌 해결은 cad2af093을 따른다. 수동 개장은 #4의 구현을 남긴다.
 - **중복:** 알림 전달 수정은 #7-1을 쓴다. duet/fix/notify-delivery는 push하지 않는다.
@@ -123,7 +123,7 @@ ui 일정: kista-ui 저장소에서 같은 명령을 실행한다.
 - **#2-1과 #7-1, #8-0:** modules/api/user.md, modules/shared/platform.md. #14-1과는 flows.yml
 - **#4-1과 #2:** FinanceCategoryService. #6과는 flows.yml
 - **#6-0과 #1-2, #3-1:** 텍스트 충돌은 없지만 컴파일이 깨진다. FinanceAccountService와 테스트의 accountPort를 accountStore로, financeGroupPort를 financeGroupStore로 바꾼다. #2와는 FinanceCategoryService와 테스트, #6과는 flows.yml과 decisions.md, #12-1과는 OpenApiSchemaNameCollisionTest가 충돌한다. #6-0 뒤에 가계부 포트(`*Port`)를 쓰는 새 코드는 `*Store`로 맞춘다.
-- **#15-1과 #7, #13, #15:** 모두 StrategyServiceTest를 고치지만 각각 시험 병합했을 때 충돌이 없었고 관련 테스트가 통과했다. 등록 테스트는 StrategyCreationServiceTest와 순수 규칙 테스트로 옮겨졌다.
+- **#17의 07-t2와 #7, #13, #15:** 모두 StrategyServiceTest를 고치지만 각각 시험 병합했을 때 충돌이 없었고 관련 테스트가 통과했다. 등록 테스트는 StrategyCreationServiceTest와 순수 규칙 테스트로 옮겨졌다.
 - **#19와 앞선 배포:** #5 이후 StrategyCreationSettings, #6-0과 FinanceCategoryService·테스트·HexagonalArchitectureTest, #8-0과 kernel.md, #18과 ApplicationContextLoadTest. #15의 감사 호출은 AuditAction으로 바꿔야 컴파일된다.
 - **여러 배포 공통:** src/test/resources/architecture/flows.yml
 
@@ -159,7 +159,7 @@ ui 일정: kista-ui 저장소에서 같은 명령을 실행한다.
 | 12-23 | 아이맥(의존성 검토 세션) | 승인됨(#17) | duet/chore/deps-after-boot-4.2 (290c6dc6b) | duet/chore/boot-4.2.0(b90f7c59a, #10)을 품고 있어 #10 뒤에만 나간다. 고유 커밋 290c6dc6b | firebase-admin 9.12.0, okhttp mockwebserver3 5.5.1(테스트 전용), Gradle 9.9.4, 쓰지 않는 swagger 카탈로그 항목 삭제. 매매 동작 변경 없음. web·worker가 모두 재기동된다 | 마이그레이션·스펙 변경, 짝 ui 없음 | main 83f6aa17e와 합친 상태에서 test 3,944건, integration 56건(LiveIT 제외), bootJar 실패 없음. 그 뒤 주석 한 줄만 고쳐 컴파일을 확인했다. 별도 리뷰 수행. 예정 브랜치와 새 충돌 없음 | R7 관찰 뒤(1-12 이후). 패키지 이름과 무관해 #10 뒤라면 앞당길 수 있다 |
 | 12-23 | 아이맥(의존성 검토 세션) | 승인됨(#17) | duet/chore/springdoc-3.3.0 (13f893b4e) | duet/chore/deps-after-boot-4.2(290c6dc6b)를 품고 있다. 고유 커밋 13f893b4e | springdoc 3.3.0(swagger-core 3.0.0). 운영에서는 API 문서를 꺼 두어 로컬 문서와 ui 타입 생성에만 쓴다. 매매 동작 변경 없음 | 마이그레이션 없음. API 스펙 스냅샷 변경 없음. 짝 ui 없음 | main 83f6aa17e와 합친 상태에서 test 3,944건, integration 56건(LiveIT 제외) 실패 없음. 버전 한 줄 변경이라 별도 리뷰는 하지 않았다 | 위 브랜치와 함께 또는 그 뒤 |
 | 12-23 | 아이맥(의존성 검토 세션) | 승인됨(#18) | duet/feat/fcm-fid (c8dc0e14c) | 83f6aa17e. 품고 있는 브랜치 없음. 고유 커밋 c8dc0e14c | 푸시 발송 대상으로 FID(Firebase 설치 ID)를 받아 기존 토큰과 함께 쓴다. 매매 계산·주문 로직 변경 없음. 푸시는 worker도 보내므로 web·worker를 함께 배포한다 | **root V16**(새 테이블 추가뿐이라 직전 이미지와 호환). 원격 브랜치에 같은 번호 없음(12-23). API 스펙 변경 있음(추가만). 짝 ui는 작성 전이고 **이 api가 먼저 나가야 한다**. ui가 나간 뒤 api를 되돌리면 ui도 함께 되돌린다 | test 3,927건, integration 57건(LiveIT 제외) 실패 없음. 별도 리뷰 수행. R7 뒤 새 main으로 옮기면 패키지 이름이 바뀌므로 다시 테스트하고 V16 번호를 다시 확인한다. ApplicationContextLoadTest의 리포지토리 수(40→41)도 맞춘다. flows.yml이 여러 브랜치와, decisions.md가 duet/refactor/13-u4-daily-cycle-book과 충돌한다 | R7(#14) 관찰 뒤. 급하지 않다(기존 토큰 방식이 정상 동작한다). 실기기 푸시 수신은 아직 확인하지 않았다 |
-| 12-23 | 아이맥(07 T2 세션) | 승인됨(#15-1) | duet/test/07-t2-strategy-service-test (81d729ee3) | b03695a13. duet/refactor/03-strategy-axis-on-1230(#5)을 품고 있어 #5 뒤에만 나간다. 고유 커밋 6b55a58aa, 81d729ee3 | StrategyServiceTest의 등록 규칙 테스트를 순수 규칙 테스트와 등록 흐름 테스트로 나눈다. 본문은 주석 한 곳만 바뀐다. 매매 동작 변경 없음 | 마이그레이션·스펙 변경, 짝 ui 없음 | test 3,864건 실패 없음. integration은 돌리지 않았다(테스트와 주석만 변경). 본문 규칙 47곳을 깨뜨려 새 테스트가 모두 잡는 것을 확인했다. 별도 리뷰 수행. #19와는 StrategyCreationSettings가 충돌하는데 #5와 #19의 기존 충돌이다 | #15 뒤. 급하지 않다 |
+| 12-23 | 아이맥(07 T2 세션) | 승인됨(#17) | duet/test/07-t2-strategy-service-test (81d729ee3) | b03695a13. duet/refactor/03-strategy-axis-on-1230(#5)을 품고 있어 #5 뒤에만 나간다. 고유 커밋 6b55a58aa, 81d729ee3 | StrategyServiceTest의 등록 규칙 테스트를 순수 규칙 테스트와 등록 흐름 테스트로 나눈다. 본문은 주석 한 곳만 바뀐다. 매매 동작 변경 없음 | 마이그레이션·스펙 변경, 짝 ui 없음 | test 3,864건 실패 없음. integration은 돌리지 않았다(테스트와 주석만 변경). 본문 규칙 47곳을 깨뜨려 새 테스트가 모두 잡는 것을 확인했다. 별도 리뷰 수행. #19와는 StrategyCreationSettings가 충돌하는데 #5와 #19의 기존 충돌이다 | #15 뒤. 급하지 않다 |
 
 fix/list-account-no-masking 답변(12-23, 아이맥): 작업한 PC가 3절에 일정을 추가해 직접 배포한다. 아이맥은 배포하지 않는다. 검토에서 막을 것은 없었다. main afa870c0f에 충돌 없이 합쳐지고, 합친 상태에서 test 3,918건과 integration 61건이 실패 없이 끝났다. 3절의 어느 브랜치와도 새로 충돌하지 않는다. 운영 ui 4251b883은 계좌 목록의 accountNo를 쓰지 않아 api가 먼저 나가도 된다. 짝 ui fix/finance-account-no-masked는 kista-ui 원격에 아직 없다.
 
