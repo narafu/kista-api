@@ -234,7 +234,7 @@ flows:
         title: 매매 리포트 발송
         desc: >-
           매매 결산(매수·매도 금액)을 사용자 봇으로 직접 보내고, 같은 내용의 앱 푸시 요청을 이벤트(UserPushNotificationRequestedEvent)로 발행한다.
-          매매 알림(TRADING_ALERT)을 끈 사용자는 둘 다 받지 않는다. 텔레그램은 봇 토큰·chatId가 없으면 건너뛴다.
+          매매 결산(TRADING_ALERT)을 끈 사용자는 둘 다 받지 않는다. 텔레그램은 봇 토큰·chatId가 없으면 건너뛴다.
           체결 건별 실시간 이벤트(SSE)는 알림 설정과 무관하게 항상 발행한다.
         code: [TradingReportNotifier#onTradingReportReady, TradingUserNotificationAdapter#notifyTradingReport]
 
@@ -1062,7 +1062,7 @@ flows:
         title: 알림 채널 선택
         desc: >-
           알림 설정 화면(NotificationSettings)에서 끄기·푸시·텔레그램·모두 중 하나를 고른다. 텔레그램이 포함된 채널은
-          화면이 봇 연결 여부를 먼저 확인해 막는다. 이 값이 모든 알림의 수신 경로를 정한다 — kista-web 쪽(가계부 리마인더, 체결 푸시 전달)과 kista-worker 매매·시장 알림의 텔레그램 발송 모두.
+          화면이 봇 연결 여부를 먼저 확인해 막는다. 이 값이 모든 알림의 수신 경로를 정한다 — kista-web 쪽(가계부 리마인더, 체결 푸시 전달)과 kista-worker 매매·장 알림의 텔레그램 발송 모두.
         code: [SettingsController#updateNotificationChannel, UserProfileService#updateNotificationChannel]
         state: "users → 알림 채널"
         fail: 알 수 없는 채널 값이면 400.
@@ -1084,8 +1084,8 @@ flows:
         to: [db]
         title: 알림 종류 on/off
         desc: >-
-          매매 리포트(TRADING_ALERT) 스위치(TradingAlertToggle) 등으로 알림 종류별 수신 여부를 저장한다.
-          종류는 매매 알림, 시장 알림(개장·마감), 가계부 리마인더 3가지이며 저장하지 않은 종류는 켜진 것으로 본다.
+          알림 종류별 스위치(TradingAlertToggle)로 수신 여부를 저장한다.
+          종류는 매매 결산, 진행 상황(사이클 종료·시작, DCA 미주문), 문제 알림(오류·부족·자동 일시정지), API 키 만료, 장 시작/마감, 가계부 등록 6가지이며 저장하지 않은 종류는 켜진 것으로 본다.
         code: [SettingsController#updateNotificationPref, UserSettingsService#updateNotificationPref]
         state: "user_notification_prefs → 종류별 enabled"
         fail: 알 수 없는 종류면 400.
@@ -1095,10 +1095,10 @@ flows:
         to: [telegram]
         title: 이후 알림 발송
         desc: >-
-          매매 리포트·시장 알림은 kista-worker가 root 원본 프로필(TradingUserProfilePort)의 알림 종류 설정을 확인해 보내고, 텔레그램은 봇이 연결돼 있고 알림 채널에 텔레그램이 포함될 때만 직접 발송한다.
+          매매·장·API 키 알림은 kista-worker가 root 원본 프로필(TradingUserProfilePort)의 알림 종류 설정을 확인해 보내고, 텔레그램은 봇이 연결돼 있고 알림 채널에 텔레그램이 포함될 때만 직접 발송한다.
           푸시는 같은 프로세스에서 이벤트로 root 리스너에 넘기고, 리스너가 사용자 채널에 푸시가 포함된 경우에만 등록된 기기로 보낸다.
           가계부 리마인더는 kista-web이 알림 종류 설정·채널을 확인해 텔레그램·푸시로 보낸다.
-        code: [TradingReporter, MarketEventNotifier, TradingUserNotificationAdapter, TradingUserProfile#telegramEnabled, PushNotificationRequestedListener#on, UserPushNotificationAdapter#pushIfEnabled, UserChannelNotifier#notify]
+        code: [TradingReportNotifier, MarketEventNotifier, TradingUserNotificationAdapter, TradingUserProfile#telegramEnabled, PushNotificationRequestedListener#on, UserPushNotificationAdapter#pushIfEnabled, UserChannelNotifier#notify]
         fail: 텔레그램·푸시 발송 실패는 서로 격리하고 경고 로그만 남긴다.
 
   finance:
@@ -1227,7 +1227,7 @@ flows:
         title: 월말 등록 리마인더
         desc: >-
           매월 마지막 날 21시(KST)에 가계부 기록이 한 번이라도 있는데 이번 달 자산·거래 기록이 하나도 없는 활성 사용자에게 "가계부 등록을 아직 안 하셨어요" 알림을 보낸다.
-          가계부를 쓴 적 없는(본인·현재 그룹 기록이 없는) 사용자에게는 보내지 않는다. 그룹 소속이면 그룹 기록이나 그룹원 누구의 개인 기록이든 이번 달에 있으면 건너뛴다. 알림 종류 설정(가계부 리마인더)과 채널에 따라 텔레그램·푸시로 전달된다.
+          가계부를 쓴 적 없는(본인·현재 그룹 기록이 없는) 사용자에게는 보내지 않는다. 그룹 소속이면 그룹 기록이나 그룹원 누구의 개인 기록이든 이번 달에 있으면 건너뛴다. 알림 종류 설정(가계부 등록)과 채널에 따라 텔레그램·푸시로 전달된다.
           kista-worker가 중복 실행 방지 락을 잡고 실행한다.
         code: [FinanceRegistrationReminderScheduler#run, FinanceRegistrationReminderNotifier#notifyUsersWithoutThisMonthRegistration, FinanceReminderChannelNotifier#onReminderDue]
         cond: 매월 말일 21:00 KST
@@ -1557,7 +1557,7 @@ flows:
         lane: worker
         to: [telegram]
         title: API 키 만료 점검·알림
-        desc: 매일 10:00 KST(락 api-key-expiry) 토스·메리츠 계좌의 키 만료까지 30·7·0일 남았을 때만 이벤트를 발행하고, 알림 설정과 무관하게 보낸다.
+        desc: 매일 10:00 KST(락 api-key-expiry) 토스·메리츠 계좌의 키 만료까지 30·7·0일 남았을 때만 이벤트를 발행하고, API 키 만료 알림(API_KEY_ALERT)을 끄지 않은 사용자에게 보낸다.
         code: [ApiKeyExpiryScheduler#publishDue, ApiKeyExpiryNotifier#onApiKeyExpiring]
         cond: 만료일 출처가 있는 계좌(토스·메리츠)이고 만료일이 있을 때
 
@@ -1580,7 +1580,7 @@ flows:
         lane: worker
         to: [telegram]
         title: 계좌별 부족 알림
-        desc: 부족 줄이 있는 계좌만 PreOpenShortageWarningEvent를 1건 발행하고, 알림 설정(텔레그램·앱 푸시)에 따라 보낸다. 계좌 예수금 줄은 계좌당 한 번만 싣는다.
+        desc: 부족 줄이 있는 계좌만 PreOpenShortageWarningEvent를 1건 발행하고, 문제 알림(PROBLEM_ALERT) 설정과 채널(텔레그램·앱 푸시)에 따라 보낸다. 계좌 예수금 줄은 계좌당 한 번만 싣는다.
         code: [PreOpenShortageWarningEvent, TradingAlertNotifier#onPreOpenShortageWarning, TradingUserNotificationAdapter#notifyPreOpenShortage]
         cond: 부족 줄이 하나 이상일 때
 
