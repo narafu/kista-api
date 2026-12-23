@@ -276,6 +276,23 @@ class MockBrokerAdapterTest {
     }
 
     @Test
+    @DisplayName("LIMIT_VWAP — 장중 터치만 한 주문은 미체결, 종가가 조건을 만족한 주문은 종가에 체결된다")
+    void limitVwapFillsByClose() {
+        stubTqqqCycle();
+        when(mockSimulationDataPort.findPlacedOrders(CYCLE_ID, TRADE_DATE)).thenReturn(List.of(
+                placedOrder(OrderType.LIMIT_VWAP, OrderDirection.BUY, 5, new BigDecimal("100.00"), "MOCK-V1"),
+                placedOrder(OrderType.LIMIT_VWAP, OrderDirection.SELL, 5, new BigDecimal("103.00"), "MOCK-V2")));
+        stubCandle("105.00", "108.00", "99.00", "104.00");
+
+        List<Execution> executions = adapter().getExecutions(TRADE_DATE, TRADE_DATE, StrategyTicker.TQQQ, ACCOUNT);
+
+        assertThat(executions).singleElement().satisfies(e -> {
+            assertThat(e.externalOrderId()).isEqualTo("MOCK-V2");
+            assertThat(e.price()).isEqualByComparingTo("104.00");
+        });
+    }
+
+    @Test
     @DisplayName("LIMIT 매수 — 저가가 지정가에 닿지 않으면 미체결이다")
     void limitBuyNotTouchedDoesNotFill() {
         stubTqqqCycle();

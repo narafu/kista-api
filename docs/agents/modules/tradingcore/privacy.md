@@ -19,7 +19,7 @@ com.kista.tradingcore.privacy/   ← Spring Modulith 모듈(CLOSED) — FIDA 기
 - 스케쥴러: `StrategyType.PRIVACY` → `PrivacyCycleOrderStrategy.plan()` → `PrivacyStrategy.buildOrders(balance, price, plan)` (price=전일 종가 — 출처와 대체 순서는 `trading-formulas.md` 3절; 배수=우리 자산÷FIDA 자산, 산출 불가면 `PrivacyValuationException`) (`PrivacyKind`가 입력 조립, 배치 흐름은 `workflow-batch.md`)
 
 ### 보유 초과·부족분 처리 (의도된 동작)
-- 목표 보유량과 실제 보유량의 차이(diff)는 BUY 수량 조정으로만 흡수한다. 부족분은 가장 싼 BUY에 더하고, 초과분은 가장 비싼 BUY부터 줄인다. BUY가 없으면 조정하지 않는다. SELL은 diff로 늘리지 않는다. 실제 보유량을 넘는 SELL은 `capSellQuantitiesToHoldings`가 별도로 잘라낸다(SELL cap은 이 흡수와 별도로 동작한다).
+- 목표 보유량과 실제 보유량의 차이(diff)는 BUY 수량 조정으로만 흡수한다. 부족분은 가장 싼 BUY에 더하고, 초과분은 가장 비싼 BUY부터 줄인다. BUY가 없으면 조정하지 않는다. SELL은 diff로 늘리지 않는다(FIDA의 명시 전량 매도에도 초과분은 남는다). 실제 보유량을 넘는 SELL은 `capSellQuantitiesToHoldings`가 별도로 잘라낸다.
 - BUY 합계가 원장 예수금을 넘으면 비싼 BUY부터 넘친 만큼 줄인다(`fitBuysToBudget`). 1주도 못 사면 그날 BUY를 거절한다.
 - 근거:
   - PRIVACY는 FIDA 매매표를 따르는 전략이라, 매매표에 없는 매도를 내면 신호에서 벗어나고 불필요한 거래·세금이 생긴다.

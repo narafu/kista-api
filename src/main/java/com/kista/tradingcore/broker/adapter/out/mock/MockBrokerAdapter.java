@@ -88,6 +88,7 @@ public class MockBrokerAdapter implements PortfolioPort, MarginPort, SellableQua
     // --- ExecutionPort — 체결 시뮬레이션 코어 ---
     // MOC: 항상 체결(종가) / MOO: 체결가 시가(매수는 시가<=캡 지정가일 때만) / LOC: 매수는 종가<=지정가, 매도는 종가>=지정가 (체결가는 종가)
     // LIMIT: 일봉 OHLC 터치로 판정 — 매수는 저가<=지정가(체결가 min(지정가, 시가)), 매도는 고가>=지정가(체결가 max(지정가, 시가))
+    // LIMIT_VWAP: 마감 30분 전 접수라 장중 터치가 아니라 LOC처럼 종가로 판정·체결
     // (LIMIT은 백테스트 FillSimulator.simulate와 동일 규칙. MOC 매수는 백테스트만 캡 지정가로 막는다 — 모의계좌 MOC 매수 캡은 별도 과제)
     // ponytail: 장중 접수 주문도 시가·장중 터치 혜택을 받음 — 접수 시각 이후 분봉으로 판정하면 개선 가능
     @Override
@@ -109,9 +110,9 @@ public class MockBrokerAdapter implements PortfolioPort, MarginPort, SellableQua
         for (PlacedOrderView order : placed) {
             if (!fills(order, candle)) continue; // 미체결 — TradingReporter.markFilledOrders가 CANCELLED로 기록
             BigDecimal fillPrice = switch (order.orderType()) {
-                case LIMIT, LIMIT_VWAP -> limitFillPrice(order, candle);
+                case LIMIT -> limitFillPrice(order, candle);
                 case MOO -> candle.open(); // 장개시 시장가 — 시가 체결
-                default -> candle.close(); // MOC/LOC — 종가 체결
+                default -> candle.close(); // MOC/LOC/LIMIT_VWAP — 종가 체결
             };
             executions.add(Execution.ofManualFill(to, ticker, order.direction(), order.quantity(), fillPrice, order.externalOrderId()));
         }
@@ -125,10 +126,10 @@ public class MockBrokerAdapter implements PortfolioPort, MarginPort, SellableQua
         // MOO 매수는 DCA 캡 지정가를 달고 온다 — 운영처럼 시가가 캡을 넘으면 미체결
         if (order.orderType() == OrderType.MOO) return !buy || order.price() == null || candle.open().compareTo(order.price()) <= 0;
         if (order.orderType() == OrderType.MOC) return true; // 시장가 — 항상 체결
-        if (order.orderType() == OrderType.LIMIT || order.orderType() == OrderType.LIMIT_VWAP) { // VWAP도 지정가로 근사
+        if (order.orderType() == OrderType.LIMIT) {
             return buy ? candle.low().compareTo(order.price()) <= 0 : candle.high().compareTo(order.price()) >= 0; // 저가/고가 터치
         }
-        return buy ? candle.close().compareTo(order.price()) <= 0 : candle.close().compareTo(order.price()) >= 0; // LOC: 종가 기준
+        return buy ? candle.close().compareTo(order.price()) <= 0 : candle.close().compareTo(order.price()) >= 0; // LOC·LIMIT_VWAP: 종가 기준
     }
 
     // LIMIT 체결가 — 시가가 지정가보다 유리하게 열리면 시가, 아니면 지정가

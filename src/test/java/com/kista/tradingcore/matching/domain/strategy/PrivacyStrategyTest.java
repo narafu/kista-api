@@ -459,6 +459,20 @@ class PrivacyStrategyTest {
         assertThat(sellOrders(orders)).extracting(PlannedOrder::quantity).containsExactlyInAnyOrder(7, 7, 6);
     }
 
+    @Test
+    @DisplayName("FIDA가 수량을 적어 전량 매도해도 초과 보유분은 팔지 않고, 다음 날 BUY에서 뺀다")
+    void explicitFullExitKeepsExcessAndNextBuyAbsorbsIt() {
+        PrivacyPlan exit = base(100, List.of(sell(60, "12"), sell(40, "13")));
+        PrivacyPlan nextDay = base(0, List.of(buy(5, "10")));
+
+        List<PlannedOrder> exitOrders = strategy.buildOrders(balance(103, INITIAL_USD_DEPOSIT), PRICE, exit);
+        List<PlannedOrder> nextOrders = strategy.buildOrders(balance(3, INITIAL_USD_DEPOSIT), PRICE, nextDay);
+
+        assertThat(sellOrders(exitOrders)).extracting(PlannedOrder::quantity).containsExactly(60, 40);
+        assertThat(sellOrders(nextOrders)).isEmpty();
+        assertThat(buyOrders(nextOrders)).extracting(PlannedOrder::quantity).containsExactly(2);
+    }
+
     // ── 자산비 배수 산출 ────────────────────────────────────────────────────
 
     @Test

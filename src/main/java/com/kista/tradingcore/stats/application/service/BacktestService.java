@@ -38,7 +38,7 @@ public class BacktestService {
 
     private static final String FILL_MODEL_WARNING =
             "체결은 일봉 시가·고가·저가·종가로 판정합니다. 지정가 주문은 장중 가격이 지정가에 닿으면 전량 체결된 것으로 보고"
-                    + "(시가가 더 유리하게 열리면 시가로 체결), LOC·MOC 주문은 종가로 체결합니다. "
+                    + "(시가가 더 유리하게 열리면 시가로 체결), LOC·MOC·지정가 VWAP 주문은 종가로 판정해 체결합니다. "
                     + "부분 체결과 호가 대기열은 반영하지 않아 실제보다 낙관적일 수 있습니다.";
     private static final String ORDER_TIMING_WARNING =
             "일봉 단위 시뮬레이션이라 장 시작/장 마감 접수 시점 구분은 반영되지 않습니다.";
