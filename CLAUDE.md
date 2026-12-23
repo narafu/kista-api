@@ -15,7 +15,7 @@ Java 25 + Spring Boot 4, Hexagonal Architecture + Spring Modulith, Gradle 프로
 ## RESTful 설계 원칙
 
 - URI: 명사·복수형, 계층으로 소속 표현(`/accounts/{id}/trading-cycles`)
-- 응답: 도메인 객체 직접 반환 금지 → 전용 Response DTO(`from()` 팩토리)
+- 응답: 결과 record를 그대로 쓴다. 애그리게이트 직접 반환 금지, 필드가 같은 Response·Request 사본 금지
 - 생성 성공(201): `Location` 헤더에 신규 리소스 URI
 - 상태 전이 행위 예외: `/pause`, `/resume` — PATCH + 서브 리소스 경로 허용
 
