@@ -31,7 +31,7 @@ user-invocable: true
 
 | # | 관점 | 기준 문서 / 확인 방법 |
 |---|---|---|
-| 1 | 주문안전 | `constraints.md` "트랜잭션과 외부 호출"·"코드 작성 기본"(Virtual Thread) 절, `docs/agents/workflow-batch.md`(재기동 종료·재개)·`docs/agents/workflow-ledger-price.md`(예산 배정). 트랜잭션 안 증권사·텔레그램 호출, 트랜잭션 없는 발행 지점의 `AFTER_COMMIT` 리스너(이벤트 유실), `TradingBatchResumer` 재개·재시도 시 같은 거래일 중복 주문 가능성, 예산·예약량 판정 전 접수, `@Async`/`CompletableFuture` |
+| 1 | 주문안전 | `constraints.md` "트랜잭션과 외부 호출"·"코드 작성 기본"(Virtual Thread) 절, `docs/agents/workflow-batch.md`(재기동 종료·재개)·`docs/agents/workflow-ledger-price.md`(예산 배정). 트랜잭션 안 증권사·텔레그램 호출, 트랜잭션 없는 발행 지점의 `AFTER_COMMIT` 리스너(이벤트 유실), `TradingBatchScheduler.recover` 재개·재시도 시 같은 거래일 중복 주문 가능성, 예산·예약량 판정 전 접수, `@Async`/`CompletableFuture` |
 | 2 | 조용한실패 | `decisions.md` "복제본·제3자 구현을 새 설계 선례로 삼지 않는다"(복제본이 비면 소비처마다 실패 양상이 다르다). 빈 Optional·빈 리스트를 정상 응답으로 흘려 기능이 멈추는 경로, catch 후 로그·`errorReportPort`·`TradingErrorEvent` 없이 삼키는 경로, 배치에서 한 계좌 실패가 다른 계좌를 멈추는지, 알림이 조건 미충족으로 무음 skip되는 경로 |
 | 3 | 보안 | `constraints.md` "코드 작성 기본"(계좌번호 마스킹)·"보안·필터" 절, `modules/shared/platform.md` "AES-256 암호화 위치·컬럼 크기", `modules/tradingcore/trading.md` "소유권 검증". `requireOwnedAccount`/전략 accountId 대조 누락, `@AuthenticationPrincipal UUID` 외 userId 추출, 마스킹 우회, 로그·예외 메시지에 시크릿·계좌번호 노출 |
 | 4 | 영속성 | `constraints.md` "영속성" 절, `modules/shared/platform.md` "AES-256 암호화 위치·컬럼 크기", `architecture.md` "DB 스키마 5분리"·`flyway.md` "DB 스키마 5분리"(테이블 소유 표). Entity `nullable`과 마이그레이션 NOT NULL 대조(validate가 못 잡음), nativeQuery·JdbcTemplate의 `deleted_at IS NULL` 누락, `@Table(schema)` 누락, 다른 서비스 소유 스키마 참조 |

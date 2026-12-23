@@ -3,12 +3,10 @@ package com.kista.api;
 import com.kista.api.market.adapter.in.schedule.FearGreedScheduler;
 import com.kista.tradingcore.account.adapter.in.schedule.ApiKeyExpiryScheduler;
 import com.kista.tradingcore.calendar.adapter.in.schedule.MarketCalendarRefreshScheduler;
-import com.kista.tradingcore.trading.adapter.in.schedule.TradingBatchResumer;
+import com.kista.tradingcore.trading.adapter.in.schedule.TradingBatchScheduler;
 import com.kista.api.benchmark.adapter.in.schedule.KbLandHousingBenchmarkScheduler;
 import com.kista.api.benchmark.adapter.in.schedule.KbLandPriceIndexScheduler;
 import com.kista.api.benchmark.adapter.in.schedule.MarketIndexPriceSyncScheduler;
-import com.kista.tradingcore.trading.adapter.in.schedule.TradingCloseScheduler;
-import com.kista.tradingcore.trading.adapter.in.schedule.TradingOpenScheduler;
 import com.kista.api.user.adapter.in.schedule.RefreshTokenCleanupScheduler;
 import com.kista.api.app.AdminSchedulerController;
 import org.junit.jupiter.api.Test;
@@ -44,12 +42,12 @@ class SchedulerDisabledContextTest {
     @Test
     void 스케쥴러_비활성_시_모든_스케쥴러_빈이_미등록된다() throws ClassNotFoundException {
         Class<?>[] schedulers = {
-                TradingOpenScheduler.class, TradingCloseScheduler.class,
+                TradingBatchScheduler.class,
                 FearGreedScheduler.class, MarketCalendarRefreshScheduler.class,
                 KbLandHousingBenchmarkScheduler.class, KbLandPriceIndexScheduler.class,
                 MarketIndexPriceSyncScheduler.class, RefreshTokenCleanupScheduler.class,
                 Class.forName(FINANCE_SCHEDULER_FQCN), AdminSchedulerController.class,
-                ApiKeyExpiryScheduler.class, TradingBatchResumer.class,
+                ApiKeyExpiryScheduler.class,
                 Class.forName(TRADING_RESUBMIT_SCHEDULER_FQCN),
         };
         for (Class<?> type : schedulers) {

@@ -232,7 +232,6 @@ DB 제약 위반은 미매핑 500 + 오류 보고로 둔다. 이유: 예상한 �
 
 ### 날짜 계산 예외(KST 기준 변환이 아닌 것) 유지
 대상과 이유:
-- `TradingBatchResumer`의 화~토 당일 마감 복구 조건: 요일 조합 판정이라 `nextTradeDate`와 계산이 다르다(04:30 경계 개장 판정은 06 T3에서 판정표로 옮겨 없어졌다)
 - `CycleSnapshotCreator`의 `LocalDate.now(KST)`: 주석이 `r.today()`(다음 거래일)와 다름을 밝힌다
 - `DcaSummaryAssembler.plusDays(1)`: KST 안의 다음 실행 후보일 계산이다
 - 어댑터·컨트롤러의 조회 창 `minusDays`/`plusDays`: 단순 조회 창이다

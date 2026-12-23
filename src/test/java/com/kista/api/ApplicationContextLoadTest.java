@@ -82,7 +82,7 @@ class ApplicationContextLoadTest {
 
     @Test
     void 스케줄러는_가상_스레드_SimpleAsyncTaskScheduler다() {
-        // 매매 배치 예약(TradingCloseScheduler)과 주기 잡이 한 TaskScheduler를 나눠 쓴다 — 가상 스레드라 서로 막지 않는다
+        // 매매 배치 예약(TradingBatchScheduler)과 주기 잡이 한 TaskScheduler를 나눠 쓴다 — 가상 스레드라 서로 막지 않는다
         assertThat(context.getBean(TaskScheduler.class)).isInstanceOf(SimpleAsyncTaskScheduler.class);
     }
 

@@ -42,7 +42,7 @@ public class MarketCalendarRefreshScheduler {
 
     // 앱 기동 시 기존 연도와 향후 3년의 누락된 캘린더 자동 적재
     @EventListener(ApplicationReadyEvent.class)
-    @Order(Ordered.HIGHEST_PRECEDENCE) // 마감 예약 복구(TradingBatchResumer)보다 먼저 세션을 적재 — 동기 실행
+    @Order(Ordered.HIGHEST_PRECEDENCE) // 매매 배치 기동 재개(TradingBatchScheduler)보다 먼저 세션을 적재 — 동기 실행
     public void onStartup() throws InterruptedException {
         // 실패면 락을 바로 풀어 재기동·수동 재시도를 막지 않는다(tryRunJob)
         schedulerLockService.tryRunJob("market-calendar-startup", Duration.ofHours(1), () -> {

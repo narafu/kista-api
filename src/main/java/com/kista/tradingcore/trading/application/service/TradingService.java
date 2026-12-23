@@ -68,7 +68,7 @@ class TradingService {
                 .collect(Collectors.partitioningBy(ctx -> !ctx.strategy().isActive()));
         List<BatchContext> paused = split.get(true);
         List<BatchContext> contexts = split.get(false);
-        // 시작 기록 — 같은 날짜 이전 실행(관리자 runNow 등)이 남긴 DONE을 덮어써, 이 배치가 중단되면 재개 대상이 되게 한다
+        // 시작 기록 — 같은 날짜 이전 실행(관리자 수동 실행 등)이 남긴 DONE을 덮어써, 이 배치가 중단되면 재개 대상이 되게 한다
         checkpoint(TradingBatchJob.CLOSE, today, TradingBatchPhase.STARTED);
         // 아래 각 조기 반환은 정상 흐름(휴장·시작 전·계산 skip 등)이라 예외/오류 알림 대상이 아니지만,
         // "리포트가 안 왔는데 원인이 안 보이는" 재발 시 로그만으로 중단 지점을 특정하기 위해 사유를 남긴다.
@@ -127,7 +127,7 @@ class TradingService {
     }
 
     // 지난 거래일 리포트가 끝나지 않은 전략은 그날 체결이 원장(cycle_position)에 없다. 낡은 원장으로 수량·예산을 잡지 않도록 계획에서 뺀다(fail-closed).
-    // 재리포트(TradingCloseScheduler 매시 보정)가 그날을 끝내면 다음 배치부터 다시 계획한다
+    // 재리포트(TradingBatchScheduler 매시 보정)가 그날을 끝내면 다음 배치부터 다시 계획한다
     private List<BatchContext> excludeUnreportedDays(List<BatchContext> contexts, LocalDate tradeDate) {
         if (contexts.isEmpty()) return contexts;
         Map<Boolean, List<BatchContext>> behind = splitByUnreported(contexts, tradeDate);
@@ -163,7 +163,7 @@ class TradingService {
     // notifyClose: 예약된 첫 실행만 장 마감 알림을 보낸다(재시도·재개는 이전 실행이 보냈다)
     // alertDeferred: 확정 종가가 없어 보류한 종목을 관리자에게 알린다 — 첫 실행은 스케줄러가 재조회를 예약하므로 알리지 않는다
     // 반환: 리포트를 끝내지 못한 종목(확정 종가 없음·전략별 실패·지난 거래일 미리포트) — 비어 있지 않으면 DONE을 남기지 않아
-    //       재조회 예약·매시 보정(TradingCloseScheduler.reconcile)·재기동 재개가 이어받는다
+    //       재조회 예약·매시 보정(TradingBatchScheduler.reconcile)·재기동 재개가 이어받는다
     Set<StrategyTicker> reportClose(List<BatchContext> contexts, LocalDate today, boolean notifyClose, boolean alertDeferred) throws InterruptedException {
         Set<StrategyTicker> incomplete = new TreeSet<>();
         runState.track(() -> {
@@ -350,7 +350,7 @@ class TradingService {
     }
 
     private void runOpenPlace(List<BatchContext> contexts, LocalDate tradeDate) throws InterruptedException {
-        // 시작 기록 — 같은 날짜 이전 실행(관리자 runNow 등)이 남긴 DONE을 덮어써, 이 배치가 중단되면 재개 대상이 되게 한다
+        // 시작 기록 — 같은 날짜 이전 실행(관리자 수동 실행 등)이 남긴 DONE을 덮어써, 이 배치가 중단되면 재개 대상이 되게 한다
         checkpoint(TradingBatchJob.OPEN, tradeDate, TradingBatchPhase.STARTED);
         // 조기 반환도 DONE 기록 — "체크포인트 행 없음 = 미실행"이 성립해야 재개 판정이 예약 누락을 구분한다
         if (contexts.isEmpty()) {

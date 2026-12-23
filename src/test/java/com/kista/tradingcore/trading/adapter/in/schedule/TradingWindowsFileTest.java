@@ -1,6 +1,7 @@
 package com.kista.tradingcore.trading.adapter.in.schedule;
 
 import com.kista.shared.platform.time.TimeZones;
+import com.kista.tradingcore.trading.domain.model.TradingBatchStep;
 import org.junit.jupiter.api.Test;
 
 import java.io.IOException;
@@ -70,8 +71,8 @@ class TradingWindowsFileTest {
                     // 재시도 자체는 이 시점 뒤 매시 :05에 reconcile이 예약해 돈다(비DST 정규장이면 07:05 — 창 밖). 거기서 실패하면
                     // 다음 시각에 다시 시도하므로 데이터 손실은 없고, 재시도는 매시간 끝없이 이어질 수 있어 창을 늘려 덮지 않는다
                     assertCovered("마감 " + closeKst,
-                            closeKst.minus(TradingCloseScheduler.ORDER_MARGIN).minus(GUARD_LEAD),
-                            closeKst.plus(TradingCloseScheduler.REPORT_RETRY_AFTER));
+                            closeKst.minus(TradingBatchStep.ORDER_MARGIN).minus(GUARD_LEAD),
+                            closeKst.plus(TradingBatchScheduler.REPORT_RETRY_AFTER));
                 }
             }
         }

@@ -5,8 +5,7 @@ import com.kista.api.benchmark.adapter.in.schedule.KbLandPriceIndexScheduler;
 import com.kista.api.benchmark.adapter.in.schedule.MarketIndexPriceSyncScheduler;
 import com.kista.api.ops.application.event.AdminActionPerformedEvent;
 import com.kista.api.ops.domain.model.AuditAction;
-import com.kista.tradingcore.trading.adapter.in.schedule.TradingCloseScheduler;
-import com.kista.tradingcore.trading.adapter.in.schedule.TradingOpenScheduler;
+import com.kista.tradingcore.trading.adapter.in.schedule.TradingBatchScheduler;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import lombok.RequiredArgsConstructor;
@@ -40,8 +39,7 @@ public class AdminSchedulerController {
     private final KbLandHousingBenchmarkScheduler kbLandScheduler;
     private final KbLandPriceIndexScheduler kbLandPriceIndexScheduler;
     private final MarketIndexPriceSyncScheduler marketIndexPriceSyncScheduler; // ETF 지수 종가 동기화
-    private final TradingOpenScheduler openScheduler; // 개장 매매 수동 실행
-    private final TradingCloseScheduler closeScheduler; // 마감 매매 수동 실행
+    private final TradingBatchScheduler tradingBatchScheduler; // 개장·마감 매매 수동 실행
     private final ApplicationEventPublisher eventPublisher; // 수동 트리거 감사 기록 — ops가 받아 저장
 
     private interface InterruptibleAction {
@@ -93,7 +91,7 @@ public class AdminSchedulerController {
     @PostMapping("/open")
     @ResponseStatus(HttpStatus.ACCEPTED)
     public void triggerOpen(@AuthenticationPrincipal UUID adminId) {
-        triggerAsync(adminId, "open", "개장 스케쥴러", openScheduler::runNow);
+        triggerAsync(adminId, "open", "개장 스케쥴러", tradingBatchScheduler::runOpenNow);
     }
 
     // 개장·마감 모두 실행 창 밖이면 실행 단계에서 조용히 거부하고 관리자 알림만 보낸다 — 응답은 항상 202(CQ-60 현행 유지)
@@ -101,6 +99,6 @@ public class AdminSchedulerController {
     @PostMapping("/close")
     @ResponseStatus(HttpStatus.ACCEPTED)
     public void triggerClose(@AuthenticationPrincipal UUID adminId) {
-        triggerAsync(adminId, "close", "마감 스케쥴러", closeScheduler::runNow);
+        triggerAsync(adminId, "close", "마감 스케쥴러", tradingBatchScheduler::runCloseNow);
     }
 }

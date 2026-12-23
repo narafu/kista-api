@@ -23,7 +23,7 @@ class SchedulerNotifierTradingJobsTest {
     private static final Pattern LITERAL_JOB = Pattern.compile("(?:jobRunner\\.run|runBatch)\\(\\s*\"([^\"]+)\"");
     private static final Pattern ANY_JOB_CALL = Pattern.compile("jobRunner\\.run\\(");
     private static final Pattern INJECTED_RUNNER = Pattern.compile("SchedulerJobRunner\\s+(\\w+)\\s*[;,)]"); // 필드·생성자 파라미터 선언
-    private static final int DYNAMIC_NAME_CALLS = 1; // TradingCloseScheduler.runBatch(name, ...) 한 곳 — 이름은 runBatch 리터럴로 수집된다
+    private static final int DYNAMIC_NAME_CALLS = 1; // TradingBatchScheduler.runBatch(name, ...) 한 곳 — 이름은 runBatch 리터럴로 수집된다
 
     @Test
     void 필터는_trading_core_잡_이름과_정확히_같다() {
