@@ -106,7 +106,7 @@ class TradingPriceFetcher {
 
         // 현재가·전일종가 실패를 한 메시지로 통지 — 해당 없는 부분은 생략
         List<String> parts = new ArrayList<>();
-        currentFailureMessage(currents, "현재가 조회 실패").ifPresent(parts::add);
+        currentFailureMessage(currents).ifPresent(parts::add);
         if (!prevFailed.isEmpty()) parts.add(names(prevFailed) + " 전일종가 조회 실패(현재가로 대체)");
         publishAlert(parts);
 
@@ -117,17 +117,6 @@ class TradingPriceFetcher {
     PrivacyTradeBase privacyBaseFor(List<BatchContext> contexts, LocalDate kstTradeDate) {
         boolean hasPrivacy = contexts.stream().anyMatch(c -> c.strategy().requiresPrivacyBase());
         return hasPrivacy ? privacyTradePort.findTodayTrade(kstTradeDate).orElse(null) : null;
-    }
-
-    // 증권사 접수 직전 계좌별 현재가 재조회 — prevClose는 필요 없다(cap 판단은 현재가만 사용)
-    Map<PriceKey, BigDecimal> reloadPlacementPrices(List<TradingCandidatePlanner.CycleState> states) throws InterruptedException {
-        List<AccountPrices> currents = fetchPerAccount(states.stream().map(TradingCandidatePlanner.CycleState::ctx).toList());
-        // 시작 조회와 다른 문구 — 같은 장애가 같은 문장으로 두 번 오지 않게, 이 실패는 배치 시작가로 접수된다는 것을 밝힌다
-        currentFailureMessage(currents, "접수 직전 현재가 재조회 실패(배치 시작가로 접수)").ifPresent(message -> publishAlert(List.of(message)));
-        Map<PriceKey, BigDecimal> prices = new HashMap<>();
-        currents.forEach(account -> account.prices().forEach((ticker, price) ->
-                prices.put(new PriceKey(account.accountId(), ticker), price)));
-        return prices;
     }
 
     // 전일종가만 필요한 경우 (매매 미리보기 배치) — 공용 시세의 지금 기준 마지막 확정 종가
@@ -226,8 +215,8 @@ class TradingPriceFetcher {
         }
     }
 
-    // 현재가 실패 문구 — "<label>: 계좌 N개 [SOXL, TQQQ]", 실패 없으면 empty
-    private static Optional<String> currentFailureMessage(Collection<AccountPrices> currents, String label) {
+    // 현재가 실패 문구 — "현재가 조회 실패: 계좌 N개 [SOXL, TQQQ]", 실패 없으면 empty
+    private static Optional<String> currentFailureMessage(Collection<AccountPrices> currents) {
         Set<StrategyTicker> failedTickers = new LinkedHashSet<>();
         int failedAccounts = 0;
         for (AccountPrices account : currents) {
@@ -237,7 +226,7 @@ class TradingPriceFetcher {
             failedTickers.addAll(failed);
         }
         if (failedAccounts == 0) return Optional.empty();
-        String message = label + ": 계좌 " + failedAccounts + "개 " + names(failedTickers);
+        String message = "현재가 조회 실패: 계좌 " + failedAccounts + "개 " + names(failedTickers);
         // 어느 계좌도 가격을 하나도 못 받은 날은 가격이 필요한 전략이 하나도 주문하지 않는다 — 배치는 정상 완료로 끝나므로 알림에서 드러낸다
         // 계좌마다 일부 종목만 빠진 날은 나머지 전략이 주문하므로 해당하지 않는다
         return Optional.of(currents.stream().allMatch(account -> account.prices().isEmpty()) ? message + " — 재조회 후에도 모든 계좌 실패" : message);

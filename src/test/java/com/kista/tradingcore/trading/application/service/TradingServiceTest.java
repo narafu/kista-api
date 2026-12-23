@@ -415,9 +415,6 @@ class TradingServiceTest {
                 .build();
 
         stubStartSnapshots(ACCOUNT_REF, Map.of(StrategyTicker.SOXL, new PriceSnapshot(startPrice, prevClose))); // 시작가+전일종가
-        // 접수 직전 재조회 — 시작가와 동일값으로 스텁해 기존 캡 판단 결과를 그대로 유지
-        when(tossPricePort.currentPrices(eq(ACCOUNT_REF), anyCollection()))
-                .thenReturn(Map.of(StrategyTicker.SOXL, startPrice));
         lenient().when(marketData.confirmedBars(anyCollection(), any(LocalDate.class)))
                 .thenReturn(bars(Map.of(StrategyTicker.SOXL, PRICE))); // 종가
         when(marketCalendarPort.isMarketOpen(any())).thenReturn(true);
@@ -444,7 +441,7 @@ class TradingServiceTest {
         verify(marketCalendarPort).isMarketOpen(any());
         verify(cycleHistoryPort, times(2)).findLatestOneByStrategyId(STRATEGY.id()); // 계획 + 리포트 잔고 재조립 각 1회
         verify(marketData).closesBefore(anyCollection(), any(LocalDate.class)); // 전일종가(Phase A) 1회
-        verify(tossPricePort, times(2)).currentPrices(eq(ACCOUNT_REF), anyCollection()); // 시작가(Phase A) + 접수 직전 재조회(Placement) 각 1회
+        verify(tossPricePort).currentPrices(eq(ACCOUNT_REF), anyCollection()); // 현재가는 배치당 1회 — 접수도 이 가격을 쓴다
         verify(marketData).confirmedBars(anyCollection(), any(LocalDate.class));         // 종가(PostClose) 1회
         verify(orderPort).saveAll(anyList());
         verify(orderPort, atLeastOnce()).findPlannedByCycleAndDate(eq(STRATEGY_CYCLE.id()), any());
@@ -1084,8 +1081,7 @@ class TradingServiceTest {
     }
 
     // Task 4: AT_OPEN 접수 경로(placeOpen)도 AT_CLOSE 접수(placeAll)와 동일한 BUY cap 정책을 적용해야 한다.
-    // 시나리오: 최초 계획 시점(currentPrice=100.00, cap=105.00)엔 사다리 BUY(90.00)가 cap 이하라 그대로 PLANNED 저장되지만,
-    // 개장 대기 이후 재조회한 최신가(80.00)로 cap이 84.00까지 좁아져 저장돼 있던 90.00 주문이 새로 cap을 초과하게 된다.
+    // 시나리오: 앞선 실행이 높은 가격에서 저장한 PLANNED BUY(90.00)가 남아 있고, 이번 배치의 현재가(80.00)로는 cap이 84.00이라 초과한다.
     // 이 staleness를 orderExecutor.placeAtOpenOrders()의 AT_OPEN 스코프 보정(capVrIfNeededAtOpen)이 잡아야 한다
     // (수정 전에는 placeGiven()이 캡 보정 없이 그대로 접수해 89.00 초과 주문이 그대로 증권사에 나갔다).
     @Test
@@ -1114,13 +1110,7 @@ class TradingServiceTest {
                 10, 52, 26, 10, new BigDecimal("0.75"), 52, 26, new BigDecimal("0.75"));
 
         when(marketCalendarPort.isMarketOpen(any())).thenReturn(true);
-        // 계획 시점 시작가=100.00 → cap=105.00 (사다리 BUY 90.00은 이 시점엔 cap 이하 — prepareForAllocation 무보정)
-        stubStartSnapshots(ACCOUNT_REF, Map.of(StrategyTicker.TQQQ, new PriceSnapshot(new BigDecimal("100.00"), new BigDecimal("95.00"))));
-        // 개장 대기 이후 재조회한 최신가=80.00 → cap=84.00으로 좁아짐 (Task 3 reloadPlacementPrices와 동일 메커니즘)
-        // 첫 호출은 배치 시작 스냅샷(100.00), 두 번째가 접수 직전 재조회(80.00)
-        when(tossPricePort.currentPrices(eq(ACCOUNT_REF), anyCollection()))
-                .thenReturn(Map.of(StrategyTicker.TQQQ, new BigDecimal("100.00")))
-                .thenReturn(Map.of(StrategyTicker.TQQQ, new BigDecimal("80.00")));
+        stubStartSnapshots(ACCOUNT_REF, Map.of(StrategyTicker.TQQQ, new PriceSnapshot(new BigDecimal("80.00"), new BigDecimal("95.00")))); // cap=84.00
         when(cycleHistoryPort.findLatestOneByStrategyId(vr.id())).thenReturn(Optional.of(vrHistory));
         when(cycleHistoryPort.findFirstOne(vrCycle.id())).thenReturn(Optional.of(vrOpening));
         when(strategyCycleVrPort.findByCycleId(vrCycle.id())).thenReturn(Optional.of(cycleVr));
@@ -1128,7 +1118,7 @@ class TradingServiceTest {
                 .thenReturn(Optional.of(vrDetail));
         when(orderPort.sumFilledBuyAmountByCycleId(vrCycle.id())).thenReturn(BigDecimal.ZERO);
 
-        // 사다리 BUY 원본: 90.00 — 계획 시점 cap(105.00) 이하라 그대로 PLANNED 저장됨
+        // 사다리 BUY 원본: 90.00 — 앞선 실행이 같은 leg를 이미 저장해 이번 계획에서는 새로 만들지 않는다
         Order originalBuy = anOrder()
                 .id(null)
                 .accountId(null)
@@ -1156,7 +1146,9 @@ class TradingServiceTest {
                 .timing(OrderTiming.AT_OPEN)
                 .quantity(BigDecimal.valueOf(1))
                 .price(new BigDecimal("90.00"))
-                .build();
+                .build()
+                .withLeg("TEST_VR_LADDER_BUY_STALE");
+        when(orderPort.findPlannedOrPlacedByCycleAndDate(eq(vrCycle.id()), any())).thenReturn(List.of(stalePlanned));
 
         // AT_OPEN 스코프 보정(capVrIfNeededAtOpen)의 재산정 결과 — cap(84.00)로 재산정된 사다리
         Order cappedTemplate = anOrder()
@@ -1197,12 +1189,13 @@ class TradingServiceTest {
         service.placeOpen(List.of(new BatchContext(vr, vrCycle, ACCOUNT, USER)), OPEN_TRADE_DATE);
 
         // 접수 전 AT_OPEN 스코프 캡 재산정이 새 cap(84.00)으로 호출됐는지 확인 — stale 90.00 주문을 잡아낸 증거
-        // 총액 증가라 원장 예산 요청(1차)·반영(2차)으로 2회 재산정
-        verify(vrStrategy, times(2)).buildCappedBuyOrders(any(VrPosition.class), eq(StrategyTicker.TQQQ), any(LocalDate.class), eq(new BigDecimal("84.00")));
+        // 계획 1회 + 접수(총액 증가라 원장 예산 요청 1차·반영 2차) 2회 재산정
+        verify(vrStrategy, times(3)).buildCappedBuyOrders(any(VrPosition.class), eq(StrategyTicker.TQQQ), any(LocalDate.class), eq(new BigDecimal("84.00")));
+        verify(tossPricePort).currentPrices(eq(ACCOUNT_REF), anyCollection()); // 접수 직전 재조회 없음
         // stale 주문은 CANCELLED
         verify(orderPort).cancelPlanned(staleBuyId);
-        // 최초 계획 저장(saveAll #1) + 보정 재저장(saveAll #2) — 총 2회
-        verify(orderPort, times(2)).saveAll(anyList());
+        // 계획은 새 주문을 만들지 않고, 접수 재캡이 보정 주문을 한 번 저장한다
+        verify(orderPort).saveAll(anyList());
         // 최종 접수는 반드시 보정된(84.00) 주문으로 수행 — stale 90.00 주문은 접수되지 않음
         verify(brokerOrderPort).place(eq(instructionOf(cappedPlanned)), eq(ACCOUNT_REF));
         verify(brokerOrderPort, never()).place(eq(instructionOf(stalePlanned)), any());
@@ -2228,8 +2221,8 @@ class TradingServiceTest {
     // ── executeBatch 테스트 ────────────────────────────────────────────────────
 
     @Test
-    void executeBatch_fetchesPricesThreeTimes_startPlacementAndClose_notPerCycle() throws InterruptedException {
-        // 두 전략이 같은 ticker → currentPrices() 2회(시작가, 접수 직전 재조회), 확정 일봉 confirmedBars() 1회(종가)
+    void executeBatch_fetchesPricesTwice_startAndClose_notPerCycle() throws InterruptedException {
+        // 두 전략이 같은 ticker → currentPrices() 1회(계획·접수 공용), 확정 일봉 confirmedBars() 1회(종가)
         Strategy strategy2 = aStrategy().accountId(ACCOUNT.id()).build();
         StrategyCycle cycle2 = aStrategyCycle()
                 .strategyId(strategy2.id())
@@ -2267,18 +2260,18 @@ class TradingServiceTest {
         ), TODAY);
 
         verify(marketData).closesBefore(anyCollection(), any(LocalDate.class)); // 전일종가(Phase A) 1회
-        verify(tossPricePort, times(2)).currentPrices(eq(ACCOUNT_REF), anyCollection()); // 시작가(Phase A) + 접수 직전 재조회(Placement) 각 1회 — ticker당 1회, 사이클별 아님
+        verify(tossPricePort).currentPrices(eq(ACCOUNT_REF), anyCollection()); // 배치당 1회 — 사이클별·접수 직전 재조회 없음
         verify(marketData).confirmedBars(anyCollection(), any(LocalDate.class));         // 종가(PostClose) 1회
     }
 
     @Test
-    void executeBatch_placementCapUsesRefreshedPrice_notStaleStartPrice() throws InterruptedException {
-        // 계획 시점 시작가는 높게(cap 미초과) 두고, 접수 직전 재조회 가격은 낮게(cap 초과) 둬서
-        // BUY cap 보정이 대기 전 startPrice가 아닌 대기 후 재조회 가격 기준으로 수행됨을 검증한다.
-        BigDecimal startPrice = new BigDecimal("50.00");       // 계획 시점 시작가 — cap 52.50, 초과 없음
+    void executeBatch_placementCapUsesBatchPrice_withoutRefetch() throws InterruptedException {
+        // 앞선 실행이 저장한 BUY가 남아 있는 재실행 — 접수 단계의 재캡이 그 주문을 배치 가격으로 다시 본다.
+        // 두 번째 조회 가격을 다르게 둬 접수가 배치 시작 때 읽은 가격만 쓰는지 본다
+        BigDecimal startPrice = new BigDecimal("10.00");       // 배치 시작 때 읽은 현재가 — cap 10.50
         BigDecimal prevClose = new BigDecimal("45.00");
-        BigDecimal placementPrice = new BigDecimal("10.00");   // 접수 직전 재조회 가격 — cap 10.50
-        BigDecimal plannedBuyPrice = new BigDecimal("40.00");  // startPrice cap은 통과하지만 placementPrice cap은 초과
+        BigDecimal laterPrice = new BigDecimal("50.00");       // 다시 읽으면 나올 가격 — cap 52.50이라 보정이 없어진다
+        BigDecimal plannedBuyPrice = new BigDecimal("40.00");
 
         Order template = anOrder()
                 .id(null)
@@ -2297,7 +2290,8 @@ class TradingServiceTest {
                 .tradeDate(LocalDate.now(FIXED))
                 .quantity(BigDecimal.valueOf(1))
                 .price(plannedBuyPrice)
-                .build();
+                .build()
+                .withLeg("TEST_REFRESH_BUY");
         Order placedOrder = anOrder()
                 .id(null)
                 .accountId(null)
@@ -2310,10 +2304,9 @@ class TradingServiceTest {
                 .build();
 
         stubStartSnapshots(ACCOUNT_REF, Map.of(StrategyTicker.SOXL, new PriceSnapshot(startPrice, prevClose)));
-        // 첫 호출은 배치 시작 스냅샷(startPrice), 두 번째가 접수 직전 재조회(placementPrice)
         when(tossPricePort.currentPrices(eq(ACCOUNT_REF), anyCollection()))
                 .thenReturn(Map.of(StrategyTicker.SOXL, startPrice))
-                .thenReturn(Map.of(StrategyTicker.SOXL, placementPrice));
+                .thenReturn(Map.of(StrategyTicker.SOXL, laterPrice));
         lenient().when(marketData.confirmedBars(anyCollection(), any(LocalDate.class)))
                 .thenReturn(bars(Map.of(StrategyTicker.SOXL, PRICE)));
         when(marketCalendarPort.isMarketOpen(any())).thenReturn(true);
@@ -2321,7 +2314,7 @@ class TradingServiceTest {
         when(infiniteStrategy.buildOrders(any(InfinitePosition.class), any(LocalDate.class)))
                 .thenReturn(List.of(template.toPlanned()));
         when(orderPort.findPlannedOrPlacedByCycleAndDate(eq(STRATEGY_CYCLE.id()), any(LocalDate.class)))
-                .thenReturn(List.of());
+                .thenReturn(List.of(planned));
         when(orderPort.findPlannedByCycleAndDate(eq(STRATEGY_CYCLE.id()), any(LocalDate.class)))
                 .thenReturn(List.of(planned));
         when(brokerOrderPort.place(any(), eq(ACCOUNT_REF))).thenReturn(brokerResult(placedOrder.externalOrderId()));
@@ -2329,10 +2322,9 @@ class TradingServiceTest {
 
         service.placeClose(List.of(new BatchContext(STRATEGY, STRATEGY_CYCLE, ACCOUNT, USER)), TODAY);
 
-        // 시작 스냅샷 1회 + ticker당 접수 직전 재조회 1회
-        verify(tossPricePort, times(2)).currentPrices(eq(ACCOUNT_REF), anyCollection());
-        // cap 보정이 시작가(50.00×1.05=52.50)가 아닌 재조회된 현재가(10.00×1.05=10.50) 기준으로 수행됨
-        verify(infiniteStrategy).buildCappedBuyOrders(any(), any(), anyList(), eq(new BigDecimal("10.50")));
+        verify(tossPricePort).currentPrices(eq(ACCOUNT_REF), anyCollection());
+        // 10.00 × 1.05 — 계획 1회 + 접수 재캡 1회(접수가 laterPrice를 쓰면 캡을 넘지 않아 1회로 준다)
+        verify(infiniteStrategy, times(2)).buildCappedBuyOrders(any(), any(), anyList(), eq(new BigDecimal("10.50")));
     }
 
     @Test

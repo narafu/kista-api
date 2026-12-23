@@ -505,7 +505,7 @@ class InfiniteStrategyTypeTest {
     @Test
     @DisplayName("buildCappedBuyOrders 재진입(입력에 correction leg 3건 혼입): base 1건만 재산정 대상, correction은 무시하고 새로 생성")
     void buildCappedBuyOrders_reentrantWithExistingCorrectionLegs_ignoresThemAndRecalculatesBaseOnly() {
-        // 동일 close 배치 내에서 접수 직전 재조회 가격이 최초 계산 시점보다 한 번 더 하락해
+        // 앞선 실행이 주문을 저장한 뒤 재실행 때 가격이 한 번 더 하락해
         // 이미 캡+correction 4건이 저장된 상태로 capIfNeeded가 재호출되는 시나리오.
         // correction leg가 buy②(기준가)로 오인되면 안 되고, base 1건만 재산정 대상이어야 한다.
         InfinitePosition position = lateStagePosition(200, "10000");

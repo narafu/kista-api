@@ -275,14 +275,11 @@ class TradingService {
     // 계좌 사이는 병렬, 같은 계좌 안은 Strategy.PLACEMENT_ORDER(P → 무한매수법 → VR → DCA → 등록순)대로 차례로 접수한다
     // — 예수금·보유 수량이 모자라면 앞선 전략이 먼저 접수되도록 순서를 고정한다
     private void placeAll(List<TradingCandidatePlanner.CycleState> states, LocalDate today) throws InterruptedException {
-        // 접수 직전 접수 대상의 현재가를 계좌별로 다시 조회한다 — 계좌당 1회 조회(같은 계좌 전략끼리 공유)
-        // BUY cap 판단은 계획 시점(startPrice)보다 여기서 재조회한 최신가를 우선 사용한다
-        Map<PriceKey, BigDecimal> placementPrices = priceFetcher.reloadPlacementPrices(states);
         // groupKey=계좌 id — 계좌당 태스크 1개라 계좌 안은 순차, 다른 계좌는 완전 병렬
         List<TradingParallelRunner.Task<Void>> tasks = byAccountInPlacementOrder(states).entrySet().stream()
                 .map(entry -> new TradingParallelRunner.Task<Void>(entry.getKey(), () -> {
                     for (TradingCandidatePlanner.CycleState state : entry.getValue()) {
-                        placeOne(state, placementPrices, today);
+                        placeOne(state, today);
                     }
                     return Optional.empty();
                 }))
@@ -304,14 +301,11 @@ class TradingService {
     }
 
     // 한 전략 접수 — 실패는 그 전략만 격리하고 같은 계좌의 다음 전략은 이어서 접수한다
-    private void placeOne(TradingCandidatePlanner.CycleState state, Map<PriceKey, BigDecimal> placementPrices, LocalDate today) throws InterruptedException {
+    private void placeOne(TradingCandidatePlanner.CycleState state, LocalDate today) throws InterruptedException {
         batchGuard.runSafely("증권사 접수", state.ctx(), () -> {
-            // 재조회 실패(그 계좌·종목 키 누락)일 때만 같은 계좌의 시작가로 폴백
-            BigDecimal placementPrice = Optional.ofNullable(placementPrices.get(PriceKey.of(state.ctx())))
-                    .orElse(state.startPrice());
             orderExecutor.placeOrders(today,
                     state.ctx().account(), state.ctx().currentCycle(),
-                    placementPrice, state.planState(), state.ctx().strategy());
+                    state.startPrice(), state.planState(), state.ctx().strategy());
             return null;
         });
     }
@@ -403,16 +397,12 @@ class TradingService {
                 .toList();
         if (placeableStates.isEmpty()) return;
 
-        // 계획 뒤 접수 대상의 현재가를 계좌별로 다시 조회한다(AT_CLOSE 접수 placeAll과 같은 함수 — 14 T7에서 지운다)
-        Map<PriceKey, BigDecimal> placementPrices = priceFetcher.reloadPlacementPrices(placeableStates);
         // 전체를 한 스레드에서 차례로 접수한다 — PLACEMENT_ORDER 정렬 한 번으로 계좌 안 순서가 마감 접수와 같아진다
         for (TradingCandidatePlanner.CycleState state : inPlacementOrder(placeableStates)) {
             batchGuard.runSafely("개장 주문 접수", state.ctx(), () -> {
-                BigDecimal placementPrice = Optional.ofNullable(placementPrices.get(PriceKey.of(state.ctx())))
-                        .orElse(state.startPrice());
                 // 개장 시점에는 AT_OPEN 슬롯의 PLANNED 주문만 즉시 증권사에 접수한다 — BUY cap 보정은 orderExecutor가 AT_OPEN 스코프로 적용
                 orderExecutor.placeAtOpenOrders(tradeDate, state.ctx().account(), state.ctx().currentCycle(),
-                        placementPrice, state.planState(), state.ctx().strategy());
+                        state.startPrice(), state.planState(), state.ctx().strategy());
                 return null;
             });
         }

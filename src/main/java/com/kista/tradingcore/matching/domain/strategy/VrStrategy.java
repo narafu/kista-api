@@ -108,8 +108,8 @@ public class VrStrategy {
         return buildBuyLadder(position, ticker, tradeDate, null);
     }
 
-    // 접수 직전 가격 캡 보정 — VrCycleOrderStrategy.capBuyOrders()가 최신 현재가 기준 cap으로 사다리를 다시 만든다
-    // position은 plan() 시점과 동일 스냅샷(pool·poolUsed·holdings 등) 재사용, cap만 최신 가격 기준으로 교체
+    // 접수 직전 가격 캡 보정 — VrCycleOrderStrategy.capBuyOrders()가 배치 현재가 기준 cap으로 사다리를 다시 만든다
+    // position은 plan() 시점과 동일 스냅샷(pool·poolUsed·holdings 등) 재사용, cap만 배치 현재가 기준으로 교체
     // 주의: 사다리(LIMIT+AT_OPEN) 전용 재산정이다 — bootstrap(LOC+AT_CLOSE, PriceCapPolicy.capFor) 주문에는
     // 호출하면 안 된다. bootstrap은 value=0인 경우이므로 lowerBand=0 → buyPrice(m)=0이 되어 사다리 공식이
     // 무의미해지고, bootstrap 자체의 캡 가격이 통째로 손실된다. 호출측(BuyOrderPriceCapper)이

@@ -74,12 +74,6 @@ class TradingPriceFetcherTest {
         return ctx;
     }
 
-    private static TradingCandidatePlanner.CycleState state(BatchContext ctx) {
-        TradingCandidatePlanner.CycleState st = mock(TradingCandidatePlanner.CycleState.class);
-        when(st.ctx()).thenReturn(ctx);
-        return st;
-    }
-
     private String singleAlertMessage() {
         ArgumentCaptor<TradingErrorEvent> captor = ArgumentCaptor.forClass(TradingErrorEvent.class);
         verify(eventPublisher, times(1)).publishEvent(captor.capture());
@@ -216,22 +210,6 @@ class TradingPriceFetcherTest {
         assertThat(singleAlertMessage())
                 .contains("현재가 조회 실패: 계좌 1개 [SOXL]")
                 .contains("[TQQQ] 전일종가 조회 실패(현재가로 대체)");
-    }
-
-    @Test
-    @DisplayName("접수 직전 재조회도 계좌별이다")
-    void 접수_직전_재조회도_계좌별이다() throws Exception {
-        when(pricePort.currentPrices(accountA.brokerRef(), List.of(StrategyTicker.SOXL))).thenReturn(Map.of(StrategyTicker.SOXL, P_A));
-        when(pricePort.currentPrices(accountB.brokerRef(), List.of(StrategyTicker.SOXL))).thenReturn(Map.of());
-
-        Map<PriceKey, BigDecimal> prices = priceFetcher.reloadPlacementPrices(List.of(
-                state(ctx(accountA, StrategyTicker.SOXL)), state(ctx(accountB, StrategyTicker.SOXL))));
-
-        assertThat(prices).containsOnlyKeys(new PriceKey(accountA.id(), StrategyTicker.SOXL))
-                .containsEntry(new PriceKey(accountA.id(), StrategyTicker.SOXL), P_A);
-        verify(pricePort, times(3)).currentPrices(any(), any()); // A 1회 + B 1회 + 빠진 B 재조회 1회
-        // 시작 조회와 다른 문구 — 같은 장애가 같은 문장으로 두 번 오지 않는다
-        assertThat(singleAlertMessage()).contains("접수 직전 현재가 재조회 실패(배치 시작가로 접수): 계좌 1개 [SOXL]");
     }
 
     @Test
