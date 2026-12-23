@@ -7,6 +7,9 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.web.servlet.FilterRegistrationBean;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.security.authorization.AuthenticatedAuthorizationManager;
+import org.springframework.security.authorization.AuthorityAuthorizationManager;
+import org.springframework.security.authorization.AuthorizationManagers;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configuration.EnableWebSecurity;
 import org.springframework.security.config.annotation.web.configurers.AbstractHttpConfigurer;
@@ -33,7 +36,7 @@ public class SecurityConfig {
     private final InternalTokenAuthFilter internalTokenFilter;
 
     // 규칙은 첫 매치 우선이라 순서가 인가 결과를 결정한다:
-    // 공통 permitAll → /api/internal/** → /api/admin/** → 셸 기여 정책(SecurityRoutePolicy) → anyRequest().authenticated().
+    // 공통 permitAll → /api/internal/** → /api/admin/** → 셸 기여 정책(SecurityRoutePolicy) → anyRequest() 로그인+승인.
     // 셸 정책을 내부/관리자 규칙 뒤에 두어, 정책이 실수로 /api/admin/**·/api/internal/**을 permitAll로 뚫는 사고를 구조적으로 막는다
     // (root 셸의 기존 라우트는 어느 것도 이 두 경로와 겹치지 않아 순서 변경이 기존 인가 결과를 바꾸지 않는다)
     @Bean
@@ -53,7 +56,10 @@ public class SecurityConfig {
                     auth.requestMatchers("/api/admin/**").hasRole("ADMIN");
                     // 프로세스 고유 라우트 규칙 — 앱셸(root web)이 SecurityRoutePolicy 빈으로 기여, 없으면 빈 스트림
                     policies.orderedStream().forEach(policy -> policy.contribute(auth));
-                    auth.anyRequest().authenticated();
+                    // 승인되지 않은 계정(UNAPPROVED)은 정책이 따로 연 경로 말고는 403 — 새 경로도 기본이 승인 필요다
+                    auth.anyRequest().access(AuthorizationManagers.allOf(
+                            AuthenticatedAuthorizationManager.authenticated(),
+                            AuthorizationManagers.not(AuthorityAuthorizationManager.hasAuthority(JwtAuthFilter.UNAPPROVED))));
                 })
                 // 실행 순서는 JwtAuthFilter → InternalTokenAuthFilter다(아래 두 줄이 jwt를 internal 앞에 끼운다).
                 // 내부 호출은 Bearer 없이 와서 JWT 필터를 그대로 지나고, 내부 필터는 /api/internal/** 밖에서 건너뛴다

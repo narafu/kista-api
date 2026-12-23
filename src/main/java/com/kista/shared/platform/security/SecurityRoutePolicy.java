@@ -8,7 +8,7 @@ import java.util.List;
 
 // 프로세스 고유 라우트 인가 규칙(permitAll/authenticated)을 앱셸이 SecurityConfig에 기여하는 확장점 —
 // 인프라 leaf(platform.security)가 특정 프로세스에만 있는 경로를 알지 않도록 한다.
-// 기여 규칙은 공통 규칙(/api/internal/**, /api/admin/**) 뒤·anyRequest().authenticated() 앞에 적용된다.
+// 기여 규칙은 공통 규칙(/api/internal/**, /api/admin/**) 뒤·마지막 규칙(로그인+승인) 앞에 적용된다.
 @FunctionalInterface
 public interface SecurityRoutePolicy {
 

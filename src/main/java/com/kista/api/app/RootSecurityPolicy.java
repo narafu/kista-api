@@ -11,9 +11,9 @@ import org.springframework.stereotype.Component;
 import java.util.List;
 
 // root 프로세스(kista-web·kista-worker) 고유 공개/인증 라우트 규칙 — platform.security.SecurityConfig가
-// 공통 규칙(/api/internal/**, /api/admin/**) 뒤에 이 정책을 적용한다. 여기에는 공개 경로만 적는다 —
-// 적지 않은 경로는 SecurityConfig의 anyRequest().authenticated()가 받으므로 규칙 순서에 기대지 않고,
-// /api/auth 아래에 새 핸들러가 생겨도 기본이 인증 필요다.
+// 공통 규칙(/api/internal/**, /api/admin/**) 뒤에 이 정책을 적용한다. 여기에는 공개 경로와 승인 전 사용자가 쓰는 경로만 적는다 —
+// 적지 않은 경로는 SecurityConfig의 마지막 규칙(로그인+승인)이 받으므로 규칙 순서에 기대지 않고,
+// /api/auth 아래에 새 핸들러가 생겨도 기본이 인증·승인 필요다.
 @Component
 public class RootSecurityPolicy implements SecurityRoutePolicy {
 
@@ -34,6 +34,12 @@ public class RootSecurityPolicy implements SecurityRoutePolicy {
         // DevAuthController(local 프로파일 전용) — 그 밖의 프로파일에는 핸들러가 없어 404
         registry.requestMatchers(HttpMethod.POST, "/api/auth/dev-*", "/api/auth/dev-approve/*").permitAll();
         registry.requestMatchers(MARKET, META).permitAll();
+        // 로그인만 하면 되는 경로 — 승인 대기·반려 화면, 로그아웃의 푸시 토큰 정리, 탈퇴가 쓴다. 나머지는 승인된 계정만 쓴다
+        registry.requestMatchers("/api/auth/me").authenticated();
+        registry.requestMatchers(HttpMethod.POST, "/api/auth/approval-requests").authenticated();
+        registry.requestMatchers("/api/settings/telegram").authenticated();
+        registry.requestMatchers(HttpMethod.PATCH, "/api/settings/notification-channel").authenticated();
+        registry.requestMatchers(HttpMethod.DELETE, "/api/fcm/tokens/*").authenticated();
     }
 
     // 로그인·갱신은 넣지 않는다 — 무효 토큰은 계속 401(TOKEN_* body). 로그아웃은 401이면 RT가 DB에 남으므로 넣는다
