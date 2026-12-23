@@ -1,7 +1,7 @@
 # kista-api 배포 일정
 
-- 마지막 갱신: 2026-12-23 10:01 KST
-- 운영(origin/main): 688391a54
+- 마지막 갱신: 2026-12-23 10:25 KST
+- 운영(origin/main): 7195a2aa2
 - 함께 고치는 문서다. 다른 PC의 작업자는 8절 "배포 요청"에 적고, 나머지 절은 api-deploy가 고친다.
 - 공개 저장소다. 계좌, 전략 ID, 보유 수량, 운영 조회 결과, 고치지 않은 결함의 자세한 내용은 적지 않는다.
 
@@ -32,7 +32,7 @@ ui 일정: kista-ui 저장소에서 같은 명령을 실행한다.
 
 | # | 일시 | 상태 | 대상 브랜치 (SHA) | 순서 근거 |
 |---|---|---|---|---|
-| 1 | 12-23(수) 10:17 | 준비됨 | duet/refactor/kbland-weekly-full-index (765111080), duet/fix/kbland-collect-validation (3394ca62d). 슬롯 deploy/1223-kb (7195a2aa2) | 매매와 무관해 먼저 낸다. #9가 앞 브랜치를 품고 있다. |
+| 1 | 12-23(수) 10:17 | 완료 | duet/refactor/kbland-weekly-full-index (765111080), duet/fix/kbland-collect-validation (3394ca62d). 슬롯 deploy/1223-kb (7195a2aa2) | 매매와 무관해 먼저 낸다. #9가 앞 브랜치를 품고 있다. |
 | 1-1 | 12-23(수) 11:17 | 준비됨 | feat/notification-groups의 d61c8e7c3만. 슬롯 deploy/1223-settings (afa870c0f) | #8-0의 선행 커밋이다. |
 | 2 | 12-24(목) 10:17 | 예정 | duet/fix/admin-request-validation (05e6cafab), duet/fix/admin-protection (a161d1623), duet/fix/manual-correction-audit-tx (a32c7f8f5), duet/fix/admin-audit-gaps (9f7112329), duet/fix/privacy-edit-validation (fd5faaafa), duet/refactor/admin-query-simplify (38713e04e) | 같은 관리자 영역이라 한 번에 검증한다. 표의 순서대로 병합한다. 짝 ui가 있다. |
 | 3 | 12-24(목) 14:17 | 예정 | fix/vr-sell-last-rung (21e8e37cb) | 03 없이 단독으로 나갈 수 있다. #11이 품고 있다. |
@@ -93,6 +93,7 @@ api-deploy가 슬롯에서 풀고 별도 검수를 받는다. 미리 풀려고 �
 | 일시 | 내용 | 운영 SHA |
 |---|---|---|
 | 12-23 07:31 | 06 T3 개장 예약 | 688391a54 |
+| 12-23 10:23 | #1 KB Land 수집 | 7195a2aa2 |
 
 ## 8. 배포 요청
 
