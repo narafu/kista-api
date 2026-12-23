@@ -32,17 +32,17 @@ public class AccountController {
     private final Clock clock; // API 키 만료 판정 기준일(KST 오늘) — 테스트에서 Clock.fixed 주입
 
     // 내 계좌 목록 조회 (민감정보 마스킹)
-    @Operation(summary = "내 계좌 목록 조회", description = "[전량형: 사용자의 계좌 수 — 구조적으로 작다] 로그인한 사용자의 전체 계좌 목록 반환. 계좌번호는 마지막 4자리만 노출.")
+    @Operation(summary = "내 계좌 목록 조회", description = "[전량형: 사용자의 계좌 수 — 구조적으로 작다] 로그인한 사용자의 전체 계좌 목록 반환. 계좌번호는 마지막 4자리만 노출하고 accountNo는 항상 null이다(전체 번호는 단건 조회).")
     @ApiResponse(responseCode = "200", description = "조회 성공")
     @GetMapping
     public Items<AccountResponse> list(@AuthenticationPrincipal UUID userId) {
         return Items.of(accountService.listByUser(userId).stream()
-                .map(a -> AccountResponse.from(a, LocalDate.now(clock)))
+                .map(a -> AccountResponse.forList(a, LocalDate.now(clock)))
                 .toList());
     }
 
-    // 내 계좌 단건 조회 (소유권 검증, 목록과 같은 DTO)
-    @Operation(summary = "내 계좌 단건 조회", description = "계좌 ID로 내 계좌 1건 반환. 응답 형식은 목록 항목과 같다.")
+    // 내 계좌 단건 조회 (소유권 검증, 목록과 같은 DTO + 전체 계좌번호)
+    @Operation(summary = "내 계좌 단건 조회", description = "계좌 ID로 내 계좌 1건 반환. 응답 형식은 목록 항목과 같고 전체 계좌번호(accountNo)를 포함한다.")
     @ApiResponses({
             @ApiResponse(responseCode = "200", description = "조회 성공"),
             @ApiResponse(responseCode = "403", description = "내 계좌가 아님"),
