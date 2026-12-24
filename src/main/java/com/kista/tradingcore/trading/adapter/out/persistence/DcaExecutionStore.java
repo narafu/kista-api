@@ -1,7 +1,6 @@
 package com.kista.tradingcore.trading.adapter.out.persistence;
 
 import com.kista.shared.kernel.DcaSkipReason;
-import com.kista.tradingcore.trading.application.port.output.DcaExecutionPort;
 import com.kista.tradingcore.trading.domain.model.DcaExecution;
 import com.kista.tradingcore.trading.domain.model.DcaExecutionFilter;
 import com.kista.tradingcore.trading.domain.model.DcaExecutionPageQuery;
@@ -25,14 +24,14 @@ import java.util.stream.Collectors;
 
 @Component
 @RequiredArgsConstructor(access = AccessLevel.PACKAGE)
-class DcaExecutionPersistenceAdapter implements DcaExecutionPort {
+public class DcaExecutionStore {
 
     private static final int DETAIL_MAX = 500; // detail 컬럼 길이
 
     private final DcaExecutionJpaRepository jpaRepository;
     private final EntityManager entityManager; // 동적 조건 native 조회
 
-    @Override
+    // (strategyId, ruleKey, tradeDate) 최초 1회만 삽입 — 삽입했으면 true, UNIQUE 충돌이면 false
     @Transactional
     public boolean insertIfAbsent(DcaExecution e) {
         // native insert는 @UuidGenerator가 동작하지 않아 Hibernate의 v7 생성기를 직접 사용
@@ -42,19 +41,19 @@ class DcaExecutionPersistenceAdapter implements DcaExecutionPort {
                 e.skipReason() != null ? e.skipReason().name() : null, e.orderId(), e.quantity(), e.referencePrice(), detail) == 1;
     }
 
-    @Override
+    // 접수 거절된 주문의 ORDERED 이력을 SKIPPED로 전이 — status=ORDERED이고 order_id가 같은 행만, 바꿨으면 true
     @Transactional
     public boolean markOrderedSkipped(UUID strategyId, String ruleKey, LocalDate tradeDate, UUID orderId, DcaSkipReason reason, String detail) {
         String d = detail != null && detail.length() > DETAIL_MAX ? detail.substring(0, DETAIL_MAX) : detail;
         return jpaRepository.markOrderedSkipped(strategyId, ruleKey, tradeDate, orderId, reason.name(), d) == 1;
     }
 
-    @Override
+    // 규칙·거래일 단건 조회
     public Optional<DcaExecution> find(UUID strategyId, String ruleKey, LocalDate tradeDate) {
         return jpaRepository.findByStrategyIdAndRuleKeyAndTradeDate(strategyId, ruleKey, tradeDate).map(this::toDomain);
     }
 
-    @Override
+    // 전략×규칙별 최신 회차 1건 (배치 조회) — strategyId → ruleKey → 최신 회차
     public Map<UUID, Map<String, DcaExecution>> findLatestByStrategyIds(Collection<UUID> strategyIds) {
         if (strategyIds.isEmpty()) return Map.of();
         return jpaRepository.findLatestByStrategyIds(strategyIds).stream()
@@ -63,7 +62,7 @@ class DcaExecutionPersistenceAdapter implements DcaExecutionPort {
                         Collectors.toMap(DcaExecution::ruleKey, d -> d)));
     }
 
-    @Override
+    // 회차 이력 keyset 페이지 (trade_date DESC, 현재 버전 규칙 순위 ASC·삭제 규칙은 맨 뒤, id DESC) — 필터 AND 적용
     public List<DcaExecutionRanked> findPage(DcaExecutionPageQuery q) {
         // 규칙 순위 = 전략 현재 버전(규칙이 있는 버전 중 version_no 최대, StrategyDcaDetailPersistenceAdapter와 같은 정의)의 같은 rule_key의 sort_order, 없으면 맨 뒤
         String rank = "COALESCE(cur.sort_order, " + DcaExecutionPageQuery.RANK_REMOVED + ")";

@@ -9,8 +9,7 @@ import com.kista.tradingcore.trading.domain.model.StrategyCycleVrDetail;
 import com.kista.tradingcore.trading.domain.model.StrategyVersion;
 import com.kista.tradingcore.matching.domain.model.StrategyVrDetail;
 import com.kista.tradingcore.trading.application.port.output.CyclePositionPort;
-import com.kista.tradingcore.trading.application.port.output.StrategyCyclePort;
-import com.kista.tradingcore.trading.application.port.output.StrategyCycleVrPort;
+import com.kista.tradingcore.trading.adapter.out.persistence.StrategyCycleStore;
 import com.kista.tradingcore.trading.application.port.output.StrategyVersionPort;
 import com.kista.tradingcore.trading.domain.creation.VrRampParams;
 import lombok.RequiredArgsConstructor;
@@ -31,9 +30,8 @@ import java.util.UUID;
 @RequiredArgsConstructor
 class CycleSnapshotCreator {
 
-    private final StrategyCyclePort strategyCyclePort;
+    private final StrategyCycleStore strategyCycleStore;
     private final CyclePositionPort cyclePositionPort;
-    private final StrategyCycleVrPort strategyCycleVrPort; // VR 사이클 상세 저장
     private final StrategyVersionPort strategyVersionPort; // VR 재설정 시 버전 교체
     private final VrStrategyDetailService vrStrategyDetailService;  // VR 재설정 시 새 버전 상세 저장
     private final Clock clock; // 현재 시각 기준 — 테스트에서 Clock.fixed 주입
@@ -42,7 +40,7 @@ class CycleSnapshotCreator {
     @Transactional
     StrategyCycle createCycleAndSnapshot(UUID strategyId, UUID versionId, BigDecimal seed, BigDecimal price) {
         // 보유 0으로 여는 사이클이라 개장 평가 = 시드
-        StrategyCycle newCycle = strategyCyclePort.save(StrategyCycle.start(strategyId, versionId, seed, seed, LocalDate.now(clock)));
+        StrategyCycle newCycle = strategyCycleStore.save(StrategyCycle.start(strategyId, versionId, seed, seed, LocalDate.now(clock)));
         cyclePositionPort.save(CyclePosition.cycleStartSnapshot(newCycle.id(), seed, price));
         return newCycle;
     }
@@ -66,12 +64,12 @@ class CycleSnapshotCreator {
     StrategyCycle createVrCycleAndSnapshot(VrCycleStart start) {
         // 새 사이클 생성 — 시드(startAmount)는 롤오버 후 예수금과 보유 주식 평가액의 합계
         BigDecimal startAmount = totalAssets(start.postBalance(), start.closingPrice());
-        StrategyCycle newCycle = strategyCyclePort.save(
+        StrategyCycle newCycle = strategyCycleStore.save(
                 StrategyCycle.start(start.strategyId(), start.strategyVersionId(), startAmount, startAmount, start.startDate())); // 개장 평가 = 시작 금액(종가 평가)
         // holdings 승계 스냅샷: 이전 사이클 보유량·평단가·예수금·종가 그대로 기록
         cyclePositionPort.save(CyclePosition.tradeSnapshot(newCycle.id(), start.postBalance(), start.closingPrice()));
         // VR 사이클 상세 저장 — V′·gradient·poolLimitRate·램프 주수 스냅샷
-        strategyCycleVrPort.save(new StrategyCycleVrDetail(newCycle.id(), start.newValue(), start.gradient(), start.poolLimitRate(),
+        strategyCycleStore.saveVrDetail(new StrategyCycleVrDetail(newCycle.id(), start.newValue(), start.gradient(), start.poolLimitRate(),
                 start.rampWeeks()));
         return newCycle;
     }
@@ -80,7 +78,7 @@ class CycleSnapshotCreator {
     // 두 단계가 별도 트랜잭션이면 새 사이클 생성 실패 시 ACTIVE VR 전략에 종료된 사이클만 남는다(재개로도 복구 불가) — VrCycleRolloverService.rollIfDue에서 호출
     @Transactional
     StrategyCycle rolloverVrCycle(UUID endedCycleId, BigDecimal endAmount, LocalDate endDate, VrCycleStart start) {
-        strategyCyclePort.markEnded(endedCycleId, endAmount, endDate);
+        strategyCycleStore.markEnded(endedCycleId, endAmount, endDate);
         return createVrCycleAndSnapshot(start);
     }
 
@@ -98,9 +96,9 @@ class CycleSnapshotCreator {
         long weeks = Objects.requireNonNull(r.weeks(), "시작 전 재설정에는 램프 주수가 필요합니다.");
         StrategyVrDetail newDetail = issueNewVersion(r);
         UUID cycleId = r.currentCycleId();
-        strategyCyclePort.updateStrategyVersion(cycleId, newDetail.strategyVersionId());
+        strategyCycleStore.updateStrategyVersion(cycleId, newDetail.strategyVersionId());
         // 사이클 VR 상세는 PK=cycleId upsert
-        strategyCycleVrPort.save(new StrategyCycleVrDetail(cycleId, r.value(),
+        strategyCycleStore.saveVrDetail(new StrategyCycleVrDetail(cycleId, r.value(),
                 newDetail.gradientAt(weeks), newDetail.poolLimitRateAt(weeks), weeks));
     }
 

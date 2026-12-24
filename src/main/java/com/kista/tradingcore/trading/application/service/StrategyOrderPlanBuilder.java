@@ -15,7 +15,7 @@ import com.kista.tradingcore.broker.adapter.out.marketdata.MarketDataClient;
 import com.kista.shared.kernel.StrategyCapability;
 import com.kista.tradingcore.matching.domain.strategy.CycleOrderStrategy;
 import com.kista.shared.kernel.OrderTiming;
-import com.kista.tradingcore.trading.application.port.output.OrderPort;
+import com.kista.tradingcore.trading.adapter.out.persistence.OrderStore;
 import com.kista.tradingcore.trading.domain.model.BatchContext;
 import com.kista.tradingcore.matching.domain.strategy.PrivacyValuationException;
 import lombok.RequiredArgsConstructor;
@@ -41,7 +41,7 @@ class StrategyOrderPlanBuilder {
     private final PrivacyTradePort privacyTradePort;         // PRIVACY 기준매매표 조회
     private final CycleOrderComputer orderComputer;          // 전략 계산 + 유효성 검증
     private final PrivacyBaseGuard privacyBaseGuard;         // PRIVACY 기준표 장전 점검 (무알림 판정)
-    private final OrderPort orderPort;                       // 회차 판정 전략(DCA)의 당일 기존 주문 조회
+    private final OrderStore orderStore;                       // 회차 판정 전략(DCA)의 당일 기존 주문 조회
     private final DcaPlanInputCollector dcaInputCollector;   // 회차 판정 전략(DCA) 입력 수집 — 부작용 없음
 
     // 계산 결과 — 정상이면 plan non-null, skip이면 skipReason non-null
@@ -82,7 +82,7 @@ class StrategyOrderPlanBuilder {
         // 회차 판정 전략(DCA)은 배치와 같은 수집 경로로 plan 입력을 채운다 — 양 timing 대상, 당일 기존 주문 규칙은 제외(복구 기록은 배치 몫)
         DcaInput dcaInputs = capability.recordsRounds()
                 ? dcaInputCollector.collectForPreview(new BatchContext(strategy, currentCycle, account, null), today,
-                        EnumSet.of(OrderTiming.AT_OPEN, OrderTiming.AT_CLOSE), orderPort.findPlannedOrPlacedByCycleAndDate(currentCycle.id(), today),
+                        EnumSet.of(OrderTiming.AT_OPEN, OrderTiming.AT_CLOSE), orderStore.findPlannedOrPlacedByCycleAndDate(currentCycle.id(), today),
                         balance).inputs()
                 : null;
         CycleOrderStrategy.OrderPlan plan;

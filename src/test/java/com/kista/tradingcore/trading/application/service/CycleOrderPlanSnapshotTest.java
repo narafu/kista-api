@@ -33,11 +33,10 @@ import com.kista.tradingcore.matching.domain.strategy.ReverseInfiniteStrategy;
 import com.kista.tradingcore.matching.domain.strategy.VrCycleOrderStrategy;
 import com.kista.tradingcore.matching.domain.strategy.VrStrategy;
 import com.kista.tradingcore.privacy.domain.model.PrivacyTradeBase;
-import com.kista.tradingcore.trading.application.port.output.CycleCapitalEventPort;
+import com.kista.tradingcore.trading.adapter.out.persistence.StrategyCycleStore;
 import com.kista.tradingcore.trading.application.port.output.CyclePositionInfiniteDetailPort;
 import com.kista.tradingcore.trading.application.port.output.CyclePositionPort;
-import com.kista.tradingcore.trading.application.port.output.OrderPort;
-import com.kista.tradingcore.trading.application.port.output.StrategyCycleVrPort;
+import com.kista.tradingcore.trading.adapter.out.persistence.OrderStore;
 import com.kista.tradingcore.trading.application.port.output.StrategyInfiniteDetailPort;
 import com.kista.tradingcore.trading.application.port.output.StrategyVrDetailPort;
 import com.kista.tradingcore.trading.domain.model.CyclePosition;
@@ -59,7 +58,6 @@ import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
-import static com.kista.tradingcore.support.TradingFixtures.aCyclePosition;
 import static com.kista.tradingcore.support.TradingFixtures.aStrategy;
 import static com.kista.tradingcore.support.TradingFixtures.aStrategyCycle;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -77,10 +75,9 @@ class CycleOrderPlanSnapshotTest {
     @Mock CyclePositionPort cyclePositionPort;
     @Mock CyclePositionInfiniteDetailPort cyclePositionInfiniteDetailPort;
     @Mock StrategyInfiniteDetailPort strategyInfiniteDetailPort;
-    @Mock StrategyCycleVrPort strategyCycleVrPort;
+    @Mock StrategyCycleStore strategyCycleStore;
     @Mock StrategyVrDetailPort strategyVrDetailPort;
-    @Mock OrderPort orderPort;
-    @Mock CycleCapitalEventPort cycleCapitalEventPort;
+    @Mock OrderStore orderStore;
     @Mock MarketDataClient alpaca;
     @Mock MarketCalendarPort marketCalendarPort;
 
@@ -99,7 +96,7 @@ class CycleOrderPlanSnapshotTest {
                         new PrivacyCycleOrderStrategy(new PrivacyStrategy()),
                         new DcaCycleOrderStrategy())),
                 cyclePositionPort, cyclePositionInfiniteDetailPort, strategyInfiniteDetailPort,
-                strategyCycleVrPort, strategyVrDetailPort, orderPort, alpaca, marketCalendarPort, cycleCapitalEventPort);
+                strategyCycleStore, strategyVrDetailPort, orderStore, alpaca, marketCalendarPort);
         lenient().when(cyclePositionInfiniteDetailPort.findLatestByCycleId(any(), anyInt())).thenReturn(List.of());
         lenient().when(strategyInfiniteDetailPort.findByStrategyVersionId(VERSION_ID))
                 .thenReturn(Optional.of(new StrategyInfiniteDetail(VERSION_ID, 20)));
@@ -313,11 +310,11 @@ class CycleOrderPlanSnapshotTest {
                 .startDate(TRADE_DATE.minusDays(4)).build();
         Strategy strategy = aStrategy().id(cycle.strategyId()).accountId(ACCOUNT_ID).type(StrategyType.VR)
                 .ticker(StrategyTicker.TQQQ).build();
-        when(strategyCycleVrPort.findByCycleId(cycle.id()))
+        when(strategyCycleStore.findVrDetail(cycle.id()))
                 .thenReturn(Optional.of(new StrategyCycleVrDetail(cycle.id(), value, 10, bd("0.75"), 0L)));
         when(strategyVrDetailPort.findByStrategyVersionId(VERSION_ID)).thenReturn(Optional.of(new StrategyVrDetail(
                 VERSION_ID, 2, bd("15.00"), 250, 10, 52, 26, 20, bd("1.00"), 26, 26, bd("0.75"))));
-        when(orderPort.sumFilledBuyAmountByCycleId(cycle.id())).thenReturn(bd("120.00"));
+        when(orderStore.sumFilledBuyAmountByCycleId(cycle.id())).thenReturn(bd("120.00"));
         when(cyclePositionPort.findFirstOne(cycle.id())).thenReturn(Optional.of(
                 CyclePosition.cycleStartSnapshot(cycle.id(), bd("1000.00"), bd("20.00"))));
         return computer.compute(balance, ACCOUNT_ID,

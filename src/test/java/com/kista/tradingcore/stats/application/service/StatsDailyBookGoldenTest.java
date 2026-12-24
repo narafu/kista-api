@@ -15,7 +15,6 @@ import com.kista.tradingcore.stats.domain.model.InvestmentPointsResult;
 import com.kista.tradingcore.stats.domain.model.InvestmentPointsScope;
 import com.kista.tradingcore.stats.domain.model.StatsSummary;
 import com.kista.tradingcore.stats.domain.model.StrategyTypeStats;
-import com.kista.tradingcore.trading.application.port.output.CycleCapitalEventPort;
 import com.kista.tradingcore.trading.application.port.output.CyclePositionPort;
 import com.kista.tradingcore.trading.application.port.output.StrategyCyclePort;
 import com.kista.tradingcore.trading.application.port.output.StrategyPort;
@@ -107,17 +106,15 @@ class StatsDailyBookGoldenTest {
             StrategyPort strategyPort = mock(StrategyPort.class);
             StrategyCyclePort strategyCyclePort = mock(StrategyCyclePort.class);
             CyclePositionPort cyclePositionPort = mock(CyclePositionPort.class);
-            CycleCapitalEventPort cycleCapitalEventPort = mock(CycleCapitalEventPort.class);
-            stubPorts(accountPort, strategyPort, strategyCyclePort, cyclePositionPort, cycleCapitalEventPort);
-            stats = new StatsServicesFixture(accountPort, strategyPort, strategyCyclePort, cyclePositionPort,
-                    cycleCapitalEventPort, CLOCK);
+            stubPorts(accountPort, strategyPort, strategyCyclePort, cyclePositionPort);
+            stats = new StatsServicesFixture(accountPort, strategyPort, strategyCyclePort, cyclePositionPort, CLOCK);
             investmentPoints = new InvestmentPointsQueryService(accountPort, strategyPort, stats.ledgerLoader,
                     cyclePositionPort, CLOCK);
         }
 
         // DB 어댑터의 정렬 계약을 흉내 낸다: 사이클 createdAt 오름차순, 스냅샷 createdAt 오름차순(동률은 저장 순서)
         private void stubPorts(AccountPort accountPort, StrategyPort strategyPort, StrategyCyclePort strategyCyclePort,
-                               CyclePositionPort cyclePositionPort, CycleCapitalEventPort cycleCapitalEventPort) {
+                               CyclePositionPort cyclePositionPort) {
             when(accountPort.findByUserId(s.userId)).thenReturn(s.accounts);
             when(accountPort.requireOwnedAccount(any(), any())).thenAnswer(inv -> s.account(inv.getArgument(0)));
             when(strategyPort.findByAccountIds(anyCollection())).thenAnswer(inv -> {
@@ -157,7 +154,7 @@ class StatsDailyBookGoldenTest {
                 }
                 return latest;
             });
-            when(cycleCapitalEventPort.findByCycleIds(anyCollection())).thenAnswer(inv -> {
+            when(strategyCyclePort.findCapitalEvents(anyCollection())).thenAnswer(inv -> {
                 Collection<UUID> ids = inv.getArgument(0);
                 return s.events.stream().filter(e -> ids.contains(e.strategyCycleId())).toList();
             });

@@ -7,11 +7,10 @@ import com.kista.tradingcore.trading.domain.model.CycleRestartPolicy;
 import com.kista.tradingcore.trading.domain.model.CycleRestartInput;
 import com.kista.tradingcore.account.application.port.output.AccountPort;
 import com.kista.tradingcore.trading.application.event.StrategyCapitalChangedEvent;
-import com.kista.tradingcore.trading.application.port.output.CycleCapitalEventPort;
+import com.kista.tradingcore.trading.adapter.out.persistence.StrategyCycleStore;
 import com.kista.tradingcore.trading.application.port.output.CyclePositionPort;
-import com.kista.tradingcore.trading.application.port.output.OrderPort;
-import com.kista.tradingcore.trading.application.port.output.TradingBatchRunPort;
-import com.kista.tradingcore.trading.application.port.output.StrategyCyclePort;
+import com.kista.tradingcore.trading.adapter.out.persistence.OrderStore;
+import com.kista.tradingcore.trading.adapter.out.persistence.TradingBatchRunStore;
 import com.kista.tradingcore.trading.application.port.output.StrategyPort;
 import com.kista.tradingcore.trading.application.service.support.OwnedStrategy;
 import com.kista.tradingcore.trading.domain.model.CycleCapitalEvent;
@@ -46,14 +45,13 @@ class StrategyUpdateWriter {
 
     private final StrategyPort strategyPort;
     private final AccountPort accountPort;
-    private final StrategyCyclePort strategyCyclePort;
+    private final StrategyCycleStore strategyCycleStore;
     private final CyclePositionPort cyclePositionPort;
-    private final CycleCapitalEventPort cycleCapitalEventPort; // 원장 차액 이력 기록
     private final StrategyDetailAssembler detailAssembler;
     private final ApplicationEventPublisher eventPublisher;    // stats 캐시 무효화 이벤트 발행
     private final Clock clock;                                 // 이력 발생 시각·마감 리포트 창 판정 기준
-    private final TradingBatchRunPort batchRunPort;            // 마감 리포트 마커 조회(리포트 창 거절)
-    private final OrderPort orderPort;                         // 오늘 주문 조회(리포트 대상 판정)
+    private final TradingBatchRunStore batchRunStore;            // 마감 리포트 마커 조회(리포트 창 거절)
+    private final OrderStore orderStore;                         // 오늘 주문 조회(리포트 대상 판정)
     private final MarketCalendarPort marketCalendarPort;       // 실제 마감 리포트 시각
     private final StrategyLedgerBudget ledgerBudget;           // 체결 전 매수 약정 — 인출과 같은 정의
 
@@ -89,7 +87,7 @@ class StrategyUpdateWriter {
         resolveCycleRestart(owned.strategy(), cmd);
         if (cmd.newSeed() != null) {
             FieldRejectedException.attribute("initialDeposit", () -> requireValidSeed(cmd.newSeed(), owned.currency()));
-            StrategyCycle cycle = strategyCyclePort.requireLatestByStrategyId(strategyId);
+            StrategyCycle cycle = strategyCycleStore.requireLatestByStrategyId(strategyId);
             if (cycle.isEnded()) {
                 throw new IllegalStateException(ENDED_CYCLE);
             }
@@ -133,25 +131,25 @@ class StrategyUpdateWriter {
     private void updateSeed(OwnedStrategy owned, BigDecimal newSeed, BigDecimal minSeed) {
         UUID strategyId = owned.strategy().id();
         FieldRejectedException.attribute("initialDeposit", () -> requireValidSeed(newSeed, owned.currency()));
-        StrategyCycle first = strategyCyclePort.requireLatestByStrategyId(strategyId);
+        StrategyCycle first = strategyCycleStore.requireLatestByStrategyId(strategyId);
         if (first.isEnded()) {
             throw new IllegalStateException(ENDED_CYCLE); // 투자금 추가·인출의 종료 사이클 거절과 같은 예외
         }
         // 사이클 행 잠금 — 마감 리포트의 markEnded·수동 체결 보정과 직렬화, 잠금 후 재조회
-        strategyCyclePort.lockForUpdate(first.id());
-        StrategyCycle cycle = strategyCyclePort.requireLatestByStrategyId(strategyId);
+        strategyCycleStore.lockForUpdate(first.id());
+        StrategyCycle cycle = strategyCycleStore.requireLatestByStrategyId(strategyId);
         if (cycle.isEnded() || !cycle.id().equals(first.id())) {
             throw new IllegalStateException("진행 중인 사이클이 바뀌어 예수금을 수정할 수 없습니다.");
         }
         CyclePosition latest = requireSeedEditable(owned, cycle, newSeed, minSeed);
 
         // openAmount(개장 평가)는 개장 시 1회만 기록 — 이후 변경은 RESET 이력으로 남겨 원금 = openAmount + Σ principalDelta를 유지
-        strategyCyclePort.updateStartAmount(cycle.id(), newSeed);
+        strategyCycleStore.updateStartAmount(cycle.id(), newSeed);
         cyclePositionPort.updateBalance(latest.id(), latest.toBalance().withDeposit(newSeed));
         // 보유 0이라 예수금 차액 = 원금 차액
         BigDecimal delta = newSeed.subtract(latest.deposit());
         if (delta.signum() != 0) {
-            cycleCapitalEventPort.save(new CycleCapitalEvent(null, cycle.id(), latest.id(), CycleCapitalEvent.Kind.RESET,
+            strategyCycleStore.saveCapitalEvent(new CycleCapitalEvent(null, cycle.id(), latest.id(), CycleCapitalEvent.Kind.RESET,
                     delta, BigDecimal.ZERO, delta, Instant.now(clock)));
         }
         log.info("[strategyId={}] 시드 수정: newSeed={}, delta={}", strategyId, newSeed, delta);
@@ -160,7 +158,7 @@ class StrategyUpdateWriter {
     // 사이클 확정 뒤 시드 수정 검사 — 마감 리포트 창, 보유 수량, INFINITE 최소 시드, 체결 전 매수 약정 순. 최신 포지션을 돌려준다
     private CyclePosition requireSeedEditable(OwnedStrategy owned, StrategyCycle cycle, BigDecimal newSeed, BigDecimal minSeed) {
         // 마감 리포트 창에는 in-place 예수금 변경이 리포트 append에 덮어써진다
-        if (CloseReportScope.inReportWindow(owned.strategy(), clock, batchRunPort, orderPort, marketCalendarPort)) {
+        if (CloseReportScope.inReportWindow(owned.strategy(), clock, batchRunStore, orderStore, marketCalendarPort)) {
             throw new IllegalStateException("마감 리포트가 끝나기 전에는 예수금을 수정할 수 없습니다.");
         }
         CyclePosition latest = cyclePositionPort.findLatestOne(cycle.id())

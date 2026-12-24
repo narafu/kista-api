@@ -11,7 +11,7 @@ import com.kista.tradingcore.trading.domain.model.Order;
 import com.kista.tradingcore.trading.domain.model.OrderStatus;
 import com.kista.tradingcore.trading.domain.model.StrategyStatus;
 import com.kista.tradingcore.trading.application.port.output.CyclePositionPort;
-import com.kista.tradingcore.trading.application.port.output.OrderPort;
+import com.kista.tradingcore.trading.adapter.out.persistence.OrderStore;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
@@ -20,14 +20,14 @@ import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
-// MockBrokerAdapter(broker 모듈)가 정의한 MockSimulationDataPort 구현체 — trading 소유 영속 포트(OrderPort/
+// MockBrokerAdapter(broker 모듈)가 정의한 MockSimulationDataPort 구현체 — trading 소유 영속 포트(OrderStore/
 // CyclePositionPort/StrategyPort)를 내부적으로 호출해 broker 소유 뷰 레코드로 매핑한다.
 // trading→broker(정상, 유지 방향) 참조만 발생 — broker는 더 이상 trading 타입을 참조하지 않는다.
 @Component
 @RequiredArgsConstructor
 class MockSimulationDataAdapter implements MockSimulationDataPort {
 
-    private final OrderPort orderPort;
+    private final OrderStore orderStore;
     private final CyclePositionPort cyclePositionPort;
     private final StrategyPort strategyPort;
 
@@ -43,7 +43,7 @@ class MockSimulationDataAdapter implements MockSimulationDataPort {
     @Override
     public List<PlacedOrderView> findSubmittedOrders(UUID accountId, StrategyTicker ticker, LocalDate tradeDate) {
         return strategyPort.findByAccountIdAndTicker(accountId, ticker).stream()
-                .flatMap(s -> orderPort.findByStrategyId(s.id(), tradeDate, tradeDate).stream())
+                .flatMap(s -> orderStore.findByStrategyId(s.id(), tradeDate, tradeDate).stream())
                 .filter(o -> o.isBrokerSubmitted() && o.status() != OrderStatus.CANCELLED)
                 .map(MockSimulationDataAdapter::toPlacedOrderView)
                 .toList();

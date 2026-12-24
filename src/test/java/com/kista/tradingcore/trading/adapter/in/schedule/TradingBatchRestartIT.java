@@ -20,7 +20,7 @@ import com.kista.tradingcore.calendar.domain.model.MarketSessionTimes;
 import com.kista.tradingcore.support.MockTradingBatchScheduler;
 import com.kista.tradingcore.trading.application.port.output.HeartbeatPort;
 import com.kista.tradingcore.trading.application.port.output.StrategyPort;
-import com.kista.tradingcore.trading.application.port.output.TradingBatchRunPort;
+import com.kista.tradingcore.trading.adapter.out.persistence.TradingBatchRunStore;
 import com.kista.tradingcore.trading.application.port.output.TradingErrorReportPort;
 import com.kista.tradingcore.trading.application.port.output.TradingUserProfilePort;
 import com.kista.tradingcore.trading.application.service.TradingExecutionFacade;
@@ -90,7 +90,7 @@ class TradingBatchRestartIT {
     @Autowired StrategyPort strategyPort;
     @Autowired BatchContextFactory contextFactory;
     @Autowired SchedulerJobRunner jobRunner;
-    @Autowired TradingBatchRunPort batchRunPort;
+    @Autowired TradingBatchRunStore batchRunStore;
     @Autowired JdbcTemplate jdbc;
     @Autowired AesCryptoService crypto;
     @Autowired Clock clock;
@@ -138,7 +138,7 @@ class TradingBatchRestartIT {
         when(userProfilePort.findAllByUserIds(any())).thenReturn(Map.of(userId, profile));
 
         clearSharedRows();
-        batchRunPort.recordPhase(TradingBatchJob.OPEN, today, TradingBatchPhase.DONE); // 개장은 끝난 날 — 마감만 본다
+        batchRunStore.recordPhase(TradingBatchJob.OPEN, today, TradingBatchPhase.DONE); // 개장은 끝난 날 — 마감만 본다
         seedInfinite();
     }
 
@@ -188,10 +188,10 @@ class TradingBatchRestartIT {
         scheduler.runOpenNow();
         int orders = orderCount("PLACED");
         assertThat(orders).isPositive();
-        batchRunPort.recordPhase(TradingBatchJob.OPEN, tomorrow, TradingBatchPhase.PLACING); // 다시 돌았는지 보이게 되돌린다
+        batchRunStore.recordPhase(TradingBatchJob.OPEN, tomorrow, TradingBatchPhase.PLACING); // 다시 돌았는지 보이게 되돌린다
         scheduler.runOpenNow();
 
-        assertThat(batchRunPort.findPhase(TradingBatchJob.OPEN, tomorrow)).contains(TradingBatchPhase.DONE); // 락에 막히지 않고 끝까지 돌았다
+        assertThat(batchRunStore.findPhase(TradingBatchJob.OPEN, tomorrow)).contains(TradingBatchPhase.DONE); // 락에 막히지 않고 끝까지 돌았다
         assertThat(orderCount(null)).isEqualTo(orders);
         verify((BrokerOrderCorrectionPort) broker, times(orders)).place(any(), any());
     }
@@ -229,7 +229,7 @@ class TradingBatchRestartIT {
     private void assertReportedOnce() {
         assertThat(phase()).isEqualTo(TradingBatchPhase.DONE);
         assertThat(positionCount()).isEqualTo(2); // 시드 + 리포트 스냅샷
-        assertThat(batchRunPort.isReported(today, strategyId)).isTrue();
+        assertThat(batchRunStore.isReported(today, strategyId)).isTrue();
         assertThat(orderCount("FILLED")).isEqualTo(orderCount(null));
         verify((BrokerOrderCorrectionPort) broker, times(orderCount(null))).place(any(), any());
         assertThat(jdbc.queryForObject("SELECT lock_until <= now() FROM " + LOCK_TABLE + " WHERE name = ?", Boolean.class, REPORT_LOCK)).isTrue();
@@ -239,7 +239,7 @@ class TradingBatchRestartIT {
     private final class Process {
         final TaskScheduler taskScheduler = mock(TaskScheduler.class);
         final TradingBatchScheduler scheduler = new TradingBatchScheduler(facade, strategyPort, userProfilePort,
-                new SchedulerLockService(jdbc), contextFactory, jobRunner, heartbeat, errors, clock, calendar, batchRunPort,
+                new SchedulerLockService(jdbc), contextFactory, jobRunner, heartbeat, errors, clock, calendar, batchRunStore,
                 taskScheduler, new TradingBatchSerialExecutor(), environment);
 
         Process() {
@@ -269,7 +269,7 @@ class TradingBatchRestartIT {
     }
 
     private TradingBatchPhase phase() {
-        return batchRunPort.findPhase(TradingBatchJob.CLOSE, today).orElse(null);
+        return batchRunStore.findPhase(TradingBatchJob.CLOSE, today).orElse(null);
     }
 
     private int positionCount() {

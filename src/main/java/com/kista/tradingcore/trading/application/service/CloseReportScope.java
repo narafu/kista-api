@@ -1,7 +1,7 @@
 package com.kista.tradingcore.trading.application.service;
 
-import com.kista.tradingcore.trading.application.port.output.OrderPort;
-import com.kista.tradingcore.trading.application.port.output.TradingBatchRunPort;
+import com.kista.tradingcore.trading.adapter.out.persistence.OrderStore;
+import com.kista.tradingcore.trading.adapter.out.persistence.TradingBatchRunStore;
 import com.kista.shared.platform.time.TimeZones;
 import com.kista.tradingcore.calendar.application.port.output.MarketCalendarPort;
 import com.kista.tradingcore.trading.domain.model.Order;
@@ -22,28 +22,28 @@ final class CloseReportScope {
     private CloseReportScope() {}
 
     // 창 거절 로직(CapitalLedgerService·ManualTradeCorrectionService·StrategyUpdateWriter)의 공통 판정 — 실제 postClose 이전에는 리포트가 최신 상태를 재조회한다. 휴장은 보수적으로 종일 보호하고 미적재 예외는 전파한다
-    static boolean inReportWindow(Strategy strategy, Clock clock, TradingBatchRunPort batchRunPort, OrderPort orderPort,
+    static boolean inReportWindow(Strategy strategy, Clock clock, TradingBatchRunStore batchRunStore, OrderStore orderStore,
                                   MarketCalendarPort calendar) {
         ZonedDateTime now = ZonedDateTime.now(clock).withZoneSameInstant(TimeZones.KST);
         // 지난 거래일 리포트가 안 끝났으면 그날 체결이 원장에 없고, 재리포트(TradingBatchScheduler)가 언제든 최신 행 위에 append한다
-        if (batchRunPort.hasUnreportedBefore(now.toLocalDate(), strategy.id())) {
+        if (batchRunStore.hasUnreportedBefore(now.toLocalDate(), strategy.id())) {
             return true;
         }
         var session = calendar.findSession(now.toLocalDate());
         if (session.isPresent() && now.toInstant().isBefore(session.get().closeAt().plus(Duration.ofMinutes(10)))) {
             return false;
         }
-        return awaitsReportToday(strategy, clock, batchRunPort, orderPort);
+        return awaitsReportToday(strategy, clock, batchRunStore, orderStore);
     }
 
-    private static boolean awaitsReportToday(Strategy strategy, Clock clock, TradingBatchRunPort batchRunPort, OrderPort orderPort) {
+    private static boolean awaitsReportToday(Strategy strategy, Clock clock, TradingBatchRunStore batchRunStore, OrderStore orderStore) {
         LocalDate today = Instant.now(clock).atZone(TimeZones.KST).toLocalDate();
-        if (batchRunPort.isReported(today, strategy.id())) {
+        if (batchRunStore.isReported(today, strategy.id())) {
             return false;
         }
         // 주문 0건이어도 리포트하는 전략은 마감 배치가 리포트를 남겨 둔 동안(PLACED)만 막는다 — 휴장일, 접수가 중단된 날, 배치가 끝난 뒤 등록한 전략은 기다릴 리포트가 없다
-        return awaitsCloseReport(strategy, orderPort.findByStrategyId(strategy.id(), today, today))
-                || reportsWithoutOrders(strategy) && batchRunPort.findPhase(TradingBatchJob.CLOSE, today)
+        return awaitsCloseReport(strategy, orderStore.findByStrategyId(strategy.id(), today, today))
+                || reportsWithoutOrders(strategy) && batchRunStore.findPhase(TradingBatchJob.CLOSE, today)
                         .filter(phase -> phase == TradingBatchPhase.PLACED).isPresent();
     }
 

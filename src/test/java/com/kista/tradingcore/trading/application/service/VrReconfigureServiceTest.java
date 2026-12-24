@@ -9,9 +9,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.catchThrowable;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyInt;
-import static org.mockito.ArgumentMatchers.anyLong;
-import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
@@ -20,14 +17,11 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 import com.kista.tradingcore.trading.domain.creation.VrRampInput;
 import com.kista.tradingcore.account.domain.model.Account;
-import com.kista.tradingcore.trading.domain.model.CancelResult;
-import com.kista.tradingcore.matching.domain.model.AccountBalance;
 import com.kista.tradingcore.trading.domain.model.CyclePosition;
 import com.kista.shared.platform.time.TimeZones;
 import com.kista.tradingcore.trading.application.event.NewCycleStartedEvent;
 import com.kista.tradingcore.trading.application.event.StrategyCapitalChangedEvent;
 import com.kista.tradingcore.trading.domain.model.ReconfigureVrCommand;
-import com.kista.tradingcore.trading.domain.model.FieldRejectedException;
 import com.kista.tradingcore.trading.domain.model.StrategyValidation;
 import com.kista.tradingcore.trading.domain.model.Strategy;
 import com.kista.shared.kernel.StrategyTicker;
@@ -38,12 +32,9 @@ import com.kista.tradingcore.account.application.port.output.AccountPort;
 import com.kista.tradingcore.calendar.application.port.output.MarketCalendarPort;
 import com.kista.tradingcore.calendar.domain.model.MarketSessionTimes;
 import com.kista.tradingcore.trading.application.port.output.CyclePositionPort;
-import com.kista.tradingcore.trading.application.event.TradingErrorEvent;
-import com.kista.tradingcore.trading.application.port.output.StrategyCyclePort;
-import com.kista.tradingcore.trading.application.port.output.StrategyCycleVrPort;
+import com.kista.tradingcore.trading.adapter.out.persistence.StrategyCycleStore;
 import com.kista.tradingcore.trading.application.port.output.StrategyPort;
 import com.kista.tradingcore.trading.application.port.output.StrategyVrDetailPort;
-import com.kista.tradingcore.broker.application.port.output.BrokerPricePort;
 import com.kista.tradingcore.support.TradingFixtures;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -58,8 +49,6 @@ import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
-import java.util.List;
-import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -74,9 +63,8 @@ class VrReconfigureServiceTest {
 
     @Mock StrategyPort strategyPort;
     @Mock AccountPort accountPort;
-    @Mock StrategyCyclePort strategyCyclePort;
+    @Mock StrategyCycleStore strategyCycleStore;
     @Mock StrategyVrDetailPort strategyVrDetailPort;
-    @Mock StrategyCycleVrPort strategyCycleVrPort;
     @Mock CyclePositionPort cyclePositionPort;
     @Mock CycleSnapshotCreator cycleSnapshotCreator;
     @Mock ApplicationEventPublisher eventPublisher;
@@ -100,7 +88,7 @@ class VrReconfigureServiceTest {
 
     @BeforeEach
     void setUp() {
-        service = new VrReconfigureService(strategyPort, accountPort, strategyCyclePort, strategyVrDetailPort, strategyCycleVrPort,
+        service = new VrReconfigureService(strategyPort, accountPort, strategyCycleStore, strategyVrDetailPort,
                 cyclePositionPort, cycleSnapshotCreator, eventPublisher, marketCalendarPort, FIXED);
         account = TradingFixtures.stockAccount(accountId, requesterId);
         vrStrategy = aStrategy()
@@ -135,9 +123,9 @@ class VrReconfigureServiceTest {
     private void stubHappyPathChain(LocalDate firstStartDate) {
         lenient().when(strategyPort.findByIdOrThrow(strategyId)).thenReturn(vrStrategy);
         lenient().when(accountPort.requireOwnedAccount(accountId, requesterId)).thenReturn(account);
-        lenient().when(strategyCyclePort.requireLatestByStrategyId(strategyId)).thenReturn(currentCycle);
+        lenient().when(strategyCycleStore.requireLatestByStrategyId(strategyId)).thenReturn(currentCycle);
         lenient().when(strategyVrDetailPort.findActiveByStrategyId(strategyId)).thenReturn(Optional.of(currentDetail));
-        lenient().when(strategyCycleVrPort.findByCycleId(cycleId)).thenReturn(Optional.of(currentCycleVr));
+        lenient().when(strategyCycleStore.findVrDetail(cycleId)).thenReturn(Optional.of(currentCycleVr));
         lenient().when(cyclePositionPort.findLatestOneByStrategyId(strategyId)).thenReturn(Optional.of(latestPosition));
         StrategyCycle firstCycle = aStrategyCycle()
                 .strategyId(strategyId)
@@ -145,7 +133,7 @@ class VrReconfigureServiceTest {
                 .startAmount(BigDecimal.valueOf(500))
                 .startDate(firstStartDate)
                 .build();
-        lenient().when(strategyCyclePort.findFirstByStrategyId(strategyId)).thenReturn(Optional.of(firstCycle));
+        lenient().when(strategyCycleStore.findFirstByStrategyId(strategyId)).thenReturn(Optional.of(firstCycle));
     }
 
     private void stubHappyPathChain() {
@@ -217,7 +205,7 @@ class VrReconfigureServiceTest {
         // 시작 후 재설정은 새 버전만 — 현재 사이클 V를 그대로 넘기고(시작 전 경로용), 사이클 종료·새 사이클·주문 취소·새 사이클 알림 없음
         assertThat(captured.value()).isEqualByComparingTo(currentCycleVr.value());
         verify(cycleSnapshotCreator, never()).reconfigureVrCycleBeforeStart(any(CycleSnapshotCreator.VrReconfiguration.class));
-        verify(strategyCyclePort, never()).markEnded(any(), any(), any());
+        verify(strategyCycleStore, never()).markEnded(any(), any(), any());
         verify(eventPublisher, never()).publishEvent(any(NewCycleStartedEvent.class));
 
         verify(eventPublisher).publishEvent(new StrategyCapitalChangedEvent(requesterId));
@@ -266,7 +254,7 @@ class VrReconfigureServiceTest {
         assertThat(captured.weeks()).isNull();
         assertThat(captured.initialGradient()).isEqualTo(12);
         // 최초 사이클 조회는 시작 판정(최초 사이클이면 첫 개장 시각까지 시작 전)에 한 번 — 레거시 램프 폴백에는 쓰지 않는다
-        verify(strategyCyclePort, times(1)).findFirstByStrategyId(strategyId);
+        verify(strategyCycleStore, times(1)).findFirstByStrategyId(strategyId);
     }
 
     // --- 6-b) 시작 전 재설정 — 첫 사이클 in-place 갱신 ---
@@ -282,7 +270,7 @@ class VrReconfigureServiceTest {
                 .startAmount(BigDecimal.valueOf(1000))
                 .startDate(LocalDate.now(FIXED).plusDays(5))
                 .build();
-        when(strategyCyclePort.requireLatestByStrategyId(strategyId)).thenReturn(currentCycle);
+        when(strategyCycleStore.requireLatestByStrategyId(strategyId)).thenReturn(currentCycle);
 
         service.reconfigure(strategyId, requesterId, reconfigureVr().bandWidth("20.00").build());
 
@@ -307,7 +295,7 @@ class VrReconfigureServiceTest {
                 .startAmount(BigDecimal.valueOf(1000))
                 .startDate(today)
                 .build(); // startDate == nextTradeDate → 시작 전
-        when(strategyCyclePort.requireLatestByStrategyId(strategyId)).thenReturn(currentCycle);
+        when(strategyCycleStore.requireLatestByStrategyId(strategyId)).thenReturn(currentCycle);
 
         service.reconfigure(strategyId, requesterId, reconfigureVr().bandWidth("20.00").build());
 
@@ -330,15 +318,15 @@ class VrReconfigureServiceTest {
                 .startAmount(BigDecimal.valueOf(1000))
                 .startDate(startDate)
                 .build();
-        when(strategyCyclePort.requireLatestByStrategyId(strategyId)).thenReturn(currentCycle);
+        when(strategyCycleStore.requireLatestByStrategyId(strategyId)).thenReturn(currentCycle);
         var close = startDate.atTime(3, 0).atZone(TimeZones.KST).toInstant();
         when(marketCalendarPort.findSession(startDate)).thenReturn(Optional.of(new MarketSessionTimes(close.minusSeconds(12600), close)));
 
         for (boolean before : new boolean[]{true, false}) {
             Clock clock = Clock.fixed(
                     startDate.atTime(2, before ? 29 : 30).atZone(TimeZones.KST).toInstant(), TimeZones.KST);
-            VrReconfigureService boundaryService = new VrReconfigureService(strategyPort, accountPort, strategyCyclePort,
-                    strategyVrDetailPort, strategyCycleVrPort, cyclePositionPort, cycleSnapshotCreator,
+            VrReconfigureService boundaryService = new VrReconfigureService(strategyPort, accountPort, strategyCycleStore,
+                    strategyVrDetailPort, cyclePositionPort, cycleSnapshotCreator,
                     eventPublisher, marketCalendarPort, clock);
 
             boundaryService.reconfigure(strategyId, requesterId, reconfigureVr().bandWidth("20.00").build());
@@ -365,8 +353,8 @@ class VrReconfigureServiceTest {
                 .startAmount(BigDecimal.valueOf(1000))
                 .startDate(startDate)
                 .build();
-        when(strategyCyclePort.requireLatestByStrategyId(strategyId)).thenReturn(currentCycle);
-        when(strategyCyclePort.findFirstByStrategyId(strategyId)).thenReturn(Optional.of(currentCycle));
+        when(strategyCycleStore.requireLatestByStrategyId(strategyId)).thenReturn(currentCycle);
+        when(strategyCycleStore.findFirstByStrategyId(strategyId)).thenReturn(Optional.of(currentCycle));
         lenient().when(marketCalendarPort.findSession(any())).thenReturn(Optional.empty()); // 12-26·12-28 KST는 세션 없음
         lenient().when(marketCalendarPort.findSession(LocalDate.of(2026, 12, 29))).thenReturn(Optional.of(new MarketSessionTimes(
                 Instant.parse("2026-12-28T14:30:00Z"), Instant.parse("2026-12-28T21:00:00Z"))));
@@ -374,8 +362,8 @@ class VrReconfigureServiceTest {
         for (boolean before : new boolean[]{true, false}) {
             Instant now = before ? Instant.parse("2026-12-26T01:00:00Z")  // 토 10:00 KST — 옛 규칙은 시작 후
                     : Instant.parse("2026-12-28T14:31:00Z");             // 월 23:31 KST — 첫 개장 뒤
-            VrReconfigureService service = new VrReconfigureService(strategyPort, accountPort, strategyCyclePort,
-                    strategyVrDetailPort, strategyCycleVrPort, cyclePositionPort, cycleSnapshotCreator,
+            VrReconfigureService service = new VrReconfigureService(strategyPort, accountPort, strategyCycleStore,
+                    strategyVrDetailPort, cyclePositionPort, cycleSnapshotCreator,
                     eventPublisher, marketCalendarPort, Clock.fixed(now, TimeZones.KST));
 
             service.reconfigure(strategyId, requesterId, reconfigureVr().bandWidth("20.00").build());

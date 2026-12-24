@@ -16,8 +16,7 @@ import com.kista.tradingcore.trading.domain.model.StrategyCycleVrDetail;
 import com.kista.tradingcore.matching.domain.model.StrategyVrDetail;
 import com.kista.tradingcore.account.application.port.output.AccountPort;
 import com.kista.tradingcore.trading.application.port.output.CyclePositionPort;
-import com.kista.tradingcore.trading.application.port.output.StrategyCyclePort;
-import com.kista.tradingcore.trading.application.port.output.StrategyCycleVrPort;
+import com.kista.tradingcore.trading.adapter.out.persistence.StrategyCycleStore;
 import com.kista.tradingcore.trading.application.port.output.StrategyPort;
 import com.kista.tradingcore.trading.application.service.support.OwnedStrategy;
 import com.kista.tradingcore.trading.application.port.output.StrategyVrDetailPort;
@@ -45,9 +44,8 @@ public class VrReconfigureService {
 
     private final StrategyPort strategyPort;
     private final AccountPort accountPort;
-    private final StrategyCyclePort strategyCyclePort;
+    private final StrategyCycleStore strategyCycleStore;
     private final StrategyVrDetailPort strategyVrDetailPort;
-    private final StrategyCycleVrPort strategyCycleVrPort;
     private final CyclePositionPort cyclePositionPort;
     private final CycleSnapshotCreator cycleSnapshotCreator; // 버전 교체(+시작 전 사이클 in-place) 원자 저장
     private final ApplicationEventPublisher eventPublisher;   // stats 캐시 무효화
@@ -94,15 +92,15 @@ public class VrReconfigureService {
             throw new IllegalArgumentException("VR 전략만 재설정할 수 있습니다.");
         }
 
-        StrategyCycle currentCycle = strategyCyclePort.requireLatestByStrategyId(strategyId);
+        StrategyCycle currentCycle = strategyCycleStore.requireLatestByStrategyId(strategyId);
         // 매매 시작 여부 — 시작 전이면 새 버전을 이 사이클에 바로 붙인다. 최초 사이클은 첫 매매 개장 시각까지 시작 전(VrCycleStart, 개장 pool과 같은 기준)
         LocalDate today = SessionTradeDates.nextTradeDate(ZonedDateTime.now(clock), marketCalendarPort);
-        boolean beforeStart = !VrCycleStart.startedAt(currentCycle, () -> strategyCyclePort.findFirstByStrategyId(strategyId), marketCalendarPort,
+        boolean beforeStart = !VrCycleStart.startedAt(currentCycle, () -> strategyCycleStore.findFirstByStrategyId(strategyId), marketCalendarPort,
                 SessionTradeDates.tradeDateResolver(marketCalendarPort)).test(clock.instant());
         // 상속 기준은 활성(최신) 버전 — 시작 후 재설정을 연달아 하면 아직 롤오버 전인 앞선 변경값을 이어받아야 한다
         StrategyVrDetail currentDetail = strategyVrDetailPort.findActiveByStrategyId(strategyId)
                 .orElseThrow(() -> new NoSuchElementException("VR 전략 버전 상세 없음: strategyId=" + strategyId));
-        StrategyCycleVrDetail currentCycleVr = strategyCycleVrPort.findByCycleId(currentCycle.id())
+        StrategyCycleVrDetail currentCycleVr = strategyCycleStore.findVrDetail(currentCycle.id())
                 .orElseThrow(() -> new NoSuchElementException("VR 사이클 상세 없음: cycleId=" + currentCycle.id()));
         CyclePosition latestPosition = cyclePositionPort.findLatestOneByStrategyId(strategyId)
                 .orElseThrow(() -> new NoSuchElementException("포지션 이력 없음: strategyId=" + strategyId));
@@ -134,7 +132,7 @@ public class VrReconfigureService {
 
     // 최초 사이클 시작일 — 램프 주수가 없는 레거시 사이클의 시작 전 재설정에서만 조회한다
     private LocalDate firstCycleStart(UUID strategyId) {
-        return strategyCyclePort.findFirstByStrategyId(strategyId)
+        return strategyCycleStore.findFirstByStrategyId(strategyId)
                 .orElseThrow(() -> new NoSuchElementException("VR 최초 사이클이 없습니다: strategyId=" + strategyId))
                 .startDate();
     }

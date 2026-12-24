@@ -6,9 +6,8 @@ import com.kista.tradingcore.account.application.port.output.AccountPort;
 import com.kista.tradingcore.stats.domain.model.EquityPoint;
 import com.kista.tradingcore.stats.domain.model.InvestmentIndexCalculator;
 import com.kista.tradingcore.stats.domain.model.InvestmentPoint;
-import com.kista.tradingcore.trading.application.port.output.CycleCapitalEventPort;
-import com.kista.tradingcore.trading.application.port.output.CyclePositionPort;
 import com.kista.tradingcore.trading.application.port.output.StrategyCyclePort;
+import com.kista.tradingcore.trading.application.port.output.CyclePositionPort;
 import com.kista.tradingcore.trading.application.port.output.StrategyPort;
 import com.kista.tradingcore.trading.domain.model.CyclePosition;
 import com.kista.tradingcore.trading.domain.model.Strategy;
@@ -24,7 +23,6 @@ import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
-import java.time.LocalTime;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -54,7 +52,6 @@ class StatsCurveIndexDivergenceTest {
     @Mock StrategyPort strategyPort;
     @Mock StrategyCyclePort strategyCyclePort;
     @Mock CyclePositionPort cyclePositionPort;
-    @Mock CycleCapitalEventPort cycleCapitalEventPort;
     StatsServicesFixture statsService;
     final InvestmentIndexCalculator calculator = new InvestmentIndexCalculator();
 
@@ -66,8 +63,7 @@ class StatsCurveIndexDivergenceTest {
 
     @BeforeEach
     void setUp() {
-        statsService = new StatsServicesFixture(accountPort, strategyPort, strategyCyclePort, cyclePositionPort,
-                cycleCapitalEventPort, CLOCK);
+        statsService = new StatsServicesFixture(accountPort, strategyPort, strategyCyclePort, cyclePositionPort, CLOCK);
     }
 
     // 두 계산의 날짜별 결과 — 곡선은 스냅샷이 있는 날만 점이 나온다

@@ -24,8 +24,8 @@ import com.kista.tradingcore.trading.domain.model.StrategyCycle;
 import com.kista.tradingcore.account.application.port.output.AccountPort;
 import com.kista.tradingcore.calendar.application.port.output.MarketCalendarPort;
 import com.kista.tradingcore.trading.application.port.output.CyclePositionPort;
-import com.kista.tradingcore.trading.application.port.output.OrderPort;
-import com.kista.tradingcore.trading.application.port.output.StrategyCyclePort;
+import com.kista.tradingcore.trading.adapter.out.persistence.OrderStore;
+import com.kista.tradingcore.trading.adapter.out.persistence.StrategyCycleStore;
 import com.kista.tradingcore.trading.application.port.output.StrategyPort;
 import com.kista.tradingcore.trading.application.service.support.OwnedStrategy;
 import com.kista.tradingcore.matching.domain.strategy.CycleOrderStrategies;
@@ -55,8 +55,8 @@ class TradingPreviewService {
 
     private final AccountPort accountPort;
     private final StrategyPort strategyPort;
-    private final StrategyCyclePort strategyCyclePort;
-    private final OrderPort orderPort;
+    private final StrategyCycleStore strategyCycleStore;
+    private final OrderStore orderStore;
     private final CyclePositionPort cyclePositionPort; // 원장 잔여 계산용 최신 포지션 일괄 조회
     private final StrategyOrderPlanBuilder planBuilder;
     private final CycleOrderStrategies cycleOrderStrategies; // 기존 주문과 구성이 다른지 판정 — 배치와 같은 기준
@@ -119,7 +119,7 @@ class TradingPreviewService {
 
         // 전략 목록의 현재 사이클을 1회 배치 조회 (전략마다 개별 조회하던 것을 축소)
         List<UUID> strategyIds = strategies.stream().map(Strategy::id).toList();
-        Map<UUID, StrategyCycle> latestCycles = strategyCyclePort.findLatestByStrategyIds(strategyIds);
+        Map<UUID, StrategyCycle> latestCycles = strategyCycleStore.findLatestByStrategyIds(strategyIds);
         Map<UUID, StrategyCycle> cyclesByStrategyId = new LinkedHashMap<>();
         for (Strategy strategy : strategies) {
             StrategyCycle cycle = latestCycles.get(strategy.id());
@@ -128,7 +128,7 @@ class TradingPreviewService {
 
         // 사이클들의 오늘 PLANNED/PLACED 주문을 1회 배치 조회 (사이클마다 개별 조회하던 것을 축소)
         List<UUID> cycleIds = cyclesByStrategyId.values().stream().map(StrategyCycle::id).toList();
-        Map<UUID, List<Order>> ordersByCycleId = orderPort.findPlannedOrPlacedByCycleIdsAndDate(cycleIds, today);
+        Map<UUID, List<Order>> ordersByCycleId = orderStore.findPlannedOrPlacedByCycleIdsAndDate(cycleIds, today);
         // 원장 잔여 계산용 최신 포지션도 1회 배치 조회 (전략마다 findLatestOne 하던 것을 축소)
         Map<UUID, CyclePosition> latestPositions = cyclePositionPort.findLatestByCycleIds(cycleIds);
         Map<UUID, List<Order>> todayOrdersByStrategyId = new LinkedHashMap<>();
@@ -144,7 +144,7 @@ class TradingPreviewService {
         Map<StrategyTicker, BigDecimal> prevCloseCache = tickers.isEmpty() ? Map.of() : priceFetcher.fetchPrevCloses(tickers);
 
         // 계좌 내 당일 PLANNED BUY 합계 — accountId+today로만 결정되는 값(전략 무관)이라 1회만 조회해 재사용
-        BigDecimal totalAccountPlannedBuy = orderPort.sumPlannedBuyByAccountAndDate(accountId, today);
+        BigDecimal totalAccountPlannedBuy = orderStore.sumPlannedBuyByAccountAndDate(accountId, today);
 
         Map<UUID, StrategyOrderPlanBuilder.PlanResult> planResultsByStrategyId = new LinkedHashMap<>();
         for (Strategy strategy : strategies) {
@@ -257,7 +257,7 @@ class TradingPreviewService {
             if (fresh > 0 || hasStoredSell) freshSellByTicker.merge(strategy.ticker(), fresh, Integer::sum);
         }
         freshSellByTicker.forEach((ticker, fresh) -> {
-            int required = orderPort.sumPlannedOrPlacedSellQuantityByAccountAndDateAndTicker(account.id(), today, ticker) + fresh;
+            int required = orderStore.sumPlannedOrPlacedSellQuantityByAccountAndDateAndTicker(account.id(), today, ticker) + fresh;
             if (required <= 0) return;
             // 조회 실패·null은 경고만 생략 (fail-open)
             AccountHoldingsCheckPreview check = BrokerCallGuard.tryGet(

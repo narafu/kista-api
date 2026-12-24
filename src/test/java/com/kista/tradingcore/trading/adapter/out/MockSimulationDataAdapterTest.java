@@ -4,7 +4,7 @@ import com.kista.shared.kernel.StrategyTicker;
 import com.kista.tradingcore.broker.domain.model.PlacedOrderView;
 import com.kista.tradingcore.broker.domain.model.StrategyRefLite;
 import com.kista.tradingcore.trading.application.port.output.CyclePositionPort;
-import com.kista.tradingcore.trading.application.port.output.OrderPort;
+import com.kista.tradingcore.trading.adapter.out.persistence.OrderStore;
 import com.kista.tradingcore.trading.application.port.output.StrategyPort;
 import com.kista.tradingcore.trading.domain.model.Order;
 import com.kista.tradingcore.trading.domain.model.OrderStatus;
@@ -28,10 +28,10 @@ class MockSimulationDataAdapterTest {
     private static final UUID ACCOUNT_ID = UUID.randomUUID();
     private static final LocalDate DATE = LocalDate.of(2026, 7, 25);
 
-    private final OrderPort orderPort = mock(OrderPort.class);
+    private final OrderStore orderStore = mock(OrderStore.class);
     private final StrategyPort strategyPort = mock(StrategyPort.class);
     private final MockSimulationDataAdapter adapter =
-            new MockSimulationDataAdapter(orderPort, mock(CyclePositionPort.class), strategyPort);
+            new MockSimulationDataAdapter(orderStore, mock(CyclePositionPort.class), strategyPort);
 
     private final Strategy archived = strategy(StrategyStatus.ARCHIVED);
     private final Strategy active = strategy(StrategyStatus.ACTIVE);
@@ -40,8 +40,8 @@ class MockSimulationDataAdapterTest {
     @Test
     void 접수_주문은_전략_상태와_체결_기록_여부에_상관없이_돌려주고_취소와_미접수는_뺀다() {
         when(strategyPort.findByAccountIdAndTicker(ACCOUNT_ID, StrategyTicker.SOXL)).thenReturn(List.of(archived, active));
-        when(orderPort.findByStrategyId(archived.id(), DATE, DATE)).thenReturn(List.of(order("A", OrderStatus.PLACED)));
-        when(orderPort.findByStrategyId(active.id(), DATE, DATE)).thenReturn(List.of(
+        when(orderStore.findByStrategyId(archived.id(), DATE, DATE)).thenReturn(List.of(order("A", OrderStatus.PLACED)));
+        when(orderStore.findByStrategyId(active.id(), DATE, DATE)).thenReturn(List.of(
                 order("B", OrderStatus.PLACED), order("C", OrderStatus.FILLED),
                 order("D", OrderStatus.CANCELLED), order(null, OrderStatus.PLANNED)));
 

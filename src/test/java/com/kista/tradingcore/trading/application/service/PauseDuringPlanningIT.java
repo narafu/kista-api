@@ -9,7 +9,7 @@ import com.kista.shared.platform.time.TimeZones;
 import com.kista.tradingcore.matching.domain.model.AccountBalance;
 import com.kista.tradingcore.matching.domain.model.PlannedOrder;
 import com.kista.tradingcore.support.TradingFixtures;
-import com.kista.tradingcore.trading.application.port.output.StrategyCyclePort;
+import com.kista.tradingcore.trading.adapter.out.persistence.StrategyCycleStore;
 import com.kista.tradingcore.trading.application.port.output.StrategyPort;
 import com.kista.tradingcore.trading.application.port.output.TradingUserProfilePort;
 import com.kista.tradingcore.trading.application.service.support.TradingOrderPlanner;
@@ -60,7 +60,7 @@ class PauseDuringPlanningIT {
     @Autowired TradingCandidatePlanner planner;
     @Autowired StrategyService strategyService;
     @Autowired StrategyPort strategyPort;
-    @Autowired StrategyCyclePort strategyCyclePort;
+    @Autowired StrategyCycleStore strategyCycleStore;
     @Autowired TransactionOperations transactions;
     @Autowired JdbcTemplate jdbc;
     @Autowired AesCryptoService crypto;
@@ -91,7 +91,7 @@ class PauseDuringPlanningIT {
         jdbc.update("INSERT INTO trading.cycle_position_infinite (cycle_position_id, is_reverse_mode) VALUES (?, false)", positionId);
 
         TradingAccount account = TradingFixtures.tradingAccount(accountId, userId);
-        ctx = new BatchContext(strategyPort.findByIdOrThrow(strategyId), strategyCyclePort.requireLatestByStrategyId(strategyId),
+        ctx = new BatchContext(strategyPort.findByIdOrThrow(strategyId), strategyCycleStore.requireLatestByStrategyId(strategyId),
                 account, TradingFixtures.tradingUserProfile(userId));
     }
 
@@ -128,7 +128,7 @@ class PauseDuringPlanningIT {
     @Test
     void 재캡이_주문을_다시_쓰는_도중_정지해도_새_주문이_남지_않는다() throws Exception {
         pauseWhileOrderUncommitted(() -> transactions.execute(_ -> {
-            strategyCyclePort.lockForUpdate(ctx.currentCycle().id());
+            strategyCycleStore.lockForUpdate(ctx.currentCycle().id());
             orderPlanner.savePlannedOrders(List.of(buy()), ctx.account(), ctx.currentCycle().id());
             return null;
         }));

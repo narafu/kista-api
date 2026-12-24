@@ -20,10 +20,10 @@ import com.kista.tradingcore.trading.domain.model.Strategy;
 import com.kista.tradingcore.trading.domain.model.StrategyCycle;
 import com.kista.tradingcore.account.application.port.output.AccountPort;
 import com.kista.tradingcore.trading.application.port.output.CyclePositionPort;
-import com.kista.tradingcore.trading.application.port.output.OrderPort;
-import com.kista.tradingcore.trading.application.port.output.StrategyCyclePort;
+import com.kista.tradingcore.trading.adapter.out.persistence.OrderStore;
+import com.kista.tradingcore.trading.adapter.out.persistence.StrategyCycleStore;
 import com.kista.tradingcore.trading.application.port.output.StrategyPort;
-import com.kista.tradingcore.trading.application.port.output.TradingBatchRunPort;
+import com.kista.tradingcore.trading.adapter.out.persistence.TradingBatchRunStore;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.context.ApplicationEventPublisher;
@@ -50,10 +50,10 @@ public class ManualTradeCorrectionService {
 
     private final AccountPort accountPort;
     private final StrategyPort strategyPort;
-    private final StrategyCyclePort strategyCyclePort;
+    private final StrategyCycleStore strategyCycleStore;
     private final CyclePositionPort cyclePositionPort;
-    private final OrderPort orderPort;
-    private final TradingBatchRunPort batchRunPort; // 마감 리포트 완료 여부
+    private final OrderStore orderStore;
+    private final TradingBatchRunStore batchRunStore; // 마감 리포트 완료 여부
     private final MarketCalendarPort marketCalendarPort; // 실제 마감 리포트 시각
     private final Clock clock;
     private final ApplicationEventPublisher eventPublisher; // 사이클 종료 시 사용자 알림 — 커밋 후 이벤트로 위임
@@ -64,9 +64,9 @@ public class ManualTradeCorrectionService {
         Account account = sel.account();
         Strategy strategy = sel.strategy();
         strategy.requireNotArchived(); // 보관 전략은 체결 보정 불가
-        StrategyCycle currentCycle = strategyCyclePort.requireLatestByStrategyId(strategy.id());
+        StrategyCycle currentCycle = strategyCycleStore.requireLatestByStrategyId(strategy.id());
         // 사이클 행 잠금 — 동시에 들어온 같은 보정(원 요청 + 재시도)이 중복 검사를 함께 통과하지 않도록 직렬화
-        strategyCyclePort.lockForUpdate(currentCycle.id());
+        strategyCycleStore.lockForUpdate(currentCycle.id());
         if (currentCycle.isEnded()) {
             throw new IllegalStateException("이미 종료된 사이클은 수동 체결 보정을 지원하지 않습니다.");
         }
@@ -100,7 +100,7 @@ public class ManualTradeCorrectionService {
                     throw new IllegalArgumentException("청산 이후 추가 체결은 같은 요청에서 처리할 수 없습니다.");
                 }
                 rejectClosingWithUnsettledOrders(strategy, currentCycle);
-                updatedStrategy = CycleCloser.closeIfExhausted(strategyCyclePort, strategyPort,
+                updatedStrategy = CycleCloser.closeIfExhausted(strategyCycleStore, strategyPort,
                         updatedStrategy, currentCycle, balance, fill.tradeDate()).strategy();
                 cycleEnded = true;
             }
@@ -110,7 +110,7 @@ public class ManualTradeCorrectionService {
             eventPublisher.publishEvent(new CycleEndedEvent(command.userId(), account.id(), account.nickname(),
                     updatedStrategy.type(), updatedStrategy.ticker(), updatedStrategy.cycleRestart()));
         }
-        orderPort.saveAll(manualOrders);
+        orderStore.saveAll(manualOrders);
         eventPublisher.publishEvent(new StrategyCapitalChangedEvent(command.userId())); // FILLED 주문·스냅샷 추가 — stats 캐시 무효화
 
         // trading 쪽 처리 로그 — 관리자 감사 기록(AdminTradeCorrectionService.auditLogPort, 같은 트랜잭션)과 별개로 운영 로그에도 남긴다
@@ -139,7 +139,7 @@ public class ManualTradeCorrectionService {
     // 그 사이 append한 보정 스냅샷은 무시된다. 같은 기준: CapitalLedgerService#requireOutsideReportWindow
     private void rejectDuringReportWindow(Account account, Strategy strategy) {
         // 창 판정과 리포트 대상 판정은 마감 배치와 같은 기준(CloseReportScope)
-        if (CloseReportScope.inReportWindow(strategy, clock, batchRunPort, orderPort, marketCalendarPort)) {
+        if (CloseReportScope.inReportWindow(strategy, clock, batchRunStore, orderStore, marketCalendarPort)) {
             throw new IllegalStateException("마감 리포트가 끝나기 전에는 수동 체결 보정을 할 수 없습니다.");
         }
     }
@@ -148,8 +148,8 @@ public class ManualTradeCorrectionService {
     // 리포트가 끝난 거래일은 다시 집계하지 않으므로 보지 않는다(접수 결과를 뒤늦게 PLACED로 정정한 날의 보정을 막지 않는다)
     private void rejectClosingWithUnsettledOrders(Strategy strategy, StrategyCycle currentCycle) {
         boolean unsettled = SessionTradeDates.tradeDateCandidates(ZonedDateTime.now(clock)).stream()
-                .filter(date -> !batchRunPort.isReported(date, strategy.id()))
-                .flatMap(date -> orderPort.findByStrategyId(strategy.id(), date, date).stream())
+                .filter(date -> !batchRunStore.isReported(date, strategy.id()))
+                .flatMap(date -> orderStore.findByStrategyId(strategy.id(), date, date).stream())
                 .anyMatch(o -> currentCycle.id().equals(o.strategyCycleId()) && o.isStrategyOrder() && mayHaveUnsettledFill(o));
         if (unsettled) {
             throw new IllegalStateException("원장에 반영되지 않은 주문이 있어 사이클을 종료하는 보정을 할 수 없습니다. "
@@ -178,7 +178,7 @@ public class ManualTradeCorrectionService {
         if (distinctKeys != identified.size()) {
             throw new IllegalArgumentException("같은 요청에 중복된 증권사 주문번호가 있습니다.");
         }
-        if (identified.stream().anyMatch(f -> orderPort.existsByStrategyCycleIdAndTradeDateAndExternalOrderId(
+        if (identified.stream().anyMatch(f -> orderStore.existsByStrategyCycleIdAndTradeDateAndExternalOrderId(
                 currentCycle.id(), f.tradeDate(), f.externalOrderId()))) {
             throw new IllegalArgumentException("이미 반영된 증권사 주문번호가 포함돼 있습니다.");
         }
@@ -196,9 +196,9 @@ public class ManualTradeCorrectionService {
                 .filter(d -> !d.isBefore(reportableFrom))
                 .collect(Collectors.toCollection(TreeSet::new));
         for (LocalDate date : dates) {
-            if (batchRunPort.isReported(date, strategy.id())) continue;
+            if (batchRunStore.isReported(date, strategy.id())) continue;
             // 수동 보정 행(UNKNOWN_LEG)은 전략 주문이 아니므로 제외
-            boolean hasStrategyOrder = orderPort.findByStrategyId(strategy.id(), date, date).stream()
+            boolean hasStrategyOrder = orderStore.findByStrategyId(strategy.id(), date, date).stream()
                     .anyMatch(Order::isStrategyOrder);
             if (hasStrategyOrder) {
                 throw new IllegalArgumentException("마감 리포트 전인 거래일의 체결은 증권사 주문번호를 함께 입력해야 합니다.");

@@ -30,7 +30,7 @@ import static com.kista.tradingcore.support.TradingFixtures.aStrategyCycle;
 // 원장을 지키는 유일 제약 2개를 실 DB로 검증 — 같은 슬롯의 살아 있는 주문 하나(uq_orders_live_slot), 전략당 열린 사이클 하나(uq_strategy_cycle_open)
 // 정상 경로(취소·종료 뒤 같은 트랜잭션에서 다시 저장)는 em.flush()로 커밋 시점의 SQL 순서를 그대로 내려 확인한다
 @Tag("integration")
-@Import({OrderPersistenceAdapter.class, StrategyCyclePersistenceAdapter.class})
+@Import({OrderStore.class, StrategyCycleStore.class})
 @Execution(ExecutionMode.SAME_THREAD)
 class LedgerUniqueConstraintIT extends DataJpaTestBase {
 
@@ -39,8 +39,8 @@ class LedgerUniqueConstraintIT extends DataJpaTestBase {
 
     @Autowired JdbcTemplate jdbc;
     @Autowired TestEntityManager em;
-    @Autowired OrderPersistenceAdapter orderAdapter;
-    @Autowired StrategyCyclePersistenceAdapter cycleAdapter;
+    @Autowired OrderStore orderAdapter;
+    @Autowired StrategyCycleStore cycleAdapter;
 
     UUID accountId;
     UUID strategyId;

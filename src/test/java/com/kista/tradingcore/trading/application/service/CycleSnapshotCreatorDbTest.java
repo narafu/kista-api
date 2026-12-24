@@ -2,10 +2,8 @@ package com.kista.tradingcore.trading.application.service;
 
 import com.kista.shared.support.DataJpaTestBase;
 import com.kista.tradingcore.matching.domain.model.AccountBalance;
-import com.kista.tradingcore.trading.application.port.output.CycleCapitalEventPort;
+import com.kista.tradingcore.trading.adapter.out.persistence.StrategyCycleStore;
 import com.kista.tradingcore.trading.application.port.output.CyclePositionPort;
-import com.kista.tradingcore.trading.application.port.output.StrategyCyclePort;
-import com.kista.tradingcore.trading.application.port.output.StrategyCycleVrPort;
 import com.kista.tradingcore.trading.application.port.output.StrategyVersionPort;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -43,7 +41,7 @@ class CycleSnapshotCreatorDbTest extends DataJpaTestBase {
     // 실제 사이클 어댑터(package-private이라 이름 필터로 스캔)
     @TestConfiguration
     @ComponentScan(basePackages = "com.kista.tradingcore.trading.adapter.out.persistence", useDefaultFilters = false,
-            includeFilters = @ComponentScan.Filter(type = FilterType.REGEX, pattern = ".*\\.StrategyCyclePersistenceAdapter"))
+            includeFilters = @ComponentScan.Filter(type = FilterType.REGEX, pattern = ".*\\.StrategyCycleStore"))
     static class AdaptersConfig {
     }
 
@@ -51,12 +49,10 @@ class CycleSnapshotCreatorDbTest extends DataJpaTestBase {
 
     @Autowired JdbcTemplate jdbcTemplate;
     @Autowired CycleSnapshotCreator creator;
-    @MockitoSpyBean StrategyCyclePort strategyCyclePort; // 실 어댑터를 감싸 새 사이클 저장만 실패시킨다
+    @MockitoSpyBean StrategyCycleStore strategyCycleStore; // 실 어댑터를 감싸 새 사이클 저장만 실패시킨다
     @MockitoBean CyclePositionPort cyclePositionPort;
-    @MockitoBean StrategyCycleVrPort strategyCycleVrPort;
     @MockitoBean StrategyVersionPort strategyVersionPort;
     @MockitoBean VrStrategyDetailService vrStrategyDetailService;
-    @MockitoBean CycleCapitalEventPort cycleCapitalEventPort; // VR 재설정 이력 포트(이 테스트 대상 아님)
 
     private UUID accountId;
     private UUID strategyId;
@@ -90,7 +86,7 @@ class CycleSnapshotCreatorDbTest extends DataJpaTestBase {
     @Test
     @DisplayName("CQ-45: 새 사이클 저장이 실패하면 옛 사이클 markEnded도 롤백된다")
     void rolloverVrCycle_rollsBackMarkEnded_whenNewCycleSaveFails() {
-        doThrow(new IllegalStateException("주입된 실패")).when(strategyCyclePort).save(any());
+        doThrow(new IllegalStateException("주입된 실패")).when(strategyCycleStore).save(any());
 
         assertThatThrownBy(() -> creator.rolloverVrCycle(cycleId, new BigDecimal("1100.00"), TODAY, start()))
                 .isInstanceOf(IllegalStateException.class);

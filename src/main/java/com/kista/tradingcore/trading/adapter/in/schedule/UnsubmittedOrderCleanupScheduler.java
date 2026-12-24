@@ -3,7 +3,7 @@ package com.kista.tradingcore.trading.adapter.in.schedule;
 import com.kista.shared.platform.role.ConditionalOnWorkerRole;
 import com.kista.shared.platform.scheduling.SchedulerLockService;
 import com.kista.shared.platform.time.TimeZones;
-import com.kista.tradingcore.trading.application.port.output.OrderPort;
+import com.kista.tradingcore.trading.adapter.out.persistence.OrderStore;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.scheduling.annotation.Scheduled;
@@ -21,7 +21,7 @@ import java.time.LocalDate;
 @ConditionalOnWorkerRole // web role(kista-web)에서는 미등록 — 중복 실행 방지
 public class UnsubmittedOrderCleanupScheduler {
 
-    private final OrderPort orderPort;
+    private final OrderStore orderStore;
     private final SchedulerLockService schedulerLockService;
     private final Clock clock; // 현재 시각 기준 — 테스트에서 Clock.fixed 주입
 
@@ -31,7 +31,7 @@ public class UnsubmittedOrderCleanupScheduler {
     }
 
     void failPastUnsubmitted() {
-        int failed = orderPort.failUnsubmittedBefore(LocalDate.now(clock));
+        int failed = orderStore.failUnsubmittedBefore(LocalDate.now(clock));
         if (failed > 0) log.info("지난 거래일 미접수 주문 {}건을 실패로 확정", failed);
     }
 }

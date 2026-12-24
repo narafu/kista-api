@@ -5,10 +5,9 @@ import com.kista.tradingcore.trading.domain.model.TradingAccount;
 import com.kista.tradingcore.trading.domain.model.Order;
 import com.kista.tradingcore.matching.domain.model.PlannedOrder;
 import com.kista.shared.kernel.OrderType;
-import com.kista.shared.kernel.OrderTiming;
 import com.kista.shared.kernel.OrderDirection;
 import com.kista.shared.kernel.StrategyTicker;
-import com.kista.tradingcore.trading.application.port.output.OrderPort;
+import com.kista.tradingcore.trading.adapter.out.persistence.OrderStore;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -33,7 +32,7 @@ import static org.mockito.Mockito.verifyNoInteractions;
 @DisplayName("TradingOrderPlanner 단위 테스트")
 class TradingOrderPlannerTest {
 
-    @Mock OrderPort orderPort;
+    @Mock OrderStore orderStore;
     @Captor ArgumentCaptor<List<Order>> ordersCaptor;
 
     static final LocalDate TODAY = LocalDate.now();
@@ -53,9 +52,9 @@ class TradingOrderPlannerTest {
         PlannedOrder buyTemplate = template(OrderDirection.BUY, "50.00", 10).withLeg("INFINITE_BUY_01");
         PlannedOrder sellTemplate = template(OrderDirection.SELL, "60.00", 5).withLeg("INFINITE_LOC_SELL");
 
-        new TradingOrderPlanner(orderPort).savePlannedOrders(List.of(buyTemplate, sellTemplate), ACCOUNT, STRATEGY_CYCLE_ID);
+        new TradingOrderPlanner(orderStore).savePlannedOrders(List.of(buyTemplate, sellTemplate), ACCOUNT, STRATEGY_CYCLE_ID);
 
-        verify(orderPort).saveAll(ordersCaptor.capture());
+        verify(orderStore).saveAll(ordersCaptor.capture());
         List<Order> saved = ordersCaptor.getValue();
         assertThat(saved).hasSize(2);
 
@@ -79,9 +78,9 @@ class TradingOrderPlannerTest {
     @Test
     @DisplayName("템플릿이 비어있으면 빈 목록으로 저장 호출")
     void savePlannedOrders_emptyTemplates_savesEmptyList() {
-        new TradingOrderPlanner(orderPort).savePlannedOrders(List.of(), ACCOUNT, STRATEGY_CYCLE_ID);
+        new TradingOrderPlanner(orderStore).savePlannedOrders(List.of(), ACCOUNT, STRATEGY_CYCLE_ID);
 
-        verify(orderPort).saveAll(ordersCaptor.capture());
+        verify(orderStore).saveAll(ordersCaptor.capture());
         assertThat(ordersCaptor.getValue()).isEmpty();
     }
 
@@ -91,9 +90,9 @@ class TradingOrderPlannerTest {
         PlannedOrder legged = template(OrderDirection.BUY, "50.00", 10).withLeg("INFINITE_BUY_01");
         PlannedOrder unknown = template(OrderDirection.SELL, "60.00", 5);
 
-        assertThatThrownBy(() -> new TradingOrderPlanner(orderPort)
+        assertThatThrownBy(() -> new TradingOrderPlanner(orderStore)
                 .savePlannedOrders(List.of(legged, unknown), ACCOUNT, STRATEGY_CYCLE_ID))
                 .isInstanceOf(IllegalStateException.class);
-        verifyNoInteractions(orderPort);
+        verifyNoInteractions(orderStore);
     }
 }

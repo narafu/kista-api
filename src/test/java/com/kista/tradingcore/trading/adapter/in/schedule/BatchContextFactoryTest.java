@@ -7,7 +7,7 @@ import com.kista.tradingcore.trading.domain.model.StrategyCycle;
 import com.kista.tradingcore.trading.domain.model.TradingUserProfile;
 import com.kista.tradingcore.account.application.port.output.AccountPort;
 import com.kista.tradingcore.trading.domain.model.TradingAccount;
-import com.kista.tradingcore.trading.application.port.output.StrategyCyclePort;
+import com.kista.tradingcore.trading.adapter.out.persistence.StrategyCycleStore;
 import com.kista.tradingcore.trading.application.port.output.TradingErrorReportPort;
 import com.kista.tradingcore.trading.application.port.output.TradingUserProfilePort;
 import com.kista.tradingcore.support.TradingFixtures;
@@ -34,7 +34,7 @@ import static com.kista.tradingcore.support.TradingFixtures.aStrategyCycle;
 class BatchContextFactoryTest {
 
     @Mock AccountPort accountPort;
-    @Mock StrategyCyclePort strategyCyclePort;
+    @Mock StrategyCycleStore strategyCycleStore;
     @Mock TradingUserProfilePort tradingUserProfilePort;
     @Mock TradingErrorReportPort errorReportPort;
     @InjectMocks BatchContextFactory factory;
@@ -82,7 +82,7 @@ class BatchContextFactoryTest {
         Account account = mockAccount(ACCOUNT_ID);
         TradingUserProfile userProfile = mockUserProfile();
 
-        when(strategyCyclePort.findLatestByStrategyIds(List.of(strategy.id())))
+        when(strategyCycleStore.findLatestByStrategyIds(List.of(strategy.id())))
                 .thenReturn(Map.of(strategy.id(), cycle));
         when(accountPort.findAll()).thenReturn(List.of(account));
         when(tradingUserProfilePort.findAllByUserIds(List.of(USER_ID))).thenReturn(Map.of(USER_ID, userProfile));
@@ -96,7 +96,7 @@ class BatchContextFactoryTest {
     void buildAll_emptyStrategies_returnsEmptyList() {
         when(accountPort.findAll()).thenReturn(List.of());
         when(tradingUserProfilePort.findAllByUserIds(List.of())).thenReturn(Map.of());
-        when(strategyCyclePort.findLatestByStrategyIds(List.of())).thenReturn(Map.of());
+        when(strategyCycleStore.findLatestByStrategyIds(List.of())).thenReturn(Map.of());
 
         List<BatchContext> result = factory.buildAll(List.of());
         assertThat(result).isEmpty();
@@ -112,7 +112,7 @@ class BatchContextFactoryTest {
         Account account2 = mockAccount(accountId2);
         TradingUserProfile userProfile = mockUserProfile();
 
-        when(strategyCyclePort.findLatestByStrategyIds(List.of(strategy1.id(), strategy2.id())))
+        when(strategyCycleStore.findLatestByStrategyIds(List.of(strategy1.id(), strategy2.id())))
                 .thenReturn(Map.of(strategy1.id(), mockCycle(strategy1.id()), strategy2.id(), cycle2));
         // account2만 배치 조회 결과에 포함 — strategy1의 ACCOUNT_ID는 조회되지 않아 NoSuchElementException 발생
         when(accountPort.findAll()).thenReturn(List.of(account2));
@@ -129,7 +129,7 @@ class BatchContextFactoryTest {
     void buildAll_latestCycleAlreadyEnded_skipsAndNotifiesAdmin() {
         // rotation 실패로 새 사이클이 없는 좀비 상태 — 종료 사이클에 주문이 나가면 안 됨
         Strategy strategy = mockStrategy(ACCOUNT_ID);
-        when(strategyCyclePort.findLatestByStrategyIds(List.of(strategy.id())))
+        when(strategyCycleStore.findLatestByStrategyIds(List.of(strategy.id())))
                 .thenReturn(Map.of(strategy.id(), mockEndedCycle(strategy.id())));
         when(accountPort.findAll()).thenReturn(List.of());
         when(tradingUserProfilePort.findAllByUserIds(List.of())).thenReturn(Map.of());

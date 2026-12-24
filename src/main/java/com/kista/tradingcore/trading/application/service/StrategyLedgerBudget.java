@@ -9,8 +9,8 @@ import com.kista.tradingcore.matching.domain.strategy.CycleOrderStrategies;
 import com.kista.tradingcore.matching.domain.strategy.CycleOrderStrategy;
 import com.kista.tradingcore.matching.domain.strategy.PriceCapPolicy;
 import com.kista.tradingcore.trading.application.port.output.CyclePositionPort;
-import com.kista.tradingcore.trading.application.port.output.OrderPort;
-import com.kista.tradingcore.trading.application.port.output.TradingBatchRunPort;
+import com.kista.tradingcore.trading.adapter.out.persistence.OrderStore;
+import com.kista.tradingcore.trading.adapter.out.persistence.TradingBatchRunStore;
 import com.kista.tradingcore.trading.domain.model.CyclePosition;
 import com.kista.tradingcore.trading.domain.model.Order;
 import com.kista.tradingcore.trading.domain.model.StrategyCycle;
@@ -28,8 +28,8 @@ import java.util.Optional;
 class StrategyLedgerBudget {
 
     private final CyclePositionPort cyclePositionPort;
-    private final OrderPort orderPort;
-    private final TradingBatchRunPort batchRunPort;
+    private final OrderStore orderStore;
+    private final TradingBatchRunStore batchRunStore;
     private final CycleOrderStrategies cycleOrderStrategies;
 
     // 원장 적용 결과 — orders: SELL 그대로 + BUY(원본·축소안·제거), requiredBuyUsd: 원본 BUY 총액
@@ -38,7 +38,7 @@ class StrategyLedgerBudget {
     // 사이클의 신규 BUY 가용 한도 — 최신 원장(첫 거래일처럼 포지션이 없으면 시작 금액)에서 같은 날 저장된 BUY(PLANNED·SUBMITTING·PLACED)와 리포트 전 취소 BUY의 보류 체결분을 한 번만 뺀다
     BigDecimal remaining(StrategyCycle cycle, LocalDate tradeDate) {
         return remaining(cycle, cyclePositionPort.findLatestOne(cycle.id()),
-                orderPort.findPlannedOrPlacedByCycleAndDate(cycle.id(), tradeDate),
+                orderStore.findPlannedOrPlacedByCycleAndDate(cycle.id(), tradeDate),
                 unreportedCancelledBuys(cycle, tradeDate));
     }
 
@@ -56,14 +56,14 @@ class StrategyLedgerBudget {
     // 여러 거래일에 걸친 가용 예수금 — 인출·시드 수정은 오늘 마감 전 주문과 미리 저장된 다음 거래일 주문을 모두 본다
     BigDecimal remaining(StrategyCycle cycle, CyclePosition latest, List<LocalDate> dates) {
         return remaining(cycle, Optional.of(latest),
-                dates.stream().flatMap(date -> orderPort.findPlannedOrPlacedByCycleAndDate(cycle.id(), date).stream()).toList(),
+                dates.stream().flatMap(date -> orderStore.findPlannedOrPlacedByCycleAndDate(cycle.id(), date).stream()).toList(),
                 dates.stream().flatMap(date -> unreportedCancelledBuys(cycle, date).stream()).toList());
     }
 
     // 마감 리포트 전 거래일의 취소 BUY(증권사 접수분, 레그 확인된 것) — 리포트 후엔 체결분이 이미 장부에 반영돼 빈 목록
     List<Order> unreportedCancelledBuys(StrategyCycle cycle, LocalDate tradeDate) {
-        if (batchRunPort.isReported(tradeDate, cycle.strategyId())) return List.of();
-        return orderPort.findCancelledByCycleAndDate(cycle.id(), tradeDate).stream()
+        if (batchRunStore.isReported(tradeDate, cycle.strategyId())) return List.of();
+        return orderStore.findCancelledByCycleAndDate(cycle.id(), tradeDate).stream()
                 .filter(o -> o.direction() == OrderDirection.BUY && o.isBrokerSubmitted())
                 .toList();
     }
@@ -88,7 +88,7 @@ class StrategyLedgerBudget {
         if (sellTotal == 0) return false;
         BigDecimal holdings = cyclePositionPort.findLatestOne(cycle.id()).map(CyclePosition::holdings).orElse(BigDecimal.ZERO);
         // 열린 주문을 먼저 읽는다 — 두 조회 사이에 취소된 주문이 양쪽에서 빠지지 않고 겹쳐 잡히게(덜 파는 쪽)
-        List<Order> openOrders = orderPort.findPlannedOrPlacedByCycleAndDate(cycle.id(), tradeDate);
+        List<Order> openOrders = orderStore.findPlannedOrPlacedByCycleAndDate(cycle.id(), tradeDate);
         BigDecimal available = withdrawableShares(holdings, openOrders, unreportedCancelledSells(cycle, tradeDate));
         return BigDecimal.valueOf(sellTotal).compareTo(available) > 0;
     }
@@ -108,8 +108,8 @@ class StrategyLedgerBudget {
 
     // 마감 리포트 전 거래일의 취소 SELL(증권사 접수분) — 체결분이 아직 장부 보유에서 빠지지 않았다. 리포트 후엔 빈 목록
     List<Order> unreportedCancelledSells(StrategyCycle cycle, LocalDate tradeDate) {
-        if (batchRunPort.isReported(tradeDate, cycle.strategyId())) return List.of();
-        return orderPort.findCancelledByCycleAndDate(cycle.id(), tradeDate).stream()
+        if (batchRunStore.isReported(tradeDate, cycle.strategyId())) return List.of();
+        return orderStore.findCancelledByCycleAndDate(cycle.id(), tradeDate).stream()
                 .filter(o -> o.direction() == OrderDirection.SELL && o.isBrokerSubmitted())
                 .toList();
     }

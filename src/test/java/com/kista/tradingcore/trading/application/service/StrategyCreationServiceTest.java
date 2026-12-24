@@ -1,5 +1,7 @@
 package com.kista.tradingcore.trading.application.service;
 
+import com.kista.tradingcore.trading.adapter.out.persistence.OrderStore;
+import com.kista.tradingcore.trading.adapter.out.persistence.DcaExecutionStore;
 import com.kista.shared.kernel.Broker;
 import com.kista.shared.kernel.OrderDirection;
 import com.kista.shared.kernel.OrderType;
@@ -47,7 +49,7 @@ import com.kista.tradingcore.calendar.domain.model.MarketSessionTimes;
 import java.util.List;
 import java.util.Map;
 import com.kista.tradingcore.trading.application.port.output.StrategyVrDetailPort;
-import com.kista.tradingcore.trading.application.port.output.StrategyCycleVrPort;
+import com.kista.tradingcore.trading.adapter.out.persistence.StrategyCycleStore;
 import com.kista.tradingcore.trading.domain.model.KindDetail;
 import java.util.NoSuchElementException;
 import java.util.Optional;
@@ -71,17 +73,15 @@ class StrategyCreationServiceTest {
 
     @Mock StrategyPort strategyPort;
     @Mock StrategyVersionPort strategyVersionPort;
-    @Mock StrategyCyclePort strategyCyclePort;
+    @Mock StrategyCycleStore strategyCycleStore;
     @Mock CyclePositionPort cyclePositionPort;
     @Mock StrategyInfiniteDetailPort strategyInfiniteDetailPort;
     @Mock CyclePositionInfiniteDetailPort cyclePositionInfiniteDetailPort;
     @Mock VrStrategyDetailService vrStrategyDetailService; // VR 상세 저장 — 값 계산은 VrStrategyDetailServiceTest, 버전→사이클 상세 전달은 StrategyCreationPersisterDbTest
     @Mock StrategyVrDetailPort strategyVrDetailPort;
-    @Mock StrategyCycleVrPort strategyCycleVrPort;
     @Mock StrategyDcaDetailPort dcaDetailPort;
-    @Mock DcaExecutionPort dcaExecutionPort;
-    @Mock CycleCapitalEventPort cycleCapitalEventPort;
-    @Mock OrderPort orderPort;
+    @Mock DcaExecutionStore dcaExecutionStore;
+    @Mock OrderStore orderStore;
     @Mock AccountPort accountPort;
     @Mock TradingUserProfilePort tradingUserProfilePort;
     @Mock StrategyCreationPolicyPort strategyCreationPolicyPort;
@@ -108,15 +108,15 @@ class StrategyCreationServiceTest {
     void setUp() {
         InfiniteCycleOrderStrategy infiniteOrders = new InfiniteCycleOrderStrategy(null, null);
         StrategyKinds kinds = new StrategyKinds(List.of(infiniteKind, privacyKind, vrKind,
-                new DcaKind(dcaDetailPort, dcaExecutionPort, new DcaSummaryAssembler(marketCalendarPort), FIXED)));
+                new DcaKind(dcaDetailPort, dcaExecutionStore, new DcaSummaryAssembler(marketCalendarPort), FIXED)));
         service = new StrategyCreationService(
                 strategyPort, accountPort, tradingUserProfilePort, marketData, strategyCreationPolicyPort, kinds,
-                new StrategyCreationPersister(strategyPort, strategyVersionPort, strategyCyclePort, cyclePositionPort, kinds),
+                new StrategyCreationPersister(strategyPort, strategyVersionPort, strategyCycleStore, cyclePositionPort, kinds),
                 new InfiniteMinSeedGuard(marketData, new CycleOrderStrategies(List.of(infiniteOrders)), strategyInfiniteDetailPort),
-                new StrategyDetailAssembler(strategyVersionPort, strategyCyclePort, cyclePositionPort, kinds),
-                new StrategyHistoryQueryService(accountPort, strategyPort, cyclePositionPort, orderPort,
+                new StrategyDetailAssembler(strategyVersionPort, strategyCycleStore, cyclePositionPort, kinds),
+                new StrategyHistoryQueryService(accountPort, strategyPort, cyclePositionPort, orderStore,
                         new CycleOrderStrategies(List.of(infiniteOrders, new PrivacyCycleOrderStrategy(null))), privacyTradePort, marketData,
-                        new UnassignedCashCalculator(strategyPort, strategyCyclePort, cyclePositionPort, marginPort), FIXED),
+                        new UnassignedCashCalculator(strategyPort, strategyCycleStore, cyclePositionPort, marginPort), FIXED),
                 marketCalendarPort, FIXED);
 
         // PRIVACY까지 전 유형을 등록할 수 있는 증권사 계좌
@@ -138,9 +138,9 @@ class StrategyCreationServiceTest {
         StrategyVersion version = new StrategyVersion(VERSION_ID, STRATEGY_ID, 1, null);
         when(strategyVersionPort.save(any())).thenReturn(version);
         when(strategyVersionPort.findActiveByStrategyIds(List.of(STRATEGY_ID))).thenReturn(Map.of(STRATEGY_ID, version));
-        when(strategyCyclePort.save(any())).thenAnswer(i -> withId(i.getArgument(0)));
+        when(strategyCycleStore.save(any())).thenAnswer(i -> withId(i.getArgument(0)));
         when(cyclePositionPort.save(any())).thenAnswer(i -> i.getArgument(0));
-        when(strategyCyclePort.findLatestByStrategyIds(List.of(STRATEGY_ID))).thenAnswer(i -> Map.of(STRATEGY_ID, withId(savedCycle())));
+        when(strategyCycleStore.findLatestByStrategyIds(List.of(STRATEGY_ID))).thenAnswer(i -> Map.of(STRATEGY_ID, withId(savedCycle())));
         when(cyclePositionPort.findLatestByCycleIds(List.of(CYCLE_ID))).thenAnswer(i -> Map.of(CYCLE_ID, savedPosition()));
         lenient().when(cyclePositionPort.findFirstByCycleIds(any())).thenAnswer(i -> Map.of(CYCLE_ID, savedPosition()));
         lenient().when(strategyInfiniteDetailPort.findByStrategyVersionIds(any()))
@@ -168,7 +168,7 @@ class StrategyCreationServiceTest {
     }
 
     private StrategyCycle savedCycle() {
-        return saved(strategyCyclePort, StrategyCycle.class);
+        return saved(strategyCycleStore, StrategyCycle.class);
     }
 
     private CyclePosition savedPosition() {
@@ -177,7 +177,7 @@ class StrategyCreationServiceTest {
 
     private void verifyNothingSaved() {
         verify(strategyPort, never()).save(any());
-        verifyNoInteractions(strategyVersionPort, strategyCyclePort, cyclePositionPort);
+        verifyNoInteractions(strategyVersionPort, strategyCycleStore, cyclePositionPort);
     }
 
     private StrategyDetail register(StrategyCommands.Register command) {
@@ -507,7 +507,7 @@ class StrategyCreationServiceTest {
         assertThat(savedCycle().startDate()).isEqualTo(TODAY.plusDays(3));
         assertThat(detail.startDate()).isEqualTo(TODAY.plusDays(3));
 
-        clearInvocations(strategyCyclePort, cyclePositionPort, strategyInfiniteDetailPort);
+        clearInvocations(strategyCycleStore, cyclePositionPort, strategyInfiniteDetailPort);
         register(StrategyCommands.register(StrategyType.PRIVACY));
         assertThat(savedCycle().startDate()).isEqualTo(TODAY);
     }
@@ -546,7 +546,7 @@ class StrategyCreationServiceTest {
         openSession(LocalDate.of(2026, 1, 8), 86_400); // 1/7은 세션 없음 — 다음 세션은 아직 전
         assertThat(register(openBatchCommand(StrategyType.INFINITE)).todayOpenBatchMissed()).isFalse();
 
-        clearInvocations(strategyPort, strategyCyclePort, cyclePositionPort, strategyInfiniteDetailPort);
+        clearInvocations(strategyPort, strategyCycleStore, cyclePositionPort, strategyInfiniteDetailPort);
         when(marketCalendarPort.findSession(any())).thenThrow(new IllegalStateException("시장 세션 미적재"));
         assertThat(register(openBatchCommand(StrategyType.INFINITE)).todayOpenBatchMissed()).isFalse();
     }

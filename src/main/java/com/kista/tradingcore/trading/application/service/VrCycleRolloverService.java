@@ -1,5 +1,6 @@
 package com.kista.tradingcore.trading.application.service;
 
+import com.kista.tradingcore.trading.adapter.out.persistence.StrategyCycleStore;
 import com.kista.shared.kernel.Currency;
 import com.kista.tradingcore.trading.application.event.NewCycleStartedEvent;
 import com.kista.tradingcore.trading.domain.model.*;
@@ -28,9 +29,8 @@ import java.time.LocalDate;
 @Slf4j
 class VrCycleRolloverService {
 
-    private final StrategyCycleVrPort strategyCycleVrPort;       // VR 사이클 상세 조회·저장
+    private final StrategyCycleStore strategyCycleStore;       // VR 사이클 상세 조회·저장
     private final StrategyVrDetailPort strategyVrDetailPort;     // 전략 버전별 VR 설정 조회
-    private final StrategyCyclePort strategyCyclePort;           // 첫 사이클 조회(램프 시계 기준)
     private final CycleSnapshotCreator cycleSnapshotCreator;     // 새 사이클 + 초기 포지션 원자 저장
     private final ApplicationEventPublisher eventPublisher;       // 새 사이클 시작 이벤트 발행 + 관리자·사용자 오류 알림 이벤트
     private final MarketCalendarPort marketCalendarPort;          // 롤오버일(due일 이전 마지막 거래일) 탐색
@@ -50,7 +50,7 @@ class VrCycleRolloverService {
         StrategyVrDetail cycleDetail;
         StrategyVrDetail detail;
         try {
-            cycleVr = strategyCycleVrPort.findByCycleId(cycle.id()).orElse(null);
+            cycleVr = strategyCycleStore.findVrDetail(cycle.id()).orElse(null);
             cycleDetail = strategyVrDetailPort.findByStrategyVersionId(cycle.strategyVersionId()).orElse(null);
             detail = strategyVrDetailPort.findActiveByStrategyId(strategy.id()).orElse(cycleDetail);
         } catch (Exception e) {
@@ -112,7 +112,7 @@ class VrCycleRolloverService {
         // 램프 주수가 없는 사이클(컬럼 도입 전 이미지가 만든 행)만 최초 사이클 시작일부터 due일까지 일수 반올림으로 대신한다
         long weeks = cycleVr.rampWeeks() != null
                 ? cycleVr.rampWeeks() + cycleDetail.intervalWeeks()
-                : StrategyVrDetail.rampWeeksAtDue(strategyCyclePort.findFirstByStrategyId(strategy.id())
+                : StrategyVrDetail.rampWeeksAtDue(strategyCycleStore.findFirstByStrategyId(strategy.id())
                         .orElseThrow(() -> new NoSuchElementException("VR 최초 사이클이 없습니다: " + strategy.id()))
                         .startDate(), dueDate);
 
@@ -121,8 +121,8 @@ class VrCycleRolloverService {
         // 잠금 뒤 이 사이클이 아직 열린 최신 사이클인지 다시 본다 — 잠금을 기다리는 동안 다른 실행이 이미 롤오버했거나
         // 사이클이 닫혔으면 건너뛴다(이중 롤오버는 uq_strategy_cycle_open도 막지만 그땐 예외로 트랜잭션이 깨진다)
         Rollover rollover = transactionOperations.execute(status -> {
-            strategyCyclePort.lockForUpdate(cycle.id());
-            StrategyCycle current = strategyCyclePort.requireLatestByStrategyId(strategy.id());
+            strategyCycleStore.lockForUpdate(cycle.id());
+            StrategyCycle current = strategyCycleStore.requireLatestByStrategyId(strategy.id());
             if (current.isEnded() || !current.id().equals(cycle.id())) {
                 log.warn("[strategyId={}] VR 롤오버 건너뜀 — 잠금 뒤 사이클이 이미 바뀜: 잠근 사이클 {} → 최신 {} (종료 {})",
                         strategy.id(), cycle.id(), current.id(), current.isEnded());
@@ -131,7 +131,7 @@ class VrCycleRolloverService {
             AccountBalance balance = cyclePositionPort.findLatestOne(cycle.id())
                     .orElseThrow(() -> new NoSuchElementException("최신 포지션 이력이 없습니다: cycleId=" + cycle.id()))
                     .toBalance();
-            BigDecimal value = strategyCycleVrPort.findByCycleId(cycle.id())
+            BigDecimal value = strategyCycleStore.findVrDetail(cycle.id())
                     .orElseThrow(() -> new NoSuchElementException("VR 사이클 상세가 없습니다: cycleId=" + cycle.id()))
                     .value();
             return rolloverLocked(ctx, detail, balance, value, evaluationClosingPrice, evaluationDate, weeks);
@@ -215,7 +215,7 @@ class VrCycleRolloverService {
 
     // 롤오버 보류 — 매 거래일 다시 판정하므로 보류가 시작되거나 사유가 바뀔 때만 관리자·사용자에게 알린다(백테스트 warnHold와 같은 규칙)
     private Rollover hold(BatchContext ctx, VrRolloverHoldReason reason, String adminMessage, String userReason) {
-        if (strategyCycleVrPort.markRolloverHold(ctx.currentCycle().id(), reason)) {
+        if (strategyCycleStore.markRolloverHold(ctx.currentCycle().id(), reason)) {
             eventPublisher.publishEvent(new TradingErrorEvent(null, adminMessage));
             eventPublisher.publishEvent(new TradingErrorEvent(ctx.userProfile().userId(),
                     "[%s] %s VR: %s".formatted(ctx.account().nickname(), ctx.strategy().ticker(), userReason)));

@@ -1,5 +1,7 @@
 package com.kista.tradingcore.trading.application.service;
 
+import com.kista.tradingcore.trading.adapter.out.persistence.StrategyCycleStore;
+import com.kista.tradingcore.trading.adapter.out.persistence.TradingBatchRunStore;
 import com.kista.tradingcore.trading.domain.model.TradingAccount;
 import com.kista.tradingcore.trading.domain.model.Strategy; import com.kista.tradingcore.trading.domain.model.*;
 import com.kista.tradingcore.matching.domain.model.AccountBalance;
@@ -30,7 +32,6 @@ import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 import com.kista.shared.kernel.StrategyType;
 import com.kista.tradingcore.trading.domain.model.StrategyStatus;
-import com.kista.tradingcore.trading.domain.model.CycleRestartPolicy;
 
 // CyclePositionPersistor 단위 테스트:
 // - VR holdings=0 → markEnded 미호출 + rollIfDue 호출
@@ -43,10 +44,10 @@ class CyclePositionPersistorTest {
     @Mock CyclePositionPort cyclePositionPort;
     @Mock CyclePositionInfiniteDetailPort cyclePositionInfiniteDetailPort;
     @Mock StrategyInfiniteDetailPort strategyInfiniteDetailPort;
-    @Mock StrategyCyclePort strategyCyclePort;
+    @Mock StrategyCycleStore strategyCycleStore;
     @Mock CycleRotationService cycleRotationService;
     @Mock VrCycleRolloverService vrCycleRolloverService;
-    @Mock TradingBatchRunPort batchRunPort;
+    @Mock TradingBatchRunStore batchRunStore;
 
     CyclePositionPersistor persistor;
 
@@ -92,8 +93,8 @@ class CyclePositionPersistorTest {
         // 사이클 동작 플래그(청산 시 종료·리버스 기록·롤오버)는 StrategyType.capability() 상수에서 읽는다
         persistor = new CyclePositionPersistor(
                 cyclePositionPort, cyclePositionInfiniteDetailPort, strategyInfiniteDetailPort,
-                strategyCyclePort, cycleRotationService,
-                vrCycleRolloverService, batchRunPort,
+                strategyCycleStore, cycleRotationService,
+                vrCycleRolloverService, batchRunStore,
                 org.springframework.transaction.support.TransactionOperations.withoutTransaction());
     }
 
@@ -130,7 +131,7 @@ class CyclePositionPersistorTest {
         persistor.saveCyclePosition(TODAY, balance, batchCtx, PRICE, null);
 
         // VR은 holdings=0에도 사이클 종료 발동 안 됨
-        verify(strategyCyclePort, never()).markEnded(any(), any(), any());
+        verify(strategyCycleStore, never()).markEnded(any(), any(), any());
         verify(cycleRotationService, never()).rotate(any(), any(), any(), any(), any(), any());
         // rollIfDue는 항상 호출됨
         verify(vrCycleRolloverService).rollIfDue(batchCtx, PRICE, TODAY);
@@ -157,7 +158,7 @@ class CyclePositionPersistorTest {
 
         persistor.saveCyclePosition(TODAY, balance, batchCtx, PRICE, null);
 
-        verify(strategyCyclePort, never()).markEnded(any(), any(), any());
+        verify(strategyCycleStore, never()).markEnded(any(), any(), any());
         verify(vrCycleRolloverService).rollIfDue(batchCtx, PRICE, TODAY);
     }
 
@@ -181,9 +182,9 @@ class CyclePositionPersistorTest {
 
         persistor.saveCyclePosition(TODAY, balance, batchCtx, PRICE, null);
 
-        InOrder inOrder = inOrder(cyclePositionPort, batchRunPort);
+        InOrder inOrder = inOrder(cyclePositionPort, batchRunStore);
         inOrder.verify(cyclePositionPort).save(any());
-        inOrder.verify(batchRunPort).markReported(TODAY, STRATEGY_ID);
+        inOrder.verify(batchRunStore).markReported(TODAY, STRATEGY_ID);
     }
 
     // --- INFINITE 전략 무회귀 테스트 ---
@@ -223,7 +224,7 @@ class CyclePositionPersistorTest {
         persistor.saveCyclePosition(TODAY, balance, batchCtx, PRICE, null);
 
         // INFINITE: markEnded + rotate 호출
-        verify(strategyCyclePort).markEnded(CYCLE_ID, balance.deposit(), TODAY);
+        verify(strategyCycleStore).markEnded(CYCLE_ID, balance.deposit(), TODAY);
         verify(cycleRotationService).rotate(strategy, cycle, ACCOUNT, USER, PRICE, null);
         // INFINITE가 아닌 VR이 아니므로 vrCycleRolloverService 미호출
         verifyNoInteractions(vrCycleRolloverService);
@@ -254,7 +255,7 @@ class CyclePositionPersistorTest {
 
         persistor.saveCyclePosition(TODAY, balance, batchCtx, PRICE, null);
 
-        verify(strategyCyclePort, never()).markEnded(any(), any(), any());
+        verify(strategyCycleStore, never()).markEnded(any(), any(), any());
         verify(cycleRotationService, never()).rotate(any(), any(), any(), any(), any(), any());
         verifyNoInteractions(vrCycleRolloverService);
     }
@@ -287,8 +288,8 @@ class CyclePositionPersistorTest {
         persistor.saveCyclePosition(TODAY, balance, new BatchContext(strategy, cycle, ACCOUNT, USER), PRICE, null);
 
         verify(cyclePositionPort).save(any());
-        verify(batchRunPort).markReported(TODAY, STRATEGY_ID);
-        verify(strategyCyclePort).markEnded(CYCLE_ID, balance.deposit(), TODAY);
+        verify(batchRunStore).markReported(TODAY, STRATEGY_ID);
+        verify(strategyCycleStore).markEnded(CYCLE_ID, balance.deposit(), TODAY);
         verify(cycleRotationService, never()).rotate(any(), any(), any(), any(), any(), any());
     }
 

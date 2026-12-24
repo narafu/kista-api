@@ -2,8 +2,8 @@ package com.kista.tradingcore.trading.application.service;
 
 import com.kista.tradingcore.trading.domain.model.StrategyStatus;
 import com.kista.shared.kernel.StrategyType;
-import com.kista.tradingcore.trading.application.port.output.OrderPort;
-import com.kista.tradingcore.trading.application.port.output.TradingBatchRunPort;
+import com.kista.tradingcore.trading.adapter.out.persistence.OrderStore;
+import com.kista.tradingcore.trading.adapter.out.persistence.TradingBatchRunStore;
 import com.kista.tradingcore.calendar.application.port.output.MarketCalendarPort;
 import com.kista.tradingcore.calendar.domain.model.MarketSessionTimes;
 import com.kista.tradingcore.trading.domain.model.Order;
@@ -68,46 +68,46 @@ class CloseReportScopeTest {
 
     @Test
     void inReportWindow_beforePostClose_false() {
-        TradingBatchRunPort batchRunPort = mock(TradingBatchRunPort.class);
-        OrderPort orderPort = mock(OrderPort.class);
+        TradingBatchRunStore batchRunStore = mock(TradingBatchRunStore.class);
+        OrderStore orderStore = mock(OrderStore.class);
         MarketCalendarPort calendar = mock(MarketCalendarPort.class);
         when(calendar.findSession(TODAY)).thenReturn(Optional.of(new MarketSessionTimes(
                 Instant.parse("2026-01-04T14:30:00Z"), Instant.parse("2026-01-04T21:00:00Z"))));
 
-        assertThat(CloseReportScope.inReportWindow(strategy(StrategyStatus.ACTIVE), BEFORE_POST_CLOSE, batchRunPort, orderPort, calendar)).isFalse();
-        verifyNoInteractions(orderPort);
+        assertThat(CloseReportScope.inReportWindow(strategy(StrategyStatus.ACTIVE), BEFORE_POST_CLOSE, batchRunStore, orderStore, calendar)).isFalse();
+        verifyNoInteractions(orderStore);
     }
 
     @Test
     void inReportWindow_reportMarked_false() {
         Strategy s = strategy(StrategyStatus.ACTIVE);
-        TradingBatchRunPort batchRunPort = mock(TradingBatchRunPort.class);
-        OrderPort orderPort = mock(OrderPort.class);
-        when(batchRunPort.isReported(TODAY, s.id())).thenReturn(true);
+        TradingBatchRunStore batchRunStore = mock(TradingBatchRunStore.class);
+        OrderStore orderStore = mock(OrderStore.class);
+        when(batchRunStore.isReported(TODAY, s.id())).thenReturn(true);
 
-        assertThat(CloseReportScope.inReportWindow(s, AFTER_POST_CLOSE, batchRunPort, orderPort, regularCalendar())).isFalse();
-        verifyNoInteractions(orderPort);
+        assertThat(CloseReportScope.inReportWindow(s, AFTER_POST_CLOSE, batchRunStore, orderStore, regularCalendar())).isFalse();
+        verifyNoInteractions(orderStore);
     }
 
     @Test
     void inReportWindow_delegatesToAwaitsCloseReport() {
         Strategy s = strategy(StrategyStatus.ACTIVE);
-        TradingBatchRunPort batchRunPort = mock(TradingBatchRunPort.class);
-        OrderPort orderPort = mock(OrderPort.class);
-        when(batchRunPort.isReported(TODAY, s.id())).thenReturn(false);
+        TradingBatchRunStore batchRunStore = mock(TradingBatchRunStore.class);
+        OrderStore orderStore = mock(OrderStore.class);
+        when(batchRunStore.isReported(TODAY, s.id())).thenReturn(false);
         Order locBuy = order("LOC_BUY", null);
-        when(orderPort.findByStrategyId(s.id(), TODAY, TODAY)).thenReturn(List.of(locBuy));
-        assertThat(CloseReportScope.inReportWindow(s, AFTER_POST_CLOSE, batchRunPort, orderPort, regularCalendar())).isTrue();
+        when(orderStore.findByStrategyId(s.id(), TODAY, TODAY)).thenReturn(List.of(locBuy));
+        assertThat(CloseReportScope.inReportWindow(s, AFTER_POST_CLOSE, batchRunStore, orderStore, regularCalendar())).isTrue();
 
-        when(orderPort.findByStrategyId(s.id(), TODAY, TODAY)).thenReturn(List.of());
-        assertThat(CloseReportScope.inReportWindow(s, AFTER_POST_CLOSE, batchRunPort, orderPort, regularCalendar())).isFalse();
+        when(orderStore.findByStrategyId(s.id(), TODAY, TODAY)).thenReturn(List.of());
+        assertThat(CloseReportScope.inReportWindow(s, AFTER_POST_CLOSE, batchRunStore, orderStore, regularCalendar())).isFalse();
     }
 
     @Test
     void earlyCloseWindowStartsAtActualPostCloseAndEndsAtMarker() {
         Strategy s = strategy(StrategyStatus.ACTIVE);
-        TradingBatchRunPort batch = mock(TradingBatchRunPort.class);
-        OrderPort orders = mock(OrderPort.class);
+        TradingBatchRunStore batch = mock(TradingBatchRunStore.class);
+        OrderStore orders = mock(OrderStore.class);
         MarketCalendarPort calendar = mock(MarketCalendarPort.class);
         Instant close = Instant.parse("2026-01-04T18:00:00Z"); // 03:00 KST
         when(calendar.findSession(TODAY)).thenReturn(Optional.of(new MarketSessionTimes(close.minusSeconds(12600), close)));
@@ -124,8 +124,8 @@ class CloseReportScopeTest {
     @Test
     void holidayAndMissingDataNeverAllowUnprotectedLedgerMutation() {
         Strategy s = strategy(StrategyStatus.ACTIVE);
-        TradingBatchRunPort batch = mock(TradingBatchRunPort.class);
-        OrderPort orders = mock(OrderPort.class);
+        TradingBatchRunStore batch = mock(TradingBatchRunStore.class);
+        OrderStore orders = mock(OrderStore.class);
         MarketCalendarPort calendar = mock(MarketCalendarPort.class);
         Order locBuy = order("LOC_BUY", null);
         when(orders.findByStrategyId(s.id(), TODAY, TODAY)).thenReturn(List.of(locBuy));
@@ -151,8 +151,8 @@ class CloseReportScopeTest {
     @Test
     void inReportWindow_withoutOrders_followsBatchPhase() {
         Strategy s = aStrategy().type(StrategyType.INFINITE).build();
-        TradingBatchRunPort batch = mock(TradingBatchRunPort.class);
-        OrderPort orders = mock(OrderPort.class);
+        TradingBatchRunStore batch = mock(TradingBatchRunStore.class);
+        OrderStore orders = mock(OrderStore.class);
         when(orders.findByStrategyId(s.id(), TODAY, TODAY)).thenReturn(List.of());
 
         when(batch.findPhase(TradingBatchJob.CLOSE, TODAY)).thenReturn(Optional.of(TradingBatchPhase.PLACED));
@@ -171,9 +171,9 @@ class CloseReportScopeTest {
     @Test
     void inReportWindow_unreportedPastDay_trueEvenBeforePostClose() {
         Strategy s = strategy(StrategyStatus.ACTIVE);
-        TradingBatchRunPort batchRunPort = mock(TradingBatchRunPort.class);
-        when(batchRunPort.hasUnreportedBefore(TODAY, s.id())).thenReturn(true);
+        TradingBatchRunStore batchRunStore = mock(TradingBatchRunStore.class);
+        when(batchRunStore.hasUnreportedBefore(TODAY, s.id())).thenReturn(true);
 
-        assertThat(CloseReportScope.inReportWindow(s, BEFORE_POST_CLOSE, batchRunPort, mock(OrderPort.class), mock(MarketCalendarPort.class))).isTrue();
+        assertThat(CloseReportScope.inReportWindow(s, BEFORE_POST_CLOSE, batchRunStore, mock(OrderStore.class), mock(MarketCalendarPort.class))).isTrue();
     }
 }

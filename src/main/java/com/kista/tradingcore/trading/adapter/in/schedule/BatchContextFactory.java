@@ -6,7 +6,7 @@ import com.kista.tradingcore.trading.domain.model.StrategyCycle;
 import com.kista.tradingcore.trading.domain.model.TradingUserProfile;
 import com.kista.tradingcore.account.application.port.output.AccountPort;
 import com.kista.tradingcore.trading.domain.model.TradingAccount;
-import com.kista.tradingcore.trading.application.port.output.StrategyCyclePort;
+import com.kista.tradingcore.trading.adapter.out.persistence.StrategyCycleStore;
 import com.kista.tradingcore.trading.application.port.output.TradingErrorReportPort;
 import com.kista.tradingcore.trading.application.port.output.TradingUserProfilePort;
 import lombok.RequiredArgsConstructor;
@@ -29,7 +29,7 @@ import java.util.stream.Collectors;
 class BatchContextFactory {
 
     private final AccountPort accountPort;
-    private final StrategyCyclePort strategyCyclePort;
+    private final StrategyCycleStore strategyCycleStore;
     private final TradingUserProfilePort tradingUserProfilePort;
     private final TradingErrorReportPort errorReportPort; // 조회 실패 관리자 알림 (출력 포트 경유 — application.event/service 미직접의존)
 
@@ -43,7 +43,7 @@ class BatchContextFactory {
         var userIds = accountsById.values().stream().map(TradingAccount::userId).distinct().toList();
         Map<UUID, TradingUserProfile> profilesByUserId = tradingUserProfilePort.findAllByUserIds(userIds);
         var strategyIds = strategies.stream().map(Strategy::id).toList();
-        Map<UUID, StrategyCycle> cyclesById = strategyCyclePort.findLatestByStrategyIds(strategyIds);
+        Map<UUID, StrategyCycle> cyclesById = strategyCycleStore.findLatestByStrategyIds(strategyIds);
 
         List<BatchContext> contexts = new ArrayList<>();
         for (Strategy strategy : strategies) {

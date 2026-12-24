@@ -12,7 +12,6 @@ import com.kista.tradingcore.stats.domain.model.EquityCurve;
 import com.kista.tradingcore.stats.domain.model.StatsSummary;
 import com.kista.tradingcore.trading.application.event.StrategyCapitalChangedEvent;
 import com.kista.tradingcore.trading.application.event.TradingReportReadyEvent;
-import com.kista.tradingcore.trading.application.port.output.CycleCapitalEventPort;
 import com.kista.tradingcore.trading.application.port.output.CyclePositionPort;
 import com.kista.tradingcore.trading.application.port.output.StrategyCyclePort;
 import com.kista.tradingcore.trading.application.port.output.StrategyPort;
@@ -31,9 +30,9 @@ final class StatsServicesFixture {
     final CyclePerformanceService cyclePerformance;
 
     StatsServicesFixture(AccountPort accountPort, StrategyPort strategyPort, StrategyCyclePort strategyCyclePort,
-                         CyclePositionPort cyclePositionPort, CycleCapitalEventPort cycleCapitalEventPort, Clock clock) {
+                         CyclePositionPort cyclePositionPort, Clock clock) {
         this.cache = new StatsResultCache(clock);
-        this.ledgerLoader = new CycleLedgerLoader(accountPort, strategyPort, strategyCyclePort, cycleCapitalEventPort);
+        this.ledgerLoader = new CycleLedgerLoader(accountPort, strategyPort, strategyCyclePort);
         this.summary = new StatsSummaryService(ledgerLoader, cyclePositionPort, cache, clock);
         this.equityCurve = new EquityCurveService(ledgerLoader, cyclePositionPort, cache, clock);
         this.cyclePerformance = new CyclePerformanceService(strategyCyclePort, cyclePositionPort, ledgerLoader);

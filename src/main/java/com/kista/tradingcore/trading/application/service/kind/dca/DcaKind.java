@@ -4,7 +4,7 @@ import com.kista.shared.kernel.StrategyType;
 import com.kista.tradingcore.matching.domain.model.DcaStrategyConfig;
 import com.kista.tradingcore.matching.domain.strategy.DcaInput;
 import com.kista.tradingcore.matching.domain.strategy.PlanInput;
-import com.kista.tradingcore.trading.application.port.output.DcaExecutionPort;
+import com.kista.tradingcore.trading.adapter.out.persistence.DcaExecutionStore;
 import com.kista.tradingcore.trading.application.port.output.StrategyDcaDetailPort;
 import com.kista.tradingcore.trading.application.service.DcaSummaryAssembler;
 import com.kista.tradingcore.trading.application.service.kind.CreationDraft;
@@ -31,7 +31,7 @@ import java.util.UUID;
 public class DcaKind implements StrategyKind {
 
     private final StrategyDcaDetailPort dcaDetailPort;     // 버전별 규칙 저장·활성 설정 조회
-    private final DcaExecutionPort dcaExecutionPort;       // 규칙별 최근 회차
+    private final DcaExecutionStore dcaExecutionStore;       // 규칙별 최근 회차
     private final DcaSummaryAssembler dcaSummaryAssembler; // 다음 실행 예정일 계산
     private final Clock clock;                             // 현재 시각 기준 — 테스트에서 Clock.fixed 주입
 
@@ -56,7 +56,7 @@ public class DcaKind implements StrategyKind {
     public Map<UUID, KindDetail> loadDetails(List<DetailRequest> requests) {
         List<UUID> strategyIds = requests.stream().map(r -> r.strategy().id()).toList();
         Map<UUID, DcaStrategyConfig> configs = dcaDetailPort.findActiveByStrategyIds(strategyIds);
-        Map<UUID, Map<String, DcaExecution>> lastByRule = dcaExecutionPort.findLatestByStrategyIds(strategyIds);
+        Map<UUID, Map<String, DcaExecution>> lastByRule = dcaExecutionStore.findLatestByStrategyIds(strategyIds);
         Map<UUID, KindDetail> details = new HashMap<>();
         for (DetailRequest r : requests) {
             UUID strategyId = r.strategy().id();

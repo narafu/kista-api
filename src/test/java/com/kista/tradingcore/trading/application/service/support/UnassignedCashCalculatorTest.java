@@ -9,7 +9,7 @@ import com.kista.shared.kernel.StrategyType;
 import com.kista.tradingcore.broker.application.port.output.MarginPort;
 import com.kista.tradingcore.support.TradingFixtures;
 import com.kista.tradingcore.trading.application.port.output.CyclePositionPort;
-import com.kista.tradingcore.trading.application.port.output.StrategyCyclePort;
+import com.kista.tradingcore.trading.adapter.out.persistence.StrategyCycleStore;
 import com.kista.tradingcore.trading.application.port.output.StrategyPort;
 import com.kista.tradingcore.trading.domain.model.CyclePosition;
 import com.kista.tradingcore.trading.domain.model.Strategy;
@@ -41,10 +41,10 @@ import static org.mockito.Mockito.when;
 class UnassignedCashCalculatorTest {
 
     StrategyPort strategyPort = mock(StrategyPort.class);
-    StrategyCyclePort strategyCyclePort = mock(StrategyCyclePort.class);
+    StrategyCycleStore strategyCycleStore = mock(StrategyCycleStore.class);
     CyclePositionPort cyclePositionPort = mock(CyclePositionPort.class);
     MarginPort marginPort = mock(MarginPort.class);
-    UnassignedCashCalculator calc = new UnassignedCashCalculator(strategyPort, strategyCyclePort, cyclePositionPort, marginPort);
+    UnassignedCashCalculator calc = new UnassignedCashCalculator(strategyPort, strategyCycleStore, cyclePositionPort, marginPort);
 
     // 일괄 조회 포트가 돌려줄 최신 사이클·원장 — 요청한 id만 골라 돌려준다
     final Map<UUID, StrategyCycle> latestCycles = new HashMap<>();
@@ -52,7 +52,7 @@ class UnassignedCashCalculatorTest {
 
     @BeforeEach
     void stubBatchPorts() {
-        when(strategyCyclePort.findLatestByStrategyIds(any())).thenAnswer(inv -> pick(latestCycles, inv.getArgument(0)));
+        when(strategyCycleStore.findLatestByStrategyIds(any())).thenAnswer(inv -> pick(latestCycles, inv.getArgument(0)));
         when(cyclePositionPort.findLatestByCycleIds(any())).thenAnswer(inv -> pick(latestPositions, inv.getArgument(0)));
     }
 
@@ -165,7 +165,7 @@ class UnassignedCashCalculatorTest {
                 .usingElementComparator(BigDecimal::compareTo)
                 .containsExactly(new BigDecimal("10"), new BigDecimal("20"), BigDecimal.ZERO);
         // 전략 수와 무관하게 최신 사이클·최신 원장을 한 번씩만 읽는다 — 전략별 단건 조회 없음
-        verify(strategyCyclePort, times(1)).findLatestByStrategyIds(any());
+        verify(strategyCycleStore, times(1)).findLatestByStrategyIds(any());
         verify(cyclePositionPort, times(1)).findLatestByCycleIds(any());
         verify(cyclePositionPort, never()).findLatestOneByStrategyId(any());
     }
@@ -173,7 +173,7 @@ class UnassignedCashCalculatorTest {
     @Test
     void withLatest_of_no_strategy_skips_queries() {
         assertThat(calc.withLatest(List.of())).isEmpty();
-        verifyNoInteractions(strategyCyclePort, cyclePositionPort);
+        verifyNoInteractions(strategyCycleStore, cyclePositionPort);
     }
 
     @Test

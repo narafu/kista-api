@@ -36,7 +36,7 @@ import java.util.stream.Collectors;
 @Slf4j
 @Component
 @RequiredArgsConstructor(access = AccessLevel.PACKAGE) // OrderJpaRepository가 package-private
-class OrderPersistenceAdapter implements OrderPort {
+public class OrderStore implements OrderPort {
 
     // 열린 주문 — 슬롯 점유·재계산 skip·이중 실행 판정 (SUBMITTING은 접수 결과 미확정이라 점유로 본다)
     private static final List<OrderStatus> OPEN_STATUSES =
@@ -45,19 +45,19 @@ class OrderPersistenceAdapter implements OrderPort {
     private final OrderJpaRepository repository;
     private final EntityManager entityManager; // 상태 전이 시 행 잠금 + 최신 상태 refresh
 
-    @Override
+    // 계획 주문 일괄 저장 (신규 PLANNED 상태)
     public void saveAll(List<Order> orders) {
         // Order → Entity 변환 후 일괄 저장 (id=null → Hibernate UUID 자동 생성)
         repository.saveAll(orders.stream().map(this::toEntity).toList());
     }
 
-    @Override
+    // 주문 단건 저장 후 id가 채워진 도메인 반환 (선점 전 id 확보용)
     public Order save(Order order) {
         // 단건 저장 — id=null이면 Hibernate가 UUID v7 생성, 채워진 id로 도메인 반환
         return toDomain(repository.save(toEntity(order)));
     }
 
-    @Override
+    // 증권사 접수 직전 선점 — PLANNED에서만 SUBMITTING 전이, 그 사이 취소·삭제·재캡됐으면 OrderStateConflictException(HTTP를 보내지 않는다)
     @Transactional
     public void markSubmitting(UUID orderId) {
         // 행 잠금 후 PLANNED에서만 SUBMITTING 전이 — 그 사이 취소·삭제·재캡 취소됐으면 경합(호출자는 HTTP를 보내지 않는다)
@@ -67,34 +67,34 @@ class OrderPersistenceAdapter implements OrderPort {
         repository.save(e);
     }
 
-    @Override
+    // 사이클·거래일의 접수 진행 중(SUBMITTING) 주문 + 선점 시각 — 잔류 대사·취소 대기·리포트 경고용
     public List<SubmittingOrder> findSubmittingByCycleAndDate(UUID strategyCycleId, LocalDate tradeDate) {
         // 선점 시각은 updated_at — SUBMITTING 동안 다른 갱신 경로가 없다
         return repository.findByStrategyCycleIdAndTradeDateAndStatus(strategyCycleId, tradeDate, OrderStatus.SUBMITTING)
                 .stream().map(e -> new SubmittingOrder(toDomain(e), e.getUpdatedAt())).toList();
     }
 
-    @Override
+    // 특정 사이클·날짜의 PLANNED 주문 조회 (waitForOrderTime 이후 실행 단계에서 호출)
     public List<Order> findPlannedByCycleAndDate(UUID strategyCycleId, LocalDate tradeDate) {
         // PLANNED 상태인 오늘 계획 주문만 조회
         return toDomainList(repository.findByStrategyCycleIdAndTradeDateAndStatus(
                 strategyCycleId, tradeDate, OrderStatus.PLANNED));
     }
 
-    @Override
+    // 특정 사이클·날짜의 PLACED 주문 조회 (이중 실행 방지용)
     public List<Order> findPlacedByCycleAndDate(UUID strategyCycleId, LocalDate tradeDate) {
         // 이중 실행 방지용 — PLACED 주문 조회
         return toDomainList(repository.findByStrategyCycleIdAndTradeDateAndStatus(
                 strategyCycleId, tradeDate, OrderStatus.PLACED));
     }
 
-    @Override
+    // 특정 사이클·거래일의 CANCELLED 주문 조회 (당일 취소 전 부분 체결분의 원장 반영용 — 체결 필터의 자기 주문 판정)
     public List<Order> findCancelledByCycleAndDate(UUID strategyCycleId, LocalDate tradeDate) {
         return toDomainList(repository.findByStrategyCycleIdAndTradeDateAndStatus(
                 strategyCycleId, tradeDate, OrderStatus.CANCELLED));
     }
 
-    @Override
+    // 증권사 주문 접수 완료 후 PLACED 상태 + externalOrderId 기록 — SUBMITTING에서만 전이(같은 접수번호 PLACED면 멱등), 아니면 OrderStateConflictException
     @Transactional
     public void markPlaced(UUID orderId, String externalOrderId) {
         // 행 잠금 후 SUBMITTING에서만 PLACED 전이 — 선점 뒤 다른 경로가 상태를 바꿨으면 경합으로 알린다
@@ -107,7 +107,7 @@ class OrderPersistenceAdapter implements OrderPort {
         repository.save(e);
     }
 
-    @Override
+    // 증권사 미접수(PLANNED) 주문 취소 — PLANNED에서만 전이, 배치가 먼저 접수했거나 삭제됐으면 OrderStateConflictException
     @Transactional
     public void cancelPlanned(UUID orderId) {
         // 행 잠금 후 PLANNED에서만 CANCELLED 전이 — 배치가 먼저 접수(PLACED)했으면 경합으로 알린다
@@ -118,7 +118,7 @@ class OrderPersistenceAdapter implements OrderPort {
         repository.saveAndFlush(e);
     }
 
-    @Override
+    // 사이클·거래일 내 같은 증권사 주문번호 주문 존재 여부 (수동 체결 보정 중복 반영 방지 — 주문번호는 일자별 채번)
     public boolean existsByStrategyCycleIdAndTradeDateAndExternalOrderId(UUID strategyCycleId, LocalDate tradeDate, String externalOrderId) {
         return repository.existsByStrategyCycleIdAndTradeDateAndExternalOrderId(strategyCycleId, tradeDate, externalOrderId);
     }
@@ -148,6 +148,7 @@ class OrderPersistenceAdapter implements OrderPort {
         }
     }
 
+    // 관리자 전체 주문 keyset 조회 — 필터·커서는 있는 것만, 정렬 trade_date DESC, id DESC
     @Override
     public List<Order> findPageForAdmin(AdminOrderPageQuery q) {
         AdminOrderFilter f = q.filter();
@@ -202,28 +203,28 @@ class OrderPersistenceAdapter implements OrderPort {
         return toDomainList(rows);
     }
 
+    // 기간 내 distinct accountId 목록 조회 (이상징후 감지용 N+1 방지)
     @Override
     public List<UUID> findDistinctAccountIdsByTradeDateBetween(LocalDate from, LocalDate to) {
         return repository.findDistinctAccountIdsByTradeDateBetween(from, to);
     }
 
-    @Override
+    // 단건 조회 (취소 전 상태 확인용)
     public Optional<Order> findById(UUID orderId) {
         return repository.findById(orderId).map(this::toDomain);
     }
 
-    @Override
+    // id 목록 일괄 조회 (DCA 회차 이력의 주문 조인용)
     public List<Order> findAllByIds(Collection<UUID> ids) {
         return toDomainList(repository.findAllById(ids));
     }
 
-    @Override
+    // 사이클·거래일의 PLANNED 주문 일괄 삭제 — 접수 중 PLACED로 바뀐 행은 지우지 않음, 실제 삭제 건수 반환
     @Transactional
     public int failUnsubmittedBefore(LocalDate before) {
         return repository.failPlannedBefore(before);
     }
 
-    @Override
     @Transactional
     public int deletePlannedByCycleAndDate(UUID strategyCycleId, LocalDate tradeDate) {
         // PLANNED 주문만 정리 — 접수 중 PLACED로 바뀐 행은 건드리지 않음, 실제 삭제 건수 반환
@@ -231,7 +232,7 @@ class OrderPersistenceAdapter implements OrderPort {
                 strategyCycleId, tradeDate, OrderStatus.PLANNED);
     }
 
-    @Override
+    // 오늘 열린 주문(PLANNED·SUBMITTING·PLACED) 조회 (슬롯 점유·재실행 이중 주문 판정용)
     public List<Order> findPlannedOrPlacedByCycleAndDate(UUID strategyCycleId, LocalDate tradeDate) {
         // 열린 주문(PLANNED·SUBMITTING·PLACED) — 재실행이 이미 있는 슬롯을 다시 만들지 않게 판정한다
         return toDomainList(repository.findByStrategyCycleIdAndTradeDateAndStatusIn(
@@ -239,7 +240,7 @@ class OrderPersistenceAdapter implements OrderPort {
                 OPEN_STATUSES));
     }
 
-    @Override
+    // 여러 사이클의 오늘 열린 주문(PLANNED·SUBMITTING·PLACED) 배치 조회 (미리보기 N+1 방지) — strategyCycleId 기준 그룹핑
     public Map<UUID, List<Order>> findPlannedOrPlacedByCycleIdsAndDate(
             Collection<UUID> strategyCycleIds, LocalDate tradeDate) {
         // 미리보기 배치 조회 — 계좌 내 전략 N개의 사이클마다 개별 조회하던 것을 1회로 축소
@@ -251,13 +252,13 @@ class OrderPersistenceAdapter implements OrderPort {
                 .collect(Collectors.groupingBy(Order::strategyCycleId));
     }
 
-    @Override
+    // 계좌 기준 당일 PLANNED·SUBMITTING BUY 주문 합계 (예수금 체크 — 타 전략 점유분 차감용, SUBMITTING은 보수적 이중 차감)
     public BigDecimal sumPlannedBuyByAccountAndDate(UUID accountId, LocalDate tradeDate) {
         // 계좌 기준 당일 PLANNED BUY 합계 — 타 전략 점유분 차감 계산에 사용
         return repository.sumPlannedBuyAmountByAccountIdAndTradeDate(accountId, tradeDate);
     }
 
-    @Override
+    // 계좌·거래일·종목 기준 PLANNED/SUBMITTING/PLACED SELL 예약 수량 합계 (판매가능수량 중복 배정 방지용)
     public int sumPlannedOrPlacedSellQuantityByAccountAndDateAndTicker(
             UUID accountId, LocalDate tradeDate, StrategyTicker ticker) {
         // 같은 계좌·거래일(KST)·ticker의 미체결 SELL 예약 수량을 합산한다
@@ -266,18 +267,19 @@ class OrderPersistenceAdapter implements OrderPort {
         return quantity != null ? quantity.intValueExact() : 0; // SELL 예약 전용
     }
 
+    // 유저 기준 체결 주문 조회(filled_quantity > 0 — 취소 전 부분 체결된 CANCELLED 포함) (대시보드 배치 조회 — 보유 계좌 전체 합산, 1회 조회)
     @Override
     public List<Order> findFilledByUser(UUID userId, LocalDate from, LocalDate to) {
         return toDomainList(repository.findFilledByUserIdAndTradeDateBetween(userId, from, to));
     }
 
-    @Override
+    // 전략 기준 기간 내 주문 전체 조회 (사용자 주문내역 탭용) — strategy_cycle을 통한 JOIN 필요
     public List<Order> findByStrategyId(UUID strategyId, LocalDate from, LocalDate to) {
         return toDomainList(repository.findByStrategyIdAndTradeDateBetweenOrderByTradeDateDesc(
                 strategyId, from, to));
     }
 
-    @Override
+    // 전략 기준 주문 내역 keyset 페이지 조회 (trade_date DESC, id DESC) — 필터는 선택, limit건까지
     public List<StrategyOrderView> findPageByStrategy(StrategyOrderPageQuery q) {
         // 필터·커서는 있는 것만 조건으로 붙인다(조건 문자열은 고정 리터럴, 값은 전부 바인딩)
         StringBuilder sql = new StringBuilder("""
@@ -326,21 +328,21 @@ class OrderPersistenceAdapter implements OrderPort {
                 Quantities.normalize(e.getFilledQuantity()), e.getFilledPrice())).toList();
     }
 
-    @Override
+    // AT_OPEN + PLANNED 주문 조회 (개장 스케쥴러 선접수용)
     public List<Order> findAtOpenPlannedByCycleAndDate(UUID strategyCycleId, LocalDate tradeDate) {
         // AT_OPEN + PLANNED 주문만 조회 — 개장 시 즉시 선접수 대상
         return toDomainList(repository.findByStrategyCycleIdAndTradeDateAndTimingAndStatus(
                 strategyCycleId, tradeDate, OrderTiming.AT_OPEN, OrderStatus.PLANNED));
     }
 
-    @Override
+    // 사이클 기준 BUY 체결금액 합계(취소 전 부분 체결된 CANCELLED 포함) (VR 전략 누적 매수금 계산용)
     public BigDecimal sumFilledBuyAmountByCycleId(UUID strategyCycleId) {
         // BUY 체결금액 합계(취소 전 부분 체결 포함) — 결과 없으면 ZERO (COALESCE 보장)
         BigDecimal result = repository.sumFilledBuyAmountByCycleId(strategyCycleId);
         return result != null ? result : BigDecimal.ZERO;
     }
 
-    @Override
+    // 취소 완료 또는 미체결 → CANCELLED 상태로 변경
     public void markCancelled(UUID orderId) {
         // 증권사 상태 우선 설계(취소 후 체결은 markFilled(…, CANCELLED)로 기록)는 유지하되,
         // 이미 체결(FILLED·PARTIALLY_FILLED)로 기록된 행을 늦게 도착한 취소 판정이 덮어쓰지 못하게 막는다
@@ -354,7 +356,7 @@ class OrderPersistenceAdapter implements OrderPort {
         repository.save(e); // 명시적 save로 CANCELLED 상태 기록
     }
 
-    @Override
+    // 증권사 확정 거절 → FAILED 상태로 변경 — SUBMITTING에서만 전이, 아니면 OrderStateConflictException
     @Transactional
     public void markFailed(UUID orderId) {
         // 증권사 확정 거절 — SUBMITTING에서만 FAILED 전이 (결과 불명은 SUBMITTING 유지 — 호출자가 판정)
@@ -364,7 +366,7 @@ class OrderPersistenceAdapter implements OrderPort {
         repository.save(e);
     }
 
-    @Override
+    // 체결 완료 → FILLED 또는 PARTIALLY_FILLED 상태 + 체결 수량·가중평균가 기록
     public void markFilled(UUID orderId, BigDecimal filledQuantity, BigDecimal filledPrice, OrderStatus status) {
         // 체결 완료: 상태 + 체결 수량/가중평균가 기록
         mutate(orderId, e -> {

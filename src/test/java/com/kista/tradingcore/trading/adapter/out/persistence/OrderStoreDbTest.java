@@ -34,12 +34,12 @@ import java.sql.Timestamp;
 import java.time.Instant;
 
 // sumFilledBuyAmountByCycleId SQL 필터(direction/status/cycle) 실효성 검증 — 실 DB 왕복 테스트
-@Import(OrderPersistenceAdapter.class)
+@Import(OrderStore.class)
 @Execution(ExecutionMode.SAME_THREAD)
-class OrderPersistenceAdapterDbTest extends DataJpaTestBase {
+class OrderStoreDbTest extends DataJpaTestBase {
 
     @Autowired JdbcTemplate jdbcTemplate;
-    @Autowired OrderPersistenceAdapter adapter;
+    @Autowired OrderStore adapter;
 
     private UUID userId;
     private UUID accountId;

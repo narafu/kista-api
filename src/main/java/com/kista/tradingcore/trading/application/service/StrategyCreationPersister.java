@@ -1,7 +1,7 @@
 package com.kista.tradingcore.trading.application.service;
 
 import com.kista.tradingcore.trading.application.port.output.CyclePositionPort;
-import com.kista.tradingcore.trading.application.port.output.StrategyCyclePort;
+import com.kista.tradingcore.trading.adapter.out.persistence.StrategyCycleStore;
 import com.kista.tradingcore.trading.application.port.output.StrategyPort;
 import com.kista.tradingcore.trading.application.port.output.StrategyVersionPort;
 import com.kista.tradingcore.trading.application.service.kind.CreationDraft;
@@ -26,7 +26,7 @@ class StrategyCreationPersister {
 
     private final StrategyPort strategyPort;
     private final StrategyVersionPort strategyVersionPort;
-    private final StrategyCyclePort strategyCyclePort;
+    private final StrategyCycleStore strategyCycleStore;
     private final CyclePositionPort cyclePositionPort;
     private final StrategyKinds strategyKinds; // 종류별 버전·사이클 상세 저장
 
@@ -41,7 +41,7 @@ class StrategyCreationPersister {
 
         // strategy_cycles → cycle_positions
         // startAmount 산출 규칙은 호출부(StrategyCreationService) 소유
-        StrategyCycle cycle = strategyCyclePort.save(StrategyCycle.start(saved.id(), version.id(), d.startAmount(), d.openAmount(), d.scheduledStart()));
+        StrategyCycle cycle = strategyCycleStore.save(StrategyCycle.start(saved.id(), version.id(), d.startAmount(), d.openAmount(), d.scheduledStart()));
 
         // DCA는 marketPrice 없음(closingPrice null) — 시작 원장 = 초기 보유·평단, 예수금 0
         CyclePosition initialPosition = d.initialHoldings().signum() > 0

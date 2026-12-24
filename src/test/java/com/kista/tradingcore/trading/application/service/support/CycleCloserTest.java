@@ -3,7 +3,7 @@ package com.kista.tradingcore.trading.application.service.support;
 import com.kista.tradingcore.matching.domain.model.AccountBalance;
 import com.kista.tradingcore.trading.domain.model.Strategy;
 import com.kista.tradingcore.trading.domain.model.StrategyCycle;
-import com.kista.tradingcore.trading.application.port.output.StrategyCyclePort;
+import com.kista.tradingcore.trading.adapter.out.persistence.StrategyCycleStore;
 import com.kista.tradingcore.trading.application.port.output.StrategyPort;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -22,7 +22,6 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
-import static org.mockito.Mockito.when;
 import com.kista.tradingcore.trading.domain.model.StrategyStatus;
 
 @ExtendWith(MockitoExtension.class)
@@ -30,7 +29,7 @@ import com.kista.tradingcore.trading.domain.model.StrategyStatus;
 class CycleCloserTest {
 
     @Mock
-    private StrategyCyclePort strategyCyclePort;
+    private StrategyCycleStore strategyCycleStore;
     @Mock
     private StrategyPort strategyPort;
 
@@ -61,10 +60,10 @@ class CycleCloserTest {
         Strategy pausedStrategy = strategy.withStatus(StrategyStatus.PAUSED);
 
         CycleCloser.CycleEndResult result = CycleCloser.closeIfExhausted(
-                strategyCyclePort, strategyPort, strategy, cycle, balance, tradeDate);
+                strategyCycleStore, strategyPort, strategy, cycle, balance, tradeDate);
 
         // 사이클 종료 기록 — 종료금액=deposit, 종료일자=tradeDate
-        verify(strategyCyclePort).markEnded(cycle.id(), balance.deposit(), tradeDate);
+        verify(strategyCycleStore).markEnded(cycle.id(), balance.deposit(), tradeDate);
         // 조건부 pause — 전체 save는 동시 보관(ARCHIVED)을 덮어쓸 수 있다
         verify(strategyPort).updateStatusUnlessArchived(strategyId, StrategyStatus.PAUSED);
         verify(strategyPort, never()).save(any());
@@ -82,9 +81,9 @@ class CycleCloserTest {
         LocalDate tradeDate = LocalDate.of(2026, 7, 17);
 
         CycleCloser.CycleEndResult result = CycleCloser.closeIfExhausted(
-                strategyCyclePort, strategyPort, strategy, cycle, balance, tradeDate);
+                strategyCycleStore, strategyPort, strategy, cycle, balance, tradeDate);
 
-        verifyNoInteractions(strategyCyclePort, strategyPort);
+        verifyNoInteractions(strategyCycleStore, strategyPort);
         assertThat(result.strategy()).isEqualTo(strategy);
         assertThat(result.ended()).isFalse();
         assertThat(result.endDate()).isNull();
@@ -99,9 +98,9 @@ class CycleCloserTest {
         LocalDate tradeDate = LocalDate.of(2026, 7, 17);
 
         CycleCloser.CycleEndResult result = CycleCloser.closeIfExhausted(
-                strategyCyclePort, strategyPort, strategy, cycle, balance, tradeDate);
+                strategyCycleStore, strategyPort, strategy, cycle, balance, tradeDate);
 
         assertThat(result.ended()).isTrue();
-        verify(strategyCyclePort).markEnded(cycle.id(), balance.deposit(), tradeDate);
+        verify(strategyCycleStore).markEnded(cycle.id(), balance.deposit(), tradeDate);
     }
 }

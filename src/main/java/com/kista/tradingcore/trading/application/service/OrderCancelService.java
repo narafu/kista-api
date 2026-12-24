@@ -10,8 +10,8 @@ import com.kista.tradingcore.trading.domain.model.OrderCancelException;
 import com.kista.tradingcore.trading.domain.model.OrderStateConflictException;
 import com.kista.tradingcore.broker.domain.model.BrokerCredentialException;
 import com.kista.tradingcore.account.application.port.output.AccountPort;
-import com.kista.tradingcore.trading.application.port.output.OrderPort;
-import com.kista.tradingcore.trading.application.port.output.StrategyCyclePort;
+import com.kista.tradingcore.trading.adapter.out.persistence.OrderStore;
+import com.kista.tradingcore.trading.adapter.out.persistence.StrategyCycleStore;
 import com.kista.tradingcore.trading.application.port.output.StrategyPort;
 import com.kista.tradingcore.trading.application.service.support.OwnedStrategy;
 import com.kista.tradingcore.broker.domain.model.CancelInstruction;
@@ -36,11 +36,11 @@ import java.util.UUID;
 @RequiredArgsConstructor
 class OrderCancelService {
 
-    private final OrderPort orderPort;
+    private final OrderStore orderStore;
     private final BrokerOrderCorrectionPort brokerOrderCorrectionPort;
     private final AccountPort accountPort;
     private final StrategyPort strategyPort;
-    private final StrategyCyclePort strategyCyclePort;
+    private final StrategyCycleStore strategyCycleStore;
     private final ApplicationEventPublisher eventPublisher; // 취소 실패 관리자 알림 — 트랜잭션 내부에서 텔레그램 직접 호출 금지, 커밋 후 이벤트로 위임
     private final OrderCancelStateWriter stateWriter; // self-invocation 프록시 미경유 문제 회피 — DB 쓰기 전용 별도 빈
     private final SubmittingOrderAwaiter awaiter;     // 접수 중(SUBMITTING) 주문의 결과 확정 대기
@@ -56,7 +56,7 @@ class OrderCancelService {
     // 전략의 현재 사이클 미체결 주문 정리 — 호출자가 소유권을 이미 검증한 경우(일시중지·삭제·계좌 삭제) 직접 사용
     CancelResult cancelOpenOrders(UUID strategyId, Account account) {
         // 현재 StrategyCycle 조회 — 사이클 단위로 취소 범위 격리, 사이클이 없으면 정리할 주문도 없다
-        var latestCycle = strategyCyclePort.findLatestByStrategyId(strategyId);
+        var latestCycle = strategyCycleStore.findLatestByStrategyId(strategyId);
         if (latestCycle.isEmpty()) {
             return new CancelResult(0, 0);
         }
@@ -79,7 +79,7 @@ class OrderCancelService {
             }
             // 접수 중 주문은 결과가 정해질 때까지 기다린다 — PLACED가 된 건은 바로 아래 조회에 합류한다
             stuckOrders.addAll(awaiter.awaitCycle(currentCycle.id(), tradeDate));
-            placedOrders.addAll(orderPort.findPlacedByCycleAndDate(currentCycle.id(), tradeDate));
+            placedOrders.addAll(orderStore.findPlacedByCycleAndDate(currentCycle.id(), tradeDate));
         }
 
         // PLACED 주문: 증권사 취소 + DB 상태 변경 (best-effort)
@@ -138,7 +138,7 @@ class OrderCancelService {
     }
 
     void cancelOrder(UUID orderId, UUID requesterId) {
-        Order order = orderPort.findById(orderId)
+        Order order = orderStore.findById(orderId)
                 .orElseThrow(() -> new NoSuchElementException("주문을 찾을 수 없습니다."));
 
         // 소유권 검증: 주문의 계좌가 요청자 소유인지 확인
@@ -152,7 +152,7 @@ class OrderCancelService {
             } catch (OrderStateConflictException e) {
                 // 읽은 뒤 배치가 접수(PLACED)했거나 정리됨 — 최신 상태로 다시 판정해 PLACED면 증권사 취소로 이어간다
                 log.info("[orderId={}] PLANNED 취소 경합 — 최신 상태로 재판정", orderId);
-                order = orderPort.findById(orderId)
+                order = orderStore.findById(orderId)
                         .orElseThrow(() -> new OrderCancelException("취소 가능한 상태가 아닙니다."));
             }
         }

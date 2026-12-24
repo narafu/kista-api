@@ -15,7 +15,7 @@ import com.kista.shared.kernel.StrategyType;
 import com.kista.shared.platform.time.KstDays;
 import com.kista.shared.platform.time.TimeZones;
 import com.kista.tradingcore.trading.application.port.output.CyclePositionPort;
-import com.kista.tradingcore.trading.application.port.output.OrderPort;
+import com.kista.tradingcore.trading.adapter.out.persistence.OrderStore;
 import com.kista.tradingcore.trading.application.port.output.StrategyPort;
 import com.kista.shared.platform.page.CursorPage;
 import com.kista.shared.platform.page.PageQuery;
@@ -46,7 +46,7 @@ public class StrategyHistoryQueryService {
     private final AccountPort accountPort;
     private final StrategyPort strategyPort;
     private final CyclePositionPort cyclePositionPort;
-    private final OrderPort orderPort;
+    private final OrderStore orderStore;
     private final CycleOrderStrategies cycleStrategies;
     private final PrivacyTradePort privacyTradePort;
     private final MarketDataClient marketData; // 전일종가 공용 시세
@@ -117,7 +117,7 @@ public class StrategyHistoryQueryService {
     public CursorPage<StrategyOrderView> getOrdersByStrategy(UUID strategyId, UUID requesterId, StrategyOrderFilter filter, PageQuery page) {
         OwnedStrategy.load(strategyPort, accountPort, strategyId, requesterId); // 소유권 검증
         StrategyOrderPageQuery query = StrategyOrderPageQuery.of(strategyId, filter, page.cursor(), page.fetchSize());
-        return CursorPage.of(orderPort.findPageByStrategy(query), page.size(), StrategyOrderPageQuery::cursorOf);
+        return CursorPage.of(orderStore.findPageByStrategy(query), page.size(), StrategyOrderPageQuery::cursorOf);
     }
 
     // 이력 조회 커서 경계 — KST 자정 (stats getByAccount와 동일 규칙, 모듈 경계라 헬퍼 중복 유지)

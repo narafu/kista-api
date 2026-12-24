@@ -3,11 +3,10 @@ package com.kista.tradingcore.trading.application.service;
 import com.kista.tradingcore.broker.adapter.out.marketdata.MarketDataClient;
 import com.kista.tradingcore.calendar.application.port.output.MarketCalendarPort;
 import com.kista.tradingcore.matching.domain.strategy.CycleOrderStrategies;
-import com.kista.tradingcore.trading.application.port.output.CycleCapitalEventPort;
+import com.kista.tradingcore.trading.adapter.out.persistence.StrategyCycleStore;
 import com.kista.tradingcore.trading.application.port.output.CyclePositionInfiniteDetailPort;
 import com.kista.tradingcore.trading.application.port.output.CyclePositionPort;
-import com.kista.tradingcore.trading.application.port.output.OrderPort;
-import com.kista.tradingcore.trading.application.port.output.StrategyCycleVrPort;
+import com.kista.tradingcore.trading.adapter.out.persistence.OrderStore;
 import com.kista.tradingcore.trading.application.port.output.StrategyInfiniteDetailPort;
 import com.kista.tradingcore.trading.application.port.output.StrategyVrDetailPort;
 import com.kista.tradingcore.trading.application.service.kind.StrategyKinds;
@@ -27,15 +26,12 @@ final class TestCycleOrderComputers {
     static StrategyKinds kinds(CyclePositionPort cyclePositionPort,
                                CyclePositionInfiniteDetailPort cyclePositionInfiniteDetailPort,
                                StrategyInfiniteDetailPort strategyInfiniteDetailPort,
-                               StrategyCycleVrPort strategyCycleVrPort, StrategyVrDetailPort strategyVrDetailPort,
-                               OrderPort orderPort, MarketDataClient alpaca, MarketCalendarPort marketCalendarPort,
-                               CycleCapitalEventPort cycleCapitalEventPort) {
+                               StrategyCycleStore strategyCycleStore, StrategyVrDetailPort strategyVrDetailPort,
+                               OrderStore orderStore, MarketDataClient alpaca, MarketCalendarPort marketCalendarPort) {
         return new StrategyKinds(List.of(
                 new InfiniteKind(cyclePositionPort, cyclePositionInfiniteDetailPort, strategyInfiniteDetailPort,
-                        orderPort, alpaca, marketCalendarPort),
-                new VrKind(strategyCycleVrPort, strategyVrDetailPort, orderPort, cyclePositionPort,
-                        cycleCapitalEventPort, marketCalendarPort,
-                        org.mockito.Mockito.mock(com.kista.tradingcore.trading.application.port.output.StrategyCyclePort.class), null), // 최초 사이클 없음 → 롤오버 사이클 규칙
+                        orderStore, alpaca, marketCalendarPort),
+                new VrKind(strategyCycleStore, strategyVrDetailPort, orderStore, cyclePositionPort, marketCalendarPort, null), // 최초 사이클 없음 → 롤오버 사이클 규칙
                 new PrivacyKind(),
                 new DcaKind(null, null, null, null)));
     }
@@ -43,11 +39,10 @@ final class TestCycleOrderComputers {
     static CycleOrderComputer create(CycleOrderStrategies strategies, CyclePositionPort cyclePositionPort,
                                      CyclePositionInfiniteDetailPort cyclePositionInfiniteDetailPort,
                                      StrategyInfiniteDetailPort strategyInfiniteDetailPort,
-                                     StrategyCycleVrPort strategyCycleVrPort, StrategyVrDetailPort strategyVrDetailPort,
-                                     OrderPort orderPort, MarketDataClient alpaca, MarketCalendarPort marketCalendarPort,
-                                     CycleCapitalEventPort cycleCapitalEventPort) {
+                                     StrategyCycleStore strategyCycleStore, StrategyVrDetailPort strategyVrDetailPort,
+                                     OrderStore orderStore, MarketDataClient alpaca, MarketCalendarPort marketCalendarPort) {
         return new CycleOrderComputer(strategies, kinds(cyclePositionPort, cyclePositionInfiniteDetailPort,
-                strategyInfiniteDetailPort, strategyCycleVrPort, strategyVrDetailPort, orderPort, alpaca,
-                marketCalendarPort, cycleCapitalEventPort));
+                strategyInfiniteDetailPort, strategyCycleStore, strategyVrDetailPort, orderStore, alpaca,
+                marketCalendarPort));
     }
 }

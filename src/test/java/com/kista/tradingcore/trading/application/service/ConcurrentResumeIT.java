@@ -2,7 +2,7 @@ package com.kista.tradingcore.trading.application.service;
 
 import com.kista.shared.platform.crypto.AesCryptoService;
 import com.kista.shared.platform.time.TimeZones;
-import com.kista.tradingcore.trading.application.port.output.StrategyCyclePort;
+import com.kista.tradingcore.trading.adapter.out.persistence.StrategyCycleStore;
 import com.kista.tradingcore.trading.application.port.output.TradingUserProfilePort;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -19,7 +19,6 @@ import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 
-import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
@@ -38,7 +37,7 @@ import static org.mockito.Mockito.doAnswer;
 // 사이클 행 잠금으로 재오픈이 한 번만 일어나고(uq_strategy_cycle_open 위반 500 없음) 둘 다 성공하는지 잠근다
 @Tag("integration")
 @SpringBootTest(properties = "spring.data.redis.url=redis://localhost:6379")
-@DirtiesContext // StrategyCyclePort spy 컨텍스트 — 다른 테스트에 재사용되지 않게 폐기
+@DirtiesContext // StrategyCycleStore spy 컨텍스트 — 다른 테스트에 재사용되지 않게 폐기
 @Import(com.kista.tradingcore.support.MockErrorReportConfig.class) // 관리자 텔레그램 대체
 @ActiveProfiles("test")
 @Execution(ExecutionMode.SAME_THREAD) // 실 DB 커밋
@@ -47,7 +46,7 @@ class ConcurrentResumeIT {
     @Autowired StrategyService strategyService;
     @Autowired JdbcTemplate jdbc;
     @Autowired AesCryptoService crypto;
-    @MockitoSpyBean StrategyCyclePort strategyCyclePort;  // 첫 최신 사이클 조회 뒤 두 요청을 맞춰 세운다
+    @MockitoSpyBean StrategyCycleStore strategyCycleStore;  // 첫 최신 사이클 조회 뒤 두 요청을 맞춰 세운다
     @MockitoBean TradingUserProfilePort userProfilePort;  // api.user 사용자 조회 대체
 
     private final UUID userId = UUID.randomUUID();
@@ -94,7 +93,7 @@ class ConcurrentResumeIT {
                 bothSawEnded.await(10, TimeUnit.SECONDS);
             }
             return result;
-        }).when(strategyCyclePort).findLatestByStrategyId(any());
+        }).when(strategyCycleStore).findLatestByStrategyId(any());
 
         List<Future<?>> results = new ArrayList<>();
         try (ExecutorService pool = Executors.newFixedThreadPool(2)) {

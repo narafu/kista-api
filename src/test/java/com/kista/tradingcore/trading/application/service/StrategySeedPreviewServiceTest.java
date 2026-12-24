@@ -7,7 +7,6 @@ import static com.kista.tradingcore.support.TradingFixtures.anAccount;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -24,7 +23,7 @@ import com.kista.tradingcore.privacy.application.port.output.PrivacyTradePort;
 import com.kista.tradingcore.broker.adapter.out.marketdata.MarketDataClient;
 import com.kista.tradingcore.broker.application.port.output.MarginPort;
 import com.kista.tradingcore.trading.application.port.output.CyclePositionPort;
-import com.kista.tradingcore.trading.application.port.output.StrategyCyclePort;
+import com.kista.tradingcore.trading.adapter.out.persistence.StrategyCycleStore;
 import com.kista.tradingcore.trading.application.port.output.StrategyPort;
 import com.kista.tradingcore.trading.domain.model.StrategyCycle;
 import com.kista.tradingcore.matching.domain.strategy.DcaCycleOrderStrategy;
@@ -55,7 +54,7 @@ class StrategySeedPreviewServiceTest {
     @Mock PrivacyTradePort privacyTradePort;
     @Mock MarginPort marginPort;
     @Mock StrategyPort strategyPort;
-    @Mock StrategyCyclePort strategyCyclePort;
+    @Mock StrategyCycleStore strategyCycleStore;
     @Mock CyclePositionPort cyclePositionPort;
 
     private StrategyService service;
@@ -74,7 +73,7 @@ class StrategySeedPreviewServiceTest {
         // 시드 미리보기가 쓰는 협력자만 실제 주입, 나머지는 미사용이라 null
         StrategyHistoryQueryService strategyHistoryQueryService = new StrategyHistoryQueryService(
                 accountPort, strategyPort, cyclePositionPort, null, cycleStrategies, privacyTradePort, marketData,
-                new UnassignedCashCalculator(strategyPort, strategyCyclePort, cyclePositionPort, marginPort), FIXED);
+                new UnassignedCashCalculator(strategyPort, strategyCycleStore, cyclePositionPort, marginPort), FIXED);
         service = new StrategyService(
                 null, null, null, null,
                 accountPort, null, null, strategyHistoryQueryService, null, null, null, null, null, null, null, null, null, null);
@@ -136,7 +135,7 @@ class StrategySeedPreviewServiceTest {
         when(marginPort.getUsdBuyableAmount(any(BrokerAccountRef.class))).thenReturn(new BigDecimal("5000"));
         when(strategyPort.findByAccountId(accountId)).thenReturn(List.of(existing));
         StrategyCycle cycle = aStrategyCycle().strategyId(existing.id()).build();
-        when(strategyCyclePort.findLatestByStrategyIds(List.of(existing.id()))).thenReturn(Map.of(existing.id(), cycle));
+        when(strategyCycleStore.findLatestByStrategyIds(List.of(existing.id()))).thenReturn(Map.of(existing.id(), cycle));
         when(cyclePositionPort.findLatestByCycleIds(List.of(cycle.id()))).thenReturn(Map.of(cycle.id(),
                 aCyclePosition().strategyCycleId(cycle.id()).deposit(new BigDecimal("1200")).holdings(BigDecimal.ZERO).build()));
 

@@ -17,12 +17,11 @@ import com.kista.tradingcore.matching.domain.model.AccountBalance;
 import com.kista.tradingcore.matching.domain.model.DcaIndicators;
 import com.kista.tradingcore.matching.domain.model.DcaRule;
 import com.kista.tradingcore.matching.domain.model.DcaStrategyConfig;
-import com.kista.tradingcore.matching.domain.strategy.CycleOrderStrategy;
 import com.kista.tradingcore.matching.domain.strategy.DcaCycleOrderStrategy;
 import com.kista.tradingcore.matching.domain.strategy.DcaSchedule;
-import com.kista.tradingcore.trading.application.port.output.DcaExecutionPort;
+import com.kista.tradingcore.trading.adapter.out.persistence.DcaExecutionStore;
 import com.kista.tradingcore.trading.application.port.output.FearGreedIndexPort;
-import com.kista.tradingcore.trading.application.port.output.OrderPort;
+import com.kista.tradingcore.trading.adapter.out.persistence.OrderStore;
 import com.kista.tradingcore.trading.application.port.output.StrategyDcaDetailPort;
 import com.kista.tradingcore.trading.domain.model.BatchContext;
 import com.kista.tradingcore.trading.domain.model.Order;
@@ -55,9 +54,9 @@ class DcaPlanInputCollector {
     private final MarketCalendarPort marketCalendarPort;
     private final MarketDataClient marketData;
     private final FearGreedIndexPort fearGreedIndexPort;    // FEAR_GREED 조건용 CNN 지수
-    private final OrderPort orderPort;
+    private final OrderStore orderStore;
     private final StrategyDcaDetailPort dcaDetailPort;
-    private final DcaExecutionPort dcaExecutionPort;        // 판정 완료 여부 조회 전용(읽기)
+    private final DcaExecutionStore dcaExecutionStore;        // 판정 완료 여부 조회 전용(읽기)
     private final StrategyLedgerBudget ledgerBudget;        // 원장 기준 BUY 가용 예수금·SELL 가용 수량
     // (ticker, US 세션) → 검증된 종가 — 세션 이전 확정 봉은 불변이라 배치·전략 간 공유, 실패는 캐시하지 않음
     private final Map<CandleKey, List<BigDecimal>> closeCache = new ConcurrentHashMap<>();
@@ -89,12 +88,12 @@ class DcaPlanInputCollector {
         DcaStrategyConfig config = dcaDetailPort.findActiveByStrategyId(strategy.id())
                 .orElseThrow(() -> new NoSuchElementException("DCA 설정이 없습니다: " + strategy.id()));
         LocalDate usSession = marketCalendarPort.usSessionDateOf(tradeDate);
-        List<Order> todayOrders = orderPort.findByStrategyId(strategy.id(), tradeDate, tradeDate); // 종결 주문 포함 당일 주문
+        List<Order> todayOrders = orderStore.findByStrategyId(strategy.id(), tradeDate, tradeDate); // 종결 주문 포함 당일 주문
         List<DcaRule> due = new ArrayList<>(); // 이번에 판정할 규칙
         Map<String, Order> recoveries = new LinkedHashMap<>();
         for (DcaRule rule : config.rules()) {
             String key = rule.ruleKey();
-            if (dcaExecutionPort.find(strategy.id(), key, tradeDate).isPresent()) continue; // 이미 판정됨
+            if (dcaExecutionStore.find(strategy.id(), key, tradeDate).isPresent()) continue; // 이미 판정됨
 
             // 주문 저장 후 이력 기록 전 중단된 재개 — 기존 규칙 주문으로 ORDERED 복구 (다른 timing 배치에서도 복구되도록 timing 판정보다 먼저)
             Order existing = existingOrders.stream().filter(o -> rule.orderLeg().equals(o.orderLeg())).findFirst().orElse(null);

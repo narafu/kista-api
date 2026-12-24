@@ -4,7 +4,6 @@ import com.kista.shared.kernel.Broker;
 import com.kista.shared.kernel.Currency;
 import com.kista.tradingcore.account.application.port.output.AccountPort;
 import com.kista.tradingcore.account.domain.model.Account;
-import com.kista.tradingcore.trading.application.port.output.CycleCapitalEventPort;
 import com.kista.tradingcore.trading.application.port.output.StrategyCyclePort;
 import com.kista.tradingcore.trading.application.port.output.StrategyPort;
 import com.kista.tradingcore.trading.domain.model.CycleCapitalEvent;
@@ -28,14 +27,11 @@ class CycleLedgerLoader {
     private final AccountPort accountPort;
     private final StrategyPort strategyPort;
     private final StrategyCyclePort strategyCyclePort;
-    private final CycleCapitalEventPort cycleCapitalEventPort; // 투자금 추가·인출 이력 — 과거 원금·자산·장부가 실현손익 복원용
 
-    CycleLedgerLoader(AccountPort accountPort, StrategyPort strategyPort, StrategyCyclePort strategyCyclePort,
-                      CycleCapitalEventPort cycleCapitalEventPort) {
+    CycleLedgerLoader(AccountPort accountPort, StrategyPort strategyPort, StrategyCyclePort strategyCyclePort) {
         this.accountPort = accountPort;
         this.strategyPort = strategyPort;
         this.strategyCyclePort = strategyCyclePort;
-        this.cycleCapitalEventPort = cycleCapitalEventPort;
     }
 
     // 합산 조회(요약·누적자산추이·포트폴리오 지수)의 입력 — 모의계좌(MOCK)를 뺀 사용자 계좌의 전체 사이클(포트 조회 순서 = 생성순).
@@ -104,7 +100,7 @@ class CycleLedgerLoader {
     }
 
     private Map<UUID, List<CycleCapitalEvent>> eventsByCycle(List<UUID> cycleIds) {
-        return cycleCapitalEventPort.findByCycleIds(cycleIds).stream()
+        return strategyCyclePort.findCapitalEvents(cycleIds).stream()
                 .collect(Collectors.groupingBy(CycleCapitalEvent::strategyCycleId));
     }
 }
