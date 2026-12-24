@@ -255,6 +255,7 @@ flows:
         title: 화면 실시간 반영
         desc: >-
           화면을 열어 둔 사용자는 kista-ui가 /api/trades/stream을 kista-web으로 중계한 SSE를 받아 체결 토스트를 띄우고 화면 데이터를 새로 고친다(TradeNotificationProvider).
+          연결은 5분마다 끊겨 다시 연결할 때 토큰을 다시 확인하고, 사용자당 5개를 넘으면 가장 오래된 연결을 닫는다.
           앱 푸시는 포그라운드면 FcmForegroundListener가, 백그라운드면 firebase-messaging-sw.js가 알림으로 보여 준다.
 
       - id: done
