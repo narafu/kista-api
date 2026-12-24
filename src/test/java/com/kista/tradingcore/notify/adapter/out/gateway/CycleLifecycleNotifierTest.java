@@ -37,12 +37,12 @@ class CycleLifecycleNotifierTest {
         when(userProfilePort.findByUserId(USER_ID)).thenReturn(Optional.of(PROFILE));
         CycleLifecycleNotifier notifier = new CycleLifecycleNotifier(userNotificationAdapter, userProfilePort);
         CycleCompletedEvent event = new CycleCompletedEvent(USER_ID, ACCOUNT_ID, ACCOUNT_NICKNAME,
-                StrategyType.INFINITE, StrategyTicker.SOXL, TradingFixtures.REINVEST_NONE);
+                StrategyType.INFINITE, StrategyTicker.SOXL, TradingFixtures.REINVEST_NONE, false);
 
         notifier.onCycleCompleted(event);
 
         verify(userNotificationAdapter).notifyCycleCompleted(PROFILE, ACCOUNT_NICKNAME,
-                StrategyType.INFINITE, StrategyTicker.SOXL, TradingFixtures.REINVEST_NONE);
+                StrategyType.INFINITE, StrategyTicker.SOXL, TradingFixtures.REINVEST_NONE, false);
     }
 
     // profile 미존재(탈퇴 soft-delete) 시 예외 없이 채널 없는 프로필로 넘기는지 검증
@@ -52,10 +52,10 @@ class CycleLifecycleNotifierTest {
         CycleLifecycleNotifier notifier = new CycleLifecycleNotifier(userNotificationAdapter, userProfilePort);
 
         notifier.onCycleCompleted(new CycleCompletedEvent(USER_ID, ACCOUNT_ID, ACCOUNT_NICKNAME,
-                StrategyType.PRIVACY, StrategyTicker.SOXL, TradingFixtures.REINVEST_NONE));
+                StrategyType.PRIVACY, StrategyTicker.SOXL, TradingFixtures.REINVEST_NONE, true));
 
         verify(userNotificationAdapter).notifyCycleCompleted(new TradingUserProfile(USER_ID, Map.of(), null, null), ACCOUNT_NICKNAME,
-                StrategyType.PRIVACY, StrategyTicker.SOXL, TradingFixtures.REINVEST_NONE);
+                StrategyType.PRIVACY, StrategyTicker.SOXL, TradingFixtures.REINVEST_NONE, true);
     }
 
     @Test

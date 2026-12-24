@@ -41,13 +41,15 @@ class TradingUserNotificationAdapter {
         notify(profile, NotificationType.TRADING_ALERT, "매매 결산", text);
     }
 
+    // manualCorrection: 자동 시작 정책이어도 새 사이클을 열지 않고 전략이 정지돼 있어 재개 방법을 덧붙인다
     public void notifyCycleCompleted(TradingUserProfile profile, String accountNickname, StrategyType strategyType,
-                                      StrategyTicker ticker, CycleRestartPolicy cycleRestart) {
+                                      StrategyTicker ticker, CycleRestartPolicy cycleRestart, boolean manualCorrection) {
         String text = TelegramHttpClient.html("""
                 🔄 <b>사이클 종료</b> — %s\n\
                 %s 사이클이 완료되었습니다.\n\
-                다음 사이클 정책: %s""",
-                accountNickname, strategyName(ticker, strategyType), cycleRestart.label());
+                다음 사이클 정책: %s%s""",
+                accountNickname, strategyName(ticker, strategyType), cycleRestart.label(),
+                manualCorrection ? "\n관리자 체결 보정으로 종료되어 새 사이클을 열지 않았고, 전략은 일시정지 상태입니다. 재개하면 새 사이클을 시작합니다(다음 사이클 투자금이 1주 가격보다 작으면 재개되지 않습니다)." : "");
         notify(profile, NotificationType.CYCLE_ALERT, "사이클 종료", text);
     }
 

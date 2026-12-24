@@ -50,7 +50,7 @@ class CycleRotationService {
         try {
             // 완료 이벤트는 맨 앞 — NewCycleStartedEvent보다 먼저 나가야 알림 순서가 유지된다
             eventPublisher.publishEvent(new CycleCompletedEvent(userProfile.userId(), account.id(), account.nickname(),
-                    strategy.type(), strategy.ticker(), strategy.cycleRestart()));
+                    strategy.type(), strategy.ticker(), strategy.cycleRestart(), false));
 
             if (!strategy.cycleRestart().autoStart()) {
                 // 자동 시작 꺼짐 → 전략 PAUSED (연속 없음)

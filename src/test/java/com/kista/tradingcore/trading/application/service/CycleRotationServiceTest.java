@@ -248,7 +248,7 @@ class CycleRotationServiceTest {
 
         service.rotate(strategy, current, ACCOUNT, USER, PRICE, null);
 
-        verify(eventPublisher).publishEvent(any(CycleCompletedEvent.class));
+        verify(eventPublisher).publishEvent(argThat((Object e) -> e instanceof CycleCompletedEvent c && !c.manualCorrection())); // 배치 종료는 보정 안내를 붙이지 않는다
         verify(strategyStore).updateStatusUnlessArchived(strategy.id(), StrategyStatus.PAUSED);
         verifyNoInteractions(cyclePositionStore, cycleSnapshotCreator);
     }

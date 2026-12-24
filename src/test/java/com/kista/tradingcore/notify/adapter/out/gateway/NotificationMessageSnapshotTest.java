@@ -76,7 +76,7 @@ class NotificationMessageSnapshotTest {
     @Test
     @DisplayName("notifyCycleCompleted — 사이클 종료 (CycleCompletedEvent)")
     void notifyCycleCompleted() {
-        send(a -> a.notifyCycleCompleted(PROFILE, NICK, StrategyType.VR, StrategyTicker.TQQQ, TradingFixtures.REINVEST_NONE));
+        send(a -> a.notifyCycleCompleted(PROFILE, NICK, StrategyType.VR, StrategyTicker.TQQQ, TradingFixtures.REINVEST_NONE, false));
         assertSent("""
                 🔄 <b>사이클 종료</b> — 내 &lt;계좌&gt; &amp; 1
                 TQQQ 밸류리밸런싱 사이클이 완료되었습니다.
@@ -84,6 +84,21 @@ class NotificationMessageSnapshotTest {
                 🔄 사이클 종료 — 내 <계좌> & 1
                 TQQQ 밸류리밸런싱 사이클이 완료되었습니다.
                 다음 사이클 정책: 재투자 0%""");
+    }
+
+    @Test
+    @DisplayName("notifyCycleCompleted — 관리자 수동 체결 보정으로 종료, 자동 시작이 켜져 있어도 정지 안내")
+    void notifyCycleCompleted_manualCorrection() {
+        send(a -> a.notifyCycleCompleted(PROFILE, NICK, StrategyType.INFINITE, StrategyTicker.SOXL, TradingFixtures.REINVEST_NONE, true));
+        assertSent("""
+                🔄 <b>사이클 종료</b> — 내 &lt;계좌&gt; &amp; 1
+                SOXL 무한매수법 사이클이 완료되었습니다.
+                다음 사이클 정책: 재투자 0%
+                관리자 체결 보정으로 종료되어 새 사이클을 열지 않았고, 전략은 일시정지 상태입니다. 재개하면 새 사이클을 시작합니다(다음 사이클 투자금이 1주 가격보다 작으면 재개되지 않습니다).""", "사이클 종료", """
+                🔄 사이클 종료 — 내 <계좌> & 1
+                SOXL 무한매수법 사이클이 완료되었습니다.
+                다음 사이클 정책: 재투자 0%
+                관리자 체결 보정으로 종료되어 새 사이클을 열지 않았고, 전략은 일시정지 상태입니다. 재개하면 새 사이클을 시작합니다(다음 사이클 투자금이 1주 가격보다 작으면 재개되지 않습니다).""");
     }
 
     @Test

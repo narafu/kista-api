@@ -226,7 +226,7 @@ class TradingUserNotificationAdapterTest {
         var shortage = new PreOpenShortageWarningEvent(USER_ID, "계좌", LocalDate.of(2026, 10, 14), List.of());
         return Stream.of(
                 alert("매매 결산", NotificationType.TRADING_ALERT, (a, p) -> a.notifyTradingReport(p, "계좌", report)),
-                alert("사이클 종료", NotificationType.CYCLE_ALERT, (a, p) -> a.notifyCycleCompleted(p, "계좌", StrategyType.INFINITE, StrategyTicker.SOXL, CycleRestartPolicy.STOP)),
+                alert("사이클 종료", NotificationType.CYCLE_ALERT, (a, p) -> a.notifyCycleCompleted(p, "계좌", StrategyType.INFINITE, StrategyTicker.SOXL, CycleRestartPolicy.STOP, false)),
                 alert("새 사이클 시작", NotificationType.CYCLE_ALERT, (a, p) -> a.notifyNewCycleStarted(p, "계좌", StrategyType.INFINITE, StrategyTicker.SOXL, BigDecimal.TEN)),
                 alert("DCA 미주문", NotificationType.CYCLE_ALERT, (a, p) -> a.notifyDcaRoundSkipped(p, skipped)),
                 alert("시드 부족 자동 일시정지", NotificationType.PROBLEM_ALERT, (a, p) -> a.notifyStrategyAutoPaused(p, "계좌", StrategyType.INFINITE, StrategyTicker.SOXL, BigDecimal.ONE, BigDecimal.TEN)),
