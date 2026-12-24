@@ -2,6 +2,9 @@ package com.kista.api.user.application.service;
 
 import com.kista.api.notify.application.port.output.UserNotificationPort;
 import com.kista.api.support.DomainFixtures;
+import ch.qos.logback.classic.Logger;
+import ch.qos.logback.classic.spi.ILoggingEvent;
+import ch.qos.logback.core.read.ListAppender;
 import com.kista.api.user.application.event.NewUserRegisteredEvent;
 import com.kista.api.user.application.event.UserApprovedEvent;
 import com.kista.api.user.application.event.UserReappliedEvent;
@@ -20,12 +23,14 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.dao.DataIntegrityViolationException;
 
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
+import java.util.List;
 import java.util.NoSuchElementException;
 import java.util.Optional;
 import java.util.UUID;
@@ -587,6 +592,60 @@ class UserServiceTest {
         assertThat(result).isEqualTo(existingUser);
         verify(userPort, never()).save(any()); // 기존 사용자 → 저장 없음
         verify(eventPublisher, never()).publishEvent(any(Object.class)); // any()는 ApplicationEvent 오버로드로 해석돼 record 이벤트를 놓친다 // 이벤트 발행 없음
+    }
+
+    // 카카오 ID는 개인정보다 — 로그·오류 기록에 남으면 탈퇴 뒤 비식별화한 기록을 다시 사람과 이을 수 있다
+    @Test
+    @DisplayName("로그인이 남기는 로그 4종에 카카오 ID가 없다")
+    void login_logsDoNotContainKakaoId() {
+        String kakaoId = "kakao-secret-001";
+        User existingUser = new User(UUID.randomUUID(), kakaoId, "기존사용자", null, UserStatus.ACTIVE, UserRole.USER,
+                null, null, null, null, NotificationChannel.TELEGRAM);
+        when(kakaoOAuthPort.exchangeCodeForToken("code", "uri")).thenReturn("token");
+        when(kakaoOAuthPort.getUserInfo("token")).thenReturn(new KakaoOAuthPort.KakaoUserInfo(kakaoId, "기존사용자", "user@example.com"));
+        when(bootstrapProps.isAdmin(kakaoId)).thenReturn(false, false, false, true); // 가입 2회, 동시 가입 2회 뒤 seed 승격
+        when(adminSeedPromoter.promote(any())).thenAnswer(inv -> inv.getArgument(0));
+        when(userPort.findByKakaoId(kakaoId)).thenReturn(Optional.empty(), Optional.empty(), Optional.of(existingUser));
+        when(userPort.save(any())).thenAnswer(inv -> inv.getArgument(0))
+                .thenThrow(new DataIntegrityViolationException("중복"))
+                .thenAnswer(inv -> inv.getArgument(0));
+
+        List<String> logs = captureLogs(() -> {
+            userService.login("code", "uri"); // 신규 가입
+            userService.login("code", "uri"); // 동시 가입 → 기존 사용자 → ADMIN 승격 → 이메일 동기화
+        });
+
+        assertThat(String.join("\n", logs))
+                .contains("신규 사용자 등록", "중복 가입 시도", "ADMIN promote", "이메일 동기화")
+                .doesNotContain(kakaoId);
+    }
+
+    // 다른 테스트가 같은 로거에 동시에 남긴 로그가 섞일 수 있다 — 읽기 전에 떼어 목록이 더 바뀌지 않게 한다
+    private static List<String> captureLogs(Runnable action) {
+        Logger logger = (Logger) LoggerFactory.getLogger(UserService.class);
+        ListAppender<ILoggingEvent> appender = new ListAppender<>();
+        appender.start();
+        logger.addAppender(appender);
+        try {
+            action.run();
+        } finally {
+            logger.detachAppender(appender);
+            appender.stop();
+        }
+        return List.copyOf(appender.list).stream().map(ILoggingEvent::getFormattedMessage).toList();
+    }
+
+    @Test
+    @DisplayName("동시 가입 뒤 사용자를 못 찾은 예외 메시지에 카카오 ID를 남기지 않는다")
+    void login_userMissingAfterRace_exceptionDoesNotContainKakaoId() {
+        when(kakaoOAuthPort.exchangeCodeForToken("code", "uri")).thenReturn("token");
+        when(kakaoOAuthPort.getUserInfo("token")).thenReturn(new KakaoOAuthPort.KakaoUserInfo("kakao-secret-001", "신규", null));
+        when(userPort.findByKakaoId("kakao-secret-001")).thenReturn(Optional.empty());
+        when(userPort.save(any())).thenThrow(new DataIntegrityViolationException("중복"));
+
+        assertThatThrownBy(() -> userService.login("code", "uri"))
+                .isInstanceOf(NoSuchElementException.class)
+                .hasMessage("사용자를 찾을 수 없습니다.");
     }
 
     @Test

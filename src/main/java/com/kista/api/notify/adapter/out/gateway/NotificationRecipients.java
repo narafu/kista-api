@@ -10,7 +10,7 @@ final class NotificationRecipients {
     }
 
     static NotificationRecipient from(User user) {
-        return new NotificationRecipient(user.id(), user.nickname(), user.notificationChannel(),
+        return new NotificationRecipient(user.id(), user.notificationChannel(),
                 user.telegramBotToken(), user.telegramChatId());
     }
 }

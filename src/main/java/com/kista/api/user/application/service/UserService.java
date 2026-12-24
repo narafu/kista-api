@@ -75,20 +75,20 @@ public class UserService {
                     .register(kakaoUser.kakaoId(), kakaoUser.nickname(), UuidV7.next(), kakaoUser.email());
         } catch (DataIntegrityViolationException _) {
             // 동시 가입 경쟁 조건 → 기존 사용자 직접 조회 (self-invocation 방지)
-            log.debug("중복 가입 시도 → 기존 사용자 반환: kakaoId={}", kakaoUser.kakaoId());
+            log.debug("중복 가입 시도 → 기존 사용자 반환"); // 카카오 ID는 개인정보라 로그·예외 메시지에 남기지 않는다
             user = userPort.findByKakaoId(kakaoUser.kakaoId())
-                    .orElseThrow(() -> new NoSuchElementException("사용자를 찾을 수 없습니다: " + kakaoUser.kakaoId()));
+                    .orElseThrow(() -> new NoSuchElementException("사용자를 찾을 수 없습니다."));
         }
         // ADMIN seed인데 아직 USER이면 idempotent promote (seed 목록 사후 추가 케이스 포함)
         // register()와 같은 이유로 별도 빈 경유 — 이 메서드는 NOT_SUPPORTED라 여기서 직접 저장하면
         // 이벤트가 트랜잭션 밖에서 발행돼 재시도 없이 유실될 수 있다(AdminSeedPromoter 주석 참고)
         if (bootstrapProps.isAdmin(user.kakaoId()) && user.role() != UserRole.ADMIN) {
-            log.info("기존 사용자 ADMIN promote: kakaoId={}", user.kakaoId());
+            log.info("[userId={}] 기존 사용자 ADMIN promote", user.id());
             user = adminSeedPromoter.promote(user);
         }
         // 카카오 이메일과 다르면 동기화 — 매 로그인마다 이미 조회하는 kakaoUser.email() 재사용 (추가 API 호출 없음)
         if (kakaoUser.email() != null && !kakaoUser.email().equals(user.email())) {
-            log.info("기존 사용자 이메일 동기화: kakaoId={}", user.kakaoId());
+            log.info("[userId={}] 기존 사용자 이메일 동기화", user.id());
             user = userPort.save(user.withEmail(kakaoUser.email()));
         }
         return user;
@@ -111,7 +111,7 @@ public class UserService {
             User newUser = new User(userId, kakaoId, nickname, email, status, role,
                     null, null, null, null, User.DEFAULT_CHANNEL);
             User saved = userPort.save(newUser);
-            log.info("[userId={}] 신규 사용자 등록: kakaoId={}", userId, kakaoId);
+            log.info("[userId={}] 신규 사용자 등록", userId);
             // 트랜잭션 커밋 성공 후에만 알림 발송 (race condition 시 롤백된 트랜잭션은 알림 미발송)
             eventPublisher.publishEvent(new NewUserRegisteredEvent(saved.id()));
             return saved;

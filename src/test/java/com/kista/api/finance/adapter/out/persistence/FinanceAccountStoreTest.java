@@ -14,6 +14,8 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.annotation.Import;
 import org.springframework.jdbc.core.JdbcTemplate;
 
+import java.sql.Timestamp;
+import java.time.Instant;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -207,11 +209,12 @@ class FinanceAccountStoreTest extends DataJpaTestBase {
         assertThat(adapter.findActiveById(saved.id())).isPresent();
     }
 
-    // 탈퇴자가 등록했고 이미 지워진 공유 계좌는 개인정보를 비우고 넘긴다. 쓰고 있는 계좌, 남이 등록한 계좌, 개인 계좌는 그대로다
+    // 탈퇴자가 등록한 공유 계좌는 쓰고 있는 것도 지운 것도 개인정보를 비우고 넘긴다. 남이 등록한 계좌와 개인 계좌는 그대로다
     @Test
-    void reassignGroupOwned_blanksPersonalDataOnlyOfDeletedAccountsLeaverRegistered() {
+    void reassignGroupOwned_blanksPersonalDataOfAccountsLeaverRegistered() {
         UUID deleted = accountRow(groupId, userId, true);
         UUID active = accountRow(groupId, userId, false);
+        UUID othersActive = accountRow(groupId, otherUserId, false);
         UUID othersDeleted = accountRow(groupId, otherUserId, true);
         UUID personalDeleted = accountRow(null, userId, true);
 
@@ -219,11 +222,37 @@ class FinanceAccountStoreTest extends DataJpaTestBase {
 
         String personal = "SELECT account_no, account_no_hash, owner, memo FROM finance.finance_accounts WHERE id = ?";
         assertThat(jdbcTemplate.queryForMap(personal, deleted).values()).containsOnlyNulls();
-        assertThat(jdbcTemplate.queryForMap(personal, active).values()).doesNotContainNull();
+        assertThat(jdbcTemplate.queryForMap(personal, active).values()).containsOnlyNulls();
+        assertThat(adapter.findActiveById(active).orElseThrow().name()).isEqualTo("통장"); // 계좌 자체와 이름은 남는다
+        assertThat(jdbcTemplate.queryForMap(personal, othersActive).values()).doesNotContainNull();
         assertThat(jdbcTemplate.queryForMap(personal, othersDeleted).values()).doesNotContainNull();
         assertThat(jdbcTemplate.queryForMap(personal, personalDeleted).values()).doesNotContainNull();
         assertThat(jdbcTemplate.queryForList("SELECT DISTINCT user_id FROM finance.finance_accounts WHERE group_id = ?", UUID.class, groupId))
                 .containsExactly(otherUserId);
+    }
+
+    // 지운 지 기한이 지난 계좌는 계좌번호와 해시만 비운다 — 명의·메모·이름은 본인의 과거 기록 표시에 쓰인다
+    @Test
+    void blankAccountNoDeletedBefore_blanksOnlyAccountNoOfRowsDeletedBeforeThreshold() {
+        Instant before = Instant.parse("2026-01-31T00:00:00Z");
+        UUID expired = accountRow(null, userId, true);
+        UUID atThreshold = accountRow(null, userId, true);
+        UUID active = accountRow(null, userId, false);
+        deletedAt(expired, before.minusSeconds(1));
+        deletedAt(atThreshold, before);
+
+        assertThat(adapter.blankAccountNoDeletedBefore(before)).isEqualTo(1);
+
+        String accountNo = "SELECT account_no, account_no_hash FROM finance.finance_accounts WHERE id = ?";
+        assertThat(jdbcTemplate.queryForMap(accountNo, expired).values()).containsOnlyNulls();
+        assertThat(jdbcTemplate.queryForMap("SELECT owner, memo, name FROM finance.finance_accounts WHERE id = ?", expired).values()).doesNotContainNull();
+        assertThat(jdbcTemplate.queryForMap(accountNo, atThreshold).values()).doesNotContainNull();
+        assertThat(jdbcTemplate.queryForMap(accountNo, active).values()).doesNotContainNull();
+        assertThat(adapter.blankAccountNoDeletedBefore(before)).isZero(); // 이미 비운 행은 다시 세지 않는다
+    }
+
+    private void deletedAt(UUID id, Instant at) {
+        jdbcTemplate.update("UPDATE finance.finance_accounts SET deleted_at = ? WHERE id = ?", Timestamp.from(at), id);
     }
 
     private UUID accountRow(UUID group, UUID owner, boolean deleted) {

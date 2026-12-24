@@ -16,15 +16,15 @@ class TelegramUserNotificationAdapter implements UserNotificationPort {
 
     @Override
     public void notifyNewUser(NotificationRecipient user) {
-        // 관리자에게 신규 가입 알림(승인·거절은 관리자 웹 화면에서) — 닉네임은 사용자 입력이라 HTML 이스케이프(관리자 채팅 마크업 주입·파싱 실패 방지)
-        String text = "🆕 <b>신규 가입 신청</b>\n닉네임: %s\nUID: %s".formatted(TelegramHttpClient.escapeHtml(user.nickname()), user.userId());
+        // 관리자에게 신규 가입 알림(승인·거절은 관리자 웹 화면에서) — 닉네임은 넣지 않는다: 대화에 UID와 함께 남으면 탈퇴 뒤 비식별화한 기록을 다시 사람과 이을 수 있다
+        String text = "🆕 <b>신규 가입 신청</b>\nUID: %s".formatted(user.userId());
         telegramHttpClient.sendMessage(props.chatId(), text, props.botToken());
     }
 
     @Override
     public void notifyAutoApprovedUser(NotificationRecipient user) {
         // 승인 불필요 설정으로 즉시 활성화된 신규 가입 — 관리자 조치 불필요라 정보만 전달
-        String text = "🆕 <b>신규 가입 (자동 승인)</b>\n닉네임: %s\nUID: %s".formatted(TelegramHttpClient.escapeHtml(user.nickname()), user.userId());
+        String text = "🆕 <b>신규 가입 (자동 승인)</b>\nUID: %s".formatted(user.userId());
         telegramHttpClient.sendMessage(props.chatId(), text, props.botToken());
     }
 

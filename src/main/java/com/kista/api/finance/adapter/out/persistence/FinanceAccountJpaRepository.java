@@ -4,6 +4,7 @@ import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Instant;
 import java.util.List;
@@ -37,11 +38,18 @@ interface FinanceAccountJpaRepository extends JpaRepository<FinanceAccountEntity
     @Query("UPDATE FinanceAccountEntity a SET a.deletedAt = :now WHERE a.id = :id")
     void softDeleteById(@Param("id") UUID id, @Param("now") Instant now);
 
-    // 넘기기 전에 이미 지운 계좌의 개인정보를 비운다 — 넘긴 뒤에는 누가 입력했는지 알 수 없다
+    // 넘기기 전에 탈퇴자가 등록한 공유 계좌(쓰고 있는 것·지운 것 모두)의 개인정보를 비운다 — 넘긴 뒤에는 누가 입력했는지 알 수 없다
     @Modifying
     @Query(nativeQuery = true, value = "UPDATE finance.finance_accounts SET account_no = NULL, account_no_hash = NULL, owner = NULL, memo = NULL " +
-            "WHERE group_id = :groupId AND user_id = :userId AND deleted_at IS NOT NULL")
-    void anonymizeDeletedGroupOwned(@Param("groupId") UUID groupId, @Param("userId") UUID userId);
+            "WHERE group_id = :groupId AND user_id = :userId")
+    void anonymizeGroupOwned(@Param("groupId") UUID groupId, @Param("userId") UUID userId);
+
+    // before 전에 지운 계좌의 계좌번호를 비운다 — 이미 비운 행은 세지 않는다
+    @Transactional // 스케줄러가 트랜잭션 없이 부른다
+    @Modifying
+    @Query(nativeQuery = true, value = "UPDATE finance.finance_accounts SET account_no = NULL, account_no_hash = NULL " +
+            "WHERE deleted_at < :before AND (account_no IS NOT NULL OR account_no_hash IS NOT NULL)")
+    int blankAccountNoDeletedBefore(@Param("before") Instant before);
 
     // 회원 탈퇴 시 그 사람이 만든 그룹 공유 계좌(삭제된 행 포함)를 넘겨받을 사람 앞으로 바꾼다
     @Modifying

@@ -102,7 +102,7 @@ public class FinanceAccountStore {
 
     // 회원 탈퇴 시 그 사람이 만든 그룹 공유 계좌(삭제된 행 포함)의 소유자를 그룹의 현재 OWNER로 넘긴다
     public void reassignGroupOwned(GroupHandover handover) {
-        jpaRepository.anonymizeDeletedGroupOwned(handover.groupId(), handover.fromUserId());
+        jpaRepository.anonymizeGroupOwned(handover.groupId(), handover.fromUserId());
         jpaRepository.reassignGroupOwned(handover.groupId(), handover.fromUserId(), handover.toUserId());
     }
 
@@ -110,6 +110,13 @@ public class FinanceAccountStore {
     public void softDeleteByUserId(UUID userId) {
         jpaRepository.softDeleteByUserId(userId, Instant.now(clock));
     }
+
+    // 계좌번호·명의·메모는 비우고 계좌 이름·기관과 잔액 기록만 넘긴다(되돌릴 수 없다)
+    // before 전에 지운 계좌의 계좌번호를 비운다(되돌릴 수 없다). 이름·기관·명의는 과거 자산 기록 표시에 쓰여 남기고 메모도 그대로 둔다. 반환: 비운 계좌 수
+    public int blankAccountNoDeletedBefore(Instant before) {
+        return jpaRepository.blankAccountNoDeletedBefore(before);
+    }
+
 
     public int purgeByUserId(UUID userId) {
         jpaRepository.purgeByUserId(userId);
