@@ -2,7 +2,7 @@ package com.kista.api.app;
 
 import com.kista.tradingcore.trading.application.service.TradingPolicyService;
 import com.kista.shared.platform.internalapi.InternalApiProperties;
-import com.kista.tradingcore.calendar.application.port.output.MarketCalendarRefreshPort;
+import com.kista.tradingcore.calendar.application.service.MarketCalendarRefreshService;
 import com.kista.tradingcore.trading.application.port.output.TradingErrorReportPort;
 import com.kista.tradingcore.trading.domain.model.TradingPolicySettings;
 import org.junit.jupiter.api.BeforeEach;
@@ -42,7 +42,7 @@ class RoleRoutingGuardTest {
     @Execution(ExecutionMode.SAME_THREAD)
     abstract static class Base {
         @Autowired MockMvc mockMvc;
-        @MockitoBean MarketCalendarRefreshPort marketCalendarRefreshPort;
+        @MockitoBean MarketCalendarRefreshService marketCalendarRefreshService;
         @MockitoBean TradingErrorReportPort tradingErrorReportPort;
         @MockitoBean TradingPolicyService tradingPolicyService; // /api/meta 런타임 값 — 로컬 8080에 떠 있는 앱으로 새지 않게
 

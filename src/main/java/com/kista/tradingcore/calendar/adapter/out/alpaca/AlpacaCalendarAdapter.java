@@ -2,8 +2,6 @@ package com.kista.tradingcore.calendar.adapter.out.alpaca;
 
 import com.kista.shared.platform.alpaca.AlpacaProperties;
 import com.fasterxml.jackson.annotation.JsonProperty;
-import com.kista.tradingcore.calendar.application.port.output.MarketCalendarRefreshPort;
-import com.kista.tradingcore.calendar.adapter.out.persistence.MarketCalendarStore;
 import com.kista.tradingcore.calendar.domain.model.MarketCalendarTradingDay;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -20,41 +18,19 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 
+// Alpaca 시장 캘린더 조회 — 저장은 MarketCalendarRefreshService가 한다
 @Slf4j
 @Component
 @RequiredArgsConstructor
-public class AlpacaCalendarAdapter implements MarketCalendarRefreshPort {
+public class AlpacaCalendarAdapter {
 
     private static final String CALENDAR_PATH = "/v2/calendar";
 
     private final RestClient marketAlpacaRestClient;
     private final AlpacaProperties alpacaProperties;
-    private final MarketCalendarStore marketCalendarStore; // DB 저장 위임
 
-    @Override
-    public void refreshCalendar(int year) {
-        log.info("{}년 시장 캘린더 갱신 시작 (Alpaca)", year);
-        LocalDate start = LocalDate.of(year, 1, 1);
-        LocalDate end = LocalDate.of(year, 12, 31);
-        List<MarketCalendarTradingDay> tradingDays = fetchTradingDays(start, end);
-
-        marketCalendarStore.replaceSessionsByYear(year, tradingDays);
-        log.info("{}년 시장 캘린더 갱신 완료: 거래일 {}일 적재", year, tradingDays.size());
-    }
-
-    // 해당 월 데이터만 최신화
-    @Override
-    public void refreshMonth(int year, int month) {
-        log.info("{}년 {}월 시장 캘린더 갱신 시작 (Alpaca)", year, month);
-        LocalDate start = LocalDate.of(year, month, 1);
-        LocalDate end = start.withDayOfMonth(start.lengthOfMonth());
-        List<MarketCalendarTradingDay> tradingDays = fetchTradingDays(start, end);
-
-        marketCalendarStore.replaceSessionsByMonth(year, month, tradingDays);
-        log.info("{}년 {}월 시장 캘린더 갱신 완료: 거래일 {}일 적재", year, month, tradingDays.size());
-    }
-
-    private List<MarketCalendarTradingDay> fetchTradingDays(LocalDate start, LocalDate end) {
+    // [start, end] 구간의 거래일과 개장·마감 시각 — 빈 응답이나 잘못된 항목이 하나라도 있으면 예외
+    public List<MarketCalendarTradingDay> fetchTradingDays(LocalDate start, LocalDate end) {
         String url = UriComponentsBuilder
                 .fromPath(CALENDAR_PATH)
                 .queryParam("start", start.toString())
