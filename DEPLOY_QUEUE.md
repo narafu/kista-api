@@ -2,7 +2,7 @@
 
 **목적: 각 PC가 자기 PC에서 한 작업을 직접 배포하되, 서로 충돌하지 않게 한다.**
 
-- 마지막 갱신: 2026-12-24 (맥북, #30, #31 추가)
+- 마지막 갱신: 2026-12-24 (아이맥, #6-3, #6-4 추가)
 - 운영(origin/main): f6ffae171
 - 모든 PC가 함께 고치는 문서다. 자기 PC가 맡은 배포는 3절에 직접 추가하고 갱신한다.
 - 공개 저장소다. 계좌, 전략 ID, 보유 수량, 운영 조회 결과, 고치지 않은 결함의 자세한 내용은 적지 않는다.
@@ -78,6 +78,8 @@ ui 일정: kista-ui 저장소에서 같은 명령을 실행한다.
 | 6-1 | 12-25(금) 13:17 | 아이맥 | 예정 | fix/vr-rollover-hold-notify (456bc37a1) | trading V30을 쓴다(nullable 컬럼). 03을 품지 않는 알림 수정이라 앞당겼다. #18과 한 번에 push한다. |
 | 5 | 12-26(토) 07:23 | 아이맥 | 예정 | deploy/1229-03 (duet/refactor/03-strategy-axis-on-1230 b03695a13, duet/refactor/05-g-finish ba5b352ef 포함) | 03 전략 축 리팩토링이다. 뒤의 브랜치 대부분이 품고 있다. 12-25 14:47에 그날의 마지막 main을 합쳐 주문을 비교하고, 전 전략이 일치해야 나간다. |
 | 6 | 12-26(토) 10:17 | 아이맥 | 예정 | duet/fix/stats-performance-review (39acf9919), duet/test/07-t4-stats-asserts (27d1e2658), duet/test/07-t2-strategy-service-test (81d729ee3) | 03을 품고 있다. 조회 쪽 변경이라 미국 세션을 기다리지 않는다. duet/refactor/13-u4-daily-cycle-book을 포함한다. 짝 ui(ui #2)가 있다. 테스트 전용 27d1e2658과 81d729ee3을 함께 넣는다(슬롯 deploy/1226-stats). |
+| 6-3 | 12-26(토) 10:17 | 아이맥 | 예정 | refactor/01-c-finance-ports (ab4b6c190) | 가계부의 마지막 단일 구현 포트 FinanceMemberPort를 지운다. #6-0 위에 쌓여 있다. #6과 한 번에 push한다(슬롯 deploy/1226-stats). 동작 변경, 마이그레이션, 스펙 변경, 짝 ui가 없다. 고유 커밋은 9c313e9e5, ab4b6c190이다. |
+| 6-4 | 12-26(토) 10:17 | 아이맥 | 예정 | feat/calendar-change-alert (1a3989ddb) | 이미 저장된 오늘 이후 날짜의 휴장 여부나 개장·마감 시각이 바뀌면 관리자에게 알린다. #4 위에 쌓여 있다. #6과 한 번에 push한다(슬롯 deploy/1226-stats). 매매 계산, 마이그레이션, 스펙 변경, 짝 ui가 없다. 고유 커밋은 b7a42e6ba, 1a3989ddb다. |
 | 8 | 12-26(토) 12:17 | 아이맥 | 예정 | duet/fix/backtest-findings (8f1655c26), duet/refactor/backtest-query-object (924dcb325) | 03을 품고 있다. 주문 계산을 바꾸지 않는다. duet/refactor/backtest-engine-tidy를 포함한다. 짝 ui(ui #4, #4-1, #5)가 있다. 슬롯 deploy/1226-bt. |
 | 19 | 12-26(토) 13:47 | 아이맥 | 예정 | duet/refactor/13-u7-runtime-settings (a0a00324d) | root V17을 쓴다. **V16(#18)이 먼저 적용돼야 한다.** #2를 품고 있고, 03 비교 슬롯에 충돌을 넣지 않으려고 #5 뒤에 낸다. 스펙은 타입 이름만 바뀐다. **배포 때부터 12-29 아침 관찰이 끝날 때까지 관리자 설정을 저장하지 않는다.** 슬롯 deploy/1226-settings. |
 | 14-1 | 12-27(일) 10:17 | 아이맥 | 예정 | duet/fix/secret-storage (0b91076e9, 아이맥 로컬. 최신 main과 합쳐 deploy/1227-secret으로 push한다) | 비밀값 보관 보강. 매매와 무관하고 마이그레이션, 스펙 변경, 짝 ui가 없다. R7 뒤보다 앞이 충돌이 적다. 단독으로 낸다. |
@@ -161,6 +163,8 @@ ui 일정: kista-ui 저장소에서 같은 명령을 실행한다.
 - **#5-2와 #14-1:** modules/api/user.md, flows.yml이 충돌한다. **#7-2와 #19:** ApplicationContextLoadTest가 충돌한다.
 - **#7-1을 품은 배포(#7-1, #8-0, #20~#24)와 main b0f50bff9:** deploy/hooks/epr-orphans.sh, deploy/hooks/pre-apply.sh, .github/tests/epr-orphans.bats가 수정/삭제로 충돌한다. 지우는 쪽으로 푼다. #7-1이 넣은 리스너 검사는 12-24에 kista-infra로 옮겨 반영했다(7624303).
 - **#25와 #6-0:** 가계부 포트 6개와 FinanceUserDataEraseService, modules/api/finance.md. 새 코드를 `*Store`로 맞춘다. #20~#24처럼 고유 커밋만 옮긴다.
+- **#6-3과 앞선 배포:** modules/api/finance.md, modules/api/user.md, FinanceCategoryService와 테스트, FinanceOwnershipTest. 새 코드가 FinanceMemberPort를 쓰면 FinanceMemberAdapter로 바꾼다. #19, #29는 single-impl-interfaces.txt와 PENDING_REMOVAL_CEILING을 남은 줄 수에 맞춘다.
+- **#6-4와 #4-1:** modules/api/notify.md의 리스너 수를 8종으로 맞춘다. #7-1과는 modules/tradingcore/notify.md가 충돌한다. #29는 캘린더 갱신을 서비스로 옮기므로 알림 발행(MarketCalendarStore)이 남는지 확인한다.
 - **#27-1과 #6-0:** 가계부 계좌 포트와 어댑터, modules/api/finance.md. 새 코드를 `FinanceAccountStore`로 맞춘다. #26~#29와는 시험 병합에서 충돌이 없었지만(12-24) #29가 포트를 지우므로 컴파일을 확인한다.
 - **#30과 #29:** KakaoOAuthPort, KakaoUserInfo, UserServiceTest. #29가 `KakaoUserInfo`를 user/domain/model로 옮기므로 옮긴 파일에서도 email을 지운다.
 - **#16-1과 #7-1, #8-0, #20~#24:** modules/tradingcore/notify.md의 EPR 소유 문단. 레거시 trading.event_publication 문장은 지운다.
@@ -170,7 +174,7 @@ ui 일정: kista-ui 저장소에서 같은 명령을 실행한다.
 
 - **기준 브랜치:** #5 배포 전에 전략·매매 코드를 고치면 origin/deploy/1229-03, 그 밖에는 origin/main에서 시작한다. #5 배포 뒤에는 모두 origin/main에서 시작한다.
 - **배포 예정 브랜치 위에 쌓으면** 그 브랜치보다 먼저 배포할 수 없다. 이유와 기준 SHA를 보고한다.
-- **마이그레이션:** trading V30은 #6-1이 쓴다. root V16은 #18이, root V17은 #19가 쓴다. root V18과 trading V31은 #16-1이 쓴다. root V19는 #31(2-7)이 쓴다. 새 root 마이그레이션은 V20부터 쓰고 #31 뒤에 배포한다. #31보다 먼저 내야 하면 번호 순서가 뒤집히므로 맥북에 알려 번호를 다시 정한다. 되돌릴 때는 이미지만 되돌리고 적용된 마이그레이션 파일은 지우지 않는다. 새 trading 마이그레이션은 V32부터 쓰고, push 전에 다른 원격 브랜치와 번호가 겹치지 않는지 확인한다.
+- **마이그레이션:** trading V30은 #6-1이 쓴다. root V16은 #18이, root V17은 #19가 쓴다. root V18과 trading V31은 #16-1이 쓴다. root V19는 #31(2-7)이 쓴다. 새 root 마이그레이션은 V20부터 쓰고 #31 뒤에 배포한다. #31보다 먼저 내야 하면 번호 순서가 뒤집히므로 맥북에 알려 번호를 다시 정한다. 되돌릴 때는 이미지만 되돌리고 적용된 마이그레이션 파일은 지우지 않는다. trading V32는 #28이 쓴다. 새 trading 마이그레이션은 V33부터 쓰고, push 전에 다른 원격 브랜치와 번호가 겹치지 않는지 확인한다.
 - **R7(#14) 전후:** 새 브랜치는 1-8까지 배포를 끝낸다. 그때까지 배포되지 않을 브랜치는 되도록 만들지 않는다. R7 뒤에는 새 패키지 이름으로 시작한다.
 - **완료 보고:** 브랜치, HEAD SHA, 기준 SHA, 고유 커밋, 품고 있는 브랜치, 매매 동작 변경 여부, 마이그레이션, API 스펙 변경과 짝 ui, 테스트 결과, 예상 충돌을 사용자에게 보고한다.
 
