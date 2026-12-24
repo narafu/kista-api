@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # 변경 파일 경로 목록(stdin) → 배포 범위 플래그(stdout, key=value 한 줄씩)
 #   verify    : 코드·테스트·빌드 입력이 바뀜 → 전체 테스트 실행
-#   config    : compose·Caddy·reconcile 계약·hook이 바뀜 → 이미지 재빌드 없이 kista-infra가 config SHA로 재적용
+#   config    : compose·Caddy·reconcile 계약이 바뀜 → 이미지 재빌드 없이 kista-infra가 config SHA로 재적용
 #               (compose가 영향받는 role만 재생성, Caddy만이면 reload만)
 #   web       : app.jar 산출물이 바뀜 → kista-web 이미지 교체
 #   worker    : app.jar 산출물이 바뀜 → kista-worker 이미지 교체 (web과 같은 jar·이미지, KISTA_ROLE만 다름)
@@ -27,8 +27,8 @@ while IFS= read -r f; do
     # verify는 TradingWindowsFileTest가 스케쥴러 시각과 대조하기 때문
     deploy/server/caddy/*|deploy/server/trading-windows)
       verify=true; config=true ;;
-    # reconcile bundle·hook — 이미지 무관
-    deploy/server/docker-compose.yml|deploy/server/roles|deploy/server/bluegreen|deploy/hooks/*)
+    # reconcile bundle — 이미지 무관
+    deploy/server/docker-compose.yml|deploy/server/roles|deploy/server/bluegreen)
       config=true ;;
   esac
 done
