@@ -2,6 +2,7 @@ package com.kista.api.notify.adapter.out.gateway;
 
 import com.kista.shared.platform.telegram.TelegramHttpClient;
 import com.kista.shared.platform.telegram.TelegramProperties;
+import com.kista.shared.kernel.AdminNotificationRequestedEvent;
 import com.kista.shared.kernel.AppErrorRaisedEvent;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -17,6 +18,7 @@ import static org.mockito.ArgumentMatchers.contains;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 
 // HTTP 전송 상세(URL·빈 토큰 가드·오류 삼킴)는 platform TelegramHttpClientTest가 검증 — 여기선 어댑터의 위임 인자만 확인한다
 @ExtendWith(MockitoExtension.class)
@@ -90,6 +92,26 @@ class TelegramAdapterTest {
         assertThat(captor.getValue().errorType()).isEqualTo("RuntimeException");
         assertThat(captor.getValue().message()).isEqualTo("Toss API 호출 실패");
         assertThat(captor.getValue().context()).containsEntry("caller", "TelegramAdapter");
+    }
+
+    @Test
+    void 업무_모듈의_정보_요청은_본문을_그대로_보내고_오류로_남기지_않는다() {
+        adapter.onAdminNotificationRequested(AdminNotificationRequestedEvent.info("투자금 부족: [내 &lt;계좌&gt;]"));
+
+        verify(telegramHttpClient).sendMessage("chat-123", "투자금 부족: [내 &lt;계좌&gt;]", "test-token");
+        verifyNoInteractions(eventPublisher);
+    }
+
+    @Test
+    void 업무_모듈의_오류_요청은_이스케이프해_보내고_오류_로그에_원문을_남긴다() {
+        adapter.onAdminNotificationRequested(AdminNotificationRequestedEvent.error("배치 <오류>"));
+
+        verify(telegramHttpClient).sendMessage("chat-123", "<b>⚠️ 관리자 알림</b>\n배치 &lt;오류&gt;", "test-token");
+        ArgumentCaptor<AppErrorRaisedEvent> captor = ArgumentCaptor.forClass(AppErrorRaisedEvent.class);
+        verify(eventPublisher).publishEvent(captor.capture());
+        assertThat(captor.getValue().message()).isEqualTo("배치 <오류>");
+        // 스택은 우리 코드 프레임만 — 저장 측 30줄 한도에서 알린 위치가 잘리지 않는다
+        assertThat(captor.getValue().stackTrace().lines().skip(1)).isNotEmpty().allMatch(line -> line.startsWith("\tat com.kista."));
     }
 
     @Test

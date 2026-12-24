@@ -6,8 +6,6 @@ import com.google.firebase.messaging.MessagingErrorCode;
 import com.google.firebase.messaging.MulticastMessage;
 import com.google.firebase.messaging.Notification;
 import com.kista.api.notify.adapter.out.persistence.FcmDeviceTokenStore;
-import com.kista.api.notify.domain.model.NotificationRecipient;
-import com.kista.api.notify.application.port.output.UserNotificationPort;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
@@ -20,7 +18,7 @@ import java.util.UUID;
 @Slf4j
 @Component
 @RequiredArgsConstructor
-public class FcmAdapter implements UserNotificationPort {
+public class FcmAdapter {
 
     // 토큰 자체가 무효라는 뜻의 오류만 삭제한다 — UNAVAILABLE·INTERNAL·QUOTA_EXCEEDED 같은 일시 장애로 유효 토큰을 잃지 않게
     private static final Set<MessagingErrorCode> INVALID_TOKEN_CODES = Set.of(
@@ -31,27 +29,7 @@ public class FcmAdapter implements UserNotificationPort {
     private final FcmDeviceTokenStore fcmDeviceTokenStore;
     private final Optional<FirebaseMessaging> firebaseMessaging; // null-safe — 미설정 시 empty
 
-    @Override
-    public void notifyNewUser(NotificationRecipient user) {
-        // 신규 가입 알림은 관리자 전용 — CompositeAdapter에서 항상 Telegram 경유
-    }
-
-    @Override
-    public void notifyAutoApprovedUser(NotificationRecipient user) {
-        // 신규 가입 알림은 관리자 전용 — CompositeAdapter에서 항상 Telegram 경유
-    }
-
-    @Override
-    public void notifyApproved(NotificationRecipient user) {
-        send(user.userId(), "KISTA 알림", "✅ 가입이 승인되었습니다.");
-    }
-
-    @Override
-    public void notifyRejected(NotificationRecipient user) {
-        send(user.userId(), "KISTA 알림", "❌ 가입이 거절되었습니다.");
-    }
-
-    // package-private — 외부 호출은 UserPushNotificationAdapter를 거쳐 채널 판정을 한 곳에서 한다
+    // package-private — UserChannelNotifier만 부른다(채널 판정을 한 곳에서)
     void send(UUID userId, String title, String body) {
         if (firebaseMessaging.isEmpty()) {
             return;

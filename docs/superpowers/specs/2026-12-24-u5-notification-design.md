@@ -2,7 +2,7 @@
 
 기준 커밋은 `389441ef7`(`refactor/01-c-token-coordinator`, 배포 #29-1)이다. 지침서 13의 4절과 05의 18절을 구현 직전 수준으로 구체화한다. 두 문서와 다르면 이 문서가 우선한다. 경로의 `T/`는 `tradingcore/trading/application/service/`이다. 패키지 이름은 R7 전 기준이다.
 
-상태: 6절의 결정은 2026-12-24에 모두 권고대로 확정됐다. S1은 브랜치 `fix/13-u5-notify-wording`에서 구현했다(배포 전). S2는 브랜치 `refactor/13-u5-notify-events`에서 구현했다(배포 전). S3~S5는 시작하지 않았다.
+상태: 6절의 결정은 2026-12-24에 모두 권고대로 확정됐다. S1은 브랜치 `fix/13-u5-notify-wording`에서 구현했다(배포 전). S2는 브랜치 `refactor/13-u5-notify-events`에서 구현했다(배포 전). S3는 브랜치 `refactor/13-u5-notify-single-channel`에서 구현했다(배포 전). S4·S5는 시작하지 않았다.
 
 ## 1. 지침서에서 바뀐 전제
 
@@ -109,7 +109,7 @@ api.notify
 
 S5에서 알림 설정을 남기는 이유는 `MarketEventNotifier`가 발송 스레드를 줄이려고 미리 거르기 때문이다.
 
-**시작 시점.** S2는 미리 구현했다. S3~S5는 #20~#29-1이 고치는 매매 파일을 넓게 건드린다. #29-1 관찰(2027-02-06 아침)이 끝난 main에서 시작한다. S1은 #29-2 위에 쌓아 미리 구현했으므로 그 뒤에 배포한다. 마이그레이션, API 스펙 변경, 짝 ui는 없다.
+**시작 시점.** S2·S3는 미리 구현했다. S4·S5는 #20~#29-1이 고치는 매매 파일을 넓게 건드린다. #29-1 관찰(2027-02-06 아침)이 끝난 main에서 시작한다. S1은 #29-2 위에 쌓아 미리 구현했으므로 그 뒤에 배포한다. 마이그레이션, API 스펙 변경, 짝 ui는 없다.
 
 ### 검증
 
@@ -124,7 +124,7 @@ S5에서 알림 설정을 남기는 이유는 `MarketEventNotifier`가 발송 �
 ### 알고 넘어가는 변화
 
 - DCA 미주문 사유의 금액도 `$1,234.50`으로 바뀐다. 이 문장은 `dca_execution`에 저장되므로 배포 뒤 새로 생기는 회차 이력의 표기도 함께 바뀌고, 이미 저장된 이력은 그대로다.
-- `app_error_logs`의 `caller`가 `TradingNotifyAdapter`에서 `TelegramAdapter`로 바뀐다. 주문 취소 실패의 `errorType`은 `IllegalStateException`에서 `RuntimeException`으로 바뀐다. 관리자 화면이나 경보가 이 값으로 거르는지 S3에서 확인한다.
+- `app_error_logs`의 `caller`가 `TradingNotifyAdapter`에서 `TelegramAdapter`로 바뀐다. 주문 취소 실패의 `errorType`은 `IllegalStateException`에서 `RuntimeException`으로 바뀐다. 이 값으로 거르는 관리자 화면·경보는 없다(S3에서 확인). 이벤트를 거친 오류의 스택은 `com.kista` 프레임만 남긴다.
 - 수신자 조회 실패를 notify가 삼키므로 `TradingOrderExecutor`의 "[잔고 부족 알림 실패]" 관리자 알림은 거의 나오지 않는다. notify의 warn 로그가 대신한다.
 
 ## 6. 사용자 결정 (2026-12-24 확정)

@@ -6,8 +6,8 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.context.event.EventListener;
 import org.springframework.stereotype.Component;
 
-// 애플리케이션 안에서 발행된 AppErrorRaisedEvent(ProblemDetailExceptionHandler 500 · TelegramAdapter.notifyError ·
-// trading-core TradingNotifyAdapter.notifyError)를 app_error_logs에 저장하는 인바운드 이벤트 어댑터 — 옛 ErrorLogAspect(NotifyPort 포인트컷)를 대체한다.
+// 애플리케이션 안에서 발행된 AppErrorRaisedEvent(ProblemDetailExceptionHandler 500 · TelegramAdapter.notifyError)를
+// app_error_logs에 저장하는 인바운드 이벤트 어댑터.
 // 동기 @EventListener인 이유: 발행 지점이 트랜잭션 밖인 경우가 많아 @TransactionalEventListener는 이벤트를 버린다.
 // AppErrorLogStore.save()가 저장 실패를 삼키므로 여기서 별도 try/catch가 필요 없다.
 @Component

@@ -1,15 +1,13 @@
 package com.kista.api.notify.adapter.out.gateway;
 
 import com.kista.shared.platform.scheduling.SchedulerLifecycleEvent;
-import com.kista.api.notify.application.port.output.NotifyPort;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.event.TransactionalEventListener;
 
 import java.util.Set;
 
-// SchedulerJobRunner가 발행하는 생명주기 이벤트를 구독해 기존 NotifyPort로 중계한다
-// (market FearGreedAlertNotifier·trading-core PrivacyAlertNotifier와 동일 패턴).
+// SchedulerJobRunner가 발행하는 생명주기 이벤트를 구독해 관리자 봇으로 중계한다.
 // 스케쥴러는 @Transactional 밖에서 실행되므로 fallbackExecution=true로 발행 시점에 동기 실행되게 한다.
 @Component
 @RequiredArgsConstructor
@@ -24,16 +22,16 @@ public class SchedulerNotifier {
             "기동 시 캘린더 초기 적재", "연간 캘린더 갱신 스케쥴러", "일간 캘린더 갱신 스케쥴러",
             "매매 배치 기록 정리 스케쥴러");
 
-    private final NotifyPort notifyPort;
+    private final TelegramAdapter telegramAdapter; // 관리자 봇
 
     @TransactionalEventListener(fallbackExecution = true)
     public void onSchedulerLifecycle(SchedulerLifecycleEvent event) {
         if (TRADING_JOBS.contains(event.jobName()) && event.phase() != SchedulerLifecycleEvent.Phase.FAILED) return;
         switch (event.phase()) {
-            case COMPLETED -> notifyPort.notifyInfo(event.jobName() + " 완료");
-            case SKIPPED -> notifyPort.notifyInfo(event.jobName() + " 건너뜀 — 같은 작업이 실행 중이거나 방금 성공해 락이 남아 있어요");
+            case COMPLETED -> telegramAdapter.notifyInfo(event.jobName() + " 완료");
+            case SKIPPED -> telegramAdapter.notifyInfo(event.jobName() + " 건너뜀 — 같은 작업이 실행 중이거나 방금 성공해 락이 남아 있어요");
             // 전체 스택은 SchedulerJobRunner.log.error가 남기므로 여기선 message만 래핑 (EPR 직렬화 안전)
-            case FAILED -> notifyPort.notifyError(new RuntimeException("[" + event.jobName() + "] " + event.errorMessage()));
+            case FAILED -> telegramAdapter.notifyError(new RuntimeException("[" + event.jobName() + "] " + event.errorMessage()));
         }
     }
 }

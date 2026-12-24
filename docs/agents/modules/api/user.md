@@ -9,7 +9,7 @@ Spring Modulith 모듈(CLOSED) — 가입·승인·프로필·설정 + JWT/Refre
 - `UserCascadeDeleter`(`deleteMe`/`AdminService.deleteUser` 공통)는 cascade를 전부 `UserDeletedEvent`로 처리한다(직접 포트 호출 0 — user↔trading·finance·account 순환 제거, EPR 재시도 보장). trading-core 쪽 cascade는 AFTER_COMMIT 비동기 리스너라 탈퇴 HTTP 응답 시점엔 계좌 소프트 삭제가 미완료일 수 있다(최종적 일관성).
 - 탈퇴 30일 뒤 `WithdrawnUserPurgeScheduler`가 `WithdrawnUserPurger`로 users의 개인정보 컬럼을 비우고(`kakao_id`는 `deleted:<id>`, 행은 유지) 같은 트랜잭션에서 `WithdrawnUserPurgeEvent`를 발행한다. finance·trading-core의 탈퇴 리스너가 받아 정리한다. users에 개인정보 컬럼을 추가하면 `anonymizeWithdrawn`에도 더한다.
 - `AdminSeedPromoter`는 별도 빈이다 — `UserService.login()`이 `NOT_SUPPORTED`라 그 안에서 저장하면 트랜잭션 경계가 어긋난다.
-- `TradingUserProfileService`는 trading-core가 정의한 `TradingUserProfilePort`의 구현이다(포트 역전). trading-core는 사용자·설정·알림 채널을 복제본 없이 이 포트로 root 원본에서 읽는다(탈퇴 사용자는 채널 없는 프로필 → 알림 조용히 건너뜀). 활성 사용자 목록(`findActiveUserIds`)은 전략 조회 필터로도 쓴다.
+- `TradingUserProfileService`는 trading-core가 정의한 `TradingUserProfilePort`의 구현이다(포트 역전). trading-core는 사용자·설정·알림 채널을 복제본 없이 이 포트로 root 원본에서 읽는다(탈퇴 사용자는 빈 값). 알림 발송 때의 수신자 조회는 api.notify가 `UserPort`로 직접 한다. 활성 사용자 목록(`findActiveUserIds`)은 전략 조회 필터로도 쓴다.
 - `UserDeletedEvent`는 같은 애플리케이션의 trading-core 리스너(`TradingUserCascadeListener`)가 직접 받는다 — 리스너 실패는 publication FAILED로 남아 trading `UserEventResubmitScheduler`(worker)가 재발행한다. 발행 지점은 전부 트랜잭션 안이어야 한다(밖이면 커밋을 기다리지 않고 즉시 실행된다).
 - `JwtAuthFilter`/`InternalTokenAuthFilter`/`SecurityConfig`/`JwtDecoderConfig`는 `com.kista.shared`의 `platform.security`에 있다 → `modules/shared/platform.md`. `RedisBlacklistAdapter`는 platform `RedisTokenBlacklistReader`를 상속한다(읽기 3종은 베이스, 쓰기 3종만 여기).
 

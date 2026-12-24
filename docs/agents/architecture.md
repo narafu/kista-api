@@ -15,7 +15,7 @@ Hexagonal Architecture(Port & Adapter) + Spring Modulith 애그리게이트 모�
 ```
 # 한 애플리케이션(ApiApplication) — api 7 + trading-core 8 + shared 3 = 18     NamedInterface
 api.finance     가계부                                  api/events
-api.notify      Telegram/FCM 아웃바운드 게이트웨이       api
+api.notify      Telegram/FCM 아웃바운드 게이트웨이       (없음)
 api.market      공포탐욕지수                             (없음)
 api.benchmark   주택/ETF 벤치마크 비교                   api
 api.ops         관리자 조회·정정·런타임 설정·감사     api
@@ -30,7 +30,7 @@ matching        주문생성 커널(순수 계산)                 kernel
 broker          증권사 연동(메리츠·토스·Mock 등)   api
 trading         주문·사이클 실행·전략 설정               api/events
 stats           통계·백테스트·포트폴리오 조회            api
-notify          매매 알림 리스너·게이트웨이              (없음) — ID trading-notify
+notify          매매 알림 리스너(문구)·SSE 발행          (없음) — ID trading-notify
 calendar        미국 시장 휴장일·세션·거래일 계산        api
 privacy         FIDA 기준 매매표 SSOT                    api/events
 account         계좌 자격증명·브로커 연결                api/events

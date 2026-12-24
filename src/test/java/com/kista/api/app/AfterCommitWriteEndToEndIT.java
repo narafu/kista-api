@@ -1,8 +1,8 @@
 package com.kista.api.app;
 
-import com.kista.api.notify.application.port.output.NotifyPort;
 import com.kista.api.user.application.event.UserSeedPromotedEvent;
 import com.kista.shared.kernel.UserDeletedEvent;
+import com.kista.shared.platform.telegram.TelegramHttpClient;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -31,7 +31,7 @@ class AfterCommitWriteEndToEndIT {
     @Autowired ApplicationEventPublisher eventPublisher;
     @Autowired TransactionTemplate transactionTemplate;
     @Autowired JdbcTemplate jdbcTemplate;
-    @MockitoBean NotifyPort notifyPort; // UserDeletedNotifier의 관리자 텔레그램 차단
+    @MockitoBean TelegramHttpClient telegramHttpClient; // UserDeletedNotifier의 관리자 텔레그램 차단
 
     private final UUID userId = UUID.randomUUID();
 

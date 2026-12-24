@@ -1,7 +1,6 @@
 package com.kista.api.notify.adapter.out.gateway;
 
 import com.kista.shared.platform.scheduling.SchedulerLifecycleEvent;
-import com.kista.api.notify.application.port.output.NotifyPort;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
@@ -15,49 +14,49 @@ import static org.mockito.Mockito.verifyNoInteractions;
 @ExtendWith(MockitoExtension.class)
 class SchedulerNotifierTest {
 
-    @Mock NotifyPort notifyPort;
+    @Mock TelegramAdapter telegramAdapter;
 
     @Test
     void SKIPPED는_건너뜀_정보_알림() {
-        new SchedulerNotifier(notifyPort).onSchedulerLifecycle(SchedulerLifecycleEvent.skipped("KB Land 주택 벤치마크 수집 스케쥴러 수동"));
-        verify(notifyPort).notifyInfo(org.mockito.ArgumentMatchers.startsWith("KB Land 주택 벤치마크 수집 스케쥴러 수동 건너뜀"));
+        new SchedulerNotifier(telegramAdapter).onSchedulerLifecycle(SchedulerLifecycleEvent.skipped("KB Land 주택 벤치마크 수집 스케쥴러 수동"));
+        verify(telegramAdapter).notifyInfo(org.mockito.ArgumentMatchers.startsWith("KB Land 주택 벤치마크 수집 스케쥴러 수동 건너뜀"));
     }
 
     @Test
     void COMPLETED는_완료_정보_알림() {
-        new SchedulerNotifier(notifyPort).onSchedulerLifecycle(SchedulerLifecycleEvent.completed("공포탐욕지수 수집 스케쥴러"));
-        verify(notifyPort).notifyInfo("공포탐욕지수 수집 스케쥴러 완료");
+        new SchedulerNotifier(telegramAdapter).onSchedulerLifecycle(SchedulerLifecycleEvent.completed("공포탐욕지수 수집 스케쥴러"));
+        verify(telegramAdapter).notifyInfo("공포탐욕지수 수집 스케쥴러 완료");
     }
 
     @Test
     void FAILED는_jobName_prefix를_붙여_오류_알림() {
-        new SchedulerNotifier(notifyPort).onSchedulerLifecycle(
+        new SchedulerNotifier(telegramAdapter).onSchedulerLifecycle(
                 SchedulerLifecycleEvent.failed("공포탐욕지수 수집 스케쥴러", new IllegalStateException("boom")));
         ArgumentCaptor<Exception> captor = ArgumentCaptor.forClass(Exception.class);
-        verify(notifyPort).notifyError(captor.capture());
+        verify(telegramAdapter).notifyError(captor.capture());
         assertThat(captor.getValue().getMessage()).isEqualTo("[공포탐욕지수 수집 스케쥴러] boom");
     }
 
     @Test
     void 매매_잡은_완료_건너뜀을_알리지_않는다() {
-        SchedulerNotifier notifier = new SchedulerNotifier(notifyPort);
+        SchedulerNotifier notifier = new SchedulerNotifier(telegramAdapter);
 
         for (String job : SchedulerNotifier.TRADING_JOBS) {
             notifier.onSchedulerLifecycle(SchedulerLifecycleEvent.skipped(job));
             notifier.onSchedulerLifecycle(SchedulerLifecycleEvent.completed(job));
         }
 
-        verifyNoInteractions(notifyPort);
+        verifyNoInteractions(telegramAdapter);
     }
 
     // 배치 전체 실패는 SchedulerJobRunner가 삼키므로 이 알림이 없으면 드러나지 않는다
     @Test
     void 매매_잡도_실패는_알린다() {
-        new SchedulerNotifier(notifyPort).onSchedulerLifecycle(
+        new SchedulerNotifier(telegramAdapter).onSchedulerLifecycle(
                 SchedulerLifecycleEvent.failed("장 개시 스케쥴러", new IllegalStateException("boom")));
 
         ArgumentCaptor<Exception> captor = ArgumentCaptor.forClass(Exception.class);
-        verify(notifyPort).notifyError(captor.capture());
+        verify(telegramAdapter).notifyError(captor.capture());
         assertThat(captor.getValue().getMessage()).isEqualTo("[장 개시 스케쥴러] boom");
     }
 }

@@ -41,7 +41,7 @@ CLOSED 모듈의 NamedInterface는 타입 단위 `api`(바깥이 쓰는 타입�
 stats·ops가 부르는 읽기 메서드만 둔다. trading 안에서는 포트를 쓰지 않고 `*Store`를 직접 주입한다. 바깥에 새 조회가 필요하면 포트에 그 메서드만 더한다.
 이유: `MarketCalendarPort`와 같다. 바깥이 adapter/out 구현을 직접 참조하지 않게 한다. 재검토 조건: 바깥이 주입할 trading 읽기 서비스로 바꿀 때. (2026-12-24, fable 02 T6 + 01 단계 C)
 
-### 바깥이 주입하는 단일 구현 포트 유지(`NotifyPort`·`UserPort`·`UserSettingsPort`·`UserSummaryPort`·`AccountPort`·`AccountTokenEvictionPort`·`PrivacyTradePort`)
+### 바깥이 주입하는 단일 구현 포트 유지(`UserPort`·`UserSettingsPort`·`UserSummaryPort`·`AccountPort`·`AccountTokenEvictionPort`·`PrivacyTradePort`)
 이유: `MarketCalendarPort`와 같다. 선언 모듈 밖에서 주입하므로 지우면 바깥이 adapter/out 구현을 직접 참조한다. 모듈 안에서만 쓰던 포트는 지우고 구현(`*Store`·외부 연동 어댑터)을 직접 주입한다. `TelegramBotInfoPort`·`FearGreedIndexPort`는 구현이 다른 모듈에 있는 포트 역전이라 가드가 구현 위치로 판정해 통과시킨다. 재검토 조건: 바깥이 주입할 읽기 서비스가 생길 때. (2026-12-24, fable 01 단계 C)
 
 ### 브로커 capability 포트는 유지한다
@@ -410,7 +410,6 @@ DB 제약 위반은 미매핑 500 + 오류 보고로 둔다. 이유: 예상한 �
 - `StrategyCreationRequest`(trading.domain.creation, 원시값 5개): 리졸버 4종이 19필드 `RegisterStrategyCommand` 대신 필요한 필드만 받는다.
 - `FidaPlannedOrder`(privacy, 4필드): `Order`(15필드) 대신 FIDA 송수신 필드만 둔다.
 - `StrategyRef`(api.benchmark, id/type/ticker): `InvestmentSeries.selectedStrategy`와 `BenchmarkComparison.strategy`가 공유한다.
-- `NotificationRecipient`(api.notify, User 6필드): notify가 User를 모르게 한다. 변환은 `NotificationRecipients.from(User)`.
 - `TradingAccount`(trading, Account 4필드): 변환 `from(Account)`. 가드 `trading_batch_path_must_not_carry_account_aggregate`.
 
 ### 게이트 대상 아님: 단일 소유 포트 시그니처 타입
