@@ -295,3 +295,5 @@ U1 실행 결과(2026-11-15, S12 — PENDING 차단 제외):
 - 공개 경로 명시: 공개는 `POST /api/auth/{kakao/callback,refresh,logout}`과 local 전용 `POST /api/auth/dev-*`·`dev-approve/*`뿐이다. 목록에 없는 `/api/auth/**`는 `anyRequest().authenticated()`가 받는다(전에는 없는 경로가 404, 지금은 토큰 없으면 401). `/api/trades/stream` 줄은 `anyRequest`와 같은 결과라 지웠다.
 - **PENDING 차단은 남았다.** 넣을 때 `RootSecurityPolicy`에 승인 대기 허용 경로(`cross-repo.md` G절 "ui 회신"의 13 U1 행)를 `authenticated()`로 적고 `SecurityConfig`의 마지막 규칙을 `hasAnyRole`로 바꾼다. 공개 목록은 이미 명시형이라 그대로 둔다.
 - 범위 밖으로 남긴 것(사용자 승인 대기, `cross-repo.md` H절): ui 로그아웃 프록시가 `Authorization`을 보내지 않아 jti 차단이 실제로는 한 번도 일어나지 않는다. ui가 AT를 싣기 전에 api가 `POST /api/auth/logout`을 `anonymousFallbackMatchers`에 넣어야 한다(지금은 만료 AT가 실리면 `JwtAuthFilter`가 401로 끊어 RT 삭제를 건너뛴다. `RootSecurityPolicyTest.authRoutes_invalidTokenStays401WithErrorBody`가 그 동작을 고정하고 있어 테스트 기대값도 함께 바뀐다).
+
+**U5 설계(2026-12-24).** 전제 재확인, 34곳 분류, 병합 방식, 작업 순서, 사용자 결정 5건은 `docs/superpowers/specs/2026-12-24-u5-notification-design.md`에 있다. 4절·11절의 U5와 다르면 그 문서가 우선한다.
