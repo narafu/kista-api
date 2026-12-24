@@ -61,7 +61,7 @@ public final class TradingFixtures {
 
     // trading 테스트용 TradingUserProfile — 잔고검증 ON, 알림 전부 기본값(미설정=활성)
     public static TradingUserProfile tradingUserProfile(UUID userId) {
-        return new TradingUserProfile(userId, Map.of(), null, null);
+        return new TradingUserProfile(userId, Map.of());
     }
 
     // 기본 주식 계좌(TOSS, brokerAccountCode 없음 — accountNo/appKey/secretKey 기본값 고정)

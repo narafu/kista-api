@@ -79,7 +79,6 @@ class UserProfileServiceTest {
         userProfileService.updateNotificationChannel(userId, NotificationChannel.FCM);
 
         verify(userPort).save(argThat(u -> u.notificationChannel() == NotificationChannel.FCM));
-        // 매매 알림도 채널을 따르므로 kista-trading 복제본에 전달
     }
 
     @Test

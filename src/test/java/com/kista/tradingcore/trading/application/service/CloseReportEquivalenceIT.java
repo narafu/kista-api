@@ -625,7 +625,7 @@ class CloseReportEquivalenceIT {
     }
 
     private TradingUserProfile profile() {
-        return new TradingUserProfile(userId, Map.of(), null, null);
+        return new TradingUserProfile(userId, Map.of());
     }
 
     // ── 결과 수집 ─────────────────────────────────────────────────────────────

@@ -54,7 +54,6 @@ class TradingUserProfileService implements TradingUserProfilePort {
     }
 
     private TradingUserProfile toProfile(User user, UserSettings settings) {
-        return new TradingUserProfile(user.id(), settings.notificationPrefs(),
-                user.telegramBotToken(), user.telegramChatId(), user.notificationChannel());
+        return new TradingUserProfile(user.id(), settings.notificationPrefs());
     }
 }

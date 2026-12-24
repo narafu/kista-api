@@ -131,7 +131,7 @@ class TradingBatchRestartIT {
         doReturn(CancelOutcome.ALREADY_CANCELED).when((BrokerOrderCorrectionPort) broker).cancel(any(), any());
         doAnswer(inv -> fullFills(inv.getArgument(0), inv.getArgument(2), inv.getArgument(3))).when(broker).getExecutions(any(), any(), any(), any());
 
-        TradingUserProfile profile = new TradingUserProfile(userId, Map.of(), null, null);
+        TradingUserProfile profile = new TradingUserProfile(userId, Map.of());
         when(userProfilePort.findActiveUserIds()).thenReturn(List.of(userId));
         when(userProfilePort.findAllActive()).thenReturn(List.of(profile));
         when(userProfilePort.findByUserId(userId)).thenReturn(Optional.of(profile));

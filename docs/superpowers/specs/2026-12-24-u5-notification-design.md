@@ -2,7 +2,7 @@
 
 기준 커밋은 `389441ef7`(`refactor/01-c-token-coordinator`, 배포 #29-1)이다. 지침서 13의 4절과 05의 18절을 구현 직전 수준으로 구체화한다. 두 문서와 다르면 이 문서가 우선한다. 경로의 `T/`는 `tradingcore/trading/application/service/`이다. 패키지 이름은 R7 전 기준이다.
 
-상태: 6절의 결정은 2026-12-24에 모두 권고대로 확정됐다. S1은 브랜치 `fix/13-u5-notify-wording`에서 구현했다(배포 전). S2는 브랜치 `refactor/13-u5-notify-events`에서 구현했다(배포 전). S3는 브랜치 `refactor/13-u5-notify-single-channel`에서 구현했다(배포 전). S4는 브랜치 `refactor/13-u5-notify-listeners`에서 구현했다(배포 전). S5는 시작하지 않았다.
+상태: 6절의 결정은 2026-12-24에 모두 권고대로 확정됐다. S1은 브랜치 `fix/13-u5-notify-wording`에서 구현했다(배포 전). S2는 브랜치 `refactor/13-u5-notify-events`에서 구현했다(배포 전). S3는 브랜치 `refactor/13-u5-notify-single-channel`에서 구현했다(배포 전). S4·S5는 브랜치 `refactor/13-u5-notify-listeners`에서 구현했다(배포 전).
 
 ## 1. 지침서에서 바뀐 전제
 
