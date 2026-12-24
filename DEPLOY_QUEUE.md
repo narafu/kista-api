@@ -2,7 +2,7 @@
 
 **목적: 각 PC가 자기 PC에서 한 작업을 직접 배포하되, 서로 충돌하지 않게 한다.**
 
-- 마지막 갱신: 2026-12-24 (아이맥, #6-5 추가)
+- 마지막 갱신: 2026-12-24 (아이맥, #29-2 추가)
 - 운영(origin/main): f6ffae171
 - 모든 PC가 함께 고치는 문서다. 자기 PC가 맡은 배포는 3절에 직접 추가하고 갱신한다.
 - 공개 저장소다. 계좌, 전략 ID, 보유 수량, 운영 조회 결과, 고치지 않은 결함의 자세한 내용은 적지 않는다.
@@ -116,6 +116,7 @@ ui 일정: kista-ui 저장소에서 같은 명령을 실행한다.
 | 28 | 2-2(화) 10:17 | 아이맥 | 예정 | refactor/11-t7-fold-detail-tables (a90b45acf) | 전략 상세 테이블 4개를 부모 컬럼으로 옮기는 1단계다(trading V32). **V30(#6-1), V31(#16-1)이 적용된 뒤에만 낸다.** #27 위에 쌓여 있고 고유 커밋 e3c2ecda1, a90b45acf만 옮긴다. 주문·원장 경로라 단독이다. 스펙 변경과 짝 ui가 없다. **직전 이미지로 되돌리면 그대로 재배포하지 않는다. 백필을 새 마이그레이션으로 먼저 넣을 때까지 모든 PC가 kista-api push를 멈춘다.** 2-3, 2-4 아침에 확인한다. 옛 테이블 삭제는 따로 낸다. |
 | 29 | 2-5(금) 10:17 | 아이맥 | 예정 | refactor/01-c-remaining-ports (dc540dc45), test/07-t5-t7-tests (b96b78997) | 구현이 하나뿐인 포트 19개를 지운다. 매매 계산과 주문은 바뀌지 않고 마이그레이션, 스펙 변경, 짝 ui가 없다. #28 위에 쌓여 있어 #28 관찰(2-4 아침) 뒤에 낸다. 고유 커밋 da057683a, dc540dc45만 옮긴다. 앞 배포가 옛 포트 이름을 쓰므로 슬롯에서 이름을 맞춘다. 2-6 아침에 확인하고 대기열을 마친다. b96b78997은 테스트와 문서만 바꾼다. 충돌이 크면 이것만 뺀다. |
 | 29-1 | 2-5(금) 10:17 | 아이맥 | 예정 | refactor/01-c-token-coordinator (389441ef7) | 구현이 하나뿐인 TokenCoordinator를 지운다. #29 위에 쌓여 있어 한 번에 push한다. 동작 변경, 마이그레이션, 스펙 변경, 짝 ui가 없다. 고유 커밋 389441ef7만 새 패키지 이름으로 옮긴다. 배포 뒤 증권사 토큰 발급 오류와 401을 함께 본다. |
+| 29-2 | 2-5(금) 10:17 | 아이맥 | 예정 | docs/13-u5-notify-design (d0a2dda88) | 알림 정리 설계 문서다. 문서 3개만 바뀐다. #29-1 위에 쌓여 있어 한 번에 push한다. 고유 커밋 2ae805e12, d0a2dda88만 옮긴다. |
 | 30 | 2-6(토) 10:17 | 맥북 | 예정 | feat/stop-collecting-email (d6e9c771d) | 회원 이메일을 더는 받거나 저장하지 않는다. 매매 계산과 무관하고 마이그레이션, 스펙 변경, 짝 ui가 없다. web·worker가 모두 재기동된다. #27-1 위에 쌓여 있고, #29 확인(2-6 아침) 뒤에만 낸다. 고유 커밋 d6e9c771d만 새 패키지 이름으로 옮긴다. 슬롯 deploy/0206-email. 2-7 아침에 확인한다. |
 | 31 | 2-7(일) 10:17 | 맥북 | 예정 | chore/drop-users-email (1ec527781) | 저장된 회원 이메일을 지우고 users.email 열을 없앤다(root V19). **#30 이미지가 web·worker 모두에 떠 있고 V16(#18), V17(#19), V18(#16-1)이 적용된 뒤에만 낸다.** #30이 밀리거나 되돌려지면 이것도 미룬다. **되돌릴 수 없고, 적용한 뒤에는 #30보다 앞선 이미지로 롤백할 수 없다.** 배포 직전에 사용자에게 다시 승인받는다. 스펙 변경과 짝 ui가 없다. 고유 커밋 1ec527781만 옮긴다. 슬롯 deploy/0207-email. 배포 뒤 할 일(users VACUUM)도 승인받고 한다. |
 
@@ -170,6 +171,7 @@ ui 일정: kista-ui 저장소에서 같은 명령을 실행한다.
 - **#6-4와 #4-1:** modules/api/notify.md의 리스너 수를 8종으로 맞춘다. #7-1과는 modules/tradingcore/notify.md가 충돌한다. #29는 캘린더 갱신을 서비스로 옮기므로 알림 발행(MarketCalendarStore)이 남는지 확인한다.
 - **#6-5와 #29:** testing.md 한 줄. #6-5의 문장을 두고 OrderPersistenceAdapterDbTest만 OrderStoreDbTest로 바꾼다. 항상 읽는 문서의 합계가 한도(26,000바이트)에 가까우니 #6-5 뒤의 슬롯은 push 전에 check-doc-budget.sh를 돌린다.
 - **#29-1과 #15-3:** TossHttpClient.java. #15-3의 변경을 살리고 TokenCoordinator.RecoveredToken을 RecoveredToken으로 바꾼다. #29-1까지 합치면 single-impl-interfaces.txt는 0줄이어야 한다.
+- **#29-2와 앞선 배포:** fable-review 지침서 00-roadmap.md, 13-unassigned-areas.md가 충돌하면 양쪽 내용을 모두 남긴다.
 - **#27-1과 #6-0:** 가계부 계좌 포트와 어댑터, modules/api/finance.md. 새 코드를 `FinanceAccountStore`로 맞춘다. #26~#29와는 시험 병합에서 충돌이 없었지만(12-24) #29가 포트를 지우므로 컴파일을 확인한다.
 - **#30과 #29:** KakaoOAuthPort, KakaoUserInfo, UserServiceTest. #29가 `KakaoUserInfo`를 user/domain/model로 옮기므로 옮긴 파일에서도 email을 지운다.
 - **#16-1과 #7-1, #8-0, #20~#24:** modules/tradingcore/notify.md의 EPR 소유 문단. 레거시 trading.event_publication 문장은 지운다.
