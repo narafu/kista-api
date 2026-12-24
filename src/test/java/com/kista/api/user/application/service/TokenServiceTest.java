@@ -97,13 +97,13 @@ class TokenServiceTest {
         assertRetryReturnsSameSuccessor(Instant.now(clock).minusSeconds(30));
     }
 
-    // 재시도 허용 창 경계: 정확히 AT_TTL 경과는 같은 후계 반환
+    // 재시도 허용 창 경계: 정확히 1일 경과는 같은 후계 반환
     @Test
     void refresh_rotatedExactlyRetryWindowAgo_returnsSameSuccessor() {
         assertRetryReturnsSameSuccessor(Instant.now(clock).minus(Duration.ofDays(1)));
     }
 
-    // AT_TTL+1초 경과 → 이 기기만 거부. 아무도 쓰지 않은 후계는 지워 탈취자가 이어 쓰지 못하게 하고 다른 기기는 유지
+    // 1일+1초 경과 → 이 기기만 거부. 아무도 쓰지 않은 후계는 지워 탈취자가 이어 쓰지 못하게 하고 다른 기기는 유지
     @Test
     void refresh_rotatedBeyondRetryWindow_rejectsAndDeletesOnlySuccessor() {
         String rawToken = "oldRotatedToken";
@@ -164,7 +164,7 @@ class TokenServiceTest {
         assertThatThrownBy(() -> tokenService.refresh(t0, "ua"))
                 .isInstanceOf(InvalidRefreshTokenException.class);
         verify(refreshTokenPort).deleteAllByUserId(USER_ID);
-        verify(blacklistPort).markClaimsChanged(USER_ID, TokenConstants.AT_TTL); // 이미 발급된 AT도 함께 무효화
+        verify(blacklistPort).markClaimsChanged(USER_ID, TokenConstants.REVOCATION_TTL); // 이미 발급된 AT도 함께 무효화
     }
 
     // grace 안 체인 도중 행 없음 → 이 기기만 거부, 폐기 없음

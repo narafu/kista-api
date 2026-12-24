@@ -48,7 +48,7 @@ class AdminSeedPromoterTest {
         assertThat(result.role()).isEqualTo(UserRole.ADMIN);
 
         // 상태·역할 변경 시각 기록 — 이전 AT 무효화
-        verify(blacklistPort).markClaimsChanged(userId, TokenConstants.AT_TTL);
+        verify(blacklistPort).markClaimsChanged(userId, TokenConstants.REVOCATION_TTL);
         // 감사 로그용 승격 이벤트 발행
         verify(eventPublisher).publishEvent(new UserSeedPromotedEvent(userId));
     }

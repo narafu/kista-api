@@ -164,7 +164,7 @@ class UserServiceTest {
         verify(userPort).save(argThat(u ->
                 u.status() == UserStatus.PENDING && u.lastReappliedAt() != null));
         verify(eventPublisher).publishEvent(any(UserReappliedEvent.class));
-        verify(blacklistPort).markClaimsChanged(userId, TokenConstants.AT_TTL);
+        verify(blacklistPort).markClaimsChanged(userId, TokenConstants.REVOCATION_TTL);
         verify(eventPublisher, never()).publishEvent(any(UserApprovedEvent.class));
         verify(notificationPort, never()).notifyNewUser(any());
     }
@@ -303,7 +303,7 @@ class UserServiceTest {
 
         verify(userPort).save(argThat(u -> u.status() == UserStatus.ACTIVE));
         verify(eventPublisher).publishEvent(any(UserApprovedEvent.class));
-        verify(blacklistPort).markClaimsChanged(userId, TokenConstants.AT_TTL);
+        verify(blacklistPort).markClaimsChanged(userId, TokenConstants.REVOCATION_TTL);
         verify(notificationPort, never()).notifyApproved(any());
     }
 
@@ -355,7 +355,7 @@ class UserServiceTest {
 
         userService.reject(userId);
 
-        verify(blacklistPort).markClaimsChanged(userId, TokenConstants.AT_TTL);
+        verify(blacklistPort).markClaimsChanged(userId, TokenConstants.REVOCATION_TTL);
         verify(blacklistPort, never()).add(any(), any());
         verify(refreshTokenPort, never()).deleteAllByUserId(any());
     }
@@ -370,7 +370,7 @@ class UserServiceTest {
         assertThat(userService.changeRole(userId, UserRole.ADMIN)).isTrue();
 
         verify(userPort).save(argThat(u -> u.role() == UserRole.ADMIN));
-        verify(blacklistPort).markClaimsChanged(userId, TokenConstants.AT_TTL);
+        verify(blacklistPort).markClaimsChanged(userId, TokenConstants.REVOCATION_TTL);
     }
 
     @Test

@@ -122,7 +122,7 @@ public class UserService {
         // PENDING·REJECTED → ACTIVE, 이미 ACTIVE면 409 (중복 승인 차단)
         User updated = userPort.findByIdOrThrow(userId).approve();
         userPort.save(updated);
-        blacklistPort.markClaimsChanged(userId, TokenConstants.AT_TTL); // 상태 변경 — 옛 AT 무효화
+        blacklistPort.markClaimsChanged(userId, TokenConstants.REVOCATION_TTL); // 상태 변경 — 옛 AT 무효화
         log.info("[userId={}] 사용자 승인", userId);
         // 커밋 성공 후 알림 — 롤백 시 알림 미발송
         eventPublisher.publishEvent(new UserApprovedEvent(updated.id()));
@@ -137,7 +137,7 @@ public class UserService {
         // 커밋 성공 후 알림 — 롤백 시 알림 미발송
         eventPublisher.publishEvent(new UserRejectedEvent(updated.id()));
         // 세션은 유지 — 옛 AT만 무효화하고 refresh로 REJECTED AT를 받아 /rejected 화면·재신청을 쓰게 한다
-        blacklistPort.markClaimsChanged(userId, TokenConstants.AT_TTL);
+        blacklistPort.markClaimsChanged(userId, TokenConstants.REVOCATION_TTL);
     }
 
     public void reapply(UUID userId) {
@@ -155,7 +155,7 @@ public class UserService {
         UserStatus status = approvalRequired ? UserStatus.PENDING : UserStatus.ACTIVE;
         User updated = user.withStatus(status, now);
         userPort.save(updated);
-        blacklistPort.markClaimsChanged(userId, TokenConstants.AT_TTL); // 상태 변경 — 옛 AT 무효화
+        blacklistPort.markClaimsChanged(userId, TokenConstants.REVOCATION_TTL); // 상태 변경 — 옛 AT 무효화
         log.info("[userId={}] 사용자 재신청", userId);
         // 결과 상태에 맞춰 관리자 승인 요청 또는 사용자 승인 알림을 한 번만 발행한다.
         if (approvalRequired) {
@@ -177,7 +177,7 @@ public class UserService {
         // 1단계: 역할 저장
         userPort.save(user.withRole(role));
         // 2단계: 기존 AT 무효화 — 변경 시각 이전 발급 토큰은 JwtAuthFilter가 401 처리 (refresh로 새 role AT 발급)
-        blacklistPort.markClaimsChanged(userId, TokenConstants.AT_TTL);
+        blacklistPort.markClaimsChanged(userId, TokenConstants.REVOCATION_TTL);
         return true;
     }
 
