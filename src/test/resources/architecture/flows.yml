@@ -1479,7 +1479,7 @@ flows:
         lane: ui
         to: [web]
         title: 브라우저 오류 리포트
-        desc: 로그인 전 화면까지 포함한 kista-ui 오류 바운더리가 /api/client-errors로 오류를 보낸다. 인증 없이 받으며 저장이 실패해도 항상 204로 응답한다.
+        desc: 로그인 전 화면까지 포함한 kista-ui 오류 바운더리가 /api/client-errors로 오류를 보낸다. 인증 없이 받으며 저장이 실패해도 204로 응답한다. 저장은 앱이 분당 60건·하루 2,000건으로 묶고 넘친 리포트는 버린다.
         code: [ClientErrorLogController#log]
         cond: 브라우저에서 미처리 오류가 났을 때
 
