@@ -256,6 +256,7 @@ flows:
         desc: >-
           화면을 열어 둔 사용자는 kista-ui가 /api/trades/stream을 kista-web으로 중계한 SSE를 받아 체결 토스트를 띄우고 화면 데이터를 새로 고친다(TradeNotificationProvider).
           연결은 5분마다 끊겨 다시 연결할 때 토큰을 다시 확인하고, 사용자당 5개를 넘으면 가장 오래된 연결을 닫는다.
+          로그아웃·전체 세션 폐기·탈퇴가 커밋되면 그 사용자의 연결을 모두 바로 닫는다(다른 기기는 자기 토큰으로 다시 연결한다).
           앱 푸시는 포그라운드면 FcmForegroundListener가, 백그라운드면 firebase-messaging-sw.js가 알림으로 보여 준다.
 
       - id: done
@@ -556,8 +557,8 @@ flows:
         title: 사용자 삭제·세션 종료
         desc: >-
           한 트랜잭션에서 사용자를 소프트 삭제하고, 사용자 설정·알림 선호도를 지우고, 리프레시 토큰을 모두 지우고,
-          무효화 보관 기간(1일) 동안 블랙리스트에 올린 뒤 UserDeletedEvent를 발행한다.
-        code: [UserCascadeDeleter#deleteCascade, UserSettingsPort#deleteByUserId]
+          무효화 보관 기간(1일) 동안 블랙리스트에 올린 뒤 UserDeletedEvent를 발행한다. 커밋되면 열려 있던 체결 스트림을 모두 닫는다.
+        code: [UserCascadeDeleter#deleteCascade, UserSettingsPort#deleteByUserId, UserSessionsEndedListener#on, TradeSseEmitterRegistry#closeAll]
         state: "users.deleted_at 설정 · user_settings·user_notification_prefs 삭제"
 
       - id: root-cleanup

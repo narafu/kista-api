@@ -115,7 +115,7 @@ class AuthControllerTokenTest {
         mockMvc.perform(post("/api/auth/logout").header(HttpHeaders.AUTHORIZATION, "Bearer validAt"))
                 .andExpect(status().isNoContent());
 
-        org.mockito.Mockito.verify(tokenService).logout(null, "jti-logout", expiresAt);
+        org.mockito.Mockito.verify(tokenService).logout(null, "jti-logout", expiresAt, USER_ID);
     }
 
     @Test

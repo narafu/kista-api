@@ -1,6 +1,7 @@
 package com.kista.api.user.application.service;
 
 import com.kista.shared.kernel.UserDeletedEvent;
+import com.kista.api.user.application.event.UserSessionsEndedEvent;
 import com.kista.api.user.application.port.output.BlacklistPort;
 import com.kista.api.user.application.port.output.RefreshTokenPort;
 import com.kista.api.user.application.port.output.UserPort;
@@ -35,5 +36,6 @@ public class UserCascadeDeleter {
         blacklistPort.add(userId, TokenConstants.REVOCATION_TTL);
         // 커밋 후 발행 — trading/finance/notify/strategy-config 리스너가 각자 소유 데이터를 독립적으로 정리
         eventPublisher.publishEvent(new UserDeletedEvent(userId));
+        eventPublisher.publishEvent(new UserSessionsEndedEvent(userId)); // 열린 체결 스트림 닫기
     }
 }

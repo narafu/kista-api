@@ -112,7 +112,7 @@ class AuthControllerTest {
         // jti와 expiresAt이 올바르게 전달됐는지 검증
         ArgumentCaptor<String> jtiCaptor = ArgumentCaptor.forClass(String.class);
         ArgumentCaptor<Instant> expiresAtCaptor = ArgumentCaptor.forClass(Instant.class);
-        verify(tokenService).logout(anyString(), jtiCaptor.capture(), expiresAtCaptor.capture());
+        verify(tokenService).logout(anyString(), jtiCaptor.capture(), expiresAtCaptor.capture(), eq(USER_ID));
         assertThat(jtiCaptor.getValue()).isEqualTo(jti);
         assertThat(expiresAtCaptor.getValue()).isEqualTo(expiresAt);
     }
@@ -132,6 +132,6 @@ class AuthControllerTest {
                 .andExpect(status().isNoContent());
 
         // jti=null, expiresAt=null로 호출됐는지 검증
-        verify(tokenService).logout(anyString(), isNull(), isNull());
+        verify(tokenService).logout(anyString(), isNull(), isNull(), isNull());
     }
 }

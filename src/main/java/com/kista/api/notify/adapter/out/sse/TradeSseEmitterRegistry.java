@@ -77,6 +77,20 @@ public class TradeSseEmitterRegistry {
         }
     }
 
+    // 세션이 끝난 사용자의 연결을 모두 닫는다. 연결이 기기를 구분하지 않아 다른 기기도 끊기지만, 토큰이 유효한 기기는 스스로 다시 연결한다
+    // ponytail: 전송이 막힌 느린 연결이 있으면 그 전송이 끝날 때까지 기다린다. 로그아웃이 늦어지면 닫기를 별도 스레드로 옮긴다
+    public void closeAll(UUID userId) {
+        List<SseEmitter> removed = emitters.remove(userId);
+        if (removed == null) return;
+        for (SseEmitter emitter : removed) {
+            try {
+                emitter.complete();
+            } catch (RuntimeException e) { // 이미 끝난 요청 등 — 커밋 뒤에 불리므로 예외를 내보내지 않고 나머지를 계속 닫는다
+                log.warn("[userId={}] 체결 스트림 닫기 실패: {}", userId, e.getMessage());
+            }
+        }
+    }
+
     // 남은 연결이 없으면 사용자 키도 지운다
     private void remove(UUID userId, SseEmitter emitter) {
         emitters.computeIfPresent(userId, (_, current) -> {
