@@ -7,6 +7,7 @@ import com.kista.api.user.application.port.output.RefreshTokenPort;
 import com.kista.api.user.application.port.output.UserPort;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.test.context.TestConfiguration;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.context.annotation.Bean;
 
 // TokenServiceRotationRollbackIT(adapter 패키지) 전용 — TokenService(package-private)를 빈으로 노출
@@ -20,7 +21,7 @@ public class TokenUseCaseTestConfig {
 
     @Bean
     public TokenService tokenService(RefreshTokenPort refreshTokenPort, BlacklistPort blacklistPort, UserPort userPort, Clock clock,
-                                    RefreshTokenSuccessorDeriver deriver) {
-        return new TokenService(refreshTokenPort, blacklistPort, userPort, clock, deriver);
+                                    RefreshTokenSuccessorDeriver deriver, ApplicationEventPublisher eventPublisher) {
+        return new TokenService(refreshTokenPort, blacklistPort, userPort, clock, deriver, eventPublisher);
     }
 }

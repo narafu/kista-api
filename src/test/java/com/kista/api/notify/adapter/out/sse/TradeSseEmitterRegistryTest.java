@@ -100,6 +100,44 @@ class TradeSseEmitterRegistryTest {
         assertThat(all.stream().filter(TradeSseEmitterRegistryTest::isOpen)).hasSize(5);
     }
 
+    @Test
+    void 전체_닫기는_그_사용자의_연결만_모두_닫는다() {
+        UUID userId = UUID.randomUUID();
+        UUID otherId = UUID.randomUUID();
+        List<SseEmitter> mine = List.of(registry.connect(userId), registry.connect(userId));
+        SseEmitter other = registry.connect(otherId);
+
+        registry.closeAll(userId);
+
+        assertThat(mine).noneMatch(TradeSseEmitterRegistryTest::isOpen);
+        assertThat(emitters()).doesNotContainKey(userId);
+        assertThat(isOpen(other)).isTrue();
+        assertThat(connectionsOf(otherId)).containsExactly(other);
+    }
+
+    // 커밋 뒤에 불리므로 예외가 나가면 이미 끝난 로그아웃이 500이 된다
+    @Test
+    void 한_연결을_닫다_실패해도_나머지를_닫고_예외를_내지_않는다() {
+        UUID userId = UUID.randomUUID();
+        SseEmitter broken = new SseEmitter() {
+            @Override
+            public void complete() {
+                throw new NullPointerException("request already gone");
+            }
+        };
+        SseEmitter open = registry.connect(userId);
+        emitters().put(userId, List.of(broken, open));
+
+        assertThatCode(() -> registry.closeAll(userId)).doesNotThrowAnyException();
+
+        assertThat(isOpen(open)).isFalse();
+    }
+
+    @Test
+    void 연결이_없는_사용자를_닫아도_예외가_없다() {
+        assertThatCode(() -> registry.closeAll(UUID.randomUUID())).doesNotThrowAnyException();
+    }
+
     // 콜백은 MVC가 요청에 붙인 뒤에만 불린다
     @Test
     void 요청이_끝나면_전송을_기다리지_않고_목록에서_뺀다() throws Exception {

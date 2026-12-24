@@ -184,7 +184,7 @@ class TokenServiceRotationRollbackIT extends DataJpaTestBase {
         commitSeed();
         willThrow(new QueryTimeoutException("redis")).given(blacklistPort).addJti(any(), any());
 
-        tokenService.logout("logoutTokenIT", "jti", Instant.now(clock).plusSeconds(3600));
+        tokenService.logout("logoutTokenIT", "jti", Instant.now(clock).plusSeconds(3600), null);
 
         assertThat(rowCount()).isZero();
     }
@@ -209,7 +209,7 @@ class TokenServiceRotationRollbackIT extends DataJpaTestBase {
                 }
                 return null;
             });
-            Future<?> logout = pool.submit(() -> { start.await(); tokenService.logout("racingTokenIT", null, null); return null; });
+            Future<?> logout = pool.submit(() -> { start.await(); tokenService.logout("racingTokenIT", null, null, null); return null; });
             start.countDown();
             refresh.get(10, TimeUnit.SECONDS);
             logout.get(10, TimeUnit.SECONDS);

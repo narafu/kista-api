@@ -1,6 +1,7 @@
 package com.kista.api.user.application.service;
 
 import com.kista.shared.platform.crypto.Sha256;
+import com.kista.api.user.application.event.UserSessionsEndedEvent;
 import com.kista.api.user.domain.auth.InvalidRefreshTokenException;
 import com.kista.api.user.domain.auth.RefreshToken;
 import com.kista.api.user.domain.auth.TokenConstants;
@@ -12,6 +13,7 @@ import com.kista.api.user.application.port.output.UserPort;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.jspecify.annotations.Nullable;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.dao.DataAccessException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -21,6 +23,7 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Base64;
+import java.util.Optional;
 import java.util.UUID;
 
 @Slf4j
@@ -41,6 +44,7 @@ public class TokenService {
     private final UserPort userPort;
     private final Clock clock; // 현재 시각 기준 — 테스트에서 Clock.fixed 주입
     private final RefreshTokenSuccessorDeriver successorDeriver; // RTR 후계 RT 결정적 유도
+    private final ApplicationEventPublisher eventPublisher; // 세션 종료 통지 — 열린 체결 스트림을 닫게 한다
 
     // 로그인 성공 후 RT 발급 — rawToken 반환 (컨트롤러가 쿠키로 전달)
     public String issueRefreshToken(UUID userId, String userAgentHeader) {
@@ -121,11 +125,9 @@ public class TokenService {
         throw revokeAllSessionsAndReject(userId, "재사용 공격 의심: 회전 체인 상한 초과");
     }
 
-    // 로그아웃: RT와 그 후계 전부 삭제 + AT jti 블랙리스트 등재 (jti/atExpiresAt null이면 jti 차단 생략)
-    public void logout(@Nullable String rawRefreshToken, @Nullable String jti, @Nullable Instant atExpiresAt) {
-        if (rawRefreshToken != null) {
-            deleteWithSuccessors(rawRefreshToken);
-        }
+    // 로그아웃: RT와 그 후계 전부 삭제 + AT jti 블랙리스트 등재 (jti/atExpiresAt null이면 jti 차단 생략) + 세션 종료 통지
+    public void logout(@Nullable String rawRefreshToken, @Nullable String jti, @Nullable Instant atExpiresAt, @Nullable UUID atUserId) {
+        UUID rtUserId = rawRefreshToken == null ? null : deleteWithSuccessors(rawRefreshToken);
         // RT 쿠키가 없거나 이미 회전·삭제됐어도 제시된 AT는 차단한다 — jti만 막으므로 재로그인 후 새 AT는 영향 없음
         if (jti != null && atExpiresAt != null) {
             Duration remaining = Duration.between(Instant.now(clock), atExpiresAt);
@@ -133,17 +135,27 @@ public class TokenService {
                 blockAtOrLog(() -> blacklistPort.addJti(jti, remaining), "jti=" + jti);
             }
         }
+        // RT가 없거나 이미 지워졌으면 AT의 사용자로 통지한다. 둘 다 없으면 누구의 세션인지 알 수 없다
+        UUID userId = rtUserId != null ? rtUserId : atUserId;
+        if (userId != null) {
+            eventPublisher.publishEvent(new UserSessionsEndedEvent(userId));
+        }
     }
 
-    // 동시에 진행된 갱신이 만든 후계까지 지운다 — 앞 행을 먼저 지워 진행 중 갱신의 커밋을 기다린 뒤 후계를 찾는 순서가 중요하다
-    private void deleteWithSuccessors(String rawRefreshToken) {
+    // 동시에 진행된 갱신이 만든 후계까지 지운다 — 앞 행을 먼저 지워 진행 중 갱신의 커밋을 기다린 뒤 후계를 찾는 순서가 중요하다.
+    // 지운 토큰의 사용자를 돌려준다(없으면 null)
+    private @Nullable UUID deleteWithSuccessors(String rawRefreshToken) {
+        UUID userId = null;
         String raw = rawRefreshToken;
         String hash = sha256Hex(raw);
-        while (refreshTokenPort.findByTokenHash(hash).isPresent()) {
+        Optional<RefreshToken> found;
+        while ((found = refreshTokenPort.findByTokenHash(hash)).isPresent()) {
+            userId = found.get().userId();
             refreshTokenPort.deleteByTokenHash(hash);
             raw = successorDeriver.successorOf(raw);
             hash = sha256Hex(raw);
         }
+        return userId;
     }
 
     // Redis 장애로 AT를 차단하지 못해도 RT 삭제는 커밋한다 — 예외를 내보내면 롤백돼 폐기한 RT가 만료까지 살아남는다
@@ -187,6 +199,7 @@ public class TokenService {
         log.warn("[userId={}] [RT] {}", userId, warnContext);
         refreshTokenPort.deleteAllByUserId(userId);
         blockAtOrLog(() -> blacklistPort.markClaimsChanged(userId, TokenConstants.REVOCATION_TTL), "userId=" + userId);
+        eventPublisher.publishEvent(new UserSessionsEndedEvent(userId));
         return new InvalidRefreshTokenException("유효하지 않은 refresh token");
     }
 
