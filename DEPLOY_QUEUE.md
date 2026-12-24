@@ -2,7 +2,7 @@
 
 **목적: 각 PC가 자기 PC에서 한 작업을 직접 배포하되, 서로 충돌하지 않게 한다.**
 
-- 마지막 갱신: 2026-12-24 (아이맥, #36 추가)
+- 마지막 갱신: 2026-12-24 (아이맥, #15-4 추가)
 - 운영(origin/main): f6ffae171
 - 모든 PC가 함께 고치는 문서다. 자기 PC가 맡은 배포는 3절에 직접 추가하고 갱신한다.
 - 공개 저장소다. 계좌, 전략 ID, 보유 수량, 운영 조회 결과, 고치지 않은 결함의 자세한 내용은 적지 않는다.
@@ -103,6 +103,7 @@ ui 일정: kista-ui 저장소에서 같은 명령을 실행한다.
 | 12-1 | 1-5(화) 13:17 | 아이맥 | 예정 | refactor/r7-prep-on-1229-03 (a99e60e6f) | R7 준비 커밋이다. 이름 변경과 분리해 먼저 관찰한다. 슬롯 deploy/0105-r7prep. |
 | 15-2 | 1-6(수) 10:17 | 아이맥 | 예정 | fix/rerun-sell-after-partial-cancel (104e549e5) | 매도 수량 판정 보강이다. 매매 변경이라 #15 첫 세션을 확인한 뒤 따로 낸다. 기준이 #13(266ce855f)이라 #13 뒤에만 나간다. 마이그레이션, 스펙 변경, 짝 ui가 없다. 1-6에 #15가 밀려 오면 날짜를 다시 정한다. 슬롯 deploy/0106-sell. |
 | 15-3 | 1-7(목) 10:17 | 아이맥 | 예정 | duet/feat/ops-metrics (b7aca5255) | 운영 지표 추가. 주문 접수와 증권사 호출 코드에 집계를 더하므로 단독으로 내고 1-8 아침에 확인한다. R7 전에 내면 이름을 옮길 일이 없다. 앞 배포가 밀려 이날을 써야 하면 1-13(수) 10:17로 옮긴다. 마이그레이션, 스펙 변경, 짝 ui가 없다. 슬롯 deploy/0107-metrics. |
+| 15-4 | 1-7(목) 12:17 | 아이맥 | 예정 | fix/preview-dropped-sells (621038522) | 배치가 내지 않을 매도를 다음 주문 미리보기가 경고로 알린다. 주문 계산과 접수는 바뀌지 않고 마이그레이션, 스펙 변경, 짝 ui가 없다. #15-2 위에 쌓여 있어 그 뒤에만 나간다. #15-3이 정상으로 끝난 뒤 따로 내고, #15-3이 1-13으로 밀리면 함께 밀린다. 고유 커밋 621038522만 옮긴다. 슬롯 deploy/0107-preview는 1-6 13:17에 만들고 1-8 아침에 확인한다. |
 | 14 | 1-9(토) 10:17 | 아이맥 | 예정 | R7 패키지 루트 이름 변경 (브랜치 없음, 1-8에 main에서 생성) | 열린 브랜치를 모두 충돌시키므로 위 배포가 끝난 뒤 주말에 단독으로 내고 2거래일(1-12, 1-13 아침) 관찰한다. 밀린 배포를 위한 예비일은 1-7과 1-8이고, 1-7을 쓰게 되면 #15-3을 1-13으로 옮긴다. #20~#24는 이 관찰이 끝난 뒤 새 이름으로 옮겨 낸다. |
 | 20 | 1-14(목) 10:17 | 아이맥 | 예정 | refactor/06-t4-batch-scheduler (64c46a250) | 매매 스케줄러 3개를 하나로 합친다. R7 관찰(1-13)이 끝난 뒤 내고 2거래일(1-15, 1-16 아침) 관찰한다. R7 뒤 고유 커밋만 새 패키지 이름으로 옮긴다. |
 | 21 | 1-16(토) 10:17 | 아이맥 | 예정 | refactor/14-t7-single-price-fetch (ce962c457) | 접수 직전 현재가 재조회를 지운다. #20 위에 쌓여 있다. 배포 전에 계획부터 접수까지의 간격을 확인하고, 1분을 넘는 날이 있으면 내지 않는다. 1-18은 미국 휴장이라 1-20 아침에 확인한다. |
@@ -183,6 +184,7 @@ ui 일정: kista-ui 저장소에서 같은 명령을 실행한다.
 - **#34와 앞선 배포:** 앞 배포가 TradingOrderExecutor.reportInsufficient를 고쳤으면 그 변경을 살려 합친다.
 - **#35와 앞선 배포:** #6-4의 MarketCalendarChangeNotifier는 지워진 TradingNotifyAdapter 대신 AdminNotificationRequestedEvent를 발행하게 고친다(텍스트 충돌 없이 컴파일만 깨진다). #27-1, #30, #31이 고친 NotificationRecipient, NotificationRecipients, TelegramUserNotificationAdapter와 그 테스트는 삭제 쪽으로 풀고, 바뀐 관리자 문구는 UserStatusNotifier에 옮긴다. #18, #7-2가 고친 FcmAdapter의 토큰 처리는 살린다. modules/api/notify.md와 flows.yml도 겹친다.
 - **#36과 앞선 배포:** #6-4의 MarketCalendarChangeNotifier와 테스트를 calendar/adapter/out/notify로 옮기고 calendar의 allowedDependencies에 kernel을 더한다. R7(#14) 뒤의 새 이름 tradingnotify 항목을 스캔 목록, 모듈 목록, 문서에서 지운다. new TradingUserProfile 호출은 인자 2개로 맞춘다.
+- **#15-4와 #27, #28, #29, #36:** TradingPreviewServiceTest가 겹친다. NextOrdersPreview에 droppedSellQuantity 자리가 생겼으니 생성자를 새로 부르는 코드에는 0을 넣는다. #27 뒤에는 새 테스트의 스텁을 Store 이름에 맞춘다.
 - **#27-1과 #6-0:** 가계부 계좌 포트와 어댑터, modules/api/finance.md. 새 코드를 `FinanceAccountStore`로 맞춘다. #26~#29와는 시험 병합에서 충돌이 없었지만(12-24) #29가 포트를 지우므로 컴파일을 확인한다.
 - **#30과 #29:** KakaoOAuthPort, KakaoUserInfo, UserServiceTest. #29가 `KakaoUserInfo`를 user/domain/model로 옮기므로 옮긴 파일에서도 email을 지운다.
 - **#16-1과 #7-1, #8-0, #20~#24:** modules/tradingcore/notify.md의 EPR 소유 문단. 레거시 trading.event_publication 문장은 지운다.
