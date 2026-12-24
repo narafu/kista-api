@@ -29,9 +29,13 @@ import org.springframework.security.oauth2.jwt.JwtDecoder;
 import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.context.junit.jupiter.SpringExtension;
 
+import java.time.Instant;
+import java.util.List;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import com.kista.api.user.domain.model.ConsentKind;
+import com.kista.api.user.domain.model.ConsentRequirement;
 import com.kista.api.user.domain.model.UserRole;
 
 // 테스트용 EC P-256 JWK (비공개키 포함) — 프로덕션 키와 무관
@@ -62,7 +66,7 @@ class JwtIssuerServiceTest {
     @Test
     @DisplayName("issue() — null이 아닌 비어있지 않은 토큰 반환")
     void issue_returns_non_null_token() {
-        String token = jwtIssuerService.issue(UUID.randomUUID(), UserRole.USER, UserStatus.ACTIVE);
+        String token = jwtIssuerService.issue(UUID.randomUUID(), UserRole.USER, UserStatus.ACTIVE, null);
 
         assertThat(token).isNotNull().isNotBlank();
     }
@@ -70,7 +74,7 @@ class JwtIssuerServiceTest {
     @Test
     @DisplayName("issue() — header.payload.signature 세 파트로 구성")
     void issue_token_has_three_parts() {
-        String token = jwtIssuerService.issue(UUID.randomUUID(), UserRole.USER, UserStatus.ACTIVE);
+        String token = jwtIssuerService.issue(UUID.randomUUID(), UserRole.USER, UserStatus.ACTIVE, null);
 
         assertThat(token.split("\\.")).hasSize(3);
     }
@@ -80,7 +84,7 @@ class JwtIssuerServiceTest {
     void issue_user_token_subject_and_role_claim() throws Exception {
         UUID userId = UUID.randomUUID();
 
-        String token = jwtIssuerService.issue(userId, UserRole.USER, UserStatus.ACTIVE);
+        String token = jwtIssuerService.issue(userId, UserRole.USER, UserStatus.ACTIVE, null);
 
         // Nimbus 직접 파싱: EC 공개키 검증 (NimbusJwtDecoder.withPublicKey()는 RSA 전용)
         JWTClaimsSet claims = verifyAndExtractClaims(token);
@@ -95,11 +99,29 @@ class JwtIssuerServiceTest {
     void issue_admin_token_has_admin_role() throws Exception {
         UUID userId = UUID.randomUUID();
 
-        String token = jwtIssuerService.issue(userId, UserRole.ADMIN, UserStatus.ACTIVE);
+        String token = jwtIssuerService.issue(userId, UserRole.ADMIN, UserStatus.ACTIVE, null);
 
         JWTClaimsSet claims = verifyAndExtractClaims(token);
 
         assertThat(claims.getStringClaim("role")).isEqualTo("ADMIN");
+    }
+
+    // 동의가 필요 없는 토큰에는 클레임이 없다 — JwtAuthFilter가 클레임 유무로 판정한다
+    @Test
+    @DisplayName("issue() — 동의 클레임은 필요할 때만, 기한은 epoch 초")
+    void issue_consent_claims_only_when_required() throws Exception {
+        Instant dueAt = Instant.parse("2027-03-30T15:00:00Z");
+        JWTClaimsSet none = verifyAndExtractClaims(jwtIssuerService.issue(UUID.randomUUID(), UserRole.USER, UserStatus.ACTIVE, null));
+        JWTClaimsSet signup = verifyAndExtractClaims(jwtIssuerService.issue(UUID.randomUUID(), UserRole.USER, UserStatus.PENDING,
+                new ConsentRequirement(ConsentKind.SIGNUP, "v1", List.of(), null)));
+        JWTClaimsSet existing = verifyAndExtractClaims(jwtIssuerService.issue(UUID.randomUUID(), UserRole.USER, UserStatus.ACTIVE,
+                new ConsentRequirement(ConsentKind.EXISTING, "v1", List.of(), dueAt)));
+
+        assertThat(none.getClaims()).doesNotContainKeys("consent", "consentDueAt");
+        assertThat(signup.getStringClaim("consent")).isEqualTo("SIGNUP");
+        assertThat(signup.getClaims()).doesNotContainKey("consentDueAt");
+        assertThat(existing.getStringClaim("consent")).isEqualTo("EXISTING");
+        assertThat(existing.getLongClaim("consentDueAt")).isEqualTo(dueAt.getEpochSecond());
     }
 
     @Test
@@ -111,7 +133,7 @@ class JwtIssuerServiceTest {
     @Test
     @DisplayName("issue() — 헤더에 kid 없음(jjwt 시절 발급 토큰과 동일한 헤더 shape) + 알고리즘 ES256")
     void issue_token_header_has_no_kid() throws Exception {
-        String token = jwtIssuerService.issue(UUID.randomUUID(), UserRole.USER, UserStatus.ACTIVE);
+        String token = jwtIssuerService.issue(UUID.randomUUID(), UserRole.USER, UserStatus.ACTIVE, null);
 
         var header = SignedJWT.parse(token).getHeader();
         assertThat(header.getKeyID()).isNull();
@@ -121,7 +143,7 @@ class JwtIssuerServiceTest {
     @Test
     @DisplayName("issue() — jti 발급 + exp-iat 간격이 AT_TTL과 일치")
     void issue_token_has_jti_and_correct_ttl() throws Exception {
-        String token = jwtIssuerService.issue(UUID.randomUUID(), UserRole.USER, UserStatus.ACTIVE);
+        String token = jwtIssuerService.issue(UUID.randomUUID(), UserRole.USER, UserStatus.ACTIVE, null);
 
         JWTClaimsSet claims = verifyAndExtractClaims(token);
 
@@ -138,7 +160,7 @@ class JwtIssuerServiceTest {
         JwtDecoder realDecoder = new JwtDecoderConfig().jwtDecoder(signingJwk);
         UUID userId = UUID.randomUUID();
 
-        String token = jwtIssuerService.issue(userId, UserRole.ADMIN, UserStatus.ACTIVE);
+        String token = jwtIssuerService.issue(userId, UserRole.ADMIN, UserStatus.ACTIVE, null);
         Jwt decoded = realDecoder.decode(token); // JwtAuthFilter가 실제로 거치는 것과 동일한 디코더
 
         assertThat(decoded.getSubject()).isEqualTo(userId.toString());

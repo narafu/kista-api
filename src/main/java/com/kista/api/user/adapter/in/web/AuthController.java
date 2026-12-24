@@ -6,9 +6,11 @@ import com.kista.api.user.adapter.in.web.dto.RefreshResponse;
 import com.kista.api.user.adapter.in.web.dto.UserResponse;
 import com.kista.api.user.adapter.in.web.security.JwtIssuerService;
 import com.kista.api.user.adapter.in.web.security.RefreshTokenCookieHelper;
+import com.kista.api.user.domain.model.ConsentRequirement;
 import com.kista.api.user.domain.model.User;
 import com.kista.api.user.domain.model.UserSettings;
 import com.kista.api.user.application.service.UserSettingsService;
+import com.kista.api.user.application.service.ConsentService;
 import com.kista.api.user.application.service.TokenService;
 import com.kista.api.user.application.service.UserService;
 import io.swagger.v3.oas.annotations.Operation;
@@ -41,10 +43,11 @@ public class AuthController {
     private final JwtDecoder jwtDecoder; // AT 파싱용 — logout 시 jti 추출
     private final RefreshTokenCookieHelper cookieHelper;
     private final UserSettingsService userSettingsService; // UserResponse 알림 설정·추천 목록 조회용
+    private final ConsentService consentService; // AT 클레임·UserResponse의 동의 필요 여부
 
 
     // 카카오 OAuth 인가 코드로 로그인 — AT(body) + RT(HttpOnly 쿠키) 발급
-    @Operation(summary = "카카오 로그인", description = "카카오 OAuth 인가 코드로 로그인. 신규 사용자는 PENDING 상태로 가입 후 관리자 승인 대기.")
+    @Operation(summary = "카카오 로그인", description = "카카오 OAuth 인가 코드로 로그인. 신규 사용자는 PENDING 상태로 가입 후 관리자 승인 대기. 약관 시행 중이면 user.consent에 동의해야 가입 신청이 끝난다.")
     @ApiResponse(responseCode = "200", description = "로그인 성공 (JWT 반환)")
     @PostMapping("/kakao/callback")
     @SecurityRequirements
@@ -52,11 +55,12 @@ public class AuthController {
                                              HttpServletRequest httpRequest,
                                              HttpServletResponse httpResponse) {
         User user = userService.login(request.code(), request.redirectUri());
+        ConsentRequirement consent = consentService.requirementFor(user);
         String rawRt = tokenService.issueRefreshToken(user.id(), httpRequest.getHeader("User-Agent"));
         httpResponse.addHeader(HttpHeaders.SET_COOKIE, cookieHelper.issue(rawRt).toString());
-        String at = jwtIssuerService.issue(user.id(), user.role(), user.status());
+        String at = jwtIssuerService.issue(user.id(), user.role(), user.status(), consent);
         UserSettings settings = userSettingsService.getByUserId(user.id());
-        return new KakaoLoginResponse(at, "bearer", jwtIssuerService.expiresInSeconds(), UserResponse.from(user, settings, userService.reapplyAvailableAt(user)));
+        return new KakaoLoginResponse(at, "bearer", jwtIssuerService.expiresInSeconds(), UserResponse.from(user, settings, userService.reapplyAvailableAt(user), consent));
     }
 
     // RT 쿠키로 새 AT + RT 발급 (RTR)
@@ -75,7 +79,7 @@ public class AuthController {
         }
         var result = tokenService.refresh(rawRt, request.getHeader("User-Agent"));
         response.addHeader(HttpHeaders.SET_COOKIE, cookieHelper.issue(result.newRawRefreshToken()).toString());
-        String newAt = jwtIssuerService.issue(result.userId(), result.userRole(), result.userStatus());
+        String newAt = jwtIssuerService.issue(result.userId(), result.userRole(), result.userStatus(), result.consent());
         return new RefreshResponse(newAt, "bearer", jwtIssuerService.expiresInSeconds());
     }
 
@@ -112,7 +116,7 @@ public class AuthController {
     public UserResponse me(@AuthenticationPrincipal UUID userId) {
         User user = userService.getById(userId);
         UserSettings settings = userSettingsService.getByUserId(userId);
-        return UserResponse.from(user, settings, userService.reapplyAvailableAt(user));
+        return UserResponse.from(user, settings, userService.reapplyAvailableAt(user), consentService.requirementFor(user));
     }
 
     // REJECTED(24h)/PENDING(1h) 쿨다운 후 재신청 — CooldownException→429, IllegalStateException→400은 ProblemDetailExceptionHandler 처리

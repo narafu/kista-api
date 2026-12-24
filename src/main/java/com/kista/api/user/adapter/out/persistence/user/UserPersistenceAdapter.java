@@ -1,6 +1,7 @@
 package com.kista.api.user.adapter.out.persistence.user;
 
 import com.kista.api.user.domain.model.User;
+import com.kista.api.user.domain.model.UserConsent;
 import com.kista.api.user.application.port.output.UserPort;
 import lombok.AccessLevel;
 import lombok.RequiredArgsConstructor;
@@ -23,6 +24,7 @@ public class UserPersistenceAdapter implements UserPort {
     private static final String ANONYMIZED_PREFIX = "deleted:"; // 비식별화한 kakao_id 접두사 — 카카오 ID는 숫자라 겹치지 않는다
 
     private final UserJpaRepository jpaRepository;
+    private final UserConsentJpaRepository consentRepository;
     private final Clock clock; // 현재 시각 기준 — 테스트에서 Clock.fixed 주입
 
     @Override
@@ -62,7 +64,7 @@ public class UserPersistenceAdapter implements UserPort {
 
     @Override
     public long lockAndCountActiveAdmins() {
-        return jpaRepository.findByRoleAndStatusOrderById(UserRole.ADMIN, UserStatus.ACTIVE).size();
+        return jpaRepository.findByRoleAndStatusAndSignupPendingAtIsNullOrderById(UserRole.ADMIN, UserStatus.ACTIVE).size();
     }
 
     @Override
@@ -78,5 +80,40 @@ public class UserPersistenceAdapter implements UserPort {
     @Override
     public boolean anonymizeWithdrawn(UUID id) {
         return jpaRepository.anonymizeWithdrawn(id, ANONYMIZED_PREFIX + id) > 0;
+    }
+
+    @Override
+    public boolean lock(UUID id) {
+        return jpaRepository.lockById(id).isPresent();
+    }
+
+    @Override
+    public boolean completeSignup(UUID id, UserStatus status) {
+        return jpaRepository.completeSignup(id, status) > 0;
+    }
+
+    @Override
+    public List<UUID> findSignupPendingBefore(Instant before) {
+        return jpaRepository.findSignupPendingBefore(before);
+    }
+
+    @Override
+    public boolean deleteSignupPending(UUID id) {
+        return jpaRepository.deleteSignupPending(id) > 0;
+    }
+
+    @Override
+    public List<UserConsent> findConsents(UUID userId) {
+        return consentRepository.findByUserId(userId).stream().map(UserConsentEntity::toModel).toList();
+    }
+
+    @Override
+    public void saveConsents(List<UserConsent> consents) {
+        consentRepository.saveAll(consents.stream().map(UserConsentEntity::fromModel).toList());
+    }
+
+    @Override
+    public void deleteConsents(UUID userId) {
+        consentRepository.deleteByUserId(userId);
     }
 }

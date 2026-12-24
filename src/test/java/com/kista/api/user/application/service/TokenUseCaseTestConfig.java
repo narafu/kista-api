@@ -5,6 +5,7 @@ import java.time.Clock;
 import com.kista.api.user.application.port.output.BlacklistPort;
 import com.kista.api.user.application.port.output.RefreshTokenPort;
 import com.kista.api.user.application.port.output.UserPort;
+import org.mockito.Mockito;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.context.annotation.Bean;
@@ -21,6 +22,6 @@ public class TokenUseCaseTestConfig {
     @Bean
     public TokenService tokenService(RefreshTokenPort refreshTokenPort, BlacklistPort blacklistPort, UserPort userPort, Clock clock,
                                     RefreshTokenSuccessorDeriver deriver) {
-        return new TokenService(refreshTokenPort, blacklistPort, userPort, clock, deriver);
+        return new TokenService(refreshTokenPort, blacklistPort, userPort, Mockito.mock(ConsentService.class), clock, deriver);
     }
 }

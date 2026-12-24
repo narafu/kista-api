@@ -45,6 +45,7 @@ class AuthControllerTest {
 
     @MockitoBean AppErrorLogPort appErrorLogPort;
     @MockitoBean UserService userService;
+    @MockitoBean com.kista.api.user.application.service.ConsentService consentService;
     @MockitoBean TokenService tokenService; // AuthController RT 발급 의존성
     @MockitoBean RefreshTokenCookieHelper cookieHelper; // RT 쿠키 헬퍼 의존성
     @MockitoBean JwtDecoder jwtDecoder; // JwtDecoderConfig bean — WebMvcTest에서 명시 필요

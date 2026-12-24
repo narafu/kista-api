@@ -1,5 +1,6 @@
 package com.kista.api.app;
 
+import com.kista.shared.support.FixedClockTestConfig;
 import com.kista.shared.platform.security.InternalTokenAuthFilter;
 import com.kista.shared.platform.security.JwtAuthFilter;
 import com.kista.shared.platform.security.SecurityConfig;
@@ -29,7 +30,7 @@ import java.util.UUID;
 // 셸이 기여하는 SecurityRoutePolicy가 /api/admin/**·/api/internal/**을 permitAll로 뚫으려 해도 공통 규칙이 먼저 매치돼야 한다 —
 // SecurityConfig의 규칙 순서(공통 permitAll → internal → admin → 셸 정책 → anyRequest) 잠금 테스트
 @WebMvcTest(SecurityConfigOrderingTest.ProbeController.class)
-@Import({SecurityConfig.class, JwtAuthFilter.class, InternalTokenAuthFilter.class, SecurityConfigOrderingTest.MaliciousPolicyConfig.class,
+@Import({SecurityConfig.class, JwtAuthFilter.class, FixedClockTestConfig.class, InternalTokenAuthFilter.class, SecurityConfigOrderingTest.MaliciousPolicyConfig.class,
         SecurityConfigOrderingTest.ProbeController.class})
 @Execution(ExecutionMode.SAME_THREAD)
 class SecurityConfigOrderingTest {

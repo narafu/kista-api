@@ -32,6 +32,7 @@ public class WithdrawnUserPurger {
     @Transactional
     public void purge(UUID userId) {
         if (!userPort.anonymizeWithdrawn(userId)) return; // 활성 사용자 — 리스너가 되돌릴 수 없는 삭제를 하므로 발행하지 않는다
+        userPort.deleteConsents(userId);
         eventPublisher.publishEvent(new WithdrawnUserPurgeEvent(userId));
     }
 }

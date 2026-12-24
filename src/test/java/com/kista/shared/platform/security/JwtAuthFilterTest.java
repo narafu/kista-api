@@ -11,7 +11,7 @@ class JwtAuthFilterTest {
 
     @Test
     void shouldNotFilterAsyncDispatch_returnsFalse() {
-        JwtAuthFilter filter = new JwtAuthFilter(mock(JwtDecoder.class), mock(TokenBlacklistPort.class), new StaticListableBeanFactory().getBeanProvider(SecurityRoutePolicy.class));
+        JwtAuthFilter filter = new JwtAuthFilter(mock(JwtDecoder.class), mock(TokenBlacklistPort.class), new StaticListableBeanFactory().getBeanProvider(SecurityRoutePolicy.class), java.time.Clock.systemUTC());
 
         assertThat(filter.shouldNotFilterAsyncDispatch()).isFalse();
     }

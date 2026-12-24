@@ -51,6 +51,10 @@ public record MetaBundle(
         List<DcaIndicatorMeta> dcaIndicators,  // DCA 조건 지표 목록 (SMA 기간 옵션 포함)
         @Schema(description = "계정 상태 목록")
         List<EnumMeta> userStatuses,           // 계정 상태 목록
+        @Schema(description = "약관 동의 항목 목록")
+        List<EnumMeta> consentItems,           // 약관 동의 항목 목록
+        @Schema(description = "약관 동의가 필요한 이유 목록")
+        List<EnumMeta> consentKinds,           // 약관 동의가 필요한 이유 목록
         @Schema(description = "사용자 권한 목록")
         List<EnumMeta> userRoles,              // 사용자 권한 목록
         @Schema(description = "VR 정기 입출금 방향 목록")

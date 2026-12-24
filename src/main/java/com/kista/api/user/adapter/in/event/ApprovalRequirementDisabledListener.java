@@ -28,6 +28,7 @@ class ApprovalRequirementDisabledListener {
         // 실패분은 나중에 재발행된다 — 그 사이 승인 설정을 다시 켰으면 새 신청자까지 승인하지 않는다(잠금 조회로 설정 전환과 직렬화)
         if (approvalPolicyPort.approvalRequiredForUpdate()) return;
         userPort.findAllByStatus(UserStatus.PENDING).stream()
+                .filter(user -> !user.signupPending()) // 동의 전 신규는 가입 신청이 끝나지 않았다 — 동의할 때 승인 설정을 본다
                 .map(User::id)
                 .forEach(userService::approve);
     }

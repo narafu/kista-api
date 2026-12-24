@@ -1,5 +1,6 @@
 package com.kista.api.app;
 
+import com.kista.shared.support.FixedClockTestConfig;
 import com.kista.shared.platform.security.InternalTokenAuthFilter;
 import com.kista.shared.platform.security.JwtAuthFilter;
 import com.kista.shared.platform.security.SecurityConfig;
@@ -16,6 +17,7 @@ import org.springframework.context.annotation.Import;
 import org.springframework.http.HttpMethod;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
+import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.security.oauth2.jwt.JwtDecoder;
 import org.springframework.stereotype.Controller;
 import org.springframework.test.context.TestPropertySource;
@@ -30,6 +32,7 @@ import org.springframework.web.servlet.mvc.method.RequestMappingInfo;
 import org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandlerMapping;
 
 import java.lang.reflect.Method;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
@@ -40,6 +43,7 @@ import java.util.function.Function;
 import static com.kista.shared.support.WebMvcTestSupport.adminToken;
 import static com.kista.shared.support.WebMvcTestSupport.userTokenWithRole;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.when;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.authentication;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.request;
 
@@ -49,7 +53,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 // 공개가 되면 PUBLIC_ENDPOINTS에 없다는 이유로 실패한다 — 공개 경로를 늘리는 것은 이 목록을 고치는 결정이다.
 // 컨트롤러 슬라이스는 Boot 기본 Security로 돌아 운영 정책을 보지 않으므로 엔드포인트별 401/403은 여기서만 검증한다(지침서 07 2-4)
 @WebMvcTest(SecurityRouteTableTest.ProbeController.class)
-@Import({SecurityConfig.class, RootSecurityPolicy.class, JwtAuthFilter.class, InternalTokenAuthFilter.class,
+@Import({SecurityConfig.class, RootSecurityPolicy.class, JwtAuthFilter.class, FixedClockTestConfig.class, InternalTokenAuthFilter.class,
         SecurityRouteTableTest.ProbeController.class})
 @TestPropertySource(properties = "internal.api.token=" + SecurityRouteTableTest.INTERNAL_TOKEN)
 @Execution(ExecutionMode.SAME_THREAD)
@@ -81,9 +85,28 @@ class SecurityRouteTableTest {
             "GET /api/auth/me",
             "DELETE /api/auth/me",
             "POST /api/auth/approval-requests",
+            "PUT /api/auth/consents/{version}",
+            "DELETE /api/auth/signup",
             "PUT /api/settings/telegram",
             "DELETE /api/settings/telegram",
             "PATCH /api/settings/notification-channel",
+            "DELETE /api/fcm/tokens/{token}"
+    );
+
+    // 약관 동의가 없어 막힌 사용자에게 여는 경로 전부(공개 경로 제외) — 늘리면 동의 없이 쓰는 범위가 넓어진다
+    private static final Set<String> SIGNUP_BLOCKED_ENDPOINTS = Set.of(
+            "GET /api/auth/me",
+            "PUT /api/auth/consents/{version}",
+            "DELETE /api/auth/signup"
+    );
+    private static final Set<String> OVERDUE_ENDPOINTS = Set.of(
+            "GET /api/auth/me",
+            "PUT /api/auth/consents/{version}",
+            "DELETE /api/auth/me",
+            "GET /api/accounts",
+            "GET /api/trading-cycles",
+            "PATCH /api/trading-cycles/{id}/pause",
+            "DELETE /api/trading-cycles/{id}/execute",
             "DELETE /api/fcm/tokens/{token}"
     );
 
@@ -103,7 +126,7 @@ class SecurityRouteTableTest {
 
     @Autowired MockMvc mockMvc;
     @Autowired RequestMappingHandlerMapping handlerMapping;
-    @MockitoBean JwtDecoder jwtDecoder; // JwtAuthFilter 의존성 — Bearer 헤더를 싣지 않으므로 호출되지 않는다
+    @MockitoBean JwtDecoder jwtDecoder; // JwtAuthFilter 의존성 — 약관 동의 표만 Bearer 헤더를 싣는다
     @MockitoBean TokenBlacklistPort tokenBlacklistPort;
 
     // 슬라이스가 뜨려면 컨트롤러가 하나 있어야 한다 — 운영 경로와 겹치지 않는 경로만 둔다
@@ -147,6 +170,34 @@ class SecurityRouteTableTest {
         assertThat(mismatches).as("라우트 규칙과 다른 인가 결과").isEmpty();
     }
 
+    // 약관 동의가 없는 ACTIVE 관리자 — 역할·승인으로는 다 열리므로 막히는 이유는 동의뿐이다. /api/internal/**은 이 토큰을 쓰지 않는다
+    @Test
+    void consent_blocked_token_reaches_only_listed_endpoints() throws Exception {
+        when(jwtDecoder.decode("signup")).thenReturn(consentToken("SIGNUP", null));
+        when(jwtDecoder.decode("overdue")).thenReturn(consentToken("EXISTING", Instant.EPOCH));
+        List<String> mismatches = new ArrayList<>();
+
+        for (Endpoint endpoint : mainEndpoints()) {
+            if (endpoint.expectedRule() == Rule.INTERNAL) continue;
+            boolean open = endpoint.expectedRule() == Rule.PUBLIC;
+            // dev-* 로그인은 토큰 없이 부른다 — 동의가 필요한 토큰을 실어 보낼 일이 없어 열지 않는다
+            if (endpoint.pattern().startsWith("/api/auth/dev-")) continue;
+            check(mismatches, endpoint, "동의 전 신규", req -> req.header("Authorization", "Bearer signup"),
+                    open || SIGNUP_BLOCKED_ENDPOINTS.contains(endpoint.key()) ? Outcome.PASS : Outcome.FORBIDDEN);
+            check(mismatches, endpoint, "동의 기한 지남", req -> req.header("Authorization", "Bearer overdue"),
+                    open || OVERDUE_ENDPOINTS.contains(endpoint.key()) ? Outcome.PASS : Outcome.FORBIDDEN);
+        }
+
+        assertThat(mismatches).as("약관 동의 차단과 다른 결과").isEmpty();
+    }
+
+    private static Jwt consentToken(String consent, Instant dueAt) {
+        Jwt.Builder token = Jwt.withTokenValue("at").header("alg", "ES256").subject(UUID.randomUUID().toString()).jti("jti")
+                .issuedAt(Instant.now()).claim("role", "ADMIN").claim("status", "ACTIVE").claim("consent", consent);
+        if (dueAt != null) token.claim("consentDueAt", dueAt.getEpochSecond());
+        return token.build();
+    }
+
     // 표의 규칙마다 실제 엔드포인트가 있어야 스캔이 비지 않았다는 증거가 된다 — 공개 목록에 없어진 경로가 남는 것도 막는다
     @Test
     void route_table_covers_every_rule_and_lists_only_existing_public_endpoints() {
@@ -154,7 +205,8 @@ class SecurityRouteTableTest {
         Set<String> keys = new TreeSet<>();
         endpoints.forEach(e -> keys.add(e.key()));
 
-        assertThat(keys).containsAll(PUBLIC_ENDPOINTS).containsAll(UNAPPROVED_ENDPOINTS);
+        assertThat(keys).containsAll(PUBLIC_ENDPOINTS).containsAll(UNAPPROVED_ENDPOINTS)
+                .containsAll(SIGNUP_BLOCKED_ENDPOINTS).containsAll(OVERDUE_ENDPOINTS);
         assertThat(endpoints).extracting(Endpoint::expectedRule).contains(Rule.values());
     }
 

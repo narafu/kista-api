@@ -1,11 +1,15 @@
 package com.kista.api.user.adapter.in.web;
 
+import com.kista.shared.support.FixedClockTestConfig;
 import com.kista.api.user.domain.model.UserStatus;
 
 import com.kista.api.user.adapter.in.web.security.*;
 import com.kista.shared.platform.security.*;
 import com.kista.api.user.domain.auth.InvalidRefreshTokenException;
 import com.kista.api.user.domain.auth.TokenRefreshResult;
+import com.kista.api.user.domain.model.ConsentItem;
+import com.kista.api.user.domain.model.ConsentKind;
+import com.kista.api.user.domain.model.ConsentRequirement;
 import com.kista.api.user.domain.model.User;
 import com.kista.api.user.application.service.UserSettingsService;
 import com.kista.api.user.application.service.TokenService;
@@ -25,6 +29,7 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 
 import java.time.Instant;
+import java.util.List;
 import java.util.UUID;
 
 import static org.mockito.ArgumentMatchers.any;
@@ -39,7 +44,7 @@ import com.kista.api.user.domain.model.UserRole;
 import com.kista.api.app.RootSecurityPolicy;
 
 @WebMvcTest(AuthController.class)
-@Import({SecurityConfig.class, RootSecurityPolicy.class, JwtAuthFilter.class, InternalTokenAuthFilter.class,
+@Import({SecurityConfig.class, RootSecurityPolicy.class, JwtAuthFilter.class, FixedClockTestConfig.class, InternalTokenAuthFilter.class,
          RefreshTokenCookieHelper.class})
 @Execution(ExecutionMode.SAME_THREAD)
 class AuthControllerTokenTest {
@@ -49,6 +54,7 @@ class AuthControllerTokenTest {
     @MockitoBean AppErrorLogPort appErrorLogPort;
     @MockitoBean UserService userService;
     @MockitoBean TokenService tokenService;
+    @MockitoBean com.kista.api.user.application.service.ConsentService consentService;
     @MockitoBean JwtIssuerService jwtIssuerService;
     @MockitoBean JwtDecoder jwtDecoder;
     @MockitoBean TokenBlacklistPort tokenBlacklistPort;
@@ -58,18 +64,18 @@ class AuthControllerTokenTest {
 
     @Test
     void refresh_validCookie_returns200AndSetsNewCookie() throws Exception {
-        var result = new TokenRefreshResult(USER_ID, UserRole.USER, UserStatus.ACTIVE, "newRawRt");
+        var result = new TokenRefreshResult(USER_ID, UserRole.USER, UserStatus.ACTIVE, null, "newRawRt");
         User user = stubUser(USER_ID);
         given(tokenService.refresh(anyString(), any())).willReturn(result);
         given(userService.getById(any())).willReturn(user);
-        given(jwtIssuerService.issue(any(), any(), any())).willReturn("newAt");
+        given(jwtIssuerService.issue(any(), any(), any(), any())).willReturn("newAt");
         given(jwtIssuerService.expiresInSeconds()).willReturn(900L);
 
         mockMvc.perform(post("/api/auth/refresh")
                         .cookie(new jakarta.servlet.http.Cookie("refresh_token", "someRawRt")))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.accessToken").value("newAt"))
-                .andDo(r -> org.mockito.Mockito.verify(jwtIssuerService).issue(USER_ID, UserRole.USER, UserStatus.ACTIVE))
+                .andDo(r -> org.mockito.Mockito.verify(jwtIssuerService).issue(USER_ID, UserRole.USER, UserStatus.ACTIVE, null))
                 // 쿠키 수명은 RT의 DB 만료(TokenConstants.RT_TTL, 5일)와 같다
                 .andExpect(header().string(HttpHeaders.SET_COOKIE, org.hamcrest.Matchers.containsString("Max-Age=432000")))
                 // ui가 같은 출처로 중계하므로 다른 사이트 요청에는 실리지 않아야 한다
@@ -82,9 +88,9 @@ class AuthControllerTokenTest {
     @DisplayName("내부 리스너 http 요청에도 RT 쿠키는 Secure·SameSite=Lax, Domain 없음")
     void refresh_viaInternalHttpListener_keepsConfiguredCookieAttributes() throws Exception {
         given(tokenService.refresh(anyString(), any()))
-                .willReturn(new TokenRefreshResult(USER_ID, UserRole.USER, UserStatus.ACTIVE, "newRawRt"));
+                .willReturn(new TokenRefreshResult(USER_ID, UserRole.USER, UserStatus.ACTIVE, null, "newRawRt"));
         given(userService.getById(any())).willReturn(stubUser(USER_ID));
-        given(jwtIssuerService.issue(any(), any(), any())).willReturn("newAt");
+        given(jwtIssuerService.issue(any(), any(), any(), any())).willReturn("newAt");
         given(jwtIssuerService.expiresInSeconds()).willReturn(900L);
 
         mockMvc.perform(post("http://caddy:8080/api/auth/refresh")
@@ -206,5 +212,36 @@ class AuthControllerTokenTest {
 
     private User stubUser(UUID id) {
         return DomainFixtures.activeUser(id, NotificationChannel.FCM);
+    }
+
+    private static final ConsentRequirement CONSENT = new ConsentRequirement(ConsentKind.EXISTING, "v1",
+            List.of(ConsentItem.TERMS), Instant.parse("2027-03-30T15:00:00Z"));
+
+    // 갱신은 로그인해 있는 기존 회원의 AT에 동의 클레임이 붙는 유일한 경로다
+    @Test
+    void refresh_passesConsentToAccessToken() throws Exception {
+        given(tokenService.refresh(anyString(), any()))
+                .willReturn(new TokenRefreshResult(USER_ID, UserRole.USER, UserStatus.ACTIVE, CONSENT, "newRawRt"));
+
+        mockMvc.perform(post("/api/auth/refresh").cookie(new jakarta.servlet.http.Cookie("refresh_token", "raw"))).andExpect(status().isOk());
+
+        org.mockito.Mockito.verify(jwtIssuerService).issue(USER_ID, UserRole.USER, UserStatus.ACTIVE, CONSENT);
+    }
+
+    @Test
+    void login_passesConsentToAccessTokenAndBody() throws Exception {
+        User user = stubUser(USER_ID);
+        given(userService.login(any(), any())).willReturn(user);
+        given(consentService.requirementFor(user)).willReturn(CONSENT);
+        given(tokenService.issueRefreshToken(any(), any())).willReturn("raw");
+        given(jwtIssuerService.issue(user.id(), user.role(), user.status(), CONSENT)).willReturn("at");
+        given(userSettingsService.getByUserId(any())).willReturn(com.kista.api.user.domain.model.UserSettings.defaultFor(USER_ID));
+
+        mockMvc.perform(post("/api/auth/kakao/callback").contentType("application/json").content("{\"code\":\"c\",\"redirectUri\":\"r\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.user.consent.kind").value("EXISTING"))
+                .andExpect(jsonPath("$.user.consent.dueAt").value("2027-03-30T15:00:00Z"));
+
+        org.mockito.Mockito.verify(jwtIssuerService).issue(user.id(), user.role(), user.status(), CONSENT);
     }
 }

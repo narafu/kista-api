@@ -42,6 +42,7 @@
 | 가계부 초대 정리 (`FinanceInvitationCleanupScheduler`) | 매일 04:10 KST | 30m | 만료 또는 수락·거절 30일이 지난 초대 삭제 |
 | 가계부 삭제 계좌 정리 (`FinanceDeletedAccountCleanupScheduler`) | 매일 04:10 KST | 30m | 지운 지 30일이 지난 가계부 계좌의 계좌번호 비우기 |
 | 탈퇴 사용자 개인정보 정리 (`WithdrawnUserPurgeScheduler`) | 매일 04:20 KST | 30m | 탈퇴 30일이 지난 사용자의 개인정보 비식별화와 가계부 하드 삭제. 매매 원장은 보존 |
+| 동의 전 가입 정리 (`SignupCleanupScheduler`) | 매시 40분 | 30m | 약관에 동의하지 않고 24시간이 지난 신규 가입 정보 하드 삭제(관리자 제외). 완료는 알리지 않고 실패만 알린다 |
 | 매매 배치 기록 정리 (`TradingBatchRunCleanupScheduler`) | 매일 04:10 KST | 30m | 거래일이 180일 지난 `trading_batch_run`·`trading_batch_report` 삭제. 미리포트 거래일이 남아 있으면 리포트 마커는 지우지 않는다. 완료는 알리지 않고 실패만 알린다 |
 
 ## 외부 데이터

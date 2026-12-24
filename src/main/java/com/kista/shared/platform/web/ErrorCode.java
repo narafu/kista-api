@@ -18,5 +18,9 @@ public enum ErrorCode {
     TRADING_CORE_UNAVAILABLE,    // 503 매매 서버(trading-core) 도달 실패
     WRONG_ROLE,                  // 503 이 서버 role이 처리하지 않는 경로로 온 요청
     ENGINE_RESTARTING,           // 503 kista-worker 재시작 중 — Caddy handle_errors(deploy/server/caddy/kista-api.caddy)
+    CONSENT_REQUIRED,            // 403 약관 동의가 없어 막힌 요청(JwtAuthFilter)
+    CONSENT_VERSION_CHANGED,     // 409 동의하려는 약관이 시행 중인 버전이 아님 — currentVersion 프로퍼티
+    SIGNUP_NOT_CANCELLABLE,      // 409 가입 신청을 마쳤거나 데이터가 있어 가입 취소 불가
+    SIGNUP_INCOMPLETE,           // 409 약관 동의 전 사용자를 승인·반려하려 함
     BROKER_CALL_FAILED           // 502 증권사·시세 호출의 예상 밖 실패(BrokerCallGuard.wrap) — 재시작 안내(502·503)와 구분하는 code
 }

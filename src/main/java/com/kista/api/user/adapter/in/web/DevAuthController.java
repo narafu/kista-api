@@ -3,8 +3,10 @@ package com.kista.api.user.adapter.in.web;
 import com.kista.api.user.adapter.in.web.dto.TokenResponse;
 import com.kista.api.user.adapter.in.web.security.JwtIssuerService;
 import com.kista.api.user.adapter.in.web.security.RefreshTokenCookieHelper;
+import com.kista.api.user.domain.model.ConsentRequirement;
 import com.kista.api.user.domain.model.User;
 import com.kista.api.user.application.service.TokenService;
+import com.kista.api.user.application.service.ConsentService;
 import com.kista.api.user.application.service.UserService;
 import com.kista.api.user.application.port.output.UserPort;
 import io.swagger.v3.oas.annotations.Operation;
@@ -45,6 +47,7 @@ public class DevAuthController {
     private final JwtIssuerService         jwtIssuerService; // 자체 발급 ES256 JWT
     private final UserPort                 userPort;          // ADMIN 테스트 유저 직접 저장용
     private final TokenService             tokenService;      // RT 발급
+    private final ConsentService           consentService;    // 동의 전 신규의 동의 처리 + AT 클레임
     private final RefreshTokenCookieHelper cookieHelper;      // RT 쿠키 설정
 
     @Operation(summary = "[DEV] UID로 사용자 승인 — 로컬 프로파일 전용", description = "지정한 userId를 APPROVED 상태로 변경. 로컬 승인 처리 시 사용.")
@@ -81,34 +84,39 @@ public class DevAuthController {
         User admin = userPort.findById(DEV_ADMIN_UUID).orElseGet(() ->
                 // PENDING으로 저장 후 아래 approve()로 ACTIVE 전환
                 userPort.save(new User(DEV_ADMIN_UUID, "0", "dev-admin", UserStatus.PENDING, UserRole.ADMIN,
-                        null, null, null, null, User.DEFAULT_CHANNEL)));
+                        null, null, null, null, User.DEFAULT_CHANNEL, null)));
         // 이미 존재하지만 ADMIN이 아닌 경우 idempotent promote
         if (admin.role() != UserRole.ADMIN) {
             admin = userPort.save(admin.withRole(UserRole.ADMIN));
         }
-        activate(admin);
-        return issueTokens(admin.id(), UserRole.ADMIN, request, response);
+        admin = activate(admin);
+        return issueTokens(admin, request, response);
     }
 
     private TokenResponse issueUserToken(String kakaoId, String nickname, UUID userId,
                                          HttpServletRequest request, HttpServletResponse response) {
         // 테스트 유저 생성 or 기존 유저 반환 (idempotent)
-        User user = userService.register(kakaoId, nickname, userId);
-        activate(user);
-        return issueTokens(user.id(), user.role(), request, response);
+        User user = activate(userService.register(kakaoId, nickname, userId));
+        return issueTokens(user, request, response);
     }
 
     // RT 발급 후 HttpOnly 쿠키 설정 + role 클레임 포함 ES256 AT 반환 (TTL은 expiresInSeconds()로 통일)
-    private TokenResponse issueTokens(UUID userId, UserRole role,
+    private TokenResponse issueTokens(User user,
                                       HttpServletRequest request, HttpServletResponse response) {
-        String rawRt = tokenService.issueRefreshToken(userId, request.getHeader("User-Agent"));
+        String rawRt = tokenService.issueRefreshToken(user.id(), request.getHeader("User-Agent"));
         response.addHeader(HttpHeaders.SET_COOKIE, cookieHelper.issue(rawRt).toString());
-        String at = jwtIssuerService.issue(userId, role, UserStatus.ACTIVE); // activate() 이후라 항상 ACTIVE
+        String at = jwtIssuerService.issue(user.id(), user.role(), UserStatus.ACTIVE, consentService.requirementFor(user)); // activate() 이후라 항상 ACTIVE
         return new TokenResponse(at, "bearer", jwtIssuerService.expiresInSeconds());
     }
 
-    // ACTIVE 전환 — 이미 ACTIVE면 approve()가 409라 건너뛴다
-    private void activate(User user) {
+    // ACTIVE 전환 — 이미 ACTIVE면 approve()가 409라 건너뛴다. 동의 전 신규는 동의까지 대신 마친다(기존 회원의 동의는 화면 확인용으로 남긴다)
+    private User activate(User user) {
+        ConsentRequirement consent = user.signupPending() ? consentService.requirementFor(user) : null;
+        if (consent != null) {
+            consentService.agree(user.id(), consent.version(), consent.items());
+            user = userPort.findByIdOrThrow(user.id());
+        }
         if (user.status() != UserStatus.ACTIVE) userService.approve(user.id());
+        return user;
     }
 }

@@ -30,8 +30,8 @@ class UserSummaryAdapter implements UserSummaryPort {
 
     @Override
     public List<UserSummary> findPage(@Nullable UserStatus status, KstDateRange range, @Nullable InstantKeyset after, int limit) {
-        // 필터·커서는 있는 것만 조건으로 붙인다(조건 문자열은 고정 리터럴, 값은 전부 바인딩). 소프트 삭제는 엔티티 @SQLRestriction이 건다
-        StringBuilder jpql = new StringBuilder("SELECT u FROM UserEntity u WHERE 1 = 1");
+        // 동의 전 신규는 가입 신청이 끝나지 않아 목록에서 뺀다. 필터·커서는 있는 것만 조건으로 붙인다(조건 문자열은 고정 리터럴, 값은 전부 바인딩). 소프트 삭제는 엔티티 @SQLRestriction이 건다
+        StringBuilder jpql = new StringBuilder("SELECT u FROM UserEntity u WHERE u.signupPendingAt IS NULL");
         if (status != null) jpql.append(" AND u.status = :status");
         if (range.from() != null) jpql.append(" AND u.createdAt >= :from");
         if (range.toExclusive() != null) jpql.append(" AND u.createdAt < :toExclusive");

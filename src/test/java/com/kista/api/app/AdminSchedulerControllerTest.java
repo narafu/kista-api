@@ -1,5 +1,6 @@
 package com.kista.api.app;
 
+import com.kista.shared.support.FixedClockTestConfig;
 import com.kista.api.benchmark.adapter.in.schedule.KbLandHousingBenchmarkScheduler;
 import com.kista.api.benchmark.adapter.in.schedule.KbLandPriceIndexScheduler;
 import com.kista.api.benchmark.adapter.in.schedule.MarketIndexPriceSyncScheduler;
@@ -47,7 +48,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 // 스케쥴러 빈이 정상 등록된 상태(kista-scheduler role)에서의 수동 트리거 API 검증
 // 벤치마크 3종 + trading 개장/마감 수동 트리거
 @WebMvcTest(controllers = AdminSchedulerController.class, properties = "kista.role=all") // worker 전용 컨트롤러 — 슬라이스는 test 프로필이 없어 기본값(web)이면 빈이 없다
-@Import({SecurityConfig.class, RootSecurityPolicy.class, JwtAuthFilter.class, InternalTokenAuthFilter.class})
+@Import({SecurityConfig.class, RootSecurityPolicy.class, JwtAuthFilter.class, FixedClockTestConfig.class, InternalTokenAuthFilter.class})
 @Execution(ExecutionMode.SAME_THREAD)
 @RecordApplicationEvents
 class AdminSchedulerControllerTest {

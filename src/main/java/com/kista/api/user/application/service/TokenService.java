@@ -40,6 +40,7 @@ public class TokenService {
     private final RefreshTokenPort refreshTokenPort;
     private final BlacklistPort blacklistPort;
     private final UserPort userPort;
+    private final ConsentService consentService; // 새 AT에 실을 동의 필요 여부
     private final Clock clock; // 현재 시각 기준 — 테스트에서 Clock.fixed 주입
     private final RefreshTokenSuccessorDeriver successorDeriver; // RTR 후계 RT 결정적 유도
 
@@ -176,7 +177,7 @@ public class TokenService {
     // 새 AT 발급용 결과 조립
     private TokenRefreshResult refreshResult(UUID userId, String newRawToken) {
         User user = userPort.findByIdOrThrow(userId);
-        return new TokenRefreshResult(user.id(), user.role(), user.status(), newRawToken);
+        return new TokenRefreshResult(user.id(), user.role(), user.status(), consentService.requirementFor(user), newRawToken);
     }
 
     private static @Nullable String truncateUserAgent(@Nullable String userAgent) {

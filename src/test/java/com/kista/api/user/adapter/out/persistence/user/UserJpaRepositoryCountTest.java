@@ -52,6 +52,9 @@ class UserJpaRepositoryCountTest extends DataJpaTestBase {
         insertUser(UserStatus.REJECTED, false);
         insertUser(UserStatus.ACTIVE, true); // soft-deleted — 집계 제외 대상
 
+        UUID newcomer = UUID.randomUUID(); // 동의 전 신규 — 집계 제외 대상
+        jdbcTemplate.update("INSERT INTO users (id, kakao_id, status, role, signup_pending_at) VALUES (?, ?, 'PENDING', 'USER', now())", newcomer, "kakao_" + newcomer);
+
         assertThat(countOf(UserStatus.PENDING) - pendingBefore).isEqualTo(1L);
         assertThat(countOf(UserStatus.ACTIVE) - activeBefore).isEqualTo(2L); // soft-deleted 1건 제외
         assertThat(countOf(UserStatus.REJECTED) - rejectedBefore).isEqualTo(1L);
@@ -59,15 +62,17 @@ class UserJpaRepositoryCountTest extends DataJpaTestBase {
 
     // 마지막 관리자 보호가 세는 대상 — 승인(ACTIVE)된 ADMIN만, soft delete 제외
     @Test
-    void findByRoleAndStatusOrderById_승인된_관리자만_잠그고_돌려준다() {
-        long before = userJpaRepository.findByRoleAndStatusOrderById(UserRole.ADMIN, UserStatus.ACTIVE).size();
+    void findByRoleAndStatusAndSignupPendingAtIsNullOrderById_승인된_관리자만_잠그고_돌려준다() {
+        long before = userJpaRepository.findByRoleAndStatusAndSignupPendingAtIsNullOrderById(UserRole.ADMIN, UserStatus.ACTIVE).size();
 
         insertUser(UserStatus.ACTIVE, "ADMIN", false);
         insertUser(UserStatus.REJECTED, "ADMIN", false);  // 반려된 관리자 계정 — 제외
         insertUser(UserStatus.PENDING, "ADMIN", false);   // 대기 — 제외
         insertUser(UserStatus.ACTIVE, "USER", false);     // 일반 사용자 — 제외
         insertUser(UserStatus.ACTIVE, "ADMIN", true);     // soft-deleted — 제외
+        UUID seed = UUID.randomUUID();                    // 동의 전 관리자 seed — 제외
+        jdbcTemplate.update("INSERT INTO users (id, kakao_id, status, role, signup_pending_at) VALUES (?, ?, 'ACTIVE', 'ADMIN', now())", seed, "kakao_" + seed);
 
-        assertThat(userJpaRepository.findByRoleAndStatusOrderById(UserRole.ADMIN, UserStatus.ACTIVE).size() - before).isEqualTo(1);
+        assertThat(userJpaRepository.findByRoleAndStatusAndSignupPendingAtIsNullOrderById(UserRole.ADMIN, UserStatus.ACTIVE).size() - before).isEqualTo(1);
     }
 }

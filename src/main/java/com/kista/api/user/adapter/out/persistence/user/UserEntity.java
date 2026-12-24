@@ -57,6 +57,9 @@ class UserEntity extends BaseAuditEntity {
     @Column(name = "notification_channel", nullable = false, length = 20)
     private NotificationChannel notificationChannel; // 알림 수단 (기본: FCM(User.DEFAULT_CHANNEL))
 
+    @Column(name = "signup_pending_at", updatable = false)
+    private Instant signupPendingAt; // 동의 전 신규 가입 시각 — save()가 덮어쓰지 않게 막고 completeSignup만 비운다
+
     @Column(name = "deleted_at")
     private Instant deletedAt; // null이면 활성, non-null이면 소프트 삭제됨
 
@@ -72,12 +75,13 @@ class UserEntity extends BaseAuditEntity {
         e.telegramBotUsername = user.telegramBotUsername();
         e.lastReappliedAt = user.lastReappliedAt();
         e.notificationChannel = user.notificationChannel();
+        e.signupPendingAt = user.signupPendingAt();
         return e;
     }
 
     User toModel() {
         return new User(id, kakaoId, nickname, status, role,
                 telegramBotToken, telegramChatId, telegramBotUsername, lastReappliedAt,
-                notificationChannel);
+                notificationChannel, signupPendingAt);
     }
 }

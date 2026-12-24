@@ -47,11 +47,12 @@ class TokenServiceTest {
     @Mock UserPort userPort;
     final Clock clock = FixedClockTestConfig.FIXED; // 고정 시각
     final RefreshTokenSuccessorDeriver deriver = new RefreshTokenSuccessorDeriver(KEY);
+    @Mock ConsentService consentService;
     TokenService tokenService;
 
     @BeforeEach
     void setUp() {
-        tokenService = new TokenService(refreshTokenPort, blacklistPort, userPort, clock, deriver);
+        tokenService = new TokenService(refreshTokenPort, blacklistPort, userPort, consentService, clock, deriver);
     }
 
     private static final UUID USER_ID = UUID.randomUUID();
@@ -80,8 +81,13 @@ class TokenServiceTest {
         given(refreshTokenPort.findByTokenHash(hash)).willReturn(Optional.of(makeRt(hash, future(), null)));
         given(refreshTokenPort.markRotated(eq(hash), any())).willReturn(1);
         given(userPort.findByIdOrThrow(USER_ID)).willReturn(mockUser());
+        var consent = new com.kista.api.user.domain.model.ConsentRequirement(
+                com.kista.api.user.domain.model.ConsentKind.EXISTING, "v1", java.util.List.of(), future());
+        given(consentService.requirementFor(any())).willReturn(consent);
 
         TokenRefreshResult result = tokenService.refresh(rawToken, "ua");
+
+        assertThat(result.consent()).isEqualTo(consent); // 새 AT의 동의 클레임 원천
 
         ArgumentCaptor<RefreshToken> captor = ArgumentCaptor.forClass(RefreshToken.class);
         verify(refreshTokenPort).save(captor.capture());
