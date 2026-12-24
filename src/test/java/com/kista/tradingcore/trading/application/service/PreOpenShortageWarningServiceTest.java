@@ -69,7 +69,7 @@ class PreOpenShortageWarningServiceTest {
 
     private static NextOrdersPreview preview(LocalDate date, List<PlannedOrder> orders, LedgerCheckPreview ledger,
                                              AccountCashCheckPreview cash, AccountHoldingsCheckPreview holdings) {
-        return new NextOrdersPreview(date, null, orders, null, List.of(), BigDecimal.ZERO, ledger, cash, holdings, false);
+        return new NextOrdersPreview(date, null, orders, null, List.of(), BigDecimal.ZERO, ledger, 0, cash, holdings, false);
     }
 
     private static final AccountCashCheckPreview CASH_SHORT =

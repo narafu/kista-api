@@ -114,7 +114,7 @@ class TradingExecutionFacadeTest {
     void preview_delegates() {
         UUID strategyId = UUID.randomUUID();
         UUID requesterId = UUID.randomUUID();
-        NextOrdersPreview preview = new NextOrdersPreview(LocalDate.now(FIXED), null, List.of(), null, List.of(), BigDecimal.ZERO, null, null, null, false);
+        NextOrdersPreview preview = new NextOrdersPreview(LocalDate.now(FIXED), null, List.of(), null, List.of(), BigDecimal.ZERO, null, 0, null, null, false);
         when(tradingPreviewService.preview(strategyId, requesterId)).thenReturn(preview);
 
         NextOrdersPreview result = facade.preview(strategyId, requesterId);
@@ -129,7 +129,7 @@ class TradingExecutionFacadeTest {
         UUID accountId = UUID.randomUUID();
         UUID requesterId = UUID.randomUUID();
         UUID strategyId = UUID.randomUUID();
-        NextOrdersPreview preview = new NextOrdersPreview(LocalDate.now(FIXED), null, List.of(), null, List.of(), BigDecimal.ZERO, null, null, null, false);
+        NextOrdersPreview preview = new NextOrdersPreview(LocalDate.now(FIXED), null, List.of(), null, List.of(), BigDecimal.ZERO, null, 0, null, null, false);
         Map<UUID, NextOrdersPreview> previews = Map.of(strategyId, preview);
         when(tradingPreviewService.previewBatch(accountId, requesterId)).thenReturn(previews);
 

@@ -15,7 +15,7 @@ import java.util.Set;
 import java.util.stream.Collectors;
 import org.springframework.modulith.NamedInterface;
 
-// 다음 주문 미리보기 경고 — kista-ui computeOrderReadiness 판정을 옮긴 SSOT. 미리보기의 점검값(ledgerCheck·accountCashCheck·accountHoldingsCheck)과 주문 목록에서만 파생한다
+// 다음 주문 미리보기 경고 — kista-ui computeOrderReadiness 판정을 옮긴 SSOT. 미리보기의 점검값(ledgerCheck·droppedSellQuantity·accountCashCheck·accountHoldingsCheck)과 주문 목록에서만 파생한다
 public record OrderPreviewWarning(
         Code code,     // 경고 코드 (메타 orderPreviewWarningCodes)
         String detail  // 한국어 안내 문장
@@ -27,7 +27,7 @@ public record OrderPreviewWarning(
         LEDGER_SHORTFALL("전략 원장 예수금 부족"),      // 원장 부족으로 신규 BUY 전체 거절
         ACCOUNT_CASH_SHORTFALL("계좌 예수금 부족"),     // 계좌 주문가능 USD 부족 — 증권사가 BUY를 거절할 수 있음
         ACCOUNT_CASH_PARTIAL("보정 주문 거절 가능"),    // 부족하지만 보정 주문을 빼면 충분 — 일부 BUY만 거절될 수 있음
-        HOLDINGS_SHORTFALL("보유 수량 부족"),          // 판매 가능 수량 부족 — 증권사가 SELL을 거절할 수 있음
+        HOLDINGS_SHORTFALL("보유 수량 부족"),          // 판매 가능 수량 부족 — 배치가 SELL을 빼거나 증권사가 거절할 수 있음
         BUY_UNPLACED("매수 미접수"),                   // 접수 시점이 지난 BUY 계획이 오늘 미접수
         SELL_UNPLACED("매도 미접수");                  // 접수 시점이 지난 SELL 계획이 오늘 미접수
 
@@ -73,7 +73,11 @@ public record OrderPreviewWarning(
         }
         // 보유 수량 — (계좌, 종목) 단위 값이라 SELL 계획이 있을 때만
         AccountHoldingsCheckPreview holdings = preview.accountHoldingsCheck();
-        if (hasSell && holdings != null && !holdings.sufficient()) {
+        if (preview.droppedSellQuantity() > 0) {
+            // 배치가 저장 직전에 빼는 매도 — 접수 자체가 없으므로 증권사 거절 가능성 경고보다 우선한다
+            warnings.add(new OrderPreviewWarning(Code.HOLDINGS_SHORTFALL, "팔 수 있는 수량이 부족해 매도 %d주를 내지 않습니다."
+                    .formatted(preview.droppedSellQuantity())));
+        } else if (hasSell && holdings != null && !holdings.sufficient()) {
             warnings.add(new OrderPreviewWarning(Code.HOLDINGS_SHORTFALL, "판매 가능 수량 %s주로는 매도 %s주를 다 접수할 수 없습니다."
                     .formatted(holdings.availableQuantity().stripTrailingZeros().toPlainString(),
                             holdings.requiredSellQuantity().stripTrailingZeros().toPlainString())));
