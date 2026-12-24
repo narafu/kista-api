@@ -12,7 +12,7 @@ class MarketCalendarChangeNotifier {
 
     private final TradingNotifyAdapter notifyAdapter; // 관리자 알림 발송
 
-    @TransactionalEventListener
+    @TransactionalEventListener(fallbackExecution = true) // 다른 알림 리스너와 같은 규칙 — 트랜잭션 밖에서 발행해도 버려지지 않는다
     void onMarketCalendarChanged(MarketCalendarChangedEvent event) {
         notifyAdapter.notifyError(new RuntimeException(event.message()));
     }
