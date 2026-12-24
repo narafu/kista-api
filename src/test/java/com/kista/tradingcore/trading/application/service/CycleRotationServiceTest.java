@@ -14,7 +14,7 @@ import com.kista.tradingcore.trading.domain.creation.*;
 import com.kista.tradingcore.matching.domain.strategy.*;
 import com.kista.tradingcore.trading.application.event.CycleCompletedEvent;
 import com.kista.tradingcore.trading.application.event.CycleRotationFailedEvent;
-import com.kista.tradingcore.trading.application.event.InsufficientBalanceEvent;
+import com.kista.tradingcore.trading.application.event.SeedShortageEvent;
 import com.kista.tradingcore.trading.application.event.NewCycleStartedEvent;
 import com.kista.tradingcore.trading.application.event.StrategyAutoPausedEvent;
 import com.kista.tradingcore.support.TradingFixtures;
@@ -112,7 +112,7 @@ class CycleRotationServiceTest {
         service.rotate(strategy, current, ACCOUNT, USER, PRICE, null);
 
         verify(cycleSnapshotCreator).createCycleAndSnapshot(strategy.id(), STRATEGY_VERSION_ID, new BigDecimal("1000.00"), PRICE);
-        verify(eventPublisher, never()).publishEvent(any(InsufficientBalanceEvent.class));
+        verify(eventPublisher, never()).publishEvent(any(SeedShortageEvent.class));
     }
 
     @Test
@@ -175,9 +175,7 @@ class CycleRotationServiceTest {
 
         service.rotate(strategy, current, ACCOUNT, USER, PRICE, null);
 
-        verify(eventPublisher).publishEvent(argThat((Object ev) -> ev instanceof InsufficientBalanceEvent ibe
-                && ibe.userId() == null && ACCOUNT.id().equals(ibe.accountId())
-                && ibe.deposit().compareTo(deposit) == 0 && ibe.ticker() == StrategyTicker.SOXL));
+        verify(eventPublisher).publishEvent(new SeedShortageEvent(ACCOUNT.nickname(), StrategyTicker.SOXL, deposit, true));
         verify(cycleSnapshotCreator).createCycleAndSnapshot(strategy.id(), STRATEGY_VERSION_ID, deposit, PRICE);
     }
 
@@ -216,7 +214,7 @@ class CycleRotationServiceTest {
 
         verify(strategyStore).updateStatusUnlessArchived(strategy.id(), StrategyStatus.PAUSED);
         verify(cycleSnapshotCreator, never()).createCycleAndSnapshot(any(), any(), any(), any());
-        verify(eventPublisher).publishEvent(any(InsufficientBalanceEvent.class));
+        verify(eventPublisher).publishEvent(new SeedShortageEvent(ACCOUNT.nickname(), StrategyTicker.SOXL, new BigDecimal("0"), false));
     }
 
     @Test
@@ -230,7 +228,7 @@ class CycleRotationServiceTest {
 
         verify(strategyStore).updateStatusUnlessArchived(strategy.id(), StrategyStatus.PAUSED);
         verifyNoInteractions(cycleSnapshotCreator);
-        verify(eventPublisher).publishEvent(any(InsufficientBalanceEvent.class));
+        verify(eventPublisher).publishEvent(new SeedShortageEvent(ACCOUNT.nickname(), StrategyTicker.SOXL, new BigDecimal("50"), false));
         verify(eventPublisher).publishEvent(argThat((Object e) -> e instanceof StrategyAutoPausedEvent ev
                 && ev.seed().compareTo(new BigDecimal("50")) == 0
                 && ev.price().compareTo(new BigDecimal("60")) == 0

@@ -117,7 +117,7 @@ class TradingReporter {
                 }
             } catch (Exception e) {
                 log.warn("[orderId={}] 마감 후 잔여 주문 취소 실패: {}", order.id(), e.getMessage());
-                eventPublisher.publishEvent(new TradingErrorEvent(null, "[%s %s 잔여 주문 취소 실패] orderId=%s — %s"
+                eventPublisher.publishEvent(new TradingErrorEvent("[%s %s 잔여 주문 취소 실패] orderId=%s — %s"
                         .formatted(account.nickname(), order.ticker(), order.id(), e.getMessage())));
             }
         }
@@ -193,7 +193,7 @@ class TradingReporter {
                 .map(s -> s.order().id()).toList();
         if (leftoverIds.isEmpty()) return;
         log.error("[accountId={}] 리포트 시점 SUBMITTING 잔류 — 리포트 제외: {}", ctx.account().id(), leftoverIds);
-        eventPublisher.publishEvent(new TradingErrorEvent(null,
+        eventPublisher.publishEvent(new TradingErrorEvent(
                 "[접수 결과 불명 — 리포트 제외] %s %s 거래일 %s orderId=%s — 증권사 확인 후 런북 정정, 체결분은 수동 체결 보정"
                         .formatted(ctx.account().nickname(), ctx.strategy().ticker(), today, leftoverIds)));
     }

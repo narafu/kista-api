@@ -1,5 +1,6 @@
 package com.kista.shared.platform.telegram;
 
+import java.time.LocalDate;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -162,9 +163,14 @@ class TelegramHttpClientTest {
     }
 
     @Test
+    void html은_문자열_인자만_한_번_이스케이프하고_틀의_태그는_남긴다() {
+        assertThat(TelegramHttpClient.html("<b>%s</b> %d건 %s", "a<b>&amp;", 3, LocalDate.of(2026, 12, 24)))
+                .isEqualTo("<b>a&lt;b&gt;&amp;amp;</b> 3건 2026-12-24");
+    }
+
+    @Test
     void 오류_본문은_500자까지_그대로_두고_넘으면_앞부분과_생략_길이만_남긴다() {
-        assertThat(TelegramHttpClient.userErrorText("x".repeat(500))).isEqualTo("x".repeat(500));
-        assertThat(TelegramHttpClient.userErrorText("x".repeat(501))).isEqualTo("x".repeat(500) + "…(1자 생략)");
+        assertThat(TelegramHttpClient.adminErrorText("x".repeat(500))).isEqualTo("<b>⚠️ 관리자 알림</b>\n" + "x".repeat(500));
         assertThat(TelegramHttpClient.adminErrorText("x".repeat(501)))
                 .isEqualTo("<b>⚠️ 관리자 알림</b>\n" + "x".repeat(500) + "…(1자 생략, 전체는 오류 로그)");
     }
@@ -176,12 +182,12 @@ class TelegramHttpClientTest {
 
     @Test
     void 오류_본문은_이모지_한가운데를_자르지_않는다() {
-        assertThat(TelegramHttpClient.userErrorText("x".repeat(499) + "🔴끝")).isEqualTo("x".repeat(499) + "…(3자 생략)");
+        assertThat(TelegramHttpClient.adminErrorText("x".repeat(499) + "🔴끝")).endsWith("x".repeat(499) + "…(3자 생략, 전체는 오류 로그)");
     }
 
     @Test
     void 오류_메시지가_없으면_빈_본문이다() {
-        assertThat(TelegramHttpClient.userErrorText(null)).isEmpty();
+        assertThat(TelegramHttpClient.adminErrorText(null)).isEqualTo("<b>⚠️ 관리자 알림</b>\n");
     }
 
     @Test

@@ -11,6 +11,7 @@ import com.kista.tradingcore.calendar.application.port.output.MarketCalendarPort
 import com.kista.tradingcore.calendar.application.service.SessionTradeDates;
 import com.kista.tradingcore.broker.adapter.out.marketdata.MarketDataClient;
 import com.kista.tradingcore.trading.application.event.TradingErrorEvent;
+import com.kista.tradingcore.trading.application.event.TradingProblemEvent;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.context.ApplicationEventPublisher;
@@ -56,12 +57,12 @@ class VrCycleRolloverService {
             detail = strategyStore.findActiveVrDetail(strategy.id()).orElse(cycleDetail);
         } catch (Exception e) {
             log.error("[strategyId={}] VR 롤오버 — 상세 조회 실패", strategy.id(), e);
-            eventPublisher.publishEvent(new TradingErrorEvent(null, e.getMessage()));
+            eventPublisher.publishEvent(new TradingErrorEvent(e.getMessage()));
             return;
         }
         if (cycleVr == null || cycleDetail == null || detail == null) {
             log.warn("[strategyId={}] VR 롤오버 — cycleVr 또는 detail 미존재, skip", strategy.id());
-            eventPublisher.publishEvent(new TradingErrorEvent(null,
+            eventPublisher.publishEvent(new TradingErrorEvent(
                     "VR 사이클 상세 누락 strategyId=" + strategy.id() + " cycleId=" + cycle.id()));
             return;
         }
@@ -71,7 +72,7 @@ class VrCycleRolloverService {
         // 시작일 없는 사이클은 due를 정할 수 없다 — NPE로 배치를 깨지 않고 격리
         if (dueDate == null) {
             log.warn("[strategyId={}] VR 롤오버 — 사이클 시작일 없음, skip", strategy.id());
-            eventPublisher.publishEvent(new TradingErrorEvent(null,
+            eventPublisher.publishEvent(new TradingErrorEvent(
                     "VR 사이클 시작일 누락 strategyId=" + strategy.id() + " cycleId=" + cycle.id()));
             return;
         }
@@ -87,7 +88,7 @@ class VrCycleRolloverService {
         // closingPrice 없으면 다음 매매일 재시도 — 알림 후 사이클 유지 (당일 시세 파이프라인 자체가 불통이라는 신호)
         if (closingPrice == null) {
             log.warn("[strategyId={}] VR 롤오버 — 종가 없음, 다음 매매일 재시도", strategy.id());
-            eventPublisher.publishEvent(new TradingErrorEvent(null,
+            eventPublisher.publishEvent(new TradingErrorEvent(
                     "VR 롤오버 종가 없음 strategyId=" + strategy.id()));
             return;
         }
@@ -102,7 +103,7 @@ class VrCycleRolloverService {
         } catch (Exception e) {
             log.error("[strategyId={}] VR 롤오버 — due일({}) 확정 종가 조회 실패, 다음 매매일 재시도",
                     strategy.id(), evaluationDate, e);
-            eventPublisher.publishEvent(new TradingErrorEvent(null,
+            eventPublisher.publishEvent(new TradingErrorEvent(
                     "VR 롤오버 due일 확정 종가 없음 strategyId=" + strategy.id() + " evaluationDate=" + evaluationDate + ": " + e.getMessage()));
             return;
         }
@@ -217,9 +218,9 @@ class VrCycleRolloverService {
     // 롤오버 보류 — 매 거래일 다시 판정하므로 보류가 시작되거나 사유가 바뀔 때만 관리자·사용자에게 알린다(백테스트 warnHold와 같은 규칙)
     private Rollover hold(BatchContext ctx, VrRolloverHoldReason reason, String adminMessage, String userReason) {
         if (strategyCycleStore.markRolloverHold(ctx.currentCycle().id(), reason)) {
-            eventPublisher.publishEvent(new TradingErrorEvent(null, adminMessage));
-            eventPublisher.publishEvent(new TradingErrorEvent(ctx.userProfile().userId(),
-                    "[%s] %s VR: %s".formatted(ctx.account().nickname(), ctx.strategy().ticker(), userReason)));
+            eventPublisher.publishEvent(new TradingErrorEvent(adminMessage));
+            eventPublisher.publishEvent(new TradingProblemEvent(ctx.userProfile().userId(), "사이클 전환 보류",
+                    "[%s %s %s] %s".formatted(ctx.account().nickname(), ctx.strategy().ticker(), ctx.strategy().type().getDescription(), userReason)));
         }
         return Rollover.HELD;
     }

@@ -56,7 +56,7 @@ class DcaExecutionRecorder {
         if (reason == DcaSkipReason.DATA_UNAVAILABLE) {
             // 시세·수량 조회 실패는 사용자 미주문 알림과 별개로 관리자에게도 알린다
             String label = "[DCA 데이터 실패]";
-            eventPublisher.publishEvent(new TradingErrorEvent(null,
+            eventPublisher.publishEvent(new TradingErrorEvent(
                     label + " strategyId=" + strategy.id() + ", " + strategy.ticker() + ", rule=" + ruleKey + ", " + tradeDate + " — " + detail));
         }
     }
@@ -74,7 +74,7 @@ class DcaExecutionRecorder {
             publishSkipped(strategy, account, tradeDate, ruleKey, order.direction(), reason, detail);
             return;
         }
-        eventPublisher.publishEvent(new TradingErrorEvent(null, "[DCA 접수 거절 이력 불일치] strategyId=" + strategy.id() + ", " + strategy.ticker()
+        eventPublisher.publishEvent(new TradingErrorEvent("[DCA 접수 거절 이력 불일치] strategyId=" + strategy.id() + ", " + strategy.ticker()
                 + ", rule=" + ruleKey + ", " + tradeDate + ", orderId=" + order.id() + " — " + detail + " (ORDERED 이력 전이 실패, 사용자 알림 없음)"));
     }
 

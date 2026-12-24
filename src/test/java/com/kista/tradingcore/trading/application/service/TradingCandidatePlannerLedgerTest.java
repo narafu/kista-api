@@ -3,6 +3,7 @@ package com.kista.tradingcore.trading.application.service;
 import static org.mockito.Mockito.inOrder;
 import com.kista.tradingcore.trading.adapter.out.persistence.StrategyCycleStore;
 import com.kista.tradingcore.trading.application.event.TradingErrorEvent;
+import com.kista.tradingcore.trading.application.event.TradingProblemEvent;
 import org.springframework.transaction.support.TransactionOperations;
 import com.kista.shared.kernel.OrderDirection;
 import com.kista.shared.kernel.OrderTiming;
@@ -146,7 +147,8 @@ class TradingCandidatePlannerLedgerTest {
         order.verify(strategyCycleStore).lockForUpdate(cycle.id());
         order.verify(cyclePositionStore, times(2)).findLatestOne(cycle.id());
         order.verify(orderPlanner).savePlannedOrders(expectedSaved, account, cycle.id());
-        verify(publisher, times(expectedAlerts)).publishEvent(any(TradingErrorEvent.class));
+        verify(publisher, times(expectedAlerts)).publishEvent(any(TradingProblemEvent.class));
+        verify(publisher, never()).publishEvent(any(TradingErrorEvent.class));
     }
 
     private static final PlannedOrder SELL = PlannedOrder.of(DAY, StrategyTicker.SOXL, OrderType.LIMIT, OrderDirection.SELL, 5,

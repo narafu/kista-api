@@ -127,7 +127,7 @@ class TradingUserNotificationAdapterTest {
         var captor = org.mockito.ArgumentCaptor.forClass(Object.class);
         verify(restClient.post().uri(anyString())).body(captor.capture());
         String text = ((Map<String, String>) captor.getValue()).get("text");
-        assertThat(text).contains("증권사 주문 가능 금액 부족").contains("내계좌").contains("INFINITE").contains("SOXL")
+        assertThat(text).contains("증권사 주문 가능 금액 부족").contains("내계좌").contains("무한매수법").contains("SOXL")
                 .contains("매수 2건 실패 (일부 접수)").contains("예수금 확인 바랍니다.");
     }
 
@@ -204,16 +204,17 @@ class TradingUserNotificationAdapterTest {
         assertThat(text).contains("&lt;i&gt;내계좌&lt;/i&gt;").doesNotContain("<i>");
         // FCM은 HTML을 렌더링하지 않아 태그를 지우고 엔티티를 되돌린 평문으로 위임한다
         verify(pushNotificationPublisher).publishEvent(new UserPushNotificationRequestedEvent(USER_ID, "매매 결산",
-                "매매 결산[2026-10-14] — <i>내계좌</i>\n[INFINITE] SOXL 매수: $1.00 | 매도: $0.00".formatted()));
+                "매매 결산[2026-10-14] — <i>내계좌</i>\nSOXL 무한매수법 매수: $1.00 | 매도: $0.00"));
     }
 
     @Test
-    void notifyError_긴_오류는_잘라_보내고_오류_로그_안내는_붙이지_않는다() {
-        adapter.notifyError(LINKED_PROFILE, new RuntimeException("y".repeat(10_000)));
+    void notifyStrategyAutoPaused_시세를_못_받았으면_가격_없이_안내한다() {
+        adapter.notifyStrategyAutoPaused(UNLINKED_PROFILE, "메인", StrategyType.INFINITE, StrategyTicker.SOXL, BigDecimal.ZERO, null);
 
-        // 사용자는 오류 로그를 볼 수 없다
-        verify(pushNotificationPublisher).publishEvent(new UserPushNotificationRequestedEvent(USER_ID, "매매 오류 발생",
-                "⚠️ 매매 오류 발생\n" + "y".repeat(500) + "…(9500자 생략)"));
+        verify(pushNotificationPublisher).publishEvent(new UserPushNotificationRequestedEvent(USER_ID, "전략 자동 일시정지", """
+                ⏸️ 전략 자동 일시정지 — 메인
+                SOXL 무한매수법 다음 사이클 투자금 $0.00가 1주 가격보다 작아 새 사이클을 열지 않았습니다.
+                재개해도 매수할 수 없으니 전략을 삭제하고 충분한 투자금으로 다시 등록해 주세요."""));
     }
 
     // 알림마다 속한 유형 — 새 알림을 어댑터에 추가하면 여기에도 한 줄 추가한다
@@ -232,7 +233,7 @@ class TradingUserNotificationAdapterTest {
                 alert("사이클 전환 실패", NotificationType.PROBLEM_ALERT, (a, p) -> a.notifyCycleRotationFailed(p, "계좌", StrategyType.INFINITE, StrategyTicker.SOXL)),
                 alert("예수금 부족", NotificationType.PROBLEM_ALERT, (a, p) -> a.notifyInsufficientBalance(p, "계좌", StrategyType.INFINITE, StrategyTicker.SOXL, 1, false, OrderDirection.BUY)),
                 alert("보유 수량 부족", NotificationType.PROBLEM_ALERT, (a, p) -> a.notifyInsufficientBalance(p, "계좌", StrategyType.INFINITE, StrategyTicker.SOXL, 1, false, OrderDirection.SELL)),
-                alert("매매 오류", NotificationType.PROBLEM_ALERT, (a, p) -> a.notifyError(p, new IllegalStateException("오류"))),
+                alert("매매 오류", NotificationType.PROBLEM_ALERT, (a, p) -> a.notifyProblem(p, "매매 오류 발생", "오류")),
                 alert("개장 전 부족 경고", NotificationType.PROBLEM_ALERT, (a, p) -> a.notifyPreOpenShortage(p, shortage)),
                 alert("API 키 만료", NotificationType.API_KEY_ALERT, (a, p) -> a.notifyApiKeyExpiring(p, expiring)),
                 alert("장 개시", NotificationType.MARKET_ALERT, TradingUserNotificationAdapter::notifyMarketOpen),

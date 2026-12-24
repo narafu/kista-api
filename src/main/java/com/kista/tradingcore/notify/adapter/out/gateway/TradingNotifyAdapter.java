@@ -3,13 +3,12 @@ package com.kista.tradingcore.notify.adapter.out.gateway;
 import com.kista.shared.platform.telegram.TelegramHttpClient;
 import com.kista.shared.platform.telegram.TelegramProperties;
 import com.kista.shared.kernel.AppErrorRaisedEvent;
-import com.kista.shared.kernel.StrategyTicker;
+import com.kista.shared.kernel.Currency;
+import com.kista.tradingcore.trading.application.event.SeedShortageEvent;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Component;
-
-import java.math.BigDecimal;
 
 // 관리자 텔레그램 알림 — root TelegramAdapter(admin bot)와 동일 문구를 재사용한다.
 // TelegramProperties는 root와 같은 TELEGRAM_BOT_TOKEN/TELEGRAM_CHAT_ID 환경변수를 읽는다(의도된 공유).
@@ -38,11 +37,9 @@ class TradingNotifyAdapter {
         send(message);
     }
 
-    public void notifyInsufficientBalance(int holdings, BigDecimal deposit, StrategyTicker ticker) {
-        // userId=null 경로 전용(CycleRotationService.rotate()) — 사이클 재등록의 목표 시드가 최소금액에
-        // 못 미쳐도 더는 등록을 막지 않고 그대로 진행하므로 "건너뜁니다"가 아닌 "축소 시작"으로 안내한다
-        send("잔고 부족: %s %d주, 예수금 $%.2f — 축소된 배수로 사이클을 시작합니다.".formatted(
-                ticker.name(), holdings, deposit));
+    public void notifySeedShortage(SeedShortageEvent e) {
+        send(TelegramHttpClient.html("투자금 부족: [%s] %s 다음 사이클 투자금 %s — %s", e.accountNickname(), e.ticker().name(), Currency.USD.display(e.seed()),
+                e.started() ? "최소 금액보다 적어 축소된 배수로 사이클을 시작했습니다." : "1주도 살 수 없어 새 사이클을 열지 않고 전략을 일시정지했습니다."));
     }
 
     public void notifyMarketClosed() {

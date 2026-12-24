@@ -38,7 +38,7 @@ class TradingBatchShutdownCoordinator implements SmartLifecycle {
         running = false;
         if (!runState.requestStop(criticalWait)) {
             log.error("매매 배치 임계구역이 {} 안에 끝나지 않음 — 강제 종료", criticalWait);
-            eventPublisher.publishEvent(new TradingErrorEvent(null,
+            eventPublisher.publishEvent(new TradingErrorEvent(
                     "[재기동] 접수/리포트 진행 중 강제 종료 — 수동 확인 필요"));
         }
     }

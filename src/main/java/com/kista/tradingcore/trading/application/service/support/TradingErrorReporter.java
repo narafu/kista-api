@@ -13,6 +13,6 @@ public class TradingErrorReporter {
     private final ApplicationEventPublisher eventPublisher; // 관리자 오류 알림 이벤트 발행
 
     public void reportError(Exception e) {
-        eventPublisher.publishEvent(new TradingErrorEvent(null, e.getMessage()));
+        eventPublisher.publishEvent(new TradingErrorEvent(e.getMessage()));
     }
 }

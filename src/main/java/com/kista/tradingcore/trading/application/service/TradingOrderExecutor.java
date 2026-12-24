@@ -80,7 +80,7 @@ class TradingOrderExecutor {
         if (!clock.instant().isBefore(cutoff)) {
             String message = "[마감 접수 중단] 접수 마감 경과 — 계좌 " + account.nickname();
             log.warn("[accountId={}] {}", account.id(), message);
-            eventPublisher.publishEvent(new TradingErrorEvent(null, message));
+            eventPublisher.publishEvent(new TradingErrorEvent(message));
             return List.of();
         }
         reconciler.reconcile(cycle.id(), today, account);
@@ -141,7 +141,7 @@ class TradingOrderExecutor {
             if (cutoff != null && !clock.instant().isBefore(cutoff)) {
                 String message = "[마감 접수 중단] 접수 마감 경과 — 남은 주문 " + (orders.size() - i) + "건";
                 log.warn("[accountId={}] {}", account.id(), message);
-                eventPublisher.publishEvent(new TradingErrorEvent(null, message));
+                eventPublisher.publishEvent(new TradingErrorEvent(message));
                 break;
             }
             // 주문 간격이 이미 충분히 벌어져(정상적인 왕복 지연) 게이트가 대기 없이 즉시 반환하는 경우
@@ -195,7 +195,7 @@ class TradingOrderExecutor {
         } catch (Exception e) {
             // 관리자 이벤트는 이미 억제됐으므로 여기서 실패하면 아무도 모른다 — 관리자에게 알린다
             log.error("[accountId={}] 잔고 부족 알림 처리 실패", account.id(), e);
-            eventPublisher.publishEvent(new TradingErrorEvent(null, "[잔고 부족 알림 실패] %s %s %s — %s"
+            eventPublisher.publishEvent(new TradingErrorEvent("[잔고 부족 알림 실패] %s %s %s — %s"
                     .formatted(account.nickname(), strategy.ticker(), strategy.type(), e.getMessage())));
         }
     }

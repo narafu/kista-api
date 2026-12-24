@@ -124,9 +124,8 @@ public class DcaCycleOrderStrategy implements CycleOrderStrategy<DcaInput> {
         BigDecimal affordable = cash.divide(limit, 0, RoundingMode.FLOOR);
         // PARTIAL이어도 1주조차 못 사면 INSUFFICIENT_BALANCE — 회차 금액 부족(BELOW_ONE_SHARE)과 구분
         if (want.compareTo(affordable) > 0 && (rule.shortfall() == DcaShortfallPolicy.REJECT || affordable.signum() == 0)) {
-            int scale = in.currency().amountScale();
             return new DcaRuleDecision.Skipped(rule.ruleKey(), DcaSkipReason.INSUFFICIENT_BALANCE,
-                    "필요 " + DcaConditions.money(want.multiply(limit), scale) + "(기준가의 105%) > 가용 " + DcaConditions.money(cash, scale), basis);
+                    "필요 " + in.currency().display(want.multiply(limit)) + "(기준가의 105%) > 가용 " + in.currency().display(cash), basis);
         }
         return new DcaRuleDecision.Planned(rule.ruleKey(), rule.direction(), want.min(affordable), basis, limit);
     }
@@ -136,7 +135,7 @@ public class DcaCycleOrderStrategy implements CycleOrderStrategy<DcaInput> {
     }
 
     private static String amountBelowBasis(DcaRuleInputs in, BigDecimal basis) {
-        return "회차 금액 < 기준가 " + DcaConditions.money(basis, in.currency().amountScale());
+        return "회차 금액 < 기준가 " + in.currency().display(basis);
     }
 
     // BUY 기준가 = max(전일 종가, 현재가) — 밤사이·장중 급등 시 캡 초과 미체결 방지. 현재가 없음·0 이하면 전일 종가

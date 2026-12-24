@@ -156,7 +156,7 @@ class TradingOrderExecutorTest {
         assertThat(result).hasSize(1);
         verify(eventPublisher, times(1)).publishEvent(any(InsufficientBalanceEvent.class));
         verify(eventPublisher).publishEvent(new InsufficientBalanceEvent(ACCOUNT.userId(), ACCOUNT.id(), ACCOUNT.nickname(),
-                0, null, StrategyTicker.SOXL, StrategyType.INFINITE, 2, true, OrderDirection.BUY));
+                StrategyTicker.SOXL, StrategyType.INFINITE, 2, true, OrderDirection.BUY));
         verify(eventPublisher, never()).publishEvent(any(TradingErrorEvent.class));
     }
 
@@ -172,7 +172,7 @@ class TradingOrderExecutorTest {
         executor().placeOrders(TODAY, ACCOUNT, CYCLE, null, POSITION, INFINITE_STRATEGY);
 
         verify(eventPublisher).publishEvent(new InsufficientBalanceEvent(ACCOUNT.userId(), ACCOUNT.id(), ACCOUNT.nickname(),
-                0, null, StrategyTicker.SOXL, StrategyType.INFINITE, 1, false, OrderDirection.BUY));
+                StrategyTicker.SOXL, StrategyType.INFINITE, 1, false, OrderDirection.BUY));
     }
 
     @Test
@@ -189,9 +189,9 @@ class TradingOrderExecutorTest {
         executor().placeOrders(TODAY, ACCOUNT, CYCLE, null, POSITION, INFINITE_STRATEGY);
 
         verify(eventPublisher).publishEvent(new InsufficientBalanceEvent(ACCOUNT.userId(), ACCOUNT.id(), ACCOUNT.nickname(),
-                0, null, StrategyTicker.SOXL, StrategyType.INFINITE, 1, false, OrderDirection.BUY));
+                StrategyTicker.SOXL, StrategyType.INFINITE, 1, false, OrderDirection.BUY));
         verify(eventPublisher).publishEvent(new InsufficientBalanceEvent(ACCOUNT.userId(), ACCOUNT.id(), ACCOUNT.nickname(),
-                0, null, StrategyTicker.SOXL, StrategyType.INFINITE, 1, true, OrderDirection.SELL));
+                StrategyTicker.SOXL, StrategyType.INFINITE, 1, true, OrderDirection.SELL));
         verify(eventPublisher, never()).publishEvent(any(TradingErrorEvent.class));
     }
 

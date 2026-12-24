@@ -72,7 +72,7 @@ class DcaCycleOrderStrategyTest {
     void 주식_BUY_REJECT은_가용_부족이면_INSUFFICIENT_BALANCE() {
         DcaRuleDecision d = decideBuyWithCash(DcaShortfallPolicy.REJECT, "500", CAP_100.toPlainString());
         assertThat(((DcaRuleDecision.Skipped) d).reason()).isEqualTo(DcaSkipReason.INSUFFICIENT_BALANCE);
-        assertThat(((DcaRuleDecision.Skipped) d).detail()).isEqualTo("필요 525.00(기준가의 105%) > 가용 105.00");
+        assertThat(((DcaRuleDecision.Skipped) d).detail()).isEqualTo("필요 $525.00(기준가의 105%) > 가용 $105.00");
     }
 
     @Test
@@ -176,7 +176,7 @@ class DcaCycleOrderStrategyTest {
         DcaRuleDecision d = decide(rule(OrderDirection.BUY, "300", OrderType.MOC, sma(DcaOperator.LT, 20)), rising(30, "87.12"), null, null, null, null);
         DcaRuleDecision.Skipped s = (DcaRuleDecision.Skipped) d;
         assertThat(s.reason()).isEqualTo(DcaSkipReason.CONDITION_NOT_MET);
-        assertThat(s.detail()).isEqualTo("전일 종가 87.12 ≥ SMA(20) 82.16");
+        assertThat(s.detail()).isEqualTo("전일 종가 $87.12 ≥ SMA(20) $82.16");
     }
 
     @Test
@@ -192,14 +192,14 @@ class DcaCycleOrderStrategyTest {
         // 원장 평단 85 × (1 − 5%) = 80.75, 종가 90 > 80.75 → LTE 미충족
         DcaRuleDecision d = decide(rule(OrderDirection.BUY, "300", OrderType.MOC, avg(DcaOperator.LTE, "-5")), List.of(new BigDecimal("90.00")),
                 null, new AccountBalance(10, new BigDecimal("85.00"), BigDecimal.ZERO), null, null);
-        assertThat(d).isEqualTo(skipped(DcaSkipReason.CONDITION_NOT_MET, "전일 종가 90.00 > 평단 85.00 × (1 − 5%) = 80.75", "90.00"));
+        assertThat(d).isEqualTo(skipped(DcaSkipReason.CONDITION_NOT_MET, "전일 종가 $90.00 > 평단 $85.00 × (1 − 5%) = $80.75", "90.00"));
     }
 
     @Test
     void avg_price_positive_threshold_detail() {
         DcaRuleDecision d = decide(rule(OrderDirection.SELL, "300", OrderType.MOC, avg(DcaOperator.GTE, "10")), List.of(new BigDecimal("90.00")),
                 5, new AccountBalance(10, new BigDecimal("85.00"), BigDecimal.ZERO), null, null);
-        assertThat(((DcaRuleDecision.Skipped) d).detail()).isEqualTo("전일 종가 90.00 < 평단 85.00 × (1 + 10%) = 93.50");
+        assertThat(((DcaRuleDecision.Skipped) d).detail()).isEqualTo("전일 종가 $90.00 < 평단 $85.00 × (1 + 10%) = $93.50");
     }
 
     @Test
@@ -243,7 +243,7 @@ class DcaCycleOrderStrategyTest {
     @Test
     void below_one_share_skips() {
         DcaRuleDecision d = decide(rule(OrderDirection.BUY, "50", OrderType.MOC), "87.12", null);
-        assertThat(d).isEqualTo(skipped(DcaSkipReason.BELOW_ONE_SHARE, "회차 금액 < 기준가 87.12", "87.12"));
+        assertThat(d).isEqualTo(skipped(DcaSkipReason.BELOW_ONE_SHARE, "회차 금액 < 기준가 $87.12", "87.12"));
     }
 
     @Test
@@ -275,7 +275,7 @@ class DcaCycleOrderStrategyTest {
     @Test
     void below_one_share_reports_current_price_basis() {
         DcaRuleDecision d = decideAt(rule(OrderDirection.BUY, "90", OrderType.MOO), "87.12", "95.0039", null);
-        assertThat(d).isEqualTo(skipped(DcaSkipReason.BELOW_ONE_SHARE, "회차 금액 < 기준가 95.00", "95.0039"));
+        assertThat(d).isEqualTo(skipped(DcaSkipReason.BELOW_ONE_SHARE, "회차 금액 < 기준가 $95.00", "95.0039"));
     }
 
     @Test

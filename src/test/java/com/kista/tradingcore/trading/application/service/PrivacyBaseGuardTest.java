@@ -50,7 +50,7 @@ class PrivacyBaseGuardTest {
 
         assertThat(guard.screen(base, today, "개장 배치")).isNull();
 
-        verify(eventPublisher).publishEvent(argThat((Object ev) -> ev instanceof TradingErrorEvent t && t.userId() == null && t.message().contains("개장 배치") && t.message().contains("MISSING_SELL")));
+        verify(eventPublisher).publishEvent(argThat((Object ev) -> ev instanceof TradingErrorEvent t && t.message().contains("개장 배치") && t.message().contains("MISSING_SELL")));
     }
 
     @Test
@@ -75,7 +75,7 @@ class PrivacyBaseGuardTest {
 
         assertThat(guard.screen(base, today, "마감 배치")).isNull();
 
-        verify(eventPublisher).publishEvent(argThat((Object ev) -> ev instanceof TradingErrorEvent t && t.userId() == null && t.message().contains("점검 실패")));
+        verify(eventPublisher).publishEvent(argThat((Object ev) -> ev instanceof TradingErrorEvent t && t.message().contains("점검 실패")));
     }
 
     @Test
@@ -106,7 +106,7 @@ class PrivacyBaseGuardTest {
     void warnLowSellPrices_전일종가보다_30퍼센트_넘게_싸면_관리자에게_알린다() {
         guard.warnLowSellPrices(sellAt("69.99"), new BigDecimal("100"), today);
 
-        verify(eventPublisher).publishEvent(argThat((Object ev) -> ev instanceof TradingErrorEvent t && t.userId() == null
+        verify(eventPublisher).publishEvent(argThat((Object ev) -> ev instanceof TradingErrorEvent t
                 && t.message().contains("매도가 확인 필요") && t.message().contains("30% 넘게 낮습니다")));
     }
 
