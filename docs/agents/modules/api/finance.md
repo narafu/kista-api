@@ -7,7 +7,7 @@ Spring Modulith 모듈(CLOSED) — 가계부 애그리게이트. 장부·마감�
 - `application/event/`: `FinanceRegistrationReminderDueEvent(userId, title, body)`("events") — 구독은 같은 모듈 `FinanceReminderChannelNotifier`
 - `application/service/`: 애그리게이트별 `Finance*Service`·`AssetSnapshotService`·`MonthlyClosingService`·`BulkFinanceRegisterService`, 읽기 전용 `FinanceFlowQueryService`(수입·소비·저축 집계)·`AssetSnapshotQueryService`(자산 목록·집계·표시 보강). 내부 헬퍼는 package-private — `FinanceAccessSupport`(범위 해석·접근 검사), `GroupShareSupport`(공유 전환·해제), `GroupMembershipSupport`, `MonthlyClosingGuard`, `FinanceCategoryLookup`(집계용 카테고리 보충)
 - `adapter/in/web/`: 컨트롤러 + `dto/` + `FinanceCsv`. `AdminFinanceCategoryController`는 경로만 `/api/admin/**`이고 finance 소유
-- `adapter/in/schedule/`: `FinanceRegistrationReminderScheduler`
+- `adapter/in/schedule/`: `FinanceRegistrationReminderScheduler`·`FinanceInvitationCleanupScheduler`(끝난 지 30일 지난 초대 삭제)
 - `adapter/in/event/FinanceUserCascadeListener`: `UserDeletedEvent`(AFTER_COMMIT, REQUIRES_NEW) → `FinanceUserDataEraseService`(한 트랜잭션). FQCN·메서드명이 EPR listener_id라 개명·이동 시 docker-infra.md "배포 직전 EPR 정리 런북" 확인
 - `adapter/out/notify/FinanceReminderChannelNotifier`: 동기 `@EventListener`(EPR 행 없음). 설정 게이트·채널 라우팅은 notify `UserChannelNotifier`에 위임
 - `adapter/out/user/UserModuleFinanceMemberAdapter`: `FinanceMemberPort` 구현 — finance → user import가 있는 유일한 파일

@@ -33,11 +33,14 @@
 | 연간 캘린더 갱신 스케쥴러 | 매년 1월 1일 00:00 KST | 1h | 당해 연도 포함 3년치 갱신 |
 | 일간 캘린더 갱신 스케쥴러 | 매일 12:00 KST | 30m | 이번 달·다음 달 데이터 최신화 — 월중에 공지된 임시 휴장·조기 마감 반영(개장·마감 예약은 매시 :05 보정이 바뀐 시각으로 다시 건다) |
 
-## 토큰 정리
+## 보존 기한 정리
 
 | 작업 | 실행 시점 | 락 TTL | 용도 |
 |---|---:|---:|---|
 | 만료 RT 정리 스케쥴러 | 매일 04:00 KST | 30m | 만료 refresh token 삭제 |
+| 오류 로그 정리 (`AppErrorLogCleanupScheduler`) | 매일 04:10 KST | 30m | 처리 30일·생성 90일이 지난 `app_error_logs` 삭제 |
+| 가계부 초대 정리 (`FinanceInvitationCleanupScheduler`) | 매일 04:10 KST | 30m | 만료 또는 수락·거절 30일이 지난 초대 삭제 |
+| 매매 배치 기록 정리 (`TradingBatchRunCleanupScheduler`) | 매일 04:10 KST | 30m | 거래일이 180일 지난 `trading_batch_run`·`trading_batch_report` 삭제. 미리포트 거래일이 남아 있으면 리포트 마커는 지우지 않는다. 완료는 알리지 않고 실패만 알린다 |
 
 ## 외부 데이터
 

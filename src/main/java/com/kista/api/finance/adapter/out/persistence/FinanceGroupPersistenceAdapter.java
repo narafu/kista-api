@@ -22,6 +22,8 @@ import java.util.UUID;
 @RequiredArgsConstructor(access = AccessLevel.PACKAGE)
 public class FinanceGroupPersistenceAdapter implements FinanceGroupPort {
 
+    private static final int DELETE_CHUNK = 1_000; // 끝난 초대 정리의 문장당 삭제 상한
+
     private final FinanceGroupJpaRepository groupJpaRepository;
     private final FinanceGroupMemberJpaRepository memberJpaRepository;
     private final FinanceGroupInvitationJpaRepository invitationJpaRepository;
@@ -129,5 +131,17 @@ public class FinanceGroupPersistenceAdapter implements FinanceGroupPort {
     @Override
     public void expirePendingInvitations(UUID groupId, UUID invitedBy) {
         invitationJpaRepository.expirePending(groupId, invitedBy, Instant.now(clock));
+    }
+
+    // 한 번에 DELETE_CHUNK건씩 나눠 지운다 — 지울 행이 없을 때까지
+    @Override
+    public int deleteFinishedInvitations(Instant before) {
+        int total = 0;
+        int deleted;
+        do {
+            deleted = invitationJpaRepository.deleteFinished(before, DELETE_CHUNK);
+            total += deleted;
+        } while (deleted > 0);
+        return total;
     }
 }

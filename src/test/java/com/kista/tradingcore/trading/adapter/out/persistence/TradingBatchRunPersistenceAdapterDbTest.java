@@ -96,6 +96,44 @@ class TradingBatchRunPersistenceAdapterDbTest extends DataJpaTestBase {
         assertThat(adapter.hasUnreportedBefore(DAY.minusDays(2), strategyId)).isFalse();
     }
 
+    // 기준일 전 거래일만 지우고 기준일부터는 남긴다
+    @Test
+    void deleteBefore_removesOnlyOlderTradeDates() {
+        UUID strategyId = UUID.randomUUID();
+        for (LocalDate day : new LocalDate[]{DAY.minusDays(181), DAY.minusDays(180), DAY.minusDays(179)}) {
+            adapter.recordPhase(TradingBatchJob.CLOSE, day, TradingBatchPhase.DONE);
+            adapter.markReported(day, strategyId);
+        }
+
+        adapter.deleteBefore(DAY.minusDays(180));
+
+        assertThat(adapter.findPhase(TradingBatchJob.CLOSE, DAY.minusDays(181))).isEmpty();
+        assertThat(adapter.findPhase(TradingBatchJob.CLOSE, DAY.minusDays(180))).isPresent();
+        assertThat(adapter.findPhase(TradingBatchJob.CLOSE, DAY.minusDays(179))).isPresent();
+        assertThat(adapter.isReported(DAY.minusDays(181), strategyId)).isFalse();
+        assertThat(adapter.isReported(DAY.minusDays(180), strategyId)).isTrue();
+        assertThat(adapter.isReported(DAY.minusDays(179), strategyId)).isTrue();
+    }
+
+    // 기준일 전 미리포트가 남아 있으면 마커를 지우지 않는다 — 지우면 하한(첫 마커 날짜)이 올라가 그날이 판정에서 사라진다
+    @Test
+    void deleteBefore_keepsMarkersWhileOldUnreportedDayRemains() {
+        LocalDate today = LocalDate.now(clock); // 미리포트 검사는 어댑터의 오늘까지 본다
+        UUID accountId = UUID.randomUUID(), strategyId = UUID.randomUUID(), versionId = UUID.randomUUID(), cycleId = UUID.randomUUID();
+        jdbcTemplate.update("INSERT INTO trading.accounts (id, user_id, nickname, broker, account_no, broker_account_code, app_key, secret_key, created_at, updated_at) VALUES (?, ?, 'n', 'MOCK', '1', '1', 'a', 's', now(), now())", accountId, UUID.randomUUID());
+        jdbcTemplate.update("INSERT INTO trading.strategy (id, account_id, type, ticker, status, created_at, updated_at) VALUES (?, ?, 'INFINITE', 'SOXL', 'ACTIVE', now(), now())", strategyId, accountId);
+        jdbcTemplate.update("INSERT INTO trading.strategy_version (id, strategy_id, version_no, created_at) VALUES (?, ?, 1, now())", versionId, strategyId);
+        jdbcTemplate.update("INSERT INTO trading.strategy_cycle (id, strategy_id, strategy_version_id, start_amount, open_amount, start_date, created_at) VALUES (?, ?, ?, 1, 0, ?, now())", cycleId, strategyId, versionId, today.minusDays(9));
+        adapter.markReported(today.minusDays(5), strategyId);
+        adapter.markReported(today.minusDays(1), strategyId);
+        insertOrder(accountId, cycleId, today.minusDays(4), "E1", "LOC_BUY", "FILLED"); // 미리포트
+
+        adapter.deleteBefore(today.minusDays(4)); // 미리포트가 기준일 당일이어도 막는다
+
+        assertThat(adapter.isReported(today.minusDays(5), strategyId)).isTrue();
+        assertThat(adapter.hasUnreportedBefore(today, strategyId)).isTrue();
+    }
+
     private void insertOrder(UUID accountId, UUID cycleId, LocalDate tradeDate, String externalOrderId, String leg, String status) {
         jdbcTemplate.update("INSERT INTO trading.orders (id, account_id, strategy_cycle_id, trade_date, ticker, order_type, timing, direction, quantity, price, status, external_order_id, order_leg, created_at, updated_at) "
                 + "VALUES (?, ?, ?, ?, 'SOXL', 'LOC', 'AT_CLOSE', 'BUY', 1, 10, ?, ?, ?, now(), now())", UUID.randomUUID(), accountId, cycleId, tradeDate, status, externalOrderId, leg);

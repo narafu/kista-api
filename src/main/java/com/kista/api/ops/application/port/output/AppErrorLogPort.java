@@ -5,6 +5,7 @@ import com.kista.shared.platform.page.InstantKeyset;
 import com.kista.shared.platform.time.KstDateRange;
 import org.jspecify.annotations.Nullable;
 
+import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -17,4 +18,6 @@ public interface AppErrorLogPort {
     List<AppErrorLog> findPage(KstDateRange range, @Nullable InstantKeyset after, int limit);
     // 처리 완료 표시 — resolved_at 설정(목록에서 제외), 없으면 NoSuchElementException
     void resolve(UUID id);
+    // resolvedBefore 전에 처리된 행과 createdBefore 전에 생긴 행을 하드 삭제한다 — 반환: error_type별 지운 건수
+    Map<String, Long> deleteExpired(Instant resolvedBefore, Instant createdBefore);
 }

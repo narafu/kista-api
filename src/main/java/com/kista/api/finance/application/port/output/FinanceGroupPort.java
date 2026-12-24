@@ -68,4 +68,8 @@ public interface FinanceGroupPort {
 
     // 그룹의 대기 중 초대를 만료시킨다 — invitedBy가 있으면 그 사람이 발급한 것만(발급자 이탈), null이면 그룹 전체(그룹 삭제)
     void expirePendingInvitations(UUID groupId, @Nullable UUID invitedBy);
+
+    // before 전에 만료된 초대(상태 무관)와 before 전에 수락·거절된 초대를 하드 삭제한다 — 반환: 지운 건수.
+    // 만료 전인 대기 초대는 남긴다
+    int deleteFinishedInvitations(Instant before);
 }
