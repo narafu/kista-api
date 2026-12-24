@@ -2,7 +2,7 @@
 
 기준 커밋은 `389441ef7`(`refactor/01-c-token-coordinator`, 배포 #29-1)이다. 지침서 13의 4절과 05의 18절을 구현 직전 수준으로 구체화한다. 두 문서와 다르면 이 문서가 우선한다. 경로의 `T/`는 `tradingcore/trading/application/service/`이다. 패키지 이름은 R7 전 기준이다.
 
-상태: 설계만 했다. 코드는 바꾸지 않았다. 6절의 결정을 받은 뒤 구현한다.
+상태: 설계만 했다. 코드는 바꾸지 않았다. 6절의 결정은 2026-12-24에 모두 권고대로 확정됐다.
 
 ## 1. 지침서에서 바뀐 전제
 
@@ -125,9 +125,9 @@ S5에서 알림 설정을 남기는 이유는 `MarketEventNotifier`가 발송 �
 - `app_error_logs`의 `caller`가 `TradingNotifyAdapter`에서 `TelegramAdapter`로 바뀐다. 주문 취소 실패의 `errorType`은 `IllegalStateException`에서 `RuntimeException`으로 바뀐다. 관리자 화면이나 경보가 이 값으로 거르는지 S3에서 확인한다.
 - 수신자 조회 실패를 notify가 삼키므로 `TradingOrderExecutor`의 "[잔고 부족 알림 실패]" 관리자 알림은 거의 나오지 않는다. notify의 warn 로그가 대신한다.
 
-## 6. 사용자 결정
+## 6. 사용자 결정 (2026-12-24 확정)
 
-| 번호 | 질문 | 권고 |
+| 번호 | 질문 | 결정 |
 |---|---|---|
 | D1 | 금액을 `$1234.50`에서 `$1,234.50`으로 바꿀지 | 바꾼다. 화면 표기와 같아진다 |
 | D2 | 전략을 `[INFINITE] SOXL`에서 `SOXL 무한매수법`으로 바꿀지 | 바꾼다. 화면의 라벨과 같아진다 |
