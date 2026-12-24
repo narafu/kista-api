@@ -31,7 +31,7 @@ broker          증권사 연동(메리츠·토스·Mock 등)   api
 trading         주문·사이클 실행·전략 설정               api/events
 stats           통계·백테스트·포트폴리오 조회            api
 notify          매매 알림 리스너·게이트웨이              (없음) — ID trading-notify
-calendar        미국 시장 휴장일·세션·거래일 계산        api
+calendar        미국 시장 휴장일·세션·거래일 계산        api/events
 privacy         FIDA 기준 매매표 SSOT                    api/events
 account         계좌 자격증명·브로커 연결                api/events
 ```
