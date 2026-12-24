@@ -2635,6 +2635,28 @@
         "required" : [ "points" ],
         "type" : "object"
       },
+      "FcmInstallationRequest" : {
+        "properties" : {
+          "fid" : {
+            "description" : "Firebase 설치 ID(FID)",
+            "maxLength" : 64,
+            "minLength" : 0,
+            "type" : "string"
+          },
+          "platform" : {
+            "description" : "디바이스 플랫폼",
+            "example" : "WEB",
+            "minLength" : 1,
+            "type" : "string"
+          },
+          "replacedToken" : {
+            "description" : "이 기기가 전에 등록한 FCM 토큰. 보내면 삭제해 알림이 두 번 가지 않게 한다",
+            "type" : [ "string", "null" ]
+          }
+        },
+        "required" : [ "fid", "platform" ],
+        "type" : "object"
+      },
       "FcmTokenRequest" : {
         "properties" : {
           "platform" : {
@@ -8677,6 +8699,50 @@
         "tags" : [ "대시보드" ]
       }
     },
+    "/api/fcm/installations" : {
+      "post" : {
+        "description" : "같은 기기가 전에 등록한 토큰이 있으면 replacedToken으로 보낸다",
+        "operationId" : "registerInstallation",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/FcmInstallationRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "204" : {
+            "description" : "등록 성공"
+          }
+        },
+        "summary" : "FID 등록",
+        "tags" : [ "FCM" ]
+      }
+    },
+    "/api/fcm/installations/{fid}" : {
+      "delete" : {
+        "description" : "로그아웃 또는 알림 비활성화 시 호출",
+        "operationId" : "unregisterInstallation",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "fid",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "204" : {
+            "description" : "삭제 성공"
+          }
+        },
+        "summary" : "FID 삭제",
+        "tags" : [ "FCM" ]
+      }
+    },
     "/api/fcm/tokens" : {
       "post" : {
         "description" : "body: {\"token\": \"...\", \"platform\": \"WEB\"}",
@@ -13201,6 +13267,9 @@
   }, {
     "description" : "계좌 등록·조회·수정·삭제",
     "name" : "계좌"
+  }, {
+    "description" : "푸시 알림 기기 등록 관리",
+    "name" : "FCM"
   }, {
     "description" : "텔레그램 봇 알림 설정 관리",
     "name" : "설정"
