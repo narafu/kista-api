@@ -1,6 +1,11 @@
 # 로컬 개발 환경 상세
 
-자주 쓰는 한 줄 명령은 `commands.md`, 여기는 dev 토큰·dev 시드·web+worker 2프로세스 부팅 절차.
+자주 쓰는 한 줄 명령은 `commands.md`, 여기는 통합 테스트 DB 생성·dev 토큰·dev 시드·web+worker 2프로세스 부팅 절차.
+
+### 통합 테스트 DB (최초 1회)
+```bash
+docker exec <postgres 컨테이너> psql -U kista -d kistadb -c "CREATE DATABASE kistadb_it OWNER kista;"
+```
 
 ### 로컬 dev 토큰 발급 (DevAuthController, local 프로파일 전용)
 ```bash
