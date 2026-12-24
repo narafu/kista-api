@@ -586,7 +586,7 @@ flows:
 
   fida-receive:
     title: FIDA 기준표 수신
-    trigger: 매일 07:00 KST — fida 프로젝트(별도 OCI 인스턴스)가 호출 (이 레포 밖)
+    trigger: 매일 07:00 KST — fida 프로젝트(같은 운영 호스트의 별도 컨테이너)가 호출 (이 레포 밖)
     summary: >-
       fida가 다음 거래일에 쓸 PRIVACY 기준 매매표를 보내면 kista-worker가 점검·멱등 저장하고, 이상이 있으면 관리자에게 알린다.
       저장된 기준표는 이후 개장·마감 배치가 읽는다.
@@ -596,8 +596,8 @@ flows:
         to: [worker]
         title: 기준표 전송
         desc: >-
-          fida가 공인 도메인의 POST /api/internal/fida-orders로 종목별 기준표(발행일·기준가·평단·보유수량·계획 주문)를 보낸다.
-          Caddy가 이 경로만 kista-worker로 넘긴다(deploy/server/caddy/kista-api.caddy, CaddyRoutingTest가 대조).
+          fida가 Caddy 내부 주소(http://caddy:8080)의 POST /api/internal/fida-orders로 종목별 기준표(발행일·기준가·평단·보유수량·계획 주문)를 보낸다.
+          Caddy가 이 경로만 kista-worker로 넘기고, 공인 도메인으로 온 /api/internal/*는 404로 끊는다(deploy/server/caddy/kista-api.caddy, CaddyRoutingTest가 대조).
         code: [FidaOrderRequest]
 
       - id: auth

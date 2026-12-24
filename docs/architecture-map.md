@@ -64,7 +64,7 @@ L0을 컨테이너·네트워크·볼륨·배포 경로 수준으로 펼친 그�
 - **role 구분**: 한 `app.jar`(trading-core 포함)를 `KISTA_ROLE`로 가른다 — kista-web은 `web`(엔진 외 HTTP), kista-worker는 `worker`(매매 배치·스케쥴러·엔진 HTTP). role과 맞지 않는 요청은 `RoleRoutingGuard`가 503 `WRONG_ROLE`
 - **EPR 재발행 소유**: `public.event_publication` 하나를 kista-worker만 재발행(kista-web은 안 함 — 둘 다 true면 이중 claim)
 - **교체 방식**: blue/green은 bundle `bluegreen` 파일의 kista-web·kista-ui만. kista-worker는 단일 인스턴스·stop-first 고정 — 재기동 시 매매 배치 재개가 잔여 락을 인수하므로 겹침 기동 금지(`.github/tests/compose-invariants.bats`)
-- **외부 호출자**: 별도 OCI 인스턴스의 fida-server가 공인 API 도메인으로 `/api/internal/fida-orders`를 호출 → Caddy `@trading` → kista-worker
+- **외부 호출자**: 같은 운영 호스트의 fida 컨테이너가 내부 주소 `http://caddy:8080`으로 `/api/internal/fida-orders`를 호출(공인 도메인의 `/api/internal/*`는 Caddy가 404) → Caddy `@trading` → kista-worker
 - **DB 연결**: 앱 2 role 모두 data_net으로 postgres에 붙는다(`DB_URL`은 시크릿 `.env`)
 - **호스트 경로**: `/opt/<app>/releases/<id>`(bundle) · `current`/`previous`(심볼릭 링크) · `/opt/<app>/.env`, `/opt/kista-infra/.env`(시크릿 렌더링 결과)
 - 라우팅 SSOT: `deploy/server/caddy/kista-api.caddy`(API 도메인, 이 레포 소유, `CaddyRoutingTest`) · `kista-infra/Caddyfile`(UI 도메인 + 스니펫 import)

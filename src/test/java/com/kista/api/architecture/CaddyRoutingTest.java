@@ -35,8 +35,8 @@ class CaddyRoutingTest {
     private static final Path CADDY_SNIPPET = Path.of("deploy/server/caddy/kista-api.caddy");
     // 엔진 분류 기준 — RoleRoutingGuard.ENGINE_PACKAGE와 같다
     private static final String ENGINE_PACKAGE = "com.kista.tradingcore.";
-    // 외부(FIDA)가 공인 도메인으로 호출하는 엔진 internal 경로 — 남은 /api/internal/** 핸들러는 이것 하나다
-    private static final Set<String> PUBLIC_ENGINE_INTERNAL_PATHS = Set.of("/api/internal/fida-orders");
+    // FIDA가 내부 주소(caddy:8080)로 호출하는 엔진 internal 경로 — 남은 /api/internal/** 핸들러는 이것 하나다
+    private static final Set<String> ENGINE_INTERNAL_PATHS = Set.of("/api/internal/fida-orders");
 
     private static final Pattern TRADING_ROUTE = loadRoute("@trading");
     private static final Pattern SCHEDULER_ROUTE = loadRoute("@scheduler");
@@ -46,13 +46,39 @@ class CaddyRoutingTest {
         var engine = controllerPaths(true);
 
         // 디렉토리가 비어있으면(compileJava 미실행 등) 공허하게 통과하는 걸 방지
-        assertThat(engine).isNotEmpty().containsAll(PUBLIC_ENGINE_INTERNAL_PATHS);
+        assertThat(engine).isNotEmpty().containsAll(ENGINE_INTERNAL_PATHS);
         var misrouted = engine.stream()
-                .filter(p -> !p.startsWith("/api/internal/") || PUBLIC_ENGINE_INTERNAL_PATHS.contains(p))
+                .filter(p -> !p.startsWith("/api/internal/") || ENGINE_INTERNAL_PATHS.contains(p))
                 .filter(p -> !(SCHEDULER_ROUTE.matcher(p).matches() || TRADING_ROUTE.matcher(p).matches()))
                 .toList();
         assertThat(misrouted).as("엔진(worker) 경로인데 @trading/@scheduler regex에 안 걸려 kista-web으로 새는 경로 — " + CADDY_SNIPPET + " 갱신 필요")
                 .isEmpty();
+    }
+
+    // 공인 도메인으로 온 내부 API는 앱에 닿기 전에 404로 끊는다. 내부 주소(:8080)는 host 조건에 걸리지 않아 @trading을 타고 worker로 간다.
+    // handle은 적힌 순서대로 하나만 실행되므로 @trading보다 앞에 있어야 한다. 실제 응답은 caddy 2.11.9 컨테이너로 확인(2026-12-24)
+    @Test
+    void internalPathsAreClosedOnPublicHostBeforeTradingRoute() throws IOException {
+        var snippet = Files.readString(CADDY_SNIPPET);
+        var guard = Pattern.compile("""
+                \\t@internal_public \\{
+                \\t\\thost \\{\\$API_DOMAIN}
+                \\t\\tpath /api/internal/\\*
+                \\t}
+                \\thandle @internal_public \\{
+                \\t\\trespond 404
+                \\t}""").matcher(snippet);
+
+        assertThat(guard.find()).as("@internal_public 404 — " + CADDY_SNIPPET).isTrue();
+        assertThat(guard.end()).isLessThan(snippet.indexOf("handle @trading"));
+        assertThat(ENGINE_INTERNAL_PATHS).allMatch(p -> p.startsWith("/api/internal/") && TRADING_ROUTE.matcher(p).matches());
+    }
+
+    // 익명 POST라 앱의 검증(@Size)보다 앞에서 큰 본문을 끊어야 한다 — 413 동작은 caddy 2.11.9 컨테이너로 확인(2026-12-24)
+    @Test
+    void clientErrorReportBodyIsLimited() throws IOException {
+        assertThat(Files.readString(CADDY_SNIPPET))
+                .containsPattern("(?m)^\\trequest_body /api/client-errors \\{\\s+max_size 32KB\\s+}");
     }
 
     @Test

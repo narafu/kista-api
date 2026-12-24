@@ -81,7 +81,6 @@ Caddy 라우팅 스니펫(`deploy/server/caddy/kista-api.caddy`)은 이 디렉�
 
 ## fida
 
-fida는 이 인스턴스(A: kista-api/kista-ui/kista-infra)와 **별도의 OCI 인스턴스(B)**에서 독립 운영된다 — 같은 서버에
-병행 배포되지 않으며, `kista-infra`의 Caddy·네트워크·시크릿 어느 것도 fida를 대상으로 하지 않는다. 따라서 fida 배포
-절차는 이 레포·kista-infra 레포 양쪽 모두 범위 밖이다. fida→kista-api `/api/internal/**` 호출은 공인 도메인을
-경유하므로(무변경) 이 전환과 무관하게 그대로 동작한다.
+fida는 같은 운영 호스트에서 kista-infra가 함께 배포하고(번들·시크릿은 fida·kista-infra 레포 소유) `shared_net`에만 붙는다.
+fida→kista-api 호출(`POST /api/internal/fida-orders`)은 Caddy 내부 리스너 `http://caddy:8080`(fida의 `KISTA_URL`)을 거쳐
+kista-worker로 간다. 공인 도메인의 `/api/internal/*`는 Caddy가 404로 끊으므로 `KISTA_URL`을 공인 도메인으로 바꾸면 주문 수신이 멈춘다.
