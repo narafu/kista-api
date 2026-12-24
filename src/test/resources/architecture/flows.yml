@@ -990,7 +990,7 @@ flows:
           접수된 PLACED 주문은 하나씩 증권사에 취소를 요청해 성공한 건만 CANCELLED로 기록한다(증권사 취소 성공 뒤에 DB 기록, 건별 짧은 트랜잭션). 취소 직후 (거래일, 종목)당 1회 체결을 조회해 취소 주문의 체결 수량·평균가를 기록한다(조회 실패는 무시 — 체결량 모름으로 남김).
           Toss가 이미 취소됨(409)이라고 답하면 성공으로 간주한다. 일부 취소가 실패해도 나머지는 계속 처리하고, 실패 건수를 응답에 담고 관리자에게 알림 1건을 보낸다.
           접수 중(SUBMITTING)인 주문은 최대 60초 결과를 기다려 PLACED가 되면 취소하고, 그래도 접수 중이면 재시도 가능한 실패로 센다.
-        code: [TradingCycleController#cancelExecute, OrderCancelService#cancelByCycle, OrderCancelStateWriter#deletePlanned, SubmittingOrderAwaiter#awaitCycle, OrderCancelStateWriter#markCancelled, CancelledOrderFillRecorder#record, OrderCancelStateWriter#recordCancelledFill, OrderCancelFailureNotifier#onOrderCancelFailed]
+        code: [TradingCycleController#cancelExecute, OrderCancelService#cancelByCycle, OrderCancelStateWriter#deletePlanned, SubmittingOrderAwaiter#awaitCycle, OrderCancelStateWriter#markCancelled, CancelledOrderFillRecorder#record, OrderCancelStateWriter#recordCancelledFill, TradingAlertNotifier#onOrderCancelFailed]
         state: "PLANNED 주문 → 삭제 · PLACED 주문 → CANCELLED"
         fail: 취소가 실패한 PLACED 주문은 PLACED로 남고 응답은 200이며 failedCount로 알린다(전체가 실패해도 마찬가지). 남의 전략은 403.
 

@@ -10,6 +10,6 @@ Spring Modulith 모듈(CLOSED) — 계좌 자격증명·브로커 연결. "api"(
 - `AccountRequest`는 register/update 공용이다. `@Valid`는 register(`AccountController` POST)에만 붙이고 update(nickname만 사용)는 `@Valid` 없이 둔다 — 등록 전용 제약(`@Pattern` 계좌번호 등)이 update에 강제되면 Breaking Change다. 별명 필수·길이(100자)는 두 경로 모두 `AccountService.requireNickname`이 검사한다.
 
 ### API 키 만료 점검
-- `ApiKeyExpiryScheduler`(매일 10:00 KST, 락 `api-key-expiry` 30분)가 `broker.isApiKeyExpiring() && apiKeyExpiresAt != null` 계좌만 훑어 만료까지 30·7·0일 남은 날에만 `ApiKeyExpiringEvent`를 발행한다. 점검을 거른 날이 있으면 마지막 완료일(`SchedulerLockService.lastFinishedAt`) 뒤에 지나친 단계를 다음 실행이 한 번 보낸다(실행 도중 실패한 날은 완료 기록이 지워져 제외). 알림은 notify `ApiKeyExpiryNotifier` 소유.
+- `ApiKeyExpiryScheduler`(매일 10:00 KST, 락 `api-key-expiry` 30분)가 `broker.isApiKeyExpiring() && apiKeyExpiresAt != null` 계좌만 훑어 만료까지 30·7·0일 남은 날에만 `ApiKeyExpiringEvent`를 발행한다. 점검을 거른 날이 있으면 마지막 완료일(`SchedulerLockService.lastFinishedAt`) 뒤에 지나친 단계를 다음 실행이 한 번 보낸다(실행 도중 실패한 날은 완료 기록이 지워져 제외). 알림 문구는 `adapter/out/notify`의 `ApiKeyExpiryNotifier`가 정하고, 트랜잭션 밖 발행이라 `fallbackExecution = true`다.
 - `GET /api/accounts/{id}`: 소유 계좌 단건(`AccountService.getOwned`). 전체 계좌번호 `accountNo`는 단건·쓰기 응답에만 싣고 목록은 null이다(`AccountResponse.forList`). 응답 `apiKeyExpiry{status,expiresOn,daysLeft}`는 `ApiKeyExpiry.of`가 SSOT(스케줄러와 공유). 직접 입력 만료일은 KST 내일부터 받는다(당일은 남은 일수 0 = EXPIRED라 400)
 - 만료일 출처 `Broker.getApiKeyExpirySource()`: TOSS·MERITZ=`ESTIMATED`(사용자 입력 `apiKeyExpiresOn` 우선, 없으면 등록·교체 시점 + 1년 KST 계산 — 등록·키 교체·수정 세 경로, 수정은 입력이 있을 때만 갱신), MOCK=`NONE`. ESTIMATED 알림에는 "실제 만료일과 다르면 계좌 설정에서 고칠 수 있습니다." 문구가 붙는다.

@@ -1,4 +1,4 @@
-package com.kista.tradingcore.notify.adapter.out.gateway;
+package com.kista.tradingcore.privacy.adapter.out.notify;
 
 import com.kista.shared.kernel.AdminNotificationRequestedEvent;
 import com.kista.shared.platform.telegram.TelegramHttpClient;
@@ -14,7 +14,7 @@ import org.springframework.transaction.event.TransactionalEventListener;
 // 관리자 수동 등록(AdminPrivacyTradeService)은 트랜잭션 안에서 발행하고, 차단이면 예외로 롤백돼 커밋 후 리스너가 돌지 않으므로 롤백 뒤 리스너를 따로 둔다.
 @Component
 @RequiredArgsConstructor
-public class PrivacyAlertNotifier {
+class PrivacyAlertNotifier {
 
     private final ApplicationEventPublisher eventPublisher; // 발송 요청(api.notify가 받는다)
 

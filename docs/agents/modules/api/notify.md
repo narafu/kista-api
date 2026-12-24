@@ -2,13 +2,13 @@
 
 Spring Modulith 모듈(CLOSED) — Telegram/FCM **순수 아웃바운드 알림 게이트웨이**. 자체 서비스 없음, 다른 모듈 서비스·trading-core HTTP 호출 0 (가드: `HexagonalArchitectureTest.notify_must_stay_pure_outbound_gateway` — `..application.service..`·`org.springframework.web.client..` 의존 금지). NamedInterface 없음: 다른 모듈은 kernel의 발송 요청 이벤트만 발행하고 notify를 참조하지 않는다.
 
-- **사용자 알림**: 업무 모듈 리스너(`adapter/out/notify`, 매매는 `tradingcore.notify`)가 유형·제목·HTML 본문을 정해 `UserNotificationRequestedEvent`를 발행한다. `UserChannelNotifier`가 유일한 발송 통로다 — 수신자 조회 → 유형별 수신 설정 → 텔레그램·FCM. 조회까지 포함해 예외를 모두 삼키고 warn만 남겨 발행자(매매 흐름)로 번지지 않는다(유실 허용). 푸시 본문은 `TelegramHttpClient.toPlainText`로 바꾼다. 유형이 null이면(가입 승인·거절) 채널만 따른다. `FcmAdapter.send`는 package-private이다.
+- **사용자 알림**: 업무 모듈 리스너(각 모듈의 `adapter/out/notify`)가 유형·제목·HTML 본문을 정해 `UserNotificationRequestedEvent`를 발행한다. `UserChannelNotifier`가 유일한 발송 통로다 — 수신자 조회 → 유형별 수신 설정 → 텔레그램·FCM. 조회까지 포함해 예외를 모두 삼키고 warn만 남겨 발행자(매매 흐름)로 번지지 않는다(유실 허용). 푸시 본문은 `TelegramHttpClient.toPlainText`로 바꾼다. 유형이 null이면(가입 승인·거절) 채널만 따른다. `FcmAdapter.send`는 package-private이다.
 - **관리자 알림**: `AdminNotificationRequestedEvent`(오류는 원문, 정보는 HTML)를 `TelegramAdapter`가 받는다. 오류는 발송 전 `AppErrorRaisedEvent`를 발행해 ops 리스너가 `app_error_logs`에 저장한다(`notify → ops` 의존 없음). notify 안 리스너(`SchedulerNotifier`·`UserDeletedNotifier`·`UserStatusNotifier`)는 `TelegramAdapter`를 직접 부른다.
-- 두 요청 이벤트는 동기 `@EventListener`라 EPR 행이 없다. 트랜잭션 밖(커밋 뒤 리스너 등)에서만 발행한다.
+- 두 요청 이벤트는 동기 `@EventListener`라 EPR 행이 없다(재시도하지 않는 이유 → `decisions.md`). 트랜잭션 밖(커밋 뒤 리스너 등)에서만 발행한다.
 - 허용되는 `notify → user` 의존: user 이벤트 구독(가입·승인·거절·재신청 알림, `UserSessionsEndedListener`는 커밋 뒤 그 사용자의 체결 스트림을 모두 닫는다 — 스트림이 kista-web 메모리에 있어 발행도 kista-web이어야 하고, 놓쳐도 5분 안에 끊겨 EPR 행을 남기지 않는다), `UserPort`/`UserSettingsPort`, `TelegramBotInfoPort` 구현. notify는 market·finance를 모른다. market 수집 실패는 `SchedulerNotifier`의 FAILED 알림으로 간다.
 - `TradeSseEmitterRegistry`는 포트 없이 구체 클래스를 직접 주입한다(호출자 `TradeStreamController`·`RedisTradeEventSubscriber`·`UserSessionsEndedListener`가 같은 모듈). 패키지 세그먼트 `sse`를 유지해야 한다 (가드: `HexagonalArchitectureTest.sse_emitter_registry_must_not_be_used_in_application_layer`). SSE wire 타입은 `shared.contract`의 `TradeEventMessage`/`TradeEventEnvelope`이고 `TradeLegSummary`(sharedkernel)와 별개다.
 - `SchedulerNotifier`는 trading-core 잡(`TRADING_JOBS`)의 시작·완료를 건너뛰고 실패만 알린다. 이름 목록은 `SchedulerNotifierTradingJobsTest`가 trading-core 소스와 대조한다. 시작은 알리지 않고 완료·실패·수동 건너뜀만 보낸다. 오류 본문은 `TelegramHttpClient`가 500자로 자른다(매매 알림 공용, 전체는 `app_error_logs`).
-- 텔레그램은 발송 전용이다(인바운드 없음, `decisions.md`). 신규 가입 관리자 알림은 닉네임 없이 UID만 담은 버튼 없는 일반 메시지이고 승인·거절은 관리자 웹 화면에서 한다. **매매 알림 리스너 7종은 `com.kista.tradingcore.notify` 소유** → `modules/tradingcore/notify.md`.
+- 텔레그램은 발송 전용이다(인바운드 없음, `decisions.md`). 신규 가입 관리자 알림은 닉네임 없이 UID만 담은 버튼 없는 일반 메시지이고 승인·거절은 관리자 웹 화면에서 한다. 매매 알림 문구는 trading `TradingAlertNotifier`·`TradingReportNotifier`, account `ApiKeyExpiryNotifier`, privacy `PrivacyAlertNotifier`가 정한다.
 
 ### FCM 토큰·FID 저장 규칙
 한 사용자가 같은 플랫폼 기기를 여러 개 가질 수 있어 등록할 때 다른 기기 것을 지우지 않는다. 같은 값이 이미 있으면 소유자만 바꾼다. 토큰에서 FID로 옮기는 중이라 둘 다에 보낸다(전환 조건 → `decisions.md` "FCM 토큰 경로").

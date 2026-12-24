@@ -2,7 +2,7 @@
 
 기준 커밋은 `389441ef7`(`refactor/01-c-token-coordinator`, 배포 #29-1)이다. 지침서 13의 4절과 05의 18절을 구현 직전 수준으로 구체화한다. 두 문서와 다르면 이 문서가 우선한다. 경로의 `T/`는 `tradingcore/trading/application/service/`이다. 패키지 이름은 R7 전 기준이다.
 
-상태: 6절의 결정은 2026-12-24에 모두 권고대로 확정됐다. S1은 브랜치 `fix/13-u5-notify-wording`에서 구현했다(배포 전). S2는 브랜치 `refactor/13-u5-notify-events`에서 구현했다(배포 전). S3는 브랜치 `refactor/13-u5-notify-single-channel`에서 구현했다(배포 전). S4·S5는 시작하지 않았다.
+상태: 6절의 결정은 2026-12-24에 모두 권고대로 확정됐다. S1은 브랜치 `fix/13-u5-notify-wording`에서 구현했다(배포 전). S2는 브랜치 `refactor/13-u5-notify-events`에서 구현했다(배포 전). S3는 브랜치 `refactor/13-u5-notify-single-channel`에서 구현했다(배포 전). S4는 브랜치 `refactor/13-u5-notify-listeners`에서 구현했다(배포 전). S5는 시작하지 않았다.
 
 ## 1. 지침서에서 바뀐 전제
 
@@ -88,7 +88,7 @@ api.notify
 | `TradingReportNotifier`, `RedisTradeEventPublisher` | `trading/adapter/out/notify`로 옮긴다. trading의 `allowedDependencies`에 `contract`를 더한다 |
 | `ApiKeyExpiryNotifier` | `account/adapter/out/notify` |
 | `PrivacyAlertNotifier` | `privacy/adapter/out/notify`. 롤백 뒤 리스너를 그대로 둔다 |
-| `MarketCalendarChangeNotifier`(배포 #6-4) | `calendar/adapter/out/notify`. calendar의 `allowedDependencies`에 `kernel`을 더한다 |
+| `MarketCalendarChangeNotifier`(배포 #6-4) | `calendar/adapter/out/notify`. calendar의 `allowedDependencies`에 `kernel`을 더한다. S4 브랜치에는 이 클래스가 없어 main에 맞출 때 옮긴다 |
 | `TradingUserNotificationAdapter`, `TradingNotifyAdapter`, `TradingUserProfiles`, `package-info` | 삭제한다. 문구는 각 리스너로 간다 |
 
 `api.notify`에서는 `UserPushNotificationAdapter`, `UserNotificationPort`와 구현 분기, `NotifyPort`를 지운다. `CompositeUserNotificationAdapter`의 리스너 4개는 `user` 이벤트를 듣는 `UserStatusNotifier`로 남긴다. notify → user 의존은 순환이 아니므로 옮기지 않는다. finance도 `UserChannelNotifier` 직접 호출 대신 같은 이벤트를 발행한다. 그러면 notify의 공개 `api`가 비고 모든 모듈이 한 가지 방법만 쓴다.
@@ -109,7 +109,7 @@ api.notify
 
 S5에서 알림 설정을 남기는 이유는 `MarketEventNotifier`가 발송 스레드를 줄이려고 미리 거르기 때문이다.
 
-**시작 시점.** S2·S3는 미리 구현했다. S4·S5는 #20~#29-1이 고치는 매매 파일을 넓게 건드린다. #29-1 관찰(2027-02-06 아침)이 끝난 main에서 시작한다. S1은 #29-2 위에 쌓아 미리 구현했으므로 그 뒤에 배포한다. 마이그레이션, API 스펙 변경, 짝 ui는 없다.
+**시작 시점.** S2~S5는 모두 미리 구현했다. S4·S5는 #20~#29-1이 고치는 매매 파일을 넓게 건드리므로 앞 배포가 끝난 main에 맞춘 뒤 배포한다. S1은 #29-2 위에 쌓아 미리 구현했으므로 그 뒤에 배포한다. 마이그레이션, API 스펙 변경, 짝 ui는 없다.
 
 ### 검증
 

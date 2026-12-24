@@ -1,4 +1,4 @@
-package com.kista.tradingcore.notify.adapter.out.gateway;
+package com.kista.tradingcore.privacy.adapter.out.notify;
 
 import com.kista.shared.kernel.AdminNotificationRequestedEvent;
 import com.kista.tradingcore.privacy.application.event.PrivacyAlertRaisedEvent;

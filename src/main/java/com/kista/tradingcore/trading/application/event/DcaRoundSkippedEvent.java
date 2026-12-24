@@ -7,7 +7,7 @@ import com.kista.shared.kernel.StrategyTicker;
 import java.time.LocalDate;
 import java.util.UUID;
 
-// DCA 규칙 회차 미주문 — tradingcore.notify가 사용자 알림. dca_execution 신규 삽입 시에만 발행
+// DCA 규칙 회차 미주문 — TradingAlertNotifier가 사용자 알림. dca_execution 신규 삽입 시에만 발행
 public record DcaRoundSkippedEvent(
         UUID userId,             // 알림 수신자
         String accountNickname,  // 알림 표기

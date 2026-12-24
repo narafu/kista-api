@@ -1,8 +1,9 @@
-package com.kista.tradingcore.notify.adapter.out.gateway;
+package com.kista.tradingcore.trading.adapter.out.notify;
 
 import com.kista.shared.kernel.AdminNotificationRequestedEvent;
 import com.kista.shared.kernel.StrategyTicker;
 import com.kista.tradingcore.trading.application.event.MarketHolidayEvent;
+import com.kista.tradingcore.trading.application.event.OrderCancelFailedEvent;
 import com.kista.tradingcore.trading.application.event.SeedShortageEvent;
 import com.kista.tradingcore.trading.application.event.TradingErrorEvent;
 import org.junit.jupiter.api.Test;
@@ -13,6 +14,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.context.ApplicationEventPublisher;
 
 import java.math.BigDecimal;
+import java.util.UUID;
 
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoMoreInteractions;
@@ -33,6 +35,14 @@ class TradingAlertNotifierTest {
     void 매매_오류는_이스케이프하지_않은_원문을_오류로_요청한다() {
         notifier.onTradingError(new TradingErrorEvent("배치 <오류>"));
         assertAdminOnly(AdminNotificationRequestedEvent.error("배치 <오류>"));
+    }
+
+    @Test
+    void 주문_취소_실패는_전략과_건수를_담아_오류로_요청한다() {
+        UUID strategyId = UUID.randomUUID();
+        notifier.onOrderCancelFailed(new OrderCancelFailedEvent(strategyId, 2, "orderId=a: 오류1; orderId=b: 오류2"));
+        assertAdminOnly(AdminNotificationRequestedEvent.error(
+                "주문 취소 실패 2건 — strategyId=" + strategyId + ": orderId=a: 오류1; orderId=b: 오류2"));
     }
 
     @Test

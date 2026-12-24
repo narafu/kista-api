@@ -9,7 +9,7 @@ class EngineModulesTest {
     @Test
     void 엔진_모듈_패키지와_그_하위_클래스는_엔진이다() {
         assertThat(EngineModules.contains("com.kista.tradingcore.trading.adapter.in.web.StrategyController")).isTrue();
-        assertThat(EngineModules.contains("com.kista.tradingcore.notify.adapter.in.event.TradeEventNotifier")).isTrue();
+        assertThat(EngineModules.contains("com.kista.tradingcore.trading.adapter.out.notify.TradingAlertNotifier")).isTrue();
         assertThat(EngineModules.contains("com.kista.tradingcore.matching.Foo")).isTrue();
     }
 

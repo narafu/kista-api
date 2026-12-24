@@ -1,4 +1,4 @@
-package com.kista.tradingcore.notify.adapter.out.gateway;
+package com.kista.tradingcore.calendar.adapter.out.notify;
 
 import com.kista.tradingcore.calendar.application.event.MarketCalendarChangedEvent;
 import com.kista.shared.kernel.AdminNotificationRequestedEvent;

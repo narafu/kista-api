@@ -12,7 +12,6 @@ public final class EngineModules {
             "com.kista.tradingcore.broker",
             "com.kista.tradingcore.calendar",
             "com.kista.tradingcore.matching",
-            "com.kista.tradingcore.notify",
             "com.kista.tradingcore.privacy",
             "com.kista.tradingcore.stats",
             "com.kista.tradingcore.trading");

@@ -14,7 +14,7 @@ import org.springframework.scheduling.annotation.EnableScheduling;
         "com.kista.api.app", "com.kista.api.benchmark", "com.kista.api.finance", "com.kista.api.market",
         "com.kista.api.notify", "com.kista.api.ops", "com.kista.api.user",
         "com.kista.tradingcore.account", "com.kista.tradingcore.broker", "com.kista.tradingcore.calendar",
-        "com.kista.tradingcore.matching", "com.kista.tradingcore.notify", "com.kista.tradingcore.privacy",
+        "com.kista.tradingcore.matching", "com.kista.tradingcore.privacy",
         "com.kista.tradingcore.stats", "com.kista.tradingcore.trading"})
 // 엔티티·JPA 리포지토리 자동구성 범위에 매매 엔진 패키지를 더한다 — @EntityScan·@EnableJpaRepositories를 여기 두면
 // @WebMvcTest 슬라이스도 리포지토리를 만들려다 entityManagerFactory 없이 실패한다(자동구성 패키지는 JPA 자동구성이 켜질 때만 쓰인다)
@@ -23,11 +23,11 @@ import org.springframework.scheduling.annotation.EnableScheduling;
         "com.kista.api.app", "com.kista.api.benchmark", "com.kista.api.finance", "com.kista.api.market",
         "com.kista.api.notify", "com.kista.api.ops", "com.kista.api.user",
         "com.kista.tradingcore.account", "com.kista.tradingcore.broker", "com.kista.tradingcore.calendar",
-        "com.kista.tradingcore.matching", "com.kista.tradingcore.notify", "com.kista.tradingcore.privacy",
+        "com.kista.tradingcore.matching", "com.kista.tradingcore.privacy",
         "com.kista.tradingcore.stats", "com.kista.tradingcore.trading"})
 @ConfigurationPropertiesScan({ // trading-core 소유 @ConfigurationProperties
         "com.kista.tradingcore.account", "com.kista.tradingcore.broker", "com.kista.tradingcore.calendar",
-        "com.kista.tradingcore.matching", "com.kista.tradingcore.notify", "com.kista.tradingcore.privacy",
+        "com.kista.tradingcore.matching", "com.kista.tradingcore.privacy",
         "com.kista.tradingcore.stats", "com.kista.tradingcore.trading"})
 @Modulithic(additionalPackages = {"com.kista.shared", "com.kista.tradingcore"})
 @EnableScheduling
