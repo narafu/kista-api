@@ -10,6 +10,7 @@ import jakarta.persistence.EntityManager;
 import lombok.AccessLevel;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
@@ -29,8 +30,8 @@ import java.util.stream.Collectors;
 public class StrategyCycleStore implements StrategyCyclePort {
 
     private final StrategyCycleJpaRepository jpaRepository;
-    private final EntityManager entityManager; // 동적 조건 native 조회
-    private final StrategyCycleVrJpaRepository vrRepository;
+    private final EntityManager entityManager; // 동적 조건 native 조회, 잠금 뒤 재조회
+    private final StrategyCycleVrJpaRepository vrRepository; // 옛 상세 테이블 — 쓰기 전용
     private final CycleCapitalEventJpaRepository capitalEventRepository;
 
     public StrategyCycle save(StrategyCycle cycle) {
@@ -40,7 +41,8 @@ public class StrategyCycleStore implements StrategyCyclePort {
     // 사이클 단위 동시 실행 직렬화 — 현재 트랜잭션 종료(커밋/롤백)까지 row lock 보유
     public void lockForUpdate(UUID cycleId) {
         // 존재 여부와 무관하게 잠금만 목적 — 호출부가 활성 트랜잭션 안에서 호출해야 잠금이 커밋까지 유지됨
-        jpaRepository.lockById(cycleId);
+        // 잠금 전에 같은 트랜잭션이 이 사이클을 읽었으면 잠금 조회도 옛 값을 돌려준다 — 기다리는 동안 커밋된 V·시작 금액·종료 여부를 다시 읽는다
+        jpaRepository.lockById(cycleId).ifPresent(entityManager::refresh);
     }
 
     // 전략의 현재 사이클 — createdAt 최신 1건
@@ -166,7 +168,8 @@ public class StrategyCycleStore implements StrategyCyclePort {
     }
 
     private StrategyCycleEntity toEntity(StrategyCycle c) {
-        StrategyCycleEntity e = new StrategyCycleEntity();
+        // 기존 행이면 조회해 고친다 — 새 엔티티로 덮으면 VR 상세 컬럼이 지워진다
+        StrategyCycleEntity e = PersistenceSupport.findOrCreate(c.id(), jpaRepository, StrategyCycleEntity::new);
         e.setId(c.id()); // null이면 @UuidGenerator가 UUID v7 생성
         e.setStrategyId(c.strategyId());
         e.setStrategyVersionId(c.strategyVersionId());
@@ -184,44 +187,61 @@ public class StrategyCycleStore implements StrategyCyclePort {
                 .orElseThrow(() -> new NoSuchElementException("활성 사이클 없음: strategyId=" + strategyId));
     }
 
-    // --- VR 사이클 상세 (strategy_cycle_vr) ---
+    // --- VR 사이클 상세 (strategy_cycle의 vr_* 컬럼) ---
 
-    // VR 사이클 상세 저장 (upsert — strategy_cycle_id PK 기준)
+    // VR 사이클 상세 저장 — 사이클 행과 옛 상세 테이블에 함께 쓴다. 옛 테이블은 직전 이미지로 되돌릴 때 필요하고 다음 배포에서 지운다
+    @Transactional
     public StrategyCycleVrDetail saveVrDetail(StrategyCycleVrDetail detail) {
-        return toDomain(vrRepository.save(toEntity(detail)));
+        StrategyCycleEntity cycle = jpaRepository.findById(detail.strategyCycleId())
+                .orElseThrow(() -> new NoSuchElementException("사이클을 찾을 수 없습니다: cycleId=" + detail.strategyCycleId()));
+        cycle.setVrValue(detail.value());
+        cycle.setVrGradient(detail.gradient());
+        cycle.setVrPoolLimitRate(detail.poolLimitRate());
+        cycle.setVrRampWeeks(rampWeeksOf(detail));
+        jpaRepository.save(cycle);
+        vrRepository.save(toEntity(detail));
+        return detail;
     }
 
     // 롤오버 보류 사유 기록 — 직전 기록과 다르면(처음이거나 사유가 바뀌면) 저장하고 true. 호출측이 사이클 행을 잠근 상태여야 한다
+    @Transactional
     public boolean markRolloverHold(UUID strategyCycleId, VrRolloverHoldReason reason) {
-        StrategyCycleVrEntity entity = vrRepository.findById(strategyCycleId)
+        StrategyCycleEntity cycle = jpaRepository.findById(strategyCycleId)
+                .filter(c -> c.getVrValue() != null)
                 .orElseThrow(() -> new NoSuchElementException("VR 사이클 상세가 없습니다: cycleId=" + strategyCycleId));
-        if (entity.getRolloverHoldReason() == reason) return false;
-        entity.setRolloverHoldReason(reason);
-        vrRepository.save(entity);
+        if (cycle.getVrRolloverHoldReason() == reason) return false;
+        cycle.setVrRolloverHoldReason(reason);
+        jpaRepository.save(cycle);
+        // 옛 상세 테이블에도 같은 사유를 남긴다
+        vrRepository.findById(strategyCycleId).ifPresent(old -> {
+            old.setRolloverHoldReason(reason);
+            vrRepository.save(old);
+        });
         return true;
     }
 
     // 사이클 ID 기준 단건 조회
     public Optional<StrategyCycleVrDetail> findVrDetail(UUID strategyCycleId) {
-        return vrRepository.findById(strategyCycleId).map(this::toDomain);
+        return jpaRepository.findById(strategyCycleId).flatMap(this::vrDetailOf);
     }
 
-    // 여러 사이클의 VR 상세 배치 조회 (목록 조회 N+1 방지) — PK(strategyCycleId) IN 조회
+    // 여러 사이클의 VR 상세 배치 조회 (목록 조회 N+1 방지)
     public Map<UUID, StrategyCycleVrDetail> findVrDetails(Collection<UUID> cycleIds) {
         if (cycleIds.isEmpty()) return Map.of();
-        return vrRepository.findAllById(cycleIds).stream()
-                .map(this::toDomain)
+        return jpaRepository.findAllById(cycleIds).stream()
+                .flatMap(c -> vrDetailOf(c).stream())
                 .collect(Collectors.toMap(StrategyCycleVrDetail::strategyCycleId, d -> d));
     }
 
-    private StrategyCycleVrDetail toDomain(StrategyCycleVrEntity entity) {
-        return new StrategyCycleVrDetail(
-                entity.getStrategyCycleId(),
-                entity.getValue(),
-                entity.getGradient(),
-                entity.getPoolLimitRate(),
-                entity.getRampWeeks() != null ? entity.getRampWeeks().longValue() : null
-        );
+    private Optional<StrategyCycleVrDetail> vrDetailOf(StrategyCycleEntity cycle) {
+        if (cycle.getVrValue() == null) return Optional.empty();
+        return Optional.of(new StrategyCycleVrDetail(
+                cycle.getId(), cycle.getVrValue(), cycle.getVrGradient(), cycle.getVrPoolLimitRate(),
+                cycle.getVrRampWeeks() != null ? cycle.getVrRampWeeks().longValue() : null));
+    }
+
+    private static Integer rampWeeksOf(StrategyCycleVrDetail detail) {
+        return detail.rampWeeks() != null ? Math.toIntExact(detail.rampWeeks()) : null;
     }
 
     private StrategyCycleVrEntity toEntity(StrategyCycleVrDetail detail) {
@@ -232,7 +252,7 @@ public class StrategyCycleStore implements StrategyCyclePort {
         entity.setValue(detail.value());
         entity.setGradient(detail.gradient());
         entity.setPoolLimitRate(detail.poolLimitRate());
-        entity.setRampWeeks(detail.rampWeeks() != null ? Math.toIntExact(detail.rampWeeks()) : null);
+        entity.setRampWeeks(rampWeeksOf(detail));
         return entity;
     }
 

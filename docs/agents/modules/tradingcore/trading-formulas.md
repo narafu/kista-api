@@ -80,7 +80,7 @@ BUY 가격이 cap(currentPrice × 1.05, PriceCapPolicy)을 넘으면 cap 기준�
 ### 1-7. 리버스모드 별지점
 ```
 starPointPrice = 직전 5거래일 종가 평균 — 공용 시세 일봉(`MarketDataClient.dailyCandles`, `lastBefore(거래일−1, 5, RAW)`)  (scale=2, HALF_UP)
-대체 경로: 조회 실패·5개 미만이면 현재 사이클에서 INFINITE 상세(cycle_position_infinite)가 있는 최신 cycle_position 5건(STAR_POINT_WINDOW — 마감 리포트·등록 개장 행. 수동 체결 보정 행은 체결가가 종가 자리에 들어가므로 제외)의 closingPrice 평균(null·0 이하 제외, 남는 값이 없으면 null) + warn
+대체 경로: 조회 실패·5개 미만이면 현재 사이클에서 INFINITE 상세(`reverse_mode`)가 있는 최신 cycle_position 5건(STAR_POINT_WINDOW — 마감 리포트·등록 개장 행. 수동 체결 보정 행은 체결가가 종가 자리에 들어가므로 제외)의 closingPrice 평균(null·0 이하 제외, 남는 값이 없으면 null) + warn
 LOC 매도 가격 = starPointPrice, 쿼터매수 LOC 가격 = starPointPrice − 0.01(TICK_SIZE)
 ```
 - 원문과 일치(2026-11-15 원장 행 5건에서 변경), 대체 경로만 원장 행이다. 미리보기 경로도 같은 조회를 쓴다. 같은 거래일에 저장된 리버스 LOC 매도가 있으면 그 가격을 별지점으로 재사용한다(누락 매수 leg와 값이 어긋나지 않게). 일봉 조회는 확정 봉만 쓴다(마감+16분 전이면 진행 중인 오늘 봉 제외).
@@ -112,14 +112,14 @@ V' = V + pool/G + recurringAmount + (평가금 − V) / (2√G)  (scale=2 HALF_U
   - `poolLimitRateAt(weeks)`: `weeks < pGraceWeeks` → `initialPoolLimitRate`; 이후 `pStepWeeks`마다 `-5%p`(고정, `StrategyVrDetail.POOL_LIMIT_STEP`), `poolLimitFloor` 하한(scale=2 HALF_UP)
     - `pStepWeeks=0`은 poolLimitRate 램프 자체를 비활성화(항상 `initialPoolLimitRate` 유지) — 이때 `poolLimitFloor`·`pGraceWeeks`는 무관해지므로 검증 없이 0 허용(등록·재설정 양쪽 `pStepWeeks > 0`일 때만 `0 < poolLimitFloor <= initialPoolLimitRate` 강제)
   - G·poolLimitRate 두 램프의 유예·단계주기는 서로 독립
-  - weeks 재계산 시점: 램프 시계는 `strategy_cycle_vr.ramp_weeks`(사이클 시작 시점의 일정상 경과 주수, 최초 사이클 0)에 보관한다. 사이클 롤오버(`VrCycleRolloverService`)는 `현재 사이클 ramp_weeks + intervalWeeks`를 새 사이클에 저장하고 그 값으로 G·pool 상한을 계산한다 — 앞당긴 롤오버일(일·월 → 토, 휴장 → 전날)이 아닌 일정으로 세므로 앞당김이 여러 번 쌓여도(예: 화요일 시작 2주 주기가 MLK 3일 + 성금요일 1일) 한 주 덜 세지 않는다. 다음 롤오버 예정값(`VrStrategyDetailService`)·백테스트(메모리 카운터)도 같은 규칙. 여기서 `intervalWeeks`는 현재 사이클이 열린 버전 주기(due일과 같은 주기)다 — 운영 중 재설정으로 주기를 바꿔도 지금 사이클 길이는 그대로라 활성 버전 주기를 더하면 어긋난다. 운영 중 재설정(`VrReconfigureService`)은 새 사이클을 열지 않으므로 램프 주수를 바꾸지 않고, 시작 전 재설정(in-place)은 현재 사이클 값을 그대로 쓴다. `ramp_weeks`가 NULL인 행(컬럼 도입 전 이미지가 배포 사이에 만든 사이클)만 옛 계산으로 대신한다 — 롤오버·예정값은 `rampWeeksAtDue(최초 시작일, due일)`(일수 반올림), 재설정은 실제 경과 주수. 기존 행은 마이그레이션이 백필(시작일이 이전 사이클 due일 6일 전 ~ due일이고 이전 사이클과 같은 버전이거나 새 버전이 사이클보다 1분 넘게 먼저 발급됐으면 정기 롤오버 = 이전 값 + 주기, 그 밖의 사이클(통일 전 운영 중 재설정·자본 조정이 새 버전과 함께 한 트랜잭션에서 연 사이클) = 실제 경과 주수 내림 — 통일 뒤엔 시작 후 재설정이 버전만 미리 바꾸고 다음 정기 롤오버가 새 버전으로 열리므로 버전이 바뀐 것만으로는 판정하지 않는다). 사이클 진행 중엔 `strategy_cycle_vr` 스냅샷(gradient·poolLimitRate) 고정
-- **`strategy_cycle_vr.pool_limit_rate`**(비율, 달러 아님)를 스냅샷 저장. poolLimit(달러)은 저장하지 않고 조회 시점에 개장 `CyclePosition.deposit × poolLimitRate`로 파생 — 첫 사이클은 `poolLimitRateAt(0)`, 롤오버·재설정 사이클은 `poolLimitRateAt(weeks)`를 저장
+  - weeks 재계산 시점: 램프 시계는 `strategy_cycle.vr_ramp_weeks`(사이클 시작 시점의 일정상 경과 주수, 최초 사이클 0)에 보관한다. 사이클 롤오버(`VrCycleRolloverService`)는 `현재 사이클 vr_ramp_weeks + intervalWeeks`를 새 사이클에 저장하고 그 값으로 G·pool 상한을 계산한다 — 앞당긴 롤오버일(일·월 → 토, 휴장 → 전날)이 아닌 일정으로 세므로 앞당김이 여러 번 쌓여도(예: 화요일 시작 2주 주기가 MLK 3일 + 성금요일 1일) 한 주 덜 세지 않는다. 다음 롤오버 예정값(`VrStrategyDetailService`)·백테스트(메모리 카운터)도 같은 규칙. 여기서 `intervalWeeks`는 현재 사이클이 열린 버전 주기(due일과 같은 주기)다 — 운영 중 재설정으로 주기를 바꿔도 지금 사이클 길이는 그대로라 활성 버전 주기를 더하면 어긋난다. 운영 중 재설정(`VrReconfigureService`)은 새 사이클을 열지 않으므로 램프 주수를 바꾸지 않고, 시작 전 재설정(in-place)은 현재 사이클 값을 그대로 쓴다. `vr_ramp_weeks`가 NULL인 행(컬럼 도입 전 이미지가 배포 사이에 만든 사이클)만 옛 계산으로 대신한다 — 롤오버·예정값은 `rampWeeksAtDue(최초 시작일, due일)`(일수 반올림), 재설정은 실제 경과 주수. 기존 행은 마이그레이션이 백필(시작일이 이전 사이클 due일 6일 전 ~ due일이고 이전 사이클과 같은 버전이거나 새 버전이 사이클보다 1분 넘게 먼저 발급됐으면 정기 롤오버 = 이전 값 + 주기, 그 밖의 사이클(통일 전 운영 중 재설정·자본 조정이 새 버전과 함께 한 트랜잭션에서 연 사이클) = 실제 경과 주수 내림 — 통일 뒤엔 시작 후 재설정이 버전만 미리 바꾸고 다음 정기 롤오버가 새 버전으로 열리므로 버전이 바뀐 것만으로는 판정하지 않는다). 사이클 진행 중엔 `strategy_cycle.vr_*` 스냅샷(gradient·poolLimitRate) 고정
+- **`strategy_cycle.vr_pool_limit_rate`**(비율, 달러 아님)를 스냅샷 저장. poolLimit(달러)은 저장하지 않고 조회 시점에 개장 `CyclePosition.deposit × poolLimitRate`로 파생 — 첫 사이클은 `poolLimitRateAt(0)`, 롤오버·재설정 사이클은 `poolLimitRateAt(weeks)`를 저장
 - rollover 시점: due일 = `cycle.startDate() + intervalWeeks`, 롤오버일 = due일 이전(당일 포함) 마지막 거래일(`SessionTradeDates.lastOpenOnOrBefore`, 캘린더 미적재로 못 찾으면 due일). `today ≥ 롤오버일`이면 롤오버하고, 평가 종가·옛 사이클 종료일·새 사이클 시작일은 모두 롤오버일
   - due일이 비거래일(KST 일·월 = 미국 토·일, 미국 휴장)이면 다음 거래일까지 기다리지 않고 직전 거래일 마감 리포트에서 미리 롤오버한다 — 늦게 돌면 평가일(직전 거래일) 종가에 실행일까지의 체결 잔고가 섞인다. 일·월 시작 전략은 첫 롤오버부터 토요일 사이클이 되고(토요일 등록과 같은 매매 세션), 휴장 due일이면 사이클 요일이 직전 거래일로 당겨진다
   - 종가 누락으로 롤오버가 밀리면 다음 매매일에 재시도하되 평가일은 롤오버일로 고정(이 경우만 실행일 체결이 섞이는 근사가 남는다)
   - 백테스트(`VrBacktestKind.rolloverIfDue`)도 같은 규칙: 오늘 캔들이 due일 이후이거나 다음 캔들이 due일을 넘으면 오늘 롤오버
 - V′ ≤ 0이면 롤오버 보류 — 사이클 유지, 관리자·사용자 알림. V=0·holdings=0인 채로 롤오버가 진행되는 경우도 `nextValue()` 결과를 그대로 쓴다(예전 존재했던 "V 강제 0 유지" 가드는 폐기됨) — `pool/G+recurringAmount` 항으로 다음 사이클 V가 자연 성장하고, 실제 매수는 항상 pool/poolLimit 실측 잔고 한도 내에서만 이뤄지므로 과다지출 위험이 없다
-- 롤오버 보류 알림: 보류 사유(인출 반영 후 예수금 음수, V′ ≤ 0)는 매 거래일 다시 판정하지만 알림은 보류가 시작되거나 사유가 바뀔 때만 관리자·사용자에게 보낸다. 마지막 사유는 `strategy_cycle_vr.rollover_hold_reason`에 저장하고 새 사이클은 NULL로 시작한다. 백테스트 경고도 같은 규칙
+- 롤오버 보류 알림: 보류 사유(인출 반영 후 예수금 음수, V′ ≤ 0)는 매 거래일 다시 판정하지만 알림은 보류가 시작되거나 사유가 바뀔 때만 관리자·사용자에게 보낸다. 마지막 사유는 `strategy_cycle.vr_rollover_hold_reason`에 저장하고 새 사이클은 NULL로 시작한다. 백테스트 경고도 같은 규칙
 
 ### 2-3. KISTA 고유 요소
 - **주문 사다리**: 문헌은 "목적지는 V"까지만 말하고 주문표 산식이 없다. KISTA는 위 buyPrice/sellPrice로 1주씩 계단을 만든다(2주치 예약 주문 운용). 동일 가격 연속 rung은 수량 병합(매수), 매도는 holdings>20이면 마지막 단(s=20)에 잔여 전량.
@@ -136,10 +136,10 @@ V' = V + pool/G + recurringAmount + (평가금 − V) / (2√G)  (scale=2 HALF_U
 - **개장 금액 계약**: `initialDeposit` = 사이클 개장 USD pool(개장 `CyclePosition.deposit`에서 사이클 시작 뒤 그 행에 in-place로 들어간 현금 추가·인출 이력을 되돌린 값, `VrOpeningPool`), `startAmount` = 개장 예수금 + 개장 보유분 시장가, `poolLimit` = 개장 pool × `poolLimitRate` (scale=2 HALF_UP). 보유분 시장가를 pool에 포함하지 않는다.
 - **종료 금액 계약**: VR 롤오버 `endAmount` = 마감 예수금 + 보유분 종가 평가액(scale=2 HALF_UP). 운영 중 재설정·투자금 조정은 사이클을 종료하지 않는다.
 - **롤오버 잔고 기준**: 롤오버는 사이클 행을 잠근 뒤(`lockForUpdate`) 최신 포지션 잔고와 사이클 V를 다시 읽어 V′·종료금액·승계 잔고를 계산한다(같은 트랜잭션에서 사이클 교체). 마감 리포트 마커가 커밋된 뒤 롤오버 전에 들어온 투자금 추가·인출을 놓치지 않기 위해서다 — 잠금 뒤에는 그 사이클이 아직 열린 최신 사이클인지 다시 보고, 다른 실행이 이미 롤오버했거나 닫혔으면 건너뛴다. 롤오버 중 들어온 조정은 잠금을 기다렸다가 새로 열린 사이클을 한 번 더 잠가 그 사이클 잔고로 검증·처리한다(`CapitalLedgerService.lockLatestOpenCycle`, 잠시 뒤 다시 누른 것과 같은 결과). 사이클이 닫히기만 했으면 "진행 중인 사이클이 없어" 거절한다.
-- **운영 중 재설정** (`PUT /api/trading-cycles/{id}/vr-config`, `VrReconfigureService`): 밴드폭·주기·적립금·램프 파라미터 수정만 다룬다. 새 `strategy_vr_version`만 발급하고 현재 사이클·잔고·V·미체결 주문은 그대로 둔다 — 새 버전은 다음 롤오버(`VrCycleRolloverService`)부터 반영된다(2026-12-12 변경, 예전엔 강제 롤오버). VR 전용, 소유권 검증 필수
+- **운영 중 재설정** (`PUT /api/trading-cycles/{id}/vr-config`, `VrReconfigureService`): 밴드폭·주기·적립금·램프 파라미터 수정만 다룬다. 새 `strategy_version`만 발급하고 현재 사이클·잔고·V·미체결 주문은 그대로 둔다 — 새 버전은 다음 롤오버(`VrCycleRolloverService`)부터 반영된다(2026-12-12 변경, 예전엔 강제 롤오버). VR 전용, 소유권 검증 필수
   - 롤오버: due일은 현재 사이클이 열린 버전의 주기로 계산하고, 새 사이클의 버전·V′ 적립금·G·poolLimitRate는 활성(최신) 버전 값으로 계산한다. 그날 주문 밴드도 사이클 버전 기준이라 롤오버 전까지 바뀌지 않는다
   - 시작 전 재설정(`!VrCycleStart.startedAt` — 개장 pool의 시작 전 조정과 같은 경계, 아래 poolLimit 항목)은 첫 사이클의 버전을 바로 교체하고 사이클 VR 상세(G·poolLimitRate, V 유지)를 다시 스냅샷한다(`CycleSnapshotCreator.reconfigureVrCycleBeforeStart`, startDate·startAmount·잔고 유지, 램프 weeks는 최초 사이클 기준(음수면 0), 새 사이클 시작 알림 없음)
-  - 램프 시계(경과주수)는 재설정해도 리셋하지 않음 — 시작 전 재설정(in-place)은 현재 사이클 `ramp_weeks`를 그대로 쓰고(NULL 행만 최초 사이클 startDate부터 실제 경과 주수), 시작 후 재설정은 사이클 VR 상세를 건드리지 않는다. 다음 롤오버의 램프 주수는 현재 사이클 `ramp_weeks` + 사이클이 열린 버전 주기(due일과 같은 주기)
+  - 램프 시계(경과주수)는 재설정해도 리셋하지 않음 — 시작 전 재설정(in-place)은 현재 사이클 `vr_ramp_weeks`를 그대로 쓰고(NULL 행만 최초 사이클 startDate부터 실제 경과 주수), 시작 후 재설정은 사이클 VR 상세를 건드리지 않는다. 다음 롤오버의 램프 주수는 현재 사이클 `vr_ramp_weeks` + 사이클이 열린 버전 주기(due일과 같은 주기)
   - 인출식 적립금으로 바꾸면 현재 V + 예수금이 인출 하한(`|r| × 100 × 4 / intervalWeeks`) 이상인지 재검증한다
 - **VR 투자금 추가·인출** (`capital-injection`·`capital-withdrawal`, 다른 전략과 같은 `CapitalLedgerService` 경로, 마감 리포트 창 검사 포함): 현재 사이클 안에서 바로 반영하고 새 사이클·주문 취소·롤오버 일정 변경이 없다
   - 예수금 추가·인출: deposit만 증감, V 불변. 인출은 체결 전 매수 약정을 뺀 가용 예수금 이내

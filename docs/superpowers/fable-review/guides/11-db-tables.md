@@ -275,3 +275,43 @@ HAVING max(v.version_no) FILTER (WHERE v.deleted_at IS NULL) < max(v.version_no)
 - contract 1단계: `V9__finance_groups_owner_user_id_drop.sql`(`-- contract-ok`)로 `owner_user_id` drop, 코드의 `app_error_logs.deleted_at` 매핑·조회·기록 제거.
 - 남은 것: `app_error_logs.deleted_at` drop. 이번 커밋이 배포된 다음 배포에서 `-- contract-ok`로 한다.
 - 운영 정리 SQL은 questions.md Q-16.
+
+## 12. T7 1단계 실행 기록 (2026-12-24, 브랜치 `refactor/11-t7-fold-detail-tables`)
+
+마이그레이션 `V32__fold_detail_columns.sql`(trading, expand). 부모에 nullable 컬럼을 추가하고 백필한다. 코드는 부모에서 읽고 **부모와 옛 상세 테이블에 함께 쓴다**. 옛 Entity·JpaRepository 4개는 쓰기 전용으로 남겼다.
+
+본문과 다르게 한 것:
+
+- 상세 Entity를 이번에 지우지 않는다. 지우면 직전 이미지로 되돌렸을 때 새 행의 상세가 없다. 옛 테이블 쓰기와 Entity는 2단계(contract)에서 테이블과 함께 지운다.
+- `band_width`는 `numeric(20,2)` 그대로 옮겼다. 입력 상한 검증이 없어 좁히면 지금 받는 값이 저장 오류가 될 수 있다.
+- `strategy_cycle_vr`에는 본문 작성 뒤 생긴 `ramp_weeks`(V28)·`rollover_hold_reason`(V30)도 있어 함께 옮겼다. **V32는 V30·V31이 배포된 뒤에만 배포한다**(out-of-order 설정이 없어, 먼저 적용되면 V30·V31을 실은 배포가 기동에 실패한다).
+- 옛 테이블의 값 범위 CHECK를 부모 컬럼에 옮겼다. 종류별 필수 여부는 본문대로 DB가 검사하지 않는다.
+- 부모 Entity 3개에 `@DynamicUpdate`를 달았다. 상세가 같은 행에 있어 전체 컬럼 UPDATE면 다른 트랜잭션이 바꾼 시작 금액·잔고를 옛 값으로 덮는다.
+- `StrategyCycleStore.lockForUpdate`가 잠근 뒤 사이클을 다시 읽는다. V가 사이클 행으로 옮겨져, 잠금 전에 읽은 사이클이 있으면 투자금 추가·인출이 옛 V로 계산하기 때문이다. 같은 이유로 전부터 옛 값이던 시작 금액·종료 여부도 이제 최신 값을 읽는다.
+- 본문의 "값이 다르면 새 컬럼을 읽는 코드를 배포하지 않는다"는 지킬 수 없다. 백필과 읽기 전환이 한 배포에 있어서다. 대신 kista-worker가 stop-first라 옛 worker가 멈춘 뒤 V32가 돌아 빠지는 행이 없고, 배포 직후 아래 비교로 확인한다.
+
+배포 직후와 2단계 직전에 아래 세 값이 모두 0인지 본다(읽기 전용). 0이 아니면 V32의 "백필" UPDATE 4개를 다시 돌리면 맞춰진다(운영 쓰기라 사용자 승인 필요).
+
+**직전 이미지로 되돌렸으면 그대로 재배포하지 않는다.** 되돌린 동안 직전 이미지는 옛 테이블에만 쓰고, V32는 다시 돌지 않는다. 그 상태로 새 이미지가 뜨면 분할 수가 기본값 20으로 읽히거나 옛 V·리버스모드로 주문한다. 그때 투자금을 추가·인출하면 옛 테이블의 맞는 값까지 덮어써 백필로도 복구되지 않는다. 관련 없는 push도 이 코드를 함께 재배포하므로, 되돌린 직후 "백필" UPDATE 4개를 새 번호의 trading 마이그레이션으로 main에 먼저 넣는다. 그 전에는 kista-api에 push하지 않는다.
+
+```sql
+SELECT count(*) FROM trading.strategy_version sv
+LEFT JOIN trading.strategy_infinite_version i ON i.strategy_version_id = sv.id
+LEFT JOIN trading.strategy_vr_version v ON v.strategy_version_id = sv.id
+WHERE (sv.division_count, sv.interval_weeks, sv.band_width, sv.recurring_amount, sv.initial_gradient, sv.g_grace_weeks, sv.g_step_weeks,
+       sv.g_max, sv.initial_pool_limit_rate, sv.p_grace_weeks, sv.p_step_weeks, sv.pool_limit_floor)
+   IS DISTINCT FROM
+      (i.division_count, v.interval_weeks, v.band_width, v.recurring_amount, v.initial_gradient, v.g_grace_weeks, v.g_step_weeks,
+       v.g_max, v.initial_pool_limit_rate, v.p_grace_weeks, v.p_step_weeks, v.pool_limit_floor);
+
+SELECT count(*) FROM trading.strategy_cycle sc
+LEFT JOIN trading.strategy_cycle_vr v ON v.strategy_cycle_id = sc.id
+WHERE (sc.vr_value, sc.vr_gradient, sc.vr_pool_limit_rate, sc.vr_ramp_weeks, sc.vr_rollover_hold_reason)
+   IS DISTINCT FROM (v.value, v.gradient, v.pool_limit_rate, v.ramp_weeks, v.rollover_hold_reason);
+
+SELECT count(*) FROM trading.cycle_position cp
+LEFT JOIN trading.cycle_position_infinite i ON i.cycle_position_id = cp.id
+WHERE cp.reverse_mode IS DISTINCT FROM i.is_reverse_mode;
+```
+
+2단계(다음 배포, 2거래일 관찰과 위 비교 0건 뒤): 옛 테이블 쓰기·Entity 4개·JpaRepository 4개를 지우고 테이블 4개를 drop한다. 직전 이미지가 옛 테이블에 쓰므로 `-- contract-ok`로 두 role을 함께 배포한다. `scripts/dev-seed/dev-seed.sql`의 옛 테이블 INSERT와 `StrategyVrSchemaTest`·`DetailColumnsDualWriteDbTest`도 그때 고친다.

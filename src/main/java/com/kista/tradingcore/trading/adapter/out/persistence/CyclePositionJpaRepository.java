@@ -17,14 +17,22 @@ interface CyclePositionJpaRepository extends JpaRepository<CyclePositionEntity, 
     // strategy_cycle_id 기준 최신 N건 — 건수는 Pageable이 정한다(Top/First를 붙이면 PartTree가 1건으로 고정)
     List<CyclePositionEntity> findByStrategyCycleIdOrderByCreatedAtDesc(UUID strategyCycleId, Pageable pageable);
 
-    // INFINITE 상세(cycle_position_infinite)가 있는 최신 N건 — 수동 보정 행은 상세가 없어 제외 (건수는 Pageable)
+    // INFINITE 상세(reverse_mode)가 있는 최신 N건 — 수동 보정 행은 상세가 없어 제외 (건수는 Pageable)
     @Query(value = """
             SELECT cp.* FROM trading.cycle_position cp
-            JOIN trading.cycle_position_infinite cpi ON cpi.cycle_position_id = cp.id
-            WHERE cp.strategy_cycle_id = :cycleId
+            WHERE cp.strategy_cycle_id = :cycleId AND cp.reverse_mode IS NOT NULL
             ORDER BY cp.created_at DESC, cp.id DESC
             """, nativeQuery = true)
     List<CyclePositionEntity> findLatestWithInfiniteDetailByCycleId(@Param("cycleId") UUID cycleId, Pageable pageable);
+
+    // 여러 사이클의 INFINITE 상세가 있는 최신 1건씩 — 위 쿼리와 같은 필터·정렬
+    @Query(value = """
+            SELECT DISTINCT ON (strategy_cycle_id) *
+            FROM trading.cycle_position
+            WHERE strategy_cycle_id IN (:cycleIds) AND reverse_mode IS NOT NULL
+            ORDER BY strategy_cycle_id, created_at DESC, id DESC
+            """, nativeQuery = true)
+    List<CyclePositionEntity> findLatestWithInfiniteDetailByCycleIdIn(@Param("cycleIds") Collection<UUID> cycleIds);
 
     // strategy_cycle_id 기준 개장 포지션 1건
     Optional<CyclePositionEntity> findTop1ByStrategyCycleIdOrderByCreatedAtAsc(UUID strategyCycleId);

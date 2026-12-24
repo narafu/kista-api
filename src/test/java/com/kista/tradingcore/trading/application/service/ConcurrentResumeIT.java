@@ -65,13 +65,13 @@ class ConcurrentResumeIT {
         jdbc.update("INSERT INTO trading.strategy (id, account_id, type, ticker, status, cycle_auto_start, created_at) VALUES (?, ?, 'INFINITE', 'SOXL', 'PAUSED', false, now())",
                 strategyId, accountId);
         jdbc.update("INSERT INTO trading.strategy_version (id, strategy_id, version_no, created_at) VALUES (?, ?, 1, now())", versionId, strategyId);
-        jdbc.update("INSERT INTO trading.strategy_infinite_version (strategy_version_id, division_count) VALUES (?, 20)", versionId);
+        jdbc.update("UPDATE trading.strategy_version SET division_count = 20 WHERE id = ?", versionId);
         jdbc.update("INSERT INTO trading.strategy_cycle (id, strategy_id, strategy_version_id, start_amount, open_amount, start_date, end_amount, end_date, created_at) "
                         + "VALUES (?, ?, ?, 1000.00, 1000.00, ?, 1000.00, ?, now() - interval '1 day')",
                 cycleId, strategyId, versionId, today.minusDays(10), today.minusDays(1));
         jdbc.update("INSERT INTO trading.cycle_position (id, strategy_cycle_id, deposit, closing_price, avg_price, holdings, created_at) VALUES (?, ?, 1000.00, 20.00, NULL, 0, now() - interval '1 day')",
                 positionId, cycleId);
-        jdbc.update("INSERT INTO trading.cycle_position_infinite (cycle_position_id, is_reverse_mode) VALUES (?, false)", positionId);
+        jdbc.update("UPDATE trading.cycle_position SET reverse_mode = false WHERE id = ?", positionId);
     }
 
     @AfterEach

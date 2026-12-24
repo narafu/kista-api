@@ -221,4 +221,12 @@ INSERT INTO trading.cycle_position_infinite (cycle_position_id, is_reverse_mode)
 SELECT id, false FROM seed_open_positions
 ON CONFLICT (cycle_position_id) DO NOTHING;
 
+-- 상세 값은 부모 컬럼에서 읽는다 — 위에서 넣은 옛 상세 테이블 값을 부모로 복사한다(비어 있는 행만)
+UPDATE trading.strategy_version sv SET division_count = d.division_count
+FROM trading.strategy_infinite_version d
+WHERE d.strategy_version_id = sv.id AND sv.division_count IS NULL;
+UPDATE trading.cycle_position cp SET reverse_mode = d.is_reverse_mode
+FROM trading.cycle_position_infinite d
+WHERE d.cycle_position_id = cp.id AND cp.reverse_mode IS NULL;
+
 COMMIT;

@@ -95,7 +95,7 @@ import static org.mockito.Mockito.when;
 
 // 06 T2 리포트 동등성 IT — 옛 정상 경로(executeBatch)의 결과를 골든으로 고정하고 CLOSE_PLACE→CLOSE_REPORT가 같은 결과를 내는지 본다.
 // 시나리오마다 시드 1벌로 placeClose(계획·접수) → reportClose(.., true, false)(예약 실행과 같음)를 돌려
-// 원장(cycle_position·strategy_cycle·strategy_cycle_vr)·주문 상태·발행 이벤트를 옛 정상 경로의 명시값과 비교한다.
+// 원장(cycle_position·strategy_cycle)·주문 상태·발행 이벤트를 옛 정상 경로의 명시값과 비교한다.
 @Tag("integration")
 @SpringBootTest(properties = "spring.data.redis.url=redis://localhost:6379")
 @DirtiesContext // 브로커·시세·캘린더 대체 컨텍스트 — 다른 테스트에 재사용되지 않게 폐기
@@ -643,11 +643,11 @@ class CloseReportEquivalenceIT {
                     ledger.add(cp + "cycle start=" + fmt(rs.getBigDecimal(1)) + " open=" + fmt(rs.getBigDecimal(2)) + " end=" + fmt(rs.getBigDecimal(3))
                             + " startDay=" + day(rs.getObject(4, LocalDate.class)) + " endDay=" + day(rs.getObject(5, LocalDate.class)));
                 }, cycleId);
-                jdbc.query("SELECT value, gradient, pool_limit_rate FROM trading.strategy_cycle_vr WHERE strategy_cycle_id = ?", rs -> {
+                jdbc.query("SELECT vr_value, vr_gradient, vr_pool_limit_rate FROM trading.strategy_cycle WHERE id = ? AND vr_value IS NOT NULL", rs -> {
                     ledger.add(cp + "vr value=" + fmt(rs.getBigDecimal(1)) + " gradient=" + rs.getInt(2) + " pool=" + fmt(rs.getBigDecimal(3)));
                 }, cycleId);
-                jdbc.query("SELECT cp.deposit, cp.holdings, cp.avg_price, cp.closing_price, i.is_reverse_mode FROM trading.cycle_position cp "
-                        + "LEFT JOIN trading.cycle_position_infinite i ON i.cycle_position_id = cp.id WHERE cp.strategy_cycle_id = ? ORDER BY cp.created_at, cp.id", rs -> {
+                jdbc.query("SELECT cp.deposit, cp.holdings, cp.avg_price, cp.closing_price, cp.reverse_mode FROM trading.cycle_position cp "
+                        + "WHERE cp.strategy_cycle_id = ? ORDER BY cp.created_at, cp.id", rs -> {
                     ledger.add(cp + "pos deposit=" + fmt(rs.getBigDecimal(1)) + " holdings=" + fmt(rs.getBigDecimal(2)) + " avg=" + fmt(rs.getBigDecimal(3))
                             + " close=" + fmt(rs.getBigDecimal(4)) + " reverse=" + rs.getObject(5));
                 }, cycleId);
@@ -746,17 +746,17 @@ class CloseReportEquivalenceIT {
     private Seeded seedInfinite(StrategyTicker ticker, String status, CycleRestartPolicy cycleRestart, String startAmount, String deposit, String holdings,
                                 String avgPrice, boolean reverse) {
         Seeded s = seedBase("INFINITE", ticker, status, cycleRestart, startAmount, 30, deposit, holdings, avgPrice);
-        jdbc.update("INSERT INTO trading.strategy_infinite_version (strategy_version_id, division_count) VALUES (?, 20)", s.versionId());
-        jdbc.update("INSERT INTO trading.cycle_position_infinite (cycle_position_id, is_reverse_mode) VALUES (?, ?)", s.positionId(), reverse);
+        jdbc.update("UPDATE trading.strategy_version SET division_count = 20 WHERE id = ?", s.versionId());
+        jdbc.update("UPDATE trading.cycle_position SET reverse_mode = ? WHERE id = ?", reverse, s.positionId());
         return s;
     }
 
     // VR TQQQ — 14일 전 시작·2주 간격(오늘 롤오버 도래), 적립 0, G=10, pool 0.50
     private Seeded seedVr(String value, String deposit, String holdings, String avgPrice) {
         Seeded s = seedBase("VR", StrategyTicker.TQQQ, "ACTIVE", CycleRestartPolicy.STOP, "10000", 14, deposit, holdings, avgPrice);
-        jdbc.update("INSERT INTO trading.strategy_vr_version (strategy_version_id, interval_weeks, band_width, recurring_amount, initial_gradient, g_grace_weeks, "
-                + "g_step_weeks, g_max, initial_pool_limit_rate, p_grace_weeks, p_step_weeks, pool_limit_floor) VALUES (?, 2, 15.00, 0, 10, 0, 0, 10, 0.50, 0, 0, 0.10)", s.versionId());
-        jdbc.update("INSERT INTO trading.strategy_cycle_vr (strategy_cycle_id, value, gradient, pool_limit_rate) VALUES (?, ?, 10, 0.50)", s.cycleId(), new BigDecimal(value));
+        jdbc.update("UPDATE trading.strategy_version SET interval_weeks = 2, band_width = 15.00, recurring_amount = 0, initial_gradient = 10, g_grace_weeks = 0, "
+                + "g_step_weeks = 0, g_max = 10, initial_pool_limit_rate = 0.50, p_grace_weeks = 0, p_step_weeks = 0, pool_limit_floor = 0.10 WHERE id = ?", s.versionId());
+        jdbc.update("UPDATE trading.strategy_cycle SET vr_value = ?, vr_gradient = 10, vr_pool_limit_rate = 0.50 WHERE id = ?", new BigDecimal(value), s.cycleId());
         return s;
     }
 

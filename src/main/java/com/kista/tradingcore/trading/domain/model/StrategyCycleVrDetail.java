@@ -4,7 +4,7 @@ import java.math.BigDecimal;
 import java.util.UUID;
 import java.util.function.LongSupplier;
 
-// VR 사이클 상세 — strategy_cycle_vr 테이블과 매핑 (사이클 시작 시 스냅샷)
+// VR 사이클 상세 — strategy_cycle의 vr_* 컬럼과 매핑 (사이클 시작 시 스냅샷)
 public record StrategyCycleVrDetail(
         UUID strategyCycleId,    // FK → strategy_cycle.id
         BigDecimal value,        // 사이클 시작 시 V값 (실력 기준선)

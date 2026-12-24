@@ -4,6 +4,6 @@ import org.springframework.data.jpa.repository.JpaRepository;
 
 import java.util.UUID;
 
-// strategy_cycle_vr 테이블 — deleted_at 없음, PK=strategyCycleId 단순 조회/저장
+// strategy_cycle_vr — 읽기는 부모 컬럼으로 옮겼다. 직전 이미지 롤백용 쓰기만 남고 contract 배포에서 지운다
 interface StrategyCycleVrJpaRepository extends JpaRepository<StrategyCycleVrEntity, UUID> {
 }

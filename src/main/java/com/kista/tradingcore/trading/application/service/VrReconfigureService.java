@@ -35,7 +35,7 @@ import java.util.UUID;
 // VR 전략 운영 중 재설정 — 램프·밴드·주기·적립금 파라미터 교체(새 버전 발급). 투자금 추가·인출은 capital-injection/withdrawal(CapitalLedgerService)이 현재 사이클 안에서 반영한다
 // 시작 후: 새 버전만 발급하고 현재 사이클·주문은 그대로 둔다 — 다음 롤오버가 활성(최신) 버전으로 V′·G·pool 상한·적립금을 계산하고 새 사이클을 그 버전으로 연다(VrCycleRolloverService)
 // 시작 전: 첫 사이클을 in-place로 새 버전에 붙이고 G·pool 상한 스냅샷을 다시 계산한다(V·잔고는 그대로)
-// 램프 시계(경과 주수)는 사이클 ramp_weeks 기준 — 재설정해도 리셋하지 않는다(ramp_weeks가 없는 레거시 행만 최초 사이클 시작일 기준, VrCycleRolloverService와 동일 정책)
+// 램프 시계(경과 주수)는 사이클 vr_ramp_weeks 기준 — 재설정해도 리셋하지 않는다(vr_ramp_weeks가 없는 레거시 행만 최초 사이클 시작일 기준, VrCycleRolloverService와 동일 정책)
 @Slf4j
 @Service
 @RequiredArgsConstructor
@@ -117,7 +117,7 @@ public class VrReconfigureService {
         VrRampValidator.validateWithdrawalSufficiency(recurringAmount, intervalWeeks, totalAssets, totalAssets);
 
         // 램프 주수는 시작 전 in-place 재스냅샷만 쓴다 — 현재 사이클에 보관된 주수 그대로(재설정해도 리셋하지 않음, 사이클 시작일 불변).
-        // 시작 후는 새 버전만 발급하고 사이클 VR 상세를 건드리지 않아(issueVrVersion) 램프 주수가 필요 없다 — 다음 롤오버가 사이클 ramp_weeks로 센다.
+        // 시작 후는 새 버전만 발급하고 사이클 VR 상세를 건드리지 않아(issueVrVersion) 램프 주수가 필요 없다 — 다음 롤오버가 사이클 vr_ramp_weeks로 센다.
         // 램프 주수가 없는 사이클(컬럼 도입 전 이미지가 만든 행)만 최초 사이클 시작일부터 실제 경과 주수로 대신한다
         Long weeks = beforeStart
                 ? currentCycleVr.rampWeeksOr(() -> StrategyVrDetail.rampWeeks(firstCycleStart(strategyId), today))
