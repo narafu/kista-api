@@ -14,6 +14,8 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
 import org.springframework.context.annotation.Import;
 import org.springframework.http.HttpMethod;
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.oauth2.jwt.JwtDecoder;
 import org.springframework.stereotype.Controller;
 import org.springframework.test.context.TestPropertySource;
@@ -74,6 +76,17 @@ class SecurityRouteTableTest {
             "GET /api/market/session"
     );
 
+    // 승인 전(대기·반려) 사용자에게 여는 로그인 필요 경로 전부 — 승인 화면·로그아웃·탈퇴가 쓰는 것만. 늘리면 승인 절차를 우회할 수 있다
+    private static final Set<String> UNAPPROVED_ENDPOINTS = Set.of(
+            "GET /api/auth/me",
+            "DELETE /api/auth/me",
+            "POST /api/auth/approval-requests",
+            "PUT /api/settings/telegram",
+            "DELETE /api/settings/telegram",
+            "PATCH /api/settings/notification-channel",
+            "DELETE /api/fcm/tokens/{token}"
+    );
+
     enum Rule { PUBLIC, INTERNAL, ADMIN, USER }
 
     record Endpoint(HttpMethod method, String pattern, String handler) {
@@ -114,6 +127,13 @@ class SecurityRouteTableTest {
                         case ADMIN -> Outcome.FORBIDDEN;
                         case PUBLIC, USER -> Outcome.PASS;
                     });
+            check(mismatches, endpoint, "승인 전", req -> req.with(authentication(unapprovedToken())),
+                    switch (rule) {
+                        case INTERNAL -> Outcome.UNAUTHORIZED;
+                        case ADMIN -> Outcome.FORBIDDEN;
+                        case PUBLIC -> Outcome.PASS;
+                        case USER -> UNAPPROVED_ENDPOINTS.contains(endpoint.key()) ? Outcome.PASS : Outcome.FORBIDDEN;
+                    });
             if (rule == Rule.ADMIN) {
                 check(mismatches, endpoint, "ADMIN", req -> req.with(authentication(adminToken(UUID.randomUUID()))), Outcome.PASS);
             }
@@ -134,7 +154,7 @@ class SecurityRouteTableTest {
         Set<String> keys = new TreeSet<>();
         endpoints.forEach(e -> keys.add(e.key()));
 
-        assertThat(keys).containsAll(PUBLIC_ENDPOINTS);
+        assertThat(keys).containsAll(PUBLIC_ENDPOINTS).containsAll(UNAPPROVED_ENDPOINTS);
         assertThat(endpoints).extracting(Endpoint::expectedRule).contains(Rule.values());
     }
 
@@ -155,6 +175,12 @@ class SecurityRouteTableTest {
         check(mismatches, new Endpoint(HttpMethod.GET, "/no-api-prefix", "없음"), "익명", req -> req, Outcome.UNAUTHORIZED);
 
         assertThat(mismatches).isEmpty();
+    }
+
+    // JwtAuthFilter가 status가 ACTIVE가 아닌 AT에 붙이는 권한과 같은 인증
+    private static UsernamePasswordAuthenticationToken unapprovedToken() {
+        return new UsernamePasswordAuthenticationToken(UUID.randomUUID(), null,
+                List.of(new SimpleGrantedAuthority("ROLE_USER"), new SimpleGrantedAuthority(JwtAuthFilter.UNAPPROVED)));
     }
 
     // 인가를 통과했는지만 본다 — 통과하면 핸들러가 없는 슬라이스라 404(경로 없음)·405가 난다

@@ -13,6 +13,7 @@ import org.springframework.context.annotation.Import;
 import org.springframework.security.oauth2.jwt.JwtDecoder;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.dao.QueryTimeoutException;
 import org.springframework.security.oauth2.jwt.BadJwtException;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -124,6 +125,32 @@ class RootSecurityPolicyTest {
         mockMvc.perform(post("/api/auth/refresh").header("Authorization", EXPIRED)).andExpect(status().isUnauthorized());
         mockMvc.perform(post("/api/auth/refresh").header("Authorization", BLACKLISTED))
                 .andExpect(status().isUnauthorized()).andExpect(jsonPath("$.error").value("TOKEN_BLACKLISTED"));
+    }
+
+    // Redis 장애는 토큰 문제가 아니다 — 401이면 ui가 갱신 뒤 다시 401을 받아 전 사용자를 로그아웃시키므로 503으로 알린다
+    @Test
+    void blacklistUnavailable_returns503AndKeepsPublicRoutesOpen() throws Exception {
+        when(jwtDecoder.decode("valid")).thenReturn(jwt("valid", "jti-valid", Instant.now()));
+        when(tokenBlacklistPort.isJtiBlacklisted("jti-valid")).thenThrow(new QueryTimeoutException("redis"));
+
+        mockMvc.perform(get("/api/accounts/probe").header("Authorization", "Bearer valid"))
+                .andExpect(status().isServiceUnavailable()).andExpect(jsonPath("$.error").value("AUTH_UNAVAILABLE"));
+        mockMvc.perform(get("/api/meta").header("Authorization", "Bearer valid")).andExpect(status().isOk());
+    }
+
+    // 승인된(ACTIVE) AT만 일반 경로를 연다 — 대기·반려·상태 클레임 없는 AT는 승인 화면이 쓰는 경로만 쓴다
+    @Test
+    void onlyActiveUserReachesGeneralRoutes() throws Exception {
+        for (String userStatus : new String[]{"ACTIVE", "PENDING", "REJECTED", null}) {
+            Jwt.Builder token = Jwt.withTokenValue("at").header("alg", "ES256").subject(USER_ID.toString())
+                    .jti("jti-at").claim("role", "USER").issuedAt(Instant.now());
+            if (userStatus != null) token.claim("status", userStatus);
+            when(jwtDecoder.decode("at")).thenReturn(token.build());
+
+            mockMvc.perform(get("/api/accounts/probe").header("Authorization", "Bearer at"))
+                    .andExpect("ACTIVE".equals(userStatus) ? status().isOk() : status().isForbidden());
+            mockMvc.perform(get("/api/auth/me").header("Authorization", "Bearer at")).andExpect(status().isOk());
+        }
     }
 
     @Test

@@ -404,7 +404,7 @@ flows:
         lane: ui
         to: [user, web]
         title: 승인 대기 화면
-        desc: JWT를 발급받은 뒤 상태가 PENDING이면 /pending으로 보낸다. 화면은 /api/auth/me를 30초마다와 화면 복귀 시 조회해 상태 변경을 감지한다.
+        desc: JWT를 발급받은 뒤 상태가 PENDING이면 /pending으로 보낸다. 승인 전(PENDING·REJECTED) 토큰으로는 내 정보·재신청·텔레그램 연결·탈퇴 말고는 403이다. 화면은 /api/auth/me를 30초마다와 화면 복귀 시 조회해 상태 변경을 감지한다.
         code: [AuthController#me]
         cond: PENDING일 때
 
