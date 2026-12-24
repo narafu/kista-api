@@ -23,7 +23,7 @@ class TradingBatchShutdownCoordinatorTest {
         coordinator.stop();
 
         verify(events).publishEvent(argThat((Object e) -> e instanceof TradingErrorEvent t
-                && t.userId() == null && t.message().contains("수동 확인 필요")));
+                && t.message().contains("수동 확인 필요")));
     }
 
     @Test

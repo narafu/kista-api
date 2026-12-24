@@ -42,7 +42,7 @@ public class UserTradingDataEraseService {
                 failed = -1;
             }
             if (failed != 0) {
-                eventPublisher.publishEvent(new TradingErrorEvent(null,
+                eventPublisher.publishEvent(new TradingErrorEvent(
                         "탈퇴 사용자 증권사 미체결 취소 실패 — 증권사에서 수동 취소 필요 userId=" + userId + ", accountId=" + account.id()));
             }
         }

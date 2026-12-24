@@ -79,7 +79,7 @@ class TossCandleResponseTest {
         for (int p : DcaIndicator.SMA_PERIODS) {
             BigDecimal sma = switch (p) { case 20 -> last.sma20(); case 50 -> last.sma50(); case 120 -> last.sma120(); default -> last.sma200(); };
             String d = detail(new DcaCondition(DcaIndicator.SMA, DcaOperator.LTE, p, null), dcaCloses);
-            assertThat(d).contains("SMA(" + p + ") " + sma.toPlainString());
+            assertThat(d).contains("SMA(" + p + ") " + Currency.USD.display(sma));
         }
     }
 

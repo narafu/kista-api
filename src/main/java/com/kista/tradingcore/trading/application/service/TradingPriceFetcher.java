@@ -234,7 +234,7 @@ class TradingPriceFetcher {
 
     // 문구가 있으면 TradingErrorEvent 1건으로 묶어 발행 — 종목·계좌 수만큼 알림이 반복되는 것 방지
     private void publishAlert(List<String> parts) {
-        if (!parts.isEmpty()) eventPublisher.publishEvent(new TradingErrorEvent(null, String.join(", ", parts)));
+        if (!parts.isEmpty()) eventPublisher.publishEvent(new TradingErrorEvent(String.join(", ", parts)));
     }
 
     private static String names(Collection<StrategyTicker> tickers) {

@@ -1,5 +1,7 @@
 package com.kista.tradingcore.notify.adapter.out.gateway;
 
+import com.kista.tradingcore.trading.application.event.SeedShortageEvent;
+import com.kista.tradingcore.trading.application.event.TradingProblemEvent;
 import com.kista.shared.kernel.OrderDirection;
 import com.kista.tradingcore.trading.application.port.output.TradingUserProfilePort;
 import com.kista.tradingcore.trading.domain.model.TradingUserProfile;
@@ -20,18 +22,13 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 
-import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyBoolean;
-import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.argThat;
-import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 import com.kista.shared.kernel.StrategyType;
 
-// trading이 발행하는 관리자/사용자 알림 이벤트 7종이 TradingNotifyAdapter/TradingUserNotificationAdapter로 정확히 라우팅되는지 검증
+// trading이 발행하는 관리자/사용자 알림 이벤트가 TradingNotifyAdapter/TradingUserNotificationAdapter로 정확히 라우팅되는지 검증
 @ExtendWith(MockitoExtension.class)
 class TradingAlertNotifierTest {
 
@@ -49,32 +46,31 @@ class TradingAlertNotifierTest {
     }
 
     @Test
-    void onTradingError_adminPath_callsNotifyPortWhenUserIsNull() {
-        notifier().onTradingError(new TradingErrorEvent(null, "배치 오류"));
+    void onTradingError_관리자에게만_보낸다() {
+        notifier().onTradingError(new TradingErrorEvent("배치 오류"));
 
         verify(notifyAdapter).notifyError(argThat(e -> "배치 오류".equals(e.getMessage())));
-        verify(userNotificationAdapter, never()).notifyError(any(), any());
+        verifyNoInteractions(userNotificationAdapter);
     }
 
     @Test
-    void onTradingError_userPath_callsUserNotificationPortWhenUserPresent() {
+    void onTradingProblem_사용자에게만_보낸다() {
         when(userProfilePort.findByUserId(userId)).thenReturn(Optional.of(profile));
 
-        notifier().onTradingError(new TradingErrorEvent(userId, "사용자 매매 오류"));
+        notifier().onTradingProblem(new TradingProblemEvent(userId, "주문 건너뜀", "사유"));
 
-        verify(userNotificationAdapter).notifyError(eq(profile), argThat(e -> "사용자 매매 오류".equals(e.getMessage())));
-        verify(notifyAdapter, never()).notifyError(any());
+        verify(userNotificationAdapter).notifyProblem(profile, "주문 건너뜀", "사유");
+        verifyNoInteractions(notifyAdapter);
     }
 
     @Test
-    void onInsufficientBalance_adminPath_callsNotifyPortWithScalars() {
-        BigDecimal deposit = new BigDecimal("100.00");
+    void onSeedShortage_관리자에게만_보낸다() {
+        var event = new SeedShortageEvent(accountNickname, StrategyTicker.SOXL, new BigDecimal("100.00"), true);
 
-        notifier().onInsufficientBalance(new InsufficientBalanceEvent(null, accountId, accountNickname,
-                0, deposit, StrategyTicker.SOXL, null, 0, false, null));
+        notifier().onSeedShortage(event);
 
-        verify(notifyAdapter).notifyInsufficientBalance(0, deposit, StrategyTicker.SOXL);
-        verify(userNotificationAdapter, never()).notifyInsufficientBalance(any(), any(), any(), any(), anyInt(), anyBoolean(), any());
+        verify(notifyAdapter).notifySeedShortage(event);
+        verifyNoInteractions(userNotificationAdapter);
     }
 
     @Test
@@ -82,10 +78,10 @@ class TradingAlertNotifierTest {
         when(userProfilePort.findByUserId(userId)).thenReturn(Optional.of(profile));
 
         notifier().onInsufficientBalance(
-                new InsufficientBalanceEvent(userId, accountId, accountNickname, 0, null, StrategyTicker.SOXL, StrategyType.INFINITE, 0, false, OrderDirection.BUY));
+                new InsufficientBalanceEvent(userId, accountId, accountNickname, StrategyTicker.SOXL, StrategyType.INFINITE, 0, false, OrderDirection.BUY));
 
         verify(userNotificationAdapter).notifyInsufficientBalance(profile, accountNickname, StrategyType.INFINITE, StrategyTicker.SOXL, 0, false, OrderDirection.BUY);
-        verify(notifyAdapter, never()).notifyInsufficientBalance(anyInt(), any(), any());
+        verifyNoInteractions(notifyAdapter);
     }
 
     @Test
@@ -93,7 +89,7 @@ class TradingAlertNotifierTest {
         when(userProfilePort.findByUserId(userId)).thenReturn(Optional.of(profile));
 
         notifier().onInsufficientBalance(
-                new InsufficientBalanceEvent(userId, accountId, accountNickname, 0, null, StrategyTicker.SOXL, StrategyType.INFINITE, 2, true, OrderDirection.BUY));
+                new InsufficientBalanceEvent(userId, accountId, accountNickname, StrategyTicker.SOXL, StrategyType.INFINITE, 2, true, OrderDirection.BUY));
 
         verify(userNotificationAdapter).notifyInsufficientBalance(profile, accountNickname, StrategyType.INFINITE, StrategyTicker.SOXL, 2, true, OrderDirection.BUY);
     }
@@ -103,19 +99,9 @@ class TradingAlertNotifierTest {
         when(userProfilePort.findByUserId(userId)).thenReturn(Optional.of(profile));
 
         notifier().onInsufficientBalance(
-                new InsufficientBalanceEvent(userId, accountId, accountNickname, 0, null, StrategyTicker.SOXL, StrategyType.INFINITE, 1, false, OrderDirection.SELL));
+                new InsufficientBalanceEvent(userId, accountId, accountNickname, StrategyTicker.SOXL, StrategyType.INFINITE, 1, false, OrderDirection.SELL));
 
         verify(userNotificationAdapter).notifyInsufficientBalance(profile, accountNickname, StrategyType.INFINITE, StrategyTicker.SOXL, 1, false, OrderDirection.SELL);
-    }
-
-    @Test
-    void onInsufficientBalance_legacyEventWithoutDirection_treatedAsBuy() {
-        when(userProfilePort.findByUserId(userId)).thenReturn(Optional.of(profile));
-
-        notifier().onInsufficientBalance(
-                new InsufficientBalanceEvent(userId, accountId, accountNickname, 0, null, StrategyTicker.SOXL, StrategyType.INFINITE, 1, false, null));
-
-        verify(userNotificationAdapter).notifyInsufficientBalance(profile, accountNickname, StrategyType.INFINITE, StrategyTicker.SOXL, 1, false, OrderDirection.BUY);
     }
 
     @Test

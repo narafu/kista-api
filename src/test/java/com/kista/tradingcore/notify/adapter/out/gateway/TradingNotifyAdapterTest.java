@@ -1,5 +1,6 @@
 package com.kista.tradingcore.notify.adapter.out.gateway;
 
+import com.kista.tradingcore.trading.application.event.SeedShortageEvent;
 import com.kista.shared.kernel.AppErrorRaisedEvent;
 import com.kista.shared.platform.telegram.TelegramHttpClient;
 import com.kista.shared.platform.telegram.TelegramProperties;
@@ -52,14 +53,17 @@ class TradingNotifyAdapterTest {
     }
 
     @Test
-    @SuppressWarnings("unchecked")
-    void notifyInsufficientBalance_bodyContainsQuantityAndAmount() {
-        ArgumentCaptor<Object> bodyCaptor = ArgumentCaptor.forClass(Object.class);
-        adapter.notifyInsufficientBalance(3, new BigDecimal("12.34"), StrategyTicker.SOXL);
+    void notifySeedShortage_사이클을_시작한_경우와_멈춘_경우를_구분한다() {
+        TelegramHttpClient httpClient = mock(TelegramHttpClient.class);
+        TradingNotifyAdapter seedAdapter = new TradingNotifyAdapter(httpClient, PROPS, eventPublisher);
 
-        verify(restClient.post().uri(anyString())).body(bodyCaptor.capture());
-        String text = ((Map<String, String>) bodyCaptor.getValue()).get("text");
-        assertThat(text).contains("3주").contains("12.34").contains("SOXL");
+        seedAdapter.notifySeedShortage(new SeedShortageEvent("내 <계좌>", StrategyTicker.SOXL, new BigDecimal("1234.5"), true));
+        seedAdapter.notifySeedShortage(new SeedShortageEvent("내 <계좌>", StrategyTicker.SOXL, new BigDecimal("12.34"), false));
+
+        verify(httpClient).sendMessage("admin-chat",
+                "투자금 부족: [내 &lt;계좌&gt;] SOXL 다음 사이클 투자금 $1,234.50 — 최소 금액보다 적어 축소된 배수로 사이클을 시작했습니다.", "admin-token");
+        verify(httpClient).sendMessage("admin-chat",
+                "투자금 부족: [내 &lt;계좌&gt;] SOXL 다음 사이클 투자금 $12.34 — 1주도 살 수 없어 새 사이클을 열지 않고 전략을 일시정지했습니다.", "admin-token");
     }
 
     @Test

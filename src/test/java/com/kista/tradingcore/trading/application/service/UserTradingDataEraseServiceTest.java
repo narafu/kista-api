@@ -69,8 +69,8 @@ class UserTradingDataEraseServiceTest {
 
         eraser.cancelOpenOrders(userId);
 
-        verify(eventPublisher).publishEvent(argThat((Object ev) -> ev instanceof TradingErrorEvent t && t.userId() == null && t.message().contains(throwing.id().toString())));
-        verify(eventPublisher).publishEvent(argThat((Object ev) -> ev instanceof TradingErrorEvent t && t.userId() == null && t.message().contains(failing.id().toString())));
+        verify(eventPublisher).publishEvent(argThat((Object ev) -> ev instanceof TradingErrorEvent t && t.message().contains(throwing.id().toString())));
+        verify(eventPublisher).publishEvent(argThat((Object ev) -> ev instanceof TradingErrorEvent t && t.message().contains(failing.id().toString())));
     }
 
     // AFTER_COMMIT 콜백에서 호출되므로 아직 묶여 있는 재발행 트랜잭션에 합류하면 쓰기가 커밋되지 않는다 — 전파 속성을 잠근다

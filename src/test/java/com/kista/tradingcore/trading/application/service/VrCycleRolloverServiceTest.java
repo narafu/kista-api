@@ -1,5 +1,6 @@
 package com.kista.tradingcore.trading.application.service;
 
+import com.kista.tradingcore.trading.application.event.TradingProblemEvent;
 import com.kista.tradingcore.trading.adapter.out.persistence.CyclePositionStore;
 import com.kista.tradingcore.trading.adapter.out.persistence.StrategyStore;
 import com.kista.tradingcore.trading.adapter.out.persistence.StrategyCycleStore;
@@ -30,7 +31,6 @@ import java.time.LocalDate;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicReference;
-import java.util.Objects;
 import java.util.List;
 
 import static com.kista.tradingcore.support.TradingFixtures.aStrategy;
@@ -525,9 +525,8 @@ class VrCycleRolloverServiceTest {
         service.rollIfDue(ctx, CLOSING_PRICE, today);
 
         verify(cycleSnapshotCreator, never()).rolloverVrCycle(any(), any(), any(), any());
-        verify(eventPublisher).publishEvent(argThat((Object ev) -> ev instanceof TradingErrorEvent tee
-                && tee.userId() == null)); // 관리자 알림
-        verify(eventPublisher).publishEvent(argThat((Object ev) -> ev instanceof TradingErrorEvent tee
+        verify(eventPublisher).publishEvent(any(TradingErrorEvent.class)); // 관리자 알림
+        verify(eventPublisher).publishEvent(argThat((Object ev) -> ev instanceof TradingProblemEvent tee
                 && USER.userId().equals(tee.userId()))); // 사용자 알림
     }
 
@@ -583,7 +582,7 @@ class VrCycleRolloverServiceTest {
                 eq(new CycleSnapshotCreator.VrCycleStart(
                 STRATEGY_ID, STRATEGY_VERSION_ID, expectedNewCycleBalance, CLOSING_PRICE,
                 new BigDecimal("200.00"), 10, new BigDecimal("0.75"), 2L, today))); // 램프 주수 0 + 주기 2
-        verify(eventPublisher, never()).publishEvent(argThat((Object ev) -> ev instanceof TradingErrorEvent tee
+        verify(eventPublisher, never()).publishEvent(argThat((Object ev) -> ev instanceof TradingProblemEvent tee
                 && USER.userId().equals(tee.userId())));
     }
 
@@ -630,9 +629,8 @@ class VrCycleRolloverServiceTest {
         service.rollIfDue(ctx, CLOSING_PRICE, today);
 
         verify(cycleSnapshotCreator, never()).rolloverVrCycle(any(), any(), any(), any());
-        verify(eventPublisher).publishEvent(argThat((Object ev) -> ev instanceof TradingErrorEvent tee
-                && tee.userId() == null));
-        verify(eventPublisher).publishEvent(argThat((Object ev) -> ev instanceof TradingErrorEvent tee
+        verify(eventPublisher).publishEvent(any(TradingErrorEvent.class));
+        verify(eventPublisher).publishEvent(argThat((Object ev) -> ev instanceof TradingProblemEvent tee
                 && USER.userId().equals(tee.userId())));
     }
 
@@ -645,8 +643,8 @@ class VrCycleRolloverServiceTest {
         for (int day = 0; day < 3; day++) service.rollIfDue(ctx, CLOSING_PRICE, due.plusDays(day));
 
         verify(cyclePositionStore, times(3)).findLatestOne(CYCLE_ID); // 매일 재판정
-        assertThat(errorMessages(null)).hasSize(1);
-        assertThat(errorMessages(USER_ID)).hasSize(1);
+        assertThat(adminMessages()).hasSize(1);
+        assertThat(userProblems()).hasSize(1);
     }
 
     @Test
@@ -656,7 +654,7 @@ class VrCycleRolloverServiceTest {
 
         service.rollIfDue(ctx, CLOSING_PRICE, CYCLE_START.plusWeeks(4).plusDays(2));
 
-        assertThat(errorMessages(USER_ID)).hasSize(1);
+        assertThat(userProblems()).hasSize(1);
     }
 
     @Test
@@ -672,11 +670,14 @@ class VrCycleRolloverServiceTest {
         service.rollIfDue(ctx, CLOSING_PRICE, due.plusDays(1));
 
         verify(cycleSnapshotCreator, never()).rolloverVrCycle(any(), any(), any(), any());
-        assertThat(errorMessages(null)).hasSize(2).allMatch(m -> m.contains(STRATEGY_ID.toString())); // 관리자 문구는 strategyId 유지
+        assertThat(adminMessages()).hasSize(2).allMatch(m -> m.contains(STRATEGY_ID.toString())); // 관리자 문구는 strategyId 유지
         // 사용자 문구는 계좌 별칭·종목으로 알아보게 하고 UUID를 내보내지 않는다
-        assertThat(errorMessages(USER_ID)).containsExactly(
-                "[" + ACCOUNT.nickname() + "] TQQQ VR: 인출 금액이 예수금보다 커서 다음 주기로 넘어가지 못했습니다. 인출 금액을 조정해 주세요.",
-                "[" + ACCOUNT.nickname() + "] TQQQ VR: 다음 주기 목표 평가금(V)이 0 이하로 계산돼 다음 주기로 넘어가지 못했습니다. 설정을 조정해 주세요.");
+        String target = "[" + ACCOUNT.nickname() + " TQQQ 밸류리밸런싱] ";
+        assertThat(userProblems()).containsExactly(
+                new TradingProblemEvent(USER_ID, "사이클 전환 보류",
+                        target + "인출 금액이 예수금보다 커서 다음 주기로 넘어가지 못했습니다. 인출 금액을 조정해 주세요."),
+                new TradingProblemEvent(USER_ID, "사이클 전환 보류",
+                        target + "다음 주기 목표 평가금(V)이 0 이하로 계산돼 다음 주기로 넘어가지 못했습니다. 설정을 조정해 주세요."));
     }
 
     // 4주 주기, 램프 미개입 — recurringAmount만 다르다
@@ -691,14 +692,18 @@ class VrCycleRolloverServiceTest {
         when(cyclePositionStore.findLatestOne(CYCLE_ID)).thenReturn(Optional.of(position(balance)));
     }
 
-    // 발행된 오류 알림 문구 — userId가 null이면 관리자용
-    private List<String> errorMessages(UUID userId) {
+    private List<String> adminMessages() {
+        return published(TradingErrorEvent.class).stream().map(TradingErrorEvent::message).toList();
+    }
+
+    private List<TradingProblemEvent> userProblems() {
+        return published(TradingProblemEvent.class);
+    }
+
+    private <T> List<T> published(Class<T> type) {
         ArgumentCaptor<Object> events = ArgumentCaptor.forClass(Object.class);
         verify(eventPublisher, atLeast(0)).publishEvent(events.capture());
-        return events.getAllValues().stream()
-                .filter(TradingErrorEvent.class::isInstance).map(TradingErrorEvent.class::cast)
-                .filter(e -> Objects.equals(e.userId(), userId))
-                .map(TradingErrorEvent::message).toList();
+        return events.getAllValues().stream().filter(type::isInstance).map(type::cast).toList();
     }
 
     @Test
@@ -711,8 +716,7 @@ class VrCycleRolloverServiceTest {
         service.rollIfDue(ctx, null, today);
 
         verify(cycleSnapshotCreator, never()).rolloverVrCycle(any(), any(), any(), any());
-        verify(eventPublisher).publishEvent(argThat((Object ev) -> ev instanceof TradingErrorEvent tee
-                && tee.userId() == null));
+        verify(eventPublisher).publishEvent(any(TradingErrorEvent.class));
     }
 
     @Test
@@ -726,8 +730,7 @@ class VrCycleRolloverServiceTest {
         service.rollIfDue(ctx, CLOSING_PRICE, today);
 
         verify(cycleSnapshotCreator, never()).rolloverVrCycle(any(), any(), any(), any());
-        verify(eventPublisher, times(1)).publishEvent(argThat((Object ev) -> ev instanceof TradingErrorEvent tee
-                && tee.userId() == null));
+        verify(eventPublisher, times(1)).publishEvent(any(TradingErrorEvent.class));
     }
 
     @Test
@@ -740,8 +743,7 @@ class VrCycleRolloverServiceTest {
         service.rollIfDue(ctx, CLOSING_PRICE, today);
 
         verify(cycleSnapshotCreator, never()).rolloverVrCycle(any(), any(), any(), any());
-        verify(eventPublisher).publishEvent(argThat((Object ev) -> ev instanceof TradingErrorEvent tee
-                && tee.userId() == null));
+        verify(eventPublisher).publishEvent(any(TradingErrorEvent.class));
     }
 
     @Test

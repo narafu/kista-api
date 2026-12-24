@@ -2,10 +2,8 @@ package com.kista.tradingcore.notify.adapter.out.gateway;
 
 import com.kista.tradingcore.support.TradingFixtures;
 import com.kista.shared.kernel.Broker;
-import com.kista.shared.kernel.Currency;
 import com.kista.shared.kernel.DcaSkipReason;
 import com.kista.shared.kernel.OrderDirection;
-import com.kista.tradingcore.trading.domain.model.CycleRestartPolicy;
 import com.kista.shared.kernel.StrategyTicker;
 import com.kista.shared.kernel.StrategyType;
 import com.kista.shared.kernel.UserPushNotificationRequestedEvent;
@@ -14,7 +12,7 @@ import com.kista.tradingcore.account.application.event.ApiKeyExpiringEvent;
 import com.kista.tradingcore.trading.application.event.DcaRoundSkippedEvent;
 import com.kista.tradingcore.trading.application.event.PreOpenShortageWarningEvent;
 import com.kista.tradingcore.trading.domain.model.OrderPreviewWarning;
-import com.kista.tradingcore.trading.application.event.TradingErrorEvent;
+import com.kista.tradingcore.trading.application.event.TradingProblemEvent;
 import com.kista.tradingcore.trading.application.port.output.TradingUserProfilePort;
 import com.kista.tradingcore.trading.domain.model.TradingReport;
 import com.kista.tradingcore.trading.domain.model.TradingUserProfile;
@@ -70,9 +68,9 @@ class NotificationMessageSnapshotTest {
                 StrategyType.INFINITE, StrategyTicker.SOXL, new BigDecimal("1234.5"), new BigDecimal("0.1234"))));
         assertSent("""
                 <b>매매 결산[2026-11-14]</b> — 내 &lt;계좌&gt; &amp; 1
-                [INFINITE] SOXL 매수: $1234.50 | 매도: $0.12""", "매매 결산", """
+                SOXL 무한매수법 매수: $1,234.50 | 매도: $0.12""", "매매 결산", """
                 매매 결산[2026-11-14] — 내 <계좌> & 1
-                [INFINITE] SOXL 매수: $1234.50 | 매도: $0.12""");
+                SOXL 무한매수법 매수: $1,234.50 | 매도: $0.12""");
     }
 
     @Test
@@ -81,10 +79,10 @@ class NotificationMessageSnapshotTest {
         send(a -> a.notifyCycleCompleted(PROFILE, NICK, StrategyType.VR, StrategyTicker.TQQQ, TradingFixtures.REINVEST_NONE));
         assertSent("""
                 🔄 <b>사이클 종료</b> — 내 &lt;계좌&gt; &amp; 1
-                [VR] TQQQ 사이클이 완료되었습니다.
+                TQQQ 밸류리밸런싱 사이클이 완료되었습니다.
                 다음 사이클 정책: 재투자 0%""", "사이클 종료", """
                 🔄 사이클 종료 — 내 <계좌> & 1
-                [VR] TQQQ 사이클이 완료되었습니다.
+                TQQQ 밸류리밸런싱 사이클이 완료되었습니다.
                 다음 사이클 정책: 재투자 0%""");
     }
 
@@ -94,11 +92,11 @@ class NotificationMessageSnapshotTest {
         send(a -> a.notifyNewCycleStarted(PROFILE, NICK, StrategyType.INFINITE, StrategyTicker.SOXL, new BigDecimal("1234.5")));
         assertSent("""
                 🚀 <b>새 사이클 시작</b> — 내 &lt;계좌&gt; &amp; 1
-                [INFINITE] SOXL 사이클이 시작되었습니다.
-                투자금: $1234.50""", "새 사이클 시작", """
+                SOXL 무한매수법 사이클이 시작되었습니다.
+                투자금: $1,234.50""", "새 사이클 시작", """
                 🚀 새 사이클 시작 — 내 <계좌> & 1
-                [INFINITE] SOXL 사이클이 시작되었습니다.
-                투자금: $1234.50""");
+                SOXL 무한매수법 사이클이 시작되었습니다.
+                투자금: $1,234.50""");
     }
 
     @Test
@@ -108,10 +106,10 @@ class NotificationMessageSnapshotTest {
                 new BigDecimal("12.5"), new BigDecimal("30.126")));
         assertSent("""
                 ⏸️ <b>전략 자동 일시정지</b> — 내 &lt;계좌&gt; &amp; 1
-                [INFINITE] SOXL 다음 사이클 투자금 $12.50가 1주 가격 $30.13보다 작아 새 사이클을 열지 않았습니다.
+                SOXL 무한매수법 다음 사이클 투자금 $12.50가 1주 가격 $30.13보다 작아 새 사이클을 열지 않았습니다.
                 재개해도 매수할 수 없으니 전략을 삭제하고 충분한 투자금으로 다시 등록해 주세요.""", "전략 자동 일시정지", """
                 ⏸️ 전략 자동 일시정지 — 내 <계좌> & 1
-                [INFINITE] SOXL 다음 사이클 투자금 $12.50가 1주 가격 $30.13보다 작아 새 사이클을 열지 않았습니다.
+                SOXL 무한매수법 다음 사이클 투자금 $12.50가 1주 가격 $30.13보다 작아 새 사이클을 열지 않았습니다.
                 재개해도 매수할 수 없으니 전략을 삭제하고 충분한 투자금으로 다시 등록해 주세요.""");
     }
 
@@ -121,11 +119,11 @@ class NotificationMessageSnapshotTest {
         send(a -> a.notifyCycleRotationFailed(PROFILE, NICK, StrategyType.INFINITE, StrategyTicker.SOXL));
         // 다른 알림처럼 줄마다 나눠 이어 둘째·셋째 줄 앞에 공백이 없다
         assertSent("⏸️ <b>전략 자동 일시정지</b> — 내 &lt;계좌&gt; &amp; 1\n"
-                + "[INFINITE] SOXL 사이클은 정상 종료됐지만 다음 사이클을 여는 중 오류가 나 전략을 일시정지했습니다.\n"
+                + "SOXL 무한매수법 사이클은 정상 종료됐지만 다음 사이클을 여는 중 오류가 나 전략을 일시정지했습니다.\n"
                 + "재개하면 새 사이클 시작을 다시 시도합니다(남은 원장이 1주 가격보다 작으면 재개되지 않습니다).",
                 "전략 자동 일시정지",
                 "⏸️ 전략 자동 일시정지 — 내 <계좌> & 1\n"
-                + "[INFINITE] SOXL 사이클은 정상 종료됐지만 다음 사이클을 여는 중 오류가 나 전략을 일시정지했습니다.\n"
+                + "SOXL 무한매수법 사이클은 정상 종료됐지만 다음 사이클을 여는 중 오류가 나 전략을 일시정지했습니다.\n"
                 + "재개하면 새 사이클 시작을 다시 시도합니다(남은 원장이 1주 가격보다 작으면 재개되지 않습니다).");
     }
 
@@ -133,46 +131,46 @@ class NotificationMessageSnapshotTest {
     @DisplayName("notifyInsufficientBalance — SELL 거절(판매 가능 수량 부족), 일부 접수")
     void notifyInsufficientBalanceSell() {
         send(a -> a.notifyInsufficientBalance(PROFILE, NICK, StrategyType.INFINITE, StrategyTicker.SOXL, 2, true, OrderDirection.SELL));
-        assertSent("⚠️ <b>증권사 판매 가능 수량 부족</b> — 내 &lt;계좌&gt; &amp; 1 SOXL INFINITE 매도 2건 실패 (일부 접수). 보유 수량 확인 바랍니다.",
+        assertSent("⚠️ <b>증권사 판매 가능 수량 부족</b> — 내 &lt;계좌&gt; &amp; 1 SOXL 무한매수법 매도 2건 실패 (일부 접수). 보유 수량 확인 바랍니다.",
                 "보유 수량 부족",
-                "⚠️ 증권사 판매 가능 수량 부족 — 내 <계좌> & 1 SOXL INFINITE 매도 2건 실패 (일부 접수). 보유 수량 확인 바랍니다.");
+                "⚠️ 증권사 판매 가능 수량 부족 — 내 <계좌> & 1 SOXL 무한매수법 매도 2건 실패 (일부 접수). 보유 수량 확인 바랍니다.");
     }
 
     @Test
     @DisplayName("notifyInsufficientBalance — BUY 증권사 거절(주문 가능 금액 부족), 전부 실패")
     void notifyInsufficientBalanceBuyBroker() {
         send(a -> a.notifyInsufficientBalance(PROFILE, NICK, StrategyType.INFINITE, StrategyTicker.SOXL, 3, false, OrderDirection.BUY));
-        assertSent("⚠️ <b>증권사 주문 가능 금액 부족</b> — 내 &lt;계좌&gt; &amp; 1 SOXL INFINITE 매수 3건 실패. 예수금 확인 바랍니다.",
+        assertSent("⚠️ <b>증권사 주문 가능 금액 부족</b> — 내 &lt;계좌&gt; &amp; 1 SOXL 무한매수법 매수 3건 실패. 예수금 확인 바랍니다.",
                 "예수금 부족",
-                "⚠️ 증권사 주문 가능 금액 부족 — 내 <계좌> & 1 SOXL INFINITE 매수 3건 실패. 예수금 확인 바랍니다.");
+                "⚠️ 증권사 주문 가능 금액 부족 — 내 <계좌> & 1 SOXL 무한매수법 매수 3건 실패. 예수금 확인 바랍니다.");
     }
 
     @Test
     @DisplayName("notifyInsufficientBalance — BUY 증권사 거절, 일부 접수")
     void notifyInsufficientBalanceBuyBrokerPartial() {
         send(a -> a.notifyInsufficientBalance(PROFILE, NICK, StrategyType.INFINITE, StrategyTicker.SOXL, 1, true, OrderDirection.BUY));
-        assertSent("⚠️ <b>증권사 주문 가능 금액 부족</b> — 내 &lt;계좌&gt; &amp; 1 SOXL INFINITE 매수 1건 실패 (일부 접수). 예수금 확인 바랍니다.",
+        assertSent("⚠️ <b>증권사 주문 가능 금액 부족</b> — 내 &lt;계좌&gt; &amp; 1 SOXL 무한매수법 매수 1건 실패 (일부 접수). 예수금 확인 바랍니다.",
                 "예수금 부족",
-                "⚠️ 증권사 주문 가능 금액 부족 — 내 <계좌> & 1 SOXL INFINITE 매수 1건 실패 (일부 접수). 예수금 확인 바랍니다.");
+                "⚠️ 증권사 주문 가능 금액 부족 — 내 <계좌> & 1 SOXL 무한매수법 매수 1건 실패 (일부 접수). 예수금 확인 바랍니다.");
     }
 
     @Test
     @DisplayName("notifyInsufficientBalance — 전략 원장 상한 거절(failedCount=0)")
     void notifyInsufficientBalanceLedgerCap() {
         send(a -> a.notifyInsufficientBalance(PROFILE, NICK, StrategyType.INFINITE, StrategyTicker.SOXL, 0, false, OrderDirection.BUY));
-        assertSent("⚠️ <b>전략 원장 예수금 부족</b> — 내 &lt;계좌&gt; &amp; 1 SOXL INFINITE 오늘 매수 주문을 내지 않았습니다.",
+        assertSent("⚠️ <b>전략 원장 예수금 부족</b> — 내 &lt;계좌&gt; &amp; 1 SOXL 무한매수법 오늘 매수 주문을 내지 않았습니다.",
                 "예수금 부족",
-                "⚠️ 전략 원장 예수금 부족 — 내 <계좌> & 1 SOXL INFINITE 오늘 매수 주문을 내지 않았습니다.");
+                "⚠️ 전략 원장 예수금 부족 — 내 <계좌> & 1 SOXL 무한매수법 오늘 매수 주문을 내지 않았습니다.");
     }
 
     @Test
-    @DisplayName("TradingErrorEvent(userId 있음) → TradingAlertNotifier → notifyError — 매매 오류 발생 사용자 템플릿")
+    @DisplayName("TradingProblemEvent → TradingAlertNotifier → notifyProblem — 매매 문제 사용자 템플릿")
     void tradingErrorEventToUserNotifyError() {
         TradingUserProfilePort profilePort = mock(TradingUserProfilePort.class);
         when(profilePort.findByUserId(USER_ID)).thenReturn(Optional.of(PROFILE));
         TradingAlertNotifier notifier = new TradingAlertNotifier(mock(TradingNotifyAdapter.class), adapter, profilePort);
 
-        notifier.onTradingError(new TradingErrorEvent(USER_ID, "주문 실패 <코드 & 1>"));
+        notifier.onTradingProblem(new TradingProblemEvent(USER_ID, "매매 오류 발생", "주문 실패 <코드 & 1>"));
 
         assertSent("⚠️ <b>매매 오류 발생</b>\n주문 실패 &lt;코드 &amp; 1&gt;", "매매 오류 발생",
                 "⚠️ 매매 오류 발생\n주문 실패 <코드 & 1>");
@@ -204,12 +202,12 @@ class NotificationMessageSnapshotTest {
                 ⚠️ <b>개장 전 부족 경고</b> — 내 &lt;계좌&gt; &amp; 1
                 오늘 밤 개장 배치(거래일 2026-12-15) 주문을 미리 계산해 보니 부족합니다.
                 • 계좌: 계좌 예수금 $100.00로는 매수 $250.00를 다 접수할 수 없습니다.
-                • TQQQ VR: 판매 가능 수량 3주로는 매도 5주를 다 접수할 수 없습니다.
+                • TQQQ 밸류리밸런싱: 판매 가능 수량 3주로는 매도 5주를 다 접수할 수 없습니다.
                 개장 전에 예수금·보유 수량 확인 바랍니다.""", "개장 전 부족 경고", """
                 ⚠️ 개장 전 부족 경고 — 내 <계좌> & 1
                 오늘 밤 개장 배치(거래일 2026-12-15) 주문을 미리 계산해 보니 부족합니다.
                 • 계좌: 계좌 예수금 $100.00로는 매수 $250.00를 다 접수할 수 없습니다.
-                • TQQQ VR: 판매 가능 수량 3주로는 매도 5주를 다 접수할 수 없습니다.
+                • TQQQ 밸류리밸런싱: 판매 가능 수량 3주로는 매도 5주를 다 접수할 수 없습니다.
                 개장 전에 예수금·보유 수량 확인 바랍니다.""");
     }
 

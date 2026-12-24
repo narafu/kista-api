@@ -1,6 +1,8 @@
 package com.kista.tradingcore.trading.application.service;
 
 import org.springframework.transaction.support.TransactionOperations;
+import com.kista.tradingcore.trading.application.event.TradingProblemEvent;
+import com.kista.tradingcore.trading.application.event.TradingErrorEvent;
 import com.kista.tradingcore.trading.adapter.out.persistence.StrategyCycleStore;
 import com.kista.tradingcore.trading.adapter.out.persistence.StrategyStore;
 import com.kista.tradingcore.matching.domain.strategy.DcaInput;
@@ -47,6 +49,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 
+import static org.mockito.Mockito.doThrow;
 import static com.kista.tradingcore.support.TradingFixtures.aStrategy;
 import static com.kista.tradingcore.support.TradingFixtures.aStrategyCycle;
 import static com.kista.tradingcore.support.TradingFixtures.anOrder;
@@ -216,7 +219,7 @@ class TradingCandidatePlannerDcaTest {
         verify(orderPlanner, never()).savePlannedOrders(any(), any(), any());
         // 회차가 이력 없이 사라지지 않게 규칙 단위 skip으로 남긴다 — 일반 잔고 부족 알림과 중복 발행하지 않는다
         verify(recorder).recordSkipped(ctx, DAY, KEY, OrderDirection.BUY, DcaSkipReason.INSUFFICIENT_BALANCE,
-                "매수 합계 필요 274.44(기준가의 105%) > 가용 100.00", REFERENCE);
+                "매수 합계 필요 $274.44(기준가의 105%) > 가용 $100.00", REFERENCE);
         verify(publisher, never()).publishEvent(any(InsufficientBalanceEvent.class));
     }
 
@@ -284,5 +287,32 @@ class TradingCandidatePlannerDcaTest {
         StrategyStore strategyStore = mock(StrategyStore.class);
         when(strategyStore.lockIfActive(any())).thenReturn(true);
         return strategyStore;
+    }
+
+    @Test
+    void DCA_주문은_저장됐고_이력_기록만_실패하면_관리자에게만_알린다() throws Exception {
+        stubLedgerDeposit("1000");
+        Order saved = anOrder().strategyCycleId(ctx.currentCycle().id()).tradeDate(DAY).orderLeg("DCA_" + KEY)
+                .quantity(BigDecimal.ONE).price(new BigDecimal("91.48")).build();
+        when(orderStore.findPlannedOrPlacedByCycleAndDate(ctx.currentCycle().id(), DAY)).thenReturn(List.of(), List.of(saved));
+        doThrow(new IllegalStateException("이력 저장 실패")).when(recorder).recordOrdered(any(), any(), any(), any(), any());
+
+        planner.saveAllocatedOrders(List.of(candidate()), DAY);
+
+        verify(publisher).publishEvent(new TradingErrorEvent("이력 저장 실패"));
+        verify(publisher, never()).publishEvent(any(TradingProblemEvent.class));
+    }
+
+    @Test
+    void DCA_주문이_빠졌는데_기록이_실패하면_사용자에게도_주문_건너뜀을_알린다() throws Exception {
+        stubLedgerDeposit("100");
+        when(orderStore.findPlannedOrPlacedByCycleAndDate(ctx.currentCycle().id(), DAY)).thenReturn(List.of());
+        doThrow(new IllegalStateException("이력 저장 실패")).when(recorder).recordSkipped(any(), any(), any(), any(), any(), any(), any());
+
+        planner.saveAllocatedOrders(List.of(candidate()), DAY);
+
+        verify(publisher).publishEvent(new TradingErrorEvent("이력 저장 실패"));
+        verify(publisher).publishEvent(new TradingProblemEvent(ctx.userProfile().userId(), "주문 건너뜀",
+                "[%s UPRO 적립식 분할매매] 이번 DCA 주문 1건을 내지 않았습니다.".formatted(ctx.account().nickname())));
     }
 }

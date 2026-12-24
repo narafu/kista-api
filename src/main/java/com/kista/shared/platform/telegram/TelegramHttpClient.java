@@ -12,6 +12,7 @@ import org.springframework.web.client.RestClientResponseException;
 
 import java.net.SocketTimeoutException;
 import java.time.Duration;
+import java.util.Arrays;
 import java.util.Map;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -45,24 +46,24 @@ public class TelegramHttpClient {
         return text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;");
     }
 
-    // 관리자 오류 알림 본문 — 자른 나머지는 AppErrorRaisedEvent로 app_error_logs에 남으므로 그 위치를 함께 알린다
-    public static String adminErrorText(@Nullable String message) {
-        return "<b>⚠️ 관리자 알림</b>\n" + escapeHtml(truncate(message, ", 전체는 오류 로그"));
+    // HTML 본문 조립 — 문자열 인자는 항상 이스케이프하므로 호출부는 원문을 넘긴다(미리 이스케이프하면 두 번 바뀐다)
+    public static String html(String template, Object... args) {
+        return template.formatted(Arrays.stream(args).map(arg -> arg instanceof String s ? escapeHtml(s) : arg).toArray());
     }
 
-    // 사용자에게 보내는 오류 본문 — 사용자는 오류 로그를 볼 수 없어 생략 길이만 적는다
-    public static String userErrorText(@Nullable String message) {
-        return escapeHtml(truncate(message, ""));
+    // 관리자 오류 알림 본문 — 자른 나머지는 AppErrorRaisedEvent로 app_error_logs에 남으므로 그 위치를 함께 알린다
+    public static String adminErrorText(@Nullable String message) {
+        return "<b>⚠️ 관리자 알림</b>\n" + escapeHtml(truncate(message));
     }
 
     // 외부 API 오류는 응답 본문 전체가 예외 메시지에 들어와 수천~만 자가 된다(Spring 7은 본문을 자르지 않는다).
     // 텔레그램 한도(4,096자, 이스케이프 뒤)를 넘으면 발송 자체가 실패해 알림이 사라지므로 앞부분만 보낸다
-    private static @Nullable String truncate(@Nullable String message, String omittedNote) {
+    private static @Nullable String truncate(@Nullable String message) {
         if (message == null || message.length() <= MAX_ERROR_MESSAGE_LENGTH) return message;
         // 이모지 한가운데(서로게이트 쌍)를 자르면 깨진 문자가 남는다 — 그 글자째 뺀다
         int end = Character.isHighSurrogate(message.charAt(MAX_ERROR_MESSAGE_LENGTH - 1))
                 ? MAX_ERROR_MESSAGE_LENGTH - 1 : MAX_ERROR_MESSAGE_LENGTH;
-        return message.substring(0, end) + "…(" + (message.length() - end) + "자 생략" + omittedNote + ")";
+        return message.substring(0, end) + "…(" + (message.length() - end) + "자 생략, 전체는 오류 로그)";
     }
 
     // HTML 본문을 평문으로 — 태그를 지우고 엔티티를 되돌린다(&amp;는 마지막에 — 이중 해제 방지). HTML을 렌더링하지 않는 FCM도 쓴다

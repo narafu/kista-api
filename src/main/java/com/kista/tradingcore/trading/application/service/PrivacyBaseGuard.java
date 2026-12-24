@@ -35,7 +35,7 @@ class PrivacyBaseGuard {
         if (base == null) {
             // 기준표가 없으면 그날 PRIVACY 주문이 통째로 빠진다 — 개장 배치에서 알면 마감 전에 채울 수 있다
             if (required) {
-                eventPublisher.publishEvent(new TradingErrorEvent(null,
+                eventPublisher.publishEvent(new TradingErrorEvent(
                         "[PRIVACY] " + batchLabel + " 기준 매매표 없음 — 신규 PRIVACY 주문 생성 skip (거래일 " + tradeDate + ")"));
             }
             return null;
@@ -43,13 +43,13 @@ class PrivacyBaseGuard {
         try {
             PrivacyTradeValidationReport report = validationService.inspect(base);
             if (!report.hasIssues()) return base;
-            eventPublisher.publishEvent(new TradingErrorEvent(null,
+            eventPublisher.publishEvent(new TradingErrorEvent(
                     "[PRIVACY] " + batchLabel + " 장전 가드 발동 — 기준 매매표 이상으로 신규 PRIVACY 주문 생성 skip (거래일 " + tradeDate + "): "
                             + report.summary()));
         } catch (RuntimeException e) {
             // 점검 자체가 실패하면 안전하게 차단(fail-closed)
             log.error("PRIVACY 기준 매매표 점검 실패: batchLabel={}, tradeDate={}", batchLabel, tradeDate, e);
-            eventPublisher.publishEvent(new TradingErrorEvent(null,
+            eventPublisher.publishEvent(new TradingErrorEvent(
                     "[PRIVACY] " + batchLabel + " 기준 매매표 점검 실패 — 신규 PRIVACY 주문 생성 skip (거래일 " + tradeDate + "): " + e.getMessage()));
         }
         return null;
@@ -67,7 +67,7 @@ class PrivacyBaseGuard {
                 .map(Currency.USD::display)
                 .collect(Collectors.joining(", "));
         if (lowPrices.isEmpty()) return;
-        eventPublisher.publishEvent(new TradingErrorEvent(null,
+        eventPublisher.publishEvent(new TradingErrorEvent(
                 "[PRIVACY] 기준 매매표 매도가 확인 필요 (거래일 " + tradeDate + "): " + lowPrices
                         + " — 전일 종가 " + Currency.USD.display(prevClose) + "보다 "
                         + SELL_PRICE_ALERT_RATIO.movePointRight(2).toPlainString() + "% 넘게 낮습니다. 주문은 막지 않았습니다."));

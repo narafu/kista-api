@@ -1,5 +1,6 @@
 package com.kista.tradingcore.trading.application.service;
 
+import com.kista.tradingcore.trading.application.event.TradingProblemEvent;
 import static org.mockito.Mockito.doThrow;
 import com.kista.tradingcore.trading.adapter.out.persistence.TradingBatchRunStore;
 import com.kista.shared.kernel.OrderDirection;
@@ -363,7 +364,7 @@ class CloseReportEquivalenceIT {
     }
 
     // (a) PRIVACY 기준표가 장전 가드(MISSING_SELL)로 비워지는 날 — 선접수 SELL 100주 전량 체결로 청산 → 재투자 0% 로테이션.
-    // 리포트도 기준표를 같은 가드(알림 없이)로 점검해 null로 보므로 로테이션 최소금액 미달(InsufficientBalanceEvent)은 나오지 않는다. 가드 알림은 접수 때 1회만
+    // 리포트도 기준표를 같은 가드(알림 없이)로 점검해 null로 보므로 로테이션 최소금액 미달(SeedShortageEvent)은 나오지 않는다. 가드 알림은 접수 때 1회만
     @Test
     void a_privacy_기준표_차단일_로테이션() throws Exception {
         privacyBase = privacyBase(false, "100000"); // 보유 중인데 SELL 없음 → 가드가 null, 최소금액 = 100000/2
@@ -387,7 +388,7 @@ class CloseReportEquivalenceIT {
                         "s0 c0 AT_CLOSE SELL LOC PRIVACY_SELL_01 price=21 qty=100 FILLED filled=100@21 submitted=true"),
                 with(MARKET_CLOSE,
                         "AppErrorRaisedEvent AppErrorRaisedEvent[errorType=RuntimeException, message=" + guard,
-                        "TradingErrorEvent admin " + guard,
+                        "TradingErrorEvent " + guard,
                         "CycleCompletedEvent CycleCompletedEvent[userId=<id>, accountId=<id>, accountNickname=동등성IT, strategyType=PRIVACY, ticker=SOXL, cycleRestart=CycleRestartPolicy[autoStart=true, reinvestPercent=0]]",
                         "NewCycleStartedEvent NewCycleStartedEvent[userId=<id>, accountId=<id>, accountNickname=동등성IT, strategyType=PRIVACY, ticker=SOXL, initialDeposit=7100.00]",
                         "TradingReportReadyEvent bought=0 sold=2100.00 legs=1",
@@ -568,8 +569,8 @@ class CloseReportEquivalenceIT {
                 .map(o -> o.replaceAll(" (FILLED|PARTIALLY_FILLED) filled=\\S+ submitted=true", " PLANNED filled=null@null submitted=false")).toList();
         List<String> placementErrors = List.of(
                 "AppErrorRaisedEvent AppErrorRaisedEvent[errorType=RuntimeException, message=주입된 접수 실패",
-                "TradingErrorEvent admin 주입된 접수 실패",
-                "TradingErrorEvent user [동등성IT SOXL] 증권사 접수 단계에서 오류가 발생했습니다. 관리자가 확인 중입니다.",
+                "TradingErrorEvent 주입된 접수 실패",
+                "TradingProblemEvent 매매 오류 발생 [동등성IT SOXL 무한매수법] 증권사 접수 단계에서 오류가 발생했습니다. 관리자가 확인 중입니다.",
                 "UserPushNotificationRequestedEvent UserPushNotificationRequestedEvent[userId=<id>, title=매매 오류 발생");
         assertOutcome(r, "DONE",
                 List.of(
@@ -668,7 +669,8 @@ class CloseReportEquivalenceIT {
         String body = switch (event) {
             case TradingReportReadyEvent e -> "bought=" + e.report().totalBoughtUsd() + " sold=" + e.report().totalSoldUsd()
                     + " legs=" + e.executions().size();
-            case TradingErrorEvent e -> (e.userId() == null ? "admin " : "user ") + e.message();
+            case TradingErrorEvent e -> e.message();
+            case TradingProblemEvent e -> e.title() + " " + e.message();
             default -> event.toString();
         };
         body = body.replaceAll("[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}", "<id>").replace(today.toString(), "<today>");

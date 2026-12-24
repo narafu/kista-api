@@ -1,4 +1,6 @@
 package com.kista.tradingcore.trading.application.service;
+import com.kista.tradingcore.trading.application.event.SeedShortageEvent;
+import com.kista.tradingcore.trading.application.event.TradingProblemEvent;
 import com.kista.tradingcore.trading.adapter.out.persistence.CyclePositionStore;
 import com.kista.tradingcore.trading.adapter.out.persistence.OrderStore;
 import com.kista.tradingcore.trading.domain.model.UnreportedDay;
@@ -723,7 +725,7 @@ class TradingServiceTest {
         service.placeOpen(List.of(CONTEXT), OPEN_TRADE_DATE);
 
         // 예수금 부족 — 사용자 알람 발송
-        verify(eventPublisher).publishEvent(new InsufficientBalanceEvent(USER.userId(), ACCOUNT.id(), ACCOUNT.nickname(), 0, null, StrategyTicker.SOXL, StrategyType.INFINITE, 0, false, OrderDirection.BUY));
+        verify(eventPublisher).publishEvent(new InsufficientBalanceEvent(USER.userId(), ACCOUNT.id(), ACCOUNT.nickname(), StrategyTicker.SOXL, StrategyType.INFINITE, 0, false, OrderDirection.BUY));
         // 저장 건너뜀
         verify(orderStore, never()).saveAll(any());
         // AT_OPEN 접수 단계 자체도 진입하지 않음
@@ -779,7 +781,7 @@ class TradingServiceTest {
         service.placeOpen(List.of(CONTEXT), OPEN_TRADE_DATE);
 
         verify(eventPublisher).publishEvent(argThat((Object ev) -> ev instanceof TradingErrorEvent tee
-                && tee.userId() == null && tee.message().equals(saveFailure.getMessage())));
+                && tee.message().equals(saveFailure.getMessage())));
         verify(orderStore, never()).findAtOpenPlannedByCycleAndDate(eq(STRATEGY_CYCLE.id()), any());
         verify(brokerOrderPort, never()).place(any(), any());
     }
@@ -816,7 +818,7 @@ class TradingServiceTest {
         verify(orderStore).saveAll(argThat(saved -> saved.size() == 1
                 && saved.getFirst().direction() == OrderDirection.SELL));
         verify(eventPublisher).publishEvent(
-                new InsufficientBalanceEvent(USER.userId(), ACCOUNT.id(), ACCOUNT.nickname(), 0, null, StrategyTicker.SOXL, StrategyType.INFINITE, 0, false, OrderDirection.BUY));
+                new InsufficientBalanceEvent(USER.userId(), ACCOUNT.id(), ACCOUNT.nickname(), StrategyTicker.SOXL, StrategyType.INFINITE, 0, false, OrderDirection.BUY));
     }
 
     // 같은 계좌의 두 전략을 각자 원장으로만 판정한다 — 계좌 합산 예산이 아니라 전략별 상한이다(10-17 회귀)
@@ -862,7 +864,7 @@ class TradingServiceTest {
                 .anyMatch(order -> order.strategyCycleId().equals(privacyCycle.id()))));
         // 전략 원장 부족 알림 1건 — failedCount=0, partiallyPlaced=false
         verify(eventPublisher).publishEvent(
-                new InsufficientBalanceEvent(USER.userId(), ACCOUNT.id(), ACCOUNT.nickname(), 0, null, StrategyTicker.SOXL, StrategyType.PRIVACY, 0, false, OrderDirection.BUY));
+                new InsufficientBalanceEvent(USER.userId(), ACCOUNT.id(), ACCOUNT.nickname(), StrategyTicker.SOXL, StrategyType.PRIVACY, 0, false, OrderDirection.BUY));
         verifyNoInteractions(sellableQuantityPort); // 계획 단계는 판매가능수량을 조회하지 않는다
     }
 
@@ -1093,7 +1095,7 @@ class TradingServiceTest {
         service.placeClose(List.of(CONTEXT), TODAY);
 
         // 알림 발송
-        verify(eventPublisher).publishEvent(new InsufficientBalanceEvent(USER.userId(), ACCOUNT.id(), ACCOUNT.nickname(), 0, null, StrategyTicker.SOXL, StrategyType.INFINITE, 0, false, OrderDirection.BUY));
+        verify(eventPublisher).publishEvent(new InsufficientBalanceEvent(USER.userId(), ACCOUNT.id(), ACCOUNT.nickname(), StrategyTicker.SOXL, StrategyType.INFINITE, 0, false, OrderDirection.BUY));
         // 저장 없음
         verify(orderStore, never()).saveAll(any());
         verify(cyclePositionStore, never()).save(any());
@@ -1136,7 +1138,7 @@ class TradingServiceTest {
         verify(orderStore).saveAll(argThat(saved -> saved.size() == 1
                 && saved.getFirst().direction() == OrderDirection.SELL));
         verify(eventPublisher).publishEvent(
-                new InsufficientBalanceEvent(USER.userId(), ACCOUNT.id(), ACCOUNT.nickname(), 0, null, StrategyTicker.SOXL, StrategyType.INFINITE, 0, false, OrderDirection.BUY));
+                new InsufficientBalanceEvent(USER.userId(), ACCOUNT.id(), ACCOUNT.nickname(), StrategyTicker.SOXL, StrategyType.INFINITE, 0, false, OrderDirection.BUY));
     }
 
     @Test
@@ -1178,7 +1180,7 @@ class TradingServiceTest {
         verify(orderStore, times(2)).saveAll(anyList());
         verify(brokerOrderPort).place(eq(instructionOf(succeedingPlanned)), eq(succeedingAccount.brokerRef()));
         verify(eventPublisher).publishEvent(argThat((Object ev) -> ev instanceof TradingErrorEvent tee
-                && tee.userId() == null && tee.message().equals(saveFailure.getMessage())));
+                && tee.message().equals(saveFailure.getMessage())));
     }
 
     @Test
@@ -1210,18 +1212,18 @@ class TradingServiceTest {
         givenInfinitePlan(rejectedBuy);
         when(orderStore.findPlannedOrPlacedByCycleAndDate(any(), any())).thenReturn(List.of());
         doThrow(notificationFailure).when(eventPublisher).publishEvent(
-                new InsufficientBalanceEvent(failingUser.userId(), failingAccount.id(), failingAccount.nickname(), 0, null, StrategyTicker.SOXL, StrategyType.INFINITE, 0, false, OrderDirection.BUY));
+                new InsufficientBalanceEvent(failingUser.userId(), failingAccount.id(), failingAccount.nickname(), StrategyTicker.SOXL, StrategyType.INFINITE, 0, false, OrderDirection.BUY));
         doThrow(new RuntimeException("secondary user notify failure"))
-                .when(eventPublisher).publishEvent(new TradingErrorEvent(failingUser.userId(), notificationFailure.getMessage()));
+                .when(eventPublisher).publishEvent(any(TradingProblemEvent.class));
 
         service.placeClose(List.of(
                 new BatchContext(failingStrategy, failingCycle, failingAccount, failingUser),
                 new BatchContext(succeedingStrategy, succeedingCycle, succeedingAccount, succeedingUser)), TODAY);
 
         verify(eventPublisher).publishEvent(
-                new InsufficientBalanceEvent(succeedingUser.userId(), succeedingAccount.id(), succeedingAccount.nickname(), 0, null, StrategyTicker.SOXL, StrategyType.INFINITE, 0, false, OrderDirection.BUY));
+                new InsufficientBalanceEvent(succeedingUser.userId(), succeedingAccount.id(), succeedingAccount.nickname(), StrategyTicker.SOXL, StrategyType.INFINITE, 0, false, OrderDirection.BUY));
         verify(eventPublisher).publishEvent(argThat((Object ev) -> ev instanceof TradingErrorEvent tee
-                && tee.userId() == null && tee.message().equals(notificationFailure.getMessage())));
+                && tee.message().equals(notificationFailure.getMessage())));
     }
 
     @Test
@@ -1256,7 +1258,7 @@ class TradingServiceTest {
                 && saved.getFirst().direction() == OrderDirection.SELL
                 && saved.getFirst().timing() == OrderTiming.AT_CLOSE));
         verify(eventPublisher).publishEvent(
-                new InsufficientBalanceEvent(USER.userId(), ACCOUNT.id(), ACCOUNT.nickname(), 0, null, StrategyTicker.SOXL, StrategyType.PRIVACY, 0, false, OrderDirection.BUY));
+                new InsufficientBalanceEvent(USER.userId(), ACCOUNT.id(), ACCOUNT.nickname(), StrategyTicker.SOXL, StrategyType.PRIVACY, 0, false, OrderDirection.BUY));
     }
 
     @Test
@@ -1446,7 +1448,6 @@ class TradingServiceTest {
 
         verify(orderStore, never()).saveAll(anyList());
         verify(eventPublisher).publishEvent(argThat((Object ev) -> ev instanceof TradingErrorEvent tee
-                && tee.userId() == null
                 && tee.message().contains("주문 구간이 누락된 주문이")));
     }
 
@@ -1630,7 +1631,7 @@ class TradingServiceTest {
         verify(orderStore, never()).saveAll(anyList());
         verify(brokerOrderPort).place(eq(instructionOf(existingSell)), eq(ACCOUNT_REF)); // 기존 주문은 접수
         verify(tossExecutionPort).getExecutions(any(), any(), any(), eq(ACCOUNT_REF));    // 체결 조회·리포트까지 진행
-        verify(eventPublisher).publishEvent(argThat((Object ev) -> ev instanceof TradingErrorEvent t && t.userId() == null && t.message().contains("마감 배치") && t.message().contains("MISSING_SELL")));
+        verify(eventPublisher).publishEvent(argThat((Object ev) -> ev instanceof TradingErrorEvent t && t.message().contains("마감 배치") && t.message().contains("MISSING_SELL")));
     }
 
     @Test
@@ -1653,8 +1654,8 @@ class TradingServiceTest {
         verify(privacyStrategy, never()).buildOrders(any(), any(), any());
         verify(orderStore, never()).saveAll(anyList());
         verify(brokerOrderPort, never()).place(any(), any());
-        verify(eventPublisher).publishEvent(argThat((Object ev) -> ev instanceof TradingErrorEvent t && t.userId() == null && t.message().contains("장전 가드 발동")));
-        verify(eventPublisher).publishEvent(argThat((Object ev) -> ev instanceof TradingErrorEvent t && USER.userId().equals(t.userId()) && t.message().contains("기준 매매표")));
+        verify(eventPublisher).publishEvent(argThat((Object ev) -> ev instanceof TradingErrorEvent t && t.message().contains("장전 가드 발동")));
+        verify(eventPublisher).publishEvent(argThat((Object ev) -> ev instanceof TradingProblemEvent t && USER.userId().equals(t.userId()) && t.message().contains("기준 매매표")));
     }
 
     // 기준표가 아예 없는 날 — 관리자 1건, PRIVACY 사용자 1건. 개장 배치는 PRIVACY 주문이 원래 없어 사용자에게 알리지 않는다
@@ -1684,13 +1685,13 @@ class TradingServiceTest {
 
         service.placeOpen(contexts, OPEN_TRADE_DATE);
 
-        verify(eventPublisher).publishEvent(argThat((Object ev) -> ev instanceof TradingErrorEvent t && t.userId() == null && t.message().contains("기준 매매표 없음")));
-        verify(eventPublisher, never()).publishEvent(argThat((Object ev) -> ev instanceof TradingErrorEvent t && t.userId() != null));
+        verify(eventPublisher).publishEvent(argThat((Object ev) -> ev instanceof TradingErrorEvent t && t.message().contains("기준 매매표 없음")));
+        verify(eventPublisher, never()).publishEvent(argThat((Object ev) -> ev instanceof TradingProblemEvent));
 
         service.placeClose(contexts, TODAY);
 
-        verify(eventPublisher, times(2)).publishEvent(argThat((Object ev) -> ev instanceof TradingErrorEvent t && t.userId() == null && t.message().contains("기준 매매표 없음")));
-        verify(eventPublisher).publishEvent(argThat((Object ev) -> ev instanceof TradingErrorEvent t && USER.userId().equals(t.userId())
+        verify(eventPublisher, times(2)).publishEvent(argThat((Object ev) -> ev instanceof TradingErrorEvent t && t.message().contains("기준 매매표 없음")));
+        verify(eventPublisher).publishEvent(argThat((Object ev) -> ev instanceof TradingProblemEvent t && USER.userId().equals(t.userId())
                 && t.message().contains(ACCOUNT.nickname()) && t.message().contains("기준 매매표")));
         verify(orderStore, never()).saveAll(anyList());
     }
@@ -1716,7 +1717,7 @@ class TradingServiceTest {
         verify(privacyStrategy, never()).buildOrders(any(), any(), any());
         verify(orderStore, never()).saveAll(anyList());
         verify(brokerOrderPort, never()).place(any(), any());
-        verify(eventPublisher).publishEvent(argThat((Object ev) -> ev instanceof TradingErrorEvent t && t.userId() == null && t.message().contains("개장 배치") && t.message().contains("MISSING_SELL")));
+        verify(eventPublisher).publishEvent(argThat((Object ev) -> ev instanceof TradingErrorEvent t && t.message().contains("개장 배치") && t.message().contains("MISSING_SELL")));
     }
 
     // 전일 종가(19.00)보다 30% 넘게 싼 매도가 — 관리자에게만 알리고 개장 배치는 끝까지 간다
@@ -1733,7 +1734,7 @@ class TradingServiceTest {
 
         service.placeOpen(List.of(new BatchContext(privacy, cycle, ACCOUNT, USER)), OPEN_TRADE_DATE);
 
-        verify(eventPublisher).publishEvent(argThat((Object ev) -> ev instanceof TradingErrorEvent t && t.userId() == null
+        verify(eventPublisher).publishEvent(argThat((Object ev) -> ev instanceof TradingErrorEvent t
                 && t.message().contains("매도가 확인 필요") && t.message().contains("19.00")));
         verify(privacyStrategy).buildOrders(any(), eq(new BigDecimal("19.00")), any()); // 알림만 — 기준표는 그대로 계획에 쓴다
         verify(batchRunStore).recordPhase(TradingBatchJob.OPEN, OPEN_TRADE_DATE, TradingBatchPhase.DONE);
@@ -1751,9 +1752,9 @@ class TradingServiceTest {
 
         service.placeOpen(List.of(new BatchContext(strategy, cycle, ACCOUNT, USER)), OPEN_TRADE_DATE);
 
-        verify(eventPublisher).publishEvent(new TradingErrorEvent(null, "원장 조회 실패"));
+        verify(eventPublisher).publishEvent(new TradingErrorEvent("원장 조회 실패"));
         verify(eventPublisher, times(type == StrategyType.PRIVACY ? 0 : 1)).publishEvent(argThat((Object ev) ->
-                ev instanceof TradingErrorEvent t && USER.userId().equals(t.userId()) && t.message().contains("개장 주문 계획")));
+                ev instanceof TradingProblemEvent t && USER.userId().equals(t.userId()) && t.message().contains("개장 주문 계획")));
     }
 
     private static com.kista.tradingcore.privacy.domain.model.PrivacyTradeValidationReport missingSellReport() {
@@ -1907,7 +1908,7 @@ class TradingServiceTest {
 
         // 계획과 리포트 준비에서 한 번씩 — INFINITE는 계획이 실패한 날도 리포트 대상이다
         verify(eventPublisher, times(2)).publishEvent(argThat((Object ev) -> ev instanceof TradingErrorEvent tee
-                && tee.userId() == null && tee.message().equals(ex.getMessage())));
+                && tee.message().equals(ex.getMessage())));
         // strategy2는 정상 실행 → cyclePositionStore.save 호출 확인
         verify(cyclePositionStore, atLeastOnce()).save(any());
     }
@@ -1922,9 +1923,8 @@ class TradingServiceTest {
 
         verify(marketData, never()).latestPrices(any()); // 다른 출처로 대체하지 않는다
         // 관리자에겐 시세 조회 실패 1건만(전략별 실패 알림 없음), 사용자에겐 계좌·종목만 담은 1건
-        verify(eventPublisher, times(1)).publishEvent(argThat((Object ev) -> ev instanceof TradingErrorEvent tee
-                && tee.userId() == null));
-        verify(eventPublisher).publishEvent(argThat((Object ev) -> ev instanceof TradingErrorEvent tee
+        verify(eventPublisher, times(1)).publishEvent(any(TradingErrorEvent.class));
+        verify(eventPublisher).publishEvent(argThat((Object ev) -> ev instanceof TradingProblemEvent tee
                 && USER.userId().equals(tee.userId()) && tee.message().contains("현재가를 받지 못해 마감 주문을")));
         verify(cyclePositionStore, never()).findLatestOneByStrategyId(any()); // 잔고 조회 전에 빠진다
         verify(orderStore, never()).saveAll(anyList());
@@ -1939,7 +1939,7 @@ class TradingServiceTest {
 
         service.placeOpen(List.of(CONTEXT), OPEN_TRADE_DATE);
 
-        verify(eventPublisher).publishEvent(argThat((Object ev) -> ev instanceof TradingErrorEvent tee
+        verify(eventPublisher).publishEvent(argThat((Object ev) -> ev instanceof TradingProblemEvent tee
                 && USER.userId().equals(tee.userId()) && tee.message().contains("현재가를 받지 못해 개장 주문을")));
         verify(brokerOrderPort, never()).place(any(), any());
     }
@@ -1953,10 +1953,10 @@ class TradingServiceTest {
 
         service.placeOpen(List.of(new BatchContext(privacy, STRATEGY_CYCLE, ACCOUNT, USER)), OPEN_TRADE_DATE);
 
-        verify(eventPublisher, never()).publishEvent(argThat((Object ev) -> ev instanceof TradingErrorEvent tee
+        verify(eventPublisher, never()).publishEvent(argThat((Object ev) -> ev instanceof TradingProblemEvent tee
                 && USER.userId().equals(tee.userId())));
         verify(eventPublisher).publishEvent(argThat((Object ev) -> ev instanceof TradingErrorEvent tee
-                && tee.userId() == null && tee.message().contains("현재가 조회 실패")));
+                && tee.message().contains("현재가 조회 실패")));
     }
 
     // 보유 중 INFINITE가 현재가 없이 BUY를 캡 없이 저장·접수하던 회귀 — 전략이 계획 전에 빠져야 한다
@@ -1991,8 +1991,8 @@ class TradingServiceTest {
         verify(orderStore, never()).saveAll(anyList());
         verify(brokerOrderPort, never()).place(any(), any());
         verify(eventPublisher).publishEvent(argThat((Object ev) -> ev instanceof TradingErrorEvent tee
-                && tee.userId() == null && tee.message().startsWith("[리포트 미반영 전략 제외]")));
-        verify(eventPublisher).publishEvent(argThat((Object ev) -> ev instanceof TradingErrorEvent tee
+                && tee.message().startsWith("[리포트 미반영 전략 제외]")));
+        verify(eventPublisher).publishEvent(argThat((Object ev) -> ev instanceof TradingProblemEvent tee
                 && USER.userId().equals(tee.userId()) && tee.message().contains("장부에 반영되지 않아")));
     }
 
@@ -2117,8 +2117,8 @@ class TradingServiceTest {
 
         verify(cycleSnapshotCreator).createCycleAndSnapshot(
                 eq(reinvestNoneStrategy.id()), any(UUID.class), eq(new BigDecimal("500.00")), eq(PRICE));
-        verify(eventPublisher).publishEvent(argThat((Object ev) -> ev instanceof InsufficientBalanceEvent ibe
-                && ibe.userId() == null && ACCOUNT.id().equals(ibe.accountId()) && ibe.deposit() != null && ibe.ticker() == StrategyTicker.SOXL));
+        verify(eventPublisher).publishEvent(argThat((Object ev) -> ev instanceof SeedShortageEvent shortage
+                && shortage.started() && shortage.ticker() == StrategyTicker.SOXL));
     }
 
     @Test
@@ -2510,8 +2510,8 @@ class TradingServiceTest {
 
         verify(batchRunStore, never()).markReported(any(), any());
         verify(batchRunStore, never()).recordPhase(any(), any(), eq(TradingBatchPhase.DONE));
-        verify(eventPublisher).publishEvent(argThat((Object e) -> e instanceof TradingErrorEvent t && t.userId() == null));
-        verify(eventPublisher, times(scheduled ? 1 : 0)).publishEvent(argThat((Object e) -> e instanceof TradingErrorEvent t && USER.userId().equals(t.userId())));
+        verify(eventPublisher).publishEvent(any(TradingErrorEvent.class));
+        verify(eventPublisher, times(scheduled ? 1 : 0)).publishEvent(argThat((Object e) -> e instanceof TradingProblemEvent t && USER.userId().equals(t.userId())));
     }
 
     // 접수가 끝나지 않은 날 — 접수된 주문이 있는 전략만 리포트하고, 계획만 됐거나 주문이 없는 전략의 상태는 넘기지 않는다
@@ -2544,7 +2544,7 @@ class TradingServiceTest {
 
         verify(batchRunStore, never()).recordPhase(any(), any(), any());
         verify(eventPublisher).publishEvent(argThat((Object e) -> e instanceof TradingErrorEvent t
-                && t.userId() == null && t.message().startsWith("[접수 결과 불명 — 리포트 대기]")));
+                && t.message().startsWith("[접수 결과 불명 — 리포트 대기]")));
     }
 
     // SOXL 전략을 접수 주문 1건이 있는 리포트 대상으로 만든다
@@ -2636,7 +2636,7 @@ class TradingServiceTest {
 
         assertThat(deferred).containsExactly(StrategyTicker.TQQQ);
         verify(batchRunStore, never()).recordPhase(any(), any(), eq(TradingBatchPhase.DONE));
-        verify(eventPublisher).publishEvent(new TradingErrorEvent(null,
+        verify(eventPublisher).publishEvent(new TradingErrorEvent(
                 "[마감 리포트 보류] [TQQQ] 확정 종가 조회 실패: 시세 조회에 실패했습니다. (403 Forbidden) — 매시 정각 5분에 리포트를 다시 시도합니다"));
     }
 
@@ -2653,7 +2653,7 @@ class TradingServiceTest {
         verify(batchRunStore, never()).recordPhase(any(), any(), eq(TradingBatchPhase.DONE));
         // 재개 경로는 재조회 없이 1회
         verify(marketData, times(1)).confirmedBars(anyCollection(), any(LocalDate.class));
-        verify(eventPublisher).publishEvent(new TradingErrorEvent(null, DEFER_ALERT));
+        verify(eventPublisher).publishEvent(new TradingErrorEvent(DEFER_ALERT));
     }
 
     // 계획 시점 잔고(X)가 아니라 리포트 시점 최신 포지션(Y, 사이에 append된 투자금 추가·수동 보정)이 스냅샷 기준이어야 한다
@@ -2856,7 +2856,7 @@ class TradingServiceTest {
         assertThat(service.reportClose(contexts, TODAY, true, false)).containsExactly(StrategyTicker.SOXL);
 
         verify(batchRunStore, never()).recordPhase(TradingBatchJob.CLOSE, TODAY, TradingBatchPhase.DONE); // 매시 재시도가 이어받는다
-        verify(eventPublisher).publishEvent(argThat((Object ev) -> ev instanceof TradingErrorEvent tee && USER.userId().equals(tee.userId())));
+        verify(eventPublisher).publishEvent(argThat((Object ev) -> ev instanceof TradingProblemEvent tee && USER.userId().equals(tee.userId())));
     }
 
     // 자동 재시도의 실패는 관리자에게만 알린다 — 사용자는 첫 실패 때 이미 받았다
@@ -2867,8 +2867,8 @@ class TradingServiceTest {
 
         service.reportClose(contexts, TODAY, false, true);
 
-        verify(eventPublisher, atLeastOnce()).publishEvent(argThat((Object ev) -> ev instanceof TradingErrorEvent tee && tee.userId() == null));
-        verify(eventPublisher, never()).publishEvent(argThat((Object ev) -> ev instanceof TradingErrorEvent tee && USER.userId().equals(tee.userId())));
+        verify(eventPublisher, atLeastOnce()).publishEvent(any(TradingErrorEvent.class));
+        verify(eventPublisher, never()).publishEvent(argThat((Object ev) -> ev instanceof TradingProblemEvent tee && USER.userId().equals(tee.userId())));
     }
 
     // 지난 거래일이 미리포트인 전략은 오늘 리포트·VR 롤오버도 미룬다 — 체결이 빠진 원장으로 새 사이클을 열지 않는다

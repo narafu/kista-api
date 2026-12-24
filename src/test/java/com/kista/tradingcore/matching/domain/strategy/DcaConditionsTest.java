@@ -49,7 +49,7 @@ class DcaConditionsTest {
         assertThat(check(c, closes("950"), holding)).isEmpty();
         assertThat(check(c, closes("951"), holding)).hasValueSatisfying(s -> {
             assertThat(s.reason()).isEqualTo(DcaSkipReason.CONDITION_NOT_MET);
-            assertThat(s.detail()).isEqualTo("전일 종가 951.00 > 평단 1000.00 × (1 − 5%) = 950.00");
+            assertThat(s.detail()).isEqualTo("전일 종가 $951.00 > 평단 $1,000.00 × (1 − 5%) = $950.00");
         });
     }
 
@@ -107,7 +107,7 @@ class DcaConditionsTest {
         // 목표가 2264.05 × 0.985 = 2230.08925 → 2230.09
         assertThat(check(c, closes("2300"), holding)).hasValueSatisfying(s -> {
             assertThat(s.reason()).isEqualTo(DcaSkipReason.CONDITION_NOT_MET);
-            assertThat(s.detail()).isEqualTo("전일 종가 2300.00 > 평단 2264.05 × (1 − 1.5%) = 2230.09");
+            assertThat(s.detail()).isEqualTo("전일 종가 $2,300.00 > 평단 $2,264.05 × (1 − 1.5%) = $2,230.09");
         });
     }
 

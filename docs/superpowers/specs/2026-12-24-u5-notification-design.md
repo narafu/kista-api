@@ -2,7 +2,7 @@
 
 기준 커밋은 `389441ef7`(`refactor/01-c-token-coordinator`, 배포 #29-1)이다. 지침서 13의 4절과 05의 18절을 구현 직전 수준으로 구체화한다. 두 문서와 다르면 이 문서가 우선한다. 경로의 `T/`는 `tradingcore/trading/application/service/`이다. 패키지 이름은 R7 전 기준이다.
 
-상태: 설계만 했다. 코드는 바꾸지 않았다. 6절의 결정은 2026-12-24에 모두 권고대로 확정됐다.
+상태: 6절의 결정은 2026-12-24에 모두 권고대로 확정됐다. S1은 브랜치 `fix/13-u5-notify-wording`에서 구현했다(배포 전). S2~S5는 시작하지 않았다.
 
 ## 1. 지침서에서 바뀐 전제
 
@@ -75,9 +75,9 @@ api.notify
 - **발송 통로는 `UserChannelNotifier` 하나다.** 수신자 조회까지 포함해 예외를 모두 삼키고 warn 로그를 남긴다. 유형별 수신 설정도 여기서만 본다.
 - **메시지는 (제목, HTML 본문) 하나다.** 텔레그램은 그대로, 푸시는 `toPlainText`로 바꿔 보낸다.
 - **이스케이프는 `TelegramHttpClient.html(template, args...)`이 맡는다.** 문자열 인자를 항상 이스케이프한다. 호출부는 원문을 넘긴다. DCA 상세와 개장 전 경고 줄처럼 여러 조각을 이은 값은 이스케이프하지 않은 채 이어서 인자 하나로 넘긴다. 미리 이스케이프하면 두 번 바뀐다.
-- **표기는 "종목 전략라벨" 순서와 `Currency.USD.display`로 통일한다.** `TICKER.name() + " " + StrategyType.getLabel()`이면 되므로 별도 포맷 클래스를 만들지 않는다.
+- **표기는 "종목 전략라벨" 순서와 `Currency.USD.display`로 통일한다.** `ticker.name() + " " + type.getDescription()`이면 되므로 별도 포맷 클래스를 만들지 않는다.
 - **`TradingErrorEvent`는 관리자 전용이 되어 `message`만 갖는다.** 사용자 2곳은 `TradingProblemEvent(userId, title, message)`를 발행한다.
-- **`InsufficientBalanceEvent`는 사용자 전용으로 줄인다.** 관리자용은 `SeedShortageEvent(ticker, seed, started)`로 나눠 문제 1을 함께 고친다. `directionOrBuy()`는 EPR 행이 남지 않으므로 지운다.
+- **`InsufficientBalanceEvent`는 사용자 전용으로 줄인다.** 관리자용은 `SeedShortageEvent(accountNickname, ticker, seed, started)`로 나눠 문제 1을 함께 고친다. `directionOrBuy()`는 EPR 행이 남지 않으므로 지운다.
 - **`CycleEndedEvent`를 `CycleCompletedEvent`에 합친다.** `MarketClosedEvent`는 `MarketHolidayEvent`로 바꾼다.
 
 ### 4-3. 클래스 이동
@@ -101,27 +101,29 @@ api.notify
 
 | 단계 | 내용 | 사용자에게 보이는 변화 | 배포 |
 |---|---|---|---|
-| S1 | `TelegramHttpClient.html`, 금액·전략 표기, 제목, 관리자 문구 수정 | 있음(6절 D1~D4) | 단독 |
-| S2 | 이벤트 분리·합치기·이름 변경 | 없음 | S3와 함께 |
+| S1 | `TelegramHttpClient.html`, 금액·전략 표기, 제목, 관리자 문구 수정. 제목과 관리자 문구를 나누려면 이벤트가 필요해 `TradingProblemEvent`·`SeedShortageEvent` 분리도 여기서 했다 | 있음(6절 D1~D4) | 단독 |
+| S2 | `CycleEndedEvent` 합치기, `MarketClosedEvent` 이름 변경 | 없음 | S3와 함께 |
 | S3 | kernel 이벤트 2개와 발송 통로 하나, 옛 어댑터 삭제 | D5에 따름 | S2와 함께 |
 | S4 | 리스너를 발행 모듈로 옮기고 `trading-notify` 모듈 삭제 | 없음 | S5와 함께 |
 | S5 | `TradingUserProfile`을 `userId`와 알림 설정으로 축소 | 없음 | S4와 함께 |
 
 S5에서 알림 설정을 남기는 이유는 `MarketEventNotifier`가 발송 스레드를 줄이려고 미리 거르기 때문이다.
 
-**시작 시점.** S2~S5는 #20~#29-1이 고치는 매매 파일을 넓게 건드린다. #29-1 관찰(2027-02-06 아침)이 끝난 main에서 시작한다. S1은 거의 알림 파일 안에서 끝나므로 R7 관찰(2027-01-13) 뒤 먼저 할 수 있다. 마이그레이션, API 스펙 변경, 짝 ui는 없다.
+**시작 시점.** S2~S5는 #20~#29-1이 고치는 매매 파일을 넓게 건드린다. #29-1 관찰(2027-02-06 아침)이 끝난 main에서 시작한다. S1은 #29-2 위에 쌓아 미리 구현했으므로 그 뒤에 배포한다. 마이그레이션, API 스펙 변경, 짝 ui는 없다.
 
 ### 검증
 
-- S1: `NotificationMessageSnapshotTest` 2개와 `TradingUserNotificationAdapterWordingTest`의 기대값 변경을 전후 비교표로 만들어 승인받는다. 특수문자가 든 닉네임이 한 번만 이스케이프되는지 본다.
-- S2: 새 이벤트마다 관리자·사용자 경로가 섞이지 않는지 본다. `SeedShortageEvent`는 멈춘 경우와 시작한 경우의 문구를 각각 고정한다.
+- S1: `NotificationMessageSnapshotTest`·`TradingUserNotificationAdapterTest`·`TradingNotifyAdapterTest`의 기대값으로 바뀐 문구를 고정한다. 특수문자가 든 닉네임이 한 번만 이스케이프되는지 본다.
+- S1의 이벤트 분리: 새 이벤트마다 관리자·사용자 경로가 섞이지 않는지 본다. `SeedShortageEvent`는 멈춘 경우와 시작한 경우의 문구를 각각 고정한다.
+- S2: 사이클 종료 알림이 배치와 수동 보정에서 각각 한 번만 가는지 본다.
 - S3: 수신 설정을 끈 경우, 채널별 발송, 텔레그램만 실패, 푸시만 실패, 수신자 조회 실패를 `UserChannelNotifierTest`에 둔다. 조회 실패가 발행자에게 번지지 않는지는 실제 컨텍스트에서 확인한다.
 - S4: 매매 알림이 두 번 가지 않는지와 `event_publication`에 행이 남지 않는지를 `EventPublicationRegistryTest`로 확인한다. 이 테스트는 `CycleEndedEvent`를 쓰므로 S2에서 함께 고친다.
 - 문서: `modules/tradingcore/notify.md` 삭제와 `CLAUDE.md` import 정리, `modules/api/notify.md`, `architecture.md` 모듈 표, `flows.yml`, `ModuleGroups`·`EngineModules`, `ModulithArchitectureTest` 모듈 목록.
-- 배포 직전: `public.event_publication`에서 옛 알림 리스너의 미완료 행이 0인지 읽기 전용으로 확인한다. 남아 있으면 `docker-infra.md` 런북을 따른다.
+- 배포 직전(S1 포함): `public.event_publication`에서 옛 알림 리스너의 미완료 행이 0인지 읽기 전용으로 확인한다. 남아 있으면 `docker-infra.md` 런북을 따른다.
 
 ### 알고 넘어가는 변화
 
+- DCA 미주문 사유의 금액도 `$1,234.50`으로 바뀐다. 이 문장은 `dca_execution`에 저장되므로 배포 뒤 새로 생기는 회차 이력의 표기도 함께 바뀌고, 이미 저장된 이력은 그대로다.
 - `app_error_logs`의 `caller`가 `TradingNotifyAdapter`에서 `TelegramAdapter`로 바뀐다. 주문 취소 실패의 `errorType`은 `IllegalStateException`에서 `RuntimeException`으로 바뀐다. 관리자 화면이나 경보가 이 값으로 거르는지 S3에서 확인한다.
 - 수신자 조회 실패를 notify가 삼키므로 `TradingOrderExecutor`의 "[잔고 부족 알림 실패]" 관리자 알림은 거의 나오지 않는다. notify의 warn 로그가 대신한다.
 
@@ -132,12 +134,16 @@ S5에서 알림 설정을 남기는 이유는 `MarketEventNotifier`가 발송 �
 | D1 | 금액을 `$1234.50`에서 `$1,234.50`으로 바꿀지 | 바꾼다. 화면 표기와 같아진다 |
 | D2 | 전략을 `[INFINITE] SOXL`에서 `SOXL 무한매수법`으로 바꿀지 | 바꾼다. 화면의 라벨과 같아진다 |
 | D3 | "매매 오류 발생" 제목을 나눌지 | 나눈다. 단계 실패는 그대로 두고, 주문을 내지 않은 안내는 "주문 건너뜀", VR 보류는 "사이클 전환 보류"로 한다 |
-| D4 | DCA 이력 기록만 실패했을 때 사용자에게도 알릴지 | 주문이 정상 저장된 경우(`recordDcaOrdered`)는 관리자에게만 알린다. 주문이 빠진 경우(`recordDcaDropped`)는 "이번 DCA 주문을 내지 않았습니다."로 바꿔 보낸다. "예수금 부족 알림" 단계는 S3 뒤 발송 실패가 번지지 않아 이 오류가 거의 나오지 않으므로 따로 고치지 않는다 |
+| D4 | DCA 이력 기록만 실패했을 때 사용자에게도 알릴지 | 주문이 정상 저장된 경우(`recordDcaOrdered`)는 관리자에게만 알린다. 주문이 빠진 경우(`recordDcaDropped`)는 "이번 DCA 주문 N건을 내지 않았습니다."를 한 번만 보낸다(일부 규칙만 빠진 날도 있어 건수를 적는다). "예수금 부족 알림" 단계는 S3 뒤 발송 실패가 번지지 않아 이 오류가 거의 나오지 않으므로 따로 고치지 않는다 |
 | D5 | 가입 승인·거절 알림이 지금처럼 알림 채널 설정과 무관하게 연결된 수단 전부로 갈지 | 채널 설정을 따르게 한다. 기본 채널이 푸시라 텔레그램 봇을 연결하지 않은 가입자는 지금과 같고 예외 경로가 사라진다. 채널을 끈 사용자는 받지 않는다. 거절 문구 두 가지는 "가입 신청이 거절되었습니다."로 맞춘다 |
 
 3절 1번의 관리자 문구 수정은 명백한 오류라 결정 없이 S1에 넣는다.
 
-## 7. 하지 않는 것
+## 7. 후속 후보
+
+- `TradingOrderExecutor`에서 증권사가 거절한 DCA 주문의 기록이 실패하면 관리자에게만 알림이 가고, 남은 거절 주문의 기록도 건너뛴다. D4와 성격이 같지만 S1 전부터 있던 동작이라 따로 다룬다.
+
+## 8. 하지 않는 것
 
 - 알림 발송 이력 저장, 재시도 큐(12 A3, `decisions.md`).
 - 관리자 문장의 enum·카탈로그화, `TradingErrorReporter`로 통일.

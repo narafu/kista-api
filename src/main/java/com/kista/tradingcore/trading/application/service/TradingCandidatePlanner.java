@@ -155,7 +155,7 @@ class TradingCandidatePlanner {
             // 어느 배치인지 밝힌다 — 개장 배치만 실패한 날도 마감 주문은 정상으로 나간다. PRIVACY는 개장 주문이 없어 개장 배치에서는 알리지 않는다
             boolean open = creatableTimings.contains(OrderTiming.AT_OPEN);
             if (!open || !strategy.isPrivacy()) {
-                batchGuard.notifyUser(ctx, "현재가를 받지 못해 " + (open ? "개장" : "마감") + " 주문을 내지 않았습니다. 관리자가 확인 중입니다.");
+                batchGuard.notifySkipped(ctx, "현재가를 받지 못해 " + (open ? "개장" : "마감") + " 주문을 내지 않았습니다. 관리자가 확인 중입니다.");
             }
             return null;
         }
@@ -179,7 +179,7 @@ class TradingCandidatePlanner {
             if (existingOrders.isEmpty()) {
                 // 기준표가 없거나 점검에서 막힌 PRIVACY — 관리자 알림은 PrivacyBaseGuard가 배치당 1건. 개장 배치엔 PRIVACY 주문이 원래 없다
                 if (strategy.requiresPrivacyBase() && creatableTimings.contains(OrderTiming.AT_CLOSE)) {
-                    batchGuard.notifyUser(ctx, "오늘 기준 매매표를 쓸 수 없어 마감 주문을 내지 않았습니다. 관리자가 확인 중입니다.");
+                    batchGuard.notifySkipped(ctx, "오늘 기준 매매표를 쓸 수 없어 마감 주문을 내지 않았습니다. 관리자가 확인 중입니다.");
                 }
                 return null;
             }
@@ -267,7 +267,7 @@ class TradingCandidatePlanner {
                 if (recordsRounds(dropped.ctx())) {
                     recordDcaDropped(dropped, tradeDate, dcaReferencePrices.getOrDefault(dropped.ctx(), Map.of()));
                 } else {
-                    batchGuard.notifyUser(dropped.ctx(), "팔 수 있는 수량이 부족해 이번 매도 주문을 내지 않았습니다.");
+                    batchGuard.notifySkipped(dropped.ctx(), "팔 수 있는 수량이 부족해 이번 매도 주문을 내지 않았습니다.");
                 }
             }
             for (BatchContext ctx : accountAllocation.rejectedContexts()) {
@@ -285,8 +285,9 @@ class TradingCandidatePlanner {
 
     // 저장된 DCA 주문을 조회해 규칙별 ORDERED 이력 기록 — saveAll이 id를 돌려주지 않아 당일 PLANNED/PLACED에서 DCA leg로 찾는다
     // referencePrices: leg → 판정 시점 주문 기준가(BUY=max(전일 종가, 현재가), SELL=전일 종가) — 캡가 역산 대신 후보에 실어 온 값
+    // 기록이 실패해도 주문은 정상 접수되므로 관리자에게만 알린다
     private void recordDcaOrdered(BatchContext ctx, LocalDate tradeDate, Map<String, BigDecimal> referencePrices) throws InterruptedException {
-        batchGuard.runSafely("DCA 회차 이력 기록", ctx, () -> {
+        batchGuard.runSafely("DCA 회차 이력 기록", ctx, false, () -> {
             orderStore.findPlannedOrPlacedByCycleAndDate(ctx.currentCycle().id(), tradeDate).stream()
                     .filter(order -> DcaRule.isDcaLeg(order.orderLeg()))
                     .forEach(order -> dcaExecutionRecorder.recordOrdered(ctx, tradeDate, DcaRule.ruleKeyOf(order.orderLeg()), order,
@@ -298,13 +299,17 @@ class TradingCandidatePlanner {
     // 저장 직전 원장 판정에서 빠진 DCA 주문을 규칙마다 회차 skip으로 기록·알림한다 — 이력이 없으면 화면에 회차가 아예 없던 것처럼 보인다. 기록 실패가 이미 저장한 주문의 접수를 막지 않게 따로 격리한다
     private void recordDcaDropped(DroppedOrders dropped, LocalDate tradeDate, Map<String, BigDecimal> referencePrices)
             throws InterruptedException {
+        int unrecorded = 0; // 회차 skip 알림도 기록과 함께 나가므로 실패한 건수만큼 사용자가 모른다
         for (PlannedOrder order : dropped.orders()) {
-            batchGuard.runSafely("DCA 회차 이력 기록", dropped.ctx(), () -> {
+            Optional<BatchContext> recorded = batchGuard.runSafely("DCA 회차 이력 기록", dropped.ctx(), false, () -> {
                 dcaExecutionRecorder.recordSkipped(dropped.ctx(), tradeDate, DcaRule.ruleKeyOf(order.orderLeg()), order.direction(),
                         dropped.reason(), dropped.detail(), referencePrices.get(order.orderLeg()));
                 return dropped.ctx();
             });
+            if (recorded.isEmpty()) unrecorded++;
         }
+        // 주문이 빠진 사실만이라도 한 번 알린다
+        if (unrecorded > 0) batchGuard.notifySkipped(dropped.ctx(), "이번 DCA 주문 " + unrecorded + "건을 내지 않았습니다.");
     }
 
     private static List<PlannedOrder> ordersOf(List<PlannedOrder> orders, OrderDirection direction) {
@@ -360,8 +365,8 @@ class TradingCandidatePlanner {
                 }
                 if (fit.rejected() && recordsRounds(ctx)) {
                     dropped.add(new DroppedOrders(ctx, ordersOf(fresh.get(), OrderDirection.BUY), DcaSkipReason.INSUFFICIENT_BALANCE,
-                            "매수 합계 필요 " + Currency.USD.round(fit.requiredBuyUsd()).toPlainString()
-                                    + "(기준가의 105%) > 가용 " + Currency.USD.round(result.remaining().max(BigDecimal.ZERO)).toPlainString()));
+                            "매수 합계 필요 " + Currency.USD.display(fit.requiredBuyUsd())
+                                    + "(기준가의 105%) > 가용 " + Currency.USD.display(result.remaining().max(BigDecimal.ZERO))));
                 } else if (fit.rejected()) {
                     rejected.add(ctx);
                 }

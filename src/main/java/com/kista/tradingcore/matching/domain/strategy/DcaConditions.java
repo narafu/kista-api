@@ -29,11 +29,10 @@ public final class DcaConditions {
 
     // 전부 통과면 empty. 지표 계산 불가 → 미충족 순. closes는 호출부가 전일 종가 유효성을 확인한 목록, AVG_PRICE는 원장(ledger) 평단 기준
     public static Optional<Failure> check(DcaRule rule, Currency currency, List<BigDecimal> closes, AccountBalance ledger, BigDecimal fearGreed) {
-        int amountScale = currency.amountScale();
         // 모든 조건 지표값을 먼저 계산 — 하나라도 계산 불가면 다른 조건과 무관하게 DATA_UNAVAILABLE
         List<Evaluation> evaluations = new ArrayList<>();
         for (DcaCondition cond : rule.conditions()) {
-            Optional<Evaluation> e = evaluate(cond, closes, ledger, fearGreed, amountScale);
+            Optional<Evaluation> e = evaluate(cond, closes, ledger, fearGreed, currency);
             if (e.isEmpty()) return Optional.of(new Failure(DcaSkipReason.DATA_UNAVAILABLE, dataFailure(cond)));
             evaluations.add(e.get());
         }
@@ -43,28 +42,28 @@ public final class DcaConditions {
 
     // 조건 1개 평가 — 지표 계산 불가면 empty
     private static Optional<Evaluation> evaluate(DcaCondition cond, List<BigDecimal> closes,
-                                                 AccountBalance ledger, BigDecimal fearGreed, int amountScale) {
+                                                 AccountBalance ledger, BigDecimal fearGreed, Currency currency) {
         BigDecimal prevClose = closes.getLast();
-        String close = "전일 종가 " + money(prevClose, amountScale);
+        String close = "전일 종가 " + currency.display(prevClose);
         return switch (cond.indicator()) {
             case SMA -> DcaIndicators.sma(closes, cond.smaPeriod())
-                    .map(v -> compare(cond.operator(), prevClose, v, close, "SMA(" + cond.smaPeriod() + ") " + money(v, amountScale)));
+                    .map(v -> compare(cond.operator(), prevClose, v, close, "SMA(" + cond.smaPeriod() + ") " + currency.display(v)));
             case RSI -> DcaIndicators.rsiWilder(closes, DcaIndicators.RSI_PERIOD)
                     .map(v -> compare(cond.operator(), v, cond.threshold(), "RSI(" + DcaIndicators.RSI_PERIOD + ") " + indicator(v), plain(cond.threshold())));
-            case AVG_PRICE -> evaluateAvgPrice(cond, prevClose, ledger, close, amountScale);
+            case AVG_PRICE -> evaluateAvgPrice(cond, prevClose, ledger, close, currency);
             case FEAR_GREED -> Optional.ofNullable(fearGreed)
                     .map(v -> compare(cond.operator(), v, cond.threshold(), "공포탐욕지수 " + indicator(v), plain(cond.threshold())));
         };
     }
 
     // 보유 0은 통과 처리 — BUY는 첫 매수 허용, SELL은 뒤 단계 NO_HOLDINGS로 보고 (spec 5.2)
-    private static Optional<Evaluation> evaluateAvgPrice(DcaCondition cond, BigDecimal prevClose, AccountBalance ledger, String close, int amountScale) {
+    private static Optional<Evaluation> evaluateAvgPrice(DcaCondition cond, BigDecimal prevClose, AccountBalance ledger, String close, Currency currency) {
         if (ledger.holdings().signum() <= 0) return Optional.of(new Evaluation(true, null));
         if (ledger.avgPrice() == null || ledger.avgPrice().signum() <= 0) return Optional.empty();
         BigDecimal n = cond.threshold();
-        BigDecimal target = ledger.avgPrice().multiply(BigDecimal.ONE.add(n.movePointLeft(2))).setScale(amountScale, RoundingMode.HALF_UP);
+        BigDecimal target = ledger.avgPrice().multiply(BigDecimal.ONE.add(n.movePointLeft(2))).setScale(currency.amountScale(), RoundingMode.HALF_UP);
         String sign = n.signum() < 0 ? "−" : "+";
-        String rhs = "평단 " + money(ledger.avgPrice(), amountScale) + " × (1 " + sign + " " + plain(n.abs()) + "%) = " + money(target, amountScale);
+        String rhs = "평단 " + currency.display(ledger.avgPrice()) + " × (1 " + sign + " " + plain(n.abs()) + "%) = " + currency.display(target);
         return Optional.of(compare(cond.operator(), prevClose, target, close, rhs));
     }
 
@@ -91,9 +90,6 @@ public final class DcaConditions {
             case FEAR_GREED -> "공포탐욕지수 조회 실패";
         };
     }
-
-    // 가격·금액 표시 — 시장 견적 통화 자릿수
-    static String money(BigDecimal v, int scale) { return v.setScale(scale, RoundingMode.HALF_UP).toPlainString(); }
 
     // 지표값 표시 — 금액이 아니므로 통화 자릿수와 무관
     static String indicator(BigDecimal v) { return v.setScale(INDICATOR_SCALE, RoundingMode.HALF_UP).toPlainString(); }

@@ -16,6 +16,7 @@ import com.kista.shared.kernel.StrategyTicker;
 import com.kista.tradingcore.matching.domain.model.VrPosition;
 import com.kista.tradingcore.trading.application.event.InsufficientBalanceEvent;
 import com.kista.tradingcore.trading.application.event.TradingErrorEvent;
+import com.kista.tradingcore.trading.application.event.TradingProblemEvent;
 import com.kista.shared.kernel.DcaSkipReason;
 import com.kista.tradingcore.matching.domain.strategy.DcaCycleOrderStrategy;
 import com.kista.tradingcore.support.StubBrokerApiException;
@@ -171,7 +172,7 @@ class TradingOrderExecutorTest {
         assertThat(result).hasSize(1);
         verify(eventPublisher, times(1)).publishEvent(any(InsufficientBalanceEvent.class));
         verify(eventPublisher).publishEvent(new InsufficientBalanceEvent(ACCOUNT.userId(), ACCOUNT.id(), ACCOUNT.nickname(),
-                0, null, StrategyTicker.SOXL, StrategyType.INFINITE, 2, true, OrderDirection.BUY));
+                StrategyTicker.SOXL, StrategyType.INFINITE, 2, true, OrderDirection.BUY));
         verify(eventPublisher, never()).publishEvent(any(TradingErrorEvent.class));
     }
 
@@ -187,7 +188,7 @@ class TradingOrderExecutorTest {
         executor().placeOrders(TODAY, ACCOUNT, CYCLE, null, POSITION, INFINITE_STRATEGY);
 
         verify(eventPublisher).publishEvent(new InsufficientBalanceEvent(ACCOUNT.userId(), ACCOUNT.id(), ACCOUNT.nickname(),
-                0, null, StrategyTicker.SOXL, StrategyType.INFINITE, 1, false, OrderDirection.BUY));
+                StrategyTicker.SOXL, StrategyType.INFINITE, 1, false, OrderDirection.BUY));
     }
 
     @Test
@@ -204,9 +205,9 @@ class TradingOrderExecutorTest {
         executor().placeOrders(TODAY, ACCOUNT, CYCLE, null, POSITION, INFINITE_STRATEGY);
 
         verify(eventPublisher).publishEvent(new InsufficientBalanceEvent(ACCOUNT.userId(), ACCOUNT.id(), ACCOUNT.nickname(),
-                0, null, StrategyTicker.SOXL, StrategyType.INFINITE, 1, false, OrderDirection.BUY));
+                StrategyTicker.SOXL, StrategyType.INFINITE, 1, false, OrderDirection.BUY));
         verify(eventPublisher).publishEvent(new InsufficientBalanceEvent(ACCOUNT.userId(), ACCOUNT.id(), ACCOUNT.nickname(),
-                0, null, StrategyTicker.SOXL, StrategyType.INFINITE, 1, true, OrderDirection.SELL));
+                StrategyTicker.SOXL, StrategyType.INFINITE, 1, true, OrderDirection.SELL));
         verify(eventPublisher, never()).publishEvent(any(TradingErrorEvent.class));
     }
 
@@ -674,13 +675,13 @@ class TradingOrderExecutorTest {
     }
 
     private void verifyUserAlert(String... parts) {
-        verify(eventPublisher).publishEvent(argThat((Object ev) -> ev instanceof TradingErrorEvent t && ACCOUNT.userId().equals(t.userId())
+        verify(eventPublisher).publishEvent(argThat((Object ev) -> ev instanceof TradingProblemEvent t && ACCOUNT.userId().equals(t.userId())
                 && t.message().contains(ACCOUNT.nickname()) && t.message().contains("SOXL")
                 && Arrays.stream(parts).allMatch(t.message()::contains)));
     }
 
     private void verifyNoUserAlert() {
-        verify(eventPublisher, never()).publishEvent(argThat((Object ev) -> ev instanceof TradingErrorEvent t && t.userId() != null));
+        verify(eventPublisher, never()).publishEvent(argThat((Object ev) -> ev instanceof TradingProblemEvent));
     }
 
     @Test
@@ -698,8 +699,7 @@ class TradingOrderExecutorTest {
         executor().placeOrders(TODAY, ACCOUNT, CYCLE, null, POSITION, INFINITE_STRATEGY);
 
         verifyUserAlert("2건", "일부 접수");
-        verify(eventPublisher, never()).publishEvent(argThat((Object ev) -> ev instanceof TradingErrorEvent t
-                && t.userId() != null && t.message().contains("RAW-BODY")));
+        verify(eventPublisher, never()).publishEvent(argThat((Object ev) -> ev instanceof TradingProblemEvent t && t.message().contains("RAW-BODY")));
     }
 
     @Test
@@ -790,7 +790,7 @@ class TradingOrderExecutorTest {
         when(brokerPort.place(any(OrderInstruction.class), eq(ACCOUNT_REF)))
                 .thenThrow(StubBrokerApiException.rejected("거절")).thenReturn(brokerResult("TOSS-1"));
         lenient().doThrow(new IllegalStateException("알림 실패")).when(eventPublisher)
-                .publishEvent(argThat((Object ev) -> ev instanceof TradingErrorEvent t && t.userId() != null));
+                .publishEvent(argThat((Object ev) -> ev instanceof TradingProblemEvent));
 
         List<Order> placed = executor().placeOrders(TODAY, ACCOUNT, CYCLE, null, POSITION, INFINITE_STRATEGY);
 

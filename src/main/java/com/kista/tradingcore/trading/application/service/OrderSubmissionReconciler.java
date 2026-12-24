@@ -63,7 +63,7 @@ class OrderSubmissionReconciler {
         unresolved.removeIf(id -> !alerted.add(id)); // 이미 알린 주문은 제외
         if (!unresolved.isEmpty()) {
             log.error("[accountId={}] 접수 결과 불명 주문 잔류 — 재접수하지 않음: {}", account.id(), unresolved);
-            eventPublisher.publishEvent(new TradingErrorEvent(null,
+            eventPublisher.publishEvent(new TradingErrorEvent(
                     "[접수 결과 불명] %s 거래일 %s SUBMITTING 잔류 orderId=%s — 자동 재접수되지 않음, 증권사 확인 후 런북 정정"
                             .formatted(account.nickname(), tradeDate, unresolved)));
         }

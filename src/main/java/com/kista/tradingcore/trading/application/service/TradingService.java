@@ -134,10 +134,10 @@ class TradingService {
         Map<Boolean, List<BatchContext>> behind = splitByUnreported(contexts, tradeDate);
         List<BatchContext> excluded = behind.get(true);
         if (excluded.isEmpty()) return contexts;
-        excluded.forEach(ctx -> batchGuard.notifyUser(ctx, "지난 거래일 체결이 아직 장부에 반영되지 않아 이번 주문을 내지 않았습니다. 관리자가 확인 중입니다."));
+        excluded.forEach(ctx -> batchGuard.notifySkipped(ctx, "지난 거래일 체결이 아직 장부에 반영되지 않아 이번 주문을 내지 않았습니다. 관리자가 확인 중입니다."));
         List<String> names = excluded.stream().map(ctx -> ctx.account().nickname() + " " + ctx.strategy().ticker()).toList();
         log.warn("지난 거래일 리포트 미완료 — 거래일 {} 계획 제외 {}", tradeDate, names);
-        eventPublisher.publishEvent(new TradingErrorEvent(null, "[리포트 미반영 전략 제외] 지난 거래일 마감 리포트가 끝나지 않아 거래일 "
+        eventPublisher.publishEvent(new TradingErrorEvent("[리포트 미반영 전략 제외] 지난 거래일 마감 리포트가 끝나지 않아 거래일 "
                 + tradeDate + " 배치에서 " + names.size() + "개 전략을 뺐습니다: " + names));
         return behind.get(false);
     }
@@ -201,7 +201,7 @@ class TradingService {
                     .filter(id -> orderStore.findByStrategyId(id, today, today).stream().anyMatch(o -> o.status() == OrderStatus.SUBMITTING))
                     .toList();
             if (!unresolved.isEmpty()) {
-                eventPublisher.publishEvent(new TradingErrorEvent(null, "[접수 결과 불명 — 리포트 대기] 거래일 " + today + " strategyId=" + unresolved
+                eventPublisher.publishEvent(new TradingErrorEvent("[접수 결과 불명 — 리포트 대기] 거래일 " + today + " strategyId=" + unresolved
                         + " — 증권사 확인 후 런북대로 정정하면 매시 정각 5분 리포트가 이어받습니다"));
             }
 
@@ -233,7 +233,7 @@ class TradingService {
             log.info("{} {} — 재조회 예약", reason, deferred.tickers());
             return;
         }
-        eventPublisher.publishEvent(new TradingErrorEvent(null,
+        eventPublisher.publishEvent(new TradingErrorEvent(
                 "[마감 리포트 보류] " + deferred.tickers() + " " + reason + " — 매시 정각 5분에 리포트를 다시 시도합니다"));
     }
 
@@ -415,7 +415,7 @@ class TradingService {
             batchRunStore.recordPhase(job, tradeDate, phase);
         } catch (RuntimeException e) {
             log.warn("[{}] 배치 체크포인트 {} 기록 실패: {}", job.lockName(), phase, e.getMessage());
-            eventPublisher.publishEvent(new TradingErrorEvent(null,
+            eventPublisher.publishEvent(new TradingErrorEvent(
                     "[체크포인트] " + job.lockName() + " " + phase + " 기록 실패 — 재기동 시 재개 판정이 부정확할 수 있음"));
         }
     }

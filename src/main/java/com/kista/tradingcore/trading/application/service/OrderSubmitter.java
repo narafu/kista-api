@@ -75,7 +75,7 @@ class OrderSubmitter {
             // 일시적 DB 오류 — HTTP 없이 이 주문만 건너뛴다(남은 주문 접수는 계속). 커밋 응답 단계 오류면 이미 SUBMITTING일 수 있다
             log.error("{} 접수 선점 실패 — 이 주문 접수 생략",
                     logTag(order), e);
-            eventPublisher.publishEvent(new TradingErrorEvent(null, "[%s %s %s 선점 실패] orderId=%s — 미접수(DB 상태 PLANNED 또는 SUBMITTING 확인 필요): %s"
+            eventPublisher.publishEvent(new TradingErrorEvent("[%s %s %s 선점 실패] orderId=%s — 미접수(DB 상태 PLANNED 또는 SUBMITTING 확인 필요): %s"
                     .formatted(accountLabel, order.ticker(), order.direction(), order.id(), e.getMessage())));
             return new Submission(Outcome.SKIPPED, null);
         }
@@ -108,7 +108,7 @@ class OrderSubmitter {
             count(account.broker(), Metric.RECORD_FAILED, 1);
             log.error("{} 증권사 접수 완료됐으나 DB PLACED 기록 실패 — 수동 확인 필요 (externalOrderId={})",
                     logTag(order), result.externalOrderId(), e);
-            eventPublisher.publishEvent(new TradingErrorEvent(null,
+            eventPublisher.publishEvent(new TradingErrorEvent(
                     "[DB 불일치] %s %s %s 증권사 접수 완료 후 PLACED 기록 실패 — orderId=%s, externalOrderId=%s. DB는 SUBMITTING이라 자동 재접수되지 않음 — 런북으로 정정"
                             .formatted(accountLabel, order.ticker(), order.direction(), order.id(), result.externalOrderId())));
             return new Submission(Outcome.UNKNOWN, null);
@@ -138,7 +138,7 @@ class OrderSubmitter {
         boolean insufficientFunds = BrokerApiException.isInsufficientFundsRejection(e);
         log.warn("{} 주문 접수 실패{}: {}", logTag(order), insufficientFunds ? (order.direction() == OrderDirection.BUY ? "(잔고 부족)" : "(보유 수량 부족)") : "", e.getMessage());
         if (!insufficientFunds) {
-            eventPublisher.publishEvent(new TradingErrorEvent(null, "[%s %s %s 접수 실패] orderId=%s — %s"
+            eventPublisher.publishEvent(new TradingErrorEvent("[%s %s %s 접수 실패] orderId=%s — %s"
                     .formatted(accountLabel, order.ticker(), order.direction(), order.id(), e.getMessage())));
         }
         try {
@@ -158,7 +158,7 @@ class OrderSubmitter {
         count(account.broker(), Metric.UNKNOWN, 1);
         log.error("{} 주문 접수 결과 불명 — SUBMITTING 유지",
                 logTag(order), e);
-        eventPublisher.publishEvent(new TradingErrorEvent(null,
+        eventPublisher.publishEvent(new TradingErrorEvent(
                 "[접수 결과 불명] %s %s %s orderId=%s — %s. 자동 재접수되지 않음 — 증권사 확인 후 런북 정정"
                         .formatted(accountLabel, order.ticker(), order.direction(), order.id(), e.getMessage())));
         return new Submission(Outcome.UNKNOWN, null);
@@ -186,7 +186,7 @@ class OrderSubmitter {
                 count(account.broker(), Metric.CANCEL_AFTER_CHANGE_FAILED, 1);
                 log.error("{} 접수 중 DB 주문 상태가 바뀌었으나 증권사에서 이미 체결됨 — DB 정정 필요 (externalOrderId={})",
                         logTag(order), externalOrderId);
-                eventPublisher.publishEvent(new TradingErrorEvent(null,
+                eventPublisher.publishEvent(new TradingErrorEvent(
                         "[취소 경합] %s %s %s 접수 직후 DB 주문 상태가 바뀌었으나 증권사에서 이미 체결됨 — orderId=%s, externalOrderId=%s. DB 정정 필요"
                                 .formatted(accountLabel, order.ticker(), order.direction(), order.id(), externalOrderId)));
             }
@@ -194,7 +194,7 @@ class OrderSubmitter {
             count(account.broker(), Metric.CANCEL_AFTER_CHANGE_FAILED, 1);
             log.error("{} 접수 중 상태가 바뀐 주문의 증권사 취소 실패 — 수동 취소 필요 (externalOrderId={})",
                     logTag(order), externalOrderId, e);
-            eventPublisher.publishEvent(new TradingErrorEvent(null,
+            eventPublisher.publishEvent(new TradingErrorEvent(
                     "[취소 경합] %s %s %s 접수 직후 DB 주문 상태가 바뀌어 증권사 취소를 시도했으나 실패 — orderId=%s, externalOrderId=%s. 증권사에서 수동 취소 필요"
                             .formatted(accountLabel, order.ticker(), order.direction(), order.id(), externalOrderId)));
         }

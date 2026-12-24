@@ -5,7 +5,7 @@ import com.kista.tradingcore.trading.adapter.out.persistence.StrategyStore;
 import com.kista.tradingcore.trading.application.event.CycleCompletedEvent;
 import com.kista.tradingcore.trading.application.event.CycleRotationFailedEvent;
 import com.kista.tradingcore.trading.application.event.NewCycleStartedEvent;
-import com.kista.tradingcore.trading.application.event.InsufficientBalanceEvent;
+import com.kista.tradingcore.trading.application.event.SeedShortageEvent;
 import com.kista.tradingcore.trading.application.event.StrategyAutoPausedEvent;
 import com.kista.tradingcore.trading.domain.model.TradingAccount;
 import com.kista.tradingcore.privacy.domain.model.PrivacyTradeBase;
@@ -38,7 +38,7 @@ class CycleRotationService {
     private final StrategyStore strategyStore;               // 활성 버전·분할 수 조회, 시스템 자동 일시중지(사이클 재등록 실패)
     private final CyclePositionStore cyclePositionStore;     // 다음 시드 계산용 최신 포지션(원장) 조회 (읽기 전용)
     private final CycleSnapshotCreator cycleSnapshotCreator; // StrategyCycle + CyclePosition 원자적 저장
-    private final ApplicationEventPublisher eventPublisher;  // 새 사이클 시작 이벤트 발행 (재등록 완료) + 관리자 알림 이벤트 (잔고 부족·오류)
+    private final ApplicationEventPublisher eventPublisher;  // 새 사이클 시작 이벤트 발행 (재등록 완료) + 투자금 부족(관리자)·자동 일시정지·전환 실패(사용자) 알림
     private final CycleOrderStrategies cycleStrategies;      // 전략 타입별 최소금액 정책
 
     void rotate(Strategy strategy, StrategyCycle currentCycle, TradingAccount account, TradingUserProfile userProfile,
@@ -66,13 +66,13 @@ class CycleRotationService {
             targetSeed = currentCycle.nextSeed(strategy.cycleRestart(), ledger);
 
             // 1주도 못 사는 시드는 0회차 매수가 원장 상한에 막혀 교착 — 새 사이클 없이 PAUSED (가격 모르면 0 이하만 판정)
-            // 관리자 알림은 최소금액 미달과 같은 이벤트, 사용자에게는 자동 일시정지 알림
+            // 관리자에게는 투자금 부족(started=false), 사용자에게는 자동 일시정지 알림
             boolean belowOneShare = price != null ? targetSeed.compareTo(price) < 0 : targetSeed.signum() <= 0;
             if (belowOneShare) {
                 strategyStore.updateStatusUnlessArchived(strategy.id(), StrategyStatus.PAUSED);
                 pausedByPolicy = true;
                 log.warn("[strategyId={}] 원장 1주 미만({} < {}) — 새 사이클 없이 PAUSED", strategy.id(), targetSeed, price);
-                eventPublisher.publishEvent(InsufficientBalanceEvent.adminSeedShortage(account.id(), account.nickname(), targetSeed, strategy.ticker()));
+                eventPublisher.publishEvent(new SeedShortageEvent(account.nickname(), strategy.ticker(), targetSeed, false));
                 eventPublisher.publishEvent(new StrategyAutoPausedEvent(userProfile.userId(), account.id(), account.nickname(),
                         strategy.type(), strategy.ticker(), targetSeed, price));
                 return;
@@ -119,7 +119,7 @@ class CycleRotationService {
 
         if (minRequired != null && targetSeed.compareTo(minRequired) < 0) {
             log.warn("[strategyId={}] 최소금액 미달 — 축소된 시드로 재등록 진행: {} < {}", strategy.id(), targetSeed, minRequired);
-            eventPublisher.publishEvent(InsufficientBalanceEvent.adminSeedShortage(account.id(), account.nickname(), targetSeed, strategy.ticker()));
+            eventPublisher.publishEvent(new SeedShortageEvent(account.nickname(), strategy.ticker(), targetSeed, true));
         }
         eventPublisher.publishEvent(new NewCycleStartedEvent(userProfile.userId(), account.id(), account.nickname(),
                 strategy.type(), strategy.ticker(), targetSeed)); // 사용자 알림 이벤트

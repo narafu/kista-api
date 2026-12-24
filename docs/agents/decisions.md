@@ -171,7 +171,7 @@ stats·ops가 부르는 읽기 메서드만 둔다. trading 안에서는 포트�
 ### `String accountNo` 원시값 유지
 이유: 포트·어댑터 경계의 wire 값이다. 애그리게이트 내부는 `BrokerAccountRef`가 묶는다. 재검토 조건: 없음. (2026-11)
 
-### `TradingErrorEvent(null, ...)` 반복 유지
+### `new TradingErrorEvent(...)` 반복 유지
 이유: 생성자 한 줄이라 헬퍼를 둘 이득이 없다. `e.getMessage()`만 보내는 알림(`VrCycleRolloverService`)도 그대로 둔다. 재검토 조건: 없음. (2026-11)
 
 ### 잠금·종목·정책 단위 로그의 비표준 접두사 유지
