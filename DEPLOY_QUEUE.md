@@ -2,7 +2,7 @@
 
 **목적: 각 PC가 자기 PC에서 한 작업을 직접 배포하되, 서로 충돌하지 않게 한다.**
 
-- 마지막 갱신: 2026-12-24 (아이맥, #15-4 추가)
+- 마지막 갱신: 2026-12-24 (맥북, #37 추가)
 - 운영(origin/main): f6ffae171
 - 모든 PC가 함께 고치는 문서다. 자기 PC가 맡은 배포는 3절에 직접 추가하고 갱신한다.
 - 공개 저장소다. 계좌, 전략 ID, 보유 수량, 운영 조회 결과, 고치지 않은 결함의 자세한 내용은 적지 않는다.
@@ -125,6 +125,7 @@ ui 일정: kista-ui 저장소에서 같은 명령을 실행한다.
 | 34 | 2-10(수) 10:17 | 아이맥 | 예정 | fix/dca-reject-record-isolation (db6f38ea5) | 증권사가 거절한 DCA 주문을 건마다 따로 기록하고, 기록하지 못한 건수를 사용자에게 알린다. #32 위에 쌓여 있고 #33 확인(2-10 아침) 뒤에 낸다. 주문 접수 클래스를 고치므로 단독으로 낸다. 접수 조건과 원장은 바뀌지 않고 마이그레이션, 스펙 변경, 짝 ui가 없다. 고유 커밋 db6f38ea5만 새 패키지 이름으로 옮긴다. 슬롯 deploy/0210-dca는 2-9 13:17에 만든다. 2-11 아침에 확인한다. |
 | 35 | 2-11(목) 10:17 | 아이맥 | 예정 | refactor/13-u5-notify-single-channel (cf5c97647) | 알림 발송 통로를 사용자용과 관리자용 하나씩으로 모으고 안내 문구를 고친다. 가입 승인·거절 알림이 알림 채널 설정을 따른다. 매매 알림이 모두 지나가는 코드라 단독으로 낸다. #34 위에 쌓여 있고 #34 확인(2-11 아침) 뒤에 낸다. 매매 계산과 주문은 바뀌지 않고 마이그레이션, 스펙 변경, 짝 ui가 없다. 고유 커밋 fda456e05, 6284aed9f, df89ed40b, ed16eac25, cf5c97647만 옮긴다. 슬롯 deploy/0211-notify는 2-10 13:17에 만든다. 2-12 아침에 확인한다. |
 | 36 | 2-12(금) 10:17 | 아이맥 | 예정 | refactor/13-u5-notify-listeners (928e6eda8) | 매매 알림 리스너를 trading, account, privacy 모듈로 옮기고 trading-notify 모듈을 없앤다. 문구와 동작은 그대로다. #35 위에 쌓여 있고 #35 확인(2-12 아침) 뒤에 단독으로 낸다. 마이그레이션, 스펙 변경, 짝 ui가 없다. 고유 커밋 4ea83e46f, 928e6eda8만 옮긴다. 슬롯 deploy/0212-listeners는 2-11 13:17에 만든다. 2-13 아침에 확인하고 아이맥 대기열을 마친다. |
+| 37 | 2-13(토) 10:17 | 맥북 | 예정 | feat/terms-consent (c902cbadb) | 약관 동의와 만 14세 확인 기능을 꺼진 채로 낸다(`terms.versions`가 비어 있으면 동작하지 않는다). 매매 계산과 무관하다. 테이블 하나와 users 열 하나를 추가한다(root V21, 직전 이미지와 호환). **root V16~V20이 모두 적용된 뒤(#33 뒤)에만 낸다.** #36 확인(2-13 아침) 뒤 단독으로 내고, 앞 일정이 밀리면 함께 미룬다. web·worker가 모두 재기동된다. API 스펙 변경 있음(추가만). 짝 ui는 kista-ui feat/terms-consent이고 **이 api가 먼저 나가야 한다.** 약관 버전과 시행 시각을 넣어 켜는 배포는 ui 뒤에 따로 승인받아 등록한다. 고유 커밋 0ae39a025, c902cbadb만 새 패키지 이름으로 옮긴다. 기준 병합 28be38a85는 버린다. 슬롯 deploy/0213-terms. 2-14 아침에 확인한다. |
 
 ## 4. 따로 배포하지 않는 브랜치
 
@@ -187,6 +188,7 @@ ui 일정: kista-ui 저장소에서 같은 명령을 실행한다.
 - **#15-4와 #27, #28, #29, #36:** TradingPreviewServiceTest가 겹친다. NextOrdersPreview에 droppedSellQuantity 자리가 생겼으니 생성자를 새로 부르는 코드에는 0을 넣는다. #27 뒤에는 새 테스트의 스텁을 Store 이름에 맞춘다.
 - **#27-1과 #6-0:** 가계부 계좌 포트와 어댑터, modules/api/finance.md. 새 코드를 `FinanceAccountStore`로 맞춘다. #26~#29와는 시험 병합에서 충돌이 없었지만(12-24) #29가 포트를 지우므로 컴파일을 확인한다.
 - **#30과 #29:** KakaoOAuthPort, KakaoUserInfo, UserServiceTest. #29가 `KakaoUserInfo`를 user/domain/model로 옮기므로 옮긴 파일에서도 email을 지운다.
+- **#37과 앞선 배포:** #33과는 TokenService, TokenRefreshResult, AuthController와 테스트가 겹친다. 세션 시작 시각과 consent를 모두 남긴다. #29와는 UserService, TokenService, ApplicationContextLoadTest의 리포지토리 수와 컨트롤러 테스트 여러 개가 겹치고 포트 이름도 맞춘다. #35, #36과는 SchedulerNotifier, modules/api/notify.md, flows.yml이 겹친다. 매시 작업의 완료 알림을 빼는 목록(HOURLY_JOBS)을 살린다. #18이 추가한 DELETE /api/fcm/installations/{fid}는 SecurityRouteTableTest의 기한 지남 허용 표에 넣는다.
 - **#16-1과 #7-1, #8-0, #20~#24:** modules/tradingcore/notify.md의 EPR 소유 문단. 레거시 trading.event_publication 문장은 지운다.
 - **#15-3과 #9~#15-2, #20~#24:** PlatformAutoConfiguration의 @Import 목록이 충돌한다. SchedulerMetricsListener와 LockedJobRunner를 모두 남긴다. #9 뒤에는 STARTED가 없으므로 SchedulerMetricsListener의 "started" 비교 줄을 지운다. R7에서는 AppErrorRaisedListenerTest의 Class.forName 문자열 3개도 바꾼다.
 
@@ -194,7 +196,7 @@ ui 일정: kista-ui 저장소에서 같은 명령을 실행한다.
 
 - **기준 브랜치:** #5 배포 전에 전략·매매 코드를 고치면 origin/deploy/1229-03, 그 밖에는 origin/main에서 시작한다. #5 배포 뒤에는 모두 origin/main에서 시작한다.
 - **배포 예정 브랜치 위에 쌓으면** 그 브랜치보다 먼저 배포할 수 없다. 이유와 기준 SHA를 보고한다.
-- **마이그레이션:** trading V30은 #6-1이 쓴다. root V16은 #18이, root V17은 #19가 쓴다. root V18과 trading V31은 #16-1이 쓴다. root V19는 #31(2-7)이, root V20은 #33(2-9)이 쓴다. 새 root 마이그레이션은 V21부터 쓰고 #33 뒤에 배포한다. #31보다 먼저 내야 하면 번호 순서가 뒤집히므로 맥북에 알려 번호를 다시 정한다. 되돌릴 때는 이미지만 되돌리고 적용된 마이그레이션 파일은 지우지 않는다. trading V32는 #28이 쓴다. 새 trading 마이그레이션은 V33부터 쓰고, push 전에 다른 원격 브랜치와 번호가 겹치지 않는지 확인한다.
+- **마이그레이션:** trading V30은 #6-1이 쓴다. root V16은 #18이, root V17은 #19가 쓴다. root V18과 trading V31은 #16-1이 쓴다. root V19는 #31(2-7)이, root V20은 #33(2-9)이, root V21은 #37(2-13)이 쓴다. 새 root 마이그레이션은 V22부터 쓰고 #37 뒤에 배포한다. #31보다 먼저 내야 하면 번호 순서가 뒤집히므로 맥북에 알려 번호를 다시 정한다. 되돌릴 때는 이미지만 되돌리고 적용된 마이그레이션 파일은 지우지 않는다. trading V32는 #28이 쓴다. 새 trading 마이그레이션은 V33부터 쓰고, push 전에 다른 원격 브랜치와 번호가 겹치지 않는지 확인한다.
 - **R7(#14) 전후:** 새 브랜치는 1-8까지 배포를 끝낸다. 그때까지 배포되지 않을 브랜치는 되도록 만들지 않는다. R7 뒤에는 새 패키지 이름으로 시작한다.
 - **완료 보고:** 브랜치, HEAD SHA, 기준 SHA, 고유 커밋, 품고 있는 브랜치, 매매 동작 변경 여부, 마이그레이션, API 스펙 변경과 짝 ui, 테스트 결과, 예상 충돌을 사용자에게 보고한다.
 
