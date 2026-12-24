@@ -25,6 +25,7 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 
 import java.time.Instant;
+import java.time.Duration;
 import java.util.UUID;
 
 import static org.mockito.ArgumentMatchers.any;
@@ -77,7 +78,7 @@ class AuthControllerTokenTest {
 
     @Test
     void refresh_validCookie_returns200AndSetsNewCookie() throws Exception {
-        var result = new TokenRefreshResult(USER_ID, UserRole.USER, UserStatus.ACTIVE, "newRawRt");
+        var result = new TokenRefreshResult(USER_ID, UserRole.USER, UserStatus.ACTIVE, "newRawRt", Duration.ofDays(3));
         User user = stubUser(USER_ID);
         given(tokenService.refresh(anyString(), any())).willReturn(result);
         given(userService.getById(any())).willReturn(user);
@@ -89,8 +90,8 @@ class AuthControllerTokenTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.accessToken").value("newAt"))
                 .andDo(r -> org.mockito.Mockito.verify(jwtIssuerService).issue(USER_ID, UserRole.USER, UserStatus.ACTIVE))
-                // 쿠키 수명은 RT의 DB 만료(TokenConstants.RT_TTL, 5일)와 같다
-                .andExpect(header().string(HttpHeaders.SET_COOKIE, org.hamcrest.Matchers.containsString("Max-Age=432000")))
+                // 쿠키 수명은 새 RT의 남은 수명(3일)과 같다 — 로그인 후 90일에 가까우면 5일보다 짧다
+                .andExpect(header().string(HttpHeaders.SET_COOKIE, org.hamcrest.Matchers.containsString("Max-Age=259200")))
                 // ui가 같은 출처로 중계하므로 다른 사이트 요청에는 실리지 않아야 한다
                 .andExpect(header().string(HttpHeaders.SET_COOKIE, org.hamcrest.Matchers.containsString("SameSite=Lax")));
     }
@@ -101,7 +102,7 @@ class AuthControllerTokenTest {
     @DisplayName("내부 리스너 http 요청에도 RT 쿠키는 Secure·SameSite=Lax, Domain 없음")
     void refresh_viaInternalHttpListener_keepsConfiguredCookieAttributes() throws Exception {
         given(tokenService.refresh(anyString(), any()))
-                .willReturn(new TokenRefreshResult(USER_ID, UserRole.USER, UserStatus.ACTIVE, "newRawRt"));
+                .willReturn(new TokenRefreshResult(USER_ID, UserRole.USER, UserStatus.ACTIVE, "newRawRt", Duration.ofDays(3)));
         given(userService.getById(any())).willReturn(stubUser(USER_ID));
         given(jwtIssuerService.issue(any(), any(), any())).willReturn("newAt");
         given(jwtIssuerService.expiresInSeconds()).willReturn(900L);

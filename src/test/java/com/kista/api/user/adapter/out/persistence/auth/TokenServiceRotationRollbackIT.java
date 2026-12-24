@@ -124,6 +124,10 @@ class TokenServiceRotationRollbackIT extends DataJpaTestBase {
 
         assertThat(second).isEqualTo(first);
         assertThat(rowCount()).isEqualTo(2);
+        // 후계는 세션 시작 시각을 이어받고 로그인 후 90일에 만료된다
+        var saved = jdbcTemplate.queryForMap("SELECT session_started_at, expires_at FROM refresh_tokens WHERE token_hash = ?", sha256Hex(first));
+        assertThat(((Timestamp) saved.get("session_started_at")).toInstant()).isEqualTo(sessionStartedAt());
+        assertThat(((Timestamp) saved.get("expires_at")).toInstant()).isEqualTo(sessionStartedAt().plus(Duration.ofDays(90)));
     }
 
     @Test
@@ -229,9 +233,15 @@ class TokenServiceRotationRollbackIT extends DataJpaTestBase {
     // rotatedAt null이면 미회전 RT 시드
     private void seedRt(String raw, Instant rotatedAt) {
         jdbcTemplate.update(
-                "INSERT INTO refresh_tokens (id, user_id, token_hash, user_agent, expires_at, rotated_at) VALUES (?, ?, ?, ?, ?, ?)",
+                "INSERT INTO refresh_tokens (id, user_id, token_hash, user_agent, expires_at, rotated_at, session_started_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
                 UUID.randomUUID(), userId, sha256Hex(raw), "ua",
-                Timestamp.from(Instant.now(clock).plus(Duration.ofHours(120))), rotatedAt == null ? null : Timestamp.from(rotatedAt));
+                Timestamp.from(Instant.now(clock).plus(Duration.ofHours(120))), rotatedAt == null ? null : Timestamp.from(rotatedAt),
+                Timestamp.from(sessionStartedAt()));
+    }
+
+    // 로그인 88일째 — 5일을 더하면 최대 90일을 넘는 세션
+    private Instant sessionStartedAt() {
+        return Instant.now(clock).minus(Duration.ofDays(88));
     }
 
     // 테스트 프레임워크가 잡고 있던 트랜잭션을 커밋·종료 — 이후 서비스 호출이 진짜 물리 트랜잭션으로 커밋/롤백됨

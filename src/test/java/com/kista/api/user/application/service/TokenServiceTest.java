@@ -16,6 +16,8 @@ import com.kista.api.support.DomainFixtures;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
@@ -73,6 +75,29 @@ class TokenServiceTest {
         assertThat(saved.id()).isNull();
         assertThat(saved.rotatedAt()).isNull(); // 신규 발급 — 미회전
         assertThat(saved.expiresAt()).isEqualTo(Instant.now(clock).plus(Duration.ofDays(5))); // 쿠키 maxAge와 같은 값
+        assertThat(saved.sessionStartedAt()).isEqualTo(Instant.now(clock)); // 로그인마다 새 세션
+    }
+
+    // 회전해도 세션 시작 시각은 그대로이고, 만료·쿠키 수명은 로그인 후 90일에서 잘린다
+    @ParameterizedTest(name = "로그인 {0} 뒤 회전 → 새 RT 수명 {1}")
+    @CsvSource({"P10D, P5D", "P85D, P5D", "P87D, P3D", "P89DT23H, PT1H"})
+    void refresh_capsExpiryAtSessionMax(Duration sinceLogin, Duration expected) {
+        String rawToken = "agingToken";
+        String hash = TokenService.sha256Hex(rawToken);
+        Instant now = Instant.now(clock);
+        Instant startedAt = now.minus(sinceLogin);
+        given(refreshTokenStore.findByTokenHash(hash)).willReturn(Optional.of(
+                new RefreshToken(UUID.randomUUID(), USER_ID, hash, "ua", future(), null, now, startedAt)));
+        given(refreshTokenStore.markRotated(eq(hash), any())).willReturn(1);
+        given(userPort.findByIdOrThrow(USER_ID)).willReturn(mockUser());
+
+        TokenRefreshResult result = tokenService.refresh(rawToken, "ua");
+
+        ArgumentCaptor<RefreshToken> captor = ArgumentCaptor.forClass(RefreshToken.class);
+        verify(refreshTokenStore).save(captor.capture());
+        assertThat(captor.getValue().sessionStartedAt()).isEqualTo(startedAt);
+        assertThat(captor.getValue().expiresAt()).isEqualTo(now.plus(expected));
+        assertThat(result.refreshTokenRemaining()).isEqualTo(expected);
     }
 
     // 다시 로그인하면 이 브라우저가 들고 있던 토큰만 지운다 — User-Agent가 같은 다른 기기의 세션은 그대로 둔다
@@ -170,12 +195,13 @@ class TokenServiceTest {
         String successor = deriver.successorOf(rawToken);
         given(refreshTokenStore.findByTokenHash(hash)).willReturn(Optional.of(makeRt(hash, future(), rotatedAt)));
         given(refreshTokenStore.findByTokenHash(TokenService.sha256Hex(successor)))
-                .willReturn(Optional.of(makeRt(TokenService.sha256Hex(successor), future(), null)));
+                .willReturn(Optional.of(makeRt(TokenService.sha256Hex(successor), Instant.now(clock).plusSeconds(90), null)));
         given(userPort.findByIdOrThrow(USER_ID)).willReturn(mockUser());
 
         TokenRefreshResult result = tokenService.refresh(rawToken, "ua");
 
         assertThat(result.newRawRefreshToken()).isEqualTo(successor);
+        assertThat(result.refreshTokenRemaining()).isEqualTo(Duration.ofSeconds(90)); // 후계에 저장된 만료까지
         verify(refreshTokenStore, never()).save(any());
         verify(refreshTokenStore, never()).deleteAllByUserId(any());
     }
@@ -192,6 +218,7 @@ class TokenServiceTest {
         TokenRefreshResult result = tokenService.refresh(t0, "ua");
 
         assertThat(result.newRawRefreshToken()).isEqualTo(s2);
+        assertThat(result.refreshTokenRemaining()).isEqualTo(Duration.ofSeconds(90)); // 체인 끝 S2의 만료까지
         verify(refreshTokenStore, never()).save(any());
         verify(refreshTokenStore, never()).deleteAllByUserId(any());
     }
@@ -228,7 +255,7 @@ class TokenServiceTest {
         String h2 = TokenService.sha256Hex(s2);
         given(refreshTokenStore.findByTokenHash(h0)).willReturn(Optional.of(makeRt(h0, future(), t0RotatedAt)));
         given(refreshTokenStore.findByTokenHash(h1)).willReturn(Optional.of(makeRt(h1, future(), Instant.now(clock).minusSeconds(10))));
-        lenient().when(refreshTokenStore.findByTokenHash(h2)).thenReturn(s2Exists ? Optional.of(makeRt(h2, future(), null)) : Optional.empty());
+        lenient().when(refreshTokenStore.findByTokenHash(h2)).thenReturn(s2Exists ? Optional.of(makeRt(h2, Instant.now(clock).plusSeconds(90), null)) : Optional.empty());
     }
 
     // 후계 없음(로그아웃·재로그인으로 삭제) → 이 기기만 거부, 폐기 없음
@@ -465,7 +492,7 @@ class TokenServiceTest {
     }
 
     private RefreshToken makeRt(String hash, Instant expiresAt, Instant rotatedAt) {
-        return new RefreshToken(UUID.randomUUID(), USER_ID, hash, "ua", expiresAt, rotatedAt, Instant.now(clock));
+        return new RefreshToken(UUID.randomUUID(), USER_ID, hash, "ua", expiresAt, rotatedAt, Instant.now(clock), Instant.now(clock));
     }
 
     private User mockUser() {

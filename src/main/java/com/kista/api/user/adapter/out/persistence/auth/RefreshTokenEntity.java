@@ -38,6 +38,9 @@ class RefreshTokenEntity {
     @Column(name = "created_at", insertable = false, updatable = false)
     private Instant createdAt; // DB DEFAULT now()
 
+    @Column(name = "session_started_at", nullable = false, updatable = false)
+    private Instant sessionStartedAt; // 로그인 시각 — 회전해도 이어받는다
+
     // 도메인 → 엔티티 변환 (id는 DB가 생성)
     static RefreshTokenEntity from(RefreshToken domain) {
         RefreshTokenEntity e = new RefreshTokenEntity();
@@ -45,11 +48,12 @@ class RefreshTokenEntity {
         e.tokenHash = domain.tokenHash();
         e.userAgent = domain.userAgent();
         e.expiresAt = domain.expiresAt();
+        e.sessionStartedAt = domain.sessionStartedAt();
         return e;
     }
 
     // 엔티티 → 도메인 변환
     RefreshToken toDomain() {
-        return new RefreshToken(id, userId, tokenHash, userAgent, expiresAt, rotatedAt, createdAt);
+        return new RefreshToken(id, userId, tokenHash, userAgent, expiresAt, rotatedAt, createdAt, sessionStartedAt);
     }
 }

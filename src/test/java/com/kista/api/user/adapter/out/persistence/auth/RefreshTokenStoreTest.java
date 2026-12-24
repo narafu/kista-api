@@ -31,7 +31,7 @@ class RefreshTokenStoreTest {
     @Test
     void save_persistsEntity() {
         RefreshToken token = new RefreshToken(null, UUID.randomUUID(), "hash64chars",
-                "Mozilla/5.0", Instant.now().plusSeconds(432000), null, Instant.now());
+                "Mozilla/5.0", Instant.now().plusSeconds(432000), null, Instant.now(), Instant.now());
         adapter.save(token);
         verify(repository).save(any(RefreshTokenEntity.class));
     }
@@ -40,7 +40,7 @@ class RefreshTokenStoreTest {
     void findByTokenHash_found_returnsDomain() {
         UUID userId = UUID.randomUUID();
         RefreshTokenEntity entity = RefreshTokenEntity.from(
-                new RefreshToken(null, userId, "abc123", null, Instant.now().plusSeconds(1000), null, Instant.now()));
+                new RefreshToken(null, userId, "abc123", null, Instant.now().plusSeconds(1000), null, Instant.now(), Instant.now()));
         given(repository.findByTokenHash("abc123")).willReturn(Optional.of(entity));
 
         Optional<RefreshToken> result = adapter.findByTokenHash("abc123");

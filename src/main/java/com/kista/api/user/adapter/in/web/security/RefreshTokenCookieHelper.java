@@ -7,6 +7,8 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.ResponseCookie;
 import org.springframework.stereotype.Component;
 
+import java.time.Duration;
+
 // 불변 조건: RT 쿠키의 Secure·SameSite는 설정값(app.cookie.*)으로만 만들고 Domain을 달지 않는다 — 요청의 scheme·Host로 만들지 않는다.
 // kista-ui 서버가 Caddy 내부 리스너(http://caddy:8080, X-Forwarded-Proto: http)로 호출해 받은 Set-Cookie를 브라우저에 그대로 중계하므로,
 // Secure를 request.isSecure()·요청 scheme에서 가져오면 Secure가 빠진 쿠키가 브라우저로 간다(05 지침서 7절).
@@ -24,14 +26,19 @@ public class RefreshTokenCookieHelper {
     @Value("${app.cookie.same-site:Lax}")
     private String sameSite;
 
-    // RT를 HttpOnly 쿠키로 발급
+    // 로그인 — 새 RT를 HttpOnly 쿠키로 발급
     public ResponseCookie issue(String rawRefreshToken) {
+        return issue(rawRefreshToken, TokenConstants.RT_TTL);
+    }
+
+    // 갱신 — 쿠키가 RT의 남은 수명보다 오래 남지 않게 한다
+    public ResponseCookie issue(String rawRefreshToken, Duration maxAge) {
         return ResponseCookie.from(COOKIE_NAME, rawRefreshToken)
                 .httpOnly(true)
                 .secure(secure)
                 .sameSite(sameSite)
                 .path(COOKIE_PATH)
-                .maxAge(TokenConstants.RT_TTL)
+                .maxAge(maxAge)
                 .build();
     }
 

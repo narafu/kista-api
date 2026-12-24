@@ -8,6 +8,7 @@ public final class TokenConstants {
     // 배포·롤백 전후로 남아 있는 1일짜리 AT도 덮도록 1일로 둔다
     public static final Duration REVOCATION_TTL = Duration.ofDays(1);
     public static final Duration RT_TTL = Duration.ofDays(5); // 리프레시 토큰 수명 — DB 만료와 쿠키 maxAge가 함께 쓴다
+    public static final Duration SESSION_MAX = Duration.ofDays(90); // 로그인 한 번으로 유지되는 최대 기간 — 회전으로 늘어나지 않는다(이미 발급된 AT는 자기 만료까지 유효)
 
     private TokenConstants() {}
 }
