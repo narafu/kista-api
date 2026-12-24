@@ -2,12 +2,10 @@ package com.kista.tradingcore.calendar.adapter.out.alpaca;
 
 import com.kista.shared.platform.alpaca.AlpacaProperties;
 import tools.jackson.databind.ObjectMapper;
-import com.kista.tradingcore.calendar.adapter.out.persistence.MarketCalendarStore;
 import com.kista.tradingcore.calendar.domain.model.MarketCalendarTradingDay;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
-import org.mockito.ArgumentCaptor;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.client.MockRestServiceServer;
@@ -22,10 +20,6 @@ import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
-import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.verify;
-import static org.mockito.Mockito.verifyNoInteractions;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.header;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.method;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.requestTo;
@@ -34,15 +28,13 @@ import static org.springframework.test.web.client.response.MockRestResponseCreat
 class AlpacaCalendarAdapterTest {
 
     @Test
-    @SuppressWarnings("unchecked")
-    void refreshMonth_거래일과_실제_시각을_저장한다() throws Exception {
+    void 거래일과_실제_시각을_돌려준다() throws Exception {
         // baseUrl은 이제 RestClient(=AlpacaConfig 빈)에 고정 — 테스트도 동일하게 builder에 설정
         RestClient.Builder builder = RestClient.builder()
                 .baseUrl("https://paper-api.alpaca.markets");
         MockRestServiceServer server = MockRestServiceServer.bindTo(builder).build();
         AlpacaProperties properties = new AlpacaProperties("https://paper-api.alpaca.markets", "test-key", "test-secret", "https://data.test");
-        MarketCalendarStore calendarStore = mock(MarketCalendarStore.class);
-        AlpacaCalendarAdapter adapter = new AlpacaCalendarAdapter(builder.build(), properties, calendarStore);
+        AlpacaCalendarAdapter adapter = new AlpacaCalendarAdapter(builder.build(), properties);
 
         LocalDate start = LocalDate.of(2026, 1, 1);
         LocalDate end = LocalDate.of(2026, 1, 31);
@@ -61,11 +53,7 @@ class AlpacaCalendarAdapterTest {
                 .andExpect(header("APCA-API-SECRET-KEY", "test-secret"))
                 .andRespond(withSuccess(responseBody, MediaType.APPLICATION_JSON));
 
-        adapter.refreshMonth(2026, 1);
-
-        ArgumentCaptor<List<MarketCalendarTradingDay>> captor = ArgumentCaptor.forClass(List.class);
-        verify(calendarStore).replaceSessionsByMonth(eq(2026), eq(1), captor.capture());
-        assertThat(captor.getValue()).hasSize(tradingDays.size())
+        assertThat(adapter.fetchTradingDays(start, end)).hasSize(tradingDays.size())
                 .contains(new MarketCalendarTradingDay(LocalDate.of(2026, 1, 2), LocalTime.of(9, 30), LocalTime.of(16, 0)))
                 .extracting(MarketCalendarTradingDay::date)
                 .doesNotContainAnyElementsOf(expectedHolidays);
@@ -84,20 +72,18 @@ class AlpacaCalendarAdapterTest {
             "[{\"date\":\"2026-02-02\",\"open\":\"16:00\",\"close\":\"09:30\"}]",
             "[{\"date\":\"2026-02-02\",\"open\":\"09:30\",\"close\":\"16:00\"},{\"date\":\"2026-02-02\",\"open\":\"09:30\",\"close\":\"16:00\"}]"
     })
-    void 잘못된_응답은_저장하지_않는다(String body) {
+    void 잘못된_응답은_예외다(String body) {
         RestClient.Builder builder = RestClient.builder()
                 .baseUrl("https://paper-api.alpaca.markets");
         MockRestServiceServer server = MockRestServiceServer.bindTo(builder).build();
         AlpacaProperties properties = new AlpacaProperties("https://paper-api.alpaca.markets", "test-key", "test-secret", "https://data.test");
-        MarketCalendarStore calendarStore = mock(MarketCalendarStore.class);
-        AlpacaCalendarAdapter adapter = new AlpacaCalendarAdapter(builder.build(), properties, calendarStore);
+        AlpacaCalendarAdapter adapter = new AlpacaCalendarAdapter(builder.build(), properties);
 
         server.expect(requestTo("https://paper-api.alpaca.markets/v2/calendar?start=2026-02-01&end=2026-02-28"))
                 .andExpect(method(HttpMethod.GET))
                 .andRespond(withSuccess(body, MediaType.APPLICATION_JSON));
 
-        assertThatThrownBy(() -> adapter.refreshMonth(2026, 2)).isInstanceOf(IllegalStateException.class);
-        verifyNoInteractions(calendarStore);
+        assertThatThrownBy(() -> adapter.fetchTradingDays(LocalDate.of(2026, 2, 1), LocalDate.of(2026, 2, 28))).isInstanceOf(IllegalStateException.class);
         server.verify();
     }
 }

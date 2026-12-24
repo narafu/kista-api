@@ -1,7 +1,7 @@
 package com.kista.api.app;
 
 import com.kista.shared.platform.internalapi.InternalApiProperties;
-import com.kista.tradingcore.calendar.application.port.output.MarketCalendarRefreshPort;
+import com.kista.tradingcore.calendar.application.service.MarketCalendarRefreshService;
 import com.kista.tradingcore.trading.application.port.output.TradingErrorReportPort;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
@@ -38,7 +38,7 @@ class RoleRoutingGuardTest {
     @Execution(ExecutionMode.SAME_THREAD)
     abstract static class Base {
         @Autowired MockMvc mockMvc;
-        @MockitoBean MarketCalendarRefreshPort marketCalendarRefreshPort;
+        @MockitoBean MarketCalendarRefreshService marketCalendarRefreshService;
         @MockitoBean TradingErrorReportPort tradingErrorReportPort;
 
         ResultActions call(String uri) throws Exception {

@@ -73,7 +73,7 @@ public class MarketCalendarStore implements MarketCalendarPort {
             return false;
         }
         if (holidayRepository.countByYear(usDate.getYear()) == 0) {
-            log.error("{}년 시장 캘린더 데이터 없음 — 폐장으로 폴백 (refreshCalendar 미실행 의심)", usDate.getYear());
+            log.error("{}년 시장 캘린더 데이터 없음 — 폐장으로 폴백 (캘린더 갱신 미실행 의심)", usDate.getYear());
             return false;
         }
         return !holidayRepository.existsByTradeDate(usDate);

@@ -1,7 +1,7 @@
 package com.kista.api;
 
 import com.kista.shared.platform.security.TokenBlacklistPort;
-import com.kista.tradingcore.calendar.application.port.output.MarketCalendarRefreshPort;
+import com.kista.tradingcore.calendar.application.service.MarketCalendarRefreshService;
 import com.kista.shared.kernel.StrategyType;
 import com.kista.tradingcore.trading.application.port.output.TradingErrorReportPort;
 import com.kista.tradingcore.trading.application.service.kind.StrategyKinds;
@@ -44,7 +44,7 @@ class ApplicationContextLoadTest {
 
     // role=all 기동 잡(캘린더 초기 적재·배치 재개)이 실제 Alpaca·api.telegram.org를 부르지 않게 외부 호출 포트만 막는다
     @MockitoBean
-    private MarketCalendarRefreshPort marketCalendarRefreshPort; // Alpaca 캘린더 조회
+    private MarketCalendarRefreshService marketCalendarRefreshService; // Alpaca 캘린더 조회
     @MockitoBean
     private TradingErrorReportPort tradingErrorReportPort; // 배치 재개 실패 관리자 텔레그램 알림
 

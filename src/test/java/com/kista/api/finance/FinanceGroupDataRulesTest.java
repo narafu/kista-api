@@ -31,7 +31,7 @@ import com.kista.api.finance.domain.model.FinanceTransactionSort;
 import com.kista.api.finance.domain.model.FlowPeriod;
 import com.kista.api.finance.domain.model.Market;
 import com.kista.shared.platform.page.PageQuery;
-import com.kista.tradingcore.calendar.application.port.output.MarketCalendarRefreshPort;
+import com.kista.tradingcore.calendar.application.service.MarketCalendarRefreshService;
 import com.kista.tradingcore.trading.application.port.output.TradingErrorReportPort;
 import jakarta.persistence.EntityManager;
 import org.junit.jupiter.api.BeforeEach;
@@ -68,7 +68,7 @@ class FinanceGroupDataRulesTest {
     static final LocalDate NOV = LocalDate.of(2025, 11, 10);
     static final FlowPeriod NOV_PERIOD = new FlowPeriod(YearMonth.of(2025, 11), FlowPeriod.Mode.MONTHLY);
 
-    @MockitoBean MarketCalendarRefreshPort marketCalendarRefreshPort; // 기동 잡의 외부 호출 차단
+    @MockitoBean MarketCalendarRefreshService marketCalendarRefreshService; // 기동 잡의 외부 호출 차단
     @MockitoBean TradingErrorReportPort tradingErrorReportPort;
 
     @Autowired JdbcTemplate jdbc;
