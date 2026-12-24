@@ -1,10 +1,10 @@
 package com.kista.api.benchmark.application.service;
 
+import com.kista.api.benchmark.adapter.out.alpaca.AlpacaIndexPriceAdapter;
+import com.kista.api.benchmark.adapter.out.persistence.marketindex.MarketIndexPriceStore;
 import com.kista.api.benchmark.domain.model.EtfBenchmarkSymbol;
 import com.kista.api.benchmark.domain.model.IndexPrice;
 import com.kista.api.benchmark.domain.model.SplitAdjustment;
-import com.kista.api.benchmark.application.port.output.IndexPriceFeedPort;
-import com.kista.api.benchmark.application.port.output.IndexPricePort;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.jspecify.annotations.Nullable;
@@ -35,8 +35,8 @@ public class MarketIndexPriceSyncService {
     private static final int MAX_SPLIT_FACTOR = 100;                                  // 분할 배수 n 상한
     private static final int MIN_SPLIT_ROWS = 2;                                      // 분할비가 나온 날이 이보다 적으면 이상값으로 보고 건너뛴다
 
-    private final IndexPricePort indexPricePort;
-    private final IndexPriceFeedPort indexPriceFeedPort;
+    private final MarketIndexPriceStore marketIndexPriceStore;
+    private final AlpacaIndexPriceAdapter alpacaIndexPriceAdapter;
     private final Clock clock; // 현재 시각 기준 — 테스트에서 Clock.fixed 주입
 
     // ETF 벤치마크 지수 종가를 조회해 저장
@@ -56,24 +56,24 @@ public class MarketIndexPriceSyncService {
     }
 
     private void syncOne(String symbol) {
-        Optional<LocalDate> maxDate = indexPricePort.findMaxTradeDate(symbol);
+        Optional<LocalDate> maxDate = marketIndexPriceStore.findMaxTradeDate(symbol);
         // 마지막 거래일 앞 OVERLAP_DAYS부터 다시 받아 겹치는 날로 분할을 감지하고 정정값을 덮어쓴다
         LocalDate from = maxDate.map(d -> d.minusDays(OVERLAP_DAYS)).orElse(EARLIEST_INDEX_DATE);
         LocalDate to = LocalDate.now(clock);
         if (from.isAfter(to)) return;
-        List<IndexPrice> prices = indexPriceFeedPort.fetchDailyCloses(symbol, from, to);
+        List<IndexPrice> prices = alpacaIndexPriceAdapter.fetchDailyCloses(symbol, from, to);
         if (prices.isEmpty()) {
             log.info("{} 지수 종가 동기화 완료: 0건 ({} ~ {})", symbol, from, to);
             return;
         }
         // 분할 조정을 덮어쓰기보다 먼저 한다 — 덮어쓰기가 실패해도 다음 동기화의 겹친 날 비율이 1이라 두 번 곱하지 않는다
-        maxDate.flatMap(max -> detectSplit(prices, indexPricePort.findBySymbolAndRange(symbol, from, max)))
+        maxDate.flatMap(max -> detectSplit(prices, marketIndexPriceStore.findBySymbolAndRange(symbol, from, max)))
                 .ifPresent(adjustment -> {
-                    int updated = indexPricePort.applySplit(symbol, adjustment);
+                    int updated = marketIndexPriceStore.applySplit(symbol, adjustment);
                     log.warn("{} 분할 감지 — {} 이하 종가 {}건에 {}/{}를 곱했습니다", symbol, adjustment.through(),
                             updated, adjustment.numerator(), adjustment.denominator());
                 });
-        indexPricePort.saveAll(prices);
+        marketIndexPriceStore.saveAll(prices);
         log.info("{} 지수 종가 동기화 완료: {}건 ({} ~ {})", symbol, prices.size(), from, to);
     }
 

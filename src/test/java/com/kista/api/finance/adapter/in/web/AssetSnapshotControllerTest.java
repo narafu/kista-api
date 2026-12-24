@@ -1,5 +1,6 @@
 package com.kista.api.finance.adapter.in.web;
 
+import com.kista.api.finance.domain.model.AssetSnapshotAggregates.*;
 import com.kista.api.finance.domain.model.AssetClass;
 import com.kista.api.finance.domain.model.AssetSnapshot;
 import com.kista.api.finance.domain.model.AssetSnapshotCommand;
@@ -10,7 +11,7 @@ import com.kista.api.finance.domain.model.FinanceCategory;
 import com.kista.api.finance.domain.model.Market;
 import com.kista.api.finance.application.service.AssetSnapshotQueryService;
 import com.kista.api.finance.application.service.AssetSnapshotService;
-import com.kista.api.ops.application.port.output.AppErrorLogPort;
+import com.kista.api.ops.adapter.out.persistence.audit.AppErrorLogStore;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.parallel.Execution;
 import org.junit.jupiter.api.parallel.ExecutionMode;
@@ -20,7 +21,6 @@ import org.springframework.http.MediaType;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 
-import com.kista.api.finance.domain.model.AssetSnapshotAggregates.*;
 
 import java.math.BigDecimal;
 import java.time.Instant;
@@ -46,7 +46,7 @@ class AssetSnapshotControllerTest {
 
     @Autowired MockMvc mockMvc;
 
-    @MockitoBean AppErrorLogPort appErrorLogPort;
+    @MockitoBean AppErrorLogStore appErrorLogStore;
     @MockitoBean AssetSnapshotService assetSnapshotService;
     @MockitoBean AssetSnapshotQueryService assetSnapshotQueryService;
 

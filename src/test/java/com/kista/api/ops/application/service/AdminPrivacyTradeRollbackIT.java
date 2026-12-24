@@ -1,6 +1,6 @@
 package com.kista.api.ops.application.service;
 
-import com.kista.api.ops.application.port.output.AuditLogPort;
+import com.kista.api.ops.adapter.out.persistence.audit.AuditLogStore;
 import com.kista.api.ops.domain.model.PrivacyBaseUpdateRequest;
 import com.kista.shared.contract.privacy.FidaOrderRequest;
 import com.kista.shared.kernel.OrderDirection;
@@ -43,7 +43,7 @@ class AdminPrivacyTradeRollbackIT {
     @Autowired AdminPrivacyTradeService service;
     @Autowired PrivacyService privacyService;
     @Autowired JdbcTemplate jdbcTemplate;
-    @MockitoBean AuditLogPort auditLogPort;
+    @MockitoBean AuditLogStore auditLogStore;
     @MockitoBean TelegramHttpClient telegramHttpClient; // 관리자 텔레그램 차단·발송 확인
 
     @AfterEach
@@ -71,7 +71,7 @@ class AdminPrivacyTradeRollbackIT {
     @Test
     void 감사_기록이_실패하면_수정도_되돌린다() {
         UUID baseId = privacyService.executeFidaOrder(base(5, sell(5))).id();
-        doThrow(new IllegalStateException("감사 저장 실패")).when(auditLogPort).log(any(), any(), any(), any(), any());
+        doThrow(new IllegalStateException("감사 저장 실패")).when(auditLogStore).log(any(), any(), any(), any(), any());
 
         assertThatThrownBy(() -> service.updateBase(ADMIN_ID, baseId, update(9))).hasMessage("감사 저장 실패");
 

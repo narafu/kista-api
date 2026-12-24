@@ -1,7 +1,7 @@
 package com.kista.api.market.application.service;
 
-import com.kista.api.market.application.port.output.CnnFearGreedPort;
-import com.kista.api.market.application.port.output.FearGreedSnapshotPort;
+import com.kista.api.market.adapter.out.feargreed.CnnFearGreedAdapter;
+import com.kista.api.market.adapter.out.persistence.feargreed.FearGreedSnapshotStore;
 import com.kista.api.market.domain.model.FearGreedSnapshot;
 import com.kista.api.market.domain.model.FearGreedSource;
 import com.kista.shared.platform.time.TimeZones;
@@ -35,8 +35,8 @@ class FearGreedLatestService implements FearGreedIndexPort {
     private static final int PREVIOUS_SESSION_SCAN_DAYS = 10;      // 직전 개장일 역탐색 상한(연휴 여유)
     static final Duration RETRY_DELAY = Duration.ofSeconds(1);     // 배치 지연을 늘리지 않도록 짧게 1회만
 
-    private final CnnFearGreedPort cnnFearGreedPort;
-    private final FearGreedSnapshotPort fearGreedSnapshotPort;
+    private final CnnFearGreedAdapter cnnFearGreedAdapter;
+    private final FearGreedSnapshotStore fearGreedSnapshotStore;
     private final MarketCalendarPort marketCalendarPort;
     private final Clock clock;
     Duration retryDelay = RETRY_DELAY; // 테스트에서 0으로 교체
@@ -55,7 +55,7 @@ class FearGreedLatestService implements FearGreedIndexPort {
     private @Nullable BigDecimal fetchLiveOrNull() {
         for (int attempt = 1; attempt <= 2; attempt++) {
             try {
-                return cnnFearGreedPort.fetch().score().value().setScale(2, RoundingMode.HALF_UP);
+                return cnnFearGreedAdapter.fetch().score().value().setScale(2, RoundingMode.HALF_UP);
             } catch (RuntimeException e) { // HTTP 오류·빈 응답·0~100 밖 점수
                 log.warn("[DCA] CNN 공포탐욕지수 조회 실패({}회차): {}", attempt, e.toString());
                 if (attempt == 1 && !pause()) return null;
@@ -70,7 +70,7 @@ class FearGreedLatestService implements FearGreedIndexPort {
         Instant now = clock.instant();
         Instant lastClose = lastUsCloseBefore(now);
         if (lastClose == null) return Optional.empty();
-        return fearGreedSnapshotPort.findLatest(FearGreedSource.CNN)
+        return fearGreedSnapshotStore.findLatest(FearGreedSource.CNN)
                 .filter(s -> !s.snapshotDate().isBefore(lastClose))
                 .map(FearGreedSnapshot::value)
                 .map(v -> BigDecimal.valueOf(v).setScale(2, RoundingMode.HALF_UP));

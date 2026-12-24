@@ -16,11 +16,11 @@ import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-@Import(FearGreedSnapshotPersistenceAdapter.class)
+@Import(FearGreedSnapshotStore.class)
 @Execution(ExecutionMode.SAME_THREAD) // @DataJpaTest + parallel execution — 트랜잭션 경합 방지
-class FearGreedSnapshotPersistenceAdapterTest extends DataJpaTestBase {
+class FearGreedSnapshotStoreTest extends DataJpaTestBase {
 
-    @Autowired FearGreedSnapshotPersistenceAdapter snapshotAdapter;
+    @Autowired FearGreedSnapshotStore snapshotAdapter;
 
     @Test
     void save_thenFindBySourceSince_returnsSavedSnapshot() {

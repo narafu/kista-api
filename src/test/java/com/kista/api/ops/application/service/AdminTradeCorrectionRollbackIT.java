@@ -1,6 +1,6 @@
 package com.kista.api.ops.application.service;
 
-import com.kista.api.ops.application.port.output.AuditLogPort;
+import com.kista.api.ops.adapter.out.persistence.audit.AuditLogStore;
 import com.kista.api.ops.domain.model.TradeCorrectionRequest;
 import com.kista.tradingcore.trading.application.service.ManualTradeCorrectionService;
 import com.kista.tradingcore.trading.domain.model.ManualTradeCorrectionResult;
@@ -35,7 +35,7 @@ class AdminTradeCorrectionRollbackIT {
     @Autowired AdminTradeCorrectionService service;
     @Autowired JdbcTemplate jdbcTemplate;
     @MockitoBean ManualTradeCorrectionService manualTradeCorrectionService;
-    @MockitoBean AuditLogPort auditLogPort;
+    @MockitoBean AuditLogStore auditLogStore;
 
     private final UUID probeId = UUID.randomUUID(); // 보정 쓰기를 대신하는 행
 
@@ -51,7 +51,7 @@ class AdminTradeCorrectionRollbackIT {
             return new ManualTradeCorrectionResult(UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID(), 0,
                     BigDecimal.ONE, BigDecimal.ONE, BigDecimal.ONE, StrategyStatus.ACTIVE, false, null);
         });
-        doThrow(new IllegalStateException("감사 저장 실패")).when(auditLogPort).log(any(), any(), any(), any(), any());
+        doThrow(new IllegalStateException("감사 저장 실패")).when(auditLogStore).log(any(), any(), any(), any(), any());
 
         assertThatThrownBy(() -> service.correctManualFills(UUID.randomUUID(),
                 new TradeCorrectionRequest(UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID(), List.of())))

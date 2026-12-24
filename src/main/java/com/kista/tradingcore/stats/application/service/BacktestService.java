@@ -8,7 +8,7 @@ import com.kista.tradingcore.stats.domain.model.DailyCandle;
 import com.kista.tradingcore.privacy.domain.model.PrivacyDates;
 import com.kista.tradingcore.privacy.domain.model.PrivacyTradeBase;
 import com.kista.tradingcore.matching.domain.model.BootstrapPosition;
-import com.kista.tradingcore.trading.application.port.output.StrategyCreationPolicyPort;
+import com.kista.tradingcore.trading.application.service.TradingPolicyService;
 import com.kista.tradingcore.trading.domain.creation.VrRampValidator;
 import com.kista.tradingcore.trading.domain.model.RecurringMode;
 import com.kista.tradingcore.trading.domain.model.StrategyCreationSettings;
@@ -51,7 +51,7 @@ public class BacktestService {
     private final PrivacyTradePort privacyTradePort;       // PRIVACY 기준 매매표 조회
     private final PrivacyTradeValidationService privacyTradeValidation; // 운영 장전 점검과 같은 기준표 규칙
     private final CycleOrderStrategies cycleOrderStrategies; // 전략 capability 라우터 (엔진에 그대로 위임)
-    private final StrategyCreationPolicyPort strategyCreationPolicyPort; // VR bandWidth/intervalWeeks 허용값 — 운영 등록과 동일 정책
+    private final TradingPolicyService tradingPolicyService; // VR bandWidth/intervalWeeks 허용값 — 운영 등록과 동일 정책
 
     public BacktestResult run(BacktestCommand command) {
         validate(command);
@@ -140,7 +140,7 @@ public class BacktestService {
     // bandWidth/intervalWeeks/입출금 방향이 런타임 생성 정책 허용값 안인지 — enabled 여부는 백테스트에선 보지 않는다
     // StrategyFieldSettings.resolve()는 영어 메시지라 쓰지 않고 같은 비교(BigDecimal은 compareTo)를 한국어 문구로 직접 수행한다
     private void validateVrAllowedValues(BacktestCommand command) {
-        StrategyCreationSettings settings = strategyCreationPolicyPort.find(StrategyType.VR)
+        StrategyCreationSettings settings = tradingPolicyService.find(StrategyType.VR)
                 .orElseThrow(() -> new IllegalArgumentException("VR 전략 생성 정책이 없어 백테스트를 실행할 수 없습니다."));
         List<BigDecimal> bandWidths = settings.bandWidth().allowedValues();
         if (bandWidths.stream().noneMatch(v -> v.compareTo(command.vrBandWidth()) == 0)) {

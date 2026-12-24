@@ -1,10 +1,10 @@
 package com.kista.api.ops.adapter.in.web;
 
+import com.kista.api.ops.adapter.out.persistence.audit.AppErrorLogStore;
 import com.kista.shared.platform.security.InternalTokenAuthFilter;
 import com.kista.shared.platform.security.JwtAuthFilter;
 import com.kista.shared.platform.security.SecurityConfig;
 import com.kista.shared.platform.security.TokenBlacklistPort;
-import com.kista.api.ops.application.port.output.AppErrorLogPort;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.parallel.Execution;
 import org.junit.jupiter.api.parallel.ExecutionMode;
@@ -30,7 +30,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 class ClientErrorLogControllerTest {
 
     @Autowired MockMvc mockMvc;
-    @MockitoBean AppErrorLogPort appErrorLogPort;
+    @MockitoBean AppErrorLogStore appErrorLogStore;
     @MockitoBean JwtDecoder jwtDecoder;
     @MockitoBean TokenBlacklistPort tokenBlacklistPort;
 
@@ -43,7 +43,7 @@ class ClientErrorLogControllerTest {
                                 """))
                 .andExpect(status().isNoContent());
 
-        verify(appErrorLogPort).save(eq("TypeError"), eq("boom"), eq("at foo()"), eq(Map.of("pathname", "/login")));
+        verify(appErrorLogStore).save(eq("TypeError"), eq("boom"), eq("at foo()"), eq(Map.of("pathname", "/login")));
     }
 
     @Test
@@ -54,6 +54,6 @@ class ClientErrorLogControllerTest {
                 .andExpect(status().isBadRequest());
     }
 
-    // 저장 실패 시 호출부가 여전히 204를 반환하는지는 AppErrorLogPersistenceAdapterTest(격리 계약 실제 구현체)가 검증 —
-    // 여기서 mock AppErrorLogPort에 doThrow를 걸어 검증하던 방식은 포트 계약(절대 던지지 않음)과 모순돼 제거
+    // 저장 실패 시 호출부가 여전히 204를 반환하는지는 AppErrorLogStoreTest(격리 계약 실제 구현체)가 검증 —
+    // 여기서 mock AppErrorLogStore에 doThrow를 걸어 검증하던 방식은 저장소 계약(절대 던지지 않음)과 모순돼 제거
 }

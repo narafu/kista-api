@@ -43,14 +43,13 @@ import java.util.Set;
 import java.util.UUID;
 
 import static com.kista.shared.support.WebMvcTestSupport.*;
-import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doNothing;
 import static org.mockito.Mockito.when;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.authentication;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
-import com.kista.api.ops.application.port.output.AppErrorLogPort;
+import com.kista.api.ops.adapter.out.persistence.audit.AppErrorLogStore;
 import com.kista.api.user.domain.model.UserRole;
 import com.kista.api.user.domain.model.UserStatus;
 import com.kista.api.app.RootSecurityPolicy;
@@ -62,7 +61,7 @@ class AdminUserControllerTest {
 
     @Autowired MockMvc mockMvc;
     @Autowired ObjectMapper objectMapper;
-    @MockitoBean AppErrorLogPort appErrorLogPort;
+    @MockitoBean AppErrorLogStore appErrorLogStore;
     @MockitoBean JwtDecoder jwtDecoder;         // JwtDecoderConfig 실제 빈 생성 방지
     @MockitoBean TokenBlacklistPort tokenBlacklistPort; // JwtAuthFilter 블랙리스트 체크 의존성
     @MockitoBean AdminQueryService adminQueryService; // 사용자별 계좌 조회

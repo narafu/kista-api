@@ -61,7 +61,7 @@ class TradingPolicyServiceTest {
     }
 
     @Test
-    @DisplayName("find()는 전략 타입별 생성 정책을 반환한다 — trading StrategyCreationPolicyPort 구현")
+    @DisplayName("find()는 전략 타입별 생성 정책을 반환한다 — trading TradingPolicyService 구현")
     void find_returnsStrategySettings() {
         when(settingsStore.load()).thenReturn(TradingPolicySettings.defaults());
 

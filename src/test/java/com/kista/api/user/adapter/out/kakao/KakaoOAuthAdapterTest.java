@@ -1,6 +1,6 @@
 package com.kista.api.user.adapter.out.kakao;
 
-import com.kista.api.user.application.port.output.KakaoOAuthPort.KakaoUserInfo;
+import com.kista.api.user.domain.model.KakaoUserInfo;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.MediaType;

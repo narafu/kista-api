@@ -1,7 +1,6 @@
 package com.kista.api.user.adapter.out.redis;
 
 import com.kista.shared.platform.security.RedisTokenBlacklistReader;
-import com.kista.api.user.application.port.output.BlacklistPort;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.support.TransactionSynchronization;
@@ -14,7 +13,7 @@ import java.util.UUID;
 
 // 읽기 3종은 platform 공용 베이스(RedisTokenBlacklistReader)가 담당 — 이 어댑터는 쓰기 3종만 추가한다
 @Component
-class RedisBlacklistAdapter extends RedisTokenBlacklistReader implements BlacklistPort {
+public class RedisBlacklistAdapter extends RedisTokenBlacklistReader {
 
     private final Clock clock; // 변경 시각 기준 — 커밋 뒤 시각을 찍는다
 
@@ -23,17 +22,17 @@ class RedisBlacklistAdapter extends RedisTokenBlacklistReader implements Blackli
         this.clock = clock;
     }
 
-    @Override
+    // AT TTL과 동일 기간 차단
     public void add(UUID userId, Duration ttl) {
         redisTemplate.opsForValue().set(KEY_PREFIX + userId, "1", ttl);
     }
 
-    @Override
+    // 단일 AT의 jti를 TTL 동안 블랙리스트에 등록
     public void addJti(String jti, Duration ttl) {
         redisTemplate.opsForValue().set(KEY_PREFIX_JTI + jti, "1", ttl);
     }
 
-    @Override
+    // role·status 변경 시각 기록(트랜잭션 커밋 뒤 시각) — 이전 발급 AT 무효화용
     public void markClaimsChanged(UUID userId, Duration ttl) {
         // 커밋 전에 먼저 기록 — Redis 실패면 트랜잭션이 롤백돼 무효화 없이 상태만 바뀌는 일이 없다(fail closed)
         writeClaimsChanged(userId, ttl);

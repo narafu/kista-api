@@ -1,6 +1,6 @@
 package com.kista.api.ops.adapter.in.event;
 
-import com.kista.api.ops.application.port.output.AppErrorLogPort;
+import com.kista.api.ops.adapter.out.persistence.audit.AppErrorLogStore;
 import com.kista.shared.kernel.AppErrorRaisedEvent;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -15,7 +15,7 @@ import static org.mockito.Mockito.verify;
 @ExtendWith(MockitoExtension.class)
 class AppErrorRaisedListenerTest {
 
-    @Mock AppErrorLogPort appErrorLogPort;
+    @Mock AppErrorLogStore appErrorLogStore;
     @InjectMocks AppErrorRaisedListener listener;
 
     @Test
@@ -24,6 +24,6 @@ class AppErrorRaisedListenerTest {
 
         listener.on(event);
 
-        verify(appErrorLogPort).save("IllegalStateException", "boom", "at foo()", Map.of("caller", "GlobalExceptionHandler"));
+        verify(appErrorLogStore).save("IllegalStateException", "boom", "at foo()", Map.of("caller", "GlobalExceptionHandler"));
     }
 }

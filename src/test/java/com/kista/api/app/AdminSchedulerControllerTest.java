@@ -11,7 +11,7 @@ import com.kista.shared.platform.security.InternalTokenAuthFilter;
 import com.kista.shared.platform.security.JwtAuthFilter;
 import com.kista.shared.platform.security.SecurityConfig;
 import com.kista.shared.platform.security.TokenBlacklistPort;
-import com.kista.api.ops.application.port.output.AppErrorLogPort;
+import com.kista.api.ops.adapter.out.persistence.audit.AppErrorLogStore;
 import com.kista.api.ops.application.event.AdminActionPerformedEvent;
 import org.springframework.test.context.event.ApplicationEvents;
 import org.springframework.test.context.event.RecordApplicationEvents;
@@ -55,7 +55,7 @@ class AdminSchedulerControllerTest {
     @Autowired
     private MockMvc mockMvc;
 
-    @MockitoBean AppErrorLogPort appErrorLogPort;
+    @MockitoBean AppErrorLogStore appErrorLogStore;
     @MockitoBean
     private JwtDecoder jwtDecoder; // JwtDecoderConfig의 실제 빈 생성 방지 + JwtAuthFilter 의존성 주입용
     @MockitoBean TokenBlacklistPort tokenBlacklistPort; // JwtAuthFilter 블랙리스트 체크 의존성

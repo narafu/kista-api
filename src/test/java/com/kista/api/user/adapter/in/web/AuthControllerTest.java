@@ -35,7 +35,7 @@ import static org.springframework.security.test.web.servlet.request.SecurityMock
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
-import com.kista.api.ops.application.port.output.AppErrorLogPort;
+import com.kista.api.ops.adapter.out.persistence.audit.AppErrorLogStore;
 
 @WebMvcTest(AuthController.class)
 @Execution(ExecutionMode.SAME_THREAD)
@@ -43,7 +43,7 @@ class AuthControllerTest {
 
     @Autowired MockMvc mockMvc;
 
-    @MockitoBean AppErrorLogPort appErrorLogPort;
+    @MockitoBean AppErrorLogStore appErrorLogStore;
     @MockitoBean UserService userService;
     @MockitoBean TokenService tokenService; // AuthController RT 발급 의존성
     @MockitoBean RefreshTokenCookieHelper cookieHelper; // RT 쿠키 헬퍼 의존성

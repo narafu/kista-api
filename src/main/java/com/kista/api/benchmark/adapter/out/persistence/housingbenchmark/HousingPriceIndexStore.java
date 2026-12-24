@@ -2,7 +2,6 @@ package com.kista.api.benchmark.adapter.out.persistence.housingbenchmark;
 
 import com.kista.api.benchmark.domain.model.HousingBenchmarkRegion;
 import com.kista.api.benchmark.domain.model.HousingPriceIndex;
-import com.kista.api.benchmark.application.port.output.HousingPriceIndexPort;
 import com.kista.shared.platform.persistence.UuidV7;
 import lombok.RequiredArgsConstructor;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -14,14 +13,14 @@ import java.util.List;
 
 @Component
 @RequiredArgsConstructor
-public class HousingPriceIndexPersistenceAdapter implements HousingPriceIndexPort {
+public class HousingPriceIndexStore {
 
     private static final int BATCH_SIZE = 1000; // 주간 지수는 지역 25개 × 20년치라 약 21,900행 — 단일 batchUpdate 방지 위해 청킹
 
     private final HousingPriceIndexJpaRepository repository;
     private final JdbcTemplate jdbcTemplate;
 
-    @Override
+    // 자연키(source+metric+region+baseDate) 기준 저장 또는 갱신
     public void upsertAll(List<HousingPriceIndex> indices) {
         // KB Land는 과거 기준일 값이 보정될 수 있어 자연키 충돌 시 최신 응답으로 갱신한다.
         String sql = """
@@ -59,7 +58,7 @@ public class HousingPriceIndexPersistenceAdapter implements HousingPriceIndexPor
         });
     }
 
-    @Override
+    // 통계 화면 연결을 위한 저장분 조회
     public List<HousingPriceIndex> findByMetricCodeAndRegionCodeAndBaseDateBetween(
             String metricCode, String regionCode, LocalDate from, LocalDate to) {
         return repository.findByMetricCodeAndRegionCodeAndBaseDateBetweenOrderByBaseDateAsc(
@@ -69,7 +68,7 @@ public class HousingPriceIndexPersistenceAdapter implements HousingPriceIndexPor
                 .toList();
     }
 
-    @Override
+    // 실제 수집된 지역 카탈로그 (source+metric 기준 distinct region_code/region_name)
     public List<HousingBenchmarkRegion> findDistinctRegions(String metricCode) {
         return repository.findDistinctRegionsByMetricCode(metricCode);
     }

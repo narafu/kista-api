@@ -1,9 +1,9 @@
 package com.kista.api.ops.application.service;
 
+import com.kista.api.ops.adapter.out.persistence.audit.AuditLogStore;
 import com.kista.api.user.domain.model.UserSummary;
 import com.kista.api.user.application.service.UserService;
 import com.kista.api.user.application.port.output.UserSummaryPort;
-import com.kista.api.ops.application.port.output.AuditLogPort;
 import com.kista.api.user.application.port.output.UserPort;
 import com.kista.api.support.DomainFixtures;
 import org.junit.jupiter.api.Test;
@@ -33,7 +33,7 @@ class AdminServiceTest {
     @Mock UserPort userPort;
     @Mock UserSummaryPort userSummaryPort;
     @Mock UserService userService;
-    @Mock AuditLogPort auditLogPort;
+    @Mock AuditLogStore auditLogStore;
 
     @InjectMocks AdminService adminService;
 
@@ -44,7 +44,7 @@ class AdminServiceTest {
         adminService.approveUser(adminId, targetId);
 
         verify(userService).approve(targetId);
-        verify(auditLogPort).log(eq(adminId), eq("USER_APPROVE"), eq("USER"), eq(targetId), any());
+        verify(auditLogStore).log(eq(adminId), eq("USER_APPROVE"), eq("USER"), eq(targetId), any());
     }
 
     @Test
@@ -54,7 +54,7 @@ class AdminServiceTest {
         adminService.rejectUser(adminId, targetId);
 
         verify(userService).reject(targetId);
-        verify(auditLogPort).log(eq(adminId), eq("USER_REJECT"), eq("USER"), eq(targetId), isNull());
+        verify(auditLogStore).log(eq(adminId), eq("USER_REJECT"), eq("USER"), eq(targetId), isNull());
     }
 
     @Test
@@ -65,7 +65,7 @@ class AdminServiceTest {
 
         // 역할 저장 + AT 무효화는 user 모듈(UserService.changeRole)이 담당 — admin은 검증과 감사 로그만
         verify(userService).changeRole(targetId, UserRole.ADMIN);
-        verify(auditLogPort).log(eq(adminId), eq("USER_ROLE_CHANGE"), eq("USER"), eq(targetId), any());
+        verify(auditLogStore).log(eq(adminId), eq("USER_ROLE_CHANGE"), eq("USER"), eq(targetId), any());
     }
 
     @Test
@@ -122,7 +122,7 @@ class AdminServiceTest {
 
         // cascade 삭제는 UserService.deleteMe로 위임
         verify(userService).deleteMe(targetId);
-        verify(auditLogPort).log(eq(adminId), eq("USER_DELETE"), eq("USER"), eq(targetId), any());
+        verify(auditLogStore).log(eq(adminId), eq("USER_DELETE"), eq("USER"), eq(targetId), any());
     }
 
     @Test

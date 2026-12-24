@@ -1,7 +1,7 @@
 package com.kista.api.ops.adapter.in.web;
 
 import com.kista.api.ops.adapter.in.web.dto.ClientErrorLogRequest;
-import com.kista.api.ops.application.port.output.AppErrorLogPort;
+import com.kista.api.ops.adapter.out.persistence.audit.AppErrorLogStore;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -20,7 +20,7 @@ import org.springframework.web.bind.annotation.RestController;
 @RequiredArgsConstructor
 public class ClientErrorLogController {
 
-    private final AppErrorLogPort appErrorLogPort;
+    private final AppErrorLogStore appErrorLogStore;
 
     // 비인증 허용 — 로그인 전 화면(error.tsx/global-error.tsx)에서도 오류 리포트 필요
     @Operation(summary = "클라이언트 오류 리포트", description = "브라우저에서 발생한 미처리 오류를 app_error_logs에 저장합니다.")
@@ -28,7 +28,7 @@ public class ClientErrorLogController {
     @PostMapping
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void log(@Valid @RequestBody ClientErrorLogRequest body) {
-        // 저장 실패 격리는 AppErrorLogPort.save() 계약(구현체 책임)으로 이동 — 여기서 별도 try/catch 불필요
-        appErrorLogPort.save(body.errorType(), body.message(), body.stackTrace(), body.context());
+        // AppErrorLogStore.save()가 저장 실패를 삼키므로 여기서 별도 try/catch 불필요
+        appErrorLogStore.save(body.errorType(), body.message(), body.stackTrace(), body.context());
     }
 }

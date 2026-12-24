@@ -1,11 +1,14 @@
 package com.kista.api.user.application.service;
 
+import com.kista.api.user.adapter.out.kakao.KakaoOAuthAdapter;
+import com.kista.api.user.adapter.out.redis.RedisBlacklistAdapter;
 import com.kista.api.user.config.AdminBootstrapProperties;
 import com.kista.api.user.application.event.NewUserRegisteredEvent;
 import com.kista.api.user.application.event.UserApprovedEvent;
 import com.kista.api.user.application.event.UserRejectedEvent;
 import com.kista.api.user.application.event.UserReappliedEvent;
 import com.kista.api.user.domain.auth.TokenConstants;
+import com.kista.api.user.domain.model.KakaoUserInfo;
 import com.kista.api.user.domain.model.User;
 import com.kista.api.user.application.port.output.*;
 import com.kista.shared.platform.persistence.UuidV7;
@@ -39,8 +42,8 @@ public class UserService {
     private final UserCascadeDeleter userCascadeDeleter;
     private final ApplicationEventPublisher eventPublisher; // 트랜잭션 커밋 후 이벤트 발행용
     private final AdminBootstrapProperties bootstrapProps; // ADMIN seed 목록
-    private final KakaoOAuthPort kakaoOAuthPort;           // 카카오 OAuth 토큰 교환 + 사용자 정보 조회
-    private final BlacklistPort blacklistPort;              // 상태·역할 변경 시 옛 AT 무효화
+    private final KakaoOAuthAdapter kakaoOAuthAdapter; // 카카오 OAuth 토큰 교환 + 사용자 정보 조회
+    private final RedisBlacklistAdapter redisBlacklistAdapter; // 상태·역할 변경 시 옛 AT 무효화
     private final ApprovalPolicyPort approvalPolicyPort; // 승인설정 조회 (admin RuntimeSettingsService가 구현, 포트 역전)
     private final ObjectProvider<UserService> userServiceProvider; // OAuth 이후 트랜잭션 프록시 재진입
     private final AdminSeedPromoter adminSeedPromoter; // ADMIN seed promote 트랜잭션 경계 (login()이 NOT_SUPPORTED라 분리)
@@ -63,9 +66,9 @@ public class UserService {
     @Transactional(propagation = Propagation.NOT_SUPPORTED) // OAuth HTTP 호출 + 신규 사용자 저장 — 트랜잭션 불필요 (단건 저장은 JPA auto-commit)
     public User login(String code, String redirectUri) {
         // 인가 코드를 카카오 액세스 토큰으로 교환
-        String kakaoAccessToken = kakaoOAuthPort.exchangeCodeForToken(code, redirectUri);
+        String kakaoAccessToken = kakaoOAuthAdapter.exchangeCodeForToken(code, redirectUri);
         // 카카오 액세스 토큰으로 사용자 정보 조회
-        KakaoOAuthPort.KakaoUserInfo kakaoUser = kakaoOAuthPort.getUserInfo(kakaoAccessToken);
+        KakaoUserInfo kakaoUser = kakaoOAuthAdapter.getUserInfo(kakaoAccessToken);
 
         User user;
         try {
@@ -122,7 +125,7 @@ public class UserService {
         // PENDING·REJECTED → ACTIVE, 이미 ACTIVE면 409 (중복 승인 차단)
         User updated = userPort.findByIdOrThrow(userId).approve();
         userPort.save(updated);
-        blacklistPort.markClaimsChanged(userId, TokenConstants.AT_TTL); // 상태 변경 — 옛 AT 무효화
+        redisBlacklistAdapter.markClaimsChanged(userId, TokenConstants.AT_TTL); // 상태 변경 — 옛 AT 무효화
         log.info("[userId={}] 사용자 승인", userId);
         // 커밋 성공 후 알림 — 롤백 시 알림 미발송
         eventPublisher.publishEvent(new UserApprovedEvent(updated.id()));
@@ -137,7 +140,7 @@ public class UserService {
         // 커밋 성공 후 알림 — 롤백 시 알림 미발송
         eventPublisher.publishEvent(new UserRejectedEvent(updated.id()));
         // 세션은 유지 — 옛 AT만 무효화하고 refresh로 REJECTED AT를 받아 /rejected 화면·재신청을 쓰게 한다
-        blacklistPort.markClaimsChanged(userId, TokenConstants.AT_TTL);
+        redisBlacklistAdapter.markClaimsChanged(userId, TokenConstants.AT_TTL);
     }
 
     public void reapply(UUID userId) {
@@ -155,7 +158,7 @@ public class UserService {
         UserStatus status = approvalRequired ? UserStatus.PENDING : UserStatus.ACTIVE;
         User updated = user.withStatus(status, now);
         userPort.save(updated);
-        blacklistPort.markClaimsChanged(userId, TokenConstants.AT_TTL); // 상태 변경 — 옛 AT 무효화
+        redisBlacklistAdapter.markClaimsChanged(userId, TokenConstants.AT_TTL); // 상태 변경 — 옛 AT 무효화
         log.info("[userId={}] 사용자 재신청", userId);
         // 결과 상태에 맞춰 관리자 승인 요청 또는 사용자 승인 알림을 한 번만 발행한다.
         if (approvalRequired) {
@@ -171,7 +174,7 @@ public class UserService {
         User user = userPort.findByIdOrThrow(userId);
         userPort.save(user.withRole(role));
         // 2단계: 기존 AT 무효화 — 변경 시각 이전 발급 토큰은 JwtAuthFilter가 401 처리 (refresh로 새 role AT 발급)
-        blacklistPort.markClaimsChanged(userId, TokenConstants.AT_TTL);
+        redisBlacklistAdapter.markClaimsChanged(userId, TokenConstants.AT_TTL);
     }
 
     public void deleteMe(UUID userId) {

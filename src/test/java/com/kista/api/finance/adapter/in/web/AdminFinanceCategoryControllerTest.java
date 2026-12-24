@@ -8,7 +8,7 @@ import com.kista.api.finance.domain.model.FinanceCategoryCommand;
 import com.kista.api.finance.domain.model.FinanceCategoryNode;
 import com.kista.shared.platform.security.TokenBlacklistPort;
 import com.kista.api.finance.application.service.FinanceCategoryService;
-import com.kista.api.ops.application.port.output.AppErrorLogPort;
+import com.kista.api.ops.adapter.out.persistence.audit.AppErrorLogStore;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.parallel.Execution;
 import org.junit.jupiter.api.parallel.ExecutionMode;
@@ -44,7 +44,7 @@ class AdminFinanceCategoryControllerTest {
 
     @Autowired MockMvc mockMvc;
 
-    @MockitoBean AppErrorLogPort appErrorLogPort;
+    @MockitoBean AppErrorLogStore appErrorLogStore;
     @MockitoBean JwtDecoder jwtDecoder;
     @MockitoBean TokenBlacklistPort tokenBlacklistPort;
     @MockitoBean FinanceCategoryService financeCategoryService;

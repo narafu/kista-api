@@ -14,7 +14,6 @@ import com.kista.tradingcore.trading.domain.model.StrategyCreationSettings;
 import com.kista.tradingcore.trading.domain.model.CycleRestartPolicy;
 import com.kista.shared.kernel.StrategyTicker;
 import com.kista.shared.kernel.StrategyType;
-import com.kista.tradingcore.trading.application.port.output.StrategyCreationPolicyPort;
 import com.kista.tradingcore.trading.adapter.out.persistence.StrategyStore;
 import com.kista.tradingcore.trading.application.port.output.TradingUserProfilePort;
 import com.kista.tradingcore.trading.application.service.support.StrategyHistoryQueryService;
@@ -61,7 +60,7 @@ class StrategyCreationService {
     private final AccountPort accountPort;
     private final TradingUserProfilePort tradingUserProfilePort; // 사용자 존재 확인용(root 원본 조회)
     private final MarketDataClient marketData;                   // 전일종가 공용 시세
-    private final StrategyCreationPolicyPort strategyCreationPolicyPort;
+    private final TradingPolicyService tradingPolicyService;
     private final StrategyKinds strategyKinds;                   // 종류별 생성 정책 해석
     private final StrategyCreationPersister creationPersister;   // 저장 5단계 트랜잭션 경계 (self-invocation 회피용 별도 빈)
     private final InfiniteMinSeedGuard minSeedGuard;             // INFINITE 최소 시드 검사(등록·시드 수정·인출 공유)
@@ -231,7 +230,7 @@ class StrategyCreationService {
     // 등록 시점에만 런타임 생성 정책을 적용해 기존 전략 흐름과 설정 조회를 분리한다.
     // 전략 종류별 필드 해석은 종류 핸들러(StrategyKind.resolveCreation)에 위임한다.
     private ResolvedCreation resolveCreationSettings(RegisterStrategyCommand cmd) {
-        StrategyCreationSettings settings = strategyCreationPolicyPort.find(cmd.type())
+        StrategyCreationSettings settings = tradingPolicyService.find(cmd.type())
                 .orElseThrow(() -> new FieldRejectedException("type", "지원하지 않는 전략 유형입니다."));
         if (!settings.enabled()) {
             throw new FieldRejectedException("type", "비활성화된 전략 유형은 새로 등록할 수 없습니다.");

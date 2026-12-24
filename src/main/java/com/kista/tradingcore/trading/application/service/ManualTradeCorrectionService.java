@@ -117,7 +117,7 @@ public class ManualTradeCorrectionService {
         orderStore.saveAll(manualOrders);
         eventPublisher.publishEvent(new StrategyCapitalChangedEvent(command.userId())); // FILLED 주문·스냅샷 추가 — stats 캐시 무효화
 
-        // trading 쪽 처리 로그 — 관리자 감사 기록(AdminTradeCorrectionService.auditLogPort, 같은 트랜잭션)과 별개로 운영 로그에도 남긴다
+        // trading 쪽 처리 로그 — 관리자 감사 기록(AdminTradeCorrectionService.auditLogStore, 같은 트랜잭션)과 별개로 운영 로그에도 남긴다
         log.info("[strategyId={}] [accountId={}] [userId={}] 수동 체결 보정 처리: fillCount={}, holdings={}, cycleEnded={}",
                 strategy.id(), account.id(), command.userId(), command.fills().size(), balance.holdings(), cycleEnded);
 

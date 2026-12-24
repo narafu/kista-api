@@ -22,15 +22,15 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
-class AppErrorLogPersistenceAdapterTest {
+class AppErrorLogStoreTest {
 
     @Mock AppErrorLogJpaRepository repo;
     @Mock PlatformTransactionManager txManager; // TransactionTemplate이 getTransaction/commit만 호출 — mock으로 충분
-    AppErrorLogPersistenceAdapter adapter;
+    AppErrorLogStore adapter;
 
     @BeforeEach
     void setUp() {
-        adapter = new AppErrorLogPersistenceAdapter(repo, txManager, FixedClockTestConfig.FIXED, null);
+        adapter = new AppErrorLogStore(repo, txManager, FixedClockTestConfig.FIXED, null);
     }
 
     @Test

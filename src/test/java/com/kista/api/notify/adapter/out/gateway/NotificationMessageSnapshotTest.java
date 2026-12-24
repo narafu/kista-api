@@ -4,7 +4,7 @@ import com.google.firebase.messaging.BatchResponse;
 import com.google.firebase.messaging.FirebaseMessaging;
 import com.google.firebase.messaging.MulticastMessage;
 import com.google.firebase.messaging.Notification;
-import com.kista.api.notify.application.port.output.FcmDeviceTokenPort;
+import com.kista.api.notify.adapter.out.persistence.FcmDeviceTokenStore;
 import com.kista.api.notify.domain.model.NotificationRecipient;
 import com.kista.shared.kernel.NotificationChannel;
 import com.kista.shared.platform.telegram.TelegramHttpClient;
@@ -63,7 +63,7 @@ class NotificationMessageSnapshotTest {
     // ── FCM (FcmAdapter) — 제목·본문은 Notification 내부 필드라 리플렉션으로 읽는다 ──
 
     private String[] fcmTitleAndBody(java.util.function.Consumer<FcmAdapter> call) throws Exception {
-        FcmDeviceTokenPort tokens = mock(FcmDeviceTokenPort.class);
+        FcmDeviceTokenStore tokens = mock(FcmDeviceTokenStore.class);
         when(tokens.findTokensByUserId(USER_ID)).thenReturn(List.of("t1"));
         FirebaseMessaging firebase = mock(FirebaseMessaging.class);
         BatchResponse response = mock(BatchResponse.class);

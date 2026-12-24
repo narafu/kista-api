@@ -1,6 +1,5 @@
 package com.kista.api.notify.adapter.out.gateway;
 
-import com.kista.api.notify.application.port.output.PushNotificationPort;
 import com.kista.api.notify.domain.model.NotificationRecipient;
 import com.kista.shared.platform.telegram.TelegramHttpClient;
 import com.kista.shared.kernel.NotificationType;
@@ -27,7 +26,7 @@ public class UserChannelNotifier {
     private final UserPort userPort;                     // 수신자 조회(id → 채널·봇 연결 정보)
     private final UserSettingsPort userSettingsPort;     // 알림 유형별 on/off 설정
     private final TelegramHttpClient telegramHttpClient; // 사용자 봇으로 텔레그램 발송
-    private final PushNotificationPort pushNotificationPort; // FCM 푸시(채널 포함 여부 판정 포함)
+    private final UserPushNotificationAdapter userPushNotificationAdapter; // FCM 푸시(채널 포함 여부 판정 포함)
 
     public void notify(UUID userId, NotificationType type, String title, String body) {
         // 1단계: 수신자 조회 — 탈퇴 등으로 없으면 skip
@@ -49,7 +48,7 @@ public class UserChannelNotifier {
             }
         }
         try {
-            pushNotificationPort.pushIfEnabled(userId, title, body);
+            userPushNotificationAdapter.pushIfEnabled(userId, title, body);
         } catch (Exception e) {
             log.warn("[userId={}] {} FCM 발송 실패: {}", userId, type, e.getMessage());
         }

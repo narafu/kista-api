@@ -1,7 +1,6 @@
 package com.kista.tradingcore.broker.adapter.out.persistence;
 
 import com.kista.tradingcore.broker.application.port.output.AccountTokenEvictionPort;
-import com.kista.tradingcore.broker.application.port.output.BrokerTokenCachePort;
 import lombok.AccessLevel;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
@@ -14,27 +13,27 @@ import java.util.Optional;
 import java.util.UUID;
 
 @Component
-@RequiredArgsConstructor(access = AccessLevel.PACKAGE) // BrokerTokenJpaRepository가 package-private
+@RequiredArgsConstructor(access = AccessLevel.PROTECTED) // MeritzLiveIT의 메모리 대역이 다른 패키지에서 상속한다
 // broker_tokens(메리츠 토큰) 저장소 — 계좌 단위 제거(AccountTokenEvictionPort)도 여기서 한다.
 // Toss 토큰은 client_id 키 메모리 캐시(TossTokenCache)라 계좌 단위로 지울 대상이 없다
-public class BrokerTokenPersistenceAdapter implements BrokerTokenCachePort, AccountTokenEvictionPort {
+public class BrokerTokenStore implements AccountTokenEvictionPort {
+
+    // invalidateToken이 저장하는 값 — 과거 만료 시각과 함께 findValidToken이 캐시 미스를 내게 한다
+    public static final String INVALIDATED_TOKEN = "EXPIRED";
 
     private final BrokerTokenJpaRepository repository;
 
-    @Override
     public Optional<String> findValidToken(UUID accountId, OffsetDateTime now) {
         // account_id + 만료 시각 기준으로 유효 토큰 조회
         return repository.findValidToken(accountId, now).map(BrokerTokenEntity::getAccessToken);
     }
 
-    @Override
     @Transactional(propagation = Propagation.REQUIRES_NEW)
     public void saveToken(UUID accountId, String accessToken, OffsetDateTime expiresAt) {
         // accountId를 PK로 upsert (Spring Data: 기존 행이면 UPDATE, 없으면 INSERT)
         repository.save(new BrokerTokenEntity(accountId, accessToken, expiresAt));
     }
 
-    @Override
     @Transactional(propagation = Propagation.REQUIRES_NEW)
     public void invalidateToken(UUID accountId, String rejectedAccessToken, OffsetDateTime invalidatedAt) {
         repository.invalidateToken(accountId, rejectedAccessToken, INVALIDATED_TOKEN, invalidatedAt);

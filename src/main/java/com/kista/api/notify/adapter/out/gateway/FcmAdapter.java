@@ -5,8 +5,8 @@ import com.google.firebase.messaging.FirebaseMessagingException;
 import com.google.firebase.messaging.MessagingErrorCode;
 import com.google.firebase.messaging.MulticastMessage;
 import com.google.firebase.messaging.Notification;
+import com.kista.api.notify.adapter.out.persistence.FcmDeviceTokenStore;
 import com.kista.api.notify.domain.model.NotificationRecipient;
-import com.kista.api.notify.application.port.output.FcmDeviceTokenPort;
 import com.kista.api.notify.application.port.output.UserNotificationPort;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -28,7 +28,7 @@ public class FcmAdapter implements UserNotificationPort {
             MessagingErrorCode.INVALID_ARGUMENT,    // 형식이 잘못된 토큰(메시지 본문은 고정 title/body)
             MessagingErrorCode.SENDER_ID_MISMATCH); // 다른 Firebase 프로젝트의 토큰
 
-    private final FcmDeviceTokenPort fcmDeviceTokenPort;
+    private final FcmDeviceTokenStore fcmDeviceTokenStore;
     private final Optional<FirebaseMessaging> firebaseMessaging; // null-safe — 미설정 시 empty
 
     @Override
@@ -51,12 +51,12 @@ public class FcmAdapter implements UserNotificationPort {
         send(user.userId(), "KISTA 알림", "❌ 가입이 거절되었습니다.");
     }
 
-    // package-private — 외부 호출은 PushNotificationPort(UserPushNotificationAdapter)를 거쳐 채널 판정을 한 곳에서 한다
+    // package-private — 외부 호출은 UserPushNotificationAdapter를 거쳐 채널 판정을 한 곳에서 한다
     void send(UUID userId, String title, String body) {
         if (firebaseMessaging.isEmpty()) {
             return;
         }
-        List<String> tokens = fcmDeviceTokenPort.findTokensByUserId(userId);
+        List<String> tokens = fcmDeviceTokenStore.findTokensByUserId(userId);
         if (tokens.isEmpty()) {
             return;
         }
@@ -75,7 +75,7 @@ public class FcmAdapter implements UserNotificationPort {
                 MessagingErrorCode code = response.getException() == null ? null : response.getException().getMessagingErrorCode();
                 if (code != null && INVALID_TOKEN_CODES.contains(code)) { // Set.of는 null 조회 시 NPE
                     log.warn("[userId={}] FCM 무효 토큰 삭제({})", userId, code);
-                    fcmDeviceTokenPort.delete(userId, tokens.get(i));
+                    fcmDeviceTokenStore.delete(userId, tokens.get(i));
                 } else {
                     log.warn("[userId={}] FCM 전송 실패, 토큰 유지({})", userId, code);
                 }

@@ -1,6 +1,6 @@
 package com.kista.tradingcore.support;
 
-import com.kista.tradingcore.trading.application.port.output.TradingErrorReportPort;
+import com.kista.tradingcore.trading.application.service.support.TradingErrorReporter;
 import org.mockito.Mockito;
 import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.context.annotation.Bean;
@@ -12,7 +12,7 @@ public class MockErrorReportConfig {
 
     @Bean
     @Primary
-    TradingErrorReportPort errorReportPort() {
-        return Mockito.mock(TradingErrorReportPort.class);
+    TradingErrorReporter errorReporter() {
+        return Mockito.mock(TradingErrorReporter.class);
     }
 }

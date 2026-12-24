@@ -1,8 +1,10 @@
 package com.kista.api.benchmark.application.service;
 
+import com.kista.api.benchmark.adapter.out.persistence.housingbenchmark.HousingBenchmarkPriceStore;
+import com.kista.api.benchmark.adapter.out.persistence.housingbenchmark.HousingPriceIndexStore;
+import com.kista.api.benchmark.adapter.out.persistence.marketindex.MarketIndexPriceStore;
 import com.kista.shared.platform.cache.TtlResultCache;
 import com.kista.api.benchmark.domain.model.*;
-import com.kista.api.benchmark.application.port.output.*;
 import com.kista.tradingcore.stats.application.service.InvestmentPointsQueryService;
 import com.kista.tradingcore.stats.domain.model.InvestmentPointsScope;
 import org.springframework.stereotype.Service;
@@ -25,21 +27,21 @@ public class BenchmarkService {
     private static final Duration BENCHMARK_CACHE_TTL = Duration.ofMinutes(10);
 
     private final InvestmentPointsQueryService investmentPointsQueryService; // trading-core 투자 성과 시리즈 조회(in-process)
-    private final HousingBenchmarkPricePort housingBenchmarkPricePort;
-    private final HousingPriceIndexPort housingPriceIndexPort;
-    private final IndexPricePort indexPricePort;
+    private final HousingBenchmarkPriceStore housingBenchmarkPriceStore;
+    private final HousingPriceIndexStore housingPriceIndexStore;
+    private final MarketIndexPriceStore marketIndexPriceStore;
     private final Clock clock; // 현재 시각 기준 — 테스트에서 Clock.fixed 주입
     private final TtlResultCache comparisonCache; // 키 = BenchmarkComparisonCommand
     private final BenchmarkComparisonBuilder comparisonBuilder =
             new BenchmarkComparisonBuilder();
 
-    BenchmarkService(InvestmentPointsQueryService investmentPointsQueryService, HousingBenchmarkPricePort housingBenchmarkPricePort,
-                     HousingPriceIndexPort housingPriceIndexPort,
-                     IndexPricePort indexPricePort, Clock clock) {
+    BenchmarkService(InvestmentPointsQueryService investmentPointsQueryService, HousingBenchmarkPriceStore housingBenchmarkPriceStore,
+                     HousingPriceIndexStore housingPriceIndexStore,
+                     MarketIndexPriceStore marketIndexPriceStore, Clock clock) {
         this.investmentPointsQueryService = investmentPointsQueryService;
-        this.housingBenchmarkPricePort = housingBenchmarkPricePort;
-        this.housingPriceIndexPort = housingPriceIndexPort;
-        this.indexPricePort = indexPricePort;
+        this.housingBenchmarkPriceStore = housingBenchmarkPriceStore;
+        this.housingPriceIndexStore = housingPriceIndexStore;
+        this.marketIndexPriceStore = marketIndexPriceStore;
         this.clock = clock;
         this.comparisonCache = new TtlResultCache(clock);
     }
@@ -59,7 +61,7 @@ public class BenchmarkService {
     }
 
     private BenchmarkComparison compareHousing(BenchmarkScope scope, InvestmentSeries series, String regionCode) {
-        List<HousingPriceIndex> indexRows = housingPriceIndexPort.findByMetricCodeAndRegionCodeAndBaseDateBetween(
+        List<HousingPriceIndex> indexRows = housingPriceIndexStore.findByMetricCodeAndRegionCodeAndBaseDateBetween(
                 HousingPriceIndex.METRIC_WEEKLY_APT_SALE_PRICE_INDEX, regionCode,
                 series.effectiveFrom(), series.effectiveTo());
         NavigableMap<LocalDate, BigDecimal> indexByDate = indexRows.stream()
@@ -105,7 +107,7 @@ public class BenchmarkService {
         // KST 투자지수 날짜와 매칭하려면 +1일 보정이 필요하다. KST 거래일(정산 아침)은 항상 US 거래일
         // 다음날이라는 규칙은 UsTradeDates.toKstTradeDate와 동일하나, 그 클래스는 어댑터 전용이라
         // 여기서는 같은 규칙을 직접 적용한다. 그래서 조회 하한도 하루 앞당겨야 첫 KST 일자가 매칭된다.
-        List<IndexPrice> dailyPrices = indexPricePort.findBySymbolAndRange(
+        List<IndexPrice> dailyPrices = marketIndexPriceStore.findBySymbolAndRange(
                 symbol.name(), series.effectiveFrom().minusDays(1), series.effectiveTo());
         Map<LocalDate, BigDecimal> prices = dailyPrices.stream()
                 .collect(Collectors.toMap(
@@ -123,26 +125,26 @@ public class BenchmarkService {
     // from/to null 허용 (null이면 전체 구간). regionCode null이면 서울 기본값. 투자 데이터와 무관한 원본 5분위 시계열
     public HousingQuintileSeries getHousingBenchmarkSeries(LocalDate from, LocalDate to, String regionCode) {
         EffectiveRange range = EffectiveRange.of(from, to, LocalDate.now(clock));
-        return HousingQuintileSeries.of(housingBenchmarkPricePort.findByMetricCodeAndRegionCodeAndBaseMonthBetween(
+        return HousingQuintileSeries.of(housingBenchmarkPriceStore.findByMetricCodeAndRegionCodeAndBaseMonthBetween(
                 HousingBenchmarkPrice.METRIC_APT_QTE_SALE_PRICE, regionOrSeoul(regionCode), range.from(), range.to()));
     }
 
     // from/to null 허용 (null이면 전체 구간). regionCode null이면 서울 기본값. 투자 데이터와 무관한 원본 주간 매매가격지수 시계열
     public HousingPriceIndexSeries getHousingPriceIndexSeries(LocalDate from, LocalDate to, String regionCode) {
         EffectiveRange range = EffectiveRange.of(from, to, LocalDate.now(clock));
-        return HousingPriceIndexSeries.of(housingPriceIndexPort.findByMetricCodeAndRegionCodeAndBaseDateBetween(
+        return HousingPriceIndexSeries.of(housingPriceIndexStore.findByMetricCodeAndRegionCodeAndBaseDateBetween(
                 HousingPriceIndex.METRIC_WEEKLY_APT_SALE_PRICE_INDEX, regionOrSeoul(regionCode), range.from(), range.to()));
     }
 
     // from/to null 허용 (null이면 전체 구간). symbol은 필수. 투자 데이터와 무관한 원본 일별 종가 시계열
     public EtfPriceSeries getEtfPriceSeries(LocalDate from, LocalDate to, EtfBenchmarkSymbol symbol) {
         EffectiveRange range = EffectiveRange.of(from, to, LocalDate.now(clock));
-        return EtfPriceSeries.of(indexPricePort.findBySymbolAndRange(symbol.name(), range.from(), range.to()));
+        return EtfPriceSeries.of(marketIndexPriceStore.findBySymbolAndRange(symbol.name(), range.from(), range.to()));
     }
 
     // 시계열 조회에 사용 가능한 지역 카탈로그 (KB Land 제공 지역 그대로, 하드코딩 아님)
     public List<HousingBenchmarkRegion> getHousingBenchmarkRegions() {
-        return housingPriceIndexPort.findDistinctRegions(HousingPriceIndex.METRIC_WEEKLY_APT_SALE_PRICE_INDEX);
+        return housingPriceIndexStore.findDistinctRegions(HousingPriceIndex.METRIC_WEEKLY_APT_SALE_PRICE_INDEX);
     }
 
     // ── private 헬퍼 ─────────────────────────────────────────────────────────

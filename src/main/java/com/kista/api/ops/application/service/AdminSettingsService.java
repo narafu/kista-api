@@ -1,6 +1,6 @@
 package com.kista.api.ops.application.service;
 
-import com.kista.api.ops.application.port.output.AuditLogPort;
+import com.kista.api.ops.adapter.out.persistence.audit.AuditLogStore;
 import com.kista.api.ops.domain.model.RuntimeSettings;
 import com.kista.api.ops.domain.model.RuntimeSettingsBundle;
 import com.kista.shared.kernel.Broker;
@@ -24,7 +24,7 @@ public class AdminSettingsService {
 
     private final RuntimeSettingsService runtimeSettingsService; // root 소유 설정 트랜잭션 경계
     private final TradingPolicyService tradingPolicyService; // trading-core 소유 정책 위임 (직접 호출)
-    private final AuditLogPort auditLogPort; // 관리자 설정 변경 감사 로그 포트
+    private final AuditLogStore auditLogStore; // 관리자 설정 변경 감사 로그
 
     // 관리자 런타임 설정 조회 — root 설정 + trading-core 정책 묶음
     public RuntimeSettingsBundle getSettings() {
@@ -38,7 +38,7 @@ public class AdminSettingsService {
         TradingPolicySettings previousPolicy = tradingPolicyService.getPolicy();
         TradingPolicySettings savedPolicy = tradingPolicyService.replacePolicy(settings.tradingPolicy());
         RuntimeSettingsService.Updated runtime = runtimeSettingsService.update(settings.runtime(), benchmarksProvided);
-        auditLogPort.log(adminId, "RUNTIME_SETTINGS_UPDATE", "RUNTIME_SETTINGS", null,
+        auditLogStore.log(adminId, "RUNTIME_SETTINGS_UPDATE", "RUNTIME_SETTINGS", null,
                 diff(runtime.previous(), runtime.saved(), previousPolicy, savedPolicy));
         return new RuntimeSettingsBundle(runtime.saved(), savedPolicy);
     }

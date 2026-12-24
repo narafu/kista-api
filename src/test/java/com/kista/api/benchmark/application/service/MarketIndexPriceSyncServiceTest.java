@@ -1,10 +1,10 @@
 package com.kista.api.benchmark.application.service;
 
+import com.kista.api.benchmark.adapter.out.alpaca.AlpacaIndexPriceAdapter;
+import com.kista.api.benchmark.adapter.out.persistence.marketindex.MarketIndexPriceStore;
 import com.kista.shared.support.FixedClockTestConfig;
 import com.kista.api.benchmark.domain.model.IndexPrice;
 import com.kista.api.benchmark.domain.model.SplitAdjustment;
-import com.kista.api.benchmark.application.port.output.IndexPriceFeedPort;
-import com.kista.api.benchmark.application.port.output.IndexPricePort;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
@@ -30,69 +30,69 @@ import static org.mockito.Mockito.when;
 
 class MarketIndexPriceSyncServiceTest {
 
-    @Mock private IndexPricePort indexPricePort;
-    @Mock private IndexPriceFeedPort indexPriceFeedPort;
+    @Mock private MarketIndexPriceStore marketIndexPriceStore;
+    @Mock private AlpacaIndexPriceAdapter alpacaIndexPriceAdapter;
 
     private MarketIndexPriceSyncService service;
 
     @BeforeEach
     void setUp() {
         MockitoAnnotations.openMocks(this);
-        service = new MarketIndexPriceSyncService(indexPricePort, indexPriceFeedPort, FixedClockTestConfig.FIXED);
+        service = new MarketIndexPriceSyncService(marketIndexPriceStore, alpacaIndexPriceAdapter, FixedClockTestConfig.FIXED);
     }
 
     @Test
     void syncAndSave_emptyTable_fetchesFromEarliestIndexDate() {
-        when(indexPricePort.findMaxTradeDate(anyString())).thenReturn(Optional.empty());
-        when(indexPriceFeedPort.fetchDailyCloses(anyString(), any(), any())).thenReturn(List.of());
+        when(marketIndexPriceStore.findMaxTradeDate(anyString())).thenReturn(Optional.empty());
+        when(alpacaIndexPriceAdapter.fetchDailyCloses(anyString(), any(), any())).thenReturn(List.of());
 
         service.syncAndSave();
 
         ArgumentCaptor<LocalDate> fromCaptor = ArgumentCaptor.forClass(LocalDate.class);
-        verify(indexPriceFeedPort, times(5)).fetchDailyCloses(anyString(), fromCaptor.capture(), any());
+        verify(alpacaIndexPriceAdapter, times(5)).fetchDailyCloses(anyString(), fromCaptor.capture(), any());
         assertThat(fromCaptor.getAllValues()).allMatch(d -> d.equals(LocalDate.of(2000, 1, 1)));
     }
 
     @Test
     void syncAndSave_existingMaxTradeDate_fetchesFromOverlapWindow() {
         LocalDate maxDate = LocalDate.of(2026, 1, 2);
-        when(indexPricePort.findMaxTradeDate(anyString())).thenReturn(Optional.of(maxDate));
-        when(indexPriceFeedPort.fetchDailyCloses(anyString(), any(), any())).thenReturn(List.of());
+        when(marketIndexPriceStore.findMaxTradeDate(anyString())).thenReturn(Optional.of(maxDate));
+        when(alpacaIndexPriceAdapter.fetchDailyCloses(anyString(), any(), any())).thenReturn(List.of());
 
         service.syncAndSave();
 
         ArgumentCaptor<LocalDate> fromCaptor = ArgumentCaptor.forClass(LocalDate.class);
-        verify(indexPriceFeedPort, times(5)).fetchDailyCloses(anyString(), fromCaptor.capture(), any());
+        verify(alpacaIndexPriceAdapter, times(5)).fetchDailyCloses(anyString(), fromCaptor.capture(), any());
         assertThat(fromCaptor.getAllValues()).allMatch(d -> d.equals(maxDate.minusDays(10)));
     }
 
     @Test
     void syncAndSave_alreadyUpToDate_doesNotCallFeed() {
         LocalDate today = LocalDate.now(FixedClockTestConfig.FIXED);
-        when(indexPricePort.findMaxTradeDate(anyString())).thenReturn(Optional.of(today.plusDays(11)));
+        when(marketIndexPriceStore.findMaxTradeDate(anyString())).thenReturn(Optional.of(today.plusDays(11)));
 
         service.syncAndSave();
 
-        verify(indexPriceFeedPort, never()).fetchDailyCloses(anyString(), any(), any());
-        verify(indexPricePort, never()).saveAll(any());
+        verify(alpacaIndexPriceAdapter, never()).fetchDailyCloses(anyString(), any(), any());
+        verify(marketIndexPriceStore, never()).saveAll(any());
     }
 
     @Test
     void syncAndSave_oneSymbolFails_stillSavesOthersThenThrows() {
-        when(indexPricePort.findMaxTradeDate(anyString())).thenReturn(Optional.empty());
-        when(indexPriceFeedPort.fetchDailyCloses(eq("SPY"), any(), any()))
+        when(marketIndexPriceStore.findMaxTradeDate(anyString())).thenReturn(Optional.empty());
+        when(alpacaIndexPriceAdapter.fetchDailyCloses(eq("SPY"), any(), any()))
                 .thenThrow(new RuntimeException("alpaca down"));
         IndexPrice qqqPrice = new IndexPrice("QQQ", LocalDate.of(2024, 1, 2), new BigDecimal("400.00"));
-        when(indexPriceFeedPort.fetchDailyCloses(eq("QQQ"), any(), any())).thenReturn(List.of(qqqPrice));
-        when(indexPriceFeedPort.fetchDailyCloses(eq("QLD"), any(), any())).thenReturn(List.of());
-        when(indexPriceFeedPort.fetchDailyCloses(eq("IBIT"), any(), any())).thenReturn(List.of());
+        when(alpacaIndexPriceAdapter.fetchDailyCloses(eq("QQQ"), any(), any())).thenReturn(List.of(qqqPrice));
+        when(alpacaIndexPriceAdapter.fetchDailyCloses(eq("QLD"), any(), any())).thenReturn(List.of());
+        when(alpacaIndexPriceAdapter.fetchDailyCloses(eq("IBIT"), any(), any())).thenReturn(List.of());
 
         assertThatThrownBy(() -> service.syncAndSave())
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessageContaining("SPY");
 
-        verify(indexPricePort).saveAll(List.of(qqqPrice));
-        verify(indexPricePort, never()).saveAll(List.of());
+        verify(marketIndexPriceStore).saveAll(List.of(qqqPrice));
+        verify(marketIndexPriceStore, never()).saveAll(List.of());
     }
 
     private static final LocalDate D1 = LocalDate.of(2025, 9, 30);
@@ -173,18 +173,18 @@ class MarketIndexPriceSyncServiceTest {
 
     @Test
     void syncAndSave_분할을_감지하면_조정한_뒤_덮어쓴다() {
-        when(indexPricePort.findMaxTradeDate(anyString())).thenReturn(Optional.empty());
-        when(indexPricePort.findMaxTradeDate("ETHA")).thenReturn(Optional.of(D3));
-        when(indexPriceFeedPort.fetchDailyCloses(anyString(), any(), any())).thenReturn(List.of());
+        when(marketIndexPriceStore.findMaxTradeDate(anyString())).thenReturn(Optional.empty());
+        when(marketIndexPriceStore.findMaxTradeDate("ETHA")).thenReturn(Optional.of(D3));
+        when(alpacaIndexPriceAdapter.fetchDailyCloses(anyString(), any(), any())).thenReturn(List.of());
         List<IndexPrice> fetched = List.of(etha(D1, "60.36"), etha(D2, "61.11"), etha(D3, "60.33"));
-        when(indexPriceFeedPort.fetchDailyCloses(eq("ETHA"), eq(D3.minusDays(10)), any())).thenReturn(fetched);
-        when(indexPricePort.findBySymbolAndRange("ETHA", D3.minusDays(10), D3))
+        when(alpacaIndexPriceAdapter.fetchDailyCloses(eq("ETHA"), eq(D3.minusDays(10)), any())).thenReturn(fetched);
+        when(marketIndexPriceStore.findBySymbolAndRange("ETHA", D3.minusDays(10), D3))
                 .thenReturn(List.of(etha(D1, "20.12"), etha(D2, "20.37"), etha(D3, "20.11")));
 
         service.syncAndSave();
 
-        InOrder order = inOrder(indexPricePort);
-        order.verify(indexPricePort).applySplit("ETHA", new SplitAdjustment(D3, 3, 1));
-        order.verify(indexPricePort).saveAll(fetched);
+        InOrder order = inOrder(marketIndexPriceStore);
+        order.verify(marketIndexPriceStore).applySplit("ETHA", new SplitAdjustment(D3, 3, 1));
+        order.verify(marketIndexPriceStore).saveAll(fetched);
     }
 }

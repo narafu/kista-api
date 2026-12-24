@@ -1,7 +1,7 @@
 package com.kista.api.notify.adapter.out.gateway;
 
+import com.kista.api.notify.adapter.out.persistence.FcmDeviceTokenStore;
 import com.kista.shared.kernel.UserDeletedEvent;
-import com.kista.api.notify.application.port.output.FcmDeviceTokenPort;
 import com.kista.shared.platform.event.DurableEventListener;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
@@ -14,12 +14,12 @@ import org.springframework.transaction.annotation.Transactional;
 @RequiredArgsConstructor
 class UserFcmCleanupListener {
 
-    private final FcmDeviceTokenPort fcmDeviceTokenPort;
+    private final FcmDeviceTokenStore fcmDeviceTokenStore;
 
     // AFTER_COMMIT 시점엔 발행 트랜잭션이 이미 커밋돼 REQUIRED 삭제가 합류만 하고 반영되지 않는다 — 새 트랜잭션으로 연다
     @DurableEventListener
     @Transactional(propagation = Propagation.REQUIRES_NEW)
     public void onUserDeleted(UserDeletedEvent event) {
-        fcmDeviceTokenPort.deleteAllByUserId(event.userId());
+        fcmDeviceTokenStore.deleteAllByUserId(event.userId());
     }
 }

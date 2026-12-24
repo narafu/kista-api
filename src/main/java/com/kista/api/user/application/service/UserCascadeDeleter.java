@@ -1,8 +1,8 @@
 package com.kista.api.user.application.service;
 
+import com.kista.api.user.adapter.out.persistence.auth.RefreshTokenStore;
+import com.kista.api.user.adapter.out.redis.RedisBlacklistAdapter;
 import com.kista.shared.kernel.UserDeletedEvent;
-import com.kista.api.user.application.port.output.BlacklistPort;
-import com.kista.api.user.application.port.output.RefreshTokenPort;
 import com.kista.api.user.application.port.output.UserPort;
 import com.kista.api.user.application.port.output.UserSettingsPort;
 import com.kista.api.user.domain.auth.TokenConstants;
@@ -25,8 +25,8 @@ public class UserCascadeDeleter {
 
     private final UserPort userPort;
     private final UserSettingsPort userSettingsPort; // 탈퇴 시 설정·알림 선호도 하드 삭제 (user 소유라 이벤트 없이 같은 트랜잭션)
-    private final RefreshTokenPort refreshTokenPort;
-    private final BlacklistPort blacklistPort;
+    private final RefreshTokenStore refreshTokenStore;
+    private final RedisBlacklistAdapter redisBlacklistAdapter;
     private final ApplicationEventPublisher eventPublisher;
 
     private static final Duration AT_TTL = TokenConstants.AT_TTL; // AT 수명 전체 — 탈퇴 전 발급된 AT가 만료될 때까지 차단
@@ -34,8 +34,8 @@ public class UserCascadeDeleter {
     public void deleteCascade(UUID userId) {
         userPort.delete(userId);
         userSettingsPort.deleteByUserId(userId);
-        refreshTokenPort.deleteAllByUserId(userId);
-        blacklistPort.add(userId, AT_TTL);
+        refreshTokenStore.deleteAllByUserId(userId);
+        redisBlacklistAdapter.add(userId, AT_TTL);
         // 커밋 후 발행 — trading/finance/notify/strategy-config 리스너가 각자 소유 데이터를 독립적으로 정리
         eventPublisher.publishEvent(new UserDeletedEvent(userId));
     }

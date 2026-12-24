@@ -25,7 +25,7 @@ import com.kista.api.finance.domain.model.FlowPeriod;
 import com.kista.api.finance.domain.model.Market;
 import com.kista.api.finance.domain.model.MonthlyClosing;
 import com.kista.tradingcore.calendar.application.service.MarketCalendarRefreshService;
-import com.kista.tradingcore.trading.application.port.output.TradingErrorReportPort;
+import com.kista.tradingcore.trading.application.service.support.TradingErrorReporter;
 import jakarta.persistence.EntityManager;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -52,7 +52,7 @@ import java.util.NoSuchElementException;
 
 // 장부 범위 규칙을 실제 서비스·실 DB로 잠근다(트랜잭션 롤백, 행을 남기지 않는다) — 2026-12-21 가계부 검토.
 // 그룹 가입·이탈·마감처럼 여러 서비스와 쿼리가 함께 맞물리는 경로라 단위 테스트의 mock으로는 고정되지 않는다.
-// @MockitoBean 구성은 ApplicationContextLoadTest와 같게 둬 컨텍스트 캐시를 함께 쓴다. TradingErrorReportPort를 mock하므로
+// @MockitoBean 구성은 ApplicationContextLoadTest와 같게 둬 컨텍스트 캐시를 함께 쓴다. TradingErrorReporter를 mock하므로
 // application.service 패키지에 두지 않는다(HexagonalArchitectureTest 가드가 테스트 클래스도 본다).
 @SpringBootTest
 @ActiveProfiles("test")
@@ -67,7 +67,7 @@ class FinanceLedgerRulesTest {
     static final FlowPeriod NOV_PERIOD = new FlowPeriod(YearMonth.of(2025, 11), FlowPeriod.Mode.MONTHLY);
 
     @MockitoBean MarketCalendarRefreshService marketCalendarRefreshService; // 기동 잡의 외부 호출 차단
-    @MockitoBean TradingErrorReportPort tradingErrorReportPort;
+    @MockitoBean TradingErrorReporter tradingErrorReporter;
 
     @Autowired JdbcTemplate jdbc;
     @Autowired EntityManager em;

@@ -6,7 +6,7 @@ import com.kista.shared.kernel.OrderDirection;
 import com.kista.shared.kernel.OrderType;
 import com.kista.shared.kernel.StrategyTicker;
 import com.kista.tradingcore.broker.adapter.out.internal.DbTokenCoordinator;
-import com.kista.tradingcore.broker.application.port.output.BrokerTokenCachePort;
+import com.kista.tradingcore.broker.adapter.out.persistence.BrokerTokenStore;
 import com.kista.tradingcore.broker.domain.model.BrokerAccountRef;
 import com.kista.tradingcore.broker.domain.model.CancelInstruction;
 import com.kista.tradingcore.broker.domain.model.OrderInstruction;
@@ -58,7 +58,7 @@ class MeritzLiveIT {
         String appKey = System.getenv("MERITZ_APP_KEY");
         String secret = System.getenv("MERITZ_APP_SECRET");
         // 메모리 토큰 캐시 — DB 없이 DbTokenCoordinator 재사용
-        BrokerTokenCachePort cache = new InMemoryTokenCache();
+        BrokerTokenStore cache = new InMemoryTokenCache();
         RestClient rest = new MeritzConfig().meritzRestClient("https://openapi.imeritz.com:9443");
         JsonMapper mapper = JsonMapper.builder().build();
         authApi = new MeritzAuthApi(rest, mapper, new DbTokenCoordinator(cache, CLOCK), CLOCK);
@@ -195,10 +195,14 @@ class MeritzLiveIT {
         return q != null && !q.isBlank() && MeritzResponse.wholeQuantity(q) == 0;
     }
 
-    // BrokerTokenCachePort 메모리 구현
-    private static final class InMemoryTokenCache implements BrokerTokenCachePort {
+    // DB를 쓰지 않는 메모리 토큰 저장소 — repository가 null이라 DbTokenCoordinator가 부르는 메서드는 모두 override한다
+    private static final class InMemoryTokenCache extends BrokerTokenStore {
         private record Entry(String token, OffsetDateTime expiresAt) {}
         private final ConcurrentMap<UUID, Entry> store = new ConcurrentHashMap<>();
+
+        InMemoryTokenCache() {
+            super(null);
+        }
 
         @Override
         public Optional<String> findValidToken(UUID accountId, OffsetDateTime threshold) {

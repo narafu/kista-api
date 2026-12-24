@@ -1,6 +1,6 @@
 package com.kista.api.user.adapter.out.kakao;
 
-import com.kista.api.user.application.port.output.KakaoOAuthPort;
+import com.kista.api.user.domain.model.KakaoUserInfo;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.MediaType;
 import org.springframework.stereotype.Component;
@@ -12,12 +12,11 @@ import java.util.Map;
 
 @Component
 @RequiredArgsConstructor
-public class KakaoOAuthAdapter implements KakaoOAuthPort {
+public class KakaoOAuthAdapter {
 
     private final RestClient kakaoRestClient;
     private final KakaoProperties kakaoProperties;
 
-    @Override
     public String exchangeCodeForToken(String code, String redirectUri) {
         MultiValueMap<String, String> body = new LinkedMultiValueMap<>();
         body.add("grant_type", "authorization_code");
@@ -42,7 +41,6 @@ public class KakaoOAuthAdapter implements KakaoOAuthPort {
         return (String) response.get("access_token");
     }
 
-    @Override
     public KakaoUserInfo getUserInfo(String kakaoAccessToken) {
         Map<?, ?> responseBody = kakaoRestClient.get()
                 .uri("https://kapi.kakao.com/v2/user/me")

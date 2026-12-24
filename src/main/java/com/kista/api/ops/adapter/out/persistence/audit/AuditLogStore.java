@@ -1,7 +1,6 @@
 package com.kista.api.ops.adapter.out.persistence.audit;
 
 import com.kista.api.ops.domain.model.AuditLog;
-import com.kista.api.ops.application.port.output.AuditLogPort;
 import com.kista.shared.platform.page.InstantKeyset;
 import com.kista.shared.platform.time.KstDateRange;
 import jakarta.persistence.EntityManager;
@@ -17,24 +16,24 @@ import java.util.UUID;
 
 @Component
 @RequiredArgsConstructor(access = AccessLevel.PACKAGE) // AuditLogJpaRepository가 package-private
-class AuditLogPersistenceAdapter implements AuditLogPort {
+public class AuditLogStore {
 
     private final AuditLogJpaRepository repo; // audit_logs 테이블 JPA 저장소
     private final EntityManager entityManager; // 기간·커서 조합 조회용
 
-    @Override
+    // 감사 로그 기록 (adminId 기준, payload는 action 관련 메타데이터)
     public void log(UUID adminId, String action, String targetType, UUID targetId, Map<String, Object> payload) {
         // 엔티티 생성 후 저장 (id·createdAt은 DB 자동 부여, payload는 Hibernate가 jsonb로 직접 매핑)
         AuditLogEntity entity = new AuditLogEntity(null, adminId, action, targetType, targetId, payload);
         repo.save(entity);
     }
 
-    @Override
+    // id로 단건 조회
     public AuditLog findById(UUID id) {
         return repo.findById(id).map(this::toDomain).orElseThrow(() -> new NoSuchElementException("감사 로그를 찾을 수 없습니다."));
     }
 
-    @Override
+    // 기간 keyset 조회 (created_at DESC, id DESC) — limit은 hasMore 판정용 size+1
     public List<AuditLog> findPage(KstDateRange range, @Nullable InstantKeyset after, int limit) {
         // 기간·커서는 있는 것만 조건으로 붙인다(조건 문자열은 고정 리터럴, 값은 전부 바인딩)
         StringBuilder jpql = new StringBuilder("SELECT a FROM AuditLogEntity a WHERE 1 = 1");

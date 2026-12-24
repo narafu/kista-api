@@ -6,8 +6,8 @@ import com.kista.api.user.domain.auth.RefreshToken;
 import com.kista.api.user.domain.auth.TokenConstants;
 import com.kista.api.user.domain.auth.TokenRefreshResult;
 import com.kista.api.user.domain.model.User;
-import com.kista.api.user.application.port.output.BlacklistPort;
-import com.kista.api.user.application.port.output.RefreshTokenPort;
+import com.kista.api.user.adapter.out.redis.RedisBlacklistAdapter;
+import com.kista.api.user.adapter.out.persistence.auth.RefreshTokenStore;
 import com.kista.api.user.application.port.output.UserPort;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -35,8 +35,8 @@ public class TokenService {
     private static final Duration RETRY_WINDOW = AT_TTL; // 회전 RT 재시도 허용 창 — 넘으면 이 기기만 거부(탈취 RT 노출 상한)
     private static final int MAX_CHAIN_WALK = 5; // grace 안 체인 따라가기 상한 — 넘으면 재사용 공격으로 간주
 
-    private final RefreshTokenPort refreshTokenPort;
-    private final BlacklistPort blacklistPort;
+    private final RefreshTokenStore refreshTokenStore;
+    private final RedisBlacklistAdapter redisBlacklistAdapter;
     private final UserPort userPort;
     private final Clock clock; // 현재 시각 기준 — 테스트에서 Clock.fixed 주입
     private final RefreshTokenSuccessorDeriver successorDeriver; // RTR 후계 RT 결정적 유도
@@ -44,7 +44,7 @@ public class TokenService {
     // 로그인 성공 후 RT 발급 — rawToken 반환 (컨트롤러가 쿠키로 전달)
     public String issueRefreshToken(UUID userId, String userAgent) {
         // 동일 기기(User-Agent) 기존 RT 교체 — 따닥 로그인 고아 토큰 방지, 다른 기기 세션은 유지
-        refreshTokenPort.deleteByUserIdAndUserAgent(userId, userAgent);
+        refreshTokenStore.deleteByUserIdAndUserAgent(userId, userAgent);
         return issueNewRt(userId, userAgent);
     }
 
@@ -56,27 +56,27 @@ public class TokenService {
         String hash = sha256Hex(rawRefreshToken);
         Instant now = Instant.now(clock);
 
-        RefreshToken rt = refreshTokenPort.findByTokenHash(hash)
+        RefreshToken rt = refreshTokenStore.findByTokenHash(hash)
                 .orElseThrow(() -> {
                     log.warn("[RT] refresh 거부: 알 수 없는 토큰 (uaHash={})", userAgent != null ? userAgent.hashCode() : "null");
                     return new InvalidRefreshTokenException("유효하지 않은 refresh token");
                 });
 
         if (rt.expiresAt().isBefore(now)) {
-            refreshTokenPort.deleteByTokenHash(hash);
+            refreshTokenStore.deleteByTokenHash(hash);
             log.warn("[userId={}] [RT] refresh 거부: 만료된 토큰", rt.userId());
             throw new InvalidRefreshTokenException("만료된 refresh token");
         }
 
         String successorRaw = successorDeriver.successorOf(rawRefreshToken);
-        if (rt.rotatedAt() == null && refreshTokenPort.markRotated(hash, now) == 1) {
+        if (rt.rotatedAt() == null && refreshTokenStore.markRotated(hash, now) == 1) {
             // 회전 승자 — 결정적 후계 저장
-            refreshTokenPort.save(RefreshToken.issue(rt.userId(), sha256Hex(successorRaw), userAgent, now.plus(RT_TTL)));
+            refreshTokenStore.save(RefreshToken.issue(rt.userId(), sha256Hex(successorRaw), userAgent, now.plus(RT_TTL)));
             return refreshResult(rt.userId(), successorRaw);
         }
 
         // 이미 회전됨(재시도·동시 경쟁 패자) — markRotated 0이면 승자 커밋을 기다렸으므로 후계가 커밋돼 있다 (T는 1차 캐시 stale이라 재조회 안 함)
-        RefreshToken successor = refreshTokenPort.findByTokenHash(sha256Hex(successorRaw)).orElse(null);
+        RefreshToken successor = refreshTokenStore.findByTokenHash(sha256Hex(successorRaw)).orElse(null);
         if (successor == null) {
             // 로그아웃·재로그인으로 후계가 삭제됨(rotatedAt null이면 요청 도중 T 삭제) — 이 기기만 거부
             log.warn("[userId={}] [RT] {}", rt.userId(), rt.rotatedAt() == null
@@ -105,7 +105,7 @@ public class TokenService {
         String curRaw = rotatedRaw;
         for (int i = 0; i < MAX_CHAIN_WALK; i++) {
             curRaw = successorDeriver.successorOf(curRaw);
-            RefreshToken cur = refreshTokenPort.findByTokenHash(sha256Hex(curRaw)).orElse(null);
+            RefreshToken cur = refreshTokenStore.findByTokenHash(sha256Hex(curRaw)).orElse(null);
             if (cur == null) {
                 log.warn("[userId={}] [RT] refresh 거부: 회전 체인 도중 토큰 없음", userId);
                 throw new InvalidRefreshTokenException("유효하지 않은 refresh token");
@@ -121,20 +121,20 @@ public class TokenService {
     public void logout(@Nullable String rawRefreshToken, @Nullable String jti, @Nullable Instant atExpiresAt) {
         if (rawRefreshToken != null) {
             String hash = sha256Hex(rawRefreshToken);
-            refreshTokenPort.findByTokenHash(hash).ifPresent(rt -> refreshTokenPort.deleteByTokenHash(hash));
+            refreshTokenStore.findByTokenHash(hash).ifPresent(rt -> refreshTokenStore.deleteByTokenHash(hash));
         }
         // RT 쿠키가 없거나 이미 회전·삭제됐어도 제시된 AT는 차단한다 — jti만 막으므로 재로그인 후 새 AT는 영향 없음
         if (jti != null && atExpiresAt != null) {
             Duration remaining = Duration.between(Instant.now(clock), atExpiresAt);
             if (remaining.isPositive()) {
-                blacklistPort.addJti(jti, remaining);
+                redisBlacklistAdapter.addJti(jti, remaining);
             }
         }
     }
 
     // 만료 RT 일괄 정리 — 스케쥴러 전용
     public int cleanupExpiredTokens() {
-        return refreshTokenPort.deleteAllExpired();
+        return refreshTokenStore.deleteAllExpired();
     }
 
     // package-private — TokenServiceTest에서 직접 테스트
@@ -145,7 +145,7 @@ public class TokenService {
     private String issueNewRt(UUID userId, String userAgent) {
         String newRaw = generateRawToken();
         // RefreshToken.issue() — id·rotatedAt·createdAt은 DB가 채움
-        refreshTokenPort.save(RefreshToken.issue(userId, sha256Hex(newRaw), userAgent, Instant.now(clock).plus(RT_TTL)));
+        refreshTokenStore.save(RefreshToken.issue(userId, sha256Hex(newRaw), userAgent, Instant.now(clock).plus(RT_TTL)));
         return newRaw;
     }
 
@@ -158,7 +158,7 @@ public class TokenService {
     // 재사용 공격 의심 — 해당 사용자 전체 세션 폐기 후 거부 예외 반환 (throw 용)
     private InvalidRefreshTokenException revokeAllSessionsAndReject(UUID userId, String warnContext) {
         log.warn("[userId={}] [RT] {}", userId, warnContext);
-        refreshTokenPort.deleteAllByUserId(userId);
+        refreshTokenStore.deleteAllByUserId(userId);
         return new InvalidRefreshTokenException("유효하지 않은 refresh token");
     }
 

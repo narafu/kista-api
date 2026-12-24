@@ -1,5 +1,7 @@
 package com.kista.api.ops.application.service;
 
+import com.kista.api.ops.adapter.out.persistence.audit.AppErrorLogStore;
+import com.kista.api.ops.adapter.out.persistence.audit.AuditLogStore;
 import com.kista.api.ops.domain.model.AccountSummaryResponse;
 import com.kista.api.ops.domain.model.AdminAnomalies;
 import com.kista.api.ops.domain.model.AdminStats;
@@ -50,11 +52,11 @@ public class AdminQueryService {
 
     private final UserPort userPort;
     private final AccountPort accountPort; // trading-core 계좌 조회 — 응답용 AccountSummaryResponse로 좁혀 반환
-    private final AuditLogPort auditLogPort;
+    private final AuditLogStore auditLogStore;
     private final OrderPort orderPort; // trading-core 주문 조회
     private final StrategyPort strategyPort; // trading-core 전략 조회
     private final PrivacyTradePort privacyTradePort; // trading-core PRIVACY 기준 매매표 조회
-    private final AppErrorLogPort appErrorLogPort;
+    private final AppErrorLogStore appErrorLogStore;
     private final Clock clock; // 현재 시각 기준 — 테스트에서 Clock.fixed 주입
 
     public AdminStats getStats() {
@@ -112,7 +114,7 @@ public class AdminQueryService {
     // 감사 로그 keyset 페이지 — created_at DESC, id DESC
     @Transactional(readOnly = true)
     public CursorPage<AuditLog> listAuditLogs(LocalDate from, LocalDate to, PageQuery page) {
-        List<AuditLog> fetched = auditLogPort.findPage(KstDateRange.of(from, to), InstantKeyset.decode(page.cursor()), page.fetchSize());
+        List<AuditLog> fetched = auditLogStore.findPage(KstDateRange.of(from, to), InstantKeyset.decode(page.cursor()), page.fetchSize());
         return CursorPage.of(fetched, page.size(), l -> InstantKeyset.encode(l.createdAt(), l.id()));
     }
 
@@ -203,12 +205,12 @@ public class AdminQueryService {
     // 앱 에러 로그(미처리) keyset 페이지 — created_at DESC, id DESC / 소프트 삭제
     @Transactional(readOnly = true)
     public CursorPage<AppErrorLog> listErrorLogs(LocalDate from, LocalDate to, PageQuery page) {
-        List<AppErrorLog> fetched = appErrorLogPort.findPage(KstDateRange.of(from, to), InstantKeyset.decode(page.cursor()), page.fetchSize());
+        List<AppErrorLog> fetched = appErrorLogStore.findPage(KstDateRange.of(from, to), InstantKeyset.decode(page.cursor()), page.fetchSize());
         return CursorPage.of(fetched, page.size(), l -> InstantKeyset.encode(l.createdAt(), l.id()));
     }
 
     @Transactional
     public void deleteErrorLog(UUID id) {
-        appErrorLogPort.resolve(id);
+        appErrorLogStore.resolve(id);
     }
 }

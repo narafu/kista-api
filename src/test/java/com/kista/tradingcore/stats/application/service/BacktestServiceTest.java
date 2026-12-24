@@ -20,7 +20,7 @@ import com.kista.tradingcore.matching.domain.strategy.CycleOrderStrategies;
 import com.kista.tradingcore.matching.domain.strategy.CycleOrderStrategy;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import com.kista.tradingcore.trading.application.port.output.StrategyCreationPolicyPort;
+import com.kista.tradingcore.trading.application.service.TradingPolicyService;
 import com.kista.tradingcore.trading.domain.model.RecurringMode;
 import com.kista.tradingcore.trading.domain.model.StrategyCreationSettings;
 import com.kista.tradingcore.trading.domain.model.StrategyFieldSettings;
@@ -58,7 +58,7 @@ class BacktestServiceTest {
     @Mock PrivacyTradePort privacyTradePort;
     @Mock CycleOrderStrategies cycleOrderStrategies;
     @Mock CycleOrderStrategy planner;
-    @Mock StrategyCreationPolicyPort strategyCreationPolicyPort;
+    @Mock TradingPolicyService tradingPolicyService;
 
     private BacktestService service;
 
@@ -76,8 +76,8 @@ class BacktestServiceTest {
     @BeforeEach
     void stubVrPolicy() {
         service = new BacktestService(candlePort, FixedClockTestConfig.FIXED, privacyTradePort, new PrivacyTradeValidationService(), cycleOrderStrategies,
-                strategyCreationPolicyPort);
-        lenient().when(strategyCreationPolicyPort.find(StrategyType.VR)).thenReturn(Optional.of(VR_SETTINGS));
+                tradingPolicyService);
+        lenient().when(tradingPolicyService.find(StrategyType.VR)).thenReturn(Optional.of(VR_SETTINGS));
     }
 
     private static BacktestCommand infinite(Integer divisionCount) {
@@ -289,7 +289,7 @@ class BacktestServiceTest {
                 VR_SETTINGS.ticker(), VR_SETTINGS.divisionCount(),
                 new StrategyFieldSettings<>(false, List.of(RecurringMode.HOLD), RecurringMode.HOLD),
                 VR_SETTINGS.bandWidth(), VR_SETTINGS.intervalWeeks());
-        when(strategyCreationPolicyPort.find(StrategyType.VR)).thenReturn(Optional.of(holdOnly));
+        when(tradingPolicyService.find(StrategyType.VR)).thenReturn(Optional.of(holdOnly));
 
         assertThatThrownBy(() -> service.run(vr(new BigDecimal("15"), 4, 100, "1000")))
                 .isInstanceOf(IllegalArgumentException.class)

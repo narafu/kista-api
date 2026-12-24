@@ -18,11 +18,11 @@ import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-@Import(HousingPriceIndexPersistenceAdapter.class)
+@Import(HousingPriceIndexStore.class)
 @Execution(ExecutionMode.SAME_THREAD)
-class HousingPriceIndexPersistenceAdapterTest extends DataJpaTestBase {
+class HousingPriceIndexStoreTest extends DataJpaTestBase {
 
-    @Autowired HousingPriceIndexPersistenceAdapter adapter;
+    @Autowired HousingPriceIndexStore adapter;
     @Autowired JdbcTemplate jdbcTemplate;
 
     @Test

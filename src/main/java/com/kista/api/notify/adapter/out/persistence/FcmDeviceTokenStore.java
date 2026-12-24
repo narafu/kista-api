@@ -1,6 +1,5 @@
 package com.kista.api.notify.adapter.out.persistence;
 
-import com.kista.api.notify.application.port.output.FcmDeviceTokenPort;
 import com.kista.shared.platform.persistence.UuidV7;
 import lombok.RequiredArgsConstructor;
 import org.springframework.orm.ObjectOptimisticLockingFailureException;
@@ -13,17 +12,15 @@ import java.util.UUID;
 
 @Component
 @RequiredArgsConstructor
-public class FcmDeviceTokenPersistenceAdapter implements FcmDeviceTokenPort {
+public class FcmDeviceTokenStore {
 
     private final FcmDeviceTokenJpaRepository repository;
 
-    @Override
     @Transactional
     public void save(UUID userId, String token, String platform) {
         repository.upsert(UuidV7.next(), userId, token, normalizePlatform(platform));
     }
 
-    @Override
     // REQUIRES_NEW — 가입 승인·거절 알림(AFTER_COMMIT 리스너) 발송 중 만료 토큰을 지우므로 커밋된 트랜잭션에 합류하면 삭제가 유실된다
     @Transactional(propagation = Propagation.REQUIRES_NEW)
     public void delete(UUID userId, String token) {
@@ -34,13 +31,12 @@ public class FcmDeviceTokenPersistenceAdapter implements FcmDeviceTokenPort {
         }
     }
 
-    @Override
+    // 탈퇴 cascade — 사용자 소유 FCM 디바이스 토큰 전체 삭제
     @Transactional
     public void deleteAllByUserId(UUID userId) {
         repository.deleteAllByUserId(userId);
     }
 
-    @Override
     @Transactional(readOnly = true)
     public List<String> findTokensByUserId(UUID userId) {
         return repository.findAllByUserId(userId).stream()

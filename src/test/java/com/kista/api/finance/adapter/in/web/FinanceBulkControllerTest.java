@@ -1,6 +1,5 @@
 package com.kista.api.finance.adapter.in.web;
 
-import com.kista.api.ops.application.port.output.AppErrorLogPort;
 import com.kista.api.finance.application.service.BulkFinanceRegisterService;
 import com.kista.api.finance.domain.model.AssetClass;
 import com.kista.api.finance.domain.model.BulkFinanceRegisterResult;
@@ -9,6 +8,7 @@ import com.kista.api.finance.domain.model.BulkRegisterPreview.GroupNode;
 import com.kista.api.finance.domain.model.BulkRegisterPreview.Item;
 import com.kista.api.finance.domain.model.BulkRegisterPreview.PathSegment;
 import com.kista.api.finance.domain.model.Market;
+import com.kista.api.ops.adapter.out.persistence.audit.AppErrorLogStore;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.parallel.Execution;
 import org.junit.jupiter.api.parallel.ExecutionMode;
@@ -41,7 +41,7 @@ class FinanceBulkControllerTest {
 
     @Autowired MockMvc mockMvc;
 
-    @MockitoBean AppErrorLogPort appErrorLogPort;
+    @MockitoBean AppErrorLogStore appErrorLogStore;
     @MockitoBean BulkFinanceRegisterService bulkFinanceRegisterService;
 
     private static final UUID USER_ID = UUID.fromString("00000000-0000-0000-0000-000000000001");

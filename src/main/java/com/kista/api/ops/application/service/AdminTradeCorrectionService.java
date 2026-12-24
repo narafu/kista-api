@@ -1,6 +1,6 @@
 package com.kista.api.ops.application.service;
 
-import com.kista.api.ops.application.port.output.AuditLogPort;
+import com.kista.api.ops.adapter.out.persistence.audit.AuditLogStore;
 import com.kista.api.ops.domain.model.TradeCorrectionRequest;
 import com.kista.api.ops.domain.model.TradeCorrectionResponse;
 import com.kista.tradingcore.trading.application.service.ManualTradeCorrectionService;
@@ -22,13 +22,13 @@ public class AdminTradeCorrectionService {
     private static final String AUDIT_ACTION = "TRADE_MANUAL_CORRECTION"; // 감사 로그 액션 코드
 
     private final ManualTradeCorrectionService manualTradeCorrectionService; // 보정 로직(trading-core)
-    private final AuditLogPort auditLogPort;
+    private final AuditLogStore auditLogStore;
 
     public TradeCorrectionResponse correctManualFills(UUID adminId, TradeCorrectionRequest command) {
         TradeCorrectionResponse result = TradeCorrectionResponse.from(
                 manualTradeCorrectionService.correctManualFills(command.toCommand()));
 
-        auditLogPort.log(adminId, AUDIT_ACTION, "STRATEGY", result.strategyId(),
+        auditLogStore.log(adminId, AUDIT_ACTION, "STRATEGY", result.strategyId(),
                 Map.of(
                         "userId", result.userId().toString(),
                         "accountId", result.accountId().toString(),

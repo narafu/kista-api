@@ -2,7 +2,7 @@ package com.kista.api.finance.adapter.out.notify;
 
 import com.kista.api.finance.application.event.FinanceRegistrationReminderDueEvent;
 import com.kista.api.notify.adapter.out.gateway.UserChannelNotifier;
-import com.kista.api.notify.application.port.output.PushNotificationPort;
+import com.kista.api.notify.adapter.out.gateway.UserPushNotificationAdapter;
 import com.kista.api.support.DomainFixtures;
 import com.kista.api.user.application.port.output.UserPort;
 import com.kista.api.user.application.port.output.UserSettingsPort;
@@ -48,7 +48,7 @@ class FinanceReminderChannelNotifierTest {
         UserPort userPort = mock(UserPort.class);
         UserSettingsPort settingsPort = mock(UserSettingsPort.class);
         TelegramHttpClient http = mock(TelegramHttpClient.class);
-        PushNotificationPort push = mock(PushNotificationPort.class);
+        UserPushNotificationAdapter push = mock(UserPushNotificationAdapter.class);
         User user = DomainFixtures.activeUser(userId, NotificationChannel.ALL).withTelegram("user-tok", "user-chat", null);
         when(userPort.findById(userId)).thenReturn(Optional.of(user));
         when(settingsPort.findOrDefault(userId)).thenReturn(UserSettings.defaultFor(userId));

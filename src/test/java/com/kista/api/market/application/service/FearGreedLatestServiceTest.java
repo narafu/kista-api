@@ -1,9 +1,9 @@
 package com.kista.api.market.application.service;
 
+import com.kista.api.market.adapter.out.feargreed.CnnFearGreedAdapter;
+import com.kista.api.market.adapter.out.persistence.feargreed.FearGreedSnapshotStore;
+import com.kista.api.market.domain.model.CnnFearGreedData;
 import com.kista.api.market.domain.model.FearGreedSource;
-import com.kista.api.market.application.port.output.CnnFearGreedPort;
-import com.kista.api.market.application.port.output.CnnFearGreedPort.CnnFearGreedData;
-import com.kista.api.market.application.port.output.FearGreedSnapshotPort;
 import com.kista.api.market.domain.model.FearGreedRating;
 import com.kista.api.market.domain.model.FearGreedScore;
 import com.kista.api.market.domain.model.FearGreedSnapshot;
@@ -33,8 +33,8 @@ class FearGreedLatestServiceTest {
     private static final Instant OPEN = Instant.parse("2026-12-15T14:30:00Z");
     private static final Instant MON_CLOSE = Instant.parse("2026-12-14T21:00:00Z");
 
-    private final CnnFearGreedPort cnn = mock(CnnFearGreedPort.class);
-    private final FearGreedSnapshotPort snapshots = mock(FearGreedSnapshotPort.class);
+    private final CnnFearGreedAdapter cnn = mock(CnnFearGreedAdapter.class);
+    private final FearGreedSnapshotStore snapshots = mock(FearGreedSnapshotStore.class);
     private final MarketCalendarPort calendar = mock(MarketCalendarPort.class);
     private FearGreedLatestService service;
 

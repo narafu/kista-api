@@ -1,6 +1,5 @@
 package com.kista.api.notify.adapter.in.web;
 
-import com.kista.api.notify.application.port.output.FcmDeviceTokenPort;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.parallel.Execution;
 import org.junit.jupiter.api.parallel.ExecutionMode;
@@ -20,15 +19,16 @@ import static org.springframework.security.test.web.servlet.request.SecurityMock
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
-import com.kista.api.ops.application.port.output.AppErrorLogPort;
+import com.kista.api.notify.adapter.out.persistence.FcmDeviceTokenStore;
+import com.kista.api.ops.adapter.out.persistence.audit.AppErrorLogStore;
 
 @WebMvcTest(FcmController.class)
 @Execution(ExecutionMode.SAME_THREAD)
 class FcmControllerTest {
 
     @Autowired MockMvc mockMvc;
-    @MockitoBean AppErrorLogPort appErrorLogPort;
-    @MockitoBean FcmDeviceTokenPort fcmDeviceTokenPort;
+    @MockitoBean AppErrorLogStore appErrorLogStore;
+    @MockitoBean FcmDeviceTokenStore fcmDeviceTokenStore;
 
     static final UUID USER_ID = UUID.fromString("00000000-0000-0000-0000-000000000001");
 
@@ -40,7 +40,7 @@ class FcmControllerTest {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"token\":\"fcm-token-abc\",\"platform\":\"WEB\"}"))
                 .andExpect(status().isNoContent());
-        verify(fcmDeviceTokenPort).save(eq(USER_ID), eq("fcm-token-abc"), eq("WEB"));
+        verify(fcmDeviceTokenStore).save(eq(USER_ID), eq("fcm-token-abc"), eq("WEB"));
     }
 
     @Test
@@ -49,6 +49,6 @@ class FcmControllerTest {
                         .with(csrf())
                         .with(authentication(userToken(USER_ID))))
                 .andExpect(status().isNoContent());
-        verify(fcmDeviceTokenPort).delete(eq(USER_ID), eq("fcm-token-abc"));
+        verify(fcmDeviceTokenStore).delete(eq(USER_ID), eq("fcm-token-abc"));
     }
 }

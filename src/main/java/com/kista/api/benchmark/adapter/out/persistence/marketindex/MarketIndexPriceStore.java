@@ -2,7 +2,6 @@ package com.kista.api.benchmark.adapter.out.persistence.marketindex;
 
 import com.kista.api.benchmark.domain.model.IndexPrice;
 import com.kista.api.benchmark.domain.model.SplitAdjustment;
-import com.kista.api.benchmark.application.port.output.IndexPricePort;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
@@ -18,23 +17,23 @@ import java.util.stream.Collectors;
 
 @Component
 @RequiredArgsConstructor
-public class MarketIndexPricePersistenceAdapter implements IndexPricePort {
+public class MarketIndexPriceStore {
 
     private final MarketIndexPriceJpaRepository repository;
 
-    @Override
+    // symbol의 [from, to] 구간 종가 (trade_date 오름차순)
     public List<IndexPrice> findBySymbolAndRange(String symbol, LocalDate from, LocalDate to) {
         return repository.findBySymbolAndTradeDateBetweenOrderByTradeDateAsc(symbol, from, to)
                 .stream().map(MarketIndexPriceEntity::toDomain).toList();
     }
 
-    @Override
+    // 저장된 마지막 거래일 — 없으면 empty (lazy backfill 시작점 판단)
     public Optional<LocalDate> findMaxTradeDate(String symbol) {
         return repository.findTop1BySymbolOrderByTradeDateDesc(symbol)
                 .map(MarketIndexPriceEntity::getTradeDate);
     }
 
-    @Override
+    // 같은 (symbol, tradeDate)가 있으면 종가를 덮어쓰고 없으면 추가한다
     @Transactional
     public void saveAll(List<IndexPrice> prices) {
         List<MarketIndexPriceEntity> inserts = new ArrayList<>();
@@ -59,7 +58,7 @@ public class MarketIndexPricePersistenceAdapter implements IndexPricePort {
         repository.saveAll(inserts);
     }
 
-    @Override
+    // symbol의 through 이하 종가에 분할 비율을 곱한다 — 반영 건수 반환
     @Transactional
     public int applySplit(String symbol, SplitAdjustment adjustment) {
         return repository.scaleCloses(symbol, adjustment.through(),

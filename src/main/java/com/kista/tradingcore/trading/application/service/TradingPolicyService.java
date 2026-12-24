@@ -5,7 +5,6 @@ import com.kista.shared.kernel.Broker;
 import com.kista.tradingcore.trading.domain.model.StrategyCreationSettings;
 import com.kista.shared.kernel.StrategyType;
 import com.kista.tradingcore.trading.domain.model.TradingPolicySettings;
-import com.kista.tradingcore.trading.application.port.output.StrategyCreationPolicyPort;
 import com.kista.tradingcore.trading.adapter.out.persistence.policy.TradingPolicySettingsStore;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -17,13 +16,13 @@ import java.util.Optional;
 
 // 매매 런타임 정책의 소유 서비스 — 정책이 지키는 불변식(계좌 등록 차단·전략 생성 차단)이 이 프로세스에 있으므로
 // 저장소도 여기(trading 스키마)가 갖는다. root admin은 편집 UI로서 TradingPolicyService를 직접 호출할 뿐이다.
-// account가 정의한 BrokerEnabledPort와 trading 자신의 StrategyCreationPolicyPort를 같은 저장소 위에서 구현한다.
+// account가 정의한 BrokerEnabledPort를 구현하고, 전략 등록 시 타입별 생성 정책(활성화 여부·필드 허용값)을 같은 저장소에서 내준다.
 @Slf4j
 @Service
-@NamedInterface("api") // root admin이 정책 조회·교체·메타 번들 읽기에 직접 주입한다
+@NamedInterface("api") // root admin이 정책 조회·교체·메타 번들 읽기에, stats BacktestService가 생성 정책 조회에 직접 주입한다
 @RequiredArgsConstructor
 @Transactional
-public class TradingPolicyService implements BrokerEnabledPort, StrategyCreationPolicyPort {
+public class TradingPolicyService implements BrokerEnabledPort {
 
     private final TradingPolicySettingsStore settingsStore; // 정책 저장소 (trading.trading_runtime_settings)
 
@@ -46,7 +45,6 @@ public class TradingPolicyService implements BrokerEnabledPort, StrategyCreation
         return settingsStore.load().brokerEnabled(broker);
     }
 
-    @Override
     @Transactional(readOnly = true)
     public Optional<StrategyCreationSettings> find(StrategyType type) {
         return Optional.ofNullable(settingsStore.load().strategy(type));

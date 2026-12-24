@@ -1,9 +1,9 @@
 package com.kista.tradingcore.trading.adapter.in.schedule;
 
-import com.kista.tradingcore.trading.application.port.output.TradingErrorReportPort;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import com.kista.shared.platform.role.ConditionalOnWorkerRole;
+import com.kista.tradingcore.trading.application.service.support.TradingErrorReporter;
 import org.springframework.modulith.events.EventPublication;
 import org.springframework.modulith.events.FailedEventPublications;
 import org.springframework.modulith.events.ResubmissionOptions;
@@ -26,7 +26,7 @@ class UserEventResubmitScheduler {
     private static final int BATCH_SIZE = 10_000; // 한 회차에 읽는 FAILED 행 상한 — 사실상 전부
 
     private final FailedEventPublications failedEventPublications; // Modulith 실패 publication 재발행 API
-    private final TradingErrorReportPort errorReportPort;           // 관리자 알림
+    private final TradingErrorReporter errorReporter; // 관리자 알림
 
     @Scheduled(fixedDelay = 10, initialDelay = 10, timeUnit = TimeUnit.MINUTES)
     void resubmitFailedEvents() {
@@ -41,7 +41,7 @@ class UserEventResubmitScheduler {
         if (publication.getCompletionAttempts() <= 1) {
             String event = publication.getEvent().getClass().getSimpleName();
             log.error("이벤트 반영 실패 — 재발행 시작: publicationId={}, event={}", publication.getIdentifier(), event);
-            errorReportPort.reportError(new IllegalStateException(
+            errorReporter.reportError(new IllegalStateException(
                     "이벤트(" + event + ") 반영 실패 — 10분마다 재발행합니다. publicationId=" + publication.getIdentifier()));
         }
         return true;

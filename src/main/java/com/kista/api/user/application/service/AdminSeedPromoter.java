@@ -1,9 +1,9 @@
 package com.kista.api.user.application.service;
 
+import com.kista.api.user.adapter.out.redis.RedisBlacklistAdapter;
 import com.kista.api.user.domain.model.UserRole;
 import com.kista.api.user.domain.model.UserStatus;
 import com.kista.api.user.application.event.UserSeedPromotedEvent;
-import com.kista.api.user.application.port.output.BlacklistPort;
 import com.kista.api.user.application.port.output.UserPort;
 import com.kista.api.user.domain.auth.TokenConstants;
 import com.kista.api.user.domain.model.User;
@@ -21,13 +21,13 @@ class AdminSeedPromoter {
 
     private final UserPort userPort;
     private final ApplicationEventPublisher eventPublisher; // 승격 감사 로그 이벤트 — admin이 커밋 후 기록
-    private final BlacklistPort blacklistPort; // 상태·역할 변경 시 옛 AT 무효화
+    private final RedisBlacklistAdapter redisBlacklistAdapter; // 상태·역할 변경 시 옛 AT 무효화
 
     @Transactional
     User promote(User user) {
         User promoted = userPort.save(user.withStatus(UserStatus.ACTIVE).withRole(UserRole.ADMIN));
         // 표시 → (호출자가) 발급 순서 유지 — 같은 초에 발급된 AT는 isBefore가 false라 통과한다
-        blacklistPort.markClaimsChanged(promoted.id(), TokenConstants.AT_TTL);
+        redisBlacklistAdapter.markClaimsChanged(promoted.id(), TokenConstants.AT_TTL);
         eventPublisher.publishEvent(new UserSeedPromotedEvent(promoted.id()));
         return promoted;
     }

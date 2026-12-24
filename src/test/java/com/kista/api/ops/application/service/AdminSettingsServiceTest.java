@@ -1,6 +1,6 @@
 package com.kista.api.ops.application.service;
 
-import com.kista.api.ops.application.port.output.AuditLogPort;
+import com.kista.api.ops.adapter.out.persistence.audit.AuditLogStore;
 import com.kista.tradingcore.trading.application.service.TradingPolicyService;
 import com.kista.api.ops.domain.model.RuntimeSettings;
 import com.kista.api.ops.domain.model.RuntimeSettingsBundle;
@@ -36,14 +36,14 @@ import static org.mockito.Mockito.when;
 class AdminSettingsServiceTest {
 
     @Mock TradingPolicyService tradingPolicyService; // trading-core 정책 위임 대역
-    @Mock AuditLogPort auditLogPort; // 감사 로그 대역
+    @Mock AuditLogStore auditLogStore; // 감사 로그 대역
     private final RuntimeSettingsService runtimeSettingsService = mock(RuntimeSettingsService.class); // root 설정 트랜잭션 경계 대역
 
     private AdminSettingsService service; // 테스트 대상
 
     @BeforeEach
     void setUp() {
-        service = new AdminSettingsService(runtimeSettingsService, tradingPolicyService, auditLogPort);
+        service = new AdminSettingsService(runtimeSettingsService, tradingPolicyService, auditLogStore);
     }
 
     @Test
@@ -82,7 +82,7 @@ class AdminSettingsServiceTest {
         order.verify(runtimeSettingsService).update(requestedRuntime, true);
         @SuppressWarnings("unchecked")
         ArgumentCaptor<Map<String, Object>> payload = ArgumentCaptor.forClass(Map.class);
-        verify(auditLogPort).log(eq(adminId), eq("RUNTIME_SETTINGS_UPDATE"), eq("RUNTIME_SETTINGS"), isNull(), payload.capture());
+        verify(auditLogStore).log(eq(adminId), eq("RUNTIME_SETTINGS_UPDATE"), eq("RUNTIME_SETTINGS"), isNull(), payload.capture());
         assertThat(payload.getValue()).containsEntry("approvalRequired", false);
         assertThat(payload.getValue()).containsEntry("brokers", Map.of("TOSS", false));
         assertThat(payload.getValue()).doesNotContainKey("strategies");
@@ -99,7 +99,7 @@ class AdminSettingsServiceTest {
                 .isInstanceOf(IllegalArgumentException.class);
 
         verify(runtimeSettingsService, never()).update(any(), anyBoolean());
-        verifyNoInteractions(auditLogPort);
+        verifyNoInteractions(auditLogStore);
     }
 
     private static TradingPolicySettings withBroker(Broker broker, boolean enabled) {

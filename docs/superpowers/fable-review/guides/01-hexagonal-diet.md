@@ -201,3 +201,11 @@ ArchUnit 규칙은 다음으로 바꾼다. 지키려는 성질을 패키지가 �
 - **통과 조건**: 위 술어에 해당하거나, main의 구현 클래스가 2개 이상이다. 테스트 대역은 세지 않는다(`TossTokenStore`의 테스트 fake는 구현으로 치지 않는다).
 - **`single-impl-interfaces.txt`의 기준은 하나다: 제거 대기.** 줄어들기만 한다. "유지하기로 한 단일 구현"을 여기에 넣지 않는다. 유지할 이유가 위 술어로 표현되지 않으면 그 이유를 `decisions.md`에 적고 테스트 상수 한 곳(이름 + 한 줄 사유)에 둔다. 지금은 `MarketCalendarPort` 하나다(`KEPT_SINGLE_IMPL_PORTS`, 02 T2 리뷰).
 - **단계 C 4번의 적용 범위**: "모듈 밖에서 `adapter/out`을 참조하게 되면 인터페이스를 유지한다"는 기존 포트를 지울 때의 규칙이다. 새로 만드는 단일 구현 외부 연동(`AlpacaMarketDataAdapter`, Q-12)에는 적용하지 않는다. 그 대신 타입 단위 `@NamedInterface`로 공개 창구를 한 클래스로 좁히고 public 시그니처에 도메인 타입만 쓴다.
+
+## 10. 단계 C 실행 결과(2026-12-24, 브랜치 `refactor/01-c-remaining-ports`, 기준 #28 `a90b45acf`, 배포 전)
+
+- **삭제 19개**: 저장 포트 9개는 구현을 `*Store`로 개명해 직접 주입한다(`AppErrorLog`·`AuditLog`·`HousingBenchmarkPrice`·`HousingPriceIndex`·`MarketIndexPrice`·`FearGreedSnapshot`·`FcmDeviceToken`·`RefreshToken`·`BrokerToken`). 외부 연동·서비스 9개는 구현 이름 그대로 쓴다(`KbLandHousingBenchmarkAdapter`·`AlpacaIndexPriceAdapter`·`CnnFearGreedAdapter`·`UserPushNotificationAdapter`·`KakaoOAuthAdapter`·`HeartbeatAdapter`·`TradingErrorReporter`·`RedisBlacklistAdapter`·`TradingPolicyService`). `MarketCalendarRefreshPort`는 3번대로 `MarketCalendarRefreshService`로 흐름을 옮기며 지웠다.
+- **유지**: 다른 모듈이 주입하는 7개(`KEPT_SINGLE_IMPL_PORTS`, `decisions.md`). `TelegramBotInfoPort`·`FearGreedIndexPort`는 포트 역전이다.
+- **남은 제거 대기 10개**: 가계부 8개(6개는 02 T3 가계부 브랜치가 Store로 바꾼다)와 `RuntimeSettingsPort`(13 U7 브랜치가 다시 쓴다). 그 브랜치들이 main에 들어온 뒤 지운다. `TokenCoordinator`는 넓힌 가드가 새로 찾았다(구현은 메리츠 `DbTokenCoordinator` 하나, Toss는 중첩 타입만 쓴다). 메리츠 토큰을 메모리로 옮길지 정할 때(04 11절) 함께 정리한다.
+- **가드**: 9절 답대로 최상위 인터페이스 전부로 넓히고 `DEPENDENCY_INVERSION_PORTS`를 구현 위치 판정으로 바꿨다. 상한은 새로 걸린 1개를 더해 10이다. `TossTokenStore`는 이미 없고 `TokenBlacklistPort`는 구현이 2개라 걸리지 않는다.
+- **달라진 문구 하나**: 캘린더 갱신 부분 실패의 관리자 알림 문장. 예외가 application 계층으로 옮겨 와 문장 형식 가드(`ExceptionMessageFormatTest`) 대상이 됐다. 갱신 시작·완료 로그의 로거도 `AlpacaCalendarAdapter`에서 `MarketCalendarRefreshService`로 바뀌었다.

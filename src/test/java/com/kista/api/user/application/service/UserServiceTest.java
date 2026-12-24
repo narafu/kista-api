@@ -1,5 +1,9 @@
 package com.kista.api.user.application.service;
 
+import com.kista.api.user.adapter.out.kakao.KakaoOAuthAdapter;
+import com.kista.api.user.adapter.out.persistence.auth.RefreshTokenStore;
+import com.kista.api.user.adapter.out.redis.RedisBlacklistAdapter;
+import com.kista.api.user.domain.model.KakaoUserInfo;
 import com.kista.shared.support.FixedClockTestConfig;
 import com.kista.api.user.config.AdminBootstrapProperties;
 import com.kista.api.user.application.event.NewUserRegisteredEvent;
@@ -46,9 +50,9 @@ class UserServiceTest {
     @Mock UserNotificationPort notificationPort;
     @Mock ApplicationEventPublisher eventPublisher;
     @Mock AdminBootstrapProperties bootstrapProps;
-    @Mock KakaoOAuthPort kakaoOAuthPort;
-    @Mock BlacklistPort blacklistPort;
-    @Mock RefreshTokenPort refreshTokenPort;
+    @Mock KakaoOAuthAdapter kakaoOAuthAdapter;
+    @Mock RedisBlacklistAdapter redisBlacklistAdapter;
+    @Mock RefreshTokenStore refreshTokenStore;
     @Mock ApprovalPolicyPort approvalPolicyPort;
     @Mock ObjectProvider<UserService> userServiceProvider;
     @Mock AdminSeedPromoter adminSeedPromoter;
@@ -59,7 +63,7 @@ class UserServiceTest {
     @BeforeEach
     void setUpRuntimeSettings() {
         userService = new UserService(userPort, userCascadeDeleter, eventPublisher, bootstrapProps,
-                kakaoOAuthPort, blacklistPort, approvalPolicyPort, userServiceProvider,
+                kakaoOAuthAdapter, redisBlacklistAdapter, approvalPolicyPort, userServiceProvider,
                 adminSeedPromoter, FixedClockTestConfig.FIXED);
         lenient().when(approvalPolicyPort.approvalRequiredForUpdate()).thenReturn(true);
         lenient().when(userServiceProvider.getObject()).thenReturn(userService);
@@ -167,7 +171,7 @@ class UserServiceTest {
         verify(userPort).save(argThat(u ->
                 u.status() == UserStatus.PENDING && u.lastReappliedAt() != null));
         verify(eventPublisher).publishEvent(any(UserReappliedEvent.class));
-        verify(blacklistPort).markClaimsChanged(userId, TokenConstants.AT_TTL);
+        verify(redisBlacklistAdapter).markClaimsChanged(userId, TokenConstants.AT_TTL);
         verify(eventPublisher, never()).publishEvent(any(UserApprovedEvent.class));
         verify(notificationPort, never()).notifyNewUser(any());
     }
@@ -306,7 +310,7 @@ class UserServiceTest {
 
         verify(userPort).save(argThat(u -> u.status() == UserStatus.ACTIVE));
         verify(eventPublisher).publishEvent(any(UserApprovedEvent.class));
-        verify(blacklistPort).markClaimsChanged(userId, TokenConstants.AT_TTL);
+        verify(redisBlacklistAdapter).markClaimsChanged(userId, TokenConstants.AT_TTL);
         verify(notificationPort, never()).notifyApproved(any());
     }
 
@@ -358,9 +362,9 @@ class UserServiceTest {
 
         userService.reject(userId);
 
-        verify(blacklistPort).markClaimsChanged(userId, TokenConstants.AT_TTL);
-        verify(blacklistPort, never()).add(any(), any());
-        verify(refreshTokenPort, never()).deleteAllByUserId(any());
+        verify(redisBlacklistAdapter).markClaimsChanged(userId, TokenConstants.AT_TTL);
+        verify(redisBlacklistAdapter, never()).add(any(), any());
+        verify(refreshTokenStore, never()).deleteAllByUserId(any());
     }
 
     @Test
@@ -373,7 +377,7 @@ class UserServiceTest {
         userService.changeRole(userId, UserRole.ADMIN);
 
         verify(userPort).save(argThat(u -> u.role() == UserRole.ADMIN));
-        verify(blacklistPort).markClaimsChanged(userId, TokenConstants.AT_TTL);
+        verify(redisBlacklistAdapter).markClaimsChanged(userId, TokenConstants.AT_TTL);
     }
 
     @Test
@@ -443,8 +447,8 @@ class UserServiceTest {
         String accessToken = "kakao-access-token";
         UUID newUserId = UUID.randomUUID();
 
-        when(kakaoOAuthPort.exchangeCodeForToken(code, redirectUri)).thenReturn(accessToken);
-        when(kakaoOAuthPort.getUserInfo(accessToken)).thenReturn(new KakaoOAuthPort.KakaoUserInfo(kakaoId, "신규사용자", null));
+        when(kakaoOAuthAdapter.exchangeCodeForToken(code, redirectUri)).thenReturn(accessToken);
+        when(kakaoOAuthAdapter.getUserInfo(accessToken)).thenReturn(new KakaoUserInfo(kakaoId, "신규사용자", null));
         when(bootstrapProps.isAdmin(kakaoId)).thenReturn(false);
         // register() 내부: findByKakaoId → empty → save 경로
         when(userPort.findByKakaoId(kakaoId)).thenReturn(Optional.empty());
@@ -478,8 +482,8 @@ class UserServiceTest {
         User existingUser = new User(existingId, kakaoId, "기존사용자", null, UserStatus.ACTIVE, UserRole.USER,
                 null, null, null, null, NotificationChannel.TELEGRAM);
 
-        when(kakaoOAuthPort.exchangeCodeForToken(code, redirectUri)).thenReturn(accessToken);
-        when(kakaoOAuthPort.getUserInfo(accessToken)).thenReturn(new KakaoOAuthPort.KakaoUserInfo(kakaoId, "기존사용자", null));
+        when(kakaoOAuthAdapter.exchangeCodeForToken(code, redirectUri)).thenReturn(accessToken);
+        when(kakaoOAuthAdapter.getUserInfo(accessToken)).thenReturn(new KakaoUserInfo(kakaoId, "기존사용자", null));
         when(bootstrapProps.isAdmin(kakaoId)).thenReturn(false);
         // register() 내부: findByKakaoId → 기존 사용자 반환 → orElseGet 미실행
         when(userPort.findByKakaoId(kakaoId)).thenReturn(Optional.of(existingUser));
@@ -507,8 +511,8 @@ class UserServiceTest {
                 null, null, null, null, NotificationChannel.TELEGRAM);
         User promoted = plainUser.withStatus(UserStatus.ACTIVE).withRole(UserRole.ADMIN);
 
-        when(kakaoOAuthPort.exchangeCodeForToken(code, redirectUri)).thenReturn(accessToken);
-        when(kakaoOAuthPort.getUserInfo(accessToken)).thenReturn(new KakaoOAuthPort.KakaoUserInfo(kakaoId, "승격대상", null));
+        when(kakaoOAuthAdapter.exchangeCodeForToken(code, redirectUri)).thenReturn(accessToken);
+        when(kakaoOAuthAdapter.getUserInfo(accessToken)).thenReturn(new KakaoUserInfo(kakaoId, "승격대상", null));
         when(bootstrapProps.isAdmin(kakaoId)).thenReturn(true);
         when(userPort.findByKakaoId(kakaoId)).thenReturn(Optional.of(plainUser));
         when(adminSeedPromoter.promote(plainUser)).thenReturn(promoted);
@@ -535,8 +539,8 @@ class UserServiceTest {
         User existingUser = new User(existingId, kakaoId, "기존사용자", null, UserStatus.ACTIVE, UserRole.USER,
                 null, null, null, null, NotificationChannel.TELEGRAM);
 
-        when(kakaoOAuthPort.exchangeCodeForToken(code, redirectUri)).thenReturn(accessToken);
-        when(kakaoOAuthPort.getUserInfo(accessToken)).thenReturn(new KakaoOAuthPort.KakaoUserInfo(kakaoId, "기존사용자", kakaoEmail));
+        when(kakaoOAuthAdapter.exchangeCodeForToken(code, redirectUri)).thenReturn(accessToken);
+        when(kakaoOAuthAdapter.getUserInfo(accessToken)).thenReturn(new KakaoUserInfo(kakaoId, "기존사용자", kakaoEmail));
         when(bootstrapProps.isAdmin(kakaoId)).thenReturn(false);
         when(userPort.findByKakaoId(kakaoId)).thenReturn(Optional.of(existingUser));
         when(userPort.save(any())).thenAnswer(inv -> inv.getArgument(0));
@@ -561,8 +565,8 @@ class UserServiceTest {
         User existingUser = new User(existingId, kakaoId, "기존사용자", "old@example.com", UserStatus.ACTIVE, UserRole.USER,
                 null, null, null, null, NotificationChannel.TELEGRAM);
 
-        when(kakaoOAuthPort.exchangeCodeForToken(code, redirectUri)).thenReturn(accessToken);
-        when(kakaoOAuthPort.getUserInfo(accessToken)).thenReturn(new KakaoOAuthPort.KakaoUserInfo(kakaoId, "기존사용자", "new@example.com"));
+        when(kakaoOAuthAdapter.exchangeCodeForToken(code, redirectUri)).thenReturn(accessToken);
+        when(kakaoOAuthAdapter.getUserInfo(accessToken)).thenReturn(new KakaoUserInfo(kakaoId, "기존사용자", "new@example.com"));
         when(bootstrapProps.isAdmin(kakaoId)).thenReturn(false);
         when(userPort.findByKakaoId(kakaoId)).thenReturn(Optional.of(existingUser));
         when(userPort.save(any())).thenAnswer(inv -> inv.getArgument(0));
@@ -587,8 +591,8 @@ class UserServiceTest {
         User existingUser = new User(existingId, kakaoId, "기존사용자", "same@example.com", UserStatus.ACTIVE, UserRole.USER,
                 null, null, null, null, NotificationChannel.TELEGRAM);
 
-        when(kakaoOAuthPort.exchangeCodeForToken(code, redirectUri)).thenReturn(accessToken);
-        when(kakaoOAuthPort.getUserInfo(accessToken)).thenReturn(new KakaoOAuthPort.KakaoUserInfo(kakaoId, "기존사용자", "same@example.com"));
+        when(kakaoOAuthAdapter.exchangeCodeForToken(code, redirectUri)).thenReturn(accessToken);
+        when(kakaoOAuthAdapter.getUserInfo(accessToken)).thenReturn(new KakaoUserInfo(kakaoId, "기존사용자", "same@example.com"));
         when(bootstrapProps.isAdmin(kakaoId)).thenReturn(false);
         when(userPort.findByKakaoId(kakaoId)).thenReturn(Optional.of(existingUser));
 
@@ -612,8 +616,8 @@ class UserServiceTest {
         User existingUser = new User(existingId, kakaoId, "경쟁사용자", null, UserStatus.PENDING, UserRole.USER,
                 null, null, null, null, NotificationChannel.TELEGRAM);
 
-        when(kakaoOAuthPort.exchangeCodeForToken(code, redirectUri)).thenReturn(accessToken);
-        when(kakaoOAuthPort.getUserInfo(accessToken)).thenReturn(new KakaoOAuthPort.KakaoUserInfo(kakaoId, "경쟁사용자", null));
+        when(kakaoOAuthAdapter.exchangeCodeForToken(code, redirectUri)).thenReturn(accessToken);
+        when(kakaoOAuthAdapter.getUserInfo(accessToken)).thenReturn(new KakaoUserInfo(kakaoId, "경쟁사용자", null));
         when(bootstrapProps.isAdmin(kakaoId)).thenReturn(false);
         // register() 내부: findByKakaoId → empty → save → DataIntegrityViolationException
         when(userPort.findByKakaoId(kakaoId))

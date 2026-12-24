@@ -26,10 +26,10 @@
 
 ### NamedInterface 공개 범위(R6): CLOSED 모듈은 `api`·`events`만, matching만 `kernel` 통째
 CLOSED 모듈의 NamedInterface는 타입 단위 `api`(바깥이 쓰는 타입에만 달고 시그니처·필드 타입은 propagate로 함께 공개)와 패키지 단위 `events`(`application.event`)만 쓴다. 패키지 통째 공개(`domain`·`port`·`schedule`·`application`·`marketdata`)는 없앴고, 모든 CLOSED 모듈이 `allowedDependencies`를 선언한다(가드: `ModulithArchitectureTest`).
-- 바깥이 주입하는 `*Port`는 호출 쪽을 서비스로 바꾸지 않고 포트 타입에 `api`를 달았다. 포트를 걷어내고 호출 쪽을 서비스로 돌리는 일은 01 단계 C(02 N7 뒤)가 한다. 그때까지 `PENDING_REMOVAL_CEILING`은 그대로다.
+- 바깥이 주입하는 `*Port`는 호출 쪽을 서비스로 바꾸지 않고 포트 타입에 `api`를 달았다. 01 단계 C도 이 포트들은 유지했다(아래 "바깥이 주입하는 단일 구현 포트 유지").
 - matching은 순수 계산 커널이라 `domain.model`·`domain.strategy`를 `kernel` 이름으로 통째 공개한다. trading·stats·market·privacy가 35개 타입을 쓰고 전부가 계산 입력·출력이라 하나씩 고를 이득이 없다(05 6절 정지 조건).
 
-이유: 공개 범위를 이름 두 개로 좁혀야 새 참조가 생길 때마다 공개 결정을 타입 단위로 하게 된다. 재검토 조건: 01 단계 C 착수 때 포트 `api`를 서비스로 바꿀지 다시 본다. (2026-12-12, fable 05 R6)
+이유: 공개 범위를 이름 두 개로 좁혀야 새 참조가 생길 때마다 공개 결정을 타입 단위로 하게 된다. 재검토 조건: 없음. (2026-12-12, fable 05 R6)
 
 ### 브로커 기능은 broker 밖에 `*Port`로만 노출하고 `adapter/out`은 비공개
 이유: 브로커 포트에는 실제 다형성이 있다(메리츠·토스·Mock). 재검토 조건: 없음. (2026-11, fable 01·04)
@@ -40,6 +40,9 @@ CLOSED 모듈의 NamedInterface는 타입 단위 `api`(바깥이 쓰는 타입�
 ### trading 저장 포트 4개 유지(`StrategyPort`·`StrategyCyclePort`·`CyclePositionPort`·`OrderPort`, 단일 구현)
 stats·ops가 부르는 읽기 메서드만 둔다. trading 안에서는 포트를 쓰지 않고 `*Store`를 직접 주입한다. 바깥에 새 조회가 필요하면 포트에 그 메서드만 더한다.
 이유: `MarketCalendarPort`와 같다. 바깥이 adapter/out 구현을 직접 참조하지 않게 한다. 재검토 조건: 바깥이 주입할 trading 읽기 서비스로 바꿀 때. (2026-12-24, fable 02 T6 + 01 단계 C)
+
+### 바깥이 주입하는 단일 구현 포트 유지(`NotifyPort`·`UserPort`·`UserSettingsPort`·`UserSummaryPort`·`AccountPort`·`AccountTokenEvictionPort`·`PrivacyTradePort`)
+이유: `MarketCalendarPort`와 같다. 선언 모듈 밖에서 주입하므로 지우면 바깥이 adapter/out 구현을 직접 참조한다. 모듈 안에서만 쓰던 포트는 지우고 구현(`*Store`·외부 연동 어댑터)을 직접 주입한다. `TelegramBotInfoPort`·`FearGreedIndexPort`는 구현이 다른 모듈에 있는 포트 역전이라 가드가 구현 위치로 판정해 통과시킨다. 재검토 조건: 바깥이 주입할 읽기 서비스가 생길 때. (2026-12-24, fable 01 단계 C)
 
 ### 브로커 capability 포트는 유지한다
 이유: 증권사마다 지원 기능이 다르다. 포트를 묶는 인터페이스와 순수 위임 facade만 04 단계 E가 record 묶음으로 바꾼다. 재검토 조건: 없음. (2026-07 유지 확정, 2026-11 fable 04 5절)
@@ -417,7 +420,7 @@ DB 제약 위반은 미매핑 500 + 오류 보고로 둔다. 이유: 예상한 �
 `OrderInstruction`·`OrderResult`·`CancelInstruction`·`PriceSnapshot`(broker)은 복제본이 없고 trading이 직접 소비한다. 순환은 `BrokerAccountRef`로 끊는다.
 
 ### 게이트 대상 아님: 포트 역전(DIP)
-필요한 쪽이 정의하고 가진 쪽이 구현하는 정상 설계다. 사례는 다음과 같다. `ApprovalPolicyPort`(user 정의, admin 구현), `BrokerEnabledPort`(account 정의, trading `TradingPolicyService` 구현), `AccountOpenOrderCancelPort`(account 정의, trading `AccountOpenOrderCanceller` 구현), `MockSimulationDataPort`(broker 정의, trading 구현), `FearGreedHistoryPort`(stats 정의, root market 구현 — DCA 백테스트 공포탐욕 이력), `TradingUserProfilePort`(trading-core 정의, root `TradingUserProfileService` 구현).
+필요한 쪽이 정의하고 가진 쪽이 구현하는 정상 설계다. 사례는 다음과 같다. `ApprovalPolicyPort`(user 정의, admin 구현), `BrokerEnabledPort`(account 정의, trading `TradingPolicyService` 구현), `AccountOpenOrderCancelPort`(account 정의, trading `AccountOpenOrderCanceller` 구현), `MockSimulationDataPort`(broker 정의, trading 구현), `FearGreedHistoryPort`(stats 정의, root market 구현 — DCA 백테스트 공포탐욕 이력), `TradingUserProfilePort`(trading-core 정의, root `TradingUserProfileService` 구현), `FearGreedIndexPort`(trading 정의, root market 구현), `TelegramBotInfoPort`(user 정의, notify 구현).
 
 ### 복제본·제3자 구현을 새 설계 선례로 삼지 않는다
 이유: 제3자(정의자도 소유자도 아닌 모듈)의 구현은 선례가 될 수 없다. 소유자 이벤트 + 소비자 소유 복제 테이블은 마이그레이션 백필과 원본 쓰기 지점 전수 발행이 필요하고, 복제본이 비면 소비처마다 실패 양상이 달랐다(`user_notify_profile` 사례). 단계 X(2026-11-29)가 05 통합 조건을 충족해 `user_notify_profile` 복제본을 지우고 trading-core 포트(`TradingUserProfilePort`) + root 구현(포트 역전)으로 원본을 읽게 했다. 테이블은 2026-12 trading `V25`로 drop했다. 한 컨텍스트라 모듈 간 데이터 의존은 포트 역전이나 직접 호출로 한다. 재검토 조건: 없음. (2026-11)

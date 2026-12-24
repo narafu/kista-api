@@ -33,7 +33,7 @@ import static org.mockito.BDDMockito.given;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
-import com.kista.api.ops.application.port.output.AppErrorLogPort;
+import com.kista.api.ops.adapter.out.persistence.audit.AppErrorLogStore;
 import com.kista.shared.kernel.NotificationChannel;
 import com.kista.api.user.domain.model.UserRole;
 import com.kista.api.app.RootSecurityPolicy;
@@ -46,7 +46,7 @@ class AuthControllerTokenTest {
 
     @Autowired MockMvc mockMvc;
 
-    @MockitoBean AppErrorLogPort appErrorLogPort;
+    @MockitoBean AppErrorLogStore appErrorLogStore;
     @MockitoBean UserService userService;
     @MockitoBean TokenService tokenService;
     @MockitoBean JwtIssuerService jwtIssuerService;

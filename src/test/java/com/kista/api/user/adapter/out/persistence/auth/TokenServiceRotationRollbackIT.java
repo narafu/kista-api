@@ -1,11 +1,11 @@
 package com.kista.api.user.adapter.out.persistence.auth;
 
+import com.kista.api.user.adapter.out.redis.RedisBlacklistAdapter;
 import com.kista.shared.support.DataJpaTestBase;
 import com.kista.api.user.application.service.TokenUseCaseTestConfig;
 import com.kista.api.user.domain.auth.InvalidRefreshTokenException;
 import com.kista.api.user.application.service.TokenService;
 import com.kista.api.user.application.service.RefreshTokenSuccessorDeriver;
-import com.kista.api.user.application.port.output.BlacklistPort;
 import com.kista.api.user.application.port.output.UserPort;
 import com.kista.api.support.DomainFixtures;
 import com.kista.shared.kernel.NotificationChannel;
@@ -45,7 +45,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 // TokenService(application 레이어, package-private)는 TokenUseCaseTestConfig를 통해 빈으로 노출받음
 // (adapter → application 참조는 ArchUnit 허용 방향, 반대 방향만 금지되어 있어 패키지 위치를 이쪽으로 둠)
 @Tag("integration")
-@Import({RefreshTokenPortTestConfig.class, TokenUseCaseTestConfig.class})
+@Import({RefreshTokenStore.class, TokenUseCaseTestConfig.class})
 @DisplayName("TokenService RT 재사용 공격 감지 — 실제 트랜잭션 커밋 검증 통합 테스트")
 class TokenServiceRotationRollbackIT extends DataJpaTestBase {
 
@@ -53,7 +53,7 @@ class TokenServiceRotationRollbackIT extends DataJpaTestBase {
     @Autowired JdbcTemplate jdbcTemplate;
     @Autowired Clock clock; // 서비스와 같은 고정 Clock — 시드 시각을 서비스 기준에 맞춘다
     @Autowired RefreshTokenSuccessorDeriver deriver;
-    @MockitoBean BlacklistPort blacklistPort;
+    @MockitoBean RedisBlacklistAdapter redisBlacklistAdapter;
     @MockitoBean UserPort userPort;
 
     private UUID userId;

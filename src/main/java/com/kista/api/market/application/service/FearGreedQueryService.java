@@ -1,11 +1,11 @@
 package com.kista.api.market.application.service;
 
+import com.kista.api.market.adapter.out.persistence.feargreed.FearGreedSnapshotStore;
 import com.kista.shared.platform.time.TimeZones;
 import com.kista.shared.platform.cache.TtlResultCache;
 import com.kista.api.market.domain.model.FearGreedSnapshot;
 import com.kista.api.market.domain.model.FearGreedSource;
 import com.kista.api.market.adapter.out.feargreed.CryptoFearGreedAdapter;
-import com.kista.api.market.application.port.output.FearGreedSnapshotPort;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 
@@ -31,14 +31,14 @@ public class FearGreedQueryService {
     private static final String CRYPTO_CACHE_KEY = "fear-greed:crypto"; // days와 무관하게 전체 이력 단일 결과를 잘라 쓴다
     private static final String CRYPTO_FAILED_CACHE_KEY = CRYPTO_CACHE_KEY + ":failed"; // 실패 표식 — 정상 결과와 TTL이 달라 키 분리
 
-    private final FearGreedSnapshotPort fearGreedSnapshotPort;
-    private final CryptoFearGreedAdapter cryptoFearGreedPort;
+    private final FearGreedSnapshotStore fearGreedSnapshotStore;
+    private final CryptoFearGreedAdapter cryptoFearGreedAdapter;
     private final Clock clock; // since 기준일 — 테스트에서 고정
     private final TtlResultCache cache; // CRYPTO 이력 캐시 (single-flight)
 
-    FearGreedQueryService(FearGreedSnapshotPort fearGreedSnapshotPort, CryptoFearGreedAdapter cryptoFearGreedPort, Clock clock) {
-        this.fearGreedSnapshotPort = fearGreedSnapshotPort;
-        this.cryptoFearGreedPort = cryptoFearGreedPort;
+    FearGreedQueryService(FearGreedSnapshotStore fearGreedSnapshotStore, CryptoFearGreedAdapter cryptoFearGreedAdapter, Clock clock) {
+        this.fearGreedSnapshotStore = fearGreedSnapshotStore;
+        this.cryptoFearGreedAdapter = cryptoFearGreedAdapter;
         this.clock = clock;
         this.cache = new TtlResultCache(clock);
     }
@@ -54,7 +54,7 @@ public class FearGreedQueryService {
         // 두 경로 모두 시각 오름차순 — (source, snapshot_date) 유일 제약이라 같은 시각 중복은 없다
         List<FearGreedSnapshot> sorted = source == FearGreedSource.CRYPTO
                 ? cryptoHistory().stream().filter(s -> !s.snapshotDate().isBefore(since)).toList()
-                : fearGreedSnapshotPort.findBySourceSince(source, since);
+                : fearGreedSnapshotStore.findBySourceSince(source, since);
         // KST 일자별(전체는 ISO 주 월요일별) 마지막 1건만 남긴다 — CRYPTO UTC 00:00은 KST 같은 날 09:00이라 일자가 변하지 않는다
         return List.copyOf(sorted.stream()
                 .collect(Collectors.toMap(
@@ -75,7 +75,7 @@ public class FearGreedQueryService {
         List<FearGreedSnapshot> history = cache.getOrCompute(CRYPTO_CACHE_KEY, CRYPTO_TTL, () -> {
             if (cache.peek(CRYPTO_FAILED_CACHE_KEY) != null) return null;
             try {
-                return cryptoFearGreedPort.fetchHistory(0); // 0=전체(days=0 지원) — 단일 캐시를 days별로 잘라 쓴다
+                return cryptoFearGreedAdapter.fetchHistory(0); // 0=전체(days=0 지원) — 단일 캐시를 days별로 잘라 쓴다
             } catch (RuntimeException e) {
                 log.warn("[CryptoFearGreed] 이력 조회 실패: {}", e.getMessage());
                 cache.getOrCompute(CRYPTO_FAILED_CACHE_KEY, CRYPTO_FAILURE_TTL, () -> Boolean.TRUE);

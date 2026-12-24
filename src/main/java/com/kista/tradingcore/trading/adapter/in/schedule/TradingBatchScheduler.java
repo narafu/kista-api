@@ -7,10 +7,10 @@ import com.kista.shared.platform.scheduling.SchedulerLockService;
 import com.kista.shared.platform.time.TimeZones;
 import com.kista.tradingcore.calendar.application.port.output.MarketCalendarPort;
 import com.kista.tradingcore.calendar.domain.model.MarketSessionTimes;
-import com.kista.tradingcore.trading.application.port.output.HeartbeatPort;
+import com.kista.tradingcore.trading.adapter.out.heartbeat.HeartbeatAdapter;
 import com.kista.tradingcore.trading.adapter.out.persistence.StrategyStore;
 import com.kista.tradingcore.trading.adapter.out.persistence.TradingBatchRunStore;
-import com.kista.tradingcore.trading.application.port.output.TradingErrorReportPort;
+import com.kista.tradingcore.trading.application.service.support.TradingErrorReporter;
 import com.kista.tradingcore.trading.application.port.output.TradingUserProfilePort;
 import com.kista.tradingcore.trading.application.service.TradingExecutionFacade;
 import com.kista.tradingcore.trading.domain.model.BatchContext;
@@ -70,8 +70,8 @@ public class TradingBatchScheduler {
     private final SchedulerLockService schedulerLockService;
     private final BatchContextFactory contextFactory;
     private final SchedulerJobRunner jobRunner;
-    private final HeartbeatPort heartbeatPort;            // dead-man's switch 핑
-    private final TradingErrorReportPort errorReportPort; // 재개·누락·수동 실행 거부 관리자 알림
+    private final HeartbeatAdapter heartbeatAdapter; // dead-man's switch 핑
+    private final TradingErrorReporter errorReporter; // 재개·누락·수동 실행 거부 관리자 알림
     private final Clock clock;                            // 현재 시각 기준 — 테스트에서 Clock.fixed 주입
     private final MarketCalendarPort marketCalendarPort;
     private final TradingBatchRunStore batchRunStore;
@@ -575,7 +575,7 @@ public class TradingBatchScheduler {
         try {
             LocalDate today = LocalDate.now(clock.withZone(TimeZones.KST));
             if (marketCalendarPort.findSession(today).isEmpty() || (isDone(TradingBatchJob.OPEN, today) && isDone(TradingBatchJob.CLOSE, today))) {
-                heartbeatPort.ping();
+                heartbeatAdapter.ping();
             } else {
                 log.warn("하트비트 핑 생략 — 거래일 {} 매매 배치 미완료", today);
             }
@@ -635,7 +635,7 @@ public class TradingBatchScheduler {
     // 알림 실패가 다음 단계를 막지 않게
     private void notifyAdmin(Exception e) {
         try {
-            errorReportPort.reportError(e);
+            errorReporter.reportError(e);
         } catch (Exception notificationFailure) {
             log.error("관리자 알림 실패", notificationFailure);
         }

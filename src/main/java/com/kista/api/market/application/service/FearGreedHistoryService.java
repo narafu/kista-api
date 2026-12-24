@@ -1,6 +1,6 @@
 package com.kista.api.market.application.service;
 
-import com.kista.api.market.application.port.output.FearGreedSnapshotPort;
+import com.kista.api.market.adapter.out.persistence.feargreed.FearGreedSnapshotStore;
 import com.kista.api.market.domain.model.FearGreedSnapshot;
 import com.kista.api.market.domain.model.FearGreedSource;
 import com.kista.tradingcore.stats.application.port.output.FearGreedHistoryPort;
@@ -22,12 +22,12 @@ import java.util.List;
 class FearGreedHistoryService implements FearGreedHistoryPort {
 
 
-    private final FearGreedSnapshotPort fearGreedSnapshotPort;
+    private final FearGreedSnapshotStore fearGreedSnapshotStore;
 
     @Override
     public List<FearGreedReading> findSince(Instant since) {
         // 정수 지수를 BigDecimal로 바꿔 DCA 조건 평가 타입에 맞춘다
-        return fearGreedSnapshotPort.findBySourceSince(FearGreedSource.CNN, since).stream()
+        return fearGreedSnapshotStore.findBySourceSince(FearGreedSource.CNN, since).stream()
                 .map(snapshot -> new FearGreedReading(snapshot.snapshotDate(), BigDecimal.valueOf(snapshot.value())))
                 .toList();
     }
@@ -35,6 +35,6 @@ class FearGreedHistoryService implements FearGreedHistoryPort {
     @Override
     public @Nullable Instant earliest() {
         // 이력이 비어 있으면 null — 호출부가 공포탐욕 조건을 400으로 거부한다
-        return fearGreedSnapshotPort.findEarliestSnapshotDate(FearGreedSource.CNN).orElse(null);
+        return fearGreedSnapshotStore.findEarliestSnapshotDate(FearGreedSource.CNN).orElse(null);
     }
 }

@@ -42,7 +42,6 @@ import com.kista.tradingcore.trading.domain.model.RecurringMode;
 import com.kista.tradingcore.trading.domain.model.StrategyCreationSettings;
 import com.kista.tradingcore.trading.domain.model.StrategyFieldSettings;
 import com.kista.tradingcore.trading.application.event.StrategyCapitalChangedEvent;
-import com.kista.tradingcore.trading.application.port.output.StrategyCreationPolicyPort;
 import com.kista.tradingcore.trading.adapter.out.persistence.StrategyStore; import com.kista.tradingcore.trading.application.port.output.*;
 import com.kista.tradingcore.broker.adapter.out.marketdata.MarketDataClient;
 import com.kista.tradingcore.broker.application.port.output.MarginPort;
@@ -102,7 +101,7 @@ class StrategyServiceTest {
     @Mock TradingUserProfilePort tradingUserProfilePort;
     @Mock MarginPort marginPort;
     @Mock MarketDataClient marketData;                      // 중간부터 시작 — 등록 시점 시장가(전일종가) 조회
-    @Mock StrategyCreationPolicyPort strategyCreationPolicyPort; // 신규 전략 생성 설정 조회
+    @Mock TradingPolicyService tradingPolicyService; // 신규 전략 생성 설정 조회
     @Mock ApplicationEventPublisher eventPublisher;
     @Mock OrderStore orderStore;                                   // 전략별 주문 내역 조회
     @Mock PrivacyTradePort privacyTradePort; // 시드 미리보기 PRIVACY 기준표
@@ -177,7 +176,7 @@ class StrategyServiceTest {
                 accountPort,
                 tradingUserProfilePort,
                 marketData,
-                strategyCreationPolicyPort,
+                tradingPolicyService,
                 kinds,
                 new StrategyCreationPersister(strategyStore, strategyCycleStore, cyclePositionStore, kinds),
                 minSeedGuard,
@@ -203,7 +202,7 @@ class StrategyServiceTest {
                 FIXED);
         lenient().when(orderCancelService.cancelOpenOrders(any(), any())).thenReturn(new CancelResult(0, 0));
         for (StrategyType type : StrategyType.values()) {
-            lenient().when(strategyCreationPolicyPort.find(type)).thenReturn(Optional.of(defaultTradingSettings(type)));
+            lenient().when(tradingPolicyService.find(type)).thenReturn(Optional.of(defaultTradingSettings(type)));
         }
         lenient().when(strategyStore.findActiveVersion(any()))
                 .thenAnswer(invocation -> Optional.of(new StrategyVersion(
@@ -1410,7 +1409,7 @@ class StrategyServiceTest {
         when(accountPort.requireOwnedAccount(ACCOUNT_ID, USER_ID)).thenReturn(ownerAccount());
 
         for (StrategyType type : StrategyType.values()) {
-            when(strategyCreationPolicyPort.find(type)).thenReturn(Optional.of(disabledSettings(type)));
+            when(tradingPolicyService.find(type)).thenReturn(Optional.of(disabledSettings(type)));
             RegisterStrategyCommand cmd = commandFor(type, defaultTicker(type), 20, 2, new BigDecimal("15"), 0);
 
             assertThatThrownBy(() -> strategyService.register(USER_ID, ACCOUNT_ID, cmd))
@@ -1490,7 +1489,7 @@ class StrategyServiceTest {
         StrategyCreationSettings customized = new StrategyCreationSettings(true,
                 new StrategyFieldSettings<>(true, List.of(StrategyTicker.SOXL, StrategyTicker.TQQQ), StrategyTicker.TQQQ),
                 new StrategyFieldSettings<>(true, List.of(30, 40), 30), null, null, null);
-        when(strategyCreationPolicyPort.find(StrategyType.INFINITE)).thenReturn(Optional.of(customized));
+        when(tradingPolicyService.find(StrategyType.INFINITE)).thenReturn(Optional.of(customized));
 
         StrategyDetail result = strategyService.register(USER_ID, ACCOUNT_ID,
                 commandFor(StrategyType.INFINITE, null, null, null, null, null));
@@ -1508,7 +1507,7 @@ class StrategyServiceTest {
         StrategyCreationSettings restricted = new StrategyCreationSettings(true,
                 new StrategyFieldSettings<>(true, List.of(StrategyTicker.SOXL), StrategyTicker.SOXL),
                 infinite.divisionCount(), null, null, null);
-        when(strategyCreationPolicyPort.find(StrategyType.INFINITE)).thenReturn(Optional.of(restricted));
+        when(tradingPolicyService.find(StrategyType.INFINITE)).thenReturn(Optional.of(restricted));
 
         assertThatThrownBy(() -> strategyService.register(USER_ID, ACCOUNT_ID,
                 commandFor(StrategyType.INFINITE, StrategyTicker.MAGX, 20, null, null, null)))
@@ -1525,7 +1524,7 @@ class StrategyServiceTest {
         StrategyCreationSettings fixed = new StrategyCreationSettings(true,
                 new StrategyFieldSettings<>(false, List.of(StrategyTicker.SOXL), StrategyTicker.SOXL),
                 new StrategyFieldSettings<>(false, List.of(30), 30), null, null, null);
-        when(strategyCreationPolicyPort.find(StrategyType.INFINITE)).thenReturn(Optional.of(fixed));
+        when(tradingPolicyService.find(StrategyType.INFINITE)).thenReturn(Optional.of(fixed));
         when(strategyStore.findByAccountIdAndTicker(any(), any())).thenReturn(List.of(ACTIVE_STRATEGY));
 
         assertThatThrownBy(() -> strategyService.register(USER_ID, ACCOUNT_ID,
@@ -1664,7 +1663,7 @@ class StrategyServiceTest {
     @DisplayName("VR register()는 recurringAmount 생략 시 기본 방향이 입금이면 입력을 요구한다")
     void register_vr_omittedRecurringAmount_depositDefaultMode_rejected() {
         StrategyCreationSettings hold = defaultTradingSettings(StrategyType.VR);
-        when(strategyCreationPolicyPort.find(StrategyType.VR)).thenReturn(Optional.of(new StrategyCreationSettings(
+        when(tradingPolicyService.find(StrategyType.VR)).thenReturn(Optional.of(new StrategyCreationSettings(
                 true, hold.ticker(), null,
                 new StrategyFieldSettings<>(true, List.of(RecurringMode.values()), RecurringMode.DEPOSIT),
                 hold.bandWidth(), hold.intervalWeeks())));
@@ -1697,7 +1696,7 @@ class StrategyServiceTest {
         StrategyCreationSettings fixed = new StrategyCreationSettings(true, vr.ticker(), null, vr.recurringMode(),
                 new StrategyFieldSettings<>(false, List.of(new BigDecimal("15")), new BigDecimal("15")),
                 new StrategyFieldSettings<>(false, List.of(2), 2));
-        when(strategyCreationPolicyPort.find(StrategyType.VR)).thenReturn(Optional.of(fixed));
+        when(tradingPolicyService.find(StrategyType.VR)).thenReturn(Optional.of(fixed));
         when(strategyStore.findByAccountIdAndTicker(any(), any())).thenReturn(List.of(ACTIVE_STRATEGY));
 
         assertThatThrownBy(() -> strategyService.register(USER_ID, ACCOUNT_ID,
@@ -1720,7 +1719,7 @@ class StrategyServiceTest {
         StrategyCreationSettings depositOnly = new StrategyCreationSettings(true, vr.ticker(), null,
                 new StrategyFieldSettings<>(true, List.of(RecurringMode.DEPOSIT), RecurringMode.DEPOSIT),
                 vr.bandWidth(), vr.intervalWeeks());
-        when(strategyCreationPolicyPort.find(StrategyType.VR)).thenReturn(Optional.of(depositOnly));
+        when(tradingPolicyService.find(StrategyType.VR)).thenReturn(Optional.of(depositOnly));
 
         assertThatThrownBy(() -> strategyService.register(USER_ID, ACCOUNT_ID,
                 commandFor(StrategyType.VR, null, 20, 2, new BigDecimal("15"), -999)))
@@ -1740,7 +1739,7 @@ class StrategyServiceTest {
         StrategyCreationSettings holdOnly = new StrategyCreationSettings(true, vr.ticker(), null,
                 new StrategyFieldSettings<>(false, List.of(RecurringMode.HOLD), RecurringMode.HOLD),
                 vr.bandWidth(), vr.intervalWeeks());
-        when(strategyCreationPolicyPort.find(StrategyType.VR)).thenReturn(Optional.of(holdOnly));
+        when(tradingPolicyService.find(StrategyType.VR)).thenReturn(Optional.of(holdOnly));
         when(strategyStore.findByAccountIdAndTicker(any(), any())).thenReturn(List.of(ACTIVE_STRATEGY));
 
         assertThatThrownBy(() -> strategyService.register(USER_ID, ACCOUNT_ID,
@@ -1763,7 +1762,7 @@ class StrategyServiceTest {
 
         strategyService.update(STRATEGY_ID, USER_ID, new UpdateStrategyCommand(null, null));
 
-        verifyNoInteractions(strategyCreationPolicyPort);
+        verifyNoInteractions(tradingPolicyService);
     }
 
     @Test
@@ -3177,7 +3176,7 @@ class StrategyServiceTest {
     // DCA 등록 성공 경로 공통 stub — 잔고·시세 검증을 건너뛰므로 사용자 프로필·마진·시세 stub은 없다(strict stubs)
     private void stubDcaRegistration(StrategyTicker ticker) {
         UUID cycleId = UUID.randomUUID();
-lenient().when(strategyCreationPolicyPort.find(StrategyType.DCA)).thenReturn(Optional.of(new StrategyCreationSettings(true,
+lenient().when(tradingPolicyService.find(StrategyType.DCA)).thenReturn(Optional.of(new StrategyCreationSettings(true,
                 new StrategyFieldSettings<>(true, List.of(StrategyTicker.UPRO, StrategyTicker.QLD), StrategyTicker.UPRO),
                 null, null, null, null)));
         lenient().when(accountPort.requireOwnedAccount(ACCOUNT_ID, USER_ID)).thenReturn(ownerAccount());
@@ -3207,7 +3206,7 @@ lenient().when(strategyCreationPolicyPort.find(StrategyType.DCA)).thenReturn(Opt
     }
 
     private void stubDcaPolicy() {
-        when(strategyCreationPolicyPort.find(StrategyType.DCA)).thenReturn(Optional.of(new StrategyCreationSettings(true,
+        when(tradingPolicyService.find(StrategyType.DCA)).thenReturn(Optional.of(new StrategyCreationSettings(true,
                 new StrategyFieldSettings<>(true, List.of(StrategyTicker.UPRO, StrategyTicker.QLD),
                         StrategyTicker.UPRO), null, null, null, null)));
     }
@@ -3238,7 +3237,7 @@ lenient().when(strategyCreationPolicyPort.find(StrategyType.DCA)).thenReturn(Opt
     @Test
     @DisplayName("DCA 등록 요청에 ruleKey가 있으면 존재하지 않는 규칙으로 거부한다")
     void register_dca_rejectsClientRuleKey() {
-        when(strategyCreationPolicyPort.find(StrategyType.DCA)).thenReturn(Optional.of(new StrategyCreationSettings(true,
+        when(tradingPolicyService.find(StrategyType.DCA)).thenReturn(Optional.of(new StrategyCreationSettings(true,
                 new StrategyFieldSettings<>(true, List.of(StrategyTicker.UPRO, StrategyTicker.QLD), StrategyTicker.UPRO),
                 null, null, null, null)));
         when(accountPort.requireOwnedAccount(ACCOUNT_ID, USER_ID)).thenReturn(ownerAccount());
@@ -3299,7 +3298,7 @@ lenient().when(strategyCreationPolicyPort.find(StrategyType.DCA)).thenReturn(Opt
     @Test
     @DisplayName("주식 DCA 소수 초기보유는 400")
     void 주식_소수_초기보유는_400() {
-        when(strategyCreationPolicyPort.find(StrategyType.DCA)).thenReturn(Optional.of(new StrategyCreationSettings(true,
+        when(tradingPolicyService.find(StrategyType.DCA)).thenReturn(Optional.of(new StrategyCreationSettings(true,
                 new StrategyFieldSettings<>(true, List.of(StrategyTicker.UPRO, StrategyTicker.QLD), StrategyTicker.UPRO),
                 null, null, null, null)));
         when(accountPort.requireOwnedAccount(ACCOUNT_ID, USER_ID)).thenReturn(ownerAccount());
@@ -3313,7 +3312,7 @@ lenient().when(strategyCreationPolicyPort.find(StrategyType.DCA)).thenReturn(Opt
     @Test
     @DisplayName("주식 초기보유가 int 범위를 넘으면 저장 전에 400")
     void 주식_int_범위_초과_초기보유는_저장_전_400() {
-        when(strategyCreationPolicyPort.find(StrategyType.DCA)).thenReturn(Optional.of(new StrategyCreationSettings(true,
+        when(tradingPolicyService.find(StrategyType.DCA)).thenReturn(Optional.of(new StrategyCreationSettings(true,
                 new StrategyFieldSettings<>(true, List.of(StrategyTicker.UPRO, StrategyTicker.QLD), StrategyTicker.UPRO),
                 null, null, null, null)));
         when(accountPort.requireOwnedAccount(ACCOUNT_ID, USER_ID)).thenReturn(ownerAccount());
@@ -3326,7 +3325,7 @@ lenient().when(strategyCreationPolicyPort.find(StrategyType.DCA)).thenReturn(Opt
 
     @Test
     void validateUniqueTicker_ignores_archived() {
-        when(strategyCreationPolicyPort.find(StrategyType.DCA)).thenReturn(Optional.of(new StrategyCreationSettings(true,
+        when(tradingPolicyService.find(StrategyType.DCA)).thenReturn(Optional.of(new StrategyCreationSettings(true,
                 new StrategyFieldSettings<>(true, List.of(StrategyTicker.UPRO, StrategyTicker.QLD), StrategyTicker.UPRO),
                 null, null, null, null)));
         when(accountPort.requireOwnedAccount(ACCOUNT_ID, USER_ID)).thenReturn(ownerAccount());
@@ -3350,7 +3349,7 @@ lenient().when(strategyCreationPolicyPort.find(StrategyType.DCA)).thenReturn(Opt
     @Test
     @DisplayName("DCA도 같은 계좌·종목 두 번째 등록은 방향과 무관하게 거부한다")
     void DCA도_같은_계좌_종목_두번째_등록은_거부() {
-        when(strategyCreationPolicyPort.find(StrategyType.DCA)).thenReturn(Optional.of(new StrategyCreationSettings(true,
+        when(tradingPolicyService.find(StrategyType.DCA)).thenReturn(Optional.of(new StrategyCreationSettings(true,
                 new StrategyFieldSettings<>(true, List.of(StrategyTicker.UPRO, StrategyTicker.QLD), StrategyTicker.UPRO),
                 null, null, null, null)));
         when(accountPort.requireOwnedAccount(ACCOUNT_ID, USER_ID)).thenReturn(ownerAccount());
@@ -3367,7 +3366,7 @@ lenient().when(strategyCreationPolicyPort.find(StrategyType.DCA)).thenReturn(Opt
     @Test
     @DisplayName("DCA 등록도 같은 종목에 비DCA 전략이 있으면 기존 중복 메시지로 거부한다")
     void register_dca_rejectsWhenNonDcaExists() {
-        when(strategyCreationPolicyPort.find(StrategyType.DCA)).thenReturn(Optional.of(new StrategyCreationSettings(true,
+        when(tradingPolicyService.find(StrategyType.DCA)).thenReturn(Optional.of(new StrategyCreationSettings(true,
                 new StrategyFieldSettings<>(true, List.of(StrategyTicker.UPRO, StrategyTicker.QLD), StrategyTicker.UPRO),
                 null, null, null, null)));
         when(accountPort.requireOwnedAccount(ACCOUNT_ID, USER_ID)).thenReturn(ownerAccount());
@@ -3395,7 +3394,7 @@ lenient().when(strategyCreationPolicyPort.find(StrategyType.DCA)).thenReturn(Opt
     @Test
     @DisplayName("DCA 등록은 dca 설정이 없으면 거부한다")
     void register_dca_requiresConfig() {
-        when(strategyCreationPolicyPort.find(StrategyType.DCA)).thenReturn(Optional.of(new StrategyCreationSettings(true,
+        when(tradingPolicyService.find(StrategyType.DCA)).thenReturn(Optional.of(new StrategyCreationSettings(true,
                 new StrategyFieldSettings<>(true, List.of(StrategyTicker.UPRO, StrategyTicker.QLD), StrategyTicker.UPRO),
                 null, null, null, null)));
         when(accountPort.requireOwnedAccount(ACCOUNT_ID, USER_ID)).thenReturn(ownerAccount());
@@ -3433,7 +3432,7 @@ lenient().when(strategyCreationPolicyPort.find(StrategyType.DCA)).thenReturn(Opt
     @Test
     @DisplayName("DCA 등록도 사용자 프로필(복제본)이 없으면 거부한다")
     void register_dca_rejectsWhenProfileMissing() {
-        when(strategyCreationPolicyPort.find(StrategyType.DCA)).thenReturn(Optional.of(new StrategyCreationSettings(true,
+        when(tradingPolicyService.find(StrategyType.DCA)).thenReturn(Optional.of(new StrategyCreationSettings(true,
                 new StrategyFieldSettings<>(true, List.of(StrategyTicker.UPRO, StrategyTicker.QLD), StrategyTicker.UPRO),
                 null, null, null, null)));
         when(accountPort.requireOwnedAccount(ACCOUNT_ID, USER_ID)).thenReturn(ownerAccount());
@@ -3466,7 +3465,7 @@ lenient().when(strategyCreationPolicyPort.find(StrategyType.DCA)).thenReturn(Opt
     @DisplayName("검증: 비활성 전략 유형은 등록과 같은 문장을 type에 귀속한다")
     void validateRegistration_disabledType_symmetric() {
         when(accountPort.requireOwnedAccount(ACCOUNT_ID, USER_ID)).thenReturn(ownerAccount());
-        when(strategyCreationPolicyPort.find(StrategyType.INFINITE)).thenReturn(Optional.of(disabledSettings(StrategyType.INFINITE)));
+        when(tradingPolicyService.find(StrategyType.INFINITE)).thenReturn(Optional.of(disabledSettings(StrategyType.INFINITE)));
 
         assertRegistrationSymmetric(commandFor(StrategyType.INFINITE, StrategyTicker.SOXL, 20, null, null, null), "type");
     }
@@ -3476,7 +3475,7 @@ lenient().when(strategyCreationPolicyPort.find(StrategyType.DCA)).thenReturn(Opt
     void validateRegistration_disallowedFields_symmetric() {
         when(accountPort.requireOwnedAccount(ACCOUNT_ID, USER_ID)).thenReturn(ownerAccount());
         StrategyCreationSettings infinite = defaultTradingSettings(StrategyType.INFINITE);
-        when(strategyCreationPolicyPort.find(StrategyType.INFINITE)).thenReturn(Optional.of(new StrategyCreationSettings(true,
+        when(tradingPolicyService.find(StrategyType.INFINITE)).thenReturn(Optional.of(new StrategyCreationSettings(true,
                 new StrategyFieldSettings<>(true, List.of(StrategyTicker.SOXL), StrategyTicker.SOXL),
                 infinite.divisionCount(), null, null, null)));
 

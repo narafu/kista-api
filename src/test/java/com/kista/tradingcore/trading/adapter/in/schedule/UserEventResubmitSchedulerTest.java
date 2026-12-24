@@ -1,8 +1,8 @@
 package com.kista.tradingcore.trading.adapter.in.schedule;
 
-import com.kista.tradingcore.trading.application.port.output.TradingErrorReportPort;
 import com.kista.shared.kernel.AppErrorRaisedEvent;
 import com.kista.shared.kernel.UserDeletedEvent;
+import com.kista.tradingcore.trading.application.service.support.TradingErrorReporter;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
@@ -27,7 +27,7 @@ import static org.mockito.Mockito.when;
 class UserEventResubmitSchedulerTest {
 
     @Mock FailedEventPublications failedEventPublications;
-    @Mock TradingErrorReportPort errorReportPort;
+    @Mock TradingErrorReporter errorReporter;
     @InjectMocks UserEventResubmitScheduler scheduler;
 
     private static EventPublication publication(Object event, int attempts) {
@@ -42,12 +42,12 @@ class UserEventResubmitSchedulerTest {
     void 이벤트_종류와_무관하게_재발행하고_첫_실패에_알린다() {
         assertThat(scheduler.alertOnFirstFailure(publication(new AppErrorRaisedEvent("t", "m", "s", Map.of()), 1))).isTrue();
         assertThat(scheduler.alertOnFirstFailure(publication(new UserDeletedEvent(UUID.randomUUID()), 1))).isTrue();
-        verify(errorReportPort, times(2)).reportError(any());
+        verify(errorReporter, times(2)).reportError(any());
     }
 
     @Test
     void 재시도_회차에는_알리지_않고_재발행만_한다() {
         assertThat(scheduler.alertOnFirstFailure(publication(new UserDeletedEvent(UUID.randomUUID()), 2))).isTrue();
-        verify(errorReportPort, never()).reportError(any());
+        verify(errorReporter, never()).reportError(any());
     }
 }
