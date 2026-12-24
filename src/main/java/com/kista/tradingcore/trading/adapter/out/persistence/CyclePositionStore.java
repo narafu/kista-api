@@ -11,6 +11,7 @@ import lombok.AccessLevel;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Component;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Instant;
 import java.util.Collection;
@@ -30,7 +31,7 @@ public class CyclePositionStore implements CyclePositionPort {
     private final CyclePositionJpaRepository positionRepo;
     private final StrategyCycleJpaRepository cycleRepo; // strategy_cycle 조인: 현재 사이클 조회
     private final StrategyStore strategyStore;          // ticker 조회: strategy_cycle → strategy
-    private final CyclePositionInfiniteJpaRepository infiniteRepository;
+    private final CyclePositionInfiniteJpaRepository infiniteRepository; // 옛 상세 테이블 — 쓰기 전용
 
     public CyclePosition save(CyclePosition position) {
         return toDomain(positionRepo.save(toEntity(position)));
@@ -176,7 +177,8 @@ public class CyclePositionStore implements CyclePositionPort {
     }
 
     private CyclePositionEntity toEntity(CyclePosition p) {
-        CyclePositionEntity e = new CyclePositionEntity();
+        // 기존 행이면 조회해 고친다 — 새 엔티티로 덮으면 reverse_mode가 지워진다
+        CyclePositionEntity e = PersistenceSupport.findOrCreate(p.id(), positionRepo, CyclePositionEntity::new);
         e.setId(p.id()); // null이면 @UuidGenerator가 UUID v7 생성
         e.setStrategyCycleId(p.strategyCycleId());
         e.setDeposit(p.deposit());
@@ -196,29 +198,36 @@ public class CyclePositionStore implements CyclePositionPort {
         return findLatestByStrategyId(strategyId, 1).stream().findFirst();
     }
 
-    // --- INFINITE 포지션 상세 (cycle_position_infinite) ---
+    // --- INFINITE 포지션 상세 (cycle_position.reverse_mode) ---
 
     public List<CyclePositionInfiniteDetail> findLatestInfiniteDetails(UUID cycleId, int limit) {
-        return infiniteRepository.findByStrategyCycleIdOrderByCreatedAtDesc(cycleId, PageRequest.of(0, limit))
+        return positionRepo.findLatestWithInfiniteDetailByCycleId(cycleId, PageRequest.of(0, limit))
                 .stream()
-                .map(this::toDomain)
+                .map(this::infiniteDetailOf)
                 .toList();
     }
 
     // 사이클별 최신 INFINITE 상세 배치 조회 — 목록 N+1 방지 (키=cycleId)
     public Map<UUID, CyclePositionInfiniteDetail> findLatestInfiniteDetailsByCycleIds(Collection<UUID> cycleIds) {
         if (cycleIds.isEmpty()) return Map.of();
-        return infiniteRepository.findLatestByStrategyCycleIdIn(cycleIds).stream()
-                .collect(Collectors.toMap(CyclePositionInfiniteJpaRepository.LatestRow::getCycleId,
-                        r -> new CyclePositionInfiniteDetail(r.getCyclePositionId(), r.getReverseMode())));
+        return positionRepo.findLatestWithInfiniteDetailByCycleIdIn(cycleIds).stream()
+                .collect(Collectors.toMap(CyclePositionEntity::getStrategyCycleId, this::infiniteDetailOf));
     }
 
+    // 포지션 행과 옛 상세 테이블에 함께 쓴다 — 옛 테이블은 직전 이미지로 되돌릴 때 필요하고 다음 배포에서 지운다
+    @Transactional
     public CyclePositionInfiniteDetail saveInfiniteDetail(CyclePositionInfiniteDetail detail) {
-        return toDomain(infiniteRepository.save(toEntity(detail)));
+        CyclePositionEntity position = positionRepo.findById(detail.cyclePositionId())
+                .orElseThrow(() -> new NoSuchElementException("포지션 이력이 없습니다."));
+        position.setReverseMode(detail.isReverseMode());
+        positionRepo.save(position);
+        infiniteRepository.save(toEntity(detail));
+        return detail;
     }
 
-    private CyclePositionInfiniteDetail toDomain(CyclePositionInfiniteEntity entity) {
-        return new CyclePositionInfiniteDetail(entity.getCyclePositionId(), entity.isReverseMode());
+    // reverse_mode가 있는 행만 넘긴다
+    private CyclePositionInfiniteDetail infiniteDetailOf(CyclePositionEntity position) {
+        return new CyclePositionInfiniteDetail(position.getId(), position.getReverseMode());
     }
 
     private CyclePositionInfiniteEntity toEntity(CyclePositionInfiniteDetail detail) {

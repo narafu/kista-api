@@ -29,7 +29,7 @@ public record StrategyCapability(
     public record CycleFlags(
             boolean requiresPrevClose,      // 계획에 현재가·전일종가가 필요한지 (INFINITE·PRIVACY·VR) — 배치는 현재가가 없으면 계획에서 뺀다
             boolean endsCycleOnLiquidation, // holdings=0(전량 청산)이면 사이클을 종료하는지 (VR·DCA는 사이클 유지)
-            boolean tracksReverseMode,      // 리버스모드 상태를 cycle_position_infinite_detail에 저장하는지 (INFINITE)
+            boolean tracksReverseMode,      // 리버스모드 상태를 cycle_position.reverse_mode에 저장하는지 (INFINITE)
             boolean requiresRolloverCheck,  // 포지션 저장 후 N주 롤오버 판정을 하는지 (VR)
             boolean capsIndividualOrders,   // 가격 캡 재산정을 주문 단위로 취소·재저장하는지 (PRIVACY) — 아니면 사다리 전체
             boolean fixesPricesAtPlan,      // 계획 시점 지정가를 고정해 예산 배정 전 재캡을 건너뛰는지 (DCA)

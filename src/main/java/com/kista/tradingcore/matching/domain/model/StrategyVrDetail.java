@@ -9,7 +9,7 @@ import java.time.temporal.ChronoUnit;
 import org.jspecify.annotations.Nullable;
 import java.util.UUID;
 
-// VR 전략 버전 상세 — strategy_vr_version 테이블과 매핑
+// VR 전략 버전 상세 — strategy_version의 VR 컬럼과 매핑
 // gradient(G)·poolLimitRate는 전략 최초 시작일부터 경과한 주수에 따라 점진적으로 변하는 "램프" 값이다 (docs/agents/modules/tradingcore/trading-formulas.md "VR 공식" 후속)
 public record StrategyVrDetail(
         UUID strategyVersionId,          // FK → strategy_version.id
@@ -51,7 +51,7 @@ public record StrategyVrDetail(
         return Math.max(0, ChronoUnit.WEEKS.between(firstCycleStart, at));
     }
 
-    // 램프 주수 기록(strategy_cycle_vr.ramp_weeks)이 없는 사이클 전용 대체 계산 — 롤오버·다음 롤오버 예정값이 쓴다.
+    // 램프 주수 기록(strategy_cycle.vr_ramp_weeks)이 없는 사이클 전용 대체 계산 — 롤오버·다음 롤오버 예정값이 쓴다.
     // 평소 램프 주수는 사이클에 보관한 일정상 주수 + intervalWeeks로 세고, 이 계산은 컬럼 도입 전 이미지가 배포 사이에 만든 행에만 쓴다.
     // 최초 시작일부터 due일까지 일수를 가장 가까운 주로 반올림((일수+3)/7) — 휴장 앞당김이 1~3일이면 일정과 같지만 4일 이상 쌓이면 한 주 적게 센다
     public static long rampWeeksAtDue(LocalDate firstCycleStart, LocalDate dueDate) {

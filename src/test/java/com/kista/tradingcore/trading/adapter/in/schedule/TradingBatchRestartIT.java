@@ -314,11 +314,11 @@ class TradingBatchRestartIT {
         jdbc.update("INSERT INTO trading.strategy (id, account_id, type, ticker, status, cycle_auto_start, cycle_reinvest_percent, created_at) "
                 + "VALUES (?, ?, 'INFINITE', 'SOXL', 'ACTIVE', true, 0, ?)", strategyId, accountId, created);
         jdbc.update("INSERT INTO trading.strategy_version (id, strategy_id, version_no, created_at) VALUES (?, ?, 1, ?)", versionId, strategyId, created);
-        jdbc.update("INSERT INTO trading.strategy_infinite_version (strategy_version_id, division_count) VALUES (?, 20)", versionId);
+        jdbc.update("UPDATE trading.strategy_version SET division_count = 20 WHERE id = ?", versionId);
         jdbc.update("INSERT INTO trading.strategy_cycle (id, strategy_id, strategy_version_id, start_amount, open_amount, start_date, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
                 cycleId, strategyId, versionId, startAmount, startAmount, today.minusDays(30), created);
         jdbc.update("INSERT INTO trading.cycle_position (id, strategy_cycle_id, deposit, closing_price, avg_price, holdings, created_at) VALUES (?, ?, 8000, ?, 19.50, 100, ?)",
                 positionId, cycleId, PREV_CLOSE, Timestamp.from(clock.instant().minus(Duration.ofHours(1))));
-        jdbc.update("INSERT INTO trading.cycle_position_infinite (cycle_position_id, is_reverse_mode) VALUES (?, false)", positionId);
+        jdbc.update("UPDATE trading.cycle_position SET reverse_mode = false WHERE id = ?", positionId);
     }
 }

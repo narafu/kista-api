@@ -104,10 +104,9 @@ class StrategyVersionBumpDbTest extends DataJpaTestBase {
     @Test
     void infinite_currentVersionIsHighestAndOldCycleReadsOwnVersion() {
         Bumped b = bumpTwice("INFINITE", "SOXL");
-        // 상세 created_at: 최신 버전이 가장 오래된 값 — 현재 판정이 created_at이 아니라 version_no여야 한다
-        insertInfinite(b.v1(), 20, T0.plusSeconds(200));
-        insertInfinite(b.v2(), 30, T0.plusSeconds(100));
-        insertInfinite(b.v3(), 40, T0);
+        setInfinite(b.v1(), 20);
+        setInfinite(b.v2(), 30);
+        setInfinite(b.v3(), 40);
 
         assertCurrentVersionIsHighest(b);
         assertThat(strategyStore.findActiveInfiniteDetail(b.strategyId())).get()
@@ -117,17 +116,16 @@ class StrategyVersionBumpDbTest extends DataJpaTestBase {
                 .extracting(StrategyInfiniteDetail::divisionCount).isEqualTo(20);
     }
 
-    private void insertInfinite(UUID versionId, int divisionCount, Instant createdAt) {
-        jdbc.update("INSERT INTO trading.strategy_infinite_version (strategy_version_id, division_count, created_at, updated_at) VALUES (?, ?, ?, ?)",
-                versionId, divisionCount, Timestamp.from(createdAt), Timestamp.from(createdAt));
+    private void setInfinite(UUID versionId, int divisionCount) {
+        jdbc.update("UPDATE trading.strategy_version SET division_count = ? WHERE id = ?", divisionCount, versionId);
     }
 
     @Test
     void vr_currentVersionIsHighestAndOldCycleReadsOwnVersion() {
         Bumped b = bumpTwice("VR", "TQQQ");
-        insertVr(b.v1(), 2, T0.plusSeconds(200));
-        insertVr(b.v2(), 3, T0.plusSeconds(100));
-        insertVr(b.v3(), 4, T0);
+        setVr(b.v1(), 2);
+        setVr(b.v2(), 3);
+        setVr(b.v3(), 4);
 
         assertCurrentVersionIsHighest(b);
         assertThat(strategyStore.findActiveVrDetail(b.strategyId())).get()
@@ -138,10 +136,10 @@ class StrategyVersionBumpDbTest extends DataJpaTestBase {
     }
 
     // intervalWeeks로 버전을 구분한다 — 나머지 컬럼은 CHECK를 만족하는 고정값
-    private void insertVr(UUID versionId, int intervalWeeks, Instant createdAt) {
-        jdbc.update("INSERT INTO trading.strategy_vr_version (strategy_version_id, interval_weeks, band_width, recurring_amount, initial_gradient, g_grace_weeks, g_step_weeks, g_max, initial_pool_limit_rate, p_grace_weeks, p_step_weeks, pool_limit_floor, created_at, updated_at) "
-                        + "VALUES (?, ?, 15.00, 250, 10, 0, 0, 10, 0.50, 0, 0, 0.10, ?, ?)",
-                versionId, intervalWeeks, Timestamp.from(createdAt), Timestamp.from(createdAt));
+    private void setVr(UUID versionId, int intervalWeeks) {
+        jdbc.update("UPDATE trading.strategy_version SET interval_weeks = ?, band_width = 15.00, recurring_amount = 250, initial_gradient = 10, g_grace_weeks = 0, "
+                + "g_step_weeks = 0, g_max = 10, initial_pool_limit_rate = 0.50, p_grace_weeks = 0, p_step_weeks = 0, pool_limit_floor = 0.10 WHERE id = ?",
+                intervalWeeks, versionId);
     }
 
     @Test

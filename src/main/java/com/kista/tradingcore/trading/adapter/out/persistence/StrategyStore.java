@@ -38,8 +38,8 @@ public class StrategyStore implements StrategyPort {
     private final StrategyJpaRepository jpaRepository;
     private final Clock clock; // 현재 시각 기준 — 테스트에서 Clock.fixed 주입
     private final StrategyVersionJpaRepository versionRepository;
-    private final StrategyInfiniteJpaRepository infiniteRepository;
-    private final StrategyVrVersionJpaRepository vrRepository;
+    private final StrategyInfiniteJpaRepository infiniteRepository; // 옛 상세 테이블 — 쓰기 전용
+    private final StrategyVrVersionJpaRepository vrRepository;       // 옛 상세 테이블 — 쓰기 전용
     private final StrategyDcaRuleJpaRepository dcaRuleRepository;
     private final StrategyDcaConditionJpaRepository dcaConditionRepository; // 규칙별 조건
 
@@ -225,30 +225,37 @@ public class StrategyStore implements StrategyPort {
         return entity;
     }
 
-    // --- INFINITE 버전 상세 (strategy_infinite) ---
+    // --- INFINITE 버전 상세 (strategy_version.division_count) ---
 
     public Optional<StrategyInfiniteDetail> findInfiniteDetail(UUID strategyVersionId) {
-        return infiniteRepository.findById(strategyVersionId).map(this::toDomain);
+        return versionRepository.findById(strategyVersionId).flatMap(this::infiniteDetailOf);
     }
 
+    // 전략의 현재 버전 상세 — 현재 버전에 상세가 없으면 옛 버전으로 내려가지 않고 빈 값
     public Optional<StrategyInfiniteDetail> findActiveInfiniteDetail(UUID strategyId) {
-        return infiniteRepository.findActiveByStrategyId(strategyId).map(this::toDomain);
+        return versionRepository.findTop1ByStrategyIdOrderByVersionNoDesc(strategyId).flatMap(this::infiniteDetailOf);
     }
 
-    // 여러 버전의 INFINITE 상세 배치 조회 (목록 조회 N+1 방지) — PK(strategyVersionId) IN 조회
+    // 여러 버전의 INFINITE 상세 배치 조회 (목록 조회 N+1 방지)
     public Map<UUID, StrategyInfiniteDetail> findInfiniteDetails(Collection<UUID> strategyVersionIds) {
         if (strategyVersionIds.isEmpty()) return Map.of();
-        return infiniteRepository.findAllById(strategyVersionIds).stream()
-                .map(this::toDomain)
+        return versionRepository.findAllById(strategyVersionIds).stream()
+                .flatMap(v -> infiniteDetailOf(v).stream())
                 .collect(Collectors.toMap(StrategyInfiniteDetail::strategyVersionId, d -> d));
     }
 
+    // 버전 행과 옛 상세 테이블에 함께 쓴다 — 옛 테이블은 직전 이미지로 되돌릴 때 필요하고 다음 배포에서 지운다
+    @Transactional
     public StrategyInfiniteDetail saveInfiniteDetail(StrategyInfiniteDetail detail) {
-        return toDomain(infiniteRepository.save(toEntity(detail)));
+        StrategyVersionEntity version = requireVersion(detail.strategyVersionId());
+        version.setDivisionCount(detail.divisionCount());
+        versionRepository.save(version);
+        infiniteRepository.save(toEntity(detail));
+        return detail;
     }
 
-    private StrategyInfiniteDetail toDomain(StrategyInfiniteEntity entity) {
-        return new StrategyInfiniteDetail(entity.getStrategyVersionId(), entity.getDivisionCount());
+    private Optional<StrategyInfiniteDetail> infiniteDetailOf(StrategyVersionEntity version) {
+        return Optional.ofNullable(version.getDivisionCount()).map(n -> new StrategyInfiniteDetail(version.getId(), n));
     }
 
     private StrategyInfiniteEntity toEntity(StrategyInfiniteDetail detail) {
@@ -258,46 +265,68 @@ public class StrategyStore implements StrategyPort {
         return entity;
     }
 
-    // --- VR 버전 상세 (strategy_vr_version) ---
+    // --- VR 버전 상세 (strategy_version의 VR 컬럼) ---
 
-    // strategy_vr_version 저장 (upsert — strategy_version_id PK 기준)
+    // VR 상세 저장 — 버전 행과 옛 상세 테이블에 함께 쓴다(saveInfiniteDetail과 같은 이유)
+    @Transactional
     public StrategyVrDetail saveVrDetail(StrategyVrDetail detail) {
-        return toDomain(vrRepository.save(toEntity(detail)));
+        StrategyVersionEntity version = requireVersion(detail.strategyVersionId());
+        version.setIntervalWeeks(detail.intervalWeeks());
+        version.setBandWidth(detail.bandWidth());
+        version.setRecurringAmount(detail.recurringAmount());
+        version.setInitialGradient(detail.initialGradient());
+        version.setGGraceWeeks(detail.gGraceWeeks());
+        version.setGStepWeeks(detail.gStepWeeks());
+        version.setGMax(detail.gMax());
+        version.setInitialPoolLimitRate(detail.initialPoolLimitRate());
+        version.setPGraceWeeks(detail.pGraceWeeks());
+        version.setPStepWeeks(detail.pStepWeeks());
+        version.setPoolLimitFloor(detail.poolLimitFloor());
+        versionRepository.save(version);
+        vrRepository.save(toEntity(detail));
+        return detail;
     }
 
     // 버전 ID 기준 단건 조회
     public Optional<StrategyVrDetail> findVrDetail(UUID strategyVersionId) {
-        return vrRepository.findById(strategyVersionId).map(this::toDomain);
+        return versionRepository.findById(strategyVersionId).flatMap(this::vrDetailOf);
     }
 
     // 전략의 활성 버전 VR 상세 조회 (version_no 최대 버전)
     public Optional<StrategyVrDetail> findActiveVrDetail(UUID strategyId) {
-        return vrRepository.findActiveByStrategyId(strategyId).map(this::toDomain);
+        return versionRepository.findTop1ByStrategyIdOrderByVersionNoDesc(strategyId).flatMap(this::vrDetailOf);
     }
 
-    // 여러 버전의 VR 상세 배치 조회 (목록 조회 N+1 방지) — PK(strategyVersionId) IN 조회
+    // 여러 버전의 VR 상세 배치 조회 (목록 조회 N+1 방지)
     public Map<UUID, StrategyVrDetail> findVrDetails(Collection<UUID> strategyVersionIds) {
         if (strategyVersionIds.isEmpty()) return Map.of();
-        return vrRepository.findAllById(strategyVersionIds).stream()
-                .map(this::toDomain)
+        return versionRepository.findAllById(strategyVersionIds).stream()
+                .flatMap(v -> vrDetailOf(v).stream())
                 .collect(Collectors.toMap(StrategyVrDetail::strategyVersionId, d -> d));
     }
 
-    private StrategyVrDetail toDomain(StrategyVrVersionEntity entity) {
-        return new StrategyVrDetail(
-                entity.getStrategyVersionId(),
-                entity.getIntervalWeeks(),
-                entity.getBandWidth(),
-                entity.getRecurringAmount(),
-                entity.getInitialGradient(),
-                entity.getGGraceWeeks(),
-                entity.getGStepWeeks(),
-                entity.getGMax(),
-                entity.getInitialPoolLimitRate(),
-                entity.getPGraceWeeks(),
-                entity.getPStepWeeks(),
-                entity.getPoolLimitFloor()
-        );
+    // 상세를 붙일 버전 행 — 버전을 먼저 저장한 뒤 상세를 저장한다
+    private StrategyVersionEntity requireVersion(UUID id) {
+        return versionRepository.findById(id)
+                .orElseThrow(() -> new NoSuchElementException("전략 버전을 찾을 수 없습니다: " + id));
+    }
+
+    private Optional<StrategyVrDetail> vrDetailOf(StrategyVersionEntity version) {
+        if (version.getIntervalWeeks() == null) return Optional.empty();
+        return Optional.of(new StrategyVrDetail(
+                version.getId(),
+                version.getIntervalWeeks(),
+                version.getBandWidth(),
+                version.getRecurringAmount(),
+                version.getInitialGradient(),
+                version.getGGraceWeeks(),
+                version.getGStepWeeks(),
+                version.getGMax(),
+                version.getInitialPoolLimitRate(),
+                version.getPGraceWeeks(),
+                version.getPStepWeeks(),
+                version.getPoolLimitFloor()
+        ));
     }
 
     private StrategyVrVersionEntity toEntity(StrategyVrDetail detail) {

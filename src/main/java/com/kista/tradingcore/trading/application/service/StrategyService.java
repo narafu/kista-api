@@ -174,7 +174,7 @@ public class StrategyService {
     // 재개 시점에 종료 사이클의 원장 금액(endAmount)을 그대로 승계한 새 사이클을 열어 이를 방지한다.
     private void reopenCycleIfEnded(Strategy strategy, UUID requesterId) {
         // VR은 endsCycleOnLiquidation()=false라 이 경로로 종료되지 않는다(항상 rollover/재설정이 원자적으로
-        // 대체 사이클을 만든다) — 그 불변식이 깨졌을 때 여기서 VR 상세(strategy_cycle_vr) 없는 사이클을
+        // 대체 사이클을 만든다) — 그 불변식이 깨졌을 때 여기서 VR 상세(strategy_cycle.vr_*) 없는 사이클을
         // 만들어버리는 사고를 막기 위해 명시적으로 제외한다
         if (strategy.isVr()) return;
         StrategyCycle endedCycle = strategyCycleStore.findLatestByStrategyId(strategy.id()).orElse(null);
