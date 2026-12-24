@@ -35,7 +35,7 @@ user-invocable: true
 | 2 | 조용한실패 | `decisions.md` "복제본·제3자 구현을 새 설계 선례로 삼지 않는다"(복제본이 비면 소비처마다 실패 양상이 다르다). 빈 Optional·빈 리스트를 정상 응답으로 흘려 기능이 멈추는 경로, catch 후 로그·`errorReportPort`·`TradingErrorEvent` 없이 삼키는 경로, 배치에서 한 계좌 실패가 다른 계좌를 멈추는지, 알림이 조건 미충족으로 무음 skip되는 경로 |
 | 3 | 보안 | `constraints.md` "코드 작성 기본"(계좌번호 마스킹)·"보안·필터" 절, `modules/shared/platform.md` "AES-256 암호화 위치·컬럼 크기", `modules/tradingcore/trading.md` "소유권 검증". `requireOwnedAccount`/전략 accountId 대조 누락, `@AuthenticationPrincipal UUID` 외 userId 추출, 마스킹 우회, 로그·예외 메시지에 시크릿·계좌번호 노출 |
 | 4 | 영속성 | `constraints.md` "영속성" 절, `modules/shared/platform.md` "AES-256 암호화 위치·컬럼 크기", `architecture.md` "DB 스키마 5분리"·`flyway.md` "DB 스키마 5분리"(테이블 소유 표). Entity `nullable`과 마이그레이션 NOT NULL 대조(validate가 못 잡음), nativeQuery·JdbcTemplate의 `deleted_at IS NULL` 누락, `@Table(schema)` 누락, 다른 서비스 소유 스키마 참조 |
-| 5 | 시간기준 | `modules/shared/platform.md` "시간 기준 정책 (KST 단일 기준)" 절. 인라인 `.minusDays(1)`/`.plusDays(1)`, `ZoneOffset.UTC` 자정 경계, `DstInfo.nextTradeDate()` 대신 직접 계산, `release_date`를 거래일로 취급. 대상에서 grep으로 먼저 훑는다 |
+| 5 | 시간기준 | `modules/shared/platform.md` "시간 기준 정책 (KST 단일 기준)" 절. 인라인 `.minusDays(1)`/`.plusDays(1)`, `ZoneOffset.UTC` 자정 경계, `MarketSessionTimes.nextTradeDate()` 대신 직접 계산, `release_date`를 거래일로 취급. 대상에서 grep으로 먼저 훑는다 |
 | 6 | 외부계약 | CLAUDE.md "RESTful 설계 원칙", `constraints.md` "예외 응답" 절, `modules/api/app.md` "예외 응답 자동 처리". 도메인 객체 직접 반환, 201 `Location` 누락, ProblemDetail `detail`에 영어·내부 정보, UI가 분기해야 하는데 `ErrorCode` 없음, Response DTO 필드 변경 시 "UI 영향" 표시(`../kista-ui` 소비처 grep) |
 
 ### 조건부 관점
