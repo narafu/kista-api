@@ -748,7 +748,7 @@ class StrategyServiceTest {
 
         assertThatThrownBy(() -> strategyService.resume(STRATEGY_ID, USER_ID))
                 .isInstanceOf(IllegalStateException.class)
-                .hasMessageStartingWith("남은 원장($1,000.00)이 1주 가격($1,100.00)보다 작아");
+                .hasMessageStartingWith("다음 사이클 투자금($1,000.00)이 1주 가격($1,100.00)보다 작아");
         verify(strategyCycleStore, never()).save(any());
         verify(strategyStore, never()).save(any());
     }
@@ -783,7 +783,7 @@ class StrategyServiceTest {
 
         assertThatThrownBy(() -> strategyService.resume(STRATEGY_ID, USER_ID))
                 .isInstanceOf(IllegalStateException.class)
-                .hasMessage("남은 원장($12.34)이 1주 가격($60.00)보다 작아 재개할 수 없습니다. 전략을 삭제한 뒤 충분한 투자금으로 다시 등록해야 합니다.");
+                .hasMessage("다음 사이클 투자금($12.34)이 1주 가격($60.00)보다 작아 재개할 수 없습니다. 전략을 삭제한 뒤 충분한 투자금으로 다시 등록해야 합니다.");
         verify(strategyCycleStore, never()).save(any());
         verify(cyclePositionStore, never()).save(any());
         verify(strategyStore, never()).save(any());

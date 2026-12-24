@@ -8,7 +8,7 @@ import java.util.List;
 
 // 전략 행위 가능 여부 판정 — 응답 조립 시 이미 로드된 StrategyDetail만 쓴다(추가 조회 없음).
 // 불변식: allowed ∪ blocked = 종류가 지원하는 행위 전체, allowed ∩ blocked = ∅, 목록 순서는 enum 선언순.
-// 판정하지 않는 거절(조회가 더 필요): 마감 리포트 창(시드 수정·투자금 추가·인출), 보관 전 당일 접수 주문 마감 반영, 재개 시 남은 원장 < 1주 가격 — 서비스가 요청 시 거절한다
+// 판정하지 않는 거절(조회가 더 필요): 마감 리포트 창(시드 수정·투자금 추가·인출), 보관 전 당일 접수 주문 마감 반영, 재개 시 다음 사이클 투자금 < 1주 가격 — 서비스가 요청 시 거절한다
 public record StrategyActionJudgment(
         List<StrategyAction> allowed, // 지금 가능한 행위
         List<Blocked> blocked         // 지원하지만 지금 막힌 행위와 사유
