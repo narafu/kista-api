@@ -232,11 +232,11 @@ class CloseReportEquivalenceIT {
     // 기대값 읽는 법: ledger "s0 c{n}"은 전략의 n번째 사이클(시작일순), pos는 생성순 — 첫 행이 시드, 이후가 리포트 스냅샷. startDay/endDay는 오늘 기준 일수
     // 공통 시세: 전일 종가 20.00, 현재가 20.40, 확정 종가 20.20. 기본 체결: BUY 전량·SELL 절반(내림), 지정가는 주문가·MOC는 확정 종가
 
-    // 마감 알림(MarketCloseEvent + "장 마감" 푸시) — 활성 대상이 있는 날 reportClose 첫 실행이 1회 보낸다
+    // 마감 알림(MarketCloseEvent + "장 마감" 발송 요청) — 활성 대상이 있는 날 reportClose 첫 실행이 1회 보낸다
     private static final List<String> MARKET_CLOSE = List.of(
             "MarketCloseEvent MarketCloseEvent[userId=<id>]",
-            "UserPushNotificationRequestedEvent UserPushNotificationRequestedEvent[userId=<id>, title=장 마감");
-    private static final String REPORT_PUSH = "UserPushNotificationRequestedEvent UserPushNotificationRequestedEvent[userId=<id>, title=매매 결산";
+            "UserNotificationRequestedEvent UserNotificationRequestedEvent[userId=<id>, type=MARKET_ALERT, title=장 마감");
+    private static final String REPORT_PUSH = "UserNotificationRequestedEvent UserNotificationRequestedEvent[userId=<id>, type=TRADING_ALERT, title=매매 결산";
 
     // INFINITE 일반(시드: 예수금 8000·보유 100·평단 19.50, AT_OPEN 지정가 매도 25주 @23 선접수)의 옛 정상 경로 결과 — (b)도 같은 시드
     private static final List<String> INFINITE_LEDGER = List.of(
@@ -305,7 +305,7 @@ class CloseReportEquivalenceIT {
                         "NewCycleStartedEvent NewCycleStartedEvent[userId=<id>, accountId=<id>, accountNickname=동등성IT, strategyType=VR, ticker=TQQQ, initialDeposit=4802.00]",
                         "TradingReportReadyEvent bought=198.00 sold=0 legs=1",
                         REPORT_PUSH,
-                        "UserPushNotificationRequestedEvent UserPushNotificationRequestedEvent[userId=<id>, title=새 사이클 시작"));
+                        "UserNotificationRequestedEvent UserNotificationRequestedEvent[userId=<id>, type=CYCLE_ALERT, title=새 사이클 시작"));
     }
 
     // PRIVACY — 정상 기준표(BUY 10주 @19.80 + 잔량 SELL @21.50). 이 시드에서 계획 결과는 잔량 SELL 100주 1건, 절반 체결
@@ -388,13 +388,14 @@ class CloseReportEquivalenceIT {
                         "s0 c0 AT_CLOSE SELL LOC PRIVACY_SELL_01 price=21 qty=100 FILLED filled=100@21 submitted=true"),
                 with(MARKET_CLOSE,
                         "AppErrorRaisedEvent AppErrorRaisedEvent[errorType=RuntimeException, message=" + guard,
+                        "AdminNotificationRequestedEvent AdminNotificationRequestedEvent[error=true, message=" + guard + "]",
                         "TradingErrorEvent " + guard,
                         "CycleCompletedEvent CycleCompletedEvent[userId=<id>, accountId=<id>, accountNickname=동등성IT, strategyType=PRIVACY, ticker=SOXL, cycleRestart=CycleRestartPolicy[autoStart=true, reinvestPercent=0], manualCorrection=false]",
                         "NewCycleStartedEvent NewCycleStartedEvent[userId=<id>, accountId=<id>, accountNickname=동등성IT, strategyType=PRIVACY, ticker=SOXL, initialDeposit=7100.00]",
                         "TradingReportReadyEvent bought=0 sold=2100.00 legs=1",
                         REPORT_PUSH,
-                        "UserPushNotificationRequestedEvent UserPushNotificationRequestedEvent[userId=<id>, title=사이클 종료",
-                        "UserPushNotificationRequestedEvent UserPushNotificationRequestedEvent[userId=<id>, title=새 사이클 시작"));
+                        "UserNotificationRequestedEvent UserNotificationRequestedEvent[userId=<id>, type=CYCLE_ALERT, title=사이클 종료",
+                        "UserNotificationRequestedEvent UserNotificationRequestedEvent[userId=<id>, type=CYCLE_ALERT, title=새 사이클 시작"));
     }
 
     // (b) 확정 종가가 첫 조회에서 빠짐 — 1차 reportClose(예약 실행)는 그 종목을 보류로 반환하고 PLACED를 유지하며 보류 알림을 내지 않는다.
@@ -569,9 +570,10 @@ class CloseReportEquivalenceIT {
                 .map(o -> o.replaceAll(" (FILLED|PARTIALLY_FILLED) filled=\\S+ submitted=true", " PLANNED filled=null@null submitted=false")).toList();
         List<String> placementErrors = List.of(
                 "AppErrorRaisedEvent AppErrorRaisedEvent[errorType=RuntimeException, message=주입된 접수 실패",
+                "AdminNotificationRequestedEvent AdminNotificationRequestedEvent[error=true, message=주입된 접수 실패]",
                 "TradingErrorEvent 주입된 접수 실패",
                 "TradingProblemEvent 매매 오류 발생 [동등성IT SOXL 무한매수법] 증권사 접수 단계에서 오류가 발생했습니다. 관리자가 확인 중입니다.",
-                "UserPushNotificationRequestedEvent UserPushNotificationRequestedEvent[userId=<id>, title=매매 오류 발생");
+                "UserNotificationRequestedEvent UserNotificationRequestedEvent[userId=<id>, type=PROBLEM_ALERT, title=매매 오류 발생");
         assertOutcome(r, "DONE",
                 List.of(
                         "s0 status=ACTIVE reported=1",
@@ -674,8 +676,8 @@ class CloseReportEquivalenceIT {
             default -> event.toString();
         };
         body = body.replaceAll("[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}", "<id>").replace(today.toString(), "<today>");
-        // 푸시 본문은 리포트 이벤트와, 앱 오류 스택은 TradingErrorEvent 문구와 중복 — 앞부분만 남긴다
-        for (String tail : List.of(", body=", ", stackTrace=")) {
+        // 알림 본문은 리포트 이벤트와, 앱 오류 스택은 TradingErrorEvent 문구와 중복 — 앞부분만 남긴다
+        for (String tail : List.of(", html=", ", stackTrace=")) {
             int cut = body.indexOf(tail);
             if (cut >= 0) body = body.substring(0, cut);
         }

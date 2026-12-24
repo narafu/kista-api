@@ -17,7 +17,7 @@ import java.util.Map;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
-// 텔레그램 Bot API HTTP 전송 공통 유틸 — root notify·user(봇 등록 getMe)·trading-core notify가 공용으로 사용.
+// 텔레그램 Bot API HTTP 전송 공통 유틸 — 발송은 api.notify, 봇 등록 확인(getMe)은 user가 쓰고, 업무 모듈 알림 리스너는 본문 조립(html·escapeHtml)만 쓴다.
 // 발송은 best-effort다: 길이 제한·429 재시도·실패 집계를 여기서 맡고, 그래도 실패하면 로그와 카운터만 남기고 삼킨다
 @Slf4j
 @RequiredArgsConstructor

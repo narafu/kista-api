@@ -1,6 +1,5 @@
 package com.kista.api.user.application.service;
 
-import com.kista.api.notify.application.port.output.UserNotificationPort;
 import com.kista.api.support.DomainFixtures;
 import ch.qos.logback.classic.Logger;
 import ch.qos.logback.classic.spi.ILoggingEvent;
@@ -52,7 +51,6 @@ class UserServiceTest {
 
     @Mock UserPort userPort;
     @Mock UserCascadeDeleter userCascadeDeleter;
-    @Mock UserNotificationPort notificationPort;
     @Mock ApplicationEventPublisher eventPublisher;
     @Mock AdminBootstrapProperties bootstrapProps;
     @Mock KakaoOAuthAdapter kakaoOAuthAdapter;
@@ -131,7 +129,6 @@ class UserServiceTest {
         assertThat(result.status()).isEqualTo(UserStatus.PENDING);
         assertThat(result.id()).isEqualTo(uid);
         verify(eventPublisher).publishEvent(any(NewUserRegisteredEvent.class));
-        verify(notificationPort, never()).notifyNewUser(any()); // 직접 호출하지 않음
     }
 
     @Test
@@ -177,7 +174,6 @@ class UserServiceTest {
         verify(eventPublisher).publishEvent(any(UserReappliedEvent.class));
         verify(redisBlacklistAdapter).markClaimsChanged(userId, TokenConstants.REVOCATION_TTL);
         verify(eventPublisher, never()).publishEvent(any(UserApprovedEvent.class));
-        verify(notificationPort, never()).notifyNewUser(any());
     }
 
     @Test
@@ -251,7 +247,6 @@ class UserServiceTest {
         verify(userPort).save(argThat(u ->
                 u.status() == UserStatus.PENDING && u.lastReappliedAt() != null));
         verify(eventPublisher).publishEvent(any(UserReappliedEvent.class));
-        verify(notificationPort, never()).notifyNewUser(any());
     }
 
     @Test
@@ -315,7 +310,6 @@ class UserServiceTest {
         verify(userPort).save(argThat(u -> u.status() == UserStatus.ACTIVE));
         verify(eventPublisher).publishEvent(any(UserApprovedEvent.class));
         verify(redisBlacklistAdapter).markClaimsChanged(userId, TokenConstants.REVOCATION_TTL);
-        verify(notificationPort, never()).notifyApproved(any());
     }
 
     @Test
@@ -354,7 +348,6 @@ class UserServiceTest {
 
         verify(userPort).save(argThat(u -> u.status() == UserStatus.REJECTED));
         verify(eventPublisher).publishEvent(any(UserRejectedEvent.class));
-        verify(notificationPort, never()).notifyRejected(any());
     }
 
     @Test

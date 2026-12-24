@@ -1,7 +1,6 @@
 package com.kista.api.notify.adapter.out.gateway;
 
 import com.kista.shared.kernel.UserDeletedEvent;
-import com.kista.api.notify.application.port.output.NotifyPort;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.event.TransactionalEventListener;
@@ -11,10 +10,10 @@ import org.springframework.transaction.event.TransactionalEventListener;
 @RequiredArgsConstructor
 public class UserDeletedNotifier {
 
-    private final NotifyPort notifyPort;
+    private final TelegramAdapter telegramAdapter; // 관리자 봇
 
     @TransactionalEventListener(fallbackExecution = true)
     public void onUserDeleted(UserDeletedEvent event) {
-        notifyPort.notifyInfo("[userId=" + event.userId() + "] 사용자 cascade 삭제 완료");
+        telegramAdapter.notifyInfo("[userId=" + event.userId() + "] 사용자 cascade 삭제 완료");
     }
 }

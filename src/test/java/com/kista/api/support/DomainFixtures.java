@@ -1,6 +1,5 @@
 package com.kista.api.support;
 
-import com.kista.api.notify.domain.model.NotificationRecipient;
 import com.kista.api.user.domain.model.User;
 import com.kista.shared.kernel.NotificationChannel;
 
@@ -49,11 +48,5 @@ public final class DomainFixtures {
     // 텔레그램 설정된 사용자 — 알림 어댑터 테스트용 (botUsername은 null 고정)
     public static User telegramUser(UUID id, String botToken, String chatId) {
         return activeUser(id, NotificationChannel.TELEGRAM).withTelegram(botToken, chatId, null);
-    }
-
-    // User → NotificationRecipient 투영 — 알림 어댑터/리마인더의 변환과 동일 필드 매핑 (record 동등성으로 verify)
-    public static NotificationRecipient recipientOf(User user) {
-        return new NotificationRecipient(user.id(), user.notificationChannel(),
-                user.telegramBotToken(), user.telegramChatId());
     }
 }

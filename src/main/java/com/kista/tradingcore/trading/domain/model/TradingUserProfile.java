@@ -21,12 +21,6 @@ public record TradingUserProfile(
         this(userId, notificationPrefs, telegramBotToken, chatId, null);
     }
 
-    // 텔레그램으로 보낼 수 있는지 — 봇·chatId가 있고 알림 채널에 텔레그램이 포함될 때
-    public boolean telegramEnabled() {
-        return telegramBotToken != null && chatId != null
-                && (notificationChannel == null || notificationChannel.includesTelegram());
-    }
-
     // 미설정 시 기본 활성 — UserSettings.isNotificationEnabled()와 동일 규칙
     public boolean isNotificationEnabled(NotificationType type) {
         return notificationPrefs.getOrDefault(type, true);

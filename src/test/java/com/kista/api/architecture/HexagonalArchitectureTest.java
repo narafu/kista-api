@@ -86,8 +86,6 @@ class HexagonalArchitectureTest {
                     "stats·ops가 읽는 메서드만 공개 — 구현(StrategyStore)을 노출하지 않기 위해 유지"),
             Map.entry("com.kista.tradingcore.trading.application.port.output.CyclePositionPort",
                     "stats·ops가 읽는 메서드만 공개 — 구현(CyclePositionStore)을 노출하지 않기 위해 유지"),
-            Map.entry("com.kista.api.notify.application.port.output.NotifyPort",
-                    "ops가 주입 — 구현(TelegramAdapter)을 노출하지 않기 위해 유지"),
             Map.entry("com.kista.api.user.application.port.output.UserPort",
                     "finance·notify·ops가 주입 — 구현(UserPersistenceAdapter)을 노출하지 않기 위해 유지"),
             Map.entry("com.kista.api.user.application.port.output.UserSettingsPort",
@@ -327,7 +325,7 @@ class HexagonalArchitectureTest {
     @DisplayName("@Aspect는 저장소에 두지 않는다 — 포인트컷 문자열은 모듈 간 숨은 런타임 결합을 만든다")
     void no_aspects_in_codebase() {
         // 포인트컷 문자열은 Modulith(ApplicationModules.verify)·ArchUnit이 보지 못하는 모듈 간 런타임 결합을 만든다
-        // (옛 admin ErrorLogAspect가 notify.NotifyPort.notifyError를 문자열로 가로채던 사례) — 횡단 관심사는 이벤트 발행으로 푼다.
+        // (옛 admin ErrorLogAspect가 notify의 notifyError를 문자열로 가로채던 사례) — 횡단 관심사는 이벤트 발행으로 푼다.
         ArchRule rule = noClasses()
                 .that().resideInAPackage("com.kista..")
                 .should().beAnnotatedWith("org.aspectj.lang.annotation.Aspect");

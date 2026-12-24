@@ -1,179 +1,57 @@
 package com.kista.tradingcore.notify.adapter.out.gateway;
 
-import com.kista.tradingcore.trading.application.event.SeedShortageEvent;
-import com.kista.tradingcore.trading.application.event.TradingProblemEvent;
-import com.kista.shared.kernel.OrderDirection;
-import com.kista.tradingcore.trading.application.port.output.TradingUserProfilePort;
-import com.kista.tradingcore.trading.domain.model.TradingUserProfile;
+import com.kista.shared.kernel.AdminNotificationRequestedEvent;
 import com.kista.shared.kernel.StrategyTicker;
-import com.kista.tradingcore.trading.application.event.InsufficientBalanceEvent;
-import com.kista.tradingcore.trading.application.event.MarketCloseEvent;
 import com.kista.tradingcore.trading.application.event.MarketHolidayEvent;
-import com.kista.tradingcore.trading.application.event.MarketOpenEvent;
-import com.kista.tradingcore.trading.application.event.StrategyAutoPausedEvent;
+import com.kista.tradingcore.trading.application.event.SeedShortageEvent;
 import com.kista.tradingcore.trading.application.event.TradingErrorEvent;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.context.ApplicationEventPublisher;
 
 import java.math.BigDecimal;
-import java.util.Map;
-import java.util.Optional;
-import java.util.UUID;
 
-import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.Mockito.verify;
-import static org.mockito.Mockito.verifyNoInteractions;
-import static org.mockito.Mockito.when;
-import com.kista.shared.kernel.StrategyType;
+import static org.mockito.Mockito.verifyNoMoreInteractions;
 
-// trading이 발행하는 관리자/사용자 알림 이벤트가 TradingNotifyAdapter/TradingUserNotificationAdapter로 정확히 라우팅되는지 검증
+// 관리자 알림 — 사용자에게 가지 않고 관리자 요청 1건만 발행하는지 본다. 사용자 알림의 유형·문구는 NotificationMessageSnapshotTest가 고정한다
 @ExtendWith(MockitoExtension.class)
 class TradingAlertNotifierTest {
 
-    @Mock TradingNotifyAdapter notifyAdapter;
-    @Mock TradingUserNotificationAdapter userNotificationAdapter;
-    @Mock TradingUserProfilePort userProfilePort;
+    @Mock ApplicationEventPublisher publisher;
+    @InjectMocks TradingAlertNotifier notifier;
 
-    private final UUID userId = UUID.randomUUID();
-    private final UUID accountId = UUID.randomUUID();
-    private final String accountNickname = "테스트계좌";
-    private final TradingUserProfile profile = new TradingUserProfile(userId, Map.of(), "token", "chat");
-
-    private TradingAlertNotifier notifier() {
-        return new TradingAlertNotifier(notifyAdapter, userNotificationAdapter, userProfilePort);
+    private void assertAdminOnly(AdminNotificationRequestedEvent expected) {
+        verify(publisher).publishEvent(expected);
+        verifyNoMoreInteractions(publisher);
     }
 
     @Test
-    void onTradingError_관리자에게만_보낸다() {
-        notifier().onTradingError(new TradingErrorEvent("배치 오류"));
-
-        verify(notifyAdapter).notifyError(argThat(e -> "배치 오류".equals(e.getMessage())));
-        verifyNoInteractions(userNotificationAdapter);
+    void 매매_오류는_이스케이프하지_않은_원문을_오류로_요청한다() {
+        notifier.onTradingError(new TradingErrorEvent("배치 <오류>"));
+        assertAdminOnly(AdminNotificationRequestedEvent.error("배치 <오류>"));
     }
 
     @Test
-    void onTradingProblem_사용자에게만_보낸다() {
-        when(userProfilePort.findByUserId(userId)).thenReturn(Optional.of(profile));
-
-        notifier().onTradingProblem(new TradingProblemEvent(userId, "주문 건너뜀", "사유"));
-
-        verify(userNotificationAdapter).notifyProblem(profile, "주문 건너뜀", "사유");
-        verifyNoInteractions(notifyAdapter);
+    void 휴장일은_정보로_요청한다() {
+        notifier.onMarketHoliday(new MarketHolidayEvent());
+        assertAdminOnly(AdminNotificationRequestedEvent.info("오늘은 휴장일입니다. 매매를 건너뜁니다."));
     }
 
     @Test
-    void onSeedShortage_관리자에게만_보낸다() {
-        var event = new SeedShortageEvent(accountNickname, StrategyTicker.SOXL, new BigDecimal("100.00"), true);
-
-        notifier().onSeedShortage(event);
-
-        verify(notifyAdapter).notifySeedShortage(event);
-        verifyNoInteractions(userNotificationAdapter);
+    void 투자금_부족은_사이클을_시작한_경우를_알린다() {
+        notifier.onSeedShortage(new SeedShortageEvent("내 <계좌>", StrategyTicker.SOXL, new BigDecimal("1234.5"), true));
+        assertAdminOnly(AdminNotificationRequestedEvent.info(
+                "투자금 부족: [내 &lt;계좌&gt;] SOXL 다음 사이클 투자금 $1,234.50 — 최소 금액보다 적어 축소된 배수로 사이클을 시작했습니다."));
     }
 
     @Test
-    void onInsufficientBalance_userPath_callsUserNotificationPortWithStrategyType() {
-        when(userProfilePort.findByUserId(userId)).thenReturn(Optional.of(profile));
-
-        notifier().onInsufficientBalance(
-                new InsufficientBalanceEvent(userId, accountId, accountNickname, StrategyTicker.SOXL, StrategyType.INFINITE, 0, false, OrderDirection.BUY));
-
-        verify(userNotificationAdapter).notifyInsufficientBalance(profile, accountNickname, StrategyType.INFINITE, StrategyTicker.SOXL, 0, false, OrderDirection.BUY);
-        verifyNoInteractions(notifyAdapter);
-    }
-
-    @Test
-    void onInsufficientBalance_userPath_forwardsFailedCountAndPartialFlag() {
-        when(userProfilePort.findByUserId(userId)).thenReturn(Optional.of(profile));
-
-        notifier().onInsufficientBalance(
-                new InsufficientBalanceEvent(userId, accountId, accountNickname, StrategyTicker.SOXL, StrategyType.INFINITE, 2, true, OrderDirection.BUY));
-
-        verify(userNotificationAdapter).notifyInsufficientBalance(profile, accountNickname, StrategyType.INFINITE, StrategyTicker.SOXL, 2, true, OrderDirection.BUY);
-    }
-
-    @Test
-    void onInsufficientBalance_userPath_forwardsSellDirection() {
-        when(userProfilePort.findByUserId(userId)).thenReturn(Optional.of(profile));
-
-        notifier().onInsufficientBalance(
-                new InsufficientBalanceEvent(userId, accountId, accountNickname, StrategyTicker.SOXL, StrategyType.INFINITE, 1, false, OrderDirection.SELL));
-
-        verify(userNotificationAdapter).notifyInsufficientBalance(profile, accountNickname, StrategyType.INFINITE, StrategyTicker.SOXL, 1, false, OrderDirection.SELL);
-    }
-
-    @Test
-    void onStrategyAutoPaused_notifies_user_only() {
-        when(userProfilePort.findByUserId(userId)).thenReturn(Optional.of(profile));
-        BigDecimal seed = new BigDecimal("12.34");
-        BigDecimal price = new BigDecimal("60.00");
-
-        notifier().onStrategyAutoPaused(new StrategyAutoPausedEvent(
-                userId, accountId, "메인", StrategyType.INFINITE, StrategyTicker.SOXL, seed, price, true));
-
-        verify(userNotificationAdapter).notifyStrategyAutoPaused(profile, "메인", StrategyType.INFINITE, StrategyTicker.SOXL, seed, price, true);
-        verifyNoInteractions(notifyAdapter);
-    }
-
-    @Test
-    void onCycleRotationFailed_notifies_user_only() {
-        when(userProfilePort.findByUserId(userId)).thenReturn(Optional.of(profile));
-
-        notifier().onCycleRotationFailed(new com.kista.tradingcore.trading.application.event.CycleRotationFailedEvent(
-                userId, accountId, "메인", StrategyType.INFINITE, StrategyTicker.SOXL));
-
-        verify(userNotificationAdapter).notifyCycleRotationFailed(profile, "메인", StrategyType.INFINITE, StrategyTicker.SOXL);
-        verifyNoInteractions(notifyAdapter);
-    }
-
-    @Test
-    void onMarketHoliday_callsNotifyPort() {
-        notifier().onMarketHoliday(new MarketHolidayEvent());
-
-        verify(notifyAdapter).notifyMarketClosed();
-    }
-
-    @Test
-    void onMarketOpen_callsUserNotificationPort() {
-        when(userProfilePort.findByUserId(userId)).thenReturn(Optional.of(profile));
-
-        notifier().onMarketOpen(new MarketOpenEvent(userId));
-
-        verify(userNotificationAdapter).notifyMarketOpen(profile);
-    }
-
-    @Test
-    void onMarketClose_callsUserNotificationPort() {
-        when(userProfilePort.findByUserId(userId)).thenReturn(Optional.of(profile));
-
-        notifier().onMarketClose(new MarketCloseEvent(userId));
-
-        verify(userNotificationAdapter).notifyMarketClose(profile);
-    }
-
-    @Test
-    void onDcaRoundSkipped_userPath_callsUserNotificationPort() {
-        when(userProfilePort.findByUserId(userId)).thenReturn(Optional.of(profile));
-        var event = new com.kista.tradingcore.trading.application.event.DcaRoundSkippedEvent(
-                userId, accountNickname, StrategyTicker.UPRO,
-                2, com.kista.shared.kernel.OrderDirection.BUY, java.time.LocalDate.of(2026, 10, 14),
-                com.kista.shared.kernel.DcaSkipReason.BELOW_ONE_SHARE, "x");
-
-        notifier().onDcaRoundSkipped(event);
-
-        verify(userNotificationAdapter).notifyDcaRoundSkipped(profile, event);
-    }
-
-    @Test
-    void onPreOpenShortageWarning_userPath_callsUserNotificationPort() {
-        when(userProfilePort.findByUserId(userId)).thenReturn(Optional.of(profile));
-        var event = new com.kista.tradingcore.trading.application.event.PreOpenShortageWarningEvent(
-                userId, accountNickname, java.time.LocalDate.of(2026, 12, 15), java.util.List.of());
-
-        notifier().onPreOpenShortageWarning(event);
-
-        verify(userNotificationAdapter).notifyPreOpenShortage(profile, event);
+    void 투자금_부족은_멈춘_경우를_구분한다() {
+        notifier.onSeedShortage(new SeedShortageEvent("내 <계좌>", StrategyTicker.SOXL, new BigDecimal("12.34"), false));
+        assertAdminOnly(AdminNotificationRequestedEvent.info(
+                "투자금 부족: [내 &lt;계좌&gt;] SOXL 다음 사이클 투자금 $12.34 — 1주도 살 수 없어 새 사이클을 열지 않고 전략을 일시정지했습니다."));
     }
 }

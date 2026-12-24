@@ -180,25 +180,24 @@ flowchart TB
 
 ## L1.5 role 간 통신
 
-한 애플리케이션이라 사용자 이벤트(`UserDeletedEvent`)·체결 푸시 요청(`UserPushNotificationRequestedEvent`)·오류 보고(`AppErrorRaisedEvent`)는 모듈 리스너가 직접 받는다(`public.event_publication` 또는 동기 `@EventListener`). root는 trading-core 빈을 직접 호출하고(내부 HTTP 없음), Redis는 `trade.event` Pub/Sub만 web·worker 사이 전달용으로 남는다.
+한 애플리케이션이라 사용자 이벤트(`UserDeletedEvent`)·알림 발송 요청(`UserNotificationRequestedEvent`·`AdminNotificationRequestedEvent`)·오류 보고(`AppErrorRaisedEvent`)는 모듈 리스너가 직접 받는다(`public.event_publication` 또는 동기 `@EventListener`). root는 trading-core 빈을 직접 호출하고(내부 HTTP 없음), Redis는 `trade.event` Pub/Sub만 web·worker 사이 전달용으로 남는다.
 
 ```mermaid
 flowchart LR
     subgraph root["web 쪽 (kista-web)"]
         rUser["user<br/>UserDeletedEvent 발행<br/>TradingUserProfileService(포트 구현)"]
         rAdmin["ops<br/>AppErrorRaisedListener"]
-        rNotify["notify<br/>PushNotificationRequestedListener<br/>RedisTradeEventSubscriber → SSE"]
+        rNotify["notify<br/>UserChannelNotifier · TelegramAdapter<br/>RedisTradeEventSubscriber → SSE"]
     end
 
     subgraph tc["worker 쪽 (kista-worker)"]
         tUser["trading<br/>TradingUserCascadeListener<br/>TradingUserProfilePort 호출"]
-        tErr["tradingcore.notify<br/>TradingNotifyAdapter → AppErrorRaisedEvent"]
-        tNotify["tradingcore.notify<br/>TradingUserNotificationAdapter<br/>RedisTradeEventPublisher"]
+        tNotify["tradingcore.notify<br/>매매 알림 리스너 6종<br/>RedisTradeEventPublisher"]
     end
 
     rUser -.->|"이벤트(같은 컨텍스트 · EPR)"| tUser
-    tErr -.->|"이벤트(같은 컨텍스트)"| rAdmin
-    tNotify -.->|"UserPushNotificationRequestedEvent(같은 프로세스 · 동기)"| rNotify
+    rNotify -.->|"AppErrorRaisedEvent(같은 프로세스 · 동기)"| rAdmin
+    tNotify -.->|"User·AdminNotificationRequestedEvent(같은 프로세스 · 동기)"| rNotify
     tNotify -->|"Pub/Sub trade.event"| rNotify
 ```
 

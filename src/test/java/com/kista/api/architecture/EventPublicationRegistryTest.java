@@ -2,6 +2,7 @@ package com.kista.api.architecture;
 
 import com.kista.api.ops.adapter.out.persistence.audit.AuditLogStore;
 import com.kista.api.user.application.event.UserSeedPromotedEvent;
+import com.kista.api.user.application.port.output.UserPort;
 import com.kista.shared.kernel.StrategyTicker;
 import com.kista.shared.kernel.StrategyType;
 import org.springframework.modulith.events.core.Staleness;
@@ -14,7 +15,7 @@ import com.kista.shared.platform.telegram.TelegramHttpClient;
 import com.kista.tradingcore.privacy.application.event.PrivacyAlertRaisedEvent;
 import com.kista.tradingcore.trading.domain.model.CycleRestartPolicy;
 import com.kista.tradingcore.trading.application.event.CycleCompletedEvent;
-import com.kista.tradingcore.trading.application.port.output.TradingUserProfilePort;
+import com.kista.tradingcore.trading.application.event.MarketOpenEvent;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.parallel.Execution;
 import org.junit.jupiter.api.parallel.ExecutionMode;
@@ -30,6 +31,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.contains;
@@ -38,6 +40,7 @@ import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
 
 // EPR(event_publication)에 행을 남기는 리스너와 남기지 않는 리스너의 실제 동작을 고정한다.
 // @DurableEventListener는 실패하면 미완료 행이 남아 재제출로 완료되고, 알림 리스너는 실패해도 행이 없어 재기동 때 옛 알림이 다시 가지 않는다.
@@ -55,7 +58,7 @@ class EventPublicationRegistryTest {
     @Autowired Staleness staleness; // spring.modulith.events.staleness 설정값
     @MockitoBean TelegramHttpClient telegramHttpClient;
     @MockitoBean AuditLogStore auditLogStore; // UserSeedPromotedAuditListener(durable)의 실패를 만든다
-    @MockitoBean TradingUserProfilePort userProfilePort; // 수신자 없음 — CycleLifecycleNotifier 실행 여부만 본다
+    @MockitoBean UserPort userPort; // 수신자 없음 — 알림 리스너가 발송 요청까지 갔는지만 본다
 
     @Test
     void durable_리스너가_실패하면_미완료_행이_남고_재제출로_완료된다() {
@@ -94,7 +97,19 @@ class EventPublicationRegistryTest {
 
         eventPublisher.publishEvent(event);
 
-        verify(userProfilePort).findByUserId(userId); // 리스너가 수신자를 조회했다 = 실행됐다
+        verify(userPort).findById(userId); // 리스너가 수신자를 조회했다 = 실행됐다
+        assertThat(rows(userId.toString())).isZero();
+    }
+
+    // 발송 통로가 수신자 조회 실패를 삼키지 않으면 트랜잭션 밖 발행자(매매 배치)로 예외가 올라온다
+    @Test
+    void 수신자_조회가_실패해도_발행자에게_예외가_번지지_않는다() {
+        UUID userId = UUID.randomUUID();
+        when(userPort.findById(userId)).thenThrow(new RuntimeException("강제 실패"));
+
+        assertThatCode(() -> eventPublisher.publishEvent(new MarketOpenEvent(userId))).doesNotThrowAnyException();
+
+        verify(userPort).findById(userId);
         assertThat(rows(userId.toString())).isZero();
     }
 
@@ -109,13 +124,13 @@ class EventPublicationRegistryTest {
             eventPublisher.publishEvent(event);
             status.setRollbackOnly();
         });
-        verify(userProfilePort, never()).findByUserId(userId);
+        verify(userPort, never()).findById(userId);
 
         transactionTemplate.executeWithoutResult(_ -> {
             eventPublisher.publishEvent(event);
-            verify(userProfilePort, never()).findByUserId(userId); // 커밋 전에는 실행되지 않는다
+            verify(userPort, never()).findById(userId); // 커밋 전에는 실행되지 않는다
         });
-        verify(userProfilePort).findByUserId(userId);
+        verify(userPort).findById(userId);
     }
 
     // event_publication은 전역 테이블이라 이 테스트가 만든 고유값이 든 행만 센다

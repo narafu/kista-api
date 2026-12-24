@@ -69,7 +69,6 @@ class AppErrorRaisedListenerTest {
     void 알려진_발행_지점_이름은_실제_클래스와_같다() throws ClassNotFoundException {
         List<String> actual = List.of(
                 Class.forName("com.kista.api.notify.adapter.out.gateway.TelegramAdapter").getSimpleName(),
-                Class.forName("com.kista.tradingcore.notify.adapter.out.gateway.TradingNotifyAdapter").getSimpleName(),
                 Class.forName("com.kista.api.app.ApiExceptionReporter").getSimpleName());
 
         assertThat(AppErrorRaisedListener.KNOWN_CALLERS).containsExactlyInAnyOrderElementsOf(actual);

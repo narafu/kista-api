@@ -1,12 +1,13 @@
 package com.kista.api.ops.adapter.in.web;
 
-import com.kista.api.notify.application.port.output.NotifyPort;
+import com.kista.shared.kernel.AdminNotificationRequestedEvent;
 import com.kista.api.ops.adapter.in.web.dto.ClientErrorLogRequest;
 import com.kista.api.ops.adapter.out.persistence.audit.AppErrorLogStore;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -22,12 +23,12 @@ import java.time.Clock;
 public class ClientErrorLogController {
 
     private final AppErrorLogStore appErrorLogStore; // 오류 로그 저장 포트
-    private final NotifyPort notifyPort;           // 하루 한도 도달 관리자 알림
+    private final ApplicationEventPublisher eventPublisher; // 하루 한도 도달 관리자 알림
     private final ClientErrorLogLimiter limiter;   // 저장 건수 한도
 
-    public ClientErrorLogController(AppErrorLogStore appErrorLogStore, NotifyPort notifyPort, Clock clock) {
+    public ClientErrorLogController(AppErrorLogStore appErrorLogStore, ApplicationEventPublisher eventPublisher, Clock clock) {
         this.appErrorLogStore = appErrorLogStore;
-        this.notifyPort = notifyPort;
+        this.eventPublisher = eventPublisher;
         this.limiter = new ClientErrorLogLimiter(clock);
     }
 
@@ -41,7 +42,7 @@ public class ClientErrorLogController {
         ClientErrorLogLimiter.Decision decision = limiter.tryAcquire();
         // 발송은 한도 판정 잠금 밖에서 한다 — 텔레그램 응답이 늦어도 다른 리포트를 막지 않는다
         if (decision == ClientErrorLogLimiter.Decision.DROP_AND_ALERT) {
-            notifyPort.notifyError(new IllegalStateException(
+            eventPublisher.publishEvent(AdminNotificationRequestedEvent.error(
                     "화면 오류 리포트가 하루 저장 한도에 도달했습니다. 오늘 자정(KST)까지 새 리포트를 저장하지 않습니다."));
         }
         if (decision != ClientErrorLogLimiter.Decision.SAVE) return;

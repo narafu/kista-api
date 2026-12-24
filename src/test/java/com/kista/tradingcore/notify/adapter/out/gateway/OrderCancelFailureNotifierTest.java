@@ -1,11 +1,13 @@
 package com.kista.tradingcore.notify.adapter.out.gateway;
 
+import com.kista.shared.kernel.AdminNotificationRequestedEvent;
 import com.kista.tradingcore.trading.application.event.OrderCancelFailedEvent;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.transaction.event.TransactionalEventListener;
 
 import java.util.UUID;
@@ -16,19 +18,20 @@ import static org.mockito.Mockito.verify;
 @ExtendWith(MockitoExtension.class)
 class OrderCancelFailureNotifierTest {
 
-    @Mock TradingNotifyAdapter notifyAdapter;
+    @Mock ApplicationEventPublisher publisher;
 
     @Test
-    void onOrderCancelFailed_forwardsSummaryToNotifyPort() {
-        OrderCancelFailureNotifier notifier = new OrderCancelFailureNotifier(notifyAdapter);
+    void onOrderCancelFailed_요약을_관리자_오류로_요청한다() {
+        OrderCancelFailureNotifier notifier = new OrderCancelFailureNotifier(publisher);
         UUID strategyId = UUID.randomUUID();
         OrderCancelFailedEvent event = new OrderCancelFailedEvent(strategyId, 2, "orderId=a: 오류1; orderId=b: 오류2");
 
         notifier.onOrderCancelFailed(event);
 
-        ArgumentCaptor<Exception> captor = ArgumentCaptor.forClass(Exception.class);
-        verify(notifyAdapter).notifyError(captor.capture());
-        assertThat(captor.getValue().getMessage())
+        ArgumentCaptor<AdminNotificationRequestedEvent> captor = ArgumentCaptor.forClass(AdminNotificationRequestedEvent.class);
+        verify(publisher).publishEvent(captor.capture());
+        assertThat(captor.getValue().error()).isTrue();
+        assertThat(captor.getValue().message())
                 .contains(strategyId.toString())
                 .contains("2건")
                 .contains("orderId=a: 오류1");

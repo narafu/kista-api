@@ -1,6 +1,6 @@
 package com.kista.api.app;
 
-import com.kista.api.notify.application.port.output.NotifyPort;
+import com.kista.shared.platform.telegram.TelegramHttpClient;
 import com.kista.api.user.adapter.in.web.security.JwtIssuerService;
 import com.kista.api.user.application.event.UserSessionsEndedEvent;
 import com.kista.api.user.application.service.TokenService;
@@ -49,7 +49,7 @@ class SessionEndClosesTradeStreamIT {
     @Autowired ApplicationEventPublisher eventPublisher;
     @Autowired TransactionTemplate transactionTemplate;
     @Autowired JdbcTemplate jdbcTemplate;
-    @MockitoBean NotifyPort notifyPort; // 탈퇴 완료 관리자 텔레그램 차단
+    @MockitoBean TelegramHttpClient telegramHttpClient; // 탈퇴 완료 관리자 텔레그램 차단
 
     private final HttpClient http = HttpClient.newHttpClient();
     private final UUID userId = UUID.randomUUID();
