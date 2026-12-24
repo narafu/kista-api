@@ -186,6 +186,11 @@ public class AccountService {
         accountPort.deleteByUserId(userId);
     }
 
+    // 탈퇴 30일 뒤 — 지운 계좌의 별칭을 비식별화한다 (호출자 트랜잭션 합류)
+    public void anonymizeDeletedByUserId(UUID userId) {
+        accountPort.anonymizeDeletedByUserId(userId);
+    }
+
     @Transactional(readOnly = true)
     public List<Account> listByUser(UUID userId) {
         return accountPort.findByUserId(userId);

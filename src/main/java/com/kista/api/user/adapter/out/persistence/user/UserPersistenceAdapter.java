@@ -20,6 +20,8 @@ import com.kista.api.user.domain.model.UserStatus;
 @RequiredArgsConstructor(access = AccessLevel.PACKAGE)
 public class UserPersistenceAdapter implements UserPort {
 
+    private static final String ANONYMIZED_PREFIX = "deleted:"; // 비식별화한 kakao_id 접두사 — 카카오 ID는 숫자라 겹치지 않는다
+
     private final UserJpaRepository jpaRepository;
     private final Clock clock; // 현재 시각 기준 — 테스트에서 Clock.fixed 주입
 
@@ -66,5 +68,15 @@ public class UserPersistenceAdapter implements UserPort {
     @Override
     public void delete(UUID id) {
         jpaRepository.softDeleteById(id, Instant.now(clock));
+    }
+
+    @Override
+    public List<UUID> findWithdrawnBefore(Instant before) {
+        return jpaRepository.findWithdrawnBefore(before, ANONYMIZED_PREFIX + "%");
+    }
+
+    @Override
+    public boolean anonymizeWithdrawn(UUID id) {
+        return jpaRepository.anonymizeWithdrawn(id, ANONYMIZED_PREFIX + id) > 0;
     }
 }

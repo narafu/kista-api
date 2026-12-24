@@ -52,4 +52,8 @@ interface FinanceMonthlyClosingJpaRepository extends JpaRepository<FinanceMonthl
                           updated_at = now()
             """, nativeQuery = true)
     void upsertPersonal(@Param("id") UUID id, @Param("userId") UUID userId, @Param("month") String month, @Param("completed") boolean completed);
+
+    @Modifying
+    @Query(nativeQuery = true, value = "DELETE FROM finance.finance_monthly_closings WHERE user_id = :userId AND group_id IS NULL")
+    void deletePersonalByUserId(@Param("userId") UUID userId);
 }

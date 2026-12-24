@@ -134,4 +134,9 @@ public class AccountPersistenceAdapter implements AccountPort {
                 e.getApiKeyExpiresAt()
         );
     }
+
+    @Override
+    public void anonymizeDeletedByUserId(UUID userId) {
+        jpaRepository.renameDeletedByUserId(userId, "삭제된 계좌"); // nickname은 NOT NULL
+    }
 }

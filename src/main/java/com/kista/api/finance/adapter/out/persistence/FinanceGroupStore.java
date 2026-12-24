@@ -156,4 +156,9 @@ public class FinanceGroupStore {
         } while (deleted > 0);
         return total;
     }
+
+    // 탈퇴 30일 뒤 — 그 사람이 보내거나 받은 초대 하드 삭제
+    public void deleteInvitationsByUserId(UUID userId) {
+        invitationJpaRepository.deleteByUserId(userId);
+    }
 }

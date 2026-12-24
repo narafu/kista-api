@@ -124,4 +124,13 @@ public class FinanceCategoryStore {
             throw new FinanceCategory.DuplicateNameException(moved.name());
         }
     }
+
+    // 탈퇴 30일 뒤 — 그 사람이 만들었고 이미 소프트 삭제된 카테고리를 하위부터 하드 삭제한다.
+    // 다른 사람의 기록·예산·하위 카테고리가 참조하면 남긴다. 반환: 남긴 카테고리 수
+    public int purgeByUserId(UUID userId) {
+        while (jpaRepository.purgeUnreferencedByUserId(userId) > 0) {
+            // 한 번에 가장 아래 단계만 지워진다
+        }
+        return jpaRepository.countDeletedByUserId(userId);
+    }
 }

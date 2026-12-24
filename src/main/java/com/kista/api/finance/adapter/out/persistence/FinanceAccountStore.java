@@ -109,4 +109,11 @@ public class FinanceAccountStore {
     public void softDeleteByUserId(UUID userId) {
         jpaRepository.softDeleteByUserId(userId, Instant.now(clock));
     }
+
+    // 탈퇴 30일 뒤 — 그 사람이 만들었고 이미 소프트 삭제된 계좌를 하드 삭제한다. 다른 사람의 자산 기록이 참조하는 계좌는
+    // 계좌번호·명의·메모만 비우고 남긴다. 반환: 남긴 계좌 수
+    public int purgeByUserId(UUID userId) {
+        jpaRepository.purgeByUserId(userId);
+        return jpaRepository.anonymizeRemaining(userId);
+    }
 }

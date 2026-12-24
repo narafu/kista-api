@@ -52,4 +52,9 @@ public class MonthlyClosingStore {
         return groupClosed || userId != null && jpaRepository.findByUserIdAndGroupIdIsNullAndMonth(userId, month)
                 .map(FinanceMonthlyClosingEntity::toDomain).map(MonthlyClosing::completed).orElse(false);
     }
+
+    // 탈퇴 30일 뒤 — 개인 마감 행만(그룹 마감은 남은 그룹원의 장부다)
+    public void deletePersonalByUserId(UUID userId) {
+        jpaRepository.deletePersonalByUserId(userId);
+    }
 }

@@ -72,4 +72,9 @@ public class AssetSnapshotStore {
     public void softDeleteByUserId(UUID userId) {
         jpaRepository.softDeleteByUserId(userId, Instant.now(clock));
     }
+
+    // 탈퇴 30일 뒤 — 그 사람이 입력했고 이미 소프트 삭제된 행만 하드 삭제
+    public void purgeByUserId(UUID userId) {
+        jpaRepository.purgeByUserId(userId);
+    }
 }

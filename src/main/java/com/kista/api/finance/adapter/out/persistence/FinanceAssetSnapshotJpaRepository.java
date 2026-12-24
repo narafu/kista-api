@@ -48,4 +48,9 @@ interface FinanceAssetSnapshotJpaRepository extends JpaRepository<FinanceAssetSn
     @Modifying
     @Query("UPDATE FinanceAssetSnapshotEntity s SET s.deletedAt = :now WHERE s.userId = :userId AND s.deletedAt IS NULL")
     void softDeleteByUserId(@Param("userId") UUID userId, @Param("now") Instant now);
+
+    // 탈퇴 사용자가 입력한 소프트 삭제 행을 하드 삭제한다
+    @Modifying
+    @Query(nativeQuery = true, value = "DELETE FROM finance.finance_asset_snapshots WHERE user_id = :userId AND deleted_at IS NOT NULL")
+    void purgeByUserId(@Param("userId") UUID userId);
 }

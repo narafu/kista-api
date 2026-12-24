@@ -27,4 +27,9 @@ interface AccountJpaRepository extends JpaRepository<AccountEntity, UUID> {
     @Modifying
     @Query("UPDATE AccountEntity a SET a.deletedAt = :now, a.accountNo = NULL, a.appKey = NULL, a.secretKey = NULL, a.accountNoHash = NULL WHERE a.userId = :userId AND a.deletedAt IS NULL")
     void softDeleteByUserId(@Param("userId") UUID userId, @Param("now") Instant now);
+
+    // 지운 행은 @SQLRestriction에 가려져 네이티브로 고친다
+    @Modifying
+    @Query(nativeQuery = true, value = "UPDATE trading.accounts SET nickname = :nickname WHERE user_id = :userId AND deleted_at IS NOT NULL")
+    void renameDeletedByUserId(@Param("userId") UUID userId, @Param("nickname") String nickname);
 }

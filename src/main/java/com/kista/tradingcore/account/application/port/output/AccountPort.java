@@ -33,4 +33,6 @@ public interface AccountPort {
     long countAll(); // 전체 계좌 수 (대시보드 통계용)
     List<Account> findAll(); // 전체 계좌 목록 (스케줄러·배치용)
     List<Account> findPage(AccountPageQuery query); // 관리자 목록 keyset 조회 — created_at DESC, id DESC
+
+    void anonymizeDeletedByUserId(UUID userId); // 탈퇴 30일 뒤 — 소프트 삭제된 계좌의 별칭을 고정 문구로 바꾼다(행과 원장은 보존)
 }
