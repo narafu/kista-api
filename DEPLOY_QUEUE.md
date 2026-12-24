@@ -2,7 +2,7 @@
 
 **목적: 각 PC가 자기 PC에서 한 작업을 직접 배포하되, 서로 충돌하지 않게 한다.**
 
-- 마지막 갱신: 2026-12-24 (아이맥, #11-1, #29-1 추가)
+- 마지막 갱신: 2026-12-24 (아이맥, #6-5 추가)
 - 운영(origin/main): f6ffae171
 - 모든 PC가 함께 고치는 문서다. 자기 PC가 맡은 배포는 3절에 직접 추가하고 갱신한다.
 - 공개 저장소다. 계좌, 전략 ID, 보유 수량, 운영 조회 결과, 고치지 않은 결함의 자세한 내용은 적지 않는다.
@@ -80,6 +80,7 @@ ui 일정: kista-ui 저장소에서 같은 명령을 실행한다.
 | 6 | 12-26(토) 10:17 | 아이맥 | 예정 | duet/fix/stats-performance-review (39acf9919), duet/test/07-t4-stats-asserts (27d1e2658), duet/test/07-t2-strategy-service-test (81d729ee3) | 03을 품고 있다. 조회 쪽 변경이라 미국 세션을 기다리지 않는다. duet/refactor/13-u4-daily-cycle-book을 포함한다. 짝 ui(ui #2)가 있다. 테스트 전용 27d1e2658과 81d729ee3을 함께 넣는다(슬롯 deploy/1226-stats). |
 | 6-3 | 12-26(토) 10:17 | 아이맥 | 예정 | refactor/01-c-finance-ports (ab4b6c190) | 가계부의 마지막 단일 구현 포트 FinanceMemberPort를 지운다. #6-0 위에 쌓여 있다. #6과 한 번에 push한다(슬롯 deploy/1226-stats). 동작 변경, 마이그레이션, 스펙 변경, 짝 ui가 없다. 고유 커밋은 9c313e9e5, ab4b6c190이다. |
 | 6-4 | 12-26(토) 10:17 | 아이맥 | 예정 | feat/calendar-change-alert (1a3989ddb) | 이미 저장된 오늘 이후 날짜의 휴장 여부나 개장·마감 시각이 바뀌면 관리자에게 알린다. #4 위에 쌓여 있다. #6과 한 번에 push한다(슬롯 deploy/1226-stats). 매매 계산, 마이그레이션, 스펙 변경, 짝 ui가 없다. 고유 커밋은 b7a42e6ba, 1a3989ddb다. |
+| 6-5 | 12-26(토) 10:17 | 아이맥 | 예정 | docs/07-t8-testing-rules (58c5b42ae) | 테스트를 어디에 쓸지 정한 문서다. 문서 3개만 바뀐다. #6-4 위에 쌓여 있어 #6과 한 번에 push한다(슬롯 deploy/1226-stats). 고유 커밋은 58c5b42ae 하나다. |
 | 8 | 12-26(토) 12:17 | 아이맥 | 예정 | duet/fix/backtest-findings (8f1655c26), duet/refactor/backtest-query-object (924dcb325) | 03을 품고 있다. 주문 계산을 바꾸지 않는다. duet/refactor/backtest-engine-tidy를 포함한다. 짝 ui(ui #4, #4-1, #5)가 있다. 슬롯 deploy/1226-bt. |
 | 19 | 12-26(토) 13:47 | 아이맥 | 예정 | duet/refactor/13-u7-runtime-settings (a0a00324d) | root V17을 쓴다. **V16(#18)이 먼저 적용돼야 한다.** #2를 품고 있고, 03 비교 슬롯에 충돌을 넣지 않으려고 #5 뒤에 낸다. 스펙은 타입 이름만 바뀐다. **배포 때부터 12-29 아침 관찰이 끝날 때까지 관리자 설정을 저장하지 않는다.** 슬롯 deploy/1226-settings. |
 | 14-1 | 12-27(일) 10:17 | 아이맥 | 예정 | duet/fix/secret-storage (0b91076e9, 아이맥 로컬. 최신 main과 합쳐 deploy/1227-secret으로 push한다) | 비밀값 보관 보강. 매매와 무관하고 마이그레이션, 스펙 변경, 짝 ui가 없다. R7 뒤보다 앞이 충돌이 적다. 단독으로 낸다. |
@@ -167,6 +168,7 @@ ui 일정: kista-ui 저장소에서 같은 명령을 실행한다.
 - **#25와 #6-0:** 가계부 포트 6개와 FinanceUserDataEraseService, modules/api/finance.md. 새 코드를 `*Store`로 맞춘다. #20~#24처럼 고유 커밋만 옮긴다.
 - **#6-3과 앞선 배포:** modules/api/finance.md, modules/api/user.md, FinanceCategoryService와 테스트, FinanceOwnershipTest. 새 코드가 FinanceMemberPort를 쓰면 FinanceMemberAdapter로 바꾼다. #19, #29는 single-impl-interfaces.txt와 PENDING_REMOVAL_CEILING을 남은 줄 수에 맞춘다.
 - **#6-4와 #4-1:** modules/api/notify.md의 리스너 수를 8종으로 맞춘다. #7-1과는 modules/tradingcore/notify.md가 충돌한다. #29는 캘린더 갱신을 서비스로 옮기므로 알림 발행(MarketCalendarStore)이 남는지 확인한다.
+- **#6-5와 #29:** testing.md 한 줄. #6-5의 문장을 두고 OrderPersistenceAdapterDbTest만 OrderStoreDbTest로 바꾼다. 항상 읽는 문서의 합계가 한도(26,000바이트)에 가까우니 #6-5 뒤의 슬롯은 push 전에 check-doc-budget.sh를 돌린다.
 - **#29-1과 #15-3:** TossHttpClient.java. #15-3의 변경을 살리고 TokenCoordinator.RecoveredToken을 RecoveredToken으로 바꾼다. #29-1까지 합치면 single-impl-interfaces.txt는 0줄이어야 한다.
 - **#27-1과 #6-0:** 가계부 계좌 포트와 어댑터, modules/api/finance.md. 새 코드를 `FinanceAccountStore`로 맞춘다. #26~#29와는 시험 병합에서 충돌이 없었지만(12-24) #29가 포트를 지우므로 컴파일을 확인한다.
 - **#30과 #29:** KakaoOAuthPort, KakaoUserInfo, UserServiceTest. #29가 `KakaoUserInfo`를 user/domain/model로 옮기므로 옮긴 파일에서도 email을 지운다.
