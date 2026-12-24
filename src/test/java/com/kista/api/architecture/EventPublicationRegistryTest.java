@@ -82,7 +82,7 @@ class EventPublicationRegistryTest {
     void 트랜잭션_밖에서_발행한_알림은_즉시_실행되고_행을_남기지_않는다() {
         UUID userId = UUID.randomUUID();
         CycleCompletedEvent event = new CycleCompletedEvent(userId, UUID.randomUUID(), "계좌",
-                StrategyType.PRIVACY, StrategyTicker.SOXL, CycleRestartPolicy.STOP);
+                StrategyType.PRIVACY, StrategyTicker.SOXL, CycleRestartPolicy.STOP, false);
 
         eventPublisher.publishEvent(event);
 
@@ -95,7 +95,7 @@ class EventPublicationRegistryTest {
     void 트랜잭션_안에서_발행한_사이클_종료_알림은_커밋_뒤_한_번만_실행된다() {
         UUID userId = UUID.randomUUID();
         CycleCompletedEvent event = new CycleCompletedEvent(userId, UUID.randomUUID(), "계좌",
-                StrategyType.PRIVACY, StrategyTicker.SOXL, CycleRestartPolicy.STOP);
+                StrategyType.PRIVACY, StrategyTicker.SOXL, CycleRestartPolicy.STOP, true);
 
         transactionTemplate.executeWithoutResult(status -> {
             eventPublisher.publishEvent(event);

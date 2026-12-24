@@ -21,7 +21,7 @@ class CycleLifecycleNotifier {
     public void onCycleCompleted(CycleCompletedEvent event) {
         TradingUserProfile profile = TradingUserProfiles.requireProfile(userProfilePort, event.userId());
         userNotificationAdapter.notifyCycleCompleted(profile, event.accountNickname(),
-                event.strategyType(), event.ticker(), event.cycleRestart());
+                event.strategyType(), event.ticker(), event.cycleRestart(), event.manualCorrection());
     }
 
     @TransactionalEventListener(fallbackExecution = true)

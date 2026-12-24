@@ -389,7 +389,7 @@ class CloseReportEquivalenceIT {
                 with(MARKET_CLOSE,
                         "AppErrorRaisedEvent AppErrorRaisedEvent[errorType=RuntimeException, message=" + guard,
                         "TradingErrorEvent " + guard,
-                        "CycleCompletedEvent CycleCompletedEvent[userId=<id>, accountId=<id>, accountNickname=동등성IT, strategyType=PRIVACY, ticker=SOXL, cycleRestart=CycleRestartPolicy[autoStart=true, reinvestPercent=0]]",
+                        "CycleCompletedEvent CycleCompletedEvent[userId=<id>, accountId=<id>, accountNickname=동등성IT, strategyType=PRIVACY, ticker=SOXL, cycleRestart=CycleRestartPolicy[autoStart=true, reinvestPercent=0], manualCorrection=false]",
                         "NewCycleStartedEvent NewCycleStartedEvent[userId=<id>, accountId=<id>, accountNickname=동등성IT, strategyType=PRIVACY, ticker=SOXL, initialDeposit=7100.00]",
                         "TradingReportReadyEvent bought=0 sold=2100.00 legs=1",
                         REPORT_PUSH,

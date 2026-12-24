@@ -124,8 +124,9 @@ class ManualTradeCorrectionServiceTest {
         verify(orderStore).saveAll(any());
         verify(strategyCycleStore).markEnded(CYCLE_ID, new BigDecimal("7200.05"), LocalDate.of(2026, 1, 5));
         verify(strategyStore).updateStatusUnlessArchived(STRATEGY_ID, StrategyStatus.PAUSED);
-        // 청산 발생 → 사이클 종료 이벤트 발행
-        verify(eventPublisher).publishEvent(any(CycleCompletedEvent.class));
+        // 청산 발생 → 수동 보정 표시를 단 사이클 종료 이벤트 발행(알림이 일시정지를 안내한다)
+        verify(eventPublisher).publishEvent(new CycleCompletedEvent(USER_ID, ACCOUNT_ID, account.nickname(),
+                strategy.type(), strategy.ticker(), strategy.cycleRestart(), true));
         verify(eventPublisher).publishEvent(any(StrategyCapitalChangedEvent.class)); // stats 캐시 무효화
 
         ArgumentCaptor<CyclePosition> captor = ArgumentCaptor.forClass(CyclePosition.class);
