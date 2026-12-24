@@ -4,70 +4,74 @@ import com.kista.api.finance.domain.model.FinanceGroup;
 import com.kista.api.finance.domain.model.FinanceGroupInvitation;
 import com.kista.api.finance.domain.model.FinanceGroupMember;
 import com.kista.api.finance.domain.model.GroupHandover;
-import com.kista.api.finance.application.port.output.FinanceGroupPort;
 import com.kista.shared.platform.persistence.UuidV7;
 import lombok.AccessLevel;
 import lombok.RequiredArgsConstructor;
+import org.jspecify.annotations.Nullable;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Component;
 
 import java.time.Clock;
 import java.time.Instant;
 import java.util.List;
+import java.util.NoSuchElementException;
 import java.util.Optional;
 import java.util.UUID;
 
-// 그룹 + 멤버 + 초대 3테이블을 한 애그리게이트로 덮는 어댑터 — 3개 JpaRepository를 내부에서 조율한다.
+// 그룹 + 멤버 + 초대 3테이블을 한 애그리게이트로 덮는 저장소 — 3개 JpaRepository를 내부에서 조율한다.
 @Component
 @RequiredArgsConstructor(access = AccessLevel.PACKAGE)
-public class FinanceGroupPersistenceAdapter implements FinanceGroupPort {
+public class FinanceGroupStore {
 
     private final FinanceGroupJpaRepository groupJpaRepository;
     private final FinanceGroupMemberJpaRepository memberJpaRepository;
     private final FinanceGroupInvitationJpaRepository invitationJpaRepository;
     private final Clock clock; // 현재 시각 기준 — 테스트에서 Clock.fixed 주입
 
-    @Override
+    // 1인1그룹 불변식이므로 결과는 최대 1개. 무그룹 유저는 empty.
     public Optional<UUID> findCurrentGroupId(UUID userId) {
         return groupJpaRepository.findCurrentGroupId(userId);
     }
 
-    @Override
+    // 무그룹 유저가 초대를 발급하는 시점에 새 그룹을 만든다. 생성자는 OWNER로 별도 addMember 호출 필요.
     public UUID createGroup() {
         FinanceGroupEntity entity = FinanceGroupEntity.fromModel(new FinanceGroup(null, null));
         return groupJpaRepository.save(entity).getId();
     }
 
-    @Override
+    // 내가 속한 그룹 전체
     public List<FinanceGroup> findByMemberUserId(UUID userId) {
         return groupJpaRepository.findByMemberUserId(userId).stream()
                 .map(FinanceGroupEntity::toDomain)
                 .toList();
     }
 
-    @Override
     public Optional<FinanceGroup> findById(UUID id) {
         return groupJpaRepository.findById(id).map(FinanceGroupEntity::toDomain);
     }
 
-    @Override
+    public FinanceGroup findByIdOrThrow(UUID id) {
+        return findById(id).orElseThrow(
+                () -> new NoSuchElementException("그룹을 찾을 수 없습니다: " + id));
+    }
+
+    // 그룹 행을 트랜잭션 끝까지 잠근다 — 동시 이탈·추방·탈퇴를 줄 세운다. 역할·멤버를 읽기 전에 부른다
     public void lockGroup(UUID groupId) {
         groupJpaRepository.lockById(groupId);
     }
 
-    @Override
     public List<FinanceGroupMember> findActiveMembers(UUID groupId) {
         return memberJpaRepository.findByGroupId(groupId).stream()
                 .map(FinanceGroupMemberEntity::toDomain)
                 .toList();
     }
 
-    @Override
     public Optional<FinanceGroup.MemberRole> findRole(UUID groupId, UUID userId) {
         return memberJpaRepository.findByGroupIdAndUserId(groupId, userId).map(FinanceGroupMemberEntity::getRole);
     }
 
-    @Override
+    // 이미 활성 멤버면 아무 일도 하지 않는다(멱등) — 같은 초대 코드가 동시에 두 번 수락되거나
+    // 같은 그룹에 대해 두 개의 PENDING 초대가 각각 수락되는 경쟁을 안전하게 흡수한다.
     public void addMember(UUID groupId, UUID userId, FinanceGroup.MemberRole role) {
         // (group_id, user_id) 중복은 ON CONFLICT DO NOTHING으로 멱등하게 흡수한다 — 같은 초대 코드의 동시
         // 이중 수락, 또는 같은 그룹에 대한 두 개의 PENDING 초대가 각각 수락되는 경쟁 상황이 대상이다.
@@ -83,34 +87,32 @@ public class FinanceGroupPersistenceAdapter implements FinanceGroupPort {
         }
     }
 
-    @Override
     public void updateMemberRole(UUID groupId, UUID userId, FinanceGroup.MemberRole role) {
         memberJpaRepository.updateRole(groupId, userId, role);
     }
 
-    @Override
     public void softDeleteMembership(UUID groupId, UUID userId) {
         memberJpaRepository.softDeleteByGroupIdAndUserId(groupId, userId, Instant.now(clock));
     }
 
-    @Override
+    // 이 사용자가 한 번이라도 속했던 그룹(이미 떠난 그룹 포함)마다 구조 데이터를 넘겨받을 현재 OWNER(가장 먼저 합류한 OWNER).
+    // 활성 OWNER가 없는(사라진) 그룹은 담지 않는다
     public List<GroupHandover> findHandovers(UUID leaverUserId) {
         return memberJpaRepository.findCurrentOwnersOfGroupsJoinedBy(leaverUserId).stream()
                 .map(owner -> new GroupHandover(owner.getGroupId(), leaverUserId, owner.getUserId()))
                 .toList();
     }
 
-    @Override
+    // 소프트 삭제된 그룹에 남은 이 사용자의 활성 멤버십을 정리한다 — 1인1그룹 유니크(uq_finance_group_members_one_active_group)가
+    // 보이지 않는 멤버십에 막혀 새 그룹 생성·초대 수락이 409로 잠기지 않게. 정리할 행이 없으면 아무것도 하지 않는다
     public void releaseMembershipsOfDeletedGroups(UUID userId) {
         memberJpaRepository.releaseMembershipsOfDeletedGroups(userId, Instant.now(clock));
     }
 
-    @Override
     public void softDelete(UUID groupId) {
         groupJpaRepository.softDeleteById(groupId, Instant.now(clock));
     }
 
-    @Override
     public FinanceGroupInvitation createInvitation(UUID groupId, UUID invitedBy, String code, Instant expiresAt) {
         FinanceGroupInvitationEntity invitation = new FinanceGroupInvitationEntity();
         invitation.setGroupId(groupId);
@@ -121,18 +123,23 @@ public class FinanceGroupPersistenceAdapter implements FinanceGroupPort {
         return FinanceGroupInvitationEntity.toDomain(invitationJpaRepository.save(invitation));
     }
 
-    @Override
     public Optional<FinanceGroupInvitation> findInvitationByCode(String code) {
         return invitationJpaRepository.findByCode(code).map(FinanceGroupInvitationEntity::toDomain);
     }
 
-    @Override
+    public FinanceGroupInvitation findInvitationByCodeOrThrow(String code) {
+        return findInvitationByCode(code).orElseThrow(
+                () -> new NoSuchElementException("초대를 찾을 수 없습니다: " + code));
+    }
+
+    // 대기(PENDING) 중이고 now 기준 만료 전인 초대만 status로 바꾼다(조건부 UPDATE) — 바꿨으면 true.
+    // 동시에 같은 코드를 수락하면 한 요청만 true를 받는다
     public boolean respondToPendingInvitation(UUID invitationId, FinanceGroupInvitation.Status status, UUID inviteeUserId, Instant now) {
         return invitationJpaRepository.respondToPending(invitationId, status.name(), inviteeUserId, now) == 1;
     }
 
-    @Override
-    public void expirePendingInvitations(UUID groupId, UUID invitedBy) {
+    // 그룹의 대기 중 초대를 만료시킨다 — invitedBy가 있으면 그 사람이 발급한 것만(발급자 이탈), null이면 그룹 전체(그룹 삭제)
+    public void expirePendingInvitations(UUID groupId, @Nullable UUID invitedBy) {
         invitationJpaRepository.expirePending(groupId, invitedBy, Instant.now(clock));
     }
 }

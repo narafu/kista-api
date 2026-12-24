@@ -1,8 +1,8 @@
 package com.kista.api.finance.adapter.out.persistence;
 
-import com.kista.shared.support.DataJpaTestBase;
 import com.kista.api.finance.domain.model.FinanceCategory;
 import com.kista.api.finance.domain.model.FinanceScope;
+import com.kista.shared.support.DataJpaTestBase;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.parallel.Execution;
@@ -17,9 +17,9 @@ import java.util.UUID;
 import static org.assertj.core.api.Assertions.assertThat;
 
 // 3-state 소유축(system/personal/group) 조회·소프트삭제 dual-read-mode 검증
-@Import({FinanceCategoryPersistenceAdapter.class})
+@Import({FinanceCategoryStore.class})
 @Execution(ExecutionMode.SAME_THREAD)
-class FinanceCategoryPersistenceAdapterTest extends DataJpaTestBase {
+class FinanceCategoryStoreTest extends DataJpaTestBase {
 
     // V13 시드값 — 시스템 카테고리 (EXPENSE L1 '주거비')
     private static final UUID SYSTEM_EXPENSE_L1 = UUID.fromString("f1000000-0000-4000-8000-000000000201");
@@ -27,7 +27,7 @@ class FinanceCategoryPersistenceAdapterTest extends DataJpaTestBase {
     private static final UUID SYSTEM_INCOME_L1 = UUID.fromString("f1000000-0000-4000-8000-000000000101");
 
     @Autowired JdbcTemplate jdbcTemplate;
-    @Autowired FinanceCategoryPersistenceAdapter adapter;
+    @Autowired FinanceCategoryStore adapter;
 
     private UUID userId;
     private UUID otherUserId;

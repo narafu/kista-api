@@ -1,7 +1,9 @@
 package com.kista.api.finance.domain.model;
 
+import io.swagger.v3.oas.annotations.media.Schema;
 import lombok.Getter;
 import lombok.RequiredArgsConstructor;
+import org.jspecify.annotations.NullMarked;
 import org.springframework.modulith.NamedInterface;
 
 import java.util.List;
@@ -16,8 +18,19 @@ public record BulkFinanceRegisterResult(
         failedItems = List.copyOf(failedItems);
     }
 
-    // 실패한 항목 하나 — index는 요청 배열(assets·transactions) 안 0부터 순번, message는 사용자에게 보일 안전한 문장
-    public record FailedItem(Kind kind, int index, FailureCode code, String message) {
+    // 실패한 항목 하나(응답에 그대로 실린다)
+    @NullMarked
+    @Schema(name = "BulkFailedItem")
+    public record FailedItem(
+            @Schema(description = "항목 종류(메타 financeBulkItemKinds) — ASSET이면 요청 assets, TRANSACTION이면 transactions")
+            Kind kind,
+            @Schema(description = "요청 배열 안 순번(0부터)", example = "0")
+            int index,
+            @Schema(description = "실패 사유 코드 — MONTH_CLOSED·ACCESS_DENIED·INVALID는 문구가 도메인 사유, NOT_FOUND·FAILED는 고정 문구")
+            FailureCode code,
+            @Schema(description = "사용자에게 보일 문구(내부 정보 없음)")
+            String message
+    ) {
         // 하위 호환 문구(failures) — "자산 1번째: …"(사람이 읽는 순번은 1부터)
         public String legacyText() {
             return kind.getLabel() + " " + (index + 1) + "번째: " + message;

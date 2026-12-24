@@ -192,4 +192,13 @@ Spring Data JDBC로 바꾸면 record를 그대로 저장해 Entity 44개와 변�
 - calendar에는 web 계층이 없어(`/api/market/*`는 root `market`) 2-1 View·2-2 Command는 시범하지 못했다. 소프트 삭제도 없어 `@SQLRestriction` 프로젝션 확인도 대상이 없다. 둘 다 T3(가계부)의 첫 View에서 확인한다.
 - 줄 수 감소가 작은 것은 calendar가 이미 얇아서다(복사용 `from()`·Request가 없음). 규칙은 `constraints.md` 영속 줄("Entity·`*JpaRepository`는 애그리게이트 `*Store` 뒤 package-private")에 넣었다. Entity package-private은 `persistence_entities_must_be_package_private` 가드가 지킨다(리뷰 반영 때 남은 public Entity 3개 — `AuditLogEntity`·`UserNotificationPrefJpaEntity`·`UserSettingsJpaEntity` — 도 package-private으로).
 
+### T3 실행 결과 (2026-12-23, 브랜치 `duet/refactor/02-t3-finance-dto` — `duet/fix/finance-review` 위)
+
+- 응답: 필드가 같은 사본 5개를 지우고 결과 record(`AssetSnapshotAggregates`·`BudgetProgress`·`FlowSummary`·`FlowTrendPoint`·`BulkRegisterPreview`)를 그대로 응답으로 쓴다. `points`·`columns` 봉투와 파생값 `failures`가 있는 일괄 등록 응답은 남겼다. 나머지 9개는 애그리게이트의 부분집합이거나 값을 보강하므로 유지한다(내부 필드가 새지 않게).
+- 요청: 자산·거래·예산은 Command를 직접 받는다. 계좌는 빈 문자열 → null 정규화가, 카테고리는 이름을 다듬는 Command 생성자(길이 검증이 다듬기 전 값을 봐야 함)가 있어 Request를 유지한다.
+- 저장: 포트·어댑터 7벌 → `*Store` 7개. `FinanceMemberPort`는 user 모듈 격리라 유지한다.
+- 2-1 View의 `@SQLRestriction` 확인은 이번에도 대상이 없다. 가계부의 목록·집계 조회는 선택 필터 때문에 native 쿼리이고 JPQL 프로젝션으로 바꿀 이득이 없었다. T4 이후 첫 JPQL View에서 확인한다.
+- 같은 브랜치에서 07 T4의 가계부 부분도 끝냈다(`FinanceOwnershipTest`). 07 T4에 남은 것은 통계·벤치마크 단언 정리다.
+- 스키마 이름 충돌 가드는 `@NullMarked`를 직접 단 도메인 record까지 본다.
+
 배포: T5·T6은 원장 저장 경로를 건드리지만 동작은 같다. 승인 대상은 아니고 매매 시간대 밖에 배포한 뒤 다음 마감 리포트의 원장 행(보유 수량·평단·예수금)을 전날 방식과 대조한다.

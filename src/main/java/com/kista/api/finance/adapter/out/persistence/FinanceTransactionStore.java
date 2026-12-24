@@ -9,10 +9,9 @@ import com.kista.api.finance.domain.model.FinanceTransactionPageRow;
 import com.kista.api.finance.domain.model.FinanceTransactionSort;
 import com.kista.api.finance.domain.model.LedgerActivity;
 import jakarta.persistence.EntityManager;
-import org.hibernate.query.NativeQuery;
-import com.kista.api.finance.application.port.output.FinanceTransactionPort;
 import lombok.AccessLevel;
 import lombok.RequiredArgsConstructor;
+import org.hibernate.query.NativeQuery;
 import org.springframework.stereotype.Component;
 
 import java.time.Clock;
@@ -21,25 +20,28 @@ import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.NoSuchElementException;
 import java.util.Optional;
 import java.util.UUID;
 
 @Component
 @RequiredArgsConstructor(access = AccessLevel.PACKAGE)
-public class FinanceTransactionPersistenceAdapter implements FinanceTransactionPort {
+public class FinanceTransactionStore {
 
     private final FinanceTransactionJpaRepository jpaRepository;
     private final EntityManager entityManager; // keyset 동적 native 조회용
     private final Clock clock; // 현재 시각 기준 — 테스트에서 Clock.fixed 주입
 
-    @Override
+    // 집계·일괄 등록 미리보기 입력 — from/to는 선택적 필터(null이면 무시), 순서는 보장하지 않는다.
+    // scope.groupId()는 무그룹 유저면 null(개인 데이터만 조회).
     public List<FinanceTransaction> findMyScope(FinanceScope scope, LocalDate from, LocalDate to) {
         return jpaRepository.findMyScope(scope.userId(), scope.groupId(), from, to).stream()
                 .map(FinanceTransactionEntity::toDomain)
                 .toList();
     }
 
-    @Override
+    // 등록 리마인더용 기록 유무(거래·자산 합산) — 기간 무관 유무는 내 개인 ∪ 현재 그룹 기록만,
+    // [from, to] 안 유무는 현재 그룹 활성 멤버의 개인 기록까지 본다("그룹 내 누구든 등록했으면 스킵"). 한 쿼리(EXISTS)로 조회
     public LedgerActivity ledgerActivity(FinanceScope scope, LocalDate from, LocalDate to) {
         // 가계부를 쓰는 사람인가: 내가 볼 수 있는 기록(내 개인 ∪ 현재 그룹)만 — 그룹원 개인 기록만으로는 사용자로 보지 않는다
         String mine = "deleted_at IS NULL AND ((group_id IS NULL AND user_id = CAST(:userId AS uuid)) OR group_id = CAST(:groupId AS uuid))";
@@ -60,7 +62,7 @@ public class FinanceTransactionPersistenceAdapter implements FinanceTransactionP
         return new LedgerActivity((Boolean) row[0], (Boolean) row[1]);
     }
 
-    @Override
+    // keyset 페이지 조회 — query.limit건까지 정렬 순서대로 반환
     public List<FinanceTransactionPageRow> findPage(FinanceTransactionPageQuery q) {
         FinanceTransactionSort sort = q.sort();
         // 정렬 표현식은 enum switch로만 만든다(사용자 문자열 SQL 삽입 금지)
@@ -147,33 +149,35 @@ public class FinanceTransactionPersistenceAdapter implements FinanceTransactionP
                 .toList();
     }
 
-    @Override
     public Optional<FinanceTransaction> findById(UUID id) {
         return jpaRepository.findById(id).map(FinanceTransactionEntity::toDomain);
     }
 
-    @Override
+    public FinanceTransaction findByIdOrThrow(UUID id) {
+        return findById(id).orElseThrow(
+                () -> new NoSuchElementException("거래내역을 찾을 수 없습니다: " + id));
+    }
+
     public FinanceTransaction save(FinanceTransaction transaction) {
         FinanceTransactionEntity entity = FinanceTransactionEntity.fromModel(transaction);
         return FinanceTransactionEntity.toDomain(jpaRepository.save(entity));
     }
 
-    @Override
+    // 삭제 실행 취소용 — 삭제된 행도 조회
     public Optional<FinanceTransaction> findIncludingDeleted(UUID id) {
         return jpaRepository.findIncludingDeleted(id).map(FinanceTransactionEntity::toDomain);
     }
 
-    @Override
+    // 삭제 실행 취소
     public void restore(UUID id) {
         jpaRepository.restoreById(id);
     }
 
-    @Override
     public void softDelete(UUID id) {
         jpaRepository.softDeleteById(id, Instant.now(clock));
     }
 
-    @Override
+    // 회원 탈퇴 시 내가 입력한 거래만
     public void softDeleteByUserId(UUID userId) {
         jpaRepository.softDeleteByUserId(userId, Instant.now(clock));
     }

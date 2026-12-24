@@ -99,7 +99,7 @@ public record FinanceCategory(
         return new FinanceCategory(id, groupId, parentId, userId, type, command.name(), command.sortOrder(), createdAt);
     }
 
-    // 같은 장부·같은 부모 아래 카테고리명 중복 — uq_finance_categories_*_parent_name 위반을 어댑터가 이 예외로 변환.
+    // 같은 장부·같은 부모 아래 카테고리명 중복 — uq_finance_categories_*_parent_name 위반을 FinanceCategoryStore가 이 예외로 변환.
     // 공유 전환·해제는 옮길 하위 트리 전체를 미리 검사해 겹친 이름들을 담는다
     public static class DuplicateNameException extends RuntimeException {
         public DuplicateNameException(String names) {

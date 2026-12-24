@@ -1,26 +1,27 @@
 package com.kista.api.user.application.service;
 
-import com.kista.shared.support.FixedClockTestConfig;
-import com.kista.api.user.config.AdminBootstrapProperties;
-import com.kista.api.user.application.event.NewUserRegisteredEvent;
-import com.kista.api.user.application.event.UserApprovedEvent;
-import com.kista.api.user.application.event.UserRejectedEvent;
-import com.kista.api.user.application.event.UserReappliedEvent;
-import com.kista.api.user.domain.auth.TokenConstants;
-import com.kista.api.user.domain.model.User;
-import com.kista.shared.kernel.NotificationChannel;
-import com.kista.api.user.application.port.output.*; import com.kista.tradingcore.trading.application.port.output.*;
-import com.kista.api.finance.application.port.output.*;
 import com.kista.api.notify.application.port.output.UserNotificationPort;
 import com.kista.api.support.DomainFixtures;
-import org.junit.jupiter.api.DisplayName;
+import com.kista.api.user.application.event.NewUserRegisteredEvent;
+import com.kista.api.user.application.event.UserApprovedEvent;
+import com.kista.api.user.application.event.UserReappliedEvent;
+import com.kista.api.user.application.event.UserRejectedEvent;
+import com.kista.api.user.application.port.output.*; import com.kista.tradingcore.trading.application.port.output.*;
+import com.kista.api.user.config.AdminBootstrapProperties;
+import com.kista.api.user.domain.auth.TokenConstants;
+import com.kista.api.user.domain.model.User;
+import com.kista.api.user.domain.model.UserRole;
+import com.kista.api.user.domain.model.UserStatus;
+import com.kista.shared.kernel.NotificationChannel;
+import com.kista.shared.support.FixedClockTestConfig;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
-import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.dao.DataIntegrityViolationException;
 
 import java.time.Instant;
@@ -32,10 +33,7 @@ import java.util.UUID;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.*;
-import com.kista.api.user.domain.model.UserRole;
-import com.kista.api.user.domain.model.UserStatus;
 
 @ExtendWith(MockitoExtension.class)
 @DisplayName("UserService 단위 테스트")
@@ -52,7 +50,6 @@ class UserServiceTest {
     @Mock ApprovalPolicyPort approvalPolicyPort;
     @Mock ObjectProvider<UserService> userServiceProvider;
     @Mock AdminSeedPromoter adminSeedPromoter;
-    @Mock FinanceGroupPort financeGroupPort; // 가입 시 개인 그룹 부트스트랩
 
     UserService userService;
 

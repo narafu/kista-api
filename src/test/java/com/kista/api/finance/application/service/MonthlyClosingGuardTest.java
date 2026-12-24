@@ -1,7 +1,7 @@
 package com.kista.api.finance.application.service;
 
-import com.kista.api.finance.application.port.output.FinanceGroupPort;
-import com.kista.api.finance.application.port.output.MonthlyClosingPort;
+import com.kista.api.finance.adapter.out.persistence.FinanceGroupStore;
+import com.kista.api.finance.adapter.out.persistence.MonthlyClosingStore;
 import com.kista.api.finance.domain.model.FinanceScope;
 import com.kista.api.finance.domain.model.FinanceTransaction;
 import com.kista.api.finance.domain.model.MonthlyClosing;
@@ -26,8 +26,8 @@ import static org.mockito.Mockito.when;
 @DisplayName("MonthlyClosingGuard — 기록의 장부로 마감 판정")
 class MonthlyClosingGuardTest {
 
-    @Mock MonthlyClosingPort monthlyClosingPort;
-    @Mock FinanceGroupPort financeGroupPort;
+    @Mock MonthlyClosingStore monthlyClosingStore;
+    @Mock FinanceGroupStore financeGroupStore;
     @InjectMocks MonthlyClosingGuard guard;
 
     private static final LocalDate NOV = LocalDate.of(2025, 11, 10);
@@ -42,25 +42,25 @@ class MonthlyClosingGuardTest {
 
     @Test
     void 그룹_기록은_그_기록의_그룹_마감_행만_본다() {
-        when(monthlyClosingPort.isMonthClosed(recordGroup, null, "2025-11")).thenReturn(true);
+        when(monthlyClosingStore.isMonthClosed(recordGroup, null, "2025-11")).thenReturn(true);
 
         assertThatThrownBy(() -> guard.verifyMonthOpen(new FinanceScope(me, myGroup), tx(owner, recordGroup), NOV))
                 .isInstanceOf(MonthlyClosing.MonthClosedException.class);
-        verifyNoInteractions(financeGroupPort);
+        verifyNoInteractions(financeGroupStore);
     }
 
     @Test
     void 개인_기록은_소유자_개인_행과_요청자인_소유자의_현재_그룹_행을_본다() {
-        when(monthlyClosingPort.isMonthClosed(myGroup, me, "2025-11")).thenReturn(false);
+        when(monthlyClosingStore.isMonthClosed(myGroup, me, "2025-11")).thenReturn(false);
 
         assertThatCode(() -> guard.verifyMonthOpen(new FinanceScope(me, myGroup), tx(me, null), NOV)).doesNotThrowAnyException();
-        verifyNoInteractions(financeGroupPort);
+        verifyNoInteractions(financeGroupStore);
     }
 
     @Test
     void 남의_개인_장부로_보내는_해제는_소유자의_현재_그룹을_조회해_판정한다() {
-        when(financeGroupPort.findCurrentGroupId(owner)).thenReturn(Optional.empty());
-        when(monthlyClosingPort.isMonthClosed(null, owner, "2025-11")).thenReturn(true);
+        when(financeGroupStore.findCurrentGroupId(owner)).thenReturn(Optional.empty());
+        when(monthlyClosingStore.isMonthClosed(null, owner, "2025-11")).thenReturn(true);
 
         assertThatThrownBy(() -> guard.verifyMonthOpen(new FinanceScope(me, myGroup), tx(owner, null), NOV))
                 .isInstanceOf(MonthlyClosing.MonthClosedException.class);

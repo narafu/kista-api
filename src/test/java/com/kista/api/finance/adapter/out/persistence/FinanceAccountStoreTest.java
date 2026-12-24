@@ -1,9 +1,9 @@
 package com.kista.api.finance.adapter.out.persistence;
 
-import com.kista.shared.support.DataJpaTestBase;
-import com.kista.shared.platform.crypto.AccountNoHasher;
 import com.kista.api.finance.domain.model.FinanceAccount;
 import com.kista.api.finance.domain.model.FinanceScope;
+import com.kista.shared.platform.crypto.AccountNoHasher;
+import com.kista.shared.support.DataJpaTestBase;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.parallel.Execution;
@@ -18,12 +18,12 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 // accountNo AES-256 암/복호화 round-trip 검증이 핵심 — 평문이 컬럼에 그대로 저장되면 안 된다
-@Import({FinanceAccountPersistenceAdapter.class, AccountNoHasher.class})
+@Import({FinanceAccountStore.class, AccountNoHasher.class})
 @Execution(ExecutionMode.SAME_THREAD)
-class FinanceAccountPersistenceAdapterTest extends DataJpaTestBase {
+class FinanceAccountStoreTest extends DataJpaTestBase {
 
     @Autowired JdbcTemplate jdbcTemplate;
-    @Autowired FinanceAccountPersistenceAdapter adapter;
+    @Autowired FinanceAccountStore adapter;
 
     private UUID userId;
     private UUID otherUserId;

@@ -1,17 +1,17 @@
 package com.kista.api.finance.application.service;
 
-import com.kista.api.finance.application.port.output.AssetSnapshotPort;
-import com.kista.api.finance.application.port.output.FinanceAccountPort;
-import com.kista.api.finance.application.port.output.FinanceCategoryPort;
-import com.kista.api.finance.application.port.output.FinanceGroupPort;
-import com.kista.api.finance.application.port.output.FinanceTransactionPort;
+import com.kista.api.finance.adapter.out.persistence.AssetSnapshotStore;
+import com.kista.api.finance.adapter.out.persistence.FinanceAccountStore;
+import com.kista.api.finance.adapter.out.persistence.FinanceCategoryStore;
+import com.kista.api.finance.adapter.out.persistence.FinanceGroupStore;
+import com.kista.api.finance.adapter.out.persistence.FinanceTransactionStore;
 import com.kista.api.finance.domain.model.AssetClass;
-import com.kista.api.finance.domain.model.FinanceScope;
 import com.kista.api.finance.domain.model.AssetSnapshot;
 import com.kista.api.finance.domain.model.BulkRegisterPreview;
 import com.kista.api.finance.domain.model.FinanceAccount;
-import com.kista.api.finance.domain.model.FinanceCategory;
 import com.kista.api.finance.domain.model.FinanceCategory.Type;
+import com.kista.api.finance.domain.model.FinanceCategory;
+import com.kista.api.finance.domain.model.FinanceScope;
 import com.kista.api.finance.domain.model.FinanceTransaction;
 import com.kista.api.finance.domain.model.Market;
 import org.junit.jupiter.api.BeforeEach;
@@ -36,11 +36,11 @@ class BulkRegisterPreviewTest {
     private static final UUID USER = UUID.randomUUID();
     private static final YearMonth MONTH = YearMonth.of(2026, 7);
 
-    private final FinanceGroupPort groupPort = mock(FinanceGroupPort.class);
-    private final AssetSnapshotPort snapshotPort = mock(AssetSnapshotPort.class);
-    private final FinanceTransactionPort txPort = mock(FinanceTransactionPort.class);
-    private final FinanceCategoryPort categoryPort = mock(FinanceCategoryPort.class);
-    private final FinanceAccountPort accountPort = mock(FinanceAccountPort.class);
+    private final FinanceGroupStore groupStore = mock(FinanceGroupStore.class);
+    private final AssetSnapshotStore snapshotStore = mock(AssetSnapshotStore.class);
+    private final FinanceTransactionStore txPort = mock(FinanceTransactionStore.class);
+    private final FinanceCategoryStore categoryStore = mock(FinanceCategoryStore.class);
+    private final FinanceAccountStore accountStore = mock(FinanceAccountStore.class);
     private final List<FinanceCategory> categories = new ArrayList<>();
     private final List<FinanceAccount> accounts = new ArrayList<>();
     private BulkFinanceRegisterService service;
@@ -48,25 +48,25 @@ class BulkRegisterPreviewTest {
     @BeforeEach
     void setUp() {
         service = new BulkFinanceRegisterService(mock(AssetSnapshotService.class), mock(FinanceTransactionService.class),
-                groupPort, snapshotPort, txPort, categoryPort,
-                new AssetSnapshotQueryService(snapshotPort, groupPort, categoryPort, accountPort));
-        when(accountPort.findAllByIds(any())).thenAnswer(inv -> {
+                groupStore, snapshotStore, txPort, categoryStore,
+                new AssetSnapshotQueryService(snapshotStore, groupStore, categoryStore, accountStore));
+        when(accountStore.findAllByIds(any())).thenAnswer(inv -> {
             java.util.Collection<UUID> ids = inv.getArgument(0);
             return accounts.stream().filter(a -> ids.contains(a.id())).toList();
         });
-        when(groupPort.findCurrentGroupId(USER)).thenReturn(Optional.empty());
-        when(categoryPort.findSelectable(any(), any())).thenAnswer(inv -> {
+        when(groupStore.findCurrentGroupId(USER)).thenReturn(Optional.empty());
+        when(categoryStore.findSelectable(any(), any())).thenAnswer(inv -> {
             Type type = inv.getArgument(1);
             return categories.stream().filter(c -> type == null || c.type() == type).toList();
         });
-        when(snapshotPort.findMyScope(any(), any(), any(), any())).thenReturn(List.of());
+        when(snapshotStore.findMyScope(any(), any(), any(), any())).thenReturn(List.of());
         when(txPort.findMyScope(any(), any(), any())).thenReturn(List.of());
     }
 
     private FinanceCategory cat(Type type, String name, int sortOrder, UUID parent) {
         FinanceCategory c = new FinanceCategory(UUID.randomUUID(), null, parent, null, type, name, sortOrder, null);
         categories.add(c);
-        when(categoryPort.findByIdOrThrow(c.id())).thenReturn(c);
+        when(categoryStore.findByIdOrThrow(c.id())).thenReturn(c);
         return c;
     }
 
@@ -142,10 +142,10 @@ class BulkRegisterPreviewTest {
         // 삭제된 카테고리는 selectable에 없고 findByIdOrThrow로만 조회된다
         FinanceCategory root = new FinanceCategory(UUID.randomUUID(), null, null, null, Type.ASSET, "예적금", 0, null);
         FinanceCategory leaf = new FinanceCategory(UUID.randomUUID(), null, root.id(), null, Type.ASSET, "예금", 0, null);
-        when(categoryPort.findByIdOrThrow(root.id())).thenReturn(root);
-        when(categoryPort.findByIdOrThrow(leaf.id())).thenReturn(leaf);
+        when(categoryStore.findByIdOrThrow(root.id())).thenReturn(root);
+        when(categoryStore.findByIdOrThrow(leaf.id())).thenReturn(leaf);
         FinanceAccount acc = account("정기예금", "KB국민은행", "홍길동");
-        when(snapshotPort.findMyScope(any(), any(), any(), any())).thenReturn(List.of(
+        when(snapshotStore.findMyScope(any(), any(), any(), any())).thenReturn(List.of(
                 snap(UUID.randomUUID(), leaf.id(), acc.id(), AssetClass.CASH, Market.DOMESTIC, null, null, 5_000_000)));
 
         BulkRegisterPreview r = service.preview(USER, MONTH);
@@ -166,7 +166,7 @@ class BulkRegisterPreviewTest {
     void 자산_트리가_있으면_인덱스_경로를_쓴다() {
         FinanceCategory root = cat(Type.ASSET, "예적금", 0, null);
         FinanceCategory leaf = cat(Type.ASSET, "예금", 0, root.id());
-        when(snapshotPort.findMyScope(any(), any(), any(), any())).thenReturn(List.of(
+        when(snapshotStore.findMyScope(any(), any(), any(), any())).thenReturn(List.of(
                 snap(UUID.randomUUID(), leaf.id(), null, AssetClass.CASH, Market.DOMESTIC, null, null, 5_000_000)));
 
         BulkRegisterPreview r = service.preview(USER, MONTH);
@@ -183,7 +183,7 @@ class BulkRegisterPreviewTest {
         FinanceAccount wife = account("a", "i", "아내");
         FinanceAccount me = account("a", "i", "나");
         UUID s1 = UUID.randomUUID(), s2 = UUID.randomUUID(), s3 = UUID.randomUUID();
-        when(snapshotPort.findMyScope(any(), any(), any(), any())).thenReturn(List.of(
+        when(snapshotStore.findMyScope(any(), any(), any(), any())).thenReturn(List.of(
                 snap(s1, leaf.id(), wife.id(), AssetClass.CASH, Market.DOMESTIC, null, null, 9),
                 snap(s2, leaf.id(), me.id(), AssetClass.CASH, Market.DOMESTIC, null, null, 1),
                 snap(s3, leaf.id(), me.id(), AssetClass.CASH, Market.DOMESTIC, null, null, 5)));
@@ -205,7 +205,7 @@ class BulkRegisterPreviewTest {
         for (int i = 0; i < id.length; i++) id[i] = UUID.fromString("00000000-0000-0000-0000-00000000000" + i);
         // 인덱스: 0 owner(아내), 1 institution(현대), 2 account(일반), 3 strategy(성장), 4 market, 5 assetClass, 6 small, 7 memo, 8 b-tie, 9 a-tie
         // UI 케이스와 달리 enum 순서가 서버(선언 순서 CASH<EQUITY, DOMESTIC<GLOBAL)라 market/assetClass 항목의 방향만 다르다
-        when(snapshotPort.findMyScope(any(), any(), any(), any())).thenReturn(List.of(
+        when(snapshotStore.findMyScope(any(), any(), any(), any())).thenReturn(List.of(
                 snap(id[0], leaf.id(), owner.id(), AssetClass.EQUITY, Market.GLOBAL, "배당", "적립", 100),
                 snap(id[1], leaf.id(), inst.id(), AssetClass.EQUITY, Market.GLOBAL, "배당", "적립", 100),
                 snap(id[2], leaf.id(), acct.id(), AssetClass.EQUITY, Market.GLOBAL, "가", "적립", 100),
@@ -233,7 +233,7 @@ class BulkRegisterPreviewTest {
         FinanceAccount empty = account("a", "i", "");
         FinanceAccount nul = account("a", "i", null);
         UUID f = UUID.randomUUID();
-        when(snapshotPort.findMyScope(any(), any(), any(), any())).thenReturn(List.of(
+        when(snapshotStore.findMyScope(any(), any(), any(), any())).thenReturn(List.of(
                 snap(UUID.randomUUID(), leaf.id(), nul.id(), AssetClass.CASH, Market.DOMESTIC, null, null, 1),
                 snap(UUID.randomUUID(), leaf.id(), empty.id(), AssetClass.CASH, Market.DOMESTIC, null, null, 1),
                 snap(f, leaf.id(), filled.id(), AssetClass.CASH, Market.DOMESTIC, null, null, 1)));

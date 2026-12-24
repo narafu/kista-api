@@ -1,4 +1,4 @@
-package com.kista.api.finance.adapter.in.web.dto;
+package com.kista.api.finance.domain.model;
 
 import jakarta.validation.Constraint;
 import jakarta.validation.ConstraintValidator;

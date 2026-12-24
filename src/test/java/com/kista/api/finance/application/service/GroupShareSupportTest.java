@@ -1,6 +1,6 @@
 package com.kista.api.finance.application.service;
 
-import com.kista.api.finance.application.port.output.FinanceGroupPort;
+import com.kista.api.finance.adapter.out.persistence.FinanceGroupStore;
 import com.kista.api.finance.domain.model.FinanceGroup;
 import com.kista.api.finance.domain.model.FinanceScope;
 import com.kista.api.finance.domain.model.FinanceTransaction;
@@ -26,7 +26,7 @@ class GroupShareSupportTest {
 
     private final UUID ownerId = UUID.randomUUID();
     private final UUID groupId = UUID.randomUUID();
-    private final FinanceGroupPort groupPort = mock(FinanceGroupPort.class);
+    private final FinanceGroupStore groupStore = mock(FinanceGroupStore.class);
     private final List<FinanceTransaction> persisted = new ArrayList<>();
     private final UnaryOperator<FinanceTransaction> persist = t -> {
         persisted.add(t);
@@ -70,13 +70,13 @@ class GroupShareSupportTest {
     void 해제는_지금_그_그룹_멤버면_입력자가_아니어도_되고_떠난_입력자는_못_한다() {
         FinanceTransaction shared = tx(ownerId, groupId);
         UUID otherMember = UUID.randomUUID();
-        when(groupPort.findCurrentGroupId(ownerId)).thenReturn(Optional.of(groupId)); // 입력자도 아직 그룹원
+        when(groupStore.findCurrentGroupId(ownerId)).thenReturn(Optional.of(groupId)); // 입력자도 아직 그룹원
 
-        assertThat(GroupShareSupport.unshare(shared, new FinanceScope(otherMember, groupId), groupPort, "거래내역", persist))
+        assertThat(GroupShareSupport.unshare(shared, new FinanceScope(otherMember, groupId), groupStore, "거래내역", persist))
                 .isEqualTo(shared.withGroupId(null));
-        assertThatThrownBy(() -> GroupShareSupport.unshare(shared, new FinanceScope(ownerId, null), groupPort, "거래내역", persist))
+        assertThatThrownBy(() -> GroupShareSupport.unshare(shared, new FinanceScope(ownerId, null), groupStore, "거래내역", persist))
                 .isInstanceOf(SecurityException.class);
-        assertThatThrownBy(() -> GroupShareSupport.unshare(shared, new FinanceScope(ownerId, UUID.randomUUID()), groupPort, "거래내역", persist))
+        assertThatThrownBy(() -> GroupShareSupport.unshare(shared, new FinanceScope(ownerId, UUID.randomUUID()), groupStore, "거래내역", persist))
                 .isInstanceOf(SecurityException.class);
     }
 
@@ -84,10 +84,10 @@ class GroupShareSupportTest {
     void 입력자가_그룹을_떠났으면_남은_그룹원의_해제는_409다() {
         FinanceTransaction shared = tx(ownerId, groupId);
         FinanceScope remaining = new FinanceScope(UUID.randomUUID(), groupId);
-        when(groupPort.findCurrentGroupId(ownerId)).thenReturn(Optional.empty(), Optional.of(UUID.randomUUID())); // 무그룹, 다른 그룹
+        when(groupStore.findCurrentGroupId(ownerId)).thenReturn(Optional.empty(), Optional.of(UUID.randomUUID())); // 무그룹, 다른 그룹
 
         for (int i = 0; i < 2; i++) {
-            assertThatThrownBy(() -> GroupShareSupport.unshare(shared, remaining, groupPort, "거래내역", persist))
+            assertThatThrownBy(() -> GroupShareSupport.unshare(shared, remaining, groupStore, "거래내역", persist))
                     .isInstanceOf(FinanceGroup.MembershipConflictException.class);
         }
         assertThat(persisted).isEmpty();
@@ -114,9 +114,9 @@ class GroupShareSupportTest {
         FinanceTransaction shared = tx(ownerId, groupId);
         FinanceTransaction personal = tx(ownerId, null);
 
-        assertThat(GroupShareSupport.unshare(shared, new FinanceScope(ownerId, groupId), groupPort, "거래내역", persist))
+        assertThat(GroupShareSupport.unshare(shared, new FinanceScope(ownerId, groupId), groupStore, "거래내역", persist))
                 .isEqualTo(shared.withGroupId(null));
-        assertThat(GroupShareSupport.unshare(personal, new FinanceScope(ownerId, groupId), groupPort, "거래내역", persist)).isSameAs(personal);
+        assertThat(GroupShareSupport.unshare(personal, new FinanceScope(ownerId, groupId), groupStore, "거래내역", persist)).isSameAs(personal);
         assertThat(persisted).containsExactly(shared.withGroupId(null));
     }
 }

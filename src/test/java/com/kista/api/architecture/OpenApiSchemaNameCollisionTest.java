@@ -3,6 +3,7 @@ package com.kista.api.architecture;
 import com.tngtech.archunit.core.domain.JavaClass;
 import com.tngtech.archunit.core.importer.ClassFileImporter;
 import io.swagger.v3.oas.annotations.media.Schema;
+import org.jspecify.annotations.NullMarked;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
@@ -27,7 +28,9 @@ class OpenApiSchemaNameCollisionTest {
         // 응답에 실리는 contract record도 스캔 대상에 포함한다
         for (JavaClass jc : new ClassFileImporter().importPackages("com.kista.api", "com.kista.tradingcore", "com.kista.shared.contract")) {
             String pkg = jc.getPackageName();
-            if (!pkg.contains(".adapter.in.web") && !pkg.contains(".web.") && !pkg.endsWith(".dto") && !pkg.startsWith("com.kista.shared.contract")) continue;
+            boolean webPackage = pkg.contains(".adapter.in.web") || pkg.contains(".web.") || pkg.endsWith(".dto") || pkg.startsWith("com.kista.shared.contract");
+            // 도메인 결과 record를 그대로 응답으로 쓰는 것(@NullMarked·@Schema를 직접 단다)도 본다
+            if (!webPackage && !isWireRecord(jc)) continue;
             Class<?> c = jc.reflect();
             String name = effectiveName(c);
             Class<?> other = seen.putIfAbsent(name, c);
@@ -36,6 +39,14 @@ class OpenApiSchemaNameCollisionTest {
             }
         }
         assertThat(collisions).as("스키마 이름 충돌 — @Schema(name=...)으로 고유 이름을 준다").isEmpty();
+    }
+
+    // 자신이나 바깥 클래스에 @NullMarked를 단 record — 패키지에 단 것은 보지 않는다(지금은 모두 webPackage 조건에 걸린다)
+    private static boolean isWireRecord(JavaClass jc) {
+        for (JavaClass c = jc; c != null; c = c.getEnclosingClass().orElse(null)) {
+            if (c.isAnnotatedWith(NullMarked.class)) return jc.isRecord();
+        }
+        return false;
     }
 
     private static String effectiveName(Class<?> c) {

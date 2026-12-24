@@ -1,21 +1,20 @@
 package com.kista.api.finance.adapter.in.web;
 
-import com.kista.api.finance.adapter.in.web.dto.BudgetProgressResponse;
-import com.kista.api.finance.adapter.in.web.dto.FlowSummaryResponse;
+import com.kista.api.finance.adapter.in.web.dto.FinanceTransactionListQuery;
+import com.kista.api.finance.adapter.in.web.dto.FinanceTransactionResponse;
 import com.kista.api.finance.adapter.in.web.dto.FlowTrendResponse;
+import com.kista.api.finance.application.service.FinanceFlowQueryService;
+import com.kista.api.finance.application.service.FinanceTransactionService;
+import com.kista.api.finance.domain.model.BudgetProgress;
 import com.kista.api.finance.domain.model.FinanceCategory;
+import com.kista.api.finance.domain.model.FinanceTransactionCommand;
 import com.kista.api.finance.domain.model.FinanceTransactionListFilter;
 import com.kista.api.finance.domain.model.FinanceTransactionSort;
 import com.kista.api.finance.domain.model.FlowPeriod;
+import com.kista.api.finance.domain.model.FlowSummary;
 import com.kista.shared.platform.page.CursorPage;
 import com.kista.shared.platform.page.PageQuery;
 import com.kista.shared.platform.web.DateRangeQuery;
-import org.springdoc.core.annotations.ParameterObject;
-import com.kista.api.finance.adapter.in.web.dto.FinanceTransactionListQuery;
-import com.kista.api.finance.adapter.in.web.dto.FinanceTransactionRequest;
-import com.kista.api.finance.adapter.in.web.dto.FinanceTransactionResponse;
-import com.kista.api.finance.application.service.FinanceFlowQueryService;
-import com.kista.api.finance.application.service.FinanceTransactionService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
@@ -23,6 +22,7 @@ import io.swagger.v3.oas.annotations.responses.ApiResponses;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
+import org.springdoc.core.annotations.ParameterObject;
 import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -116,12 +116,12 @@ public class FinanceTransactionController {
             @ApiResponse(responseCode = "400", description = "잘못된 파라미터(type=ASSET 등)")
     })
     @GetMapping("/summary")
-    public FlowSummaryResponse summary(
+    public FlowSummary summary(
             @AuthenticationPrincipal UUID userId,
             @RequestParam FinanceCategory.Type type,
             @RequestParam FlowPeriod.Mode mode,
             @RequestParam @DateTimeFormat(pattern = "yyyy-MM") YearMonth month) {
-        return FlowSummaryResponse.from(financeFlowQueryService.summary(userId, type, new FlowPeriod(month, mode)));
+        return financeFlowQueryService.summary(userId, type, new FlowPeriod(month, mode));
     }
 
     @Operation(summary = "거래 추이", description = "월간은 월별, 연간은 연도별 합계와 루트 카테고리별 합계. range 생략 시 가장 오래된 거래부터 전체.")
@@ -136,7 +136,7 @@ public class FinanceTransactionController {
             @RequestParam FlowPeriod.Mode mode,
             @RequestParam @DateTimeFormat(pattern = "yyyy-MM") YearMonth month,
             @RequestParam(required = false) Integer range) {
-        return FlowTrendResponse.from(financeFlowQueryService.trend(userId, type, new FlowPeriod(month, mode), range));
+        return new FlowTrendResponse(financeFlowQueryService.trend(userId, type, new FlowPeriod(month, mode), range));
     }
 
     @Operation(summary = "예산 대비 실적", description = "예산 카테고리 트리(소계 포함)와 예산 없는 실적 카테고리.")
@@ -145,12 +145,12 @@ public class FinanceTransactionController {
             @ApiResponse(responseCode = "400", description = "잘못된 파라미터(type=ASSET 등)")
     })
     @GetMapping("/budget-progress")
-    public BudgetProgressResponse budgetProgress(
+    public BudgetProgress budgetProgress(
             @AuthenticationPrincipal UUID userId,
             @RequestParam FinanceCategory.Type type,
             @RequestParam FlowPeriod.Mode mode,
             @RequestParam @DateTimeFormat(pattern = "yyyy-MM") YearMonth month) {
-        return BudgetProgressResponse.from(financeFlowQueryService.budgetProgress(userId, type, new FlowPeriod(month, mode)));
+        return financeFlowQueryService.budgetProgress(userId, type, new FlowPeriod(month, mode));
     }
 
     @Operation(summary = "거래내역 등록")
@@ -165,8 +165,8 @@ public class FinanceTransactionController {
     public ResponseEntity<FinanceTransactionResponse> create(
             @AuthenticationPrincipal UUID userId,
             @RequestParam(required = false, defaultValue = "false") boolean shareToGroup,
-            @Valid @RequestBody FinanceTransactionRequest request) {
-        var saved = financeTransactionService.create(userId, shareToGroup, request.toCommand());
+            @Valid @RequestBody FinanceTransactionCommand command) {
+        var saved = financeTransactionService.create(userId, shareToGroup, command);
         return ResponseEntity.created(URI.create("/api/finance/transactions/" + saved.id()))
                 .body(FinanceTransactionResponse.from(saved));
     }
@@ -183,8 +183,8 @@ public class FinanceTransactionController {
     public FinanceTransactionResponse update(
             @Parameter(description = "거래내역 ID") @PathVariable UUID id,
             @AuthenticationPrincipal UUID userId,
-            @Valid @RequestBody FinanceTransactionRequest request) {
-        return FinanceTransactionResponse.from(financeTransactionService.update(id, userId, request.toCommand()));
+            @Valid @RequestBody FinanceTransactionCommand command) {
+        return FinanceTransactionResponse.from(financeTransactionService.update(id, userId, command));
     }
 
     @Operation(summary = "거래내역 그룹 공유 전환", description = "개인 소유 거래내역을 소유자의 현재 그룹으로 공유 전환합니다.")
