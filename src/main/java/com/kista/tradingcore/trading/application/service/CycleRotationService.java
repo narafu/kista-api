@@ -71,7 +71,7 @@ class CycleRotationService {
             if (belowOneShare) {
                 strategyStore.updateStatusUnlessArchived(strategy.id(), StrategyStatus.PAUSED);
                 pausedByPolicy = true;
-                log.warn("[strategyId={}] 원장 1주 미만({} < {}) — 새 사이클 없이 PAUSED", strategy.id(), targetSeed, price);
+                log.warn("[strategyId={}] 다음 사이클 투자금 1주 미만({} < {}) — 새 사이클 없이 PAUSED", strategy.id(), targetSeed, price);
                 eventPublisher.publishEvent(new SeedShortageEvent(account.nickname(), strategy.ticker(), targetSeed, false));
                 eventPublisher.publishEvent(new StrategyAutoPausedEvent(userProfile.userId(), account.id(), account.nickname(),
                         strategy.type(), strategy.ticker(), targetSeed, price));

@@ -171,7 +171,7 @@ public class StrategyService {
     // 자동 시작이 꺼진 전략은 청산 시 자동 rotation 없이 사이클이 종료된 채로 PAUSED된다(CycleRotationService).
     // 그 상태에서 status만 ACTIVE로 되돌리면 종료된 사이클(endDate 있음)이 여전히 "최신 사이클"로 남아
     // BatchContextFactory가 매 배치마다 좀비 사이클로 판정해 skip — 재개가 실제로는 매매를 재개시키지 못한다.
-    // 재개 시점에 종료 사이클의 원장 금액(endAmount)을 그대로 승계한 새 사이클을 열어 이를 방지한다.
+    // 재개 시점에 종료 원장에 재투자 비율을 적용한 투자금(nextSeed)으로 새 사이클을 열어 이를 방지한다.
     private void reopenCycleIfEnded(Strategy strategy, UUID requesterId) {
         // VR은 endsCycleOnLiquidation()=false라 이 경로로 종료되지 않는다(항상 rollover/재설정이 원자적으로
         // 대체 사이클을 만든다) — 그 불변식이 깨졌을 때 여기서 VR 상세(strategy_cycle.vr_*) 없는 사이클을
@@ -191,11 +191,11 @@ public class StrategyService {
                 .orElse(null);
         // rotation(CycleRotationService)과 같은 재투자 비율 규칙 — 손실은 종료 원장 전부, 수익은 비율만큼(비율 밖은 미배정 현금). 자동 시작이 꺼진 전략도 저장된 비율을 쓴다
         BigDecimal seed = latestCycle.nextSeed(strategy.cycleRestart(), latestCycle.endAmount());
-        // 1주도 못 사는 원장으로 재개하면 0회차 매수가 원장 상한에 막혀 교착 — 거부
+        // 1주도 못 사는 투자금으로 재개하면 0회차 매수가 원장 상한에 막혀 교착 — 거부
         if (closingPrice != null && seed.compareTo(closingPrice) < 0) {
-            // 1주 가격(USD)과 비교하는 원장이라 둘 다 USD 표기(Currency.display)
+            // 1주 가격(USD)과 비교하는 투자금이라 둘 다 USD 표기(Currency.display)
             throw new IllegalStateException(
-                    "남은 원장(%s)이 1주 가격(%s)보다 작아 재개할 수 없습니다. 전략을 삭제한 뒤 충분한 투자금으로 다시 등록해야 합니다."
+                    "다음 사이클 투자금(%s)이 1주 가격(%s)보다 작아 재개할 수 없습니다. 전략을 삭제한 뒤 충분한 투자금으로 다시 등록해야 합니다."
                             .formatted(Currency.USD.display(seed), Currency.USD.display(closingPrice)));
         }
         cycleSnapshotCreator.createCycleAndSnapshot(strategy.id(), activeVersion.id(), seed, closingPrice);
