@@ -37,6 +37,12 @@ interface FinanceAccountJpaRepository extends JpaRepository<FinanceAccountEntity
     @Query("UPDATE FinanceAccountEntity a SET a.deletedAt = :now WHERE a.id = :id")
     void softDeleteById(@Param("id") UUID id, @Param("now") Instant now);
 
+    // 넘기기 전에 이미 지운 계좌의 개인정보를 비운다 — 넘긴 뒤에는 누가 입력했는지 알 수 없다
+    @Modifying
+    @Query(nativeQuery = true, value = "UPDATE finance.finance_accounts SET account_no = NULL, account_no_hash = NULL, owner = NULL, memo = NULL " +
+            "WHERE group_id = :groupId AND user_id = :userId AND deleted_at IS NOT NULL")
+    void anonymizeDeletedGroupOwned(@Param("groupId") UUID groupId, @Param("userId") UUID userId);
+
     // 회원 탈퇴 시 그 사람이 만든 그룹 공유 계좌(삭제된 행 포함)를 넘겨받을 사람 앞으로 바꾼다
     @Modifying
     @Query("UPDATE FinanceAccountEntity e SET e.userId = :toUserId WHERE e.groupId = :groupId AND e.userId = :fromUserId")

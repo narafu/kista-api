@@ -100,8 +100,10 @@ public class FinanceAccountStore {
         jpaRepository.softDeleteById(id, Instant.now(clock));
     }
 
-    // 회원 탈퇴 시 그 사람이 만든 그룹 공유 계좌(삭제된 행 포함)의 소유자를 그룹의 현재 OWNER로 넘긴다
+    // 회원 탈퇴 시 그 사람이 만든 그룹 공유 계좌(삭제된 행 포함)의 소유자를 그룹의 현재 OWNER로 넘긴다.
+    // 이미 지운 계좌는 계좌번호·명의·메모를 비우고 넘긴다(되돌릴 수 없다)
     public void reassignGroupOwned(GroupHandover handover) {
+        jpaRepository.anonymizeDeletedGroupOwned(handover.groupId(), handover.fromUserId());
         jpaRepository.reassignGroupOwned(handover.groupId(), handover.fromUserId(), handover.toUserId());
     }
 
