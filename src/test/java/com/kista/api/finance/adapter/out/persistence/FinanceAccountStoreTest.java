@@ -5,6 +5,7 @@ import com.kista.api.finance.domain.model.FinanceScope;
 import com.kista.shared.platform.crypto.AccountNoHasher;
 import com.kista.shared.support.DataJpaTestBase;
 import org.junit.jupiter.api.BeforeEach;
+import jakarta.persistence.EntityManager;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.parallel.Execution;
 import org.junit.jupiter.api.parallel.ExecutionMode;
@@ -23,6 +24,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 class FinanceAccountStoreTest extends DataJpaTestBase {
 
     @Autowired JdbcTemplate jdbcTemplate;
+    @Autowired EntityManager entityManager;
     @Autowired FinanceAccountStore adapter;
 
     private UUID userId;
@@ -95,19 +97,11 @@ class FinanceAccountStoreTest extends DataJpaTestBase {
         FinanceAccount saved = adapter.save(groupAccount("삭제예정계좌", null));
 
         adapter.softDelete(saved.id());
+        entityManager.clear(); // 1차 캐시가 아니라 DB에서 다시 읽어야 삭제 행 조회를 검증한다
 
         assertThat(adapter.findById(saved.id())).isPresent();
-        assertThat(adapter.findMyScope(new FinanceScope(userId, groupId))).isEmpty();
-    }
-
-    @Test
-    void findActiveById_onSoftDeletedAccount_returnsEmpty() {
-        FinanceAccount saved = adapter.save(groupAccount("삭제예정계좌", null));
-
-        adapter.softDelete(saved.id());
-
         assertThat(adapter.findActiveById(saved.id())).isEmpty();
-        assertThat(adapter.findById(saved.id())).isPresent();
+        assertThat(adapter.findMyScope(new FinanceScope(userId, groupId))).isEmpty();
     }
 
     // 회귀(플랜 항목 4): findMyScope는 (내 개인) ∪ (내 그룹)만 반환 — 타인의 개인 계좌는 유출되면 안 된다.

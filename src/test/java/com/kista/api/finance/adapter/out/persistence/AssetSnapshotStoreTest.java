@@ -84,28 +84,6 @@ class AssetSnapshotStoreTest extends DataJpaTestBase {
         assertThat(found.amount()).isEqualTo(1_000_000L);
     }
 
-    @Test
-    void save_andFindById_roundTrips_withAccountId() {
-        AssetSnapshot saved = adapter.save(groupSnapshot(accountId, userId));
-
-        AssetSnapshot found = adapter.findById(saved.id()).orElseThrow();
-
-        assertThat(found.accountId()).isEqualTo(accountId);
-    }
-
-    @Test
-    void softDelete_setsDeletedAt_andExcludesFromFindById() {
-        AssetSnapshot saved = adapter.save(groupSnapshot(null, userId));
-
-        adapter.softDelete(saved.id());
-        entityManager.clear();
-
-        assertThat(adapter.findById(saved.id())).isEmpty();
-        var deletedAt = jdbcTemplate.queryForObject(
-                "SELECT deleted_at FROM finance_asset_snapshots WHERE id = ?", java.sql.Timestamp.class, saved.id());
-        assertThat(deletedAt).isNotNull();
-    }
-
     // 회귀(플랜 항목 4): findMyScope는 (내 개인) ∪ (내 그룹)만 반환 — 타인의 개인 자산 기록은 유출되면 안 된다.
     @Test
     void findMyScope_returnsPersonalUnionGroup_excludingOthersPersonalData() {
@@ -154,6 +132,7 @@ class AssetSnapshotStoreTest extends DataJpaTestBase {
 
         // 집계가 쓰는 findMyScope에서 빠지고, 삭제 행 조회는 가능
         assertThat(adapter.findMyScope(new FinanceScope(userId, null), null, null, null)).extracting(AssetSnapshot::id).doesNotContain(saved.id());
+        assertThat(adapter.findById(saved.id())).isEmpty();
         assertThat(adapter.findIncludingDeleted(saved.id())).isPresent();
 
         adapter.restore(saved.id());
@@ -166,7 +145,7 @@ class AssetSnapshotStoreTest extends DataJpaTestBase {
     // 계좌 삭제 검사는 요청자가 볼 수 있는 활성 기록만 본다 — 그룹 이탈 뒤 남은 연결이 계좌 삭제를 막지 않게
     @Test
     void existsVisibleByAccountId_onlyCountsActiveSnapshotsInRequesterScope() {
-        adapter.save(groupSnapshot(accountId, userId));
+        assertThat(adapter.save(groupSnapshot(accountId, userId)).accountId()).isEqualTo(accountId);
         AssetSnapshot othersPersonal = new AssetSnapshot(null, null, CATEGORY_ASSET, accountId, otherUserId, LocalDate.of(2026, 8, 1),
                 AssetClass.CASH, Market.DOMESTIC, null, null, 1L, null);
         AssetSnapshot savedPersonal = adapter.save(othersPersonal);

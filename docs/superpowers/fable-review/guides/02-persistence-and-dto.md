@@ -196,9 +196,18 @@ Spring Data JDBC로 바꾸면 record를 그대로 저장해 Entity 44개와 변�
 
 - 응답: 필드가 같은 사본 5개를 지우고 결과 record(`AssetSnapshotAggregates`·`BudgetProgress`·`FlowSummary`·`FlowTrendPoint`·`BulkRegisterPreview`)를 그대로 응답으로 쓴다. `points`·`columns` 봉투와 파생값 `failures`가 있는 일괄 등록 응답은 남겼다. 나머지 9개는 애그리게이트의 부분집합이거나 값을 보강하므로 유지한다(내부 필드가 새지 않게).
 - 요청: 자산·거래·예산은 Command를 직접 받는다. 계좌는 빈 문자열 → null 정규화가, 카테고리는 이름을 다듬는 Command 생성자(길이 검증이 다듬기 전 값을 봐야 함)가 있어 Request를 유지한다.
-- 저장: 포트·어댑터 7벌 → `*Store` 7개. `FinanceMemberPort`는 user 모듈 격리라 유지한다.
+- 저장: 포트·어댑터 7벌 → `*Store` 7개. `FinanceMemberPort`는 T3에서 남겼다가 2026-12-24 브랜치 `refactor/01-c-finance-ports`에서 지웠다(01 단계 C의 마지막 가계부 항목). 구현이 가계부 모듈 안에 있어 순환을 끊는 포트가 아니고, user 의존을 한 파일로 가두는 일은 구체 클래스 `FinanceMemberAdapter`로 충분하다.
+- 같은 브랜치에서 07 T5의 가계부 부분도 끝냈다. 저장 테스트 6건을 지웠고 나머지는 직접 쓴 쿼리·제약·암호화·소프트 삭제 규칙을 보거나 읽기 매핑을 확인하는 왕복 1건이라 남겼다. 삭제된 계좌·카테고리를 `findById`로 찾는 회귀 테스트 2건은 1차 캐시를 읽어 `@SQLRestriction`을 붙여도 통과했다. 소프트 삭제 뒤 `clear()`를 넣어 고쳤다.
+
+| 지운 테스트 | 대신 잡는 테스트 |
+|---|---|
+| `AssetSnapshotStoreTest`·`FinanceTransactionStoreTest`의 `softDelete_setsDeletedAt_andExcludesFromFindById` | 각 클래스의 `softDelete_excludedFromScope_restoreBringsBack_…`(삭제 뒤 `findById` 단언을 옮겼다) |
+| `AssetSnapshotStoreTest.save_andFindById_roundTrips_withAccountId` | `existsVisibleByAccountId_onlyCountsActiveSnapshotsInRequesterScope`(`accountId` 단언을 옮겼다) |
+| `FinanceAccountStoreTest.findActiveById_onSoftDeletedAccount_returnsEmpty` | `softDeletedAccount_stillFindableById_butExcludedFromMyScope`(단언을 옮겼다) |
+| `FinanceCategoryStoreTest.findActiveById_onSoftDeletedCategory_returnsEmpty` | `findById_onSoftDeletedCategory_stillReturnsIt`(단언을 옮겼다) |
+| `FinanceCategoryStoreTest.save_personalCategory_groupIdNullUserIdSet_persists` | `findSelectable_returnsSystemUnionMyPersonalUnionMyGroup_excludingSoftDeleted`(`userId`·`groupId` 단언을 옮겼다) |
 - 2-1 View의 `@SQLRestriction` 확인은 이번에도 대상이 없다. 가계부의 목록·집계 조회는 선택 필터 때문에 native 쿼리이고 JPQL 프로젝션으로 바꿀 이득이 없었다. T4 이후 첫 JPQL View에서 확인한다.
-- 같은 브랜치에서 07 T4의 가계부 부분도 끝냈다(`FinanceOwnershipTest`). 07 T4에 남은 것은 통계·벤치마크 단언 정리다.
+- T3 브랜치에서 07 T4의 가계부 부분도 끝냈다(`FinanceOwnershipTest`). 07 T4에 남은 것은 통계·벤치마크 단언 정리다.
 - 스키마 이름 충돌 가드는 `@NullMarked`를 직접 단 도메인 record까지 본다.
 
 배포: T5·T6은 원장 저장 경로를 건드리지만 동작은 같다. 승인 대상은 아니고 매매 시간대 밖에 배포한 뒤 다음 마감 리포트의 원장 행(보유 수량·평단·예수금)을 전날 방식과 대조한다.
