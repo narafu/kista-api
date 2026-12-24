@@ -2,7 +2,7 @@
 
 **목적: 각 PC가 자기 PC에서 한 작업을 직접 배포하되, 서로 충돌하지 않게 한다.**
 
-- 마지막 갱신: 2026-12-24 (아이맥, #35 추가)
+- 마지막 갱신: 2026-12-24 (아이맥, #36 추가)
 - 운영(origin/main): f6ffae171
 - 모든 PC가 함께 고치는 문서다. 자기 PC가 맡은 배포는 3절에 직접 추가하고 갱신한다.
 - 공개 저장소다. 계좌, 전략 ID, 보유 수량, 운영 조회 결과, 고치지 않은 결함의 자세한 내용은 적지 않는다.
@@ -122,7 +122,8 @@ ui 일정: kista-ui 저장소에서 같은 명령을 실행한다.
 | 32 | 2-8(월) 10:17 | 아이맥 | 예정 | fix/13-u5-notify-wording (cff9774f5) | 매매 알림의 금액·전략 표기와 제목을 통일하고 관리자용·사용자용 이벤트를 나눈다. 알림 문구가 바뀌므로 #29 묶음과 섞지 않고 단독으로 낸다. #29-2 위에 쌓여 있어 #29 확인(2-6 아침) 뒤에만 낸다. 주문 판정은 바뀌지 않고 마이그레이션, 스펙 변경, 짝 ui가 없다. 고유 커밋 cff9774f5만 새 패키지 이름으로 옮긴다. 슬롯 deploy/0208-wording은 2-7 13:17에 만든다. 2-9 아침에 확인한다. |
 | 33 | 2-9(화) 10:17 | 아이맥 | 예정 | feat/session-absolute-expiry (5d1d8bc41) | 로그인 유지를 최대 90일로 제한한다. refresh_tokens에 열을 추가한다(root V20). **root V16~V19가 모두 적용된 뒤(#31 뒤)에만 낸다. #31이 밀리면 이것도 미룬다.** #32 확인(2-9 아침) 뒤 단독으로 낸다. 매매와 무관하고 스펙 변경과 짝 ui가 없다. 열에 기본값이 있어 이미지만 되돌려도 된다. 고유 커밋 5d1d8bc41만 새 패키지 이름으로 옮긴다. 슬롯 deploy/0209-session은 2-8 13:17에 만든다. 2-10 아침에 확인한다. |
 | 34 | 2-10(수) 10:17 | 아이맥 | 예정 | fix/dca-reject-record-isolation (db6f38ea5) | 증권사가 거절한 DCA 주문을 건마다 따로 기록하고, 기록하지 못한 건수를 사용자에게 알린다. #32 위에 쌓여 있고 #33 확인(2-10 아침) 뒤에 낸다. 주문 접수 클래스를 고치므로 단독으로 낸다. 접수 조건과 원장은 바뀌지 않고 마이그레이션, 스펙 변경, 짝 ui가 없다. 고유 커밋 db6f38ea5만 새 패키지 이름으로 옮긴다. 슬롯 deploy/0210-dca는 2-9 13:17에 만든다. 2-11 아침에 확인한다. |
-| 35 | 2-11(목) 10:17 | 아이맥 | 예정 | refactor/13-u5-notify-single-channel (cf5c97647) | 알림 발송 통로를 사용자용과 관리자용 하나씩으로 모으고 안내 문구를 고친다. 가입 승인·거절 알림이 알림 채널 설정을 따른다. 매매 알림이 모두 지나가는 코드라 단독으로 낸다. #34 위에 쌓여 있고 #34 확인(2-11 아침) 뒤에 낸다. 매매 계산과 주문은 바뀌지 않고 마이그레이션, 스펙 변경, 짝 ui가 없다. 고유 커밋 fda456e05, 6284aed9f, df89ed40b, ed16eac25, cf5c97647만 옮긴다. 슬롯 deploy/0211-notify는 2-10 13:17에 만든다. 2-12 아침에 확인하고 아이맥 대기열을 마친다. |
+| 35 | 2-11(목) 10:17 | 아이맥 | 예정 | refactor/13-u5-notify-single-channel (cf5c97647) | 알림 발송 통로를 사용자용과 관리자용 하나씩으로 모으고 안내 문구를 고친다. 가입 승인·거절 알림이 알림 채널 설정을 따른다. 매매 알림이 모두 지나가는 코드라 단독으로 낸다. #34 위에 쌓여 있고 #34 확인(2-11 아침) 뒤에 낸다. 매매 계산과 주문은 바뀌지 않고 마이그레이션, 스펙 변경, 짝 ui가 없다. 고유 커밋 fda456e05, 6284aed9f, df89ed40b, ed16eac25, cf5c97647만 옮긴다. 슬롯 deploy/0211-notify는 2-10 13:17에 만든다. 2-12 아침에 확인한다. |
+| 36 | 2-12(금) 10:17 | 아이맥 | 예정 | refactor/13-u5-notify-listeners (928e6eda8) | 매매 알림 리스너를 trading, account, privacy 모듈로 옮기고 trading-notify 모듈을 없앤다. 문구와 동작은 그대로다. #35 위에 쌓여 있고 #35 확인(2-12 아침) 뒤에 단독으로 낸다. 마이그레이션, 스펙 변경, 짝 ui가 없다. 고유 커밋 4ea83e46f, 928e6eda8만 옮긴다. 슬롯 deploy/0212-listeners는 2-11 13:17에 만든다. 2-13 아침에 확인하고 아이맥 대기열을 마친다. |
 
 ## 4. 따로 배포하지 않는 브랜치
 
@@ -181,6 +182,7 @@ ui 일정: kista-ui 저장소에서 같은 명령을 실행한다.
 - **#33과 #7-2:** TokenService, RefreshTokenCookieHelper, modules/api/user.md, 테스트 3개. #7-2의 truncateUserAgent와 RETRY_WINDOW(1일)를 남기고 90일 제한을 더한다.
 - **#34와 앞선 배포:** 앞 배포가 TradingOrderExecutor.reportInsufficient를 고쳤으면 그 변경을 살려 합친다.
 - **#35와 앞선 배포:** #6-4의 MarketCalendarChangeNotifier는 지워진 TradingNotifyAdapter 대신 AdminNotificationRequestedEvent를 발행하게 고친다(텍스트 충돌 없이 컴파일만 깨진다). #27-1, #30, #31이 고친 NotificationRecipient, NotificationRecipients, TelegramUserNotificationAdapter와 그 테스트는 삭제 쪽으로 풀고, 바뀐 관리자 문구는 UserStatusNotifier에 옮긴다. #18, #7-2가 고친 FcmAdapter의 토큰 처리는 살린다. modules/api/notify.md와 flows.yml도 겹친다.
+- **#36과 앞선 배포:** #6-4의 MarketCalendarChangeNotifier와 테스트를 calendar/adapter/out/notify로 옮기고 calendar의 allowedDependencies에 kernel을 더한다. R7(#14) 뒤의 새 이름 tradingnotify 항목을 스캔 목록, 모듈 목록, 문서에서 지운다. new TradingUserProfile 호출은 인자 2개로 맞춘다.
 - **#27-1과 #6-0:** 가계부 계좌 포트와 어댑터, modules/api/finance.md. 새 코드를 `FinanceAccountStore`로 맞춘다. #26~#29와는 시험 병합에서 충돌이 없었지만(12-24) #29가 포트를 지우므로 컴파일을 확인한다.
 - **#30과 #29:** KakaoOAuthPort, KakaoUserInfo, UserServiceTest. #29가 `KakaoUserInfo`를 user/domain/model로 옮기므로 옮긴 파일에서도 email을 지운다.
 - **#16-1과 #7-1, #8-0, #20~#24:** modules/tradingcore/notify.md의 EPR 소유 문단. 레거시 trading.event_publication 문장은 지운다.
