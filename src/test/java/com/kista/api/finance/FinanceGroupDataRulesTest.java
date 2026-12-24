@@ -32,7 +32,7 @@ import com.kista.api.finance.domain.model.FlowPeriod;
 import com.kista.api.finance.domain.model.Market;
 import com.kista.shared.platform.page.PageQuery;
 import com.kista.tradingcore.calendar.application.service.MarketCalendarRefreshService;
-import com.kista.tradingcore.trading.application.port.output.TradingErrorReportPort;
+import com.kista.tradingcore.trading.application.service.support.TradingErrorReporter;
 import jakarta.persistence.EntityManager;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -69,7 +69,7 @@ class FinanceGroupDataRulesTest {
     static final FlowPeriod NOV_PERIOD = new FlowPeriod(YearMonth.of(2025, 11), FlowPeriod.Mode.MONTHLY);
 
     @MockitoBean MarketCalendarRefreshService marketCalendarRefreshService; // 기동 잡의 외부 호출 차단
-    @MockitoBean TradingErrorReportPort tradingErrorReportPort;
+    @MockitoBean TradingErrorReporter tradingErrorReporter;
 
     @Autowired JdbcTemplate jdbc;
     @Autowired EntityManager em;

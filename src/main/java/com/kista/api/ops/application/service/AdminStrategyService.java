@@ -1,6 +1,6 @@
 package com.kista.api.ops.application.service;
 
-import com.kista.api.ops.application.port.output.AuditLogPort;
+import com.kista.api.ops.adapter.out.persistence.audit.AuditLogStore;
 import com.kista.api.ops.domain.model.AuditAction;
 import com.kista.tradingcore.trading.domain.model.StrategyStatus;
 import com.kista.tradingcore.trading.application.service.StrategyService;
@@ -17,7 +17,7 @@ import java.util.UUID;
 public class AdminStrategyService {
 
     private final StrategyService strategyService;
-    private final AuditLogPort auditLogPort;
+    private final AuditLogStore auditLogStore;
 
     public void pauseStrategy(UUID adminId, UUID accountId, UUID strategyId) {
         // 이미 PAUSED면 owner가 비어 아무것도 바꾸지 않는다 — 바뀐 게 없으니 감사 기록도 남기지 않는다
@@ -37,6 +37,6 @@ public class AdminStrategyService {
     }
 
     private void audit(UUID adminId, AuditAction action, UUID accountId, UUID strategyId) {
-        auditLogPort.log(adminId, action, strategyId, Map.of("accountId", accountId.toString()));
+        auditLogStore.log(adminId, action, strategyId, Map.of("accountId", accountId.toString()));
     }
 }

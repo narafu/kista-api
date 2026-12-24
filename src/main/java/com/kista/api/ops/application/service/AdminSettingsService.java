@@ -1,7 +1,7 @@
 package com.kista.api.ops.application.service;
 
 import com.kista.tradingcore.trading.domain.model.StrategyCreationSettings;
-import com.kista.api.ops.application.port.output.AuditLogPort;
+import com.kista.api.ops.adapter.out.persistence.audit.AuditLogStore;
 import com.kista.api.ops.domain.model.AuditAction;
 import com.kista.api.ops.domain.model.RuntimeSettings;
 import com.kista.shared.kernel.Broker;
@@ -23,7 +23,7 @@ import java.util.UUID;
 public class AdminSettingsService {
 
     private final RuntimeSettingsService runtimeSettingsService; // 런타임 설정 트랜잭션 경계
-    private final AuditLogPort auditLogPort; // 관리자 설정 변경 감사 로그 포트
+    private final AuditLogStore auditLogStore; // 관리자 설정 변경 감사 로그
 
     // 관리자 런타임 설정 조회
     @Transactional(readOnly = true)
@@ -35,7 +35,7 @@ public class AdminSettingsService {
     public RuntimeSettings updateSettings(UUID adminId, RuntimeSettings settings, boolean benchmarksProvided) {
         RuntimeSettingsService.Updated updated = runtimeSettingsService.update(settings, benchmarksProvided);
         Map<String, Object> changes = diff(updated.previous(), updated.saved());
-        auditLogPort.log(adminId, AuditAction.RUNTIME_SETTINGS_UPDATE, null, changes);
+        auditLogStore.log(adminId, AuditAction.RUNTIME_SETTINGS_UPDATE, null, changes);
         log.info("런타임 설정 교체: adminId={}, 변경={}", adminId, changes);
         return updated.saved();
     }

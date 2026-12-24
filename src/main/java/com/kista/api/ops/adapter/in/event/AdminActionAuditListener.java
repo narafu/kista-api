@@ -1,7 +1,7 @@
 package com.kista.api.ops.adapter.in.event;
 
+import com.kista.api.ops.adapter.out.persistence.audit.AuditLogStore;
 import com.kista.api.ops.application.event.AdminActionPerformedEvent;
-import com.kista.api.ops.application.port.output.AuditLogPort;
 import lombok.RequiredArgsConstructor;
 import org.springframework.context.event.EventListener;
 import org.springframework.stereotype.Component;
@@ -14,11 +14,11 @@ import org.springframework.transaction.annotation.Transactional;
 @RequiredArgsConstructor
 class AdminActionAuditListener {
 
-    private final AuditLogPort auditLogPort; // 감사 로그 기록
+    private final AuditLogStore auditLogStore; // 감사 로그 기록
 
     @EventListener
     @Transactional
     void on(AdminActionPerformedEvent event) {
-        auditLogPort.log(event.adminId(), event.action(), event.targetId(), event.payload());
+        auditLogStore.log(event.adminId(), event.action(), event.targetId(), event.payload());
     }
 }

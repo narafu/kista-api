@@ -35,6 +35,8 @@ import java.time.Year;
 import java.time.YearMonth;
 import java.time.ZoneId;
 import java.time.ZonedDateTime;
+import java.util.Arrays;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
@@ -71,28 +73,33 @@ class HexagonalArchitectureTest {
                     .or(resideInAnyPackage(VENDOR_MODEL_PACKAGES))
                     .or(IS_ENTITY).or(simpleNameEndingWith("JpaRepository")).as("인프라 타입");
     // 제거 대기 목록(single-impl-interfaces.txt)의 상한 — 목록에 새 항목을 더해 통과시키는 것을 막는다
-    private static final int PENDING_REMOVAL_CEILING = 26;
-    // 구현이 다른 모듈에 있어 순환을 끊는 포트(decisions.md "포트 역전(DIP)")
-    private static final Set<String> DEPENDENCY_INVERSION_PORTS = Set.of(
-            "com.kista.api.user.application.port.output.ApprovalPolicyPort",
-            "com.kista.tradingcore.account.application.port.output.BrokerEnabledPort",
-            "com.kista.tradingcore.trading.application.port.output.StrategyCreationPolicyPort",
-            "com.kista.tradingcore.trading.application.port.output.TradingUserProfilePort",
-            "com.kista.tradingcore.stats.application.port.output.FearGreedHistoryPort",
-            "com.kista.tradingcore.account.application.port.output.AccountOpenOrderCancelPort",
-            "com.kista.tradingcore.broker.application.port.output.MockSimulationDataPort");
+    private static final int PENDING_REMOVAL_CEILING = 1;
     // 같은 모듈 구현이지만 유지하는 단일 구현 포트(이름 → 사유, decisions.md에 같은 이유를 적는다)
-    private static final Map<String, String> KEPT_SINGLE_IMPL_PORTS = Map.of(
-            "com.kista.tradingcore.calendar.application.port.output.MarketCalendarPort",
-            "모듈 밖에 adapter/out 구현(MarketCalendarStore)을 노출하지 않기 위해 유지",
-            "com.kista.tradingcore.trading.application.port.output.OrderPort",
-            "stats·ops가 읽는 메서드만 공개 — 구현(OrderStore)을 노출하지 않기 위해 유지",
-            "com.kista.tradingcore.trading.application.port.output.StrategyCyclePort",
-            "stats·ops가 읽는 메서드만 공개 — 구현(StrategyCycleStore)을 노출하지 않기 위해 유지",
-            "com.kista.tradingcore.trading.application.port.output.StrategyPort",
-            "stats·ops가 읽는 메서드만 공개 — 구현(StrategyStore)을 노출하지 않기 위해 유지",
-            "com.kista.tradingcore.trading.application.port.output.CyclePositionPort",
-            "stats·ops가 읽는 메서드만 공개 — 구현(CyclePositionStore)을 노출하지 않기 위해 유지");
+    private static final Map<String, String> KEPT_SINGLE_IMPL_PORTS = Map.ofEntries(
+            Map.entry("com.kista.tradingcore.calendar.application.port.output.MarketCalendarPort",
+                    "모듈 밖에 adapter/out 구현(MarketCalendarStore)을 노출하지 않기 위해 유지"),
+            Map.entry("com.kista.tradingcore.trading.application.port.output.OrderPort",
+                    "stats·ops가 읽는 메서드만 공개 — 구현(OrderStore)을 노출하지 않기 위해 유지"),
+            Map.entry("com.kista.tradingcore.trading.application.port.output.StrategyCyclePort",
+                    "stats·ops가 읽는 메서드만 공개 — 구현(StrategyCycleStore)을 노출하지 않기 위해 유지"),
+            Map.entry("com.kista.tradingcore.trading.application.port.output.StrategyPort",
+                    "stats·ops가 읽는 메서드만 공개 — 구현(StrategyStore)을 노출하지 않기 위해 유지"),
+            Map.entry("com.kista.tradingcore.trading.application.port.output.CyclePositionPort",
+                    "stats·ops가 읽는 메서드만 공개 — 구현(CyclePositionStore)을 노출하지 않기 위해 유지"),
+            Map.entry("com.kista.api.notify.application.port.output.NotifyPort",
+                    "ops가 주입 — 구현(TelegramAdapter)을 노출하지 않기 위해 유지"),
+            Map.entry("com.kista.api.user.application.port.output.UserPort",
+                    "finance·notify·ops가 주입 — 구현(UserPersistenceAdapter)을 노출하지 않기 위해 유지"),
+            Map.entry("com.kista.api.user.application.port.output.UserSettingsPort",
+                    "notify가 주입 — 구현(UserSettingsPersistenceAdapter)을 노출하지 않기 위해 유지"),
+            Map.entry("com.kista.api.user.application.port.output.UserSummaryPort",
+                    "finance·ops가 주입 — 구현(UserSummaryAdapter)을 노출하지 않기 위해 유지"),
+            Map.entry("com.kista.tradingcore.account.application.port.output.AccountPort",
+                    "trading·stats·notify·ops가 주입 — 구현(AccountPersistenceAdapter)을 노출하지 않기 위해 유지"),
+            Map.entry("com.kista.tradingcore.broker.application.port.output.AccountTokenEvictionPort",
+                    "account가 주입 — 구현(BrokerTokenStore)을 노출하지 않기 위해 유지"),
+            Map.entry("com.kista.tradingcore.privacy.application.port.output.PrivacyTradePort",
+                    "trading·stats·ops가 주입 — 구현(PrivacyTradePersistenceAdapter)을 노출하지 않기 위해 유지"));
 
     @BeforeAll
     static void setUp() {
@@ -237,13 +244,13 @@ class HexagonalArchitectureTest {
     }
 
     @Test
-    @DisplayName("application.service는 TradingErrorReportPort를 직접 쓰지 않는다 — 관리자 알림은 TradingErrorEvent 발행")
-    void application_services_must_not_use_TradingErrorReportPort() {
-        // 포트는 adapter.in(스케쥴러·스트림 컨슈머)이 application.event를 직접 참조하지 않게 둔 우회 경로다(CQ-02). 구현체 TradingErrorReporter만 예외
+    @DisplayName("application.service는 TradingErrorReporter를 직접 쓰지 않는다 — 관리자 알림은 TradingErrorEvent 발행")
+    void application_services_must_not_use_TradingErrorReporter() {
+        // TradingErrorReporter는 adapter.in(스케쥴러·스트림 컨슈머)이 application.event를 직접 참조하지 않게 둔 우회 경로다(CQ-02). 자기 자신만 예외
         ArchRule rule = noClasses()
                 .that().resideInAPackage("..application.service..")
                 .and().doNotHaveSimpleName("TradingErrorReporter")
-                .should().dependOnClassesThat().haveSimpleName("TradingErrorReportPort");
+                .should().dependOnClassesThat().haveSimpleName("TradingErrorReporter");
         rule.check(classes);
     }
 
@@ -431,7 +438,7 @@ class HexagonalArchitectureTest {
     }
 
     @Test
-    @DisplayName("포트·UseCase 인터페이스는 구현 2개 이상이거나 허용 목록(모듈 간 역전·제거 대기)에 있어야 한다 — 거울 인터페이스 재발 방지")
+    @DisplayName("최상위 인터페이스는 구현이 2개 이상이거나 다른 모듈이 구현하거나 허용 목록(유지·제거 대기)에 있어야 한다 — 거울 인터페이스 재발 방지")
     void interfaces_must_earn_their_keep() throws IOException {
         // 제거 대기 목록은 줄어들기만 한다 — 포트를 지우거나 구현이 늘면 목록에서도 빼야 통과한다(지침서 01 단계 C)
         Set<String> pendingRemoval;
@@ -440,25 +447,33 @@ class HexagonalArchitectureTest {
                     .map(String::strip).filter(line -> !line.isEmpty() && !line.startsWith("#"))
                     .collect(Collectors.toSet());
         }
-        // :shared 포트는 프로세스 계약이라 대상이 아니다
+        // 프레임워크·람다가 구현을 만드는 타입과 sealed 값 타입은 구현 수를 세지 않는다(지침서 01의 9절 답)
         Set<String> singleImpl = mainClasses.stream()
-                .filter(c -> c.isInterface() && c.isTopLevelClass() && !c.getSimpleName().equals("package-info"))
-                .filter(c -> (c.getPackageName().contains(".application.port.output") || c.getPackageName().contains(".application.usecase"))
-                        && ModuleGroups.SHARED.stream().noneMatch(p -> c.getPackageName().startsWith(p + ".")))
-                .filter(c -> c.getAllSubclasses().stream().filter(sub -> !sub.isInterface()).count() < 2)
+                .filter(c -> c.isInterface() && c.isTopLevelClass() && !c.isAnnotation() && !c.getSimpleName().equals("package-info"))
+                .filter(c -> !c.isAssignableTo(org.springframework.data.repository.Repository.class)
+                        && !c.isAnnotatedWith(FunctionalInterface.class) && !c.reflect().isSealed())
+                .filter(c -> {
+                    List<JavaClass> impls = c.getAllSubclasses().stream().filter(sub -> !sub.isInterface()).toList();
+                    // 유일한 구현이 다른 모듈에 있으면 순환을 끊는 포트 역전이다(decisions.md "포트 역전(DIP)")
+                    return impls.isEmpty() || impls.size() == 1 && moduleOf(impls.getFirst()).equals(moduleOf(c));
+                })
                 .map(JavaClass::getName)
                 .collect(Collectors.toSet());
 
-        assertThat(DEPENDENCY_INVERSION_PORTS).as("의존 역전 허용 목록의 포트가 존재한다").allMatch(mainClasses::contain);
         assertThat(KEPT_SINGLE_IMPL_PORTS.keySet()).as("유지 포트 목록의 포트가 존재한다").allMatch(mainClasses::contain);
-        assertThat(singleImpl).as("구현이 하나뿐인 새 포트 — 구체 클래스를 직접 쓴다")
-                .allMatch(name -> DEPENDENCY_INVERSION_PORTS.contains(name) || KEPT_SINGLE_IMPL_PORTS.containsKey(name)
-                        || pendingRemoval.contains(name));
+        assertThat(singleImpl).as("구현이 하나뿐인 새 인터페이스 — 구체 클래스를 직접 쓴다")
+                .allMatch(name -> KEPT_SINGLE_IMPL_PORTS.containsKey(name) || pendingRemoval.contains(name));
         assertThat(pendingRemoval).as("제거 대기 목록은 줄어들기만 한다 — 줄이면 PENDING_REMOVAL_CEILING도 내린다")
                 .hasSizeLessThanOrEqualTo(PENDING_REMOVAL_CEILING);
         assertThat(pendingRemoval).as("제거 대기 목록에 남은 낡은 항목 — single-impl-interfaces.txt에서 지운다")
-                .allMatch(name -> singleImpl.contains(name) && !DEPENDENCY_INVERSION_PORTS.contains(name)
-                        && !KEPT_SINGLE_IMPL_PORTS.containsKey(name));
+                .allMatch(name -> singleImpl.contains(name) && !KEPT_SINGLE_IMPL_PORTS.containsKey(name));
+        // 유지 목록도 낡으면 지운다 — 구현이 늘거나 다른 모듈로 옮겨 간 포트가 남지 않게
+        assertThat(KEPT_SINGLE_IMPL_PORTS.keySet()).as("유지 포트 목록에 남은 낡은 항목").allMatch(singleImpl::contains);
+    }
+
+    // com.kista.<루트>.<모듈> — Modulith 모듈과 같은 단위
+    private static String moduleOf(JavaClass c) {
+        return Arrays.stream(c.getPackageName().split("\\.")).limit(4).collect(Collectors.joining("."));
     }
 
     @Test

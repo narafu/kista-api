@@ -1,6 +1,6 @@
 package com.kista.api.ops.application.service;
 
-import com.kista.api.ops.application.port.output.AuditLogPort;
+import com.kista.api.ops.adapter.out.persistence.audit.AuditLogStore;
 import com.kista.api.ops.domain.model.AuditAction;
 import com.kista.api.ops.domain.model.PrivacyBaseCreateResult;
 import com.kista.api.ops.domain.model.PrivacyBaseUpdateRequest;
@@ -27,7 +27,7 @@ public class AdminPrivacyTradeService {
 
     private final PrivacyService privacyService; // FIDA 수신과 같은 등록 경로(멱등·검증)
     private final PrivacyTradePort privacyTradePort; // 기준 매매표 단건 조회
-    private final AuditLogPort auditLogPort;
+    private final AuditLogStore auditLogStore;
 
     public PrivacyBaseCreateResult createBase(UUID adminId, FidaOrderRequest command) {
         // FIDA 수신 경로를 그대로 재사용 — 같은 (releaseDate, ticker)에 내용이 다르면 PrivacyTradeConflictException(409)
@@ -35,7 +35,7 @@ public class AdminPrivacyTradeService {
         // 응답엔 주문 명세 id가 필요해 저장 뒤 전체 view를 재조회한다
         PrivacyBaseCreateResult result = new PrivacyBaseCreateResult(
                 PrivacyTradeBaseResponse.from(privacyTradePort.findByIdOrThrow(saved.id())), saved.created());
-        auditLogPort.log(adminId, AuditAction.PRIVACY_BASE_CREATE, result.view().id(),
+        auditLogStore.log(adminId, AuditAction.PRIVACY_BASE_CREATE, result.view().id(),
                 Map.of("releaseDate", command.releaseDate().toString(),
                         "ticker", command.ticker().name(),
                         "created", String.valueOf(result.created())));
@@ -44,7 +44,7 @@ public class AdminPrivacyTradeService {
 
     public PrivacyTradeBaseResponse updateBase(UUID adminId, UUID baseId, PrivacyBaseUpdateRequest command) {
         PrivacyTradeBaseResponse updated = PrivacyTradeBaseResponse.from(privacyService.updateBase(baseId, command.toCommand()));
-        auditLogPort.log(adminId, AuditAction.PRIVACY_BASE_UPDATE, baseId,
+        auditLogStore.log(adminId, AuditAction.PRIVACY_BASE_UPDATE, baseId,
                 Map.of("currentCycleStart", command.currentCycleStart().toString(),
                         "currentCycleRealizedPnl", command.currentCycleRealizedPnl().toString(),
                         "holdings", String.valueOf(command.holdings())));
@@ -53,7 +53,7 @@ public class AdminPrivacyTradeService {
 
     public PrivacyTradeBaseResponse updateOrder(UUID adminId, UUID baseId, UUID orderId, PrivacyOrderUpdateRequest command) {
         PrivacyTradeBaseResponse updated = PrivacyTradeBaseResponse.from(privacyService.updateOrder(baseId, orderId, command.toCommand()));
-        auditLogPort.log(adminId, AuditAction.PRIVACY_ORDER_UPDATE, orderId,
+        auditLogStore.log(adminId, AuditAction.PRIVACY_ORDER_UPDATE, orderId,
                 Map.of("baseId", baseId.toString(),
                         "price", command.price().toString(),
                         "quantity", String.valueOf(command.quantity())));
@@ -62,7 +62,7 @@ public class AdminPrivacyTradeService {
 
     public PrivacyTradeBaseResponse addOrder(UUID adminId, UUID baseId, PrivacyOrderAddRequest command) {
         PrivacyTradeBaseResponse updated = PrivacyTradeBaseResponse.from(privacyService.addOrder(baseId, command.toCommand()));
-        auditLogPort.log(adminId, AuditAction.PRIVACY_ORDER_ADD, baseId,
+        auditLogStore.log(adminId, AuditAction.PRIVACY_ORDER_ADD, baseId,
                 Map.of("baseId", baseId.toString(),
                         "direction", command.direction().name(),
                         "orderType", command.orderType().name(),
@@ -73,7 +73,7 @@ public class AdminPrivacyTradeService {
 
     public PrivacyTradeBaseResponse deleteOrder(UUID adminId, UUID baseId, UUID orderId) {
         PrivacyTradeBaseResponse updated = PrivacyTradeBaseResponse.from(privacyService.deleteOrder(baseId, orderId));
-        auditLogPort.log(adminId, AuditAction.PRIVACY_ORDER_DELETE, orderId,
+        auditLogStore.log(adminId, AuditAction.PRIVACY_ORDER_DELETE, orderId,
                 Map.of("baseId", baseId.toString()));
         return updated;
     }

@@ -2,7 +2,7 @@ package com.kista.tradingcore.broker.adapter.out.meritz;
 
 import com.kista.shared.support.FixedClockTestConfig;
 import com.kista.tradingcore.broker.adapter.out.internal.DbTokenCoordinator;
-import com.kista.tradingcore.broker.application.port.output.BrokerTokenCachePort;
+import com.kista.tradingcore.broker.adapter.out.persistence.BrokerTokenStore;
 import com.kista.tradingcore.broker.domain.model.BrokerAccountVerification;
 import com.kista.tradingcore.broker.domain.model.BrokerCredentialException;
 import com.kista.tradingcore.broker.domain.model.BrokerPermissionDeniedException;

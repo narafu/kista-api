@@ -257,7 +257,7 @@ flows:
           체결 이벤트는 Redis Pub/Sub(trade.event)으로 kista-web에 넘긴다. 앱 푸시 요청은 Redis를 거치지 않는다 — 발행한 같은 프로세스(kista-worker)의 root 리스너가 바로 FCM으로 보낸다(디바이스 토큰은 root 소유, 같은 DB).
           kista-web은 체결 이벤트를 접속 중인 사용자의 SSE 연결로 보낸다. 벤치마크 비교 캐시는 무효화 없이 10분 TTL로만 수렴한다.
           trading-core 통계 캐시(summary/equity-curve)는 SSE 발행보다 먼저 리포트 이벤트로 비워지고, 투자금 추가·인출, 시드 수정, VR 재설정, 수동 체결 보정, 재개, 삭제 때도 자본 변경 이벤트(트랜잭션 안이면 커밋 후)로 비워진다. 푸시는 사용자 알림 채널에 FCM이 포함될 때만 발송한다.
-        code: [RedisTradeEventPublisher#notifyTrade, RedisTradeEventSubscriber#onMessage, StatsResultCache#onTradingReportReady, StatsResultCache#onStrategyCapitalChanged, PushNotificationRequestedListener#on, PushNotificationPort#pushIfEnabled]
+        code: [RedisTradeEventPublisher#notifyTrade, RedisTradeEventSubscriber#onMessage, StatsResultCache#onTradingReportReady, StatsResultCache#onStrategyCapitalChanged, PushNotificationRequestedListener#on, UserPushNotificationAdapter#pushIfEnabled]
         fail: SSE는 유실을 허용한다(fire-and-forget). 푸시도 유실을 허용한다(리스너가 실패를 삼키고 warn 로그만 남긴다).
 
       - id: report-ui
@@ -275,7 +275,7 @@ flows:
         to: [db]
         title: 배치 완료
         desc: 체크포인트를 DONE으로 기록한다. 매일 07:35 KST에 그날 개장·마감 체크포인트가 모두 DONE이거나 휴장이면 외부 감시 서비스 URL로 heartbeat를 한 번 보낸다(dead-man's switch). heartbeat가 오지 않으면 배치가 끝나지 않았거나 프로세스가 죽었다는 뜻이다.
-        code: [TradingBatchScheduler#pingDailyHeartbeat, HeartbeatPort#ping]
+        code: [TradingBatchScheduler#pingDailyHeartbeat, HeartbeatAdapter#ping]
         state: "trading_batch_run → DONE"
 
   open-batch:
@@ -392,7 +392,7 @@ flows:
         to: [web]
         title: 카카오 로그인
         desc: 카카오 인가 페이지에서 받은 code를 kista-ui의 /auth/callback이 kista-web으로 넘긴다. kista-web은 카카오 토큰을 교환하고 카카오 ID·닉네임·이메일을 가져온다.
-        code: [AuthController#kakaoCallback, UserService#login, KakaoOAuthPort#exchangeCodeForToken, KakaoOAuthPort#getUserInfo]
+        code: [AuthController#kakaoCallback, UserService#login, KakaoOAuthAdapter#exchangeCodeForToken, KakaoOAuthAdapter#getUserInfo]
         fail: code가 없거나 API가 실패하면 로그인 화면으로 돌아간다. code가 만료·재사용됐으면 400, redirect_uri 불일치 같은 카카오 설정 오류면 500으로 보고된다.
 
       - id: register
@@ -448,7 +448,7 @@ flows:
         desc: >-
           승인 대기(PENDING)만 반려할 수 있다(아니면 400). 반려하면 REJECTED로 바꾸고 24시간 재신청 쿨다운을 시작한다. 상태 변경 시각을 Redis에 기록해 옛 액세스 토큰을 401(TOKEN_STALE_ROLE)로 거절한다. 세션은 유지되어 리프레시로 REJECTED 토큰을 받아 /rejected 화면으로 간다.
           사용자에게 텔레그램·앱 푸시로 반려를 알린다. 대기 화면은 다음 /api/auth/me 조회에서 REJECTED를 보고 /rejected 화면으로 간다. 관리자 화면에서 반려하고 감사 로그(USER_REJECT)를 남긴다.
-        code: [AdminService#rejectUser, UserService#reject, BlacklistPort#markClaimsChanged, CompositeUserNotificationAdapter#onUserRejected]
+        code: [AdminService#rejectUser, UserService#reject, RedisBlacklistAdapter#markClaimsChanged, CompositeUserNotificationAdapter#onUserRejected]
         cond: 반려할 때
         state: "users → REJECTED"
 
@@ -1104,7 +1104,7 @@ flows:
           푸시가 포함된 채널을 고르면 브라우저가 알림 권한을 받아 기기 토큰을 만들고, kista-ui의 /api/fcm/tokens 프록시가 kista-web에 등록한다.
           같은 사용자가 여러 기기 토큰을 가질 수 있고, 푸시를 끄면 이 기기 토큰만 삭제한다.
           서버는 토큰 대신 FID(Firebase 설치 ID)도 /api/fcm/installations로 받는다. FID를 등록하면서 옛 토큰을 보내면 그 토큰을 지워 알림이 두 번 가지 않게 한다.
-        code: [FcmController#registerToken, FcmController#unregisterToken, FcmController#registerInstallation, FcmController#unregisterInstallation, FcmDeviceTokenPersistenceAdapter#save, FcmDeviceTokenPersistenceAdapter#saveInstallation]
+        code: [FcmController#registerToken, FcmController#unregisterToken, FcmController#registerInstallation, FcmController#unregisterInstallation, FcmDeviceTokenStore#save, FcmDeviceTokenStore#saveInstallation]
         cond: 채널이 푸시 또는 모두일 때
         state: "fcm_device_tokens·fcm_installations 등록·삭제"
         fail: 토큰 발급이 막히면(권한 거부 등) 화면이 안내하고 채널을 바꾸지 않는다. 서버 등록 실패 시 화면이 오류 토스트를 띄운다.
@@ -1382,7 +1382,7 @@ flows:
           저장 요청 전체(승인·증권사·전략·벤치마크)를 설정 한 행에 한 번에 교체한다. 부분 갱신은 없고 벤치마크만 생략하면 기존 값을 유지한다.
           같은 행 잠금 아래 갱신해 가입 판정과 직렬화한다. 변경된 항목만 담아 관리자 감사 로그에 남긴다.
           가입 승인을 끄면 대기 중 사용자 일괄 승인이 이어진다(가입·승인 흐름 참고).
-        code: [AdminSettingsService#updateSettings, RuntimeSettingsService#update, AuditLogPersistenceAdapter#log]
+        code: [AdminSettingsService#updateSettings, RuntimeSettingsService#update, AuditLogStore#log]
         state: "public.admin_runtime_settings → 새 설정 · audit_logs → RUNTIME_SETTINGS_UPDATE"
         fail: 값이 잘못되면(전략·증권사 키 누락 등) 저장 전에 칸별 경로를 담은 400 fieldErrors로 거절된다. 설정과 감사 로그가 한 트랜잭션이라 하나라도 실패하면 모두 되돌아간다.
 
@@ -1492,7 +1492,7 @@ flows:
         desc: >-
           처리되지 않은 예외(500)와 관리자 알림 발송(notifyError)은 오류 보고 이벤트를 발행한다. 이벤트를 받은 리스너가 같은 프로세스에서 곧바로 오류 로그 행을 저장한다(토큰은 가린다).
           알림은 관리자 텔레그램으로도 나간다. 이미 매핑된 4xx 예외는 오류 로그에 남기지 않는다.
-        code: [ProblemDetailExceptionHandler#handleAll, ApiExceptionReporter#report, TelegramAdapter#notifyError, AppErrorRaisedListener#on, AppErrorLogPersistenceAdapter#save]
+        code: [ProblemDetailExceptionHandler#handleAll, ApiExceptionReporter#report, TelegramAdapter#notifyError, AppErrorRaisedListener#on, AppErrorLogStore#save]
         state: "app_error_logs → 행 추가"
         fail: 저장 실패는 삼키고 경고 로그만 남겨 원래 응답을 막지 않는다. 스택트레이스는 앞 30줄만 저장한다.
 
@@ -1527,7 +1527,7 @@ flows:
         to: [web, db]
         title: 조치 완료 처리
         desc: 오류 로그 항목에서 삭제를 누르면 행을 지우지 않고 처리 시각(resolved_at)만 기록해 목록에서 사라지게 하고, 같은 트랜잭션에서 감사 로그(ERROR_LOG_RESOLVE)를 남긴다.
-        code: [AdminObservabilityController#softDeleteErrorLog, AdminQueryService#resolveErrorLog, AppErrorLogPersistenceAdapter#resolve]
+        code: [AdminObservabilityController#softDeleteErrorLog, AdminQueryService#resolveErrorLog, AppErrorLogStore#resolve]
         state: "app_error_logs.resolved_at → 현재 시각"
         fail: 없는 id면 404.
 
@@ -1536,7 +1536,7 @@ flows:
         to: [db]
         title: 보존 기한 정리
         desc: 처리한 지 30일, 또는 생긴 지 90일이 지난 오류 로그를 1,000건씩 나눠 하드 삭제하고 유형별 건수를 로그로 남긴다.
-        code: [AppErrorLogCleanupScheduler#cleanup, AppErrorLogPersistenceAdapter#deleteExpired]
+        code: [AppErrorLogCleanupScheduler#cleanup, AppErrorLogStore#deleteExpired]
         cond: 매일 04:10 KST
         state: "app_error_logs → 행 삭제"
         fail: 관리자에게 실패를 알리고 다음 날 다시 지운다.
@@ -1567,7 +1567,7 @@ flows:
         to: [db]
         title: 역할 저장과 감사 기록
         desc: 사용자 행의 역할을 바꾸고, 어느 관리자가 누구를 어떤 역할로 바꿨는지 감사 로그에 남긴다.
-        code: [UserService#changeRole, AuditLogPersistenceAdapter#log]
+        code: [UserService#changeRole, AuditLogStore#log]
         state: "users.role → USER 또는 ADMIN · audit_logs → USER_ROLE_CHANGE"
         fail: 대상 사용자가 없으면 404.
 

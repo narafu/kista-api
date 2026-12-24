@@ -1,6 +1,6 @@
 package com.kista.api.user.adapter.out.kakao;
 
-import com.kista.api.user.application.port.output.KakaoOAuthPort;
+import com.kista.api.user.domain.model.KakaoUserInfo;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.MediaType;
@@ -15,7 +15,7 @@ import java.util.Map;
 @Slf4j
 @Component
 @RequiredArgsConstructor
-public class KakaoOAuthAdapter implements KakaoOAuthPort {
+public class KakaoOAuthAdapter {
 
     private static final String INVALID_CODE = "카카오 로그인 정보가 만료되었거나 올바르지 않습니다.";
     private static final String REDIRECT_URI_MISMATCH = "\"KOE303\""; // 인가·토큰 요청의 redirect_uri 불일치 — 문구에 섞인 code와 헷갈리지 않게 따옴표까지 비교
@@ -23,7 +23,6 @@ public class KakaoOAuthAdapter implements KakaoOAuthPort {
     private final RestClient kakaoRestClient;
     private final KakaoProperties kakaoProperties;
 
-    @Override
     public String exchangeCodeForToken(String code, String redirectUri) {
         if (code == null || code.isBlank()) {
             throw new IllegalArgumentException(INVALID_CODE);
@@ -60,7 +59,6 @@ public class KakaoOAuthAdapter implements KakaoOAuthPort {
         return accessToken;
     }
 
-    @Override
     public KakaoUserInfo getUserInfo(String kakaoAccessToken) {
         Map<?, ?> responseBody = kakaoRestClient.get()
                 .uri("https://kapi.kakao.com/v2/user/me")

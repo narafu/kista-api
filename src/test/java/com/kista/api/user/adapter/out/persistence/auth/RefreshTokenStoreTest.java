@@ -18,14 +18,14 @@ import static org.mockito.BDDMockito.given;
 import static org.mockito.Mockito.verify;
 
 @ExtendWith(MockitoExtension.class)
-class RefreshTokenPersistenceAdapterTest {
+class RefreshTokenStoreTest {
 
     @Mock RefreshTokenJpaRepository repository;
-    RefreshTokenPersistenceAdapter adapter;
+    RefreshTokenStore adapter;
 
     @BeforeEach
     void setUp() {
-        adapter = new RefreshTokenPersistenceAdapter(repository, FixedClockTestConfig.FIXED);
+        adapter = new RefreshTokenStore(repository, FixedClockTestConfig.FIXED);
     }
 
     @Test

@@ -2,8 +2,10 @@ package com.kista.api.user.application.service;
 
 import com.kista.shared.kernel.UserDeletedEvent;
 import com.kista.api.user.application.event.UserSessionsEndedEvent;
-import com.kista.api.user.application.port.output.BlacklistPort;
-import com.kista.api.user.application.port.output.RefreshTokenPort;
+import com.kista.api.user.adapter.out.redis.RedisBlacklistAdapter;
+import com.kista.api.user.adapter.out.persistence.auth.RefreshTokenStore;
+import com.kista.api.user.adapter.out.redis.RedisBlacklistAdapter;
+import com.kista.shared.kernel.UserDeletedEvent;
 import com.kista.api.user.application.port.output.UserPort;
 import com.kista.api.user.application.port.output.UserSettingsPort;
 import org.junit.jupiter.api.DisplayName;
@@ -27,8 +29,8 @@ class UserCascadeDeleterTest {
 
     @Mock UserPort userPort;
     @Mock UserSettingsPort userSettingsPort;
-    @Mock RefreshTokenPort refreshTokenPort;
-    @Mock BlacklistPort blacklistPort;
+    @Mock RefreshTokenStore refreshTokenStore;
+    @Mock RedisBlacklistAdapter redisBlacklistAdapter;
     @Mock ApplicationEventPublisher eventPublisher;
 
     @InjectMocks UserCascadeDeleter deleter;
@@ -42,8 +44,8 @@ class UserCascadeDeleterTest {
 
         verify(userPort).delete(userId);
         verify(userSettingsPort).deleteByUserId(userId);
-        verify(refreshTokenPort).deleteAllByUserId(userId);
-        verify(blacklistPort).add(eq(userId), any(Duration.class));
+        verify(refreshTokenStore).deleteAllByUserId(userId);
+        verify(redisBlacklistAdapter).add(eq(userId), any(Duration.class));
         verify(eventPublisher).publishEvent(new UserDeletedEvent(userId));
         verify(eventPublisher).publishEvent(new UserSessionsEndedEvent(userId)); // 열린 체결 스트림 닫기
     }

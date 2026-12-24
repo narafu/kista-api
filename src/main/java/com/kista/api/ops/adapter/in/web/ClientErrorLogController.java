@@ -2,7 +2,7 @@ package com.kista.api.ops.adapter.in.web;
 
 import com.kista.api.notify.application.port.output.NotifyPort;
 import com.kista.api.ops.adapter.in.web.dto.ClientErrorLogRequest;
-import com.kista.api.ops.application.port.output.AppErrorLogPort;
+import com.kista.api.ops.adapter.out.persistence.audit.AppErrorLogStore;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -21,12 +21,12 @@ import java.time.Clock;
 @RequestMapping("/api/client-errors")
 public class ClientErrorLogController {
 
-    private final AppErrorLogPort appErrorLogPort; // 오류 로그 저장 포트
+    private final AppErrorLogStore appErrorLogStore; // 오류 로그 저장 포트
     private final NotifyPort notifyPort;           // 하루 한도 도달 관리자 알림
     private final ClientErrorLogLimiter limiter;   // 저장 건수 한도
 
-    public ClientErrorLogController(AppErrorLogPort appErrorLogPort, NotifyPort notifyPort, Clock clock) {
-        this.appErrorLogPort = appErrorLogPort;
+    public ClientErrorLogController(AppErrorLogStore appErrorLogStore, NotifyPort notifyPort, Clock clock) {
+        this.appErrorLogStore = appErrorLogStore;
         this.notifyPort = notifyPort;
         this.limiter = new ClientErrorLogLimiter(clock);
     }
@@ -45,7 +45,7 @@ public class ClientErrorLogController {
                     "화면 오류 리포트가 하루 저장 한도에 도달했습니다. 오늘 자정(KST)까지 새 리포트를 저장하지 않습니다."));
         }
         if (decision != ClientErrorLogLimiter.Decision.SAVE) return;
-        // 저장 실패 격리는 AppErrorLogPort.save() 계약(구현체 책임)으로 이동 — 여기서 별도 try/catch 불필요
-        appErrorLogPort.save(body.errorType(), body.message(), body.stackTrace(), body.context());
+        // AppErrorLogStore.save()가 저장 실패를 삼키므로 여기서 별도 try/catch 불필요
+        appErrorLogStore.save(body.errorType(), body.message(), body.stackTrace(), body.context());
     }
 }

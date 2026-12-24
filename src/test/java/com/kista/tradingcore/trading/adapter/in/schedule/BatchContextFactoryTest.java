@@ -8,7 +8,7 @@ import com.kista.tradingcore.trading.domain.model.TradingUserProfile;
 import com.kista.tradingcore.account.application.port.output.AccountPort;
 import com.kista.tradingcore.trading.domain.model.TradingAccount;
 import com.kista.tradingcore.trading.adapter.out.persistence.StrategyCycleStore;
-import com.kista.tradingcore.trading.application.port.output.TradingErrorReportPort;
+import com.kista.tradingcore.trading.application.service.support.TradingErrorReporter;
 import com.kista.tradingcore.trading.application.port.output.TradingUserProfilePort;
 import com.kista.tradingcore.support.TradingFixtures;
 import org.junit.jupiter.api.Test;
@@ -36,7 +36,7 @@ class BatchContextFactoryTest {
     @Mock AccountPort accountPort;
     @Mock StrategyCycleStore strategyCycleStore;
     @Mock TradingUserProfilePort tradingUserProfilePort;
-    @Mock TradingErrorReportPort errorReportPort;
+    @Mock TradingErrorReporter errorReporter;
     @InjectMocks BatchContextFactory factory;
 
     private static final UUID USER_ID    = UUID.randomUUID();
@@ -120,7 +120,7 @@ class BatchContextFactoryTest {
 
         List<BatchContext> result = factory.buildAll(List.of(strategy1, strategy2));
 
-        verify(errorReportPort).reportError(argThat(e -> e instanceof NoSuchElementException));
+        verify(errorReporter).reportError(argThat(e -> e instanceof NoSuchElementException));
         assertThat(result).hasSize(1);
         assertThat(result.getFirst().strategy()).isEqualTo(strategy2);
     }
@@ -137,6 +137,6 @@ class BatchContextFactoryTest {
         List<BatchContext> result = factory.buildAll(List.of(strategy));
 
         assertThat(result).isEmpty();
-        verify(errorReportPort).reportError(argThat(e -> e instanceof IllegalStateException));
+        verify(errorReporter).reportError(argThat(e -> e instanceof IllegalStateException));
     }
 }

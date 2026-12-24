@@ -1,8 +1,8 @@
 package com.kista.api.ops.application.service;
 
-import com.kista.api.ops.domain.model.PrivacyBaseCreateResult;
-import com.kista.api.ops.application.port.output.AuditLogPort;
+import com.kista.api.ops.adapter.out.persistence.audit.AuditLogStore;
 import com.kista.api.ops.domain.model.AuditAction;
+import com.kista.api.ops.domain.model.PrivacyBaseCreateResult;
 import com.kista.shared.contract.privacy.FidaOrderRequest;
 import com.kista.api.ops.domain.model.PrivacyBaseUpdateRequest;
 import com.kista.api.ops.domain.model.PrivacyOrderAddRequest;
@@ -41,7 +41,7 @@ class AdminPrivacyTradeServiceTest {
 
     @Mock PrivacyService privacyService;
     @Mock PrivacyTradePort privacyTradePort;
-    @Mock AuditLogPort auditLogPort;
+    @Mock AuditLogStore auditLogStore;
 
     @InjectMocks AdminPrivacyTradeService service;
 
@@ -65,7 +65,7 @@ class AdminPrivacyTradeServiceTest {
 
         assertThat(result.view()).isEqualTo(PrivacyTradeBaseResponse.from(view));
         assertThat(result.created()).isTrue();
-        verify(auditLogPort).log(eq(ADMIN_ID), eq(AuditAction.PRIVACY_BASE_CREATE), eq(BASE_ID), any());
+        verify(auditLogStore).log(eq(ADMIN_ID), eq(AuditAction.PRIVACY_BASE_CREATE), eq(BASE_ID), any());
     }
 
     @Test
@@ -79,7 +79,7 @@ class AdminPrivacyTradeServiceTest {
         PrivacyTradeBaseResponse result = service.updateBase(ADMIN_ID, BASE_ID, command);
 
         assertThat(result).isEqualTo(PrivacyTradeBaseResponse.from(view));
-        verify(auditLogPort).log(eq(ADMIN_ID), eq(AuditAction.PRIVACY_BASE_UPDATE), eq(BASE_ID), any());
+        verify(auditLogStore).log(eq(ADMIN_ID), eq(AuditAction.PRIVACY_BASE_UPDATE), eq(BASE_ID), any());
     }
 
     @Test
@@ -92,7 +92,7 @@ class AdminPrivacyTradeServiceTest {
         PrivacyTradeBaseResponse result = service.updateOrder(ADMIN_ID, BASE_ID, ORDER_ID, command);
 
         assertThat(result).isEqualTo(PrivacyTradeBaseResponse.from(view));
-        verify(auditLogPort).log(eq(ADMIN_ID), eq(AuditAction.PRIVACY_ORDER_UPDATE), eq(ORDER_ID), any());
+        verify(auditLogStore).log(eq(ADMIN_ID), eq(AuditAction.PRIVACY_ORDER_UPDATE), eq(ORDER_ID), any());
     }
 
     @Test
@@ -106,7 +106,7 @@ class AdminPrivacyTradeServiceTest {
         assertThat(service.addOrder(ADMIN_ID, BASE_ID, add)).isEqualTo(PrivacyTradeBaseResponse.from(view));
         assertThat(service.deleteOrder(ADMIN_ID, BASE_ID, ORDER_ID)).isEqualTo(PrivacyTradeBaseResponse.from(view));
 
-        verify(auditLogPort).log(eq(ADMIN_ID), eq(AuditAction.PRIVACY_ORDER_ADD), eq(BASE_ID), any());
-        verify(auditLogPort).log(eq(ADMIN_ID), eq(AuditAction.PRIVACY_ORDER_DELETE), eq(ORDER_ID), any());
+        verify(auditLogStore).log(eq(ADMIN_ID), eq(AuditAction.PRIVACY_ORDER_ADD), eq(BASE_ID), any());
+        verify(auditLogStore).log(eq(ADMIN_ID), eq(AuditAction.PRIVACY_ORDER_DELETE), eq(ORDER_ID), any());
     }
 }

@@ -1,6 +1,5 @@
 package com.kista.api.notify.adapter.out.gateway;
 
-import com.kista.api.notify.application.port.output.PushNotificationPort;
 import com.kista.shared.platform.telegram.TelegramHttpClient;
 import com.kista.shared.kernel.NotificationChannel;
 import com.kista.shared.kernel.NotificationType;
@@ -36,10 +35,10 @@ class UserChannelNotifierTest {
     @Mock UserPort userPort;
     @Mock UserSettingsPort userSettingsPort;
     @Mock TelegramHttpClient telegramHttpClient;
-    @Mock PushNotificationPort pushNotificationPort;
+    @Mock UserPushNotificationAdapter userPushNotificationAdapter;
 
     private UserChannelNotifier notifier() {
-        return new UserChannelNotifier(userPort, userSettingsPort, telegramHttpClient, pushNotificationPort);
+        return new UserChannelNotifier(userPort, userSettingsPort, telegramHttpClient, userPushNotificationAdapter);
     }
 
     private void send(User user) {
@@ -65,7 +64,7 @@ class UserChannelNotifierTest {
 
         notifier().notify(userId, TYPE, TITLE, BODY);
 
-        verifyNoInteractions(userSettingsPort, telegramHttpClient, pushNotificationPort);
+        verifyNoInteractions(userSettingsPort, telegramHttpClient, userPushNotificationAdapter);
     }
 
     @Test
@@ -77,7 +76,7 @@ class UserChannelNotifierTest {
 
         send(user);
 
-        verifyNoInteractions(telegramHttpClient, pushNotificationPort);
+        verifyNoInteractions(telegramHttpClient, userPushNotificationAdapter);
     }
 
     @Test
@@ -95,7 +94,7 @@ class UserChannelNotifierTest {
 
         send(user);
 
-        verify(pushNotificationPort).pushIfEnabled(user.id(), TITLE, BODY);
+        verify(userPushNotificationAdapter).pushIfEnabled(user.id(), TITLE, BODY);
         verifyNoInteractions(telegramHttpClient);
     }
 
@@ -106,7 +105,7 @@ class UserChannelNotifierTest {
         send(user);
 
         verify(telegramHttpClient).sendMessage(user.telegramChatId(), BODY, user.telegramBotToken());
-        verify(pushNotificationPort).pushIfEnabled(user.id(), TITLE, BODY);
+        verify(userPushNotificationAdapter).pushIfEnabled(user.id(), TITLE, BODY);
     }
 
     @Test
@@ -117,13 +116,13 @@ class UserChannelNotifierTest {
 
         assertThatCode(() -> send(user)).doesNotThrowAnyException();
 
-        verify(pushNotificationPort).pushIfEnabled(user.id(), TITLE, BODY);
+        verify(userPushNotificationAdapter).pushIfEnabled(user.id(), TITLE, BODY);
     }
 
     @Test
     void 푸시가_실패해도_예외를_전파하지_않는다() {
         User user = stub(NotificationChannel.ALL);
-        doThrow(new IllegalStateException("fcm down")).when(pushNotificationPort).pushIfEnabled(any(), any(), any());
+        doThrow(new IllegalStateException("fcm down")).when(userPushNotificationAdapter).pushIfEnabled(any(), any(), any());
 
         assertThatCode(() -> send(user)).doesNotThrowAnyException();
 

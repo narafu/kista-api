@@ -26,22 +26,22 @@ import java.util.UUID;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-// application-test.yml 로 연결된 로컬 PostgreSQL 위에서 AuditLogPersistenceAdapter JPA 저장/조회 검증
+// application-test.yml 로 연결된 로컬 PostgreSQL 위에서 AuditLogStore JPA 저장/조회 검증
 // @DataJpaTest가 JPA Auditing(@EnableJpaAuditing)을 자동 활성화하므로 JpaAuditingConfig import 불필요
 @Tag("integration")
-@Import(AuditLogPersistenceAdapter.class)
-@DisplayName("AuditLogPersistenceAdapter — PG 통합 테스트")
-class AuditLogPersistenceAdapterIT extends DataJpaTestBase {
+@Import(AuditLogStore.class)
+@DisplayName("AuditLogStore — PG 통합 테스트")
+class AuditLogStoreIT extends DataJpaTestBase {
 
     @Autowired AuditLogJpaRepository repo;
     @Autowired JdbcTemplate jdbcTemplate;
     @Autowired EntityManager entityManager;
 
-    AuditLogPersistenceAdapter adapter;
+    AuditLogStore adapter;
 
     @BeforeEach
     void setUp() {
-        adapter = new AuditLogPersistenceAdapter(repo, entityManager);
+        adapter = new AuditLogStore(repo, entityManager);
     }
 
     private void insertAdmin(UUID adminId) {
@@ -149,7 +149,7 @@ class AuditLogPersistenceAdapterIT extends DataJpaTestBase {
         entityManager.clear();
 
         String stored = jdbcTemplate.queryForObject(
-                "SELECT payload #>> '{VR,after,ticker,defaultValue}' FROM public.audit_logs WHERE admin_id = ?", String.class, adminId);
+                "SELECT payload #>> '{VR,after,fields,ticker,defaultValue}' FROM public.audit_logs WHERE admin_id = ?", String.class, adminId);
         assertThat(stored).isEqualTo("TQQQ");
         assertThat(adapter.findPage(new KstDateRange(null, null), null, 50).getFirst().payload()).containsKeys("VR", "benchmarks");
     }

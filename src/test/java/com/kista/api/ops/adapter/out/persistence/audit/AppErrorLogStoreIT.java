@@ -26,12 +26,12 @@ import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-// application-test.yml 로 연결된 로컬 PostgreSQL 위에서 AppErrorLogPersistenceAdapter JPA 저장/조회 검증
+// application-test.yml 로 연결된 로컬 PostgreSQL 위에서 AppErrorLogStore JPA 저장/조회 검증
 // context 필드(Map<String,String>, jsonb)가 Hibernate를 통해 실제로 왕복되는지가 이 테스트의 핵심
 @Tag("integration")
-@Import(AppErrorLogPersistenceAdapter.class)
-@DisplayName("AppErrorLogPersistenceAdapter — PG 통합 테스트")
-class AppErrorLogPersistenceAdapterIT extends DataJpaTestBase {
+@Import(AppErrorLogStore.class)
+@DisplayName("AppErrorLogStore — PG 통합 테스트")
+class AppErrorLogStoreIT extends DataJpaTestBase {
 
     @Autowired AppErrorLogJpaRepository repo;
     @Autowired EntityManager entityManager;
@@ -40,11 +40,11 @@ class AppErrorLogPersistenceAdapterIT extends DataJpaTestBase {
 
     private static final Instant NOW = Instant.now(FixedClockTestConfig.FIXED);
 
-    AppErrorLogPersistenceAdapter adapter;
+    AppErrorLogStore adapter;
 
     @BeforeEach
     void setUp() {
-        adapter = new AppErrorLogPersistenceAdapter(repo, txManager, FixedClockTestConfig.FIXED, entityManager);
+        adapter = new AppErrorLogStore(repo, txManager, FixedClockTestConfig.FIXED, entityManager);
     }
 
     // REQUIRES_NEW로 커밋된 행은 @DataJpaTest 롤백 대상이 아니라 별도 트랜잭션으로 정리

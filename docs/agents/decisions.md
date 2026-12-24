@@ -26,10 +26,10 @@
 
 ### NamedInterface 공개 범위(R6): CLOSED 모듈은 `api`·`events`만, matching만 `kernel` 통째
 CLOSED 모듈의 NamedInterface는 타입 단위 `api`(바깥이 쓰는 타입에만 달고 시그니처·필드 타입은 propagate로 함께 공개)와 패키지 단위 `events`(`application.event`)만 쓴다. 패키지 통째 공개(`domain`·`port`·`schedule`·`application`·`marketdata`)는 없앴고, 모든 CLOSED 모듈이 `allowedDependencies`를 선언한다(가드: `ModulithArchitectureTest`).
-- 바깥이 주입하는 `*Port`는 호출 쪽을 서비스로 바꾸지 않고 포트 타입에 `api`를 달았다. 포트를 걷어내고 호출 쪽을 서비스로 돌리는 일은 01 단계 C(02 N7 뒤)가 한다. 그때까지 `PENDING_REMOVAL_CEILING`은 그대로다.
+- 바깥이 주입하는 `*Port`는 호출 쪽을 서비스로 바꾸지 않고 포트 타입에 `api`를 달았다. 01 단계 C도 이 포트들은 유지했다(아래 "바깥이 주입하는 단일 구현 포트 유지").
 - matching은 순수 계산 커널이라 `domain.model`·`domain.strategy`를 `kernel` 이름으로 통째 공개한다. trading·stats·market·privacy가 35개 타입을 쓰고 전부가 계산 입력·출력이라 하나씩 고를 이득이 없다(05 6절 정지 조건).
 
-이유: 공개 범위를 이름 두 개로 좁혀야 새 참조가 생길 때마다 공개 결정을 타입 단위로 하게 된다. 재검토 조건: 01 단계 C 착수 때 포트 `api`를 서비스로 바꿀지 다시 본다. (2026-12-12, fable 05 R6)
+이유: 공개 범위를 이름 두 개로 좁혀야 새 참조가 생길 때마다 공개 결정을 타입 단위로 하게 된다. 재검토 조건: 없음. (2026-12-12, fable 05 R6)
 
 ### 엔진·web·shared 묶음은 루트 패키지가 아니라 모듈 목록으로 가른다(R7)
 엔진↛web·shared leaf 규칙, 역할 라우팅(`RoleRoutingGuard`), 컴포넌트 스캔 범위는 `EngineModules`·`ModuleGroups`·`ApiApplication`의 모듈 목록으로 정한다. 05 ⑦이 루트를 `com.kista.<모듈>`로 합쳐도 규칙의 뜻(의존 방향)은 그대로 남긴다. 엔진↛web 금지를 푸는 일은 ⑦ 뒤 관리자 컨트롤러 이동·notify 병합(Q-38) 때 따로 정한다. ⑦ 자체는 `scripts/r7/package-rename.sh`를 그때의 main에서 다시 돌린 한 커밋이다.
@@ -45,6 +45,9 @@ CLOSED 모듈의 NamedInterface는 타입 단위 `api`(바깥이 쓰는 타입�
 ### trading 저장 포트 4개 유지(`StrategyPort`·`StrategyCyclePort`·`CyclePositionPort`·`OrderPort`, 단일 구현)
 stats·ops가 부르는 읽기 메서드만 둔다. trading 안에서는 포트를 쓰지 않고 `*Store`를 직접 주입한다. 바깥에 새 조회가 필요하면 포트에 그 메서드만 더한다.
 이유: `MarketCalendarPort`와 같다. 바깥이 adapter/out 구현을 직접 참조하지 않게 한다. 재검토 조건: 바깥이 주입할 trading 읽기 서비스로 바꿀 때. (2026-12-24, fable 02 T6 + 01 단계 C)
+
+### 바깥이 주입하는 단일 구현 포트 유지(`NotifyPort`·`UserPort`·`UserSettingsPort`·`UserSummaryPort`·`AccountPort`·`AccountTokenEvictionPort`·`PrivacyTradePort`)
+이유: `MarketCalendarPort`와 같다. 선언 모듈 밖에서 주입하므로 지우면 바깥이 adapter/out 구현을 직접 참조한다. 모듈 안에서만 쓰던 포트는 지우고 구현(`*Store`·외부 연동 어댑터)을 직접 주입한다. `TelegramBotInfoPort`·`FearGreedIndexPort`는 구현이 다른 모듈에 있는 포트 역전이라 가드가 구현 위치로 판정해 통과시킨다. 재검토 조건: 바깥이 주입할 읽기 서비스가 생길 때. (2026-12-24, fable 01 단계 C)
 
 ### 브로커 capability 포트는 유지한다
 이유: 증권사마다 지원 기능이 다르다. 포트를 묶는 인터페이스와 순수 위임 facade만 04 단계 E가 record 묶음으로 바꾼다. 재검토 조건: 없음. (2026-07 유지 확정, 2026-11 fable 04 5절)
@@ -446,7 +449,7 @@ DB 제약 위반은 미매핑 500 + 오류 보고로 둔다. 이유: 예상한 �
 `OrderInstruction`·`OrderResult`·`CancelInstruction`·`PriceSnapshot`(broker)은 복제본이 없고 trading이 직접 소비한다. 순환은 `BrokerAccountRef`로 끊는다.
 
 ### 게이트 대상 아님: 포트 역전(DIP)
-필요한 쪽이 정의하고 가진 쪽이 구현하는 정상 설계다. 사례는 다음과 같다. `ApprovalPolicyPort`(user 정의, admin 구현), `BrokerEnabledPort`(account 정의, root ops `RuntimeSettingsService` 구현), `StrategyCreationPolicyPort`(trading 정의, 같은 서비스 구현), `AccountOpenOrderCancelPort`(account 정의, trading `AccountOpenOrderCanceller` 구현), `MockSimulationDataPort`(broker 정의, trading 구현), `FearGreedHistoryPort`(stats 정의, root market 구현 — DCA 백테스트 공포탐욕 이력), `TradingUserProfilePort`(trading-core 정의, root `TradingUserProfileService` 구현).
+필요한 쪽이 정의하고 가진 쪽이 구현하는 정상 설계다. 사례는 다음과 같다. `ApprovalPolicyPort`(user 정의, admin 구현), `BrokerEnabledPort`(account 정의, root ops `RuntimeSettingsService` 구현), `StrategyCreationPolicyPort`(trading 정의, 같은 서비스 구현), `AccountOpenOrderCancelPort`(account 정의, trading `AccountOpenOrderCanceller` 구현), `MockSimulationDataPort`(broker 정의, trading 구현), `FearGreedHistoryPort`(stats 정의, root market 구현 — DCA 백테스트 공포탐욕 이력), `TradingUserProfilePort`(trading-core 정의, root `TradingUserProfileService` 구현), `FearGreedIndexPort`(trading 정의, root market 구현), `TelegramBotInfoPort`(user 정의, notify 구현).
 
 ### 런타임 설정 PUT 요청은 `RuntimeSettings`로 직접 받지 않는다
 이유: `RuntimeSettings`와 하위 record는 생성자가 불변식을 지켜 잘못된 값이 하나라도 있으면 역직렬화가 첫 오류에서 멈춘다. 화면은 칸별 거절을 모두 모은 400 `fieldErrors`를 쓰므로 잘못된 값도 담는 `AdminSettingsRequest`가 필요하다. 응답과 저장은 같은 record를 쓴다("도메인 객체 직접 반환 금지"의 예외 — 저장 모양과 화면 모양이 같아 DTO를 두면 필드 목록만 두 벌이 된다). 재검토 조건: 응답 모양이 저장 모양과 달라져야 하거나 칸별 거절을 한 번에 모으지 않아도 될 때. (2026-12-23, 13 U7)

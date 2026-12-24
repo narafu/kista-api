@@ -1,8 +1,8 @@
 package com.kista.api.app;
 
-import com.kista.shared.platform.internalapi.InternalApiProperties;
 import com.kista.tradingcore.calendar.application.service.MarketCalendarRefreshService;
-import com.kista.tradingcore.trading.application.port.output.TradingErrorReportPort;
+import com.kista.shared.platform.internalapi.InternalApiProperties;
+import com.kista.tradingcore.trading.application.service.support.TradingErrorReporter;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.parallel.Execution;
@@ -31,7 +31,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 // role 경계 가드 — web은 엔진(trading-core 또는 @EngineEndpoint) 경로, worker는 엔진 아닌 경로를 503 WRONG_ROLE로 거절하고 all은 통과시킨다
 class RoleRoutingGuardTest {
 
-    // role별 컨텍스트 공통 — 기동 잡이 실제 Alpaca·api.telegram.org를 부르지 않게 외부 호출 포트만 막는다
+    // role별 컨텍스트 공통 — 기동 잡이 실제 Alpaca·api.telegram.org를 부르지 않게 외부 호출 지점만 막는다
     @SpringBootTest
     @AutoConfigureMockMvc
     @ActiveProfiles("test")
@@ -39,7 +39,7 @@ class RoleRoutingGuardTest {
     abstract static class Base {
         @Autowired MockMvc mockMvc;
         @MockitoBean MarketCalendarRefreshService marketCalendarRefreshService;
-        @MockitoBean TradingErrorReportPort tradingErrorReportPort;
+        @MockitoBean TradingErrorReporter tradingErrorReporter;
 
         ResultActions call(String uri) throws Exception {
             return mockMvc.perform(get(uri).header(InternalApiProperties.TOKEN_HEADER, "test-internal-token"));

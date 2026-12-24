@@ -7,7 +7,7 @@ import com.kista.tradingcore.trading.domain.model.TradingUserProfile;
 import com.kista.tradingcore.account.application.port.output.AccountPort;
 import com.kista.tradingcore.trading.domain.model.TradingAccount;
 import com.kista.tradingcore.trading.adapter.out.persistence.StrategyCycleStore;
-import com.kista.tradingcore.trading.application.port.output.TradingErrorReportPort;
+import com.kista.tradingcore.trading.application.service.support.TradingErrorReporter;
 import com.kista.tradingcore.trading.application.port.output.TradingUserProfilePort;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -31,7 +31,7 @@ class BatchContextFactory {
     private final AccountPort accountPort;
     private final StrategyCycleStore strategyCycleStore;
     private final TradingUserProfilePort tradingUserProfilePort;
-    private final TradingErrorReportPort errorReportPort; // 조회 실패 관리자 알림 (출력 포트 경유 — application.event/service 미직접의존)
+    private final TradingErrorReporter errorReporter; // 조회 실패 관리자 알림
 
     // 전략별 현재 사이클·계좌·사용자 조회 — 조회 실패한 전략은 skip + notifyError
     List<BatchContext> buildAll(List<Strategy> strategies) {
@@ -59,7 +59,7 @@ class BatchContextFactory {
                             "[좀비 사이클] 최신 사이클이 이미 종료됨(endDate=" + currentCycle.endDate()
                                     + ") — rotation 실패 추정, 전략 확인 후 수동 재등록 필요: strategyId=" + strategy.id());
                     log.error("[strategyId={}] {}", strategy.id(), zombie.getMessage());
-                    errorReportPort.reportError(zombie);
+                    errorReporter.reportError(zombie);
                     continue;
                 }
                 if (account == null) {
@@ -72,7 +72,7 @@ class BatchContextFactory {
                 contexts.add(new BatchContext(strategy, currentCycle, account, userProfile));
             } catch (Exception e) {
                 log.error("[strategyId={}] 컨텍스트 조회 오류: {}", strategy.id(), e.getMessage(), e);
-                errorReportPort.reportError(e);
+                errorReporter.reportError(e);
             }
         }
         return contexts;

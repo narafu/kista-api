@@ -15,16 +15,16 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.*;
 
 @ExtendWith(MockitoExtension.class)
-class FcmDeviceTokenPersistenceAdapterTest {
+class FcmDeviceTokenStoreTest {
 
     @Mock FcmDeviceTokenJpaRepository repository;
     @Mock FcmInstallationJpaRepository installationRepository;
 
-    FcmDeviceTokenPersistenceAdapter adapter;
+    FcmDeviceTokenStore adapter;
 
     @BeforeEach
     void setUp() {
-        adapter = new FcmDeviceTokenPersistenceAdapter(repository, installationRepository);
+        adapter = new FcmDeviceTokenStore(repository, installationRepository);
     }
 
     @Test

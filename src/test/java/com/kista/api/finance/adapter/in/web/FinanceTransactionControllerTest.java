@@ -14,7 +14,7 @@ import com.kista.api.finance.domain.model.FinanceTransactionPageRow;
 import com.kista.shared.support.FixedClockTestConfig;
 import com.kista.api.finance.application.service.FinanceFlowQueryService;
 import com.kista.api.finance.application.service.FinanceTransactionService;
-import com.kista.api.ops.application.port.output.AppErrorLogPort;
+import com.kista.api.ops.adapter.out.persistence.audit.AppErrorLogStore;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.parallel.Execution;
 import org.junit.jupiter.api.parallel.ExecutionMode;
@@ -50,7 +50,7 @@ class FinanceTransactionControllerTest {
 
     @Autowired MockMvc mockMvc;
 
-    @MockitoBean AppErrorLogPort appErrorLogPort;
+    @MockitoBean AppErrorLogStore appErrorLogStore;
     @MockitoBean FinanceTransactionService financeTransactionService;
     @MockitoBean FinanceFlowQueryService financeFlowQueryService;
 

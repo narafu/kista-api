@@ -7,7 +7,7 @@ import com.kista.shared.platform.page.PageQuery;
 import com.kista.api.user.domain.model.UserSummary;
 import com.kista.api.user.application.service.UserService;
 import com.kista.api.user.application.port.output.UserSummaryPort;
-import com.kista.api.ops.application.port.output.AuditLogPort;
+import com.kista.api.ops.adapter.out.persistence.audit.AuditLogStore;
 import com.kista.api.ops.domain.model.AuditAction;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -30,7 +30,7 @@ public class AdminService {
 
     private final UserSummaryPort userSummaryPort;   // 관리자 화면 전용 read-model
     private final UserService userService; // 승인/거절/탈퇴 위임 (텔레그램·푸시 알림 포함)
-    private final AuditLogPort auditLogPort;             // 감사 로그 기록
+    private final AuditLogStore auditLogStore; // 감사 로그 기록
 
     // 전량 — 응답 조립용 id→사용자 매핑 소비
     @Transactional(readOnly = true)
@@ -50,14 +50,14 @@ public class AdminService {
         // UserService 위임 (텔레그램·푸시 알림 포함)
         userService.approve(targetUserId);
         log.info("관리자 사용자 승인: adminId={}, targetUserId={}", adminId, targetUserId);
-        auditLogPort.log(adminId, AuditAction.USER_APPROVE, targetUserId, null);
+        auditLogStore.log(adminId, AuditAction.USER_APPROVE, targetUserId, null);
     }
 
     public void rejectUser(UUID adminId, UUID targetUserId) {
         // UserService 위임 (텔레그램·푸시 알림 포함)
         userService.reject(targetUserId);
         log.info("관리자 사용자 거절: adminId={}, targetUserId={}", adminId, targetUserId);
-        auditLogPort.log(adminId, AuditAction.USER_REJECT, targetUserId, null);
+        auditLogStore.log(adminId, AuditAction.USER_REJECT, targetUserId, null);
     }
 
     public void changeRole(UUID adminId, UUID targetUserId, UserRole role) {
@@ -67,7 +67,7 @@ public class AdminService {
         }
         if (!userService.changeRole(targetUserId, role)) return; // 이미 그 역할 — 바뀐 게 없으니 감사 기록도 남기지 않는다
         log.info("관리자 역할 변경: adminId={}, targetUserId={}, role={}", adminId, targetUserId, role);
-        auditLogPort.log(adminId, AuditAction.USER_ROLE_CHANGE, targetUserId,
+        auditLogStore.log(adminId, AuditAction.USER_ROLE_CHANGE, targetUserId,
                 Map.of("newRole", role.name()));
     }
 
@@ -78,7 +78,7 @@ public class AdminService {
         }
         userService.deleteMe(targetUserId);
         log.info("관리자 사용자 삭제: adminId={}, targetUserId={}", adminId, targetUserId);
-        auditLogPort.log(adminId, AuditAction.USER_DELETE, targetUserId, null);
+        auditLogStore.log(adminId, AuditAction.USER_DELETE, targetUserId, null);
     }
 
 }

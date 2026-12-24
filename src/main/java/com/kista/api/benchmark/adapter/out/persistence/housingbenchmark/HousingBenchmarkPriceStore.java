@@ -2,7 +2,6 @@ package com.kista.api.benchmark.adapter.out.persistence.housingbenchmark;
 
 import com.kista.api.benchmark.domain.model.HousingBenchmarkPrice;
 import com.kista.api.benchmark.domain.model.HousingBenchmarkRegion;
-import com.kista.api.benchmark.application.port.output.HousingBenchmarkPricePort;
 import com.kista.shared.platform.persistence.UuidV7;
 import lombok.RequiredArgsConstructor;
 import org.springframework.jdbc.core.BatchPreparedStatementSetter;
@@ -17,12 +16,12 @@ import java.util.List;
 
 @Component
 @RequiredArgsConstructor
-public class HousingBenchmarkPricePersistenceAdapter implements HousingBenchmarkPricePort {
+public class HousingBenchmarkPriceStore {
 
     private final HousingBenchmarkPriceJpaRepository repository;
     private final JdbcTemplate jdbcTemplate;
 
-    @Override
+    // 자연키(source+metric+region+baseMonth) 기준 저장 또는 갱신
     public void upsertAll(List<HousingBenchmarkPrice> prices) {
         // KB Land는 과거 기준 월 값이 보정될 수 있어 자연키 충돌 시 최신 응답으로 갱신한다.
         // batchUpdate로 1회 왕복으로 처리 (행마다 개별 update 제거)
@@ -85,7 +84,7 @@ public class HousingBenchmarkPricePersistenceAdapter implements HousingBenchmark
         });
     }
 
-    @Override
+    // 통계 화면 연결을 위한 저장분 조회
     public List<HousingBenchmarkPrice> findByMetricCodeAndRegionCodeAndBaseMonthBetween(
             String metricCode, String regionCode, LocalDate from, LocalDate to) {
         return repository.findByMetricCodeAndRegionCodeAndBaseMonthBetweenOrderByBaseMonthAsc(
@@ -95,7 +94,7 @@ public class HousingBenchmarkPricePersistenceAdapter implements HousingBenchmark
                 .toList();
     }
 
-    @Override
+    // 실제 수집된 지역 카탈로그 (source+metric 기준 distinct region_code/region_name)
     public List<HousingBenchmarkRegion> findDistinctRegions(String metricCode) {
         return repository.findDistinctRegionsByMetricCode(metricCode);
     }

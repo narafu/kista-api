@@ -1,6 +1,6 @@
 package com.kista.api.ops.adapter.in.schedule;
 
-import com.kista.api.ops.application.port.output.AppErrorLogPort;
+import com.kista.api.ops.adapter.out.persistence.audit.AppErrorLogStore;
 import com.kista.shared.platform.role.ConditionalOnWorkerRole;
 import com.kista.shared.platform.scheduling.LockedJobRunner;
 import com.kista.shared.platform.time.TimeZones;
@@ -25,7 +25,7 @@ class AppErrorLogCleanupScheduler {
     private static final Duration RESOLVED_RETENTION = Duration.ofDays(30); // 처리한 로그 — 처리 시각부터
     private static final Duration RETENTION = Duration.ofDays(90);          // 모든 로그 — 생긴 시각부터
 
-    private final AppErrorLogPort appErrorLogPort;
+    private final AppErrorLogStore appErrorLogStore;
     private final LockedJobRunner lockedJobRunner;
     private final Clock clock; // 현재 시각 기준 — 테스트에서 고정 Clock 주입
 
@@ -33,7 +33,7 @@ class AppErrorLogCleanupScheduler {
     void cleanup() throws InterruptedException {
         lockedJobRunner.run("app-error-log-cleanup", Duration.ofMinutes(30), "오류 로그 정리 스케쥴러", () -> {
             Instant now = Instant.now(clock);
-            Map<String, Long> deleted = appErrorLogPort.deleteExpired(now.minus(RESOLVED_RETENTION), now.minus(RETENTION));
+            Map<String, Long> deleted = appErrorLogStore.deleteExpired(now.minus(RESOLVED_RETENTION), now.minus(RETENTION));
             if (!deleted.isEmpty()) log.info("오류 로그 정리: {}", summarize(deleted));
             log.info("오류 로그 {}건 정리 완료", deleted.values().stream().mapToLong(Long::longValue).sum());
         });

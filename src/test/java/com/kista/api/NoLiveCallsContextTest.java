@@ -1,7 +1,7 @@
 package com.kista.api;
 
-import com.kista.tradingcore.calendar.application.port.output.MarketCalendarRefreshPort;
-import com.kista.tradingcore.trading.application.port.output.TradingErrorReportPort;
+import com.kista.tradingcore.calendar.application.service.MarketCalendarRefreshService;
+import com.kista.tradingcore.trading.application.service.support.TradingErrorReporter;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.parallel.Execution;
 import org.junit.jupiter.api.parallel.ExecutionMode;
@@ -38,9 +38,9 @@ class NoLiveCallsContextTest {
 
     // ApplicationContextLoadTest와 같은 대역 — 컨텍스트 캐시를 공유하고, 차단이 깨졌을 때도 외부를 부르지 않는다
     @MockitoBean
-    private MarketCalendarRefreshPort marketCalendarRefreshPort;
+    private MarketCalendarRefreshService marketCalendarRefreshService;
     @MockitoBean
-    private TradingErrorReportPort tradingErrorReportPort;
+    private TradingErrorReporter tradingErrorReporter;
 
     @Test
     void Scheduled_작업은_등록되지만_예약되지_않는다() {

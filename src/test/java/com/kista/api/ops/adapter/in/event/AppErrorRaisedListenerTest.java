@@ -1,6 +1,6 @@
 package com.kista.api.ops.adapter.in.event;
 
-import com.kista.api.ops.application.port.output.AppErrorLogPort;
+import com.kista.api.ops.adapter.out.persistence.audit.AppErrorLogStore;
 import com.kista.shared.kernel.AppErrorRaisedEvent;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import org.junit.jupiter.api.BeforeEach;
@@ -22,13 +22,13 @@ import static org.mockito.Mockito.verify;
 @ExtendWith(MockitoExtension.class)
 class AppErrorRaisedListenerTest {
 
-    @Mock AppErrorLogPort appErrorLogPort;
+    @Mock AppErrorLogStore appErrorLogStore;
     private final SimpleMeterRegistry registry = new SimpleMeterRegistry();
     private AppErrorRaisedListener listener;
 
     @BeforeEach
     void setUp() {
-        listener = new AppErrorRaisedListener(appErrorLogPort, registry);
+        listener = new AppErrorRaisedListener(appErrorLogStore, registry);
     }
 
     @Test
@@ -37,7 +37,7 @@ class AppErrorRaisedListenerTest {
 
         listener.on(event);
 
-        verify(appErrorLogPort).save("IllegalStateException", "boom", "at foo()", Map.of("caller", "GlobalExceptionHandler"));
+        verify(appErrorLogStore).save("IllegalStateException", "boom", "at foo()", Map.of("caller", "GlobalExceptionHandler"));
     }
 
     @Test
@@ -49,7 +49,7 @@ class AppErrorRaisedListenerTest {
 
     @Test
     void 저장이_실패해도_발행_지점별로_센다() {
-        doThrow(new IllegalStateException("DB down")).when(appErrorLogPort).save(any(), any(), any(), any());
+        doThrow(new IllegalStateException("DB down")).when(appErrorLogStore).save(any(), any(), any(), any());
 
         assertThatThrownBy(() -> listener.on(new AppErrorRaisedEvent("E", "m", "s", Map.of("caller", "TelegramAdapter"))))
                 .isInstanceOf(IllegalStateException.class);

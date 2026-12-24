@@ -1,7 +1,7 @@
 package com.kista.api.market.adapter.out.feargreed;
 
 import com.fasterxml.jackson.annotation.JsonProperty;
-import com.kista.api.market.application.port.output.CnnFearGreedPort;
+import com.kista.api.market.domain.model.CnnFearGreedData;
 import com.kista.api.market.domain.model.FearGreedRating;
 import com.kista.api.market.domain.model.FearGreedScore;
 import lombok.RequiredArgsConstructor;
@@ -18,13 +18,13 @@ import java.time.format.DateTimeParseException;
 @Slf4j
 @Component
 @RequiredArgsConstructor
-class CnnFearGreedAdapter implements CnnFearGreedPort {
+public class CnnFearGreedAdapter {
 
     private static final String URL = "https://production.dataviz.cnn.io/index/fearandgreed/graphdata";
 
     private final RestClient fearGreedRestClient;
 
-    @Override
+    // 범위 밖 점수·빈 응답이면 예외
     public CnnFearGreedData fetch() {
         CnnResponse response = fearGreedRestClient.get().uri(URL).retrieve().body(CnnResponse.class);
         if (response == null || response.fearAndGreed() == null || response.fearAndGreed().score() == null) {

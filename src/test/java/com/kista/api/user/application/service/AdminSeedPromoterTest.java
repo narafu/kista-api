@@ -1,11 +1,11 @@
 package com.kista.api.user.application.service;
 
+import com.kista.api.user.adapter.out.redis.RedisBlacklistAdapter;
 import com.kista.api.user.application.event.UserSeedPromotedEvent;
 import org.springframework.context.ApplicationEventPublisher;
 import com.kista.api.user.domain.model.UserRole;
 import com.kista.api.user.domain.model.UserStatus;
 import com.kista.api.support.DomainFixtures;
-import com.kista.api.user.application.port.output.BlacklistPort;
 import com.kista.api.user.application.port.output.UserPort;
 import com.kista.api.user.domain.auth.TokenConstants;
 import com.kista.api.user.domain.model.User;
@@ -31,7 +31,7 @@ class AdminSeedPromoterTest {
 
     @Mock UserPort userPort;
     @Mock ApplicationEventPublisher eventPublisher;
-    @Mock BlacklistPort blacklistPort;
+    @Mock RedisBlacklistAdapter redisBlacklistAdapter;
 
     @InjectMocks AdminSeedPromoter promoter;
 
@@ -48,7 +48,7 @@ class AdminSeedPromoterTest {
         assertThat(result.role()).isEqualTo(UserRole.ADMIN);
 
         // 상태·역할 변경 시각 기록 — 이전 AT 무효화
-        verify(blacklistPort).markClaimsChanged(userId, TokenConstants.REVOCATION_TTL);
+        verify(redisBlacklistAdapter).markClaimsChanged(userId, TokenConstants.REVOCATION_TTL);
         // 감사 로그용 승격 이벤트 발행
         verify(eventPublisher).publishEvent(new UserSeedPromotedEvent(userId));
     }

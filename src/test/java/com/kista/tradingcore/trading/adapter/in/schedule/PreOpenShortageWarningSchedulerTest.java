@@ -3,8 +3,8 @@ package com.kista.tradingcore.trading.adapter.in.schedule;
 import com.kista.shared.platform.scheduling.SchedulerLockService;
 import com.kista.tradingcore.calendar.application.port.output.MarketCalendarPort;
 import com.kista.tradingcore.calendar.domain.model.MarketSessionTimes;
-import com.kista.tradingcore.trading.application.port.output.TradingErrorReportPort;
 import com.kista.tradingcore.trading.application.service.TradingExecutionFacade;
+import com.kista.tradingcore.trading.application.service.support.TradingErrorReporter;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -35,10 +35,10 @@ class PreOpenShortageWarningSchedulerTest {
     @Mock TradingExecutionFacade useCase;
     @Mock MarketCalendarPort marketCalendarPort;
     @Mock SchedulerLockService schedulerLockService;
-    @Mock TradingErrorReportPort errorReportPort;
+    @Mock TradingErrorReporter errorReporter;
 
     private PreOpenShortageWarningScheduler scheduler() {
-        return new PreOpenShortageWarningScheduler(useCase, marketCalendarPort, schedulerLockService, errorReportPort, MON_20_KST);
+        return new PreOpenShortageWarningScheduler(useCase, marketCalendarPort, schedulerLockService, errorReporter, MON_20_KST);
     }
 
     @Test
@@ -73,6 +73,6 @@ class PreOpenShortageWarningSchedulerTest {
 
         scheduler().warn(TRADE_DATE);
 
-        verify(errorReportPort).reportError(any());
+        verify(errorReporter).reportError(any());
     }
 }

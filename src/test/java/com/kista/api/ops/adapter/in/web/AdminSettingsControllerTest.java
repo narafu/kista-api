@@ -9,7 +9,7 @@ import com.kista.api.benchmark.domain.model.EtfBenchmarkSymbol;
 import com.kista.api.ops.domain.model.RuntimeSettings;
 import com.kista.api.ops.application.service.AdminSettingsService;
 import com.kista.shared.platform.security.TokenBlacklistPort;
-import com.kista.api.ops.application.port.output.AppErrorLogPort;
+import com.kista.api.ops.adapter.out.persistence.audit.AppErrorLogStore;
 import com.kista.shared.kernel.Broker;
 import com.kista.tradingcore.broker.domain.model.BrokerSettings;
 import org.junit.jupiter.api.BeforeEach;
@@ -49,7 +49,7 @@ class AdminSettingsControllerTest {
     @MockitoBean AdminSettingsService adminSettingsService; // 관리자 설정 유스케이스 대역
     @MockitoBean JwtDecoder jwtDecoder;
     @MockitoBean TokenBlacklistPort tokenBlacklistPort;
-    @MockitoBean AppErrorLogPort appErrorLogPort;
+    @MockitoBean AppErrorLogStore appErrorLogStore;
 
     @BeforeEach
     void stubCurrentSettings() {

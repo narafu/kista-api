@@ -1,21 +1,21 @@
 package com.kista.tradingcore.trading.adapter.out.heartbeat;
 
-import com.kista.tradingcore.trading.application.port.output.HeartbeatPort;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
 import org.springframework.web.client.RestClient;
 
+// 스케쥴러 정상 실행 신호 — 외부 감시(healthchecks.io)가 시간 내 신호 없으면 알림 (dead-man's switch)
 @Slf4j
 @Component
 @RequiredArgsConstructor
-class HeartbeatAdapter implements HeartbeatPort {
+public class HeartbeatAdapter {
 
     private final RestClient heartbeatRestClient; // 빈 이름과 필드명 일치 필수
     private final HeartbeatProperties properties;
 
+    // 하루 1회 — 그날 개장·마감 배치가 모두 끝났거나 휴장
     // 핑 실패는 매매에 영향 없어야 함 — 로그만 남기고 삼킴
-    @Override
     public void ping() {
         String url = properties.url();
         if (url == null || url.isBlank()) return;

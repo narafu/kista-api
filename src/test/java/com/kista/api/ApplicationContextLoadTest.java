@@ -1,12 +1,12 @@
 package com.kista.api;
 
 import com.kista.shared.platform.security.TokenBlacklistPort;
-import com.kista.tradingcore.calendar.application.service.MarketCalendarRefreshService;
 import com.kista.shared.kernel.StrategyType;
-import com.kista.tradingcore.trading.application.port.output.TradingErrorReportPort;
+import com.kista.tradingcore.calendar.application.service.MarketCalendarRefreshService;
 import com.kista.tradingcore.trading.application.service.kind.StrategyKinds;
 import com.kista.shared.platform.web.ExceptionReporter;
 import com.kista.shared.platform.web.ProblemDetailExceptionHandler;
+import com.kista.tradingcore.trading.application.service.support.TradingErrorReporter;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.parallel.Execution;
 import org.junit.jupiter.api.parallel.ExecutionMode;
@@ -42,11 +42,12 @@ class ApplicationContextLoadTest {
     @Autowired
     private Environment env; // EPR 완료 행 삭제 설정 확인용
 
-    // role=all 기동 잡(캘린더 초기 적재·배치 재개)이 실제 Alpaca·api.telegram.org를 부르지 않게 외부 호출 포트만 막는다
+    // role=all 기동 잡(캘린더 초기 적재·배치 재개)이 실제 Alpaca·api.telegram.org를 부르지 않게 외부 호출 지점만 막는다.
+    // 막은 빈의 생성자 주입은 web role 컨텍스트 테스트(OpenApiSpecSnapshotTest 등)가 확인한다
     @MockitoBean
-    private MarketCalendarRefreshService marketCalendarRefreshService; // Alpaca 캘린더 조회
+    private MarketCalendarRefreshService marketCalendarRefreshService; // Alpaca 캘린더 조회·저장
     @MockitoBean
-    private TradingErrorReportPort tradingErrorReportPort; // 배치 재개 실패 관리자 텔레그램 알림
+    private TradingErrorReporter tradingErrorReporter; // 배치 재개 실패 관리자 텔레그램 알림
 
     @Test
     void 애플리케이션_컨텍스트가_모든_빈을_생성자_주입까지_포함해_정상_로드한다() {

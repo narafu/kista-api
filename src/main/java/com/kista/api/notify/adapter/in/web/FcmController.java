@@ -2,7 +2,7 @@ package com.kista.api.notify.adapter.in.web;
 
 import com.kista.api.notify.adapter.in.web.dto.FcmInstallationRequest;
 import com.kista.api.notify.adapter.in.web.dto.FcmTokenRequest;
-import com.kista.api.notify.application.port.output.FcmDeviceTokenPort;
+import com.kista.api.notify.adapter.out.persistence.FcmDeviceTokenStore;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -20,7 +20,7 @@ import java.util.UUID;
 @RequiredArgsConstructor
 public class FcmController {
 
-    private final FcmDeviceTokenPort fcmDeviceTokenPort;
+    private final FcmDeviceTokenStore fcmDeviceTokenStore;
 
     // FCM 디바이스 토큰 등록 (WEB | ANDROID | IOS)
     @Operation(summary = "FCM 토큰 등록", description = "body: {\"token\": \"...\", \"platform\": \"WEB\"}")
@@ -29,7 +29,7 @@ public class FcmController {
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void registerToken(@AuthenticationPrincipal UUID userId,
                               @Valid @RequestBody FcmTokenRequest body) {
-        fcmDeviceTokenPort.save(userId, body.token(), body.platform());
+        fcmDeviceTokenStore.save(userId, body.token(), body.platform());
     }
 
     // FCM 디바이스 토큰 삭제
@@ -39,7 +39,7 @@ public class FcmController {
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void unregisterToken(@AuthenticationPrincipal UUID userId,
                                 @PathVariable String token) {
-        fcmDeviceTokenPort.delete(userId, token);
+        fcmDeviceTokenStore.delete(userId, token);
     }
 
     // FID(Firebase 설치 ID) 등록 — 토큰 등록을 대체한다
@@ -49,7 +49,7 @@ public class FcmController {
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void registerInstallation(@AuthenticationPrincipal UUID userId,
                                      @Valid @RequestBody FcmInstallationRequest body) {
-        fcmDeviceTokenPort.saveInstallation(userId, body.fid(), body.platform(), body.replacedToken());
+        fcmDeviceTokenStore.saveInstallation(userId, body.fid(), body.platform(), body.replacedToken());
     }
 
     // FID 삭제
@@ -59,6 +59,6 @@ public class FcmController {
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void unregisterInstallation(@AuthenticationPrincipal UUID userId,
                                        @PathVariable String fid) {
-        fcmDeviceTokenPort.deleteInstallation(userId, fid);
+        fcmDeviceTokenStore.deleteInstallation(userId, fid);
     }
 }

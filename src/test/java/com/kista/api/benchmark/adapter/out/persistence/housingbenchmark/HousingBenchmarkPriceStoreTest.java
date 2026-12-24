@@ -16,11 +16,11 @@ import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-@Import(HousingBenchmarkPricePersistenceAdapter.class)
+@Import(HousingBenchmarkPriceStore.class)
 @Execution(ExecutionMode.SAME_THREAD)
-class HousingBenchmarkPricePersistenceAdapterTest extends DataJpaTestBase {
+class HousingBenchmarkPriceStoreTest extends DataJpaTestBase {
 
-    @Autowired HousingBenchmarkPricePersistenceAdapter adapter;
+    @Autowired HousingBenchmarkPriceStore adapter;
 
     @Test
     void upsertAll_insertsAndFindsByMetricRegionAndMonthAscending() {

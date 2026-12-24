@@ -1,8 +1,8 @@
 package com.kista.api.ops.adapter.in.event;
 
-import com.kista.api.ops.application.event.AdminActionPerformedEvent;
-import com.kista.api.ops.application.port.output.AuditLogPort;
+import com.kista.api.ops.adapter.out.persistence.audit.AuditLogStore;
 import com.kista.api.ops.domain.model.AuditAction;
+import com.kista.api.ops.application.event.AdminActionPerformedEvent;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
@@ -18,7 +18,7 @@ import static org.mockito.Mockito.verify;
 @ExtendWith(MockitoExtension.class)
 class AdminActionAuditListenerTest {
 
-    @Mock AuditLogPort auditLogPort;
+    @Mock AuditLogStore auditLogStore;
     @InjectMocks AdminActionAuditListener listener;
 
     @Test
@@ -27,6 +27,6 @@ class AdminActionAuditListenerTest {
 
         listener.on(new AdminActionPerformedEvent(adminId, AuditAction.SCHEDULER_TRIGGER, null, Map.of("job", "open")));
 
-        verify(auditLogPort).log(adminId, AuditAction.SCHEDULER_TRIGGER, null, Map.of("job", "open"));
+        verify(auditLogStore).log(adminId, AuditAction.SCHEDULER_TRIGGER, null, Map.of("job", "open"));
     }
 }

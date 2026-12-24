@@ -13,7 +13,7 @@ import static org.springframework.security.test.web.servlet.request.SecurityMock
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
-import com.kista.api.ops.application.port.output.AppErrorLogPort;
+import com.kista.api.ops.adapter.out.persistence.audit.AppErrorLogStore;
 import com.kista.api.ops.application.service.RuntimeConfigService;
 import com.kista.api.ops.domain.model.RuntimeSettings;
 import org.junit.jupiter.api.BeforeEach;
@@ -27,7 +27,7 @@ import com.kista.shared.kernel.StrategyTicker;
 class MetaControllerTest {
 
     @Autowired MockMvc mockMvc;
-    @MockitoBean AppErrorLogPort appErrorLogPort;
+    @MockitoBean AppErrorLogStore appErrorLogStore;
     @MockitoBean RuntimeConfigService runtimeConfigService; // 런타임 값 출처 — 기본 설정으로 대역
 
     @BeforeEach

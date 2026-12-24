@@ -16,11 +16,11 @@ import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-@Import(MarketIndexPricePersistenceAdapter.class)
+@Import(MarketIndexPriceStore.class)
 @Execution(ExecutionMode.SAME_THREAD) // @DataJpaTest + parallel execution — 트랜잭션 경합 방지
-class MarketIndexPricePersistenceAdapterTest extends DataJpaTestBase {
+class MarketIndexPriceStoreTest extends DataJpaTestBase {
 
-    @Autowired MarketIndexPricePersistenceAdapter adapter;
+    @Autowired MarketIndexPriceStore adapter;
 
     @Test
     void saveAll_thenFindBySymbolAndRange_returnsAscendingByTradeDate() {

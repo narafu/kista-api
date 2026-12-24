@@ -1,8 +1,9 @@
 package com.kista.api.ops.adapter.in.web;
 
+import com.kista.api.ops.adapter.out.persistence.audit.AppErrorLogStore;
 import com.kista.api.notify.application.port.output.NotifyPort;
 import com.kista.api.ops.adapter.in.web.dto.ClientErrorLogRequest;
-import com.kista.api.ops.application.port.output.AppErrorLogPort;
+
 import com.kista.shared.platform.time.TimeZones;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -31,7 +32,7 @@ import static org.mockito.Mockito.when;
 @ExtendWith({MockitoExtension.class, OutputCaptureExtension.class})
 class ClientErrorLogLimitTest {
 
-    @Mock AppErrorLogPort appErrorLogPort;
+    @Mock AppErrorLogStore appErrorLogStore;
     @Mock NotifyPort notifyPort;
 
     private Instant now = Instant.parse("2026-01-05T15:00:00Z"); // KST 01-06 00:00
@@ -42,8 +43,8 @@ class ClientErrorLogLimitTest {
 
         report(controller, 60, "first");
         report(controller, 40, "over");
-        verify(appErrorLogPort, times(60)).save(eq("first"), any(), any(), any());
-        verify(appErrorLogPort, never()).save(eq("over"), any(), any(), any());
+        verify(appErrorLogStore, times(60)).save(eq("first"), any(), any(), any());
+        verify(appErrorLogStore, never()).save(eq("over"), any(), any(), any());
         // 넘친 사실은 분당 한 번만 남긴다
         assertThat(output.getOut().split("저장 한도를 넘어", -1)).hasSize(2);
         // 분당 한도는 곧 풀리므로 관리자에게 알리지 않는다
@@ -51,7 +52,7 @@ class ClientErrorLogLimitTest {
 
         now = now.plus(Duration.ofMinutes(1));
         report(controller, 1, "next");
-        verify(appErrorLogPort).save(eq("next"), any(), any(), any());
+        verify(appErrorLogStore).save(eq("next"), any(), any(), any());
     }
 
     @Test
@@ -62,11 +63,11 @@ class ClientErrorLogLimitTest {
             report(controller, 60, "day1");
             now = now.plus(Duration.ofMinutes(1));
         }
-        verify(appErrorLogPort, times(2000)).save(eq("day1"), any(), any(), any());
+        verify(appErrorLogStore, times(2000)).save(eq("day1"), any(), any(), any());
 
         now = Instant.parse("2026-01-06T15:00:00Z"); // KST 01-07 00:00
         report(controller, 1, "day2");
-        verify(appErrorLogPort).save(eq("day2"), any(), any(), any());
+        verify(appErrorLogStore).save(eq("day2"), any(), any(), any());
     }
 
     @Test
@@ -100,7 +101,7 @@ class ClientErrorLogLimitTest {
         Clock clock = mock(Clock.class);
         when(clock.instant()).thenAnswer(_ -> now);
         when(clock.getZone()).thenReturn(TimeZones.KST);
-        return new ClientErrorLogController(appErrorLogPort, notifyPort, clock);
+        return new ClientErrorLogController(appErrorLogStore, notifyPort, clock);
     }
 
     private static void report(ClientErrorLogController controller, int times, String errorType) {

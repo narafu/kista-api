@@ -3,9 +3,9 @@ package com.kista.tradingcore.trading.adapter.in.event;
 import com.kista.shared.platform.time.TimeZones;
 import com.kista.shared.kernel.UserDeletedEvent;
 import com.kista.shared.platform.crypto.AesCryptoService;
-import com.kista.tradingcore.trading.application.port.output.TradingErrorReportPort;
 import com.kista.tradingcore.trading.application.port.output.TradingUserProfilePort;
 import com.kista.tradingcore.trading.application.service.UserTradingDataEraseService;
+import com.kista.tradingcore.trading.application.service.support.TradingErrorReporter;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
@@ -54,7 +54,7 @@ class UserCascadeEndToEndIT {
     @Autowired AesCryptoService crypto;
     @Autowired ObjectMapper objectMapper;
     @MockitoSpyBean UserTradingDataEraseService eraser;          // 정리 실패 주입용
-    @MockitoBean TradingErrorReportPort errorReportPort;    // 관리자 텔레그램 대신 호출 검증
+    @MockitoBean TradingErrorReporter errorReporter;    // 관리자 텔레그램 대신 호출 검증
     @MockitoBean TradingUserProfilePort userProfilePort;    // 실제 구현(api.user)은 사용자 DB 조회가 필요해 사이클 정리 검증에서 제외하고 대체
 
     private final UUID userId = UUID.randomUUID();
@@ -135,7 +135,7 @@ class UserCascadeEndToEndIT {
 
         ReflectionTestUtils.invokeMethod(context.getBean("userEventResubmitScheduler"), "resubmitFailedEvents");
 
-        verify(errorReportPort, atLeastOnce()).reportError(any());
+        verify(errorReporter, atLeastOnce()).reportError(any());
         assertThat(jdbcTemplate.queryForObject("SELECT deleted_at IS NOT NULL FROM trading.accounts WHERE id = ?", Boolean.class, accountId)).isTrue();
         assertThat(cascadePublicationCount()).isZero(); // completion-mode: delete — 완료되면 행이 삭제된다
     }

@@ -1,6 +1,7 @@
 package com.kista.api.ops.application.service;
 
-import com.kista.api.ops.application.port.output.AuditLogPort;
+import com.kista.api.ops.adapter.out.persistence.audit.AuditLogStore;
+
 import com.kista.api.ops.domain.model.RuntimeSettings;
 import com.kista.shared.kernel.Broker;
 import org.junit.jupiter.api.AfterEach;
@@ -33,7 +34,7 @@ import static com.kista.api.ops.domain.model.RuntimeSettingsFixtures.withBroker;
 class AdminSettingsRollbackIT {
 
     @Autowired AdminSettingsService service;
-    @MockitoBean AuditLogPort auditLogPort;
+    @MockitoBean AuditLogStore auditLogStore;
 
     private RuntimeSettings before; // 시작 시점 설정
 
@@ -45,13 +46,13 @@ class AdminSettingsRollbackIT {
     // 롤백이 깨졌을 때만 원래 설정으로 되돌린다 — 다른 IT가 뒤집힌 설정을 보지 않게 한다
     @AfterEach
     void tearDown() {
-        reset(auditLogPort);
+        reset(auditLogStore);
         if (!service.getSettings().equals(before)) service.updateSettings(UUID.randomUUID(), before, true);
     }
 
     @Test
     void 감사_기록이_실패하면_설정을_모두_되돌린다() {
-        doThrow(new IllegalStateException("감사 저장 실패")).when(auditLogPort).log(any(), any(), any(), any());
+        doThrow(new IllegalStateException("감사 저장 실패")).when(auditLogStore).log(any(), any(), any(), any());
 
         assertThatThrownBy(() -> service.updateSettings(UUID.randomUUID(), flipped(before), true)).hasMessage("감사 저장 실패");
 

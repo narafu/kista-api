@@ -3,7 +3,6 @@ package com.kista.api.benchmark.adapter.out.kbland;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import com.kista.api.benchmark.domain.model.HousingBenchmarkPrice;
 import com.kista.api.benchmark.domain.model.HousingPriceIndex;
-import com.kista.api.benchmark.application.port.output.HousingBenchmarkFeedPort;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.jspecify.annotations.Nullable;
@@ -24,7 +23,7 @@ import java.util.List;
 @Slf4j
 @Component
 @RequiredArgsConstructor
-class KbLandHousingBenchmarkAdapter implements HousingBenchmarkFeedPort {
+public class KbLandHousingBenchmarkAdapter {
 
     private static final String APT_QTE_SALE_PRICE_PATH = "/bfmstat/weekMnthlyHuseTrnd/avgPrcPerPorela"
             + "?title=%EC%95%84%ED%8C%8C%ED%8A%B8+5%EB%B6%84%EC%9C%84+%EB%A7%A4%EB%A7%A4%ED%8F%89%EA%B7%A0%EA%B0%80%EA%B2%A9"
@@ -53,7 +52,7 @@ class KbLandHousingBenchmarkAdapter implements HousingBenchmarkFeedPort {
     private final RestClient kbLandRestClient; // 빈 이름: kbLandRestClient — baseUrl은 KbLandConfig에서 설정
     private final Clock clock; // 현재 시각 기준 — 테스트에서 Clock.fixed 주입
 
-    @Override
+    // KB Land 아파트 5분위 매매평균가격 월별 지역 데이터를 조회
     public List<HousingBenchmarkPrice> fetchAptQteSalePrices() {
         KbLandData data = fetch(APT_QTE_SALE_PRICE_PATH, PRICE_ENVELOPE, QUINTILE_LABEL);
         LocalDate sourceUpdatedDate = parseUpdatedDate(data.updatedDate(), QUINTILE_LABEL);
@@ -84,7 +83,7 @@ class KbLandHousingBenchmarkAdapter implements HousingBenchmarkFeedPort {
         return prices;
     }
 
-    @Override
+    // KB Land 주간 아파트 매매가격지수 지역 데이터를 조회 — years: 조회 기간(년)
     public List<HousingPriceIndex> fetchWeeklyAptSalePriceIndex(int years) {
         KbLandIndexData data = fetch(WEEKLY_APT_SALE_PRICE_INDEX_PATH + years, INDEX_ENVELOPE, INDEX_LABEL);
         List<String> baseDates = requireField(data.baseDates(), "날짜리스트", INDEX_LABEL);

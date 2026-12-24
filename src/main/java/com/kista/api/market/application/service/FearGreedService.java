@@ -1,8 +1,8 @@
 package com.kista.api.market.application.service;
 
-import com.kista.api.market.application.port.output.CnnFearGreedPort;
-import com.kista.api.market.application.port.output.CnnFearGreedPort.CnnFearGreedData;
-import com.kista.api.market.application.port.output.FearGreedSnapshotPort;
+import com.kista.api.market.adapter.out.feargreed.CnnFearGreedAdapter;
+import com.kista.api.market.adapter.out.persistence.feargreed.FearGreedSnapshotStore;
+import com.kista.api.market.domain.model.CnnFearGreedData;
 import com.kista.api.market.domain.model.FearGreedSnapshot;
 import com.kista.api.market.domain.model.FearGreedSource;
 import lombok.RequiredArgsConstructor;
@@ -24,14 +24,14 @@ public class FearGreedService {
     static final List<Duration> RETRY_DELAYS = List.of(Duration.ofSeconds(30), Duration.ofMinutes(2)); // 일시 장애 재시도 — 총 3회
     static final Duration STALE_AFTER = Duration.ofDays(5); // 새 값 없이 이만큼 지나면 갱신 중단으로 보고 실패 처리(긴 연휴 4일 여유)
 
-    private final CnnFearGreedPort cnnFearGreedPort;
-    private final FearGreedSnapshotPort fearGreedSnapshotPort;
+    private final CnnFearGreedAdapter cnnFearGreedAdapter;
+    private final FearGreedSnapshotStore fearGreedSnapshotStore;
     List<Duration> retryDelays = RETRY_DELAYS; // 테스트에서 0으로 교체
 
     // collectedAt 시각으로 CNN 공포탐욕지수를 저장 — 직전 저장 이후 CNN 값이 바뀌지 않았으면 저장하지 않는다
     public void fetchAndSave(Instant collectedAt) {
         CnnFearGreedData data = fetchWithRetry();
-        Optional<Instant> latest = fearGreedSnapshotPort.findLatest(FearGreedSource.CNN).map(FearGreedSnapshot::snapshotDate);
+        Optional<Instant> latest = fearGreedSnapshotStore.findLatest(FearGreedSource.CNN).map(FearGreedSnapshot::snapshotDate);
         // CNN 기준 시각이 직전 저장보다 늦지 않으면 같은 값의 재수집(주말·12:00·18:00) — 저장 생략.
         // 기준 시각을 모르면 예전처럼 저장한다(형식 변화로 수집이 멈추지 않게)
         if (data.observedAt() != null && latest.isPresent() && !data.observedAt().isAfter(latest.get())) {
@@ -42,7 +42,7 @@ public class FearGreedService {
             return;
         }
         FearGreedSnapshot snapshot = FearGreedSnapshot.of(FearGreedSource.CNN, collectedAt, data.score().rounded(), data.rating());
-        fearGreedSnapshotPort.save(snapshot);
+        fearGreedSnapshotStore.save(snapshot);
         log.info("CNN 공포탐욕지수 저장 (snapshotDate={}, value={}, rating={}, observedAt={})",
                 collectedAt, snapshot.value(), snapshot.rating(), data.observedAt());
     }
@@ -50,7 +50,7 @@ public class FearGreedService {
     private CnnFearGreedData fetchWithRetry() {
         for (int attempt = 0; ; attempt++) {
             try {
-                return cnnFearGreedPort.fetch();
+                return cnnFearGreedAdapter.fetch();
             } catch (RuntimeException e) {
                 if (attempt >= retryDelays.size()) throw e;
                 log.warn("CNN 공포탐욕지수 조회 실패({}회차) — {} 뒤 재시도: {}", attempt + 1, retryDelays.get(attempt), e.toString());

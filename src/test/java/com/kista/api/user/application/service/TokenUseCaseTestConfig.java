@@ -1,9 +1,9 @@
 package com.kista.api.user.application.service;
 
+import com.kista.api.user.adapter.out.persistence.auth.RefreshTokenStore;
+import com.kista.api.user.adapter.out.redis.RedisBlacklistAdapter;
 import com.kista.shared.support.FixedClockTestConfig;
 import java.time.Clock;
-import com.kista.api.user.application.port.output.BlacklistPort;
-import com.kista.api.user.application.port.output.RefreshTokenPort;
 import com.kista.api.user.application.port.output.UserPort;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.test.context.TestConfiguration;
@@ -20,8 +20,8 @@ public class TokenUseCaseTestConfig {
     }
 
     @Bean
-    public TokenService tokenService(RefreshTokenPort refreshTokenPort, BlacklistPort blacklistPort, UserPort userPort, Clock clock,
+    public TokenService tokenService(RefreshTokenStore refreshTokenStore, RedisBlacklistAdapter redisBlacklistAdapter, UserPort userPort, Clock clock,
                                     RefreshTokenSuccessorDeriver deriver, ApplicationEventPublisher eventPublisher) {
-        return new TokenService(refreshTokenPort, blacklistPort, userPort, clock, deriver, eventPublisher);
+        return new TokenService(refreshTokenStore, redisBlacklistAdapter, userPort, clock, deriver, eventPublisher);
     }
 }

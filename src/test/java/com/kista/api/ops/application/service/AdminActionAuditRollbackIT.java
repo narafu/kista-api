@@ -3,7 +3,7 @@ package com.kista.api.ops.application.service;
 import com.kista.api.finance.application.service.FinanceCategoryService;
 import com.kista.api.finance.domain.model.FinanceCategory;
 import com.kista.api.finance.domain.model.FinanceCategoryCommand;
-import com.kista.api.ops.application.port.output.AuditLogPort;
+import com.kista.api.ops.adapter.out.persistence.audit.AuditLogStore;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -31,7 +31,7 @@ class AdminActionAuditRollbackIT {
 
     @Autowired FinanceCategoryService financeCategoryService;
     @Autowired JdbcTemplate jdbcTemplate;
-    @MockitoBean AuditLogPort auditLogPort;
+    @MockitoBean AuditLogStore auditLogStore;
 
     private final String name = "감사IT" + UUID.randomUUID().toString().substring(0, 8);
 
@@ -42,7 +42,7 @@ class AdminActionAuditRollbackIT {
 
     @Test
     void 감사_기록이_실패하면_시스템_카테고리_등록도_되돌린다() {
-        doThrow(new IllegalStateException("감사 저장 실패")).when(auditLogPort).log(any(), any(), any(), any());
+        doThrow(new IllegalStateException("감사 저장 실패")).when(auditLogStore).log(any(), any(), any(), any());
 
         assertThatThrownBy(() -> financeCategoryService.createSystem(UUID.randomUUID(),
                 new FinanceCategoryCommand(null, FinanceCategory.Type.EXPENSE, name, 10))).hasMessage("감사 저장 실패");

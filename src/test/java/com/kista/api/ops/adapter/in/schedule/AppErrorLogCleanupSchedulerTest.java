@@ -1,6 +1,6 @@
 package com.kista.api.ops.adapter.in.schedule;
 
-import com.kista.api.ops.application.port.output.AppErrorLogPort;
+import com.kista.api.ops.adapter.out.persistence.audit.AppErrorLogStore;
 import com.kista.shared.platform.scheduling.LockedJobRunner;
 import com.kista.shared.support.FixedClockTestConfig;
 import org.junit.jupiter.api.Test;
@@ -22,17 +22,17 @@ class AppErrorLogCleanupSchedulerTest {
 
     @Test
     void 처리_30일_전체_90일을_기준으로_지운다() throws InterruptedException {
-        AppErrorLogPort port = mock(AppErrorLogPort.class);
+        AppErrorLogStore store = mock(AppErrorLogStore.class);
         LockedJobRunner runner = mock(LockedJobRunner.class);
-        when(port.deleteExpired(any(), any())).thenReturn(Map.of("TypeError", 2L));
+        when(store.deleteExpired(any(), any())).thenReturn(Map.of("TypeError", 2L));
 
-        new AppErrorLogCleanupScheduler(port, runner, FixedClockTestConfig.FIXED).cleanup();
+        new AppErrorLogCleanupScheduler(store, runner, FixedClockTestConfig.FIXED).cleanup();
 
         ArgumentCaptor<Runnable> job = ArgumentCaptor.forClass(Runnable.class);
         verify(runner).run(eq("app-error-log-cleanup"), eq(Duration.ofMinutes(30)), eq("오류 로그 정리 스케쥴러"), job.capture());
         job.getValue().run();
         Instant now = Instant.now(FixedClockTestConfig.FIXED);
-        verify(port).deleteExpired(now.minus(Duration.ofDays(30)), now.minus(Duration.ofDays(90)));
+        verify(store).deleteExpired(now.minus(Duration.ofDays(30)), now.minus(Duration.ofDays(90)));
     }
 
     @Test

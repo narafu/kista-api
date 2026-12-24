@@ -1,6 +1,5 @@
 package com.kista.api.notify.adapter.in.web;
 
-import com.kista.api.notify.application.port.output.FcmDeviceTokenPort;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.parallel.Execution;
 import org.junit.jupiter.api.parallel.ExecutionMode;
@@ -22,15 +21,16 @@ import static org.springframework.security.test.web.servlet.request.SecurityMock
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
-import com.kista.api.ops.application.port.output.AppErrorLogPort;
+import com.kista.api.notify.adapter.out.persistence.FcmDeviceTokenStore;
+import com.kista.api.ops.adapter.out.persistence.audit.AppErrorLogStore;
 
 @WebMvcTest(FcmController.class)
 @Execution(ExecutionMode.SAME_THREAD)
 class FcmControllerTest {
 
     @Autowired MockMvc mockMvc;
-    @MockitoBean AppErrorLogPort appErrorLogPort;
-    @MockitoBean FcmDeviceTokenPort fcmDeviceTokenPort;
+    @MockitoBean AppErrorLogStore appErrorLogStore;
+    @MockitoBean FcmDeviceTokenStore fcmDeviceTokenStore;
 
     static final UUID USER_ID = UUID.fromString("00000000-0000-0000-0000-000000000001");
 
@@ -42,7 +42,7 @@ class FcmControllerTest {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"token\":\"fcm-token-abc\",\"platform\":\"WEB\"}"))
                 .andExpect(status().isNoContent());
-        verify(fcmDeviceTokenPort).save(eq(USER_ID), eq("fcm-token-abc"), eq("WEB"));
+        verify(fcmDeviceTokenStore).save(eq(USER_ID), eq("fcm-token-abc"), eq("WEB"));
     }
 
     @Test
@@ -51,27 +51,27 @@ class FcmControllerTest {
                         .with(csrf())
                         .with(authentication(userToken(USER_ID))))
                 .andExpect(status().isNoContent());
-        verify(fcmDeviceTokenPort).delete(eq(USER_ID), eq("fcm-token-abc"));
+        verify(fcmDeviceTokenStore).delete(eq(USER_ID), eq("fcm-token-abc"));
     }
 
     @Test
     void FID를_옛_토큰과_함께_등록한다() throws Exception {
         registerInstallation("{\"fid\":\"fid-1\",\"platform\":\"WEB\",\"replacedToken\":\"old-token\"}")
                 .andExpect(status().isNoContent());
-        verify(fcmDeviceTokenPort).saveInstallation(USER_ID, "fid-1", "WEB", "old-token");
+        verify(fcmDeviceTokenStore).saveInstallation(USER_ID, "fid-1", "WEB", "old-token");
     }
 
     @Test
     void 옛_토큰_없이도_FID를_등록한다() throws Exception {
         registerInstallation("{\"fid\":\"fid-1\",\"platform\":\"WEB\"}").andExpect(status().isNoContent());
-        verify(fcmDeviceTokenPort).saveInstallation(USER_ID, "fid-1", "WEB", null);
+        verify(fcmDeviceTokenStore).saveInstallation(USER_ID, "fid-1", "WEB", null);
     }
 
     @Test
     void 비었거나_너무_긴_FID는_400() throws Exception {
         registerInstallation("{\"fid\":\" \",\"platform\":\"WEB\"}").andExpect(status().isBadRequest());
         registerInstallation("{\"fid\":\"" + "a".repeat(65) + "\",\"platform\":\"WEB\"}").andExpect(status().isBadRequest());
-        verifyNoInteractions(fcmDeviceTokenPort);
+        verifyNoInteractions(fcmDeviceTokenStore);
     }
 
     @Test
@@ -80,7 +80,7 @@ class FcmControllerTest {
                         .with(csrf())
                         .with(authentication(userToken(USER_ID))))
                 .andExpect(status().isNoContent());
-        verify(fcmDeviceTokenPort).deleteInstallation(USER_ID, "fid-1");
+        verify(fcmDeviceTokenStore).deleteInstallation(USER_ID, "fid-1");
     }
 
     private ResultActions registerInstallation(String body) throws Exception {

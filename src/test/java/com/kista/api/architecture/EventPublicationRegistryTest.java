@@ -1,6 +1,6 @@
 package com.kista.api.architecture;
 
-import com.kista.api.ops.application.port.output.AuditLogPort;
+import com.kista.api.ops.adapter.out.persistence.audit.AuditLogStore;
 import com.kista.api.user.application.event.UserSeedPromotedEvent;
 import com.kista.shared.kernel.StrategyTicker;
 import com.kista.shared.kernel.StrategyType;
@@ -28,7 +28,6 @@ import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.transaction.support.TransactionTemplate;
 
-import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
@@ -54,14 +53,14 @@ class EventPublicationRegistryTest {
     @Autowired EventPublicationRegistry eventPublicationRegistry;
     @Autowired Staleness staleness; // spring.modulith.events.staleness 설정값
     @MockitoBean TelegramHttpClient telegramHttpClient;
-    @MockitoBean AuditLogPort auditLogPort; // UserSeedPromotedAuditListener(durable)의 실패를 만든다
+    @MockitoBean AuditLogStore auditLogStore; // UserSeedPromotedAuditListener(durable)의 실패를 만든다
     @MockitoBean TradingUserProfilePort userProfilePort; // 수신자 없음 — CycleEndedNotifier 실행 여부만 본다
 
     @Test
     void durable_리스너가_실패하면_미완료_행이_남고_재제출로_완료된다() {
         UserSeedPromotedEvent event = new UserSeedPromotedEvent(UUID.randomUUID());
         doThrow(new RuntimeException("강제 실패 1회차")).doNothing()
-                .when(auditLogPort).log(any(), any(), eq(event.userId()), any());
+                .when(auditLogStore).log(any(), any(), eq(event.userId()), any());
 
         // 운영처럼 트랜잭션 안에서 발행 — 커밋 뒤 리스너 예외는 발행자로 올라오지 않는다
         transactionTemplate.executeWithoutResult(_ -> eventPublisher.publishEvent(event));
@@ -71,7 +70,7 @@ class EventPublicationRegistryTest {
 
         // completion-mode: delete — 완료된 행은 남지 않는다
         assertThat(rows(event.userId().toString())).isZero();
-        verify(auditLogPort, times(2)).log(any(), any(), eq(event.userId()), any());
+        verify(auditLogStore, times(2)).log(any(), any(), eq(event.userId()), any());
     }
 
     @Test

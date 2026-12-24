@@ -14,7 +14,7 @@ import com.kista.api.ops.domain.model.AppErrorLog;
 import com.kista.api.ops.application.service.AdminQueryService;
 import com.kista.api.ops.application.service.AdminService;
 import com.kista.shared.platform.security.TokenBlacklistPort;
-import com.kista.api.ops.application.port.output.AppErrorLogPort;
+import com.kista.api.ops.adapter.out.persistence.audit.AppErrorLogStore;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.parallel.Execution;
 import org.junit.jupiter.api.parallel.ExecutionMode;
@@ -51,7 +51,7 @@ class AdminObservabilityControllerTest {
     @MockitoBean TokenBlacklistPort tokenBlacklistPort;
     @MockitoBean AdminQueryService adminQueryService;
     @MockitoBean AdminService adminUser;
-    @MockitoBean AppErrorLogPort appErrorLogPort;
+    @MockitoBean AppErrorLogStore appErrorLogStore;
 
     private static final UUID ADMIN_UUID = UUID.fromString("00000000-0000-0000-0000-000000000002");
 

@@ -13,11 +13,11 @@ import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-@Import(FcmDeviceTokenPersistenceAdapter.class)
+@Import(FcmDeviceTokenStore.class)
 @Execution(ExecutionMode.SAME_THREAD) // 실 DB
 class FcmInstallationPersistenceDbTest extends DataJpaTestBase {
 
-    @Autowired FcmDeviceTokenPersistenceAdapter adapter;
+    @Autowired FcmDeviceTokenStore adapter;
     @Autowired JdbcTemplate jdbcTemplate;
 
     private final UUID userA = UUID.randomUUID();

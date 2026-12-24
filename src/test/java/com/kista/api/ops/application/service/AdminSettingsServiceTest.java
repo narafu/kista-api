@@ -7,7 +7,7 @@ import com.kista.tradingcore.trading.domain.model.StrategyCreationSettings;
 import com.kista.shared.kernel.StrategyType;
 import com.kista.api.ops.domain.model.BenchmarkFieldSettings;
 import com.kista.api.ops.domain.model.BenchmarkSettings;
-import com.kista.api.ops.application.port.output.AuditLogPort;
+import com.kista.api.ops.adapter.out.persistence.audit.AuditLogStore;
 import com.kista.api.ops.domain.model.AuditAction;
 import com.kista.api.ops.domain.model.RuntimeSettings;
 import com.kista.shared.kernel.Broker;
@@ -31,9 +31,9 @@ import static com.kista.api.ops.domain.model.RuntimeSettingsFixtures.withBroker;
 
 class AdminSettingsServiceTest {
 
-    private final AuditLogPort auditLogPort = mock(AuditLogPort.class); // 감사 로그 대역
+    private final AuditLogStore auditLogStore = mock(AuditLogStore.class); // 감사 로그 대역
     private final RuntimeSettingsService runtimeSettingsService = mock(RuntimeSettingsService.class); // 설정 트랜잭션 경계 대역
-    private final AdminSettingsService service = new AdminSettingsService(runtimeSettingsService, auditLogPort);
+    private final AdminSettingsService service = new AdminSettingsService(runtimeSettingsService, auditLogStore);
 
     @Test
     void updateSettings_logsOnlyChangedFlags() {
@@ -47,7 +47,7 @@ class AdminSettingsServiceTest {
 
         @SuppressWarnings("unchecked")
         ArgumentCaptor<Map<String, Object>> payload = ArgumentCaptor.forClass(Map.class);
-        verify(auditLogPort).log(eq(adminId), eq(AuditAction.RUNTIME_SETTINGS_UPDATE), isNull(), payload.capture());
+        verify(auditLogStore).log(eq(adminId), eq(AuditAction.RUNTIME_SETTINGS_UPDATE), isNull(), payload.capture());
         assertThat(payload.getValue()).containsOnly(
                 Map.entry("approvalRequired", false), Map.entry("brokers", Map.of("TOSS", false)));
     }
@@ -70,7 +70,7 @@ class AdminSettingsServiceTest {
 
         @SuppressWarnings("unchecked")
         ArgumentCaptor<Map<String, Object>> payload = ArgumentCaptor.forClass(Map.class);
-        verify(auditLogPort).log(any(), eq(AuditAction.RUNTIME_SETTINGS_UPDATE), isNull(), payload.capture());
+        verify(auditLogStore).log(any(), eq(AuditAction.RUNTIME_SETTINGS_UPDATE), isNull(), payload.capture());
         assertThat(payload.getValue())
                 .containsEntry("strategySettings", Map.of("INFINITE", Map.of("before", before, "after", after)))
                 .containsEntry("benchmarks", Map.of("before", previous.benchmarks(), "after", qqqOnly))

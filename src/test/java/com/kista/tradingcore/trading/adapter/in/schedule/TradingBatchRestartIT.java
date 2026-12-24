@@ -18,10 +18,10 @@ import com.kista.tradingcore.broker.domain.model.OrderResult;
 import com.kista.tradingcore.calendar.application.port.output.MarketCalendarPort;
 import com.kista.tradingcore.calendar.domain.model.MarketSessionTimes;
 import com.kista.tradingcore.support.MockTradingBatchScheduler;
-import com.kista.tradingcore.trading.application.port.output.HeartbeatPort;
+import com.kista.tradingcore.trading.adapter.out.heartbeat.HeartbeatAdapter;
 import com.kista.tradingcore.trading.adapter.out.persistence.StrategyStore;
 import com.kista.tradingcore.trading.adapter.out.persistence.TradingBatchRunStore;
-import com.kista.tradingcore.trading.application.port.output.TradingErrorReportPort;
+import com.kista.tradingcore.trading.application.service.support.TradingErrorReporter;
 import com.kista.tradingcore.trading.application.port.output.TradingUserProfilePort;
 import com.kista.tradingcore.trading.application.service.TradingExecutionFacade;
 import com.kista.tradingcore.trading.domain.model.TradingBatchJob;
@@ -101,8 +101,8 @@ class TradingBatchRestartIT {
     @MockitoBean MarketDataClient marketData;
     @MockitoSpyBean MarketCalendarPort calendar; // 어댑터가 휴장일 저장 포트도 구현해 mock 대체 불가
     @MockitoBean TradingUserProfilePort userProfilePort;
-    @MockitoBean TradingErrorReportPort errors;
-    @MockitoBean HeartbeatPort heartbeat;
+    @MockitoBean TradingErrorReporter errors;
+    @MockitoBean HeartbeatAdapter heartbeat;
 
     private final UUID userId = UUID.randomUUID();
     private final UUID accountId = UUID.randomUUID();

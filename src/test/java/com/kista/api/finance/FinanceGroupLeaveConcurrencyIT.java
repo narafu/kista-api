@@ -4,8 +4,8 @@ import com.kista.api.finance.application.service.FinanceGroupService;
 import com.kista.api.finance.domain.model.FinanceGroup;
 import com.kista.api.finance.domain.model.FinanceGroupInvitation;
 import com.kista.api.finance.domain.model.FinanceGroupMember;
-import com.kista.tradingcore.calendar.application.port.output.MarketCalendarRefreshPort;
-import com.kista.tradingcore.trading.application.port.output.TradingErrorReportPort;
+import com.kista.tradingcore.calendar.application.service.MarketCalendarRefreshService;
+import com.kista.tradingcore.trading.application.service.support.TradingErrorReporter;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
@@ -36,8 +36,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 @DisplayName("가계부 그룹 동시 이탈 (실 DB 커밋)")
 class FinanceGroupLeaveConcurrencyIT {
 
-    @MockitoBean MarketCalendarRefreshPort marketCalendarRefreshPort; // 기동 잡의 외부 호출 차단
-    @MockitoBean TradingErrorReportPort tradingErrorReportPort;
+    @MockitoBean MarketCalendarRefreshService marketCalendarRefreshService; // 기동 잡의 외부 호출 차단
+    @MockitoBean TradingErrorReporter tradingErrorReporter;
 
     @Autowired JdbcTemplate jdbc;
     @Autowired FinanceGroupService groups;

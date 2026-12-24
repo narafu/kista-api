@@ -1,5 +1,7 @@
 package com.kista.api.ops.application.service;
 
+import com.kista.api.ops.adapter.out.persistence.audit.AppErrorLogStore;
+import com.kista.api.ops.adapter.out.persistence.audit.AuditLogStore;
 import com.kista.shared.support.FixedClockTestConfig;
 import java.time.Clock;
 import com.kista.api.ops.domain.model.AccountSummaryResponse;
@@ -7,7 +9,6 @@ import com.kista.api.ops.domain.model.AdminStats;
 import com.kista.api.ops.domain.model.AuditAction;
 import com.kista.tradingcore.trading.domain.model.AdminOrderFilter;
 import com.kista.shared.kernel.Broker;
-import com.kista.api.ops.application.port.output.*;
 import com.kista.api.user.application.port.output.UserPort;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -62,18 +63,18 @@ class AdminQueryServiceTest {
 
     @Mock UserPort userPort;
     @Mock AccountPort accountPort;
-    @Mock AuditLogPort auditLogPort;
+    @Mock AuditLogStore auditLogStore;
     @Mock OrderPort orderPort;
     @Mock StrategyPort strategyPort;
     @Mock PrivacyTradePort privacyTradePort;
-    @Mock AppErrorLogPort appErrorLogPort;
+    @Mock AppErrorLogStore appErrorLogStore;
 
     final Clock clock = FixedClockTestConfig.FIXED; // 고정 시각
     AdminQueryService service;
 
     @BeforeEach
     void setUp() {
-        service = new AdminQueryService(userPort, accountPort, auditLogPort, orderPort, strategyPort, privacyTradePort, appErrorLogPort, clock);
+        service = new AdminQueryService(userPort, accountPort, auditLogStore, orderPort, strategyPort, privacyTradePort, appErrorLogStore, clock);
     }
 
     @Test
@@ -82,8 +83,8 @@ class AdminQueryServiceTest {
 
         service.resolveErrorLog(adminId, id);
 
-        org.mockito.Mockito.verify(appErrorLogPort).resolve(id);
-        org.mockito.Mockito.verify(auditLogPort).log(adminId, AuditAction.ERROR_LOG_RESOLVE, id, null);
+        org.mockito.Mockito.verify(appErrorLogStore).resolve(id);
+        org.mockito.Mockito.verify(auditLogStore).log(adminId, AuditAction.ERROR_LOG_RESOLVE, id, null);
     }
 
     @Test
@@ -321,13 +322,13 @@ class AdminQueryServiceTest {
 
     @Test
     void listAuditLogs_날짜를_KST_반열린_구간으로_바꿔_포트에_전달한다() {
-        when(auditLogPort.findPage(org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.anyInt()))
+        when(auditLogStore.findPage(org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.anyInt()))
                 .thenReturn(List.of());
 
         service.listAuditLogs(LocalDate.of(2026, 7, 1), LocalDate.of(2026, 7, 2), PageQuery.of(null, 10));
 
         // 7/1 00:00 KST = 6/30 15:00Z, 7/2 포함이라 상한은 7/3 00:00 KST = 7/2 15:00Z(미포함)
-        verify(auditLogPort).findPage(
+        verify(auditLogStore).findPage(
                 new KstDateRange(Instant.parse("2026-06-30T15:00:00Z"), Instant.parse("2026-07-02T15:00:00Z")), null, 11);
     }
 

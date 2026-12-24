@@ -18,17 +18,17 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
-class AuditLogPersistenceAdapterTest {
+class AuditLogStoreTest {
 
     @Mock AuditLogJpaRepository repo;
-    AuditLogPersistenceAdapter adapter;
+    AuditLogStore adapter;
 
     static final UUID ADMIN_ID = UUID.randomUUID();
     static final UUID TARGET_ID = UUID.randomUUID();
 
     @BeforeEach
     void setUp() {
-        adapter = new AuditLogPersistenceAdapter(repo, null);
+        adapter = new AuditLogStore(repo, null);
     }
 
     @Test

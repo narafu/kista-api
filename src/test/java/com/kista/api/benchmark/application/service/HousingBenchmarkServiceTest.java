@@ -1,10 +1,10 @@
 package com.kista.api.benchmark.application.service;
 
+import com.kista.api.benchmark.adapter.out.kbland.KbLandHousingBenchmarkAdapter;
+import com.kista.api.benchmark.adapter.out.persistence.housingbenchmark.HousingBenchmarkPriceStore;
+import com.kista.api.benchmark.adapter.out.persistence.housingbenchmark.HousingPriceIndexStore;
 import com.kista.api.benchmark.domain.model.HousingBenchmarkPrice;
 import com.kista.api.benchmark.domain.model.HousingPriceIndex;
-import com.kista.api.benchmark.application.port.output.HousingBenchmarkFeedPort;
-import com.kista.api.benchmark.application.port.output.HousingBenchmarkPricePort;
-import com.kista.api.benchmark.application.port.output.HousingPriceIndexPort;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
@@ -25,76 +25,76 @@ import static org.mockito.Mockito.when;
 
 class HousingBenchmarkServiceTest {
 
-    @Mock private HousingBenchmarkFeedPort feedPort;
-    @Mock private HousingBenchmarkPricePort pricePort;
-    @Mock private HousingPriceIndexPort indexPort;
+    @Mock private KbLandHousingBenchmarkAdapter feedAdapter;
+    @Mock private HousingBenchmarkPriceStore priceStore;
+    @Mock private HousingPriceIndexStore indexStore;
 
     private HousingBenchmarkService service;
 
     @BeforeEach
     void setUp() {
         MockitoAnnotations.openMocks(this);
-        service = new HousingBenchmarkService(feedPort, pricePort, indexPort);
+        service = new HousingBenchmarkService(feedAdapter, priceStore, indexStore);
     }
 
     @Test
     void fetchQuintilePrices_fetchesKbLandAptQteSalePricesAndUpsertsAllRows() {
         HousingBenchmarkPrice seoul = price("서울", "1100000000");
-        when(feedPort.fetchAptQteSalePrices()).thenReturn(List.of(seoul));
+        when(feedAdapter.fetchAptQteSalePrices()).thenReturn(List.of(seoul));
 
         service.fetchQuintilePrices();
 
         ArgumentCaptor<List<HousingBenchmarkPrice>> captor = ArgumentCaptor.captor();
-        verify(pricePort).upsertAll(captor.capture());
+        verify(priceStore).upsertAll(captor.capture());
         assertThat(captor.getValue()).containsExactly(seoul);
     }
 
     @Test
     void fetchQuintilePrices_실패는_스케줄러가_알리도록_그대로_던진다() {
-        when(feedPort.fetchAptQteSalePrices()).thenThrow(new RuntimeException("kbland api down"));
+        when(feedAdapter.fetchAptQteSalePrices()).thenThrow(new RuntimeException("kbland api down"));
 
         assertThatThrownBy(service::fetchQuintilePrices).hasMessage("kbland api down");
-        verify(pricePort, never()).upsertAll(any());
+        verify(priceStore, never()).upsertAll(any());
     }
 
     @Test
     void fetchWeeklyIndex_fetchesKbLandWeeklyIndexAndUpsertsAllRows() {
         HousingPriceIndex seoul = index("서울", "1100000000");
-        when(feedPort.fetchWeeklyAptSalePriceIndex(2)).thenReturn(List.of(seoul));
+        when(feedAdapter.fetchWeeklyAptSalePriceIndex(2)).thenReturn(List.of(seoul));
 
         service.fetchWeeklyIndex(2);
 
         ArgumentCaptor<List<HousingPriceIndex>> captor = ArgumentCaptor.captor();
-        verify(indexPort).upsertAll(captor.capture());
+        verify(indexStore).upsertAll(captor.capture());
         assertThat(captor.getValue()).containsExactly(seoul);
     }
 
     @Test
     void fetchWeeklyIndex_실패는_스케줄러가_알리도록_그대로_던진다() {
-        when(feedPort.fetchWeeklyAptSalePriceIndex(20)).thenThrow(new RuntimeException("kbland api down"));
+        when(feedAdapter.fetchWeeklyAptSalePriceIndex(20)).thenThrow(new RuntimeException("kbland api down"));
 
         assertThatThrownBy(() -> service.fetchWeeklyIndex(20)).hasMessage("kbland api down");
-        verify(indexPort, never()).upsertAll(any());
+        verify(indexStore, never()).upsertAll(any());
     }
 
     @Test
     void fetchQuintilePrices_0행이면_저장하지_않고_실패한다() {
-        when(feedPort.fetchAptQteSalePrices()).thenReturn(List.of());
+        when(feedAdapter.fetchAptQteSalePrices()).thenReturn(List.of());
 
         assertThatThrownBy(service::fetchQuintilePrices)
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessageContaining("0행");
-        verify(pricePort, never()).upsertAll(any());
+        verify(priceStore, never()).upsertAll(any());
     }
 
     @Test
     void fetchWeeklyIndex_0행이면_저장하지_않고_실패한다() {
-        when(feedPort.fetchWeeklyAptSalePriceIndex(2)).thenReturn(List.of());
+        when(feedAdapter.fetchWeeklyAptSalePriceIndex(2)).thenReturn(List.of());
 
         assertThatThrownBy(() -> service.fetchWeeklyIndex(2))
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessageContaining("0행");
-        verify(indexPort, never()).upsertAll(any());
+        verify(indexStore, never()).upsertAll(any());
     }
 
     private static HousingPriceIndex index(String regionName, String regionCode) {

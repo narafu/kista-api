@@ -1,6 +1,6 @@
 package com.kista.api.app;
 
-import com.kista.api.notify.application.port.output.FcmDeviceTokenPort;
+import com.kista.api.notify.adapter.out.persistence.FcmDeviceTokenStore;
 import com.kista.api.notify.application.port.output.NotifyPort;
 import com.kista.api.user.application.event.UserSeedPromotedEvent;
 import com.kista.shared.kernel.UserDeletedEvent;
@@ -34,7 +34,7 @@ class AfterCommitWriteEndToEndIT {
     @Autowired ApplicationEventPublisher eventPublisher;
     @Autowired TransactionTemplate transactionTemplate;
     @Autowired JdbcTemplate jdbcTemplate;
-    @Autowired FcmDeviceTokenPort fcmDeviceTokenPort;
+    @Autowired FcmDeviceTokenStore fcmDeviceTokenStore;
     @MockitoBean NotifyPort notifyPort; // UserDeletedNotifier의 관리자 텔레그램 차단
 
     private final UUID userId = UUID.randomUUID();
@@ -89,7 +89,7 @@ class AfterCommitWriteEndToEndIT {
                 new TransactionSynchronization() {
                     @Override
                     public void afterCommit() {
-                        fcmDeviceTokenPort.deleteInstallation(requesterId, "fid_" + userId);
+                        fcmDeviceTokenStore.deleteInstallation(requesterId, "fid_" + userId);
                     }
                 }));
     }

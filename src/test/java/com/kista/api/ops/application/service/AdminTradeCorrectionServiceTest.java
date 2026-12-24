@@ -1,6 +1,6 @@
 package com.kista.api.ops.application.service;
 
-import com.kista.api.ops.application.port.output.AuditLogPort;
+import com.kista.api.ops.adapter.out.persistence.audit.AuditLogStore;
 import com.kista.api.ops.domain.model.AuditAction;
 import com.kista.api.ops.domain.model.TradeCorrectionRequest;
 import com.kista.api.ops.domain.model.TradeCorrectionResponse;
@@ -33,7 +33,7 @@ import static org.mockito.Mockito.when;
 class AdminTradeCorrectionServiceTest {
 
     @Mock ManualTradeCorrectionService manualTradeCorrectionService;
-    @Mock AuditLogPort auditLogPort;
+    @Mock AuditLogStore auditLogStore;
 
     @InjectMocks AdminTradeCorrectionService service;
 
@@ -82,7 +82,7 @@ class AdminTradeCorrectionServiceTest {
 
         @SuppressWarnings("unchecked")
         ArgumentCaptor<Map<String, Object>> payload = ArgumentCaptor.forClass(Map.class);
-        verify(auditLogPort).log(eq(ADMIN_ID), eq(AuditAction.TRADE_MANUAL_CORRECTION), eq(STRATEGY_ID), payload.capture());
+        verify(auditLogStore).log(eq(ADMIN_ID), eq(AuditAction.TRADE_MANUAL_CORRECTION), eq(STRATEGY_ID), payload.capture());
         // 체결 명세의 메모·외부 주문번호까지 감사 로그에 남는다
         assertThat(payload.getValue().get("fillDetails").toString()).contains("manual correction", "MANUAL-1");
     }
