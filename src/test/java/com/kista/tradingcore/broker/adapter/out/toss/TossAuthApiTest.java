@@ -1,6 +1,6 @@
 package com.kista.tradingcore.broker.adapter.out.toss;
 
-import com.kista.tradingcore.broker.adapter.out.internal.TokenCoordinator;
+import com.kista.tradingcore.broker.adapter.out.internal.RecoveredToken;
 import com.kista.tradingcore.broker.domain.model.BrokerCredentialException;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -116,7 +116,7 @@ class TossAuthApiTest {
         expectOAuthToken("reissued-token", 86400L);
         String old = api.getToken(ACCOUNT_ID, CLIENT_ID, CLIENT_SECRET);
 
-        TokenCoordinator.RecoveredToken recovered = api.recoverToken(
+        RecoveredToken recovered = api.recoverToken(
                 ACCOUNT_ID, CLIENT_ID, CLIENT_SECRET, old, true);
 
         assertThat(recovered.accessToken()).isEqualTo("reissued-token");
@@ -157,7 +157,7 @@ class TossAuthApiTest {
             String operating = api.getToken(ACCOUNT_ID, CLIENT_ID, CLIENT_SECRET);
             api.verifyCredentials(CLIENT_ID, CLIENT_SECRET);
 
-            TokenCoordinator.RecoveredToken recovered = api.recoverToken(
+            RecoveredToken recovered = api.recoverToken(
                     ACCOUNT_ID, CLIENT_ID, CLIENT_SECRET, operating, false);
 
             assertThat(recovered.accessToken()).isEqualTo("verification-token");
@@ -208,13 +208,13 @@ class TossAuthApiTest {
                 assertThat(verificationIssuing.await(5, TimeUnit.SECONDS)).isTrue();
 
                 // 장 시작 배치가 operating-token으로 401을 받아 복구에 들어온다(Toss는 이미 operating-token을 무효화)
-                Future<TokenCoordinator.RecoveredToken> recovery = pool.submit(() -> raceApi.recoverToken(
+                Future<RecoveredToken> recovery = pool.submit(() -> raceApi.recoverToken(
                         ACCOUNT_ID, CLIENT_ID, CLIENT_SECRET, operating, false));
                 Thread.sleep(200); // 복구 스레드가 캐시에 도달할 시간 — 고치기 전에는 이 사이 재발급 요청을 보낸다
                 releaseVerification.countDown();
 
                 verification.get(5, TimeUnit.SECONDS);
-                TokenCoordinator.RecoveredToken recovered = recovery.get(5, TimeUnit.SECONDS);
+                RecoveredToken recovered = recovery.get(5, TimeUnit.SECONDS);
                 assertThat(recovered.accessToken()).isEqualTo("verification-token");
                 assertThat(recovered.freshlyIssued()).isFalse();
             } finally {

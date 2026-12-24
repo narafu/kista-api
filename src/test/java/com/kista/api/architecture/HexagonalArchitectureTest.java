@@ -71,7 +71,7 @@ class HexagonalArchitectureTest {
                     .or(resideInAnyPackage(VENDOR_MODEL_PACKAGES))
                     .or(IS_ENTITY).or(simpleNameEndingWith("JpaRepository")).as("인프라 타입");
     // 제거 대기 목록(single-impl-interfaces.txt)의 상한 — 목록에 새 항목을 더해 통과시키는 것을 막는다
-    private static final int PENDING_REMOVAL_CEILING = 10;
+    private static final int PENDING_REMOVAL_CEILING = 9;
     // 같은 모듈 구현이지만 유지하는 단일 구현 포트(이름 → 사유, decisions.md에 같은 이유를 적는다)
     private static final Map<String, String> KEPT_SINGLE_IMPL_PORTS = Map.ofEntries(
             Map.entry("com.kista.tradingcore.calendar.application.port.output.MarketCalendarPort",

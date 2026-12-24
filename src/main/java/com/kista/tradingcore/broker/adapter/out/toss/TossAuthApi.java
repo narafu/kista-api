@@ -1,7 +1,8 @@
 package com.kista.tradingcore.broker.adapter.out.toss;
 
 import com.fasterxml.jackson.annotation.JsonProperty;
-import com.kista.tradingcore.broker.adapter.out.internal.TokenCoordinator;
+import com.kista.tradingcore.broker.adapter.out.internal.IssuedToken;
+import com.kista.tradingcore.broker.adapter.out.internal.RecoveredToken;
 import com.kista.tradingcore.broker.domain.model.BrokerAccountVerification;
 import com.kista.tradingcore.broker.domain.model.BrokerCredentialException;
 import com.kista.tradingcore.broker.application.port.output.BrokerConnectionTestPort;
@@ -37,15 +38,15 @@ class TossAuthApi implements BrokerConnectionTestPort {
                 () -> issueAccountToken(accountId, clientId, clientSecret));
     }
 
-    private TokenCoordinator.IssuedToken issueAccountToken(
+    private IssuedToken issueAccountToken(
             UUID accountId, String clientId, String clientSecret) {
         log.info("[accountId={}] Toss 토큰 신규 발급", accountId);
         TokenResponse response = issueOAuthToken(clientId, clientSecret);
-        return new TokenCoordinator.IssuedToken(response.accessToken(), response.expiresIn());
+        return new IssuedToken(response.accessToken(), response.expiresIn());
     }
 
     // forceReissue=true — 동일 rejectedAccessToken이 반복 거절된 경우, 최근 발급 보호 재사용을 건너뛰고 실제 재발급을 강제한다
-    public TokenCoordinator.RecoveredToken recoverToken(
+    public RecoveredToken recoverToken(
             UUID accountId, String clientId, String clientSecret, String rejectedAccessToken, boolean forceReissue) {
         return tokenCache.recover(
                 clientId,
@@ -83,7 +84,7 @@ class TossAuthApi implements BrokerConnectionTestPort {
                 clientId,
                 () -> {
                     TokenResponse response = issueOAuthToken(clientId, clientSecret);
-                    return new TokenCoordinator.IssuedToken(response.accessToken(), response.expiresIn());
+                    return new IssuedToken(response.accessToken(), response.expiresIn());
                 },
                 this::fetchAccountSeq);
     }

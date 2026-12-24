@@ -10,4 +10,3 @@ com.kista.api.finance.application.port.output.FinanceGroupPort
 com.kista.api.finance.application.port.output.FinanceMemberPort
 com.kista.api.finance.application.port.output.FinanceTransactionPort
 com.kista.api.finance.application.port.output.MonthlyClosingPort
-com.kista.tradingcore.broker.adapter.out.internal.TokenCoordinator
