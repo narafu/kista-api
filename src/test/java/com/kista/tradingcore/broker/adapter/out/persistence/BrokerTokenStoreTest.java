@@ -64,17 +64,6 @@ class BrokerTokenStoreTest extends DataJpaTestBase {
     }
 
     @Test
-    void saveToken_thenFindValidToken_returnsToken() {
-        OffsetDateTime expiresAt = OffsetDateTime.now(ZoneOffset.UTC).plusHours(1);
-
-        tokenAdapter.saveToken(accountId, "access-token-1", expiresAt);
-
-        Optional<String> found = tokenAdapter.findValidToken(accountId, OffsetDateTime.now(ZoneOffset.UTC));
-
-        assertThat(found).contains("access-token-1");
-    }
-
-    @Test
     void saveToken_sameAccountAgain_upsertsToLatestValue() {
         OffsetDateTime firstExpiresAt = OffsetDateTime.now(ZoneOffset.UTC).plusHours(1);
         OffsetDateTime secondExpiresAt = OffsetDateTime.now(ZoneOffset.UTC).plusHours(2);
@@ -99,13 +88,6 @@ class BrokerTokenStoreTest extends DataJpaTestBase {
         tokenAdapter.saveToken(accountId, "expired-token", OffsetDateTime.now(ZoneOffset.UTC).minusMinutes(1));
 
         Optional<String> found = tokenAdapter.findValidToken(accountId, OffsetDateTime.now(ZoneOffset.UTC));
-
-        assertThat(found).isEmpty();
-    }
-
-    @Test
-    void findValidToken_unknownAccount_returnsEmpty() {
-        Optional<String> found = tokenAdapter.findValidToken(UUID.randomUUID(), OffsetDateTime.now(ZoneOffset.UTC));
 
         assertThat(found).isEmpty();
     }

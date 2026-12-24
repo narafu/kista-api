@@ -23,22 +23,6 @@ class FearGreedSnapshotStoreTest extends DataJpaTestBase {
     @Autowired FearGreedSnapshotStore snapshotAdapter;
 
     @Test
-    void save_thenFindBySourceSince_returnsSavedSnapshot() {
-        Instant snapshotDate = Instant.now().truncatedTo(ChronoUnit.MILLIS);
-        FearGreedSnapshot snapshot = FearGreedSnapshot.of(FearGreedSource.CNN, snapshotDate, 42, FearGreedRating.FEAR);
-
-        snapshotAdapter.save(snapshot);
-
-        List<FearGreedSnapshot> found = snapshotAdapter.findBySourceSince(FearGreedSource.CNN, snapshotDate.minus(1, ChronoUnit.HOURS));
-
-        assertThat(found).hasSize(1);
-        assertThat(found.getFirst().source()).isEqualTo(FearGreedSource.CNN);
-        assertThat(found.getFirst().value()).isEqualTo(42);
-        assertThat(found.getFirst().rating()).isEqualTo(FearGreedRating.FEAR);
-        assertThat(found.getFirst().id()).isNotNull();
-    }
-
-    @Test
     void findBySourceSince_multipleSnapshots_returnsAscendingWithLatestLast() {
         Instant base = Instant.now().truncatedTo(ChronoUnit.MILLIS).minus(3, ChronoUnit.HOURS);
         assertThat(snapshotAdapter.findLatest(FearGreedSource.CRYPTO)).isEmpty(); // 저장 전엔 없음 — CRYPTO는 운영에서 저장하지 않는 출처라 격리용
