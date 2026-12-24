@@ -4,6 +4,7 @@ import com.kista.shared.support.DataJpaTestBase;
 import com.kista.shared.platform.crypto.AccountNoHasher;
 import com.kista.api.finance.domain.model.FinanceAccount;
 import com.kista.api.finance.domain.model.FinanceScope;
+import com.kista.api.finance.domain.model.GroupHandover;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.parallel.Execution;
@@ -210,5 +211,31 @@ class FinanceAccountPersistenceAdapterTest extends DataJpaTestBase {
 
         assertThat(adapter.findMyScope(new FinanceScope(userId, groupId))).extracting(FinanceAccount::id).containsExactly(saved.id());
         assertThat(adapter.findActiveById(saved.id())).isPresent();
+    }
+
+    // 탈퇴자가 등록했고 이미 지워진 공유 계좌는 개인정보를 비우고 넘긴다. 쓰고 있는 계좌, 남이 등록한 계좌, 개인 계좌는 그대로다
+    @Test
+    void reassignGroupOwned_blanksPersonalDataOnlyOfDeletedAccountsLeaverRegistered() {
+        UUID deleted = accountRow(groupId, userId, true);
+        UUID active = accountRow(groupId, userId, false);
+        UUID othersDeleted = accountRow(groupId, otherUserId, true);
+        UUID personalDeleted = accountRow(null, userId, true);
+
+        adapter.reassignGroupOwned(new GroupHandover(groupId, userId, otherUserId));
+
+        String personal = "SELECT account_no, account_no_hash, owner, memo FROM finance.finance_accounts WHERE id = ?";
+        assertThat(jdbcTemplate.queryForMap(personal, deleted).values()).containsOnlyNulls();
+        assertThat(jdbcTemplate.queryForMap(personal, active).values()).doesNotContainNull();
+        assertThat(jdbcTemplate.queryForMap(personal, othersDeleted).values()).doesNotContainNull();
+        assertThat(jdbcTemplate.queryForMap(personal, personalDeleted).values()).doesNotContainNull();
+        assertThat(jdbcTemplate.queryForList("SELECT DISTINCT user_id FROM finance.finance_accounts WHERE group_id = ?", UUID.class, groupId))
+                .containsExactly(otherUserId);
+    }
+
+    private UUID accountRow(UUID group, UUID owner, boolean deleted) {
+        UUID id = UUID.randomUUID();
+        jdbcTemplate.update("INSERT INTO finance.finance_accounts (id, group_id, user_id, account_type, name, account_no, account_no_hash, owner, memo, deleted_at) "
+                + "VALUES (?, ?, ?, 'BANK', '통장', 'enc', ?, '홍길동', '메모', " + (deleted ? "now()" : "NULL") + ")", id, group, owner, "hash-" + id);
+        return id;
     }
 }
