@@ -8,7 +8,6 @@ import com.kista.api.user.domain.model.UserSummary;
 import com.kista.api.user.application.service.UserService;
 import com.kista.api.user.application.port.output.UserSummaryPort;
 import com.kista.api.ops.application.port.output.AuditLogPort;
-import com.kista.api.user.application.port.output.UserPort;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -28,7 +27,6 @@ import com.kista.api.user.domain.model.UserStatus;
 @Transactional
 public class AdminService {
 
-    private final UserPort userPort;
     private final UserSummaryPort userSummaryPort;   // 관리자 화면 전용 read-model
     private final UserService userService; // 승인/거절/탈퇴 위임 (텔레그램·푸시 알림 포함)
     private final AuditLogPort auditLogPort;             // 감사 로그 기록
@@ -62,25 +60,21 @@ public class AdminService {
     }
 
     public void changeRole(UUID adminId, UUID targetUserId, UserRole role) {
-        if (role == UserRole.USER) {
-            // 자기 자신 강등 방지
-            if (adminId.equals(targetUserId)) {
-                throw new IllegalArgumentException("자기 자신의 역할을 강등할 수 없습니다.");
-            }
-            // 마지막 ADMIN 강등 방지 — 대상이 지금 ADMIN일 때만(이미 USER인 대상의 USER 지정은 관리자 수를 줄이지 않는다)
-            if (userPort.findByIdOrThrow(targetUserId).role() == UserRole.ADMIN && userPort.countByRole(UserRole.ADMIN) <= 1) {
-                throw new IllegalStateException("최소 1명의 관리자가 존재해야 합니다.");
-            }
+        // 자기 자신 강등 방지 — 마지막 관리자·ACTIVE 승격 검증과 역할 저장·AT 무효화는 user 모듈이 캡슐화한다
+        if (role == UserRole.USER && adminId.equals(targetUserId)) {
+            throw new IllegalArgumentException("자기 자신의 역할을 강등할 수 없습니다.");
         }
-        // 역할 저장 + 기존 AT 무효화는 user 모듈이 캡슐화한다
-        userService.changeRole(targetUserId, role);
+        if (!userService.changeRole(targetUserId, role)) return; // 이미 그 역할 — 바뀐 게 없으니 감사 기록도 남기지 않는다
         log.info("관리자 역할 변경: adminId={}, targetUserId={}, role={}", adminId, targetUserId, role);
         auditLogPort.log(adminId, "USER_ROLE_CHANGE", "USER", targetUserId,
                 Map.of("newRole", role.name()));
     }
 
     public void deleteUser(UUID adminId, UUID targetUserId) {
-        userPort.findByIdOrThrow(targetUserId); // 존재 확인
+        // 본인 계정은 관리자 화면에서 지우지 않는다(탈퇴 메뉴 경로) — 마지막 관리자 검증은 user 모듈 deleteMe가 한다
+        if (adminId.equals(targetUserId)) {
+            throw new IllegalArgumentException("본인 계정은 관리자 화면에서 삭제할 수 없습니다.");
+        }
         userService.deleteMe(targetUserId);
         log.info("관리자 사용자 삭제: adminId={}, targetUserId={}", adminId, targetUserId);
         auditLogPort.log(adminId, "USER_DELETE", "USER", targetUserId, null);

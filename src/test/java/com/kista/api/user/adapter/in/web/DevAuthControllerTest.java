@@ -14,7 +14,10 @@ import org.junit.jupiter.api.parallel.ExecutionMode;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
 import org.springframework.context.annotation.Import;
+import org.springframework.context.annotation.Profile;
+import org.springframework.core.env.Profiles;
 import org.springframework.http.ResponseCookie;
+import org.springframework.mock.env.MockEnvironment;
 import org.springframework.security.oauth2.jwt.JwtDecoder;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.TestPropertySource;
@@ -24,6 +27,7 @@ import org.springframework.test.web.servlet.MockMvc;
 import java.util.Optional;
 import java.util.UUID;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doNothing;
@@ -74,6 +78,22 @@ class DevAuthControllerTest {
         when(tokenService.issueRefreshToken(any(), any())).thenReturn("raw-rt");
         when(cookieHelper.issue(any())).thenReturn(ResponseCookie.from("rt", "raw-rt").build());
         when(jwtIssuerService.expiresInSeconds()).thenReturn(604800L);
+    }
+
+    // 운영 컨테이너에 local이 섞여 들어와도(prod,local) 인증 없는 토큰 발급이 열리면 안 된다
+    @Test
+    void prod와_local이_함께_켜져도_등록되지_않는다() {
+        MockEnvironment prodWithLocal = new MockEnvironment();
+        prodWithLocal.setActiveProfiles("prod", "local");
+        assertThat(isRegistered(prodWithLocal)).isFalse();
+
+        MockEnvironment localOnly = new MockEnvironment();
+        localOnly.setActiveProfiles("local");
+        assertThat(isRegistered(localOnly)).isTrue();
+    }
+
+    private static boolean isRegistered(MockEnvironment environment) {
+        return environment.acceptsProfiles(Profiles.of(DevAuthController.class.getAnnotation(Profile.class).value()));
     }
 
     @Test

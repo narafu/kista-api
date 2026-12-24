@@ -27,7 +27,7 @@ class AdminSeedPromoter {
     User promote(User user) {
         User promoted = userPort.save(user.withStatus(UserStatus.ACTIVE).withRole(UserRole.ADMIN));
         // 표시 → (호출자가) 발급 순서 유지 — 같은 초에 발급된 AT는 isBefore가 false라 통과한다
-        blacklistPort.markClaimsChanged(promoted.id(), TokenConstants.AT_TTL);
+        blacklistPort.markClaimsChanged(promoted.id(), TokenConstants.REVOCATION_TTL);
         eventPublisher.publishEvent(new UserSeedPromotedEvent(promoted.id()));
         return promoted;
     }

@@ -16,7 +16,7 @@ public class RefreshTokenCookieHelper {
     @Value("${app.cookie.secure:true}")
     private boolean secure;
 
-    @Value("${app.cookie.same-site:None}")
+    @Value("${app.cookie.same-site:Lax}")
     private String sameSite;
 
     // RT를 HttpOnly 쿠키로 발급

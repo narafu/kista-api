@@ -167,7 +167,7 @@ class UserServiceTest {
         verify(userPort).save(argThat(u ->
                 u.status() == UserStatus.PENDING && u.lastReappliedAt() != null));
         verify(eventPublisher).publishEvent(any(UserReappliedEvent.class));
-        verify(blacklistPort).markClaimsChanged(userId, TokenConstants.AT_TTL);
+        verify(blacklistPort).markClaimsChanged(userId, TokenConstants.REVOCATION_TTL);
         verify(eventPublisher, never()).publishEvent(any(UserApprovedEvent.class));
         verify(notificationPort, never()).notifyNewUser(any());
     }
@@ -306,7 +306,7 @@ class UserServiceTest {
 
         verify(userPort).save(argThat(u -> u.status() == UserStatus.ACTIVE));
         verify(eventPublisher).publishEvent(any(UserApprovedEvent.class));
-        verify(blacklistPort).markClaimsChanged(userId, TokenConstants.AT_TTL);
+        verify(blacklistPort).markClaimsChanged(userId, TokenConstants.REVOCATION_TTL);
         verify(notificationPort, never()).notifyApproved(any());
     }
 
@@ -358,7 +358,7 @@ class UserServiceTest {
 
         userService.reject(userId);
 
-        verify(blacklistPort).markClaimsChanged(userId, TokenConstants.AT_TTL);
+        verify(blacklistPort).markClaimsChanged(userId, TokenConstants.REVOCATION_TTL);
         verify(blacklistPort, never()).add(any(), any());
         verify(refreshTokenPort, never()).deleteAllByUserId(any());
     }
@@ -367,13 +367,88 @@ class UserServiceTest {
     @DisplayName("역할 변경 시 저장 후 role 변경 시각을 블랙리스트에 기록 (이전 발급 AT stale 판정 기준)")
     void changeRole_savesRoleAndMarksRoleChanged() {
         UUID userId = UUID.randomUUID();
-        when(userPort.findByIdOrThrow(userId)).thenReturn(pendingUser(userId));
+        when(userPort.findByIdOrThrow(userId)).thenReturn(DomainFixtures.userWithStatus(userId, UserStatus.ACTIVE, UserRole.USER));
         when(userPort.save(any())).thenAnswer(inv -> inv.getArgument(0));
 
-        userService.changeRole(userId, UserRole.ADMIN);
+        assertThat(userService.changeRole(userId, UserRole.ADMIN)).isTrue();
 
         verify(userPort).save(argThat(u -> u.role() == UserRole.ADMIN));
-        verify(blacklistPort).markClaimsChanged(userId, TokenConstants.AT_TTL);
+        verify(blacklistPort).markClaimsChanged(userId, TokenConstants.REVOCATION_TTL);
+    }
+
+    @Test
+    @DisplayName("이미 그 역할이면 저장·AT 무효화 없이 false")
+    void changeRole_sameRole_returnsFalseWithoutSave() {
+        UUID userId = UUID.randomUUID();
+        when(userPort.findByIdOrThrow(userId)).thenReturn(DomainFixtures.userWithStatus(userId, UserStatus.ACTIVE, UserRole.USER));
+
+        assertThat(userService.changeRole(userId, UserRole.USER)).isFalse();
+
+        verify(userPort, never()).save(any());
+        verify(blacklistPort, never()).markClaimsChanged(any(), any());
+    }
+
+    @Test
+    @DisplayName("승인되지 않은(PENDING·REJECTED) 사용자는 역할을 바꿀 수 없다")
+    void changeRole_promoteNonActive_throws() {
+        UUID pendingId = UUID.randomUUID(), rejectedId = UUID.randomUUID();
+        when(userPort.findByIdOrThrow(pendingId)).thenReturn(pendingUser(pendingId));
+        when(userPort.findByIdOrThrow(rejectedId)).thenReturn(rejectedUser(rejectedId));
+
+        assertThatThrownBy(() -> userService.changeRole(pendingId, UserRole.ADMIN))
+                .isInstanceOf(IllegalStateException.class).hasMessageContaining("승인된 사용자만");
+        assertThatThrownBy(() -> userService.changeRole(rejectedId, UserRole.ADMIN))
+                .isInstanceOf(IllegalStateException.class);
+        verify(userPort, never()).save(any());
+    }
+
+    @Test
+    @DisplayName("마지막 승인 관리자는 강등할 수 없다 — 관리자 행을 잠그고 센다")
+    void changeRole_demoteLastActiveAdmin_throws() {
+        UUID userId = UUID.randomUUID();
+        when(userPort.findByIdOrThrow(userId)).thenReturn(DomainFixtures.userWithStatus(userId, UserStatus.ACTIVE, UserRole.ADMIN));
+        when(userPort.lockAndCountActiveAdmins()).thenReturn(1L);
+
+        assertThatThrownBy(() -> userService.changeRole(userId, UserRole.USER))
+                .isInstanceOf(IllegalStateException.class).hasMessageContaining("최소 1명");
+        verify(userPort, never()).save(any());
+    }
+
+    @Test
+    @DisplayName("승인 관리자가 둘 이상이면 강등할 수 있다")
+    void changeRole_demoteAdminWhenOthersExist_saves() {
+        UUID userId = UUID.randomUUID();
+        when(userPort.findByIdOrThrow(userId)).thenReturn(DomainFixtures.userWithStatus(userId, UserStatus.ACTIVE, UserRole.ADMIN));
+        when(userPort.lockAndCountActiveAdmins()).thenReturn(2L);
+        when(userPort.save(any())).thenAnswer(inv -> inv.getArgument(0));
+
+        assertThat(userService.changeRole(userId, UserRole.USER)).isTrue();
+
+        verify(userPort).save(argThat(u -> u.role() == UserRole.USER));
+    }
+
+    @Test
+    @DisplayName("승인되지 않은 관리자 계정도 강등할 수 없다 — 먼저 승인해야 역할을 바꾼다")
+    void changeRole_demoteNonActiveAdmin_throws() {
+        UUID userId = UUID.randomUUID();
+        when(userPort.findByIdOrThrow(userId)).thenReturn(DomainFixtures.userWithStatus(userId, UserStatus.REJECTED, UserRole.ADMIN));
+
+        assertThatThrownBy(() -> userService.changeRole(userId, UserRole.USER))
+                .isInstanceOf(IllegalStateException.class).hasMessageContaining("승인된 사용자만");
+        verify(userPort, never()).lockAndCountActiveAdmins();
+        verify(userPort, never()).save(any());
+    }
+
+    @Test
+    @DisplayName("승인 대기 중이 아닌 사용자는 거절할 수 없다 — 저장·이벤트 없음")
+    void reject_nonPending_throws() {
+        UUID userId = UUID.randomUUID();
+        when(userPort.findByIdOrThrow(userId)).thenReturn(DomainFixtures.userWithStatus(userId, UserStatus.ACTIVE, UserRole.ADMIN));
+
+        assertThatThrownBy(() -> userService.reject(userId))
+                .isInstanceOf(IllegalStateException.class).hasMessageContaining("승인 대기 중");
+        verify(userPort, never()).save(any());
+        verify(eventPublisher, never()).publishEvent(any(Object.class));
     }
 
     @Test
@@ -415,6 +490,30 @@ class UserServiceTest {
     void deleteMe_removesUser() {
         UUID id = UUID.randomUUID();
         when(userPort.findByIdOrThrow(id)).thenReturn(pendingUser(id));
+
+        userService.deleteMe(id);
+
+        verify(userCascadeDeleter).deleteCascade(id);
+    }
+
+    @Test
+    @DisplayName("마지막 승인 관리자는 탈퇴할 수 없다")
+    void deleteMe_lastActiveAdmin_throws() {
+        UUID id = UUID.randomUUID();
+        when(userPort.findByIdOrThrow(id)).thenReturn(DomainFixtures.userWithStatus(id, UserStatus.ACTIVE, UserRole.ADMIN));
+        when(userPort.lockAndCountActiveAdmins()).thenReturn(1L);
+
+        assertThatThrownBy(() -> userService.deleteMe(id))
+                .isInstanceOf(IllegalStateException.class).hasMessageContaining("최소 1명");
+        verify(userCascadeDeleter, never()).deleteCascade(any());
+    }
+
+    @Test
+    @DisplayName("다른 승인 관리자가 있으면 관리자도 탈퇴할 수 있다")
+    void deleteMe_adminWhenOthersExist_deletes() {
+        UUID id = UUID.randomUUID();
+        when(userPort.findByIdOrThrow(id)).thenReturn(DomainFixtures.userWithStatus(id, UserStatus.ACTIVE, UserRole.ADMIN));
+        when(userPort.lockAndCountActiveAdmins()).thenReturn(2L);
 
         userService.deleteMe(id);
 

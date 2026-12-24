@@ -100,9 +100,15 @@ class JwtIssuerServiceTest {
     }
 
     @Test
-    @DisplayName("expiresInSeconds() — AT_TTL(1일, 86400초) 반환")
-    void expiresInSeconds_returns_900() {
-        assertThat(jwtIssuerService.expiresInSeconds()).isEqualTo(TokenConstants.AT_TTL.toSeconds());
+    @DisplayName("expiresInSeconds() — AT_TTL(1시간, 3600초) 반환")
+    void expiresInSeconds_returns_3600() {
+        assertThat(jwtIssuerService.expiresInSeconds()).isEqualTo(3600);
+    }
+
+    @Test
+    @DisplayName("무효화 표시는 AT보다 오래 남는다 — 먼저 사라지면 탈퇴·반려한 사용자의 옛 AT가 되살아난다")
+    void revocation_outlives_access_token() {
+        assertThat(TokenConstants.REVOCATION_TTL).isGreaterThanOrEqualTo(TokenConstants.AT_TTL);
     }
 
     @Test

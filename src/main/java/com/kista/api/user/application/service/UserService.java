@@ -122,7 +122,7 @@ public class UserService {
         // PENDING·REJECTED → ACTIVE, 이미 ACTIVE면 409 (중복 승인 차단)
         User updated = userPort.findByIdOrThrow(userId).approve();
         userPort.save(updated);
-        blacklistPort.markClaimsChanged(userId, TokenConstants.AT_TTL); // 상태 변경 — 옛 AT 무효화
+        blacklistPort.markClaimsChanged(userId, TokenConstants.REVOCATION_TTL); // 상태 변경 — 옛 AT 무효화
         log.info("[userId={}] 사용자 승인", userId);
         // 커밋 성공 후 알림 — 롤백 시 알림 미발송
         eventPublisher.publishEvent(new UserApprovedEvent(updated.id()));
@@ -130,14 +130,14 @@ public class UserService {
 
     public void reject(UUID userId) {
         User user = userPort.findByIdOrThrow(userId);
-        // REJECTED 전환 + 24h 카운트다운 시작 (lastReappliedAt = now)
-        User updated = user.withRejection(Instant.now(clock));
+        // PENDING만 REJECTED 전환 + 24h 카운트다운 시작 (lastReappliedAt = now) — 승인된 사용자·관리자는 400
+        User updated = user.reject(Instant.now(clock));
         userPort.save(updated);
         log.info("[userId={}] 사용자 거절", userId);
         // 커밋 성공 후 알림 — 롤백 시 알림 미발송
         eventPublisher.publishEvent(new UserRejectedEvent(updated.id()));
         // 세션은 유지 — 옛 AT만 무효화하고 refresh로 REJECTED AT를 받아 /rejected 화면·재신청을 쓰게 한다
-        blacklistPort.markClaimsChanged(userId, TokenConstants.AT_TTL);
+        blacklistPort.markClaimsChanged(userId, TokenConstants.REVOCATION_TTL);
     }
 
     public void reapply(UUID userId) {
@@ -155,7 +155,7 @@ public class UserService {
         UserStatus status = approvalRequired ? UserStatus.PENDING : UserStatus.ACTIVE;
         User updated = user.withStatus(status, now);
         userPort.save(updated);
-        blacklistPort.markClaimsChanged(userId, TokenConstants.AT_TTL); // 상태 변경 — 옛 AT 무효화
+        blacklistPort.markClaimsChanged(userId, TokenConstants.REVOCATION_TTL); // 상태 변경 — 옛 AT 무효화
         log.info("[userId={}] 사용자 재신청", userId);
         // 결과 상태에 맞춰 관리자 승인 요청 또는 사용자 승인 알림을 한 번만 발행한다.
         if (approvalRequired) {
@@ -165,18 +165,33 @@ public class UserService {
         }
     }
 
-    // 역할 저장 + 기존 AT 무효화 (자기 강등·마지막 ADMIN 검증은 호출자 정책)
-    public void changeRole(UUID userId, UserRole role) {
-        // 1단계: 역할 저장
+    // 역할 저장 + 기존 AT 무효화. 바뀌었으면 true, 이미 그 역할이면 아무것도 하지 않고 false.
+    // 역할은 승인된(ACTIVE) 사용자만 바꾼다(관리자 화면과 같은 기준), 마지막 관리자는 강등하지 않는다(자기 강등 검증은 호출자 정책)
+    public boolean changeRole(UUID userId, UserRole role) {
         User user = userPort.findByIdOrThrow(userId);
+        if (user.role() == role) return false;
+        if (user.status() != UserStatus.ACTIVE) {
+            throw new IllegalStateException("승인된 사용자만 역할을 바꿀 수 있습니다.");
+        }
+        requireAnotherAdmin(user);
+        // 1단계: 역할 저장
         userPort.save(user.withRole(role));
         // 2단계: 기존 AT 무효화 — 변경 시각 이전 발급 토큰은 JwtAuthFilter가 401 처리 (refresh로 새 role AT 발급)
-        blacklistPort.markClaimsChanged(userId, TokenConstants.AT_TTL);
+        blacklistPort.markClaimsChanged(userId, TokenConstants.REVOCATION_TTL);
+        return true;
     }
 
+    // 탈퇴·관리자 삭제 공통 — 마지막 관리자는 지우지 않는다
     public void deleteMe(UUID userId) {
-        userPort.findByIdOrThrow(userId); // 존재 확인
+        requireAnotherAdmin(userPort.findByIdOrThrow(userId));
         userCascadeDeleter.deleteCascade(userId);
         log.info("[userId={}] 사용자 탈퇴", userId);
+    }
+
+    // 대상이 승인된 관리자면, 대상을 빼고도 승인된 관리자가 남아야 한다 — 관리자 행 잠금으로 동시 강등·삭제를 직렬화한다
+    private void requireAnotherAdmin(User user) {
+        if (user.role() == UserRole.ADMIN && user.status() == UserStatus.ACTIVE && userPort.lockAndCountActiveAdmins() <= 1) {
+            throw new IllegalStateException("최소 1명의 관리자가 존재해야 합니다.");
+        }
     }
 }

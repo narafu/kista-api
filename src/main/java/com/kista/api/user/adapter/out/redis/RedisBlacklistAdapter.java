@@ -2,6 +2,8 @@ package com.kista.api.user.adapter.out.redis;
 
 import com.kista.shared.platform.security.RedisTokenBlacklistReader;
 import com.kista.api.user.application.port.output.BlacklistPort;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.dao.DataAccessException;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.support.TransactionSynchronization;
@@ -13,6 +15,7 @@ import java.time.Instant;
 import java.util.UUID;
 
 // 읽기 3종은 platform 공용 베이스(RedisTokenBlacklistReader)가 담당 — 이 어댑터는 쓰기 3종만 추가한다
+@Slf4j
 @Component
 class RedisBlacklistAdapter extends RedisTokenBlacklistReader implements BlacklistPort {
 
@@ -42,7 +45,11 @@ class RedisBlacklistAdapter extends RedisTokenBlacklistReader implements Blackli
             TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
                 @Override
                 public void afterCommit() {
-                    writeClaimsChanged(userId, ttl);
+                    try {
+                        writeClaimsChanged(userId, ttl);
+                    } catch (DataAccessException e) { // 이미 커밋됐다 — 내보내면 성공한 요청이 500이 된다
+                        log.error("[userId={}] 커밋 뒤 AT 무효화 시각 덮어쓰기 실패", userId, e);
+                    }
                 }
             });
         }

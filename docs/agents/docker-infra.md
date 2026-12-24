@@ -164,6 +164,6 @@ UPDATE trading.orders SET status = 'FAILED' WHERE id = '<id>' AND status = 'SUBM
 
 ### 키 백업 (분실 시 복구 불가 — DB 백업과 별도 보관 필수)
 - `AES_ENCRYPTION_KEY` — 분실 시 accounts의 암호화 컬럼(계좌번호·API 키) 전체 복호화 불가 → 사용자 재등록 필요
-- `JWT_SIGNING_KEY` — 분실 시 전체 사용자 재로그인 (치명적이지 않음)
+- `JWT_SIGNING_KEY` — 교체·분실해도 RT(DB)로 새 AT를 받는다. 검증 키가 하나라 web·worker가 다른 키로 도는 동안은 401로 로그아웃될 수 있어 두 role을 이어서 교체한다
 - `BACKUP_ENCRYPTION_KEY` — 분실 시 Object Storage의 모든 DB 백업 복호화 불가 (백업 자체가 무의미해짐)
 - 확인: kista-infra 레포의 GPG 암호화 시크릿 파일에 원본 보관, GH secret은 `gh secret list`로 이름만 확인 가능(값은 안 보임)
