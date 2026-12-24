@@ -81,6 +81,7 @@ ui 일정: kista-ui 저장소에서 같은 명령을 실행한다.
 | 19 | 12-26(토) 13:47 | 아이맥 | 예정 | duet/refactor/13-u7-runtime-settings (a0a00324d) | root V17을 쓴다. **V16(#18)이 먼저 적용돼야 한다.** #2를 품고 있고, 03 비교 슬롯에 충돌을 넣지 않으려고 #5 뒤에 낸다. 스펙은 타입 이름만 바뀐다. **배포 때부터 12-29 아침 관찰이 끝날 때까지 관리자 설정을 저장하지 않는다.** 슬롯 deploy/1226-settings. |
 | 14-1 | 12-27(일) 10:17 | 아이맥 | 예정 | duet/fix/secret-storage (0b91076e9, 아이맥 로컬. 최신 main과 합쳐 deploy/1227-secret으로 push한다) | 비밀값 보관 보강. 매매와 무관하고 마이그레이션, 스펙 변경, 짝 ui가 없다. R7 뒤보다 앞이 충돌이 적다. 단독으로 낸다. |
 | 16 | 12-27(일) 12:17 | 아이맥 | 예정 | duet/chore/actions-minor-patch (1aad158f6) | 배포 워크플로가 바뀌므로 다음 배포까지 하루 이상 남는 날 낸다. 앱은 재배포되지 않는다. push 뒤 build_only 수동 실행으로 GHCR 로그인을 확인한다. |
+| 16-1 | 12-28(월) 10:17 | 아이맥 | 예정 | duet/chore/drop-legacy-tables (17e837d8f) | 쓰지 않는 테이블 2개를 지운다(root V18, trading V31). **V16(#18), V17(#19), V30(#6-1)이 운영에 적용된 뒤에만 낸다.** 먼저 나가면 그 번호를 실은 이미지가 기동하지 못한다. 셋 중 하나라도 밀리면 이것도 미룬다. 필요한 kista-infra 변경은 12-24에 반영됐다(7624303). 매매 계산과 무관하고 스펙 변경과 짝 ui가 없다. 지운 테이블은 되돌릴 수 없지만 직전 이미지도 쓰지 않아 이미지 롤백은 된다. 슬롯 테스트는 공유 테스트 DB의 이력을 확인한 뒤 돌린다. |
 | 7-1 | 12-29(화) 08:47 | 아이맥 | 예정 | fix/notify-delivery (c3c1b5ca2) | 03 첫 미국 세션(12-28 밤)은 기존 알림 방식으로 관찰한다. #9, #10과 충돌하므로 그 앞에 넣는다. #8-0과 한 번에 push한다(슬롯 deploy/1229-notify). |
 | 8-0 | 12-29(화) 08:47 | 아이맥 | 예정 | feat/notification-groups의 5f2f5b232 (설계 문서 6feb185c6 포함) | #7-1 위에 쌓여 있어 같은 push에 넣는다. 짝 ui(ui #6)가 있다. |
 | 7-2 | 12-29(화) 08:47 | 아이맥 | 예정 | duet/fix/revoke-clears-push (5eb425d7a) | #5-2와 #18을 품고 있고 #7-1의 재시도가 필요하다. #7-1, #8-0과 한 번에 push한다(슬롯 deploy/1229-notify). 스펙 변경과 짝 ui가 없다. |
@@ -152,13 +153,14 @@ ui 일정: kista-ui 저장소에서 같은 명령을 실행한다.
 - **#5-2와 #14-1:** modules/api/user.md, flows.yml이 충돌한다. **#7-2와 #19:** ApplicationContextLoadTest가 충돌한다.
 - **#7-1을 품은 배포(#7-1, #8-0, #20~#24)와 main b0f50bff9:** deploy/hooks/epr-orphans.sh, deploy/hooks/pre-apply.sh, .github/tests/epr-orphans.bats가 수정/삭제로 충돌한다. 지우는 쪽으로 푼다. #7-1이 넣은 리스너 검사는 12-24에 kista-infra로 옮겨 반영했다(7624303).
 - **#25와 #6-0:** 가계부 포트 6개와 FinanceUserDataEraseService, modules/api/finance.md. 새 코드를 `*Store`로 맞춘다. #20~#24처럼 고유 커밋만 옮긴다.
+- **#16-1과 #7-1, #8-0, #20~#24:** modules/tradingcore/notify.md의 EPR 소유 문단. 레거시 trading.event_publication 문장은 지운다.
 - **#15-3과 #9~#15-2, #20~#24:** PlatformAutoConfiguration의 @Import 목록이 충돌한다. SchedulerMetricsListener와 LockedJobRunner를 모두 남긴다. #9 뒤에는 STARTED가 없으므로 SchedulerMetricsListener의 "started" 비교 줄을 지운다. R7에서는 AppErrorRaisedListenerTest의 Class.forName 문자열 3개도 바꾼다.
 
 ## 6. 새 작업을 시작할 때
 
 - **기준 브랜치:** #5 배포 전에 전략·매매 코드를 고치면 origin/deploy/1229-03, 그 밖에는 origin/main에서 시작한다. #5 배포 뒤에는 모두 origin/main에서 시작한다.
 - **배포 예정 브랜치 위에 쌓으면** 그 브랜치보다 먼저 배포할 수 없다. 이유와 기준 SHA를 보고한다.
-- **마이그레이션:** trading V30은 #6-1이 쓴다. root V16은 #18이, root V17은 #19가 쓴다. 새 root 마이그레이션은 V18부터 쓰고 #19(12-26) 뒤에 배포한다. 되돌릴 때는 이미지만 되돌리고 적용된 마이그레이션 파일은 지우지 않는다. 새 trading 마이그레이션은 V31부터 쓰고, push 전에 다른 원격 브랜치와 번호가 겹치지 않는지 확인한다.
+- **마이그레이션:** trading V30은 #6-1이 쓴다. root V16은 #18이, root V17은 #19가 쓴다. root V18과 trading V31은 #16-1이 쓴다. 새 root 마이그레이션은 V19부터 쓰고 #16-1(12-28) 뒤에 배포한다. 되돌릴 때는 이미지만 되돌리고 적용된 마이그레이션 파일은 지우지 않는다. 새 trading 마이그레이션은 V32부터 쓰고, push 전에 다른 원격 브랜치와 번호가 겹치지 않는지 확인한다.
 - **R7(#14) 전후:** 새 브랜치는 1-8까지 배포를 끝낸다. 그때까지 배포되지 않을 브랜치는 되도록 만들지 않는다. R7 뒤에는 새 패키지 이름으로 시작한다.
 - **완료 보고:** 브랜치, HEAD SHA, 기준 SHA, 고유 커밋, 품고 있는 브랜치, 매매 동작 변경 여부, 마이그레이션, API 스펙 변경과 짝 ui, 테스트 결과, 예상 충돌을 사용자에게 보고한다.
 
