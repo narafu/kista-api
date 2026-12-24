@@ -13,7 +13,6 @@ public record User(
         UUID id,                        // 카카오 OAuth UID (앱에서 할당)
         String kakaoId,                 // 카카오 고유 ID
         @With String nickname,          // 카카오 닉네임
-        @With String email,             // 카카오 계정 이메일 (AES-256 암호화 저장, 이메일 동의 안 하면 null 가능)
         UserStatus status,              // 계정 상태
         @With UserRole role,            // 사용자 권한 (USER / ADMIN)
         String telegramBotToken,        // 전체 계좌 텔레그램 봇 토큰 (AES-256 암호화 저장, null 가능)
@@ -59,14 +58,14 @@ public record User(
 
     // 상태만 교체 — 나머지 필드 보존
     public User withStatus(UserStatus newStatus) {
-        return new User(id, kakaoId, nickname, email, newStatus, role,
+        return new User(id, kakaoId, nickname, newStatus, role,
                 telegramBotToken, telegramChatId, telegramBotUsername,
                 lastReappliedAt, notificationChannel);
     }
 
     // 상태 + lastReappliedAt 동시 교체 (reject/reapply 용)
     public User withStatus(UserStatus newStatus, Instant newLastReappliedAt) {
-        return new User(id, kakaoId, nickname, email, newStatus, role,
+        return new User(id, kakaoId, nickname, newStatus, role,
                 telegramBotToken, telegramChatId, telegramBotUsername,
                 newLastReappliedAt, notificationChannel);
     }
@@ -80,7 +79,7 @@ public record User(
 
     // 텔레그램 설정 교체
     public User withTelegram(String botToken, String chatId, String botUsername) {
-        return new User(id, kakaoId, nickname, email, status, role,
+        return new User(id, kakaoId, nickname, status, role,
                 botToken, chatId, botUsername, lastReappliedAt, notificationChannel);
     }
 

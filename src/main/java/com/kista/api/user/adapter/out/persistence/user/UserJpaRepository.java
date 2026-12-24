@@ -44,7 +44,7 @@ interface UserJpaRepository extends JpaRepository<UserEntity, UUID> {
     List<UUID> findWithdrawnBefore(@Param("before") Instant before, @Param("anonymizedPattern") String anonymizedPattern);
 
     @Modifying
-    @Query(nativeQuery = true, value = "UPDATE public.users SET kakao_id = :anonymizedKakaoId, nickname = NULL, email = NULL, " +
+    @Query(nativeQuery = true, value = "UPDATE public.users SET kakao_id = :anonymizedKakaoId, nickname = NULL, " +
             "telegram_bot_token = NULL, telegram_chat_id = NULL, telegram_bot_username = NULL WHERE id = :id AND deleted_at IS NOT NULL")
     int anonymizeWithdrawn(@Param("id") UUID id, @Param("anonymizedKakaoId") String anonymizedKakaoId);
 }

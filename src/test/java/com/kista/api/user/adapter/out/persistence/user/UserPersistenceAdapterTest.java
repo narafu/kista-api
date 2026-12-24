@@ -21,7 +21,7 @@ import java.util.UUID;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-// telegramBotToken·email은 AesStringConverter가 암호화 — 컬럼 원문은 평문이 아니고 어댑터로 읽으면 평문이 복원된다
+// telegramBotToken은 AesStringConverter가 암호화 — 컬럼 원문은 평문이 아니고 어댑터로 읽으면 평문이 복원된다
 @Import({UserPersistenceAdapter.class})
 @Execution(ExecutionMode.SAME_THREAD)
 class UserPersistenceAdapterTest extends DataJpaTestBase {
@@ -30,34 +30,32 @@ class UserPersistenceAdapterTest extends DataJpaTestBase {
     @Autowired JdbcTemplate jdbc;
     @Autowired EntityManager em;
 
-    private User user(String email, String token) {
-        return new User(UUID.randomUUID(), "kakao-" + UUID.randomUUID(), "닉네임", email, UserStatus.ACTIVE, UserRole.USER,
+    private User user(String token) {
+        return new User(UUID.randomUUID(), "kakao-" + UUID.randomUUID(), "닉네임", UserStatus.ACTIVE, UserRole.USER,
                 token, "chat-1", "bot-username", null, NotificationChannel.TELEGRAM);
     }
 
     @Test
-    void emailAndTokenEncryptedAtRestAndDecryptedOnRead() {
-        User saved = adapter.save(user("user@example.com", "plain-bot-token"));
+    void tokenEncryptedAtRestAndDecryptedOnRead() {
+        User saved = adapter.save(user("plain-bot-token"));
         em.flush();
         em.clear();
 
-        var raw = jdbc.queryForMap("SELECT email, telegram_bot_token FROM users WHERE id = ?", saved.id());
-        assertThat(raw.get("email").toString()).isNotEqualTo("user@example.com");
+        var raw = jdbc.queryForMap("SELECT telegram_bot_token FROM users WHERE id = ?", saved.id());
         assertThat(raw.get("telegram_bot_token").toString()).isNotEqualTo("plain-bot-token");
 
         User found = adapter.findById(saved.id()).orElseThrow();
-        assertThat(found.email()).isEqualTo("user@example.com");
         assertThat(found.telegramBotToken()).isEqualTo("plain-bot-token");
     }
 
     @Test
-    void nullEmailAndTokenRoundTripAsNull() {
-        User saved = adapter.save(user(null, null));
+    void nullTokenRoundTripAsNull() {
+        User saved = adapter.save(user(null));
         em.flush();
         em.clear();
 
-        assertThat(adapter.findById(saved.id()).orElseThrow().email()).isNull();
-        assertThat(jdbc.queryForObject("SELECT email FROM users WHERE id = ?", String.class, saved.id())).isNull();
+        assertThat(adapter.findById(saved.id()).orElseThrow().telegramBotToken()).isNull();
+        assertThat(jdbc.queryForObject("SELECT telegram_bot_token FROM users WHERE id = ?", String.class, saved.id())).isNull();
     }
 
     // DB 오류 메시지는 로그로 나간다 — 어느 제약인지는 알 수 있어야 하고 카카오 ID는 없어야 한다(application.yml logServerErrorDetail)
@@ -88,7 +86,7 @@ class UserPersistenceAdapterTest extends DataJpaTestBase {
     // 개인정보 컬럼이 모두 비고, 같은 카카오 계정은 다시 가입할 수 있다. 활성 사용자는 id를 넘겨도 바뀌지 않는다
     @Test
     void anonymizeWithdrawn_clearsPersonalDataAndAllowsRejoin() {
-        User saved = adapter.save(user("user@example.com", "token"));
+        User saved = adapter.save(user("token"));
         em.flush();
         adapter.anonymizeWithdrawn(saved.id());
         assertThat(jdbc.queryForObject("SELECT kakao_id FROM users WHERE id = ?", String.class, saved.id())).isEqualTo(saved.kakaoId());
@@ -97,7 +95,7 @@ class UserPersistenceAdapterTest extends DataJpaTestBase {
         adapter.anonymizeWithdrawn(saved.id());
         em.clear();
 
-        var raw = jdbc.queryForMap("SELECT kakao_id, nickname, email, telegram_bot_token, telegram_chat_id, telegram_bot_username FROM users WHERE id = ?", saved.id());
+        var raw = jdbc.queryForMap("SELECT kakao_id, nickname, telegram_bot_token, telegram_chat_id, telegram_bot_username FROM users WHERE id = ?", saved.id());
         assertThat(raw.remove("kakao_id")).isEqualTo("deleted:" + saved.id());
         assertThat(raw.values()).containsOnlyNulls();
 

@@ -126,7 +126,7 @@ class UserServiceTest {
         when(userPort.findByKakaoId("kakao-123")).thenReturn(Optional.empty());
         when(userPort.save(any())).thenAnswer(inv -> inv.getArgument(0));
 
-        User result = userService.register("kakao-123", "홍길동", uid, null);
+        User result = userService.register("kakao-123", "홍길동", uid);
 
         assertThat(result.status()).isEqualTo(UserStatus.PENDING);
         assertThat(result.id()).isEqualTo(uid);
@@ -142,7 +142,7 @@ class UserServiceTest {
         when(userPort.findByKakaoId("kakao-active")).thenReturn(Optional.empty());
         when(userPort.save(any())).thenAnswer(inv -> inv.getArgument(0));
 
-        User result = userService.register("kakao-active", "즉시가입", uid, null);
+        User result = userService.register("kakao-active", "즉시가입", uid);
 
         assertThat(result.role()).isEqualTo(UserRole.USER);
         assertThat(result.status()).isEqualTo(UserStatus.ACTIVE);
@@ -156,7 +156,7 @@ class UserServiceTest {
         User existing = pendingUser(uid);
         when(userPort.findByKakaoId("kakao-123")).thenReturn(Optional.of(existing));
 
-        User result = userService.register("kakao-123", "홍길동", uid, null);
+        User result = userService.register("kakao-123", "홍길동", uid);
 
         assertThat(result).isEqualTo(existing);
         verify(userPort, never()).save(any());
@@ -469,7 +469,7 @@ class UserServiceTest {
         when(userPort.save(any())).thenAnswer(inv -> inv.getArgument(0));
 
         // when
-        User result = userService.register("12345", "adminName", uid, null);
+        User result = userService.register("12345", "adminName", uid);
 
         // then
         assertThat(result.role()).isEqualTo(UserRole.ADMIN);
@@ -486,7 +486,7 @@ class UserServiceTest {
         when(userPort.save(any())).thenAnswer(inv -> inv.getArgument(0));
 
         // when
-        User result = userService.register("99999", "userName", uid, null);
+        User result = userService.register("99999", "userName", uid);
 
         // then
         assertThat(result.role()).isEqualTo(UserRole.USER);
@@ -551,7 +551,7 @@ class UserServiceTest {
         UUID newUserId = UUID.randomUUID();
 
         when(kakaoOAuthAdapter.exchangeCodeForToken(code, redirectUri)).thenReturn(accessToken);
-        when(kakaoOAuthAdapter.getUserInfo(accessToken)).thenReturn(new KakaoUserInfo(kakaoId, "신규사용자", null));
+        when(kakaoOAuthAdapter.getUserInfo(accessToken)).thenReturn(new KakaoUserInfo(kakaoId, "신규사용자"));
         when(bootstrapProps.isAdmin(kakaoId)).thenReturn(false);
         // register() 내부: findByKakaoId → empty → save 경로
         when(userPort.findByKakaoId(kakaoId)).thenReturn(Optional.empty());
@@ -582,11 +582,11 @@ class UserServiceTest {
         String kakaoId = "kakao-existing-001";
         String accessToken = "kakao-access-token";
         UUID existingId = UUID.randomUUID();
-        User existingUser = new User(existingId, kakaoId, "기존사용자", null, UserStatus.ACTIVE, UserRole.USER,
+        User existingUser = new User(existingId, kakaoId, "기존사용자", UserStatus.ACTIVE, UserRole.USER,
                 null, null, null, null, NotificationChannel.TELEGRAM);
 
         when(kakaoOAuthAdapter.exchangeCodeForToken(code, redirectUri)).thenReturn(accessToken);
-        when(kakaoOAuthAdapter.getUserInfo(accessToken)).thenReturn(new KakaoUserInfo(kakaoId, "기존사용자", null));
+        when(kakaoOAuthAdapter.getUserInfo(accessToken)).thenReturn(new KakaoUserInfo(kakaoId, "기존사용자"));
         when(bootstrapProps.isAdmin(kakaoId)).thenReturn(false);
         // register() 내부: findByKakaoId → 기존 사용자 반환 → orElseGet 미실행
         when(userPort.findByKakaoId(kakaoId)).thenReturn(Optional.of(existingUser));
@@ -602,27 +602,26 @@ class UserServiceTest {
 
     // 카카오 ID는 개인정보다 — 로그·오류 기록에 남으면 탈퇴 뒤 비식별화한 기록을 다시 사람과 이을 수 있다
     @Test
-    @DisplayName("로그인이 남기는 로그 4종에 카카오 ID가 없다")
+    @DisplayName("로그인이 남기는 로그 3종에 카카오 ID가 없다")
     void login_logsDoNotContainKakaoId() {
         String kakaoId = "kakao-secret-001";
-        User existingUser = new User(UUID.randomUUID(), kakaoId, "기존사용자", null, UserStatus.ACTIVE, UserRole.USER,
+        User existingUser = new User(UUID.randomUUID(), kakaoId, "기존사용자", UserStatus.ACTIVE, UserRole.USER,
                 null, null, null, null, NotificationChannel.TELEGRAM);
         when(kakaoOAuthAdapter.exchangeCodeForToken("code", "uri")).thenReturn("token");
-        when(kakaoOAuthAdapter.getUserInfo("token")).thenReturn(new KakaoUserInfo(kakaoId, "기존사용자", "user@example.com"));
+        when(kakaoOAuthAdapter.getUserInfo("token")).thenReturn(new KakaoUserInfo(kakaoId, "기존사용자"));
         when(bootstrapProps.isAdmin(kakaoId)).thenReturn(false, false, false, true); // 가입 2회, 동시 가입 2회 뒤 seed 승격
         when(adminSeedPromoter.promote(any())).thenAnswer(inv -> inv.getArgument(0));
         when(userPort.findByKakaoId(kakaoId)).thenReturn(Optional.empty(), Optional.empty(), Optional.of(existingUser));
         when(userPort.save(any())).thenAnswer(inv -> inv.getArgument(0))
-                .thenThrow(new DataIntegrityViolationException("중복"))
-                .thenAnswer(inv -> inv.getArgument(0));
+                .thenThrow(new DataIntegrityViolationException("중복"));
 
         List<String> logs = captureLogs(() -> {
             userService.login("code", "uri"); // 신규 가입
-            userService.login("code", "uri"); // 동시 가입 → 기존 사용자 → ADMIN 승격 → 이메일 동기화
+            userService.login("code", "uri"); // 동시 가입 → 기존 사용자 → ADMIN 승격
         });
 
         assertThat(String.join("\n", logs))
-                .contains("신규 사용자 등록", "중복 가입 시도", "ADMIN promote", "이메일 동기화")
+                .contains("신규 사용자 등록", "중복 가입 시도", "ADMIN promote")
                 .doesNotContain(kakaoId);
     }
 
@@ -645,7 +644,7 @@ class UserServiceTest {
     @DisplayName("동시 가입 뒤 사용자를 못 찾은 예외 메시지에 카카오 ID를 남기지 않는다")
     void login_userMissingAfterRace_exceptionDoesNotContainKakaoId() {
         when(kakaoOAuthAdapter.exchangeCodeForToken("code", "uri")).thenReturn("token");
-        when(kakaoOAuthAdapter.getUserInfo("token")).thenReturn(new KakaoUserInfo("kakao-secret-001", "신규", null));
+        when(kakaoOAuthAdapter.getUserInfo("token")).thenReturn(new KakaoUserInfo("kakao-secret-001", "신규"));
         when(userPort.findByKakaoId("kakao-secret-001")).thenReturn(Optional.empty());
         when(userPort.save(any())).thenThrow(new DataIntegrityViolationException("중복"));
 
@@ -664,12 +663,12 @@ class UserServiceTest {
         String kakaoId = "kakao-admin-seed";
         String accessToken = "kakao-access-token";
         UUID existingId = UUID.randomUUID();
-        User plainUser = new User(existingId, kakaoId, "승격대상", null, UserStatus.PENDING, UserRole.USER,
+        User plainUser = new User(existingId, kakaoId, "승격대상", UserStatus.PENDING, UserRole.USER,
                 null, null, null, null, NotificationChannel.TELEGRAM);
         User promoted = plainUser.withStatus(UserStatus.ACTIVE).withRole(UserRole.ADMIN);
 
         when(kakaoOAuthAdapter.exchangeCodeForToken(code, redirectUri)).thenReturn(accessToken);
-        when(kakaoOAuthAdapter.getUserInfo(accessToken)).thenReturn(new KakaoUserInfo(kakaoId, "승격대상", null));
+        when(kakaoOAuthAdapter.getUserInfo(accessToken)).thenReturn(new KakaoUserInfo(kakaoId, "승격대상"));
         when(bootstrapProps.isAdmin(kakaoId)).thenReturn(true);
         when(userPort.findByKakaoId(kakaoId)).thenReturn(Optional.of(plainUser));
         when(adminSeedPromoter.promote(plainUser)).thenReturn(promoted);
@@ -684,84 +683,6 @@ class UserServiceTest {
     }
 
     @Test
-    @DisplayName("기존 사용자 login: email 미보유 + 카카오 응답에 email 있으면 백필 저장")
-    void login_existingUserWithoutEmail_backfillsEmailFromKakao() {
-        // given
-        String code = "auth-code";
-        String redirectUri = "https://example.com/callback";
-        String kakaoId = "kakao-existing-002";
-        String accessToken = "kakao-access-token";
-        String kakaoEmail = "user@example.com";
-        UUID existingId = UUID.randomUUID();
-        User existingUser = new User(existingId, kakaoId, "기존사용자", null, UserStatus.ACTIVE, UserRole.USER,
-                null, null, null, null, NotificationChannel.TELEGRAM);
-
-        when(kakaoOAuthAdapter.exchangeCodeForToken(code, redirectUri)).thenReturn(accessToken);
-        when(kakaoOAuthAdapter.getUserInfo(accessToken)).thenReturn(new KakaoUserInfo(kakaoId, "기존사용자", kakaoEmail));
-        when(bootstrapProps.isAdmin(kakaoId)).thenReturn(false);
-        when(userPort.findByKakaoId(kakaoId)).thenReturn(Optional.of(existingUser));
-        when(userPort.save(any())).thenAnswer(inv -> inv.getArgument(0));
-
-        // when
-        User result = userService.login(code, redirectUri);
-
-        // then
-        assertThat(result.email()).isEqualTo(kakaoEmail);
-        verify(userPort).save(argThat(u -> kakaoEmail.equals(u.email())));
-    }
-
-    @Test
-    @DisplayName("기존 사용자 login: 카카오 이메일이 기존과 다르면 최신값으로 갱신")
-    void login_existingUserWithDifferentEmail_updatesToLatest() {
-        // given
-        String code = "auth-code";
-        String redirectUri = "https://example.com/callback";
-        String kakaoId = "kakao-existing-003";
-        String accessToken = "kakao-access-token";
-        UUID existingId = UUID.randomUUID();
-        User existingUser = new User(existingId, kakaoId, "기존사용자", "old@example.com", UserStatus.ACTIVE, UserRole.USER,
-                null, null, null, null, NotificationChannel.TELEGRAM);
-
-        when(kakaoOAuthAdapter.exchangeCodeForToken(code, redirectUri)).thenReturn(accessToken);
-        when(kakaoOAuthAdapter.getUserInfo(accessToken)).thenReturn(new KakaoUserInfo(kakaoId, "기존사용자", "new@example.com"));
-        when(bootstrapProps.isAdmin(kakaoId)).thenReturn(false);
-        when(userPort.findByKakaoId(kakaoId)).thenReturn(Optional.of(existingUser));
-        when(userPort.save(any())).thenAnswer(inv -> inv.getArgument(0));
-
-        // when
-        User result = userService.login(code, redirectUri);
-
-        // then
-        assertThat(result.email()).isEqualTo("new@example.com");
-        verify(userPort).save(argThat(u -> "new@example.com".equals(u.email())));
-    }
-
-    @Test
-    @DisplayName("기존 사용자 login: 카카오 이메일이 기존과 동일하면 저장 없음")
-    void login_existingUserWithSameEmail_doesNotSave() {
-        // given
-        String code = "auth-code";
-        String redirectUri = "https://example.com/callback";
-        String kakaoId = "kakao-existing-004";
-        String accessToken = "kakao-access-token";
-        UUID existingId = UUID.randomUUID();
-        User existingUser = new User(existingId, kakaoId, "기존사용자", "same@example.com", UserStatus.ACTIVE, UserRole.USER,
-                null, null, null, null, NotificationChannel.TELEGRAM);
-
-        when(kakaoOAuthAdapter.exchangeCodeForToken(code, redirectUri)).thenReturn(accessToken);
-        when(kakaoOAuthAdapter.getUserInfo(accessToken)).thenReturn(new KakaoUserInfo(kakaoId, "기존사용자", "same@example.com"));
-        when(bootstrapProps.isAdmin(kakaoId)).thenReturn(false);
-        when(userPort.findByKakaoId(kakaoId)).thenReturn(Optional.of(existingUser));
-
-        // when
-        User result = userService.login(code, redirectUri);
-
-        // then
-        assertThat(result.email()).isEqualTo("same@example.com");
-        verify(userPort, never()).save(any());
-    }
-
-    @Test
     @DisplayName("중복 등록 경쟁 조건: save에서 DataIntegrityViolationException → findByKakaoId 재조회로 fallback")
     void login_duplicateRegistration_fallbacksToExistingUser() {
         // given
@@ -770,11 +691,11 @@ class UserServiceTest {
         String kakaoId = "kakao-race-001";
         String accessToken = "kakao-access-token";
         UUID existingId = UUID.randomUUID();
-        User existingUser = new User(existingId, kakaoId, "경쟁사용자", null, UserStatus.PENDING, UserRole.USER,
+        User existingUser = new User(existingId, kakaoId, "경쟁사용자", UserStatus.PENDING, UserRole.USER,
                 null, null, null, null, NotificationChannel.TELEGRAM);
 
         when(kakaoOAuthAdapter.exchangeCodeForToken(code, redirectUri)).thenReturn(accessToken);
-        when(kakaoOAuthAdapter.getUserInfo(accessToken)).thenReturn(new KakaoUserInfo(kakaoId, "경쟁사용자", null));
+        when(kakaoOAuthAdapter.getUserInfo(accessToken)).thenReturn(new KakaoUserInfo(kakaoId, "경쟁사용자"));
         when(bootstrapProps.isAdmin(kakaoId)).thenReturn(false);
         // register() 내부: findByKakaoId → empty → save → DataIntegrityViolationException
         when(userPort.findByKakaoId(kakaoId))

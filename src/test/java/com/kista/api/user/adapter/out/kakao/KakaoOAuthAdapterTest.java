@@ -48,7 +48,7 @@ class KakaoOAuthAdapterTest {
                           "token_type": "bearer",
                           "refresh_token": "kakao-refresh-token",
                           "expires_in": 21599,
-                          "scope": "account_email profile_nickname",
+                          "scope": "profile_nickname",
                           "refresh_token_expires_in": 5184000
                         }
                         """, MediaType.APPLICATION_JSON));

@@ -80,7 +80,7 @@ public class DevAuthController {
         // 고정 ADMIN 테스트 유저 자동 생성 또는 조회 후 role promote
         User admin = userPort.findById(DEV_ADMIN_UUID).orElseGet(() ->
                 // PENDING으로 저장 후 아래 approve()로 ACTIVE 전환
-                userPort.save(new User(DEV_ADMIN_UUID, "0", "dev-admin", null, UserStatus.PENDING, UserRole.ADMIN,
+                userPort.save(new User(DEV_ADMIN_UUID, "0", "dev-admin", UserStatus.PENDING, UserRole.ADMIN,
                         null, null, null, null, User.DEFAULT_CHANNEL)));
         // 이미 존재하지만 ADMIN이 아닌 경우 idempotent promote
         if (admin.role() != UserRole.ADMIN) {
@@ -93,7 +93,7 @@ public class DevAuthController {
     private TokenResponse issueUserToken(String kakaoId, String nickname, UUID userId,
                                          HttpServletRequest request, HttpServletResponse response) {
         // 테스트 유저 생성 or 기존 유저 반환 (idempotent)
-        User user = userService.register(kakaoId, nickname, userId, null);
+        User user = userService.register(kakaoId, nickname, userId);
         activate(user);
         return issueTokens(user.id(), user.role(), request, response);
     }

@@ -29,6 +29,6 @@ public interface UserPort {
     // before 전에 탈퇴했고 아직 비식별화하지 않은 사용자 — 먼저 탈퇴한 순
     List<UUID> findWithdrawnBefore(Instant before);
 
-    // 탈퇴 사용자의 개인정보(카카오 ID·닉네임·이메일·텔레그램 정보)를 비운다 — 행은 남긴다. 활성 사용자는 바꾸지 않고 false를 돌려준다
+    // 탈퇴 사용자의 개인정보(카카오 ID·닉네임·텔레그램 정보)를 비운다 — 행은 남긴다. 활성 사용자는 바꾸지 않고 false를 돌려준다
     boolean anonymizeWithdrawn(UUID id);
 }
