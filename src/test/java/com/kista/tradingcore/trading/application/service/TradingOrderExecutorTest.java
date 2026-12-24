@@ -236,7 +236,7 @@ class TradingOrderExecutorTest {
 
         verify(dcaRecorder).recordOrderRejected(eq(dca), eq(ACCOUNT), eq(TODAY), eq("rule-1"), eq(o),
                 eq(DcaSkipReason.INSUFFICIENT_BALANCE), any());
-        verify(eventPublisher, never()).publishEvent(any(InsufficientBalanceEvent.class));
+        verifyNoInteractions(eventPublisher); // 사용자 알림은 기록과 함께 나간다
     }
 
     @Test
@@ -251,6 +251,31 @@ class TradingOrderExecutorTest {
 
         verify(dcaRecorder).recordOrderRejected(eq(dca), eq(ACCOUNT), eq(TODAY), eq("rule-2"), eq(o),
                 eq(DcaSkipReason.INSUFFICIENT_HOLDINGS), eq("증권사 판매 가능 수량 부족"));
+    }
+
+    @Test
+    @DisplayName("거절된 DCA 주문 하나의 기록이 실패해도 나머지는 기록하고, 기록하지 못한 건수를 사용자에게 한 번 알린다")
+    void dcaRejectRecordFailure_isIsolatedAndReportedToUserOnce() {
+        Strategy dca = aStrategy().accountId(ACCOUNT.userId()).type(StrategyType.DCA).build();
+        List<Order> orders = List.of("DCA_rule-1", "DCA_rule-2", "DCA_rule-3").stream()
+                .map(leg -> planned(UUID.randomUUID(), OrderDirection.BUY, "50.00", 1).withLeg(leg)).toList();
+        when(orderStore.findPlannedByCycleAndDate(STRATEGY_CYCLE_ID, TODAY)).thenReturn(orders);
+        when(brokerPort.place(any(OrderInstruction.class), eq(ACCOUNT_REF))).thenThrow(StubBrokerApiException.insufficientFunds("부족"));
+        for (String failing : List.of("rule-1", "rule-2")) {
+            doThrow(new IllegalStateException("이력 저장 실패")).when(dcaRecorder)
+                    .recordOrderRejected(any(), any(), any(), eq(failing), any(), any(), any());
+        }
+
+        assertThat(executor().placeOrders(TODAY, ACCOUNT, CYCLE, null, PlanState.NONE, dca)).isEmpty();
+
+        verify(dcaRecorder).recordOrderRejected(eq(dca), eq(ACCOUNT), eq(TODAY), eq("rule-3"), eq(orders.get(2)),
+                eq(DcaSkipReason.INSUFFICIENT_BALANCE), any());
+        for (Order failed : orders.subList(0, 2)) { // 관리자는 실패마다 어느 주문인지 받는다
+            verify(eventPublisher).publishEvent(argThat((Object ev) -> ev instanceof TradingErrorEvent t && t.message().contains("orderId=" + failed.id())));
+        }
+        verify(eventPublisher).publishEvent(new TradingProblemEvent(ACCOUNT.userId(), "증권사 주문 거절",
+                "[%s %s 적립식 분할매매] 증권사의 주문 가능 금액이나 판매 가능 수량이 부족해 이번 DCA 주문 2건이 거절됐습니다."
+                        .formatted(ACCOUNT.nickname(), dca.ticker())));
     }
 
     @Test

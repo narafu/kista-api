@@ -45,7 +45,7 @@ class TradingOrderExecutor {
     private final AccountBudgetLock accountBudgetLock;      // 계좌별 재캡 예산 산정 직렬화 — 후보 계획 승인+저장과 같은 락
     private final OrderSubmitter orderSubmitter;            // 건별 선점 → 접수 → PLACED/FAILED 기록
     private final OrderSubmissionReconciler reconciler;     // 접수 전 잔류 SUBMITTING 대사(Toss 멱등 재요청·알림)
-    private final ApplicationEventPublisher eventPublisher; // 잔고 부족 거절 사용자 알림(InsufficientBalanceEvent)
+    private final ApplicationEventPublisher eventPublisher; // 잔고·수량 부족 거절의 사용자 알림, 접수 중단·알림 실패의 관리자 알림
     private final DcaExecutionRecorder dcaRecorder;         // 회차 판정 전략(DCA)은 알림 대신 회차 skip 기록
     private final MarketCalendarPort marketCalendarPort;    // 거래일의 실제 마감 시각
     private final Clock clock;                              // 주문별 접수 마감 확인
@@ -209,13 +209,7 @@ class TradingOrderExecutor {
         if (result.insufficient().isEmpty()) return;
         try {
             if (strategy.type().capability().recordsRounds()) {
-                for (Order order : result.insufficient()) {
-                    if (!DcaRule.isDcaLeg(order.orderLeg())) continue;
-                    boolean sell = order.direction() == OrderDirection.SELL;
-                    dcaRecorder.recordOrderRejected(strategy, account, tradeDate, DcaRule.ruleKeyOf(order.orderLeg()),
-                            order, sell ? DcaSkipReason.INSUFFICIENT_HOLDINGS : DcaSkipReason.INSUFFICIENT_BALANCE,
-                            sell ? "증권사 판매 가능 수량 부족" : "증권사 주문 가능 금액 부족");
-                }
+                reportDcaRejected(result.insufficient(), tradeDate, account, strategy);
                 return;
             }
             // 방향별로 1건씩 — 일부 접수 여부도 같은 방향의 접수 주문이 있을 때만
@@ -227,10 +221,37 @@ class TradingOrderExecutor {
                         result.placed().stream().anyMatch(o -> o.direction() == direction), direction));
             }
         } catch (Exception e) {
-            // 관리자 이벤트는 이미 억제됐으므로 여기서 실패하면 아무도 모른다 — 관리자에게 알린다
-            log.error("[accountId={}] 잔고 부족 알림 처리 실패", account.id(), e);
-            eventPublisher.publishEvent(new TradingErrorEvent("[잔고 부족 알림 실패] %s %s %s — %s"
-                    .formatted(account.nickname(), strategy.ticker(), strategy.type(), e.getMessage())));
+            reportInsufficientFailed("잔고 부족 알림 실패", account, strategy, e.getMessage(), e);
         }
+    }
+
+    // 증권사가 거절한 DCA 주문을 규칙마다 회차 skip으로 기록·알림한다 — 한 건의 기록 실패가 나머지 기록을 막지 않게 건별로 격리한다
+    private void reportDcaRejected(List<Order> rejected, LocalDate tradeDate, TradingAccount account, Strategy strategy) {
+        int unrecorded = 0; // 회차 skip 알림도 기록과 함께 나가므로 실패한 건수만큼 사용자가 모른다
+        for (Order order : rejected) {
+            if (!DcaRule.isDcaLeg(order.orderLeg())) continue;
+            boolean sell = order.direction() == OrderDirection.SELL;
+            try {
+                dcaRecorder.recordOrderRejected(strategy, account, tradeDate, DcaRule.ruleKeyOf(order.orderLeg()),
+                        order, sell ? DcaSkipReason.INSUFFICIENT_HOLDINGS : DcaSkipReason.INSUFFICIENT_BALANCE,
+                        sell ? "증권사 판매 가능 수량 부족" : "증권사 주문 가능 금액 부족");
+            } catch (Exception e) {
+                unrecorded++;
+                reportInsufficientFailed("DCA 거절 기록 실패", account, strategy, "orderId=" + order.id() + ", " + e.getMessage(), e);
+            }
+        }
+        // 주문이 거절된 사실만이라도 한 번 알린다
+        if (unrecorded > 0) {
+            eventPublisher.publishEvent(new TradingProblemEvent(account.userId(), "증권사 주문 거절",
+                    "[%s %s %s] 증권사의 주문 가능 금액이나 판매 가능 수량이 부족해 이번 DCA 주문 %d건이 거절됐습니다."
+                            .formatted(account.nickname(), strategy.ticker(), strategy.type().getDescription(), unrecorded)));
+        }
+    }
+
+    // 접수 거절의 관리자 이벤트는 이미 억제됐으므로 알림·기록까지 실패하면 아무도 모른다 — 관리자에게 알린다
+    private void reportInsufficientFailed(String label, TradingAccount account, Strategy strategy, String detail, Exception e) {
+        log.error("[accountId={}] {}: {}", account.id(), label, detail, e);
+        eventPublisher.publishEvent(new TradingErrorEvent("[%s] %s %s %s — %s"
+                .formatted(label, account.nickname(), strategy.ticker(), strategy.type(), detail)));
     }
 }
