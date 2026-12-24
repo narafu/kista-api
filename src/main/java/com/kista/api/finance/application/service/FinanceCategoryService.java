@@ -19,6 +19,7 @@ import org.springframework.transaction.annotation.Transactional;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
 import java.util.function.Predicate;
@@ -92,7 +93,10 @@ public class FinanceCategoryService {
         FinanceScope scope = FinanceAccessSupport.scopeOf(userId, financeGroupPort);
         Set<UUID> ids = sameLedgerSubtree(existing, categoryPort.findActiveDescendants(categoryId));
         return GroupShareSupport.share(existing, scope, "본인 소유 카테고리만 그룹에 공유할 수 있습니다", "카테고리(하위 포함)",
-                _ -> verifyNoNameConflict(ids, scope.groupId()),
+                c -> {
+                    verifyParentLedger(c, scope.groupId(), "상위 카테고리가 이 그룹에 공유돼 있지 않아 하위만 공유할 수 없습니다: ");
+                    verifyNoNameConflict(ids, scope.groupId());
+                },
                 shared -> {
                     categoryPort.moveToLedger(shared, ids);
                     return shared;
@@ -109,7 +113,8 @@ public class FinanceCategoryService {
         }
         List<FinanceCategory> descendants = categoryPort.findActiveDescendants(categoryId);
         Set<UUID> ids = sameLedgerSubtree(existing, descendants);
-        return GroupShareSupport.unshare(existing, FinanceAccessSupport.scopeOf(userId, financeGroupPort), "카테고리(하위 포함)", c -> {
+        return GroupShareSupport.unshare(existing, FinanceAccessSupport.scopeOf(userId, financeGroupPort), financeGroupPort, "카테고리(하위 포함)", c -> {
+            verifyParentLedger(c, null, "상위 카테고리가 개인 소유가 아니라 하위만 공유 해제할 수 없습니다: ");
             verifyNoForeignDescendant(descendants, d -> c.sameLedgerAs(d) && c.isOwnedBy(d.userId()),
                     "다른 사람이 만든 하위 카테고리가 있어 공유 해제할 수 없습니다: ");
             verifyNoNameConflict(ids, null);
@@ -163,6 +168,18 @@ public class FinanceCategoryService {
                 .collect(Collectors.joining(", "));
         if (!foreign.isEmpty()) {
             throw new FinanceCategory.SubtreeConflictException(message + foreign);
+        }
+    }
+
+    // 옮긴 뒤에도 부모와 같은 장부(또는 시스템 부모)인지 — 하위만 옮기면 다른 그룹원의 트리에서 사라지고, 부모의 삭제·해제도 막힌다.
+    // 부모와 갈라진 예전 데이터를 부모 장부로 되돌리는 방향은 통과한다
+    private void verifyParentLedger(FinanceCategory moved, UUID targetGroupId, String message) {
+        if (moved.parentId() == null || Objects.equals(moved.groupId(), targetGroupId)) {
+            return; // 루트이거나 이미 목표 장부(멱등)
+        }
+        FinanceCategory parent = categoryPort.findByIdOrThrow(moved.parentId());
+        if (!parent.canParent(moved.userId(), targetGroupId)) {
+            throw new FinanceCategory.SubtreeConflictException(message + parent.name());
         }
     }
 

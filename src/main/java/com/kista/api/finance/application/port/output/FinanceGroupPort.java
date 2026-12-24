@@ -31,6 +31,9 @@ public interface FinanceGroupPort {
                 () -> new NoSuchElementException("그룹을 찾을 수 없습니다: " + id));
     }
 
+    // 그룹 행을 트랜잭션 끝까지 잠근다 — 동시 이탈·추방·탈퇴를 줄 세운다. 역할·멤버를 읽기 전에 부른다
+    void lockGroup(UUID groupId);
+
     List<FinanceGroupMember> findActiveMembers(UUID groupId);
 
     Optional<FinanceGroup.MemberRole> findRole(UUID groupId, UUID userId);

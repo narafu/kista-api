@@ -26,6 +26,10 @@ interface FinanceGroupJpaRepository extends JpaRepository<FinanceGroupEntity, UU
             """)
     Optional<UUID> findCurrentGroupId(@Param("userId") UUID userId);
 
+    // NO KEY UPDATE — FOR UPDATE면 초대 수락의 멤버 INSERT(FK 검사의 KEY SHARE)와 서로 기다려 교착한다
+    @Query(nativeQuery = true, value = "SELECT id FROM finance.finance_groups WHERE id = :id FOR NO KEY UPDATE")
+    Optional<UUID> lockById(@Param("id") UUID id);
+
     @Modifying
     @Query("UPDATE FinanceGroupEntity g SET g.deletedAt = :now WHERE g.id = :id")
     void softDeleteById(@Param("id") UUID id, @Param("now") Instant now);

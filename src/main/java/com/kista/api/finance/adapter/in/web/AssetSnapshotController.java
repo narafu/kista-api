@@ -177,12 +177,12 @@ public class AssetSnapshotController {
         return AssetSnapshotResponse.from(assetSnapshotQueryService.view(assetSnapshotService.shareToGroup(id, userId)));
     }
 
-    @Operation(summary = "자산 기록 그룹 공유 해제", description = "그룹 공유 자산 기록을 개인 소유로 되돌립니다. 같은 그룹 멤버면 누구든 가능합니다.")
+    @Operation(summary = "자산 기록 그룹 공유 해제", description = "그룹 공유 자산 기록을 개인 소유로 되돌립니다. 같은 그룹 멤버면 누구든 가능하지만, 입력한 사람이 그룹을 떠난 항목은 해제할 수 없습니다.")
     @ApiResponses({
             @ApiResponse(responseCode = "200", description = "해제 성공"),
             @ApiResponse(responseCode = "403", description = "접근 권한 없음"),
             @ApiResponse(responseCode = "404", description = "자산 기록을 찾을 수 없음"),
-            @ApiResponse(responseCode = "409", description = "기록 점검이 완료된 달(MONTH_CLOSED)")
+            @ApiResponse(responseCode = "409", description = "기록 점검이 완료된 달(MONTH_CLOSED), 입력자가 그룹을 떠났음")
     })
     @PatchMapping("/{id}/unshare")
     public AssetSnapshotResponse unshare(

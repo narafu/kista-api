@@ -2,7 +2,6 @@ package com.kista.api.finance.application.service;
 
 import com.kista.api.finance.domain.model.FinanceCategory;
 import com.kista.api.finance.domain.model.FinanceScope;
-import com.kista.api.finance.domain.model.FlowCategoryIndex;
 import com.kista.api.finance.domain.model.MemoSearch;
 import com.kista.api.finance.domain.model.FinanceTransaction;
 import com.kista.api.finance.domain.model.FinanceTransactionCommand;
@@ -59,34 +58,14 @@ public class FinanceTransactionService {
             throw new IllegalArgumentException("자산 유형은 거래 목록에 사용할 수 없습니다.");
         }
         FinanceScope scope = FinanceAccessSupport.scopeOf(userId, financeGroupPort);
-        Set<UUID> categoryIds = resolveCategoryIds(scope, filter);
+        // 유형은 거래 카테고리의 유형으로 거른다. 카테고리는 삭제된 하위까지 든다 — 집계(추이·예산 대비 실적)가 그 기록을 상위 합계에 넣으므로 목록도 같아야 한다
+        Set<UUID> categoryIds = filter.categoryId() == null ? null : financeCategoryPort.findSubtreeIds(filter.categoryId());
         if (categoryIds != null && categoryIds.isEmpty()) {
-            return List.of();
+            return List.of(); // 없는 카테고리
         }
         MemoSearch memo = MemoSearch.of(filter.memo()); // 자산 내보내기와 같은 메모 검색 규칙
-        // 카테고리 지정 없이 유형만 거르면 거래 카테고리의 유형으로 거른다 — 집계와 같이 삭제·목록 밖 카테고리 거래도 든다
-        FinanceCategory.Type categoryType = filter.categoryId() == null ? filter.type() : null;
         return transactionPort.findPage(new FinanceTransactionPageQuery(userId, scope.groupId(), filter.from(), filter.to(),
-                categoryIds, categoryType, filter.filterUserId(), memo == null ? null : memo.text(), sort, cursor, limit));
-    }
-
-    // categoryId(하위 트리 포함) ∩ type — categoryId가 없으면 null(유형만 거를 때는 findRows가 거래 카테고리 유형으로 거른다)
-    private Set<UUID> resolveCategoryIds(FinanceScope scope, FinanceTransactionListFilter filter) {
-        if (filter.categoryId() == null) {
-            return null;
-        }
-        List<FinanceCategory> selectable = financeCategoryPort.findSelectable(scope, null);
-        FlowCategoryIndex index = FlowCategoryIndex.of(selectable);
-        Set<UUID> ids = new HashSet<>(index.ids());
-        ids.retainAll(FinanceCategory.subtreeIds(selectable, filter.categoryId()));
-        if (filter.type() != null) {
-            ids.removeIf(id -> !index.isType(id, filter.type()));
-        }
-        if (!index.contains(filter.categoryId())) {
-            // 삭제됐거나 타 멤버 개인 카테고리처럼 선택 목록 밖이어도 지정한 카테고리 자체는 포함(목록 안이면 type 교집합 유지)
-            ids.add(filter.categoryId());
-        }
-        return ids;
+                categoryIds, filter.type(), filter.filterUserId(), memo == null ? null : memo.text(), sort, cursor, limit));
     }
 
     // 마지막 행의 정렬 값 — 값 없음(null·빈 메모, 이름 없는 카테고리)은 null
@@ -176,7 +155,7 @@ public class FinanceTransactionService {
         FinanceTransaction existing = transactionPort.findByIdOrThrow(transactionId);
         FinanceScope scope = FinanceAccessSupport.scopeOf(userId, financeGroupPort);
         // 마감월 거래는 귀속 해제도 차단 — 나가는 그룹 장부와 들어갈 소유자 개인 장부 둘 다
-        return GroupShareSupport.unshare(existing, scope, "거래내역", t -> {
+        return GroupShareSupport.unshare(existing, scope, financeGroupPort, "거래내역", t -> {
             monthlyClosingGuard.verifyMonthOpen(scope, t, t.transactionDate());
             monthlyClosingGuard.verifyMonthOpen(scope, t.withGroupId(null), t.transactionDate());
         }, transactionPort::save);

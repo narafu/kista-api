@@ -3,6 +3,7 @@ package com.kista.api.finance.adapter.in.web.dto;
 import com.kista.api.finance.domain.model.AssetClass;
 import com.kista.api.finance.domain.model.Market;
 import com.kista.api.finance.domain.model.BulkRegisterPreview;
+import io.swagger.v3.oas.annotations.media.Schema;
 import org.jspecify.annotations.Nullable;
 
 import java.util.List;
@@ -19,6 +20,8 @@ public record BulkRegisterPreviewResponse(
 
     public record Item(
             UUID id,
+            @Schema(description = "원본 기록의 그룹 ID (개인 기록이면 null) — shareToGroup=true로 확정하면 개인 기록도 그룹 소유로 등록되니 화면이 구분해 보여야 한다")
+            @Nullable UUID groupId,
             UUID categoryId,
             String categoryName,
             List<PathSegment> categoryPath,
@@ -33,7 +36,7 @@ public record BulkRegisterPreviewResponse(
             @Nullable String accountOwner
     ) {
         static Item from(BulkRegisterPreview.Item i) {
-            return new Item(i.id(), i.categoryId(), i.categoryName(),
+            return new Item(i.id(), i.groupId(), i.categoryId(), i.categoryName(),
                     i.categoryPath().stream().map(s -> new PathSegment(s.id(), s.name(), s.sortOrder())).toList(),
                     i.memo(), i.amount(),
                     i.assetClass(),

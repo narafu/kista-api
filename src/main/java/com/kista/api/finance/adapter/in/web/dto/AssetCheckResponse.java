@@ -2,6 +2,7 @@ package com.kista.api.finance.adapter.in.web.dto;
 
 import com.kista.api.finance.domain.model.AssetClass;
 import com.kista.api.finance.domain.model.AssetSnapshotAggregates;
+import io.swagger.v3.oas.annotations.media.Schema;
 import org.jspecify.annotations.Nullable;
 
 import java.time.LocalDate;
@@ -19,11 +20,21 @@ public record AssetCheckResponse(
 ) {
     public static AssetCheckResponse from(AssetSnapshotAggregates.AssetCheckResult r) {
         return new AssetCheckResponse(r.month(), r.previousMonth(), r.missingCategoryIds(),
-                r.missingAccounts().stream().map(a -> new MissingAccount(a.accountName(), a.categoryName(), a.assetClass())).toList(),
+                r.missingAccounts().stream().map(a -> new MissingAccount(a.accountName(), a.accountInstitution(), a.accountOwner(),
+                        a.categoryName(), a.assetClass())).toList(),
                 r.dateGroups().stream().map(d -> new DateGroup(d.date(), d.count())).toList());
     }
 
-    public record MissingAccount(@Nullable String accountName, String categoryName, AssetClass assetClass) {}
+    public record MissingAccount(
+            @Schema(description = "계좌명 (계좌 없는 자산이면 null)")
+            @Nullable String accountName,
+            @Schema(description = "계좌 기관 (없으면 null) — 이름이 같은 계좌를 구분하는 표시용")
+            @Nullable String accountInstitution,
+            @Schema(description = "계좌 소유자 (없으면 null) — 이름이 같은 계좌를 구분하는 표시용")
+            @Nullable String accountOwner,
+            String categoryName,
+            AssetClass assetClass
+    ) {}
 
     public record DateGroup(LocalDate date, long count) {}
 }

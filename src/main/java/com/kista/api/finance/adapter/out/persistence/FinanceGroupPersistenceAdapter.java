@@ -51,6 +51,11 @@ public class FinanceGroupPersistenceAdapter implements FinanceGroupPort {
     }
 
     @Override
+    public void lockGroup(UUID groupId) {
+        groupJpaRepository.lockById(groupId);
+    }
+
+    @Override
     public List<FinanceGroupMember> findActiveMembers(UUID groupId) {
         return memberJpaRepository.findByGroupId(groupId).stream()
                 .map(FinanceGroupMemberEntity::toDomain)

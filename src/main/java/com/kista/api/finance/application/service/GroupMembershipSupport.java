@@ -12,6 +12,7 @@ import java.util.UUID;
 // FinanceUserDataEraseService.eraseUserData(회원 탈퇴 cascade)가 재사용한다.
 // 규칙: 나간 사람이 발급한 대기 중 초대는 만료, 마지막 멤버가 나가면 그룹도 소프트 삭제하고 그 그룹의 대기 중 초대를 모두 만료,
 // OWNER가 나갔는데 남은 멤버 중 OWNER가 없으면 가장 먼저 합류한 멤버를 새 OWNER로 승격.
+// 호출자가 역할을 읽기 전에 FinanceGroupPort.lockGroup으로 그룹을 잠가야 한다.
 @Slf4j
 final class GroupMembershipSupport {
 

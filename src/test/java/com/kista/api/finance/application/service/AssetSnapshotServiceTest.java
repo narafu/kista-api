@@ -254,6 +254,7 @@ class AssetSnapshotServiceTest {
                 LocalDate.of(2026, 1, 1), AssetClass.CASH, Market.DOMESTIC, null, null, 1_000_000L, null);
         when(assetSnapshotPort.findByIdOrThrow(snapshotId)).thenReturn(sharedSnapshot);
         when(financeGroupPort.findCurrentGroupId(userId)).thenReturn(Optional.of(groupId));
+        when(financeGroupPort.findCurrentGroupId(ownerId)).thenReturn(Optional.of(groupId)); // 입력자도 아직 그룹원
         when(assetSnapshotPort.save(any())).thenAnswer(inv -> inv.getArgument(0));
 
         AssetSnapshot result = assetSnapshotService.unshare(snapshotId, userId);
@@ -270,6 +271,7 @@ class AssetSnapshotServiceTest {
                 LocalDate.of(2026, 1, 1), AssetClass.CASH, Market.DOMESTIC, null, null, 1_000_000L, null);
         when(assetSnapshotPort.findByIdOrThrow(snapshotId)).thenReturn(sharedSnapshot);
         when(financeGroupPort.findCurrentGroupId(userId)).thenReturn(Optional.of(groupId));
+        when(financeGroupPort.findCurrentGroupId(ownerId)).thenReturn(Optional.of(groupId)); // 입력자도 아직 그룹원
         when(assetSnapshotPort.save(any())).thenAnswer(inv -> inv.getArgument(0));
 
         AssetSnapshot result = assetSnapshotService.unshare(snapshotId, userId);

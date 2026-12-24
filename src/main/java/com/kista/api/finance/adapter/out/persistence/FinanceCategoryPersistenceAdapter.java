@@ -14,6 +14,7 @@ import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 
 @Component
@@ -63,6 +64,11 @@ public class FinanceCategoryPersistenceAdapter implements FinanceCategoryPort {
     @Override
     public List<FinanceCategory> findActiveDescendants(UUID id) {
         return jpaRepository.findActiveDescendants(id).stream().map(FinanceCategoryEntity::toDomain).toList();
+    }
+
+    @Override
+    public Set<UUID> findSubtreeIds(UUID id) {
+        return Set.copyOf(jpaRepository.findSubtreeIds(id));
     }
 
     @Override

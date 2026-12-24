@@ -27,6 +27,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -117,51 +118,32 @@ class FinanceTransactionServiceTest {
     }
 
     @Test
-    @DisplayName("list: categoryId는 하위 트리 포함·형제 제외, type 교집합")
-    void list_categoryIdSubtree_andTypeIntersection() {
-        UUID l1 = UUID.randomUUID(), l2 = UUID.randomUUID(), l3 = UUID.randomUUID(), sibling = UUID.randomUUID(), income = UUID.randomUUID();
+    @DisplayName("list: categoryId는 삭제된 하위까지의 id로, type은 거래 카테고리의 유형으로 — 둘 다 포트에 넘긴다")
+    void list_categoryIdSubtree_andType() {
+        UUID l1 = UUID.randomUUID(), deletedChild = UUID.randomUUID();
         when(financeGroupPort.findCurrentGroupId(userId)).thenReturn(Optional.empty());
-        when(financeCategoryPort.findSelectable(new FinanceScope(userId, null), null)).thenReturn(List.of(
-                category(l1, null, FinanceCategory.Type.EXPENSE, "L1"), category(l2, l1, FinanceCategory.Type.EXPENSE, "L2"),
-                category(l3, l2, FinanceCategory.Type.EXPENSE, "L3"), category(sibling, null, FinanceCategory.Type.EXPENSE, "S"),
-                category(income, null, FinanceCategory.Type.INCOME, "I")));
+        when(financeCategoryPort.findSubtreeIds(l1)).thenReturn(Set.of(l1, deletedChild));
         when(transactionPort.findPage(any())).thenReturn(List.of());
 
-        transactionService.list(userId, filter(null, l1, null), FinanceTransactionSort.DEFAULT, new PageQuery(null, 10));
+        transactionService.list(userId, filter(FinanceCategory.Type.EXPENSE, l1, null), FinanceTransactionSort.DEFAULT, new PageQuery(null, 10));
         transactionService.list(userId, filter(FinanceCategory.Type.EXPENSE, null, null), FinanceTransactionSort.DEFAULT, new PageQuery(null, 10));
 
         var captor = org.mockito.ArgumentCaptor.forClass(FinanceTransactionPageQuery.class);
         verify(transactionPort, times(2)).findPage(captor.capture());
-        assertThat(captor.getAllValues().get(0).categoryIds()).containsExactlyInAnyOrder(l1, l2, l3);
-        assertThat(captor.getAllValues().get(0).categoryType()).isNull();
-        // 유형만 거르면 id 목록 대신 거래 카테고리의 유형으로 거른다 — 삭제·목록 밖 카테고리 거래도 집계와 같이 든다
+        assertThat(captor.getAllValues().get(0).categoryIds()).containsExactlyInAnyOrder(l1, deletedChild);
+        assertThat(captor.getAllValues().get(0).categoryType()).isEqualTo(FinanceCategory.Type.EXPENSE);
         assertThat(captor.getAllValues().get(1).categoryIds()).isNull();
         assertThat(captor.getAllValues().get(1).categoryType()).isEqualTo(FinanceCategory.Type.EXPENSE);
     }
 
     @Test
-    @DisplayName("list: categoryId가 선택 목록 밖이어도 자기 자신은 포트로 전달")
-    void list_categoryIdOutsideSelectable_stillPassed() {
-        UUID outside = UUID.randomUUID();
+    @DisplayName("list: 없는 카테고리면 포트를 부르지 않고 빈 페이지")
+    void list_unknownCategory_skipsPort() {
+        UUID unknown = UUID.randomUUID();
         when(financeGroupPort.findCurrentGroupId(userId)).thenReturn(Optional.empty());
-        when(financeCategoryPort.findSelectable(new FinanceScope(userId, null), null)).thenReturn(List.of());
-        when(transactionPort.findPage(any())).thenReturn(List.of());
+        when(financeCategoryPort.findSubtreeIds(unknown)).thenReturn(Set.of());
 
-        transactionService.list(userId, filter(null, outside, null), FinanceTransactionSort.DEFAULT, new PageQuery(null, 10));
-
-        var captor = org.mockito.ArgumentCaptor.forClass(FinanceTransactionPageQuery.class);
-        verify(transactionPort).findPage(captor.capture());
-        assertThat(captor.getValue().categoryIds()).containsExactly(outside);
-    }
-
-    @Test
-    @DisplayName("list: 교집합이 비면 포트를 부르지 않고 빈 페이지")
-    void list_emptyIntersection_skipsPort() {
-        UUID income = UUID.randomUUID();
-        when(financeGroupPort.findCurrentGroupId(userId)).thenReturn(Optional.empty());
-        when(financeCategoryPort.findSelectable(new FinanceScope(userId, null), null)).thenReturn(List.of(category(income, null, FinanceCategory.Type.INCOME, "I")));
-
-        CursorPage<FinanceTransaction> page = transactionService.list(userId, filter(FinanceCategory.Type.EXPENSE, income, null),
+        CursorPage<FinanceTransaction> page = transactionService.list(userId, filter(null, unknown, null),
                 FinanceTransactionSort.DEFAULT, new PageQuery(null, 10));
 
         assertThat(page.items()).isEmpty();
@@ -330,6 +312,7 @@ class FinanceTransactionServiceTest {
                 LocalDate.of(2026, 1, 15), 50_000L, "점심", null);
         when(transactionPort.findByIdOrThrow(transactionId)).thenReturn(sharedTransaction);
         when(financeGroupPort.findCurrentGroupId(userId)).thenReturn(Optional.of(groupId));
+        when(financeGroupPort.findCurrentGroupId(ownerId)).thenReturn(Optional.of(groupId)); // 입력자도 아직 그룹원
         when(transactionPort.save(any())).thenAnswer(inv -> inv.getArgument(0));
 
         FinanceTransaction result = transactionService.unshare(transactionId, userId);
@@ -346,6 +329,7 @@ class FinanceTransactionServiceTest {
                 LocalDate.of(2026, 1, 15), 50_000L, "점심", null);
         when(transactionPort.findByIdOrThrow(transactionId)).thenReturn(sharedTransaction);
         when(financeGroupPort.findCurrentGroupId(userId)).thenReturn(Optional.of(groupId));
+        when(financeGroupPort.findCurrentGroupId(ownerId)).thenReturn(Optional.of(groupId)); // 입력자도 아직 그룹원
         when(transactionPort.save(any())).thenAnswer(inv -> inv.getArgument(0));
 
         FinanceTransaction result = transactionService.unshare(transactionId, userId);
@@ -533,9 +517,7 @@ class FinanceTransactionServiceTest {
     void export_usesSameFilterResolutionAsList() {
         UUID childId = UUID.randomUUID();
         when(financeGroupPort.findCurrentGroupId(userId)).thenReturn(Optional.of(groupId));
-        when(financeCategoryPort.findSelectable(new FinanceScope(userId, groupId), null)).thenReturn(List.of(
-                category(categoryId, null, FinanceCategory.Type.EXPENSE, "식비"),
-                category(childId, categoryId, FinanceCategory.Type.EXPENSE, "외식")));
+        when(financeCategoryPort.findSubtreeIds(categoryId)).thenReturn(Set.of(categoryId, childId));
         FinanceTransaction t = personalTransaction();
         when(transactionPort.findPage(any())).thenReturn(List.of(new FinanceTransactionPageRow(t, "식비", FinanceCategory.Type.EXPENSE)));
         LocalDate from = LocalDate.of(2026, 1, 1);

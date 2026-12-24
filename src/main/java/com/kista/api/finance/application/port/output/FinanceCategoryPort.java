@@ -8,6 +8,7 @@ import java.util.Collection;
 import java.util.List;
 import java.util.NoSuchElementException;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 
 public interface FinanceCategoryPort {
@@ -38,6 +39,9 @@ public interface FinanceCategoryPort {
     // 활성 하위 세대 전체(대상 자신 제외, 임의 depth) — 활성 행을 따라 내려간다. 장부가 다른 하위도 담아
     // 서비스가 연쇄 변경 전에 섞임을 판정하고 옮길 범위를 정한다
     List<FinanceCategory> findActiveDescendants(UUID id);
+
+    // 자신과 하위 세대 전체의 id — 삭제된 행도 담는다(목록의 카테고리 필터용). 없는 id면 빈 집합
+    Set<UUID> findSubtreeIds(UUID id);
 
     // 옮길 카테고리(ids)를 targetGroupId 장부로(null이면 각자 입력자 개인 장부로) 옮겼을 때 같은 부모·같은 이름이
     // 이미 있는 이름들 — 공유 전환·해제 전 충돌 검사. 옮길 행끼리는 원래 장부에서 이미 유일하다

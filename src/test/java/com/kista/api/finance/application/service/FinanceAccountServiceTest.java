@@ -253,6 +253,7 @@ class FinanceAccountServiceTest {
                 "가족 통장", "1234", null, null, null, null);
         when(accountPort.findActiveByIdOrThrow(accountId)).thenReturn(groupAccount);
         when(financeGroupPort.findCurrentGroupId(userId)).thenReturn(Optional.of(groupId));
+        when(financeGroupPort.findCurrentGroupId(owner)).thenReturn(Optional.of(groupId)); // 입력자도 아직 그룹원
         when(accountPort.existsByAccountNo("1234", owner, null, accountId)).thenReturn(true);
 
         assertThatThrownBy(() -> accountService.unshare(accountId, userId))
@@ -309,6 +310,7 @@ class FinanceAccountServiceTest {
                 FinanceAccount.Type.SECURITIES, "토스증권", "1234", null, null, null, null);
         when(accountPort.findActiveByIdOrThrow(accountId)).thenReturn(sharedAccount);
         when(financeGroupPort.findCurrentGroupId(userId)).thenReturn(Optional.of(groupId));
+        when(financeGroupPort.findCurrentGroupId(ownerId)).thenReturn(Optional.of(groupId)); // 입력자도 아직 그룹원
         when(accountPort.save(any())).thenAnswer(inv -> inv.getArgument(0));
 
         FinanceAccount result = accountService.unshare(accountId, userId);
@@ -325,6 +327,7 @@ class FinanceAccountServiceTest {
                 FinanceAccount.Type.SECURITIES, "토스증권", "1234", null, null, null, null);
         when(accountPort.findActiveByIdOrThrow(accountId)).thenReturn(sharedAccount);
         when(financeGroupPort.findCurrentGroupId(userId)).thenReturn(Optional.of(groupId));
+        when(financeGroupPort.findCurrentGroupId(ownerId)).thenReturn(Optional.of(groupId)); // 입력자도 아직 그룹원
         when(accountPort.save(any())).thenAnswer(inv -> inv.getArgument(0));
 
         FinanceAccount result = accountService.unshare(accountId, userId);

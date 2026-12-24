@@ -16,6 +16,7 @@ public record BulkRegisterPreview(
     // 미리보기 한 행 — id는 소스월 원본(스냅샷/거래) id. 자산 전용 필드는 거래 행에서 null
     public record Item(
             UUID id,
+            UUID groupId,                   // 원본 기록의 그룹, 개인 기록이면 null
             UUID categoryId,
             String categoryName,            // 리프(자신) 카테고리명
             List<PathSegment> categoryPath, // 루트→자신 전체 경로

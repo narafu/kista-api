@@ -1,5 +1,7 @@
 package com.kista.api.finance.application.service;
 
+import com.kista.api.finance.application.port.output.FinanceGroupPort;
+import com.kista.api.finance.domain.model.FinanceGroup;
 import com.kista.api.finance.domain.model.FinanceScope;
 import com.kista.api.finance.domain.model.GroupShareable;
 import lombok.extern.slf4j.Slf4j;
@@ -56,15 +58,21 @@ final class GroupShareSupport {
     }
 
     // 공유 해제 공용 흐름 — 현재 그 그룹 멤버면 누구나 가능(소유자 한정 아님, 문서화된 정책). 그룹을 떠난 입력자는 불가.
+    // 해제하면 입력자 개인 장부로 가므로, 입력자가 그 그룹을 떠났으면 409로 막는다 — 남은 그룹원이 그 기록을 잃고
+    // 그룹에서 고친 내용이 그룹 밖 사람에게 넘어간다.
     // 이미 개인 소유면 저장 없이 existing을 그대로 돌려준다(멱등). guard는 share와 같이 권한 검사 뒤에 돈다.
-    static <T extends GroupShareable<T>> T unshare(T existing, FinanceScope scope,
+    static <T extends GroupShareable<T>> T unshare(T existing, FinanceScope scope, FinanceGroupPort financeGroupPort,
                                                    String label, UnaryOperator<T> persist) {
-        return unshare(existing, scope, label, t -> { }, persist);
+        return unshare(existing, scope, financeGroupPort, label, t -> { }, persist);
     }
 
-    static <T extends GroupShareable<T>> T unshare(T existing, FinanceScope scope, String label,
-                                                   Consumer<T> guard, UnaryOperator<T> persist) {
+    static <T extends GroupShareable<T>> T unshare(T existing, FinanceScope scope, FinanceGroupPort financeGroupPort,
+                                                   String label, Consumer<T> guard, UnaryOperator<T> persist) {
         existing.verifyWritableIn(scope);
+        if (existing.groupId() != null && !existing.isOwnedBy(scope.userId())
+                && !existing.groupId().equals(financeGroupPort.findCurrentGroupId(existing.userId()).orElse(null))) {
+            throw new FinanceGroup.MembershipConflictException("그룹을 떠난 사람이 입력한 기록은 공유 해제할 수 없습니다.");
+        }
         guard.accept(existing);
         if (existing.groupId() == null) {
             return existing;

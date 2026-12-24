@@ -168,6 +168,6 @@ public class FinanceBudgetService {
     // 그룹 공유 예산을 개인 소유로 되돌린다. 소유자는 그대로 유지, groupId만 null로.
     public FinanceBudget unshare(UUID budgetId, UUID userId) {
         FinanceBudget existing = budgetPort.findByIdOrThrow(budgetId);
-        return GroupShareSupport.unshare(existing, FinanceAccessSupport.scopeOf(userId, financeGroupPort), "예산", budgetPort::save);
+        return GroupShareSupport.unshare(existing, FinanceAccessSupport.scopeOf(userId, financeGroupPort), financeGroupPort, "예산", budgetPort::save);
     }
 }

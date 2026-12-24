@@ -268,7 +268,7 @@ class AssetSnapshotControllerTest {
         YearMonth aug = YearMonth.of(2026, 8);
         when(assetSnapshotQueryService.check(USER_ID, aug)).thenReturn(new AssetCheckResult(aug, YearMonth.of(2026, 7),
                 List.of(FinanceCategory.SYSTEM_LOAN_ID),
-                List.of(new MissingAccount(null, "투자", AssetClass.EQUITY)),
+                List.of(new MissingAccount(null, null, null, "투자", AssetClass.EQUITY)),
                 List.of(new DateGroup(LocalDate.of(2026, 8, 1), 2))));
 
         mockMvc.perform(get("/api/finance/asset-snapshots/check").param("month", "2026-08")

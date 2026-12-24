@@ -40,6 +40,11 @@ public class AssetSnapshotPersistenceAdapter implements AssetSnapshotPort {
     }
 
     @Override
+    public boolean existsInGroupByAccountId(UUID accountId, UUID groupId) {
+        return jpaRepository.existsByAccountIdAndGroupId(accountId, groupId);
+    }
+
+    @Override
     public boolean existsVisibleByAccountId(UUID accountId, FinanceScope scope) {
         return jpaRepository.existsVisibleByAccountId(accountId, scope.userId(), scope.groupId());
     }

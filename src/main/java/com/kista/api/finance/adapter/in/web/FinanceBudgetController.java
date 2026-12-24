@@ -91,12 +91,12 @@ public class FinanceBudgetController {
         return FinanceBudgetResponse.from(financeBudgetService.shareToGroup(id, userId));
     }
 
-    @Operation(summary = "예산 그룹 공유 해제", description = "그룹 공유 예산을 개인 소유로 되돌립니다. 같은 그룹 멤버면 누구든 가능합니다.")
+    @Operation(summary = "예산 그룹 공유 해제", description = "그룹 공유 예산을 개인 소유로 되돌립니다. 같은 그룹 멤버면 누구든 가능하지만, 입력한 사람이 그룹을 떠난 항목은 해제할 수 없습니다.")
     @ApiResponses({
             @ApiResponse(responseCode = "200", description = "해제 성공"),
             @ApiResponse(responseCode = "403", description = "접근 권한 없음"),
             @ApiResponse(responseCode = "404", description = "예산을 찾을 수 없음"),
-            @ApiResponse(responseCode = "409", description = "같은 카테고리에 적용 기간이 겹치는 개인 예산 존재")
+            @ApiResponse(responseCode = "409", description = "같은 카테고리에 적용 기간이 겹치는 개인 예산 존재, 입력자가 그룹을 떠났음")
     })
     @PatchMapping("/{id}/unshare")
     public FinanceBudgetResponse unshare(
