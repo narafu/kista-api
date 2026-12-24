@@ -1,7 +1,7 @@
 package com.kista.tradingcore.trading.application.service;
 
 import static org.mockito.Mockito.doThrow;
-import com.kista.tradingcore.trading.application.port.output.TradingBatchRunPort;
+import com.kista.tradingcore.trading.adapter.out.persistence.TradingBatchRunStore;
 import com.kista.shared.kernel.OrderDirection;
 import com.kista.shared.kernel.OrderType;
 import com.kista.shared.kernel.StrategyTicker;
@@ -25,7 +25,7 @@ import com.kista.tradingcore.privacy.domain.model.PrivacyTradeBase;
 import com.kista.tradingcore.support.TradingFixtures;
 import com.kista.tradingcore.trading.application.event.TradingErrorEvent;
 import com.kista.tradingcore.trading.application.event.TradingReportReadyEvent;
-import com.kista.tradingcore.trading.application.port.output.StrategyCyclePort;
+import com.kista.tradingcore.trading.adapter.out.persistence.StrategyCycleStore;
 import com.kista.tradingcore.trading.application.port.output.StrategyPort;
 import com.kista.tradingcore.trading.application.port.output.TradingUserProfilePort;
 import com.kista.tradingcore.trading.domain.model.BatchContext;
@@ -112,11 +112,11 @@ class CloseReportEquivalenceIT {
     private static final String DCA_RULE_KEY = "11111111-1111-1111-1111-111111111111"; // DCA 주문 leg(DCA_{ruleKey}) 고정
 
     @Autowired TradingService tradingService;
-    @Autowired TradingBatchRunPort batchRunPort;
+    @Autowired TradingBatchRunStore batchRunStore;
     @Autowired JdbcTemplate jdbc;
     @Autowired AesCryptoService crypto;
     @Autowired StrategyPort strategyPort;
-    @Autowired StrategyCyclePort strategyCyclePort;
+    @Autowired StrategyCycleStore strategyCycleStore;
     @Autowired AccountPort accountPort;
     @Autowired CapitalAdjustmentService capitalAdjustment;
     @Autowired TransactionTemplate transactionTemplate;
@@ -424,13 +424,13 @@ class CloseReportEquivalenceIT {
     void e_리포트_실패_후_재리포트() throws Exception {
         UUID id = infiniteWithOpenSell(false, "8000", "100", "19.50");
         UUID markerOnly = UUID.randomUUID(); // 미리포트 판정 하한(첫 마커 날짜)
-        batchRunPort.markReported(today, markerOnly);
+        batchRunStore.markReported(today, markerOnly);
         try {
             tradingService.placeClose(contexts(List.of(id)), today);
             doThrow(new IllegalStateException("주입된 체결 조회 실패")).when(broker).getExecutions(any(), any(), any(), any());
             assertThat(tradingService.reportClose(contexts(List.of(id)), today, true, false)).containsExactly(StrategyTicker.SOXL);
             assertThat(outcome(List.of(id)).phase()).isEqualTo("PLACED");
-            assertThat(batchRunPort.hasUnreportedBefore(today.plusDays(1), id)).isTrue();
+            assertThat(batchRunStore.hasUnreportedBefore(today.plusDays(1), id)).isTrue();
 
             doAnswer(inv -> executions(inv.getArgument(0), inv.getArgument(2), inv.getArgument(3))).when(broker).getExecutions(any(), any(), any(), any());
             assertThat(tradingService.reportClose(contexts(List.of(id)), today, false, true)).isEmpty();
@@ -438,7 +438,7 @@ class CloseReportEquivalenceIT {
             assertThat(recovered.ledger()).containsExactlyElementsOf(INFINITE_LEDGER);
             assertThat(recovered.orders()).containsExactlyInAnyOrderElementsOf(INFINITE_ORDERS);
             assertThat(recovered.phase()).isEqualTo("DONE");
-            assertThat(batchRunPort.hasUnreportedBefore(today.plusDays(1), id)).isFalse();
+            assertThat(batchRunStore.hasUnreportedBefore(today.plusDays(1), id)).isFalse();
         } finally {
             jdbc.update("DELETE FROM trading.trading_batch_report WHERE strategy_id = ?", markerOnly);
         }
@@ -477,10 +477,10 @@ class CloseReportEquivalenceIT {
         today = today.minusDays(1);
         UUID id = infiniteWithOpenSell(false, "8000", "100", "19.50");
         UUID markerOnly = UUID.randomUUID(); // 미리포트 판정 하한(첫 마커 날짜)
-        batchRunPort.markReported(today, markerOnly);
+        batchRunStore.markReported(today, markerOnly);
         try {
             tradingService.placeClose(contexts(List.of(id)), today);
-            if (pastDone) batchRunPort.recordPhase(TradingBatchJob.CLOSE, today, TradingBatchPhase.DONE);
+            if (pastDone) batchRunStore.recordPhase(TradingBatchJob.CLOSE, today, TradingBatchPhase.DONE);
             else jdbc.update("DELETE FROM trading.trading_batch_run WHERE trade_date = ?", today);
 
             tradingService.placeClose(contexts(List.of(id)), nextDay);
@@ -521,7 +521,7 @@ class CloseReportEquivalenceIT {
         List<Future<?>> running = new ArrayList<>();
         try (ExecutorService executor = Executors.newVirtualThreadPerTaskExecutor()) {
             transactionTemplate.executeWithoutResult(_ -> {
-                strategyCyclePort.lockForUpdate(s.cycleId()); // 다른 원장 변경이 사이클 행을 쥔 상황
+                strategyCycleStore.lockForUpdate(s.cycleId()); // 다른 원장 변경이 사이클 행을 쥔 상황
                 running.add(executor.submit(batchFirst ? batch : withdraw));
                 assertThat(maxRowWaiters(executor, Duration.ofSeconds(10), 1)).isEqualTo(1); // 앞선 쪽은 계좌 락을 쥐고 행을 기다린다
                 running.add(executor.submit(batchFirst ? withdraw : batch));
@@ -612,7 +612,7 @@ class CloseReportEquivalenceIT {
     // ── 실행 ──────────────────────────────────────────────────────────────────
 
     private List<BatchContext> contexts(List<UUID> strategyIds) {
-        Map<UUID, StrategyCycle> cycles = strategyCyclePort.findLatestByStrategyIds(strategyIds);
+        Map<UUID, StrategyCycle> cycles = strategyCycleStore.findLatestByStrategyIds(strategyIds);
         TradingUserProfile profile = profile();
         return strategyIds.stream().map(id -> {
             Strategy strategy = strategyPort.findById(id).orElseThrow();

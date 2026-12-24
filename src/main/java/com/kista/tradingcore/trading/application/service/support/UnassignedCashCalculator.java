@@ -4,7 +4,7 @@ import com.kista.shared.kernel.Broker;
 import com.kista.tradingcore.broker.application.port.output.MarginPort;
 import com.kista.tradingcore.broker.domain.model.BrokerAccountRef;
 import com.kista.tradingcore.trading.application.port.output.CyclePositionPort;
-import com.kista.tradingcore.trading.application.port.output.StrategyCyclePort;
+import com.kista.tradingcore.trading.adapter.out.persistence.StrategyCycleStore;
 import com.kista.tradingcore.trading.application.port.output.StrategyPort;
 import com.kista.tradingcore.trading.domain.model.CyclePosition;
 import com.kista.tradingcore.trading.domain.model.Strategy;
@@ -26,7 +26,7 @@ import java.util.UUID;
 public class UnassignedCashCalculator {
 
     private final StrategyPort strategyPort;
-    private final StrategyCyclePort strategyCyclePort;
+    private final StrategyCycleStore strategyCycleStore;
     private final CyclePositionPort cyclePositionPort;
     private final MarginPort marginPort;
 
@@ -65,7 +65,7 @@ public class UnassignedCashCalculator {
     public List<SeedHolder> withLatest(List<Strategy> strategies) {
         if (strategies.isEmpty()) return List.of();
         Map<UUID, StrategyCycle> cycleByStrategyId =
-                strategyCyclePort.findLatestByStrategyIds(strategies.stream().map(Strategy::id).toList());
+                strategyCycleStore.findLatestByStrategyIds(strategies.stream().map(Strategy::id).toList());
         Map<UUID, CyclePosition> positionByCycleId = cycleByStrategyId.isEmpty() ? Map.of()
                 : cyclePositionPort.findLatestByCycleIds(cycleByStrategyId.values().stream().map(StrategyCycle::id).toList());
         return strategies.stream()

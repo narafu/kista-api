@@ -11,7 +11,7 @@ import com.kista.tradingcore.broker.domain.model.OrderInstruction;
 import com.kista.tradingcore.broker.domain.model.OrderResult;
 import com.kista.tradingcore.support.StubBrokerApiException;
 import com.kista.tradingcore.trading.application.event.TradingErrorEvent;
-import com.kista.tradingcore.trading.application.port.output.OrderPort;
+import com.kista.tradingcore.trading.adapter.out.persistence.OrderStore;
 import com.kista.tradingcore.trading.application.service.OrderSubmitter.Outcome;
 import com.kista.tradingcore.trading.domain.model.Order;
 import com.kista.tradingcore.trading.domain.model.OrderStateConflictException;
@@ -40,7 +40,7 @@ import static com.kista.tradingcore.support.TradingFixtures.anOrder;
 @DisplayName("OrderSubmitter 단위 테스트")
 class OrderSubmitterTest {
 
-    @Mock OrderPort orderPort;
+    @Mock OrderStore orderStore;
     @Mock BrokerOrderCorrectionPort brokerPort;
     @Mock ApplicationEventPublisher eventPublisher;
 
@@ -56,7 +56,7 @@ class OrderSubmitterTest {
             .build();
 
     private OrderSubmitter submitter() {
-        return new OrderSubmitter(orderPort, brokerPort, eventPublisher);
+        return new OrderSubmitter(orderStore, brokerPort, eventPublisher);
     }
 
     private void expectAlert(String fragment) {
@@ -71,10 +71,10 @@ class OrderSubmitterTest {
 
         OrderSubmitter.Submission result = submitter().submit(ORDER, ACCOUNT_REF, "계좌");
 
-        InOrder inOrder = inOrder(orderPort, brokerPort);
-        inOrder.verify(orderPort).markSubmitting(ORDER_ID);
+        InOrder inOrder = inOrder(orderStore, brokerPort);
+        inOrder.verify(orderStore).markSubmitting(ORDER_ID);
         inOrder.verify(brokerPort).place(any(), eq(ACCOUNT_REF));
-        inOrder.verify(orderPort).markPlaced(ORDER_ID, "EXT");
+        inOrder.verify(orderStore).markPlaced(ORDER_ID, "EXT");
         assertThat(result.outcome()).isEqualTo(Outcome.PLACED);
         assertThat(result.externalOrderId()).isEqualTo("EXT");
     }
@@ -82,7 +82,7 @@ class OrderSubmitterTest {
     @Test
     @DisplayName("선점 경합(그 사이 취소·삭제)이면 HTTP를 보내지 않는다")
     void submit_claimConflict_skipsWithoutHttp() {
-        doThrow(new OrderStateConflictException("삭제됨")).when(orderPort).markSubmitting(ORDER_ID);
+        doThrow(new OrderStateConflictException("삭제됨")).when(orderStore).markSubmitting(ORDER_ID);
 
         OrderSubmitter.Submission result = submitter().submit(ORDER, ACCOUNT_REF, "계좌");
 
@@ -110,7 +110,7 @@ class OrderSubmitterTest {
         OrderSubmitter.Submission result = submitter().submit(ORDER, ACCOUNT_REF, "계좌");
 
         assertThat(result.outcome()).isEqualTo(Outcome.REJECTED);
-        verify(orderPort).markFailed(ORDER_ID);
+        verify(orderStore).markFailed(ORDER_ID);
         expectAlert("접수 실패");
     }
 
@@ -122,7 +122,7 @@ class OrderSubmitterTest {
         OrderSubmitter.Submission result = submitter().submit(ORDER, ACCOUNT_REF, "계좌");
 
         assertThat(result.outcome()).isEqualTo(Outcome.INSUFFICIENT_FUNDS);
-        verify(orderPort).markFailed(ORDER_ID);
+        verify(orderStore).markFailed(ORDER_ID);
         verify(eventPublisher, never()).publishEvent(any(TradingErrorEvent.class));
     }
 
@@ -143,7 +143,7 @@ class OrderSubmitterTest {
         OrderSubmitter.Submission result = submitter().submit(sell, ACCOUNT_REF, "계좌");
 
         assertThat(result.outcome()).isEqualTo(Outcome.INSUFFICIENT_FUNDS);
-        verify(orderPort).markFailed(ORDER_ID);
+        verify(orderStore).markFailed(ORDER_ID);
         verify(eventPublisher, never()).publishEvent(any(TradingErrorEvent.class));
     }
 
@@ -153,7 +153,7 @@ class OrderSubmitterTest {
         when(brokerPort.place(any(), any())).thenThrow(new BrokerCredentialException());
 
         assertThat(submitter().submit(ORDER, ACCOUNT_REF, "계좌").outcome()).isEqualTo(Outcome.REJECTED);
-        verify(orderPort).markFailed(ORDER_ID);
+        verify(orderStore).markFailed(ORDER_ID);
     }
 
     @Test
@@ -164,7 +164,7 @@ class OrderSubmitterTest {
         OrderSubmitter.Submission result = submitter().submit(ORDER, ACCOUNT_REF, "계좌");
 
         assertThat(result.outcome()).isEqualTo(Outcome.UNKNOWN);
-        verify(orderPort, never()).markFailed(any());
+        verify(orderStore, never()).markFailed(any());
         expectAlert("[접수 결과 불명]");
     }
 
@@ -172,7 +172,7 @@ class OrderSubmitterTest {
     @DisplayName("확정 거절 FAILED 기록이 경합이어도 예외 없이 REJECTED")
     void submit_rejected_markFailedConflict_isIgnored() {
         when(brokerPort.place(any(), any())).thenThrow(StubBrokerApiException.rejected("거절"));
-        doThrow(new OrderStateConflictException("경합")).when(orderPort).markFailed(ORDER_ID);
+        doThrow(new OrderStateConflictException("경합")).when(orderStore).markFailed(ORDER_ID);
 
         assertThat(submitter().submit(ORDER, ACCOUNT_REF, "계좌").outcome()).isEqualTo(Outcome.REJECTED);
     }
@@ -181,10 +181,10 @@ class OrderSubmitterTest {
     @DisplayName("PLACED 기록 1차 실패는 1회 재시도로 흡수")
     void submit_markPlacedFailsOnce_retries() {
         when(brokerPort.place(any(), any())).thenReturn(new OrderResult("EXT"));
-        doThrow(new RuntimeException("일시적 DB 오류")).doNothing().when(orderPort).markPlaced(ORDER_ID, "EXT");
+        doThrow(new RuntimeException("일시적 DB 오류")).doNothing().when(orderStore).markPlaced(ORDER_ID, "EXT");
 
         assertThat(submitter().submit(ORDER, ACCOUNT_REF, "계좌").outcome()).isEqualTo(Outcome.PLACED);
-        verify(orderPort, times(2)).markPlaced(ORDER_ID, "EXT");
+        verify(orderStore, times(2)).markPlaced(ORDER_ID, "EXT");
         verify(eventPublisher, never()).publishEvent(any(TradingErrorEvent.class));
     }
 
@@ -192,7 +192,7 @@ class OrderSubmitterTest {
     @DisplayName("PLACED 기록이 재시도까지 실패하면 SUBMITTING 유지 + 자동 재접수 안 됨 알림")
     void submit_markPlacedFails_keepsSubmitting() {
         when(brokerPort.place(any(), any())).thenReturn(new OrderResult("EXT"));
-        doThrow(new RuntimeException("DB down")).when(orderPort).markPlaced(ORDER_ID, "EXT");
+        doThrow(new RuntimeException("DB down")).when(orderStore).markPlaced(ORDER_ID, "EXT");
 
         assertThat(submitter().submit(ORDER, ACCOUNT_REF, "계좌").outcome()).isEqualTo(Outcome.UNKNOWN);
         expectAlert("자동 재접수되지 않음");
@@ -202,12 +202,12 @@ class OrderSubmitterTest {
     @DisplayName("PLACED 기록 경합이면 증권사 주문 즉시 취소, 실패 시 취소 경합 알림")
     void submit_markPlacedConflict_cancelsAtBroker() {
         when(brokerPort.place(any(), any())).thenReturn(new OrderResult("EXT"));
-        doThrow(new OrderStateConflictException("경합")).when(orderPort).markPlaced(ORDER_ID, "EXT");
+        doThrow(new OrderStateConflictException("경합")).when(orderStore).markPlaced(ORDER_ID, "EXT");
         doThrow(new RuntimeException("증권사 오류")).when(brokerPort).cancel(any(), any());
 
         assertThat(submitter().submit(ORDER, ACCOUNT_REF, "계좌").outcome()).isEqualTo(Outcome.SKIPPED);
         verify(brokerPort).cancel(new CancelInstruction(ORDER.ticker(), "EXT"), ACCOUNT_REF);
-        verify(orderPort, times(1)).markPlaced(ORDER_ID, "EXT");
+        verify(orderStore, times(1)).markPlaced(ORDER_ID, "EXT");
         expectAlert("취소 경합");
     }
 
@@ -215,7 +215,7 @@ class OrderSubmitterTest {
     @DisplayName("PLACED 기록 경합 후 증권사가 이미 체결이면 DB 정정 알림")
     void submit_markPlacedConflict_alreadyFilled_alertsDbFix() {
         when(brokerPort.place(any(), any())).thenReturn(new OrderResult("EXT"));
-        doThrow(new OrderStateConflictException("경합")).when(orderPort).markPlaced(ORDER_ID, "EXT");
+        doThrow(new OrderStateConflictException("경합")).when(orderStore).markPlaced(ORDER_ID, "EXT");
         when(brokerPort.cancel(any(), any())).thenReturn(CancelOutcome.ALREADY_FILLED);
 
         assertThat(submitter().submit(ORDER, ACCOUNT_REF, "계좌").outcome()).isEqualTo(Outcome.SKIPPED);
@@ -226,7 +226,7 @@ class OrderSubmitterTest {
     @DisplayName("PLACED 기록 경합 후 증권사가 이미 취소면 알림 없음")
     void submit_markPlacedConflict_alreadyCanceled_noAlert() {
         when(brokerPort.place(any(), any())).thenReturn(new OrderResult("EXT"));
-        doThrow(new OrderStateConflictException("경합")).when(orderPort).markPlaced(ORDER_ID, "EXT");
+        doThrow(new OrderStateConflictException("경합")).when(orderStore).markPlaced(ORDER_ID, "EXT");
         when(brokerPort.cancel(any(), any())).thenReturn(CancelOutcome.ALREADY_CANCELED);
 
         assertThat(submitter().submit(ORDER, ACCOUNT_REF, "계좌").outcome()).isEqualTo(Outcome.SKIPPED);
@@ -242,7 +242,7 @@ class OrderSubmitterTest {
 
             assertThat(result.outcome()).isEqualTo(Outcome.REJECTED);
             verify(brokerPort, never()).place(any(), any());
-            verify(orderPort).markFailed(ORDER_ID);
+            verify(orderStore).markFailed(ORDER_ID);
             assertThat(Thread.currentThread().isInterrupted()).isTrue(); // 호출자 루프가 남은 주문을 중단하도록 플래그 유지
         } finally {
             Thread.interrupted(); // 다른 테스트에 플래그가 새지 않게 정리
@@ -252,7 +252,7 @@ class OrderSubmitterTest {
     @Test
     @DisplayName("선점이 경합 아닌 DB 오류로 실패하면 그 주문만 건너뛰고(HTTP 없음) 알림 — 루프를 끊지 않는다")
     void submit_claimDbError_skipsWithAlert() {
-        doThrow(new RuntimeException("lock timeout")).when(orderPort).markSubmitting(ORDER_ID);
+        doThrow(new RuntimeException("lock timeout")).when(orderStore).markSubmitting(ORDER_ID);
 
         OrderSubmitter.Submission result = submitter().submit(ORDER, ACCOUNT_REF, "계좌");
 
@@ -265,7 +265,7 @@ class OrderSubmitterTest {
     @DisplayName("확정 거절 FAILED 기록이 DB 오류면 SUBMITTING 잔류 — 결과 불명으로 알림")
     void submit_rejected_markFailedDbError_reportsUnknown() {
         when(brokerPort.place(any(), any())).thenThrow(StubBrokerApiException.rejected("거절"));
-        doThrow(new RuntimeException("DB down")).when(orderPort).markFailed(ORDER_ID);
+        doThrow(new RuntimeException("DB down")).when(orderStore).markFailed(ORDER_ID);
 
         assertThat(submitter().submit(ORDER, ACCOUNT_REF, "계좌").outcome()).isEqualTo(Outcome.UNKNOWN);
         expectAlert("[접수 결과 불명]");
@@ -277,7 +277,7 @@ class OrderSubmitterTest {
         doAnswer(inv -> {
             assertThat(Thread.currentThread().isInterrupted()).isFalse();
             return null;
-        }).when(orderPort).markFailed(ORDER_ID);
+        }).when(orderStore).markFailed(ORDER_ID);
         Thread.currentThread().interrupt();
         try {
             assertThat(submitter().submit(ORDER, ACCOUNT_REF, "계좌").outcome()).isEqualTo(Outcome.REJECTED);

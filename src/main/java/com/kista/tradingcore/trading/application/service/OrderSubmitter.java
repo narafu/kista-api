@@ -9,7 +9,7 @@ import com.kista.tradingcore.broker.domain.model.CancelOutcome;
 import com.kista.tradingcore.broker.domain.model.OrderInstruction;
 import com.kista.tradingcore.broker.domain.model.OrderResult;
 import com.kista.tradingcore.trading.application.event.TradingErrorEvent;
-import com.kista.tradingcore.trading.application.port.output.OrderPort;
+import com.kista.tradingcore.trading.adapter.out.persistence.OrderStore;
 import com.kista.tradingcore.trading.domain.model.Order;
 import com.kista.tradingcore.trading.domain.model.OrderStateConflictException;
 import lombok.RequiredArgsConstructor;
@@ -31,14 +31,14 @@ class OrderSubmitter {
     // 접수 결과 — externalOrderId는 PLACED일 때만
     record Submission(Outcome outcome, String externalOrderId) {}
 
-    private final OrderPort orderPort;
+    private final OrderStore orderStore;
     private final BrokerOrderCorrectionPort brokerOrderCorrectionPort;
     private final ApplicationEventPublisher eventPublisher;
 
     Submission submit(Order order, BrokerAccountRef account, String accountLabel) {
         // 선점 — 그 사이 취소·삭제·재캡 취소됐으면 HTTP를 보내지 않는다
         try {
-            orderPort.markSubmitting(order.id());
+            orderStore.markSubmitting(order.id());
         } catch (OrderStateConflictException e) {
             log.info("[orderId={}] [accountId={}] 접수 직전 주문이 취소·정리됨 — 접수 생략", order.id(), order.accountId());
             return new Submission(Outcome.SKIPPED, null);
@@ -105,7 +105,7 @@ class OrderSubmitter {
                     .formatted(accountLabel, order.ticker(), order.direction(), order.id(), e.getMessage())));
         }
         try {
-            orderPort.markFailed(order.id());
+            orderStore.markFailed(order.id());
         } catch (OrderStateConflictException conflict) {
             log.info("[orderId={}] [accountId={}] 접수 실패 주문이 그 사이 정리됨 — FAILED 기록 생략", order.id(), order.accountId());
         } catch (Exception dbError) {
@@ -162,7 +162,7 @@ class OrderSubmitter {
     // 일시적 DB 오류 흡수 — 1초 후 1회 재시도, 2차 실패는 호출측으로 전파 (상태 경합은 재시도로 풀리지 않아 즉시 전파)
     private void markPlacedWithRetry(UUID orderId, String externalOrderId) {
         try {
-            orderPort.markPlaced(orderId, externalOrderId);
+            orderStore.markPlaced(orderId, externalOrderId);
         } catch (OrderStateConflictException conflict) {
             throw conflict;
         } catch (Exception first) {
@@ -172,7 +172,7 @@ class OrderSubmitter {
             } catch (InterruptedException _) {
                 Thread.currentThread().interrupt();
             }
-            orderPort.markPlaced(orderId, externalOrderId);
+            orderStore.markPlaced(orderId, externalOrderId);
         }
     }
 }

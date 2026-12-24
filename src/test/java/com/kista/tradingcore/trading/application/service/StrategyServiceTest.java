@@ -14,6 +14,10 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.*;
+import com.kista.tradingcore.trading.adapter.out.persistence.StrategyCycleStore;
+import com.kista.tradingcore.trading.adapter.out.persistence.TradingBatchRunStore;
+import com.kista.tradingcore.trading.adapter.out.persistence.DcaExecutionStore;
+import com.kista.tradingcore.trading.adapter.out.persistence.OrderStore;
 import com.kista.tradingcore.trading.application.service.kind.StrategyKinds;
 import com.kista.tradingcore.trading.application.service.kind.dca.DcaKind;
 import com.kista.tradingcore.trading.application.service.kind.infinite.InfiniteKind;
@@ -93,9 +97,8 @@ class StrategyServiceTest {
     @Mock StrategyVersionPort strategyVersionPort;
     @Mock StrategyInfiniteDetailPort strategyInfiniteDetailPort;
     @Mock StrategyVrDetailPort strategyVrDetailPort;       // VR 버전 상세 포트
-    @Mock StrategyCycleVrPort strategyCycleVrPort;         // VR 사이클 상세 포트
+    @Mock StrategyCycleStore strategyCycleStore;         // VR 사이클 상세 포트
     @Mock VrStrategyDetailService vrStrategyDetailService;      // trading 서비스 — buildSummary는 포뮬러를 담고 있어 테스트에서 재구현하지 않고 직접 모킹
-    @Mock StrategyCyclePort strategyCyclePort;
     @Mock CyclePositionPort cyclePositionPort;
     @Mock CyclePositionInfiniteDetailPort cyclePositionInfiniteDetailPort;
     @Mock AccountPort accountPort;
@@ -104,13 +107,12 @@ class StrategyServiceTest {
     @Mock MarketDataClient marketData;                      // 중간부터 시작 — 등록 시점 시장가(전일종가) 조회
     @Mock StrategyCreationPolicyPort strategyCreationPolicyPort; // 신규 전략 생성 설정 조회
     @Mock ApplicationEventPublisher eventPublisher;
-    @Mock OrderPort orderPort;                                   // 전략별 주문 내역 조회
+    @Mock OrderStore orderStore;                                   // 전략별 주문 내역 조회
     @Mock PrivacyTradePort privacyTradePort; // 시드 미리보기 PRIVACY 기준표
     @Mock StrategyDcaDetailPort dcaDetailPort;                   // DCA 버전 설정 포트
-    @Mock DcaExecutionPort dcaExecutionPort;                     // DCA 회차 이력 포트
+    @Mock DcaExecutionStore dcaExecutionStore;                     // DCA 회차 이력 포트
     @Mock MarketCalendarPort marketCalendarPort;                 // DCA 다음 실행일 계산용 캘린더
-    @Mock CycleCapitalEventPort cycleCapitalEventPort;           // 투자금 추가·인출 이력 존재 확인
-    @Mock TradingBatchRunPort batchRunPort;                      // 보관 전 당일 마감 반영 여부
+    @Mock TradingBatchRunStore batchRunStore;                      // 보관 전 당일 마감 반영 여부
     @Mock OrderCancelService orderCancelService;                 // 일시중지·삭제 전 미체결 주문 정리
 
     private StrategyService strategyService;
@@ -163,18 +165,17 @@ class StrategyServiceTest {
                 new InfiniteCycleOrderStrategy(null, null),
                 new PrivacyCycleOrderStrategy(null)));
         StrategyHistoryQueryService strategyHistoryQueryService = new StrategyHistoryQueryService(
-                accountPort, strategyPort, cyclePositionPort, orderPort, historyStrategies,
+                accountPort, strategyPort, cyclePositionPort, orderStore, historyStrategies,
                 privacyTradePort, marketData,
-                new UnassignedCashCalculator(strategyPort, strategyCyclePort, cyclePositionPort, marginPort), FIXED);
+                new UnassignedCashCalculator(strategyPort, strategyCycleStore, cyclePositionPort, marginPort), FIXED);
         StrategyKinds kinds = new StrategyKinds(List.of(
                 new InfiniteKind(cyclePositionPort, cyclePositionInfiniteDetailPort, strategyInfiniteDetailPort,
-                        orderPort, marketData, marketCalendarPort),
-                new VrKind(strategyCycleVrPort, strategyVrDetailPort, orderPort, cyclePositionPort,
-                        cycleCapitalEventPort, marketCalendarPort, strategyCyclePort, vrStrategyDetailService),
+                        orderStore, marketData, marketCalendarPort),
+                new VrKind(strategyCycleStore, strategyVrDetailPort, orderStore, cyclePositionPort, marketCalendarPort, vrStrategyDetailService),
                 new PrivacyKind(),
-                new DcaKind(dcaDetailPort, dcaExecutionPort, new DcaSummaryAssembler(marketCalendarPort), FIXED)));
+                new DcaKind(dcaDetailPort, dcaExecutionStore, new DcaSummaryAssembler(marketCalendarPort), FIXED)));
         StrategyDetailAssembler detailAssembler = new StrategyDetailAssembler(
-                strategyVersionPort, strategyCyclePort, cyclePositionPort, kinds);
+                strategyVersionPort, strategyCycleStore, cyclePositionPort, kinds);
         StrategyCreationService creationService = new StrategyCreationService(
                 strategyPort,
                 accountPort,
@@ -182,27 +183,27 @@ class StrategyServiceTest {
                 marketData,
                 strategyCreationPolicyPort,
                 kinds,
-                new StrategyCreationPersister(strategyPort, strategyVersionPort, strategyCyclePort, cyclePositionPort, kinds),
+                new StrategyCreationPersister(strategyPort, strategyVersionPort, strategyCycleStore, cyclePositionPort, kinds),
                 minSeedGuard,
                 detailAssembler, strategyHistoryQueryService, marketCalendarPort, FIXED);
         strategyService = new StrategyService(
                 strategyPort,
                 strategyVersionPort,
-                strategyCyclePort,
+                strategyCycleStore,
                 cyclePositionPort,
                 accountPort,
                 creationService,
                 detailAssembler,
                 strategyHistoryQueryService,
                 new CycleSnapshotCreator(
-                        strategyCyclePort, cyclePositionPort, strategyCycleVrPort, strategyVersionPort, vrStrategyDetailService, FIXED),
+                        strategyCycleStore, cyclePositionPort, strategyVersionPort, vrStrategyDetailService, FIXED),
                 orderCancelService,
                 eventPublisher,
                 new StrategyStateWriter(strategyPort),
-                orderPort, batchRunPort, minSeedGuard,
-                new StrategyUpdateWriter(strategyPort, accountPort, strategyCyclePort, cyclePositionPort, cycleCapitalEventPort,
-                        detailAssembler, eventPublisher, FIXED, batchRunPort, orderPort, marketCalendarPort,
-                        new StrategyLedgerBudget(cyclePositionPort, orderPort, batchRunPort, null)),
+                orderStore, batchRunStore, minSeedGuard,
+                new StrategyUpdateWriter(strategyPort, accountPort, strategyCycleStore, cyclePositionPort,
+                        detailAssembler, eventPublisher, FIXED, batchRunStore, orderStore, marketCalendarPort,
+                        new StrategyLedgerBudget(cyclePositionPort, orderStore, batchRunStore, null)),
                 budgetLock,
                 FIXED);
         lenient().when(orderCancelService.cancelOpenOrders(any(), any())).thenReturn(new CancelResult(0, 0));
@@ -228,10 +229,10 @@ class StrategyServiceTest {
                 .thenAnswer(invocation -> invocation.getArgument(0));
         lenient().when(cyclePositionInfiniteDetailPort.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
         lenient().when(strategyVrDetailPort.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
-        lenient().when(strategyCycleVrPort.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
+        lenient().when(strategyCycleStore.saveVrDetail(any())).thenAnswer(invocation -> invocation.getArgument(0));
 
         // vrStrategyDetailService(VrStrategyDetailService mock) — 순수 위임(포뮬러 없음) 4개 메서드는
-        // 기존 strategyVrDetailPort/strategyCycleVrPort mock으로 그대로 전달해 그 mock들을 검증하는
+        // 기존 strategyVrDetailPort/strategyCycleStore mock으로 그대로 전달해 그 mock들을 검증하는
         // 기존 테스트들(verify(strategyVrDetailPort)... 등)을 건드리지 않는다.
         // buildSummary()는 poolLimit 계산·null 처리 분기(실제 포뮬러)를 담고 있어
         // 여기서 재구현하지 않고 각 테스트가 필요할 때 직접 stub한다(미stub 시 기본값 null).
@@ -249,16 +250,16 @@ class StrategyServiceTest {
                 .thenAnswer(invocation -> {
                     BigDecimal initialValue = invocation.getArgument(1);
                     StrategyVrDetail vrDetail = invocation.getArgument(2);
-                    return strategyCycleVrPort.save(new StrategyCycleVrDetail(
+                    return strategyCycleStore.saveVrDetail(new StrategyCycleVrDetail(
                             invocation.getArgument(0), initialValue != null ? initialValue : BigDecimal.ZERO,
                             vrDetail.gradientAt(0), vrDetail.poolLimitRateAt(0), 0L));
                 });
         // 등록 응답은 조회 경로(toDetail)로 조립된다 — 직전에 저장된 값을 조회 포트가 그대로 돌려주도록 맞춘다
-        lenient().when(strategyCyclePort.findLatestByStrategyId(any()))
-                .thenAnswer(invocation -> lastSaved(strategyCyclePort, StrategyCycle.class));
+        lenient().when(strategyCycleStore.findLatestByStrategyId(any()))
+                .thenAnswer(invocation -> lastSaved(strategyCycleStore, StrategyCycle.class));
         lenient().when(cyclePositionPort.findLatestOneByStrategyId(any()))
                 .thenAnswer(invocation -> lastSaved(cyclePositionPort, CyclePosition.class));
-        lenient().when(strategyCyclePort.findLatestByStrategyIds(any())).thenAnswer(lastSavedPerId(strategyCyclePort, StrategyCycle.class));
+        lenient().when(strategyCycleStore.findLatestByStrategyIds(any())).thenAnswer(lastSavedPerId(strategyCycleStore, StrategyCycle.class));
         lenient().when(cyclePositionPort.findLatestByCycleIds(any())).thenAnswer(lastSavedPerId(cyclePositionPort, CyclePosition.class));
         lenient().when(cyclePositionPort.findFirstByCycleIds(any())).thenAnswer(lastSavedPerId(cyclePositionPort, CyclePosition.class));
         lenient().when(strategyVersionPort.findActiveByStrategyIds(any())).thenAnswer(invocation -> perId(invocation.getArgument(0),
@@ -266,10 +267,10 @@ class StrategyServiceTest {
         lenient().when(strategyInfiniteDetailPort.findByStrategyVersionIds(any()))
                 .thenAnswer(lastSavedPerId(strategyInfiniteDetailPort, StrategyInfiniteDetail.class));
         lenient().when(strategyVrDetailPort.findByStrategyVersionIds(any())).thenAnswer(lastSavedPerId(strategyVrDetailPort, StrategyVrDetail.class));
-        lenient().when(strategyCycleVrPort.findByCycleIds(any())).thenAnswer(lastSavedPerId(strategyCycleVrPort, StrategyCycleVrDetail.class));
+        lenient().when(strategyCycleStore.findVrDetails(any())).thenAnswer(lastSavedPerId(strategyCycleStore, StrategyCycleVrDetail.class));
         lenient().when(dcaDetailPort.findActiveByStrategyIds(any()))
                 .thenAnswer(invocation -> perId(invocation.getArgument(0), mockingDetails(dcaDetailPort).getInvocations().stream()
-                        .filter(i -> i.getMethod().getName().equals("save") && i.getArguments().length == 2
+                        .filter(i -> i.getMethod().getName().startsWith("save") && i.getArguments().length == 2
                                 && i.getArgument(1) instanceof DcaStrategyConfig)
                         .reduce((first, second) -> second).map(i -> (DcaStrategyConfig) i.getArgument(1))));
     }
@@ -300,7 +301,7 @@ class StrategyServiceTest {
     // mock의 save(...)에 마지막으로 넘어간 type 인자 — 조회 포트 스텁이 "방금 저장된 값"을 돌려주는 용도
     private static <T> Optional<T> lastSaved(Object mock, Class<T> type) {
         return mockingDetails(mock).getInvocations().stream()
-                .filter(i -> i.getMethod().getName().equals("save") && i.getArguments().length == 1 && type.isInstance(i.getArgument(0)))
+                .filter(i -> i.getMethod().getName().startsWith("save") && i.getArguments().length == 1 && type.isInstance(i.getArgument(0)))
                 .reduce((first, second) -> second).map(i -> type.cast(i.getArgument(0)));
     }
 
@@ -370,7 +371,7 @@ class StrategyServiceTest {
         when(tradingUserProfilePort.findByUserId(USER_ID)).thenReturn(Optional.of(activeUserProfile()));
         when(strategyPort.save(any())).thenReturn(saved);
         // 저장 인자(특히 startDate)를 그대로 반영 — 고정값 반환 시 scheduledStartDate 검증이 무의미해짐
-        when(strategyCyclePort.save(any())).thenAnswer(invocation -> {
+        when(strategyCycleStore.save(any())).thenAnswer(invocation -> {
             StrategyCycle arg = invocation.getArgument(0);
             return aStrategyCycle()
                     .id(cycleId)
@@ -522,7 +523,7 @@ class StrategyServiceTest {
         lenient().when(accountPort.requireOwnedAccount(ACCOUNT_ID, USER_ID)).thenReturn(account);
         lenient().when(strategyPort.findByAccountIds(List.of(ACCOUNT_ID))).thenReturn(Map.of(ACCOUNT_ID, List.of(active, archived)));
         lenient().when(strategyPort.findByAccountId(ACCOUNT_ID)).thenReturn(List.of(active, archived));
-        lenient().when(strategyCyclePort.findLatestByStrategyIds(any())).thenReturn(Map.of());
+        lenient().when(strategyCycleStore.findLatestByStrategyIds(any())).thenReturn(Map.of());
     }
 
     private static Strategy archivedWithNewId() {
@@ -631,9 +632,9 @@ class StrategyServiceTest {
     void archive_rejects_when_today_orders_not_reported() {
         stubArchivable(PAUSED_STRATEGY);
         when(cyclePositionPort.findLatestOneByStrategyId(STRATEGY_ID)).thenReturn(Optional.empty());
-        when(orderPort.findByStrategyId(STRATEGY_ID, LocalDate.now(FIXED), LocalDate.now(FIXED)))
+        when(orderStore.findByStrategyId(STRATEGY_ID, LocalDate.now(FIXED), LocalDate.now(FIXED)))
                 .thenReturn(List.of(todayOrder("ODNO1", "LOC_BUY")));
-        when(batchRunPort.isReported(LocalDate.now(FIXED), STRATEGY_ID)).thenReturn(false);
+        when(batchRunStore.isReported(LocalDate.now(FIXED), STRATEGY_ID)).thenReturn(false);
 
         assertThatThrownBy(() -> strategyService.archive(STRATEGY_ID, USER_ID))
                 .isInstanceOf(IllegalStateException.class)
@@ -647,9 +648,9 @@ class StrategyServiceTest {
         LocalDate nextDate = LocalDate.of(2026, 1, 7);
         stubArchivable(PAUSED_STRATEGY);
         when(cyclePositionPort.findLatestOneByStrategyId(STRATEGY_ID)).thenReturn(Optional.empty());
-        lenient().when(orderPort.findByStrategyId(STRATEGY_ID, LocalDate.now(FIXED), LocalDate.now(FIXED))).thenReturn(List.of()); // 오늘 날짜 주문 없음
-        when(orderPort.findByStrategyId(STRATEGY_ID, nextDate, nextDate)).thenReturn(List.of(todayOrder("ODNO1", "LOC_BUY")));
-        when(batchRunPort.isReported(nextDate, STRATEGY_ID)).thenReturn(false);
+        lenient().when(orderStore.findByStrategyId(STRATEGY_ID, LocalDate.now(FIXED), LocalDate.now(FIXED))).thenReturn(List.of()); // 오늘 날짜 주문 없음
+        when(orderStore.findByStrategyId(STRATEGY_ID, nextDate, nextDate)).thenReturn(List.of(todayOrder("ODNO1", "LOC_BUY")));
+        when(batchRunStore.isReported(nextDate, STRATEGY_ID)).thenReturn(false);
 
         assertThatThrownBy(() -> strategyService.archive(STRATEGY_ID, USER_ID))
                 .isInstanceOf(IllegalStateException.class)
@@ -664,10 +665,10 @@ class StrategyServiceTest {
         stubArchivable(PAUSED_STRATEGY);
         when(cyclePositionPort.findLatestOneByStrategyId(STRATEGY_ID)).thenReturn(Optional.empty());
         // 첫 점검(보관 전)엔 없고 취소 뒤 재점검에서 접수 주문이 보인다
-        lenient().when(orderPort.findByStrategyId(STRATEGY_ID, LocalDate.now(FIXED), LocalDate.now(FIXED))).thenReturn(List.of()); // 오늘 날짜 주문 없음
-        when(orderPort.findByStrategyId(STRATEGY_ID, nextDate, nextDate))
+        lenient().when(orderStore.findByStrategyId(STRATEGY_ID, LocalDate.now(FIXED), LocalDate.now(FIXED))).thenReturn(List.of()); // 오늘 날짜 주문 없음
+        when(orderStore.findByStrategyId(STRATEGY_ID, nextDate, nextDate))
                 .thenReturn(List.of()).thenReturn(List.of(todayOrder("ODNO1", "LOC_BUY")));
-        when(batchRunPort.isReported(nextDate, STRATEGY_ID)).thenReturn(false);
+        when(batchRunStore.isReported(nextDate, STRATEGY_ID)).thenReturn(false);
 
         assertThatThrownBy(() -> strategyService.archive(STRATEGY_ID, USER_ID))
                 .isInstanceOf(IllegalStateException.class)
@@ -680,9 +681,9 @@ class StrategyServiceTest {
     void archive_allows_when_today_orders_already_reported() {
         stubArchivable(PAUSED_STRATEGY);
         when(cyclePositionPort.findLatestOneByStrategyId(STRATEGY_ID)).thenReturn(Optional.empty());
-        when(orderPort.findByStrategyId(STRATEGY_ID, LocalDate.now(FIXED), LocalDate.now(FIXED)))
+        when(orderStore.findByStrategyId(STRATEGY_ID, LocalDate.now(FIXED), LocalDate.now(FIXED)))
                 .thenReturn(List.of(todayOrder("ODNO1", "LOC_BUY")));
-        when(batchRunPort.isReported(LocalDate.now(FIXED), STRATEGY_ID)).thenReturn(true);
+        when(batchRunStore.isReported(LocalDate.now(FIXED), STRATEGY_ID)).thenReturn(true);
 
         strategyService.archive(STRATEGY_ID, USER_ID);
 
@@ -800,9 +801,9 @@ class StrategyServiceTest {
 
         when(strategyPort.findByIdOrThrow(STRATEGY_ID)).thenReturn(PAUSED_STRATEGY);
         when(accountPort.requireOwnedAccount(ACCOUNT_ID, USER_ID)).thenReturn(ownerAccount());
-        when(strategyCyclePort.findLatestByStrategyId(STRATEGY_ID)).thenReturn(Optional.of(endedCycle));
+        when(strategyCycleStore.findLatestByStrategyId(STRATEGY_ID)).thenReturn(Optional.of(endedCycle));
         when(cyclePositionPort.findLatestOneByStrategyId(STRATEGY_ID)).thenReturn(Optional.of(lastPosition));
-        when(strategyCyclePort.save(any(StrategyCycle.class)))
+        when(strategyCycleStore.save(any(StrategyCycle.class)))
                 .thenAnswer(invocation -> {
                     StrategyCycle c = invocation.getArgument(0);
                     return aStrategyCycle()
@@ -818,7 +819,7 @@ class StrategyServiceTest {
         strategyService.resume(STRATEGY_ID, USER_ID);
 
         ArgumentCaptor<StrategyCycle> cycleCaptor = ArgumentCaptor.forClass(StrategyCycle.class);
-        verify(strategyCyclePort).save(cycleCaptor.capture());
+        verify(strategyCycleStore).save(cycleCaptor.capture());
         assertThat(cycleCaptor.getValue().startAmount()).isEqualByComparingTo("874.50");
         verify(cyclePositionPort).save(argThat(p ->
                 p.deposit().compareTo(new BigDecimal("874.50")) == 0 && p.holdings().signum() == 0));
@@ -841,12 +842,12 @@ class StrategyServiceTest {
         stubEndedCycleResume(endAmount, "60.00");
         when(strategyPort.findByIdOrThrow(STRATEGY_ID))
                 .thenReturn(PAUSED_STRATEGY.withCycleRestart(new CycleRestartPolicy(autoStart, reinvestPercent)));
-        when(strategyCyclePort.save(any(StrategyCycle.class))).thenAnswer(i -> i.getArgument(0));
+        when(strategyCycleStore.save(any(StrategyCycle.class))).thenAnswer(i -> i.getArgument(0));
 
         strategyService.resume(STRATEGY_ID, USER_ID);
 
         ArgumentCaptor<StrategyCycle> cycleCaptor = ArgumentCaptor.forClass(StrategyCycle.class);
-        verify(strategyCyclePort).save(cycleCaptor.capture());
+        verify(strategyCycleStore).save(cycleCaptor.capture());
         assertThat(cycleCaptor.getValue().startAmount()).isEqualByComparingTo(expectedSeed);
     }
 
@@ -855,12 +856,12 @@ class StrategyServiceTest {
     void resume_maintain_zeroStartAmount_reopensWithWholeLedger() {
         stubEndedCycleResume("0.00", "1200", "60.00");
         when(strategyPort.findByIdOrThrow(STRATEGY_ID)).thenReturn(PAUSED_STRATEGY.withCycleRestart(TradingFixtures.REINVEST_NONE));
-        when(strategyCyclePort.save(any(StrategyCycle.class))).thenAnswer(i -> i.getArgument(0));
+        when(strategyCycleStore.save(any(StrategyCycle.class))).thenAnswer(i -> i.getArgument(0));
 
         strategyService.resume(STRATEGY_ID, USER_ID);
 
         ArgumentCaptor<StrategyCycle> cycleCaptor = ArgumentCaptor.forClass(StrategyCycle.class);
-        verify(strategyCyclePort).save(cycleCaptor.capture());
+        verify(strategyCycleStore).save(cycleCaptor.capture());
         assertThat(cycleCaptor.getValue().startAmount()).isEqualByComparingTo("1200");
     }
 
@@ -873,7 +874,7 @@ class StrategyServiceTest {
         assertThatThrownBy(() -> strategyService.resume(STRATEGY_ID, USER_ID))
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessageStartingWith("남은 원장($1,000.00)이 1주 가격($1,100.00)보다 작아");
-        verify(strategyCyclePort, never()).save(any());
+        verify(strategyCycleStore, never()).save(any());
         verify(strategyPort, never()).save(any());
     }
 
@@ -896,7 +897,7 @@ class StrategyServiceTest {
                 closingPrice == null ? null : new BigDecimal(closingPrice));
         when(strategyPort.findByIdOrThrow(STRATEGY_ID)).thenReturn(PAUSED_STRATEGY);
         when(accountPort.requireOwnedAccount(ACCOUNT_ID, USER_ID)).thenReturn(ownerAccount());
-        when(strategyCyclePort.findLatestByStrategyId(STRATEGY_ID)).thenReturn(Optional.of(endedCycle));
+        when(strategyCycleStore.findLatestByStrategyId(STRATEGY_ID)).thenReturn(Optional.of(endedCycle));
         when(cyclePositionPort.findLatestOneByStrategyId(STRATEGY_ID)).thenReturn(Optional.of(lastPosition));
     }
 
@@ -908,7 +909,7 @@ class StrategyServiceTest {
         assertThatThrownBy(() -> strategyService.resume(STRATEGY_ID, USER_ID))
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessage("남은 원장($12.34)이 1주 가격($60.00)보다 작아 재개할 수 없습니다. 전략을 삭제한 뒤 충분한 투자금으로 다시 등록해야 합니다.");
-        verify(strategyCyclePort, never()).save(any());
+        verify(strategyCycleStore, never()).save(any());
         verify(cyclePositionPort, never()).save(any());
         verify(strategyPort, never()).save(any());
     }
@@ -917,11 +918,11 @@ class StrategyServiceTest {
     @DisplayName("resume() — 종가 정보가 없으면 기존대로 재오픈하고 ACTIVE로 저장한다")
     void resume_reopens_when_closing_price_missing() {
         stubEndedCycleResume("12.34", null);
-        when(strategyCyclePort.save(any(StrategyCycle.class))).thenAnswer(i -> i.getArgument(0));
+        when(strategyCycleStore.save(any(StrategyCycle.class))).thenAnswer(i -> i.getArgument(0));
 
         strategyService.resume(STRATEGY_ID, USER_ID);
 
-        verify(strategyCyclePort).save(any(StrategyCycle.class));
+        verify(strategyCycleStore).save(any(StrategyCycle.class));
         verify(strategyPort).updateStatusUnlessArchived(STRATEGY_ID, StrategyStatus.ACTIVE);
     }
 
@@ -930,11 +931,11 @@ class StrategyServiceTest {
     void resume_does_not_reopen_cycle_when_still_open() {
         when(strategyPort.findByIdOrThrow(STRATEGY_ID)).thenReturn(PAUSED_STRATEGY);
         when(accountPort.requireOwnedAccount(ACCOUNT_ID, USER_ID)).thenReturn(ownerAccount());
-        when(strategyCyclePort.findLatestByStrategyId(STRATEGY_ID)).thenReturn(Optional.of(CYCLE)); // endDate=null
+        when(strategyCycleStore.findLatestByStrategyId(STRATEGY_ID)).thenReturn(Optional.of(CYCLE)); // endDate=null
 
         strategyService.resume(STRATEGY_ID, USER_ID);
 
-        verify(strategyCyclePort, never()).save(any());
+        verify(strategyCycleStore, never()).save(any());
         verify(cyclePositionPort, never()).save(any());
         verify(strategyPort).updateStatusUnlessArchived(STRATEGY_ID, StrategyStatus.ACTIVE);
     }
@@ -1004,7 +1005,7 @@ class StrategyServiceTest {
         when(strategyPort.findByIdOrThrow(STRATEGY_ID)).thenReturn(ACTIVE_STRATEGY);
         when(accountPort.requireOwnedAccount(ACCOUNT_ID, USER_ID)).thenReturn(ownerAccount());
         when(strategyPort.updateCycleRestartUnlessArchived(STRATEGY_ID, TradingFixtures.REINVEST_NONE)).thenReturn(true);
-        when(strategyCyclePort.findLatestByStrategyIds(List.of(STRATEGY_ID))).thenReturn(Map.of(STRATEGY_ID, CYCLE));
+        when(strategyCycleStore.findLatestByStrategyIds(List.of(STRATEGY_ID))).thenReturn(Map.of(STRATEGY_ID, CYCLE));
 
         StrategyDetail result = strategyService.update(STRATEGY_ID, USER_ID,
                 new UpdateStrategyCommand(new CycleRestartInput(true, 0), null));
@@ -1013,7 +1014,7 @@ class StrategyServiceTest {
         assertThat(result.initialDeposit()).isEqualTo(new BigDecimal("1000.00"));
         // 전체 save가 아니라 정책 컬럼만 조건부 갱신한다(오래된 스냅샷이 status를 덮지 않게)
         verify(strategyPort, never()).save(any());
-        verify(strategyCyclePort, never()).updateStartAmount(any(), any());
+        verify(strategyCycleStore, never()).updateStartAmount(any(), any());
         verify(cyclePositionPort, never()).updateBalance(any(), any());
         verify(eventPublisher, never()).publishEvent(any(Object.class));
     }
@@ -1025,7 +1026,7 @@ class StrategyServiceTest {
         when(strategyPort.findByIdOrThrow(STRATEGY_ID)).thenReturn(ACTIVE_STRATEGY.withCycleRestart(CycleRestartPolicy.REINVEST_ALL));
         when(accountPort.requireOwnedAccount(ACCOUNT_ID, USER_ID)).thenReturn(ownerAccount());
         when(strategyPort.updateCycleRestartUnlessArchived(STRATEGY_ID, expected)).thenReturn(true);
-        when(strategyCyclePort.findLatestByStrategyIds(List.of(STRATEGY_ID))).thenReturn(Map.of(STRATEGY_ID, CYCLE));
+        when(strategyCycleStore.findLatestByStrategyIds(List.of(STRATEGY_ID))).thenReturn(Map.of(STRATEGY_ID, CYCLE));
 
         StrategyDetail result = strategyService.update(STRATEGY_ID, USER_ID,
                 new UpdateStrategyCommand(new CycleRestartInput(false, 0), null));
@@ -1042,7 +1043,7 @@ class StrategyServiceTest {
         when(strategyPort.findByIdOrThrow(STRATEGY_ID)).thenReturn(current);
         when(accountPort.requireOwnedAccount(ACCOUNT_ID, USER_ID)).thenReturn(ownerAccount());
         when(strategyPort.updateCycleRestartUnlessArchived(STRATEGY_ID, expected)).thenReturn(true);
-        when(strategyCyclePort.findLatestByStrategyIds(List.of(STRATEGY_ID))).thenReturn(Map.of(STRATEGY_ID, CYCLE));
+        when(strategyCycleStore.findLatestByStrategyIds(List.of(STRATEGY_ID))).thenReturn(Map.of(STRATEGY_ID, CYCLE));
 
         StrategyDetail result = strategyService.update(STRATEGY_ID, USER_ID,
                 new UpdateStrategyCommand(new CycleRestartInput(null, 50), null));
@@ -1090,14 +1091,14 @@ class StrategyServiceTest {
 
         when(strategyPort.findByIdOrThrow(STRATEGY_ID)).thenReturn(ACTIVE_STRATEGY);
         when(accountPort.requireOwnedAccount(ACCOUNT_ID, USER_ID)).thenReturn(ownerAccount());
-        when(strategyCyclePort.requireLatestByStrategyId(STRATEGY_ID)).thenReturn(CYCLE);
+        when(strategyCycleStore.requireLatestByStrategyId(STRATEGY_ID)).thenReturn(CYCLE);
         when(cyclePositionPort.findLatestOne(CYCLE_ID)).thenReturn(Optional.of(latest));
 
         assertThatThrownBy(() -> strategyService.update(STRATEGY_ID, USER_ID,
                 new UpdateStrategyCommand(null, new BigDecimal("5000"))))
                 .isInstanceOf(IllegalArgumentException.class);
 
-        verify(strategyCyclePort, never()).updateStartAmount(any(), any());
+        verify(strategyCycleStore, never()).updateStartAmount(any(), any());
         verify(cyclePositionPort, never()).updateBalance(any(), any());
     }
 
@@ -1111,7 +1112,7 @@ class StrategyServiceTest {
                 .build();
         when(strategyPort.findByIdOrThrow(STRATEGY_ID)).thenReturn(ACTIVE_STRATEGY);
         when(accountPort.requireOwnedAccount(ACCOUNT_ID, USER_ID)).thenReturn(ownerAccount());
-        lenient().when(strategyCyclePort.requireLatestByStrategyId(STRATEGY_ID)).thenReturn(cycle);
+        lenient().when(strategyCycleStore.requireLatestByStrategyId(STRATEGY_ID)).thenReturn(cycle);
         lenient().when(cyclePositionPort.findLatestOne(CYCLE_ID)).thenReturn(Optional.of(latest));
         return latest;
     }
@@ -1123,11 +1124,11 @@ class StrategyServiceTest {
 
         strategyService.update(STRATEGY_ID, USER_ID, new UpdateStrategyCommand(null, new BigDecimal("3000")));
 
-        verify(strategyCyclePort).lockForUpdate(CYCLE_ID);
-        verify(strategyCyclePort).updateStartAmount(CYCLE_ID, new BigDecimal("3000"));
+        verify(strategyCycleStore).lockForUpdate(CYCLE_ID);
+        verify(strategyCycleStore).updateStartAmount(CYCLE_ID, new BigDecimal("3000"));
         verify(cyclePositionPort).updateBalance(latest.id(), latest.toBalance().withDeposit(new BigDecimal("3000")));
         ArgumentCaptor<CycleCapitalEvent> event = ArgumentCaptor.forClass(CycleCapitalEvent.class);
-        verify(cycleCapitalEventPort).save(event.capture());
+        verify(strategyCycleStore).saveCapitalEvent(event.capture());
         assertThat(event.getValue().kind()).isEqualTo(CycleCapitalEvent.Kind.RESET);
         assertThat(event.getValue().cyclePositionId()).isEqualTo(latest.id());
         assertThat(event.getValue().strategyCycleId()).isEqualTo(CYCLE_ID);
@@ -1144,7 +1145,7 @@ class StrategyServiceTest {
         Order buy = anOrder().accountId(ACCOUNT_ID).strategyCycleId(CYCLE_ID).direction(OrderDirection.BUY)
                 .quantity(BigDecimal.valueOf(3)).price(new BigDecimal("200.00")).build();
         LocalDate today = LocalDate.now(FIXED);
-        when(orderPort.findPlannedOrPlacedByCycleAndDate(eq(CYCLE_ID), any()))
+        when(orderStore.findPlannedOrPlacedByCycleAndDate(eq(CYCLE_ID), any()))
                 .thenAnswer(i -> today.equals(i.getArgument(1)) ? List.of(buy) : List.of());
 
         assertThatThrownBy(() -> strategyService.update(STRATEGY_ID, USER_ID, new UpdateStrategyCommand(null, new BigDecimal("599.99"))))
@@ -1152,7 +1153,7 @@ class StrategyServiceTest {
         verify(cyclePositionPort, never()).updateBalance(any(), any());
 
         strategyService.update(STRATEGY_ID, USER_ID, new UpdateStrategyCommand(null, new BigDecimal("600.00")));
-        verify(strategyCyclePort).updateStartAmount(CYCLE_ID, new BigDecimal("600.00"));
+        verify(strategyCycleStore).updateStartAmount(CYCLE_ID, new BigDecimal("600.00"));
     }
 
     @Test
@@ -1161,11 +1162,11 @@ class StrategyServiceTest {
         stubSeedUpdate(CYCLE); // 예수금 1000
         Order buy = anOrder().accountId(ACCOUNT_ID).strategyCycleId(CYCLE_ID).direction(OrderDirection.BUY)
                 .quantity(BigDecimal.valueOf(6)).price(new BigDecimal("200.00")).build(); // 약정 1200
-        lenient().when(orderPort.findPlannedOrPlacedByCycleAndDate(eq(CYCLE_ID), any())).thenReturn(List.of(buy));
+        lenient().when(orderStore.findPlannedOrPlacedByCycleAndDate(eq(CYCLE_ID), any())).thenReturn(List.of(buy));
 
         strategyService.update(STRATEGY_ID, USER_ID, new UpdateStrategyCommand(null, new BigDecimal("1100")));
 
-        verify(strategyCyclePort).updateStartAmount(CYCLE_ID, new BigDecimal("1100"));
+        verify(strategyCycleStore).updateStartAmount(CYCLE_ID, new BigDecimal("1100"));
     }
 
     @Test
@@ -1183,7 +1184,7 @@ class StrategyServiceTest {
         });
         request.join(java.time.Duration.ofSeconds(5));
 
-        verify(strategyCyclePort).updateStartAmount(CYCLE_ID, new BigDecimal("500"));
+        verify(strategyCycleStore).updateStartAmount(CYCLE_ID, new BigDecimal("500"));
     }
 
     @Test
@@ -1193,9 +1194,9 @@ class StrategyServiceTest {
 
         strategyService.update(STRATEGY_ID, USER_ID, new UpdateStrategyCommand(null, new BigDecimal("500")));
 
-        verify(strategyCyclePort).updateStartAmount(CYCLE_ID, new BigDecimal("500"));
+        verify(strategyCycleStore).updateStartAmount(CYCLE_ID, new BigDecimal("500"));
         ArgumentCaptor<CycleCapitalEvent> event = ArgumentCaptor.forClass(CycleCapitalEvent.class);
-        verify(cycleCapitalEventPort).save(event.capture());
+        verify(strategyCycleStore).saveCapitalEvent(event.capture());
         assertThat(event.getValue().principalDelta()).isEqualByComparingTo("-500");
     }
 
@@ -1218,9 +1219,9 @@ class StrategyServiceTest {
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessage("종료된 사이클은 예수금을 수정할 수 없습니다. 재개한 뒤 수정해야 합니다.");
 
-        verify(strategyCyclePort, never()).updateStartAmount(any(), any());
+        verify(strategyCycleStore, never()).updateStartAmount(any(), any());
         verify(cyclePositionPort, never()).updateBalance(any(), any());
-        verify(cycleCapitalEventPort, never()).save(any());
+        verify(strategyCycleStore, never()).saveCapitalEvent(any());
     }
 
     @Test
@@ -1228,16 +1229,16 @@ class StrategyServiceTest {
     void update_seed_reportWindow_rejected() {
         stubSeedUpdate(CYCLE);
         LocalDate today = LocalDate.now(FIXED);
-        when(orderPort.findByStrategyId(STRATEGY_ID, today, today)).thenReturn(List.of(todayOrder("ODNO1", "LOC_BUY")));
-        when(batchRunPort.isReported(today, STRATEGY_ID)).thenReturn(false);
+        when(orderStore.findByStrategyId(STRATEGY_ID, today, today)).thenReturn(List.of(todayOrder("ODNO1", "LOC_BUY")));
+        when(batchRunStore.isReported(today, STRATEGY_ID)).thenReturn(false);
 
         assertThatThrownBy(() -> strategyService.update(STRATEGY_ID, USER_ID,
                 new UpdateStrategyCommand(null, new BigDecimal("3000"))))
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessage("마감 리포트가 끝나기 전에는 예수금을 수정할 수 없습니다.");
 
-        verify(strategyCyclePort, never()).updateStartAmount(any(), any());
-        verify(cycleCapitalEventPort, never()).save(any());
+        verify(strategyCycleStore, never()).updateStartAmount(any(), any());
+        verify(strategyCycleStore, never()).saveCapitalEvent(any());
     }
 
     @Test
@@ -1247,7 +1248,7 @@ class StrategyServiceTest {
 
         strategyService.update(STRATEGY_ID, USER_ID, new UpdateStrategyCommand(null, new BigDecimal("1000")));
 
-        verify(cycleCapitalEventPort, never()).save(any());
+        verify(strategyCycleStore, never()).saveCapitalEvent(any());
     }
 
     @Test
@@ -1260,7 +1261,7 @@ class StrategyServiceTest {
                 new UpdateStrategyCommand(null, BigDecimal.ZERO)))
                 .isInstanceOf(IllegalArgumentException.class);
 
-        verify(strategyCyclePort, never()).updateStartAmount(any(), any());
+        verify(strategyCycleStore, never()).updateStartAmount(any(), any());
         verify(cyclePositionPort, never()).save(any());
     }
 
@@ -1280,7 +1281,7 @@ class StrategyServiceTest {
                 .build();
         when(strategyPort.findByIdOrThrow(STRATEGY_ID)).thenReturn(vrStrategy);
         when(accountPort.requireOwnedAccount(ACCOUNT_ID, USER_ID)).thenReturn(ownerAccount());
-        lenient().when(strategyCyclePort.findLatestByStrategyId(STRATEGY_ID)).thenReturn(Optional.of(CYCLE));
+        lenient().when(strategyCycleStore.findLatestByStrategyId(STRATEGY_ID)).thenReturn(Optional.of(CYCLE));
         lenient().when(cyclePositionPort.findLatestOneByStrategyId(STRATEGY_ID)).thenReturn(Optional.of(opening));
 
         assertThatThrownBy(() -> strategyService.update(
@@ -1289,7 +1290,7 @@ class StrategyServiceTest {
                 .hasMessageContaining("VR 재설정");
 
         verify(strategyPort, never()).save(any());
-        verify(strategyCyclePort, never()).updateStartAmount(any(), any());
+        verify(strategyCycleStore, never()).updateStartAmount(any(), any());
         verify(cyclePositionPort, never()).updateBalance(any(), any());
     }
 
@@ -1347,7 +1348,7 @@ class StrategyServiceTest {
         assertThatThrownBy(() -> strategyService.update(STRATEGY_ID, USER_ID, new UpdateStrategyCommand(null, new BigDecimal("3000"))))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessage("DCA 전략의 예수금은 일반 수정으로 변경할 수 없습니다. 투자금 추가·인출을 이용해야 합니다.");
-        verify(strategyCyclePort, never()).updateStartAmount(any(), any());
+        verify(strategyCycleStore, never()).updateStartAmount(any(), any());
     }
 
     @Test
@@ -1397,7 +1398,7 @@ class StrategyServiceTest {
         when(accountPort.findByUserId(USER_ID)).thenReturn(List.of(accountA, accountB));
         when(strategyPort.findByAccountIds(List.of(accountAId, accountBId)))
                 .thenReturn(Map.of(accountAId, List.of(strategyA), accountBId, List.of(strategyB)));
-        when(strategyCyclePort.findLatestByStrategyIds(List.of(strategyAId, strategyBId)))
+        when(strategyCycleStore.findLatestByStrategyIds(List.of(strategyAId, strategyBId)))
                 .thenReturn(Map.of(strategyAId, CYCLE, strategyBId, CYCLE));
 
         List<StrategyDetail> result = strategyService.listByUserId(USER_ID, false);
@@ -1763,7 +1764,7 @@ class StrategyServiceTest {
     void update_doesNotLoadCreationSettings() {
         when(strategyPort.findByIdOrThrow(STRATEGY_ID)).thenReturn(ACTIVE_STRATEGY);
         when(accountPort.requireOwnedAccount(ACCOUNT_ID, USER_ID)).thenReturn(ownerAccount());
-        when(strategyCyclePort.findLatestByStrategyIds(List.of(STRATEGY_ID))).thenReturn(Map.of(STRATEGY_ID, CYCLE));
+        when(strategyCycleStore.findLatestByStrategyIds(List.of(STRATEGY_ID))).thenReturn(Map.of(STRATEGY_ID, CYCLE));
 
         strategyService.update(STRATEGY_ID, USER_ID, new UpdateStrategyCommand(null, null));
 
@@ -1827,16 +1828,16 @@ class StrategyServiceTest {
         when(accountPort.requireOwnedAccount(ACCOUNT_ID, USER_ID)).thenReturn(account);
         when(tradingUserProfilePort.findByUserId(USER_ID)).thenReturn(Optional.of(activeUserProfile()));
         when(strategyPort.save(any(Strategy.class))).thenReturn(savedVrStrategy);
-        when(strategyCyclePort.save(any(StrategyCycle.class))).thenReturn(savedCycle);
+        when(strategyCycleStore.save(any(StrategyCycle.class))).thenReturn(savedCycle);
         when(cyclePositionPort.save(any(CyclePosition.class))).thenReturn(savedPosition);
-        when(strategyCycleVrPort.save(any(StrategyCycleVrDetail.class)))
+        when(strategyCycleStore.saveVrDetail(any(StrategyCycleVrDetail.class)))
                 .thenAnswer(invocation -> invocation.getArgument(0));
 
         strategyService.register(USER_ID, ACCOUNT_ID, cmd);
 
         // holdings=0이라 실제 포지션·startAmount는 그대로 0이지만, V값 저장은 override(5000)를 사용한다
-        verify(strategyCycleVrPort).save(argThat(cv -> cv.value().compareTo(new BigDecimal("5000")) == 0));
-        verify(strategyCyclePort).save(argThat(c -> c.startAmount().signum() == 0));
+        verify(strategyCycleStore).saveVrDetail(argThat(cv -> cv.value().compareTo(new BigDecimal("5000")) == 0));
+        verify(strategyCycleStore).save(argThat(c -> c.startAmount().signum() == 0));
         verifyNoInteractions(marketData);
     }
 
@@ -1857,21 +1858,21 @@ class StrategyServiceTest {
         when(tradingUserProfilePort.findByUserId(USER_ID)).thenReturn(Optional.of(activeUserProfile()));
         when(marketData.requireLatestClose(StrategyTicker.TQQQ)).thenReturn(new BigDecimal("50.00"));
         when(strategyPort.save(any(Strategy.class))).thenReturn(savedVrStrategy);
-        when(strategyCyclePort.save(any(StrategyCycle.class)))
+        when(strategyCycleStore.save(any(StrategyCycle.class)))
                 .thenAnswer(invocation -> invocation.getArgument(0));
         when(cyclePositionPort.save(any(CyclePosition.class)))
                 .thenAnswer(invocation -> invocation.getArgument(0));
-        when(strategyCycleVrPort.save(any(StrategyCycleVrDetail.class)))
+        when(strategyCycleStore.saveVrDetail(any(StrategyCycleVrDetail.class)))
                 .thenAnswer(invocation -> invocation.getArgument(0));
 
         strategyService.register(USER_ID, ACCOUNT_ID, cmd);
 
         // V값은 override(99999) 저장
-        verify(strategyCycleVrPort).save(argThat(cv -> cv.value().compareTo(new BigDecimal("99999")) == 0));
+        verify(strategyCycleStore).saveVrDetail(argThat(cv -> cv.value().compareTo(new BigDecimal("99999")) == 0));
         // 실제 포지션(holdings=10, avgPrice=100)과 startAmount(전일종가 50×10=500.00)는 override와 무관
         verify(cyclePositionPort).save(argThat(p ->
                 p.holdings().compareTo(BigDecimal.valueOf(10)) == 0 && p.avgPrice().compareTo(new BigDecimal("100.00")) == 0));
-        verify(strategyCyclePort).save(argThat(c -> c.startAmount().compareTo(new BigDecimal("500.00")) == 0));
+        verify(strategyCycleStore).save(argThat(c -> c.startAmount().compareTo(new BigDecimal("500.00")) == 0));
     }
 
     @Test
@@ -1936,9 +1937,9 @@ class StrategyServiceTest {
         when(accountPort.requireOwnedAccount(ACCOUNT_ID, USER_ID)).thenReturn(account);
         when(tradingUserProfilePort.findByUserId(USER_ID)).thenReturn(Optional.of(activeUserProfile()));
         when(strategyPort.save(any(Strategy.class))).thenReturn(savedVrStrategy);
-        when(strategyCyclePort.save(any(StrategyCycle.class))).thenReturn(savedCycle);
+        when(strategyCycleStore.save(any(StrategyCycle.class))).thenReturn(savedCycle);
         when(cyclePositionPort.save(any(CyclePosition.class))).thenReturn(savedPosition);
-        when(strategyCycleVrPort.save(any(StrategyCycleVrDetail.class))).thenReturn(savedCycleVr);
+        when(strategyCycleStore.saveVrDetail(any(StrategyCycleVrDetail.class))).thenReturn(savedCycleVr);
         // poolLimit = 개장 pool(2000) × poolLimitRate(0.75) = 1500.00 (hand-computed, VrStrategyDetailService 공식과 동일)
         stubVrSummary(
                 new VrSummary(BigDecimal.ZERO, new BigDecimal("15.00"), 4, 0,
@@ -1956,7 +1957,7 @@ class StrategyServiceTest {
                 d.intervalWeeks() == 4
                         && d.bandWidth().compareTo(new BigDecimal("15.00")) == 0
                         && d.recurringAmount() == 0));
-        verify(strategyCycleVrPort).save(argThat(cv ->
+        verify(strategyCycleStore).saveVrDetail(argThat(cv ->
                 cv.poolLimitRate().compareTo(new BigDecimal("0.75")) == 0
                         && cv.gradient() == 10));
         // 등록 시점 중간부터 시작 미입력이면 시장가 조회를 건너뛴다
@@ -1995,7 +1996,7 @@ class StrategyServiceTest {
         when(accountPort.requireOwnedAccount(ACCOUNT_ID, USER_ID)).thenReturn(account);
         when(tradingUserProfilePort.findByUserId(USER_ID)).thenReturn(Optional.of(activeUserProfile()));
         when(strategyPort.save(any(Strategy.class))).thenReturn(savedVrStrategy);
-        when(strategyCyclePort.save(any(StrategyCycle.class))).thenReturn(savedCycle);
+        when(strategyCycleStore.save(any(StrategyCycle.class))).thenReturn(savedCycle);
         when(cyclePositionPort.save(any(CyclePosition.class))).thenReturn(savedPosition);
         // holdings=0이어도 예외 없이 등록 성공
         StrategyDetail result = strategyService.register(USER_ID, ACCOUNT_ID, cmd);
@@ -2040,9 +2041,9 @@ class StrategyServiceTest {
         when(accountPort.requireOwnedAccount(ACCOUNT_ID, USER_ID)).thenReturn(account);
         when(tradingUserProfilePort.findByUserId(USER_ID)).thenReturn(Optional.of(activeUserProfile()));
         when(strategyPort.save(any(Strategy.class))).thenReturn(savedVrStrategy);
-        when(strategyCyclePort.save(any(StrategyCycle.class))).thenReturn(savedCycle);
+        when(strategyCycleStore.save(any(StrategyCycle.class))).thenReturn(savedCycle);
         when(cyclePositionPort.save(any(CyclePosition.class))).thenReturn(savedPosition);
-        when(strategyCycleVrPort.save(any(StrategyCycleVrDetail.class))).thenReturn(savedCycleVr);
+        when(strategyCycleStore.saveVrDetail(any(StrategyCycleVrDetail.class))).thenReturn(savedCycleVr);
         // 개장 pool=0 → poolLimit = 0 × 1.0 = 0.00 (hand-computed, VrStrategyDetailService 공식과 동일)
         stubVrSummary(
                 new VrSummary(BigDecimal.ZERO, new BigDecimal("15.00"), 2, 200,
@@ -2120,7 +2121,7 @@ class StrategyServiceTest {
         when(accountPort.requireOwnedAccount(ACCOUNT_ID, USER_ID)).thenReturn(account);
         when(tradingUserProfilePort.findByUserId(USER_ID)).thenReturn(Optional.of(activeUserProfile()));
         when(strategyPort.save(any(Strategy.class))).thenReturn(savedVrStrategy);
-        when(strategyCyclePort.save(any(StrategyCycle.class))).thenReturn(savedCycle);
+        when(strategyCycleStore.save(any(StrategyCycle.class))).thenReturn(savedCycle);
         when(cyclePositionPort.save(any(CyclePosition.class))).thenReturn(savedPosition);
         // poolLimit = 개장 pool(2000) × poolLimitRate(0.75) = 1500.00 (hand-computed, VrStrategyDetailService 공식과 동일)
         stubVrSummary(
@@ -2131,7 +2132,7 @@ class StrategyServiceTest {
 
         verify(strategyVrDetailPort).save(argThat(d -> d.recurringAmount() == 0));
         // recurringAmount=0(거치식) → 기본 poolLimitRate=0.75, poolLimit 달러 파생값 = 개장 pool(2000)×0.75 = 1500.00
-        verify(strategyCycleVrPort).save(argThat(cv ->
+        verify(strategyCycleStore).saveVrDetail(argThat(cv ->
                 cv.poolLimitRate().compareTo(new BigDecimal("0.75")) == 0
                         && cv.gradient() == 10));
         assertThat(vrOf(result).recurringAmount()).isZero();
@@ -2162,12 +2163,12 @@ class StrategyServiceTest {
         when(accountPort.requireOwnedAccount(ACCOUNT_ID, USER_ID)).thenReturn(account);
         when(tradingUserProfilePort.findByUserId(USER_ID)).thenReturn(Optional.of(activeUserProfile()));
         when(strategyPort.save(any(Strategy.class))).thenReturn(savedVrStrategy);
-        when(strategyCyclePort.save(any(StrategyCycle.class))).thenReturn(savedCycle);
+        when(strategyCycleStore.save(any(StrategyCycle.class))).thenReturn(savedCycle);
         when(cyclePositionPort.save(any(CyclePosition.class))).thenAnswer(inv -> inv.getArgument(0));
 
         strategyService.register(USER_ID, ACCOUNT_ID, cmd);
 
-        verify(strategyCycleVrPort).save(argThat(cv -> cv.value().compareTo(BigDecimal.ZERO) == 0));
+        verify(strategyCycleStore).saveVrDetail(argThat(cv -> cv.value().compareTo(BigDecimal.ZERO) == 0));
     }
 
     @Test
@@ -2194,13 +2195,13 @@ class StrategyServiceTest {
         when(accountPort.requireOwnedAccount(ACCOUNT_ID, USER_ID)).thenReturn(account);
         when(tradingUserProfilePort.findByUserId(USER_ID)).thenReturn(Optional.of(activeUserProfile()));
         when(strategyPort.save(any(Strategy.class))).thenReturn(savedVrStrategy);
-        when(strategyCyclePort.save(any(StrategyCycle.class))).thenReturn(savedCycle);
+        when(strategyCycleStore.save(any(StrategyCycle.class))).thenReturn(savedCycle);
         when(cyclePositionPort.save(any(CyclePosition.class))).thenAnswer(inv -> inv.getArgument(0));
 
         strategyService.register(USER_ID, ACCOUNT_ID, cmd);
 
         // recurringAmount=200(적립식) → 기본 poolLimitRate=1.0 (개장 pool=0이라 달러 파생 poolLimit은 0이지만 저장 비율 자체는 1.0)
-        verify(strategyCycleVrPort).save(argThat(cv -> cv.poolLimitRate().compareTo(BigDecimal.ONE) == 0));
+        verify(strategyCycleStore).saveVrDetail(argThat(cv -> cv.poolLimitRate().compareTo(BigDecimal.ONE) == 0));
         verify(cyclePositionPort).save(argThat(p -> p.deposit().compareTo(BigDecimal.ZERO) == 0));
     }
 
@@ -2234,7 +2235,7 @@ class StrategyServiceTest {
         when(accountPort.requireOwnedAccount(ACCOUNT_ID, USER_ID)).thenReturn(account);
         when(tradingUserProfilePort.findByUserId(USER_ID)).thenReturn(Optional.of(activeUserProfile()));
         when(strategyPort.save(any(Strategy.class))).thenReturn(savedVrStrategy);
-        when(strategyCyclePort.save(any(StrategyCycle.class))).thenReturn(savedCycle);
+        when(strategyCycleStore.save(any(StrategyCycle.class))).thenReturn(savedCycle);
         when(cyclePositionPort.save(any(CyclePosition.class))).thenReturn(savedPosition);
         // poolLimit = 개장 pool(1000) × poolLimitRate(1.0) = 1000.00 (hand-computed, VrStrategyDetailService 공식과 동일)
         stubVrSummary(
@@ -2243,7 +2244,7 @@ class StrategyServiceTest {
                         10, 52, 26, 20, BigDecimal.ONE, 52, 26, new BigDecimal("0.50"), null, null, null));
         StrategyDetail result = strategyService.register(USER_ID, ACCOUNT_ID, cmd);
 
-        verify(strategyCycleVrPort).save(argThat(cv ->
+        verify(strategyCycleStore).saveVrDetail(argThat(cv ->
                 cv.poolLimitRate().compareTo(BigDecimal.ONE) == 0
                         && cv.gradient() == 10));
         // poolLimit(달러) 파생값 검증 — 개장 pool(1000) × poolLimitRate(1.0) = 1000.00, scale=2 HALF_UP
@@ -2407,12 +2408,12 @@ class StrategyServiceTest {
 
         when(accountPort.findByUserId(USER_ID)).thenReturn(List.of(ownerAccount()));
         when(strategyPort.findByAccountIds(List.of(ACCOUNT_ID))).thenReturn(Map.of(ACCOUNT_ID, List.of(vrStrategy)));
-        when(strategyCyclePort.findLatestByStrategyIds(List.of(vrStrategyId))).thenReturn(Map.of(vrStrategyId, vrCycle));
+        when(strategyCycleStore.findLatestByStrategyIds(List.of(vrStrategyId))).thenReturn(Map.of(vrStrategyId, vrCycle));
         when(cyclePositionPort.findLatestByCycleIds(List.of(vrCycleId))).thenReturn(Map.of(vrCycleId, latestPos));
         when(cyclePositionPort.findFirstByCycleIds(List.of(vrCycleId))).thenReturn(Map.of(vrCycleId, openingPosition));
         when(strategyVersionPort.findActiveByStrategyIds(List.of(vrStrategyId))).thenReturn(Map.of(vrStrategyId, vrVersion));
         when(strategyVrDetailPort.findByStrategyVersionIds(List.of(vrVersionId))).thenReturn(Map.of(vrVersionId, vrDetail));
-        when(strategyCycleVrPort.findByCycleIds(List.of(vrCycleId))).thenReturn(Map.of(vrCycleId, cycleVr));
+        when(strategyCycleStore.findVrDetails(List.of(vrCycleId))).thenReturn(Map.of(vrCycleId, cycleVr));
         // poolLimit = 개장 pool(1000) × poolLimitRate(0.50) = 500.00 (hand-computed, VrStrategyDetailService 공식과 동일)
         stubVrSummary(
                 new VrSummary(new BigDecimal("3000"), new BigDecimal("15.00"), 4, 0,
@@ -2454,7 +2455,7 @@ class StrategyServiceTest {
                 .build();
         when(accountPort.findByUserId(USER_ID)).thenReturn(List.of(ownerAccount()));
         when(strategyPort.findByAccountIds(List.of(ACCOUNT_ID))).thenReturn(Map.of(ACCOUNT_ID, List.of(vrStrategy)));
-        when(strategyCyclePort.findLatestByStrategyIds(List.of(vrStrategyId))).thenReturn(Map.of(vrStrategyId, vrCycle));
+        when(strategyCycleStore.findLatestByStrategyIds(List.of(vrStrategyId))).thenReturn(Map.of(vrStrategyId, vrCycle));
         // cyclePositionPort.findFirstByCycleIds는 stub하지 않음 — 빈 Map 기본값으로 개장 포지션 누락을 재현
 
         assertThatThrownBy(() -> strategyService.listByUserId(USER_ID, false))
@@ -2496,7 +2497,7 @@ class StrategyServiceTest {
 
         when(accountPort.findByUserId(USER_ID)).thenReturn(List.of(ownerAccount()));
         when(strategyPort.findByAccountIds(List.of(ACCOUNT_ID))).thenReturn(Map.of(ACCOUNT_ID, List.of(strategy)));
-        when(strategyCyclePort.findLatestByStrategyIds(List.of(strategyId))).thenReturn(Map.of(strategyId, cycle));
+        when(strategyCycleStore.findLatestByStrategyIds(List.of(strategyId))).thenReturn(Map.of(strategyId, cycle));
         when(cyclePositionPort.findLatestByCycleIds(List.of(cycleId))).thenReturn(Map.of(cycleId, position));
         when(strategyVersionPort.findActiveByStrategyIds(List.of(strategyId))).thenReturn(Map.of(strategyId, version));
         when(strategyInfiniteDetailPort.findByStrategyVersionIds(List.of(versionId))).thenReturn(Map.of(versionId, infiniteDetail));
@@ -2551,11 +2552,11 @@ class StrategyServiceTest {
 
         when(accountPort.findByUserId(USER_ID)).thenReturn(List.of(ownerAccount()));
         when(strategyPort.findByAccountIds(List.of(ACCOUNT_ID))).thenReturn(Map.of(ACCOUNT_ID, List.of(strategy)));
-        when(strategyCyclePort.findLatestByStrategyIds(List.of(strategyId))).thenReturn(Map.of(strategyId, cycle));
+        when(strategyCycleStore.findLatestByStrategyIds(List.of(strategyId))).thenReturn(Map.of(strategyId, cycle));
         when(cyclePositionPort.findFirstByCycleIds(List.of(cycleId))).thenReturn(Map.of(cycleId, openingPosition));
         when(strategyVersionPort.findActiveByStrategyIds(List.of(strategyId))).thenReturn(Map.of(strategyId, version));
         when(strategyVrDetailPort.findByStrategyVersionIds(List.of(versionId))).thenReturn(Map.of(versionId, vrDetail));
-        when(strategyCycleVrPort.findByCycleIds(List.of(cycleId))).thenReturn(Map.of(cycleId, cycleVr));
+        when(strategyCycleStore.findVrDetails(List.of(cycleId))).thenReturn(Map.of(cycleId, cycleVr));
 
         StrategyDetail single = strategyService.getById(strategyId, USER_ID);
         List<StrategyDetail> batch = strategyService.listByUserId(USER_ID, false);
@@ -2593,7 +2594,7 @@ class StrategyServiceTest {
 
         when(accountPort.findByUserId(USER_ID)).thenReturn(List.of(ownerAccount()));
         when(strategyPort.findByAccountIds(List.of(ACCOUNT_ID))).thenReturn(Map.of(ACCOUNT_ID, List.of(strategy)));
-        when(strategyCyclePort.findLatestByStrategyIds(List.of(strategyId))).thenReturn(Map.of(strategyId, cycle));
+        when(strategyCycleStore.findLatestByStrategyIds(List.of(strategyId))).thenReturn(Map.of(strategyId, cycle));
         when(cyclePositionPort.findLatestByCycleIds(List.of(cycleId))).thenReturn(Map.of(cycleId, position));
 
         StrategyDetail single = strategyService.getById(strategyId, USER_ID);
@@ -2633,7 +2634,7 @@ class StrategyServiceTest {
 
         when(accountPort.findByUserId(USER_ID)).thenReturn(List.of(ownerAccount()));
         when(strategyPort.findByAccountIds(List.of(ACCOUNT_ID))).thenReturn(Map.of(ACCOUNT_ID, List.of(strategy)));
-        when(strategyCyclePort.findLatestByStrategyIds(List.of(strategyId))).thenReturn(Map.of(strategyId, endedCycle));
+        when(strategyCycleStore.findLatestByStrategyIds(List.of(strategyId))).thenReturn(Map.of(strategyId, endedCycle));
 
         StrategyDetail single = strategyService.getById(strategyId, USER_ID);
         List<StrategyDetail> batch = strategyService.listByUserId(USER_ID, false);
@@ -2694,7 +2695,7 @@ class StrategyServiceTest {
         when(accountPort.requireOwnedAccount(ACCOUNT_ID, USER_ID)).thenReturn(ownerAccount());
         when(accountPort.findByUserId(USER_ID)).thenReturn(List.of(ownerAccount()));
         when(strategyPort.findByAccountIds(List.of(ACCOUNT_ID))).thenReturn(Map.of(ACCOUNT_ID, List.of(strategy)));
-        when(strategyCyclePort.findLatestByStrategyIds(List.of(strategyId))).thenReturn(Map.of(strategyId, cycle));
+        when(strategyCycleStore.findLatestByStrategyIds(List.of(strategyId))).thenReturn(Map.of(strategyId, cycle));
         // cyclePositionPort.findFirstByCycleIds는 stub하지 않음 — 빈 Map 기본값으로 개장 포지션 누락 재현
 
         assertThatThrownBy(() -> strategyService.getById(strategyId, USER_ID))
@@ -2732,19 +2733,19 @@ class StrategyServiceTest {
         when(accountPort.findByUserId(USER_ID)).thenReturn(List.of(ownerAccount()));
         when(strategyPort.findByAccountIds(List.of(ACCOUNT_ID)))
                 .thenReturn(Map.of(ACCOUNT_ID, List.of(strategyA, strategyB)));
-        when(strategyCyclePort.findLatestByStrategyIds(List.of(strategyAId, strategyBId)))
+        when(strategyCycleStore.findLatestByStrategyIds(List.of(strategyAId, strategyBId)))
                 .thenReturn(Map.of(strategyAId, cycleA, strategyBId, cycleB));
 
         strategyService.listByUserId(USER_ID, false);
 
         verify(strategyPort, never()).findByAccountId(any());
-        verify(strategyCyclePort, never()).findLatestByStrategyId(any());
+        verify(strategyCycleStore, never()).findLatestByStrategyId(any());
         verify(cyclePositionPort, never()).findLatestOneByStrategyId(any());
         verify(cyclePositionPort, never()).findFirstOne(any());
         verify(strategyVersionPort, never()).findActiveByStrategyId(any());
         verify(strategyInfiniteDetailPort, never()).findActiveByStrategyId(any());
         verify(strategyVrDetailPort, never()).findActiveByStrategyId(any());
-        verify(strategyCycleVrPort, never()).findByCycleId(any());
+        verify(strategyCycleStore, never()).findVrDetail(any());
         verify(cyclePositionInfiniteDetailPort, never()).findLatestByCycleId(any(), anyInt());
     }
 
@@ -2771,13 +2772,13 @@ class StrategyServiceTest {
         when(tradingUserProfilePort.findByUserId(USER_ID)).thenReturn(Optional.of(activeUserProfile()));
         when(marketData.requireLatestClose(StrategyTicker.SOXL)).thenReturn(new BigDecimal("50.00"));
         when(strategyPort.save(any())).thenReturn(saved);
-        when(strategyCyclePort.save(any())).thenReturn(savedCycle);
+        when(strategyCycleStore.save(any())).thenReturn(savedCycle);
         when(cyclePositionPort.save(any())).thenAnswer(inv -> inv.getArgument(0));
 
         StrategyDetail result = strategyService.register(USER_ID, ACCOUNT_ID, cmd);
 
         // startAmount = 현금 1500 + 시장가 50.00×10 = 2000.00 (최소 시드 50×20×2 = 2000 충족)
-        verify(strategyCyclePort).save(argThat(c -> c.startAmount().compareTo(new BigDecimal("2000.00")) == 0
+        verify(strategyCycleStore).save(argThat(c -> c.startAmount().compareTo(new BigDecimal("2000.00")) == 0
                 && c.openAmount().compareTo(new BigDecimal("2000.00")) == 0)); // 비PRIVACY는 개장 평가 == 시작 금액
         verify(cyclePositionPort).save(argThat(p ->
                 p.holdings().compareTo(BigDecimal.valueOf(10)) == 0
@@ -2831,7 +2832,7 @@ class StrategyServiceTest {
         when(tradingUserProfilePort.findByUserId(USER_ID)).thenReturn(Optional.of(activeUserProfile()));
         when(marketData.requireLatestClose(ticker)).thenReturn(new BigDecimal("100.00"));
         when(strategyPort.save(any())).thenReturn(saved);
-        when(strategyCyclePort.save(any())).thenReturn(savedCycle);
+        when(strategyCycleStore.save(any())).thenReturn(savedCycle);
         when(cyclePositionPort.save(any())).thenAnswer(inv -> inv.getArgument(0));
 
         StrategyDetail result = strategyService.register(USER_ID, ACCOUNT_ID, cmd);
@@ -2841,8 +2842,8 @@ class StrategyServiceTest {
                         && p.avgPrice().compareTo(new BigDecimal("95.00")) == 0
                         && p.closingPrice().compareTo(new BigDecimal("100.00")) == 0));
         // 시작금액 = 개장 평가 = 시장가 평가 200 + 20×100 = 2,200 (배수 환산 없음)
-        verify(strategyCyclePort).save(argThat(c -> c.startAmount().compareTo(new BigDecimal("2200.00")) == 0));
-        verify(strategyCyclePort).save(argThat(c -> c.openAmount().compareTo(new BigDecimal("2200.00")) == 0));
+        verify(strategyCycleStore).save(argThat(c -> c.startAmount().compareTo(new BigDecimal("2200.00")) == 0));
+        verify(strategyCycleStore).save(argThat(c -> c.openAmount().compareTo(new BigDecimal("2200.00")) == 0));
         verify(cyclePositionInfiniteDetailPort, never()).save(any());
         assertThat(result.currentHoldings()).isEqualTo(20);
         assertThat(result.kind()).isEqualTo(new KindDetail.None()); // 조회 경로와 동일 — PRIVACY는 분할 수를 싣지 않는다
@@ -2866,7 +2867,7 @@ class StrategyServiceTest {
         when(tradingUserProfilePort.findByUserId(USER_ID)).thenReturn(Optional.of(activeUserProfile()));
         when(marketData.requireLatestClose(StrategyTicker.TQQQ)).thenReturn(new BigDecimal("120"));
         when(strategyPort.save(any())).thenReturn(savedVrStrategy);
-        when(strategyCyclePort.save(any(StrategyCycle.class))).thenAnswer(invocation -> {
+        when(strategyCycleStore.save(any(StrategyCycle.class))).thenAnswer(invocation -> {
             StrategyCycle cycle = invocation.getArgument(0);
             return aStrategyCycle()
                     .id(vrCycleId)
@@ -2886,9 +2887,9 @@ class StrategyServiceTest {
         StrategyDetail result = strategyService.register(USER_ID, ACCOUNT_ID, cmd);
 
         // startAmount = USD pool 1000 + 시장가 120 × 보유수량 5 = 1600.00, V = 600.00
-        verify(strategyCyclePort).save(argThat(c -> c.startAmount().compareTo(new BigDecimal("1600.00")) == 0
+        verify(strategyCycleStore).save(argThat(c -> c.startAmount().compareTo(new BigDecimal("1600.00")) == 0
                 && c.openAmount().compareTo(new BigDecimal("1600.00")) == 0));
-        verify(strategyCycleVrPort).save(argThat(cv -> cv.value().compareTo(new BigDecimal("600.00")) == 0));
+        verify(strategyCycleStore).saveVrDetail(argThat(cv -> cv.value().compareTo(new BigDecimal("600.00")) == 0));
         assertThat(result.initialDeposit()).isEqualByComparingTo("1000.00");
         assertThat(vrOf(result).value()).isEqualByComparingTo("600.00");
         assertThat(vrOf(result).poolLimit()).isEqualByComparingTo("750.00");
@@ -2984,7 +2985,7 @@ class StrategyServiceTest {
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessage("최소 투자금 $2,400.00 이상이 필요합니다.");
 
-        verifyNoInteractions(strategyVersionPort, strategyCyclePort, cyclePositionPort);
+        verifyNoInteractions(strategyVersionPort, strategyCycleStore, cyclePositionPort);
         verify(strategyPort, never()).save(any());
     }
 
@@ -3051,7 +3052,7 @@ class StrategyServiceTest {
         when(accountPort.requireOwnedAccount(ACCOUNT_ID, USER_ID)).thenReturn(ownerAccount());
         when(strategyInfiniteDetailPort.findActiveByStrategyId(STRATEGY_ID))
                 .thenReturn(Optional.of(new StrategyInfiniteDetail(STRATEGY_VERSION_ID, 20)));
-        lenient().when(strategyCyclePort.requireLatestByStrategyId(STRATEGY_ID)).thenReturn(CYCLE);
+        lenient().when(strategyCycleStore.requireLatestByStrategyId(STRATEGY_ID)).thenReturn(CYCLE);
         lenient().when(cyclePositionPort.findLatestOne(CYCLE_ID)).thenReturn(Optional.of(latest));
     }
 
@@ -3063,7 +3064,7 @@ class StrategyServiceTest {
 
         assertThatThrownBy(() -> strategyService.update(STRATEGY_ID, USER_ID, new UpdateStrategyCommand(null, new BigDecimal("2399.99"))))
                 .isInstanceOf(IllegalArgumentException.class).hasMessage("최소 투자금 $2,400.00 이상이 필요합니다.");
-        verify(strategyCyclePort, never()).updateStartAmount(any(), any());
+        verify(strategyCycleStore, never()).updateStartAmount(any(), any());
     }
 
     @Test
@@ -3074,7 +3075,7 @@ class StrategyServiceTest {
 
         strategyService.update(STRATEGY_ID, USER_ID, new UpdateStrategyCommand(null, new BigDecimal("100")));
 
-        verify(strategyCyclePort).updateStartAmount(CYCLE_ID, new BigDecimal("100"));
+        verify(strategyCycleStore).updateStartAmount(CYCLE_ID, new BigDecimal("100"));
     }
 
     @Test
@@ -3083,11 +3084,11 @@ class StrategyServiceTest {
         when(strategyPort.findByIdOrThrow(STRATEGY_ID)).thenReturn(ACTIVE_STRATEGY);
         when(accountPort.requireOwnedAccount(ACCOUNT_ID, USER_ID)).thenReturn(ownerAccount());
         lenient().when(marketData.requireLatestClose(any())).thenReturn(new BigDecimal("1"));
-        lenient().when(strategyCyclePort.requireLatestByStrategyId(STRATEGY_ID)).thenReturn(CYCLE);
+        lenient().when(strategyCycleStore.requireLatestByStrategyId(STRATEGY_ID)).thenReturn(CYCLE);
 
         assertThatThrownBy(() -> strategyService.update(STRATEGY_ID, USER_ID, new UpdateStrategyCommand(null, new BigDecimal("5000.123"))))
                 .isInstanceOf(IllegalArgumentException.class).hasMessage("금액은 소수 2자리까지 입력할 수 있습니다.");
-        verify(strategyCyclePort, never()).updateStartAmount(any(), any());
+        verify(strategyCycleStore, never()).updateStartAmount(any(), any());
         verifyNoInteractions(marketData); // 싼 검증이 외부 시세 호출보다 먼저
     }
 
@@ -3113,7 +3114,7 @@ class StrategyServiceTest {
         StrategyDetail detail = strategyService.register(USER_ID, ACCOUNT_ID, cmd);
 
         ArgumentCaptor<StrategyCycle> captor = ArgumentCaptor.forClass(StrategyCycle.class);
-        verify(strategyCyclePort).save(captor.capture());
+        verify(strategyCycleStore).save(captor.capture());
         assertThat(captor.getValue().startDate()).isEqualTo(scheduledStart);
         // register() 반환 StrategyDetail의 startDate도 저장된 사이클 시작일과 일치해야 함
         assertThat(detail.startDate()).isEqualTo(scheduledStart);
@@ -3130,7 +3131,7 @@ class StrategyServiceTest {
                 commandFor(StrategyType.PRIVACY, null, 0, null, null, null));
 
         ArgumentCaptor<StrategyCycle> captor = ArgumentCaptor.forClass(StrategyCycle.class);
-        verify(strategyCyclePort).save(captor.capture());
+        verify(strategyCycleStore).save(captor.capture());
         assertThat(captor.getValue().startDate()).isEqualTo(LocalDate.now(FIXED));
     }
 
@@ -3185,7 +3186,7 @@ lenient().when(strategyCreationPolicyPort.find(StrategyType.DCA)).thenReturn(Opt
                 null, null, null, null)));
         lenient().when(accountPort.requireOwnedAccount(ACCOUNT_ID, USER_ID)).thenReturn(ownerAccount());
         when(strategyPort.save(any())).thenReturn(dcaStrategy(UUID.randomUUID(), ticker));
-        when(strategyCyclePort.save(any())).thenAnswer(inv -> {
+        when(strategyCycleStore.save(any())).thenAnswer(inv -> {
             StrategyCycle arg = inv.getArgument(0);
             return aStrategyCycle()
                     .id(cycleId)
@@ -3266,7 +3267,7 @@ lenient().when(strategyCreationPolicyPort.find(StrategyType.DCA)).thenReturn(Opt
         assertThat(detail.initialDeposit()).isEqualByComparingTo("400"); // 조회 경로와 동일 — 사이클 시작금액(보유 10 × 평단 40)
         verify(cyclePositionPort).save(argThat(p -> p.holdings().compareTo(BigDecimal.TEN) == 0
                 && p.deposit().signum() == 0 && p.avgPrice().compareTo(new BigDecimal("40")) == 0));
-        verify(strategyCyclePort).save(argThat(c -> c.startAmount().compareTo(new BigDecimal("400")) == 0));
+        verify(strategyCycleStore).save(argThat(c -> c.startAmount().compareTo(new BigDecimal("400")) == 0));
         verifyNoInteractions(marginPort, marketData);
     }
 
@@ -3282,7 +3283,7 @@ lenient().when(strategyCreationPolicyPort.find(StrategyType.DCA)).thenReturn(Opt
 
         verify(cyclePositionPort).save(argThat(p -> p.deposit().compareTo(new BigDecimal("1000.50")) == 0
                 && p.holdings().compareTo(BigDecimal.TEN) == 0));
-        verify(strategyCyclePort).save(argThat(c -> c.startAmount().compareTo(new BigDecimal("1400.50")) == 0)); // 예수금 + 40 × 10
+        verify(strategyCycleStore).save(argThat(c -> c.startAmount().compareTo(new BigDecimal("1400.50")) == 0)); // 예수금 + 40 × 10
     }
 
     @Test
@@ -3415,10 +3416,10 @@ lenient().when(strategyCreationPolicyPort.find(StrategyType.DCA)).thenReturn(Opt
                 DcaSkipReason.CONDITION_NOT_MET, "상세", null);
         when(strategyPort.findByIdOrThrow(STRATEGY_ID)).thenReturn(dca);
         when(accountPort.requireOwnedAccount(ACCOUNT_ID, USER_ID)).thenReturn(ownerAccount());
-        when(strategyCyclePort.findLatestByStrategyIds(List.of(STRATEGY_ID))).thenReturn(Map.of(STRATEGY_ID, CYCLE));
+        when(strategyCycleStore.findLatestByStrategyIds(List.of(STRATEGY_ID))).thenReturn(Map.of(STRATEGY_ID, CYCLE));
         DcaStrategyConfig keyed = TradingFixtures.dcaConfig(TradingFixtures.stockDcaRule(DCA_KEY, OrderDirection.BUY, "300", OrderType.MOC));
         when(dcaDetailPort.findActiveByStrategyIds(List.of(STRATEGY_ID))).thenReturn(Map.of(STRATEGY_ID, keyed));
-        when(dcaExecutionPort.findLatestByStrategyIds(List.of(STRATEGY_ID))).thenReturn(Map.of(STRATEGY_ID, Map.of(DCA_KEY, last)));
+        when(dcaExecutionStore.findLatestByStrategyIds(List.of(STRATEGY_ID))).thenReturn(Map.of(STRATEGY_ID, Map.of(DCA_KEY, last)));
         stubUsCalendar();
 
         StrategyDetail detail = strategyService.getById(STRATEGY_ID, USER_ID);
@@ -3576,7 +3577,7 @@ lenient().when(strategyCreationPolicyPort.find(StrategyType.DCA)).thenReturn(Opt
         assertThat(validation.derived().basePrice()).isEqualByComparingTo("60");
         assertThat(validation.derived().minSeed()).isEqualByComparingTo("2400");
         verify(strategyPort, never()).save(any());
-        verifyNoInteractions(strategyVersionPort, strategyCyclePort, cyclePositionPort, eventPublisher);
+        verifyNoInteractions(strategyVersionPort, strategyCycleStore, cyclePositionPort, eventPublisher);
     }
 
     @Test
@@ -3616,15 +3617,15 @@ lenient().when(strategyCreationPolicyPort.find(StrategyType.DCA)).thenReturn(Opt
         when(marketData.requireLatestClose(eq(StrategyTicker.SOXL))).thenReturn(new BigDecimal("60"));
         UpdateStrategyCommand cmd = new UpdateStrategyCommand(null, new BigDecimal("2399.99"));
         Throwable thrown = catchThrowable(() -> strategyService.update(STRATEGY_ID, USER_ID, cmd));
-        clearInvocations(strategyPort, strategyCyclePort);
+        clearInvocations(strategyPort, strategyCycleStore);
 
         StrategyValidation validation = strategyService.validateUpdate(STRATEGY_ID, USER_ID, cmd);
 
         assertThat(validation.fieldErrors()).containsExactly(new StrategyValidation.FieldError("initialDeposit", thrown.getMessage()));
         assertThat(validation.derived().minSeed()).isEqualByComparingTo("2400");
         verify(strategyPort, never()).updateCycleRestartUnlessArchived(any(), any());
-        verify(strategyCyclePort, never()).lockForUpdate(any());
-        verify(strategyCyclePort, never()).updateStartAmount(any(), any());
+        verify(strategyCycleStore, never()).lockForUpdate(any());
+        verify(strategyCycleStore, never()).updateStartAmount(any(), any());
     }
 
     // 수정 검증 시드 미리보기 — PRIVACY 전략 + 보유 0 최신 포지션 (writer 검사가 시드 수정을 허용하는 상태)
@@ -3638,7 +3639,7 @@ lenient().when(strategyCreationPolicyPort.find(StrategyType.DCA)).thenReturn(Opt
                 .build();
         when(strategyPort.findByIdOrThrow(STRATEGY_ID)).thenReturn(privacy);
         when(accountPort.requireOwnedAccount(ACCOUNT_ID, USER_ID)).thenReturn(ownerAccount());
-        lenient().when(strategyCyclePort.requireLatestByStrategyId(STRATEGY_ID)).thenReturn(CYCLE);
+        lenient().when(strategyCycleStore.requireLatestByStrategyId(STRATEGY_ID)).thenReturn(CYCLE);
         lenient().when(cyclePositionPort.findLatestOne(CYCLE_ID)).thenReturn(Optional.of(latest));
     }
 
@@ -3671,7 +3672,7 @@ lenient().when(strategyCreationPolicyPort.find(StrategyType.DCA)).thenReturn(Opt
                 .thenReturn(Optional.of(new PrivacyCurrentBase(StrategyTicker.SOXL, new BigDecimal("5000.00"), null)));
         Strategy self = aStrategy().id(STRATEGY_ID).accountId(ACCOUNT_ID).type(StrategyType.PRIVACY).build();
         when(strategyPort.findByAccountId(ACCOUNT_ID)).thenReturn(List.of(self));
-        when(strategyCyclePort.findLatestByStrategyIds(List.of(STRATEGY_ID))).thenReturn(Map.of(STRATEGY_ID, CYCLE));
+        when(strategyCycleStore.findLatestByStrategyIds(List.of(STRATEGY_ID))).thenReturn(Map.of(STRATEGY_ID, CYCLE));
         when(cyclePositionPort.findLatestByCycleIds(List.of(CYCLE_ID))).thenReturn(Map.of(CYCLE_ID, aCyclePosition()
                 .strategyCycleId(CYCLE_ID)
                 .deposit(new BigDecimal("1200"))
@@ -3780,7 +3781,7 @@ lenient().when(strategyCreationPolicyPort.find(StrategyType.DCA)).thenReturn(Opt
     void archive_rejects_when_past_day_not_reported() {
         stubArchivable(ACTIVE_STRATEGY);
         when(cyclePositionPort.findLatestOneByStrategyId(STRATEGY_ID)).thenReturn(Optional.of(positionWithHoldings(0)));
-        when(batchRunPort.hasUnreportedBefore(LocalDate.now(FIXED), STRATEGY_ID)).thenReturn(true);
+        when(batchRunStore.hasUnreportedBefore(LocalDate.now(FIXED), STRATEGY_ID)).thenReturn(true);
 
         assertThatThrownBy(() -> strategyService.archive(STRATEGY_ID, USER_ID))
                 .isInstanceOf(IllegalStateException.class).hasMessage("지난 거래일에 접수된 주문이 마감 반영된 뒤 종료할 수 있습니다.");

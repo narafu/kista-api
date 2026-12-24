@@ -33,7 +33,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 // 버전 올리기는 CycleSnapshotCreator·DcaConfigService와 같은 순서(nextVersionNo -> save)를 bump()에 모았다
 @Import({
         StrategyVersionPersistenceAdapter.class,
-        StrategyCyclePersistenceAdapter.class,
+        StrategyCycleStore.class,
         StrategyInfiniteDetailPersistenceAdapter.class,
         StrategyVrDetailPersistenceAdapter.class,
         StrategyDcaDetailPersistenceAdapter.class
@@ -46,7 +46,7 @@ class StrategyVersionBumpDbTest extends DataJpaTestBase {
     @Autowired JdbcTemplate jdbc;
     @Autowired EntityManager em;
     @Autowired StrategyVersionPersistenceAdapter versionAdapter;
-    @Autowired StrategyCyclePersistenceAdapter cycleAdapter;
+    @Autowired StrategyCycleStore cycleAdapter;
     @Autowired StrategyInfiniteDetailPersistenceAdapter infiniteAdapter;
     @Autowired StrategyVrDetailPersistenceAdapter vrAdapter;
     @Autowired StrategyDcaDetailPersistenceAdapter dcaAdapter;

@@ -1,7 +1,6 @@
 package com.kista.tradingcore.trading.application.service;
 
 import com.kista.shared.kernel.Broker;
-import com.kista.tradingcore.support.TradingFixtures;
 import com.kista.tradingcore.trading.application.event.CycleEndedEvent;
 import com.kista.tradingcore.account.domain.model.Account;
 import com.kista.tradingcore.trading.domain.model.ManualTradeCorrectionCommand;
@@ -12,10 +11,10 @@ import com.kista.tradingcore.trading.domain.model.Strategy;
 import com.kista.tradingcore.trading.domain.model.StrategyCycle;
 import com.kista.tradingcore.account.application.port.output.AccountPort;
 import com.kista.tradingcore.trading.application.port.output.CyclePositionPort;
-import com.kista.tradingcore.trading.application.port.output.OrderPort;
-import com.kista.tradingcore.trading.application.port.output.StrategyCyclePort;
+import com.kista.tradingcore.trading.adapter.out.persistence.OrderStore;
+import com.kista.tradingcore.trading.adapter.out.persistence.StrategyCycleStore;
 import com.kista.tradingcore.trading.application.port.output.StrategyPort;
-import com.kista.tradingcore.trading.application.port.output.TradingBatchRunPort;
+import com.kista.tradingcore.trading.adapter.out.persistence.TradingBatchRunStore;
 import com.kista.tradingcore.trading.domain.model.Order;
 import com.kista.shared.support.FixedClockTestConfig;
 import java.time.Clock;
@@ -41,7 +40,6 @@ import static com.kista.tradingcore.support.TradingFixtures.aStrategyCycle;
 import static com.kista.tradingcore.support.TradingFixtures.aCyclePosition;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
-import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.never;
@@ -60,11 +58,11 @@ class ManualTradeCorrectionServiceTest {
 
     @Mock AccountPort accountPort;
     @Mock StrategyPort strategyPort;
-    @Mock StrategyCyclePort strategyCyclePort;
+    @Mock StrategyCycleStore strategyCycleStore;
     @Mock CyclePositionPort cyclePositionPort;
-    @Mock OrderPort orderPort;
+    @Mock OrderStore orderStore;
     @Mock ApplicationEventPublisher eventPublisher;
-    @Mock TradingBatchRunPort batchRunPort;
+    @Mock TradingBatchRunStore batchRunStore;
     @Mock MarketCalendarPort marketCalendarPort;
     @Spy Clock clock = FixedClockTestConfig.FIXED; // 2026-01-06 12:00 KST
 
@@ -115,7 +113,7 @@ class ManualTradeCorrectionServiceTest {
 
         when(accountPort.findByIdOrThrow(ACCOUNT_ID)).thenReturn(account);
         when(strategyPort.findByIdOrThrow(STRATEGY_ID)).thenReturn(strategy);
-        when(strategyCyclePort.requireLatestByStrategyId(STRATEGY_ID)).thenReturn(cycle);
+        when(strategyCycleStore.requireLatestByStrategyId(STRATEGY_ID)).thenReturn(cycle);
         when(cyclePositionPort.findLatestOne(CYCLE_ID)).thenReturn(Optional.of(latest));
 
         ManualTradeCorrectionResult result = service.correctManualFills(command);
@@ -123,8 +121,8 @@ class ManualTradeCorrectionServiceTest {
         assertThat(result.processedCount()).isEqualTo(1);
         assertThat(result.finalHoldings()).isZero();
         assertThat(result.strategyStatus()).isEqualTo(StrategyStatus.PAUSED);
-        verify(orderPort).saveAll(any());
-        verify(strategyCyclePort).markEnded(CYCLE_ID, new BigDecimal("7200.05"), LocalDate.of(2026, 1, 5));
+        verify(orderStore).saveAll(any());
+        verify(strategyCycleStore).markEnded(CYCLE_ID, new BigDecimal("7200.05"), LocalDate.of(2026, 1, 5));
         verify(strategyPort).updateStatusUnlessArchived(STRATEGY_ID, StrategyStatus.PAUSED);
         // 청산 발생 → 사이클 종료 이벤트 발행
         verify(eventPublisher).publishEvent(any(CycleEndedEvent.class));
@@ -185,9 +183,9 @@ class ManualTradeCorrectionServiceTest {
                 .build();
         when(accountPort.findByIdOrThrow(ACCOUNT_ID)).thenReturn(account);
         when(strategyPort.findByIdOrThrow(STRATEGY_ID)).thenReturn(strategy);
-        when(strategyCyclePort.requireLatestByStrategyId(STRATEGY_ID)).thenReturn(cycle);
+        when(strategyCycleStore.requireLatestByStrategyId(STRATEGY_ID)).thenReturn(cycle);
         lenient().when(cyclePositionPort.findLatestOne(CYCLE_ID)).thenReturn(Optional.of(latest));
-        lenient().when(orderPort.findByStrategyId(any(), any(), any())).thenReturn(ordersOnDate);
+        lenient().when(orderStore.findByStrategyId(any(), any(), any())).thenReturn(ordersOnDate);
         // KST 1/6 거래일 = 미국 1/5 정규장(23:30~06:00 KST) → postClose 06:10 KST
         lenient().when(marketCalendarPort.findSession(TODAY)).thenReturn(Optional.of(new MarketSessionTimes(
                 Instant.parse("2026-01-05T14:30:00Z"), Instant.parse("2026-01-05T21:00:00Z"))));
@@ -203,20 +201,20 @@ class ManualTradeCorrectionServiceTest {
     @Test
     void correctManualFills_unreportedDayWithStrategyOrderAndNoOrderNo_rejected() {
         stubGuardFixture(List.of(orderWithLeg("LOC_BUY")));
-        when(batchRunPort.isReported(TODAY, STRATEGY_ID)).thenReturn(false);
+        when(batchRunStore.isReported(TODAY, STRATEGY_ID)).thenReturn(false);
 
         assertThatThrownBy(() -> service.correctManualFills(guardCommand(TODAY, null)))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessageContaining("주문번호");
 
         verify(cyclePositionPort, never()).save(any());
-        verify(orderPort, never()).saveAll(any());
+        verify(orderStore, never()).saveAll(any());
     }
 
     @Test
     void correctManualFills_nextTradeDateUnreported_rejected() {
         stubGuardFixture(List.of(orderWithLeg("LOC_BUY")));
-        when(batchRunPort.isReported(TODAY.plusDays(1), STRATEGY_ID)).thenReturn(false);
+        when(batchRunStore.isReported(TODAY.plusDays(1), STRATEGY_ID)).thenReturn(false);
 
         assertThatThrownBy(() -> service.correctManualFills(guardCommand(TODAY.plusDays(1), null)))
                 .isInstanceOf(IllegalArgumentException.class)
@@ -232,7 +230,7 @@ class ManualTradeCorrectionServiceTest {
                 .hasMessageContaining("미래 날짜");
 
         verify(cyclePositionPort, never()).save(any());
-        verify(orderPort, never()).saveAll(any());
+        verify(orderStore, never()).saveAll(any());
     }
 
     @Test
@@ -243,7 +241,7 @@ class ManualTradeCorrectionServiceTest {
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessageContaining("사이클 시작일");
 
-        verify(orderPort, never()).saveAll(any());
+        verify(orderStore, never()).saveAll(any());
     }
 
     @Test
@@ -259,14 +257,14 @@ class ManualTradeCorrectionServiceTest {
                 .build();
         when(accountPort.findByIdOrThrow(ACCOUNT_ID)).thenReturn(account());
         when(strategyPort.findByIdOrThrow(STRATEGY_ID)).thenReturn(privacy());
-        when(strategyCyclePort.requireLatestByStrategyId(STRATEGY_ID)).thenReturn(ended);
+        when(strategyCycleStore.requireLatestByStrategyId(STRATEGY_ID)).thenReturn(ended);
 
         assertThatThrownBy(() -> service.correctManualFills(command(sell(1, "EXT-1"))))
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessageContaining("종료된 사이클");
 
         // 종료 사이클이면 중복·리포트 검사와 포지션 조회 전에 끝난다
-        verify(orderPort, never()).existsByStrategyCycleIdAndTradeDateAndExternalOrderId(any(), any(), any());
+        verify(orderStore, never()).existsByStrategyCycleIdAndTradeDateAndExternalOrderId(any(), any(), any());
         verify(cyclePositionPort, never()).findLatestOne(any());
     }
 
@@ -276,17 +274,17 @@ class ManualTradeCorrectionServiceTest {
 
         service.correctManualFills(guardCommand(TODAY, "EXT-1"));
 
-        verify(orderPort).saveAll(any());
+        verify(orderStore).saveAll(any());
     }
 
     @Test
     void correctManualFills_alreadyReported_passes() {
         stubGuardFixture(List.of(orderWithLeg("LOC_BUY")));
-        when(batchRunPort.isReported(TODAY, STRATEGY_ID)).thenReturn(true);
+        when(batchRunStore.isReported(TODAY, STRATEGY_ID)).thenReturn(true);
 
         service.correctManualFills(guardCommand(TODAY, null));
 
-        verify(orderPort).saveAll(any());
+        verify(orderStore).saveAll(any());
     }
 
     @Test
@@ -295,18 +293,18 @@ class ManualTradeCorrectionServiceTest {
 
         service.correctManualFills(guardCommand(TODAY.minusDays(1), null));
 
-        verify(orderPort).saveAll(any());
-        verify(batchRunPort, never()).isReported(any(), any());
+        verify(orderStore).saveAll(any());
+        verify(batchRunStore, never()).isReported(any(), any());
     }
 
     @Test
     void correctManualFills_onlyManualCorrectionRowsOnDay_passes() {
         stubGuardFixture(List.of(orderWithLeg(Order.UNKNOWN_LEG)));
-        lenient().when(batchRunPort.isReported(TODAY, STRATEGY_ID)).thenReturn(false);
+        lenient().when(batchRunStore.isReported(TODAY, STRATEGY_ID)).thenReturn(false);
 
         service.correctManualFills(guardCommand(TODAY, null));
 
-        verify(orderPort).saveAll(any());
+        verify(orderStore).saveAll(any());
     }
 
     @Test
@@ -343,14 +341,14 @@ class ManualTradeCorrectionServiceTest {
 
         when(accountPort.findByIdOrThrow(ACCOUNT_ID)).thenReturn(account);
         when(strategyPort.findByIdOrThrow(STRATEGY_ID)).thenReturn(strategy);
-        when(strategyCyclePort.requireLatestByStrategyId(STRATEGY_ID)).thenReturn(cycle);
+        when(strategyCycleStore.requireLatestByStrategyId(STRATEGY_ID)).thenReturn(cycle);
         when(cyclePositionPort.findLatestOne(CYCLE_ID)).thenReturn(Optional.of(latest));
 
         assertThatThrownBy(() -> service.correctManualFills(command))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessageContaining("매도 수량");
 
-        verify(orderPort, never()).saveAll(any());
+        verify(orderStore, never()).saveAll(any());
         verify(cyclePositionPort, never()).save(any());
         // 청산 미발생 — 사이클 종료 이벤트 미발행
         verify(eventPublisher, never()).publishEvent(any(CycleEndedEvent.class));
@@ -372,10 +370,10 @@ class ManualTradeCorrectionServiceTest {
         assertThat(result.finalHoldings()).isZero();
         assertThat(result.cycleEnded()).isFalse();
         assertThat(result.strategyStatus()).isEqualTo(StrategyStatus.ACTIVE);
-        verify(strategyCyclePort, never()).markEnded(any(), any(), any());
+        verify(strategyCycleStore, never()).markEnded(any(), any(), any());
         verify(strategyPort, never()).save(any());
         verify(cyclePositionPort).save(any());
-        verify(orderPort).saveAll(any());
+        verify(orderStore).saveAll(any());
     }
 
     @Test
@@ -394,11 +392,11 @@ class ManualTradeCorrectionServiceTest {
         assertThat(result.finalHoldings()).isZero();
         assertThat(result.cycleEnded()).isFalse();
         assertThat(result.finalDeposit()).isEqualByComparingTo("7200.05");
-        verify(strategyCyclePort, never()).markEnded(any(), any(), any());
+        verify(strategyCycleStore, never()).markEnded(any(), any(), any());
         ArgumentCaptor<CyclePosition> captor = ArgumentCaptor.forClass(CyclePosition.class);
         verify(cyclePositionPort).save(captor.capture());
         assertThat(captor.getValue().deposit()).isEqualByComparingTo("7200.05");
-        verify(orderPort).saveAll(any());
+        verify(orderStore).saveAll(any());
     }
 
     @Test
@@ -411,20 +409,20 @@ class ManualTradeCorrectionServiceTest {
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessageContaining("정수");
         verify(cyclePositionPort, never()).save(any());
-        verify(orderPort, never()).saveAll(any());
+        verify(orderStore, never()).saveAll(any());
     }
 
     @Test
     void correctManualFills_alreadyAppliedExternalOrderId_rejected() {
         // 타임아웃 후 재요청 — 같은 증권사 주문번호가 이미 반영돼 있으면 이중 반영하지 않는다
         stubSelection(privacy());
-        when(orderPort.existsByStrategyCycleIdAndTradeDateAndExternalOrderId(CYCLE_ID, LocalDate.of(2026, 1, 5), "DUP-1")).thenReturn(true);
+        when(orderStore.existsByStrategyCycleIdAndTradeDateAndExternalOrderId(CYCLE_ID, LocalDate.of(2026, 1, 5), "DUP-1")).thenReturn(true);
 
         assertThatThrownBy(() -> service.correctManualFills(command(sell(1, "DUP-1"))))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessageContaining("이미 반영된");
         verify(cyclePositionPort, never()).save(any());
-        verify(orderPort, never()).saveAll(any());
+        verify(orderStore, never()).saveAll(any());
     }
 
     @Test
@@ -448,7 +446,7 @@ class ManualTradeCorrectionServiceTest {
         ManualTradeCorrectionResult result = service.correctManualFills(command(day1, day2));
 
         assertThat(result.processedCount()).isEqualTo(2);
-        verify(strategyCyclePort).lockForUpdate(CYCLE_ID);
+        verify(strategyCycleStore).lockForUpdate(CYCLE_ID);
     }
 
     private Account account() {
@@ -479,7 +477,7 @@ class ManualTradeCorrectionServiceTest {
                 .build();
         when(accountPort.findByIdOrThrow(ACCOUNT_ID)).thenReturn(account());
         when(strategyPort.findByIdOrThrow(STRATEGY_ID)).thenReturn(strategy);
-        when(strategyCyclePort.requireLatestByStrategyId(STRATEGY_ID)).thenReturn(cycle);
+        when(strategyCycleStore.requireLatestByStrategyId(STRATEGY_ID)).thenReturn(cycle);
         lenient().when(cyclePositionPort.findLatestOne(CYCLE_ID)).thenReturn(Optional.of(latest));
     }
 
@@ -505,7 +503,7 @@ class ManualTradeCorrectionServiceTest {
         assertThatThrownBy(() -> service.correctManualFills(command(sell(1, "X-1"))))
                 .isInstanceOf(IllegalStateException.class).hasMessage("종료된 전략은 변경할 수 없습니다.");
 
-        verify(strategyCyclePort, never()).lockForUpdate(any());
+        verify(strategyCycleStore, never()).lockForUpdate(any());
     }
 
     // ===== 마감 리포트 창 가드 — FIXED(12:00 KST)는 postClose 이후 =====
@@ -514,23 +512,23 @@ class ManualTradeCorrectionServiceTest {
     @Test
     void reportWindow_afterPostCloseUnreportedWithStrategyOrder_rejected() {
         stubWindowFixture(List.of(orderWithLeg("LOC_BUY")), Broker.TOSS);
-        when(batchRunPort.isReported(TODAY, STRATEGY_ID)).thenReturn(false);
+        when(batchRunStore.isReported(TODAY, STRATEGY_ID)).thenReturn(false);
 
         assertThatThrownBy(() -> service.correctManualFills(guardCommand(TODAY.minusDays(1), "EXT-1")))
                 .isInstanceOf(IllegalStateException.class).hasMessage(WINDOW_MSG);
 
         verify(cyclePositionPort, never()).save(any());
-        verify(orderPort, never()).saveAll(any());
+        verify(orderStore, never()).saveAll(any());
     }
 
     @Test
     void reportWindow_alreadyReported_passes() {
         stubWindowFixture(List.of(orderWithLeg("LOC_BUY")), Broker.TOSS);
-        when(batchRunPort.isReported(TODAY, STRATEGY_ID)).thenReturn(true);
+        when(batchRunStore.isReported(TODAY, STRATEGY_ID)).thenReturn(true);
 
         service.correctManualFills(guardCommand(TODAY.minusDays(1), "EXT-1"));
 
-        verify(orderPort).saveAll(any());
+        verify(orderStore).saveAll(any());
     }
 
     @Test
@@ -539,7 +537,7 @@ class ManualTradeCorrectionServiceTest {
 
         service.correctManualFills(guardCommand(TODAY.minusDays(1), "EXT-1"));
 
-        verify(orderPort).saveAll(any());
+        verify(orderStore).saveAll(any());
     }
 
     private static Order orderWithLegAndExternalId(String leg, String externalOrderId) {
@@ -564,7 +562,7 @@ class ManualTradeCorrectionServiceTest {
 
         service.correctManualFills(guardCommand(TODAY.minusDays(1), "EXT-1"));
 
-        verify(orderPort).saveAll(any());
+        verify(orderStore).saveAll(any());
     }
 
     @Test
@@ -582,7 +580,7 @@ class ManualTradeCorrectionServiceTest {
 
         service.correctManualFills(guardCommand(TODAY.minusDays(1), "EXT-1"));
 
-        verify(orderPort).saveAll(any());
-        verify(batchRunPort, never()).isReported(any(), any());
+        verify(orderStore).saveAll(any());
+        verify(batchRunStore, never()).isReported(any(), any());
     }
 }

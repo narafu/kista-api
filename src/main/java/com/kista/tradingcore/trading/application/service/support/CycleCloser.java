@@ -3,7 +3,7 @@ package com.kista.tradingcore.trading.application.service.support;
 import com.kista.tradingcore.matching.domain.model.AccountBalance;
 import com.kista.tradingcore.trading.domain.model.Strategy;
 import com.kista.tradingcore.trading.domain.model.StrategyCycle;
-import com.kista.tradingcore.trading.application.port.output.StrategyCyclePort;
+import com.kista.tradingcore.trading.adapter.out.persistence.StrategyCycleStore;
 import com.kista.tradingcore.trading.application.port.output.StrategyPort;
 
 import java.time.LocalDate;
@@ -15,11 +15,11 @@ public final class CycleCloser {
     private CycleCloser() {}
 
     // holdings==0이면 사이클 종료 후 갱신된 전략 상태 반환, 아니면 원본 그대로
-    public static CycleEndResult closeIfExhausted(StrategyCyclePort strategyCyclePort, StrategyPort strategyPort,
+    public static CycleEndResult closeIfExhausted(StrategyCycleStore strategyCycleStore, StrategyPort strategyPort,
                                            Strategy strategy, StrategyCycle currentCycle,
                                            AccountBalance balance, LocalDate tradeDate) {
         if (!balance.hasHoldings()) {
-            strategyCyclePort.markEnded(currentCycle.id(), balance.deposit(), tradeDate);
+            strategyCycleStore.markEnded(currentCycle.id(), balance.deposit(), tradeDate);
             // 조건부 갱신 — 오래된 스냅샷 save가 동시에 보관된 ARCHIVED를 PAUSED로 되돌리지 않게 한다
             strategyPort.updateStatusUnlessArchived(strategy.id(), StrategyStatus.PAUSED);
             return new CycleEndResult(strategy.withStatus(StrategyStatus.PAUSED), true, tradeDate);

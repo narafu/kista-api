@@ -3,7 +3,7 @@ package com.kista.tradingcore.trading.application.service.support;
 import com.kista.tradingcore.trading.domain.model.TradingAccount;
 import com.kista.tradingcore.trading.domain.model.Order;
 import com.kista.tradingcore.matching.domain.model.PlannedOrder;
-import com.kista.tradingcore.trading.application.port.output.OrderPort;
+import com.kista.tradingcore.trading.adapter.out.persistence.OrderStore;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
@@ -17,7 +17,7 @@ import java.util.UUID;
 @Slf4j
 public class TradingOrderPlanner {
 
-    private final OrderPort orderPort;
+    private final OrderStore orderStore;
 
     // 이미 계산된 templates(커널 산출 PlannedOrder)를 특정 계좌·사이클의 PLANNED Order로 승격해 저장 — 유일한 승격 지점
     public void savePlannedOrders(List<PlannedOrder> templates, TradingAccount account, UUID strategyCycleId) {
@@ -29,7 +29,7 @@ public class TradingOrderPlanner {
         List<Order> planned = templates.stream()
                 .map(o -> Order.fromPlanned(o, account.id(), strategyCycleId))
                 .toList();
-        orderPort.saveAll(planned);
+        orderStore.saveAll(planned);
         log.info("[accountId={}] 계획 주문 {}건 저장 (PLANNED)", account.id(), planned.size());
     }
 }

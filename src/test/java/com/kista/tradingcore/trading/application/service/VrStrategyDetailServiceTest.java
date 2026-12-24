@@ -4,7 +4,7 @@ import com.kista.tradingcore.trading.domain.creation.VrRampParams;
 import com.kista.tradingcore.trading.domain.model.StrategyCycleVrDetail;
 import com.kista.tradingcore.matching.domain.model.StrategyVrDetail;
 import com.kista.tradingcore.trading.domain.model.VrSummary;
-import com.kista.tradingcore.trading.application.port.output.StrategyCycleVrPort;
+import com.kista.tradingcore.trading.adapter.out.persistence.StrategyCycleStore;
 import com.kista.tradingcore.trading.application.port.output.StrategyVrDetailPort;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -29,7 +29,7 @@ import static org.mockito.Mockito.when;
 class VrStrategyDetailServiceTest {
 
     @Mock StrategyVrDetailPort strategyVrDetailPort;
-    @Mock StrategyCycleVrPort strategyCycleVrPort;
+    @Mock StrategyCycleStore strategyCycleStore;
     @Mock MarketCalendarPort marketCalendarPort; // 미스텁이면 모든 날 false → 탐색 실패라 due일 그대로
 
     @InjectMocks VrStrategyDetailService vrStrategyDetailService;
@@ -60,7 +60,7 @@ class VrStrategyDetailServiceTest {
         // gGraceWeeks/pGraceWeeks=52 → 경과 0주는 항상 유예기간 이내라 initial* 값이 그대로 스냅샷된다
         StrategyVrDetail vrDetail = new StrategyVrDetail(UUID.randomUUID(), 4, new BigDecimal("15.00"), 100,
                 10, 52, 26, 15, new BigDecimal("0.75"), 52, 26, new BigDecimal("0.50"));
-        when(strategyCycleVrPort.save(any())).thenAnswer(inv -> inv.getArgument(0));
+        when(strategyCycleStore.saveVrDetail(any())).thenAnswer(inv -> inv.getArgument(0));
 
         StrategyCycleVrDetail result = vrStrategyDetailService.saveInitialCycleDetail(
                 cycleId, new BigDecimal("3000"), vrDetail);
@@ -78,7 +78,7 @@ class VrStrategyDetailServiceTest {
         UUID cycleId = UUID.randomUUID();
         StrategyVrDetail vrDetail = new StrategyVrDetail(UUID.randomUUID(), 4, new BigDecimal("15.00"), 0,
                 10, 52, 26, 10, new BigDecimal("0.50"), 52, 26, new BigDecimal("0.50"));
-        when(strategyCycleVrPort.save(any())).thenAnswer(inv -> inv.getArgument(0));
+        when(strategyCycleStore.saveVrDetail(any())).thenAnswer(inv -> inv.getArgument(0));
 
         StrategyCycleVrDetail result = vrStrategyDetailService.saveInitialCycleDetail(
                 cycleId, null, vrDetail);

@@ -4,7 +4,7 @@ import com.kista.shared.kernel.DcaSkipReason;
 import com.kista.shared.kernel.OrderDirection;
 import com.kista.tradingcore.trading.application.event.DcaRoundSkippedEvent;
 import com.kista.tradingcore.trading.application.event.TradingErrorEvent;
-import com.kista.tradingcore.trading.application.port.output.DcaExecutionPort;
+import com.kista.tradingcore.trading.adapter.out.persistence.DcaExecutionStore;
 import com.kista.tradingcore.trading.application.port.output.StrategyDcaDetailPort;
 import com.kista.tradingcore.trading.domain.model.BatchContext;
 import com.kista.tradingcore.trading.domain.model.DcaExecution;
@@ -24,13 +24,13 @@ import java.time.LocalDate;
 @RequiredArgsConstructor
 class DcaExecutionRecorder {
 
-    private final DcaExecutionPort dcaExecutionPort;
+    private final DcaExecutionStore dcaExecutionStore;
     private final ApplicationEventPublisher eventPublisher;
     private final StrategyDcaDetailPort dcaDetailPort;
 
     @Transactional
     public void recordOrdered(BatchContext ctx, LocalDate tradeDate, String ruleKey, Order order, BigDecimal referencePrice) {
-        dcaExecutionPort.insertIfAbsent(
+        dcaExecutionStore.insertIfAbsent(
                 DcaExecution.ordered(ctx.strategy().id(), ruleKey, order.direction(), tradeDate, order.id(), order.quantity(), referencePrice));
     }
 
@@ -45,7 +45,7 @@ class DcaExecutionRecorder {
     @Transactional
     public void recordSkipped(Strategy strategy, TradingAccount account, LocalDate tradeDate, String ruleKey, OrderDirection direction,
                               DcaSkipReason reason, String detail, BigDecimal referencePrice) {
-        boolean inserted = dcaExecutionPort.insertIfAbsent(
+        boolean inserted = dcaExecutionStore.insertIfAbsent(
                 DcaExecution.skipped(strategy.id(), ruleKey, direction, tradeDate, reason, detail, referencePrice));
         if (!inserted) return;
         publishSkipped(strategy, account, tradeDate, ruleKey, direction, reason, detail);
@@ -66,11 +66,11 @@ class DcaExecutionRecorder {
     @Transactional
     public void recordOrderRejected(Strategy strategy, TradingAccount account, LocalDate tradeDate, String ruleKey, Order order,
                                     DcaSkipReason reason, String detail) {
-        if (dcaExecutionPort.markOrderedSkipped(strategy.id(), ruleKey, tradeDate, order.id(), reason, detail)) {
+        if (dcaExecutionStore.markOrderedSkipped(strategy.id(), ruleKey, tradeDate, order.id(), reason, detail)) {
             publishSkipped(strategy, account, tradeDate, ruleKey, order.direction(), reason, detail);
             return;
         }
-        if (dcaExecutionPort.insertIfAbsent(DcaExecution.skipped(strategy.id(), ruleKey, order.direction(), tradeDate, reason, detail, order.price()))) {
+        if (dcaExecutionStore.insertIfAbsent(DcaExecution.skipped(strategy.id(), ruleKey, order.direction(), tradeDate, reason, detail, order.price()))) {
             publishSkipped(strategy, account, tradeDate, ruleKey, order.direction(), reason, detail);
             return;
         }

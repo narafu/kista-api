@@ -1,7 +1,6 @@
 package com.kista.tradingcore.trading.adapter.out.persistence.policy;
 
 import com.kista.tradingcore.trading.domain.model.TradingPolicySettings;
-import com.kista.tradingcore.trading.application.port.output.TradingPolicySettingsPort;
 import lombok.AccessLevel;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -22,14 +21,13 @@ import java.util.Map;
 @Slf4j
 @Component
 @RequiredArgsConstructor(access = AccessLevel.PACKAGE)
-class TradingPolicySettingsPersistenceAdapter implements TradingPolicySettingsPort {
+public class TradingPolicySettingsStore {
 
     static final String SETTING_KEY = "trading-policy"; // 단일 정책 행 키
 
     private final TradingPolicySettingsJpaRepository repository; // 정책 JPA 저장소
     private final ObjectMapper objectMapper; // JSON 직렬화 경계
 
-    @Override
     public TradingPolicySettings load() {
         // 행이 아직 없으면 운영 동작을 보존하는 안전 기본값을 반환한다.
         return repository.findById(SETTING_KEY)
@@ -38,7 +36,6 @@ class TradingPolicySettingsPersistenceAdapter implements TradingPolicySettingsPo
                 .orElseGet(TradingPolicySettings::defaults);
     }
 
-    @Override
     public TradingPolicySettings save(TradingPolicySettings settings) {
         // 검증된 정책만 JSON 행으로 직렬화한다 — 할당식 @Id라 save()가 upsert
         repository.save(new TradingPolicySettingsEntity(SETTING_KEY, serialize(settings)));

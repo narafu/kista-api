@@ -26,9 +26,9 @@ import com.kista.tradingcore.matching.domain.strategy.CycleOrderStrategy;
 import com.kista.tradingcore.matching.domain.model.DcaSizing;
 import com.kista.tradingcore.matching.domain.strategy.DcaCycleOrderStrategy;
 import com.kista.tradingcore.support.TradingFixtures;
-import com.kista.tradingcore.trading.application.port.output.DcaExecutionPort;
+import com.kista.tradingcore.trading.adapter.out.persistence.DcaExecutionStore;
 import com.kista.tradingcore.trading.application.port.output.FearGreedIndexPort;
-import com.kista.tradingcore.trading.application.port.output.OrderPort;
+import com.kista.tradingcore.trading.adapter.out.persistence.OrderStore;
 import com.kista.tradingcore.trading.application.port.output.StrategyDcaDetailPort;
 import com.kista.tradingcore.trading.domain.model.BatchContext;
 import com.kista.tradingcore.trading.domain.model.DcaExecution;
@@ -55,8 +55,6 @@ import static com.kista.tradingcore.support.TradingFixtures.anOrder;
 import static com.kista.tradingcore.support.TradingFixtures.stockDcaRule;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyInt;
-import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.spy;
@@ -77,15 +75,15 @@ class DcaPlanInputCollectorTest {
     static final DailyCandleQuery DCA_QUERY = DailyCandleQuery.lastBefore(US_SESSION, 250, DailyCandleQuery.Adjustment.ALL); // 조회 US 세션 이전 확정 250봉(지표용 조정가)
     MarketDataClient marketData = mock(MarketDataClient.class);
     FearGreedIndexPort fearGreedPort = mock(FearGreedIndexPort.class);
-    OrderPort orderPort = mock(OrderPort.class);
+    OrderStore orderStore = mock(OrderStore.class);
     StrategyDcaDetailPort dcaDetailPort = mock(StrategyDcaDetailPort.class);
-    DcaExecutionPort executionPort = mock(DcaExecutionPort.class);
-    com.kista.tradingcore.trading.application.port.output.TradingBatchRunPort batchRunPort =
-            mock(com.kista.tradingcore.trading.application.port.output.TradingBatchRunPort.class); // isReported 기본 false
+    DcaExecutionStore executionStore = mock(DcaExecutionStore.class);
+    com.kista.tradingcore.trading.adapter.out.persistence.TradingBatchRunStore batchRunStore =
+            mock(com.kista.tradingcore.trading.adapter.out.persistence.TradingBatchRunStore.class); // isReported 기본 false
     // BUY 가용(remaining)만 stub하고 취소 SELL 판정은 실제 로직을 태운다
-    StrategyLedgerBudget ledgerBudget = spy(new StrategyLedgerBudget(null, orderPort, batchRunPort, null));
-    DcaPlanInputCollector collector = new DcaPlanInputCollector(calendar, marketData, fearGreedPort, orderPort,
-            dcaDetailPort, executionPort, ledgerBudget);
+    StrategyLedgerBudget ledgerBudget = spy(new StrategyLedgerBudget(null, orderStore, batchRunStore, null));
+    DcaPlanInputCollector collector = new DcaPlanInputCollector(calendar, marketData, fearGreedPort, orderStore,
+            dcaDetailPort, executionStore, ledgerBudget);
     DcaCycleOrderStrategy kernel = new DcaCycleOrderStrategy();
     DcaCollected collected; // 직전 plan() 호출의 수집 결과 — 복구 대상 단언용
 
@@ -113,7 +111,7 @@ class DcaPlanInputCollectorTest {
         doReturn(new BigDecimal("100000")).when(ledgerBudget).remaining(any(), eq(TRADE_DATE)); // 기본: BUY 가용 충분
         when(calendar.usSessionDateOf(TRADE_DATE)).thenReturn(US_SESSION);
         when(calendar.isUsSessionOpen(any())).thenReturn(true);
-        when(executionPort.find(any(), any(), eq(TRADE_DATE))).thenReturn(Optional.empty());
+        when(executionStore.find(any(), any(), eq(TRADE_DATE))).thenReturn(Optional.empty());
         when(marketData.dailyCandles("UPRO", DCA_QUERY)).thenReturn(List.of(
                 new BrokerCandle(LocalDate.of(2026, 10, 12), null, null, null, new BigDecimal("87.12"), 0)));
     }
@@ -189,7 +187,7 @@ class DcaPlanInputCollectorTest {
     @Test
     void already_decided_today_skips_without_recording() {
         dca(OrderDirection.BUY, OrderType.MOC);
-        when(executionPort.find(ctx.strategy().id(), KEY, TRADE_DATE))
+        when(executionStore.find(ctx.strategy().id(), KEY, TRADE_DATE))
                 .thenReturn(Optional.of(DcaExecution.skipped(ctx.strategy().id(), KEY, OrderDirection.BUY, TRADE_DATE, DcaSkipReason.NO_HOLDINGS, null, null)));
         assertThat(plan(EnumSet.of(OrderTiming.AT_CLOSE), List.of(), null, ledger)).isEmpty();
         verifyNoInteractions(marketData);
@@ -208,7 +206,7 @@ class DcaPlanInputCollectorTest {
     @Test
     void existing_dca_order_with_execution_row_does_nothing() {
         dca(OrderDirection.BUY, OrderType.MOC);
-        when(executionPort.find(ctx.strategy().id(), KEY, TRADE_DATE)).thenReturn(Optional.of(
+        when(executionStore.find(ctx.strategy().id(), KEY, TRADE_DATE)).thenReturn(Optional.of(
                 DcaExecution.ordered(ctx.strategy().id(), KEY, OrderDirection.BUY, TRADE_DATE, UUID.randomUUID(), BigDecimal.valueOf(3), null)));
         Order existing = existingOrder(OrderTiming.AT_CLOSE, OrderType.MOC);
         assertThat(plan(EnumSet.of(OrderTiming.AT_CLOSE), List.of(existing), null, ledger)).isEmpty();
@@ -233,7 +231,7 @@ class DcaPlanInputCollectorTest {
                 .filledQuantity(BigDecimal.valueOf(3))
                 .filledPrice(new BigDecimal("88.00"))
                 .build();
-        when(orderPort.findByStrategyId(ctx.strategy().id(), TRADE_DATE, TRADE_DATE)).thenReturn(List.of(filled));
+        when(orderStore.findByStrategyId(ctx.strategy().id(), TRADE_DATE, TRADE_DATE)).thenReturn(List.of(filled));
 
         assertThat(plan(EnumSet.of(OrderTiming.AT_CLOSE), List.of(), null, ledger)).isEmpty();
 
@@ -299,7 +297,7 @@ class DcaPlanInputCollectorTest {
                 .filledQuantity(filledQuantity)
                 .filledPrice(filledQuantity == null ? null : new BigDecimal("91.48"))
                 .build();
-        when(orderPort.findCancelledByCycleAndDate(ctx.currentCycle().id(), TRADE_DATE)).thenReturn(List.of(cancelled));
+        when(orderStore.findCancelledByCycleAndDate(ctx.currentCycle().id(), TRADE_DATE)).thenReturn(List.of(cancelled));
     }
 
     @Test
@@ -326,7 +324,7 @@ class DcaPlanInputCollectorTest {
     @Test
     void sell_does_not_subtract_cancelled_sell_after_report() {
         cancelledSell(null);
-        when(batchRunPort.isReported(TRADE_DATE, ctx.strategy().id())).thenReturn(true); // 리포트 후 원장에 이미 반영
+        when(batchRunStore.isReported(TRADE_DATE, ctx.strategy().id())).thenReturn(true); // 리포트 후 원장에 이미 반영
         assertThat(plan(EnumSet.of(OrderTiming.AT_CLOSE), List.of(), null, ledger))
                 .extracting(PlannedOrder::quantity).containsExactly(10);
     }
@@ -414,7 +412,7 @@ class DcaPlanInputCollectorTest {
     void 같은날_ruleKey_보존_편집후_재발동하지_않는다() {
         // 장중 편집으로 새 버전이 됐어도 ruleKey가 같으면 오늘 판정 이력이 그대로 적용된다 — 신규 규칙(KEY2)만 판정
         config(stockDcaRule(KEY, OrderDirection.BUY, "600", OrderType.MOC), stockDcaRule(KEY2, OrderDirection.BUY, "300", OrderType.MOC));
-        when(executionPort.find(ctx.strategy().id(), KEY, TRADE_DATE)).thenReturn(Optional.of(
+        when(executionStore.find(ctx.strategy().id(), KEY, TRADE_DATE)).thenReturn(Optional.of(
                 DcaExecution.ordered(ctx.strategy().id(), KEY, OrderDirection.BUY, TRADE_DATE, UUID.randomUUID(), BigDecimal.valueOf(3), null)));
 
         List<PlannedOrder> plan = plan(EnumSet.of(OrderTiming.AT_CLOSE), List.of(), null, ledger);
@@ -456,7 +454,7 @@ class DcaPlanInputCollectorTest {
 
         plan(EnumSet.of(OrderTiming.AT_CLOSE), List.of(), null, ledger);
 
-        verify(orderPort, times(1)).findByStrategyId(ctx.strategy().id(), TRADE_DATE, TRADE_DATE);
+        verify(orderStore, times(1)).findByStrategyId(ctx.strategy().id(), TRADE_DATE, TRADE_DATE);
     }
 
     @Test

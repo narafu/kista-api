@@ -1,5 +1,6 @@
 package com.kista.tradingcore.trading.application.service;
 
+import com.kista.tradingcore.trading.adapter.out.persistence.OrderStore;
 import com.kista.tradingcore.trading.domain.model.OrderStatus;
 import com.kista.tradingcore.trading.application.event.TradingReportReadyEvent;
 import com.kista.tradingcore.trading.domain.model.TradeLegSummary;
@@ -9,7 +10,6 @@ import com.kista.tradingcore.matching.domain.model.AccountBalance;
 import com.kista.shared.kernel.OrderDirection;
 import com.kista.tradingcore.privacy.domain.model.PrivacyTradeBase;
 import com.kista.tradingcore.trading.domain.model.*;
-import com.kista.tradingcore.trading.application.port.output.*;
 import com.kista.tradingcore.broker.domain.model.CancelInstruction;
 import com.kista.tradingcore.broker.domain.model.CancelOutcome;
 import com.kista.tradingcore.broker.application.port.output.BrokerOrderCorrectionPort;
@@ -44,7 +44,7 @@ class TradingReporter {
     private final ExecutionPort executionPort;
 
     private final BrokerOrderCorrectionPort brokerOrderCorrectionPort;
-    private final OrderPort orderPort;                              // 주문 체결 상태 갱신
+    private final OrderStore orderStore;                              // 주문 체결 상태 갱신
     private final CyclePositionPersistor cyclePositionPersistor;   // 포지션 스냅샷 저장 위임
     private final ApplicationEventPublisher eventPublisher;        // 리포트/SSE 알림 이벤트 발행
     private final Clock clock;                                     // 지난 거래일 재리포트 판정
@@ -66,7 +66,7 @@ class TradingReporter {
         // 원장 = 우리 매매 원칙의 기록, 외부 매매는 수동 보정으로만 반영 — 자기 주문(externalOrderId) 체결만 사용
         // 당일 취소된 주문(CANCELLED)도 부분 체결분이 있을 수 있어 자기 주문에 포함 — 수동 체결 보정 FILLED 행(UNKNOWN_LEG)은 포지션을 직접 기록했으므로 제외
         // 외부 주문번호가 없는 체결은 우리 것이 아닌 것으로 본다 (ownIds에 null이 없어 걸러짐)
-        List<Order> cancelledOrders = orderPort.findCancelledByCycleAndDate(ctx.currentCycle().id(), today);
+        List<Order> cancelledOrders = orderStore.findCancelledByCycleAndDate(ctx.currentCycle().id(), today);
         Set<String> ownIds = Stream.concat(mainOrders.stream(), cancelledOrders.stream())
                 .map(Order::externalOrderId).filter(Objects::nonNull).collect(Collectors.toSet());
         executions = executions.stream().filter(e -> ownIds.contains(e.externalOrderId())).toList();
@@ -147,7 +147,7 @@ class TradingReporter {
         for (Order order : cancelledOrders) {
             OrderFill fill = order.externalOrderId() == null ? null : byOrderId.get(order.externalOrderId());
             if (fill == null) continue;
-            orderPort.markFilled(order.id(), fill.quantity(), fill.avgPrice(), OrderStatus.CANCELLED);
+            orderStore.markFilled(order.id(), fill.quantity(), fill.avgPrice(), OrderStatus.CANCELLED);
             log.info("[orderId={}] 취소 전 부분 체결 기록 — CANCELLED 유지, 체결수량={}", order.id(), fill.quantity());
         }
 
@@ -158,7 +158,7 @@ class TradingReporter {
             OrderFill fill = byOrderId.get(order.externalOrderId());
             if (fill == null) {
                 // 체결 내역 없음 → 미체결(LOC/MOC 당일 자동 취소) → CANCELLED
-                orderPort.markCancelled(order.id());
+                orderStore.markCancelled(order.id());
                 log.info("[orderId={}] 미체결 → CANCELLED", order.id());
                 continue;
             }
@@ -170,7 +170,7 @@ class TradingReporter {
                     ? OrderStatus.FILLED
                     : OrderStatus.PARTIALLY_FILLED;
 
-            orderPort.markFilled(order.id(), fill.quantity(), fill.avgPrice(), newStatus);
+            orderStore.markFilled(order.id(), fill.quantity(), fill.avgPrice(), newStatus);
             log.info("[orderId={}] {} → {}, 체결수량={}/{}", order.id(), order.status(), newStatus, filledQuantity, orderedQuantity);
         }
     }
@@ -189,7 +189,7 @@ class TradingReporter {
 
     // 접수 결과 불명(SUBMITTING) 잔류 — 체결 매칭(PLACED만)에서 빠져 실제 체결 시 포지션이 어긋나므로 런북 정정·수동 체결 보정을 알린다
     private void warnLeftoverSubmitting(LocalDate today, BatchContext ctx) {
-        List<UUID> leftoverIds = orderPort.findSubmittingByCycleAndDate(ctx.currentCycle().id(), today).stream()
+        List<UUID> leftoverIds = orderStore.findSubmittingByCycleAndDate(ctx.currentCycle().id(), today).stream()
                 .map(s -> s.order().id()).toList();
         if (leftoverIds.isEmpty()) return;
         log.error("[accountId={}] 리포트 시점 SUBMITTING 잔류 — 리포트 제외: {}", ctx.account().id(), leftoverIds);

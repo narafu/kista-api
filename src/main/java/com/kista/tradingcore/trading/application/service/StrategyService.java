@@ -1,5 +1,8 @@
 package com.kista.tradingcore.trading.application.service;
 
+import com.kista.tradingcore.trading.adapter.out.persistence.StrategyCycleStore;
+import com.kista.tradingcore.trading.adapter.out.persistence.TradingBatchRunStore;
+import com.kista.tradingcore.trading.adapter.out.persistence.OrderStore;
 import com.kista.tradingcore.calendar.application.service.SessionTradeDates;
 import java.util.NoSuchElementException;
 import com.kista.shared.kernel.Currency;
@@ -46,7 +49,7 @@ public class StrategyService {
 
     private final StrategyPort strategyPort;
     private final StrategyVersionPort strategyVersionPort;
-    private final StrategyCyclePort strategyCyclePort;
+    private final StrategyCycleStore strategyCycleStore;
     private final CyclePositionPort cyclePositionPort;
     private final AccountPort accountPort;
     private final StrategyCreationService creationService;         // 신규 전략 등록 전용
@@ -56,8 +59,8 @@ public class StrategyService {
     private final OrderCancelService orderCancelService;           // 일시중지·삭제 전 미체결 주문 정리
     private final ApplicationEventPublisher eventPublisher;       // stats 캐시 무효화 이벤트 발행
     private final StrategyStateWriter stateWriter;                 // 일시중지·삭제·보관 DB 쓰기 (취소 HTTP를 트랜잭션 밖에 두기 위해 분리)
-    private final OrderPort orderPort;                             // 보관 전 당일 접수 주문 확인
-    private final TradingBatchRunPort batchRunPort;                // 보관 전 당일 마감 리포트 반영 여부
+    private final OrderStore orderStore;                             // 보관 전 당일 접수 주문 확인
+    private final TradingBatchRunStore batchRunStore;                // 보관 전 당일 마감 리포트 반영 여부
     private final InfiniteMinSeedGuard minSeedGuard;               // 시드 수정 시 INFINITE 최소 시드 검사
     private final StrategyUpdateWriter updateWriter;               // update DB 쓰기 (전일종가 HTTP를 트랜잭션 밖에 두기 위해 분리)
     private final AccountBudgetLock budgetLock;                    // 시드 수정과 배치의 원장 판정~주문 저장 직렬화
@@ -139,13 +142,13 @@ public class StrategyService {
     // 수동 보정 행(UNKNOWN_LEG)은 전략 주문이 아니라 제외
     private void requireOrdersReported(UUID strategyId, Account account) {
         ZonedDateTime now = ZonedDateTime.now(clock);
-        if (batchRunPort.hasUnreportedBefore(now.withZoneSameInstant(TimeZones.KST).toLocalDate(), strategyId)) {
+        if (batchRunStore.hasUnreportedBefore(now.withZoneSameInstant(TimeZones.KST).toLocalDate(), strategyId)) {
             throw new IllegalStateException("지난 거래일에 접수된 주문이 마감 반영된 뒤 종료할 수 있습니다.");
         }
         for (LocalDate date : SessionTradeDates.tradeDateCandidates(now)) {
-            boolean hasPlaced = orderPort.findByStrategyId(strategyId, date, date).stream()
+            boolean hasPlaced = orderStore.findByStrategyId(strategyId, date, date).stream()
                     .anyMatch(Order::isBrokerSubmitted);
-            if (hasPlaced && !batchRunPort.isReported(date, strategyId)) {
+            if (hasPlaced && !batchRunStore.isReported(date, strategyId)) {
                 throw new IllegalStateException("오늘 접수된 주문이 마감 반영된 뒤 종료할 수 있습니다.");
             }
         }
@@ -174,12 +177,12 @@ public class StrategyService {
         // 대체 사이클을 만든다) — 그 불변식이 깨졌을 때 여기서 VR 상세(strategy_cycle_vr) 없는 사이클을
         // 만들어버리는 사고를 막기 위해 명시적으로 제외한다
         if (strategy.isVr()) return;
-        StrategyCycle endedCycle = strategyCyclePort.findLatestByStrategyId(strategy.id()).orElse(null);
+        StrategyCycle endedCycle = strategyCycleStore.findLatestByStrategyId(strategy.id()).orElse(null);
         if (endedCycle == null || !endedCycle.isEnded()) return;
         // 동시 재개 직렬화 — 종료 사이클 행을 잠근 뒤 다시 읽는다. 먼저 커밋한 재개가 새 사이클을 열었으면 건너뛴다
         // (잠그지 않으면 둘째 재개가 uq_strategy_cycle_open에 막혀 500). 잠금은 resume 트랜잭션(클래스 @Transactional) 커밋까지 유지된다
-        strategyCyclePort.lockForUpdate(endedCycle.id());
-        StrategyCycle latestCycle = strategyCyclePort.findLatestByStrategyId(strategy.id()).orElseThrow();
+        strategyCycleStore.lockForUpdate(endedCycle.id());
+        StrategyCycle latestCycle = strategyCycleStore.findLatestByStrategyId(strategy.id()).orElseThrow();
         if (!latestCycle.isEnded()) return;
         StrategyVersion activeVersion = strategyVersionPort.findActiveByStrategyId(strategy.id())
                 .orElseThrow(() -> new NoSuchElementException("활성 전략 버전이 없습니다: " + strategy.id()));

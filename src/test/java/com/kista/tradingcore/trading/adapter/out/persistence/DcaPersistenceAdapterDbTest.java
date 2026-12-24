@@ -37,14 +37,14 @@ import java.util.UUID;
 import static org.assertj.core.api.Assertions.assertThat;
 
 // DCA 설정·조건·회차 이력 실 DB 왕복 — V12 규칙 테이블 마이그레이션 + ddl-auto validate 검증 포함
-@Import({StrategyDcaDetailPersistenceAdapter.class, DcaExecutionPersistenceAdapter.class})
+@Import({StrategyDcaDetailPersistenceAdapter.class, DcaExecutionStore.class})
 @Execution(ExecutionMode.SAME_THREAD)
 class DcaPersistenceAdapterDbTest extends DataJpaTestBase {
 
     @Autowired JdbcTemplate jdbc;
     @Autowired EntityManager em;
     @Autowired StrategyDcaDetailPersistenceAdapter dcaDetail;
-    @Autowired DcaExecutionPersistenceAdapter executions;
+    @Autowired DcaExecutionStore executions;
 
     UUID strategyId;
     UUID versionId;

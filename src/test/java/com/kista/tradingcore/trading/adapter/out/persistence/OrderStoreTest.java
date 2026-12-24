@@ -26,15 +26,14 @@ import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
-import static org.mockito.ArgumentMatchers.eq;
 import static com.kista.tradingcore.support.TradingFixtures.anOrder;
 
 @ExtendWith(MockitoExtension.class)
-class OrderPersistenceAdapterTest {
+class OrderStoreTest {
 
     @Mock OrderJpaRepository repository;
     @Mock EntityManager entityManager; // refresh는 no-op — 엔티티 상태는 테스트가 직접 세팅
-    OrderPersistenceAdapter adapter;
+    OrderStore adapter;
 
     static final UUID ACCOUNT_ID = UUID.randomUUID();
     static final UUID STRATEGY_CYCLE_ID = UUID.randomUUID();
@@ -43,7 +42,7 @@ class OrderPersistenceAdapterTest {
 
     @BeforeEach
     void setUp() {
-        adapter = new OrderPersistenceAdapter(repository, entityManager);
+        adapter = new OrderStore(repository, entityManager);
     }
 
     @Test

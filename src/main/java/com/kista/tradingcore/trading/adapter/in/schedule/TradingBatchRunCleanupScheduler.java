@@ -4,7 +4,7 @@ import com.kista.shared.platform.role.ConditionalOnWorkerRole;
 import com.kista.shared.platform.scheduling.SchedulerJobRunner;
 import com.kista.shared.platform.scheduling.SchedulerLockService;
 import com.kista.shared.platform.time.TimeZones;
-import com.kista.tradingcore.trading.application.port.output.TradingBatchRunPort;
+import com.kista.tradingcore.trading.adapter.out.persistence.TradingBatchRunStore;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.scheduling.annotation.Scheduled;
@@ -23,7 +23,7 @@ class TradingBatchRunCleanupScheduler {
 
     private static final int RETENTION_DAYS = 180; // 거래일(KST) 기준
 
-    private final TradingBatchRunPort tradingBatchRunPort;
+    private final TradingBatchRunStore tradingBatchRunStore;
     private final SchedulerJobRunner jobRunner;
     private final SchedulerLockService schedulerLockService;
     private final Clock clock; // 현재 시각 기준 — 테스트에서 고정 Clock 주입
@@ -31,7 +31,7 @@ class TradingBatchRunCleanupScheduler {
     @Scheduled(cron = "0 10 4 * * *", zone = TimeZones.KST_ID)
     void cleanup() throws InterruptedException {
         schedulerLockService.tryRunJob("trading-batch-run-cleanup", Duration.ofMinutes(30), () -> jobRunner.run("매매 배치 기록 정리 스케쥴러", () -> {
-            int deleted = tradingBatchRunPort.deleteBefore(LocalDate.now(clock).minusDays(RETENTION_DAYS));
+            int deleted = tradingBatchRunStore.deleteBefore(LocalDate.now(clock).minusDays(RETENTION_DAYS));
             log.info("매매 배치 기록 {}건 정리 완료", deleted);
         }));
     }

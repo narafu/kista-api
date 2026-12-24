@@ -19,13 +19,13 @@ import static org.assertj.core.api.Assertions.assertThat;
 // 실제 로컬 PostgreSQL(kistadb_it) 필요 — docker compose up -d postgres 선행
 @Tag("integration")
 @Execution(ExecutionMode.SAME_THREAD)
-class TradingPolicySettingsPersistenceAdapterIT extends DataJpaTestBase {
+class TradingPolicySettingsStoreIT extends DataJpaTestBase {
 
     @Autowired TradingPolicySettingsJpaRepository repository; // 실제 PostgreSQL 저장소
 
     @Test
     void missingRowLoadsDefaultsAndSavedSettingsRoundTrip() {
-        TradingPolicySettingsPersistenceAdapter adapter = new TradingPolicySettingsPersistenceAdapter(repository, new ObjectMapper());
+        TradingPolicySettingsStore adapter = new TradingPolicySettingsStore(repository, new ObjectMapper());
 
         assertThat(adapter.load()).isEqualTo(TradingPolicySettings.defaults());
 

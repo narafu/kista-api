@@ -15,7 +15,7 @@ import com.kista.tradingcore.matching.domain.strategy.PlanInput;
 import com.kista.tradingcore.matching.domain.strategy.ReverseInfiniteStrategy;
 import com.kista.tradingcore.trading.application.port.output.CyclePositionInfiniteDetailPort;
 import com.kista.tradingcore.trading.application.port.output.CyclePositionPort;
-import com.kista.tradingcore.trading.application.port.output.OrderPort;
+import com.kista.tradingcore.trading.adapter.out.persistence.OrderStore;
 import com.kista.tradingcore.trading.application.port.output.StrategyInfiniteDetailPort;
 import com.kista.tradingcore.trading.application.service.kind.CapitalAdjustment;
 import com.kista.tradingcore.trading.application.service.kind.CreationDraft;
@@ -60,7 +60,7 @@ public class InfiniteKind implements StrategyKind {
     private final CyclePositionPort cyclePositionPort;    // 별지점 대체 경로(원장 행 평균)
     private final CyclePositionInfiniteDetailPort cyclePositionInfiniteDetailPort;
     private final StrategyInfiniteDetailPort strategyInfiniteDetailPort;
-    private final OrderPort orderPort;                    // 같은 거래일에 저장된 리버스 LOC 매도가
+    private final OrderStore orderStore;                    // 같은 거래일에 저장된 리버스 LOC 매도가
     private final MarketDataClient alpaca;               // 별지점용 직전 5거래일 종가(공용 시세 일봉)
     private final MarketCalendarPort marketCalendarPort; // KST 거래일 → 미국 세션일
 
@@ -112,7 +112,7 @@ public class InfiniteKind implements StrategyKind {
     private BigDecimal computeStarPointPrice(Strategy strategy, UUID cycleId, LocalDate tradeDate) {
         // 같은 거래일에 이미 저장된 리버스 LOC 매도가 있으면 그 가격이 그날의 별지점이다 — 누락된 매수 leg만 뒤에 계산될 때 출처(일봉/원장 대체)가 달라 매수가가 매도가 위로 가는 것을 막는다
         // 매수 leg는 가격 캡으로 낮아졌을 수 있어 쓰지 않는다
-        Optional<BigDecimal> storedSellPrice = orderPort.findPlannedOrPlacedByCycleAndDate(cycleId, tradeDate).stream()
+        Optional<BigDecimal> storedSellPrice = orderStore.findPlannedOrPlacedByCycleAndDate(cycleId, tradeDate).stream()
                 .filter(o -> ReverseInfiniteStrategy.LOC_SELL_LEG.equals(o.orderLeg()) && o.price() != null)
                 .map(Order::price).findFirst();
         if (storedSellPrice.isPresent()) return storedSellPrice.get();

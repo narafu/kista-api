@@ -4,7 +4,7 @@ import com.kista.tradingcore.trading.domain.model.StrategyCycleVrDetail;
 import com.kista.tradingcore.matching.domain.model.StrategyVrDetail;
 import com.kista.tradingcore.trading.domain.model.VrSummary;
 import com.kista.tradingcore.trading.domain.creation.VrRampParams;
-import com.kista.tradingcore.trading.application.port.output.StrategyCycleVrPort;
+import com.kista.tradingcore.trading.adapter.out.persistence.StrategyCycleStore;
 import com.kista.tradingcore.trading.application.port.output.StrategyVrDetailPort;
 import com.kista.tradingcore.calendar.application.port.output.MarketCalendarPort;
 import com.kista.tradingcore.calendar.application.service.SessionTradeDates;
@@ -23,7 +23,7 @@ import java.util.UUID;
 public class VrStrategyDetailService {
 
     private final StrategyVrDetailPort strategyVrDetailPort;
-    private final StrategyCycleVrPort strategyCycleVrPort;
+    private final StrategyCycleStore strategyCycleStore;
     private final MarketCalendarPort marketCalendarPort; // 다음 롤오버일(due일 이전 마지막 거래일) 탐색
 
     public StrategyVrDetail saveVersionDetail(UUID strategyVersionId, Integer intervalWeeks,
@@ -37,7 +37,7 @@ public class VrStrategyDetailService {
 
     public StrategyCycleVrDetail saveInitialCycleDetail(UUID cycleId, BigDecimal initialValue, StrategyVrDetail vrDetail) {
         BigDecimal initialV = initialValue != null ? initialValue : BigDecimal.ZERO;
-        return strategyCycleVrPort.save(
+        return strategyCycleStore.saveVrDetail(
                 new StrategyCycleVrDetail(cycleId, initialV, vrDetail.gradientAt(0), vrDetail.poolLimitRateAt(0), 0L)); // 최초 사이클 = 램프 0주
     }
 

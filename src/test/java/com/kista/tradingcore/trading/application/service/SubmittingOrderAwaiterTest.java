@@ -2,7 +2,7 @@ package com.kista.tradingcore.trading.application.service;
 
 import static com.kista.shared.support.FixedClockTestConfig.FIXED;
 import com.kista.tradingcore.trading.domain.model.OrderStatus;
-import com.kista.tradingcore.trading.application.port.output.OrderPort;
+import com.kista.tradingcore.trading.adapter.out.persistence.OrderStore;
 import com.kista.tradingcore.trading.domain.model.Order;
 import com.kista.tradingcore.trading.domain.model.SubmittingOrder;
 import org.junit.jupiter.api.DisplayName;
@@ -28,7 +28,7 @@ import static com.kista.tradingcore.support.TradingFixtures.anOrder;
 @DisplayName("SubmittingOrderAwaiter 단위 테스트")
 class SubmittingOrderAwaiterTest {
 
-    @Mock OrderPort orderPort;
+    @Mock OrderStore orderStore;
 
     static final UUID CYCLE_ID = UUID.randomUUID();
     static final LocalDate TRADE_DATE = LocalDate.of(2026, 10, 17);
@@ -42,22 +42,22 @@ class SubmittingOrderAwaiterTest {
     SubmittingOrder LEFTOVER = new SubmittingOrder(ORDER, Instant.now(FIXED)); // 테스트마다 갓 선점된 잔류(대기 상한 이내)
 
     private SubmittingOrderAwaiter awaiter() {
-        return new SubmittingOrderAwaiter(orderPort, Duration.ofMillis(200), Duration.ofMillis(10), FIXED);
+        return new SubmittingOrderAwaiter(orderStore, Duration.ofMillis(200), Duration.ofMillis(10), FIXED);
     }
 
     @Test
     @DisplayName("접수 중 주문이 없으면 대기 없이 즉시 빈 목록")
     void awaitCycle_noSubmitting_returnsImmediately() {
-        when(orderPort.findSubmittingByCycleAndDate(CYCLE_ID, TRADE_DATE)).thenReturn(List.of());
+        when(orderStore.findSubmittingByCycleAndDate(CYCLE_ID, TRADE_DATE)).thenReturn(List.of());
 
         assertThat(awaiter().awaitCycle(CYCLE_ID, TRADE_DATE)).isEmpty();
-        verify(orderPort, times(1)).findSubmittingByCycleAndDate(CYCLE_ID, TRADE_DATE);
+        verify(orderStore, times(1)).findSubmittingByCycleAndDate(CYCLE_ID, TRADE_DATE);
     }
 
     @Test
     @DisplayName("대기 중 접수가 끝나면 빈 목록")
     void awaitCycle_settlesDuringWait() {
-        when(orderPort.findSubmittingByCycleAndDate(CYCLE_ID, TRADE_DATE))
+        when(orderStore.findSubmittingByCycleAndDate(CYCLE_ID, TRADE_DATE))
                 .thenReturn(List.of(LEFTOVER)).thenReturn(List.of());
 
         assertThat(awaiter().awaitCycle(CYCLE_ID, TRADE_DATE)).isEmpty();
@@ -66,7 +66,7 @@ class SubmittingOrderAwaiterTest {
     @Test
     @DisplayName("타임아웃까지 남아 있으면 그 주문을 반환")
     void awaitCycle_timeout_returnsRemaining() {
-        when(orderPort.findSubmittingByCycleAndDate(CYCLE_ID, TRADE_DATE)).thenReturn(List.of(LEFTOVER));
+        when(orderStore.findSubmittingByCycleAndDate(CYCLE_ID, TRADE_DATE)).thenReturn(List.of(LEFTOVER));
 
         assertThat(awaiter().awaitCycle(CYCLE_ID, TRADE_DATE)).extracting(Order::id).containsExactly(ORDER.id());
     }
@@ -74,9 +74,9 @@ class SubmittingOrderAwaiterTest {
     @Test
     @DisplayName("단건 대기 — PLACED가 되면 최신 주문 반환")
     void awaitOrder_becomesPlaced() {
-        when(orderPort.findSubmittingByCycleAndDate(CYCLE_ID, TRADE_DATE))
+        when(orderStore.findSubmittingByCycleAndDate(CYCLE_ID, TRADE_DATE))
                 .thenReturn(List.of(LEFTOVER)).thenReturn(List.of());
-        when(orderPort.findById(ORDER.id())).thenReturn(Optional.of(ORDER.withPlaced("EXT")));
+        when(orderStore.findById(ORDER.id())).thenReturn(Optional.of(ORDER.withPlaced("EXT")));
 
         Order latest = awaiter().awaitOrder(ORDER);
 
@@ -87,8 +87,8 @@ class SubmittingOrderAwaiterTest {
     @Test
     @DisplayName("단건 대기 — 타임아웃이면 SUBMITTING 그대로 반환")
     void awaitOrder_timeout_returnsSubmitting() {
-        when(orderPort.findSubmittingByCycleAndDate(CYCLE_ID, TRADE_DATE)).thenReturn(List.of(LEFTOVER));
-        when(orderPort.findById(ORDER.id())).thenReturn(Optional.of(ORDER));
+        when(orderStore.findSubmittingByCycleAndDate(CYCLE_ID, TRADE_DATE)).thenReturn(List.of(LEFTOVER));
+        when(orderStore.findById(ORDER.id())).thenReturn(Optional.of(ORDER));
 
         assertThat(awaiter().awaitOrder(ORDER).status()).isEqualTo(OrderStatus.SUBMITTING);
     }
@@ -97,24 +97,24 @@ class SubmittingOrderAwaiterTest {
     @DisplayName("선점 후 대기 상한보다 오래된 잔류는 기다리지 않고 즉시 반환 — 런북 정정 전까지 매 취소가 묶이지 않는다")
     void awaitCycle_staleLeftover_returnsImmediately() {
         SubmittingOrder stale = new SubmittingOrder(ORDER, Instant.now(FIXED).minus(Duration.ofHours(1)));
-        when(orderPort.findSubmittingByCycleAndDate(CYCLE_ID, TRADE_DATE)).thenReturn(List.of(stale));
-        SubmittingOrderAwaiter longWait = new SubmittingOrderAwaiter(orderPort, Duration.ofSeconds(60), Duration.ofMillis(10), FIXED);
+        when(orderStore.findSubmittingByCycleAndDate(CYCLE_ID, TRADE_DATE)).thenReturn(List.of(stale));
+        SubmittingOrderAwaiter longWait = new SubmittingOrderAwaiter(orderStore, Duration.ofSeconds(60), Duration.ofMillis(10), FIXED);
 
         long start = System.nanoTime();
         List<Order> remaining = longWait.awaitCycle(CYCLE_ID, TRADE_DATE);
 
         assertThat(remaining).extracting(Order::id).containsExactly(ORDER.id());
         assertThat(Duration.ofNanos(System.nanoTime() - start)).isLessThan(Duration.ofSeconds(1));
-        verify(orderPort, times(1)).findSubmittingByCycleAndDate(CYCLE_ID, TRADE_DATE);
+        verify(orderStore, times(1)).findSubmittingByCycleAndDate(CYCLE_ID, TRADE_DATE);
     }
 
     @Test
     @DisplayName("단건 — 오래된 잔류는 기다리지 않고 SUBMITTING 즉시 반환")
     void awaitOrder_staleLeftover_returnsImmediately() {
         SubmittingOrder stale = new SubmittingOrder(ORDER, Instant.now(FIXED).minus(Duration.ofHours(1)));
-        when(orderPort.findSubmittingByCycleAndDate(CYCLE_ID, TRADE_DATE)).thenReturn(List.of(stale));
-        when(orderPort.findById(ORDER.id())).thenReturn(Optional.of(ORDER));
-        SubmittingOrderAwaiter longWait = new SubmittingOrderAwaiter(orderPort, Duration.ofSeconds(60), Duration.ofMillis(10), FIXED);
+        when(orderStore.findSubmittingByCycleAndDate(CYCLE_ID, TRADE_DATE)).thenReturn(List.of(stale));
+        when(orderStore.findById(ORDER.id())).thenReturn(Optional.of(ORDER));
+        SubmittingOrderAwaiter longWait = new SubmittingOrderAwaiter(orderStore, Duration.ofSeconds(60), Duration.ofMillis(10), FIXED);
 
         long start = System.nanoTime();
         assertThat(longWait.awaitOrder(ORDER).status()).isEqualTo(OrderStatus.SUBMITTING);

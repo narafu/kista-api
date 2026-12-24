@@ -5,11 +5,10 @@ import com.kista.shared.kernel.Currency;
 import com.kista.tradingcore.account.application.port.output.AccountPort;
 import com.kista.tradingcore.calendar.application.port.output.MarketCalendarPort;
 import com.kista.tradingcore.matching.domain.model.AccountBalance;
-import com.kista.tradingcore.trading.application.port.output.CycleCapitalEventPort;
+import com.kista.tradingcore.trading.adapter.out.persistence.StrategyCycleStore;
 import com.kista.tradingcore.trading.application.port.output.CyclePositionPort;
-import com.kista.tradingcore.trading.application.port.output.OrderPort;
-import com.kista.tradingcore.trading.application.port.output.StrategyCyclePort;
-import com.kista.tradingcore.trading.application.port.output.TradingBatchRunPort;
+import com.kista.tradingcore.trading.adapter.out.persistence.OrderStore;
+import com.kista.tradingcore.trading.adapter.out.persistence.TradingBatchRunStore;
 import com.kista.tradingcore.trading.application.port.output.StrategyPort;
 import com.kista.tradingcore.trading.application.service.kind.CapitalAdjustment;
 import com.kista.tradingcore.trading.application.service.kind.StrategyKinds;
@@ -61,15 +60,14 @@ public class CapitalLedgerService {
 
     private final StrategyPort strategyPort;
     private final AccountPort accountPort;
-    private final StrategyCyclePort strategyCyclePort;
+    private final StrategyCycleStore strategyCycleStore;
     private final CyclePositionPort cyclePositionPort;
-    private final OrderPort orderPort;
-    private final TradingBatchRunPort batchRunPort;
+    private final OrderStore orderStore;
+    private final TradingBatchRunStore batchRunStore;
     private final StrategyLedgerBudget ledgerBudget;
     private final MarketCalendarPort marketCalendarPort; // 거래일과 마감 리포트 시각
     private final Clock clock;
     private final ApplicationEventPublisher eventPublisher; // stats 캐시 무효화 이벤트 발행
-    private final CycleCapitalEventPort cycleCapitalEventPort; // 투자금 추가·인출 이력 기록
     private final StrategyKinds strategyKinds;                 // 종류별 후처리 — VR V 갱신·최소자산 검사, 무한매수 0주 인출 시 리버스모드 해제
 
     // 진행 중 사이클에 예수금·주식 추가 — 사이클 유지, 최신 포지션 in-place, startAmount 가산(시작 금액 0이면 남은 장부가부터, principalBase). cmd.sharePrice는 호출부가 채운다(현재가 대입 포함)
@@ -107,12 +105,12 @@ public class CapitalLedgerService {
 
         // 최신 행 in-place 갱신 — detail(리버스모드)은 같은 행에 붙어 있고 해제 여부는 아래 종류별 후처리가 정한다
         cyclePositionPort.updateBalance(latest.id(), newBalance);
-        strategyCyclePort.updateStartAmount(cycle.id(), principalBase(cycle, old).add(deposit).add(injectedCost));
+        strategyCycleStore.updateStartAmount(cycle.id(), principalBase(cycle, old).add(deposit).add(injectedCost));
         // 종류별 후처리 — VR 주식 추가는 V 증분(VrKind), 무한매수는 소진이 아니면 리버스모드 해제(InfiniteKind)
         strategyKinds.of(strategy.type()).afterCapitalInjected(
                 new CapitalAdjustment(strategy, cycle, latest, old, newBalance, shares, currentPrice));
         // 이력 기록 — 원금 변화 = 예수금 추가분 + 주식 매입원가
-        cycleCapitalEventPort.save(new CycleCapitalEvent(null, cycle.id(), latest.id(), CycleCapitalEvent.Kind.INJECT,
+        strategyCycleStore.saveCapitalEvent(new CycleCapitalEvent(null, cycle.id(), latest.id(), CycleCapitalEvent.Kind.INJECT,
                 deposit, sharesBd, deposit.add(injectedCost), Instant.now(clock)));
 
         eventPublisher.publishEvent(new StrategyCapitalChangedEvent(requesterId));
@@ -141,7 +139,7 @@ public class CapitalLedgerService {
         BigDecimal sharesBd = BigDecimal.valueOf(shares);
         if (shares > 0) {
             List<Order> committedOrders = dates.stream()
-                    .flatMap(date -> orderPort.findPlannedOrPlacedByCycleAndDate(cycle.id(), date).stream())
+                    .flatMap(date -> orderStore.findPlannedOrPlacedByCycleAndDate(cycle.id(), date).stream())
                     .toList();
             requireSharesAvailable(strategy, cycle, old, dates, committedOrders, shares);
         }
@@ -174,9 +172,9 @@ public class CapitalLedgerService {
 
         // 최신 행 in-place 갱신 — append하면 리버스 판정·별점가·이력이 왜곡되고 detail은 같은 행에 유지된다
         cyclePositionPort.updateBalance(latest.id(), newBalance);
-        strategyCyclePort.updateStartAmount(cycle.id(), newStartAmount);
+        strategyCycleStore.updateStartAmount(cycle.id(), newStartAmount);
         // 이력 기록 — 인출은 예수금·보유·원금 모두 음수(원금은 평단 원가 기준)
-        cycleCapitalEventPort.save(new CycleCapitalEvent(null, cycle.id(), latest.id(), CycleCapitalEvent.Kind.WITHDRAW,
+        strategyCycleStore.saveCapitalEvent(new CycleCapitalEvent(null, cycle.id(), latest.id(), CycleCapitalEvent.Kind.WITHDRAW,
                 amount.negate(), sharesBd.negate(), principalOut.negate(), Instant.now(clock)));
 
         eventPublisher.publishEvent(new StrategyCapitalChangedEvent(requesterId));
@@ -272,15 +270,15 @@ public class CapitalLedgerService {
     // 새 사이클을 한 번 더 잠가 그 위에서 처리한다 — 잠시 뒤 다시 누른 것과 같은 결과이고, 검증은 새 사이클 잔고로 다시 한다.
     // 사이클이 종료만 됐으면(무한매수 청산 등) 진행 중인 사이클이 없다고 거절한다
     private StrategyCycle lockLatestOpenCycle(UUID strategyId, String noActiveMessage) {
-        StrategyCycle expected = strategyCyclePort.requireLatestByStrategyId(strategyId);
+        StrategyCycle expected = strategyCycleStore.requireLatestByStrategyId(strategyId);
         for (int attempt = 0; attempt < 2; attempt++) {
             if (expected.isEnded()) {
                 throw new IllegalStateException(noActiveMessage);
             }
             // 사이클 행 잠금 — 수동 체결 보정·VR 롤오버와 직렬화
-            strategyCyclePort.lockForUpdate(expected.id());
+            strategyCycleStore.lockForUpdate(expected.id());
             // 마감 리포트의 markEnded는 마커와 한 트랜잭션이라 위 잠금과 FK 락으로 직렬화됨
-            StrategyCycle current = strategyCyclePort.requireLatestByStrategyId(strategyId);
+            StrategyCycle current = strategyCycleStore.requireLatestByStrategyId(strategyId);
             if (current.id().equals(expected.id())) {
                 if (current.isEnded()) {
                     throw new IllegalStateException(noActiveMessage);
@@ -298,7 +296,7 @@ public class CapitalLedgerService {
     // 그 사이 커밋된 in-place 변경(예수금)은 덮어써지고 startAmount 변경만 남는다. postClose 이전 변경은 리포트가 재조회하므로 안전하다.
     // 리포트가 실패해 마커가 안 찍히면 재리포트가 끝날 때까지 계속 거절된다(지난 거래일 포함). 리포트 대상이 아닌 전략(주문 없는 PRIVACY·DCA, 정지 전략의 미접수 주문)은 제외(CloseReportScope)
     private void requireOutsideReportWindow(Strategy strategy, String message) {
-        if (CloseReportScope.inReportWindow(strategy, clock, batchRunPort, orderPort, marketCalendarPort)) {
+        if (CloseReportScope.inReportWindow(strategy, clock, batchRunStore, orderStore, marketCalendarPort)) {
             throw new IllegalStateException(message);
         }
     }

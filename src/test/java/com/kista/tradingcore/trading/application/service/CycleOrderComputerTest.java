@@ -1,5 +1,7 @@
 package com.kista.tradingcore.trading.application.service;
 
+import com.kista.tradingcore.trading.adapter.out.persistence.StrategyCycleStore;
+import com.kista.tradingcore.trading.adapter.out.persistence.OrderStore;
 import com.kista.tradingcore.trading.application.service.kind.PlanRequest;
 import com.kista.tradingcore.trading.domain.model.Order;
 import com.kista.shared.kernel.OrderDirection;
@@ -39,10 +41,9 @@ class CycleOrderComputerTest {
     @Mock CyclePositionPort cyclePositionPort;
     @Mock CyclePositionInfiniteDetailPort cyclePositionInfiniteDetailPort;
     @Mock StrategyInfiniteDetailPort strategyInfiniteDetailPort;
-    @Mock StrategyCycleVrPort strategyCycleVrPort;
+    @Mock StrategyCycleStore strategyCycleStore;
     @Mock StrategyVrDetailPort strategyVrDetailPort;
-    @Mock OrderPort orderPort;
-    @Mock CycleCapitalEventPort cycleCapitalEventPort;
+    @Mock OrderStore orderStore;
     @Mock com.kista.tradingcore.broker.adapter.out.marketdata.MarketDataClient alpaca;
     @Mock com.kista.tradingcore.calendar.application.port.output.MarketCalendarPort marketCalendarPort;
     @Mock InfiniteStrategy infiniteStrategy;
@@ -100,7 +101,7 @@ class CycleOrderComputerTest {
         lenient().when(marketCalendarPort.usSessionDateOf(any())).thenAnswer(inv -> ((java.time.LocalDate) inv.getArgument(0)).minusDays(1)); // KST 거래일 → 미국 세션일
         computer = TestCycleOrderComputers.create(
                 cycleStrategies, cyclePositionPort, cyclePositionInfiniteDetailPort,
-                strategyInfiniteDetailPort, strategyCycleVrPort, strategyVrDetailPort, orderPort, alpaca, marketCalendarPort, cycleCapitalEventPort);
+                strategyInfiniteDetailPort, strategyCycleStore, strategyVrDetailPort, orderStore, alpaca, marketCalendarPort);
     }
 
     @Test
@@ -114,9 +115,9 @@ class CycleOrderComputerTest {
                 10, 52, 26, 10, new BigDecimal("0.75"), 52, 26, new BigDecimal("0.75"));
         BigDecimal poolUsed = new BigDecimal("300.00");
 
-        when(strategyCycleVrPort.findByCycleId(VR_CYCLE.id())).thenReturn(Optional.of(cycleVr));
+        when(strategyCycleStore.findVrDetail(VR_CYCLE.id())).thenReturn(Optional.of(cycleVr));
         when(strategyVrDetailPort.findByStrategyVersionId(STRATEGY_VERSION_ID)).thenReturn(Optional.of(vrDetail));
-        when(orderPort.sumFilledBuyAmountByCycleId(VR_CYCLE.id())).thenReturn(poolUsed);
+        when(orderStore.sumFilledBuyAmountByCycleId(VR_CYCLE.id())).thenReturn(poolUsed);
         when(vrStrategy.buildOrders(any(VrPosition.class), eq(StrategyTicker.SOXL), any(), any()))
                 .thenReturn(List.of());
 
@@ -124,9 +125,9 @@ class CycleOrderComputerTest {
                 new PlanRequest(VR_STRATEGY, VR_CYCLE, LocalDate.now(), null, CURRENT_PRICE, null, null));
 
         // VrInput 조립 확인: value·bandWidth·poolLimit·poolUsed·currentPrice가 VrPosition에 전달됨
-        verify(strategyCycleVrPort).findByCycleId(VR_CYCLE.id());
+        verify(strategyCycleStore).findVrDetail(VR_CYCLE.id());
         verify(strategyVrDetailPort).findByStrategyVersionId(STRATEGY_VERSION_ID);
-        verify(orderPort).sumFilledBuyAmountByCycleId(VR_CYCLE.id());
+        verify(orderStore).sumFilledBuyAmountByCycleId(VR_CYCLE.id());
         // buildOrders에 currentPrice 전달 확인
         verify(vrStrategy).buildOrders(any(VrPosition.class), eq(StrategyTicker.SOXL), eq(CURRENT_PRICE), any(LocalDate.class));
     }
@@ -147,10 +148,10 @@ class CycleOrderComputerTest {
         CyclePosition openingPosition = CyclePosition.cycleStartSnapshot(
                 rolloverCycle.id(), new BigDecimal("1000.00"), new BigDecimal("120.00"));
 
-        when(strategyCycleVrPort.findByCycleId(rolloverCycle.id())).thenReturn(Optional.of(cycleVr));
+        when(strategyCycleStore.findVrDetail(rolloverCycle.id())).thenReturn(Optional.of(cycleVr));
         when(strategyVrDetailPort.findByStrategyVersionId(STRATEGY_VERSION_ID)).thenReturn(Optional.of(vrDetail));
         when(cyclePositionPort.findFirstOne(rolloverCycle.id())).thenReturn(Optional.of(openingPosition));
-        when(orderPort.sumFilledBuyAmountByCycleId(rolloverCycle.id())).thenReturn(BigDecimal.ZERO);
+        when(orderStore.sumFilledBuyAmountByCycleId(rolloverCycle.id())).thenReturn(BigDecimal.ZERO);
         when(vrStrategy.buildOrders(any(VrPosition.class), eq(StrategyTicker.SOXL), any(), any()))
                 .thenReturn(List.of());
 
@@ -189,11 +190,11 @@ class CycleOrderComputerTest {
                 new CycleCapitalEvent(UUID.randomUUID(), rolloverCycle.id(), UUID.randomUUID(), CycleCapitalEvent.Kind.INJECT,
                         new BigDecimal("300.00"), BigDecimal.ZERO, new BigDecimal("300.00"), at));
 
-        when(strategyCycleVrPort.findByCycleId(rolloverCycle.id())).thenReturn(Optional.of(cycleVr));
+        when(strategyCycleStore.findVrDetail(rolloverCycle.id())).thenReturn(Optional.of(cycleVr));
         when(strategyVrDetailPort.findByStrategyVersionId(STRATEGY_VERSION_ID)).thenReturn(Optional.of(vrDetail));
         when(cyclePositionPort.findFirstOne(rolloverCycle.id())).thenReturn(Optional.of(openingRow));
-        lenient().when(cycleCapitalEventPort.findByCycleIds(List.of(rolloverCycle.id()))).thenReturn(events);
-        when(orderPort.sumFilledBuyAmountByCycleId(rolloverCycle.id())).thenReturn(BigDecimal.ZERO);
+        lenient().when(strategyCycleStore.findCapitalEvents(List.of(rolloverCycle.id()))).thenReturn(events);
+        when(orderStore.sumFilledBuyAmountByCycleId(rolloverCycle.id())).thenReturn(BigDecimal.ZERO);
         when(vrStrategy.buildOrders(any(VrPosition.class), eq(StrategyTicker.SOXL), any(), any()))
                 .thenReturn(List.of());
 
@@ -230,11 +231,11 @@ class CycleOrderComputerTest {
                 new CycleCapitalEvent(UUID.randomUUID(), firstCycle.id(), openingRowId, CycleCapitalEvent.Kind.INJECT,
                         new BigDecimal("1000.00"), BigDecimal.ZERO, new BigDecimal("1000.00"), afterStart));
 
-        when(strategyCycleVrPort.findByCycleId(firstCycle.id())).thenReturn(Optional.of(cycleVr));
+        when(strategyCycleStore.findVrDetail(firstCycle.id())).thenReturn(Optional.of(cycleVr));
         when(strategyVrDetailPort.findByStrategyVersionId(STRATEGY_VERSION_ID)).thenReturn(Optional.of(vrDetail));
         when(cyclePositionPort.findFirstOne(firstCycle.id())).thenReturn(Optional.of(openingRow));
-        when(cycleCapitalEventPort.findByCycleIds(List.of(firstCycle.id()))).thenReturn(events);
-        when(orderPort.sumFilledBuyAmountByCycleId(firstCycle.id())).thenReturn(BigDecimal.ZERO);
+        when(strategyCycleStore.findCapitalEvents(List.of(firstCycle.id()))).thenReturn(events);
+        when(orderStore.sumFilledBuyAmountByCycleId(firstCycle.id())).thenReturn(BigDecimal.ZERO);
         when(vrStrategy.buildOrders(any(VrPosition.class), eq(StrategyTicker.SOXL), any(), any()))
                 .thenReturn(List.of());
 
@@ -270,11 +271,11 @@ class CycleOrderComputerTest {
                 new CycleCapitalEvent(UUID.randomUUID(), firstCycle.id(), openingRowId, CycleCapitalEvent.Kind.INJECT,
                         new BigDecimal("1000.00"), BigDecimal.ZERO, new BigDecimal("1000.00"), startDayLate));
 
-        when(strategyCycleVrPort.findByCycleId(firstCycle.id())).thenReturn(Optional.of(cycleVr));
+        when(strategyCycleStore.findVrDetail(firstCycle.id())).thenReturn(Optional.of(cycleVr));
         when(strategyVrDetailPort.findByStrategyVersionId(STRATEGY_VERSION_ID)).thenReturn(Optional.of(vrDetail));
         when(cyclePositionPort.findFirstOne(firstCycle.id())).thenReturn(Optional.of(openingRow));
-        when(cycleCapitalEventPort.findByCycleIds(List.of(firstCycle.id()))).thenReturn(events);
-        when(orderPort.sumFilledBuyAmountByCycleId(firstCycle.id())).thenReturn(BigDecimal.ZERO);
+        when(strategyCycleStore.findCapitalEvents(List.of(firstCycle.id()))).thenReturn(events);
+        when(orderStore.sumFilledBuyAmountByCycleId(firstCycle.id())).thenReturn(BigDecimal.ZERO);
         when(marketCalendarPort.findSession(VR_START_DATE)).thenThrow(new IllegalStateException("시장 세션 미적재: " + VR_START_DATE));
         when(vrStrategy.buildOrders(any(VrPosition.class), eq(StrategyTicker.SOXL), any(), any()))
                 .thenReturn(List.of());
@@ -304,10 +305,10 @@ class CycleOrderComputerTest {
         CyclePosition openingPosition = CyclePosition.cycleStartSnapshot(
                 rolloverCycle.id(), new BigDecimal("1000.01"), new BigDecimal("120.00"));
 
-        when(strategyCycleVrPort.findByCycleId(rolloverCycle.id())).thenReturn(Optional.of(cycleVr));
+        when(strategyCycleStore.findVrDetail(rolloverCycle.id())).thenReturn(Optional.of(cycleVr));
         when(strategyVrDetailPort.findByStrategyVersionId(STRATEGY_VERSION_ID)).thenReturn(Optional.of(vrDetail));
         when(cyclePositionPort.findFirstOne(rolloverCycle.id())).thenReturn(Optional.of(openingPosition));
-        when(orderPort.sumFilledBuyAmountByCycleId(rolloverCycle.id())).thenReturn(BigDecimal.ZERO);
+        when(orderStore.sumFilledBuyAmountByCycleId(rolloverCycle.id())).thenReturn(BigDecimal.ZERO);
         when(vrStrategy.buildOrders(any(VrPosition.class), eq(StrategyTicker.SOXL), any(), any()))
                 .thenReturn(List.of());
 
@@ -327,7 +328,7 @@ class CycleOrderComputerTest {
                 VR_CYCLE.id(), new BigDecimal("1000.00"), 10, new BigDecimal("0.50"), 0L);
         StrategyVrDetail vrDetail = new StrategyVrDetail(STRATEGY_VERSION_ID, 4, new BigDecimal("15.00"), 0,
                 10, 52, 26, 10, new BigDecimal("0.75"), 52, 26, new BigDecimal("0.75"));
-        when(strategyCycleVrPort.findByCycleId(VR_CYCLE.id())).thenReturn(Optional.of(cycleVr));
+        when(strategyCycleStore.findVrDetail(VR_CYCLE.id())).thenReturn(Optional.of(cycleVr));
         when(strategyVrDetailPort.findByStrategyVersionId(STRATEGY_VERSION_ID)).thenReturn(Optional.of(vrDetail));
         when(cyclePositionPort.findFirstOne(VR_CYCLE.id())).thenReturn(Optional.empty());
 
@@ -341,7 +342,7 @@ class CycleOrderComputerTest {
     @Test
     @DisplayName("VR 사이클 상세 미존재 시 IllegalStateException — fail-fast")
     void compute_vrStrategy_cycleVrMissing_throwsIllegalState() {
-        when(strategyCycleVrPort.findByCycleId(VR_CYCLE.id())).thenReturn(Optional.empty());
+        when(strategyCycleStore.findVrDetail(VR_CYCLE.id())).thenReturn(Optional.empty());
 
         assertThatThrownBy(() ->
                 computer.compute(BALANCE, null,
@@ -355,7 +356,7 @@ class CycleOrderComputerTest {
     void compute_vrStrategy_vrDetailMissing_throwsIllegalState() {
         StrategyCycleVrDetail cycleVr = new StrategyCycleVrDetail(
                 VR_CYCLE.id(), new BigDecimal("1000.00"), 10, new BigDecimal("2500.00"), 0L);
-        when(strategyCycleVrPort.findByCycleId(VR_CYCLE.id())).thenReturn(Optional.of(cycleVr));
+        when(strategyCycleStore.findVrDetail(VR_CYCLE.id())).thenReturn(Optional.of(cycleVr));
         when(strategyVrDetailPort.findByStrategyVersionId(STRATEGY_VERSION_ID)).thenReturn(Optional.empty());
 
         assertThatThrownBy(() ->
@@ -375,9 +376,9 @@ class CycleOrderComputerTest {
                 new PlanRequest(INFINITE_STRATEGY, INFINITE_CYCLE, LocalDate.now(), new BigDecimal("20.00"), CURRENT_PRICE, null, null));
 
         // VR 전용 포트 미호출 확인
-        verify(strategyCycleVrPort, never()).findByCycleId(any());
+        verify(strategyCycleStore, never()).findVrDetail(any());
         verify(strategyVrDetailPort, never()).findByStrategyVersionId(any());
-        verify(orderPort, never()).sumFilledBuyAmountByCycleId(any());
+        verify(orderStore, never()).sumFilledBuyAmountByCycleId(any());
     }
 
     @Test
@@ -408,7 +409,7 @@ class CycleOrderComputerTest {
         CycleOrderStrategies realCycleStrategies = new CycleOrderStrategies(List.of(realVrCycleStrategy));
         CycleOrderComputer realComputer = TestCycleOrderComputers.create(
                 realCycleStrategies, cyclePositionPort, cyclePositionInfiniteDetailPort,
-                strategyInfiniteDetailPort, strategyCycleVrPort, strategyVrDetailPort, orderPort, alpaca, marketCalendarPort, cycleCapitalEventPort);
+                strategyInfiniteDetailPort, strategyCycleStore, strategyVrDetailPort, orderStore, alpaca, marketCalendarPort);
 
         // 가격 캡 트리거 픽스처:
         // holdings=1, value=10000, bandWidth=15% → lowerBand=8500, buyPrice(m=1) = 8500/1 = 8500
@@ -422,9 +423,9 @@ class CycleOrderComputerTest {
         StrategyVrDetail vrDetail = new StrategyVrDetail(STRATEGY_VERSION_ID, 4, new BigDecimal("15.00"), 0,
                 10, 52, 26, 10, new BigDecimal("0.75"), 52, 26, new BigDecimal("0.75"));
 
-        when(strategyCycleVrPort.findByCycleId(VR_CYCLE.id())).thenReturn(Optional.of(cycleVr));
+        when(strategyCycleStore.findVrDetail(VR_CYCLE.id())).thenReturn(Optional.of(cycleVr));
         when(strategyVrDetailPort.findByStrategyVersionId(STRATEGY_VERSION_ID)).thenReturn(Optional.of(vrDetail));
-        when(orderPort.sumFilledBuyAmountByCycleId(VR_CYCLE.id())).thenReturn(BigDecimal.ZERO);
+        when(orderStore.sumFilledBuyAmountByCycleId(VR_CYCLE.id())).thenReturn(BigDecimal.ZERO);
 
         Optional<CycleOrderStrategy.OrderPlan> planOpt = realComputer.compute(balance, null,
                 new PlanRequest(VR_STRATEGY, VR_CYCLE, LocalDate.now(), null, currentPrice, null, null));
@@ -450,9 +451,9 @@ class CycleOrderComputerTest {
         StrategyVrDetail vrDetail = new StrategyVrDetail(STRATEGY_VERSION_ID, 4, new BigDecimal("15.00"), 0,
                 10, 52, 26, 10, new BigDecimal("0.75"), 52, 26, new BigDecimal("0.75"));
 
-        when(strategyCycleVrPort.findByCycleId(VR_CYCLE.id())).thenReturn(Optional.of(cycleVr));
+        when(strategyCycleStore.findVrDetail(VR_CYCLE.id())).thenReturn(Optional.of(cycleVr));
         when(strategyVrDetailPort.findByStrategyVersionId(STRATEGY_VERSION_ID)).thenReturn(Optional.of(vrDetail));
-        when(orderPort.sumFilledBuyAmountByCycleId(VR_CYCLE.id())).thenReturn(BigDecimal.ZERO);
+        when(orderStore.sumFilledBuyAmountByCycleId(VR_CYCLE.id())).thenReturn(BigDecimal.ZERO);
         when(vrStrategy.buildOrders(any(VrPosition.class), eq(StrategyTicker.SOXL), any(), any()))
                 .thenReturn(List.of());
 
@@ -473,9 +474,9 @@ class CycleOrderComputerTest {
                 10, 52, 26, 10, new BigDecimal("0.75"), 52, 26, new BigDecimal("0.75"));
         BigDecimal prevClosePrice = new BigDecimal("100.00");
 
-        when(strategyCycleVrPort.findByCycleId(VR_CYCLE.id())).thenReturn(Optional.of(cycleVr));
+        when(strategyCycleStore.findVrDetail(VR_CYCLE.id())).thenReturn(Optional.of(cycleVr));
         when(strategyVrDetailPort.findByStrategyVersionId(STRATEGY_VERSION_ID)).thenReturn(Optional.of(vrDetail));
-        when(orderPort.sumFilledBuyAmountByCycleId(VR_CYCLE.id())).thenReturn(BigDecimal.ZERO);
+        when(orderStore.sumFilledBuyAmountByCycleId(VR_CYCLE.id())).thenReturn(BigDecimal.ZERO);
         when(vrStrategy.buildOrders(any(VrPosition.class), eq(StrategyTicker.SOXL), any(), any()))
                 .thenReturn(List.of());
 
@@ -516,7 +517,7 @@ class CycleOrderComputerTest {
         CycleOrderComputer reverseComputer = TestCycleOrderComputers.create(
                 new CycleOrderStrategies(List.of(new InfiniteCycleOrderStrategy(infiniteStrategy, reverseStrategy))),
                 cyclePositionPort, cyclePositionInfiniteDetailPort, strategyInfiniteDetailPort,
-                strategyCycleVrPort, strategyVrDetailPort, orderPort, alpaca, marketCalendarPort, cycleCapitalEventPort);
+                strategyCycleStore, strategyVrDetailPort, orderStore, alpaca, marketCalendarPort);
 
         reverseComputer.compute(BALANCE, null,
                 new PlanRequest(INFINITE_STRATEGY, INFINITE_CYCLE, LocalDate.now(), new BigDecimal("20.00"), CURRENT_PRICE, null, null));
@@ -549,12 +550,12 @@ class CycleOrderComputerTest {
         when(cyclePositionInfiniteDetailPort.findLatestByCycleId(cycleId, 2)).thenReturn(List.of(
                 new CyclePositionInfiniteDetail(UUID.randomUUID(), true),
                 new CyclePositionInfiniteDetail(UUID.randomUUID(), true)));
-        lenient().when(orderPort.findPlannedOrPlacedByCycleAndDate(cycleId, STAR_TRADE_DATE)).thenReturn(stored);
+        lenient().when(orderStore.findPlannedOrPlacedByCycleAndDate(cycleId, STAR_TRADE_DATE)).thenReturn(stored);
         ReverseInfiniteStrategy reverseStrategy = mock(ReverseInfiniteStrategy.class);
         CycleOrderComputer reverseComputer = TestCycleOrderComputers.create(
                 new CycleOrderStrategies(List.of(new InfiniteCycleOrderStrategy(infiniteStrategy, reverseStrategy))),
                 cyclePositionPort, cyclePositionInfiniteDetailPort, strategyInfiniteDetailPort,
-                strategyCycleVrPort, strategyVrDetailPort, orderPort, alpaca, marketCalendarPort, cycleCapitalEventPort);
+                strategyCycleStore, strategyVrDetailPort, orderStore, alpaca, marketCalendarPort);
         reverseComputer.compute(BALANCE, null,
                 new PlanRequest(INFINITE_STRATEGY, INFINITE_CYCLE, STAR_TRADE_DATE, new BigDecimal("20.00"), CURRENT_PRICE, null, null));
         var captor = org.mockito.ArgumentCaptor.forClass(ReverseModePosition.class);
@@ -653,7 +654,7 @@ class CycleOrderComputerTest {
                 .build();
         when(mockStrategies.of(StrategyType.PRIVACY)).thenReturn(mockPrivacyOrderStrategy);
         CycleOrderComputer c = TestCycleOrderComputers.create(mockStrategies, cyclePositionPort, cyclePositionInfiniteDetailPort,
-                strategyInfiniteDetailPort, strategyCycleVrPort, strategyVrDetailPort, orderPort, alpaca, marketCalendarPort, cycleCapitalEventPort);
+                strategyInfiniteDetailPort, strategyCycleStore, strategyVrDetailPort, orderStore, alpaca, marketCalendarPort);
 
         c.compute(BALANCE, ACCOUNT_ID,
                 new PlanRequest(privacy, cycle, LocalDate.now(), prevClose, null, null, null));

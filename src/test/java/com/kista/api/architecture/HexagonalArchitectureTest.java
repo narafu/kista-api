@@ -1,5 +1,7 @@
 package com.kista.api.architecture;
 
+import com.kista.tradingcore.trading.adapter.out.persistence.StrategyCycleStore;
+import com.kista.tradingcore.trading.adapter.out.persistence.OrderStore;
 import com.tngtech.archunit.base.DescribedPredicate;
 import com.tngtech.archunit.core.domain.JavaAccess;
 import com.tngtech.archunit.core.domain.JavaClass;
@@ -69,7 +71,7 @@ class HexagonalArchitectureTest {
                     .or(resideInAnyPackage(VENDOR_MODEL_PACKAGES))
                     .or(IS_ENTITY).or(simpleNameEndingWith("JpaRepository")).as("인프라 타입");
     // 제거 대기 목록(single-impl-interfaces.txt)의 상한 — 목록에 새 항목을 더해 통과시키는 것을 막는다
-    private static final int PENDING_REMOVAL_CEILING = 51;
+    private static final int PENDING_REMOVAL_CEILING = 44;
     // 구현이 다른 모듈에 있어 순환을 끊는 포트(decisions.md "포트 역전(DIP)")
     private static final Set<String> DEPENDENCY_INVERSION_PORTS = Set.of(
             "com.kista.api.user.application.port.output.ApprovalPolicyPort",
@@ -81,7 +83,11 @@ class HexagonalArchitectureTest {
     // 같은 모듈 구현이지만 유지하는 단일 구현 포트(이름 → 사유, decisions.md에 같은 이유를 적는다)
     private static final Map<String, String> KEPT_SINGLE_IMPL_PORTS = Map.of(
             "com.kista.tradingcore.calendar.application.port.output.MarketCalendarPort",
-            "모듈 밖에 adapter/out 구현(MarketCalendarStore)을 노출하지 않기 위해 유지");
+            "모듈 밖에 adapter/out 구현(MarketCalendarStore)을 노출하지 않기 위해 유지",
+            "com.kista.tradingcore.trading.application.port.output.OrderPort",
+            "stats·ops가 읽는 메서드만 공개 — 구현(OrderStore)을 노출하지 않기 위해 유지",
+            "com.kista.tradingcore.trading.application.port.output.StrategyCyclePort",
+            "stats·ops가 읽는 메서드만 공개 — 구현(StrategyCycleStore)을 노출하지 않기 위해 유지");
 
     @BeforeAll
     static void setUp() {

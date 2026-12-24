@@ -8,10 +8,9 @@ import com.kista.tradingcore.trading.application.service.kind.privacy.PrivacyKin
 import com.kista.tradingcore.trading.application.service.kind.vr.VrKind;
 import com.kista.tradingcore.broker.adapter.out.marketdata.MarketDataClient;
 import com.kista.tradingcore.calendar.application.port.output.MarketCalendarPort;
-import com.kista.tradingcore.trading.application.port.output.DcaExecutionPort;
-import com.kista.tradingcore.trading.application.port.output.CycleCapitalEventPort;
-import com.kista.tradingcore.trading.application.port.output.OrderPort;
-import com.kista.tradingcore.trading.application.port.output.StrategyCycleVrPort;
+import com.kista.tradingcore.trading.adapter.out.persistence.DcaExecutionStore;
+import com.kista.tradingcore.trading.adapter.out.persistence.StrategyCycleStore;
+import com.kista.tradingcore.trading.adapter.out.persistence.OrderStore;
 import com.kista.tradingcore.trading.application.port.output.StrategyVrDetailPort;
 import com.kista.tradingcore.trading.domain.creation.ResolvedCreation;
 import com.kista.tradingcore.trading.domain.model.CycleRestartPolicy;
@@ -68,7 +67,7 @@ class StrategyCreationPersisterDbTest extends DataJpaTestBase {
     @ComponentScan(basePackages = "com.kista.tradingcore.trading.adapter.out.persistence", useDefaultFilters = false,
             includeFilters = @ComponentScan.Filter(type = FilterType.REGEX, pattern = {
                     ".*\\.StrategyPersistenceAdapter", ".*\\.StrategyVersionPersistenceAdapter",
-                    ".*\\.StrategyInfiniteDetailPersistenceAdapter", ".*\\.StrategyCyclePersistenceAdapter",
+                    ".*\\.StrategyInfiniteDetailPersistenceAdapter", ".*\\.StrategyCycleStore",
                     ".*\\.CyclePositionPersistenceAdapter", ".*\\.StrategyDcaDetailPersistenceAdapter"}))
     static class PersisterTestConfig {
     }
@@ -78,14 +77,12 @@ class StrategyCreationPersisterDbTest extends DataJpaTestBase {
     @MockitoBean CyclePositionInfiniteDetailPort cyclePositionInfiniteDetailPort; // 마지막 저장 단계 — 실패 주입 지점
     @MockitoBean VrStrategyDetailService vrStrategyDetailService; // INFINITE 경로에선 미호출
     // 종류 핸들러의 주문 계획 입력용 의존 — 저장 경로에선 미호출
-    @MockitoBean OrderPort orderPort;
+    @MockitoBean OrderStore orderStore;
     @MockitoBean MarketDataClient marketDataClient;
     @MockitoBean MarketCalendarPort marketCalendarPort;
-    @MockitoBean StrategyCycleVrPort strategyCycleVrPort;
     @MockitoBean StrategyVrDetailPort strategyVrDetailPort;
-    @MockitoBean CycleCapitalEventPort cycleCapitalEventPort;
     // DCA 상세 조회용 의존 — 저장 경로에선 미호출
-    @MockitoBean DcaExecutionPort dcaExecutionPort;
+    @MockitoBean DcaExecutionStore dcaExecutionStore;
     @MockitoBean DcaSummaryAssembler dcaSummaryAssembler;
 
     private UUID accountId;

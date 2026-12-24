@@ -1,4 +1,6 @@
 package com.kista.tradingcore.trading.application.service;
+import com.kista.tradingcore.trading.adapter.out.persistence.TradingBatchRunStore;
+import com.kista.tradingcore.trading.adapter.out.persistence.OrderStore;
 import com.kista.tradingcore.trading.application.service.support.TradingBatchGuard;
 import com.kista.tradingcore.trading.application.service.support.TradingParallelRunner;
 import com.kista.tradingcore.trading.application.service.support.TradingBalanceLoader;
@@ -39,7 +41,7 @@ class TradingService {
 
     private final MarketCalendarPort marketCalendarPort;        // 미국 시장 개장일 확인 (DB 캐시)
     private final ApplicationEventPublisher eventPublisher;    // 관리자·사용자 알림 이벤트 발행 (오류·휴장·잔고부족)
-    private final OrderPort orderPort;                         // 계획 주문 저장·조회
+    private final OrderStore orderStore;                         // 계획 주문 저장·조회
     private final TradingPriceFetcher priceFetcher;            // 계좌별 현재가 + 공용 시세 전일·확정 종가 조회
     private final TradingOrderExecutor orderExecutor;          // BUY 가격 보정 + 증권사 접수
     private final TradingReporter reporter;                    // 체결 조회 + 이력 저장 + 알림
@@ -47,7 +49,7 @@ class TradingService {
     private final TradingParallelRunner parallelRunner;        // 계좌별 동시 상한 내 사이클 병렬 실행
     private final TradingBatchGuard batchGuard;                 // 전략별 단계 실행 격리 가드
     private final TradingCandidatePlanner candidatePlanner;     // 후보수집 + 계좌별 예산 배정
-    private final TradingBatchRunPort batchRunPort;            // 재개 체크포인트 (단계 기록·리포트 마커 조회)
+    private final TradingBatchRunStore batchRunStore;            // 재개 체크포인트 (단계 기록·리포트 마커 조회)
     private final TradingBatchRunState runState;               // 협조적 종료 — 배치 스레드·임계구역 등록
     private final TradingBalanceLoader balanceLoader;          // 리포트 재개 시 사전 잔고(최신 cycle_position) 재구성
     private final PrivacyBaseGuard privacyBaseGuard;           // PRIVACY 기준표 장전 점검 — 이슈 시 신규 PRIVACY 주문 생성 차단
@@ -142,7 +144,7 @@ class TradingService {
 
     // true = tradeDate보다 앞선 미리포트 거래일이 있는 전략
     private Map<Boolean, List<BatchContext>> splitByUnreported(List<BatchContext> contexts, LocalDate tradeDate) {
-        Set<UUID> unreported = batchRunPort.findUnreportedBefore(tradeDate).stream()
+        Set<UUID> unreported = batchRunStore.findUnreportedBefore(tradeDate).stream()
                 .map(UnreportedDay::strategyId).collect(Collectors.toSet());
         return contexts.stream().collect(Collectors.partitioningBy(ctx -> unreported.contains(ctx.strategy().id())));
     }
@@ -150,7 +152,7 @@ class TradingService {
     // 마감 리포트 대상 판정 — 리포트가 상태를 넘기는 활성 전략(VR·INFINITE)이거나 당일 리포트할 주문이 있는 전략(접수 단계의 마무리와 리포트 단계가 같은 기준을 쓴다)
     private boolean awaitsReport(BatchContext ctx, LocalDate today) {
         return CloseReportScope.reportsWithoutOrders(ctx.strategy())
-                || CloseReportScope.awaitsCloseReport(ctx.strategy(), orderPort.findByStrategyId(ctx.strategy().id(), today, today));
+                || CloseReportScope.awaitsCloseReport(ctx.strategy(), orderStore.findByStrategyId(ctx.strategy().id(), today, today));
     }
 
     // 활성 전략이 접수할 게 없는 날의 마무리 — 리포트할 전략(정지 전략 포함)이 있으면 PLACED로 남겨 CLOSE_REPORT가 이어받게 한다
@@ -169,12 +171,12 @@ class TradingService {
             // 리포트 대상: 당일 주문이 있거나 리포트가 상태를 넘기는 활성 전략(planAll과 같은 기준), 정지 전략은 주문이 있을 때만
             // (주문 없는 정지 전략에 0체결 스냅샷 방지). PRIVACY 기준 미수신·장중 신규 전략은 원래도 리포트하지 않는다
             // 접수가 끝나지 않은 날(PLACED 아님)은 증권사에 접수된 주문이 있는 전략만 — 계획·접수를 못 한 전략의 상태를 0체결로 넘기지 않는다
-            TradingBatchPhase phase = batchRunPort.findPhase(TradingBatchJob.CLOSE, today).orElse(null);
+            TradingBatchPhase phase = batchRunStore.findPhase(TradingBatchJob.CLOSE, today).orElse(null);
             boolean placed = phase == TradingBatchPhase.PLACED;
             // 배치가 아예 돌지 않은 날도 행을 남긴다 — 리포트가 끝나지 않은 채 자정을 넘기면 스케줄러가 알리게
             if (phase == null) checkpoint(TradingBatchJob.CLOSE, today, TradingBatchPhase.STARTED);
             List<BatchContext> unreported = filterScheduledStart(contexts, today).stream()
-                    .filter(ctx -> !batchRunPort.isReported(today, ctx.strategy().id()))
+                    .filter(ctx -> !batchRunStore.isReported(today, ctx.strategy().id()))
                     .toList();
             List<BatchContext> pending = unreported.stream()
                     .filter(ctx -> placed ? awaitsReport(ctx, today) : !reportableOrders(ctx.strategy().id(), today).isEmpty())
@@ -196,7 +198,7 @@ class TradingService {
             List<UUID> unresolved = placed ? List.of() : unreported.stream()
                     .filter(ctx -> !pending.contains(ctx))
                     .map(ctx -> ctx.strategy().id())
-                    .filter(id -> orderPort.findByStrategyId(id, today, today).stream().anyMatch(o -> o.status() == OrderStatus.SUBMITTING))
+                    .filter(id -> orderStore.findByStrategyId(id, today, today).stream().anyMatch(o -> o.status() == OrderStatus.SUBMITTING))
                     .toList();
             if (!unresolved.isEmpty()) {
                 eventPublisher.publishEvent(new TradingErrorEvent(null, "[접수 결과 불명 — 리포트 대기] 거래일 " + today + " strategyId=" + unresolved
@@ -206,7 +208,7 @@ class TradingService {
             runState.critical(() -> {
                 if (!targets.isEmpty()) notifyDeferred(reportRebuilt(targets, today, notifyClose), alertDeferred);
                 // 남은 전략은 마커로 판정한다 — 마커까지 커밋된 뒤의 실패(사이클 재등록 등)는 원장 반영이 끝났으므로 다시 돌릴 게 없다
-                targets.stream().filter(ctx -> !batchRunPort.isReported(today, ctx.strategy().id()))
+                targets.stream().filter(ctx -> !batchRunStore.isReported(today, ctx.strategy().id()))
                         .forEach(ctx -> incomplete.add(ctx.strategy().ticker()));
                 if (incomplete.isEmpty() && unresolved.isEmpty()) {
                     checkpoint(TradingBatchJob.CLOSE, today, TradingBatchPhase.DONE);
@@ -249,7 +251,7 @@ class TradingService {
 
     // 당일 접수된 적 있는 주문(externalOrderId 보유) — 수동 체결 보정 행(UNKNOWN_LEG)은 포지션을 직접 기록했으므로 제외
     private List<Order> reportableOrders(UUID strategyId, LocalDate today) {
-        return orderPort.findByStrategyId(strategyId, today, today).stream()
+        return orderStore.findByStrategyId(strategyId, today, today).stream()
                 .filter(Order::isBrokerSubmitted)
                 .toList();
     }
@@ -410,7 +412,7 @@ class TradingService {
     // 체크포인트 기록 — 실패해도 배치는 계속(재개 판정만 부정확해짐), 관리자 알림
     private void checkpoint(TradingBatchJob job, LocalDate tradeDate, TradingBatchPhase phase) {
         try {
-            batchRunPort.recordPhase(job, tradeDate, phase);
+            batchRunStore.recordPhase(job, tradeDate, phase);
         } catch (RuntimeException e) {
             log.warn("[{}] 배치 체크포인트 {} 기록 실패: {}", job.lockName(), phase, e.getMessage());
             eventPublisher.publishEvent(new TradingErrorEvent(null,

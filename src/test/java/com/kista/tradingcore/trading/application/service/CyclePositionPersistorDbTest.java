@@ -1,5 +1,7 @@
 package com.kista.tradingcore.trading.application.service;
 
+import com.kista.tradingcore.trading.adapter.out.persistence.StrategyCycleStore;
+import com.kista.tradingcore.trading.adapter.out.persistence.TradingBatchRunStore;
 import com.kista.shared.support.DataJpaTestBase;
 import com.kista.tradingcore.matching.domain.model.AccountBalance;
 import com.kista.tradingcore.support.TradingFixtures;
@@ -38,7 +40,6 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.spy;
-import static org.mockito.Mockito.verify;
 
 // 포지션·상세·리포트 마커 원자성 — markReported(JdbcTemplate)가 JPA 트랜잭션에 합류해 함께 롤백되는지 실 DB로 검증.
 // 테스트 트랜잭션을 끄고(NOT_SUPPORTED) persistor의 TransactionOperations가 유일한 경계가 되게 한다. 커밋된 행은 계좌 삭제(FK CASCADE)로 정리.
@@ -52,8 +53,8 @@ class CyclePositionPersistorDbTest extends DataJpaTestBase {
     @ComponentScan(basePackages = "com.kista.tradingcore.trading.adapter.out.persistence", useDefaultFilters = false,
             includeFilters = @ComponentScan.Filter(type = FilterType.REGEX, pattern = {
                     ".*\\.CyclePositionPersistenceAdapter", ".*\\.CyclePositionInfiniteDetailPersistenceAdapter",
-                    ".*\\.TradingBatchRunPersistenceAdapter", ".*\\.StrategyPersistenceAdapter",
-                    ".*\\.StrategyCyclePersistenceAdapter"}))
+                    ".*\\.TradingBatchRunStore", ".*\\.StrategyPersistenceAdapter",
+                    ".*\\.StrategyCycleStore"}))
     static class AdaptersConfig {
     }
 
@@ -63,8 +64,8 @@ class CyclePositionPersistorDbTest extends DataJpaTestBase {
     @Autowired PlatformTransactionManager txManager;
     @Autowired CyclePositionPort cyclePositionPort;
     @Autowired CyclePositionInfiniteDetailPort detailPort;
-    @Autowired TradingBatchRunPort batchRunPort;
-    @Autowired StrategyCyclePort strategyCyclePort;
+    @Autowired TradingBatchRunStore batchRunStore;
+    @Autowired StrategyCycleStore strategyCycleStore;
     @Autowired StrategyPort strategyPort;
 
     private UUID accountId;
@@ -99,7 +100,7 @@ class CyclePositionPersistorDbTest extends DataJpaTestBase {
     @Test
     void saveCyclePosition_rollsBackPositionAndDetail_whenMarkReportedFails() {
         // 실 어댑터의 INSERT 실행 후 예외 — 마커 행이 이미 쓰인 뒤 실패해도 position·detail과 함께 롤백돼야 한다
-        TradingBatchRunPort failing = spy(batchRunPort);
+        TradingBatchRunStore failing = spy(batchRunStore);
         doAnswer(inv -> {
             inv.callRealMethod();
             throw new IllegalStateException("주입된 실패");
@@ -114,7 +115,7 @@ class CyclePositionPersistorDbTest extends DataJpaTestBase {
 
     @Test
     void saveCyclePosition_commitsPositionDetailAndMarker_whenAllSucceed() {
-        persistor(batchRunPort).saveCyclePosition(TODAY, balance(), ctx(), new BigDecimal("50.00"), null);
+        persistor(batchRunStore).saveCyclePosition(TODAY, balance(), ctx(), new BigDecimal("50.00"), null);
 
         assertThat(count("trading.cycle_position WHERE strategy_cycle_id = ?", cycleId)).isEqualTo(1);
         assertThat(count("trading.cycle_position_infinite WHERE cycle_position_id IN (SELECT id FROM trading.cycle_position WHERE strategy_cycle_id = ?)", cycleId)).isEqualTo(1);
@@ -126,10 +127,10 @@ class CyclePositionPersistorDbTest extends DataJpaTestBase {
         // 직전 보유 이력 + 이번 청산(holdings=0) — markEnded가 마커와 같은 트랜잭션이므로 실패 시 포지션·마커도 롤백돼야 한다
         jdbcTemplate.update("INSERT INTO trading.cycle_position (id, strategy_cycle_id, deposit, holdings, created_at) VALUES (?, ?, ?, ?, now() - interval '1 hour')",
                 UUID.randomUUID(), cycleId, new BigDecimal("500.00"), new BigDecimal("5"));
-        StrategyCyclePort failingCycles = mock(StrategyCyclePort.class);
+        StrategyCycleStore failingCycles = mock(StrategyCycleStore.class);
         doAnswer(inv -> { throw new IllegalStateException("주입된 실패"); }).when(failingCycles).markEnded(any(), any(), any());
 
-        assertThatThrownBy(() -> persistor(batchRunPort, failingCycles).saveCyclePosition(TODAY,
+        assertThatThrownBy(() -> persistor(batchRunStore, failingCycles).saveCyclePosition(TODAY,
                 new AccountBalance(0, null, new BigDecimal("1050.00")), ctx(), new BigDecimal("50.00"), null))
                 .isInstanceOf(IllegalStateException.class);
 
@@ -146,7 +147,7 @@ class CyclePositionPersistorDbTest extends DataJpaTestBase {
         doAnswer(inv -> { throw new IllegalStateException("rotate 주입된 실패"); })
                 .when(rotation).rotate(any(), any(), any(), any(), any(), any());
 
-        assertThatThrownBy(() -> persistor(batchRunPort, strategyCyclePort, rotation).saveCyclePosition(TODAY,
+        assertThatThrownBy(() -> persistor(batchRunStore, strategyCycleStore, rotation).saveCyclePosition(TODAY,
                 new AccountBalance(0, null, new BigDecimal("1050.00")), ctx(), new BigDecimal("50.00"), null))
                 .isInstanceOf(IllegalStateException.class).hasMessageContaining("rotate");
 
@@ -166,22 +167,22 @@ class CyclePositionPersistorDbTest extends DataJpaTestBase {
                 mock(StrategyInfiniteDetailPort.class), cyclePositionPort, mock(CycleSnapshotCreator.class),
                 mock(ApplicationEventPublisher.class), mock());
 
-        persistor(batchRunPort, strategyCyclePort, rotation).saveCyclePosition(TODAY,
+        persistor(batchRunStore, strategyCycleStore, rotation).saveCyclePosition(TODAY,
                 new AccountBalance(0, null, new BigDecimal("1050.00")), ctx(CycleRestartPolicy.STOP), new BigDecimal("50.00"), null);
 
         assertThat(count("trading.strategy_cycle WHERE id = ? AND end_date IS NOT NULL", cycleId)).isEqualTo(1);
         assertThat(count("trading.strategy WHERE id = ? AND status = 'PAUSED'", strategyId)).isEqualTo(1);
     }
 
-    private CyclePositionPersistor persistor(TradingBatchRunPort batchRun) {
-        return persistor(batchRun, mock(StrategyCyclePort.class));
+    private CyclePositionPersistor persistor(TradingBatchRunStore batchRun) {
+        return persistor(batchRun, mock(StrategyCycleStore.class));
     }
 
-    private CyclePositionPersistor persistor(TradingBatchRunPort batchRun, StrategyCyclePort cycles) {
+    private CyclePositionPersistor persistor(TradingBatchRunStore batchRun, StrategyCycleStore cycles) {
         return persistor(batchRun, cycles, mock(CycleRotationService.class));
     }
 
-    private CyclePositionPersistor persistor(TradingBatchRunPort batchRun, StrategyCyclePort cycles,
+    private CyclePositionPersistor persistor(TradingBatchRunStore batchRun, StrategyCycleStore cycles,
                                              CycleRotationService rotation) {
         return new CyclePositionPersistor(cyclePositionPort, detailPort, mock(StrategyInfiniteDetailPort.class),
                 cycles, rotation,

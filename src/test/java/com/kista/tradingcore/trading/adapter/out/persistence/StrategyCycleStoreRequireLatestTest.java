@@ -1,4 +1,4 @@
-package com.kista.tradingcore.trading.application.port.output;
+package com.kista.tradingcore.trading.adapter.out.persistence;
 
 import com.kista.tradingcore.trading.domain.model.StrategyCycle;
 import org.junit.jupiter.api.DisplayName;
@@ -14,19 +14,17 @@ import java.util.UUID;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Answers.CALLS_REAL_METHODS;
+import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.when;
 import static org.mockito.Mockito.withSettings;
 import static com.kista.tradingcore.support.TradingFixtures.aStrategyCycle;
 
-// StrategyCyclePort.requireLatestByStrategyId default 메서드 검증 — 구 CycleLookupsTest 이관.
-// 순수 Mockito mock은 default 메서드를 override해 본문을 실행하지 않으므로(docs/agents/testing.md
-// "Mockito + interface default 메서드 주의"), CALLS_REAL_METHODS로 default 본문이 실제 실행되게 한다.
+// requireLatestByStrategyId 검증 — 조회 메서드만 stub하고 본문은 실제로 실행한다(CALLS_REAL_METHODS)
 @Execution(ExecutionMode.SAME_THREAD)
-class StrategyCyclePortTest {
+class StrategyCycleStoreRequireLatestTest {
 
-    private final StrategyCyclePort strategyCyclePort =
-            mock(StrategyCyclePort.class, withSettings().defaultAnswer(CALLS_REAL_METHODS));
+    private final StrategyCycleStore strategyCycleStore =
+            mock(StrategyCycleStore.class, withSettings().defaultAnswer(CALLS_REAL_METHODS));
 
     // 활성 사이클 조회 시 참조할 전략 ID
     private static final UUID STRATEGY_ID = UUID.randomUUID();
@@ -42,19 +40,19 @@ class StrategyCyclePortTest {
     @Test
     @DisplayName("활성 사이클이 존재하면 해당 사이클을 반환한다")
     void returnsCycleWhenPresent() {
-        when(strategyCyclePort.findLatestByStrategyId(STRATEGY_ID)).thenReturn(Optional.of(CYCLE));
+        doReturn(Optional.of(CYCLE)).when(strategyCycleStore).findLatestByStrategyId(STRATEGY_ID);
 
-        StrategyCycle result = strategyCyclePort.requireLatestByStrategyId(STRATEGY_ID);
+        StrategyCycle result = strategyCycleStore.requireLatestByStrategyId(STRATEGY_ID);
 
         assertThat(result).isEqualTo(CYCLE);
     }
 
     @Test
-    @DisplayName("활성 사이클이 없으면 strategyId를 포함한 IllegalStateException을 던진다")
+    @DisplayName("활성 사이클이 없으면 strategyId를 포함한 NoSuchElementException을 던진다")
     void throwsWhenAbsent() {
-        when(strategyCyclePort.findLatestByStrategyId(STRATEGY_ID)).thenReturn(Optional.empty());
+        doReturn(Optional.empty()).when(strategyCycleStore).findLatestByStrategyId(STRATEGY_ID);
 
-        assertThatThrownBy(() -> strategyCyclePort.requireLatestByStrategyId(STRATEGY_ID))
+        assertThatThrownBy(() -> strategyCycleStore.requireLatestByStrategyId(STRATEGY_ID))
                 .isInstanceOf(java.util.NoSuchElementException.class)
                 .hasMessageContaining("활성 사이클 없음")
                 .hasMessageContaining(STRATEGY_ID.toString());

@@ -22,7 +22,7 @@ import com.kista.tradingcore.support.StubBrokerApiException;
 import com.kista.tradingcore.calendar.application.port.output.MarketCalendarPort;
 import com.kista.tradingcore.calendar.domain.model.MarketSessionTimes;
 import org.mockito.InOrder;
-import com.kista.tradingcore.trading.application.port.output.OrderPort;
+import com.kista.tradingcore.trading.adapter.out.persistence.OrderStore;
 import com.kista.tradingcore.broker.application.port.output.BrokerOrderCorrectionPort;
 import com.kista.tradingcore.trading.domain.model.StrategyCycle;
 import com.kista.tradingcore.broker.domain.model.OrderInstruction;
@@ -62,7 +62,7 @@ import static com.kista.tradingcore.support.TradingFixtures.anOrder;
 @DisplayName("TradingOrderExecutor 단위 테스트")
 class TradingOrderExecutorTest {
 
-    @Mock OrderPort orderPort;
+    @Mock OrderStore orderStore;
     @Mock BrokerOrderCorrectionPort brokerPort;
     @Mock BuyOrderPriceCapper buyOrderPriceCapper;
     @Mock ApplicationEventPublisher eventPublisher;
@@ -113,8 +113,8 @@ class TradingOrderExecutorTest {
         Instant now = Instant.parse("2026-11-27T17:30:00Z");
         lenient().when(marketCalendarPort.findSession(any())).thenReturn(Optional.of(
                 new MarketSessionTimes(now.minusSeconds(3600), now.plusSeconds(1800))));
-        return new TradingOrderExecutor(orderPort, buyOrderPriceCapper, CYCLE_STRATEGIES, ledgerBudget,
-                new AccountBudgetLock(), new OrderSubmitter(orderPort, brokerPort, eventPublisher), reconciler,
+        return new TradingOrderExecutor(orderStore, buyOrderPriceCapper, CYCLE_STRATEGIES, ledgerBudget,
+                new AccountBudgetLock(), new OrderSubmitter(orderStore, brokerPort, eventPublisher), reconciler,
                 eventPublisher, dcaRecorder, marketCalendarPort, Clock.fixed(now, ZoneOffset.UTC));
     }
 
@@ -146,7 +146,7 @@ class TradingOrderExecutorTest {
         Order a = planned(UUID.randomUUID(), OrderDirection.BUY, "50.00", 1);
         Order b = planned(UUID.randomUUID(), OrderDirection.BUY, "49.00", 1);
         Order c = planned(UUID.randomUUID(), OrderDirection.BUY, "48.00", 1);
-        when(orderPort.findPlannedByCycleAndDate(STRATEGY_CYCLE_ID, TODAY)).thenReturn(List.of(a, b, c));
+        when(orderStore.findPlannedByCycleAndDate(STRATEGY_CYCLE_ID, TODAY)).thenReturn(List.of(a, b, c));
         when(brokerPort.place(eq(instructionOf(a)), eq(ACCOUNT_REF))).thenReturn(brokerResult("TOSS-1"));
         when(brokerPort.place(eq(instructionOf(b)), eq(ACCOUNT_REF))).thenThrow(StubBrokerApiException.insufficientFunds("부족"));
         when(brokerPort.place(eq(instructionOf(c)), eq(ACCOUNT_REF))).thenThrow(StubBrokerApiException.insufficientFunds("부족"));
@@ -165,7 +165,7 @@ class TradingOrderExecutorTest {
     void allBuysFailWithSellPlaced_notPartiallyPlaced() {
         Order buy = planned(UUID.randomUUID(), OrderDirection.BUY, "50.00", 1);
         Order sell = planned(UUID.randomUUID(), OrderDirection.SELL, "60.00", 1);
-        when(orderPort.findPlannedByCycleAndDate(STRATEGY_CYCLE_ID, TODAY)).thenReturn(List.of(buy, sell));
+        when(orderStore.findPlannedByCycleAndDate(STRATEGY_CYCLE_ID, TODAY)).thenReturn(List.of(buy, sell));
         when(brokerPort.place(eq(instructionOf(buy)), eq(ACCOUNT_REF))).thenThrow(StubBrokerApiException.insufficientFunds("부족"));
         when(brokerPort.place(eq(instructionOf(sell)), eq(ACCOUNT_REF))).thenReturn(brokerResult("TOSS-S"));
 
@@ -181,7 +181,7 @@ class TradingOrderExecutorTest {
         Order buy = planned(UUID.randomUUID(), OrderDirection.BUY, "50.00", 1);
         Order sell1 = planned(UUID.randomUUID(), OrderDirection.SELL, "60.00", 1);
         Order sell2 = planned(UUID.randomUUID(), OrderDirection.SELL, "61.00", 1);
-        when(orderPort.findPlannedByCycleAndDate(STRATEGY_CYCLE_ID, TODAY)).thenReturn(List.of(buy, sell1, sell2));
+        when(orderStore.findPlannedByCycleAndDate(STRATEGY_CYCLE_ID, TODAY)).thenReturn(List.of(buy, sell1, sell2));
         when(brokerPort.place(eq(instructionOf(buy)), eq(ACCOUNT_REF))).thenThrow(StubBrokerApiException.insufficientFunds("부족"));
         when(brokerPort.place(eq(instructionOf(sell1)), eq(ACCOUNT_REF))).thenThrow(StubBrokerApiException.insufficientFunds("부족"));
         when(brokerPort.place(eq(instructionOf(sell2)), eq(ACCOUNT_REF))).thenReturn(brokerResult("TOSS-S"));
@@ -199,7 +199,7 @@ class TradingOrderExecutorTest {
     @DisplayName("잔고 부족 알림 처리 중 예외가 나면 관리자 TradingErrorEvent로 알린다")
     void reportFailure_publishesAdminError() {
         Order b = planned(UUID.randomUUID(), OrderDirection.BUY, "50.00", 1);
-        when(orderPort.findPlannedByCycleAndDate(STRATEGY_CYCLE_ID, TODAY)).thenReturn(List.of(b));
+        when(orderStore.findPlannedByCycleAndDate(STRATEGY_CYCLE_ID, TODAY)).thenReturn(List.of(b));
         when(brokerPort.place(any(OrderInstruction.class), eq(ACCOUNT_REF))).thenThrow(StubBrokerApiException.insufficientFunds("부족"));
         doThrow(new IllegalStateException("boom")).when(eventPublisher).publishEvent(any(InsufficientBalanceEvent.class));
 
@@ -213,7 +213,7 @@ class TradingOrderExecutorTest {
     void dcaInsufficientFundsRecordsSkipInsteadOfEvent() {
         Strategy dca = aStrategy().accountId(ACCOUNT.userId()).type(StrategyType.DCA).build();
         Order o = planned(UUID.randomUUID(), OrderDirection.BUY, "50.00", 1).withLeg("DCA_rule-1");
-        when(orderPort.findPlannedByCycleAndDate(STRATEGY_CYCLE_ID, TODAY)).thenReturn(List.of(o));
+        when(orderStore.findPlannedByCycleAndDate(STRATEGY_CYCLE_ID, TODAY)).thenReturn(List.of(o));
         when(brokerPort.place(any(OrderInstruction.class), eq(ACCOUNT_REF))).thenThrow(StubBrokerApiException.insufficientFunds("부족"));
 
         executor().placeOrders(TODAY, ACCOUNT, CYCLE, null, PlanState.NONE, dca);
@@ -228,7 +228,7 @@ class TradingOrderExecutorTest {
     void dcaSellInsufficientRecordsHoldingsSkip() {
         Strategy dca = aStrategy().accountId(ACCOUNT.userId()).type(StrategyType.DCA).build();
         Order o = planned(UUID.randomUUID(), OrderDirection.SELL, "50.00", 1).withLeg("DCA_rule-2");
-        when(orderPort.findPlannedByCycleAndDate(STRATEGY_CYCLE_ID, TODAY)).thenReturn(List.of(o));
+        when(orderStore.findPlannedByCycleAndDate(STRATEGY_CYCLE_ID, TODAY)).thenReturn(List.of(o));
         when(brokerPort.place(any(OrderInstruction.class), eq(ACCOUNT_REF))).thenThrow(StubBrokerApiException.insufficientFunds("부족"));
 
         executor().placeOrders(TODAY, ACCOUNT, CYCLE, null, PlanState.NONE, dca);
@@ -244,13 +244,13 @@ class TradingOrderExecutorTest {
         Order plannedOrder = planned(orderId, OrderDirection.BUY, "50.00", 10);
         when(buyOrderPriceCapper.capIfNeeded(any(), anyBoolean(), any(), any(), any(), any(), any(), any(), any()))
                 .thenThrow(new OrderStateConflictException("경합"));
-        when(orderPort.findPlannedByCycleAndDate(STRATEGY_CYCLE_ID, TODAY)).thenReturn(List.of(plannedOrder));
+        when(orderStore.findPlannedByCycleAndDate(STRATEGY_CYCLE_ID, TODAY)).thenReturn(List.of(plannedOrder));
         when(brokerPort.place(any(OrderInstruction.class), eq(ACCOUNT_REF))).thenReturn(brokerResult("TOSS-501"));
 
         List<Order> result = executor().placeOrders(TODAY, ACCOUNT, CYCLE, CURRENT_PRICE, POSITION, INFINITE_STRATEGY);
 
         assertThat(result).hasSize(1);
-        verify(orderPort).markPlaced(orderId, "TOSS-501");
+        verify(orderStore).markPlaced(orderId, "TOSS-501");
     }
 
     @Test
@@ -258,7 +258,7 @@ class TradingOrderExecutorTest {
     void placeOrders_withPriceAndPosition_capsBeforePlacing() {
         UUID orderId = UUID.randomUUID();
         Order plannedOrder = planned(orderId, OrderDirection.BUY, "50.00", 10);
-        when(orderPort.findPlannedByCycleAndDate(STRATEGY_CYCLE_ID, TODAY)).thenReturn(List.of(plannedOrder));
+        when(orderStore.findPlannedByCycleAndDate(STRATEGY_CYCLE_ID, TODAY)).thenReturn(List.of(plannedOrder));
         when(brokerPort.place(any(OrderInstruction.class), eq(ACCOUNT_REF))).thenReturn(brokerResult("TOSS-001"));
 
         List<Order> result = executor().placeOrders(TODAY, ACCOUNT, CYCLE, CURRENT_PRICE, POSITION, INFINITE_STRATEGY);
@@ -269,7 +269,7 @@ class TradingOrderExecutorTest {
         assertThat(result.getFirst().id()).isEqualTo(orderId); // DB PK 보존
         assertThat(result.getFirst().status()).isEqualTo(OrderStatus.PLACED);
         assertThat(result.getFirst().externalOrderId()).isEqualTo("TOSS-001");
-        verify(orderPort).markPlaced(orderId, "TOSS-001");
+        verify(orderStore).markPlaced(orderId, "TOSS-001");
     }
 
     @Test
@@ -277,7 +277,7 @@ class TradingOrderExecutorTest {
     void placeOrders_withoutCurrentPrice_skipsCapping() {
         UUID orderId = UUID.randomUUID();
         Order plannedOrder = planned(orderId, OrderDirection.SELL, "60.00", 5);
-        when(orderPort.findPlannedByCycleAndDate(STRATEGY_CYCLE_ID, TODAY)).thenReturn(List.of(plannedOrder));
+        when(orderStore.findPlannedByCycleAndDate(STRATEGY_CYCLE_ID, TODAY)).thenReturn(List.of(plannedOrder));
         when(brokerPort.place(any(OrderInstruction.class), eq(ACCOUNT_REF))).thenReturn(brokerResult("TOSS-002"));
 
         executor().placeOrders(TODAY, ACCOUNT, CYCLE, null, POSITION, INFINITE_STRATEGY);
@@ -291,7 +291,7 @@ class TradingOrderExecutorTest {
     void placeOrders_privacyWithoutPosition_appliesPrivacyCap() {
         UUID orderId = UUID.randomUUID();
         Order plannedOrder = planned(orderId, OrderDirection.SELL, "60.00", 5);
-        when(orderPort.findPlannedByCycleAndDate(STRATEGY_CYCLE_ID, TODAY)).thenReturn(List.of(plannedOrder));
+        when(orderStore.findPlannedByCycleAndDate(STRATEGY_CYCLE_ID, TODAY)).thenReturn(List.of(plannedOrder));
         when(brokerPort.place(any(OrderInstruction.class), eq(ACCOUNT_REF))).thenReturn(brokerResult("TOSS-003"));
 
         executor().placeOrders(TODAY, ACCOUNT, CYCLE, CURRENT_PRICE, PlanState.NONE, PRIVACY_STRATEGY);
@@ -307,7 +307,7 @@ class TradingOrderExecutorTest {
     void placeOrders_vrWithoutVrPosition_skipsAllCaps() {
         UUID orderId = UUID.randomUUID();
         Order plannedOrder = planned(orderId, OrderDirection.BUY, "60.00", 1);
-        when(orderPort.findPlannedByCycleAndDate(STRATEGY_CYCLE_ID, TODAY)).thenReturn(List.of(plannedOrder));
+        when(orderStore.findPlannedByCycleAndDate(STRATEGY_CYCLE_ID, TODAY)).thenReturn(List.of(plannedOrder));
         when(brokerPort.place(any(OrderInstruction.class), eq(ACCOUNT_REF))).thenReturn(brokerResult("TOSS-VR-001"));
 
         executor().placeOrders(TODAY, ACCOUNT, CYCLE, CURRENT_PRICE, PlanState.NONE, VR_STRATEGY);
@@ -321,7 +321,7 @@ class TradingOrderExecutorTest {
     void placeOrders_infiniteWithoutPosition_skipsAllCaps() {
         UUID orderId = UUID.randomUUID();
         Order plannedOrder = planned(orderId, OrderDirection.BUY, "60.00", 1);
-        when(orderPort.findPlannedByCycleAndDate(STRATEGY_CYCLE_ID, TODAY)).thenReturn(List.of(plannedOrder));
+        when(orderStore.findPlannedByCycleAndDate(STRATEGY_CYCLE_ID, TODAY)).thenReturn(List.of(plannedOrder));
         when(brokerPort.place(any(OrderInstruction.class), eq(ACCOUNT_REF))).thenReturn(brokerResult("TOSS-INF-NULL"));
 
         executor().placeOrders(TODAY, ACCOUNT, CYCLE, CURRENT_PRICE, PlanState.NONE, INFINITE_STRATEGY);
@@ -334,7 +334,7 @@ class TradingOrderExecutorTest {
     void placeOrders_vrWithVrPosition_appliesVrCap() {
         UUID orderId = UUID.randomUUID();
         Order plannedOrder = planned(orderId, OrderDirection.BUY, "60.00", 1);
-        when(orderPort.findPlannedByCycleAndDate(STRATEGY_CYCLE_ID, TODAY)).thenReturn(List.of(plannedOrder));
+        when(orderStore.findPlannedByCycleAndDate(STRATEGY_CYCLE_ID, TODAY)).thenReturn(List.of(plannedOrder));
         when(brokerPort.place(any(OrderInstruction.class), eq(ACCOUNT_REF))).thenReturn(brokerResult("TOSS-VR-002"));
 
         executor().placeOrders(TODAY, ACCOUNT, CYCLE, CURRENT_PRICE, VR_POSITION, VR_STRATEGY);
@@ -348,13 +348,13 @@ class TradingOrderExecutorTest {
     @Test
     @DisplayName("계획 주문이 없으면 빈 목록 반환 + Toss 접수 호출 없음")
     void placeOrders_noPlannedOrders_returnsEmpty() {
-        when(orderPort.findPlannedByCycleAndDate(STRATEGY_CYCLE_ID, TODAY)).thenReturn(List.of());
+        when(orderStore.findPlannedByCycleAndDate(STRATEGY_CYCLE_ID, TODAY)).thenReturn(List.of());
 
         List<Order> result = executor().placeOrders(TODAY, ACCOUNT, CYCLE, CURRENT_PRICE, POSITION, INFINITE_STRATEGY);
 
         assertThat(result).isEmpty();
         verify(brokerPort, never()).place(any(), any());
-        verify(orderPort, never()).markPlaced(any(), any());
+        verify(orderStore, never()).markPlaced(any(), any());
     }
 
     // ─── placeAtOpenOrders (Task 4: AT_OPEN 접수도 동일 BUY cap 정책 적용) ──────────
@@ -364,7 +364,7 @@ class TradingOrderExecutorTest {
     void placeAtOpenOrders_vrWithVrPosition_appliesVrCapAtOpenScope() {
         UUID orderId = UUID.randomUUID();
         Order plannedOrder = planned(orderId, OrderDirection.BUY, "60.00", 1);
-        when(orderPort.findAtOpenPlannedByCycleAndDate(STRATEGY_CYCLE_ID, TODAY)).thenReturn(List.of(plannedOrder));
+        when(orderStore.findAtOpenPlannedByCycleAndDate(STRATEGY_CYCLE_ID, TODAY)).thenReturn(List.of(plannedOrder));
         when(brokerPort.place(any(OrderInstruction.class), eq(ACCOUNT_REF))).thenReturn(brokerResult("TOSS-VR-OPEN-001"));
 
         List<Order> result = executor().placeAtOpenOrders(TODAY, ACCOUNT, CYCLE, CURRENT_PRICE, VR_POSITION, VR_STRATEGY);
@@ -374,7 +374,7 @@ class TradingOrderExecutorTest {
         verify(buyOrderPriceCapper).capIfNeeded(StrategyType.VR, true, TODAY, ACCOUNT,
                 STRATEGY_CYCLE_ID, CURRENT_PRICE, VR_POSITION, VR_STRATEGY.ticker(), null);
         verifyNoMoreInteractions(buyOrderPriceCapper);
-        verify(orderPort, never()).findPlannedByCycleAndDate(any(), any());
+        verify(orderStore, never()).findPlannedByCycleAndDate(any(), any());
         assertThat(result).hasSize(1);
         assertThat(result.getFirst().externalOrderId()).isEqualTo("TOSS-VR-OPEN-001");
     }
@@ -384,7 +384,7 @@ class TradingOrderExecutorTest {
     void placeAtOpenOrders_withoutCurrentPrice_skipsCapping() {
         UUID orderId = UUID.randomUUID();
         Order plannedOrder = planned(orderId, OrderDirection.SELL, "60.00", 5);
-        when(orderPort.findAtOpenPlannedByCycleAndDate(STRATEGY_CYCLE_ID, TODAY)).thenReturn(List.of(plannedOrder));
+        when(orderStore.findAtOpenPlannedByCycleAndDate(STRATEGY_CYCLE_ID, TODAY)).thenReturn(List.of(plannedOrder));
         when(brokerPort.place(any(OrderInstruction.class), eq(ACCOUNT_REF))).thenReturn(brokerResult("TOSS-VR-OPEN-002"));
 
         executor().placeAtOpenOrders(TODAY, ACCOUNT, CYCLE, null, VR_POSITION, VR_STRATEGY);
@@ -397,14 +397,14 @@ class TradingOrderExecutorTest {
     void placeAtOpenOrders_infiniteWithPosition_appliesInfiniteCapAtOpenScope() {
         UUID orderId = UUID.randomUUID();
         Order plannedOrder = planned(orderId, OrderDirection.SELL, "60.00", 5);
-        when(orderPort.findAtOpenPlannedByCycleAndDate(STRATEGY_CYCLE_ID, TODAY)).thenReturn(List.of(plannedOrder));
+        when(orderStore.findAtOpenPlannedByCycleAndDate(STRATEGY_CYCLE_ID, TODAY)).thenReturn(List.of(plannedOrder));
         when(brokerPort.place(any(OrderInstruction.class), eq(ACCOUNT_REF))).thenReturn(brokerResult("TOSS-INF-OPEN-001"));
 
         executor().placeAtOpenOrders(TODAY, ACCOUNT, CYCLE, CURRENT_PRICE, POSITION, INFINITE_STRATEGY);
 
         verify(buyOrderPriceCapper).capIfNeeded(StrategyType.INFINITE, true, TODAY, ACCOUNT,
                 STRATEGY_CYCLE_ID, CURRENT_PRICE, POSITION, INFINITE_STRATEGY.ticker(), null);
-        verify(orderPort, never()).findPlannedByCycleAndDate(any(), any());
+        verify(orderStore, never()).findPlannedByCycleAndDate(any(), any());
     }
 
     @Test
@@ -412,26 +412,26 @@ class TradingOrderExecutorTest {
     void placeAtOpenOrders_privacy_appliesPrivacyCapAtOpenScope() {
         UUID orderId = UUID.randomUUID();
         Order plannedOrder = planned(orderId, OrderDirection.SELL, "60.00", 5);
-        when(orderPort.findAtOpenPlannedByCycleAndDate(STRATEGY_CYCLE_ID, TODAY)).thenReturn(List.of(plannedOrder));
+        when(orderStore.findAtOpenPlannedByCycleAndDate(STRATEGY_CYCLE_ID, TODAY)).thenReturn(List.of(plannedOrder));
         when(brokerPort.place(any(OrderInstruction.class), eq(ACCOUNT_REF))).thenReturn(brokerResult("TOSS-PRIV-OPEN-001"));
 
         executor().placeAtOpenOrders(TODAY, ACCOUNT, CYCLE, CURRENT_PRICE, PlanState.NONE, PRIVACY_STRATEGY);
 
         verify(buyOrderPriceCapper).capIfNeeded(StrategyType.PRIVACY, true, TODAY, ACCOUNT,
                 STRATEGY_CYCLE_ID, CURRENT_PRICE, PlanState.NONE, PRIVACY_STRATEGY.ticker(), null);
-        verify(orderPort, never()).findPlannedByCycleAndDate(any(), any());
+        verify(orderStore, never()).findPlannedByCycleAndDate(any(), any());
     }
 
     @Test
     @DisplayName("AT_OPEN 계획 주문이 없으면 빈 목록 반환 + Toss 접수 호출 없음")
     void placeAtOpenOrders_noPlannedOrders_returnsEmpty() {
-        when(orderPort.findAtOpenPlannedByCycleAndDate(STRATEGY_CYCLE_ID, TODAY)).thenReturn(List.of());
+        when(orderStore.findAtOpenPlannedByCycleAndDate(STRATEGY_CYCLE_ID, TODAY)).thenReturn(List.of());
 
         List<Order> result = executor().placeAtOpenOrders(TODAY, ACCOUNT, CYCLE, CURRENT_PRICE, POSITION, INFINITE_STRATEGY);
 
         assertThat(result).isEmpty();
         verify(brokerPort, never()).place(any(), any());
-        verify(orderPort, never()).markPlaced(any(), any());
+        verify(orderStore, never()).markPlaced(any(), any());
     }
 
     @Test
@@ -440,7 +440,7 @@ class TradingOrderExecutorTest {
         UUID id1 = UUID.randomUUID(), id2 = UUID.randomUUID();
         Order order1 = planned(id1, OrderDirection.BUY, "50.00", 10);
         Order order2 = planned(id2, OrderDirection.SELL, "60.00", 5);
-        when(orderPort.findPlannedByCycleAndDate(STRATEGY_CYCLE_ID, TODAY)).thenReturn(List.of(order1, order2));
+        when(orderStore.findPlannedByCycleAndDate(STRATEGY_CYCLE_ID, TODAY)).thenReturn(List.of(order1, order2));
         when(brokerPort.place(eq(instructionOf(order1)), eq(ACCOUNT_REF))).thenReturn(brokerResult("TOSS-101"));
         when(brokerPort.place(eq(instructionOf(order2)), eq(ACCOUNT_REF))).thenReturn(brokerResult("TOSS-102"));
 
@@ -451,8 +451,8 @@ class TradingOrderExecutorTest {
         assertThat(result.getFirst().externalOrderId()).isEqualTo("TOSS-101");
         assertThat(result.get(1).id()).isEqualTo(id2);
         assertThat(result.get(1).externalOrderId()).isEqualTo("TOSS-102");
-        verify(orderPort).markPlaced(id1, "TOSS-101");
-        verify(orderPort).markPlaced(id2, "TOSS-102");
+        verify(orderStore).markPlaced(id1, "TOSS-101");
+        verify(orderStore).markPlaced(id2, "TOSS-102");
     }
 
     @Test
@@ -477,7 +477,7 @@ class TradingOrderExecutorTest {
                 .quantity(BigDecimal.valueOf(5))
                 .price(new BigDecimal("40.00"))
                 .build();
-        when(orderPort.findPlannedByCycleAndDate(STRATEGY_CYCLE_ID, TODAY)).thenReturn(List.of(correction, base)); // 보정이 먼저 조회됨
+        when(orderStore.findPlannedByCycleAndDate(STRATEGY_CYCLE_ID, TODAY)).thenReturn(List.of(correction, base)); // 보정이 먼저 조회됨
         when(brokerPort.place(any(OrderInstruction.class), eq(ACCOUNT_REF))).thenReturn(brokerResult("TOSS-1"), brokerResult("TOSS-2"));
 
         List<Order> result = executor().placeOrders(TODAY, ACCOUNT, CYCLE, CURRENT_PRICE, POSITION, INFINITE_STRATEGY);
@@ -493,14 +493,14 @@ class TradingOrderExecutorTest {
     void placeOrders_markPlacedFailsOnce_retriesAndSucceeds() {
         UUID orderId = UUID.randomUUID();
         Order plannedOrder = planned(orderId, OrderDirection.BUY, "50.00", 10);
-        when(orderPort.findPlannedByCycleAndDate(STRATEGY_CYCLE_ID, TODAY)).thenReturn(List.of(plannedOrder));
+        when(orderStore.findPlannedByCycleAndDate(STRATEGY_CYCLE_ID, TODAY)).thenReturn(List.of(plannedOrder));
         when(brokerPort.place(any(OrderInstruction.class), eq(ACCOUNT_REF))).thenReturn(brokerResult("TOSS-201"));
         doThrow(new RuntimeException("일시적 DB 오류")).doNothing()
-                .when(orderPort).markPlaced(orderId, "TOSS-201");
+                .when(orderStore).markPlaced(orderId, "TOSS-201");
 
         List<Order> result = executor().placeOrders(TODAY, ACCOUNT, CYCLE, CURRENT_PRICE, POSITION, INFINITE_STRATEGY);
 
-        verify(orderPort, times(2)).markPlaced(orderId, "TOSS-201");
+        verify(orderStore, times(2)).markPlaced(orderId, "TOSS-201");
         assertThat(result).hasSize(1); // 재시도 성공 → placed 목록 포함
         verify(eventPublisher, never()).publishEvent(any(TradingErrorEvent.class));
     }
@@ -510,14 +510,14 @@ class TradingOrderExecutorTest {
     void placeOrders_orderCancelledWhilePlacing_cancelsAtBroker() {
         UUID orderId = UUID.randomUUID();
         Order plannedOrder = planned(orderId, OrderDirection.BUY, "50.00", 10);
-        when(orderPort.findPlannedByCycleAndDate(STRATEGY_CYCLE_ID, TODAY)).thenReturn(List.of(plannedOrder));
+        when(orderStore.findPlannedByCycleAndDate(STRATEGY_CYCLE_ID, TODAY)).thenReturn(List.of(plannedOrder));
         when(brokerPort.place(any(OrderInstruction.class), eq(ACCOUNT_REF))).thenReturn(brokerResult("TOSS-301"));
-        doThrow(new OrderStateConflictException("경합")).when(orderPort).markPlaced(orderId, "TOSS-301");
+        doThrow(new OrderStateConflictException("경합")).when(orderStore).markPlaced(orderId, "TOSS-301");
         when(brokerPort.cancel(any(), any())).thenReturn(CancelOutcome.CANCELLED);
 
         List<Order> result = executor().placeOrders(TODAY, ACCOUNT, CYCLE, CURRENT_PRICE, POSITION, INFINITE_STRATEGY);
 
-        verify(orderPort, times(1)).markPlaced(orderId, "TOSS-301"); // 경합은 재시도로 안 풀린다
+        verify(orderStore, times(1)).markPlaced(orderId, "TOSS-301"); // 경합은 재시도로 안 풀린다
         verify(brokerPort).cancel(new CancelInstruction(plannedOrder.ticker(), "TOSS-301"), ACCOUNT_REF);
         assertThat(result).isEmpty();
         verify(eventPublisher, never()).publishEvent(any(TradingErrorEvent.class));
@@ -530,16 +530,16 @@ class TradingOrderExecutorTest {
         UUID okId = UUID.randomUUID();
         Order failing = planned(failedId, OrderDirection.BUY, "50.00", 10);
         Order ok = planned(okId, OrderDirection.SELL, "60.00", 5);
-        when(orderPort.findPlannedByCycleAndDate(STRATEGY_CYCLE_ID, TODAY)).thenReturn(List.of(failing, ok));
+        when(orderStore.findPlannedByCycleAndDate(STRATEGY_CYCLE_ID, TODAY)).thenReturn(List.of(failing, ok));
         when(brokerPort.place(any(OrderInstruction.class), eq(ACCOUNT_REF)))
                 .thenThrow(StubBrokerApiException.rejected("증권사 거절"))
                 .thenReturn(brokerResult("TOSS-401"));
-        doThrow(new OrderStateConflictException("경합")).when(orderPort).markFailed(failedId);
+        doThrow(new OrderStateConflictException("경합")).when(orderStore).markFailed(failedId);
 
         List<Order> result = executor().placeOrders(TODAY, ACCOUNT, CYCLE, CURRENT_PRICE, POSITION, INFINITE_STRATEGY);
 
         assertThat(result).extracting(Order::id).containsExactly(okId);
-        verify(orderPort).markPlaced(okId, "TOSS-401");
+        verify(orderStore).markPlaced(okId, "TOSS-401");
     }
 
     @Test
@@ -547,9 +547,9 @@ class TradingOrderExecutorTest {
     void placeOrders_orderCancelledWhilePlacing_brokerCancelFails_alerts() {
         UUID orderId = UUID.randomUUID();
         Order plannedOrder = planned(orderId, OrderDirection.BUY, "50.00", 10);
-        when(orderPort.findPlannedByCycleAndDate(STRATEGY_CYCLE_ID, TODAY)).thenReturn(List.of(plannedOrder));
+        when(orderStore.findPlannedByCycleAndDate(STRATEGY_CYCLE_ID, TODAY)).thenReturn(List.of(plannedOrder));
         when(brokerPort.place(any(OrderInstruction.class), eq(ACCOUNT_REF))).thenReturn(brokerResult("TOSS-302"));
-        doThrow(new OrderStateConflictException("경합")).when(orderPort).markPlaced(orderId, "TOSS-302");
+        doThrow(new OrderStateConflictException("경합")).when(orderStore).markPlaced(orderId, "TOSS-302");
         doThrow(new RuntimeException("증권사 오류")).when(brokerPort).cancel(any(), any());
 
         executor().placeOrders(TODAY, ACCOUNT, CYCLE, CURRENT_PRICE, POSITION, INFINITE_STRATEGY);
@@ -563,13 +563,13 @@ class TradingOrderExecutorTest {
     void placeOrders_markPlacedFailsTwice_notifiesInconsistency() {
         UUID orderId = UUID.randomUUID();
         Order plannedOrder = planned(orderId, OrderDirection.BUY, "50.00", 10);
-        when(orderPort.findPlannedByCycleAndDate(STRATEGY_CYCLE_ID, TODAY)).thenReturn(List.of(plannedOrder));
+        when(orderStore.findPlannedByCycleAndDate(STRATEGY_CYCLE_ID, TODAY)).thenReturn(List.of(plannedOrder));
         when(brokerPort.place(any(OrderInstruction.class), eq(ACCOUNT_REF))).thenReturn(brokerResult("TOSS-202"));
-        doThrow(new RuntimeException("DB down")).when(orderPort).markPlaced(orderId, "TOSS-202");
+        doThrow(new RuntimeException("DB down")).when(orderStore).markPlaced(orderId, "TOSS-202");
 
         List<Order> result = executor().placeOrders(TODAY, ACCOUNT, CYCLE, CURRENT_PRICE, POSITION, INFINITE_STRATEGY);
 
-        verify(orderPort, times(2)).markPlaced(orderId, "TOSS-202");
+        verify(orderStore, times(2)).markPlaced(orderId, "TOSS-202");
         assertThat(result).isEmpty();
         verify(eventPublisher).publishEvent(argThat((Object ev) -> ev instanceof TradingErrorEvent tee
                 && tee.message() != null && tee.message().contains("DB 불일치")));
@@ -582,7 +582,7 @@ class TradingOrderExecutorTest {
                 STRATEGY_CYCLE_ID, CURRENT_PRICE, POSITION, INFINITE_STRATEGY.ticker(), null)).thenReturn(true);
         // 원장 1000 − 같은 날 PLANNED BUY(자기 스코프 50×4=200) = 800. capper가 자기 스코프 원본(200)을 더해 1000으로 맞춘다
         when(ledgerBudget.remaining(CYCLE, TODAY)).thenReturn(new BigDecimal("800.00"));
-        when(orderPort.findPlannedByCycleAndDate(STRATEGY_CYCLE_ID, TODAY)).thenReturn(List.of());
+        when(orderStore.findPlannedByCycleAndDate(STRATEGY_CYCLE_ID, TODAY)).thenReturn(List.of());
 
         executor().placeOrders(TODAY, ACCOUNT, CYCLE, CURRENT_PRICE, POSITION, INFINITE_STRATEGY);
 
@@ -593,7 +593,7 @@ class TradingOrderExecutorTest {
     @Test
     @DisplayName("재캡이 총액을 늘리지 않으면 원장 조회 없음")
     void placeOrders_capWithoutIncrease_noLedgerQuery() {
-        when(orderPort.findPlannedByCycleAndDate(STRATEGY_CYCLE_ID, TODAY)).thenReturn(List.of());
+        when(orderStore.findPlannedByCycleAndDate(STRATEGY_CYCLE_ID, TODAY)).thenReturn(List.of());
 
         executor().placeOrders(TODAY, ACCOUNT, CYCLE, CURRENT_PRICE, PlanState.NONE, PRIVACY_STRATEGY);
 
@@ -603,25 +603,25 @@ class TradingOrderExecutorTest {
     @Test
     @DisplayName("접수 전에 잔류 SUBMITTING 대사를 먼저 수행")
     void placeOrders_reconcilesBeforePlacing() {
-        when(orderPort.findPlannedByCycleAndDate(STRATEGY_CYCLE_ID, TODAY)).thenReturn(List.of());
+        when(orderStore.findPlannedByCycleAndDate(STRATEGY_CYCLE_ID, TODAY)).thenReturn(List.of());
 
         executor().placeOrders(TODAY, ACCOUNT, CYCLE, CURRENT_PRICE, POSITION, INFINITE_STRATEGY);
 
-        InOrder inOrder = inOrder(reconciler, orderPort);
+        InOrder inOrder = inOrder(reconciler, orderStore);
         inOrder.verify(reconciler).reconcile(STRATEGY_CYCLE_ID, TODAY, ACCOUNT);
-        inOrder.verify(orderPort).findPlannedByCycleAndDate(STRATEGY_CYCLE_ID, TODAY);
+        inOrder.verify(orderStore).findPlannedByCycleAndDate(STRATEGY_CYCLE_ID, TODAY);
     }
 
     @Test
     @DisplayName("개장 접수도 잔류 SUBMITTING 대사를 먼저 수행")
     void placeAtOpenOrders_reconcilesBeforePlacing() {
-        when(orderPort.findAtOpenPlannedByCycleAndDate(STRATEGY_CYCLE_ID, TODAY)).thenReturn(List.of());
+        when(orderStore.findAtOpenPlannedByCycleAndDate(STRATEGY_CYCLE_ID, TODAY)).thenReturn(List.of());
 
         executor().placeAtOpenOrders(TODAY, ACCOUNT, CYCLE, CURRENT_PRICE, POSITION, INFINITE_STRATEGY);
 
-        InOrder inOrder = inOrder(reconciler, orderPort);
+        InOrder inOrder = inOrder(reconciler, orderStore);
         inOrder.verify(reconciler).reconcile(STRATEGY_CYCLE_ID, TODAY, ACCOUNT);
-        inOrder.verify(orderPort).findAtOpenPlannedByCycleAndDate(STRATEGY_CYCLE_ID, TODAY);
+        inOrder.verify(orderStore).findAtOpenPlannedByCycleAndDate(STRATEGY_CYCLE_ID, TODAY);
     }
 
     @Test
@@ -630,9 +630,9 @@ class TradingOrderExecutorTest {
         UUID id1 = UUID.randomUUID(), id2 = UUID.randomUUID();
         Order order1 = planned(id1, OrderDirection.BUY, "50.00", 10);
         Order order2 = planned(id2, OrderDirection.SELL, "60.00", 5);
-        when(orderPort.findPlannedByCycleAndDate(STRATEGY_CYCLE_ID, TODAY)).thenReturn(List.of(order1, order2));
+        when(orderStore.findPlannedByCycleAndDate(STRATEGY_CYCLE_ID, TODAY)).thenReturn(List.of(order1, order2));
         when(brokerPort.place(eq(instructionOf(order1)), eq(ACCOUNT_REF))).thenReturn(brokerResult("TOSS-601"));
-        lenient().doThrow(new OrderStateConflictException("삭제됨")).when(orderPort).markSubmitting(id2);
+        lenient().doThrow(new OrderStateConflictException("삭제됨")).when(orderStore).markSubmitting(id2);
 
         List<Order> result = executor().placeOrders(TODAY, ACCOUNT, CYCLE, CURRENT_PRICE, POSITION, INFINITE_STRATEGY);
 
@@ -646,7 +646,7 @@ class TradingOrderExecutorTest {
         UUID unknownId = UUID.randomUUID(), okId = UUID.randomUUID();
         Order unknown = planned(unknownId, OrderDirection.BUY, "50.00", 10);
         Order ok = planned(okId, OrderDirection.SELL, "60.00", 5);
-        when(orderPort.findPlannedByCycleAndDate(STRATEGY_CYCLE_ID, TODAY)).thenReturn(List.of(unknown, ok));
+        when(orderStore.findPlannedByCycleAndDate(STRATEGY_CYCLE_ID, TODAY)).thenReturn(List.of(unknown, ok));
         when(brokerPort.place(any(OrderInstruction.class), eq(ACCOUNT_REF)))
                 .thenThrow(new StubBrokerApiException("read timed out"))
                 .thenReturn(brokerResult("TOSS-701"));
@@ -654,7 +654,7 @@ class TradingOrderExecutorTest {
         List<Order> result = executor().placeOrders(TODAY, ACCOUNT, CYCLE, CURRENT_PRICE, POSITION, INFINITE_STRATEGY);
 
         assertThat(result).extracting(Order::id).containsExactly(okId);
-        verify(orderPort, never()).markFailed(unknownId);
-        verify(orderPort).markPlaced(okId, "TOSS-701");
+        verify(orderStore, never()).markFailed(unknownId);
+        verify(orderStore).markPlaced(okId, "TOSS-701");
     }
 }

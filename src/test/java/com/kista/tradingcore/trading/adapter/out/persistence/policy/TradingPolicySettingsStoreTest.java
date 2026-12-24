@@ -24,23 +24,23 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
-class TradingPolicySettingsPersistenceAdapterTest {
+class TradingPolicySettingsStoreTest {
 
     @Mock TradingPolicySettingsJpaRepository repository; // 영속 저장소 대역
 
-    private TradingPolicySettingsPersistenceAdapter adapter; // 테스트 대상
+    private TradingPolicySettingsStore adapter; // 테스트 대상
     private ObjectMapper objectMapper; // 저장 JSON 생성기
 
     @BeforeEach
     void setUp() {
         // Boot 자동설정 ObjectMapper와 동일하게 미지 필드를 무시하도록 맞춘다(root RuntimeSettingsPersistenceAdapterTest와 동일 근거)
         objectMapper = JsonMapper.builder().disable(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES).build();
-        adapter = new TradingPolicySettingsPersistenceAdapter(repository, objectMapper);
+        adapter = new TradingPolicySettingsStore(repository, objectMapper);
     }
 
     @Test
     void loadReturnsSafeDefaultsWhenRowIsMissing() {
-        when(repository.findById(TradingPolicySettingsPersistenceAdapter.SETTING_KEY)).thenReturn(Optional.empty());
+        when(repository.findById(TradingPolicySettingsStore.SETTING_KEY)).thenReturn(Optional.empty());
 
         assertThat(adapter.load()).isEqualTo(TradingPolicySettings.defaults());
     }
@@ -53,7 +53,7 @@ class TradingPolicySettingsPersistenceAdapterTest {
 
         assertThat(saved).isEqualTo(TradingPolicySettings.defaults());
         verify(repository).save(argThat(entity ->
-                entity.getSettingKey().equals(TradingPolicySettingsPersistenceAdapter.SETTING_KEY)
+                entity.getSettingKey().equals(TradingPolicySettingsStore.SETTING_KEY)
                         && entity.getSettingValue().contains("\"brokers\"")
                         && entity.getSettingValue().contains("\"strategies\"")));
     }
@@ -61,8 +61,8 @@ class TradingPolicySettingsPersistenceAdapterTest {
     @Test
     void loadDeserializesStoredJsonIntoPolicy() throws Exception {
         TradingPolicySettings expected = TradingPolicySettings.defaults();
-        when(repository.findById(TradingPolicySettingsPersistenceAdapter.SETTING_KEY)).thenReturn(Optional.of(
-                new TradingPolicySettingsEntity(TradingPolicySettingsPersistenceAdapter.SETTING_KEY, objectMapper.writeValueAsString(expected))));
+        when(repository.findById(TradingPolicySettingsStore.SETTING_KEY)).thenReturn(Optional.of(
+                new TradingPolicySettingsEntity(TradingPolicySettingsStore.SETTING_KEY, objectMapper.writeValueAsString(expected))));
 
         assertThat(adapter.load()).isEqualTo(expected);
     }
@@ -70,8 +70,8 @@ class TradingPolicySettingsPersistenceAdapterTest {
     @Test
     @DisplayName("brokers·strategies 섹션 자체가 없는 저장 JSON도 기본 섹션으로 채워져 로드된다")
     void loadBackfillsMissingSection() {
-        when(repository.findById(TradingPolicySettingsPersistenceAdapter.SETTING_KEY)).thenReturn(Optional.of(
-                new TradingPolicySettingsEntity(TradingPolicySettingsPersistenceAdapter.SETTING_KEY, "{}")));
+        when(repository.findById(TradingPolicySettingsStore.SETTING_KEY)).thenReturn(Optional.of(
+                new TradingPolicySettingsEntity(TradingPolicySettingsStore.SETTING_KEY, "{}")));
 
         assertThat(adapter.load()).isEqualTo(TradingPolicySettings.defaults());
     }
@@ -81,8 +81,8 @@ class TradingPolicySettingsPersistenceAdapterTest {
     void loadBackfillsMissingBrokerEnumKey() throws Exception {
         ObjectNode root = (ObjectNode) objectMapper.valueToTree(TradingPolicySettings.defaults());
         ((ObjectNode) root.get("brokers")).remove("MOCK");
-        when(repository.findById(TradingPolicySettingsPersistenceAdapter.SETTING_KEY)).thenReturn(Optional.of(
-                new TradingPolicySettingsEntity(TradingPolicySettingsPersistenceAdapter.SETTING_KEY, objectMapper.writeValueAsString(root))));
+        when(repository.findById(TradingPolicySettingsStore.SETTING_KEY)).thenReturn(Optional.of(
+                new TradingPolicySettingsEntity(TradingPolicySettingsStore.SETTING_KEY, objectMapper.writeValueAsString(root))));
 
         TradingPolicySettings loaded = adapter.load();
 
@@ -99,8 +99,8 @@ class TradingPolicySettingsPersistenceAdapterTest {
         brokers.set("KIS", objectMapper.readTree("{\"enabled\": false, \"allowedIp\": null}"));
         brokers.set("UPBIT", objectMapper.readTree("{\"enabled\": false, \"allowedIp\": \"168.107.63.152\"}"));
         brokers.set("BINANCE", objectMapper.readTree("{\"enabled\": true, \"allowedIp\": \"168.107.63.152\"}"));
-        when(repository.findById(TradingPolicySettingsPersistenceAdapter.SETTING_KEY)).thenReturn(Optional.of(
-                new TradingPolicySettingsEntity(TradingPolicySettingsPersistenceAdapter.SETTING_KEY, objectMapper.writeValueAsString(root))));
+        when(repository.findById(TradingPolicySettingsStore.SETTING_KEY)).thenReturn(Optional.of(
+                new TradingPolicySettingsEntity(TradingPolicySettingsStore.SETTING_KEY, objectMapper.writeValueAsString(root))));
 
         assertThat(adapter.load()).isEqualTo(TradingPolicySettings.defaults());
     }
@@ -111,8 +111,8 @@ class TradingPolicySettingsPersistenceAdapterTest {
         ObjectNode root = (ObjectNode) objectMapper.valueToTree(TradingPolicySettings.defaults());
         ObjectNode brokers = (ObjectNode) root.get("brokers");
         brokers.set("GONE", brokers.get("MOCK").deepCopy());
-        when(repository.findById(TradingPolicySettingsPersistenceAdapter.SETTING_KEY)).thenReturn(Optional.of(
-                new TradingPolicySettingsEntity(TradingPolicySettingsPersistenceAdapter.SETTING_KEY, objectMapper.writeValueAsString(root))));
+        when(repository.findById(TradingPolicySettingsStore.SETTING_KEY)).thenReturn(Optional.of(
+                new TradingPolicySettingsEntity(TradingPolicySettingsStore.SETTING_KEY, objectMapper.writeValueAsString(root))));
 
         TradingPolicySettings loaded = adapter.load();
 
@@ -126,8 +126,8 @@ class TradingPolicySettingsPersistenceAdapterTest {
         ObjectNode ticker = (ObjectNode) root.get("strategies").get("INFINITE").get("ticker");
         ticker.set("allowedValues", objectMapper.readTree(allowedJson));
         ticker.put("defaultValue", defaultValue);
-        when(repository.findById(TradingPolicySettingsPersistenceAdapter.SETTING_KEY)).thenReturn(Optional.of(
-                new TradingPolicySettingsEntity(TradingPolicySettingsPersistenceAdapter.SETTING_KEY, objectMapper.writeValueAsString(root))));
+        when(repository.findById(TradingPolicySettingsStore.SETTING_KEY)).thenReturn(Optional.of(
+                new TradingPolicySettingsEntity(TradingPolicySettingsStore.SETTING_KEY, objectMapper.writeValueAsString(root))));
         return adapter.load();
     }
 

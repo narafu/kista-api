@@ -7,8 +7,8 @@ import com.kista.shared.platform.page.KeysetCursor;
 import com.kista.shared.platform.page.PageQuery;
 import com.kista.tradingcore.account.application.port.output.AccountPort;
 import com.kista.tradingcore.calendar.application.port.output.MarketCalendarPort;
-import com.kista.tradingcore.trading.application.port.output.DcaExecutionPort;
-import com.kista.tradingcore.trading.application.port.output.OrderPort;
+import com.kista.tradingcore.trading.adapter.out.persistence.DcaExecutionStore;
+import com.kista.tradingcore.trading.adapter.out.persistence.OrderStore;
 import com.kista.tradingcore.trading.application.port.output.StrategyPort;
 import com.kista.tradingcore.trading.domain.model.DcaExecution;
 import com.kista.tradingcore.trading.domain.model.DcaExecutionFilter;
@@ -38,10 +38,10 @@ class DcaExecutionQueryServiceTest {
 
     StrategyPort strategyPort = mock(StrategyPort.class);
     AccountPort accountPort = mock(AccountPort.class);
-    DcaExecutionPort executionPort = mock(DcaExecutionPort.class);
-    OrderPort orderPort = mock(OrderPort.class);
+    DcaExecutionStore executionStore = mock(DcaExecutionStore.class);
+    OrderStore orderStore = mock(OrderStore.class);
     MarketCalendarPort calendar = mock(MarketCalendarPort.class);
-    DcaExecutionQueryService service = new DcaExecutionQueryService(strategyPort, accountPort, executionPort, orderPort, calendar);
+    DcaExecutionQueryService service = new DcaExecutionQueryService(strategyPort, accountPort, executionStore, orderStore, calendar);
 
     // 팩토리가 id를 비워 두므로 커서 인코딩용으로 id를 채운 사본을 만든다
     private static DcaExecution withId(DcaExecution e) {
@@ -63,7 +63,7 @@ class DcaExecutionQueryServiceTest {
         DcaExecution ordered = DcaExecution.ordered(strategyId, "buy-key", OrderDirection.BUY, LocalDate.of(2026, 9, 30), orderId, BigDecimal.valueOf(3), null);
         DcaExecution skipped = DcaExecution.skipped(strategyId, "sell-key", OrderDirection.BUY, LocalDate.of(2026, 8, 31), DcaSkipReason.CONDITION_NOT_MET, "x", null);
         DcaExecution removed = DcaExecution.skipped(strategyId, "removed-key", OrderDirection.BUY, LocalDate.of(2026, 8, 30), DcaSkipReason.CONDITION_NOT_MET, "x", null);
-        when(executionPort.findPage(any())).thenReturn(List.of(new DcaExecutionRanked(ordered, 0), new DcaExecutionRanked(skipped, 1), new DcaExecutionRanked(removed, DcaExecutionPageQuery.RANK_REMOVED)));
+        when(executionStore.findPage(any())).thenReturn(List.of(new DcaExecutionRanked(ordered, 0), new DcaExecutionRanked(skipped, 1), new DcaExecutionRanked(removed, DcaExecutionPageQuery.RANK_REMOVED)));
         when(calendar.usSessionDateOf(any())).thenAnswer(inv -> inv.<LocalDate>getArgument(0).minusDays(1));
         Order order = anOrder()
                 .id(orderId)
@@ -78,7 +78,7 @@ class DcaExecutionQueryServiceTest {
                 .filledQuantity(BigDecimal.valueOf(3))
                 .filledPrice(new BigDecimal("80"))
                 .build();
-        when(orderPort.findAllByIds(List.of(orderId))).thenReturn(List.of(order));
+        when(orderStore.findAllByIds(List.of(orderId))).thenReturn(List.of(order));
 
         CursorPage<DcaExecutionRow> page = service.list(strategyId, UUID.randomUUID(), DcaExecutionFilter.NONE, PageQuery.of(null, 50));
 
@@ -101,13 +101,13 @@ class DcaExecutionQueryServiceTest {
         when(calendar.usSessionDateOf(any())).thenReturn(day);
 
         // size=1에서 2건이 오면 hasMore — 커서는 첫 행(k1, 순위 1)의 tradeDate|rank|id
-        when(executionPort.findPage(any())).thenReturn(List.of(new DcaExecutionRanked(first, 1), new DcaExecutionRanked(extra, DcaExecutionPageQuery.RANK_REMOVED)));
+        when(executionStore.findPage(any())).thenReturn(List.of(new DcaExecutionRanked(first, 1), new DcaExecutionRanked(extra, DcaExecutionPageQuery.RANK_REMOVED)));
         CursorPage<DcaExecutionRow> page = service.list(strategyId, UUID.randomUUID(), DcaExecutionFilter.NONE, PageQuery.of(null, 1));
         assertThat(page.hasMore()).isTrue();
         assertThat(page.nextCursor()).isEqualTo(KeysetCursor.encode(day.toString(), "1", first.id().toString()));
 
         // 삭제된 규칙이 마지막 행이면 순위는 Integer.MAX_VALUE
-        when(executionPort.findPage(any())).thenReturn(List.of(new DcaExecutionRanked(extra, DcaExecutionPageQuery.RANK_REMOVED), new DcaExecutionRanked(first, 1)));
+        when(executionStore.findPage(any())).thenReturn(List.of(new DcaExecutionRanked(extra, DcaExecutionPageQuery.RANK_REMOVED), new DcaExecutionRanked(first, 1)));
         assertThat(service.list(strategyId, UUID.randomUUID(), DcaExecutionFilter.NONE, PageQuery.of(null, 1)).nextCursor())
                 .isEqualTo(KeysetCursor.encode(day.toString(), Integer.toString(Integer.MAX_VALUE), extra.id().toString()));
     }
@@ -116,13 +116,13 @@ class DcaExecutionQueryServiceTest {
     void decodes_cursor_into_query_and_fetches_one_extra() {
         UUID strategyId = UUID.randomUUID();
         dca(strategyId);
-        when(executionPort.findPage(any())).thenReturn(List.of());
+        when(executionStore.findPage(any())).thenReturn(List.of());
         UUID cursorId = UUID.randomUUID();
         String cursor = KeysetCursor.encode("2026-09-30", "2", cursorId.toString());
 
         service.list(strategyId, UUID.randomUUID(), DcaExecutionFilter.NONE, PageQuery.of(cursor, 10));
 
-        verify(executionPort).findPage(new DcaExecutionPageQuery(strategyId, DcaExecutionFilter.NONE, LocalDate.of(2026, 9, 30), 2, cursorId, 11));
+        verify(executionStore).findPage(new DcaExecutionPageQuery(strategyId, DcaExecutionFilter.NONE, LocalDate.of(2026, 9, 30), 2, cursorId, 11));
     }
 
     @Test
@@ -132,7 +132,7 @@ class DcaExecutionQueryServiceTest {
 
         assertThatThrownBy(() -> service.list(strategyId, UUID.randomUUID(), DcaExecutionFilter.NONE, PageQuery.of("not-a-cursor", 10)))
                 .isInstanceOf(IllegalArgumentException.class).hasMessage("커서가 올바르지 않습니다.");
-        verify(executionPort, never()).findPage(any());
+        verify(executionStore, never()).findPage(any());
     }
 
     @Test
@@ -158,6 +158,6 @@ class DcaExecutionQueryServiceTest {
         when(accountPort.requireOwnedAccount(accountId, requester)).thenThrow(new SecurityException("소유권 불일치"));
 
         assertThatThrownBy(() -> service.list(strategyId, requester, DcaExecutionFilter.NONE, PageQuery.of(null, null))).isInstanceOf(SecurityException.class);
-        verify(executionPort, never()).findPage(any());
+        verify(executionStore, never()).findPage(any());
     }
 }

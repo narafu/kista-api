@@ -13,8 +13,8 @@ import com.kista.tradingcore.matching.domain.strategy.InfiniteCycleOrderStrategy
 import com.kista.tradingcore.matching.domain.strategy.PrivacyCycleOrderStrategy;
 import com.kista.tradingcore.matching.domain.strategy.VrCycleOrderStrategy;
 import com.kista.tradingcore.trading.application.port.output.CyclePositionPort;
-import com.kista.tradingcore.trading.application.port.output.OrderPort;
-import com.kista.tradingcore.trading.application.port.output.TradingBatchRunPort;
+import com.kista.tradingcore.trading.adapter.out.persistence.OrderStore;
+import com.kista.tradingcore.trading.adapter.out.persistence.TradingBatchRunStore;
 import com.kista.tradingcore.trading.domain.model.Order;
 import com.kista.tradingcore.trading.domain.model.StrategyCycle;
 import org.junit.jupiter.api.Test;
@@ -39,9 +39,9 @@ class StrategyLedgerBudgetTest {
     static final LocalDate DAY = LocalDate.of(2026, 10, 14);
 
     CyclePositionPort positionPort = mock(CyclePositionPort.class);
-    OrderPort orderPort = mock(OrderPort.class);
-    TradingBatchRunPort batchRunPort = mock(TradingBatchRunPort.class);
-    StrategyLedgerBudget budget = new StrategyLedgerBudget(positionPort, orderPort, batchRunPort, new CycleOrderStrategies(List.of(
+    OrderStore orderStore = mock(OrderStore.class);
+    TradingBatchRunStore batchRunStore = mock(TradingBatchRunStore.class);
+    StrategyLedgerBudget budget = new StrategyLedgerBudget(positionPort, orderStore, batchRunStore, new CycleOrderStrategies(List.of(
             new InfiniteCycleOrderStrategy(null, null), new PrivacyCycleOrderStrategy(null),
             new VrCycleOrderStrategy(null), new DcaCycleOrderStrategy())));
 
@@ -136,7 +136,7 @@ class StrategyLedgerBudgetTest {
     void remainingFallsBackToStartAmountWhenNoPosition() {
         StrategyCycle c = cycle("1000");
         when(positionPort.findLatestOne(c.id())).thenReturn(Optional.empty());
-        when(orderPort.findPlannedOrPlacedByCycleAndDate(c.id(), DAY)).thenReturn(List.of());
+        when(orderStore.findPlannedOrPlacedByCycleAndDate(c.id(), DAY)).thenReturn(List.of());
         assertThat(budget.remaining(c, DAY)).isEqualByComparingTo("1000");
     }
 
@@ -150,7 +150,7 @@ class StrategyLedgerBudgetTest {
                         .deposit(new BigDecimal("1000"))
                         .holdings(BigDecimal.ZERO)
                         .build()));
-        when(orderPort.findPlannedOrPlacedByCycleAndDate(c.id(), DAY)).thenReturn(List.of(
+        when(orderStore.findPlannedOrPlacedByCycleAndDate(c.id(), DAY)).thenReturn(List.of(
                 saved(c, OrderDirection.BUY, OrderStatus.PLACED, 3, "100"),
                 saved(c, OrderDirection.BUY, OrderStatus.SUBMITTING, 1, "100"),
                 saved(c, OrderDirection.SELL, OrderStatus.PLACED, 1, "50")));
@@ -179,15 +179,15 @@ class StrategyLedgerBudgetTest {
                         .deposit(new BigDecimal("1000"))
                         .holdings(BigDecimal.ZERO)
                         .build()));
-        when(orderPort.findPlannedOrPlacedByCycleAndDate(c.id(), DAY)).thenReturn(List.of());
-        when(orderPort.findCancelledByCycleAndDate(c.id(), DAY)).thenReturn(List.of(cancelled));
+        when(orderStore.findPlannedOrPlacedByCycleAndDate(c.id(), DAY)).thenReturn(List.of());
+        when(orderStore.findCancelledByCycleAndDate(c.id(), DAY)).thenReturn(List.of(cancelled));
         return budget.remaining(c, DAY);
     }
 
     @Test
     void remainingSubtractsRecordedFillOfCancelledBuyBeforeReport() {
         StrategyCycle c = cycle("1000");
-        when(batchRunPort.isReported(DAY, c.strategyId())).thenReturn(false);
+        when(batchRunStore.isReported(DAY, c.strategyId())).thenReturn(false);
         // 3주 체결 @ 9.50 = 28.50 — 주문 금액 전체(100)가 아니라 체결분만, 미체결(0, price null)은 0
         assertThat(remainingWithCancelled(c,
                 cancelledBuy(c, 10, "10.00", "E1", "L", "3", "9.50"),
@@ -197,22 +197,22 @@ class StrategyLedgerBudgetTest {
     @Test
     void remainingChargesFullAmountWhenCancelledFillUnknown() {
         StrategyCycle c = cycle("1000");
-        when(batchRunPort.isReported(DAY, c.strategyId())).thenReturn(false);
+        when(batchRunStore.isReported(DAY, c.strategyId())).thenReturn(false);
         assertThat(remainingWithCancelled(c, cancelledBuy(c, 10, "10.00", "E1", "L", null, null))).isEqualByComparingTo("900");
     }
 
     @Test
     void remainingIgnoresCancelledAfterReport() {
         StrategyCycle c = cycle("1000");
-        when(batchRunPort.isReported(DAY, c.strategyId())).thenReturn(true);
+        when(batchRunStore.isReported(DAY, c.strategyId())).thenReturn(true);
         assertThat(remainingWithCancelled(c, cancelledBuy(c, 10, "10.00", "E1", "L", "3", "9.50"))).isEqualByComparingTo("1000");
-        verify(orderPort, never()).findCancelledByCycleAndDate(c.id(), DAY);
+        verify(orderStore, never()).findCancelledByCycleAndDate(c.id(), DAY);
     }
 
     @Test
     void remainingIgnoresSellUnplacedAndUnknownLegCancelled() {
         StrategyCycle c = cycle("1000");
-        when(batchRunPort.isReported(DAY, c.strategyId())).thenReturn(false);
+        when(batchRunStore.isReported(DAY, c.strategyId())).thenReturn(false);
         Order sell = saved(c, OrderDirection.SELL, OrderStatus.CANCELLED, 10, "10.00");
         assertThat(remainingWithCancelled(c, sell,
                 cancelledBuy(c, 10, "10.00", null, "L", null, null),                       // 접수 전 취소
@@ -223,7 +223,7 @@ class StrategyLedgerBudgetTest {
     @Test
     void repricedReorderWithZeroFillOriginalDoesNotDoubleCharge() {
         StrategyCycle c = cycle("1000");
-        when(batchRunPort.isReported(DAY, c.strategyId())).thenReturn(false);
+        when(batchRunStore.isReported(DAY, c.strategyId())).thenReturn(false);
         when(positionPort.findLatestOne(c.id())).thenReturn(Optional.of(
                 aCyclePosition()
                         .id(null)
@@ -232,8 +232,8 @@ class StrategyLedgerBudgetTest {
                         .holdings(BigDecimal.ZERO)
                         .build()));
         // 원본(0 체결, 취소) + 가격만 바꾼 재주문(PLACED 100) → 약정 100만 잡힌다
-        when(orderPort.findPlannedOrPlacedByCycleAndDate(c.id(), DAY)).thenReturn(List.of(saved(c, OrderDirection.BUY, OrderStatus.PLACED, 10, "10")));
-        when(orderPort.findCancelledByCycleAndDate(c.id(), DAY)).thenReturn(List.of(cancelledBuy(c, 10, "10.00", "E1", "L", "0", null)));
+        when(orderStore.findPlannedOrPlacedByCycleAndDate(c.id(), DAY)).thenReturn(List.of(saved(c, OrderDirection.BUY, OrderStatus.PLACED, 10, "10")));
+        when(orderStore.findCancelledByCycleAndDate(c.id(), DAY)).thenReturn(List.of(cancelledBuy(c, 10, "10.00", "E1", "L", "0", null)));
         assertThat(budget.remaining(c, DAY)).isEqualByComparingTo("900");
     }
 }

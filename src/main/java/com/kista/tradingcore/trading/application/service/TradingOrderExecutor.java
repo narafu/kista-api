@@ -10,7 +10,7 @@ import com.kista.tradingcore.trading.domain.model.OrderStateConflictException;
 import com.kista.tradingcore.matching.domain.model.DcaRule;
 import com.kista.tradingcore.matching.domain.model.PlanState;
 import com.kista.tradingcore.trading.domain.model.Strategy;
-import com.kista.tradingcore.trading.application.port.output.OrderPort;
+import com.kista.tradingcore.trading.adapter.out.persistence.OrderStore;
 import com.kista.tradingcore.trading.domain.model.StrategyCycle;
 import com.kista.tradingcore.matching.domain.strategy.CycleOrderStrategies;
 import com.kista.tradingcore.matching.domain.strategy.CycleOrderStrategy;
@@ -37,7 +37,7 @@ import java.util.List;
 @Slf4j
 class TradingOrderExecutor {
 
-    private final OrderPort orderPort;
+    private final OrderStore orderStore;
     private final BuyOrderPriceCapper buyOrderPriceCapper;
     private final CycleOrderStrategies cycleOrderStrategies;
     private final StrategyLedgerBudget ledgerBudget;            // 재캡이 BUY 총액을 늘릴 때만 사이클 원장 잔여 조회
@@ -57,7 +57,7 @@ class TradingOrderExecutor {
                                   BigDecimal currentPrice, PlanState planState, Strategy strategy) {
         reconciler.reconcile(cycle.id(), tradeDate, account);
         applyCap(true, tradeDate, account, cycle, currentPrice, planState, strategy);
-        List<Order> atOpenOrders = orderPort.findAtOpenPlannedByCycleAndDate(cycle.id(), tradeDate);
+        List<Order> atOpenOrders = orderStore.findAtOpenPlannedByCycleAndDate(cycle.id(), tradeDate);
         if (atOpenOrders.isEmpty()) {
             log.info("[accountId={}] 개장 선접수할 주문 없음", account.id());
             return List.of();
@@ -85,7 +85,7 @@ class TradingOrderExecutor {
         }
         reconciler.reconcile(cycle.id(), today, account);
         applyCap(false, today, account, cycle, currentPrice, planState, strategy);
-        List<Order> planned = orderPort.findPlannedByCycleAndDate(cycle.id(), today);
+        List<Order> planned = orderStore.findPlannedByCycleAndDate(cycle.id(), today);
         PlaceResult result = placeEach(planned, account, cutoff);
         reportInsufficient(result, today, account, strategy);
         List<Order> placed = result.placed();

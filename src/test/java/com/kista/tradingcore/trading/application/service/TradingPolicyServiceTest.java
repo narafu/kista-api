@@ -6,7 +6,7 @@ import com.kista.tradingcore.trading.domain.model.StrategyCreationSettings;
 import com.kista.shared.kernel.StrategyDefaults;
 import com.kista.shared.kernel.StrategyType;
 import com.kista.tradingcore.trading.domain.model.TradingPolicySettings;
-import com.kista.tradingcore.trading.application.port.output.TradingPolicySettingsPort;
+import com.kista.tradingcore.trading.adapter.out.persistence.policy.TradingPolicySettingsStore;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -25,19 +25,19 @@ import static org.mockito.Mockito.when;
 @ExtendWith(MockitoExtension.class)
 class TradingPolicyServiceTest {
 
-    @Mock TradingPolicySettingsPort settingsPort; // 정책 저장소 대역
+    @Mock TradingPolicySettingsStore settingsStore; // 정책 저장소 대역
 
     private TradingPolicyService service; // 테스트 대상
 
     @BeforeEach
     void setUp() {
-        service = new TradingPolicyService(settingsPort);
+        service = new TradingPolicyService(settingsStore);
     }
 
     @Test
     void getPolicy_loadsCurrentSettings() {
         TradingPolicySettings settings = TradingPolicySettings.defaults();
-        when(settingsPort.load()).thenReturn(settings);
+        when(settingsStore.load()).thenReturn(settings);
 
         assertThat(service.getPolicy()).isEqualTo(settings);
     }
@@ -45,16 +45,16 @@ class TradingPolicyServiceTest {
     @Test
     void replacePolicy_savesWholeSettings() {
         TradingPolicySettings settings = withBroker(Broker.TOSS, false);
-        when(settingsPort.save(settings)).thenReturn(settings);
+        when(settingsStore.save(settings)).thenReturn(settings);
 
         assertThat(service.replacePolicy(settings)).isEqualTo(settings);
-        verify(settingsPort).save(settings);
+        verify(settingsStore).save(settings);
     }
 
     @Test
     @DisplayName("enabled는 저장된 브로커 설정을 그대로 반환한다 — account BrokerEnabledPort 구현")
     void enabled_delegatesToLoadedSettings() {
-        when(settingsPort.load()).thenReturn(withBroker(Broker.TOSS, false));
+        when(settingsStore.load()).thenReturn(withBroker(Broker.TOSS, false));
 
         assertThat(service.enabled(Broker.TOSS)).isFalse();
         assertThat(service.enabled(Broker.MOCK)).isTrue();
@@ -63,7 +63,7 @@ class TradingPolicyServiceTest {
     @Test
     @DisplayName("find()는 전략 타입별 생성 정책을 반환한다 — trading StrategyCreationPolicyPort 구현")
     void find_returnsStrategySettings() {
-        when(settingsPort.load()).thenReturn(TradingPolicySettings.defaults());
+        when(settingsStore.load()).thenReturn(TradingPolicySettings.defaults());
 
         Optional<StrategyCreationSettings> result = service.find(StrategyType.INFINITE);
 

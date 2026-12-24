@@ -1,8 +1,10 @@
 package com.kista.tradingcore.trading.adapter.out.persistence;
 
+import com.kista.tradingcore.trading.application.port.output.StrategyCyclePort;
+import com.kista.tradingcore.trading.domain.model.CycleCapitalEvent;
 import com.kista.tradingcore.trading.domain.model.StrategyCycle;
 import com.kista.tradingcore.trading.domain.model.StrategyCyclePageQuery;
-import com.kista.tradingcore.trading.application.port.output.StrategyCyclePort;
+import com.kista.tradingcore.trading.domain.model.StrategyCycleVrDetail;
 import jakarta.persistence.EntityManager;
 import lombok.AccessLevel;
 import lombok.RequiredArgsConstructor;
@@ -14,6 +16,7 @@ import java.util.Collection;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.NoSuchElementException;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.function.Consumer;
@@ -21,37 +24,38 @@ import java.util.stream.Collectors;
 
 @Component
 @RequiredArgsConstructor(access = AccessLevel.PACKAGE)
-class StrategyCyclePersistenceAdapter implements StrategyCyclePort {
+public class StrategyCycleStore implements StrategyCyclePort {
 
     private final StrategyCycleJpaRepository jpaRepository;
     private final EntityManager entityManager; // 동적 조건 native 조회
+    private final StrategyCycleVrJpaRepository vrRepository;
+    private final CycleCapitalEventJpaRepository capitalEventRepository;
 
-    @Override
     public StrategyCycle save(StrategyCycle cycle) {
         return toDomain(jpaRepository.save(toEntity(cycle)));
     }
 
-    @Override
+    // 사이클 단위 동시 실행 직렬화 — 현재 트랜잭션 종료(커밋/롤백)까지 row lock 보유
     public void lockForUpdate(UUID cycleId) {
         // 존재 여부와 무관하게 잠금만 목적 — 호출부가 활성 트랜잭션 안에서 호출해야 잠금이 커밋까지 유지됨
         jpaRepository.lockById(cycleId);
     }
 
-    @Override
+    // 전략의 현재 사이클 — createdAt 최신 1건
     public Optional<StrategyCycle> findLatestByStrategyId(UUID strategyId) {
         // createdAt 최신 1건
         return jpaRepository.findTop1ByStrategyIdOrderByCreatedAtDesc(strategyId)
                 .map(this::toDomain);
     }
 
-    @Override
+    // 전략의 최초 사이클 — VR 첫 등록 bootstrap 판정에 사용
     public Optional<StrategyCycle> findFirstByStrategyId(UUID strategyId) {
         // createdAt 가장 오래된 1건
         return jpaRepository.findTop1ByStrategyIdOrderByCreatedAtAsc(strategyId)
                 .map(this::toDomain);
     }
 
-    @Override
+    // 사이클 종료 기록 — holdings=0 청산 시 종료금액·종료일자 저장
     public void markEnded(UUID cycleId, BigDecimal endAmount, LocalDate endDate) {
         // 사이클 종료 기록
         mutate(cycleId, e -> {
@@ -62,12 +66,12 @@ class StrategyCyclePersistenceAdapter implements StrategyCyclePort {
         jpaRepository.flush();
     }
 
-    @Override
+    // 시작 전 VR 재설정 — 사이클의 전략 버전 교체(새 버전 FK)
     public void updateStrategyVersion(UUID cycleId, UUID strategyVersionId) {
         mutate(cycleId, e -> e.setStrategyVersionId(strategyVersionId));
     }
 
-    @Override
+    // 투자금 추가·인출 — 사이클 시작금액(startAmount)만 갱신, 개장 평가는 이력 합계로 통계가 더한다
     public void updateStartAmount(UUID cycleId, BigDecimal startAmount) {
         // 시드 수정
         mutate(cycleId, e -> e.setStartAmount(startAmount));
@@ -81,6 +85,7 @@ class StrategyCyclePersistenceAdapter implements StrategyCyclePort {
         jpaRepository.save(e);
     }
 
+    // 여러 전략의 전체 사이클 배치 조회 (통계용) — createdAt 오름차순
     @Override
     public List<StrategyCycle> findByStrategyIds(Collection<UUID> strategyIds) {
         if (strategyIds.isEmpty()) return List.of();
@@ -88,6 +93,7 @@ class StrategyCyclePersistenceAdapter implements StrategyCyclePort {
                 .stream().map(this::toDomain).toList();
     }
 
+    // 사용자 사이클 성과 목록 keyset 페이지 (created_at DESC, id DESC) — 본인 계좌의 비삭제 전략·사이클만, 필터 AND 적용
     @Override
     public List<StrategyCycle> findPageByUser(StrategyCyclePageQuery q) {
         // 삭제 표시는 루트(전략·계좌)에만 있다 — 사이클의 가시성은 전략이 정한다
@@ -133,7 +139,7 @@ class StrategyCyclePersistenceAdapter implements StrategyCyclePort {
         return rows.stream().map(this::toDomain).toList();
     }
 
-    @Override
+    // 여러 전략의 현재 사이클 배치 조회 (목록 조회 N+1 방지) — strategyId 기준 최신 1건씩
     public Map<UUID, StrategyCycle> findLatestByStrategyIds(Collection<UUID> strategyIds) {
         if (strategyIds.isEmpty()) return Map.of();
         return jpaRepository.findLatestByStrategyIdIn(strategyIds).stream()
@@ -141,7 +147,7 @@ class StrategyCyclePersistenceAdapter implements StrategyCyclePort {
                 .collect(Collectors.toMap(StrategyCycle::strategyId, c -> c));
     }
 
-    @Override
+    // 여러 전략의 최초 사이클 배치 조회 (목록 조회 N+1 방지) — strategyId 기준 최초 1건씩
     public Map<UUID, StrategyCycle> findFirstByStrategyIds(Collection<UUID> strategyIds) {
         if (strategyIds.isEmpty()) return Map.of();
         return jpaRepository.findFirstByStrategyIdIn(strategyIds).stream()
@@ -168,5 +174,85 @@ class StrategyCyclePersistenceAdapter implements StrategyCyclePort {
         e.setStartDate(c.startDate());
         e.setEndDate(c.endDate());
         return e;
+    }
+
+    // 전략의 현재 활성 사이클 조회, 없으면 NoSuchElementException(404, ProblemDetailExceptionHandler)
+    public StrategyCycle requireLatestByStrategyId(UUID strategyId) {
+        return findLatestByStrategyId(strategyId)
+                .orElseThrow(() -> new NoSuchElementException("활성 사이클 없음: strategyId=" + strategyId));
+    }
+
+    // --- VR 사이클 상세 (strategy_cycle_vr) ---
+
+    // VR 사이클 상세 저장 (upsert — strategy_cycle_id PK 기준)
+    public StrategyCycleVrDetail saveVrDetail(StrategyCycleVrDetail detail) {
+        return toDomain(vrRepository.save(toEntity(detail)));
+    }
+
+    // 사이클 ID 기준 단건 조회
+    public Optional<StrategyCycleVrDetail> findVrDetail(UUID strategyCycleId) {
+        return vrRepository.findById(strategyCycleId).map(this::toDomain);
+    }
+
+    // 여러 사이클의 VR 상세 배치 조회 (목록 조회 N+1 방지) — PK(strategyCycleId) IN 조회
+    public Map<UUID, StrategyCycleVrDetail> findVrDetails(Collection<UUID> cycleIds) {
+        if (cycleIds.isEmpty()) return Map.of();
+        return vrRepository.findAllById(cycleIds).stream()
+                .map(this::toDomain)
+                .collect(Collectors.toMap(StrategyCycleVrDetail::strategyCycleId, d -> d));
+    }
+
+    private StrategyCycleVrDetail toDomain(StrategyCycleVrEntity entity) {
+        return new StrategyCycleVrDetail(
+                entity.getStrategyCycleId(),
+                entity.getValue(),
+                entity.getGradient(),
+                entity.getPoolLimitRate(),
+                entity.getRampWeeks() != null ? entity.getRampWeeks().longValue() : null
+        );
+    }
+
+    private StrategyCycleVrEntity toEntity(StrategyCycleVrDetail detail) {
+        // find-or-create upsert — strategy_cycle_id PK 기준
+        StrategyCycleVrEntity entity = PersistenceSupport.findOrCreate(
+                detail.strategyCycleId(), vrRepository, StrategyCycleVrEntity::new);
+        entity.setStrategyCycleId(detail.strategyCycleId());
+        entity.setValue(detail.value());
+        entity.setGradient(detail.gradient());
+        entity.setPoolLimitRate(detail.poolLimitRate());
+        entity.setRampWeeks(detail.rampWeeks() != null ? Math.toIntExact(detail.rampWeeks()) : null);
+        return entity;
+    }
+
+    // --- 투자금 변경 이력 (cycle_capital_event) ---
+
+    public CycleCapitalEvent saveCapitalEvent(CycleCapitalEvent event) {
+        return toDomain(capitalEventRepository.save(toEntity(event)));
+    }
+
+    // occurredAt 오름차순, 빈 입력이면 DB 조회 없이 빈 목록
+    @Override
+    public List<CycleCapitalEvent> findCapitalEvents(Collection<UUID> cycleIds) {
+        if (cycleIds.isEmpty()) return List.of();
+        return capitalEventRepository.findByStrategyCycleIdInOrderByOccurredAtAsc(cycleIds).stream()
+                .map(this::toDomain).toList();
+    }
+
+    private CycleCapitalEventEntity toEntity(CycleCapitalEvent e) {
+        CycleCapitalEventEntity entity = new CycleCapitalEventEntity();
+        entity.setId(e.id());
+        entity.setStrategyCycleId(e.strategyCycleId());
+        entity.setCyclePositionId(e.cyclePositionId());
+        entity.setKind(e.kind());
+        entity.setDepositDelta(e.depositDelta());
+        entity.setHoldingsDelta(e.holdingsDelta());
+        entity.setPrincipalDelta(e.principalDelta());
+        entity.setOccurredAt(e.occurredAt());
+        return entity;
+    }
+
+    private CycleCapitalEvent toDomain(CycleCapitalEventEntity e) {
+        return new CycleCapitalEvent(e.getId(), e.getStrategyCycleId(), e.getCyclePositionId(), e.getKind(),
+                e.getDepositDelta(), e.getHoldingsDelta(), e.getPrincipalDelta(), e.getOccurredAt());
     }
 }

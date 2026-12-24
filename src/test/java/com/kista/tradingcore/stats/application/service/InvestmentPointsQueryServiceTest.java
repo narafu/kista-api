@@ -7,10 +7,9 @@ import com.kista.tradingcore.account.domain.model.Account;
 import com.kista.shared.kernel.Broker;
 import com.kista.shared.kernel.Currency;
 import com.kista.shared.kernel.StrategyType;
-import com.kista.tradingcore.trading.application.port.output.CycleCapitalEventPort;
+import com.kista.tradingcore.trading.application.port.output.StrategyCyclePort;
 import com.kista.tradingcore.trading.application.port.output.CyclePositionPort;
 import org.junit.jupiter.api.BeforeEach;
-import com.kista.tradingcore.trading.application.port.output.StrategyCyclePort;
 import com.kista.tradingcore.trading.application.port.output.StrategyPort;
 import com.kista.tradingcore.trading.domain.model.CycleCapitalEvent;
 import com.kista.tradingcore.trading.domain.model.CyclePosition;
@@ -54,12 +53,11 @@ class InvestmentPointsQueryServiceTest {
     @Mock StrategyPort strategyPort;
     @Mock StrategyCyclePort strategyCyclePort;
     @Mock CyclePositionPort cyclePositionPort;
-    @Mock CycleCapitalEventPort cycleCapitalEventPort;
     InvestmentPointsQueryService service;
 
     @BeforeEach
     void setUp() {
-        service = new InvestmentPointsQueryService(accountPort, strategyPort, strategyCyclePort, cyclePositionPort, cycleCapitalEventPort, FixedClockTestConfig.FIXED);
+        service = new InvestmentPointsQueryService(accountPort, strategyPort, strategyCyclePort, cyclePositionPort, FixedClockTestConfig.FIXED);
     }
 
     private static final UUID USER_ID = UUID.randomUUID();
@@ -258,7 +256,7 @@ class InvestmentPointsQueryServiceTest {
                 .build();
         when(cyclePositionPort.findByStrategyAndRange(eq(STRATEGY_ID), eq(Instant.EPOCH), any()))
                 .thenReturn(List.of(nov6, nov7));
-        when(cycleCapitalEventPort.findByCycleIds(any())).thenReturn(List.of(
+        when(strategyCyclePort.findCapitalEvents(any())).thenReturn(List.of(
                 new CycleCapitalEvent(UUID.randomUUID(), cycle.id(), nov7.id(), CycleCapitalEvent.Kind.INJECT,
                         new BigDecimal("100"), BigDecimal.ZERO, new BigDecimal("100"),
                         Instant.parse("2026-11-07T02:46:37.851115Z")),
@@ -283,7 +281,7 @@ class InvestmentPointsQueryServiceTest {
         CyclePosition nov6 = depositSnapshot(cycle.id(), "1100.00", "2026-11-06T01:00:00Z"); // 11-08 추가 후 현재값
         when(cyclePositionPort.findByStrategyAndRange(eq(STRATEGY_ID), eq(Instant.EPOCH), any()))
                 .thenReturn(List.of(nov5, nov6));
-        when(cycleCapitalEventPort.findByCycleIds(any())).thenReturn(List.of(
+        when(strategyCyclePort.findCapitalEvents(any())).thenReturn(List.of(
                 new CycleCapitalEvent(UUID.randomUUID(), cycle.id(), nov6.id(), CycleCapitalEvent.Kind.INJECT,
                         new BigDecimal("100"), BigDecimal.ZERO, new BigDecimal("100"),
                         Instant.parse("2026-11-08T02:00:00Z"))));

@@ -110,7 +110,7 @@ class V23CryptoRemovalMigrationDbTest extends DataJpaTestBase {
                 INSERT INTO trading.trading_runtime_settings (setting_key, setting_value) VALUES ('trading-policy', ?::jsonb)
                 ON CONFLICT (setting_key) DO UPDATE SET setting_value = EXCLUDED.setting_value""", policyJson);
         jdbc.execute(Files.readString(V23, StandardCharsets.UTF_8));
-        return new TradingPolicySettingsPersistenceAdapter(repository, new ObjectMapper()).load();
+        return new TradingPolicySettingsStore(repository, new ObjectMapper()).load();
     }
 
     private UUID insertAccount(String broker, boolean deleted) {

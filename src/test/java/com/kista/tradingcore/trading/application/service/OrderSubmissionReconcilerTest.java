@@ -8,7 +8,7 @@ import com.kista.tradingcore.broker.domain.model.OrderInstruction;
 import com.kista.tradingcore.broker.domain.model.OrderResult;
 import com.kista.tradingcore.support.StubBrokerApiException;
 import com.kista.tradingcore.trading.application.event.TradingErrorEvent;
-import com.kista.tradingcore.trading.application.port.output.OrderPort;
+import com.kista.tradingcore.trading.adapter.out.persistence.OrderStore;
 import com.kista.tradingcore.trading.domain.model.Order;
 import com.kista.tradingcore.trading.domain.model.SubmittingOrder;
 import com.kista.tradingcore.trading.domain.model.TradingAccount;
@@ -42,7 +42,7 @@ import static com.kista.tradingcore.support.TradingFixtures.anOrder;
 @DisplayName("OrderSubmissionReconciler 단위 테스트")
 class OrderSubmissionReconcilerTest {
 
-    @Mock OrderPort orderPort;
+    @Mock OrderStore orderStore;
     @Mock BrokerOrderCorrectionPort brokerPort;
     @Mock ApplicationEventPublisher eventPublisher;
 
@@ -58,7 +58,7 @@ class OrderSubmissionReconcilerTest {
     }
 
     private OrderSubmissionReconciler reconciler() {
-        return new OrderSubmissionReconciler(orderPort, brokerPort, eventPublisher, Clock.fixed(NOW, ZoneOffset.UTC));
+        return new OrderSubmissionReconciler(orderStore, brokerPort, eventPublisher, Clock.fixed(NOW, ZoneOffset.UTC));
     }
 
     private Order submitting(UUID id) {
@@ -76,7 +76,7 @@ class OrderSubmissionReconcilerTest {
     // 선점 후 age만큼 지난 잔류 주문 1건을 조회 결과로 stub
     private Order stubLeftover(Duration age) {
         Order order = submitting(UUID.randomUUID());
-        when(orderPort.findSubmittingByCycleAndDate(CYCLE_ID, TRADE_DATE))
+        when(orderStore.findSubmittingByCycleAndDate(CYCLE_ID, TRADE_DATE))
                 .thenReturn(List.of(new SubmittingOrder(order, NOW.minus(age))));
         return order;
     }
@@ -90,7 +90,7 @@ class OrderSubmissionReconcilerTest {
     @DisplayName("Toss 선점 3분 경과 — 같은 멱등키로 재요청해 원 주문번호로 PLACED 확정")
     void tossWithinWindow_resendsWithSameKey_andMarksPlaced() {
         Order order = stubLeftover(Duration.ofMinutes(3));
-        when(orderPort.findById(order.id())).thenReturn(Optional.of(order));
+        when(orderStore.findById(order.id())).thenReturn(Optional.of(order));
         when(brokerPort.place(any(), eq(TOSS.brokerRef()))).thenReturn(new OrderResult("EXT"));
 
         reconciler().reconcile(CYCLE_ID, TRADE_DATE, TOSS);
@@ -98,7 +98,7 @@ class OrderSubmissionReconcilerTest {
         ArgumentCaptor<OrderInstruction> captor = ArgumentCaptor.forClass(OrderInstruction.class);
         verify(brokerPort).place(captor.capture(), eq(TOSS.brokerRef()));
         assertThat(captor.getValue().clientOrderId()).isEqualTo(order.id().toString());
-        verify(orderPort).markPlaced(order.id(), "EXT");
+        verify(orderStore).markPlaced(order.id(), "EXT");
         verify(eventPublisher, never()).publishEvent(any(Object.class));
     }
 
@@ -139,7 +139,7 @@ class OrderSubmissionReconcilerTest {
     @DisplayName("재확인 시 더 이상 SUBMITTING이 아니면 재요청하지 않는다")
     void toss_rowNoLongerSubmitting_skips() {
         Order order = stubLeftover(Duration.ofMinutes(3));
-        when(orderPort.findById(order.id())).thenReturn(Optional.of(order.withPlaced("EXT")));
+        when(orderStore.findById(order.id())).thenReturn(Optional.of(order.withPlaced("EXT")));
 
         reconciler().reconcile(CYCLE_ID, TRADE_DATE, TOSS);
 
@@ -150,32 +150,32 @@ class OrderSubmissionReconcilerTest {
     @DisplayName("재요청이 확정 거절이면 FAILED")
     void toss_resendRejected_marksFailed() {
         Order order = stubLeftover(Duration.ofMinutes(3));
-        when(orderPort.findById(order.id())).thenReturn(Optional.of(order));
+        when(orderStore.findById(order.id())).thenReturn(Optional.of(order));
         when(brokerPort.place(any(), any())).thenThrow(StubBrokerApiException.rejected("주문가능금액 초과"));
 
         reconciler().reconcile(CYCLE_ID, TRADE_DATE, TOSS);
 
-        verify(orderPort).markFailed(order.id());
+        verify(orderStore).markFailed(order.id());
     }
 
     @Test
     @DisplayName("재요청도 결과 불명(409 처리 중 등)이면 SUBMITTING 유지 + 알림")
     void toss_resendAmbiguous_keepsAndAlerts() {
         Order order = stubLeftover(Duration.ofMinutes(3));
-        when(orderPort.findById(order.id())).thenReturn(Optional.of(order));
+        when(orderStore.findById(order.id())).thenReturn(Optional.of(order));
         when(brokerPort.place(any(), any())).thenThrow(new StubBrokerApiException("request-in-progress"));
 
         reconciler().reconcile(CYCLE_ID, TRADE_DATE, TOSS);
 
-        verify(orderPort, never()).markFailed(any());
-        verify(orderPort, never()).markPlaced(any(), any());
+        verify(orderStore, never()).markFailed(any());
+        verify(orderStore, never()).markPlaced(any(), any());
         expectUnresolvedAlert(order);
     }
 
     @Test
     @DisplayName("잔류 주문이 없으면 아무것도 하지 않는다")
     void noLeftover_noop() {
-        when(orderPort.findSubmittingByCycleAndDate(CYCLE_ID, TRADE_DATE)).thenReturn(List.of());
+        when(orderStore.findSubmittingByCycleAndDate(CYCLE_ID, TRADE_DATE)).thenReturn(List.of());
 
         reconciler().reconcile(CYCLE_ID, TRADE_DATE, TOSS);
 

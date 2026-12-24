@@ -21,12 +21,12 @@ import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-@Import(CycleCapitalEventPersistenceAdapter.class)
+@Import(StrategyCycleStore.class)
 @Execution(ExecutionMode.SAME_THREAD) // @DataJpaTest + parallel execution — 트랜잭션 경합 방지
-class CycleCapitalEventPersistenceAdapterTest extends DataJpaTestBase {
+class StrategyCycleStoreCapitalEventTest extends DataJpaTestBase {
 
     @Autowired JdbcTemplate jdbcTemplate;
-    @Autowired CycleCapitalEventPersistenceAdapter adapter;
+    @Autowired StrategyCycleStore store;
 
     private UUID cycleId;
     private UUID positionId;
@@ -65,10 +65,10 @@ class CycleCapitalEventPersistenceAdapterTest extends DataJpaTestBase {
         Instant early = Instant.now().truncatedTo(ChronoUnit.MILLIS).minus(2, ChronoUnit.HOURS);
         Instant late = early.plus(1, ChronoUnit.HOURS);
         // 늦은 것을 먼저 저장해 정렬이 insert 순서가 아님을 검증
-        adapter.save(event(Kind.WITHDRAW, "-50.00", "-2.00000000", "-80.00", late));
-        adapter.save(event(Kind.INJECT, "100.00", "0.00000000", "100.00", early));
+        store.saveCapitalEvent(event(Kind.WITHDRAW, "-50.00", "-2.00000000", "-80.00", late));
+        store.saveCapitalEvent(event(Kind.INJECT, "100.00", "0.00000000", "100.00", early));
 
-        List<CycleCapitalEvent> result = adapter.findByCycleIds(Set.of(cycleId));
+        List<CycleCapitalEvent> result = store.findCapitalEvents(Set.of(cycleId));
 
         assertThat(result).hasSize(2);
         assertThat(result.get(0).id()).isNotNull();
@@ -86,6 +86,6 @@ class CycleCapitalEventPersistenceAdapterTest extends DataJpaTestBase {
 
     @Test
     void findByCycleIds_emptyInput_returnsEmpty() {
-        assertThat(adapter.findByCycleIds(Set.of())).isEmpty();
+        assertThat(store.findCapitalEvents(Set.of())).isEmpty();
     }
 }

@@ -6,7 +6,7 @@ import com.kista.tradingcore.matching.domain.strategy.DcaInput;
 import com.kista.tradingcore.trading.application.service.support.TradingBalanceLoader;
 
 import com.kista.tradingcore.trading.domain.model.TradingAccount;
-import com.kista.tradingcore.trading.application.port.output.OrderPort;
+import com.kista.tradingcore.trading.adapter.out.persistence.OrderStore;
 import com.kista.tradingcore.trading.domain.model.NextOrdersPreview.SkipReason;
 import com.kista.tradingcore.matching.domain.model.AccountBalance;
 import com.kista.tradingcore.privacy.domain.model.PrivacyTradeBase;
@@ -36,7 +36,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
-import static org.mockito.ArgumentMatchers.nullable;
 import static org.mockito.Mockito.*;
 import com.kista.shared.kernel.StrategyType;
 
@@ -47,7 +46,7 @@ class StrategyOrderPlanBuilderTest {
     @Mock MarketDataClient marketData;
     @Mock PrivacyTradePort privacyTradePort;
     @Mock CycleOrderComputer orderComputer;
-    @Mock OrderPort orderPort;
+    @Mock OrderStore orderStore;
     @Mock DcaPlanInputCollector dcaInputCollector;
     @Mock PrivacyBaseGuard privacyBaseGuard;
 
@@ -68,7 +67,7 @@ class StrategyOrderPlanBuilderTest {
     @BeforeEach
     void setUp() {
         builder = new StrategyOrderPlanBuilder(balanceLoader, marketData, privacyTradePort, orderComputer, privacyBaseGuard,
-                orderPort, dcaInputCollector);
+                orderStore, dcaInputCollector);
     }
 
     @Test
@@ -138,7 +137,7 @@ class StrategyOrderPlanBuilderTest {
         when(balanceLoader.tryLoadBalance(dca))
                 .thenReturn(new TradingBalanceLoader.BalanceLoad(balance, null));
         var dcaInputs = new DcaInput(List.of());
-        when(orderPort.findPlannedOrPlacedByCycleAndDate(cycle.id(), today)).thenReturn(List.of());
+        when(orderStore.findPlannedOrPlacedByCycleAndDate(cycle.id(), today)).thenReturn(List.of());
         when(dcaInputCollector.collectForPreview(any(), eq(today), any(), eq(List.of()), eq(balance)))
                 .thenReturn(new DcaCollected(dcaInputs, Map.of()));
         CycleOrderStrategy.OrderPlan plan = new CycleOrderStrategy.OrderPlan(PlanState.NONE, List.of());

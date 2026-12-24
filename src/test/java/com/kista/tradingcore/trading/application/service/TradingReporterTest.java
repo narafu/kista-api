@@ -19,7 +19,7 @@ import com.kista.tradingcore.trading.domain.model.StrategyCycle;
 import com.kista.shared.kernel.StrategyTicker;
 import com.kista.tradingcore.trading.domain.model.TradingUserProfile;
 import com.kista.tradingcore.trading.application.event.TradingErrorEvent;
-import com.kista.tradingcore.trading.application.port.output.OrderPort;
+import com.kista.tradingcore.trading.adapter.out.persistence.OrderStore;
 import com.kista.tradingcore.broker.domain.model.CancelInstruction;
 import com.kista.tradingcore.broker.domain.model.CancelOutcome;
 import com.kista.tradingcore.broker.application.port.output.BrokerOrderCorrectionPort;
@@ -52,7 +52,7 @@ import com.kista.shared.kernel.StrategyType;
 @ExtendWith(MockitoExtension.class)
 class TradingReporterTest {
     @Mock ExecutionPort executionPort;
-    @Mock OrderPort orderPort;
+    @Mock OrderStore orderStore;
     @Mock ApplicationEventPublisher eventPublisher;
     @Mock CyclePositionPersistor cyclePositionPersistor;
     @Mock BrokerOrderCorrectionPort brokerOrderPort;
@@ -90,7 +90,7 @@ class TradingReporterTest {
     @BeforeEach
     void setUp() {
         lenient().when(brokerOrderPort.cancel(any(), any())).thenReturn(CancelOutcome.CANCELLED); // 기본: 취소 접수
-        reporter = new TradingReporter(executionPort, brokerOrderPort, orderPort,
+        reporter = new TradingReporter(executionPort, brokerOrderPort, orderStore,
                 cyclePositionPersistor, eventPublisher, Clock.fixed(TODAY.atTime(6, 20).atZone(TimeZones.KST).toInstant(), TimeZones.KST));
     }
 
@@ -139,8 +139,8 @@ class TradingReporterTest {
 
         reporter.recordAndNotify(TODAY, CTX, BALANCE, CLOSE, orders, null);
 
-        verify(orderPort).markCancelled(unfilledId);
-        verify(orderPort).markFilled(filledId, BigDecimal.valueOf(3), new BigDecimal("20.00"), OrderStatus.FILLED);
+        verify(orderStore).markCancelled(unfilledId);
+        verify(orderStore).markFilled(filledId, BigDecimal.valueOf(3), new BigDecimal("20.00"), OrderStatus.FILLED);
     }
 
     @Test
@@ -156,7 +156,7 @@ class TradingReporterTest {
                 .isInstanceOf(IllegalStateException.class);
 
         // 리포트 마커가 이미 찍혀 재개로도 복구되지 않으므로 PLACED로 남지 않아야 한다
-        verify(orderPort).markFilled(filledId, BigDecimal.valueOf(3), new BigDecimal("20.00"), OrderStatus.FILLED);
+        verify(orderStore).markFilled(filledId, BigDecimal.valueOf(3), new BigDecimal("20.00"), OrderStatus.FILLED);
     }
 
     @Test
@@ -169,7 +169,7 @@ class TradingReporterTest {
 
         reporter.recordAndNotify(TODAY, CTX, BALANCE, CLOSE, orders, null);
 
-        verify(orderPort).markFilled(orderId, BigDecimal.valueOf(5), new BigDecimal("20.40"), OrderStatus.PARTIALLY_FILLED);
+        verify(orderStore).markFilled(orderId, BigDecimal.valueOf(5), new BigDecimal("20.40"), OrderStatus.PARTIALLY_FILLED);
     }
 
     @Test
@@ -181,8 +181,8 @@ class TradingReporterTest {
 
         reporter.recordAndNotify(TODAY, CTX, BALANCE, CLOSE, orders, null);
 
-        verify(orderPort).markCancelled(orderId);
-        verify(orderPort, never()).markFilled(any(), any(BigDecimal.class), any(), any());
+        verify(orderStore).markCancelled(orderId);
+        verify(orderStore, never()).markFilled(any(), any(BigDecimal.class), any(), any());
     }
 
     @Test
@@ -248,7 +248,7 @@ class TradingReporterTest {
                 .status(OrderStatus.CANCELLED)
                 .externalOrderId("X1")
                 .build();
-        when(orderPort.findCancelledByCycleAndDate(CYCLE.id(), TODAY)).thenReturn(List.of(cancelled));
+        when(orderStore.findCancelledByCycleAndDate(CYCLE.id(), TODAY)).thenReturn(List.of(cancelled));
         when(executionPort.getExecutions(TODAY, TODAY, StrategyTicker.SOXL, ACCOUNT_REF))
                 .thenReturn(List.of(buyExecution("X1", 2, "20.00")));
 
@@ -256,7 +256,7 @@ class TradingReporterTest {
 
         assertThat(savedHoldings()).isEqualByComparingTo("12");
         // 원금 집계(filled_quantity > 0)도 같은 체결을 보도록 상태는 CANCELLED 유지한 채 체결분 기록
-        verify(orderPort).markFilled(cancelled.id(), BigDecimal.valueOf(2), new BigDecimal("20.00"), OrderStatus.CANCELLED);
+        verify(orderStore).markFilled(cancelled.id(), BigDecimal.valueOf(2), new BigDecimal("20.00"), OrderStatus.CANCELLED);
     }
 
     @Test
@@ -273,15 +273,15 @@ class TradingReporterTest {
                 .status(OrderStatus.CANCELLED)
                 .externalOrderId("X1")
                 .build();
-        when(orderPort.findCancelledByCycleAndDate(CYCLE.id(), TODAY)).thenReturn(List.of(cancelled));
+        when(orderStore.findCancelledByCycleAndDate(CYCLE.id(), TODAY)).thenReturn(List.of(cancelled));
         when(executionPort.getExecutions(TODAY, TODAY, StrategyTicker.SOXL, ACCOUNT_REF))
                 .thenReturn(List.of(buyExecution("X1", 2, "20.00")));
 
         reporter.recordAndNotify(TODAY, CTX, BALANCE, CLOSE, List.of(cancelled), null);
 
         assertThat(savedHoldings()).isEqualByComparingTo("12");
-        verify(orderPort).markFilled(cancelled.id(), BigDecimal.valueOf(2), new BigDecimal("20.00"), OrderStatus.CANCELLED);
-        verify(orderPort, never()).markFilled(eq(cancelled.id()), any(), any(), eq(OrderStatus.PARTIALLY_FILLED));
+        verify(orderStore).markFilled(cancelled.id(), BigDecimal.valueOf(2), new BigDecimal("20.00"), OrderStatus.CANCELLED);
+        verify(orderStore, never()).markFilled(eq(cancelled.id()), any(), any(), eq(OrderStatus.PARTIALLY_FILLED));
     }
 
     @Test
@@ -387,7 +387,7 @@ class TradingReporterTest {
         reporter.recordAndNotify(TODAY, TOSS_CTX, BALANCE, CLOSE, List.of(order), null);
 
         verify(eventPublisher).publishEvent(any(TradingErrorEvent.class));
-        verify(orderPort).markFilled(orderId, BigDecimal.valueOf(5), new BigDecimal("20.00"), OrderStatus.FILLED);
+        verify(orderStore).markFilled(orderId, BigDecimal.valueOf(5), new BigDecimal("20.00"), OrderStatus.FILLED);
     }
 
     @Test
@@ -401,7 +401,7 @@ class TradingReporterTest {
         reporter.recordAndNotify(TODAY, TOSS_CTX, BALANCE, CLOSE, List.of(order), null);
 
         verify(eventPublisher, never()).publishEvent(any(TradingErrorEvent.class));
-        verify(orderPort).markFilled(orderId, BigDecimal.valueOf(5), new BigDecimal("20.00"), OrderStatus.FILLED);
+        verify(orderStore).markFilled(orderId, BigDecimal.valueOf(5), new BigDecimal("20.00"), OrderStatus.FILLED);
     }
 
     // 체결 내역 반영이 늦은 경우 — 미체결로 확정하지 않고 실패시켜 재시도가 이어받는다
@@ -414,7 +414,7 @@ class TradingReporterTest {
         assertThatThrownBy(() -> reporter.recordAndNotify(TODAY, TOSS_CTX, BALANCE, CLOSE, List.of(order), null))
                 .isInstanceOf(IllegalStateException.class).hasMessageContaining("E1");
 
-        verify(orderPort, never()).markCancelled(any());
+        verify(orderStore, never()).markCancelled(any());
         verifyNoInteractions(cyclePositionPersistor);
     }
 
@@ -431,7 +431,7 @@ class TradingReporterTest {
         verifyNoInteractions(cyclePositionPersistor);
 
         reporter.recordAndNotify(TODAY, TOSS_CTX, BALANCE, CLOSE, List.of(order), null);
-        verify(orderPort).markFilled(order.id(), BigDecimal.valueOf(5), new BigDecimal("20.00"), OrderStatus.FILLED);
+        verify(orderStore).markFilled(order.id(), BigDecimal.valueOf(5), new BigDecimal("20.00"), OrderStatus.FILLED);
     }
 
     @Test
@@ -462,7 +462,7 @@ class TradingReporterTest {
     void 리포트_시점_SUBMITTING_잔류는_관리자에게_리포트_제외를_알린다() {
         // 접수 결과 불명 주문은 체결 매칭에서 빠져 포지션이 어긋날 수 있다 — 런북 정정 대상임을 알린다
         Order leftover = placedOrder(UUID.randomUUID(), null, 2);
-        when(orderPort.findSubmittingByCycleAndDate(CTX.currentCycle().id(), TODAY))
+        when(orderStore.findSubmittingByCycleAndDate(CTX.currentCycle().id(), TODAY))
                 .thenReturn(List.of(new com.kista.tradingcore.trading.domain.model.SubmittingOrder(leftover, java.time.Instant.now())));
         when(executionPort.getExecutions(TODAY, TODAY, StrategyTicker.SOXL, ACCOUNT_REF)).thenReturn(List.of());
 
@@ -483,7 +483,7 @@ class TradingReporterTest {
     // 같은 KST 날짜라도 미국 날짜가 바뀐 뒤(다음 거래일 개장 22:30 이후 포함)의 재시도는 취소하지 않는다 — 같은 번호의 새 주문을 취소할 수 있다
     @Test
     void recordAndNotify_afterUsDateRollover_doesNotCancelOrders() {
-        TradingReporter evening = new TradingReporter(executionPort, brokerOrderPort, orderPort, cyclePositionPersistor, eventPublisher,
+        TradingReporter evening = new TradingReporter(executionPort, brokerOrderPort, orderStore, cyclePositionPersistor, eventPublisher,
                 Clock.fixed(TODAY.atTime(22, 35).atZone(TimeZones.KST).toInstant(), TimeZones.KST));
 
         evening.recordAndNotify(TODAY, CTX, BALANCE, CLOSE, List.of(placedOrder(UUID.randomUUID(), "E-LATE", 3)), null);

@@ -6,7 +6,7 @@ import com.kista.tradingcore.broker.application.port.output.BrokerOrderCorrectio
 import com.kista.tradingcore.broker.domain.model.BrokerApiException;
 import com.kista.tradingcore.broker.domain.model.OrderResult;
 import com.kista.tradingcore.trading.application.event.TradingErrorEvent;
-import com.kista.tradingcore.trading.application.port.output.OrderPort;
+import com.kista.tradingcore.trading.adapter.out.persistence.OrderStore;
 import com.kista.tradingcore.trading.domain.model.Order;
 import com.kista.tradingcore.trading.domain.model.OrderStateConflictException;
 import com.kista.tradingcore.trading.domain.model.SubmittingOrder;
@@ -36,7 +36,7 @@ class OrderSubmissionReconciler {
     static final Duration IN_FLIGHT_GRACE = Duration.ofMinutes(2); // 이보다 젊으면 다른 스레드가 접수 중일 수 있다
     static final Duration TOSS_RESEND_LIMIT = Duration.ofMinutes(9); // Toss 멱등키 유효 10분 - 시계 차이 여유 1분
 
-    private final OrderPort orderPort;
+    private final OrderStore orderStore;
     private final BrokerOrderCorrectionPort brokerOrderCorrectionPort;
     private final ApplicationEventPublisher eventPublisher;
     private final Clock clock; // 현재 시각 기준 — 테스트에서 Clock.fixed 주입
@@ -44,7 +44,7 @@ class OrderSubmissionReconciler {
     private final Set<UUID> alerted = ConcurrentHashMap.newKeySet();
 
     void reconcile(UUID strategyCycleId, LocalDate tradeDate, TradingAccount account) {
-        List<SubmittingOrder> leftovers = orderPort.findSubmittingByCycleAndDate(strategyCycleId, tradeDate);
+        List<SubmittingOrder> leftovers = orderStore.findSubmittingByCycleAndDate(strategyCycleId, tradeDate);
         if (leftovers.isEmpty()) return;
 
         Instant now = Instant.now(clock);
@@ -69,7 +69,7 @@ class OrderSubmissionReconciler {
     // 같은 멱등키로 재요청 — 해소(PLACED·FAILED)되면 true, 여전히 불명이면 false
     private boolean resend(Order order, LocalDate tradeDate, TradingAccount account) {
         // 재확인: 그 사이 다른 경로가 해소했거나 거래일이 다르면 건드리지 않는다
-        Order latest = orderPort.findById(order.id()).orElse(null);
+        Order latest = orderStore.findById(order.id()).orElse(null);
         if (latest == null || latest.status() != OrderStatus.SUBMITTING || !latest.tradeDate().equals(tradeDate)) {
             return true;
         }
@@ -82,11 +82,11 @@ class OrderSubmissionReconciler {
                 return false;
             }
             log.warn("[orderId={}] [accountId={}] SUBMITTING 대사 재요청 확정 거절 — FAILED: {}", order.id(), account.id(), e.getMessage());
-            return markResolved(() -> orderPort.markFailed(order.id()));
+            return markResolved(() -> orderStore.markFailed(order.id()));
         }
         log.info("[orderId={}] [accountId={}] SUBMITTING 대사 — 원 주문번호 회수로 PLACED (externalOrderId={})",
                 order.id(), account.id(), result.externalOrderId());
-        return markResolved(() -> orderPort.markPlaced(order.id(), result.externalOrderId()));
+        return markResolved(() -> orderStore.markPlaced(order.id(), result.externalOrderId()));
     }
 
     // 상태 기록 — 그 사이 다른 경로가 해소했으면(경합) 해소된 것으로 본다, 그 외 DB 오류는 불명 유지

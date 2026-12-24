@@ -10,7 +10,7 @@ import com.kista.tradingcore.calendar.domain.model.MarketSessionTimes;
 import com.kista.tradingcore.support.TradingFixtures;
 import com.kista.tradingcore.trading.application.port.output.HeartbeatPort;
 import com.kista.tradingcore.trading.application.port.output.StrategyPort;
-import com.kista.tradingcore.trading.application.port.output.TradingBatchRunPort;
+import com.kista.tradingcore.trading.adapter.out.persistence.TradingBatchRunStore;
 import com.kista.tradingcore.trading.application.port.output.TradingErrorReportPort;
 import com.kista.tradingcore.trading.application.port.output.TradingUserProfilePort;
 import com.kista.tradingcore.trading.application.service.TradingExecutionFacade;
@@ -128,7 +128,7 @@ class TradingBatchSchedulerTest {
     @Mock HeartbeatPort heartbeat;
     @Mock TradingErrorReportPort errors;
     @Mock MarketCalendarPort calendar;
-    @Mock TradingBatchRunPort batchRunPort;
+    @Mock TradingBatchRunStore batchRunStore;
     @Mock TaskScheduler taskScheduler;
 
     private final Map<LocalDate, MarketSessionTimes> sessions = new HashMap<>();
@@ -157,10 +157,10 @@ class TradingBatchSchedulerTest {
         sessions.put(WED, new MarketSessionTimes(kst(TUE, 22, 30), kst(WED, 5, 0)));
         // SchedulerJobRunner는 실제 인스턴스 — 실행 골격(인터럽트·예외 처리)까지 검증
         scheduler = new TradingBatchScheduler(useCase, strategyPort, userProfilePort, locks, contextFactory, new SchedulerJobRunner(events),
-                heartbeat, errors, clock, calendar, batchRunPort, taskScheduler, new TradingBatchSerialExecutor(), environment);
+                heartbeat, errors, clock, calendar, batchRunStore, taskScheduler, new TradingBatchSerialExecutor(), environment);
         lenient().when(userProfilePort.findActiveUserIds()).thenReturn(ACTIVE_USER_IDS);
         lenient().when(calendar.findSession(any())).thenAnswer(inv -> Optional.ofNullable(sessions.get(inv.<LocalDate>getArgument(0))));
-        lenient().when(batchRunPort.findPhase(any(), any())).thenAnswer(inv -> Optional.ofNullable(phases.get(new PhaseKey(inv.getArgument(0), inv.getArgument(1)))));
+        lenient().when(batchRunStore.findPhase(any(), any())).thenAnswer(inv -> Optional.ofNullable(phases.get(new PhaseKey(inv.getArgument(0), inv.getArgument(1)))));
         lenient().doAnswer(inv -> {
             ScheduledFuture<?> future = mock(ScheduledFuture.class);
             bookings.add(new Booking(inv.getArgument(1), inv.getArgument(0), future));
@@ -866,7 +866,7 @@ class TradingBatchSchedulerTest {
     @Test
     void recover_reportReservationFails_stillReports() throws InterruptedException {
         phase(TradingBatchJob.OPEN, TUE, DONE);
-        when(batchRunPort.findPhase(TradingBatchJob.CLOSE, TUE)).thenReturn(Optional.of(PLACED))
+        when(batchRunStore.findPhase(TradingBatchJob.CLOSE, TUE)).thenReturn(Optional.of(PLACED))
                 .thenThrow(new IllegalStateException("DB 오류")).thenReturn(Optional.of(PLACED));
 
         recoverAt(kst(TUE, 10, 0));
@@ -880,7 +880,7 @@ class TradingBatchSchedulerTest {
     void recover_closeWindowOpensWhileReserving_resumesPlacement() throws InterruptedException {
         phase(TradingBatchJob.OPEN, TUE, DONE);
         clock.now = ORDER_AT.minusSeconds(61);
-        when(batchRunPort.findPhase(TradingBatchJob.CLOSE, TUE)).thenAnswer(_ -> {
+        when(batchRunStore.findPhase(TradingBatchJob.CLOSE, TUE)).thenAnswer(_ -> {
             Optional<TradingBatchPhase> phase = Optional.of(STARTED);
             clock.now = clock.now.plusMillis(600);
             return phase;
@@ -1048,7 +1048,7 @@ class TradingBatchSchedulerTest {
     void reconcile_unreportedPastDays_reportsOldestFirstForThoseStrategiesOnly() throws InterruptedException {
         Strategy missing = aStrategy().build();
         Strategy healthy = aStrategy().build();
-        when(batchRunPort.findUnreportedBefore(WED)).thenReturn(List.of(new UnreportedDay(missing.id(), MON), new UnreportedDay(missing.id(), TUE)));
+        when(batchRunStore.findUnreportedBefore(WED)).thenReturn(List.of(new UnreportedDay(missing.id(), MON), new UnreportedDay(missing.id(), TUE)));
         when(strategyPort.findAllActive(ACTIVE_USER_IDS)).thenReturn(List.of(missing, healthy));
 
         reconcileAt(kst(WED, 0, 5), DONE);

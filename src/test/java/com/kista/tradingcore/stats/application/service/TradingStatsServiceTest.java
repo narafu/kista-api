@@ -13,7 +13,6 @@ import com.kista.tradingcore.account.application.port.output.AccountPort;
 import com.kista.tradingcore.trading.application.port.output.StrategyPort;
 import com.kista.tradingcore.trading.application.port.output.StrategyCyclePort;
 import com.kista.tradingcore.trading.application.port.output.CyclePositionPort;
-import com.kista.tradingcore.trading.application.port.output.CycleCapitalEventPort;
 import com.kista.tradingcore.trading.domain.model.CycleCapitalEvent;
 import org.junit.jupiter.api.BeforeEach;
 import com.kista.tradingcore.trading.application.event.TradingReportReadyEvent;
@@ -57,12 +56,11 @@ class TradingStatsServiceTest {
     @Mock StrategyPort strategyPort;
     @Mock StrategyCyclePort strategyCyclePort;
     @Mock CyclePositionPort cyclePositionPort;
-    @Mock CycleCapitalEventPort cycleCapitalEventPort;
     TradingStatsService statsService;
 
     @BeforeEach
     void setUp() {
-        statsService = new TradingStatsService(accountPort, strategyPort, strategyCyclePort, cyclePositionPort, cycleCapitalEventPort, FixedClockTestConfig.FIXED);
+        statsService = new TradingStatsService(accountPort, strategyPort, strategyCyclePort, cyclePositionPort, FixedClockTestConfig.FIXED);
     }
 
     private static final UUID USER_ID = UUID.randomUUID();
@@ -967,7 +965,7 @@ class TradingStatsServiceTest {
                 position(UUID.randomUUID(), active.id(), "10000", null, null, 0, "2026-06-01T03:00:00Z"),
                 position(p2, active.id(), "15000", null, null, 0, "2026-06-10T03:00:00Z")));
         // 06-20 KST에 +5,000 추가 — P2는 현재값(15,000)이라 원본 10,000으로 되돌려야 한다
-        when(cycleCapitalEventPort.findByCycleIds(any())).thenReturn(List.of(
+        when(strategyCyclePort.findCapitalEvents(any())).thenReturn(List.of(
                 injectEvent(active.id(), p2, "5000", "2026-06-20T03:00:00Z")));
 
         List<EquityPoint> points = statsService.getEquityCurve(USER_ID, Currency.USD, null, null, LocalDate.parse("2026-06-30")).points();
@@ -991,7 +989,7 @@ class TradingStatsServiceTest {
         // 단일 행이 시드 수정으로 현재값(1,500)이 됐다
         when(cyclePositionPort.findByCycleIdsAndRange(any(), any(), any())).thenReturn(List.of(
                 position(row, active.id(), "1500", null, null, 0, "2026-01-01T03:00:00Z")));
-        when(cycleCapitalEventPort.findByCycleIds(any())).thenReturn(List.of(
+        when(strategyCyclePort.findCapitalEvents(any())).thenReturn(List.of(
                 new CycleCapitalEvent(UUID.randomUUID(), active.id(), row, CycleCapitalEvent.Kind.RESET,
                         new BigDecimal("500"), BigDecimal.ZERO, new BigDecimal("500"),
                         Instant.parse("2026-01-03T03:00:00Z"))));
@@ -1022,7 +1020,7 @@ class TradingStatsServiceTest {
         when(cyclePositionPort.findByCycleIdsAndRange(any(), any(), any())).thenReturn(List.of(
                 position(UUID.randomUUID(), c1.id(), "11000", null, null, 0, "2026-06-05T03:00:00Z"),
                 position(row, c2.id(), "13000", null, null, 0, "2026-06-10T03:00:00Z")));
-        when(cycleCapitalEventPort.findByCycleIds(any())).thenReturn(List.of(
+        when(strategyCyclePort.findCapitalEvents(any())).thenReturn(List.of(
                 injectEvent(c2.id(), row, "2000", "2026-06-20T03:00:00Z")));
 
         List<EquityPoint> points = statsService.getEquityCurve(USER_ID, Currency.USD, null, null, LocalDate.parse("2026-06-30")).points();

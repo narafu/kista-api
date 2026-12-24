@@ -1,5 +1,7 @@
 package com.kista.tradingcore.trading.application.service;
 
+import com.kista.tradingcore.trading.adapter.out.persistence.StrategyCycleStore;
+import com.kista.tradingcore.trading.adapter.out.persistence.TradingBatchRunStore;
 import com.kista.shared.kernel.StrategyDefaults;
 import com.kista.tradingcore.privacy.domain.model.PrivacyTradeBase;
 import com.kista.tradingcore.trading.domain.model.*;
@@ -24,10 +26,10 @@ class CyclePositionPersistor {
     private final CyclePositionPort cyclePositionPort;                          // 포지션 스냅샷 저장소
     private final CyclePositionInfiniteDetailPort cyclePositionInfiniteDetailPort; // INFINITE 리버스모드 상세
     private final StrategyInfiniteDetailPort strategyInfiniteDetailPort;        // 전략 버전별 divisionCount 조회
-    private final StrategyCyclePort strategyCyclePort;                          // 사이클 종료 기록
+    private final StrategyCycleStore strategyCycleStore;                          // 사이클 종료 기록
     private final CycleRotationService cycleRotationService;                    // 사이클 종료 후 재시작 정책 실행
     private final VrCycleRolloverService vrCycleRolloverService;                // VR N주 롤오버
-    private final TradingBatchRunPort batchRunPort;                             // 전략별 당일 리포트 완료 마커 (재개 시 중복 리포트 방지)
+    private final TradingBatchRunStore batchRunStore;                             // 전략별 당일 리포트 완료 마커 (재개 시 중복 리포트 방지)
     private final TransactionOperations transactionOperations;                  // 포지션·상세·리포트 마커 원자 커밋
 
     // execute() 종료 시 포지션 1건 적재, holdings==0이면 사이클 rotation 정책 처리
@@ -60,9 +62,9 @@ class CyclePositionPersistor {
             // 사이클 종료 기록(DB 쓰기만) — 마커와 같은 트랜잭션: 마커만 커밋되고 종료가 빠지면 재개가 건너뛰어 사이클이 영영 안 닫힌다
             // 종료금액=청산 후 통합주문가능금액, 종료일자=KST 매매일
             if (cycleEnds) {
-                strategyCyclePort.markEnded(currentCycle.id(), balance.deposit(), today);
+                strategyCycleStore.markEnded(currentCycle.id(), balance.deposit(), today);
             }
-            batchRunPort.markReported(today, strategy.id());
+            batchRunStore.markReported(today, strategy.id());
         });
         log.info("[strategyId={}] 사이클 포지션 저장 완료 (isReverseMode={})", strategy.id(), reverseMode);
 

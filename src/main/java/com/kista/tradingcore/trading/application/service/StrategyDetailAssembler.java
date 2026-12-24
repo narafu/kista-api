@@ -3,7 +3,7 @@ package com.kista.tradingcore.trading.application.service;
 import com.kista.shared.kernel.Currency;
 import com.kista.shared.kernel.StrategyType;
 import com.kista.tradingcore.trading.application.port.output.CyclePositionPort;
-import com.kista.tradingcore.trading.application.port.output.StrategyCyclePort;
+import com.kista.tradingcore.trading.adapter.out.persistence.StrategyCycleStore;
 import com.kista.tradingcore.trading.application.port.output.StrategyVersionPort;
 import com.kista.tradingcore.trading.application.service.kind.DetailRequest;
 import com.kista.tradingcore.trading.application.service.kind.StrategyKinds;
@@ -31,7 +31,7 @@ import java.util.stream.Collectors;
 class StrategyDetailAssembler {
 
     private final StrategyVersionPort strategyVersionPort;
-    private final StrategyCyclePort strategyCyclePort;
+    private final StrategyCycleStore strategyCycleStore;
     private final CyclePositionPort cyclePositionPort;
     private final StrategyKinds kinds; // 종류별 상세 조회
 
@@ -44,7 +44,7 @@ class StrategyDetailAssembler {
     List<StrategyDetail> toDetails(List<Strategy> strategies, Map<UUID, Currency> currencyByAccountId) {
         if (strategies.isEmpty()) return List.of();
         List<UUID> strategyIds = strategies.stream().map(Strategy::id).toList();
-        Map<UUID, StrategyCycle> latestCycles = strategyCyclePort.findLatestByStrategyIds(strategyIds);
+        Map<UUID, StrategyCycle> latestCycles = strategyCycleStore.findLatestByStrategyIds(strategyIds);
         Map<UUID, CyclePosition> latestPositions = cyclePositionPort.findLatestByCycleIds(
                 latestCycles.values().stream().map(StrategyCycle::id).toList());
         Map<UUID, StrategyVersion> activeVersions = strategyVersionPort.findActiveByStrategyIds(strategyIds);

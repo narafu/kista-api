@@ -37,10 +37,9 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 // 주문은 사이클이 아니라 계좌 기준 조회라 삭제 전략의 행도 그대로 나온다 — 현재 동작을 그대로 고정한다(아래 pin 테스트)
 @Import({
         StrategyPersistenceAdapter.class,
-        StrategyCyclePersistenceAdapter.class,
+        StrategyCycleStore.class,
         CyclePositionPersistenceAdapter.class,
-        CycleCapitalEventPersistenceAdapter.class,
-        OrderPersistenceAdapter.class
+        OrderStore.class
 })
 @Execution(ExecutionMode.SAME_THREAD)
 class DeletedStrategyVisibilityDbTest extends DataJpaTestBase {
@@ -51,10 +50,9 @@ class DeletedStrategyVisibilityDbTest extends DataJpaTestBase {
     @Autowired JdbcTemplate jdbc;
     @Autowired EntityManager em;
     @Autowired StrategyPersistenceAdapter strategyAdapter;
-    @Autowired StrategyCyclePersistenceAdapter cycleAdapter;
+    @Autowired StrategyCycleStore cycleAdapter;
     @Autowired CyclePositionPersistenceAdapter positionAdapter;
-    @Autowired CycleCapitalEventPersistenceAdapter capitalEventAdapter;
-    @Autowired OrderPersistenceAdapter orderAdapter;
+    @Autowired OrderStore orderAdapter;
 
     private UUID userId;
     private UUID accountId;
@@ -199,7 +197,7 @@ class DeletedStrategyVisibilityDbTest extends DataJpaTestBase {
                 new StrategyCyclePageQuery(userId, null, null, null, null, null, null, 50))
                 .stream().map(StrategyCycle::id).toList());
 
-        List<CycleCapitalEvent> result = capitalEventAdapter.findByCycleIds(cycleIds);
+        List<CycleCapitalEvent> result = cycleAdapter.findCapitalEvents(cycleIds);
 
         assertThat(result).extracting(CycleCapitalEvent::strategyCycleId).containsExactly(live.cycleId());
     }
@@ -207,7 +205,7 @@ class DeletedStrategyVisibilityDbTest extends DataJpaTestBase {
     @Test
     void capitalEvents_findByCycleIds_hasNoDeletionFilterOfItsOwn() {
         // pin: 이 테이블은 삭제 컬럼이 없고 쿼리도 사이클 id만 본다 — 삭제된 전략의 사이클 id를 주면 이벤트가 그대로 나온다
-        List<CycleCapitalEvent> result = capitalEventAdapter.findByCycleIds(
+        List<CycleCapitalEvent> result = cycleAdapter.findCapitalEvents(
                 Set.of(live.cycleId(), deleted1.cycleId(), deleted2.cycleId()));
 
         assertThat(result).extracting(CycleCapitalEvent::strategyCycleId)

@@ -43,7 +43,7 @@ import java.util.Set;
 @Import({
         StrategyPersistenceAdapter.class,
         StrategyVersionPersistenceAdapter.class,
-        StrategyCyclePersistenceAdapter.class,
+        StrategyCycleStore.class,
         CyclePositionPersistenceAdapter.class,
         CyclePositionInfiniteDetailPersistenceAdapter.class
 })
@@ -57,7 +57,7 @@ class CyclePositionPersistenceAdapterTest extends DataJpaTestBase {
     @Autowired EntityManager entityManager;
     @Autowired StrategyPersistenceAdapter strategyAdapter;
     @Autowired StrategyVersionPersistenceAdapter strategyVersionAdapter;
-    @Autowired StrategyCyclePersistenceAdapter strategyCycleAdapter;
+    @Autowired StrategyCycleStore strategyCycleAdapter;
     @Autowired CyclePositionPersistenceAdapter cyclePositionAdapter;
     @Autowired CyclePositionInfiniteDetailPersistenceAdapter cyclePositionInfiniteDetailAdapter;
 
@@ -404,7 +404,7 @@ class CyclePositionPersistenceAdapterTest extends DataJpaTestBase {
 
     // ===== findByUserAndRange — raw JDBC로 FK 체인·created_at·루트 deleted_at을 직접 통제 =====
     // createdAt은 JPA auditing(@CreatedDate) 대상이라 어댑터 경유로는 값을 지정할 수 없어
-    // OrderPersistenceAdapterDbTest와 동일하게 raw INSERT로 우회한다.
+    // OrderStoreDbTest와 동일하게 raw INSERT로 우회한다.
 
     private UUID insertUserAndAccount(boolean deletedAccount) {
         UUID uId = UUID.randomUUID();

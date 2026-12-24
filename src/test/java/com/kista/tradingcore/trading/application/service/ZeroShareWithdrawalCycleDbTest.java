@@ -1,5 +1,8 @@
 package com.kista.tradingcore.trading.application.service;
 
+import com.kista.tradingcore.trading.adapter.out.persistence.StrategyCycleStore;
+import com.kista.tradingcore.trading.adapter.out.persistence.TradingBatchRunStore;
+import com.kista.tradingcore.trading.adapter.out.persistence.OrderStore;
 import com.kista.shared.kernel.StrategyType;
 import com.kista.shared.support.DataJpaTestBase;
 import com.kista.shared.support.FixedClockTestConfig;
@@ -43,7 +46,9 @@ import java.util.UUID;
 import static com.kista.tradingcore.support.TradingFixtures.aStrategy;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
@@ -61,8 +66,8 @@ class ZeroShareWithdrawalCycleDbTest extends DataJpaTestBase {
     @ComponentScan(basePackages = "com.kista.tradingcore.trading.adapter.out.persistence", useDefaultFilters = false,
             includeFilters = @ComponentScan.Filter(type = FilterType.REGEX, pattern = {
                     ".*\\.CyclePositionPersistenceAdapter", ".*\\.CyclePositionInfiniteDetailPersistenceAdapter",
-                    ".*\\.TradingBatchRunPersistenceAdapter", ".*\\.StrategyPersistenceAdapter",
-                    ".*\\.StrategyCyclePersistenceAdapter"}))
+                    ".*\\.TradingBatchRunStore", ".*\\.StrategyPersistenceAdapter",
+                    ".*\\.StrategyCycleStore"}))
     static class AdaptersConfig {
     }
 
@@ -74,8 +79,8 @@ class ZeroShareWithdrawalCycleDbTest extends DataJpaTestBase {
     @Autowired PlatformTransactionManager txManager;
     @Autowired CyclePositionPort cyclePositionPort;
     @Autowired CyclePositionInfiniteDetailPort detailPort;
-    @Autowired TradingBatchRunPort batchRunPort;
-    @Autowired StrategyCyclePort strategyCyclePort;
+    @Autowired TradingBatchRunStore batchRunStore;
+    @Autowired StrategyCycleStore strategyCycleStore;
     @Autowired StrategyPort strategyPort;
 
     private final UUID userId = UUID.randomUUID();
@@ -160,25 +165,24 @@ class ZeroShareWithdrawalCycleDbTest extends DataJpaTestBase {
 
     // 실제 인출 서비스 — DB 포트는 실 어댑터, 주문·시세·달력·이벤트는 빈 목(체결 전 주문 없음, 리포트 창 밖)
     private CapitalLedgerService ledgerService() {
-        return ledgerService(mock(CycleCapitalEventPort.class));
+        return ledgerService(strategyCycleStore);
     }
 
-    private CapitalLedgerService ledgerService(CycleCapitalEventPort cycleCapitalEventPort) {
+    private CapitalLedgerService ledgerService(StrategyCycleStore strategyCycleStore) {
         AccountPort accountPort = mock(AccountPort.class);
         when(accountPort.requireOwnedAccount(accountId, userId)).thenReturn(TradingFixtures.stockAccount(accountId, userId));
-        OrderPort orderPort = mock(OrderPort.class);
-        return new CapitalLedgerService(strategyPort, accountPort, strategyCyclePort, cyclePositionPort, orderPort, batchRunPort,
-                new StrategyLedgerBudget(cyclePositionPort, orderPort, batchRunPort, strategies()),
+        OrderStore orderStore = mock(OrderStore.class);
+        return new CapitalLedgerService(strategyPort, accountPort, strategyCycleStore, cyclePositionPort, orderStore, batchRunStore,
+                new StrategyLedgerBudget(cyclePositionPort, orderStore, batchRunStore, strategies()),
                 mock(MarketCalendarPort.class), FixedClockTestConfig.FIXED, mock(ApplicationEventPublisher.class),
-                cycleCapitalEventPort,
                 TestCycleOrderComputers.kinds(cyclePositionPort, detailPort, mock(StrategyInfiniteDetailPort.class),
-                        mock(StrategyCycleVrPort.class), mock(StrategyVrDetailPort.class), orderPort, mock(MarketDataClient.class),
-                        mock(MarketCalendarPort.class), mock(CycleCapitalEventPort.class)));
+                        mock(StrategyCycleStore.class), mock(StrategyVrDetailPort.class), orderStore, mock(MarketDataClient.class),
+                        mock(MarketCalendarPort.class)));
     }
 
     private CyclePositionPersistor persistor(CycleRotationService rotation) {
         return new CyclePositionPersistor(cyclePositionPort, detailPort, mock(StrategyInfiniteDetailPort.class),
-                strategyCyclePort, rotation, mock(VrCycleRolloverService.class), batchRunPort,
+                strategyCycleStore, rotation, mock(VrCycleRolloverService.class), batchRunStore,
                 new TransactionTemplate(txManager));
     }
 
@@ -188,7 +192,7 @@ class ZeroShareWithdrawalCycleDbTest extends DataJpaTestBase {
 
     private BatchContext ctx(StrategyType type) {
         Strategy strategy = aStrategy().id(strategyId).accountId(accountId).type(type).build();
-        StrategyCycle cycle = strategyCyclePort.requireLatestByStrategyId(strategyId);
+        StrategyCycle cycle = strategyCycleStore.requireLatestByStrategyId(strategyId);
         return new BatchContext(strategy, cycle, TradingFixtures.tradingAccount(accountId, userId),
                 TradingFixtures.tradingUserProfile(userId));
     }
@@ -222,7 +226,7 @@ class ZeroShareWithdrawalCycleDbTest extends DataJpaTestBase {
         seed(StrategyType.INFINITE);
 
         new TransactionTemplate(txManager).executeWithoutResult(s ->
-                ledgerService(mock(CycleCapitalEventPort.class)).withdraw(strategyId, userId, new WithdrawCapitalCommand(null, 10), null));
+                ledgerService().withdraw(strategyId, userId, new WithdrawCapitalCommand(null, 10), null));
 
         // 기대값은 deploy/1230-am(저장 순서 변경 전)에서 같은 시드·같은 인출로 뽑은 덤프
         assertThat(dumpStoredRows()).isEqualTo(EXPECTED_AFTER_ZERO_SHARE_WITHDRAWAL);
@@ -233,11 +237,11 @@ class ZeroShareWithdrawalCycleDbTest extends DataJpaTestBase {
     void zeroShareWithdrawal_infinite_rollsBackReverseModeRelease_whenLaterStepFails() {
         seed(StrategyType.INFINITE);
         String before = dumpStoredRows();
-        CycleCapitalEventPort failingEventPort = mock(CycleCapitalEventPort.class);
-        when(failingEventPort.save(any())).thenThrow(new IllegalStateException("이력 저장 실패"));
+        StrategyCycleStore failingEventStore = spy(strategyCycleStore);
+        doThrow(new IllegalStateException("이력 저장 실패")).when(failingEventStore).saveCapitalEvent(any());
 
         org.assertj.core.api.Assertions.assertThatThrownBy(() -> new TransactionTemplate(txManager).executeWithoutResult(s ->
-                        ledgerService(failingEventPort).withdraw(strategyId, userId, new WithdrawCapitalCommand(null, 10), null)))
+                        ledgerService(failingEventStore).withdraw(strategyId, userId, new WithdrawCapitalCommand(null, 10), null)))
                 .isInstanceOf(IllegalStateException.class);
 
         assertThat(dumpStoredRows()).isEqualTo(before);

@@ -9,7 +9,7 @@ import com.kista.tradingcore.calendar.application.port.output.MarketCalendarPort
 import com.kista.tradingcore.calendar.domain.model.MarketSessionTimes;
 import com.kista.tradingcore.trading.application.port.output.HeartbeatPort;
 import com.kista.tradingcore.trading.application.port.output.StrategyPort;
-import com.kista.tradingcore.trading.application.port.output.TradingBatchRunPort;
+import com.kista.tradingcore.trading.adapter.out.persistence.TradingBatchRunStore;
 import com.kista.tradingcore.trading.application.port.output.TradingErrorReportPort;
 import com.kista.tradingcore.trading.application.port.output.TradingUserProfilePort;
 import com.kista.tradingcore.trading.application.service.TradingExecutionFacade;
@@ -74,7 +74,7 @@ public class TradingBatchScheduler {
     private final TradingErrorReportPort errorReportPort; // 재개·누락·수동 실행 거부 관리자 알림
     private final Clock clock; // 현재 시각 기준 — 테스트에서 Clock.fixed 주입
     private final MarketCalendarPort marketCalendarPort;
-    private final TradingBatchRunPort batchRunPort;
+    private final TradingBatchRunStore batchRunStore;
     private final TaskScheduler taskScheduler;
     private final TradingBatchSerialExecutor serialExecutor;
     private final Environment environment; // local 프로파일에서 기동 재개를 끈다
@@ -470,7 +470,7 @@ public class TradingBatchScheduler {
     private void alertUnreportedPastDay(LocalDate tradeDate) {
         try {
             if (cutoffAlerted.contains(tradeDate)) return;
-            TradingBatchPhase phase = batchRunPort.findPhase(TradingBatchJob.CLOSE, tradeDate).orElse(null);
+            TradingBatchPhase phase = batchRunStore.findPhase(TradingBatchJob.CLOSE, tradeDate).orElse(null);
             if (phase == null || phase == TradingBatchPhase.DONE) return; // 휴장일·배치가 돌지 않은 날은 행이 없다
             cutoffAlerted.add(tradeDate);
             alert("[마감 리포트 미반영] " + tradeDate + " 마감 리포트가 끝나지 않은 채 거래일이 지났습니다 — 접수 주문이 있는 전략은 매시 정각 5분에 자동으로 다시 리포트하고, 끝날 때까지 주문과 투자금 변경을 막습니다. 접수 결과 불명 주문은 증권사 확인 후 정정이 필요합니다");
@@ -482,7 +482,7 @@ public class TradingBatchScheduler {
     // 끝나지 않은 마감 리포트 재시도 — 오늘 몫(DONE 아님: 확정 종가 보류·전략별 실패·접수 중단)과 지난 거래일 미리포트를 다음 배치 전에 원장에 반영하려고 매시 한 번 예약한다
     private synchronized void retryDeferredReport(LocalDate today) {
         try {
-            if (!isReportUnfinished(today) && batchRunPort.findUnreportedBefore(today).isEmpty()) return;
+            if (!isReportUnfinished(today) && batchRunStore.findUnreportedBefore(today).isEmpty()) return;
             if (reportRetry != null && !reportRetry.isDone()) return;
             log.info("끝나지 않은 마감 리포트 재시도 예약 — 기준일 {}", today);
             scheduleReportRetry(today, clock.instant());
@@ -494,7 +494,7 @@ public class TradingBatchScheduler {
     private boolean isReportUnfinished(LocalDate today) {
         var session = marketCalendarPort.findSession(today);
         return session.isPresent() && !clock.instant().isBefore(session.get().closeAt().plus(REPORT_RETRY_AFTER))
-                && batchRunPort.findPhase(TradingBatchJob.CLOSE, today).orElse(null) != TradingBatchPhase.DONE;
+                && batchRunStore.findPhase(TradingBatchJob.CLOSE, today).orElse(null) != TradingBatchPhase.DONE;
     }
 
     // 재시도는 락을 인수하지 않는다(takeOver 금지) — 다른 실행이 락을 쥐고 있으면 다음 매시 보정이 다시 시도하므로 알림 없이 넘긴다
@@ -553,7 +553,7 @@ public class TradingBatchScheduler {
     // 그날의 배치 단계는 보지 않는다(전략별 실패로 DONE이 남았거나 마감 접수 전에 끊긴 날도 대상).
     // 넘긴 전략만 끝나도 그날은 DONE이 된다 — 지난 날은 단계가 아니라 주문·마커로 판정하므로, 결과 불명 주문은 번호를 정정하면 다시 잡힌다
     private void reportUnreportedPastDays(LocalDate tradeDate) throws InterruptedException {
-        Map<LocalDate, Set<UUID>> strategyIdsByDay = batchRunPort.findUnreportedBefore(tradeDate).stream()
+        Map<LocalDate, Set<UUID>> strategyIdsByDay = batchRunStore.findUnreportedBefore(tradeDate).stream()
                 .collect(Collectors.groupingBy(UnreportedDay::tradeDate, TreeMap::new,
                         Collectors.mapping(UnreportedDay::strategyId, Collectors.toSet())));
         for (var day : strategyIdsByDay.entrySet()) {
@@ -585,7 +585,7 @@ public class TradingBatchScheduler {
     }
 
     private boolean isDone(TradingBatchJob job, LocalDate tradeDate) {
-        return batchRunPort.findPhase(job, tradeDate).orElse(null) == TradingBatchPhase.DONE;
+        return batchRunStore.findPhase(job, tradeDate).orElse(null) == TradingBatchPhase.DONE;
     }
 
     // ── 공용 ──
@@ -611,7 +611,7 @@ public class TradingBatchScheduler {
     }
 
     private Optional<TradingBatchPhase> findPhase(TradingBatchStep step) {
-        return batchRunPort.findPhase(step.kind().job(), step.tradeDate());
+        return batchRunStore.findPhase(step.kind().job(), step.tradeDate());
     }
 
     // 알림·로그에 쓰는 단계 이름

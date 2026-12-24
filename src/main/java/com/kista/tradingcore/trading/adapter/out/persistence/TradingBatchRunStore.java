@@ -1,6 +1,5 @@
 package com.kista.tradingcore.trading.adapter.out.persistence;
 
-import com.kista.tradingcore.trading.application.port.output.TradingBatchRunPort;
 import com.kista.tradingcore.trading.domain.model.Order;
 import com.kista.tradingcore.trading.domain.model.TradingBatchJob;
 import com.kista.tradingcore.trading.domain.model.TradingBatchPhase;
@@ -22,12 +21,12 @@ import java.util.UUID;
 @Slf4j
 @Component
 @RequiredArgsConstructor
-class TradingBatchRunPersistenceAdapter implements TradingBatchRunPort {
+public class TradingBatchRunStore {
 
     private final JdbcTemplate jdbcTemplate;
     private final Clock clock; // 현재 시각 기준 — 테스트에서 고정 Clock 주입
 
-    @Override
+    // (job, 거래일) 마지막 기록 단계 — 실행 이력 없으면 empty
     public Optional<TradingBatchPhase> findPhase(TradingBatchJob job, LocalDate tradeDate) {
         return jdbcTemplate.queryForList(
                         "SELECT phase FROM trading.trading_batch_run WHERE job_name = ? AND trade_date = ?",
@@ -35,7 +34,7 @@ class TradingBatchRunPersistenceAdapter implements TradingBatchRunPort {
                 .stream().findFirst().map(TradingBatchPhase::valueOf);
     }
 
-    @Override
+    // 단계 upsert
     public void recordPhase(TradingBatchJob job, LocalDate tradeDate, TradingBatchPhase phase) {
         jdbcTemplate.update("""
                 INSERT INTO trading.trading_batch_run (job_name, trade_date, phase, updated_at)
@@ -46,14 +45,14 @@ class TradingBatchRunPersistenceAdapter implements TradingBatchRunPort {
                 """, job.lockName(), tradeDate, phase.name(), Timestamp.from(Instant.now(clock))); // 갱신 시각은 Clock 기준
     }
 
-    @Override
+    // 전략의 당일 리포트(cycle_position 저장) 완료 여부
     public boolean isReported(LocalDate tradeDate, UUID strategyId) {
         return Boolean.TRUE.equals(jdbcTemplate.queryForObject(
                 "SELECT EXISTS (SELECT 1 FROM trading.trading_batch_report WHERE trade_date = ? AND strategy_id = ?)",
                 Boolean.class, tradeDate, strategyId));
     }
 
-    @Override
+    // 리포트 완료 마커 기록 — 중복 호출 무해
     public void markReported(LocalDate tradeDate, UUID strategyId) {
         jdbcTemplate.update("""
                 INSERT INTO trading.trading_batch_report (trade_date, strategy_id)
@@ -63,7 +62,8 @@ class TradingBatchRunPersistenceAdapter implements TradingBatchRunPort {
     }
 
     // 하한은 첫 리포트 마커 날짜 — 마커 도입 전 거래일은 마커가 없어도 리포트된 날이라 제외한다
-    @Override
+    // tradeDate보다 앞선 미리포트 거래일(오래된 순) — "지난 거래일 체결이 원장에 있는가" 판정의 단일 출처.
+    // 진행 중 사이클의 증권사 접수 주문만 보고, 주문 상태(PLACED·FILLED)와 배치 단계(CLOSE DONE)는 보지 않는다
     public List<UnreportedDay> findUnreportedBefore(LocalDate tradeDate) {
         return jdbcTemplate.query("""
                 SELECT DISTINCT c.strategy_id, o.trade_date
@@ -81,14 +81,15 @@ class TradingBatchRunPersistenceAdapter implements TradingBatchRunPort {
                 tradeDate, Order.UNKNOWN_LEG);
     }
 
-    @Override
+    // 그 전략에 tradeDate보다 앞선 미리포트 거래일이 있는지
     public boolean hasUnreportedBefore(LocalDate tradeDate, UUID strategyId) {
         return findUnreportedBefore(tradeDate).stream().anyMatch(day -> day.strategyId().equals(strategyId));
     }
 
     // 마커는 나눠 지우지 않고 한 문장으로 지운다 — findUnreportedBefore의 하한이 MIN(trade_date)라, 일부만 지워진 순간을
     // 배치가 읽으면 리포트가 끝난 날이 미리포트로 보여 그 전략의 주문이 막힌다
-    @Override
+    // before보다 앞선 거래일의 단계 기록과 리포트 마커를 지운다 — 반환: 지운 행 수.
+    // 오늘보다 앞선 미리포트 거래일이 남아 있으면 마커는 지우지 않는다(지우면 findUnreportedBefore가 그날을 놓친다)
     public int deleteBefore(LocalDate before) {
         int deleted = jdbcTemplate.update("DELETE FROM trading.trading_batch_run WHERE trade_date < ?", before);
         // before 이후의 미리포트도 본다 — 그날 마커가 하나도 없으면 앞 마커를 지웠을 때 하한이 그날을 넘어간다

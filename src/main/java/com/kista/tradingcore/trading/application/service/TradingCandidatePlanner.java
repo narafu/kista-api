@@ -18,8 +18,8 @@ import com.kista.shared.kernel.DcaSkipReason;
 import com.kista.shared.kernel.OrderDirection;
 import com.kista.shared.kernel.OrderTiming;
 import com.kista.tradingcore.trading.application.event.InsufficientBalanceEvent;
-import com.kista.tradingcore.trading.application.port.output.OrderPort;
-import com.kista.tradingcore.trading.application.port.output.StrategyCyclePort;
+import com.kista.tradingcore.trading.adapter.out.persistence.OrderStore;
+import com.kista.tradingcore.trading.adapter.out.persistence.StrategyCycleStore;
 import com.kista.tradingcore.trading.domain.model.BatchContext;
 import com.kista.tradingcore.trading.domain.model.Order;
 import com.kista.tradingcore.trading.domain.model.Strategy;
@@ -40,7 +40,7 @@ import java.util.stream.Collectors;
 @Slf4j
 class TradingCandidatePlanner {
 
-    private final OrderPort orderPort;
+    private final OrderStore orderStore;
     private final CycleOrderComputer orderComputer;
     private final TradingOrderPlanner orderPlanner;
     private final BuyOrderPriceCapper priceCapper;
@@ -53,7 +53,7 @@ class TradingCandidatePlanner {
     private final DcaPlanInputCollector dcaInputCollector;      // 회차 판정 전략(DCA) plan 입력 수집 — 부작용 없음
     private final DcaExecutionRecorder dcaExecutionRecorder;    // DCA 회차 이력·skip 알림 기록
     private final TradingParallelRunner parallelRunner;         // 계좌별 원장 판정+저장 병렬 실행
-    private final StrategyCyclePort strategyCyclePort;          // 사이클 행 잠금 — 투자금 인출·보정과 직렬화
+    private final StrategyCycleStore strategyCycleStore;          // 사이클 행 잠금 — 투자금 인출·보정과 직렬화
     private final TransactionOperations transactionOperations;  // 원장 판정~계획 저장을 한 트랜잭션으로
 
     // 슬롯별 후보 수집 결과: 전략별 잔고·전략 계산 상태
@@ -160,7 +160,7 @@ class TradingCandidatePlanner {
         AccountBalance balance = loadBalance(strategy, account);
         BigDecimal price = PriceSnapshot.currentOrNull(priceSnapshot);
         BigDecimal prevClosePrice = PriceSnapshot.prevCloseOrNull(priceSnapshot);
-        List<Order> existingOrders = orderPort.findPlannedOrPlacedByCycleAndDate(ctx.currentCycle().id(), tradeDate);
+        List<Order> existingOrders = orderStore.findPlannedOrPlacedByCycleAndDate(ctx.currentCycle().id(), tradeDate);
         CycleOrderStrategy<?> strategyHandler = cycleOrderStrategies.of(strategy.type());
         // 회차 판정 전략(DCA)은 규칙 입력을 수집해 plan()에 넘기고, 이력 없이 남은 당일 규칙 주문은 ORDERED로 복구 기록한다
         // 원장(balance)이 규칙 판정의 AVG_PRICE 평단·SELL 보유 상한 기준
@@ -279,7 +279,7 @@ class TradingCandidatePlanner {
     // referencePrices: leg → 판정 시점 주문 기준가(BUY=max(전일 종가, 현재가), SELL=전일 종가) — 캡가 역산 대신 후보에 실어 온 값
     private void recordDcaOrdered(BatchContext ctx, LocalDate tradeDate, Map<String, BigDecimal> referencePrices) throws InterruptedException {
         batchGuard.runSafely("DCA 회차 이력 기록", ctx, () -> {
-            orderPort.findPlannedOrPlacedByCycleAndDate(ctx.currentCycle().id(), tradeDate).stream()
+            orderStore.findPlannedOrPlacedByCycleAndDate(ctx.currentCycle().id(), tradeDate).stream()
                     .filter(order -> DcaRule.isDcaLeg(order.orderLeg()))
                     .forEach(order -> dcaExecutionRecorder.recordOrdered(ctx, tradeDate, DcaRule.ruleKeyOf(order.orderLeg()), order,
                             referencePrices.get(order.orderLeg())));
@@ -325,7 +325,7 @@ class TradingCandidatePlanner {
             // 후보 수집(락 밖) 이후 같은 사이클에 다른 경로가 저장한 슬롯은 제외 — 중복 주문 방지.
             // 전부 겹친 사이클은 이미 PLANNED가 있으므로 판정 없이 접수 대상(saved)에 넣는다
             Optional<List<PlannedOrder>> fresh = batchGuard.runSafely("기존 주문 재확인", ctx, () -> TradingOrderSlots.excludeSameSlots(
-                    slot.orders(), orderPort.findPlannedOrPlacedByCycleAndDate(ctx.currentCycle().id(), tradeDate)));
+                    slot.orders(), orderStore.findPlannedOrPlacedByCycleAndDate(ctx.currentCycle().id(), tradeDate)));
             if (fresh.isEmpty()) continue;
             if (fresh.get().isEmpty()) {
                 saved.add(ctx);
@@ -334,7 +334,7 @@ class TradingCandidatePlanner {
             Optional<BatchContext> savedCtx = batchGuard.runSafely("원장 판정·계획 주문 저장", ctx, () -> {
                 // 사이클 행을 잠그고 판정·저장한다 — 투자금 추가·수동 보정·롤오버가 같은 행을 잠가 서로의 결과를 보고 판정한다(순서는 계좌 락 → 사이클 행)
                 SlotFit result = transactionOperations.execute(_ -> {
-                    strategyCyclePort.lockForUpdate(ctx.currentCycle().id());
+                    strategyCycleStore.lockForUpdate(ctx.currentCycle().id());
                     requireCycleOpen(ctx);
                     return fitAndSave(slot, fresh.get(), tradeDate);
                 });
@@ -363,7 +363,7 @@ class TradingCandidatePlanner {
 
     // 배치 시작 뒤 수동 보정 청산 등으로 사이클이 끝났으면 저장하지 않는다 — 끝난 사이클의 주문은 리포트되지 않아 체결이 원장에서 빠진다
     private void requireCycleOpen(BatchContext ctx) {
-        StrategyCycle current = strategyCyclePort.requireLatestByStrategyId(ctx.strategy().id());
+        StrategyCycle current = strategyCycleStore.requireLatestByStrategyId(ctx.strategy().id());
         if (current.isEnded() || !current.id().equals(ctx.currentCycle().id())) {
             throw new IllegalStateException("주문을 계획하는 사이 사이클이 바뀌어 이번 주문을 내지 않습니다.");
         }

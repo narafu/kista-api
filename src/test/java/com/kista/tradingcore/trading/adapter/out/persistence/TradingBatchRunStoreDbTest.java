@@ -21,13 +21,13 @@ import java.util.UUID;
 import static org.assertj.core.api.Assertions.assertThat;
 
 // 체크포인트 upsert·마커 멱등 insert 실 DB 왕복 검증
-@Import(TradingBatchRunPersistenceAdapter.class)
+@Import(TradingBatchRunStore.class)
 @Execution(ExecutionMode.SAME_THREAD)
-class TradingBatchRunPersistenceAdapterDbTest extends DataJpaTestBase {
+class TradingBatchRunStoreDbTest extends DataJpaTestBase {
 
     private static final LocalDate DAY = LocalDate.of(2026, 10, 7);
 
-    @Autowired TradingBatchRunPersistenceAdapter adapter;
+    @Autowired TradingBatchRunStore adapter;
     @Autowired JdbcTemplate jdbcTemplate;
     @Autowired Clock clock;
 

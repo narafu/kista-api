@@ -16,7 +16,6 @@ import com.kista.tradingcore.account.application.port.output.AccountPort;
 import com.kista.tradingcore.trading.application.port.output.StrategyPort;
 import com.kista.tradingcore.trading.application.port.output.StrategyCyclePort;
 import com.kista.tradingcore.trading.application.port.output.CyclePositionPort;
-import com.kista.tradingcore.trading.application.port.output.CycleCapitalEventPort;
 import com.kista.tradingcore.trading.domain.model.CycleCapitalEvent;
 import com.kista.shared.kernel.Currency;
 import com.kista.tradingcore.trading.application.event.StrategyCapitalChangedEvent;
@@ -53,19 +52,17 @@ public class TradingStatsService {
 
     private final AccountPort accountPort;
     private final StrategyPort strategyPort;
-    private final StrategyCyclePort strategyCyclePort;
+    private final StrategyCyclePort strategyCyclePort; // 사이클 + 투자금 추가·인출 이력 — 과거 원금·자산·장부가 실현손익 복원용
     private final CyclePositionPort cyclePositionPort;
-    private final CycleCapitalEventPort cycleCapitalEventPort; // 투자금 추가·인출 이력 — 과거 원금·자산·장부가 실현손익 복원용
     private final Clock clock; // 현재 시각 기준 — 테스트에서 Clock.fixed 주입
     private final TtlResultCache statsResultCache; // summary/equity-curve 결과 캐시
 
     TradingStatsService(AccountPort accountPort, StrategyPort strategyPort, StrategyCyclePort strategyCyclePort,
-                        CyclePositionPort cyclePositionPort, CycleCapitalEventPort cycleCapitalEventPort, Clock clock) {
+                        CyclePositionPort cyclePositionPort, Clock clock) {
         this.accountPort = accountPort;
         this.strategyPort = strategyPort;
-        this.strategyCyclePort = strategyCyclePort;
         this.cyclePositionPort = cyclePositionPort;
-        this.cycleCapitalEventPort = cycleCapitalEventPort;
+        this.strategyCyclePort = strategyCyclePort;
         this.clock = clock;
         this.statsResultCache = new TtlResultCache(clock);
     }
@@ -211,8 +208,8 @@ public class TradingStatsService {
                 cycles.items().stream().map(StrategyCycle::strategyId).collect(Collectors.toSet()));
         Map<UUID, Currency> currencyByAccount = accountPort.findByUserId(userId).stream()
                 .collect(Collectors.toMap(Account::id, a -> a.broker().getCurrency()));
-        Map<UUID, List<CycleCapitalEvent>> eventsByCycle = cycleCapitalEventPort
-                .findByCycleIds(cycles.items().stream().map(StrategyCycle::id).toList()).stream()
+        Map<UUID, List<CycleCapitalEvent>> eventsByCycle = strategyCyclePort
+                .findCapitalEvents(cycles.items().stream().map(StrategyCycle::id).toList()).stream()
                 .collect(Collectors.groupingBy(CycleCapitalEvent::strategyCycleId));
         List<CycleView> views = cycles.items().stream().map(c -> {
             Strategy strategy = strategies.get(c.strategyId());
@@ -243,8 +240,8 @@ public class TradingStatsService {
                 .collect(Collectors.toMap(Strategy::id, Function.identity()));
         if (strategies.isEmpty()) return List.of();
         List<StrategyCycle> cycles = strategyCyclePort.findByStrategyIds(strategies.keySet());
-        Map<UUID, List<CycleCapitalEvent>> eventsByCycle = cycleCapitalEventPort
-                .findByCycleIds(cycles.stream().map(StrategyCycle::id).toList()).stream()
+        Map<UUID, List<CycleCapitalEvent>> eventsByCycle = strategyCyclePort
+                .findCapitalEvents(cycles.stream().map(StrategyCycle::id).toList()).stream()
                 .collect(Collectors.groupingBy(CycleCapitalEvent::strategyCycleId));
         return cycles.stream()
                 .map(c -> {

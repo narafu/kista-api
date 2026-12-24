@@ -6,7 +6,7 @@ import com.kista.tradingcore.trading.domain.model.StrategyCreationSettings;
 import com.kista.shared.kernel.StrategyType;
 import com.kista.tradingcore.trading.domain.model.TradingPolicySettings;
 import com.kista.tradingcore.trading.application.port.output.StrategyCreationPolicyPort;
-import com.kista.tradingcore.trading.application.port.output.TradingPolicySettingsPort;
+import com.kista.tradingcore.trading.adapter.out.persistence.policy.TradingPolicySettingsStore;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.modulith.NamedInterface;
@@ -25,17 +25,17 @@ import java.util.Optional;
 @Transactional
 public class TradingPolicyService implements BrokerEnabledPort, StrategyCreationPolicyPort {
 
-    private final TradingPolicySettingsPort settingsPort; // 정책 영속화 포트 (trading.trading_runtime_settings)
+    private final TradingPolicySettingsStore settingsStore; // 정책 영속화 포트 (trading.trading_runtime_settings)
 
     // 현재 정책 조회 (행이 없으면 기본값)
     @Transactional(readOnly = true)
     public TradingPolicySettings getPolicy() {
-        return settingsPort.load();
+        return settingsStore.load();
     }
 
     // 검증된 전체 정책으로 교체
     public TradingPolicySettings replacePolicy(TradingPolicySettings settings) {
-        TradingPolicySettings saved = settingsPort.save(settings);
+        TradingPolicySettings saved = settingsStore.save(settings);
         log.info("매매 런타임 정책 교체: brokers={}, strategies={}", saved.brokers(), enabledFlags(saved));
         return saved;
     }
@@ -43,13 +43,13 @@ public class TradingPolicyService implements BrokerEnabledPort, StrategyCreation
     @Override
     @Transactional(readOnly = true)
     public boolean enabled(Broker broker) {
-        return settingsPort.load().brokerEnabled(broker);
+        return settingsStore.load().brokerEnabled(broker);
     }
 
     @Override
     @Transactional(readOnly = true)
     public Optional<StrategyCreationSettings> find(StrategyType type) {
-        return Optional.ofNullable(settingsPort.load().strategy(type));
+        return Optional.ofNullable(settingsStore.load().strategy(type));
     }
 
     // 로그용 — 전략별 enabled만 요약
