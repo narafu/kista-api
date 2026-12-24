@@ -15,6 +15,7 @@ import java.time.OffsetDateTime;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.function.Supplier;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
@@ -42,7 +43,7 @@ class DbTokenCoordinatorTest {
     void obtain_whenIssuedTokenHasNoLifetime_returnsWithoutSaving() {
         when(tokenStore.findValidToken(eq(ACCOUNT_ID), any())).thenReturn(Optional.empty());
 
-        String result = coordinator.obtain(ACCOUNT_ID, () -> new TokenCoordinator.IssuedToken("no-expiry-token", 0));
+        String result = coordinator.obtain(ACCOUNT_ID, () -> new IssuedToken("no-expiry-token", 0));
 
         assertThat(result).isEqualTo("no-expiry-token");
         verify(tokenStore, never()).saveToken(any(), any(), any());
@@ -66,7 +67,7 @@ class DbTokenCoordinatorTest {
         when(tokenStore.findValidToken(eq(ACCOUNT_ID), any())).thenReturn(Optional.empty());
 
         String result = coordinator.obtain(ACCOUNT_ID, () ->
-                new TokenCoordinator.IssuedToken("new-token", 3600));
+                new IssuedToken("new-token", 3600));
 
         assertThat(result).isEqualTo("new-token");
         ArgumentCaptor<OffsetDateTime> expiresCaptor = ArgumentCaptor.forClass(OffsetDateTime.class);
@@ -96,8 +97,8 @@ class DbTokenCoordinatorTest {
         // 무효화 이후 캐시는 miss 상태 — obtain이 신규 발급 경로로 재진입
         when(tokenStore.findValidToken(eq(ACCOUNT_ID), any())).thenReturn(Optional.empty());
 
-        TokenCoordinator.RecoveredToken result = coordinator.recover(ACCOUNT_ID, "rejected-token", () ->
-                new TokenCoordinator.IssuedToken("fresh-token", 3600));
+        RecoveredToken result = coordinator.recover(ACCOUNT_ID, "rejected-token", () ->
+                new IssuedToken("fresh-token", 3600));
 
         assertThat(result.accessToken()).isEqualTo("fresh-token");
         assertThat(result.freshlyIssued()).isTrue();
@@ -105,10 +106,10 @@ class DbTokenCoordinatorTest {
         verify(tokenStore).saveToken(eq(ACCOUNT_ID), eq("fresh-token"), any());
     }
 
-    private TokenCoordinator.TokenIssuer issuedTokenCounter(AtomicInteger issueCount) {
+    private Supplier<IssuedToken> issuedTokenCounter(AtomicInteger issueCount) {
         return () -> {
             issueCount.incrementAndGet();
-            return new TokenCoordinator.IssuedToken("issued-token", 3600);
+            return new IssuedToken("issued-token", 3600);
         };
     }
 }

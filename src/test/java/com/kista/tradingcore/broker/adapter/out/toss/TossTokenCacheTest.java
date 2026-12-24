@@ -1,8 +1,7 @@
 package com.kista.tradingcore.broker.adapter.out.toss;
 
-import com.kista.tradingcore.broker.adapter.out.internal.TokenCoordinator.IssuedToken;
-import com.kista.tradingcore.broker.adapter.out.internal.TokenCoordinator.RecoveredToken;
-import com.kista.tradingcore.broker.adapter.out.internal.TokenCoordinator.TokenIssuer;
+import com.kista.tradingcore.broker.adapter.out.internal.IssuedToken;
+import com.kista.tradingcore.broker.adapter.out.internal.RecoveredToken;
 import com.kista.tradingcore.broker.domain.model.toss.TossApiException;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -20,6 +19,7 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.function.Supplier;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -33,7 +33,7 @@ class TossTokenCacheTest {
     private final TossTokenCache cache = new TossTokenCache(clock);
 
     // 호출마다 token-1, token-2 … 를 발급하고 발급 횟수를 센다
-    private static final class CountingIssuer implements TokenIssuer {
+    private static final class CountingIssuer implements Supplier<IssuedToken> {
         private final AtomicInteger count = new AtomicInteger();
         private final long expiresIn;
 
@@ -42,7 +42,7 @@ class TossTokenCacheTest {
         }
 
         @Override
-        public IssuedToken issue() {
+        public IssuedToken get() {
             return new IssuedToken("token-" + count.incrementAndGet(), expiresIn);
         }
 
@@ -90,7 +90,7 @@ class TossTokenCacheTest {
         AtomicInteger issued = new AtomicInteger();
         CountDownLatch inIssue = new CountDownLatch(1);
         CountDownLatch release = new CountDownLatch(1);
-        TokenIssuer slowIssuer = () -> {
+        Supplier<IssuedToken> slowIssuer = () -> {
             issued.incrementAndGet();
             inIssue.countDown();
             try {
@@ -249,7 +249,7 @@ class TossTokenCacheTest {
         String batchToken = cache.obtain(CLIENT_ID, issuer);
         CountDownLatch inIssue = new CountDownLatch(1);
         CountDownLatch releaseIssue = new CountDownLatch(1);
-        TokenIssuer slowVerificationIssuer = () -> {
+        Supplier<IssuedToken> slowVerificationIssuer = () -> {
             inIssue.countDown();
             try {
                 releaseIssue.await();

@@ -3,7 +3,8 @@ package com.kista.tradingcore.broker.adapter.out.meritz;
 import com.kista.shared.kernel.Broker;
 import com.kista.shared.platform.time.TimeZones;
 import com.kista.tradingcore.broker.adapter.out.internal.DbTokenCoordinator;
-import com.kista.tradingcore.broker.adapter.out.internal.TokenCoordinator;
+import com.kista.tradingcore.broker.adapter.out.internal.IssuedToken;
+import com.kista.tradingcore.broker.adapter.out.internal.RecoveredToken;
 import com.kista.tradingcore.broker.application.port.output.BrokerConnectionTestPort;
 import com.kista.tradingcore.broker.domain.model.BrokerAccountRef;
 import com.kista.tradingcore.broker.domain.model.BrokerAccountVerification;
@@ -40,26 +41,25 @@ class MeritzAuthApi implements BrokerConnectionTestPort {
 
     private final RestClient meritzRestClient;          // baseUrl 고정 (MeritzConfig)
     private final ObjectMapper objectMapper;            // 응답 본문 파싱
-    // TokenCoordinator 구현 빈이 여럿이라 구체 타입 주입(MeritzAuthApi 단일 구현)
-    private final DbTokenCoordinator tokenCoordinator;
+    private final DbTokenCoordinator tokenCoordinator;  // 계좌별 토큰 캐시와 발급 락
     private final Clock clock; // 현재 시각 기준 — 테스트에서 Clock.fixed 주입
 
     String getToken(BrokerAccountRef account) {
         return tokenCoordinator.obtain(account.id(), () -> issue(account.appKey(), account.secretKey()));
     }
 
-    TokenCoordinator.RecoveredToken recoverToken(BrokerAccountRef account, String rejectedToken) {
+    RecoveredToken recoverToken(BrokerAccountRef account, String rejectedToken) {
         return tokenCoordinator.recover(account.id(), rejectedToken, () -> issue(account.appKey(), account.secretKey()));
     }
 
     // 만료는 expires_date(최초 발급 기준 절대시각)로 계산 — 재발급은 같은 토큰·같은 expires_date를 돌려주므로 expires_in(43200 고정)은 신뢰 불가.
     // expires_date가 없을 때만 expires_in으로 폴백하고, 둘 다 없으면 만료를 지어내지 않고 0초(= 캐시 안 함)로 넘긴다
-    TokenCoordinator.IssuedToken issue(String appKey, String secretKey) {
+    IssuedToken issue(String appKey, String secretKey) {
         Token token = issueToken(appKey, secretKey);
         long expiresInSeconds = token.expiresAt() == null
                 ? 0
                 : Duration.between(OffsetDateTime.now(clock), token.expiresAt()).getSeconds();
-        return new TokenCoordinator.IssuedToken(token.accessToken(), expiresInSeconds);
+        return new IssuedToken(token.accessToken(), expiresInSeconds);
     }
 
     @Override

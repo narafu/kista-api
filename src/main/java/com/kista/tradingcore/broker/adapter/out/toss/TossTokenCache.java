@@ -1,8 +1,7 @@
 package com.kista.tradingcore.broker.adapter.out.toss;
 
-import com.kista.tradingcore.broker.adapter.out.internal.TokenCoordinator.IssuedToken;
-import com.kista.tradingcore.broker.adapter.out.internal.TokenCoordinator.RecoveredToken;
-import com.kista.tradingcore.broker.adapter.out.internal.TokenCoordinator.TokenIssuer;
+import com.kista.tradingcore.broker.adapter.out.internal.IssuedToken;
+import com.kista.tradingcore.broker.adapter.out.internal.RecoveredToken;
 import com.kista.tradingcore.broker.domain.model.toss.TossApiException;
 import org.springframework.stereotype.Component;
 
@@ -38,7 +37,7 @@ class TossTokenCache {
     }
 
     // 유효한 캐시 토큰을 반환하고, 없으면 client_id 락 안에서 한 번만 발급한다
-    String obtain(String clientId, TokenIssuer issuer) {
+    String obtain(String clientId, Supplier<IssuedToken> issuer) {
         // 1차 조회 — 락 없이 빠른 경로
         CachedToken cached = validToken(clientId);
         if (cached != null) {
@@ -53,7 +52,7 @@ class TossTokenCache {
 
     // 401 복구 — 거절된 토큰과 캐시를 비교해 재사용·전파 대기·재발급 중 하나를 고른다.
     // forceReissue=true는 같은 토큰이 이미 전파 대기를 거치고도 다시 거절된 경우(TossHttpClient가 판정)라 재발급을 강제한다
-    RecoveredToken recover(String clientId, String rejectedToken, TokenIssuer issuer, boolean forceReissue) {
+    RecoveredToken recover(String clientId, String rejectedToken, Supplier<IssuedToken> issuer, boolean forceReissue) {
         return withLock(clientId, () -> {
             CachedToken current = validToken(clientId);
             // 1. 다른 스레드(또는 연결 테스트)가 이미 새 토큰을 넣어 두었다 — 그대로 쓴다(전파 대기 없음, 기존 동작과 같음)
@@ -78,9 +77,9 @@ class TossTokenCache {
     // (예외: 검증 토큰 자체가 전파 대기 뒤에도 거절된 forceReissue — 그땐 검증도 같은 이유로 실패한다).
     // 배치가 기다리는 시간은 배치 자신의 재발급과 같은 발급 1회로 줄어든다.
     // 만료가 여유분 이하라 캐시할 수 없어도 검증은 계속한다 — 같은 client_id의 이전 토큰은 이미 무효라 캐시에서 뺀다
-    <T> T issueForVerification(String clientId, TokenIssuer issuer, Function<String, T> verify) {
+    <T> T issueForVerification(String clientId, Supplier<IssuedToken> issuer, Function<String, T> verify) {
         String accessToken = withLock(clientId, () -> {
-            IssuedToken issued = issuer.issue();
+            IssuedToken issued = issuer.get();
             if (isCacheable(issued)) {
                 put(clientId, issued);
             } else {
@@ -91,8 +90,8 @@ class TossTokenCache {
         return verify.apply(accessToken);
     }
 
-    private CachedToken issueAndStore(String clientId, TokenIssuer issuer) {
-        IssuedToken issued = issuer.issue();
+    private CachedToken issueAndStore(String clientId, Supplier<IssuedToken> issuer) {
+        IssuedToken issued = issuer.get();
         return put(clientId, issued);
     }
 

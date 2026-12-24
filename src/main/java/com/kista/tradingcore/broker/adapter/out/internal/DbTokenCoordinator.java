@@ -9,13 +9,14 @@ import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentMap;
 import java.util.concurrent.locks.ReentrantLock;
+import java.util.function.Supplier;
 
 // account_id 키 broker_tokens 캐시 — 재발급이 이전 토큰을 무효화하지 않는 브로커(메리츠 등) 공용.
 // JVM-local 더블체크락 + PostgreSQL broker_tokens 캐시. Toss(TossTokenCache, client_id 키 메모리 캐시)와 메커니즘이 다르다 —
 // 재발급이 비파괴적이라 계좌 키로 두고 재시작 뒤에도 DB에서 이어 쓴다. 메리츠도 메모리로 옮기려면 연속 발급이 같은 토큰을
 // 돌려주는지 실계좌 재확인이 먼저다(docs/agents/vendors/meritz.md, docs/agents/modules/tradingcore/broker.md adapter/out/internal 항목).
 @Component
-public class DbTokenCoordinator implements TokenCoordinator {
+public class DbTokenCoordinator {
 
     // 계좌별 락 — 같은 계좌 동시 호출이 토큰을 N번 발급하는 것 방지
     private final ConcurrentMap<UUID, ReentrantLock> locks = new ConcurrentHashMap<>();
@@ -27,14 +28,14 @@ public class DbTokenCoordinator implements TokenCoordinator {
         this.clock = clock;
     }
 
-    @Override
-    public String obtain(UUID accountId, TokenIssuer issuer) {
+    // 정상 조회 — 캐시 히트 시 즉시 반환, 미스 시 issuer로 신규 발급 후 캐시에 저장
+    public String obtain(UUID accountId, Supplier<IssuedToken> issuer) {
         // 1차 조회 — 락 없이 빠른 경로
         return tokenStore.findValidToken(accountId, threshold())
                 .orElseGet(() -> obtainLocked(accountId, issuer));
     }
 
-    private String obtainLocked(UUID accountId, TokenIssuer issuer) {
+    private String obtainLocked(UUID accountId, Supplier<IssuedToken> issuer) {
         ReentrantLock lock = locks.computeIfAbsent(accountId, _ -> new ReentrantLock());
         lock.lock();
         try {
@@ -46,8 +47,8 @@ public class DbTokenCoordinator implements TokenCoordinator {
         }
     }
 
-    @Override
-    public RecoveredToken recover(UUID accountId, String rejectedToken, TokenIssuer issuer) {
+    // 401 복구 — rejectedToken을 무효화하고 최신/신규 토큰을 반환한다
+    public RecoveredToken recover(UUID accountId, String rejectedToken, Supplier<IssuedToken> issuer) {
         // accountId+rejectedToken 정확 일치 시만 무효화 — 이미 다른 스레드가 재발급했다면 no-op
         tokenStore.invalidateToken(accountId, rejectedToken, OffsetDateTime.now(clock).minusHours(1));
         // 무효화로 캐시가 miss 상태가 되어 obtain이 신규 발급 경로로 재진입한다.
@@ -55,8 +56,8 @@ public class DbTokenCoordinator implements TokenCoordinator {
         return new RecoveredToken(obtain(accountId, issuer), true);
     }
 
-    private String issueAndCache(UUID accountId, TokenIssuer issuer) {
-        IssuedToken issued = issuer.issue();
+    private String issueAndCache(UUID accountId, Supplier<IssuedToken> issuer) {
+        IssuedToken issued = issuer.get();
         // 남은 유효 시간이 없다(만료 정보 없음·이미 지난 만료) — 저장해도 다음 조회에서 버려지므로 캐시하지 않고 이번 호출에만 쓴다
         if (issued.expiresInSeconds() <= 0) {
             return issued.accessToken();

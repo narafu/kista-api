@@ -20,7 +20,7 @@ Spring Modulith 모듈(CLOSED) — Meritz/Toss/Mock 증권사 연동. 타입 단
 - `MockSimulationDataPort`는 데이터를 필요로 하는 broker가 정의하고 가진 trading이 구현하는 포트 역전이다(broker는 trading 타입을 참조할 수 없다).
 - Mock 체결 판정은 stats `FillSimulator`를 재구현한 것이다(broker→stats 참조 불가). 캡을 단 DCA 매수는 실제 접수 방식대로 MOO=LIMIT, MOC=LOC로`LIMIT_VWAP`은 마감 30분 전 접수라 둘 다 장중 터치가 아닌 종가로 판정한다. 시세는 공용 시세(`MarketDataClient`)와 `usSessionDateOf`를 쓰며, 확정 일봉이 없으면 `getExecutions`가 예외를 던진다(현재가로 대체하지 않는다).
 - 토큰 제거(`AccountTokenEvictionPort`, 구현 `BrokerTokenStore`)는 `broker_tokens`(Meritz) 행을 호출자 트랜잭션 안에서 지운다. Toss는 client_id 키 메모리 캐시라 지울 것이 없다(`vendors/toss.md`).
-- `adapter/out/internal`: `TokenCoordinator` 구현은 Meritz `DbTokenCoordinator`(더블체크락 + `broker_tokens`)뿐이다. Toss `TossTokenCache`는 client_id 키라 중첩 타입만 공유한다. 메리츠 메모리 전환·`broker_tokens` drop은 실계좌 연속 발급 확인 뒤(04 11절).
+- `adapter/out/internal`: 계좌 키 토큰 캐시 `DbTokenCoordinator`(더블체크락 + `broker_tokens`)는 Meritz용이다. Toss `TossTokenCache`는 client_id 키라 `IssuedToken`·`RecoveredToken`만 함께 쓴다. 메리츠 메모리 전환·`broker_tokens` drop은 실계좌 연속 발급 확인 뒤(04 11절).
 - 공용 일봉 차트는 root `MarketHolidayService`가 `MarketDataClient.dailyCandles`를 직접 호출한다(내부 HTTP 없음). 증권사 키 무효(`BrokerCredentialException`)만 root가 `CandleUnavailableException`(503)으로 바꾸고 `BrokerApiException`은 `BrokerProblemDetails`가 보고·503 처리한다.
 - DCA 규칙: 일봉 페이징·Toss 캡가/0.01 → `vendors/toss.md`.
 - 브로커별 분기가 필요하면 `account.broker() == Broker.TOSS`처럼 직접 비교한다

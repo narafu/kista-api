@@ -1,7 +1,8 @@
 package com.kista.tradingcore.broker.adapter.out.toss;
 
+import com.kista.tradingcore.broker.adapter.out.internal.IssuedToken;
+import com.kista.tradingcore.broker.adapter.out.internal.RecoveredToken;
 import com.kista.tradingcore.broker.domain.model.BrokerApiException;
-import com.kista.tradingcore.broker.adapter.out.internal.TokenCoordinator;
 import com.kista.tradingcore.broker.domain.model.BrokerAccountRef;
 import com.kista.tradingcore.broker.domain.model.BrokerRateLimitException;
 import com.kista.tradingcore.broker.domain.model.toss.TossApiException;
@@ -40,6 +41,7 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.BiFunction;
+import java.util.function.Supplier;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -103,11 +105,11 @@ class TossHttpClientTest {
         TossHttpClient client = newClient();
         when(tossAuthApi.getToken(any(), anyString(), anyString())).thenReturn("token-0");
         when(tossAuthApi.recoverToken(any(), anyString(), anyString(), eq("token-0"), eq(false)))
-                .thenReturn(new TokenCoordinator.RecoveredToken("token-1", true));
+                .thenReturn(new RecoveredToken("token-1", true));
         // 두 번째 401도 다른 값(token-1)이라 forceReissue=false로 재조회하며, 코디네이터가 자체 지문 보호로
         // 같은 token-1을 다시 반환한다(전파가 아직 안 끝난 것으로 판단, 대기 유지)
         when(tossAuthApi.recoverToken(any(), anyString(), anyString(), eq("token-1"), eq(false)))
-                .thenReturn(new TokenCoordinator.RecoveredToken("token-1", true));
+                .thenReturn(new RecoveredToken("token-1", true));
         expectGet("token-0", HttpStatus.UNAUTHORIZED, "");
         expectGet("token-1", HttpStatus.UNAUTHORIZED, "");
         expectGet("token-1", HttpStatus.OK, "OK");
@@ -131,10 +133,10 @@ class TossHttpClientTest {
         when(tossAuthApi.getToken(any(), anyString(), anyString())).thenReturn("token-0");
         // 1차 401: 지문 보호 재사용으로 같은 token-0을 다시 받음(freshlyIssued=true, 전파 대기)
         when(tossAuthApi.recoverToken(any(), anyString(), anyString(), eq("token-0"), eq(false)))
-                .thenReturn(new TokenCoordinator.RecoveredToken("token-0", true));
+                .thenReturn(new RecoveredToken("token-0", true));
         // 2차 401(같은 token-0 재거절) → forceReissue=true로 승격, 코디네이터가 실제 재발급한 token-1 반환
         when(tossAuthApi.recoverToken(any(), anyString(), anyString(), eq("token-0"), eq(true)))
-                .thenReturn(new TokenCoordinator.RecoveredToken("token-1", true));
+                .thenReturn(new RecoveredToken("token-1", true));
         expectGet("token-0", HttpStatus.UNAUTHORIZED, "");
         expectGet("token-0", HttpStatus.UNAUTHORIZED, "");
         expectGet("token-1", HttpStatus.OK, "OK");
@@ -155,11 +157,11 @@ class TossHttpClientTest {
         when(tossAuthApi.getToken(any(), anyString(), anyString())).thenReturn("token-0");
         // 세 번의 복구가 매번 서로 다른 값을 반환 — 어느 것도 직전과 동일하지 않으므로 forceReissue는 한 번도 true가 되지 않음
         when(tossAuthApi.recoverToken(any(), anyString(), anyString(), eq("token-0"), eq(false)))
-                .thenReturn(new TokenCoordinator.RecoveredToken("token-1", true));
+                .thenReturn(new RecoveredToken("token-1", true));
         when(tossAuthApi.recoverToken(any(), anyString(), anyString(), eq("token-1"), eq(false)))
-                .thenReturn(new TokenCoordinator.RecoveredToken("token-2", true));
+                .thenReturn(new RecoveredToken("token-2", true));
         when(tossAuthApi.recoverToken(any(), anyString(), anyString(), eq("token-2"), eq(false)))
-                .thenReturn(new TokenCoordinator.RecoveredToken("token-3", true));
+                .thenReturn(new RecoveredToken("token-3", true));
         expectGet("token-0", HttpStatus.UNAUTHORIZED, "");
         expectGet("token-1", HttpStatus.UNAUTHORIZED, "");
         expectGet("token-2", HttpStatus.UNAUTHORIZED, "");
@@ -245,7 +247,7 @@ class TossHttpClientTest {
         when(tossAuthApi.getToken(any(), anyString(), anyString())).thenReturn("token-0");
         // freshlyIssued=false — 이미 다른 인스턴스가 저장해 둔 canonical 토큰을 Redis 읽기만으로 재사용
         when(tossAuthApi.recoverToken(any(), anyString(), anyString(), eq("token-0"), eq(false)))
-                .thenReturn(new TokenCoordinator.RecoveredToken("token-1", false));
+                .thenReturn(new RecoveredToken("token-1", false));
         expectGet("token-0", HttpStatus.UNAUTHORIZED, "");
         expectGet("token-1", HttpStatus.OK, "OK");
 
@@ -401,18 +403,18 @@ class TossHttpClientTest {
                     String current = currentToken.get();
                     if (!current.equals(rejectedToken)) {
                         // 이미 다른 스레드가 캐시에 넣어 둔 토큰 재사용 — 전파 대기 불필요
-                        return new TokenCoordinator.RecoveredToken(current, false);
+                        return new RecoveredToken(current, false);
                     }
-                    TokenCoordinator.TokenIssuer issuer = invocation.getArgument(2);
+                    Supplier<IssuedToken> issuer = invocation.getArgument(2);
                     if ("token-1".equals(rejectedToken)) {
                         // 최근 발급 보호 구간 내 재사용 — 전파 대기 필요
-                        return new TokenCoordinator.RecoveredToken(rejectedToken, true);
+                        return new RecoveredToken(rejectedToken, true);
                     }
-                    String issued = issuer.issue().accessToken();
+                    String issued = issuer.get().accessToken();
                     currentToken.set(issued);
                     tokenStored.countDown();
                     // 실제 신규 발급 — 전파 대기 필요
-                    return new TokenCoordinator.RecoveredToken(issued, true);
+                    return new RecoveredToken(issued, true);
                 });
         return coordinator;
     }
@@ -482,7 +484,7 @@ class TossHttpClientTest {
         TossHttpClient client = newClient();
         when(tossAuthApi.getToken(any(), anyString(), anyString())).thenReturn("token-0");
         when(tossAuthApi.recoverToken(any(), anyString(), anyString(), anyString(), anyBoolean()))
-                .thenReturn(new TokenCoordinator.RecoveredToken("token-x", false));
+                .thenReturn(new RecoveredToken("token-x", false));
         for (int i = 0; i < 4; i++) expectPost(withUnauthorizedRequest());
         assertThat(BrokerApiException.isRejection(postFailure(client))).isTrue();
     }
@@ -536,7 +538,7 @@ class TossHttpClientTest {
         TossHttpClient client = newClient();
         when(tossAuthApi.getToken(any(), anyString(), anyString())).thenReturn("token-0");
         when(tossAuthApi.recoverToken(any(), anyString(), anyString(), anyString(), anyBoolean()))
-                .thenReturn(new TokenCoordinator.RecoveredToken("token-1", false));
+                .thenReturn(new RecoveredToken("token-1", false));
         expectPost(withUnauthorizedRequest());
         expectPost(request -> { throw new IllegalStateException("unexpected"); });
 

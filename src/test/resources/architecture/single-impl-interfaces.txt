@@ -1,4 +1,3 @@
 # 구현이 하나뿐이라 제거를 기다리는 최상위 인터페이스(fable 지침서 01 단계 B·C).
 # 줄어들기만 한다 — 새 항목을 더하지 않는다. 인터페이스를 지우거나 구현이 늘면 그 줄을 지우고 상한도 내린다.
 # 가드: HexagonalArchitectureTest.interfaces_must_earn_their_keep
-com.kista.tradingcore.broker.adapter.out.internal.TokenCoordinator

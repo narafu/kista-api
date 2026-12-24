@@ -3,7 +3,7 @@ package com.kista.tradingcore.broker.adapter.out.meritz;
 import com.kista.tradingcore.broker.domain.model.BrokerApiException;
 import com.kista.shared.kernel.Broker;
 import com.kista.tradingcore.broker.adapter.out.internal.CallIntervalGate;
-import com.kista.tradingcore.broker.adapter.out.internal.TokenCoordinator;
+import com.kista.tradingcore.broker.adapter.out.internal.RecoveredToken;
 import com.kista.tradingcore.broker.domain.model.BrokerAccountRef;
 import com.kista.tradingcore.broker.domain.model.BrokerCredentialException;
 import com.kista.tradingcore.broker.domain.model.BrokerPermissionDeniedException;
@@ -140,7 +140,7 @@ class MeritzHttpClientTest {
     @Test
     void expired_token_reissues_once_then_succeeds() {
         when(authApi.getToken(ACCOUNT)).thenReturn("old");
-        when(authApi.recoverToken(ACCOUNT, "old")).thenReturn(new TokenCoordinator.RecoveredToken("new", true));
+        when(authApi.recoverToken(ACCOUNT, "old")).thenReturn(new RecoveredToken("new", true));
         server.expect(requestTo(BASE + PATH)).andExpect(header("authorization", "Bearer old"))
                 .andRespond(withStatus(HttpStatus.INTERNAL_SERVER_ERROR).contentType(MediaType.APPLICATION_JSON).body(code("EGW00123")));
         server.expect(requestTo(BASE + PATH)).andExpect(header("authorization", "Bearer new"))
@@ -154,7 +154,7 @@ class MeritzHttpClientTest {
     @Test
     void expired_token_on_post_reissues_once_then_succeeds() {
         when(authApi.getToken(ACCOUNT)).thenReturn("old");
-        when(authApi.recoverToken(ACCOUNT, "old")).thenReturn(new TokenCoordinator.RecoveredToken("new", true));
+        when(authApi.recoverToken(ACCOUNT, "old")).thenReturn(new RecoveredToken("new", true));
         respond(HttpMethod.POST, HttpStatus.INTERNAL_SERVER_ERROR, code("EGW00121"));
         respond(HttpMethod.POST, HttpStatus.OK, code("0001"));
 
@@ -166,7 +166,7 @@ class MeritzHttpClientTest {
     @Test
     void expired_token_twice_is_rejected() {
         when(authApi.getToken(ACCOUNT)).thenReturn("old");
-        when(authApi.recoverToken(ACCOUNT, "old")).thenReturn(new TokenCoordinator.RecoveredToken("new", true));
+        when(authApi.recoverToken(ACCOUNT, "old")).thenReturn(new RecoveredToken("new", true));
         respond(HttpMethod.POST, HttpStatus.INTERNAL_SERVER_ERROR, code("EGW00123"));
         respond(HttpMethod.POST, HttpStatus.INTERNAL_SERVER_ERROR, code("EGW00123"));
 
@@ -282,7 +282,7 @@ class MeritzHttpClientTest {
     @Test
     void failure_after_token_recovery_is_not_counted_as_token_rejected() {
         when(authApi.getToken(ACCOUNT)).thenReturn("old");
-        when(authApi.recoverToken(ACCOUNT, "old")).thenReturn(new TokenCoordinator.RecoveredToken("new", true));
+        when(authApi.recoverToken(ACCOUNT, "old")).thenReturn(new RecoveredToken("new", true));
         respond(HttpMethod.GET, HttpStatus.INTERNAL_SERVER_ERROR, code("EGW00123"));
         respond(HttpMethod.GET, HttpStatus.BAD_GATEWAY, "<html>gw</html>");
 

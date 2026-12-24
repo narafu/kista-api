@@ -6,7 +6,7 @@ import com.kista.shared.kernel.Broker;
 import com.kista.tradingcore.broker.adapter.out.internal.BrokerCallCounter;
 import com.kista.tradingcore.broker.adapter.out.internal.BrokerCallCounter.Outcome;
 import com.kista.tradingcore.broker.adapter.out.internal.ErrorBodyDecoder;
-import com.kista.tradingcore.broker.adapter.out.internal.TokenCoordinator;
+import com.kista.tradingcore.broker.adapter.out.internal.RecoveredToken;
 import com.kista.tradingcore.broker.domain.model.BrokerAccountRef;
 import com.kista.tradingcore.broker.domain.model.BrokerRateLimitException;
 import com.kista.tradingcore.broker.domain.model.toss.TossApiException;
@@ -109,7 +109,7 @@ class TossHttpClient {
     // 영향 없음.
     // 계좌 토큰(executeWithRetry) 재시도 골격.
     private <T> T executeWithBackoffRetry(String path, Supplier<String> tokenFetcher,
-                                           BiFunction<String, Boolean, TokenCoordinator.RecoveredToken> tokenRecoverer,
+                                           BiFunction<String, Boolean, RecoveredToken> tokenRecoverer,
                                            Function<String, T> call) {
         Outcome outcome = Outcome.TOKEN_REJECTED; // 최종 결과 — 토큰 확보 전에 실패하면 이 값으로 센다
         try {
@@ -149,7 +149,7 @@ class TossHttpClient {
                     log.warn("Toss 401 — 계좌 토큰 복구 재시도 {}/{}: path={}, forceReissue={}",
                             attempt + 1, MAX_RETRY_ATTEMPTS, path, forceReissue);
                     previousRecoveryInput = token;
-                    TokenCoordinator.RecoveredToken recovered;
+                    RecoveredToken recovered;
                     try {
                         recovered = tokenRecoverer.apply(token, forceReissue);
                     } catch (TossApiException recoverEx) {
