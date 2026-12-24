@@ -16,4 +16,6 @@ public interface MonthlyClosingPort {
     // groupId의 그룹 마감 행 또는 userId의 개인 마감 행 중 하나라도 completed면 true(합집합). null인 축은 보지 않고,
     // 행이 없으면 false. 어느 축을 넘길지는 MonthlyClosingGuard가 기록의 장부로 정한다.
     boolean isMonthClosed(UUID groupId, UUID userId, String month);
+
+    void deletePersonalByUserId(UUID userId); // 탈퇴 30일 뒤 — 개인 마감 행만(그룹 마감은 남은 그룹원의 장부다)
 }

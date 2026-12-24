@@ -2,6 +2,7 @@ package com.kista.api.finance.adapter.in.event;
 
 import com.kista.api.finance.application.service.FinanceUserDataEraseService;
 import com.kista.shared.kernel.UserDeletedEvent;
+import com.kista.shared.kernel.WithdrawnUserPurgeEvent;
 import com.kista.shared.platform.event.DurableEventListener;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
@@ -21,5 +22,11 @@ public class FinanceUserCascadeListener {
     @Transactional(propagation = Propagation.REQUIRES_NEW)
     public void onUserDeleted(UserDeletedEvent event) {
         financeUserDataEraseService.eraseUserData(event.userId());
+    }
+
+    @DurableEventListener
+    @Transactional(propagation = Propagation.REQUIRES_NEW)
+    public void onWithdrawnUserPurge(WithdrawnUserPurgeEvent event) {
+        financeUserDataEraseService.purgeUserData(event.userId());
     }
 }

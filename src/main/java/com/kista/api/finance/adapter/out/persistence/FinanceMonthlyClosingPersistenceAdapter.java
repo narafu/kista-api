@@ -52,4 +52,9 @@ public class FinanceMonthlyClosingPersistenceAdapter implements MonthlyClosingPo
         return groupClosed || userId != null && jpaRepository.findByUserIdAndGroupIdIsNullAndMonth(userId, month)
                 .map(FinanceMonthlyClosingEntity::toDomain).map(MonthlyClosing::completed).orElse(false);
     }
+
+    @Override
+    public void deletePersonalByUserId(UUID userId) {
+        jpaRepository.deletePersonalByUserId(userId);
+    }
 }

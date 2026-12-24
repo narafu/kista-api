@@ -104,4 +104,12 @@ public class FinanceCategoryPersistenceAdapter implements FinanceCategoryPort {
             throw new FinanceCategory.DuplicateNameException(moved.name());
         }
     }
+
+    @Override
+    public int purgeByUserId(UUID userId) {
+        while (jpaRepository.purgeUnreferencedByUserId(userId) > 0) {
+            // 한 번에 가장 아래 단계만 지워진다
+        }
+        return jpaRepository.countDeletedByUserId(userId);
+    }
 }

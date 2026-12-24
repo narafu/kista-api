@@ -79,4 +79,18 @@ interface FinanceCategoryJpaRepository extends JpaRepository<FinanceCategoryEnti
     @Modifying
     @Query("UPDATE FinanceCategoryEntity c SET c.groupId = :groupId WHERE c.id IN :ids")
     void moveToLedger(@Param("ids") Collection<UUID> ids, @Param("groupId") UUID groupId);
+
+    // 아무도 참조하지 않는 탈퇴 사용자의 소프트 삭제 카테고리만 하드 삭제한다 — 하위가 먼저 지워져야 상위가 대상이 되므로 0이 될 때까지 부른다
+    @Modifying
+    @Query(nativeQuery = true, value = """
+            DELETE FROM finance.finance_categories c WHERE c.user_id = :userId AND c.deleted_at IS NOT NULL
+              AND NOT EXISTS (SELECT 1 FROM finance.finance_categories child WHERE child.parent_id = c.id)
+              AND NOT EXISTS (SELECT 1 FROM finance.finance_transactions t WHERE t.category_id = c.id)
+              AND NOT EXISTS (SELECT 1 FROM finance.finance_asset_snapshots s WHERE s.category_id = c.id)
+              AND NOT EXISTS (SELECT 1 FROM finance.finance_budgets b WHERE b.category_id = c.id)
+            """)
+    int purgeUnreferencedByUserId(@Param("userId") UUID userId);
+
+    @Query(nativeQuery = true, value = "SELECT count(*) FROM finance.finance_categories WHERE user_id = :userId AND deleted_at IS NOT NULL")
+    int countDeletedByUserId(@Param("userId") UUID userId);
 }

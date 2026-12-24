@@ -72,4 +72,6 @@ public interface FinanceGroupPort {
     // before 전에 만료된 초대(상태 무관)와 before 전에 수락·거절된 초대를 하드 삭제한다 — 반환: 지운 건수.
     // 만료 전인 대기 초대는 남긴다
     int deleteFinishedInvitations(Instant before);
+
+    void deleteInvitationsByUserId(UUID userId); // 탈퇴 30일 뒤 — 그 사람이 보내거나 받은 초대 하드 삭제
 }

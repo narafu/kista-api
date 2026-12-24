@@ -59,4 +59,8 @@ public interface FinanceCategoryPort {
     // 그룹 공유 전환/해제 — ids를 moved의 장부(groupId, 해제면 null)로 한 번에 옮긴다. moved는 옮긴 뒤 모습의 대상 카테고리.
     // 서비스가 이름 충돌·섞임을 미리 막고, 경쟁으로 남은 유니크 위반은 DuplicateNameException(409)
     void moveToLedger(FinanceCategory moved, Collection<UUID> ids);
+
+    // 탈퇴 30일 뒤 — 그 사람이 만들었고 이미 소프트 삭제된 카테고리를 하위부터 하드 삭제한다.
+    // 다른 사람의 기록·예산·하위 카테고리가 참조하면 남긴다. 반환: 남긴 카테고리 수
+    int purgeByUserId(UUID userId);
 }

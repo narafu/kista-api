@@ -144,4 +144,9 @@ public class FinanceGroupPersistenceAdapter implements FinanceGroupPort {
         } while (deleted > 0);
         return total;
     }
+
+    @Override
+    public void deleteInvitationsByUserId(UUID userId) {
+        invitationJpaRepository.deleteByUserId(userId);
+    }
 }

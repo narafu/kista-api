@@ -29,4 +29,6 @@ public interface AssetSnapshotPort {
     void restore(UUID id);  // 삭제 실행 취소
     void softDelete(UUID id);
     void softDeleteByUserId(UUID userId); // 회원 탈퇴 시 내가 입력한 스냅샷만
+
+    void purgeByUserId(UUID userId); // 탈퇴 30일 뒤 — 그 사람이 입력했고 이미 소프트 삭제된 행만 하드 삭제
 }

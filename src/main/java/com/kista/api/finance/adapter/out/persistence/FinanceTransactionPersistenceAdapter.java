@@ -177,4 +177,9 @@ public class FinanceTransactionPersistenceAdapter implements FinanceTransactionP
     public void softDeleteByUserId(UUID userId) {
         jpaRepository.softDeleteByUserId(userId, Instant.now(clock));
     }
+
+    @Override
+    public void purgeByUserId(UUID userId) {
+        jpaRepository.purgeByUserId(userId);
+    }
 }

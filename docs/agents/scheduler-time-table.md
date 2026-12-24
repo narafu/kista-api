@@ -40,6 +40,7 @@
 | 만료 RT 정리 스케쥴러 | 매일 04:00 KST | 30m | 만료 refresh token 삭제 |
 | 오류 로그 정리 (`AppErrorLogCleanupScheduler`) | 매일 04:10 KST | 30m | 처리 30일·생성 90일이 지난 `app_error_logs` 삭제 |
 | 가계부 초대 정리 (`FinanceInvitationCleanupScheduler`) | 매일 04:10 KST | 30m | 만료 또는 수락·거절 30일이 지난 초대 삭제 |
+| 탈퇴 사용자 개인정보 정리 (`WithdrawnUserPurgeScheduler`) | 매일 04:20 KST | 30m | 탈퇴 30일이 지난 사용자의 개인정보 비식별화와 가계부 하드 삭제. 매매 원장은 보존 |
 | 매매 배치 기록 정리 (`TradingBatchRunCleanupScheduler`) | 매일 04:10 KST | 30m | 거래일이 180일 지난 `trading_batch_run`·`trading_batch_report` 삭제. 미리포트 거래일이 남아 있으면 리포트 마커는 지우지 않는다. 완료는 알리지 않고 실패만 알린다 |
 
 ## 외부 데이터

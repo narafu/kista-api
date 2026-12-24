@@ -96,4 +96,10 @@ public class FinanceAccountPersistenceAdapter implements FinanceAccountPort {
     public void softDeleteByUserId(UUID userId) {
         jpaRepository.softDeleteByUserId(userId, Instant.now(clock));
     }
+
+    @Override
+    public int purgeByUserId(UUID userId) {
+        jpaRepository.purgeByUserId(userId);
+        return jpaRepository.anonymizeRemaining(userId);
+    }
 }

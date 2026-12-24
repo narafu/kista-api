@@ -46,4 +46,8 @@ public interface FinanceAccountPort {
 
     // 회원 탈퇴 시 그 사람이 만든 그룹 공유 계좌(삭제된 행 포함)의 소유자를 그룹의 현재 OWNER로 넘긴다
     void reassignGroupOwned(GroupHandover handover);
+
+    // 탈퇴 30일 뒤 — 그 사람이 만들었고 이미 소프트 삭제된 계좌를 하드 삭제한다. 다른 사람의 자산 기록이 참조하는 계좌는
+    // 계좌번호·명의·메모만 비우고 남긴다. 반환: 남긴 계좌 수
+    int purgeByUserId(UUID userId);
 }

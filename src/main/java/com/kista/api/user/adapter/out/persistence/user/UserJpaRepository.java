@@ -33,4 +33,14 @@ interface UserJpaRepository extends JpaRepository<UserEntity, UUID> {
     @Modifying
     @Query("UPDATE UserEntity u SET u.deletedAt = :now WHERE u.id = :id")
     void softDeleteById(@Param("id") UUID id, @Param("now") Instant now);
+
+    // 탈퇴한 행은 @SQLRestriction에 가려져 네이티브로 읽는다
+    @Query(nativeQuery = true, value = "SELECT id FROM public.users WHERE deleted_at < :before " +
+            "AND kakao_id NOT LIKE :anonymizedPattern ORDER BY deleted_at")
+    List<UUID> findWithdrawnBefore(@Param("before") Instant before, @Param("anonymizedPattern") String anonymizedPattern);
+
+    @Modifying
+    @Query(nativeQuery = true, value = "UPDATE public.users SET kakao_id = :anonymizedKakaoId, nickname = NULL, email = NULL, " +
+            "telegram_bot_token = NULL, telegram_chat_id = NULL, telegram_bot_username = NULL WHERE id = :id AND deleted_at IS NOT NULL")
+    int anonymizeWithdrawn(@Param("id") UUID id, @Param("anonymizedKakaoId") String anonymizedKakaoId);
 }

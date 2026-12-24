@@ -63,4 +63,9 @@ public class AssetSnapshotPersistenceAdapter implements AssetSnapshotPort {
     public void softDeleteByUserId(UUID userId) {
         jpaRepository.softDeleteByUserId(userId, Instant.now(clock));
     }
+
+    @Override
+    public void purgeByUserId(UUID userId) {
+        jpaRepository.purgeByUserId(userId);
+    }
 }

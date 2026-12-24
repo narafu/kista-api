@@ -592,6 +592,19 @@ flows:
           worker가 10분마다 재발행한다(처음 발견 회차에 관리자 알림, 각 단계는 이미 지운 행을 건너뛰어 멱등).
         state: "strategy PAUSED · strategy·accounts deleted_at 설정 · broker_tokens·Toss Redis 토큰 삭제"
 
+      - id: purge
+        lane: worker
+        to: [db]
+        title: 30일 뒤 개인정보 정리
+        desc: >-
+          탈퇴 30일이 지난 사용자마다 카카오 ID·닉네임·이메일·텔레그램 정보를 비우고 WithdrawnUserPurgeEvent를 낸다. 커밋 뒤 가계부 리스너가 그 사람이 입력한
+          소프트 삭제 행과 초대·개인 마감을 하드 삭제하고(다른 사용자가 참조하는 계좌·카테고리는 남긴다), 매매 리스너가 지운 계좌의 별칭을 고정 문구로 바꾼다.
+          users 행과 매매 원장(전략·사이클·주문)은 보존한다.
+        code: [WithdrawnUserPurgeScheduler#purge, WithdrawnUserPurger#purge, FinanceUserDataEraseService#purgeUserData, UserTradingDataEraseService#purge]
+        cond: 매일 04:20 KST
+        fail: 비식별화가 실패한 사용자는 다음 날 다시 대상이 되고 관리자에게 알린다. 리스너 실패는 10분마다 재발행한다.
+        state: "users 개인정보 → NULL(kakao_id는 deleted:<id>) · 가계부 행 삭제 · accounts.nickname → 삭제된 계좌"
+
   fida-receive:
     title: FIDA 기준표 수신
     trigger: 매일 07:00 KST — fida 프로젝트(별도 OCI 인스턴스)가 호출 (이 레포 밖)
