@@ -92,6 +92,14 @@ class KakaoOAuthAdapterTest {
                 """))).isInstanceOf(IllegalArgumentException.class).hasMessageNotContaining("KOE320");
     }
 
+    // redirect_uri 불일치도 invalid_grant로 오지만 우리 쪽 설정 문제다 — 입력 오류로 묻히면 로그인 전체가 막혀도 보고되지 않는다
+    @Test
+    void 토큰_교환_시_redirect_uri_불일치는_HttpClientErrorException이_전파된다() {
+        assertThatThrownBy(() -> exchangeWith(withBadRequest().body("""
+                {"error":"invalid_grant","error_description":"Redirect URI mismatch.","error_code":"KOE303"}
+                """))).isInstanceOf(HttpClientErrorException.class);
+    }
+
     // 앱 키 설정 오류 등은 우리 쪽 문제 — 500과 오류 보고로 드러나야 한다
     @Test
     void 토큰_교환_시_그_밖의_4xx는_HttpClientErrorException이_전파된다() {

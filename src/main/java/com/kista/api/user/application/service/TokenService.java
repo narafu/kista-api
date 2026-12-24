@@ -132,7 +132,7 @@ public class TokenService {
         if (jti != null && atExpiresAt != null) {
             Duration remaining = Duration.between(Instant.now(clock), atExpiresAt);
             if (remaining.isPositive()) {
-                blockAtOrLog(() -> blacklistPort.addJti(jti, remaining), "jti=" + jti);
+                blockAtOrLog(() -> blacklistPort.addJti(jti, remaining), "[RT]", "(jti=" + jti + ")");
             }
         }
         // RT가 없거나 이미 지워졌으면 AT의 사용자로 통지한다. 둘 다 없으면 누구의 세션인지 알 수 없다
@@ -159,11 +159,11 @@ public class TokenService {
     }
 
     // Redis 장애로 AT를 차단하지 못해도 RT 삭제는 커밋한다 — 예외를 내보내면 롤백돼 폐기한 RT가 만료까지 살아남는다
-    private static void blockAtOrLog(Runnable block, String target) {
+    private static void blockAtOrLog(Runnable block, String logPrefix, String detail) {
         try {
             block.run();
         } catch (DataAccessException e) {
-            log.error("[RT] AT 차단 실패 — 이미 발급된 AT는 만료까지 유효하다: {}", target, e);
+            log.error("{} AT 차단 실패 — 이미 발급된 AT는 만료까지 유효하다 {}", logPrefix, detail, e);
         }
     }
 
@@ -198,7 +198,7 @@ public class TokenService {
     private InvalidRefreshTokenException revokeAllSessionsAndReject(UUID userId, String warnContext) {
         log.warn("[userId={}] [RT] {}", userId, warnContext);
         refreshTokenPort.deleteAllByUserId(userId);
-        blockAtOrLog(() -> blacklistPort.markClaimsChanged(userId, TokenConstants.REVOCATION_TTL), "userId=" + userId);
+        blockAtOrLog(() -> blacklistPort.markClaimsChanged(userId, TokenConstants.REVOCATION_TTL), "[userId=" + userId + "] [RT]", "");
         eventPublisher.publishEvent(new UserSessionsEndedEvent(userId));
         return new InvalidRefreshTokenException("유효하지 않은 refresh token");
     }

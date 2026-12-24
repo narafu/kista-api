@@ -381,7 +381,7 @@ flows:
         title: 카카오 로그인
         desc: 카카오 인가 페이지에서 받은 code를 kista-ui의 /auth/callback이 kista-web으로 넘긴다. kista-web은 카카오 토큰을 교환하고 카카오 ID·닉네임·이메일을 가져온다.
         code: [AuthController#kakaoCallback, UserService#login, KakaoOAuthPort#exchangeCodeForToken, KakaoOAuthPort#getUserInfo]
-        fail: code가 없거나 API가 실패하면 로그인 화면으로 돌아간다.
+        fail: code가 없거나 API가 실패하면 로그인 화면으로 돌아간다. code가 만료·재사용됐으면 400, redirect_uri 불일치 같은 카카오 설정 오류면 500으로 보고된다.
 
       - id: register
         lane: web
@@ -406,7 +406,7 @@ flows:
         lane: ui
         to: [user, web]
         title: 승인 대기 화면
-        desc: JWT를 발급받은 뒤 상태가 PENDING이면 /pending으로 보낸다. 승인 전(PENDING·REJECTED) 토큰으로는 내 정보·재신청·텔레그램 연결·탈퇴 말고는 403이다. 화면은 /api/auth/me를 30초마다와 화면 복귀 시 조회해 상태 변경을 감지한다.
+        desc: JWT를 발급받은 뒤 상태가 PENDING이면 /pending으로 보낸다. 승인 전(PENDING·REJECTED) 토큰으로는 내 정보·재신청·텔레그램 연결·알림 채널 변경·푸시 토큰 삭제·탈퇴와 공개 경로 말고는 403이다. 화면은 /api/auth/me를 30초마다와 화면 복귀 시 조회해 상태 변경을 감지한다.
         code: [AuthController#me]
         cond: PENDING일 때
 
@@ -1539,7 +1539,7 @@ flows:
           Redis에 역할 또는 상태(승인·반려·재신청·시드 승격 포함) 변경 시각을 커밋 전에 먼저 기록하고(Redis 실패면 롤백) 커밋 뒤 시각으로 덮어쓴다(보관 1일). 이후 요청에서 인증 필터가 이 시각보다 먼저 발급된 액세스 토큰을 401(TOKEN_STALE_ROLE)로 거절한다.
           같은 앱이라 worker도 같은 Redis 키를 읽어 같은 판정을 한다.
         code: [com.kista.api.user.adapter.out.redis.RedisBlacklistAdapter#markClaimsChanged, JwtAuthFilter#doFilterInternal]
-        fail: 대상 사용자의 기존 세션은 다음 요청에서 401이 된 뒤 UI가 리프레시 토큰으로 새 역할·상태의 토큰을 받는다. 그 토큰은 DB의 현재 역할·상태로 발급된다.
+        fail: 대상 사용자의 기존 세션은 다음 요청에서 401이 된 뒤 UI가 리프레시 토큰으로 새 역할·상태의 토큰을 받는다. 그 토큰은 DB의 현재 역할·상태로 발급된다. 요청 때 Redis를 읽지 못하면 401 대신 503(AUTH_UNAVAILABLE)이라 로그아웃되지 않는다(공개 조회·오류 리포트·로그아웃은 익명으로 통과).
 
       - id: seed
         lane: web

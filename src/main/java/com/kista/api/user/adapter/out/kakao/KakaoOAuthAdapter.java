@@ -17,7 +17,8 @@ import java.util.Map;
 @RequiredArgsConstructor
 public class KakaoOAuthAdapter implements KakaoOAuthPort {
 
-    private static final String INVALID_CODE = "카카오 로그인 정보가 만료되었거나 올바르지 않습니다. 다시 로그인해 주세요.";
+    private static final String INVALID_CODE = "카카오 로그인 정보가 만료되었거나 올바르지 않습니다.";
+    private static final String REDIRECT_URI_MISMATCH = "\"KOE303\""; // 인가·토큰 요청의 redirect_uri 불일치 — 문구에 섞인 code와 헷갈리지 않게 따옴표까지 비교
 
     private final RestClient kakaoRestClient;
     private final KakaoProperties kakaoProperties;
@@ -36,7 +37,8 @@ public class KakaoOAuthAdapter implements KakaoOAuthPort {
             body.add("client_secret", kakaoProperties.clientSecret());
         }
 
-        // invalid_grant(만료·재사용·위조 code)만 입력 오류로 바꾼다. 그 밖의 4xx(앱 키 설정 오류 등)·5xx는 그대로 전파돼 500으로 보고된다
+        // invalid_grant(만료·재사용·위조 code)만 입력 오류로 바꾼다. 같은 invalid_grant라도 redirect_uri 불일치는 설정 오류다.
+        // 설정 오류와 그 밖의 4xx·5xx는 그대로 전파돼 500으로 보고된다
         Map<?, ?> response;
         try {
             response = kakaoRestClient.post()
@@ -46,7 +48,8 @@ public class KakaoOAuthAdapter implements KakaoOAuthPort {
                     .retrieve()
                     .body(Map.class);
         } catch (HttpClientErrorException.BadRequest e) {
-            if (!e.getResponseBodyAsString().contains("invalid_grant")) throw e;
+            String error = e.getResponseBodyAsString();
+            if (!error.contains("invalid_grant") || error.contains(REDIRECT_URI_MISMATCH)) throw e;
             log.warn("[KAKAO] 인가 코드 거절: {}", e.getMessage());
             throw new IllegalArgumentException(INVALID_CODE, e);
         }
