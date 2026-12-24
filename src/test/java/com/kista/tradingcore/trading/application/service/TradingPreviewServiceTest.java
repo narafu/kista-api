@@ -1,6 +1,7 @@
 package com.kista.tradingcore.trading.application.service;
 
 import com.kista.tradingcore.matching.domain.model.PlanState;
+import static com.kista.tradingcore.support.TradingFixtures.aCyclePosition;
 import static com.kista.tradingcore.support.TradingFixtures.aStrategy;
 import static com.kista.tradingcore.support.TradingFixtures.anAccount;
 import static com.kista.tradingcore.support.TradingFixtures.aStrategyCycle;
@@ -38,7 +39,9 @@ import java.time.LocalDate;
 import java.time.ZonedDateTime;
 import com.kista.tradingcore.trading.application.port.output.CyclePositionPort;
 import com.kista.tradingcore.trading.domain.model.CyclePosition;
+import com.kista.tradingcore.trading.domain.model.OrderPreviewWarning;
 
+import java.util.Collection;
 import java.util.List;
 import java.util.Map;
 import java.util.NoSuchElementException;
@@ -131,7 +134,12 @@ class TradingPreviewServiceTest {
                 .thenReturn(Map.of(STRATEGY.id(), STRATEGY_CYCLE));
         lenient().when(orderPort.findPlannedOrPlacedByCycleAndDate(any(), any())).thenReturn(List.of());
         lenient().when(orderPort.findPlannedOrPlacedByCycleIdsAndDate(any(), any())).thenReturn(Map.of());
-        lenient().when(cyclePositionPort.findLatestByCycleIds(any())).thenReturn(Map.of());
+        // 기본은 매도가 막히지 않을 만큼 넉넉한 보유
+        lenient().when(cyclePositionPort.findLatestByCycleIds(any())).thenAnswer(inv -> {
+            Map<UUID, CyclePosition> positions = new HashMap<>();
+            inv.<Collection<UUID>>getArgument(0).forEach(id -> positions.put(id, holding(id, 1000)));
+            return positions;
+        });
         lenient().when(orderPort.sumPlannedBuyByAccountAndDate(any(), any())).thenReturn(BigDecimal.ZERO);
     }
 
@@ -546,7 +554,7 @@ class TradingPreviewServiceTest {
                 .thenReturn(new StrategyOrderPlanBuilder.PlanResult(new CycleOrderStrategy.OrderPlan(PlanState.NONE, List.of(buy)), null));
         // 배치 조회한 사이클 최신 포지션과 이미 로드한 당일 주문(없음)이 그대로 원장 계산에 넘어가야 한다
         CyclePosition latest = mock(CyclePosition.class);
-        when(cyclePositionPort.findLatestByCycleIds(any())).thenReturn(Map.of(STRATEGY_CYCLE.id(), latest));
+        doReturn(Map.of(STRATEGY_CYCLE.id(), latest)).when(cyclePositionPort).findLatestByCycleIds(any());
         when(ledgerBudget.remaining(eq(STRATEGY_CYCLE), eq(Optional.of(latest)), eq(List.of()), any())).thenReturn(new BigDecimal("177.61"));
         when(ledgerBudget.fit(eq(StrategyType.INFINITE), eq(List.of(buy)), eq(new BigDecimal("177.61"))))
                 .thenReturn(new StrategyLedgerBudget.LedgerFit(List.of(), new BigDecimal("304.32"), false, true));
@@ -945,5 +953,77 @@ class TradingPreviewServiceTest {
         verify(sellableQuantityPort, times(1)).getSellableQuantity(any(), any());
         assertThat(result.get(STRATEGY.id()).accountHoldingsCheck().requiredSellQuantity()).isEqualByComparingTo("7");
         assertThat(result.get(sibling.id()).accountHoldingsCheck()).isEqualTo(result.get(STRATEGY.id()).accountHoldingsCheck());
+    }
+
+    // ===== 배치가 저장 직전에 뺄 매도(droppedSellQuantity) =====
+
+    private static CyclePosition holding(UUID cycleId, int holdings) {
+        return aCyclePosition().strategyCycleId(cycleId).holdings(BigDecimal.valueOf(holdings)).build();
+    }
+
+    private static PlannedOrder sellAt(OrderTiming timing, int qty) {
+        return PlannedOrder.of(LocalDate.now(FIXED), StrategyTicker.SOXL, OrderType.LIMIT, OrderDirection.SELL, qty, new BigDecimal("40.00"), timing);
+    }
+
+    private void stubHoldings(int holdings) {
+        doReturn(Map.of(STRATEGY_CYCLE.id(), holding(STRATEGY_CYCLE.id(), holdings))).when(cyclePositionPort).findLatestByCycleIds(any());
+    }
+
+    @Test
+    void droppedSell_부분_체결_뒤_취소한_매도의_체결분만큼_보유가_모자라면_배치처럼_매도를_뺀다() {
+        stubPlan(STRATEGY, STRATEGY_CYCLE, sellAt(OrderTiming.AT_CLOSE, 10));
+        stubHoldings(10);
+        when(ledgerBudget.unreportedCancelledSells(eq(STRATEGY_CYCLE), any()))
+                .thenReturn(List.of(Order.fromPlanned(sellAt(OrderTiming.AT_CLOSE, 3), null, null)));
+
+        NextOrdersPreview result = service.preview(STRATEGY.id(), ACCOUNT.userId());
+
+        assertThat(result.droppedSellQuantity()).isEqualTo(10);
+        assertThat(OrderPreviewWarning.of(result)).extracting(OrderPreviewWarning::detail)
+                .containsExactly("팔 수 있는 수량이 부족해 매도 10주를 내지 않습니다.");
+        verifyNoInteractions(sellableQuantityPort); // 나가지 않을 매도로 증권사 수량을 묻지 않는다
+    }
+
+    @Test
+    void droppedSell_개장_매도_접수_뒤_인출로_보유가_줄면_마감_매도를_뺀다() {
+        stubPlan(STRATEGY, STRATEGY_CYCLE, sellAt(OrderTiming.AT_CLOSE, 2));
+        stubHoldings(8);
+        when(orderPort.findPlannedOrPlacedByCycleIdsAndDate(any(), any())).thenReturn(Map.of(STRATEGY_CYCLE.id(),
+                List.of(Order.fromPlanned(sellAt(OrderTiming.AT_OPEN, 7).withLeg("OPEN_SELL"), null, null))));
+
+        assertThat(service.preview(STRATEGY.id(), ACCOUNT.userId()).droppedSellQuantity()).isEqualTo(2);
+    }
+
+    @Test
+    void droppedSell_보유와_같은_수량까지는_빼지_않는다() {
+        stubPlan(STRATEGY, STRATEGY_CYCLE, sellAt(OrderTiming.AT_OPEN, 7), sellAt(OrderTiming.AT_CLOSE, 3));
+        stubHoldings(10);
+
+        assertThat(service.preview(STRATEGY.id(), ACCOUNT.userId()).droppedSellQuantity()).isZero();
+    }
+
+    // 배치는 개장·마감을 따로 저장한다 — 넘는 쪽만 빠지고 나머지는 나간다
+    @Test
+    void droppedSell_접수_시점별로_따로_판정한다() {
+        stubPlan(STRATEGY, STRATEGY_CYCLE, sellAt(OrderTiming.AT_OPEN, 7), sellAt(OrderTiming.AT_CLOSE, 3));
+        stubHoldings(5);
+        when(sellableQuantityPort.getSellableQuantity(StrategyTicker.SOXL, TRADING_ACCOUNT.brokerRef()))
+                .thenReturn(new SellableQuantity("SOXL", 5));
+
+        NextOrdersPreview result = service.preview(STRATEGY.id(), ACCOUNT.userId());
+
+        assertThat(result.droppedSellQuantity()).isEqualTo(7);
+        assertThat(result.accountHoldingsCheck().requiredSellQuantity()).isEqualByComparingTo("3"); // 빠질 7주는 필요 수량에 넣지 않는다
+    }
+
+    // 취소한 개장 매도 7주는 신규 후보로 다시 잡히지만 마감 배치는 마감분만 낸다 — 가용 10-3=7주 안이라 정상 접수된다
+    @Test
+    void droppedSell_부분_체결_뒤_취소한_개장_매도가_마감_매도를_막는다고_알리지_않는다() {
+        stubPlan(STRATEGY, STRATEGY_CYCLE, sellAt(OrderTiming.AT_OPEN, 7), sellAt(OrderTiming.AT_CLOSE, 3));
+        stubHoldings(10);
+        when(ledgerBudget.unreportedCancelledSells(eq(STRATEGY_CYCLE), any()))
+                .thenReturn(List.of(Order.fromPlanned(sellAt(OrderTiming.AT_OPEN, 3), null, null)));
+
+        assertThat(service.preview(STRATEGY.id(), ACCOUNT.userId()).droppedSellQuantity()).isZero();
     }
 }

@@ -117,13 +117,22 @@ class OrderPreviewWarningTest {
         assertThat(codes(preview(List.of(BUY), List.of(), null, null, holdingsShort))).isEmpty();
     }
 
+    @Test
+    void dropped_sell_replaces_the_broker_holdings_warning() {
+        AccountHoldingsCheckPreview holdingsShort = new AccountHoldingsCheckPreview(new BigDecimal("10"), new BigDecimal("30"), false);
+        NextOrdersPreview preview = new NextOrdersPreview(DATE, null, List.of(SELL), null, List.of(), BigDecimal.ZERO, null, 5, null, holdingsShort, false);
+
+        assertThat(OrderPreviewWarning.of(preview)).containsExactly(
+                new OrderPreviewWarning(Code.HOLDINGS_SHORTFALL, "팔 수 있는 수량이 부족해 매도 5주를 내지 않습니다."));
+    }
+
     private static List<Code> codes(NextOrdersPreview preview) {
         return OrderPreviewWarning.of(preview).stream().map(OrderPreviewWarning::code).toList();
     }
 
     private static NextOrdersPreview preview(List<PlannedOrder> orders, List<Order> todayOrders, LedgerCheckPreview ledger,
                                              AccountCashCheckPreview cash, AccountHoldingsCheckPreview holdings) {
-        return new NextOrdersPreview(DATE, null, orders, null, todayOrders, BigDecimal.ZERO, ledger, cash, holdings, false);
+        return new NextOrdersPreview(DATE, null, orders, null, todayOrders, BigDecimal.ZERO, ledger, 0, cash, holdings, false);
     }
 
     private static AccountCashCheckPreview cash(String available, String required, String correction, boolean sufficient) {

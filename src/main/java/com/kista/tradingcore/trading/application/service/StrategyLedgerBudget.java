@@ -1,6 +1,7 @@
 package com.kista.tradingcore.trading.application.service;
 
 import com.kista.shared.kernel.OrderDirection;
+import com.kista.shared.kernel.OrderTiming;
 import com.kista.shared.kernel.StrategyType;
 import com.kista.tradingcore.matching.domain.model.AccountBalance;
 import com.kista.tradingcore.matching.domain.model.PlannedOrder;
@@ -90,6 +91,19 @@ class StrategyLedgerBudget {
         List<Order> openOrders = orderPort.findPlannedOrPlacedByCycleAndDate(cycle.id(), tradeDate);
         BigDecimal available = withdrawableShares(holdings, openOrders, unreportedCancelledSells(cycle, tradeDate));
         return BigDecimal.valueOf(sellTotal).compareTo(available) > 0;
+    }
+
+    // 미리보기용 — 배치가 저장 직전에 뺄 신규 SELL 수량. 배치는 개장·마감을 따로 저장하므로 접수 시점별로 각각 가용 수량(withdrawableShares)과 비교한다
+    // 신규 개장분을 마감 판정에서 빼지 않는다 — 접수됐으면 이미 가용 수량에서 빠졌고, 장중에 취소한 개장 매도는 다시 나가지 않는다
+    static int droppedSellQuantity(List<PlannedOrder> orders, BigDecimal available) {
+        int dropped = 0;
+        for (OrderTiming timing : List.of(OrderTiming.AT_OPEN, OrderTiming.AT_CLOSE)) {
+            int sellTotal = orders.stream()
+                    .filter(o -> o.direction() == OrderDirection.SELL && o.timing() == timing)
+                    .mapToInt(PlannedOrder::quantity).sum();
+            if (BigDecimal.valueOf(sellTotal).compareTo(available) > 0) dropped += sellTotal;
+        }
+        return dropped;
     }
 
     // 마감 리포트 전 거래일의 취소 SELL(증권사 접수분) — 체결분이 아직 장부 보유에서 빠지지 않았다. 리포트 후엔 빈 목록

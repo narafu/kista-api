@@ -290,7 +290,7 @@ class TradingPreviewService {
 
         // 종료 사이클·시작예정일 미도래는 사전계산 루프가 skip 결과(planResult)로 채워 두므로 여기서 다시 판정하지 않는다
         if (planResult.isSkip()) {
-            return new NextOrdersPreview(today, null, List.of(), planResult.skipReason(), todayOrders, otherStrategiesPlannedBuyUsd, null, null, null, marketClosedToday);
+            return new NextOrdersPreview(today, null, List.of(), planResult.skipReason(), todayOrders, otherStrategiesPlannedBuyUsd, null, 0, null, null, marketClosedToday);
         }
         CycleOrderStrategy.OrderPlan plan = planResult.plan();
 
@@ -308,6 +308,13 @@ class TradingPreviewService {
             ledgerCheck = new LedgerCheckPreview(remainingLedger, fit.requiredBuyUsd(), !fit.rejected(), fit.trimmed());
             buyCandidates = fit.orders(); // 거절이면 BUY 없음, 축소면 축소 후 금액
         }
+        // 팔 수 있는 수량을 넘는 신규 SELL은 배치가 저장 직전에 뺀다(StrategyLedgerBudget.sellsExceedAvailable) — 미리보기도 같은 가용 수량으로 판정한다
+        int droppedSellQuantity = 0;
+        if (freshOrders.stream().anyMatch(o -> o.direction() == OrderDirection.SELL)) {
+            BigDecimal holdings = latestPosition == null ? BigDecimal.ZERO : latestPosition.holdings();
+            droppedSellQuantity = StrategyLedgerBudget.droppedSellQuantity(freshOrders, StrategyLedgerBudget.withdrawableShares(
+                    holdings, todayOrders, ledgerBudget.unreportedCancelledSells(currentCycle, today)));
+        }
         // 계좌 경고 합산은 ACTIVE 전략만 — 정지 전략 카드는 보이되 그 가상 주문은 실행되지 않으므로 필요 현금·수량에 넣지 않는다
         if (strategy.isActive()) {
             freshBuyByStrategyId.put(strategy.id(), AccountBalance.buyTotal(buyCandidates));
@@ -318,9 +325,9 @@ class TradingPreviewService {
             freshSellByStrategyId.put(strategy.id(), freshOrders.stream()
                     .filter(o -> o.direction() == OrderDirection.SELL)
                     .mapToInt(PlannedOrder::quantity)
-                    .sum());
+                    .sum() - droppedSellQuantity); // 나가지 않을 매도는 필요 수량에 넣지 않는다
         }
 
-        return new NextOrdersPreview(today, plan.displayPosition(), plan.orders(), null, todayOrders, otherStrategiesPlannedBuyUsd, ledgerCheck, null, null, marketClosedToday);
+        return new NextOrdersPreview(today, plan.displayPosition(), plan.orders(), null, todayOrders, otherStrategiesPlannedBuyUsd, ledgerCheck, droppedSellQuantity, null, null, marketClosedToday);
     }
 }
