@@ -89,13 +89,18 @@ public class FinanceAccountPersistenceAdapter implements FinanceAccountPort {
 
     @Override
     public void reassignGroupOwned(GroupHandover handover) {
-        jpaRepository.anonymizeDeletedGroupOwned(handover.groupId(), handover.fromUserId());
+        jpaRepository.anonymizeGroupOwned(handover.groupId(), handover.fromUserId());
         jpaRepository.reassignGroupOwned(handover.groupId(), handover.fromUserId(), handover.toUserId());
     }
 
     @Override
     public void softDeleteByUserId(UUID userId) {
         jpaRepository.softDeleteByUserId(userId, Instant.now(clock));
+    }
+
+    @Override
+    public int blankAccountNoDeletedBefore(Instant before) {
+        return jpaRepository.blankAccountNoDeletedBefore(before);
     }
 
     @Override

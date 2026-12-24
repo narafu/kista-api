@@ -40,7 +40,18 @@ class TelegramUserNotificationAdapterTest {
         adapter.notifyNewUser(DomainFixtures.recipientOf(user));
 
         verify(telegramHttpClient).sendMessage("admin-chat",
-                "🆕 <b>신규 가입 신청</b>\n닉네임: %s\nUID: %s".formatted(user.nickname(), user.id()), "admin-token");
+                "🆕 <b>신규 가입 신청</b>\nUID: %s".formatted(user.id()), "admin-token");
+        verifyNoMoreInteractions(telegramHttpClient);
+    }
+
+    @Test
+    void notifyAutoApprovedUser_sendsPlainMessageToAdminChat() {
+        User user = DomainFixtures.telegramUser(UUID.randomUUID(), "user-bot-token", "user-chat-789");
+
+        adapter.notifyAutoApprovedUser(DomainFixtures.recipientOf(user));
+
+        verify(telegramHttpClient).sendMessage("admin-chat",
+                "🆕 <b>신규 가입 (자동 승인)</b>\nUID: %s".formatted(user.id()), "admin-token");
         verifyNoMoreInteractions(telegramHttpClient);
     }
 

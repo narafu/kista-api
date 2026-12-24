@@ -53,7 +53,7 @@ public final class DomainFixtures {
 
     // User → NotificationRecipient 투영 — 알림 어댑터/리마인더의 변환과 동일 필드 매핑 (record 동등성으로 verify)
     public static NotificationRecipient recipientOf(User user) {
-        return new NotificationRecipient(user.id(), user.nickname(), user.notificationChannel(),
+        return new NotificationRecipient(user.id(), user.notificationChannel(),
                 user.telegramBotToken(), user.telegramChatId());
     }
 }

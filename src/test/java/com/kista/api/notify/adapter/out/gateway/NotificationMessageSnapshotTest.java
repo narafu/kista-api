@@ -32,10 +32,10 @@ class NotificationMessageSnapshotTest {
 
     static final UUID USER_ID = UUID.fromString("00000000-0000-0000-0000-000000000001");
     static final NotificationRecipient APPROVED_USER =
-            new NotificationRecipient(USER_ID, "닉네임", NotificationChannel.ALL, "user-tok", "user-chat");
+            new NotificationRecipient(USER_ID, NotificationChannel.ALL, "user-tok", "user-chat");
 
     private static NotificationRecipient rejected() {
-        return new NotificationRecipient(USER_ID, "닉네임", NotificationChannel.ALL, "user-tok", "user-chat");
+        return new NotificationRecipient(USER_ID, NotificationChannel.ALL, "user-tok", "user-chat");
     }
 
     // ── 텔레그램 사용자 봇 (TelegramUserNotificationAdapter) ──

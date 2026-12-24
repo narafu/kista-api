@@ -6,6 +6,7 @@ import com.kista.api.finance.domain.model.GroupHandover;
 
 import org.jspecify.annotations.Nullable;
 
+import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
 import java.util.NoSuchElementException;
@@ -45,8 +46,11 @@ public interface FinanceAccountPort {
     void softDeleteByUserId(UUID userId); // 회원 탈퇴 시 내가 만든 계좌(개인·그룹) — 그룹 공유분은 먼저 reassignGroupOwned로 넘긴다
 
     // 회원 탈퇴 시 그 사람이 만든 그룹 공유 계좌(삭제된 행 포함)의 소유자를 그룹의 현재 OWNER로 넘긴다.
-    // 이미 지운 계좌는 계좌번호·명의·메모를 비우고 넘긴다(되돌릴 수 없다)
+    // 계좌번호·명의·메모는 비우고 계좌 이름·기관과 잔액 기록만 넘긴다(되돌릴 수 없다)
     void reassignGroupOwned(GroupHandover handover);
+
+    // before 전에 지운 계좌의 계좌번호를 비운다(되돌릴 수 없다). 이름·기관·명의는 과거 자산 기록 표시에 쓰여 남기고 메모도 그대로 둔다. 반환: 비운 계좌 수
+    int blankAccountNoDeletedBefore(Instant before);
 
     // 탈퇴 30일 뒤 — 그 사람이 만들었고 이미 소프트 삭제된 계좌를 하드 삭제한다. 다른 사람의 자산 기록이 참조하는 계좌는
     // 계좌번호·명의·메모만 비우고 남긴다. 반환: 남긴 계좌 수

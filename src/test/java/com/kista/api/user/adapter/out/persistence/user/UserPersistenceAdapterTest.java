@@ -19,6 +19,7 @@ import java.time.temporal.ChronoUnit;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 // telegramBotToken·email은 AesStringConverter가 암호화 — 컬럼 원문은 평문이 아니고 어댑터로 읽으면 평문이 복원된다
 @Import({UserPersistenceAdapter.class})
@@ -57,6 +58,17 @@ class UserPersistenceAdapterTest extends DataJpaTestBase {
 
         assertThat(adapter.findById(saved.id()).orElseThrow().email()).isNull();
         assertThat(jdbc.queryForObject("SELECT email FROM users WHERE id = ?", String.class, saved.id())).isNull();
+    }
+
+    // DB 오류 메시지는 로그로 나간다 — 어느 제약인지는 알 수 있어야 하고 카카오 ID는 없어야 한다(application.yml logServerErrorDetail)
+    @Test
+    void duplicateKakaoId_errorMessageHasConstraintNameButNotValue() {
+        insertUser("kakao-secret-dup", null);
+
+        assertThatThrownBy(() -> insertUser("kakao-secret-dup", null))
+                .rootCause()
+                .hasMessageContaining("uq_users_kakao_id_active")
+                .hasMessageNotContaining("kakao-secret-dup");
     }
 
     // 탈퇴한 지 기준일이 지났고 아직 비식별화하지 않은 사용자만 고른다
