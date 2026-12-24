@@ -8,6 +8,7 @@ import com.kista.tradingcore.trading.application.service.kind.privacy.PrivacyKin
 import com.kista.tradingcore.trading.application.service.kind.vr.VrKind;
 import com.kista.tradingcore.broker.adapter.out.marketdata.MarketDataClient;
 import com.kista.tradingcore.calendar.application.port.output.MarketCalendarPort;
+import com.kista.tradingcore.trading.application.port.output.DcaExecutionPort;
 import com.kista.tradingcore.trading.application.port.output.CycleCapitalEventPort;
 import com.kista.tradingcore.trading.application.port.output.OrderPort;
 import com.kista.tradingcore.trading.application.port.output.StrategyCycleVrPort;
@@ -83,6 +84,9 @@ class StrategyCreationPersisterDbTest extends DataJpaTestBase {
     @MockitoBean StrategyCycleVrPort strategyCycleVrPort;
     @MockitoBean StrategyVrDetailPort strategyVrDetailPort;
     @MockitoBean CycleCapitalEventPort cycleCapitalEventPort;
+    // DCA 상세 조회용 의존 — 저장 경로에선 미호출
+    @MockitoBean DcaExecutionPort dcaExecutionPort;
+    @MockitoBean DcaSummaryAssembler dcaSummaryAssembler;
 
     private UUID accountId;
 

@@ -25,7 +25,6 @@ import org.springframework.transaction.annotation.Transactional;
 import com.kista.tradingcore.trading.application.event.StrategyCapitalChangedEvent;
 import java.math.BigDecimal;
 import java.time.Clock;
-import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZonedDateTime;
 import java.util.List;
@@ -316,14 +315,14 @@ public class StrategyService {
 
     // 전략(사이클) 기준 거래 이력 조회 — 커서 기반 페이지네이션
     @Transactional(readOnly = true)
-    public CursorPage<CyclePositionHistoryEntry> getByStrategy(UUID strategyId, UUID requesterId,
+    public CursorPage<CycleHistoryView> getByStrategy(UUID strategyId, UUID requesterId,
                                           LocalDate from, LocalDate to, PageQuery page) {
         return strategyHistoryQueryService.getByStrategy(strategyId, requesterId, from, to, page);
     }
 
     // 전략(사이클) 기준 기간 내 주문 내역 조회 — 사용자 전략 상세 화면용
     @Transactional(readOnly = true)
-    public CursorPage<Order> getOrdersByStrategy(UUID strategyId, UUID requesterId, StrategyOrderFilter filter, PageQuery page) {
+    public CursorPage<StrategyOrderView> getOrdersByStrategy(UUID strategyId, UUID requesterId, StrategyOrderFilter filter, PageQuery page) {
         return strategyHistoryQueryService.getOrdersByStrategy(strategyId, requesterId, filter, page);
     }
 

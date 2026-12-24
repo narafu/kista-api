@@ -13,7 +13,7 @@ import com.kista.tradingcore.trading.domain.model.Order;
 import com.kista.shared.platform.page.CursorPage;
 import com.kista.shared.platform.page.PageQuery;
 import com.kista.tradingcore.trading.domain.model.CycleHistoryQuery;
-import com.kista.tradingcore.trading.domain.model.CyclePositionHistoryEntry;
+import com.kista.tradingcore.trading.domain.model.CycleHistoryView;
 import com.kista.shared.kernel.StrategyTicker;
 import com.kista.tradingcore.account.application.port.output.AccountPort;
 import com.kista.tradingcore.trading.application.port.output.CyclePositionPort;
@@ -96,12 +96,12 @@ public class AccountStatisticsService {
         return BrokerCallGuard.wrap("전일종가 조회", () -> marketData.latestCloses(tickers));
     }
 
-    public CursorPage<CyclePositionHistoryEntry> getByAccount(UUID accountId, UUID requesterId,
+    public CursorPage<CycleHistoryView> getByAccount(UUID accountId, UUID requesterId,
                                           LocalDate from, LocalDate to, PageQuery page) {
         Currency currency = accountPort.requireOwnedAccount(accountId, requesterId).broker().getCurrency();
         CycleHistoryQuery query = CycleHistoryQuery.of(resolveFrom(from), resolveTo(to), page.cursor(), page.fetchSize());
         return CursorPage.of(cyclePositionPort.findByAccountIdWithCursor(accountId, query), page.size(),
-                CycleHistoryQuery::cursorOf).map(e -> e.roundedTo(currency)); // 예수금은 계좌 통화 자릿수로 반올림
+                CycleHistoryQuery::cursorOf).map(e -> CycleHistoryView.of(e, currency)); // 예수금은 계좌 통화 자릿수로 반올림
     }
 
     // ── private 헬퍼 ─────────────────────────────────────────────────────────

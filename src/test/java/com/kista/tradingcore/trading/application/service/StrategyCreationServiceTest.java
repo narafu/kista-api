@@ -45,6 +45,10 @@ import java.time.Instant;
 import java.time.LocalDate;
 import com.kista.tradingcore.calendar.domain.model.MarketSessionTimes;
 import java.util.List;
+import java.util.Map;
+import com.kista.tradingcore.trading.application.port.output.StrategyVrDetailPort;
+import com.kista.tradingcore.trading.application.port.output.StrategyCycleVrPort;
+import com.kista.tradingcore.trading.domain.model.KindDetail;
 import java.util.NoSuchElementException;
 import java.util.Optional;
 import java.util.UUID;
@@ -72,6 +76,8 @@ class StrategyCreationServiceTest {
     @Mock StrategyInfiniteDetailPort strategyInfiniteDetailPort;
     @Mock CyclePositionInfiniteDetailPort cyclePositionInfiniteDetailPort;
     @Mock VrStrategyDetailService vrStrategyDetailService; // VR 상세 저장 — 값 계산은 VrStrategyDetailServiceTest, 버전→사이클 상세 전달은 StrategyCreationPersisterDbTest
+    @Mock StrategyVrDetailPort strategyVrDetailPort;
+    @Mock StrategyCycleVrPort strategyCycleVrPort;
     @Mock StrategyDcaDetailPort dcaDetailPort;
     @Mock DcaExecutionPort dcaExecutionPort;
     @Mock CycleCapitalEventPort cycleCapitalEventPort;
@@ -84,11 +90,10 @@ class StrategyCreationServiceTest {
     @Mock PrivacyTradePort privacyTradePort;
     @Mock MarketCalendarPort marketCalendarPort;
 
-    // 종류 핸들러는 진짜를 쓴다 — 생성자 인자는 위 mock에서 타입으로 채워지고, mock이 없는 포트(등록이 쓰지 않는 VR 포트 2개)는 null이다
+    // 종류 핸들러는 진짜를 쓴다 — 생성자 인자는 위 mock에서 타입으로 채워지고
     @InjectMocks InfiniteKind infiniteKind;
     @InjectMocks PrivacyKind privacyKind;
     @InjectMocks VrKind vrKind;
-    @InjectMocks DcaKind dcaKind;
 
     private static final UUID ACCOUNT_ID = UUID.randomUUID();
     private static final UUID USER_ID = UUID.randomUUID();
@@ -102,14 +107,13 @@ class StrategyCreationServiceTest {
     @BeforeEach
     void setUp() {
         InfiniteCycleOrderStrategy infiniteOrders = new InfiniteCycleOrderStrategy(null, null);
-        StrategyKinds kinds = new StrategyKinds(List.of(infiniteKind, privacyKind, vrKind, dcaKind));
+        StrategyKinds kinds = new StrategyKinds(List.of(infiniteKind, privacyKind, vrKind,
+                new DcaKind(dcaDetailPort, dcaExecutionPort, new DcaSummaryAssembler(marketCalendarPort), FIXED)));
         service = new StrategyCreationService(
                 strategyPort, accountPort, tradingUserProfilePort, marketData, strategyCreationPolicyPort, kinds,
                 new StrategyCreationPersister(strategyPort, strategyVersionPort, strategyCyclePort, cyclePositionPort, kinds),
                 new InfiniteMinSeedGuard(marketData, new CycleOrderStrategies(List.of(infiniteOrders)), strategyInfiniteDetailPort),
-                new StrategyDetailAssembler(strategyVersionPort, strategyInfiniteDetailPort, vrStrategyDetailService, strategyCyclePort,
-                        cyclePositionPort, cyclePositionInfiniteDetailPort, dcaDetailPort, dcaExecutionPort,
-                        new DcaSummaryAssembler(marketCalendarPort), cycleCapitalEventPort, marketCalendarPort, FIXED),
+                new StrategyDetailAssembler(strategyVersionPort, strategyCyclePort, cyclePositionPort, kinds),
                 new StrategyHistoryQueryService(accountPort, strategyPort, cyclePositionPort, orderPort,
                         new CycleOrderStrategies(List.of(infiniteOrders, new PrivacyCycleOrderStrategy(null))), privacyTradePort, marketData,
                         new UnassignedCashCalculator(strategyPort, strategyCyclePort, cyclePositionPort, marginPort), FIXED),
@@ -133,18 +137,16 @@ class StrategyCreationServiceTest {
         });
         StrategyVersion version = new StrategyVersion(VERSION_ID, STRATEGY_ID, 1, null);
         when(strategyVersionPort.save(any())).thenReturn(version);
-        lenient().when(strategyVersionPort.findActiveByStrategyId(STRATEGY_ID)).thenReturn(Optional.of(version));
+        when(strategyVersionPort.findActiveByStrategyIds(List.of(STRATEGY_ID))).thenReturn(Map.of(STRATEGY_ID, version));
         when(strategyCyclePort.save(any())).thenAnswer(i -> withId(i.getArgument(0)));
         when(cyclePositionPort.save(any())).thenAnswer(i -> i.getArgument(0));
-        when(strategyCyclePort.findLatestByStrategyId(STRATEGY_ID)).thenAnswer(i -> Optional.of(withId(savedCycle())));
-        when(cyclePositionPort.findLatestOneByStrategyId(STRATEGY_ID)).thenAnswer(i -> Optional.of(savedPosition()));
-        lenient().when(cyclePositionPort.findFirstOne(CYCLE_ID)).thenAnswer(i -> Optional.of(savedPosition()));
-        lenient().when(strategyInfiniteDetailPort.findByStrategyVersionId(VERSION_ID))
-                .thenAnswer(i -> Optional.of(saved(strategyInfiniteDetailPort, StrategyInfiniteDetail.class)));
-        lenient().when(strategyInfiniteDetailPort.findActiveByStrategyId(STRATEGY_ID))
-                .thenAnswer(i -> Optional.of(saved(strategyInfiniteDetailPort, StrategyInfiniteDetail.class)));
-        lenient().when(dcaDetailPort.findActiveByStrategyId(STRATEGY_ID))
-                .thenAnswer(i -> Optional.of(saved(dcaDetailPort, DcaStrategyConfig.class)));
+        when(strategyCyclePort.findLatestByStrategyIds(List.of(STRATEGY_ID))).thenAnswer(i -> Map.of(STRATEGY_ID, withId(savedCycle())));
+        when(cyclePositionPort.findLatestByCycleIds(List.of(CYCLE_ID))).thenAnswer(i -> Map.of(CYCLE_ID, savedPosition()));
+        lenient().when(cyclePositionPort.findFirstByCycleIds(any())).thenAnswer(i -> Map.of(CYCLE_ID, savedPosition()));
+        lenient().when(strategyInfiniteDetailPort.findByStrategyVersionIds(any()))
+                .thenAnswer(i -> Map.of(VERSION_ID, saved(strategyInfiniteDetailPort, StrategyInfiniteDetail.class)));
+        lenient().when(dcaDetailPort.findActiveByStrategyIds(any()))
+                .thenAnswer(i -> Map.of(STRATEGY_ID, saved(dcaDetailPort, DcaStrategyConfig.class)));
     }
 
     private static StrategyCycle withId(StrategyCycle c) {
@@ -326,7 +328,7 @@ class StrategyCreationServiceTest {
         assertThat(savedPosition().avgPrice()).isNull();
         assertThat(savedPosition().closingPrice()).isNull(); // 최소 시드용으로 조회한 종가는 포지션에 쓰지 않는다
         assertThat(result.strategy().ticker()).isEqualTo(StrategyTicker.TQQQ);
-        assertThat(result.divisionCount()).isEqualTo(30);
+        assertThat(((KindDetail.Infinite) result.kind()).divisionCount()).isEqualTo(30);
         assertThat(result.currentHoldings()).isEqualTo(0);
     }
 
@@ -366,8 +368,7 @@ class StrategyCreationServiceTest {
         assertThat(savedPosition().strategyCycleId()).isEqualTo(CYCLE_ID);
         assertThat(savedPosition().avgPrice()).isNull();
         assertThat(savedPosition().closingPrice()).isNull();
-        assertThat(result.divisionCount()).isNull(); // VR은 분할 수·회차가 없다
-        assertThat(result.currentRound()).isNull();
+        assertThat(result.kind()).isInstanceOf(KindDetail.Vr.class); // VR은 분할 수·회차가 없다
         verifyNoInteractions(marketData);
     }
 
@@ -400,7 +401,7 @@ class StrategyCreationServiceTest {
             assertThat(r.withRuleKey(null)).isEqualTo(dcaRules(null).rules().getFirst());
         });
         assertThat(result.strategy().type()).isEqualTo(StrategyType.DCA);
-        assertThat(result.dca().rules()).singleElement().satisfies(r -> {
+        assertThat(((KindDetail.Dca) result.kind()).summary().rules()).singleElement().satisfies(r -> {
             assertThat(r.rule().ruleKey()).isEqualTo(config.rules().getFirst().ruleKey());
             assertThat(r.nextKstTradeDate()).isNotNull();
         });
@@ -424,7 +425,7 @@ class StrategyCreationServiceTest {
         assertBootstrapPosition("1500", "10", "45.50", "50.00");
         assertThat(saved(cyclePositionInfiniteDetailPort, CyclePositionInfiniteDetail.class).isReverseMode()).isFalse();
         assertThat(result.currentHoldings()).isEqualTo(10);
-        assertThat(result.currentRound()).isNotNull(); // 등록 응답도 조회 경로처럼 중간 시작 회차를 계산한다
+        assertThat(((KindDetail.Infinite) result.kind()).currentRound()).isNotNull(); // 등록 응답도 조회 경로처럼 중간 시작 회차를 계산한다
     }
 
     @Test
@@ -441,7 +442,7 @@ class StrategyCreationServiceTest {
         assertBootstrapPosition("200", "20", "95.00", "100.00");
         verify(cyclePositionInfiniteDetailPort, never()).save(any());
         assertThat(result.currentHoldings()).isEqualTo(20);
-        assertThat(result.divisionCount()).isNull(); // 조회 경로와 같이 PRIVACY는 분할 수를 싣지 않는다
+        assertThat(result.kind()).isInstanceOf(KindDetail.None.class); // 조회 경로와 같이 PRIVACY는 분할 수를 싣지 않는다
     }
 
     @ParameterizedTest(name = "초기 V 입력 {0} → V {1}")

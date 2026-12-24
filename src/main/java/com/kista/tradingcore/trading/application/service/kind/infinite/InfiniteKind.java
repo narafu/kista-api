@@ -20,6 +20,7 @@ import com.kista.tradingcore.trading.application.port.output.StrategyInfiniteDet
 import com.kista.tradingcore.trading.application.service.kind.CapitalAdjustment;
 import com.kista.tradingcore.trading.application.service.kind.CreationDraft;
 import com.kista.tradingcore.trading.application.service.kind.CreationSaved;
+import com.kista.tradingcore.trading.application.service.kind.DetailRequest;
 import com.kista.tradingcore.trading.application.service.kind.PlanRequest;
 import com.kista.tradingcore.trading.application.service.kind.StrategyKind;
 import com.kista.tradingcore.trading.domain.creation.ResolvedCreation;
@@ -27,6 +28,7 @@ import com.kista.tradingcore.trading.domain.creation.StrategyCreationRequest;
 import com.kista.tradingcore.trading.domain.model.CyclePosition;
 import com.kista.tradingcore.trading.domain.model.CyclePositionInfiniteDetail;
 import com.kista.tradingcore.trading.domain.model.FieldRejectedException;
+import com.kista.tradingcore.trading.domain.model.KindDetail;
 import com.kista.tradingcore.trading.domain.model.Order;
 import com.kista.tradingcore.trading.domain.model.Strategy;
 import com.kista.tradingcore.trading.domain.model.StrategyCreationSettings;
@@ -40,8 +42,11 @@ import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.LocalDate;
 import java.util.List;
+import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.stream.Collectors;
 
 // INFINITE 종류 핸들러
 @Slf4j
@@ -152,6 +157,25 @@ public class InfiniteKind implements StrategyKind {
         return strategyInfiniteDetailPort.findActiveByStrategyId(strategy.id())
                 .map(StrategyInfiniteDetail::divisionCount)
                 .orElse(StrategyDefaults.DEFAULT_DIVISION_COUNT);
+    }
+
+    // 분할 수(활성 버전)·리버스모드·현재 회차
+    @Override
+    public Map<UUID, KindDetail> loadDetails(List<DetailRequest> requests) {
+        Map<UUID, StrategyInfiniteDetail> versionDetails = strategyInfiniteDetailPort.findByStrategyVersionIds(
+                requests.stream().map(DetailRequest::activeVersionId).filter(Objects::nonNull).toList());
+        // 리버스모드는 최신 INFINITE 상세 기준 — 수동 보정 행(상세 없음)이 최신 포지션이어도 유지된다
+        Map<UUID, CyclePositionInfiniteDetail> positionDetails = cyclePositionInfiniteDetailPort.findLatestByCycleIds(
+                requests.stream().map(DetailRequest::latestCycle).filter(Objects::nonNull).map(StrategyCycle::id).toList());
+        return requests.stream().collect(Collectors.toMap(r -> r.strategy().id(), r -> {
+            int divisionCount = Optional.ofNullable(r.activeVersionId()).map(versionDetails::get)
+                    .map(StrategyInfiniteDetail::divisionCount).orElse(StrategyDefaults.DEFAULT_DIVISION_COUNT);
+            boolean isReverseMode = Optional.ofNullable(r.latestCycle()).map(cycle -> positionDetails.get(cycle.id()))
+                    .map(CyclePositionInfiniteDetail::isReverseMode).orElse(false);
+            Double currentRound = Optional.ofNullable(r.latestPosition()).map(pos -> InfinitePosition.calcCurrentRound(
+                    pos.avgPrice(), pos.toBalance().wholeShares(), pos.deposit(), divisionCount)).orElse(null);
+            return new KindDetail.Infinite(divisionCount, isReverseMode, currentRound);
+        }));
     }
 
     // 무한매수 0주 인출 — 리버스모드는 보유분을 쪼개 파는 모드라 0주로 이어가면 다음 주문이 리버스 매도를 낸다. 최신 행을 일반 모드로 덮어쓴다(PK=포지션 행 upsert)

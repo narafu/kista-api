@@ -5,6 +5,8 @@ import com.kista.shared.platform.web.DateRangeQuery;
 import org.springdoc.core.annotations.ParameterObject;
 import com.kista.tradingcore.trading.application.service.DcaConfigService;
 import com.kista.tradingcore.trading.application.service.DcaExecutionQueryService;
+import com.kista.tradingcore.trading.domain.model.CycleHistoryView;
+import com.kista.tradingcore.trading.domain.model.StrategyOrderView;
 import com.kista.tradingcore.trading.domain.model.StrategyOrderFilter;
 import com.kista.tradingcore.trading.domain.model.StrategySeedPreview;
 import com.kista.tradingcore.trading.domain.model.StrategyValidation;
@@ -263,7 +265,7 @@ public class TradingCycleController {
     // 전략(사이클) 기준 거래 이력 조회 — 커서 기반 페이지네이션
     @Operation(summary = "전략 거래 이력 조회", description = "[페이지형] 전략(사이클) 기준 거래 이력. 정렬: 기록 시각 내림차순, id 내림차순. from·to는 기록일(KST, 둘 다 포함) 필터이며 to는 모든 페이지에 적용된다. 기간: range(메타 dateRangePresets) 또는 from·to, 함께 쓰면 400. cursor는 이전 응답의 nextCursor(불투명 값)를 그대로 넘긴다.")
     @GetMapping("/api/trading-cycles/{id}/history")
-    public CursorPage<CycleHistoryResponse> getStrategyHistory(
+    public CursorPage<CycleHistoryView> getStrategyHistory(
             @PathVariable UUID id,
             @AuthenticationPrincipal UUID userId,
             @ParameterObject DateRangeQuery period,
@@ -271,14 +273,13 @@ public class TradingCycleController {
             @RequestParam(required = false) Integer size) {
         // size 기본값·상한은 PageQuery가 정하고, 커서 해석은 서비스가 한다
         var bounds = period.resolve(LocalDate.now(clock));
-        return tradingCycle.getByStrategy(id, userId, bounds.from(), bounds.to(), PageQuery.of(cursor, size))
-                .map(CycleHistoryResponse::from);
+        return tradingCycle.getByStrategy(id, userId, bounds.from(), bounds.to(), PageQuery.of(cursor, size));
     }
 
     // 전략(사이클) 기준 주문 내역 조회 — 사용자 전략 상세 화면용
     @Operation(summary = "전략 주문 내역 조회", description = "[페이지형] 전략 기준 주문 내역. 정렬: 매매일 내림차순, id 내림차순(id는 UUID v7이라 같은 날 주문은 대체로 생성 역순이며 2026-10-13 이전 v4 행은 id 순). 필터 from·to(매매일, 둘 다 포함)·direction·orderType·status는 전부 선택이고 서버 기본값이 없다. hasFill=true면 체결 수량이 있는 주문만(부분 체결, 체결 뒤 취소 포함) 준다. 필터는 모두 AND다. 기간: range(메타 dateRangePresets) 또는 from·to, 함께 쓰면 400. cursor는 이전 응답의 nextCursor(불투명 값)를 그대로 넘긴다.")
     @GetMapping("/api/trading-cycles/{id}/orders")
-    public CursorPage<StrategyOrderResponse> getStrategyOrders(
+    public CursorPage<StrategyOrderView> getStrategyOrders(
             @PathVariable UUID id,
             @AuthenticationPrincipal UUID userId,
             @ParameterObject DateRangeQuery period,
@@ -290,8 +291,7 @@ public class TradingCycleController {
             @RequestParam(required = false) Integer size) {
         var bounds = period.resolve(LocalDate.now(clock));
         StrategyOrderFilter filter = new StrategyOrderFilter(bounds.from(), bounds.to(), direction, orderType, status, hasFill);
-        return tradingCycle.getOrdersByStrategy(id, userId, filter, PageQuery.of(cursor, size))
-                .map(StrategyOrderResponse::from);
+        return tradingCycle.getOrdersByStrategy(id, userId, filter, PageQuery.of(cursor, size));
     }
 
     // DCA 회차 이력 — 거래일 DESC 커서 페이지 (미주문 사유 포함)

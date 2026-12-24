@@ -25,7 +25,7 @@ public record StrategyOrderPageQuery(
     }
 
     // 마지막 행으로 다음 페이지 커서 생성 — tradeDate|id
-    public static String cursorOf(Order o) {
+    public static String cursorOf(StrategyOrderView o) {
         return KeysetCursor.encode(o.tradeDate().toString(), o.id().toString());
     }
 }

@@ -199,3 +199,10 @@ trading/application/service/
 
 배포: 주문 계산 경로지만 동작은 같아야 한다. T3·T4를 배포하기 전에 진행 중 전략 전부의 변경 전후 다음 거래일 주문을 비교해(로드맵 9-4) 한 건이라도 다르면 배포를 요청하지 않는다.
 - (2026-12-15) DCA 백테스트가 T7보다 먼저 들어왔다(`BacktestEngine.runDca`, `DcaState extends DayState`, `runDays`의 `initialPending`). 본문의 "DCA 미지원은 그대로 둔다"·"`BacktestKind` 3구현"은 무효다. T7은 DCA를 4번째 구현으로 흡수하고, 시작일 직전 세션 계획(`initialPending`)과 DCA 체결 집계(`DcaState.applyFills`)도 그 인터페이스로 옮긴다. DCA 골든은 `BacktestEngineDcaTest`.
+
+### T6 실행 결과 (2026-12-24, 브랜치 `refactor/03-t6-strategy-detail` — `duet/feat/withdrawn-user-purge` 위, 02 T5와 함께)
+
+- `StrategyKind.loadDetails(List<DetailRequest>)`가 종류별 상세를 배치로 읽어 `KindDetail`(`None`·`Infinite`·`Vr`·`Dca`)로 돌려준다. `StrategyDetailAssembler`에는 종류 분기가 없고, 단건 `toDetail`은 배치 `toDetails`를 부른다. `TradingCycleResponse.from`은 `KindDetail` 패턴 매칭으로 편다.
+- 단건 전용 조회(`VrStrategyDetailService.findSummary` 등)를 지웠다. 상세·등록·수정 응답도 배치 포트를 쓰므로 단건 테스트의 스텁은 배치 메서드에 건다.
+- `StrategyDetail`이 `DcaSummary`를 직접 들지 않게 되어 모듈 공개가 전파되지 않는다. 그래서 `app`의 메타 번들이 쓰는 `DcaExecutionStatus`에 `@NamedInterface("api")`를 직접 달았다.
+- 남은 것은 T9·T10(R7 뒤)이다.

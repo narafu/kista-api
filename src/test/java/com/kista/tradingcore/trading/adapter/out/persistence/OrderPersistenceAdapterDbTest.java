@@ -1,5 +1,6 @@
 package com.kista.tradingcore.trading.adapter.out.persistence;
 
+import com.kista.tradingcore.trading.domain.model.StrategyOrderView;
 import com.kista.tradingcore.trading.domain.model.AdminOrderFilter;
 import com.kista.tradingcore.trading.domain.model.AdminOrderPageQuery;
 import com.kista.tradingcore.trading.domain.model.Order;
@@ -458,7 +459,7 @@ class OrderPersistenceAdapterDbTest extends DataJpaTestBase {
     private List<UUID> pageAllOrders(StrategyOrderFilter filter, int size) {
         List<UUID> ids = new java.util.ArrayList<>();
         String cursor = null;
-        CursorPage<Order> page;
+        CursorPage<StrategyOrderView> page;
         do {
             page = CursorPage.of(adapter.findPageByStrategy(
                     StrategyOrderPageQuery.of(strategyIdOf(cycleId), filter, cursor, size + 1)), size, StrategyOrderPageQuery::cursorOf);
@@ -512,6 +513,24 @@ class OrderPersistenceAdapterDbTest extends DataJpaTestBase {
                 .containsExactlyInAnyOrder(buyLocFilled, sellLocFilled, buyMocPlaced, early);
         assertThat(pageAllOrders(new StrategyOrderFilter(day, null, null, null, null, false), 2))
                 .containsExactlyInAnyOrder(buyLocFilled, sellLocFilled, buyMocPlaced, late);
+    }
+
+    // 응답으로 그대로 나가는 값 — 수량은 DB scale 8의 뒤 0을 떼고, 미체결은 null로 둔다
+    @Test
+    void findPageByStrategy_수량은_정규화하고_미체결은_null이다() {
+        insertOrder(cycleId, "BUY", "FILLED", 3, new BigDecimal("21.50"));
+        insertOrder(cycleId, "SELL", "PLACED", null, null);
+
+        List<StrategyOrderView> orders = adapter.findPageByStrategy(
+                StrategyOrderPageQuery.of(strategyIdOf(cycleId), NO_FILTER, null, 10));
+
+        assertThat(orders).hasSize(2).allSatisfy(o -> assertThat(o.quantity()).isEqualTo(new BigDecimal("5")));
+        assertThat(orders).filteredOn(o -> o.filledQuantity() != null).singleElement().satisfies(o -> {
+            assertThat(o.filledQuantity()).isEqualTo(new BigDecimal("3"));
+            assertThat(o.filledPrice()).isEqualByComparingTo("21.50");
+        });
+        assertThat(orders).filteredOn(o -> o.filledQuantity() == null).singleElement()
+                .satisfies(o -> assertThat(o.filledPrice()).isNull());
     }
 
     @Test

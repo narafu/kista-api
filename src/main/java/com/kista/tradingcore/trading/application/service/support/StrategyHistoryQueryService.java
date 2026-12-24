@@ -19,11 +19,11 @@ import com.kista.tradingcore.trading.application.port.output.OrderPort;
 import com.kista.tradingcore.trading.application.port.output.StrategyPort;
 import com.kista.shared.platform.page.CursorPage;
 import com.kista.shared.platform.page.PageQuery;
+import com.kista.tradingcore.trading.domain.model.StrategyOrderView;
 import com.kista.tradingcore.trading.domain.model.CycleHistoryQuery;
 import com.kista.tradingcore.trading.domain.model.StrategyOrderFilter;
 import com.kista.tradingcore.trading.domain.model.StrategyOrderPageQuery;
-import com.kista.tradingcore.trading.domain.model.CyclePositionHistoryEntry;
-import com.kista.tradingcore.trading.domain.model.Order;
+import com.kista.tradingcore.trading.domain.model.CycleHistoryView;
 import com.kista.tradingcore.trading.domain.model.StrategySeedPreview;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
@@ -102,19 +102,19 @@ public class StrategyHistoryQueryService {
 
     // 전략(사이클) 기준 거래 이력 조회 — 커서 기반 페이지네이션
     @Transactional(readOnly = true)
-    public CursorPage<CyclePositionHistoryEntry> getByStrategy(UUID strategyId, UUID requesterId,
+    public CursorPage<CycleHistoryView> getByStrategy(UUID strategyId, UUID requesterId,
                                    LocalDate from, LocalDate to, PageQuery page) {
         Currency currency = OwnedStrategy.load(strategyPort, accountPort, strategyId, requesterId) // 소유권 검증
                 .account().broker().getCurrency();
         CycleHistoryQuery query = CycleHistoryQuery.of(
                 resolveHistoryFrom(from), resolveHistoryTo(to), page.cursor(), page.fetchSize());
         return CursorPage.of(cyclePositionPort.findByStrategyIdWithCursor(strategyId, query), page.size(),
-                CycleHistoryQuery::cursorOf).map(e -> e.roundedTo(currency)); // 예수금은 계좌 통화 자릿수로 반올림
+                CycleHistoryQuery::cursorOf).map(e -> CycleHistoryView.of(e, currency)); // 예수금은 계좌 통화 자릿수로 반올림
     }
 
     // 전략(사이클) 기준 기간 내 주문 내역 조회 — 사용자 전략 상세 화면용
     @Transactional(readOnly = true)
-    public CursorPage<Order> getOrdersByStrategy(UUID strategyId, UUID requesterId, StrategyOrderFilter filter, PageQuery page) {
+    public CursorPage<StrategyOrderView> getOrdersByStrategy(UUID strategyId, UUID requesterId, StrategyOrderFilter filter, PageQuery page) {
         OwnedStrategy.load(strategyPort, accountPort, strategyId, requesterId); // 소유권 검증
         StrategyOrderPageQuery query = StrategyOrderPageQuery.of(strategyId, filter, page.cursor(), page.fetchSize());
         return CursorPage.of(orderPort.findPageByStrategy(query), page.size(), StrategyOrderPageQuery::cursorOf);

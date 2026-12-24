@@ -1,5 +1,6 @@
 package com.kista.tradingcore.trading.adapter.out.persistence;
 
+import com.kista.tradingcore.trading.domain.model.StrategyOrderView;
 import com.kista.tradingcore.trading.domain.model.OrderStatus;
 import com.kista.tradingcore.trading.domain.model.AdminOrderFilter;
 import com.kista.tradingcore.trading.domain.model.AdminOrderPageQuery;
@@ -8,6 +9,7 @@ import com.kista.tradingcore.trading.domain.model.StrategyOrderFilter;
 import com.kista.tradingcore.trading.domain.model.StrategyOrderPageQuery;
 import com.kista.tradingcore.trading.domain.model.SubmittingOrder;
 import com.kista.tradingcore.trading.domain.model.OrderStateConflictException;
+import com.kista.shared.kernel.Quantities;
 import com.kista.shared.kernel.OrderTiming;
 import com.kista.shared.kernel.StrategyTicker;
 import com.kista.tradingcore.trading.application.port.output.OrderPort;
@@ -276,7 +278,7 @@ class OrderPersistenceAdapter implements OrderPort {
     }
 
     @Override
-    public List<Order> findPageByStrategy(StrategyOrderPageQuery q) {
+    public List<StrategyOrderView> findPageByStrategy(StrategyOrderPageQuery q) {
         // 필터·커서는 있는 것만 조건으로 붙인다(조건 문자열은 고정 리터럴, 값은 전부 바인딩)
         StringBuilder sql = new StringBuilder("""
                 SELECT o.* FROM trading.orders o
@@ -319,7 +321,9 @@ class OrderPersistenceAdapter implements OrderPort {
         params.forEach(query::setParameter);
         @SuppressWarnings("unchecked")
         List<OrderEntity> rows = query.getResultList();
-        return toDomainList(rows);
+        return rows.stream().map(e -> new StrategyOrderView(e.getId(), e.getTradeDate(), e.getDirection(), e.getOrderType(),
+                Quantities.normalize(e.getQuantity()), e.getPrice(), e.getStatus(), // numeric(20,8) 꼬리 0 제거
+                Quantities.normalize(e.getFilledQuantity()), e.getFilledPrice())).toList();
     }
 
     @Override

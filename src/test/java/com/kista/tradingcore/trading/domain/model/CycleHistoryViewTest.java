@@ -11,7 +11,7 @@ import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-class CyclePositionHistoryEntryTest {
+class CycleHistoryViewTest {
 
     private static CyclePositionHistoryEntry entry(String deposit) {
         return new CyclePositionHistoryEntry(UUID.randomUUID(), UUID.randomUUID(), StrategyTicker.UPRO, StrategyType.DCA,
@@ -19,8 +19,8 @@ class CyclePositionHistoryEntryTest {
     }
 
     @Test
-    void roundedTo_krw_roundsDepositOnly() {
-        CyclePositionHistoryEntry r = entry("12345.67").roundedTo(Currency.KRW);
+    void of_krw_roundsDepositOnly() {
+        CycleHistoryView r = CycleHistoryView.of(entry("12345.67"), Currency.KRW);
 
         assertThat(r.deposit()).hasToString("12346");
         assertThat(r.closingPrice()).hasToString("0.55");
@@ -29,7 +29,7 @@ class CyclePositionHistoryEntryTest {
     }
 
     @Test
-    void roundedTo_usd_keepsScale2() {
-        assertThat(entry("100.50").roundedTo(Currency.USD).deposit()).hasToString("100.50");
+    void of_usd_keepsScale2() {
+        assertThat(CycleHistoryView.of(entry("100.50"), Currency.USD).deposit()).hasToString("100.50");
     }
 }

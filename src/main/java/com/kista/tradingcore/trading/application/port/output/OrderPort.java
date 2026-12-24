@@ -1,5 +1,6 @@
 package com.kista.tradingcore.trading.application.port.output;
 
+import com.kista.tradingcore.trading.domain.model.StrategyOrderView;
 import com.kista.tradingcore.trading.domain.model.OrderStatus;
 import com.kista.tradingcore.trading.domain.model.AdminOrderPageQuery;
 import com.kista.tradingcore.trading.domain.model.Order;
@@ -89,7 +90,7 @@ public interface OrderPort {
     List<Order> findByStrategyId(UUID strategyId, LocalDate from, LocalDate to);
 
     // 전략 기준 주문 내역 keyset 페이지 조회 (trade_date DESC, id DESC) — 필터는 선택, limit건까지
-    List<Order> findPageByStrategy(StrategyOrderPageQuery query);
+    List<StrategyOrderView> findPageByStrategy(StrategyOrderPageQuery query);
 
     // AT_OPEN + PLANNED 주문 조회 (개장 스케쥴러 선접수용)
     List<Order> findAtOpenPlannedByCycleAndDate(UUID strategyCycleId, LocalDate tradeDate);

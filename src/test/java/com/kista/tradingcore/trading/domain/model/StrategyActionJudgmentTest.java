@@ -147,6 +147,6 @@ class StrategyActionJudgmentTest {
 
     private static StrategyDetail detail(StrategyType type, StrategyStatus status, boolean cycleInProgress, Integer holdings, BigDecimal ledgerDeposit) {
         Strategy strategy = new Strategy(UUID.randomUUID(), UUID.randomUUID(), type, status, StrategyTicker.SOXL, CycleRestartPolicy.STOP);
-        return new StrategyDetail(strategy, new BigDecimal("1000"), null, null, false, null, holdings, null, null, cycleInProgress, ledgerDeposit, null, null);
+        return new StrategyDetail(strategy, new BigDecimal("1000"), null, holdings, new KindDetail.None(), cycleInProgress, ledgerDeposit, null, null);
     }
 }

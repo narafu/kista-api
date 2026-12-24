@@ -1,8 +1,6 @@
 package com.kista.tradingcore.trading.application.service;
 
 import com.kista.tradingcore.trading.domain.creation.VrRampParams;
-import com.kista.tradingcore.trading.domain.model.CyclePosition;
-import com.kista.tradingcore.trading.domain.model.StrategyCycle;
 import com.kista.tradingcore.trading.domain.model.StrategyCycleVrDetail;
 import com.kista.tradingcore.matching.domain.model.StrategyVrDetail;
 import com.kista.tradingcore.trading.domain.model.VrSummary;
@@ -18,11 +16,8 @@ import org.mockito.junit.jupiter.MockitoExtension;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
-import java.util.Optional;
 import java.util.UUID;
 
-import static com.kista.tradingcore.support.TradingFixtures.aCyclePosition;
-import static com.kista.tradingcore.support.TradingFixtures.aStrategyCycle;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
@@ -89,107 +84,23 @@ class VrStrategyDetailServiceTest {
     }
 
     @Test
-    @DisplayName("findSummary() 활성 VR 상세와 최신 사이클 상세를 합산 — poolLimit은 개장 USD pool×poolLimitRate 파생값")
-    void findSummary_combinesActiveDetailAndCycleDetail() {
-        UUID strategyId = UUID.randomUUID();
-        UUID cycleId = UUID.randomUUID();
-        UUID versionId = UUID.randomUUID();
-        StrategyCycle latestCycle = aStrategyCycle()
-                .id(cycleId)
-                .strategyId(strategyId)
-                .strategyVersionId(versionId)
-                .startAmount(new BigDecimal("1600"))
-                .startDate(LocalDate.now())
-                .build();
-        CyclePosition openingPosition = aCyclePosition()
-                .strategyCycleId(cycleId)
-                .deposit(new BigDecimal("1000"))
-                .holdings(BigDecimal.valueOf(0))
-                .build();
-        // 최신 포지션 pool(282.83)은 개장 pool(1000)과 달라야 currentPool이 개장값 재사용이 아님을 검증할 수 있다
-        CyclePosition latestPosition = aCyclePosition()
-                .strategyCycleId(cycleId)
-                .deposit(new BigDecimal("282.83"))
-                .closingPrice(new BigDecimal("71.17"))
-                .holdings(BigDecimal.valueOf(1))
-                .build();
-        StrategyVrDetail vrDetail = new StrategyVrDetail(versionId, 4, new BigDecimal("15.00"), 0,
-                10, 52, 26, 10, new BigDecimal("0.50"), 52, 26, new BigDecimal("0.50"));
-        // 총 시작금액 1600과 개장 USD pool 1000은 분리된다. poolLimit은 1000 × 0.50 = 500.00이다.
-        StrategyCycleVrDetail cycleVr = new StrategyCycleVrDetail(
-                cycleId, new BigDecimal("3000"), 10, new BigDecimal("0.50"), 0L);
-        when(strategyVrDetailPort.findActiveByStrategyId(strategyId)).thenReturn(Optional.of(vrDetail));
-        when(strategyCycleVrPort.findByCycleId(cycleId)).thenReturn(Optional.of(cycleVr));
-
-        Optional<VrSummary> result = vrStrategyDetailService.findSummary(
-                strategyId, Optional.of(latestCycle), Optional.of(openingPosition.deposit()), Optional.of(latestPosition), LocalDate.of(2026, 11, 26), null);
-
-        assertThat(result).isPresent();
-        assertThat(result.get().intervalWeeks()).isEqualTo(4);
-        assertThat(result.get().poolLimit()).isEqualByComparingTo("500.00");
-        assertThat(result.get().poolLimitRate()).isEqualByComparingTo("0.50");
-        assertThat(result.get().gradient()).isEqualTo(10);
-        // currentPool은 최신 포지션 값(282.83) — 개장값(1000)이 아님
-        assertThat(result.get().currentPool()).isEqualByComparingTo("282.83");
-        assertThat(result.get().nextRolloverDate()).isEqualTo(LocalDate.of(2026, 12, 24)); // 기준일 + 4주
-    }
-
-    @Test
-    @DisplayName("findSummary() 최신 포지션이 없으면 currentPool은 null")
-    void findSummary_missingLatestPosition_currentPoolIsNull() {
-        UUID strategyId = UUID.randomUUID();
-        UUID cycleId = UUID.randomUUID();
-        UUID versionId = UUID.randomUUID();
-        StrategyCycle latestCycle = aStrategyCycle()
-                .id(cycleId)
-                .strategyId(strategyId)
-                .strategyVersionId(versionId)
-                .startAmount(new BigDecimal("1600"))
-                .startDate(LocalDate.now())
-                .build();
-        CyclePosition openingPosition = aCyclePosition()
-                .strategyCycleId(cycleId)
-                .deposit(new BigDecimal("1000"))
-                .holdings(BigDecimal.valueOf(0))
-                .build();
-        StrategyVrDetail vrDetail = new StrategyVrDetail(versionId, 4, new BigDecimal("15.00"), 0,
+    @DisplayName("buildSummary() 활성 버전 상세와 사이클 상세를 합산 — poolLimit은 개장 USD pool×poolLimitRate, currentPool은 최신 값")
+    void buildSummary_combinesActiveDetailAndCycleDetail() {
+        StrategyVrDetail vrDetail = new StrategyVrDetail(UUID.randomUUID(), 4, new BigDecimal("15.00"), 0,
                 10, 52, 26, 10, new BigDecimal("0.50"), 52, 26, new BigDecimal("0.50"));
         StrategyCycleVrDetail cycleVr = new StrategyCycleVrDetail(
-                cycleId, new BigDecimal("3000"), 10, new BigDecimal("0.50"), 0L);
-        when(strategyVrDetailPort.findActiveByStrategyId(strategyId)).thenReturn(Optional.of(vrDetail));
-        when(strategyCycleVrPort.findByCycleId(cycleId)).thenReturn(Optional.of(cycleVr));
+                UUID.randomUUID(), new BigDecimal("3000"), 10, new BigDecimal("0.50"), 0L);
 
-        Optional<VrSummary> result = vrStrategyDetailService.findSummary(
-                strategyId, Optional.of(latestCycle), Optional.of(openingPosition.deposit()), Optional.empty(), null, null);
+        // 최신 pool(282.83)은 개장 pool(1000)과 달라야 currentPool이 개장값 재사용이 아님을 검증할 수 있다
+        VrSummary result = vrStrategyDetailService.buildSummary(vrDetail, vrDetail, cycleVr,
+                new BigDecimal("1000"), new BigDecimal("282.83"), LocalDate.of(2026, 11, 26), null);
 
-        assertThat(result).isPresent();
-        assertThat(result.get().currentPool()).isNull();
-    }
-
-    @Test
-    @DisplayName("findSummary() 개장 포지션이 없으면 잘못된 저장 상태로 즉시 실패한다")
-    void findSummary_missingOpeningPosition_throwsIllegalState() {
-        UUID strategyId = UUID.randomUUID();
-        UUID cycleId = UUID.randomUUID();
-        UUID versionId = UUID.randomUUID();
-        StrategyCycle latestCycle = aStrategyCycle()
-                .id(cycleId)
-                .strategyId(strategyId)
-                .strategyVersionId(versionId)
-                .startAmount(new BigDecimal("1600"))
-                .startDate(LocalDate.now())
-                .build();
-        StrategyVrDetail vrDetail = new StrategyVrDetail(versionId, 4, new BigDecimal("15.00"), 0,
-                10, 52, 26, 10, new BigDecimal("0.50"), 52, 26, new BigDecimal("0.50"));
-        StrategyCycleVrDetail cycleVr = new StrategyCycleVrDetail(
-                cycleId, new BigDecimal("600"), 10, new BigDecimal("0.50"), 0L);
-        when(strategyVrDetailPort.findActiveByStrategyId(strategyId)).thenReturn(Optional.of(vrDetail));
-        when(strategyCycleVrPort.findByCycleId(cycleId)).thenReturn(Optional.of(cycleVr));
-
-        assertThatThrownBy(() -> vrStrategyDetailService.findSummary(
-                strategyId, Optional.of(latestCycle), Optional.empty(), Optional.empty(), null, null))
-                .isInstanceOf(IllegalStateException.class)
-                .hasMessageContaining("VR 시작 포지션이 없습니다");
+        assertThat(result.intervalWeeks()).isEqualTo(4);
+        assertThat(result.poolLimit()).isEqualByComparingTo("500.00");
+        assertThat(result.poolLimitRate()).isEqualByComparingTo("0.50");
+        assertThat(result.gradient()).isEqualTo(10);
+        assertThat(result.currentPool()).isEqualByComparingTo("282.83");
+        assertThat(result.nextRolloverDate()).isEqualTo(LocalDate.of(2026, 12, 24)); // 기준일 + 4주
     }
 
     @Test
@@ -223,6 +134,7 @@ class VrStrategyDetailServiceTest {
         VrSummary summary = vrStrategyDetailService.buildSummary(
                 vrDetail, vrDetail, cycleVr, new BigDecimal("1000"), null, firstStart, firstStart);
 
+        assertThat(summary.currentPool()).isNull(); // 최신 포지션이 없으면 개장 pool로 대신하지 않는다
         assertThat(summary.nextRolloverDate()).isEqualTo(LocalDate.of(2026, 12, 26));
         assertThat(summary.nextGradient()).isEqualTo(12);
         assertThat(summary.nextPoolLimitRate()).isEqualByComparingTo("0.65");

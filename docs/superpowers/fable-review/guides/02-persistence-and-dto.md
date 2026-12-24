@@ -200,7 +200,9 @@ Spring Data JDBC로 바꾸면 record를 그대로 저장해 Entity 44개와 변�
 
 ### T5 잔여 사본 실행 결과 (2026-12-25, 브랜치 `refactor/02-trading-response-copies` — main `b52fafad6` 위)
 
-- T9 허용 목록을 조사하다 찾은 `trading` 응답 사본 11개를 지웠다. `StrategyValidation`(중첩 3개 포함)·`StrategySeedPreview`·`AccountLedgerTotals`·`CancelResult`와 `NextOrdersResponse` 안의 `LedgerCheckPreview`·`AccountCashCheckPreview`·`AccountHoldingsCheckPreview`·`OrderPreviewWarning`이 그대로 응답이다. 스키마 이름은 `@Schema(name)`으로 유지해 스냅샷이 그대로다.
+- T9 허용 목록을 조사하다 찾은 `trading` 응답 사본 11개를 지웠다. `StrategyValidation`(중첩 3개 포함)·`StrategySeedPreview`·`AccountLedgerTotals`·`CancelResult`와 `NextOrdersResponse` 안의 `LedgerCheckPreview`·`AccountCashCheckPreview`·`AccountHoldingsCheckPreview`·`OrderPreviewWarning`이 그대로 응답이다.실행 결과 (2026-12-24, 브랜치 `refactor/03-t6-strategy-detail`, 03 T6과 함께)
+
+- 주문 목록은 `StrategyOrderView`, 사이클 이력은 `CycleHistoryView`를 포트·서비스·컨트롤러가 그대로 돌려준다. `StrategyOrderResponse`와 trading·stats에 하나씩 있던 `CycleHistoryResponse`를 지웠고, 스키마 이름은 `@Schema(name)`으로 유지해 스냅샷이 그대로다.
 - `NextOrdersResponse`는 경고 목록을 더하고 주문·포지션을 다른 모양으로 내므로 남겼다. `CapitalInjectionRequest`·`CapitalWithdrawalRequest`는 요청 쪽이라 T9 허용 목록에서 판단한다.
 
 ### T3 실행 결과 (2026-12-23, 브랜치 `duet/refactor/02-t3-finance-dto` — `duet/fix/finance-review` 위)
@@ -219,7 +221,9 @@ Spring Data JDBC로 바꾸면 record를 그대로 저장해 Entity 44개와 변�
 | `FinanceCategoryStoreTest.save_personalCategory_groupIdNullUserIdSet_persists` | `findSelectable_returnsSystemUnionMyPersonalUnionMyGroup_excludingSoftDeleted`(`userId`·`groupId` 단언을 옮겼다) |
 - 2-1 View의 `@SQLRestriction` 확인은 이번에도 대상이 없다. 가계부의 목록·집계 조회는 선택 필터 때문에 native 쿼리이고 JPQL 프로젝션으로 바꿀 이득이 없었다. T4 이후 첫 JPQL View에서 확인한다.
 - T3 브랜치에서 07 T4의 가계부 부분도 끝냈다(`FinanceOwnershipTest`). 07 T4에 남은 것은 통계·벤치마크 단언 정리다.
-- 스키마 이름 충돌 가드는 `@NullMarked`를 직접 단 도메인 record까지 본다.
+- 스키마 이름 충돌 가드는 `@NullMarked`를 직접 단 도메인 record까지 본다.스펙 스냅샷이 같다.
+- `domain/model`은 패키지가 `@NullMarked`가 아니다. 응답으로 나가는 record에는 `@NullMarked`를 직접 달아야 required·nullable이 유지된다.
+- 전략 목록·상세(`TradingCycleResponse`)와 DCA 회차 응답은 도메인과 모양이 달라 DTO로 남겼다. 원장 저장 경로는 건드리지 않았다.
 
 배포: T5·T6은 원장 저장 경로를 건드리지만 동작은 같다. 승인 대상은 아니고 매매 시간대 밖에 배포한 뒤 다음 마감 리포트의 원장 행(보유 수량·평단·예수금)을 전날 방식과 대조한다.
 
