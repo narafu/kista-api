@@ -11,6 +11,11 @@ import java.util.UUID;
 interface FcmDeviceTokenJpaRepository extends JpaRepository<FcmDeviceTokenEntity, UUID> {
     List<FcmDeviceTokenEntity> findAllByUserId(UUID userId);
     void deleteByUserIdAndToken(UUID userId, String token);
+    // FID로 바뀐 기기의 옛 토큰 삭제 — 다른 사용자가 쓰던 기기일 수 있어 소유자를 보지 않는다(토큰 upsert가 소유자를 옮기는 것과 같다)
+    @Modifying
+    @Query("DELETE FROM FcmDeviceTokenEntity t WHERE t.token = :token")
+    void deleteByToken(@Param("token") String token);
+
     void deleteAllByUserId(UUID userId); // 탈퇴 cascade — 파생 삭제 쿼리(@Modifying 불필요)
 
     // token 유니크 제약 위 네이티브 upsert — 동시 요청 race를 애플리케이션 레벨 조회-후-저장 없이 원천 차단

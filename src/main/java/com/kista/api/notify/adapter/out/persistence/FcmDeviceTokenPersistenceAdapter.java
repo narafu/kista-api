@@ -3,6 +3,7 @@ package com.kista.api.notify.adapter.out.persistence;
 import com.kista.api.notify.application.port.output.FcmDeviceTokenPort;
 import com.kista.shared.platform.persistence.UuidV7;
 import lombok.RequiredArgsConstructor;
+import org.jspecify.annotations.Nullable;
 import org.springframework.orm.ObjectOptimisticLockingFailureException;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Propagation;
@@ -16,6 +17,7 @@ import java.util.UUID;
 public class FcmDeviceTokenPersistenceAdapter implements FcmDeviceTokenPort {
 
     private final FcmDeviceTokenJpaRepository repository;
+    private final FcmInstallationJpaRepository installationRepository; // FID 등록 — 토큰을 대체한다
 
     @Override
     @Transactional
@@ -38,6 +40,29 @@ public class FcmDeviceTokenPersistenceAdapter implements FcmDeviceTokenPort {
     @Transactional
     public void deleteAllByUserId(UUID userId) {
         repository.deleteAllByUserId(userId);
+        installationRepository.deleteAllByUserId(userId);
+    }
+
+    @Override
+    @Transactional
+    public void saveInstallation(UUID userId, String fid, String platform, @Nullable String replacedToken) {
+        installationRepository.upsert(UuidV7.next(), userId, fid, normalizePlatform(platform));
+        // 같은 기기에 토큰과 FID가 함께 남으면 알림이 두 번 간다
+        if (replacedToken != null) {
+            repository.deleteByToken(replacedToken);
+        }
+    }
+
+    @Override
+    @Transactional(propagation = Propagation.REQUIRES_NEW) // delete와 같은 이유 — AFTER_COMMIT 발송 중 삭제가 유실되지 않게
+    public void deleteInstallation(UUID userId, String fid) {
+        installationRepository.deleteByUserIdAndFid(userId, fid);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<String> findFidsByUserId(UUID userId) {
+        return installationRepository.findFidsByUserId(userId);
     }
 
     @Override

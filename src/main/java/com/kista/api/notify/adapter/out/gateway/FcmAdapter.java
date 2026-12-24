@@ -57,16 +57,18 @@ public class FcmAdapter implements UserNotificationPort {
             return;
         }
         List<String> tokens = fcmDeviceTokenPort.findTokensByUserId(userId);
-        if (tokens.isEmpty()) {
+        List<String> fids = fcmDeviceTokenPort.findFidsByUserId(userId);
+        if (tokens.isEmpty() && fids.isEmpty()) {
             return;
         }
         MulticastMessage message = MulticastMessage.builder()
                 .setNotification(Notification.builder().setTitle(title).setBody(body).build())
-                .addAllTokens(tokens)
+                .addAllTokens(tokens) // deprecated — 모든 기기가 FID로 옮겨 가면 토큰 경로와 함께 지운다
+                .addAllFids(fids)
                 .build();
         try {
             var result = firebaseMessaging.get().sendEachForMulticast(message);
-            // 무효 토큰만 삭제하고 일시 실패는 남겨 다음 발송에서 재시도한다
+            // 응답 순서는 토큰 전부 다음 FID 전부다(MulticastMessage 계약). 무효 대상만 삭제하고 일시 실패는 남겨 다음 발송에서 재시도한다
             for (int i = 0; i < result.getResponses().size(); i++) {
                 var response = result.getResponses().get(i);
                 if (response.isSuccessful()) {
@@ -74,10 +76,14 @@ public class FcmAdapter implements UserNotificationPort {
                 }
                 MessagingErrorCode code = response.getException() == null ? null : response.getException().getMessagingErrorCode();
                 if (code != null && INVALID_TOKEN_CODES.contains(code)) { // Set.of는 null 조회 시 NPE
-                    log.warn("[userId={}] FCM 무효 토큰 삭제({})", userId, code);
-                    fcmDeviceTokenPort.delete(userId, tokens.get(i));
+                    log.warn("[userId={}] FCM 무효 대상 삭제({})", userId, code);
+                    if (i < tokens.size()) {
+                        fcmDeviceTokenPort.delete(userId, tokens.get(i));
+                    } else {
+                        fcmDeviceTokenPort.deleteInstallation(userId, fids.get(i - tokens.size()));
+                    }
                 } else {
-                    log.warn("[userId={}] FCM 전송 실패, 토큰 유지({})", userId, code);
+                    log.warn("[userId={}] FCM 전송 실패, 대상 유지({})", userId, code);
                 }
             }
         } catch (FirebaseMessagingException e) {

@@ -1,5 +1,6 @@
 package com.kista.api.app;
 
+import com.kista.api.notify.application.port.output.FcmDeviceTokenPort;
 import com.kista.api.notify.application.port.output.NotifyPort;
 import com.kista.api.user.application.event.UserSeedPromotedEvent;
 import com.kista.shared.kernel.UserDeletedEvent;
@@ -14,6 +15,8 @@ import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
 import java.util.UUID;
@@ -31,6 +34,7 @@ class AfterCommitWriteEndToEndIT {
     @Autowired ApplicationEventPublisher eventPublisher;
     @Autowired TransactionTemplate transactionTemplate;
     @Autowired JdbcTemplate jdbcTemplate;
+    @Autowired FcmDeviceTokenPort fcmDeviceTokenPort;
     @MockitoBean NotifyPort notifyPort; // UserDeletedNotifier의 관리자 텔레그램 차단
 
     private final UUID userId = UUID.randomUUID();
@@ -40,6 +44,7 @@ class AfterCommitWriteEndToEndIT {
         jdbcTemplate.update("DELETE FROM public.event_publication WHERE serialized_event LIKE ?", "%" + userId + "%");
         jdbcTemplate.update("DELETE FROM audit_logs WHERE target_id = ?", userId);
         jdbcTemplate.update("DELETE FROM fcm_device_tokens WHERE user_id = ?", userId);
+        jdbcTemplate.update("DELETE FROM fcm_installations WHERE user_id = ?", userId);
         jdbcTemplate.update("DELETE FROM users WHERE id = ?", userId);
     }
 
@@ -52,17 +57,54 @@ class AfterCommitWriteEndToEndIT {
                 .isEqualTo(1);
     }
 
-    // UserCascadeDeleter와 같은 경로 — 커밋 후 UserFcmCleanupListener가 FCM 토큰 삭제
+    // UserCascadeDeleter와 같은 경로 — 커밋 후 UserFcmCleanupListener가 FCM 토큰·FID 삭제
     @Test
-    void 탈퇴_시_FCM_토큰이_삭제된다() {
-        jdbcTemplate.update("INSERT INTO users (id, kakao_id, status, role, notification_channel, created_at, updated_at) VALUES (?, ?, 'ACTIVE', 'USER', 'FCM', now(), now())",
-                userId, "kakao_" + userId);
+    void 탈퇴_시_FCM_토큰과_FID가_삭제된다() {
+        insertUser();
         jdbcTemplate.update("INSERT INTO fcm_device_tokens (user_id, token, platform) VALUES (?, ?, 'ANDROID')", userId, "tok_" + userId);
+        insertInstallation();
 
         transactionTemplate.executeWithoutResult(status -> eventPublisher.publishEvent(new UserDeletedEvent(userId)));
 
         assertThat(jdbcTemplate.queryForObject("SELECT count(*) FROM fcm_device_tokens WHERE user_id = ?", Integer.class, userId))
                 .isZero();
+        assertThat(installationCount()).isZero();
+    }
+
+    // 가입 승인 알림처럼 커밋 뒤 발송하다 무효 FID를 지우는 경로 — 새 트랜잭션이 아니면 삭제가 유실된다
+    @Test
+    void 커밋_뒤에_지운_무효_FID가_반영되고_다른_사용자는_지우지_못한다() {
+        insertUser();
+        insertInstallation();
+
+        deleteInstallationAfterCommit(UUID.randomUUID());
+        assertThat(installationCount()).isEqualTo(1);
+
+        deleteInstallationAfterCommit(userId);
+        assertThat(installationCount()).isZero();
+    }
+
+    private void deleteInstallationAfterCommit(UUID requesterId) {
+        transactionTemplate.executeWithoutResult(status -> TransactionSynchronizationManager.registerSynchronization(
+                new TransactionSynchronization() {
+                    @Override
+                    public void afterCommit() {
+                        fcmDeviceTokenPort.deleteInstallation(requesterId, "fid_" + userId);
+                    }
+                }));
+    }
+
+    private void insertUser() {
+        jdbcTemplate.update("INSERT INTO users (id, kakao_id, status, role, notification_channel, created_at, updated_at) VALUES (?, ?, 'ACTIVE', 'USER', 'FCM', now(), now())",
+                userId, "kakao_" + userId);
+    }
+
+    private void insertInstallation() {
+        jdbcTemplate.update("INSERT INTO fcm_installations (id, user_id, fid, platform) VALUES (?, ?, ?, 'WEB')", UUID.randomUUID(), userId, "fid_" + userId);
+    }
+
+    private Integer installationCount() {
+        return jdbcTemplate.queryForObject("SELECT count(*) FROM fcm_installations WHERE user_id = ?", Integer.class, userId);
     }
 
 }

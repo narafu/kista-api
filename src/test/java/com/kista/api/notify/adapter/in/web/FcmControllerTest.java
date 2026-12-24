@@ -9,12 +9,14 @@ import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
 import org.springframework.http.MediaType;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.ResultActions;
 
 import java.util.UUID;
 
 import static com.kista.shared.support.WebMvcTestSupport.*;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.authentication;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
@@ -50,5 +52,42 @@ class FcmControllerTest {
                         .with(authentication(userToken(USER_ID))))
                 .andExpect(status().isNoContent());
         verify(fcmDeviceTokenPort).delete(eq(USER_ID), eq("fcm-token-abc"));
+    }
+
+    @Test
+    void FID를_옛_토큰과_함께_등록한다() throws Exception {
+        registerInstallation("{\"fid\":\"fid-1\",\"platform\":\"WEB\",\"replacedToken\":\"old-token\"}")
+                .andExpect(status().isNoContent());
+        verify(fcmDeviceTokenPort).saveInstallation(USER_ID, "fid-1", "WEB", "old-token");
+    }
+
+    @Test
+    void 옛_토큰_없이도_FID를_등록한다() throws Exception {
+        registerInstallation("{\"fid\":\"fid-1\",\"platform\":\"WEB\"}").andExpect(status().isNoContent());
+        verify(fcmDeviceTokenPort).saveInstallation(USER_ID, "fid-1", "WEB", null);
+    }
+
+    @Test
+    void 비었거나_너무_긴_FID는_400() throws Exception {
+        registerInstallation("{\"fid\":\" \",\"platform\":\"WEB\"}").andExpect(status().isBadRequest());
+        registerInstallation("{\"fid\":\"" + "a".repeat(65) + "\",\"platform\":\"WEB\"}").andExpect(status().isBadRequest());
+        verifyNoInteractions(fcmDeviceTokenPort);
+    }
+
+    @Test
+    void FID를_삭제한다() throws Exception {
+        mockMvc.perform(delete("/api/fcm/installations/fid-1")
+                        .with(csrf())
+                        .with(authentication(userToken(USER_ID))))
+                .andExpect(status().isNoContent());
+        verify(fcmDeviceTokenPort).deleteInstallation(USER_ID, "fid-1");
+    }
+
+    private ResultActions registerInstallation(String body) throws Exception {
+        return mockMvc.perform(post("/api/fcm/installations")
+                .with(csrf())
+                .with(authentication(userToken(USER_ID)))
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(body));
     }
 }
