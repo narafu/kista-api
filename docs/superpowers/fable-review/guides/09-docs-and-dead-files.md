@@ -251,7 +251,7 @@ T1 → T2 순서는 지킨다(유지 목록을 옮기기 전에 backlog를 지�
 
 전제 정정:
 
-- **4-4의 `UserSummaryAdapter`는 삭제 대상이 아니다.** `UserSummaryPort`를 main 두 곳(`AdminService`, `UserModuleFinanceMemberAdapter`)이 쓴다.
+- **4-4의 `UserSummaryAdapter`는 삭제 대상이 아니다.** `UserSummaryPort`를 main 두 곳(`AdminService`, `FinanceMemberAdapter`)이 쓴다.
 - **4-4의 "`.env.example`에 `CMC_API_KEY=` 추가"는 하지 않는다.** 15가 코인 지표와 함께 이 키를 없앤다. 13 U9의 같은 항목과 `KIS_ADMIN_APP_*` 추가(04 단계 A가 지운다)도 하지 않는다.
 - 수치: backlog 970줄, `deploy/server/README.md`의 인용은 128줄, `CLAUDE.md` 파일은 29개다.
 - `own-type-ledger.md`·`code-quality-backlog.md`를 가리키는 곳에 루트 `CLAUDE.md:40,51`이 빠져 있다. `constraints.md:26,35,37`, `architecture.md:15`, `docs/agents/README.md:12`, `flyway.md:21,42`와 함께 고친다. 이 저장소의 사용자 memory(`MEMORY.md`와 그 파일들)가 가리키는 경로도 같이 본다.

@@ -5,7 +5,7 @@ Spring Modulith 모듈(CLOSED) — 가입·승인·프로필·설정 + JWT/Refre
 - `NotificationChannel`은 `com.kista.shared.kernel` 소유(tradingcore가 참조해 user로 옮길 수 없다, R4 재판정). `UserRole`·`UserStatus`는 `api.user.domain.model` 소유. `User.DEFAULT_CHANNEL = NotificationChannel.FCM`을 서비스·컨트롤러에서 하드코딩하지 않는다.
 - `UserService.changeRole`은 역할 저장과 `BlacklistPort.markClaimsChanged`(기존 AT 무효화)를 user가 캡슐화한다. 승인·반려·재신청·시드 승격(`AdminSeedPromoter`)도 같은 장치를 쓴다(AT `status` 클레임, 반려는 RT 유지). 자기 강등·마지막 ADMIN 검증과 감사 로그는 admin `AdminService` 몫이다.
 - `ApprovalPolicyPort`(가입 승인 필요 여부 FOR UPDATE 락 조회)는 user가 정의하고 admin이 구현하는 포트 역전이다. `ApprovalRequirementDisabledEvent`는 admin이 발행하고 user `ApprovalRequirementDisabledListener`(AFTER_COMMIT, REQUIRES_NEW)가 PENDING 사용자를 `UserService.approve`로 전원 승인한다 — admin이 순수 downstream sink라 이벤트 소유를 user에 둔다.
-- `UserPort.findIdsByStatus`는 전 사용자 순회용이다(finance `UserModuleFinanceMemberAdapter`가 `FinanceMemberPort.activeMemberIds()`로 위임).
+- `UserPort.findIdsByStatus`는 전 사용자 순회용이다(finance `FinanceMemberAdapter.activeMemberIds()`가 위임).
 - `UserCascadeDeleter`(`deleteMe`/`AdminService.deleteUser` 공통)는 cascade를 전부 `UserDeletedEvent`로 처리한다(직접 포트 호출 0 — user↔trading·finance·account 순환 제거, EPR 재시도 보장). trading-core 쪽 cascade는 AFTER_COMMIT 비동기 리스너라 탈퇴 HTTP 응답 시점엔 계좌 소프트 삭제가 미완료일 수 있다(최종적 일관성).
 - `AdminSeedPromoter`는 별도 빈이다 — `UserService.login()`이 `NOT_SUPPORTED`라 그 안에서 저장하면 트랜잭션 경계가 어긋난다.
 - `TradingUserProfileService`는 trading-core가 정의한 `TradingUserProfilePort`의 구현이다(포트 역전, `DEPENDENCY_INVERSION_PORTS` 등재). trading-core는 사용자·설정·알림 채널을 복제본 없이 이 포트로 root 원본에서 읽는다(탈퇴 사용자는 채널 없는 프로필 → 알림 조용히 건너뜀). 활성 사용자 목록(`findActiveUserIds`)은 전략 조회 필터로도 쓴다. 옛 `UserNotifyProfilePublisher`·복제 이벤트·`trading.user_notify_profile` 갱신은 삭제됐고 테이블도 drop했다(trading `V25`).

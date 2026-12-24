@@ -4,7 +4,7 @@ import com.kista.api.finance.adapter.out.persistence.AssetSnapshotStore;
 import com.kista.api.finance.adapter.out.persistence.FinanceAccountStore;
 import com.kista.api.finance.adapter.out.persistence.FinanceCategoryStore;
 import com.kista.api.finance.adapter.out.persistence.FinanceGroupStore;
-import com.kista.api.finance.application.port.output.FinanceMemberPort;
+import com.kista.api.finance.adapter.out.user.FinanceMemberAdapter;
 import com.kista.api.finance.domain.model.AssetSnapshot;
 import com.kista.api.finance.domain.model.AssetSnapshotCommand;
 import com.kista.api.finance.domain.model.FinanceCategory;
@@ -31,7 +31,7 @@ public class AssetSnapshotService {
     private final FinanceCategoryStore financeCategoryStore;
     private final FinanceAccountStore financeAccountStore; // 스냅샷 계좌명 조회
     private final MonthlyClosingGuard monthlyClosingGuard;
-    private final FinanceMemberPort financeMemberPort; // 복구 시 입력자 탈퇴 여부 확인
+    private final FinanceMemberAdapter financeMemberAdapter; // 복구 시 입력자 탈퇴 여부 확인
 
     // shareToGroup=true면 소유자의 현재 그룹 소유로, false면 개인 소유로 원자적 생성한다.
     public AssetSnapshot create(UUID userId, boolean shareToGroup, AssetSnapshotCommand command) {
@@ -126,7 +126,7 @@ public class AssetSnapshotService {
     public void restore(UUID snapshotId, UUID userId) {
         AssetSnapshot existing = assetSnapshotStore.findIncludingDeleted(snapshotId)
                 .orElseThrow(() -> new NoSuchElementException("자산 기록을 찾을 수 없습니다: " + snapshotId));
-        FinanceScope scope = FinanceAccessSupport.verifyRestorable(existing, userId, financeGroupStore, financeMemberPort);
+        FinanceScope scope = FinanceAccessSupport.verifyRestorable(existing, userId, financeGroupStore, financeMemberAdapter);
         monthlyClosingGuard.verifyMonthOpen(scope, existing, existing.entryDate());
         // 계좌 삭제는 활성 스냅샷이 있으면 막힌다 — 그 뒤 스냅샷만 되살려 삭제된 계좌에 묶이지 않게 한다
         if (existing.accountId() != null && financeAccountStore.findActiveById(existing.accountId()).isEmpty()) {

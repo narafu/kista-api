@@ -4,7 +4,7 @@ import com.kista.api.finance.adapter.out.persistence.AssetSnapshotStore;
 import com.kista.api.finance.adapter.out.persistence.FinanceAccountStore;
 import com.kista.api.finance.adapter.out.persistence.FinanceCategoryStore;
 import com.kista.api.finance.adapter.out.persistence.FinanceGroupStore;
-import com.kista.api.finance.application.port.output.FinanceMemberPort;
+import com.kista.api.finance.adapter.out.user.FinanceMemberAdapter;
 import com.kista.api.finance.domain.model.AssetClass;
 import com.kista.api.finance.domain.model.AssetSnapshot;
 import com.kista.api.finance.domain.model.AssetSnapshotCommand;
@@ -37,7 +37,7 @@ class AssetSnapshotServiceTest {
     @Mock FinanceGroupStore financeGroupStore;
     @Mock FinanceCategoryStore financeCategoryStore;
     @Mock MonthlyClosingGuard monthlyClosingGuard;
-    @Mock FinanceMemberPort financeMemberPort;
+    @Mock FinanceMemberAdapter financeMemberAdapter;
     @Mock FinanceAccountStore financeAccountStore;
     @InjectMocks AssetSnapshotService assetSnapshotService;
 
@@ -369,7 +369,7 @@ class AssetSnapshotServiceTest {
         when(assetSnapshotStore.findIncludingDeleted(snapshotId)).thenReturn(Optional.of(new AssetSnapshot(snapshotId, groupId,
                 categoryId, null, leaver, CLOSED_DATE, AssetClass.CASH, Market.DOMESTIC, null, null, 1_000_000L, null)));
         when(financeGroupStore.findCurrentGroupId(userId)).thenReturn(Optional.of(groupId));
-        when(financeMemberPort.exists(leaver)).thenReturn(false);
+        when(financeMemberAdapter.exists(leaver)).thenReturn(false);
 
         assertThatThrownBy(() -> assetSnapshotService.restore(snapshotId, userId))
                 .isInstanceOf(RestoreBlockedException.class);

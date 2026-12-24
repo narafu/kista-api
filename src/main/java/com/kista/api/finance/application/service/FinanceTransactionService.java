@@ -3,7 +3,7 @@ package com.kista.api.finance.application.service;
 import com.kista.api.finance.adapter.out.persistence.FinanceCategoryStore;
 import com.kista.api.finance.adapter.out.persistence.FinanceGroupStore;
 import com.kista.api.finance.adapter.out.persistence.FinanceTransactionStore;
-import com.kista.api.finance.application.port.output.FinanceMemberPort;
+import com.kista.api.finance.adapter.out.user.FinanceMemberAdapter;
 import com.kista.api.finance.domain.model.FinanceCategory;
 import com.kista.api.finance.domain.model.FinanceScope;
 import com.kista.api.finance.domain.model.FinanceTransaction;
@@ -33,7 +33,7 @@ public class FinanceTransactionService {
     private final FinanceGroupStore financeGroupStore;
     private final FinanceCategoryStore financeCategoryStore;
     private final MonthlyClosingGuard monthlyClosingGuard;
-    private final FinanceMemberPort financeMemberPort; // 복구 시 입력자 탈퇴 여부 확인
+    private final FinanceMemberAdapter financeMemberAdapter; // 복구 시 입력자 탈퇴 여부 확인
 
     @Transactional(readOnly = true)
     public CursorPage<FinanceTransaction> list(UUID userId, FinanceTransactionListFilter filter,
@@ -132,7 +132,7 @@ public class FinanceTransactionService {
     public void restore(UUID transactionId, UUID userId) {
         FinanceTransaction existing = transactionStore.findIncludingDeleted(transactionId)
                 .orElseThrow(() -> new NoSuchElementException("거래내역을 찾을 수 없습니다: " + transactionId));
-        FinanceScope scope = FinanceAccessSupport.verifyRestorable(existing, userId, financeGroupStore, financeMemberPort);
+        FinanceScope scope = FinanceAccessSupport.verifyRestorable(existing, userId, financeGroupStore, financeMemberAdapter);
         monthlyClosingGuard.verifyMonthOpen(scope, existing, existing.transactionDate());
         transactionStore.restore(transactionId);
         log.info("[userId={}] 거래내역 복구: transactionId={}", userId, transactionId);

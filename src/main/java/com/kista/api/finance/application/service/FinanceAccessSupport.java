@@ -1,7 +1,7 @@
 package com.kista.api.finance.application.service;
 
 import com.kista.api.finance.adapter.out.persistence.FinanceGroupStore;
-import com.kista.api.finance.application.port.output.FinanceMemberPort;
+import com.kista.api.finance.adapter.out.user.FinanceMemberAdapter;
 import com.kista.api.finance.domain.model.FinanceScope;
 import com.kista.api.finance.domain.model.GroupShareable;
 import com.kista.api.finance.domain.model.RestoreBlockedException;
@@ -41,9 +41,9 @@ final class FinanceAccessSupport {
     // 삭제 실행 취소 공용 검사 — 삭제와 같은 접근 검사에 더해, 탈퇴한 사용자가 입력한 기록(탈퇴 cascade로 지워진
     // 그룹 공유 행)은 남은 그룹 멤버가 되살리지 못하게 한다. 본인 기록이면 사용자 조회를 건너뛴다
     static <T extends GroupShareable<T>> FinanceScope verifyRestorable(
-            T existing, UUID userId, FinanceGroupStore financeGroupStore, FinanceMemberPort financeMemberPort) {
+            T existing, UUID userId, FinanceGroupStore financeGroupStore, FinanceMemberAdapter financeMemberAdapter) {
         FinanceScope scope = verifyAccessible(existing, userId, financeGroupStore);
-        if (!existing.isOwnedBy(userId) && !financeMemberPort.exists(existing.userId())) {
+        if (!existing.isOwnedBy(userId) && !financeMemberAdapter.exists(existing.userId())) {
             throw new RestoreBlockedException("탈퇴한 사용자의 기록은 복구할 수 없습니다.");
         }
         return scope;

@@ -2,7 +2,7 @@ package com.kista.api.finance.application.service;
 
 import com.kista.api.finance.adapter.out.persistence.FinanceCategoryStore;
 import com.kista.api.finance.adapter.out.persistence.FinanceGroupStore;
-import com.kista.api.finance.application.port.output.FinanceMemberPort;
+import com.kista.api.finance.adapter.out.user.FinanceMemberAdapter;
 import com.kista.api.finance.domain.model.FinanceCategory;
 import com.kista.api.finance.domain.model.FinanceCategoryCommand;
 import com.kista.api.finance.domain.model.FinanceCategoryNode;
@@ -29,7 +29,7 @@ public class FinanceCategoryService {
 
     private final FinanceCategoryStore categoryStore;
     private final FinanceGroupStore financeGroupStore;
-    private final FinanceMemberPort financeMemberPort; // 복구 시 입력자 탈퇴 여부 확인
+    private final FinanceMemberAdapter financeMemberAdapter; // 복구 시 입력자 탈퇴 여부 확인
 
     // 조회 스코프는 항상 호출자의 현재 소속 그룹(서버 판단) — type null이면 전체 타입. sortOrder 순 flat 목록.
     @Transactional(readOnly = true)
@@ -138,7 +138,7 @@ public class FinanceCategoryService {
         if (existing.isSystem()) {
             throw new SecurityException("시스템 카테고리는 복구할 수 없습니다");
         }
-        FinanceAccessSupport.verifyRestorable(existing, userId, financeGroupStore, financeMemberPort);
+        FinanceAccessSupport.verifyRestorable(existing, userId, financeGroupStore, financeMemberAdapter);
         if (existing.parentId() != null) {
             // 부모가 삭제돼 있으면 되살려도 선택 목록에 닿지 않는 고아가 된다
             FinanceCategory parent = categoryStore.findActiveById(existing.parentId())

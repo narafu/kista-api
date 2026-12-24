@@ -3,7 +3,7 @@ package com.kista.api.finance.application.service;
 import com.kista.api.finance.adapter.out.persistence.AssetSnapshotStore;
 import com.kista.api.finance.adapter.out.persistence.FinanceAccountStore;
 import com.kista.api.finance.adapter.out.persistence.FinanceGroupStore;
-import com.kista.api.finance.application.port.output.FinanceMemberPort;
+import com.kista.api.finance.adapter.out.user.FinanceMemberAdapter;
 import com.kista.api.finance.domain.model.FinanceAccount;
 import com.kista.api.finance.domain.model.FinanceAccountCommand;
 import com.kista.api.finance.domain.model.FinanceScope;
@@ -24,7 +24,7 @@ public class FinanceAccountService {
     private final FinanceAccountStore accountStore;
     private final FinanceGroupStore financeGroupStore;
     private final AssetSnapshotStore assetSnapshotStore;
-    private final FinanceMemberPort financeMemberPort; // 복구 시 입력자 탈퇴 여부 확인
+    private final FinanceMemberAdapter financeMemberAdapter; // 복구 시 입력자 탈퇴 여부 확인
 
     @Transactional(readOnly = true)
     public List<FinanceAccount> list(UUID userId) {
@@ -67,7 +67,7 @@ public class FinanceAccountService {
     // 삭제 실행 취소 — 삭제와 같은 접근(그룹 공유 잠금) 검사. 삭제 뒤 같은 장부에 같은 계좌번호가 새로 등록됐으면 409
     public void restore(UUID accountId, UUID userId) {
         FinanceAccount existing = accountStore.findByIdOrThrow(accountId);
-        FinanceAccessSupport.verifyRestorable(existing, userId, financeGroupStore, financeMemberPort);
+        FinanceAccessSupport.verifyRestorable(existing, userId, financeGroupStore, financeMemberAdapter);
         verifyAccountNoFree(existing.accountNo(), existing.userId(), existing.groupId(), accountId);
         accountStore.restore(accountId);
         log.info("[userId={}] 계좌 복구: accountId={}", userId, accountId);
