@@ -87,7 +87,7 @@ class DevAuthControllerTest {
 
     @Test
     void devToken_returns_token() throws Exception {
-        when(userService.register(any(), any(), any(), any())).thenReturn(MOCK_USER);
+        when(userService.register(any(), any(), any())).thenReturn(MOCK_USER);
         doNothing().when(userService).approve(any());
         when(jwtIssuerService.issue(any(), any(), any())).thenReturn("tok");
 
@@ -101,7 +101,7 @@ class DevAuthControllerTest {
 
     @Test
     void devToken_신규_유저는_approve로_활성화한다() throws Exception {
-        when(userService.register(any(), any(), any(), any()))
+        when(userService.register(any(), any(), any()))
                 .thenReturn(DomainFixtures.userWithStatus(DEV_USER_ID, UserStatus.PENDING, UserRole.USER));
         when(jwtIssuerService.issue(any(), any(), any())).thenReturn("tok");
 
@@ -113,7 +113,7 @@ class DevAuthControllerTest {
 
     @Test
     void devE2eToken은_dev_유저와_다른_고정_E2E_유저로_토큰을_발급한다() throws Exception {
-        when(userService.register(any(), any(), any(), any()))
+        when(userService.register(any(), any(), any()))
                 .thenReturn(DomainFixtures.userWithStatus(DEV_E2E_ID, UserStatus.PENDING, UserRole.USER));
         when(jwtIssuerService.issue(any(), any(), any())).thenReturn("e2e-tok");
 
@@ -121,7 +121,7 @@ class DevAuthControllerTest {
                         .with(csrf()))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.accessToken").value("e2e-tok"));
-        verify(userService).register("dev-e2e-user", "E2E 테스트 유저", DEV_E2E_ID, null);
+        verify(userService).register("dev-e2e-user", "E2E 테스트 유저", DEV_E2E_ID);
         verify(userService).approve(DEV_E2E_ID);
         // dev 유저(...0001)가 아니라 E2E 유저로 RT·AT를 발급해야 한다
         verify(tokenService).issueRefreshToken(eq(DEV_E2E_ID), any());

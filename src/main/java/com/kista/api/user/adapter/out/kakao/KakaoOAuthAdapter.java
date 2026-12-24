@@ -57,8 +57,7 @@ public class KakaoOAuthAdapter implements KakaoOAuthPort {
         Map<?, ?> account = (Map<?, ?>) responseBody.get("kakao_account");
         String kakaoId = String.valueOf(responseBody.get("id"));
         String nickname = extractNickname(responseBody, account);
-        String email = extractEmail(account);
-        return new KakaoUserInfo(kakaoId, nickname, email);
+        return new KakaoUserInfo(kakaoId, nickname);
     }
 
     private String extractNickname(Map<?, ?> body, Map<?, ?> account) {
@@ -70,11 +69,5 @@ public class KakaoOAuthAdapter implements KakaoOAuthPort {
             if (profile != null && profile.get("nickname") instanceof String n) return n;
         }
         return "사용자";
-    }
-
-    // 이메일 동의를 하지 않은 사용자는 kakao_account.email 자체가 없어 null 반환
-    private String extractEmail(Map<?, ?> account) {
-        if (account != null && account.get("email") instanceof String email) return email;
-        return null;
     }
 }

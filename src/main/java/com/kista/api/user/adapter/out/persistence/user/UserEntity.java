@@ -32,10 +32,6 @@ class UserEntity extends BaseAuditEntity {
     @Column(length = 100)
     private String nickname;
 
-    @Convert(converter = AesStringConverter.class)
-    @Column(length = 512)
-    private String email; // 평문 보유 — DB에는 AES-256 암호문 저장(컨버터), 이메일 동의 안 하면 null
-
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 20)
     private UserStatus status;
@@ -69,7 +65,6 @@ class UserEntity extends BaseAuditEntity {
         e.id = user.id();
         e.kakaoId = user.kakaoId();
         e.nickname = user.nickname();
-        e.email = user.email();
         e.status = user.status();
         e.role = user.role();
         e.telegramBotToken = user.telegramBotToken();
@@ -81,7 +76,7 @@ class UserEntity extends BaseAuditEntity {
     }
 
     User toModel() {
-        return new User(id, kakaoId, nickname, email, status, role,
+        return new User(id, kakaoId, nickname, status, role,
                 telegramBotToken, telegramChatId, telegramBotUsername, lastReappliedAt,
                 notificationChannel);
     }

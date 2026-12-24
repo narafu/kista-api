@@ -95,7 +95,7 @@ class RuntimeSettingsApprovalConcurrencyIT {
         assertThat(gateHeld.await(5, java.util.concurrent.TimeUnit.SECONDS)).isTrue();
 
         Future<User> signup = executor.submit(() ->
-                userService.register("signup-" + signupId, "signup", signupId, null));
+                userService.register("signup-" + signupId, "signup", signupId));
         awaitWaitingAdvisoryLock();
 
         RuntimeSettingsBundle approvalDisabled = new RuntimeSettingsBundle(

@@ -387,7 +387,7 @@ flows:
         lane: ui
         to: [web]
         title: 카카오 로그인
-        desc: 카카오 인가 페이지에서 받은 code를 kista-ui의 /auth/callback이 kista-web으로 넘긴다. kista-web은 카카오 토큰을 교환하고 카카오 ID·닉네임·이메일을 가져온다.
+        desc: 카카오 인가 페이지에서 받은 code를 kista-ui의 /auth/callback이 kista-web으로 넘긴다. kista-web은 카카오 토큰을 교환하고 카카오 ID·닉네임을 가져온다.
         code: [AuthController#kakaoCallback, UserService#login, KakaoOAuthPort#exchangeCodeForToken, KakaoOAuthPort#getUserInfo]
         fail: code가 없거나 API가 실패하면 로그인 화면으로 돌아간다.
 
@@ -597,7 +597,7 @@ flows:
         to: [db]
         title: 30일 뒤 개인정보 정리
         desc: >-
-          탈퇴 30일이 지난 사용자마다 카카오 ID·닉네임·이메일·텔레그램 정보를 비우고 WithdrawnUserPurgeEvent를 낸다. 커밋 뒤 가계부 리스너가 그 사람이 입력한
+          탈퇴 30일이 지난 사용자마다 카카오 ID·닉네임·텔레그램 정보를 비우고 WithdrawnUserPurgeEvent를 낸다. 커밋 뒤 가계부 리스너가 그 사람이 입력한
           소프트 삭제 행과 초대·개인 마감을 하드 삭제하고(다른 사용자가 참조하는 계좌·카테고리는 남긴다), 매매 리스너가 지운 계좌의 별칭을 고정 문구로 바꾼다.
           users 행과 매매 원장(전략·사이클·주문)은 보존한다.
         code: [WithdrawnUserPurgeScheduler#purge, WithdrawnUserPurger#purge, FinanceUserDataEraseService#purgeUserData, UserTradingDataEraseService#purge]
