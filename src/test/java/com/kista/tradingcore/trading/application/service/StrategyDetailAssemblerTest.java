@@ -6,8 +6,15 @@ import com.kista.shared.kernel.StrategyTicker;
 import com.kista.shared.kernel.StrategyType;
 import com.kista.shared.support.FixedClockTestConfig;
 import com.kista.tradingcore.trading.application.port.output.*;
+import com.kista.tradingcore.trading.application.service.kind.StrategyKinds;
+import com.kista.tradingcore.trading.application.service.kind.dca.DcaKind;
+import com.kista.tradingcore.trading.application.service.kind.infinite.InfiniteKind;
+import com.kista.tradingcore.trading.application.service.kind.privacy.PrivacyKind;
+import com.kista.tradingcore.trading.application.service.kind.vr.VrKind;
 import com.kista.tradingcore.trading.domain.model.CycleCapitalEvent;
 import com.kista.tradingcore.trading.domain.model.CyclePosition;
+import com.kista.tradingcore.trading.domain.model.CyclePositionInfiniteDetail;
+import com.kista.tradingcore.trading.domain.model.KindDetail;
 import com.kista.tradingcore.trading.domain.model.Strategy;
 import com.kista.tradingcore.trading.domain.model.StrategyCycle;
 import com.kista.tradingcore.trading.domain.model.StrategyAction;
@@ -15,6 +22,7 @@ import com.kista.tradingcore.trading.domain.model.StrategyActionJudgment;
 import com.kista.tradingcore.trading.domain.model.StrategyDetail;
 import com.kista.tradingcore.trading.domain.model.StrategyCycleVrDetail;
 import com.kista.tradingcore.trading.domain.model.StrategyVersion;
+import com.kista.tradingcore.trading.domain.model.StrategyInfiniteDetail;
 import com.kista.tradingcore.matching.domain.model.StrategyVrDetail;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -54,21 +62,33 @@ class StrategyDetailAssemblerTest {
     @Mock DcaExecutionPort dcaExecutionPort;
     @Mock DcaSummaryAssembler dcaSummaryAssembler;
     @Mock CycleCapitalEventPort cycleCapitalEventPort;
+    @Mock StrategyCycleVrPort strategyCycleVrPort;
+    @Mock StrategyVrDetailPort strategyVrDetailPort;
     @Mock com.kista.tradingcore.calendar.application.port.output.MarketCalendarPort marketCalendarPort; // 미적재(empty) → KST 04:30 경계로 거래일 판정
 
     private final Strategy strategy = aStrategy().type(StrategyType.DCA).ticker(StrategyTicker.UPRO).build();
 
     private StrategyDetailAssembler assembler() {
-        return new StrategyDetailAssembler(strategyVersionPort, strategyInfiniteDetailPort, vrStrategyDetailService,
-                strategyCyclePort, cyclePositionPort, cyclePositionInfiniteDetailPort, dcaDetailPort, dcaExecutionPort,
-                dcaSummaryAssembler, cycleCapitalEventPort, marketCalendarPort, FixedClockTestConfig.FIXED);
+        return new StrategyDetailAssembler(strategyVersionPort, strategyCyclePort, cyclePositionPort, new StrategyKinds(List.of(
+                new InfiniteKind(cyclePositionPort, cyclePositionInfiniteDetailPort, strategyInfiniteDetailPort, null, null, marketCalendarPort),
+                new VrKind(strategyCycleVrPort, strategyVrDetailPort, null, cyclePositionPort, cycleCapitalEventPort,
+                        marketCalendarPort, strategyCyclePort, vrStrategyDetailService),
+                new PrivacyKind(),
+                new DcaKind(dcaDetailPort, dcaExecutionPort, dcaSummaryAssembler, FixedClockTestConfig.FIXED))));
+    }
+
+    // VR 활성 버전·버전 상세·사이클 상세 스텁 — 셋이 있어야 요약(buildSummary)을 만든다
+    private void stubVrDetails(Strategy vr, StrategyCycle cycle) {
+        StrategyVersion version = new StrategyVersion(UUID.randomUUID(), vr.id(), 1, Instant.EPOCH);
+        when(strategyVersionPort.findActiveByStrategyIds(List.of(vr.id()))).thenReturn(Map.of(vr.id(), version));
+        when(strategyVrDetailPort.findByStrategyVersionIds(any())).thenReturn(Map.of(version.id(), new StrategyVrDetail(
+                version.id(), 2, new BigDecimal("15.00"), 0, 11, 2, 52, 20, new BigDecimal("0.70"), 2, 26, new BigDecimal("0.50"))));
+        when(strategyCycleVrPort.findByCycleIds(List.of(cycle.id()))).thenReturn(Map.of(cycle.id(),
+                new StrategyCycleVrDetail(cycle.id(), new BigDecimal("3000"), 11, new BigDecimal("0.70"), 0L)));
     }
 
     @Test
     void detail_withoutPosition_keepsNullDeposits() {
-        when(strategyCyclePort.findLatestByStrategyId(strategy.id())).thenReturn(Optional.empty());
-        when(cyclePositionPort.findLatestOneByStrategyId(strategy.id())).thenReturn(Optional.empty());
-
         StrategyDetail detail = assembler().toDetail(strategy, Currency.USD);
 
         assertThat(detail.initialDeposit()).isNull();
@@ -85,8 +105,8 @@ class StrategyDetailAssemblerTest {
                 .startDate(LocalDate.of(2026, 11, 2))
                 .createdAt(Instant.EPOCH)
                 .build();
-        when(strategyCyclePort.findLatestByStrategyId(strategy.id())).thenReturn(Optional.of(cycle));
-        when(cyclePositionPort.findLatestOneByStrategyId(strategy.id())).thenReturn(Optional.of(
+        when(strategyCyclePort.findLatestByStrategyIds(List.of(strategy.id()))).thenReturn(Map.of(strategy.id(), cycle));
+        when(cyclePositionPort.findLatestByCycleIds(List.of(cycle.id()))).thenReturn(Map.of(cycle.id(),
                 aCyclePosition()
                         .strategyCycleId(cycle.id())
                         .deposit(new BigDecimal("500"))
@@ -110,8 +130,8 @@ class StrategyDetailAssemblerTest {
                 .startDate(LocalDate.of(2026, 11, 2))
                 .createdAt(Instant.EPOCH)
                 .build();
-        when(strategyCyclePort.findLatestByStrategyId(strategy.id())).thenReturn(Optional.of(cycle));
-        when(cyclePositionPort.findLatestOneByStrategyId(strategy.id())).thenReturn(Optional.of(
+        when(strategyCyclePort.findLatestByStrategyIds(List.of(strategy.id()))).thenReturn(Map.of(strategy.id(), cycle));
+        when(cyclePositionPort.findLatestByCycleIds(List.of(cycle.id()))).thenReturn(Map.of(cycle.id(),
                 aCyclePosition()
                         .strategyCycleId(cycle.id())
                         .deposit(new BigDecimal("0.009"))
@@ -146,13 +166,15 @@ class StrategyDetailAssemblerTest {
                 .holdings(BigDecimal.ZERO)
                 .createdAt(Instant.EPOCH)
                 .build();
-        when(strategyCyclePort.findLatestByStrategyId(archivedVr.id())).thenReturn(Optional.of(cycle));
-        when(cyclePositionPort.findFirstOne(cycle.id())).thenReturn(Optional.of(opening));
-        when(cyclePositionPort.findLatestOneByStrategyId(archivedVr.id())).thenReturn(Optional.of(opening));
+        when(strategyCyclePort.findLatestByStrategyIds(List.of(archivedVr.id()))).thenReturn(Map.of(archivedVr.id(), cycle));
+        when(cyclePositionPort.findFirstByCycleIds(List.of(cycle.id()))).thenReturn(Map.of(cycle.id(), opening));
+        when(cyclePositionPort.findLatestByCycleIds(List.of(cycle.id()))).thenReturn(Map.of(cycle.id(), opening));
+
+        stubVrDetails(archivedVr, cycle);
 
         assembler().toDetail(archivedVr, Currency.USD);
 
-        verify(vrStrategyDetailService).findSummary(any(), any(), any(), any(), isNull(), isNull());
+        verify(vrStrategyDetailService).buildSummary(any(), any(), any(), any(), any(), isNull(), any());
     }
 
     @Test
@@ -177,14 +199,16 @@ class StrategyDetailAssemblerTest {
                 .holdings(BigDecimal.ZERO)
                 .createdAt(Instant.EPOCH)
                 .build();
-        when(strategyCyclePort.findLatestByStrategyId(vr.id())).thenReturn(Optional.of(current));
-        when(strategyCyclePort.findFirstByStrategyId(vr.id())).thenReturn(Optional.of(first));
-        when(cyclePositionPort.findFirstOne(current.id())).thenReturn(Optional.of(opening));
-        when(cyclePositionPort.findLatestOneByStrategyId(vr.id())).thenReturn(Optional.of(opening));
+        when(strategyCyclePort.findLatestByStrategyIds(List.of(vr.id()))).thenReturn(Map.of(vr.id(), current));
+        when(strategyCyclePort.findFirstByStrategyIds(List.of(vr.id()))).thenReturn(Map.of(vr.id(), first));
+        when(cyclePositionPort.findFirstByCycleIds(List.of(current.id()))).thenReturn(Map.of(current.id(), opening));
+        when(cyclePositionPort.findLatestByCycleIds(List.of(current.id()))).thenReturn(Map.of(current.id(), opening));
+
+        stubVrDetails(vr, current);
 
         assembler().toDetail(vr, Currency.USD);
 
-        verify(vrStrategyDetailService).findSummary(any(), any(), any(), any(),
+        verify(vrStrategyDetailService).buildSummary(any(), any(), any(), any(), any(),
                 eq(LocalDate.of(2026, 12, 26)), eq(LocalDate.of(2026, 12, 12)));
     }
 
@@ -218,8 +242,8 @@ class StrategyDetailAssemblerTest {
         when(strategyCyclePort.findFirstByStrategyIds(List.of(vr.id()))).thenReturn(Map.of(vr.id(), first));
         when(cyclePositionPort.findFirstByCycleIds(List.of(current.id()))).thenReturn(Map.of(current.id(), opening));
         when(strategyVersionPort.findActiveByStrategyIds(List.of(vr.id()))).thenReturn(Map.of(vr.id(), version));
-        when(vrStrategyDetailService.findVrDetailsByVersionIds(any())).thenReturn(Map.of(version.id(), vrDetail));
-        when(vrStrategyDetailService.findCycleVrDetailsByCycleIds(List.of(current.id()))).thenReturn(Map.of(current.id(), cycleVr));
+        when(strategyVrDetailPort.findByStrategyVersionIds(any())).thenReturn(Map.of(version.id(), vrDetail));
+        when(strategyCycleVrPort.findByCycleIds(List.of(current.id()))).thenReturn(Map.of(current.id(), cycleVr));
 
         assembler().toDetails(List.of(vr), Map.of(vr.accountId(), Currency.USD));
 
@@ -243,16 +267,18 @@ class StrategyDetailAssemblerTest {
         // 롤오버 당일 개장 1,000에 500을 추가해 유일한 행이 1,500
         CyclePosition opening = aCyclePosition().id(openingRowId).strategyCycleId(current.id())
                 .deposit(new BigDecimal("1500")).holdings(BigDecimal.ZERO).createdAt(Instant.EPOCH).build();
-        when(strategyCyclePort.findLatestByStrategyId(vr.id())).thenReturn(Optional.of(current));
-        when(cyclePositionPort.findFirstOne(current.id())).thenReturn(Optional.of(opening));
-        when(cyclePositionPort.findLatestOneByStrategyId(vr.id())).thenReturn(Optional.of(opening));
+        when(strategyCyclePort.findLatestByStrategyIds(List.of(vr.id()))).thenReturn(Map.of(vr.id(), current));
+        when(cyclePositionPort.findFirstByCycleIds(List.of(current.id()))).thenReturn(Map.of(current.id(), opening));
+        when(cyclePositionPort.findLatestByCycleIds(List.of(current.id()))).thenReturn(Map.of(current.id(), opening));
         when(cycleCapitalEventPort.findByCycleIds(List.of(current.id()))).thenReturn(List.of(
                 cashEvent(current.id(), openingRowId, CycleCapitalEvent.Kind.INJECT, "500.00")));
+
+        stubVrDetails(vr, current);
 
         StrategyDetail detail = assembler().toDetail(vr, Currency.USD);
 
         assertThat(detail.initialDeposit()).isEqualByComparingTo("1000.00");
-        verify(vrStrategyDetailService).findSummary(any(), any(), eq(Optional.of(new BigDecimal("1000.00"))), any(), any(), any());
+        verify(vrStrategyDetailService).buildSummary(any(), any(), any(), eq(new BigDecimal("1000.00")), eq(new BigDecimal("1500")), any(), any());
     }
 
     @Test
@@ -284,9 +310,9 @@ class StrategyDetailAssemblerTest {
         // 1만으로 등록한 뒤 첫 거래 전(12-14 시작 예정) 5천을 추가해 유일한 행이 15,000
         CyclePosition opening = aCyclePosition().id(openingRowId).strategyCycleId(first.id())
                 .deposit(new BigDecimal("15000")).holdings(BigDecimal.ZERO).createdAt(Instant.EPOCH).build();
-        when(strategyCyclePort.findLatestByStrategyId(vr.id())).thenReturn(Optional.of(first));
-        when(cyclePositionPort.findFirstOne(first.id())).thenReturn(Optional.of(opening));
-        when(cyclePositionPort.findLatestOneByStrategyId(vr.id())).thenReturn(Optional.of(opening));
+        when(strategyCyclePort.findLatestByStrategyIds(List.of(vr.id()))).thenReturn(Map.of(vr.id(), first));
+        when(cyclePositionPort.findFirstByCycleIds(List.of(first.id()))).thenReturn(Map.of(first.id(), opening));
+        when(cyclePositionPort.findLatestByCycleIds(List.of(first.id()))).thenReturn(Map.of(first.id(), opening));
         when(cycleCapitalEventPort.findByCycleIds(List.of(first.id()))).thenReturn(List.of(
                 cashEvent(first.id(), openingRowId, CycleCapitalEvent.Kind.INJECT, "5000.00"))); // KST 12-13 → 거래일 12-14 = 시작 전
 
@@ -309,10 +335,10 @@ class StrategyDetailAssemblerTest {
         UUID openingRowId = UUID.randomUUID();
         CyclePosition opening = aCyclePosition().id(openingRowId).strategyCycleId(first.id())
                 .deposit(new BigDecimal("13000")).holdings(BigDecimal.ZERO).createdAt(Instant.EPOCH).build();
-        when(strategyCyclePort.findLatestByStrategyId(vr.id())).thenReturn(Optional.of(first));
-        when(strategyCyclePort.findFirstByStrategyId(vr.id())).thenReturn(Optional.of(first));
-        when(cyclePositionPort.findFirstOne(first.id())).thenReturn(Optional.of(opening));
-        when(cyclePositionPort.findLatestOneByStrategyId(vr.id())).thenReturn(Optional.of(opening));
+        when(strategyCyclePort.findLatestByStrategyIds(List.of(vr.id()))).thenReturn(Map.of(vr.id(), first));
+        when(strategyCyclePort.findFirstByStrategyIds(List.of(vr.id()))).thenReturn(Map.of(vr.id(), first));
+        when(cyclePositionPort.findFirstByCycleIds(List.of(first.id()))).thenReturn(Map.of(first.id(), opening));
+        when(cyclePositionPort.findLatestByCycleIds(List.of(first.id()))).thenReturn(Map.of(first.id(), opening));
         when(cycleCapitalEventPort.findByCycleIds(List.of(first.id()))).thenReturn(List.of(
                 cashEventAtKst(first.id(), openingRowId, "2000.00", java.time.LocalDateTime.of(2026, 12, 26, 10, 0)),
                 cashEventAtKst(first.id(), openingRowId, "1000.00", java.time.LocalDateTime.of(2026, 12, 28, 20, 0))));
@@ -336,9 +362,9 @@ class StrategyDetailAssemblerTest {
         UUID openingRowId = UUID.randomUUID();
         CyclePosition opening = aCyclePosition().id(openingRowId).strategyCycleId(first.id())
                 .deposit(new BigDecimal("15000")).holdings(BigDecimal.ZERO).createdAt(Instant.EPOCH).build();
-        when(strategyCyclePort.findLatestByStrategyId(vr.id())).thenReturn(Optional.of(first));
-        when(cyclePositionPort.findFirstOne(first.id())).thenReturn(Optional.of(opening));
-        when(cyclePositionPort.findLatestOneByStrategyId(vr.id())).thenReturn(Optional.of(opening));
+        when(strategyCyclePort.findLatestByStrategyIds(List.of(vr.id()))).thenReturn(Map.of(vr.id(), first));
+        when(cyclePositionPort.findFirstByCycleIds(List.of(first.id()))).thenReturn(Map.of(first.id(), opening));
+        when(cyclePositionPort.findLatestByCycleIds(List.of(first.id()))).thenReturn(Map.of(first.id(), opening));
         when(cycleCapitalEventPort.findByCycleIds(List.of(first.id()))).thenReturn(List.of(
                 cashEventAtKst(first.id(), openingRowId, "5000.00", start.atTime(3, 0)))); // 04:30 전 → 거래일 = 시작일 = 시작 전
         when(marketCalendarPort.findSession(start)).thenThrow(new IllegalStateException("시장 세션 미적재: " + start));
@@ -381,5 +407,47 @@ class StrategyDetailAssemblerTest {
         assertThat(details).allSatisfy(d -> assertThat(d.initialDeposit()).isEqualByComparingTo("15000.00"));
         verify(marketCalendarPort, times(1)).findSession(start);
         verify(marketCalendarPort, times(1)).findSession(any());
+    }
+
+    @Test
+    void detail_infinite_readsActiveVersionDivisionAndReverseMode() {
+        Strategy infinite = aStrategy().build();
+        StrategyCycle cycle = aStrategyCycle().strategyId(infinite.id()).startAmount(new BigDecimal("1000"))
+                .startDate(LocalDate.of(2026, 11, 2)).createdAt(Instant.EPOCH).build();
+        UUID versionId = UUID.randomUUID();
+        when(strategyCyclePort.findLatestByStrategyIds(List.of(infinite.id()))).thenReturn(Map.of(infinite.id(), cycle));
+        when(cyclePositionPort.findLatestByCycleIds(List.of(cycle.id()))).thenReturn(Map.of(cycle.id(), aCyclePosition()
+                .strategyCycleId(cycle.id()).deposit(new BigDecimal("600")).avgPrice(new BigDecimal("20.00"))
+                .holdings(new BigDecimal("20")).createdAt(Instant.EPOCH).build()));
+        when(strategyVersionPort.findActiveByStrategyIds(List.of(infinite.id())))
+                .thenReturn(Map.of(infinite.id(), new StrategyVersion(versionId, infinite.id(), 2, Instant.EPOCH)));
+        when(strategyInfiniteDetailPort.findByStrategyVersionIds(List.of(versionId)))
+                .thenReturn(Map.of(versionId, new StrategyInfiniteDetail(versionId, 40)));
+        when(cyclePositionInfiniteDetailPort.findLatestByCycleIds(List.of(cycle.id())))
+                .thenReturn(Map.of(cycle.id(), new CyclePositionInfiniteDetail(UUID.randomUUID(), true)));
+
+        StrategyDetail detail = assembler().toDetail(infinite, Currency.USD);
+
+        // 회차 = 매입 400 ÷ (총자산 1,000 ÷ 40분할) = 16
+        assertThat(detail.kind()).isEqualTo(new KindDetail.Infinite(40, true, 16.0));
+        assertThat(detail.initialDeposit()).isEqualByComparingTo("1000.00");
+    }
+
+    @Test
+    void details_mixedKinds_keepRequestOrderAndLoadEachKindOnce() {
+        Strategy privacy = aStrategy().type(StrategyType.PRIVACY).build();
+        Strategy vr = aStrategy().type(StrategyType.VR).ticker(StrategyTicker.TQQQ).build();
+        Strategy infinite = aStrategy().build();
+        Strategy infinite2 = aStrategy().build();
+        List<Strategy> strategies = List.of(infinite, privacy, vr, infinite2);
+
+        List<StrategyDetail> details = assembler().toDetails(strategies,
+                strategies.stream().collect(java.util.stream.Collectors.toMap(Strategy::accountId, s -> Currency.USD, (a, b) -> a)));
+
+        assertThat(details).extracting(StrategyDetail::strategy).containsExactlyElementsOf(strategies);
+        assertThat(details).extracting(StrategyDetail::kind).containsExactly(
+                new KindDetail.Infinite(20, false, null), new KindDetail.None(), new KindDetail.Vr(null, null), new KindDetail.Infinite(20, false, null));
+        verify(strategyInfiniteDetailPort, times(1)).findByStrategyVersionIds(any());
+        verify(strategyVrDetailPort, times(1)).findByStrategyVersionIds(any());
     }
 }

@@ -1,7 +1,5 @@
 package com.kista.tradingcore.trading.application.service;
 
-import com.kista.tradingcore.trading.domain.model.CyclePosition;
-import com.kista.tradingcore.trading.domain.model.StrategyCycle;
 import com.kista.tradingcore.trading.domain.model.StrategyCycleVrDetail;
 import com.kista.tradingcore.matching.domain.model.StrategyVrDetail;
 import com.kista.tradingcore.trading.domain.model.VrSummary;
@@ -17,9 +15,6 @@ import org.jspecify.annotations.Nullable;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
-import java.util.Collection;
-import java.util.Map;
-import java.util.Optional;
 import java.util.UUID;
 
 // VR 전략의 버전 상세·사이클 상세 저장과 요약 조립을 담당
@@ -46,34 +41,8 @@ public class VrStrategyDetailService {
                 new StrategyCycleVrDetail(cycleId, initialV, vrDetail.gradientAt(0), vrDetail.poolLimitRateAt(0), 0L)); // 최초 사이클 = 램프 0주
     }
 
-    Optional<VrSummary> findSummary(UUID strategyId, Optional<StrategyCycle> latestCycle,
-                                                    Optional<BigDecimal> openingPool,
-                                                    Optional<CyclePosition> latestPosition,
-                                                    @Nullable LocalDate rolloverBaseDate,
-                                                    @Nullable LocalDate firstCycleStart) {
-        return strategyVrDetailPort.findActiveByStrategyId(strategyId)
-                .flatMap(vrDetail -> latestCycle
-                        .flatMap(cycle -> strategyCycleVrPort.findByCycleId(cycle.id())
-                                .map(cycleVr -> {
-                                    BigDecimal currentPool = latestPosition.map(CyclePosition::deposit).orElse(null);
-                                    // due일은 사이클이 열린 버전의 주기로 정해진다(운영 중 재설정은 다음 롤오버부터 반영)
-                                    StrategyVrDetail cycleDetail = cycle.strategyVersionId() == null || cycle.strategyVersionId().equals(vrDetail.strategyVersionId())
-                                            ? vrDetail
-                                            : strategyVrDetailPort.findByStrategyVersionId(cycle.strategyVersionId()).orElse(vrDetail);
-                                    return buildSummary(vrDetail, cycleDetail, cycleVr, openingPool.orElse(null), currentPool, rolloverBaseDate, firstCycleStart);
-                                })));
-    }
-
-    Map<UUID, StrategyVrDetail> findVrDetailsByVersionIds(Collection<UUID> strategyVersionIds) {
-        return strategyVrDetailPort.findByStrategyVersionIds(strategyVersionIds);
-    }
-
-    Map<UUID, StrategyCycleVrDetail> findCycleVrDetailsByCycleIds(Collection<UUID> cycleIds) {
-        return strategyCycleVrPort.findByCycleIds(cycleIds);
-    }
-
     // vrDetail = 활성(최신) 버전 — 표시 설정·다음 롤오버 램프 값, cycleDetail = 현재 사이클이 열린 버전 — 다음 롤오버 예정일
-    VrSummary buildSummary(StrategyVrDetail vrDetail, StrategyVrDetail cycleDetail, StrategyCycleVrDetail cycleVr,
+    public VrSummary buildSummary(StrategyVrDetail vrDetail, StrategyVrDetail cycleDetail, StrategyCycleVrDetail cycleVr,
                                           BigDecimal openingPool, BigDecimal currentPool, @Nullable LocalDate rolloverBaseDate,
                                           @Nullable LocalDate firstCycleStart) {
         if (openingPool == null) {

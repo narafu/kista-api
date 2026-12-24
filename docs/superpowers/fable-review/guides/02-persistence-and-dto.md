@@ -192,4 +192,10 @@ Spring Data JDBC로 바꾸면 record를 그대로 저장해 Entity 44개와 변�
 - calendar에는 web 계층이 없어(`/api/market/*`는 root `market`) 2-1 View·2-2 Command는 시범하지 못했다. 소프트 삭제도 없어 `@SQLRestriction` 프로젝션 확인도 대상이 없다. 둘 다 T3(가계부)의 첫 View에서 확인한다.
 - 줄 수 감소가 작은 것은 calendar가 이미 얇아서다(복사용 `from()`·Request가 없음). 규칙은 `constraints.md` 영속 줄("Entity·`*JpaRepository`는 애그리게이트 `*Store` 뒤 package-private")에 넣었다. Entity package-private은 `persistence_entities_must_be_package_private` 가드가 지킨다(리뷰 반영 때 남은 public Entity 3개 — `AuditLogEntity`·`UserNotificationPrefJpaEntity`·`UserSettingsJpaEntity` — 도 package-private으로).
 
+### T5 실행 결과 (2026-12-24, 브랜치 `refactor/03-t6-strategy-detail`, 03 T6과 함께)
+
+- 주문 목록은 `StrategyOrderView`, 사이클 이력은 `CycleHistoryView`를 포트·서비스·컨트롤러가 그대로 돌려준다. `StrategyOrderResponse`와 trading·stats에 하나씩 있던 `CycleHistoryResponse`를 지웠고, 스키마 이름은 `@Schema(name)`으로 유지해 스펙 스냅샷이 같다.
+- `domain/model`은 패키지가 `@NullMarked`가 아니다. 응답으로 나가는 record에는 `@NullMarked`를 직접 달아야 required·nullable이 유지된다.
+- 전략 목록·상세(`TradingCycleResponse`)와 DCA 회차 응답은 도메인과 모양이 달라 DTO로 남겼다. 원장 저장 경로는 건드리지 않았다.
+
 배포: T5·T6은 원장 저장 경로를 건드리지만 동작은 같다. 승인 대상은 아니고 매매 시간대 밖에 배포한 뒤 다음 마감 리포트의 원장 행(보유 수량·평단·예수금)을 전날 방식과 대조한다.

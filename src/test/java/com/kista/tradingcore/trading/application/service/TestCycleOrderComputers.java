@@ -37,7 +37,7 @@ final class TestCycleOrderComputers {
                         cycleCapitalEventPort, marketCalendarPort,
                         org.mockito.Mockito.mock(com.kista.tradingcore.trading.application.port.output.StrategyCyclePort.class), null), // 최초 사이클 없음 → 롤오버 사이클 규칙
                 new PrivacyKind(),
-                new DcaKind(null)));
+                new DcaKind(null, null, null, null)));
     }
 
     static CycleOrderComputer create(CycleOrderStrategies strategies, CyclePositionPort cyclePositionPort,

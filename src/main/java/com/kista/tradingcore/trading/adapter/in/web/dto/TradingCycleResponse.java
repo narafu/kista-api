@@ -1,10 +1,12 @@
 package com.kista.tradingcore.trading.adapter.in.web.dto;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
+import com.kista.tradingcore.trading.domain.model.KindDetail;
 import com.kista.tradingcore.trading.domain.model.Strategy;
 import com.kista.tradingcore.trading.domain.model.StrategyAction;
 import com.kista.tradingcore.trading.domain.model.StrategyActionJudgment;
 import com.kista.tradingcore.trading.domain.model.StrategyDetail;
+import com.kista.tradingcore.trading.domain.model.VrSummary;
 import io.swagger.v3.oas.annotations.media.Schema;
 
 import java.math.BigDecimal;
@@ -68,59 +70,12 @@ public record TradingCycleResponse(
             StrategyAction.BlockReason reasonCode
     ) {}
 
-    // VR 전략 응답 요약 DTO
-    public record VrSummary(
-            @Schema(description = "V값 (실력 기준선)")
-            BigDecimal value,
-            @Schema(description = "밴드 폭 (%)", example = "15.00")
-            BigDecimal bandWidth,
-            @Schema(description = "리밸런싱 주기 (주 단위)", example = "4")
-            int intervalWeeks,
-            @Schema(description = "주기당 추가 예수금 (USD, 음수=인출)", example = "0")
-            int recurringAmount,
-            @Schema(description = "pool 상한 금액 (USD)")
-            BigDecimal poolLimit,
-            @Schema(description = "현재 pool(예수금, USD) — 최신 포지션 기준, 개장값(initialDeposit)과 다름")
-            @Nullable BigDecimal currentPool,
-            @Schema(description = "pool 상한 비율(0~1) — 현재 사이클 고정 스냅샷", example = "0.75")
-            BigDecimal poolLimitRate,
-            @Schema(description = "실력공식 경사 계수 (G) — 현재 사이클 고정 스냅샷", example = "10")
-            int gradient,
-            @Schema(description = "램프 시작 시점(경과 0주) gradient(G) 값", example = "10")
-            int initialGradient,
-            @Schema(description = "gradient 램프 시작 전 유예 주수", example = "52")
-            int gGraceWeeks,
-            @Schema(description = "gradient가 한 단계 상승하는 주기 (주 단위)", example = "26")
-            int gStepWeeks,
-            @Schema(description = "gradient 램프 상한값", example = "20")
-            int gMax,
-            @Schema(description = "램프 시작 시점(경과 0주) poolLimitRate 값", example = "0.75")
-            BigDecimal initialPoolLimitRate,
-            @Schema(description = "poolLimitRate 램프 시작 전 유예 주수", example = "52")
-            int pGraceWeeks,
-            @Schema(description = "poolLimitRate가 한 단계 하강하는 주기 (주 단위)", example = "26")
-            int pStepWeeks,
-            @Schema(description = "poolLimitRate 램프 하한값", example = "0.50")
-            BigDecimal poolLimitFloor,
-            @Schema(description = "다음 리밸런싱(롤오버) 예정일 = 사이클 시작일 + 주기, 그날이 비거래일(KST 일·월, 미국 휴장)이면 그 직전 거래일. 이 날 마감 리포트에서 이 날 종가로 평가해 교체된다. 종가가 없으면 다음 매매일에 재시도하므로 교체 전까지 지난 날짜일 수 있다. 종료된 전략·종료 사이클이면 null", example = "2026-12-24")
-            @Nullable LocalDate nextRolloverDate,
-            @Schema(description = "다음 롤오버(nextRolloverDate) 시점에 적용될 gradient — 램프 재계산 예정값(현재 사이클에 저장된 램프 주수 + 사이클 주기 기준, 휴장으로 앞당기거나 롤오버 배치가 밀려도 같다). nextRolloverDate가 null이면 null", example = "12")
-            @Nullable Integer nextGradient,
-            @Schema(description = "다음 롤오버(nextRolloverDate) 시점에 적용될 pool 상한 비율(0~1) — 램프 재계산 예정값(현재 사이클에 저장된 램프 주수 + 사이클 주기 기준, 휴장으로 앞당기거나 롤오버 배치가 밀려도 같다). nextRolloverDate가 null이면 null", example = "0.65")
-            @Nullable BigDecimal nextPoolLimitRate
-    ) {
-        // trading 소유 VrSummary(com.kista.tradingcore.trading.domain.model.VrSummary) → 응답 DTO 변환
-        static VrSummary from(com.kista.tradingcore.trading.domain.model.VrSummary s) {
-            return new VrSummary(s.value(), s.bandWidth(), s.intervalWeeks(),
-                    s.recurringAmount(), s.poolLimit(), s.currentPool(), s.poolLimitRate(), s.gradient(),
-                    s.initialGradient(), s.gGraceWeeks(), s.gStepWeeks(), s.gMax(),
-                    s.initialPoolLimitRate(), s.pGraceWeeks(), s.pStepWeeks(), s.poolLimitFloor(), s.nextRolloverDate(),
-                    s.nextGradient(), s.nextPoolLimitRate());
-        }
-    }
-
     public static TradingCycleResponse from(StrategyDetail detail) {
         Strategy c = detail.strategy();
+        // 종류별 상세를 평평한 응답 필드로 편다 — 해당 종류가 아니면 null
+        KindDetail.Infinite infinite = detail.kind() instanceof KindDetail.Infinite i ? i : null;
+        KindDetail.Vr vr = detail.kind() instanceof KindDetail.Vr v ? v : null;
+        KindDetail.Dca dca = detail.kind() instanceof KindDetail.Dca d ? d : null;
         StrategyActionJudgment actions = StrategyActionJudgment.of(detail); // 이미 조립된 상세만으로 판정 — 추가 조회 없음
         return new TradingCycleResponse(
                 c.id(), c.accountId(),
@@ -129,13 +84,13 @@ public record TradingCycleResponse(
                 detail.startDate(),
                 c.cycleRestart().autoStart(),
                 c.cycleRestart().reinvestPercent(),
-                detail.divisionCount(),
-                detail.isReverseMode(),
-                detail.currentRound(),
+                infinite != null ? infinite.divisionCount() : null,
+                infinite != null && infinite.isReverseMode(),
+                infinite != null ? infinite.currentRound() : null,
                 detail.currentHoldings(),
                 detail.avgPrice(),
-                detail.vr() != null ? VrSummary.from(detail.vr()) : null,
-                detail.dca() != null ? DcaResponse.from(detail.dca()) : null,
+                vr != null ? vr.summary() : null,
+                dca != null ? DcaResponse.from(dca.summary()) : null,
                 detail.cycleInProgress(),
                 detail.ledgerDeposit(),
                 detail.todayOpenBatchMissed(),

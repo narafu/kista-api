@@ -21,13 +21,13 @@ import java.util.Map;
 // DCA 조회 요약 조립 — 규칙별 다음 실행일은 US 세션일로 계산해 KST 거래일로 되돌린다
 @Component
 @RequiredArgsConstructor
-class DcaSummaryAssembler {
+public class DcaSummaryAssembler {
 
     private final MarketCalendarPort marketCalendarPort;
 
     // 전략 요약 — 규칙마다 배치가 판정 가능한 첫 거래일부터 다음 실행 예정일 계산. lastByRule: ruleKey → 최근 회차
-    DcaSummary assemble(DcaStrategyConfig config, Map<String, DcaExecution> lastByRule, LocalDate cycleStartDate,
-                        Currency currency, LocalDateTime nowKst, BigDecimal currentHoldings, BigDecimal avgPrice) {
+    public DcaSummary assemble(DcaStrategyConfig config, Map<String, DcaExecution> lastByRule, LocalDate cycleStartDate,
+                               Currency currency, LocalDateTime nowKst, BigDecimal currentHoldings, BigDecimal avgPrice) {
         return new DcaSummary(config.rules().stream().map(rule -> {
             DcaExecution last = lastByRule.get(rule.ruleKey());
             return assembleRule(rule, last, firstEligibleDate(cycleStartDate, last, nowKst), currency);

@@ -19,13 +19,16 @@ import com.kista.tradingcore.trading.application.service.VrStrategyDetailService
 import com.kista.tradingcore.trading.application.service.kind.CapitalAdjustment;
 import com.kista.tradingcore.trading.application.service.kind.CreationDraft;
 import com.kista.tradingcore.trading.application.service.kind.CreationSaved;
+import com.kista.tradingcore.trading.application.service.kind.DetailRequest;
 import com.kista.tradingcore.trading.application.service.kind.PlanRequest;
 import com.kista.tradingcore.trading.application.service.kind.StrategyKind;
 import com.kista.tradingcore.trading.domain.creation.ResolvedCreation;
 import com.kista.tradingcore.trading.domain.creation.StrategyCreationRequest;
 import com.kista.tradingcore.trading.domain.creation.VrRampValidator;
+import com.kista.tradingcore.trading.domain.model.CycleCapitalEvent;
 import com.kista.tradingcore.trading.domain.model.CyclePosition;
 import com.kista.tradingcore.trading.domain.model.FieldRejectedException;
+import com.kista.tradingcore.trading.domain.model.KindDetail;
 import com.kista.tradingcore.trading.domain.model.RecurringMode;
 import com.kista.tradingcore.trading.domain.model.StrategyCreationSettings;
 import com.kista.tradingcore.trading.domain.model.StrategyCycle;
@@ -38,9 +41,17 @@ import org.springframework.stereotype.Component;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
+import java.time.Instant;
+import java.time.LocalDate;
 import java.util.List;
+import java.util.Map;
 import java.util.NoSuchElementException;
+import java.util.Objects;
+import java.util.Optional;
 import java.util.UUID;
+import java.util.function.Function;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 // VR 종류 핸들러
 @Component
@@ -157,6 +168,57 @@ public class VrKind implements StrategyKind {
         if (shares > 0) {
             strategyCycleVrPort.save(vr.withValue(newValue));
         }
+    }
+
+    // 개장 pool과 버전·사이클 상세 요약
+    @Override
+    public Map<UUID, KindDetail> loadDetails(List<DetailRequest> requests) {
+        List<StrategyCycle> cycles = requests.stream().map(DetailRequest::latestCycle).filter(Objects::nonNull).toList();
+        List<UUID> cycleIds = cycles.stream().map(StrategyCycle::id).toList();
+        // 현재 사이클이 열린 버전(다음 롤오버 예정일 기준)도 함께 읽는다 — 운영 중 재설정 뒤엔 활성 버전과 다르다
+        List<UUID> versionIds = Stream.concat(requests.stream().map(DetailRequest::activeVersionId),
+                cycles.stream().map(StrategyCycle::strategyVersionId)).filter(Objects::nonNull).distinct().toList();
+        DetailLookup lookup = new DetailLookup(
+                cyclePositionPort.findFirstByCycleIds(cycleIds),
+                cycleCapitalEventPort.findByCycleIds(cycleIds).stream()
+                        .collect(Collectors.groupingBy(CycleCapitalEvent::strategyCycleId)),
+                strategyCyclePort.findFirstByStrategyIds(requests.stream().map(r -> r.strategy().id()).toList()),
+                strategyVrDetailPort.findByStrategyVersionIds(versionIds),
+                strategyCycleVrPort.findByCycleIds(cycleIds),
+                SessionTradeDates.tradeDateResolver(marketCalendarPort)); // 목록 전체에서 날짜별 세션을 한 번만 읽는다
+        return requests.stream().collect(Collectors.toMap(r -> r.strategy().id(), r -> detailOf(r, lookup)));
+    }
+
+    // loadDetails가 한 번에 읽은 조회 결과
+    private record DetailLookup(
+            Map<UUID, CyclePosition> openingPositions,            // cycleId → 개장 포지션
+            Map<UUID, List<CycleCapitalEvent>> capitalEvents,     // cycleId → 투자금 조정 이력
+            Map<UUID, StrategyCycle> firstCycles,                 // strategyId → 최초 사이클 (램프 시계·시작 판정 기준)
+            Map<UUID, StrategyVrDetail> versionDetails,           // versionId → 버전 상세
+            Map<UUID, StrategyCycleVrDetail> cycleDetails,        // cycleId → 사이클 상세
+            Function<Instant, LocalDate> tradeDateAt              // 시각 → 거래일
+    ) {
+    }
+
+    private KindDetail detailOf(DetailRequest request, DetailLookup lookup) {
+        StrategyCycle cycle = request.latestCycle();
+        if (cycle == null) return new KindDetail.Vr(null, null);
+        StrategyCycle firstCycle = lookup.firstCycles().get(request.strategy().id());
+        // 개장 pool — 주문 계산(loadPlanInput)과 같은 규칙: 사이클 중 현금 조정은 다음 롤오버부터
+        CyclePosition opening = Optional.ofNullable(lookup.openingPositions().get(cycle.id()))
+                .orElseThrow(() -> new IllegalStateException("VR 시작 포지션이 없습니다."));
+        BigDecimal openingPool = VrOpeningPool.of(opening, lookup.capitalEvents().getOrDefault(cycle.id(), List.of()),
+                VrCycleStart.startedAt(cycle, () -> Optional.ofNullable(firstCycle), marketCalendarPort, lookup.tradeDateAt()));
+
+        StrategyVrDetail active = request.activeVersionId() == null ? null : lookup.versionDetails().get(request.activeVersionId());
+        StrategyCycleVrDetail cycleVr = lookup.cycleDetails().get(cycle.id());
+        if (active == null || cycleVr == null) return new KindDetail.Vr(openingPool, null);
+        StrategyVrDetail cycleVersion = Optional.ofNullable(cycle.strategyVersionId()).map(lookup.versionDetails()::get).orElse(active);
+        // 다음 롤오버 기준일 — 보관 전략·종료 사이클은 롤오버가 다시 오지 않아 null(지난 날짜를 예정일로 내보내지 않는다)
+        LocalDate rolloverBase = request.strategy().isArchived() || cycle.isEnded() ? null : cycle.startDate();
+        return new KindDetail.Vr(openingPool, vrStrategyDetailService.buildSummary(active, cycleVersion, cycleVr, openingPool,
+                request.latestPosition() == null ? null : request.latestPosition().deposit(),
+                rolloverBase, firstCycle == null ? null : firstCycle.startDate()));
     }
 
     private StrategyCycleVrDetail requireCycleVr(StrategyCycle cycle) {

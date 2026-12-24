@@ -1,6 +1,6 @@
 package com.kista.tradingcore.stats.adapter.in.web;
 
-import com.kista.tradingcore.stats.adapter.in.web.dto.CycleHistoryResponse;
+import com.kista.tradingcore.trading.domain.model.CycleHistoryView;
 import com.kista.shared.platform.web.DateRangeQuery;
 import org.springdoc.core.annotations.ParameterObject;
 import java.time.Clock;
@@ -38,7 +38,7 @@ public class DashboardController {
             @ApiResponse(responseCode = "404", description = "계좌를 찾을 수 없음")
     })
     @GetMapping("/accounts/{accountId}/cycle-history")
-    public CursorPage<CycleHistoryResponse> getCycleHistory(
+    public CursorPage<CycleHistoryView> getCycleHistory(
             @PathVariable UUID accountId,
             @AuthenticationPrincipal UUID userId,
             @ParameterObject DateRangeQuery period,
@@ -46,8 +46,7 @@ public class DashboardController {
             @RequestParam(required = false) Integer size) {
         // size 기본값·상한은 PageQuery가 정하고, 커서 해석은 서비스가 한다
         var bounds = period.resolve(LocalDate.now(clock));
-        return accountStatistics.getByAccount(accountId, userId, bounds.from(), bounds.to(), PageQuery.of(cursor, size))
-                .map(CycleHistoryResponse::from);
+        return accountStatistics.getByAccount(accountId, userId, bounds.from(), bounds.to(), PageQuery.of(cursor, size));
     }
 
     // 유저 스코프 일별 거래내역 (대시보드 위젯용 — 계좌별 개별 조회 대신 1회 배치 조회)

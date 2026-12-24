@@ -1,12 +1,18 @@
-package com.kista.tradingcore.trading.adapter.in.web.dto;
+package com.kista.tradingcore.trading.domain.model;
 
-import com.kista.tradingcore.trading.domain.model.CyclePositionHistoryEntry;
+import com.kista.shared.kernel.Currency;
 import io.swagger.v3.oas.annotations.media.Schema;
+import org.jspecify.annotations.NullMarked;
+import org.jspecify.annotations.Nullable;
+import org.springframework.modulith.NamedInterface;
 
 import java.math.BigDecimal;
-import org.jspecify.annotations.Nullable;
 
-public record CycleHistoryResponse(
+// 사이클 이력 한 행 — 전략 이력(trading)·계좌 이력(stats)이 함께 쓰고, 이 record가 그대로 응답이라 필드를 바꾸면 API가 바뀐다
+@NamedInterface("api")
+@Schema(name = "CycleHistoryResponse")
+@NullMarked // 응답으로 그대로 나간다 — @Nullable이 아닌 컴포넌트는 OpenAPI required
+public record CycleHistoryView(
         @Schema(description = "기록 시각 (ISO-8601)")
         String createdAt,        // ISO-8601 문자열
         @Schema(description = "종목 코드", example = "TQQQ")
@@ -22,15 +28,16 @@ public record CycleHistoryResponse(
         @Schema(description = "통합주문가능금액")
         BigDecimal deposit    // 통합주문가능금액
 ) {
-    public static CycleHistoryResponse from(CyclePositionHistoryEntry e) {
-        return new CycleHistoryResponse(
+    // 예수금만 계좌 통화 자릿수로 반올림한다(가격·수량은 그대로)
+    public static CycleHistoryView of(CyclePositionHistoryEntry e, Currency currency) {
+        return new CycleHistoryView(
                 e.createdAt().toString(),
                 e.ticker() != null ? e.ticker().name() : null,
                 e.strategyType() != null ? e.strategyType().name() : null,
                 e.holdings(),
                 e.closingPrice(),
                 e.avgPrice(),
-                e.deposit()
+                currency.round(e.deposit())
         );
     }
 }
