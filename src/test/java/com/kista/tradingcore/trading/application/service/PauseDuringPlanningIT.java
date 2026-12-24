@@ -10,7 +10,7 @@ import com.kista.tradingcore.matching.domain.model.AccountBalance;
 import com.kista.tradingcore.matching.domain.model.PlannedOrder;
 import com.kista.tradingcore.support.TradingFixtures;
 import com.kista.tradingcore.trading.adapter.out.persistence.StrategyCycleStore;
-import com.kista.tradingcore.trading.application.port.output.StrategyPort;
+import com.kista.tradingcore.trading.adapter.out.persistence.StrategyStore;
 import com.kista.tradingcore.trading.application.port.output.TradingUserProfilePort;
 import com.kista.tradingcore.trading.application.service.support.TradingOrderPlanner;
 import com.kista.tradingcore.trading.domain.model.BatchContext;
@@ -59,7 +59,7 @@ class PauseDuringPlanningIT {
 
     @Autowired TradingCandidatePlanner planner;
     @Autowired StrategyService strategyService;
-    @Autowired StrategyPort strategyPort;
+    @Autowired StrategyStore strategyStore;
     @Autowired StrategyCycleStore strategyCycleStore;
     @Autowired TransactionOperations transactions;
     @Autowired JdbcTemplate jdbc;
@@ -91,7 +91,7 @@ class PauseDuringPlanningIT {
         jdbc.update("INSERT INTO trading.cycle_position_infinite (cycle_position_id, is_reverse_mode) VALUES (?, false)", positionId);
 
         TradingAccount account = TradingFixtures.tradingAccount(accountId, userId);
-        ctx = new BatchContext(strategyPort.findByIdOrThrow(strategyId), strategyCycleStore.requireLatestByStrategyId(strategyId),
+        ctx = new BatchContext(strategyStore.findByIdOrThrow(strategyId), strategyCycleStore.requireLatestByStrategyId(strategyId),
                 account, TradingFixtures.tradingUserProfile(userId));
     }
 
@@ -160,7 +160,7 @@ class PauseDuringPlanningIT {
         }
 
         assertThat(plannedCount()).isZero();
-        assertThat(strategyPort.findByIdOrThrow(strategyId).isPaused()).isTrue();
+        assertThat(strategyStore.findByIdOrThrow(strategyId).isPaused()).isTrue();
     }
 
     private TradingCandidatePlanner.CyclePlanCandidate candidate() {

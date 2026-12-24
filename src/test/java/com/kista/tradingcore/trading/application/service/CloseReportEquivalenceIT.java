@@ -26,7 +26,7 @@ import com.kista.tradingcore.support.TradingFixtures;
 import com.kista.tradingcore.trading.application.event.TradingErrorEvent;
 import com.kista.tradingcore.trading.application.event.TradingReportReadyEvent;
 import com.kista.tradingcore.trading.adapter.out.persistence.StrategyCycleStore;
-import com.kista.tradingcore.trading.application.port.output.StrategyPort;
+import com.kista.tradingcore.trading.adapter.out.persistence.StrategyStore;
 import com.kista.tradingcore.trading.application.port.output.TradingUserProfilePort;
 import com.kista.tradingcore.trading.domain.model.BatchContext;
 import com.kista.tradingcore.trading.domain.model.TradingBatchJob;
@@ -115,7 +115,7 @@ class CloseReportEquivalenceIT {
     @Autowired TradingBatchRunStore batchRunStore;
     @Autowired JdbcTemplate jdbc;
     @Autowired AesCryptoService crypto;
-    @Autowired StrategyPort strategyPort;
+    @Autowired StrategyStore strategyStore;
     @Autowired StrategyCycleStore strategyCycleStore;
     @Autowired AccountPort accountPort;
     @Autowired CapitalAdjustmentService capitalAdjustment;
@@ -449,7 +449,7 @@ class CloseReportEquivalenceIT {
     void f_전략_하나만_실패하면_그_전략만_재시도하고_DONE() throws Exception {
         UUID ok = infiniteWithOpenSell(false, "8000", "100", "19.50");
         UUID failing = infiniteWithOpenSell(false, "8000", "100", "19.50");
-        UUID failingAccount = strategyPort.findById(failing).orElseThrow().accountId();
+        UUID failingAccount = strategyStore.findById(failing).orElseThrow().accountId();
         List<UUID> ids = List.of(ok, failing);
         tradingService.placeClose(contexts(ids), today);
         doAnswer(inv -> {
@@ -615,7 +615,7 @@ class CloseReportEquivalenceIT {
         Map<UUID, StrategyCycle> cycles = strategyCycleStore.findLatestByStrategyIds(strategyIds);
         TradingUserProfile profile = profile();
         return strategyIds.stream().map(id -> {
-            Strategy strategy = strategyPort.findById(id).orElseThrow();
+            Strategy strategy = strategyStore.findById(id).orElseThrow();
             TradingAccount account = TradingAccount.from(accountPort.findById(strategy.accountId()).orElseThrow());
             return new BatchContext(strategy, cycles.get(id), account, profile);
         }).toList();

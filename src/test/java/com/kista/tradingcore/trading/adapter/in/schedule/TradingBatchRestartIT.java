@@ -19,7 +19,7 @@ import com.kista.tradingcore.calendar.application.port.output.MarketCalendarPort
 import com.kista.tradingcore.calendar.domain.model.MarketSessionTimes;
 import com.kista.tradingcore.support.MockTradingBatchScheduler;
 import com.kista.tradingcore.trading.application.port.output.HeartbeatPort;
-import com.kista.tradingcore.trading.application.port.output.StrategyPort;
+import com.kista.tradingcore.trading.adapter.out.persistence.StrategyStore;
 import com.kista.tradingcore.trading.adapter.out.persistence.TradingBatchRunStore;
 import com.kista.tradingcore.trading.application.port.output.TradingErrorReportPort;
 import com.kista.tradingcore.trading.application.port.output.TradingUserProfilePort;
@@ -87,7 +87,7 @@ class TradingBatchRestartIT {
     private static final BigDecimal CLOSE = new BigDecimal("20.20");   // 확정 종가(리포트)
 
     @Autowired TradingExecutionFacade facade;
-    @Autowired StrategyPort strategyPort;
+    @Autowired StrategyStore strategyStore;
     @Autowired BatchContextFactory contextFactory;
     @Autowired SchedulerJobRunner jobRunner;
     @Autowired TradingBatchRunStore batchRunStore;
@@ -238,7 +238,7 @@ class TradingBatchRestartIT {
     // 프로세스 하나 — 메모리 예약과 락 소유자 id가 프로세스마다 다르다. 예약은 실행하지 않고 잡아 둔다
     private final class Process {
         final TaskScheduler taskScheduler = mock(TaskScheduler.class);
-        final TradingBatchScheduler scheduler = new TradingBatchScheduler(facade, strategyPort, userProfilePort,
+        final TradingBatchScheduler scheduler = new TradingBatchScheduler(facade, strategyStore, userProfilePort,
                 new SchedulerLockService(jdbc), contextFactory, jobRunner, heartbeat, errors, clock, calendar, batchRunStore,
                 taskScheduler, new TradingBatchSerialExecutor(), environment);
 

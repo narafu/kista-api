@@ -29,18 +29,14 @@ import com.kista.shared.kernel.StrategyTicker;
 import com.kista.tradingcore.trading.domain.model.CycleRestartPolicy;
 
 @Import({
-        StrategyPersistenceAdapter.class,
-        StrategyInfiniteDetailPersistenceAdapter.class,
-        StrategyVersionPersistenceAdapter.class
+        StrategyStore.class
 })
 @Execution(ExecutionMode.SAME_THREAD) // @DataJpaTest + parallel execution — 트랜잭션 경합 방지
-class StrategyPersistenceAdapterTest extends DataJpaTestBase {
+class StrategyStoreTest extends DataJpaTestBase {
 
     @Autowired JdbcTemplate jdbcTemplate;
     @Autowired EntityManager entityManager;
-    @Autowired StrategyPersistenceAdapter strategyAdapter;
-    @Autowired StrategyInfiniteDetailPersistenceAdapter strategyInfiniteDetailAdapter;
-    @Autowired StrategyVersionPersistenceAdapter strategyVersionAdapter;
+    @Autowired StrategyStore strategyStore;
 
     private UUID userId;
     private UUID accountId;
@@ -61,23 +57,23 @@ class StrategyPersistenceAdapterTest extends DataJpaTestBase {
         saveActiveStrategy(accountId, StrategyTicker.SOXL);
         saveActiveStrategy(insertAccountOfUser(Boolean.TRUE), StrategyTicker.UPRO);
 
-        assertThat(strategyAdapter.findByAccountIdAndTicker(accountId, StrategyTicker.UPRO))
+        assertThat(strategyStore.findByAccountIdAndTicker(accountId, StrategyTicker.UPRO))
                 .extracting(Strategy::id).containsExactly(upro.id());
-        assertThat(strategyAdapter.findByAccountIdAndTicker(accountId, StrategyTicker.QLD)).isEmpty();
+        assertThat(strategyStore.findByAccountIdAndTicker(accountId, StrategyTicker.QLD)).isEmpty();
     }
 
     @Test
     void findByAccountIds_includes_archived() {
         // 통계 경로(findByAccountId(s))는 보관 전략을 포함해야 한다 — 목록 제외는 서비스 계층 필터 몫
-        Strategy archived = strategyAdapter.save(aStrategy()
+        Strategy archived = strategyStore.save(aStrategy()
                 .id(null)
                 .accountId(accountId)
                 .status(StrategyStatus.ARCHIVED)
                 .build());
 
-        assertThat(strategyAdapter.findByAccountIds(List.of(accountId)).get(accountId))
+        assertThat(strategyStore.findByAccountIds(List.of(accountId)).get(accountId))
                 .extracting(Strategy::id).containsExactly(archived.id());
-        assertThat(strategyAdapter.findByAccountId(accountId)).extracting(Strategy::id).containsExactly(archived.id());
+        assertThat(strategyStore.findByAccountId(accountId)).extracting(Strategy::id).containsExactly(archived.id());
     }
 
     @Test
@@ -91,7 +87,7 @@ class StrategyPersistenceAdapterTest extends DataJpaTestBase {
         saveActiveStrategy(deletedAccountId, StrategyTicker.SOXL);
         jdbcTemplate.update("UPDATE trading.accounts SET deleted_at = now() WHERE id = ?", deletedAccountId);
         // 활성 사용자지만 PAUSED 전략 → 제외
-        strategyAdapter.save(aStrategy()
+        strategyStore.save(aStrategy()
                 .id(null)
                 .accountId(insertAccountOfUser(Boolean.TRUE))
                 .status(StrategyStatus.PAUSED)
@@ -99,9 +95,9 @@ class StrategyPersistenceAdapterTest extends DataJpaTestBase {
         entityManager.flush();
         entityManager.clear();
 
-        assertThat(strategyAdapter.findAllActive(activeUserIds)).extracting(Strategy::id).containsExactly(included.id());
+        assertThat(strategyStore.findAllActive(activeUserIds)).extracting(Strategy::id).containsExactly(included.id());
         // 활성 id 목록이 비면 쿼리 없이 빈 목록
-        assertThat(strategyAdapter.findAllActive(List.of())).isEmpty();
+        assertThat(strategyStore.findAllActive(List.of())).isEmpty();
     }
 
     // 계좌 삽입 후 accountId 반환. profileActive가 TRUE일 때만 사용자 id를 activeUserIds에 넣는다(FALSE·null은 비활성 사용자)
@@ -119,16 +115,16 @@ class StrategyPersistenceAdapterTest extends DataJpaTestBase {
     }
 
     private Strategy saveActiveStrategy(UUID acctId, StrategyTicker ticker) {
-        return strategyAdapter.save(aStrategy().id(null).accountId(acctId).ticker(ticker).build());
+        return strategyStore.save(aStrategy().id(null).accountId(acctId).ticker(ticker).build());
     }
 
     @Test
     void save_infiniteStrategy_persistsCommonAndDetailRows() {
         Strategy strategy = aStrategy().id(null).accountId(accountId).build();
 
-        Strategy saved = strategyAdapter.save(strategy);
-        StrategyVersion version = strategyVersionAdapter.save(new StrategyVersion(null, saved.id(), 1, null));
-        strategyInfiniteDetailAdapter.save(new StrategyInfiniteDetail(version.id(), 20));
+        Strategy saved = strategyStore.save(strategy);
+        StrategyVersion version = strategyStore.saveVersion(new StrategyVersion(null, saved.id(), 1, null));
+        strategyStore.saveInfiniteDetail(new StrategyInfiniteDetail(version.id(), 20));
         entityManager.flush();
 
         Integer strategyRows = jdbcTemplate.queryForObject(
@@ -148,26 +144,26 @@ class StrategyPersistenceAdapterTest extends DataJpaTestBase {
         assertThat(strategyRows).isEqualTo(1);
         assertThat(detailRows).isEqualTo(1);
         assertThat(auditedRows).isEqualTo(1);
-        assertThat(strategyInfiniteDetailAdapter.findByStrategyVersionId(version.id()))
+        assertThat(strategyStore.findInfiniteDetail(version.id()))
                 .contains(new StrategyInfiniteDetail(version.id(), 20));
-        assertThat(strategyInfiniteDetailAdapter.findActiveByStrategyId(saved.id()))
+        assertThat(strategyStore.findActiveInfiniteDetail(saved.id()))
                 .contains(new StrategyInfiniteDetail(version.id(), 20));
     }
 
     @Test
     void findByStrategyVersionIds_returnsDetailsKeyedByVersionId() {
-        Strategy strategyA = strategyAdapter.save(aStrategy().id(null).accountId(accountId).build());
-        Strategy strategyB = strategyAdapter.save(aStrategy()
+        Strategy strategyA = strategyStore.save(aStrategy().id(null).accountId(accountId).build());
+        Strategy strategyB = strategyStore.save(aStrategy()
                 .id(null)
                 .accountId(accountId)
                 .ticker(StrategyTicker.TQQQ)
                 .build());
-        StrategyVersion versionA = strategyVersionAdapter.save(new StrategyVersion(null, strategyA.id(), 1, null));
-        StrategyVersion versionB = strategyVersionAdapter.save(new StrategyVersion(null, strategyB.id(), 1, null));
-        strategyInfiniteDetailAdapter.save(new StrategyInfiniteDetail(versionA.id(), 20));
-        strategyInfiniteDetailAdapter.save(new StrategyInfiniteDetail(versionB.id(), 30));
+        StrategyVersion versionA = strategyStore.saveVersion(new StrategyVersion(null, strategyA.id(), 1, null));
+        StrategyVersion versionB = strategyStore.saveVersion(new StrategyVersion(null, strategyB.id(), 1, null));
+        strategyStore.saveInfiniteDetail(new StrategyInfiniteDetail(versionA.id(), 20));
+        strategyStore.saveInfiniteDetail(new StrategyInfiniteDetail(versionB.id(), 30));
 
-        var result = strategyInfiniteDetailAdapter.findByStrategyVersionIds(
+        var result = strategyStore.findInfiniteDetails(
                 List.of(versionA.id(), versionB.id(), UUID.randomUUID()));
 
         assertThat(result).hasSize(2);
@@ -177,7 +173,7 @@ class StrategyPersistenceAdapterTest extends DataJpaTestBase {
 
     @Test
     void findByStrategyVersionIds_emptyCollection_returnsEmptyMap() {
-        assertThat(strategyInfiniteDetailAdapter.findByStrategyVersionIds(List.of())).isEmpty();
+        assertThat(strategyStore.findInfiniteDetails(List.of())).isEmpty();
     }
 
     @Test
@@ -225,7 +221,7 @@ class StrategyPersistenceAdapterTest extends DataJpaTestBase {
     private List<UUID> notActiveIds() {
         entityManager.flush();
         entityManager.clear();
-        return strategyAdapter.findNotActiveWithReportableOrders(TRADE_DATE, activeUserIds).stream().map(Strategy::id).toList();
+        return strategyStore.findNotActiveWithReportableOrders(TRADE_DATE, activeUserIds).stream().map(Strategy::id).toList();
     }
 
     @Test
@@ -265,12 +261,12 @@ class StrategyPersistenceAdapterTest extends DataJpaTestBase {
 
     @Test
     void updateCycleRestartUnlessArchived_changesOnlyPolicyAndKeepsArchived() {
-        Strategy archived = strategyAdapter.save(aStrategy()
+        Strategy archived = strategyStore.save(aStrategy()
                 .id(null)
                 .accountId(accountId)
                 .status(StrategyStatus.ARCHIVED)
                 .build());
-        Strategy paused = strategyAdapter.save(aStrategy()
+        Strategy paused = strategyStore.save(aStrategy()
                 .id(null)
                 .accountId(accountId)
                 .status(StrategyStatus.PAUSED)
@@ -278,27 +274,27 @@ class StrategyPersistenceAdapterTest extends DataJpaTestBase {
                 .build());
         entityManager.flush();
 
-        assertThat(strategyAdapter.updateCycleRestartUnlessArchived(archived.id(), new CycleRestartPolicy(true, 37))).isFalse();
-        assertThat(strategyAdapter.updateCycleRestartUnlessArchived(paused.id(), new CycleRestartPolicy(true, 37))).isTrue();
+        assertThat(strategyStore.updateCycleRestartUnlessArchived(archived.id(), new CycleRestartPolicy(true, 37))).isFalse();
+        assertThat(strategyStore.updateCycleRestartUnlessArchived(paused.id(), new CycleRestartPolicy(true, 37))).isTrue();
         entityManager.clear();
 
         // ARCHIVED 행은 정책·상태 모두 불변, 그 외 행은 정책만 바뀌고 status는 그대로
-        Strategy archivedAfter = strategyAdapter.findByIdOrThrow(archived.id());
+        Strategy archivedAfter = strategyStore.findByIdOrThrow(archived.id());
         assertThat(archivedAfter.status()).isEqualTo(StrategyStatus.ARCHIVED);
         assertThat(archivedAfter.cycleRestart()).isEqualTo(CycleRestartPolicy.STOP);
-        Strategy pausedAfter = strategyAdapter.findByIdOrThrow(paused.id());
+        Strategy pausedAfter = strategyStore.findByIdOrThrow(paused.id());
         assertThat(pausedAfter.status()).isEqualTo(StrategyStatus.PAUSED);
         assertThat(pausedAfter.cycleRestart()).isEqualTo(new CycleRestartPolicy(true, 37));
     }
 
     @Test
     void updateStatusUnlessArchived_keepsArchivedAndUpdatesOthers() {
-        Strategy archived = strategyAdapter.save(aStrategy()
+        Strategy archived = strategyStore.save(aStrategy()
                 .id(null)
                 .accountId(accountId)
                 .status(StrategyStatus.ARCHIVED)
                 .build());
-        Strategy paused = strategyAdapter.save(aStrategy()
+        Strategy paused = strategyStore.save(aStrategy()
                 .id(null)
                 .accountId(accountId)
                 .status(StrategyStatus.PAUSED)
@@ -306,12 +302,12 @@ class StrategyPersistenceAdapterTest extends DataJpaTestBase {
                 .build());
         entityManager.flush();
 
-        assertThat(strategyAdapter.updateStatusUnlessArchived(archived.id(), StrategyStatus.ACTIVE)).isFalse();
-        assertThat(strategyAdapter.updateStatusUnlessArchived(paused.id(), StrategyStatus.ACTIVE)).isTrue();
+        assertThat(strategyStore.updateStatusUnlessArchived(archived.id(), StrategyStatus.ACTIVE)).isFalse();
+        assertThat(strategyStore.updateStatusUnlessArchived(paused.id(), StrategyStatus.ACTIVE)).isTrue();
         entityManager.clear();
 
-        assertThat(strategyAdapter.findByIdOrThrow(archived.id()).status()).isEqualTo(StrategyStatus.ARCHIVED);
-        assertThat(strategyAdapter.findByIdOrThrow(paused.id()).status()).isEqualTo(StrategyStatus.ACTIVE);
+        assertThat(strategyStore.findByIdOrThrow(archived.id()).status()).isEqualTo(StrategyStatus.ARCHIVED);
+        assertThat(strategyStore.findByIdOrThrow(paused.id()).status()).isEqualTo(StrategyStatus.ACTIVE);
     }
 
     @Test
@@ -329,8 +325,8 @@ class StrategyPersistenceAdapterTest extends DataJpaTestBase {
                 "INSERT INTO trading.strategy (id, account_id, type, ticker, status, cycle_auto_start, created_at, updated_at) VALUES (?, ?, 'INFINITE', 'SOXL', 'ACTIVE', false, now(), now())",
                 id, accountId);
         try {
-            assertThat(strategyAdapter.updateStatusUnlessArchived(id, StrategyStatus.PAUSED)).isTrue();
-            assertThat(strategyAdapter.archiveIfPaused(id)).isTrue();
+            assertThat(strategyStore.updateStatusUnlessArchived(id, StrategyStatus.PAUSED)).isTrue();
+            assertThat(strategyStore.archiveIfPaused(id)).isTrue();
             assertThat(jdbcTemplate.queryForObject("SELECT status FROM trading.strategy WHERE id = ?", String.class, id)).isEqualTo("ARCHIVED");
         } finally {
             jdbcTemplate.update("DELETE FROM trading.strategy WHERE id = ?", id);
@@ -343,9 +339,9 @@ class StrategyPersistenceAdapterTest extends DataJpaTestBase {
         Strategy active = saveActiveStrategy(accountId, StrategyTicker.UPRO);
         entityManager.flush();
 
-        assertThat(strategyAdapter.archiveIfPaused(active.id())).isFalse();
+        assertThat(strategyStore.archiveIfPaused(active.id())).isFalse();
         entityManager.clear();
 
-        assertThat(strategyAdapter.findByIdOrThrow(active.id()).status()).isEqualTo(StrategyStatus.ACTIVE);
+        assertThat(strategyStore.findByIdOrThrow(active.id()).status()).isEqualTo(StrategyStatus.ACTIVE);
     }
 }

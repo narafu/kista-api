@@ -23,6 +23,7 @@ import java.util.UUID;
 import java.util.function.Consumer;
 import java.util.stream.Collectors;
 
+// 사이클 애그리게이트(사이클·VR 사이클 상세·투자금 변경 이력)의 저장소 — Entity·JpaRepository는 이 클래스 뒤에 숨는다
 @Component
 @RequiredArgsConstructor(access = AccessLevel.PACKAGE)
 public class StrategyCycleStore implements StrategyCyclePort {

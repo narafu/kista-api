@@ -2,7 +2,7 @@ package com.kista.tradingcore.trading.adapter.in.event;
 
 import com.kista.tradingcore.account.application.event.AccountDeletedEvent;
 import com.kista.tradingcore.trading.application.event.StrategyCapitalChangedEvent;
-import com.kista.tradingcore.trading.application.port.output.StrategyPort;
+import com.kista.tradingcore.trading.adapter.out.persistence.StrategyStore;
 import com.kista.shared.platform.event.DurableEventListener;
 import lombok.RequiredArgsConstructor;
 import org.springframework.context.ApplicationEventPublisher;
@@ -18,14 +18,14 @@ import org.springframework.transaction.annotation.Transactional;
 @RequiredArgsConstructor
 public class AccountCascadeListener {
 
-    private final StrategyPort strategyPort;
+    private final StrategyStore strategyStore;
     private final ApplicationEventPublisher eventPublisher; // stats 캐시 무효화 이벤트 발행
 
     @DurableEventListener
     @Transactional(propagation = Propagation.REQUIRES_NEW)
     public void onAccountDeleted(AccountDeletedEvent event) {
         // 이미 지운 전략은 건너뛰어 멱등(deleted_at IS NULL 조건)
-        strategyPort.deleteByAccountId(event.accountId());
+        strategyStore.deleteByAccountId(event.accountId());
         // 삭제된 계좌의 전략이 stats 캐시에 남지 않도록 무효화
         eventPublisher.publishEvent(new StrategyCapitalChangedEvent(event.userId()));
     }

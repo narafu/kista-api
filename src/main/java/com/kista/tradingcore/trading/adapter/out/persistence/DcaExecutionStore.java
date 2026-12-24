@@ -64,7 +64,7 @@ public class DcaExecutionStore {
 
     // 회차 이력 keyset 페이지 (trade_date DESC, 현재 버전 규칙 순위 ASC·삭제 규칙은 맨 뒤, id DESC) — 필터 AND 적용
     public List<DcaExecutionRanked> findPage(DcaExecutionPageQuery q) {
-        // 규칙 순위 = 전략 현재 버전(규칙이 있는 버전 중 version_no 최대, StrategyDcaDetailPersistenceAdapter와 같은 정의)의 같은 rule_key의 sort_order, 없으면 맨 뒤
+        // 규칙 순위 = 전략 현재 버전(규칙이 있는 버전 중 version_no 최대, StrategyStore.findActiveDcaConfigs와 같은 정의)의 같은 rule_key의 sort_order, 없으면 맨 뒤
         String rank = "COALESCE(cur.sort_order, " + DcaExecutionPageQuery.RANK_REMOVED + ")";
         StringBuilder sql = new StringBuilder("""
                 WITH cur AS (

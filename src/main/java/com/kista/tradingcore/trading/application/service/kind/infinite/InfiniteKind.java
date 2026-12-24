@@ -13,10 +13,9 @@ import com.kista.tradingcore.matching.domain.model.InfinitePosition;
 import com.kista.tradingcore.matching.domain.strategy.InfiniteInput;
 import com.kista.tradingcore.matching.domain.strategy.PlanInput;
 import com.kista.tradingcore.matching.domain.strategy.ReverseInfiniteStrategy;
-import com.kista.tradingcore.trading.application.port.output.CyclePositionInfiniteDetailPort;
-import com.kista.tradingcore.trading.application.port.output.CyclePositionPort;
+import com.kista.tradingcore.trading.adapter.out.persistence.CyclePositionStore;
 import com.kista.tradingcore.trading.adapter.out.persistence.OrderStore;
-import com.kista.tradingcore.trading.application.port.output.StrategyInfiniteDetailPort;
+import com.kista.tradingcore.trading.adapter.out.persistence.StrategyStore;
 import com.kista.tradingcore.trading.application.service.kind.CapitalAdjustment;
 import com.kista.tradingcore.trading.application.service.kind.CreationDraft;
 import com.kista.tradingcore.trading.application.service.kind.CreationSaved;
@@ -57,10 +56,9 @@ public class InfiniteKind implements StrategyKind {
     // 리버스모드 별지점 계산에 사용할 최근 종가 개수
     private static final int STAR_POINT_WINDOW = 5;
 
-    private final CyclePositionPort cyclePositionPort;    // 별지점 대체 경로(원장 행 평균)
-    private final CyclePositionInfiniteDetailPort cyclePositionInfiniteDetailPort;
-    private final StrategyInfiniteDetailPort strategyInfiniteDetailPort;
-    private final OrderStore orderStore;                    // 같은 거래일에 저장된 리버스 LOC 매도가
+    private final CyclePositionStore cyclePositionStore; // 별지점 대체 경로(원장 행 평균)
+    private final StrategyStore strategyStore;
+    private final OrderStore orderStore;                 // 같은 거래일에 저장된 리버스 LOC 매도가
     private final MarketDataClient alpaca;               // 별지점용 직전 5거래일 종가(공용 시세 일봉)
     private final MarketCalendarPort marketCalendarPort; // KST 거래일 → 미국 세션일
 
@@ -80,7 +78,7 @@ public class InfiniteKind implements StrategyKind {
         boolean isFirstReverseDay = false;
         BigDecimal starPointPrice = null;
         if (currentCycle != null) {
-            List<CyclePositionInfiniteDetail> recent = cyclePositionInfiniteDetailPort.findLatestByCycleId(currentCycle.id(), 2);
+            List<CyclePositionInfiniteDetail> recent = cyclePositionStore.findLatestInfiniteDetails(currentCycle.id(), 2);
             isReverseMode = !recent.isEmpty() && recent.getFirst().isReverseMode();
             isFirstReverseDay = isReverseMode && (recent.size() < 2 || !recent.get(1).isReverseMode());
             // 별지점: 리버스모드 2일차+에서만 계산 (첫날은 MOC 즉시 청산이라 별지점 불필요)
@@ -103,8 +101,8 @@ public class InfiniteKind implements StrategyKind {
     // 버전 상세(분할 수)와 시작 포지션의 리버스모드 상세(false)
     @Override
     public void saveCreationDetail(CreationSaved saved, CreationDraft draft) {
-        strategyInfiniteDetailPort.save(new StrategyInfiniteDetail(saved.version().id(), draft.resolved().divisionCount()));
-        cyclePositionInfiniteDetailPort.save(new CyclePositionInfiniteDetail(saved.initialPosition().id(), false));
+        strategyStore.saveInfiniteDetail(new StrategyInfiniteDetail(saved.version().id(), draft.resolved().divisionCount()));
+        cyclePositionStore.saveInfiniteDetail(new CyclePositionInfiniteDetail(saved.initialPosition().id(), false));
     }
 
     // 별지점 계산 — 직전 5거래일 종가 평균(공용 시세 일봉 RAW). 조회 실패·5개 미만이면 원장 행 평균으로 대체하고 warn
@@ -134,7 +132,7 @@ public class InfiniteKind implements StrategyKind {
     // 수동 체결 보정 행은 체결가가 closingPrice에 들어가므로 상세 유무로 제외한다
     // 포지션이 없으면(첫날) null 반환 — 호출측에서 첫날 분기 처리
     private BigDecimal starPointFromLedger(UUID cycleId) {
-        List<CyclePosition> recentPositions = cyclePositionPort.findLatestWithInfiniteDetailByCycleId(cycleId, STAR_POINT_WINDOW);
+        List<CyclePosition> recentPositions = cyclePositionStore.findLatestWithInfiniteDetailByCycleId(cycleId, STAR_POINT_WINDOW);
         List<BigDecimal> closingPrices = recentPositions.stream()
                 .map(CyclePosition::closingPrice)
                 .filter(p -> p != null && p.compareTo(BigDecimal.ZERO) > 0)
@@ -150,11 +148,11 @@ public class InfiniteKind implements StrategyKind {
     // 사이클 버전의 분할 수, 사이클이 없으면 활성 버전 — 상세가 없으면 기본값
     private Integer resolveDivisionCount(Strategy strategy, StrategyCycle currentCycle) {
         if (currentCycle != null && currentCycle.strategyVersionId() != null) {
-            return strategyInfiniteDetailPort.findByStrategyVersionId(currentCycle.strategyVersionId())
+            return strategyStore.findInfiniteDetail(currentCycle.strategyVersionId())
                     .map(StrategyInfiniteDetail::divisionCount)
                     .orElse(StrategyDefaults.DEFAULT_DIVISION_COUNT);
         }
-        return strategyInfiniteDetailPort.findActiveByStrategyId(strategy.id())
+        return strategyStore.findActiveInfiniteDetail(strategy.id())
                 .map(StrategyInfiniteDetail::divisionCount)
                 .orElse(StrategyDefaults.DEFAULT_DIVISION_COUNT);
     }
@@ -162,10 +160,10 @@ public class InfiniteKind implements StrategyKind {
     // 분할 수(활성 버전)·리버스모드·현재 회차
     @Override
     public Map<UUID, KindDetail> loadDetails(List<DetailRequest> requests) {
-        Map<UUID, StrategyInfiniteDetail> versionDetails = strategyInfiniteDetailPort.findByStrategyVersionIds(
+        Map<UUID, StrategyInfiniteDetail> versionDetails = strategyStore.findInfiniteDetails(
                 requests.stream().map(DetailRequest::activeVersionId).filter(Objects::nonNull).toList());
         // 리버스모드는 최신 INFINITE 상세 기준 — 수동 보정 행(상세 없음)이 최신 포지션이어도 유지된다
-        Map<UUID, CyclePositionInfiniteDetail> positionDetails = cyclePositionInfiniteDetailPort.findLatestByCycleIds(
+        Map<UUID, CyclePositionInfiniteDetail> positionDetails = cyclePositionStore.findLatestInfiniteDetailsByCycleIds(
                 requests.stream().map(DetailRequest::latestCycle).filter(Objects::nonNull).map(StrategyCycle::id).toList());
         return requests.stream().collect(Collectors.toMap(r -> r.strategy().id(), r -> {
             int divisionCount = Optional.ofNullable(r.activeVersionId()).map(versionDetails::get)
@@ -198,9 +196,9 @@ public class InfiniteKind implements StrategyKind {
 
     // 최신 행의 리버스모드 해제 — 리버스가 아니면 아무것도 하지 않는다
     private void releaseReverseMode(CapitalAdjustment adjustment) {
-        List<CyclePositionInfiniteDetail> recent = cyclePositionInfiniteDetailPort.findLatestByCycleId(adjustment.cycle().id(), 1);
+        List<CyclePositionInfiniteDetail> recent = cyclePositionStore.findLatestInfiniteDetails(adjustment.cycle().id(), 1);
         if (!recent.isEmpty() && recent.getFirst().isReverseMode()) {
-            cyclePositionInfiniteDetailPort.save(new CyclePositionInfiniteDetail(adjustment.latest().id(), false));
+            cyclePositionStore.saveInfiniteDetail(new CyclePositionInfiniteDetail(adjustment.latest().id(), false));
             log.info("[strategyId={}] 투자금 조정으로 리버스모드 해제", adjustment.strategy().id());
         }
     }

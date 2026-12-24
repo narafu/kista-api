@@ -11,7 +11,7 @@ import com.kista.tradingcore.broker.domain.model.OrderResult;
 import com.kista.tradingcore.support.StubBrokerApiException;
 import com.kista.tradingcore.trading.application.event.TradingErrorEvent;
 import com.kista.tradingcore.trading.adapter.out.persistence.OrderStore;
-import com.kista.tradingcore.trading.application.port.output.StrategyPort;
+import com.kista.tradingcore.trading.adapter.out.persistence.StrategyStore;
 import com.kista.tradingcore.trading.domain.model.Strategy;
 import com.kista.tradingcore.trading.domain.model.StrategyStatus;
 import com.kista.tradingcore.trading.domain.model.Order;
@@ -50,7 +50,7 @@ class OrderSubmissionReconcilerTest {
 
     @Mock OrderStore orderStore;
     @Mock BrokerOrderCorrectionPort brokerPort;
-    @Mock StrategyPort strategyPort;
+    @Mock StrategyStore strategyStore;
     @Mock ApplicationEventPublisher eventPublisher;
 
     static final Instant NOW = Instant.parse("2026-10-16T19:30:00Z");
@@ -66,12 +66,12 @@ class OrderSubmissionReconcilerTest {
     }
 
     private OrderSubmissionReconciler reconciler() {
-        lenient().when(strategyPort.findById(STRATEGY.id())).thenReturn(Optional.of(STRATEGY));
+        lenient().when(strategyStore.findById(STRATEGY.id())).thenReturn(Optional.of(STRATEGY));
         return newReconciler();
     }
 
     private OrderSubmissionReconciler newReconciler() {
-        return new OrderSubmissionReconciler(orderStore, brokerPort, strategyPort, eventPublisher, Clock.fixed(NOW, ZoneOffset.UTC));
+        return new OrderSubmissionReconciler(orderStore, brokerPort, strategyStore, eventPublisher, Clock.fixed(NOW, ZoneOffset.UTC));
     }
 
     private Order submitting(UUID id) {
@@ -235,7 +235,7 @@ class OrderSubmissionReconcilerTest {
         Order order = stubLeftover(Duration.ofMinutes(3));
         lenient().when(orderStore.findById(order.id())).thenReturn(Optional.of(order));
         lenient().when(brokerPort.place(any(), any())).thenReturn(new OrderResult("EXT"));
-        when(strategyPort.findById(STRATEGY.id()))
+        when(strategyStore.findById(STRATEGY.id()))
                 .thenReturn(Optional.of(aStrategy().id(STRATEGY.id()).status(StrategyStatus.PAUSED).build()))
                 .thenReturn(Optional.empty());
 

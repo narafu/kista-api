@@ -1,5 +1,7 @@
 package com.kista.tradingcore.trading.application.service;
 
+import com.kista.tradingcore.trading.adapter.out.persistence.CyclePositionStore;
+import com.kista.tradingcore.trading.adapter.out.persistence.StrategyStore;
 import com.kista.tradingcore.trading.adapter.out.persistence.StrategyCycleStore;
 import com.kista.tradingcore.trading.adapter.out.persistence.TradingBatchRunStore;
 import com.kista.tradingcore.trading.adapter.out.persistence.OrderStore;
@@ -16,7 +18,6 @@ import com.kista.tradingcore.account.application.port.output.AccountPort;
 import com.kista.tradingcore.account.domain.model.Account;
 import com.kista.tradingcore.trading.domain.model.*;
 import com.kista.tradingcore.matching.domain.model.*;
-import com.kista.tradingcore.trading.application.port.output.*;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.modulith.NamedInterface;
@@ -47,24 +48,23 @@ import com.kista.shared.kernel.StrategyTicker;
 @Transactional
 public class StrategyService {
 
-    private final StrategyPort strategyPort;
-    private final StrategyVersionPort strategyVersionPort;
+    private final StrategyStore strategyStore;
     private final StrategyCycleStore strategyCycleStore;
-    private final CyclePositionPort cyclePositionPort;
+    private final CyclePositionStore cyclePositionStore;
     private final AccountPort accountPort;
-    private final StrategyCreationService creationService;         // 신규 전략 등록 전용
-    private final StrategyDetailAssembler detailAssembler;         // 응답 StrategyDetail 조립(조회·등록 공용)
+    private final StrategyCreationService creationService;                 // 신규 전략 등록 전용
+    private final StrategyDetailAssembler detailAssembler;                 // 응답 StrategyDetail 조립(조회·등록 공용)
     private final StrategyHistoryQueryService strategyHistoryQueryService; // 시드 미리보기 + 조회 2종
-    private final CycleSnapshotCreator cycleSnapshotCreator;       // 재개 시 종료된 사이클 재오픈 전용
-    private final OrderCancelService orderCancelService;           // 일시중지·삭제 전 미체결 주문 정리
-    private final ApplicationEventPublisher eventPublisher;       // stats 캐시 무효화 이벤트 발행
-    private final StrategyStateWriter stateWriter;                 // 일시중지·삭제·보관 DB 쓰기 (취소 HTTP를 트랜잭션 밖에 두기 위해 분리)
-    private final OrderStore orderStore;                             // 보관 전 당일 접수 주문 확인
-    private final TradingBatchRunStore batchRunStore;                // 보관 전 당일 마감 리포트 반영 여부
-    private final InfiniteMinSeedGuard minSeedGuard;               // 시드 수정 시 INFINITE 최소 시드 검사
-    private final StrategyUpdateWriter updateWriter;               // update DB 쓰기 (전일종가 HTTP를 트랜잭션 밖에 두기 위해 분리)
-    private final AccountBudgetLock budgetLock;                    // 시드 수정과 배치의 원장 판정~주문 저장 직렬화
-    private final Clock clock;                                     // 당일(KST) 기준
+    private final CycleSnapshotCreator cycleSnapshotCreator;               // 재개 시 종료된 사이클 재오픈 전용
+    private final OrderCancelService orderCancelService;                   // 일시중지·삭제 전 미체결 주문 정리
+    private final ApplicationEventPublisher eventPublisher;                // stats 캐시 무효화 이벤트 발행
+    private final StrategyStateWriter stateWriter;                         // 일시중지·삭제·보관 DB 쓰기 (취소 HTTP를 트랜잭션 밖에 두기 위해 분리)
+    private final OrderStore orderStore;                                   // 보관 전 당일 접수 주문 확인
+    private final TradingBatchRunStore batchRunStore;                      // 보관 전 당일 마감 리포트 반영 여부
+    private final InfiniteMinSeedGuard minSeedGuard;                       // 시드 수정 시 INFINITE 최소 시드 검사
+    private final StrategyUpdateWriter updateWriter;                       // update DB 쓰기 (전일종가 HTTP를 트랜잭션 밖에 두기 위해 분리)
+    private final AccountBudgetLock budgetLock;                            // 시드 수정과 배치의 원장 판정~주문 저장 직렬화
+    private final Clock clock;                                             // 당일(KST) 기준
 
     @Transactional(propagation = Propagation.NOT_SUPPORTED)
     public StrategyDetail register(UUID userId, UUID accountId, RegisterStrategyCommand cmd) {
@@ -75,7 +75,7 @@ public class StrategyService {
 
     @Transactional(propagation = Propagation.NOT_SUPPORTED) // 증권사 주문 취소 HTTP 포함 — DB 쓰기는 StrategyStateWriter 짧은 트랜잭션
     public void delete(UUID strategyId, UUID requesterId) {
-        OwnedStrategy owned = OwnedStrategy.load(strategyPort, accountPort, strategyId, requesterId);
+        OwnedStrategy owned = OwnedStrategy.load(strategyStore, accountPort, strategyId, requesterId);
         Account account = owned.account();
         // 먼저 PAUSED로 기록해 이후 배치가 이 전략으로 새 주문을 만들지 않게 한 뒤 미체결 주문을 정리한다
         // 일시 장애로 증권사 취소에 실패한 주문이 있으면 삭제하지 않는다(삭제된 전략의 주문이 증권사에 남지 않도록) — 전략은 PAUSED로 남는다
@@ -92,7 +92,7 @@ public class StrategyService {
 
     @Transactional(propagation = Propagation.NOT_SUPPORTED) // 증권사 주문 취소 HTTP 포함 — DB 쓰기는 StrategyStateWriter 짧은 트랜잭션
     public void pause(UUID strategyId, UUID requesterId) {
-        OwnedStrategy owned = OwnedStrategy.load(strategyPort, accountPort, strategyId, requesterId);
+        OwnedStrategy owned = OwnedStrategy.load(strategyStore, accountPort, strategyId, requesterId);
         Strategy strategy = owned.strategy();
         Account account = owned.account();
         strategy.requireNotArchived(); // 보관 전략은 일시중지도 불가 (소유권 검증 이후 수행)
@@ -112,14 +112,14 @@ public class StrategyService {
 
     @Transactional(propagation = Propagation.NOT_SUPPORTED) // 증권사 주문 취소 HTTP 포함 — DB 쓰기는 StrategyStateWriter 짧은 트랜잭션
     public void archive(UUID strategyId, UUID requesterId) {
-        OwnedStrategy owned = OwnedStrategy.load(strategyPort, accountPort, strategyId, requesterId);
+        OwnedStrategy owned = OwnedStrategy.load(strategyStore, accountPort, strategyId, requesterId);
         Strategy strategy = owned.strategy();
         Account account = owned.account();
         if (strategy.isArchived()) {
             throw new StrategyStatusConflictException("이미 종료된 전략입니다.");
         }
         // 보유 수량이 남은 전략은 보관 불가 — 보관 후엔 원장이 갱신되지 않으므로 포지션이 비어 있어야 한다(포지션 없음은 통과)
-        boolean holdsShares = cyclePositionPort.findLatestOneByStrategyId(strategyId)
+        boolean holdsShares = cyclePositionStore.findLatestOneByStrategyId(strategyId)
                 .map(position -> position.holdings().signum() != 0)
                 .orElse(false);
         if (holdsShares) {
@@ -155,14 +155,14 @@ public class StrategyService {
     }
 
     public void resume(UUID strategyId, UUID requesterId) {
-        Strategy strategy = OwnedStrategy.load(strategyPort, accountPort, strategyId, requesterId).strategy();
+        Strategy strategy = OwnedStrategy.load(strategyStore, accountPort, strategyId, requesterId).strategy();
         strategy.requireNotArchived(); // 보관은 한 방향 — 재개 불가
         // 중복 상태 guard — 이미 활성화된 전략은 재활성화 불가 (소유권 검증 이후 수행)
         if (strategy.isActive()) {
             throw new StrategyStatusConflictException("이미 활성화된 전략입니다.");
         }
         reopenCycleIfEnded(strategy, requesterId);
-        if (!strategyPort.updateStatusUnlessArchived(strategyId, StrategyStatus.ACTIVE)) { // 읽은 뒤 보관이 커밋된 경합 — 스냅샷 save로 덮어쓰지 않는다
+        if (!strategyStore.updateStatusUnlessArchived(strategyId, StrategyStatus.ACTIVE)) { // 읽은 뒤 보관이 커밋된 경합 — 스냅샷 save로 덮어쓰지 않는다
             throw new IllegalStateException("종료된 전략은 변경할 수 없습니다.");
         }
         log.info("[strategyId={}] 전략 재개", strategyId);
@@ -184,9 +184,9 @@ public class StrategyService {
         strategyCycleStore.lockForUpdate(endedCycle.id());
         StrategyCycle latestCycle = strategyCycleStore.findLatestByStrategyId(strategy.id()).orElseThrow();
         if (!latestCycle.isEnded()) return;
-        StrategyVersion activeVersion = strategyVersionPort.findActiveByStrategyId(strategy.id())
+        StrategyVersion activeVersion = strategyStore.findActiveVersion(strategy.id())
                 .orElseThrow(() -> new NoSuchElementException("활성 전략 버전이 없습니다: " + strategy.id()));
-        BigDecimal closingPrice = cyclePositionPort.findLatestOneByStrategyId(strategy.id())
+        BigDecimal closingPrice = cyclePositionStore.findLatestOneByStrategyId(strategy.id())
                 .map(CyclePosition::closingPrice)
                 .orElse(null);
         // rotation(CycleRotationService)과 같은 재투자 비율 규칙 — 손실은 종료 원장 전부, 수익은 비율만큼(비율 밖은 미배정 현금). 자동 시작이 꺼진 전략도 저장된 비율을 쓴다
@@ -209,7 +209,7 @@ public class StrategyService {
     @Transactional(readOnly = true)
     public Optional<UUID> adminStatusChangeOwner(UUID accountId, UUID strategyId, StrategyStatus target) {
         Account account = accountPort.findByIdOrThrow(accountId);
-        Strategy strategy = strategyPort.findByIdOrThrow(strategyId);
+        Strategy strategy = strategyStore.findByIdOrThrow(strategyId);
         if (!strategy.accountId().equals(account.id())) {
             throw new IllegalArgumentException("전략이 해당 계좌에 속하지 않습니다.");
         }
@@ -227,7 +227,7 @@ public class StrategyService {
         List<UUID> accountIds = accounts.stream().map(Account::id).toList();
         Map<UUID, Currency> currencyByAccountId = accounts.stream()
                 .collect(Collectors.toMap(Account::id, a -> a.broker().getCurrency())); // 이미 조회한 계좌에서 통화 맵 구성
-        Map<UUID, List<Strategy>> strategiesByAccount = strategyPort.findByAccountIds(accountIds);
+        Map<UUID, List<Strategy>> strategiesByAccount = strategyStore.findByAccountIds(accountIds);
         List<Strategy> strategies = accountIds.stream()
                 .flatMap(id -> strategiesByAccount.getOrDefault(id, List.of()).stream())
                 .filter(s -> includeArchived || !s.isArchived()) // 보관 전략은 요청 시에만 포함
@@ -238,12 +238,12 @@ public class StrategyService {
     @Transactional(readOnly = true)
     public List<StrategyDetail> listByAccountId(UUID accountId, UUID requesterId) {
         Account account = accountPort.requireOwnedAccount(accountId, requesterId);
-        return detailAssembler.toDetails(strategyPort.findByAccountId(accountId).stream().filter(s -> !s.isArchived()).toList(), Map.of(accountId, account.broker().getCurrency()));
+        return detailAssembler.toDetails(strategyStore.findByAccountId(accountId).stream().filter(s -> !s.isArchived()).toList(), Map.of(accountId, account.broker().getCurrency()));
     }
 
     @Transactional(readOnly = true)
     public StrategyDetail getById(UUID strategyId, UUID requesterId) {
-        OwnedStrategy owned = OwnedStrategy.load(strategyPort, accountPort, strategyId, requesterId);
+        OwnedStrategy owned = OwnedStrategy.load(strategyStore, accountPort, strategyId, requesterId);
         Strategy strategy = owned.strategy();
         Account account = owned.account();
         return detailAssembler.toDetail(strategy, account.broker().getCurrency());
@@ -254,7 +254,7 @@ public class StrategyService {
         BigDecimal minSeed = updateMinSeed(strategyId, requesterId, cmd);
         if (cmd.newSeed() == null) return updateWriter.update(strategyId, requesterId, cmd, minSeed);
         // 시드 수정은 배치의 원장 판정~주문 저장과 겹치지 않게 인출과 같은 계좌 락을 잡는다
-        UUID accountId = strategyPort.findByIdOrThrow(strategyId).accountId();
+        UUID accountId = strategyStore.findByIdOrThrow(strategyId).accountId();
         return budgetLock.callForRequest(accountId, () -> updateWriter.update(strategyId, requesterId, cmd, minSeed));
     }
 
@@ -279,7 +279,7 @@ public class StrategyService {
             return new StrategyValidation(fieldErrors, List.of(), StrategyValidation.Derived.EMPTY);
         }
         // 시드 수정 — 등록 검증과 같은 시드 미리보기로 기준가·가용 예수금·PRIVACY 최소 시드·기준표 없음을 채운다(시세 실패는 fail-open)
-        OwnedStrategy owned = OwnedStrategy.load(strategyPort, accountPort, strategyId, requesterId);
+        OwnedStrategy owned = OwnedStrategy.load(strategyStore, accountPort, strategyId, requesterId);
         Strategy strategy = owned.strategy();
         // 가용 예수금은 이 전략 자신의 원장을 빼지 않는다(그 시드로 쓸 수 있는 최대 현금)
         // 분할 수 0: INFINITE 최소 시드는 위 updateMinSeed(활성 버전 분할 수)를 쓰고, 다른 타입의 최소 시드 계산은 분할 수를 쓰지 않는다
@@ -300,7 +300,7 @@ public class StrategyService {
     // INFINITE 시드 수정의 최소 시드 — HTTP 전에 싼 입력 검증부터(무효 시드로 시세 조회를 낭비하지 않는다), 조회 실패는 null(검사 건너뜀)
     private BigDecimal updateMinSeed(UUID strategyId, UUID requesterId, UpdateStrategyCommand cmd) {
         if (cmd.newSeed() == null) return null;
-        OwnedStrategy owned = OwnedStrategy.load(strategyPort, accountPort, strategyId, requesterId);
+        OwnedStrategy owned = OwnedStrategy.load(strategyStore, accountPort, strategyId, requesterId);
         if (!owned.strategy().isInfinite()) return null;
         FieldRejectedException.attribute("initialDeposit", () -> StrategyUpdateWriter.requireValidSeed(cmd.newSeed(), owned.currency()));
         return minSeedGuard.minSeed(owned.strategy());

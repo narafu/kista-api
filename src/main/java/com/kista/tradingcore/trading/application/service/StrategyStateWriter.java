@@ -1,8 +1,7 @@
 package com.kista.tradingcore.trading.application.service;
 
 import com.kista.tradingcore.trading.domain.model.StrategyStatus;
-import com.kista.tradingcore.trading.application.port.output.StrategyPort;
-import com.kista.tradingcore.trading.domain.model.Strategy;
+import com.kista.tradingcore.trading.adapter.out.persistence.StrategyStore;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -15,18 +14,18 @@ import java.util.UUID;
 @RequiredArgsConstructor
 class StrategyStateWriter {
 
-    private final StrategyPort strategyPort;
+    private final StrategyStore strategyStore;
 
     @Transactional
     public boolean pause(UUID strategyId) {
         // 상태만 조건부 갱신 — 스냅샷 덮어쓰기·보관 되돌림 방지(삭제 경로 등은 false여도 무시). 보관돼 갱신 안 됐으면 false
-        return strategyPort.updateStatusUnlessArchived(strategyId, StrategyStatus.PAUSED);
+        return strategyStore.updateStatusUnlessArchived(strategyId, StrategyStatus.PAUSED);
     }
 
     @Transactional
     public void archive(UUID strategyId) {
         // PAUSED일 때만 조건부로 확정 — 마지막 점검 뒤 재개된 전략을 ARCHIVED로 덮어쓰지 않는다
-        if (!strategyPort.archiveIfPaused(strategyId)) {
+        if (!strategyStore.archiveIfPaused(strategyId)) {
             throw new IllegalStateException("전략 상태가 바뀌어 종료하지 못했습니다. 다시 시도하시기 바랍니다.");
         }
     }
@@ -34,6 +33,6 @@ class StrategyStateWriter {
     @Transactional
     public void delete(UUID strategyId) {
         // 루트(전략) 한 행만 소프트 삭제 — 사이클·포지션·버전은 전략을 따라 보이지 않게 된다
-        strategyPort.delete(strategyId);
+        strategyStore.delete(strategyId);
     }
 }

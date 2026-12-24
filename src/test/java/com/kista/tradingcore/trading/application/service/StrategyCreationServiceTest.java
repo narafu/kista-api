@@ -1,5 +1,6 @@
 package com.kista.tradingcore.trading.application.service;
 
+import com.kista.tradingcore.trading.adapter.out.persistence.CyclePositionStore;
 import com.kista.tradingcore.trading.adapter.out.persistence.OrderStore;
 import com.kista.tradingcore.trading.adapter.out.persistence.DcaExecutionStore;
 import com.kista.shared.kernel.Broker;
@@ -48,7 +49,7 @@ import java.time.LocalDate;
 import com.kista.tradingcore.calendar.domain.model.MarketSessionTimes;
 import java.util.List;
 import java.util.Map;
-import com.kista.tradingcore.trading.application.port.output.StrategyVrDetailPort;
+import com.kista.tradingcore.trading.adapter.out.persistence.StrategyStore;
 import com.kista.tradingcore.trading.adapter.out.persistence.StrategyCycleStore;
 import com.kista.tradingcore.trading.domain.model.KindDetail;
 import java.util.NoSuchElementException;
@@ -71,15 +72,10 @@ import static org.mockito.Mockito.*;
 @DisplayName("StrategyCreationService 단위 테스트")
 class StrategyCreationServiceTest {
 
-    @Mock StrategyPort strategyPort;
-    @Mock StrategyVersionPort strategyVersionPort;
+    @Mock StrategyStore strategyStore;
     @Mock StrategyCycleStore strategyCycleStore;
-    @Mock CyclePositionPort cyclePositionPort;
-    @Mock StrategyInfiniteDetailPort strategyInfiniteDetailPort;
-    @Mock CyclePositionInfiniteDetailPort cyclePositionInfiniteDetailPort;
+    @Mock CyclePositionStore cyclePositionStore;
     @Mock VrStrategyDetailService vrStrategyDetailService; // VR 상세 저장 — 값 계산은 VrStrategyDetailServiceTest, 버전→사이클 상세 전달은 StrategyCreationPersisterDbTest
-    @Mock StrategyVrDetailPort strategyVrDetailPort;
-    @Mock StrategyDcaDetailPort dcaDetailPort;
     @Mock DcaExecutionStore dcaExecutionStore;
     @Mock OrderStore orderStore;
     @Mock AccountPort accountPort;
@@ -108,15 +104,15 @@ class StrategyCreationServiceTest {
     void setUp() {
         InfiniteCycleOrderStrategy infiniteOrders = new InfiniteCycleOrderStrategy(null, null);
         StrategyKinds kinds = new StrategyKinds(List.of(infiniteKind, privacyKind, vrKind,
-                new DcaKind(dcaDetailPort, dcaExecutionStore, new DcaSummaryAssembler(marketCalendarPort), FIXED)));
+                new DcaKind(strategyStore, dcaExecutionStore, new DcaSummaryAssembler(marketCalendarPort), FIXED)));
         service = new StrategyCreationService(
-                strategyPort, accountPort, tradingUserProfilePort, marketData, strategyCreationPolicyPort, kinds,
-                new StrategyCreationPersister(strategyPort, strategyVersionPort, strategyCycleStore, cyclePositionPort, kinds),
-                new InfiniteMinSeedGuard(marketData, new CycleOrderStrategies(List.of(infiniteOrders)), strategyInfiniteDetailPort),
-                new StrategyDetailAssembler(strategyVersionPort, strategyCycleStore, cyclePositionPort, kinds),
-                new StrategyHistoryQueryService(accountPort, strategyPort, cyclePositionPort, orderStore,
+                strategyStore, accountPort, tradingUserProfilePort, marketData, strategyCreationPolicyPort, kinds,
+                new StrategyCreationPersister(strategyStore, strategyCycleStore, cyclePositionStore, kinds),
+                new InfiniteMinSeedGuard(marketData, new CycleOrderStrategies(List.of(infiniteOrders)), strategyStore),
+                new StrategyDetailAssembler(strategyStore, strategyCycleStore, cyclePositionStore, kinds),
+                new StrategyHistoryQueryService(accountPort, strategyStore, cyclePositionStore, orderStore,
                         new CycleOrderStrategies(List.of(infiniteOrders, new PrivacyCycleOrderStrategy(null))), privacyTradePort, marketData,
-                        new UnassignedCashCalculator(strategyPort, strategyCycleStore, cyclePositionPort, marginPort), FIXED),
+                        new UnassignedCashCalculator(strategyStore, strategyCycleStore, cyclePositionStore, marginPort), FIXED),
                 marketCalendarPort, FIXED);
 
         // PRIVACY까지 전 유형을 등록할 수 있는 증권사 계좌
@@ -130,23 +126,23 @@ class StrategyCreationServiceTest {
 
     // 저장 성공 경로 — 저장 인자에 id만 붙여 돌려주고, 응답 조립용 조회는 방금 저장한 값을 돌려준다
     private void stubPersistence() {
-        when(strategyPort.save(any())).thenAnswer(i -> {
+        when(strategyStore.save(any())).thenAnswer(i -> {
             Strategy s = i.getArgument(0);
             return aStrategy().id(STRATEGY_ID).accountId(s.accountId()).type(s.type()).status(s.status())
                     .ticker(s.ticker()).cycleRestart(s.cycleRestart()).build();
         });
         StrategyVersion version = new StrategyVersion(VERSION_ID, STRATEGY_ID, 1, null);
-        when(strategyVersionPort.save(any())).thenReturn(version);
-        when(strategyVersionPort.findActiveByStrategyIds(List.of(STRATEGY_ID))).thenReturn(Map.of(STRATEGY_ID, version));
+        when(strategyStore.saveVersion(any())).thenReturn(version);
+        when(strategyStore.findActiveVersions(List.of(STRATEGY_ID))).thenReturn(Map.of(STRATEGY_ID, version));
         when(strategyCycleStore.save(any())).thenAnswer(i -> withId(i.getArgument(0)));
-        when(cyclePositionPort.save(any())).thenAnswer(i -> i.getArgument(0));
+        when(cyclePositionStore.save(any())).thenAnswer(i -> i.getArgument(0));
         when(strategyCycleStore.findLatestByStrategyIds(List.of(STRATEGY_ID))).thenAnswer(i -> Map.of(STRATEGY_ID, withId(savedCycle())));
-        when(cyclePositionPort.findLatestByCycleIds(List.of(CYCLE_ID))).thenAnswer(i -> Map.of(CYCLE_ID, savedPosition()));
-        lenient().when(cyclePositionPort.findFirstByCycleIds(any())).thenAnswer(i -> Map.of(CYCLE_ID, savedPosition()));
-        lenient().when(strategyInfiniteDetailPort.findByStrategyVersionIds(any()))
-                .thenAnswer(i -> Map.of(VERSION_ID, saved(strategyInfiniteDetailPort, StrategyInfiniteDetail.class)));
-        lenient().when(dcaDetailPort.findActiveByStrategyIds(any()))
-                .thenAnswer(i -> Map.of(STRATEGY_ID, saved(dcaDetailPort, DcaStrategyConfig.class)));
+        when(cyclePositionStore.findLatestByCycleIds(List.of(CYCLE_ID))).thenAnswer(i -> Map.of(CYCLE_ID, savedPosition()));
+        lenient().when(cyclePositionStore.findFirstByCycleIds(any())).thenAnswer(i -> Map.of(CYCLE_ID, savedPosition()));
+        lenient().when(strategyStore.findInfiniteDetails(any()))
+                .thenAnswer(i -> Map.of(VERSION_ID, saved(strategyStore, StrategyInfiniteDetail.class)));
+        lenient().when(strategyStore.findActiveDcaConfigs(any()))
+                .thenAnswer(i -> Map.of(STRATEGY_ID, saved(strategyStore, DcaStrategyConfig.class)));
     }
 
     private static StrategyCycle withId(StrategyCycle c) {
@@ -157,14 +153,14 @@ class StrategyCreationServiceTest {
     // port의 save(...)가 정확히 한 번 불렸는지 확인하고 마지막 인자를 돌려준다
     private static <T> T saved(Object port, Class<T> type) {
         List<Object> args = mockingDetails(port).getInvocations().stream()
-                .filter(i -> i.getMethod().getName().equals("save"))
-                .map(i -> i.getArgument(i.getArguments().length - 1)).toList();
+                .filter(i -> i.getMethod().getName().startsWith("save"))
+                .map(i -> i.getArgument(i.getArguments().length - 1)).filter(type::isInstance).toList();
         assertThat(args).as("%s.save 호출", type.getSimpleName()).hasSize(1);
         return type.cast(args.getFirst());
     }
 
     private Strategy savedStrategy() {
-        return saved(strategyPort, Strategy.class);
+        return saved(strategyStore, Strategy.class);
     }
 
     private StrategyCycle savedCycle() {
@@ -172,12 +168,13 @@ class StrategyCreationServiceTest {
     }
 
     private CyclePosition savedPosition() {
-        return saved(cyclePositionPort, CyclePosition.class);
+        return saved(cyclePositionStore, CyclePosition.class);
     }
 
     private void verifyNothingSaved() {
-        verify(strategyPort, never()).save(any());
-        verifyNoInteractions(strategyVersionPort, strategyCycleStore, cyclePositionPort);
+        verify(strategyStore, never()).save(any());
+        verify(strategyStore, never()).saveVersion(any());
+        verifyNoInteractions(strategyCycleStore, cyclePositionStore);
     }
 
     private StrategyDetail register(StrategyCommands.Register command) {
@@ -234,7 +231,7 @@ class StrategyCreationServiceTest {
     @CsvSource({"INFINITE, SOXL, INFINITE", "INFINITE, SOXL, DCA", "DCA, UPRO, INFINITE", "DCA, UPRO, DCA"})
     @DisplayName("같은 계좌에 같은 종목 전략이 있으면 유형과 무관하게 거부한다")
     void register_duplicateTicker_rejected(StrategyType type, StrategyTicker ticker, StrategyType existing) {
-        when(strategyPort.findByAccountIdAndTicker(ACCOUNT_ID, ticker))
+        when(strategyStore.findByAccountIdAndTicker(ACCOUNT_ID, ticker))
                 .thenReturn(List.of(aStrategy().accountId(ACCOUNT_ID).type(existing).ticker(ticker).build()));
 
         assertThatThrownBy(() -> register(validCommand(type).ticker(ticker)))
@@ -246,7 +243,7 @@ class StrategyCreationServiceTest {
     @DisplayName("보관된 전략은 같은 종목의 새 등록을 막지 않는다")
     void register_ignoresArchivedSameTicker() {
         stubPersistence();
-        when(strategyPort.findByAccountIdAndTicker(ACCOUNT_ID, StrategyTicker.SOXL))
+        when(strategyStore.findByAccountIdAndTicker(ACCOUNT_ID, StrategyTicker.SOXL))
                 .thenReturn(List.of(aStrategy().accountId(ACCOUNT_ID).status(StrategyStatus.ARCHIVED).build()));
 
         register(infinite());
@@ -261,7 +258,7 @@ class StrategyCreationServiceTest {
     })
     @DisplayName("저장 중 활성 종목 유니크 인덱스 위반만 종목 중복으로 바꾸고 다른 제약 위반은 그대로 던진다")
     void register_constraintViolation(String constraint, Class<? extends Throwable> expected) {
-        when(strategyPort.save(any())).thenThrow(new DataIntegrityViolationException("저장 실패",
+        when(strategyStore.save(any())).thenThrow(new DataIntegrityViolationException("저장 실패",
                 new RuntimeException("duplicate key value violates unique constraint \"" + constraint + "\"")));
 
         assertThatThrownBy(() -> register(infinite())).isExactlyInstanceOf(expected);
@@ -322,7 +319,7 @@ class StrategyCreationServiceTest {
         StrategyDetail result = register(infinite().deposit("3600")); // 최소 시드 60 × 30 × 2와 같은 금액
 
         assertThat(savedStrategy().ticker()).isEqualTo(StrategyTicker.TQQQ);
-        assertThat(saved(strategyInfiniteDetailPort, StrategyInfiniteDetail.class)).isEqualTo(new StrategyInfiniteDetail(VERSION_ID, 30));
+        assertThat(saved(strategyStore, StrategyInfiniteDetail.class)).isEqualTo(new StrategyInfiniteDetail(VERSION_ID, 30));
         assertThat(savedPosition().deposit()).isEqualByComparingTo("3600");
         assertThat(savedPosition().holdings()).isZero();
         assertThat(savedPosition().avgPrice()).isNull();
@@ -394,8 +391,8 @@ class StrategyCreationServiceTest {
 
         StrategyDetail result = register(dca().dcaConfig(dcaRules(null)));
 
-        DcaStrategyConfig config = saved(dcaDetailPort, DcaStrategyConfig.class);
-        verify(dcaDetailPort).save(eq(VERSION_ID), any());
+        DcaStrategyConfig config = saved(strategyStore, DcaStrategyConfig.class);
+        verify(strategyStore).saveDcaConfig(eq(VERSION_ID), any());
         assertThat(config.rules()).singleElement().satisfies(r -> {
             assertThat(r.ruleKey()).hasSize(36);
             assertThat(r.withRuleKey(null)).isEqualTo(dcaRules(null).rules().getFirst());
@@ -423,7 +420,7 @@ class StrategyCreationServiceTest {
         assertThat(savedCycle().startAmount()).isEqualByComparingTo("2000.00");
         assertThat(savedCycle().openAmount()).isEqualByComparingTo("2000.00");
         assertBootstrapPosition("1500", "10", "45.50", "50.00");
-        assertThat(saved(cyclePositionInfiniteDetailPort, CyclePositionInfiniteDetail.class).isReverseMode()).isFalse();
+        assertThat(saved(cyclePositionStore, CyclePositionInfiniteDetail.class).isReverseMode()).isFalse();
         assertThat(result.currentHoldings()).isEqualTo(10);
         assertThat(((KindDetail.Infinite) result.kind()).currentRound()).isNotNull(); // 등록 응답도 조회 경로처럼 중간 시작 회차를 계산한다
     }
@@ -440,7 +437,7 @@ class StrategyCreationServiceTest {
         assertThat(savedCycle().startAmount()).isEqualByComparingTo("2200.00");
         assertThat(savedCycle().openAmount()).isEqualByComparingTo("2200.00");
         assertBootstrapPosition("200", "20", "95.00", "100.00");
-        verify(cyclePositionInfiniteDetailPort, never()).save(any());
+        verify(cyclePositionStore, never()).saveInfiniteDetail(any());
         assertThat(result.currentHoldings()).isEqualTo(20);
         assertThat(result.kind()).isInstanceOf(KindDetail.None.class); // 조회 경로와 같이 PRIVACY는 분할 수를 싣지 않는다
     }
@@ -507,7 +504,7 @@ class StrategyCreationServiceTest {
         assertThat(savedCycle().startDate()).isEqualTo(TODAY.plusDays(3));
         assertThat(detail.startDate()).isEqualTo(TODAY.plusDays(3));
 
-        clearInvocations(strategyCycleStore, cyclePositionPort, strategyInfiniteDetailPort);
+        clearInvocations(strategyCycleStore, cyclePositionStore, strategyStore);
         register(StrategyCommands.register(StrategyType.PRIVACY));
         assertThat(savedCycle().startDate()).isEqualTo(TODAY);
     }
@@ -546,7 +543,7 @@ class StrategyCreationServiceTest {
         openSession(LocalDate.of(2026, 1, 8), 86_400); // 1/7은 세션 없음 — 다음 세션은 아직 전
         assertThat(register(openBatchCommand(StrategyType.INFINITE)).todayOpenBatchMissed()).isFalse();
 
-        clearInvocations(strategyPort, strategyCycleStore, cyclePositionPort, strategyInfiniteDetailPort);
+        clearInvocations(strategyStore, strategyCycleStore, cyclePositionStore);
         when(marketCalendarPort.findSession(any())).thenThrow(new IllegalStateException("시장 세션 미적재"));
         assertThat(register(openBatchCommand(StrategyType.INFINITE)).todayOpenBatchMissed()).isFalse();
     }
@@ -603,7 +600,7 @@ class StrategyCreationServiceTest {
     @Test
     @DisplayName("검증: 종목 중복(등록 409)은 ticker에 귀속한다")
     void validate_duplicateTicker() {
-        when(strategyPort.findByAccountIdAndTicker(ACCOUNT_ID, StrategyTicker.SOXL)).thenReturn(List.of(aStrategy().accountId(ACCOUNT_ID).build()));
+        when(strategyStore.findByAccountIdAndTicker(ACCOUNT_ID, StrategyTicker.SOXL)).thenReturn(List.of(aStrategy().accountId(ACCOUNT_ID).build()));
 
         assertSymmetric(infinite(), "ticker", "같은 계좌에 이미 해당 종목 전략이 있습니다.");
     }

@@ -8,7 +8,7 @@ import com.kista.tradingcore.account.domain.model.Account;
 import com.kista.tradingcore.matching.domain.model.PlannedOrder;
 import com.kista.tradingcore.trading.application.event.PreOpenShortageWarningEvent;
 import com.kista.tradingcore.trading.application.event.PreOpenShortageWarningEvent.Line;
-import com.kista.tradingcore.trading.application.port.output.StrategyPort;
+import com.kista.tradingcore.trading.adapter.out.persistence.StrategyStore;
 import com.kista.tradingcore.trading.application.port.output.TradingUserProfilePort;
 import com.kista.tradingcore.trading.domain.model.AccountCashCheckPreview;
 import com.kista.tradingcore.trading.domain.model.AccountHoldingsCheckPreview;
@@ -49,7 +49,7 @@ class PreOpenShortageWarningServiceTest {
     static final UUID USER_ID = UUID.randomUUID();
     static final List<UUID> ACTIVE_USERS = List.of(USER_ID);
 
-    @Mock StrategyPort strategyPort;
+    @Mock StrategyStore strategyStore;
     @Mock TradingUserProfilePort userProfilePort;
     @Mock TradingPreviewService previewService;
     @Mock ApplicationEventPublisher eventPublisher;
@@ -86,7 +86,7 @@ class PreOpenShortageWarningServiceTest {
         Strategy vr = aStrategy().accountId(account.id()).type(StrategyType.VR).ticker(StrategyTicker.TQQQ).build();
         Strategy inf = aStrategy().accountId(account.id()).type(StrategyType.INFINITE).ticker(StrategyTicker.SOXL).build();
         when(userProfilePort.findActiveUserIds()).thenReturn(ACTIVE_USERS);
-        when(strategyPort.findAllActive(ACTIVE_USERS)).thenReturn(List.of(vr, inf));
+        when(strategyStore.findAllActive(ACTIVE_USERS)).thenReturn(List.of(vr, inf));
         when(previewService.previewBatchForOwner(account.id())).thenReturn(owned(account, Map.of(
                 vr.id(), preview(TRADE_DATE, List.of(buy(StrategyTicker.TQQQ), sell(StrategyTicker.TQQQ)), null, CASH_SHORT, HOLDINGS_SHORT),
                 inf.id(), preview(TRADE_DATE, List.of(buy(StrategyTicker.SOXL)), null, CASH_SHORT, null))));
@@ -112,7 +112,7 @@ class PreOpenShortageWarningServiceTest {
         Account account = anAccount().userId(USER_ID).build();
         Strategy vr = aStrategy().accountId(account.id()).type(StrategyType.VR).ticker(StrategyTicker.TQQQ).build();
         when(userProfilePort.findActiveUserIds()).thenReturn(ACTIVE_USERS);
-        when(strategyPort.findAllActive(ACTIVE_USERS)).thenReturn(List.of(vr));
+        when(strategyStore.findAllActive(ACTIVE_USERS)).thenReturn(List.of(vr));
         AccountCashCheckPreview enough = new AccountCashCheckPreview(new BigDecimal("500"), new BigDecimal("100"), BigDecimal.ZERO, true);
         when(previewService.previewBatchForOwner(account.id())).thenReturn(owned(account, Map.of(
                 vr.id(), preview(TRADE_DATE, List.of(buy(StrategyTicker.TQQQ)), null, enough, null))));
@@ -154,7 +154,7 @@ class PreOpenShortageWarningServiceTest {
         Strategy s1 = aStrategy().accountId(broken.id()).ticker(StrategyTicker.SOXL).build();
         Strategy s2 = aStrategy().accountId(ok.id()).type(StrategyType.VR).ticker(StrategyTicker.TQQQ).build();
         when(userProfilePort.findActiveUserIds()).thenReturn(ACTIVE_USERS);
-        when(strategyPort.findAllActive(ACTIVE_USERS)).thenReturn(List.of(s1, s2));
+        when(strategyStore.findAllActive(ACTIVE_USERS)).thenReturn(List.of(s1, s2));
         when(previewService.previewBatchForOwner(broken.id())).thenThrow(new IllegalStateException("db"));
         when(previewService.previewBatchForOwner(ok.id())).thenReturn(owned(ok, Map.of(
                 s2.id(), preview(TRADE_DATE, List.of(buy(StrategyTicker.TQQQ)), null, CASH_SHORT, null))));

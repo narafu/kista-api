@@ -6,7 +6,7 @@ import com.kista.tradingcore.account.application.port.output.AccountPort;
 import com.kista.tradingcore.calendar.application.port.output.MarketCalendarPort;
 import com.kista.tradingcore.trading.adapter.out.persistence.DcaExecutionStore;
 import com.kista.tradingcore.trading.adapter.out.persistence.OrderStore;
-import com.kista.tradingcore.trading.application.port.output.StrategyPort;
+import com.kista.tradingcore.trading.adapter.out.persistence.StrategyStore;
 import com.kista.tradingcore.trading.application.service.support.OwnedStrategy;
 import com.kista.tradingcore.trading.domain.model.DcaExecutionFilter;
 import com.kista.tradingcore.trading.domain.model.DcaExecutionPageQuery;
@@ -29,7 +29,7 @@ import java.util.stream.Collectors;
 @RequiredArgsConstructor
 public class DcaExecutionQueryService {
 
-    private final StrategyPort strategyPort;
+    private final StrategyStore strategyStore;
     private final AccountPort accountPort;
     private final DcaExecutionStore dcaExecutionStore;
     private final OrderStore orderStore;
@@ -38,7 +38,7 @@ public class DcaExecutionQueryService {
     // DCA 회차 이력 keyset 페이지 (거래일 DESC, 현재 버전 규칙 순서, 삭제 규칙 맨 뒤) — 소유권·DCA 타입 검증 포함
     @Transactional(readOnly = true)
     public CursorPage<DcaExecutionRow> list(UUID strategyId, UUID requesterId, DcaExecutionFilter filter, PageQuery page) {
-        Strategy strategy = OwnedStrategy.load(strategyPort, accountPort, strategyId, requesterId).strategy();
+        Strategy strategy = OwnedStrategy.load(strategyStore, accountPort, strategyId, requesterId).strategy();
         if (!strategy.isDca()) throw new IllegalArgumentException("DCA 전략이 아닙니다.");
 
         // 쿼리가 계산한 규칙 순위를 함께 받는다(커서 순위의 단일 출처)

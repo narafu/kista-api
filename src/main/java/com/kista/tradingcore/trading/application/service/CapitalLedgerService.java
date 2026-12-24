@@ -6,10 +6,10 @@ import com.kista.tradingcore.account.application.port.output.AccountPort;
 import com.kista.tradingcore.calendar.application.port.output.MarketCalendarPort;
 import com.kista.tradingcore.matching.domain.model.AccountBalance;
 import com.kista.tradingcore.trading.adapter.out.persistence.StrategyCycleStore;
-import com.kista.tradingcore.trading.application.port.output.CyclePositionPort;
+import com.kista.tradingcore.trading.adapter.out.persistence.CyclePositionStore;
 import com.kista.tradingcore.trading.adapter.out.persistence.OrderStore;
 import com.kista.tradingcore.trading.adapter.out.persistence.TradingBatchRunStore;
-import com.kista.tradingcore.trading.application.port.output.StrategyPort;
+import com.kista.tradingcore.trading.adapter.out.persistence.StrategyStore;
 import com.kista.tradingcore.trading.application.service.kind.CapitalAdjustment;
 import com.kista.tradingcore.trading.application.service.kind.StrategyKinds;
 import com.kista.tradingcore.trading.application.service.support.OwnedStrategy;
@@ -58,22 +58,22 @@ public class CapitalLedgerService {
     // 잠금 후 재조회한 진행 중 사이클과 그 최신 포지션
     private record LockedCycle(StrategyCycle cycle, CyclePosition latest) {}
 
-    private final StrategyPort strategyPort;
+    private final StrategyStore strategyStore;
     private final AccountPort accountPort;
-    private final StrategyCycleStore strategyCycleStore;
-    private final CyclePositionPort cyclePositionPort;
+    private final StrategyCycleStore strategyCycleStore;    // 사이클 + 투자금 추가·인출 이력 기록
+    private final CyclePositionStore cyclePositionStore;
     private final OrderStore orderStore;
     private final TradingBatchRunStore batchRunStore;
     private final StrategyLedgerBudget ledgerBudget;
-    private final MarketCalendarPort marketCalendarPort; // 거래일과 마감 리포트 시각
+    private final MarketCalendarPort marketCalendarPort;    // 거래일과 마감 리포트 시각
     private final Clock clock;
     private final ApplicationEventPublisher eventPublisher; // stats 캐시 무효화 이벤트 발행
-    private final StrategyKinds strategyKinds;                 // 종류별 후처리 — VR V 갱신·최소자산 검사, 무한매수 0주 인출 시 리버스모드 해제
+    private final StrategyKinds strategyKinds;              // 종류별 후처리 — VR V 갱신·최소자산 검사, 무한매수 0주 인출 시 리버스모드 해제
 
     // 진행 중 사이클에 예수금·주식 추가 — 사이클 유지, 최신 포지션 in-place, startAmount 가산(시작 금액 0이면 남은 장부가부터, principalBase). cmd.sharePrice는 호출부가 채운다(현재가 대입 포함)
     // currentPrice: VR 주식 추가의 V 증분 기준(그 외·주식 없음은 null)
     public void inject(UUID strategyId, UUID requesterId, InjectCapitalCommand cmd, @Nullable BigDecimal currentPrice) {
-        OwnedStrategy owned = OwnedStrategy.load(strategyPort, accountPort, strategyId, requesterId);
+        OwnedStrategy owned = OwnedStrategy.load(strategyStore, accountPort, strategyId, requesterId);
         Strategy strategy = owned.strategy();
 
         cmd.validate();
@@ -104,7 +104,7 @@ public class CapitalLedgerService {
         AccountBalance newBalance = new AccountBalance(newHoldings, newAvg, old.deposit().add(deposit));
 
         // 최신 행 in-place 갱신 — detail(리버스모드)은 같은 행에 붙어 있고 해제 여부는 아래 종류별 후처리가 정한다
-        cyclePositionPort.updateBalance(latest.id(), newBalance);
+        cyclePositionStore.updateBalance(latest.id(), newBalance);
         strategyCycleStore.updateStartAmount(cycle.id(), principalBase(cycle, old).add(deposit).add(injectedCost));
         // 종류별 후처리 — VR 주식 추가는 V 증분(VrKind), 무한매수는 소진이 아니면 리버스모드 해제(InfiniteKind)
         strategyKinds.of(strategy.type()).afterCapitalInjected(
@@ -121,7 +121,7 @@ public class CapitalLedgerService {
     // 인출 DB 변경 본문 — CapitalAdjustmentService(트랜잭션 밖)가 전일종가 HTTP 뒤에 호출한다. 메서드는 public이어야 클래스 레벨 @Transactional 프록시가 적용된다
     // 예수금·주식 중 하나 이상. 주식 인출 원금은 평단 기준(원금 = 예수금 + 평단 × 수량만큼 감소), 실현손익은 생기지 않는다
     public void withdraw(UUID strategyId, UUID requesterId, WithdrawCapitalCommand cmd, BigDecimal minSeed) {
-        OwnedStrategy owned = OwnedStrategy.load(strategyPort, accountPort, strategyId, requesterId);
+        OwnedStrategy owned = OwnedStrategy.load(strategyStore, accountPort, strategyId, requesterId);
         Strategy strategy = owned.strategy();
         requireValidWithdrawal(cmd, owned.currency());
         BigDecimal amount = cmd.amount() != null ? cmd.amount() : BigDecimal.ZERO;
@@ -171,7 +171,7 @@ public class CapitalLedgerService {
                 new CapitalAdjustment(strategy, cycle, latest, old, newBalance, shares, null));
 
         // 최신 행 in-place 갱신 — append하면 리버스 판정·별점가·이력이 왜곡되고 detail은 같은 행에 유지된다
-        cyclePositionPort.updateBalance(latest.id(), newBalance);
+        cyclePositionStore.updateBalance(latest.id(), newBalance);
         strategyCycleStore.updateStartAmount(cycle.id(), newStartAmount);
         // 이력 기록 — 인출은 예수금·보유·원금 모두 음수(원금은 평단 원가 기준)
         strategyCycleStore.saveCapitalEvent(new CycleCapitalEvent(null, cycle.id(), latest.id(), CycleCapitalEvent.Kind.WITHDRAW,
@@ -260,7 +260,7 @@ public class CapitalLedgerService {
         strategy.requireNotArchived(); // 보관 전략은 투자금 추가·인출 불가
         StrategyCycle cycle = lockLatestOpenCycle(strategy.id(), noActiveMessage);
         requireOutsideReportWindow(strategy, reportWindowMessage);
-        CyclePosition latest = cyclePositionPort.findLatestOne(cycle.id())
+        CyclePosition latest = cyclePositionStore.findLatestOne(cycle.id())
                 .orElseThrow(() -> new NoSuchElementException("최신 포지션 이력이 없습니다: cycleId=" + cycle.id()));
         return new LockedCycle(cycle, latest);
     }

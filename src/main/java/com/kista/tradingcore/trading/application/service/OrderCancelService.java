@@ -12,7 +12,7 @@ import com.kista.tradingcore.broker.domain.model.BrokerCredentialException;
 import com.kista.tradingcore.account.application.port.output.AccountPort;
 import com.kista.tradingcore.trading.adapter.out.persistence.OrderStore;
 import com.kista.tradingcore.trading.adapter.out.persistence.StrategyCycleStore;
-import com.kista.tradingcore.trading.application.port.output.StrategyPort;
+import com.kista.tradingcore.trading.adapter.out.persistence.StrategyStore;
 import com.kista.tradingcore.trading.application.service.support.OwnedStrategy;
 import com.kista.tradingcore.broker.domain.model.CancelInstruction;
 import com.kista.tradingcore.broker.domain.model.CancelOutcome;
@@ -39,17 +39,17 @@ class OrderCancelService {
     private final OrderStore orderStore;
     private final BrokerOrderCorrectionPort brokerOrderCorrectionPort;
     private final AccountPort accountPort;
-    private final StrategyPort strategyPort;
+    private final StrategyStore strategyStore;
     private final StrategyCycleStore strategyCycleStore;
     private final ApplicationEventPublisher eventPublisher; // 취소 실패 관리자 알림 — 트랜잭션 내부에서 텔레그램 직접 호출 금지, 커밋 후 이벤트로 위임
-    private final OrderCancelStateWriter stateWriter; // self-invocation 프록시 미경유 문제 회피 — DB 쓰기 전용 별도 빈
-    private final SubmittingOrderAwaiter awaiter;     // 접수 중(SUBMITTING) 주문의 결과 확정 대기
-    private final CancelledOrderFillRecorder fillRecorder; // 취소 직후 체결량 기록 — 실패해도 취소 결과 불변
-    private final Clock clock; // 현재 시각 기준 — 테스트에서 Clock.fixed 주입
+    private final OrderCancelStateWriter stateWriter;       // self-invocation 프록시 미경유 문제 회피 — DB 쓰기 전용 별도 빈
+    private final SubmittingOrderAwaiter awaiter;           // 접수 중(SUBMITTING) 주문의 결과 확정 대기
+    private final CancelledOrderFillRecorder fillRecorder;  // 취소 직후 체결량 기록 — 실패해도 취소 결과 불변
+    private final Clock clock;                              // 현재 시각 기준 — 테스트에서 Clock.fixed 주입
 
     CancelResult cancelByCycle(UUID strategyId, UUID requesterId) {
         // 소유권 검증: 전략 → 계좌 → 요청자 일치 확인
-        OwnedStrategy owned = OwnedStrategy.load(strategyPort, accountPort, strategyId, requesterId);
+        OwnedStrategy owned = OwnedStrategy.load(strategyStore, accountPort, strategyId, requesterId);
         return cancelOpenOrders(owned.strategy().id(), owned.account());
     }
 

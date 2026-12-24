@@ -1,11 +1,12 @@
 package com.kista.tradingcore.trading.application.service;
 
+import com.kista.tradingcore.trading.adapter.out.persistence.CyclePositionStore;
+import com.kista.tradingcore.trading.adapter.out.persistence.StrategyStore;
 import com.kista.tradingcore.trading.adapter.out.persistence.StrategyCycleStore;
 import com.kista.tradingcore.trading.adapter.out.persistence.TradingBatchRunStore;
 import com.kista.shared.support.DataJpaTestBase;
 import com.kista.tradingcore.matching.domain.model.AccountBalance;
 import com.kista.tradingcore.support.TradingFixtures;
-import com.kista.tradingcore.trading.application.port.output.*;
 import com.kista.tradingcore.trading.domain.model.BatchContext;
 import com.kista.tradingcore.trading.domain.model.CycleRestartPolicy;
 import com.kista.tradingcore.trading.domain.model.Strategy;
@@ -52,8 +53,8 @@ class CyclePositionPersistorDbTest extends DataJpaTestBase {
     @org.springframework.boot.test.context.TestConfiguration
     @ComponentScan(basePackages = "com.kista.tradingcore.trading.adapter.out.persistence", useDefaultFilters = false,
             includeFilters = @ComponentScan.Filter(type = FilterType.REGEX, pattern = {
-                    ".*\\.CyclePositionPersistenceAdapter", ".*\\.CyclePositionInfiniteDetailPersistenceAdapter",
-                    ".*\\.TradingBatchRunStore", ".*\\.StrategyPersistenceAdapter",
+                    ".*\\.CyclePositionStore",
+                    ".*\\.TradingBatchRunStore", ".*\\.StrategyStore",
                     ".*\\.StrategyCycleStore"}))
     static class AdaptersConfig {
     }
@@ -62,11 +63,10 @@ class CyclePositionPersistorDbTest extends DataJpaTestBase {
 
     @Autowired JdbcTemplate jdbcTemplate;
     @Autowired PlatformTransactionManager txManager;
-    @Autowired CyclePositionPort cyclePositionPort;
-    @Autowired CyclePositionInfiniteDetailPort detailPort;
+    @Autowired CyclePositionStore cyclePositionStore;
     @Autowired TradingBatchRunStore batchRunStore;
     @Autowired StrategyCycleStore strategyCycleStore;
-    @Autowired StrategyPort strategyPort;
+    @Autowired StrategyStore strategyStore;
 
     private UUID accountId;
     private UUID strategyId;
@@ -163,8 +163,7 @@ class CyclePositionPersistorDbTest extends DataJpaTestBase {
         jdbcTemplate.update("INSERT INTO trading.cycle_position (id, strategy_cycle_id, deposit, holdings, created_at) VALUES (?, ?, ?, ?, now() - interval '1 hour')",
                 UUID.randomUUID(), cycleId, new BigDecimal("500.00"), new BigDecimal("5"));
         // 정지 저장 경로만 실 어댑터 — 자동 시작 꺼짐은 나머지 협력자를 부르지 않는다
-        CycleRotationService rotation = new CycleRotationService(strategyPort, mock(StrategyVersionPort.class),
-                mock(StrategyInfiniteDetailPort.class), cyclePositionPort, mock(CycleSnapshotCreator.class),
+        CycleRotationService rotation = new CycleRotationService(strategyStore, cyclePositionStore, mock(CycleSnapshotCreator.class),
                 mock(ApplicationEventPublisher.class), mock());
 
         persistor(batchRunStore, strategyCycleStore, rotation).saveCyclePosition(TODAY,
@@ -184,7 +183,7 @@ class CyclePositionPersistorDbTest extends DataJpaTestBase {
 
     private CyclePositionPersistor persistor(TradingBatchRunStore batchRun, StrategyCycleStore cycles,
                                              CycleRotationService rotation) {
-        return new CyclePositionPersistor(cyclePositionPort, detailPort, mock(StrategyInfiniteDetailPort.class),
+        return new CyclePositionPersistor(cyclePositionStore, mock(StrategyStore.class),
                 cycles, rotation,
                 mock(VrCycleRolloverService.class), batchRun, new TransactionTemplate(txManager));
     }

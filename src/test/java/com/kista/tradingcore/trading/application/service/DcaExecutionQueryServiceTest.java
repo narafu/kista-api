@@ -9,7 +9,7 @@ import com.kista.tradingcore.account.application.port.output.AccountPort;
 import com.kista.tradingcore.calendar.application.port.output.MarketCalendarPort;
 import com.kista.tradingcore.trading.adapter.out.persistence.DcaExecutionStore;
 import com.kista.tradingcore.trading.adapter.out.persistence.OrderStore;
-import com.kista.tradingcore.trading.application.port.output.StrategyPort;
+import com.kista.tradingcore.trading.adapter.out.persistence.StrategyStore;
 import com.kista.tradingcore.trading.domain.model.DcaExecution;
 import com.kista.tradingcore.trading.domain.model.DcaExecutionFilter;
 import com.kista.tradingcore.trading.domain.model.DcaExecutionPageQuery;
@@ -36,12 +36,12 @@ import static org.mockito.Mockito.when;
 
 class DcaExecutionQueryServiceTest {
 
-    StrategyPort strategyPort = mock(StrategyPort.class);
+    StrategyStore strategyStore = mock(StrategyStore.class);
     AccountPort accountPort = mock(AccountPort.class);
     DcaExecutionStore executionStore = mock(DcaExecutionStore.class);
     OrderStore orderStore = mock(OrderStore.class);
     MarketCalendarPort calendar = mock(MarketCalendarPort.class);
-    DcaExecutionQueryService service = new DcaExecutionQueryService(strategyPort, accountPort, executionStore, orderStore, calendar);
+    DcaExecutionQueryService service = new DcaExecutionQueryService(strategyStore, accountPort, executionStore, orderStore, calendar);
 
     // 팩토리가 id를 비워 두므로 커서 인코딩용으로 id를 채운 사본을 만든다
     private static DcaExecution withId(DcaExecution e) {
@@ -51,7 +51,7 @@ class DcaExecutionQueryServiceTest {
 
     private Strategy dca(UUID strategyId) {
         Strategy dca = aStrategy().id(strategyId).type(StrategyType.DCA).ticker(StrategyTicker.UPRO).build();
-        when(strategyPort.findByIdOrThrow(strategyId)).thenReturn(dca);
+        when(strategyStore.findByIdOrThrow(strategyId)).thenReturn(dca);
         return dca;
     }
 
@@ -138,7 +138,7 @@ class DcaExecutionQueryServiceTest {
     @Test
     void rejects_non_dca_strategy() {
         UUID strategyId = UUID.randomUUID();
-        when(strategyPort.findByIdOrThrow(strategyId)).thenReturn(aStrategy().id(strategyId).build());
+        when(strategyStore.findByIdOrThrow(strategyId)).thenReturn(aStrategy().id(strategyId).build());
 
         assertThatThrownBy(() -> service.list(strategyId, UUID.randomUUID(), DcaExecutionFilter.NONE, PageQuery.of(null, null)))
                 .isInstanceOf(IllegalArgumentException.class);
@@ -149,7 +149,7 @@ class DcaExecutionQueryServiceTest {
         UUID strategyId = UUID.randomUUID();
         UUID accountId = UUID.randomUUID();
         UUID requester = UUID.randomUUID();
-        when(strategyPort.findByIdOrThrow(strategyId)).thenReturn(aStrategy()
+        when(strategyStore.findByIdOrThrow(strategyId)).thenReturn(aStrategy()
                 .id(strategyId)
                 .accountId(accountId)
                 .type(StrategyType.DCA)

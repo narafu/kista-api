@@ -7,7 +7,7 @@ import com.kista.tradingcore.broker.domain.model.BrokerApiException;
 import com.kista.tradingcore.broker.domain.model.OrderResult;
 import com.kista.tradingcore.trading.application.event.TradingErrorEvent;
 import com.kista.tradingcore.trading.adapter.out.persistence.OrderStore;
-import com.kista.tradingcore.trading.application.port.output.StrategyPort;
+import com.kista.tradingcore.trading.adapter.out.persistence.StrategyStore;
 import com.kista.tradingcore.trading.domain.model.Strategy;
 import com.kista.tradingcore.trading.domain.model.Order;
 import com.kista.tradingcore.trading.domain.model.OrderStateConflictException;
@@ -40,7 +40,7 @@ class OrderSubmissionReconciler {
 
     private final OrderStore orderStore;
     private final BrokerOrderCorrectionPort brokerOrderCorrectionPort;
-    private final StrategyPort strategyPort; // 재요청 직전 정지·삭제 확인
+    private final StrategyStore strategyStore; // 재요청 직전 정지·삭제 확인
     private final ApplicationEventPublisher eventPublisher;
     private final Clock clock; // 현재 시각 기준 — 테스트에서 Clock.fixed 주입
     // 이미 알린 잔류 주문 — 접수 경로를 탈 때마다 같은 알림이 반복되지 않게 (ponytail: 프로세스 메모리라 재기동 시 1회 재알림, 잔류는 희귀해 무한 증가 없음)
@@ -71,7 +71,7 @@ class OrderSubmissionReconciler {
 
     // 배치가 읽은 뒤 정지·삭제됐는지 — 원 요청이 증권사에 닿지 않았다면 재요청이 새 접수가 되므로 보내지 않는다
     private boolean isActive(UUID strategyId) {
-        return strategyPort.findById(strategyId).filter(Strategy::isActive).isPresent();
+        return strategyStore.findById(strategyId).filter(Strategy::isActive).isPresent();
     }
 
     // 같은 멱등키로 재요청 — 해소(PLACED·FAILED)되면 true, 여전히 불명이면 false

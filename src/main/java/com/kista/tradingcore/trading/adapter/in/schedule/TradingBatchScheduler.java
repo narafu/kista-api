@@ -8,7 +8,7 @@ import com.kista.shared.platform.time.TimeZones;
 import com.kista.tradingcore.calendar.application.port.output.MarketCalendarPort;
 import com.kista.tradingcore.calendar.domain.model.MarketSessionTimes;
 import com.kista.tradingcore.trading.application.port.output.HeartbeatPort;
-import com.kista.tradingcore.trading.application.port.output.StrategyPort;
+import com.kista.tradingcore.trading.adapter.out.persistence.StrategyStore;
 import com.kista.tradingcore.trading.adapter.out.persistence.TradingBatchRunStore;
 import com.kista.tradingcore.trading.application.port.output.TradingErrorReportPort;
 import com.kista.tradingcore.trading.application.port.output.TradingUserProfilePort;
@@ -65,19 +65,19 @@ import java.util.stream.Stream;
 public class TradingBatchScheduler {
 
     private final TradingExecutionFacade useCase;
-    private final StrategyPort strategyPort;        // ACTIVE 전략 목록 조회
+    private final StrategyStore strategyStore;            // ACTIVE 전략 목록 조회
     private final TradingUserProfilePort userProfilePort; // 활성 사용자 id — 전략 조회 필터
     private final SchedulerLockService schedulerLockService;
     private final BatchContextFactory contextFactory;
     private final SchedulerJobRunner jobRunner;
-    private final HeartbeatPort heartbeatPort; // dead-man's switch 핑
+    private final HeartbeatPort heartbeatPort;            // dead-man's switch 핑
     private final TradingErrorReportPort errorReportPort; // 재개·누락·수동 실행 거부 관리자 알림
-    private final Clock clock; // 현재 시각 기준 — 테스트에서 Clock.fixed 주입
+    private final Clock clock;                            // 현재 시각 기준 — 테스트에서 Clock.fixed 주입
     private final MarketCalendarPort marketCalendarPort;
     private final TradingBatchRunStore batchRunStore;
     private final TaskScheduler taskScheduler;
     private final TradingBatchSerialExecutor serialExecutor;
-    private final Environment environment; // local 프로파일에서 기동 재개를 끈다
+    private final Environment environment;                // local 프로파일에서 기동 재개를 끈다
     private final Map<TradingBatchStep, Reservation> reservations = new HashMap<>(); // (단계, 거래일)별 메모리 예약
     private final Set<LocalDate> cutoffAlerted = ConcurrentHashMap.newKeySet(); // 리포트 미반영 거래일 알림을 프로세스당 1회로
     private ScheduledFuture<?> reportRetry; // 보류된 마감 리포트 재시도 1회분 — 끝나기 전 매시 보정이 겹쳐 예약하지 않게
@@ -427,7 +427,7 @@ public class TradingBatchScheduler {
         boolean open = step.kind() == Kind.OPEN_PLACE;
         return jobRunner.run(name,
                 () -> contextFactory.buildAll(open
-                        ? strategyPort.findAllActive(userProfilePort.findActiveUserIds())
+                        ? strategyStore.findAllActive(userProfilePort.findActiveUserIds())
                         : closeBatchStrategies(step.tradeDate())),
                 contexts -> {
                     if (!stillRunnable(step, trigger)) return;
@@ -455,10 +455,10 @@ public class TradingBatchScheduler {
     private List<Strategy> closeBatchStrategies(LocalDate tradeDate) {
         // 활성 사용자 id는 root 원본에서 한 번만 구해 두 조회에 같이 쓴다
         List<UUID> activeUserIds = userProfilePort.findActiveUserIds();
-        List<Strategy> active = strategyPort.findAllActive(activeUserIds);
+        List<Strategy> active = strategyStore.findAllActive(activeUserIds);
         Set<UUID> activeIds = active.stream().map(Strategy::id).collect(Collectors.toSet());
         return Stream.concat(active.stream(),
-                        strategyPort.findNotActiveWithReportableOrders(tradeDate, activeUserIds).stream()
+                        strategyStore.findNotActiveWithReportableOrders(tradeDate, activeUserIds).stream()
                                 .filter(s -> !activeIds.contains(s.id())))
                 .toList();
     }

@@ -32,7 +32,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 class StrategyCycleStoreTest extends DataJpaTestBase {
 
     @Autowired JdbcTemplate jdbcTemplate;
-    @Autowired StrategyCycleStore cycleAdapter;
+    @Autowired StrategyCycleStore strategyCycleStore;
 
     private UUID accountId;
 
@@ -97,7 +97,7 @@ class StrategyCycleStoreTest extends DataJpaTestBase {
         insertCycle(cycleB1, strategyB, base.plus(1, ChronoUnit.HOURS));
         insertCycle(otherCycle, otherStrategy, base); // 조회 대상 전략 아님 — 제외
 
-        List<StrategyCycle> result = cycleAdapter.findByStrategyIds(List.of(strategyA, strategyB));
+        List<StrategyCycle> result = strategyCycleStore.findByStrategyIds(List.of(strategyA, strategyB));
 
         assertThat(result).extracting(StrategyCycle::id)
                 .containsExactly(cycleA1, cycleB1, cycleA2);
@@ -110,23 +110,23 @@ class StrategyCycleStoreTest extends DataJpaTestBase {
                 "SELECT id FROM trading.strategy_version WHERE strategy_id = ?", UUID.class, strategyId);
 
         // 시작 금액(FIDA 환산)과 개장 평가가 다른 사이클
-        StrategyCycle saved = cycleAdapter.save(StrategyCycle.start(strategyId, versionId,
+        StrategyCycle saved = strategyCycleStore.save(StrategyCycle.start(strategyId, versionId,
                 new BigDecimal("2100.07"), new BigDecimal("2200.00"), LocalDate.now()));
-        StrategyCycle loaded = cycleAdapter.findLatestByStrategyId(strategyId).orElseThrow();
+        StrategyCycle loaded = strategyCycleStore.findLatestByStrategyId(strategyId).orElseThrow();
         assertThat(loaded.id()).isEqualTo(saved.id());
         assertThat(loaded.startAmount()).isEqualByComparingTo("2100.07");
         assertThat(loaded.openAmount()).isEqualByComparingTo("2200.00");
 
         // 투자금 증감은 start_amount만 바꾼다
-        cycleAdapter.updateStartAmount(saved.id(), new BigDecimal("2300.07"));
-        StrategyCycle injected = cycleAdapter.findLatestByStrategyId(strategyId).orElseThrow();
+        strategyCycleStore.updateStartAmount(saved.id(), new BigDecimal("2300.07"));
+        StrategyCycle injected = strategyCycleStore.findLatestByStrategyId(strategyId).orElseThrow();
         assertThat(injected.startAmount()).isEqualByComparingTo("2300.07");
         assertThat(injected.openAmount()).isEqualByComparingTo("2200.00");
     }
 
     @Test
     void findByStrategyIds_emptyCollection_returnsEmptyList() {
-        assertThat(cycleAdapter.findByStrategyIds(List.of())).isEmpty();
+        assertThat(strategyCycleStore.findByStrategyIds(List.of())).isEmpty();
     }
 
     @Test
@@ -146,7 +146,7 @@ class StrategyCycleStoreTest extends DataJpaTestBase {
         insertCycle(cycleB1, strategyB, base.plus(1, ChronoUnit.HOURS));
         insertCycle(otherCycle, otherStrategy, base);
 
-        Map<UUID, StrategyCycle> result = cycleAdapter.findLatestByStrategyIds(List.of(strategyA, strategyB));
+        Map<UUID, StrategyCycle> result = strategyCycleStore.findLatestByStrategyIds(List.of(strategyA, strategyB));
 
         assertThat(result).hasSize(2);
         assertThat(result.get(strategyA).id()).isEqualTo(cycleA2);
@@ -171,18 +171,18 @@ class StrategyCycleStoreTest extends DataJpaTestBase {
         insertCycle(cycleB1, strategyB, base.plus(1, ChronoUnit.HOURS));
         insertCycle(otherCycle, otherStrategy, base);
 
-        Map<UUID, StrategyCycle> result = cycleAdapter.findFirstByStrategyIds(List.of(strategyA, strategyB));
+        Map<UUID, StrategyCycle> result = strategyCycleStore.findFirstByStrategyIds(List.of(strategyA, strategyB));
 
         assertThat(result).hasSize(2);
         assertThat(result.get(strategyA).id()).isEqualTo(cycleA1);
         assertThat(result.get(strategyB).id()).isEqualTo(cycleB1);
         assertThat(result).doesNotContainKey(otherStrategy);
-        assertThat(cycleAdapter.findFirstByStrategyIds(List.of())).isEmpty();
+        assertThat(strategyCycleStore.findFirstByStrategyIds(List.of())).isEmpty();
     }
 
     @Test
     void findLatestByStrategyIds_emptyCollection_returnsEmptyMap() {
-        assertThat(cycleAdapter.findLatestByStrategyIds(List.of())).isEmpty();
+        assertThat(strategyCycleStore.findLatestByStrategyIds(List.of())).isEmpty();
     }
 
     @Test
@@ -195,9 +195,9 @@ class StrategyCycleStoreTest extends DataJpaTestBase {
                 "INSERT INTO trading.strategy_version (id, strategy_id, version_no, created_at) VALUES (?, ?, ?, now())",
                 newVersionId, strategyId, 2);
 
-        cycleAdapter.updateStrategyVersion(cycleId, newVersionId);
+        strategyCycleStore.updateStrategyVersion(cycleId, newVersionId);
 
-        assertThat(cycleAdapter.findByStrategyIds(List.of(strategyId)))
+        assertThat(strategyCycleStore.findByStrategyIds(List.of(strategyId)))
                 .singleElement().extracting(StrategyCycle::strategyVersionId).isEqualTo(newVersionId);
     }
 
@@ -227,7 +227,7 @@ class StrategyCycleStoreTest extends DataJpaTestBase {
         List<UUID> result = new java.util.ArrayList<>();
         String cursor = null;
         for (int guard = 0; guard < 100; guard++) {
-            var fetched = cycleAdapter.findPageByUser(StrategyCyclePageQuery.of(userId, type, account, ticker, closed, cursor, size + 1));
+            var fetched = strategyCycleStore.findPageByUser(StrategyCyclePageQuery.of(userId, type, account, ticker, closed, cursor, size + 1));
             var page = CursorPage.of(fetched, size, StrategyCyclePageQuery::cursorOf);
             assertThat(page.items()).hasSizeLessThanOrEqualTo(size);
             page.items().forEach(c -> result.add(c.id()));

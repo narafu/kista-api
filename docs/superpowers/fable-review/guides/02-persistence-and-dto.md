@@ -225,6 +225,14 @@ Spring Data JDBC로 바꾸면 record를 그대로 저장해 Entity 44개와 변�
 - `domain/model`은 패키지가 `@NullMarked`가 아니다. 응답으로 나가는 record에는 `@NullMarked`를 직접 달아야 required·nullable이 유지된다.
 - 전략 목록·상세(`TradingCycleResponse`)와 DCA 회차 응답은 도메인과 모양이 달라 DTO로 남겼다. 원장 저장 경로는 건드리지 않았다.
 
+### T6 실행 결과 (2026-12-24, 브랜치 `refactor/02-t6-trading-store` — `refactor/03-t6-strategy-detail` 위, 01 단계 C의 trading 저장 포트와 함께)
+
+- 어댑터 14개를 Store 7개로 바꿨다: `StrategyStore`(+버전·INFINITE·VR·DCA 상세), `StrategyCycleStore`(+VR 상세·투자금 이력), `CyclePositionStore`(+INFINITE 상세), `OrderStore`, `DcaExecutionStore`, `TradingBatchRunStore`, `TradingPolicySettingsStore`. 쿼리(`*JpaRepository`)·Entity·`@Transactional` 위치는 그대로다.
+- 저장 포트 14개 중 10개를 지웠다. 남은 4개(`StrategyPort`·`StrategyCyclePort`·`CyclePositionPort`·`OrderPort`)는 stats·ops가 쓰는 읽기 메서드만 둔다(`decisions.md`). trading 안에서는 Store를 직접 주입한다. `PENDING_REMOVAL_CEILING`은 51에서 37이 됐다.
+- 합친 메서드 이름은 `saveVersion`·`findActiveVersion`·`findInfiniteDetail`·`findVrDetail`·`findActiveDcaConfig`·`saveCapitalEvent`처럼 대상을 붙인다.
+- 테스트에서 포트 목 여러 개가 Store 목 하나가 됐다. `verifyNoInteractions`는 `verify(store, never()).<메서드>`로 바꿨다.
+- 이어지는 것은 11 T7(1:1 상세 테이블 접기), 07 T5(저장 테스트 정리)다. trading의 저장 외 포트(하트비트·오류 리포트 등)는 01 단계 C에 남는다.
+
 배포: T5·T6은 원장 저장 경로를 건드리지만 동작은 같다. 승인 대상은 아니고 매매 시간대 밖에 배포한 뒤 다음 마감 리포트의 원장 행(보유 수량·평단·예수금)을 전날 방식과 대조한다.
 
 ### T7 실행 결과 (2026-12-25, 브랜치 `refactor/02-t7-stats-views` — `deploy/1226-bt` 위)

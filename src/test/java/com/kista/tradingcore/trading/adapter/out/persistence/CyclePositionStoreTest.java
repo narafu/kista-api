@@ -10,7 +10,6 @@ import com.kista.tradingcore.trading.domain.model.Strategy;
 import com.kista.tradingcore.trading.domain.model.StrategyCycle;
 import com.kista.tradingcore.trading.domain.model.StrategyVersion;
 import com.kista.shared.support.DataJpaTestBase;
-import com.kista.tradingcore.trading.application.port.output.StrategyPort;
 import jakarta.persistence.EntityManager;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -41,25 +40,18 @@ import java.util.ArrayList;
 import java.util.Set;
 
 @Import({
-        StrategyPersistenceAdapter.class,
-        StrategyVersionPersistenceAdapter.class,
+        StrategyStore.class,
         StrategyCycleStore.class,
-        CyclePositionPersistenceAdapter.class,
-        CyclePositionInfiniteDetailPersistenceAdapter.class
+        CyclePositionStore.class
 })
 @Execution(ExecutionMode.SAME_THREAD) // @DataJpaTest + parallel execution — 트랜잭션 경합 방지
-class CyclePositionPersistenceAdapterTest extends DataJpaTestBase {
+class CyclePositionStoreTest extends DataJpaTestBase {
 
-    // CyclePositionPersistenceAdapter가 요구하는 StrategyPort — strategyconfig 모듈 병합 이후 이 테스트와
-    // 같은 패키지(com.kista.tradingcore.trading.adapter.out.persistence)로 옮겨온 실제 구현체 StrategyPersistenceAdapter를
-    // 그대로 @Import해 StrategyPort 빈으로 사용한다(래퍼 불필요).
     @Autowired JdbcTemplate jdbcTemplate;
     @Autowired EntityManager entityManager;
-    @Autowired StrategyPersistenceAdapter strategyAdapter;
-    @Autowired StrategyVersionPersistenceAdapter strategyVersionAdapter;
-    @Autowired StrategyCycleStore strategyCycleAdapter;
-    @Autowired CyclePositionPersistenceAdapter cyclePositionAdapter;
-    @Autowired CyclePositionInfiniteDetailPersistenceAdapter cyclePositionInfiniteDetailAdapter;
+    @Autowired StrategyStore strategyStore;
+    @Autowired StrategyCycleStore strategyCycleStore;
+    @Autowired CyclePositionStore cyclePositionStore;
 
     private UUID userId;
     private UUID accountId;
@@ -76,9 +68,9 @@ class CyclePositionPersistenceAdapterTest extends DataJpaTestBase {
 
     @Test
     void save_infinitePosition_persistsCommonAndDetailRows() {
-        Strategy strategy = strategyAdapter.save(aStrategy().id(null).accountId(accountId).build());
-        StrategyVersion version = strategyVersionAdapter.save(new StrategyVersion(null, strategy.id(), 1, null));
-        StrategyCycle cycle = strategyCycleAdapter.save(aStrategyCycle()
+        Strategy strategy = strategyStore.save(aStrategy().id(null).accountId(accountId).build());
+        StrategyVersion version = strategyStore.saveVersion(new StrategyVersion(null, strategy.id(), 1, null));
+        StrategyCycle cycle = strategyCycleStore.save(aStrategyCycle()
                 .id(null)
                 .strategyId(strategy.id())
                 .strategyVersionId(version.id())
@@ -86,10 +78,10 @@ class CyclePositionPersistenceAdapterTest extends DataJpaTestBase {
                 .startDate(LocalDate.now())
                 .build());
 
-        CyclePosition saved = cyclePositionAdapter.save(
+        CyclePosition saved = cyclePositionStore.save(
                 CyclePosition.initialSnapshot(cycle.id(), new BigDecimal("1000.00"))
         );
-        cyclePositionInfiniteDetailAdapter.save(new CyclePositionInfiniteDetail(saved.id(), true));
+        cyclePositionStore.saveInfiniteDetail(new CyclePositionInfiniteDetail(saved.id(), true));
         entityManager.flush();
 
         Integer positionRows = jdbcTemplate.queryForObject(
@@ -113,16 +105,16 @@ class CyclePositionPersistenceAdapterTest extends DataJpaTestBase {
 
     @Test
     void updateBalance_updatesOnlyBalanceFieldsInPlace() {
-        Strategy strategy = strategyAdapter.save(aStrategy().id(null).accountId(accountId).build());
-        StrategyVersion version = strategyVersionAdapter.save(new StrategyVersion(null, strategy.id(), 1, null));
-        StrategyCycle cycle = strategyCycleAdapter.save(aStrategyCycle()
+        Strategy strategy = strategyStore.save(aStrategy().id(null).accountId(accountId).build());
+        StrategyVersion version = strategyStore.saveVersion(new StrategyVersion(null, strategy.id(), 1, null));
+        StrategyCycle cycle = strategyCycleStore.save(aStrategyCycle()
                 .id(null)
                 .strategyId(strategy.id())
                 .strategyVersionId(version.id())
                 .startAmount(new BigDecimal("1000.00"))
                 .startDate(LocalDate.now())
                 .build());
-        CyclePosition saved = cyclePositionAdapter.save(aCyclePosition()
+        CyclePosition saved = cyclePositionStore.save(aCyclePosition()
                 .id(null)
                 .strategyCycleId(cycle.id())
                 .deposit(new BigDecimal("900.00"))
@@ -132,12 +124,12 @@ class CyclePositionPersistenceAdapterTest extends DataJpaTestBase {
                 .build());
         entityManager.flush();
 
-        cyclePositionAdapter.updateBalance(saved.id(), new AccountBalance(
+        cyclePositionStore.updateBalance(saved.id(), new AccountBalance(
                 BigDecimal.valueOf(8), new BigDecimal("12.5000"), new BigDecimal("1200.00")));
         entityManager.flush();
         entityManager.clear();
 
-        CyclePosition reloaded = cyclePositionAdapter.findLatestOne(cycle.id()).orElseThrow();
+        CyclePosition reloaded = cyclePositionStore.findLatestOne(cycle.id()).orElseThrow();
         assertThat(reloaded.id()).isEqualTo(saved.id());
         assertThat(reloaded.holdings()).isEqualByComparingTo("8");
         assertThat(reloaded.avgPrice()).isEqualByComparingTo("12.5000");
@@ -147,16 +139,16 @@ class CyclePositionPersistenceAdapterTest extends DataJpaTestBase {
 
     @Test
     void save_holdings_numericRoundTrip_normalized() {
-        Strategy strategy = strategyAdapter.save(aStrategy().id(null).accountId(accountId).build());
-        StrategyVersion version = strategyVersionAdapter.save(new StrategyVersion(null, strategy.id(), 1, null));
-        StrategyCycle cycle = strategyCycleAdapter.save(aStrategyCycle()
+        Strategy strategy = strategyStore.save(aStrategy().id(null).accountId(accountId).build());
+        StrategyVersion version = strategyStore.saveVersion(new StrategyVersion(null, strategy.id(), 1, null));
+        StrategyCycle cycle = strategyCycleStore.save(aStrategyCycle()
                 .id(null)
                 .strategyId(strategy.id())
                 .strategyVersionId(version.id())
                 .startAmount(new BigDecimal("1000.00"))
                 .startDate(LocalDate.now())
                 .build());
-        CyclePosition fractional = cyclePositionAdapter.save(aCyclePosition()
+        CyclePosition fractional = cyclePositionStore.save(aCyclePosition()
                 .id(null)
                 .strategyCycleId(cycle.id())
                 .deposit(new BigDecimal("900.00"))
@@ -165,11 +157,11 @@ class CyclePositionPersistenceAdapterTest extends DataJpaTestBase {
                 .build());
         entityManager.flush();
         entityManager.clear();
-        assertThat(cyclePositionAdapter.findLatestOne(cycle.id()).orElseThrow().holdings())
+        assertThat(cyclePositionStore.findLatestOne(cycle.id()).orElseThrow().holdings())
                 .isEqualTo(new BigDecimal("0.00123"));
 
         // 정수 5는 numeric(20,8) 왕복 뒤에도 5.00000000이 아니라 5로 정규화
-        CyclePosition integral = cyclePositionAdapter.save(aCyclePosition()
+        CyclePosition integral = cyclePositionStore.save(aCyclePosition()
                 .id(null)
                 .strategyCycleId(cycle.id())
                 .deposit(new BigDecimal("900.00"))
@@ -180,19 +172,19 @@ class CyclePositionPersistenceAdapterTest extends DataJpaTestBase {
         entityManager.clear();
         assertThat(fractional.id()).isNotNull();
         // 이력 entry(계좌 커서 경로): holdings 정규화(5.00000000이 아니라 5) + 전략 ticker·type 채움
-        assertThat(cyclePositionAdapter.findByAccountIdWithCursor(accountId,
+        assertThat(cyclePositionStore.findByAccountIdWithCursor(accountId,
                 new CycleHistoryQuery(Instant.EPOCH, Instant.now().plusSeconds(60), null, null, 10)))
                 .isNotEmpty()
                 .extracting(CyclePositionHistoryEntry::holdings)
                 .contains(new BigDecimal("5"));
-        assertThat(cyclePositionAdapter.findByAccountIdWithCursor(accountId,
+        assertThat(cyclePositionStore.findByAccountIdWithCursor(accountId,
                 new CycleHistoryQuery(Instant.EPOCH, Instant.now().plusSeconds(60), null, null, 10)))
                 .allSatisfy(e -> {
                     assertThat(e.ticker()).isEqualTo(StrategyTicker.SOXL);
                     assertThat(e.strategyType()).isEqualTo(StrategyType.INFINITE);
                 });
         // 저장 순서(생성 시각)에 기대지 않고 저장한 행 id로 직접 확인
-        assertThat(cyclePositionAdapter.findLatestByCycleId(cycle.id(), 10))
+        assertThat(cyclePositionStore.findLatestByCycleId(cycle.id(), 10))
                 .filteredOn(p -> p.id().equals(integral.id()))
                 .singleElement()
                 .satisfies(p -> assertThat(p.holdings()).isEqualTo(new BigDecimal("5")));
@@ -200,9 +192,9 @@ class CyclePositionPersistenceAdapterTest extends DataJpaTestBase {
 
     @Test
     void findLatestByCycleId_returnsMostRecentDetailsFirst() {
-        Strategy strategy = strategyAdapter.save(aStrategy().id(null).accountId(accountId).build());
-        StrategyVersion version = strategyVersionAdapter.save(new StrategyVersion(null, strategy.id(), 1, null));
-        StrategyCycle cycle = strategyCycleAdapter.save(aStrategyCycle()
+        Strategy strategy = strategyStore.save(aStrategy().id(null).accountId(accountId).build());
+        StrategyVersion version = strategyStore.saveVersion(new StrategyVersion(null, strategy.id(), 1, null));
+        StrategyCycle cycle = strategyCycleStore.save(aStrategyCycle()
                 .id(null)
                 .strategyId(strategy.id())
                 .strategyVersionId(version.id())
@@ -210,11 +202,11 @@ class CyclePositionPersistenceAdapterTest extends DataJpaTestBase {
                 .startDate(LocalDate.now())
                 .build());
 
-        CyclePosition older = cyclePositionAdapter.save(
+        CyclePosition older = cyclePositionStore.save(
                 CyclePosition.initialSnapshot(cycle.id(), new BigDecimal("1000.00"))
         );
-        cyclePositionInfiniteDetailAdapter.save(new CyclePositionInfiniteDetail(older.id(), false));
-        CyclePosition newer = cyclePositionAdapter.save(aCyclePosition()
+        cyclePositionStore.saveInfiniteDetail(new CyclePositionInfiniteDetail(older.id(), false));
+        CyclePosition newer = cyclePositionStore.save(aCyclePosition()
                 .id(null)
                 .strategyCycleId(cycle.id())
                 .deposit(new BigDecimal("900.00"))
@@ -222,9 +214,9 @@ class CyclePositionPersistenceAdapterTest extends DataJpaTestBase {
                 .avgPrice(new BigDecimal("24.00"))
                 .holdings(BigDecimal.valueOf(5))
                 .build());
-        cyclePositionInfiniteDetailAdapter.save(new CyclePositionInfiniteDetail(newer.id(), true));
+        cyclePositionStore.saveInfiniteDetail(new CyclePositionInfiniteDetail(newer.id(), true));
 
-        List<CyclePositionInfiniteDetail> latest = cyclePositionInfiniteDetailAdapter.findLatestByCycleId(cycle.id(), 2);
+        List<CyclePositionInfiniteDetail> latest = cyclePositionStore.findLatestInfiniteDetails(cycle.id(), 2);
 
         assertThat(latest)
                 .extracting(CyclePositionInfiniteDetail::cyclePositionId)
@@ -241,7 +233,7 @@ class CyclePositionPersistenceAdapterTest extends DataJpaTestBase {
         UUID openingId = insertPosition(cycleId, new BigDecimal("1000.00"), openingAt);
         insertPosition(cycleId, new BigDecimal("900.00"), openingAt.plus(1, ChronoUnit.HOURS));
 
-        Optional<CyclePosition> result = cyclePositionAdapter.findFirstOne(cycleId);
+        Optional<CyclePosition> result = cyclePositionStore.findFirstOne(cycleId);
 
         assertThat(result).containsInstanceOf(CyclePosition.class);
         assertThat(result).get().extracting(CyclePosition::id).isEqualTo(openingId);
@@ -251,7 +243,7 @@ class CyclePositionPersistenceAdapterTest extends DataJpaTestBase {
     void findFirstOne_returnsEmptyWhenCycleHasNoPositions() {
         UUID cycleId = insertCycleChain(accountId, false);
 
-        Optional<CyclePosition> result = cyclePositionAdapter.findFirstOne(cycleId);
+        Optional<CyclePosition> result = cyclePositionStore.findFirstOne(cycleId);
 
         assertThat(result).isEmpty();
     }
@@ -270,7 +262,7 @@ class CyclePositionPersistenceAdapterTest extends DataJpaTestBase {
         UUID firstActiveB = insertPosition(cycleB, new BigDecimal("4.00"), base.plus(1, ChronoUnit.HOURS));
         insertPosition(otherCycle, new BigDecimal("5.00"), base);
 
-        Map<UUID, CyclePosition> result = cyclePositionAdapter.findFirstByCycleIds(List.of(cycleA, cycleB));
+        Map<UUID, CyclePosition> result = cyclePositionStore.findFirstByCycleIds(List.of(cycleA, cycleB));
 
         assertThat(result).hasSize(2);
         assertThat(result.get(cycleA).id()).isEqualTo(openingA);
@@ -280,7 +272,7 @@ class CyclePositionPersistenceAdapterTest extends DataJpaTestBase {
 
     @Test
     void findFirstByCycleIds_emptyCollection_returnsEmptyMap() {
-        assertThat(cyclePositionAdapter.findFirstByCycleIds(List.of())).isEmpty();
+        assertThat(cyclePositionStore.findFirstByCycleIds(List.of())).isEmpty();
     }
 
     @Test
@@ -293,7 +285,7 @@ class CyclePositionPersistenceAdapterTest extends DataJpaTestBase {
         UUID latestA = insertPosition(cycleA, new BigDecimal("2.00"), base.plus(1, ChronoUnit.HOURS));
         UUID firstB = insertPosition(cycleB, new BigDecimal("3.00"), base);
 
-        Map<UUID, CyclePosition> result = cyclePositionAdapter.findLatestByCycleIds(List.of(cycleA, cycleB));
+        Map<UUID, CyclePosition> result = cyclePositionStore.findLatestByCycleIds(List.of(cycleA, cycleB));
 
         assertThat(result).hasSize(2);
         assertThat(result.get(cycleA).id()).isEqualTo(latestA);
@@ -302,7 +294,7 @@ class CyclePositionPersistenceAdapterTest extends DataJpaTestBase {
 
     @Test
     void findLatestByCycleIds_emptyCollection_returnsEmptyMap() {
-        assertThat(cyclePositionAdapter.findLatestByCycleIds(List.of())).isEmpty();
+        assertThat(cyclePositionStore.findLatestByCycleIds(List.of())).isEmpty();
     }
 
     // ===== findLatestByCycleId / findLatestByStrategyId — limit 만큼 최신순 반환 (별지점 5거래일 윈도우) =====
@@ -316,7 +308,7 @@ class CyclePositionPersistenceAdapterTest extends DataJpaTestBase {
             ids.add(insertPosition(cycleId, new BigDecimal(i + 1), base.plus(i, ChronoUnit.HOURS)));
         }
 
-        assertThat(cyclePositionAdapter.findLatestByCycleId(cycleId, 5))
+        assertThat(cyclePositionStore.findLatestByCycleId(cycleId, 5))
                 .extracting(CyclePosition::id)
                 .containsExactly(ids.get(5), ids.get(4), ids.get(3), ids.get(2), ids.get(1));
     }
@@ -328,14 +320,14 @@ class CyclePositionPersistenceAdapterTest extends DataJpaTestBase {
         List<UUID> detailed = new ArrayList<>();
         for (int i = 0; i < 3; i++) {
             UUID id = insertPosition(cycleId, new BigDecimal(i + 1), base.plus(i, ChronoUnit.HOURS));
-            cyclePositionInfiniteDetailAdapter.save(new CyclePositionInfiniteDetail(id, false));
+            cyclePositionStore.saveInfiniteDetail(new CyclePositionInfiniteDetail(id, false));
             detailed.add(id);
         }
         // 최신 2건은 수동 보정형(상세 없음) — 창에서 제외돼야 한다
         insertPosition(cycleId, new BigDecimal("50.00"), base.plus(4, ChronoUnit.HOURS));
         insertPosition(cycleId, new BigDecimal("60.00"), base.plus(5, ChronoUnit.HOURS));
 
-        assertThat(cyclePositionAdapter.findLatestWithInfiniteDetailByCycleId(cycleId, 5))
+        assertThat(cyclePositionStore.findLatestWithInfiniteDetailByCycleId(cycleId, 5))
                 .extracting(CyclePosition::id)
                 .containsExactly(detailed.get(2), detailed.get(1), detailed.get(0));
     }
@@ -350,7 +342,7 @@ class CyclePositionPersistenceAdapterTest extends DataJpaTestBase {
         UUID middle = insertPosition(cycleId, new BigDecimal("2.00"), base.plus(1, ChronoUnit.HOURS));
         UUID newest = insertPosition(cycleId, new BigDecimal("3.00"), base.plus(2, ChronoUnit.HOURS));
 
-        assertThat(cyclePositionAdapter.findLatestByStrategyId(strategyId, 2))
+        assertThat(cyclePositionStore.findLatestByStrategyId(strategyId, 2))
                 .extracting(CyclePosition::id)
                 .containsExactly(newest, middle);
     }
@@ -362,15 +354,15 @@ class CyclePositionPersistenceAdapterTest extends DataJpaTestBase {
         UUID cycle1 = insertCycleChain(accountId, false);
         UUID detailed = insertPosition(cycle1, new BigDecimal("1000.00"), base);
         insertPosition(cycle1, new BigDecimal("900.00"), base.plus(1, ChronoUnit.HOURS));
-        cyclePositionInfiniteDetailAdapter.save(new CyclePositionInfiniteDetail(detailed, true));
+        cyclePositionStore.saveInfiniteDetail(new CyclePositionInfiniteDetail(detailed, true));
         // 사이클 2: 상세 2건 — 최신(false)이 선택돼야 한다
         UUID cycle2 = insertCycleChain(accountId, false);
         UUID older = insertPosition(cycle2, new BigDecimal("1000.00"), base);
         UUID newer = insertPosition(cycle2, new BigDecimal("900.00"), base.plus(1, ChronoUnit.HOURS));
-        cyclePositionInfiniteDetailAdapter.save(new CyclePositionInfiniteDetail(older, true));
-        cyclePositionInfiniteDetailAdapter.save(new CyclePositionInfiniteDetail(newer, false));
+        cyclePositionStore.saveInfiniteDetail(new CyclePositionInfiniteDetail(older, true));
+        cyclePositionStore.saveInfiniteDetail(new CyclePositionInfiniteDetail(newer, false));
 
-        var result = cyclePositionInfiniteDetailAdapter.findLatestByCycleIds(List.of(cycle1, cycle2, UUID.randomUUID()));
+        var result = cyclePositionStore.findLatestInfiniteDetailsByCycleIds(List.of(cycle1, cycle2, UUID.randomUUID()));
 
         assertThat(result).hasSize(2);
         assertThat(result.get(cycle1)).isEqualTo(new CyclePositionInfiniteDetail(detailed, true));
@@ -379,7 +371,7 @@ class CyclePositionPersistenceAdapterTest extends DataJpaTestBase {
 
     @Test
     void findLatestDetailByCycleIds_emptyCollection_returnsEmptyMap() {
-        assertThat(cyclePositionInfiniteDetailAdapter.findLatestByCycleIds(List.of())).isEmpty();
+        assertThat(cyclePositionStore.findLatestInfiniteDetailsByCycleIds(List.of())).isEmpty();
     }
 
     @Test
@@ -451,7 +443,7 @@ class CyclePositionPersistenceAdapterTest extends DataJpaTestBase {
 
     @Test
     void findByCycleIdsAndRange_returnsEmpty_whenCycleIdsIsEmpty() {
-        List<CyclePosition> result = cyclePositionAdapter.findByCycleIdsAndRange(
+        List<CyclePosition> result = cyclePositionStore.findByCycleIdsAndRange(
                 Set.of(), Instant.EPOCH, Instant.now());
 
         assertThat(result).isEmpty();
@@ -466,7 +458,7 @@ class CyclePositionPersistenceAdapterTest extends DataJpaTestBase {
         UUID excludedCycleId = insertCycleChain(accountId, false);
         insertPosition(excludedCycleId, new BigDecimal("999.00"), base);
 
-        List<CyclePosition> result = cyclePositionAdapter.findByCycleIdsAndRange(
+        List<CyclePosition> result = cyclePositionStore.findByCycleIdsAndRange(
                 Set.of(includedCycleId), base.minus(1, ChronoUnit.HOURS), base.plus(1, ChronoUnit.HOURS));
 
         assertThat(result).extracting(CyclePosition::deposit)
@@ -488,7 +480,7 @@ class CyclePositionPersistenceAdapterTest extends DataJpaTestBase {
         insertPosition(cycleId, new BigDecimal("9.00"), from.minus(1, ChronoUnit.MILLIS)); // from 직전
         insertPosition(cycleId, new BigDecimal("40.00"), to); // 상한 경계는 제외 (< to)
 
-        List<CyclePosition> result = cyclePositionAdapter.findByCycleIdsAndRange(
+        List<CyclePosition> result = cyclePositionStore.findByCycleIdsAndRange(
                 Set.of(cycleId), from, to);
 
         assertThat(result).extracting(CyclePosition::deposit)
@@ -550,9 +542,9 @@ class CyclePositionPersistenceAdapterTest extends DataJpaTestBase {
         Instant toExclusive = base.plusSeconds(60);
 
         for (int size : new int[]{1, 2, 3, 10}) {
-            assertThat(pageAll(q -> cyclePositionAdapter.findByStrategyIdWithCursor(strategyId, q), Instant.EPOCH, toExclusive, size))
+            assertThat(pageAll(q -> cyclePositionStore.findByStrategyIdWithCursor(strategyId, q), Instant.EPOCH, toExclusive, size))
                     .as("전략 size=%d", size).containsExactlyElementsOf(expected);
-            assertThat(pageAll(q -> cyclePositionAdapter.findByAccountIdWithCursor(accountId, q), Instant.EPOCH, toExclusive, size))
+            assertThat(pageAll(q -> cyclePositionStore.findByAccountIdWithCursor(accountId, q), Instant.EPOCH, toExclusive, size))
                     .as("계좌 size=%d", size).containsExactlyElementsOf(expected)
                     .doesNotContain(late, otherPos);
         }
@@ -565,7 +557,7 @@ class CyclePositionPersistenceAdapterTest extends DataJpaTestBase {
         insertPosition(cycleId, BigDecimal.TEN, base.minusSeconds(60)); // from 미만
         UUID inRange = insertPosition(cycleId, BigDecimal.TEN, base);
 
-        assertThat(pageAll(q -> cyclePositionAdapter.findByAccountIdWithCursor(accountId, q), base, base.plusSeconds(60), 1))
+        assertThat(pageAll(q -> cyclePositionStore.findByAccountIdWithCursor(accountId, q), base, base.plusSeconds(60), 1))
                 .containsExactly(inRange);
     }
 }

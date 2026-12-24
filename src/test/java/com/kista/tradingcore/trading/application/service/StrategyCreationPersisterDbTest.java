@@ -9,9 +9,7 @@ import com.kista.tradingcore.trading.application.service.kind.vr.VrKind;
 import com.kista.tradingcore.broker.adapter.out.marketdata.MarketDataClient;
 import com.kista.tradingcore.calendar.application.port.output.MarketCalendarPort;
 import com.kista.tradingcore.trading.adapter.out.persistence.DcaExecutionStore;
-import com.kista.tradingcore.trading.adapter.out.persistence.StrategyCycleStore;
 import com.kista.tradingcore.trading.adapter.out.persistence.OrderStore;
-import com.kista.tradingcore.trading.application.port.output.StrategyVrDetailPort;
 import com.kista.tradingcore.trading.domain.creation.ResolvedCreation;
 import com.kista.tradingcore.trading.domain.model.CycleRestartPolicy;
 import com.kista.tradingcore.trading.domain.creation.VrRampParams;
@@ -19,7 +17,7 @@ import com.kista.tradingcore.matching.domain.model.StrategyVrDetail;
 import com.kista.shared.kernel.StrategyTicker;
 import com.kista.shared.kernel.StrategyType;
 import com.kista.shared.support.DataJpaTestBase;
-import com.kista.tradingcore.trading.application.port.output.CyclePositionInfiniteDetailPort;
+import com.kista.tradingcore.trading.adapter.out.persistence.CyclePositionStore;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -33,6 +31,7 @@ import org.springframework.context.annotation.FilterType;
 import org.springframework.context.annotation.Import;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -46,6 +45,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -61,26 +61,23 @@ import com.kista.tradingcore.support.TradingFixtures;
 @Transactional(propagation = Propagation.NOT_SUPPORTED)
 class StrategyCreationPersisterDbTest extends DataJpaTestBase {
 
-    // persister + 실제 저장 어댑터 6종(package-private이라 클래스 리터럴 대신 이름 필터로 스캔)
+    // persister + 실제 Store 3종(생성자가 package-private이라 이름 필터로 스캔)
     @TestConfiguration
     @Import({StrategyCreationPersister.class, StrategyKinds.class, InfiniteKind.class, VrKind.class, PrivacyKind.class, DcaKind.class})
     @ComponentScan(basePackages = "com.kista.tradingcore.trading.adapter.out.persistence", useDefaultFilters = false,
             includeFilters = @ComponentScan.Filter(type = FilterType.REGEX, pattern = {
-                    ".*\\.StrategyPersistenceAdapter", ".*\\.StrategyVersionPersistenceAdapter",
-                    ".*\\.StrategyInfiniteDetailPersistenceAdapter", ".*\\.StrategyCycleStore",
-                    ".*\\.CyclePositionPersistenceAdapter", ".*\\.StrategyDcaDetailPersistenceAdapter"}))
+                    ".*\\.StrategyStore", ".*\\.StrategyCycleStore", ".*\\.CyclePositionStore"}))
     static class PersisterTestConfig {
     }
 
     @Autowired StrategyCreationPersister persister;
     @Autowired JdbcTemplate jdbcTemplate;
-    @MockitoBean CyclePositionInfiniteDetailPort cyclePositionInfiniteDetailPort; // 마지막 저장 단계 — 실패 주입 지점
+    @MockitoSpyBean CyclePositionStore cyclePositionStore; // 마지막 저장 단계 — 실패 주입 지점
     @MockitoBean VrStrategyDetailService vrStrategyDetailService; // INFINITE 경로에선 미호출
     // 종류 핸들러의 주문 계획 입력용 의존 — 저장 경로에선 미호출
     @MockitoBean OrderStore orderStore;
     @MockitoBean MarketDataClient marketDataClient;
     @MockitoBean MarketCalendarPort marketCalendarPort;
-    @MockitoBean StrategyVrDetailPort strategyVrDetailPort;
     // DCA 상세 조회용 의존 — 저장 경로에선 미호출
     @MockitoBean DcaExecutionStore dcaExecutionStore;
     @MockitoBean DcaSummaryAssembler dcaSummaryAssembler;
@@ -102,7 +99,7 @@ class StrategyCreationPersisterDbTest extends DataJpaTestBase {
 
     @Test
     void persist_rollsBackAllRows_whenLastStepFails() {
-        doThrow(new IllegalStateException("주입된 실패")).when(cyclePositionInfiniteDetailPort).save(any());
+        doThrow(new IllegalStateException("주입된 실패")).when(cyclePositionStore).saveInfiniteDetail(any());
 
         assertThatThrownBy(this::persistInfinite).isInstanceOf(IllegalStateException.class);
 
@@ -146,7 +143,7 @@ class StrategyCreationPersisterDbTest extends DataJpaTestBase {
         assertThat(jdbcTemplate.queryForObject(
                 "SELECT division_count FROM trading.strategy_infinite_version iv JOIN trading.strategy_version sv ON sv.id = iv.strategy_version_id JOIN trading.strategy s ON s.id = sv.strategy_id WHERE s.account_id = ?",
                 Integer.class, accountId)).isEqualTo(20);
-        verify(cyclePositionInfiniteDetailPort).save(argThat(d -> !d.isReverseMode()));
+        verify(cyclePositionStore).saveInfiniteDetail(argThat(d -> !d.isReverseMode()));
         verifyNoInteractions(vrStrategyDetailService);
     }
 
@@ -164,7 +161,7 @@ class StrategyCreationPersisterDbTest extends DataJpaTestBase {
 
         verify(vrStrategyDetailService).saveVersionDetail(any(), eq(2), eq(new BigDecimal("15.00")), eq(250), eq(ramp));
         verify(vrStrategyDetailService).saveInitialCycleDetail(any(), eq(new BigDecimal("2500")), eq(vrDetail));
-        verifyNoInteractions(cyclePositionInfiniteDetailPort);
+        verify(cyclePositionStore, never()).saveInfiniteDetail(any());
         assertThat(countRows("trading.strategy_infinite_version", "strategy_version_id")).isZero();
         assertThat(countRows("trading.strategy_dca_rule", "strategy_version_id")).isZero();
     }
@@ -178,7 +175,8 @@ class StrategyCreationPersisterDbTest extends DataJpaTestBase {
         assertThat(countStrategyRows()).isEqualTo(1);
         assertThat(countRows("trading.strategy_infinite_version", "strategy_version_id")).isZero();
         assertThat(countRows("trading.strategy_dca_rule", "strategy_version_id")).isZero();
-        verifyNoInteractions(cyclePositionInfiniteDetailPort, vrStrategyDetailService);
+        verify(cyclePositionStore, never()).saveInfiniteDetail(any());
+        verifyNoInteractions(vrStrategyDetailService);
     }
 
     @Test
@@ -265,7 +263,7 @@ class StrategyCreationPersisterDbTest extends DataJpaTestBase {
                 strategy_cycle {end_amount=null, end_date=null, open_amount=1252.50, start_amount=1252.50, start_date=2026-12-14}
                 cycle_position {avg_price=20.50, closing_price=25.25, deposit=1000.00, holdings=10.00000000}
                 """);
-        verify(cyclePositionInfiniteDetailPort).save(argThat(d -> !d.isReverseMode()));
+        verify(cyclePositionStore).saveInfiniteDetail(argThat(d -> !d.isReverseMode()));
     }
 
     @Test

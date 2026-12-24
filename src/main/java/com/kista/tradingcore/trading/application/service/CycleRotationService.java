@@ -1,5 +1,7 @@
 package com.kista.tradingcore.trading.application.service;
 
+import com.kista.tradingcore.trading.adapter.out.persistence.CyclePositionStore;
+import com.kista.tradingcore.trading.adapter.out.persistence.StrategyStore;
 import com.kista.tradingcore.trading.application.event.CycleCompletedEvent;
 import com.kista.tradingcore.trading.application.event.CycleRotationFailedEvent;
 import com.kista.tradingcore.trading.application.event.NewCycleStartedEvent;
@@ -14,7 +16,6 @@ import com.kista.tradingcore.trading.domain.model.StrategyInfiniteDetail;
 import com.kista.tradingcore.trading.domain.model.StrategyStatus;
 import com.kista.tradingcore.trading.domain.model.StrategyVersion;
 import com.kista.tradingcore.trading.domain.model.TradingUserProfile;
-import com.kista.tradingcore.trading.application.port.output.*;
 import com.kista.tradingcore.matching.domain.strategy.CycleOrderStrategies;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -34,13 +35,11 @@ import com.kista.shared.kernel.StrategyDefaults;
 @Slf4j
 class CycleRotationService {
 
-    private final StrategyPort strategyPort;                   // 시스템 자동 일시중지(사이클 재등록 실패)에도 사용
-    private final StrategyVersionPort strategyVersionPort;     // 활성 전략 버전 조회/종료
-    private final StrategyInfiniteDetailPort strategyInfiniteDetailPort;
-    private final CyclePositionPort cyclePositionPort;         // 다음 시드 계산용 최신 포지션(원장) 조회 (읽기 전용)
-    private final CycleSnapshotCreator cycleSnapshotCreator;   // StrategyCycle + CyclePosition 원자적 저장
-    private final ApplicationEventPublisher eventPublisher;    // 새 사이클 시작 이벤트 발행 (재등록 완료) + 관리자 알림 이벤트 (잔고 부족·오류)
-    private final CycleOrderStrategies cycleStrategies;        // 전략 타입별 최소금액 정책
+    private final StrategyStore strategyStore;               // 활성 버전·분할 수 조회, 시스템 자동 일시중지(사이클 재등록 실패)
+    private final CyclePositionStore cyclePositionStore;     // 다음 시드 계산용 최신 포지션(원장) 조회 (읽기 전용)
+    private final CycleSnapshotCreator cycleSnapshotCreator; // StrategyCycle + CyclePosition 원자적 저장
+    private final ApplicationEventPublisher eventPublisher;  // 새 사이클 시작 이벤트 발행 (재등록 완료) + 관리자 알림 이벤트 (잔고 부족·오류)
+    private final CycleOrderStrategies cycleStrategies;      // 전략 타입별 최소금액 정책
 
     void rotate(Strategy strategy, StrategyCycle currentCycle, TradingAccount account, TradingUserProfile userProfile,
                 BigDecimal price, PrivacyTradeBase privacyTradeBase) {
@@ -55,7 +54,7 @@ class CycleRotationService {
 
             if (!strategy.cycleRestart().autoStart()) {
                 // 자동 시작 꺼짐 → 전략 PAUSED (연속 없음)
-                strategyPort.updateStatusUnlessArchived(strategy.id(), StrategyStatus.PAUSED);
+                strategyStore.updateStatusUnlessArchived(strategy.id(), StrategyStatus.PAUSED);
                 pausedByPolicy = true;
                 log.info("[strategyId={}] 사이클 종료 (자동 시작 꺼짐) → PAUSED", strategy.id());
                 return;
@@ -70,7 +69,7 @@ class CycleRotationService {
             // 관리자 알림은 최소금액 미달과 같은 이벤트, 사용자에게는 자동 일시정지 알림
             boolean belowOneShare = price != null ? targetSeed.compareTo(price) < 0 : targetSeed.signum() <= 0;
             if (belowOneShare) {
-                strategyPort.updateStatusUnlessArchived(strategy.id(), StrategyStatus.PAUSED);
+                strategyStore.updateStatusUnlessArchived(strategy.id(), StrategyStatus.PAUSED);
                 pausedByPolicy = true;
                 log.warn("[strategyId={}] 원장 1주 미만({} < {}) — 새 사이클 없이 PAUSED", strategy.id(), targetSeed, price);
                 eventPublisher.publishEvent(InsufficientBalanceEvent.adminSeedShortage(account.id(), account.nickname(), targetSeed, strategy.ticker()));
@@ -83,14 +82,14 @@ class CycleRotationService {
             // 정보성 알림만 발행한다(예전엔 여기서 재등록을 취소했으나, 그러면 새 사이클 없이 종료 사이클만 남는
             // "좀비 사이클" 상태가 되어 BatchContextFactory가 매 배치마다 오류 알림을 반복 발행했다) — 재시작 정책대로
             // 그대로 등록해 축소된 시드로라도 매매가 이어지게 하고, 부족 여부는 알림으로만 알린다
-            int divisionCount = strategyInfiniteDetailPort.findActiveByStrategyId(strategy.id())
+            int divisionCount = strategyStore.findActiveInfiniteDetail(strategy.id())
                     .map(StrategyInfiniteDetail::divisionCount)
                     .orElse(StrategyDefaults.DEFAULT_DIVISION_COUNT);
             minRequired = cycleStrategies.of(strategy.type()).minRequiredDeposit(
                     price, privacyTradeBase == null ? null : privacyTradeBase.toPlan(), divisionCount);
 
             // 새 StrategyCycle + 시작 스냅샷 원자적 생성 (시드 결정 방식 stamp)
-            StrategyVersion activeVersion = strategyVersionPort.findActiveByStrategyId(strategy.id())
+            StrategyVersion activeVersion = strategyStore.findActiveVersion(strategy.id())
                     .orElseThrow(() -> new NoSuchElementException("활성 전략 버전이 없습니다: " + strategy.id()));
             cycleSnapshotCreator.createCycleAndSnapshot(strategy.id(), activeVersion.id(), targetSeed, price);
         } catch (RuntimeException e) {
@@ -102,7 +101,7 @@ class CycleRotationService {
             // (생성 성공 뒤 알림(최소금액 미달·새 사이클 시작)은 이 try 밖 — 리스너 예외로 건강한 전략이 PAUSED되지 않도록)
             log.error("[strategyId={}] 사이클 재등록 실패 → PAUSED 시도 (좀비 사이클 방지)", strategy.id(), e);
             try {
-                strategyPort.updateStatusUnlessArchived(strategy.id(), StrategyStatus.PAUSED);
+                strategyStore.updateStatusUnlessArchived(strategy.id(), StrategyStatus.PAUSED);
             } catch (RuntimeException pauseFailure) {
                 e.addSuppressed(pauseFailure); // PAUSE마저 실패해도 원래 원인을 잃지 않는다 — 좀비는 BatchContextFactory가 보고
                 throw e;
@@ -128,7 +127,7 @@ class CycleRotationService {
 
     // 마지막 CyclePosition의 deposit = 다음 시드의 내부 원장 기준
     private BigDecimal calcLastPositionDeposit(Strategy strategy, StrategyCycle currentCycle) {
-        return cyclePositionPort.findLatestOneByStrategyId(strategy.id())
+        return cyclePositionStore.findLatestOneByStrategyId(strategy.id())
                 .map(CyclePosition::deposit)
                 .orElse(currentCycle.startAmount()); // fallback: 현재 사이클 시드
     }

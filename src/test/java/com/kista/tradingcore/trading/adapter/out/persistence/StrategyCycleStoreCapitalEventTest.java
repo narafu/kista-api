@@ -26,7 +26,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 class StrategyCycleStoreCapitalEventTest extends DataJpaTestBase {
 
     @Autowired JdbcTemplate jdbcTemplate;
-    @Autowired StrategyCycleStore store;
+    @Autowired StrategyCycleStore strategyCycleStore;
 
     private UUID cycleId;
     private UUID positionId;
@@ -65,10 +65,10 @@ class StrategyCycleStoreCapitalEventTest extends DataJpaTestBase {
         Instant early = Instant.now().truncatedTo(ChronoUnit.MILLIS).minus(2, ChronoUnit.HOURS);
         Instant late = early.plus(1, ChronoUnit.HOURS);
         // 늦은 것을 먼저 저장해 정렬이 insert 순서가 아님을 검증
-        store.saveCapitalEvent(event(Kind.WITHDRAW, "-50.00", "-2.00000000", "-80.00", late));
-        store.saveCapitalEvent(event(Kind.INJECT, "100.00", "0.00000000", "100.00", early));
+        strategyCycleStore.saveCapitalEvent(event(Kind.WITHDRAW, "-50.00", "-2.00000000", "-80.00", late));
+        strategyCycleStore.saveCapitalEvent(event(Kind.INJECT, "100.00", "0.00000000", "100.00", early));
 
-        List<CycleCapitalEvent> result = store.findCapitalEvents(Set.of(cycleId));
+        List<CycleCapitalEvent> result = strategyCycleStore.findCapitalEvents(Set.of(cycleId));
 
         assertThat(result).hasSize(2);
         assertThat(result.get(0).id()).isNotNull();
@@ -86,6 +86,6 @@ class StrategyCycleStoreCapitalEventTest extends DataJpaTestBase {
 
     @Test
     void findByCycleIds_emptyInput_returnsEmpty() {
-        assertThat(store.findCapitalEvents(Set.of())).isEmpty();
+        assertThat(strategyCycleStore.findCapitalEvents(Set.of())).isEmpty();
     }
 }

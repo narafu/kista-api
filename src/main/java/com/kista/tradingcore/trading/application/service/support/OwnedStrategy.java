@@ -3,7 +3,7 @@ package com.kista.tradingcore.trading.application.service.support;
 import com.kista.shared.kernel.Currency;
 import com.kista.tradingcore.account.application.port.output.AccountPort;
 import com.kista.tradingcore.account.domain.model.Account;
-import com.kista.tradingcore.trading.application.port.output.StrategyPort;
+import com.kista.tradingcore.trading.adapter.out.persistence.StrategyStore;
 import com.kista.tradingcore.trading.domain.model.Strategy;
 
 import java.util.UUID;
@@ -12,8 +12,8 @@ import java.util.UUID;
 public record OwnedStrategy(Strategy strategy, Account account) {
 
     // 전략 조회 → 계좌 소유권 검증(불일치 시 SecurityException)
-    public static OwnedStrategy load(StrategyPort strategyPort, AccountPort accountPort, UUID strategyId, UUID requesterId) {
-        Strategy strategy = strategyPort.findByIdOrThrow(strategyId);
+    public static OwnedStrategy load(StrategyStore strategyStore, AccountPort accountPort, UUID strategyId, UUID requesterId) {
+        Strategy strategy = strategyStore.findByIdOrThrow(strategyId);
         return new OwnedStrategy(strategy, accountPort.requireOwnedAccount(strategy.accountId(), requesterId));
     }
 

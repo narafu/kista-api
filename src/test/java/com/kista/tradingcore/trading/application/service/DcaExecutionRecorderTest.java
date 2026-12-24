@@ -9,7 +9,7 @@ import com.kista.tradingcore.support.TradingFixtures;
 import com.kista.tradingcore.trading.application.event.DcaRoundSkippedEvent;
 import com.kista.tradingcore.trading.application.event.TradingErrorEvent;
 import com.kista.tradingcore.trading.adapter.out.persistence.DcaExecutionStore;
-import com.kista.tradingcore.trading.application.port.output.StrategyDcaDetailPort;
+import com.kista.tradingcore.trading.adapter.out.persistence.StrategyStore;
 import com.kista.tradingcore.trading.domain.model.BatchContext;
 import com.kista.tradingcore.trading.domain.model.Order;
 import com.kista.tradingcore.trading.domain.model.OrderStatus;
@@ -45,8 +45,8 @@ class DcaExecutionRecorderTest {
 
     DcaExecutionStore store = mock(DcaExecutionStore.class);
     ApplicationEventPublisher publisher = mock(ApplicationEventPublisher.class);
-    StrategyDcaDetailPort dcaDetailPort = mock(StrategyDcaDetailPort.class);
-    DcaExecutionRecorder recorder = new DcaExecutionRecorder(store, publisher, dcaDetailPort);
+    StrategyStore strategyStore = mock(StrategyStore.class);
+    DcaExecutionRecorder recorder = new DcaExecutionRecorder(store, publisher, strategyStore);
     BatchContext ctx;
 
     @BeforeEach
@@ -64,7 +64,7 @@ class DcaExecutionRecorderTest {
                 .startDate(LocalDate.of(2026, 10, 1))
                 .build();
         ctx = new BatchContext(strategy, cycle, account, TradingFixtures.tradingUserProfile(account.userId()));
-        when(dcaDetailPort.findActiveByStrategyId(any())).thenReturn(Optional.of(
+        when(strategyStore.findActiveDcaConfig(any())).thenReturn(Optional.of(
                 TradingFixtures.dcaConfig(
                         TradingFixtures.stockDcaRule(OTHER, OrderDirection.BUY, "300", OrderType.MOC),
                         TradingFixtures.stockDcaRule(KEY, OrderDirection.SELL, "300", OrderType.MOC))));

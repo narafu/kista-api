@@ -44,7 +44,7 @@ private SomeService someService;
 ## @SpringBootTest / @DataJpaTest 패턴
 
 ### 타 패키지 FK 삽입 (JpaRepository package-private 우회)
-서비스별 스키마가 분리돼 있다 — `accounts`는 trading 스키마라 root `users`를 참조하는 FK가 없다. tradingcore 테스트는 users 삽입 없이 accounts만 넣는다 (`CyclePositionPersistenceAdapterTest` 참고). 테스트 지원 클래스는 `src/test/java/com/kista/shared/support`(`DataJpaTestBase`/`WebMvcTestSupport`)와 `src/test/java/com/kista/tradingcore/support`(`TradingFixtures`). `api` 밖 테스트는 `com.kista.KistaTestApplication`을 상향 탐색으로 찾아 `@ContextConfiguration`이 필요 없다. trading 테이블 SQL은 `trading.`로 스키마를 한정한다.
+서비스별 스키마가 분리돼 있다 — `accounts`는 trading 스키마라 root `users`를 참조하는 FK가 없다. tradingcore 테스트는 users 삽입 없이 accounts만 넣는다 (`CyclePositionStoreTest` 참고). 테스트 지원 클래스는 `src/test/java/com/kista/shared/support`(`DataJpaTestBase`/`WebMvcTestSupport`)와 `src/test/java/com/kista/tradingcore/support`(`TradingFixtures`). `api` 밖 테스트는 `com.kista.KistaTestApplication`을 상향 탐색으로 찾아 `@ContextConfiguration`이 필요 없다. trading 테이블 SQL은 `trading.`로 스키마를 한정한다.
 ```java
 @Autowired JdbcTemplate jdbcTemplate;
 
@@ -56,12 +56,12 @@ jdbcTemplate.update(
 
 ## Mockito 주의사항
 
-### interface default 메서드 stub
+### mock이 덮는 위임 메서드 stub
 ```java
-// findByIdOrThrow는 default 메서드 → findById stub 무효
+// mock의 findByIdOrThrow는 findById를 부르지 않음 → findById stub 무효
 // 반드시 직접 stub:
-when(strategyPort.findByIdOrThrow(id)).thenReturn(strategy);
-// NOT: when(strategyPort.findById(id)).thenReturn(Optional.of(strategy));
+when(strategyStore.findByIdOrThrow(id)).thenReturn(strategy);
+// NOT: when(strategyStore.findById(id)).thenReturn(Optional.of(strategy));
 ```
 
 ### static 필드 선언 순서

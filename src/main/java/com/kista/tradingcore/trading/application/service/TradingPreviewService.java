@@ -23,10 +23,10 @@ import com.kista.tradingcore.trading.domain.model.Strategy;
 import com.kista.tradingcore.trading.domain.model.StrategyCycle;
 import com.kista.tradingcore.account.application.port.output.AccountPort;
 import com.kista.tradingcore.calendar.application.port.output.MarketCalendarPort;
-import com.kista.tradingcore.trading.application.port.output.CyclePositionPort;
+import com.kista.tradingcore.trading.adapter.out.persistence.CyclePositionStore;
 import com.kista.tradingcore.trading.adapter.out.persistence.OrderStore;
 import com.kista.tradingcore.trading.adapter.out.persistence.StrategyCycleStore;
-import com.kista.tradingcore.trading.application.port.output.StrategyPort;
+import com.kista.tradingcore.trading.adapter.out.persistence.StrategyStore;
 import com.kista.tradingcore.trading.application.service.support.OwnedStrategy;
 import com.kista.tradingcore.matching.domain.strategy.CycleOrderStrategies;
 import com.kista.tradingcore.matching.domain.strategy.CycleOrderStrategy;
@@ -54,10 +54,10 @@ import com.kista.shared.kernel.StrategyTicker;
 class TradingPreviewService {
 
     private final AccountPort accountPort;
-    private final StrategyPort strategyPort;
+    private final StrategyStore strategyStore;
     private final StrategyCycleStore strategyCycleStore;
     private final OrderStore orderStore;
-    private final CyclePositionPort cyclePositionPort; // 원장 잔여 계산용 최신 포지션 일괄 조회
+    private final CyclePositionStore cyclePositionStore; // 원장 잔여 계산용 최신 포지션 일괄 조회
     private final StrategyOrderPlanBuilder planBuilder;
     private final CycleOrderStrategies cycleOrderStrategies; // 기존 주문과 구성이 다른지 판정 — 배치와 같은 기준
     private final StrategyLedgerBudget ledgerBudget; // 배치와 같은 전략 원장 상한 판정
@@ -72,7 +72,7 @@ class TradingPreviewService {
     // 내부적으로 previewBatch()에 위임한다 — 단건과 배치를 별도 코드 경로로 유지할 이유가 없다.
     @Transactional(readOnly = true)
     NextOrdersPreview preview(UUID strategyId, UUID requesterId) {
-        OwnedStrategy owned = OwnedStrategy.load(strategyPort, accountPort, strategyId, requesterId);
+        OwnedStrategy owned = OwnedStrategy.load(strategyStore, accountPort, strategyId, requesterId);
         Strategy strategy = owned.strategy();
         Account account = owned.account();
         // 계산 실패로 생략된 전략은 404(사이클 없음)로 오인되지 않도록 원래 예외를 그대로 전파
@@ -115,7 +115,7 @@ class TradingPreviewService {
         // 탐색 범위 안에 개장일이 없으면(연도 캘린더 미적재) 계획 계산·브로커 호출 없이 전 전략을 MARKET_CLOSED로 skip
         boolean noOpenDate = openDate.isEmpty();
         LocalDate today = openDate.orElse(sessionDate); // 이하 미리보기 기준 거래일 — 당일 주문·PLANNED 합계·계획 계산 모두 이 날짜
-        List<Strategy> strategies = strategyPort.findByAccountId(accountId).stream().filter(s -> !s.isArchived()).toList(); // 보관 전략은 미리보기 제외
+        List<Strategy> strategies = strategyStore.findByAccountId(accountId).stream().filter(s -> !s.isArchived()).toList(); // 보관 전략은 미리보기 제외
 
         // 전략 목록의 현재 사이클을 1회 배치 조회 (전략마다 개별 조회하던 것을 축소)
         List<UUID> strategyIds = strategies.stream().map(Strategy::id).toList();
@@ -130,7 +130,7 @@ class TradingPreviewService {
         List<UUID> cycleIds = cyclesByStrategyId.values().stream().map(StrategyCycle::id).toList();
         Map<UUID, List<Order>> ordersByCycleId = orderStore.findPlannedOrPlacedByCycleIdsAndDate(cycleIds, today);
         // 원장 잔여 계산용 최신 포지션도 1회 배치 조회 (전략마다 findLatestOne 하던 것을 축소)
-        Map<UUID, CyclePosition> latestPositions = cyclePositionPort.findLatestByCycleIds(cycleIds);
+        Map<UUID, CyclePosition> latestPositions = cyclePositionStore.findLatestByCycleIds(cycleIds);
         Map<UUID, List<Order>> todayOrdersByStrategyId = new LinkedHashMap<>();
         cyclesByStrategyId.forEach((strategyId, cycle) -> todayOrdersByStrategyId.put(strategyId,
                 ordersByCycleId.getOrDefault(cycle.id(), List.of())));

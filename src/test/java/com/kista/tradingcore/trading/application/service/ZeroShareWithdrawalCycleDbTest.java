@@ -1,5 +1,7 @@
 package com.kista.tradingcore.trading.application.service;
 
+import com.kista.tradingcore.trading.adapter.out.persistence.CyclePositionStore;
+import com.kista.tradingcore.trading.adapter.out.persistence.StrategyStore;
 import com.kista.tradingcore.trading.adapter.out.persistence.StrategyCycleStore;
 import com.kista.tradingcore.trading.adapter.out.persistence.TradingBatchRunStore;
 import com.kista.tradingcore.trading.adapter.out.persistence.OrderStore;
@@ -14,7 +16,6 @@ import com.kista.tradingcore.matching.domain.strategy.CycleOrderStrategies;
 import com.kista.tradingcore.matching.domain.strategy.InfiniteCycleOrderStrategy;
 import com.kista.tradingcore.matching.domain.strategy.PrivacyCycleOrderStrategy;
 import com.kista.tradingcore.support.TradingFixtures;
-import com.kista.tradingcore.trading.application.port.output.*;
 import com.kista.tradingcore.trading.domain.model.BatchContext;
 import com.kista.tradingcore.trading.domain.model.CyclePosition;
 import com.kista.tradingcore.trading.domain.model.CyclePositionInfiniteDetail;
@@ -65,8 +66,8 @@ class ZeroShareWithdrawalCycleDbTest extends DataJpaTestBase {
     @org.springframework.boot.test.context.TestConfiguration
     @ComponentScan(basePackages = "com.kista.tradingcore.trading.adapter.out.persistence", useDefaultFilters = false,
             includeFilters = @ComponentScan.Filter(type = FilterType.REGEX, pattern = {
-                    ".*\\.CyclePositionPersistenceAdapter", ".*\\.CyclePositionInfiniteDetailPersistenceAdapter",
-                    ".*\\.TradingBatchRunStore", ".*\\.StrategyPersistenceAdapter",
+                    ".*\\.CyclePositionStore",
+                    ".*\\.TradingBatchRunStore", ".*\\.StrategyStore",
                     ".*\\.StrategyCycleStore"}))
     static class AdaptersConfig {
     }
@@ -77,11 +78,10 @@ class ZeroShareWithdrawalCycleDbTest extends DataJpaTestBase {
 
     @Autowired JdbcTemplate jdbcTemplate;
     @Autowired PlatformTransactionManager txManager;
-    @Autowired CyclePositionPort cyclePositionPort;
-    @Autowired CyclePositionInfiniteDetailPort detailPort;
+    @Autowired CyclePositionStore cyclePositionStore;
     @Autowired TradingBatchRunStore batchRunStore;
     @Autowired StrategyCycleStore strategyCycleStore;
-    @Autowired StrategyPort strategyPort;
+    @Autowired StrategyStore strategyStore;
 
     private final UUID userId = UUID.randomUUID();
     private final UUID accountId = UUID.randomUUID();
@@ -108,7 +108,7 @@ class ZeroShareWithdrawalCycleDbTest extends DataJpaTestBase {
         new TransactionTemplate(txManager).executeWithoutResult(s ->
                 ledgerService().withdraw(strategyId, userId, new WithdrawCapitalCommand(null, 10), null));
 
-        CyclePosition afterWithdraw = cyclePositionPort.findLatestOne(cycleId).orElseThrow();
+        CyclePosition afterWithdraw = cyclePositionStore.findLatestOne(cycleId).orElseThrow();
         assertThat(afterWithdraw.id()).isEqualTo(firstPositionId); // append가 아니라 제자리 갱신
         assertThat(afterWithdraw.holdings()).isEqualByComparingTo("0");
         assertThat(afterWithdraw.avgPrice()).isNull();
@@ -159,7 +159,7 @@ class ZeroShareWithdrawalCycleDbTest extends DataJpaTestBase {
                 "INSERT INTO trading.cycle_position (id, strategy_cycle_id, deposit, closing_price, avg_price, holdings, created_at) VALUES (?, ?, ?, ?, ?, ?, now() - interval '5 days')",
                 firstPositionId, cycleId, new BigDecimal("500.00"), PRICE, new BigDecimal("45.00"), new BigDecimal("10"));
         if (type == StrategyType.INFINITE) {
-            detailPort.save(new CyclePositionInfiniteDetail(firstPositionId, true));
+            cyclePositionStore.saveInfiniteDetail(new CyclePositionInfiniteDetail(firstPositionId, true));
         }
     }
 
@@ -172,16 +172,16 @@ class ZeroShareWithdrawalCycleDbTest extends DataJpaTestBase {
         AccountPort accountPort = mock(AccountPort.class);
         when(accountPort.requireOwnedAccount(accountId, userId)).thenReturn(TradingFixtures.stockAccount(accountId, userId));
         OrderStore orderStore = mock(OrderStore.class);
-        return new CapitalLedgerService(strategyPort, accountPort, strategyCycleStore, cyclePositionPort, orderStore, batchRunStore,
-                new StrategyLedgerBudget(cyclePositionPort, orderStore, batchRunStore, strategies()),
+        return new CapitalLedgerService(strategyStore, accountPort, strategyCycleStore, cyclePositionStore, orderStore, batchRunStore,
+                new StrategyLedgerBudget(cyclePositionStore, orderStore, batchRunStore, strategies()),
                 mock(MarketCalendarPort.class), FixedClockTestConfig.FIXED, mock(ApplicationEventPublisher.class),
-                TestCycleOrderComputers.kinds(cyclePositionPort, detailPort, mock(StrategyInfiniteDetailPort.class),
-                        mock(StrategyCycleStore.class), mock(StrategyVrDetailPort.class), orderStore, mock(MarketDataClient.class),
+                TestCycleOrderComputers.kinds(cyclePositionStore, mock(StrategyStore.class),
+                        mock(StrategyCycleStore.class), orderStore, mock(MarketDataClient.class),
                         mock(MarketCalendarPort.class)));
     }
 
     private CyclePositionPersistor persistor(CycleRotationService rotation) {
-        return new CyclePositionPersistor(cyclePositionPort, detailPort, mock(StrategyInfiniteDetailPort.class),
+        return new CyclePositionPersistor(cyclePositionStore, mock(StrategyStore.class),
                 strategyCycleStore, rotation, mock(VrCycleRolloverService.class), batchRunStore,
                 new TransactionTemplate(txManager));
     }
@@ -203,7 +203,7 @@ class ZeroShareWithdrawalCycleDbTest extends DataJpaTestBase {
     }
 
     private boolean latestReverseMode() {
-        return detailPort.findLatestByCycleId(cycleId, 1).getFirst().isReverseMode();
+        return cyclePositionStore.findLatestInfiniteDetails(cycleId, 1).getFirst().isReverseMode();
     }
 
     private boolean cycleEnded() {
@@ -246,7 +246,7 @@ class ZeroShareWithdrawalCycleDbTest extends DataJpaTestBase {
 
         assertThat(dumpStoredRows()).isEqualTo(before);
         assertThat(latestReverseMode()).isTrue();
-        assertThat(cyclePositionPort.findLatestOne(cycleId).orElseThrow().holdings()).isEqualByComparingTo("10");
+        assertThat(cyclePositionStore.findLatestOne(cycleId).orElseThrow().holdings()).isEqualByComparingTo("10");
     }
 
     private static final String EXPECTED_AFTER_ZERO_SHARE_WITHDRAWAL = """

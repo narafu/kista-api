@@ -1,5 +1,7 @@
 package com.kista.tradingcore.trading.application.service;
 
+import com.kista.tradingcore.trading.adapter.out.persistence.CyclePositionStore;
+import com.kista.tradingcore.trading.adapter.out.persistence.StrategyStore;
 import com.kista.tradingcore.trading.domain.model.TradingAccount;
 import com.kista.tradingcore.trading.domain.model.CyclePosition;
 import com.kista.tradingcore.trading.domain.model.Strategy;
@@ -8,7 +10,6 @@ import com.kista.tradingcore.trading.domain.model.StrategyCycle;
 import com.kista.tradingcore.trading.domain.model.StrategyInfiniteDetail;
 import com.kista.tradingcore.trading.domain.model.StrategyVersion;
 import com.kista.tradingcore.trading.domain.model.TradingUserProfile;
-import com.kista.tradingcore.trading.application.port.output.*;
 import com.kista.tradingcore.trading.domain.creation.*;
 import com.kista.tradingcore.matching.domain.strategy.*;
 import com.kista.tradingcore.trading.application.event.CycleCompletedEvent;
@@ -46,10 +47,8 @@ import com.kista.tradingcore.trading.domain.model.StrategyStatus;
 @ExtendWith(MockitoExtension.class)
 @DisplayName("CycleRotationService 단위 테스트")
 class CycleRotationServiceTest {
-    @Mock StrategyPort strategyPort;
-    @Mock StrategyVersionPort strategyVersionPort;
-    @Mock StrategyInfiniteDetailPort strategyInfiniteDetailPort;
-    @Mock CyclePositionPort cyclePositionPort;           // 재투자 시드 계산용 최신 포지션 조회 (읽기 전용)
+    @Mock StrategyStore strategyStore;
+    @Mock CyclePositionStore cyclePositionStore;           // 재투자 시드 계산용 최신 포지션 조회 (읽기 전용)
     @Mock CycleSnapshotCreator cycleSnapshotCreator;    // StrategyCycle + CyclePosition 원자적 저장
     @Mock ApplicationEventPublisher eventPublisher;
     @Mock InfiniteStrategy infiniteStrategy;
@@ -70,11 +69,11 @@ class CycleRotationServiceTest {
         CycleOrderStrategies cycleStrategies = new CycleOrderStrategies(List.of(
                 new InfiniteCycleOrderStrategy(infiniteStrategy, reverseStrategy),
                 new PrivacyCycleOrderStrategy(privacyStrategy)));
-        service = new CycleRotationService(strategyPort, strategyVersionPort, strategyInfiniteDetailPort,
-                cyclePositionPort, cycleSnapshotCreator, eventPublisher, cycleStrategies);
-        lenient().when(strategyVersionPort.findActiveByStrategyId(any()))
+        service = new CycleRotationService(strategyStore,
+                cyclePositionStore, cycleSnapshotCreator, eventPublisher, cycleStrategies);
+        lenient().when(strategyStore.findActiveVersion(any()))
                 .thenReturn(Optional.of(new StrategyVersion(STRATEGY_VERSION_ID, null, 1, null)));
-        lenient().when(strategyInfiniteDetailPort.findActiveByStrategyId(any()))
+        lenient().when(strategyStore.findActiveInfiniteDetail(any()))
                 .thenReturn(Optional.of(new StrategyInfiniteDetail(STRATEGY_VERSION_ID, 20)));
     }
 
@@ -94,7 +93,7 @@ class CycleRotationServiceTest {
 
 
     private void stubLedger(Strategy strategy, StrategyCycle current, String ledger) {
-        when(cyclePositionPort.findLatestOneByStrategyId(strategy.id())).thenReturn(Optional.of(
+        when(cyclePositionStore.findLatestOneByStrategyId(strategy.id())).thenReturn(Optional.of(
                 aCyclePosition()
                         .strategyCycleId(current.id())
                         .deposit(new BigDecimal(ledger))
@@ -162,7 +161,7 @@ class CycleRotationServiceTest {
         service.rotate(strategy, current, ACCOUNT, USER, PRICE, null);
 
         verify(cycleSnapshotCreator).createCycleAndSnapshot(strategy.id(), STRATEGY_VERSION_ID, new BigDecimal("1200"), PRICE);
-        verify(strategyPort, never()).updateStatusUnlessArchived(any(), any());
+        verify(strategyStore, never()).updateStatusUnlessArchived(any(), any());
     }
 
     @Test
@@ -187,7 +186,7 @@ class CycleRotationServiceTest {
     void maintain_noPosition_usesStartAmount() {
         Strategy strategy = strategy(TradingFixtures.REINVEST_NONE);
         StrategyCycle current = currentCycle(strategy.id(), new BigDecimal("1000.00"));
-        when(cyclePositionPort.findLatestOneByStrategyId(strategy.id())).thenReturn(Optional.empty());
+        when(cyclePositionStore.findLatestOneByStrategyId(strategy.id())).thenReturn(Optional.empty());
 
         service.rotate(strategy, current, ACCOUNT, USER, PRICE, null);
 
@@ -215,7 +214,7 @@ class CycleRotationServiceTest {
 
         service.rotate(strategy, current, ACCOUNT, USER, PRICE, null);
 
-        verify(strategyPort).updateStatusUnlessArchived(strategy.id(), StrategyStatus.PAUSED);
+        verify(strategyStore).updateStatusUnlessArchived(strategy.id(), StrategyStatus.PAUSED);
         verify(cycleSnapshotCreator, never()).createCycleAndSnapshot(any(), any(), any(), any());
         verify(eventPublisher).publishEvent(any(InsufficientBalanceEvent.class));
     }
@@ -229,7 +228,7 @@ class CycleRotationServiceTest {
 
         service.rotate(strategy, current, ACCOUNT, USER, new BigDecimal("60"), null);
 
-        verify(strategyPort).updateStatusUnlessArchived(strategy.id(), StrategyStatus.PAUSED);
+        verify(strategyStore).updateStatusUnlessArchived(strategy.id(), StrategyStatus.PAUSED);
         verifyNoInteractions(cycleSnapshotCreator);
         verify(eventPublisher).publishEvent(any(InsufficientBalanceEvent.class));
         verify(eventPublisher).publishEvent(argThat((Object e) -> e instanceof StrategyAutoPausedEvent ev
@@ -252,8 +251,8 @@ class CycleRotationServiceTest {
         service.rotate(strategy, current, ACCOUNT, USER, PRICE, null);
 
         verify(eventPublisher).publishEvent(any(CycleCompletedEvent.class));
-        verify(strategyPort).updateStatusUnlessArchived(strategy.id(), StrategyStatus.PAUSED);
-        verifyNoInteractions(cyclePositionPort, cycleSnapshotCreator);
+        verify(strategyStore).updateStatusUnlessArchived(strategy.id(), StrategyStatus.PAUSED);
+        verifyNoInteractions(cyclePositionStore, cycleSnapshotCreator);
     }
 
     @Test
@@ -266,7 +265,7 @@ class CycleRotationServiceTest {
         service.rotate(strategy, current, ACCOUNT, USER, new BigDecimal("60"), null);
 
         verify(cycleSnapshotCreator).createCycleAndSnapshot(strategy.id(), STRATEGY_VERSION_ID, new BigDecimal("60"), new BigDecimal("60"));
-        verify(strategyPort, never()).updateStatusUnlessArchived(any(), any());
+        verify(strategyStore, never()).updateStatusUnlessArchived(any(), any());
     }
 
     @Test
@@ -279,7 +278,7 @@ class CycleRotationServiceTest {
         service.rotate(strategy, current, ACCOUNT, USER, null, null);
 
         verify(cycleSnapshotCreator).createCycleAndSnapshot(strategy.id(), STRATEGY_VERSION_ID, new BigDecimal("50"), null);
-        verify(strategyPort, never()).updateStatusUnlessArchived(any(), any());
+        verify(strategyStore, never()).updateStatusUnlessArchived(any(), any());
     }
 
     @Test
@@ -291,7 +290,7 @@ class CycleRotationServiceTest {
 
         service.rotate(strategy, current, ACCOUNT, USER, PRICE, null);
 
-        verify(strategyPort).updateStatusUnlessArchived(strategy.id(), StrategyStatus.PAUSED);
+        verify(strategyStore).updateStatusUnlessArchived(strategy.id(), StrategyStatus.PAUSED);
         verify(cycleSnapshotCreator, never()).createCycleAndSnapshot(any(), any(), any(), any());
     }
 
@@ -308,7 +307,7 @@ class CycleRotationServiceTest {
                         () -> service.rotate(strategy, current, ACCOUNT, USER, PRICE, null))
                 .isSameAs(boom);
 
-        verify(strategyPort).updateStatusUnlessArchived(strategy.id(), StrategyStatus.PAUSED);
+        verify(strategyStore).updateStatusUnlessArchived(strategy.id(), StrategyStatus.PAUSED);
         // 사용자에게 정지 사실을 알린다
         verify(eventPublisher).publishEvent(argThat((Object e) -> e instanceof CycleRotationFailedEvent ev
                 && ev.userId().equals(USER.userId()) && ev.accountId().equals(ACCOUNT.id())
@@ -329,7 +328,7 @@ class CycleRotationServiceTest {
                         () -> service.rotate(strategy, current, ACCOUNT, USER, PRICE, null))
                 .isSameAs(boom).hasSuppressedException(notifyFailure);
 
-        verify(strategyPort).updateStatusUnlessArchived(strategy.id(), StrategyStatus.PAUSED);
+        verify(strategyStore).updateStatusUnlessArchived(strategy.id(), StrategyStatus.PAUSED);
     }
 
     @Test
@@ -340,7 +339,7 @@ class CycleRotationServiceTest {
         RuntimeException boom = new RuntimeException("사이클 생성 실패");
         when(cycleSnapshotCreator.createCycleAndSnapshot(any(), any(), any(), any())).thenThrow(boom);
         RuntimeException pauseFailure = new RuntimeException("DB 장애");
-        doThrow(pauseFailure).when(strategyPort).updateStatusUnlessArchived(strategy.id(), StrategyStatus.PAUSED);
+        doThrow(pauseFailure).when(strategyStore).updateStatusUnlessArchived(strategy.id(), StrategyStatus.PAUSED);
 
         org.assertj.core.api.Assertions.assertThatThrownBy(
                         () -> service.rotate(strategy, current, ACCOUNT, USER, PRICE, null))
@@ -361,7 +360,7 @@ class CycleRotationServiceTest {
                         () -> service.rotate(strategy, current, ACCOUNT, USER, new BigDecimal("60"), null))
                 .hasMessage("리스너 실패");
 
-        verify(strategyPort, times(1)).updateStatusUnlessArchived(strategy.id(), StrategyStatus.PAUSED);
+        verify(strategyStore, times(1)).updateStatusUnlessArchived(strategy.id(), StrategyStatus.PAUSED);
         verify(eventPublisher, never()).publishEvent(any(CycleRotationFailedEvent.class));
     }
 
@@ -377,7 +376,7 @@ class CycleRotationServiceTest {
                 .hasMessage("리스너 실패");
 
         verify(cycleSnapshotCreator).createCycleAndSnapshot(eq(strategy.id()), eq(STRATEGY_VERSION_ID), any(), eq(PRICE));
-        verify(strategyPort, never()).updateStatusUnlessArchived(any(), any());
+        verify(strategyStore, never()).updateStatusUnlessArchived(any(), any());
     }
 
     @Test
@@ -391,7 +390,7 @@ class CycleRotationServiceTest {
                         () -> service.rotate(strategy, current, ACCOUNT, USER, PRICE, null))
                 .isInstanceOf(NoSuchElementException.class);
 
-        verify(strategyPort).updateStatusUnlessArchived(strategy.id(), StrategyStatus.PAUSED);
+        verify(strategyStore).updateStatusUnlessArchived(strategy.id(), StrategyStatus.PAUSED);
         verify(cycleSnapshotCreator, never()).createCycleAndSnapshot(any(), any(), any(), any());
         verify(eventPublisher).publishEvent(any(CycleRotationFailedEvent.class));
     }
@@ -401,13 +400,13 @@ class CycleRotationServiceTest {
     void ledgerReadFails_pausesAndRethrows() {
         Strategy strategy = strategy(CycleRestartPolicy.REINVEST_ALL);
         StrategyCycle current = currentCycle(strategy.id(), new BigDecimal("1000.00"));
-        when(cyclePositionPort.findLatestOneByStrategyId(strategy.id())).thenThrow(new IllegalStateException("DB 장애"));
+        when(cyclePositionStore.findLatestOneByStrategyId(strategy.id())).thenThrow(new IllegalStateException("DB 장애"));
 
         org.assertj.core.api.Assertions.assertThatThrownBy(
                         () -> service.rotate(strategy, current, ACCOUNT, USER, PRICE, null))
                 .isInstanceOf(IllegalStateException.class);
 
-        verify(strategyPort).updateStatusUnlessArchived(strategy.id(), StrategyStatus.PAUSED);
+        verify(strategyStore).updateStatusUnlessArchived(strategy.id(), StrategyStatus.PAUSED);
         verify(cycleSnapshotCreator, never()).createCycleAndSnapshot(any(), any(), any(), any());
     }
 

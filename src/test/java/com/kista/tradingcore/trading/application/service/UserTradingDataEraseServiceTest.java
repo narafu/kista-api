@@ -3,7 +3,7 @@ package com.kista.tradingcore.trading.application.service;
 import com.kista.tradingcore.account.application.port.output.AccountOpenOrderCancelPort;
 import com.kista.tradingcore.account.application.service.AccountService;
 import com.kista.tradingcore.account.domain.model.Account;
-import com.kista.tradingcore.trading.application.port.output.StrategyPort;
+import com.kista.tradingcore.trading.adapter.out.persistence.StrategyStore;
 import com.kista.tradingcore.trading.application.event.TradingErrorEvent;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -31,7 +31,7 @@ class UserTradingDataEraseServiceTest {
 
     @Mock AccountOpenOrderCancelPort openOrderCancelPort;
     @Mock ApplicationEventPublisher eventPublisher;
-    @Mock StrategyPort strategyPort;
+    @Mock StrategyStore strategyStore;
     @Mock AccountService accountService;
 
     @InjectMocks UserTradingDataEraseService eraser;
@@ -43,8 +43,8 @@ class UserTradingDataEraseServiceTest {
         eraser.erase(userId);
 
         // 전략 삭제 쿼리가 accounts를 조인하므로 계좌는 전략 뒤에
-        InOrder inOrder = inOrder(strategyPort, accountService);
-        inOrder.verify(strategyPort).deleteByUserId(userId);
+        InOrder inOrder = inOrder(strategyStore, accountService);
+        inOrder.verify(strategyStore).deleteByUserId(userId);
         inOrder.verify(accountService).deleteAllByUserId(userId);
     }
 

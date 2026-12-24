@@ -20,7 +20,7 @@ import com.kista.shared.kernel.OrderTiming;
 import com.kista.tradingcore.trading.application.event.InsufficientBalanceEvent;
 import com.kista.tradingcore.trading.adapter.out.persistence.OrderStore;
 import com.kista.tradingcore.trading.adapter.out.persistence.StrategyCycleStore;
-import com.kista.tradingcore.trading.application.port.output.StrategyPort;
+import com.kista.tradingcore.trading.adapter.out.persistence.StrategyStore;
 import com.kista.tradingcore.trading.domain.model.BatchContext;
 import com.kista.tradingcore.trading.domain.model.Order;
 import com.kista.tradingcore.trading.domain.model.Strategy;
@@ -48,14 +48,14 @@ class TradingCandidatePlanner {
     private final CycleOrderStrategies cycleOrderStrategies;
     private final StrategyLedgerBudget ledgerBudget;           // 전략 자기 원장 상한 — 계좌 예산 배정 대체
     private final TradingBalanceLoader balanceLoader;
-    private final ApplicationEventPublisher eventPublisher; // 예수금 부족 알림(InsufficientBalanceEvent)
+    private final ApplicationEventPublisher eventPublisher;    // 예수금 부족 알림(InsufficientBalanceEvent)
     private final TradingBatchGuard batchGuard;
     private final AccountBudgetLock budgetLock;                 // 계좌별 원장 판정~저장 직렬화 — 재캡과 같은 락
     private final DcaPlanInputCollector dcaInputCollector;      // 회차 판정 전략(DCA) plan 입력 수집 — 부작용 없음
     private final DcaExecutionRecorder dcaExecutionRecorder;    // DCA 회차 이력·skip 알림 기록
     private final TradingParallelRunner parallelRunner;         // 계좌별 원장 판정+저장 병렬 실행
     private final StrategyCycleStore strategyCycleStore;          // 사이클 행 잠금 — 투자금 인출·보정과 직렬화
-    private final StrategyPort strategyPort;                    // 저장 직전 ACTIVE 재확인 — 정지·삭제와 직렬화
+    private final StrategyStore strategyStore;                  // 저장 직전 ACTIVE 재확인 — 정지·삭제와 직렬화
     private final TransactionOperations transactionOperations;  // 원장 판정~계획 저장을 한 트랜잭션으로
 
     // 슬롯별 후보 수집 결과: 전략별 잔고·전략 계산 상태
@@ -344,7 +344,7 @@ class TradingCandidatePlanner {
                 SlotFit result = transactionOperations.execute(_ -> {
                     strategyCycleStore.lockForUpdate(ctx.currentCycle().id());
                     // 배치가 읽은 뒤 정지·보관·삭제됐으면 저장하지 않는다. 저장이 먼저면 정지가 이 커밋을 기다렸다가 PLANNED를 지운다
-                    if (!strategyPort.lockIfActive(ctx.strategy().id())) return null;
+                    if (!strategyStore.lockIfActive(ctx.strategy().id())) return null;
                     requireCycleOpen(ctx);
                     return fitAndSave(slot, fresh.get(), tradeDate);
                 });

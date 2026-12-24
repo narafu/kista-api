@@ -15,7 +15,7 @@ import com.kista.tradingcore.trading.domain.model.CycleRestartPolicy;
 import com.kista.shared.kernel.StrategyTicker;
 import com.kista.shared.kernel.StrategyType;
 import com.kista.tradingcore.trading.application.port.output.StrategyCreationPolicyPort;
-import com.kista.tradingcore.trading.application.port.output.StrategyPort;
+import com.kista.tradingcore.trading.adapter.out.persistence.StrategyStore;
 import com.kista.tradingcore.trading.application.port.output.TradingUserProfilePort;
 import com.kista.tradingcore.trading.application.service.support.StrategyHistoryQueryService;
 import com.kista.tradingcore.trading.domain.model.DepositAmounts;
@@ -57,18 +57,18 @@ class StrategyCreationService {
 
     private static final String ACTIVE_TICKER_INDEX = "uq_strategy_account_ticker_active"; // V16 부분 유니크 인덱스
 
-    private final StrategyPort strategyPort;
+    private final StrategyStore strategyStore;
     private final AccountPort accountPort;
     private final TradingUserProfilePort tradingUserProfilePort; // 사용자 존재 확인용(root 원본 조회)
-    private final MarketDataClient marketData; // 전일종가 공용 시세
+    private final MarketDataClient marketData;                   // 전일종가 공용 시세
     private final StrategyCreationPolicyPort strategyCreationPolicyPort;
     private final StrategyKinds strategyKinds;                   // 종류별 생성 정책 해석
-    private final StrategyCreationPersister creationPersister; // 저장 5단계 트랜잭션 경계 (self-invocation 회피용 별도 빈)
-    private final InfiniteMinSeedGuard minSeedGuard;            // INFINITE 최소 시드 검사(등록·시드 수정·인출 공유)
-    private final StrategyDetailAssembler detailAssembler;      // 응답 조립(조회 경로와 동일 SSOT)
+    private final StrategyCreationPersister creationPersister;   // 저장 5단계 트랜잭션 경계 (self-invocation 회피용 별도 빈)
+    private final InfiniteMinSeedGuard minSeedGuard;             // INFINITE 최소 시드 검사(등록·시드 수정·인출 공유)
+    private final StrategyDetailAssembler detailAssembler;       // 응답 조립(조회 경로와 동일 SSOT)
     private final StrategyHistoryQueryService seedPreviewQuery;  // 검증 파생값의 시드 미리보기(GET strategy-seed-preview와 같은 계산)
     private final MarketCalendarPort marketCalendarPort;         // 시작일 밤 개장 시각(등록 안내)
-    private final Clock clock; // 현재 시각 기준 — 테스트에서 Clock.fixed 주입
+    private final Clock clock;                                   // 현재 시각 기준 — 테스트에서 Clock.fixed 주입
 
     // 응답은 조회 경로와 같은 StrategyDetailAssembler로 조립한다(UI가 POST 응답을 캐시) — 이미 조회한 계좌의 market 재사용
     @Transactional(propagation = Propagation.NOT_SUPPORTED) // 잔고 검증·시세 HTTP 호출 포함 — 검증은 트랜잭션 밖, 저장만 creationPersister 트랜잭션
@@ -251,7 +251,7 @@ class StrategyCreationService {
     // 같은 계좌 내 종목 중복 방지 — 종목별 합산 잔고 ↔ 전략 일대일 보장 (DCA도 예외 없음 — 매수·매도는 한 전략의 규칙으로)
     private void validateUniqueTicker(UUID accountId, StrategyTicker ticker) {
         // 보관 전략은 같은 종목 재등록을 막지 않는다
-        if (strategyPort.findByAccountIdAndTicker(accountId, ticker).stream().anyMatch(s -> !s.isArchived())) {
+        if (strategyStore.findByAccountIdAndTicker(accountId, ticker).stream().anyMatch(s -> !s.isArchived())) {
             throw new DuplicateStrategyTickerException(); // 409 — 전 전략 유형 공통
         }
     }

@@ -8,7 +8,7 @@ import com.kista.tradingcore.broker.application.port.output.BrokerPricePort;
 import com.kista.tradingcore.broker.domain.model.BrokerCallFailedException;
 import com.kista.tradingcore.support.StubBrokerApiException;
 import com.kista.tradingcore.support.TradingFixtures;
-import com.kista.tradingcore.trading.application.port.output.StrategyPort;
+import com.kista.tradingcore.trading.adapter.out.persistence.StrategyStore;
 import com.kista.tradingcore.trading.domain.model.FieldRejectedException;
 import com.kista.tradingcore.trading.domain.model.InjectCapitalCommand;
 import com.kista.tradingcore.trading.domain.model.WithdrawCapitalCommand;
@@ -39,7 +39,7 @@ import static org.mockito.Mockito.when;
 @ExtendWith(MockitoExtension.class)
 class CapitalAdjustmentServiceTest {
 
-    @Mock StrategyPort strategyPort;
+    @Mock StrategyStore strategyStore;
     @Mock AccountPort accountPort;
     @Mock InfiniteMinSeedGuard minSeedGuard;
     @Mock CapitalLedgerService capitalLedger;
@@ -55,7 +55,7 @@ class CapitalAdjustmentServiceTest {
 
     @BeforeEach
     void setUp() {
-        service = new CapitalAdjustmentService(strategyPort, accountPort, minSeedGuard, capitalLedger, brokerPricePort, budgetLock);
+        service = new CapitalAdjustmentService(strategyStore, accountPort, minSeedGuard, capitalLedger, brokerPricePort, budgetLock);
     }
 
     private StrategyTicker stub(StrategyType type) {
@@ -64,7 +64,7 @@ class CapitalAdjustmentServiceTest {
             case DCA -> StrategyTicker.UPRO;
             default -> StrategyTicker.SOXL;
         };
-        when(strategyPort.findByIdOrThrow(strategyId)).thenReturn(
+        when(strategyStore.findByIdOrThrow(strategyId)).thenReturn(
                 aStrategy().id(strategyId).accountId(accountId).type(type).ticker(ticker).build());
         account = TradingFixtures.stockAccount(accountId, userId);
         when(accountPort.requireOwnedAccount(accountId, userId)).thenReturn(account);
@@ -156,7 +156,7 @@ class CapitalAdjustmentServiceTest {
     @DisplayName("무한매수·DCA 주식 추가 단가 생략 — sharePrice 필드로 거절")
     void infiniteAndDca_shareInjection_requiresPrice() {
         for (StrategyType type : List.of(StrategyType.INFINITE, StrategyType.DCA)) {
-            org.mockito.Mockito.reset(strategyPort, accountPort);
+            org.mockito.Mockito.reset(strategyStore, accountPort);
             stub(type);
             FieldRejectedException e = catchThrowableOfType(FieldRejectedException.class,
                     () -> service.inject(strategyId, userId, new InjectCapitalCommand(null, 3, null)));

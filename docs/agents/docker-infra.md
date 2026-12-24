@@ -158,7 +158,7 @@ UPDATE trading.orders SET status = 'FAILED' WHERE id = '<id>' AND status = 'SUBM
 ### 미리포트 거래일 수동 해제 런북
 지난 거래일 리포트가 매시 재시도에도 계속 실패하는 전략(`[리포트 미반영 전략 제외]` 반복)만 해당한다. 원인을 고칠 수 있으면 기다린다 — 다음 매시 :05에 자동으로 풀린다.
 ```sql
--- 1. 대상 확인(TradingBatchRunPort.findUnreportedBefore와 같은 조건)
+-- 1. 대상 확인(TradingBatchRunStore.findUnreportedBefore와 같은 조건)
 SELECT DISTINCT c.strategy_id, o.trade_date FROM trading.orders o JOIN trading.strategy_cycle c ON c.id = o.strategy_cycle_id
 JOIN trading.strategy s ON s.id = c.strategy_id AND s.deleted_at IS NULL
 WHERE o.external_order_id IS NOT NULL AND o.order_leg <> 'UNKNOWN' AND c.end_date IS NULL

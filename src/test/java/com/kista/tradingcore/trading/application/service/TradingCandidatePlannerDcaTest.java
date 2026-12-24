@@ -2,7 +2,7 @@ package com.kista.tradingcore.trading.application.service;
 
 import org.springframework.transaction.support.TransactionOperations;
 import com.kista.tradingcore.trading.adapter.out.persistence.StrategyCycleStore;
-import com.kista.tradingcore.trading.application.port.output.StrategyPort;
+import com.kista.tradingcore.trading.adapter.out.persistence.StrategyStore;
 import com.kista.tradingcore.matching.domain.strategy.DcaInput;
 import com.kista.shared.kernel.DcaSkipReason;
 import com.kista.shared.kernel.OrderDirection;
@@ -23,7 +23,7 @@ import com.kista.tradingcore.matching.domain.model.PlannedOrder;
 import com.kista.tradingcore.matching.domain.strategy.CycleOrderStrategies;
 import com.kista.tradingcore.support.TradingFixtures;
 import com.kista.tradingcore.trading.application.event.InsufficientBalanceEvent;
-import com.kista.tradingcore.trading.application.port.output.CyclePositionPort;
+import com.kista.tradingcore.trading.adapter.out.persistence.CyclePositionStore;
 import com.kista.tradingcore.trading.adapter.out.persistence.OrderStore;
 import com.kista.tradingcore.trading.adapter.out.persistence.TradingBatchRunStore;
 import com.kista.tradingcore.trading.application.service.support.TradingBalanceLoader;
@@ -70,22 +70,22 @@ class TradingCandidatePlannerDcaTest {
 
     OrderStore orderStore = mock(OrderStore.class);
     TradingOrderPlanner orderPlanner = mock(TradingOrderPlanner.class);
-    // DCA도 시드 점유 전략 — 실제 원장 상한을 연결하고 원장 예수금은 positionPort로 stub한다
-    CyclePositionPort positionPort = mock(CyclePositionPort.class);
+    // DCA도 시드 점유 전략 — 실제 원장 상한을 연결하고 원장 예수금은 cyclePositionStore로 stub한다
+    CyclePositionStore cyclePositionStore = mock(CyclePositionStore.class);
     StrategyLedgerBudget ledgerBudget;
     ApplicationEventPublisher publisher = mock(ApplicationEventPublisher.class);
     DcaExecutionRecorder recorder = mock(DcaExecutionRecorder.class);
     TradingCandidatePlanner planner;
     BatchContext ctx;
-    StrategyCycleStore cyclePort = mock(StrategyCycleStore.class);
+    StrategyCycleStore strategyCycleStore = mock(StrategyCycleStore.class);
     PlannedOrder planned;
 
     @BeforeEach
     void setUp() {
-        ledgerBudget = new StrategyLedgerBudget(positionPort, orderStore, mock(TradingBatchRunStore.class), STRATEGIES);
+        ledgerBudget = new StrategyLedgerBudget(cyclePositionStore, orderStore, mock(TradingBatchRunStore.class), STRATEGIES);
         planner = new TradingCandidatePlanner(orderStore, null, orderPlanner, null, STRATEGIES, ledgerBudget, null,
                 publisher, new TradingBatchGuard(publisher), new AccountBudgetLock(), mock(DcaPlanInputCollector.class), recorder,
-                new TradingParallelRunner(0), cyclePort,
+                new TradingParallelRunner(0), strategyCycleStore,
                 activeStrategies(), TransactionOperations.withoutTransaction());
         TradingAccount account = TradingFixtures.tradingAccount(UUID.randomUUID(), UUID.randomUUID());
         Strategy strategy = aStrategy()
@@ -99,7 +99,7 @@ class TradingCandidatePlannerDcaTest {
                 .startAmount(BigDecimal.ZERO)
                 .startDate(LocalDate.of(2026, 10, 1))
                 .build();
-        when(cyclePort.requireLatestByStrategyId(strategy.id())).thenReturn(cycle);
+        when(strategyCycleStore.requireLatestByStrategyId(strategy.id())).thenReturn(cycle);
         ctx = new BatchContext(strategy, cycle, account, TradingFixtures.tradingUserProfile(account.userId()));
         planned = PlannedOrder.of(DAY, StrategyTicker.UPRO, OrderType.MOC, OrderDirection.BUY, 3,
                 new BigDecimal("91.48"), OrderTiming.AT_CLOSE, "DCA_" + KEY);
@@ -123,10 +123,10 @@ class TradingCandidatePlannerDcaTest {
 
     // 실제 CycleOrderComputer·DCA 커널로 plan() 정규 경로를 태우고 수집기만 스텁한다
     private TradingCandidatePlanner wiredPlanner() {
-        CycleOrderComputer computer = TestCycleOrderComputers.create(STRATEGIES, null, null, null, null, null, orderStore, mock(com.kista.tradingcore.broker.adapter.out.marketdata.MarketDataClient.class), mock(com.kista.tradingcore.calendar.application.port.output.MarketCalendarPort.class));
+        CycleOrderComputer computer = TestCycleOrderComputers.create(STRATEGIES, null, null, null, orderStore, mock(com.kista.tradingcore.broker.adapter.out.marketdata.MarketDataClient.class), mock(com.kista.tradingcore.calendar.application.port.output.MarketCalendarPort.class));
         return new TradingCandidatePlanner(orderStore, computer, orderPlanner, null, STRATEGIES, ledgerBudget,
                 balanceLoader, publisher, new TradingBatchGuard(publisher), new AccountBudgetLock(), collector, recorder,
-                new TradingParallelRunner(0), cyclePort,
+                new TradingParallelRunner(0), strategyCycleStore,
                 activeStrategies(), TransactionOperations.withoutTransaction());
     }
 
@@ -201,7 +201,7 @@ class TradingCandidatePlannerDcaTest {
     }
 
     private void stubLedgerDeposit(String deposit) {
-        when(positionPort.findLatestOne(ctx.currentCycle().id())).thenReturn(Optional.of(CyclePosition.tradeSnapshot(
+        when(cyclePositionStore.findLatestOne(ctx.currentCycle().id())).thenReturn(Optional.of(CyclePosition.tradeSnapshot(
                 ctx.currentCycle().id(), new AccountBalance(0, null, new BigDecimal(deposit)), null)));
     }
 
@@ -228,7 +228,7 @@ class TradingCandidatePlannerDcaTest {
     }
 
     private void stubLedgerHoldings(int holdings) {
-        when(positionPort.findLatestOne(ctx.currentCycle().id())).thenReturn(Optional.of(CyclePosition.tradeSnapshot(
+        when(cyclePositionStore.findLatestOne(ctx.currentCycle().id())).thenReturn(Optional.of(CyclePosition.tradeSnapshot(
                 ctx.currentCycle().id(), new AccountBalance(holdings, new BigDecimal("80.00"), BigDecimal.ZERO), null)));
         when(orderStore.findPlannedOrPlacedByCycleAndDate(ctx.currentCycle().id(), DAY)).thenReturn(List.of());
     }
@@ -280,9 +280,9 @@ class TradingCandidatePlannerDcaTest {
     }
 
     // 저장 직전 재확인에서 전략이 여전히 ACTIVE인 저장소
-    private static StrategyPort activeStrategies() {
-        StrategyPort strategyPort = mock(StrategyPort.class);
-        when(strategyPort.lockIfActive(any())).thenReturn(true);
-        return strategyPort;
+    private static StrategyStore activeStrategies() {
+        StrategyStore strategyStore = mock(StrategyStore.class);
+        when(strategyStore.lockIfActive(any())).thenReturn(true);
+        return strategyStore;
     }
 }

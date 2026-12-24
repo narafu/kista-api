@@ -1,12 +1,13 @@
 package com.kista.tradingcore.trading.application.service;
 
+import com.kista.tradingcore.trading.adapter.out.persistence.CyclePositionStore;
+import com.kista.tradingcore.trading.adapter.out.persistence.StrategyStore;
 import com.kista.tradingcore.trading.adapter.out.persistence.StrategyCycleStore;
 import com.kista.tradingcore.trading.adapter.out.persistence.TradingBatchRunStore;
 import com.kista.shared.kernel.StrategyDefaults;
 import com.kista.tradingcore.privacy.domain.model.PrivacyTradeBase;
 import com.kista.tradingcore.trading.domain.model.*;
 import com.kista.tradingcore.matching.domain.model.*;
-import com.kista.tradingcore.trading.application.port.output.*;
 import com.kista.shared.kernel.StrategyCapability;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -23,14 +24,13 @@ import java.util.List;
 @Slf4j
 class CyclePositionPersistor {
 
-    private final CyclePositionPort cyclePositionPort;                          // 포지션 스냅샷 저장소
-    private final CyclePositionInfiniteDetailPort cyclePositionInfiniteDetailPort; // INFINITE 리버스모드 상세
-    private final StrategyInfiniteDetailPort strategyInfiniteDetailPort;        // 전략 버전별 divisionCount 조회
-    private final StrategyCycleStore strategyCycleStore;                          // 사이클 종료 기록
-    private final CycleRotationService cycleRotationService;                    // 사이클 종료 후 재시작 정책 실행
-    private final VrCycleRolloverService vrCycleRolloverService;                // VR N주 롤오버
-    private final TradingBatchRunStore batchRunStore;                             // 전략별 당일 리포트 완료 마커 (재개 시 중복 리포트 방지)
-    private final TransactionOperations transactionOperations;                  // 포지션·상세·리포트 마커 원자 커밋
+    private final CyclePositionStore cyclePositionStore;         // 포지션 스냅샷·INFINITE 리버스모드 상세 저장소
+    private final StrategyStore strategyStore;                   // 전략 버전별 divisionCount 조회
+    private final StrategyCycleStore strategyCycleStore;         // 사이클 종료 기록
+    private final CycleRotationService cycleRotationService;     // 사이클 종료 후 재시작 정책 실행
+    private final VrCycleRolloverService vrCycleRolloverService; // VR N주 롤오버
+    private final TradingBatchRunStore batchRunStore;            // 전략별 당일 리포트 완료 마커 (재개 시 중복 리포트 방지)
+    private final TransactionOperations transactionOperations;   // 포지션·상세·리포트 마커 원자 커밋
 
     // execute() 종료 시 포지션 1건 적재, holdings==0이면 사이클 rotation 정책 처리
     void saveCyclePosition(LocalDate today, AccountBalance balance, BatchContext ctx,
@@ -43,7 +43,7 @@ class CyclePositionPersistor {
                 && computeNewReverseMode(currentCycle, strategy, balance, price);
 
         // 저장 전 이전 포지션 확인 — 0회차 매수 실패(holdings=0)와 진짜 청산(이전 holdings>0→현재 0) 구분
-        List<CyclePosition> prevPositions = cyclePositionPort.findLatestByCycleId(currentCycle.id(), 1);
+        List<CyclePosition> prevPositions = cyclePositionStore.findLatestByCycleId(currentCycle.id(), 1);
         boolean prevHadHoldings = !prevPositions.isEmpty() && prevPositions.getFirst().toBalance().hasHoldings();
 
         CyclePosition position = CyclePosition.tradeSnapshot(currentCycle.id(), balance, price);
@@ -55,9 +55,9 @@ class CyclePositionPersistor {
         // 포지션·상세·리포트 마커를 한 트랜잭션으로 — 사이에서 중단되면 재개가 체결을 이중 반영한다
         // 리포트 완료 마커는 rotation이 새 사이클을 만들어도 재개 판정이 유지되도록 전략 키 (저장 직후·rotation 전)
         transactionOperations.executeWithoutResult(status -> {
-            CyclePosition savedPosition = cyclePositionPort.save(position);
+            CyclePosition savedPosition = cyclePositionStore.save(position);
             if (capability.tracksReverseMode()) {
-                cyclePositionInfiniteDetailPort.save(new CyclePositionInfiniteDetail(savedPosition.id(), reverseMode));
+                cyclePositionStore.saveInfiniteDetail(new CyclePositionInfiniteDetail(savedPosition.id(), reverseMode));
             }
             // 사이클 종료 기록(DB 쓰기만) — 마커와 같은 트랜잭션: 마커만 커밋되고 종료가 빠지면 재개가 건너뛰어 사이클이 영영 안 닫힌다
             // 종료금액=청산 후 통합주문가능금액, 종료일자=KST 매매일
@@ -91,9 +91,9 @@ class CyclePositionPersistor {
     // 직전 행 is_reverse_mode → 진입/유지/종료 판정
     private boolean computeNewReverseMode(StrategyCycle currentCycle, Strategy strategy,
                                           AccountBalance balance, BigDecimal closingPrice) {
-        List<CyclePositionInfiniteDetail> recent = cyclePositionInfiniteDetailPort.findLatestByCycleId(currentCycle.id(), 1);
+        List<CyclePositionInfiniteDetail> recent = cyclePositionStore.findLatestInfiniteDetails(currentCycle.id(), 1);
         boolean prevReverseMode = !recent.isEmpty() && recent.getFirst().isReverseMode();
-        int divisionCount = strategyInfiniteDetailPort.findByStrategyVersionId(currentCycle.strategyVersionId())
+        int divisionCount = strategyStore.findInfiniteDetail(currentCycle.strategyVersionId())
                 .map(StrategyInfiniteDetail::divisionCount)
                 .orElse(StrategyDefaults.DEFAULT_DIVISION_COUNT);
 

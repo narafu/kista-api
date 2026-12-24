@@ -28,8 +28,7 @@ import com.kista.shared.kernel.StrategyType;
 import java.util.List;
 
 @Import({
-        StrategyPersistenceAdapter.class,
-        StrategyVersionPersistenceAdapter.class,
+        StrategyStore.class,
         StrategyCycleStore.class
 })
 @Execution(ExecutionMode.SAME_THREAD) // @DataJpaTest + parallel execution — 트랜잭션 경합 방지
@@ -37,8 +36,7 @@ class StrategyCycleStoreVrDetailTest extends DataJpaTestBase {
 
     @Autowired JdbcTemplate jdbcTemplate;
     @Autowired EntityManager entityManager;
-    @Autowired StrategyPersistenceAdapter strategyAdapter;
-    @Autowired StrategyVersionPersistenceAdapter strategyVersionAdapter;
+    @Autowired StrategyStore strategyStore;
     @Autowired StrategyCycleStore strategyCycleStore;
 
     private UUID accountId;
@@ -57,13 +55,13 @@ class StrategyCycleStoreVrDetailTest extends DataJpaTestBase {
     private final TradingFixtures.TickerSequence tickers = new TradingFixtures.TickerSequence();
 
     private StrategyCycle createCycle() {
-        Strategy strategy = strategyAdapter.save(aStrategy()
+        Strategy strategy = strategyStore.save(aStrategy()
                 .id(null)
                 .accountId(accountId)
                 .type(StrategyType.VR)
                 .ticker(tickers.next())
                 .build());
-        StrategyVersion version = strategyVersionAdapter.save(
+        StrategyVersion version = strategyStore.saveVersion(
                 new StrategyVersion(null, strategy.id(), 1, null));
         return strategyCycleStore.save(aStrategyCycle()
                 .id(null)
