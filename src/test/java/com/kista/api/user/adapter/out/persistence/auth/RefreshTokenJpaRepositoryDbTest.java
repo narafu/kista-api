@@ -66,6 +66,6 @@ class RefreshTokenJpaRepositoryDbTest extends DataJpaTestBase {
 
     private void save(String hash, String userAgent) {
         repository.saveAndFlush(RefreshTokenEntity.from(
-                new RefreshToken(null, userId, hash, userAgent, Instant.now().plusSeconds(3600), null, null)));
+                new RefreshToken(null, userId, hash, userAgent, Instant.now().plusSeconds(3600), null, null, Instant.now())));
     }
 }

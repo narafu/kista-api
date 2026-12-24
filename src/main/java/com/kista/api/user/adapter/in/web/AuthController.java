@@ -74,7 +74,7 @@ public class AuthController {
             return null;
         }
         var result = tokenService.refresh(rawRt, request.getHeader("User-Agent"));
-        response.addHeader(HttpHeaders.SET_COOKIE, cookieHelper.issue(result.newRawRefreshToken()).toString());
+        response.addHeader(HttpHeaders.SET_COOKIE, cookieHelper.issue(result.newRawRefreshToken(), result.refreshTokenRemaining()).toString());
         String newAt = jwtIssuerService.issue(result.userId(), result.userRole(), result.userStatus());
         return new RefreshResponse(newAt, "bearer", jwtIssuerService.expiresInSeconds());
     }

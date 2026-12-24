@@ -9,6 +9,7 @@ import org.springframework.test.util.ReflectionTestUtils;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Duration;
 import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -23,7 +24,8 @@ class RefreshTokenCookieHelperTest {
     void cookieAttributesComeFromConfigOnly(boolean secure, String sameSite) {
         var helper = helper(secure, sameSite);
 
-        for (var cookie : List.of(helper.issue("rawRt"), helper.clear())) {
+        assertThat(helper.issue("rawRt").getMaxAge()).isEqualTo(Duration.ofDays(5)); // 로그인 쿠키는 RT의 DB 만료와 같다
+        for (var cookie : List.of(helper.issue("rawRt"), helper.issue("rawRt", Duration.ofDays(1)), helper.clear())) {
             assertThat(cookie.isSecure()).isEqualTo(secure);
             assertThat(cookie.getSameSite()).isEqualTo(sameSite);
             assertThat(cookie.getDomain()).isNull();

@@ -28,7 +28,6 @@ import java.util.UUID;
 @RequiredArgsConstructor
 public class TokenService {
 
-    private static final Duration RT_TTL = TokenConstants.RT_TTL; // 리프레시 토큰 유효 기간
     private static final Duration AT_TTL = TokenConstants.AT_TTL; // AT 수명 — 블랙리스트 등재 기간
     // 회전 직후 연속 회전 허용 창 — 이 안에서는 체인을 따라가 미사용 후계를 반환
     static final Duration RT_GRACE = Duration.ofSeconds(60);
@@ -71,8 +70,9 @@ public class TokenService {
         String successorRaw = successorDeriver.successorOf(rawRefreshToken);
         if (rt.rotatedAt() == null && refreshTokenStore.markRotated(hash, now) == 1) {
             // 회전 승자 — 결정적 후계 저장
-            refreshTokenStore.save(RefreshToken.issue(rt.userId(), sha256Hex(successorRaw), userAgent, now.plus(RT_TTL)));
-            return refreshResult(rt.userId(), successorRaw);
+            RefreshToken next = rt.successor(sha256Hex(successorRaw), userAgent, now);
+            refreshTokenStore.save(next);
+            return refreshResult(next, successorRaw, now);
         }
 
         // 이미 회전됨(재시도·동시 경쟁 패자) — markRotated 0이면 승자 커밋을 기다렸으므로 후계가 커밋돼 있다 (T는 1차 캐시 stale이라 재조회 안 함)
@@ -90,18 +90,18 @@ public class TokenService {
                 throw new InvalidRefreshTokenException("유효하지 않은 refresh token");
             }
             // 응답 유실 후 재시도 — 같은 후계 재반환 (재-insert 없음)
-            return refreshResult(rt.userId(), successorRaw);
+            return refreshResult(successor, successorRaw, now);
         }
         // 후계도 이미 회전됨 — rt.rotatedAt null(경쟁 패자)이면 방금 회전된 것이라 grace 안으로 취급
         if (rt.rotatedAt() == null || Duration.between(rt.rotatedAt(), now).compareTo(RT_GRACE) <= 0) {
-            return followChain(rt.userId(), successorRaw);
+            return followChain(rt.userId(), successorRaw, now);
         }
         // grace 밖에서 후계를 이미 쓴 뒤 회전 토큰 재제시 → 재사용 공격 의심, 해당 사용자 전체 세션 폐기
         throw revokeAllSessionsAndReject(rt.userId(), "재사용 공격 의심: 후계 사용 후 회전 토큰 재제시");
     }
 
     // grace 안 연속 회전 — 회전된 후계의 후계를 따라가 첫 미사용 RT 반환 (새 RT 발급·재-insert 없음)
-    private TokenRefreshResult followChain(UUID userId, String rotatedRaw) {
+    private TokenRefreshResult followChain(UUID userId, String rotatedRaw, Instant now) {
         String curRaw = rotatedRaw;
         for (int i = 0; i < MAX_CHAIN_WALK; i++) {
             curRaw = successorDeriver.successorOf(curRaw);
@@ -111,7 +111,7 @@ public class TokenService {
                 throw new InvalidRefreshTokenException("유효하지 않은 refresh token");
             }
             if (cur.rotatedAt() == null) {
-                return refreshResult(userId, curRaw);
+                return refreshResult(cur, curRaw, now);
             }
         }
         throw revokeAllSessionsAndReject(userId, "재사용 공격 의심: 회전 체인 상한 초과");
@@ -144,15 +144,15 @@ public class TokenService {
 
     private String issueNewRt(UUID userId, String userAgent) {
         String newRaw = generateRawToken();
-        // RefreshToken.issue() — id·rotatedAt·createdAt은 DB가 채움
-        refreshTokenStore.save(RefreshToken.issue(userId, sha256Hex(newRaw), userAgent, Instant.now(clock).plus(RT_TTL)));
+        // RefreshToken.startSession() — id·rotatedAt·createdAt은 DB가 채움
+        refreshTokenStore.save(RefreshToken.startSession(userId, sha256Hex(newRaw), userAgent, Instant.now(clock)));
         return newRaw;
     }
 
     // 새 AT 발급용 결과 조립
-    private TokenRefreshResult refreshResult(UUID userId, String newRawToken) {
-        User user = userPort.findByIdOrThrow(userId);
-        return new TokenRefreshResult(user.id(), user.role(), user.status(), newRawToken);
+    private TokenRefreshResult refreshResult(RefreshToken newRt, String newRawToken, Instant now) {
+        User user = userPort.findByIdOrThrow(newRt.userId());
+        return new TokenRefreshResult(user.id(), user.role(), user.status(), newRawToken, Duration.between(now, newRt.expiresAt()));
     }
 
     // 재사용 공격 의심 — 해당 사용자 전체 세션 폐기 후 거부 예외 반환 (throw 용)
