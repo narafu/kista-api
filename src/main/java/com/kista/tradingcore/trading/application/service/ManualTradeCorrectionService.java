@@ -64,9 +64,14 @@ public class ManualTradeCorrectionService {
         Account account = sel.account();
         Strategy strategy = sel.strategy();
         strategy.requireNotArchived(); // 보관 전략은 체결 보정 불가
-        StrategyCycle currentCycle = strategyCycleStore.requireLatestByStrategyId(strategy.id());
+        StrategyCycle expected = strategyCycleStore.requireLatestByStrategyId(strategy.id());
         // 사이클 행 잠금 — 동시에 들어온 같은 보정(원 요청 + 재시도)이 중복 검사를 함께 통과하지 않도록 직렬화
-        strategyCycleStore.lockForUpdate(currentCycle.id());
+        strategyCycleStore.lockForUpdate(expected.id());
+        // 잠금 뒤 재조회 — 기다리는 동안 다른 보정·마감 리포트·VR 롤오버가 사이클을 닫았으면 닫힌 사이클에 체결을 더하지 않는다
+        StrategyCycle currentCycle = strategyCycleStore.requireLatestByStrategyId(strategy.id());
+        if (!currentCycle.id().equals(expected.id())) {
+            throw new IllegalStateException("진행 중인 사이클이 바뀌어 수동 체결을 보정할 수 없습니다.");
+        }
         if (currentCycle.isEnded()) {
             throw new IllegalStateException("이미 종료된 사이클은 수동 체결 보정을 지원하지 않습니다.");
         }
