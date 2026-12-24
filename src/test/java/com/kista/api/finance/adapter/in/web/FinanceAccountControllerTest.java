@@ -49,9 +49,9 @@ class FinanceAccountControllerTest {
                 .andExpect(jsonPath("$.items").isArray());
     }
 
-    // 목록의 accountNo 평문은 kista-ui가 단건 조회로 옮길 때까지 함께 내린다
+    // 목록은 가린 번호만 싣고 전체 계좌번호는 null이다
     @Test
-    void list_carriesMaskedAccountNo() throws Exception {
+    void list_carriesMaskedAccountNoOnly() throws Exception {
         FinanceAccount withNo = new FinanceAccount(UUID.randomUUID(), null, USER_ID,
                 FinanceAccount.Type.BANK, "월급통장", "12345678", null, null, null, Instant.now());
         FinanceAccount withoutNo = new FinanceAccount(UUID.randomUUID(), null, USER_ID,
@@ -62,7 +62,7 @@ class FinanceAccountControllerTest {
                         .with(authentication(userToken(USER_ID))))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.items[0].accountNoMasked").value("****5678"))
-                .andExpect(jsonPath("$.items[0].accountNo").value("12345678"))
+                .andExpect(jsonPath("$.items[0].accountNo").value(nullValue()))
                 .andExpect(jsonPath("$.items[1].accountNoMasked").value(nullValue()));
     }
 
