@@ -2,8 +2,8 @@
 
 **목적: 각 PC가 자기 PC에서 한 작업을 직접 배포하되, 서로 충돌하지 않게 한다.**
 
-- 마지막 갱신: 2026-12-24 (아이맥, #2-1 슬롯 준비 완료)
-- 운영(origin/main): 앱 d31255175, origin/main b0f50bff9(배포 전 검사 스크립트 정리, 앱 재배포 없음)
+- 마지막 갱신: 2026-12-24 (아이맥, #2-1 배포 완료)
+- 운영(origin/main): 22e6add3f
 - 모든 PC가 함께 고치는 문서다. 자기 PC가 맡은 배포는 3절에 직접 추가하고 갱신한다.
 - 공개 저장소다. 계좌, 전략 ID, 보유 수량, 운영 조회 결과, 고치지 않은 결함의 자세한 내용은 적지 않는다.
 
@@ -64,7 +64,7 @@ ui 일정: kista-ui 저장소에서 같은 명령을 실행한다.
 | 1-2 | 12-23(수) 14:17 | 맥북 | 완료 | fix/list-account-no-masking (71bab31a2). 슬롯 deploy/1223-account-no (83f6aa17e) | 매매와 무관해 가장 이른 빈 시간에 낸다. API 스펙이 바뀐다. 짝 ui(ui #0-1)는 이 배포 뒤에 나간다. |
 | 1-3 | 12-24(목) 08:47 | 아이맥 | 완료 | duet/fix/config-properties (101458647). 슬롯 deploy/1224-config (101458647) | 매매 계산·마이그레이션·스펙 변경과 짝 ui가 없어 가장 이른 빈 시간에 낸다. 배치 락과 하트비트를 건드리므로 #5보다 먼저 미국 거래일에 확인한다. |
 | 2 | 12-24(목) 10:17 | 아이맥 | 완료 | duet/fix/admin-request-validation (05e6cafab), duet/fix/admin-protection (a161d1623), duet/fix/manual-correction-audit-tx (a32c7f8f5), duet/fix/admin-audit-gaps (9f7112329), duet/fix/privacy-edit-validation (fd5faaafa), duet/refactor/admin-query-simplify (38713e04e). 슬롯 deploy/1224-admin (d31255175, #1-3까지 합침) | 같은 관리자 영역이라 한 번에 검증한다. 표의 순서대로 병합한다. 짝 ui가 있다. |
-| 2-1 | 12-24(목) 12:17 | 아이맥 | 배포 중 | duet/fix/auth-token-lifetime (b2495790a) | #2의 duet/fix/admin-protection을 품고 있어 #2 뒤에 낸다. 보안 보강이라 가장 이른 빈 시간에 낸다. Caddy 설정이 바뀐다. |
+| 2-1 | 12-24(목) 12:17 | 아이맥 | 완료 | duet/fix/auth-token-lifetime (b2495790a) | #2의 duet/fix/admin-protection을 품고 있어 #2 뒤에 낸다. 보안 보강이라 가장 이른 빈 시간에 낸다. Caddy 설정이 바뀐다. |
 | 3 | 12-24(목) 14:17 | 아이맥 | 예정 | fix/vr-sell-last-rung (21e8e37cb) | 03 없이 단독으로 나갈 수 있다. #11이 품고 있다. |
 | 3-1 | 12-24(목) 15:17 | 맥북 | 예정 | fix/finance-account-list-no-plain (2cdf233c1) | #1-2의 후속이다. 짝 ui(ui #0-1)는 12-23에 반영됐고, 그 전에 열린 화면이 정리될 시간을 하루 둔다. 매매와 무관하고 마이그레이션이 없다. API 스펙은 설명만 바뀐다. #4-1이 이 변경 위에서 준비되므로 그 전에 낸다. #1-3~#3과 코드 의존이 없어, 그중 밀린 것이 있어도 `배포 중`인 줄이 없고 운영이 정상이면 낸다. |
 | 3-2 | 12-25(금) 08:47 | 아이맥 | 예정 | duet/fix/public-candles-bounds (46d4f570a), duet/fix/client-error-limits (7cd2a2d21), duet/fix/trade-sse-limits (fd5fe3d98), duet/fix/internal-route-private (cf959480c), duet/fix/client-error-body-cap (2472cd4c2), duet/test/no-live-schedules (9c5f0e1cd) | 공개 경로 보강이다. 매매 계산과 무관하고 마이그레이션과 짝 ui가 없어 가장 이른 빈 시간에 낸다. API 스펙은 설명만 바뀐다. 12-24 배포분과 충돌이 없다. 2472cd4c2에 필요한 kista-infra 정책 변경은 12-24에 운영에 반영됐다. 9c5f0e1cd는 테스트와 문서만 바꾸며, 문서 예산 때문에 #6-0보다 먼저 넣는다. 한 번에 push한다(슬롯 deploy/1225-public). |
@@ -175,6 +175,7 @@ ui 일정: kista-ui 저장소에서 같은 명령을 실행한다.
 | 12-24 08:53 | 아이맥 | #1-3 설정 정리 | 101458647 |
 | 12-24 10:23 | 아이맥 | #2 관리자 6개 | d31255175 |
 | 12-24 11:01 | 아이맥 | 일정 밖: 배포 전 검사 스크립트를 kista-infra로 옮긴 뒤 옛 파일 삭제 | b0f50bff9 |
+| 12-24 12:25 | 아이맥 | #2-1 로그인·토큰 보강 | 22e6add3f |
 
 ## 8. 다른 PC에 맡기는 배포
 
