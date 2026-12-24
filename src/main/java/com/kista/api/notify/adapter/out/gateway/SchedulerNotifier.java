@@ -22,7 +22,8 @@ public class SchedulerNotifier {
     static final Set<String> TRADING_JOBS = Set.of(
             "장 개시 스케쥴러", "장 개시 스케쥴러 수동",
             "마감 매매 스케쥴러", "마감 매매 스케쥴러 수동", "마감 리포트", "마감 리포트 재개",
-            "기동 시 캘린더 초기 적재", "연간 캘린더 갱신 스케쥴러", "일간 캘린더 갱신 스케쥴러");
+            "기동 시 캘린더 초기 적재", "연간 캘린더 갱신 스케쥴러", "일간 캘린더 갱신 스케쥴러",
+            "매매 배치 기록 정리 스케쥴러");
 
     private final NotifyPort notifyPort;
 

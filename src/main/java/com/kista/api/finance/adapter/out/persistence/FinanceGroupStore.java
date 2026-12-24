@@ -23,6 +23,8 @@ import java.util.UUID;
 @RequiredArgsConstructor(access = AccessLevel.PACKAGE)
 public class FinanceGroupStore {
 
+    private static final int DELETE_CHUNK = 1_000; // 끝난 초대 정리의 문장당 삭제 상한
+
     private final FinanceGroupJpaRepository groupJpaRepository;
     private final FinanceGroupMemberJpaRepository memberJpaRepository;
     private final FinanceGroupInvitationJpaRepository invitationJpaRepository;
@@ -141,5 +143,16 @@ public class FinanceGroupStore {
     // 그룹의 대기 중 초대를 만료시킨다 — invitedBy가 있으면 그 사람이 발급한 것만(발급자 이탈), null이면 그룹 전체(그룹 삭제)
     public void expirePendingInvitations(UUID groupId, @Nullable UUID invitedBy) {
         invitationJpaRepository.expirePending(groupId, invitedBy, Instant.now(clock));
+    }
+
+    // before 전에 만료됐거나 수락·거절된 초대를 하드 삭제한다(만료 전 대기 초대는 남긴다). DELETE_CHUNK건씩 나눠 지운다
+    public int deleteFinishedInvitations(Instant before) {
+        int total = 0;
+        int deleted;
+        do {
+            deleted = invitationJpaRepository.deleteFinished(before, DELETE_CHUNK);
+            total += deleted;
+        } while (deleted > 0);
+        return total;
     }
 }

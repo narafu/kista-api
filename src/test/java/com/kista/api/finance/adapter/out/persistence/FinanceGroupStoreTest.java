@@ -12,6 +12,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.annotation.Import;
 import org.springframework.jdbc.core.JdbcTemplate;
 
+import java.sql.Timestamp;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.UUID;
@@ -170,5 +171,42 @@ class FinanceGroupStoreTest extends DataJpaTestBase {
         adapter.addMember(newGroup, userId, FinanceGroup.MemberRole.OWNER); // 1인1그룹 유니크에 막히지 않는다
 
         assertThat(adapter.findCurrentGroupId(userId)).contains(newGroup);
+    }
+
+    // 만료 30일이 지났거나(상태 무관) 수락·거절한 지 30일이 지난 초대만 지운다
+    @Test
+    void deleteFinishedInvitations_onlyLongFinished() {
+        UUID groupId = adapter.createGroup();
+        entityManager.flush();
+        Instant now = Instant.now();
+        insertInvitation(groupId, "PENDING", now.minus(31, ChronoUnit.DAYS), now.minus(40, ChronoUnit.DAYS));
+        insertInvitation(groupId, "EXPIRED", now.minus(31, ChronoUnit.DAYS), now.minus(40, ChronoUnit.DAYS));
+        insertInvitation(groupId, "ACCEPTED", now.plus(1, ChronoUnit.DAYS), now.minus(31, ChronoUnit.DAYS));
+        insertInvitation(groupId, "DECLINED", now.plus(1, ChronoUnit.DAYS), now.minus(31, ChronoUnit.DAYS));
+        UUID expiredRecently = insertInvitation(groupId, "PENDING", now.minus(29, ChronoUnit.DAYS), now.minus(40, ChronoUnit.DAYS));
+        UUID acceptedRecently = insertInvitation(groupId, "ACCEPTED", now.plus(1, ChronoUnit.DAYS), now.minus(29, ChronoUnit.DAYS));
+        UUID stillPending = insertInvitation(groupId, "PENDING", now.plus(1, ChronoUnit.DAYS), now.minus(31, ChronoUnit.DAYS));
+
+        adapter.deleteFinishedInvitations(now.minus(30, ChronoUnit.DAYS));
+
+        assertThat(jdbcTemplate.queryForList("SELECT id FROM finance.finance_group_invitations WHERE group_id = ?", UUID.class, groupId))
+                .containsExactlyInAnyOrder(expiredRecently, acceptedRecently, stillPending);
+    }
+
+    @Test
+    void deleteFinishedInvitations_moreThanOneChunk() {
+        UUID groupId = adapter.createGroup();
+        entityManager.flush();
+        jdbcTemplate.update("INSERT INTO finance.finance_group_invitations (group_id, invited_by, code, expires_at) "
+                + "SELECT ?, ?, left(gen_random_uuid()::text, 16), now() - interval '31 days' FROM generate_series(1, 1001)", groupId, userId);
+
+        assertThat(adapter.deleteFinishedInvitations(Instant.now().minus(30, ChronoUnit.DAYS))).isGreaterThanOrEqualTo(1001);
+    }
+
+    private UUID insertInvitation(UUID groupId, String status, Instant expiresAt, Instant updatedAt) {
+        UUID id = UUID.randomUUID();
+        jdbcTemplate.update("INSERT INTO finance.finance_group_invitations (id, group_id, invited_by, code, status, expires_at, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, now(), ?)",
+                id, groupId, userId, id.toString().substring(0, 16), status, Timestamp.from(expiresAt), Timestamp.from(updatedAt));
+        return id;
     }
 }

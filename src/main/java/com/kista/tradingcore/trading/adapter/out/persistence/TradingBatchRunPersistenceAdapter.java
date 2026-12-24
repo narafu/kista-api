@@ -6,6 +6,7 @@ import com.kista.tradingcore.trading.domain.model.TradingBatchJob;
 import com.kista.tradingcore.trading.domain.model.TradingBatchPhase;
 import com.kista.tradingcore.trading.domain.model.UnreportedDay;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Component;
 
@@ -18,6 +19,7 @@ import java.util.Optional;
 import java.util.UUID;
 
 // 매매 배치 체크포인트 — 단순 upsert/exists라 JPA 엔티티 대신 JdbcTemplate (search_path=trading)
+@Slf4j
 @Component
 @RequiredArgsConstructor
 class TradingBatchRunPersistenceAdapter implements TradingBatchRunPort {
@@ -82,5 +84,19 @@ class TradingBatchRunPersistenceAdapter implements TradingBatchRunPort {
     @Override
     public boolean hasUnreportedBefore(LocalDate tradeDate, UUID strategyId) {
         return findUnreportedBefore(tradeDate).stream().anyMatch(day -> day.strategyId().equals(strategyId));
+    }
+
+    // 마커는 나눠 지우지 않고 한 문장으로 지운다 — findUnreportedBefore의 하한이 MIN(trade_date)라, 일부만 지워진 순간을
+    // 배치가 읽으면 리포트가 끝난 날이 미리포트로 보여 그 전략의 주문이 막힌다
+    @Override
+    public int deleteBefore(LocalDate before) {
+        int deleted = jdbcTemplate.update("DELETE FROM trading.trading_batch_run WHERE trade_date < ?", before);
+        // before 이후의 미리포트도 본다 — 그날 마커가 하나도 없으면 앞 마커를 지웠을 때 하한이 그날을 넘어간다
+        List<UnreportedDay> unreported = findUnreportedBefore(LocalDate.now(clock));
+        if (!unreported.isEmpty()) {
+            log.warn("[strategyId={}] {} 미리포트가 남아 리포트 마커를 지우지 않음", unreported.getFirst().strategyId(), unreported.getFirst().tradeDate());
+            return deleted;
+        }
+        return deleted + jdbcTemplate.update("DELETE FROM trading.trading_batch_report WHERE trade_date < ?", before);
     }
 }

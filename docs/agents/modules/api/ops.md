@@ -2,7 +2,7 @@
 
 Spring Modulith 모듈(CLOSED, id `ops`) — 옛 `api.admin`. 관리자 조회·정정·감사·오류 로그·런타임 설정. "api"는 `RuntimeConfigService` 하나(시그니처 타입 propagate), "events"는 `AdminActionPerformedEvent`와 `AuditAction`, 나머지 internal.
 
-- 오류 로그(`app_error_logs`) 저장 입구는 `AppErrorRaisedListener`(동기 `@EventListener`: 발행 지점이 트랜잭션 밖이라 AFTER_COMMIT은 이벤트를 버린다) 하나다(trading-core 발행분 포함).
+- 오류 로그(`app_error_logs`) 저장 입구는 `AppErrorRaisedListener`(동기 `@EventListener`: 발행 지점이 트랜잭션 밖이라 AFTER_COMMIT은 이벤트를 버린다) 하나다(trading-core 발행분 포함). `AppErrorLogCleanupScheduler`가 매일 보존 기한이 지난 행을 지운다.
 - ops 밖 관리자 행위(app 스케쥴러 트리거, finance 시스템 카테고리)는 `AdminActionPerformedEvent`로 받아 `AdminActionAuditListener`(동기)가 `audit_logs`에 남긴다(앱셸은 서비스 의존 금지라 이벤트). 액션은 enum `AuditAction`(이름이 그대로 저장되니 개명·삭제 금지).
 - ops는 trading-core 서비스·포트를 직접 주입한다. 응답·요청 record(`AccountSummaryResponse`·`OrderResponse`·`StrategyResponse`·`TradeCorrection*`·`Privacy*` 등)는 `ops/domain/model`이 소유하고 `from()`/`toCommand()`로 도메인과 변환한다. `AccountSummaryResponse`는 id/userId/accountNo/broker/createdAt 5필드로 의도적으로 좁힌 응답이다(appKey/secretKey 등 평문 비밀 제외). trading-core 예외는 그대로 올라와 각 모듈 `*ProblemDetails`가 매핑한다.
 - 엔진 경로: `AdminAccountController`·`AdminTradeController`·`AdminPrivacyTradeController`·`AdminSettingsController`는 `@EngineEndpoint`+Caddy `@trading`이라 worker가 서빙하고 web으로 오면 503 `WRONG_ROLE`이다. `GET /api/admin/settings`도 클래스 단위라 worker 경로다. 대시보드·사용자·관측 화면의 `AdminQueryService`는 web이 trading-core 포트로 엔진 데이터를 읽기만 한다(목록은 `fable-review/questions.md`).

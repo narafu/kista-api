@@ -18,6 +18,8 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.annotation.Import;
 import org.springframework.jdbc.core.JdbcTemplate;
 
+import java.sql.Timestamp;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
@@ -35,6 +37,8 @@ class AppErrorLogPersistenceAdapterIT extends DataJpaTestBase {
     @Autowired EntityManager entityManager;
     @Autowired JdbcTemplate jdbcTemplate;
     @Autowired PlatformTransactionManager txManager; // 어댑터의 REQUIRES_NEW 저장은 테스트 트랜잭션 밖에서 커밋된다
+
+    private static final Instant NOW = Instant.now(FixedClockTestConfig.FIXED);
 
     AppErrorLogPersistenceAdapter adapter;
 
@@ -137,5 +141,38 @@ class AppErrorLogPersistenceAdapterIT extends DataJpaTestBase {
         UUID hi = a.toString().compareTo(b.toString()) > 0 ? a : b;
         assertThat(first).extracting(AppErrorLog::id).startsWith(hi).containsExactlyInAnyOrder(a, b);
         assertThat(second).extracting(AppErrorLog::id).containsExactly(older);
+    }
+
+    // 삭제가 REQUIRES_NEW라 테스트 행도 먼저 커밋한다(정리는 @AfterEach)
+    private UUID insertCommitted(String type, Duration createdAgo, Duration resolvedAgo) {
+        UUID id = UUID.randomUUID();
+        inNewTx(() -> jdbcTemplate.update("INSERT INTO public.app_error_logs (id, error_type, created_at, resolved_at) VALUES (?, ?, ?, ?)",
+                id, type, Timestamp.from(NOW.minus(createdAgo)), resolvedAgo == null ? null : Timestamp.from(NOW.minus(resolvedAgo))));
+        return id;
+    }
+
+    @Test
+    @DisplayName("deleteExpired() — 처리 30일·전체 90일이 지난 행만 지우고 유형별 건수를 돌려준다")
+    void deleteExpired_boundaries() {
+        insertCommitted("Resolved", Duration.ofDays(40), Duration.ofDays(31));
+        UUID resolvedRecently = insertCommitted("Resolved", Duration.ofDays(40), Duration.ofDays(29));
+        insertCommitted("Old", Duration.ofDays(91), null);
+        insertCommitted("Old", Duration.ofDays(91), Duration.ofDays(1)); // 최근에 처리했어도 전체 기한이 지나면 지운다
+        UUID unresolved = insertCommitted("Old", Duration.ofDays(89), null);
+
+        var deleted = adapter.deleteExpired(NOW.minus(Duration.ofDays(30)), NOW.minus(Duration.ofDays(90)));
+
+        assertThat(deleted).containsEntry("Resolved", 1L).containsEntry("Old", 2L);
+        assertThat(jdbcTemplate.queryForList("SELECT id FROM public.app_error_logs WHERE error_type IN ('Resolved', 'Old')", UUID.class))
+                .containsExactlyInAnyOrder(resolvedRecently, unresolved);
+    }
+
+    @Test
+    @DisplayName("deleteExpired() — 한 번에 지우는 상한(1,000건)을 넘어도 남기지 않는다")
+    void deleteExpired_moreThanOneChunk() {
+        inNewTx(() -> jdbcTemplate.update("INSERT INTO public.app_error_logs (id, error_type, created_at) "
+                + "SELECT gen_random_uuid(), 'Bulk', ? FROM generate_series(1, 1001)", Timestamp.from(NOW.minus(Duration.ofDays(91)))));
+
+        assertThat(adapter.deleteExpired(NOW.minus(Duration.ofDays(30)), NOW.minus(Duration.ofDays(90)))).containsEntry("Bulk", 1001L);
     }
 }
