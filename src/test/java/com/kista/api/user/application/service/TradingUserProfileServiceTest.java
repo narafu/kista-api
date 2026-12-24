@@ -33,15 +33,13 @@ class TradingUserProfileServiceTest {
 
     @Test
     void findByUserId_원본_사용자와_설정으로_프로필을_조립한다() {
-        when(userPort.findById(userId)).thenReturn(Optional.of(DomainFixtures.telegramUser(userId, "bot", "chat")));
+        when(userPort.findById(userId)).thenReturn(Optional.of(DomainFixtures.activeUser(userId, NotificationChannel.ALL)));
         when(userSettingsPort.findOrDefault(userId)).thenReturn(
                 new UserSettings(userId, Map.of(NotificationType.TRADING_ALERT, false), UserSettings.DEFAULT_STRATEGY_SUGGESTIONS));
 
         TradingUserProfile profile = service.findByUserId(userId).orElseThrow();
 
         assertThat(profile.userId()).isEqualTo(userId);
-        assertThat(profile.telegramBotToken()).isEqualTo("bot");
-        assertThat(profile.chatId()).isEqualTo("chat");
         assertThat(profile.isNotificationEnabled(NotificationType.TRADING_ALERT)).isFalse();
         assertThat(profile.isNotificationEnabled(NotificationType.MARKET_ALERT)).isTrue(); // 미설정 기본 활성
     }
@@ -54,13 +52,12 @@ class TradingUserProfileServiceTest {
     }
 
     @Test
-    void findByUserId_설정이_없으면_기본값으로_채우고_알림_채널은_사용자_원본을_따른다() {
+    void findByUserId_설정이_없으면_기본값으로_채운다() {
         when(userPort.findById(userId)).thenReturn(Optional.of(DomainFixtures.activeUser(userId, NotificationChannel.FCM)));
         when(userSettingsPort.findOrDefault(userId)).thenReturn(UserSettings.defaultFor(userId));
 
         TradingUserProfile profile = service.findByUserId(userId).orElseThrow();
 
-        assertThat(profile.notificationChannel()).isEqualTo(NotificationChannel.FCM);
         assertThat(profile.notificationPrefs()).isEmpty();
     }
 

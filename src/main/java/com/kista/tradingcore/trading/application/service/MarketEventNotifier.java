@@ -39,6 +39,7 @@ class MarketEventNotifier {
         // 배치 조회로 N+1 제거
         var users = tradingUserProfilePort.findAllActive();
 
+        // 수신 설정은 api.notify도 보지만 발송 스레드를 줄이려고 여기서 미리 거른다
         // 장 알림(MARKET_ALERT) 수신 사용자별로 virtual thread로 병렬 발송, Semaphore로 동시 발송 수 상한
         // try-with-resources close()가 제출된 모든 작업 완료까지 대기 → 호출자 동기 semantics 유지
         Semaphore limiter = new Semaphore(MAX_CONCURRENT_SENDS);

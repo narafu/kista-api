@@ -44,9 +44,4 @@ public final class DomainFixtures {
         return new User(id, "kakao-1", "홍길동", null, status, role,
                 null, null, null, lastReappliedAt, channel);
     }
-
-    // 텔레그램 설정된 사용자 — 알림 어댑터 테스트용 (botUsername은 null 고정)
-    public static User telegramUser(UUID id, String botToken, String chatId) {
-        return activeUser(id, NotificationChannel.TELEGRAM).withTelegram(botToken, chatId, null);
-    }
 }
