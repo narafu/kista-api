@@ -103,6 +103,7 @@ ui 일정: kista-ui 저장소에서 같은 명령을 실행한다.
 | 22 | 1-16(토) 12:17 | 아이맥 | 예정 | feat/admin-manual-run-response (6036a4f4b) | 수동 실행이 접수 여부와 거절 사유를 응답한다. #2가 먼저 나가야 하고 #21 위에 쌓여 있다. 매매 계산과 무관하다. API 스펙이 바뀌며(202 외에 200 응답 추가) 짝 ui는 이 뒤에 나간다. |
 | 23 | 1-20(수) 10:17 | 아이맥 | 예정 | refactor/06-t5-session-time-model (0af096e41) | 고정 시각표를 지우고 실제 장 시간으로 판정한다. #21 첫 세션을 확인한 뒤 낸다. 메타의 marketSessions 필드를 지우므로 ui가 쓰지 않는 것을 먼저 확인한다. 1-21 아침에 확인한다. |
 | 24 | 1-21(목) 10:17 | 아이맥 | 예정 | refactor/06-t7-cleanup (563e69fa0) | 배치 락을 끝나면 바로 풀고 하트비트를 하루 한 번으로 줄인다. 새 외부 감시 체크와 kista-infra 설정이 준비된 뒤에만 낸다. 07:30~07:40에는 배포하지 않는다. 1-22 아침에 확인한다. |
+| 25 | 1-23(토) 10:17 | 아이맥 | 예정 | duet/feat/data-retention-jobs (db8530604), duet/feat/withdrawn-user-purge (bb8842cfa) | 오래된 운영 기록과 탈퇴 30일이 지난 개인정보를 매일 새벽에 정리한다. 매매 계산과 무관하고 마이그레이션, 스펙 변경, 짝 ui가 없다. #24 위에 쌓여 있어 #24 확인(1-22 아침) 뒤에 낸다. R7 뒤 고유 커밋 db8530604, 4baa07225, bb8842cfa만 새 패키지 이름으로 옮긴다. 1-24 아침에 첫 정리 결과를 확인한다. |
 
 ## 4. 따로 배포하지 않는 브랜치
 
@@ -149,6 +150,8 @@ ui 일정: kista-ui 저장소에서 같은 명령을 실행한다.
 - **여러 배포 공통:** src/test/resources/architecture/flows.yml
 - **#7-2와 #7-1, #8-0:** docs의 modules/api/user.md, modules/shared/platform.md가 충돌한다. 텍스트 충돌이 없는 UserFcmCleanupListener는 컴파일이 깨진다. onSessionsRevoked를 @DurableEventListener로 바꾸고 decisions.md의 개수(6개)를 7개로 고친다.
 - **#5-2와 #14-1:** modules/api/user.md, flows.yml이 충돌한다. **#7-2와 #19:** ApplicationContextLoadTest가 충돌한다.
+- **#7-1을 품은 배포(#7-1, #8-0, #20~#24)와 main b0f50bff9:** deploy/hooks/epr-orphans.sh, deploy/hooks/pre-apply.sh, .github/tests/epr-orphans.bats가 수정/삭제로 충돌한다. 지우는 쪽으로 푼다. #7-1이 넣은 리스너 검사는 12-24에 kista-infra로 옮겨 반영했다(7624303).
+- **#25와 #6-0:** 가계부 포트 6개와 FinanceUserDataEraseService, modules/api/finance.md. 새 코드를 `*Store`로 맞춘다. #20~#24처럼 고유 커밋만 옮긴다.
 - **#15-3과 #9~#15-2, #20~#24:** PlatformAutoConfiguration의 @Import 목록이 충돌한다. SchedulerMetricsListener와 LockedJobRunner를 모두 남긴다. #9 뒤에는 STARTED가 없으므로 SchedulerMetricsListener의 "started" 비교 줄을 지운다. R7에서는 AppErrorRaisedListenerTest의 Class.forName 문자열 3개도 바꾼다.
 
 ## 6. 새 작업을 시작할 때
