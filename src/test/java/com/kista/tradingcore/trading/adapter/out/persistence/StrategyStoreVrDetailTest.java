@@ -40,6 +40,14 @@ class StrategyStoreVrDetailTest extends DataJpaTestBase {
                 new BigDecimal("0.75"), 52, 26, new BigDecimal("0.75"));
     }
 
+    private Strategy savedVrStrategy() {
+        return strategyStore.save(aStrategy().id(null).accountId(accountId).type(StrategyType.VR).build());
+    }
+
+    private StrategyVersion savedVersion(Strategy strategy, int versionNo) {
+        return strategyStore.saveVersion(new StrategyVersion(null, strategy.id(), versionNo, null));
+    }
+
     @BeforeEach
     void setUp() {
         UUID userId = UUID.randomUUID();
@@ -52,74 +60,8 @@ class StrategyStoreVrDetailTest extends DataJpaTestBase {
     }
 
     @Test
-    void save_andFindByVersionId_roundTrip() {
-        // strategy_version 선행 저장 (FK 필요)
-        Strategy strategy = strategyStore.save(aStrategy()
-                .id(null)
-                .accountId(accountId)
-                .type(StrategyType.VR)
-                .build());
-        StrategyVersion version = strategyStore.saveVersion(
-                new StrategyVersion(null, strategy.id(), 1, null));
-
-        StrategyVrDetail detail = noRampDetail(version.id(), 4, new BigDecimal("15.00"), 100);
-
-        // RED → GREEN: save 후 findByVersionId로 왕복 검증
-        StrategyVrDetail saved = strategyStore.saveVrDetail(detail);
-        Optional<StrategyVrDetail> found = strategyStore.findVrDetail(version.id());
-
-        assertThat(saved.strategyVersionId()).isEqualTo(version.id());
-        assertThat(saved.intervalWeeks()).isEqualTo(4);
-        assertThat(saved.bandWidth()).isEqualByComparingTo(new BigDecimal("15.00"));
-        assertThat(saved.recurringAmount()).isEqualTo(100);
-        assertThat(saved.initialGradient()).isEqualTo(10);
-        assertThat(saved.gGraceWeeks()).isEqualTo(52);
-        assertThat(saved.gStepWeeks()).isEqualTo(26);
-        assertThat(saved.gMax()).isEqualTo(10);
-        assertThat(saved.initialPoolLimitRate()).isEqualByComparingTo(new BigDecimal("0.75"));
-        assertThat(saved.pGraceWeeks()).isEqualTo(52);
-        assertThat(saved.pStepWeeks()).isEqualTo(26);
-        assertThat(saved.poolLimitFloor()).isEqualByComparingTo(new BigDecimal("0.75"));
-        assertThat(found).isPresent();
-        assertThat(found.get()).isEqualTo(saved);
-    }
-
-    @Test
-    void save_andFindByVersionId_roundTrip_withActiveRamp() {
-        // 램프가 실제로 개입하는(gMax>initial, floor<initial) 값도 그대로 왕복되는지 검증
-        Strategy strategy = strategyStore.save(aStrategy()
-                .id(null)
-                .accountId(accountId)
-                .type(StrategyType.VR)
-                .build());
-        StrategyVersion version = strategyStore.saveVersion(
-                new StrategyVersion(null, strategy.id(), 1, null));
-
-        StrategyVrDetail detail = new StrategyVrDetail(
-                version.id(), 4, new BigDecimal("15.00"), 100,
-                10, 52, 26, 15,
-                new BigDecimal("0.75"), 52, 26, new BigDecimal("0.50"));
-
-        StrategyVrDetail saved = strategyStore.saveVrDetail(detail);
-        Optional<StrategyVrDetail> found = strategyStore.findVrDetail(version.id());
-
-        assertThat(found).isPresent();
-        assertThat(found.get().gMax()).isEqualTo(15);
-        assertThat(found.get().poolLimitFloor()).isEqualByComparingTo(new BigDecimal("0.50"));
-        // gradientAt/poolLimitRateAt이 유예기간 이후 실제로 램프 상승/하강하는지도 확인
-        assertThat(found.get().gradientAt(200)).isEqualTo(15);
-        assertThat(found.get().poolLimitRateAt(200)).isEqualByComparingTo(new BigDecimal("0.50"));
-    }
-
-    @Test
     void save_andFindByVersionId_roundTrip_withDisabledGradientRamp() {
-        Strategy strategy = strategyStore.save(aStrategy()
-                .id(null)
-                .accountId(accountId)
-                .type(StrategyType.VR)
-                .build());
-        StrategyVersion version = strategyStore.saveVersion(
-                new StrategyVersion(null, strategy.id(), 1, null));
+        StrategyVersion version = savedVersion(savedVrStrategy(), 1);
         StrategyVrDetail detail = new StrategyVrDetail(
                 version.id(), 4, new BigDecimal("15.00"), 100,
                 10, 0, 0, 0,
@@ -147,15 +89,9 @@ class StrategyStoreVrDetailTest extends DataJpaTestBase {
     @Test
     void findActiveByStrategyId_returnsLatestActiveVersion() {
         // 현재 버전(version_no 최대)의 VR 상세 조회
-        Strategy strategy = strategyStore.save(aStrategy()
-                .id(null)
-                .accountId(accountId)
-                .type(StrategyType.VR)
-                .build());
-        StrategyVersion v1 = strategyStore.saveVersion(
-                new StrategyVersion(null, strategy.id(), 1, null));
-        StrategyVersion v2 = strategyStore.saveVersion(
-                new StrategyVersion(null, strategy.id(), 2, null));
+        Strategy strategy = savedVrStrategy();
+        StrategyVersion v1 = savedVersion(strategy, 1);
+        StrategyVersion v2 = savedVersion(strategy, 2);
 
         strategyStore.saveVrDetail(noRampDetail(v1.id(), 4, new BigDecimal("10.00"), 0));
         StrategyVrDetail latestDetail = noRampDetail(v2.id(), 8, new BigDecimal("20.00"), 200);
@@ -174,15 +110,9 @@ class StrategyStoreVrDetailTest extends DataJpaTestBase {
     @Test
     void findActiveByStrategyId_currentVersionWithoutDetail_doesNotFallBackToOldVersion() {
         // 현재 버전(v2)에 VR 상세가 없으면 옛 버전(v1) 상세로 내려가지 않고 빈 값 — 현재 판정은 version_no 최대 하나
-        Strategy strategy = strategyStore.save(aStrategy()
-                .id(null)
-                .accountId(accountId)
-                .type(StrategyType.VR)
-                .build());
-        StrategyVersion v1 = strategyStore.saveVersion(
-                new StrategyVersion(null, strategy.id(), 1, null));
-        StrategyVersion v2 = strategyStore.saveVersion(
-                new StrategyVersion(null, strategy.id(), 2, null));
+        Strategy strategy = savedVrStrategy();
+        StrategyVersion v1 = savedVersion(strategy, 1);
+        StrategyVersion v2 = savedVersion(strategy, 2);
 
         assertThat(v2.versionNo()).isEqualTo(2);
         strategyStore.saveVrDetail(noRampDetail(v1.id(), 4, new BigDecimal("10.00"), 100));
@@ -203,13 +133,7 @@ class StrategyStoreVrDetailTest extends DataJpaTestBase {
     @Test
     void save_upsert_updatesExistingRecord() {
         // 동일 strategyVersionId로 재저장 시 upsert(update) 동작 확인
-        Strategy strategy = strategyStore.save(aStrategy()
-                .id(null)
-                .accountId(accountId)
-                .type(StrategyType.VR)
-                .build());
-        StrategyVersion version = strategyStore.saveVersion(
-                new StrategyVersion(null, strategy.id(), 1, null));
+        StrategyVersion version = savedVersion(savedVrStrategy(), 1);
 
         strategyStore.saveVrDetail(noRampDetail(version.id(), 4, new BigDecimal("15.00"), 100));
         // 같은 PK로 다시 저장 — intervalWeeks 변경
@@ -231,13 +155,9 @@ class StrategyStoreVrDetailTest extends DataJpaTestBase {
 
     @Test
     void findByStrategyVersionIds_returnsDetailsKeyedByVersionId() {
-        Strategy strategy = strategyStore.save(aStrategy()
-                .id(null)
-                .accountId(accountId)
-                .type(StrategyType.VR)
-                .build());
-        StrategyVersion v1 = strategyStore.saveVersion(new StrategyVersion(null, strategy.id(), 1, null));
-        StrategyVersion v2 = strategyStore.saveVersion(new StrategyVersion(null, strategy.id(), 2, null));
+        Strategy strategy = savedVrStrategy();
+        StrategyVersion v1 = savedVersion(strategy, 1);
+        StrategyVersion v2 = savedVersion(strategy, 2);
         strategyStore.saveVrDetail(noRampDetail(v1.id(), 4, new BigDecimal("10.00"), 100));
         strategyStore.saveVrDetail(noRampDetail(v2.id(), 8, new BigDecimal("20.00"), 200));
 
@@ -251,17 +171,5 @@ class StrategyStoreVrDetailTest extends DataJpaTestBase {
     @Test
     void findByStrategyVersionIds_emptyCollection_returnsEmptyMap() {
         assertThat(strategyStore.findVrDetails(java.util.List.of())).isEmpty();
-    }
-
-    @Test
-    void strategyVrVersionHasNoDeletedAt_confirmedBySchema() {
-        // strategy_vr_version 테이블에 deleted_at 없음 — 부모 FK CASCADE로 처리
-        Integer deletedAtCount = jdbcTemplate.queryForObject(
-                """
-                SELECT COUNT(*) FROM information_schema.columns
-                WHERE table_name = 'strategy_vr_version'
-                  AND column_name = 'deleted_at'
-                """, Integer.class);
-        assertThat(deletedAtCount).isZero();
     }
 }

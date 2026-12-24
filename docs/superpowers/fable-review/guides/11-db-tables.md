@@ -314,4 +314,4 @@ LEFT JOIN trading.cycle_position_infinite i ON i.cycle_position_id = cp.id
 WHERE cp.reverse_mode IS DISTINCT FROM i.is_reverse_mode;
 ```
 
-2단계(다음 배포, 2거래일 관찰과 위 비교 0건 뒤): 옛 테이블 쓰기·Entity 4개·JpaRepository 4개를 지우고 테이블 4개를 drop한다. 직전 이미지가 옛 테이블에 쓰므로 `-- contract-ok`로 두 role을 함께 배포한다. `scripts/dev-seed/dev-seed.sql`의 옛 테이블 INSERT와 `StrategyVrSchemaTest`·`DetailColumnsDualWriteDbTest`도 그때 고친다.
+2단계(다음 배포, 2거래일 관찰과 위 비교 0건 뒤): 옛 테이블 쓰기·Entity 4개·JpaRepository 4개를 지우고 테이블 4개를 drop한다. 직전 이미지가 옛 테이블에 쓰므로 `-- contract-ok`로 두 role을 함께 배포한다. `scripts/dev-seed/dev-seed.sql`의 옛 테이블 INSERT와 `StrategyVrSchemaTest`·`DetailColumnsDualWriteDbTest`도 그때 고친다. `findVrDetail` 전체 값 비교 두 줄(버전·사이클)은 남긴다(07의 10절).

@@ -176,3 +176,23 @@ grep -rc "@Test" --include='*.java' src/test trading-core/src/test | awk -F: '{s
 - T5의 저장 테스트는 메서드 단위로 본다. 직접 쓴 쿼리(`@Query`, native)를 지나는 테스트는 왕복 테스트처럼 보여도 남긴다.
 
 배포: 테스트만 바꾸므로 없다. main을 먼저 고쳐야 하는 규칙 추출은 별도 커밋으로 하고 그 커밋은 03·05의 배포에 실린다.
+
+## 10. T5·T7 실행 결과(2026-12-24, 브랜치 `test/07-t5-t7-tests`, 기준 `refactor/01-c-remaining-ports` `dc540dc45`)
+
+테스트 코드만 바꿨다. 가계부 저장 테스트는 02 T3 가계부 브랜치가 고치는 영역이라 제외했다.
+
+**T5 판정**: 가계부를 뺀 저장 테스트를 메서드 단위로 봤다. 대부분 직접 쓴 쿼리, 제약, 암호화, 롤백, 정렬·커서를 지나 남겼다. 지운 것은 8건뿐이라 4절의 추정(400~700줄)보다 훨씬 적다.
+
+| 지운 테스트 | 대신 잡는 테스트 |
+|---|---|
+| `StrategyStoreVrDetailTest.save_andFindByVersionId_roundTrip`·`…_withActiveRamp` | `DetailColumnsDualWriteDbTest.상세_저장은_부모와_옛_테이블에_같은_값을_남긴다`(램프 계산은 커널 테스트) |
+| `StrategyCycleStoreVrDetailTest.save_andFindByCycleId_roundTrip` | 같은 테스트 |
+| `…HasNoDeletedAt_confirmedBySchema` 2건 | `StrategyVrSchemaTest`(두 테이블의 컬럼 전체를 고정) |
+| `FearGreedSnapshotStoreTest.save_thenFindBySourceSince_returnsSavedSnapshot` | 같은 클래스의 `findBySourceSince_*` |
+| `BrokerTokenStoreTest.saveToken_thenFindValidToken_returnsToken`·`findValidToken_unknownAccount_returnsEmpty` | `saveToken_sameAccountAgain_upsertsToLatestValue`·`invalidateToken_staleAccessToken_preservesFreshToken`·`findValidToken_expiredToken_returnsEmpty` |
+
+11 T7의 2단계(옛 테이블 삭제)에서 `DetailColumnsDualWriteDbTest`를 고칠 때 `findVrDetail` 전체 값 비교 두 줄(버전·사이클)은 다른 테스트로 옮겨서라도 남긴다. VR 상세 필드 전체의 저장·조회를 보는 곳이 거기뿐이다.
+
+변이 4종(VR 유예 주수 뒤바꿈, 사이클 기울기 +1, 공포탐욕 등급 고정, 토큰 값 변형)을 남은 테스트가 모두 잡았다.
+
+**T7**: `TradingServiceTest`의 반복 준비 코드를 파일 안 헬퍼(`template`·`savedOrder`·`cycleOf`·`positionOf`·`given*`)로 올렸다. `@Test` 94, `verify` 275, `assert` 8로 전후 같고, 줄 수는 3,724에서 3,111, `when(`은 474에서 276로 줄었다. `TradingOrderExecutorTest`는 `givenPlanned`·`givenAtOpenPlanned`만 더했다. `ManualTradingServiceTest`는 이 기준에 없어 대상이 아니다. main 변이 3종(접수 표시 삭제, 기존 주문 후속 처리 생략, 리포트 이벤트 삭제)에서 옛 파일과 새 파일이 같은 테스트로 실패했다.

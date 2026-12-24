@@ -73,24 +73,6 @@ class StrategyCycleStoreVrDetailTest extends DataJpaTestBase {
     }
 
     @Test
-    void save_andFindByCycleId_roundTrip() {
-        StrategyCycle cycle = createCycle();
-        StrategyCycleVrDetail detail = new StrategyCycleVrDetail(
-                cycle.id(), new BigDecimal("5000.00"), 10, new BigDecimal("0.75"), 0L);
-
-        // RED → GREEN: save 후 findByCycleId 왕복 검증
-        StrategyCycleVrDetail saved = strategyCycleStore.saveVrDetail(detail);
-        Optional<StrategyCycleVrDetail> found = strategyCycleStore.findVrDetail(cycle.id());
-
-        assertThat(saved.strategyCycleId()).isEqualTo(cycle.id());
-        assertThat(saved.value()).isEqualByComparingTo(new BigDecimal("5000.00"));
-        assertThat(saved.gradient()).isEqualTo(10);
-        assertThat(saved.poolLimitRate()).isEqualByComparingTo(new BigDecimal("0.75"));
-        assertThat(found).isPresent();
-        assertThat(found.get()).isEqualTo(saved);
-    }
-
-    @Test
     void rampWeeks_roundTrip_includingNullForRowsWrittenBeforeColumn() {
         StrategyCycle scheduled = createCycle();
         StrategyCycle legacy = createCycle();
@@ -177,17 +159,5 @@ class StrategyCycleStoreVrDetailTest extends DataJpaTestBase {
     @Test
     void findByCycleIds_emptyCollection_returnsEmptyMap() {
         assertThat(strategyCycleStore.findVrDetails(List.of())).isEmpty();
-    }
-
-    @Test
-    void strategyCycleVrHasNoDeletedAt_confirmedBySchema() {
-        // strategy_cycle_vr 테이블에 deleted_at 없음 — 부모 FK CASCADE로 처리
-        Integer deletedAtCount = jdbcTemplate.queryForObject(
-                """
-                SELECT COUNT(*) FROM information_schema.columns
-                WHERE table_name = 'strategy_cycle_vr'
-                  AND column_name = 'deleted_at'
-                """, Integer.class);
-        assertThat(deletedAtCount).isZero();
     }
 }
