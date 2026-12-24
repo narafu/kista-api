@@ -77,7 +77,7 @@ public class TradingAlertNotifier {
     @TransactionalEventListener(fallbackExecution = true)
     public void onStrategyAutoPaused(StrategyAutoPausedEvent event) {
         userNotificationAdapter.notifyStrategyAutoPaused(TradingUserProfiles.requireProfile(userProfilePort, event.userId()),
-                event.accountNickname(), event.strategyType(), event.ticker(), event.seed(), event.price());
+                event.accountNickname(), event.strategyType(), event.ticker(), event.seed(), event.price(), event.raisableByReinvest());
     }
 
     @TransactionalEventListener(fallbackExecution = true)

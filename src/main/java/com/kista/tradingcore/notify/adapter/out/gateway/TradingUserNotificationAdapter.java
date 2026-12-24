@@ -65,13 +65,15 @@ class TradingUserNotificationAdapter {
 
     // 소액 시드로 새 사이클을 열 수 없어 전략이 자동 일시정지됨 — price는 시세를 못 받았으면 null
     public void notifyStrategyAutoPaused(TradingUserProfile profile, String accountNickname, StrategyType strategyType,
-                                         StrategyTicker ticker, BigDecimal seed, @Nullable BigDecimal price) {
+                                         StrategyTicker ticker, BigDecimal seed, @Nullable BigDecimal price, boolean raisableByReinvest) {
         String text = TelegramHttpClient.html("""
                 ⏸️ <b>전략 자동 일시정지</b> — %s\n\
                 %s 다음 사이클 투자금 %s가 %s보다 작아 새 사이클을 열지 않았습니다.\n\
-                재개해도 매수할 수 없으니 전략을 삭제하고 충분한 투자금으로 다시 등록해 주세요.""",
+                %s""",
                 accountNickname, strategyName(ticker, strategyType), Currency.USD.display(seed),
-                price == null ? "1주 가격" : "1주 가격 " + Currency.USD.display(price));
+                price == null ? "1주 가격" : "1주 가격 " + Currency.USD.display(price),
+                raisableByReinvest ? "수익 재투자 비율을 충분히 올린 뒤 재개하면 새 사이클을 시작합니다."
+                        : "재개해도 매수할 수 없으니 전략을 삭제하고 충분한 투자금으로 다시 등록해 주세요.");
         notify(profile, NotificationType.PROBLEM_ALERT, "전략 자동 일시정지", text);
     }
 

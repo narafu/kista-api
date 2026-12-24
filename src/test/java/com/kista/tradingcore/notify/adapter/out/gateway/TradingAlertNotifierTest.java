@@ -111,9 +111,9 @@ class TradingAlertNotifierTest {
         BigDecimal price = new BigDecimal("60.00");
 
         notifier().onStrategyAutoPaused(new StrategyAutoPausedEvent(
-                userId, accountId, "메인", StrategyType.INFINITE, StrategyTicker.SOXL, seed, price));
+                userId, accountId, "메인", StrategyType.INFINITE, StrategyTicker.SOXL, seed, price, true));
 
-        verify(userNotificationAdapter).notifyStrategyAutoPaused(profile, "메인", StrategyType.INFINITE, StrategyTicker.SOXL, seed, price);
+        verify(userNotificationAdapter).notifyStrategyAutoPaused(profile, "메인", StrategyType.INFINITE, StrategyTicker.SOXL, seed, price, true);
         verifyNoInteractions(notifyAdapter);
     }
 

@@ -74,7 +74,8 @@ class CycleRotationService {
                 log.warn("[strategyId={}] 다음 사이클 투자금 1주 미만({} < {}) — 새 사이클 없이 PAUSED", strategy.id(), targetSeed, price);
                 eventPublisher.publishEvent(new SeedShortageEvent(account.nickname(), strategy.ticker(), targetSeed, false));
                 eventPublisher.publishEvent(new StrategyAutoPausedEvent(userProfile.userId(), account.id(), account.nickname(),
-                        strategy.type(), strategy.ticker(), targetSeed, price));
+                        strategy.type(), strategy.ticker(), targetSeed, price,
+                        price != null && ledger.compareTo(price) >= 0)); // 원장으로는 1주를 살 수 있다 = 재투자 비율 때문에 부족하다
                 return;
             }
 

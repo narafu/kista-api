@@ -98,7 +98,7 @@ class TradingUserNotificationAdapterTest {
     @SuppressWarnings("unchecked")
     void notifyStrategyAutoPaused_sends_reason_and_action() {
         adapter.notifyStrategyAutoPaused(LINKED_PROFILE, "메인", StrategyType.INFINITE, StrategyTicker.SOXL,
-                new java.math.BigDecimal("12.34"), new java.math.BigDecimal("60.00"));
+                new java.math.BigDecimal("12.34"), new java.math.BigDecimal("60.00"), false);
 
         var captor = org.mockito.ArgumentCaptor.forClass(Object.class);
         verify(restClient.post().uri(anyString())).body(captor.capture());
@@ -209,7 +209,7 @@ class TradingUserNotificationAdapterTest {
 
     @Test
     void notifyStrategyAutoPaused_시세를_못_받았으면_가격_없이_안내한다() {
-        adapter.notifyStrategyAutoPaused(UNLINKED_PROFILE, "메인", StrategyType.INFINITE, StrategyTicker.SOXL, BigDecimal.ZERO, null);
+        adapter.notifyStrategyAutoPaused(UNLINKED_PROFILE, "메인", StrategyType.INFINITE, StrategyTicker.SOXL, BigDecimal.ZERO, null, false);
 
         verify(pushNotificationPublisher).publishEvent(new UserPushNotificationRequestedEvent(USER_ID, "전략 자동 일시정지", """
                 ⏸️ 전략 자동 일시정지 — 메인
@@ -229,7 +229,7 @@ class TradingUserNotificationAdapterTest {
                 alert("사이클 종료", NotificationType.CYCLE_ALERT, (a, p) -> a.notifyCycleCompleted(p, "계좌", StrategyType.INFINITE, StrategyTicker.SOXL, CycleRestartPolicy.STOP, false)),
                 alert("새 사이클 시작", NotificationType.CYCLE_ALERT, (a, p) -> a.notifyNewCycleStarted(p, "계좌", StrategyType.INFINITE, StrategyTicker.SOXL, BigDecimal.TEN)),
                 alert("DCA 미주문", NotificationType.CYCLE_ALERT, (a, p) -> a.notifyDcaRoundSkipped(p, skipped)),
-                alert("시드 부족 자동 일시정지", NotificationType.PROBLEM_ALERT, (a, p) -> a.notifyStrategyAutoPaused(p, "계좌", StrategyType.INFINITE, StrategyTicker.SOXL, BigDecimal.ONE, BigDecimal.TEN)),
+                alert("시드 부족 자동 일시정지", NotificationType.PROBLEM_ALERT, (a, p) -> a.notifyStrategyAutoPaused(p, "계좌", StrategyType.INFINITE, StrategyTicker.SOXL, BigDecimal.ONE, BigDecimal.TEN, false)),
                 alert("사이클 전환 실패", NotificationType.PROBLEM_ALERT, (a, p) -> a.notifyCycleRotationFailed(p, "계좌", StrategyType.INFINITE, StrategyTicker.SOXL)),
                 alert("예수금 부족", NotificationType.PROBLEM_ALERT, (a, p) -> a.notifyInsufficientBalance(p, "계좌", StrategyType.INFINITE, StrategyTicker.SOXL, 1, false, OrderDirection.BUY)),
                 alert("보유 수량 부족", NotificationType.PROBLEM_ALERT, (a, p) -> a.notifyInsufficientBalance(p, "계좌", StrategyType.INFINITE, StrategyTicker.SOXL, 1, false, OrderDirection.SELL)),

@@ -118,7 +118,7 @@ class NotificationMessageSnapshotTest {
     @DisplayName("notifyStrategyAutoPaused — 소액 시드 자동 일시정지 (StrategyAutoPausedEvent)")
     void notifyStrategyAutoPaused() {
         send(a -> a.notifyStrategyAutoPaused(PROFILE, NICK, StrategyType.INFINITE, StrategyTicker.SOXL,
-                new BigDecimal("12.5"), new BigDecimal("30.126")));
+                new BigDecimal("12.5"), new BigDecimal("30.126"), false));
         assertSent("""
                 ⏸️ <b>전략 자동 일시정지</b> — 내 &lt;계좌&gt; &amp; 1
                 SOXL 무한매수법 다음 사이클 투자금 $12.50가 1주 가격 $30.13보다 작아 새 사이클을 열지 않았습니다.
@@ -126,6 +126,20 @@ class NotificationMessageSnapshotTest {
                 ⏸️ 전략 자동 일시정지 — 내 <계좌> & 1
                 SOXL 무한매수법 다음 사이클 투자금 $12.50가 1주 가격 $30.13보다 작아 새 사이클을 열지 않았습니다.
                 재개해도 매수할 수 없으니 전략을 삭제하고 충분한 투자금으로 다시 등록해 주세요.""");
+    }
+
+    @Test
+    @DisplayName("notifyStrategyAutoPaused — 재투자 비율 때문에 부족하면 삭제 대신 비율 올리기를 안내한다")
+    void notifyStrategyAutoPaused_raisableByReinvest() {
+        send(a -> a.notifyStrategyAutoPaused(PROFILE, NICK, StrategyType.INFINITE, StrategyTicker.SOXL,
+                new BigDecimal("1000"), new BigDecimal("1100"), true));
+        assertSent("""
+                ⏸️ <b>전략 자동 일시정지</b> — 내 &lt;계좌&gt; &amp; 1
+                SOXL 무한매수법 다음 사이클 투자금 $1,000.00가 1주 가격 $1,100.00보다 작아 새 사이클을 열지 않았습니다.
+                수익 재투자 비율을 충분히 올린 뒤 재개하면 새 사이클을 시작합니다.""", "전략 자동 일시정지", """
+                ⏸️ 전략 자동 일시정지 — 내 <계좌> & 1
+                SOXL 무한매수법 다음 사이클 투자금 $1,000.00가 1주 가격 $1,100.00보다 작아 새 사이클을 열지 않았습니다.
+                수익 재투자 비율을 충분히 올린 뒤 재개하면 새 사이클을 시작합니다.""");
     }
 
     @Test
