@@ -91,7 +91,7 @@ class HexagonalArchitectureTest {
             Map.entry("com.kista.api.user.application.port.output.UserSummaryPort",
                     "finance·ops가 주입 — 구현(UserSummaryAdapter)을 노출하지 않기 위해 유지"),
             Map.entry("com.kista.tradingcore.account.application.port.output.AccountPort",
-                    "trading·stats·notify·ops가 주입 — 구현(AccountPersistenceAdapter)을 노출하지 않기 위해 유지"),
+                    "trading·stats·ops가 주입 — 구현(AccountPersistenceAdapter)을 노출하지 않기 위해 유지"),
             Map.entry("com.kista.tradingcore.broker.application.port.output.AccountTokenEvictionPort",
                     "account가 주입 — 구현(BrokerTokenStore)을 노출하지 않기 위해 유지"),
             Map.entry("com.kista.tradingcore.privacy.application.port.output.PrivacyTradePort",

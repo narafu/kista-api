@@ -1,4 +1,4 @@
-package com.kista.tradingcore.notify.adapter.out.gateway;
+package com.kista.tradingcore.account.adapter.out.notify;
 
 import com.kista.shared.kernel.ApiKeyExpirySource;
 import com.kista.shared.kernel.NotificationType;

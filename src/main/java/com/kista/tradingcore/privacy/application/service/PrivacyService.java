@@ -47,7 +47,7 @@ public class PrivacyService {
         PrivacyTradeValidationReport report = validationService.inspect(command);
         if (report.hasBlockingIssues()) {
             log.error("[FIDA] 기준 매매표 저장 차단: {}", report.summary());
-            // 관리자 알림은 notify 모듈이 이벤트로 구독 — 발행 후 예외를 던져 저장을 차단한다(순서 고정)
+            // 관리자 알림은 PrivacyAlertNotifier가 이벤트로 구독 — 발행 후 예외를 던져 저장을 차단한다(순서 고정)
             eventPublisher.publishEvent(new PrivacyAlertRaisedEvent(PrivacyAlertRaisedEvent.Severity.BLOCKING, "[FIDA] " + report.summary()));
             throw new IllegalArgumentException(report.blockingMessage());
         }

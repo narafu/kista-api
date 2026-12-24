@@ -44,7 +44,6 @@ class ModulithArchitectureTest {
         assertThat(modules.stream().map(m -> m.getIdentifier().toString()))
                 .containsExactlyInAnyOrder("ops", "benchmark", "finance", "market", "notify", "user", "app",
                         "account", "broker", "calendar", "matching", "privacy", "trading", "stats",
-                        "trading-notify",
                         "kernel", "contract", "platform");
 
         // 다이어그램 이름은 모듈 ID로 — 기본값(패키지 끝 이름)이 아니라 모듈 ID를 쓴다

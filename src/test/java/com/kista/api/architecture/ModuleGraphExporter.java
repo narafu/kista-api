@@ -33,7 +33,7 @@ final class ModuleGraphExporter {
         }
     }
 
-    // 프로세스별 모델을 합친다 — 모듈 키는 com.kista 아래 두 세그먼트(api.notify / tradingcore.notify)라 동명 모듈이 충돌하지 않고,
+    // 프로세스별 모델을 합친다 — 모듈 키는 com.kista 아래 두 세그먼트(api.notify / tradingcore.trading)라 루트마다 구분되고,
     // 두 모델에 모두 있는 shared 모듈은 한 번만 남긴다
     static List<Module> graph(ApplicationModules... models) {
         var merged = new TreeMap<String, Module>();

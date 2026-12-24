@@ -1,4 +1,4 @@
-package com.kista.tradingcore.notify.adapter.out.gateway;
+package com.kista.tradingcore.trading.adapter.out.notify;
 
 import com.kista.shared.kernel.AdminNotificationRequestedEvent;
 import com.kista.shared.kernel.Currency;
@@ -8,12 +8,15 @@ import com.kista.shared.kernel.StrategyTicker;
 import com.kista.shared.kernel.StrategyType;
 import com.kista.shared.kernel.UserNotificationRequestedEvent;
 import com.kista.shared.platform.telegram.TelegramHttpClient;
+import com.kista.tradingcore.trading.application.event.CycleCompletedEvent;
 import com.kista.tradingcore.trading.application.event.CycleRotationFailedEvent;
 import com.kista.tradingcore.trading.application.event.DcaRoundSkippedEvent;
 import com.kista.tradingcore.trading.application.event.InsufficientBalanceEvent;
 import com.kista.tradingcore.trading.application.event.MarketCloseEvent;
 import com.kista.tradingcore.trading.application.event.MarketHolidayEvent;
 import com.kista.tradingcore.trading.application.event.MarketOpenEvent;
+import com.kista.tradingcore.trading.application.event.NewCycleStartedEvent;
+import com.kista.tradingcore.trading.application.event.OrderCancelFailedEvent;
 import com.kista.tradingcore.trading.application.event.PreOpenShortageWarningEvent;
 import com.kista.tradingcore.trading.application.event.SeedShortageEvent;
 import com.kista.tradingcore.trading.application.event.StrategyAutoPausedEvent;
@@ -27,13 +30,13 @@ import org.springframework.transaction.event.TransactionalEventListener;
 import java.util.UUID;
 import java.util.stream.Collectors;
 
-// trading이 발행하는 관리자/사용자 알림 이벤트 11종을 받아 문구를 정하고 발송을 요청한다(발송·수신 설정·채널은 api.notify).
+// trading이 발행하는 관리자/사용자 알림 이벤트 14종을 받아 문구를 정하고 발송을 요청한다(발송·수신 설정·채널은 api.notify).
 // trading의 발행 지점은 대부분 트랜잭션 밖이다 — phase=AFTER_COMMIT을 단독으로 쓰면 활성 트랜잭션이 없을 때 이벤트가 그냥 버려지므로 phase 미지정 + fallbackExecution=true로 트랜잭션이
 // 있으면 커밋 후, 없으면 즉시 동기 실행되게 한다.
 // 문구는 TelegramHttpClient.html로 조립한다 — 계좌 별칭(사용자 입력)·사유 상세의 '<'·'&'를 이스케이프하지 않으면 텔레그램이 400으로 거절해 알림이 사라진다.
 @Component
 @RequiredArgsConstructor
-public class TradingAlertNotifier {
+class TradingAlertNotifier {
 
     private final ApplicationEventPublisher eventPublisher; // 발송 요청(api.notify가 받는다)
 
@@ -54,6 +57,12 @@ public class TradingAlertNotifier {
     @TransactionalEventListener(fallbackExecution = true)
     public void onMarketHoliday(MarketHolidayEvent event) {
         eventPublisher.publishEvent(AdminNotificationRequestedEvent.info("오늘은 휴장일입니다. 매매를 건너뜁니다."));
+    }
+
+    @TransactionalEventListener(fallbackExecution = true)
+    public void onOrderCancelFailed(OrderCancelFailedEvent event) {
+        eventPublisher.publishEvent(AdminNotificationRequestedEvent.error(
+                "주문 취소 실패 " + event.failedCount() + "건 — strategyId=" + event.strategyId() + ": " + event.summary()));
     }
 
     // ── 사용자 ──
@@ -93,6 +102,29 @@ public class TradingAlertNotifier {
     @TransactionalEventListener(fallbackExecution = true)
     public void onMarketClose(MarketCloseEvent event) {
         notifyUser(event.userId(), NotificationType.MARKET_ALERT, "장 마감", "🔴 미국 장이 마감되었습니다.");
+    }
+
+    // 사이클 종료 — 발행처는 둘이고 한 종료 흐름에서 함께 발행되지 않는다: 배치(CycleRotationService.rotate(), 트랜잭션 밖)와 관리자 수동 체결 보정(ManualTradeCorrectionService, 커밋 뒤 실행)
+    @TransactionalEventListener(fallbackExecution = true)
+    public void onCycleCompleted(CycleCompletedEvent event) {
+        // 수동 보정은 자동 시작 정책이어도 새 사이클을 열지 않고 전략이 정지돼 있어 재개 방법을 덧붙인다
+        String text = TelegramHttpClient.html("""
+                🔄 <b>사이클 종료</b> — %s\n\
+                %s 사이클이 완료되었습니다.\n\
+                다음 사이클 정책: %s%s""",
+                event.accountNickname(), strategyName(event.ticker(), event.strategyType()), event.cycleRestart().label(),
+                event.manualCorrection() ? "\n관리자 체결 보정으로 종료되어 새 사이클을 열지 않았고, 전략은 일시정지 상태입니다. 재개하면 새 사이클을 시작합니다(다음 사이클 투자금이 1주 가격보다 작으면 재개되지 않습니다)." : "");
+        notifyUser(event.userId(), NotificationType.CYCLE_ALERT, "사이클 종료", text);
+    }
+
+    @TransactionalEventListener(fallbackExecution = true)
+    public void onNewCycleStarted(NewCycleStartedEvent event) {
+        String text = TelegramHttpClient.html("""
+                🚀 <b>새 사이클 시작</b> — %s\n\
+                %s 사이클이 시작되었습니다.\n\
+                투자금: %s""",
+                event.accountNickname(), strategyName(event.ticker(), event.strategyType()), Currency.USD.display(event.initialDeposit()));
+        notifyUser(event.userId(), NotificationType.CYCLE_ALERT, "새 사이클 시작", text);
     }
 
     // DCA 회차 미주문

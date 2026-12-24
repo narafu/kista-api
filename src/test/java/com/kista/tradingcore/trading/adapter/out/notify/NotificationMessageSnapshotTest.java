@@ -1,7 +1,6 @@
-package com.kista.tradingcore.notify.adapter.out.gateway;
+package com.kista.tradingcore.trading.adapter.out.notify;
 
 import com.kista.tradingcore.support.TradingFixtures;
-import com.kista.shared.kernel.Broker;
 import com.kista.shared.kernel.DcaSkipReason;
 import com.kista.shared.kernel.NotificationType;
 import com.kista.shared.kernel.OrderDirection;
@@ -10,7 +9,6 @@ import com.kista.shared.kernel.StrategyType;
 import com.kista.shared.kernel.UserNotificationRequestedEvent;
 import com.kista.shared.platform.telegram.TelegramHttpClient;
 import com.kista.shared.support.FixedClockTestConfig;
-import com.kista.tradingcore.account.application.event.ApiKeyExpiringEvent;
 import com.kista.tradingcore.trading.application.event.CycleCompletedEvent;
 import com.kista.tradingcore.trading.application.event.CycleRotationFailedEvent;
 import com.kista.tradingcore.trading.application.event.DcaRoundSkippedEvent;
@@ -48,7 +46,6 @@ class NotificationMessageSnapshotTest {
 
     final ApplicationEventPublisher publisher = mock(ApplicationEventPublisher.class);
     final TradingAlertNotifier alerts = new TradingAlertNotifier(publisher);
-    final CycleLifecycleNotifier cycles = new CycleLifecycleNotifier(publisher);
 
     // 텔레그램 HTML 본문과 FCM 제목·평문 본문을 함께 단언한다
     private void assertSent(NotificationType type, String telegramHtml, String fcmTitle, String fcmBody) {
@@ -73,7 +70,7 @@ class NotificationMessageSnapshotTest {
     @Test
     @DisplayName("notifyCycleCompleted — 사이클 종료 (CycleCompletedEvent)")
     void notifyCycleCompleted() {
-        cycles.onCycleCompleted(new CycleCompletedEvent(USER_ID, ACCOUNT_ID, NICK, StrategyType.VR, StrategyTicker.TQQQ, TradingFixtures.REINVEST_NONE, false));
+        alerts.onCycleCompleted(new CycleCompletedEvent(USER_ID, ACCOUNT_ID, NICK, StrategyType.VR, StrategyTicker.TQQQ, TradingFixtures.REINVEST_NONE, false));
         assertSent(NotificationType.CYCLE_ALERT, """
                 🔄 <b>사이클 종료</b> — 내 &lt;계좌&gt; &amp; 1
                 TQQQ 밸류리밸런싱 사이클이 완료되었습니다.
@@ -86,7 +83,7 @@ class NotificationMessageSnapshotTest {
     @Test
     @DisplayName("notifyCycleCompleted — 관리자 수동 체결 보정으로 종료, 자동 시작이 켜져 있어도 정지 안내")
     void notifyCycleCompleted_manualCorrection() {
-        cycles.onCycleCompleted(new CycleCompletedEvent(USER_ID, ACCOUNT_ID, NICK, StrategyType.INFINITE, StrategyTicker.SOXL, TradingFixtures.REINVEST_NONE, true));
+        alerts.onCycleCompleted(new CycleCompletedEvent(USER_ID, ACCOUNT_ID, NICK, StrategyType.INFINITE, StrategyTicker.SOXL, TradingFixtures.REINVEST_NONE, true));
         assertSent(NotificationType.CYCLE_ALERT, """
                 🔄 <b>사이클 종료</b> — 내 &lt;계좌&gt; &amp; 1
                 SOXL 무한매수법 사이클이 완료되었습니다.
@@ -101,7 +98,7 @@ class NotificationMessageSnapshotTest {
     @Test
     @DisplayName("notifyNewCycleStarted — 새 사이클 시작 (NewCycleStartedEvent)")
     void notifyNewCycleStarted() {
-        cycles.onNewCycleStarted(new NewCycleStartedEvent(USER_ID, ACCOUNT_ID, NICK, StrategyType.INFINITE, StrategyTicker.SOXL, new BigDecimal("1234.5")));
+        alerts.onNewCycleStarted(new NewCycleStartedEvent(USER_ID, ACCOUNT_ID, NICK, StrategyType.INFINITE, StrategyTicker.SOXL, new BigDecimal("1234.5")));
         assertSent(NotificationType.CYCLE_ALERT, """
                 🚀 <b>새 사이클 시작</b> — 내 &lt;계좌&gt; &amp; 1
                 SOXL 무한매수법 사이클이 시작되었습니다.
@@ -262,24 +259,6 @@ class NotificationMessageSnapshotTest {
     }
 
     @Test
-    @DisplayName("notifyApiKeyExpiring — N일 후 만료, +1년 만료일 브로커(Toss)는 수정 안내 추가")
-    void notifyApiKeyExpiringDaysLeftEstimated() {
-        new ApiKeyExpiryNotifier(publisher).onApiKeyExpiring(expiring(Broker.TOSS, 7));
-        assertSent(NotificationType.API_KEY_ALERT, "[내 &lt;계좌&gt; &amp; 1] 토스증권 API 키가 7일 후(2026-11-30) 만료됩니다. 실제 만료일과 다르면 계좌 설정에서 고칠 수 있습니다.",
-                "API 키 만료",
-                "[내 <계좌> & 1] 토스증권 API 키가 7일 후(2026-11-30) 만료됩니다. 실제 만료일과 다르면 계좌 설정에서 고칠 수 있습니다.");
-    }
-
-    @Test
-    @DisplayName("notifyApiKeyExpiring — 오늘 만료 + +1년 만료일 브로커(TOSS)")
-    void notifyApiKeyExpiringTodayEstimated() {
-        new ApiKeyExpiryNotifier(publisher).onApiKeyExpiring(expiring(Broker.TOSS, 0));
-        assertSent(NotificationType.API_KEY_ALERT, "[내 &lt;계좌&gt; &amp; 1] 토스증권 API 키가 오늘 만료됩니다. 키를 새로 발급해 교체해 주세요. 실제 만료일과 다르면 계좌 설정에서 고칠 수 있습니다.",
-                "API 키 만료",
-                "[내 <계좌> & 1] 토스증권 API 키가 오늘 만료됩니다. 키를 새로 발급해 교체해 주세요. 실제 만료일과 다르면 계좌 설정에서 고칠 수 있습니다.");
-    }
-
-    @Test
     @DisplayName("StrategyAutoPausedEvent — 시세를 못 받았으면 가격 없이 안내한다")
     void strategyAutoPausedWithoutPrice() {
         alerts.onStrategyAutoPaused(new StrategyAutoPausedEvent(USER_ID, ACCOUNT_ID, "메인", StrategyType.INFINITE, StrategyTicker.SOXL, BigDecimal.ZERO, null, false));
@@ -290,17 +269,5 @@ class NotificationMessageSnapshotTest {
                 ⏸️ 전략 자동 일시정지 — 메인
                 SOXL 무한매수법 다음 사이클 투자금 $0.00가 1주 가격보다 작아 새 사이클을 열지 않았습니다.
                 재개해도 매수할 수 없으니 전략을 삭제하고 충분한 투자금으로 다시 등록해 주세요.""");
-    }
-
-    @Test
-    @DisplayName("ApiKeyExpiringEvent — 만료일을 추정하지 않는 브로커는 수정 안내가 없다")
-    void apiKeyExpiringWithoutEditHint() {
-        new ApiKeyExpiryNotifier(publisher).onApiKeyExpiring(expiring(Broker.MOCK, 7));
-        assertSent(NotificationType.API_KEY_ALERT, "[내 &lt;계좌&gt; &amp; 1] 모의계좌 API 키가 7일 후(2026-11-30) 만료됩니다.",
-                "API 키 만료", "[내 <계좌> & 1] 모의계좌 API 키가 7일 후(2026-11-30) 만료됩니다.");
-    }
-
-    private static ApiKeyExpiringEvent expiring(Broker broker, int daysLeft) {
-        return new ApiKeyExpiringEvent(USER_ID, UUID.randomUUID(), NICK, broker, LocalDate.of(2026, 11, 30), daysLeft);
     }
 }

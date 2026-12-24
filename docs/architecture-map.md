@@ -161,7 +161,7 @@ flowchart TB
 
     subgraph tc["tradingcore → app.jar"]
         trading; matching; broker; account; privacy
-        calendar; stats; notify_t["notify"]; web_t["web"]
+        calendar; stats; web_t["web"]
     end
 
     api --> shared
@@ -192,7 +192,7 @@ flowchart LR
 
     subgraph tc["worker 쪽 (kista-worker)"]
         tUser["trading<br/>TradingUserCascadeListener<br/>TradingUserProfilePort 호출"]
-        tNotify["tradingcore.notify<br/>매매 알림 리스너 6종<br/>RedisTradeEventPublisher"]
+        tNotify["trading·account·privacy의 adapter/out/notify<br/>매매 알림 리스너 4종<br/>RedisTradeEventPublisher"]
     end
 
     rUser -.->|"이벤트(같은 컨텍스트 · EPR)"| tUser
@@ -205,7 +205,7 @@ flowchart LR
 
 ## L2 모듈 의존 그래프 (자동 생성)
 
-손으로 그리지 않는다. `ModulithArchitectureTest`가 `Documenter`로 실제 의존 기준 PlantUML을 생성한다(`ApplicationModules.of(ApiApplication.class)` 모델 하나 — api 7 + trading-core 9 + shared 3).
+손으로 그리지 않는다. `ModulithArchitectureTest`가 `Documenter`로 실제 의존 기준 PlantUML을 생성한다(`ApplicationModules.of(ApiApplication.class)` 모델 하나 — api 7 + trading-core 7 + shared 3).
 
 ```bash
 ./gradlew :test --tests 'com.kista.api.architecture.ModulithArchitectureTest'

@@ -1,4 +1,4 @@
-package com.kista.tradingcore.notify.adapter.out.gateway;
+package com.kista.tradingcore.trading.adapter.out.notify;
 
 import com.kista.shared.support.FixedClockTestConfig;
 import com.kista.tradingcore.trading.application.event.TradingReportReadyEvent;
