@@ -19,7 +19,7 @@ import com.kista.tradingcore.trading.domain.model.OrderStatus;
 import com.kista.tradingcore.trading.application.event.TradingReportReadyEvent;
 import com.kista.tradingcore.trading.application.event.CycleCompletedEvent;
 import com.kista.tradingcore.trading.application.event.InsufficientBalanceEvent;
-import com.kista.tradingcore.trading.application.event.MarketClosedEvent;
+import com.kista.tradingcore.trading.application.event.MarketHolidayEvent;
 import com.kista.tradingcore.trading.application.event.TradingErrorEvent;
 import com.kista.tradingcore.broker.domain.model.MarketDataApiException;
 import com.kista.tradingcore.broker.domain.model.BrokerAccountRef;
@@ -601,7 +601,7 @@ class TradingServiceTest {
         service.placeClose(List.of(new BatchContext(STRATEGY, STRATEGY_CYCLE, ACCOUNT, USER)), TODAY);
 
         verify(marketCalendarPort).isMarketOpen(any());
-        verify(eventPublisher).publishEvent(new MarketClosedEvent());
+        verify(eventPublisher).publishEvent(new MarketHolidayEvent());
         verify(tossPricePort, never()).currentPrices(any(), any()); // 휴장 시 Toss 가격 조회 생략
         verify(cyclePositionStore, never()).findLatestOneByStrategyId(any());
         verify(orderStore, never()).saveAll(any());

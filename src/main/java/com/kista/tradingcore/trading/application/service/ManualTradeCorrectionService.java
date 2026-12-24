@@ -5,7 +5,7 @@ import com.kista.tradingcore.calendar.application.service.SessionTradeDates;
 import com.kista.tradingcore.trading.application.service.support.CycleCloser;
 import com.kista.tradingcore.trading.application.service.support.SelectionChain;
 
-import com.kista.tradingcore.trading.application.event.CycleEndedEvent;
+import com.kista.tradingcore.trading.application.event.CycleCompletedEvent;
 import com.kista.tradingcore.trading.application.event.StrategyCapitalChangedEvent;
 import com.kista.tradingcore.account.domain.model.Account;
 import com.kista.shared.kernel.Quantities;
@@ -111,7 +111,7 @@ public class ManualTradeCorrectionService {
         }
 
         if (cycleEnded) {
-            eventPublisher.publishEvent(new CycleEndedEvent(command.userId(), account.id(), account.nickname(),
+            eventPublisher.publishEvent(new CycleCompletedEvent(command.userId(), account.id(), account.nickname(),
                     updatedStrategy.type(), updatedStrategy.ticker(), updatedStrategy.cycleRestart()));
         }
         orderStore.saveAll(manualOrders);

@@ -7,7 +7,7 @@ import com.kista.shared.kernel.StrategyType;
 import com.kista.shared.platform.telegram.TelegramHttpClient;
 import com.kista.tradingcore.privacy.application.event.PrivacyAlertRaisedEvent;
 import com.kista.tradingcore.trading.domain.model.CycleRestartPolicy;
-import com.kista.tradingcore.trading.application.event.CycleEndedEvent;
+import com.kista.tradingcore.trading.application.event.CycleCompletedEvent;
 import com.kista.tradingcore.trading.application.port.output.TradingUserProfilePort;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.parallel.Execution;
@@ -29,6 +29,7 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.contains;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 
@@ -46,7 +47,7 @@ class EventPublicationRegistryTest {
     @Autowired TransactionTemplate transactionTemplate;
     @MockitoBean TelegramHttpClient telegramHttpClient;
     @MockitoBean AuditLogStore auditLogStore; // UserSeedPromotedAuditListener(durable)의 실패를 만든다
-    @MockitoBean TradingUserProfilePort userProfilePort; // 수신자 없음 — CycleEndedNotifier 실행 여부만 본다
+    @MockitoBean TradingUserProfilePort userProfilePort; // 수신자 없음 — CycleLifecycleNotifier 실행 여부만 본다
 
     @Test
     void durable_리스너가_실패하면_미완료_행이_남고_재제출로_완료된다() {
@@ -80,13 +81,33 @@ class EventPublicationRegistryTest {
     @Test
     void 트랜잭션_밖에서_발행한_알림은_즉시_실행되고_행을_남기지_않는다() {
         UUID userId = UUID.randomUUID();
-        CycleEndedEvent event = new CycleEndedEvent(userId, UUID.randomUUID(), "계좌",
+        CycleCompletedEvent event = new CycleCompletedEvent(userId, UUID.randomUUID(), "계좌",
                 StrategyType.PRIVACY, StrategyTicker.SOXL, CycleRestartPolicy.STOP);
 
         eventPublisher.publishEvent(event);
 
         verify(userProfilePort).findByUserId(userId); // 리스너가 수신자를 조회했다 = 실행됐다
         assertThat(rows(userId.toString())).isZero();
+    }
+
+    // 관리자 수동 체결 보정의 발행 모양 — 롤백된 보정은 알리지 않고, 커밋된 보정은 한 번만 알린다
+    @Test
+    void 트랜잭션_안에서_발행한_사이클_종료_알림은_커밋_뒤_한_번만_실행된다() {
+        UUID userId = UUID.randomUUID();
+        CycleCompletedEvent event = new CycleCompletedEvent(userId, UUID.randomUUID(), "계좌",
+                StrategyType.PRIVACY, StrategyTicker.SOXL, CycleRestartPolicy.STOP);
+
+        transactionTemplate.executeWithoutResult(status -> {
+            eventPublisher.publishEvent(event);
+            status.setRollbackOnly();
+        });
+        verify(userProfilePort, never()).findByUserId(userId);
+
+        transactionTemplate.executeWithoutResult(_ -> {
+            eventPublisher.publishEvent(event);
+            verify(userProfilePort, never()).findByUserId(userId); // 커밋 전에는 실행되지 않는다
+        });
+        verify(userProfilePort).findByUserId(userId);
     }
 
     // event_publication은 전역 테이블이라 이 테스트가 만든 고유값이 든 행만 센다

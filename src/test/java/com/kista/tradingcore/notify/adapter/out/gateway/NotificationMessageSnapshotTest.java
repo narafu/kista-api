@@ -74,7 +74,7 @@ class NotificationMessageSnapshotTest {
     }
 
     @Test
-    @DisplayName("notifyCycleCompleted — 사이클 종료 (CycleCompletedEvent·CycleEndedEvent 공용)")
+    @DisplayName("notifyCycleCompleted — 사이클 종료 (CycleCompletedEvent)")
     void notifyCycleCompleted() {
         send(a -> a.notifyCycleCompleted(PROFILE, NICK, StrategyType.VR, StrategyTicker.TQQQ, TradingFixtures.REINVEST_NONE));
         assertSent("""

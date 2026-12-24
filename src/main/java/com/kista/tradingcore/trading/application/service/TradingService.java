@@ -12,7 +12,7 @@ import com.kista.tradingcore.matching.domain.model.*;
 import com.kista.shared.kernel.StrategyTicker;
 import com.kista.tradingcore.calendar.application.port.output.MarketCalendarPort;
 import com.kista.tradingcore.privacy.domain.model.PrivacyTradeBase;
-import com.kista.tradingcore.trading.application.event.MarketClosedEvent;
+import com.kista.tradingcore.trading.application.event.MarketHolidayEvent;
 import com.kista.tradingcore.trading.application.event.TradingErrorEvent;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -426,7 +426,7 @@ class TradingService {
         log.info("시장 개장 여부: {}", open);
         if (!open) {
             log.info("휴장일 — 매매 건너뜀");
-            eventPublisher.publishEvent(new MarketClosedEvent());
+            eventPublisher.publishEvent(new MarketHolidayEvent());
         }
         return open;
     }

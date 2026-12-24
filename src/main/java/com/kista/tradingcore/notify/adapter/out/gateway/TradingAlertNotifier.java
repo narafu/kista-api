@@ -4,8 +4,8 @@ import com.kista.tradingcore.trading.application.port.output.TradingUserProfileP
 import com.kista.tradingcore.trading.application.event.CycleRotationFailedEvent;
 import com.kista.tradingcore.trading.application.event.DcaRoundSkippedEvent;
 import com.kista.tradingcore.trading.application.event.InsufficientBalanceEvent;
-import com.kista.tradingcore.trading.application.event.MarketClosedEvent;
 import com.kista.tradingcore.trading.application.event.MarketCloseEvent;
+import com.kista.tradingcore.trading.application.event.MarketHolidayEvent;
 import com.kista.tradingcore.trading.application.event.MarketOpenEvent;
 import com.kista.tradingcore.trading.application.event.PreOpenShortageWarningEvent;
 import com.kista.tradingcore.trading.application.event.SeedShortageEvent;
@@ -50,7 +50,7 @@ public class TradingAlertNotifier {
     }
 
     @TransactionalEventListener(fallbackExecution = true)
-    public void onMarketClosed(MarketClosedEvent event) {
+    public void onMarketHoliday(MarketHolidayEvent event) {
         notifyAdapter.notifyMarketClosed();
     }
 

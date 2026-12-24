@@ -7,8 +7,8 @@ import com.kista.tradingcore.trading.application.port.output.TradingUserProfileP
 import com.kista.tradingcore.trading.domain.model.TradingUserProfile;
 import com.kista.shared.kernel.StrategyTicker;
 import com.kista.tradingcore.trading.application.event.InsufficientBalanceEvent;
-import com.kista.tradingcore.trading.application.event.MarketClosedEvent;
 import com.kista.tradingcore.trading.application.event.MarketCloseEvent;
+import com.kista.tradingcore.trading.application.event.MarketHolidayEvent;
 import com.kista.tradingcore.trading.application.event.MarketOpenEvent;
 import com.kista.tradingcore.trading.application.event.StrategyAutoPausedEvent;
 import com.kista.tradingcore.trading.application.event.TradingErrorEvent;
@@ -129,8 +129,8 @@ class TradingAlertNotifierTest {
     }
 
     @Test
-    void onMarketClosed_callsNotifyPort() {
-        notifier().onMarketClosed(new MarketClosedEvent());
+    void onMarketHoliday_callsNotifyPort() {
+        notifier().onMarketHoliday(new MarketHolidayEvent());
 
         verify(notifyAdapter).notifyMarketClosed();
     }
