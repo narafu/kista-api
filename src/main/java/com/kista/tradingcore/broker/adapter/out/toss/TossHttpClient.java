@@ -2,12 +2,15 @@ package com.kista.tradingcore.broker.adapter.out.toss;
 
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.fasterxml.jackson.annotation.JsonProperty;
+import com.kista.shared.kernel.Broker;
+import com.kista.tradingcore.broker.adapter.out.internal.BrokerCallCounter;
+import com.kista.tradingcore.broker.adapter.out.internal.BrokerCallCounter.Outcome;
 import com.kista.tradingcore.broker.adapter.out.internal.ErrorBodyDecoder;
 import com.kista.tradingcore.broker.adapter.out.internal.TokenCoordinator;
 import com.kista.tradingcore.broker.domain.model.BrokerAccountRef;
 import com.kista.tradingcore.broker.domain.model.BrokerRateLimitException;
 import com.kista.tradingcore.broker.domain.model.toss.TossApiException;
-import lombok.RequiredArgsConstructor;
+import io.micrometer.core.instrument.MeterRegistry;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.core.ParameterizedTypeReference;
 import org.springframework.http.HttpHeaders;
@@ -27,12 +30,19 @@ import java.util.function.Supplier;
 
 @Slf4j
 @Component
-@RequiredArgsConstructor
 class TossHttpClient {
 
     private final RestClient tossRestClient; // baseUrl은 TossConfig가 빈 생성 시점에 고정 — 여기선 상대 경로만 다룬다
     private final TossAuthApi tossAuthApi; // 포트 대신 같은 패키지 구체 클래스 직접 주입
     private final ObjectMapper objectMapper;
+    private final BrokerCallCounter callCounter; // 호출 최종 결과 지표
+
+    TossHttpClient(RestClient tossRestClient, TossAuthApi tossAuthApi, ObjectMapper objectMapper, MeterRegistry registry) {
+        this.tossRestClient = tossRestClient;
+        this.tossAuthApi = tossAuthApi;
+        this.objectMapper = objectMapper;
+        this.callCounter = new BrokerCallCounter(registry, Broker.TOSS);
+    }
 
     public <T> T post(String path, BrokerAccountRef account, Object body, Class<T> responseType) {
         return post(path, account, body, ParameterizedTypeReference.forType(responseType));
@@ -101,56 +111,71 @@ class TossHttpClient {
     private <T> T executeWithBackoffRetry(String path, Supplier<String> tokenFetcher,
                                            BiFunction<String, Boolean, TokenCoordinator.RecoveredToken> tokenRecoverer,
                                            Function<String, T> call) {
-        String token;
+        Outcome outcome = Outcome.TOKEN_REJECTED; // 최종 결과 — 토큰 확보 전에 실패하면 이 값으로 센다
         try {
-            token = tokenFetcher.get();
-        } catch (TossApiException e) {
-            throw TossApiException.rejected("Toss 토큰 확보 실패(송신 전): " + e.getMessage(), e); // 자격증명 예외는 타입으로 확정 거절
-        }
-        String previousRecoveryInput = null; // 직전 복구 시도에 넘긴 거절 토큰 — 같은 토큰이 또 거절되면 대기가 무의미
-        for (int attempt = 0; ; attempt++) {
+            String token;
             try {
-                return call.apply(token);
-            } catch (HttpClientErrorException e) {
-                if (e.getStatusCode().value() == 429) {
-                    log.warn("Toss 429 — 호출 한도 초과: path={}, body={}", path, e.getResponseBodyAsString());
-                    throw new BrokerRateLimitException(); // 429 매핑 — 호출 단위 재시도는 하지 않는다
-                }
-                if (e.getStatusCode().value() != 401) {
-                    String body = e.getResponseBodyAsString();
-                    String errorCode = ErrorBodyDecoder.decode(objectMapper, body, TossErrorBody.class)
-                            .map(TossErrorBody::error)
-                            .map(TossErrorBody.ErrorDetail::code)
-                            .orElse(null);
-                    // 4xx는 증권사가 처리 후 거부한 것(확정 거절) — 단 멱등키 원 요청이 아직 처리 중(409 request-in-progress)이면 결과 불명
-                    boolean inProgress = e.getStatusCode().value() == 409 && "request-in-progress".equals(errorCode);
-                    // 422 insufficient-buying-power(매수 가능 금액 부족)·insufficient-sellable-quantity(매도 가능 수량 부족) — 잔고·수량 부족 분류
-                    boolean insufficientFunds = e.getStatusCode().value() == 422
-                            && ("insufficient-buying-power".equals(errorCode) || "insufficient-sellable-quantity".equals(errorCode));
-                    throw new TossApiException("Toss API 오류: " + e.getStatusCode() + " " + body, e, !inProgress, insufficientFunds, errorCode);
-                }
-                if (attempt >= MAX_RETRY_ATTEMPTS) {
-                    throw TossApiException.rejected("Toss API 토큰 재시도 실패: " + e.getMessage(), e); // 매 시도 401 거부 — 확정 거절
-                }
-                boolean forceReissue = Objects.equals(token, previousRecoveryInput);
-                log.warn("Toss 401 — 계좌 토큰 복구 재시도 {}/{}: path={}, forceReissue={}",
-                        attempt + 1, MAX_RETRY_ATTEMPTS, path, forceReissue);
-                previousRecoveryInput = token;
-                TokenCoordinator.RecoveredToken recovered;
-                try {
-                    recovered = tokenRecoverer.apply(token, forceReissue);
-                } catch (TossApiException recoverEx) {
-                    throw TossApiException.rejected("Toss 토큰 복구 실패(401 후 재송신 전): " + recoverEx.getMessage(), recoverEx);
-                }
-                token = recovered.accessToken();
-                // 이미 다른 스레드·연결 테스트가 캐시에 넣어 둔 토큰을 재사용한 경우
-                // (freshlyIssued=false)에는 전파 지연 위험이 없으므로 백오프 대기를 생략한다.
-                if (recovered.freshlyIssued()) {
-                    sleepBackoff(attempt);
-                }
-            } catch (RestClientException e) {
-                throw new TossApiException("Toss API 요청 실패: " + e.getMessage(), e);
+                token = tokenFetcher.get();
+            } catch (TossApiException e) {
+                throw TossApiException.rejected("Toss 토큰 확보 실패(송신 전): " + e.getMessage(), e); // 자격증명 예외는 타입으로 확정 거절
             }
+            outcome = Outcome.ERROR;
+            String previousRecoveryInput = null; // 직전 복구 시도에 넘긴 거절 토큰 — 같은 토큰이 또 거절되면 대기가 무의미
+            for (int attempt = 0; ; attempt++) {
+                try {
+                    T result = call.apply(token);
+                    outcome = Outcome.OK;
+                    return result;
+                } catch (HttpClientErrorException e) {
+                    if (e.getStatusCode().value() == 429) {
+                        log.warn("Toss 429 — 호출 한도 초과: path={}, body={}", path, e.getResponseBodyAsString());
+                        throw new BrokerRateLimitException(); // 429 매핑 — 호출 단위 재시도는 하지 않는다
+                    }
+                    if (e.getStatusCode().value() != 401) {
+                        outcome = Outcome.REJECTED;
+                        String body = e.getResponseBodyAsString();
+                        String errorCode = ErrorBodyDecoder.decode(objectMapper, body, TossErrorBody.class)
+                                .map(TossErrorBody::error)
+                                .map(TossErrorBody.ErrorDetail::code)
+                                .orElse(null);
+                        // 4xx는 증권사가 처리 후 거부한 것(확정 거절) — 단 멱등키 원 요청이 아직 처리 중(409 request-in-progress)이면 결과 불명
+                        boolean inProgress = e.getStatusCode().value() == 409 && "request-in-progress".equals(errorCode);
+                        // 422 insufficient-buying-power(매수 가능 금액 부족)·insufficient-sellable-quantity(매도 가능 수량 부족) — 잔고·수량 부족 분류
+                        boolean insufficientFunds = e.getStatusCode().value() == 422
+                                && ("insufficient-buying-power".equals(errorCode) || "insufficient-sellable-quantity".equals(errorCode));
+                        throw new TossApiException("Toss API 오류: " + e.getStatusCode() + " " + body, e, !inProgress, insufficientFunds, errorCode);
+                    }
+                    outcome = Outcome.TOKEN_REJECTED;
+                    if (attempt >= MAX_RETRY_ATTEMPTS) {
+                        throw TossApiException.rejected("Toss API 토큰 재시도 실패: " + e.getMessage(), e); // 매 시도 401 거부 — 확정 거절
+                    }
+                    boolean forceReissue = Objects.equals(token, previousRecoveryInput);
+                    log.warn("Toss 401 — 계좌 토큰 복구 재시도 {}/{}: path={}, forceReissue={}",
+                            attempt + 1, MAX_RETRY_ATTEMPTS, path, forceReissue);
+                    previousRecoveryInput = token;
+                    TokenCoordinator.RecoveredToken recovered;
+                    try {
+                        recovered = tokenRecoverer.apply(token, forceReissue);
+                    } catch (TossApiException recoverEx) {
+                        throw TossApiException.rejected("Toss 토큰 복구 실패(401 후 재송신 전): " + recoverEx.getMessage(), recoverEx);
+                    }
+                    token = recovered.accessToken();
+                    outcome = Outcome.ERROR;
+                    // 이미 다른 스레드·연결 테스트가 캐시에 넣어 둔 토큰을 재사용한 경우
+                    // (freshlyIssued=false)에는 전파 지연 위험이 없으므로 백오프 대기를 생략한다.
+                    if (recovered.freshlyIssued()) {
+                        sleepBackoff(attempt);
+                    }
+                } catch (RestClientException e) {
+                    outcome = Outcome.IO_ERROR;
+                    throw new TossApiException("Toss API 요청 실패: " + e.getMessage(), e);
+                }
+            }
+        } catch (BrokerRateLimitException e) {
+            outcome = Outcome.RATE_LIMITED;
+            throw e;
+        } finally {
+            callCounter.increment(outcome); // 재시도와 무관하게 호출 1건당 한 번
         }
     }
 

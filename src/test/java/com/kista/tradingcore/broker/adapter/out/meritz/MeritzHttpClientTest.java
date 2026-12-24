@@ -9,6 +9,7 @@ import com.kista.tradingcore.broker.domain.model.BrokerCredentialException;
 import com.kista.tradingcore.broker.domain.model.BrokerPermissionDeniedException;
 import com.kista.tradingcore.broker.domain.model.BrokerRateLimitException;
 import com.kista.tradingcore.broker.domain.model.meritz.MeritzApiException;
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -49,13 +50,14 @@ class MeritzHttpClientTest {
 
     private MockRestServiceServer server;
     private MeritzHttpClient client;
+    private final SimpleMeterRegistry registry = new SimpleMeterRegistry();
 
     @BeforeEach
     void setUp() {
         RestClient.Builder builder = RestClient.builder().baseUrl(BASE);
         server = MockRestServiceServer.bindTo(builder).build();
         // 간격 0ms·백오프 1ms — 판정 로직만 검증
-        client = new MeritzHttpClient(builder.build(), authApi, JsonMapper.builder().build(), new CallIntervalGate(0, 20_000), 1);
+        client = new MeritzHttpClient(builder.build(), authApi, JsonMapper.builder().build(), new CallIntervalGate(0, 20_000), 1, registry);
     }
 
     private void respond(HttpMethod method, HttpStatus status, String body) {
@@ -80,6 +82,7 @@ class MeritzHttpClientTest {
                     assertThat(BrokerApiException.isRejection(e)).isTrue();
                     assertThat(e.rspCd()).isEqualTo("7936");
                 });
+        assertCounted("rejected", 1);
     }
 
     @Test
@@ -92,6 +95,7 @@ class MeritzHttpClientTest {
 
         assertThat(res.success()).isTrue();
         assertThat(client.rowList(res, Row.class)).containsExactly(new Row("USD", "6813.220"));
+        assertCounted("ok", 1);
     }
 
     @Test
@@ -110,6 +114,7 @@ class MeritzHttpClientTest {
 
         assertThatThrownBy(() -> client.post(PATH, ACCOUNT, Map.of("a", "b")))
                 .isInstanceOfSatisfying(MeritzApiException.class, e -> assertThat(BrokerApiException.isRejection(e)).isFalse());
+        assertCounted("io_error", 1);
     }
 
     @Test
@@ -119,6 +124,7 @@ class MeritzHttpClientTest {
 
         assertThatThrownBy(() -> client.post(PATH, ACCOUNT, Map.of("a", "b")))
                 .isInstanceOfSatisfying(MeritzApiException.class, e -> assertThat(BrokerApiException.isRejection(e)).isFalse());
+        assertCounted("error", 1);
     }
 
     @Test
@@ -128,6 +134,7 @@ class MeritzHttpClientTest {
         assertThatThrownBy(() -> client.post(PATH, ACCOUNT, Map.of("a", "b")))
                 .isInstanceOfSatisfying(MeritzApiException.class, e -> assertThat(BrokerApiException.isRejection(e)).isTrue());
         server.verify();
+        assertCounted("token_rejected", 1);
     }
 
     @Test
@@ -141,6 +148,7 @@ class MeritzHttpClientTest {
 
         assertThat(client.get(PATH, ACCOUNT, new LinkedMultiValueMap<>()).rspCd()).isEqualTo("0000");
         server.verify();
+        assertCounted("ok", 1);
     }
 
     @Test
@@ -165,6 +173,7 @@ class MeritzHttpClientTest {
         assertThatThrownBy(() -> client.post(PATH, ACCOUNT, Map.of("odqt", "1")))
                 .isInstanceOfSatisfying(MeritzApiException.class, e -> assertThat(BrokerApiException.isRejection(e)).isTrue());
         server.verify();
+        assertCounted("token_rejected", 1);
     }
 
     @Test
@@ -190,6 +199,7 @@ class MeritzHttpClientTest {
 
         assertThatThrownBy(() -> client.get(PATH, ACCOUNT, new LinkedMultiValueMap<>())).isInstanceOf(BrokerRateLimitException.class);
         server.verify();
+        assertCounted("rate_limited", 1);
     }
 
     @Test
@@ -202,6 +212,7 @@ class MeritzHttpClientTest {
         respond(HttpMethod.GET, HttpStatus.INTERNAL_SERVER_ERROR, code("EGW00103"));
         assertThatThrownBy(() -> client.get(PATH, ACCOUNT, new LinkedMultiValueMap<>()))
                 .isInstanceOf(BrokerCredentialException.class).isNotInstanceOf(BrokerPermissionDeniedException.class);
+        assertCounted("rejected", 2);
     }
 
     @Test
@@ -256,5 +267,41 @@ class MeritzHttpClientTest {
         assertThat(MeritzResponse.decimal(" ")).isNull();
         assertThat(MeritzResponse.decimal("106.04440000")).isEqualByComparingTo(new BigDecimal("106.0444"));
         assertThat(MeritzResponse.wholeQuantity("417.0000000000")).isEqualTo(417);
+    }
+
+    @Test
+    void token_recovery_failure_is_counted_as_token_rejected() {
+        when(authApi.getToken(ACCOUNT)).thenReturn("old");
+        when(authApi.recoverToken(ACCOUNT, "old")).thenThrow(new BrokerCredentialException());
+        respond(HttpMethod.GET, HttpStatus.INTERNAL_SERVER_ERROR, code("EGW00123"));
+
+        assertThatThrownBy(() -> client.get(PATH, ACCOUNT, new LinkedMultiValueMap<>())).isInstanceOf(BrokerCredentialException.class);
+        assertCounted("token_rejected", 1);
+    }
+
+    @Test
+    void failure_after_token_recovery_is_not_counted_as_token_rejected() {
+        when(authApi.getToken(ACCOUNT)).thenReturn("old");
+        when(authApi.recoverToken(ACCOUNT, "old")).thenReturn(new TokenCoordinator.RecoveredToken("new", true));
+        respond(HttpMethod.GET, HttpStatus.INTERNAL_SERVER_ERROR, code("EGW00123"));
+        respond(HttpMethod.GET, HttpStatus.BAD_GATEWAY, "<html>gw</html>");
+
+        assertThatThrownBy(() -> client.get(PATH, ACCOUNT, new LinkedMultiValueMap<>())).isInstanceOf(MeritzApiException.class);
+        assertCounted("error", 1);
+    }
+
+    @Test
+    void token_issue_rate_limit_is_counted_as_rate_limited() {
+        when(authApi.getToken(ACCOUNT)).thenThrow(new BrokerRateLimitException());
+
+        assertThatThrownBy(() -> client.get(PATH, ACCOUNT, new LinkedMultiValueMap<>())).isInstanceOf(BrokerRateLimitException.class);
+        assertCounted("rate_limited", 1);
+    }
+
+    // 증권사 호출 지표 — 이 결과가 기대 횟수이고 다른 결과로는 세지 않았는지(재시도 중복 집계 방지)
+    private void assertCounted(String outcome, int times) {
+        assertThat(registry.get("kista.broker.calls").tags("broker", "meritz", "outcome", outcome).counter().count()).isEqualTo(times);
+        assertThat(registry.get("kista.broker.calls").counters()).hasSize(6) // 결과 6종이 기동 때 0으로 등록된다
+                .extracting(c -> c.count()).satisfies(counts -> assertThat(counts.stream().mapToDouble(Double::doubleValue).sum()).isEqualTo(times));
     }
 }

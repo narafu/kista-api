@@ -7,6 +7,7 @@ import com.kista.tradingcore.broker.adapter.out.internal.CallIntervalGate;
 import com.kista.tradingcore.broker.domain.model.BrokerAccountRef;
 import com.kista.tradingcore.broker.domain.model.Execution;
 import com.kista.tradingcore.broker.domain.model.PresentBalanceResult;
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -53,7 +54,7 @@ class MeritzTradingApiTest {
         server = MockRestServiceServer.bindTo(builder).ignoreExpectOrder(true).build();
         when(authApi.getToken(ACCOUNT)).thenReturn("tok");
         api = new MeritzTradingApi(new MeritzHttpClient(builder.build(), authApi, JsonMapper.builder().build(),
-                new CallIntervalGate(0, 20_000), 1));
+                new CallIntervalGate(0, 20_000), 1, new SimpleMeterRegistry()));
     }
 
     private void expect(String path, String body) {

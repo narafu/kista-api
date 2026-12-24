@@ -5,6 +5,7 @@ import com.kista.shared.kernel.StrategyTicker;
 import com.kista.tradingcore.broker.adapter.out.internal.CallIntervalGate;
 import com.kista.tradingcore.broker.domain.model.BrokerAccountRef;
 import com.kista.tradingcore.broker.domain.model.meritz.MeritzApiException;
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -46,7 +47,7 @@ class MeritzPriceApiTest {
         server = MockRestServiceServer.bindTo(builder).build();
         when(authApi.getToken(ACCOUNT)).thenReturn("tok");
         MeritzHttpClient http = new MeritzHttpClient(builder.build(), authApi, JsonMapper.builder().build(),
-                new CallIntervalGate(0, 20_000), 1);
+                new CallIntervalGate(0, 20_000), 1, new SimpleMeterRegistry());
         api = new MeritzPriceApi(http, new MeritzExchangeRegistry());
     }
 

@@ -70,6 +70,9 @@ CLOSED 모듈의 NamedInterface는 타입 단위 `api`(바깥이 쓰는 타입�
 ### Prometheus·Grafana 스택 유지
 이유: 2026-07 검토에서 변경 불필요로 확정했다. 재검토 조건: 없음. (2026-07)
 
+### 바깥 HTTP 호출 전체 지표(`http.client.requests`)를 켜지 않는다
+이유: 텔레그램 URL 경로에 봇 토큰이 있어 `uri` 태그로 외부 지표 저장소에 새어 나간다. 증권사 호출은 `kista.broker.calls`로 결과만 센다. 재검토 조건: 없음. (2026-12-24)
+
 ### 테스트 DB는 docker-compose 로컬 PostgreSQL, `*IT`는 `kistadb_it`
 이유: Testcontainers보다 빠르고 CI와 같다. 바꿀 이유가 측정에서 나오지 않았다. 재검토 조건: 없음. (2026-11, fable 07 재심 유지)
 

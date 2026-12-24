@@ -2,6 +2,8 @@ package com.kista.api.ops.adapter.in.event;
 
 import com.kista.api.ops.application.port.output.AppErrorLogPort;
 import com.kista.shared.kernel.AppErrorRaisedEvent;
+import io.micrometer.core.instrument.MeterRegistry;
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.parallel.Execution;
@@ -33,6 +35,11 @@ class AppErrorRaisedListenerWiringTest {
         @Bean
         AppErrorLogPort appErrorLogPort() {
             return mock(AppErrorLogPort.class);
+        }
+
+        @Bean
+        MeterRegistry meterRegistry() {
+            return new SimpleMeterRegistry();
         }
     }
 

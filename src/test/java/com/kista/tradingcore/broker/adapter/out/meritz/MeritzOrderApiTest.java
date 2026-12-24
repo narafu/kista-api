@@ -12,6 +12,7 @@ import com.kista.tradingcore.broker.domain.model.CancelInstruction;
 import com.kista.tradingcore.broker.domain.model.CancelOutcome;
 import com.kista.tradingcore.broker.domain.model.OrderInstruction;
 import com.kista.tradingcore.broker.domain.model.meritz.MeritzApiException;
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -59,7 +60,7 @@ class MeritzOrderApiTest {
         server = MockRestServiceServer.bindTo(builder).build();
         when(authApi.getToken(ACCOUNT)).thenReturn("tok");
         api = new MeritzOrderApi(new MeritzHttpClient(builder.build(), authApi, JsonMapper.builder().build(),
-                new CallIntervalGate(0, 20_000), 1), new MeritzExchangeRegistry(), FixedClockTestConfig.FIXED);
+                new CallIntervalGate(0, 20_000), 1, new SimpleMeterRegistry()), new MeritzExchangeRegistry(), FixedClockTestConfig.FIXED);
     }
 
     private static String orderResponse(String warn, long orderNo) {
