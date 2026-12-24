@@ -61,8 +61,8 @@ public class UserPersistenceAdapter implements UserPort {
     }
 
     @Override
-    public long countByRole(UserRole role) {
-        return jpaRepository.countByRole(role);
+    public long lockAndCountActiveAdmins() {
+        return jpaRepository.findByRoleAndStatusOrderById(UserRole.ADMIN, UserStatus.ACTIVE).size();
     }
 
     @Override

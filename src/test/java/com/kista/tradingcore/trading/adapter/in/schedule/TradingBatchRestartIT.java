@@ -200,7 +200,7 @@ class TradingBatchRestartIT {
     void 리포트_시각_뒤_재기동이면_죽은_프로세스의_락을_인수해_바로_리포트한다() throws Exception {
         placeInFirstProcess();
         // 이전 프로세스가 리포트 도중 죽어 리포트 락이 남은 상태
-        new SchedulerLockService(jdbc, LOCK_TABLE).tryRun(REPORT_LOCK, Duration.ofMinutes(30), () -> {});
+        new SchedulerLockService(jdbc).tryRun(REPORT_LOCK, Duration.ofMinutes(30), () -> {});
         marketClosedAgo(Duration.ofMinutes(25));
 
         new Process().scheduler.recover();
@@ -239,7 +239,7 @@ class TradingBatchRestartIT {
     private final class Process {
         final TaskScheduler taskScheduler = mock(TaskScheduler.class);
         final TradingBatchScheduler scheduler = new TradingBatchScheduler(facade, strategyPort, userProfilePort,
-                new SchedulerLockService(jdbc, LOCK_TABLE), contextFactory, jobRunner, heartbeat, errors, clock, calendar, batchRunPort,
+                new SchedulerLockService(jdbc), contextFactory, jobRunner, heartbeat, errors, clock, calendar, batchRunPort,
                 taskScheduler, new TradingBatchSerialExecutor(), environment);
 
         Process() {

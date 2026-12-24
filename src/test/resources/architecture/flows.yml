@@ -414,7 +414,7 @@ flows:
         lane: ui
         to: [user, web]
         title: 승인 대기 화면
-        desc: JWT를 발급받은 뒤 상태가 PENDING이면 /pending으로 보낸다. 화면은 /api/auth/me를 30초마다와 화면 복귀 시 조회해 상태 변경을 감지한다.
+        desc: JWT를 발급받은 뒤 상태가 PENDING이면 /pending으로 보낸다. 승인 전(PENDING·REJECTED) 토큰으로는 내 정보·재신청·텔레그램 연결·탈퇴 말고는 403이다. 화면은 /api/auth/me를 30초마다와 화면 복귀 시 조회해 상태 변경을 감지한다.
         code: [AuthController#me]
         cond: PENDING일 때
 
@@ -442,7 +442,7 @@ flows:
         to: [db, redis, telegram]
         title: 관리자 반려
         desc: >-
-          반려하면 REJECTED로 바꾸고 24시간 재신청 쿨다운을 시작한다. 상태 변경 시각을 Redis에 기록해 옛 액세스 토큰을 401(TOKEN_STALE_ROLE)로 거절한다. 세션은 유지되어 리프레시로 REJECTED 토큰을 받아 /rejected 화면으로 간다.
+          승인 대기(PENDING)만 반려할 수 있다(아니면 400). 반려하면 REJECTED로 바꾸고 24시간 재신청 쿨다운을 시작한다. 상태 변경 시각을 Redis에 기록해 옛 액세스 토큰을 401(TOKEN_STALE_ROLE)로 거절한다. 세션은 유지되어 리프레시로 REJECTED 토큰을 받아 /rejected 화면으로 간다.
           사용자에게 텔레그램·앱 푸시로 반려를 알린다. 대기 화면은 다음 /api/auth/me 조회에서 REJECTED를 보고 /rejected 화면으로 간다. 관리자 화면에서 반려하고 감사 로그(USER_REJECT)를 남긴다.
         code: [AdminService#rejectUser, UserService#reject, BlacklistPort#markClaimsChanged, CompositeUserNotificationAdapter#onUserRejected]
         cond: 반려할 때
@@ -555,8 +555,9 @@ flows:
         lane: ui
         to: [web]
         title: 탈퇴 요청
-        desc: kista-ui가 DELETE /api/auth/me를 호출하고, 성공하면 인증 쿠키를 지운다. 관리자 강제 탈퇴는 감사 로그(USER_DELETE)를 남기고 같은 서비스로 들어온다.
+        desc: kista-ui가 DELETE /api/auth/me를 호출하고, 성공하면 인증 쿠키를 지운다. 관리자 강제 탈퇴는 감사 로그(USER_DELETE)를 남기고 같은 서비스로 들어온다. 관리자 화면에서 본인 계정은 지울 수 없다.
         code: [AuthController#deleteMe, AdminService#deleteUser, UserService#deleteMe]
+        fail: 마지막 승인 관리자면 400, 관리자 화면에서 본인을 지우려 하면 400.
 
       - id: soft-delete
         lane: web
@@ -1135,9 +1136,10 @@ flows:
         title: 카테고리 준비
         desc: >-
           거래·자산은 카테고리에 묶인다. 관리자가 만든 시스템 카테고리와 사용자 본인 또는 내 그룹 소유 카테고리를 쓸 수 있고,
-          수입·소비·저축·자산 종류와 상위·하위 구조는 만든 뒤 바꿀 수 없다. 시스템 카테고리는 일반 사용자가 수정·삭제·공유할 수 없다. 관리자의 시스템 카테고리 등록·수정·삭제는 같은 트랜잭션에서 감사 로그(FINANCE_SYSTEM_CATEGORY_*)를 남긴다.
+          수입·소비·저축·자산 종류와 상위·하위 구조는 만든 뒤 바꿀 수 없다. 시스템 카테고리는 일반 사용자가 수정·삭제·공유할 수 없다.
           하위는 부모와 같은 장부에만 만들고(그룹 부모 아래는 그 그룹 것, 개인 부모 아래는 본인 것, 시스템 부모 아래는 어느 쪽이든),
           삭제·공유 전환·해제·복구는 같은 장부의 하위만 함께 바꾼다.
+          관리자의 시스템 카테고리 등록·수정·삭제는 같은 트랜잭션에서 감사 로그(FINANCE_SYSTEM_CATEGORY_*)를 남긴다.
         code: [FinanceCategoryController, FinanceCategoryService#create, FinanceCategoryService#update, FinanceCategoryService#delete]
         state: "finance_categories 생성·수정·소프트 삭제"
         fail: >-
@@ -1375,7 +1377,7 @@ flows:
           admin 서비스가 TradingPolicyService로 증권사 허용과 전략 유형별 생성 정책을 직접 넘긴다.
           정책이 거절되면 가입 승인 설정은 건드리지 않는다.
         code: [AdminSettingsService#updateSettings, TradingPolicyService#replacePolicy]
-        fail: 정책 값이 잘못되면(전략·증권사 키 누락 등) 400으로 거절된다. 
+        fail: 정책 값이 잘못되면(전략·증권사 키 누락 등) 칸별 경로를 담은 400 fieldErrors로 거절된다.
 
       - id: persist-trading
         lane: worker
@@ -1394,7 +1396,7 @@ flows:
           변경된 항목만 담아 관리자 감사 로그에 남긴다. 가입 승인을 끄면 대기 중 사용자 일괄 승인이 이어진다(가입·승인 흐름 참고).
         code: [RuntimeSettingsService#update, AuditLogPersistenceAdapter#log]
         state: "public.admin_runtime_settings → 새 설정 · audit_logs → RUNTIME_SETTINGS_UPDATE"
-        fail: 이 단계가 실패하면 매매 정책만 바뀐 상태로 남는다. 저장은 멱등이라 관리자가 다시 저장하면 맞춰진다.
+        fail: 매매 정책·가입 승인 설정·감사 로그가 한 트랜잭션이라 하나라도 실패하면 모두 되돌아간다.
 
       - id: enforce-account
         lane: worker
@@ -1535,8 +1537,8 @@ flows:
         lane: ui
         to: [web, db]
         title: 조치 완료 처리
-        desc: 오류 로그 항목에서 삭제를 누르면 행을 지우지 않고 처리 시각(resolved_at)만 기록해 목록에서 사라지게 한다.
-        code: [AdminObservabilityController#softDeleteErrorLog, AdminQueryService#deleteErrorLog, AppErrorLogPersistenceAdapter#resolve]
+        desc: 오류 로그 항목에서 삭제를 누르면 행을 지우지 않고 처리 시각(resolved_at)만 기록해 목록에서 사라지게 하고, 같은 트랜잭션에서 감사 로그(ERROR_LOG_RESOLVE)를 남긴다.
+        code: [AdminObservabilityController#softDeleteErrorLog, AdminQueryService#resolveErrorLog, AppErrorLogPersistenceAdapter#resolve]
         state: "app_error_logs.resolved_at → 현재 시각"
         fail: 없는 id면 404.
 
@@ -1564,11 +1566,12 @@ flows:
 
       - id: guard
         lane: web
-        title: 강등 안전 검사
-        desc: USER로 바꿀 때만 자기 자신 강등과, 대상이 지금 ADMIN이면 마지막 관리자 강등을 막는다. 승격에는 검사가 없다.
-        code: [AdminService#changeRole]
-        cond: 역할을 USER로 바꾸는 경우
-        fail: 자기 자신이면 400, 마지막 관리자면 400.
+        title: 역할 변경 안전 검사
+        desc: >-
+          자기 자신 강등은 admin 서비스가 막는다. 나머지는 user 서비스가 본다 — 이미 그 역할이면 저장·감사 기록 없이 끝내고, 승인된(ACTIVE) 사용자만 역할을 바꾸며,
+          강등이면 승인된 관리자 행을 잠그고 세어 마지막 관리자를 지킨다(동시 강등·삭제 직렬화).
+        code: [AdminService#changeRole, UserService#changeRole, UserPort#lockAndCountActiveAdmins]
+        fail: 자기 자신 강등·승인되지 않은 사용자·마지막 관리자면 400.
 
       - id: save
         lane: web
@@ -1683,7 +1686,7 @@ lifecycles:
       - {from: PENDING, to: ACTIVE, title: 관리자 승인, code: [AdminService#approveUser, UserService#approve, User#approve], flow: signup/approve}
       - {from: REJECTED, to: ACTIVE, title: 관리자 승인, desc: 반려된 사용자도 재신청 없이 바로 승인할 수 있다., code: [AdminService#approveUser, UserService#approve, User#approve], flow: signup/approve}
       - {from: PENDING, to: ACTIVE, title: 승인 설정 OFF 일괄 승인, code: [ApprovalRequirementDisabledListener#onApprovalRequirementDisabled], flow: signup/approval-off}
-      - {from: PENDING, to: REJECTED, title: 관리자 반려, desc: "24시간 쿨다운 시작, 옛 액세스 토큰 무효화(세션 유지).", code: [UserService#reject, User#withRejection], flow: signup/reject}
+      - {from: PENDING, to: REJECTED, title: 관리자 반려, desc: "24시간 쿨다운 시작, 옛 액세스 토큰 무효화(세션 유지).", code: [UserService#reject, User#reject], flow: signup/reject}
       - {from: PENDING, to: PENDING, title: 대기 중 재신청, desc: 1시간 쿨다운. 관리자에게 승인 대기 알림을 다시 보낸다., code: [UserService#reapply], flow: signup/reapply}
       - {from: REJECTED, to: PENDING, title: 재신청 (승인 필요), code: [UserService#reapply], flow: signup/reapply}
       - {from: REJECTED, to: ACTIVE, title: 재신청 (승인 불필요), code: [UserService#reapply], flow: signup/reapply}

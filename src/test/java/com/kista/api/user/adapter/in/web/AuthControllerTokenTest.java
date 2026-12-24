@@ -71,13 +71,15 @@ class AuthControllerTokenTest {
                 .andExpect(jsonPath("$.accessToken").value("newAt"))
                 .andDo(r -> org.mockito.Mockito.verify(jwtIssuerService).issue(USER_ID, UserRole.USER, UserStatus.ACTIVE))
                 // 쿠키 수명은 RT의 DB 만료(TokenConstants.RT_TTL, 5일)와 같다
-                .andExpect(header().string(HttpHeaders.SET_COOKIE, org.hamcrest.Matchers.containsString("Max-Age=432000")));
+                .andExpect(header().string(HttpHeaders.SET_COOKIE, org.hamcrest.Matchers.containsString("Max-Age=432000")))
+                // ui가 같은 출처로 중계하므로 다른 사이트 요청에는 실리지 않아야 한다
+                .andExpect(header().string(HttpHeaders.SET_COOKIE, org.hamcrest.Matchers.containsString("SameSite=Lax")));
     }
 
     // kista-ui 서버는 Caddy 내부 리스너(http://caddy:8080)로 호출하고 받은 Set-Cookie를 브라우저에 그대로 중계한다 —
-    // 요청이 http여도 RT 쿠키는 설정값(기본 Secure·SameSite=None)으로 나가고 Domain이 없어야 한다(RefreshTokenCookieHelper 불변 조건)
+    // 요청이 http여도 RT 쿠키는 설정값(기본 Secure·SameSite=Lax)으로 나가고 Domain이 없어야 한다(RefreshTokenCookieHelper 불변 조건)
     @Test
-    @DisplayName("내부 리스너 http 요청에도 RT 쿠키는 Secure·SameSite=None, Domain 없음")
+    @DisplayName("내부 리스너 http 요청에도 RT 쿠키는 Secure·SameSite=Lax, Domain 없음")
     void refresh_viaInternalHttpListener_keepsConfiguredCookieAttributes() throws Exception {
         given(tokenService.refresh(anyString(), any()))
                 .willReturn(new TokenRefreshResult(USER_ID, UserRole.USER, UserStatus.ACTIVE, "newRawRt"));
@@ -93,7 +95,7 @@ class AuthControllerTokenTest {
                 .andExpect(status().isOk())
                 .andExpect(header().string(HttpHeaders.SET_COOKIE, org.hamcrest.Matchers.allOf(
                         org.hamcrest.Matchers.containsString("Secure"),
-                        org.hamcrest.Matchers.containsString("SameSite=None"),
+                        org.hamcrest.Matchers.containsString("SameSite=Lax"),
                         org.hamcrest.Matchers.not(org.hamcrest.Matchers.containsStringIgnoringCase("Domain=")))));
     }
 

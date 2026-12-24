@@ -203,4 +203,14 @@ class AdminAccountControllerTest {
                 .andExpect(status().isOk());
         verify(adminQueryService).listAccountPage(isNull(), isNull(), isNull(), eq(LocalDate.of(2026, 1, 1)), eq(LocalDate.of(2026, 1, 31)), any());
     }
+
+    @Test
+    void updateStrategyStatus_status가_없으면_400이고_서비스를_부르지_않는다() throws Exception {
+        mockMvc.perform(patch("/api/admin/accounts/{accountId}/strategies/{strategyId}/status", UUID.randomUUID(), UUID.randomUUID())
+                        .with(authentication(adminToken(ADMIN_UUID)))
+                        .contentType("application/json")
+                        .content("{}"))
+                .andExpect(status().isBadRequest());
+        org.mockito.Mockito.verifyNoInteractions(adminStrategy);
+    }
 }

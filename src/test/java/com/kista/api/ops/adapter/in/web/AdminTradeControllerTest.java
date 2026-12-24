@@ -200,4 +200,19 @@ class AdminTradeControllerTest {
                 .andExpect(status().isOk());
         verify(adminQueryService).listTrades(eq(new AdminOrderFilter(LocalDate.of(2026, 1, 1), LocalDate.of(2026, 1, 31), null, null, null, null, null)), any(PageQuery.class));
     }
+
+    @Test
+    void correctManualFills_알수없는_매매방향은_400() throws Exception {
+        String body = """
+                {"userId":"%s","accountId":"%s","strategyId":"%s",
+                 "fills":[{"tradeDate":"2026-07-01","direction":"HOLD","quantity":1,"price":10}]}
+                """.formatted(UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID());
+        mockMvc.perform(post("/api/admin/trades/manual-fills")
+                        .with(csrf())
+                        .with(authentication(adminToken(ADMIN_UUID)))
+                        .contentType("application/json")
+                        .content(body))
+                .andExpect(status().isBadRequest());
+        org.mockito.Mockito.verifyNoInteractions(adminTradeCorrection);
+    }
 }

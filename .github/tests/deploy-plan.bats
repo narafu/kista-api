@@ -15,8 +15,8 @@ scope() { printf '%s\n' "$@" | bash "$SCRIPTS/detect-deploy-scope.sh" | tr '\n' 
   [ "$(scope src/main/resources/db/migration/V2__x.sql)" = "verify=true config=false web=true worker=true " ]
 }
 
-@test "scope: compose·roles·hook은 config만, Caddy는 config+verify" {
-  [ "$(scope deploy/server/docker-compose.yml deploy/server/roles deploy/hooks/pre-apply.sh)" = "verify=false config=true web=false worker=false " ]
+@test "scope: compose·roles는 config만, Caddy는 config+verify" {
+  [ "$(scope deploy/server/docker-compose.yml deploy/server/roles)" = "verify=false config=true web=false worker=false " ]
   [ "$(scope deploy/server/caddy/kista-api.caddy)" = "verify=true config=true web=false worker=false " ]
   [ "$(scope deploy/server/bluegreen)" = "verify=false config=true web=false worker=false " ]
 }

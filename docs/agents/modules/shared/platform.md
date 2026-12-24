@@ -8,7 +8,7 @@
 - `UuidV7.next()`는 `@UuidGenerator`를 못 타는 native INSERT·도메인 부여 id 전용이다. DB 기본값 `gen_random_uuid()`는 v4라 native INSERT는 id를 직접 넘긴다
 - EPR 행은 `@DurableEventListener` 리스너만 남기고 완료되면 지운다(`application.yml`)
 - `TtlResultCache`는 비-빈 인메모리 캐시이고 단일 인스턴스 전제다 — 소비자가 각자 `new`로 소유한다
-- `internalapi` 패키지에는 `InternalApiProperties`(FIDA 경로용 `internal.api.token`)만 남는다. root→trading-core 클라이언트(`internalApiRestClient`·`InternalApiUnreachableException` 503 `ENGINE_RESTARTING` 등)는 단계 X에서 삭제했다(`ErrorCode` 상수는 ui 계약이라 유지). Redis Stream 인프라(`RedisStreamSubscriber` 등)도 삭제됐다
+- `internalapi` 패키지에는 `InternalApiProperties`(FIDA 경로용 `internal.api.token`)만 남는다.
 - `@EngineEndpoint`(`shared.platform.role`): root 컨트롤러를 엔진(worker) 경로로 분류하는 마커. `@ConditionalOnWorkerRole`과 달리 빈은 두 role에 다 떠 OpenAPI 스펙에 남고, web으로 온 요청만 `RoleRoutingGuard`가 503 `WRONG_ROLE`로 거절한다. 붙이면 Caddy `@trading` 정규식에 경로를 더한다(가드: `CaddyRoutingTest`)
 - `@NullMarked` record 스키마 계약 (가드: `OpenApiNullMarkedRecordContractTest`)
 
@@ -18,7 +18,9 @@
 - **JWT(ES256)**: `JwtAuthFilter`는 principal을 `UUID`로 저장하고 catch 절은 `Exception`이다(`JwtException`만 잡으면 NPE·IAE가 익명 사용자 → 403). `JwtDecoder` @Bean은 `JwtDecoderConfig`에 분리한다(`SecurityConfig`에 두면 `JwtAuthFilter` 순환 참조로 기동 실패)
 - **인증 실패 코드**: `SecurityConfig`에 `.exceptionHandling()` + `authenticationEntryPoint`를 반드시 설정한다(미설정 시 401 대신 403)
 - **CORS**: `CORS_ALLOWED_ORIGINS` 빈 목록이면 기동 실패(trading-core만 비-prod 기본값 `http://localhost:3000`). allowedMethods에 **PATCH 필수**(미포함 시 전략 중지/재개 등 PATCH 403)
-- **라우트 규칙 순서(첫 매치 우선)**: 공통 permitAll → `/api/internal/**` → `/api/admin/**` → 셸 기여 `SecurityRoutePolicy` → `anyRequest().authenticated()` — 셸 정책이 admin/internal을 permitAll로 뚫지 못하게. 프로세스 고유 permitAll은 `SecurityConfig`에 쓰지 말고 셸 정책으로 기여한다 (가드: `SecurityConfigOrderingTest`). permitAll 경로를 검증하는 `@WebMvcTest`는 해당 정책도 `@Import`
+- **라우트 규칙 순서(첫 매치 우선)**: 공통 permitAll → `/api/internal/**` → `/api/admin/**` → 셸 기여 `SecurityRoutePolicy` → `anyRequest()`는 로그인+승인 — 셸 정책이 admin/internal을 permitAll로 뚫지 못하게. 프로세스 고유 permitAll은 `SecurityConfig`에 쓰지 말고 셸 정책으로 기여한다 (가드: `SecurityConfigOrderingTest`). permitAll 경로를 검증하는 `@WebMvcTest`는 해당 정책도 `@Import`
+- **승인 전 차단**: `status`가 `ACTIVE`가 아닌 AT는 `UNAPPROVED`가 붙어 403이다. 승인 화면용 경로만 `RootSecurityPolicy`가 연다(`SecurityRouteTableTest`)
+- **Redis 장애**: 차단 여부를 못 읽으면 503 `AUTH_UNAVAILABLE`(401이면 ui가 로그아웃시킨다)
 - **익명 폴백**: `SecurityRoutePolicy.anonymousFallbackMatchers()` 경로에서만 무효 Bearer를 401 대신 익명으로 통과시킨다(만료 AT 쿠키가 남은 비로그인 사용자 강제 로그아웃 방지). 로그인·갱신은 빼고 로그아웃은 넣는다(401이면 RT가 남는다, `RootSecurityPolicyTest`)
 - ADMIN 권한 관리(seed·`/api/admin/**`·audit_logs) → `docs/agents/modules/api/ops.md`
 

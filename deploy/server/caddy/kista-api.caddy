@@ -11,8 +11,9 @@
 	encode zstd gzip
 	# 외부에 여는 actuator는 health뿐이고 문서(OpenAPI·Swagger UI)는 열지 않는다 — 앱(application-prod.yml: exposure health, springdoc off)과
 	# 별개로 여기서도 404로 끊는다. Caddy health_uri·Docker 헬스체크는 upstream을 직접 부르므로 이 matcher를 지나지 않는다
+	# /api/auth/dev-*는 local 프로파일 전용 토큰 발급(DevAuthController)이다 — 빈이 실수로 떠도 밖에서 부르지 못하게 한 번 더 막는다
 	@not_public {
-		path /actuator /actuator/* /api-docs* /swagger-ui*
+		path /actuator /actuator/* /api-docs* /swagger-ui* /api/auth/dev-*
 		not path /actuator/health /actuator/health/*
 	}
 	handle @not_public {

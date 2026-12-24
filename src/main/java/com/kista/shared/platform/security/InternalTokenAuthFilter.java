@@ -27,7 +27,7 @@ public class InternalTokenAuthFilter extends OncePerRequestFilter {
     private final String internalApiToken;
 
     public InternalTokenAuthFilter(
-            @Value("${internal.api.token:}") String internalApiToken) {
+            @Value("${internal.api.token}") String internalApiToken) {
         this.internalApiToken = internalApiToken;
     }
 

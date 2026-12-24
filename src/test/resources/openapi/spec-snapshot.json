@@ -152,11 +152,6 @@
       },
       "AdminAccountItem" : {
         "properties" : {
-          "accountNo" : {
-            "description" : "원본 계좌번호 (ADMIN 전용)",
-            "example" : "12345678-01",
-            "type" : [ "string", "null" ]
-          },
           "accountNoMasked" : {
             "description" : "마스킹된 계좌번호",
             "example" : "****1234",
@@ -411,10 +406,11 @@
         "properties" : {
           "role" : {
             "description" : "부여할 역할",
-            "enum" : [ "USER", "ADMIN", null ],
-            "type" : [ "string", "null" ]
+            "enum" : [ "USER", "ADMIN" ],
+            "type" : "string"
           }
         },
+        "required" : [ "role" ],
         "type" : "object"
       },
       "AdminSettingsRequest" : {
@@ -435,14 +431,14 @@
             "additionalProperties" : {
               "$ref" : "#/components/schemas/BrokerRequest"
             },
-            "description" : "증권사별 신규 등록/연결 테스트 활성화 설정 (key=Broker, 생략한 증권사는 현재 값 유지)",
+            "description" : "증권사별 신규 등록/연결 테스트 활성화 설정 (key=Broker, 모든 증권사 필수)",
             "type" : "object"
           },
           "strategies" : {
             "additionalProperties" : {
               "$ref" : "#/components/schemas/StrategyRequest"
             },
-            "description" : "전략별 신규 생성 정책 설정 (key=StrategyType)",
+            "description" : "전략별 신규 생성 정책 설정 (key=StrategyType, 모든 전략 필수)",
             "type" : "object"
           }
         },
@@ -453,11 +449,12 @@
         "properties" : {
           "status" : {
             "description" : "변경할 계정 상태",
-            "enum" : [ "PENDING", "ACTIVE", "REJECTED", null ],
+            "enum" : [ "PENDING", "ACTIVE", "REJECTED" ],
             "example" : "ACTIVE",
-            "type" : [ "string", "null" ]
+            "type" : "string"
           }
         },
+        "required" : [ "status" ],
         "type" : "object"
       },
       "AdminStrategyLedgerResponse" : {
@@ -2889,6 +2886,7 @@
         "properties" : {
           "direction" : {
             "description" : "매매 방향",
+            "enum" : [ "BUY", "SELL" ],
             "example" : "BUY",
             "type" : "string"
           },
@@ -2968,7 +2966,7 @@
       "FinanceAccountResponse" : {
         "properties" : {
           "accountNo" : {
-            "description" : "전체 계좌번호. 목록에서는 곧 빠지므로 수정 화면은 단건 조회로 받는다",
+            "description" : "전체 계좌번호. 목록에서는 항상 null이고 단건 조회와 쓰기 응답에만 있다",
             "type" : [ "string", "null" ]
           },
           "accountNoMasked" : {
@@ -5249,11 +5247,12 @@
         "properties" : {
           "status" : {
             "description" : "변경할 전략 상태 — ACTIVE(재개) / PAUSED(일시중지)",
-            "enum" : [ "ACTIVE", "PAUSED", "ARCHIVED", null ],
+            "enum" : [ "ACTIVE", "PAUSED", "ARCHIVED" ],
             "example" : "PAUSED",
-            "type" : [ "string", "null" ]
+            "type" : "string"
           }
         },
+        "required" : [ "status" ],
         "type" : "object"
       },
       "StrategySuggestionsRequest" : {
@@ -7381,7 +7380,7 @@
     },
     "/api/admin/logs/anomalies" : {
       "get" : {
-        "description" : "일시중지·비활성 계좌 목록을 반환합니다. 기간: range(메타 dateRangePresets) 또는 from·to, 함께 쓰면 400.",
+        "description" : "일시중지 전략이 있는 계좌와, 활성 전략이 있지만 최근 inactiveDays일(오늘 포함, 1 이상·기본 7) 동안 거래가 없는 계좌를 반환합니다. 계좌번호는 마스킹 값만 싣습니다.",
         "operationId" : "getAnomalies",
         "parameters" : [ {
           "in" : "query",
@@ -7391,36 +7390,6 @@
             "default" : 7,
             "format" : "int32",
             "type" : "integer"
-          }
-        }, {
-          "description" : "기간 프리셋 코드(메타 dateRangePresets). from·to와 함께 쓰면 400",
-          "in" : "query",
-          "name" : "range",
-          "required" : false,
-          "schema" : {
-            "description" : "기간 프리셋 코드(메타 dateRangePresets). from·to와 함께 쓰면 400",
-            "enum" : [ "LAST_7_DAYS", "LAST_30_DAYS", "LAST_90_DAYS", "LAST_180_DAYS", "LAST_3_MONTHS", "LAST_6_MONTHS", "LAST_1_YEAR", "LAST_5_YEARS", "YEAR_TO_DATE", "ALL" ],
-            "type" : [ "string", "null" ]
-          }
-        }, {
-          "description" : "시작일(KST, 포함). range와 함께 쓰면 400",
-          "in" : "query",
-          "name" : "from",
-          "required" : false,
-          "schema" : {
-            "description" : "시작일(KST, 포함). range와 함께 쓰면 400",
-            "format" : "date",
-            "type" : [ "string", "null" ]
-          }
-        }, {
-          "description" : "종료일(KST, 포함). range와 함께 쓰면 400",
-          "in" : "query",
-          "name" : "to",
-          "required" : false,
-          "schema" : {
-            "description" : "종료일(KST, 포함). range와 함께 쓰면 400",
-            "format" : "date",
-            "type" : [ "string", "null" ]
           }
         } ],
         "responses" : {

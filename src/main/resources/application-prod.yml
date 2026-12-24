@@ -27,12 +27,11 @@ management:
         # 운영 HTTP로 여는 actuator는 health뿐 — 지표는 OTLP push(아래)로 Grafana Cloud에 가므로 metrics·prometheus 웹 노출이 필요 없다.
         # health는 Docker 헬스체크(readiness)·Caddy health_uri(liveness)·UptimeRobot(/actuator/health)이 쓴다. Caddy 스니펫도 나머지 /actuator를 404로 막는다
         include: health
-  health:
-    probes:
-      enabled: true  # /actuator/health/liveness + /actuator/health/readiness 활성화
   endpoint:
     health:
       show-details: never
+      probes:
+        enabled: true  # /actuator/health/liveness + /actuator/health/readiness 활성화
   otlp:
     metrics:
       export:

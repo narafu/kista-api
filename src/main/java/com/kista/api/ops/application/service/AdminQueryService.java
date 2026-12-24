@@ -116,16 +116,14 @@ public class AdminQueryService {
         return CursorPage.of(fetched, page.size(), l -> InstantKeyset.encode(l.createdAt(), l.id()));
     }
 
-    // 날짜 구간 검증 — 시작일이 종료일보다 늦으면 IAE(400)
-    private static void requireOrdered(LocalDate from, LocalDate to) {
-        KstDateRange.of(from, to);
-    }
-
-    // from/to null = inactiveDays 기준
-    public AdminAnomalies getAnomalies(int inactiveDays, LocalDate from, LocalDate to) {
-        LocalDate today = LocalDate.now(clock);
-        LocalDate rangeFrom = from != null ? from : today.minusDays(inactiveDays);
-        LocalDate rangeTo   = to   != null ? to   : today;
+    // 이상 징후 — 일시중지 전략이 있는 계좌와, 최근 inactiveDays일(오늘 포함) 거래가 없는 활성 계좌
+    public AdminAnomalies getAnomalies(int inactiveDays) {
+        if (inactiveDays < 1) {
+            throw new IllegalArgumentException("비활성 기준 일수는 1일 이상이어야 합니다.");
+        }
+        // 비활성 판정 창: 오늘을 포함한 inactiveDays일(DateRangePreset과 같은 셈)
+        LocalDate rangeTo = LocalDate.now(clock);
+        LocalDate rangeFrom = rangeTo.minusDays(inactiveDays - 1L);
         List<AccountSummaryResponse> allAccounts = listAccounts();
 
         // 배치 조회: 모든 계좌의 전략을 한 번에 조회 (N+1 방지)
@@ -161,7 +159,7 @@ public class AdminQueryService {
     // PRIVACY 기준 매매표 keyset 페이지 — release_date DESC, id DESC. 기간(from·to)과 sinceYearlyReset은 동시에 지정할 수 없다(전부 null이면 전체)
     public CursorPage<PrivacyTradeBaseResponse> listPrivacyBases(LocalDate from, LocalDate to,
                                                                  boolean sinceYearlyReset, PageQuery page) {
-        requireOrdered(from, to);
+        KstDateRange.of(from, to); // 시작일이 종료일보다 늦으면 IAE(400)
         if (sinceYearlyReset && (from != null || to != null)) {
             throw new IllegalArgumentException("sinceYearlyReset와 기간(range·from·to)은 함께 지정할 수 없습니다.");
         }
@@ -207,8 +205,10 @@ public class AdminQueryService {
         return CursorPage.of(fetched, page.size(), l -> InstantKeyset.encode(l.createdAt(), l.id()));
     }
 
+    // 오류 로그 조치 완료(소프트 삭제) — 관리자 변경이라 감사 기록을 같은 트랜잭션에 남긴다
     @Transactional
-    public void deleteErrorLog(UUID id) {
+    public void resolveErrorLog(UUID adminId, UUID id) {
         appErrorLogPort.resolve(id);
+        auditLogPort.log(adminId, "ERROR_LOG_RESOLVE", "APP_ERROR_LOG", id, null);
     }
 }

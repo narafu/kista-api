@@ -3,7 +3,6 @@ package com.kista.api.ops.adapter.in.web;
 import com.kista.shared.platform.time.DateRangePreset;
 import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.verify;
-import static org.mockito.ArgumentMatchers.anyInt;
 import com.kista.shared.platform.page.CursorPage;
 import com.kista.shared.platform.page.PageQuery;
 import com.kista.shared.support.FixedClockTestConfig;
@@ -56,6 +55,19 @@ class AdminObservabilityControllerTest {
 
     private static final UUID ADMIN_UUID = UUID.fromString("00000000-0000-0000-0000-000000000002");
 
+    // 오류 로그 조치 완료 — 누가 처리했는지 감사 기록에 남기도록 관리자 id를 넘긴다
+    @Test
+    void softDeleteErrorLog_관리자_id와_함께_조치_완료를_위임한다() throws Exception {
+        java.util.UUID id = java.util.UUID.randomUUID();
+
+        mockMvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete("/api/admin/logs/errors/{id}", id)
+                        .with(org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf())
+                        .with(authentication(adminToken(ADMIN_UUID))))
+                .andExpect(status().isNoContent());
+
+        verify(adminQueryService).resolveErrorLog(ADMIN_UUID, id);
+    }
+
     @Test
     void listAuditLogs_adminRole_returns200() throws Exception {
         when(adminQueryService.listAuditLogs(eq(LocalDate.of(2026, 7, 1)), eq(LocalDate.of(2026, 7, 2)), eq(PageQuery.of("c", 5))))
@@ -97,7 +109,7 @@ class AdminObservabilityControllerTest {
 
     @Test
     void getAnomalies_adminRole_returns200() throws Exception {
-        when(adminQueryService.getAnomalies(7, null, null))
+        when(adminQueryService.getAnomalies(7))
                 .thenReturn(new AdminAnomalies(List.of(), List.of()));
         when(adminUser.listAll()).thenReturn(List.of());
 
@@ -109,14 +121,18 @@ class AdminObservabilityControllerTest {
     }
 
     @Test
-    void getAnomalies_withDateRange_passesRangeToService() throws Exception {
-        when(adminQueryService.getAnomalies(7, LocalDate.of(2026, 1, 1), LocalDate.of(2026, 6, 1)))
-                .thenReturn(new AdminAnomalies(List.of(), List.of()));
+    void getAnomalies_inactiveDays를_서비스로_넘기고_계좌번호는_마스킹값만_싣는다() throws Exception {
+        UUID accountId = UUID.randomUUID();
+        var account = new com.kista.api.ops.domain.model.AccountSummaryResponse(accountId, UUID.randomUUID(), "토스 메인",
+                "12345678-01", com.kista.shared.kernel.Broker.TOSS, java.time.Instant.now());
+        when(adminQueryService.getAnomalies(30)).thenReturn(new AdminAnomalies(List.of(account), List.of()));
         when(adminUser.listAll()).thenReturn(List.of());
 
-        mockMvc.perform(get("/api/admin/logs/anomalies?from=2026-01-01&to=2026-06-01")
+        mockMvc.perform(get("/api/admin/logs/anomalies").param("inactiveDays", "30")
                         .with(authentication(adminToken(ADMIN_UUID))))
-                .andExpect(status().isOk());
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.pausedAccounts[0].accountNoMasked").value("****7801"))
+                .andExpect(jsonPath("$.pausedAccounts[0].accountNo").doesNotExist());
     }
 
     @Test
@@ -168,27 +184,5 @@ class AdminObservabilityControllerTest {
                         .with(authentication(adminToken(ADMIN_UUID))))
                 .andExpect(status().isOk());
         verify(adminQueryService).listErrorLogs(eq(LocalDate.of(2026, 1, 1)), eq(LocalDate.of(2026, 1, 31)), any());
-    }
-
-    @Test
-    void getAnomalies_range는_고정_Clock_기준_from과_to_null을_서비스로_넘긴다() throws Exception {
-        when(adminQueryService.getAnomalies(anyInt(), any(), any()))
-                .thenReturn(new AdminAnomalies(List.of(), List.of()));
-
-        mockMvc.perform(get("/api/admin/logs/anomalies").param("range", "LAST_7_DAYS")
-                        .with(authentication(adminToken(ADMIN_UUID))))
-                .andExpect(status().isOk());
-        verify(adminQueryService).getAnomalies(eq(7), eq(DateRangePreset.LAST_7_DAYS.startDate(LocalDate.now(FixedClockTestConfig.FIXED))), isNull());
-    }
-
-    @Test
-    void getAnomalies_from_to는_그대로_서비스로_넘긴다() throws Exception {
-        when(adminQueryService.getAnomalies(anyInt(), any(), any()))
-                .thenReturn(new AdminAnomalies(List.of(), List.of()));
-
-        mockMvc.perform(get("/api/admin/logs/anomalies").param("from", "2026-01-01").param("to", "2026-01-31")
-                        .with(authentication(adminToken(ADMIN_UUID))))
-                .andExpect(status().isOk());
-        verify(adminQueryService).getAnomalies(eq(7), eq(LocalDate.of(2026, 1, 1)), eq(LocalDate.of(2026, 1, 31)));
     }
 }

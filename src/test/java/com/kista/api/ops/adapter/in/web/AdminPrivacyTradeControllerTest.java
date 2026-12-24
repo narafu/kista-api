@@ -52,7 +52,8 @@ import com.kista.api.ops.application.port.output.AppErrorLogPort;
 import com.kista.api.app.RootSecurityPolicy;
 
 @WebMvcTest(AdminPrivacyTradeController.class)
-@Import({SecurityConfig.class, RootSecurityPolicy.class, JwtAuthFilter.class, InternalTokenAuthFilter.class, FixedClockTestConfig.class})
+@Import({SecurityConfig.class, RootSecurityPolicy.class, JwtAuthFilter.class, InternalTokenAuthFilter.class, FixedClockTestConfig.class,
+        com.kista.shared.platform.PlatformJsonConfig.class}) // 전역 JSON 설정(정수 칸 소수 거절) — 운영은 PlatformAutoConfiguration이 올린다
 @Execution(ExecutionMode.SAME_THREAD)
 class AdminPrivacyTradeControllerTest {
 
@@ -258,5 +259,30 @@ class AdminPrivacyTradeControllerTest {
                             """))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.id").value(baseId.toString()));
+    }
+
+    // 정수 칸(보유·주문 수량)에 소수가 오면 잘라 저장하지 않고 400
+    @Test
+    void 수량에_소수가_오면_400이고_서비스를_부르지_않는다() throws Exception {
+        UUID baseId = UUID.randomUUID();
+
+        mockMvc.perform(patch("/api/admin/privacy-trade-bases/{id}", baseId)
+                        .with(authentication(adminToken(ADMIN_UUID)))
+                        .with(csrf())
+                        .contentType("application/json")
+                        .content("""
+                            {"currentCycleStart":30.00,"currentCycleRealizedPnl":5.00,"avgPrice":29.00,"holdings":100.5}
+                            """))
+                .andExpect(status().isBadRequest());
+        mockMvc.perform(patch("/api/admin/privacy-trade-bases/{baseId}/orders/{orderId}", baseId, UUID.randomUUID())
+                        .with(authentication(adminToken(ADMIN_UUID)))
+                        .with(csrf())
+                        .contentType("application/json")
+                        .content("""
+                            {"price":31.00,"quantity":2.5}
+                            """))
+                .andExpect(status().isBadRequest());
+
+        org.mockito.Mockito.verifyNoInteractions(adminPrivacyTrade);
     }
 }
