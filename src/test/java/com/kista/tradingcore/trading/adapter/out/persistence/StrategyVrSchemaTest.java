@@ -61,11 +61,12 @@ class StrategyVrSchemaTest extends DataJpaTestBase {
                         "pool_limit_rate",
                         "created_at",
                         "updated_at",
-                        "ramp_weeks" // ADD COLUMN은 맨 뒤 — 컬럼 순서 수용 예외(V28)
+                        "ramp_weeks", // ADD COLUMN은 맨 뒤 — 컬럼 순서 수용 예외(V28)
+                        "rollover_hold_reason" // V30 — 같은 예외
                 );
 
-        assertThat(columnSpecs("strategy_cycle_vr", "pool_limit_rate", "ramp_weeks"))
-                .containsExactly("pool_limit_rate:numeric:NO", "ramp_weeks:integer:YES"); // expand 단계 — 직전 이미지가 만든 행은 NULL
+        assertThat(columnSpecs("strategy_cycle_vr", "pool_limit_rate", "ramp_weeks", "rollover_hold_reason"))
+                .containsExactly("pool_limit_rate:numeric:NO", "ramp_weeks:integer:YES", "rollover_hold_reason:character varying:YES"); // expand 단계 — 직전 이미지가 만든 행은 NULL
         assertThat(checkConstraints("strategy_cycle_vr"))
                 .anyMatch(d -> d.contains("gradient > 0"))
                 .anyMatch(d -> d.contains("ramp_weeks >= 0"))
