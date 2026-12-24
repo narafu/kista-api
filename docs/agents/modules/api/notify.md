@@ -8,7 +8,7 @@ Spring Modulith 모듈(CLOSED) — Telegram/FCM **순수 아웃바운드 알림 
 - 허용되는 `notify → user` 의존: user 이벤트 4종 구독(`NewUserRegisteredEvent`/`UserApprovedEvent`/`UserRejectedEvent`/`UserReappliedEvent`), `UserPort`/`UserSettingsPort`, `TelegramBotInfoPort` 구현. notify는 market·finance를 모른다 — finance 알림 리스너(`FinanceReminderChannelNotifier`)는 05 R5에서 발행 모듈로 옮겼고 그쪽이 `UserChannelNotifier`("api")를 부른다. market 수집 실패는 전용 리스너 없이 스케쥴러 FAILED 알림(`SchedulerNotifier`)으로 간다. user·매매 리스너는 순환이라 ⑦ 뒤 13 U5와 함께 옮긴다(05 18절, Q-38).
 - `TradeSseEmitterRegistry`는 포트 없이 구체 클래스를 직접 주입한다(호출자가 `adapter.in.web` `TradeStreamController`와 같은 모듈 `RedisTradeEventSubscriber`뿐이라 포트 역전 불필요). 패키지 세그먼트 `sse`를 유지해야 한다 (가드: `HexagonalArchitectureTest.sse_emitter_registry_must_not_be_used_in_application_layer`). SSE wire 타입은 `shared.contract`의 `TradeEventMessage`/`TradeEventEnvelope`이고 `TradeLegSummary`(sharedkernel)와 별개다.
 - `PushNotificationRequestedListener`(동기 `@EventListener`): trading-core가 발행하는 `UserPushNotificationRequestedEvent`를 같은 프로세스에서 받아 `PushNotificationPort`로 FCM 발송한다. EPR 행을 남기지 않고 실패는 warn 후 삼킨다(푸시 유실 허용). 옛 Redis Stream(`stream:user.push-notification.requested`)은 삭제됐다.
-- `SchedulerNotifier`는 trading-core 잡 이름(`TRADING_JOBS`)을 건너뛴다(캘린더 적재·갱신 잡은 실패만 알린다). 이름 목록은 `SchedulerNotifierTradingJobsTest`가 trading-core 소스와 대조한다.
+- `SchedulerNotifier`는 trading-core 잡(`TRADING_JOBS`)의 시작·완료를 건너뛰고 실패만 알린다(대상 조회·계획 예외처럼 배치가 통째로 실패한 경우를 드러낸다). 이름 목록은 `SchedulerNotifierTradingJobsTest`가 trading-core 소스와 대조한다.
 - 텔레그램은 발송 전용이다(인바운드 없음, `decisions.md`). 신규 가입 관리자 알림은 버튼 없는 일반 메시지이고 승인·거절은 관리자 웹 화면에서 한다. **매매 알림 리스너 7종은 `com.kista.tradingcore.notify` 소유** → `modules/tradingcore/notify.md`.
 
 ### FCM 디바이스 토큰 저장 규칙

@@ -28,7 +28,6 @@ class SchedulerNotifierTradingJobsTest {
         String sources = read(Path.of("src/main/java/com/kista/tradingcore"));
 
         assertThat(literalJobs(sources)).isEqualTo(SchedulerNotifier.TRADING_JOBS);
-        assertThat(SchedulerNotifier.TRADING_JOBS).containsAll(SchedulerNotifier.FAILURE_ONLY_JOBS);
         // 이름을 변수로 넘기는 호출이 늘면 위 수집이 놓친다 — 늘었으면 이 테스트와 필터를 함께 고친다
         assertThat(count(ANY_JOB_CALL, sources) - count(Pattern.compile("jobRunner\\.run\\(\\s*\""), sources)).isEqualTo(DYNAMIC_NAME_CALLS);
         // 수집 정규식이 필드명 jobRunner에 기대므로 다른 이름으로 주입하면 놓친다 — 주입 이름을 jobRunner 하나로 잠근다
