@@ -453,6 +453,34 @@ class ManualTradeCorrectionServiceTest {
         verify(strategyCycleStore).lockForUpdate(CYCLE_ID);
     }
 
+    @Test
+    void correctManualFills_cycleEndedWhileWaitingForLock_rejected() {
+        stubSelection(privacy());
+        StrategyCycle open = strategyCycleStore.requireLatestByStrategyId(STRATEGY_ID);
+        StrategyCycle ended = aStrategyCycle().id(CYCLE_ID).strategyId(STRATEGY_ID).strategyVersionId(VERSION_ID)
+                .startAmount(open.startAmount()).startDate(open.startDate()).endDate(LocalDate.of(2026, 1, 2)).build();
+        when(strategyCycleStore.requireLatestByStrategyId(STRATEGY_ID)).thenReturn(open, ended);
+
+        assertThatThrownBy(() -> service.correctManualFills(command(sell(1, "EXT-1"))))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("종료된 사이클");
+        verify(cyclePositionStore, never()).save(any());
+    }
+
+    @Test
+    void correctManualFills_newCycleOpenedWhileWaitingForLock_rejected() {
+        stubSelection(privacy());
+        StrategyCycle open = strategyCycleStore.requireLatestByStrategyId(STRATEGY_ID);
+        StrategyCycle next = aStrategyCycle().id(UUID.randomUUID()).strategyId(STRATEGY_ID).strategyVersionId(VERSION_ID)
+                .startAmount(open.startAmount()).startDate(open.startDate()).build();
+        when(strategyCycleStore.requireLatestByStrategyId(STRATEGY_ID)).thenReturn(open, next);
+
+        assertThatThrownBy(() -> service.correctManualFills(command(sell(1, "EXT-1"))))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("사이클이 바뀌어");
+        verify(cyclePositionStore, never()).save(any());
+    }
+
     private Account account() {
         return anAccount().id(ACCOUNT_ID).userId(USER_ID).nickname("TOSS").accountNo("12345678").appKey("app").build();
     }
