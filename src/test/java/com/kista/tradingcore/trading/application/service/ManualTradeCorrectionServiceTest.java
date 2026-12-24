@@ -1,7 +1,7 @@
 package com.kista.tradingcore.trading.application.service;
 
 import com.kista.shared.kernel.Broker;
-import com.kista.tradingcore.trading.application.event.CycleEndedEvent;
+import com.kista.tradingcore.trading.application.event.CycleCompletedEvent;
 import com.kista.tradingcore.account.domain.model.Account;
 import com.kista.tradingcore.trading.domain.model.ManualTradeCorrectionCommand;
 import com.kista.tradingcore.trading.domain.model.ManualTradeCorrectionResult;
@@ -129,7 +129,7 @@ class ManualTradeCorrectionServiceTest {
         verify(strategyCycleStore).markEnded(CYCLE_ID, new BigDecimal("7200.05"), LocalDate.of(2026, 1, 5));
         verify(strategyStore).updateStatusUnlessArchived(STRATEGY_ID, StrategyStatus.PAUSED);
         // 청산 발생 → 사이클 종료 이벤트 발행
-        verify(eventPublisher).publishEvent(any(CycleEndedEvent.class));
+        verify(eventPublisher).publishEvent(any(CycleCompletedEvent.class));
         verify(eventPublisher).publishEvent(any(StrategyCapitalChangedEvent.class)); // stats 캐시 무효화
 
         ArgumentCaptor<CyclePosition> captor = ArgumentCaptor.forClass(CyclePosition.class);
@@ -355,7 +355,7 @@ class ManualTradeCorrectionServiceTest {
         verify(orderStore, never()).saveAll(any());
         verify(cyclePositionStore, never()).save(any());
         // 청산 미발생 — 사이클 종료 이벤트 미발행
-        verify(eventPublisher, never()).publishEvent(any(CycleEndedEvent.class));
+        verify(eventPublisher, never()).publishEvent(any(CycleCompletedEvent.class));
     }
 
     @Test

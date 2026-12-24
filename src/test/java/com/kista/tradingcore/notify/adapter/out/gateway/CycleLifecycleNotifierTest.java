@@ -45,6 +45,19 @@ class CycleLifecycleNotifierTest {
                 StrategyType.INFINITE, StrategyTicker.SOXL, TradingFixtures.REINVEST_NONE);
     }
 
+    // profile 미존재(탈퇴 soft-delete) 시 예외 없이 채널 없는 프로필로 넘기는지 검증
+    @Test
+    void onCycleCompleted_usesChannelLessProfileWhenProfileMissing() {
+        when(userProfilePort.findByUserId(USER_ID)).thenReturn(Optional.empty());
+        CycleLifecycleNotifier notifier = new CycleLifecycleNotifier(userNotificationAdapter, userProfilePort);
+
+        notifier.onCycleCompleted(new CycleCompletedEvent(USER_ID, ACCOUNT_ID, ACCOUNT_NICKNAME,
+                StrategyType.PRIVACY, StrategyTicker.SOXL, TradingFixtures.REINVEST_NONE));
+
+        verify(userNotificationAdapter).notifyCycleCompleted(new TradingUserProfile(USER_ID, Map.of(), null, null), ACCOUNT_NICKNAME,
+                StrategyType.PRIVACY, StrategyTicker.SOXL, TradingFixtures.REINVEST_NONE);
+    }
+
     @Test
     void onNewCycleStarted_notifiesUserOfNewCycle() {
         when(userProfilePort.findByUserId(USER_ID)).thenReturn(Optional.of(PROFILE));

@@ -2,7 +2,7 @@
 
 기준 커밋은 `389441ef7`(`refactor/01-c-token-coordinator`, 배포 #29-1)이다. 지침서 13의 4절과 05의 18절을 구현 직전 수준으로 구체화한다. 두 문서와 다르면 이 문서가 우선한다. 경로의 `T/`는 `tradingcore/trading/application/service/`이다. 패키지 이름은 R7 전 기준이다.
 
-상태: 6절의 결정은 2026-12-24에 모두 권고대로 확정됐다. S1은 브랜치 `fix/13-u5-notify-wording`에서 구현했다(배포 전). S2~S5는 시작하지 않았다.
+상태: 6절의 결정은 2026-12-24에 모두 권고대로 확정됐다. S1은 브랜치 `fix/13-u5-notify-wording`에서 구현했다(배포 전). S2는 브랜치 `refactor/13-u5-notify-events`에서 구현했다(배포 전). S3~S5는 시작하지 않았다.
 
 ## 1. 지침서에서 바뀐 전제
 
@@ -78,13 +78,13 @@ api.notify
 - **표기는 "종목 전략라벨" 순서와 `Currency.USD.display`로 통일한다.** `ticker.name() + " " + type.getDescription()`이면 되므로 별도 포맷 클래스를 만들지 않는다.
 - **`TradingErrorEvent`는 관리자 전용이 되어 `message`만 갖는다.** 사용자 2곳은 `TradingProblemEvent(userId, title, message)`를 발행한다.
 - **`InsufficientBalanceEvent`는 사용자 전용으로 줄인다.** 관리자용은 `SeedShortageEvent(accountNickname, ticker, seed, started)`로 나눠 문제 1을 함께 고친다. `directionOrBuy()`는 EPR 행이 남지 않으므로 지운다.
-- **`CycleEndedEvent`를 `CycleCompletedEvent`에 합친다.** `MarketClosedEvent`는 `MarketHolidayEvent`로 바꾼다.
+- **`CycleEndedEvent`를 `CycleCompletedEvent`에 합친다.** `decisions.md`의 "합치지 않는다"(2026-11, 발행 흐름과 리스너 phase가 다름)는 뒤집는다. 지금은 두 리스너의 설정(`fallbackExecution = true`)과 처리가 같고, 한 종료 흐름에서 함께 발행되지 않아 중복 알림도 없다. `MarketClosedEvent`는 `MarketHolidayEvent`로 바꾼다.
 
 ### 4-3. 클래스 이동
 
 | 지금(`tradingcore.notify`) | 이동 |
 |---|---|
-| `TradingAlertNotifier`, `CycleLifecycleNotifier`, `CycleEndedNotifier`, `OrderCancelFailureNotifier` | `trading/adapter/out/notify`의 `TradingAlertNotifier` 하나로 합친다 |
+| `TradingAlertNotifier`, `CycleLifecycleNotifier`, `OrderCancelFailureNotifier` | `trading/adapter/out/notify`의 `TradingAlertNotifier` 하나로 합친다 |
 | `TradingReportNotifier`, `RedisTradeEventPublisher` | `trading/adapter/out/notify`로 옮긴다. trading의 `allowedDependencies`에 `contract`를 더한다 |
 | `ApiKeyExpiryNotifier` | `account/adapter/out/notify` |
 | `PrivacyAlertNotifier` | `privacy/adapter/out/notify`. 롤백 뒤 리스너를 그대로 둔다 |
@@ -109,7 +109,7 @@ api.notify
 
 S5에서 알림 설정을 남기는 이유는 `MarketEventNotifier`가 발송 스레드를 줄이려고 미리 거르기 때문이다.
 
-**시작 시점.** S2~S5는 #20~#29-1이 고치는 매매 파일을 넓게 건드린다. #29-1 관찰(2027-02-06 아침)이 끝난 main에서 시작한다. S1은 #29-2 위에 쌓아 미리 구현했으므로 그 뒤에 배포한다. 마이그레이션, API 스펙 변경, 짝 ui는 없다.
+**시작 시점.** S2는 미리 구현했다. S3~S5는 #20~#29-1이 고치는 매매 파일을 넓게 건드린다. #29-1 관찰(2027-02-06 아침)이 끝난 main에서 시작한다. S1은 #29-2 위에 쌓아 미리 구현했으므로 그 뒤에 배포한다. 마이그레이션, API 스펙 변경, 짝 ui는 없다.
 
 ### 검증
 
@@ -117,7 +117,7 @@ S5에서 알림 설정을 남기는 이유는 `MarketEventNotifier`가 발송 �
 - S1의 이벤트 분리: 새 이벤트마다 관리자·사용자 경로가 섞이지 않는지 본다. `SeedShortageEvent`는 멈춘 경우와 시작한 경우의 문구를 각각 고정한다.
 - S2: 사이클 종료 알림이 배치와 수동 보정에서 각각 한 번만 가는지 본다.
 - S3: 수신 설정을 끈 경우, 채널별 발송, 텔레그램만 실패, 푸시만 실패, 수신자 조회 실패를 `UserChannelNotifierTest`에 둔다. 조회 실패가 발행자에게 번지지 않는지는 실제 컨텍스트에서 확인한다.
-- S4: 매매 알림이 두 번 가지 않는지와 `event_publication`에 행이 남지 않는지를 `EventPublicationRegistryTest`로 확인한다. 이 테스트는 `CycleEndedEvent`를 쓰므로 S2에서 함께 고친다.
+- S4: 매매 알림이 두 번 가지 않는지와 `event_publication`에 행이 남지 않는지를 `EventPublicationRegistryTest`로 확인한다. S2에서 이 테스트의 이벤트를 `CycleCompletedEvent`로 바꿨다.
 - 문서: `modules/tradingcore/notify.md` 삭제와 `CLAUDE.md` import 정리, `modules/api/notify.md`, `architecture.md` 모듈 표, `flows.yml`, `ModuleGroups`·`EngineModules`, `ModulithArchitectureTest` 모듈 목록.
 - 배포 직전(S1 포함): `public.event_publication`에서 옛 알림 리스너의 미완료 행이 0인지 읽기 전용으로 확인한다. 남아 있으면 `docker-infra.md` 런북을 따른다.
 

@@ -95,7 +95,7 @@ flows:
         to: [db, telegram]
         title: 휴장일 확인
         desc: 미국 휴장일 캘린더로 오늘이 거래일인지 확인한다. 이 확인은 배치 전체에서 한 번만 한다.
-        code: [TradingService#isMarketOpen, MarketCalendarPort#isMarketOpen, TradingAlertNotifier#onMarketClosed]
+        code: [TradingService#isMarketOpen, MarketCalendarPort#isMarketOpen, TradingAlertNotifier#onMarketHoliday]
         cond: 휴장일이면
         fail: 관리자 봇에만 휴장 알림을 보내고 DONE으로 끝낸다(정상 종료, 사용자 알림 없음).
 
@@ -315,7 +315,7 @@ flows:
         to: [db, telegram]
         title: 휴장일 확인
         desc: 거래일이 미국 휴장일이면 관리자 봇에만 알리고 끝낸다.
-        code: [TradingService#isMarketOpen, TradingAlertNotifier#onMarketClosed]
+        code: [TradingService#isMarketOpen, TradingAlertNotifier#onMarketHoliday]
         cond: 휴장일이면
         fail: DONE으로 정상 종료.
 
