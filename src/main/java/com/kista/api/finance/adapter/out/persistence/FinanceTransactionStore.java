@@ -181,4 +181,8 @@ public class FinanceTransactionStore {
     public void softDeleteByUserId(UUID userId) {
         jpaRepository.softDeleteByUserId(userId, Instant.now(clock));
     }
+
+    public void purgeByUserId(UUID userId) {
+        jpaRepository.purgeByUserId(userId);
+    }
 }

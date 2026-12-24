@@ -2,6 +2,7 @@ package com.kista.api.user.application.port.output;
 
 import com.kista.api.user.domain.model.User;
 
+import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.NoSuchElementException;
@@ -24,4 +25,10 @@ public interface UserPort {
     Map<UserStatus, Long> countGroupByStatus(); // 상태별 사용자 수 단일 GROUP BY 집계 (관리자 통계용)
     long lockAndCountActiveAdmins(); // 승인된 관리자 수 — 관리자 행을 잠가(FOR UPDATE) 마지막 관리자 판정을 직렬화한다
     void delete(UUID id); // 사용자 삭제 (관리자용)
+
+    // before 전에 탈퇴했고 아직 비식별화하지 않은 사용자 — 먼저 탈퇴한 순
+    List<UUID> findWithdrawnBefore(Instant before);
+
+    // 탈퇴 사용자의 개인정보(카카오 ID·닉네임·이메일·텔레그램 정보)를 비운다 — 행은 남긴다. 활성 사용자는 바꾸지 않고 false를 돌려준다
+    boolean anonymizeWithdrawn(UUID id);
 }

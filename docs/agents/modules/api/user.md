@@ -7,6 +7,7 @@ Spring Modulith 모듈(CLOSED) — 가입·승인·프로필·설정 + JWT/Refre
 - `ApprovalPolicyPort`(가입 승인 필요 여부 FOR UPDATE 락 조회)는 user가 정의하고 admin이 구현하는 포트 역전이다. `ApprovalRequirementDisabledEvent`는 admin이 발행하고 user `ApprovalRequirementDisabledListener`(AFTER_COMMIT, REQUIRES_NEW)가 PENDING 사용자를 `UserService.approve`로 전원 승인한다(이벤트 소유 이유는 `package-info`).
 - `UserPort.findIdsByStatus`는 전 사용자 순회용이다(finance `FinanceMemberAdapter.activeMemberIds()`가 위임).
 - `UserCascadeDeleter`(`deleteMe`/`AdminService.deleteUser` 공통)는 cascade를 전부 `UserDeletedEvent`로 처리한다(직접 포트 호출 0 — 모듈 순환 제거, EPR 재시도). trading-core 쪽은 커밋 뒤 돌아 탈퇴 응답 때 계좌 삭제가 미완료일 수 있다.
+- 탈퇴 30일 뒤 `WithdrawnUserPurgeScheduler`가 `WithdrawnUserPurger`로 users의 개인정보 컬럼을 비우고(`kakao_id`는 `deleted:<id>`, 행은 유지) 같은 트랜잭션에서 `WithdrawnUserPurgeEvent`를 발행한다. finance·trading-core의 탈퇴 리스너가 받아 정리한다. users에 개인정보 컬럼을 추가하면 `anonymizeWithdrawn`에도 더한다.
 - `AdminSeedPromoter`는 별도 빈이다 — `UserService.login()`이 `NOT_SUPPORTED`라 그 안에서 저장하면 트랜잭션 경계가 어긋난다.
 - `TradingUserProfileService`는 trading-core가 정의한 `TradingUserProfilePort`의 구현이다(포트 역전, `DEPENDENCY_INVERSION_PORTS` 등재). trading-core는 사용자·설정·알림 채널을 복제본 없이 이 포트로 root 원본에서 읽는다(탈퇴 사용자는 채널 없는 프로필 → 알림 조용히 건너뜀). 활성 사용자 목록(`findActiveUserIds`)은 전략 조회 필터로도 쓴다.
 - `UserDeletedEvent`는 같은 애플리케이션의 trading-core 리스너(`TradingUserCascadeListener`)가 직접 받는다 — 리스너 실패는 publication FAILED로 남아 trading `UserEventResubmitScheduler`(worker)가 재발행한다. 발행 지점은 전부 트랜잭션 안이어야 한다(밖이면 커밋을 기다리지 않고 즉시 실행된다).

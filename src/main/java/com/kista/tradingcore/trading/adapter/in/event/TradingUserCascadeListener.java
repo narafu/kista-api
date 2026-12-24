@@ -1,6 +1,7 @@
 package com.kista.tradingcore.trading.adapter.in.event;
 
 import com.kista.shared.kernel.UserDeletedEvent;
+import com.kista.shared.kernel.WithdrawnUserPurgeEvent;
 import com.kista.tradingcore.trading.application.service.UserTradingDataEraseService;
 import com.kista.shared.platform.event.DurableEventListener;
 import lombok.RequiredArgsConstructor;
@@ -24,5 +25,13 @@ public class TradingUserCascadeListener {
     public void onUserDeleted(UserDeletedEvent event) {
         eraser.cancelOpenOrders(event.userId());
         eraser.erase(event.userId());
+    }
+
+    @DurableEventListener
+    public void onWithdrawnUserPurge(WithdrawnUserPurgeEvent event) {
+        // 탈퇴 때 정리가 실패했거나 누락된 계좌를 먼저 지운다(이미 지웠으면 아무 일도 하지 않는다) — 비식별화된 사용자는 다시 대상이 되지 않는다
+        eraser.cancelOpenOrders(event.userId());
+        eraser.erase(event.userId());
+        eraser.purge(event.userId());
     }
 }

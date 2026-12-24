@@ -55,4 +55,10 @@ public class UserTradingDataEraseService {
         strategyPort.deleteByUserId(userId);
         accountService.deleteAllByUserId(userId);
     }
+
+    // 탈퇴 30일 뒤 — 매매 원장(전략·사이클·주문)은 남기고 지운 계좌의 별칭만 비식별화한다
+    @Transactional(propagation = Propagation.REQUIRES_NEW)
+    public void purge(UUID userId) {
+        accountService.anonymizeDeletedByUserId(userId);
+    }
 }

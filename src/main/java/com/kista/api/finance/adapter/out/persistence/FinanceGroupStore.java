@@ -155,4 +155,8 @@ public class FinanceGroupStore {
         } while (deleted > 0);
         return total;
     }
+
+    public void deleteInvitationsByUserId(UUID userId) {
+        invitationJpaRepository.deleteByUserId(userId);
+    }
 }

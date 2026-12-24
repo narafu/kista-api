@@ -13,6 +13,9 @@ import jakarta.persistence.EntityManager;
 import org.springframework.context.annotation.Import;
 import org.springframework.jdbc.core.JdbcTemplate;
 
+import java.sql.Timestamp;
+import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -54,5 +57,46 @@ class UserPersistenceAdapterTest extends DataJpaTestBase {
 
         assertThat(adapter.findById(saved.id()).orElseThrow().email()).isNull();
         assertThat(jdbc.queryForObject("SELECT email FROM users WHERE id = ?", String.class, saved.id())).isNull();
+    }
+
+    // 탈퇴한 지 기준일이 지났고 아직 비식별화하지 않은 사용자만 고른다
+    @Test
+    void findWithdrawnBefore_onlyExpiredAndNotYetAnonymized() {
+        Instant now = Instant.now();
+        UUID expired = insertUser("k-31", now.minus(31, ChronoUnit.DAYS));
+        UUID recent = insertUser("k-29", now.minus(29, ChronoUnit.DAYS));
+        UUID active = insertUser("k-active", null);
+        UUID anonymized = insertUser("k-done", now.minus(40, ChronoUnit.DAYS));
+        adapter.anonymizeWithdrawn(anonymized);
+
+        assertThat(adapter.findWithdrawnBefore(now.minus(30, ChronoUnit.DAYS)))
+                .contains(expired).doesNotContain(recent, active, anonymized);
+    }
+
+    // 개인정보 컬럼이 모두 비고, 같은 카카오 계정은 다시 가입할 수 있다. 활성 사용자는 id를 넘겨도 바뀌지 않는다
+    @Test
+    void anonymizeWithdrawn_clearsPersonalDataAndAllowsRejoin() {
+        User saved = adapter.save(user("user@example.com", "token"));
+        em.flush();
+        adapter.anonymizeWithdrawn(saved.id());
+        assertThat(jdbc.queryForObject("SELECT kakao_id FROM users WHERE id = ?", String.class, saved.id())).isEqualTo(saved.kakaoId());
+
+        adapter.delete(saved.id());
+        adapter.anonymizeWithdrawn(saved.id());
+        em.clear();
+
+        var raw = jdbc.queryForMap("SELECT kakao_id, nickname, email, telegram_bot_token, telegram_chat_id, telegram_bot_username FROM users WHERE id = ?", saved.id());
+        assertThat(raw.remove("kakao_id")).isEqualTo("deleted:" + saved.id());
+        assertThat(raw.values()).containsOnlyNulls();
+
+        insertUser(saved.kakaoId(), null);
+        assertThat(adapter.findByKakaoId(saved.kakaoId())).isPresent();
+    }
+
+    private UUID insertUser(String kakaoId, Instant deletedAt) {
+        UUID id = UUID.randomUUID();
+        jdbc.update("INSERT INTO users (id, kakao_id, status, role, created_at, updated_at, deleted_at) VALUES (?, ?, 'ACTIVE', 'USER', now(), now(), ?)",
+                id, kakaoId, deletedAt == null ? null : Timestamp.from(deletedAt));
+        return id;
     }
 }

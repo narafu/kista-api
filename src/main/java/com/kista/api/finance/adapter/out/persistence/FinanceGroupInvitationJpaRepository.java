@@ -38,4 +38,8 @@ interface FinanceGroupInvitationJpaRepository extends JpaRepository<FinanceGroup
                 LIMIT :limit)
             """)
     int deleteFinished(@Param("before") Instant before, @Param("limit") int limit);
+
+    @Modifying
+    @Query(nativeQuery = true, value = "DELETE FROM finance.finance_group_invitations WHERE invited_by = :userId OR invitee_user_id = :userId")
+    void deleteByUserId(@Param("userId") UUID userId);
 }

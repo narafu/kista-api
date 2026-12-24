@@ -52,4 +52,8 @@ public class MonthlyClosingStore {
         return groupClosed || userId != null && jpaRepository.findByUserIdAndGroupIdIsNullAndMonth(userId, month)
                 .map(FinanceMonthlyClosingEntity::toDomain).map(MonthlyClosing::completed).orElse(false);
     }
+
+    public void deletePersonalByUserId(UUID userId) {
+        jpaRepository.deletePersonalByUserId(userId);
+    }
 }

@@ -109,4 +109,9 @@ public class FinanceAccountStore {
     public void softDeleteByUserId(UUID userId) {
         jpaRepository.softDeleteByUserId(userId, Instant.now(clock));
     }
+
+    public int purgeByUserId(UUID userId) {
+        jpaRepository.purgeByUserId(userId);
+        return jpaRepository.anonymizeRemaining(userId);
+    }
 }

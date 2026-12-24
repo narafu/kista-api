@@ -45,4 +45,18 @@ interface FinanceAccountJpaRepository extends JpaRepository<FinanceAccountEntity
     @Modifying
     @Query("UPDATE FinanceAccountEntity a SET a.deletedAt = :now WHERE a.userId = :userId AND a.deletedAt IS NULL")
     void softDeleteByUserId(@Param("userId") UUID userId, @Param("now") Instant now);
+
+    // 자산 기록이 참조하지 않는 탈퇴 사용자의 소프트 삭제 계좌를 하드 삭제한다
+    @Modifying
+    @Query(nativeQuery = true, value = """
+            DELETE FROM finance.finance_accounts a WHERE a.user_id = :userId AND a.deleted_at IS NOT NULL
+              AND NOT EXISTS (SELECT 1 FROM finance.finance_asset_snapshots s WHERE s.account_id = a.id)
+            """)
+    void purgeByUserId(@Param("userId") UUID userId);
+
+    // 지우지 못하고 남은 계좌의 개인정보를 비운다 — 반환: 남은 계좌 수
+    @Modifying
+    @Query(nativeQuery = true, value = "UPDATE finance.finance_accounts SET account_no = NULL, account_no_hash = NULL, owner = NULL, memo = NULL " +
+            "WHERE user_id = :userId AND deleted_at IS NOT NULL")
+    int anonymizeRemaining(@Param("userId") UUID userId);
 }
