@@ -1,5 +1,6 @@
 package com.kista.api.ops.adapter.in.web;
 
+import com.kista.shared.support.FixedClockTestConfig;
 import com.kista.shared.platform.security.InternalTokenAuthFilter;
 import com.kista.shared.platform.security.JwtAuthFilter;
 import com.kista.shared.platform.security.SecurityConfig;
@@ -28,7 +29,7 @@ import com.kista.api.ops.adapter.out.persistence.audit.AppErrorLogStore;
 import com.kista.api.app.RootSecurityPolicy;
 
 @WebMvcTest(AdminDashboardController.class)
-@Import({SecurityConfig.class, RootSecurityPolicy.class, JwtAuthFilter.class, InternalTokenAuthFilter.class})
+@Import({SecurityConfig.class, RootSecurityPolicy.class, JwtAuthFilter.class, FixedClockTestConfig.class, InternalTokenAuthFilter.class})
 @Execution(ExecutionMode.SAME_THREAD)
 class AdminDashboardControllerTest {
 

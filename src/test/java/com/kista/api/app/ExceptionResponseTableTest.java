@@ -10,6 +10,9 @@ import com.kista.api.finance.domain.model.RestoreBlockedException;
 import com.kista.api.market.domain.model.CandleUnavailableException;
 import com.kista.api.ops.adapter.in.web.dto.SettingsRejectedException;
 import com.kista.api.user.domain.auth.InvalidRefreshTokenException;
+import com.kista.api.user.domain.model.ConsentVersionChangedException;
+import com.kista.api.user.domain.model.SignupIncompleteException;
+import com.kista.api.user.domain.model.SignupNotCancellableException;
 import com.kista.api.user.domain.model.User;
 import com.kista.shared.kernel.AppErrorRaisedEvent;
 import com.kista.shared.platform.web.ProblemDetailMappingContributor;
@@ -123,6 +126,10 @@ class ExceptionResponseTableTest {
                     new Account.DuplicateAccountException("12345678").getMessage(), false),
             // 사용자·가계부 409
             new Row("UserAlreadyActive", User.AlreadyActiveException::new, 409, "Conflict", null, new User.AlreadyActiveException().getMessage(), false),
+            new Row("SignupIncomplete", SignupIncompleteException::new, 409, "Conflict", "SIGNUP_INCOMPLETE", new SignupIncompleteException().getMessage(), false),
+            new Row("SignupNotCancellable", SignupNotCancellableException::new, 409, "Conflict", "SIGNUP_NOT_CANCELLABLE", new SignupNotCancellableException().getMessage(), false),
+            new Row("ConsentVersionChanged", () -> new ConsentVersionChangedException("v2"), 409, "Conflict", "CONSENT_VERSION_CHANGED",
+                    new ConsentVersionChangedException("v2").getMessage(), false), // currentVersion은 ConsentControllerTest
             new Row("BudgetOverlappingPeriod", () -> new FinanceBudget.OverlappingPeriodException("기간이 겹칩니다."), 409, "Conflict", null, "기간이 겹칩니다.", false),
             new Row("DuplicateAccountNo", () -> new FinanceAccount.DuplicateAccountNoException(), 409, "Conflict", null,
                     new FinanceAccount.DuplicateAccountNoException().getMessage(), false),

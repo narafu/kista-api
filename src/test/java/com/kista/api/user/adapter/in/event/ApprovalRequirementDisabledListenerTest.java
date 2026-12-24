@@ -49,4 +49,15 @@ class ApprovalRequirementDisabledListenerTest {
 
         verifyNoInteractions(userPort, userService);
     }
+
+    @Test
+    void 동의_전_신규는_일괄_승인에서_뺀다() {
+        User newcomer = mock(User.class);
+        when(newcomer.signupPending()).thenReturn(true);
+        when(userPort.findAllByStatus(UserStatus.PENDING)).thenReturn(List.of(newcomer));
+
+        listener.onApprovalRequirementDisabled(new ApprovalRequirementDisabledEvent());
+
+        verifyNoInteractions(userService);
+    }
 }

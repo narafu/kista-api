@@ -1,5 +1,7 @@
 package com.kista.api.user.application.service;
 
+import com.kista.api.user.config.TermsProperties;
+import com.kista.api.user.domain.model.SignupIncompleteException;
 import com.kista.api.support.DomainFixtures;
 import ch.qos.logback.classic.Logger;
 import ch.qos.logback.classic.spi.ILoggingEvent;
@@ -33,6 +35,7 @@ import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.dao.DataIntegrityViolationException;
 
+import java.time.Duration;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
@@ -66,7 +69,7 @@ class UserServiceTest {
     void setUpRuntimeSettings() {
         userService = new UserService(userPort, userCascadeDeleter, eventPublisher, bootstrapProps,
                 kakaoOAuthAdapter, redisBlacklistAdapter, approvalPolicyPort, userServiceProvider,
-                adminSeedPromoter, FixedClockTestConfig.FIXED);
+                adminSeedPromoter, new TermsProperties(List.of(), Duration.ofDays(30)), FixedClockTestConfig.FIXED);
         lenient().when(approvalPolicyPort.approvalRequiredForUpdate()).thenReturn(true);
         lenient().when(userServiceProvider.getObject()).thenReturn(userService);
     }
@@ -576,7 +579,7 @@ class UserServiceTest {
         String accessToken = "kakao-access-token";
         UUID existingId = UUID.randomUUID();
         User existingUser = new User(existingId, kakaoId, "기존사용자", UserStatus.ACTIVE, UserRole.USER,
-                null, null, null, null, NotificationChannel.TELEGRAM);
+                null, null, null, null, NotificationChannel.TELEGRAM, null);
 
         when(kakaoOAuthAdapter.exchangeCodeForToken(code, redirectUri)).thenReturn(accessToken);
         when(kakaoOAuthAdapter.getUserInfo(accessToken)).thenReturn(new KakaoUserInfo(kakaoId, "기존사용자"));
@@ -599,7 +602,7 @@ class UserServiceTest {
     void login_logsDoNotContainKakaoId() {
         String kakaoId = "kakao-secret-001";
         User existingUser = new User(UUID.randomUUID(), kakaoId, "기존사용자", UserStatus.ACTIVE, UserRole.USER,
-                null, null, null, null, NotificationChannel.TELEGRAM);
+                null, null, null, null, NotificationChannel.TELEGRAM, null);
         when(kakaoOAuthAdapter.exchangeCodeForToken("code", "uri")).thenReturn("token");
         when(kakaoOAuthAdapter.getUserInfo("token")).thenReturn(new KakaoUserInfo(kakaoId, "기존사용자"));
         when(bootstrapProps.isAdmin(kakaoId)).thenReturn(false, false, false, true); // 가입 2회, 동시 가입 2회 뒤 seed 승격
@@ -657,7 +660,7 @@ class UserServiceTest {
         String accessToken = "kakao-access-token";
         UUID existingId = UUID.randomUUID();
         User plainUser = new User(existingId, kakaoId, "승격대상", UserStatus.PENDING, UserRole.USER,
-                null, null, null, null, NotificationChannel.TELEGRAM);
+                null, null, null, null, NotificationChannel.TELEGRAM, null);
         User promoted = plainUser.withStatus(UserStatus.ACTIVE).withRole(UserRole.ADMIN);
 
         when(kakaoOAuthAdapter.exchangeCodeForToken(code, redirectUri)).thenReturn(accessToken);
@@ -685,7 +688,7 @@ class UserServiceTest {
         String accessToken = "kakao-access-token";
         UUID existingId = UUID.randomUUID();
         User existingUser = new User(existingId, kakaoId, "경쟁사용자", UserStatus.PENDING, UserRole.USER,
-                null, null, null, null, NotificationChannel.TELEGRAM);
+                null, null, null, null, NotificationChannel.TELEGRAM, null);
 
         when(kakaoOAuthAdapter.exchangeCodeForToken(code, redirectUri)).thenReturn(accessToken);
         when(kakaoOAuthAdapter.getUserInfo(accessToken)).thenReturn(new KakaoUserInfo(kakaoId, "경쟁사용자"));
@@ -702,5 +705,54 @@ class UserServiceTest {
         // then
         assertThat(result).isEqualTo(existingUser);
         verify(userPort, times(2)).findByKakaoId(kakaoId); // 1차(register내) + 2차(catch fallback)
+    }
+
+    private UserService termsInForce() {
+        Instant effectiveAt = Instant.now(FixedClockTestConfig.FIXED).minusSeconds(1);
+        return new UserService(userPort, userCascadeDeleter, eventPublisher, bootstrapProps, kakaoOAuthAdapter, redisBlacklistAdapter,
+                approvalPolicyPort, userServiceProvider, adminSeedPromoter,
+                new TermsProperties(List.of(new TermsProperties.Version("v1", effectiveAt)), Duration.ofDays(30)), FixedClockTestConfig.FIXED);
+    }
+
+    @Test
+    @DisplayName("약관 시행 중 신규는 승인 설정과 무관하게 동의 전 PENDING — 관리자 알림은 동의할 때")
+    void register_whenTermsInForce_savesSignupPendingWithoutEvent() {
+        lenient().when(approvalPolicyPort.approvalRequiredForUpdate()).thenReturn(false);
+        when(userPort.findByKakaoId("kakao-new")).thenReturn(Optional.empty());
+        when(userPort.save(any())).thenAnswer(inv -> inv.getArgument(0));
+
+        User result = termsInForce().register("kakao-new", "신규", UUID.randomUUID());
+
+        assertThat(result.status()).isEqualTo(UserStatus.PENDING);
+        assertThat(result.signupPendingAt()).isEqualTo(Instant.now(FixedClockTestConfig.FIXED));
+        verifyNoInteractions(eventPublisher);
+    }
+
+    @Test
+    @DisplayName("약관 시행 중 관리자 seed도 동의 전 상태로 만든다")
+    void register_adminSeedWhenTermsInForce_isActiveButSignupPending() {
+        when(bootstrapProps.isAdmin("kakao-admin")).thenReturn(true);
+        when(userPort.findByKakaoId("kakao-admin")).thenReturn(Optional.empty());
+        when(userPort.save(any())).thenAnswer(inv -> inv.getArgument(0));
+
+        User result = termsInForce().register("kakao-admin", "관리자", UUID.randomUUID());
+
+        assertThat(result.role()).isEqualTo(UserRole.ADMIN);
+        assertThat(result.status()).isEqualTo(UserStatus.ACTIVE);
+        assertThat(result.signupPending()).isTrue();
+    }
+
+    @Test
+    @DisplayName("동의 전 신규는 승인·반려·재신청할 수 없다")
+    void approveRejectReapply_signupPending_throws() {
+        UUID uid = UUID.randomUUID();
+        when(userPort.findByIdOrThrow(uid)).thenReturn(new User(uid, "k", "신규", UserStatus.PENDING, UserRole.USER,
+                null, null, null, null, User.DEFAULT_CHANNEL, Instant.now(FixedClockTestConfig.FIXED)));
+
+        assertThatThrownBy(() -> userService.approve(uid)).isInstanceOf(SignupIncompleteException.class);
+        assertThatThrownBy(() -> userService.reject(uid)).isInstanceOf(SignupIncompleteException.class);
+        assertThatThrownBy(() -> userService.reapply(uid)).isInstanceOf(SignupIncompleteException.class);
+        verify(userPort, never()).save(any());
+        verifyNoInteractions(eventPublisher);
     }
 }

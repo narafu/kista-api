@@ -42,6 +42,6 @@ public final class DomainFixtures {
     public static User userWithStatus(UUID id, UserStatus status, UserRole role,
                                        NotificationChannel channel, Instant lastReappliedAt) {
         return new User(id, "kakao-1", "홍길동", status, role,
-                null, null, null, lastReappliedAt, channel);
+                null, null, null, lastReappliedAt, channel, null);
     }
 }

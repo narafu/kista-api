@@ -23,11 +23,14 @@ public class SchedulerNotifier {
             "기동 시 캘린더 초기 적재", "연간 캘린더 갱신 스케쥴러", "일간 캘린더 갱신 스케쥴러",
             "매매 배치 기록 정리 스케쥴러");
 
+    // 매시 도는 root 잡 — 완료를 알리면 하루 24건이라 실패만 알린다(SignupCleanupScheduler)
+    static final Set<String> HOURLY_JOBS = Set.of("동의 전 가입 정리 스케쥴러");
+
     private final TelegramAdapter telegramAdapter; // 관리자 봇
 
     @TransactionalEventListener(fallbackExecution = true)
     public void onSchedulerLifecycle(SchedulerLifecycleEvent event) {
-        if (TRADING_JOBS.contains(event.jobName()) && event.phase() != SchedulerLifecycleEvent.Phase.FAILED) return;
+        if ((TRADING_JOBS.contains(event.jobName()) || HOURLY_JOBS.contains(event.jobName())) && event.phase() != SchedulerLifecycleEvent.Phase.FAILED) return;
         switch (event.phase()) {
             case COMPLETED -> telegramAdapter.notifyInfo(event.jobName() + " 완료");
             case SKIPPED -> telegramAdapter.notifyInfo(event.jobName() + " 건너뜀 — 같은 작업이 실행 중이거나 방금 성공해 락이 남아 있어요");

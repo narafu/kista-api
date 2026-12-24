@@ -1,6 +1,7 @@
 package com.kista.api.ops.adapter.in.web;
 
 import com.kista.api.ops.adapter.out.persistence.audit.AppErrorLogStore;
+import com.kista.shared.support.FixedClockTestConfig;
 import com.kista.shared.platform.security.InternalTokenAuthFilter;
 import com.kista.shared.platform.security.JwtAuthFilter;
 import com.kista.shared.platform.security.SecurityConfig;

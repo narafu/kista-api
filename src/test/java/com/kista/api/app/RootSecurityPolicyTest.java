@@ -4,6 +4,7 @@ import com.kista.shared.platform.security.InternalTokenAuthFilter;
 import com.kista.shared.platform.security.JwtAuthFilter;
 import com.kista.shared.platform.security.SecurityConfig;
 import com.kista.shared.platform.security.TokenBlacklistPort;
+import com.kista.shared.support.FixedClockTestConfig;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.parallel.Execution;
 import org.junit.jupiter.api.parallel.ExecutionMode;
@@ -33,7 +34,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 // SecurityConfig + RootSecurityPolicy 조합에서 무효·차단·만료 토큰과 REJECTED 사용자가 받는 결과 — 익명 인가 결과는 SecurityRouteTableTest의 표가 본다
 @WebMvcTest(RootSecurityPolicyTest.ProbeController.class)
-@Import({SecurityConfig.class, RootSecurityPolicy.class, JwtAuthFilter.class, InternalTokenAuthFilter.class,
+@Import({SecurityConfig.class, RootSecurityPolicy.class, JwtAuthFilter.class, FixedClockTestConfig.class, InternalTokenAuthFilter.class,
         RootSecurityPolicyTest.ProbeController.class})
 @Execution(ExecutionMode.SAME_THREAD)
 class RootSecurityPolicyTest {
@@ -151,6 +152,36 @@ class RootSecurityPolicyTest {
                     .andExpect("ACTIVE".equals(userStatus) ? status().isOk() : status().isForbidden());
             mockMvc.perform(get("/api/auth/me").header("Authorization", "Bearer at")).andExpect(status().isOk());
         }
+    }
+
+    // 신규는 바로, 기존 회원은 기한이 지난 순간부터 403 CONSENT_REQUIRED — ui는 code로 동의 화면을 띄운다
+    @Test
+    void consentClaim_blocksWithProblemDetail() throws Exception {
+        Instant now = Instant.now(FixedClockTestConfig.FIXED);
+        expectConsent("SIGNUP", null, false);
+        expectConsent("EXISTING", now.plusSeconds(1), true);
+        expectConsent("EXISTING", now, false);
+        expectConsent("EXISTING", null, false); // 기한이 빠진 토큰은 막는 쪽으로
+        expectConsent(null, null, true);
+    }
+
+    private void expectConsent(String consent, Instant dueAt, boolean open) throws Exception {
+        Jwt.Builder token = Jwt.withTokenValue("at").header("alg", "ES256").subject(USER_ID.toString())
+                .jti("jti-at").claim("role", "USER").claim("status", "ACTIVE").issuedAt(Instant.now());
+        if (consent != null) token.claim("consent", consent);
+        if (dueAt != null) token.claim("consentDueAt", dueAt.getEpochSecond());
+        when(jwtDecoder.decode("at")).thenReturn(token.build());
+
+        var result = mockMvc.perform(get("/api/accounts/probe").header("Authorization", "Bearer at"));
+        if (open) {
+            result.andExpect(status().isOk());
+        } else {
+            result.andExpect(status().isForbidden())
+                    .andExpect(content().contentTypeCompatibleWith("application/problem+json"))
+                    .andExpect(jsonPath("$.code").value("CONSENT_REQUIRED"))
+                    .andExpect(jsonPath("$.error").doesNotExist());
+        }
+        mockMvc.perform(get("/api/auth/me").header("Authorization", "Bearer at")).andExpect(status().isOk());
     }
 
     @Test

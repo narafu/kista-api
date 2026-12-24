@@ -6,6 +6,7 @@
 @org.springframework.modulith.ApplicationModule(
     id = "user",
     allowedDependencies = {
+        "account :: api",
         "trading :: api",
         "kernel",
         "platform"

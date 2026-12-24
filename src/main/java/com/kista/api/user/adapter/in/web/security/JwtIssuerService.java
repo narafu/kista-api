@@ -1,13 +1,16 @@
 package com.kista.api.user.adapter.in.web.security;
 
 import com.kista.api.user.domain.auth.TokenConstants;
+import com.kista.api.user.domain.model.ConsentRequirement;
 import com.kista.api.user.domain.model.UserRole;
 import com.kista.api.user.domain.model.UserStatus;
 import com.nimbusds.jose.jwk.ECKey;
 import com.nimbusds.jose.jwk.JWKSet;
 import com.nimbusds.jose.jwk.source.ImmutableJWKSet;
 import com.nimbusds.jose.proc.SecurityContext;
+import com.kista.shared.platform.security.JwtAuthFilter;
 import lombok.RequiredArgsConstructor;
+import org.jspecify.annotations.Nullable;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.security.oauth2.jose.jws.SignatureAlgorithm;
 import org.springframework.security.oauth2.jwt.JwsHeader;
@@ -33,18 +36,22 @@ public class JwtIssuerService {
     @Value("${jwt.signing-key}")
     private String signingJwk; // EC JWK JSON 문자열
 
-    // userId를 subject, role·status를 클레임으로 담은 ES256 서명 JWT 발급
-    public String issue(UUID userId, UserRole role, UserStatus status) {
+    // userId를 subject, role·status·동의 필요 여부를 클레임으로 담은 ES256 서명 JWT 발급
+    public String issue(UUID userId, UserRole role, UserStatus status, @Nullable ConsentRequirement consent) {
         Instant now = Instant.now(clock);
-        JwtClaimsSet claims = JwtClaimsSet.builder()
+        JwtClaimsSet.Builder claims = JwtClaimsSet.builder()
                 .id(UUID.randomUUID().toString()) // jti — 로그아웃 시 단일 AT 차단용
                 .subject(userId.toString())
                 .claim("role", role.name()) // 역할(USER/ADMIN) 클레임 — JwtAuthFilter에서 권한 추출
                 .claim("status", status.name()) // 계정 상태 클레임 — 상태 변경 시 옛 AT는 claimsChangedAt으로 무효화
                 .issuedAt(now) // iat — role·status 변경 시각과 비교해 stale AT 판정 (JwtAuthFilter)
-                .expiresAt(now.plus(TokenConstants.AT_TTL))
-                .build();
-        Jwt jwt = buildEncoder().encode(JwtEncoderParameters.from(ES256_HEADER, claims));
+                .expiresAt(now.plus(TokenConstants.AT_TTL));
+        // 동의가 필요 없으면 클레임을 싣지 않는다 — JwtAuthFilter가 읽는다
+        if (consent != null) {
+            claims.claim(JwtAuthFilter.CONSENT_CLAIM, consent.kind().name());
+            if (consent.dueAt() != null) claims.claim(JwtAuthFilter.CONSENT_DUE_AT_CLAIM, consent.dueAt().getEpochSecond());
+        }
+        Jwt jwt = buildEncoder().encode(JwtEncoderParameters.from(ES256_HEADER, claims.build()));
         return jwt.getTokenValue();
     }
 

@@ -42,6 +42,7 @@ public class TokenService {
     private final RefreshTokenStore refreshTokenStore;
     private final RedisBlacklistAdapter redisBlacklistAdapter;
     private final UserPort userPort;
+    private final ConsentService consentService; // 새 AT에 실을 동의 필요 여부
     private final Clock clock; // 현재 시각 기준 — 테스트에서 Clock.fixed 주입
     private final RefreshTokenSuccessorDeriver successorDeriver; // RTR 후계 RT 결정적 유도
     private final ApplicationEventPublisher eventPublisher; // 세션 종료 통지 — 받는 쪽이 체결 스트림을 닫고 푸시 등록을 지운다
@@ -188,7 +189,7 @@ public class TokenService {
     // 새 AT 발급용 결과 조립
     private TokenRefreshResult refreshResult(RefreshToken newRt, String newRawToken, Instant now) {
         User user = userPort.findByIdOrThrow(newRt.userId());
-        return new TokenRefreshResult(user.id(), user.role(), user.status(), newRawToken, Duration.between(now, newRt.expiresAt()));
+        return new TokenRefreshResult(user.id(), user.role(), user.status(), consentService.requirementFor(user), newRawToken, Duration.between(now, newRt.expiresAt()));
     }
 
     private static @Nullable String truncateUserAgent(@Nullable String userAgent) {

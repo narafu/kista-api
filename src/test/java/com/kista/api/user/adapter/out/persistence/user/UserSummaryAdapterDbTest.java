@@ -43,6 +43,7 @@ class UserSummaryAdapterDbTest extends DataJpaTestBase {
         UUID pending = insertUser(UserStatus.PENDING, "2031-03-01T00:00:00Z", false);
         insertUser(UserStatus.ACTIVE, "2031-03-02T00:00:00Z", false);
         insertUser(UserStatus.PENDING, "2031-03-03T00:00:00Z", true); // 삭제 — 제외
+        jdbc.update("UPDATE users SET signup_pending_at = now() WHERE id = ?", insertUser(UserStatus.PENDING, "2031-03-04T00:00:00Z", false)); // 동의 전 신규 — 제외
 
         List<UserSummary> result = adapter.findPage(UserStatus.PENDING, WINDOW, null, 50);
 

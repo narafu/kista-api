@@ -101,7 +101,7 @@ class SessionEndClosesTradeStreamIT {
 
     @Test
     void 다른_기기는_끊긴_뒤_자기_토큰으로_다시_붙는다() throws Exception {
-        String otherDevice = jwtIssuerService.issue(userId, UserRole.USER, UserStatus.ACTIVE);
+        String otherDevice = jwtIssuerService.issue(userId, UserRole.USER, UserStatus.ACTIVE, null);
 
         send(request("/api/auth/logout").POST(HttpRequest.BodyPublishers.noBody()).header("Authorization", "Bearer " + mine.accessToken));
 
@@ -158,7 +158,7 @@ class SessionEndClosesTradeStreamIT {
 
     // 스트림을 열고 첫 ping을 받은 뒤, 서버가 끊을 때까지 백그라운드로 읽는다
     private Stream open(UUID id) throws Exception {
-        String accessToken = jwtIssuerService.issue(id, UserRole.USER, UserStatus.ACTIVE);
+        String accessToken = jwtIssuerService.issue(id, UserRole.USER, UserStatus.ACTIVE, null);
         HttpResponse<InputStream> response = connect(accessToken);
         assertThat(response.statusCode()).isEqualTo(200);
         InputStream body = response.body();

@@ -1,5 +1,6 @@
 package com.kista.api.user.adapter.in.web;
 
+import com.kista.shared.support.FixedClockTestConfig;
 import com.kista.api.user.adapter.in.web.security.*;
 import com.kista.shared.platform.security.*;
 import com.kista.api.user.domain.model.User;
@@ -44,7 +45,7 @@ import com.kista.api.user.domain.model.UserStatus;
 import com.kista.api.app.RootSecurityPolicy;
 
 @WebMvcTest(DevAuthController.class)
-@Import({SecurityConfig.class, RootSecurityPolicy.class, JwtAuthFilter.class, InternalTokenAuthFilter.class})
+@Import({SecurityConfig.class, RootSecurityPolicy.class, JwtAuthFilter.class, FixedClockTestConfig.class, InternalTokenAuthFilter.class})
 @Execution(ExecutionMode.SAME_THREAD)
 @ActiveProfiles("local")
 @TestPropertySource(properties = {
@@ -59,6 +60,7 @@ class DevAuthControllerTest {
     @MockitoBean UserService userService;
     @MockitoBean JwtIssuerService jwtIssuerService;
     @MockitoBean UserPort userPort;
+    @MockitoBean com.kista.api.user.application.service.ConsentService consentService;
     @MockitoBean TokenService tokenService;                // RT 발급
     @MockitoBean RefreshTokenCookieHelper cookieHelper;    // RT 쿠키 설정
 
@@ -109,7 +111,7 @@ class DevAuthControllerTest {
     void devToken_returns_token() throws Exception {
         when(userService.register(any(), any(), any())).thenReturn(MOCK_USER);
         doNothing().when(userService).approve(any());
-        when(jwtIssuerService.issue(any(), any(), any())).thenReturn("tok");
+        when(jwtIssuerService.issue(any(), any(), any(), any())).thenReturn("tok");
 
         mockMvc.perform(post("/api/auth/dev-token")
                         .with(csrf()))
@@ -123,7 +125,7 @@ class DevAuthControllerTest {
     void devToken_신규_유저는_approve로_활성화한다() throws Exception {
         when(userService.register(any(), any(), any()))
                 .thenReturn(DomainFixtures.userWithStatus(DEV_USER_ID, UserStatus.PENDING, UserRole.USER));
-        when(jwtIssuerService.issue(any(), any(), any())).thenReturn("tok");
+        when(jwtIssuerService.issue(any(), any(), any(), any())).thenReturn("tok");
 
         mockMvc.perform(post("/api/auth/dev-token")
                         .with(csrf()))
@@ -135,7 +137,7 @@ class DevAuthControllerTest {
     void devE2eToken은_dev_유저와_다른_고정_E2E_유저로_토큰을_발급한다() throws Exception {
         when(userService.register(any(), any(), any()))
                 .thenReturn(DomainFixtures.userWithStatus(DEV_E2E_ID, UserStatus.PENDING, UserRole.USER));
-        when(jwtIssuerService.issue(any(), any(), any())).thenReturn("e2e-tok");
+        when(jwtIssuerService.issue(any(), any(), any(), any())).thenReturn("e2e-tok");
 
         mockMvc.perform(post("/api/auth/dev-e2e-token")
                         .with(csrf()))
@@ -145,13 +147,13 @@ class DevAuthControllerTest {
         verify(userService).approve(DEV_E2E_ID);
         // dev 유저(...0001)가 아니라 E2E 유저로 RT·AT를 발급해야 한다
         verify(tokenService).issueRefreshToken(eq(DEV_E2E_ID), any(), any());
-        verify(jwtIssuerService).issue(DEV_E2E_ID, UserRole.USER, UserStatus.ACTIVE);
+        verify(jwtIssuerService).issue(DEV_E2E_ID, UserRole.USER, UserStatus.ACTIVE, null);
     }
 
     @Test
     void devAdminToken_returns_token() throws Exception {
         when(userPort.findById(any())).thenReturn(Optional.of(MOCK_ADMIN_USER));
-        when(jwtIssuerService.issue(any(), any(), any())).thenReturn("admin-tok");
+        when(jwtIssuerService.issue(any(), any(), any(), any())).thenReturn("admin-tok");
 
         mockMvc.perform(post("/api/auth/dev-admin-token")
                         .with(csrf()))

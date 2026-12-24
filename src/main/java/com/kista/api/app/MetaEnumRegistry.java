@@ -32,6 +32,8 @@ import com.kista.tradingcore.trading.domain.model.RecurringMode;
 import com.kista.tradingcore.trading.domain.model.StrategyStatus;
 import com.kista.shared.kernel.StrategyTicker;
 import com.kista.shared.kernel.StrategyType;
+import com.kista.api.user.domain.model.ConsentItem;
+import com.kista.api.user.domain.model.ConsentKind;
 import com.kista.api.user.domain.model.UserRole;
 import com.kista.api.user.domain.model.UserStatus;
 import com.kista.tradingcore.account.domain.model.ApiKeyExpiry;
@@ -91,6 +93,8 @@ public final class MetaEnumRegistry {
             new Spec<>("dcaCashFlowModes", DcaCashFlowMode.class, DcaCashFlowMode::getLabel, DcaCashFlowMode::getDescription),
             new Spec<>("userStatuses", UserStatus.class, UserStatus::getLabel),
             new Spec<>("userRoles", UserRole.class, UserRole::getLabel),
+            new Spec<>("consentItems", ConsentItem.class, ConsentItem::getLabel),
+            new Spec<>("consentKinds", ConsentKind.class, ConsentKind::getLabel),
             new Spec<>("recurringModes", RecurringMode.class, RecurringMode::getLabel),
             new Spec<>("currencies", Currency.class, Currency::getLabel),
             new Spec<>("dateRangePresets", DateRangePreset.class, DateRangePreset::getLabel),

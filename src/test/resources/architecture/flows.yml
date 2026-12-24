@@ -401,10 +401,34 @@ flows:
         title: 신규 사용자 가입
         desc: >-
           이미 가입한 사용자면 그대로 로그인한다. 신규면 승인 설정에 따라 PENDING(승인 필요) 또는 ACTIVE(승인 불필요)로 저장한다.
-          ADMIN_KAKAO_IDS에 있는 사용자는 항상 ACTIVE·ADMIN이다.
+          ADMIN_KAKAO_IDS에 있는 사용자는 항상 ACTIVE·ADMIN이다. 약관 시행 중이면 신규는 동의 전 상태로만 저장하고 상태 결정과 알림을 동의할 때로 미룬다.
         code: [UserService#register, ApprovalPolicyPort#approvalRequiredForUpdate]
         cond: 처음 로그인하는 사용자
         state: "users → PENDING 또는 ACTIVE"
+
+      - id: consent
+        lane: web
+        to: [db, redis]
+        title: 약관 동의
+        desc: >-
+          시행 중인 약관에 동의하지 않은 사용자의 토큰에는 동의 필요 클레임이 붙는다. 신규는 동의 화면·가입 취소 말고는 바로 403(CONSENT_REQUIRED)이고,
+          기존 회원은 시행 뒤 30일까지 그대로 쓰다가 기한이 지나면 전략 일시정지·탈퇴에 필요한 경로만 남는다. 자동 주문은 계속된다.
+          신규가 동의하면 그때의 승인 설정으로 상태를 정하고 가입 신청을 마친다. 동의 기록은 버전·항목·시각만 남기고, 옛 액세스 토큰은 401(TOKEN_STALE_ROLE)로 갱신시킨다.
+        code: [ConsentController#agree, ConsentService#agree, ConsentService#requirementFor, JwtAuthFilter]
+        cond: application.yml terms.versions에 시행 중인 버전이 있을 때
+        state: "user_consents 추가 · 신규는 users.signup_pending_at → NULL"
+        fail: 버전이 바뀌었으면 409(CONSENT_VERSION_CHANGED), 항목이 빠지면 400.
+
+      - id: signup-cancel
+        lane: web
+        to: [db, redis]
+        title: 가입 취소·동의 전 정리
+        desc: >-
+          "가입하지 않기"를 누르면 저장 정보를 바로 하드 삭제하고 토큰을 차단한다. 동의 없이 나간 신규는 worker가 매시 40분에 24시간 지난 것부터 같은 방법으로 지운다(관리자 제외).
+        code: [ConsentController#cancelSignup, SignupCanceller#cancel, SignupCleanupScheduler#cleanup]
+        cond: 동의 전 신규
+        state: "users 행 삭제"
+        fail: 가입 신청을 마쳤거나 증권 계좌·가계부가 있으면 409(SIGNUP_NOT_CANCELLABLE).
 
       - id: admin-alert
         lane: web
@@ -602,7 +626,7 @@ flows:
         to: [db]
         title: 30일 뒤 개인정보 정리
         desc: >-
-          탈퇴 30일이 지난 사용자마다 카카오 ID·닉네임·텔레그램 정보를 비우고 WithdrawnUserPurgeEvent를 낸다. 커밋 뒤 가계부 리스너가 그 사람이 입력한
+          탈퇴 30일이 지난 사용자마다 카카오 ID·닉네임·텔레그램 정보를 비우고 약관 동의 기록을 지운 뒤 WithdrawnUserPurgeEvent를 낸다. 커밋 뒤 가계부 리스너가 그 사람이 입력한
           소프트 삭제 행과 초대·개인 마감을 하드 삭제하고(다른 사용자가 참조하는 계좌·카테고리는 남긴다), 매매 리스너가 지운 계좌의 별칭을 고정 문구로 바꾼다.
           users 행과 매매 원장(전략·사이클·주문)은 보존한다.
         code: [WithdrawnUserPurgeScheduler#purge, WithdrawnUserPurger#purge, FinanceUserDataEraseService#purgeUserData, UserTradingDataEraseService#purge]

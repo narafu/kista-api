@@ -1754,6 +1754,51 @@
         "required" : [ "errorType" ],
         "type" : "object"
       },
+      "ConsentRequest" : {
+        "properties" : {
+          "items" : {
+            "description" : "동의한 항목 — GET /api/auth/me의 consent.items를 모두 담는다",
+            "items" : {
+              "enum" : [ "AGE_OVER_14", "TERMS", "PRIVACY" ],
+              "type" : "string"
+            },
+            "type" : "array"
+          }
+        },
+        "required" : [ "items" ],
+        "type" : "object"
+      },
+      "ConsentResponse" : {
+        "description" : "지금 받아야 할 약관 동의",
+        "properties" : {
+          "dueAt" : {
+            "description" : "동의 기한 — 지나면 일부 기능만 쓸 수 있다. SIGNUP은 null",
+            "format" : "date-time",
+            "type" : [ "string", "null" ]
+          },
+          "items" : {
+            "description" : "이 회원이 모두 동의해야 하는 항목",
+            "items" : {
+              "enum" : [ "AGE_OVER_14", "TERMS", "PRIVACY" ],
+              "type" : "string"
+            },
+            "type" : "array"
+          },
+          "kind" : {
+            "description" : "SIGNUP: 동의해야 가입 신청이 끝나는 신규(바로 차단), EXISTING: 기존 회원(dueAt까지 허용)",
+            "enum" : [ "SIGNUP", "EXISTING" ],
+            "example" : "EXISTING",
+            "type" : "string"
+          },
+          "version" : {
+            "description" : "동의할 약관 버전",
+            "example" : "2027-03-01",
+            "type" : "string"
+          }
+        },
+        "required" : [ "items", "kind", "version" ],
+        "type" : "object"
+      },
       "CredentialsRequest" : {
         "properties" : {
           "apiKeyExpiresOn" : {
@@ -2566,7 +2611,7 @@
         "type" : "object"
       },
       "ErrorCode" : {
-        "enum" : [ "BROKER_UNAVAILABLE", "BROKER_CREDENTIAL_INVALID", "BROKER_PERMISSION_DENIED", "BROKER_RATE_LIMITED", "DUPLICATE_ACCOUNT", "ALREADY_ORDERED_TODAY", "DCA_MANUAL_EXECUTION_UNSUPPORTED", "ORDER_NOT_CANCELLABLE", "MONTH_CLOSED", "RESTORE_BLOCKED", "ACCESS_DENIED", "COOLDOWN_ACTIVE", "TRADING_CORE_UNAVAILABLE", "WRONG_ROLE", "ENGINE_RESTARTING", "BROKER_CALL_FAILED" ],
+        "enum" : [ "BROKER_UNAVAILABLE", "BROKER_CREDENTIAL_INVALID", "BROKER_PERMISSION_DENIED", "BROKER_RATE_LIMITED", "DUPLICATE_ACCOUNT", "ALREADY_ORDERED_TODAY", "DCA_MANUAL_EXECUTION_UNSUPPORTED", "ORDER_NOT_CANCELLABLE", "MONTH_CLOSED", "RESTORE_BLOCKED", "ACCESS_DENIED", "COOLDOWN_ACTIVE", "TRADING_CORE_UNAVAILABLE", "WRONG_ROLE", "ENGINE_RESTARTING", "CONSENT_REQUIRED", "CONSENT_VERSION_CHANGED", "SIGNUP_NOT_CANCELLABLE", "SIGNUP_INCOMPLETE", "BROKER_CALL_FAILED" ],
         "type" : "string"
       },
       "ErrorLogResponse" : {
@@ -4117,6 +4162,20 @@
             },
             "type" : "array"
           },
+          "consentItems" : {
+            "description" : "약관 동의 항목 목록",
+            "items" : {
+              "$ref" : "#/components/schemas/EnumMeta"
+            },
+            "type" : "array"
+          },
+          "consentKinds" : {
+            "description" : "약관 동의가 필요한 이유 목록",
+            "items" : {
+              "$ref" : "#/components/schemas/EnumMeta"
+            },
+            "type" : "array"
+          },
           "currencies" : {
             "description" : "통화 목록",
             "items" : {
@@ -4375,7 +4434,7 @@
             "type" : "array"
           }
         },
-        "required" : [ "apiKeyExpirySources", "apiKeyExpiryStatuses", "approvalRequired", "assetClasses", "benchmarkAssetTypes", "benchmarkEmptyReasons", "benchmarkEtf", "brokers", "currencies", "dateRangePresets", "dcaCashFlowModeDefault", "dcaCashFlowModes", "dcaExecutionStatuses", "dcaFrequencies", "dcaIndicators", "dcaOperators", "dcaShortfallPolicies", "dcaSizingTypes", "dcaSkipReasons", "etfBenchmarkSymbols", "financeAccountTypes", "financeBulkFailureCodes", "financeBulkItemKinds", "financeCategoryTypes", "financeGroupRoles", "financeInvitationStatuses", "manualRunRejectReasons", "markets", "nextOrdersSkipReasons", "notificationChannels", "notificationTypes", "orderDirections", "orderPreviewWarningCodes", "orderStatuses", "orderTimings", "orderTypes", "recurringModes", "strategyActionBlockReasons", "strategyActions", "strategyStatuses", "strategyTypes", "strategyValidationWarningCodes", "tickers", "userRoles", "userStatuses" ],
+        "required" : [ "apiKeyExpirySources", "apiKeyExpiryStatuses", "approvalRequired", "assetClasses", "benchmarkAssetTypes", "benchmarkEmptyReasons", "benchmarkEtf", "brokers", "consentItems", "consentKinds", "currencies", "dateRangePresets", "dcaCashFlowModeDefault", "dcaCashFlowModes", "dcaExecutionStatuses", "dcaFrequencies", "dcaIndicators", "dcaOperators", "dcaShortfallPolicies", "dcaSizingTypes", "dcaSkipReasons", "etfBenchmarkSymbols", "financeAccountTypes", "financeBulkFailureCodes", "financeBulkItemKinds", "financeCategoryTypes", "financeGroupRoles", "financeInvitationStatuses", "manualRunRejectReasons", "markets", "nextOrdersSkipReasons", "notificationChannels", "notificationTypes", "orderDirections", "orderPreviewWarningCodes", "orderStatuses", "orderTimings", "orderTypes", "recurringModes", "strategyActionBlockReasons", "strategyActions", "strategyStatuses", "strategyTypes", "strategyValidationWarningCodes", "tickers", "userRoles", "userStatuses" ],
         "type" : "object"
       },
       "MissingAccount" : {
@@ -6063,6 +6122,14 @@
       },
       "UserResponse" : {
         "properties" : {
+          "consent" : {
+            "description" : "지금 받아야 할 약관 동의 (필요 없으면 null)",
+            "oneOf" : [ {
+              "$ref" : "#/components/schemas/ConsentResponse"
+            }, {
+              "type" : "null"
+            } ]
+          },
           "hasTelegram" : {
             "description" : "텔레그램 알림 설정 여부",
             "example" : true,
@@ -8360,9 +8427,46 @@
         "tags" : [ "인증" ]
       }
     },
+    "/api/auth/consents/{version}" : {
+      "put" : {
+        "description" : "시행 중인 약관 버전에 동의합니다. 신규는 이때 가입 신청이 끝납니다. 이미 동의한 버전이면 바뀌는 것 없이 204입니다. 처리 뒤 기존 AT는 401 TOKEN_STALE_ROLE이라 토큰을 갱신해야 합니다.",
+        "operationId" : "agree",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "version",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/ConsentRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "204" : {
+            "description" : "동의 기록됨"
+          },
+          "400" : {
+            "description" : "필수 항목 누락"
+          },
+          "409" : {
+            "description" : "지금 동의할 버전이 아님 — code=CONSENT_VERSION_CHANGED, currentVersion에 시행 중인 버전(시행 전이면 null)"
+          }
+        },
+        "summary" : "약관 동의",
+        "tags" : [ "약관 동의" ]
+      }
+    },
     "/api/auth/kakao/callback" : {
       "post" : {
-        "description" : "카카오 OAuth 인가 코드로 로그인. 신규 사용자는 PENDING 상태로 가입 후 관리자 승인 대기.",
+        "description" : "카카오 OAuth 인가 코드로 로그인. 신규 사용자는 PENDING 상태로 가입 후 관리자 승인 대기. 약관 시행 중이면 user.consent에 동의해야 가입 신청이 끝난다.",
         "operationId" : "kakaoCallback",
         "requestBody" : {
           "content" : {
@@ -8465,6 +8569,22 @@
         "security" : [ ],
         "summary" : "토큰 갱신",
         "tags" : [ "인증" ]
+      }
+    },
+    "/api/auth/signup" : {
+      "delete" : {
+        "description" : "약관에 동의하지 않은 신규의 저장 정보를 바로 삭제합니다.",
+        "operationId" : "cancelSignup",
+        "responses" : {
+          "204" : {
+            "description" : "삭제됨 — RT 쿠키도 지운다"
+          },
+          "409" : {
+            "description" : "가입 신청을 마친 회원이거나 남겨야 할 데이터가 있음 — code=SIGNUP_NOT_CANCELLABLE"
+          }
+        },
+        "summary" : "가입 취소",
+        "tags" : [ "약관 동의" ]
       }
     },
     "/api/backtest" : {
@@ -13373,6 +13493,9 @@
   }, {
     "description" : "카카오 OAuth 로그인, 토큰 갱신, 사용자 정보 조회, 승인 신청",
     "name" : "인증"
+  }, {
+    "description" : "약관 동의 기록, 동의 전 가입 취소",
+    "name" : "약관 동의"
   }, {
     "description" : "포트폴리오 스냅샷·사이클 이력 조회",
     "name" : "대시보드"

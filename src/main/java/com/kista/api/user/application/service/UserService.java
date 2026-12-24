@@ -3,6 +3,7 @@ package com.kista.api.user.application.service;
 import com.kista.api.user.adapter.out.kakao.KakaoOAuthAdapter;
 import com.kista.api.user.adapter.out.redis.RedisBlacklistAdapter;
 import com.kista.api.user.config.AdminBootstrapProperties;
+import com.kista.api.user.config.TermsProperties;
 import com.kista.api.user.application.event.NewUserRegisteredEvent;
 import com.kista.api.user.application.event.UserApprovedEvent;
 import com.kista.api.user.application.event.UserRejectedEvent;
@@ -47,6 +48,7 @@ public class UserService {
     private final ApprovalPolicyPort approvalPolicyPort; // 승인설정 조회 (admin RuntimeSettingsService가 구현, 포트 역전)
     private final ObjectProvider<UserService> userServiceProvider; // OAuth 이후 트랜잭션 프록시 재진입
     private final AdminSeedPromoter adminSeedPromoter; // ADMIN seed promote 트랜잭션 경계 (login()이 NOT_SUPPORTED라 분리)
+    private final TermsProperties terms; // 약관 시행 여부 — 시행 중이면 신규는 동의 뒤에 가입 신청이 끝난다
     private final Clock clock; // 현재 시각 기준 — 테스트에서 Clock.fixed 주입
 
     @Transactional(readOnly = true)
@@ -98,6 +100,14 @@ public class UserService {
             // ADMIN seed 여부에 따라 역할/상태 결정
             boolean isAdminSeed = bootstrapProps.isAdmin(kakaoId);
             UserRole role = isAdminSeed ? UserRole.ADMIN : UserRole.USER;
+            Instant now = Instant.now(clock);
+            // 약관 시행 중이면 동의 전 상태로만 저장한다 — 상태 결정과 관리자 알림은 동의할 때(ConsentService.agree) 한다
+            if (terms.currentVersion(now) != null) {
+                User pending = userPort.save(new User(userId, kakaoId, nickname, isAdminSeed ? UserStatus.ACTIVE : UserStatus.PENDING, role,
+                        null, null, null, null, User.DEFAULT_CHANNEL, now));
+                log.info("[userId={}] 신규 사용자 등록 — 약관 동의 전", userId);
+                return pending;
+            }
             // 관리자는 항상 활성화하고 일반 사용자는 현재 승인 설정에 따라 초기 상태를 결정한다.
             // 잠금 조회 필수 — 관리자의 승인설정 OFF 전환(RuntimeSettingsService.update)과 같은 행을
             // 잠가 직렬화해야, 전환 중 INSERT된 PENDING 사용자가 전환 시점의 일괄 활성화에서 누락되지 않는다
@@ -107,7 +117,7 @@ public class UserService {
                     ? UserStatus.ACTIVE
                     : UserStatus.PENDING;
             User newUser = new User(userId, kakaoId, nickname, status, role,
-                    null, null, null, null, User.DEFAULT_CHANNEL);
+                    null, null, null, null, User.DEFAULT_CHANNEL, null);
             User saved = userPort.save(newUser);
             log.info("[userId={}] 신규 사용자 등록", userId);
             // 트랜잭션 커밋 성공 후에만 알림 발송 (race condition 시 롤백된 트랜잭션은 알림 미발송)
@@ -144,6 +154,7 @@ public class UserService {
         // register()와 동일한 이유로 잠금 조회 필수 — 관리자의 승인설정 전환과 직렬화한다.
         boolean approvalRequired = approvalPolicyPort.approvalRequiredForUpdate();
 
+        user.requireSignupComplete();
         // PENDING·REJECTED만 재신청 가능, 쿨다운 판정은 도메인 User 한 곳
         if (user.status() != UserStatus.PENDING && user.status() != UserStatus.REJECTED)
             throw new IllegalStateException("현재 상태에서는 재신청할 수 없습니다.");
@@ -188,7 +199,8 @@ public class UserService {
 
     // 대상이 승인된 관리자면, 대상을 빼고도 승인된 관리자가 남아야 한다 — 관리자 행 잠금으로 동시 강등·삭제를 직렬화한다
     private void requireAnotherAdmin(User user) {
-        if (user.role() == UserRole.ADMIN && user.status() == UserStatus.ACTIVE && userPort.lockAndCountActiveAdmins() <= 1) {
+        if (user.role() == UserRole.ADMIN && user.status() == UserStatus.ACTIVE && !user.signupPending()
+                && userPort.lockAndCountActiveAdmins() <= 1) {
             throw new IllegalStateException("최소 1명의 관리자가 존재해야 합니다.");
         }
     }

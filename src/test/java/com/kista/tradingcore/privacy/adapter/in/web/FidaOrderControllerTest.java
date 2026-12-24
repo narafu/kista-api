@@ -1,5 +1,6 @@
 package com.kista.tradingcore.privacy.adapter.in.web;
 
+import com.kista.shared.support.FixedClockTestConfig;
 import tools.jackson.databind.ObjectMapper;
 import com.kista.shared.platform.security.InternalTokenAuthFilter;
 import com.kista.shared.platform.security.JwtAuthFilter;
@@ -37,7 +38,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 @WebMvcTest(FidaOrderController.class)
-@Import({SecurityConfig.class, JwtAuthFilter.class, InternalTokenAuthFilter.class})
+@Import({SecurityConfig.class, JwtAuthFilter.class, FixedClockTestConfig.class, InternalTokenAuthFilter.class})
 @TestPropertySource(properties = "internal.api.token=test-internal-token")
 @Execution(ExecutionMode.SAME_THREAD)
 class FidaOrderControllerTest {

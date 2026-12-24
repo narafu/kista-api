@@ -5,6 +5,7 @@ import com.kista.api.user.adapter.out.redis.RedisBlacklistAdapter;
 import com.kista.shared.support.FixedClockTestConfig;
 import java.time.Clock;
 import com.kista.api.user.application.port.output.UserPort;
+import org.mockito.Mockito;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.context.ApplicationEventPublisher;
@@ -22,6 +23,6 @@ public class TokenUseCaseTestConfig {
     @Bean
     public TokenService tokenService(RefreshTokenStore refreshTokenStore, RedisBlacklistAdapter redisBlacklistAdapter, UserPort userPort, Clock clock,
                                     RefreshTokenSuccessorDeriver deriver, ApplicationEventPublisher eventPublisher) {
-        return new TokenService(refreshTokenStore, redisBlacklistAdapter, userPort, clock, deriver, eventPublisher);
+        return new TokenService(refreshTokenStore, redisBlacklistAdapter, userPort, Mockito.mock(ConsentService.class), clock, deriver, eventPublisher);
     }
 }
