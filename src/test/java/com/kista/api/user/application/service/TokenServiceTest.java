@@ -3,6 +3,7 @@ package com.kista.api.user.application.service;
 import com.kista.shared.support.FixedClockTestConfig;
 import java.time.Clock;
 import com.kista.api.user.application.event.UserSessionsEndedEvent;
+import com.kista.api.user.application.event.UserSessionsRevokedEvent;
 import com.kista.api.user.domain.auth.InvalidRefreshTokenException;
 import com.kista.api.user.domain.auth.RefreshToken;
 import com.kista.api.user.domain.auth.TokenConstants;
@@ -412,6 +413,7 @@ class TokenServiceTest {
         assertThatThrownBy(() -> tokenService.refresh(t0, "ua")).isInstanceOf(InvalidRefreshTokenException.class);
 
         verify(eventPublisher).publishEvent(new UserSessionsEndedEvent(USER_ID));
+        verify(eventPublisher).publishEvent(new UserSessionsRevokedEvent(USER_ID)); // 푸시 등록 삭제
     }
 
     @Test
