@@ -13,4 +13,6 @@ public record StrategyAutoPausedEvent(UUID userId,                // 알림 수�
                                       StrategyType strategyType,  // 전략 유형
                                       StrategyTicker ticker,      // 종목
                                       BigDecimal seed,            // 다음 사이클 시드(USD)
-                                      BigDecimal price) {}        // 1주 가격(USD)
+                                      BigDecimal price,           // 1주 가격(USD)
+                                      boolean raisableByReinvest  // 원장은 1주 가격 이상 — 재투자 비율을 올리면 재개할 수 있다
+) {}

@@ -232,6 +232,7 @@ class CycleRotationServiceTest {
         verify(eventPublisher).publishEvent(argThat((Object e) -> e instanceof StrategyAutoPausedEvent ev
                 && ev.seed().compareTo(new BigDecimal("50")) == 0
                 && ev.price().compareTo(new BigDecimal("60")) == 0
+                && !ev.raisableByReinvest() // 원장 자체가 1주 미만 — 비율을 올려도 재개할 수 없다
                 && ev.userId().equals(USER.userId())));
         verify(eventPublisher, never()).publishEvent(any(NewCycleStartedEvent.class));
         // 1주 미만 분기에서도 사이클 완료 알림은 PAUSE 알림보다 먼저 나간다
@@ -344,6 +345,33 @@ class CycleRotationServiceTest {
                 .isSameAs(boom).hasSuppressedException(pauseFailure);
 
         verify(eventPublisher, never()).publishEvent(any(CycleRotationFailedEvent.class));
+    }
+
+    @Test
+    @DisplayName("재투자 0% — 원장은 1주 가격 이상인데 시드만 미만이면 비율을 올려 재개할 수 있다고 알린다")
+    void rotate_belowOneShareByReinvestPercent_marksRaisable() {
+        Strategy strategy = strategy(TradingFixtures.REINVEST_NONE);
+        StrategyCycle current = currentCycle(strategy.id(), new BigDecimal("1000.00"));
+        stubLedger(strategy, current, "1100"); // 원장 = 1주 가격 경계
+
+        service.rotate(strategy, current, ACCOUNT, USER, new BigDecimal("1100"), null);
+
+        verify(strategyStore).updateStatusUnlessArchived(strategy.id(), StrategyStatus.PAUSED);
+        verify(eventPublisher).publishEvent(argThat((Object e) -> e instanceof StrategyAutoPausedEvent ev
+                && ev.seed().compareTo(new BigDecimal("1000")) == 0 && ev.raisableByReinvest()));
+    }
+
+    @Test
+    @DisplayName("가격을 모르고 원장이 0이면 비율을 올리라고 안내하지 않는다")
+    void rotate_zeroLedgerWithoutPrice_isNotRaisable() {
+        Strategy strategy = strategy(TradingFixtures.REINVEST_NONE);
+        StrategyCycle current = currentCycle(strategy.id(), new BigDecimal("1000.00"));
+        stubLedger(strategy, current, "0");
+
+        service.rotate(strategy, current, ACCOUNT, USER, null, null);
+
+        verify(eventPublisher).publishEvent(argThat((Object e) -> e instanceof StrategyAutoPausedEvent ev
+                && ev.price() == null && !ev.raisableByReinvest()));
     }
 
     @Test

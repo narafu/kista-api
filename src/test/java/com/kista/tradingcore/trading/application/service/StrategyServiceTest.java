@@ -862,12 +862,12 @@ class StrategyServiceTest {
     @Test
     @DisplayName("resume() — 재투자 0%는 1주 미만 판정도 재오픈 시드(min) 기준이다")
     void resume_maintain_rejects_when_reopen_seed_below_one_share() {
-        stubEndedCycleResume("1200", "1100.00"); // 시작 시드 1000 < 1주 1100 ≤ 종료 원장 1200
+        stubEndedCycleResume("1100", "1100.00"); // 시작 시드 1000 < 1주 1100 = 종료 원장 1100(비율을 올리면 재개되는 경계)
         when(strategyStore.findByIdOrThrow(STRATEGY_ID)).thenReturn(PAUSED_STRATEGY.withCycleRestart(TradingFixtures.REINVEST_NONE));
 
         assertThatThrownBy(() -> strategyService.resume(STRATEGY_ID, USER_ID))
                 .isInstanceOf(IllegalStateException.class)
-                .hasMessageStartingWith("다음 사이클 투자금($1,000.00)이 1주 가격($1,100.00)보다 작아");
+                .hasMessage("다음 사이클 투자금($1,000.00)이 1주 가격($1,100.00)보다 작아 재개할 수 없습니다. 수익 재투자 비율을 충분히 올리면 재개할 수 있습니다.");
         verify(strategyCycleStore, never()).save(any());
         verify(strategyStore, never()).save(any());
     }

@@ -193,7 +193,13 @@ public class StrategyService {
         BigDecimal seed = latestCycle.nextSeed(strategy.cycleRestart(), latestCycle.endAmount());
         // 1주도 못 사는 투자금으로 재개하면 0회차 매수가 원장 상한에 막혀 교착 — 거부
         if (closingPrice != null && seed.compareTo(closingPrice) < 0) {
-            // 1주 가격(USD)과 비교하는 투자금이라 둘 다 USD 표기(Currency.display)
+            // 종료 원장으로는 1주를 살 수 있으면 재투자 비율 때문에 부족한 것이라 삭제하지 않고 비율만 충분히 올리면 된다
+            if (latestCycle.endAmount().compareTo(closingPrice) >= 0) {
+                // 1주 가격(USD)과 비교하는 투자금이라 둘 다 USD 표기(Currency.display)
+                throw new IllegalStateException(
+                        "다음 사이클 투자금(%s)이 1주 가격(%s)보다 작아 재개할 수 없습니다. 수익 재투자 비율을 충분히 올리면 재개할 수 있습니다."
+                                .formatted(Currency.USD.display(seed), Currency.USD.display(closingPrice)));
+            }
             throw new IllegalStateException(
                     "다음 사이클 투자금(%s)이 1주 가격(%s)보다 작아 재개할 수 없습니다. 전략을 삭제한 뒤 충분한 투자금으로 다시 등록해야 합니다."
                             .formatted(Currency.USD.display(seed), Currency.USD.display(closingPrice)));
