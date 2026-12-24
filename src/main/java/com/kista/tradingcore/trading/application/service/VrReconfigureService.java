@@ -15,11 +15,10 @@ import com.kista.tradingcore.trading.domain.model.StrategyCycle;
 import com.kista.tradingcore.trading.domain.model.StrategyCycleVrDetail;
 import com.kista.tradingcore.matching.domain.model.StrategyVrDetail;
 import com.kista.tradingcore.account.application.port.output.AccountPort;
-import com.kista.tradingcore.trading.application.port.output.CyclePositionPort;
+import com.kista.tradingcore.trading.adapter.out.persistence.CyclePositionStore;
 import com.kista.tradingcore.trading.adapter.out.persistence.StrategyCycleStore;
-import com.kista.tradingcore.trading.application.port.output.StrategyPort;
+import com.kista.tradingcore.trading.adapter.out.persistence.StrategyStore;
 import com.kista.tradingcore.trading.application.service.support.OwnedStrategy;
-import com.kista.tradingcore.trading.application.port.output.StrategyVrDetailPort;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.context.ApplicationEventPublisher;
@@ -42,15 +41,14 @@ import java.util.UUID;
 @RequiredArgsConstructor
 public class VrReconfigureService {
 
-    private final StrategyPort strategyPort;
+    private final StrategyStore strategyStore;
     private final AccountPort accountPort;
     private final StrategyCycleStore strategyCycleStore;
-    private final StrategyVrDetailPort strategyVrDetailPort;
-    private final CyclePositionPort cyclePositionPort;
+    private final CyclePositionStore cyclePositionStore;
     private final CycleSnapshotCreator cycleSnapshotCreator; // 버전 교체(+시작 전 사이클 in-place) 원자 저장
-    private final ApplicationEventPublisher eventPublisher;   // stats 캐시 무효화
-    private final MarketCalendarPort marketCalendarPort; // 주식 거래일 경계
-    private final Clock clock; // 현재 시각 기준 — 테스트에서 Clock.fixed 주입
+    private final ApplicationEventPublisher eventPublisher;  // stats 캐시 무효화
+    private final MarketCalendarPort marketCalendarPort;     // 주식 거래일 경계
+    private final Clock clock;                               // 현재 시각 기준 — 테스트에서 Clock.fixed 주입
 
     // VR 전략 파라미터 재설정 — 새 버전 발급. 시작 후에는 다음 롤오버부터, 시작 전에는 첫 사이클에 바로 반영
     public void reconfigure(UUID strategyId, UUID requesterId, ReconfigureVrCommand cmd) {
@@ -85,7 +83,7 @@ public class VrReconfigureService {
     private record Plan(OwnedStrategy owned, boolean beforeStart, CycleSnapshotCreator.VrReconfiguration reconfiguration) {}
 
     private Plan plan(UUID strategyId, UUID requesterId, ReconfigureVrCommand cmd) {
-        OwnedStrategy owned = OwnedStrategy.load(strategyPort, accountPort, strategyId, requesterId);
+        OwnedStrategy owned = OwnedStrategy.load(strategyStore, accountPort, strategyId, requesterId);
         Strategy strategy = owned.strategy();
         strategy.requireNotArchived();
         if (!StrategyAction.RESET_VR.supports(strategy.type())) { // 지원 종류 SSOT — 응답 allowedActions 판정과 같은 기준
@@ -98,11 +96,11 @@ public class VrReconfigureService {
         boolean beforeStart = !VrCycleStart.startedAt(currentCycle, () -> strategyCycleStore.findFirstByStrategyId(strategyId), marketCalendarPort,
                 SessionTradeDates.tradeDateResolver(marketCalendarPort)).test(clock.instant());
         // 상속 기준은 활성(최신) 버전 — 시작 후 재설정을 연달아 하면 아직 롤오버 전인 앞선 변경값을 이어받아야 한다
-        StrategyVrDetail currentDetail = strategyVrDetailPort.findActiveByStrategyId(strategyId)
+        StrategyVrDetail currentDetail = strategyStore.findActiveVrDetail(strategyId)
                 .orElseThrow(() -> new NoSuchElementException("VR 전략 버전 상세 없음: strategyId=" + strategyId));
         StrategyCycleVrDetail currentCycleVr = strategyCycleStore.findVrDetail(currentCycle.id())
                 .orElseThrow(() -> new NoSuchElementException("VR 사이클 상세 없음: cycleId=" + currentCycle.id()));
-        CyclePosition latestPosition = cyclePositionPort.findLatestOneByStrategyId(strategyId)
+        CyclePosition latestPosition = cyclePositionStore.findLatestOneByStrategyId(strategyId)
                 .orElseThrow(() -> new NoSuchElementException("포지션 이력 없음: strategyId=" + strategyId));
 
         // 파라미터 상속 — 미지정 필드는 활성 버전 값 유지

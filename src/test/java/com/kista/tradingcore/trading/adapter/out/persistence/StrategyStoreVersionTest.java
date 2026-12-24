@@ -18,12 +18,12 @@ import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-@Import(StrategyVersionPersistenceAdapter.class)
+@Import(StrategyStore.class)
 @Execution(ExecutionMode.SAME_THREAD) // @DataJpaTest + parallel execution — 트랜잭션 경합 방지
-class StrategyVersionPersistenceAdapterTest extends DataJpaTestBase {
+class StrategyStoreVersionTest extends DataJpaTestBase {
 
     @Autowired JdbcTemplate jdbcTemplate;
-    @Autowired StrategyVersionPersistenceAdapter versionAdapter;
+    @Autowired StrategyStore strategyStore;
 
     private UUID accountId;
     private UUID strategyId;
@@ -56,7 +56,7 @@ class StrategyVersionPersistenceAdapterTest extends DataJpaTestBase {
 
     @Test
     void nextVersionNo_noExistingVersion_returns1() {
-        assertThat(versionAdapter.nextVersionNo(strategyId)).isEqualTo(1);
+        assertThat(strategyStore.nextVersionNo(strategyId)).isEqualTo(1);
     }
 
     @Test
@@ -65,7 +65,7 @@ class StrategyVersionPersistenceAdapterTest extends DataJpaTestBase {
                 "INSERT INTO trading.strategy_version (id, strategy_id, version_no, created_at) VALUES (?, ?, ?, now())",
                 UUID.randomUUID(), strategyId, 1);
 
-        assertThat(versionAdapter.nextVersionNo(strategyId)).isEqualTo(2);
+        assertThat(strategyStore.nextVersionNo(strategyId)).isEqualTo(2);
     }
 
     @Test
@@ -94,7 +94,7 @@ class StrategyVersionPersistenceAdapterTest extends DataJpaTestBase {
                 "INSERT INTO trading.strategy_version (id, strategy_id, version_no, created_at) VALUES (?, ?, ?, now())",
                 UUID.randomUUID(), otherStrategy, 1);
 
-        Map<UUID, StrategyVersion> result = versionAdapter.findActiveByStrategyIds(List.of(strategyId, strategyB));
+        Map<UUID, StrategyVersion> result = strategyStore.findActiveVersions(List.of(strategyId, strategyB));
 
         assertThat(result).hasSize(2);
         assertThat(result.get(strategyId).id()).isEqualTo(v2);
@@ -104,6 +104,6 @@ class StrategyVersionPersistenceAdapterTest extends DataJpaTestBase {
 
     @Test
     void findActiveByStrategyIds_emptyCollection_returnsEmptyMap() {
-        assertThat(versionAdapter.findActiveByStrategyIds(List.of())).isEmpty();
+        assertThat(strategyStore.findActiveVersions(List.of())).isEmpty();
     }
 }

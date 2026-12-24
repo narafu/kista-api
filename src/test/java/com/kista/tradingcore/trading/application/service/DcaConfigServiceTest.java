@@ -5,9 +5,7 @@ import com.kista.shared.kernel.*;
 import com.kista.tradingcore.account.application.port.output.AccountPort;
 import com.kista.tradingcore.matching.domain.model.DcaRule;
 import com.kista.tradingcore.matching.domain.model.DcaStrategyConfig;
-import com.kista.tradingcore.trading.application.port.output.StrategyDcaDetailPort;
-import com.kista.tradingcore.trading.application.port.output.StrategyPort;
-import com.kista.tradingcore.trading.application.port.output.StrategyVersionPort;
+import com.kista.tradingcore.trading.adapter.out.persistence.StrategyStore;
 import com.kista.tradingcore.trading.domain.model.Strategy;
 import com.kista.tradingcore.trading.domain.model.StrategyVersion;
 import org.junit.jupiter.api.BeforeEach;
@@ -33,10 +31,8 @@ import static org.mockito.Mockito.*;
 @ExtendWith(MockitoExtension.class)
 class DcaConfigServiceTest {
 
-    @Mock StrategyPort strategyPort;
+    @Mock StrategyStore strategyStore;
     @Mock AccountPort accountPort;
-    @Mock StrategyVersionPort strategyVersionPort;
-    @Mock StrategyDcaDetailPort dcaDetailPort;
 
     DcaConfigService service;
 
@@ -46,7 +42,7 @@ class DcaConfigServiceTest {
 
     @BeforeEach
     void setUp() {
-        service = new DcaConfigService(strategyPort, accountPort, strategyVersionPort, dcaDetailPort);
+        service = new DcaConfigService(strategyStore, accountPort);
         // 시장 규칙 검증용 계좌 — 기존 테스트는 주식(Toss) 계좌
         lenient().when(accountPort.requireOwnedAccount(ACCOUNT_ID, USER_ID))
                 .thenReturn(com.kista.tradingcore.support.TradingFixtures.stockAccount(ACCOUNT_ID, USER_ID));
@@ -65,29 +61,29 @@ class DcaConfigServiceTest {
     // 새 버전 생성 공통 stub
     private UUID stubNewVersion() {
         UUID newVersionId = UUID.randomUUID();
-        when(strategyVersionPort.nextVersionNo(STRATEGY_ID)).thenReturn(2);
-        when(strategyVersionPort.save(any())).thenReturn(new StrategyVersion(newVersionId, STRATEGY_ID, 2, null));
+        when(strategyStore.nextVersionNo(STRATEGY_ID)).thenReturn(2);
+        when(strategyStore.saveVersion(any())).thenReturn(new StrategyVersion(newVersionId, STRATEGY_ID, 2, null));
         return newVersionId;
     }
 
     @Test
     void updateConfig_createsNewVersionAndDetail() {
-        when(strategyPort.findByIdOrThrow(STRATEGY_ID)).thenReturn(strategy(StrategyType.DCA));
-        when(dcaDetailPort.findActiveByStrategyId(STRATEGY_ID)).thenReturn(Optional.of(config(KEY, OrderDirection.BUY, "300")));
+        when(strategyStore.findByIdOrThrow(STRATEGY_ID)).thenReturn(strategy(StrategyType.DCA));
+        when(strategyStore.findActiveDcaConfig(STRATEGY_ID)).thenReturn(Optional.of(config(KEY, OrderDirection.BUY, "300")));
         UUID newVersionId = stubNewVersion();
 
         service.updateConfig(STRATEGY_ID, USER_ID, config(KEY, OrderDirection.BUY, "500"));
 
         // 다음 버전 번호로 새 버전을 저장한 뒤 그 버전에 규칙을 저장한다
-        InOrder order = inOrder(strategyVersionPort, dcaDetailPort);
-        order.verify(strategyVersionPort).nextVersionNo(STRATEGY_ID);
-        order.verify(strategyVersionPort).save(any());
-        order.verify(dcaDetailPort).save(newVersionId, config(KEY, OrderDirection.BUY, "500"));
+        InOrder order = inOrder(strategyStore);
+        order.verify(strategyStore).nextVersionNo(STRATEGY_ID);
+        order.verify(strategyStore).saveVersion(any());
+        order.verify(strategyStore).saveDcaConfig(newVersionId, config(KEY, OrderDirection.BUY, "500"));
     }
 
     @Test
     void updateConfig_rejects_archived_strategy() {
-        when(strategyPort.findByIdOrThrow(STRATEGY_ID)).thenReturn(aStrategy()
+        when(strategyStore.findByIdOrThrow(STRATEGY_ID)).thenReturn(aStrategy()
                 .id(STRATEGY_ID)
                 .accountId(ACCOUNT_ID)
                 .type(StrategyType.DCA)
@@ -98,20 +94,20 @@ class DcaConfigServiceTest {
         assertThatThrownBy(() -> service.updateConfig(STRATEGY_ID, USER_ID, config(KEY, OrderDirection.BUY, "500")))
                 .isInstanceOf(IllegalStateException.class).hasMessage("종료된 전략은 변경할 수 없습니다.");
 
-        verify(dcaDetailPort, never()).save(any(), any());
+        verify(strategyStore, never()).saveDcaConfig(any(), any());
     }
 
     @Test
     void ruleKey_보존_수정은_같은_키를_유지한다() {
-        when(strategyPort.findByIdOrThrow(STRATEGY_ID)).thenReturn(strategy(StrategyType.DCA));
-        when(dcaDetailPort.findActiveByStrategyId(STRATEGY_ID)).thenReturn(Optional.of(config(KEY, OrderDirection.BUY, "300")));
+        when(strategyStore.findByIdOrThrow(STRATEGY_ID)).thenReturn(strategy(StrategyType.DCA));
+        when(strategyStore.findActiveDcaConfig(STRATEGY_ID)).thenReturn(Optional.of(config(KEY, OrderDirection.BUY, "300")));
         UUID newVersionId = stubNewVersion();
 
         // 방향 변경도 허용 — 규칙 단위 수정
         service.updateConfig(STRATEGY_ID, USER_ID, config(KEY, OrderDirection.SELL, "500"));
 
         ArgumentCaptor<DcaStrategyConfig> saved = ArgumentCaptor.forClass(DcaStrategyConfig.class);
-        verify(dcaDetailPort).save(eq(newVersionId), saved.capture());
+        verify(strategyStore).saveDcaConfig(eq(newVersionId), saved.capture());
         assertThat(saved.getValue().rules()).singleElement().satisfies(r -> {
             assertThat(r.ruleKey()).isEqualTo(KEY);
             assertThat(r.direction()).isEqualTo(OrderDirection.SELL);
@@ -120,8 +116,8 @@ class DcaConfigServiceTest {
 
     @Test
     void 신규_규칙은_UUID_ruleKey를_받는다() {
-        when(strategyPort.findByIdOrThrow(STRATEGY_ID)).thenReturn(strategy(StrategyType.DCA));
-        when(dcaDetailPort.findActiveByStrategyId(STRATEGY_ID)).thenReturn(Optional.of(config(KEY, OrderDirection.BUY, "300")));
+        when(strategyStore.findByIdOrThrow(STRATEGY_ID)).thenReturn(strategy(StrategyType.DCA));
+        when(strategyStore.findActiveDcaConfig(STRATEGY_ID)).thenReturn(Optional.of(config(KEY, OrderDirection.BUY, "300")));
         UUID newVersionId = stubNewVersion();
 
         service.updateConfig(STRATEGY_ID, USER_ID, dcaConfig(
@@ -129,7 +125,7 @@ class DcaConfigServiceTest {
                 stockDcaRule(null, OrderDirection.SELL, "200", OrderType.MOO)));
 
         ArgumentCaptor<DcaStrategyConfig> saved = ArgumentCaptor.forClass(DcaStrategyConfig.class);
-        verify(dcaDetailPort).save(eq(newVersionId), saved.capture());
+        verify(strategyStore).saveDcaConfig(eq(newVersionId), saved.capture());
         List<DcaRule> rules = saved.getValue().rules();
         assertThat(rules.get(0).ruleKey()).isEqualTo(KEY);
         assertThat(UUID.fromString(rules.get(1).ruleKey())).isNotNull(); // UUID 문자열(36자)
@@ -138,21 +134,22 @@ class DcaConfigServiceTest {
 
     @Test
     void 없는_ruleKey는_400() {
-        when(strategyPort.findByIdOrThrow(STRATEGY_ID)).thenReturn(strategy(StrategyType.DCA));
-        when(dcaDetailPort.findActiveByStrategyId(STRATEGY_ID)).thenReturn(Optional.of(config(KEY, OrderDirection.BUY, "300")));
+        when(strategyStore.findByIdOrThrow(STRATEGY_ID)).thenReturn(strategy(StrategyType.DCA));
+        when(strategyStore.findActiveDcaConfig(STRATEGY_ID)).thenReturn(Optional.of(config(KEY, OrderDirection.BUY, "300")));
 
         assertThatThrownBy(() -> service.updateConfig(STRATEGY_ID, USER_ID,
                 config("22222222-2222-2222-2222-222222222222", OrderDirection.BUY, "300")))
                 .isInstanceOf(IllegalArgumentException.class).hasMessage("존재하지 않는 규칙입니다.");
-        verify(strategyVersionPort, never()).save(any());
+        verify(strategyStore, never()).saveVersion(any());
     }
 
     @Test
     void updateConfig_rejectsNonDcaStrategy() {
-        when(strategyPort.findByIdOrThrow(STRATEGY_ID)).thenReturn(strategy(StrategyType.INFINITE));
+        when(strategyStore.findByIdOrThrow(STRATEGY_ID)).thenReturn(strategy(StrategyType.INFINITE));
 
         assertThatThrownBy(() -> service.updateConfig(STRATEGY_ID, USER_ID, config(KEY, OrderDirection.BUY, "300")))
                 .isInstanceOf(IllegalArgumentException.class);
-        verifyNoInteractions(dcaDetailPort);
+        verify(strategyStore, never()).findActiveDcaConfig(any());
+        verify(strategyStore, never()).saveDcaConfig(any(), any());
     }
 }

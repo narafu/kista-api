@@ -22,7 +22,7 @@ import com.kista.tradingcore.matching.domain.strategy.DcaSchedule;
 import com.kista.tradingcore.trading.adapter.out.persistence.DcaExecutionStore;
 import com.kista.tradingcore.trading.application.port.output.FearGreedIndexPort;
 import com.kista.tradingcore.trading.adapter.out.persistence.OrderStore;
-import com.kista.tradingcore.trading.application.port.output.StrategyDcaDetailPort;
+import com.kista.tradingcore.trading.adapter.out.persistence.StrategyStore;
 import com.kista.tradingcore.trading.domain.model.BatchContext;
 import com.kista.tradingcore.trading.domain.model.Order;
 import com.kista.tradingcore.trading.domain.model.Strategy;
@@ -53,11 +53,11 @@ class DcaPlanInputCollector {
 
     private final MarketCalendarPort marketCalendarPort;
     private final MarketDataClient marketData;
-    private final FearGreedIndexPort fearGreedIndexPort;    // FEAR_GREED 조건용 CNN 지수
+    private final FearGreedIndexPort fearGreedIndexPort; // FEAR_GREED 조건용 CNN 지수
     private final OrderStore orderStore;
-    private final StrategyDcaDetailPort dcaDetailPort;
-    private final DcaExecutionStore dcaExecutionStore;        // 판정 완료 여부 조회 전용(읽기)
-    private final StrategyLedgerBudget ledgerBudget;        // 원장 기준 BUY 가용 예수금·SELL 가용 수량
+    private final StrategyStore strategyStore;
+    private final DcaExecutionStore dcaExecutionStore;   // 판정 완료 여부 조회 전용(읽기)
+    private final StrategyLedgerBudget ledgerBudget;     // 원장 기준 BUY 가용 예수금·SELL 가용 수량
     // (ticker, US 세션) → 검증된 종가 — 세션 이전 확정 봉은 불변이라 배치·전략 간 공유, 실패는 캐시하지 않음
     private final Map<CandleKey, List<BigDecimal>> closeCache = new ConcurrentHashMap<>();
     // timing별 CNN 지수 단기 메모 — 같은 배치의 전략들이 공유, TTL 경과·실패 시 재조회
@@ -85,7 +85,7 @@ class DcaPlanInputCollector {
     private DcaCollected collect(BatchContext ctx, LocalDate tradeDate, Set<OrderTiming> creatableTimings,
                                  List<Order> existingOrders, BigDecimal currentPrice, AccountBalance ledger, boolean memoizeFearGreed) {
         Strategy strategy = ctx.strategy();
-        DcaStrategyConfig config = dcaDetailPort.findActiveByStrategyId(strategy.id())
+        DcaStrategyConfig config = strategyStore.findActiveDcaConfig(strategy.id())
                 .orElseThrow(() -> new NoSuchElementException("DCA 설정이 없습니다: " + strategy.id()));
         LocalDate usSession = marketCalendarPort.usSessionDateOf(tradeDate);
         List<Order> todayOrders = orderStore.findByStrategyId(strategy.id(), tradeDate, tradeDate); // 종결 주문 포함 당일 주문

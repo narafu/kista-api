@@ -1,9 +1,8 @@
 package com.kista.tradingcore.trading.application.service;
 
-import com.kista.tradingcore.trading.application.port.output.CyclePositionPort;
+import com.kista.tradingcore.trading.adapter.out.persistence.CyclePositionStore;
 import com.kista.tradingcore.trading.adapter.out.persistence.StrategyCycleStore;
-import com.kista.tradingcore.trading.application.port.output.StrategyPort;
-import com.kista.tradingcore.trading.application.port.output.StrategyVersionPort;
+import com.kista.tradingcore.trading.adapter.out.persistence.StrategyStore;
 import com.kista.tradingcore.trading.application.service.kind.CreationDraft;
 import com.kista.tradingcore.trading.application.service.kind.CreationSaved;
 import com.kista.tradingcore.trading.application.service.kind.StrategyKinds;
@@ -24,19 +23,18 @@ import org.springframework.transaction.annotation.Transactional;
 @RequiredArgsConstructor
 class StrategyCreationPersister {
 
-    private final StrategyPort strategyPort;
-    private final StrategyVersionPort strategyVersionPort;
+    private final StrategyStore strategyStore;
     private final StrategyCycleStore strategyCycleStore;
-    private final CyclePositionPort cyclePositionPort;
+    private final CyclePositionStore cyclePositionStore;
     private final StrategyKinds strategyKinds; // 종류별 버전·사이클 상세 저장
 
     @Transactional
     Strategy persist(CreationDraft d) {
         ResolvedCreation resolved = d.resolved();
         // strategy → strategy_versions
-        Strategy saved = strategyPort.save(new Strategy(null, d.accountId(), d.type(), StrategyStatus.ACTIVE, resolved.ticker(), d.cycleRestart()));
-        StrategyVersion version = strategyVersionPort.save(
-                new StrategyVersion(null, saved.id(), strategyVersionPort.nextVersionNo(saved.id()), null)
+        Strategy saved = strategyStore.save(new Strategy(null, d.accountId(), d.type(), StrategyStatus.ACTIVE, resolved.ticker(), d.cycleRestart()));
+        StrategyVersion version = strategyStore.saveVersion(
+                new StrategyVersion(null, saved.id(), strategyStore.nextVersionNo(saved.id()), null)
         );
 
         // strategy_cycles → cycle_positions
@@ -45,9 +43,9 @@ class StrategyCreationPersister {
 
         // DCA는 marketPrice 없음(closingPrice null) — 시작 원장 = 초기 보유·평단, 예수금 0
         CyclePosition initialPosition = d.initialHoldings().signum() > 0
-                ? cyclePositionPort.save(CyclePosition.bootstrapSnapshot(
+                ? cyclePositionStore.save(CyclePosition.bootstrapSnapshot(
                         cycle.id(), d.initialDeposit(), d.initialHoldings(), d.initialAvgPrice(), d.marketPrice()))
-                : cyclePositionPort.save(CyclePosition.initialSnapshot(cycle.id(), d.initialDeposit()));
+                : cyclePositionStore.save(CyclePosition.initialSnapshot(cycle.id(), d.initialDeposit()));
 
         // 종류별 버전 상세 → 사이클 상세 (PRIVACY는 없음)
         strategyKinds.of(saved.type()).saveCreationDetail(new CreationSaved(saved, version, cycle, initialPosition), d);

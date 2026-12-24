@@ -23,7 +23,7 @@ class SubmittingOrderAwaiter {
     private final OrderStore orderStore;
     private final Duration timeout;      // 최대 대기
     private final Duration pollInterval; // 재조회 간격
-    private final Clock clock; // 현재 시각 기준 — 테스트에서 Clock.fixed 주입
+    private final Clock clock;           // 현재 시각 기준 — 테스트에서 Clock.fixed 주입
 
     @Autowired
     SubmittingOrderAwaiter(OrderStore orderStore, Clock clock) {

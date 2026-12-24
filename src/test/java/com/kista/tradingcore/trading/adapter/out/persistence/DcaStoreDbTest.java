@@ -37,13 +37,13 @@ import java.util.UUID;
 import static org.assertj.core.api.Assertions.assertThat;
 
 // DCA 설정·조건·회차 이력 실 DB 왕복 — V12 규칙 테이블 마이그레이션 + ddl-auto validate 검증 포함
-@Import({StrategyDcaDetailPersistenceAdapter.class, DcaExecutionStore.class})
+@Import({StrategyStore.class, DcaExecutionStore.class})
 @Execution(ExecutionMode.SAME_THREAD)
-class DcaPersistenceAdapterDbTest extends DataJpaTestBase {
+class DcaStoreDbTest extends DataJpaTestBase {
 
     @Autowired JdbcTemplate jdbc;
     @Autowired EntityManager em;
-    @Autowired StrategyDcaDetailPersistenceAdapter dcaDetail;
+    @Autowired StrategyStore strategyStore;
     @Autowired DcaExecutionStore executions;
 
     UUID strategyId;
@@ -107,23 +107,23 @@ class DcaPersistenceAdapterDbTest extends DataJpaTestBase {
                 OrderType.MOO, new DcaSizing(DcaSizingType.HOLDING_PERCENT, null, new BigDecimal("12.50")),
                 DcaShortfallPolicy.REJECT, List.of(rsi("70.00")));
         DcaStrategyConfig config = new DcaStrategyConfig(List.of(monthlyBuy(K1, List.of(rsi("30.00"))), sellPercent));
-        dcaDetail.save(versionId, config);
+        strategyStore.saveDcaConfig(versionId, config);
         em.flush();
         em.clear();
-        assertThat(dcaDetail.findActiveByStrategyId(strategyId)).contains(config);
-        assertThat(dcaDetail.findActiveByStrategyIds(List.of(strategyId))).containsEntry(strategyId, config);
+        assertThat(strategyStore.findActiveDcaConfig(strategyId)).contains(config);
+        assertThat(strategyStore.findActiveDcaConfigs(List.of(strategyId))).containsEntry(strategyId, config);
     }
 
     @Test
     void active_config_follows_latest_version() {
-        dcaDetail.save(versionId, configWith(List.of()));
+        strategyStore.saveDcaConfig(versionId, configWith(List.of()));
         // 새 버전(version_no 최대) 생성 후 저장 — 현재 버전 설정만 조회된다
         UUID v2 = UUID.randomUUID();
         jdbc.update("INSERT INTO trading.strategy_version (id, strategy_id, version_no, created_at) VALUES (?, ?, ?, now())", v2, strategyId, 2);
         DcaStrategyConfig next = new DcaStrategyConfig(List.of(monthlyBuy(K1, List.of()), monthlyBuy(K2, List.of())));
-        dcaDetail.save(v2, next);
-        assertThat(dcaDetail.findActiveByStrategyId(strategyId)).contains(next);
-        assertThat(dcaDetail.findActiveByStrategyIds(List.of(strategyId))).containsEntry(strategyId, next);
+        strategyStore.saveDcaConfig(v2, next);
+        assertThat(strategyStore.findActiveDcaConfig(strategyId)).contains(next);
+        assertThat(strategyStore.findActiveDcaConfigs(List.of(strategyId))).containsEntry(strategyId, next);
     }
 
     @Test
@@ -209,7 +209,7 @@ class DcaPersistenceAdapterDbTest extends DataJpaTestBase {
         String gone = "99999999-9999-9999-9999-999999999999";
         String gone2 = "88888888-8888-8888-8888-888888888888"; // 삭제 규칙 둘 — (거래일, 순위)가 같아 id 타이브레이커를 탄다
         // 현재 버전 규칙 순서: K2(0) → K3(1) → K1(2) — 키 사전순과 일부러 다르게 둔다
-        dcaDetail.save(versionId, new DcaStrategyConfig(List.of(monthlyBuy(K2, List.of()), monthlyBuy(k3, List.of()), monthlyBuy(K1, List.of()))));
+        strategyStore.saveDcaConfig(versionId, new DcaStrategyConfig(List.of(monthlyBuy(K2, List.of()), monthlyBuy(k3, List.of()), monthlyBuy(K1, List.of()))));
         LocalDate d1 = LocalDate.of(2026, 10, 15);
         LocalDate d2 = LocalDate.of(2026, 10, 14);
         List<DcaExecution> expected = new java.util.ArrayList<>();
@@ -237,10 +237,10 @@ class DcaPersistenceAdapterDbTest extends DataJpaTestBase {
     @Test
     void keyset_uses_latest_version_with_rules_for_rank() {
         // v1: K1(0) K2(1) / v2(최신): K2(0) K1(1) — 순위는 v2 기준
-        dcaDetail.save(versionId, new DcaStrategyConfig(List.of(monthlyBuy(K1, List.of()), monthlyBuy(K2, List.of()))));
+        strategyStore.saveDcaConfig(versionId, new DcaStrategyConfig(List.of(monthlyBuy(K1, List.of()), monthlyBuy(K2, List.of()))));
         UUID v2 = UUID.randomUUID();
         jdbc.update("INSERT INTO trading.strategy_version (id, strategy_id, version_no, created_at) VALUES (?, ?, ?, now())", v2, strategyId, 2);
-        dcaDetail.save(v2, new DcaStrategyConfig(List.of(monthlyBuy(K2, List.of()), monthlyBuy(K1, List.of()))));
+        strategyStore.saveDcaConfig(v2, new DcaStrategyConfig(List.of(monthlyBuy(K2, List.of()), monthlyBuy(K1, List.of()))));
         // 규칙 없는 v3 — 활성 버전 정의(규칙이 있는 최신 버전)에서 제외돼 v2가 계속 기준
         jdbc.update("INSERT INTO trading.strategy_version (id, strategy_id, version_no, created_at) VALUES (?, ?, ?, now())", UUID.randomUUID(), strategyId, 3);
         LocalDate day = LocalDate.of(2026, 10, 14);
@@ -261,35 +261,35 @@ class DcaPersistenceAdapterDbTest extends DataJpaTestBase {
                 rsi("35.00"),
                 new DcaCondition(DcaIndicator.SMA, DcaOperator.LT, 200, null),
                 new DcaCondition(DcaIndicator.AVG_PRICE, DcaOperator.LTE, null, new BigDecimal("-5.50")));
-        dcaDetail.save(versionId, configWith(conds));
-        assertThat(dcaDetail.findActiveByStrategyId(strategyId).orElseThrow().rules().getFirst().conditions()).containsExactlyElementsOf(conds);
-        assertThat(dcaDetail.findActiveByStrategyIds(List.of(strategyId)).get(strategyId).rules().getFirst().conditions()).containsExactlyElementsOf(conds);
+        strategyStore.saveDcaConfig(versionId, configWith(conds));
+        assertThat(strategyStore.findActiveDcaConfig(strategyId).orElseThrow().rules().getFirst().conditions()).containsExactlyElementsOf(conds);
+        assertThat(strategyStore.findActiveDcaConfigs(List.of(strategyId)).get(strategyId).rules().getFirst().conditions()).containsExactlyElementsOf(conds);
     }
 
     @Test
     void resave_replaces_rules() {
         // 같은 version 재저장 — 규칙 2개 → 1개로 교체되어도 UNIQUE 충돌 없음
-        dcaDetail.save(versionId, new DcaStrategyConfig(List.of(monthlyBuy(K1, List.of(rsi("30.00"))), monthlyBuy(K2, List.of()))));
-        dcaDetail.save(versionId, configWith(List.of(rsi("50.00"))));
-        assertThat(dcaDetail.findActiveByStrategyId(strategyId).orElseThrow()).isEqualTo(configWith(List.of(rsi("50.00"))));
+        strategyStore.saveDcaConfig(versionId, new DcaStrategyConfig(List.of(monthlyBuy(K1, List.of(rsi("30.00"))), monthlyBuy(K2, List.of()))));
+        strategyStore.saveDcaConfig(versionId, configWith(List.of(rsi("50.00"))));
+        assertThat(strategyStore.findActiveDcaConfig(strategyId).orElseThrow()).isEqualTo(configWith(List.of(rsi("50.00"))));
     }
 
     @Test
     void save_returns_values_normalized_to_db_scale() {
         // 입력 scale(0)이 달라도 save() 반환값은 조회와 같은 scale 2
         DcaRule raw = rule(K1, OrderDirection.BUY, DcaFrequency.DAILY, null, OrderType.MOC, amount("300"), List.of(rsi("35")));
-        DcaStrategyConfig saved = dcaDetail.save(versionId, new DcaStrategyConfig(List.of(raw)));
+        DcaStrategyConfig saved = strategyStore.saveDcaConfig(versionId, new DcaStrategyConfig(List.of(raw)));
         assertThat(saved.rules().getFirst().conditions().getFirst().threshold()).isEqualByComparingTo("35").hasScaleOf(2);
         assertThat(saved.rules().getFirst().sizing().amount()).hasScaleOf(2);
         em.flush();
         em.clear(); // 1차 캐시가 아닌 DB 재조회 값과 비교
-        assertThat(dcaDetail.findActiveByStrategyIds(List.of(strategyId)).get(strategyId)).isEqualTo(saved);
+        assertThat(strategyStore.findActiveDcaConfigs(List.of(strategyId)).get(strategyId)).isEqualTo(saved);
     }
 
     @Test
     void find_by_empty_keys_returns_empty_map() {
-        assertThat(dcaDetail.findActiveByStrategyIds(List.of())).isEmpty();
+        assertThat(strategyStore.findActiveDcaConfigs(List.of())).isEmpty();
         // 활성 버전이 없는 전략 키도 빈 결과
-        assertThat(dcaDetail.findActiveByStrategyIds(List.of(UUID.randomUUID()))).isEmpty();
+        assertThat(strategyStore.findActiveDcaConfigs(List.of(UUID.randomUUID()))).isEmpty();
     }
 }

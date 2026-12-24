@@ -36,13 +36,13 @@ import com.kista.shared.kernel.StrategyTicker;
 @RequiredArgsConstructor
 class StrategyOrderPlanBuilder {
 
-    private final TradingBalanceLoader balanceLoader;       // cycle_position 최신 스냅샷 기반 잔고 로드
-    private final MarketDataClient marketData; // 전일종가 공용 시세
-    private final PrivacyTradePort privacyTradePort;         // PRIVACY 기준매매표 조회
-    private final CycleOrderComputer orderComputer;          // 전략 계산 + 유효성 검증
-    private final PrivacyBaseGuard privacyBaseGuard;         // PRIVACY 기준표 장전 점검 (무알림 판정)
-    private final OrderStore orderStore;                       // 회차 판정 전략(DCA)의 당일 기존 주문 조회
-    private final DcaPlanInputCollector dcaInputCollector;   // 회차 판정 전략(DCA) 입력 수집 — 부작용 없음
+    private final TradingBalanceLoader balanceLoader;      // cycle_position 최신 스냅샷 기반 잔고 로드
+    private final MarketDataClient marketData;             // 전일종가 공용 시세
+    private final PrivacyTradePort privacyTradePort;       // PRIVACY 기준매매표 조회
+    private final CycleOrderComputer orderComputer;        // 전략 계산 + 유효성 검증
+    private final PrivacyBaseGuard privacyBaseGuard;       // PRIVACY 기준표 장전 점검 (무알림 판정)
+    private final OrderStore orderStore;                   // 회차 판정 전략(DCA)의 당일 기존 주문 조회
+    private final DcaPlanInputCollector dcaInputCollector; // 회차 판정 전략(DCA) 입력 수집 — 부작용 없음
 
     // 계산 결과 — 정상이면 plan non-null, skip이면 skipReason non-null
     record PlanResult(CycleOrderStrategy.OrderPlan plan, SkipReason skipReason) {

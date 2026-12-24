@@ -12,7 +12,7 @@ import com.kista.tradingcore.matching.domain.strategy.DcaCycleOrderStrategy;
 import com.kista.tradingcore.matching.domain.strategy.InfiniteCycleOrderStrategy;
 import com.kista.tradingcore.matching.domain.strategy.PrivacyCycleOrderStrategy;
 import com.kista.tradingcore.matching.domain.strategy.VrCycleOrderStrategy;
-import com.kista.tradingcore.trading.application.port.output.CyclePositionPort;
+import com.kista.tradingcore.trading.adapter.out.persistence.CyclePositionStore;
 import com.kista.tradingcore.trading.adapter.out.persistence.OrderStore;
 import com.kista.tradingcore.trading.adapter.out.persistence.TradingBatchRunStore;
 import com.kista.tradingcore.trading.domain.model.Order;
@@ -38,10 +38,10 @@ class StrategyLedgerBudgetTest {
 
     static final LocalDate DAY = LocalDate.of(2026, 10, 14);
 
-    CyclePositionPort positionPort = mock(CyclePositionPort.class);
+    CyclePositionStore cyclePositionStore = mock(CyclePositionStore.class);
     OrderStore orderStore = mock(OrderStore.class);
     TradingBatchRunStore batchRunStore = mock(TradingBatchRunStore.class);
-    StrategyLedgerBudget budget = new StrategyLedgerBudget(positionPort, orderStore, batchRunStore, new CycleOrderStrategies(List.of(
+    StrategyLedgerBudget budget = new StrategyLedgerBudget(cyclePositionStore, orderStore, batchRunStore, new CycleOrderStrategies(List.of(
             new InfiniteCycleOrderStrategy(null, null), new PrivacyCycleOrderStrategy(null),
             new VrCycleOrderStrategy(null), new DcaCycleOrderStrategy())));
 
@@ -135,7 +135,7 @@ class StrategyLedgerBudgetTest {
     @Test
     void remainingFallsBackToStartAmountWhenNoPosition() {
         StrategyCycle c = cycle("1000");
-        when(positionPort.findLatestOne(c.id())).thenReturn(Optional.empty());
+        when(cyclePositionStore.findLatestOne(c.id())).thenReturn(Optional.empty());
         when(orderStore.findPlannedOrPlacedByCycleAndDate(c.id(), DAY)).thenReturn(List.of());
         assertThat(budget.remaining(c, DAY)).isEqualByComparingTo("1000");
     }
@@ -143,7 +143,7 @@ class StrategyLedgerBudgetTest {
     @Test
     void remainingSubtractsSameDayCycleBuys() {
         StrategyCycle c = cycle("1000");
-        when(positionPort.findLatestOne(c.id())).thenReturn(Optional.of(
+        when(cyclePositionStore.findLatestOne(c.id())).thenReturn(Optional.of(
                 aCyclePosition()
                         .id(null)
                         .strategyCycleId(c.id())
@@ -172,7 +172,7 @@ class StrategyLedgerBudgetTest {
     }
 
     private BigDecimal remainingWithCancelled(StrategyCycle c, Order... cancelled) {
-        when(positionPort.findLatestOne(c.id())).thenReturn(Optional.of(
+        when(cyclePositionStore.findLatestOne(c.id())).thenReturn(Optional.of(
                 aCyclePosition()
                         .id(null)
                         .strategyCycleId(c.id())
@@ -224,7 +224,7 @@ class StrategyLedgerBudgetTest {
     void repricedReorderWithZeroFillOriginalDoesNotDoubleCharge() {
         StrategyCycle c = cycle("1000");
         when(batchRunStore.isReported(DAY, c.strategyId())).thenReturn(false);
-        when(positionPort.findLatestOne(c.id())).thenReturn(Optional.of(
+        when(cyclePositionStore.findLatestOne(c.id())).thenReturn(Optional.of(
                 aCyclePosition()
                         .id(null)
                         .strategyCycleId(c.id())

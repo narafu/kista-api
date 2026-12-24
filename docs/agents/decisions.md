@@ -37,6 +37,10 @@ CLOSED 모듈의 NamedInterface는 타입 단위 `api`(바깥이 쓰는 타입�
 ### `MarketCalendarPort` 유지(단일 구현)
 이유: 모듈 밖에 adapter/out 구현을 노출하지 않기 위해 유지한다. 구현 `MarketCalendarStore`는 `calendar.adapter.out.persistence`에 있고 trading·broker·matching·stats·market이 캘린더를 읽는다. 포트를 지우면 이 모듈들이 adapter를 직접 참조한다(01 단계 C 4번). 가드 제외: `HexagonalArchitectureTest.KEPT_SINGLE_IMPL_PORTS`. 재검토 조건: 바깥이 주입할 calendar 읽기 서비스(application)가 생기면 다시 본다. (2026-12-17, fable 02 N7 T2 리뷰)
 
+### trading 저장 포트 4개 유지(`StrategyPort`·`StrategyCyclePort`·`CyclePositionPort`·`OrderPort`, 단일 구현)
+stats·ops가 부르는 읽기 메서드만 둔다. trading 안에서는 포트를 쓰지 않고 `*Store`를 직접 주입한다. 바깥에 새 조회가 필요하면 포트에 그 메서드만 더한다.
+이유: `MarketCalendarPort`와 같다. 바깥이 adapter/out 구현을 직접 참조하지 않게 한다. 재검토 조건: 바깥이 주입할 trading 읽기 서비스로 바꿀 때. (2026-12-24, fable 02 T6 + 01 단계 C)
+
 ### 브로커 capability 포트는 유지한다
 이유: 증권사마다 지원 기능이 다르다. 포트를 묶는 인터페이스와 순수 위임 facade만 04 단계 E가 record 묶음으로 바꾼다. 재검토 조건: 없음. (2026-07 유지 확정, 2026-11 fable 04 5절)
 
@@ -163,7 +167,7 @@ CLOSED 모듈의 NamedInterface는 타입 단위 `api`(바깥이 쓰는 타입�
 이유: 도달 불가가 아니다(`ifPresent` 람다 안의 `OrderFill` 생성 예외). 지우면 한 그룹의 실패가 다른 그룹까지 멈춘다. 재검토 조건: 없음. (2026-11-08 CQ-56)
 
 ### `findPlannedOrPlaced*` 포트 이름 유지(SUBMITTING 포함)
-이유: 전반 개명의 이득이 비용보다 작다. 주석으로 의미를 정정했다. 재검토 조건: 02에서 Store가 구체 클래스가 될 때. (2026-11-08 CQ-56)
+이유: 전반 개명의 이득이 비용보다 작다. 주석으로 의미를 정정했다. 02 T6에서 `OrderStore`로 옮길 때도 이름은 그대로 뒀다. 재검토 조건: 없음. (2026-11-08 CQ-56, 2026-12-24 재판정)
 
 ### not-found ISE를 `NoSuchElementException`으로 일괄 교체하지 않는다
 이유: ISE는 400, NSEE는 404라 상태코드가 바뀐다. 타입은 두고 메시지만 한국어 고정 문구로 둔다. 재검토 조건: 10 T7 오류 문구 정리 때 응답 표와 함께 본다. (2026-11-08)

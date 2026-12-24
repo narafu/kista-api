@@ -22,9 +22,9 @@ import com.kista.tradingcore.account.application.port.output.AccountPort;
 import com.kista.tradingcore.privacy.application.port.output.PrivacyTradePort;
 import com.kista.tradingcore.broker.adapter.out.marketdata.MarketDataClient;
 import com.kista.tradingcore.broker.application.port.output.MarginPort;
-import com.kista.tradingcore.trading.application.port.output.CyclePositionPort;
+import com.kista.tradingcore.trading.adapter.out.persistence.CyclePositionStore;
 import com.kista.tradingcore.trading.adapter.out.persistence.StrategyCycleStore;
-import com.kista.tradingcore.trading.application.port.output.StrategyPort;
+import com.kista.tradingcore.trading.adapter.out.persistence.StrategyStore;
 import com.kista.tradingcore.trading.domain.model.StrategyCycle;
 import com.kista.tradingcore.matching.domain.strategy.DcaCycleOrderStrategy;
 import com.kista.tradingcore.trading.application.service.support.UnassignedCashCalculator;
@@ -53,9 +53,9 @@ class StrategySeedPreviewServiceTest {
     @Mock MarketDataClient marketData;
     @Mock PrivacyTradePort privacyTradePort;
     @Mock MarginPort marginPort;
-    @Mock StrategyPort strategyPort;
+    @Mock StrategyStore strategyStore;
     @Mock StrategyCycleStore strategyCycleStore;
-    @Mock CyclePositionPort cyclePositionPort;
+    @Mock CyclePositionStore cyclePositionStore;
 
     private StrategyService service;
     private Account account;
@@ -72,10 +72,10 @@ class StrategySeedPreviewServiceTest {
         ));
         // 시드 미리보기가 쓰는 협력자만 실제 주입, 나머지는 미사용이라 null
         StrategyHistoryQueryService strategyHistoryQueryService = new StrategyHistoryQueryService(
-                accountPort, strategyPort, cyclePositionPort, null, cycleStrategies, privacyTradePort, marketData,
-                new UnassignedCashCalculator(strategyPort, strategyCycleStore, cyclePositionPort, marginPort), FIXED);
+                accountPort, strategyStore, cyclePositionStore, null, cycleStrategies, privacyTradePort, marketData,
+                new UnassignedCashCalculator(strategyStore, strategyCycleStore, cyclePositionStore, marginPort), FIXED);
         service = new StrategyService(
-                null, null, null, null,
+                null, null, null,
                 accountPort, null, null, strategyHistoryQueryService, null, null, null, null, null, null, null, null, null, null);
         // 실제 Account record — account.toBrokerRef()가 인스턴스 메서드라 mock(Account.class)로는 null 반환됨
         account = anAccount().id(accountId).userId(userId).accountNo("74420614-01").build();
@@ -133,10 +133,10 @@ class StrategySeedPreviewServiceTest {
         stubInfinitePrice();
         Strategy existing = aStrategy().accountId(accountId).ticker(StrategyTicker.TQQQ).build();
         when(marginPort.getUsdBuyableAmount(any(BrokerAccountRef.class))).thenReturn(new BigDecimal("5000"));
-        when(strategyPort.findByAccountId(accountId)).thenReturn(List.of(existing));
+        when(strategyStore.findByAccountId(accountId)).thenReturn(List.of(existing));
         StrategyCycle cycle = aStrategyCycle().strategyId(existing.id()).build();
         when(strategyCycleStore.findLatestByStrategyIds(List.of(existing.id()))).thenReturn(Map.of(existing.id(), cycle));
-        when(cyclePositionPort.findLatestByCycleIds(List.of(cycle.id()))).thenReturn(Map.of(cycle.id(),
+        when(cyclePositionStore.findLatestByCycleIds(List.of(cycle.id()))).thenReturn(Map.of(cycle.id(),
                 aCyclePosition().strategyCycleId(cycle.id()).deposit(new BigDecimal("1200")).holdings(BigDecimal.ZERO).build()));
 
         var result = service.strategySeedPreview(accountId, userId, StrategyType.INFINITE, StrategyTicker.SOXL, 20);

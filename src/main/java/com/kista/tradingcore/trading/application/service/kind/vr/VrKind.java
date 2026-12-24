@@ -9,9 +9,9 @@ import com.kista.tradingcore.calendar.application.service.SessionTradeDates;
 import com.kista.tradingcore.matching.domain.strategy.PlanInput;
 import com.kista.tradingcore.matching.domain.strategy.VrInput;
 import com.kista.tradingcore.trading.adapter.out.persistence.StrategyCycleStore;
-import com.kista.tradingcore.trading.application.port.output.CyclePositionPort;
+import com.kista.tradingcore.trading.adapter.out.persistence.CyclePositionStore;
 import com.kista.tradingcore.trading.adapter.out.persistence.OrderStore;
-import com.kista.tradingcore.trading.application.port.output.StrategyVrDetailPort;
+import com.kista.tradingcore.trading.adapter.out.persistence.StrategyStore;
 import com.kista.tradingcore.trading.application.service.VrCycleStart;
 import com.kista.tradingcore.trading.application.service.VrStrategyDetailService;
 import com.kista.tradingcore.trading.application.service.kind.CapitalAdjustment;
@@ -56,11 +56,11 @@ import java.util.stream.Stream;
 @RequiredArgsConstructor
 public class VrKind implements StrategyKind {
 
-    private final StrategyCycleStore strategyCycleStore;    // VR 사이클 상세 (value·poolLimitRate)
-    private final StrategyVrDetailPort strategyVrDetailPort;  // VR 전략 버전 상세 (bandWidth)
-    private final OrderStore orderStore;                        // poolUsed 조회용
-    private final CyclePositionPort cyclePositionPort;        // 개장 포지션
-    private final MarketCalendarPort marketCalendarPort;      // 개장 pool 시작 전 조정 판정(VrCycleStart)
+    private final StrategyCycleStore strategyCycleStore;           // 사이클 + VR 상세(value·poolLimitRate) + 투자금 조정 이력
+    private final StrategyStore strategyStore;                     // VR 전략 버전 상세 (bandWidth)
+    private final OrderStore orderStore;                           // poolUsed 조회용
+    private final CyclePositionStore cyclePositionStore;           // 개장 포지션
+    private final MarketCalendarPort marketCalendarPort;           // 개장 pool 시작 전 조정 판정(VrCycleStart)
     private final VrStrategyDetailService vrStrategyDetailService; // 등록 시 버전·사이클 상세 저장
 
     @Override
@@ -74,11 +74,11 @@ public class VrKind implements StrategyKind {
         StrategyCycle currentCycle = request.cycle();
         StrategyCycleVrDetail cycleVr = strategyCycleStore.findVrDetail(currentCycle.id())
                 .orElseThrow(() -> new IllegalStateException("VR 사이클 상세가 없습니다."));
-        StrategyVrDetail vrDetail = strategyVrDetailPort.findByStrategyVersionId(currentCycle.strategyVersionId())
+        StrategyVrDetail vrDetail = strategyStore.findVrDetail(currentCycle.strategyVersionId())
                 .orElseThrow(() -> new IllegalStateException("VR 전략 버전 상세가 없습니다."));
         BigDecimal poolUsed = orderStore.sumFilledBuyAmountByCycleId(currentCycle.id());
         // poolLimit(달러)은 개장 pool × 고정 poolLimitRate 스냅샷 — 시작 뒤 개장 행에 in-place로 들어간 현금 조정은 되돌린다(다음 롤오버부터 반영, 시작 전 조정은 바로 반영)
-        CyclePosition openingPosition = cyclePositionPort.findFirstOne(currentCycle.id())
+        CyclePosition openingPosition = cyclePositionStore.findFirstOne(currentCycle.id())
                 .orElseThrow(() -> new IllegalStateException("VR 시작 포지션이 없습니다."));
         BigDecimal openingPool = VrOpeningPool.of(openingPosition,
                 strategyCycleStore.findCapitalEvents(List.of(currentCycle.id())),
@@ -157,7 +157,7 @@ public class VrKind implements StrategyKind {
                 : vr.value();
         // 인출식 최소자산은 다음 롤오버가 쓸 활성(최신) 버전 적립금·주기로 본다(재설정 때와 같은 규칙)
         UUID strategyId = adjustment.strategy().id();
-        StrategyVrDetail active = strategyVrDetailPort.findActiveByStrategyId(strategyId)
+        StrategyVrDetail active = strategyStore.findActiveVrDetail(strategyId)
                 .orElseThrow(() -> new NoSuchElementException("VR 전략 버전 상세가 없습니다: strategyId=" + strategyId));
         BigDecimal totalAssets = newValue.add(adjustment.after().deposit());
         VrRampValidator.validateWithdrawalSufficiency(active.recurringAmount(), active.intervalWeeks(), totalAssets, totalAssets);
@@ -175,11 +175,11 @@ public class VrKind implements StrategyKind {
         List<UUID> versionIds = Stream.concat(requests.stream().map(DetailRequest::activeVersionId),
                 cycles.stream().map(StrategyCycle::strategyVersionId)).filter(Objects::nonNull).distinct().toList();
         DetailLookup lookup = new DetailLookup(
-                cyclePositionPort.findFirstByCycleIds(cycleIds),
+                cyclePositionStore.findFirstByCycleIds(cycleIds),
                 strategyCycleStore.findCapitalEvents(cycleIds).stream()
                         .collect(Collectors.groupingBy(CycleCapitalEvent::strategyCycleId)),
                 strategyCycleStore.findFirstByStrategyIds(requests.stream().map(r -> r.strategy().id()).toList()),
-                strategyVrDetailPort.findByStrategyVersionIds(versionIds),
+                strategyStore.findVrDetails(versionIds),
                 strategyCycleStore.findVrDetails(cycleIds),
                 SessionTradeDates.tradeDateResolver(marketCalendarPort)); // 목록 전체에서 날짜별 세션을 한 번만 읽는다
         return requests.stream().collect(Collectors.toMap(r -> r.strategy().id(), r -> detailOf(r, lookup)));

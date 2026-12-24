@@ -1,4 +1,5 @@
 package com.kista.tradingcore.trading.application.service;
+import com.kista.tradingcore.trading.adapter.out.persistence.CyclePositionStore;
 import com.kista.tradingcore.trading.adapter.out.persistence.TradingBatchRunStore;
 import com.kista.tradingcore.trading.adapter.out.persistence.OrderStore;
 import com.kista.tradingcore.trading.application.service.support.TradingBatchGuard;
@@ -11,7 +12,6 @@ import com.kista.tradingcore.matching.domain.model.*;
 import com.kista.shared.kernel.StrategyTicker;
 import com.kista.tradingcore.calendar.application.port.output.MarketCalendarPort;
 import com.kista.tradingcore.privacy.domain.model.PrivacyTradeBase;
-import com.kista.tradingcore.trading.application.port.output.*;
 import com.kista.tradingcore.trading.application.event.MarketClosedEvent;
 import com.kista.tradingcore.trading.application.event.TradingErrorEvent;
 import lombok.RequiredArgsConstructor;
@@ -39,22 +39,22 @@ import java.util.stream.Collectors;
 @RequiredArgsConstructor
 class TradingService {
 
-    private final MarketCalendarPort marketCalendarPort;        // 미국 시장 개장일 확인 (DB 캐시)
-    private final ApplicationEventPublisher eventPublisher;    // 관리자·사용자 알림 이벤트 발행 (오류·휴장·잔고부족)
-    private final OrderStore orderStore;                         // 계획 주문 저장·조회
-    private final TradingPriceFetcher priceFetcher;            // 계좌별 현재가 + 공용 시세 전일·확정 종가 조회
-    private final TradingOrderExecutor orderExecutor;          // BUY 가격 보정 + 증권사 접수
-    private final TradingReporter reporter;                    // 체결 조회 + 이력 저장 + 알림
-    private final MarketEventNotifier marketEventNotifier;    // 장 이벤트 알림 (개장·마감 사용자 알림)
-    private final TradingParallelRunner parallelRunner;        // 계좌별 동시 상한 내 사이클 병렬 실행
-    private final TradingBatchGuard batchGuard;                 // 전략별 단계 실행 격리 가드
-    private final TradingCandidatePlanner candidatePlanner;     // 후보수집 + 계좌별 예산 배정
-    private final TradingBatchRunStore batchRunStore;            // 재개 체크포인트 (단계 기록·리포트 마커 조회)
-    private final TradingBatchRunState runState;               // 협조적 종료 — 배치 스레드·임계구역 등록
-    private final TradingBalanceLoader balanceLoader;          // 리포트 재개 시 사전 잔고(최신 cycle_position) 재구성
-    private final PrivacyBaseGuard privacyBaseGuard;           // PRIVACY 기준표 장전 점검 — 이슈 시 신규 PRIVACY 주문 생성 차단
-    private final CyclePositionPort cyclePositionPort;       // 리포트 직전 최신 포지션 재조회 — 계획~리포트 사이 append된 스냅샷 보존
-    private final Clock clock;                                 // 현재 시각 기준 — 테스트에서 Clock.fixed 주입
+    private final MarketCalendarPort marketCalendarPort;    // 미국 시장 개장일 확인 (DB 캐시)
+    private final ApplicationEventPublisher eventPublisher; // 관리자·사용자 알림 이벤트 발행 (오류·휴장·잔고부족)
+    private final OrderStore orderStore;                    // 계획 주문 저장·조회
+    private final TradingPriceFetcher priceFetcher;         // 계좌별 현재가 + 공용 시세 전일·확정 종가 조회
+    private final TradingOrderExecutor orderExecutor;       // BUY 가격 보정 + 증권사 접수
+    private final TradingReporter reporter;                 // 체결 조회 + 이력 저장 + 알림
+    private final MarketEventNotifier marketEventNotifier;  // 장 이벤트 알림 (개장·마감 사용자 알림)
+    private final TradingParallelRunner parallelRunner;     // 계좌별 동시 상한 내 사이클 병렬 실행
+    private final TradingBatchGuard batchGuard;             // 전략별 단계 실행 격리 가드
+    private final TradingCandidatePlanner candidatePlanner; // 후보수집 + 계좌별 예산 배정
+    private final TradingBatchRunStore batchRunStore;       // 재개 체크포인트 (단계 기록·리포트 마커 조회)
+    private final TradingBatchRunState runState;            // 협조적 종료 — 배치 스레드·임계구역 등록
+    private final TradingBalanceLoader balanceLoader;       // 리포트 재개 시 사전 잔고(최신 cycle_position) 재구성
+    private final PrivacyBaseGuard privacyBaseGuard;        // PRIVACY 기준표 장전 점검 — 이슈 시 신규 PRIVACY 주문 생성 차단
+    private final CyclePositionStore cyclePositionStore;    // 리포트 직전 최신 포지션 재조회 — 계획~리포트 사이 append된 스냅샷 보존
+    private final Clock clock;                              // 현재 시각 기준 — 테스트에서 Clock.fixed 주입
 
     // 증권사 접수 결과: 사이클 상태 + 리포트 대상 주문 목록
     private record CyclePlacedState(TradingCandidatePlanner.CycleState state, List<Order> mainOrders) {}
@@ -327,7 +327,7 @@ class TradingService {
                         () -> batchGuard.runSafely("체결 리포트", ps.state().ctx(), notifyUser, () -> {
                             // 계획 시점 잔고는 메모리에 오래 남아 그 사이 append된 스냅샷(투자금 추가·수동 보정)을 덮어쓰므로 최신 행으로 재조회
                             // ponytail: 재조회~스냅샷 저장 사이에 브로커 호출(미체결 취소·체결 조회)로 수 초 창이 있다. 투자금 추가·인출(CapitalLedgerService)과 수동 체결 보정(ManualTradeCorrectionService)도 같은 창(postClose~리포트 마커)에 거절한다.
-                            AccountBalance reportBalance = cyclePositionPort.findLatestOne(ps.state().ctx().currentCycle().id())
+                            AccountBalance reportBalance = cyclePositionStore.findLatestOne(ps.state().ctx().currentCycle().id())
                                     .map(CyclePosition::toBalance).orElse(ps.state().balance());
                             reporter.recordAndNotify(today, ps.state().ctx(), reportBalance,
                                     closingPrices.get(ps.state().ctx().strategy().ticker()),

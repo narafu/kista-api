@@ -19,10 +19,10 @@ import com.kista.tradingcore.trading.domain.model.CyclePosition;
 import com.kista.tradingcore.trading.domain.model.Strategy;
 import com.kista.tradingcore.trading.domain.model.StrategyCycle;
 import com.kista.tradingcore.account.application.port.output.AccountPort;
-import com.kista.tradingcore.trading.application.port.output.CyclePositionPort;
+import com.kista.tradingcore.trading.adapter.out.persistence.CyclePositionStore;
 import com.kista.tradingcore.trading.adapter.out.persistence.OrderStore;
 import com.kista.tradingcore.trading.adapter.out.persistence.StrategyCycleStore;
-import com.kista.tradingcore.trading.application.port.output.StrategyPort;
+import com.kista.tradingcore.trading.adapter.out.persistence.StrategyStore;
 import com.kista.tradingcore.trading.adapter.out.persistence.TradingBatchRunStore;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -49,9 +49,9 @@ import java.util.stream.Collectors;
 public class ManualTradeCorrectionService {
 
     private final AccountPort accountPort;
-    private final StrategyPort strategyPort;
+    private final StrategyStore strategyStore;
     private final StrategyCycleStore strategyCycleStore;
-    private final CyclePositionPort cyclePositionPort;
+    private final CyclePositionStore cyclePositionStore;
     private final OrderStore orderStore;
     private final TradingBatchRunStore batchRunStore; // 마감 리포트 완료 여부
     private final MarketCalendarPort marketCalendarPort; // 실제 마감 리포트 시각
@@ -60,7 +60,7 @@ public class ManualTradeCorrectionService {
 
     public ManualTradeCorrectionResult correctManualFills(ManualTradeCorrectionCommand command) {
         SelectionChain.Selection sel = SelectionChain.resolveAndValidate(
-                accountPort, strategyPort, command.accountId(), command.strategyId(), command.userId());
+                accountPort, strategyStore, command.accountId(), command.strategyId(), command.userId());
         Account account = sel.account();
         Strategy strategy = sel.strategy();
         strategy.requireNotArchived(); // 보관 전략은 체결 보정 불가
@@ -74,7 +74,7 @@ public class ManualTradeCorrectionService {
         rejectDuringReportWindow(account, strategy);
         rejectDuplicateFills(command, currentCycle);
         rejectUnidentifiedFillsBeforeReport(command, account, strategy);
-        CyclePosition latest = cyclePositionPort.findLatestOne(currentCycle.id())
+        CyclePosition latest = cyclePositionStore.findLatestOne(currentCycle.id())
                 .orElseThrow(() -> new NoSuchElementException("최신 포지션 이력이 없습니다: cycleId=" + currentCycle.id()));
 
         AccountBalance balance = latest.toBalance();
@@ -99,7 +99,7 @@ public class ManualTradeCorrectionService {
                 if (!isLastFill) {
                     throw new IllegalArgumentException("청산 이후 추가 체결은 같은 요청에서 처리할 수 없습니다.");
                 }
-                updatedStrategy = CycleCloser.closeIfExhausted(strategyCycleStore, strategyPort,
+                updatedStrategy = CycleCloser.closeIfExhausted(strategyCycleStore, strategyStore,
                         updatedStrategy, currentCycle, balance, fill.tradeDate()).strategy();
                 cycleEnded = true;
             }
@@ -213,7 +213,7 @@ public class ManualTradeCorrectionService {
         if (updated.deposit().signum() < 0) {
             log.warn("[strategyId={}] 수동 체결 보정으로 장부 예수금이 음수가 됩니다: deposit={}", currentCycle.strategyId(), updated.deposit());
         }
-        cyclePositionPort.save(CyclePosition.tradeSnapshot(currentCycle.id(), updated, fill.price()));
+        cyclePositionStore.save(CyclePosition.tradeSnapshot(currentCycle.id(), updated, fill.price()));
         return updated;
     }
 

@@ -14,7 +14,7 @@ import com.kista.tradingcore.matching.domain.strategy.CycleOrderStrategies;
 import com.kista.tradingcore.matching.domain.strategy.InfiniteCycleOrderStrategy;
 import com.kista.tradingcore.support.TradingFixtures;
 import com.kista.tradingcore.trading.application.event.InsufficientBalanceEvent;
-import com.kista.tradingcore.trading.application.port.output.CyclePositionPort;
+import com.kista.tradingcore.trading.adapter.out.persistence.CyclePositionStore;
 import com.kista.tradingcore.trading.adapter.out.persistence.OrderStore;
 import com.kista.tradingcore.trading.adapter.out.persistence.TradingBatchRunStore;
 import com.kista.tradingcore.trading.application.service.support.TradingBatchGuard;
@@ -53,14 +53,14 @@ class TradingCandidatePlannerLedgerTest {
     @Test
     void alreadySavedSlotIsSubtractedOnceNotTwice() throws Exception {
         OrderStore orderStore = mock(OrderStore.class);
-        CyclePositionPort positionPort = mock(CyclePositionPort.class);
+        CyclePositionStore cyclePositionStore = mock(CyclePositionStore.class);
         TradingOrderPlanner orderPlanner = mock(TradingOrderPlanner.class);
         ApplicationEventPublisher publisher = mock(ApplicationEventPublisher.class);
         CycleOrderStrategies strategies = new CycleOrderStrategies(List.of(new InfiniteCycleOrderStrategy(null, null)));
-        StrategyCycleStore cyclePort = mock(StrategyCycleStore.class);
+        StrategyCycleStore strategyCycleStore = mock(StrategyCycleStore.class);
         TradingCandidatePlanner planner = new TradingCandidatePlanner(orderStore, null, orderPlanner, null, strategies,
-                new StrategyLedgerBudget(positionPort, orderStore, mock(TradingBatchRunStore.class), strategies), null, publisher,
-                new TradingBatchGuard(publisher), new AccountBudgetLock(), null, null, new TradingParallelRunner(0), cyclePort,
+                new StrategyLedgerBudget(cyclePositionStore, orderStore, mock(TradingBatchRunStore.class), strategies), null, publisher,
+                new TradingBatchGuard(publisher), new AccountBudgetLock(), null, null, new TradingParallelRunner(0), strategyCycleStore,
                 TransactionOperations.withoutTransaction());
 
         TradingAccount account = TradingFixtures.tradingAccount(UUID.randomUUID(), UUID.randomUUID());
@@ -72,7 +72,7 @@ class TradingCandidatePlannerLedgerTest {
                 .startDate(DAY.minusDays(1))
                 .build();
         BatchContext ctx = new BatchContext(strategy, cycle, account, TradingFixtures.tradingUserProfile(account.userId()));
-        when(cyclePort.requireLatestByStrategyId(strategy.id())).thenReturn(cycle);
+        when(strategyCycleStore.requireLatestByStrategyId(strategy.id())).thenReturn(cycle);
 
         // 원장 100: 슬롯 A(60)는 이미 저장됨, 신규 후보는 A(중복)+B(30) — A를 다시 세면 40 < 90으로 B까지 거절된다
         PlannedOrder slotA = PlannedOrder.of(DAY, StrategyTicker.SOXL, OrderType.LOC, OrderDirection.BUY, 3,
@@ -87,7 +87,7 @@ class TradingCandidatePlannerLedgerTest {
                 .quantity(BigDecimal.valueOf(3))
                 .price(new BigDecimal("20"))
                 .build();
-        when(positionPort.findLatestOne(cycle.id())).thenReturn(Optional.of(
+        when(cyclePositionStore.findLatestOne(cycle.id())).thenReturn(Optional.of(
                 aCyclePosition()
                         .id(null)
                         .strategyCycleId(cycle.id())
@@ -110,26 +110,26 @@ class TradingCandidatePlannerLedgerTest {
 
     // cycleEnd: 저장 직전 다시 읽은 사이클의 종료일(진행 중이면 null)
     private void saveSellAndBuy(BigDecimal latestHoldings, List<PlannedOrder> expectedSaved, int expectedAlerts, LocalDate cycleEnd) throws Exception {
-        StrategyCycleStore cyclePort = mock(StrategyCycleStore.class);
+        StrategyCycleStore strategyCycleStore = mock(StrategyCycleStore.class);
         OrderStore orderStore = mock(OrderStore.class);
-        CyclePositionPort positionPort = mock(CyclePositionPort.class);
+        CyclePositionStore cyclePositionStore = mock(CyclePositionStore.class);
         TradingOrderPlanner orderPlanner = mock(TradingOrderPlanner.class);
         ApplicationEventPublisher publisher = mock(ApplicationEventPublisher.class);
         CycleOrderStrategies strategies = new CycleOrderStrategies(List.of(new InfiniteCycleOrderStrategy(null, null)));
         TradingCandidatePlanner planner = new TradingCandidatePlanner(orderStore, null, orderPlanner, null, strategies,
-                new StrategyLedgerBudget(positionPort, orderStore, mock(TradingBatchRunStore.class), strategies), null, publisher,
-                new TradingBatchGuard(publisher), new AccountBudgetLock(), null, null, new TradingParallelRunner(0), cyclePort,
+                new StrategyLedgerBudget(cyclePositionStore, orderStore, mock(TradingBatchRunStore.class), strategies), null, publisher,
+                new TradingBatchGuard(publisher), new AccountBudgetLock(), null, null, new TradingParallelRunner(0), strategyCycleStore,
                 TransactionOperations.withoutTransaction());
         TradingAccount account = TradingFixtures.tradingAccount(UUID.randomUUID(), UUID.randomUUID());
         Strategy strategy = aStrategy().accountId(account.id()).build();
         StrategyCycle cycle = aStrategyCycle().strategyId(strategy.id()).strategyVersionId(UUID.randomUUID())
                 .startAmount(new BigDecimal("100")).startDate(DAY.minusDays(1)).build();
         BatchContext ctx = new BatchContext(strategy, cycle, account, TradingFixtures.tradingUserProfile(account.userId()));
-        when(cyclePort.requireLatestByStrategyId(strategy.id())).thenReturn(cycleEnd == null ? cycle
+        when(strategyCycleStore.requireLatestByStrategyId(strategy.id())).thenReturn(cycleEnd == null ? cycle
                 : aStrategyCycle().id(cycle.id()).strategyId(strategy.id()).startAmount(cycle.startAmount()).startDate(cycle.startDate()).endDate(cycleEnd).build());
         Order reserved = anOrder().accountId(account.id()).strategyCycleId(cycle.id()).tradeDate(DAY)
                 .direction(OrderDirection.SELL).orderLeg("RESERVED").quantity(BigDecimal.valueOf(6)).price(new BigDecimal("30")).build();
-        when(positionPort.findLatestOne(cycle.id())).thenReturn(Optional.of(aCyclePosition().id(null).strategyCycleId(cycle.id())
+        when(cyclePositionStore.findLatestOne(cycle.id())).thenReturn(Optional.of(aCyclePosition().id(null).strategyCycleId(cycle.id())
                 .deposit(new BigDecimal("100")).holdings(latestHoldings).build()));
         when(orderStore.findPlannedOrPlacedByCycleAndDate(cycle.id(), DAY)).thenReturn(List.of(reserved));
 
@@ -142,9 +142,9 @@ class TradingCandidatePlannerLedgerTest {
             return;
         }
         // 투자금 변경과 같은 사이클 행을 잠근 뒤 원장을 다시 읽고 저장한다
-        var order = inOrder(cyclePort, positionPort, orderPlanner);
-        order.verify(cyclePort).lockForUpdate(cycle.id());
-        order.verify(positionPort, times(2)).findLatestOne(cycle.id());
+        var order = inOrder(strategyCycleStore, cyclePositionStore, orderPlanner);
+        order.verify(strategyCycleStore).lockForUpdate(cycle.id());
+        order.verify(cyclePositionStore, times(2)).findLatestOne(cycle.id());
         order.verify(orderPlanner).savePlannedOrders(expectedSaved, account, cycle.id());
         verify(publisher, times(expectedAlerts)).publishEvent(any(TradingErrorEvent.class));
     }

@@ -14,7 +14,7 @@ import com.kista.tradingcore.trading.application.event.OrderCancelFailedEvent;
 import com.kista.tradingcore.account.application.port.output.AccountPort;
 import com.kista.tradingcore.trading.adapter.out.persistence.OrderStore;
 import com.kista.tradingcore.trading.adapter.out.persistence.StrategyCycleStore;
-import com.kista.tradingcore.trading.application.port.output.StrategyPort;
+import com.kista.tradingcore.trading.adapter.out.persistence.StrategyStore;
 import com.kista.tradingcore.broker.domain.model.CancelInstruction;
 import com.kista.tradingcore.broker.domain.model.CancelOutcome;
 import com.kista.tradingcore.broker.application.port.output.BrokerOrderCorrectionPort;
@@ -56,7 +56,7 @@ class OrderCancelServiceTest {
     @Mock OrderStore orderStore;
     @Mock BrokerOrderCorrectionPort brokerPort;
     @Mock AccountPort accountPort;
-    @Mock StrategyPort cyclePort;
+    @Mock StrategyStore strategyStore;
     @Mock StrategyCycleStore strategyCycleStore;
     @Mock ApplicationEventPublisher eventPublisher;
     @Mock CancelledOrderFillRecorder fillRecorder;
@@ -84,8 +84,8 @@ class OrderCancelServiceTest {
                 .startAmount(BigDecimal.valueOf(1000))
                 .startDate(LocalDate.now(FIXED))
                 .build();
-        // @InjectMocks 대신 수동 생성 — stateWriter는 실제 인스턴스에 mock orderPort를 위임해 기존 verify(orderStore) 검증 유지
-        service = new OrderCancelService(orderStore, brokerPort, accountPort, cyclePort, strategyCycleStore,
+        // @InjectMocks 대신 수동 생성 — stateWriter는 실제 인스턴스에 mock orderStore를 위임해 기존 verify(orderStore) 검증 유지
+        service = new OrderCancelService(orderStore, brokerPort, accountPort, strategyStore, strategyCycleStore,
                 eventPublisher, new OrderCancelStateWriter(orderStore), awaiter, fillRecorder, FIXED);
         // 취소 범위는 오늘(KST)·다음 거래일 둘 다 — 기본은 오늘 주문 없음, 각 테스트가 다음 거래일(또는 오늘)을 따로 stub
         LocalDate today = LocalDate.now(FIXED);
@@ -106,7 +106,7 @@ class OrderCancelServiceTest {
         Order order1 = placedOrder(UUID.randomUUID(), "ORD_1");
         Order order2 = placedOrder(UUID.randomUUID(), "ORD_2");
 
-        when(cyclePort.findByIdOrThrow(cycleId)).thenReturn(cycle);
+        when(strategyStore.findByIdOrThrow(cycleId)).thenReturn(cycle);
         when(accountPort.requireOwnedAccount(accountId, requesterId)).thenReturn(ownedAccount);
         when(strategyCycleStore.findLatestByStrategyId(cycleId)).thenReturn(Optional.of(currentCycle));
         when(orderStore.deletePlannedByCycleAndDate(eq(strategyCycleId), eq(NEXT_TRADE_DATE)))
@@ -129,7 +129,7 @@ class OrderCancelServiceTest {
     void cancelByCycle_includesTodayPlacedOrders() {
         Order todayOrder = placedOrder(UUID.randomUUID(), "ORD_TODAY");
 
-        when(cyclePort.findByIdOrThrow(cycleId)).thenReturn(cycle);
+        when(strategyStore.findByIdOrThrow(cycleId)).thenReturn(cycle);
         when(accountPort.requireOwnedAccount(accountId, requesterId)).thenReturn(ownedAccount);
         when(strategyCycleStore.findLatestByStrategyId(cycleId)).thenReturn(Optional.of(currentCycle));
         when(orderStore.findPlacedByCycleAndDate(eq(strategyCycleId), eq(LocalDate.now(FIXED))))
@@ -160,7 +160,7 @@ class OrderCancelServiceTest {
         Order order1 = placedOrder(UUID.randomUUID(), "ORD_1");
         Order order2 = placedOrder(UUID.randomUUID(), "ORD_2");
 
-        when(cyclePort.findByIdOrThrow(cycleId)).thenReturn(cycle);
+        when(strategyStore.findByIdOrThrow(cycleId)).thenReturn(cycle);
         when(accountPort.requireOwnedAccount(accountId, requesterId)).thenReturn(ownedAccount);
         when(strategyCycleStore.findLatestByStrategyId(cycleId)).thenReturn(Optional.of(currentCycle));
         when(orderStore.findPlacedByCycleAndDate(eq(strategyCycleId), eq(NEXT_TRADE_DATE)))
@@ -205,7 +205,7 @@ class OrderCancelServiceTest {
     void cancelByCycle_credentialFailure_countedSeparately() {
         Order order = placedOrder(UUID.randomUUID(), "ORD_1");
 
-        when(cyclePort.findByIdOrThrow(cycleId)).thenReturn(cycle);
+        when(strategyStore.findByIdOrThrow(cycleId)).thenReturn(cycle);
         when(accountPort.requireOwnedAccount(accountId, requesterId)).thenReturn(ownedAccount);
         when(strategyCycleStore.findLatestByStrategyId(cycleId)).thenReturn(Optional.of(currentCycle));
         when(orderStore.findPlacedByCycleAndDate(eq(strategyCycleId), eq(NEXT_TRADE_DATE)))
@@ -225,7 +225,7 @@ class OrderCancelServiceTest {
         Order order1 = placedOrder(UUID.randomUUID(), "ORD_1");
         Order order2 = placedOrder(UUID.randomUUID(), "ORD_2");
 
-        when(cyclePort.findByIdOrThrow(cycleId)).thenReturn(cycle);
+        when(strategyStore.findByIdOrThrow(cycleId)).thenReturn(cycle);
         when(accountPort.requireOwnedAccount(accountId, requesterId)).thenReturn(ownedAccount);
         when(strategyCycleStore.findLatestByStrategyId(cycleId)).thenReturn(Optional.of(currentCycle));
         when(orderStore.findPlacedByCycleAndDate(eq(strategyCycleId), eq(NEXT_TRADE_DATE)))
@@ -246,7 +246,7 @@ class OrderCancelServiceTest {
     @Test
     @DisplayName("cancelByCycle: PLANNED·PLACED 주문 없으면 CancelResult(0, 0)")
     void cancelByCycle_noPlacedOrders() {
-        when(cyclePort.findByIdOrThrow(cycleId)).thenReturn(cycle);
+        when(strategyStore.findByIdOrThrow(cycleId)).thenReturn(cycle);
         when(accountPort.requireOwnedAccount(accountId, requesterId)).thenReturn(ownedAccount);
         when(strategyCycleStore.findLatestByStrategyId(cycleId)).thenReturn(Optional.of(currentCycle));
         when(orderStore.findPlacedByCycleAndDate(eq(strategyCycleId), eq(NEXT_TRADE_DATE)))
@@ -263,7 +263,7 @@ class OrderCancelServiceTest {
     @DisplayName("cancelByCycle: 소유권 불일치 → SecurityException")
     void cancelByCycle_ownershipMismatch_throwsSecurityException() {
         UUID otherUser = UUID.randomUUID();
-        when(cyclePort.findByIdOrThrow(cycleId)).thenReturn(cycle);
+        when(strategyStore.findByIdOrThrow(cycleId)).thenReturn(cycle);
         when(accountPort.requireOwnedAccount(accountId, otherUser))
                 .thenThrow(new SecurityException("소유자가 아닙니다"));
 

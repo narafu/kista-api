@@ -7,7 +7,7 @@ import com.kista.tradingcore.matching.domain.model.PlannedOrder;
 import com.kista.tradingcore.matching.domain.strategy.CycleOrderStrategies;
 import com.kista.tradingcore.matching.domain.strategy.CycleOrderStrategy;
 import com.kista.tradingcore.matching.domain.strategy.PriceCapPolicy;
-import com.kista.tradingcore.trading.application.port.output.CyclePositionPort;
+import com.kista.tradingcore.trading.adapter.out.persistence.CyclePositionStore;
 import com.kista.tradingcore.trading.adapter.out.persistence.OrderStore;
 import com.kista.tradingcore.trading.adapter.out.persistence.TradingBatchRunStore;
 import com.kista.tradingcore.trading.domain.model.CyclePosition;
@@ -26,7 +26,7 @@ import java.util.Optional;
 @RequiredArgsConstructor
 class StrategyLedgerBudget {
 
-    private final CyclePositionPort cyclePositionPort;
+    private final CyclePositionStore cyclePositionStore;
     private final OrderStore orderStore;
     private final TradingBatchRunStore batchRunStore;
     private final CycleOrderStrategies cycleOrderStrategies;
@@ -36,7 +36,7 @@ class StrategyLedgerBudget {
 
     // 사이클의 신규 BUY 가용 한도 — 최신 원장(첫 거래일처럼 포지션이 없으면 시작 금액)에서 같은 날 저장된 BUY(PLANNED·SUBMITTING·PLACED)와 리포트 전 취소 BUY의 보류 체결분을 한 번만 뺀다
     BigDecimal remaining(StrategyCycle cycle, LocalDate tradeDate) {
-        return remaining(cycle, cyclePositionPort.findLatestOne(cycle.id()),
+        return remaining(cycle, cyclePositionStore.findLatestOne(cycle.id()),
                 orderStore.findPlannedOrPlacedByCycleAndDate(cycle.id(), tradeDate),
                 unreportedCancelledBuys(cycle, tradeDate));
     }
@@ -84,7 +84,7 @@ class StrategyLedgerBudget {
     boolean sellsExceedReducedHoldings(StrategyCycle cycle, LocalDate tradeDate, BigDecimal plannedHoldings, List<PlannedOrder> orders) {
         int sellTotal = orders.stream().filter(o -> o.direction() == OrderDirection.SELL).mapToInt(PlannedOrder::quantity).sum();
         if (sellTotal == 0) return false;
-        BigDecimal holdings = cyclePositionPort.findLatestOne(cycle.id()).map(CyclePosition::holdings).orElse(plannedHoldings);
+        BigDecimal holdings = cyclePositionStore.findLatestOne(cycle.id()).map(CyclePosition::holdings).orElse(plannedHoldings);
         if (holdings.compareTo(plannedHoldings) >= 0) return false;
         BigDecimal available = withdrawableShares(holdings, orderStore.findPlannedOrPlacedByCycleAndDate(cycle.id(), tradeDate),
                 unreportedCancelledSells(cycle, tradeDate));

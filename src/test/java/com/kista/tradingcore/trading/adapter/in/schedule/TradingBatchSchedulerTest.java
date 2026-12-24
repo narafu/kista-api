@@ -9,7 +9,7 @@ import com.kista.tradingcore.calendar.application.port.output.MarketCalendarPort
 import com.kista.tradingcore.calendar.domain.model.MarketSessionTimes;
 import com.kista.tradingcore.support.TradingFixtures;
 import com.kista.tradingcore.trading.application.port.output.HeartbeatPort;
-import com.kista.tradingcore.trading.application.port.output.StrategyPort;
+import com.kista.tradingcore.trading.adapter.out.persistence.StrategyStore;
 import com.kista.tradingcore.trading.adapter.out.persistence.TradingBatchRunStore;
 import com.kista.tradingcore.trading.application.port.output.TradingErrorReportPort;
 import com.kista.tradingcore.trading.application.port.output.TradingUserProfilePort;
@@ -120,7 +120,7 @@ class TradingBatchSchedulerTest {
     private record PhaseKey(TradingBatchJob job, LocalDate tradeDate) {}
 
     @Mock TradingExecutionFacade useCase;
-    @Mock StrategyPort strategyPort;
+    @Mock StrategyStore strategyStore;
     @Mock TradingUserProfilePort userProfilePort;
     @Mock SchedulerLockService locks;
     @Mock BatchContextFactory contextFactory;
@@ -156,7 +156,7 @@ class TradingBatchSchedulerTest {
         sessions.put(TUE, new MarketSessionTimes(OPEN_AT, CLOSE_AT));
         sessions.put(WED, new MarketSessionTimes(kst(TUE, 22, 30), kst(WED, 5, 0)));
         // SchedulerJobRunner는 실제 인스턴스 — 실행 골격(인터럽트·예외 처리)까지 검증
-        scheduler = new TradingBatchScheduler(useCase, strategyPort, userProfilePort, locks, contextFactory, new SchedulerJobRunner(events),
+        scheduler = new TradingBatchScheduler(useCase, strategyStore, userProfilePort, locks, contextFactory, new SchedulerJobRunner(events),
                 heartbeat, errors, clock, calendar, batchRunStore, taskScheduler, new TradingBatchSerialExecutor(), environment);
         lenient().when(userProfilePort.findActiveUserIds()).thenReturn(ACTIVE_USER_IDS);
         lenient().when(calendar.findSession(any())).thenAnswer(inv -> Optional.ofNullable(sessions.get(inv.<LocalDate>getArgument(0))));
@@ -344,7 +344,7 @@ class TradingBatchSchedulerTest {
     void fire_open_placesWithContextsAndReleasesLock() throws InterruptedException {
         Strategy infinite = aStrategy().build();
         List<BatchContext> contexts = List.of(context(infinite));
-        when(strategyPort.findAllActive(ACTIVE_USER_IDS)).thenReturn(List.of(infinite));
+        when(strategyStore.findAllActive(ACTIVE_USER_IDS)).thenReturn(List.of(infinite));
         when(contextFactory.buildAll(List.of(infinite))).thenReturn(contexts);
 
         bookAndFire(Placement.OPEN);
@@ -388,8 +388,8 @@ class TradingBatchSchedulerTest {
         Strategy pausedOnly = aStrategy().status(StrategyStatus.PAUSED).ticker(StrategyTicker.TQQQ).build();
         Strategy pausedDuplicate = active.withStatus(StrategyStatus.PAUSED); // 두 쿼리 사이 정지된 같은 전략
         List<BatchContext> contexts = List.of(context(active), context(pausedOnly));
-        when(strategyPort.findAllActive(ACTIVE_USER_IDS)).thenReturn(List.of(active));
-        when(strategyPort.findNotActiveWithReportableOrders(TUE, ACTIVE_USER_IDS)).thenReturn(List.of(pausedDuplicate, pausedOnly));
+        when(strategyStore.findAllActive(ACTIVE_USER_IDS)).thenReturn(List.of(active));
+        when(strategyStore.findNotActiveWithReportableOrders(TUE, ACTIVE_USER_IDS)).thenReturn(List.of(pausedDuplicate, pausedOnly));
         when(contextFactory.buildAll(List.of(active, pausedOnly))).thenReturn(contexts);
 
         bookAndFire(Placement.CLOSE);
@@ -470,7 +470,7 @@ class TradingBatchSchedulerTest {
         bookAndFire(placement);
 
         assertThat(alerts()).containsExactly("[" + placement.label + " 예약 누락] 락 획득 실패 — 거래일 " + TUE);
-        verifyNoInteractions(strategyPort, contextFactory, useCase, events, heartbeat);
+        verifyNoInteractions(strategyStore, contextFactory, useCase, events, heartbeat);
     }
 
     @ParameterizedTest
@@ -1049,7 +1049,7 @@ class TradingBatchSchedulerTest {
         Strategy missing = aStrategy().build();
         Strategy healthy = aStrategy().build();
         when(batchRunStore.findUnreportedBefore(WED)).thenReturn(List.of(new UnreportedDay(missing.id(), MON), new UnreportedDay(missing.id(), TUE)));
-        when(strategyPort.findAllActive(ACTIVE_USER_IDS)).thenReturn(List.of(missing, healthy));
+        when(strategyStore.findAllActive(ACTIVE_USER_IDS)).thenReturn(List.of(missing, healthy));
 
         reconcileAt(kst(WED, 0, 5), DONE);
         booked(kst(WED, 0, 5)).task().run();

@@ -3,8 +3,8 @@ package com.kista.tradingcore.trading.application.service;
 import com.kista.shared.support.DataJpaTestBase;
 import com.kista.tradingcore.matching.domain.model.AccountBalance;
 import com.kista.tradingcore.trading.adapter.out.persistence.StrategyCycleStore;
-import com.kista.tradingcore.trading.application.port.output.CyclePositionPort;
-import com.kista.tradingcore.trading.application.port.output.StrategyVersionPort;
+import com.kista.tradingcore.trading.adapter.out.persistence.CyclePositionStore;
+import com.kista.tradingcore.trading.adapter.out.persistence.StrategyStore;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -50,8 +50,8 @@ class CycleSnapshotCreatorDbTest extends DataJpaTestBase {
     @Autowired JdbcTemplate jdbcTemplate;
     @Autowired CycleSnapshotCreator creator;
     @MockitoSpyBean StrategyCycleStore strategyCycleStore; // 실 어댑터를 감싸 새 사이클 저장만 실패시킨다
-    @MockitoBean CyclePositionPort cyclePositionPort;
-    @MockitoBean StrategyVersionPort strategyVersionPort;
+    @MockitoBean CyclePositionStore cyclePositionStore;
+    @MockitoBean StrategyStore strategyStore;
     @MockitoBean VrStrategyDetailService vrStrategyDetailService;
 
     private UUID accountId;

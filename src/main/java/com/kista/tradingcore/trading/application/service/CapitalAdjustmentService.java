@@ -3,7 +3,7 @@ package com.kista.tradingcore.trading.application.service;
 import com.kista.tradingcore.account.application.port.output.AccountPort;
 import com.kista.tradingcore.broker.application.port.output.BrokerPricePort;
 import com.kista.tradingcore.broker.application.service.BrokerCallGuard;
-import com.kista.tradingcore.trading.application.port.output.StrategyPort;
+import com.kista.tradingcore.trading.adapter.out.persistence.StrategyStore;
 import com.kista.tradingcore.trading.application.service.support.OwnedStrategy;
 import com.kista.tradingcore.trading.domain.model.DepositAmounts;
 import com.kista.tradingcore.trading.domain.model.FieldRejectedException;
@@ -25,7 +25,7 @@ import java.util.UUID;
 @RequiredArgsConstructor
 public class CapitalAdjustmentService {
 
-    private final StrategyPort strategyPort;
+    private final StrategyStore strategyStore;
     private final AccountPort accountPort;
     private final InfiniteMinSeedGuard minSeedGuard;
     private final CapitalLedgerService capitalLedger; // 추가·인출 DB 변경 본문(@Transactional)
@@ -35,7 +35,7 @@ public class CapitalAdjustmentService {
     // 투자금 추가 — 매수단가는 INFINITE·DCA 필수(capability.requiresCapitalSharePrice), VR·PRIVACY는 비우면 현재가
     @Transactional(propagation = Propagation.NOT_SUPPORTED) // 현재가 HTTP 포함 — 트랜잭션 밖
     public void inject(UUID strategyId, UUID requesterId, InjectCapitalCommand cmd) {
-        OwnedStrategy owned = OwnedStrategy.load(strategyPort, accountPort, strategyId, requesterId);
+        OwnedStrategy owned = OwnedStrategy.load(strategyStore, accountPort, strategyId, requesterId);
         Strategy strategy = owned.strategy();
         // HTTP 전에 싼 입력 검증부터 — 무효 요청으로 시세 조회를 낭비하지 않는다
         cmd.validate();
@@ -55,7 +55,7 @@ public class CapitalAdjustmentService {
     // 투자금 인출 — 전 전략 예수금·주식 인출, 장부 예수금·보유·startAmount만 차감(브로커 호출 없음)
     @Transactional(propagation = Propagation.NOT_SUPPORTED) // 전일종가 HTTP 포함 — 트랜잭션 밖
     public void withdraw(UUID strategyId, UUID requesterId, WithdrawCapitalCommand cmd) {
-        OwnedStrategy owned = OwnedStrategy.load(strategyPort, accountPort, strategyId, requesterId);
+        OwnedStrategy owned = OwnedStrategy.load(strategyStore, accountPort, strategyId, requesterId);
         // HTTP 전에 싼 입력 검증부터 — 무효 요청으로 시세 조회를 낭비하지 않는다
         CapitalLedgerService.requireValidWithdrawal(cmd, owned.currency());
         BigDecimal minSeed = minSeedGuard.minSeed(owned.strategy()); // INFINITE 외·조회 실패는 null(검사 건너뜀)

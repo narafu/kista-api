@@ -25,7 +25,7 @@ import java.util.Optional;
 @Transactional
 public class TradingPolicyService implements BrokerEnabledPort, StrategyCreationPolicyPort {
 
-    private final TradingPolicySettingsStore settingsStore; // 정책 영속화 포트 (trading.trading_runtime_settings)
+    private final TradingPolicySettingsStore settingsStore; // 정책 저장소 (trading.trading_runtime_settings)
 
     // 현재 정책 조회 (행이 없으면 기본값)
     @Transactional(readOnly = true)

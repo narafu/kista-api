@@ -8,9 +8,9 @@ import com.kista.tradingcore.trading.domain.model.StrategyCycle;
 import com.kista.tradingcore.trading.domain.model.StrategyCycleVrDetail;
 import com.kista.tradingcore.trading.domain.model.StrategyVersion;
 import com.kista.tradingcore.matching.domain.model.StrategyVrDetail;
-import com.kista.tradingcore.trading.application.port.output.CyclePositionPort;
+import com.kista.tradingcore.trading.adapter.out.persistence.CyclePositionStore;
 import com.kista.tradingcore.trading.adapter.out.persistence.StrategyCycleStore;
-import com.kista.tradingcore.trading.application.port.output.StrategyVersionPort;
+import com.kista.tradingcore.trading.adapter.out.persistence.StrategyStore;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
@@ -33,8 +33,8 @@ import static org.mockito.Mockito.when;
 class CycleSnapshotCreatorTest {
 
     @Mock StrategyCycleStore strategyCycleStore;
-    @Mock CyclePositionPort cyclePositionPort;
-    @Mock StrategyVersionPort strategyVersionPort;
+    @Mock CyclePositionStore cyclePositionStore;
+    @Mock StrategyStore strategyStore;
     @Mock VrStrategyDetailService vrStrategyDetailService;
 
     @Test
@@ -47,14 +47,14 @@ class CycleSnapshotCreatorTest {
         when(strategyCycleStore.save(any(StrategyCycle.class))).thenReturn(savedCycle);
 
         CycleSnapshotCreator creator = new CycleSnapshotCreator(
-                strategyCycleStore, cyclePositionPort, strategyVersionPort, vrStrategyDetailService, FIXED);
+                strategyCycleStore, cyclePositionStore, strategyStore, vrStrategyDetailService, FIXED);
         creator.createVrCycleAndSnapshot(new CycleSnapshotCreator.VrCycleStart(strategyId, strategyVersionId, postBalance,
                 new BigDecimal("120.00"), new BigDecimal("900.00"), 10, new BigDecimal("0.50"), 4L, LocalDate.now(FIXED)));
 
         ArgumentCaptor<StrategyCycle> cycleCaptor = ArgumentCaptor.forClass(StrategyCycle.class);
         ArgumentCaptor<CyclePosition> positionCaptor = ArgumentCaptor.forClass(CyclePosition.class);
         verify(strategyCycleStore).save(cycleCaptor.capture());
-        verify(cyclePositionPort).save(positionCaptor.capture());
+        verify(cyclePositionStore).save(positionCaptor.capture());
 
         assertThat(cycleCaptor.getValue().startAmount()).isEqualByComparingTo("1600.00");
         assertThat(cycleCaptor.getValue().startAmount().scale()).isEqualTo(2);
@@ -73,7 +73,7 @@ class CycleSnapshotCreatorTest {
         when(strategyCycleStore.save(any(StrategyCycle.class))).thenReturn(savedCycle);
 
         CycleSnapshotCreator creator = new CycleSnapshotCreator(
-                strategyCycleStore, cyclePositionPort, strategyVersionPort, vrStrategyDetailService, FIXED);
+                strategyCycleStore, cyclePositionStore, strategyStore, vrStrategyDetailService, FIXED);
         creator.createVrCycleAndSnapshot(new CycleSnapshotCreator.VrCycleStart(strategyId, strategyVersionId, postBalance,
                 new BigDecimal("600.005"), new BigDecimal("900.00"), 10, new BigDecimal("0.50"), 4L, LocalDate.now(FIXED)));
 
@@ -91,7 +91,7 @@ class CycleSnapshotCreatorTest {
         when(strategyCycleStore.save(any(StrategyCycle.class))).thenAnswer(i -> i.getArgument(0));
 
         CycleSnapshotCreator creator = new CycleSnapshotCreator(
-                strategyCycleStore, cyclePositionPort, strategyVersionPort, vrStrategyDetailService, FIXED);
+                strategyCycleStore, cyclePositionStore, strategyStore, vrStrategyDetailService, FIXED);
         creator.createCycleAndSnapshot(strategyId, versionId, new BigDecimal("1000.00"), new BigDecimal("50.00"));
 
         ArgumentCaptor<StrategyCycle> cycleCaptor = ArgumentCaptor.forClass(StrategyCycle.class);
@@ -106,11 +106,11 @@ class CycleSnapshotCreatorTest {
         UUID cycleId = UUID.randomUUID();
         UUID newVersionId = UUID.randomUUID();
         VrRampParams ramp = new VrRampParams(10, 52, 26, 10, new BigDecimal("0.50"), 52, 26, new BigDecimal("0.50"));
-        when(strategyVersionPort.nextVersionNo(strategyId)).thenReturn(3);
-        when(strategyVersionPort.save(any())).thenReturn(new StrategyVersion(newVersionId, strategyId, 3, null));
+        when(strategyStore.nextVersionNo(strategyId)).thenReturn(3);
+        when(strategyStore.saveVersion(any())).thenReturn(new StrategyVersion(newVersionId, strategyId, 3, null));
 
         CycleSnapshotCreator creator = new CycleSnapshotCreator(
-                strategyCycleStore, cyclePositionPort, strategyVersionPort, vrStrategyDetailService, FIXED);
+                strategyCycleStore, cyclePositionStore, strategyStore, vrStrategyDetailService, FIXED);
         creator.issueVrVersion(new CycleSnapshotCreator.VrReconfiguration(
                 strategyId, cycleId, 4, new BigDecimal("15.00"), 0, ramp, new BigDecimal("1000.00"), null));
 
@@ -120,7 +120,7 @@ class CycleSnapshotCreatorTest {
         verify(strategyCycleStore, never()).save(any());
         verify(strategyCycleStore, never()).updateStrategyVersion(any(), any());
         verify(strategyCycleStore, never()).saveVrDetail(any());
-        verify(cyclePositionPort, never()).updateBalance(any(), any());
+        verify(cyclePositionStore, never()).updateBalance(any(), any());
     }
 
     @Test
@@ -132,13 +132,13 @@ class CycleSnapshotCreatorTest {
                 newVersionId, 4, new BigDecimal("15.00"), 0,
                 10, 52, 26, 10, new BigDecimal("0.50"), 52, 26, new BigDecimal("0.50"));
         VrRampParams ramp = new VrRampParams(10, 52, 26, 10, new BigDecimal("0.50"), 52, 26, new BigDecimal("0.50"));
-        when(strategyVersionPort.nextVersionNo(strategyId)).thenReturn(2);
-        when(strategyVersionPort.save(any())).thenReturn(new StrategyVersion(newVersionId, strategyId, 2, null));
+        when(strategyStore.nextVersionNo(strategyId)).thenReturn(2);
+        when(strategyStore.saveVersion(any())).thenReturn(new StrategyVersion(newVersionId, strategyId, 2, null));
         when(vrStrategyDetailService.saveVersionDetail(newVersionId, 4, new BigDecimal("15.00"), 0, ramp))
                 .thenReturn(newDetail);
 
         CycleSnapshotCreator creator = new CycleSnapshotCreator(
-                strategyCycleStore, cyclePositionPort, strategyVersionPort, vrStrategyDetailService, FIXED);
+                strategyCycleStore, cyclePositionStore, strategyStore, vrStrategyDetailService, FIXED);
         creator.reconfigureVrCycleBeforeStart(new CycleSnapshotCreator.VrReconfiguration(
                 strategyId, cycleId, 4, new BigDecimal("15.00"), 0, ramp, new BigDecimal("1000.00"), 0L));
 
@@ -146,7 +146,7 @@ class CycleSnapshotCreatorTest {
         verify(strategyCycleStore, never()).save(any());
         verify(strategyCycleStore).updateStrategyVersion(cycleId, newVersionId);
         verify(strategyCycleStore, never()).updateStartAmount(any(), any());
-        verify(cyclePositionPort, never()).updateBalance(any(), any());
+        verify(cyclePositionStore, never()).updateBalance(any(), any());
         ArgumentCaptor<StrategyCycleVrDetail> vr = ArgumentCaptor.forClass(StrategyCycleVrDetail.class);
         verify(strategyCycleStore).saveVrDetail(vr.capture());
         assertThat(vr.getValue().strategyCycleId()).isEqualTo(cycleId);
@@ -154,8 +154,8 @@ class CycleSnapshotCreatorTest {
         assertThat(vr.getValue().gradient()).isEqualTo(newDetail.gradientAt(0));
         assertThat(vr.getValue().poolLimitRate()).isEqualByComparingTo(newDetail.poolLimitRateAt(0));
         // 다음 버전 번호로 새 버전을 저장한다 — 최대 version_no가 현재 버전이 된다
-        InOrder order = inOrder(strategyVersionPort);
-        order.verify(strategyVersionPort).nextVersionNo(strategyId);
-        order.verify(strategyVersionPort).save(any());
+        InOrder order = inOrder(strategyStore);
+        order.verify(strategyStore).nextVersionNo(strategyId);
+        order.verify(strategyStore).saveVersion(any());
     }
 }

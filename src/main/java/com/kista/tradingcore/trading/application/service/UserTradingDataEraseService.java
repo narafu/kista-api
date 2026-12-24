@@ -3,7 +3,7 @@ package com.kista.tradingcore.trading.application.service;
 import com.kista.tradingcore.account.application.port.output.AccountOpenOrderCancelPort;
 import com.kista.tradingcore.account.application.service.AccountService;
 import com.kista.tradingcore.account.domain.model.Account;
-import com.kista.tradingcore.trading.application.port.output.StrategyPort;
+import com.kista.tradingcore.trading.adapter.out.persistence.StrategyStore;
 import com.kista.tradingcore.trading.application.event.TradingErrorEvent;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -23,10 +23,10 @@ import java.util.UUID;
 @RequiredArgsConstructor
 public class UserTradingDataEraseService {
 
-    private final AccountOpenOrderCancelPort openOrderCancelPort;  // 계좌별 전략 PAUSED + 증권사 미체결 취소
-    private final ApplicationEventPublisher eventPublisher;      // 취소 실패 관리자 알림(TradingErrorEvent 발행)
-    private final StrategyPort strategyPort;
-    private final AccountService accountService;                   // 계좌 목록 + 소프트 삭제·증권사 토큰 삭제 (account 모듈 소유)
+    private final AccountOpenOrderCancelPort openOrderCancelPort; // 계좌별 전략 PAUSED + 증권사 미체결 취소
+    private final ApplicationEventPublisher eventPublisher;       // 취소 실패 관리자 알림(TradingErrorEvent 발행)
+    private final StrategyStore strategyStore;
+    private final AccountService accountService;                  // 계좌 목록 + 소프트 삭제·증권사 토큰 삭제 (account 모듈 소유)
 
     // 1단계: 계좌마다 전략 PAUSED + 증권사 미체결 취소(HTTP — 트랜잭션 밖). PAUSED가 먼저 기록돼 이후 정리가 실패해도 배치가 새 주문을 내지 않는다.
     // 취소 실패는 삭제를 막지 않고 accountId로 관리자에게 알린다 — 계좌가 soft-delete되면 시스템이 다시 취소할 수 없다.
@@ -52,7 +52,7 @@ public class UserTradingDataEraseService {
     // 전략 삭제 쿼리가 accounts를 user_id로 조인하므로 계좌는 전략 뒤에 지운다. 각 단계는 이미 지운 행을 건너뛰어 멱등
     @Transactional(propagation = Propagation.REQUIRES_NEW)
     public void erase(UUID userId) {
-        strategyPort.deleteByUserId(userId);
+        strategyStore.deleteByUserId(userId);
         accountService.deleteAllByUserId(userId);
     }
 

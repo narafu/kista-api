@@ -5,7 +5,7 @@ import com.kista.shared.kernel.OrderDirection;
 import com.kista.tradingcore.trading.application.event.DcaRoundSkippedEvent;
 import com.kista.tradingcore.trading.application.event.TradingErrorEvent;
 import com.kista.tradingcore.trading.adapter.out.persistence.DcaExecutionStore;
-import com.kista.tradingcore.trading.application.port.output.StrategyDcaDetailPort;
+import com.kista.tradingcore.trading.adapter.out.persistence.StrategyStore;
 import com.kista.tradingcore.trading.domain.model.BatchContext;
 import com.kista.tradingcore.trading.domain.model.DcaExecution;
 import com.kista.tradingcore.trading.domain.model.Order;
@@ -26,7 +26,7 @@ class DcaExecutionRecorder {
 
     private final DcaExecutionStore dcaExecutionStore;
     private final ApplicationEventPublisher eventPublisher;
-    private final StrategyDcaDetailPort dcaDetailPort;
+    private final StrategyStore strategyStore;
 
     @Transactional
     public void recordOrdered(BatchContext ctx, LocalDate tradeDate, String ruleKey, Order order, BigDecimal referencePrice) {
@@ -83,7 +83,7 @@ class DcaExecutionRecorder {
                                 DcaSkipReason reason, String detail) {
         // 조건 미충족은 실패가 아닌 정상 대기라 알림하지 않는다 — 이력(dca_execution)은 남는다
         if (reason == DcaSkipReason.CONDITION_NOT_MET) return;
-        Integer ruleNumber = dcaDetailPort.findActiveByStrategyId(strategy.id()).map(c -> c.ruleNumber(ruleKey)).orElse(null);
+        Integer ruleNumber = strategyStore.findActiveDcaConfig(strategy.id()).map(c -> c.ruleNumber(ruleKey)).orElse(null);
         eventPublisher.publishEvent(new DcaRoundSkippedEvent(account.userId(), account.nickname(),
                 strategy.ticker(), ruleNumber, direction, tradeDate, reason, detail));
     }

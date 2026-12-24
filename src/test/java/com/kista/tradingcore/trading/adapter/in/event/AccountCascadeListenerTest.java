@@ -1,7 +1,7 @@
 package com.kista.tradingcore.trading.adapter.in.event;
 
 import com.kista.tradingcore.account.application.event.AccountDeletedEvent;
-import com.kista.tradingcore.trading.application.port.output.StrategyPort;
+import com.kista.tradingcore.trading.adapter.out.persistence.StrategyStore;
 import com.kista.tradingcore.trading.application.event.StrategyCapitalChangedEvent;
 import org.springframework.context.ApplicationEventPublisher;
 import org.junit.jupiter.api.DisplayName;
@@ -19,7 +19,7 @@ import static org.mockito.Mockito.verify;
 @DisplayName("AccountCascadeListener 단위 테스트")
 class AccountCascadeListenerTest {
 
-    @Mock StrategyPort strategyPort;
+    @Mock StrategyStore strategyStore;
     @Mock ApplicationEventPublisher eventPublisher;
     @InjectMocks AccountCascadeListener listener;
 
@@ -30,7 +30,7 @@ class AccountCascadeListenerTest {
 
         listener.onAccountDeleted(new AccountDeletedEvent(accountId, UUID.randomUUID()));
 
-        verify(strategyPort).deleteByAccountId(accountId);
+        verify(strategyStore).deleteByAccountId(accountId);
     }
 
     @Test

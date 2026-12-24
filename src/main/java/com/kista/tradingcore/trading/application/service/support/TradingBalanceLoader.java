@@ -4,7 +4,7 @@ import java.util.NoSuchElementException;
 import com.kista.tradingcore.trading.domain.model.NextOrdersPreview.SkipReason;
 import com.kista.tradingcore.matching.domain.model.AccountBalance;
 import com.kista.tradingcore.trading.domain.model.Strategy;
-import com.kista.tradingcore.trading.application.port.output.CyclePositionPort;
+import com.kista.tradingcore.trading.adapter.out.persistence.CyclePositionStore;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
@@ -12,7 +12,7 @@ import org.springframework.stereotype.Component;
 @RequiredArgsConstructor
 public class TradingBalanceLoader {
 
-    private final CyclePositionPort cyclePositionPort;
+    private final CyclePositionStore cyclePositionStore;
 
     // 잔고 로드 결과 — 정상이면 balance non-null, skip이면 skipReason non-null
     public record BalanceLoad(AccountBalance balance, SkipReason skipReason) {
@@ -23,14 +23,14 @@ public class TradingBalanceLoader {
 
     // 잔고 로드 — preview용: 이력 없음은 skip, 있으면 그대로 반환
     public BalanceLoad tryLoadBalance(Strategy strategy) {
-        return cyclePositionPort.findLatestOneByStrategyId(strategy.id())
+        return cyclePositionStore.findLatestOneByStrategyId(strategy.id())
                 .map(h -> new BalanceLoad(h.toBalance(), null))
                 .orElse(new BalanceLoad(null, SkipReason.NO_CYCLE_HISTORY));
     }
 
     // 잔고 로드 — execute용: 이력 없음은 데이터 무결성 오류 → NoSuchElementException
     public AccountBalance loadBalanceOrThrow(Strategy strategy) {
-        return cyclePositionPort.findLatestOneByStrategyId(strategy.id())
+        return cyclePositionStore.findLatestOneByStrategyId(strategy.id())
                 .orElseThrow(() -> new NoSuchElementException("전략 이력이 없습니다: " + strategy.id()))
                 .toBalance();
     }

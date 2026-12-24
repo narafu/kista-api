@@ -1,5 +1,7 @@
 package com.kista.tradingcore.trading.application.service;
 
+import com.kista.tradingcore.trading.adapter.out.persistence.CyclePositionStore;
+import com.kista.tradingcore.trading.adapter.out.persistence.StrategyStore;
 import com.kista.tradingcore.trading.adapter.out.persistence.StrategyCycleStore;
 import com.kista.tradingcore.trading.adapter.out.persistence.TradingBatchRunStore;
 import com.kista.tradingcore.trading.domain.model.TradingAccount;
@@ -7,7 +9,6 @@ import com.kista.tradingcore.trading.domain.model.Strategy; import com.kista.tra
 import com.kista.tradingcore.matching.domain.model.AccountBalance;
 import com.kista.shared.kernel.StrategyTicker;
 import com.kista.tradingcore.trading.domain.model.TradingUserProfile;
-import com.kista.tradingcore.trading.application.port.output.*;
 import com.kista.tradingcore.trading.domain.creation.*;
 import com.kista.tradingcore.matching.domain.strategy.*;
 import com.kista.tradingcore.support.TradingFixtures;
@@ -41,9 +42,8 @@ import com.kista.tradingcore.trading.domain.model.StrategyStatus;
 @DisplayName("CyclePositionPersistor 단위 테스트")
 class CyclePositionPersistorTest {
 
-    @Mock CyclePositionPort cyclePositionPort;
-    @Mock CyclePositionInfiniteDetailPort cyclePositionInfiniteDetailPort;
-    @Mock StrategyInfiniteDetailPort strategyInfiniteDetailPort;
+    @Mock CyclePositionStore cyclePositionStore;
+    @Mock StrategyStore strategyStore;
     @Mock StrategyCycleStore strategyCycleStore;
     @Mock CycleRotationService cycleRotationService;
     @Mock VrCycleRolloverService vrCycleRolloverService;
@@ -92,7 +92,7 @@ class CyclePositionPersistorTest {
     void setUp() {
         // 사이클 동작 플래그(청산 시 종료·리버스 기록·롤오버)는 StrategyType.capability() 상수에서 읽는다
         persistor = new CyclePositionPersistor(
-                cyclePositionPort, cyclePositionInfiniteDetailPort, strategyInfiniteDetailPort,
+                cyclePositionStore, strategyStore,
                 strategyCycleStore, cycleRotationService,
                 vrCycleRolloverService, batchRunStore,
                 org.springframework.transaction.support.TransactionOperations.withoutTransaction());
@@ -114,7 +114,7 @@ class CyclePositionPersistorTest {
                 .holdings(BigDecimal.valueOf(5))
                 .createdAt(Instant.now())
                 .build();
-        when(cyclePositionPort.findLatestByCycleId(CYCLE_ID, 1)).thenReturn(List.of(prevPos));
+        when(cyclePositionStore.findLatestByCycleId(CYCLE_ID, 1)).thenReturn(List.of(prevPos));
         // 포지션 저장 stub
         CyclePosition savedPos = aCyclePosition()
                 .strategyCycleId(CYCLE_ID)
@@ -123,7 +123,7 @@ class CyclePositionPersistorTest {
                 .holdings(BigDecimal.valueOf(0))
                 .createdAt(Instant.now())
                 .build();
-        when(cyclePositionPort.save(any())).thenReturn(savedPos);
+        when(cyclePositionStore.save(any())).thenReturn(savedPos);
 
         AccountBalance balance = new AccountBalance(0, null, new BigDecimal("1050.00"));
         BatchContext batchCtx = new BatchContext(strategy, cycle, ACCOUNT, USER);
@@ -150,8 +150,8 @@ class CyclePositionPersistorTest {
                 .holdings(BigDecimal.valueOf(10))
                 .createdAt(Instant.now())
                 .build();
-        when(cyclePositionPort.findLatestByCycleId(CYCLE_ID, 1)).thenReturn(List.of(savedPos));
-        when(cyclePositionPort.save(any())).thenReturn(savedPos);
+        when(cyclePositionStore.findLatestByCycleId(CYCLE_ID, 1)).thenReturn(List.of(savedPos));
+        when(cyclePositionStore.save(any())).thenReturn(savedPos);
 
         AccountBalance balance = new AccountBalance(10, new BigDecimal("45.00"), new BigDecimal("1000.00"));
         BatchContext batchCtx = new BatchContext(strategy, cycle, ACCOUNT, USER);
@@ -175,15 +175,15 @@ class CyclePositionPersistorTest {
                 .holdings(BigDecimal.valueOf(10))
                 .createdAt(Instant.now())
                 .build();
-        when(cyclePositionPort.findLatestByCycleId(CYCLE_ID, 1)).thenReturn(List.of(savedPos));
-        when(cyclePositionPort.save(any())).thenReturn(savedPos);
+        when(cyclePositionStore.findLatestByCycleId(CYCLE_ID, 1)).thenReturn(List.of(savedPos));
+        when(cyclePositionStore.save(any())).thenReturn(savedPos);
         AccountBalance balance = new AccountBalance(10, new BigDecimal("45.00"), new BigDecimal("1000.00"));
         BatchContext batchCtx = new BatchContext(strategy, cycle, ACCOUNT, USER);
 
         persistor.saveCyclePosition(TODAY, balance, batchCtx, PRICE, null);
 
-        InOrder inOrder = inOrder(cyclePositionPort, batchRunStore);
-        inOrder.verify(cyclePositionPort).save(any());
+        InOrder inOrder = inOrder(cyclePositionStore, batchRunStore);
+        inOrder.verify(cyclePositionStore).save(any());
         inOrder.verify(batchRunStore).markReported(TODAY, STRATEGY_ID);
     }
 
@@ -203,10 +203,10 @@ class CyclePositionPersistorTest {
                 .holdings(BigDecimal.valueOf(5))
                 .createdAt(Instant.now())
                 .build();
-        when(cyclePositionPort.findLatestByCycleId(CYCLE_ID, 1)).thenReturn(List.of(prevPos));
+        when(cyclePositionStore.findLatestByCycleId(CYCLE_ID, 1)).thenReturn(List.of(prevPos));
         // INFINITE 리버스모드 — empty 반환으로 기본값 사용
-        when(cyclePositionInfiniteDetailPort.findLatestByCycleId(CYCLE_ID, 1)).thenReturn(List.of());
-        when(strategyInfiniteDetailPort.findByStrategyVersionId(VERSION_ID))
+        when(cyclePositionStore.findLatestInfiniteDetails(CYCLE_ID, 1)).thenReturn(List.of());
+        when(strategyStore.findInfiniteDetail(VERSION_ID))
                 .thenReturn(java.util.Optional.empty());
 
         CyclePosition savedPos = aCyclePosition()
@@ -216,7 +216,7 @@ class CyclePositionPersistorTest {
                 .holdings(BigDecimal.valueOf(0))
                 .createdAt(Instant.now())
                 .build();
-        when(cyclePositionPort.save(any())).thenReturn(savedPos);
+        when(cyclePositionStore.save(any())).thenReturn(savedPos);
 
         AccountBalance balance = new AccountBalance(0, null, new BigDecimal("1050.00"));
         BatchContext batchCtx = new BatchContext(strategy, cycle, ACCOUNT, USER);
@@ -236,9 +236,9 @@ class CyclePositionPersistorTest {
         Strategy strategy = infiniteStrategy();
         StrategyCycle cycle = cycle(strategy.id());
         // 이전 포지션 없음 (첫 실행 실패)
-        when(cyclePositionPort.findLatestByCycleId(CYCLE_ID, 1)).thenReturn(List.of());
-        when(cyclePositionInfiniteDetailPort.findLatestByCycleId(CYCLE_ID, 1)).thenReturn(List.of());
-        when(strategyInfiniteDetailPort.findByStrategyVersionId(VERSION_ID))
+        when(cyclePositionStore.findLatestByCycleId(CYCLE_ID, 1)).thenReturn(List.of());
+        when(cyclePositionStore.findLatestInfiniteDetails(CYCLE_ID, 1)).thenReturn(List.of());
+        when(strategyStore.findInfiniteDetail(VERSION_ID))
                 .thenReturn(java.util.Optional.empty());
 
         CyclePosition savedPos = aCyclePosition()
@@ -248,7 +248,7 @@ class CyclePositionPersistorTest {
                 .holdings(BigDecimal.valueOf(0))
                 .createdAt(Instant.now())
                 .build();
-        when(cyclePositionPort.save(any())).thenReturn(savedPos);
+        when(cyclePositionStore.save(any())).thenReturn(savedPos);
 
         AccountBalance balance = new AccountBalance(0, null, new BigDecimal("1000.00"));
         BatchContext batchCtx = new BatchContext(strategy, cycle, ACCOUNT, USER);
@@ -273,10 +273,10 @@ class CyclePositionPersistorTest {
                 .holdings(BigDecimal.valueOf(5))
                 .createdAt(Instant.now())
                 .build();
-        when(cyclePositionPort.findLatestByCycleId(CYCLE_ID, 1)).thenReturn(List.of(prevPos));
-        when(cyclePositionInfiniteDetailPort.findLatestByCycleId(CYCLE_ID, 1)).thenReturn(List.of());
-        when(strategyInfiniteDetailPort.findByStrategyVersionId(VERSION_ID)).thenReturn(java.util.Optional.empty());
-        when(cyclePositionPort.save(any())).thenReturn(aCyclePosition()
+        when(cyclePositionStore.findLatestByCycleId(CYCLE_ID, 1)).thenReturn(List.of(prevPos));
+        when(cyclePositionStore.findLatestInfiniteDetails(CYCLE_ID, 1)).thenReturn(List.of());
+        when(strategyStore.findInfiniteDetail(VERSION_ID)).thenReturn(java.util.Optional.empty());
+        when(cyclePositionStore.save(any())).thenReturn(aCyclePosition()
                 .strategyCycleId(CYCLE_ID)
                 .deposit(new BigDecimal("1050.00"))
                 .closingPrice(PRICE)
@@ -287,7 +287,7 @@ class CyclePositionPersistorTest {
 
         persistor.saveCyclePosition(TODAY, balance, new BatchContext(strategy, cycle, ACCOUNT, USER), PRICE, null);
 
-        verify(cyclePositionPort).save(any());
+        verify(cyclePositionStore).save(any());
         verify(batchRunStore).markReported(TODAY, STRATEGY_ID);
         verify(strategyCycleStore).markEnded(CYCLE_ID, balance.deposit(), TODAY);
         verify(cycleRotationService, never()).rotate(any(), any(), any(), any(), any(), any());
@@ -298,8 +298,8 @@ class CyclePositionPersistorTest {
     void paused_vr_skipsRollover() {
         Strategy strategy = vrStrategy().withStatus(StrategyStatus.PAUSED);
         StrategyCycle cycle = cycle(strategy.id());
-        when(cyclePositionPort.findLatestByCycleId(CYCLE_ID, 1)).thenReturn(List.of());
-        when(cyclePositionPort.save(any())).thenReturn(aCyclePosition()
+        when(cyclePositionStore.findLatestByCycleId(CYCLE_ID, 1)).thenReturn(List.of());
+        when(cyclePositionStore.save(any())).thenReturn(aCyclePosition()
                 .strategyCycleId(CYCLE_ID)
                 .deposit(new BigDecimal("1000.00"))
                 .closingPrice(PRICE)
@@ -311,7 +311,7 @@ class CyclePositionPersistorTest {
 
         persistor.saveCyclePosition(TODAY, balance, new BatchContext(strategy, cycle, ACCOUNT, USER), PRICE, null);
 
-        verify(cyclePositionPort).save(any());
+        verify(cyclePositionStore).save(any());
         verifyNoInteractions(vrCycleRolloverService);
     }
 }

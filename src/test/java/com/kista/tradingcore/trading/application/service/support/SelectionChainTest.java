@@ -2,7 +2,7 @@ package com.kista.tradingcore.trading.application.service.support;
 
 import com.kista.tradingcore.account.application.port.output.AccountPort;
 import com.kista.tradingcore.account.domain.model.Account;
-import com.kista.tradingcore.trading.application.port.output.StrategyPort;
+import com.kista.tradingcore.trading.adapter.out.persistence.StrategyStore;
 import com.kista.tradingcore.trading.domain.model.Order;
 import com.kista.tradingcore.trading.domain.model.Strategy;
 import com.kista.tradingcore.support.TradingFixtures;
@@ -31,7 +31,7 @@ class SelectionChainTest {
     @Mock
     private AccountPort accountPort;
     @Mock
-    private StrategyPort strategyPort;
+    private StrategyStore strategyStore;
 
     private final UUID userId = UUID.randomUUID();
     private final UUID accountId = UUID.randomUUID();
@@ -61,15 +61,15 @@ class SelectionChainTest {
         UUID otherUserId = UUID.randomUUID();
 
         AccountPort accountPort = mock(AccountPort.class);
-        StrategyPort strategyPort = mock(StrategyPort.class);
+        StrategyStore strategyStore = mock(StrategyStore.class);
         Account account = mock(Account.class);
         Strategy strategy = mock(Strategy.class);
         when(account.userId()).thenReturn(otherUserId);
         when(accountPort.findByIdOrThrow(accountId)).thenReturn(account);
-        when(strategyPort.findByIdOrThrow(strategyId)).thenReturn(strategy);
+        when(strategyStore.findByIdOrThrow(strategyId)).thenReturn(strategy);
 
         assertThatThrownBy(() ->
-                SelectionChain.resolveAndValidate(accountPort, strategyPort, accountId, strategyId, userId))
+                SelectionChain.resolveAndValidate(accountPort, strategyStore, accountId, strategyId, userId))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessageContaining("계좌가 해당 사용자에 속하지 않습니다");
     }
@@ -80,10 +80,10 @@ class SelectionChainTest {
         Account account = account();
         Strategy strategy = strategy();
         when(accountPort.findByIdOrThrow(accountId)).thenReturn(account);
-        when(strategyPort.findByIdOrThrow(strategyId)).thenReturn(strategy);
+        when(strategyStore.findByIdOrThrow(strategyId)).thenReturn(strategy);
 
         SelectionChain.Selection selection = SelectionChain.resolveAndValidate(
-                accountPort, strategyPort, accountId, strategyId, userId);
+                accountPort, strategyStore, accountId, strategyId, userId);
 
         assertThat(selection.account()).isEqualTo(account);
         assertThat(selection.strategy()).isEqualTo(strategy);
@@ -96,10 +96,10 @@ class SelectionChainTest {
         // strategy가 다른 계좌에 속함
         Strategy strategy = aStrategy().id(strategyId).build();
         when(accountPort.findByIdOrThrow(accountId)).thenReturn(account);
-        when(strategyPort.findByIdOrThrow(strategyId)).thenReturn(strategy);
+        when(strategyStore.findByIdOrThrow(strategyId)).thenReturn(strategy);
 
         assertThatThrownBy(() -> SelectionChain.resolveAndValidate(
-                accountPort, strategyPort, accountId, strategyId, userId))
+                accountPort, strategyStore, accountId, strategyId, userId))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessageContaining("전략이 해당 계좌에 속하지 않습니다");
     }

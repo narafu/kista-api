@@ -40,14 +40,14 @@ class TradingOrderExecutor {
     private final OrderStore orderStore;
     private final BuyOrderPriceCapper buyOrderPriceCapper;
     private final CycleOrderStrategies cycleOrderStrategies;
-    private final StrategyLedgerBudget ledgerBudget;            // 재캡이 BUY 총액을 늘릴 때만 사이클 원장 잔여 조회
-    private final AccountBudgetLock accountBudgetLock;          // 계좌별 재캡 예산 산정 직렬화 — 후보 계획 승인+저장과 같은 락
-    private final OrderSubmitter orderSubmitter;                // 건별 선점 → 접수 → PLACED/FAILED 기록
-    private final OrderSubmissionReconciler reconciler;         // 접수 전 잔류 SUBMITTING 대사(Toss 멱등 재요청·알림)
-    private final ApplicationEventPublisher eventPublisher;     // 잔고 부족 거절 사용자 알림(InsufficientBalanceEvent)
-    private final DcaExecutionRecorder dcaRecorder;             // 회차 판정 전략(DCA)은 알림 대신 회차 skip 기록
-    private final MarketCalendarPort marketCalendarPort;       // 거래일의 실제 마감 시각
-    private final Clock clock;                                 // 주문별 접수 마감 확인
+    private final StrategyLedgerBudget ledgerBudget;        // 재캡이 BUY 총액을 늘릴 때만 사이클 원장 잔여 조회
+    private final AccountBudgetLock accountBudgetLock;      // 계좌별 재캡 예산 산정 직렬화 — 후보 계획 승인+저장과 같은 락
+    private final OrderSubmitter orderSubmitter;            // 건별 선점 → 접수 → PLACED/FAILED 기록
+    private final OrderSubmissionReconciler reconciler;     // 접수 전 잔류 SUBMITTING 대사(Toss 멱등 재요청·알림)
+    private final ApplicationEventPublisher eventPublisher; // 잔고 부족 거절 사용자 알림(InsufficientBalanceEvent)
+    private final DcaExecutionRecorder dcaRecorder;         // 회차 판정 전략(DCA)은 알림 대신 회차 skip 기록
+    private final MarketCalendarPort marketCalendarPort;    // 거래일의 실제 마감 시각
+    private final Clock clock;                              // 주문별 접수 마감 확인
 
     // AT_OPEN PLANNED 주문 접수 — 개장 스케쥴러 선접수용
     // BUY cap 보정을 AT_OPEN 스코프(BuyOrderPriceCapper.capIfNeeded(mode, atOpen=true, ...))로 적용한 뒤

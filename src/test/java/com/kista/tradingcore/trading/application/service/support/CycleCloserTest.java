@@ -4,7 +4,7 @@ import com.kista.tradingcore.matching.domain.model.AccountBalance;
 import com.kista.tradingcore.trading.domain.model.Strategy;
 import com.kista.tradingcore.trading.domain.model.StrategyCycle;
 import com.kista.tradingcore.trading.adapter.out.persistence.StrategyCycleStore;
-import com.kista.tradingcore.trading.application.port.output.StrategyPort;
+import com.kista.tradingcore.trading.adapter.out.persistence.StrategyStore;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -31,7 +31,7 @@ class CycleCloserTest {
     @Mock
     private StrategyCycleStore strategyCycleStore;
     @Mock
-    private StrategyPort strategyPort;
+    private StrategyStore strategyStore;
 
     private final UUID strategyId = UUID.randomUUID();
     private final UUID cycleId = UUID.randomUUID();
@@ -60,13 +60,13 @@ class CycleCloserTest {
         Strategy pausedStrategy = strategy.withStatus(StrategyStatus.PAUSED);
 
         CycleCloser.CycleEndResult result = CycleCloser.closeIfExhausted(
-                strategyCycleStore, strategyPort, strategy, cycle, balance, tradeDate);
+                strategyCycleStore, strategyStore, strategy, cycle, balance, tradeDate);
 
         // 사이클 종료 기록 — 종료금액=deposit, 종료일자=tradeDate
         verify(strategyCycleStore).markEnded(cycle.id(), balance.deposit(), tradeDate);
         // 조건부 pause — 전체 save는 동시 보관(ARCHIVED)을 덮어쓸 수 있다
-        verify(strategyPort).updateStatusUnlessArchived(strategyId, StrategyStatus.PAUSED);
-        verify(strategyPort, never()).save(any());
+        verify(strategyStore).updateStatusUnlessArchived(strategyId, StrategyStatus.PAUSED);
+        verify(strategyStore, never()).save(any());
         assertThat(result.strategy()).isEqualTo(pausedStrategy);
         assertThat(result.ended()).isTrue();
         assertThat(result.endDate()).isEqualTo(tradeDate);
@@ -81,9 +81,9 @@ class CycleCloserTest {
         LocalDate tradeDate = LocalDate.of(2026, 7, 17);
 
         CycleCloser.CycleEndResult result = CycleCloser.closeIfExhausted(
-                strategyCycleStore, strategyPort, strategy, cycle, balance, tradeDate);
+                strategyCycleStore, strategyStore, strategy, cycle, balance, tradeDate);
 
-        verifyNoInteractions(strategyCycleStore, strategyPort);
+        verifyNoInteractions(strategyCycleStore, strategyStore);
         assertThat(result.strategy()).isEqualTo(strategy);
         assertThat(result.ended()).isFalse();
         assertThat(result.endDate()).isNull();
@@ -98,7 +98,7 @@ class CycleCloserTest {
         LocalDate tradeDate = LocalDate.of(2026, 7, 17);
 
         CycleCloser.CycleEndResult result = CycleCloser.closeIfExhausted(
-                strategyCycleStore, strategyPort, strategy, cycle, balance, tradeDate);
+                strategyCycleStore, strategyStore, strategy, cycle, balance, tradeDate);
 
         assertThat(result.ended()).isTrue();
         verify(strategyCycleStore).markEnded(cycle.id(), balance.deposit(), tradeDate);

@@ -24,7 +24,7 @@
 
 ### 테스트 DB
 docker-compose 로컬 PostgreSQL(`localhost:5432/kistadb_test`)에 직접 연결한다(Testcontainers 아님, `docker compose up -d postgres` 선행). `integration` 태스크(`*IT`, 행을 커밋하고 teardown으로 지움)는 `kistadb_it` 별도 DB — 최초 1회 `docker exec <postgres> psql -U kista -d kistadb -c "CREATE DATABASE kistadb_it OWNER kista;"`. 실제 증권사 API 통합 테스트(`*LiveIT`)는 실전계좌로 돈다. persistence 테스트는 모두 `DataJpaTestBase`를 상속한다(Flyway는 `KistaFlywayConfig`가 `kista.flyway.migrations` 순서로 migrate).
-- `*JpaRepository`는 package-private이라 FK 선행 행은 `@Autowired JdbcTemplate`으로 삽입하고 `@Transactional` 롤백을 쓴다. `users`는 root `public`이라 api 테스트에서만, tradingcore 테스트는 `accounts`부터 삽입한다(`accounts.user_id`에 FK 없음). 순서는 `OrderPersistenceAdapterDbTest`·`UserSettingsPersistenceAdapterIT` 참고
+- `*JpaRepository`는 package-private이라 FK 선행 행은 `@Autowired JdbcTemplate`으로 삽입하고 `@Transactional` 롤백을 쓴다. `users`는 root `public`이라 api 테스트에서만, tradingcore 테스트는 `accounts`부터 삽입한다(`accounts.user_id`에 FK 없음). 순서는 `OrderStoreDbTest`·`UserSettingsPersistenceAdapterIT` 참고
 
 ### JPA·record
 - UUID PK 엔티티를 저장할 때 도메인 모델 `id`는 반드시 `null`(non-null이면 `merge()` → `StaleObjectStateException`)

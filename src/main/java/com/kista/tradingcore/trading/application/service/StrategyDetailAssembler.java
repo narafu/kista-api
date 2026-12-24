@@ -2,9 +2,9 @@ package com.kista.tradingcore.trading.application.service;
 
 import com.kista.shared.kernel.Currency;
 import com.kista.shared.kernel.StrategyType;
-import com.kista.tradingcore.trading.application.port.output.CyclePositionPort;
+import com.kista.tradingcore.trading.adapter.out.persistence.CyclePositionStore;
 import com.kista.tradingcore.trading.adapter.out.persistence.StrategyCycleStore;
-import com.kista.tradingcore.trading.application.port.output.StrategyVersionPort;
+import com.kista.tradingcore.trading.adapter.out.persistence.StrategyStore;
 import com.kista.tradingcore.trading.application.service.kind.DetailRequest;
 import com.kista.tradingcore.trading.application.service.kind.StrategyKinds;
 import com.kista.tradingcore.trading.domain.model.CyclePosition;
@@ -30,9 +30,9 @@ import java.util.stream.Collectors;
 @RequiredArgsConstructor
 class StrategyDetailAssembler {
 
-    private final StrategyVersionPort strategyVersionPort;
+    private final StrategyStore strategyStore;
     private final StrategyCycleStore strategyCycleStore;
-    private final CyclePositionPort cyclePositionPort;
+    private final CyclePositionStore cyclePositionStore;
     private final StrategyKinds kinds; // 종류별 상세 조회
 
     // 단건도 배치 경로를 탄다 — 목록과 상세의 값이 갈리지 않는다
@@ -45,9 +45,9 @@ class StrategyDetailAssembler {
         if (strategies.isEmpty()) return List.of();
         List<UUID> strategyIds = strategies.stream().map(Strategy::id).toList();
         Map<UUID, StrategyCycle> latestCycles = strategyCycleStore.findLatestByStrategyIds(strategyIds);
-        Map<UUID, CyclePosition> latestPositions = cyclePositionPort.findLatestByCycleIds(
+        Map<UUID, CyclePosition> latestPositions = cyclePositionStore.findLatestByCycleIds(
                 latestCycles.values().stream().map(StrategyCycle::id).toList());
-        Map<UUID, StrategyVersion> activeVersions = strategyVersionPort.findActiveByStrategyIds(strategyIds);
+        Map<UUID, StrategyVersion> activeVersions = strategyStore.findActiveVersions(strategyIds);
 
         List<DetailRequest> requests = strategies.stream().map(strategy -> {
             StrategyCycle latestCycle = latestCycles.get(strategy.id());

@@ -40,7 +40,7 @@ class LedgerUniqueConstraintIT extends DataJpaTestBase {
     @Autowired JdbcTemplate jdbc;
     @Autowired TestEntityManager em;
     @Autowired OrderStore orderAdapter;
-    @Autowired StrategyCycleStore cycleAdapter;
+    @Autowired StrategyCycleStore strategyCycleStore;
 
     UUID accountId;
     UUID strategyId;
@@ -153,7 +153,7 @@ class LedgerUniqueConstraintIT extends DataJpaTestBase {
 
     @Test
     void 열린_사이클이_있는_전략에_두번째_열린_사이클_저장은_실패한다() {
-        cycleAdapter.save(openCycle());
+        strategyCycleStore.save(openCycle());
 
         assertThatThrownBy(() -> em.flush()).hasMessageContaining("uq_strategy_cycle_open");
     }
@@ -161,8 +161,8 @@ class LedgerUniqueConstraintIT extends DataJpaTestBase {
     @Test
     void 사이클을_종료하고_새_사이클을_여는_회전은_한_트랜잭션에서_통과한다() {
         // VR 롤오버·재설정(CycleSnapshotCreator.rolloverVrCycle) — 종료 UPDATE가 새 사이클 INSERT보다 먼저 나가야 한다
-        cycleAdapter.markEnded(cycleId, new BigDecimal("1100.00"), TRADE_DATE);
-        cycleAdapter.save(openCycle());
+        strategyCycleStore.markEnded(cycleId, new BigDecimal("1100.00"), TRADE_DATE);
+        strategyCycleStore.save(openCycle());
 
         assertThatCode(() -> em.flush()).doesNotThrowAnyException();
         assertThat(jdbc.queryForObject("SELECT count(*) FROM trading.strategy_cycle WHERE strategy_id = ? AND end_date IS NULL", Integer.class, strategyId))

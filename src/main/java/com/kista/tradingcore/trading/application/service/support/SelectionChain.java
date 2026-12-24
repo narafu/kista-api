@@ -4,7 +4,7 @@ import com.kista.tradingcore.account.domain.model.Account;
 import com.kista.tradingcore.trading.domain.model.Order;
 import com.kista.tradingcore.trading.domain.model.Strategy;
 import com.kista.tradingcore.account.application.port.output.AccountPort;
-import com.kista.tradingcore.trading.application.port.output.StrategyPort;
+import com.kista.tradingcore.trading.adapter.out.persistence.StrategyStore;
 
 import java.util.UUID;
 
@@ -17,10 +17,10 @@ public final class SelectionChain {
 
     public record Selection(Account account, Strategy strategy) {}
 
-    public static Selection resolveAndValidate(AccountPort accountPort, StrategyPort strategyPort,
+    public static Selection resolveAndValidate(AccountPort accountPort, StrategyStore strategyStore,
                                                 UUID accountId, UUID strategyId, UUID userId) {
         Account account = accountPort.findByIdOrThrow(accountId);
-        Strategy strategy = strategyPort.findByIdOrThrow(strategyId);
+        Strategy strategy = strategyStore.findByIdOrThrow(strategyId);
         validate(userId, account, strategy);
         return new Selection(account, strategy);
     }

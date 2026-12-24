@@ -32,11 +32,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 // 버전을 두 번 올린 전략(v1 -> v2 -> v3)에서 "현재 버전"은 최대 version_no이고, 옛 사이클은 자기 버전의 설정을 읽는다
 // 버전 올리기는 CycleSnapshotCreator·DcaConfigService와 같은 순서(nextVersionNo -> save)를 bump()에 모았다
 @Import({
-        StrategyVersionPersistenceAdapter.class,
-        StrategyCycleStore.class,
-        StrategyInfiniteDetailPersistenceAdapter.class,
-        StrategyVrDetailPersistenceAdapter.class,
-        StrategyDcaDetailPersistenceAdapter.class
+        StrategyStore.class,
+        StrategyCycleStore.class
 })
 @Execution(ExecutionMode.SAME_THREAD)
 class StrategyVersionBumpDbTest extends DataJpaTestBase {
@@ -45,11 +42,8 @@ class StrategyVersionBumpDbTest extends DataJpaTestBase {
 
     @Autowired JdbcTemplate jdbc;
     @Autowired EntityManager em;
-    @Autowired StrategyVersionPersistenceAdapter versionAdapter;
-    @Autowired StrategyCycleStore cycleAdapter;
-    @Autowired StrategyInfiniteDetailPersistenceAdapter infiniteAdapter;
-    @Autowired StrategyVrDetailPersistenceAdapter vrAdapter;
-    @Autowired StrategyDcaDetailPersistenceAdapter dcaAdapter;
+    @Autowired StrategyStore strategyStore;
+    @Autowired StrategyCycleStore strategyCycleStore;
     @Autowired StrategyDcaRuleJpaRepository dcaRuleRepository;
 
     private UUID insertStrategy(String type, String ticker) {
@@ -64,8 +58,8 @@ class StrategyVersionBumpDbTest extends DataJpaTestBase {
 
     // 버전 올리기 — 서비스와 같은 순서
     private UUID bump(UUID strategyId) {
-        int next = versionAdapter.nextVersionNo(strategyId);
-        UUID id = versionAdapter.save(new StrategyVersion(null, strategyId, next, null)).id();
+        int next = strategyStore.nextVersionNo(strategyId);
+        UUID id = strategyStore.saveVersion(new StrategyVersion(null, strategyId, next, null)).id();
         em.flush();
         em.clear();
         return id;
@@ -84,7 +78,7 @@ class StrategyVersionBumpDbTest extends DataJpaTestBase {
 
     private Bumped bumpTwice(String type, String ticker) {
         UUID strategyId = insertStrategy(type, ticker);
-        UUID v1 = versionAdapter.save(new StrategyVersion(null, strategyId, 1, null)).id();
+        UUID v1 = strategyStore.saveVersion(new StrategyVersion(null, strategyId, 1, null)).id();
         em.flush();
         em.clear();
         UUID v2 = bump(strategyId);
@@ -95,14 +89,14 @@ class StrategyVersionBumpDbTest extends DataJpaTestBase {
     }
 
     private void assertCurrentVersionIsHighest(Bumped b) {
-        StrategyVersion current = versionAdapter.findActiveByStrategyId(b.strategyId()).orElseThrow();
+        StrategyVersion current = strategyStore.findActiveVersion(b.strategyId()).orElseThrow();
         assertThat(current.id()).isEqualTo(b.v3());
         assertThat(current.versionNo()).isEqualTo(3);
-        assertThat(versionAdapter.findActiveByStrategyIds(List.of(b.strategyId())).get(b.strategyId()).id()).isEqualTo(b.v3());
-        assertThat(versionAdapter.nextVersionNo(b.strategyId())).isEqualTo(4); // 옛 버전 번호도 계속 센다
+        assertThat(strategyStore.findActiveVersions(List.of(b.strategyId())).get(b.strategyId()).id()).isEqualTo(b.v3());
+        assertThat(strategyStore.nextVersionNo(b.strategyId())).isEqualTo(4); // 옛 버전 번호도 계속 센다
         // 사이클은 자기 버전을 계속 가리킨다
-        StrategyCycle oldCycle = cycleAdapter.findFirstByStrategyId(b.strategyId()).orElseThrow();
-        StrategyCycle newCycle = cycleAdapter.findLatestByStrategyId(b.strategyId()).orElseThrow();
+        StrategyCycle oldCycle = strategyCycleStore.findFirstByStrategyId(b.strategyId()).orElseThrow();
+        StrategyCycle newCycle = strategyCycleStore.findLatestByStrategyId(b.strategyId()).orElseThrow();
         assertThat(oldCycle.strategyVersionId()).isEqualTo(b.v1());
         assertThat(newCycle.strategyVersionId()).isEqualTo(b.v3());
     }
@@ -116,10 +110,10 @@ class StrategyVersionBumpDbTest extends DataJpaTestBase {
         insertInfinite(b.v3(), 40, T0);
 
         assertCurrentVersionIsHighest(b);
-        assertThat(infiniteAdapter.findActiveByStrategyId(b.strategyId())).get()
+        assertThat(strategyStore.findActiveInfiniteDetail(b.strategyId())).get()
                 .extracting(StrategyInfiniteDetail::divisionCount).isEqualTo(40);
-        UUID oldVersionId = cycleAdapter.findFirstByStrategyId(b.strategyId()).orElseThrow().strategyVersionId();
-        assertThat(infiniteAdapter.findByStrategyVersionId(oldVersionId)).get()
+        UUID oldVersionId = strategyCycleStore.findFirstByStrategyId(b.strategyId()).orElseThrow().strategyVersionId();
+        assertThat(strategyStore.findInfiniteDetail(oldVersionId)).get()
                 .extracting(StrategyInfiniteDetail::divisionCount).isEqualTo(20);
     }
 
@@ -136,10 +130,10 @@ class StrategyVersionBumpDbTest extends DataJpaTestBase {
         insertVr(b.v3(), 4, T0);
 
         assertCurrentVersionIsHighest(b);
-        assertThat(vrAdapter.findActiveByStrategyId(b.strategyId())).get()
+        assertThat(strategyStore.findActiveVrDetail(b.strategyId())).get()
                 .satisfies(d -> assertThat(d.intervalWeeks()).isEqualTo(4));
-        UUID oldVersionId = cycleAdapter.findFirstByStrategyId(b.strategyId()).orElseThrow().strategyVersionId();
-        assertThat(vrAdapter.findByStrategyVersionId(oldVersionId)).get()
+        UUID oldVersionId = strategyCycleStore.findFirstByStrategyId(b.strategyId()).orElseThrow().strategyVersionId();
+        assertThat(strategyStore.findVrDetail(oldVersionId)).get()
                 .satisfies(d -> assertThat(d.intervalWeeks()).isEqualTo(2));
     }
 
@@ -155,18 +149,18 @@ class StrategyVersionBumpDbTest extends DataJpaTestBase {
         Bumped b = bumpTwice("DCA", "UPRO");
         String k1 = "11111111-1111-1111-1111-111111111111";
         String k2 = "22222222-2222-2222-2222-222222222222";
-        dcaAdapter.save(b.v1(), new DcaStrategyConfig(List.of(buy(k1))));
-        dcaAdapter.save(b.v2(), new DcaStrategyConfig(List.of(buy(k1), buy(k2))));
+        strategyStore.saveDcaConfig(b.v1(), new DcaStrategyConfig(List.of(buy(k1))));
+        strategyStore.saveDcaConfig(b.v2(), new DcaStrategyConfig(List.of(buy(k1), buy(k2))));
         DcaStrategyConfig latest = new DcaStrategyConfig(List.of(buy(k2)));
-        dcaAdapter.save(b.v3(), latest);
+        strategyStore.saveDcaConfig(b.v3(), latest);
         em.flush();
         em.clear();
 
         assertCurrentVersionIsHighest(b);
-        assertThat(dcaAdapter.findActiveByStrategyId(b.strategyId())).contains(latest);
-        assertThat(dcaAdapter.findActiveByStrategyIds(List.of(b.strategyId()))).containsEntry(b.strategyId(), latest);
+        assertThat(strategyStore.findActiveDcaConfig(b.strategyId())).contains(latest);
+        assertThat(strategyStore.findActiveDcaConfigs(List.of(b.strategyId()))).containsEntry(b.strategyId(), latest);
         // DCA 어댑터에는 버전 id로 읽는 메서드가 없다 — 옛 버전 규칙이 지워지지 않았는지는 규칙 테이블로 확인한다
-        UUID oldVersionId = cycleAdapter.findFirstByStrategyId(b.strategyId()).orElseThrow().strategyVersionId();
+        UUID oldVersionId = strategyCycleStore.findFirstByStrategyId(b.strategyId()).orElseThrow().strategyVersionId();
         assertThat(dcaRuleRepository.findByStrategyVersionIdInOrderBySortOrderAsc(List.of(oldVersionId)))
                 .extracting(StrategyDcaRuleEntity::getRuleKey).containsExactly(k1);
     }

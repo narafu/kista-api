@@ -3,9 +3,9 @@ package com.kista.tradingcore.trading.application.service.support;
 import com.kista.shared.kernel.Broker;
 import com.kista.tradingcore.broker.application.port.output.MarginPort;
 import com.kista.tradingcore.broker.domain.model.BrokerAccountRef;
-import com.kista.tradingcore.trading.application.port.output.CyclePositionPort;
+import com.kista.tradingcore.trading.adapter.out.persistence.CyclePositionStore;
 import com.kista.tradingcore.trading.adapter.out.persistence.StrategyCycleStore;
-import com.kista.tradingcore.trading.application.port.output.StrategyPort;
+import com.kista.tradingcore.trading.adapter.out.persistence.StrategyStore;
 import com.kista.tradingcore.trading.domain.model.CyclePosition;
 import com.kista.tradingcore.trading.domain.model.Strategy;
 import com.kista.tradingcore.trading.domain.model.StrategyCycle;
@@ -25,9 +25,9 @@ import java.util.UUID;
 @RequiredArgsConstructor
 public class UnassignedCashCalculator {
 
-    private final StrategyPort strategyPort;
+    private final StrategyStore strategyStore;
     private final StrategyCycleStore strategyCycleStore;
-    private final CyclePositionPort cyclePositionPort;
+    private final CyclePositionStore cyclePositionStore;
     private final MarginPort marginPort;
 
     // MOCK은 잔고가 고정값이라 무의미
@@ -54,7 +54,7 @@ public class UnassignedCashCalculator {
     }
 
     public List<SeedHolder> seedHolders(UUID accountId) {
-        List<Strategy> holding = strategyPort.findByAccountId(accountId).stream()
+        List<Strategy> holding = strategyStore.findByAccountId(accountId).stream()
                 .filter(s -> !s.isArchived()) // 보관 전략의 잔여 예수금은 시드를 점유하지 않는다
                 .toList();
         return withLatest(holding);
@@ -67,7 +67,7 @@ public class UnassignedCashCalculator {
         Map<UUID, StrategyCycle> cycleByStrategyId =
                 strategyCycleStore.findLatestByStrategyIds(strategies.stream().map(Strategy::id).toList());
         Map<UUID, CyclePosition> positionByCycleId = cycleByStrategyId.isEmpty() ? Map.of()
-                : cyclePositionPort.findLatestByCycleIds(cycleByStrategyId.values().stream().map(StrategyCycle::id).toList());
+                : cyclePositionStore.findLatestByCycleIds(cycleByStrategyId.values().stream().map(StrategyCycle::id).toList());
         return strategies.stream()
                 .map(s -> {
                     StrategyCycle cycle = cycleByStrategyId.get(s.id());

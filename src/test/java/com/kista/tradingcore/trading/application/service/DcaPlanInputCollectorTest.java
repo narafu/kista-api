@@ -29,7 +29,7 @@ import com.kista.tradingcore.support.TradingFixtures;
 import com.kista.tradingcore.trading.adapter.out.persistence.DcaExecutionStore;
 import com.kista.tradingcore.trading.application.port.output.FearGreedIndexPort;
 import com.kista.tradingcore.trading.adapter.out.persistence.OrderStore;
-import com.kista.tradingcore.trading.application.port.output.StrategyDcaDetailPort;
+import com.kista.tradingcore.trading.adapter.out.persistence.StrategyStore;
 import com.kista.tradingcore.trading.domain.model.BatchContext;
 import com.kista.tradingcore.trading.domain.model.DcaExecution;
 import com.kista.tradingcore.trading.domain.model.Order;
@@ -76,14 +76,14 @@ class DcaPlanInputCollectorTest {
     MarketDataClient marketData = mock(MarketDataClient.class);
     FearGreedIndexPort fearGreedPort = mock(FearGreedIndexPort.class);
     OrderStore orderStore = mock(OrderStore.class);
-    StrategyDcaDetailPort dcaDetailPort = mock(StrategyDcaDetailPort.class);
+    StrategyStore strategyStore = mock(StrategyStore.class);
     DcaExecutionStore executionStore = mock(DcaExecutionStore.class);
     com.kista.tradingcore.trading.adapter.out.persistence.TradingBatchRunStore batchRunStore =
             mock(com.kista.tradingcore.trading.adapter.out.persistence.TradingBatchRunStore.class); // isReported 기본 false
     // BUY 가용(remaining)만 stub하고 취소 SELL 판정은 실제 로직을 태운다
     StrategyLedgerBudget ledgerBudget = spy(new StrategyLedgerBudget(null, orderStore, batchRunStore, null));
     DcaPlanInputCollector collector = new DcaPlanInputCollector(calendar, marketData, fearGreedPort, orderStore,
-            dcaDetailPort, executionStore, ledgerBudget);
+            strategyStore, executionStore, ledgerBudget);
     DcaCycleOrderStrategy kernel = new DcaCycleOrderStrategy();
     DcaCollected collected; // 직전 plan() 호출의 수집 결과 — 복구 대상 단언용
 
@@ -647,7 +647,7 @@ class DcaPlanInputCollectorTest {
     }
 
     private void config(DcaRule... rules) {
-        when(dcaDetailPort.findActiveByStrategyId(ctx.strategy().id())).thenReturn(Optional.of(TradingFixtures.dcaConfig(rules)));
+        when(strategyStore.findActiveDcaConfig(ctx.strategy().id())).thenReturn(Optional.of(TradingFixtures.dcaConfig(rules)));
     }
 
     private void dca(OrderDirection dir, OrderType type) {

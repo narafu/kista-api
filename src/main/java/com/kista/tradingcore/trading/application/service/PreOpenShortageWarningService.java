@@ -2,7 +2,7 @@ package com.kista.tradingcore.trading.application.service;
 
 import com.kista.tradingcore.trading.application.event.PreOpenShortageWarningEvent;
 import com.kista.tradingcore.trading.application.event.PreOpenShortageWarningEvent.Line;
-import com.kista.tradingcore.trading.application.port.output.StrategyPort;
+import com.kista.tradingcore.trading.adapter.out.persistence.StrategyStore;
 import com.kista.tradingcore.trading.application.port.output.TradingUserProfilePort;
 import com.kista.tradingcore.trading.domain.model.NextOrdersPreview;
 import com.kista.tradingcore.trading.domain.model.OrderPreviewWarning;
@@ -39,15 +39,15 @@ class PreOpenShortageWarningService {
     // 계좌 주문가능 USD는 계좌 단위 값이라 계좌 안 전략 카드마다 같은 문장이 붙는다 — 알림에선 계좌 줄 하나로 합친다
     private static final Set<Code> ACCOUNT_WIDE_CODES = EnumSet.of(Code.ACCOUNT_CASH_SHORTFALL, Code.ACCOUNT_CASH_PARTIAL);
 
-    private final StrategyPort strategyPort;
+    private final StrategyStore strategyStore;
     private final TradingUserProfilePort userProfilePort; // 활성 사용자 id — 개장 배치와 같은 대상 필터
-    private final TradingPreviewService previewService;  // 계좌 소유자 기준 일괄 미리보기 — 화면과 같은 판정
+    private final TradingPreviewService previewService;   // 계좌 소유자 기준 일괄 미리보기 — 화면과 같은 판정
     private final ApplicationEventPublisher eventPublisher;
 
     // 반환: 경고를 보낸 계좌 수. 한 계좌 실패가 다른 계좌 점검을 막지 않도록 계좌마다 따로 잡는다
     int warn(LocalDate tradeDate) {
         // 개장 배치와 같은 대상 — 활성 사용자의 ACTIVE 전략(정지 전략 카드는 미리보기에 보여도 주문이 나가지 않아 제외)
-        List<Strategy> active = strategyPort.findAllActive(userProfilePort.findActiveUserIds());
+        List<Strategy> active = strategyStore.findAllActive(userProfilePort.findActiveUserIds());
         Map<UUID, List<Strategy>> byAccount = active.stream()
                 .collect(Collectors.groupingBy(Strategy::accountId, LinkedHashMap::new, Collectors.toList()));
         int warned = 0;

@@ -5,7 +5,7 @@ import com.kista.tradingcore.trading.domain.model.StrategyCycleVrDetail;
 import com.kista.tradingcore.matching.domain.model.StrategyVrDetail;
 import com.kista.tradingcore.trading.domain.model.VrSummary;
 import com.kista.tradingcore.trading.adapter.out.persistence.StrategyCycleStore;
-import com.kista.tradingcore.trading.application.port.output.StrategyVrDetailPort;
+import com.kista.tradingcore.trading.adapter.out.persistence.StrategyStore;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -28,7 +28,7 @@ import static org.mockito.Mockito.when;
 @DisplayName("VrStrategyDetailService 단위 테스트")
 class VrStrategyDetailServiceTest {
 
-    @Mock StrategyVrDetailPort strategyVrDetailPort;
+    @Mock StrategyStore strategyStore;
     @Mock StrategyCycleStore strategyCycleStore;
     @Mock MarketCalendarPort marketCalendarPort; // 미스텁이면 모든 날 false → 탐색 실패라 due일 그대로
 
@@ -38,7 +38,7 @@ class VrStrategyDetailServiceTest {
     @DisplayName("saveVersionDetail() recurringAmount null이면 0으로 정규화한다 — 램프 8필드는 호출측 정규화값을 그대로 저장")
     void saveVersionDetail_normalizesNullRecurringAmount() {
         UUID versionId = UUID.randomUUID();
-        when(strategyVrDetailPort.save(any())).thenAnswer(inv -> inv.getArgument(0));
+        when(strategyStore.saveVrDetail(any())).thenAnswer(inv -> inv.getArgument(0));
 
         StrategyVrDetail result = vrStrategyDetailService.saveVersionDetail(
                 versionId, 4, new BigDecimal("15.00"), null,
@@ -50,7 +50,7 @@ class VrStrategyDetailServiceTest {
         assertThat(result.gMax()).isEqualTo(10);
         assertThat(result.initialPoolLimitRate()).isEqualByComparingTo("0.75");
         assertThat(result.poolLimitFloor()).isEqualByComparingTo("0.75");
-        verify(strategyVrDetailPort).save(any(StrategyVrDetail.class));
+        verify(strategyStore).saveVrDetail(any(StrategyVrDetail.class));
     }
 
     @Test

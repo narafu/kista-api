@@ -88,7 +88,7 @@ public class VrStrategy {
 
     // 첫 포지션 bootstrap — 잔여 예산(remainingBudget)을 오늘의 캡 가격으로 LOC 매수
     // 호출측(needsBootstrap)이 이미 진입 조건을 보장하므로 여기서는 referencePrice 유효성·잔여예산만 확인한다
-    // poolUsed는 실제 체결 금액 기준(orderPort.sumFilledBuyAmountByCycleId)이라 하루 주문이 부분/전액 체결되든
+    // poolUsed는 실제 체결 금액 기준(OrderStore.sumFilledBuyAmountByCycleId)이라 하루 주문이 부분/전액 체결되든
     // 미체결이든 다음날 자동으로 정확한 잔여예산이 재계산된다 — 별도 "며칠째"인지 추적 불필요
     private List<PlannedOrder> buildBootstrapBuyOrders(VrPosition position, StrategyTicker ticker,
                                                  BigDecimal referencePrice, LocalDate tradeDate) {

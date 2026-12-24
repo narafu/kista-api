@@ -8,9 +8,9 @@ import com.kista.tradingcore.trading.domain.model.StrategyCycle;
 import com.kista.tradingcore.trading.domain.model.StrategyCycleVrDetail;
 import com.kista.tradingcore.trading.domain.model.StrategyVersion;
 import com.kista.tradingcore.matching.domain.model.StrategyVrDetail;
-import com.kista.tradingcore.trading.application.port.output.CyclePositionPort;
+import com.kista.tradingcore.trading.adapter.out.persistence.CyclePositionStore;
 import com.kista.tradingcore.trading.adapter.out.persistence.StrategyCycleStore;
-import com.kista.tradingcore.trading.application.port.output.StrategyVersionPort;
+import com.kista.tradingcore.trading.adapter.out.persistence.StrategyStore;
 import com.kista.tradingcore.trading.domain.creation.VrRampParams;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -31,17 +31,17 @@ import java.util.UUID;
 class CycleSnapshotCreator {
 
     private final StrategyCycleStore strategyCycleStore;
-    private final CyclePositionPort cyclePositionPort;
-    private final StrategyVersionPort strategyVersionPort; // VR 재설정 시 버전 교체
-    private final VrStrategyDetailService vrStrategyDetailService;  // VR 재설정 시 새 버전 상세 저장
-    private final Clock clock; // 현재 시각 기준 — 테스트에서 Clock.fixed 주입
+    private final CyclePositionStore cyclePositionStore;
+    private final StrategyStore strategyStore;                     // VR 재설정 시 버전 교체
+    private final VrStrategyDetailService vrStrategyDetailService; // VR 재설정 시 새 버전 상세 저장
+    private final Clock clock;                                     // 현재 시각 기준 — 테스트에서 Clock.fixed 주입
 
     // 새 StrategyCycle + 시작 스냅샷을 하나의 트랜잭션으로 저장 — 중간 실패 시 고아 사이클 방지
     @Transactional
     StrategyCycle createCycleAndSnapshot(UUID strategyId, UUID versionId, BigDecimal seed, BigDecimal price) {
         // 보유 0으로 여는 사이클이라 개장 평가 = 시드
         StrategyCycle newCycle = strategyCycleStore.save(StrategyCycle.start(strategyId, versionId, seed, seed, LocalDate.now(clock)));
-        cyclePositionPort.save(CyclePosition.cycleStartSnapshot(newCycle.id(), seed, price));
+        cyclePositionStore.save(CyclePosition.cycleStartSnapshot(newCycle.id(), seed, price));
         return newCycle;
     }
 
@@ -67,7 +67,7 @@ class CycleSnapshotCreator {
         StrategyCycle newCycle = strategyCycleStore.save(
                 StrategyCycle.start(start.strategyId(), start.strategyVersionId(), startAmount, startAmount, start.startDate())); // 개장 평가 = 시작 금액(종가 평가)
         // holdings 승계 스냅샷: 이전 사이클 보유량·평단가·예수금·종가 그대로 기록
-        cyclePositionPort.save(CyclePosition.tradeSnapshot(newCycle.id(), start.postBalance(), start.closingPrice()));
+        cyclePositionStore.save(CyclePosition.tradeSnapshot(newCycle.id(), start.postBalance(), start.closingPrice()));
         // VR 사이클 상세 저장 — V′·gradient·poolLimitRate·램프 주수 스냅샷
         strategyCycleStore.saveVrDetail(new StrategyCycleVrDetail(newCycle.id(), start.newValue(), start.gradient(), start.poolLimitRate(),
                 start.rampWeeks()));
@@ -105,9 +105,9 @@ class CycleSnapshotCreator {
     // 다음 version_no로 새 버전 + VR 버전 상세 발급(현재 버전은 최대 version_no, 옛 버전은 이력으로 남김) (두 재설정 경로 공용)
     private StrategyVrDetail issueNewVersion(VrReconfiguration r) {
         UUID strategyId = r.strategyId();
-        int nextVersionNo = strategyVersionPort.nextVersionNo(strategyId);
+        int nextVersionNo = strategyStore.nextVersionNo(strategyId);
         // 새 버전 발급 — version_no 최대가 현재 버전이 된다 (버전 이력은 계속 누적)
-        StrategyVersion newVersion = strategyVersionPort.save(
+        StrategyVersion newVersion = strategyStore.saveVersion(
                 new StrategyVersion(null, strategyId, nextVersionNo, null));
         // 새 램프 파라미터로 VR 버전 상세 저장
         return vrStrategyDetailService.saveVersionDetail(

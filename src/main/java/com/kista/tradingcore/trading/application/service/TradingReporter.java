@@ -44,10 +44,10 @@ class TradingReporter {
     private final ExecutionPort executionPort;
 
     private final BrokerOrderCorrectionPort brokerOrderCorrectionPort;
-    private final OrderStore orderStore;                              // 주문 체결 상태 갱신
-    private final CyclePositionPersistor cyclePositionPersistor;   // 포지션 스냅샷 저장 위임
-    private final ApplicationEventPublisher eventPublisher;        // 리포트/SSE 알림 이벤트 발행
-    private final Clock clock;                                     // 지난 거래일 재리포트 판정
+    private final OrderStore orderStore;                         // 주문 체결 상태 갱신
+    private final CyclePositionPersistor cyclePositionPersistor; // 포지션 스냅샷 저장 위임
+    private final ApplicationEventPublisher eventPublisher;      // 리포트/SSE 알림 이벤트 발행
+    private final Clock clock;                                   // 지난 거래일 재리포트 판정
 
     void recordAndNotify(LocalDate today, BatchContext ctx, AccountBalance balance,
                          BigDecimal closingPrice, List<Order> mainOrders, PrivacyTradeBase privacyBase) {

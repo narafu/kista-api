@@ -1,11 +1,12 @@
 package com.kista.tradingcore.trading.adapter.out.persistence;
 
+import com.kista.tradingcore.trading.application.port.output.CyclePositionPort;
 import com.kista.tradingcore.matching.domain.model.AccountBalance;
 import com.kista.tradingcore.trading.domain.model.CycleHistoryQuery;
 import com.kista.tradingcore.trading.domain.model.CyclePosition;
 import com.kista.tradingcore.trading.domain.model.CyclePositionHistoryEntry;
-import com.kista.tradingcore.trading.application.port.output.StrategyPort;
-import com.kista.tradingcore.trading.application.port.output.CyclePositionPort;
+import com.kista.tradingcore.trading.domain.model.CyclePositionInfiniteDetail;
+import com.kista.tradingcore.trading.domain.model.Strategy;
 import lombok.AccessLevel;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.PageRequest;
@@ -20,23 +21,24 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
-import com.kista.tradingcore.trading.domain.model.Strategy;
 
+// 포지션 원장(포지션·INFINITE 상세)의 저장소 — Entity·JpaRepository는 이 클래스 뒤에 숨는다
 @Component
 @RequiredArgsConstructor(access = AccessLevel.PACKAGE)
-class CyclePositionPersistenceAdapter implements CyclePositionPort {
+public class CyclePositionStore implements CyclePositionPort {
 
 
     private final CyclePositionJpaRepository positionRepo;
-    private final StrategyCycleJpaRepository cycleRepo;     // strategy_cycle 조인: 현재 사이클 조회
-    private final StrategyPort strategyPort;            // ticker 조회: strategy_cycle → strategy (trading own-type 포트 경유)
+    private final StrategyCycleJpaRepository cycleRepo; // strategy_cycle 조인: 현재 사이클 조회
+    private final StrategyStore strategyStore;          // ticker 조회: strategy_cycle → strategy
+    private final CyclePositionInfiniteJpaRepository infiniteRepository;
 
-    @Override
     public CyclePosition save(CyclePosition position) {
         return toDomain(positionRepo.save(toEntity(position)));
     }
 
-    @Override
+    // 전략 기준 현재 포지션 조회 (strategy → strategy_cycle → cycle_position 조인)
+    // 최신 cycle_position.createdAt 순 limit건 반환
     public List<CyclePosition> findLatestByStrategyId(UUID strategyId, int limit) {
         // 현재 사이클(latest strategy_cycle) 의 최신 포지션 N건 반환
         return cycleRepo.findTop1ByStrategyIdOrderByCreatedAtDesc(strategyId)
@@ -48,7 +50,7 @@ class CyclePositionPersistenceAdapter implements CyclePositionPort {
                 .toList();
     }
 
-    @Override
+    // 사이클 ID 기준 최신 N개 포지션 (리버스모드 별지점 계산용 — 최근 closing_price 추출)
     public List<CyclePosition> findLatestByCycleId(UUID cycleId, int limit) {
         // strategy_cycle_id 기준 최신 N건 직접 조회 (리버스모드 별지점 계산용)
         return positionRepo.findByStrategyCycleIdOrderByCreatedAtDesc(cycleId, PageRequest.of(0, limit))
@@ -57,7 +59,7 @@ class CyclePositionPersistenceAdapter implements CyclePositionPort {
                 .toList();
     }
 
-    @Override
+    // INFINITE 상세가 있는 최신 포지션 N건 — 리포트·등록 개장 행만, 수동 보정·로테이션 개장 행 제외(새 사이클은 보유 0 시작이라 리버스 전 창이 리포트 행으로 참)
     public List<CyclePosition> findLatestWithInfiniteDetailByCycleId(UUID cycleId, int limit) {
         return positionRepo.findLatestWithInfiniteDetailByCycleId(cycleId, PageRequest.of(0, limit))
                 .stream()
@@ -65,13 +67,13 @@ class CyclePositionPersistenceAdapter implements CyclePositionPort {
                 .toList();
     }
 
-    @Override
+    // 사이클 ID 기준 개장 포지션 1건 — 생성일이 가장 오래된 활성 포지션
     public Optional<CyclePosition> findFirstOne(UUID cycleId) {
         return positionRepo.findTop1ByStrategyCycleIdOrderByCreatedAtAsc(cycleId)
                 .map(this::toDomain);
     }
 
-    @Override
+    // 여러 사이클의 개장 포지션 배치 조회 (목록 조회 N+1 방지) — cycleId 기준 가장 오래된 1건씩
     public Map<UUID, CyclePosition> findFirstByCycleIds(Collection<UUID> cycleIds) {
         if (cycleIds.isEmpty()) return Map.of();
         return positionRepo.findFirstByStrategyCycleIdIn(cycleIds).stream()
@@ -79,6 +81,7 @@ class CyclePositionPersistenceAdapter implements CyclePositionPort {
                 .collect(Collectors.toMap(CyclePosition::strategyCycleId, p -> p));
     }
 
+    // 여러 사이클의 최신 포지션 배치 조회 (목록 조회 N+1 방지) — cycleId 기준 최신 1건씩
     @Override
     public Map<UUID, CyclePosition> findLatestByCycleIds(Collection<UUID> cycleIds) {
         if (cycleIds.isEmpty()) return Map.of();
@@ -87,12 +90,14 @@ class CyclePositionPersistenceAdapter implements CyclePositionPort {
                 .collect(Collectors.toMap(CyclePosition::strategyCycleId, p -> p));
     }
 
+    // 사용자 스코프 스냅샷 범위 조회 (통계 equity curve용) — created_at 오름차순
     @Override
     public List<CyclePosition> findByUserAndRange(UUID userId, Instant from, Instant to) {
         return positionRepo.findByUserIdAndRange(userId, from, to)
                 .stream().map(this::toDomain).toList();
     }
 
+    // 사이클 ID 목록 스코프 범위 조회 (통계 equity curve type 필터용 — 이미 알고 있는 cycleIds로 DB 조회 자체를 좁힘) — created_at 오름차순
     @Override
     public List<CyclePosition> findByCycleIdsAndRange(Set<UUID> cycleIds, Instant from, Instant to) {
         if (cycleIds.isEmpty()) return List.of(); // 불필요한 쿼리 방지
@@ -100,27 +105,28 @@ class CyclePositionPersistenceAdapter implements CyclePositionPort {
                 .stream().map(this::toDomain).toList();
     }
 
+    // 개별 전략 스코프 월별 수익률 계산용 — created_at 오름차순
     @Override
     public List<CyclePosition> findByStrategyAndRange(UUID strategyId, Instant from, Instant to) {
         return positionRepo.findByStrategyIdAndDateRange(strategyId, from, to)
                 .stream().map(this::toDomain).toList().reversed();
     }
 
+    // keyset 페이지 조회 (created_at DESC, id DESC) — query.limit건 반환 (hasMore 판단용으로 size+1 전달)
     @Override
     public List<CyclePositionHistoryEntry> findByAccountIdWithCursor(UUID accountId, CycleHistoryQuery q) {
         return toEntries(positionRepo.findByAccountIdWithCursor(accountId, q.from(), q.toExclusive(),
                 q.afterCreatedAt(), q.afterId(), PageRequest.of(0, q.limit())));
     }
 
-    @Override
     public List<CyclePositionHistoryEntry> findByStrategyIdWithCursor(UUID strategyId, CycleHistoryQuery q) {
-        Strategy strategy = strategyPort.findById(strategyId).orElse(null);
+        Strategy strategy = strategyStore.findById(strategyId).orElse(null);
         return positionRepo.findByStrategyIdWithCursor(strategyId, q.from(), q.toExclusive(),
                         q.afterCreatedAt(), q.afterId(), PageRequest.of(0, q.limit()))
                 .stream().map(e -> toEntry(e, strategy)).toList();
     }
 
-    @Override
+    // 특정 포지션 행의 잔고(보유·평단·예수금) in-place 갱신 — 투자금 추가용(행·detail 유지)
     public void updateBalance(UUID cyclePositionId, AccountBalance balance) {
         CyclePositionEntity entity = positionRepo.findLiveById(cyclePositionId)
                 .orElseThrow(() -> new NoSuchElementException("포지션 이력이 없습니다."));
@@ -142,7 +148,7 @@ class CyclePositionPersistenceAdapter implements CyclePositionPort {
         Set<UUID> strategyIds = cycles.stream()
                 .map(StrategyCycleEntity::getStrategyId)
                 .collect(Collectors.toSet());
-        Map<UUID, Strategy> strategyMap = strategyPort.findAllByIds(strategyIds);
+        Map<UUID, Strategy> strategyMap = strategyStore.findAllByIds(strategyIds);
         // cycleId → strategy 역매핑 (삭제된 전략은 키 없음 — toMap은 null 값을 허용하지 않는다)
         Map<UUID, Strategy> result = new java.util.HashMap<>();
         cycles.forEach(sc -> {
@@ -185,5 +191,47 @@ class CyclePositionPersistenceAdapter implements CyclePositionPort {
         e.setAvgPrice(p.avgPrice());
         e.setHoldings(p.holdings());
         return e;
+    }
+
+    // 사이클 ID 기준 최신 포지션 1건
+    public Optional<CyclePosition> findLatestOne(UUID cycleId) {
+        return findLatestByCycleId(cycleId, 1).stream().findFirst();
+    }
+
+    // 전략 ID 기준 최신 포지션 1건
+    public Optional<CyclePosition> findLatestOneByStrategyId(UUID strategyId) {
+        return findLatestByStrategyId(strategyId, 1).stream().findFirst();
+    }
+
+    // --- INFINITE 포지션 상세 (cycle_position_infinite) ---
+
+    public List<CyclePositionInfiniteDetail> findLatestInfiniteDetails(UUID cycleId, int limit) {
+        return infiniteRepository.findByStrategyCycleIdOrderByCreatedAtDesc(cycleId, PageRequest.of(0, limit))
+                .stream()
+                .map(this::toDomain)
+                .toList();
+    }
+
+    // 사이클별 최신 INFINITE 상세 배치 조회 — 목록 N+1 방지 (키=cycleId)
+    public Map<UUID, CyclePositionInfiniteDetail> findLatestInfiniteDetailsByCycleIds(Collection<UUID> cycleIds) {
+        if (cycleIds.isEmpty()) return Map.of();
+        return infiniteRepository.findLatestByStrategyCycleIdIn(cycleIds).stream()
+                .collect(Collectors.toMap(CyclePositionInfiniteJpaRepository.LatestRow::getCycleId,
+                        r -> new CyclePositionInfiniteDetail(r.getCyclePositionId(), r.getReverseMode())));
+    }
+
+    public CyclePositionInfiniteDetail saveInfiniteDetail(CyclePositionInfiniteDetail detail) {
+        return toDomain(infiniteRepository.save(toEntity(detail)));
+    }
+
+    private CyclePositionInfiniteDetail toDomain(CyclePositionInfiniteEntity entity) {
+        return new CyclePositionInfiniteDetail(entity.getCyclePositionId(), entity.isReverseMode());
+    }
+
+    private CyclePositionInfiniteEntity toEntity(CyclePositionInfiniteDetail detail) {
+        CyclePositionInfiniteEntity entity = PersistenceSupport.findOrCreate(detail.cyclePositionId(), infiniteRepository, CyclePositionInfiniteEntity::new);
+        entity.setCyclePositionId(detail.cyclePositionId());
+        entity.setReverseMode(detail.isReverseMode());
+        return entity;
     }
 }

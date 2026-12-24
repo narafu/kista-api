@@ -1,5 +1,7 @@
 package com.kista.tradingcore.trading.application.service;
 
+import com.kista.tradingcore.trading.adapter.out.persistence.CyclePositionStore;
+import com.kista.tradingcore.trading.adapter.out.persistence.StrategyStore;
 import com.kista.tradingcore.trading.adapter.out.persistence.StrategyCycleStore;
 import com.kista.shared.kernel.Currency;
 import com.kista.tradingcore.trading.application.event.NewCycleStartedEvent;
@@ -7,7 +9,6 @@ import com.kista.tradingcore.trading.domain.model.*;
 import com.kista.tradingcore.matching.domain.model.*;
 import com.kista.tradingcore.calendar.application.port.output.MarketCalendarPort;
 import com.kista.tradingcore.calendar.application.service.SessionTradeDates;
-import com.kista.tradingcore.trading.application.port.output.*;
 import com.kista.tradingcore.broker.adapter.out.marketdata.MarketDataClient;
 import com.kista.tradingcore.trading.application.event.TradingErrorEvent;
 import lombok.RequiredArgsConstructor;
@@ -30,14 +31,14 @@ import java.util.UUID;
 @Slf4j
 class VrCycleRolloverService {
 
-    private final StrategyCycleStore strategyCycleStore;       // VR 사이클 상세 조회·저장
-    private final StrategyVrDetailPort strategyVrDetailPort;     // 전략 버전별 VR 설정 조회
-    private final CycleSnapshotCreator cycleSnapshotCreator;     // 새 사이클 + 초기 포지션 원자 저장
-    private final ApplicationEventPublisher eventPublisher;       // 새 사이클 시작 이벤트 발행 + 관리자·사용자 오류 알림 이벤트
-    private final MarketCalendarPort marketCalendarPort;          // 롤오버일(due일 이전 마지막 거래일) 탐색
-    private final MarketDataClient marketData;                // due일 기준 확정 종가(공용 시세)
-    private final CyclePositionPort cyclePositionPort;            // 잠금 뒤 최신 잔고 재조회(리포트 직후 투자금 조정 반영)
-    private final TransactionOperations transactionOperations;    // 사이클 잠금·재조회·롤오버를 한 트랜잭션으로
+    private final StrategyCycleStore strategyCycleStore;       // VR 사이클 상세 조회·저장, 첫 사이클 조회(램프 시계 기준)
+    private final StrategyStore strategyStore;                 // 전략 버전별 VR 설정 조회
+    private final CycleSnapshotCreator cycleSnapshotCreator;   // 새 사이클 + 초기 포지션 원자 저장
+    private final ApplicationEventPublisher eventPublisher;    // 새 사이클 시작 이벤트 발행 + 관리자·사용자 오류 알림 이벤트
+    private final MarketCalendarPort marketCalendarPort;       // 롤오버일(due일 이전 마지막 거래일) 탐색
+    private final MarketDataClient marketData;                 // due일 기준 확정 종가(공용 시세)
+    private final CyclePositionStore cyclePositionStore;       // 잠금 뒤 최신 잔고 재조회(리포트 직후 투자금 조정 반영)
+    private final TransactionOperations transactionOperations; // 사이클 잠금·재조회·롤오버를 한 트랜잭션으로
 
     // 마감 리포트(saveCyclePosition) 직후 호출 — due 도래 시 V′ 계산 후 사이클 교체. 잔고는 잠금 뒤 최신 포지션에서 다시 읽는다
     void rollIfDue(BatchContext ctx, BigDecimal closingPrice, LocalDate today) {
@@ -52,8 +53,8 @@ class VrCycleRolloverService {
         StrategyVrDetail detail;
         try {
             cycleVr = strategyCycleStore.findVrDetail(cycle.id()).orElse(null);
-            cycleDetail = strategyVrDetailPort.findByStrategyVersionId(cycle.strategyVersionId()).orElse(null);
-            detail = strategyVrDetailPort.findActiveByStrategyId(strategy.id()).orElse(cycleDetail);
+            cycleDetail = strategyStore.findVrDetail(cycle.strategyVersionId()).orElse(null);
+            detail = strategyStore.findActiveVrDetail(strategy.id()).orElse(cycleDetail);
         } catch (Exception e) {
             log.error("[strategyId={}] VR 롤오버 — 상세 조회 실패", strategy.id(), e);
             eventPublisher.publishEvent(new TradingErrorEvent(null, e.getMessage()));
@@ -129,7 +130,7 @@ class VrCycleRolloverService {
                         strategy.id(), cycle.id(), current.id(), current.isEnded());
                 return Rollover.HELD;
             }
-            AccountBalance balance = cyclePositionPort.findLatestOne(cycle.id())
+            AccountBalance balance = cyclePositionStore.findLatestOne(cycle.id())
                     .orElseThrow(() -> new NoSuchElementException("최신 포지션 이력이 없습니다: cycleId=" + cycle.id()))
                     .toBalance();
             BigDecimal value = strategyCycleStore.findVrDetail(cycle.id())
