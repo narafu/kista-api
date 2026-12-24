@@ -4,6 +4,7 @@ import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Instant;
 import java.util.Optional;
@@ -26,4 +27,15 @@ interface FinanceGroupInvitationJpaRepository extends JpaRepository<FinanceGroup
             "WHERE group_id = :groupId AND status = 'PENDING' AND deleted_at IS NULL " +
             "AND (CAST(:invitedBy AS uuid) IS NULL OR invited_by = CAST(:invitedBy AS uuid))")
     void expirePending(@Param("groupId") UUID groupId, @Param("invitedBy") UUID invitedBy, @Param("now") Instant now);
+
+    // 끝난 지 오래된 초대를 limit건까지 하드 삭제 — deleted_at이 있는 행도 함께 지운다
+    @Transactional // 스케쥴러가 트랜잭션 밖에서 부른다 — 호출마다 커밋
+    @Modifying
+    @Query(nativeQuery = true, value = """
+            DELETE FROM finance.finance_group_invitations WHERE id IN (
+                SELECT id FROM finance.finance_group_invitations
+                WHERE expires_at < :before OR (status IN ('ACCEPTED', 'DECLINED') AND updated_at < :before)
+                LIMIT :limit)
+            """)
+    int deleteFinished(@Param("before") Instant before, @Param("limit") int limit);
 }

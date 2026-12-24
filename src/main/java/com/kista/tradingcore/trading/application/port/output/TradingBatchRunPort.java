@@ -29,4 +29,8 @@ public interface TradingBatchRunPort {
 
     // 그 전략에 tradeDate보다 앞선 미리포트 거래일이 있는지
     boolean hasUnreportedBefore(LocalDate tradeDate, UUID strategyId);
+
+    // before보다 앞선 거래일의 단계 기록과 리포트 마커를 지운다 — 반환: 지운 행 수.
+    // 오늘보다 앞선 미리포트 거래일이 남아 있으면 마커는 지우지 않는다(지우면 findUnreportedBefore가 그날을 놓친다)
+    int deleteBefore(LocalDate before);
 }

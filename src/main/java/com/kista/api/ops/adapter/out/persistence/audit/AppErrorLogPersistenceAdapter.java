@@ -17,6 +17,7 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.NoSuchElementException;
+import java.util.TreeMap;
 import java.util.UUID;
 
 @Slf4j
@@ -29,6 +30,7 @@ class AppErrorLogPersistenceAdapter implements AppErrorLogPort {
     private final EntityManager entityManager; // 기간·커서 조합 조회용
 
     private static final int MAX_STACK_LINES = 30;
+    private static final int DELETE_CHUNK = 1_000; // 보존 기한 정리의 트랜잭션당 삭제 상한
 
     // AppErrorLogJpaRepository가 package-private이라 생성자도 package-private
     AppErrorLogPersistenceAdapter(AppErrorLogJpaRepository repo, PlatformTransactionManager txManager, Clock clock, EntityManager entityManager) {
@@ -102,6 +104,18 @@ class AppErrorLogPersistenceAdapter implements AppErrorLogPort {
         Instant now = Instant.now(clock);
         entity.setResolvedAt(now);
         repo.save(entity);
+    }
+
+    // 한 번에 DELETE_CHUNK건씩 따로 커밋한다 — 밀린 행이 많아도 락과 트랜잭션이 길어지지 않게
+    @Override
+    public Map<String, Long> deleteExpired(Instant resolvedBefore, Instant createdBefore) {
+        Map<String, Long> deleted = new TreeMap<>();
+        List<AppErrorLogJpaRepository.DeletedCount> chunk;
+        do {
+            chunk = requiresNewTx.execute(status -> repo.deleteExpired(resolvedBefore, createdBefore, DELETE_CHUNK));
+            chunk.forEach(row -> deleted.merge(row.getErrorType(), row.getCount(), Long::sum));
+        } while (!chunk.isEmpty());
+        return deleted;
     }
 
     // 엔티티 → 도메인 record 변환 (context는 Hibernate가 이미 Map으로 매핑)
