@@ -134,6 +134,7 @@ ui 일정: kista-ui 저장소에서 같은 명령을 실행한다.
 - **중복:** 알림 전달 수정은 #7-1을 쓴다. duet/fix/notify-delivery는 push하지 않는다.
 - **일정 미정(아이맥):** refactor/13-u5-notify-events (fda456e05, SHA는 바뀔 수 있다). 알림 이벤트를 합치고 이름을 바꾸는 정리다. 뒤이을 작업과 함께 #34 뒤에 내며, 최종 SHA가 정해지면 3절에 올린다. 마이그레이션, 스펙 변경, 짝 ui가 없다.
 - **일정 미정(아이맥):** fix/manual-close-paused-notice (6284aed9f, SHA는 바뀔 수 있다). 관리자 수동 보정으로 사이클이 끝났을 때 종료 알림에 일시정지 안내를 덧붙인다. refactor/13-u5-notify-events 위에 쌓여 있어 함께 낸다. 마이그레이션, 스펙 변경, 짝 ui가 없다.
+- **일정 미정(아이맥):** fix/resume-seed-wording (ed16eac25, SHA는 바뀔 수 있다). 재개 거부, 자동 일시정지, 사이클 전환 실패 안내 문구를 실제 조건에 맞춘다. fix/manual-close-paused-notice 위에 쌓여 있어 함께 낸다. 마이그레이션, 스펙 변경, 짝 ui가 없다.
 
 ## 5. 알려진 충돌
 
