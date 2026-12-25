@@ -3,6 +3,7 @@ package com.kista.tradingcore.trading.application.service;
 import static org.mockito.Mockito.never;
 import com.kista.shared.platform.time.TimeZones;
 import java.time.Clock;
+import com.kista.tradingcore.trading.application.port.output.TradingBatchRunPort;
 import com.kista.tradingcore.trading.domain.model.OrderStatus;
 import com.kista.tradingcore.trading.application.event.TradingReportReadyEvent;
 import com.kista.tradingcore.broker.domain.model.BrokerAccountRef;
@@ -58,6 +59,7 @@ class TradingReporterTest {
     @Mock ApplicationEventPublisher eventPublisher;
     @Mock CyclePositionPersistor cyclePositionPersistor;
     @Mock BrokerOrderCorrectionPort brokerOrderPort;
+    @Mock TradingBatchRunPort batchRunPort;
     TradingReporter reporter;
 
     static final LocalDate TODAY = LocalDate.of(2026, 7, 9);
@@ -93,7 +95,7 @@ class TradingReporterTest {
     void setUp() {
         lenient().when(brokerOrderPort.cancel(any(), any())).thenReturn(CancelOutcome.CANCELLED); // 기본: 취소 접수
         reporter = new TradingReporter(executionPort, brokerOrderPort, orderPort,
-                cyclePositionPersistor, eventPublisher, Clock.fixed(TODAY.atTime(6, 20).atZone(TimeZones.KST).toInstant(), TimeZones.KST));
+                cyclePositionPersistor, batchRunPort, eventPublisher, Clock.fixed(TODAY.atTime(6, 20).atZone(TimeZones.KST).toInstant(), TimeZones.KST));
         // TRADING_ALERT 기본 활성 — USER/TOSS_USER 모두 notificationPrefs 비어있어 isNotificationEnabled()가 true 반환
     }
 
@@ -160,6 +162,49 @@ class TradingReporterTest {
 
         // 리포트 마커가 이미 찍혀 재개로도 복구되지 않으므로 PLACED로 남지 않아야 한다
         verify(orderPort).markFilled(filledId, BigDecimal.valueOf(3), new BigDecimal("20.00"), OrderStatus.FILLED);
+    }
+
+    // 원장 저장(마커 커밋) 뒤의 실패(사이클 재등록·VR 롤오버)는 다시 리포트되지 않는다 — 여기서 안 보내면 그날 체결 알림이 영영 없다
+    @Test
+    void recordAndNotify_failureAfterLedgerCommit_stillPublishesReport() {
+        when(executionPort.getExecutions(TODAY, TODAY, StrategyTicker.SOXL, ACCOUNT_REF))
+                .thenReturn(List.of(buyExecution("E-FILLED", 3, "20.00")));
+        IllegalStateException cause = new IllegalStateException("rotation 실패");
+        doThrow(cause).when(cyclePositionPersistor).saveCyclePosition(any(), any(), any(), any(), any());
+        when(batchRunPort.isReported(TODAY, STRATEGY.id())).thenReturn(true);
+
+        assertThatThrownBy(() -> reporter.recordAndNotify(TODAY, CTX, BALANCE, CLOSE,
+                List.of(placedOrder(UUID.randomUUID(), "E-FILLED", 3)), null)).isSameAs(cause);
+
+        ArgumentCaptor<TradingReportReadyEvent> event = ArgumentCaptor.forClass(TradingReportReadyEvent.class);
+        verify(eventPublisher).publishEvent(event.capture());
+        assertThat(event.getValue().report().totalBoughtUsd()).isEqualByComparingTo("60.00");
+    }
+
+    // 리포트 발행까지 실패해도 관리자 알림·로그가 보는 예외는 원래 원인이다
+    @Test
+    void recordAndNotify_reportPublishAlsoFails_keepsOriginalCause() {
+        IllegalStateException cause = new IllegalStateException("rotation 실패");
+        IllegalStateException markerFailure = new IllegalStateException("마커 조회 실패");
+        doThrow(cause).when(cyclePositionPersistor).saveCyclePosition(any(), any(), any(), any(), any());
+        when(batchRunPort.isReported(TODAY, STRATEGY.id())).thenThrow(markerFailure);
+
+        assertThatThrownBy(() -> reporter.recordAndNotify(TODAY, CTX, BALANCE, CLOSE, List.of(), null))
+                .isSameAs(cause).hasSuppressedException(markerFailure);
+    }
+
+    // 원장이 저장되지 않았으면 재시도가 리포트를 보낸다 — 여기서도 보내면 두 번 나간다
+    @Test
+    void recordAndNotify_failureBeforeLedgerCommit_doesNotPublishReport() {
+        when(executionPort.getExecutions(TODAY, TODAY, StrategyTicker.SOXL, ACCOUNT_REF))
+                .thenReturn(List.of(buyExecution("E-FILLED", 3, "20.00")));
+        doThrow(new IllegalStateException("저장 실패")).when(cyclePositionPersistor)
+                .saveCyclePosition(any(), any(), any(), any(), any());
+
+        assertThatThrownBy(() -> reporter.recordAndNotify(TODAY, CTX, BALANCE, CLOSE,
+                List.of(placedOrder(UUID.randomUUID(), "E-FILLED", 3)), null)).isInstanceOf(IllegalStateException.class);
+
+        verify(eventPublisher, never()).publishEvent(any(TradingReportReadyEvent.class));
     }
 
     @Test
@@ -500,7 +545,7 @@ class TradingReporterTest {
     // 같은 KST 날짜라도 미국 날짜가 바뀐 뒤(다음 거래일 개장 22:30 이후 포함)의 재시도는 취소하지 않는다 — 같은 번호의 새 주문을 취소할 수 있다
     @Test
     void recordAndNotify_afterUsDateRollover_doesNotCancelOrders() {
-        TradingReporter evening = new TradingReporter(executionPort, brokerOrderPort, orderPort, cyclePositionPersistor, eventPublisher,
+        TradingReporter evening = new TradingReporter(executionPort, brokerOrderPort, orderPort, cyclePositionPersistor, batchRunPort, eventPublisher,
                 Clock.fixed(TODAY.atTime(22, 35).atZone(TimeZones.KST).toInstant(), TimeZones.KST));
 
         evening.recordAndNotify(TODAY, CTX, BALANCE, CLOSE, List.of(placedOrder(UUID.randomUUID(), "E-LATE", 3)), null);

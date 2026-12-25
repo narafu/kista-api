@@ -253,7 +253,7 @@ class TradingServiceTest {
                 TransactionOperations.withoutTransaction());
         reporter = spy(new TradingReporter(
                 tossExecutionPort, brokerOrderPort, orderPort,
-                positionPersistor, eventPublisher, FIXED));
+                positionPersistor, batchRunPort, eventPublisher, FIXED));
         lenient().when(sellableQuantityPort.getSellableQuantity(any(), any()))
                 .thenReturn(new SellableQuantity("SOXL", 100));
         lenient().when(orderPort.sumPlannedBuyByAccountAndDate(any(), any())).thenReturn(BigDecimal.ZERO);

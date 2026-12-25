@@ -245,6 +245,7 @@ flows:
           매매 결산(매수·매도 금액)을 사용자 봇으로 직접 보내고, 같은 내용의 앱 푸시 요청을 이벤트(UserPushNotificationRequestedEvent)로 발행한다.
           매매 알림(TRADING_ALERT)을 끈 사용자는 둘 다 받지 않는다. 텔레그램은 봇 토큰·chatId가 없으면 건너뛴다.
           체결 건별 실시간 이벤트(SSE)는 알림 설정과 무관하게 항상 발행한다.
+          원장·리포트 마커가 저장된 뒤 사이클 재등록이나 VR 롤오버가 실패해도 발송한다(마커가 있어 재시도가 다시 보내지 않는다).
         code: [TradingReportNotifier#onTradingReportReady, TradingUserNotificationAdapter#notifyTradingReport]
 
       - id: report-realtime
