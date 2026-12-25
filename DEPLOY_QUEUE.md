@@ -2,7 +2,7 @@
 
 **목적: 각 PC가 자기 PC에서 한 작업을 직접 배포하되, 서로 충돌하지 않게 한다.**
 
-- 마지막 갱신: 2026-12-25 (맥북, #15-6과 #24-1 등록)
+- 마지막 갱신: 2026-12-25 (맥북, #24-1 충돌 안내 보완)
 - 운영(origin/main): b52fafad6
 - 모든 PC가 함께 고치는 문서다. 자기 PC가 맡은 배포는 3절에 직접 추가하고 갱신한다.
 - 공개 저장소다. 계좌, 전략 ID, 보유 수량, 운영 조회 결과, 고치지 않은 결함의 자세한 내용은 적지 않는다.
@@ -204,7 +204,7 @@ ui 일정: kista-ui 저장소에서 같은 명령을 실행한다.
 - **#16-2와 #15-3:** TossHttpClient와 TossHttpClientTest. 오류 분류는 #16-2의 `TossApiException.clientError`를 남기고 #15-3의 집계를 얹는다. #29-1, #36과는 OrderSubmissionReconcilerTest가 겹친다.
 - **#15-5와 #15, #15-3:** TradingCandidatePlanner와 테스트 3개(생성자 인자). #15-5 슬롯에서 푼다. #27 이후에는 StrategyPort의 `lockIfActive`를 Store로 옮긴다.
 - **#15-6과 #13:** PlatformJsonConfig와 테스트. 양쪽을 모두 살린다. #15-3(1-7 슬롯), #29-1, #36, #37과는 TossAuthApiTest가 겹친다.
-- **#24-1과 #15, #15-3, #20~#23:** TradingService, TradingCandidatePlanner, TradingOrderExecutor와 테스트, workflow-batch.md, flows.yml. #24-1 슬롯에서 푼다. #27, #36과도 겹친다.
+- **#24-1과 #15, #15-3, #20~#23:** TradingService, TradingCandidatePlanner, TradingOrderExecutor와 테스트, workflow-batch.md, flows.yml. #24-1 슬롯에서 푼다. 뒤에 나가는 #27, #32, #35, #36과도 겹치며(OrderSubmissionReconciler 포함) 그 슬롯에서 푼다.
 
 ## 6. 새 작업을 시작할 때
 
