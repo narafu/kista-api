@@ -12,7 +12,7 @@ import com.kista.tradingcore.trading.adapter.out.persistence.StrategyStore;
 import com.kista.tradingcore.trading.adapter.out.persistence.TradingBatchRunStore;
 import com.kista.tradingcore.trading.application.service.support.TradingErrorReporter;
 import com.kista.tradingcore.trading.application.port.output.TradingUserProfilePort;
-import com.kista.tradingcore.trading.application.service.TradingExecutionFacade;
+import com.kista.tradingcore.trading.application.service.TradingService;
 import com.kista.tradingcore.trading.domain.model.BatchContext;
 import com.kista.tradingcore.trading.domain.model.ManualRunCheck;
 import com.kista.tradingcore.trading.domain.model.ManualRunCheck.RejectReason;
@@ -64,7 +64,7 @@ import java.util.stream.Stream;
 @NamedInterface("api")
 public class TradingBatchScheduler {
 
-    private final TradingExecutionFacade useCase;
+    private final TradingService tradingService;             // 개장·마감 접수와 체결 리포트
     private final StrategyStore strategyStore;            // ACTIVE 전략 목록 조회
     private final TradingUserProfilePort userProfilePort; // 활성 사용자 id — 전략 조회 필터
     private final SchedulerLockService schedulerLockService;
@@ -431,8 +431,8 @@ public class TradingBatchScheduler {
                         : closeBatchStrategies(step.tradeDate())),
                 contexts -> {
                     if (!stillRunnable(step, trigger)) return;
-                    if (open) useCase.placeOpen(contexts, step.tradeDate());
-                    else useCase.executeBatchNow(contexts, step.tradeDate());
+                    if (open) tradingService.placeOpen(contexts, step.tradeDate());
+                    else tradingService.placeClose(contexts, step.tradeDate());
                 });
     }
 
@@ -542,7 +542,7 @@ public class TradingBatchScheduler {
         boolean scheduled = run == ReportRun.SCHEDULED;
         Set<StrategyTicker> deferred = new TreeSet<>();
         SchedulerJobRunner.Action<BatchContext> report =
-                contexts -> deferred.addAll(useCase.reportClose(contexts, tradeDate, scheduled, !scheduled));
+                contexts -> deferred.addAll(tradingService.reportClose(contexts, tradeDate, scheduled, !scheduled));
         if (scheduled) jobRunner.run("마감 리포트", () -> contextFactory.buildAll(closeBatchStrategies(tradeDate)), report);
         else jobRunner.run("마감 리포트 재개", () -> contextFactory.buildAll(closeBatchStrategies(tradeDate)), report);
         // 예약 리포트에서 확정 종가가 빠졌거나 실패한 종목은 10분 뒤 1회 다시 리포트한다(그때도 없으면 보류 알림 후 매시 보정)
@@ -562,7 +562,7 @@ public class TradingBatchScheduler {
             log.warn("지난 거래일 {} 마감 리포트 재시도 — 미리포트 {}, 대상 {}건", day.getKey(), day.getValue(), targets.size());
             if (targets.isEmpty()) continue; // 비활성 사용자의 전략뿐 — 배치 대상이 아니다
             jobRunner.run("마감 리포트 재개", () -> contextFactory.buildAll(targets),
-                    contexts -> useCase.reportClose(contexts, day.getKey(), false, true));
+                    contexts -> tradingService.reportClose(contexts, day.getKey(), false, true));
         }
     }
 

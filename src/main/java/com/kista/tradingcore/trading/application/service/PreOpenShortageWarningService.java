@@ -31,7 +31,7 @@ import java.util.stream.Collectors;
 @Slf4j
 @Service
 @RequiredArgsConstructor
-class PreOpenShortageWarningService {
+public class PreOpenShortageWarningService {
 
     // 접수 시 원장·증권사가 거절할 수 있는 부족만 — 미접수(BUY/SELL_UNPLACED)는 당일 주문이 생긴 뒤 판정이라 개장 전엔 대상이 아니다
     static final Set<Code> SHORTAGE_CODES = EnumSet.of(
@@ -45,7 +45,7 @@ class PreOpenShortageWarningService {
     private final ApplicationEventPublisher eventPublisher;
 
     // 반환: 경고를 보낸 계좌 수. 한 계좌 실패가 다른 계좌 점검을 막지 않도록 계좌마다 따로 잡는다
-    int warn(LocalDate tradeDate) {
+    public int warn(LocalDate tradeDate) {
         // 개장 배치와 같은 대상 — 활성 사용자의 ACTIVE 전략(정지 전략 카드는 미리보기에 보여도 주문이 나가지 않아 제외)
         List<Strategy> active = strategyStore.findAllActive(userProfilePort.findActiveUserIds());
         Map<UUID, List<Strategy>> byAccount = active.stream()

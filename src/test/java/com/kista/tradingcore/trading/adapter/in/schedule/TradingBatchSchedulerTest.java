@@ -13,7 +13,7 @@ import com.kista.tradingcore.trading.adapter.out.persistence.StrategyStore;
 import com.kista.tradingcore.trading.adapter.out.persistence.TradingBatchRunStore;
 import com.kista.tradingcore.trading.application.service.support.TradingErrorReporter;
 import com.kista.tradingcore.trading.application.port.output.TradingUserProfilePort;
-import com.kista.tradingcore.trading.application.service.TradingExecutionFacade;
+import com.kista.tradingcore.trading.application.service.TradingService;
 import com.kista.tradingcore.trading.domain.model.BatchContext;
 import com.kista.tradingcore.trading.domain.model.Strategy;
 import com.kista.tradingcore.trading.domain.model.StrategyStatus;
@@ -119,7 +119,7 @@ class TradingBatchSchedulerTest {
 
     private record PhaseKey(TradingBatchJob job, LocalDate tradeDate) {}
 
-    @Mock TradingExecutionFacade useCase;
+    @Mock TradingService tradingService;
     @Mock StrategyStore strategyStore;
     @Mock TradingUserProfilePort userProfilePort;
     @Mock SchedulerLockService locks;
@@ -156,7 +156,7 @@ class TradingBatchSchedulerTest {
         sessions.put(TUE, new MarketSessionTimes(OPEN_AT, CLOSE_AT));
         sessions.put(WED, new MarketSessionTimes(kst(TUE, 22, 30), kst(WED, 5, 0)));
         // SchedulerJobRunner는 실제 인스턴스 — 실행 골격(인터럽트·예외 처리)까지 검증
-        scheduler = new TradingBatchScheduler(useCase, strategyStore, userProfilePort, locks, contextFactory, new SchedulerJobRunner(events),
+        scheduler = new TradingBatchScheduler(tradingService, strategyStore, userProfilePort, locks, contextFactory, new SchedulerJobRunner(events),
                 heartbeat, errors, clock, calendar, batchRunStore, taskScheduler, new TradingBatchSerialExecutor(), environment);
         lenient().when(userProfilePort.findActiveUserIds()).thenReturn(ACTIVE_USER_IDS);
         lenient().when(calendar.findSession(any())).thenAnswer(inv -> Optional.ofNullable(sessions.get(inv.<LocalDate>getArgument(0))));
@@ -213,13 +213,13 @@ class TradingBatchSchedulerTest {
     }
 
     private void verifyPlaced(Placement placement) throws InterruptedException {
-        if (placement == Placement.OPEN) verify(useCase).placeOpen(List.of(), TUE);
-        else verify(useCase).executeBatchNow(List.of(), TUE);
+        if (placement == Placement.OPEN) verify(tradingService).placeOpen(List.of(), TUE);
+        else verify(tradingService).placeClose(List.of(), TUE);
     }
 
     private void placingThrows(Placement placement, Throwable failure) throws InterruptedException {
-        if (placement == Placement.OPEN) doThrow(failure).when(useCase).placeOpen(any(), any());
-        else doThrow(failure).when(useCase).executeBatchNow(any(), any());
+        if (placement == Placement.OPEN) doThrow(failure).when(tradingService).placeOpen(any(), any());
+        else doThrow(failure).when(tradingService).placeClose(any(), any());
     }
 
     // 마감 접수가 끝나면 체크포인트가 그 단계로 바뀐다
@@ -227,7 +227,7 @@ class TradingBatchSchedulerTest {
         doAnswer(_ -> {
             phase(TradingBatchJob.CLOSE, TUE, phase);
             return null;
-        }).when(useCase).executeBatchNow(any(), any());
+        }).when(tradingService).placeClose(any(), any());
     }
 
     private List<String> alerts() {
@@ -246,7 +246,7 @@ class TradingBatchSchedulerTest {
 
         // 매시 보정은 접수를 실행하지 않는다 — 실패한 개장의 자동 재실행도, 돌고 있는 배치의 가짜 중단 경고도 없다
         assertThat(bookedTimes()).containsExactlyInAnyOrder(ORDER_AT, REPORT_AT, kst(TUE, 22, 30), kst(WED, 4, 30), kst(WED, 5, 20));
-        verifyNoInteractions(useCase, locks, errors);
+        verifyNoInteractions(tradingService, locks, errors);
     }
 
     @Test
@@ -258,7 +258,7 @@ class TradingBatchSchedulerTest {
         clock.now = kst(TUE, 4, 35);
         scheduler.reconcile();
 
-        verifyNoInteractions(useCase, locks, errors);
+        verifyNoInteractions(tradingService, locks, errors);
     }
 
     @Test
@@ -350,7 +350,7 @@ class TradingBatchSchedulerTest {
         bookAndFire(Placement.OPEN);
 
         verify(locks).tryRunJob(eq("trading-open"), eq(LOCK_TTL), any());
-        verify(useCase).placeOpen(contexts, TUE);
+        verify(tradingService).placeOpen(contexts, TUE);
         assertThat(lockedJobResult).isTrue();
         verify(locks).release("trading-open"); // 끝나면 바로 푼다
         assertThat(alerts()).isEmpty();
@@ -395,7 +395,7 @@ class TradingBatchSchedulerTest {
         bookAndFire(Placement.CLOSE);
 
         verify(locks).tryRunJob(eq("trading-close"), eq(LOCK_TTL), any());
-        verify(useCase).executeBatchNow(contexts, TUE);
+        verify(tradingService).placeClose(contexts, TUE);
         assertThat(lockedJobResult).isTrue();
         verify(locks).release("trading-close");
     }
@@ -433,7 +433,7 @@ class TradingBatchSchedulerTest {
         bookAndFire(OPEN_AT, OPEN_AT.minusMillis(300));
 
         assertThat(bookedTimes()).endsWith(OPEN_AT.minusMillis(300).plusSeconds(1)); // 최소 1초 뒤
-        verifyNoInteractions(useCase, locks, errors);
+        verifyNoInteractions(tradingService, locks, errors);
     }
 
     @ParameterizedTest
@@ -446,7 +446,7 @@ class TradingBatchSchedulerTest {
         assertThat(alerts()).contains(placement == Placement.OPEN
                 ? "[개장 재개 누락] 거래일 또는 시각 경과 — " + TUE
                 : "[마감 접수 불가] 접수 창 밖 또는 거래일 경과 — " + TUE + ", 시각 " + end);
-        verifyNoInteractions(useCase, locks, heartbeat);
+        verifyNoInteractions(tradingService, locks, heartbeat);
     }
 
     @ParameterizedTest
@@ -459,7 +459,7 @@ class TradingBatchSchedulerTest {
         booked(placement.fireAt).task().run();
 
         assertThat(alerts()).anyMatch(a -> a.startsWith(placement.label + " 세션 조회 실패"));
-        verifyNoInteractions(useCase, locks);
+        verifyNoInteractions(tradingService, locks);
     }
 
     @ParameterizedTest
@@ -470,7 +470,7 @@ class TradingBatchSchedulerTest {
         bookAndFire(placement);
 
         assertThat(alerts()).containsExactly("[" + placement.label + " 예약 누락] 락 획득 실패 — 거래일 " + TUE);
-        verifyNoInteractions(strategyStore, contextFactory, useCase, events, heartbeat);
+        verifyNoInteractions(strategyStore, contextFactory, tradingService, events, heartbeat);
     }
 
     @ParameterizedTest
@@ -484,7 +484,7 @@ class TradingBatchSchedulerTest {
 
         bookAndFire(placement);
 
-        verifyNoInteractions(useCase, errors);
+        verifyNoInteractions(tradingService, errors);
     }
 
     @ParameterizedTest
@@ -497,7 +497,7 @@ class TradingBatchSchedulerTest {
 
         bookAndFire(placement);
 
-        verifyNoInteractions(useCase, heartbeat);
+        verifyNoInteractions(tradingService, heartbeat);
         assertThat(lockedJobResult).isFalse();
         assertThat(alerts()).hasSize(1);
         verify(events).publishEvent(any(SchedulerLifecycleEvent.class)); // 잡 실패로도 알린다
@@ -513,7 +513,7 @@ class TradingBatchSchedulerTest {
 
         bookAndFire(placement);
 
-        verifyNoInteractions(useCase, errors);
+        verifyNoInteractions(tradingService, errors);
     }
 
     @ParameterizedTest
@@ -573,7 +573,7 @@ class TradingBatchSchedulerTest {
         clock.now = kst(TUE, 1, 0);   // 자정 뒤 — 오늘 거래일
         scheduler.runOpenNow();
 
-        verify(useCase, times(2)).placeOpen(List.of(), TUE);
+        verify(tradingService, times(2)).placeOpen(List.of(), TUE);
         verify(locks, times(2)).tryRunJob(eq("trading-open"), eq(LOCK_TTL), any());
         verifyNoInteractions(taskScheduler, errors, heartbeat);
     }
@@ -586,7 +586,7 @@ class TradingBatchSchedulerTest {
         scheduler.runOpenNow();
 
         assertThat(alerts()).hasSize(2).allMatch(a -> a.startsWith("[개장 접수 불가] 개장 창 밖 또는 휴장"));
-        verifyNoInteractions(useCase, locks);
+        verifyNoInteractions(tradingService, locks);
     }
 
     @Test
@@ -613,7 +613,7 @@ class TradingBatchSchedulerTest {
                 "[마감 접수 불가] 접수 창 밖 또는 거래일 경과 — " + TUE + ", 시각 " + kst(TUE, 4, 55),
                 "[마감 접수 불가] 접수 완료 후 리포트 대기 중 — 거래일 " + TUE,
                 "[마감 접수 불가] 휴장 — 거래일 " + TUE);
-        verifyNoInteractions(useCase, locks);
+        verifyNoInteractions(tradingService, locks);
     }
 
     @ParameterizedTest
@@ -624,7 +624,7 @@ class TradingBatchSchedulerTest {
         runNow(placement);
 
         assertThat(alerts()).singleElement().asString().startsWith(placement.label + " 세션 조회 실패");
-        verifyNoInteractions(useCase, locks);
+        verifyNoInteractions(tradingService, locks);
     }
 
     // 비정상 종료한 실행의 락은 TTL까지 남는다 — 202만 받은 관리자가 실행되지 않은 것을 알 수 있어야 한다
@@ -637,7 +637,7 @@ class TradingBatchSchedulerTest {
         runNow(placement);
 
         assertThat(alerts()).containsExactly("[" + placement.label + " 접수 불가] 이미 실행 중이거나 앞선 실행의 락이 남아 있음(주문 내역 확인) — 거래일 " + TUE);
-        verifyNoInteractions(useCase);
+        verifyNoInteractions(tradingService);
     }
 
     @ParameterizedTest
@@ -681,7 +681,7 @@ class TradingBatchSchedulerTest {
         assertThat(scheduler.checkOpenNow()).isEqualTo(check(RejectReason.OUTSIDE_WINDOW, TUE, OPEN_AT, tueEnd));
         clock.now = kst(TUE, 20, 0); // 지난 오늘 창보다 다음 창이 가깝다
         assertThat(scheduler.checkOpenNow()).isEqualTo(check(RejectReason.OUTSIDE_WINDOW, WED, kst(TUE, 22, 30), kst(WED, 4, 30)));
-        verifyNoInteractions(useCase, errors); // 판정만 한다 — 거절은 응답이 알린다
+        verifyNoInteractions(tradingService, errors); // 판정만 한다 — 거절은 응답이 알린다
     }
 
     @Test
@@ -696,7 +696,7 @@ class TradingBatchSchedulerTest {
             clock.now = outside;
             assertThat(scheduler.checkCloseNow()).isEqualTo(check(RejectReason.OUTSIDE_WINDOW, TUE, start, end));
         }
-        verifyNoInteractions(useCase, errors);
+        verifyNoInteractions(tradingService, errors);
     }
 
     @Test
@@ -780,7 +780,7 @@ class TradingBatchSchedulerTest {
         assertThat(alerts()).containsExactly("[재개] trading-close 마감 배치 재실행 (phase=STARTED, 거래일 " + TUE + ")");
         verify(locks).takeOverJob(eq("trading-close"), eq(LOCK_TTL), any());
         verifyPlaced(Placement.CLOSE);
-        verify(useCase, never()).reportClose(any(), any(), anyBoolean(), anyBoolean());
+        verify(tradingService, never()).reportClose(any(), any(), anyBoolean(), anyBoolean());
     }
 
     @ParameterizedTest
@@ -808,7 +808,7 @@ class TradingBatchSchedulerTest {
 
         assertThat(alerts()).containsExactly("[재개 경고] trading-open 접수 도중 중단 — 이중 접수 여부 확인 필요 (거래일 " + TUE
                 + ") — SUBMITTING 잔류 주문은 재접수되지 않음");
-        verifyNoInteractions(useCase, locks);
+        verifyNoInteractions(tradingService, locks);
     }
 
     @ParameterizedTest
@@ -821,7 +821,7 @@ class TradingBatchSchedulerTest {
         recoverAt(kst(TUE, 10, 0));
 
         assertThat(bookedTimes()).containsExactlyInAnyOrder(kst(TUE, 22, 30), kst(WED, 4, 30), kst(WED, 5, 20)); // 내일분 예약만
-        verifyNoInteractions(errors, useCase, locks);
+        verifyNoInteractions(errors, tradingService, locks);
     }
 
     @Test
@@ -830,7 +830,7 @@ class TradingBatchSchedulerTest {
 
         assertThat(alerts()).containsExactly("[재개 불가] trading-close 접수 마감 경과 (phase=PLANNED, 거래일 " + TUE + ") — 마감 매매 미접수, 수동 확인 필요");
         assertThat(bookedTimes()).contains(REPORT_AT); // 이미 접수된 주문의 체결은 원장에 반영한다
-        verifyNoInteractions(useCase, locks);
+        verifyNoInteractions(tradingService, locks);
     }
 
     @Test
@@ -839,8 +839,8 @@ class TradingBatchSchedulerTest {
 
         assertThat(alerts()).extracting(a -> a.substring(0, a.indexOf(']') + 1))
                 .containsExactly("[재개 경고]", "[재개 불가]", "[마감 접수 미완료]");
-        verify(useCase).reportClose(List.of(), TUE, false, true);
-        verify(useCase, never()).executeBatchNow(any(), any());
+        verify(tradingService).reportClose(List.of(), TUE, false, true);
+        verify(tradingService, never()).placeClose(any(), any());
     }
 
     @Test
@@ -848,7 +848,7 @@ class TradingBatchSchedulerTest {
         recoverCloseAt(kst(TUE, 4, 40), PLACED);
 
         assertThat(bookedTimes()).contains(REPORT_AT).doesNotContain(ORDER_AT);
-        verifyNoInteractions(errors, useCase, locks);
+        verifyNoInteractions(errors, tradingService, locks);
     }
 
     @Test
@@ -858,8 +858,8 @@ class TradingBatchSchedulerTest {
         assertThat(alerts()).containsExactly("[재개] trading-close 접수 완료 이후 중단 — 리포트 재개 (거래일 " + TUE + ")");
         verify(locks).takeOver(eq("trading-close-report"), eq(LOCK_TTL), any());
         verify(locks).release("trading-close-report"); // 리포트 락은 끝나면 바로 푼다
-        verify(useCase).reportClose(List.of(), TUE, false, true);
-        verify(useCase, never()).executeBatchNow(any(), any());
+        verify(tradingService).reportClose(List.of(), TUE, false, true);
+        verify(tradingService, never()).placeClose(any(), any());
     }
 
     // 예약 등록만 실패한 날도 매시 재시도까지 미루지 않고 바로 리포트한다
@@ -872,7 +872,7 @@ class TradingBatchSchedulerTest {
         recoverAt(kst(TUE, 10, 0));
 
         assertThat(alerts()).containsExactly("마감 리포트 예약 실패 (거래일 " + TUE + ")");
-        verify(useCase).reportClose(List.of(), TUE, false, true);
+        verify(tradingService).reportClose(List.of(), TUE, false, true);
     }
 
     // 예약하려고 다시 판정하는 사이 접수 창이 열렸으면 바로 접수한다 — 놓치면 다음 매시 보정은 창이 닫힌 뒤다
@@ -897,9 +897,9 @@ class TradingBatchSchedulerTest {
         recoverAt(kst(TUE, 0, 30));
 
         assertThat(bookedTimes()).containsExactly(kst(WED, 4, 30), kst(WED, 5, 20), ORDER_AT, REPORT_AT, kst(TUE, 22, 30));
-        InOrder order = inOrder(taskScheduler, useCase);
+        InOrder order = inOrder(taskScheduler, tradingService);
         order.verify(taskScheduler).schedule(any(Runnable.class), eq(REPORT_AT));
-        order.verify(useCase).placeOpen(List.of(), TUE);
+        order.verify(tradingService).placeOpen(List.of(), TUE);
         order.verify(taskScheduler).schedule(any(Runnable.class), eq(kst(TUE, 22, 30)));
     }
 
@@ -910,7 +910,7 @@ class TradingBatchSchedulerTest {
         recoverAt(kst(TUE, 1, 35));
 
         verifyPlaced(Placement.CLOSE);
-        verify(useCase, never()).placeOpen(any(), any());
+        verify(tradingService, never()).placeOpen(any(), any());
     }
 
     @Test
@@ -936,7 +936,7 @@ class TradingBatchSchedulerTest {
 
     @Test
     void recover_interrupted_stopsRemainingSteps() throws InterruptedException {
-        doThrow(new InterruptedException("shutdown")).when(useCase).executeBatchNow(any(), any());
+        doThrow(new InterruptedException("shutdown")).when(tradingService).placeClose(any(), any());
 
         recoverCloseAt(kst(TUE, 4, 40), null);
 
@@ -977,7 +977,7 @@ class TradingBatchSchedulerTest {
         // 접수 락(trading-close)이 비정상 종료로 남아도 막히지 않게 리포트는 별도 락을 잡고 끝나면 푼다
         verify(locks).tryRun(eq("trading-close-report"), eq(LOCK_TTL), any());
         verify(locks).release("trading-close-report");
-        verify(useCase).reportClose(List.of(), TUE, true, false);
+        verify(tradingService).reportClose(List.of(), TUE, true, false);
     }
 
     @Test
@@ -987,7 +987,7 @@ class TradingBatchSchedulerTest {
         bookAndFire(REPORT_AT, REPORT_AT.minusSeconds(5)); // 1초 하한보다 이르게
 
         assertThat(bookedTimes()).filteredOn(REPORT_AT::equals).hasSize(2);
-        verifyNoInteractions(useCase);
+        verifyNoInteractions(tradingService);
     }
 
     @Test
@@ -996,19 +996,19 @@ class TradingBatchSchedulerTest {
 
         bookAndFire(REPORT_AT, REPORT_AT);
 
-        verifyNoInteractions(useCase, errors);
+        verifyNoInteractions(tradingService, errors);
     }
 
     @Test
     void fireReport_deferredTickers_retriesTenMinutesLaterWithAlert() throws InterruptedException {
         phase(TradingBatchJob.CLOSE, TUE, PLACED);
-        when(useCase.reportClose(List.of(), TUE, true, false)).thenReturn(Set.of(StrategyTicker.TQQQ));
+        when(tradingService.reportClose(List.of(), TUE, true, false)).thenReturn(Set.of(StrategyTicker.TQQQ));
         bookAndFire(REPORT_AT, REPORT_AT);
         clock.now = REPORT_AT.plus(Duration.ofMinutes(10));
 
         booked(clock.now).task().run();
 
-        verify(useCase).reportClose(List.of(), TUE, false, true); // 재시도는 장 마감 알림 없이, 그때도 없으면 보류를 알린다
+        verify(tradingService).reportClose(List.of(), TUE, false, true); // 재시도는 장 마감 알림 없이, 그때도 없으면 보류를 알린다
     }
 
     // 하트비트는 접수 미완료를 드러내지 않으므로(리포트가 DONE을 남겨 핑이 간다) 관리자 알림이 유일한 신호다
@@ -1018,7 +1018,7 @@ class TradingBatchSchedulerTest {
 
         bookAndFire(REPORT_AT, REPORT_AT);
 
-        verify(useCase).reportClose(List.of(), TUE, true, false);
+        verify(tradingService).reportClose(List.of(), TUE, true, false);
         assertThat(alerts()).singleElement().asString().startsWith("[마감 접수 미완료]");
     }
 
@@ -1039,8 +1039,8 @@ class TradingBatchSchedulerTest {
 
         verify(locks).tryRun(eq("trading-close-report"), eq(LOCK_TTL), any());
         verify(locks, never()).takeOver(any(), any(), any());
-        verify(useCase).reportClose(List.of(), TUE, false, true);
-        verify(useCase, never()).executeBatchNow(any(), any());
+        verify(tradingService).reportClose(List.of(), TUE, false, true);
+        verify(tradingService, never()).placeClose(any(), any());
     }
 
     // 지난 거래일 미리포트는 배치 단계와 무관하게 오래된 날부터 그 전략만 다시 리포트한다
@@ -1054,9 +1054,9 @@ class TradingBatchSchedulerTest {
         reconcileAt(kst(WED, 0, 5), DONE);
         booked(kst(WED, 0, 5)).task().run();
 
-        InOrder order = inOrder(useCase);
-        order.verify(useCase).reportClose(List.of(), MON, false, true);
-        order.verify(useCase).reportClose(List.of(), TUE, false, true);
+        InOrder order = inOrder(tradingService);
+        order.verify(tradingService).reportClose(List.of(), MON, false, true);
+        order.verify(tradingService).reportClose(List.of(), TUE, false, true);
         verify(contextFactory, times(2)).buildAll(List.of(missing));
     }
 
@@ -1089,7 +1089,7 @@ class TradingBatchSchedulerTest {
         booked(RETRY_FROM).task().run();
 
         verify(locks, never()).takeOver(any(), any(), any());
-        verifyNoInteractions(useCase, errors);
+        verifyNoInteractions(tradingService, errors);
     }
 
     @Test

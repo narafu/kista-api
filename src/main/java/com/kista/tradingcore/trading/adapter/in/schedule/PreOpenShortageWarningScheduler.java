@@ -4,7 +4,7 @@ import com.kista.shared.platform.role.ConditionalOnWorkerRole;
 import com.kista.shared.platform.scheduling.SchedulerLockService;
 import com.kista.shared.platform.time.TimeZones;
 import com.kista.tradingcore.calendar.application.port.output.MarketCalendarPort;
-import com.kista.tradingcore.trading.application.service.TradingExecutionFacade;
+import com.kista.tradingcore.trading.application.service.PreOpenShortageWarningService;
 import com.kista.tradingcore.trading.application.service.support.TradingErrorReporter;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -26,7 +26,7 @@ public class PreOpenShortageWarningScheduler {
     static final String LOCK_NAME = "pre-open-shortage-warning";
     private static final Duration LOCK_TTL = Duration.ofMinutes(30);
 
-    private final TradingExecutionFacade useCase;
+    private final PreOpenShortageWarningService warningService; // 부족 판정과 알림 발행
     private final MarketCalendarPort marketCalendarPort;
     private final SchedulerLockService schedulerLockService;
     private final TradingErrorReporter errorReporter; // 점검 전체 실패만 관리자에게 — 계좌별 실패는 서비스가 로그로 넘긴다
@@ -41,7 +41,7 @@ public class PreOpenShortageWarningScheduler {
     void warn(LocalDate tradeDate) {
         try {
             if (marketCalendarPort.findSession(tradeDate).isEmpty()) return;
-            int warned = useCase.warnPreOpenShortages(tradeDate);
+            int warned = warningService.warn(tradeDate);
             log.info("개장 전 부족 경고 완료 — 거래일 {}, 경고 계좌 {}개", tradeDate, warned);
         } catch (RuntimeException e) {
             log.error("개장 전 부족 경고 실패 — 거래일 {}: {}", tradeDate, e.getMessage(), e);

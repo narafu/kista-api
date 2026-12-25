@@ -37,7 +37,7 @@ import java.util.stream.Collectors;
 @Slf4j
 @Service
 @RequiredArgsConstructor
-class TradingService {
+public class TradingService {
 
     private final MarketCalendarPort marketCalendarPort;    // 미국 시장 개장일 확인 (DB 캐시)
     private final ApplicationEventPublisher eventPublisher; // 관리자·사용자 알림 이벤트 발행 (오류·휴장·잔고부족)
@@ -60,7 +60,7 @@ class TradingService {
     private record CyclePlacedState(TradingCandidatePlanner.CycleState state, List<Order> mainOrders) {}
 
     // CLOSE_PLACE — 계획·접수까지만 한다. 체결 리포트는 스케줄러가 마감 뒤(TradingBatchStep CLOSE_REPORT)에 reportClose로 따로 실행한다
-    void placeClose(List<BatchContext> contexts, LocalDate tradeDate) throws InterruptedException {
+    public void placeClose(List<BatchContext> contexts, LocalDate tradeDate) throws InterruptedException {
         runState.track(() -> runClosePlace(contexts, tradeDate));
     }
 
@@ -165,7 +165,7 @@ class TradingService {
     // alertDeferred: 확정 종가가 없어 보류한 종목을 관리자에게 알린다 — 첫 실행은 스케줄러가 재조회를 예약하므로 알리지 않는다
     // 반환: 리포트를 끝내지 못한 종목(확정 종가 없음·전략별 실패·지난 거래일 미리포트) — 비어 있지 않으면 DONE을 남기지 않아
     //       재조회 예약·매시 보정(TradingBatchScheduler.reconcile)·재기동 재개가 이어받는다
-    Set<StrategyTicker> reportClose(List<BatchContext> contexts, LocalDate today, boolean notifyClose, boolean alertDeferred) throws InterruptedException {
+    public Set<StrategyTicker> reportClose(List<BatchContext> contexts, LocalDate today, boolean notifyClose, boolean alertDeferred) throws InterruptedException {
         Set<StrategyTicker> incomplete = new TreeSet<>();
         runState.track(() -> {
             // 리포트 대상: 당일 주문이 있거나 리포트가 상태를 넘기는 활성 전략(planAll과 같은 기준), 정지 전략은 주문이 있을 때만
@@ -340,7 +340,7 @@ class TradingService {
     }
 
     // OPEN_PLACE — 개장 시각(예약 발화·재개·수동 실행)에 호출된다. 기다리지 않고 바로 계획·접수한다(06 T3: 22:00 발화 후 개장까지 자던 대기를 예약으로 옮김)
-    void placeOpen(List<BatchContext> contexts, LocalDate tradeDate) throws InterruptedException {
+    public void placeOpen(List<BatchContext> contexts, LocalDate tradeDate) throws InterruptedException {
         runState.track(() -> runOpenPlace(contexts, tradeDate));
     }
 
