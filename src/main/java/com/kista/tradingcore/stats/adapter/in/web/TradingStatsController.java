@@ -1,6 +1,8 @@
 package com.kista.tradingcore.stats.adapter.in.web;
 
-import com.kista.tradingcore.stats.application.service.TradingStatsService;
+import com.kista.tradingcore.stats.application.service.CyclePerformanceService;
+import com.kista.tradingcore.stats.application.service.EquityCurveService;
+import com.kista.tradingcore.stats.application.service.StatsSummaryService;
 import com.kista.shared.platform.web.DateRangeQuery;
 import org.springdoc.core.annotations.ParameterObject;
 import java.time.Clock;
@@ -31,14 +33,16 @@ import com.kista.shared.kernel.StrategyType;
 @RequiredArgsConstructor
 class TradingStatsController {
 
-    private final TradingStatsService tradingStats;
+    private final StatsSummaryService statsSummary;
+    private final EquityCurveService equityCurve;
+    private final CyclePerformanceService cyclePerformance;
     private final Clock clock; // 기간 프리셋 환산용 KST 오늘
 
     @Operation(summary = "수익 통계 요약", description = "실현·미실현 손익과 전략 타입별 사이클 성과 집계.")
     @GetMapping("/summary")
     public StatsSummaryResponse getSummary(@AuthenticationPrincipal UUID userId,
                                              @RequestParam(defaultValue = "USD") Currency currency) {
-        return StatsSummaryResponse.from(tradingStats.getSummary(userId, currency));
+        return StatsSummaryResponse.from(statsSummary.getSummary(userId, currency));
     }
 
     @Operation(summary = "누적 자산 곡선", description = "일별 전략 운용 자산·원금. 기간: range(메타 dateRangePresets) 또는 from·to, 함께 쓰면 400.")
@@ -49,7 +53,7 @@ class TradingStatsController {
             @RequestParam(required = false) StrategyType type,
             @ParameterObject DateRangeQuery period) {
         var bounds = period.resolve(LocalDate.now(clock));
-        return EquityCurveResponse.from(tradingStats.getEquityCurve(userId, currency, type, bounds.from(), bounds.to()));
+        return EquityCurveResponse.from(equityCurve.getEquityCurve(userId, currency, type, bounds.from(), bounds.to()));
     }
 
     @Operation(summary = "사이클 성과 목록",
@@ -63,7 +67,7 @@ class TradingStatsController {
             @RequestParam(required = false) CycleStatusFilter status,
             @RequestParam(required = false) String cursor,
             @RequestParam(required = false) Integer size) {
-        return tradingStats.getCyclePerformances(userId, type, accountId, ticker, status, PageQuery.of(cursor, size))
+        return cyclePerformance.getCyclePerformances(userId, type, accountId, ticker, status, PageQuery.of(cursor, size))
                 .map(CyclePerformanceResponse::from);
     }
 }

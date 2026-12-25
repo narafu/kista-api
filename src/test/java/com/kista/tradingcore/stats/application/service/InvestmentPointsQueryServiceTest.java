@@ -59,7 +59,9 @@ class InvestmentPointsQueryServiceTest {
 
     @BeforeEach
     void setUp() {
-        service = new InvestmentPointsQueryService(accountPort, strategyPort, strategyCyclePort, cyclePositionPort, cycleCapitalEventPort, FixedClockTestConfig.FIXED);
+        service = new InvestmentPointsQueryService(accountPort, strategyPort,
+                new CycleLedgerLoader(accountPort, strategyPort, strategyCyclePort, cycleCapitalEventPort),
+                cyclePositionPort, FixedClockTestConfig.FIXED);
     }
 
     private static final UUID USER_ID = UUID.randomUUID();
@@ -108,7 +110,7 @@ class InvestmentPointsQueryServiceTest {
         assertThat(result.currency()).isEqualTo(Currency.USD);
         assertThat(result.points()).isNotEmpty();
         verify(cyclePositionPort).findByStrategyAndRange(eq(STRATEGY_ID), eq(Instant.EPOCH), any());
-        verify(cyclePositionPort, never()).findByUserAndRange(any(), any(), any());
+        verify(cyclePositionPort, never()).findByCycleIdsAndRange(any(), any(), any());
     }
 
     @Test
@@ -125,7 +127,7 @@ class InvestmentPointsQueryServiceTest {
 
         verify(strategyCyclePort, never()).findByStrategyIds(any());
         verify(cyclePositionPort, never()).findByStrategyAndRange(any(), any(), any());
-        verify(cyclePositionPort, never()).findByUserAndRange(any(), any(), any());
+        verify(cyclePositionPort, never()).findByCycleIdsAndRange(any(), any(), any());
     }
 
     @Test
@@ -143,7 +145,7 @@ class InvestmentPointsQueryServiceTest {
         StrategyCycle cycle = activeCycle("100.00", "2026-01-05");
         ArgumentCaptor<Set<UUID>> strategyIdsCaptor = ArgumentCaptor.forClass(Set.class);
         when(strategyCyclePort.findByStrategyIds(strategyIdsCaptor.capture())).thenReturn(List.of(cycle));
-        when(cyclePositionPort.findByUserAndRange(eq(USER_ID), eq(Instant.EPOCH), any())).thenReturn(List.of(
+        when(cyclePositionPort.findByCycleIdsAndRange(eq(Set.of(cycle.id())), eq(Instant.EPOCH), any())).thenReturn(List.of(
                 depositSnapshot(cycle.id(), "100.00", "2026-01-05T01:00:00Z"),
                 depositSnapshot(cycle.id(), "184.20", "2026-02-23T01:00:00Z")));
 
@@ -170,7 +172,7 @@ class InvestmentPointsQueryServiceTest {
                 .build();
         ArgumentCaptor<Set<UUID>> idsCaptor = ArgumentCaptor.forClass(Set.class);
         when(strategyCyclePort.findByStrategyIds(idsCaptor.capture())).thenReturn(List.of(cycle));
-        when(cyclePositionPort.findByUserAndRange(eq(USER_ID), eq(Instant.EPOCH), any())).thenReturn(List.of(
+        when(cyclePositionPort.findByCycleIdsAndRange(eq(Set.of(cycle.id())), eq(Instant.EPOCH), any())).thenReturn(List.of(
                 depositSnapshot(cycle.id(), "100.00", "2026-01-05T01:00:00Z"),
                 depositSnapshot(cycle.id(), "200.00", "2026-01-06T01:00:00Z")));
 

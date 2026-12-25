@@ -17,15 +17,15 @@ public record StatsSummaryResponse(
         List<Currency> availableCurrencies
 ) {
     public record TypeStats(
-            String type, String typeDescription,
+            String type,
             int closedCycleCount, int activeCycleCount,
-            @Nullable BigDecimal winRate, @Nullable BigDecimal avgReturnRate, @Nullable BigDecimal avgDurationDays,
+            @Nullable BigDecimal avgReturnRate, @Nullable BigDecimal avgDurationDays,
             BigDecimal realizedPnl, BigDecimal unrealizedPnl
     ) {
         static TypeStats from(StrategyTypeStats s) {
-            return new TypeStats(s.type().name(), s.type().getDescription(),
+            return new TypeStats(s.type().name(),
                     s.closedCycleCount(), s.activeCycleCount(),
-                    s.winRate(), s.avgReturnRate(), s.avgDurationDays(),
+                    s.avgReturnRate(), s.avgDurationDays(),
                     s.realizedPnl(), s.unrealizedPnl());
         }
     }

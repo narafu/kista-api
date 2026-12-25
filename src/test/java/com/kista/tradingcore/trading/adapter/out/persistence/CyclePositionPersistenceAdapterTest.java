@@ -402,16 +402,9 @@ class CyclePositionPersistenceAdapterTest extends DataJpaTestBase {
                 .containsExactly("is_reverse_mode:boolean:NO");
     }
 
-    // ===== findByUserAndRange — raw JDBC로 FK 체인·created_at·루트 deleted_at을 직접 통제 =====
+    // ===== 범위 조회 픽스처 — raw JDBC로 FK 체인·created_at·루트 deleted_at을 직접 통제 =====
     // createdAt은 JPA auditing(@CreatedDate) 대상이라 어댑터 경유로는 값을 지정할 수 없어
     // OrderPersistenceAdapterDbTest와 동일하게 raw INSERT로 우회한다.
-
-    private UUID insertUserAndAccount(boolean deletedAccount) {
-        UUID uId = UUID.randomUUID();
-        UUID accId = UUID.randomUUID();
-        insertAccountForUser(accId, uId, deletedAccount);
-        return accId;
-    }
 
     private void insertAccountForUser(UUID accId, UUID ownerUserId, boolean deleted) {
         String accountNo = accId.toString().replace("-", "").substring(0, 8);
@@ -452,66 +445,6 @@ class CyclePositionPersistenceAdapterTest extends DataJpaTestBase {
                         + "VALUES (?, ?, ?, ?, ?)",
                 positionId, cycleId, deposit, 0, Timestamp.from(createdAt));
         return positionId;
-    }
-
-    @Test
-    void findByUserAndRange_excludesOtherUsersPositions() {
-        Instant base = Instant.now().truncatedTo(ChronoUnit.MILLIS).minus(1, ChronoUnit.HOURS);
-        UUID myCycleId = insertCycleChain(accountId, false);
-        insertPosition(myCycleId, new BigDecimal("111.00"), base);
-
-        UUID otherAccountId = insertUserAndAccount(false);
-        UUID otherCycleId = insertCycleChain(otherAccountId, false);
-        insertPosition(otherCycleId, new BigDecimal("999.00"), base);
-
-        List<CyclePosition> result = cyclePositionAdapter.findByUserAndRange(
-                userId, base.minus(1, ChronoUnit.HOURS), base.plus(1, ChronoUnit.HOURS));
-
-        assertThat(result).extracting(CyclePosition::deposit)
-                .containsExactly(new BigDecimal("111.00"));
-    }
-
-    @Test
-    void findByUserAndRange_excludesDeletedStrategyAndAccount() {
-        Instant base = Instant.now().truncatedTo(ChronoUnit.MILLIS).minus(1, ChronoUnit.HOURS);
-
-        UUID activeCycleId = insertCycleChain(accountId, false);
-        insertPosition(activeCycleId, new BigDecimal("1.00"), base); // 유일하게 살아있는 행
-
-        UUID deletedStrategyCycleId = insertCycleChain(accountId, true); // s 삭제
-        insertPosition(deletedStrategyCycleId, new BigDecimal("4.00"), base);
-
-        UUID deletedAccountId = UUID.randomUUID();
-        insertAccountForUser(deletedAccountId, userId, true); // a 삭제
-        UUID deletedAccountCycleId = insertCycleChain(deletedAccountId, false);
-        insertPosition(deletedAccountCycleId, new BigDecimal("5.00"), base);
-
-        List<CyclePosition> result = cyclePositionAdapter.findByUserAndRange(
-                userId, base.minus(1, ChronoUnit.HOURS), base.plus(1, ChronoUnit.HOURS));
-
-        assertThat(result).extracting(CyclePosition::deposit)
-                .containsExactly(new BigDecimal("1.00"));
-    }
-
-    @Test
-    void findByUserAndRange_ordersAscendingAndRespectsRangeBoundaries() {
-        Instant from = Instant.now().truncatedTo(ChronoUnit.MILLIS).minus(3, ChronoUnit.HOURS);
-        Instant to = from.plus(3, ChronoUnit.HOURS);
-        UUID cycleId = insertCycleChain(accountId, false);
-
-        // 등록 순서를 뒤섞어 createdAt ASC 정렬이 insert 순서가 아님을 검증
-        insertPosition(cycleId, new BigDecimal("30.00"), from.plus(2, ChronoUnit.HOURS));
-        insertPosition(cycleId, new BigDecimal("10.00"), from); // 하한 경계 포함 (>= from)
-        insertPosition(cycleId, new BigDecimal("20.00"), from.plus(1, ChronoUnit.HOURS));
-
-        // 경계 밖 — 제외되어야 함
-        insertPosition(cycleId, new BigDecimal("9.00"), from.minus(1, ChronoUnit.MILLIS)); // from 직전
-        insertPosition(cycleId, new BigDecimal("40.00"), to); // 상한 경계는 제외 (< to)
-
-        List<CyclePosition> result = cyclePositionAdapter.findByUserAndRange(userId, from, to);
-
-        assertThat(result).extracting(CyclePosition::deposit)
-                .containsExactly(new BigDecimal("10.00"), new BigDecimal("20.00"), new BigDecimal("30.00"));
     }
 
     // ===== findByCycleIdsAndRange — equity curve type 필터가 DB 조회 자체를 cycleIds로 좁히는지 검증 =====

@@ -135,10 +135,13 @@ CLOSED 모듈의 NamedInterface는 타입 단위 `api`(바깥이 쓰는 타입�
 ### 수량 내림 FLOOR 대 DOWN, `InfinitePosition`의 scale 없는 divide 유지
 이유: 양수 입력에서 결과가 같다. 공식 코드라 표기 통일의 이득이 비용보다 작다. 재검토 조건: 공식 변경 때 함께 본다. (2026-11)
 
-### `TradingStatsService` 통화 일반화 유지, KRW 반올림 테스트 미복원
+### stats 서비스(`StatsSummaryService`·`EquityCurveService`·`CyclePerformanceService`, U4 전 `TradingStatsService`) 통화 일반화 유지, KRW 반올림 테스트 미복원
 이유: 서비스에 통화별 분기가 없다. `broker().getCurrency()`와 `Currency.round()`로 일반화돼 있다. 코인 삭제(15 단계 A) 뒤에는 KRW 계좌를 만들 수 없어, 지운 KRW 반올림 테스트 5건(krwSummary_*·krwEquityCurve_pointsScale0·krwCycles_*)의 입력을 만들 수 없다. 재검토 조건: USD가 아닌 통화를 쓰는 증권사가 추가될 때 그 통화로 반올림 테스트를 다시 쓴다. (2026-11-20)
 
-### 비율 scale 1/4/6 혼재 유지(`TradingStatsService`)
+### 통계 유효 사이클은 곡선·지수가 한 규칙(`EffectiveCycleRule`)을 쓰고, 종료 뒤 처리는 계산별로 둔다
+규칙: 시작일이 지난 가장 나중 사이클이 대표하고, 그 사이클 스냅샷이 아직 없으면 앞 사이클 값을 이어 쓴다(findings/25 5절 권고, 사용자 결정). 지수는 연속 교체의 바로 앞 사이클만 이어 쓰고 교체·진입 흐름을 새 사이클 값을 처음 쓰는 날로 옮기며, 공백 뒤 재시작한 사이클은 첫 스냅샷 전까지 그 전략만 뺀다. 이유: 후속 없는 종료일 구성(곡선은 종료일 포함, 지수는 종료 흐름)과 공백 기간(곡선은 앞 사이클 유지, 지수는 종료·진입 흐름)은 두 계산의 모델 차이라 일수익률이 같다. 재검토 조건: 화면에서 곡선과 지수의 종료일 값이 다르다는 문의가 생길 때. (2026-12-18, U4)
+
+### 비율 scale 1/4/6 혼재 유지(`StatsSummaryService`·`CyclePerformanceService`)
 이유: 용도가 다르다. 중간 계산은 6, 결과는 4, 기간 평균은 1이다. 재검토 조건: 없음. (2026-11)
 
 ### 브로커 응답 숫자 파서 3벌 유지
@@ -202,7 +205,7 @@ CLOSED 모듈의 NamedInterface는 타입 단위 `api`(바깥이 쓰는 타입�
 이유: 소유권 검증은 이미 중앙화돼 있다. 내부 토큰 경로는 userId가 바디로 들어오므로 입력 오류 400이 맞다. 재검토 조건: 없음. (2026-07 기각, 2026-11 fable 10 재심 유지)
 
 ### 내부 API 소유권 미검증 결정은 소멸했다
-단계 X(2026-11-29)가 내부 API를 지워 root가 trading-core 서비스를 직접 호출한다. 관리자 경로는 `/api/admin/**` ADMIN 권한이 소유권을 대신한다. `TradingStatsService`는 userId 범위 조회라 남의 accountId는 빈 결과다. 남은 `/api/internal/fida-orders`는 FIDA 외부 호출이라 사용자 소유권이 없다.
+단계 X(2026-11-29)가 내부 API를 지워 root가 trading-core 서비스를 직접 호출한다. 관리자 경로는 `/api/admin/**` ADMIN 권한이 소유권을 대신한다. stats 요약·곡선·사이클 성과 서비스는 userId 범위 조회라 남의 accountId는 빈 결과다. 남은 `/api/internal/fida-orders`는 FIDA 외부 호출이라 사용자 소유권이 없다.
 
 ### `TradingPreviewService`의 `TradingAccount.from(account).brokerRef().broker()` 우회 유지
 이유: trading application.service는 `Account` 애그리게이트를 직접 쓸 수 없다(가드 `trading_batch_path_must_not_carry_account_aggregate`). 투영을 경유하는 것이 정답이다. 재검토 조건: 없음. (2026-11-09 CQ-64)
@@ -316,7 +319,7 @@ DB 제약 위반은 미매핑 500 + 오류 보고로 둔다. 이유: 예상한 �
 - `strategy_cycle.open_amount`를 저장하고, 개장 시가는 따로 두지 않는다.
 - `startAmount`(매매 계약)는 바꾸지 않는다.
 
-이유: 사용자 정책 결정. 재검토 조건: 없음. (2026-11-09 CQ-67~70)
+이유: 사용자 정책 결정. 재검토 조건: 없음. (2026-11-09 CQ-67~70) — 승계 평가익 처리는 2026-12-20 결정으로 바뀌었다(아래 "VR 롤오버 승계 평가익은 판 사이클의 실현으로 옮긴다")
 
 ### VR "실현손익"은 종료 사이클 기준으로 정의한다
 이유: 마지막 보유가 0이면 end−start, 보유가 남으면 장부가 기준 실현분이다. 별도 realized_pnl은 기록하지 않는다. 라벨은 "종료 사이클 손익"이다. 재검토 조건: 없음. (2026-11 CQ-67·68)
@@ -474,3 +477,6 @@ DB 제약 위반은 미매핑 500 + 오류 보고로 둔다. 이유: 예상한 �
 
 ### Toss 토큰은 client_id 키 메모리 캐시, Meritz는 broker_tokens 유지
 이유: Toss는 같은 client_id 재발급이 이전 토큰을 무효화하고 호출은 단일 worker에서만 일어나 Redis 분산 lease·fencing이 필요 없다(04 D-2). 연결 테스트도 같은 키로 넣어 운영 토큰 무효화를 흡수한다(B7). Meritz의 "재발급은 같은 토큰" 실측을 이 세션이 다시 확인할 수 없어 04 11절 기본값대로 `DbTokenCoordinator`·`broker_tokens`를 남겼다. 재검토 조건: 사용자가 메리츠 연속 발급 2회의 토큰이 같다고 확인하면 메리츠도 메모리로 옮기고 다음 배포에 `broker_tokens`를 지운다. 웹에서 브로커를 부르는 설계(05 단계 C)를 시작하면 이 캐시를 다시 본다. (2026-12-12)
+
+### VR 롤오버 승계 평가익은 판 사이클의 실현으로 옮긴다
+이유: 개장 시가 원가만 쓰면 롤오버로 넘긴 평가익이 끝난 사이클의 미실현에 영구히 남아, 보유가 0이어도 미실현이 남았다. 같은 전략의 사이클을 생성순으로 이어, 보유를 넘기고 끝난 사이클이 실현으로 잡지 않은 몫을 다음 사이클의 원가에서 뺀다. 등록 전 이익은 여전히 실현에 넣지 않는다. 총손익·사이클 성과 목록·평균 수익률은 바뀌지 않고 요약의 실현·미실현 비율만 바뀐다. 재검토 조건: 없음. (2026-12-20 사용자 결정 "실현으로 넘기기", 성과 메뉴 검토 F1)

@@ -1,6 +1,5 @@
 package com.kista.tradingcore.stats.application.service;
 
-import com.kista.shared.support.FixedClockTestConfig;
 import com.kista.shared.kernel.Currency;
 import com.kista.shared.platform.time.TimeZones;
 import com.kista.tradingcore.account.domain.model.Account;
@@ -31,6 +30,7 @@ import com.kista.tradingcore.trading.application.event.StrategyCapitalChangedEve
 import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 import java.math.BigDecimal;
+import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
@@ -51,18 +51,22 @@ import com.kista.shared.kernel.StrategyTicker;
 // BenchmarkService(com.kista.api.benchmark)에서 이관된 trading 소유 통계(summary/equity-curve/cycles) 테스트 —
 // housing/ETF 벤치마크 비교 테스트는 api의 BenchmarkServiceTest에 잔류
 @ExtendWith(MockitoExtension.class)
-class TradingStatsServiceTest {
+// 요약(StatsSummaryService)·자산 곡선(EquityCurveService)·사이클 성과(CyclePerformanceService)·결과 캐시(StatsResultCache)
+class StatsServicesTest {
+
+    // 곡선은 오늘까지 계산한다 — 픽스처 날짜(2026년)를 모두 지난 시각으로 고정
+    private static final Clock CLOCK = Clock.fixed(Instant.parse("2027-01-04T03:00:00Z"), TimeZones.KST);
 
     @Mock AccountPort accountPort;
     @Mock StrategyPort strategyPort;
     @Mock StrategyCyclePort strategyCyclePort;
     @Mock CyclePositionPort cyclePositionPort;
     @Mock CycleCapitalEventPort cycleCapitalEventPort;
-    TradingStatsService statsService;
+    StatsServicesFixture statsService;
 
     @BeforeEach
     void setUp() {
-        statsService = new TradingStatsService(accountPort, strategyPort, strategyCyclePort, cyclePositionPort, cycleCapitalEventPort, FixedClockTestConfig.FIXED);
+        statsService = new StatsServicesFixture(accountPort, strategyPort, strategyCyclePort, cyclePositionPort, cycleCapitalEventPort, CLOCK);
     }
 
     private static final UUID USER_ID = UUID.randomUUID();
@@ -135,7 +139,7 @@ class TradingStatsServiceTest {
     }
 
     @Test
-    void 종료_사이클_실현손익과_승률을_집계한다() {
+    void 종료_사이클_실현손익과_평균_소요일을_집계한다() {
         stubUserWithStrategy();
         when(strategyCyclePort.findByStrategyIds(any())).thenReturn(List.of(
                 closedCycle("1000.00", "1100.00", "2026-01-01", "2026-01-31"), // +100, 30일
@@ -147,28 +151,18 @@ class TradingStatsServiceTest {
         StrategyTypeStats infinite = summary.byType().getFirst();
         assertThat(infinite.type()).isEqualTo(StrategyType.INFINITE);
         assertThat(infinite.closedCycleCount()).isEqualTo(2);
-        assertThat(infinite.winRate()).isEqualByComparingTo("0.5");
         assertThat(infinite.avgDurationDays()).isEqualByComparingTo("20.0");
     }
 
+    // 시작예정일 전에 청산된 종료 사이클(종료일 < 시작일)은 평균 소요일에서 음수 대신 0일로 센다
     @Test
-    void winRate_excludesBreakEvenCycles() {
+    void avgDurationDays_clampsEndBeforeStartToZero() {
         stubUserWithStrategy();
         when(strategyCyclePort.findByStrategyIds(any())).thenReturn(List.of(
-                closedCycle("1000.00", "1010.00", "2026-01-01", "2026-01-31"),
-                closedCycle("1000.00", "990.00", "2026-02-01", "2026-02-11"),
-                closedCycle("1000.00", "1000.00", "2026-03-01", "2026-03-11")));
+                closedCycle("1000.00", "1010.00", "2026-01-01", "2026-01-21"),   // 20일
+                closedCycle("1000.00", "990.00", "2026-03-10", "2026-03-02")));  // 종료일이 8일 앞섬 → 0일
 
-        assertThat(statsService.getSummary(USER_ID, Currency.USD).byType().getFirst().winRate()).isEqualByComparingTo("0.5000");
-    }
-
-    @Test
-    void winRate_nullWhenAllBreakEven() {
-        stubUserWithStrategy();
-        when(strategyCyclePort.findByStrategyIds(any())).thenReturn(List.of(
-                closedCycle("1000.00", "1000.00", "2026-01-01", "2026-01-31")));
-
-        assertThat(statsService.getSummary(USER_ID, Currency.USD).byType().getFirst().winRate()).isNull();
+        assertThat(statsService.getSummary(USER_ID, Currency.USD).byType().getFirst().avgDurationDays()).isEqualByComparingTo("10.0");
     }
 
     @Test
@@ -182,7 +176,7 @@ class TradingStatsServiceTest {
                 .build();
         when(strategyCyclePort.findByStrategyIds(any())).thenReturn(List.of(active));
         // 자산 = 500 + 10 × 55.00 = 1050 → 미실현 +50
-        when(cyclePositionPort.findLatestByCycleIds(Set.of(active.id()))).thenReturn(Map.of(active.id(),
+        when(cyclePositionPort.findByCycleIdsAndRange(any(), any(), any())).thenReturn(List.of(
                 aCyclePosition()
                         .strategyCycleId(active.id())
                         .deposit(new BigDecimal("500.00"))
@@ -213,21 +207,31 @@ class TradingStatsServiceTest {
 
         CyclePerformance performance = perfPage(List.of(cycle), vrStrategy).items().getFirst();
 
-        assertThat(performance.startAmount()).isEqualByComparingTo("1600.00");
-        assertThat(performance.pnl()).isEqualByComparingTo("200.00");
+        assertThat(performance.pnl()).isEqualByComparingTo("200.00"); // 1800 − 개장 평가 1600(시작 금액 1700이 아니다)
         assertThat(performance.returnRate()).isEqualByComparingTo("0.1250");
         verify(cyclePositionPort, never()).findByCycleIdsAndRange(any(), any(), any());
     }
 
+    // 페이지 조회 뒤 전략이 삭제돼 전략 조회에서 빠지면 그 사이클만 빼고 목록은 정상 응답한다
     @Test
-    void 시작예정일이_미래인_사이클의_경과일은_0이다() {
+    void cyclePerformance_skipsCycleWhoseStrategyWasDeletedMeanwhile() {
         when(accountPort.findByUserId(USER_ID)).thenReturn(List.of(testAccount()));
-        StrategyCycle scheduled = activeCycle(STRATEGY_ID, "1000.00",
-                LocalDate.now(FixedClockTestConfig.FIXED).plusDays(3).toString());
+        StrategyCycle cycle = closedCycle("1000.00", "1100.00", "2026-01-01", "2026-01-31");
 
-        CyclePerformance performance = perfPage(List.of(scheduled), STRATEGY).items().getFirst();
+        CursorPage<CyclePerformance> page = perfPage(List.of(cycle));
 
-        assertThat(performance.durationDays()).isZero();
+        assertThat(page.items()).isEmpty();
+    }
+
+    // 사이클 성과 행은 금액 단위가 되는 계좌 통화를 싣는다
+    @Test
+    void cyclePerformance_carriesAccountCurrency() {
+        when(accountPort.findByUserId(USER_ID)).thenReturn(List.of(testAccount()));
+        StrategyCycle cycle = closedCycle("1000.00", "1100.00", "2026-01-01", "2026-01-31");
+
+        CyclePerformance performance = perfPage(List.of(cycle), STRATEGY).items().getFirst();
+
+        assertThat(performance.currency()).isEqualTo(Currency.USD);
     }
 
     @Test
@@ -336,7 +340,6 @@ class TradingStatsServiceTest {
 
         StrategyTypeStats stats = summary.byType().getFirst();
         assertThat(stats.closedCycleCount()).isEqualTo(1);
-        assertThat(stats.winRate()).isEqualByComparingTo("1"); // 승률·실현손익은 전체 closed 기준 유지
         assertThat(stats.avgReturnRate()).isNull(); // 0-start만 있으면 평균 수익률 없음
         assertThat(stats.realizedPnl()).isEqualByComparingTo("500.00");
 
@@ -377,10 +380,10 @@ class TradingStatsServiceTest {
 
         statsService.getEquityCurve(USER_ID, Currency.USD, null, null, LocalDate.of(2026, 7, 18));
 
-        // to=2026-07-18 → toInstant = 2026-07-19T00:00 KST = 2026-07-18T15:00:00Z
+        // 곡선은 오늘(2027-01-04 KST)까지 계산하고 to로 자른다 → toInstant = 2027-01-05T00:00 KST
         verify(cyclePositionPort).findByCycleIdsAndRange(any(), any(), toCaptor.capture());
         assertThat(toCaptor.getValue())
-                .isEqualTo(LocalDate.of(2026, 7, 19).atStartOfDay(TimeZones.KST).toInstant());
+                .isEqualTo(LocalDate.of(2027, 1, 5).atStartOfDay(TimeZones.KST).toInstant());
     }
 
     @Test
@@ -711,8 +714,8 @@ class TradingStatsServiceTest {
     void 요약은_DCA_전략_사이클도_포함한다() {
         StrategyCycle cycle = activeCycle(DCA_STRATEGY.id(), "100", "2026-06-01");
         stubDcaOnly(cycle);
-        when(cyclePositionPort.findLatestByCycleIds(Set.of(cycle.id())))
-                .thenReturn(Map.of(cycle.id(), holdingSnapshot(cycle.id(), "130.00", "2026-06-01T01:00:00Z")));
+        when(cyclePositionPort.findByCycleIdsAndRange(any(), any(), any()))
+                .thenReturn(List.of(holdingSnapshot(cycle.id(), "130.00", "2026-06-01T01:00:00Z")));
 
         StatsSummary summary = statsService.getSummary(USER_ID, Currency.USD);
 
@@ -899,7 +902,7 @@ class TradingStatsServiceTest {
     }
 
     @Test
-    void getEquityCurve는_파라미터별로_캐시_키가_분리된다() {
+    void getEquityCurve는_통화_타입별로_캐시_키가_분리되고_기간은_공유한다() {
         stubUserWithStrategy();
         StrategyCycle active = activeCycle("1000.00", "2026-06-01");
         when(strategyCyclePort.findByStrategyIds(any())).thenReturn(List.of(active));
@@ -909,10 +912,32 @@ class TradingStatsServiceTest {
         // 같은 파라미터 2회 → 캐시 1회 조회
         statsService.getEquityCurve(USER_ID, Currency.USD, null, LocalDate.parse("2026-06-01"), LocalDate.parse("2026-06-30"));
         statsService.getEquityCurve(USER_ID, Currency.USD, null, LocalDate.parse("2026-06-01"), LocalDate.parse("2026-06-30"));
-        // to가 다른 호출 → 별도 캐시 키로 재조회
+        // to만 다른 호출 → 같은 전체 곡선을 잘라 쓴다
         statsService.getEquityCurve(USER_ID, Currency.USD, null, LocalDate.parse("2026-06-01"), LocalDate.parse("2026-07-31"));
+        // 전략 타입이 다른 호출 → 별도 캐시 키로 재조회
+        statsService.getEquityCurve(USER_ID, Currency.USD, StrategyType.INFINITE, LocalDate.parse("2026-06-01"), LocalDate.parse("2026-06-30"));
 
         verify(cyclePositionPort, times(2)).findByCycleIdsAndRange(any(), any(), any());
+    }
+
+    // 기간 시작만 다른 조회는 전체 곡선 계산 하나를 같이 쓰고 기간만 잘라 준다
+    @Test
+    void getEquityCurve_differentFromSharesOneComputationAndSlices() {
+        stubUserWithStrategy();
+        StrategyCycle active = activeCycle("1000.00", "2026-06-01");
+        when(strategyCyclePort.findByStrategyIds(any())).thenReturn(List.of(active));
+        when(cyclePositionPort.findByCycleIdsAndRange(any(), any(), any())).thenReturn(List.of(
+                depositSnapshot(active.id(), "1000.00", "2026-06-02T01:00:00Z"),
+                depositSnapshot(active.id(), "1100.00", "2026-06-20T01:00:00Z")));
+        LocalDate to = LocalDate.parse("2026-06-30");
+
+        List<EquityPoint> all = statsService.getEquityCurve(USER_ID, Currency.USD, null, null, to).points();
+        List<EquityPoint> window = statsService.getEquityCurve(USER_ID, Currency.USD, null, LocalDate.parse("2026-06-10"), to).points();
+
+        assertThat(all).extracting(EquityPoint::date).containsExactly(LocalDate.parse("2026-06-02"), LocalDate.parse("2026-06-20"));
+        assertThat(window).extracting(EquityPoint::date).containsExactly(LocalDate.parse("2026-06-20"));
+        assertThat(window.getFirst().totalAsset()).isEqualByComparingTo("1100.00");
+        verify(cyclePositionPort, times(1)).findByCycleIdsAndRange(any(), any(), any());
     }
 
     // ── 투자금 이력 소비 ─────────────────────────────────────────────────────
@@ -1035,6 +1060,57 @@ class TradingStatsServiceTest {
         assertThat(points.get(2).principal()).isEqualByComparingTo("12000");
     }
 
+    // VR 롤오버 체인: c1이 10,000에 산 100주를 120에 평가해 12,000으로 넘기고, c2가 그 보유분을 판다
+    private static StrategyCycle rolloverCycle(String start, String end, String startDate, String endDate) {
+        return aStrategyCycle()
+                .strategyId(STRATEGY_ID)
+                .startAmount(new BigDecimal(start))
+                .openAmount(new BigDecimal(start))
+                .endAmount(end == null ? null : new BigDecimal(end))
+                .startDate(LocalDate.parse(startDate))
+                .endDate(endDate == null ? null : LocalDate.parse(endDate))
+                .createdAt(Instant.parse(startDate + "T00:00:00Z"))
+                .build();
+    }
+
+    @Test
+    void summary_롤오버로_넘긴_평가익은_다음_사이클이_다_팔면_실현으로_옮긴다() {
+        stubUserWithStrategy();
+        StrategyCycle c1 = rolloverCycle("10000.00", "12000.00", "2026-06-01", "2026-06-10");
+        StrategyCycle c2 = rolloverCycle("12000.00", "12600.00", "2026-06-10", "2026-06-20");
+        when(strategyCyclePort.findByStrategyIds(any())).thenReturn(List.of(c2, c1)); // 생성순이 아니어도 체인 순서로 잰다
+        stubClosedSnapshots(c1,
+                pos(c1.id(), "0", "100", "100", 100, "2026-06-01T03:00:00Z"),
+                pos(c1.id(), "0", "120", "100", 100, "2026-06-09T03:00:00Z"),
+                pos(c2.id(), "0", "120", "100", 100, "2026-06-10T03:00:00Z"),
+                pos(c2.id(), "12600", "126", null, 0, "2026-06-19T03:00:00Z"));
+
+        StrategyTypeStats stats = statsService.getSummary(USER_ID, Currency.USD).byType().getFirst();
+
+        assertThat(stats.realizedPnl()).isEqualByComparingTo("2600");   // 롤오버 전 2,000 + 롤오버 뒤 600
+        assertThat(stats.unrealizedPnl()).isEqualByComparingTo("0");
+    }
+
+    @Test
+    void summary_롤오버로_넘긴_보유분을_일부만_팔면_판_몫의_승계_평가익만_실현이다() {
+        stubUserWithStrategy();
+        StrategyCycle c1 = rolloverCycle("10000.00", "12000.00", "2026-06-01", "2026-06-10");
+        StrategyCycle c2 = rolloverCycle("12000.00", null, "2026-06-10", null);
+        when(strategyCyclePort.findByStrategyIds(any())).thenReturn(List.of(c1, c2));
+        CyclePosition latest = pos(c2.id(), "6300", "126", "100", 50, "2026-06-19T03:00:00Z");
+        stubClosedSnapshots(c1,
+                pos(c1.id(), "0", "100", "100", 100, "2026-06-01T03:00:00Z"),
+                pos(c1.id(), "0", "120", "100", 100, "2026-06-09T03:00:00Z"),
+                pos(c2.id(), "0", "120", "100", 100, "2026-06-10T03:00:00Z"),
+                latest);
+
+        StrategyTypeStats stats = statsService.getSummary(USER_ID, Currency.USD).byType().getFirst();
+
+        // 판 50주: 원가 5,000(승계분을 뺀 개장 원가의 절반) → 6,300, 남은 50주: 원가 5,000 → 6,300
+        assertThat(stats.realizedPnl()).isEqualByComparingTo("1300");
+        assertThat(stats.unrealizedPnl()).isEqualByComparingTo("1300");
+    }
+
     // 종료 사이클의 전체 포지션 행 스텁 — summary는 진행 중 사이클까지 한 번에 조회하므로 id 집합은 가리지 않는다
     private void stubClosedSnapshots(StrategyCycle closed, CyclePosition... rows) {
         when(cyclePositionPort.findByCycleIdsAndRange(any(), any(), any())).thenReturn(List.of(rows));
@@ -1062,13 +1138,15 @@ class TradingStatsServiceTest {
         stubUserWith(PRIVACY_STRATEGY);
         StrategyCycle c = cycleWithOpen(PRIVACY_STRATEGY_ID, "66156.02", "38289.77", null);
         when(strategyCyclePort.findByStrategyIds(any())).thenReturn(List.of(c));
-        when(cyclePositionPort.findLatestByCycleIds(Set.of(c.id()))).thenReturn(Map.of(c.id(),
-                aCyclePosition()
-                        .strategyCycleId(c.id())
-                        .deposit(new BigDecimal("27869.33"))
-                        .holdings(BigDecimal.ZERO)
-                        .createdAt(Instant.parse("2026-02-01T03:00:00Z"))
-                        .build()));
+        CyclePosition latest = aCyclePosition()
+                .strategyCycleId(c.id())
+                .deposit(new BigDecimal("27869.33"))
+                .holdings(BigDecimal.ZERO)
+                .createdAt(Instant.parse("2026-02-01T03:00:00Z"))
+                .build();
+        // 요약은 전체 행의 마지막, 성과 목록은 최신 조회로 같은 스냅샷을 읽는다
+        when(cyclePositionPort.findByCycleIdsAndRange(any(), any(), any())).thenReturn(List.of(latest));
+        when(cyclePositionPort.findLatestByCycleIds(Set.of(c.id()))).thenReturn(Map.of(c.id(), latest));
 
         StatsSummary summary = statsService.getSummary(USER_ID, Currency.USD);
         CyclePerformance perf = perfPage(List.of(c), PRIVACY_STRATEGY).items().getFirst();
@@ -1076,7 +1154,6 @@ class TradingStatsServiceTest {
         assertThat(summary.totalUnrealizedPnl()).isEqualByComparingTo("-10420.44");
         assertThat(summary.activePrincipal()).isEqualByComparingTo("38289.77");
         assertThat(summary.totalRealizedPnl().add(summary.totalUnrealizedPnl())).isEqualByComparingTo("-10420.44");
-        assertThat(perf.startAmount()).isEqualByComparingTo("38289.77");
         assertThat(perf.returnRate().doubleValue()).isCloseTo(-0.2721, org.assertj.core.data.Offset.offset(0.0001));
     }
 
@@ -1150,9 +1227,8 @@ class TradingStatsServiceTest {
         when(strategyCyclePort.findByStrategyIds(any())).thenReturn(List.of(c1, c2));
         stubClosedSnapshots(c1,
                 position(UUID.randomUUID(), c1.id(), "5000", "100", "100", 50, "2026-01-01T03:00:00Z"),
-                position(UUID.randomUUID(), c1.id(), "6200", "100", "100", 40, "2026-02-01T03:00:00Z"));
-        when(cyclePositionPort.findLatestByCycleIds(Set.of(c2.id()))).thenReturn(Map.of(c2.id(),
-                position(UUID.randomUUID(), c2.id(), "6200", "160", "100", 40, "2026-02-02T03:00:00Z")));
+                position(UUID.randomUUID(), c1.id(), "6200", "100", "100", 40, "2026-02-01T03:00:00Z"),
+                position(UUID.randomUUID(), c2.id(), "6200", "160", "100", 40, "2026-02-02T03:00:00Z"));
 
         StrategyTypeStats vr = statsService.getSummary(USER_ID, Currency.USD).byType().getFirst();
 
@@ -1170,9 +1246,8 @@ class TradingStatsServiceTest {
         // 마지막 평단이 소수 4자리라 장부가 실현 = 10204.936 - 10000 = 204.936
         stubClosedSnapshots(c1,
                 position(UUID.randomUUID(), c1.id(), "5000", "100", "100", 50, "2026-01-01T03:00:00Z"),
-                position(UUID.randomUUID(), c1.id(), "6200", "100", "100.1234", 40, "2026-02-01T03:00:00Z"));
-        when(cyclePositionPort.findLatestByCycleIds(Set.of(c2.id()))).thenReturn(Map.of(c2.id(),
-                position(UUID.randomUUID(), c2.id(), "6200", "160", "100", 40, "2026-02-02T03:00:00Z")));
+                position(UUID.randomUUID(), c1.id(), "6200", "100", "100.1234", 40, "2026-02-01T03:00:00Z"),
+                position(UUID.randomUUID(), c2.id(), "6200", "160", "100", 40, "2026-02-02T03:00:00Z"));
 
         StrategyTypeStats vr = statsService.getSummary(USER_ID, Currency.USD).byType().getFirst();
 
@@ -1232,7 +1307,8 @@ class TradingStatsServiceTest {
                 pos(active.id(), "1000", null, null, 0, "2026-06-01T03:00:00Z"),
                 pos(active.id(), "500", "52", "50", 10, "2026-06-02T03:00:00Z"),
                 latest));
-        when(cyclePositionPort.findLatestByCycleIds(Set.of(active.id()))).thenReturn(Map.of(active.id(), latest));
+        // 성과 목록은 최신 조회로 같은 스냅샷을 읽는다 — 요약만 부르는 테스트도 있어 lenient
+        lenient().when(cyclePositionPort.findLatestByCycleIds(Set.of(active.id()))).thenReturn(Map.of(active.id(), latest));
         return active;
     }
 
@@ -1250,7 +1326,6 @@ class TradingStatsServiceTest {
         assertThat(summary.totalRealizedPnl().add(summary.totalUnrealizedPnl())).isEqualByComparingTo("90.00");
         StrategyTypeStats infinite = summary.byType().getFirst();
         assertThat(infinite.closedCycleCount()).isZero();
-        assertThat(infinite.winRate()).isNull();
         assertThat(infinite.avgReturnRate()).isNull();
     }
 
@@ -1263,7 +1338,6 @@ class TradingStatsServiceTest {
         when(strategyCyclePort.findByStrategyIds(any())).thenReturn(List.of(active));
         when(cyclePositionPort.findByCycleIdsAndRange(any(), any(), any())).thenReturn(List.of(
                 pos(active.id(), "100", "62", "50", 10, "2026-01-01T03:00:00Z"), latest));
-        when(cyclePositionPort.findLatestByCycleIds(Set.of(active.id()))).thenReturn(Map.of(active.id(), latest));
 
         StrategyTypeStats privacy = statsService.getSummary(USER_ID, Currency.USD).byType().getFirst();
 
@@ -1286,8 +1360,7 @@ class TradingStatsServiceTest {
         // 실현 = 종료 +100 −50 + 진행 중 매도분 50, 미실현 = 진행 중 총손익 90 − 50
         assertThat(infinite.realizedPnl()).isEqualByComparingTo("100.00");
         assertThat(infinite.unrealizedPnl()).isEqualByComparingTo("40.00");
-        // 승률·평균 수익률은 종료 사이클 end − 원금 기준 그대로
-        assertThat(infinite.winRate()).isEqualByComparingTo("0.5000");
+        // 평균 수익률은 종료 사이클 end − 원금 기준 그대로
         assertThat(infinite.avgReturnRate()).isEqualByComparingTo("0.0250");
         // 성과 목록의 진행 중 손익은 최신 평가 − 원금 그대로
         assertThat(activePerf.cycleId()).isEqualTo(active.id());
@@ -1312,7 +1385,6 @@ class TradingStatsServiceTest {
                 pos(b.id(), "500", null, null, 0, "2026-06-05T03:00:00Z"),
                 depositSnapshot(c2.id(), "10500", "2026-06-10T01:00:00Z"),
                 bLatest));
-        when(cyclePositionPort.findLatestByCycleIds(Set.of(b.id()))).thenReturn(Map.of(b.id(), bLatest));
 
         EquityPoint last = statsService.getEquityCurve(USER_ID, Currency.USD, null, null, LocalDate.parse("2026-06-30")).points().getLast();
         StatsSummary summary = statsService.getSummary(USER_ID, Currency.USD);
