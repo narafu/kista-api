@@ -1,5 +1,9 @@
 package com.kista.tradingcore.support;
 
+import com.kista.shared.kernel.StrategyDefaults;
+import com.kista.tradingcore.trading.domain.model.RecurringMode;
+import com.kista.tradingcore.trading.domain.model.StrategyCreationSettings;
+import com.kista.tradingcore.trading.domain.model.StrategyFieldSettings;
 import com.kista.tradingcore.account.domain.model.Account;
 import com.kista.shared.kernel.Broker;
 import com.kista.shared.kernel.DcaFrequency;
@@ -109,6 +113,29 @@ public final class TradingFixtures {
 
     public static DcaStrategyConfig dcaConfig(DcaRule... rules) {
         return new DcaStrategyConfig(List.of(rules));
+    }
+
+    // 신규 전략 생성 정책 — 런타임 기본값과 같은 필드 정책에 유형은 모두 활성(DCA의 운영 기본값은 비활성)
+    public static StrategyCreationSettings creationSettings(StrategyType type) {
+        return switch (type) {
+            case INFINITE -> new StrategyCreationSettings(true,
+                    new StrategyFieldSettings<>(true, List.of(StrategyTicker.values()), StrategyTicker.SOXL),
+                    new StrategyFieldSettings<>(true, List.of(20, 30, 40), StrategyDefaults.DEFAULT_DIVISION_COUNT),
+                    null, null, null);
+            case PRIVACY -> new StrategyCreationSettings(true,
+                    new StrategyFieldSettings<>(false, List.of(StrategyTicker.SOXL), StrategyTicker.SOXL),
+                    null, null, null, null);
+            case VR -> new StrategyCreationSettings(true,
+                    new StrategyFieldSettings<>(false, List.of(StrategyTicker.TQQQ), StrategyTicker.TQQQ),
+                    null,
+                    new StrategyFieldSettings<>(true, List.of(RecurringMode.values()), RecurringMode.HOLD),
+                    new StrategyFieldSettings<>(true,
+                            List.of(BigDecimal.valueOf(10), BigDecimal.valueOf(15), BigDecimal.valueOf(20)), BigDecimal.valueOf(15)),
+                    new StrategyFieldSettings<>(true, List.of(1, 2, 4), 2));
+            case DCA -> new StrategyCreationSettings(true,
+                    new StrategyFieldSettings<>(true, List.of(StrategyTicker.UPRO, StrategyTicker.QLD), StrategyTicker.UPRO),
+                    null, null, null, null);
+        };
     }
 
     // Account 빌더 — 기본값은 stockAccount와 같다
