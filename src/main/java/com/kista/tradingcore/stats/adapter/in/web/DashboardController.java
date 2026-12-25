@@ -50,7 +50,7 @@ public class DashboardController {
     }
 
     // 유저 스코프 일별 거래내역 (대시보드 위젯용 — 계좌별 개별 조회 대신 1회 배치 조회)
-    @Operation(summary = "유저 스코프 일별 거래내역 조회", description = "[전량형: 기간 필수, 최대 92일] 지정 기간(from·to 둘 다 포함, 최대 92일) 동안 요청자가 보유한 전체 계좌의 체결 내역을 계좌 구분 없이 합쳐 반환.")
+    @Operation(summary = "유저 스코프 일별 거래내역 조회", description = "[전량형: 기간 필수, 최대 92일] 지정 기간(from·to 둘 다 포함, 최대 92일) 동안 요청자가 보유한 전체 계좌(모의계좌 제외)의 체결 내역을 계좌 구분 없이 합쳐 반환.")
     @ApiResponses({
             @ApiResponse(responseCode = "200", description = "조회 성공")
     })

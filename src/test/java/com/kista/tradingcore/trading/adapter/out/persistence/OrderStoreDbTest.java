@@ -249,6 +249,19 @@ class OrderStoreDbTest extends DataJpaTestBase {
         assertThat(result).extracting(o -> o.accountId()).containsExactlyInAnyOrder(accountId, accountId, secondAccountId);
     }
 
+    @Test
+    void findFilledByUser_excludesMockAccounts() {
+        UUID mockAccountId = UUID.randomUUID();
+        insertAccount(mockAccountId, userId, false);
+        jdbcTemplate.update("UPDATE trading.accounts SET broker = 'MOCK' WHERE id = ?", mockAccountId);
+        insertOrderForAccount(accountId, cycleId, "BUY", "FILLED", 5, new BigDecimal("10.00"));
+        insertOrderForAccount(mockAccountId, cycleId, "BUY", "FILLED", 7, new BigDecimal("10.00")); // 모의 체결 — 실제 거래 합계에 넣지 않는다
+
+        var result = adapter.findFilledByUser(userId, LocalDate.now(), LocalDate.now());
+
+        assertThat(result).extracting(o -> o.accountId()).containsExactly(accountId);
+    }
+
     // ── 접수 선점(SUBMITTING) — spec 2026-10-16 §3.1·§3.4 ──
 
     // 지정 상태 주문 1건을 id와 함께 삽입

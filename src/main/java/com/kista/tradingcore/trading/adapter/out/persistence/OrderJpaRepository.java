@@ -89,7 +89,7 @@ interface OrderJpaRepository extends JpaRepository<OrderEntity, UUID> {
             @Param("ticker") String ticker);
 
 
-    // 유저 기준 기간 체결 주문 조회 — 체결 판정은 filled_quantity > 0 (취소 전 부분 체결된 CANCELLED 포함) (account 경유 JOIN — 대시보드 배치 조회용, 계좌 구분 없이 전체 합산)
+    // 유저 기준 기간 체결 주문 조회 — 체결 판정은 filled_quantity > 0 (취소 전 부분 체결된 CANCELLED 포함) (account 경유 JOIN — 대시보드 배치 조회용, 모의계좌를 뺀 전체 계좌 합산)
     @Query(value = """
             SELECT o.* FROM trading.orders o
             JOIN trading.accounts a ON o.account_id = a.id
@@ -97,6 +97,7 @@ interface OrderJpaRepository extends JpaRepository<OrderEntity, UUID> {
               AND o.trade_date BETWEEN :from AND :to
               AND o.filled_quantity > 0
               AND a.deleted_at IS NULL
+              AND a.broker <> 'MOCK'
             ORDER BY o.trade_date DESC, o.created_at DESC
             """, nativeQuery = true)
     List<OrderEntity> findFilledByUserIdAndTradeDateBetween(

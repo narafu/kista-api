@@ -8734,7 +8734,7 @@
     },
     "/api/daily-trades" : {
       "get" : {
-        "description" : "[전량형: 기간 필수, 최대 92일] 지정 기간(from·to 둘 다 포함, 최대 92일) 동안 요청자가 보유한 전체 계좌의 체결 내역을 계좌 구분 없이 합쳐 반환.",
+        "description" : "[전량형: 기간 필수, 최대 92일] 지정 기간(from·to 둘 다 포함, 최대 92일) 동안 요청자가 보유한 전체 계좌(모의계좌 제외)의 체결 내역을 계좌 구분 없이 합쳐 반환.",
         "operationId" : "getDailyTransactions",
         "parameters" : [ {
           "description" : "조회 시작일",

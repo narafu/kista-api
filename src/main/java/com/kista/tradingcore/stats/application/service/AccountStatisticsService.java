@@ -53,7 +53,7 @@ public class AccountStatisticsService {
                 portfolioPort.getPresentBalance(account.toBrokerRef()));
     }
 
-    // 유저 스코프 일별 거래내역 조회 (대시보드 위젯용 — 보유 계좌 전체 합산, 1회 조회)
+    // 유저 스코프 일별 거래내역 조회 (대시보드 위젯용 — 모의계좌를 뺀 보유 계좌 전체 합산, 1회 조회)
     public DailyTransactionResult getDailyTransactionsForUser(UUID requesterId, LocalDate from, LocalDate to) {
         // 기간 검증 — 시작일 ≤ 종료일, 양끝 포함 최대 92일
         if (from.isAfter(to)) throw new IllegalArgumentException("시작일은 종료일보다 늦을 수 없습니다.");
