@@ -95,7 +95,7 @@ class MeritzAuthApi implements BrokerConnectionTestPort {
     }
 
     @Override
-    public void verifyRegistered(String appKey, String secretKey, String brokerAccountCode) {
+    public void verifyRegistered(String appKey, String secretKey, RegisteredAccount registered) {
         verifyAccount(appKey, secretKey, null); // 앱키에 계좌가 종속되고 계좌 식별자가 없어 같은 계좌인지 대조할 값이 없다
     }
 

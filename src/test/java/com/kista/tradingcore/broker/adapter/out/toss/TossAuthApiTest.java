@@ -1,5 +1,6 @@
 package com.kista.tradingcore.broker.adapter.out.toss;
 
+import com.kista.tradingcore.broker.application.port.output.BrokerConnectionTestPort.RegisteredAccount;
 import com.kista.tradingcore.broker.adapter.out.internal.TokenCoordinator;
 import com.kista.tradingcore.broker.domain.model.BrokerCredentialException;
 import com.kista.tradingcore.broker.domain.model.BrokerRateLimitException;
@@ -415,21 +416,25 @@ class TossAuthApiTest {
         }
 
         @Test
-        @DisplayName("키 교체 검증은 저장된 accountSeq가 새 키의 계좌 목록에 있는지로 판정한다")
-        void verifyRegistered_checksStoredAccountSeq() {
-            expectOAuthToken("temp-token", 86400L);
-            expectAccountsList("""
-                    {"result":[{"accountSeq":1,"accountNo":"99999999999"},{"accountSeq":42,"accountNo":"12345678901"}]}
-                    """);
-            api.verifyRegistered(CLIENT_ID, CLIENT_SECRET, "42");
+        @DisplayName("키 교체 검증은 새 키의 계좌 중 accountSeq와 계좌번호가 모두 같은 것이 있을 때만 통과한다 — accountSeq는 사용자마다 1부터 매긴 순번일 수 있다")
+        void verifyRegistered_requiresSameSeqAndAccountNo() {
+            RegisteredAccount registered = new RegisteredAccount("123-45-678901", "1");
+            stubAccounts("{\"accountSeq\":1,\"accountNo\":\"12345678901\"}");
+            api.verifyRegistered(CLIENT_ID, CLIENT_SECRET, registered);
 
-            server.reset();
+            // 다른 사람의 키 — 순번은 같고 번호가 다르다 / 같은 번호인데 순번이 다르다
+            for (String other : List.of("{\"accountSeq\":1,\"accountNo\":\"99999999999\"}", "{\"accountSeq\":2,\"accountNo\":\"12345678901\"}")) {
+                server.reset();
+                stubAccounts(other);
+                assertThatThrownBy(() -> api.verifyRegistered(CLIENT_ID, CLIENT_SECRET, registered))
+                        .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("다른 계좌")
+                        .hasMessageNotContaining("99999999999");
+            }
+        }
+
+        private void stubAccounts(String account) {
             expectOAuthToken("temp-token", 86400L);
-            expectAccountsList("""
-                    {"result":[{"accountSeq":1,"accountNo":"99999999999"}]}
-                    """);
-            assertThatThrownBy(() -> api.verifyRegistered(CLIENT_ID, CLIENT_SECRET, "42"))
-                    .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("다른 계좌");
+            expectAccountsList("{\"result\":[" + account + "]}");
         }
 
         @Test

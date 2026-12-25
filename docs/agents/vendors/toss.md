@@ -16,7 +16,7 @@
 
 ### 계좌번호 포맷
 
-- `XXX-XX-XXXXXX` (하이픈 포함). `GET /api/v1/accounts`의 `accountNo`는 하이픈 없는 11자리(공식 OpenAPI 예시)다. 등록(`verifyAccount`)은 입력 번호와 숫자가 같은 계좌의 accountSeq를 고르고 없으면 400, 키 교체(`verifyRegistered`)는 저장된 accountSeq가 새 키의 목록에 있는지로 본다(예전 계좌는 저장된 번호가 틀렸을 수 있다). Toss 호출은 `accounts.broker_account_code`(accountSeq)를 헤더에 쓴다(`TossHttpClient.buildHeaders`)
+- `XXX-XX-XXXXXX` (하이픈 포함). `GET /api/v1/accounts`의 `accountNo`는 하이픈 없는 11자리(공식 OpenAPI 예시)다. 등록(`verifyAccount`)은 입력 번호와 숫자가 같은 계좌의 accountSeq를 고르고 없으면 400, 키 교체(`verifyRegistered`)는 저장된 accountSeq와 계좌번호가 모두 같은 계좌가 새 키의 목록에 있는지로 본다(accountSeq는 사용자별 순번일 수 있어 단독으로는 다른 사람 키를 못 거른다. 번호 대조 전에 틀린 번호로 등록한 계좌는 다시 등록해야 한다). Toss 호출은 `accounts.broker_account_code`(accountSeq)를 헤더에 쓴다(`TossHttpClient.buildHeaders`)
 
 ### 토큰·인증
 

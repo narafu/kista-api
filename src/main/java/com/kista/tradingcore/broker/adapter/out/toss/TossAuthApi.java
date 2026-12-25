@@ -77,11 +77,13 @@ class TossAuthApi implements BrokerConnectionTestPort {
     }
 
     @Override
-    public void verifyRegistered(String appKey, String secretKey, String brokerAccountCode) {
-        // 계좌번호가 아니라 저장된 accountSeq로 본다 — 번호를 대조하기 전에 등록한 계좌는 저장된 번호가 틀렸을 수 있다
+    public void verifyRegistered(String appKey, String secretKey, RegisteredAccount registered) {
+        // accountSeq는 사용자마다 1부터 매긴 순번일 수 있어 그것만 보면 다른 사람의 키도 통과한다 — 계좌번호까지 같아야 한다
+        // 번호를 대조하기 전에 틀린 번호로 등록한 계좌는 여기서 막히므로 계좌를 다시 등록해야 한다
         boolean owned = fetchAccountsWithFreshToken(appKey, secretKey).stream()
-                .anyMatch(account -> String.valueOf(account.accountSeq()).equals(brokerAccountCode));
-        if (!owned) throw new IllegalArgumentException("등록된 계좌와 다른 계좌의 API 키입니다.");
+                .anyMatch(account -> String.valueOf(account.accountSeq()).equals(registered.brokerAccountCode())
+                        && registered.accountNo() != null && sameAccountNo(account.accountNo(), registered.accountNo()));
+        if (!owned) throw new IllegalArgumentException("등록된 계좌와 다른 계좌의 API 키입니다. 같은 계좌의 키라면 등록된 계좌번호가 맞는지 확인해 주세요.");
     }
 
     @Override

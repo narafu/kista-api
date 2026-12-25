@@ -466,6 +466,11 @@ class AccountServiceTest {
         verifyNoInteractions(accountTokenEvictionPort);
     }
 
+    // TradingFixtures.tossAccount의 저장값
+    private static final com.kista.tradingcore.broker.application.port.output.BrokerConnectionTestPort.RegisteredAccount TOSS_REGISTERED =
+            new com.kista.tradingcore.broker.application.port.output.BrokerConnectionTestPort.RegisteredAccount(
+                    TradingFixtures.tossAccount(UUID.randomUUID(), UUID.randomUUID()).accountNo(), "1");
+
     @Test
     @DisplayName("키 수정: 연결 테스트 실패면 저장하지 않는다")
     void updateCredentials_verificationFails_doesNotSave() {
@@ -492,7 +497,7 @@ class AccountServiceTest {
         InOrder order = inOrder(accountPort, accountTokenEvictionPort);
         order.verify(accountPort).save(any());
         order.verify(accountTokenEvictionPort).evict(List.of(accountId));
-        verify(connectionTester).verifyRegistered("cid", "cs", "1"); // 저장된 accountSeq로 같은 계좌인지 확인
+        verify(connectionTester).verifyRegistered("cid", "cs", TOSS_REGISTERED); // 저장된 계좌번호·accountSeq로 같은 계좌인지 확인
     }
 
     @Test
@@ -501,7 +506,7 @@ class AccountServiceTest {
         when(accountPort.requireOwnedAccount(accountId, userId)).thenReturn(TradingFixtures.tossAccount(accountId, userId)); // brokerAccountCode "1"
         when(connectionTesters.of(Broker.TOSS)).thenReturn(connectionTester);
         doThrow(new IllegalArgumentException("등록된 계좌와 다른 계좌의 API 키입니다."))
-                .when(connectionTester).verifyRegistered("cid", "cs", "1");
+                .when(connectionTester).verifyRegistered("cid", "cs", TOSS_REGISTERED);
 
         assertThatThrownBy(() -> accountService.updateCredentials(accountId, userId, new UpdateCredentialsCommand("cid", "cs", null)))
                 .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("다른 계좌");
