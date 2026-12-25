@@ -21,8 +21,7 @@ import org.springframework.stereotype.Component;
 @RequiredArgsConstructor(access = AccessLevel.PACKAGE)
 public class RuntimeSettingsStore {
 
-    // 단일 런타임 설정 행 키 — V17이 옛 두 행(이 테이블의 'runtime', trading.trading_runtime_settings의 'trading-policy')을 합쳐 만든다.
-    // 옛 키를 다시 쓰지 않는 이유: 순차 교체 중인 직전 이미지가 'runtime' 행을 옛 모양으로 읽고 쓴다
+    // 단일 런타임 설정 행 키
     static final String SETTING_KEY = "runtime-settings";
 
     private final RuntimeSettingsJpaRepository repository; // 설정 JPA 저장소

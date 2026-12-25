@@ -148,24 +148,6 @@ UPDATE trading.orders SET status = 'FAILED' WHERE id = '<id>' AND status = 'SUBM
 ```
 - 리포트가 이미 지난 거래일에 PLACED로 정정했고 실제 체결됐다면 관리자 수동 체결 보정으로 포지션을 반영한다(리포트는 PLACED만 매칭).
 
-### 런타임 설정 합치기(V17) 런북
-root V17이 설정 두 행을 `public.admin_runtime_settings`의 `runtime-settings` 행으로 복사한다. 옛 두 행은 직전 이미지용으로 남는다.
-- **순서**: root V16이 아직 적용되지 않았으면 V17을 내지 않는다. `outOfOrder`가 꺼져 있어 V17 뒤에 V16이 오면 기동이 실패한다. 번호를 바꿔야 하면 파일명과 이 문서를 함께 고친다.
-- **배포 전**: root의 `runtime` 행에 옛 `brokers`·`strategies`가 남아 있어도 쓰지 않는다. 운영에서 읽히는 trading 행이 기준이다. 둘을 나란히 보려면 `SELECT setting_key, setting_value FROM public.admin_runtime_settings UNION ALL SELECT setting_key, setting_value FROM trading.trading_runtime_settings;`
-- **배포 중**: web·worker가 모두 바뀔 때까지 관리자 설정을 저장하지 않는다(옛 worker의 저장은 새 행에 반영되지 않는다).
-- **되돌리기**: 직전 이미지는 옛 두 행을 읽는다. 배포 뒤 설정을 바꿨다면 되돌린 다음 관리자 화면에서 다시 저장한다. 다시 배포할 때 V17은 재실행되지 않으므로 새 이미지에서도 한 번 더 저장한다.
-- **배포 후 확인**: 설정을 저장하기 전에 아래가 `t`여야 한다.
-```sql
-SELECT n.setting_value -> 'brokers' = p.setting_value -> 'brokers'
-   AND n.setting_value -> 'auth' -> 'approvalRequired' = r.setting_value -> 'approvalRequired'
-   AND n.setting_value -> 'benchmarks' IS NOT DISTINCT FROM r.setting_value -> 'benchmarks'
-   AND n.setting_value -> 'strategies' = (SELECT jsonb_strip_nulls(jsonb_object_agg(k, jsonb_build_object('enabled', v -> 'enabled', 'fields', v - 'enabled')))
-                                          FROM jsonb_each(p.setting_value -> 'strategies') AS s(k, v)) AS same
-FROM public.admin_runtime_settings n, public.admin_runtime_settings r, trading.trading_runtime_settings p
-WHERE n.setting_key = 'runtime-settings' AND r.setting_key = 'runtime' AND p.setting_key = 'trading-policy';
-```
-- **다음 배포(contract)**: root 마이그레이션으로 `runtime` 행 삭제, trading 마이그레이션으로 `trading.trading_runtime_settings` drop(`-- contract-ok:`). `V17RuntimeSettingsMergeMigrationDbTest`와 V23 테스트의 정책 JSON 부분을 함께 지운다.
-
 ### 패키지 루트 분리 배포
 
 패키지 루트 분리(2026-10, `com.kista.api`/`com.kista.tradingcore`/`com.kista.shared`)는 루트 이동이라 모든 미완료 EPR row가 고아가 된다.
