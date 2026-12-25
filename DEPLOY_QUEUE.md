@@ -2,7 +2,7 @@
 
 **목적: 각 PC가 자기 PC에서 한 작업을 직접 배포하되, 서로 충돌하지 않게 한다.**
 
-- 마지막 갱신: 2026-12-26 (맥북, #15-8 사전 확인 완료)
+- 마지막 갱신: 2026-12-26 (맥북, #27-3 등록)
 - 운영(origin/main): b52fafad6
 - 모든 PC가 함께 고치는 문서다. 자기 PC가 맡은 배포는 3절에 직접 추가하고 갱신한다.
 - 공개 저장소다. 계좌, 전략 ID, 보유 수량, 운영 조회 결과, 고치지 않은 결함의 자세한 내용은 적지 않는다.
@@ -126,6 +126,7 @@ ui 일정: kista-ui 저장소에서 같은 명령을 실행한다.
 | 25 | 1-23(토) 10:17 | 아이맥 | 예정 | duet/feat/data-retention-jobs (db8530604), duet/feat/withdrawn-user-purge (bb8842cfa) | 오래된 운영 기록과 탈퇴 30일이 지난 개인정보를 매일 새벽에 정리한다. 매매 계산과 무관하고 마이그레이션, 스펙 변경, 짝 ui가 없다. #24 위에 쌓여 있어 #24 확인(1-22 아침) 뒤에 낸다. R7 뒤 고유 커밋 db8530604, 4baa07225, bb8842cfa만 새 패키지 이름으로 옮긴다. 1-24 아침에 첫 정리 결과를 확인한다. |
 | 26 | 1-24(일) 10:17 | 아이맥 | 예정 | refactor/03-t6-strategy-detail (44ec65917) | 전략 상세를 배치 조회로 조립하고 조회 응답 사본을 지운다. 매매 계산과 원장 저장은 바뀌지 않고 마이그레이션, 스펙 변경, 짝 ui가 없다. #25 위에 쌓여 있어 첫 정리 확인(1-24 아침) 뒤에 낸다. 고유 커밋 44ec65917만 새 패키지 이름으로 옮긴다. 1-26 아침에 확인한다. |
 | 27 | 1-26(화) 10:17 | 아이맥 | 예정 | refactor/02-t6-trading-store (c10c6741b) | 매매 저장 어댑터를 Store 7개로 합친다. 주문·원장 저장 경로 전체라 단독으로 낸다. #26 위에 쌓여 있어 #26 확인 뒤에 낸다. 마이그레이션과 스펙 변경이 없다. 고유 커밋 10d32f06c, c10c6741b만 옮긴다. 앞 순번이 지워진 포트를 쓰면 Store로 바꾼다. 1-27 아침에 확인한다. |
+| 27-3 | 1-27(수) 10:17 | 맥북 | 예정 | fix/session-token-guards (bea2b6f5e) | 로그인 세션 교체와 증권사 토큰 저장, 모의계좌 등록을 보강한다. #15-7 위에 쌓여 있어 그 뒤에만 나간다. 메리츠 토큰 저장 형식이 바뀌므로 #27 확인(1-27 아침) 뒤 단독으로 낸다. **이 배포보다 앞선 이미지로 되돌리면 저장된 메리츠 토큰을 비워야 한다. 절차는 이 브랜치의 deploy/server/README.md에 있고, 실행 전에 사용자에게 승인받는다.** 앞 일정이 밀리면 양보하고 날짜를 다시 정한다. 주문 계산과 마이그레이션이 없고 API 스펙은 설명만 바뀐다. 짝 ui는 kista-ui fix/login-forward-session-cookie이고 ui가 먼저 나가는 편이 낫다. 고유 커밋 bea2b6f5e만 새 패키지 이름으로 옮긴다. 슬롯 deploy/0127-session. 1-28 아침에 확인하고, #27-1은 이 확인이 정상일 때 낸다. |
 | 27-1 | 1-28(목) 10:17 | 맥북 | 예정 | feat/withdrawal-privacy-gaps (14f1bb0e6) | #25의 후속으로 개인정보 정리를 보강한다. 매매 계산과 무관하고 마이그레이션, 스펙 변경, 짝 ui가 없다. web·worker가 모두 재기동된다. #25 위에 쌓여 있어 첫 정리 확인(1-24 아침) 뒤에만 내고, #27 확인(1-27 아침) 뒤 비는 날에 단독으로 낸다. 고유 커밋 14f1bb0e6만 새 패키지 이름으로 옮긴다. 슬롯 deploy/0128-privacy. 1-29 아침에 확인한다. |
 | 27-2 | 1-29(금) 10:17 | 맥북 | 예정 | fix/vr-resume-rollover (753bc62ca) | 롤오버일이 여러 번 지난 VR 전략은 가장 최근 롤오버일로 한 번에 넘기고 적립·인출을 1회만 반영한다. 제때 롤오버되는 전략은 결과가 같다. 매매 변경이라 #27-1 확인(1-29 아침) 뒤 단독으로 낸다. 앞 일정이 밀리면 양보하고 날짜를 다시 정한다. 마이그레이션과 짝 ui가 없고 API 스펙은 설명만 바뀐다. 고유 커밋 753bc62ca만 새 패키지 이름으로 옮긴다. 슬롯 deploy/0129-vr. 1-30 아침에 확인하고, #28은 이 확인이 정상일 때 낸다. |
 | 28 | 2-2(화) 10:17 | 아이맥 | 예정 | refactor/11-t7-fold-detail-tables (a90b45acf) | 전략 상세 테이블 4개를 부모 컬럼으로 옮기는 1단계다(trading V32). **V30(#6-1), V31(#16-1)이 적용된 뒤에만 낸다.** #27 위에 쌓여 있고 고유 커밋 e3c2ecda1, a90b45acf만 옮긴다. 주문·원장 경로라 단독이다. 스펙 변경과 짝 ui가 없다. **직전 이미지로 되돌리면 그대로 재배포하지 않는다. 백필을 새 마이그레이션으로 먼저 넣을 때까지 모든 PC가 kista-api push를 멈춘다.** 2-3, 2-4 아침에 확인한다. 옛 테이블 삭제는 따로 낸다. |
@@ -221,6 +222,7 @@ ui 일정: kista-ui 저장소에서 같은 명령을 실행한다.
 - **#15-6과 #13:** PlatformJsonConfig와 테스트. 양쪽을 모두 살린다. #15-3(1-7 슬롯), #29-1, #36, #37과는 TossAuthApiTest가 겹친다.
 - **#24-1과 #15, #15-3, #20~#23:** TradingService, TradingCandidatePlanner, TradingOrderExecutor와 테스트, workflow-batch.md, flows.yml. #24-1 슬롯에서 푼다. 뒤에 나가는 #27, #32, #35, #36과도 겹치며(OrderSubmissionReconciler 포함) 그 슬롯에서 푼다.
 - **#15-7과 #29-1:** AccountService, MeritzAuthApi, TossAuthApi와 테스트, toss.md. #27, #27-1, #37과는 AccountService와 flows.yml을 함께 고친다.
+- **#27-3과 #29 이후:** #29, #29-1, #32~#36, #40과 RefreshTokenPort, RefreshTokenStore가 겹친다. #27-3이 지운 deleteByUserIdAndUserAgent를 Store에서도 지운다. #37과는 platform.md, AuthController, DevAuthController와 테스트가 겹치며 #37 슬롯에서 푼다.
 - **#15-9와 #20 이후:** TradingReporterTest와 workflow-batch.md가 겹친다. #27, #29, #29-1, #32, #34~#36, #40은 TradingReporter도 함께 고치고, #35, #36, #40은 flows.yml도 겹친다. 원장 저장 뒤 실패해도 리포트를 보내는 부분을 남긴다. #27 이후에는 TradingReporter에 새로 들어간 TradingBatchRunPort를 그 슬롯의 이름에 맞춘다.
 - **#15-9와 #15-10:** workflow-batch.md에서 충돌하면 두 문장(리포트 발송 조건, DCA 재실행 예외)을 모두 남긴다. deploy/0106-guards 슬롯에서 확인한다.
 - **#15-10과 #20 이후:** scheduler-time-table.md와 workflow-batch.md가 겹친다. #27 이후에는 workflow-orders.md, OrderPort, ManualTradeCorrectionService가, #28 이후에는 trading-formulas.md도 겹친다. OrderPort에 새로 생긴 failUnsubmittedBefore와 이를 부르는 UnsubmittedOrderCleanupScheduler는 #27에서 Store 이름에 맞춘다.
