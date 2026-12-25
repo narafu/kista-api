@@ -2,7 +2,7 @@
 
 **목적: 각 PC가 자기 PC에서 한 작업을 직접 배포하되, 서로 충돌하지 않게 한다.**
 
-- 마지막 갱신: 2026-12-25 (맥북, #15-7과 #27-2 등록)
+- 마지막 갱신: 2026-12-25 (아이맥, #7-3 등록)
 - 운영(origin/main): b52fafad6
 - 모든 PC가 함께 고치는 문서다. 자기 PC가 맡은 배포는 3절에 직접 추가하고 갱신한다.
 - 공개 저장소다. 계좌, 전략 ID, 보유 수량, 운영 조회 결과, 고치지 않은 결함의 자세한 내용은 적지 않는다.
@@ -91,6 +91,7 @@ ui 일정: kista-ui 저장소에서 같은 명령을 실행한다.
 | 7-1 | 12-29(화) 08:47 | 아이맥 | 예정 | fix/notify-delivery (c3c1b5ca2) | 03 첫 미국 세션(12-28 밤)은 기존 알림 방식으로 관찰한다. #9, #10과 충돌하므로 그 앞에 넣는다. #8-0과 한 번에 push한다(슬롯 deploy/1229-notify). |
 | 8-0 | 12-29(화) 08:47 | 아이맥 | 예정 | feat/notification-groups의 5f2f5b232 (설계 문서 6feb185c6 포함) | #7-1 위에 쌓여 있어 같은 push에 넣는다. 짝 ui(ui #6)가 있다. |
 | 7-2 | 12-29(화) 08:47 | 아이맥 | 예정 | duet/fix/revoke-clears-push (5eb425d7a) | #5-2와 #18을 품고 있고 #7-1의 재시도가 필요하다. #7-1, #8-0과 한 번에 push한다(슬롯 deploy/1229-notify). 스펙 변경과 짝 ui가 없다. |
+| 7-3 | 12-29(화) 08:47 | 아이맥 | 예정 | fix/client-error-limit-alert (2a9cd54d2) | 화면 오류 리포트가 하루 한도에 도달하면 관리자에게 한 번 알린다. #7-1, #8-0, #7-2와 한 번에 push한다(슬롯 deploy/1229-notify). 매매 동작, 마이그레이션, 스펙 변경, 짝 ui가 없다. 고유 커밋 하나. |
 | 7 | 12-29(화) 10:17 | 아이맥 | 예정 | duet/fix/calendar-manual-open-vr-start의 e890c2b72, 704d89dbc | 03의 VrKind가 필요하다. 살아 있는 VR 주문이 전후로 같을 때만 낸다. 짝 ui(ui #3)가 있다. |
 | 8-1 | 12-29(화) 14:17 | 아이맥 | 예정 | duet/fix/market-data-checks (7bb0497ac), duet/fix/meritz-price-per-ticker의 296452042만 | 03 첫 세션을 확인한 뒤 낸다. duet/fix/price-missing-skip, duet/fix/price-fetch-retry, duet/fix/unreported-day-guard를 포함한다. #9, #11, #12, #13이 품고 있고 #15의 전제다. 슬롯 deploy/1229-price. |
 | 9 | 12-30(수) 10:17 | 아이맥 | 예정 | fix/infinite-recap-correction-only (484444825) | 매매 수정 통합본이다. #8-1 첫 세션을 확인한 뒤 낸다. **#11, #12, #13이 이 브랜치의 커밋 대부분(a03a6e37f까지)을 품으므로 이것이 밀리면 셋도 밀린다.** 짝 ui(ui #7의 eb749cfa)가 있다. |
@@ -193,6 +194,7 @@ ui 일정: kista-ui 저장소에서 같은 명령을 실행한다.
 - **#33과 #7-2:** TokenService, RefreshTokenCookieHelper, modules/api/user.md, 테스트 3개. #7-2의 truncateUserAgent와 RETRY_WINDOW(1일)를 남기고 90일 제한을 더한다.
 - **#34와 앞선 배포:** 앞 배포가 TradingOrderExecutor.reportInsufficient를 고쳤으면 그 변경을 살려 합친다.
 - **#35와 앞선 배포:** #6-4의 MarketCalendarChangeNotifier는 지워진 TradingNotifyAdapter 대신 AdminNotificationRequestedEvent를 발행하게 고친다(텍스트 충돌 없이 컴파일만 깨진다). #27-1, #30, #31이 고친 NotificationRecipient, NotificationRecipients, TelegramUserNotificationAdapter와 그 테스트는 삭제 쪽으로 풀고, 바뀐 관리자 문구는 UserStatusNotifier에 옮긴다. #18, #7-2가 고친 FcmAdapter의 토큰 처리는 살린다. modules/api/notify.md와 flows.yml도 겹친다.
+- **#7-3과 #29, #35:** #29에서는 ClientErrorLogController의 AppErrorLogPort를 AppErrorLogStore로 바꾸고 ClientErrorLogLimiter와 알림 호출을 남긴다. #35에서는 NotifyPort가 없어지므로 notifyError 호출을 AdminNotificationRequestedEvent.error 발행으로 바꾸고, ops package-info의 `notify :: api` 의존을 지우고, ClientErrorLogLimitTest와 ClientErrorLogControllerTest의 mock을 바꾼다(텍스트 충돌 없이 컴파일만 깨질 수 있다).
 - **#36과 앞선 배포:** #6-4의 MarketCalendarChangeNotifier와 테스트를 calendar/adapter/out/notify로 옮기고 calendar의 allowedDependencies에 kernel을 더한다. R7(#14) 뒤의 새 이름 tradingnotify 항목을 스캔 목록, 모듈 목록, 문서에서 지운다. new TradingUserProfile 호출은 인자 2개로 맞춘다.
 - **#15-4와 #27, #28, #29, #36:** TradingPreviewServiceTest가 겹친다. NextOrdersPreview에 droppedSellQuantity 자리가 생겼으니 생성자를 새로 부르는 코드에는 0을 넣는다. #27 뒤에는 새 테스트의 스텁을 Store 이름에 맞춘다.
 - **#27-1과 #6-0:** 가계부 계좌 포트와 어댑터, modules/api/finance.md. 새 코드를 `FinanceAccountStore`로 맞춘다. #26~#29와는 시험 병합에서 충돌이 없었지만(12-24) #29가 포트를 지우므로 컴파일을 확인한다.
