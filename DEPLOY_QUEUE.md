@@ -2,7 +2,7 @@
 
 **목적: 각 PC가 자기 PC에서 한 작업을 직접 배포하되, 서로 충돌하지 않게 한다.**
 
-- 마지막 갱신: 2026-12-25 (아이맥, #4-1 묶음 배포 완료)
+- 마지막 갱신: 2026-12-25 (아이맥, #18·#6-1 배포 시작)
 - 운영(origin/main): b6d051e9e
 - 모든 PC가 함께 고치는 문서다. 자기 PC가 맡은 배포는 3절에 직접 추가하고 갱신한다.
 - 공개 저장소다. 계좌, 전략 ID, 보유 수량, 운영 조회 결과, 고치지 않은 결함의 자세한 내용은 적지 않는다.
@@ -74,8 +74,8 @@ ui 일정: kista-ui 저장소에서 같은 명령을 실행한다.
 | 5-1 | 12-25(금) 12:17 | 아이맥 | 완료 | duet/fix/auth-access-ttl (bf8b5547f) | #2-1을 품고 있다. 짝 ui(ui #8)가 12-23에 먼저 나갔다. #4-1과 한 번에 push한다. |
 | 5-2 | 12-25(금) 12:17 | 아이맥 | 완료 | duet/fix/logout-closes-trade-stream (7ebf086d5) | #3-2의 fd5fe3d98과 #5-1을 품고 있다. #4-1, #6-0, #5-1과 한 번에 push한다(슬롯 deploy/1225-finance). 마이그레이션, 스펙 변경, 짝 ui가 없다. |
 | 2-2 | 12-25(금) 12:17 | 아이맥 | 완료 | fix/auth-token-followups (89862523e) | #2-1의 후속이다. 카카오 설정 오류를 구분해 보고하고 로그 형식과 문서를 맞춘다. #5-2와 TokenService가 충돌해 같은 슬롯(deploy/1225-finance)에서 풀고 한 번에 push한다. 마이그레이션, 스펙 변경, 짝 ui가 없다. |
-| 18 | 12-25(금) 13:17 | 아이맥 | 예정 | duet/feat/fcm-fid (c8dc0e14c) | root V16을 쓴다(새 테이블 추가). firebase-admin 갱신(#17)과 03이 필요하지 않아 앞당겼다. #6-1과 한 번에 push한다(슬롯 deploy/1225-fid). 짝 ui(ui #13)는 이 뒤에 나간다. |
-| 6-1 | 12-25(금) 13:17 | 아이맥 | 예정 | fix/vr-rollover-hold-notify (456bc37a1) | trading V30을 쓴다(nullable 컬럼). 03을 품지 않는 알림 수정이라 앞당겼다. #18과 한 번에 push한다. |
+| 18 | 12-25(금) 13:17 | 아이맥 | 배포 중 | duet/feat/fcm-fid (c8dc0e14c) | root V16을 쓴다(새 테이블 추가). firebase-admin 갱신(#17)과 03이 필요하지 않아 앞당겼다. #6-1과 한 번에 push한다(슬롯 deploy/1225-fid). 짝 ui(ui #13)는 이 뒤에 나간다. |
+| 6-1 | 12-25(금) 13:17 | 아이맥 | 배포 중 | fix/vr-rollover-hold-notify (456bc37a1) | trading V30을 쓴다(nullable 컬럼). 03을 품지 않는 알림 수정이라 앞당겼다. #18과 한 번에 push한다. |
 | 5 | 12-26(토) 07:23 | 아이맥 | 예정 | deploy/1229-03 (duet/refactor/03-strategy-axis-on-1230 b03695a13, duet/refactor/05-g-finish ba5b352ef 포함) | 03 전략 축 리팩토링이다. 뒤의 브랜치 대부분이 품고 있다. 12-25 14:47에 그날의 마지막 main을 합쳐 주문을 비교하고, 전 전략이 일치해야 나간다. |
 | 6 | 12-26(토) 10:17 | 아이맥 | 예정 | duet/fix/stats-performance-review (39acf9919), duet/test/07-t4-stats-asserts (27d1e2658), duet/test/07-t2-strategy-service-test (81d729ee3) | 03을 품고 있다. 조회 쪽 변경이라 미국 세션을 기다리지 않는다. duet/refactor/13-u4-daily-cycle-book을 포함한다. 짝 ui(ui #2)가 있다. 테스트 전용 27d1e2658과 81d729ee3을 함께 넣는다(슬롯 deploy/1226-stats). |
 | 6-3 | 12-26(토) 10:17 | 아이맥 | 예정 | refactor/01-c-finance-ports (ab4b6c190) | 가계부의 마지막 단일 구현 포트 FinanceMemberPort를 지운다. #6-0 위에 쌓여 있다. #6과 한 번에 push한다(슬롯 deploy/1226-stats). 동작 변경, 마이그레이션, 스펙 변경, 짝 ui가 없다. 고유 커밋은 9c313e9e5, ab4b6c190이다. |
