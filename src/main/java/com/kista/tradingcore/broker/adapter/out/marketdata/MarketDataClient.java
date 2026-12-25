@@ -2,6 +2,7 @@ package com.kista.tradingcore.broker.adapter.out.marketdata;
 
 import com.fasterxml.jackson.annotation.JsonProperty;
 import com.kista.shared.kernel.StrategyTicker;
+import com.kista.shared.platform.time.DailyBarSettlement;
 import com.kista.shared.platform.time.TimeZones;
 import com.kista.shared.platform.alpaca.AlpacaProperties;
 import com.kista.shared.platform.cache.TtlResultCache;
@@ -23,7 +24,6 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
-import java.time.LocalTime;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Comparator;
@@ -48,7 +48,6 @@ public class MarketDataClient {
     private static final Duration LATEST_PRICE_TTL = Duration.ofSeconds(60); // 현재가 캐시
     private static final Duration SESSION_VALUE_TTL = Duration.ofHours(24);  // 세션일이 키에 든 확정 값 — 그날 내내
     private static final Duration CANDLES_TTL = Duration.ofHours(1);         // 일봉 이력 캐시
-    private static final LocalTime BAR_SETTLED_AT = LocalTime.of(16, 16);    // 뉴욕 시각 — 이 뒤에 읽은 당일 봉은 완결된 것으로 본다
     private static final int PREV_CLOSE_LOOKBACK_DAYS = 10;                  // 전일 종가를 찾는 달력일 범위(연휴 포함)
     private static final int PAGE_LIMIT = 10_000;                            // Alpaca bars 한 페이지 최대 건수(종목 합산)
     private static final Pattern SYMBOL_FORMAT = Pattern.compile("^[A-Z][A-Z0-9.]{0,9}$"); // 단일 종목 코드(콤마 등으로 다종목 조회 방지)
@@ -77,7 +76,7 @@ public class MarketDataClient {
     public Map<StrategyTicker, BrokerCandle> confirmedBars(Collection<StrategyTicker> tickers, LocalDate usSessionDate) {
         // 완결 전에 읽은 봉이 그날 내내 남지 않게, 정규 마감 16:00 + 통합 시세 지연 15분이 지난 뒤에 읽은 값만 캐시한다
         // ponytail: 조기 마감일(13:00)은 16:16까지 캐시만 안 된다. 완결 전 호출을 거부하려면 세션 closeAt을 인자로 받는다(N19)
-        boolean settled = !clock.instant().isBefore(usSessionDate.atTime(BAR_SETTLED_AT).atZone(TimeZones.NY).toInstant());
+        boolean settled = DailyBarSettlement.isSettled(usSessionDate, clock.instant());
         return cachedPerTicker("bar", usSessionDate, tickers, settled ? SESSION_VALUE_TTL : Duration.ZERO, missing -> {
             // 최근 세션에 end를 주면 무료 키는 403이다 — end 없이 받아 봉 날짜로 고른다
             Map<String, List<Bar>> bars = fetchBars(symbols(missing), usSessionDate, null, DailyCandleQuery.Adjustment.RAW, false, null);
@@ -90,7 +89,7 @@ public class MarketDataClient {
     public Map<StrategyTicker, BigDecimal> closesBefore(Collection<StrategyTicker> tickers, LocalDate usSessionDate) {
         Instant now = clock.instant();
         LocalDate nyToday = LocalDate.ofInstant(now, TimeZones.NY);
-        Instant todaySettledAt = nyToday.atTime(BAR_SETTLED_AT).atZone(TimeZones.NY).toInstant(); // 뉴욕 오늘 봉 정산 시각
+        Instant todaySettledAt = DailyBarSettlement.settledAt(nyToday); // 뉴욕 오늘 봉 정산 시각
         // 뉴욕 오늘 봉이 아직 완결 전인지(오늘 16:16 이전)
         boolean todayUnsettled = now.isBefore(todaySettledAt);
         // 정산 전에 세션일이 뉴욕 오늘 뒤면 결과는 정산 시각 전엔 바뀌지 않으므로 그 시각까지만 캐시한다
@@ -181,7 +180,7 @@ public class MarketDataClient {
         LocalDate start = (end != null ? end : today).minusDays(query.count() * 2L + 30);
         // to 지정(확정 봉 계약)인데 end를 뺀 경우 응답에 진행 중인 오늘 봉이 섞일 수 있다 — 마감+16분 전이면 버리고, 한 개 빠져도 count개가 차도록 limit을 하나 더 받는다
         boolean dropOpenBar = query.to() != null && end == null
-                && clock.instant().isBefore(today.atTime(BAR_SETTLED_AT).atZone(TimeZones.NY).toInstant());
+                && !DailyBarSettlement.isSettled(today, clock.instant());
         return fetchBars(symbol, start, end, query.adjustment(), true, query.count() + (dropOpenBar ? 1 : 0)).getOrDefault(symbol, List.of()).stream()
                 .filter(bar -> query.to() == null || !bar.date().isAfter(query.to()))
                 .filter(bar -> !dropOpenBar || !bar.date().equals(today))

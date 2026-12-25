@@ -4,7 +4,6 @@ import com.kista.shared.kernel.Currency;
 import com.kista.shared.kernel.OrderDirection;
 import com.kista.shared.kernel.StrategyTicker;
 import com.kista.shared.kernel.StrategyType;
-import com.kista.tradingcore.broker.domain.model.Execution;
 import com.kista.tradingcore.matching.domain.model.AccountBalance;
 import com.kista.tradingcore.matching.domain.strategy.CycleOrderStrategy;
 import com.kista.tradingcore.matching.domain.strategy.PlanCommon;
@@ -33,6 +32,7 @@ abstract sealed class BacktestKind permits VrBacktestKind, InfiniteBacktestKind,
     boolean stopped;          // 재시작 정책(자동 시작 꺼짐·새 시드 1주 미만)으로 매매를 멈췄는지
     int tradeCount;           // 체결 건수 누계
     int cycleCount = 1;       // 진행된 사이클 수
+    int prevDayHoldings;      // 어제 이터레이션 종료 시점 보유수량 — 청산으로 사이클이 끝나는 종류(INFINITE·PRIVACY)의 청산 판정용
     final List<LocalDate> cycleStartDates = new ArrayList<>(); // 두 번째 사이클부터 각 사이클 시작일
 
     // 중간부터 시작 — initialHoldings>0이면 avgPrice를 평단가로 두고 시작 보유분을 잔고에 반영한다
@@ -53,6 +53,7 @@ abstract sealed class BacktestKind permits VrBacktestKind, InfiniteBacktestKind,
         this.balance = new AccountBalance(holdings, avgPrice, seed);
         this.principal = seed.add(stockValue(holdings, day0Close));
         this.cycleStartAmount = principal;
+        this.prevDayHoldings = balance.wholeShares(); // 시작 보유분이 있으면 청산 판정 기준선도 그만큼에서 출발
     }
 
     abstract StrategyType type();
@@ -86,6 +87,16 @@ abstract sealed class BacktestKind permits VrBacktestKind, InfiniteBacktestKind,
         return balance.deposit().add(idleCash);
     }
 
+    // 청산(어제 보유>0 → 오늘 0)이면 재시작 정책을 적용한다 — 주문 생성 전에 불러야 오늘 주문이 새 사이클 0회차가 된다
+    // true면 오늘 주문을 낸다(청산 아님 또는 새 사이클 시작), false면 매매 중단. 이어가는 날은 오늘 종료 보유수량을 기록한다
+    // (주문 생성은 보유수량을 바꾸지 않으므로 여기서 "오늘 종료 시점 보유수량"을 확정해도 안전하다)
+    boolean continueAfterLiquidation(CycleRestartPolicy policy, DailyCandle candle, List<String> warnings) {
+        boolean liquidated = balance.wholeShares() == 0 && prevDayHoldings > 0;
+        if (liquidated && !restartCycle(policy, candle, warnings)) return false;
+        prevDayHoldings = balance.wholeShares();
+        return true;
+    }
+
     // 청산 후 사이클 재시작 — 운영 CycleRotationService와 같은 원장 기준 의미론(증권사 잔고 조회 없음)
     // 시드: CycleRestartPolicy.nextSeed — 손실 뒤엔 남은 돈 전부, 수익 뒤엔 시작 금액 + 수익 × 재투자 비율
     // false면 매매 중단: 자동 시작 꺼짐은 운영처럼 전략 일시중지, 시드가 1주 가격(청산일 종가) 미만이면 운영처럼 새 사이클 없이 일시중지
@@ -109,7 +120,12 @@ abstract sealed class BacktestKind permits VrBacktestKind, InfiniteBacktestKind,
         balance = balance.withDeposit(seed);
         cycleStartAmount = seed;
         startNextCycle(date);
+        onCycleRestarted();
         return true;
+    }
+
+    // 청산 재시작 뒤 종류별 사이클 스코프 상태 초기화(INFINITE 리버스모드 등) — 기본은 없음
+    void onCycleRestarted() {
     }
 
     // 새 사이클 시작 기록 — 카운터와 시작일을 함께 갱신한다
@@ -119,18 +135,10 @@ abstract sealed class BacktestKind permits VrBacktestKind, InfiniteBacktestKind,
     }
 
     // 체결 반영 — 잔고·체결건수 갱신
-    void applyFills(List<Execution> executions) {
-        if (executions.isEmpty()) return;
-        // broker 체결 → 잔고 재계산용 Fill (matching이 broker를 참조하지 않도록 호출부에서 변환)
-        List<AccountBalance.Fill> fills = executions.stream()
-                .map(e -> (AccountBalance.Fill) new AccountBalance.Fill() {
-                    @Override public OrderDirection direction() { return e.direction(); }
-                    @Override public BigDecimal quantity() { return BigDecimal.valueOf(e.quantity()); }
-                    @Override public BigDecimal amount() { return e.amount(); }
-                })
-                .toList();
+    void applyFills(List<SimulatedFill> fills) {
+        if (fills.isEmpty()) return;
         balance = balance.applyExecutions(fills);
-        tradeCount += executions.size();
+        tradeCount += fills.size();
     }
 
     // 보유분 평가금 = 종가 × 보유수량 (보유 없으면 0) — 금액 자릿수로 반올림

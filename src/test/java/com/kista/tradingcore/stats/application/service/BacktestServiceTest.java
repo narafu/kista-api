@@ -34,6 +34,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -330,10 +331,12 @@ class BacktestServiceTest {
         service.run(infinite(null));
 
         verify(candlePort).dailyCandles("TQQQ", DailyCandleQuery.range(FROM, TO, DailyCandleQuery.Adjustment.SPLIT));
+        // 별지점 창용 — 첫 캔들 이전 확정 종가 5개
+        verify(candlePort).dailyCandles("TQQQ", DailyCandleQuery.lastBefore(LocalDate.of(2024, 1, 1), 5, DailyCandleQuery.Adjustment.SPLIT));
     }
 
     @Test
-    void 종료일이_미래면_뉴욕_어제로_클램프하고_분할수정으로_조회한다() {
+    void 종료일이_미래면_마지막_확정일로_클램프하고_안내한다() {
         when(cycleOrderStrategies.of(StrategyType.INFINITE)).thenReturn(planner);
         when(planner.planChecked(any(), any())).thenReturn(Optional.empty());
         when(candlePort.dailyCandles(anyString(), any()))
@@ -341,10 +344,13 @@ class BacktestServiceTest {
         BacktestCommand future = new BacktestCommand(StrategyType.INFINITE, StrategyTicker.TQQQ, FROM, LocalDate.of(2030, 1, 1), SEED,
                 null, null, null, 0, null, null, null, null, null);
 
-        service.run(future);
+        BacktestResult result = service.run(future);
 
-        // 고정 시계 2026-01-06 03:00Z = 뉴욕 2026-01-05 → 어제 2026-01-04
-        verify(candlePort).dailyCandles("TQQQ", DailyCandleQuery.range(FROM, LocalDate.of(2026, 1, 4), DailyCandleQuery.Adjustment.SPLIT));
+        // 고정 시계 2026-01-06 03:00Z = 뉴욕 2026-01-05 22:00 — 16:16이 지나 그날 봉이 확정됐다
+        verify(candlePort).dailyCandles("TQQQ", DailyCandleQuery.range(FROM, LocalDate.of(2026, 1, 5), DailyCandleQuery.Adjustment.SPLIT));
+        // 실제 마지막 일봉(목 데이터 1/5) 날짜로 안내한다
+        // 엔진 경고보다 앞, 맨 첫 줄 — DCA 백테스트와 같은 자리
+        assertThat(result.warnings().getFirst()).isEqualTo("종료일 2030-01-01의 일봉은 아직 확정되지 않아 2024-01-05까지 계산했습니다.");
     }
 
     @Test
@@ -376,7 +382,7 @@ class BacktestServiceTest {
         when(planner.planChecked(any(), any())).thenReturn(Optional.empty());
         when(candlePort.dailyCandles(anyString(), any()))
                 .thenReturn(List.of(candle(1, "100"), candle(5, "100")));
-        when(privacyTradePort.findTodayTrade(any())).thenReturn(Optional.empty());
+        when(privacyTradePort.findTradesBetween(any(), any())).thenReturn(Map.of());
 
         service.run(privacy());
 
@@ -404,8 +410,7 @@ class BacktestServiceTest {
                 .thenReturn(List.of(candle(1, "100"), candle(3, "100"), candle(5, "100")));
         // 1/5 세션 적용분(적용 거래일 1/6)만 존재 — 그 이전 거래일 조회는 정확 일치 실패로 empty
         PrivacyTradeBase base = baseFor(LocalDate.of(2024, 1, 6));
-        when(privacyTradePort.findTodayTrade(any())).thenAnswer(inv ->
-                inv.getArgument(0, LocalDate.class).equals(base.trades().getFirst().tradeDate()) ? Optional.of(base) : Optional.empty());
+        when(privacyTradePort.findTradesBetween(any(), any())).thenReturn(Map.of(base.trades().getFirst().tradeDate(), base));
 
         BacktestResult result = service.run(privacy());
 
@@ -420,7 +425,7 @@ class BacktestServiceTest {
         when(candlePort.dailyCandles(anyString(), any()))
                 .thenReturn(List.of(candle(1, "100"), candle(3, "100"), candle(5, "100")));
         // 1/3 세션 적용분(적용 거래일 1/4) — 첫 캔들(1/1) 세션은 계획일이 없어 원래 매매 불가라 건너뛴 구간이 없다
-        when(privacyTradePort.findTodayTrade(any())).thenReturn(Optional.of(baseFor(LocalDate.of(2024, 1, 4))));
+        when(privacyTradePort.findTradesBetween(any(), any())).thenReturn(Map.of(LocalDate.of(2024, 1, 4), baseFor(LocalDate.of(2024, 1, 4))));
 
         BacktestResult result = service.run(privacy());
 
@@ -435,19 +440,16 @@ class BacktestServiceTest {
         // 세션 1/5 주문은 1/4 캔들에서, 세션 1/8 주문은 1/5 캔들에서 계획된다
         when(candlePort.dailyCandles(anyString(), any()))
                 .thenReturn(List.of(candle(4, "100"), candle(5, "100"), candle(8, "100")));
-        // 실제 어댑터 재현 — release_date == (조회일 − 1일) 발행분을 적용 거래일(발행일 + 1일)로 변환해 반환
-        List<LocalDate> releaseDates = List.of(
-                LocalDate.of(2024, 1, 4), LocalDate.of(2024, 1, 5), LocalDate.of(2024, 1, 8));
-        when(privacyTradePort.findTodayTrade(any())).thenAnswer(invocation -> {
-            LocalDate releaseDate = invocation.getArgument(0, LocalDate.class).minusDays(1);
-            return releaseDates.stream()
-                    .filter(release -> release.equals(releaseDate))
-                    .findFirst()
-                    .map(release -> baseFor(release.plusDays(1)));
-        });
+        // 실제 어댑터 재현 — 발행일 1/4·1/5·1/8 표를 적용 거래일(발행일 + 1일) 키로 반환
+        when(privacyTradePort.findTradesBetween(any(), any())).thenReturn(Map.of(
+                LocalDate.of(2024, 1, 5), baseFor(LocalDate.of(2024, 1, 5)),
+                LocalDate.of(2024, 1, 6), baseFor(LocalDate.of(2024, 1, 6)),
+                LocalDate.of(2024, 1, 9), baseFor(LocalDate.of(2024, 1, 9))));
 
         service.run(privacy(LocalDate.of(2024, 1, 4), LocalDate.of(2024, 1, 8)));
 
+        // 기준표는 두 번째 캔들(1/5)~마지막 캔들(1/8) 세션의 적용 거래일 구간을 한 번만 조회한다
+        verify(privacyTradePort).findTradesBetween(LocalDate.of(2024, 1, 6), LocalDate.of(2024, 1, 9));
         ArgumentCaptor<PlanInput> ctxCaptor = ArgumentCaptor.forClass(PlanInput.class);
         verify(planner, org.mockito.Mockito.times(2)).planChecked(any(), ctxCaptor.capture()); // 1/8은 마지막 캔들이라 계획 없음
         // 금요일 세션 1/5 → 1/5 발행분(적용 거래일 1/6)

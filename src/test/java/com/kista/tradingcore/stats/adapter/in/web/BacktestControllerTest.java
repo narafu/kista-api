@@ -141,7 +141,7 @@ class BacktestControllerTest {
     private static BacktestResult dcaResult() {
         BacktestResult base = result();
         DcaBacktestStats dca = new DcaBacktestStats(DcaCashFlowMode.DEPOSIT_PER_ROUND, new BigDecimal("0.0500000000"),
-                new BigDecimal("1000"), new BigDecimal("950.00"), 19, new BigDecimal("50.00"), 5, 4, 4, 0,
+                new BigDecimal("1000"), new BigDecimal("50.00"), new BigDecimal("950.00"), 19, new BigDecimal("50.00"), 5, 4, 4, 0,
                 List.of(new DcaBacktestStats.SkipCount(DcaSkipReason.CONDITION_NOT_MET, 1)),
                 List.of(new DcaBacktestStats.RuleStats(1, 4, 4, 1)));
         return new BacktestResult(base.points(), base.summary(), List.of(), base.warnings(), dca);
@@ -156,6 +156,7 @@ class BacktestControllerTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.dca.cashFlowMode").value("DEPOSIT_PER_ROUND"))
                 .andExpect(jsonPath("$.dca.totalDeposited").value(1000))
+                .andExpect(jsonPath("$.dca.endingCash").value(50.00))
                 .andExpect(jsonPath("$.dca.skips[0].reason").value("CONDITION_NOT_MET"))
                 .andExpect(jsonPath("$.dca.rules[0].ruleNumber").value(1));
 

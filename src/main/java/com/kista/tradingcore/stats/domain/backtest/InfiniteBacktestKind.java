@@ -18,26 +18,25 @@ import java.util.Optional;
 
 import static java.math.RoundingMode.HALF_UP;
 
-// INFINITE 시뮬레이션 — 리버스모드 상태 머신 + 사이클 스코프 별지점 윈도우
+// INFINITE 시뮬레이션 — 리버스모드 상태 머신 + 별지점 윈도우(운영처럼 사이클과 무관한 직전 5거래일 종가)
 final class InfiniteBacktestKind extends BacktestKind {
 
     // 리버스모드 별지점 산출에 쓰는 최근 종가 개수 — 운영 InfiniteKind.STAR_POINT_WINDOW와 동일
-    private static final int STAR_POINT_WINDOW = 5;
+    private static final int STAR_POINT_WINDOW = SeedMarketInputs.CLOSES_BEFORE_START;
 
     private final BacktestCommand command;                    // 재시작 정책 등 실행 입력
     final int divisionCount;                                  // 분할 수 — 사이클 전체에서 고정(재등록 시 변경은 범위 밖)
     boolean reverseMode;                                      // 현재 리버스모드 여부
     boolean isFirstReverseDay;                                // 오늘이 리버스모드 진입 첫날인지
-    int prevDayHoldings;                                      // 어제 이터레이션 종료 시점 보유수량 — 청산(사이클 종료) 판정용
-    final Deque<BigDecimal> recentCloses = new ArrayDeque<>(); // 현재 사이클 최근 종가(최대 5개) — 별지점 산출용
+    final Deque<BigDecimal> recentCloses = new ArrayDeque<>(); // 최근 종가(최대 5개) — 별지점 산출용, 사이클 재시작에도 유지
 
-    InfiniteBacktestKind(BacktestCommand command, BigDecimal day0Close) {
+    // closesBeforeStart: 첫 캔들 이전 확정 종가(오름차순) — 시작 직후 리버스모드여도 별지점이 운영처럼 5거래일 평균이 되게 미리 채운다
+    InfiniteBacktestKind(BacktestCommand command, BigDecimal day0Close, List<BigDecimal> closesBeforeStart) {
         super(command, day0Close);
         this.command = command;
         this.divisionCount = command.divisionCount() != null
                 ? command.divisionCount() : StrategyDefaults.DEFAULT_DIVISION_COUNT;
-        // 시작 보유분이 있으면 청산 판정 기준선도 그만큼에서 출발 — 0으로 두면 매매 없는 첫날에도 오탐은 없지만 명시적으로 맞춰둔다
-        this.prevDayHoldings = this.balance.wholeShares();
+        closesBeforeStart.forEach(this::pushClose);
     }
 
     @Override
@@ -49,19 +48,14 @@ final class InfiniteBacktestKind extends BacktestKind {
     @Override
     Optional<PlanInput> prepareDay(DailyCandle candle, LocalDate nextSession, List<String> warnings) {
         if (stopped) return Optional.empty(); // 사이클 재시작 정책(자동 시작 꺼짐)으로 매매 중단된 뒤엔 주문 없음
-        // 오늘 종가는 리버스모드 여부와 무관하게 매일 윈도우에 쌓는다(사이클 스코프 — 종료 시 함께 비워짐)
+        // 오늘 종가는 리버스모드 여부와 무관하게 매일 윈도우에 쌓는다(운영 일봉 조회처럼 사이클 경계와 무관)
         pushClose(candle.close());
 
         // 리버스모드 전이 — 오늘 체결까지 반영한 잔고와 오늘 종가로 판정(운영 CyclePositionPersistor.computeNewReverseMode와 동일 타이밍)
         applyReverseModeTransition(ticker, candle.close());
 
-        // 청산(어제 보유>0 → 오늘 0) 판정은 반드시 주문 생성 전 — 오늘 주문은 새 사이클의 0회차 주문이어야 한다
-        if (balance.wholeShares() == 0 && prevDayHoldings > 0) {
-            if (!restartCycle(command.cycleRestart(), candle, warnings)) return Optional.empty();
-            resetReverseMode();
-        }
-        // 주문 생성은 보유수량을 바꾸지 않으므로 여기서 "오늘 종료 시점 보유수량"을 확정해도 안전하다(모든 분기 공통 통과 지점)
-        prevDayHoldings = balance.wholeShares();
+        // 청산이면 새 사이클 — 오늘 주문은 새 사이클의 0회차 주문이어야 한다
+        if (!continueAfterLiquidation(command.cycleRestart(), candle, warnings)) return Optional.empty();
 
         // 다음 세션 기준 전일종가 = 오늘 종가 — 0회차 평단 대용가·캡 기준가 공용
         return Optional.of(new InfiniteInput(divisionCount, candle.close(), starPointPrice(), reverseMode, isFirstReverseDay));
@@ -82,17 +76,17 @@ final class InfiniteBacktestKind extends BacktestKind {
         reverseMode = nextReverseMode;
     }
 
-    // 별지점 = 현재 사이클 최근 종가 평균(scale=2, HALF_UP) — 리버스모드 2일차부터만 사용(첫날은 MOC 즉시 청산)
+    // 별지점 = 최근 종가 평균(scale=2, HALF_UP) — 리버스모드 2일차부터만 사용(첫날은 MOC 즉시 청산)
     private BigDecimal starPointPrice() {
         if (!reverseMode || isFirstReverseDay || recentCloses.isEmpty()) return null;
         BigDecimal sum = recentCloses.stream().reduce(BigDecimal.ZERO, BigDecimal::add);
         return sum.divide(BigDecimal.valueOf(recentCloses.size()), Currency.USD.amountScale(), HALF_UP);
     }
 
-    // 새 사이클 시작 — 리버스모드·별지점 윈도우 리셋 (자산 처리는 restartCycle의 재시작 정책 몫)
-    private void resetReverseMode() {
+    // 새 사이클 시작 — 리버스모드 리셋 (자산 처리는 restartCycle의 재시작 정책 몫, 별지점 윈도우는 시세 이력이라 유지)
+    @Override
+    void onCycleRestarted() {
         reverseMode = false;
         isFirstReverseDay = false;
-        recentCloses.clear();
     }
 }
