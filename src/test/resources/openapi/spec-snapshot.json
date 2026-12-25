@@ -2795,7 +2795,7 @@
       "FieldRequests" : {
         "properties" : {
           "bandWidth" : {
-            "description" : "VR 밴드 폭 필드 설정 (%, VR 전용)",
+            "description" : "VR 밴드 폭 필드 설정 (%, 0 초과 100 미만, VR 전용)",
             "oneOf" : [ {
               "$ref" : "#/components/schemas/FieldRequestBigDecimal"
             }, {
