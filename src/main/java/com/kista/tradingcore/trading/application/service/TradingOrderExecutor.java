@@ -55,7 +55,7 @@ class TradingOrderExecutor {
     // (findPlannedByCycleAndDate를 그대로 쓰면 접수 전 AT_CLOSE 주문까지 캡 재산정 대상이 되는 버그가 발생함)
     List<Order> placeAtOpenOrders(LocalDate tradeDate, TradingAccount account, StrategyCycle cycle,
                                   BigDecimal currentPrice, PlanState planState, Strategy strategy) {
-        reconciler.reconcile(cycle.id(), tradeDate, account);
+        reconciler.reconcile(cycle.id(), tradeDate, account, strategy.id());
         applyCap(true, tradeDate, account, cycle, currentPrice, planState, strategy);
         List<Order> atOpenOrders = orderPort.findAtOpenPlannedByCycleAndDate(cycle.id(), tradeDate);
         if (atOpenOrders.isEmpty()) {
@@ -64,6 +64,7 @@ class TradingOrderExecutor {
         }
         PlaceResult result = placeEach(atOpenOrders, account, null);
         reportInsufficient(result, tradeDate, account, strategy);
+        reportUnplaced(result, account, strategy);
         List<Order> placed = result.placed();
         log.info("[accountId={}] 개장 주문 {}건 선접수 (성공/{} 시도)", account.id(), placed.size(), atOpenOrders.size());
         return placed;
@@ -81,13 +82,15 @@ class TradingOrderExecutor {
             String message = "[마감 접수 중단] 접수 마감 경과 — 계좌 " + account.nickname();
             log.warn("[accountId={}] {}", account.id(), message);
             eventPublisher.publishEvent(new TradingErrorEvent(null, message));
+            notifyCutoff(orderPort.findPlannedByCycleAndDate(cycle.id(), today).size(), account, strategy);
             return List.of();
         }
-        reconciler.reconcile(cycle.id(), today, account);
+        reconciler.reconcile(cycle.id(), today, account, strategy.id());
         applyCap(false, today, account, cycle, currentPrice, planState, strategy);
         List<Order> planned = orderPort.findPlannedByCycleAndDate(cycle.id(), today);
         PlaceResult result = placeEach(planned, account, cutoff);
         reportInsufficient(result, today, account, strategy);
+        reportUnplaced(result, account, strategy);
         List<Order> placed = result.placed();
         log.info("[accountId={}] 주문 {}건 접수 (성공/{} 시도)", account.id(), placed.size(), planned.size());
         return placed;
@@ -136,12 +139,15 @@ class TradingOrderExecutor {
                 .toList();
         List<Order> placed = new ArrayList<>();
         List<Order> insufficient = new ArrayList<>();
+        int rejected = 0;
+        int cutOff = 0;
         for (int i = 0; i < orders.size(); i++) {
             // 대기나 앞선 주문 처리 중 접수 마감을 넘으면 남은 주문은 전송하지 않는다
             if (cutoff != null && !clock.instant().isBefore(cutoff)) {
                 String message = "[마감 접수 중단] 접수 마감 경과 — 남은 주문 " + (orders.size() - i) + "건";
                 log.warn("[accountId={}] {}", account.id(), message);
                 eventPublisher.publishEvent(new TradingErrorEvent(null, message));
+                cutOff = orders.size() - i;
                 break;
             }
             // 주문 간격이 이미 충분히 벌어져(정상적인 왕복 지연) 게이트가 대기 없이 즉시 반환하는 경우
@@ -163,12 +169,39 @@ class TradingOrderExecutor {
                 log.warn("[accountId={}] 인터럽트 감지 — 남은 주문 접수 중단", account.id());
                 break;
             }
+            // 인터럽트로 못 보낸 주문은 위에서 빠져나가 세지 않는다 — 배치 중단 알림이 따로 나간다
+            if (submission.outcome() == OrderSubmitter.Outcome.REJECTED) rejected++;
         }
-        return new PlaceResult(placed, insufficient);
+        return new PlaceResult(placed, insufficient, rejected, cutOff);
     }
 
-    // 접수 결과 — placed: 접수 성공, insufficient: 증권사 잔고·수량 부족으로 거절된 주문(BUY·SELL 혼재 가능)
-    private record PlaceResult(List<Order> placed, List<Order> insufficient) {}
+    // 접수 결과 — placed: 접수 성공, insufficient: 증권사 잔고·수량 부족으로 거절된 주문(BUY·SELL 혼재 가능),
+    // rejected: 그 밖의 확정 거절 건수, cutOff: 접수 마감을 넘겨 보내지 않은 건수
+    private record PlaceResult(List<Order> placed, List<Order> insufficient, int rejected, int cutOff) {}
+
+    // 거절·접수 마감으로 못 낸 주문을 사용자에게 알린다 — 거절 원문은 내부 정보라 관리자 알림(OrderSubmitter)에만 싣는다
+    private void reportUnplaced(PlaceResult result, TradingAccount account, Strategy strategy) {
+        if (result.rejected() > 0) {
+            notifyUser(account, strategy, "증권사가 주문 %d건을 거절해 접수하지 못했습니다%s. 관리자가 확인 중입니다."
+                    .formatted(result.rejected(), result.placed().isEmpty() ? "" : "(일부 접수)"));
+        }
+        notifyCutoff(result.cutOff(), account, strategy);
+    }
+
+    private void notifyCutoff(int unsent, TradingAccount account, Strategy strategy) {
+        if (unsent == 0) return;
+        notifyUser(account, strategy, "접수 마감 시각이 지나 주문 %d건을 내지 않았습니다. 관리자가 확인 중입니다.".formatted(unsent));
+    }
+
+    // 알림 실패가 접수 결과를 막지 않게 격리 — 문구 앞머리는 TradingBatchGuard.notifyUser와 같다
+    private void notifyUser(TradingAccount account, Strategy strategy, String message) {
+        try {
+            eventPublisher.publishEvent(new TradingErrorEvent(account.userId(),
+                    "[%s %s] %s".formatted(account.nickname(), strategy.ticker(), message)));
+        } catch (Exception e) {
+            log.warn("[strategyId={}] 사용자 알림 실패: {}", strategy.id(), e.getMessage());
+        }
+    }
 
     // 잔고·수량 부족 거절을 사용자 알림으로 전달 — 전략·방향당 1건(DCA는 회차 skip 기록), 알림 실패가 접수 결과를 막지 않게 격리
     private void reportInsufficient(PlaceResult result, LocalDate tradeDate, TradingAccount account, Strategy strategy) {

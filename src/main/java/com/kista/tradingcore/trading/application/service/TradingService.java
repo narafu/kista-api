@@ -103,7 +103,7 @@ class TradingService {
         List<BatchContext> plannable = excludeUnreportedDays(started, today);
 
         // 시작 시점 현재가 + 전일종가 + 기준 매매표(PRIVACY) 일괄 조회 (0회차 진입 방향 판단에 모두 필요)
-        TradingPriceFetcher.PriceContext priceCtx = screenPrivacyBase(priceFetcher.loadPriceContext(plannable, today), today, "마감 배치");
+        TradingPriceFetcher.PriceContext priceCtx = screenPrivacyBase(priceFetcher.loadPriceContext(plannable, today), plannable, today, "마감 배치");
 
         // 슬롯별 후보 수집·예산 배정 — 누락된 AT_CLOSE 슬롯만 PLANNED로 저장
         List<TradingCandidatePlanner.CycleState> states = candidatePlanner.planAll(plannable, priceCtx.startPriceSnapshots(), priceCtx.privacyBase(), today);
@@ -365,7 +365,7 @@ class TradingService {
         }
 
         // 가격 스냅샷 + PRIVACY 기준 매매표 일괄 조회 (개장 시점, 그 거래일 기준)
-        TradingPriceFetcher.PriceContext priceCtx = screenPrivacyBase(priceFetcher.loadPriceContext(started, tradeDate), tradeDate, "개장 배치");
+        TradingPriceFetcher.PriceContext priceCtx = screenPrivacyBase(priceFetcher.loadPriceContext(started, tradeDate), started, tradeDate, "개장 배치");
         privacyBaseGuard.warnLowSellPrices(priceCtx.privacyBase(), priceCtx.privacyPrevClose(), tradeDate); // 개장 배치에서만 확인한다(재실행하면 다시 알린다)
 
         // 개장 알림·계획·예산 배정·AT_OPEN 접수 — 임계구역
@@ -431,8 +431,9 @@ class TradingService {
 
     // 신규 주문 계획 전 PRIVACY 기준표 장전 점검 — 이슈면 기준표를 비워 PRIVACY 신규 주문만 막고 기존 주문 처리는 유지
     // (마감 리포트 reportClose는 이미 접수된 주문의 기록이라 알림 없는 usable()로 같은 판단만 다시 한다)
-    private TradingPriceFetcher.PriceContext screenPrivacyBase(TradingPriceFetcher.PriceContext priceCtx, LocalDate tradeDate, String batchLabel) {
-        return priceCtx.withPrivacyBase(privacyBaseGuard.screen(priceCtx.privacyBase(), tradeDate, batchLabel));
+    private TradingPriceFetcher.PriceContext screenPrivacyBase(TradingPriceFetcher.PriceContext priceCtx, List<BatchContext> contexts, LocalDate tradeDate, String batchLabel) {
+        boolean required = contexts.stream().anyMatch(ctx -> ctx.strategy().requiresPrivacyBase());
+        return priceCtx.withPrivacyBase(privacyBaseGuard.screen(priceCtx.privacyBase(), required, tradeDate, batchLabel));
     }
 
     // 시작예정일 미도래 사이클 제외 — tradeDate가 startDate 이후일 때만 집행 (tradeDate > startDate)

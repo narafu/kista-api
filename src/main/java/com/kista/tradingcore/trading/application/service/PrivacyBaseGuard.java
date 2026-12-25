@@ -30,9 +30,16 @@ class PrivacyBaseGuard {
     private final PrivacyTradeValidationService validationService;
     private final ApplicationEventPublisher eventPublisher; // 가드 발동 관리자 알림 (TradingErrorEvent 발행)
 
-    // 이슈가 없으면 base 그대로, 있으면 관리자 알림 후 null. batchLabel은 알림 문구용 배치 이름
-    PrivacyTradeBase screen(PrivacyTradeBase base, LocalDate tradeDate, String batchLabel) {
-        if (base == null) return null;
+    // 이슈가 없으면 base 그대로, 있거나 필요한데(required — PRIVACY 전략 있음) 없으면 관리자 알림 후 null. batchLabel은 알림 문구용 배치 이름
+    PrivacyTradeBase screen(PrivacyTradeBase base, boolean required, LocalDate tradeDate, String batchLabel) {
+        if (base == null) {
+            // 기준표가 없으면 그날 PRIVACY 주문이 통째로 빠진다 — 개장 배치에서 알면 마감 전에 채울 수 있다
+            if (required) {
+                eventPublisher.publishEvent(new TradingErrorEvent(null,
+                        "[PRIVACY] " + batchLabel + " 기준 매매표 없음 — 신규 PRIVACY 주문 생성 skip (거래일 " + tradeDate + ")"));
+            }
+            return null;
+        }
         try {
             PrivacyTradeValidationReport report = validationService.inspect(base);
             if (!report.hasIssues()) return base;

@@ -227,7 +227,7 @@ class TradingServiceTest {
         StrategyLedgerBudget ledgerBudget = new StrategyLedgerBudget(cycleHistoryPort, orderPort, mock(TradingBatchRunPort.class), cycleStrategies);
         TradingOrderExecutor orderExecutor = new TradingOrderExecutor(orderPort, priceCapper, cycleStrategies, ledgerBudget,
                 new AccountBudgetLock(), new OrderSubmitter(orderPort, brokerOrderPort, eventPublisher, new SimpleMeterRegistry()),
-                new OrderSubmissionReconciler(orderPort, brokerOrderPort, eventPublisher, FIXED),
+                new OrderSubmissionReconciler(orderPort, brokerOrderPort, cyclePort, eventPublisher, FIXED),
                 eventPublisher, mock(DcaExecutionRecorder.class), marketCalendarPort, FIXED);
         // 계획 저장은 잠근 사이클이 그대로 열린 최신 사이클인지 다시 읽는다 — 기본은 방금 잠근 사이클
         ThreadLocal<UUID> lockedCycle = new ThreadLocal<>();
@@ -2087,6 +2087,45 @@ class TradingServiceTest {
         verify(orderPort, never()).saveAll(anyList());
         verify(brokerOrderPort, never()).place(any(), any());
         verify(eventPublisher).publishEvent(argThat((Object ev) -> ev instanceof TradingErrorEvent t && t.userId() == null && t.message().contains("장전 가드 발동")));
+        verify(eventPublisher).publishEvent(argThat((Object ev) -> ev instanceof TradingErrorEvent t && USER.userId().equals(t.userId()) && t.message().contains("기준 매매표")));
+    }
+
+    // 기준표가 아예 없는 날 — 관리자 1건, PRIVACY 사용자 1건. 개장 배치는 PRIVACY 주문이 원래 없어 사용자에게 알리지 않는다
+    @Test
+    void privacyBaseMissing_alertsAdminInBothBatchesAndUserOnlyAtClose() throws InterruptedException {
+        Strategy privacy = aStrategy().accountId(ACCOUNT.id()).type(StrategyType.PRIVACY).build();
+        StrategyCycle privacyCycle = aStrategyCycle()
+                .strategyId(privacy.id())
+                .strategyVersionId(UUID.randomUUID())
+                .startAmount(new BigDecimal("1000.00"))
+                .startDate(LocalDate.now(FIXED).minusDays(1))
+                .build();
+        CyclePosition history = aCyclePosition()
+                .id(null)
+                .strategyCycleId(privacyCycle.id())
+                .deposit(new BigDecimal("1000.00"))
+                .closingPrice(PRICE)
+                .avgPrice(new BigDecimal("20.00"))
+                .holdings(BigDecimal.valueOf(10))
+                .build();
+        when(marketCalendarPort.isMarketOpen(any())).thenReturn(true);
+        stubStartSnapshots(ACCOUNT_REF, Map.of(StrategyTicker.SOXL, new PriceSnapshot(PRICE, new BigDecimal("19.00"))));
+        when(cycleHistoryPort.findLatestOneByStrategyId(privacy.id())).thenReturn(Optional.of(history));
+        when(privacyTradePort.findTodayTrade(any())).thenReturn(Optional.empty());
+        lenient().when(orderPort.findPlannedOrPlacedByCycleAndDate(eq(privacyCycle.id()), any())).thenReturn(List.of());
+        List<BatchContext> contexts = List.of(new BatchContext(privacy, privacyCycle, ACCOUNT, USER));
+
+        service.placeOpen(contexts, OPEN_TRADE_DATE);
+
+        verify(eventPublisher).publishEvent(argThat((Object ev) -> ev instanceof TradingErrorEvent t && t.userId() == null && t.message().contains("기준 매매표 없음")));
+        verify(eventPublisher, never()).publishEvent(argThat((Object ev) -> ev instanceof TradingErrorEvent t && t.userId() != null));
+
+        service.placeClose(contexts, TODAY);
+
+        verify(eventPublisher, times(2)).publishEvent(argThat((Object ev) -> ev instanceof TradingErrorEvent t && t.userId() == null && t.message().contains("기준 매매표 없음")));
+        verify(eventPublisher).publishEvent(argThat((Object ev) -> ev instanceof TradingErrorEvent t && USER.userId().equals(t.userId())
+                && t.message().contains(ACCOUNT.nickname()) && t.message().contains("기준 매매표")));
+        verify(orderPort, never()).saveAll(anyList());
     }
 
     // 개장 배치 장전 가드 — MISSING_SELL 기준표면 신규 PRIVACY 주문을 만들지 않고 "개장 배치" 알림

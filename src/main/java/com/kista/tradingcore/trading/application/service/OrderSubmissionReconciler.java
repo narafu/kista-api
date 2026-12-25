@@ -7,6 +7,8 @@ import com.kista.tradingcore.broker.domain.model.BrokerApiException;
 import com.kista.tradingcore.broker.domain.model.OrderResult;
 import com.kista.tradingcore.trading.application.event.TradingErrorEvent;
 import com.kista.tradingcore.trading.application.port.output.OrderPort;
+import com.kista.tradingcore.trading.application.port.output.StrategyPort;
+import com.kista.tradingcore.trading.domain.model.Strategy;
 import com.kista.tradingcore.trading.domain.model.Order;
 import com.kista.tradingcore.trading.domain.model.OrderStateConflictException;
 import com.kista.tradingcore.trading.domain.model.SubmittingOrder;
@@ -38,12 +40,13 @@ class OrderSubmissionReconciler {
 
     private final OrderPort orderPort;
     private final BrokerOrderCorrectionPort brokerOrderCorrectionPort;
+    private final StrategyPort strategyPort; // 재요청 직전 정지·삭제 확인
     private final ApplicationEventPublisher eventPublisher;
     private final Clock clock; // 현재 시각 기준 — 테스트에서 Clock.fixed 주입
     // 이미 알린 잔류 주문 — 접수 경로를 탈 때마다 같은 알림이 반복되지 않게 (ponytail: 프로세스 메모리라 재기동 시 1회 재알림, 잔류는 희귀해 무한 증가 없음)
     private final Set<UUID> alerted = ConcurrentHashMap.newKeySet();
 
-    void reconcile(UUID strategyCycleId, LocalDate tradeDate, TradingAccount account) {
+    void reconcile(UUID strategyCycleId, LocalDate tradeDate, TradingAccount account, UUID strategyId) {
         List<SubmittingOrder> leftovers = orderPort.findSubmittingByCycleAndDate(strategyCycleId, tradeDate);
         if (leftovers.isEmpty()) return;
 
@@ -52,7 +55,7 @@ class OrderSubmissionReconciler {
         for (SubmittingOrder leftover : leftovers) {
             Duration age = Duration.between(leftover.submittedAt(), now);
             if (age.compareTo(IN_FLIGHT_GRACE) < 0) continue;
-            boolean resendable = account.broker() == Broker.TOSS && age.compareTo(TOSS_RESEND_LIMIT) < 0;
+            boolean resendable = account.broker() == Broker.TOSS && age.compareTo(TOSS_RESEND_LIMIT) < 0 && isActive(strategyId);
             if (!resendable || !resend(leftover.order(), tradeDate, account)) {
                 unresolved.add(leftover.order().id());
             }
@@ -64,6 +67,11 @@ class OrderSubmissionReconciler {
                     "[접수 결과 불명] %s 거래일 %s SUBMITTING 잔류 orderId=%s — 자동 재접수되지 않음, 증권사 확인 후 런북 정정"
                             .formatted(account.nickname(), tradeDate, unresolved)));
         }
+    }
+
+    // 배치가 읽은 뒤 정지·삭제됐는지 — 원 요청이 증권사에 닿지 않았다면 재요청이 새 접수가 되므로 보내지 않는다
+    private boolean isActive(UUID strategyId) {
+        return strategyPort.findById(strategyId).filter(Strategy::isActive).isPresent();
     }
 
     // 같은 멱등키로 재요청 — 해소(PLACED·FAILED)되면 true, 여전히 불명이면 false
