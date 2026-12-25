@@ -16,6 +16,8 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.parallel.Execution;
 import org.junit.jupiter.api.parallel.ExecutionMode;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
 import org.springframework.context.annotation.Import;
@@ -201,6 +203,57 @@ class AdminSettingsControllerTest {
                                 }
                                 """))
                 .andExpect(status().isBadRequest());
+
+        verify(adminSettingsService, never()).updateSettings(any(), any(), anyBoolean());
+    }
+
+    // VR 밴드 폭 허용값·기본값만 바꾼 전체 설정 요청
+    private static String settingsWithBandWidth(String allowedValues, String defaultValue) {
+        return """
+                {
+                  "auth":{"approvalRequired":true},
+                  "brokers":{"MERITZ":{"enabled":false},"TOSS":{"enabled":true},"MOCK":{"enabled":true}},
+                  "strategies":{
+                    "INFINITE":{"enabled":true,"fields":{"ticker":{"customizable":true,"allowedValues":["MAGX","USD","TQQQ","SOXL"],"defaultValue":"SOXL"},"divisionCount":{"customizable":true,"allowedValues":[20,30,40],"defaultValue":20}}},
+                    "PRIVACY":{"enabled":true,"fields":{"ticker":{"customizable":false,"allowedValues":["SOXL"],"defaultValue":"SOXL"}}},
+                    "VR":{"enabled":true,"fields":{"ticker":{"customizable":false,"allowedValues":["TQQQ"],"defaultValue":"TQQQ"},"recurringMode":{"customizable":true,"allowedValues":["DEPOSIT","HOLD","WITHDRAW"],"defaultValue":"HOLD"},"bandWidth":{"customizable":true,"allowedValues":[%s],"defaultValue":%s},"intervalWeeks":{"customizable":true,"allowedValues":[1,2,4],"defaultValue":2}}},
+                    "DCA":{"enabled":false,"fields":{"ticker":{"customizable":true,"allowedValues":["UPRO","QLD","BITO","EETH"],"defaultValue":"UPRO"}}}
+                  }
+                }
+                """.formatted(allowedValues, defaultValue);
+    }
+
+    @Test
+    void putSettings_acceptsBandWidthJustBelowLimit() throws Exception {
+        when(adminSettingsService.updateSettings(eq(ADMIN_ID), any(), eq(false))).thenReturn(RuntimeSettings.defaults());
+
+        mockMvc.perform(put("/api/admin/settings")
+                        .with(authentication(adminToken(ADMIN_ID)))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(settingsWithBandWidth("15,99.99", "99.99")))
+                .andExpect(status().isOk());
+
+        verify(adminSettingsService).updateSettings(eq(ADMIN_ID), any(), eq(false));
+    }
+
+    @ParameterizedTest(name = "허용값 [{0}], 기본값 {1}")
+    @CsvSource(delimiter = '|', value = {
+            "15,100    | 15",     // 허용값이 경계
+            "15,100.00 | 15",     // 소수 자릿수가 달라도 같은 값
+            "15,100.01 | 15",     // 허용값이 경계 초과
+            "15,100    | 100",    // 허용값과 기본값이 모두 경계
+            "10,15     | 100",    // 기본값만 경계
+            "10,15     | 150"     // 기본값만 경계 초과
+    })
+    void putSettings_rejectsBandWidthAtOrAboveLimit(String allowedValues, String defaultValue) throws Exception {
+        mockMvc.perform(put("/api/admin/settings")
+                        .with(authentication(adminToken(ADMIN_ID)))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(settingsWithBandWidth(allowedValues, defaultValue)))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.fieldErrors.length()").value(1))
+                .andExpect(jsonPath("$.fieldErrors[0].field").value("strategies[VR].fields.bandWidth"))
+                .andExpect(jsonPath("$.fieldErrors[0].detail").value("VR 전략의 밴드 폭은 100보다 작아야 합니다."));
 
         verify(adminSettingsService, never()).updateSettings(any(), any(), anyBoolean());
     }

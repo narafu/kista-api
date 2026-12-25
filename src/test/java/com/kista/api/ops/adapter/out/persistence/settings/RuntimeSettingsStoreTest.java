@@ -16,6 +16,7 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
+import java.math.BigDecimal;
 import java.util.List;
 import java.util.Optional;
 import java.util.function.Consumer;
@@ -142,6 +143,19 @@ class RuntimeSettingsStoreTest {
         });
 
         assertThat(loaded).isEqualTo(RuntimeSettings.defaults());
+    }
+
+    @Test
+    @DisplayName("저장 행의 VR 밴드 폭이 상한(100) 이상이어도 값을 그대로 두고 로드된다 — 상한은 관리자 저장 요청에서만 본다")
+    void loadKeepsStoredBandWidthAtOrAboveLimit() {
+        var bandWidth = loadEdited(root -> {
+            ObjectNode field = (ObjectNode) root.at("/strategies/VR/fields/bandWidth");
+            field.set("allowedValues", objectMapper.valueToTree(List.of(15, 100, 150)));
+            field.put("defaultValue", 100);
+        }).strategy(StrategyType.VR).bandWidth();
+
+        assertThat(bandWidth.allowedValues()).extracting(BigDecimal::intValueExact).containsExactly(15, 100, 150);
+        assertThat(bandWidth.defaultValue()).isEqualByComparingTo("100");
     }
 
     // INFINITE ticker 설정을 덮어쓴 저장 행을 로드한다

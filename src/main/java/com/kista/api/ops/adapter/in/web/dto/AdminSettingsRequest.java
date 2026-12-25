@@ -23,6 +23,7 @@ import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
 import java.util.function.Supplier;
+import java.util.stream.Stream;
 
 // 관리자 전체 런타임 설정 갱신 요청
 public record AdminSettingsRequest(
@@ -35,6 +36,8 @@ public record AdminSettingsRequest(
         @Schema(description = "ETF 벤치마크 비교 자산 설정 (생략 시 기존 값 유지)")
         @Valid @Nullable BenchmarkRequest benchmarks
 ) {
+    private static final BigDecimal MAX_BAND_WIDTH_EXCLUSIVE = BigDecimal.valueOf(100); // VR 밴드 폭(%) 상한 — 이 값부터 거절
+
     // 요청 전체를 도메인 설정으로 바꾼다 — 칸별 거절을 모두 모아 한 번에 400 fieldErrors(경로 포함)로 돌려준다.
     public RuntimeSettings toDomain() {
         List<FieldRejection> rejections = new ArrayList<>();
@@ -79,6 +82,14 @@ public record AdminSettingsRequest(
     private static void requirePositive(List<? extends Number> allowedValues) {
         if (allowedValues.stream().anyMatch(v -> v.doubleValue() <= 0)) {
             throw new IllegalArgumentException("허용값은 0보다 커야 합니다.");
+        }
+    }
+
+    // 매수 기준선 = V × (1 − 밴드/100) — 100 이상이면 0원 이하 매수 주문이 만들어진다. 이미 저장된 값의 로드는 막지 않으려고 요청에서만 본다
+    private static void requireBandWidthBelowLimit(FieldRequest<BigDecimal> value) {
+        if (Stream.concat(value.allowedValues().stream(), Stream.of(value.defaultValue()))
+                .anyMatch(v -> v.compareTo(MAX_BAND_WIDTH_EXCLUSIVE) >= 0)) {
+            throw new IllegalArgumentException("VR 전략의 밴드 폭은 100보다 작아야 합니다.");
         }
     }
 
@@ -127,7 +138,7 @@ public record AdminSettingsRequest(
             @Valid @Nullable FieldRequest<Integer> divisionCount,
             @Schema(description = "VR 정기 입출금 방향 필드 설정 (VR 전용)")
             @Valid @Nullable FieldRequest<RecurringMode> recurringMode,
-            @Schema(description = "VR 밴드 폭 필드 설정 (%, VR 전용)")
+            @Schema(description = "VR 밴드 폭 필드 설정 (%, 0 초과 100 미만, VR 전용)")
             @Valid @Nullable FieldRequest<BigDecimal> bandWidth,
             @Schema(description = "VR 롤오버 주기 필드 설정 (주 단위, VR 전용)")
             @Valid @Nullable FieldRequest<Integer> intervalWeeks
@@ -138,7 +149,11 @@ public record AdminSettingsRequest(
 
         StrategyFieldSettings<RecurringMode> recurringModeValue() { return require(recurringMode).toDomain(); }
 
-        StrategyFieldSettings<BigDecimal> bandWidthValue() { return positive(require(bandWidth)); }
+        StrategyFieldSettings<BigDecimal> bandWidthValue() {
+            FieldRequest<BigDecimal> value = require(bandWidth);
+            requireBandWidthBelowLimit(value);
+            return positive(value);
+        }
 
         StrategyFieldSettings<Integer> intervalWeeksValue() { return positive(require(intervalWeeks)); }
 
