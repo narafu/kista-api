@@ -350,6 +350,26 @@ class BacktestEngineTest {
     }
 
     @Test
+    @DisplayName("보류가 여러 주기 이어지다 풀리면 가장 최근 롤오버일로 한 번만 넘기고 인출도 1회만 반영한다 (운영 VrRolloverSchedule과 동일)")
+    void 보류가_여러_주기_이어지면_한_번에_넘긴다() {
+        // 01-08부터 V′≤0으로 보류 → 01-22 급등으로 V′가 양수가 되며 해제
+        BacktestEngine.Output output = engine.run(List.of(
+                candle("2024-01-01", 100, 105, 95, 100),
+                candle("2024-01-02", 100, 105, 95, 100),
+                candle("2024-01-08", 100, 105, 95, 100),
+                candle("2024-01-15", 100, 105, 95, 100),
+                candle("2024-01-16", 100, 105, 95, 100),
+                candle("2024-01-22", 30000, 30100, 29900, 30000),
+                candle("2024-01-23", 30000, 30100, 29900, 30000),
+                candle("2024-01-24", 30000, 30100, 29900, 30000)
+        ), vrCommand("2000", "300", 1, -1000), SeedMarketInputs.NONE);
+
+        assertThat(output.warnings()).anySatisfy(w -> assertThat(w).startsWith("2024-01-08: ").contains("보류"));
+        assertThat(output.cycleStartDates()).containsExactly(LocalDate.parse("2024-01-22"));
+        assertThat(output.points().getLast().principal()).isEqualByComparingTo("1000"); // 2000 − 1000 한 번
+    }
+
+    @Test
     @DisplayName("기준 매매표 없이 PRIVACY를 돌리면 주문 없이 결측 구간 경고 1건만 남긴다")
     void 기준매매표_없는_PRIVACY는_결측_경고만_남긴다() {
         BacktestEngine privacyEngine = new BacktestEngine(new CycleOrderStrategies(List.of(

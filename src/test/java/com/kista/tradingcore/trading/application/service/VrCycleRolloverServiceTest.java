@@ -197,6 +197,55 @@ class VrCycleRolloverServiceTest {
     }
 
     @Test
+    @DisplayName("오래 정지했다 재개 — 밀린 주기는 가장 최근에 지난 롤오버일로 한 번에 넘기고 적립은 1회만, 램프는 일정대로 센다")
+    void resumedAfterSeveralIntervals_rollsOnceToLatestDue() {
+        // 4주 주기, 2주부터 2주마다 G+1. 시작 6-01 → due 6-29·7-27·8-24, today 9-01이면 8-24로 한 번에
+        StrategyVrDetail detail = new StrategyVrDetail(STRATEGY_VERSION_ID, 4, new BigDecimal("15.00"), 100,
+                10, 2, 2, 30, new BigDecimal("0.50"), 52, 26, new BigDecimal("0.50"));
+        LocalDate latestDue = CYCLE_START.plusWeeks(12);
+        when(strategyCycleStore.findVrDetail(CYCLE_ID)).thenReturn(Optional.of(CYCLE_VR));
+        when(strategyStore.findVrDetail(STRATEGY_VERSION_ID)).thenReturn(Optional.of(detail));
+
+        service.rollIfDue(ctx, CLOSING_PRICE, latestDue.plusDays(8));
+
+        verify(cycleSnapshotCreator).rolloverVrCycle(eq(CYCLE_ID), any(), eq(latestDue), any());
+        verify(marketData).requireConfirmedClose(StrategyTicker.TQQQ, latestDue.minusDays(1));
+        CycleSnapshotCreator.VrCycleStart start = created();
+        assertThat(start.startDate()).isEqualTo(latestDue);
+        assertThat(start.postBalance().deposit()).isEqualByComparingTo("1100.00"); // 1000 + 적립 100 한 번
+        assertThat(start.gradient()).isEqualTo(detail.gradientAt(12));
+        assertThat(start.rampWeeks()).isEqualTo(12L);
+    }
+
+    @Test
+    @DisplayName("다음 롤오버일 하루 전까지는 밀린 롤오버를 원래 롤오버일 기준으로 한다")
+    void oneDayBeforeSecondDue_rollsToFirstDue() {
+        LocalDate firstDue = CYCLE_START.plusWeeks(4);
+        when(strategyCycleStore.findVrDetail(CYCLE_ID)).thenReturn(Optional.of(CYCLE_VR));
+        when(strategyStore.findVrDetail(STRATEGY_VERSION_ID)).thenReturn(Optional.of(DETAIL));
+
+        service.rollIfDue(ctx, CLOSING_PRICE, CYCLE_START.plusWeeks(8).minusDays(1));
+
+        assertThat(created().startDate()).isEqualTo(firstDue);
+    }
+
+    @Test
+    @DisplayName("밀린 상태에서 다음 due일이 휴장이라 롤오버일이 오늘로 당겨졌으면 그 주기까지 넘긴다")
+    void overdueWithEarlyRolloverToday_rollsToEarlyDate() {
+        LocalDate secondDue = CYCLE_START.plusWeeks(8);
+        LocalDate today = secondDue.minusDays(2);
+        lenient().when(marketCalendarPort.isMarketOpen(secondDue)).thenReturn(false);
+        lenient().when(marketCalendarPort.isMarketOpen(secondDue.minusDays(1))).thenReturn(false);
+        when(strategyCycleStore.findVrDetail(CYCLE_ID)).thenReturn(Optional.of(CYCLE_VR));
+        when(strategyStore.findVrDetail(STRATEGY_VERSION_ID)).thenReturn(Optional.of(DETAIL));
+
+        service.rollIfDue(ctx, CLOSING_PRICE, today);
+
+        assertThat(created().startDate()).isEqualTo(today);
+        assertThat(created().rampWeeks()).isEqualTo(8L);
+    }
+
+    @Test
     @DisplayName("due일이 휴장(주말)이면 종료일/시작일/평가종가 모두 그 직전 거래일 기준 — due일 자체가 아님")
     void dueDateOnHoliday_anchorsToLastTradingDay() {
         // CYCLE_START(2026-06-01)는 월요일 — +2주(due=06-15, 월요일)로 만들고, due일 자체를 휴장으로 만들어

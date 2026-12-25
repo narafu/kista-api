@@ -46,11 +46,6 @@ public record StrategyVrDetail(
         return openingPool.multiply(poolLimitRate).setScale(Currency.USD.amountScale(), RoundingMode.HALF_UP);
     }
 
-    // 다음 롤오버 due일 = 사이클 시작일 + intervalWeeks (당일 포함 도래). 롤오버 판정과 조회 응답이 공용하는 SSOT — 시작일이 없으면 null
-    public @Nullable LocalDate nextRolloverDate(@Nullable LocalDate cycleStartDate) {
-        return cycleStartDate == null ? null : cycleStartDate.plusWeeks(intervalWeeks);
-    }
-
     // 램프 시계: 전략 최초 사이클 시작일부터 at까지 경과한 완전한 주수(내림) — 운영 중 재설정(오늘 기준)이 쓴다, 시작 전이면 0
     public static long rampWeeks(LocalDate firstCycleStart, LocalDate at) {
         return Math.max(0, ChronoUnit.WEEKS.between(firstCycleStart, at));

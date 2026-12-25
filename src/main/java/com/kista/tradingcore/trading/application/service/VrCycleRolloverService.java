@@ -8,7 +8,6 @@ import com.kista.tradingcore.trading.application.event.NewCycleStartedEvent;
 import com.kista.tradingcore.trading.domain.model.*;
 import com.kista.tradingcore.matching.domain.model.*;
 import com.kista.tradingcore.calendar.application.port.output.MarketCalendarPort;
-import com.kista.tradingcore.calendar.application.service.SessionTradeDates;
 import com.kista.tradingcore.broker.adapter.out.marketdata.MarketDataClient;
 import com.kista.tradingcore.trading.application.event.TradingErrorEvent;
 import lombok.RequiredArgsConstructor;
@@ -67,9 +66,9 @@ class VrCycleRolloverService {
         }
 
         // due일 = startDate + intervalWeeks (사이클이 열린 버전 주기)
-        LocalDate dueDate = cycleDetail.nextRolloverDate(cycle.startDate());
+        VrRolloverSchedule schedule = VrRolloverSchedule.next(cycleDetail, detail, cycle.startDate(), today, marketCalendarPort);
         // 시작일 없는 사이클은 due를 정할 수 없다 — NPE로 배치를 깨지 않고 격리
-        if (dueDate == null) {
+        if (schedule == null) {
             log.warn("[strategyId={}] VR 롤오버 — 사이클 시작일 없음, skip", strategy.id());
             eventPublisher.publishEvent(new TradingErrorEvent(null,
                     "VR 사이클 시작일 누락 strategyId=" + strategy.id() + " cycleId=" + cycle.id()));
@@ -77,8 +76,9 @@ class VrCycleRolloverService {
         }
         // 롤오버일 = due일 이전(당일 포함) 마지막 거래일 — 평가일과 실행일을 같게 해 그 사이 체결이 옛 사이클 평가에 섞이지 않게 한다.
         // due일이 비거래일(일·월 시작, 미국 휴장)이면 다음 거래일까지 기다리지 않고 직전 거래일 마감 리포트에서 미리 롤오버한다.
-        // 탐색 범위 안에 개장일이 없으면(캘린더 미적재) 앞당기지 않고 due일 그대로 둔다
-        LocalDate rolloverDate = SessionTradeDates.lastOpenOnOrBefore(dueDate, marketCalendarPort).orElse(dueDate);
+        // 장기 정지로 롤오버일이 여러 번 지났으면 가장 최근 것 하나로 한 번에 넘기고 적립·인출도 1회만 반영한다(VrRolloverSchedule)
+        LocalDate dueDate = schedule.dueDate();
+        LocalDate rolloverDate = schedule.rolloverDate();
         if (today.isBefore(rolloverDate)) {
             log.debug("[strategyId={}] VR 롤오버 미도래: dueDate={}, rolloverDate={}, today={}", strategy.id(), dueDate, rolloverDate, today);
             return;
@@ -107,12 +107,12 @@ class VrCycleRolloverService {
             return;
         }
 
-        // 램프 주수 = 현재 사이클의 일정상 주수 + 이 사이클이 열린 버전 주기(due일과 같은 주기) — 롤오버일(앞당긴 실제 날짜)이 아닌 일정으로 센다.
+        // 램프 주수 = 현재 사이클의 일정상 주수 + 이 사이클이 열린 버전 주기(due일과 같은 주기, 밀린 주기 포함) — 롤오버일(앞당긴 실제 날짜)이 아닌 일정으로 센다.
         // 휴장 앞당김이 여러 번 쌓여도(예: MLK 3일 + 성금요일 1일) 한 주 덜 세지지 않고, 새 사이클에 이 값을 보관해 다음 롤오버가 이어 간다.
         // 다음 롤오버 미리보기(VrStrategyDetailService)와 같은 값이다.
         // 램프 주수가 없는 사이클(컬럼 도입 전 이미지가 만든 행)만 최초 사이클 시작일부터 due일까지 일수 반올림으로 대신한다
         long weeks = cycleVr.rampWeeks() != null
-                ? cycleVr.rampWeeks() + cycleDetail.intervalWeeks()
+                ? cycleVr.rampWeeks() + schedule.weeks()
                 : StrategyVrDetail.rampWeeksAtDue(strategyCycleStore.findFirstByStrategyId(strategy.id())
                         .orElseThrow(() -> new NoSuchElementException("VR 최초 사이클이 없습니다: " + strategy.id()))
                         .startDate(), dueDate);
