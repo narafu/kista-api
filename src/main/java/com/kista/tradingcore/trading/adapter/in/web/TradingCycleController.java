@@ -19,7 +19,8 @@ import com.kista.shared.platform.page.CursorPage;
 import com.kista.shared.platform.page.PageQuery;
 import com.kista.tradingcore.trading.application.service.CapitalAdjustmentService;
 import com.kista.tradingcore.trading.application.service.StrategyService;
-import com.kista.tradingcore.trading.application.service.TradingExecutionFacade;
+import com.kista.tradingcore.trading.application.service.OrderCancelService;
+import com.kista.tradingcore.trading.application.service.TradingPreviewService;
 import com.kista.tradingcore.trading.application.service.VrReconfigureService;
 import com.kista.tradingcore.trading.domain.model.CancelResult;
 import io.swagger.v3.oas.annotations.Operation;
@@ -46,7 +47,8 @@ import com.kista.shared.kernel.StrategyTicker;
 public class TradingCycleController {
 
     private final StrategyService tradingCycle;                  // CRUD + pause/resume + 이력·주문·시드 미리보기
-    private final TradingExecutionFacade tradingExecution;      // 주문 취소
+    private final OrderCancelService orderCancelService;         // 전략 주문 취소
+    private final TradingPreviewService tradingPreview;          // 다음 주문 미리보기
     private final VrReconfigureService vrReconfigure;            // VR 전략 운영 중 재설정
     private final CapitalAdjustmentService capitalAdjustment;     // 진행 중 사이클 투자금 추가·인출(전 종류)
     private final DcaConfigService dcaConfig;                    // DCA 설정 수정
@@ -228,7 +230,7 @@ public class TradingCycleController {
     public CancelResult cancelExecute(
             @PathVariable UUID id,
             @AuthenticationPrincipal UUID userId) {
-        return tradingExecution.cancelByCycle(id, userId);
+        return orderCancelService.cancelByCycle(id, userId);
     }
 
     // 전략(사이클) 기준 다음 주문 미리보기 — DB 저장 없음, 휴장·상태 무관 강제 계산
@@ -237,7 +239,7 @@ public class TradingCycleController {
     public NextOrdersResponse preview(
             @PathVariable UUID id,
             @AuthenticationPrincipal UUID userId) {
-        return NextOrdersResponse.from(tradingExecution.preview(id, userId));
+        return NextOrdersResponse.from(tradingPreview.preview(id, userId));
     }
 
     // 계좌 내 전략 전체 다음 주문 미리보기 일괄 조회 — 전략 목록 화면에서 전략별 N회 호출 대신 1회로 축소
@@ -246,7 +248,7 @@ public class TradingCycleController {
     public Map<UUID, NextOrdersResponse> previewBatch(
             @PathVariable UUID accountId,
             @AuthenticationPrincipal UUID userId) {
-        return tradingExecution.previewBatch(accountId, userId).entrySet().stream()
+        return tradingPreview.previewBatch(accountId, userId).entrySet().stream()
                 .collect(Collectors.toMap(Map.Entry::getKey, e -> NextOrdersResponse.from(e.getValue())));
     }
 

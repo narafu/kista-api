@@ -3,7 +3,7 @@ package com.kista.tradingcore.trading.adapter.in.schedule;
 import com.kista.shared.platform.scheduling.SchedulerLockService;
 import com.kista.tradingcore.calendar.application.port.output.MarketCalendarPort;
 import com.kista.tradingcore.calendar.domain.model.MarketSessionTimes;
-import com.kista.tradingcore.trading.application.service.TradingExecutionFacade;
+import com.kista.tradingcore.trading.application.service.PreOpenShortageWarningService;
 import com.kista.tradingcore.trading.application.service.support.TradingErrorReporter;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -32,13 +32,13 @@ class PreOpenShortageWarningSchedulerTest {
     static final LocalDate TRADE_DATE = LocalDate.of(2026, 12, 15);
     static final MarketSessionTimes SESSION = new MarketSessionTimes(Instant.parse("2026-12-15T14:30:00Z"), Instant.parse("2026-12-15T21:00:00Z"));
 
-    @Mock TradingExecutionFacade useCase;
+    @Mock PreOpenShortageWarningService warningService;
     @Mock MarketCalendarPort marketCalendarPort;
     @Mock SchedulerLockService schedulerLockService;
     @Mock TradingErrorReporter errorReporter;
 
     private PreOpenShortageWarningScheduler scheduler() {
-        return new PreOpenShortageWarningScheduler(useCase, marketCalendarPort, schedulerLockService, errorReporter, MON_20_KST);
+        return new PreOpenShortageWarningScheduler(warningService, marketCalendarPort, schedulerLockService, errorReporter, MON_20_KST);
     }
 
     @Test
@@ -52,7 +52,7 @@ class PreOpenShortageWarningSchedulerTest {
 
         scheduler().run();
 
-        verify(useCase).warnPreOpenShortages(TRADE_DATE);
+        verify(warningService).warn(TRADE_DATE);
     }
 
     @Test
@@ -62,14 +62,14 @@ class PreOpenShortageWarningSchedulerTest {
 
         scheduler().warn(TRADE_DATE);
 
-        verifyNoInteractions(useCase);
+        verifyNoInteractions(warningService);
     }
 
     @Test
     @DisplayName("점검 전체가 실패하면 관리자에게 알리고 예외를 밖으로 던지지 않는다")
     void warn_failure_reportsToAdmin() {
         when(marketCalendarPort.findSession(TRADE_DATE)).thenReturn(Optional.of(SESSION));
-        when(useCase.warnPreOpenShortages(TRADE_DATE)).thenThrow(new IllegalStateException("db down"));
+        when(warningService.warn(TRADE_DATE)).thenThrow(new IllegalStateException("db down"));
 
         scheduler().warn(TRADE_DATE);
 

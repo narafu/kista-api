@@ -51,7 +51,7 @@ import com.kista.shared.kernel.StrategyTicker;
 @Slf4j
 @Service
 @RequiredArgsConstructor
-class TradingPreviewService {
+public class TradingPreviewService {
 
     private final AccountPort accountPort;
     private final StrategyStore strategyStore;
@@ -71,7 +71,7 @@ class TradingPreviewService {
     // 다음 거래일이 휴장이면 그다음 개장일 기준으로 계산 — DB 저장 없음
     // 내부적으로 previewBatch()에 위임한다 — 단건과 배치를 별도 코드 경로로 유지할 이유가 없다.
     @Transactional(readOnly = true)
-    NextOrdersPreview preview(UUID strategyId, UUID requesterId) {
+    public NextOrdersPreview preview(UUID strategyId, UUID requesterId) {
         OwnedStrategy owned = OwnedStrategy.load(strategyStore, accountPort, strategyId, requesterId);
         Strategy strategy = owned.strategy();
         Account account = owned.account();
@@ -88,7 +88,7 @@ class TradingPreviewService {
     //
     // cycle·당일 주문·매매 계획(planBuilder.build)을 전략별로 1회만 미리 계산해 재사용한다.
     @Transactional(readOnly = true)
-    Map<UUID, NextOrdersPreview> previewBatch(UUID accountId, UUID requesterId) {
+    public Map<UUID, NextOrdersPreview> previewBatch(UUID accountId, UUID requesterId) {
         return previewBatch(accountId, requesterId, new HashMap<>());
     }
 

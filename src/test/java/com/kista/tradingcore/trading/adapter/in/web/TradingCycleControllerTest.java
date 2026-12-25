@@ -37,7 +37,8 @@ import com.kista.tradingcore.trading.domain.model.StrategyDetail;
 import com.kista.tradingcore.trading.domain.model.RegisterStrategyCommand;
 import com.kista.tradingcore.trading.domain.model.StrategySeedPreview;
 import com.kista.tradingcore.trading.application.service.StrategyService;
-import com.kista.tradingcore.trading.application.service.TradingExecutionFacade;
+import com.kista.tradingcore.trading.application.service.OrderCancelService;
+import com.kista.tradingcore.trading.application.service.TradingPreviewService;
 import com.kista.tradingcore.trading.application.service.DcaConfigService;
 import com.kista.tradingcore.trading.application.service.CapitalAdjustmentService;
 import com.kista.tradingcore.trading.domain.model.WithdrawCapitalCommand;
@@ -84,7 +85,8 @@ class TradingCycleControllerTest {
     @Autowired MockMvc mockMvc;
 
     @MockitoBean StrategyService tradingCycle;
-    @MockitoBean TradingExecutionFacade tradingExecution;
+    @MockitoBean OrderCancelService orderCancelService;
+    @MockitoBean TradingPreviewService tradingPreview;
     @MockitoBean VrReconfigureService vrReconfigure;
     @MockitoBean CapitalAdjustmentService capitalAdjustment;
     @MockitoBean DcaConfigService dcaConfig;
@@ -105,7 +107,7 @@ class TradingCycleControllerTest {
 
     @Test
     void cancelExecute_success_returnsCancelResult() throws Exception {
-        when(tradingExecution.cancelByCycle(any(), any()))
+        when(orderCancelService.cancelByCycle(CYCLE_ID, USER_ID))
                 .thenReturn(new CancelResult(2, 1));
 
         mockMvc.perform(delete("/api/trading-cycles/{id}/execute", CYCLE_ID)
@@ -264,7 +266,7 @@ class TradingCycleControllerTest {
         var preview = new com.kista.tradingcore.trading.domain.model.NextOrdersPreview(
                 java.time.LocalDate.of(2026, 1, 5), null, List.of(),
                 null, List.of(), BigDecimal.ZERO, null, 0, null, null, false);
-        when(tradingExecution.previewBatch(eq(ACCOUNT_ID), any()))
+        when(tradingPreview.previewBatch(eq(ACCOUNT_ID), any()))
                 .thenReturn(java.util.Map.of(strategyId, preview));
 
         mockMvc.perform(get("/api/accounts/{accountId}/trading-cycles/previews", ACCOUNT_ID)
@@ -751,7 +753,7 @@ class TradingCycleControllerTest {
                 LocalDate.of(2026, 1, 5), null, List.of(buy), null, List.of(), BigDecimal.ZERO,
                 new com.kista.tradingcore.trading.domain.model.LedgerCheckPreview(new BigDecimal("50"), new BigDecimal("100"), false, false),
                 0, null, null, false);
-        when(tradingExecution.preview(eq(CYCLE_ID), any())).thenReturn(preview);
+        when(tradingPreview.preview(eq(CYCLE_ID), any())).thenReturn(preview);
 
         mockMvc.perform(get("/api/trading-cycles/{id}/preview", CYCLE_ID).with(authentication(userToken(USER_ID))))
                 .andExpect(status().isOk())

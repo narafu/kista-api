@@ -34,7 +34,7 @@ import java.util.UUID;
 @Slf4j
 @Service
 @RequiredArgsConstructor
-class OrderCancelService {
+public class OrderCancelService {
 
     private final OrderStore orderStore;
     private final BrokerOrderCorrectionPort brokerOrderCorrectionPort;
@@ -47,7 +47,8 @@ class OrderCancelService {
     private final CancelledOrderFillRecorder fillRecorder;  // 취소 직후 체결량 기록 — 실패해도 취소 결과 불변
     private final Clock clock;                              // 현재 시각 기준 — 테스트에서 Clock.fixed 주입
 
-    CancelResult cancelByCycle(UUID strategyId, UUID requesterId) {
+    // 전략 주문 전체 취소 — 오늘 PLANNED + PLACED, best-effort
+    public CancelResult cancelByCycle(UUID strategyId, UUID requesterId) {
         // 소유권 검증: 전략 → 계좌 → 요청자 일치 확인
         OwnedStrategy owned = OwnedStrategy.load(strategyStore, accountPort, strategyId, requesterId);
         return cancelOpenOrders(owned.strategy().id(), owned.account());
@@ -137,7 +138,8 @@ class OrderCancelService {
         return new CancelResult(cancelledCount, failedCount, credentialFailedCount);
     }
 
-    void cancelOrder(UUID orderId, UUID requesterId) {
+    // 특정 주문 1건 취소
+    public void cancelOrder(UUID orderId, UUID requesterId) {
         Order order = orderStore.findById(orderId)
                 .orElseThrow(() -> new NoSuchElementException("주문을 찾을 수 없습니다."));
 
