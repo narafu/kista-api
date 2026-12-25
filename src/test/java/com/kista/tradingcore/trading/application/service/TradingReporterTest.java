@@ -29,6 +29,8 @@ import com.kista.tradingcore.support.TradingFixtures;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.InOrder;
 import org.mockito.Mock;
@@ -433,6 +435,38 @@ class TradingReporterTest {
 
         verify(orderPort, never()).markCancelled(any());
         verifyNoInteractions(cyclePositionPersistor);
+    }
+
+    // 취소도 못 했고 전량 체결도 아니면 애프터장에서 더 체결될 수 있다 — 미체결로 확정하지 않고 재시도에 맡긴다
+    @ParameterizedTest
+    @ValueSource(ints = {0, 2}) // 체결 없음, 일부만 체결(주문 5주)
+    void 취소에_실패한_주문이_전량_체결이_아니면_아무것도_기록하지_않고_실패한다(int filled) {
+        Order order = tossPlacedOrder(UUID.randomUUID(), "E1", 5);
+        doThrow(new RuntimeException("timeout")).when(brokerOrderPort).cancel(any(), any());
+        when(executionPort.getExecutions(TODAY, TODAY, StrategyTicker.SOXL, TOSS_ACCOUNT_REF))
+                .thenReturn(filled == 0 ? List.of() : List.of(buyExecution("E1", filled, "20.00")));
+
+        assertThatThrownBy(() -> reporter.recordAndNotify(TODAY, TOSS_CTX, BALANCE, CLOSE, List.of(order), null))
+                .isInstanceOf(IllegalStateException.class).hasMessageContaining("E1");
+
+        verify(orderPort, never()).markCancelled(any());
+        verify(orderPort, never()).markFilled(any(), any(), any(), any());
+        verifyNoInteractions(cyclePositionPersistor);
+    }
+
+    // 다음 재시도에서 취소되면 그때 확정한다
+    @Test
+    void 취소에_실패했던_주문은_재시도에서_취소되면_CANCELLED로_확정한다() {
+        Order order = tossPlacedOrder(UUID.randomUUID(), "E1", 5);
+        when(brokerOrderPort.cancel(any(), any())).thenThrow(new RuntimeException("timeout")).thenReturn(CancelOutcome.CANCELLED);
+        when(executionPort.getExecutions(TODAY, TODAY, StrategyTicker.SOXL, TOSS_ACCOUNT_REF)).thenReturn(List.of());
+
+        assertThatThrownBy(() -> reporter.recordAndNotify(TODAY, TOSS_CTX, BALANCE, CLOSE, List.of(order), null))
+                .isInstanceOf(IllegalStateException.class);
+        reporter.recordAndNotify(TODAY, TOSS_CTX, BALANCE, CLOSE, List.of(order), null);
+
+        verify(orderPort).markCancelled(order.id());
+        verify(cyclePositionPersistor).saveCyclePosition(any(), any(), any(), any(), any());
     }
 
     // 금액 0으로 원장에 반영하면 평단·예수금이 어긋난다 — 사용자가 앱에서 낸 남의 주문은 보지 않는다

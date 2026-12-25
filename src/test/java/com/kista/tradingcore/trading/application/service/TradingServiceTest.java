@@ -200,6 +200,7 @@ class TradingServiceTest {
 
     @BeforeEach
     void setUp() {
+        lenient().when(brokerOrderPort.cancel(any(), any())).thenReturn(CancelOutcome.CANCELLED); // 기본: 마감 후 잔여 주문 취소 접수
         // USER(TradingUserProfile) — notificationPrefs 비어있어 isNotificationEnabled()도 기본 true(활성)
 
         // 헬퍼 컴포넌트는 실제 인스턴스로 생성 — 기존 mock(cycleHistoryPort, infiniteStrategy 등)이 그대로 동작
@@ -2992,7 +2993,6 @@ class TradingServiceTest {
         LocalDate today = LocalDate.now(FIXED);
         stubSoxlReportTarget(today);
         when(tossExecutionPort.getExecutions(any(), any(), any(), any())).thenThrow(new StubBrokerApiException("503"));
-        doReturn(CancelOutcome.CANCELLED).when(brokerOrderPort).cancel(any(), any());
 
         service.reportClose(List.of(new BatchContext(STRATEGY, STRATEGY_CYCLE, ACCOUNT, USER)), TODAY, scheduled, !scheduled);
 
