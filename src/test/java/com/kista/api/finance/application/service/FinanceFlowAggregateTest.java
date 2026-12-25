@@ -100,15 +100,40 @@ class FinanceFlowAggregateTest {
     // ---- summary ----
 
     @Test
-    @DisplayName("[flowAggregate.test] 연간 모드: 올해를 선택하면 1월~오늘까지(YTD)만 합산, previousTotal은 null")
+    @DisplayName("[flowAggregate.test] 연간 모드: 올해도 12월 31일까지 합산하고, 전년 비교는 양쪽 다 오늘까지로 계산한다")
     void summary_yearly_currentYear() {
-        transactions(tx(lunch, "2026-02-01", 1000), tx(lunch, "2026-08-23", 2000), tx(lunch, "2026-09-01", 9999));
+        transactions(tx(lunch, "2026-02-01", 1000), tx(lunch, "2026-08-23", 2200), tx(lunch, "2026-12-31", 9999),
+                tx(lunch, "2025-08-23", 700), tx(lunch, "2025-08-24", 5000));
 
         FlowSummary result = service.summary(userId, Type.EXPENSE, yearly("2026-03"));
 
-        assertThat(result.total()).isEqualTo(3000);
-        assertThat(result.count()).isEqualTo(2);
+        assertThat(result.total()).isEqualTo(13199);
+        assertThat(result.count()).isEqualTo(3);
         assertThat(result.previousTotal()).isNull();
+        // 전년 비교는 양쪽 다 같은 월일(8/23)까지
+        assertThat(result.comparableTotal()).isEqualTo(3200);
+        assertThat(result.previousYearTotal()).isEqualTo(700);
+    }
+
+    @Test
+    @DisplayName("연간 모드 올해: 남은 금액과 수입 대비 비율도 12월 31일까지로 계산한다")
+    void summary_yearly_remainingAndRatioUseFullYear() {
+        transactions(tx(salary, "2026-02-01", 1000), tx(salary, "2026-12-25", 3000), tx(lunch, "2026-12-31", 1000));
+
+        assertThat(service.summary(userId, Type.INCOME, yearly("2026-03")).remaining()).isEqualTo(3000);
+        assertThat(service.summary(userId, Type.EXPENSE, yearly("2026-03")).incomeRatio()).isEqualByComparingTo("0.25");
+    }
+
+    @Test
+    @DisplayName("연간 모드 올해 월평균: 이번 달 말일까지의 합 / 이번 달 번호 — 오늘 이후 이번 달 거래는 넣고 다음 달부터는 빼서, 이번 달 월간 모드와 같다")
+    void summary_yearly_averageUntilEndOfCurrentMonth() {
+        transactions(tx(lunch, "2026-02-01", 1000), tx(lunch, "2026-08-31", 2200), tx(lunch, "2026-09-01", 9999));
+
+        // 전년과 비교할 합은 오늘(8/23)까지라 8/31 거래가 빠진다
+        assertThat(service.summary(userId, Type.EXPENSE, yearly("2026-03")).comparableTotal()).isEqualTo(1000);
+        // 1/1~8/31 합 3200 / 8개월
+        assertThat(service.summary(userId, Type.EXPENSE, yearly("2026-03")).yearlyAverage()).isEqualTo(400);
+        assertThat(service.summary(userId, Type.EXPENSE, monthly("2026-08")).yearlyAverage()).isEqualTo(400);
     }
 
     @Test
@@ -121,6 +146,7 @@ class FinanceFlowAggregateTest {
         assertThat(result.total()).isEqualTo(3000);
         assertThat(result.count()).isEqualTo(2);
         assertThat(result.previousYearTotal()).isEqualTo(700);
+        assertThat(result.comparableTotal()).isEqualTo(3000);
         // [financeSummaryCalc] 과거 연도 월평균 = 연 합계 / 12
         assertThat(result.yearlyAverage()).isEqualTo(250);
     }
@@ -135,6 +161,7 @@ class FinanceFlowAggregateTest {
         assertThat(result.total()).isEqualTo(2000);
         assertThat(result.previousTotal()).isEqualTo(500);
         assertThat(result.previousYearTotal()).isNull();
+        assertThat(result.comparableTotal()).isNull();
     }
 
     @Test
@@ -230,15 +257,15 @@ class FinanceFlowAggregateTest {
     }
 
     @Test
-    @DisplayName("[flowAggregate.test] calcFlowTrend 연간: 과거 연도 버킷은 12월까지, 올해 버킷은 오늘까지(YTD)")
+    @DisplayName("[flowAggregate.test] calcFlowTrend 연간: 올해 버킷도 12월까지")
     void trend_yearly() {
         transactions(tx(lunch, "2025-03-01", 1000), tx(lunch, "2025-12-31", 500),
-                tx(lunch, "2026-05-01", 3000), tx(lunch, "2026-08-24", 9999));
+                tx(lunch, "2026-05-01", 3000), tx(lunch, "2026-12-31", 2000));
 
         List<FlowTrendPoint> result = service.trend(userId, Type.EXPENSE, yearly("2026-08"), 2);
 
         assertThat(result).extracting(FlowTrendPoint::period).containsExactly("2025", "2026");
-        assertThat(result).extracting(FlowTrendPoint::amount).containsExactly(1500L, 3000L);
+        assertThat(result).extracting(FlowTrendPoint::amount).containsExactly(1500L, 5000L);
     }
 
     @Test
@@ -377,12 +404,14 @@ class FinanceFlowAggregateTest {
     }
 
     @Test
-    @DisplayName("[flowAggregate.test] 연간 YTD: 예산 시작이 6월이면 올해 8월 기준 3개월(6~8월)만 할당")
+    @DisplayName("[flowAggregate.test] 연간: 예산 시작이 6월이면 올해도 12월까지 7개월(6~12월)을 할당하고 실적도 12월 31일까지 센다")
     void budgetProgress_yearly_validMonthsFromStart() {
         lenient().when(budgetStore.findMyScope(new FinanceScope(userId, null), null, null)).thenReturn(List.of(budget(food, "2026-06-01", 100)));
-        transactions();
+        transactions(tx(food, "2026-08-23", 40), tx(food, "2026-12-31", 60));
 
-        assertThat(service.budgetProgress(userId, Type.EXPENSE, yearly("2026-03")).nodes().getFirst().allocated()).isEqualTo(300);
+        BudgetProgress.Node node = service.budgetProgress(userId, Type.EXPENSE, yearly("2026-03")).nodes().getFirst();
+        assertThat(node.allocated()).isEqualTo(700);
+        assertThat(node.actual()).isEqualTo(100);
     }
 
     @Test
@@ -476,7 +505,7 @@ class FinanceFlowAggregateTest {
     }
 
     @Test
-    @DisplayName("연간 YTD: 같은 카테고리 예산이 여럿이면 예산별 금액×유효 개월 합, 대표 id는 시작일이 늦은 것(Store 순서 무관)")
+    @DisplayName("연간: 같은 카테고리 예산이 여럿이면 예산별 금액×유효 개월 합, 대표 id는 시작일이 늦은 것(Store 순서 무관)")
     void budgetProgress_yearly_sumsMultipleBudgets() {
         FinanceBudget a = new FinanceBudget(UUID.randomUUID(), null, food.id(), userId,
                 LocalDate.of(2026, 1, 1), LocalDate.of(2026, 6, 30), 100_000, null);
@@ -487,8 +516,8 @@ class FinanceFlowAggregateTest {
 
             BudgetProgress.Node node = service.budgetProgress(userId, Type.EXPENSE, yearly("2026-08")).nodes().getFirst();
 
-            // 오늘 8월: A 6개월, B 7~8월 2개월
-            assertThat(node.allocated()).isEqualTo(100_000L * 6 + 200_000L * 2);
+            // 올해도 12월까지: A 6개월, B 7~12월 6개월
+            assertThat(node.allocated()).isEqualTo(100_000L * 6 + 200_000L * 6);
             assertThat(node.budgetId()).isEqualTo(b.id());
         }
     }
