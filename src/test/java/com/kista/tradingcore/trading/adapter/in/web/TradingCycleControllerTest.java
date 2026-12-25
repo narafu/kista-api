@@ -224,7 +224,7 @@ class TradingCycleControllerTest {
 
         mockMvc.perform(get("/api/trading-cycles/{id}/orders", CYCLE_ID)
                         .param("from", "2026-11-01").param("direction", "BUY").param("orderType", "LOC")
-                        .param("status", "FILLED").param("cursor", next).param("size", "1")
+                        .param("status", "FILLED").param("hasFill", "true").param("cursor", next).param("size", "1")
                         .with(authentication(userToken(USER_ID))))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.items[0].id").value(orderId.toString()))
@@ -238,7 +238,7 @@ class TradingCycleControllerTest {
         ArgumentCaptor<PageQuery> page = ArgumentCaptor.forClass(PageQuery.class);
         verify(tradingCycle).getOrdersByStrategy(eq(CYCLE_ID), any(), filter.capture(), page.capture());
         assertThat(filter.getValue()).isEqualTo(new StrategyOrderFilter(
-                LocalDate.of(2026, 11, 1), null, OrderDirection.BUY, OrderType.LOC, OrderStatus.FILLED));
+                LocalDate.of(2026, 11, 1), null, OrderDirection.BUY, OrderType.LOC, OrderStatus.FILLED, true));
         assertThat(page.getValue()).isEqualTo(new PageQuery(next, 1));
     }
 
@@ -253,7 +253,7 @@ class TradingCycleControllerTest {
                 .andExpect(jsonPath("$.hasMore").value(false))
                 .andExpect(jsonPath("$.nextCursor").doesNotExist());
 
-        verify(tradingCycle).getOrdersByStrategy(CYCLE_ID, USER_ID, new StrategyOrderFilter(null, null, null, null, null),
+        verify(tradingCycle).getOrdersByStrategy(CYCLE_ID, USER_ID, new StrategyOrderFilter(null, null, null, null, null, false),
                 PageQuery.of(null, null));
     }
 

@@ -300,6 +300,7 @@ class OrderPersistenceAdapter implements OrderPort {
             sql.append(" AND o.status = :status");
             params.put("status", f.status().name());
         }
+        if (f.hasFill()) sql.append(" AND o.filled_quantity > 0"); // null(미확인)·0(미체결)은 빠진다
         // keyset: 정렬(trade_date DESC, id DESC)상 커서 행 다음만
         if (q.cursorTradeDate() != null) {
             sql.append(" AND (o.trade_date, o.id) < (:cursorDate, :cursorId)");
