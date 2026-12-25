@@ -821,4 +821,22 @@ class TradingOrderExecutorTest {
 
         assertThat(placed).extracting(Order::id).containsExactly(okId);
     }
+
+    @Test
+    @DisplayName("마감 배치는 세션 마감 10분 전 직전까지 접수하고, 정각부터는 접수하지 않는다")
+    void placeOrders_stopsExactlyTenMinutesBeforeClose() {
+        when(orderStore.findPlannedByCycleAndDate(STRATEGY_CYCLE_ID, TODAY))
+                .thenReturn(List.of(planned(UUID.randomUUID(), OrderDirection.BUY, "50.00", 1)));
+        when(brokerPort.place(any(OrderInstruction.class), eq(ACCOUNT_REF))).thenReturn(brokerResult("TOSS-1"));
+        Instant cutoff = NOW.plusSeconds(1200); // 세션 마감(NOW+30분) 10분 전
+
+        List<Order> justBefore = executor(Clock.fixed(cutoff.minusMillis(1), ZoneOffset.UTC))
+                .placeOrders(TODAY, ACCOUNT, CYCLE, null, POSITION, INFINITE_STRATEGY);
+        List<Order> atCutoff = executor(Clock.fixed(cutoff, ZoneOffset.UTC))
+                .placeOrders(TODAY, ACCOUNT, CYCLE, null, POSITION, INFINITE_STRATEGY);
+
+        assertThat(justBefore).hasSize(1);
+        assertThat(atCutoff).isEmpty();
+        verify(brokerPort, times(1)).place(any(), any());
+    }
 }

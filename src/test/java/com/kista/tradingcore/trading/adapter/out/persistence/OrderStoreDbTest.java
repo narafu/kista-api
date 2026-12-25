@@ -14,6 +14,7 @@ import com.kista.shared.kernel.OrderType;
 import com.kista.shared.kernel.OrderDirection;
 import com.kista.shared.kernel.StrategyTicker;
 import com.kista.shared.support.DataJpaTestBase;
+import jakarta.persistence.EntityManager;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.parallel.Execution;
@@ -32,6 +33,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static com.kista.tradingcore.support.TradingFixtures.anOrder;
 import java.sql.Timestamp;
 import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 
 // sumFilledBuyAmountByCycleId SQL 필터(direction/status/cycle) 실효성 검증 — 실 DB 왕복 테스트
 @Import(OrderStore.class)
@@ -40,6 +42,7 @@ class OrderStoreDbTest extends DataJpaTestBase {
 
     @Autowired JdbcTemplate jdbcTemplate;
     @Autowired OrderStore adapter;
+    @Autowired EntityManager entityManager;
 
     private UUID userId;
     private UUID accountId;
@@ -345,15 +348,22 @@ class OrderStoreDbTest extends DataJpaTestBase {
     }
 
     @Test
-    void findSubmitting_returnsSubmittedAt() {
-        UUID submitting = insertWithId("BUY", "SUBMITTING");
+    void findSubmitting_returnsTimeOfSubmittingTransition() {
+        UUID submitting = insertWithId("BUY", "PLANNED");
         insertWithId("BUY", "PLANNED");
+        // 계획 시각은 선점보다 한참 앞선다 — 생성 시각을 선점 시각으로 돌려주면 잔류 판정이 접수 중인 주문을 바로 정리한다
+        Timestamp plannedAt = Timestamp.from(Instant.now().minusSeconds(3600));
+        jdbcTemplate.update("UPDATE trading.orders SET created_at = ?, updated_at = ? WHERE id = ?", plannedAt, plannedAt, submitting);
 
-        var result = adapter.findSubmittingByCycleAndDate(cycleId, LocalDate.now());
+        Instant before = Instant.now().truncatedTo(ChronoUnit.MICROS); // DB 저장 정밀도
+        adapter.markSubmitting(submitting);
+        entityManager.flush();
+        entityManager.clear(); // DB에 저장된 값으로 확인
+        Instant after = Instant.now();
 
-        assertThat(result).singleElement().satisfies(s -> {
+        assertThat(adapter.findSubmittingByCycleAndDate(cycleId, LocalDate.now())).singleElement().satisfies(s -> {
             assertThat(s.order().id()).isEqualTo(submitting);
-            assertThat(s.submittedAt()).isNotNull();
+            assertThat(s.submittedAt()).isBetween(before, after);
         });
     }
 
