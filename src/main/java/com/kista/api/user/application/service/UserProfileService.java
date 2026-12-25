@@ -1,5 +1,6 @@
 package com.kista.api.user.application.service;
 
+import org.springframework.transaction.annotation.Propagation;
 import com.kista.api.user.domain.model.User;
 import com.kista.shared.kernel.NotificationChannel;
 import com.kista.api.user.application.port.output.TelegramBotInfoPort;
@@ -21,6 +22,7 @@ public class UserProfileService {
     private final UserPort userPort;
     private final TelegramBotInfoPort telegramBotInfoPort; // 봇 토큰 검증 + username 취득
 
+    @Transactional(propagation = Propagation.NOT_SUPPORTED) // 텔레그램 봇 확인 HTTP 포함 — 트랜잭션 없이 실행(단건 저장은 JPA auto-commit)
     public void updateTelegram(UUID userId, String botToken, String chatId) {
         // botToken 유효성 검증 + username 취득 (실패 시 IllegalArgumentException)
         String botUsername = telegramBotInfoPort.getUsername(botToken);

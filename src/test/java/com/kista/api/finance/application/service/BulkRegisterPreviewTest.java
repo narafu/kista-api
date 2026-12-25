@@ -112,6 +112,23 @@ class BulkRegisterPreviewTest {
         assertThat(r.income()).isEmpty();
         assertThat(r.expense()).isEmpty();
         assertThat(r.saving()).isEmpty();
+        assertThat(r.excludedTransactionCount()).isEqualTo(1); // 조용히 빠지지 않도록 건수를 알린다
+    }
+
+    @Test
+    @DisplayName("공유가 해제돼 고를 수 없는 카테고리(하위 포함)의 거래도 뺀 건수에 든다")
+    void 공유_해제된_카테고리_거래는_뺀_건수에_든다() {
+        FinanceCategory mine = cat(Type.EXPENSE, "식비", 0, null);
+        FinanceCategory unshared = cat(Type.EXPENSE, "남의개인", 0, null);
+        FinanceCategory orphan = cat(Type.EXPENSE, "그하위", 0, unshared.id());
+        categories.remove(unshared); // 선택 목록에서 빠지면 하위도 트리에 닿지 않는다
+        when(txPort.findMyScope(any(), any(), any())).thenReturn(List.of(
+                tx(mine.id(), "점심", 1000), tx(unshared.id(), null, 2000), tx(orphan.id(), null, 3000)));
+
+        BulkRegisterPreview r = service.preview(USER, MONTH);
+
+        assertThat(r.expense()).hasSize(1);
+        assertThat(r.excludedTransactionCount()).isEqualTo(2);
     }
 
     @Test

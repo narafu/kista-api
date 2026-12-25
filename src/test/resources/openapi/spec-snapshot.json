@@ -1619,6 +1619,11 @@
             },
             "type" : "array"
           },
+          "excludedTransactionCount" : {
+            "description" : "미리보기에 넣지 못한 거래 수 — 카테고리가 삭제됐거나 공유가 해제돼 새 기록에 쓸 수 없다. 0보다 크면 화면이 알려야 한다",
+            "format" : "int32",
+            "type" : "integer"
+          },
           "expense" : {
             "items" : {
               "$ref" : "#/components/schemas/Node"
@@ -1638,7 +1643,7 @@
             "type" : "array"
           }
         },
-        "required" : [ "asset", "expense", "income", "saving" ],
+        "required" : [ "asset", "excludedTransactionCount", "expense", "income", "saving" ],
         "type" : "object"
       },
       "CancelOrdersResponse" : {
@@ -5604,6 +5609,7 @@
           },
           "chatId" : {
             "description" : "텔레그램 채팅 ID",
+            "maxLength" : 50,
             "minLength" : 1,
             "type" : "string"
           }

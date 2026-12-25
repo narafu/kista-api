@@ -14,6 +14,7 @@ import java.util.concurrent.TimeUnit;
 
 // 실패해 FAILED로 남은 event_publication을 주기적으로 재발행한다 — Modulith 기본 재발행은 재기동 시 1회뿐이라 이 잡이 유일한 재기동 전 재시도 경로다.
 // 행을 남기는 리스너는 @DurableEventListener(다시 실행해도 안전한 cascade·동기화·감사)뿐이라 이벤트 종류를 가리지 않는다.
+// 리스너 실행 중 죽어 FAILED가 되지 못한 행은 spring.modulith.events.staleness가 FAILED로 바꿔 준다.
 // 처음 실패를 발견한 회차에만 관리자에게 알린다(completionAttempts는 재발행마다 1씩 늘고 첫 실패 시 1).
 @Slf4j
 @Component

@@ -54,12 +54,13 @@ class FinanceBulkControllerTest {
         Item item = new Item(itemId, groupId, catId, "예금", List.of(new PathSegment(catId, "예금", 0)),
                 null, 5_000_000L, AssetClass.CASH, Market.DOMESTIC, null, null, null, null, null);
         BulkRegisterPreview preview = new BulkRegisterPreview(
-                List.of(new GroupNode(catId, "예금", 0, List.of(item), List.of())), List.of(), List.of(), List.of());
+                List.of(new GroupNode(catId, "예금", 0, List.of(item), List.of())), List.of(), List.of(), List.of(), 2);
         when(bulkFinanceRegisterService.preview(USER_ID, YearMonth.of(2026, 7))).thenReturn(preview);
 
         mockMvc.perform(get("/api/finance/bulk-register/preview").param("sourceMonth", "2026-07")
                         .with(authentication(userToken(USER_ID))))
                 .andExpect(status().isOk())
+                .andExpect(jsonPath("$.excludedTransactionCount").value(2))
                 .andExpect(jsonPath("$.asset[0].name").value("예금"))
                 .andExpect(jsonPath("$.asset[0].items[0].id").value(itemId.toString()))
                 .andExpect(jsonPath("$.asset[0].items[0].groupId").value(groupId.toString())) // 개인/그룹 기록 구분

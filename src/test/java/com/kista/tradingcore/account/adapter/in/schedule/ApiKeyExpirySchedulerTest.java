@@ -1,5 +1,8 @@
 package com.kista.tradingcore.account.adapter.in.schedule;
 
+import static org.mockito.Mockito.doAnswer;
+import com.kista.shared.platform.scheduling.SchedulerLockService.LockedTask;
+import java.util.Optional;
 import com.kista.shared.kernel.Broker;
 import com.kista.shared.platform.scheduling.SchedulerLockService;
 import com.kista.tradingcore.account.application.event.ApiKeyExpiringEvent;
@@ -53,7 +56,7 @@ class ApiKeyExpirySchedulerTest {
                 account(now.plus(Duration.ofDays(30))), account(now.plus(Duration.ofDays(7))), account(now),
                 account(now.plus(Duration.ofDays(8))), account(null)));
 
-        scheduler.publishDue();
+        scheduler.publishDue(null);
 
         ArgumentCaptor<ApiKeyExpiringEvent> ev = ArgumentCaptor.forClass(ApiKeyExpiringEvent.class);
         verify(publisher, times(3)).publishEvent(ev.capture());
@@ -65,7 +68,7 @@ class ApiKeyExpirySchedulerTest {
         when(accountPort.findAll()).thenReturn(List.of(account(now.plus(Duration.ofDays(30))), account(now)));
         doThrow(new IllegalStateException("리스너 실패")).doNothing().when(publisher).publishEvent(any(ApiKeyExpiringEvent.class));
 
-        scheduler.publishDue();
+        scheduler.publishDue(null);
 
         verify(publisher, times(2)).publishEvent(any(ApiKeyExpiringEvent.class));
     }
@@ -76,7 +79,7 @@ class ApiKeyExpirySchedulerTest {
         Instant expiresAt = Instant.parse("2026-10-24T15:30:00Z");
         when(accountPort.findAll()).thenReturn(List.of(account(expiresAt)));
 
-        scheduler.publishDue();
+        scheduler.publishDue(null);
 
         ArgumentCaptor<ApiKeyExpiringEvent> ev = ArgumentCaptor.forClass(ApiKeyExpiringEvent.class);
         verify(publisher).publishEvent(ev.capture());
@@ -98,7 +101,7 @@ class ApiKeyExpirySchedulerTest {
                 .build();
         when(accountPort.findAll()).thenReturn(List.of(mockAcc));
 
-        scheduler.publishDue();
+        scheduler.publishDue(null);
 
         org.mockito.Mockito.verifyNoInteractions(publisher);
     }
@@ -125,7 +128,7 @@ class ApiKeyExpirySchedulerTest {
                 .build();
         when(accountPort.findAll()).thenReturn(List.of(meritz, toss));
 
-        scheduler.publishDue();
+        scheduler.publishDue(null);
 
         ArgumentCaptor<ApiKeyExpiringEvent> ev = ArgumentCaptor.forClass(ApiKeyExpiringEvent.class);
         verify(publisher, times(2)).publishEvent(ev.capture());
@@ -136,5 +139,47 @@ class ApiKeyExpirySchedulerTest {
     void lockNameAndDuration() throws Exception {
         scheduler.run();
         verify(lock).tryRun(eq("api-key-expiry"), eq(Duration.ofMinutes(30)), any());
+    }
+
+    @Test
+    void 점검을_거른_날의_알림_단계는_다음_실행에서_한_번만_보낸다() {
+        // 마지막 점검 10-15 → 16·17일을 걸렀다. 지금 29일(그 사이 30일), 6일(그 사이 7일), -1일(그 사이 0일)
+        when(lock.lastFinishedAt("api-key-expiry")).thenReturn(Optional.of(Instant.parse("2026-10-15T01:00:00Z")));
+        when(accountPort.findAll()).thenReturn(List.of(
+                account(now.plus(Duration.ofDays(29))), account(now.plus(Duration.ofDays(6))), account(now.minus(Duration.ofDays(1))),
+                account(now.plus(Duration.ofDays(27))), account(now.minus(Duration.ofDays(3)))));
+
+        scheduler.publishDue(scheduler.previousRunDate());
+
+        ArgumentCaptor<ApiKeyExpiringEvent> ev = ArgumentCaptor.forClass(ApiKeyExpiringEvent.class);
+        verify(publisher, times(3)).publishEvent(ev.capture());
+        assertThat(ev.getAllValues()).extracting(ApiKeyExpiringEvent::daysLeft).containsExactly(29, 6, -1);
+    }
+
+    @Test
+    void 어제_점검했으면_지난_단계를_다시_보내지_않는다() {
+        when(lock.lastFinishedAt("api-key-expiry")).thenReturn(Optional.of(now.minus(Duration.ofDays(1))));
+        when(accountPort.findAll()).thenReturn(List.of(
+                account(now.plus(Duration.ofDays(29))), account(now.plus(Duration.ofDays(6))), account(now.minus(Duration.ofDays(1)))));
+
+        scheduler.publishDue(scheduler.previousRunDate());
+
+        org.mockito.Mockito.verifyNoInteractions(publisher);
+    }
+
+    @Test
+    void run은_락을_잡기_전에_마지막_점검일을_읽는다() throws Exception {
+        when(lock.lastFinishedAt("api-key-expiry")).thenReturn(Optional.of(now.minus(Duration.ofDays(2))));
+        when(accountPort.findAll()).thenReturn(List.of(account(now.plus(Duration.ofDays(6))))); // 어제가 7일 전이었다
+        // 실제 락은 획득하는 순간 완료 시각을 지운다
+        doAnswer(inv -> {
+            when(lock.lastFinishedAt("api-key-expiry")).thenReturn(Optional.empty());
+            inv.<LockedTask>getArgument(2).run();
+            return true;
+        }).when(lock).tryRun(any(), any(), any());
+
+        scheduler.run();
+
+        verify(publisher).publishEvent(any(ApiKeyExpiringEvent.class));
     }
 }

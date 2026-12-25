@@ -4,6 +4,12 @@ import com.kista.api.ops.application.port.output.AuditLogPort;
 import com.kista.api.user.application.event.UserSeedPromotedEvent;
 import com.kista.shared.kernel.StrategyTicker;
 import com.kista.shared.kernel.StrategyType;
+import org.springframework.modulith.events.core.Staleness;
+import org.springframework.modulith.events.core.EventPublicationRegistry;
+import java.util.stream.Stream;
+import java.util.UUID;
+import java.util.List;
+import com.kista.shared.kernel.UserDeletedEvent;
 import com.kista.shared.platform.telegram.TelegramHttpClient;
 import com.kista.tradingcore.privacy.application.event.PrivacyAlertRaisedEvent;
 import com.kista.tradingcore.trading.domain.model.CycleRestartPolicy;
@@ -45,6 +51,8 @@ class EventPublicationRegistryTest {
     @Autowired FailedEventPublications failedEventPublications;
     @Autowired JdbcTemplate jdbcTemplate;
     @Autowired TransactionTemplate transactionTemplate;
+    @Autowired EventPublicationRegistry eventPublicationRegistry;
+    @Autowired Staleness staleness; // spring.modulith.events.staleness 설정값
     @MockitoBean TelegramHttpClient telegramHttpClient;
     @MockitoBean AuditLogPort auditLogPort; // UserSeedPromotedAuditListener(durable)의 실패를 만든다
     @MockitoBean TradingUserProfilePort userProfilePort; // 수신자 없음 — CycleEndedNotifier 실행 여부만 본다
@@ -94,5 +102,33 @@ class EventPublicationRegistryTest {
     private long rows(String marker) {
         return jdbcTemplate.queryForObject(
                 "SELECT COUNT(*) FROM public.event_publication WHERE serialized_event LIKE ?", Long.class, "%" + marker + "%");
+    }
+
+    @Test
+    void 처리하다_멈춘_이벤트는_오래되면_실패로_바뀌어_재발행_대상이_된다() {
+        // 프로세스가 리스너 실행 중 죽으면 FAILED가 되지 못하고 PUBLISHED·PROCESSING·RESUBMITTED로 남는다
+        List<UUID> stuck = Stream.of("PUBLISHED", "PROCESSING", "RESUBMITTED").map(status -> insertPublication(status, "2 hours")).toList();
+        UUID running = insertPublication("PROCESSING", "1 minute"); // 방금 시작한 처리는 건드리지 않는다
+        try {
+            eventPublicationRegistry.markStalePublicationsFailed(staleness);
+
+            assertThat(stuck).allSatisfy(id -> assertThat(statusOf(id)).isEqualTo("FAILED"));
+            assertThat(statusOf(running)).isEqualTo("PROCESSING");
+        } finally {
+            Stream.concat(stuck.stream(), Stream.of(running))
+                    .forEach(id -> jdbcTemplate.update("DELETE FROM event_publication WHERE id = ?", id));
+        }
+    }
+
+    private UUID insertPublication(String status, String age) {
+        UUID id = UUID.randomUUID();
+        jdbcTemplate.update("INSERT INTO event_publication (id, event_type, listener_id, publication_date, serialized_event, status, completion_attempts) "
+                        + "VALUES (?, ?, 'stale-test', now() - CAST(? AS interval), ?, ?, 1)",
+                id, UserDeletedEvent.class.getName(), age, "{\"userId\":\"" + id + "\"}", status);
+        return id;
+    }
+
+    private String statusOf(UUID id) {
+        return jdbcTemplate.queryForObject("SELECT status FROM event_publication WHERE id = ?", String.class, id);
     }
 }

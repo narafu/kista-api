@@ -38,6 +38,12 @@ spring:
     events:
       # 이 애너테이션이 붙은 리스너만 EPR에 저장한다 — 알림은 행을 남기지 않는다. 클래스를 옮기면 함께 고친다(틀리면 모든 발행이 실패, 가드: EventListenerConventionTest)
       registry-trigger-annotation: com.kista.shared.platform.event.DurableEventListener
+      # 리스너 실행 중 프로세스가 죽으면 행이 FAILED가 되지 못해 UserEventResubmitScheduler가 찾지 못한다 — 발행 30분이 지난 미완료 행을 FAILED로 바꾼다
+      staleness:
+        published: 30m
+        processing: 30m
+        resubmitted: 30m
+        check-interval: 10m
       completion-mode: delete   # 완료 행을 읽는 코드 없음 — 완료 시 행 삭제, 미완료 행만 남는다
       jdbc:
         schema: public   # 한 애플리케이션의 EPR은 public.event_publication 하나

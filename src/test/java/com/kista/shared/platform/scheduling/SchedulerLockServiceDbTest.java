@@ -108,4 +108,13 @@ class SchedulerLockServiceDbTest extends DataJpaTestBase {
         assertThat(jdbcTemplate.queryForObject(
                 "SELECT lock_until <= now() AND finished_at IS NULL FROM trading.scheduler_locks WHERE name = ?", Boolean.class, LOCK)).isTrue();
     }
+
+    @Test
+    void lastFinishedAt_returnsCompletionTimeOnlyAfterSuccess() throws InterruptedException {
+        assertThat(lockService.lastFinishedAt(LOCK)).isEmpty(); // 실행한 적 없음
+
+        lockService.tryRun(LOCK, Duration.ofHours(3), () -> assertThat(lockService.lastFinishedAt(LOCK)).isEmpty()); // 실행 중
+
+        assertThat(lockService.lastFinishedAt(LOCK)).isPresent();
+    }
 }

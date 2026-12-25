@@ -130,9 +130,14 @@ class TradingUserNotificationAdapter {
     public void notifyApiKeyExpiring(TradingUserProfile profile, ApiKeyExpiringEvent e) {
         String nickname = TelegramHttpClient.escapeHtml(e.accountNickname());
         String label = e.broker().getLabel();
-        String text = e.daysLeft() == 0
-                ? "[%s] %s API 키가 오늘 만료됩니다. 키를 새로 발급해 교체해 주세요.".formatted(nickname, label)
-                : "[%s] %s API 키가 %d일 후(%s) 만료됩니다.".formatted(nickname, label, e.daysLeft(), e.expiresOn());
+        String text;
+        if (e.daysLeft() > 0) {
+            text = "[%s] %s API 키가 %d일 후(%s) 만료됩니다.".formatted(nickname, label, e.daysLeft(), e.expiresOn());
+        } else if (e.daysLeft() == 0) {
+            text = "[%s] %s API 키가 오늘 만료됩니다. 키를 새로 발급해 교체해 주세요.".formatted(nickname, label);
+        } else { // 만료 당일 점검을 걸러 뒤늦게 보내는 알림
+            text = "[%s] %s API 키가 만료됐습니다(%s). 키를 새로 발급해 교체해 주세요.".formatted(nickname, label, e.expiresOn());
+        }
         // 증권사가 만료일을 주지 않아 +1년으로 계산한 값이면 사용자가 고칠 수 있음을 안내
         if (e.broker().getApiKeyExpirySource() == ApiKeyExpirySource.ESTIMATED) {
             text += " 실제 만료일과 다르면 계좌 설정에서 고칠 수 있습니다.";

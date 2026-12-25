@@ -46,10 +46,13 @@ interface OrderJpaRepository extends JpaRepository<OrderEntity, UUID> {
     List<OrderEntity> findByStrategyCycleIdInAndTradeDateAndStatusIn(
             Collection<UUID> strategyCycleIds, LocalDate tradeDate, List<OrderStatus> statuses);
 
-    // 기간 내 distinct accountId 목록 조회 (이상징후 감지용 N+1 방지)
+    // 기간 내 증권사에 접수됐거나 체결된 주문이 있는 accountId 목록 (이상징후 감지용 N+1 방지)
+    // 접수 뒤 미체결로 취소된 주문(CANCELLED + 접수번호)은 포함, 접수 전 취소·실패·대기 주문은 제외. 상태값은 OrderStatus enum name()
     @Query(value = """
             SELECT DISTINCT account_id FROM trading.orders
             WHERE trade_date BETWEEN :from AND :to
+              AND (status IN ('PLACED', 'PARTIALLY_FILLED', 'FILLED')
+                   OR (status = 'CANCELLED' AND external_order_id IS NOT NULL))
             """, nativeQuery = true)
     List<UUID> findDistinctAccountIdsByTradeDateBetween(
             @Param("from") LocalDate from,

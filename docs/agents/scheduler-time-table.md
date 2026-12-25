@@ -16,7 +16,7 @@
 | 매매 예약 보정 (`TradingBatchScheduler#reconcile`) | 매시 05분 KST | — | 오늘·내일 개장·마감 접수·리포트 예약 누락 재등록(접수는 예약만, 실행하지 않음), 캘린더 갱신으로 시각이 바뀐 예약 취소 후 재등록 (지난 예약 시각은 조용히 건너뜀). 끝나지 않은 오늘 리포트와 지난 거래일 미리포트 재시도 예약 |
 | 매매 하트비트 (`TradingBatchScheduler#pingDailyHeartbeat`) | 매일 07:35 KST | — | healthchecks.io 체크(cron `30 7 * * *`, KST, grace 30분)용 하루 1회 핑. 오늘 거래일의 개장·마감 배치가 모두 `DONE`이거나 휴장(세션 없음)이면 보낸다. 끝나지 않았거나 세션 조회가 실패하면 생략한다. 접수 미완료여도 리포트가 끝났으면 보낸다(관리자 알림이 따로 간다). 슬롯(07:30)보다 먼저 온 핑은 그날 몫으로 세지 않아 5분 뒤에 보낸다. 07:35에 kista-worker가 내려가 있으면 핑이 빠지므로 배포는 07:30~07:40을 피한다 |
 | 미접수 주문 정리 (`UnsubmittedOrderCleanupScheduler`) | 매일 09:30 KST | 30m | 거래일이 오늘보다 이전인 PLANNED 주문을 FAILED로 확정 — 놓친 날은 다음 실행이 함께 정리 |
-| API 키 만료 점검 | 매일 10:00 KST | 30m | 만료 30·7·0일 전 알림 이벤트 발행 |
+| API 키 만료 점검 | 매일 10:00 KST | 30m | 만료 30·7·0일 전 알림 이벤트 발행(거른 날의 단계는 다음 실행이 보냄) |
 | 개장 전 부족 경고 (`PreOpenShortageWarningScheduler`) | 월~금 20:00 KST | 30m | 개장 배치와 같은 거래일(내일 KST)을 미리보기와 같은 판정(`TradingPreviewService.previewBatch`)으로 계산해 원장 예수금·계좌 예수금·판매 가능 수량 부족을 계좌별 1건 사용자 알림(`PreOpenShortageWarningEvent`). 조회 전용 — 주문·원장 변경 없음, 증권사 조회 실패는 경고만 생략. 다음 거래일 세션이 없으면(휴장) 건너뜀 |
 
 ## 시세 및 지수

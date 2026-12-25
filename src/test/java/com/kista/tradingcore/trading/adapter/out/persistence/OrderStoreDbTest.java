@@ -646,4 +646,29 @@ class OrderStoreDbTest extends DataJpaTestBase {
         assertThat(statusOf(pastPlaced)).isEqualTo(OrderStatus.PLACED);
         assertThat(statusOf(todayPlanned)).isEqualTo(OrderStatus.PLANNED);
     }
+
+    @Test
+    void findDistinctAccountIdsByTradeDateBetween_countsOnlyOrdersTheBrokerAccepted() {
+        LocalDate day = LocalDate.of(2026, 8, 3);
+        // 증권사에 접수되지 않은 주문만 있으면 활동으로 세지 않는다
+        insertOrder(day, "PLANNED", null);
+        insertOrder(day, "SUBMITTING", null);
+        insertOrder(day, "FAILED", null);
+        insertOrder(day, "CANCELLED", null); // 접수 전 취소
+        assertThat(adapter.findDistinctAccountIdsByTradeDateBetween(day, day)).doesNotContain(accountId);
+
+        // 접수·체결된 주문은 하나만 있어도 활동이다 — 접수 뒤 미체결로 취소된 주문도 포함
+        List.of("PLACED", "PARTIALLY_FILLED", "FILLED", "CANCELLED").forEach(status -> {
+            insertOrder(day, status, "ext-1");
+            assertThat(adapter.findDistinctAccountIdsByTradeDateBetween(day, day)).as(status).contains(accountId);
+            assertThat(adapter.findDistinctAccountIdsByTradeDateBetween(day.plusDays(1), day.plusDays(1))).as(status).doesNotContain(accountId);
+            jdbcTemplate.update("DELETE FROM trading.orders WHERE external_order_id = 'ext-1' AND account_id = ?", accountId);
+        });
+    }
+
+    private void insertOrder(LocalDate tradeDate, String status, String externalOrderId) {
+        jdbcTemplate.update("INSERT INTO trading.orders (id, account_id, strategy_cycle_id, trade_date, ticker, order_type, direction, price, quantity, status, external_order_id) "
+                        + "VALUES (?, ?, ?, ?, 'SOXL', 'LOC', 'BUY', 10, 1, ?, ?)",
+                UUID.randomUUID(), accountId, cycleId, tradeDate, status, externalOrderId);
+    }
 }

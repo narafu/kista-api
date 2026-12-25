@@ -40,6 +40,7 @@ public class RootSecurityPolicy implements SecurityRoutePolicy {
         registry.requestMatchers("/api/settings/telegram").authenticated();
         registry.requestMatchers(HttpMethod.PATCH, "/api/settings/notification-channel").authenticated();
         registry.requestMatchers(HttpMethod.DELETE, "/api/fcm/tokens/*").authenticated();
+        registry.requestMatchers(HttpMethod.DELETE, "/api/fcm/installations/*").authenticated();
     }
 
     // 로그인·갱신은 넣지 않는다 — 무효 토큰은 계속 401(TOKEN_* body). 로그아웃은 401이면 RT가 DB에 남으므로 넣는다

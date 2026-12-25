@@ -1,6 +1,9 @@
 package com.kista.api.ops.adapter.out.persistence.audit;
 
 import com.kista.api.ops.domain.model.AuditAction;
+import com.kista.api.ops.domain.model.RuntimeSettings;
+import com.kista.shared.kernel.StrategyType;
+import com.kista.api.ops.domain.model.BenchmarkSettings;
 import com.kista.shared.support.DataJpaTestBase;
 import com.kista.api.ops.domain.model.AuditLog;
 import com.kista.shared.platform.page.InstantKeyset;
@@ -130,5 +133,24 @@ class AuditLogPersistenceAdapterIT extends DataJpaTestBase {
         UUID hi = a.toString().compareTo(b.toString()) > 0 ? a : b;
         assertThat(first).extracting(AuditLog::id).startsWith(hi).containsExactlyInAnyOrder(a, b);
         assertThat(second).extracting(AuditLog::action).containsExactly("OLDER");
+    }
+
+    @Test
+    @DisplayName("log() — 설정 record가 든 payload도 jsonb로 저장·복원된다")
+    void log_settingsRecordPayload() {
+        UUID adminId = UUID.randomUUID();
+        insertAdmin(adminId);
+        RuntimeSettings policy = RuntimeSettings.defaults();
+
+        adapter.log(adminId, AuditAction.RUNTIME_SETTINGS_UPDATE, null,
+                Map.of("VR", Map.of("before", policy.strategy(StrategyType.VR), "after", policy.strategy(StrategyType.VR)),
+                        "benchmarks", Map.of("before", BenchmarkSettings.defaults())));
+        entityManager.flush();
+        entityManager.clear();
+
+        String stored = jdbcTemplate.queryForObject(
+                "SELECT payload #>> '{VR,after,ticker,defaultValue}' FROM public.audit_logs WHERE admin_id = ?", String.class, adminId);
+        assertThat(stored).isEqualTo("TQQQ");
+        assertThat(adapter.findPage(new KstDateRange(null, null), null, 50).getFirst().payload()).containsKeys("VR", "benchmarks");
     }
 }

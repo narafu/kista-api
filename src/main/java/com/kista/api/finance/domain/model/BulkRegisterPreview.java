@@ -14,7 +14,9 @@ public record BulkRegisterPreview(
         List<GroupNode> asset,
         List<GroupNode> income,
         List<GroupNode> expense,
-        List<GroupNode> saving
+        List<GroupNode> saving,
+        @Schema(description = "미리보기에 넣지 못한 거래 수 — 카테고리가 삭제됐거나 공유가 해제돼 새 기록에 쓸 수 없다. 0보다 크면 화면이 알려야 한다")
+        int excludedTransactionCount
 ) {
     // 카테고리 경로 한 단계 — sortOrder는 각 카테고리 자신의 관리자 정렬순서
     public record PathSegment(UUID id, String name, int sortOrder) {}

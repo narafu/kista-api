@@ -68,4 +68,36 @@ class AppErrorLogPersistenceAdapterTest {
                 .isInstanceOf(java.util.NoSuchElementException.class);
         assertThat(entity.getResolvedAt()).isEqualTo(resolvedAt);
     }
+
+    @Test
+    void save_redactsTokensInMessageStackTraceAndContext() {
+        when(repo.save(any())).thenAnswer(inv -> inv.getArgument(0));
+        String jwt = "eyJhbGciOiJFUzI1NiJ9.eyJzdWIiOiJ1c2VyIn0.c2lnbmF0dXJl-_x";
+        String botToken = "1234567890:AAExampleExampleExampleExampleExam-_";
+        java.util.HashMap<String, String> context = new java.util.HashMap<>();
+        context.put("url", "/callback?token=" + jwt + "&next=/home");
+        context.put("empty", null);
+
+        adapter.save("AuthError", "Authorization: Bearer opaque-token_value.1234567890== 거절",
+                "at a(" + jwt + ")\nI/O error on GET https://api.telegram.org/bot" + botToken + "/getMe", context);
+
+        ArgumentCaptor<AppErrorLogEntity> captor = ArgumentCaptor.forClass(AppErrorLogEntity.class);
+        verify(repo).save(captor.capture());
+        AppErrorLogEntity saved = captor.getValue();
+        assertThat(saved.getMessage()).isEqualTo("Authorization: Bearer *** 거절");
+        assertThat(saved.getStackTrace()).isEqualTo("at a(***)\nI/O error on GET https://api.telegram.org/bot***/getMe");
+        assertThat(saved.getContext()).containsEntry("url", "/callback?token=***&next=/home").containsEntry("empty", null);
+    }
+
+    @Test
+    void save_keepsOrdinaryTextAboutTokens() {
+        when(repo.save(any())).thenAnswer(inv -> inv.getArgument(0));
+
+        adapter.save("AuthError", "Bearer token expired at com.kista.api.user.JwtAuthFilter.doFilter", null, null);
+
+        ArgumentCaptor<AppErrorLogEntity> captor = ArgumentCaptor.forClass(AppErrorLogEntity.class);
+        verify(repo).save(captor.capture());
+        assertThat(captor.getValue().getMessage()).isEqualTo("Bearer token expired at com.kista.api.user.JwtAuthFilter.doFilter");
+        assertThat(captor.getValue().getStackTrace()).isNull();
+    }
 }

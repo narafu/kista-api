@@ -84,7 +84,8 @@ class SecurityRouteTableTest {
             "PUT /api/settings/telegram",
             "DELETE /api/settings/telegram",
             "PATCH /api/settings/notification-channel",
-            "DELETE /api/fcm/tokens/{token}"
+            "DELETE /api/fcm/tokens/{token}",
+            "DELETE /api/fcm/installations/{fid}"
     );
 
     enum Rule { PUBLIC, INTERNAL, ADMIN, USER }

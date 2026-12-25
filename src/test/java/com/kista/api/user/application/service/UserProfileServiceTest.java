@@ -1,5 +1,14 @@
 package com.kista.api.user.application.service;
 
+import static org.assertj.core.api.Assertions.assertThat;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
+import org.springframework.transaction.support.DefaultTransactionStatus;
+import org.springframework.transaction.support.AbstractPlatformTransactionManager;
+import org.springframework.transaction.interceptor.TransactionInterceptor;
+import org.springframework.transaction.annotation.AnnotationTransactionAttributeSource;
+import org.springframework.transaction.TransactionManager;
+import org.springframework.transaction.TransactionDefinition;
+import org.springframework.aop.framework.ProxyFactory;
 import com.kista.api.user.domain.model.User;
 import com.kista.api.user.application.port.output.TelegramBotInfoPort;
 import com.kista.api.user.application.port.output.UserPort;
@@ -95,5 +104,31 @@ class UserProfileServiceTest {
         userProfileService.updateNickname(userId, "  새닉네임  ");
 
         verify(userPort).save(argThat(u -> "새닉네임".equals(u.nickname())));
+    }
+
+    @Test
+    @DisplayName("텔레그램 봇 확인(외부 HTTP)은 트랜잭션 밖에서 한다")
+    void updateTelegram_verifiesBotOutsideTransaction() {
+        UUID userId = UUID.randomUUID();
+        when(telegramBotInfoPort.getUsername("bot-token")).thenAnswer(inv -> {
+            assertThat(TransactionSynchronizationManager.isActualTransactionActive()).isFalse();
+            return "kista_bot";
+        });
+        when(userPort.findByIdOrThrow(userId)).thenReturn(user(userId));
+        when(userPort.save(any())).thenAnswer(inv -> inv.getArgument(0));
+        // 실제 @Transactional 선언을 읽는 프록시 — 커밋할 DB는 필요 없다
+        AbstractPlatformTransactionManager txManager = new AbstractPlatformTransactionManager() {
+            @Override protected Object doGetTransaction() { return new Object(); }
+            @Override protected void doBegin(Object tx, TransactionDefinition definition) { }
+            @Override protected void doCommit(DefaultTransactionStatus status) { }
+            @Override protected void doRollback(DefaultTransactionStatus status) { }
+        };
+        ProxyFactory factory = new ProxyFactory(userProfileService);
+        factory.setProxyTargetClass(true);
+        factory.addAdvice(new TransactionInterceptor((TransactionManager) txManager, new AnnotationTransactionAttributeSource()));
+
+        ((UserProfileService) factory.getProxy()).updateTelegram(userId, "bot-token", "chat-1");
+
+        verify(userPort).save(any());
     }
 }
