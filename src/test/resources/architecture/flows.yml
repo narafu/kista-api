@@ -782,7 +782,7 @@ flows:
         to: [worker, web, db]
         title: 대시보드(주간 달력·시장 지표)
         desc: >-
-          대시보드(DashboardContent)는 계좌 목록(GET /api/accounts)을 불러오고, 주간 시장 달력(WeeklyMarketCalendar)이 이번 주 체결 요약을 한 번에 가져와
+          대시보드(DashboardContent)는 계좌 목록(GET /api/accounts)을 불러오고, 주간 시장 달력(WeeklyMarketCalendar)이 이번 주 체결 요약(모의계좌 제외)을 한 번에 가져와
           날짜별 매수·매도 금액과 건수로 보여 준다. 휴장일·공포탐욕지수는 kista-web이 맡는다.
         code: [DashboardController#getDailyTransactions, AccountStatisticsService#getDailyTransactionsForUser, AccountController#list, MarketHolidayController]
         fail: 체결 요약 조회가 실패하면 그 주 달력은 체결 표시 없이 나온다(5분 캐시).
@@ -815,7 +815,7 @@ flows:
         title: 일별 거래내역
         desc: >-
           계좌의 체결 내역은 증권사를 부르지 않고 DB에 저장된 체결 주문(체결수량이 있는 주문)을 기간으로 읽어 일자·방향·종목·수량·단가·금액으로 합산해 돌려준다.
-          사용자 전체를 합친 조회(GET /api/daily-trades)는 대시보드 달력이 쓴다. 행은 quantity·tradeAmount·계좌 통화 currency를 싣는다.
+          사용자 전체를 합친 조회(GET /api/daily-trades)는 대시보드 달력이 쓰며, 다른 합산 통계처럼 모의계좌를 뺀다. 행은 quantity·tradeAmount·계좌 통화 currency를 싣는다.
         code: [DashboardController#getDailyTransactions, AccountStatisticsService#getDailyTransactionsForUser, AccountStatisticsService#toDailyTransactionResult]
         fail: 주문의 계좌가 사용자 계좌 목록에 없으면 서버 오류로 처리한다.
 
