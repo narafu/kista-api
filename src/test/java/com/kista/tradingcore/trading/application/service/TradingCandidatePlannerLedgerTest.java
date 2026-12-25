@@ -2,6 +2,7 @@ package com.kista.tradingcore.trading.application.service;
 
 import static org.mockito.Mockito.inOrder;
 import com.kista.tradingcore.trading.application.port.output.StrategyCyclePort;
+import com.kista.tradingcore.trading.application.port.output.StrategyPort;
 import com.kista.tradingcore.trading.application.event.TradingErrorEvent;
 import org.springframework.transaction.support.TransactionOperations;
 import com.kista.shared.kernel.OrderDirection;
@@ -61,7 +62,7 @@ class TradingCandidatePlannerLedgerTest {
         TradingCandidatePlanner planner = new TradingCandidatePlanner(orderPort, null, orderPlanner, null, strategies,
                 new StrategyLedgerBudget(positionPort, orderPort, mock(TradingBatchRunPort.class), strategies), null, publisher,
                 new TradingBatchGuard(publisher), new AccountBudgetLock(), null, null, new TradingParallelRunner(0), cyclePort,
-                TransactionOperations.withoutTransaction());
+                activeStrategies(), TransactionOperations.withoutTransaction());
 
         TradingAccount account = TradingFixtures.tradingAccount(UUID.randomUUID(), UUID.randomUUID());
         Strategy strategy = aStrategy().accountId(account.id()).build();
@@ -119,7 +120,7 @@ class TradingCandidatePlannerLedgerTest {
         TradingCandidatePlanner planner = new TradingCandidatePlanner(orderPort, null, orderPlanner, null, strategies,
                 new StrategyLedgerBudget(positionPort, orderPort, mock(TradingBatchRunPort.class), strategies), null, publisher,
                 new TradingBatchGuard(publisher), new AccountBudgetLock(), null, null, new TradingParallelRunner(0), cyclePort,
-                TransactionOperations.withoutTransaction());
+                activeStrategies(), TransactionOperations.withoutTransaction());
         TradingAccount account = TradingFixtures.tradingAccount(UUID.randomUUID(), UUID.randomUUID());
         Strategy strategy = aStrategy().accountId(account.id()).build();
         StrategyCycle cycle = aStrategyCycle().strategyId(strategy.id()).strategyVersionId(UUID.randomUUID())
@@ -168,5 +169,12 @@ class TradingCandidatePlannerLedgerTest {
     @Test
     void nothingIsSavedWhenCycleEndedWhilePlanning() throws Exception {
         saveSellAndBuy(BigDecimal.ZERO, List.of(), 0, DAY);
+    }
+
+    // 저장 직전 재확인에서 전략이 여전히 ACTIVE인 저장소
+    private static StrategyPort activeStrategies() {
+        StrategyPort strategyPort = mock(StrategyPort.class);
+        when(strategyPort.lockIfActive(any())).thenReturn(true);
+        return strategyPort;
     }
 }

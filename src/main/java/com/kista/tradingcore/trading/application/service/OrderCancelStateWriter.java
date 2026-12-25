@@ -2,6 +2,7 @@ package com.kista.tradingcore.trading.application.service;
 
 import com.kista.tradingcore.trading.domain.model.OrderStatus;
 import com.kista.tradingcore.trading.application.port.output.OrderPort;
+import com.kista.tradingcore.trading.application.port.output.StrategyCyclePort;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Service;
@@ -19,9 +20,12 @@ import java.util.UUID;
 class OrderCancelStateWriter {
 
     private final OrderPort orderPort;
+    private final StrategyCyclePort strategyCyclePort; // 계획 저장·재캡과 같은 사이클 행 잠금
 
     @Transactional
     public int deletePlanned(UUID strategyCycleId, LocalDate tradeDate) {
+        // 재캡이 PLANNED를 새 행으로 바꾸는 중이면 커밋을 기다린다 — 기다리지 않으면 새 행을 못 보고 남겨 정지 뒤 접수된다
+        strategyCyclePort.lockForUpdate(strategyCycleId);
         // PLANNED 주문 삭제 — 증권사 미접수분이므로 DB만 짧은 트랜잭션으로 처리, 실제 삭제 건수 반환
         return orderPort.deletePlannedByCycleAndDate(strategyCycleId, tradeDate);
     }
