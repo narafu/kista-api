@@ -68,7 +68,7 @@
       "AccountRequest" : {
         "properties" : {
           "accountNo" : {
-            "description" : "계좌번호 — Toss: XXX-XX-XXXXXX (예: 131-01-001931), MOCK: 생략 가능(서버 자동 생성), MERITZ: 받지 않음(오면 무시)",
+            "description" : "계좌번호 — Toss: XXX-XX-XXXXXX (예: 131-01-001931), MOCK: 받지 않음(오면 무시, 서버가 생성), MERITZ: 받지 않음(오면 무시)",
             "example" : "131-01-001931",
             "pattern" : "\\d{8}-\\d{2}|\\d{3}-\\d{2}-\\d{6}",
             "type" : [ "string", "null" ]

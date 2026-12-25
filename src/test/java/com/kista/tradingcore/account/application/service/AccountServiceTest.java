@@ -413,6 +413,24 @@ class AccountServiceTest {
     }
 
     @Test
+    @DisplayName("MOCK 등록 요청에 계좌번호·키가 와도 무시하고 서버가 만든 값을 쓴다")
+    void register_mockBroker_ignoresGivenCredentials() {
+        when(brokerEnabledPort.enabled(Broker.MOCK)).thenReturn(true);
+        when(connectionTesters.of(Broker.MOCK)).thenReturn(connectionTester);
+        when(connectionTester.verifyAccount(any(), any(), any())).thenReturn(new BrokerAccountVerification(null));
+        when(accountPort.countByUserId(userId)).thenReturn(0);
+        when(accountPort.existsByDedupeKey(any())).thenReturn(false);
+        when(accountPort.save(any())).thenAnswer(inv -> inv.getArgument(0));
+
+        Account result = accountService.register(userId, new RegisterAccountCommand(
+                "모의계좌", "131-01-001931", "real-key", "real-secret", Broker.MOCK, null));
+
+        assertThat(result.accountNo()).matches("\\d{8}-\\d{2}");
+        assertThat(result.appKey()).isEqualTo("MOCK");
+        assertThat(result.secretKey()).isEqualTo("MOCK");
+    }
+
+    @Test
     @DisplayName("기존 계좌 조회와 수정은 증권사 등록 설정을 조회하지 않음")
     void existingAccountOperations_doNotLoadRuntimeSettings() {
         when(accountPort.findByUserId(userId)).thenReturn(java.util.List.of(activeAccount(userId)));

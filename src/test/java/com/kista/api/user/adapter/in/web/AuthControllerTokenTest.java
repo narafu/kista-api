@@ -36,6 +36,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import com.kista.api.ops.application.port.output.AppErrorLogPort;
 import com.kista.shared.kernel.NotificationChannel;
 import com.kista.api.user.domain.model.UserRole;
+import com.kista.api.user.domain.model.UserSettings;
 import com.kista.api.app.RootSecurityPolicy;
 
 @WebMvcTest(AuthController.class)
@@ -55,6 +56,24 @@ class AuthControllerTokenTest {
     @MockitoBean UserSettingsService userSettingsService;
 
     private static final UUID USER_ID = UUID.randomUUID();
+
+    // 다시 로그인할 때 브라우저가 들고 있던 RT를 넘겨 이 브라우저의 옛 세션만 끝낸다
+    @Test
+    void kakaoCallback_passesPresentedRefreshToken() throws Exception {
+        User user = stubUser(USER_ID);
+        given(userService.login(any(), any())).willReturn(user);
+        given(tokenService.issueRefreshToken(any(), any(), any())).willReturn("newRawRt");
+        given(userSettingsService.getByUserId(any())).willReturn(UserSettings.defaultFor(USER_ID));
+        given(jwtIssuerService.issue(any(), any(), any())).willReturn("newAt");
+
+        mockMvc.perform(post("/api/auth/kakao/callback")
+                        .contentType("application/json").content("{\"code\":\"c\",\"redirectUri\":\"r\"}")
+                        .header("User-Agent", "ua")
+                        .cookie(new jakarta.servlet.http.Cookie("refresh_token", "oldRawRt")))
+                .andExpect(status().isOk());
+
+        org.mockito.Mockito.verify(tokenService).issueRefreshToken(USER_ID, "ua", "oldRawRt");
+    }
 
     @Test
     void refresh_validCookie_returns200AndSetsNewCookie() throws Exception {

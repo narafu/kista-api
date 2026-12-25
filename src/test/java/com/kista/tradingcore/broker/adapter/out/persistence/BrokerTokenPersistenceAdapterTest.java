@@ -120,12 +120,8 @@ class BrokerTokenPersistenceAdapterTest extends DataJpaTestBase {
         TestTransaction.flagForRollback();
         TestTransaction.end();
 
-        String accessToken = jdbcTemplate.queryForObject(
-                "SELECT access_token FROM trading.broker_tokens WHERE account_id = ?",
-                String.class,
-                accountId);
-
-        assertThat(accessToken).isEqualTo("committed-token");
+        assertThat(jdbcTemplate.queryForObject("SELECT COUNT(*) FROM trading.broker_tokens WHERE account_id = ?",
+                Integer.class, accountId)).isEqualTo(1);
     }
 
     @Test
@@ -141,13 +137,33 @@ class BrokerTokenPersistenceAdapterTest extends DataJpaTestBase {
                 OffsetDateTime.now(ZoneOffset.UTC).minusHours(1));
 
         Optional<String> found = tokenAdapter.findValidToken(accountId, OffsetDateTime.now(ZoneOffset.UTC));
-        String storedToken = jdbcTemplate.queryForObject(
-                "SELECT access_token FROM trading.broker_tokens WHERE account_id = ?",
-                String.class,
-                accountId);
 
         assertThat(found).isEmpty();
-        assertThat(storedToken).isEqualTo("EXPIRED");
+    }
+
+    @Test
+    void saveToken_storesCipherText() {
+        tokenAdapter.saveToken(accountId, "access-token-1", OffsetDateTime.now(ZoneOffset.UTC).plusHours(1));
+
+        assertThat(storedToken()).isNotBlank().doesNotContain("access-token-1");
+    }
+
+    // 배포 중 옛 이미지가 평문으로 남긴 행 — 읽지 못하면 캐시 미스로 보고, 새 토큰 저장도 막히지 않아야 한다
+    @Test
+    void plainTextRow_isCacheMissAndCanBeOverwritten() {
+        jdbcTemplate.update("INSERT INTO trading.broker_tokens (account_id, access_token, expires_at, created_at, updated_at) VALUES (?, 'plain-token', now() + interval '1 hour', now(), now())", accountId);
+        TestTransaction.flagForCommit();
+        TestTransaction.end();
+
+        assertThat(tokenAdapter.findValidToken(accountId, OffsetDateTime.now(ZoneOffset.UTC))).isEmpty();
+        tokenAdapter.invalidateToken(accountId, "plain-token", OffsetDateTime.now(ZoneOffset.UTC).minusHours(1));
+        tokenAdapter.saveToken(accountId, "new-token", OffsetDateTime.now(ZoneOffset.UTC).plusHours(1));
+
+        assertThat(tokenAdapter.findValidToken(accountId, OffsetDateTime.now(ZoneOffset.UTC))).contains("new-token");
+    }
+
+    private String storedToken() {
+        return jdbcTemplate.queryForObject("SELECT access_token FROM trading.broker_tokens WHERE account_id = ?", String.class, accountId);
     }
 
     @Test

@@ -101,7 +101,7 @@ public class DevAuthController {
     // RT 발급 후 HttpOnly 쿠키 설정 + role 클레임 포함 ES256 AT 반환 (TTL은 expiresInSeconds()로 통일)
     private TokenResponse issueTokens(UUID userId, UserRole role,
                                       HttpServletRequest request, HttpServletResponse response) {
-        String rawRt = tokenService.issueRefreshToken(userId, request.getHeader("User-Agent"));
+        String rawRt = tokenService.issueRefreshToken(userId, request.getHeader("User-Agent"), cookieHelper.extract(request));
         response.addHeader(HttpHeaders.SET_COOKIE, cookieHelper.issue(rawRt).toString());
         String at = jwtIssuerService.issue(userId, role, UserStatus.ACTIVE); // activate() 이후라 항상 ACTIVE
         return new TokenResponse(at, "bearer", jwtIssuerService.expiresInSeconds());

@@ -28,12 +28,6 @@ interface RefreshTokenJpaRepository extends JpaRepository<RefreshTokenEntity, UU
     @Query("delete from RefreshTokenEntity e where e.userId = :userId")
     void deleteAllByUserId(@Param("userId") UUID userId);
 
-    // 동일 기기 재로그인 시 구 RT 교체 — User-Agent 헤더가 없으면(null) user_agent IS NULL 행끼리 같은 기기로 본다(파생 쿼리와 같은 의미)
-    @Modifying
-    @Query("delete from RefreshTokenEntity e where e.userId = :userId"
-            + " and (e.userAgent = :userAgent or (:userAgent is null and e.userAgent is null))")
-    void deleteAllByUserIdAndUserAgent(@Param("userId") UUID userId, @Param("userAgent") String userAgent);
-
     // 만료된 토큰 일괄 삭제 (스케쥴러)
     @Modifying
     @Query("delete from RefreshTokenEntity e where e.expiresAt < :threshold")

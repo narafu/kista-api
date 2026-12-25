@@ -75,7 +75,7 @@ class DevAuthControllerTest {
     @BeforeEach
     void setUp() {
         // devToken/devAdminToken 공통 stub — RT 발급 + 쿠키 설정 + AT 만료시간 (issue() 반환값만 테스트별 상이)
-        when(tokenService.issueRefreshToken(any(), any())).thenReturn("raw-rt");
+        when(tokenService.issueRefreshToken(any(), any(), any())).thenReturn("raw-rt");
         when(cookieHelper.issue(any())).thenReturn(ResponseCookie.from("rt", "raw-rt").build());
         when(jwtIssuerService.expiresInSeconds()).thenReturn(604800L);
     }
@@ -144,7 +144,7 @@ class DevAuthControllerTest {
         verify(userService).register("dev-e2e-user", "E2E 테스트 유저", DEV_E2E_ID, null);
         verify(userService).approve(DEV_E2E_ID);
         // dev 유저(...0001)가 아니라 E2E 유저로 RT·AT를 발급해야 한다
-        verify(tokenService).issueRefreshToken(eq(DEV_E2E_ID), any());
+        verify(tokenService).issueRefreshToken(eq(DEV_E2E_ID), any(), any());
         verify(jwtIssuerService).issue(DEV_E2E_ID, UserRole.USER, UserStatus.ACTIVE);
     }
 
