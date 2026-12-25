@@ -208,13 +208,17 @@ public class BacktestEngine {
     // (인출 반영 예수금 음수면 보류 → 조정 전 예수금으로 V′ 계산 → V′≤0이면 보류 → 입출금 반영 후 새 사이클)
     private void rolloverIfDue(VrState state, BacktestCommand command, StrategyVrDetail detail,
                                DailyCandle candle, @Nullable LocalDate nextSession, List<String> warnings) {
-        LocalDate dueDate = state.cycleStartDate.plusWeeks(command.vrIntervalWeeks());
+        LocalDate dueDate = state.rolloverBaseDate.plusWeeks(command.vrIntervalWeeks());
         // 평가 기준 캔들 = due일 이전 마지막 캔들(롤오버일) — 운영 SessionTradeDates.lastOpenOnOrBefore와 동일, 보류 후 재시도도 같은 캔들로 평가한다
         if (!candle.date().isAfter(dueDate)) state.dueEvaluationCandle = candle;
-        // 롤오버 조건: 오늘이 due일 이후거나, 다음 캔들이 due일을 넘는다(오늘이 due일 이전 마지막 거래일) — 운영과 같이 비거래 due일은 직전 거래일에 미리 롤오버
-        // 마지막 캔들(nextSession=null)은 다음 거래일을 모르니 due일 전이면 기다린다
-        boolean lastSessionBeforeDue = nextSession != null && nextSession.isAfter(dueDate);
-        if (candle.date().isBefore(dueDate) && !lastSessionBeforeDue) return;
+        if (!rolloverReached(dueDate, candle, nextSession)) return;
+        // 보류 중 다음 롤오버일까지 왔으면 그 날짜로 기준을 옮긴다 — 밀린 주기는 한 번에 넘기고 적립·인출은 1회만(운영 VrRolloverSchedule과 동일)
+        LocalDate followingDue = state.dueEvaluationCandle.date().plusWeeks(command.vrIntervalWeeks());
+        if (candle.date().isAfter(state.dueEvaluationCandle.date()) && rolloverReached(followingDue, candle, nextSession)) {
+            state.rolloverBaseDate = state.dueEvaluationCandle.date();
+            state.rampWeeks += command.vrIntervalWeeks();
+            state.dueEvaluationCandle = candle;
+        }
 
         // 인출 반영 후 예수금이 음수면 V′ 계산 전에 보류 — 운영과 동일(예수금을 0으로 깎아 진행하지 않는다)
         if (state.balance.deposit().add(BigDecimal.valueOf(command.vrRecurringAmount())).signum() < 0) {
@@ -222,14 +226,14 @@ public class BacktestEngine {
             return;
         }
 
-        // 램프 경과 주수 = 현재 사이클의 일정상 주수 + 주기 — 운영 롤오버와 같이 앞당긴 롤오버일이 아닌 일정으로 세고, 사이클마다 리셋하지 않는다
+        // 램프 경과 주수 = 기준일의 일정상 주수 + 주기 — 운영 롤오버와 같이 앞당긴 롤오버일이 아닌 일정으로 세고, 사이클마다 리셋하지 않는다
         long weeks = state.rampWeeks + command.vrIntervalWeeks();
         DailyCandle evaluationCandle = state.dueEvaluationCandle;
         BigDecimal evaluation = marketValue(evaluationCandle, state.balance.wholeShares());
         BigDecimal newValue = VrPosition.nextValue(state.value, state.balance.deposit(),
                 detail.gradientAt(weeks), command.vrRecurringAmount(), evaluation);
 
-        // V′≤0이면 롤오버 보류 — cycleStartDate를 갱신하지 않아 다음 거래일에 재판정한다
+        // V′≤0이면 롤오버 보류 — 사이클을 유지해 다음 거래일에 재판정한다
         if (newValue.signum() <= 0) {
             state.warnHold(warnings, candle.date() + ": 다음 주기 목표 평가금(V)이 0 이하로 계산되어 VR 주기 갱신을 보류했습니다.");
             return;
@@ -238,13 +242,19 @@ public class BacktestEngine {
         state.applyRecurringCashFlow(command.vrRecurringAmount());
         state.value = newValue;
         // 새 사이클 시작일 = 평가 기준일(항상 실제 거래일) — 실행일을 쓰면 휴장 due일마다 N주 스케줄이 누적해서 밀린다
-        state.cycleStartDate = evaluationCandle.date();
+        state.rolloverBaseDate = evaluationCandle.date();
         state.rampWeeks = weeks;
         // 새 사이클의 poolLimit — 자본 조정까지 반영한 개장 예수금 × 램프 재계산 비율
         state.poolLimit = StrategyVrDetail.poolLimitOf(state.balance.deposit(), detail.poolLimitRateAt(weeks));
         state.poolUsed = BigDecimal.ZERO;
-        state.startNextCycle(state.cycleStartDate);
+        state.startNextCycle(state.rolloverBaseDate);
         state.holdReason = null;
+    }
+
+    // 롤오버일 도래 — 오늘이 due일 이후거나, 다음 캔들이 due일을 넘는다(오늘이 due일 이전 마지막 거래일). 운영과 같이 비거래 due일은 직전 거래일에 미리 롤오버
+    // 마지막 캔들(nextSession=null)은 다음 거래일을 모르니 due일 전이면 기다린다
+    private static boolean rolloverReached(LocalDate dueDate, DailyCandle candle, @Nullable LocalDate nextSession) {
+        return !candle.date().isBefore(dueDate) || (nextSession != null && nextSession.isAfter(dueDate));
     }
 
     // 오늘 주문 생성 — PlanContext 조립 후 기존 VrCycleOrderStrategy.plan()에 위임
@@ -590,8 +600,8 @@ public class BacktestEngine {
     // VR 루프의 가변 상태 — 롤오버가 여러 값을 한꺼번에 갱신해야 해 record 대신 가변 홀더로 둔다
     private static final class VrState extends DayState {
         BigDecimal value;                      // 현재 V값
-        long rampWeeks;                        // 현재 사이클 시작 시점의 일정상 램프 경과 주수(최초 0, 롤오버마다 +주기)
-        LocalDate cycleStartDate;              // 현재 사이클 시작일 — 롤오버 도래 판정 기준
+        long rampWeeks;                        // rolloverBaseDate 시점의 일정상 램프 경과 주수(최초 0, 주기마다 +주기)
+        LocalDate rolloverBaseDate;            // 다음 due일을 세는 기준 — 현재 사이클 시작일, 보류로 주기를 넘겼으면 마지막으로 지난 롤오버일
         BigDecimal poolLimit;                  // 이번 사이클 매수 상한
         BigDecimal poolUsed = BigDecimal.ZERO; // 이번 사이클 매수 체결 누계
         String holdReason;                     // 진행 중인 롤오버 보류 사유 문구(날짜 제외) — 같은 사유 경고 중복 방지
@@ -600,7 +610,7 @@ public class BacktestEngine {
         VrState(BacktestCommand command, StrategyVrDetail detail, DailyCandle firstCandle) {
             super(command, firstCandle.close());
             this.value = initialVrValue(command, firstCandle.close());
-            this.cycleStartDate = firstCandle.date();
+            this.rolloverBaseDate = firstCandle.date();
             this.poolLimit = StrategyVrDetail.poolLimitOf(command.seedOrZero(), detail.poolLimitRateAt(0));
         }
 

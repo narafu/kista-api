@@ -28,13 +28,6 @@ class StrategyVrDetailTest {
     }
 
     @Test
-    @DisplayName("nextRolloverDate = 사이클 시작일 + intervalWeeks(4주), 시작일 없으면 null")
-    void nextRolloverDate_addsIntervalWeeks() {
-        assertThat(defaultDetail().nextRolloverDate(LocalDate.of(2026, 11, 26))).isEqualTo(LocalDate.of(2026, 12, 24));
-        assertThat(defaultDetail().nextRolloverDate(null)).isNull();
-    }
-
-    @Test
     @DisplayName("weeks=0(경과 없음) → gradientAt/poolLimitRateAt 초기값 그대로")
     void weeks0_returnsInitialValues() {
         StrategyVrDetail detail = defaultDetail();

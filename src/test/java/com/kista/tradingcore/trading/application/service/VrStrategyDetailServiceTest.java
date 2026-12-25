@@ -1,5 +1,6 @@
 package com.kista.tradingcore.trading.application.service;
 
+import com.kista.shared.platform.time.TimeZones;
 import com.kista.tradingcore.trading.domain.creation.VrRampParams;
 import com.kista.tradingcore.trading.domain.model.CyclePosition;
 import com.kista.tradingcore.trading.domain.model.StrategyCycle;
@@ -14,9 +15,11 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import com.kista.tradingcore.calendar.application.port.output.MarketCalendarPort;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
+import org.mockito.Spy;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 import java.math.BigDecimal;
+import java.time.Clock;
 import java.time.LocalDate;
 import java.util.Optional;
 import java.util.UUID;
@@ -36,6 +39,10 @@ class VrStrategyDetailServiceTest {
     @Mock StrategyVrDetailPort strategyVrDetailPort;
     @Mock StrategyCycleVrPort strategyCycleVrPort;
     @Mock MarketCalendarPort marketCalendarPort; // 미스텁이면 모든 날 false → 탐색 실패라 due일 그대로
+
+    // 오늘 — 예정일이 지났는지 판정하는 기준
+    static final LocalDate TODAY = LocalDate.of(2026, 6, 13);
+    @Spy Clock clock = Clock.fixed(TODAY.atTime(12, 0).atZone(TimeZones.KST).toInstant(), TimeZones.KST);
 
     @InjectMocks VrStrategyDetailService vrStrategyDetailService;
 
@@ -323,5 +330,21 @@ class VrStrategyDetailServiceTest {
 
         assertThat(summary.nextRolloverDate()).isEqualTo(LocalDate.of(2027, 4, 9));
         assertThat(summary.nextGradient()).isEqualTo(11); // 일정상 16주 — 최초 시작부터 108일을 반올림하면 15주라 10에 머문다
+    }
+
+    @Test
+    @DisplayName("buildSummary() 롤오버일이 여러 번 지난 전략(장기 정지)은 가장 최근에 지난 롤오버일과 그때의 램프 값을 보여 준다 — 재개 뒤 롤오버와 같은 규칙")
+    void buildSummary_severalIntervalsOverdue_usesLatestPassedDue() {
+        StrategyVrDetail vrDetail = new StrategyVrDetail(UUID.randomUUID(), 2, new BigDecimal("15.00"), 0,
+                11, 2, 2, 20, new BigDecimal("0.70"), 52, 26, new BigDecimal("0.50"));
+        StrategyCycleVrDetail cycleVr = new StrategyCycleVrDetail(
+                UUID.randomUUID(), new BigDecimal("3000"), 11, new BigDecimal("0.70"), 0L);
+        LocalDate start = TODAY.minusWeeks(7); // 2주 주기 3번 지남 — 다음은 1주 뒤
+
+        VrSummary summary = vrStrategyDetailService.buildSummary(
+                vrDetail, vrDetail, cycleVr, new BigDecimal("1000"), null, start, start);
+
+        assertThat(summary.nextRolloverDate()).isEqualTo(start.plusWeeks(6));
+        assertThat(summary.nextGradient()).isEqualTo(vrDetail.gradientAt(6));
     }
 }
