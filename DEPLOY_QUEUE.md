@@ -2,7 +2,7 @@
 
 **목적: 각 PC가 자기 PC에서 한 작업을 직접 배포하되, 서로 충돌하지 않게 한다.**
 
-- 마지막 갱신: 2026-12-26 (맥북, #15-11 등록)
+- 마지막 갱신: 2026-12-26 (아이맥, #13에 #15-11 문장 반영)
 - 운영(origin/main): b52fafad6
 - 모든 PC가 함께 고치는 문서다. 자기 PC가 맡은 배포는 3절에 직접 추가하고 갱신한다.
 - 공개 저장소다. 계좌, 전략 ID, 보유 수량, 운영 조회 결과, 고치지 않은 결함의 자세한 내용은 적지 않는다.
@@ -103,7 +103,7 @@ ui 일정: kista-ui 저장소에서 같은 명령을 실행한다.
 | 11 | 12-30(수) 14:17 | 아이맥 | 예정 | refactor/vr-build-orders-two-rules (a67360aef) | #3, #8-1과 #9의 커밋 대부분을 품어 #9 뒤에 낸다. 주문 결과가 바뀌지 않는 정리다. |
 | 11-1 | 12-30(수) 14:17 | 아이맥 | 예정 | refactor/01-c-runtime-settings-store (4177b623e) | 구현이 하나뿐인 RuntimeSettingsPort를 지운다. #19 위에 쌓여 있어 #19 관찰(12-29 아침) 뒤에 낸다. #8-2, #11과 한 번에 push한다(슬롯 deploy/1230-fgvr). 동작 변경, 마이그레이션, 스펙 변경, 짝 ui가 없다. 고유 커밋은 4177b623e 하나다. |
 | 12 | 12-31(목) 10:17 | 아이맥 | 예정 | fix/dca-review (f910ddaa5) | #8-2와 #9의 커밋 대부분을 품고 있다. #9 첫 세션을 확인한 뒤 낸다. |
-| 13 | 12-31(목) 14:17 | 아이맥 | 예정 | fix/manual-run-lock-alert (266ce855f, fix/price-failure-followups 2d99275bc와 fix/ledger-report-completeness cad2af093 포함) | #12 위에 있다. 따로 되돌릴 수 있게 #12와 나눠 push한다. 준비가 늦으면 1-5 10:17로 옮기고 #15는 1-6 10:17로 미룬다. |
+| 13 | 12-31(목) 14:17 | 아이맥 | 예정 | fix/manual-run-lock-alert (266ce855f, fix/price-failure-followups 2d99275bc와 fix/ledger-report-completeness cad2af093 포함) | #12 위에 있다. 따로 되돌릴 수 있게 #12와 나눠 push한다. 준비가 늦으면 1-5 10:17로 옮기고 #15는 1-6 10:17로 미룬다. 슬롯에서 #15-11(dedf58e0a)의 decisions.md 문장을 미리 넣는다. |
 | 10 | 1-2(토) 10:17 | 아이맥 | 예정 | duet/chore/boot-4.2.0 (b90f7c59a) | 프레임워크 변경이라 단독으로, 미국 장이 없는 주말에 낸다. |
 | 17 | 1-2(토) 14:17 | 아이맥 | 예정 | duet/chore/springdoc-3.3.0 (13f893b4e, duet/chore/deps-after-boot-4.2 290c6dc6b 포함) | #10을 품고 있다. 따로 되돌릴 수 있게 #10과 나눠 push한다. 슬롯 deploy/0102-deps. |
 | 15 | 1-5(화) 10:17 | 아이맥 | 예정 | duet/fix/privacy-review-followups (cf7906505, duet/fix/privacy-valuation-and-budget 73292ba69 포함) | #8-1과 #13 뒤에 낸다. Boot 첫 세션(1-4)을 확인한 뒤 낸다. R7 전에 내면 이름을 맞출 일이 없다. cf7906505는 백테스트와 모의계좌의 체결 판정만 바꾼다. 슬롯 deploy/0105-privacy. |
@@ -227,7 +227,7 @@ ui 일정: kista-ui 저장소에서 같은 명령을 실행한다.
 - **#15-5와 #15, #15-3:** TradingCandidatePlanner와 테스트 3개(생성자 인자). #15-5 슬롯에서 푼다. #27 이후에는 StrategyPort의 `lockIfActive`를 Store로 옮긴다.
 - **#15-6과 #13:** PlatformJsonConfig와 테스트. 양쪽을 모두 살린다. #15-3(1-7 슬롯), #29-1, #36, #37과는 TossAuthApiTest가 겹친다.
 - **#38-1과 #24-1:** TradingOrderExecutorTest. 충돌하면 #24-1의 도우미를 남기고 #38-1의 새 테스트만 더한다. deploy/0222-terms 슬롯에서 푼다.
-- **#15-11과 #38-2:** decisions.md의 같은 항목을 고친다. 첫 문장은 #15-11의 것을 남기고 #38-2의 재검토 조건과 토스 문장을 더한다. 다른 배포에서 이 항목이 충돌해도 첫 문장은 #15-11의 것을 남긴다.
+- **#15-11과 #38-2:** decisions.md의 같은 항목을 고친다. 첫 문장은 #15-11의 것을 남기고 #38-2의 재검토 조건과 토스 문장을 더한다. 다른 배포에서 이 항목이 충돌해도 첫 문장은 #15-11의 것을 남긴다. #15-11의 문장은 #13 슬롯에서 미리 넣으므로, #13이 나간 뒤에는 #15-11에서 옮길 내용이 없다.
 - **#24-1과 #15, #15-3, #20~#23:** TradingService, TradingCandidatePlanner, TradingOrderExecutor와 테스트, workflow-batch.md, flows.yml. #24-1 슬롯에서 푼다. 뒤에 나가는 #27, #32, #35, #36과도 겹치며(OrderSubmissionReconciler 포함) 그 슬롯에서 푼다.
 - **#15-7과 #29-1:** AccountService, MeritzAuthApi, TossAuthApi와 테스트, toss.md. #27, #27-1, #37과는 AccountService와 flows.yml을 함께 고친다.
 - **#27-3과 #29 이후:** #29, #29-1, #32~#36, #40과 RefreshTokenPort, RefreshTokenStore가 겹친다. #27-3이 지운 deleteByUserIdAndUserAgent를 Store에서도 지운다. #37과는 platform.md, AuthController, DevAuthController와 테스트가 겹치며 #37 슬롯에서 푼다.
