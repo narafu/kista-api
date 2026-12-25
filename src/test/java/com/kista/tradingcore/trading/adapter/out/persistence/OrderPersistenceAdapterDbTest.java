@@ -468,7 +468,7 @@ class OrderPersistenceAdapterDbTest extends DataJpaTestBase {
         return ids;
     }
 
-    private static final StrategyOrderFilter NO_FILTER = new StrategyOrderFilter(null, null, null, null, null);
+    private static final StrategyOrderFilter NO_FILTER = new StrategyOrderFilter(null, null, null, null, null, false);
 
     @Test
     void findPageByStrategy_keyset은_같은_거래일이어도_중복_누락_없이_돈다() {
@@ -499,19 +499,42 @@ class OrderPersistenceAdapterDbTest extends DataJpaTestBase {
         UUID early = insertOrderRow(cycleId, day.minusDays(5), "LOC", "BUY", "FILLED");
         UUID late = insertOrderRow(cycleId, day.plusDays(5), "LOC", "BUY", "FILLED");
 
-        assertThat(pageAllOrders(new StrategyOrderFilter(null, null, OrderDirection.SELL, null, null), 1))
+        assertThat(pageAllOrders(new StrategyOrderFilter(null, null, OrderDirection.SELL, null, null, false), 1))
                 .containsExactly(sellLocFilled);
-        assertThat(pageAllOrders(new StrategyOrderFilter(null, null, null, OrderType.MOC, null), 1))
+        assertThat(pageAllOrders(new StrategyOrderFilter(null, null, null, OrderType.MOC, null, false), 1))
                 .containsExactly(buyMocPlaced);
-        assertThat(pageAllOrders(new StrategyOrderFilter(null, null, null, null, OrderStatus.PLACED), 1))
+        assertThat(pageAllOrders(new StrategyOrderFilter(null, null, null, null, OrderStatus.PLACED, false), 1))
                 .containsExactly(buyMocPlaced);
-        assertThat(pageAllOrders(new StrategyOrderFilter(null, null, OrderDirection.BUY, OrderType.LOC, OrderStatus.FILLED), 1))
+        assertThat(pageAllOrders(new StrategyOrderFilter(null, null, OrderDirection.BUY, OrderType.LOC, OrderStatus.FILLED, false), 1))
                 .containsExactlyInAnyOrder(buyLocFilled, early, late);
         // from·to 모두 포함 경계
-        assertThat(pageAllOrders(new StrategyOrderFilter(day.minusDays(5), day, null, null, null), 2))
+        assertThat(pageAllOrders(new StrategyOrderFilter(day.minusDays(5), day, null, null, null, false), 2))
                 .containsExactlyInAnyOrder(buyLocFilled, sellLocFilled, buyMocPlaced, early);
-        assertThat(pageAllOrders(new StrategyOrderFilter(day, null, null, null, null), 2))
+        assertThat(pageAllOrders(new StrategyOrderFilter(day, null, null, null, null, false), 2))
                 .containsExactlyInAnyOrder(buyLocFilled, sellLocFilled, buyMocPlaced, late);
+    }
+
+    @Test
+    void findPageByStrategy_hasFill은_체결_수량이_있는_주문만_준다() {
+        LocalDate day = LocalDate.of(2026, 11, 20);
+        UUID filled = insertFilledRow(day, "FILLED", "5");
+        UUID partial = insertFilledRow(day, "PARTIALLY_FILLED", "2");
+        UUID cancelledAfterFill = insertFilledRow(day, "CANCELLED", "0.5"); // 체결 뒤 취소, 소수 수량
+        UUID cancelledNoFill = insertFilledRow(day, "CANCELLED", "0");
+        UUID unknown = insertFilledRow(day, "PLACED", null);
+
+        assertThat(pageAllOrders(new StrategyOrderFilter(null, null, null, null, null, true), 1)) // 커서를 넘겨도 조건이 유지된다
+                .containsExactlyInAnyOrder(filled, partial, cancelledAfterFill);
+        assertThat(pageAllOrders(new StrategyOrderFilter(null, null, null, null, OrderStatus.CANCELLED, true), 1))
+                .containsExactly(cancelledAfterFill);
+        assertThat(pageAllOrders(NO_FILTER, 2))
+                .containsExactlyInAnyOrder(filled, partial, cancelledAfterFill, cancelledNoFill, unknown);
+    }
+
+    private UUID insertFilledRow(LocalDate day, String status, String filledQuantity) {
+        UUID id = insertOrderRow(cycleId, day, "LOC", "BUY", status);
+        jdbcTemplate.update("UPDATE trading.orders SET filled_quantity = ?::numeric WHERE id = ?", filledQuantity, id);
+        return id;
     }
 
     @Test

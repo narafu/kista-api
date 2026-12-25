@@ -12,7 +12,8 @@ public record StrategyOrderFilter(
         @Nullable LocalDate to,             // 매매일 상한(포함)
         @Nullable OrderDirection direction, // 방향
         @Nullable OrderType orderType,      // 주문 유형
-        @Nullable OrderStatus status        // 주문 상태
+        @Nullable OrderStatus status,       // 주문 상태
+        boolean hasFill                     // true면 체결 수량이 있는 주문만 — 부분 체결과 체결 뒤 취소된 주문도 포함
 ) {
     public StrategyOrderFilter {
         if (from != null && to != null && from.isAfter(to)) {
