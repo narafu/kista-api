@@ -2,7 +2,7 @@
 
 **목적: 각 PC가 자기 PC에서 한 작업을 직접 배포하되, 서로 충돌하지 않게 한다.**
 
-- 마지막 갱신: 2026-12-25 (아이맥, #4 배포 시작)
+- 마지막 갱신: 2026-12-25 (맥북, #14-0 추가)
 - 운영(origin/main): 30a846bb1
 - 모든 PC가 함께 고치는 문서다. 자기 PC가 맡은 배포는 3절에 직접 추가하고 갱신한다.
 - 공개 저장소다. 계좌, 전략 ID, 보유 수량, 운영 조회 결과, 고치지 않은 결함의 자세한 내용은 적지 않는다.
@@ -83,6 +83,7 @@ ui 일정: kista-ui 저장소에서 같은 명령을 실행한다.
 | 6-5 | 12-26(토) 10:17 | 아이맥 | 예정 | docs/07-t8-testing-rules (58c5b42ae) | 테스트를 어디에 쓸지 정한 문서다. 문서 3개만 바뀐다. #6-4 위에 쌓여 있어 #6과 한 번에 push한다(슬롯 deploy/1226-stats). 고유 커밋은 58c5b42ae 하나다. |
 | 8 | 12-26(토) 12:17 | 아이맥 | 예정 | duet/fix/backtest-findings (8f1655c26), duet/refactor/backtest-query-object (924dcb325) | 03을 품고 있다. 주문 계산을 바꾸지 않는다. duet/refactor/backtest-engine-tidy를 포함한다. 짝 ui(ui #4, #4-1, #5)가 있다. 슬롯 deploy/1226-bt. |
 | 19 | 12-26(토) 13:47 | 아이맥 | 예정 | duet/refactor/13-u7-runtime-settings (a0a00324d) | root V17을 쓴다. **V16(#18)이 먼저 적용돼야 한다.** #2를 품고 있고, 03 비교 슬롯에 충돌을 넣지 않으려고 #5 뒤에 낸다. 스펙은 타입 이름만 바뀐다. **배포 때부터 12-29 아침 관찰이 끝날 때까지 관리자 설정을 저장하지 않는다.** 슬롯 deploy/1226-settings. |
+| 14-0 | 12-27(일) 08:47 | 맥북 | 예정 | feat/orders-has-fill (c68e92070) | 전략 주문 내역 조회에 체결 수량이 있는 주문만 거르는 선택 파라미터 hasFill을 추가한다. 조회만 바뀌고 매매 계산, 주문, 마이그레이션 변경이 없다. API 스펙 변경 있음(추가만). 짝 ui는 kista-ui fix/order-history-partial-fill이고 **이 api가 먼저 나가야 한다.** #16 뒤에는 하루 이상 배포를 비우므로 그 앞에 단독으로 낸다. 고유 커밋 c68e92070. 슬롯 deploy/1227-orders. |
 | 14-1 | 12-27(일) 10:17 | 아이맥 | 예정 | duet/fix/secret-storage (0b91076e9, 아이맥 로컬. 최신 main과 합쳐 deploy/1227-secret으로 push한다) | 비밀값 보관 보강. 매매와 무관하고 마이그레이션, 스펙 변경, 짝 ui가 없다. R7 뒤보다 앞이 충돌이 적다. 단독으로 낸다. |
 | 16 | 12-27(일) 12:17 | 아이맥 | 예정 | duet/chore/actions-minor-patch (1aad158f6) | 배포 워크플로가 바뀌므로 다음 배포까지 하루 이상 남는 날 낸다. 앱은 재배포되지 않는다. push 뒤 build_only 수동 실행으로 GHCR 로그인을 확인한다. |
 | 16-1 | 12-28(월) 10:17 | 아이맥 | 예정 | duet/chore/drop-legacy-tables (17e837d8f) | 쓰지 않는 테이블 2개를 지운다(root V18, trading V31). **V16(#18), V17(#19), V30(#6-1)이 운영에 적용된 뒤에만 낸다.** 먼저 나가면 그 번호를 실은 이미지가 기동하지 못한다. 셋 중 하나라도 밀리면 이것도 미룬다. 필요한 kista-infra 변경은 12-24에 반영됐다(7624303). 매매 계산과 무관하고 스펙 변경과 짝 ui가 없다. 지운 테이블은 되돌릴 수 없지만 직전 이미지도 쓰지 않아 이미지 롤백은 된다. 슬롯 테스트는 공유 테스트 DB의 이력을 확인한 뒤 돌린다. |
@@ -188,6 +189,7 @@ ui 일정: kista-ui 저장소에서 같은 명령을 실행한다.
 - **#36과 앞선 배포:** #6-4의 MarketCalendarChangeNotifier와 테스트를 calendar/adapter/out/notify로 옮기고 calendar의 allowedDependencies에 kernel을 더한다. R7(#14) 뒤의 새 이름 tradingnotify 항목을 스캔 목록, 모듈 목록, 문서에서 지운다. new TradingUserProfile 호출은 인자 2개로 맞춘다.
 - **#15-4와 #27, #28, #29, #36:** TradingPreviewServiceTest가 겹친다. NextOrdersPreview에 droppedSellQuantity 자리가 생겼으니 생성자를 새로 부르는 코드에는 0을 넣는다. #27 뒤에는 새 테스트의 스텁을 Store 이름에 맞춘다.
 - **#27-1과 #6-0:** 가계부 계좌 포트와 어댑터, modules/api/finance.md. 새 코드를 `FinanceAccountStore`로 맞춘다. #26~#29와는 시험 병합에서 충돌이 없었지만(12-24) #29가 포트를 지우므로 컴파일을 확인한다.
+- **#27과 #14-0:** TradingCycleController의 주문 내역 조회. #27의 이름에 맞추고 hasFill 파라미터를 남긴다. 조회 SQL의 `filled_quantity > 0` 조건이 OrderStore로 옮겨졌는지 확인한다.
 - **#30과 #29:** KakaoOAuthPort, KakaoUserInfo, UserServiceTest. #29가 `KakaoUserInfo`를 user/domain/model로 옮기므로 옮긴 파일에서도 email을 지운다.
 - **#37과 앞선 배포:** #33과는 TokenService, TokenRefreshResult, AuthController와 테스트가 겹친다. 세션 시작 시각과 consent를 모두 남긴다. #29와는 UserService, TokenService, ApplicationContextLoadTest의 리포지토리 수와 컨트롤러 테스트 여러 개가 겹치고 포트 이름도 맞춘다. #35, #36과는 SchedulerNotifier, modules/api/notify.md, flows.yml이 겹친다. 매시 작업의 완료 알림을 빼는 목록(HOURLY_JOBS)을 살린다. #18이 추가한 DELETE /api/fcm/installations/{fid}는 SecurityRouteTableTest의 기한 지남 허용 표에 넣는다.
 - **#16-1과 #7-1, #8-0, #20~#24:** modules/tradingcore/notify.md의 EPR 소유 문단. 레거시 trading.event_publication 문장은 지운다.
