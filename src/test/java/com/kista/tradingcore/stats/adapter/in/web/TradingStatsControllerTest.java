@@ -50,7 +50,7 @@ class TradingStatsControllerTest {
     void summary를_반환한다() throws Exception {
         when(statsSummary.getSummary(USER_ID, Currency.USD)).thenReturn(new StatsSummary(
                 new BigDecimal("50.00"), new BigDecimal("10.00"), new BigDecimal("1000.00"),
-                List.of(new StrategyTypeStats(StrategyType.INFINITE, 2, 1,
+                List.of(new StrategyTypeStats("INFINITE", 2, 1,
                         new BigDecimal("0.0250"), new BigDecimal("20.0"),
                         new BigDecimal("50.00"), new BigDecimal("10.00"))), List.of(Currency.USD)));
 
@@ -139,8 +139,8 @@ class TradingStatsControllerTest {
     void cycles를_커서_봉투로_반환한다() throws Exception {
         when(cyclePerformance.getCyclePerformances(eq(USER_ID), isNull(), isNull(), isNull(), isNull(), eq(PageQuery.of(null, null))))
                 .thenReturn(new CursorPage<>(
-                        List.of(new CyclePerformance(UUID.randomUUID(), UUID.randomUUID(), StrategyType.INFINITE,
-                                StrategyTicker.SOXL, LocalDate.parse("2026-01-01"),
+                        List.of(new CyclePerformance(UUID.randomUUID(), UUID.randomUUID(), "INFINITE",
+                                "SOXL", LocalDate.parse("2026-01-01"),
                                 LocalDate.parse("2026-01-31"), new BigDecimal("100.00"),
                                 new BigDecimal("0.1000"), Currency.USD)),
                         "next-cursor", true));

@@ -73,7 +73,8 @@ public class CyclePerformanceService {
         Currency currency = v.currency();
         BigDecimal principal = currency.round(rawPrincipal);
         BigDecimal pnl = endAmount != null ? currency.round(endAmount).subtract(principal) : null;
-        return new CyclePerformance(c.id(), v.strategy().accountId(), v.strategy().type(), v.strategy().ticker(),
+        return new CyclePerformance(c.id(), v.strategy().accountId(), v.strategy().type().name(),
+                v.strategy().ticker() != null ? v.strategy().ticker().name() : null,
                 c.startDate(), c.endDate(), pnl, returnRate, currency);
     }
 }

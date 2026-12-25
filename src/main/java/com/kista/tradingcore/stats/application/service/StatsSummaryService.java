@@ -117,7 +117,7 @@ public class StatsSummaryService {
             avgDurationDays = BigDecimal.valueOf(totalDays)
                     .divide(BigDecimal.valueOf(closed.size()), 1, RoundingMode.HALF_UP);
         }
-        return new StrategyTypeStats(type, closed.size(), active.size(),
+        return new StrategyTypeStats(type.name(), closed.size(), active.size(),
                 avgReturnRate, avgDurationDays, realizedPnl, unrealizedPnl);
     }
 
