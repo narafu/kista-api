@@ -2,14 +2,17 @@ package com.kista.tradingcore.calendar.adapter.out.persistence;
 
 import com.kista.shared.platform.time.TimeZones;
 import com.kista.tradingcore.calendar.domain.model.UsTradeDates;
+import com.kista.tradingcore.calendar.application.event.MarketCalendarChangedEvent;
 import com.kista.tradingcore.calendar.application.port.output.MarketCalendarPort;
 import com.kista.tradingcore.calendar.domain.model.MarketCalendarTradingDay;
 import com.kista.tradingcore.calendar.domain.model.MarketSessionTimes;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.Clock;
 import java.time.DayOfWeek;
 import java.time.Instant;
 import java.time.LocalDate;
@@ -18,7 +21,9 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
+import java.util.stream.Collectors;
 
 // 시장 캘린더 애그리게이트(휴장일·세션)의 저장소 — Entity·JpaRepository는 이 클래스 뒤에 package-private으로 숨는다.
 // 읽기는 MarketCalendarPort(모듈 공개 api)로, 갱신 쓰기는 같은 모듈 안에서 이 클래스를 직접 주입받아 쓴다.
@@ -27,8 +32,12 @@ import java.util.Optional;
 @RequiredArgsConstructor
 public class MarketCalendarStore implements MarketCalendarPort {
 
+    private static final int MAX_CHANGES_IN_ALERT = 10; // 알림에 적는 날짜 수 — 부분 응답이면 한꺼번에 많이 바뀐다
+
     private final UsMarketHolidayJpaRepository holidayRepository; // 기존 휴장일 저장소
     private final UsMarketSessionJpaRepository sessionRepository; // 수집 완료 날짜별 실제 세션
+    private final ApplicationEventPublisher eventPublisher; // 캘린더 변경 알림
+    private final Clock clock; // 지난 날짜 변경을 알림에서 뺀다
 
     @Override
     public Optional<MarketSessionTimes> findSession(LocalDate tradeDateKst) {
@@ -143,6 +152,7 @@ public class MarketCalendarStore implements MarketCalendarPort {
             sessions.add(session);
         });
 
+        List<String> changes = findUpcomingChanges(start, end, sessions); // 지우기 전에 비교한다
         // 휴장일과 세션은 같은 트랜잭션에서 교체한다
         sessionRepository.deleteByTradeDateBetween(start, end);
         if (start.getMonthValue() == 1 && end.getMonthValue() == 12) {
@@ -152,6 +162,37 @@ public class MarketCalendarStore implements MarketCalendarPort {
         }
         holidayRepository.saveAll(holidays);
         sessionRepository.saveAll(sessions);
+        if (!changes.isEmpty()) publishChanges(changes);
+    }
+
+    // 이미 적재된 오늘 이후 날짜 중 개장·마감 시각이 달라진 날 — 처음 적재하는 날짜는 변경이 아니다
+    private List<String> findUpcomingChanges(LocalDate start, LocalDate end, List<UsMarketSessionEntity> sessions) {
+        LocalDate today = LocalDate.now(clock); // 미국 today 세션은 KST로 오늘 밤에 열린다
+        Map<LocalDate, UsMarketSessionEntity> before = sessionRepository.findByTradeDateBetween(start, end).stream()
+                .collect(Collectors.toMap(UsMarketSessionEntity::getTradeDate, session -> session));
+        return sessions.stream()
+                .filter(after -> !after.getTradeDate().isBefore(today) && before.containsKey(after.getTradeDate()))
+                .filter(after -> !sameTimes(before.get(after.getTradeDate()), after))
+                .map(after -> "%s: %s에서 %s(으)로".formatted(after.getTradeDate(),
+                        describe(before.get(after.getTradeDate())), describe(after)))
+                .toList();
+    }
+
+    private void publishChanges(List<String> changes) {
+        log.warn("시장 캘린더 변경 {}일: {}", changes.size(), changes);
+        String days = changes.stream().limit(MAX_CHANGES_IN_ALERT).collect(Collectors.joining("\n"));
+        String more = changes.size() > MAX_CHANGES_IN_ALERT ? "\n외 %d일".formatted(changes.size() - MAX_CHANGES_IN_ALERT) : "";
+        eventPublisher.publishEvent(new MarketCalendarChangedEvent(
+                "시장 캘린더가 바뀌어 매매 예약도 따라 바뀝니다. 미국 휴장 일정과 맞는지 확인하세요(미국 날짜, 뉴욕 시각).\n" + days + more));
+    }
+
+    private static boolean sameTimes(UsMarketSessionEntity a, UsMarketSessionEntity b) {
+        return Objects.equals(a.getOpenAt(), b.getOpenAt()) && Objects.equals(a.getCloseAt(), b.getCloseAt());
+    }
+
+    private static String describe(UsMarketSessionEntity session) {
+        if (session.getOpenAt() == null) return "휴장";
+        return session.getOpenAt().atZone(TimeZones.NY).toLocalTime() + "~" + session.getCloseAt().atZone(TimeZones.NY).toLocalTime();
     }
 
     private static boolean isWeekend(LocalDate date) {
