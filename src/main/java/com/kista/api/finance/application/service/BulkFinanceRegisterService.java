@@ -123,10 +123,14 @@ public class BulkFinanceRegisterService {
         List<Item> income = new ArrayList<>();
         List<Item> expense = new ArrayList<>();
         List<Item> saving = new ArrayList<>();
+        int excluded = 0; // 새 기록에 쓸 수 없는 카테고리라 뺀 거래 수
         for (FinanceTransaction t : transactionStore.findMyScope(scope, from, to)) {
             FinanceCategory category = byId.get(t.categoryId());
             List<PathSegment> path = category == null ? null : indexedPath(category, byId);
-            if (path == null) continue; // 삭제된 카테고리의 거래는 어느 섹션에도 넣지 않는다
+            if (path == null) { // 삭제되거나 공유가 해제된 카테고리의 거래는 어느 섹션에도 넣지 않고 건수만 알린다
+                excluded++;
+                continue;
+            }
             Item item = new Item(t.id(), t.groupId(), t.categoryId(), category.name(), path, t.memo(), t.amount(),
                     null, null, null, null, null, null, null);
             switch (category.type()) {
@@ -152,7 +156,8 @@ public class BulkFinanceRegisterService {
                 buildGroupTree(asset, BulkFinanceRegisterService::compareAssetDetail),
                 buildGroupTree(income, BulkFinanceRegisterService::compareFlowItem),
                 buildGroupTree(expense, BulkFinanceRegisterService::compareFlowItem),
-                buildGroupTree(saving, BulkFinanceRegisterService::compareFlowItem));
+                buildGroupTree(saving, BulkFinanceRegisterService::compareFlowItem),
+                excluded);
     }
 
     // 루트→자신 경로. 조상이 인덱스에 없으면 null(UI 트리에도 없는 카테고리)

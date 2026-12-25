@@ -32,6 +32,13 @@ class TradingUserNotificationAdapterWordingTest {
     }
 
     @Test
+    void alreadyExpiredWording() {
+        // 만료 당일 점검을 걸러 다음 날 보내는 알림
+        adapter.notifyApiKeyExpiring(profile, event(-1));
+        verify(telegram).sendMessage("chat", "[모의] 모의계좌 API 키가 만료됐습니다(2026-10-25). 키를 새로 발급해 교체해 주세요.", "tok");
+    }
+
+    @Test
     void daysLeftWording() {
         adapter.notifyApiKeyExpiring(profile, event(7));
         verify(telegram).sendMessage("chat", "[모의] 모의계좌 API 키가 7일 후(2026-10-25) 만료됩니다.", "tok");

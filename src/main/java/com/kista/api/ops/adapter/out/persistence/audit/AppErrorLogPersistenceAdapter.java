@@ -48,7 +48,8 @@ class AppErrorLogPersistenceAdapter implements AppErrorLogPort {
         // 저장 실패가 호출부(클라이언트/내부 API 컨트롤러·이벤트 리스너)로 전파되지 않도록 이 메서드 계약 자체가 격리를 보장
         try {
             requiresNewTx.executeWithoutResult(status ->
-                    repo.save(buildEntity(errorType, message, truncateStackTrace(stackTrace), context)));
+                    repo.save(buildEntity(errorType, TokenRedactor.redact(message),
+                            TokenRedactor.redact(truncateStackTrace(stackTrace)), TokenRedactor.redact(context))));
         } catch (Exception saveEx) {
             log.warn("오류 로그 저장 실패: {}", saveEx.getMessage());
         }

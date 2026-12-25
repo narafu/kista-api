@@ -34,6 +34,12 @@ spring:
   modulith:
     detection-strategy: explicitly-annotated   # @ApplicationModule(id) 붙은 패키지만 모듈 — 패키지 깊이와 무관하게 ID 고정
     events:
+      # 리스너 실행 중 프로세스가 죽으면 행이 FAILED가 되지 못해 UserEventResubmitScheduler가 찾지 못한다 — 발행 30분이 지난 미완료 행을 FAILED로 바꾼다
+      staleness:
+        published: 30m
+        processing: 30m
+        resubmitted: 30m
+        check-interval: 10m
       completion-mode: delete   # 완료 행을 읽는 코드 없음 — 완료 시 행 삭제, 미완료 행만 남는다
       jdbc:
         schema: public   # 한 애플리케이션의 EPR은 public.event_publication 하나

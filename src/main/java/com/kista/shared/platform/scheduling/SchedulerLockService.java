@@ -1,5 +1,7 @@
 package com.kista.shared.platform.scheduling;
 
+import java.util.Objects;
+import java.sql.Timestamp;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -8,7 +10,9 @@ import org.springframework.stereotype.Component;
 import java.lang.management.ManagementFactory;
 import java.net.InetAddress;
 import java.time.Duration;
+import java.time.Instant;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 
 @Slf4j
@@ -39,6 +43,8 @@ public class SchedulerLockService {
              WHERE name = ?
                AND locked_by = ?
             """;
+    // 마지막 완료 시각 조회
+    private static final String LAST_FINISHED_SQL = "SELECT finished_at FROM trading.scheduler_locks WHERE name = ?";
     // 락 즉시 해제
     private static final String RELEASE_SQL = """
             UPDATE trading.scheduler_locks
@@ -56,6 +62,12 @@ public class SchedulerLockService {
             return false;
         }
         return runAcquired(lockName, task);
+    }
+
+    // 마지막 성공 완료 시각 — 실행한 적이 없거나, 실행 중이거나, 마지막 실행이 실패했으면 비어 있다
+    public Optional<Instant> lastFinishedAt(String lockName) {
+        return jdbcTemplate.query(LAST_FINISHED_SQL, (rs, _) -> rs.getTimestamp(1), lockName).stream()
+                .filter(Objects::nonNull).map(Timestamp::toInstant).findFirst();
     }
 
     // 재기동 재개 전용 — 죽은 이전 프로세스가 남긴 미만료 락을 인수해 실행한다.
@@ -85,7 +97,7 @@ public class SchedulerLockService {
         }
     }
 
-    // 획득 시 finished_at을 비워 "실행 중"으로 표시(운영 진단용 — 이를 읽던 배포 가드는 폐지됐다)
+    // 획득 시 finished_at을 비워 "실행 중"으로 표시(운영 진단과 lastFinishedAt이 읽는다)
     // 시각은 Clock 빈이 아니라 DB 서버 now() — 인스턴스 간 시계 편차와 무관하게 만료를 판정한다
     private boolean tryAcquire(String lockName, Duration lockAtMostFor) {
         List<String> rows = jdbcTemplate.queryForList(ACQUIRE_SQL, String.class, lockName, lockAtMostFor.toMillis(), ownerId);
@@ -99,7 +111,7 @@ public class SchedulerLockService {
     }
 
     // 성공 완료 시각 기록 — 락 자체는 TTL까지 유지(중복 실행 방지)하고 완료 사실만 남긴다.
-    // 기록 실패가 이미 끝난 배치를 실패로 보이게 하면 안 되므로 경고만 남긴다(finished_at은 운영 진단용일 뿐)
+    // 기록 실패가 이미 끝난 배치를 실패로 보이게 하면 안 되므로 경고만 남긴다
     private void markFinished(String lockName) {
         try {
             jdbcTemplate.update(MARK_FINISHED_SQL, lockName, ownerId);

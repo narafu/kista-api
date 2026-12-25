@@ -22,4 +22,5 @@
 
 ### 자산 기록 표시·CSV
 - 목록·CSV·쓰기 응답·일괄 등록 미리보기의 카테고리 경로·계좌 보강은 `AssetSnapshotQueryService.views` 한 곳. 행마다 조회하지 않는다. 삭제된 계좌도 이름을 보인다
+- 일괄 등록 미리보기는 삭제되거나 공유가 해제된 카테고리의 거래를 넣지 않고 `excludedTransactionCount`로 뺀 건수를 알린다(새 기록에 쓸 수 없는 카테고리)
 - 거래 CSV 파일명은 `finance-transactions[-유형 소문자][-시작일~종료일].csv`(없는 경계는 비움), 자산은 `finance-asset-snapshots-{yyyy-MM}.csv`

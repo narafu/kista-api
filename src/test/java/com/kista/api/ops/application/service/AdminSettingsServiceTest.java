@@ -1,5 +1,12 @@
 package com.kista.api.ops.application.service;
 
+import com.kista.api.benchmark.domain.model.EtfBenchmarkSymbol;
+import java.util.List;
+import com.kista.tradingcore.trading.domain.model.StrategyFieldSettings;
+import com.kista.tradingcore.trading.domain.model.StrategyCreationSettings;
+import com.kista.shared.kernel.StrategyType;
+import com.kista.api.ops.domain.model.BenchmarkFieldSettings;
+import com.kista.api.ops.domain.model.BenchmarkSettings;
 import com.kista.api.ops.application.port.output.AuditLogPort;
 import com.kista.tradingcore.trading.application.service.TradingPolicyService;
 import com.kista.api.ops.domain.model.RuntimeSettings;
@@ -107,5 +114,34 @@ class AdminSettingsServiceTest {
         Map<Broker, BrokerSettings> brokers = new EnumMap<>(defaults.brokers());
         brokers.put(broker, new BrokerSettings(enabled));
         return new TradingPolicySettings(brokers, defaults.strategies());
+    }
+
+    @Test
+    void updateSettings_logsBeforeAndAfterOfStrategyOptionsAndBenchmarks() {
+        RuntimeSettings previousRuntime = RuntimeSettings.defaults();
+        BenchmarkSettings qqqOnly = new BenchmarkSettings(new BenchmarkFieldSettings<>(
+                List.of(EtfBenchmarkSymbol.QQQ), EtfBenchmarkSymbol.QQQ));
+        RuntimeSettings requestedRuntime = previousRuntime.withBenchmarks(qqqOnly);
+        TradingPolicySettings previousPolicy = TradingPolicySettings.defaults();
+        StrategyCreationSettings before = previousPolicy.strategy(StrategyType.INFINITE);
+        StrategyCreationSettings after = new StrategyCreationSettings(before.enabled(), before.ticker(),
+                new StrategyFieldSettings<>(false, List.of(40), 40), null, null, null);
+        Map<StrategyType, StrategyCreationSettings> strategies = new EnumMap<>(previousPolicy.strategies());
+        strategies.put(StrategyType.INFINITE, after);
+        TradingPolicySettings requestedPolicy = new TradingPolicySettings(previousPolicy.brokers(), strategies);
+        when(tradingPolicyService.getPolicy()).thenReturn(previousPolicy);
+        when(tradingPolicyService.replacePolicy(requestedPolicy)).thenReturn(requestedPolicy);
+        when(runtimeSettingsService.update(requestedRuntime, true))
+                .thenReturn(new RuntimeSettingsService.Updated(previousRuntime, requestedRuntime));
+
+        service.updateSettings(UUID.randomUUID(), new RuntimeSettingsBundle(requestedRuntime, requestedPolicy), true);
+
+        @SuppressWarnings("unchecked")
+        ArgumentCaptor<Map<String, Object>> payload = ArgumentCaptor.forClass(Map.class);
+        verify(auditLogPort).log(any(), any(), any(), isNull(), payload.capture());
+        assertThat(payload.getValue())
+                .containsEntry("strategySettings", Map.of("INFINITE", Map.of("before", before, "after", after)))
+                .containsEntry("benchmarks", Map.of("before", previousRuntime.benchmarks(), "after", qqqOnly))
+                .doesNotContainKeys("strategies", "brokers"); // 켜짐 여부는 그대로다
     }
 }

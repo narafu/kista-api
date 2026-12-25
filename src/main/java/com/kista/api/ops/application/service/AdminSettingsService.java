@@ -1,5 +1,6 @@
 package com.kista.api.ops.application.service;
 
+import com.kista.tradingcore.trading.domain.model.StrategyCreationSettings;
 import com.kista.api.ops.application.port.output.AuditLogPort;
 import com.kista.api.ops.domain.model.RuntimeSettings;
 import com.kista.api.ops.domain.model.RuntimeSettingsBundle;
@@ -45,7 +46,7 @@ public class AdminSettingsService {
         return new RuntimeSettingsBundle(runtime.saved(), savedPolicy);
     }
 
-    // approvalRequired 외에 브로커·전략 활성화 상태 변경도 감사 로그에서 추적 가능하도록 diff만 담는다.
+    // 바뀐 것만 담는다(approvalRequired는 항상) — 켜짐 여부는 새 값만, 전략 생성 옵션·벤치마크는 이전·이후 값을 함께
     private static Map<String, Object> diff(RuntimeSettings previous, RuntimeSettings saved,
                                             TradingPolicySettings previousPolicy, TradingPolicySettings savedPolicy) {
         Map<String, Object> payload = new LinkedHashMap<>();
@@ -64,6 +65,23 @@ public class AdminSettingsService {
             if (before != after) strategyChanges.put(type.name(), after);
         }
         if (!strategyChanges.isEmpty()) payload.put("strategies", strategyChanges);
+        Map<String, Object> strategySettingChanges = new LinkedHashMap<>();
+        for (StrategyType type : StrategyType.values()) {
+            StrategyCreationSettings before = previousPolicy.strategy(type);
+            StrategyCreationSettings after = savedPolicy.strategy(type);
+            if (!before.equals(after)) strategySettingChanges.put(type.name(), beforeAfter(before, after));
+        }
+        if (!strategySettingChanges.isEmpty()) payload.put("strategySettings", strategySettingChanges);
+        if (!previous.benchmarks().equals(saved.benchmarks())) {
+            payload.put("benchmarks", beforeAfter(previous.benchmarks(), saved.benchmarks()));
+        }
         return payload;
+    }
+
+    private static Map<String, Object> beforeAfter(Object before, Object after) {
+        Map<String, Object> change = new LinkedHashMap<>();
+        change.put("before", before);
+        change.put("after", after);
+        return change;
     }
 }

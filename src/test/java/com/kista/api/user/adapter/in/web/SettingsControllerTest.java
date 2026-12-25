@@ -132,4 +132,15 @@ class SettingsControllerTest {
         verify(userSettingsService).updateStrategySuggestions(
                 any(), eq(java.util.List.of("VR", "커스텀전략")));
     }
+
+    @Test
+    void put_telegram_chatIdOver50Chars_returns400() throws Exception {
+        mockMvc.perform(put("/api/settings/telegram")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of("botToken", "test-token", "chatId", "1".repeat(51))))
+                        .with(csrf()).with(authentication(userToken(UUID.fromString(USER_ID)))))
+                .andExpect(status().isBadRequest());
+
+        org.mockito.Mockito.verifyNoInteractions(userProfileService);
+    }
 }

@@ -116,7 +116,7 @@ public class AdminQueryService {
         return CursorPage.of(fetched, page.size(), l -> InstantKeyset.encode(l.createdAt(), l.id()));
     }
 
-    // 이상 징후 — 일시중지 전략이 있는 계좌와, 최근 inactiveDays일(오늘 포함) 거래가 없는 활성 계좌
+    // 이상 징후 — 일시중지 전략이 있는 계좌와, 최근 inactiveDays일(오늘 포함) 접수·체결된 주문이 없는 활성 계좌
     public AdminAnomalies getAnomalies(int inactiveDays) {
         if (inactiveDays < 1) {
             throw new IllegalArgumentException("비활성 기준 일수는 1일 이상이어야 합니다.");

@@ -1,5 +1,7 @@
 package com.kista.tradingcore.account.application.service;
 
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.lenient;
 import org.junit.jupiter.api.BeforeEach;
 import com.kista.tradingcore.account.application.port.output.AccountOpenOrderCancelPort;
 import com.kista.tradingcore.account.application.event.AccountDeletedEvent;
@@ -740,5 +742,61 @@ class AccountServiceTest {
                 .appKey("access-key")
                 .broker(Broker.MERITZ)
                 .build();
+    }
+
+    @Test
+    @DisplayName("등록: 저장 시 unique 위반(동시 등록)은 DuplicateAccountException으로, 다른 무결성 위반은 그대로 던진다")
+    void register_uniqueViolationIsDuplicate() {
+        when(brokerEnabledPort.enabled(Broker.TOSS)).thenReturn(true);
+        when(connectionTesters.of(Broker.TOSS)).thenReturn(connectionTester);
+        when(connectionTester.verifyAccount("appKey", "appSecret", "74420614")).thenReturn(new BrokerAccountVerification("1"));
+        when(accountPort.save(any()))
+                .thenThrow(new org.springframework.dao.DataIntegrityViolationException("dup", new RuntimeException("duplicate key value violates unique constraint \"uq_accounts_account_no_hash\"")))
+                .thenThrow(new org.springframework.dao.DataIntegrityViolationException("x", new RuntimeException("other")));
+
+        assertThatThrownBy(() -> accountService.register(userId, registerCmd())).isInstanceOf(Account.DuplicateAccountException.class);
+        assertThatThrownBy(() -> accountService.register(userId, registerCmd()))
+                .isInstanceOf(org.springframework.dao.DataIntegrityViolationException.class);
+    }
+
+    @Test
+    @DisplayName("별명이 100자를 넘으면 등록·수정 모두 증권사 확인과 저장 전에 400")
+    void nicknameTooLong_rejectedBeforeSave() {
+        String tooLong = "가".repeat(101);
+        lenient().when(brokerEnabledPort.enabled(Broker.TOSS)).thenReturn(true);
+        when(accountPort.requireOwnedAccount(accountId, userId)).thenReturn(activeAccount(userId));
+
+        assertThatThrownBy(() -> accountService.register(userId,
+                new RegisterAccountCommand(tooLong, "74420614", "appKey", "appSecret", Broker.TOSS, null)))
+                .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("100자");
+        assertThatThrownBy(() -> accountService.update(accountId, userId, new UpdateAccountCommand(tooLong, null)))
+                .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("100자");
+
+        verifyNoInteractions(connectionTesters);
+        verify(accountPort, never()).save(any());
+    }
+
+    @Test
+    @DisplayName("별명은 앞뒤 공백을 뺀 100자까지 받는다")
+    void nicknameOf100Chars_accepted() {
+        when(accountPort.requireOwnedAccount(accountId, userId)).thenReturn(activeAccount(userId));
+        when(accountPort.save(any())).thenAnswer(inv -> inv.getArgument(0));
+
+        assertThat(accountService.update(accountId, userId, new UpdateAccountCommand(" " + "가".repeat(100) + " ", null)).nickname())
+                .hasSize(100);
+    }
+
+    @Test
+    @DisplayName("키 수정: 증권사 확인 중에 바뀐 별명을 옛 값으로 되돌리지 않는다")
+    void updateCredentials_keepsNicknameChangedDuringVerification() {
+        Account before = meritzAccount(accountId, userId);
+        when(accountPort.requireOwnedAccount(accountId, userId)).thenReturn(before, before.withNickname("바꾼 별명"));
+        when(connectionTesters.of(Broker.MERITZ)).thenReturn(connectionTester);
+        when(accountPort.save(any())).thenAnswer(inv -> inv.getArgument(0));
+
+        Account saved = accountService.updateCredentials(accountId, userId, new UpdateCredentialsCommand("new-ak", "new-sk", null));
+
+        assertThat(saved.nickname()).isEqualTo("바꾼 별명");
+        assertThat(saved.appKey()).isEqualTo("new-ak");
     }
 }

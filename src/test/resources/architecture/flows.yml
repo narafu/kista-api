@@ -406,7 +406,7 @@ flows:
         lane: ui
         to: [user, web]
         title: 승인 대기 화면
-        desc: JWT를 발급받은 뒤 상태가 PENDING이면 /pending으로 보낸다. 승인 전(PENDING·REJECTED) 토큰으로는 내 정보·재신청·텔레그램 연결·알림 채널 변경·푸시 토큰 삭제·탈퇴와 공개 경로 말고는 403이다. 화면은 /api/auth/me를 30초마다와 화면 복귀 시 조회해 상태 변경을 감지한다.
+        desc: JWT를 발급받은 뒤 상태가 PENDING이면 /pending으로 보낸다. 승인 전(PENDING·REJECTED) 토큰으로는 내 정보·재신청·텔레그램 연결·알림 채널 변경·푸시 토큰·설치 삭제·탈퇴와 공개 경로 말고는 403이다. 화면은 /api/auth/me를 30초마다와 화면 복귀 시 조회해 상태 변경을 감지한다.
         code: [AuthController#me]
         cond: PENDING일 때
 
@@ -582,7 +582,7 @@ flows:
                UserTradingDataEraseService#erase, AccountService#deleteAllByUserId, AccountTokenEvictionPort#evict]
         fail: >-
           정리 중 실패하면 트랜잭션 전체가 롤백되고(전략은 이미 PAUSED) public.event_publication이 FAILED로 남아
-          worker가 10분마다 재발행한다(처음 발견 회차에 관리자 알림, 각 단계는 이미 지운 행을 건너뛰어 멱등).
+          worker가 10분마다 재발행한다(처리 중 프로세스가 죽어 멈춘 것도 30분 뒤 FAILED로 바꿔 포함한다, 처음 발견 회차에 관리자 알림, 각 단계는 이미 지운 행을 건너뛰어 멱등).
         state: "strategy PAUSED · strategy·accounts deleted_at 설정 · broker_tokens·Toss Redis 토큰 삭제"
 
   fida-receive:
@@ -1172,7 +1172,7 @@ flows:
         to: [db]
         title: 집계 조회
         desc: >-
-          화면이 보여주는 합계·추이·구성비·기록 점검·예산 대비와 일괄 등록 미리보기(지난달 기록을 카테고리 트리로 묶은 것)를 서버가 계산해 준다.
+          화면이 보여주는 합계·추이·구성비·기록 점검·예산 대비와 일괄 등록 미리보기(지난달 기록을 카테고리 트리로 묶은 것, 새 기록에 쓸 수 없는 카테고리의 거래는 뺀 건수만)를 서버가 계산해 준다.
           조회 범위는 목록과 같은 내 기록 + 내 그룹 기록이고, 기준일은 서버 시각(KST)이다. 순자산은 대출 카테고리를 부채로 뺀다.
           삭제된 카테고리의 기록도 루트까지 이어 합계에 넣는다(수입·소비·저축·자산 같은 규칙). 자산 카테고리 내역은 고정 L1 4개 뒤에 사용자가 만든 루트를 붙인다.
         code: [AssetSnapshotQueryService#summary, AssetSnapshotQueryService#trend, AssetSnapshotQueryService#composition, AssetSnapshotQueryService#check, FinanceFlowQueryService#summary, FinanceFlowQueryService#trend, FinanceFlowQueryService#budgetProgress, BulkFinanceRegisterService#preview]
@@ -1461,7 +1461,7 @@ flows:
         to: [db, telegram]
         title: kista-web 안에서 오류 발생
         desc: >-
-          처리되지 않은 예외(500)와 관리자 알림 발송(notifyError)은 오류 보고 이벤트를 발행한다. 이벤트를 받은 리스너가 같은 프로세스에서 곧바로 오류 로그 행을 저장한다.
+          처리되지 않은 예외(500)와 관리자 알림 발송(notifyError)은 오류 보고 이벤트를 발행한다. 이벤트를 받은 리스너가 같은 프로세스에서 곧바로 오류 로그 행을 저장한다(토큰은 가린다).
           알림은 관리자 텔레그램으로도 나간다. 이미 매핑된 4xx 예외는 오류 로그에 남기지 않는다.
         code: [ProblemDetailExceptionHandler#handleAll, ApiExceptionReporter#report, TelegramAdapter#notifyError, AppErrorRaisedListener#on, AppErrorLogPersistenceAdapter#save]
         state: "app_error_logs → 행 추가"
@@ -1563,7 +1563,7 @@ flows:
         lane: worker
         to: [telegram]
         title: API 키 만료 점검·알림
-        desc: 매일 10:00 KST(락 api-key-expiry) 토스·메리츠 계좌의 키 만료까지 30·7·0일 남았을 때만 이벤트를 발행하고, 알림 설정과 무관하게 보낸다.
+        desc: 매일 10:00 KST(락 api-key-expiry) 토스·메리츠 계좌의 키 만료까지 30·7·0일 남았을 때만 이벤트를 발행하고(점검을 거른 날의 단계는 다음 실행이 보낸다), 알림 설정과 무관하게 보낸다.
         code: [ApiKeyExpiryScheduler#publishDue, ApiKeyExpiryNotifier#onApiKeyExpiring]
         cond: 만료일 출처가 있는 계좌(토스·메리츠)이고 만료일이 있을 때
 

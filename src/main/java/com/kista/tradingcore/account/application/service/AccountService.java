@@ -55,6 +55,7 @@ public class AccountService {
         requireBrokerEnabled(broker);
         // 사용자 입력 만료일은 증권사 검증 호출 전에 거른다
         Instant manual = manualExpiry(broker, cmd.apiKeyExpiresOn());
+        String nickname = requireNickname(cmd.nickname());
 
         // MOCK은 서버가 합성 자격증명 생성, 키 전용 브로커(계좌번호 없음)는 키만, 그 외 브로커는 계좌번호 필수
         String accountNo = cmd.accountNo();
@@ -101,28 +102,27 @@ public class AccountService {
         };
 
         Account account = new Account(
-                null, userId, cmd.nickname(),
+                null, userId, nickname,
                 accountNo, appKey, secretKey,
                 verified.brokerAccountCode(),
                 broker,
                 null,    // createdAt — DB에서 자동 설정
                 apiKeyExpiresAt
         );
-        Account saved = accountPort.save(account);
+        Account saved = saveUnique(account);
         log.info("[accountId={}] [userId={}] 계좌 등록: broker={}", saved.id(), userId, broker);
         return saved;
     }
 
+    private static final int MAX_NICKNAME_LENGTH = 100; // accounts.nickname 컬럼 길이
     private static final String DEDUPE_UNIQUE_INDEX = "uq_accounts_account_no_hash"; // accounts.account_no_hash(중복 판정 키 해시) 부분 unique 인덱스
 
     public Account update(UUID accountId, UUID requesterId, UpdateAccountCommand cmd) {
         Account account = accountPort.requireOwnedAccount(accountId, requesterId);
-        // 수정 요청은 등록 전용 제약(@Pattern 계좌번호 등) 때문에 @Valid 없이 받는다 — 별명 필수만 여기서 확인
-        if (cmd.nickname() == null || cmd.nickname().isBlank()) {
-            throw new IllegalArgumentException("계좌 별명은 필수입니다.");
-        }
+        // 수정 요청은 등록 전용 제약(@Pattern 계좌번호 등) 때문에 @Valid 없이 받는다 — 별명은 여기서 확인
+        String nickname = requireNickname(cmd.nickname());
         Instant manual = manualExpiry(account.broker(), cmd.apiKeyExpiresOn());
-        Account renamed = account.withNickname(cmd.nickname().strip());
+        Account renamed = account.withNickname(nickname);
         // 만료일 입력이 있을 때만 교체 — null이면 기존 값 유지
         return accountPort.save(manual != null ? renamed.withApiKeyExpiresAt(manual) : renamed);
     }
@@ -145,22 +145,16 @@ public class AccountService {
         connectionTesters.of(account.broker())
                 .verifyRegistered(cmd.appKey(), cmd.secretKey(),
                         new BrokerConnectionTestPort.RegisteredAccount(account.accountNo(), account.brokerAccountCode()));
+        // 증권사 확인(HTTP)이 도는 동안 바뀐 별명·만료일을 옛 값으로 되돌리지 않도록 저장 직전에 다시 읽는다
+        Account latest = accountPort.requireOwnedAccount(accountId, requesterId);
         // 만료일 결정 — 만료일을 계산하는 증권사(토스·메리츠)는 입력값 → 새 앱키면 다시 계산 → 같은 키면 유지, 그 외 기존 값
-        Instant apiKeyExpiresAt = switch (account.broker().getApiKeyExpirySource()) {
+        Instant apiKeyExpiresAt = switch (latest.broker().getApiKeyExpirySource()) {
             case ESTIMATED -> manual != null ? manual
-                    : !cmd.appKey().equals(account.appKey()) ? estimatedExpiry() : account.apiKeyExpiresAt();
-            case NONE -> account.apiKeyExpiresAt();
+                    : !cmd.appKey().equals(latest.appKey()) ? estimatedExpiry() : latest.apiKeyExpiresAt();
+            case NONE -> latest.apiKeyExpiresAt();
         };
-        Account saved;
-        try {
-            saved = accountPort.save(account.withCredentials(
-                    cmd.appKey(), cmd.secretKey(), account.brokerAccountCode(), apiKeyExpiresAt));
-        } catch (DataIntegrityViolationException e) {
-            // 사전 중복 검사와 저장 사이 다른 계좌가 같은 키를 등록한 경합 — dedupe unique 위반만 409로, 그 외 무결성 위반은 그대로 전파
-            String cause = e.getMostSpecificCause().getMessage();
-            if (cause == null || !cause.contains(DEDUPE_UNIQUE_INDEX)) throw e;
-            throw new Account.DuplicateAccountException(cmd.appKey());
-        }
+        Account saved = saveUnique(latest.withCredentials(
+                cmd.appKey(), cmd.secretKey(), latest.brokerAccountCode(), apiKeyExpiresAt));
         accountTokenEvictionPort.evict(List.of(accountId)); // 옛 키로 발급된 Meritz 토큰 캐시 제거(Toss는 client_id 키라 새 키가 곧 새 캐시)
         log.info("[accountId={}] 계좌 키 교체: broker={}", accountId, account.broker());
         return saved;
@@ -243,5 +237,28 @@ public class AccountService {
             if (!accountPort.existsByDedupeKey(candidate)) return candidate;
         }
         throw new IllegalStateException("모의계좌 번호를 생성하지 못했습니다.");
+    }
+
+    // 별명 필수·길이 확인 — 앞뒤 공백을 뺀 값을 돌려준다
+    private static String requireNickname(String nickname) {
+        if (nickname == null || nickname.isBlank()) {
+            throw new IllegalArgumentException("계좌 별명은 필수입니다.");
+        }
+        String stripped = nickname.strip();
+        if (stripped.length() > MAX_NICKNAME_LENGTH) {
+            throw new IllegalArgumentException("계좌 별명은 " + MAX_NICKNAME_LENGTH + "자 이하여야 합니다.");
+        }
+        return stripped;
+    }
+
+    // 사전 중복 검사와 저장 사이에 다른 요청이 같은 계좌를 넣은 경합 — dedupe unique 위반만 409로, 그 외 무결성 위반은 그대로 전파
+    private Account saveUnique(Account account) {
+        try {
+            return accountPort.save(account);
+        } catch (DataIntegrityViolationException e) {
+            String cause = e.getMostSpecificCause().getMessage();
+            if (cause == null || !cause.contains(DEDUPE_UNIQUE_INDEX)) throw e;
+            throw new Account.DuplicateAccountException(account.dedupeKey());
+        }
     }
 }
