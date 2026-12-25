@@ -11,7 +11,6 @@ import com.kista.api.benchmark.domain.model.StrategyRef;
 import com.kista.shared.kernel.Currency;
 import io.swagger.v3.oas.annotations.media.Schema;
 
-import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.UUID;
@@ -24,8 +23,8 @@ public record BenchmarkComparisonResponse(
         @Nullable StrategyInfo strategy,
         Benchmark benchmark,
         @JsonInclude(JsonInclude.Include.ALWAYS)
-        @Nullable Summary summary,
-        List<Point> points,
+        @Nullable PerformanceComparisonSummary summary,
+        List<BenchmarkPoint> points,
         Quality quality,
         @JsonInclude(JsonInclude.Include.NON_NULL)
         @Nullable BenchmarkEmptyReason emptyReason
@@ -49,27 +48,6 @@ public record BenchmarkComparisonResponse(
             @Schema(format = "date") @Nullable LocalDate sourceUpdatedDate
     ) {}
 
-    @Schema(name = "HousingBenchmarkSummary")
-    public record Summary(
-            BigDecimal investmentCumulativeReturn,
-            BigDecimal benchmarkCumulativeReturn,
-            BigDecimal excessReturn,
-            // 비교 구간이 1년(365일) 미만이면 연환산하지 않아 null이 내려간다
-            @Nullable BigDecimal investmentAnnualizedReturn,
-            @Nullable BigDecimal benchmarkAnnualizedReturn,
-            BigDecimal investmentMaxDrawdown,
-            BigDecimal benchmarkMaxDrawdown
-    ) {}
-
-    @Schema(name = "HousingBenchmarkPoint")
-    public record Point(
-            LocalDate baseDate,
-            BigDecimal investmentIndex,
-            BigDecimal benchmarkIndex,
-            @Nullable BigDecimal investmentPeriodReturn,
-            @Nullable BigDecimal benchmarkPeriodReturn
-    ) {}
-
     @Schema(name = "HousingBenchmarkQuality")
     public record Quality(
             String investmentCurrency, String benchmarkCurrency, String notice
@@ -85,8 +63,8 @@ public record BenchmarkComparisonResponse(
                 new Benchmark(
                         benchmark.assetType().name(), benchmark.regionCode(), benchmark.regionName(),
                         benchmark.symbol(), benchmark.label(), benchmark.sourceUpdatedDate()),
-                toSummary(comparison.summary()),
-                comparison.points().stream().map(BenchmarkComparisonResponse::toPoint).toList(),
+                comparison.summary(),
+                comparison.points(),
                 new Quality(comparison.investmentCurrency().name(), comparison.benchmarkCurrency().name(),
                         notice(comparison)),
                 comparison.emptyReason());
@@ -104,19 +82,5 @@ public record BenchmarkComparisonResponse(
                         + (etf ? "ETF 벤치마크는 USD" : "아파트 매매가격지수는 KRW 현지 통화")
                         + " 기준이며 환율은 반영하지 않습니다. ";
         return NOTICE_PREFIX + currencies + (etf ? ETF_NOTICE : HOUSING_NOTICE);
-    }
-
-    private static Summary toSummary(PerformanceComparisonSummary summary) {
-        return summary == null ? null : new Summary(
-                summary.investmentCumulativeReturn(), summary.benchmarkCumulativeReturn(),
-                summary.excessReturn(), summary.investmentAnnualizedReturn(),
-                summary.benchmarkAnnualizedReturn(), summary.investmentMaxDrawdown(),
-                summary.benchmarkMaxDrawdown());
-    }
-
-    private static Point toPoint(BenchmarkPoint point) {
-        return new Point(
-                point.baseDate(), point.investmentIndex(), point.benchmarkIndex(),
-                point.investmentPeriodReturn(), point.benchmarkPeriodReturn());
     }
 }

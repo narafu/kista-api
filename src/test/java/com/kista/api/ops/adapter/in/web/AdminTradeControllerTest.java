@@ -215,4 +215,19 @@ class AdminTradeControllerTest {
                 .andExpect(status().isBadRequest());
         org.mockito.Mockito.verifyNoInteractions(adminTradeCorrection);
     }
+
+    @Test
+    void correctManualFills_체결_명세의_필수값이_없으면_400이고_서비스를_부르지_않는다() throws Exception {
+        String body = """
+                {"userId":"%s","accountId":"%s","strategyId":"%s",
+                 "fills":[{"tradeDate":"2026-07-01","direction":"BUY","price":10}]}
+                """.formatted(UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID());
+        mockMvc.perform(post("/api/admin/trades/manual-fills")
+                        .with(csrf())
+                        .with(authentication(adminToken(ADMIN_UUID)))
+                        .contentType("application/json")
+                        .content(body))
+                .andExpect(status().isBadRequest());
+        org.mockito.Mockito.verifyNoInteractions(adminTradeCorrection);
+    }
 }

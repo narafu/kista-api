@@ -1,7 +1,7 @@
 package com.kista.api.ops.adapter.in.web;
 
-import com.kista.api.ops.adapter.in.web.dto.AdminDashboardResponse;
 import com.kista.api.ops.application.service.AdminQueryService;
+import com.kista.api.ops.domain.model.AdminStats;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import lombok.RequiredArgsConstructor;
@@ -20,7 +20,7 @@ public class AdminDashboardController {
     // 사용자 현황 통계 조회 (상태별 카운트 + 총 계좌 수)
     @Operation(summary = "대시보드 통계 조회")
     @GetMapping("/stats")
-    public AdminDashboardResponse getStats() {
-        return AdminDashboardResponse.from(adminQueryService.getStats());
+    public AdminStats getStats() {
+        return adminQueryService.getStats();
     }
 }

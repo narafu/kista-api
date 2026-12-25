@@ -184,6 +184,12 @@ Spring Data JDBC로 바꾸면 record를 그대로 저장해 Entity 44개와 변�
 - 02 T1의 스펙 스냅샷이 달라진다. 필드 이름·타입·required가 하나라도 바뀌면 그 변경을 되돌린다. 스키마 이름만 바뀌었으면 `@Schema(name)`로 맞춘다.
 - T5·T6 뒤 `CyclePositionPersistorDbTest` 등 원장 저장 테스트의 기대값을 바꿔야 통과한다. 되돌린다.
 
+### T4 실행 결과 (2026-12-25, 브랜치 `refactor/02-t4-admin-views` — main `b52fafad6` 위)
+
+- 필드가 같은 사본만 지웠다. 결과 record가 그대로 응답·요청이다: ops `AdminStats`·`AuditLog`·`AppErrorLog`·`TradeCorrectionRequest`·`PrivacyTradeBaseResponse.OrderLine`, user `UserSummary`, trading `AccountLedger.StrategyLedger`, benchmark `PerformanceComparisonSummary`·`BenchmarkPoint`, account `ApiKeyExpiry`. 스키마 이름은 `@Schema(name)`으로 유지해 스냅샷이 그대로다.
+- 남긴 것: 값을 문자열로 바꾸거나 필드를 더하고 빼는 응답(`AdminTradeCorrectionResponse`·`AdminAccountLedgerResponse`·`AdminPrivacyBaseResponse`와 벤치마크 시계열). `RefreshResponse`와 `TokenResponse`는 필드가 같지만 합치면 스펙이 바뀐다. `AccountRequest`는 등록·수정 Command 둘로 갈라지고 `CredentialsRequest`는 `strip()`을 한다. `RuntimeSettingsResponse`는 U7(#19)이 지운다. market에는 사본이 없다.
+- `api.ops`의 중간 record(`OrderResponse`·`StrategyResponse` 등)는 `decisions.md` 5절 판정대로 두었다.
+
 ### T1·T2 실행 결과 (2026-12-17, 브랜치 `duet/test/02-spec-snapshot` — `deploy/1222-am` 위)
 
 - T1: R0 뒤 Gradle 프로젝트가 하나라 스냅샷도 하나다(`OpenApiSpecSnapshotTest`, 기준 `src/test/resources/openapi/spec-snapshot.json`, 경로 126·스키마 226). `servers`를 빼고 객체 키만 정렬해 통째로 비교한다(배열 순서·설명·예시 포함). 갱신은 `KISTA_UPDATE_SPEC_SNAPSHOT=true ./gradlew test --tests OpenApiSpecSnapshotTest --rerun`. 변이 확인: 필드 이름 하나를 바꾸면 차이 3건(삭제·추가·required)으로 실패한다.

@@ -28,8 +28,8 @@ class ExceptionMessageFormatTest {
     private static final Path ALLOWLIST = Path.of("src/test/resources/architecture/exception-message-allowlist.txt");
     private static final Pattern THROW_SITE = Pattern.compile("new (IllegalArgumentException|IllegalStateException|FieldRejectedException)\\(");
     private static final Pattern LAYER_PATH = Pattern.compile("/(application|domain)/");
-    // 요청 DTO 위치 — 웹 어댑터 DTO와 프로세스 경계 wire 요청(shared.contract)
-    private static final Pattern REQUEST_DTO_PATH = Pattern.compile("/adapter/in/web/|/shared/contract/");
+    // 요청 DTO 위치 — 웹 어댑터 DTO, 요청으로 직접 바인딩하는 domain/model record, 프로세스 경계 wire 요청(shared.contract)
+    private static final Pattern REQUEST_DTO_PATH = Pattern.compile("/adapter/in/web/|/domain/model/|/shared/contract/");
     // jakarta.validation 기본 제약 — 위반 메시지가 400 fieldErrors[].detail로 그대로 나간다
     private static final Pattern CONSTRAINT = Pattern.compile("@(NotNull|NotBlank|NotEmpty|Size|Min|Max|Positive|PositiveOrZero|Negative|NegativeOrZero"
             + "|DecimalMin|DecimalMax|Digits|Pattern|Email|Past|PastOrPresent|Future|FutureOrPresent|AssertTrue|AssertFalse)\\b");

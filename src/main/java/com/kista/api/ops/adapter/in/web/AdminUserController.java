@@ -5,7 +5,6 @@ import com.kista.shared.platform.web.DateRangeQuery;
 import org.springdoc.core.annotations.ParameterObject;
 import java.time.Clock;
 import com.kista.api.ops.adapter.in.web.dto.AdminStatusRequest;
-import com.kista.api.ops.adapter.in.web.dto.AdminUserResponse;
 import com.kista.api.ops.adapter.in.web.dto.AdminAccountResponse;
 import com.kista.api.ops.application.service.AdminQueryService;
 import com.kista.api.ops.application.service.AdminService;
@@ -23,6 +22,7 @@ import org.springframework.web.bind.annotation.*;
 import java.time.LocalDate;
 import java.util.UUID;
 import com.kista.api.user.domain.model.UserStatus;
+import com.kista.api.user.domain.model.UserSummary;
 
 @Tag(name = "Admin", description = "관리자 API")
 @RestController
@@ -37,13 +37,13 @@ public class AdminUserController {
     // 전체 또는 상태별 사용자 목록 조회
     @Operation(summary = "사용자 목록 조회", description = "[페이지형] 사용자 목록. 정렬: 가입 시각 내림차순, id 내림차순. 필터 status·from·to(가입일 KST, 둘 다 포함)는 전부 선택이고 서버 기본값이 없다(승인 대기 목록은 status=PENDING). 기간: range(메타 dateRangePresets) 또는 from·to, 함께 쓰면 400. cursor는 이전 응답의 nextCursor(불투명 값)를 그대로 넘긴다.")
     @GetMapping
-    public CursorPage<AdminUserResponse> listUsers(
+    public CursorPage<UserSummary> listUsers(
             @RequestParam(required = false) UserStatus status,
             @ParameterObject DateRangeQuery period,
             @RequestParam(required = false) String cursor,
             @RequestParam(required = false) Integer size) {
         var bounds = period.resolve(LocalDate.now(clock));
-        return adminUser.listPage(status, bounds.from(), bounds.to(), PageQuery.of(cursor, size)).map(AdminUserResponse::from);
+        return adminUser.listPage(status, bounds.from(), bounds.to(), PageQuery.of(cursor, size));
     }
 
     // 한 사용자의 계좌 — 사용자 선택 이후 계좌 드롭다운용

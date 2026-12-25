@@ -1,7 +1,5 @@
 package com.kista.api.ops.adapter.in.web.dto;
 
-import com.kista.shared.kernel.OrderDirection;
-import com.kista.shared.kernel.OrderType;
 import org.jspecify.annotations.Nullable;
 import com.kista.api.ops.domain.model.PrivacyTradeBaseResponse;
 import com.kista.shared.kernel.Currency;
@@ -29,7 +27,7 @@ public record AdminPrivacyBaseResponse(
         @Schema(description = "보유 수량")
         int holdings,
         @Schema(description = "계획 주문 명세 목록")
-        List<OrderLine> orders,
+        List<PrivacyTradeBaseResponse.OrderLine> orders,
         @Schema(description = "추정 현금 (USD) = 사이클 시작금액 + 사이클 실현손익 − 평단가×보유수량. 보유 중인데 평단가가 없으면 null")
         @Nullable BigDecimal cash,
         @Schema(description = "직전 발표 대비 사이클 시작금액이 달라진 날(새 사이클 경계). 목록 조회에서만 값이 있고 단건 응답은 null")
@@ -39,9 +37,8 @@ public record AdminPrivacyBaseResponse(
 ) {
     // 응답 변환 — 단건(생성·수정) 응답은 계약의 플래그가 null이라 cycleBoundary·yearlyReset도 null
     public static AdminPrivacyBaseResponse from(PrivacyTradeBaseResponse v) {
-        List<OrderLine> orders = v.orders().stream().map(OrderLine::from).toList();
         return new AdminPrivacyBaseResponse(v.id(), v.releaseDate(), v.ticker(),
-                v.currentCycleStart(), v.currentCycleRealizedPnl(), v.avgPrice(), v.holdings(), orders,
+                v.currentCycleStart(), v.currentCycleRealizedPnl(), v.avgPrice(), v.holdings(), v.orders(),
                 cash(v), v.cycleBoundary(), v.yearlyReset());
     }
 
@@ -54,23 +51,5 @@ public record AdminPrivacyBaseResponse(
             cost = v.avgPrice().multiply(BigDecimal.valueOf(v.holdings()));
         }
         return Currency.USD.round(v.currentCycleStart().add(v.currentCycleRealizedPnl()).subtract(cost));
-    }
-
-    // 주문 명세 행 — PrivacyTradeBaseResponse.OrderLine과 스키마명이 충돌할 수 있어 별도 이름을 고정한다(OpenAPI 스키마명 유지)
-    @Schema(name = "AdminPrivacyBaseOrderLine")
-    public record OrderLine(
-            @Schema(description = "주문 명세 ID")
-            UUID id,
-            @Schema(description = "매매 방향", example = "BUY")
-            OrderDirection direction,
-            @Schema(description = "주문 유형", example = "LOC")
-            OrderType orderType,
-            @Schema(description = "주문 가격")
-            BigDecimal price,
-            @Schema(description = "주문 수량 (nullable)")
-            @Nullable Integer quantity) {
-        public static OrderLine from(PrivacyTradeBaseResponse.OrderLine o) {
-            return new OrderLine(o.id(), o.direction(), o.orderType(), o.price(), o.quantity());
-        }
     }
 }
