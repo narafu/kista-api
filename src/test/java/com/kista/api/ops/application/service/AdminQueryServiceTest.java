@@ -4,6 +4,7 @@ import com.kista.shared.support.FixedClockTestConfig;
 import java.time.Clock;
 import com.kista.api.ops.domain.model.AccountSummaryResponse;
 import com.kista.api.ops.domain.model.AdminStats;
+import com.kista.api.ops.domain.model.AuditAction;
 import com.kista.tradingcore.trading.domain.model.AdminOrderFilter;
 import com.kista.shared.kernel.Broker;
 import com.kista.api.ops.application.port.output.*;
@@ -82,7 +83,7 @@ class AdminQueryServiceTest {
         service.resolveErrorLog(adminId, id);
 
         org.mockito.Mockito.verify(appErrorLogPort).resolve(id);
-        org.mockito.Mockito.verify(auditLogPort).log(adminId, "ERROR_LOG_RESOLVE", "APP_ERROR_LOG", id, null);
+        org.mockito.Mockito.verify(auditLogPort).log(adminId, AuditAction.ERROR_LOG_RESOLVE, id, null);
     }
 
     @Test

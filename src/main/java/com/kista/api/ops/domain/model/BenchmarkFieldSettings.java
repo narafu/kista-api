@@ -1,11 +1,17 @@
 package com.kista.api.ops.domain.model;
 
+import io.swagger.v3.oas.annotations.media.Schema;
 import java.util.List;
 import java.util.Objects;
+import org.jspecify.annotations.NullMarked;
 
+@NullMarked
+@Schema(name = "BenchmarkFieldResponse") // 스키마 이름은 kista-ui 생성 타입 계약
 public record BenchmarkFieldSettings<T>(
-        List<T> allowedValues, // 허용 값 목록
-        T defaultValue // 비교 기본값
+        @Schema(description = "허용 값 목록")
+        List<T> allowedValues,
+        @Schema(description = "비교 기본값")
+        T defaultValue
 ) {
     public BenchmarkFieldSettings {
         allowedValues = List.copyOf(Objects.requireNonNull(allowedValues, "allowedValues"));

@@ -9,6 +9,7 @@ import com.kista.api.finance.domain.model.FinanceCategoryNode;
 import com.kista.api.finance.domain.model.FinanceScope;
 import com.kista.api.finance.domain.model.RestoreBlockedException;
 import com.kista.api.ops.application.event.AdminActionPerformedEvent;
+import com.kista.api.ops.domain.model.AuditAction;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.jspecify.annotations.Nullable;
@@ -215,7 +216,7 @@ public class FinanceCategoryService {
                 command.type(), command.name(), command.sortOrder(), null);
         FinanceCategory saved = categoryStore.save(category);
         log.info("시스템 카테고리 등록: adminId={}, categoryId={}", adminId, saved.id());
-        audit(adminId, "FINANCE_SYSTEM_CATEGORY_CREATE", saved.id(), Map.of("type", saved.type().name(), "name", saved.name()));
+        audit(adminId, AuditAction.FINANCE_SYSTEM_CATEGORY_CREATE, saved.id(), Map.of("type", saved.type().name(), "name", saved.name()));
         return saved;
     }
 
@@ -226,7 +227,7 @@ public class FinanceCategoryService {
         // (requireSystem + V1 finance_categories_ownership_check)라 기존 값을 그대로 둬도 같다.
         FinanceCategory saved = categoryStore.save(existing.with(command));
         log.info("시스템 카테고리 수정: adminId={}, categoryId={}", adminId, categoryId);
-        audit(adminId, "FINANCE_SYSTEM_CATEGORY_UPDATE", categoryId, Map.of("name", saved.name()));
+        audit(adminId, AuditAction.FINANCE_SYSTEM_CATEGORY_UPDATE, categoryId, Map.of("name", saved.name()));
         return saved;
     }
 
@@ -237,12 +238,12 @@ public class FinanceCategoryService {
         verifyNoForeignDescendant(descendants, existing::sameLedgerAs, "사용자가 만든 하위 카테고리가 있어 삭제할 수 없습니다: ");
         categoryStore.softDeleteAll(sameLedgerSubtree(existing, descendants));
         log.info("시스템 카테고리 삭제: adminId={}, categoryId={}", adminId, categoryId);
-        audit(adminId, "FINANCE_SYSTEM_CATEGORY_DELETE", categoryId, null);
+        audit(adminId, AuditAction.FINANCE_SYSTEM_CATEGORY_DELETE, categoryId, null);
     }
 
     // 관리자 변경 감사 — 동기 리스너가 이 트랜잭션에 합류하므로 기록이 실패하면 변경도 되돌아간다
-    private void audit(UUID adminId, String action, UUID categoryId, @Nullable Map<String, Object> payload) {
-        eventPublisher.publishEvent(new AdminActionPerformedEvent(adminId, action, "FINANCE_CATEGORY", categoryId, payload));
+    private void audit(UUID adminId, AuditAction action, UUID categoryId, @Nullable Map<String, Object> payload) {
+        eventPublisher.publishEvent(new AdminActionPerformedEvent(adminId, action, categoryId, payload));
     }
 
     // 대상이 시스템 카테고리가 아니면(즉 그룹 카테고리 id를 잘못 넘기면) 400으로 거부 — update()/delete()의

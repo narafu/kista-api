@@ -1,5 +1,6 @@
 package com.kista.api.ops.adapter.out.persistence.audit;
 
+import com.kista.api.ops.domain.model.AuditAction;
 import com.kista.api.ops.domain.model.AuditLog;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -35,12 +36,12 @@ class AuditLogPersistenceAdapterTest {
         ArgumentCaptor<AuditLogEntity> captor = ArgumentCaptor.forClass(AuditLogEntity.class);
         when(repo.save(any(AuditLogEntity.class))).thenAnswer(inv -> inv.getArgument(0));
 
-        adapter.log(ADMIN_ID, "DELETE_USER", "USER", TARGET_ID, Map.of("key", "val"));
+        adapter.log(ADMIN_ID, AuditAction.USER_DELETE, TARGET_ID, Map.of("key", "val"));
 
         verify(repo).save(captor.capture());
         AuditLogEntity saved = captor.getValue();
         assertThat(saved.getAdminId()).isEqualTo(ADMIN_ID);
-        assertThat(saved.getAction()).isEqualTo("DELETE_USER");
+        assertThat(saved.getAction()).isEqualTo("USER_DELETE");
         assertThat(saved.getPayload()).containsEntry("key", "val");
     }
 

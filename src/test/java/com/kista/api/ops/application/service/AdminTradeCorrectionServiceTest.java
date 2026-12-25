@@ -1,6 +1,7 @@
 package com.kista.api.ops.application.service;
 
 import com.kista.api.ops.application.port.output.AuditLogPort;
+import com.kista.api.ops.domain.model.AuditAction;
 import com.kista.api.ops.domain.model.TradeCorrectionRequest;
 import com.kista.api.ops.domain.model.TradeCorrectionResponse;
 import com.kista.shared.kernel.OrderDirection;
@@ -81,7 +82,7 @@ class AdminTradeCorrectionServiceTest {
 
         @SuppressWarnings("unchecked")
         ArgumentCaptor<Map<String, Object>> payload = ArgumentCaptor.forClass(Map.class);
-        verify(auditLogPort).log(eq(ADMIN_ID), eq("TRADE_MANUAL_CORRECTION"), eq("STRATEGY"), eq(STRATEGY_ID), payload.capture());
+        verify(auditLogPort).log(eq(ADMIN_ID), eq(AuditAction.TRADE_MANUAL_CORRECTION), eq(STRATEGY_ID), payload.capture());
         // 체결 명세의 메모·외부 주문번호까지 감사 로그에 남는다
         assertThat(payload.getValue().get("fillDetails").toString()).contains("manual correction", "MANUAL-1");
     }

@@ -4,6 +4,7 @@ import com.kista.api.user.domain.model.UserSummary;
 import com.kista.api.user.application.service.UserService;
 import com.kista.api.user.application.port.output.UserSummaryPort;
 import com.kista.api.ops.application.port.output.AuditLogPort;
+import com.kista.api.ops.domain.model.AuditAction;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
@@ -41,7 +42,7 @@ class AdminServiceTest {
         adminService.approveUser(adminId, targetId);
 
         verify(userService).approve(targetId);
-        verify(auditLogPort).log(eq(adminId), eq("USER_APPROVE"), eq("USER"), eq(targetId), any());
+        verify(auditLogPort).log(eq(adminId), eq(AuditAction.USER_APPROVE), eq(targetId), any());
     }
 
     @Test
@@ -51,7 +52,7 @@ class AdminServiceTest {
         adminService.rejectUser(adminId, targetId);
 
         verify(userService).reject(targetId);
-        verify(auditLogPort).log(eq(adminId), eq("USER_REJECT"), eq("USER"), eq(targetId), isNull());
+        verify(auditLogPort).log(eq(adminId), eq(AuditAction.USER_REJECT), eq(targetId), isNull());
     }
 
     @Test
@@ -63,7 +64,7 @@ class AdminServiceTest {
 
         // 역할 저장·마지막 관리자 검증·AT 무효화는 user 모듈(UserService.changeRole)이 담당 — admin은 본인 강등 방지와 감사 로그만
         verify(userService).changeRole(targetId, UserRole.ADMIN);
-        verify(auditLogPort).log(eq(adminId), eq("USER_ROLE_CHANGE"), eq("USER"), eq(targetId), any());
+        verify(auditLogPort).log(eq(adminId), eq(AuditAction.USER_ROLE_CHANGE), eq(targetId), any());
     }
 
     @Test
@@ -73,7 +74,7 @@ class AdminServiceTest {
 
         adminService.changeRole(adminId, targetId, UserRole.USER);
 
-        verify(auditLogPort, never()).log(any(), any(), any(), any(), any());
+        verify(auditLogPort, never()).log(any(), any(), any(), any());
     }
 
     @Test
@@ -94,7 +95,7 @@ class AdminServiceTest {
         assertThatThrownBy(() -> adminService.changeRole(adminId, targetId, UserRole.USER))
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessageContaining("최소 1명");
-        verify(auditLogPort, never()).log(any(), any(), any(), any(), any());
+        verify(auditLogPort, never()).log(any(), any(), any(), any());
     }
 
     @Test
@@ -105,7 +106,7 @@ class AdminServiceTest {
 
         // cascade 삭제와 마지막 관리자 검증은 UserService.deleteMe로 위임
         verify(userService).deleteMe(targetId);
-        verify(auditLogPort).log(eq(adminId), eq("USER_DELETE"), eq("USER"), eq(targetId), any());
+        verify(auditLogPort).log(eq(adminId), eq(AuditAction.USER_DELETE), eq(targetId), any());
     }
 
     @Test
@@ -116,7 +117,7 @@ class AdminServiceTest {
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessageContaining("본인 계정");
         verify(userService, never()).deleteMe(any());
-        verify(auditLogPort, never()).log(any(), any(), any(), any(), any());
+        verify(auditLogPort, never()).log(any(), any(), any(), any());
     }
 
     @Test

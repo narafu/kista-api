@@ -2859,7 +2859,7 @@
           "bandWidth" : {
             "description" : "VR 밴드 폭 생성 설정 (%)",
             "oneOf" : [ {
-              "$ref" : "#/components/schemas/StrategyFieldSettingsObject"
+              "$ref" : "#/components/schemas/StrategyFieldSettingsBigDecimal"
             }, {
               "type" : "null"
             } ]
@@ -2867,7 +2867,7 @@
           "divisionCount" : {
             "description" : "무한매수 분할 수 생성 설정",
             "oneOf" : [ {
-              "$ref" : "#/components/schemas/StrategyFieldSettingsObject"
+              "$ref" : "#/components/schemas/StrategyFieldSettingsInteger"
             }, {
               "type" : "null"
             } ]
@@ -2875,7 +2875,7 @@
           "intervalWeeks" : {
             "description" : "VR 롤오버 주기 생성 설정 (주 단위)",
             "oneOf" : [ {
-              "$ref" : "#/components/schemas/StrategyFieldSettingsObject"
+              "$ref" : "#/components/schemas/StrategyFieldSettingsInteger"
             }, {
               "type" : "null"
             } ]
@@ -2883,7 +2883,7 @@
           "recurringMode" : {
             "description" : "VR 정기 입출금 방향 생성 설정",
             "oneOf" : [ {
-              "$ref" : "#/components/schemas/StrategyFieldSettingsObject"
+              "$ref" : "#/components/schemas/StrategyFieldSettingsRecurringMode"
             }, {
               "type" : "null"
             } ]
@@ -2891,7 +2891,7 @@
           "ticker" : {
             "description" : "종목 생성 설정 (customizable/allowedValues/defaultValue)",
             "oneOf" : [ {
-              "$ref" : "#/components/schemas/StrategyFieldSettingsObject"
+              "$ref" : "#/components/schemas/StrategyFieldSettingsStrategyTicker"
             }, {
               "type" : "null"
             } ]
@@ -5123,6 +5123,42 @@
         "required" : [ "activePrincipal", "availableCurrencies", "byType", "totalActiveCycleCount", "totalRealizedPnl", "totalUnrealizedPnl" ],
         "type" : "object"
       },
+      "StrategyFieldSettingsBigDecimal" : {
+        "properties" : {
+          "allowedValues" : {
+            "items" : {
+              "type" : "number"
+            },
+            "type" : "array"
+          },
+          "customizable" : {
+            "type" : "boolean"
+          },
+          "defaultValue" : {
+            "type" : "number"
+          }
+        },
+        "type" : "object"
+      },
+      "StrategyFieldSettingsInteger" : {
+        "properties" : {
+          "allowedValues" : {
+            "items" : {
+              "format" : "int32",
+              "type" : "integer"
+            },
+            "type" : "array"
+          },
+          "customizable" : {
+            "type" : "boolean"
+          },
+          "defaultValue" : {
+            "format" : "int32",
+            "type" : "integer"
+          }
+        },
+        "type" : "object"
+      },
       "StrategyFieldSettingsObject" : {
         "properties" : {
           "allowedValues" : {
@@ -5133,6 +5169,44 @@
             "type" : "boolean"
           },
           "defaultValue" : { }
+        },
+        "type" : "object"
+      },
+      "StrategyFieldSettingsRecurringMode" : {
+        "properties" : {
+          "allowedValues" : {
+            "items" : {
+              "enum" : [ "DEPOSIT", "HOLD", "WITHDRAW" ],
+              "type" : "string"
+            },
+            "type" : "array"
+          },
+          "customizable" : {
+            "type" : "boolean"
+          },
+          "defaultValue" : {
+            "enum" : [ "DEPOSIT", "HOLD", "WITHDRAW" ],
+            "type" : "string"
+          }
+        },
+        "type" : "object"
+      },
+      "StrategyFieldSettingsStrategyTicker" : {
+        "properties" : {
+          "allowedValues" : {
+            "items" : {
+              "enum" : [ "MAGX", "USD", "TQQQ", "SOXL", "UPRO", "QLD", "BITO", "EETH" ],
+              "type" : "string"
+            },
+            "type" : "array"
+          },
+          "customizable" : {
+            "type" : "boolean"
+          },
+          "defaultValue" : {
+            "enum" : [ "MAGX", "USD", "TQQQ", "SOXL", "UPRO", "QLD", "BITO", "EETH" ],
+            "type" : "string"
+          }
         },
         "type" : "object"
       },

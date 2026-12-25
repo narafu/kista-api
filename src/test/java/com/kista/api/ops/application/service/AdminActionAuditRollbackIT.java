@@ -21,6 +21,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doThrow;
+
 // ops 밖 관리자 변경도 감사 기록과 한 트랜잭션이다 — 이벤트를 받은 동기 리스너가 실패하면 시스템 카테고리 등록이 되돌아간다
 @Tag("integration")
 @SpringBootTest
@@ -41,7 +42,7 @@ class AdminActionAuditRollbackIT {
 
     @Test
     void 감사_기록이_실패하면_시스템_카테고리_등록도_되돌린다() {
-        doThrow(new IllegalStateException("감사 저장 실패")).when(auditLogPort).log(any(), any(), any(), any(), any());
+        doThrow(new IllegalStateException("감사 저장 실패")).when(auditLogPort).log(any(), any(), any(), any());
 
         assertThatThrownBy(() -> financeCategoryService.createSystem(UUID.randomUUID(),
                 new FinanceCategoryCommand(null, FinanceCategory.Type.EXPENSE, name, 10))).hasMessage("감사 저장 실패");

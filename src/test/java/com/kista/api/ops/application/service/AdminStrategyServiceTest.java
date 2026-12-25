@@ -1,6 +1,7 @@
 package com.kista.api.ops.application.service;
 
 import com.kista.api.ops.application.port.output.AuditLogPort;
+import com.kista.api.ops.domain.model.AuditAction;
 import com.kista.tradingcore.trading.domain.model.StrategyStatus;
 import com.kista.tradingcore.trading.application.service.StrategyService;
 import org.junit.jupiter.api.Test;
@@ -38,7 +39,7 @@ class AdminStrategyServiceTest {
         service.pauseStrategy(ADMIN_ID, ACCOUNT_ID, STRATEGY_ID);
 
         verify(strategyService).pause(STRATEGY_ID, OWNER_ID);
-        verify(auditLogPort).log(ADMIN_ID, "STRATEGY_PAUSE", "STRATEGY", STRATEGY_ID, Map.of("accountId", ACCOUNT_ID.toString()));
+        verify(auditLogPort).log(ADMIN_ID, AuditAction.STRATEGY_PAUSE, STRATEGY_ID, Map.of("accountId", ACCOUNT_ID.toString()));
     }
 
     @Test
@@ -48,7 +49,7 @@ class AdminStrategyServiceTest {
         service.resumeStrategy(ADMIN_ID, ACCOUNT_ID, STRATEGY_ID);
 
         verify(strategyService).resume(STRATEGY_ID, OWNER_ID);
-        verify(auditLogPort).log(ADMIN_ID, "STRATEGY_RESUME", "STRATEGY", STRATEGY_ID, Map.of("accountId", ACCOUNT_ID.toString()));
+        verify(auditLogPort).log(ADMIN_ID, AuditAction.STRATEGY_RESUME, STRATEGY_ID, Map.of("accountId", ACCOUNT_ID.toString()));
     }
 
     @Test
@@ -59,6 +60,6 @@ class AdminStrategyServiceTest {
 
         verify(strategyService, never()).pause(any(), any());
         verify(strategyService, never()).resume(any(), any());
-        verify(auditLogPort, never()).log(any(), any(), any(), any(), any()); // 바뀐 게 없으면 기록하지 않는다(역할 변경과 같은 기준)
+        verify(auditLogPort, never()).log(any(), any(), any(), any()); // 바뀐 게 없으면 기록하지 않는다(역할 변경과 같은 기준)
     }
 }

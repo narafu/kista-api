@@ -5,6 +5,10 @@ import tools.jackson.databind.ObjectMapper;
 import tools.jackson.databind.json.JsonMapper;
 import tools.jackson.databind.node.ObjectNode;
 import com.kista.api.ops.domain.model.RuntimeSettings;
+import com.kista.shared.kernel.Broker;
+import com.kista.shared.kernel.StrategyTicker;
+import com.kista.shared.kernel.StrategyType;
+import com.kista.tradingcore.trading.domain.model.StrategyFieldSettings;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -12,7 +16,9 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
+import java.util.List;
 import java.util.Optional;
+import java.util.function.Consumer;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.verify;
@@ -85,21 +91,6 @@ class RuntimeSettingsPersistenceAdapterTest {
     }
 
     @Test
-    @DisplayName("brokers/strategies 섹션이 trading-core로 이동하기 전 저장된 JSON(두 키 잔존)도 root 필드만 읽어 로드된다")
-    void loadDropsLegacyTradingSections() throws Exception {
-        ObjectNode root = (ObjectNode) objectMapper.valueToTree(RuntimeSettings.defaults());
-        root.put("approvalRequired", false);
-        root.putObject("brokers").putObject("TOSS").put("enabled", false);
-        root.putObject("strategies");
-        RuntimeSettingsEntity entity = new RuntimeSettingsEntity(
-                RuntimeSettingsPersistenceAdapter.SETTING_KEY, objectMapper.writeValueAsString(root));
-        when(repository.findById(RuntimeSettingsPersistenceAdapter.SETTING_KEY)).thenReturn(Optional.of(entity));
-        RuntimeSettings loaded = adapter.load();
-        assertThat(loaded.approvalRequired()).isFalse();
-        assertThat(loaded.benchmarks()).isEqualTo(RuntimeSettings.defaults().benchmarks());
-    }
-
-    @Test
     @DisplayName("assetFormOptions(운영전략 추천 목록 admin 전역 설정) 도입 이전+이후 저장분 모두 포함해 "
             + "저장된 JSON에 남은 죽은 키(assetFormOptions)도 예외 없이 로드된다 — Boot의 ObjectMapper가 "
             + "FAIL_ON_UNKNOWN_PROPERTIES를 비활성화한다는 암묵적 의존을 검증하는 회귀 테스트")
@@ -118,5 +109,75 @@ class RuntimeSettingsPersistenceAdapterTest {
         RuntimeSettings loaded = adapter.load();
 
         assertThat(loaded).isEqualTo(RuntimeSettings.defaults());
+    }
+
+    // 기본 설정 JSON을 고쳐 저장 행으로 두고 로드한다
+    private RuntimeSettings loadEdited(Consumer<ObjectNode> edit) {
+        ObjectNode root = (ObjectNode) objectMapper.valueToTree(RuntimeSettings.defaults());
+        edit.accept(root);
+        when(repository.findById(RuntimeSettingsPersistenceAdapter.SETTING_KEY)).thenReturn(Optional.of(
+                new RuntimeSettingsEntity(RuntimeSettingsPersistenceAdapter.SETTING_KEY, objectMapper.writeValueAsString(root))));
+        return adapter.load();
+    }
+
+    @Test
+    @DisplayName("brokers·strategies·benchmarks 섹션이 없는 저장 JSON도 기본 섹션으로 채워져 로드된다")
+    void loadBackfillsMissingSections() {
+        assertThat(loadEdited(root -> root.remove(List.of("brokers", "strategies", "benchmarks")))).isEqualTo(RuntimeSettings.defaults());
+    }
+
+    @Test
+    @DisplayName("brokers 맵에 신규 enum 키(MOCK)가 없는 저장 JSON도 defaults로 보충되어 로드된다")
+    void loadBackfillsMissingBrokerEnumKey() {
+        assertThat(loadEdited(root -> ((ObjectNode) root.get("brokers")).remove("MOCK")).brokerEnabled(Broker.MOCK)).isTrue();
+    }
+
+    @Test
+    @DisplayName("저장 JSON의 brokers에 사라진 enum 키(GONE)와 없어진 필드(allowedIp)가 있어도 버리고 로드된다")
+    void loadDropsUnknownEnumKeysAndFields() {
+        RuntimeSettings loaded = loadEdited(root -> {
+            ObjectNode brokers = (ObjectNode) root.get("brokers");
+            ((ObjectNode) brokers.get("TOSS")).putNull("allowedIp");
+            brokers.set("GONE", brokers.get("MOCK").deepCopy());
+        });
+
+        assertThat(loaded).isEqualTo(RuntimeSettings.defaults());
+    }
+
+    // INFINITE ticker 설정을 덮어쓴 저장 행을 로드한다
+    private StrategyFieldSettings<StrategyTicker> loadInfiniteTicker(List<String> allowed, String defaultValue) {
+        return loadEdited(root -> {
+            ObjectNode ticker = (ObjectNode) root.at("/strategies/INFINITE/fields/ticker");
+            ticker.set("allowedValues", objectMapper.valueToTree(allowed));
+            ticker.put("defaultValue", defaultValue);
+        }).strategy(StrategyType.INFINITE).ticker();
+    }
+
+    @Test
+    @DisplayName("capability 밖 ticker(UPRO)는 읽기 시점에 버리고 로드된다")
+    void loadDropsTickerOutsideCapability() {
+        var ticker = loadInfiniteTicker(List.of("SOXL", "UPRO"), "SOXL");
+
+        assertThat(ticker.allowedValues()).containsExactly(StrategyTicker.SOXL);
+        assertThat(ticker.defaultValue()).isEqualTo(StrategyTicker.SOXL);
+    }
+
+    @Test
+    @DisplayName("기본값이 지원 밖이라 버려지면 남은 첫 허용값이 기본값이 된다")
+    void loadFallsBackDefaultToFirstRemaining() {
+        var ticker = loadInfiniteTicker(List.of("UPRO", "USD", "SOXL"), "UPRO");
+
+        assertThat(ticker.allowedValues()).containsExactly(StrategyTicker.USD, StrategyTicker.SOXL);
+        assertThat(ticker.defaultValue()).isEqualTo(StrategyTicker.USD);
+    }
+
+    @Test
+    @DisplayName("허용값이 전부 지원 밖(삭제된 상수 포함)이면 capability 첫 ticker 하나로 대체된다")
+    void loadFallsBackToFirstCapabilityTickerWhenAllDropped() {
+        var ticker = loadInfiniteTicker(List.of("ZZZZ", "UPRO"), "ZZZZ");
+
+        StrategyTicker first = StrategyType.INFINITE.capability().availableTickers().iterator().next();
+        assertThat(ticker.allowedValues()).containsExactly(first);
+        assertThat(ticker.defaultValue()).isEqualTo(first);
     }
 }

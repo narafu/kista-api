@@ -25,6 +25,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.when;
+
 // 감사 기록이 실패하면 보정 쓰기도 되돌아간다 — 보정 서비스는 대역이 같은 연결로 행 하나를 써 트랜잭션 경계만 본다
 @Tag("integration")
 @SpringBootTest
@@ -51,7 +52,7 @@ class AdminTradeCorrectionRollbackIT {
             return new ManualTradeCorrectionResult(UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID(), 0,
                     BigDecimal.ONE, BigDecimal.ONE, BigDecimal.ONE, StrategyStatus.ACTIVE, false, null);
         });
-        doThrow(new IllegalStateException("감사 저장 실패")).when(auditLogPort).log(any(), any(), any(), any(), any());
+        doThrow(new IllegalStateException("감사 저장 실패")).when(auditLogPort).log(any(), any(), any(), any());
 
         assertThatThrownBy(() -> service.correctManualFills(UUID.randomUUID(),
                 new TradeCorrectionRequest(UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID(), List.of())))

@@ -160,7 +160,7 @@ V' = V + pool/G + recurringAmount + (평가금 − V) / (2√G)  (scale=2 HALF_U
 | 종목별 목표수익률 | `StrategyTicker.getTargetProfitRate()` | `StrategyTicker` |
 | 매수 가격 cap 배수 | 1.05(1-6 경위) | `PriceCapPolicy.CAP_MULTIPLIER` |
 | 무한매수 재등록 최소금액 계수 | 현재가 × 분할수 × 2 | `InfiniteCycleOrderStrategy.MIN_DEPOSIT_FACTOR` |
-| VR 밴드폭 | 허용 10/15/20, 기본 15(%) — 카페 밴드폭 백테스트의 권고와 같다(`laor/vr-velog.md` 9-1) | `TradingPolicySettings` `bandWidth` |
+| VR 밴드폭 | 허용 10/15/20, 기본 15(%) — 카페 밴드폭 백테스트의 권고와 같다(`laor/vr-velog.md` 9-1) | `RuntimeSettings` `bandWidth` |
 | VR 램프 | 아래 표 | `VrRampInput.withDefaults()`/`VrRampValidator` |
 
 VR 램프 초기값·램프 파라미터 8개는 전략 등록 시 사용자 입력(`StrategyVrDetail`: `initialGradient/gGraceWeeks/gStepWeeks/gMax/initialPoolLimitRate/pGraceWeeks/pStepWeeks/poolLimitFloor`)이고, 생략 시 recurringMode(적립/거치/인출) 표 + 유예 52주·단계 gradient 52주/poolLimitRate 26주로 채운다(SSOT `VrRampInput.withDefaults`, UI는 메타 `vrRampDefaults`를 쓴다). 등록(`StrategyCreationService`)·재설정(`VrReconfigureService`, 검증만)·백테스트(tradingcore.stats `BacktestService`/`BacktestEngine`)가 공유한다.

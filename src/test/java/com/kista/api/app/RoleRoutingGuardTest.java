@@ -1,11 +1,8 @@
 package com.kista.api.app;
 
-import com.kista.tradingcore.trading.application.service.TradingPolicyService;
 import com.kista.shared.platform.internalapi.InternalApiProperties;
 import com.kista.tradingcore.calendar.application.port.output.MarketCalendarRefreshPort;
 import com.kista.tradingcore.trading.application.port.output.TradingErrorReportPort;
-import com.kista.tradingcore.trading.domain.model.TradingPolicySettings;
-import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.parallel.Execution;
@@ -24,7 +21,6 @@ import java.util.List;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.mockito.BDDMockito.given;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.authentication;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -35,7 +31,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 // role 경계 가드 — web은 엔진(trading-core 또는 @EngineEndpoint) 경로, worker는 엔진 아닌 경로를 503 WRONG_ROLE로 거절하고 all은 통과시킨다
 class RoleRoutingGuardTest {
 
-    // role별 컨텍스트 공통 — 기동 잡이 실제 Alpaca·api.telegram.org를, /api/meta가 내부 HTTP 정책 조회를 부르지 않게 외부 호출 포트만 막는다
+    // role별 컨텍스트 공통 — 기동 잡이 실제 Alpaca·api.telegram.org를 부르지 않게 외부 호출 포트만 막는다
     @SpringBootTest
     @AutoConfigureMockMvc
     @ActiveProfiles("test")
@@ -44,12 +40,6 @@ class RoleRoutingGuardTest {
         @Autowired MockMvc mockMvc;
         @MockitoBean MarketCalendarRefreshPort marketCalendarRefreshPort;
         @MockitoBean TradingErrorReportPort tradingErrorReportPort;
-        @MockitoBean TradingPolicyService tradingPolicyService; // /api/meta 런타임 값 — 로컬 8080에 떠 있는 앱으로 새지 않게
-
-        @BeforeEach
-        void stubPolicy() {
-            given(tradingPolicyService.getPolicy()).willReturn(TradingPolicySettings.defaults()); // 기본 정책으로 고정
-        }
 
         ResultActions call(String uri) throws Exception {
             return mockMvc.perform(get(uri).header(InternalApiProperties.TOKEN_HEADER, "test-internal-token"));

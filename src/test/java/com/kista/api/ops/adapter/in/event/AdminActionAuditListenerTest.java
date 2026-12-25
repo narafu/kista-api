@@ -2,6 +2,7 @@ package com.kista.api.ops.adapter.in.event;
 
 import com.kista.api.ops.application.event.AdminActionPerformedEvent;
 import com.kista.api.ops.application.port.output.AuditLogPort;
+import com.kista.api.ops.domain.model.AuditAction;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
@@ -24,8 +25,8 @@ class AdminActionAuditListenerTest {
     void 관리자_행위_이벤트를_감사로그로_남긴다() {
         UUID adminId = UUID.randomUUID();
 
-        listener.on(new AdminActionPerformedEvent(adminId, "SCHEDULER_TRIGGER", "SCHEDULER", null, Map.of("job", "open")));
+        listener.on(new AdminActionPerformedEvent(adminId, AuditAction.SCHEDULER_TRIGGER, null, Map.of("job", "open")));
 
-        verify(auditLogPort).log(adminId, "SCHEDULER_TRIGGER", "SCHEDULER", null, Map.of("job", "open"));
+        verify(auditLogPort).log(adminId, AuditAction.SCHEDULER_TRIGGER, null, Map.of("job", "open"));
     }
 }

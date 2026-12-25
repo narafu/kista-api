@@ -1,6 +1,7 @@
 package com.kista.api.ops.application.service;
 
 import com.kista.api.ops.application.port.output.AuditLogPort;
+import com.kista.api.ops.domain.model.AuditAction;
 import com.kista.tradingcore.trading.domain.model.StrategyStatus;
 import com.kista.tradingcore.trading.application.service.StrategyService;
 import lombok.RequiredArgsConstructor;
@@ -23,7 +24,7 @@ public class AdminStrategyService {
         strategyService.adminStatusChangeOwner(accountId, strategyId, StrategyStatus.PAUSED)
                 .ifPresent(ownerId -> {
                     strategyService.pause(strategyId, ownerId);
-                    audit(adminId, "STRATEGY_PAUSE", accountId, strategyId);
+                    audit(adminId, AuditAction.STRATEGY_PAUSE, accountId, strategyId);
                 });
     }
 
@@ -31,11 +32,11 @@ public class AdminStrategyService {
         strategyService.adminStatusChangeOwner(accountId, strategyId, StrategyStatus.ACTIVE)
                 .ifPresent(ownerId -> {
                     strategyService.resume(strategyId, ownerId);
-                    audit(adminId, "STRATEGY_RESUME", accountId, strategyId);
+                    audit(adminId, AuditAction.STRATEGY_RESUME, accountId, strategyId);
                 });
     }
 
-    private void audit(UUID adminId, String action, UUID accountId, UUID strategyId) {
-        auditLogPort.log(adminId, action, "STRATEGY", strategyId, Map.of("accountId", accountId.toString()));
+    private void audit(UUID adminId, AuditAction action, UUID accountId, UUID strategyId) {
+        auditLogPort.log(adminId, action, strategyId, Map.of("accountId", accountId.toString()));
     }
 }

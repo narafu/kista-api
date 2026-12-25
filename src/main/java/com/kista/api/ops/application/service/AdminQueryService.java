@@ -4,6 +4,7 @@ import com.kista.api.ops.domain.model.AccountSummaryResponse;
 import com.kista.api.ops.domain.model.AdminAnomalies;
 import com.kista.api.ops.domain.model.AdminStats;
 import com.kista.api.ops.domain.model.AppErrorLog;
+import com.kista.api.ops.domain.model.AuditAction;
 import com.kista.api.ops.domain.model.AuditLog;
 import com.kista.api.ops.domain.model.OrderResponse;
 import com.kista.api.ops.domain.model.StrategySummaryResponse;
@@ -209,6 +210,6 @@ public class AdminQueryService {
     @Transactional
     public void resolveErrorLog(UUID adminId, UUID id) {
         appErrorLogPort.resolve(id);
-        auditLogPort.log(adminId, "ERROR_LOG_RESOLVE", "APP_ERROR_LOG", id, null);
+        auditLogPort.log(adminId, AuditAction.ERROR_LOG_RESOLVE, id, null);
     }
 }

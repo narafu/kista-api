@@ -69,11 +69,12 @@ class HexagonalArchitectureTest {
                     .or(resideInAnyPackage(VENDOR_MODEL_PACKAGES))
                     .or(IS_ENTITY).or(simpleNameEndingWith("JpaRepository")).as("인프라 타입");
     // 제거 대기 목록(single-impl-interfaces.txt)의 상한 — 목록에 새 항목을 더해 통과시키는 것을 막는다
-    private static final int PENDING_REMOVAL_CEILING = 43;
+    private static final int PENDING_REMOVAL_CEILING = 41;
     // 구현이 다른 모듈에 있어 순환을 끊는 포트(decisions.md "포트 역전(DIP)")
     private static final Set<String> DEPENDENCY_INVERSION_PORTS = Set.of(
             "com.kista.api.user.application.port.output.ApprovalPolicyPort",
             "com.kista.tradingcore.account.application.port.output.BrokerEnabledPort",
+            "com.kista.tradingcore.trading.application.port.output.StrategyCreationPolicyPort",
             "com.kista.tradingcore.trading.application.port.output.TradingUserProfilePort",
             "com.kista.tradingcore.stats.application.port.output.FearGreedHistoryPort",
             "com.kista.tradingcore.account.application.port.output.AccountOpenOrderCancelPort",
@@ -292,8 +293,8 @@ class HexagonalArchitectureTest {
     void web_must_stay_pure_inbound_sink() {
         // com.kista.api.app은 패키지에 adapter/application/domain 세그먼트가 없어
         // 위 도메인/application.service 규칙 와일드카드에 안 걸린다(미검사 표면) — 이 규칙으로 직접 강제한다.
-        // 예외: RuntimeConfigService — 메타 번들(MetaController)이 RuntimeConfigService와 같은 경로(기본 정책 강등 포함)로
-        // 런타임 값을 읽도록 ops가 NamedInterface("api")로 공개한 읽기 전용 조회 한 개(값 복제·강등 로직 두 벌 방지)
+        // 예외: RuntimeConfigService — 메타 번들(MetaController)이 RuntimeConfigService와 같은 경로로
+        // 런타임 값을 읽도록 ops가 NamedInterface("api")로 공개한 읽기 전용 조회 한 개(값 복제 방지)
         ArchRule rule = noClasses()
                 .that().resideInAPackage("com.kista.api.app..")
                 .should().dependOnClassesThat(
