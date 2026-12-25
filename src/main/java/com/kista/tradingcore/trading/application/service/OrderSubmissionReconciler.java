@@ -77,7 +77,8 @@ class OrderSubmissionReconciler {
         try {
             result = brokerOrderCorrectionPort.place(OrderSubmitter.instructionOf(latest), account.brokerRef());
         } catch (Exception e) {
-            if (!BrokerApiException.isRejection(e)) {
+            // 토큰·한도·송신 전 실패는 원 주문의 거절이 아니다 — FAILED로 쓰면 접수된 주문이 원장에서 빠지고 재실행이 중복 접수한다
+            if (!BrokerApiException.isOrderRefusal(e)) {
                 log.warn("[orderId={}] [accountId={}] SUBMITTING 대사 재요청 결과 불명: {}", order.id(), account.id(), e.getMessage());
                 return false;
             }

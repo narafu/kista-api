@@ -2,20 +2,26 @@ package com.kista.tradingcore.broker.adapter.out.toss;
 
 import com.kista.tradingcore.broker.adapter.out.internal.TokenCoordinator;
 import com.kista.tradingcore.broker.domain.model.BrokerCredentialException;
+import com.kista.tradingcore.broker.domain.model.BrokerRateLimitException;
+import com.kista.tradingcore.broker.domain.model.toss.TossApiException;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.HttpMethod;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.client.MockRestServiceServer;
+import org.springframework.test.web.client.ResponseCreator;
 import org.springframework.web.client.RestClient;
 
+import java.net.SocketTimeoutException;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneId;
 import java.time.ZoneOffset;
+import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
@@ -27,6 +33,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.method;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.requestTo;
+import static org.springframework.test.web.client.response.MockRestResponseCreators.withException;
 import static org.springframework.test.web.client.response.MockRestResponseCreators.withSuccess;
 import static org.springframework.test.web.client.response.MockRestResponseCreators.withUnauthorizedRequest;
 import static org.springframework.test.web.client.response.MockRestResponseCreators.withStatus;
@@ -77,7 +84,7 @@ class TossAuthApiTest {
     private void expectAccountsListForbidden() {
         server.expect(requestTo(BASE_URL + "/api/v1/accounts"))
                 .andExpect(method(HttpMethod.GET))
-                .andRespond(withStatus(org.springframework.http.HttpStatus.FORBIDDEN));
+                .andRespond(withStatus(HttpStatus.FORBIDDEN));
     }
 
     @Nested
@@ -99,12 +106,39 @@ class TossAuthApiTest {
         }
 
         @Test
-        @DisplayName("REST 오류 시 BrokerCredentialException throw")
+        @DisplayName("인증 거절(401)이면 BrokerCredentialException throw")
         void getToken_restClientException_throwsInvalidBrokerKeyException() {
             expectOAuthTokenUnauthorized();
 
             assertThatThrownBy(() -> api.getToken(ACCOUNT_ID, CLIENT_ID, CLIENT_SECRET))
                     .isInstanceOf(BrokerCredentialException.class);
+            server.verify();
+        }
+
+        // 일시 장애를 자격증명 오류로 보면 전략·계좌 삭제가 미체결 주문을 남긴 채 진행된다
+        @Test
+        @DisplayName("발급 5xx·연결 실패·토큰 없는 응답은 자격증명 오류가 아니라 일시 실패(TossApiException)")
+        void getToken_transientFailure_isNotCredentialError() {
+            for (ResponseCreator failure : List.of(
+                    withStatus(HttpStatus.SERVICE_UNAVAILABLE),
+                    withException(new SocketTimeoutException("read timed out")),
+                    withSuccess("{}", MediaType.APPLICATION_JSON))) {
+                server.reset();
+                server.expect(requestTo(BASE_URL + "/oauth2/token")).andRespond(failure);
+
+                assertThatThrownBy(() -> api.getToken(ACCOUNT_ID, CLIENT_ID, CLIENT_SECRET))
+                        .isInstanceOf(TossApiException.class);
+                server.verify();
+            }
+        }
+
+        @Test
+        @DisplayName("발급 429는 호출 한도 초과(BrokerRateLimitException)")
+        void getToken_tooManyRequests_isRateLimit() {
+            server.expect(requestTo(BASE_URL + "/oauth2/token")).andRespond(withStatus(HttpStatus.TOO_MANY_REQUESTS));
+
+            assertThatThrownBy(() -> api.getToken(ACCOUNT_ID, CLIENT_ID, CLIENT_SECRET))
+                    .isInstanceOf(BrokerRateLimitException.class);
             server.verify();
         }
     }
@@ -321,13 +355,29 @@ class TossAuthApiTest {
         }
 
         @Test
-        @DisplayName("계좌 조회 REST 오류 시 BrokerCredentialException throw")
+        @DisplayName("계좌 조회가 권한 거절(403)이면 BrokerCredentialException throw")
         void verifyAccount_accountsFetchFails_throwsInvalidBrokerKeyException() {
             expectOAuthToken("temp-token", 86400L);
             expectAccountsListForbidden();
 
             assertThatThrownBy(() -> api.verifyAccount(CLIENT_ID, CLIENT_SECRET, null))
                     .isInstanceOf(BrokerCredentialException.class);
+            server.verify();
+        }
+
+        @Test
+        @DisplayName("계좌 조회 5xx는 일시 실패, 429는 호출 한도 초과 — 키 오류로 안내하지 않는다")
+        void verifyAccount_transientFailure_isNotCredentialError() {
+            expectOAuthToken("temp-token", 86400L);
+            server.expect(requestTo(BASE_URL + "/api/v1/accounts")).andRespond(withStatus(HttpStatus.BAD_GATEWAY));
+            assertThatThrownBy(() -> api.verifyAccount(CLIENT_ID, CLIENT_SECRET, null))
+                    .isInstanceOf(TossApiException.class);
+
+            server.reset();
+            expectOAuthToken("temp-token", 86400L);
+            server.expect(requestTo(BASE_URL + "/api/v1/accounts")).andRespond(withStatus(HttpStatus.TOO_MANY_REQUESTS));
+            assertThatThrownBy(() -> api.verifyAccount(CLIENT_ID, CLIENT_SECRET, null))
+                    .isInstanceOf(BrokerRateLimitException.class);
             server.verify();
         }
     }

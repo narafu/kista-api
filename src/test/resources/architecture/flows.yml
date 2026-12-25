@@ -678,7 +678,7 @@ flows:
           메리츠는 토큰 발급과 외화잔고 조회로, Toss는 계좌 조회로, MOCK은 아무것도 호출하지 않고 통과시킨다.
         code: [AccountController#testConnection, AccountService#test, BrokerConnectionTesters#of, TossAuthApi#verifyCredentials, MeritzAuthApi#verifyCredentials]
         fail: >-
-          자격증명이 틀리면 422(BROKER_CREDENTIAL_INVALID)로 화면의 연결 테스트가 실패 표시된다. 토큰 발급 횟수 제한에 걸리면 429.
+          자격증명이 틀리면 422(BROKER_CREDENTIAL_INVALID)로 화면의 연결 테스트가 실패 표시된다. 토큰 발급 횟수 제한에 걸리면 429. 증권사 일시 장애면 503(BROKER_UNAVAILABLE).
           증권사 신규 등록이 꺼져 있으면 400. 권한 부족은 422(BROKER_PERMISSION_DENIED).
 
       - id: register
@@ -1669,7 +1669,7 @@ lifecycles:
       - {to: FILLED, title: 관리자 수동 체결 보정, desc: 증권사 밖에서 체결된 거래를 바로 FILLED로 기록한다., code: [ManualTradeCorrectionService#correctManualFills, Order#filledManual], tag: 관리자, flow: admin-orders/correction}
       - {from: PLANNED, to: SUBMITTING, title: 접수 직전 선점, desc: "행을 잠그고 PLANNED일 때만 바꾼 뒤 증권사에 보낸다. 그 사이 취소·삭제·재캡됐으면 보내지 않는다.", code: [OrderSubmitter#submit, TradingOrderExecutor#placeOrders, TradingOrderExecutor#placeAtOpenOrders], flow: close-batch/place}
       - {from: SUBMITTING, to: PLACED, title: 증권사 접수, desc: "SUBMITTING일 때만 기록한다. 기록이 실패하면 SUBMITTING으로 남아 자동 재접수되지 않는다(관리자 알림·런북 정정).", code: [OrderSubmitter#submit], flow: close-batch/place}
-      - {from: SUBMITTING, to: PLACED, title: Toss 잔류 대사, desc: "다음 접수 경로 진입 시 선점 후 2~9분 지난 Toss 주문만 같은 멱등키(clientOrderId)로 재요청해 원 주문번호를 회수한다. 창 밖은 관리자 알림 후 런북 정정.", code: [OrderSubmissionReconciler#reconcile], flow: close-batch/place}
+      - {from: SUBMITTING, to: PLACED, title: Toss 잔류 대사, desc: "다음 접수 경로 진입 시 선점 후 2~9분 지난 Toss 주문만 같은 멱등키(clientOrderId)로 재요청해 원 주문번호를 회수한다. 증권사가 주문 내용을 거부한 응답만 FAILED로 확정하고 토큰·한도 실패는 그대로 둔다. 창 밖은 관리자 알림 후 런북 정정.", code: [OrderSubmissionReconciler#reconcile], flow: close-batch/place}
       - {from: SUBMITTING, to: FAILED, title: 접수 확정 거절, desc: "송신 전 실패나 증권사 응답 거부만 FAILED. 연결 끊김·타임아웃·게이트웨이 5xx는 결과 불명으로 SUBMITTING 유지.", code: [OrderSubmitter#submit], flow: close-batch/place}
       - {from: PLANNED, to: CANCELLED, title: BUY cap 재보정, desc: 접수 직전 가격 cap이 바뀐 BUY는 취소하고 보정 주문을 새 PLANNED로 저장한다., code: [BuyOrderPriceCapper#capIfNeeded], flow: close-batch/place}
       - {from: PLANNED, to: CANCELLED, title: 사용자·관리자 취소, code: [OrderCancelService#cancelOrder], flow: manual-run/cancel-one}

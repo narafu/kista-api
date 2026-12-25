@@ -29,6 +29,7 @@
 - 401 복구 `TossTokenCache.recover(clientId, rejectedToken, issuer, forceReissue)` — 락 안에서 판정한다. ① 캐시 토큰이 거절된 토큰과 다르면(다른 스레드·연결 테스트가 이미 넣음) 그 토큰을 `freshlyIssued=false`로 준다 — `TossHttpClient`가 백오프를 생략한다. ② 같은 토큰이고 발급 2초 안이며 `forceReissue=false`면 전파 지연으로 보고 같은 토큰을 `freshlyIssued=true`로 준다(백오프 뒤 재시도). ③ 그 밖(캐시 없음·만료·보호 구간 지남·`forceReissue`)은 실제 재발급(`freshlyIssued=true`).
 - **`forceReissue` 에스컬레이션**: `TossHttpClient`는 **같은 rejectedToken이 연속으로 다시 거절되면**(직전 보호 구간 대기가 전파 지연을 해소하지 못했다는 뜻) 이 플래그를 세운다 — 진짜 불량 토큰이 보호 구간(2초) 내내 재시도만 소진하고 확정 실패하던 문제를 막는다.
 - `TossHttpClient`는 **매 401마다** 캐시에 복구를 재조회한다(백오프 300ms→600ms→900ms, 누적 1800ms, 최대 3회 재시도) — 갓 재발급된 토큰이 Toss 리소스 서버에 즉시 반영되지 않아 재시도 직후에도 401이 나는 경우에 대응. 헤더 빌더 내부에서 토큰을 재조회하지 말고, `executeWithRetry`가 고정한 시도별 토큰을 사용해야 한다. 정상 리소스 API 호출은 직렬화하지 않는다(락은 발급·복구 판정만 감싼다).
+- 토큰 발급·계좌 조회 실패 분류(`TossAuthApi`): 400·401·403만 `BrokerCredentialException`(422), 429는 `BrokerRateLimitException`, 5xx·통신 실패·토큰 없는 응답은 `TossApiException`(503). 자격증명 오류는 전략·계좌 삭제를 막지 않으므로 일시 장애를 섞지 않는다.
 - 계좌 API(`get`/`post` — 주문 등)는 429를 재시도하지 않고 `executeWithBackoffRetry`가 `BrokerRateLimitException`(429, 확정 거절)으로 변환한다.
 
 ### 날짜 처리
