@@ -324,7 +324,7 @@ public class TradingService {
         List<TradingParallelRunner.Task<Void>> tasks = byClose.get(true).stream()
                 .map(ps -> new TradingParallelRunner.Task<Void>(
                         ps.state().ctx().account().id(),
-                        () -> batchGuard.runSafely("체결 리포트", ps.state().ctx(), notifyUser, () -> {
+                        () -> batchGuard.runSafely("체결 리포트", ps.state().ctx(), notifyUser, () -> reportFailureMessage(today, ps.state().ctx()), () -> {
                             // 계획 시점 잔고는 메모리에 오래 남아 그 사이 append된 스냅샷(투자금 추가·수동 보정)을 덮어쓰므로 최신 행으로 재조회
                             // ponytail: 재조회~스냅샷 저장 사이에 브로커 호출(미체결 취소·체결 조회)로 수 초 창이 있다. 투자금 추가·인출(CapitalLedgerService)과 수동 체결 보정(ManualTradeCorrectionService)도 같은 창(postClose~리포트 마커)에 거절한다.
                             AccountBalance reportBalance = cyclePositionStore.findLatestOne(ps.state().ctx().currentCycle().id())
@@ -337,6 +337,16 @@ public class TradingService {
                 .toList();
         parallelRunner.runAll(tasks);
         return deferred;
+    }
+
+    // 원장 저장(리포트 마커 커밋) 뒤의 실패면 결산은 끝났다고 알린다 — 마커를 읽지 못하면 단정하지 않고 기본 문구를 쓴다
+    private String reportFailureMessage(LocalDate today, BatchContext ctx) {
+        try {
+            if (batchRunStore.isReported(today, ctx.strategy().id())) return "결산은 끝났지만 후속 처리에서 오류가 발생했습니다. 관리자가 확인 중입니다.";
+        } catch (RuntimeException e) {
+            log.warn("[strategyId={}] 리포트 마커 조회 실패: {}", ctx.strategy().id(), e.getMessage());
+        }
+        return TradingBatchGuard.stageFailureMessage("체결 리포트");
     }
 
     // OPEN_PLACE — 개장 시각(예약 발화·재개·수동 실행)에 호출된다. 기다리지 않고 바로 계획·접수한다(06 T3: 22:00 발화 후 개장까지 자던 대기를 예약으로 옮김)

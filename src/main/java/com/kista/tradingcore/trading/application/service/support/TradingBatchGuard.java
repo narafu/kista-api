@@ -9,6 +9,7 @@ import com.kista.tradingcore.trading.application.event.TradingProblemEvent;
 import com.kista.tradingcore.trading.domain.model.BatchContext;
 
 import java.util.Optional;
+import java.util.function.Supplier;
 
 // 전략별 단계 실행 격리 가드 — 실패 시 로그+관리자/사용자 알림 후 Optional.empty() 반환 (InterruptedException은 예외적으로 재throw)
 @Component
@@ -30,13 +31,23 @@ public class TradingBatchGuard {
     // notifyUser=false: 자동 재시도·재개 실행 — 사용자에게 매시 같은 알림을 보내지 않는다(관리자 알림은 그대로). 재기동 재개처럼 재시도가 첫 실행이면 사용자는 다음 배치의 계획 제외 알림으로 안다
     // 주문에 영향이 없는 기록 실패이거나, 같은 날 뒤 단계가 같은 사유를 사용자에게 다시 알리는 경우도 관리자에게만 알린다
     public <T> Optional<T> runSafely(String phase, BatchContext ctx, boolean notifyUser, ThrowingSupplier<T> supplier) throws InterruptedException {
+        return runSafely(phase, ctx, notifyUser, () -> stageFailureMessage(phase), supplier);
+    }
+
+    // 단계 실패의 기본 사용자 문구
+    public static String stageFailureMessage(String phase) {
+        return phase + " 단계에서 오류가 발생했습니다. 관리자가 확인 중입니다.";
+    }
+
+    // userMessage: 어디까지 끝났는지에 따라 사용자 문구가 달라지는 단계용 — 실패한 뒤, 사용자에게 알릴 때만 부른다
+    public <T> Optional<T> runSafely(String phase, BatchContext ctx, boolean notifyUser, Supplier<String> userMessage, ThrowingSupplier<T> supplier) throws InterruptedException {
         try {
             return Optional.ofNullable(supplier.get());
         } catch (InterruptedException e) {
             throw e; // InterruptedException은 삼키지 않음
         } catch (Exception e) {
             log.error("[strategyId={}] {} 오류: {}", ctx.strategy().id(), phase, e.getMessage(), e);
-            notifyErrorSafely(phase, ctx, e, notifyUser);
+            notifyErrorSafely(ctx, e, notifyUser, userMessage);
             return Optional.empty();
         }
     }
@@ -57,12 +68,12 @@ public class TradingBatchGuard {
     }
 
     // 관리자에겐 원문, 사용자에겐 고정 문구 — 원문엔 증권사 응답 바디·요청 URL 등 내부 정보가 실린다
-    private void notifyErrorSafely(String phase, BatchContext ctx, Exception e, boolean notifyUser) {
+    private void notifyErrorSafely(BatchContext ctx, Exception e, boolean notifyUser, Supplier<String> userMessage) {
         try {
             eventPublisher.publishEvent(new TradingErrorEvent(e.getMessage()));
         } catch (Exception notifyEx) {
             log.warn("[strategyId={}] 관리자 오류 알림 실패: {}", ctx.strategy().id(), notifyEx.getMessage());
         }
-        if (notifyUser) notifyUser(ctx, "매매 오류 발생", phase + " 단계에서 오류가 발생했습니다. 관리자가 확인 중입니다.");
+        if (notifyUser) notifyUser(ctx, "매매 오류 발생", userMessage.get());
     }
 }
