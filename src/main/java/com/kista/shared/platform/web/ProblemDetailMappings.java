@@ -6,6 +6,8 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.ProblemDetail;
 import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.validation.FieldError;
+import org.springframework.web.HttpMediaTypeNotAcceptableException;
+import org.springframework.web.HttpMediaTypeNotSupportedException;
 import org.springframework.web.HttpRequestMethodNotSupportedException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.MissingServletRequestParameterException;
@@ -37,21 +39,24 @@ public final class ProblemDetailMappings {
     public record FieldRejection(@Nullable String field, String detail) {}
 
     // 두 프로세스에 모두 던져질 수 있는 순수 JDK/Spring 프레임워크 예외 매핑 — 도메인 전용 예외는 각 advice가 자기 테이블에 추가한다
-    public static final Map<Class<? extends Exception>, Mapping> GENERIC = Map.of(
-            SecurityException.class,                       new Mapping(HttpStatus.FORBIDDEN,   "Access Denied", ErrorCode.ACCESS_DENIED),
-            IllegalStateException.class,                   new Mapping(HttpStatus.BAD_REQUEST, "Invalid State"),
-            NoSuchElementException.class,                  new Mapping(HttpStatus.NOT_FOUND,   "Resource Not Found", null, "요청한 정보를 찾을 수 없습니다."), // 메시지에 id(UUID 등)가 실려 고정 문구 — 원문은 debug 로그
-            IllegalArgumentException.class,                new Mapping(HttpStatus.BAD_REQUEST, "Invalid Request"),
+    public static final Map<Class<? extends Exception>, Mapping> GENERIC = Map.ofEntries(
+            Map.entry(SecurityException.class,                       new Mapping(HttpStatus.FORBIDDEN,   "Access Denied", ErrorCode.ACCESS_DENIED)),
+            Map.entry(IllegalStateException.class,                   new Mapping(HttpStatus.BAD_REQUEST, "Invalid State")),
+            Map.entry(NoSuchElementException.class,                  new Mapping(HttpStatus.NOT_FOUND,   "Resource Not Found", null, "요청한 정보를 찾을 수 없습니다.")), // 메시지에 id(UUID 등)가 실려 고정 문구 — 원문은 debug 로그
+            Map.entry(IllegalArgumentException.class,                new Mapping(HttpStatus.BAD_REQUEST, "Invalid Request")),
             // 아래 프레임워크 예외는 원본 메시지가 영어 내부 정보(타입명·파서 오류)라 고정 한국어 detail로 교체 — 원문은 debug 로그
-            MissingServletRequestParameterException.class, new Mapping(HttpStatus.BAD_REQUEST, "Bad Request", null, "필수 요청 값이 누락되었습니다."),
-            MethodArgumentTypeMismatchException.class,     new Mapping(HttpStatus.BAD_REQUEST, "Bad Request", null, TYPE_MISMATCH_DETAIL),
-            DateTimeParseException.class,                  new Mapping(HttpStatus.BAD_REQUEST, "Invalid Date Format", null, "날짜 형식이 올바르지 않습니다."),
+            Map.entry(MissingServletRequestParameterException.class, new Mapping(HttpStatus.BAD_REQUEST, "Bad Request", null, "필수 요청 값이 누락되었습니다.")),
+            Map.entry(MethodArgumentTypeMismatchException.class,     new Mapping(HttpStatus.BAD_REQUEST, "Bad Request", null, TYPE_MISMATCH_DETAIL)),
+            Map.entry(DateTimeParseException.class,                  new Mapping(HttpStatus.BAD_REQUEST, "Invalid Date Format", null, "날짜 형식이 올바르지 않습니다.")),
             // 요청 바디 파싱 실패(잘못된 JSON, enum에 없는 값 등) — 매핑 누락 시 catch-all이 500으로 처리해 클라이언트 오류가 서버 오류로 잘못 보고됨
-            HttpMessageNotReadableException.class,         new Mapping(HttpStatus.BAD_REQUEST, "Malformed Request", null, "요청 형식이 올바르지 않습니다."),
+            Map.entry(HttpMessageNotReadableException.class,         new Mapping(HttpStatus.BAD_REQUEST, "Malformed Request", null, "요청 형식이 올바르지 않습니다.")),
             // 존재하지 않는 정적 리소스·경로(취약점 스캐너의 /actuator/** probe 등) — 매핑 없으면 catch-all이 500 + 오류 로그로 처리해 오염
-            NoResourceFoundException.class,                new Mapping(HttpStatus.NOT_FOUND,   "Not Found", null, "요청한 경로를 찾을 수 없습니다."),
+            Map.entry(NoResourceFoundException.class,                new Mapping(HttpStatus.NOT_FOUND,   "Not Found", null, "요청한 경로를 찾을 수 없습니다.")),
             // 경로는 있으나 HTTP 메서드 미지원(PUT 전용 경로에 GET 등) — 매핑 없으면 catch-all이 500 + 오류 로그로 처리
-            HttpRequestMethodNotSupportedException.class,  new Mapping(HttpStatus.METHOD_NOT_ALLOWED, "Method Not Allowed", null, "지원하지 않는 요청 방식입니다.")
+            Map.entry(HttpRequestMethodNotSupportedException.class,  new Mapping(HttpStatus.METHOD_NOT_ALLOWED, "Method Not Allowed", null, "지원하지 않는 요청 방식입니다.")),
+            // 받을 수 없는 Content-Type·Accept — 클라이언트 오류라 500이 아니다
+            Map.entry(HttpMediaTypeNotSupportedException.class,      new Mapping(HttpStatus.UNSUPPORTED_MEDIA_TYPE, "Unsupported Media Type", null, "지원하지 않는 요청 본문 형식입니다.")),
+            Map.entry(HttpMediaTypeNotAcceptableException.class,     new Mapping(HttpStatus.NOT_ACCEPTABLE, "Not Acceptable", null, "지원하지 않는 응답 형식입니다."))
     );
 
     private ProblemDetailMappings() {}

@@ -52,6 +52,8 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.http.converter.HttpMessageNotReadableException;
+import org.springframework.web.HttpMediaTypeNotAcceptableException;
+import org.springframework.web.HttpMediaTypeNotSupportedException;
 import org.springframework.web.HttpRequestMethodNotSupportedException;
 import org.springframework.web.bind.MissingServletRequestParameterException;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
@@ -177,7 +179,9 @@ class ExceptionResponseTableTest {
             MethodArgumentTypeMismatchException.class,
             HttpMessageNotReadableException.class,
             NoResourceFoundException.class,
-            HttpRequestMethodNotSupportedException.class);
+            HttpRequestMethodNotSupportedException.class,
+            HttpMediaTypeNotSupportedException.class,
+            HttpMediaTypeNotAcceptableException.class);
 
     // 매핑을 새로 기여하고 표에 행을 안 넣으면 여기서 깨진다 — 슬라이스 테스트가 아니라 이 표가 4xx 매핑을 잡는다
     @Test
@@ -250,13 +254,17 @@ class ExceptionResponseTableTest {
 
     @Test
     void framework_request_errors_map_without_report() throws Exception {
-        // 바디 파싱 실패 / 필수 파라미터 누락 / 타입 불일치 / 없는 경로 / 미지원 메서드
+        // 바디 파싱 실패 / 필수 파라미터 누락 / 타입 불일치 / 없는 경로 / 미지원 메서드 / 미지원 본문·응답 형식
         expectProblem(mockMvc.perform(post("/test/validate").contentType(MediaType.APPLICATION_JSON).content("{")),
                 400, "Malformed Request", null, "요청 형식이 올바르지 않습니다.");
         expectProblem(mockMvc.perform(get("/test/param")), 400, "Bad Request", null, "필수 요청 값이 누락되었습니다.");
         expectProblem(mockMvc.perform(get("/test/param").param("n", "abc")), 400, "Bad Request", null, "요청 값의 형식이 올바르지 않습니다.");
         expectProblem(mockMvc.perform(get("/no-such-path")), 404, "Not Found", null, "요청한 경로를 찾을 수 없습니다.");
         expectProblem(mockMvc.perform(post("/test/param")), 405, "Method Not Allowed", null, "지원하지 않는 요청 방식입니다.");
+        expectProblem(mockMvc.perform(post("/test/validate").contentType(MediaType.TEXT_PLAIN).content("x")),
+                415, "Unsupported Media Type", null, "지원하지 않는 요청 본문 형식입니다.");
+        expectProblem(mockMvc.perform(get("/test/param").param("n", "1").accept(MediaType.IMAGE_PNG)),
+                406, "Not Acceptable", null, "지원하지 않는 응답 형식입니다.");
         assertThat(events.stream(AppErrorRaisedEvent.class).count()).isZero();
     }
 
