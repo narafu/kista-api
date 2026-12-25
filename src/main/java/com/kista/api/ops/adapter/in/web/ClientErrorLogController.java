@@ -1,5 +1,6 @@
 package com.kista.api.ops.adapter.in.web;
 
+import com.kista.api.notify.application.port.output.NotifyPort;
 import com.kista.api.ops.adapter.in.web.dto.ClientErrorLogRequest;
 import com.kista.api.ops.application.port.output.AppErrorLogPort;
 import io.swagger.v3.oas.annotations.Operation;
@@ -21,10 +22,12 @@ import java.time.Clock;
 public class ClientErrorLogController {
 
     private final AppErrorLogPort appErrorLogPort; // 오류 로그 저장 포트
+    private final NotifyPort notifyPort;           // 하루 한도 도달 관리자 알림
     private final ClientErrorLogLimiter limiter;   // 저장 건수 한도
 
-    public ClientErrorLogController(AppErrorLogPort appErrorLogPort, Clock clock) {
+    public ClientErrorLogController(AppErrorLogPort appErrorLogPort, NotifyPort notifyPort, Clock clock) {
         this.appErrorLogPort = appErrorLogPort;
+        this.notifyPort = notifyPort;
         this.limiter = new ClientErrorLogLimiter(clock);
     }
 
@@ -35,7 +38,13 @@ public class ClientErrorLogController {
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void log(@Valid @RequestBody ClientErrorLogRequest body) {
         // 한도를 넘은 리포트는 저장하지 않고 204로 끝낸다 — 리포트 실패를 화면에 알리지 않는다
-        if (!limiter.tryAcquire()) return;
+        ClientErrorLogLimiter.Decision decision = limiter.tryAcquire();
+        // 발송은 한도 판정 잠금 밖에서 한다 — 텔레그램 응답이 늦어도 다른 리포트를 막지 않는다
+        if (decision == ClientErrorLogLimiter.Decision.DROP_AND_ALERT) {
+            notifyPort.notifyError(new IllegalStateException(
+                    "화면 오류 리포트가 하루 저장 한도에 도달했습니다. 오늘 자정(KST)까지 새 리포트를 저장하지 않습니다."));
+        }
+        if (decision != ClientErrorLogLimiter.Decision.SAVE) return;
         // 저장 실패 격리는 AppErrorLogPort.save() 계약(구현체 책임)으로 이동 — 여기서 별도 try/catch 불필요
         appErrorLogPort.save(body.errorType(), body.message(), body.stackTrace(), body.context());
     }

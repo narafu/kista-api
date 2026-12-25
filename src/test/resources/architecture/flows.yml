@@ -1473,16 +1473,16 @@ flows:
         title: 매매 엔진에서 오류 발생
         desc: >-
           매매 엔진의 매매 관리자 알림도 같은 오류 보고 이벤트를 만든다. 한 애플리케이션이라 ops AppErrorRaisedListener가 바로 받아 저장한다.
-          매매 배치 실패 알림은 관리자 텔레그램으로 나간다.
-        code: [TradingNotifyAdapter#notifyError, TradingAlertNotifier#onTradingError, AppErrorRaisedListener#on]
+          배치 전체가 실패하면 스케줄러 실패 이벤트를 notify의 SchedulerNotifier가 받아 관리자 텔레그램으로 알리고 같은 오류 보고 이벤트를 만든다.
+        code: [TradingNotifyAdapter#notifyError, TradingAlertNotifier#onTradingError, SchedulerNotifier#onSchedulerLifecycle, TelegramAdapter#notifyError, AppErrorRaisedListener#on]
         state: "app_error_logs → 행 추가"
         fail: 저장 실패는 삼키고 경고 로그만 남겨 원래 알림을 막지 않는다.
 
       - id: client
         lane: ui
-        to: [web]
+        to: [web, telegram]
         title: 브라우저 오류 리포트
-        desc: 로그인 전 화면까지 포함한 kista-ui 오류 바운더리가 /api/client-errors로 오류를 보낸다. 인증 없이 받으며 저장이 실패해도 204로 응답한다. 저장은 앱이 분당 60건·하루 2,000건으로 묶고 넘친 리포트는 버린다.
+        desc: 로그인 전 화면까지 포함한 kista-ui 오류 바운더리가 /api/client-errors로 오류를 보낸다. 인증 없이 받으며 저장이 실패해도 204로 응답한다. 저장은 앱이 분당 60건·하루 2,000건으로 묶고 넘친 리포트는 버린다. 하루 한도로 처음 버릴 때 관리자 텔레그램으로 한 번 알린다.
         code: [ClientErrorLogController#log]
         cond: 브라우저에서 미처리 오류가 났을 때
 

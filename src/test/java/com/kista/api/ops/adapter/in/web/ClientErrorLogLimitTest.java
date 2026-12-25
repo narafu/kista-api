@@ -1,5 +1,6 @@
 package com.kista.api.ops.adapter.in.web;
 
+import com.kista.api.notify.application.port.output.NotifyPort;
 import com.kista.api.ops.adapter.in.web.dto.ClientErrorLogRequest;
 import com.kista.api.ops.application.port.output.AppErrorLogPort;
 import com.kista.shared.platform.time.TimeZones;
@@ -31,6 +32,7 @@ import static org.mockito.Mockito.when;
 class ClientErrorLogLimitTest {
 
     @Mock AppErrorLogPort appErrorLogPort;
+    @Mock NotifyPort notifyPort;
 
     private Instant now = Instant.parse("2026-01-05T15:00:00Z"); // KST 01-06 00:00
 
@@ -44,6 +46,8 @@ class ClientErrorLogLimitTest {
         verify(appErrorLogPort, never()).save(eq("over"), any(), any(), any());
         // 넘친 사실은 분당 한 번만 남긴다
         assertThat(output.getOut().split("저장 한도를 넘어", -1)).hasSize(2);
+        // 분당 한도는 곧 풀리므로 관리자에게 알리지 않는다
+        verify(notifyPort, never()).notifyError(any());
 
         now = now.plus(Duration.ofMinutes(1));
         report(controller, 1, "next");
@@ -65,11 +69,38 @@ class ClientErrorLogLimitTest {
         verify(appErrorLogPort).save(eq("day2"), any(), any(), any());
     }
 
+    @Test
+    void 하루_한도로_처음_버릴_때만_관리자에게_알리고_다음_날_다시_알린다() {
+        ClientErrorLogController controller = controller();
+
+        fillDay(controller);
+        verify(notifyPort, never()).notifyError(any()); // 2,000건째까지는 모두 저장됐다
+
+        report(controller, 1, "over");
+        now = now.plus(Duration.ofMinutes(1));
+        report(controller, 5, "over");
+        verify(notifyPort, times(1)).notifyError(any());
+
+        now = Instant.parse("2026-01-06T15:00:00Z"); // KST 01-07 00:00
+        fillDay(controller);
+        report(controller, 1, "over");
+        verify(notifyPort, times(2)).notifyError(any());
+    }
+
+    // 하루 한도 2,000건을 정확히 채운다 — 33분 × 60건 + 20건
+    private void fillDay(ClientErrorLogController controller) {
+        for (int minute = 0; minute < 33; minute++) {
+            report(controller, 60, "fill");
+            now = now.plus(Duration.ofMinutes(1));
+        }
+        report(controller, 20, "fill");
+    }
+
     private ClientErrorLogController controller() {
         Clock clock = mock(Clock.class);
         when(clock.instant()).thenAnswer(_ -> now);
         when(clock.getZone()).thenReturn(TimeZones.KST);
-        return new ClientErrorLogController(appErrorLogPort, clock);
+        return new ClientErrorLogController(appErrorLogPort, notifyPort, clock);
     }
 
     private static void report(ClientErrorLogController controller, int times, String errorType) {

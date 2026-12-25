@@ -5,6 +5,7 @@
         "account :: api",
         "benchmark :: api",
         "broker :: api",
+        "notify :: api", // 화면 오류 리포트 한도 도달 관리자 알림
         "privacy :: api",
         "trading :: api",
         "user :: api",
