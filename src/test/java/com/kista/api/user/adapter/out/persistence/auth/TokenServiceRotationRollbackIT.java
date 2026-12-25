@@ -15,13 +15,16 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.BDDMockito.given;
+import static org.mockito.BDDMockito.willThrow;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.annotation.Import;
+import org.springframework.dao.QueryTimeoutException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.context.transaction.TestTransaction;
@@ -156,6 +159,64 @@ class TokenServiceRotationRollbackIT extends DataJpaTestBase {
 
         assertThat(tokenService.refresh(t0, "ua").newRawRefreshToken()).isEqualTo(s2);
         assertThat(rowCount()).isEqualTo(3);
+    }
+
+    @Test
+    @DisplayName("Redis 장애 중 재사용 탐지 → AT 무효화는 못 해도 전체 RT 폐기는 커밋된다")
+    void reuseDetection_blacklistDown_commitsRevocation() {
+        seedUser();
+        String rawToken = "reuseRedisDownIT";
+        seedRt(rawToken, Instant.now(clock).minus(Duration.ofSeconds(120)));
+        seedRt(successorOf(rawToken), Instant.now(clock).minus(Duration.ofSeconds(60)));
+        commitSeed();
+        willThrow(new QueryTimeoutException("redis")).given(blacklistPort).markClaimsChanged(any(), any());
+
+        assertThatThrownBy(() -> tokenService.refresh(rawToken, "ua")).isInstanceOf(InvalidRefreshTokenException.class);
+
+        assertThat(rowCount()).isZero();
+    }
+
+    @Test
+    @DisplayName("Redis 장애 중 로그아웃 → RT 삭제는 커밋된다")
+    void logout_blacklistDown_commitsRtDeletion() {
+        seedUser();
+        seedRt("logoutTokenIT", null);
+        commitSeed();
+        willThrow(new QueryTimeoutException("redis")).given(blacklistPort).addJti(any(), any());
+
+        tokenService.logout("logoutTokenIT", "jti", Instant.now(clock).plusSeconds(3600), null);
+
+        assertThat(rowCount()).isZero();
+    }
+
+    @Test
+    @DisplayName("같은 RT로 갱신과 로그아웃이 겹쳐도 살아남는 RT가 없다")
+    void concurrentRefreshAndLogout_leavesNoToken() throws Exception {
+        seedUser();
+        given(userPort.findByIdOrThrow(userId)).willReturn(DomainFixtures.activeUser(userId, NotificationChannel.FCM));
+        seedRt("racingTokenIT", null);
+        commitSeed();
+
+        CountDownLatch start = new CountDownLatch(1);
+        ExecutorService pool = Executors.newFixedThreadPool(2);
+        try {
+            Future<?> refresh = pool.submit(() -> {
+                start.await();
+                try {
+                    tokenService.refresh("racingTokenIT", "ua");
+                } catch (InvalidRefreshTokenException _) {
+                    // 로그아웃이 먼저 끝난 순서 — 거절이 정상
+                }
+                return null;
+            });
+            Future<?> logout = pool.submit(() -> { start.await(); tokenService.logout("racingTokenIT", null, null, null); return null; });
+            start.countDown();
+            refresh.get(10, TimeUnit.SECONDS);
+            logout.get(10, TimeUnit.SECONDS);
+        } finally {
+            pool.shutdownNow();
+        }
+        assertThat(rowCount()).isZero();
     }
 
     private void seedUser() {

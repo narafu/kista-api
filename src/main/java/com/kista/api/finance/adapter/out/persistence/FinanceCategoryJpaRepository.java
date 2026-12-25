@@ -17,7 +17,7 @@ interface FinanceCategoryJpaRepository extends JpaRepository<FinanceCategoryEnti
     // 3-way 매칭: 시스템 전역(user_id IS NULL AND group_id IS NULL) ∪ 내 개인(user_id = :userId AND group_id IS NULL)
     // ∪ 내 그룹(group_id = :currentGroupId). "(group_id IS NULL OR group_id = :groupId)" 형태는 새 모델에서
     // 전 사용자의 개인 카테고리(group_id NULL)를 전원에게 노출시키는 데이터 유출 버그라 반드시 이 3-way로 유지한다.
-    // type은 nullable 파라미터라 네이티브 쿼리(package-info) — enum 바인딩 모호성을 피하려 String으로 받아 어댑터가 type.name()을 넘긴다.
+    // type은 nullable 파라미터라 네이티브 쿼리(package-info) — enum 바인딩 모호성을 피하려 String으로 받아 FinanceCategoryStore가 type.name()을 넘긴다.
     @Query(nativeQuery = true, value = "SELECT * FROM finance.finance_categories WHERE deleted_at IS NULL AND (" +
             "(user_id IS NULL AND group_id IS NULL) " +
             "OR (user_id = :userId AND group_id IS NULL) " +
@@ -35,6 +35,14 @@ interface FinanceCategoryJpaRepository extends JpaRepository<FinanceCategoryEnti
             "SELECT c.* FROM finance.finance_categories c INNER JOIN descendants d ON c.parent_id = d.id WHERE c.deleted_at IS NULL" +
             ") SELECT * FROM descendants")
     List<FinanceCategoryEntity> findActiveDescendants(@Param("id") UUID id);
+
+    // 자신과 하위 세대 id — 삭제된 행도 따라 내려간다(지운 카테고리의 기록도 상위 필터에 들게)
+    @Query(nativeQuery = true, value = "WITH RECURSIVE subtree AS (" +
+            "SELECT id FROM finance.finance_categories WHERE id = :id " +
+            "UNION ALL " +
+            "SELECT c.id FROM finance.finance_categories c INNER JOIN subtree s ON c.parent_id = s.id" +
+            ") SELECT id FROM subtree")
+    List<UUID> findSubtreeIds(@Param("id") UUID id);
 
     // 옮길 행(ids)이 대상 장부에서 같은 부모·같은 이름의 활성 행과 겹치는 이름들 — 유니크 인덱스
     // uq_finance_categories_group_parent_name·..._personal_parent_name과 같은 키. groupId NULL이면 각 행 입력자의 개인 장부

@@ -39,11 +39,11 @@ Caddy 라우팅 스니펫(`deploy/server/caddy/kista-api.caddy`)은 이 디렉�
 
 설계: `kista-infra/docs/design.md`
 
-1. `plan` 잡 — 기준점은 kista-infra `state/kista-api.yml`(마지막 서버 적용 성공 상태). role별 `state SHA..이 커밋` diff를 `detect-deploy-scope.sh`로 분류해 바뀐 role만 이 커밋 SHA로, `deploy/server/**`·`deploy/hooks/**`가 바뀌면 `config`도 이 커밋으로(이미지 재빌드 없이 compose·Caddy만 재적용). state보다 옛 커밋(옛 run Re-run)이면 아무것도 하지 않는다. 수동 실행은 config·전 role을 이 커밋으로
-2. `deploy-checks` — 배포 판정 스크립트·hook shellcheck·bats(`compose-invariants.bats` 포함) + Flyway 마이그레이션 검사
+1. `plan` 잡 — 기준점은 kista-infra `state/kista-api.yml`(마지막 서버 적용 성공 상태). role별 `state SHA..이 커밋` diff를 `detect-deploy-scope.sh`로 분류해 바뀐 role만 이 커밋 SHA로, `deploy/server/`의 compose·`roles`·`bluegreen`·`trading-windows`·`caddy/`가 바뀌면 `config`도 이 커밋으로(이미지 재빌드 없이 compose·Caddy만 재적용). state보다 옛 커밋(옛 run Re-run)이면 아무것도 하지 않는다. 수동 실행은 config·전 role을 이 커밋으로
+2. `deploy-checks` — 배포 판정 스크립트 shellcheck·bats(`compose-invariants.bats` 포함) + Flyway 마이그레이션 검사
 3. `verify`(전체 테스트 + `integration`, ArchUnit·`CaddyRoutingTest` 포함)와 이미지 빌드(role 변경 시만, kista-web·kista-worker 공용 단일 이미지, SHA 태그)가 병렬
 4. `deploy` — kista-infra `reconcile.yml`에 `workflow_dispatch`(ref main, inputs)로 `{app, config, roles(전 role SHA), sha(이 커밋), force=false}`를 보내고 끝난다(대기 없음). 서버 적용·헬스 게이트 결과는 kista-infra `reconcile.yml`이 이 커밋의 commit status `deploy/production`(pending → success/failure, `target_url`은 infra run)으로 되돌려 쓴다 — 워크플로 run의 초록불은 "요청 전송 완료"이고 배포 완료는 커밋 status로 본다
-5. kista-infra `Reconcile App` — SHA·이미지 검증 → state와 신선도 병합 → config SHA로 bundle 구성 → `deploy/hooks/pre-apply.sh`(EPR 고아 검사 — kista-worker 이미지가 바뀔 때, `docs/agents/docker-infra.md` "배포 직전 EPR 정리 런북") → 서버 `reconcile.sh`:
+5. kista-infra `Reconcile App` — SHA·이미지 검증 → state와 신선도 병합 → config SHA로 bundle 구성 → 배포 전 검사(kista-infra `.github/scripts/pre-apply.sh` — EPR 고아 검사 — kista-worker 이미지가 바뀔 때, `docs/agents/docker-infra.md` "배포 직전 EPR 정리 런북") → 서버 `reconcile.sh`:
    - `deploy/server/roles` 순서(kista-worker → kista-web)로 `docker compose up -d --no-deps <role>` — compose config-hash가 같으면 재생성하지 않는다
    - `deploy/server/bluegreen`에 있는 role(kista-web뿐)은 stop-first가 아니라 blue/green으로 바꾼다: 스케일 1→2로 새 컨테이너를 띄워 헬스 게이트를 통과시키고, 옛 컨테이너는 모든 role·Caddy 통과 뒤에 제거한다. kista-worker는 겹쳐 뜨면 이중 실행이라 stop-first다
    - 컨테이너가 바뀐 role만 헬스 게이트: Docker 헬스 healthy(compose healthcheck가 `/actuator/health/readiness` — readinessState·db·redis UP), 10초 간격 최대 5분. Caddy `health_uri`는 liveness
@@ -81,7 +81,6 @@ Caddy 라우팅 스니펫(`deploy/server/caddy/kista-api.caddy`)은 이 디렉�
 
 ## fida
 
-fida는 이 인스턴스(A: kista-api/kista-ui/kista-infra)와 **별도의 OCI 인스턴스(B)**에서 독립 운영된다 — 같은 서버에
-병행 배포되지 않으며, `kista-infra`의 Caddy·네트워크·시크릿 어느 것도 fida를 대상으로 하지 않는다. 따라서 fida 배포
-절차는 이 레포·kista-infra 레포 양쪽 모두 범위 밖이다. fida→kista-api `/api/internal/**` 호출은 공인 도메인을
-경유하므로(무변경) 이 전환과 무관하게 그대로 동작한다.
+fida는 같은 운영 호스트에서 kista-infra가 함께 배포하고(번들·시크릿은 fida·kista-infra 레포 소유) `shared_net`에만 붙는다.
+fida→kista-api 호출(`POST /api/internal/fida-orders`)은 Caddy 내부 리스너 `http://caddy:8080`(fida의 `KISTA_URL`)을 거쳐
+kista-worker로 간다. 공인 도메인의 `/api/internal/*`는 Caddy가 404로 끊으므로 `KISTA_URL`을 공인 도메인으로 바꾸면 주문 수신이 멈춘다.

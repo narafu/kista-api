@@ -41,5 +41,9 @@ internal:
   api:
     token: test-internal-token # InternalApiProperties @NotBlank 충족용 — 내부 API 테스트는 @TestPropertySource로 자기 토큰을 덮어쓴다
 
+alpaca: # AlpacaProperties @NotBlank 충족용 — 테스트는 Alpaca를 실제로 부르지 않는다
+  api-key: test-alpaca-key
+  api-secret: test-alpaca-secret
+
 toss:
   base-url: https://openapi.tossinvest.com

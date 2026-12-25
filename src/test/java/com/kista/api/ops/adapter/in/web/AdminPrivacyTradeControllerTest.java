@@ -18,9 +18,12 @@ import com.kista.shared.platform.security.TokenBlacklistPort;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.parallel.Execution;
 import org.junit.jupiter.api.parallel.ExecutionMode;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
 import org.springframework.context.annotation.Import;
+import org.springframework.http.MediaType;
 import org.springframework.security.oauth2.jwt.JwtDecoder;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
@@ -36,6 +39,7 @@ import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.authentication;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
@@ -48,7 +52,8 @@ import com.kista.api.ops.application.port.output.AppErrorLogPort;
 import com.kista.api.app.RootSecurityPolicy;
 
 @WebMvcTest(AdminPrivacyTradeController.class)
-@Import({SecurityConfig.class, RootSecurityPolicy.class, JwtAuthFilter.class, InternalTokenAuthFilter.class, FixedClockTestConfig.class})
+@Import({SecurityConfig.class, RootSecurityPolicy.class, JwtAuthFilter.class, InternalTokenAuthFilter.class, FixedClockTestConfig.class,
+        com.kista.shared.platform.PlatformJsonConfig.class}) // 전역 JSON 설정(정수 칸 소수 거절) — 운영은 PlatformAutoConfiguration이 올린다
 @Execution(ExecutionMode.SAME_THREAD)
 class AdminPrivacyTradeControllerTest {
 
@@ -183,6 +188,24 @@ class AdminPrivacyTradeControllerTest {
                 .andExpect(status().isOk());
     }
 
+    // 등록도 수정과 같은 하한(평단가·주문 가격·수량은 0보다 커야 함)을 요청 검증이 400으로 막는다
+    @ParameterizedTest
+    @CsvSource({"0, 14.25, 60, avgPrice", "27.80, 0, 60, orders[0].price", "27.80, 14.25, 0, orders[0].quantity"})
+    void createBase_0이하_값이면_400이고_필드를_알려준다(String avgPrice, String price, int quantity, String field) throws Exception {
+        String body = """
+                {"releaseDate":"2026-06-10","ticker":"SOXL","currentCycleStart":28.50,"currentCycleRealizedPnl":0,
+                 "avgPrice":%s,"holdings":120,"orders":[{"direction":"BUY","orderType":"LOC","price":%s,"quantity":%d}]}
+                """.formatted(avgPrice, price, quantity);
+
+        mockMvc.perform(post("/api/admin/privacy-trade-bases")
+                        .with(authentication(adminToken(ADMIN_UUID))).with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON).content(body))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.fieldErrors[0].field").value(field));
+
+        verifyNoInteractions(adminPrivacyTrade);
+    }
+
     // 같은 (releaseDate, ticker)에 내용이 다른 데이터가 이미 있으면 trading-core가 PrivacyTradeConflictException을 던진다 —
     // PrivacyProblemDetails 기여가 409(title Conflict)로 변환한다.
     @Test
@@ -236,5 +259,30 @@ class AdminPrivacyTradeControllerTest {
                             """))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.id").value(baseId.toString()));
+    }
+
+    // 정수 칸(보유·주문 수량)에 소수가 오면 잘라 저장하지 않고 400
+    @Test
+    void 수량에_소수가_오면_400이고_서비스를_부르지_않는다() throws Exception {
+        UUID baseId = UUID.randomUUID();
+
+        mockMvc.perform(patch("/api/admin/privacy-trade-bases/{id}", baseId)
+                        .with(authentication(adminToken(ADMIN_UUID)))
+                        .with(csrf())
+                        .contentType("application/json")
+                        .content("""
+                            {"currentCycleStart":30.00,"currentCycleRealizedPnl":5.00,"avgPrice":29.00,"holdings":100.5}
+                            """))
+                .andExpect(status().isBadRequest());
+        mockMvc.perform(patch("/api/admin/privacy-trade-bases/{baseId}/orders/{orderId}", baseId, UUID.randomUUID())
+                        .with(authentication(adminToken(ADMIN_UUID)))
+                        .with(csrf())
+                        .contentType("application/json")
+                        .content("""
+                            {"price":31.00,"quantity":2.5}
+                            """))
+                .andExpect(status().isBadRequest());
+
+        org.mockito.Mockito.verifyNoInteractions(adminPrivacyTrade);
     }
 }

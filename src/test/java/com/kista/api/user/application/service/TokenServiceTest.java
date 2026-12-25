@@ -2,8 +2,10 @@ package com.kista.api.user.application.service;
 
 import com.kista.shared.support.FixedClockTestConfig;
 import java.time.Clock;
+import com.kista.api.user.application.event.UserSessionsEndedEvent;
 import com.kista.api.user.domain.auth.InvalidRefreshTokenException;
 import com.kista.api.user.domain.auth.RefreshToken;
+import com.kista.api.user.domain.auth.TokenConstants;
 import com.kista.api.user.domain.auth.TokenRefreshResult;
 import com.kista.api.user.domain.model.User;
 import com.kista.api.user.application.port.output.BlacklistPort;
@@ -17,6 +19,8 @@ import org.mockito.ArgumentCaptor;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.dao.QueryTimeoutException;
 
 import java.time.Duration;
 import java.time.Instant;
@@ -28,6 +32,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.BDDMockito.given;
+import static org.mockito.BDDMockito.willThrow;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
@@ -42,13 +47,14 @@ class TokenServiceTest {
     @Mock RefreshTokenPort refreshTokenPort;
     @Mock BlacklistPort blacklistPort;
     @Mock UserPort userPort;
+    @Mock ApplicationEventPublisher eventPublisher;
     final Clock clock = FixedClockTestConfig.FIXED; // 고정 시각
     final RefreshTokenSuccessorDeriver deriver = new RefreshTokenSuccessorDeriver(KEY);
     TokenService tokenService;
 
     @BeforeEach
     void setUp() {
-        tokenService = new TokenService(refreshTokenPort, blacklistPort, userPort, clock, deriver);
+        tokenService = new TokenService(refreshTokenPort, blacklistPort, userPort, clock, deriver, eventPublisher);
     }
 
     private static final UUID USER_ID = UUID.randomUUID();
@@ -94,15 +100,15 @@ class TokenServiceTest {
         assertRetryReturnsSameSuccessor(Instant.now(clock).minusSeconds(30));
     }
 
-    // 재시도 허용 창 경계: 정확히 AT_TTL 경과는 같은 후계 반환
+    // 재시도 허용 창 경계: 정확히 1일 경과는 같은 후계 반환
     @Test
     void refresh_rotatedExactlyRetryWindowAgo_returnsSameSuccessor() {
         assertRetryReturnsSameSuccessor(Instant.now(clock).minus(Duration.ofDays(1)));
     }
 
-    // AT_TTL+1초 경과 → 이 기기만 거부, 저장·폐기 없음
+    // 1일+1초 경과 → 이 기기만 거부. 아무도 쓰지 않은 후계는 지워 탈취자가 이어 쓰지 못하게 하고 다른 기기는 유지
     @Test
-    void refresh_rotatedBeyondRetryWindow_rejectsWithoutRevoke() {
+    void refresh_rotatedBeyondRetryWindow_rejectsAndDeletesOnlySuccessor() {
         String rawToken = "oldRotatedToken";
         String hash = TokenService.sha256Hex(rawToken);
         String successorHash = TokenService.sha256Hex(deriver.successorOf(rawToken));
@@ -113,8 +119,10 @@ class TokenServiceTest {
 
         assertThatThrownBy(() -> tokenService.refresh(rawToken, "ua"))
                 .isInstanceOf(InvalidRefreshTokenException.class);
+        verify(refreshTokenPort).deleteByTokenHash(successorHash);
         verify(refreshTokenPort, never()).save(any());
         verify(refreshTokenPort, never()).deleteAllByUserId(any());
+        verify(blacklistPort, never()).markClaimsChanged(any(), any());
     }
 
     private void assertRetryReturnsSameSuccessor(Instant rotatedAt) {
@@ -159,6 +167,7 @@ class TokenServiceTest {
         assertThatThrownBy(() -> tokenService.refresh(t0, "ua"))
                 .isInstanceOf(InvalidRefreshTokenException.class);
         verify(refreshTokenPort).deleteAllByUserId(USER_ID);
+        verify(blacklistPort).markClaimsChanged(USER_ID, TokenConstants.REVOCATION_TTL); // 이미 발급된 AT도 함께 무효화
     }
 
     // grace 안 체인 도중 행 없음 → 이 기기만 거부, 폐기 없음
@@ -262,12 +271,50 @@ class TokenServiceTest {
 
         given(refreshTokenPort.findByTokenHash(hash)).willReturn(Optional.of(rt));
 
-        tokenService.logout(raw, jti, atExpiresAt);
+        tokenService.logout(raw, jti, atExpiresAt, null);
 
         verify(refreshTokenPort).deleteByTokenHash(hash);
         ArgumentCaptor<Duration> ttlCaptor = ArgumentCaptor.forClass(Duration.class);
         verify(blacklistPort).addJti(eq(jti), ttlCaptor.capture());
         assertThat(ttlCaptor.getValue()).isPositive(); // remaining > 0
+    }
+
+    // 갱신 응답과 엇갈려 옛 RT로 로그아웃해도 이미 만들어진 후계까지 지운다(로그아웃 뒤 세션이 살아남지 않게)
+    @Test
+    void logout_withRotatedToken_deletesWholeSuccessorChain() {
+        String t0 = "rotatedBeforeLogout";
+        String s1 = deriver.successorOf(t0);
+        String s2 = deriver.successorOf(s1);
+        stubChain(t0, Instant.now(clock).minusSeconds(30), s1, s2, true);
+
+        tokenService.logout(t0, null, null, null);
+
+        for (String raw : new String[]{t0, s1, s2}) {
+            verify(refreshTokenPort).deleteByTokenHash(TokenService.sha256Hex(raw));
+        }
+    }
+
+    // Redis 장애로 AT를 차단하지 못해도 RT 삭제는 남아야 한다 — 예외가 나가면 트랜잭션이 롤백돼 RT가 되살아난다
+    @Test
+    void logout_blacklistUnavailable_stillDeletesRt() {
+        String hash = TokenService.sha256Hex("logoutRedisDown");
+        given(refreshTokenPort.findByTokenHash(hash)).willReturn(Optional.of(makeRt(hash, future(), null)));
+        willThrow(new QueryTimeoutException("redis")).given(blacklistPort).addJti(any(), any());
+
+        tokenService.logout("logoutRedisDown", "jti", Instant.now(clock).plusSeconds(3600), null);
+
+        verify(refreshTokenPort).deleteByTokenHash(hash);
+    }
+
+    // user_agent 컬럼(512자)보다 긴 헤더가 로그인·갱신을 500으로 막지 않게 잘라 쓴다
+    @Test
+    void issueRefreshToken_longUserAgent_isTruncatedToColumnLength() {
+        tokenService.issueRefreshToken(USER_ID, "a".repeat(600));
+
+        ArgumentCaptor<RefreshToken> captor = ArgumentCaptor.forClass(RefreshToken.class);
+        verify(refreshTokenPort).save(captor.capture());
+        assertThat(captor.getValue().userAgent()).hasSize(512);
+        verify(refreshTokenPort).deleteByUserIdAndUserAgent(USER_ID, "a".repeat(512)); // 같은 기기 판정도 같은 값
     }
 
     @Test
@@ -280,7 +327,7 @@ class TokenServiceTest {
 
         given(refreshTokenPort.findByTokenHash(hash)).willReturn(Optional.of(rt));
 
-        tokenService.logout(raw, jti, alreadyExpired);
+        tokenService.logout(raw, jti, alreadyExpired, null);
 
         verify(refreshTokenPort).deleteByTokenHash(hash);
         verify(blacklistPort, never()).addJti(any(), any()); // 만료된 AT는 블랙리스트 생략
@@ -294,7 +341,7 @@ class TokenServiceTest {
 
         given(refreshTokenPort.findByTokenHash(hash)).willReturn(Optional.of(rt));
 
-        tokenService.logout(raw, null, null); // jti 없이 호출 (AT 파싱 실패 케이스)
+        tokenService.logout(raw, null, null, null); // jti 없이 호출 (AT 파싱 실패 케이스)
 
         verify(refreshTokenPort).deleteByTokenHash(hash);
         verify(blacklistPort, never()).addJti(any(), any()); // jti 없으면 블랙리스트 생략
@@ -304,7 +351,7 @@ class TokenServiceTest {
     void logout_withoutRefreshToken_stillBlacklistsJti() {
         String jti = UUID.randomUUID().toString();
 
-        tokenService.logout(null, jti, Instant.now(clock).plusSeconds(3600)); // RT 쿠키 없이 AT만 제시
+        tokenService.logout(null, jti, Instant.now(clock).plusSeconds(3600), null); // RT 쿠키 없이 AT만 제시
 
         verify(blacklistPort).addJti(eq(jti), any());
         verify(refreshTokenPort, never()).deleteByTokenHash(any());
@@ -315,7 +362,7 @@ class TokenServiceTest {
         String jti = UUID.randomUUID().toString();
         given(refreshTokenPort.findByTokenHash(any())).willReturn(Optional.empty());
 
-        tokenService.logout("alreadyRotatedOrGone", jti, Instant.now(clock).plusSeconds(3600));
+        tokenService.logout("alreadyRotatedOrGone", jti, Instant.now(clock).plusSeconds(3600), null);
 
         verify(blacklistPort).addJti(eq(jti), any());
     }
@@ -323,8 +370,48 @@ class TokenServiceTest {
     @Test
     void logout_unknownToken_noOp() {
         given(refreshTokenPort.findByTokenHash(any())).willReturn(Optional.empty());
-        tokenService.logout("unknownToken", null, null);
+        tokenService.logout("unknownToken", null, null, null);
         verify(blacklistPort, never()).addJti(any(), any());
+    }
+
+    @Test
+    void logout_withRefreshToken_publishesSessionsEndedForItsOwner() {
+        String hash = TokenService.sha256Hex("ownerToken");
+        given(refreshTokenPort.findByTokenHash(hash)).willReturn(Optional.of(makeRt(hash, future(), null)));
+
+        tokenService.logout("ownerToken", "jti", future(), UUID.randomUUID()); // AT 사용자와 달라도 지운 RT의 주인으로 통지한다
+
+        verify(eventPublisher).publishEvent(new UserSessionsEndedEvent(USER_ID));
+    }
+
+    @Test
+    void logout_withoutUsableRefreshToken_publishesSessionsEndedForAccessTokenUser() {
+        given(refreshTokenPort.findByTokenHash(any())).willReturn(Optional.empty());
+
+        tokenService.logout("alreadyGone", "jti", future(), USER_ID);
+        tokenService.logout(null, "jti", future(), USER_ID); // RT 쿠키 없음
+
+        verify(eventPublisher, times(2)).publishEvent(new UserSessionsEndedEvent(USER_ID));
+    }
+
+    @Test
+    void logout_unknownUser_publishesNothing() {
+        given(refreshTokenPort.findByTokenHash(any())).willReturn(Optional.empty());
+
+        tokenService.logout("unknownToken", null, null, null);
+
+        verify(eventPublisher, never()).publishEvent(any(Object.class));
+    }
+
+    @Test
+    void refresh_reuseDetected_publishesSessionsEnded() {
+        String t0 = "reusedForEvent";
+        String s1 = deriver.successorOf(t0);
+        stubChain(t0, Instant.now(clock).minusSeconds(120), s1, deriver.successorOf(s1), true);
+
+        assertThatThrownBy(() -> tokenService.refresh(t0, "ua")).isInstanceOf(InvalidRefreshTokenException.class);
+
+        verify(eventPublisher).publishEvent(new UserSessionsEndedEvent(USER_ID));
     }
 
     @Test

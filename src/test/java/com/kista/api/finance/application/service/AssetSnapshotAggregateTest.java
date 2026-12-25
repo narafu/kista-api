@@ -1,15 +1,15 @@
 package com.kista.api.finance.application.service;
 
-import com.kista.api.finance.application.port.output.AssetSnapshotPort;
-import com.kista.api.finance.application.port.output.FinanceAccountPort;
-import com.kista.api.finance.application.port.output.FinanceCategoryPort;
-import com.kista.api.finance.application.port.output.FinanceGroupPort;
+import com.kista.api.finance.adapter.out.persistence.AssetSnapshotStore;
+import com.kista.api.finance.adapter.out.persistence.FinanceAccountStore;
+import com.kista.api.finance.adapter.out.persistence.FinanceCategoryStore;
+import com.kista.api.finance.adapter.out.persistence.FinanceGroupStore;
 import com.kista.api.finance.domain.model.AssetClass;
-import com.kista.api.finance.domain.model.FinanceScope;
 import com.kista.api.finance.domain.model.AssetSnapshot;
 import com.kista.api.finance.domain.model.AssetSnapshotAggregates.*;
 import com.kista.api.finance.domain.model.FinanceAccount;
 import com.kista.api.finance.domain.model.FinanceCategory;
+import com.kista.api.finance.domain.model.FinanceScope;
 import com.kista.api.finance.domain.model.Market;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -37,10 +37,10 @@ import static org.mockito.Mockito.when;
 @DisplayName("AssetSnapshotQueryService 집계 단위 테스트 (UI aggregate.test.ts 짝)")
 class AssetSnapshotAggregateTest {
 
-    @Mock AssetSnapshotPort assetSnapshotPort;
-    @Mock FinanceGroupPort financeGroupPort;
-    @Mock FinanceCategoryPort financeCategoryPort;
-    @Mock FinanceAccountPort financeAccountPort;
+    @Mock AssetSnapshotStore assetSnapshotStore;
+    @Mock FinanceGroupStore financeGroupStore;
+    @Mock FinanceCategoryStore financeCategoryStore;
+    @Mock FinanceAccountStore financeAccountStore;
     @InjectMocks AssetSnapshotQueryService service;
 
     private static final UUID INVEST = FinanceCategory.ASSET_L1_DISPLAY_ORDER.get(0);
@@ -53,10 +53,10 @@ class AssetSnapshotAggregateTest {
 
     @BeforeEach
     void setUp() {
-        lenient().when(financeGroupPort.findCurrentGroupId(userId)).thenReturn(Optional.empty());
+        lenient().when(financeGroupStore.findCurrentGroupId(userId)).thenReturn(Optional.empty());
         List<FinanceCategory> roots = FinanceCategory.ASSET_L1_DISPLAY_ORDER.stream().map(this::root).toList();
-        lenient().when(financeCategoryPort.findSelectable(new FinanceScope(userId, null), FinanceCategory.Type.ASSET)).thenReturn(roots);
-        lenient().when(assetSnapshotPort.findMyScope(new FinanceScope(userId, null), null, null, null)).thenReturn(snapshots);
+        lenient().when(financeCategoryStore.findSelectable(new FinanceScope(userId, null), FinanceCategory.Type.ASSET)).thenReturn(roots);
+        lenient().when(assetSnapshotStore.findMyScope(new FinanceScope(userId, null), null, null, null)).thenReturn(snapshots);
     }
 
     private FinanceCategory root(UUID id) {
@@ -158,7 +158,7 @@ class AssetSnapshotAggregateTest {
         selectable.add(new FinanceCategory(crypto, null, null, userId, FinanceCategory.Type.ASSET, "가상자산", 10, null));
         selectable.add(new FinanceCategory(cryptoChild, null, crypto, userId, FinanceCategory.Type.ASSET, "비트코인", 1, null));
         selectable.add(new FinanceCategory(gold, null, null, userId, FinanceCategory.Type.ASSET, "금", 5, null));
-        when(financeCategoryPort.findSelectable(new FinanceScope(userId, null), FinanceCategory.Type.ASSET)).thenReturn(selectable);
+        when(financeCategoryStore.findSelectable(new FinanceScope(userId, null), FinanceCategory.Type.ASSET)).thenReturn(selectable);
         add("2026-08-01", INVEST, AssetClass.EQUITY, 1_000);
         add("2026-08-01", cryptoChild, AssetClass.CRYPTO, 1_000_000);
         add("2026-08-01", LOAN, AssetClass.CASH, 300);
@@ -180,7 +180,7 @@ class AssetSnapshotAggregateTest {
     @DisplayName("기록이 가리키는 삭제된 사용자 루트도 내역에 남고 기록 점검 대상은 아니다")
     void summary_deletedUserRootKeptInBreakdown() {
         UUID deletedRoot = UUID.randomUUID();
-        when(financeCategoryPort.findByIdOrThrow(deletedRoot)).thenReturn(
+        when(financeCategoryStore.findByIdOrThrow(deletedRoot)).thenReturn(
                 new FinanceCategory(deletedRoot, null, null, userId, FinanceCategory.Type.ASSET, "지운루트", 1, null));
         add("2026-08-01", deletedRoot, AssetClass.CASH, 500);
 
@@ -207,10 +207,10 @@ class AssetSnapshotAggregateTest {
     void summary_resolvesRootThroughParentsIncludingDeleted() {
         UUID l2 = UUID.randomUUID();
         UUID deletedL3 = UUID.randomUUID();
-        // L2는 선택 목록에 없어(삭제됨) 포트에서 직접 조회한다
-        when(financeCategoryPort.findByIdOrThrow(deletedL3)).thenReturn(
+        // L2는 선택 목록에 없어(삭제됨) Store에서 직접 조회한다
+        when(financeCategoryStore.findByIdOrThrow(deletedL3)).thenReturn(
                 new FinanceCategory(deletedL3, null, l2, null, FinanceCategory.Type.ASSET, "삭제됨", 0, null));
-        when(financeCategoryPort.findByIdOrThrow(l2)).thenReturn(
+        when(financeCategoryStore.findByIdOrThrow(l2)).thenReturn(
                 new FinanceCategory(l2, null, LOAN, null, FinanceCategory.Type.ASSET, "전세대출", 0, null));
         add("2026-08-01", deletedL3, AssetClass.CASH, 700);
 
@@ -305,10 +305,10 @@ class AssetSnapshotAggregateTest {
     void check_missingAccounts() {
         UUID bank = UUID.randomUUID();
         UUID broker = UUID.randomUUID();
-        // 두 달치 계좌를 한 번에 조회한다
-        when(financeAccountPort.findAllByIds(Set.of(bank, broker))).thenReturn(List.of(account(bank, "국민은행"), account(broker, "미래에셋증권")));
+        // 표시할 전월 계좌만 조회한다
+        when(financeAccountStore.findAllByIds(Set.of(bank))).thenReturn(List.of(account(bank, "국민은행")));
         UUID loanL2 = UUID.randomUUID();
-        when(financeCategoryPort.findByIdOrThrow(loanL2)).thenReturn(
+        when(financeCategoryStore.findByIdOrThrow(loanL2)).thenReturn(
                 new FinanceCategory(loanL2, null, LOAN, null, FinanceCategory.Type.ASSET, "전세자금대출", 0, null));
         add("2026-07-01", loanL2, AssetClass.CASH, 1, bank);
         add("2026-08-01", INVEST, AssetClass.EQUITY, 1, broker);
@@ -316,7 +316,7 @@ class AssetSnapshotAggregateTest {
         AssetCheckResult result = service.check(userId, YearMonth.of(2026, 8));
 
         assertThat(result.previousMonth()).isEqualTo(YearMonth.of(2026, 7));
-        assertThat(result.missingAccounts()).containsExactly(new MissingAccount("국민은행", "전세자금대출", AssetClass.CASH));
+        assertThat(result.missingAccounts()).containsExactly(new MissingAccount("국민은행", null, null, "전세자금대출", AssetClass.CASH));
     }
 
     @Test
@@ -327,7 +327,7 @@ class AssetSnapshotAggregateTest {
         add("2026-08-01", INVEST, AssetClass.EQUITY, 1);
 
         assertThat(service.check(userId, YearMonth.of(2026, 8)).missingAccounts())
-                .containsExactly(new MissingAccount(null, "투자", AssetClass.CRYPTO));
+                .containsExactly(new MissingAccount(null, null, null, "투자", AssetClass.CRYPTO));
     }
 
     @Test

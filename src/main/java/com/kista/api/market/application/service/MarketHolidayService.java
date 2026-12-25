@@ -1,39 +1,63 @@
 package com.kista.api.market.application.service;
 
 import com.kista.api.market.domain.model.CandleUnavailableException;
+import com.kista.shared.kernel.StrategyTicker;
+import com.kista.shared.platform.cache.TtlResultCache;
 import com.kista.shared.platform.time.TimeZones;
 import com.kista.tradingcore.broker.adapter.out.marketdata.MarketDataClient;
+import com.kista.tradingcore.broker.domain.model.BrokerApiException;
 import com.kista.tradingcore.broker.domain.model.BrokerCandle;
 import com.kista.tradingcore.broker.domain.model.BrokerCredentialException;
 import com.kista.tradingcore.broker.domain.model.DailyCandleQuery;
 import com.kista.tradingcore.broker.domain.model.DailyCandleQuery.Adjustment;
 import com.kista.tradingcore.calendar.application.port.output.MarketCalendarPort;
 import com.kista.tradingcore.calendar.domain.model.MarketSessionTimes;
-import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 
 import java.time.Clock;
+import java.time.Duration;
+import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZonedDateTime;
+import java.util.Arrays;
 import java.util.List;
-import java.util.regex.Pattern;
+import java.util.Map;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 // 미국 시장 캘린더·시세 조회 (계좌 무관 공용)
 @Slf4j
 @Service
-@RequiredArgsConstructor
 public class MarketHolidayService {
 
-    private static final Pattern SYMBOL_FORMAT = Pattern.compile("^[A-Z][A-Z0-9.]{0,9}$"); // 단일 종목 코드 — trading-core MarketDataClient와 같은 형식
-    private static final int MAX_RANGE_YEARS = 5; // 기간 캔들 조회 최대 기간
+    // kista-ui 대시보드 차트가 부르는 종목 — 차트에 종목을 더하면 여기에 먼저 넣고 api를 먼저 배포한다
+    private static final List<String> CHART_SYMBOLS = List.of("QQQ", "SOXX", "SPY", "DIA", "IBIT", "ETHA", "GLD", "USO", "VIXY", "UUP", "IEF", "HYG");
+    // 캔들을 조회할 수 있는 종목(전략 종목 + 차트 종목) — 공개 경로라 아무 종목이나 시세 조회로 넘기지 않는다
+    private static final Set<String> CANDLE_SYMBOLS = Stream.concat(
+            Arrays.stream(StrategyTicker.values()).map(Enum::name), CHART_SYMBOLS.stream()).collect(Collectors.toUnmodifiableSet());
 
-    private static final int MAX_LATEST_COUNT = 600; // 일봉 개수 상한 — 캐시 키·Alpaca 호출 폭주 방지
+    private static final int MAX_RANGE_YEARS = 5; // 기간 캔들 조회 최대 기간
+    private static final int MAX_LATEST_COUNT = 600; // 일봉 개수 상한
+    private static final Duration CANDLES_TTL = Duration.ofHours(1);            // 정상 일봉 캐시
+    private static final Duration EMPTY_CANDLES_TTL = Duration.ofMinutes(10);   // 빈 결과 캐시
+    private static final Duration FAILURE_COOLDOWN = Duration.ofMinutes(1);     // 조회 실패 뒤 다시 부르지 않는 시간
     private static final String UNAVAILABLE_DETAIL = "증권사 API 조회에 실패했습니다. 잠시 후 다시 시도해주세요."; // 503 사용자 노출 고정 문구
 
     private final MarketCalendarPort marketCalendarPort; // 휴장일·세션 조회 (calendar)
     private final MarketDataClient marketData;           // 공용 시세 일봉 조회 (broker)
     private final Clock clock;                           // 현재 시각 기준 — 테스트에서 Clock.fixed 주입
+    private final TtlResultCache candleWindows;          // 종목별 최근 5년 일봉(키는 허용 종목뿐이라 크기가 고정)
+    private final Map<String, Instant> retryAfter = new ConcurrentHashMap<>(); // 조회에 실패한 종목을 다시 불러도 되는 시각
+
+    public MarketHolidayService(MarketCalendarPort marketCalendarPort, MarketDataClient marketData, Clock clock) {
+        this.marketCalendarPort = marketCalendarPort;
+        this.marketData = marketData;
+        this.clock = clock;
+        this.candleWindows = new TtlResultCache(clock);
+    }
 
     public List<LocalDate> getMonthlyHolidays(int year, int month) {
         // 범위 밖 연·월은 LocalDate.of·DB date 범위 오류(500) 대신 400으로 돌려준다
@@ -54,37 +78,58 @@ public class MarketHolidayService {
         return marketCalendarPort.isMarketOpen(tradeDateKst);
     }
 
-    // 일봉만 지원 — count는 1~600으로 clamp (broker가 200봉 단위 페이징)
+    // 최신 count개 일봉(오름차순) — count는 1~600으로 clamp
     public List<BrokerCandle> getDailyCandles(String symbol, int count) {
         requireSymbol(symbol);
-        return loadCandles(symbol, DailyCandleQuery.latest(Math.clamp(count, 1, MAX_LATEST_COUNT), Adjustment.RAW));
+        List<BrokerCandle> window = candleWindow(symbol);
+        return window.subList(Math.max(0, window.size() - Math.clamp(count, 1, MAX_LATEST_COUNT)), window.size());
     }
 
-    // from~to(양끝 포함) 일봉 — 200봉 한도 없음
+    // from~to(양끝 포함) 일봉 — 개수 한도 없음
     public List<BrokerCandle> getDailyCandles(String symbol, LocalDate from, LocalDate to) {
         requireSymbol(symbol);
         // 역전 기간은 400 (ProblemDetailExceptionHandler의 IllegalArgumentException 매핑)
         if (from.isAfter(to)) throw new IllegalArgumentException("시작일은 종료일보다 늦을 수 없습니다.");
-        // 공개 엔드포인트 — 기간 상한으로 요청당 Toss 페이징 호출 수를 묶는다(5년 ≈ 7회)
         if (from.isBefore(to.minusYears(MAX_RANGE_YEARS)))
             throw new IllegalArgumentException("조회 기간은 최대 " + MAX_RANGE_YEARS + "년입니다.");
-        // 차트는 조정 없는 원시가(RAW)
-        return loadCandles(symbol, DailyCandleQuery.range(from, to, Adjustment.RAW));
+        if (from.isBefore(windowStart()))
+            throw new IllegalArgumentException("조회 시작일은 최근 " + MAX_RANGE_YEARS + "년 이내여야 합니다.");
+        return candleWindow(symbol).stream()
+                .filter(candle -> !candle.date().isBefore(from) && !candle.date().isAfter(to)).toList();
     }
 
-    // 서버 시세 조회용 증권사 키 무효는 사용자가 고칠 수 없는 서버 장애라 503으로 바꾼다 — 키 만료를 놓치지 않게 log.error로 남기고 고정 문구를 쓴다.
-    // 증권사 API 실패(BrokerApiException)는 그대로 올려 BrokerProblemDetails가 보고와 함께 503으로 응답한다
-    private List<BrokerCandle> loadCandles(String symbol, DailyCandleQuery query) {
+    // 창의 시작일 — 5년 전 달의 한 달 앞 1일. 달 단위로 고정해 MarketDataClient 캐시 키가 날마다 늘지 않고,
+    // 종료일이 며칠 전인 5년 기간(관리자 매매표 차트)도 창 안에 든다
+    private LocalDate windowStart() {
+        return LocalDate.now(clock.withZone(TimeZones.NY)).minusYears(MAX_RANGE_YEARS).minusMonths(1).withDayOfMonth(1);
+    }
+
+    // 종목마다 창 하나만 받아 두고 기간·개수는 메모리에서 자른다 — 요청 조건을 바꿔 가며 불러도 시세 호출이 늘지 않는다.
+    // 차트는 조정 없는 원시가(RAW), 끝을 비워 진행 중인 당일 봉까지 받는다
+    private List<BrokerCandle> candleWindow(String symbol) {
+        return candleWindows.getOrCompute(symbol,
+                candles -> candles.isEmpty() ? EMPTY_CANDLES_TTL : CANDLES_TTL, () -> loadWindow(symbol));
+    }
+
+    // 증권사 API 실패(BrokerApiException)는 처음 한 번만 그대로 올려 BrokerProblemDetails가 보고와 함께 503으로 응답하고,
+    // 그 뒤 1분은 시세를 부르지 않고 보고 없는 503으로 답한다(배치가 같은 Alpaca 키의 호출 한도를 나눠 쓴다)
+    private List<BrokerCandle> loadWindow(String symbol) {
+        Instant retryAt = retryAfter.get(symbol);
+        if (retryAt != null && clock.instant().isBefore(retryAt)) throw new CandleUnavailableException(UNAVAILABLE_DETAIL);
         try {
-            return marketData.dailyCandles(symbol, query);
+            return marketData.dailyCandles(symbol, new DailyCandleQuery(windowStart(), null, null, Adjustment.RAW));
+        } catch (BrokerApiException e) {
+            retryAfter.put(symbol, clock.instant().plus(FAILURE_COOLDOWN));
+            throw e;
         } catch (BrokerCredentialException e) {
+            // 서버 시세 키 무효는 사용자가 고칠 수 없는 서버 장애라 503으로 바꾼다 — 키 만료를 놓치지 않게 log.error로 남긴다
+            retryAfter.put(symbol, clock.instant().plus(FAILURE_COOLDOWN));
             log.error("캔들 조회용 증권사 키가 유효하지 않습니다: symbol={}", symbol, e);
             throw new CandleUnavailableException(UNAVAILABLE_DETAIL);
         }
     }
 
-    // 공개 엔드포인트 — 다종목 주입(콤마 등)을 시세 조회로 넘기기 전에 400으로 막는다
     private static void requireSymbol(String symbol) {
-        if (symbol == null || !SYMBOL_FORMAT.matcher(symbol).matches()) throw new IllegalArgumentException("종목 코드 형식이 올바르지 않습니다.");
+        if (!CANDLE_SYMBOLS.contains(symbol)) throw new IllegalArgumentException("지원하지 않는 종목입니다.");
     }
 }

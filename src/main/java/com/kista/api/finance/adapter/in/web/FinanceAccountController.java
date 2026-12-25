@@ -33,7 +33,7 @@ public class FinanceAccountController {
     public Items<FinanceAccountResponse> list(
             @AuthenticationPrincipal UUID userId) {
         return Items.of(financeAccountService.list(userId).stream()
-                .map(FinanceAccountResponse::from)
+                .map(FinanceAccountResponse::forList)
                 .toList());
     }
 
@@ -127,12 +127,12 @@ public class FinanceAccountController {
         return FinanceAccountResponse.from(financeAccountService.shareToGroup(id, userId));
     }
 
-    @Operation(summary = "계좌 그룹 공유 해제", description = "그룹 공유 계좌를 개인 소유로 되돌립니다. 같은 그룹 멤버면 누구든 가능합니다.")
+    @Operation(summary = "계좌 그룹 공유 해제", description = "그룹 공유 계좌를 개인 소유로 되돌립니다. 같은 그룹 멤버면 누구든 가능하지만, 입력한 사람이 그룹을 떠난 항목은 해제할 수 없습니다.")
     @ApiResponses({
             @ApiResponse(responseCode = "200", description = "해제 성공"),
             @ApiResponse(responseCode = "403", description = "접근 권한 없음"),
             @ApiResponse(responseCode = "404", description = "계좌를 찾을 수 없음"),
-            @ApiResponse(responseCode = "409", description = "소유자 개인 장부에 같은 계좌번호가 있음")
+            @ApiResponse(responseCode = "409", description = "소유자 개인 장부에 같은 계좌번호가 있음, 입력자가 그룹을 떠났음")
     })
     @PatchMapping("/{id}/unshare")
     public FinanceAccountResponse unshare(

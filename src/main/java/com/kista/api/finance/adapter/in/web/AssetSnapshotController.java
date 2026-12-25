@@ -1,19 +1,16 @@
 package com.kista.api.finance.adapter.in.web;
 
-import com.kista.api.finance.adapter.in.web.dto.AssetCheckResponse;
 import com.kista.api.finance.adapter.in.web.dto.AssetCompositionResponse;
-import com.kista.api.finance.adapter.in.web.dto.AssetSummaryResponse;
-import com.kista.api.finance.adapter.in.web.dto.AssetTrendResponse;
-import com.kista.api.finance.domain.model.AssetSnapshotAggregates;
 import com.kista.api.finance.adapter.in.web.dto.AssetSnapshotListQuery;
-import com.kista.api.finance.domain.model.AssetSnapshotListFilter;
-import com.kista.api.finance.adapter.in.web.dto.AssetSnapshotRequest;
-import org.springdoc.core.annotations.ParameterObject;
 import com.kista.api.finance.adapter.in.web.dto.AssetSnapshotResponse;
-import com.kista.api.finance.domain.model.AssetSnapshot;
-import com.kista.shared.platform.page.Items;
+import com.kista.api.finance.adapter.in.web.dto.AssetTrendResponse;
 import com.kista.api.finance.application.service.AssetSnapshotQueryService;
 import com.kista.api.finance.application.service.AssetSnapshotService;
+import com.kista.api.finance.domain.model.AssetSnapshot;
+import com.kista.api.finance.domain.model.AssetSnapshotAggregates;
+import com.kista.api.finance.domain.model.AssetSnapshotCommand;
+import com.kista.api.finance.domain.model.AssetSnapshotListFilter;
+import com.kista.shared.platform.page.Items;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
@@ -21,6 +18,7 @@ import io.swagger.v3.oas.annotations.responses.ApiResponses;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
+import org.springdoc.core.annotations.ParameterObject;
 import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -83,10 +81,10 @@ public class AssetSnapshotController {
     @Operation(summary = "자산 월 요약", description = "month 생략 시 가장 최근 기록 월. 직전 기록 월 요약(previous)을 함께 반환합니다.")
     @ApiResponse(responseCode = "200", description = "조회 성공")
     @GetMapping("/summary")
-    public AssetSummaryResponse summary(
+    public AssetSnapshotAggregates.AssetSummaryResult summary(
             @AuthenticationPrincipal UUID userId,
             @RequestParam(required = false) @DateTimeFormat(pattern = "yyyy-MM") YearMonth month) {
-        return AssetSummaryResponse.from(assetSnapshotQueryService.summary(userId, month));
+        return assetSnapshotQueryService.summary(userId, month);
     }
 
     @Operation(summary = "자산 추이", description = "기록 월 중 endMonth 이하의 최근 months개를 월 오름차순으로 반환합니다.")
@@ -99,7 +97,7 @@ public class AssetSnapshotController {
             @AuthenticationPrincipal UUID userId,
             @RequestParam(required = false) Integer months,
             @RequestParam(required = false) @DateTimeFormat(pattern = "yyyy-MM") YearMonth endMonth) {
-        return AssetTrendResponse.from(assetSnapshotQueryService.trend(userId, months, endMonth));
+        return new AssetTrendResponse(assetSnapshotQueryService.trend(userId, months, endMonth));
     }
 
     @Operation(summary = "자산 구성비", description = "basis=CATEGORY(대출 포함 루트 카테고리 — 고정 L1 4개 뒤에 사용자가 만든 루트) 또는 ASSET_CLASS(대출 제외 자산군)")
@@ -113,7 +111,7 @@ public class AssetSnapshotController {
             @RequestParam AssetSnapshotAggregates.Basis basis,
             @RequestParam(required = false) Integer months,
             @RequestParam(required = false) @DateTimeFormat(pattern = "yyyy-MM") YearMonth endMonth) {
-        return AssetCompositionResponse.from(assetSnapshotQueryService.composition(userId, basis, months, endMonth));
+        return new AssetCompositionResponse(assetSnapshotQueryService.composition(userId, basis, months, endMonth));
     }
 
     @Operation(summary = "월별 기록 점검", description = "누락 루트 카테고리(고정 L1 4개와 사용자가 만든 활성 루트)·전월 대비 누락 계좌·기준일별 건수를 반환합니다.")
@@ -122,10 +120,10 @@ public class AssetSnapshotController {
             @ApiResponse(responseCode = "400", description = "month 누락 또는 형식 오류")
     })
     @GetMapping("/check")
-    public AssetCheckResponse check(
+    public AssetSnapshotAggregates.AssetCheckResult check(
             @AuthenticationPrincipal UUID userId,
             @RequestParam @DateTimeFormat(pattern = "yyyy-MM") YearMonth month) {
-        return AssetCheckResponse.from(assetSnapshotQueryService.check(userId, month));
+        return assetSnapshotQueryService.check(userId, month);
     }
 
     @Operation(summary = "자산 기록 등록")
@@ -140,8 +138,8 @@ public class AssetSnapshotController {
     public ResponseEntity<AssetSnapshotResponse> create(
             @AuthenticationPrincipal UUID userId,
             @RequestParam(required = false, defaultValue = "false") boolean shareToGroup,
-            @Valid @RequestBody AssetSnapshotRequest request) {
-        AssetSnapshot saved = assetSnapshotService.create(userId, shareToGroup, request.toCommand());
+            @Valid @RequestBody AssetSnapshotCommand command) {
+        AssetSnapshot saved = assetSnapshotService.create(userId, shareToGroup, command);
         return ResponseEntity.created(URI.create("/api/finance/asset-snapshots/" + saved.id()))
                 .body(AssetSnapshotResponse.from(assetSnapshotQueryService.view(saved)));
     }
@@ -158,8 +156,8 @@ public class AssetSnapshotController {
     public AssetSnapshotResponse update(
             @Parameter(description = "자산 기록 ID") @PathVariable UUID id,
             @AuthenticationPrincipal UUID userId,
-            @Valid @RequestBody AssetSnapshotRequest request) {
-        return AssetSnapshotResponse.from(assetSnapshotQueryService.view(assetSnapshotService.update(id, userId, request.toCommand())));
+            @Valid @RequestBody AssetSnapshotCommand command) {
+        return AssetSnapshotResponse.from(assetSnapshotQueryService.view(assetSnapshotService.update(id, userId, command)));
     }
 
     @Operation(summary = "자산 기록 그룹 공유 전환", description = "개인 소유 자산 기록을 소유자의 현재 그룹으로 공유 전환합니다.")
@@ -177,12 +175,12 @@ public class AssetSnapshotController {
         return AssetSnapshotResponse.from(assetSnapshotQueryService.view(assetSnapshotService.shareToGroup(id, userId)));
     }
 
-    @Operation(summary = "자산 기록 그룹 공유 해제", description = "그룹 공유 자산 기록을 개인 소유로 되돌립니다. 같은 그룹 멤버면 누구든 가능합니다.")
+    @Operation(summary = "자산 기록 그룹 공유 해제", description = "그룹 공유 자산 기록을 개인 소유로 되돌립니다. 같은 그룹 멤버면 누구든 가능하지만, 입력한 사람이 그룹을 떠난 항목은 해제할 수 없습니다.")
     @ApiResponses({
             @ApiResponse(responseCode = "200", description = "해제 성공"),
             @ApiResponse(responseCode = "403", description = "접근 권한 없음"),
             @ApiResponse(responseCode = "404", description = "자산 기록을 찾을 수 없음"),
-            @ApiResponse(responseCode = "409", description = "기록 점검이 완료된 달(MONTH_CLOSED)")
+            @ApiResponse(responseCode = "409", description = "기록 점검이 완료된 달(MONTH_CLOSED), 입력자가 그룹을 떠났음")
     })
     @PatchMapping("/{id}/unshare")
     public AssetSnapshotResponse unshare(

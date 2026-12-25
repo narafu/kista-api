@@ -13,7 +13,7 @@ public class MeritzConfig {
 
     // baseUrl 고정 — 호출부는 상대 경로만. 오류 본문도 exchange()로 직접 읽으므로 상태코드 핸들러 불필요
     @Bean
-    public RestClient meritzRestClient(@Value("${meritz.base-url:https://openapi.imeritz.com:9443}") String baseUrl) {
+    public RestClient meritzRestClient(@Value("${meritz.base-url}") String baseUrl) {
         return RestClient.builder()
                 .baseUrl(baseUrl)
                 .requestFactory(HttpClientTimeouts.jdkTimeouts(3_000, 10_000))

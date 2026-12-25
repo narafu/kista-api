@@ -82,4 +82,15 @@ class MonthlyClosingControllerTest {
                 .andExpect(jsonPath("$.month").value("2026-08"))
                 .andExpect(jsonPath("$.completed").value(true));
     }
+
+    // 값이 빠진 본문이 "완료 해제"로 읽히면 마감이 조용히 풀린다
+    @Test
+    void setCompleted_withoutCompleted_returns400() throws Exception {
+        mockMvc.perform(patch("/api/finance/monthly-closings/{month}", "2026-08")
+                        .contentType(MediaType.APPLICATION_JSON).content("{}")
+                        .with(csrf()).with(authentication(userToken(USER_ID))))
+                .andExpect(status().isBadRequest());
+
+        org.mockito.Mockito.verifyNoInteractions(monthlyClosingService);
+    }
 }

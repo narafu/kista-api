@@ -6,7 +6,7 @@ com.kista.tradingcore.calendar/ ← Spring Modulith 모듈(CLOSED, ID `calendar`
   application/port/output/ ← MarketCalendarPort/MarketCalendarRefreshPort
   (web 어댑터 없음 — root `MarketHolidayService`가 `MarketCalendarPort`·`MarketSessionTimes.nextTradeDate`를 직접 호출해 `/api/market/{holidays,session}`을 조립한다. `tradeDateKst`는 그 날짜 실제 마감 30분 전 경계, 휴장일은 04:30 폴백 — `SessionTradeDates`와 같은 규칙, 캘린더 미적재면 `findSession` 예외로 실패)
   adapter/in/schedule/ ← MarketCalendarRefreshScheduler
-    - 초기 적재(`ApplicationReadyEvent`, 향후 3년 + 휴장일 보유 기존 연도 중 휴장일 또는 연 전체 세션 행이 빠진 연도 — 연도별 실패는 모아서 보고)와 월간(매월 1일 01:00 KST)·연간(1월 1일 00:00 KST) 갱신 크론은 `@ConditionalOnWorkerRole`로 게이팅된다. kista-worker는 항상 켜져 기동마다 초기 적재 판정이 실행된다 — 캘린더 이상 시 `kista-worker` 재기동으로 즉시 재적재
+    - 초기 적재(`ApplicationReadyEvent`, 향후 3년 + 휴장일 보유 기존 연도 중 휴장일 또는 연 전체 세션 행이 빠진 연도 — 연도별 실패는 모아서 보고)와 일간(매일 12:00 KST, 이번 달·다음 달)·연간(1월 1일 00:00 KST) 갱신 크론은 `@ConditionalOnWorkerRole`로 게이팅된다. 기동 적재는 빠진 연도만 받는다 — 이미 적재된 연도의 변경(임시 휴장 등)은 재기동이 아니라 일간 갱신이 하루 안에 반영한다
   adapter/out/alpaca/  ← AlpacaCalendarAdapter/AlpacaConfig/AlpacaProperties — benchmark판과 빈 이름 충돌 방지를 위해 calendar판만 `marketAlpacaConfig`/`marketAlpacaRestClient`로 개명
   adapter/out/persistence/ ← `MarketCalendarStore`(애그리게이트 Store, 02 T2 시범 — `MarketCalendarPort` 구현 + 갱신 쓰기 메서드를 스케줄러·Alpaca 어댑터가 직접 주입) 뒤에 Entity·JpaRepository 모두 package-private
     - `trading_ref.us_market_sessions`(V20): 수집 범위의 **모든 날짜** 행(거래일은 `open_at`·`close_at` timestamptz, 휴장·주말은 둘 다 null) — 행 없음=미적재와 휴장을 구분한다. Alpaca `open`/`close`(뉴욕 현지)를 어댑터가 `TimeZones.NY`로 Instant 변환하고, 원본 전체를 검증한 뒤에만 휴장일·세션을 같은 트랜잭션에서 교체한다(`replaceSessionsByYear/Month`)

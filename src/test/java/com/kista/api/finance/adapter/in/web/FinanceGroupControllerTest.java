@@ -6,6 +6,7 @@ import com.kista.api.finance.domain.model.FinanceGroupMember;
 import com.kista.api.finance.application.service.FinanceGroupService;
 import com.kista.api.finance.application.port.output.FinanceMemberPort;
 import com.kista.api.ops.application.port.output.AppErrorLogPort;
+import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.parallel.Execution;
 import org.junit.jupiter.api.parallel.ExecutionMode;
@@ -21,7 +22,6 @@ import java.util.Optional;
 import java.util.UUID;
 
 import static com.kista.shared.support.WebMvcTestSupport.*;
-import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.*;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.authentication;
@@ -130,12 +130,29 @@ class FinanceGroupControllerTest {
                 USER_ID, code, FinanceGroupInvitation.Status.ACCEPTED, Instant.now().plusSeconds(3600), Instant.now());
         when(financeGroupService.respondToInvitation(eq(code), eq(USER_ID), eq(FinanceGroupInvitation.Status.ACCEPTED)))
                 .thenReturn(accepted);
-        FinanceGroup group = new FinanceGroup(groupId, Instant.now());
-        when(financeGroupService.listMyGroups(USER_ID)).thenReturn(List.of(group));
 
         mockMvc.perform(patch("/api/finance/invitations/{code}", code)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"status\":\"ACCEPTED\"}")
+                        .with(csrf()).with(authentication(userToken(USER_ID))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.id").value(groupId.toString()))
+                .andExpect(jsonPath("$.name").value("가계부"));
+    }
+
+    @Test
+    @DisplayName("초대를 거절해도 응답 name은 스펙대로 채워진다(예전엔 null)")
+    void respondToInvitation_declined_fillsRequiredName() throws Exception {
+        String code = "abc123code";
+        UUID groupId = UUID.randomUUID();
+        FinanceGroupInvitation declined = new FinanceGroupInvitation(UUID.randomUUID(), groupId, UUID.randomUUID(),
+                USER_ID, code, FinanceGroupInvitation.Status.DECLINED, Instant.now().plusSeconds(3600), Instant.now());
+        when(financeGroupService.respondToInvitation(eq(code), eq(USER_ID), eq(FinanceGroupInvitation.Status.DECLINED)))
+                .thenReturn(declined);
+
+        mockMvc.perform(patch("/api/finance/invitations/{code}", code)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"status\":\"DECLINED\"}")
                         .with(csrf()).with(authentication(userToken(USER_ID))))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.id").value(groupId.toString()))

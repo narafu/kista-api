@@ -4,8 +4,6 @@ import com.kista.api.user.domain.model.UserSummary;
 import com.kista.api.user.application.service.UserService;
 import com.kista.api.user.application.port.output.UserSummaryPort;
 import com.kista.api.ops.application.port.output.AuditLogPort;
-import com.kista.api.user.application.port.output.UserPort;
-import com.kista.api.support.DomainFixtures;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
@@ -30,7 +28,6 @@ import com.kista.api.user.domain.model.UserStatus;
 @ExtendWith(MockitoExtension.class)
 class AdminServiceTest {
 
-    @Mock UserPort userPort;
     @Mock UserSummaryPort userSummaryPort;
     @Mock UserService userService;
     @Mock AuditLogPort auditLogPort;
@@ -60,12 +57,23 @@ class AdminServiceTest {
     @Test
     void changeRole_delegatesToUserUseCaseAndLogsAudit() {
         UUID adminId = UUID.randomUUID(), targetId = UUID.randomUUID();
+        when(userService.changeRole(targetId, UserRole.ADMIN)).thenReturn(true);
 
         adminService.changeRole(adminId, targetId, UserRole.ADMIN);
 
-        // 역할 저장 + AT 무효화는 user 모듈(UserService.changeRole)이 담당 — admin은 검증과 감사 로그만
+        // 역할 저장·마지막 관리자 검증·AT 무효화는 user 모듈(UserService.changeRole)이 담당 — admin은 본인 강등 방지와 감사 로그만
         verify(userService).changeRole(targetId, UserRole.ADMIN);
         verify(auditLogPort).log(eq(adminId), eq("USER_ROLE_CHANGE"), eq("USER"), eq(targetId), any());
+    }
+
+    @Test
+    void changeRole_sameRole_skipsAudit() {
+        UUID adminId = UUID.randomUUID(), targetId = UUID.randomUUID();
+        when(userService.changeRole(targetId, UserRole.USER)).thenReturn(false);
+
+        adminService.changeRole(adminId, targetId, UserRole.USER);
+
+        verify(auditLogPort, never()).log(any(), any(), any(), any(), any());
     }
 
     @Test
@@ -79,50 +87,36 @@ class AdminServiceTest {
     }
 
     @Test
-    void changeRole_throwsWhenLastAdmin() {
+    void changeRole_lastAdminRejectionFromUserModule_skipsAudit() {
         UUID adminId = UUID.randomUUID(), targetId = UUID.randomUUID();
-        when(userPort.findByIdOrThrow(targetId)).thenReturn(DomainFixtures.userWithStatus(targetId, UserStatus.ACTIVE, UserRole.ADMIN));
-        when(userPort.countByRole(UserRole.ADMIN)).thenReturn(1L);
+        when(userService.changeRole(targetId, UserRole.USER)).thenThrow(new IllegalStateException("최소 1명의 관리자가 존재해야 합니다."));
 
         assertThatThrownBy(() -> adminService.changeRole(adminId, targetId, UserRole.USER))
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessageContaining("최소 1명");
-        verify(userService, never()).changeRole(any(), any());
-    }
-
-    @Test
-    void changeRole_allowsDemotionWhenMultipleAdmins() {
-        UUID adminId = UUID.randomUUID(), targetId = UUID.randomUUID();
-        when(userPort.findByIdOrThrow(targetId)).thenReturn(DomainFixtures.userWithStatus(targetId, UserStatus.ACTIVE, UserRole.ADMIN));
-        when(userPort.countByRole(UserRole.ADMIN)).thenReturn(2L);
-
-        adminService.changeRole(adminId, targetId, UserRole.USER);
-
-        verify(userService).changeRole(targetId, UserRole.USER);
-    }
-
-    @Test
-    void changeRole_toUserForNonAdminTarget_skipsLastAdminCheck() {
-        // 대상이 이미 USER면 관리자 수가 줄지 않으므로 마지막 관리자 검사로 막지 않는다
-        UUID adminId = UUID.randomUUID(), targetId = UUID.randomUUID();
-        when(userPort.findByIdOrThrow(targetId)).thenReturn(DomainFixtures.userWithStatus(targetId, UserStatus.ACTIVE, UserRole.USER));
-
-        adminService.changeRole(adminId, targetId, UserRole.USER);
-
-        verify(userPort, never()).countByRole(any());
-        verify(userService).changeRole(targetId, UserRole.USER);
+        verify(auditLogPort, never()).log(any(), any(), any(), any(), any());
     }
 
     @Test
     void deleteUser_softDeletesCascadeAndLogsAudit() {
         UUID adminId = UUID.randomUUID(), targetId = UUID.randomUUID();
-        when(userPort.findByIdOrThrow(targetId)).thenReturn(DomainFixtures.userWithStatus(targetId, UserStatus.ACTIVE));
 
         adminService.deleteUser(adminId, targetId);
 
-        // cascade 삭제는 UserService.deleteMe로 위임
+        // cascade 삭제와 마지막 관리자 검증은 UserService.deleteMe로 위임
         verify(userService).deleteMe(targetId);
         verify(auditLogPort).log(eq(adminId), eq("USER_DELETE"), eq("USER"), eq(targetId), any());
+    }
+
+    @Test
+    void deleteUser_self_throwsWithoutDeleting() {
+        UUID adminId = UUID.randomUUID();
+
+        assertThatThrownBy(() -> adminService.deleteUser(adminId, adminId))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("본인 계정");
+        verify(userService, never()).deleteMe(any());
+        verify(auditLogPort, never()).log(any(), any(), any(), any(), any());
     }
 
     @Test

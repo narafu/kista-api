@@ -59,7 +59,7 @@ jobs:
           plan=$(bash .github/scripts/plan-deploy.sh "$GITHUB_SHA" <<<"$state")
           echo "$plan" | tee -a "$GITHUB_OUTPUT"
 
-  # 배포 판정 스크립트·hook 정적 분석·단위 테스트 + 마이그레이션 안전 검사 — 통과해야 이미지를 만들고 배포 요청을 보낸다
+  # 배포 판정 스크립트 정적 분석·단위 테스트 + 마이그레이션 안전 검사 — 통과해야 이미지를 만들고 배포 요청을 보낸다
   deploy-checks:
     name: Deploy Scripts & Migrations
     runs-on: ubuntu-24.04 # 명시 고정 — ubuntu-latest는 2026-10-19부터 Ubuntu 26
@@ -68,7 +68,7 @@ jobs:
         with:
           fetch-depth: 0
       - name: shellcheck
-        run: shellcheck .github/scripts/*.sh deploy/hooks/*.sh
+        run: shellcheck .github/scripts/*.sh
       - name: bats
         run: |
           sudo apt-get update -qq && sudo apt-get install -y -qq bats >/dev/null
@@ -165,7 +165,7 @@ jobs:
           cache-to: type=gha,mode=max
           tags: ${{ steps.image.outputs.image }}
 
-  # 서버 적용은 kista-infra Reconcile App이 한다(검증·신선도 병합·EPR hook·reconcile.sh·state 커밋). 여기선 요청만 보낸다 —
+  # 서버 적용은 kista-infra Reconcile App이 한다(검증·신선도 병합·배포 전 검사·reconcile.sh·state 커밋). 여기선 요청만 보낸다 —
   # 서버 적용·헬스 게이트 결과는 이 커밋의 commit status deploy/production으로 본다(이 잡의 초록불은 요청 전송 완료)
   deploy:
     name: Deploy (kista-infra reconcile)

@@ -1,9 +1,9 @@
 package com.kista.api.finance.application.service;
 
-import com.kista.api.finance.domain.model.MonthlyClosing;
+import com.kista.api.finance.adapter.out.persistence.FinanceGroupStore;
+import com.kista.api.finance.adapter.out.persistence.MonthlyClosingStore;
 import com.kista.api.finance.domain.model.FinanceScope;
-import com.kista.api.finance.application.port.output.FinanceGroupPort;
-import com.kista.api.finance.application.port.output.MonthlyClosingPort;
+import com.kista.api.finance.domain.model.MonthlyClosing;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -24,8 +24,8 @@ import static org.mockito.Mockito.*;
 @DisplayName("MonthlyClosingService 단위 테스트")
 class MonthlyClosingServiceTest {
 
-    @Mock MonthlyClosingPort monthlyClosingPort;
-    @Mock FinanceGroupPort financeGroupPort;
+    @Mock MonthlyClosingStore monthlyClosingStore;
+    @Mock FinanceGroupStore financeGroupStore;
     @InjectMocks MonthlyClosingService monthlyClosingService;
 
     private final UUID userId = UUID.randomUUID();
@@ -34,26 +34,26 @@ class MonthlyClosingServiceTest {
     @Test
     @DisplayName("list는 findCurrentGroupId로 얻은 currentGroupId로 조회")
     void list_queriesWithCurrentGroupId() {
-        when(financeGroupPort.findCurrentGroupId(userId)).thenReturn(Optional.of(groupId));
+        when(financeGroupStore.findCurrentGroupId(userId)).thenReturn(Optional.of(groupId));
         MonthlyClosing closing = new MonthlyClosing(UUID.randomUUID(), groupId, userId, "2026-01", false, null, null);
-        when(monthlyClosingPort.findActiveScope(new FinanceScope(userId, groupId))).thenReturn(List.of(closing));
+        when(monthlyClosingStore.findActiveScope(new FinanceScope(userId, groupId))).thenReturn(List.of(closing));
 
         List<MonthlyClosing> result = monthlyClosingService.list(userId);
 
         assertThat(result).hasSize(1);
-        verify(monthlyClosingPort).findActiveScope(new FinanceScope(userId, groupId));
+        verify(monthlyClosingStore).findActiveScope(new FinanceScope(userId, groupId));
     }
 
     @Test
     @DisplayName("list는 월마다 한 행 — 개인·그룹 행 중 완료인 행, 완료 여부가 같으면 그룹 행")
     void list_mergesPersonalAndGroupRowsPerMonth() {
-        when(financeGroupPort.findCurrentGroupId(userId)).thenReturn(Optional.of(groupId));
+        when(financeGroupStore.findCurrentGroupId(userId)).thenReturn(Optional.of(groupId));
         MonthlyClosing personalClosed = new MonthlyClosing(UUID.randomUUID(), null, userId, "2026-01", true, null, null);
         MonthlyClosing groupOpen = new MonthlyClosing(UUID.randomUUID(), groupId, userId, "2026-01", false, null, null);
         MonthlyClosing personalOpen = new MonthlyClosing(UUID.randomUUID(), null, userId, "2026-02", false, null, null);
         MonthlyClosing groupOpen2 = new MonthlyClosing(UUID.randomUUID(), groupId, userId, "2026-02", false, null, null);
         MonthlyClosing personalOnly = new MonthlyClosing(UUID.randomUUID(), null, userId, "2026-03", true, null, null);
-        when(monthlyClosingPort.findActiveScope(new FinanceScope(userId, groupId)))
+        when(monthlyClosingStore.findActiveScope(new FinanceScope(userId, groupId)))
                 .thenReturn(List.of(groupOpen, personalClosed, personalOpen, groupOpen2, personalOnly));
 
         assertThat(monthlyClosingService.list(userId)).containsExactly(personalClosed, groupOpen2, personalOnly);
@@ -62,53 +62,53 @@ class MonthlyClosingServiceTest {
     @Test
     @DisplayName("그룹 소속 사용자의 마감 해제는 그룹에 들어오기 전 해 둔 개인 마감도 푼다")
     void setCompleted_false_inGroup_alsoReopensOwnPersonalClosing() {
-        when(financeGroupPort.findCurrentGroupId(userId)).thenReturn(Optional.of(groupId));
-        when(monthlyClosingPort.isMonthClosed(null, userId, "2026-08")).thenReturn(true);
-        when(monthlyClosingPort.upsert(null, userId, "2026-08", false))
+        when(financeGroupStore.findCurrentGroupId(userId)).thenReturn(Optional.of(groupId));
+        when(monthlyClosingStore.isMonthClosed(null, userId, "2026-08")).thenReturn(true);
+        when(monthlyClosingStore.upsert(null, userId, "2026-08", false))
                 .thenReturn(new MonthlyClosing(UUID.randomUUID(), null, userId, "2026-08", false, null, null));
-        when(monthlyClosingPort.upsert(groupId, userId, "2026-08", false))
+        when(monthlyClosingStore.upsert(groupId, userId, "2026-08", false))
                 .thenReturn(new MonthlyClosing(UUID.randomUUID(), groupId, userId, "2026-08", false, null, null));
 
         monthlyClosingService.setCompleted(userId, "2026-08", false);
 
-        verify(monthlyClosingPort).upsert(null, userId, "2026-08", false);
-        verify(monthlyClosingPort).upsert(groupId, userId, "2026-08", false);
+        verify(monthlyClosingStore).upsert(null, userId, "2026-08", false);
+        verify(monthlyClosingStore).upsert(groupId, userId, "2026-08", false);
     }
 
     @Test
     @DisplayName("마감은 그룹 행만 바꾸고 개인 행은 건드리지 않는다")
     void setCompleted_true_inGroup_touchesOnlyGroupRow() {
-        when(financeGroupPort.findCurrentGroupId(userId)).thenReturn(Optional.of(groupId));
+        when(financeGroupStore.findCurrentGroupId(userId)).thenReturn(Optional.of(groupId));
 
         monthlyClosingService.setCompleted(userId, "2026-08", true);
 
-        verify(monthlyClosingPort).upsert(groupId, userId, "2026-08", true);
-        verifyNoMoreInteractions(monthlyClosingPort);
+        verify(monthlyClosingStore).upsert(groupId, userId, "2026-08", true);
+        verifyNoMoreInteractions(monthlyClosingStore);
     }
 
     @Test
     @DisplayName("올바른 'YYYY-MM' 형식 + 무그룹 유저면 upsert가 groupId=null로 호출됨(개인 마감)")
     void setCompleted_validMonth_noCurrentGroup_upsertsWithNullGroupId() {
-        when(financeGroupPort.findCurrentGroupId(userId)).thenReturn(Optional.empty());
+        when(financeGroupStore.findCurrentGroupId(userId)).thenReturn(Optional.empty());
         MonthlyClosing closed = new MonthlyClosing(UUID.randomUUID(), null, userId, "2026-08", true, null, null);
-        when(monthlyClosingPort.upsert(null, userId, "2026-08", true)).thenReturn(closed);
+        when(monthlyClosingStore.upsert(null, userId, "2026-08", true)).thenReturn(closed);
 
         MonthlyClosing result = monthlyClosingService.setCompleted(userId, "2026-08", true);
 
         assertThat(result).isEqualTo(closed);
-        verify(monthlyClosingPort).upsert(null, userId, "2026-08", true);
+        verify(monthlyClosingStore).upsert(null, userId, "2026-08", true);
     }
 
     @Test
     @DisplayName("현재 그룹이 있으면 upsert가 groupId로 호출됨(그룹 마감)")
     void setCompleted_validMonth_hasCurrentGroup_upsertsWithGroupId() {
-        when(financeGroupPort.findCurrentGroupId(userId)).thenReturn(Optional.of(groupId));
+        when(financeGroupStore.findCurrentGroupId(userId)).thenReturn(Optional.of(groupId));
         MonthlyClosing closed = new MonthlyClosing(UUID.randomUUID(), groupId, userId, "2026-08", true, null, null);
-        when(monthlyClosingPort.upsert(groupId, userId, "2026-08", true)).thenReturn(closed);
+        when(monthlyClosingStore.upsert(groupId, userId, "2026-08", true)).thenReturn(closed);
 
         monthlyClosingService.setCompleted(userId, "2026-08", true);
 
-        verify(monthlyClosingPort).upsert(groupId, userId, "2026-08", true);
+        verify(monthlyClosingStore).upsert(groupId, userId, "2026-08", true);
     }
 
     @Test
@@ -117,7 +117,7 @@ class MonthlyClosingServiceTest {
         assertThatThrownBy(() -> monthlyClosingService.setCompleted(userId, "2026-13", true))
                 .isInstanceOf(DateTimeParseException.class);
 
-        verifyNoInteractions(monthlyClosingPort);
+        verifyNoInteractions(monthlyClosingStore);
     }
 
     @Test
@@ -126,7 +126,7 @@ class MonthlyClosingServiceTest {
         assertThatThrownBy(() -> monthlyClosingService.setCompleted(userId, "August", true))
                 .isInstanceOf(DateTimeParseException.class);
 
-        verifyNoInteractions(monthlyClosingPort);
+        verifyNoInteractions(monthlyClosingStore);
     }
 
     // V17 이후 userId는 영구 소유자 축 — completed=false(마감 해제)로 전환해도 upsert에 null이 아닌
@@ -134,13 +134,13 @@ class MonthlyClosingServiceTest {
     @Test
     @DisplayName("completed=false(마감 해제)여도 upsert는 userId를 null로 되돌리지 않는다")
     void setCompleted_false_stillPassesRealUserId() {
-        when(financeGroupPort.findCurrentGroupId(userId)).thenReturn(Optional.of(groupId));
-        when(monthlyClosingPort.upsert(groupId, userId, "2026-08", false))
+        when(financeGroupStore.findCurrentGroupId(userId)).thenReturn(Optional.of(groupId));
+        when(monthlyClosingStore.upsert(groupId, userId, "2026-08", false))
                 .thenReturn(new MonthlyClosing(UUID.randomUUID(), groupId, userId, "2026-08", false, null, null));
 
         monthlyClosingService.setCompleted(userId, "2026-08", false);
 
-        verify(monthlyClosingPort).upsert(groupId, userId, "2026-08", false);
+        verify(monthlyClosingStore).upsert(groupId, userId, "2026-08", false);
     }
 
     // 마감 해제에는 절대 가드가 없어야 한다 — 이미 completed=true인 달도 upsert(completed=false)가 성공해야
@@ -148,13 +148,13 @@ class MonthlyClosingServiceTest {
     @Test
     @DisplayName("이미 마감된 달도 upsert(completed=false)로 해제 가능 — 마감 해제엔 가드 없음")
     void setCompleted_false_onAlreadyClosedMonth_succeeds() {
-        when(financeGroupPort.findCurrentGroupId(userId)).thenReturn(Optional.of(groupId));
+        when(financeGroupStore.findCurrentGroupId(userId)).thenReturn(Optional.of(groupId));
         MonthlyClosing reopened = new MonthlyClosing(UUID.randomUUID(), groupId, userId, "2026-08", false, null, null);
-        when(monthlyClosingPort.upsert(groupId, userId, "2026-08", false)).thenReturn(reopened);
+        when(monthlyClosingStore.upsert(groupId, userId, "2026-08", false)).thenReturn(reopened);
 
         MonthlyClosing result = monthlyClosingService.setCompleted(userId, "2026-08", false);
 
         assertThat(result.completed()).isFalse();
-        verify(monthlyClosingPort).upsert(groupId, userId, "2026-08", false);
+        verify(monthlyClosingStore).upsert(groupId, userId, "2026-08", false);
     }
 }

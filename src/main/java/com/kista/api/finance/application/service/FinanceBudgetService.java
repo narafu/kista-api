@@ -1,12 +1,12 @@
 package com.kista.api.finance.application.service;
 
+import com.kista.api.finance.adapter.out.persistence.FinanceBudgetStore;
+import com.kista.api.finance.adapter.out.persistence.FinanceCategoryStore;
+import com.kista.api.finance.adapter.out.persistence.FinanceGroupStore;
 import com.kista.api.finance.domain.model.FinanceBudget;
 import com.kista.api.finance.domain.model.FinanceBudgetCommand;
 import com.kista.api.finance.domain.model.FinanceCategory;
 import com.kista.api.finance.domain.model.FinanceScope;
-import com.kista.api.finance.application.port.output.FinanceBudgetPort;
-import com.kista.api.finance.application.port.output.FinanceCategoryPort;
-import com.kista.api.finance.application.port.output.FinanceGroupPort;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -25,14 +25,14 @@ import java.util.UUID;
 @Transactional
 public class FinanceBudgetService {
 
-    private final FinanceBudgetPort budgetPort;
-    private final FinanceGroupPort financeGroupPort;
-    private final FinanceCategoryPort financeCategoryPort;
+    private final FinanceBudgetStore budgetStore;
+    private final FinanceGroupStore financeGroupStore;
+    private final FinanceCategoryStore financeCategoryStore;
 
     @Transactional(readOnly = true)
     public List<FinanceBudget> list(UUID userId, UUID categoryId, LocalDate date) {
-        FinanceScope scope = FinanceAccessSupport.scopeOf(userId, financeGroupPort);
-        return budgetPort.findMyScope(scope, categoryId, date);
+        FinanceScope scope = FinanceAccessSupport.scopeOf(userId, financeGroupStore);
+        return budgetStore.findMyScope(scope, categoryId, date);
     }
 
     // shareToGroup=true면 소유자의 현재 그룹 소유로, false면 개인 소유로 원자적 생성한다.
@@ -40,23 +40,23 @@ public class FinanceBudgetService {
     // 자르거나 지우지 않는다)에서 같은 카테고리로 겹치는 기존 예산을 규칙에 따라 자동 트림/삭제한다.
     // 규칙으로 판단 불가한 겹침(기존이 새 예산을 감싸거나 새 예산 종료일 뒤로 이어짐)은 409로 거부하며,
     // 거부 시 어떤 후보도 변경하지 않는다(전량 판정 후 실행) — resolveOverlapActions() 참고.
-    // 경쟁으로 남은 겹침은 finance_budgets_*_no_overlap EXCLUDE가 잡아 어댑터가 OverlappingPeriodException(409)으로
+    // 경쟁으로 남은 겹침은 finance_budgets_*_no_overlap EXCLUDE가 잡아 FinanceBudgetStore가 OverlappingPeriodException(409)으로
     // 변환·롤백한다(shareToGroup() PATCH와 동일).
     public FinanceBudget create(UUID userId, boolean shareToGroup, FinanceBudgetCommand command) {
-        FinanceScope scope = FinanceAccessSupport.scopeOf(userId, financeGroupPort);
+        FinanceScope scope = FinanceAccessSupport.scopeOf(userId, financeGroupStore);
         UUID ownerGroupId = GroupShareSupport.targetGroupId(shareToGroup, scope);
-        verifyCategory(scope, financeCategoryPort.findActiveByIdOrThrow(command.categoryId()), ownerGroupId);
+        verifyCategory(scope, financeCategoryStore.findActiveByIdOrThrow(command.categoryId()), ownerGroupId);
         verifyPeriod(command);
 
-        List<FinanceBudget> candidates = budgetPort.findOverlapping(
+        List<FinanceBudget> candidates = budgetStore.findOverlapping(
                 userId, ownerGroupId, command.categoryId(), command.applyStartDate(), command.applyEndDate());
         List<OverlapAction> actions = resolveOverlapActions(candidates, command);
-        actions.forEach(action -> action.execute(budgetPort));
+        actions.forEach(action -> action.execute(budgetStore));
 
         FinanceBudget budget = new FinanceBudget(null, ownerGroupId, command.categoryId(), userId,
                 command.applyStartDate(), command.applyEndDate(), command.amount(), null);
-        // 기간 중첩 시 어댑터가 finance_budgets_no_overlap EXCLUDE 위반을 OverlappingPeriodException으로 변환한다.
-        FinanceBudget saved = budgetPort.save(budget);
+        // 기간 중첩 시 FinanceBudgetStore가 finance_budgets_no_overlap EXCLUDE 위반을 OverlappingPeriodException으로 변환한다.
+        FinanceBudget saved = budgetStore.save(budget);
         log.info("[userId={}] 예산 등록: budgetId={}", userId, saved.id());
         return saved;
     }
@@ -89,7 +89,7 @@ public class FinanceBudgetService {
         return actions;
     }
 
-    // 겹침 판정 결과 하나(트림 또는 삭제)를 표현하는 내부 값 객체. execute()가 실제 포트 호출을 수행한다.
+    // 겹침 판정 결과 하나(트림 또는 삭제)를 표현하는 내부 값 객체. execute()가 실제 저장소 호출을 수행한다.
     private record OverlapAction(FinanceBudget existing, LocalDate trimmedEndDate) {
         static OverlapAction trim(FinanceBudget existing, LocalDate trimmedEndDate) {
             return new OverlapAction(existing, trimmedEndDate);
@@ -99,29 +99,29 @@ public class FinanceBudgetService {
             return new OverlapAction(existing, null);
         }
 
-        void execute(FinanceBudgetPort budgetPort) {
+        void execute(FinanceBudgetStore budgetStore) {
             if (trimmedEndDate != null) {
-                budgetPort.save(existing.withApplyEndDate(trimmedEndDate));
+                budgetStore.save(existing.withApplyEndDate(trimmedEndDate));
             } else {
-                budgetPort.delete(existing.id());
+                budgetStore.delete(existing.id());
             }
         }
     }
 
     public FinanceBudget update(UUID budgetId, UUID userId, FinanceBudgetCommand command) {
-        FinanceBudget existing = budgetPort.findByIdOrThrow(budgetId);
-        FinanceScope scope = FinanceAccessSupport.verifyAccessible(existing, userId, financeGroupPort);
+        FinanceBudget existing = budgetStore.findByIdOrThrow(budgetId);
+        FinanceScope scope = FinanceAccessSupport.verifyAccessible(existing, userId, financeGroupStore);
         // 카테고리를 바꿀 때만 검사한다 — 그대로 두면 새 참조가 아니다. 카테고리가 삭제됐거나 공유 해제·그룹 이탈로
         // 장부 밖이 됐어도 금액·메모는 고칠 수 있어야 한다(유형은 생성 후 불변이라 다시 볼 필요가 없다)
         if (!Objects.equals(command.categoryId(), existing.categoryId())) {
-            verifyCategory(scope, financeCategoryPort.findActiveByIdOrThrow(command.categoryId()), existing.groupId());
+            verifyCategory(scope, financeCategoryStore.findActiveByIdOrThrow(command.categoryId()), existing.groupId());
         }
         verifyPeriod(command);
-        return budgetPort.save(existing.with(command));
+        return budgetStore.save(existing.with(command));
     }
 
     // 종료일이 시작일보다 앞서지 않는지를 DB 제약에 닿기 전에 미리 걸러낸다. 카테고리 검사와 함께 이렇게 해두면
-    // FinanceBudgetPersistenceAdapter.save()의 catch(DataIntegrityViolationException)에 도달하는 위반은
+    // FinanceBudgetStore.save()의 catch(DataIntegrityViolationException)에 도달하는 위반은
     // 사실상 finance_budgets_no_overlap 하나만 남아, 그 catch가 무엇이든 OverlappingPeriodException으로
     // 오라벨링하는 문제(다른 위반까지 "기간 중첩"으로 잘못 보고하는 문제)가 실질적으로 발생하지 않는다.
     // 예산은 월 단위 배정액이라 기간도 월 단위다 — 시작일이 월 중간이면 그 달 배정액이 앞 예산과 이중으로 잡힌다.
@@ -149,25 +149,25 @@ public class FinanceBudgetService {
 
     public void delete(UUID budgetId, UUID userId) {
         FinanceBudget existing = FinanceAccessSupport.loadAccessible(
-                budgetPort::findByIdOrThrow, budgetId, userId, financeGroupPort);
+                budgetStore::findByIdOrThrow, budgetId, userId, financeGroupStore);
         // 파생 설정이므로 하드 삭제 (소프트 삭제 컬럼 없음)
-        budgetPort.delete(budgetId);
+        budgetStore.delete(budgetId);
         log.info("[userId={}] 예산 삭제: budgetId={}", userId, budgetId);
     }
 
     // 개인 소유 예산을 소유자가 자신의 현재 그룹으로 전환한다. 본인 것만 전환 가능(그룹 멤버 전체 아님).
-    // 그룹 전환/복귀 시 겹침(EXCLUDE 제약)이 있으면 어댑터가 OverlappingPeriodException으로 변환하므로 그대로 전파.
+    // 그룹 전환/복귀 시 겹침(EXCLUDE 제약)이 있으면 FinanceBudgetStore가 OverlappingPeriodException으로 변환하므로 그대로 전파.
     public FinanceBudget shareToGroup(UUID budgetId, UUID userId) {
-        FinanceBudget existing = budgetPort.findByIdOrThrow(budgetId);
-        FinanceScope scope = FinanceAccessSupport.scopeOf(userId, financeGroupPort);
+        FinanceBudget existing = budgetStore.findByIdOrThrow(budgetId);
+        FinanceScope scope = FinanceAccessSupport.scopeOf(userId, financeGroupStore);
         // 그룹 소유가 되므로 카테고리도 시스템이거나 그 그룹 것이어야 한다
         return GroupShareSupport.share(existing, scope, "본인 소유 예산만 그룹에 공유할 수 있습니다", "예산",
-                b -> verifyCategory(scope, financeCategoryPort.findByIdOrThrow(b.categoryId()), scope.groupId()), budgetPort::save);
+                b -> verifyCategory(scope, financeCategoryStore.findByIdOrThrow(b.categoryId()), scope.groupId()), budgetStore::save);
     }
 
     // 그룹 공유 예산을 개인 소유로 되돌린다. 소유자는 그대로 유지, groupId만 null로.
     public FinanceBudget unshare(UUID budgetId, UUID userId) {
-        FinanceBudget existing = budgetPort.findByIdOrThrow(budgetId);
-        return GroupShareSupport.unshare(existing, FinanceAccessSupport.scopeOf(userId, financeGroupPort), "예산", budgetPort::save);
+        FinanceBudget existing = budgetStore.findByIdOrThrow(budgetId);
+        return GroupShareSupport.unshare(existing, FinanceAccessSupport.scopeOf(userId, financeGroupStore), financeGroupStore, "예산", budgetStore::save);
     }
 }

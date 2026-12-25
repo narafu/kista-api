@@ -16,4 +16,6 @@ public record ClientErrorLogRequest(
         @Schema(description = "스택트레이스")
         @Size(max = 8000, message = "스택트레이스는 8000자 이내여야 합니다.") @Nullable String stackTrace,
         @Schema(description = "발생 위치 메타 (pathname, digest 등)")
-        @Nullable Map<String, String> context) {}
+        @Size(max = 20, message = "발생 위치 메타는 20개 이내여야 합니다.")
+        @Nullable Map<@Size(max = 100, message = "발생 위치 메타의 이름은 100자 이내여야 합니다.") String,
+                @Size(max = 500, message = "발생 위치 메타의 값은 500자 이내여야 합니다.") String> context) {}

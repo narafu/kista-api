@@ -9,7 +9,7 @@ import io.swagger.v3.oas.annotations.media.Schema;
 import java.util.Map;
 import java.util.UUID;
 
-// 이상 징후 계좌 항목 DTO — AnomaliesResponse 내 pausedAccounts / inactiveAccounts 배열 원소
+// 이상 징후 계좌 항목 DTO — AnomaliesResponse 내 pausedAccounts / inactiveAccounts 배열 원소. 계좌번호는 마스킹 값만(원문은 싣지 않는다)
 public record AdminAccountItem(
         @Schema(description = "계좌 고유 ID")
         UUID id,
@@ -21,8 +21,6 @@ public record AdminAccountItem(
         String nickname,
         @Schema(description = "마스킹된 계좌번호", example = "****1234")
         @Nullable String accountNoMasked,
-        @Schema(description = "원본 계좌번호 (ADMIN 전용)", example = "12345678-01")
-        @Nullable String accountNo,
         @Schema(description = "브로커 코드", example = "TOSS")
         @Nullable String broker
 ) {
@@ -30,7 +28,7 @@ public record AdminAccountItem(
         UserSummary user = a.userId() != null ? userMap.get(a.userId()) : null;
         String ownerNickname = user != null ? user.nickname() : "(알 수 없음)";
         return new AdminAccountItem(
-                a.id(), a.userId(), ownerNickname, a.nickname(), a.accountNo() == null ? null : AccountNumberMasker.mask(a.accountNo()), a.accountNo(),
+                a.id(), a.userId(), ownerNickname, a.nickname(), a.accountNo() == null ? null : AccountNumberMasker.mask(a.accountNo()),
                 a.broker() != null ? a.broker().name() : null);
     }
 }

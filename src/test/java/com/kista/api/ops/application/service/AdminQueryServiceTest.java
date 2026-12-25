@@ -76,6 +76,16 @@ class AdminQueryServiceTest {
     }
 
     @Test
+    void resolveErrorLog_조치_완료하고_감사로그를_남긴다() {
+        java.util.UUID adminId = java.util.UUID.randomUUID(), id = java.util.UUID.randomUUID();
+
+        service.resolveErrorLog(adminId, id);
+
+        org.mockito.Mockito.verify(appErrorLogPort).resolve(id);
+        org.mockito.Mockito.verify(auditLogPort).log(adminId, "ERROR_LOG_RESOLVE", "APP_ERROR_LOG", id, null);
+    }
+
+    @Test
     void getStats_상태별_카운트를_단일_GROUP_BY_조회로_합산한다() {
         Map<UserStatus, Long> byStatus = new EnumMap<>(UserStatus.class);
         byStatus.put(UserStatus.PENDING, 3L);
@@ -332,5 +342,22 @@ class AdminQueryServiceTest {
                 .status(OrderStatus.PLACED)
                 .externalOrderId("E1")
                 .build();
+    }
+
+    @Test
+    void getAnomalies_비활성_기준일수가_1보다_작으면_IAE() {
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> service.getAnomalies(0))
+                .isInstanceOf(IllegalArgumentException.class);
+        org.mockito.Mockito.verifyNoInteractions(accountPort, orderPort);
+    }
+
+    // 7일이면 오늘을 포함한 7일 — 6일 전부터 오늘까지
+    @Test
+    void getAnomalies_오늘을_포함한_기준일수만큼_거래를_조회한다() {
+        LocalDate today = LocalDate.now(clock);
+
+        service.getAnomalies(7);
+
+        verify(orderPort).findDistinctAccountIdsByTradeDateBetween(today.minusDays(6), today);
     }
 }

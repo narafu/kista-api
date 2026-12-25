@@ -2,6 +2,7 @@ package com.kista.api.finance;
 
 import com.kista.api.finance.domain.model.RestoreBlockedException;
 import com.kista.api.finance.application.service.AssetSnapshotQueryService;
+import com.kista.api.finance.application.service.BulkFinanceRegisterService;
 import com.kista.api.finance.application.service.AssetSnapshotService;
 import com.kista.api.finance.application.service.FinanceFlowQueryService;
 import com.kista.api.finance.application.service.FinanceAccountService;
@@ -14,12 +15,15 @@ import com.kista.api.finance.application.service.MonthlyClosingService;
 import com.kista.api.finance.domain.model.AssetClass;
 import com.kista.api.finance.domain.model.AssetSnapshotAggregates;
 import com.kista.api.finance.domain.model.AssetSnapshotCommand;
+import com.kista.api.finance.domain.model.AssetSnapshotListFilter;
+import com.kista.api.finance.domain.model.BulkFinanceRegisterResult;
 import com.kista.api.finance.domain.model.FinanceAccount;
 import com.kista.api.finance.domain.model.FinanceAccountCommand;
 import com.kista.api.finance.domain.model.FinanceBudget;
 import com.kista.api.finance.domain.model.FinanceBudgetCommand;
 import com.kista.api.finance.domain.model.FinanceCategory;
 import com.kista.api.finance.domain.model.FinanceCategoryCommand;
+import com.kista.api.finance.domain.model.FinanceGroup;
 import com.kista.api.finance.domain.model.FinanceGroupInvitation;
 import com.kista.api.finance.domain.model.FinanceTransactionCommand;
 import com.kista.api.finance.domain.model.FinanceTransactionListFilter;
@@ -44,6 +48,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDate;
 import java.time.YearMonth;
+import java.util.List;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -78,6 +83,7 @@ class FinanceGroupDataRulesTest {
     @Autowired FinanceAccountService accounts;
     @Autowired FinanceBudgetService budgets;
     @Autowired FinanceUserDataEraseService erase;
+    @Autowired BulkFinanceRegisterService bulk;
 
     UUID a;
     UUID b;
@@ -172,16 +178,16 @@ class FinanceGroupDataRulesTest {
 
     @Test
     void 관리자_시스템_카테고리_삭제는_사용자_하위가_있으면_409이고_시스템_하위만_연쇄한다() {
-        FinanceCategory systemRoot = categories.createSystem(new FinanceCategoryCommand(null, FinanceCategory.Type.EXPENSE, "시스템루트" + a.toString().substring(0, 8), 99));
-        FinanceCategory systemChild = categories.createSystem(new FinanceCategoryCommand(systemRoot.id(), FinanceCategory.Type.EXPENSE, "시스템하위", 1));
+        FinanceCategory systemRoot = categories.createSystem(a, new FinanceCategoryCommand(null, FinanceCategory.Type.EXPENSE, "시스템루트" + a.toString().substring(0, 8), 99));
+        FinanceCategory systemChild = categories.createSystem(a, new FinanceCategoryCommand(systemRoot.id(), FinanceCategory.Type.EXPENSE, "시스템하위", 1));
         FinanceCategory userChild = category(a, false, systemRoot.id(), "내하위");
 
-        assertThatThrownBy(() -> categories.deleteSystem(systemRoot.id())).isInstanceOf(FinanceCategory.SubtreeConflictException.class)
+        assertThatThrownBy(() -> categories.deleteSystem(a, systemRoot.id())).isInstanceOf(FinanceCategory.SubtreeConflictException.class)
                 .hasMessageContaining("내하위");
         assertThat(deleted(systemChild.id())).isFalse();
 
         categories.delete(userChild.id(), a);
-        categories.deleteSystem(systemRoot.id());
+        categories.deleteSystem(a, systemRoot.id());
         assertThat(deleted(systemChild.id())).isTrue();
     }
 
@@ -464,5 +470,130 @@ class FinanceGroupDataRulesTest {
 
         assertThat(jdbc.queryForObject("SELECT apply_end_date FROM finance.finance_budgets WHERE id = ?", LocalDate.class, personal.id()))
                 .isEqualTo(LocalDate.of(2026, 12, 31));
+    }
+
+    // ----- 카테고리 하나만 다른 장부로 옮겨 부모와 갈라지지 않는다 (2026-12-23 검토) -----
+
+    @Test
+    void 개인_부모를_둔_하위만_공유하거나_그룹_부모를_둔_하위만_해제하면_409라_트리에서_사라지지_않는다() {
+        groupOf(a, b);
+        FinanceCategory personalParent = category(a, false, null, "A생활");
+        FinanceCategory personalChild = category(a, false, personalParent.id(), "점심");
+        FinanceCategory groupParent = category(a, true, null, "공동생활");
+        FinanceCategory groupChild = category(a, true, groupParent.id(), "외식");
+
+        assertThatThrownBy(() -> categories.shareToGroup(personalChild.id(), a)).isInstanceOf(FinanceCategory.SubtreeConflictException.class);
+        assertThatThrownBy(() -> categories.unshare(groupChild.id(), a)).isInstanceOf(FinanceCategory.SubtreeConflictException.class);
+
+        categories.shareToGroup(personalParent.id(), a); // 부모부터 옮기면 하위도 함께 간다
+        em.flush();
+        em.clear();
+        assertThat(categories.listTree(b, FinanceCategory.Type.EXPENSE)).filteredOn(n -> n.category().id().equals(personalParent.id()))
+                .singleElement().satisfies(n -> assertThat(n.children()).hasSize(1));
+    }
+
+    // ----- 카테고리 필터의 하위에는 삭제된 하위도 든다(집계와 같은 기준) -----
+
+    @Test
+    void 상위_카테고리로_거른_거래와_자산_목록에_삭제된_하위의_기록도_든다() {
+        FinanceCategory food = category(a, false, null, "식비F");
+        FinanceCategory late = category(a, false, food.id(), "야식");
+        transactions.create(a, false, new FinanceTransactionCommand(late.id(), NOV, 30_000, "r"));
+        FinanceCategory myAsset = categories.create(a, false, new FinanceCategoryCommand(FinanceLedgerRulesTest.SYS_ASSET_DEPOSIT,
+                FinanceCategory.Type.ASSET, "비상금", 10));
+        assets.create(a, false, new AssetSnapshotCommand(myAsset.id(), null, NOV, AssetClass.CASH, Market.DOMESTIC, null, null, 1_000));
+        categories.delete(late.id(), a);
+        categories.delete(myAsset.id(), a);
+        em.flush();
+        em.clear();
+
+        assertThat(novExpense(a)).isEqualTo(30_000);
+        assertThat(transactions.list(a, new FinanceTransactionListFilter(null, null, FinanceCategory.Type.EXPENSE, food.id(), null, null),
+                FinanceTransactionSort.DEFAULT, new PageQuery(null, 10)).items()).hasSize(1);
+        assertThat(assetQueries.list(a, new AssetSnapshotListFilter(YearMonth.of(2025, 11), FinanceLedgerRulesTest.SYS_ASSET_DEPOSIT,
+                null, null, null, null))).hasSize(1);
+    }
+
+    // ----- 이름이 같은 계좌도 따로 점검한다 -----
+
+    @Test
+    void 이름이_같은_두_계좌_중_하나만_기록하면_다른_하나는_누락으로_잡힌다() {
+        FinanceAccount first = account(a, false, "토스 일반");
+        FinanceAccount second = account(a, false, "토스 일반");
+        for (FinanceAccount each : List.of(first, second)) {
+            assets.create(a, false, deposit(each.id(), NOV));
+        }
+        assets.create(a, false, deposit(first.id(), NOV.plusMonths(1)));
+        em.flush();
+
+        assertThat(assetQueries.check(a, YearMonth.of(2025, 12)).missingAccounts()).hasSize(1);
+    }
+
+    private AssetSnapshotCommand deposit(UUID accountId, LocalDate date) {
+        return new AssetSnapshotCommand(FinanceLedgerRulesTest.SYS_ASSET_DEPOSIT, accountId, date, AssetClass.CASH, Market.DOMESTIC, null, null, 1_000);
+    }
+
+    // ----- 그룹 자산을 이어 등록할 때 다른 그룹원의 개인 계좌 연결도 이어진다 -----
+
+    @Test
+    void 그룹_자산에_연결된_다른_그룹원의_개인_계좌는_일괄_등록으로_이어지고_연결된_적_없는_계좌는_403이다() {
+        groupOf(a, b);
+        FinanceAccount linked = account(b, false, "B통장");
+        FinanceAccount hidden = account(b, false, "B비상금");
+        FinanceAccount onlyPersonal = account(b, false, "B개인기록");
+        assets.create(b, true, deposit(linked.id(), NOV));
+        assets.create(b, false, deposit(onlyPersonal.id(), NOV));
+        em.flush();
+
+        assertThat(bulk.register(a, true, List.of(deposit(linked.id(), NOV.plusMonths(1))), List.of()).assetSuccessCount()).isEqualTo(1);
+        assertThat(bulk.register(a, true, List.of(deposit(hidden.id(), NOV), deposit(onlyPersonal.id(), NOV)), List.of()).failedItems())
+                .hasSize(2).allMatch(f -> f.code() == BulkFinanceRegisterResult.FailureCode.ACCESS_DENIED);
+        // 내 개인 기록에는 여전히 남의 계좌를 연결하지 못한다
+        assertThat(bulk.register(a, false, List.of(deposit(linked.id(), NOV)), List.of()).assetSuccessCount()).isZero();
+    }
+
+    @Test
+    void 내_개인_기록에만_연결된_예전_그룹_계좌와_공유_해제된_계좌는_이어_등록으로_그룹에_드러나지_않는다() {
+        UUID g = groupOf(a, b);
+        FinanceAccount oldGroupAccount = account(a, true, "예전그룹통장");
+        FinanceAccount unshared = account(b, true, "B해제통장");
+        assets.create(b, false, deposit(oldGroupAccount.id(), NOV));
+        assets.create(a, false, deposit(unshared.id(), NOV));
+        accounts.unshare(unshared.id(), b);
+        em.flush();
+
+        assertThat(bulk.register(a, true, List.of(deposit(unshared.id(), NOV)), List.of()).assetSuccessCount()).isZero();
+        groups.leaveGroup(g, b, b);
+        groupOf(b, user()); // b의 새 그룹
+        assertThat(bulk.register(b, true, List.of(deposit(oldGroupAccount.id(), NOV)), List.of()).assetSuccessCount()).isZero();
+    }
+
+    @Test
+    void 이미_목표_장부에_있는_하위_카테고리의_공유와_해제는_상위와_갈라져_있어도_그대로_둔다() {
+        UUID g = groupOf(a, b);
+        FinanceCategory parent = category(a, false, null, "상위");
+        FinanceCategory child = category(a, false, parent.id(), "하위");
+        em.flush();
+        jdbc.update("UPDATE finance.finance_categories SET group_id = ? WHERE id = ?", g, child.id()); // 하위 소유 강제 이전 데이터
+        em.clear();
+
+        assertThat(categories.shareToGroup(child.id(), a).groupId()).isEqualTo(g);
+        assertThat(categories.unshare(child.id(), a).groupId()).isNull(); // 부모 장부로 되돌리는 방향은 된다
+    }
+
+    // ----- 떠난 사람이 입력한 그룹 기록은 해제하지 못한다 -----
+
+    @Test
+    void 그룹을_떠난_사람이_입력한_그룹_기록을_해제하면_409라_그룹_기록이_밖으로_나가지_않는다() {
+        UUID g = groupOf(a, b);
+        var t = transactions.create(b, true, new FinanceTransactionCommand(FinanceLedgerRulesTest.SYS_EXPENSE_LIVING, NOV, 40_000, "r"));
+        FinanceAccount shared = account(b, true, "가족통장");
+        groups.leaveGroup(g, b, b);
+        em.flush();
+
+        assertThatThrownBy(() -> transactions.unshare(t.id(), a)).isInstanceOf(FinanceGroup.MembershipConflictException.class);
+        assertThatThrownBy(() -> accounts.unshare(shared.id(), a)).isInstanceOf(FinanceGroup.MembershipConflictException.class);
+        assertThat(novExpense(a)).isEqualTo(40_000);
+        assertThat(novExpense(b)).isZero();
     }
 }

@@ -99,7 +99,7 @@ public record FinanceCategory(
         return new FinanceCategory(id, groupId, parentId, userId, type, command.name(), command.sortOrder(), createdAt);
     }
 
-    // 같은 장부·같은 부모 아래 카테고리명 중복 — uq_finance_categories_*_parent_name 위반을 어댑터가 이 예외로 변환.
+    // 같은 장부·같은 부모 아래 카테고리명 중복 — uq_finance_categories_*_parent_name 위반을 FinanceCategoryStore가 이 예외로 변환.
     // 공유 전환·해제는 옮길 하위 트리 전체를 미리 검사해 겹친 이름들을 담는다
     public static class DuplicateNameException extends RuntimeException {
         public DuplicateNameException(String names) {
@@ -108,7 +108,7 @@ public record FinanceCategory(
     }
 
     // 하위 트리에 다른 장부(또는 공유 해제 뒤 다른 사람 소유가 될) 카테고리가 섞여 있어 한꺼번에 바꿀 수 없음 — 409.
-    // 하위 소유 강제(canParent) 이전에 만든 데이터에서만 생긴다
+    // 하위 소유 강제(canParent) 이전에 만든 데이터이거나, 부모를 두고 하위만 공유 전환·해제하려 할 때 생긴다
     public static class SubtreeConflictException extends RuntimeException {
         public SubtreeConflictException(String message) {
             super(message);

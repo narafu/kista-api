@@ -1,8 +1,11 @@
 package com.kista.api.finance.adapter.in.web.dto;
 
 import com.kista.api.finance.domain.model.AssetClass;
+import com.kista.api.finance.domain.model.AssetSnapshotCommand;
 import com.kista.api.finance.domain.model.FinanceAccount;
 import com.kista.api.finance.domain.model.FinanceAmount;
+import com.kista.api.finance.domain.model.FinanceBudgetCommand;
+import com.kista.api.finance.domain.model.FinanceTransactionCommand;
 import com.kista.api.finance.domain.model.Market;
 import jakarta.validation.ConstraintViolation;
 import jakarta.validation.Validation;
@@ -48,12 +51,12 @@ class FinanceRequestValidationTest {
         return "가".repeat(n);
     }
 
-    private static AssetSnapshotRequest asset(LocalDate date, String strategy, String memo, long amount) {
-        return new AssetSnapshotRequest(CATEGORY, null, date, AssetClass.EQUITY, Market.GLOBAL, strategy, memo, amount);
+    private static AssetSnapshotCommand asset(LocalDate date, String strategy, String memo, long amount) {
+        return new AssetSnapshotCommand(CATEGORY, null, date, AssetClass.EQUITY, Market.GLOBAL, strategy, memo, amount);
     }
 
-    private static FinanceTransactionRequest tx(LocalDate date, long amount, String memo) {
-        return new FinanceTransactionRequest(CATEGORY, date, amount, memo);
+    private static FinanceTransactionCommand tx(LocalDate date, long amount, String memo) {
+        return new FinanceTransactionCommand(CATEGORY, date, amount, memo);
     }
 
     @Test
@@ -79,8 +82,8 @@ class FinanceRequestValidationTest {
     @Test
     @DisplayName("예산: 월 금액 1조 미만, 적용 시작·종료일 1900~2100")
     void budget() {
-        assertThat(rejected(new FinanceBudgetRequest(CATEGORY, DATE, null, FinanceAmount.MAX))).isEmpty();
-        assertThat(rejected(new FinanceBudgetRequest(CATEGORY, LocalDate.of(202, 1, 1), LocalDate.of(2101, 1, 31), FinanceAmount.MAX + 1)))
+        assertThat(rejected(new FinanceBudgetCommand(CATEGORY, DATE, null, FinanceAmount.MAX))).isEmpty();
+        assertThat(rejected(new FinanceBudgetCommand(CATEGORY, LocalDate.of(202, 1, 1), LocalDate.of(2101, 1, 31), FinanceAmount.MAX + 1)))
                 .containsExactly("amount", "applyEndDate", "applyStartDate");
     }
 

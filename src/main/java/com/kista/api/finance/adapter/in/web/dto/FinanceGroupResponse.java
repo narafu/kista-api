@@ -1,6 +1,5 @@
 package com.kista.api.finance.adapter.in.web.dto;
 
-import com.kista.api.finance.domain.model.FinanceGroup;
 import io.swagger.v3.oas.annotations.media.Schema;
 
 import java.util.UUID;
@@ -12,7 +11,7 @@ public record FinanceGroupResponse(
         @Schema(description = "그룹명", example = "가계부")
         String name
 ) {
-    public static FinanceGroupResponse from(FinanceGroup g) {
-        return new FinanceGroupResponse(g.id(), "가계부");
+    public static FinanceGroupResponse of(UUID groupId) {
+        return new FinanceGroupResponse(groupId, "가계부");
     }
 }

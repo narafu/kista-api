@@ -38,7 +38,7 @@ public class FinanceGroupController {
     @GetMapping("/groups")
     public Items<FinanceGroupResponse> listMyGroups(@AuthenticationPrincipal UUID userId) {
         return Items.of(financeGroupService.listMyGroups(userId).stream()
-                .map(FinanceGroupResponse::from)
+                .map(g -> FinanceGroupResponse.of(g.id()))
                 .toList());
     }
 
@@ -87,11 +87,7 @@ public class FinanceGroupController {
             @AuthenticationPrincipal UUID userId,
             @Valid @RequestBody FinanceGroupInvitationStatusRequest request) {
         FinanceGroupInvitation invitation = financeGroupService.respondToInvitation(code, userId, request.status());
-        return financeGroupService.listMyGroups(userId).stream()
-                .filter(g -> g.id().equals(invitation.groupId()))
-                .findFirst()
-                .map(FinanceGroupResponse::from)
-                .orElseGet(() -> new FinanceGroupResponse(invitation.groupId(), null));
+        return FinanceGroupResponse.of(invitation.groupId());
     }
 
     @Operation(summary = "그룹 탈퇴 / 멤버 추방", description = "본인이 나가거나(userId=본인) OWNER가 다른 멤버를 추방할 수 있습니다. 마지막 멤버가 나가면 그룹이 삭제되고, OWNER가 나가면 가장 먼저 합류한 멤버가 OWNER를 승계합니다.")

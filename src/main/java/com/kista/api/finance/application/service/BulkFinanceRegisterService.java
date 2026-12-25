@@ -1,25 +1,25 @@
 package com.kista.api.finance.application.service;
 
+import com.kista.api.finance.adapter.out.persistence.AssetSnapshotStore;
+import com.kista.api.finance.adapter.out.persistence.FinanceCategoryStore;
+import com.kista.api.finance.adapter.out.persistence.FinanceGroupStore;
+import com.kista.api.finance.adapter.out.persistence.FinanceTransactionStore;
+import com.kista.api.finance.domain.model.AssetSnapshot;
 import com.kista.api.finance.domain.model.AssetSnapshotCommand;
-import com.kista.api.finance.domain.model.FinanceScope;
-import com.kista.api.finance.domain.model.BulkFinanceRegisterResult;
+import com.kista.api.finance.domain.model.AssetSnapshotView;
 import com.kista.api.finance.domain.model.BulkFinanceRegisterResult.FailedItem;
 import com.kista.api.finance.domain.model.BulkFinanceRegisterResult.FailureCode;
 import com.kista.api.finance.domain.model.BulkFinanceRegisterResult.Kind;
-import com.kista.api.finance.domain.model.MonthlyClosing;
-import com.kista.api.finance.domain.model.FinanceTransactionCommand;
-import com.kista.api.finance.application.port.output.AssetSnapshotPort;
-import com.kista.api.finance.application.port.output.FinanceCategoryPort;
-import com.kista.api.finance.application.port.output.FinanceGroupPort;
-import com.kista.api.finance.application.port.output.FinanceTransactionPort;
-import com.kista.api.finance.domain.model.AssetSnapshot;
-import com.kista.api.finance.domain.model.AssetSnapshotView;
-import com.kista.api.finance.domain.model.BulkRegisterPreview;
+import com.kista.api.finance.domain.model.BulkFinanceRegisterResult;
 import com.kista.api.finance.domain.model.BulkRegisterPreview.GroupNode;
 import com.kista.api.finance.domain.model.BulkRegisterPreview.Item;
 import com.kista.api.finance.domain.model.BulkRegisterPreview.PathSegment;
+import com.kista.api.finance.domain.model.BulkRegisterPreview;
 import com.kista.api.finance.domain.model.FinanceCategory;
+import com.kista.api.finance.domain.model.FinanceScope;
 import com.kista.api.finance.domain.model.FinanceTransaction;
+import com.kista.api.finance.domain.model.FinanceTransactionCommand;
+import com.kista.api.finance.domain.model.MonthlyClosing;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -48,10 +48,10 @@ public class BulkFinanceRegisterService {
 
     private final AssetSnapshotService assetSnapshotService;
     private final FinanceTransactionService financeTransactionService;
-    private final FinanceGroupPort financeGroupPort;
-    private final AssetSnapshotPort assetSnapshotPort; // 소스월 자산 스냅샷 조회
-    private final FinanceTransactionPort transactionPort; // 소스월 거래 조회
-    private final FinanceCategoryPort categoryPort; // 카테고리 인덱스·삭제 카테고리 폴백 조회
+    private final FinanceGroupStore financeGroupStore;
+    private final AssetSnapshotStore assetSnapshotStore; // 소스월 자산 스냅샷 조회
+    private final FinanceTransactionStore transactionStore; // 소스월 거래 조회
+    private final FinanceCategoryStore categoryStore; // 카테고리 인덱스·삭제 카테고리 폴백 조회
     private final AssetSnapshotQueryService assetSnapshotQueryService; // 자산 표시 보강(카테고리 경로·계좌)
 
     private static final Collator KO = Collator.getInstance(Locale.KOREAN); // 가나다순 비교
@@ -65,7 +65,7 @@ public class BulkFinanceRegisterService {
         // shareToGroup=false면 그룹 조회 자체를 하지 않는다 — GroupShareSupport.targetGroupId는
         // 이미 해석된 범위를 받아 이 단락평가를 못 하므로 여기서는 직접 조건문을 유지한다.
         if (shareToGroup) {
-            GroupShareSupport.requireCurrentGroup(financeGroupPort.findCurrentGroupId(userId));
+            GroupShareSupport.requireCurrentGroup(financeGroupStore.findCurrentGroupId(userId));
         }
 
         List<FailedItem> failed = new ArrayList<>();
@@ -111,23 +111,23 @@ public class BulkFinanceRegisterService {
     // 소스월의 거래·스냅샷을 카테고리 계층 그룹 트리로 묶는다 (kista-ui bulkRegisterPreview.ts 이식)
     @Transactional(readOnly = true)
     public BulkRegisterPreview preview(UUID userId, YearMonth sourceMonth) {
-        FinanceScope scope = FinanceAccessSupport.scopeOf(userId, financeGroupPort);
+        FinanceScope scope = FinanceAccessSupport.scopeOf(userId, financeGroupStore);
         var from = sourceMonth.atDay(1);
         var to = sourceMonth.atEndOfMonth();
 
         // 4유형 selectable 카테고리 인덱스(삭제된 카테고리는 없음) — 한 번에 조회
-        List<FinanceCategory> selectable = categoryPort.findSelectable(scope, null);
+        List<FinanceCategory> selectable = categoryStore.findSelectable(scope, null);
         Map<UUID, FinanceCategory> byId = new HashMap<>();
         selectable.forEach(c -> byId.put(c.id(), c));
 
         List<Item> income = new ArrayList<>();
         List<Item> expense = new ArrayList<>();
         List<Item> saving = new ArrayList<>();
-        for (FinanceTransaction t : transactionPort.findMyScope(scope, from, to)) {
+        for (FinanceTransaction t : transactionStore.findMyScope(scope, from, to)) {
             FinanceCategory category = byId.get(t.categoryId());
             List<PathSegment> path = category == null ? null : indexedPath(category, byId);
             if (path == null) continue; // 삭제된 카테고리의 거래는 어느 섹션에도 넣지 않는다
-            Item item = new Item(t.id(), t.categoryId(), category.name(), path, t.memo(), t.amount(),
+            Item item = new Item(t.id(), t.groupId(), t.categoryId(), category.name(), path, t.memo(), t.amount(),
                     null, null, null, null, null, null, null);
             switch (category.type()) {
                 case INCOME -> income.add(item);
@@ -139,11 +139,11 @@ public class BulkFinanceRegisterService {
 
         // 자산은 목록과 같은 표시 보강(카테고리 경로·계좌, AssetSnapshotQueryService.views)을 쓴다
         List<Item> asset = new ArrayList<>();
-        List<AssetSnapshotView> views = assetSnapshotQueryService.views(assetSnapshotPort.findMyScope(scope, from, to, null),
-                new FinanceCategoryLookup(categoryPort, selectable));
+        List<AssetSnapshotView> views = assetSnapshotQueryService.views(assetSnapshotStore.findMyScope(scope, from, to, null),
+                new FinanceCategoryLookup(categoryStore, selectable));
         for (AssetSnapshotView v : views) {
             AssetSnapshot s = v.snapshot();
-            asset.add(new Item(s.id(), s.categoryId(), v.categoryName(), assetPath(v, byId), s.memo(), s.amount(),
+            asset.add(new Item(s.id(), s.groupId(), s.categoryId(), v.categoryName(), assetPath(v, byId), s.memo(), s.amount(),
                     s.assetClass(), s.market(), s.strategy(), s.accountId(),
                     v.accountName(), v.accountInstitution(), v.accountOwner()));
         }

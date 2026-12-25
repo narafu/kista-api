@@ -24,6 +24,7 @@ public record FinanceScope(UUID userId, @Nullable UUID groupId) {
 
     // 자산 기록이 연결할 계좌 검사 — 이 범위에서 쓸 수 있는 계좌여야 하고(403), 그룹 기록은 그 그룹 계좌나
     // 요청자 본인의 개인 계좌만 연결한다(400). 남의 계좌를 연결하면 그 계좌 정보가 보이고 주인이 계좌를 지우지 못한다.
+    // 예외: 이어 등록은 그 그룹의 기록에 이미 연결된 그룹원 계좌면 이 검사를 건너뛴다(AssetSnapshotService.linkedInGroup)
     public void verifyReferable(FinanceAccount account, @Nullable UUID recordGroupId) {
         account.verifyWritableIn(this);
         boolean ownPersonal = account.groupId() == null && account.isOwnedBy(userId);

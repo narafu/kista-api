@@ -13,6 +13,7 @@ import org.springframework.context.annotation.Import;
 import org.springframework.security.oauth2.jwt.JwtDecoder;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.dao.QueryTimeoutException;
 import org.springframework.security.oauth2.jwt.BadJwtException;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -66,6 +67,9 @@ class RootSecurityPolicyTest {
 
         @GetMapping("/api/accounts/probe")
         String accounts() { return "accounts"; }
+
+        @GetMapping("/api/admin/probe")
+        String admin() { return "admin"; }
     }
 
     private static final UUID USER_ID = UUID.fromString("00000000-0000-0000-0000-000000000001");
@@ -123,6 +127,32 @@ class RootSecurityPolicyTest {
                 .andExpect(status().isUnauthorized()).andExpect(jsonPath("$.error").value("TOKEN_BLACKLISTED"));
     }
 
+    // Redis 장애는 토큰 문제가 아니다 — 401이면 ui가 갱신 뒤 다시 401을 받아 전 사용자를 로그아웃시키므로 503으로 알린다
+    @Test
+    void blacklistUnavailable_returns503AndKeepsPublicRoutesOpen() throws Exception {
+        when(jwtDecoder.decode("valid")).thenReturn(jwt("valid", "jti-valid", Instant.now()));
+        when(tokenBlacklistPort.isJtiBlacklisted("jti-valid")).thenThrow(new QueryTimeoutException("redis"));
+
+        mockMvc.perform(get("/api/accounts/probe").header("Authorization", "Bearer valid"))
+                .andExpect(status().isServiceUnavailable()).andExpect(jsonPath("$.error").value("AUTH_UNAVAILABLE"));
+        mockMvc.perform(get("/api/meta").header("Authorization", "Bearer valid")).andExpect(status().isOk());
+    }
+
+    // 승인된(ACTIVE) AT만 일반 경로를 연다 — 대기·반려·상태 클레임 없는 AT는 승인 화면이 쓰는 경로만 쓴다
+    @Test
+    void onlyActiveUserReachesGeneralRoutes() throws Exception {
+        for (String userStatus : new String[]{"ACTIVE", "PENDING", "REJECTED", null}) {
+            Jwt.Builder token = Jwt.withTokenValue("at").header("alg", "ES256").subject(USER_ID.toString())
+                    .jti("jti-at").claim("role", "USER").issuedAt(Instant.now());
+            if (userStatus != null) token.claim("status", userStatus);
+            when(jwtDecoder.decode("at")).thenReturn(token.build());
+
+            mockMvc.perform(get("/api/accounts/probe").header("Authorization", "Bearer at"))
+                    .andExpect("ACTIVE".equals(userStatus) ? status().isOk() : status().isForbidden());
+            mockMvc.perform(get("/api/auth/me").header("Authorization", "Bearer at")).andExpect(status().isOk());
+        }
+    }
+
     @Test
     void rejectedUser_freshAtReachesMeAndReapply() throws Exception {
         Instant now = Instant.now();
@@ -138,5 +168,26 @@ class RootSecurityPolicyTest {
         mockMvc.perform(post("/api/auth/approval-requests").header("Authorization", "Bearer fresh")).andExpect(status().isOk());
         mockMvc.perform(get("/api/auth/me").header("Authorization", "Bearer old"))
                 .andExpect(status().isUnauthorized()).andExpect(jsonPath("$.error").value("TOKEN_STALE_ROLE"));
+    }
+
+    @Test
+    void adminRoleWithoutActiveStatus_getsNoAdminAuthority() throws Exception {
+        Instant now = Instant.now();
+        // 반려·대기 상태로 남은 ADMIN 계정의 AT는 관리자 API에서 403, 승인된 ADMIN AT만 통과
+        when(jwtDecoder.decode("rejected-admin")).thenReturn(Jwt.withTokenValue("rejected-admin").header("alg", "ES256")
+                .subject(USER_ID.toString()).jti("jti-ra").claim("role", "ADMIN").claim("status", "REJECTED").issuedAt(now).build());
+        when(jwtDecoder.decode("pending-admin")).thenReturn(Jwt.withTokenValue("pending-admin").header("alg", "ES256")
+                .subject(USER_ID.toString()).jti("jti-pa").claim("role", "ADMIN").claim("status", "PENDING").issuedAt(now).build());
+        when(jwtDecoder.decode("active-admin")).thenReturn(Jwt.withTokenValue("active-admin").header("alg", "ES256")
+                .subject(USER_ID.toString()).jti("jti-aa").claim("role", "ADMIN").claim("status", "ACTIVE").issuedAt(now).build());
+        when(tokenBlacklistPort.isJtiBlacklisted(any())).thenReturn(false);
+        when(tokenBlacklistPort.isBlacklisted(any())).thenReturn(false);
+        when(tokenBlacklistPort.claimsChangedAt(USER_ID)).thenReturn(now);
+
+        mockMvc.perform(get("/api/admin/probe").header("Authorization", "Bearer rejected-admin")).andExpect(status().isForbidden());
+        mockMvc.perform(get("/api/admin/probe").header("Authorization", "Bearer pending-admin")).andExpect(status().isForbidden());
+        mockMvc.perform(get("/api/admin/probe").header("Authorization", "Bearer active-admin")).andExpect(status().isOk());
+        // 반려된 관리자도 재신청 경로는 그대로 쓴다
+        mockMvc.perform(post("/api/auth/approval-requests").header("Authorization", "Bearer rejected-admin")).andExpect(status().isOk());
     }
 }

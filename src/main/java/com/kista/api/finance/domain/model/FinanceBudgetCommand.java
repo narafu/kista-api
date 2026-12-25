@@ -1,12 +1,25 @@
 package com.kista.api.finance.domain.model;
 
+import io.swagger.v3.oas.annotations.media.Schema;
+import jakarta.validation.constraints.Max;
+import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Positive;
+import org.jspecify.annotations.NullMarked;
+import org.jspecify.annotations.Nullable;
+
 import java.time.LocalDate;
 import java.util.UUID;
 
-// 등록·수정 공용
+// 등록·수정 공용 커맨드 — 컨트롤러가 @RequestBody로 직접 받는다(형식 검증은 여기, 업무 규칙은 서비스·도메인)
+@NullMarked
+@Schema(name = "FinanceBudgetRequest")
 public record FinanceBudgetCommand(
-        UUID categoryId,
-        LocalDate applyStartDate,
-        LocalDate applyEndDate, // null이면 무기한
-        long amount
+        @Schema(description = "카테고리 ID")
+        @NotNull(message = "카테고리는 필수입니다.") UUID categoryId,
+        @Schema(description = "적용 시작일 (월 1일만, 1900-01-01 ~ 2100-12-31)", example = "2026-01-01")
+        @NotNull(message = "적용 시작일은 필수입니다.") @LedgerDate LocalDate applyStartDate,
+        @Schema(description = "적용 종료일 (월 말일만, null이면 무기한, 2100-12-31까지)", example = "2026-12-31")
+        @LedgerDate @Nullable LocalDate applyEndDate,
+        @Schema(description = "월 할당 예산 (원화 정수, 0 초과 1조 미만)", example = "350000")
+        @Positive(message = "월 할당 예산은 0보다 커야 합니다.") @Max(value = FinanceAmount.MAX, message = "금액은 1조 원 미만이어야 합니다.") long amount
 ) {}

@@ -215,7 +215,7 @@ flows:
         lane: worker
         to: [db, telegram]
         title: 사이클 종료·다음 사이클
-        desc: 보유 수량이 있다가 0이 되면(청산) 현재 사이클을 종료하고 재시작 정책(자동 시작·재투자 비율)에 따라 새 사이클을 연다. VR은 청산으로 끝나지 않고, 대신 매일 N주 롤오버 주기 도래를 판정한다. 다음 사이클 시드가 1주 가격(당일 종가) 미만이면 새 사이클 없이 전략을 PAUSED로 두고 사용자에게 자동 일시정지를 알린다(관리자 알림 유지). 사이클 완료 알림 발행부터 새 사이클 생성까지 어느 단계든 실패하면 전략을 PAUSED로 두고 사용자에게 정지 사실과 재개 안내를 알린 뒤 예외를 전파한다(종료·리포트 마커는 이미 커밋돼 원장 보존, 재개가 reopenCycleIfEnded로 새 사이클을 연다).
+        desc: 보유 수량이 있다가 0이 되면(청산) 현재 사이클을 종료하고 재시작 정책(자동 시작·재투자 비율)에 따라 새 사이클을 연다. VR은 청산으로 끝나지 않고, 대신 매일 N주 롤오버 주기 도래를 판정한다. 인출 뒤 예수금이 음수이거나 다음 V가 0 이하이면 사이클을 유지하고 매 거래일 다시 판정하며, 보류가 시작되거나 사유가 바뀔 때만 관리자·사용자에게 알린다. 다음 사이클 시드가 1주 가격(당일 종가) 미만이면 새 사이클 없이 전략을 PAUSED로 두고 사용자에게 자동 일시정지를 알린다(관리자 알림 유지). 사이클 완료 알림 발행부터 새 사이클 생성까지 어느 단계든 실패하면 전략을 PAUSED로 두고 사용자에게 정지 사실과 재개 안내를 알린 뒤 예외를 전파한다(종료·리포트 마커는 이미 커밋돼 원장 보존, 재개가 reopenCycleIfEnded로 새 사이클을 연다).
         code: [StrategyCyclePort#markEnded, CycleRotationService#rotate, VrCycleRolloverService#rollIfDue]
         cond: 이전 보유 > 0 → 이번 보유 0 (VR 제외) · VR은 롤오버일(N주 due일 이전 마지막 거래일) 도래 시 · 정지·보관 전략의 리포트 전용 처리에서는 청산 시 사이클 종료(markEnded)만 기록하고 rotation·완료 알림·VR 롤오버는 건너뜀(재개가 reopenCycleIfEnded로 새 사이클을 열고 VR 롤오버는 재개 후 따라잡음)
         state: "strategy_cycle → 종료 · 새 사이클 생성"
@@ -255,6 +255,8 @@ flows:
         title: 화면 실시간 반영
         desc: >-
           화면을 열어 둔 사용자는 kista-ui가 /api/trades/stream을 kista-web으로 중계한 SSE를 받아 체결 토스트를 띄우고 화면 데이터를 새로 고친다(TradeNotificationProvider).
+          연결은 5분마다 끊겨 다시 연결할 때 토큰을 다시 확인하고, 사용자당 5개를 넘으면 가장 오래된 연결을 닫는다.
+          로그아웃·전체 세션 폐기·탈퇴가 커밋되면 그 사용자의 연결을 모두 바로 닫는다(다른 기기는 자기 토큰으로 다시 연결한다).
           앱 푸시는 포그라운드면 FcmForegroundListener가, 백그라운드면 firebase-messaging-sw.js가 알림으로 보여 준다.
 
       - id: done
@@ -379,7 +381,7 @@ flows:
         title: 카카오 로그인
         desc: 카카오 인가 페이지에서 받은 code를 kista-ui의 /auth/callback이 kista-web으로 넘긴다. kista-web은 카카오 토큰을 교환하고 카카오 ID·닉네임·이메일을 가져온다.
         code: [AuthController#kakaoCallback, UserService#login, KakaoOAuthPort#exchangeCodeForToken, KakaoOAuthPort#getUserInfo]
-        fail: code가 없거나 API가 실패하면 로그인 화면으로 돌아간다.
+        fail: code가 없거나 API가 실패하면 로그인 화면으로 돌아간다. code가 만료·재사용됐으면 400, redirect_uri 불일치 같은 카카오 설정 오류면 500으로 보고된다.
 
       - id: register
         lane: web
@@ -404,7 +406,7 @@ flows:
         lane: ui
         to: [user, web]
         title: 승인 대기 화면
-        desc: JWT를 발급받은 뒤 상태가 PENDING이면 /pending으로 보낸다. 화면은 /api/auth/me를 30초마다와 화면 복귀 시 조회해 상태 변경을 감지한다.
+        desc: JWT를 발급받은 뒤 상태가 PENDING이면 /pending으로 보낸다. 승인 전(PENDING·REJECTED) 토큰으로는 내 정보·재신청·텔레그램 연결·알림 채널 변경·푸시 토큰 삭제·탈퇴와 공개 경로 말고는 403이다. 화면은 /api/auth/me를 30초마다와 화면 복귀 시 조회해 상태 변경을 감지한다.
         code: [AuthController#me]
         cond: PENDING일 때
 
@@ -432,7 +434,7 @@ flows:
         to: [db, redis, telegram]
         title: 관리자 반려
         desc: >-
-          반려하면 REJECTED로 바꾸고 24시간 재신청 쿨다운을 시작한다. 상태 변경 시각을 Redis에 기록해 옛 액세스 토큰을 401(TOKEN_STALE_ROLE)로 거절한다. 세션은 유지되어 리프레시로 REJECTED 토큰을 받아 /rejected 화면으로 간다.
+          승인 대기(PENDING)만 반려할 수 있다(아니면 400). 반려하면 REJECTED로 바꾸고 24시간 재신청 쿨다운을 시작한다. 상태 변경 시각을 Redis에 기록해 옛 액세스 토큰을 401(TOKEN_STALE_ROLE)로 거절한다. 세션은 유지되어 리프레시로 REJECTED 토큰을 받아 /rejected 화면으로 간다.
           사용자에게 텔레그램·앱 푸시로 반려를 알린다. 대기 화면은 다음 /api/auth/me 조회에서 REJECTED를 보고 /rejected 화면으로 간다. 관리자 화면에서 반려하고 감사 로그(USER_REJECT)를 남긴다.
         code: [AdminService#rejectUser, UserService#reject, BlacklistPort#markClaimsChanged, CompositeUserNotificationAdapter#onUserRejected]
         cond: 반려할 때
@@ -545,8 +547,9 @@ flows:
         lane: ui
         to: [web]
         title: 탈퇴 요청
-        desc: kista-ui가 DELETE /api/auth/me를 호출하고, 성공하면 인증 쿠키를 지운다. 관리자 강제 탈퇴는 감사 로그(USER_DELETE)를 남기고 같은 서비스로 들어온다.
+        desc: kista-ui가 DELETE /api/auth/me를 호출하고, 성공하면 인증 쿠키를 지운다. 관리자 강제 탈퇴는 감사 로그(USER_DELETE)를 남기고 같은 서비스로 들어온다. 관리자 화면에서 본인 계정은 지울 수 없다.
         code: [AuthController#deleteMe, AdminService#deleteUser, UserService#deleteMe]
+        fail: 마지막 승인 관리자면 400, 관리자 화면에서 본인을 지우려 하면 400.
 
       - id: soft-delete
         lane: web
@@ -554,8 +557,8 @@ flows:
         title: 사용자 삭제·세션 종료
         desc: >-
           한 트랜잭션에서 사용자를 소프트 삭제하고, 사용자 설정·알림 선호도를 지우고, 리프레시 토큰을 모두 지우고,
-          액세스 토큰 수명(1일) 동안 블랙리스트에 올린 뒤 UserDeletedEvent를 발행한다.
-        code: [UserCascadeDeleter#deleteCascade, UserSettingsPort#deleteByUserId]
+          무효화 보관 기간(1일) 동안 블랙리스트에 올린 뒤 UserDeletedEvent를 발행한다. 커밋되면 열려 있던 체결 스트림을 모두 닫는다.
+        code: [UserCascadeDeleter#deleteCascade, UserSettingsPort#deleteByUserId, UserSessionsEndedListener#on, TradeSseEmitterRegistry#closeAll]
         state: "users.deleted_at 설정 · user_settings·user_notification_prefs 삭제"
 
       - id: root-cleanup
@@ -584,7 +587,7 @@ flows:
 
   fida-receive:
     title: FIDA 기준표 수신
-    trigger: 매일 07:00 KST — fida 프로젝트(별도 OCI 인스턴스)가 호출 (이 레포 밖)
+    trigger: 매일 07:00 KST — fida 프로젝트(같은 운영 호스트의 별도 컨테이너)가 호출 (이 레포 밖)
     summary: >-
       fida가 다음 거래일에 쓸 PRIVACY 기준 매매표를 보내면 kista-worker가 점검·멱등 저장하고, 이상이 있으면 관리자에게 알린다.
       저장된 기준표는 이후 개장·마감 배치가 읽는다.
@@ -594,14 +597,14 @@ flows:
         to: [worker]
         title: 기준표 전송
         desc: >-
-          fida가 공인 도메인의 POST /api/internal/fida-orders로 종목별 기준표(발행일·기준가·평단·보유수량·계획 주문)를 보낸다.
-          Caddy가 이 경로만 kista-worker로 넘긴다(deploy/server/caddy/kista-api.caddy, CaddyRoutingTest가 대조).
+          fida가 Caddy 내부 주소(http://caddy:8080)의 POST /api/internal/fida-orders로 종목별 기준표(발행일·기준가·평단·보유수량·계획 주문)를 보낸다.
+          Caddy가 이 경로만 kista-worker로 넘기고, 공인 도메인으로 온 /api/internal/*는 404로 끊는다(deploy/server/caddy/kista-api.caddy, CaddyRoutingTest가 대조).
         code: [FidaOrderRequest]
 
       - id: auth
         lane: worker
         title: 내부 토큰 인증·형식 검증
-        desc: X-Internal-Token이 설정값과 같아야 통과한다. 이어서 필수값과 BUY 수량 누락을 검증한다.
+        desc: X-Internal-Token이 설정값과 같아야 통과한다. 이어서 필수값·양수 하한과 BUY 수량 누락을 검증한다.
         code: [InternalTokenAuthFilter#doFilterInternal, FidaOrderController#placeFidaOrder]
         fail: 토큰 불일치 401, 형식 위반 400.
 
@@ -610,9 +613,9 @@ flows:
         to: [telegram]
         title: 위험 패턴 점검·관리자 알림
         desc: >-
-          보유수량과 매도 계획이 맞는지 점검한다. 차단 사유(보유 0인데 매도, 매도 합 > 보유, 수량 없는 매도 2건 이상)면 저장하지 않고,
+          보유수량과 매도 계획이 맞는지 점검한다. 차단 사유(수량 없는 매수, 보유 중인데 평단 없음, 보유 0인데 매도, 매도 합 > 보유, 수량 없는 매도 2건 이상)면 저장하지 않고,
           경고 사유(보유 중인데 매도 없음)면 저장은 진행하되, 그날 개장·마감 배치의 장전 점검이 PRIVACY 주문을 막는다. 둘 다 관리자 텔레그램으로 알린다.
-        code: [com.kista.tradingcore.privacy.application.service.PrivacyService#executeFidaOrder, PrivacyTradeValidationService#inspect, PrivacyAlertNotifier#onPrivacyAlert]
+        code: [com.kista.tradingcore.privacy.application.service.PrivacyService#executeFidaOrder, PrivacyTradeValidationService#inspect, PrivacyAlertNotifier#onPrivacyAlert, PrivacyAlertNotifier#onPrivacyAlertRolledBack]
         cond: 경고·차단 이슈가 있을 때 알림
         fail: 차단이면 400, 저장 안 됨.
 
@@ -643,7 +646,7 @@ flows:
         title: 관리자 수동 보정
         desc: >-
           수신이 실패했거나 틀렸으면 관리자가 기준표를 수동 등록하거나 마스터·주문 명세를 고친다. 수동 등록은 FIDA 수신과 같은 서비스 진입점(PrivacyService#executeFidaOrder)을 쓰므로
-          점검·멱등 규칙이 같다. 수정·추가·삭제는 저장 때 점검을 거치지 않고, 개장·마감 배치의 장전 점검이 다시 잡는다.
+          점검·멱등 규칙이 같다. 수정·추가·삭제도 결과 전체를 같은 규칙으로 점검해 차단 사유가 있으면 400으로 되돌리고, 경고는 막지 않는다(개장·마감 배치의 장전 점검이 다시 잡는다). 보정과 감사 로그는 한 트랜잭션이다.
         code: [AdminPrivacyTradeController#createBase, AdminPrivacyTradeController#updateBase, AdminPrivacyTradeController#updateOrder,
                AdminPrivacyTradeController#addOrder, AdminPrivacyTradeController#deleteOrder]
         cond: 관리자가 직접 실행할 때
@@ -920,7 +923,7 @@ flows:
         title: 관리자 상태 변경 호출과 감사 기록
         desc: >-
           같은 프로세스(kista-worker)에서 admin 서비스가 StrategyService를 직접 호출해 소유 검증·상태 변경을 한 뒤,
-          관리자 행위를 감사 로그(STRATEGY_PAUSE·STRATEGY_RESUME)에 남긴다. 감사 로그는 상태 변경이 성공해야 기록한다.
+          관리자 행위를 감사 로그(STRATEGY_PAUSE·STRATEGY_RESUME)에 남긴다. 감사 로그는 상태가 실제로 바뀌었을 때만 기록한다(이미 그 상태면 남기지 않는다).
         code: [AdminStrategyService#pauseStrategy, AdminStrategyService#resumeStrategy, StrategyService#adminStatusChangeOwner]
         fail: 계좌나 전략이 없으면 404, 전략이 그 계좌 소속이 아니면 400.
 
@@ -1011,7 +1014,7 @@ flows:
         desc: >-
           보정 호출이 끝나면 admin 서비스가 관리자 ID와 함께 수동 체결 보정 감사 로그를 남긴다.
           처리 건수·사이클 종료 여부와 체결 명세(거래일·방향·수량·가격·외부 주문번호·메모)를 남긴다.
-          감사 로그는 trading 쓰기 트랜잭션이 커밋된 뒤 별도로 기록한다(한 트랜잭션으로 묶지 않는다).
+          보정과 감사 로그는 한 트랜잭션이라 감사 기록이 실패하면 보정도 되돌아간다.
         code: [AdminTradeCorrectionService#correctManualFills]
         state: "audit_logs +1행 (TRADE_MANUAL_CORRECTION)"
 
@@ -1021,11 +1024,11 @@ flows:
         title: 수동 체결 보정 반영
         desc: >-
           증권사 밖에서 체결된 거래를 체결 명세 배열 순서대로 반영한다. 건마다 SELL 수량이 보유 수량을 넘지 않는지 검증하고, FILLED 주문(장마감 시점·수동 체결 표시)을 기록하고,
-          보유 수량·평단·예수금을 다시 계산해 사이클 포지션 스냅샷을 한 행씩 추가한다. 이미 종료된 사이클은 보정할 수 없다. DCA도 내부 원장이 SSOT라 보정할 수 있고(정수 수량), 이미 반영된(또는 요청 안에서 겹치는) 증권사 주문번호가 있으면 이중 반영을 막기 위해 거부한다. 마감 리포트 전인 오늘(KST) 이후 거래일에 우리 전략 주문이 있으면 주문번호 없는 체결도 거부한다 — 리포트가 같은 체결을 다시 더하지 않게 한다. 오늘 postClose 이후 리포트 마커 전이고 오늘 전략 주문이 있으면 마감 리포트가 읽은 잔고로 새 행을 쓰며 보정 스냅샷을 무시하므로 거부한다. 모두 한 트랜잭션이라 중간에 실패하면 전부 되돌아간다.
+          보유 수량·평단·예수금을 다시 계산해 사이클 포지션 스냅샷을 한 행씩 추가한다. 이미 종료된 사이클은 보정할 수 없고, 체결일은 현재 사이클 시작일부터 내일(KST)까지만 받는다. DCA도 내부 원장이 SSOT라 보정할 수 있고(정수 수량), 이미 반영된(또는 요청 안에서 겹치는) 증권사 주문번호가 있으면 이중 반영을 막기 위해 거부한다. 마감 리포트 전인 오늘(KST) 이후 거래일에 우리 전략 주문이 있으면 주문번호 없는 체결도 거부한다 — 리포트가 같은 체결을 다시 더하지 않게 한다. 오늘 postClose 이후 리포트 마커 전이고 오늘 전략 주문이 있으면 마감 리포트가 읽은 잔고로 새 행을 쓰며 보정 스냅샷을 무시하므로 거부한다. 모두 한 트랜잭션이라 중간에 실패하면 전부 되돌아간다.
           현재 kista-ui에는 이 API를 호출하는 화면이 없다(확인한 범위).
         code: [ManualTradeCorrectionService#correctManualFills]
         state: "orders +N행(FILLED) · cycle_position +N행"
-        fail: 보유 수량 초과 SELL 400, 종료된 사이클 400, 최신 포지션 없음 404(NoSuchElementException), 주식 소수 수량 400, 이미 반영된 증권사 주문번호 400. 리포트 전 거래일의 주문번호 없는 체결 400, 오늘 마감 리포트 진행 중이면 400. 오류는 관리자 화면에 거절 사유로 보인다.
+        fail: 보유 수량 초과 SELL 400, 종료된 사이클 400, 체결일 범위 밖 400, 최신 포지션 없음 404(NoSuchElementException), 주식 소수 수량 400, 이미 반영된 증권사 주문번호 400. 리포트 전 거래일의 주문번호 없는 체결 400, 오늘 마감 리포트 진행 중이면 400. 오류는 관리자 화면에 거절 사유로 보인다.
 
       - id: close-cycle
         lane: worker
@@ -1074,9 +1077,10 @@ flows:
         desc: >-
           푸시가 포함된 채널을 고르면 브라우저가 알림 권한을 받아 기기 토큰을 만들고, kista-ui의 /api/fcm/tokens 프록시가 kista-web에 등록한다.
           같은 사용자가 여러 기기 토큰을 가질 수 있고, 푸시를 끄면 이 기기 토큰만 삭제한다.
-        code: [FcmController#registerToken, FcmController#unregisterToken, FcmDeviceTokenPersistenceAdapter#save]
+          서버는 토큰 대신 FID(Firebase 설치 ID)도 /api/fcm/installations로 받는다. FID를 등록하면서 옛 토큰을 보내면 그 토큰을 지워 알림이 두 번 가지 않게 한다.
+        code: [FcmController#registerToken, FcmController#unregisterToken, FcmController#registerInstallation, FcmController#unregisterInstallation, FcmDeviceTokenPersistenceAdapter#save, FcmDeviceTokenPersistenceAdapter#saveInstallation]
         cond: 채널이 푸시 또는 모두일 때
-        state: "fcm_device_tokens 등록·삭제"
+        state: "fcm_device_tokens·fcm_installations 등록·삭제"
         fail: 토큰 발급이 막히면(권한 거부 등) 화면이 안내하고 채널을 바꾸지 않는다. 서버 등록 실패 시 화면이 오류 토스트를 띄운다.
 
       - id: prefs
@@ -1115,6 +1119,7 @@ flows:
           수입·소비·저축·자산 종류와 상위·하위 구조는 만든 뒤 바꿀 수 없다. 시스템 카테고리는 일반 사용자가 수정·삭제·공유할 수 없다.
           하위는 부모와 같은 장부에만 만들고(그룹 부모 아래는 그 그룹 것, 개인 부모 아래는 본인 것, 시스템 부모 아래는 어느 쪽이든),
           삭제·공유 전환·해제·복구는 같은 장부의 하위만 함께 바꾼다.
+          관리자의 시스템 카테고리 등록·수정·삭제는 같은 트랜잭션에서 감사 로그(FINANCE_SYSTEM_CATEGORY_*)를 남긴다.
         code: [FinanceCategoryController, FinanceCategoryService#create, FinanceCategoryService#update, FinanceCategoryService#delete]
         state: "finance_categories 생성·수정·소프트 삭제"
         fail: >-
@@ -1146,7 +1151,7 @@ flows:
           수정은 원래 날짜의 달과 새 날짜의 달 둘 다 확인해, 마감월에서 빼내거나 마감월로 넣는 것도 막는다.
           보는 사람이 아니라 기록의 장부로 판정한다 — 그룹 기록은 그 그룹의 마감, 개인 기록은 소유자의 개인 마감 또는 소유자가 지금 속한 그룹의 마감(둘 중 하나라도 완료면 마감).
           그래서 개인 마감 뒤 그룹에 들어가도 개인 마감이 풀리지 않는다. 신규 등록은 들어갈 장부(그룹 공유면 그룹, 아니면 개인)로 판정한다.
-        code: [MonthlyClosingGuard#verifyMonthOpen, FinanceMonthlyClosingPersistenceAdapter#isMonthClosed]
+        code: [MonthlyClosingGuard#verifyMonthOpen, MonthlyClosingStore#isMonthClosed]
         cond: 거래·자산 쓰기마다
         fail: 마감된 달이면 409(code MONTH_CLOSED) — 화면이 마감 해제 안내를 보여준다. 일괄 등록에서는 그 항목만 실패 목록에 담긴다.
 
@@ -1180,11 +1185,11 @@ flows:
         title: 그룹 공유 전환·해제
         desc: >-
           본인이 입력한 거래·자산·카테고리를 내 그룹으로 공유하거나(카테고리는 하위까지 함께) 개인 소유로 되돌린다. 공유 전환은 입력한 본인만 할 수 있고,
-          해제는 그룹 멤버 누구나 할 수 있다. 이미 목표 상태면 아무것도 바꾸지 않는다. 마감월 항목은 전환·해제도 막힌다.
+          해제는 그룹 멤버 누구나 할 수 있다(입력한 사람이 그룹을 떠난 기록은 제외). 카테고리는 상위와 장부가 갈라지게 하위만 옮길 수 없다. 이미 목표 상태면 아무것도 바꾸지 않는다. 마감월 항목은 전환·해제도 막힌다.
         code: [GroupShareSupport#share, GroupShareSupport#unshare, FinanceTransactionService#shareToGroup, FinanceTransactionService#unshare]
         cond: 공유·공유 해제를 누를 때
         state: "항목의 group_id 설정·해제"
-        fail: 남의 항목을 공유하면 403, 소속 그룹이 없으면 400, 이미 다른 그룹에 공유된 항목이면 409.
+        fail: 남의 항목을 공유하면 403, 소속 그룹이 없으면 400, 이미 다른 그룹에 공유된 항목이거나 떠난 사람의 기록 해제·하위 카테고리만 전환이면 409.
 
       - id: restore
         lane: web
@@ -1290,7 +1295,7 @@ flows:
         to: [db]
         title: 소유자 승계·그룹 정리
         desc: >-
-          소유자가 나가고 남은 멤버 중 소유자가 없으면 가장 먼저 합류한 멤버가 소유자가 된다. 마지막 멤버가 나가면 그룹 자체를 소프트 삭제해 아무도 초대할 수 없는 고아 그룹을 막는다.
+          소유자가 나가고 남은 멤버 중 소유자가 없으면 가장 먼저 합류한 멤버가 소유자가 된다. 마지막 멤버가 나가면 그룹 자체를 소프트 삭제해 아무도 초대할 수 없는 고아 그룹을 막는다. 동시에 나가는 요청은 그룹 행 잠금으로 한 명씩 처리한다.
           나간 사람이 발급한 대기 중 초대는 만료되고, 그룹이 사라지면 그 그룹의 대기 중 초대가 모두 만료된다.
         code: [GroupMembershipSupport#removeMemberAndHandleSuccession]
         cond: 소유자가 나갈 때 또는 마지막 멤버가 나갈 때
@@ -1332,7 +1337,7 @@ flows:
           admin 서비스가 TradingPolicyService로 증권사 허용과 전략 유형별 생성 정책을 직접 넘긴다.
           정책이 거절되면 가입 승인 설정은 건드리지 않는다.
         code: [AdminSettingsService#updateSettings, TradingPolicyService#replacePolicy]
-        fail: 정책 값이 잘못되면(전략·증권사 키 누락 등) 400으로 거절된다. 
+        fail: 정책 값이 잘못되면(전략·증권사 키 누락 등) 칸별 경로를 담은 400 fieldErrors로 거절된다.
 
       - id: persist-trading
         lane: worker
@@ -1351,7 +1356,7 @@ flows:
           변경된 항목만 담아 관리자 감사 로그에 남긴다. 가입 승인을 끄면 대기 중 사용자 일괄 승인이 이어진다(가입·승인 흐름 참고).
         code: [RuntimeSettingsService#update, AuditLogPersistenceAdapter#log]
         state: "public.admin_runtime_settings → 새 설정 · audit_logs → RUNTIME_SETTINGS_UPDATE"
-        fail: 이 단계가 실패하면 매매 정책만 바뀐 상태로 남는다. 저장은 멱등이라 관리자가 다시 저장하면 맞춰진다.
+        fail: 매매 정책·가입 승인 설정·감사 로그가 한 트랜잭션이라 하나라도 실패하면 모두 되돌아간다.
 
       - id: enforce-account
         lane: worker
@@ -1403,8 +1408,8 @@ flows:
         title: 개장·마감 수동 트리거 호출
         desc: >-
           /open·/close 컨트롤러는 worker role(@ConditionalOnWorkerRole)에만 등록된다. 컨트롤러는 TradingOpenScheduler·TradingCloseScheduler를
-          직접 호출하고(내부 HTTP 없음) 202를 돌려준다.
-        code: [AdminSchedulerController#triggerOpen, AdminSchedulerController#triggerClose]
+          직접 호출하고(내부 HTTP 없음) 202를 돌려준다. 모든 수동 트리거는 실행 전에 감사 로그(SCHEDULER_TRIGGER)로 누가 무엇을 눌렀는지 접수 기록을 남긴다.
+        code: [AdminSchedulerController#triggerOpen, AdminSchedulerController#triggerClose, AdminActionAuditListener]
         fail: 스케줄러 실행 중 예외는 500으로 나온다(별도 변환 없음).
 
       - id: trading-run
@@ -1413,13 +1418,13 @@ flows:
         title: kista-worker가 매매 배치 실행
         desc: >-
           kista-worker가 백그라운드 스레드에서 개장·마감 스케쥴러를 즉시 실행하고 바로 202를 돌려준다. 수동 실행은 개장·주문 시각 대기 없이 곧바로 주문을 계산·접수한다.
-          마감 수동 실행은 당일 마감 접수 창(실제 마감 90분 전 ~ 10분 전)에서만 받고, 체결 리포트는 실제 장마감 후 시각까지 기다린다.
+          개장 수동 실행은 그 거래일 개장 창(실제 개장 ~ 마감 30분 전, 거래일 04:30 KST까지)에서만 받고, 마감 수동 실행은 당일 마감 접수 창(실제 마감 90분 전 ~ 10분 전)에서만 받는다. 체결 리포트는 실제 장마감 후 시각까지 기다린다.
           예약 실행과 같은 분산 락 이름(trading-open·trading-close)을 쓴다.
         code: [AdminSchedulerController#triggerOpen, TradingOpenScheduler#runNow, TradingCloseScheduler#runNow, TradingExecutionFacade#placeOpen, TradingExecutionFacade#executeBatchNow]
         state: "trading_batch_run → STARTED 이후 진행"
         fail: >-
-          같은 락을 다른 실행이 쥐고 있으면(cron 배치 진행 중 등) 아무 일 없이 건너뛰고, 요청자는 202만 받는다. 마감 수동 실행이 접수 창 밖이면
-          배치를 돌리지 않고 관리자 알림만 보낸다(LOC가 다음 세션으로 넘어가 거래일·리포트가 어긋나므로). 실행 중 오류는 로그와 관리자 알림으로만 남는다.
+          같은 락을 다른 실행이 쥐고 있으면(cron 배치 진행 중 등) 아무 일 없이 건너뛰고, 요청자는 202만 받는다. 개장·마감 수동 실행이 창 밖이면
+          배치를 돌리지 않고 관리자 알림만 보낸다(주문이 다른 세션으로 넘어가 거래일·리포트가 어긋나고, 개장은 DONE이 그 거래일 자동 개장을 건너뛰게 하므로). 실행 중 오류는 로그와 관리자 알림으로만 남는다.
 
       - id: lock
         lane: worker
@@ -1477,7 +1482,7 @@ flows:
         lane: ui
         to: [web]
         title: 브라우저 오류 리포트
-        desc: 로그인 전 화면까지 포함한 kista-ui 오류 바운더리가 /api/client-errors로 오류를 보낸다. 인증 없이 받으며 저장이 실패해도 항상 204로 응답한다.
+        desc: 로그인 전 화면까지 포함한 kista-ui 오류 바운더리가 /api/client-errors로 오류를 보낸다. 인증 없이 받으며 저장이 실패해도 204로 응답한다. 저장은 앱이 분당 60건·하루 2,000건으로 묶고 넘친 리포트는 버린다.
         code: [ClientErrorLogController#log]
         cond: 브라우저에서 미처리 오류가 났을 때
 
@@ -1492,8 +1497,8 @@ flows:
         lane: ui
         to: [web, db]
         title: 조치 완료 처리
-        desc: 오류 로그 항목에서 삭제를 누르면 행을 지우지 않고 처리 시각(resolved_at)만 기록해 목록에서 사라지게 한다.
-        code: [AdminObservabilityController#softDeleteErrorLog, AdminQueryService#deleteErrorLog, AppErrorLogPersistenceAdapter#resolve]
+        desc: 오류 로그 항목에서 삭제를 누르면 행을 지우지 않고 처리 시각(resolved_at)만 기록해 목록에서 사라지게 하고, 같은 트랜잭션에서 감사 로그(ERROR_LOG_RESOLVE)를 남긴다.
+        code: [AdminObservabilityController#softDeleteErrorLog, AdminQueryService#resolveErrorLog, AppErrorLogPersistenceAdapter#resolve]
         state: "app_error_logs.resolved_at → 현재 시각"
         fail: 없는 id면 404.
 
@@ -1511,11 +1516,12 @@ flows:
 
       - id: guard
         lane: web
-        title: 강등 안전 검사
-        desc: USER로 바꿀 때만 자기 자신 강등과, 대상이 지금 ADMIN이면 마지막 관리자 강등을 막는다. 승격에는 검사가 없다.
-        code: [AdminService#changeRole]
-        cond: 역할을 USER로 바꾸는 경우
-        fail: 자기 자신이면 400, 마지막 관리자면 400.
+        title: 역할 변경 안전 검사
+        desc: >-
+          자기 자신 강등은 admin 서비스가 막는다. 나머지는 user 서비스가 본다 — 이미 그 역할이면 저장·감사 기록 없이 끝내고, 승인된(ACTIVE) 사용자만 역할을 바꾸며,
+          강등이면 승인된 관리자 행을 잠그고 세어 마지막 관리자를 지킨다(동시 강등·삭제 직렬화).
+        code: [AdminService#changeRole, UserService#changeRole, UserPort#lockAndCountActiveAdmins]
+        fail: 자기 자신 강등·승인되지 않은 사용자·마지막 관리자면 400.
 
       - id: save
         lane: web
@@ -1534,7 +1540,7 @@ flows:
           Redis에 역할 또는 상태(승인·반려·재신청·시드 승격 포함) 변경 시각을 커밋 전에 먼저 기록하고(Redis 실패면 롤백) 커밋 뒤 시각으로 덮어쓴다(보관 1일). 이후 요청에서 인증 필터가 이 시각보다 먼저 발급된 액세스 토큰을 401(TOKEN_STALE_ROLE)로 거절한다.
           같은 앱이라 worker도 같은 Redis 키를 읽어 같은 판정을 한다.
         code: [com.kista.api.user.adapter.out.redis.RedisBlacklistAdapter#markClaimsChanged, JwtAuthFilter#doFilterInternal]
-        fail: 대상 사용자의 기존 세션은 다음 요청에서 401이 된 뒤 UI가 리프레시 토큰으로 새 역할·상태의 토큰을 받는다. 그 토큰은 DB의 현재 역할·상태로 발급된다.
+        fail: 대상 사용자의 기존 세션은 다음 요청에서 401이 된 뒤 UI가 리프레시 토큰으로 새 역할·상태의 토큰을 받는다. 그 토큰은 DB의 현재 역할·상태로 발급된다. 요청 때 Redis를 읽지 못하면 401 대신 503(AUTH_UNAVAILABLE)이라 로그아웃되지 않는다(공개 조회·오류 리포트·로그아웃은 익명으로 통과).
 
       - id: seed
         lane: web
@@ -1630,7 +1636,7 @@ lifecycles:
       - {from: PENDING, to: ACTIVE, title: 관리자 승인, code: [AdminService#approveUser, UserService#approve, User#approve], flow: signup/approve}
       - {from: REJECTED, to: ACTIVE, title: 관리자 승인, desc: 반려된 사용자도 재신청 없이 바로 승인할 수 있다., code: [AdminService#approveUser, UserService#approve, User#approve], flow: signup/approve}
       - {from: PENDING, to: ACTIVE, title: 승인 설정 OFF 일괄 승인, code: [ApprovalRequirementDisabledListener#onApprovalRequirementDisabled], flow: signup/approval-off}
-      - {from: PENDING, to: REJECTED, title: 관리자 반려, desc: "24시간 쿨다운 시작, 옛 액세스 토큰 무효화(세션 유지).", code: [UserService#reject, User#withRejection], flow: signup/reject}
+      - {from: PENDING, to: REJECTED, title: 관리자 반려, desc: "24시간 쿨다운 시작, 옛 액세스 토큰 무효화(세션 유지).", code: [UserService#reject, User#reject], flow: signup/reject}
       - {from: PENDING, to: PENDING, title: 대기 중 재신청, desc: 1시간 쿨다운. 관리자에게 승인 대기 알림을 다시 보낸다., code: [UserService#reapply], flow: signup/reapply}
       - {from: REJECTED, to: PENDING, title: 재신청 (승인 필요), code: [UserService#reapply], flow: signup/reapply}
       - {from: REJECTED, to: ACTIVE, title: 재신청 (승인 불필요), code: [UserService#reapply], flow: signup/reapply}

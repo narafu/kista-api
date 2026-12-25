@@ -36,7 +36,7 @@ public record TossCandleResponse(
     @Nullable BigDecimal rsi14
 ) {
     // 일봉 목록 → 지표 포함 응답 — SMA·RSI는 DCA 판정이 쓰는 DcaIndicators 그대로 호출
-    // ponytail: 캔들마다 부분 리스트로 재계산하는 O(n·창) — 최대 600개라 충분, 느려지면 증분 계산으로
+    // ponytail: 캔들마다 부분 리스트로 재계산하는 O(n·창) — 5년 기간이면 약 1,260개, 느려지면 증분 계산으로
     public static List<TossCandleResponse> fromList(List<BrokerCandle> candles) {
         List<BigDecimal> closes = candles.stream().map(BrokerCandle::close).toList();
         List<Integer> periods = DcaIndicator.SMA_PERIODS; // [20, 50, 120, 200] — sma20..sma200 필드 순서와 대응

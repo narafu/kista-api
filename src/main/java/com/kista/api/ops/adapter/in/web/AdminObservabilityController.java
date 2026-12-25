@@ -17,6 +17,7 @@ import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
 
 
@@ -61,18 +62,16 @@ public class AdminObservabilityController {
     @Operation(summary = "오류 로그 소프트 삭제", description = "조치 완료 처리를 위해 오류 로그를 소프트 삭제합니다.")
     @DeleteMapping("/errors/{id}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
-    public void softDeleteErrorLog(@PathVariable UUID id) {
-        adminQueryService.deleteErrorLog(id);
+    public void softDeleteErrorLog(@AuthenticationPrincipal UUID adminId, @PathVariable UUID id) {
+        adminQueryService.resolveErrorLog(adminId, id);
     }
 
     // 이상 징후 — 일시중지·비활성 계좌
-    @Operation(summary = "이상 징후 조회", description = "일시중지·비활성 계좌 목록을 반환합니다. 기간: range(메타 dateRangePresets) 또는 from·to, 함께 쓰면 400.")
+    @Operation(summary = "이상 징후 조회", description = "일시중지 전략이 있는 계좌와, 활성 전략이 있지만 최근 inactiveDays일(오늘 포함, 1 이상·기본 7) 동안 거래가 없는 계좌를 반환합니다. 계좌번호는 마스킹 값만 싣습니다.")
     @GetMapping("/anomalies")
     public AnomaliesResponse getAnomalies(
-            @RequestParam(defaultValue = "7") int inactiveDays,
-            @ParameterObject DateRangeQuery period) {
-        var bounds = period.resolve(LocalDate.now(clock));
-        AdminAnomalies anomalies = adminQueryService.getAnomalies(inactiveDays, bounds.from(), bounds.to());
+            @RequestParam(defaultValue = "7") int inactiveDays) {
+        AdminAnomalies anomalies = adminQueryService.getAnomalies(inactiveDays);
         Map<UUID, UserSummary> userMap = UserSummaries.mapById(adminUser);
 
         List<AdminAccountItem> paused = anomalies.pausedAccounts().stream()

@@ -1,8 +1,8 @@
 package com.kista.api.finance.adapter.in.web;
 
-import com.kista.api.finance.adapter.in.web.dto.FinanceBudgetRequest;
 import com.kista.api.finance.adapter.in.web.dto.FinanceBudgetResponse;
 import com.kista.api.finance.application.service.FinanceBudgetService;
+import com.kista.api.finance.domain.model.FinanceBudgetCommand;
 import com.kista.shared.platform.page.Items;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
@@ -54,8 +54,8 @@ public class FinanceBudgetController {
             @AuthenticationPrincipal UUID userId,
             @Parameter(description = "true면 현재 그룹 소유로 생성")
             @RequestParam(required = false, defaultValue = "false") boolean shareToGroup,
-            @Valid @RequestBody FinanceBudgetRequest request) {
-        var saved = financeBudgetService.create(userId, shareToGroup, request.toCommand());
+            @Valid @RequestBody FinanceBudgetCommand command) {
+        var saved = financeBudgetService.create(userId, shareToGroup, command);
         return ResponseEntity.created(URI.create("/api/finance/budgets/" + saved.id()))
                 .body(FinanceBudgetResponse.from(saved));
     }
@@ -72,8 +72,8 @@ public class FinanceBudgetController {
     public FinanceBudgetResponse update(
             @Parameter(description = "예산 ID") @PathVariable UUID id,
             @AuthenticationPrincipal UUID userId,
-            @Valid @RequestBody FinanceBudgetRequest request) {
-        return FinanceBudgetResponse.from(financeBudgetService.update(id, userId, request.toCommand()));
+            @Valid @RequestBody FinanceBudgetCommand command) {
+        return FinanceBudgetResponse.from(financeBudgetService.update(id, userId, command));
     }
 
     @Operation(summary = "예산 그룹 공유 전환", description = "개인 소유 예산을 소유자의 현재 그룹으로 공유 전환합니다.")
@@ -91,12 +91,12 @@ public class FinanceBudgetController {
         return FinanceBudgetResponse.from(financeBudgetService.shareToGroup(id, userId));
     }
 
-    @Operation(summary = "예산 그룹 공유 해제", description = "그룹 공유 예산을 개인 소유로 되돌립니다. 같은 그룹 멤버면 누구든 가능합니다.")
+    @Operation(summary = "예산 그룹 공유 해제", description = "그룹 공유 예산을 개인 소유로 되돌립니다. 같은 그룹 멤버면 누구든 가능하지만, 입력한 사람이 그룹을 떠난 항목은 해제할 수 없습니다.")
     @ApiResponses({
             @ApiResponse(responseCode = "200", description = "해제 성공"),
             @ApiResponse(responseCode = "403", description = "접근 권한 없음"),
             @ApiResponse(responseCode = "404", description = "예산을 찾을 수 없음"),
-            @ApiResponse(responseCode = "409", description = "같은 카테고리에 적용 기간이 겹치는 개인 예산 존재")
+            @ApiResponse(responseCode = "409", description = "같은 카테고리에 적용 기간이 겹치는 개인 예산 존재, 입력자가 그룹을 떠났음")
     })
     @PatchMapping("/{id}/unshare")
     public FinanceBudgetResponse unshare(

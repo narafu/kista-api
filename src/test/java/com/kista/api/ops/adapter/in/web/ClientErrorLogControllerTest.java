@@ -4,6 +4,7 @@ import com.kista.shared.platform.security.InternalTokenAuthFilter;
 import com.kista.shared.platform.security.JwtAuthFilter;
 import com.kista.shared.platform.security.SecurityConfig;
 import com.kista.shared.platform.security.TokenBlacklistPort;
+import com.kista.shared.support.FixedClockTestConfig;
 import com.kista.api.ops.application.port.output.AppErrorLogPort;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.parallel.Execution;
@@ -15,17 +16,23 @@ import org.springframework.http.MediaType;
 import org.springframework.security.oauth2.jwt.JwtDecoder;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.ResultActions;
 
 import java.util.Map;
+import java.util.stream.Collectors;
+import java.util.stream.IntStream;
 import com.kista.api.app.RootSecurityPolicy;
 
+import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 @WebMvcTest(ClientErrorLogController.class)
-@Import({SecurityConfig.class, RootSecurityPolicy.class, JwtAuthFilter.class, InternalTokenAuthFilter.class})
+@Import({SecurityConfig.class, RootSecurityPolicy.class, JwtAuthFilter.class, InternalTokenAuthFilter.class, FixedClockTestConfig.class})
 @Execution(ExecutionMode.SAME_THREAD)
 class ClientErrorLogControllerTest {
 
@@ -52,6 +59,34 @@ class ClientErrorLogControllerTest {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{}"))
                 .andExpect(status().isBadRequest());
+    }
+
+    // 익명 경로라 context로 큰 본문을 저장시키지 못하게 한다
+    @Test
+    void log_contextOverLimit_returns400AndDoesNotSave() throws Exception {
+        String tooMany = IntStream.rangeClosed(1, 21).mapToObj(i -> "\"k" + i + "\":\"v\"").collect(Collectors.joining(","));
+        String longKey = "\"" + "k".repeat(101) + "\":\"v\"";
+        String longValue = "\"k\":\"" + "v".repeat(501) + "\"";
+
+        for (String context : new String[]{tooMany, longKey, longValue}) {
+            postContext(context).andExpect(status().isBadRequest());
+        }
+        verifyNoInteractions(appErrorLogPort);
+    }
+
+    @Test
+    void log_contextAtLimit_isSaved() throws Exception {
+        String context = IntStream.rangeClosed(1, 20)
+                .mapToObj(i -> "\"" + "k".repeat(98) + (i + 10) + "\":\"" + "v".repeat(500) + "\"").collect(Collectors.joining(","));
+
+        postContext(context).andExpect(status().isNoContent());
+        verify(appErrorLogPort).save(eq("TypeError"), isNull(), isNull(), argThat(saved -> saved.size() == 20));
+    }
+
+    private ResultActions postContext(String context) throws Exception {
+        return mockMvc.perform(post("/api/client-errors")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"errorType\":\"TypeError\",\"context\":{" + context + "}}"));
     }
 
     // 저장 실패 시 호출부가 여전히 204를 반환하는지는 AppErrorLogPersistenceAdapterTest(격리 계약 실제 구현체)가 검증 —

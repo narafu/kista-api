@@ -1,6 +1,7 @@
 package com.kista.api.user.application.service;
 
 import com.kista.shared.kernel.UserDeletedEvent;
+import com.kista.api.user.application.event.UserSessionsEndedEvent;
 import com.kista.api.user.application.port.output.BlacklistPort;
 import com.kista.api.user.application.port.output.RefreshTokenPort;
 import com.kista.api.user.application.port.output.UserPort;
@@ -10,7 +11,6 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Component;
 
-import java.time.Duration;
 import java.util.UUID;
 
 // UserService.deleteMe / AdminService.deleteUser 공통 cascade 삭제 진입점.
@@ -29,14 +29,13 @@ public class UserCascadeDeleter {
     private final BlacklistPort blacklistPort;
     private final ApplicationEventPublisher eventPublisher;
 
-    private static final Duration AT_TTL = TokenConstants.AT_TTL; // AT 수명 전체 — 탈퇴 전 발급된 AT가 만료될 때까지 차단
-
     public void deleteCascade(UUID userId) {
         userPort.delete(userId);
         userSettingsPort.deleteByUserId(userId);
         refreshTokenPort.deleteAllByUserId(userId);
-        blacklistPort.add(userId, AT_TTL);
+        blacklistPort.add(userId, TokenConstants.REVOCATION_TTL);
         // 커밋 후 발행 — trading/finance/notify/strategy-config 리스너가 각자 소유 데이터를 독립적으로 정리
         eventPublisher.publishEvent(new UserDeletedEvent(userId));
+        eventPublisher.publishEvent(new UserSessionsEndedEvent(userId)); // 열린 체결 스트림 닫기
     }
 }

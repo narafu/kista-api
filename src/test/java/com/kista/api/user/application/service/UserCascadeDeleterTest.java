@@ -1,6 +1,7 @@
 package com.kista.api.user.application.service;
 
 import com.kista.shared.kernel.UserDeletedEvent;
+import com.kista.api.user.application.event.UserSessionsEndedEvent;
 import com.kista.api.user.application.port.output.BlacklistPort;
 import com.kista.api.user.application.port.output.RefreshTokenPort;
 import com.kista.api.user.application.port.output.UserPort;
@@ -44,5 +45,6 @@ class UserCascadeDeleterTest {
         verify(refreshTokenPort).deleteAllByUserId(userId);
         verify(blacklistPort).add(eq(userId), any(Duration.class));
         verify(eventPublisher).publishEvent(new UserDeletedEvent(userId));
+        verify(eventPublisher).publishEvent(new UserSessionsEndedEvent(userId)); // 열린 체결 스트림 닫기
     }
 }

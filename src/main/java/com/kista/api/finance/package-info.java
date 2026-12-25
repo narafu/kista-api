@@ -3,6 +3,7 @@
     id = "finance",
     allowedDependencies = {
         "notify :: api",
+        "ops :: events", // 관리자 시스템 카테고리 변경 감사 기록(AdminActionPerformedEvent)
         "user :: api",
         "kernel",
         "platform"

@@ -15,7 +15,7 @@ Java 25 + Spring Boot 4, Hexagonal Architecture + Spring Modulith, Gradle 프로
 ## RESTful 설계 원칙
 
 - URI: 명사·복수형, 계층으로 소속 표현(`/accounts/{id}/trading-cycles`)
-- 응답: 도메인 객체 직접 반환 금지 → 전용 Response DTO(`from()` 팩토리)
+- 응답: 결과 record를 그대로 쓴다. 애그리게이트 직접 반환 금지, 필드가 같은 Response·Request 사본 금지
 - 생성 성공(201): `Location` 헤더에 신규 리소스 URI
 - 상태 전이 행위 예외: `/pause`, `/resume` — PATCH + 서브 리소스 경로 허용
 
@@ -23,9 +23,9 @@ Java 25 + Spring Boot 4, Hexagonal Architecture + Spring Modulith, Gradle 프로
 
 빌드·실행·테스트 명령은 `docs/agents/commands.md`(자동 로드).
 
-필수 환경변수(누락·빈값이면 기동 실패): `JWT_SIGNING_KEY`, `AES_ENCRYPTION_KEY`, `INTERNAL_API_TOKEN`, `TELEGRAM_BOT_TOKEN`·`TELEGRAM_CHAT_ID`, `KAKAO_CLIENT_ID`, `CORS_ALLOWED_ORIGINS`(쉼표 구분). 선택: `ADMIN_KAKAO_IDS`(로그인 시 ADMIN 자동 승격 seed). 운영 키 목록의 원본은 `.env.example`.
+필수 환경변수(누락·빈값이면 기동 실패): `JWT_SIGNING_KEY`, `AES_ENCRYPTION_KEY`, `INTERNAL_API_TOKEN`, `TELEGRAM_BOT_TOKEN`·`TELEGRAM_CHAT_ID`, `KAKAO_CLIENT_ID`, `ALPACA_API_KEY`·`ALPACA_API_SECRET`, `CORS_ALLOWED_ORIGINS`(쉼표 구분). 선택: `ADMIN_KAKAO_IDS`(로그인 시 ADMIN 자동 승격 seed). 운영 키 목록의 원본은 `.env.example`.
 
-로컬: `src/main/resources/application-local.yml`(.gitignored) — `jwt.signing-key` EC JWK, `spring.datasource.*`, `kakao.*` 필수
+로컬: `src/main/resources/application-local.yml`(.gitignored) — `jwt.signing-key` EC JWK, `spring.datasource.*`, `kakao.*`, `alpaca.*` 필수
 
 ## 작업 방식
 

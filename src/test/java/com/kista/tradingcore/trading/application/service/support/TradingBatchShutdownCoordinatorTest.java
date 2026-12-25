@@ -17,7 +17,7 @@ class TradingBatchShutdownCoordinatorTest {
         TradingBatchRunState state = mock(TradingBatchRunState.class);
         ApplicationEventPublisher events = mock(ApplicationEventPublisher.class);
         when(state.requestStop(Duration.ofSeconds(150))).thenReturn(false);
-        TradingBatchShutdownCoordinator coordinator = new TradingBatchShutdownCoordinator(state, events, Duration.ofSeconds(150));
+        TradingBatchShutdownCoordinator coordinator = new TradingBatchShutdownCoordinator(state, events);
         coordinator.start();
 
         coordinator.stop();
@@ -31,7 +31,7 @@ class TradingBatchShutdownCoordinatorTest {
         TradingBatchRunState state = mock(TradingBatchRunState.class);
         ApplicationEventPublisher events = mock(ApplicationEventPublisher.class);
         when(state.requestStop(any())).thenReturn(true);
-        TradingBatchShutdownCoordinator coordinator = new TradingBatchShutdownCoordinator(state, events, Duration.ofSeconds(150));
+        TradingBatchShutdownCoordinator coordinator = new TradingBatchShutdownCoordinator(state, events);
         coordinator.start();
 
         coordinator.stop();

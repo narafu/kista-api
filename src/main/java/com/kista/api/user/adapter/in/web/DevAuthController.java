@@ -30,7 +30,7 @@ import com.kista.api.user.domain.model.UserStatus;
 @Tag(name = "[DEV] 개발 도구", description = "로컬 프로파일 전용 — 운영 환경에서는 노출되지 않음")
 @RestController
 @RequestMapping("/api/auth")
-@Profile("local")
+@Profile("local & !prod") // 운영 컨테이너에 local이 섞여도 열리지 않게 — Caddy도 /api/auth/dev-*를 404로 막는다
 @RequiredArgsConstructor
 public class DevAuthController {
 
