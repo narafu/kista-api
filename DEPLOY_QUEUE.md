@@ -2,7 +2,7 @@
 
 **목적: 각 PC가 자기 PC에서 한 작업을 직접 배포하되, 서로 충돌하지 않게 한다.**
 
-- 마지막 갱신: 2026-12-26 (맥북, #31과 #38 사전 승인 반영)
+- 마지막 갱신: 2026-12-26 (맥북, #27-6 등록)
 - 운영(origin/main): b52fafad6
 - 모든 PC가 함께 고치는 문서다. 자기 PC가 맡은 배포는 3절에 직접 추가하고 갱신한다.
 - 공개 저장소다. 계좌, 전략 ID, 보유 수량, 운영 조회 결과, 고치지 않은 결함의 자세한 내용은 적지 않는다.
@@ -133,6 +133,7 @@ ui 일정: kista-ui 저장소에서 같은 명령을 실행한다.
 | 27-2 | 1-29(금) 10:17 | 맥북 | 예정 | fix/vr-resume-rollover (753bc62ca) | 롤오버일이 여러 번 지난 VR 전략은 가장 최근 롤오버일로 한 번에 넘기고 적립·인출을 1회만 반영한다. 제때 롤오버되는 전략은 결과가 같다. 매매 변경이라 #27-1 확인(1-29 아침) 뒤 단독으로 낸다. 앞 일정이 밀리면 양보하고 날짜를 다시 정한다. 마이그레이션과 짝 ui가 없고 API 스펙은 설명만 바뀐다. 고유 커밋 753bc62ca만 새 패키지 이름으로 옮긴다. 슬롯 deploy/0129-vr. 1-30 아침에 확인하고, #28은 이 확인이 정상일 때 낸다. |
 | 27-4 | 1-30(토) 10:17 | 맥북 | 예정 | fix/user-facing-guards (5245b8971) | 알림, 계좌, 설정의 경계 상황 처리를 보강한다. 매매 주문과 원장 계산은 바뀌지 않는다. #27-3 위에 쌓여 있어 그 뒤에만 나가고, #27-2 확인(1-30 아침) 뒤에 낸다. 중단된 이벤트의 재발행 설정(staleness)을 더하므로 #7-1의 registry-trigger-annotation이 운영에 있어야 한다. 배포 직전에 public.event_publication의 미완료 행이 0인지 확인한다. 앞 일정이 밀리면 양보하고 날짜를 다시 정한다. 마이그레이션이 없고 API 스펙은 일괄 등록 미리보기 응답에 필드 하나가 추가된다. 짝 ui는 준비 중이며 순서는 무관하다. 고유 커밋 5245b8971만 새 패키지 이름으로 옮긴다. 슬롯 deploy/0130-guards. 1-31에 확인하고, 2-1 13:17 #28 슬롯보다 먼저 끝낸다. |
 | 27-5 | 1-30(토) 10:17 | 맥북 | 예정 | fix/daily-trades-exclude-mock (4313d96d7) | 대시보드 일별 거래 합계에서 모의계좌 체결을 뺀다. 주문, 원장, 마이그레이션은 바뀌지 않고 API 스펙은 설명만 바뀐다. #27-4와 한 번에 push한다(슬롯 deploy/0130-guards). **짝 ui(kista-ui fix/dashboard-calendar-exclude-mock)가 먼저 배포됐거나 같은 날 배포가 확정된 경우에만 낸다. 아니면 이 줄만 뺀다.** 브랜치는 #38-1 위에 있지만 그 코드에 기대지 않아 #27 뒤면 나갈 수 있다. 고유 커밋 4313d96d7만 새 패키지 이름으로 옮긴다. |
+| 27-6 | 1-30(토) 10:17 | 맥북 | 예정 | fix/admin-band-width-limit (247bd7d85) | 관리자 매매 정책에서 VR 밴드 폭 100 이상을 저장하지 못하게 한다. 이미 저장된 설정의 조회와 기동, 매매 계산은 바뀌지 않는다. 마이그레이션이 없고 API 스펙은 설명 한 줄만 바뀐다. #19와 #15-10이 모두 나간 뒤에만 낸다. #27-4와 한 번에 push한다(슬롯 deploy/0130-guards). 고유 커밋 247bd7d85만 새 패키지 이름으로 옮긴다. |
 | 28 | 2-2(화) 10:17 | 아이맥 | 예정 | refactor/11-t7-fold-detail-tables (a90b45acf) | 전략 상세 테이블 4개를 부모 컬럼으로 옮기는 1단계다(trading V32). **V30(#6-1), V31(#16-1)이 적용된 뒤에만 낸다.** #27 위에 쌓여 있고 고유 커밋 e3c2ecda1, a90b45acf만 옮긴다. 주문·원장 경로라 단독이다. 스펙 변경과 짝 ui가 없다. **직전 이미지로 되돌리면 그대로 재배포하지 않는다. 백필을 새 마이그레이션으로 먼저 넣을 때까지 모든 PC가 kista-api push를 멈춘다.** 2-3, 2-4 아침에 확인한다. 옛 테이블 삭제는 따로 낸다. |
 | 29 | 2-5(금) 10:17 | 아이맥 | 예정 | refactor/01-c-remaining-ports (dc540dc45), test/07-t5-t7-tests (b96b78997) | 구현이 하나뿐인 포트 19개를 지운다. 매매 계산과 주문은 바뀌지 않고 마이그레이션, 스펙 변경, 짝 ui가 없다. #28 위에 쌓여 있어 #28 관찰(2-4 아침) 뒤에 낸다. 고유 커밋 da057683a, dc540dc45만 옮긴다. 앞 배포가 옛 포트 이름을 쓰므로 슬롯에서 이름을 맞춘다. 2-6 아침에 확인한다. b96b78997은 테스트와 문서만 바꾼다. 충돌이 크면 이것만 뺀다. |
 | 29-1 | 2-5(금) 10:17 | 아이맥 | 예정 | refactor/01-c-token-coordinator (389441ef7) | 구현이 하나뿐인 TokenCoordinator를 지운다. #29 위에 쌓여 있어 한 번에 push한다. 동작 변경, 마이그레이션, 스펙 변경, 짝 ui가 없다. 고유 커밋 389441ef7만 새 패키지 이름으로 옮긴다. 배포 뒤 증권사 토큰 발급 오류와 401을 함께 본다. |
@@ -232,6 +233,7 @@ ui 일정: kista-ui 저장소에서 같은 명령을 실행한다.
 - **#15-7과 #29-1:** AccountService, MeritzAuthApi, TossAuthApi와 테스트, toss.md. #27, #27-1, #37과는 AccountService와 flows.yml을 함께 고친다.
 - **#27-3과 #29 이후:** #29, #29-1, #32~#36, #40과 RefreshTokenPort, RefreshTokenStore가 겹친다. #27-3이 지운 deleteByUserIdAndUserAgent를 Store에서도 지운다. #37과는 platform.md, AuthController, DevAuthController와 테스트가 겹치며 #37 슬롯에서 푼다.
 - **#27-4:** #7-1, #11-1, #20, #24와 겹치는 파일(application.yml, UserEventResubmitScheduler, ApiKeyExpiryScheduler, EventPublicationRegistryTest, AdminSettingsService, SchedulerLockService)은 deploy/0130-guards 슬롯에서 푼다. 뒤에 나가는 #29, #29-1은 AdminSettingsService와, #32~#36, #40은 AdminSettingsService, TradingUserNotificationAdapter와, #37은 SchedulerLockService와 겹칠 수 있다. #39와는 AdminSettingsService, ops.md, AuditLogPersistenceAdapterIT가 충돌하며 #39 슬롯에서 푼다. 양쪽을 모두 남긴다. SchedulerLockService.lastFinishedAt은 finished_at 기록(markFinished)에 기대므로 지우지 않는다.
+- **#27-6:** AdminSettingsRequest나 RuntimeSettingsPersistenceAdapterTest가 충돌하면 main 쪽을 남기고 밴드 폭 상한 검사와 새 테스트만 더한다. spec-snapshot.json은 손으로 합치지 않고 OpenApiSpecSnapshotTest로 다시 만든다. 뒤에 나가는 #39 등에서 충돌해도 상한 검사를 남긴다.
 - **#15-9와 #20 이후:** TradingReporterTest와 workflow-batch.md가 겹친다. #27, #29, #29-1, #32, #34~#36, #40은 TradingReporter도 함께 고치고, #35, #36, #40은 flows.yml도 겹친다. 원장 저장 뒤 실패해도 리포트를 보내는 부분을 남긴다. #27 이후에는 TradingReporter에 새로 들어간 TradingBatchRunPort를 그 슬롯의 이름에 맞춘다.
 - **#15-9와 #15-10:** workflow-batch.md에서 충돌하면 두 문장(리포트 발송 조건, DCA 재실행 예외)을 모두 남긴다. deploy/0106-guards 슬롯에서 확인한다.
 - **#15-10과 #20 이후:** scheduler-time-table.md와 workflow-batch.md가 겹친다. #27 이후에는 workflow-orders.md, OrderPort, ManualTradeCorrectionService가, #28 이후에는 trading-formulas.md도 겹친다. OrderPort에 새로 생긴 failUnsubmittedBefore와 이를 부르는 UnsubmittedOrderCleanupScheduler는 #27에서 Store 이름에 맞춘다.
