@@ -109,14 +109,19 @@ class TradingOrderExecutorTest {
             new VrCycleOrderStrategy(null),
             new DcaCycleOrderStrategy()));
 
+    static final Instant NOW = Instant.parse("2026-11-27T17:30:00Z"); // 세션 마감 30분 전 — 접수 마감은 20분 뒤
+
     private TradingOrderExecutor executor() {
+        return executor(Clock.fixed(NOW, ZoneOffset.UTC));
+    }
+
+    private TradingOrderExecutor executor(Clock clock) {
         // 실제 OrderSubmitter로 선점→접수→기록 경로까지 끝까지 검증
-        Instant now = Instant.parse("2026-11-27T17:30:00Z");
         lenient().when(marketCalendarPort.findSession(any())).thenReturn(Optional.of(
-                new MarketSessionTimes(now.minusSeconds(3600), now.plusSeconds(1800))));
+                new MarketSessionTimes(NOW.minusSeconds(3600), NOW.plusSeconds(1800))));
         return new TradingOrderExecutor(orderStore, buyOrderPriceCapper, CYCLE_STRATEGIES, ledgerBudget,
                 new AccountBudgetLock(), new OrderSubmitter(orderStore, brokerPort, eventPublisher), reconciler,
-                eventPublisher, dcaRecorder, marketCalendarPort, Clock.fixed(now, ZoneOffset.UTC));
+                eventPublisher, dcaRecorder, marketCalendarPort, clock);
     }
 
     private Order planned(UUID id, OrderDirection direction, String price, int quantity) {
@@ -682,5 +687,23 @@ class TradingOrderExecutorTest {
         assertThat(result).extracting(Order::id).containsExactly(okId);
         verify(orderStore, never()).markFailed(unknownId);
         verify(orderStore).markPlaced(okId, "TOSS-701");
+    }
+
+    @Test
+    @DisplayName("마감 배치는 세션 마감 10분 전 직전까지 접수하고, 정각부터는 접수하지 않는다")
+    void placeOrders_stopsExactlyTenMinutesBeforeClose() {
+        when(orderStore.findPlannedByCycleAndDate(STRATEGY_CYCLE_ID, TODAY))
+                .thenReturn(List.of(planned(UUID.randomUUID(), OrderDirection.BUY, "50.00", 1)));
+        when(brokerPort.place(any(OrderInstruction.class), eq(ACCOUNT_REF))).thenReturn(brokerResult("TOSS-1"));
+        Instant cutoff = NOW.plusSeconds(1200); // 세션 마감(NOW+30분) 10분 전
+
+        List<Order> justBefore = executor(Clock.fixed(cutoff.minusMillis(1), ZoneOffset.UTC))
+                .placeOrders(TODAY, ACCOUNT, CYCLE, null, POSITION, INFINITE_STRATEGY);
+        List<Order> atCutoff = executor(Clock.fixed(cutoff, ZoneOffset.UTC))
+                .placeOrders(TODAY, ACCOUNT, CYCLE, null, POSITION, INFINITE_STRATEGY);
+
+        assertThat(justBefore).hasSize(1);
+        assertThat(atCutoff).isEmpty();
+        verify(brokerPort, times(1)).place(any(), any());
     }
 }

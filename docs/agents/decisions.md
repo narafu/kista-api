@@ -65,8 +65,8 @@ stats·ops가 부르는 읽기 메서드만 둔다. trading 안에서는 포트�
 ### 관리자 ETF 벤치마크 허용 목록은 화면 노출 목록이고 API가 강제하지 않는다
 이유: 허용 목록은 ops 런타임 설정(`BenchmarkSettings`)이고 ops가 이미 benchmark를 의존한다. benchmark가 비교 요청마다 그 설정을 확인하면 benchmark→ops 의존이 생겨 순환이 된다. 목록 밖 심볼(`EtfBenchmarkSymbol` 안의 값)로 직접 호출해도 시세 조회일 뿐이라 막을 이유가 약하다. 재검토 조건: 허용 목록이 비용·라이선스 제한이 되어 실제로 막아야 할 때(그때는 설정을 kernel/platform 쪽 포트로 내린다). (2026-12-20, 벤치마크 메뉴 검토 L10)
 
-### `UserFcmCleanupListener`는 user 모듈에 둔다
-이유: notify는 순수 outbound여야 한다. 재검토 조건: 없음. (2026-10-31)
+### `UserFcmCleanupListener`는 notify 모듈에 둔다
+이유: 지우는 FCM 토큰(`FcmDeviceTokenStore`)을 notify가 소유한다. user로 옮기면 토큰 삭제를 위해 user → notify 의존이 새로 생겨 순환이 되고(notify가 이미 user에 의존), EPR이 저장한 `listener_id`도 바뀐다. 재검토 조건: 없음. (2026-10-31 결정은 user 모듈이었으나 옮기지 않았고, 2026-12-26 실제 위치로 고쳤다)
 
 ### feargreed 어댑터 한 벌로 합침(2026-10-31 "중복 유지"를 뒤집음)
 한 프로세스가 된 뒤 재검토 조건이 충족돼, trading의 `FearGreedIndexPort`를 market `FearGreedLatestService`가 구현한다(`FearGreedHistoryPort`와 같은 포트 역전). CNN 호출·0~100 검증이 한 벌이 되고, 실시간 조회가 두 번 실패하면 직전 미국 장 마감 뒤 저장된 스냅샷을 쓴다. 백테스트(`FearGreedSessions`)와 같은 대체 규칙이다. AT_CLOSE 규칙은 장중 값 대신 직전 장 마감 뒤 스냅샷만 쓴다. 백테스트와 같은 값으로 판정하려는 것이고, 장중 급변은 반영하지 않는다(사용자 결정). 재검토 조건: CNN 실시간 값과 스냅샷이 자주 어긋날 때, 장중 급변을 판정에 넣고 싶을 때. (2026-12-21, 공포탐욕 수집 점검 D1·A2·B4)
@@ -362,7 +362,7 @@ DB 제약 위반은 미매핑 500 + 오류 보고로 둔다. 이유: 예상한 �
 이유: 회차는 INFINITE 전용 개념이다. `divisionCount`도 INFINITE에만 채운다. 재검토 조건: 없음. (2026-11-01 사용자 확정)
 
 ### 토스 체결 조회 날짜는 "US 세션일 + 1"
-이유: 메리츠와 같은 규칙(`UsTradeDates.toKstTradeDate`)을 택했다. 재판정(2026-12-05, R2): 세션 판정을 calendar로 모으는 트리거가 충족됐다 — `TossOrderApi`는 이미 `UsTradeDates`를 경유하고 그 타입이 `tradingcore.calendar.domain.model`로 옮겨졌으므로 broker가 calendar를 통해 같은 규칙을 쓴다. 코드 변경 없음. `TossPriceApi`의 세션 판정 DST 표 복제는 남아 있다 — 삭제는 조기 마감 판정이 바뀌는 동작 변경이라 별도 커밋. (2026-11)
+이유: 메리츠와 같은 규칙(`UsTradeDates.toKstTradeDate`)을 택했다. 재판정(2026-12-05, R2): 세션 판정을 calendar로 모으는 트리거가 충족됐다 — `TossOrderApi`는 이미 `UsTradeDates`를 경유하고 그 타입이 `tradingcore.calendar.domain.model`로 옮겨졌으므로 broker가 calendar를 통해 같은 규칙을 쓴다. 코드 변경 없음. `TossPriceApi`에 있던 세션 판정 DST 표 복제는 이후 없어졌다(2026-12-26 확인). (2026-11)
 
 ## 4. 트리거 조건부 보류
 
@@ -494,4 +494,4 @@ users 행은 남기고 개인정보 컬럼만 비운다(가계부·감사 로그
 롤백 경로가 없다. 백업은 kista-infra Object Storage뿐이다.
 
 ### Toss 토큰은 client_id 키 메모리 캐시, Meritz는 broker_tokens 유지
-이유: Toss는 같은 client_id 재발급이 이전 토큰을 무효화하고 호출은 단일 worker에서만 일어나 Redis 분산 lease·fencing이 필요 없다(04 D-2). 연결 테스트도 같은 키로 넣어 운영 토큰 무효화를 흡수한다(B7). Meritz의 "재발급은 같은 토큰" 실측을 이 세션이 다시 확인할 수 없어 04 11절 기본값대로 `DbTokenCoordinator`·`broker_tokens`를 남겼다. 재검토 조건: 사용자가 메리츠 연속 발급 2회의 토큰이 같다고 확인하면 메리츠도 메모리로 옮기고 다음 배포에 `broker_tokens`를 지운다. 웹에서 브로커를 부르는 설계(05 단계 C)를 시작하면 이 캐시를 다시 본다. (2026-12-12)
+이유: Toss는 같은 client_id 재발급이 이전 토큰을 무효화하지만, 호출은 거의 모두 단일 worker에서 일어나 Redis 분산 lease·fencing이 필요 없다(04 D-2). 예외는 탈퇴 때 web이 미체결 주문을 취소하는 경로 하나이고, 이때 무효가 된 worker 토큰은 다음 호출의 401 복구가 다시 발급한다(→ `vendors/toss.md` "토큰·인증"). 연결 테스트도 같은 키로 넣어 운영 토큰 무효화를 흡수한다(B7). Meritz의 "재발급은 같은 토큰" 실측을 이 세션이 다시 확인할 수 없어 04 11절 기본값대로 `DbTokenCoordinator`·`broker_tokens`를 남겼다. 재검토 조건: 사용자가 메리츠 연속 발급 2회의 토큰이 같다고 확인하면 메리츠도 메모리로 옮기고 다음 배포에 `broker_tokens`를 지운다. 웹에서 브로커를 부르는 설계(05 단계 C)를 시작하면 이 캐시를 다시 본다. (2026-12-12)

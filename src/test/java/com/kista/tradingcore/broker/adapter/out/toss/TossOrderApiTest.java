@@ -13,6 +13,7 @@ import com.kista.shared.kernel.Broker;
 import com.kista.shared.kernel.StrategyTicker;
 import com.kista.tradingcore.broker.domain.model.toss.TossApiException;
 import org.junit.jupiter.api.BeforeEach;
+import org.springframework.util.MultiValueMap;
 import org.springframework.core.ParameterizedTypeReference;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
@@ -32,9 +33,11 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
+import static org.assertj.core.api.Assertions.tuple;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.*;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -283,6 +286,30 @@ class TossOrderApiTest {
             assertThatThrownBy(() -> tossOrderApi.getExecutions(date, date, StrategyTicker.SOXL, ACCOUNT))
                 .isInstanceOf(TossApiException.class);
         }
+    }
+
+    @Test
+    @DisplayName("체결이 여러 페이지면 nextCursor로 끝까지 조회해 합친다")
+    void getExecutions_closed_followsCursorAcrossPages() {
+        TossOrderApi.OrderItem first = new TossOrderApi.OrderItem("oid-p1", "BUY",
+                new TossOrderApi.OrderExecutionItem("1", "25.00", "25.00", null));
+        TossOrderApi.OrderItem second = new TossOrderApi.OrderItem("oid-p2", "SELL",
+                new TossOrderApi.OrderExecutionItem("2", "26.00", "52.00", null));
+        when(tossHttpClient.get(anyString(), any(), any(), any(ParameterizedTypeReference.class)))
+            .thenReturn(wrapOrders(new TossOrderApi.OrdersResponse(List.of(first), "cursor-2", true)))
+            .thenReturn(wrapOrders(new TossOrderApi.OrdersResponse(List.of(second), null, false)))
+            .thenReturn(wrapOrders(new TossOrderApi.OrdersResponse(List.of(), null, false)));
+        LocalDate date = LocalDate.of(2026, 6, 17);
+
+        List<Execution> result = tossOrderApi.getExecutions(date, date, StrategyTicker.SOXL, ACCOUNT);
+
+        assertThat(result).extracting(Execution::externalOrderId).containsExactly("oid-p1", "oid-p2");
+        // 요청 3번: CLOSED 첫 페이지(커서 없음) → CLOSED 둘째 페이지(받은 커서) → OPEN(커서 없음)
+        @SuppressWarnings("unchecked")
+        ArgumentCaptor<MultiValueMap<String, String>> params = ArgumentCaptor.forClass(MultiValueMap.class);
+        verify(tossHttpClient, times(3)).get(anyString(), any(), params.capture(), any(ParameterizedTypeReference.class));
+        assertThat(params.getAllValues()).extracting(p -> p.getFirst("status"), p -> p.getFirst("cursor"))
+                .containsExactly(tuple("CLOSED", null), tuple("CLOSED", "cursor-2"), tuple("OPEN", null));
     }
 
     @Test
