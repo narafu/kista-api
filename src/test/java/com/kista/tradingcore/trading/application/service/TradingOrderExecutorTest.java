@@ -43,6 +43,7 @@ import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.time.LocalDate;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -108,14 +109,19 @@ class TradingOrderExecutorTest {
             new VrCycleOrderStrategy(null),
             new DcaCycleOrderStrategy()));
 
+    static final Instant NOW = Instant.parse("2026-11-27T17:30:00Z"); // 세션 마감 30분 전 — 접수 마감은 20분 뒤
+
     private TradingOrderExecutor executor() {
+        return executor(Clock.fixed(NOW, ZoneOffset.UTC));
+    }
+
+    private TradingOrderExecutor executor(Clock clock) {
         // 실제 OrderSubmitter로 선점→접수→기록 경로까지 끝까지 검증
-        Instant now = Instant.parse("2026-11-27T17:30:00Z");
         lenient().when(marketCalendarPort.findSession(any())).thenReturn(Optional.of(
-                new MarketSessionTimes(now.minusSeconds(3600), now.plusSeconds(1800))));
+                new MarketSessionTimes(NOW.minusSeconds(3600), NOW.plusSeconds(1800))));
         return new TradingOrderExecutor(orderPort, buyOrderPriceCapper, CYCLE_STRATEGIES, ledgerBudget,
                 new AccountBudgetLock(), new OrderSubmitter(orderPort, brokerPort, eventPublisher), reconciler,
-                eventPublisher, dcaRecorder, marketCalendarPort, Clock.fixed(now, ZoneOffset.UTC));
+                eventPublisher, dcaRecorder, marketCalendarPort, clock);
     }
 
     private Order planned(UUID id, OrderDirection direction, String price, int quantity) {
@@ -608,7 +614,7 @@ class TradingOrderExecutorTest {
         executor().placeOrders(TODAY, ACCOUNT, CYCLE, CURRENT_PRICE, POSITION, INFINITE_STRATEGY);
 
         InOrder inOrder = inOrder(reconciler, orderPort);
-        inOrder.verify(reconciler).reconcile(STRATEGY_CYCLE_ID, TODAY, ACCOUNT);
+        inOrder.verify(reconciler).reconcile(eq(STRATEGY_CYCLE_ID), eq(TODAY), eq(ACCOUNT), any());
         inOrder.verify(orderPort).findPlannedByCycleAndDate(STRATEGY_CYCLE_ID, TODAY);
     }
 
@@ -620,7 +626,7 @@ class TradingOrderExecutorTest {
         executor().placeAtOpenOrders(TODAY, ACCOUNT, CYCLE, CURRENT_PRICE, POSITION, INFINITE_STRATEGY);
 
         InOrder inOrder = inOrder(reconciler, orderPort);
-        inOrder.verify(reconciler).reconcile(STRATEGY_CYCLE_ID, TODAY, ACCOUNT);
+        inOrder.verify(reconciler).reconcile(eq(STRATEGY_CYCLE_ID), eq(TODAY), eq(ACCOUNT), any());
         inOrder.verify(orderPort).findAtOpenPlannedByCycleAndDate(STRATEGY_CYCLE_ID, TODAY);
     }
 
@@ -656,5 +662,129 @@ class TradingOrderExecutorTest {
         assertThat(result).extracting(Order::id).containsExactly(okId);
         verify(orderPort, never()).markFailed(unknownId);
         verify(orderPort).markPlaced(okId, "TOSS-701");
+    }
+
+    private void verifyUserAlert(String... parts) {
+        verify(eventPublisher).publishEvent(argThat((Object ev) -> ev instanceof TradingErrorEvent t && ACCOUNT.userId().equals(t.userId())
+                && t.message().contains(ACCOUNT.nickname()) && t.message().contains("SOXL")
+                && Arrays.stream(parts).allMatch(t.message()::contains)));
+    }
+
+    private void verifyNoUserAlert() {
+        verify(eventPublisher, never()).publishEvent(argThat((Object ev) -> ev instanceof TradingErrorEvent t && t.userId() != null));
+    }
+
+    @Test
+    @DisplayName("증권사가 거절한 주문은 전략당 1건으로 묶어 사용자에게 알리고 거절 원문은 싣지 않는다")
+    void brokerRejection_alertsUserOnceWithoutRawReason() {
+        Order a = planned(UUID.randomUUID(), OrderDirection.BUY, "50.00", 1);
+        Order b = planned(UUID.randomUUID(), OrderDirection.BUY, "49.00", 1);
+        Order c = planned(UUID.randomUUID(), OrderDirection.SELL, "60.00", 1);
+        when(orderPort.findPlannedByCycleAndDate(STRATEGY_CYCLE_ID, TODAY)).thenReturn(List.of(a, b, c));
+        when(brokerPort.place(any(OrderInstruction.class), eq(ACCOUNT_REF)))
+                .thenThrow(StubBrokerApiException.rejected("RAW-BODY"))
+                .thenThrow(StubBrokerApiException.rejected("RAW-BODY"))
+                .thenReturn(brokerResult("TOSS-1"));
+
+        executor().placeOrders(TODAY, ACCOUNT, CYCLE, null, POSITION, INFINITE_STRATEGY);
+
+        verifyUserAlert("2건", "일부 접수");
+        verify(eventPublisher, never()).publishEvent(argThat((Object ev) -> ev instanceof TradingErrorEvent t
+                && t.userId() != null && t.message().contains("RAW-BODY")));
+    }
+
+    @Test
+    @DisplayName("개장 접수의 거절도 사용자에게 알린다")
+    void openRejection_alertsUser() {
+        when(orderPort.findAtOpenPlannedByCycleAndDate(STRATEGY_CYCLE_ID, TODAY))
+                .thenReturn(List.of(planned(UUID.randomUUID(), OrderDirection.SELL, "60.00", 1)));
+        when(brokerPort.place(any(OrderInstruction.class), eq(ACCOUNT_REF))).thenThrow(StubBrokerApiException.rejected("거절"));
+
+        executor().placeAtOpenOrders(TODAY, ACCOUNT, CYCLE, null, POSITION, INFINITE_STRATEGY);
+
+        verifyUserAlert("1건");
+    }
+
+    @Test
+    @DisplayName("결과 불명 접수는 접수됐을 수 있어 사용자에게 거절로 알리지 않는다")
+    void ambiguousFailure_doesNotAlertUser() {
+        when(orderPort.findPlannedByCycleAndDate(STRATEGY_CYCLE_ID, TODAY))
+                .thenReturn(List.of(planned(UUID.randomUUID(), OrderDirection.BUY, "50.00", 1)));
+        when(brokerPort.place(any(OrderInstruction.class), eq(ACCOUNT_REF))).thenThrow(new StubBrokerApiException("read timed out"));
+
+        executor().placeOrders(TODAY, ACCOUNT, CYCLE, null, POSITION, INFINITE_STRATEGY);
+
+        verifyNoUserAlert();
+    }
+
+    @Test
+    @DisplayName("접수 마감이 지났으면 못 낸 주문 수를 사용자에게 알리고 접수하지 않는다")
+    void cutoffPassed_alertsUserWithPendingCount() {
+        when(orderPort.findPlannedByCycleAndDate(STRATEGY_CYCLE_ID, TODAY)).thenReturn(List.of(
+                planned(UUID.randomUUID(), OrderDirection.BUY, "50.00", 1), planned(UUID.randomUUID(), OrderDirection.SELL, "60.00", 1)));
+
+        executor(Clock.fixed(NOW.plusSeconds(1200), ZoneOffset.UTC)).placeOrders(TODAY, ACCOUNT, CYCLE, null, POSITION, INFINITE_STRATEGY);
+
+        verifyUserAlert("접수 마감", "2건");
+        verify(brokerPort, never()).place(any(), any());
+    }
+
+    @Test
+    @DisplayName("접수 마감이 지났어도 낼 주문이 없던 전략의 사용자에게는 알리지 않는다")
+    void cutoffPassed_noPendingOrders_doesNotAlertUser() {
+        executor(Clock.fixed(NOW.plusSeconds(1200), ZoneOffset.UTC)).placeOrders(TODAY, ACCOUNT, CYCLE, null, POSITION, INFINITE_STRATEGY);
+
+        verifyNoUserAlert();
+    }
+
+    @Test
+    @DisplayName("접수 도중 마감을 넘기면 남은 주문 수를 사용자에게 알린다")
+    void cutoffPassedMidLoop_alertsUserWithRemainingCount() {
+        when(orderPort.findPlannedByCycleAndDate(STRATEGY_CYCLE_ID, TODAY)).thenReturn(List.of(
+                planned(UUID.randomUUID(), OrderDirection.BUY, "50.00", 1), planned(UUID.randomUUID(), OrderDirection.BUY, "49.00", 1),
+                planned(UUID.randomUUID(), OrderDirection.BUY, "48.00", 1)));
+        when(brokerPort.place(any(OrderInstruction.class), eq(ACCOUNT_REF))).thenReturn(brokerResult("TOSS-1"));
+        Clock clock = mock(Clock.class);
+        when(clock.instant()).thenReturn(NOW, NOW, NOW.plusSeconds(1200)); // 진입 확인, 첫 주문, 둘째 주문 직전
+
+        executor(clock).placeOrders(TODAY, ACCOUNT, CYCLE, null, POSITION, INFINITE_STRATEGY);
+
+        verify(brokerPort, times(1)).place(any(), any());
+        verifyUserAlert("접수 마감", "2건");
+    }
+
+    @Test
+    @DisplayName("종료 요청(인터럽트)으로 못 보낸 주문은 거절로 알리지 않는다 — 배치 중단 알림이 따로 나간다")
+    void interruptedRejection_doesNotAlertUser() {
+        when(orderPort.findPlannedByCycleAndDate(STRATEGY_CYCLE_ID, TODAY))
+                .thenReturn(List.of(planned(UUID.randomUUID(), OrderDirection.BUY, "50.00", 1)));
+        when(brokerPort.place(any(OrderInstruction.class), eq(ACCOUNT_REF))).thenAnswer(_ -> {
+            Thread.currentThread().interrupt();
+            throw StubBrokerApiException.rejected("대기 중 인터럽트");
+        });
+
+        try {
+            executor().placeOrders(TODAY, ACCOUNT, CYCLE, null, POSITION, INFINITE_STRATEGY);
+        } finally {
+            Thread.interrupted(); // 다음 테스트로 플래그가 새지 않게
+        }
+
+        verifyNoUserAlert();
+    }
+
+    @Test
+    @DisplayName("사용자 알림이 실패해도 접수 결과는 그대로 돌려준다")
+    void userAlertFailure_keepsPlacedResult() {
+        UUID okId = UUID.randomUUID();
+        when(orderPort.findPlannedByCycleAndDate(STRATEGY_CYCLE_ID, TODAY)).thenReturn(List.of(
+                planned(UUID.randomUUID(), OrderDirection.BUY, "50.00", 1), planned(okId, OrderDirection.SELL, "60.00", 1)));
+        when(brokerPort.place(any(OrderInstruction.class), eq(ACCOUNT_REF)))
+                .thenThrow(StubBrokerApiException.rejected("거절")).thenReturn(brokerResult("TOSS-1"));
+        lenient().doThrow(new IllegalStateException("알림 실패")).when(eventPublisher)
+                .publishEvent(argThat((Object ev) -> ev instanceof TradingErrorEvent t && t.userId() != null));
+
+        List<Order> placed = executor().placeOrders(TODAY, ACCOUNT, CYCLE, null, POSITION, INFINITE_STRATEGY);
+
+        assertThat(placed).extracting(Order::id).containsExactly(okId);
     }
 }

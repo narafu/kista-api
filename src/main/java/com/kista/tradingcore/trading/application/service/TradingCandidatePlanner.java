@@ -174,7 +174,13 @@ class TradingCandidatePlanner {
                 new PlanRequest(strategy, ctx.currentCycle(), tradeDate, prevClosePrice, price, privacyBase, dca == null ? null : dca.inputs()));
         if (planOpt.isEmpty()) {
             log.info("[accountId={}] 전략 계산 skip (PRIVACY 기준 미수신 등)", account.id());
-            if (existingOrders.isEmpty()) return null;
+            if (existingOrders.isEmpty()) {
+                // 기준표가 없거나 점검에서 막힌 PRIVACY — 관리자 알림은 PrivacyBaseGuard가 배치당 1건. 개장 배치엔 PRIVACY 주문이 원래 없다
+                if (strategy.requiresPrivacyBase() && creatableTimings.contains(OrderTiming.AT_CLOSE)) {
+                    batchGuard.notifyUser(ctx, "오늘 기준 매매표를 쓸 수 없어 마감 주문을 내지 않았습니다. 관리자가 확인 중입니다.");
+                }
+                return null;
+            }
             // 계산 없이 기존 주문만 접수한다(PRIVACY) — 현재가·기준표를 남겨 접수 직전 BUY 캡이 적용되게 한다
             CycleState existingState = new CycleState(ctx, balance, PlanState.NONE, price, privacyBase);
             return new CyclePlanCandidate(existingState, List.of(), true);

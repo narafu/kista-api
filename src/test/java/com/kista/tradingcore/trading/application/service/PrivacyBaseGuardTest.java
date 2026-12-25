@@ -45,7 +45,7 @@ class PrivacyBaseGuardTest {
     void screen_withIssues_returnsNullAndAlerts() {
         when(validationService.inspect(base)).thenReturn(issues());
 
-        assertThat(guard.screen(base, today, "개장 배치")).isNull();
+        assertThat(guard.screen(base, true, today, "개장 배치")).isNull();
 
         verify(eventPublisher).publishEvent(argThat((Object ev) -> ev instanceof TradingErrorEvent t && t.userId() == null && t.message().contains("개장 배치") && t.message().contains("MISSING_SELL")));
     }
@@ -54,23 +54,32 @@ class PrivacyBaseGuardTest {
     void screen_noIssues_returnsSameBaseWithoutAlert() {
         when(validationService.inspect(base)).thenReturn(clean());
 
-        assertThat(guard.screen(base, today, "마감 배치")).isSameAs(base);
+        assertThat(guard.screen(base, true, today, "마감 배치")).isSameAs(base);
 
         verifyNoInteractions(eventPublisher);
     }
 
     @Test
-    void screen_nullBase_returnsNull() {
-        assertThat(guard.screen(null, today, "마감 배치")).isNull();
+    void screen_nullBase_notRequired_returnsNullSilently() {
+        assertThat(guard.screen(null, false, today, "마감 배치")).isNull();
 
         verifyNoInteractions(validationService, eventPublisher);
+    }
+
+    // PRIVACY 전략이 있는데 기준표가 없으면 그날 주문이 통째로 빠진다 — 관리자가 배치 시점에 알아야 한다
+    @Test
+    void screen_nullBase_required_alertsAdmin() {
+        assertThat(guard.screen(null, true, today, "개장 배치")).isNull();
+
+        verify(eventPublisher).publishEvent(argThat((Object ev) -> ev instanceof TradingErrorEvent t && t.userId() == null
+                && t.message().contains("개장 배치") && t.message().contains("기준 매매표 없음")));
     }
 
     @Test
     void screen_inspectThrows_failsClosedAndAlerts() {
         when(validationService.inspect(base)).thenThrow(new IllegalStateException("db down"));
 
-        assertThat(guard.screen(base, today, "마감 배치")).isNull();
+        assertThat(guard.screen(base, true, today, "마감 배치")).isNull();
 
         verify(eventPublisher).publishEvent(argThat((Object ev) -> ev instanceof TradingErrorEvent t && t.userId() == null && t.message().contains("점검 실패")));
     }

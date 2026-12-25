@@ -9,6 +9,9 @@ import com.kista.tradingcore.broker.domain.model.OrderResult;
 import com.kista.tradingcore.support.StubBrokerApiException;
 import com.kista.tradingcore.trading.application.event.TradingErrorEvent;
 import com.kista.tradingcore.trading.application.port.output.OrderPort;
+import com.kista.tradingcore.trading.application.port.output.StrategyPort;
+import com.kista.tradingcore.trading.domain.model.Strategy;
+import com.kista.tradingcore.trading.domain.model.StrategyStatus;
 import com.kista.tradingcore.trading.domain.model.Order;
 import com.kista.tradingcore.trading.domain.model.SubmittingOrder;
 import com.kista.tradingcore.trading.domain.model.TradingAccount;
@@ -36,6 +39,7 @@ import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.*;
 import static com.kista.tradingcore.support.TradingFixtures.anOrder;
+import static com.kista.tradingcore.support.TradingFixtures.aStrategy;
 
 // 잔류 SUBMITTING 대사 — Toss만 선점 후 2~9분 창에서 같은 멱등키로 재요청 (spec 2026-10-16 §3.5)
 @ExtendWith(MockitoExtension.class)
@@ -44,11 +48,13 @@ class OrderSubmissionReconcilerTest {
 
     @Mock OrderPort orderPort;
     @Mock BrokerOrderCorrectionPort brokerPort;
+    @Mock StrategyPort strategyPort;
     @Mock ApplicationEventPublisher eventPublisher;
 
     static final Instant NOW = Instant.parse("2026-10-16T19:30:00Z");
     static final LocalDate TRADE_DATE = LocalDate.of(2026, 10, 17);
     static final UUID CYCLE_ID = UUID.randomUUID();
+    static final Strategy STRATEGY = aStrategy().build(); // ACTIVE
     static final TradingAccount TOSS = account(Broker.TOSS);
     static final TradingAccount MERITZ = account(Broker.MERITZ); // 멱등키 재요청 미지원 증권사
 
@@ -58,7 +64,12 @@ class OrderSubmissionReconcilerTest {
     }
 
     private OrderSubmissionReconciler reconciler() {
-        return new OrderSubmissionReconciler(orderPort, brokerPort, eventPublisher, Clock.fixed(NOW, ZoneOffset.UTC));
+        lenient().when(strategyPort.findById(STRATEGY.id())).thenReturn(Optional.of(STRATEGY));
+        return newReconciler();
+    }
+
+    private OrderSubmissionReconciler newReconciler() {
+        return new OrderSubmissionReconciler(orderPort, brokerPort, strategyPort, eventPublisher, Clock.fixed(NOW, ZoneOffset.UTC));
     }
 
     private Order submitting(UUID id) {
@@ -93,7 +104,7 @@ class OrderSubmissionReconcilerTest {
         when(orderPort.findById(order.id())).thenReturn(Optional.of(order));
         when(brokerPort.place(any(), eq(TOSS.brokerRef()))).thenReturn(new OrderResult("EXT"));
 
-        reconciler().reconcile(CYCLE_ID, TRADE_DATE, TOSS);
+        reconciler().reconcile(CYCLE_ID, TRADE_DATE, TOSS, STRATEGY.id());
 
         ArgumentCaptor<OrderInstruction> captor = ArgumentCaptor.forClass(OrderInstruction.class);
         verify(brokerPort).place(captor.capture(), eq(TOSS.brokerRef()));
@@ -107,7 +118,7 @@ class OrderSubmissionReconcilerTest {
     void tossYoungerThan2Min_untouched() {
         stubLeftover(Duration.ofSeconds(119));
 
-        reconciler().reconcile(CYCLE_ID, TRADE_DATE, TOSS);
+        reconciler().reconcile(CYCLE_ID, TRADE_DATE, TOSS, STRATEGY.id());
 
         verify(brokerPort, never()).place(any(), any());
         verify(eventPublisher, never()).publishEvent(any(Object.class));
@@ -118,7 +129,7 @@ class OrderSubmissionReconcilerTest {
     void toss9MinOrOlder_alertsWithoutResend() {
         Order order = stubLeftover(Duration.ofMinutes(9));
 
-        reconciler().reconcile(CYCLE_ID, TRADE_DATE, TOSS);
+        reconciler().reconcile(CYCLE_ID, TRADE_DATE, TOSS, STRATEGY.id());
 
         verify(brokerPort, never()).place(any(), any());
         expectUnresolvedAlert(order);
@@ -129,7 +140,7 @@ class OrderSubmissionReconcilerTest {
     void noIdempotencyKey_alertsWithoutResend() {
         Order order = stubLeftover(Duration.ofMinutes(5));
 
-        reconciler().reconcile(CYCLE_ID, TRADE_DATE, MERITZ);
+        reconciler().reconcile(CYCLE_ID, TRADE_DATE, MERITZ, STRATEGY.id());
 
         verify(brokerPort, never()).place(any(), any());
         expectUnresolvedAlert(order);
@@ -141,7 +152,7 @@ class OrderSubmissionReconcilerTest {
         Order order = stubLeftover(Duration.ofMinutes(3));
         when(orderPort.findById(order.id())).thenReturn(Optional.of(order.withPlaced("EXT")));
 
-        reconciler().reconcile(CYCLE_ID, TRADE_DATE, TOSS);
+        reconciler().reconcile(CYCLE_ID, TRADE_DATE, TOSS, STRATEGY.id());
 
         verify(brokerPort, never()).place(any(), any());
     }
@@ -153,7 +164,7 @@ class OrderSubmissionReconcilerTest {
         when(orderPort.findById(order.id())).thenReturn(Optional.of(order));
         when(brokerPort.place(any(), any())).thenThrow(StubBrokerApiException.rejected("주문가능금액 초과"));
 
-        reconciler().reconcile(CYCLE_ID, TRADE_DATE, TOSS);
+        reconciler().reconcile(CYCLE_ID, TRADE_DATE, TOSS, STRATEGY.id());
 
         verify(orderPort).markFailed(order.id());
     }
@@ -165,7 +176,7 @@ class OrderSubmissionReconcilerTest {
         when(orderPort.findById(order.id())).thenReturn(Optional.of(order));
         when(brokerPort.place(any(), any())).thenThrow(new StubBrokerApiException("request-in-progress"));
 
-        reconciler().reconcile(CYCLE_ID, TRADE_DATE, TOSS);
+        reconciler().reconcile(CYCLE_ID, TRADE_DATE, TOSS, STRATEGY.id());
 
         verify(orderPort, never()).markFailed(any());
         verify(orderPort, never()).markPlaced(any(), any());
@@ -177,7 +188,7 @@ class OrderSubmissionReconcilerTest {
     void noLeftover_noop() {
         when(orderPort.findSubmittingByCycleAndDate(CYCLE_ID, TRADE_DATE)).thenReturn(List.of());
 
-        reconciler().reconcile(CYCLE_ID, TRADE_DATE, TOSS);
+        reconciler().reconcile(CYCLE_ID, TRADE_DATE, TOSS, STRATEGY.id());
 
         verifyNoInteractions(brokerPort, eventPublisher);
     }
@@ -188,10 +199,29 @@ class OrderSubmissionReconcilerTest {
         Order order = stubLeftover(Duration.ofMinutes(5));
         OrderSubmissionReconciler reconciler = reconciler();
 
-        reconciler.reconcile(CYCLE_ID, TRADE_DATE, MERITZ);
-        reconciler.reconcile(CYCLE_ID, TRADE_DATE, MERITZ);
+        reconciler.reconcile(CYCLE_ID, TRADE_DATE, MERITZ, STRATEGY.id());
+        reconciler.reconcile(CYCLE_ID, TRADE_DATE, MERITZ, STRATEGY.id());
 
         verify(eventPublisher, times(1)).publishEvent(any(Object.class));
         expectUnresolvedAlert(order);
+    }
+
+    // 원 요청이 증권사에 닿지 않았다면 재요청이 곧 새 접수다 — 배치가 읽은 뒤 정지·삭제된 전략에는 보내지 않는다
+    @Test
+    @DisplayName("그 사이 정지·삭제된 전략의 잔류 주문은 재요청하지 않고 알림")
+    void toss_strategyNoLongerActive_alertsWithoutResend() {
+        Order order = stubLeftover(Duration.ofMinutes(3));
+        lenient().when(orderPort.findById(order.id())).thenReturn(Optional.of(order));
+        lenient().when(brokerPort.place(any(), any())).thenReturn(new OrderResult("EXT"));
+        when(strategyPort.findById(STRATEGY.id()))
+                .thenReturn(Optional.of(aStrategy().id(STRATEGY.id()).status(StrategyStatus.PAUSED).build()))
+                .thenReturn(Optional.empty());
+
+        newReconciler().reconcile(CYCLE_ID, TRADE_DATE, TOSS, STRATEGY.id()); // 정지
+        newReconciler().reconcile(CYCLE_ID, TRADE_DATE, TOSS, STRATEGY.id()); // 삭제
+
+        verify(brokerPort, never()).place(any(), any());
+        verify(orderPort, never()).markFailed(any());
+        verify(eventPublisher, times(2)).publishEvent(any(TradingErrorEvent.class));
     }
 }
