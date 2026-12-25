@@ -6,6 +6,9 @@ import com.kista.tradingcore.broker.domain.model.BrokerAccountRef;
 import com.kista.tradingcore.broker.domain.model.BrokerRateLimitException;
 import com.kista.tradingcore.broker.domain.model.toss.TossApiException;
 import com.kista.shared.kernel.Broker;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import java.util.Map;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -192,6 +195,28 @@ class TossHttpClientTest {
                             h -> assertThat(h.getStatusCode().value()).isEqualTo(409));
                 });
         server.verify();
+    }
+
+    // 같은 멱등키 재요청에서 FAILED로 확정해도 되는 응답 — 증권사가 주문 내용을 업무 규칙으로 거부한 것뿐이다
+    @ParameterizedTest(name = "{0} {1} → 거절={2}, 주문 내용 거부={3}")
+    @CsvSource({
+            "422, insufficient-buying-power, true, true",
+            "400, invalid-request, true, true",
+            "409, request-in-progress, false, false",
+            "422, idempotency-key-conflict, true, false",
+            "403, forbidden, true, false",
+            "422, , true, false"})
+    void post_4xx_classifiesOrderRefusal(int status, String code, boolean rejection, boolean orderRefusal) {
+        TossHttpClient client = newClient();
+        when(tossAuthApi.getToken(any(), anyString(), anyString())).thenReturn("token-0");
+        server.expect(requestTo(URL)).andRespond(withStatus(HttpStatus.valueOf(status))
+                .body(code == null ? "" : "{\"error\":{\"code\":\"" + code + "\"}}"));
+
+        assertThatThrownBy(() -> client.post(PATH, ACCOUNT, Map.of(), String.class))
+                .satisfies(e -> {
+                    assertThat(BrokerApiException.isRejection(e)).isEqualTo(rejection);
+                    assertThat(BrokerApiException.isOrderRefusal(e)).isEqualTo(orderRefusal);
+                });
     }
 
     @Test

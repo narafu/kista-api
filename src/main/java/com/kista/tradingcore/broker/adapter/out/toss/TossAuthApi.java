@@ -4,6 +4,8 @@ import com.fasterxml.jackson.annotation.JsonProperty;
 import com.kista.tradingcore.broker.adapter.out.internal.TokenCoordinator;
 import com.kista.tradingcore.broker.domain.model.BrokerAccountVerification;
 import com.kista.tradingcore.broker.domain.model.BrokerCredentialException;
+import com.kista.tradingcore.broker.domain.model.BrokerRateLimitException;
+import com.kista.tradingcore.broker.domain.model.toss.TossApiException;
 import com.kista.tradingcore.broker.application.port.output.BrokerConnectionTestPort;
 import com.kista.shared.kernel.Broker;
 import lombok.RequiredArgsConstructor;
@@ -14,6 +16,7 @@ import org.springframework.stereotype.Component;
 import org.springframework.util.LinkedMultiValueMap;
 import org.springframework.util.MultiValueMap;
 import org.springframework.web.client.RestClient;
+import org.springframework.web.client.HttpClientErrorException;
 import org.springframework.web.client.RestClientException;
 
 import java.util.List;
@@ -106,12 +109,11 @@ class TossAuthApi implements BrokerConnectionTestPort {
                     .retrieve()
                     .body(TokenResponse.class);
             if (response == null || response.accessToken() == null) {
-                throw new BrokerCredentialException();
+                throw new TossApiException("Toss OAuth 응답에 토큰 없음", null); // 2xx라 키 거절이 아니다
             }
             return response;
         } catch (RestClientException e) {
-            log.warn("Toss OAuth 토큰 발급 실패: {}", e.getMessage());
-            throw new BrokerCredentialException();
+            throw classified("OAuth 토큰 발급", e);
         }
     }
 
@@ -132,9 +134,20 @@ class TossAuthApi implements BrokerConnectionTestPort {
             }
             return String.valueOf(accounts.getFirst().accountSeq());
         } catch (RestClientException e) {
-            log.warn("Toss 계좌 조회 실패: {}", e.getMessage());
-            throw new BrokerCredentialException();
+            throw classified("계좌 조회", e);
         }
+    }
+
+    // 인증 거절(400·401·403)만 자격증명 오류 — 일시 장애까지 자격증명 오류로 보면 삭제가 미체결 주문을 남긴 채 진행된다
+    // (OrderCancelService는 자격증명 오류를 재시도로 풀리지 않는 실패로 본다)
+    private static RuntimeException classified(String action, RestClientException e) {
+        log.warn("Toss {} 실패: {}", action, e.getMessage());
+        int status = e instanceof HttpClientErrorException h ? h.getStatusCode().value() : 0; // 0 = 5xx·통신 실패·해석 불가
+        return switch (status) {
+            case 400, 401, 403 -> new BrokerCredentialException();
+            case 429 -> new BrokerRateLimitException();
+            default -> new TossApiException("Toss " + action + " 실패: " + e.getMessage(), e);
+        };
     }
 
     // ── 내부 응답 record ──────────────────────────────────────────────────────

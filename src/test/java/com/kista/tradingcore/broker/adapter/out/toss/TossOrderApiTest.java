@@ -164,7 +164,7 @@ class TossOrderApiTest {
     private static TossApiException conflict(String errorCode, int status) {
         HttpClientErrorException cause = HttpClientErrorException.create(
                 HttpStatus.valueOf(status), "err", HttpHeaders.EMPTY, new byte[0], null);
-        return new TossApiException("Toss API 오류: " + status, cause, true, false, errorCode);
+        return TossApiException.clientError(status, errorCode, "Toss API 오류: " + status, cause);
     }
 
     @Test
