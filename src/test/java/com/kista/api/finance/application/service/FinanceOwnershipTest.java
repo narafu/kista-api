@@ -6,7 +6,7 @@ import com.kista.api.finance.adapter.out.persistence.FinanceBudgetStore;
 import com.kista.api.finance.adapter.out.persistence.FinanceCategoryStore;
 import com.kista.api.finance.adapter.out.persistence.FinanceGroupStore;
 import com.kista.api.finance.adapter.out.persistence.FinanceTransactionStore;
-import com.kista.api.finance.application.port.output.FinanceMemberPort;
+import com.kista.api.finance.adapter.out.user.FinanceMemberAdapter;
 import com.kista.api.finance.domain.model.AssetClass;
 import com.kista.api.finance.domain.model.AssetSnapshot;
 import com.kista.api.finance.domain.model.AssetSnapshotCommand;
@@ -169,21 +169,21 @@ class FinanceOwnershipTest {
         private final FinanceBudgetStore budgetStore = mock(FinanceBudgetStore.class);
         private final FinanceCategoryStore categoryStore = mock(FinanceCategoryStore.class);
         private final FinanceGroupStore groupStore = mock(FinanceGroupStore.class);
-        private final FinanceMemberPort memberPort = mock(FinanceMemberPort.class);
+        private final FinanceMemberAdapter memberAdapter = mock(FinanceMemberAdapter.class);
         private final MonthlyClosingGuard closingGuard = mock(MonthlyClosingGuard.class);
 
         private final FinanceAccountService account =
-                new FinanceAccountService(accountStore, groupStore, assetSnapshotStore, memberPort);
+                new FinanceAccountService(accountStore, groupStore, assetSnapshotStore, memberAdapter);
         private final FinanceTransactionService transaction =
-                new FinanceTransactionService(transactionStore, groupStore, categoryStore, closingGuard, memberPort);
+                new FinanceTransactionService(transactionStore, groupStore, categoryStore, closingGuard, memberAdapter);
         private final AssetSnapshotService assetSnapshot =
-                new AssetSnapshotService(assetSnapshotStore, groupStore, categoryStore, accountStore, closingGuard, memberPort);
+                new AssetSnapshotService(assetSnapshotStore, groupStore, categoryStore, accountStore, closingGuard, memberAdapter);
         private final FinanceBudgetService budget = new FinanceBudgetService(budgetStore, groupStore, categoryStore);
-        private final FinanceCategoryService category = new FinanceCategoryService(categoryStore, groupStore, memberPort, mock(ApplicationEventPublisher.class));
+        private final FinanceCategoryService category = new FinanceCategoryService(categoryStore, groupStore, memberAdapter, mock(ApplicationEventPublisher.class));
 
         private Services(Outside o, UUID categoryUserId) {
             when(groupStore.findCurrentGroupId(ME)).thenReturn(Optional.ofNullable(o.myGroupId));
-            when(memberPort.exists(o.recordUserId)).thenReturn(true);
+            when(memberAdapter.exists(o.recordUserId)).thenReturn(true);
 
             FinanceAccount a = new FinanceAccount(ID, o.recordGroupId, o.recordUserId, FinanceAccount.Type.SECURITIES,
                     "계좌", "1234", null, null, null, null);

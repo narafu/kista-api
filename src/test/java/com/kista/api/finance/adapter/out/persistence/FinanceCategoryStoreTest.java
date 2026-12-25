@@ -4,6 +4,7 @@ import com.kista.api.finance.domain.model.FinanceCategory;
 import com.kista.api.finance.domain.model.FinanceScope;
 import com.kista.shared.support.DataJpaTestBase;
 import org.junit.jupiter.api.BeforeEach;
+import jakarta.persistence.EntityManager;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.parallel.Execution;
 import org.junit.jupiter.api.parallel.ExecutionMode;
@@ -27,6 +28,7 @@ class FinanceCategoryStoreTest extends DataJpaTestBase {
     private static final UUID SYSTEM_INCOME_L1 = UUID.fromString("f1000000-0000-4000-8000-000000000101");
 
     @Autowired JdbcTemplate jdbcTemplate;
+    @Autowired EntityManager entityManager;
     @Autowired FinanceCategoryStore adapter;
 
     private UUID userId;
@@ -63,6 +65,8 @@ class FinanceCategoryStoreTest extends DataJpaTestBase {
         FinanceCategory personal = adapter.save(personalCategory(userId, FinanceCategory.Type.EXPENSE, "개인카테고리"));
         // PK는 JPA가 시간순 UUID v7로 생성한다
         assertThat(personal.id().version()).isEqualTo(7);
+        assertThat(personal.groupId()).isNull();
+        assertThat(personal.userId()).isEqualTo(userId);
         FinanceCategory group = adapter.save(groupCategory(null, FinanceCategory.Type.EXPENSE, "그룹카테고리"));
         FinanceCategory toDelete = adapter.save(personalCategory(userId, FinanceCategory.Type.EXPENSE, "삭제될카테고리"));
         adapter.softDeleteAll(List.of(toDelete.id()));
@@ -116,26 +120,18 @@ class FinanceCategoryStoreTest extends DataJpaTestBase {
         FinanceCategory saved = adapter.save(groupCategory(null, FinanceCategory.Type.EXPENSE, "삭제예정카테고리"));
 
         adapter.softDeleteAll(List.of(saved.id()));
+        entityManager.clear(); // 1차 캐시가 아니라 DB에서 다시 읽어야 삭제 행 조회를 검증한다
 
         var found = adapter.findById(saved.id());
         assertThat(found).isPresent();
         assertThat(found.get().id()).isEqualTo(saved.id());
         assertThat(found.get().groupId()).isEqualTo(groupId);
         assertThat(found.get().name()).isEqualTo("삭제예정카테고리");
+        assertThat(adapter.findActiveById(saved.id())).isEmpty();
 
         var deletedAt = jdbcTemplate.queryForObject(
                 "SELECT deleted_at FROM finance_categories WHERE id = ?", java.sql.Timestamp.class, saved.id());
         assertThat(deletedAt).isNotNull();
-    }
-
-    @Test
-    void findActiveById_onSoftDeletedCategory_returnsEmpty() {
-        FinanceCategory saved = adapter.save(groupCategory(null, FinanceCategory.Type.EXPENSE, "삭제예정카테고리"));
-
-        adapter.softDeleteAll(List.of(saved.id()));
-
-        assertThat(adapter.findActiveById(saved.id())).isEmpty();
-        assertThat(adapter.findById(saved.id())).isPresent();
     }
 
     @Test
@@ -192,14 +188,6 @@ class FinanceCategoryStoreTest extends DataJpaTestBase {
         FinanceCategory found = adapter.findById(saved.id()).orElseThrow();
         assertThat(found.groupId()).isNull();
         assertThat(found.name()).isEqualTo("새시스템카테고리");
-    }
-
-    @Test
-    void save_personalCategory_groupIdNullUserIdSet_persists() {
-        FinanceCategory saved = adapter.save(personalCategory(userId, FinanceCategory.Type.EXPENSE, "개인카테고리"));
-
-        assertThat(saved.groupId()).isNull();
-        assertThat(saved.userId()).isEqualTo(userId);
     }
 
     @Test

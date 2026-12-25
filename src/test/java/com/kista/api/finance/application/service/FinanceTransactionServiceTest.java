@@ -3,7 +3,7 @@ package com.kista.api.finance.application.service;
 import com.kista.api.finance.adapter.out.persistence.FinanceCategoryStore;
 import com.kista.api.finance.adapter.out.persistence.FinanceGroupStore;
 import com.kista.api.finance.adapter.out.persistence.FinanceTransactionStore;
-import com.kista.api.finance.application.port.output.FinanceMemberPort;
+import com.kista.api.finance.adapter.out.user.FinanceMemberAdapter;
 import com.kista.api.finance.domain.model.FinanceCategory;
 import com.kista.api.finance.domain.model.FinanceTransaction;
 import com.kista.api.finance.domain.model.FinanceTransactionCommand;
@@ -42,7 +42,7 @@ class FinanceTransactionServiceTest {
     @Mock FinanceGroupStore financeGroupStore;
     @Mock FinanceCategoryStore financeCategoryStore;
     @Mock MonthlyClosingGuard monthlyClosingGuard;
-    @Mock FinanceMemberPort financeMemberPort;
+    @Mock FinanceMemberAdapter financeMemberAdapter;
     @InjectMocks FinanceTransactionService transactionService;
 
     private static final LocalDate CLOSED_DATE = LocalDate.of(2026, 1, 15);  // personalTransaction의 transactionDate
@@ -473,7 +473,7 @@ class FinanceTransactionServiceTest {
         when(transactionStore.findIncludingDeleted(transactionId)).thenReturn(Optional.of(new FinanceTransaction(
                 transactionId, groupId, categoryId, leaver, CLOSED_DATE, 50_000L, "점심", null)));
         when(financeGroupStore.findCurrentGroupId(userId)).thenReturn(Optional.of(groupId));
-        when(financeMemberPort.exists(leaver)).thenReturn(false);
+        when(financeMemberAdapter.exists(leaver)).thenReturn(false);
 
         assertThatThrownBy(() -> transactionService.restore(transactionId, userId))
                 .isInstanceOf(RestoreBlockedException.class);
@@ -488,6 +488,6 @@ class FinanceTransactionServiceTest {
 
         transactionService.restore(transactionId, userId);
 
-        verify(financeMemberPort, never()).exists(any());
+        verify(financeMemberAdapter, never()).exists(any());
     }
 }

@@ -146,19 +146,6 @@ class FinanceTransactionStoreTest extends DataJpaTestBase {
     }
 
     @Test
-    void softDelete_setsDeletedAt_andExcludesFromFindById() {
-        FinanceTransaction saved = adapter.save(groupTransaction(CATEGORY_A, userId, LocalDate.now(), 1_000L));
-
-        adapter.softDelete(saved.id());
-        entityManager.clear();
-
-        assertThat(adapter.findById(saved.id())).isEmpty();
-        var deletedAt = jdbcTemplate.queryForObject(
-                "SELECT deleted_at FROM finance_transactions WHERE id = ?", java.sql.Timestamp.class, saved.id());
-        assertThat(deletedAt).isNotNull();
-    }
-
-    @Test
     void findMyScope_dateRange_includesBothEndsOnly() {
         FinanceTransaction first = adapter.save(groupTransaction(CATEGORY_A, userId, LocalDate.of(2026, 6, 1), 10_000L));
         FinanceTransaction last = adapter.save(groupTransaction(CATEGORY_B, otherUserId, LocalDate.of(2026, 6, 30), 20_000L));
@@ -334,6 +321,7 @@ class FinanceTransactionStoreTest extends DataJpaTestBase {
 
         // 집계가 쓰는 findMyScope에서 빠지고, 삭제 행 조회는 가능
         assertThat(adapter.findMyScope(new FinanceScope(userId, null), null, null)).extracting(FinanceTransaction::id).doesNotContain(saved.id());
+        assertThat(adapter.findById(saved.id())).isEmpty();
         assertThat(adapter.findIncludingDeleted(saved.id())).isPresent();
 
         adapter.restore(saved.id());

@@ -19,13 +19,13 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
-class UserModuleFinanceMemberAdapterTest {
+class FinanceMemberAdapterTest {
 
     @Mock UserPort userPort;
     @Mock UserSummaryPort userSummaryPort;
 
-    private UserModuleFinanceMemberAdapter adapter() {
-        return new UserModuleFinanceMemberAdapter(userPort, userSummaryPort);
+    private FinanceMemberAdapter adapter() {
+        return new FinanceMemberAdapter(userPort, userSummaryPort);
     }
 
     @Test

@@ -3,7 +3,7 @@ package com.kista.api.finance.application.service;
 import com.kista.api.finance.adapter.out.persistence.FinanceGroupStore;
 import com.kista.api.finance.adapter.out.persistence.FinanceTransactionStore;
 import com.kista.api.finance.application.event.FinanceRegistrationReminderDueEvent;
-import com.kista.api.finance.application.port.output.FinanceMemberPort;
+import com.kista.api.finance.adapter.out.user.FinanceMemberAdapter;
 import com.kista.api.finance.domain.model.FinanceScope;
 import com.kista.api.finance.domain.model.LedgerActivity;
 import org.junit.jupiter.api.Test;
@@ -30,12 +30,12 @@ class FinanceRegistrationReminderNotifierTest {
     private static final LocalDate FROM = LocalDate.of(2026, 8, 1);
     private static final LocalDate TO = LocalDate.of(2026, 8, 31);
 
-    private final FinanceMemberPort financeMemberPort = mock(FinanceMemberPort.class);
+    private final FinanceMemberAdapter financeMemberAdapter = mock(FinanceMemberAdapter.class);
     private final FinanceGroupStore financeGroupStore = mock(FinanceGroupStore.class);
     private final FinanceTransactionStore financeTransactionStore = mock(FinanceTransactionStore.class);
     private final ApplicationEventPublisher eventPublisher = mock(ApplicationEventPublisher.class);
     private final FinanceRegistrationReminderNotifier notifier = new FinanceRegistrationReminderNotifier(
-            financeMemberPort, financeGroupStore, financeTransactionStore, eventPublisher);
+            financeMemberAdapter, financeGroupStore, financeTransactionStore, eventPublisher);
 
     @Test
     void 가계부를_쓰는데_이번달_등록이_없는_유저에게만_알림을_요청한다() {
@@ -44,7 +44,7 @@ class FinanceRegistrationReminderNotifierTest {
         UUID neverUsed = UUID.randomUUID();    // 가계부 기록이 한 번도 없음(매매만 사용) → 알림 없음
         UUID groupMember = UUID.randomUUID();  // 그룹 소속 — 그룹 장부로 조회
         UUID groupId = UUID.randomUUID();
-        when(financeMemberPort.activeMemberIds()).thenReturn(List.of(registered, missing, neverUsed, groupMember));
+        when(financeMemberAdapter.activeMemberIds()).thenReturn(List.of(registered, missing, neverUsed, groupMember));
         when(financeGroupStore.findCurrentGroupId(any())).thenReturn(Optional.empty());
         when(financeGroupStore.findCurrentGroupId(groupMember)).thenReturn(Optional.of(groupId));
         when(financeTransactionStore.ledgerActivity(new FinanceScope(registered, null), FROM, TO)).thenReturn(new LedgerActivity(true, true));
@@ -66,7 +66,7 @@ class FinanceRegistrationReminderNotifierTest {
     void 한_사용자_조회가_실패해도_나머지는_알림을_받는다() {
         UUID broken = UUID.randomUUID();
         UUID missing = UUID.randomUUID();
-        when(financeMemberPort.activeMemberIds()).thenReturn(List.of(broken, missing));
+        when(financeMemberAdapter.activeMemberIds()).thenReturn(List.of(broken, missing));
         when(financeGroupStore.findCurrentGroupId(any())).thenReturn(Optional.empty());
         when(financeTransactionStore.ledgerActivity(argThat(scope -> scope != null && scope.userId().equals(broken)), any(), any())).thenThrow(new IllegalStateException("DB 오류입니다."));
         when(financeTransactionStore.ledgerActivity(new FinanceScope(missing, null), FROM, TO)).thenReturn(new LedgerActivity(true, false));
@@ -80,7 +80,7 @@ class FinanceRegistrationReminderNotifierTest {
 
     @Test
     void ACTIVE_유저가_없으면_이벤트를_발행하지_않는다() {
-        when(financeMemberPort.activeMemberIds()).thenReturn(List.of());
+        when(financeMemberAdapter.activeMemberIds()).thenReturn(List.of());
 
         notifier.notifyUsersWithoutThisMonthRegistration(YearMonth.of(2026, 8));
 

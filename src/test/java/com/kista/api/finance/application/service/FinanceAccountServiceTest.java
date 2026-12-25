@@ -3,7 +3,7 @@ package com.kista.api.finance.application.service;
 import com.kista.api.finance.adapter.out.persistence.AssetSnapshotStore;
 import com.kista.api.finance.adapter.out.persistence.FinanceAccountStore;
 import com.kista.api.finance.adapter.out.persistence.FinanceGroupStore;
-import com.kista.api.finance.application.port.output.FinanceMemberPort;
+import com.kista.api.finance.adapter.out.user.FinanceMemberAdapter;
 import com.kista.api.finance.domain.model.FinanceAccount;
 import com.kista.api.finance.domain.model.FinanceAccountCommand;
 import com.kista.api.finance.domain.model.FinanceScope;
@@ -31,7 +31,7 @@ class FinanceAccountServiceTest {
     @Mock FinanceAccountStore accountStore;
     @Mock FinanceGroupStore financeGroupStore;
     @Mock AssetSnapshotStore assetSnapshotStore;
-    @Mock FinanceMemberPort financeMemberPort;
+    @Mock FinanceMemberAdapter financeMemberAdapter;
     @InjectMocks FinanceAccountService accountService;
 
     private final UUID userId = UUID.randomUUID();
@@ -349,7 +349,7 @@ class FinanceAccountServiceTest {
         when(accountStore.findByIdOrThrow(accountId)).thenReturn(new FinanceAccount(accountId, groupId, leaver,
                 FinanceAccount.Type.SECURITIES, "토스증권", "1234", null, null, null, null));
         when(financeGroupStore.findCurrentGroupId(userId)).thenReturn(Optional.of(groupId));
-        when(financeMemberPort.exists(leaver)).thenReturn(false);
+        when(financeMemberAdapter.exists(leaver)).thenReturn(false);
 
         assertThatThrownBy(() -> accountService.restore(accountId, userId))
                 .isInstanceOf(RestoreBlockedException.class);

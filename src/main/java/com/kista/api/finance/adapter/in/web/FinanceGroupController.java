@@ -6,7 +6,7 @@ import com.kista.api.finance.adapter.in.web.dto.FinanceGroupInvitationStatusRequ
 import com.kista.api.finance.adapter.in.web.dto.FinanceGroupMemberResponse;
 import com.kista.api.finance.adapter.in.web.dto.FinanceGroupResponse;
 import com.kista.api.finance.domain.model.FinanceGroupInvitation;
-import com.kista.api.finance.application.port.output.FinanceMemberPort;
+import com.kista.api.finance.adapter.out.user.FinanceMemberAdapter;
 import com.kista.api.finance.application.service.FinanceGroupService;
 import com.kista.shared.platform.page.Items;
 import io.swagger.v3.oas.annotations.Operation;
@@ -31,7 +31,7 @@ import java.util.UUID;
 public class FinanceGroupController {
 
     private final FinanceGroupService financeGroupService;
-    private final FinanceMemberPort financeMemberPort; // 멤버 닉네임 조회(user 모듈 의존은 포트 어댑터가 격리)
+    private final FinanceMemberAdapter financeMemberAdapter; // 멤버 닉네임 조회(user 모듈 의존은 이 어댑터가 격리)
 
     @Operation(summary = "내 그룹 목록 조회", description = "[전량형: 소속 그룹 수] 내가 속한 그룹 목록(한 사용자는 최대 1개 그룹).")
     @ApiResponse(responseCode = "200", description = "조회 성공")
@@ -53,7 +53,7 @@ public class FinanceGroupController {
             @AuthenticationPrincipal UUID userId) {
         return Items.of(financeGroupService.listMembers(id, userId).stream()
                 // 조회와 탈퇴 사이 경합으로 방금 탈퇴한 멤버는 닉네임 없이(null) 보여준다 — 목록 전체를 404로 죽이지 않는다
-                .map(m -> FinanceGroupMemberResponse.from(m, financeMemberPort.nicknameOf(m.userId()).orElse(null)))
+                .map(m -> FinanceGroupMemberResponse.from(m, financeMemberAdapter.nicknameOf(m.userId()).orElse(null)))
                 .toList());
     }
 

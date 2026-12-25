@@ -2,7 +2,7 @@ package com.kista.api.finance.application.service;
 
 import com.kista.api.finance.adapter.out.persistence.FinanceCategoryStore;
 import com.kista.api.finance.adapter.out.persistence.FinanceGroupStore;
-import com.kista.api.finance.application.port.output.FinanceMemberPort;
+import com.kista.api.finance.adapter.out.user.FinanceMemberAdapter;
 import com.kista.api.finance.domain.model.FinanceCategory;
 import com.kista.api.finance.domain.model.FinanceCategoryCommand;
 import com.kista.api.finance.domain.model.FinanceScope;
@@ -33,7 +33,7 @@ class FinanceCategoryServiceTest {
 
     @Mock FinanceCategoryStore categoryStore;
     @Mock FinanceGroupStore financeGroupStore;
-    @Mock FinanceMemberPort financeMemberPort;
+    @Mock FinanceMemberAdapter financeMemberAdapter;
     @Mock ApplicationEventPublisher eventPublisher;
     @InjectMocks FinanceCategoryService categoryService;
 
@@ -551,7 +551,7 @@ class FinanceCategoryServiceTest {
         when(categoryStore.findByIdOrThrow(categoryId)).thenReturn(new FinanceCategory(categoryId, groupId, null, leaver,
                 FinanceCategory.Type.EXPENSE, "식비", 10, null));
         when(financeGroupStore.findCurrentGroupId(userId)).thenReturn(Optional.of(groupId));
-        when(financeMemberPort.exists(leaver)).thenReturn(false);
+        when(financeMemberAdapter.exists(leaver)).thenReturn(false);
 
         assertThatThrownBy(() -> categoryService.restore(categoryId, userId))
                 .isInstanceOf(RestoreBlockedException.class);

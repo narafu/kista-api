@@ -127,7 +127,7 @@ ArchUnit 규칙은 다음으로 바꾼다. 지키려는 성질을 패키지가 �
 ### 단계 D. 순수 위임 클래스 제거 (Opus가 목록 판정, Sonnet이 적용)
 
 1. `findings/02-type-duplication.md` C-1·C-2 표의 후보를 하나씩 읽고 판정한다. 삭제 기준: 모든 public 메서드가 다른 빈 호출 한 줄이고, 그 호출에 예외 변환·트랜잭션 경계·이벤트 발행·로그가 붙어 있지 않다.
-2. 유지: 이벤트 리스너, 스케줄러, Redis 컨슈머(진입점이다). 모듈 경계 포워더(`UserModuleFinanceMemberAdapter` 등)는 단계 C의 4번 규칙을 따른다.
+2. 유지: 이벤트 리스너, 스케줄러, Redis 컨슈머(진입점이다). 모듈 경계 포워더(`FinanceMemberAdapter` 등)는 단계 C의 4번 규칙을 따른다.
 3. 브로커 facade(`KisBrokerAdapter` 등)는 여기서 건드리지 않는다. 지침서 04가 다룬다.
 4. `*ContractMapper` 3개와 내부 HTTP 포워더는 지침서 05(프로세스 전제)가 다룬다.
 

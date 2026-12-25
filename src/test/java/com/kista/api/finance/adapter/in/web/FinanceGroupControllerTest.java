@@ -4,7 +4,7 @@ import com.kista.api.finance.domain.model.FinanceGroup;
 import com.kista.api.finance.domain.model.FinanceGroupInvitation;
 import com.kista.api.finance.domain.model.FinanceGroupMember;
 import com.kista.api.finance.application.service.FinanceGroupService;
-import com.kista.api.finance.application.port.output.FinanceMemberPort;
+import com.kista.api.finance.adapter.out.user.FinanceMemberAdapter;
 import com.kista.api.ops.application.port.output.AppErrorLogPort;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -39,7 +39,7 @@ class FinanceGroupControllerTest {
 
     @MockitoBean AppErrorLogPort appErrorLogPort;
     @MockitoBean FinanceGroupService financeGroupService;
-    @MockitoBean FinanceMemberPort financeMemberPort;
+    @MockitoBean FinanceMemberAdapter financeMemberAdapter;
 
     private static final UUID USER_ID = UUID.fromString("00000000-0000-0000-0000-000000000001");
 
@@ -60,7 +60,7 @@ class FinanceGroupControllerTest {
         FinanceGroupMember member = new FinanceGroupMember(UUID.randomUUID(), groupId, USER_ID,
                 FinanceGroup.MemberRole.OWNER, Instant.now(), Instant.now());
         when(financeGroupService.listMembers(groupId, USER_ID)).thenReturn(List.of(member));
-        when(financeMemberPort.nicknameOf(USER_ID)).thenReturn(Optional.of("홍길동"));
+        when(financeMemberAdapter.nicknameOf(USER_ID)).thenReturn(Optional.of("홍길동"));
 
         mockMvc.perform(get("/api/finance/groups/{id}/members", groupId)
                         .with(authentication(userToken(USER_ID))))
@@ -79,8 +79,8 @@ class FinanceGroupControllerTest {
         FinanceGroupMember other = new FinanceGroupMember(UUID.randomUUID(), groupId, otherUserId,
                 FinanceGroup.MemberRole.MEMBER, Instant.now(), Instant.now());
         when(financeGroupService.listMembers(groupId, USER_ID)).thenReturn(List.of(owner, other));
-        when(financeMemberPort.nicknameOf(USER_ID)).thenReturn(Optional.of("홍길동"));
-        when(financeMemberPort.nicknameOf(otherUserId)).thenReturn(Optional.of("김철수"));
+        when(financeMemberAdapter.nicknameOf(USER_ID)).thenReturn(Optional.of("홍길동"));
+        when(financeMemberAdapter.nicknameOf(otherUserId)).thenReturn(Optional.of("김철수"));
 
         mockMvc.perform(get("/api/finance/groups/{id}/members", groupId)
                         .with(authentication(userToken(USER_ID))))
@@ -97,7 +97,7 @@ class FinanceGroupControllerTest {
         FinanceGroupMember member = new FinanceGroupMember(UUID.randomUUID(), groupId, USER_ID,
                 FinanceGroup.MemberRole.OWNER, Instant.now(), Instant.now());
         when(financeGroupService.listMembers(groupId, USER_ID)).thenReturn(List.of(member));
-        when(financeMemberPort.nicknameOf(USER_ID)).thenReturn(Optional.empty());
+        when(financeMemberAdapter.nicknameOf(USER_ID)).thenReturn(Optional.empty());
 
         mockMvc.perform(get("/api/finance/groups/{id}/members", groupId)
                         .with(authentication(userToken(USER_ID))))
