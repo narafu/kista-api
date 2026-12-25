@@ -12,7 +12,7 @@
 ### 원금·통화
 - 모든 통계는 DCA를 포함한다. 원금 = 사이클 개장 평가(`openAmount`) + 추가·인출 이력 합계, 자산 = 예수금 + 보유 평가액. `startAmount`(매매 계약)는 정의가 달라 쓰지 않는다
 - 원금은 이력으로 날짜별 복원해(`CapitalLedgerTimeline.restore`) 추가·인출이 이전 날짜를 바꾸지 않는다
-- 통화가 섞이는 합산 경로(summary·equity-curve·PORTFOLIO 투자지수)는 `?currency=`(기본 USD)와 같은 통화의 계좌만 합산한다(환산 없음, 캐시 키에 포함). 사이클 성과·STRATEGY 스코프는 단일 통화라 필터가 없다
+- 통화가 섞이는 합산 경로(summary·equity-curve·PORTFOLIO 투자지수)는 `?currency=`(기본 USD)와 같은 통화의 계좌만 합산한다(환산 없음, 캐시 키에 포함). 사이클 성과·STRATEGY 스코프는 단일 통화다
 
 ### equity-curve 사이클 교체 체인 보정
 - 같은 전략에서 사이클이 교체되면(INFINITE·PRIVACY 자동 시작·VR 롤오버) 곡선은 최신 사이클만 합산하고 앞선 사이클의 손익은 보정으로 남긴다(공식은 `EquityCurveService` 주석)
