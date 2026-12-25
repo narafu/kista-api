@@ -99,12 +99,12 @@ public class BacktestService {
             throw new IllegalArgumentException(
                     "이 전략이 지원하지 않는 종목입니다.");
         }
-        if (command.seed() != null && command.seed().signum() < 0) {
+        if (command.seed().signum() < 0) {
             throw new IllegalArgumentException("예수금은 0 이상이어야 합니다.");
         }
-        int initialHoldings = BootstrapPosition.validate(command.initialHoldings() == null ? null : BigDecimal.valueOf(command.initialHoldings()),
+        int initialHoldings = BootstrapPosition.validate(BigDecimal.valueOf(command.initialHoldings()),
                 command.initialAvgPrice()).intValueExact(); // 정수 보유
-        boolean hasSeed = command.seed() != null && command.seed().signum() > 0;
+        boolean hasSeed = command.seed().signum() > 0;
         if (!hasSeed && initialHoldings <= 0) {
             throw new IllegalArgumentException("예수금 또는 기존 보유(수량·평균단가) 중 하나는 있어야 합니다.");
         }
@@ -135,7 +135,7 @@ public class BacktestService {
 
     // 인출식 최소자산·거치식 게이트 — 운영과 동일하게 gate는 V값(직접 입력 우선) 기준, 필요자산 비교는 시장가 평가금 기준
     private void validateVrWithdrawal(BacktestCommand command, BigDecimal day0Close) {
-        BigDecimal seed = command.seedOrZero();
+        BigDecimal seed = command.seed();
         BigDecimal stockValue = BacktestEngine.initialStockValue(command, day0Close);
         BigDecimal vrValue = BacktestEngine.initialVrValue(command, day0Close);
         VrRampValidator.validateWithdrawalSufficiency(command.vrRecurringAmount(), command.vrIntervalWeeks(),
