@@ -2,7 +2,7 @@
 
 **목적: 각 PC가 자기 PC에서 한 작업을 직접 배포하되, 서로 충돌하지 않게 한다.**
 
-- 마지막 갱신: 2026-12-26 (맥북, #27-6 등록)
+- 마지막 갱신: 2026-12-26 (맥북, #41 등록)
 - 운영(origin/main): b52fafad6
 - 모든 PC가 함께 고치는 문서다. 자기 PC가 맡은 배포는 3절에 직접 추가하고 갱신한다.
 - 공개 저장소다. 계좌, 전략 ID, 보유 수량, 운영 조회 결과, 고치지 않은 결함의 자세한 내용은 적지 않는다.
@@ -148,6 +148,7 @@ ui 일정: kista-ui 저장소에서 같은 명령을 실행한다.
 | 37 | 2-13(토) 10:17 | 맥북 | 예정 | feat/terms-consent (c902cbadb) | 약관 동의와 만 14세 확인 기능을 꺼진 채로 낸다(`terms.versions`가 비어 있으면 동작하지 않는다). 매매 계산과 무관하다. 테이블 하나와 users 열 하나를 추가한다(root V21, 직전 이미지와 호환). **root V16~V20이 모두 적용된 뒤(#33 뒤)에만 낸다.** #36 확인(2-13 아침) 뒤 단독으로 내고, 앞 일정이 밀리면 함께 미룬다. web·worker가 모두 재기동된다. API 스펙 변경 있음(추가만). 짝 ui는 kista-ui feat/terms-consent이고 **이 api가 먼저 나가야 한다.** 약관 버전과 시행 시각을 넣어 켜는 배포는 ui 뒤의 #38이다. 고유 커밋 0ae39a025, c902cbadb만 새 패키지 이름으로 옮긴다. 기준 병합 28be38a85는 버린다. 슬롯 deploy/0213-terms. 2-14 아침에 확인한다. |
 | 39 | 2-14(일) 10:17 | 아이맥 | 예정 | chore/drop-old-runtime-settings (3594d35da) | #19가 되돌리기용으로 남긴 옛 설정 행과 테이블을 지운다(root V22, trading V33). **#37(root V21)과 #28(trading V32)이 적용되고 #19 이후 이미지가 web·worker 모두에 떠 있을 때만 낸다.** #37이 밀리면 함께 미룬다. **되돌릴 수 없고, 적용한 뒤에는 #19보다 앞선 이미지로 롤백할 수 없다**(직전 이미지로는 된다). 배포 직전에 옛 설정과 새 설정을 읽기로 비교한다. 앱 동작과 스펙 변경, 짝 ui가 없다. 고유 커밋 1개만 옮긴다. 슬롯 deploy/0214-settings는 2-13 13:17에 만든다. |
 | 40 | 2-16(화) 10:17 | 아이맥 | 예정 | refactor/01-d-trading-facade (37ab05e8f) | 위임만 하던 TradingExecutionFacade를 지우고 스케줄러와 컨트롤러가 서비스를 직접 부르게 한다. 주문 계산과 접수 동작은 그대로지만 매매 배치의 진입점이라 단독으로 낸다. #36 위에 쌓여 있어 그 뒤에만 나가고, #39가 정상일 때 낸다. 2-15는 미국 휴장이다. 마이그레이션, 스펙 변경, 짝 ui가 없다. 고유 커밋 하나만 새 패키지 이름으로 옮긴다. 슬롯 deploy/0216-facade는 2-15 13:17에 만든다. 2-17 아침에 확인하고 아이맥 대기열을 마친다. |
+| 41 | 2-18(목) 10:17 | 맥북 | 예정 | fix/report-error-message (b57d4e59b) | 마감 리포트가 원장 저장 뒤에 실패하면 사용자에게 결산은 끝났다고 알린다. 사용자 알림 문구만 바뀌고 재시도, 원장, 관리자 알림은 그대로다. 알림 코드를 고치는 #32~#36과 매매 배치를 고치는 #40이 끝난 뒤가 옮기기 쉬워 #40 확인(2-17 아침) 뒤에 단독으로 낸다. #15-9 뒤에만 나간다. #40이 밀리면 함께 미룬다. 마이그레이션, 스펙 변경, 짝 ui가 없다. 고유 커밋 b57d4e59b만 새 패키지 이름으로 옮긴다. 슬롯 deploy/0218-report-message. 2-19 아침에 확인한다. |
 | 38 | 2-22(월) 10:17 | 맥북 | 예정 | 브랜치와 SHA 미정. #37 배포 뒤 최신 main에서 만들어 여기에 적는다 | 약관 동의 기능을 켜는 설정이다. application.yml의 `terms.versions`에 version "2027-03-01", effective-at 2027-03-01T00:00:00+09:00을 넣는다. 배포해도 3-1 0시(KST) 전에는 동작이 바뀌지 않는다. **약관 본문이 확정되고, 본문이 든 짝 ui 배포(2-14 15:00 예정)를 확인한 뒤에만 낸다. 3-1 0시 전에 끝나야 한다.** 본문이 늦어지면 시행일, version, 이 배포를 함께 미룬다. 사용자가 12-26에 맥북 api 배포를 모두 사전 승인했다. 위 조건이 하나라도 맞지 않으면 내지 않고 묻는다. 매매 계산과 무관하고 마이그레이션과 스펙 변경이 없다. web·worker가 모두 재기동된다. 슬롯 deploy/0222-terms. 2-23 아침과 시행 직후인 3-1 아침에 확인한다. |
 | 38-1 | 2-22(월) 10:17 | 맥북 | 예정 | test/order-path-gaps (c3f896988) | 주문 접수 마감, 토스 페이지 조회, 주문 상태 경합 테스트를 보강한다. 테스트와 문서, compose 주석만 바뀌어 운영 동작이 같다. #40 위에 쌓여 있어 그 뒤에만 나간다. 따로 재기동하지 않도록 #38과 한 번에 push하고(슬롯 deploy/0222-terms), #38이 밀리면 함께 밀린다. 고유 커밋 c3f896988만 새 패키지 이름으로 옮긴다. |
 | 38-2 | 2-22(월) 10:17 | 맥북 | 예정 | docs/toss-fee-decision (88bc05360) | 수수료 결정 문서(decisions.md) 한 항목만 고친다. 고칠 항목이 #13에 들어 있어 그 뒤에만 나간다. #38, #38-1과 한 번에 push하고(슬롯 deploy/0222-terms), #38이 밀리면 함께 밀린다. 고유 커밋 88bc05360만 옮긴다. |
@@ -221,6 +222,7 @@ ui 일정: kista-ui 저장소에서 같은 명령을 실행한다.
 - **#30과 #14-1:** UserJpaRepository의 탈퇴 쿼리. #30이 UserEntity.email을 지울 때 #14-1이 넣은 `u.email = NULL`도 지운다. 남기면 쿼리 검증에서 실패한다.
 - **#39와 앞선 배포:** V17RuntimeSettingsMergeMigrationDbTest와 V23CryptoRemovalMigrationDbTest가 새 패키지 경로에 남지 않게 지운다. 대상 테이블이 없어져 실패한다.
 - **#40과 #14-4, #15-4:** TradingCycleController의 취소 메서드는 반환 타입을 #14-4의 CancelResult로 두고 본문은 `return orderCancelService.cancelByCycle(id, userId);`로 한다. 미리보기 두 메서드는 tradingPreview를 부른다. TradingExecutionFacadeTest는 지우고, TradingCycleControllerTest는 #15-4의 droppedSellQuantity를 살리고 mock 이름만 맞춘다.
+- **#41과 #35, #36, #40:** TradingBatchGuard는 `if (notifyUser) notifyUser(ctx, "매매 오류 발생", userMessage.get());`로 푼다. 충돌로 드러나지 않지만 TradingService.reportFailureMessage의 batchRunPort를 batchRunStore로 바꿔야 컴파일된다. 새 테스트는 그때의 저장소 이름과 TradingProblemEvent에 맞춘다. workflow-batch.md는 main 쪽 문장을 남기고 결산 완료 문구만 더한다.
 - **#37과 앞선 배포:** #33과는 TokenService, TokenRefreshResult, AuthController와 테스트가 겹친다. 세션 시작 시각과 consent를 모두 남긴다. #29와는 UserService, TokenService, ApplicationContextLoadTest의 리포지토리 수와 컨트롤러 테스트 여러 개가 겹치고 포트 이름도 맞춘다. #35, #36과는 SchedulerNotifier, modules/api/notify.md, flows.yml이 겹친다. 매시 작업의 완료 알림을 빼는 목록(HOURLY_JOBS)을 살린다. #18이 추가한 DELETE /api/fcm/installations/{fid}는 SecurityRouteTableTest의 기한 지남 허용 표에 넣는다.
 - **#16-1과 #7-1, #8-0, #20~#24:** modules/tradingcore/notify.md의 EPR 소유 문단. 레거시 trading.event_publication 문장은 지운다.
 - **#15-3과 #9~#15-2, #20~#24:** PlatformAutoConfiguration의 @Import 목록이 충돌한다. SchedulerMetricsListener와 LockedJobRunner를 모두 남긴다. #9 뒤에는 STARTED가 없으므로 SchedulerMetricsListener의 "started" 비교 줄을 지운다. R7에서는 AppErrorRaisedListenerTest의 Class.forName 문자열 3개도 바꾼다.
