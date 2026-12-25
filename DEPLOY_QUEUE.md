@@ -2,7 +2,7 @@
 
 **목적: 각 PC가 자기 PC에서 한 작업을 직접 배포하되, 서로 충돌하지 않게 한다.**
 
-- 마지막 갱신: 2026-12-25 (아이맥, #14-3 등록)
+- 마지막 갱신: 2026-12-25 (아이맥, #14-4 등록)
 - 운영(origin/main): b52fafad6
 - 모든 PC가 함께 고치는 문서다. 자기 PC가 맡은 배포는 3절에 직접 추가하고 갱신한다.
 - 공개 저장소다. 계좌, 전략 ID, 보유 수량, 운영 조회 결과, 고치지 않은 결함의 자세한 내용은 적지 않는다.
@@ -84,9 +84,10 @@ ui 일정: kista-ui 저장소에서 같은 명령을 실행한다.
 | 8 | 12-26(토) 10:17 | 아이맥 | 예정 | duet/fix/backtest-findings (8f1655c26), duet/refactor/backtest-query-object (924dcb325) | 03을 품고 있다. 주문 계산을 바꾸지 않는다. duet/refactor/backtest-engine-tidy를 포함한다. 짝 ui(ui #4, #4-1, #5)가 있다. 슬롯 deploy/1226-bt (6840d01d6, #6 포함). #6 묶음과 한 번에 push한다. |
 | 19 | 12-26(토) 13:47 | 아이맥 | 예정 | duet/refactor/13-u7-runtime-settings (a0a00324d) | root V17을 쓴다. **V16(#18)이 먼저 적용돼야 한다.** #2를 품고 있고, 03 비교 슬롯에 충돌을 넣지 않으려고 #5 뒤에 낸다. 스펙은 타입 이름만 바뀐다. **배포 때부터 12-29 아침 관찰이 끝날 때까지 관리자 설정을 저장하지 않는다.** 슬롯 deploy/1226-settings (a454bcf7a, #8 위에 쌓임). |
 | 14-0 | 12-27(일) 08:47 | 맥북 | 예정 | feat/orders-has-fill (c68e92070) | 전략 주문 내역 조회에 체결 수량이 있는 주문만 거르는 선택 파라미터 hasFill을 추가한다. 조회만 바뀌고 매매 계산, 주문, 마이그레이션 변경이 없다. API 스펙 변경 있음(추가만). 짝 ui는 kista-ui fix/order-history-partial-fill이고 **이 api가 먼저 나가야 한다.** #16 뒤에는 하루 이상 배포를 비우므로 그 앞에 단독으로 낸다. 고유 커밋 c68e92070. 슬롯 deploy/1227-orders (4545970cc, #19 슬롯 a454bcf7a 위에 쌓임). |
-| 14-1 | 12-27(일) 10:17 | 아이맥 | 예정 | duet/fix/secret-storage (0b91076e9, 아이맥 로컬. 최신 main과 합쳐 deploy/1227-secret으로 push한다) | 비밀값 보관 보강. 매매와 무관하고 마이그레이션, 스펙 변경, 짝 ui가 없다. R7 뒤보다 앞이 충돌이 적다. #14-2, #14-3과 한 번에 push한다. |
+| 14-1 | 12-27(일) 10:17 | 아이맥 | 예정 | duet/fix/secret-storage (0b91076e9, 아이맥 로컬. 최신 main과 합쳐 deploy/1227-secret으로 push한다) | 비밀값 보관 보강. 매매와 무관하고 마이그레이션, 스펙 변경, 짝 ui가 없다. R7 뒤보다 앞이 충돌이 적다. #14-2, #14-3, #14-4와 한 번에 push한다. |
 | 14-2 | 12-27(일) 10:17 | 아이맥 | 예정 | refactor/02-t7-stats-views (15d19c20e) | 통계·백테스트 응답의 중복 사본 코드를 정리한다. 응답 형식은 그대로다. #14-1과 한 번에 push한다(슬롯 deploy/1227-secret). **#6, #8이 운영에 나간 뒤에만 낸다.** #6이나 #8이 밀리거나 합친 테스트에 문제가 있으면 이 브랜치만 뺀다. 매매 동작, 마이그레이션, 스펙 변경, 짝 ui가 없다. 고유 커밋 하나. |
 | 14-3 | 12-27(일) 10:17 | 아이맥 | 예정 | refactor/02-t4-admin-views (e814afa0c) | 관리자·벤치마크·계좌 응답과 요청의 중복 사본 코드를 정리한다. JSON 형식과 검증 메시지는 그대로다. #14-1, #14-2와 한 번에 push한다(슬롯 deploy/1227-secret). 합친 테스트나 검토에서 문제가 있으면 이 브랜치만 뺀다. 빼더라도 #14(R7) 전에 낸다. 매매 동작, 마이그레이션, 스펙 변경, 짝 ui가 없다. 고유 커밋 하나. |
+| 14-4 | 12-27(일) 10:17 | 아이맥 | 예정 | refactor/02-trading-response-copies (162545ce7) | 전략 검증, 최소 투자금 미리보기, 원장 합산, 주문 취소 결과, 다음 주문 미리보기 응답의 중복 사본 코드를 정리한다. JSON 형식은 그대로다. #14-1, #14-2, #14-3과 한 번에 push한다(슬롯 deploy/1227-secret). 합친 테스트나 검토에서 문제가 있으면 이 브랜치만 뺀다. 빼더라도 #14(R7) 전에 낸다. 주문 계산과 접수, 마이그레이션, 스펙 변경, 짝 ui가 없다. 고유 커밋 하나. |
 | 16-1 | 12-27(일) 12:17 | 아이맥 | 예정 | duet/chore/drop-legacy-tables (17e837d8f) | 쓰지 않는 테이블 2개를 지운다(root V18, trading V31). **V16(#18), V17(#19), V30(#6-1)이 운영에 적용된 뒤에만 낸다.** 먼저 나가면 그 번호를 실은 이미지가 기동하지 못한다. 셋 중 하나라도 밀리면 이것도 미룬다. 필요한 kista-infra 변경은 12-24에 반영됐다(7624303). 매매 계산과 무관하고 스펙 변경과 짝 ui가 없다. 지운 테이블은 되돌릴 수 없지만 직전 이미지도 쓰지 않아 이미지 롤백은 된다. #16 뒤에 하루를 비우려고 #16보다 먼저 낸다. 슬롯 deploy/1227-drop(#14-1 위). 슬롯 테스트는 공유 테스트 DB의 이력을 확인한 뒤 돌린다. |
 | 16 | 12-27(일) 13:47 | 아이맥 | 예정 | duet/chore/actions-minor-patch (1aad158f6) | 배포 워크플로가 바뀌므로 다음 배포까지 하루 이상 남는 날 낸다. #16-1이 정상일 때 낸다. 다음 실제 배포는 12-28 14:17 #16-2다. 앱은 재배포되지 않는다. push 뒤 build_only 수동 실행으로 GHCR 로그인을 확인한다. |
 | 16-2 | 12-28(월) 14:17 | 맥북 | 예정 | fix/toss-failure-classification (fda6c78ab) | 토스 인증 실패와 일시 장애를 구분하고, 재요청의 거절 판정을 좁힌다. 지원하지 않는 요청·응답 형식은 415·406으로 응답한다. 주문 계산은 바뀌지 않고 마이그레이션, 스펙 변경, 짝 ui가 없다. 매매에 닿는 곳은 토스 경로뿐이라 #5의 첫 세션과 원인을 가를 수 있다. #16-1과 #16이 모두 정상일 때만 낸다. #16 뒤 첫 앱 배포라 배포 잡의 토큰 발급과 서버 적용 요청도 확인한다. 고유 커밋 dd6fcc02c, fda6c78ab. 슬롯 deploy/1228-toss. |
@@ -199,6 +200,7 @@ ui 일정: kista-ui 저장소에서 같은 명령을 실행한다.
 - **#7-3과 #29, #35:** #29에서는 ClientErrorLogController의 AppErrorLogPort를 AppErrorLogStore로 바꾸고 ClientErrorLogLimiter와 알림 호출을 남긴다. #35에서는 NotifyPort가 없어지므로 notifyError 호출을 AdminNotificationRequestedEvent.error 발행으로 바꾸고, ops package-info의 `notify :: api` 의존을 지우고, ClientErrorLogLimitTest와 ClientErrorLogControllerTest의 mock을 바꾼다(텍스트 충돌 없이 컴파일만 깨질 수 있다).
 - **#14-2와 #13, #26, #36:** DcaBacktestStats.java가 충돌할 수 있다. @Schema, @Nullable, @NullMarked는 #14-2 쪽을 남기고 주석 문구는 뒤 브랜치 것을 쓴다. CyclePerformance의 strategyType·ticker와 StrategyTypeStats의 type은 문자열로 둔다. enum으로 되돌리면 스펙 스냅샷이 바뀐다.
 - **#14-3과 뒤 배포:** docs/superpowers/fable-review/guides/02-persistence-and-dto.md가 #26, #27, #28, #29에서 충돌하면 "T4 실행 결과" 절과 뒤 브랜치의 절을 모두 남긴다. ExceptionMessageFormatTest가 domain/model의 요청 검증 메시지도 검사하므로 걸리면 메시지를 "~니다."로 끝낸다.
+- **#14-4와 #15-4:** OrderPreviewWarning.java의 머리 주석이 충돌한다. 첫 주석 줄은 #15-4의 문장(droppedSellQuantity 포함)을 쓰고, 그 아래 #14-4의 주석 한 줄과 @Schema(name = "NextOrderWarning"), @NullMarked를 남긴다.
 - **#36과 앞선 배포:** #6-4의 MarketCalendarChangeNotifier와 테스트를 calendar/adapter/out/notify로 옮기고 calendar의 allowedDependencies에 kernel을 더한다. R7(#14) 뒤의 새 이름 tradingnotify 항목을 스캔 목록, 모듈 목록, 문서에서 지운다. new TradingUserProfile 호출은 인자 2개로 맞춘다.
 - **#15-4와 #27, #28, #29, #36:** TradingPreviewServiceTest가 겹친다. NextOrdersPreview에 droppedSellQuantity 자리가 생겼으니 생성자를 새로 부르는 코드에는 0을 넣는다. #27 뒤에는 새 테스트의 스텁을 Store 이름에 맞춘다.
 - **#27-1과 #6-0:** 가계부 계좌 포트와 어댑터, modules/api/finance.md. 새 코드를 `FinanceAccountStore`로 맞춘다. #26~#29와는 시험 병합에서 충돌이 없었지만(12-24) #29가 포트를 지우므로 컴파일을 확인한다.
