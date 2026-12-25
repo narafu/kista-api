@@ -220,7 +220,7 @@ ui 일정: kista-ui 저장소에서 같은 명령을 실행한다.
 - **#15-6과 #13:** PlatformJsonConfig와 테스트. 양쪽을 모두 살린다. #15-3(1-7 슬롯), #29-1, #36, #37과는 TossAuthApiTest가 겹친다.
 - **#24-1과 #15, #15-3, #20~#23:** TradingService, TradingCandidatePlanner, TradingOrderExecutor와 테스트, workflow-batch.md, flows.yml. #24-1 슬롯에서 푼다. 뒤에 나가는 #27, #32, #35, #36과도 겹치며(OrderSubmissionReconciler 포함) 그 슬롯에서 푼다.
 - **#15-7과 #29-1:** AccountService, MeritzAuthApi, TossAuthApi와 테스트, toss.md. #27, #27-1, #37과는 AccountService와 flows.yml을 함께 고친다.
-- **#15-9와 #20 이후:** TradingReporterTest와 workflow-batch.md가 겹친다. #27, #29, #29-1, #32, #34~#36, #40은 TradingReporter도 함께 고친다. 원장 저장 뒤 실패해도 리포트를 보내는 부분을 남긴다. #27 이후에는 TradingReporter에 새로 들어간 TradingBatchRunPort를 그 슬롯의 이름에 맞춘다.
+- **#15-9와 #20 이후:** TradingReporterTest와 workflow-batch.md가 겹친다. #27, #29, #29-1, #32, #34~#36, #40은 TradingReporter도 함께 고치고, #35, #36, #40은 flows.yml도 겹친다. 원장 저장 뒤 실패해도 리포트를 보내는 부분을 남긴다. #27 이후에는 TradingReporter에 새로 들어간 TradingBatchRunPort를 그 슬롯의 이름에 맞춘다.
 - **#27-2와 #8, #13, #15, #21, #26, #27:** BacktestEngine, TradingCycleResponse, VrSummary, VrCycleRolloverService, trading-formulas.md, flows.yml, spec-snapshot.json. #27-2 슬롯에서 푼다. #28 이후 브랜치와도 같은 파일이 겹친다.
 
 ## 6. 새 작업을 시작할 때
