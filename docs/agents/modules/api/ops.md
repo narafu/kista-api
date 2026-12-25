@@ -13,7 +13,7 @@ Spring Modulith 모듈(CLOSED, id `ops`) — 옛 `api.admin`. 관리자 조회·
 - 감사·앱오류·런타임 설정 엔티티는 플랫폼 공통 테이블이라 `@Table(schema="public")`를 유지한다.
 
 ### 런타임 설정 API 규칙
-- record `RuntimeSettings` 한 벌이 도메인 값·응답·`admin_runtime_settings` jsonb(키 `runtime-settings`)를 겸한다. PUT 요청만 `AdminSettingsRequest`다(`decisions.md`). 옛 저장 행 정리 → `docker-infra.md` "런타임 설정 합치기(V17) 런북".
+- record `RuntimeSettings` 한 벌이 도메인 값·응답·`admin_runtime_settings` jsonb(키 `runtime-settings`)를 겸한다. PUT 요청만 `AdminSettingsRequest`다(`decisions.md`).
 - 공개 런타임 설정은 메타 번들 `GET /api/meta`가 `RuntimeConfigService`로 싣는다(`no-store`).
 - `GET|PUT /api/admin/settings`는 ADMIN 전용, 응답 모두 `no-store`. 조회는 엄격하다(실패가 그대로 오류로 드러난다). PUT은 전체 설정을 검증한 뒤 한 번에 교체하며 부분 갱신 API가 아니다.
 - PUT은 모든 증권사·전략 키가 필요하다. 요청→도메인 변환에서 찾은 칸별 거절은 경로(`strategies[VR].fields.bandWidth` 등)를 담은 400 `fieldErrors`(`SettingsRejectedException`, `OpsProblemDetails`)로 모아 준다. MERITZ·DCA는 기본 비활성.

@@ -10,7 +10,7 @@
 - 다른 서비스 소유 스키마 테이블을 참조하면(FK 포함) trading baseline이 root 테이블에 의존해 fresh DB 기동이 실패한다.
 - 두 서비스 모두 `V1__init.sql` baseline 하나로 스쿼시돼 있다(옛 공용 `public.flyway_schema_history`는 2026-11-16 운영에서 drop했다). 스키마 재편 이행은 2026-09 완료, 절차는 git 태그 `archive/docs-2026-11` 참고
 - 이력이 스쿼시된 적이 있어 문서에 특정 버전 번호(`V24` 등)를 근거로 쓰지 않는다. 버전은 `git log`로 추적하고 문서에는 "어떤 컬럼/제약이 어느 파일에 있는지"만 기록한다.
-- 새 마이그레이션 번호는 소유 서비스 디렉토리의 최신 버전 다음 번호다(`ls`로 확인).
+- 새 마이그레이션 번호는 소유 서비스 디렉토리의 최신 버전 다음 번호다(`ls`로 확인). 미배포 브랜치가 쓰는 번호도 피하고, 번호 순서대로 배포한다 — `outOfOrder`가 꺼져 있어 더 높은 번호가 먼저 적용되면 낮은 번호를 실은 이미지가 기동하지 못한다.
 
 ### CI 강제 (`.github/scripts/check-migrations.sh`, `deploy-checks` 잡)
 ① 이미 존재하던 마이그레이션 파일(양 서비스)의 수정·삭제·이름변경은 실패한다. ② root(`db/migration`, V1 baseline 제외)와 trading(`db/migration-trading`, `TRADING_CHECK_AFTER` 초과)에서 DROP TABLE·DROP COLUMN·RENAME·SET NOT NULL·ALTER COLUMN TYPE·DEFAULT 없는 NOT NULL 컬럼 추가는 실패한다. 두 role을 같은 커밋에서 함께 배포하는 의도적 contract 단계면 파일에 `-- contract-ok: <사유>` 주석으로 예외를 표시한다.
