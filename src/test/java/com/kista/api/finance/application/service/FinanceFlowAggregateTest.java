@@ -5,6 +5,7 @@ import com.kista.api.finance.adapter.out.persistence.FinanceCategoryStore;
 import com.kista.api.finance.adapter.out.persistence.FinanceGroupStore;
 import com.kista.api.finance.adapter.out.persistence.FinanceTransactionStore;
 import com.kista.api.finance.domain.model.BudgetProgress;
+import com.kista.api.finance.domain.model.FinanceAmount;
 import com.kista.api.finance.domain.model.FinanceBudget;
 import com.kista.api.finance.domain.model.FinanceCategory.Type;
 import com.kista.api.finance.domain.model.FinanceCategory;
@@ -32,6 +33,7 @@ import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.lenient;
 
@@ -252,7 +254,7 @@ class FinanceFlowAggregateTest {
         assertThat(result.get(0).amount()).isEqualTo(1500);
         // 루트(식비 sortOrder 1, 교통 2) 순서
         assertThat(result.get(0).byCategory()).extracting(FlowTrendPoint.RootAmount::categoryId, FlowTrendPoint.RootAmount::amount)
-                .containsExactly(org.assertj.core.groups.Tuple.tuple(food.id(), 1000L), org.assertj.core.groups.Tuple.tuple(transport.id(), 500L));
+                .containsExactly(tuple(food.id(), 1000L), tuple(transport.id(), 500L));
         assertThat(result.get(1).byCategory()).hasSize(1);
     }
 
@@ -305,7 +307,7 @@ class FinanceFlowAggregateTest {
 
         assertThat(result.getFirst().amount()).isEqualTo(600);
         assertThat(result.getFirst().byCategory()).extracting(FlowTrendPoint.RootAmount::categoryId, FlowTrendPoint.RootAmount::amount)
-                .containsExactly(org.assertj.core.groups.Tuple.tuple(food.id(), 600L));
+                .containsExactly(tuple(food.id(), 600L));
     }
 
     @Test
@@ -325,7 +327,7 @@ class FinanceFlowAggregateTest {
             assertThat(n.actual()).isEqualTo(300);
         });
         assertThat(result.unbudgeted()).extracting(BudgetProgress.Unbudgeted::categoryId, BudgetProgress.Unbudgeted::amount)
-                .containsExactly(org.assertj.core.groups.Tuple.tuple(deletedRoot.id(), 70L));
+                .containsExactly(tuple(deletedRoot.id(), 70L));
     }
 
     @Test
@@ -333,7 +335,7 @@ class FinanceFlowAggregateTest {
     void budgetProgress_deletedCategoryBudget_onlyWithTransactions() {
         FinanceCategory deleted = cat("지운외식", null, Type.EXPENSE, 9);
         lenient().when(financeCategoryStore.findByIdOrThrow(deleted.id())).thenReturn(deleted);
-        lenient().when(financeCategoryStore.findActiveById(deleted.id())).thenReturn(java.util.Optional.empty());
+        lenient().when(financeCategoryStore.findActiveById(deleted.id())).thenReturn(Optional.empty());
         lenient().when(budgetStore.findMyScope(new FinanceScope(userId, null), null, null)).thenReturn(List.of(budget(deleted, "2026-01-01", 1000)));
 
         transactions(tx(deleted, "2026-08-05", 300));
@@ -349,7 +351,7 @@ class FinanceFlowAggregateTest {
     void budgetProgress_activeForeignCategoryBudget_kept() {
         FinanceCategory foreign = cat("남의식비", null, Type.EXPENSE, 9);
         lenient().when(financeCategoryStore.findByIdOrThrow(foreign.id())).thenReturn(foreign);
-        lenient().when(financeCategoryStore.findActiveById(foreign.id())).thenReturn(java.util.Optional.of(foreign));
+        lenient().when(financeCategoryStore.findActiveById(foreign.id())).thenReturn(Optional.of(foreign));
         lenient().when(budgetStore.findMyScope(new FinanceScope(userId, null), null, null)).thenReturn(List.of(budget(foreign, "2026-01-01", 1000)));
         transactions();
 
@@ -391,10 +393,10 @@ class FinanceFlowAggregateTest {
     @DisplayName("연간 배정액(월 금액 × 개월 수)은 상한 금액에서도 정확하고, long을 넘으면 음수로 뒤집히지 않고 예외")
     void budgetProgress_yearly_allocatedExactOrOverflowFails() {
         lenient().when(budgetStore.findMyScope(new FinanceScope(userId, null), null, null))
-                .thenReturn(List.of(budget(food, "2025-01-01", com.kista.api.finance.domain.model.FinanceAmount.MAX)));
+                .thenReturn(List.of(budget(food, "2025-01-01", FinanceAmount.MAX)));
         transactions();
         assertThat(service.budgetProgress(userId, Type.EXPENSE, yearly("2025-03")).nodes().getFirst().allocated())
-                .isEqualTo(com.kista.api.finance.domain.model.FinanceAmount.MAX * 12);
+                .isEqualTo(FinanceAmount.MAX * 12);
 
         // 상한 검증 전 데이터(예전 예산)처럼 큰 월 금액 — 예전엔 -4 같은 음수 배정액이 나왔다
         lenient().when(budgetStore.findMyScope(new FinanceScope(userId, null), null, null))
@@ -548,7 +550,7 @@ class FinanceFlowAggregateTest {
         BudgetProgress result = service.budgetProgress(userId, Type.EXPENSE, monthly("2026-08"));
 
         assertThat(result.unbudgeted()).extracting(BudgetProgress.Unbudgeted::categoryId, BudgetProgress.Unbudgeted::amount)
-                .containsExactly(org.assertj.core.groups.Tuple.tuple(grocery.id(), 20L), org.assertj.core.groups.Tuple.tuple(transport.id(), 35L));
+                .containsExactly(tuple(grocery.id(), 20L), tuple(transport.id(), 35L));
         assertThat(result.unbudgeted().getFirst().categoryName()).isEqualTo("장보기");
     }
 }
