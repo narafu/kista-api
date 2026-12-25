@@ -127,7 +127,7 @@
 | T5 | 저장 테스트 정리(2-5). 메서드 단위 판정표를 먼저 만든다 | 지침서 02의 해당 모듈 Store 전환 | Opus(판정), Sonnet(적용) |
 | T6 | 배선 테스트 삭제(2-6) | 지침서 01 단계 D | Sonnet |
 | T7 | `TradingServiceTest`·`TradingOrderExecutorTest`·`ManualTradingServiceTest` 시나리오 헬퍼화. `verify`·단언 수가 전후 같음을 `grep -c`로 확인 | 지침서 06 T4 | Opus |
-| T8 | `testing.md` 개정: 2-1의 표, 2-3·2-4의 규칙, 소멸한 주의사항 삭제. 지침서 09의 문서 예산 안에서 | T1~T7 중 적용된 것 | Sonnet |
+| T8 ✅ 2026-12-24 `docs/07-t8-testing-rules` | `testing.md` 개정: 2-1의 표, 2-3·2-4의 규칙, 소멸한 주의사항 삭제. 지침서 09의 문서 예산 안에서 | T1~T7 중 적용된 것 | Sonnet |
 
 측정(전후 비교, 보고에 숫자를 적는다):
 
