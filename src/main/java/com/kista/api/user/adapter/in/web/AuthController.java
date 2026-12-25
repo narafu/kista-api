@@ -52,7 +52,8 @@ public class AuthController {
                                              HttpServletRequest httpRequest,
                                              HttpServletResponse httpResponse) {
         User user = userService.login(request.code(), request.redirectUri());
-        String rawRt = tokenService.issueRefreshToken(user.id(), httpRequest.getHeader("User-Agent"));
+        String rawRt = tokenService.issueRefreshToken(user.id(), httpRequest.getHeader("User-Agent"),
+                cookieHelper.extract(httpRequest));
         httpResponse.addHeader(HttpHeaders.SET_COOKIE, cookieHelper.issue(rawRt).toString());
         String at = jwtIssuerService.issue(user.id(), user.role(), user.status());
         UserSettings settings = userSettingsService.getByUserId(user.id());

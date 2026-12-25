@@ -37,7 +37,10 @@ public class BrokerTokenPersistenceAdapter implements BrokerTokenCachePort, Acco
     @Override
     @Transactional(propagation = Propagation.REQUIRES_NEW)
     public void invalidateToken(UUID accountId, String rejectedAccessToken, OffsetDateTime invalidatedAt) {
-        repository.invalidateToken(accountId, rejectedAccessToken, INVALIDATED_TOKEN, invalidatedAt);
+        // 암호문은 매번 달라 쿼리 조건으로 비교할 수 없다 — 풀어서 비교한다
+        repository.findForUpdate(accountId)
+                .filter(token -> rejectedAccessToken.equals(token.getAccessToken()))
+                .ifPresent(token -> token.invalidate(INVALIDATED_TOKEN, invalidatedAt));
     }
 
     @Override

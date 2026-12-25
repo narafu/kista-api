@@ -81,7 +81,7 @@ class SessionEndClosesTradeStreamIT {
 
     @Test
     void 로그아웃하면_스트림이_끊기고_같은_토큰으로_다시_붙지_못한다() throws Exception {
-        String rt = tokenService.issueRefreshToken(userId, "ua");
+        String rt = tokenService.issueRefreshToken(userId, "ua", null);
 
         HttpResponse<String> logout = send(request("/api/auth/logout").POST(HttpRequest.BodyPublishers.noBody())
                 .header("Authorization", "Bearer " + mine.accessToken).header("Cookie", "refresh_token=" + rt));
@@ -106,7 +106,7 @@ class SessionEndClosesTradeStreamIT {
 
     @Test
     void 재사용이_탐지돼_전체_세션을_폐기하면_예외로_끝나도_스트림이_끊긴다() throws Exception {
-        String t0 = tokenService.issueRefreshToken(userId, "ua");
+        String t0 = tokenService.issueRefreshToken(userId, "ua", null);
         String s1 = tokenService.refresh(t0, "ua").newRawRefreshToken();
         tokenService.refresh(s1, "ua");
         jdbcTemplate.update("UPDATE public.refresh_tokens SET rotated_at = rotated_at - interval '2 minutes' WHERE user_id = ? AND rotated_at IS NOT NULL", userId);

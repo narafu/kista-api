@@ -61,9 +61,10 @@ public class AccountService {
         String appKey = cmd.appKey();
         String secretKey = cmd.secretKey();
         if (broker == Broker.MOCK) {
-            if (accountNo == null || accountNo.isBlank()) accountNo = generateMockAccountNo();
-            if (appKey == null || appKey.isBlank()) appKey = "MOCK";
-            if (secretKey == null || secretKey.isBlank()) secretKey = "MOCK";
+            // 요청에 와도 무시한다 — 검증하지 않는 값이라 받으면 남의 실계좌 번호를 먼저 차지해 등록을 막을 수 있다
+            accountNo = generateMockAccountNo();
+            appKey = "MOCK";
+            secretKey = "MOCK";
         } else if (broker.isKeyOnlyCredentials()) {
             accountNo = null; // 메리츠는 앱키에 계좌가 묶여 계좌번호를 받지 않는다 — 요청에 와도 무시(저장 안 함)
             if (appKey == null || appKey.isBlank() || secretKey == null || secretKey.isBlank()) {

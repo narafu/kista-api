@@ -62,6 +62,8 @@ Caddy 라우팅 스니펫(`deploy/server/caddy/kista-api.caddy`)은 이 디렉�
 
 **수동 롤백**: 서버에서 `nohup bash /opt/kista-infra/bin/reconcile.sh kista-api <release id>`를 실행한 뒤 kista-infra `state/kista-api.yml`을 실제 적용 SHA로 수동 커밋한다(GHCR이 public이라 정리된 이미지도 다시 pull). 배경은 `kista-infra/README.md` "수동 복구 (reconcile exit 2)". 특정 옛 SHA로 되돌리려면 state를 그 SHA로 수정·커밋한 뒤 kista-infra `Reconcile App`을 workflow_dispatch(app=kista-api, config/roles에 그 SHA)로 실행 — 신선도 병합은 state보다 옛 요청을 무시하므로 state 수정이 먼저다.
 
+**메리츠 토큰 롤백 주의**: `trading.broker_tokens.access_token`을 평문으로 읽던 이미지로 수동 롤백할 때는 옛 kista-worker를 띄우기 직전에 `DELETE FROM trading.broker_tokens;`를 실행한다. 옛 이미지는 암호문을 토큰으로 보내므로, 메리츠가 토큰 무효 코드를 주지 않으면 만료될 때까지 조회·주문이 실패한다. 다음 호출이 새로 발급하므로 지워도 된다. 자동 롤백은 이 단계를 거치지 않으니 롤백 직후 실행하고 메리츠 오류 로그를 확인한다.
+
 **Flyway 관련 롤백 주의**: 신규 마이그레이션이 포함된 배포는 `validate-on-migrate: true` 때문에 이전 이미지로 롤백 시 기동 실패할 수 있음. 이 경우 DB 마이그레이션 수동 롤백 후 이미지 롤백 필요. Breaking migration 배포는 별도 주의 필요. 스키마 재편 이행은 2026-09 완료, 절차는 git 태그 `archive/docs-2026-11` 참고. Flyway 이력 테이블은 서비스별로 `flyway_schema_history_api`(root)·`flyway_schema_history_trading`(trading)이다.
 
 **이미지 디스크 정리 참고**: 적용 성공 시 이 레포 이미지(`ghcr.io/narafu/kista-api`) 중 컨테이너가 쓰지 않는 태그를 `docker rmi`로 지우고 dangling 레이어를 `prune -f`로 정리한다(`prune -a`는 다른 레포가 막 pull한 이미지까지 지울 수 있어 쓰지 않는다).

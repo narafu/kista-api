@@ -27,7 +27,7 @@ class RefreshTokenEntity {
     private String tokenHash; // SHA-256 hex, 64자
 
     @Column(name = "user_agent", length = 512)
-    private String userAgent; // nullable: 디바이스 식별용
+    private String userAgent; // nullable: 진단용 기록(기기 구분에 쓰지 않는다)
 
     @Column(name = "expires_at", nullable = false)
     private Instant expiresAt; // 토큰 만료 시각

@@ -61,7 +61,7 @@ class TokenServiceTest {
 
     @Test
     void issueRefreshToken_savesHashedToken() {
-        String rawToken = tokenService.issueRefreshToken(USER_ID, "Mozilla/5.0");
+        String rawToken = tokenService.issueRefreshToken(USER_ID, "Mozilla/5.0", null);
 
         ArgumentCaptor<RefreshToken> captor = ArgumentCaptor.forClass(RefreshToken.class);
         verify(refreshTokenPort).save(captor.capture());
@@ -72,6 +72,44 @@ class TokenServiceTest {
         assertThat(saved.id()).isNull();
         assertThat(saved.rotatedAt()).isNull(); // 신규 발급 — 미회전
         assertThat(saved.expiresAt()).isEqualTo(Instant.now(clock).plus(Duration.ofDays(5))); // 쿠키 maxAge와 같은 값
+    }
+
+    // 다시 로그인하면 이 브라우저가 들고 있던 토큰만 지운다 — User-Agent가 같은 다른 기기의 세션은 그대로 둔다
+    @Test
+    void issueRefreshToken_deletesOnlyPresentedToken() {
+        String previous = "previousRawToken";
+        String hash = TokenService.sha256Hex(previous);
+        given(refreshTokenPort.findByTokenHash(hash)).willReturn(Optional.of(makeRt(hash, future(), null)));
+
+        tokenService.issueRefreshToken(USER_ID, "Mozilla/5.0", previous);
+
+        verify(refreshTokenPort).deleteByTokenHash(hash);
+        verify(refreshTokenPort, never()).deleteAllByUserId(any()); // 다른 기기 세션은 건드리지 않는다
+        verify(refreshTokenPort).save(any());
+    }
+
+    // 갱신 응답을 잃어 회전된 RT를 들고 다시 로그인하면 아무도 받지 못한 후계도 함께 지운다
+    @Test
+    void issueRefreshToken_rotatedPresentedToken_deletesSuccessorToo() {
+        String previous = "rotatedRawToken";
+        String hash = TokenService.sha256Hex(previous);
+        String successorHash = TokenService.sha256Hex(deriver.successorOf(previous));
+        given(refreshTokenPort.findByTokenHash(any())).willReturn(Optional.empty());
+        given(refreshTokenPort.findByTokenHash(hash)).willReturn(Optional.of(makeRt(hash, future(), Instant.now(clock))));
+        given(refreshTokenPort.findByTokenHash(successorHash)).willReturn(Optional.of(makeRt(successorHash, future(), null)));
+
+        tokenService.issueRefreshToken(USER_ID, "Mozilla/5.0", previous);
+
+        verify(refreshTokenPort).deleteByTokenHash(hash);
+        verify(refreshTokenPort).deleteByTokenHash(successorHash);
+    }
+
+    @Test
+    void issueRefreshToken_withoutPresentedToken_deletesNothing() {
+        tokenService.issueRefreshToken(USER_ID, "Mozilla/5.0", null);
+
+        verify(refreshTokenPort, never()).deleteByTokenHash(any());
+        verify(refreshTokenPort).save(any());
     }
 
     // 정상 회전: markRotated 승자 → 결정적 후계 저장·반환
@@ -309,12 +347,11 @@ class TokenServiceTest {
     // user_agent 컬럼(512자)보다 긴 헤더가 로그인·갱신을 500으로 막지 않게 잘라 쓴다
     @Test
     void issueRefreshToken_longUserAgent_isTruncatedToColumnLength() {
-        tokenService.issueRefreshToken(USER_ID, "a".repeat(600));
+        tokenService.issueRefreshToken(USER_ID, "a".repeat(600), null);
 
         ArgumentCaptor<RefreshToken> captor = ArgumentCaptor.forClass(RefreshToken.class);
         verify(refreshTokenPort).save(captor.capture());
         assertThat(captor.getValue().userAgent()).hasSize(512);
-        verify(refreshTokenPort).deleteByUserIdAndUserAgent(USER_ID, "a".repeat(512)); // 같은 기기 판정도 같은 값
     }
 
     @Test

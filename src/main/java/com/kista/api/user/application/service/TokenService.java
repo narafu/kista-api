@@ -46,11 +46,11 @@ public class TokenService {
     private final RefreshTokenSuccessorDeriver successorDeriver; // RTR 후계 RT 결정적 유도
     private final ApplicationEventPublisher eventPublisher; // 세션 종료 통지 — 열린 체결 스트림을 닫게 한다
 
-    // 로그인 성공 후 RT 발급 — rawToken 반환 (컨트롤러가 쿠키로 전달)
-    public String issueRefreshToken(UUID userId, String userAgentHeader) {
+    // 로그인 성공 후 RT 발급 — rawToken 반환 (컨트롤러가 쿠키로 전달). previousRawToken은 이 브라우저가 들고 있던 RT
+    public String issueRefreshToken(UUID userId, String userAgentHeader, @Nullable String previousRawToken) {
         String userAgent = truncateUserAgent(userAgentHeader);
-        // 동일 기기(User-Agent) 기존 RT 교체 — 따닥 로그인 고아 토큰 방지, 다른 기기 세션은 유지
-        refreshTokenPort.deleteByUserIdAndUserAgent(userId, userAgent);
+        // 제시된 RT만 교체한다 — User-Agent로 지우면 같은 기종·브라우저를 쓰는 다른 기기까지 로그아웃된다
+        if (previousRawToken != null) deleteWithSuccessors(previousRawToken);
         return issueNewRt(userId, userAgent);
     }
 
