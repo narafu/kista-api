@@ -11,6 +11,8 @@ import com.kista.tradingcore.stats.domain.backtest.DcaBacktestCommand;
 import com.kista.tradingcore.stats.domain.backtest.DcaBacktestStats;
 import com.kista.tradingcore.stats.domain.backtest.DcaCashFlowMode;
 import com.kista.shared.kernel.DcaSkipReason;
+import com.kista.shared.platform.PlatformJsonConfig;
+import org.springframework.context.annotation.Import;
 import org.springframework.http.MediaType;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.parallel.Execution;
@@ -42,6 +44,7 @@ import com.kista.shared.kernel.StrategyType;
 import com.kista.shared.kernel.StrategyTicker;
 
 @WebMvcTest(BacktestController.class)
+@Import(PlatformJsonConfig.class)
 @Execution(ExecutionMode.SAME_THREAD)
 class BacktestControllerTest {
 
@@ -198,5 +201,29 @@ class BacktestControllerTest {
         mockMvc.perform(get("/api/backtest/dca/coverage").with(authentication(auth())))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.fearGreedFrom").value("2021-01-23"));
+    }
+
+    // 쿼리 숫자는 JSON 매퍼를 거치지 않는다 — 같은 범위 제한이 변환기로도 걸려야 한다
+    @Test
+    void 쿼리의_지나치게_큰_지수는_400이다() throws Exception {
+        mockMvc.perform(get("/api/backtest")
+                        .param("type", "INFINITE").param("ticker", "SOXL")
+                        .param("from", "2024-01-01").param("to", "2024-01-05")
+                        .param("seed", "1e1000000")
+                        .with(authentication(auth())))
+                .andExpect(status().isBadRequest());
+
+        verifyNoInteractions(backtestService);
+    }
+
+    @Test
+    void 본문의_지나치게_큰_지수는_400이다() throws Exception {
+        mockMvc.perform(post("/api/backtest/dca")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(DCA_BODY.replace("\"seed\":0", "\"seed\":1e1000000"))
+                        .with(authentication(auth())).with(csrf()))
+                .andExpect(status().isBadRequest());
+
+        verifyNoInteractions(dcaBacktestService);
     }
 }

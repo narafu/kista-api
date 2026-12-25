@@ -1,6 +1,9 @@
 package com.kista.shared.platform;
 
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import tools.jackson.databind.json.JsonMapper;
 
 import java.math.BigDecimal;
@@ -57,5 +60,36 @@ class PlatformJsonConfigTest {
         assertThat(mapper.readValue("{\"boxed\":2,\"primitive\":3,\"big\":4,\"list\":[1,2]}", Ints.class))
                 .isEqualTo(new Ints(2, 3, 4L, List.of(1, 2)));
         assertThat(mapper.readValue("{\"boxed\":null,\"primitive\":1}", Ints.class).boxed()).isNull();
+    }
+
+    record Amount(BigDecimal value) {}
+
+    private static JsonMapper boundedMapper() {
+        JsonMapper.Builder builder = JsonMapper.builder();
+        new PlatformJsonConfig().boundedDecimalCustomizer().customize(builder);
+        return builder.build();
+    }
+
+    // 지수 표기는 몇 글자로 수백만 자리 수를 만든다 — 문자열로 보내도 같다
+    @ParameterizedTest
+    @ValueSource(strings = {"1e1000000", "1e-1000000", "\"1e1000000\"", "0e1000000", "1e18", "1234567890123456789"})
+    void 범위를_넘는_소수는_거절한다(String json) {
+        JsonMapper mapper = boundedMapper();
+
+        assertThatThrownBy(() -> mapper.readValue("{\"value\":" + json + "}", Amount.class)).isInstanceOf(InvalidFormatException.class);
+    }
+
+    @ParameterizedTest
+    @CsvSource({"123456789012345678.99, 123456789012345678.99", "1e3, 1E+3", "-0.0000000001, -1E-10", "0, 0"})
+    void 범위_안의_소수는_값을_바꾸지_않고_받는다(String json, BigDecimal expected) {
+        assertThat(boundedMapper().readValue("{\"value\":" + json + "}", Amount.class).value()).isEqualTo(expected);
+        assertThat(boundedMapper().readValue("{\"value\":\"" + json + "\"}", Amount.class).value()).isEqualTo(expected);
+    }
+
+    @Test
+    void 소수의_null과_빈_문자열은_기본_동작을_유지한다() {
+        assertThat(boundedMapper().readValue("{\"value\":null}", Amount.class).value()).isNull();
+        assertThat(boundedMapper().readValue("{\"value\":\"\"}", Amount.class).value())
+                .isEqualTo(JsonMapper.builder().build().readValue("{\"value\":\"\"}", Amount.class).value());
     }
 }
