@@ -16,6 +16,7 @@
 | 개장 하트비트 슬롯 (`TradingOpenScheduler#pingHeartbeatSlot`) | 월~금 22:35 KST | — | healthchecks.io 개장 체크(cron `30 22 * * 1-5`, grace 2h)용. 다음 거래일 세션이 없거나(휴장) 개장 배치가 이미 `DONE`(DST 개장 22:30에 대상 전략 없음 등으로 바로 끝난 날·수동 실행)일 때만 `pingOpen`. 슬롯(22:30) 전 핑은 그날 몫으로 세지 않는다(06 T3 이전 22:00 핑이 00:30 DOWN을 냈다 — 2026-11-26). 개장을 기다리는 정상 배치(비DST 23:30)는 완료 핑, 세션 조회 실패는 핑 생략 |
 | 마감 예약 보정 (`TradingCloseScheduler#reconcile`) | 매시 05분 KST | — | 오늘·내일 마감 접수·리포트 예약 누락 재등록, 캘린더 갱신으로 마감 시각이 바뀐 예약 취소 후 재등록 (지난 예약 시각은 조용히 건너뜀). 끝나지 않은 오늘 리포트와 지난 거래일 미리포트 재시도 예약 |
 | 마감 하트비트 슬롯 (`TradingCloseScheduler#pingHeartbeatSlot`) | 화~토 04:35 KST | — | healthchecks.io 마감 체크(cron `30 4 * * 2-6`, grace 2h)용. 오늘이 휴장일(세션 없음)이거나 마감 배치가 이미 `DONE`(조기 마감일 — 02:30대 핑 뒤 04:30을 기대)일 때만 `pingClose`. 시계 오차에도 슬롯(04:30) 전으로 세지 않게 5분 뒤에 보낸다. 정상 거래일은 배치 완료 핑에 맡기고, 세션 조회 실패는 핑을 생략해 알림으로 드러낸다 |
+| 미접수 주문 정리 (`UnsubmittedOrderCleanupScheduler`) | 매일 09:30 KST | 30m | 거래일이 오늘보다 이전인 PLANNED 주문을 FAILED로 확정 — 놓친 날은 다음 실행이 함께 정리 |
 | API 키 만료 점검 | 매일 10:00 KST | 30m | 만료 30·7·0일 전 알림 이벤트 발행 |
 | 개장 전 부족 경고 (`PreOpenShortageWarningScheduler`) | 월~금 20:00 KST | 30m | 개장 배치와 같은 거래일(내일 KST)을 미리보기와 같은 판정(`TradingPreviewService.previewBatch`)으로 계산해 원장 예수금·계좌 예수금·판매 가능 수량 부족을 계좌별 1건 사용자 알림(`PreOpenShortageWarningEvent`). 조회 전용 — 주문·원장 변경 없음, 증권사 조회 실패는 경고만 생략. 다음 거래일 세션이 없으면(휴장) 건너뜀 |
 

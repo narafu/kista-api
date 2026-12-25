@@ -587,4 +587,21 @@ class OrderPersistenceAdapterDbTest extends DataJpaTestBase {
         assertThat(filled).hasSize(2).allMatch(o -> o.status() == OrderStatus.FILLED);
         assertThat(filledSells).hasSize(1);
     }
+
+    @Test
+    void failUnsubmittedBefore_failsOnlyPastPlanned() {
+        LocalDate today = LocalDate.now();
+        UUID pastPlanned = insertOrderRow(cycleId, today.minusDays(1), "LOC", "BUY", "PLANNED");
+        UUID pastSubmitting = insertOrderRow(cycleId, today.minusDays(1), "LOC", "SELL", "SUBMITTING");
+        UUID pastPlaced = insertOrderRow(otherCycleId, today.minusDays(1), "LOC", "BUY", "PLACED");
+        UUID todayPlanned = insertOrderRow(cycleId, today, "LOC", "BUY", "PLANNED");
+
+        int changed = adapter.failUnsubmittedBefore(today);
+
+        assertThat(changed).isGreaterThanOrEqualTo(1); // 공용 테스트 DB에 남은 행이 있을 수 있다
+        assertThat(statusOf(pastPlanned)).isEqualTo(OrderStatus.FAILED);
+        assertThat(statusOf(pastSubmitting)).isEqualTo(OrderStatus.SUBMITTING);
+        assertThat(statusOf(pastPlaced)).isEqualTo(OrderStatus.PLACED);
+        assertThat(statusOf(todayPlanned)).isEqualTo(OrderStatus.PLANNED);
+    }
 }

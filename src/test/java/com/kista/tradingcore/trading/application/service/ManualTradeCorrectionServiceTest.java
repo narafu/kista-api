@@ -28,6 +28,9 @@ import org.mockito.Spy;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.context.ApplicationEventPublisher;
 
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
+import com.kista.tradingcore.trading.domain.model.OrderStatus;
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.LocalDate;
@@ -37,6 +40,7 @@ import java.util.UUID;
 
 import static com.kista.tradingcore.support.TradingFixtures.aStrategy;
 import static com.kista.tradingcore.support.TradingFixtures.anAccount;
+import static com.kista.tradingcore.support.TradingFixtures.anOrder;
 import static com.kista.tradingcore.support.TradingFixtures.aStrategyCycle;
 import static com.kista.tradingcore.support.TradingFixtures.aCyclePosition;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -584,5 +588,86 @@ class ManualTradeCorrectionServiceTest {
 
         verify(orderPort).saveAll(any());
         verify(batchRunPort, never()).isReported(any(), any());
+    }
+
+    // ===== 원장에 반영되지 않은 주문이 있을 때 사이클 종료 거절 =====
+
+    private void stubOrder(LocalDate tradeDate, OrderStatus status, String externalOrderId, BigDecimal filledQuantity) {
+        stubOrder(CYCLE_ID, tradeDate, status, externalOrderId, filledQuantity);
+    }
+
+    private void stubOrder(UUID cycleId, LocalDate tradeDate, OrderStatus status, String externalOrderId, BigDecimal filledQuantity) {
+        Order order = anOrder().accountId(ACCOUNT_ID).strategyCycleId(cycleId).tradeDate(tradeDate).orderLeg("PRIVACY_BUY_01")
+                .status(status).externalOrderId(externalOrderId).filledQuantity(filledQuantity).build();
+        lenient().when(orderPort.findByStrategyId(STRATEGY_ID, tradeDate, tradeDate)).thenReturn(List.of(order));
+    }
+
+    private void assertClosingRejected() {
+        assertThatThrownBy(() -> service.correctManualFills(command(sell(2, "EXT-1"))))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("원장에 반영되지 않은 주문");
+        verify(strategyCyclePort, never()).markEnded(any(), any(), any());
+        verify(orderPort, never()).saveAll(any());
+        verify(eventPublisher, never()).publishEvent(any(CycleEndedEvent.class));
+    }
+
+    @ParameterizedTest
+    @EnumSource(value = OrderStatus.class, names = {"PLANNED", "SUBMITTING", "PLACED"})
+    void correctManualFills_liquidationWithLiveOrder_rejected(OrderStatus status) {
+        stubSelection(privacy());
+        stubOrder(TODAY.plusDays(1), status, null, null); // 다음 거래일 몫도 본다
+
+        assertClosingRejected();
+    }
+
+    @Test
+    void correctManualFills_liquidationWithCancelledPartialFill_rejected() {
+        stubSelection(privacy());
+        stubOrder(TODAY.plusDays(1), OrderStatus.CANCELLED, "ORD-1", BigDecimal.ONE);
+
+        assertClosingRejected();
+    }
+
+    @Test
+    void correctManualFills_liquidationWithCancelledUnknownFill_rejected() {
+        stubSelection(privacy());
+        stubOrder(TODAY.plusDays(1), OrderStatus.CANCELLED, "ORD-1", null); // 취소 뒤 체결 조회 실패
+
+        assertClosingRejected();
+    }
+
+    @Test
+    void correctManualFills_liquidationWithCancelledZeroFill_passes() {
+        stubSelection(privacy());
+        stubOrder(TODAY.plusDays(1), OrderStatus.CANCELLED, "ORD-1", BigDecimal.ZERO);
+
+        assertThat(service.correctManualFills(command(sell(2, "EXT-1"))).finalHoldings()).isZero();
+    }
+
+    @Test
+    void correctManualFills_liquidationAfterReport_ignoresCorrectedOrder() {
+        stubSelection(privacy());
+        lenient().when(batchRunPort.isReported(TODAY, STRATEGY_ID)).thenReturn(true);
+        stubOrder(TODAY, OrderStatus.PLACED, "ORD-1", null); // 리포트 뒤 접수 결과를 PLACED로 정정한 주문
+
+        assertThat(service.correctManualFills(command(sell(2, "EXT-1"))).finalHoldings()).isZero();
+    }
+
+    @Test
+    void correctManualFills_liquidation_ignoresPreviousCycleOrder() {
+        stubSelection(privacy());
+        stubOrder(UUID.randomUUID(), TODAY.plusDays(1), OrderStatus.PLACED, "ORD-1", null);
+
+        assertThat(service.correctManualFills(command(sell(2, "EXT-1"))).finalHoldings()).isZero();
+    }
+
+    @Test
+    void correctManualFills_partialSellWithLiveOrder_passes() {
+        stubSelection(privacy());
+        stubOrder(TODAY.plusDays(1), OrderStatus.PLACED, "ORD-1", null);
+
+        service.correctManualFills(command(sell(1, "EXT-1"))); // 사이클이 이어지면 리포트가 집계한다
+
+        verify(orderPort).saveAll(any());
     }
 }

@@ -55,6 +55,9 @@ public interface OrderPort {
     // 단건 조회 (취소 전 상태 확인용)
     Optional<Order> findById(UUID orderId);
 
+    // 지난 거래일에 접수되지 못하고 남은 PLANNED 주문을 FAILED로 확정 — tradeDate < before만, 바뀐 건수 반환
+    int failUnsubmittedBefore(LocalDate before);
+
     // 사이클·거래일의 PLANNED 주문 일괄 삭제 — 접수 중 PLACED로 바뀐 행은 지우지 않음, 실제 삭제 건수 반환
     int deletePlannedByCycleAndDate(UUID strategyCycleId, LocalDate tradeDate);
 

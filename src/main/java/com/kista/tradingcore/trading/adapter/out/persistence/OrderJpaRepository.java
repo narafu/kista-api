@@ -29,6 +29,15 @@ interface OrderJpaRepository extends JpaRepository<OrderEntity, UUID> {
             @Param("strategyCycleId") UUID strategyCycleId, @Param("tradeDate") LocalDate tradeDate,
             @Param("status") OrderStatus status);
 
+    // 지난 거래일에 남은 PLANNED를 FAILED로 일괄 전이 — 단일 UPDATE문이라 행 잠금 대기 후 status를 재평가한다
+    // 주의: 'PLANNED'/'FAILED'는 OrderStatus name() 값
+    @Modifying(flushAutomatically = true, clearAutomatically = true)
+    @Query(value = """
+            UPDATE trading.orders SET status = 'FAILED', updated_at = now()
+            WHERE status = 'PLANNED' AND trade_date < :before
+            """, nativeQuery = true)
+    int failPlannedBefore(@Param("before") LocalDate before);
+
     // 상태 목록 조회 — 호출자는 열린 주문(PLANNED·SUBMITTING·PLACED)을 넘긴다 (스케쥴러 재계산 skip 판정)
     List<OrderEntity> findByStrategyCycleIdAndTradeDateAndStatusIn(
             UUID strategyCycleId, LocalDate tradeDate, List<OrderStatus> statuses);

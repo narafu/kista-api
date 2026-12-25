@@ -55,6 +55,7 @@ landscape:
       - {id: report-notify, title: 리포트·알림, when: "마감 배치 끝", flow: close-batch}
       - {id: pre-open-shortage, title: 개장 전 부족 경고, when: "월~금 20:00", flow: pre-open-shortage}
       - {id: api-key-expiry, title: API 키 만료 알림, when: "매일 10:00", flow: api-key-expiry}
+      - {id: unsubmitted-cleanup, title: 미접수 주문 정리, when: "매일 09:30", flow: unsubmitted-cleanup}
       - {id: fida-receive, title: FIDA 기준표 수신, when: "매일 07:00 (fida 프로젝트)", flow: fida-receive}
   - group: 관리자 프로세스
     steps:
@@ -1047,7 +1048,7 @@ flows:
         code: [CycleCloser#closeIfExhausted]
         cond: 보정 후 보유 수량이 0이고 청산 시 사이클을 끝내는 전략(INFINITE·PRIVACY)일 때
         state: "strategy_cycle → 종료 · strategy → PAUSED"
-        fail: 청산 이후에 체결이 더 있으면 400 "청산 이후 추가 체결은 같은 요청에서 처리할 수 없습니다"이고 전부 롤백된다.
+        fail: 청산 이후에 체결이 더 있으면 400 "청산 이후 추가 체결은 같은 요청에서 처리할 수 없습니다"이고, 오늘·내일(KST) 중 리포트 전 거래일에 미체결 주문(PLANNED·SUBMITTING·PLACED)이나 체결이 있거나 미확인인 취소 주문이 있어도 400이다(일시정지로 정리하거나 그 거래일 리포트가 끝난 뒤 다시 시도, SUBMITTING은 접수 결과를 먼저 정정). 둘 다 전부 롤백된다.
 
   notify-settings:
     title: 알림 설정
@@ -1572,6 +1573,19 @@ flows:
         code: [ApiKeyExpiryScheduler#publishDue, ApiKeyExpiryNotifier#onApiKeyExpiring]
         cond: 만료일 출처가 있는 계좌(토스·메리츠)이고 만료일이 있을 때
 
+  unsubmitted-cleanup:
+    title: 미접수 주문 정리
+    trigger: 매일 09:30 KST (kista-worker)
+    summary: 접수하지 못한 채 거래일이 지난 주문을 접수 실패로 확정해 주문 내역에 접수 대기로 남지 않게 한다.
+    steps:
+      - id: fail-unsubmitted
+        lane: worker
+        to: [db]
+        title: 지난 거래일 PLANNED 확정
+        desc: 락(unsubmitted-order-cleanup, TTL 30m)을 잡고 거래일이 오늘(KST)보다 이전인 PLANNED 주문을 한 번에 FAILED로 바꾼다. 접수 결과 불명(SUBMITTING)과 접수 완료(PLACED)는 건드리지 않고, 놓친 날은 다음 실행이 함께 정리한다.
+        code: [UnsubmittedOrderCleanupScheduler#run, OrderPort#failUnsubmittedBefore]
+        state: "orders PLANNED → FAILED"
+
   pre-open-shortage:
     title: 개장 전 부족 경고
     trigger: 월~금 20:00 KST (kista-worker)
@@ -1694,6 +1708,7 @@ lifecycles:
       - {from: SUBMITTING, to: PLACED, title: 증권사 접수, desc: "SUBMITTING일 때만 기록한다. 기록이 실패하면 SUBMITTING으로 남아 자동 재접수되지 않는다(관리자 알림·런북 정정).", code: [OrderSubmitter#submit], flow: close-batch/place}
       - {from: SUBMITTING, to: PLACED, title: Toss 잔류 대사, desc: "다음 접수 경로 진입 시 선점 후 2~9분 지난 Toss 주문만 같은 멱등키(clientOrderId)로 재요청해 원 주문번호를 회수한다. 창 밖은 관리자 알림 후 런북 정정.", code: [OrderSubmissionReconciler#reconcile], flow: close-batch/place}
       - {from: SUBMITTING, to: FAILED, title: 접수 확정 거절, desc: "송신 전 실패나 증권사 응답 거부만 FAILED. 연결 끊김·타임아웃·게이트웨이 5xx는 결과 불명으로 SUBMITTING 유지.", code: [OrderSubmitter#submit], flow: close-batch/place}
+      - {from: PLANNED, to: FAILED, title: 지난 거래일 미접수 확정, desc: 접수 마감 경과·중단으로 보내지 못한 주문을 다음 날 정리한다., code: [UnsubmittedOrderCleanupScheduler#run], flow: unsubmitted-cleanup}
       - {from: PLANNED, to: CANCELLED, title: BUY cap 재보정, desc: 접수 직전 가격 cap이 바뀐 BUY는 취소하고 보정 주문을 새 PLANNED로 저장한다., code: [BuyOrderPriceCapper#capIfNeeded], flow: close-batch/place}
       - {from: PLANNED, to: CANCELLED, title: 사용자·관리자 취소, code: [OrderCancelService#cancelOrder], flow: manual-run/cancel-one}
       - {from: PLANNED, title: 사이클 단위 일괄 취소, desc: "전체 취소·일시정지·전략/계좌 삭제가 같은 규칙을 쓴다. 미접수 PLANNED는 상태를 바꾸지 않고 행을 지운다.", code: [OrderCancelService#cancelByCycle, OrderCancelService#cancelOpenOrders, OrderCancelStateWriter#deletePlanned], tag: 사용자, flow: manual-run/cancel-all}

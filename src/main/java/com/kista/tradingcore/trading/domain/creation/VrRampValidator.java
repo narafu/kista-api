@@ -9,9 +9,11 @@ import org.springframework.modulith.NamedInterface;
 // VR 램프 파라미터·인출식 최소자산 검증 공용 유틸 — StrategyCreationService→VrRegistration(등록)·VrReconfigureService(재설정)·stats BacktestService(백테스트) 공유
 // validateWithdrawalSufficiency는 등록·재설정 공용 단일 규칙 — 호출이 둘인 이유: 등록은 override V(gate)와 시장가 평가금(required)을 분리해 넘기고,
 // 재설정은 현재가 조회 뒤에만 자산을 알 수 있어 램프 검증(가격 조회 전)과 시점이 다르다(합치면 램프 오류에도 브로커 호출이 생긴다)
-// (docs/agents/modules/tradingcore/trading-formulas.md "VR 공식" 변경 금지 대상 — 검증 조건 자체는 옮기기 전과 byte-for-byte 동일)
+// (docs/agents/modules/tradingcore/trading-formulas.md "VR 공식" 변경 금지 대상 — 조건을 바꾸면 문서와 테스트를 함께 고친다)
 @NamedInterface("api")
 public final class VrRampValidator {
+
+    private static final BigDecimal MAX_BAND_WIDTH_EXCLUSIVE = BigDecimal.valueOf(100); // 밴드 폭(%) 상한 — 이 값부터 거절
 
     private VrRampValidator() {
     }
@@ -36,6 +38,10 @@ public final class VrRampValidator {
         requireIntervalWeeks(intervalWeeks);
         if (bandWidth == null || bandWidth.signum() <= 0) {
             throw new FieldRejectedException("bandWidth", "VR 전략의 밴드 폭은 0보다 커야 합니다.");
+        }
+        // 매수 기준선 = V × (1 − 밴드/100) — 100 이상이면 0원 이하 매수 주문이 만들어진다
+        if (bandWidth.compareTo(MAX_BAND_WIDTH_EXCLUSIVE) >= 0) {
+            throw new FieldRejectedException("bandWidth", "VR 전략의 밴드 폭은 100보다 작아야 합니다.");
         }
         if (initialGradient <= 0) {
             throw new FieldRejectedException("initialGradient", "VR 전략의 초기 gradient는 0보다 커야 합니다.");
