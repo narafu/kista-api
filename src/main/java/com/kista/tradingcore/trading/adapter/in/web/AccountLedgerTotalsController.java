@@ -1,7 +1,7 @@
 package com.kista.tradingcore.trading.adapter.in.web;
 
-import com.kista.tradingcore.trading.adapter.in.web.dto.AccountLedgerTotalsResponse;
 import com.kista.tradingcore.trading.application.service.AccountLedgerTotalsService;
+import com.kista.tradingcore.trading.domain.model.AccountLedgerTotals;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.responses.ApiResponses;
@@ -28,7 +28,7 @@ public class AccountLedgerTotalsController {
             @ApiResponse(responseCode = "404", description = "계좌 없음")
     })
     @GetMapping("/api/accounts/{accountId}/ledger-totals")
-    public AccountLedgerTotalsResponse get(@PathVariable UUID accountId, @AuthenticationPrincipal UUID userId) {
-        return AccountLedgerTotalsResponse.from(accountLedgerTotals.get(accountId, userId));
+    public AccountLedgerTotals get(@PathVariable UUID accountId, @AuthenticationPrincipal UUID userId) {
+        return accountLedgerTotals.get(accountId, userId);
     }
 }

@@ -192,6 +192,11 @@ Spring Data JDBC로 바꾸면 record를 그대로 저장해 Entity 44개와 변�
 - calendar에는 web 계층이 없어(`/api/market/*`는 root `market`) 2-1 View·2-2 Command는 시범하지 못했다. 소프트 삭제도 없어 `@SQLRestriction` 프로젝션 확인도 대상이 없다. 둘 다 T3(가계부)의 첫 View에서 확인한다.
 - 줄 수 감소가 작은 것은 calendar가 이미 얇아서다(복사용 `from()`·Request가 없음). 규칙은 `constraints.md` 영속 줄("Entity·`*JpaRepository`는 애그리게이트 `*Store` 뒤 package-private")에 넣었다. Entity package-private은 `persistence_entities_must_be_package_private` 가드가 지킨다(리뷰 반영 때 남은 public Entity 3개 — `AuditLogEntity`·`UserNotificationPrefJpaEntity`·`UserSettingsJpaEntity` — 도 package-private으로).
 
+### T5 잔여 사본 실행 결과 (2026-12-25, 브랜치 `refactor/02-trading-response-copies` — main `b52fafad6` 위)
+
+- T9 허용 목록을 조사하다 찾은 `trading` 응답 사본 11개를 지웠다. `StrategyValidation`(중첩 3개 포함)·`StrategySeedPreview`·`AccountLedgerTotals`·`CancelResult`와 `NextOrdersResponse` 안의 `LedgerCheckPreview`·`AccountCashCheckPreview`·`AccountHoldingsCheckPreview`·`OrderPreviewWarning`이 그대로 응답이다. 스키마 이름은 `@Schema(name)`으로 유지해 스냅샷이 그대로다.
+- `NextOrdersResponse`는 경고 목록을 더하고 주문·포지션을 다른 모양으로 내므로 남겼다. `CapitalInjectionRequest`·`CapitalWithdrawalRequest`는 요청 쪽이라 T9 허용 목록에서 판단한다.
+
 ### T3 실행 결과 (2026-12-23, 브랜치 `duet/refactor/02-t3-finance-dto` — `duet/fix/finance-review` 위)
 
 - 응답: 필드가 같은 사본 5개를 지우고 결과 record(`AssetSnapshotAggregates`·`BudgetProgress`·`FlowSummary`·`FlowTrendPoint`·`BulkRegisterPreview`)를 그대로 응답으로 쓴다. `points`·`columns` 봉투와 파생값 `failures`가 있는 일괄 등록 응답은 남겼다. 나머지 9개는 애그리게이트의 부분집합이거나 값을 보강하므로 유지한다(내부 필드가 새지 않게).

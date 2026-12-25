@@ -4,8 +4,10 @@ import com.kista.shared.kernel.Currency;
 import com.kista.shared.kernel.OrderDirection;
 import com.kista.shared.kernel.OrderTiming;
 import com.kista.tradingcore.matching.domain.model.PlannedOrder;
+import io.swagger.v3.oas.annotations.media.Schema;
 import lombok.Getter;
 import lombok.RequiredArgsConstructor;
+import org.jspecify.annotations.NullMarked;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
@@ -16,9 +18,14 @@ import java.util.stream.Collectors;
 import org.springframework.modulith.NamedInterface;
 
 // 다음 주문 미리보기 경고 — kista-ui computeOrderReadiness 판정을 옮긴 SSOT. 미리보기의 점검값(ledgerCheck·accountCashCheck·accountHoldingsCheck)과 주문 목록에서만 파생한다
+// 다음 주문 응답의 warnings로 그대로 나간다. 스키마 이름은 다른 Warning 레코드와 겹치지 않게 명시한다
+@Schema(name = "NextOrderWarning")
+@NullMarked // 패키지에 NullMarked 기본값이 없어 타입에 직접 건다 — @Nullable이 아닌 컴포넌트는 OpenAPI required
 public record OrderPreviewWarning(
-        Code code,     // 경고 코드 (메타 orderPreviewWarningCodes)
-        String detail  // 한국어 안내 문장
+        @Schema(description = "경고 코드", example = "LEDGER_SHORTFALL")
+        Code code,     // 라벨은 메타 orderPreviewWarningCodes
+        @Schema(description = "한국어 안내 문장")
+        String detail
 ) {
     @Getter
     @RequiredArgsConstructor
