@@ -2,7 +2,7 @@
 
 **목적: 각 PC가 자기 PC에서 한 작업을 직접 배포하되, 서로 충돌하지 않게 한다.**
 
-- 마지막 갱신: 2026-12-25 (아이맥, #18·#6-1 배포 완료)
+- 마지막 갱신: 2026-12-25 (아이맥, 12-26 슬롯 3개 준비)
 - 운영(origin/main): b52fafad6
 - 모든 PC가 함께 고치는 문서다. 자기 PC가 맡은 배포는 3절에 직접 추가하고 갱신한다.
 - 공개 저장소다. 계좌, 전략 ID, 보유 수량, 운영 조회 결과, 고치지 않은 결함의 자세한 내용은 적지 않는다.
@@ -77,12 +77,12 @@ ui 일정: kista-ui 저장소에서 같은 명령을 실행한다.
 | 18 | 12-25(금) 13:17 | 아이맥 | 완료 | duet/feat/fcm-fid (c8dc0e14c) | root V16을 쓴다(새 테이블 추가). firebase-admin 갱신(#17)과 03이 필요하지 않아 앞당겼다. #6-1과 한 번에 push한다(슬롯 deploy/1225-fid). 짝 ui(ui #13)는 이 뒤에 나간다. |
 | 6-1 | 12-25(금) 13:17 | 아이맥 | 완료 | fix/vr-rollover-hold-notify (456bc37a1) | trading V30을 쓴다(nullable 컬럼). 03을 품지 않는 알림 수정이라 앞당겼다. #18과 한 번에 push한다. |
 | 5 | 12-26(토) 07:23 | 아이맥 | 예정 | deploy/1229-03 (duet/refactor/03-strategy-axis-on-1230 b03695a13, duet/refactor/05-g-finish ba5b352ef 포함) | 03 전략 축 리팩토링이다. 뒤의 브랜치 대부분이 품고 있다. 12-25 14:47에 그날의 마지막 main을 합쳐 주문을 비교하고, 전 전략이 일치해야 나간다. |
-| 6 | 12-26(토) 10:17 | 아이맥 | 예정 | duet/fix/stats-performance-review (39acf9919), duet/test/07-t4-stats-asserts (27d1e2658), duet/test/07-t2-strategy-service-test (81d729ee3) | 03을 품고 있다. 조회 쪽 변경이라 미국 세션을 기다리지 않는다. duet/refactor/13-u4-daily-cycle-book을 포함한다. 짝 ui(ui #2)가 있다. 테스트 전용 27d1e2658과 81d729ee3을 함께 넣는다(슬롯 deploy/1226-stats). |
+| 6 | 12-26(토) 10:17 | 아이맥 | 예정 | duet/fix/stats-performance-review (39acf9919), duet/test/07-t4-stats-asserts (27d1e2658), duet/test/07-t2-strategy-service-test (81d729ee3) | 03을 품고 있다. 조회 쪽 변경이라 미국 세션을 기다리지 않는다. duet/refactor/13-u4-daily-cycle-book을 포함한다. 짝 ui(ui #2)가 있다. 테스트 전용 27d1e2658과 81d729ee3을 함께 넣는다(슬롯 deploy/1226-stats 52d84aab0, #5 위에 쌓임). |
 | 6-3 | 12-26(토) 10:17 | 아이맥 | 예정 | refactor/01-c-finance-ports (ab4b6c190) | 가계부의 마지막 단일 구현 포트 FinanceMemberPort를 지운다. #6-0 위에 쌓여 있다. #6과 한 번에 push한다(슬롯 deploy/1226-stats). 동작 변경, 마이그레이션, 스펙 변경, 짝 ui가 없다. 고유 커밋은 9c313e9e5, ab4b6c190이다. |
 | 6-4 | 12-26(토) 10:17 | 아이맥 | 예정 | feat/calendar-change-alert (1a3989ddb) | 이미 저장된 오늘 이후 날짜의 휴장 여부나 개장·마감 시각이 바뀌면 관리자에게 알린다. #4 위에 쌓여 있다. #6과 한 번에 push한다(슬롯 deploy/1226-stats). 매매 계산, 마이그레이션, 스펙 변경, 짝 ui가 없다. 고유 커밋은 b7a42e6ba, 1a3989ddb다. |
 | 6-5 | 12-26(토) 10:17 | 아이맥 | 예정 | docs/07-t8-testing-rules (58c5b42ae) | 테스트를 어디에 쓸지 정한 문서다. 문서 3개만 바뀐다. #6-4 위에 쌓여 있어 #6과 한 번에 push한다(슬롯 deploy/1226-stats). 고유 커밋은 58c5b42ae 하나다. |
-| 8 | 12-26(토) 12:17 | 아이맥 | 예정 | duet/fix/backtest-findings (8f1655c26), duet/refactor/backtest-query-object (924dcb325) | 03을 품고 있다. 주문 계산을 바꾸지 않는다. duet/refactor/backtest-engine-tidy를 포함한다. 짝 ui(ui #4, #4-1, #5)가 있다. 슬롯 deploy/1226-bt. |
-| 19 | 12-26(토) 13:47 | 아이맥 | 예정 | duet/refactor/13-u7-runtime-settings (a0a00324d) | root V17을 쓴다. **V16(#18)이 먼저 적용돼야 한다.** #2를 품고 있고, 03 비교 슬롯에 충돌을 넣지 않으려고 #5 뒤에 낸다. 스펙은 타입 이름만 바뀐다. **배포 때부터 12-29 아침 관찰이 끝날 때까지 관리자 설정을 저장하지 않는다.** 슬롯 deploy/1226-settings. |
+| 8 | 12-26(토) 12:17 | 아이맥 | 예정 | duet/fix/backtest-findings (8f1655c26), duet/refactor/backtest-query-object (924dcb325) | 03을 품고 있다. 주문 계산을 바꾸지 않는다. duet/refactor/backtest-engine-tidy를 포함한다. 짝 ui(ui #4, #4-1, #5)가 있다. 슬롯 deploy/1226-bt (6840d01d6, #6 위에 쌓임). |
+| 19 | 12-26(토) 13:47 | 아이맥 | 예정 | duet/refactor/13-u7-runtime-settings (a0a00324d) | root V17을 쓴다. **V16(#18)이 먼저 적용돼야 한다.** #2를 품고 있고, 03 비교 슬롯에 충돌을 넣지 않으려고 #5 뒤에 낸다. 스펙은 타입 이름만 바뀐다. **배포 때부터 12-29 아침 관찰이 끝날 때까지 관리자 설정을 저장하지 않는다.** 슬롯 deploy/1226-settings (a454bcf7a, #8 위에 쌓임). |
 | 14-0 | 12-27(일) 08:47 | 맥북 | 예정 | feat/orders-has-fill (c68e92070) | 전략 주문 내역 조회에 체결 수량이 있는 주문만 거르는 선택 파라미터 hasFill을 추가한다. 조회만 바뀌고 매매 계산, 주문, 마이그레이션 변경이 없다. API 스펙 변경 있음(추가만). 짝 ui는 kista-ui fix/order-history-partial-fill이고 **이 api가 먼저 나가야 한다.** #16 뒤에는 하루 이상 배포를 비우므로 그 앞에 단독으로 낸다. 고유 커밋 c68e92070. 슬롯 deploy/1227-orders. |
 | 14-1 | 12-27(일) 10:17 | 아이맥 | 예정 | duet/fix/secret-storage (0b91076e9, 아이맥 로컬. 최신 main과 합쳐 deploy/1227-secret으로 push한다) | 비밀값 보관 보강. 매매와 무관하고 마이그레이션, 스펙 변경, 짝 ui가 없다. R7 뒤보다 앞이 충돌이 적다. 단독으로 낸다. |
 | 16 | 12-27(일) 12:17 | 아이맥 | 예정 | duet/chore/actions-minor-patch (1aad158f6) | 배포 워크플로가 바뀌므로 다음 배포까지 하루 이상 남는 날 낸다. 앱은 재배포되지 않는다. push 뒤 build_only 수동 실행으로 GHCR 로그인을 확인한다. |
