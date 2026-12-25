@@ -706,7 +706,7 @@ flows:
         desc: >-
           저장하기 전에 증권사에서 자격증명과 계좌번호가 실제로 맞는지 확인한다. Toss는 계좌 목록에서 계좌 일련번호(accountSeq)를 받아 오며, MOCK은 검증할 것이 없고 메리츠는 계좌 식별자가 없다. 이 호출은 DB 트랜잭션 밖에서 한다. 토스·메리츠는 조회 API가 없어 입력한 만료일 또는 등록 시점 + 1년 값을 저장한다.
         code: [TossAuthApi#verifyAccount, MockAuthApi#verifyAccount, MeritzAuthApi#verifyAccount]
-        fail: 422(BROKER_CREDENTIAL_INVALID)로 화면에 "App Key, App Secret 또는 계좌번호를 다시 확인하세요"(Toss는 Client ID·Secret 안내)가 보이고 저장되지 않는다.
+        fail: 422(BROKER_CREDENTIAL_INVALID)로 화면에 "App Key, App Secret 또는 계좌번호를 다시 확인하세요"(Toss는 Client ID·Secret 안내)가 보이고 저장되지 않는다. Toss 계좌번호가 이 키의 계좌와 다르면 400.
 
       - id: save
         lane: worker

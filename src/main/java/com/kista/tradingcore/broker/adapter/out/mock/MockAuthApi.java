@@ -25,4 +25,9 @@ class MockAuthApi implements BrokerConnectionTestPort {
         // brokerAccountCode 없음
         return new BrokerAccountVerification(null);
     }
+
+    @Override
+    public void verifyRegistered(String appKey, String secretKey, String brokerAccountCode) {
+        // no-op — 모의계좌는 키를 바꿀 수 없어 호출되지 않는다
+    }
 }

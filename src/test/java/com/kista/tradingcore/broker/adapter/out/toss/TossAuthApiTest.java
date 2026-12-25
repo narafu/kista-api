@@ -366,6 +366,73 @@ class TossAuthApiTest {
         }
 
         @Test
+        @DisplayName("입력한 계좌번호와 같은 계좌의 accountSeq를 고른다 — 하이픈은 무시")
+        void verifyAccount_picksMatchingAccount() {
+            expectOAuthToken("temp-token", 86400L);
+            expectAccountsList("""
+                    {"result":[{"accountSeq":1,"accountNo":"99999999999"},{"accountSeq":42,"accountNo":"12345678901"}]}
+                    """);
+
+            assertThat(api.verifyAccount(CLIENT_ID, CLIENT_SECRET, "123-45-678901").brokerAccountCode()).isEqualTo("42");
+            server.verify();
+        }
+
+        @Test
+        @DisplayName("가려진 계좌번호는 보이는 자리만 대조한다")
+        void verifyAccount_maskedAccountNo_comparesVisibleDigits() {
+            expectOAuthToken("temp-token", 86400L);
+            expectAccountsList("""
+                    {"result":[{"accountSeq":1,"accountNo":"123-45-****99"},{"accountSeq":42,"accountNo":"123-45-****01"}]}
+                    """);
+
+            assertThat(api.verifyAccount(CLIENT_ID, CLIENT_SECRET, "123-45-678901").brokerAccountCode()).isEqualTo("42");
+        }
+
+        @Test
+        @DisplayName("가려진 번호가 여러 계좌와 맞으면 아무 계좌나 고르지 않고 거절한다")
+        void verifyAccount_ambiguousMask_rejected() {
+            expectOAuthToken("temp-token", 86400L);
+            expectAccountsList("""
+                    {"result":[{"accountSeq":1,"accountNo":"*******8901"},{"accountSeq":42,"accountNo":"*******8901"}]}
+                    """);
+
+            assertThatThrownBy(() -> api.verifyAccount(CLIENT_ID, CLIENT_SECRET, "123-45-678901"))
+                    .isInstanceOf(IllegalArgumentException.class);
+        }
+
+        @Test
+        @DisplayName("이 키의 계좌가 아닌 계좌번호는 거절하고, 문구에 실제 번호를 싣지 않는다")
+        void verifyAccount_noMatchingAccount_rejected() {
+            expectOAuthToken("temp-token", 86400L);
+            expectAccountsList("""
+                    {"result":[{"accountSeq":42,"accountNo":"12345678901"}]}
+                    """);
+
+            assertThatThrownBy(() -> api.verifyAccount(CLIENT_ID, CLIENT_SECRET, "123-45-000000"))
+                    .isInstanceOf(IllegalArgumentException.class)
+                    .hasMessageContaining("계좌번호")
+                    .hasMessageNotContaining("12345678901");
+        }
+
+        @Test
+        @DisplayName("키 교체 검증은 저장된 accountSeq가 새 키의 계좌 목록에 있는지로 판정한다")
+        void verifyRegistered_checksStoredAccountSeq() {
+            expectOAuthToken("temp-token", 86400L);
+            expectAccountsList("""
+                    {"result":[{"accountSeq":1,"accountNo":"99999999999"},{"accountSeq":42,"accountNo":"12345678901"}]}
+                    """);
+            api.verifyRegistered(CLIENT_ID, CLIENT_SECRET, "42");
+
+            server.reset();
+            expectOAuthToken("temp-token", 86400L);
+            expectAccountsList("""
+                    {"result":[{"accountSeq":1,"accountNo":"99999999999"}]}
+                    """);
+            assertThatThrownBy(() -> api.verifyRegistered(CLIENT_ID, CLIENT_SECRET, "42"))
+                    .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("다른 계좌");
+        }
+
+        @Test
         @DisplayName("계좌 조회 5xx는 일시 실패, 429는 호출 한도 초과 — 키 오류로 안내하지 않는다")
         void verifyAccount_transientFailure_isNotCredentialError() {
             expectOAuthToken("temp-token", 86400L);

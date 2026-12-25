@@ -21,6 +21,7 @@ import org.springframework.web.client.RestClientException;
 
 import java.util.List;
 import java.util.UUID;
+import java.util.stream.IntStream;
 
 // BrokerConnectionTestPort 구현체 — getToken/recover* 는 TossHttpClient에 직접 주입되는 구체 메서드
 // OAuth form-encoded 호출 — tossRestClient 직접 사용 (TossHttpClient 순환 의존 회피)
@@ -66,29 +67,42 @@ class TossAuthApi implements BrokerConnectionTestPort {
 
     @Override
     public BrokerAccountVerification verifyAccount(String appKey, String secretKey, String accountNo) {
-        // Toss는 계좌번호(accountNo) 대신 clientId/secret으로 accountSeq를 조회해 검증
-        return new BrokerAccountVerification(verifyWithFreshToken(appKey, secretKey));
+        // 이 키의 계좌 목록에서 입력한 번호의 계좌를 찾는다 — 주문은 여기서 고른 accountSeq로 나간다
+        List<AccountItem> matched = fetchAccountsWithFreshToken(appKey, secretKey).stream()
+                .filter(account -> accountNo == null || sameAccountNo(account.accountNo(), accountNo))
+                .toList();
+        // 가려진 번호가 둘 이상과 맞으면 어느 계좌인지 알 수 없다 — 아무거나 고르면 다른 계좌로 주문이 나간다
+        if (matched.size() != 1) throw new IllegalArgumentException("입력한 계좌번호가 이 API 키의 토스 계좌와 다릅니다.");
+        return new BrokerAccountVerification(String.valueOf(matched.getFirst().accountSeq()));
+    }
+
+    @Override
+    public void verifyRegistered(String appKey, String secretKey, String brokerAccountCode) {
+        // 계좌번호가 아니라 저장된 accountSeq로 본다 — 번호를 대조하기 전에 등록한 계좌는 저장된 번호가 틀렸을 수 있다
+        boolean owned = fetchAccountsWithFreshToken(appKey, secretKey).stream()
+                .anyMatch(account -> String.valueOf(account.accountSeq()).equals(brokerAccountCode));
+        if (!owned) throw new IllegalArgumentException("등록된 계좌와 다른 계좌의 API 키입니다.");
     }
 
     @Override
     public void verifyCredentials(String appKey, String secretKey) {
         // Toss는 자격증명 단독 검증 엔드포인트가 없어 accounts 조회로 검증
-        verifyWithFreshToken(appKey, secretKey);
+        fetchAccountsWithFreshToken(appKey, secretKey);
     }
 
     // 연결 테스트용 발급 — Toss는 같은 client_id로 재발급하면 운영 중인 토큰을 무효화하므로,
     // 이미 등록된 계좌의 키라면 진행 중인 배치의 다음 호출이 401이 된다. 발급한 토큰을 같은 client_id 캐시에 넣어
     // 다음 API 호출이 재발급 없이 이 토큰을 쓰게 한다(B7). 발급·저장은 캐시의 client_id 락 안에서 해
     // 배치의 401 복구가 그 사이 재발급해 검증 토큰을 무효화하지 못하게 하고, 계좌 조회는 락 밖에서 해
-    // 배치가 검증의 외부 호출을 기다리지 않게 한다 → accountSeq 반환
-    private String verifyWithFreshToken(String clientId, String clientSecret) {
+    // 배치가 검증의 외부 호출을 기다리지 않게 한다 → 이 키의 계좌 목록(1건 이상) 반환
+    private List<AccountItem> fetchAccountsWithFreshToken(String clientId, String clientSecret) {
         return tokenCache.issueForVerification(
                 clientId,
                 () -> {
                     TokenResponse response = issueOAuthToken(clientId, clientSecret);
                     return new TokenCoordinator.IssuedToken(response.accessToken(), response.expiresIn());
                 },
-                this::fetchAccountSeq);
+                this::fetchAccounts);
     }
 
     // ── private helpers ────────────────────────────────────────────────────────
@@ -117,8 +131,18 @@ class TossAuthApi implements BrokerConnectionTestPort {
         }
     }
 
-    // GET /api/v1/accounts → 첫 번째 accountSeq 반환
-    private String fetchAccountSeq(String token) {
+    // 숫자만 비교(하이픈 무시), '*'로 가린 자리는 건너뛴다
+    private static boolean sameAccountNo(String fromToss, String entered) {
+        if (fromToss == null) return false;
+        String actual = fromToss.replace("-", "");
+        String expected = entered.replace("-", "");
+        if (actual.length() != expected.length()) return false;
+        return IntStream.range(0, actual.length())
+                .allMatch(i -> actual.charAt(i) == '*' || actual.charAt(i) == expected.charAt(i));
+    }
+
+    // GET /api/v1/accounts → 계좌 목록 (비어 있으면 자격증명 오류)
+    private List<AccountItem> fetchAccounts(String token) {
         HttpHeaders headers = new HttpHeaders();
         headers.set("Authorization", "Bearer " + token);
         try {
@@ -132,7 +156,7 @@ class TossAuthApi implements BrokerConnectionTestPort {
                 log.warn("Toss 계좌 목록 비어있음 — clientId 확인 필요");
                 throw new BrokerCredentialException();
             }
-            return String.valueOf(accounts.getFirst().accountSeq());
+            return accounts;
         } catch (RestClientException e) {
             throw classified("계좌 조회", e);
         }
@@ -160,7 +184,7 @@ class TossAuthApi implements BrokerConnectionTestPort {
 
     // package-private — TossAuthApiTest에서 직접 생성하여 stub에 사용
     record AccountItem(
-        @JsonProperty("accountSeq") int accountSeq,   // 계좌 일련번호 — brokerAccountCode에 저장
-        @JsonProperty("accountNo") String accountNo   // 계좌번호 (마스킹 가능)
+        @JsonProperty("accountSeq") long accountSeq,   // 계좌 일련번호 — brokerAccountCode에 저장
+        @JsonProperty("accountNo") String accountNo   // 계좌번호 (하이픈 없는 11자리)
     ) {}
 }

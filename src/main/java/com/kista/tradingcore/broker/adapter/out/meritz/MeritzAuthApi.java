@@ -94,6 +94,11 @@ class MeritzAuthApi implements BrokerConnectionTestPort {
         return new BrokerAccountVerification(null);
     }
 
+    @Override
+    public void verifyRegistered(String appKey, String secretKey, String brokerAccountCode) {
+        verifyAccount(appKey, secretKey, null); // 앱키에 계좌가 종속되고 계좌 식별자가 없어 같은 계좌인지 대조할 값이 없다
+    }
+
     // POST /oauth2/token — 실패 코드는 error_code 또는 rsp_cd, HTTP 403/500 어느 쪽이든 본문으로 판정
     private Token issueToken(String appKey, String secretKey) {
         if (appKey == null || appKey.isBlank() || secretKey == null || secretKey.isBlank()) throw new BrokerCredentialException();
