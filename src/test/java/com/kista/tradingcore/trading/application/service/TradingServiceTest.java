@@ -77,6 +77,7 @@ import java.util.function.Function;
 
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 import com.kista.shared.kernel.StrategyType;
@@ -3387,6 +3388,85 @@ class TradingServiceTest {
 
         verify(batchRunPort, never()).recordPhase(TradingBatchJob.CLOSE, TODAY, TradingBatchPhase.DONE); // 매시 재시도가 이어받는다
         verify(eventPublisher).publishEvent(argThat((Object ev) -> ev instanceof TradingErrorEvent tee && USER.userId().equals(tee.userId())));
+    }
+
+    // 마감 리포트 실패가 원장 저장 전인지 후인지와 그때 나가야 할 사용자 문구
+    enum ReportFailure {
+        EXECUTION_LOOKUP(false), // 체결 조회 실패
+        LEDGER_SAVE(false),      // 원장 저장 실패
+        CYCLE_ROTATION(true),    // 저장 뒤 사이클 재등록 실패
+        VR_ROLLOVER(true);       // 저장 뒤 VR 롤오버 실패
+
+        final boolean ledgerSaved; // 원장 저장(리포트 마커)이 끝났는지
+
+        ReportFailure(boolean ledgerSaved) { this.ledgerSaved = ledgerSaved; }
+    }
+
+    // 실패 지점 하나를 주입한 리포트 대상
+    private List<BatchContext> stubFailingReport(ReportFailure failure) {
+        List<BatchContext> contexts = stubActiveReportTarget();
+        RuntimeException cause = new IllegalStateException("주입된 실패");
+        lenient().doReturn(CancelOutcome.CANCELLED).when(brokerOrderPort).cancel(any(), any());
+        switch (failure) {
+            case EXECUTION_LOOKUP -> when(tossExecutionPort.getExecutions(any(), any(), any(), eq(ACCOUNT_REF))).thenThrow(cause);
+            case LEDGER_SAVE -> doThrow(cause).when(cycleHistoryPort).save(any());
+            case CYCLE_ROTATION -> {
+                // 보유 10주를 모두 팔아 사이클이 끝나고 새 사이클 생성이 실패한다
+                when(cycleHistoryPort.findLatestByCycleId(any(), anyInt())).thenReturn(List.of(NORMAL_HISTORY));
+                when(tossExecutionPort.getExecutions(any(), any(), any(), eq(ACCOUNT_REF))).thenReturn(List.of(
+                        new Execution(TODAY, StrategyTicker.SOXL, OrderDirection.SELL, 10, PRICE, PRICE.multiply(BigDecimal.TEN), "ORD-A")));
+                doThrow(cause).when(cycleSnapshotCreator).createCycleAndSnapshot(any(), any(), any(), any());
+                Strategy restarting = aStrategy().id(STRATEGY.id()).accountId(ACCOUNT.id()).cycleRestart(TradingFixtures.REINVEST_NONE).build();
+                return List.of(new BatchContext(restarting, STRATEGY_CYCLE, ACCOUNT, USER));
+            }
+            case VR_ROLLOVER -> {
+                Strategy vr = aStrategy().id(STRATEGY.id()).accountId(ACCOUNT.id()).type(StrategyType.VR).build();
+                doThrow(cause).when(vrRolloverService).rollIfDue(any(), any(), any());
+                return List.of(new BatchContext(vr, STRATEGY_CYCLE, ACCOUNT, USER));
+            }
+        }
+        return contexts;
+    }
+
+    @ParameterizedTest
+    @EnumSource(ReportFailure.class)
+    void reportClose_failure_userMessageTellsWhetherLedgerIsSaved(ReportFailure failure) throws InterruptedException {
+        service.reportClose(stubFailingReport(failure), TODAY, true, false);
+
+        verify(batchRunPort, times(failure.ledgerSaved ? 1 : 0)).markReported(TODAY, STRATEGY.id());
+        verify(eventPublisher, times(failure.ledgerSaved ? 1 : 0)).publishEvent(any(TradingReportReadyEvent.class));
+        verify(eventPublisher).publishEvent(new TradingErrorEvent(null, "주입된 실패")); // 관리자에게는 원문 그대로
+        ArgumentCaptor<Object> events = ArgumentCaptor.forClass(Object.class);
+        verify(eventPublisher, atLeastOnce()).publishEvent(events.capture());
+        assertThat(events.getAllValues()).filteredOn(e -> e instanceof TradingErrorEvent t && t.userId() != null)
+                .containsExactly(new TradingErrorEvent(USER.userId(), "[%s SOXL] %s".formatted(ACCOUNT.nickname(), failure.ledgerSaved
+                        ? "결산은 끝났지만 후속 처리에서 오류가 발생했습니다. 관리자가 확인 중입니다."
+                        : "체결 리포트 단계에서 오류가 발생했습니다. 관리자가 확인 중입니다.")));
+    }
+
+    // 저장 여부를 확인하지 못하면 결산이 끝났다고 말하지 않는다 — 관리자에게는 원래 원인이 간다
+    @Test
+    void reportClose_ledgerStateUnknown_keepsStageMessage() throws InterruptedException {
+        List<BatchContext> contexts = stubFailingReport(ReportFailure.VR_ROLLOVER);
+        // 저장 뒤에는 마커 조회가 모두 실패한다(대상 선정 때의 조회는 저장 전이라 성공)
+        doAnswer(inv -> doThrow(new IllegalStateException("마커 조회 실패")).when(batchRunPort).isReported(any(), any()))
+                .when(batchRunPort).markReported(any(), any());
+
+        assertThatThrownBy(() -> service.reportClose(contexts, TODAY, true, false)).hasMessage("마커 조회 실패"); // 마무리(DONE 판정)의 조회 실패
+
+        verify(eventPublisher).publishEvent(new TradingErrorEvent(null, "주입된 실패"));
+        verify(eventPublisher).publishEvent(new TradingErrorEvent(USER.userId(),
+                "[%s SOXL] 체결 리포트 단계에서 오류가 발생했습니다. 관리자가 확인 중입니다.".formatted(ACCOUNT.nickname())));
+    }
+
+    // 저장 뒤 실패도 자동 재시도에서는 사용자에게 알리지 않는다
+    @ParameterizedTest
+    @EnumSource(ReportFailure.class)
+    void reportClose_retryFailure_neverAlertsUser(ReportFailure failure) throws InterruptedException {
+        service.reportClose(stubFailingReport(failure), TODAY, false, true);
+
+        verify(eventPublisher).publishEvent(new TradingErrorEvent(null, "주입된 실패"));
+        verify(eventPublisher, never()).publishEvent(argThat((Object ev) -> ev instanceof TradingErrorEvent t && t.userId() != null));
     }
 
     // 자동 재시도의 실패는 관리자에게만 알린다 — 사용자는 첫 실패 때 이미 받았다
