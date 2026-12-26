@@ -181,8 +181,8 @@ class MarketCalendarRefreshSchedulerTest {
 
         scheduler.refreshCurrentAndNextMonth();
 
-        ArgumentCaptor<SchedulerLockService.LockedTask> lockCaptor = ArgumentCaptor.forClass(SchedulerLockService.LockedTask.class);
-        verify(lockService).tryRun(eq("market-calendar-daily"), eq(Duration.ofMinutes(30)), lockCaptor.capture());
+        ArgumentCaptor<SchedulerLockService.LockedJob> lockCaptor = ArgumentCaptor.forClass(SchedulerLockService.LockedJob.class);
+        verify(lockService).tryRunJob(eq("market-calendar-daily"), eq(Duration.ofMinutes(30)), lockCaptor.capture());
         lockCaptor.getValue().run();
         ArgumentCaptor<Runnable> jobCaptor = ArgumentCaptor.forClass(Runnable.class);
         verify(jobRunner).run(eq("일간 캘린더 갱신 스케쥴러"), jobCaptor.capture());
@@ -202,8 +202,8 @@ class MarketCalendarRefreshSchedulerTest {
 
         new MarketCalendarRefreshScheduler(refreshPort, mock(MarketCalendarStore.class), jobRunner, lockService, december)
                 .refreshCurrentAndNextMonth();
-        ArgumentCaptor<SchedulerLockService.LockedTask> lockCaptor = ArgumentCaptor.forClass(SchedulerLockService.LockedTask.class);
-        verify(lockService).tryRun(eq("market-calendar-daily"), eq(Duration.ofMinutes(30)), lockCaptor.capture());
+        ArgumentCaptor<SchedulerLockService.LockedJob> lockCaptor = ArgumentCaptor.forClass(SchedulerLockService.LockedJob.class);
+        verify(lockService).tryRunJob(eq("market-calendar-daily"), eq(Duration.ofMinutes(30)), lockCaptor.capture());
         lockCaptor.getValue().run();
         ArgumentCaptor<Runnable> jobCaptor = ArgumentCaptor.forClass(Runnable.class);
         verify(jobRunner).run(eq("일간 캘린더 갱신 스케쥴러"), jobCaptor.capture());

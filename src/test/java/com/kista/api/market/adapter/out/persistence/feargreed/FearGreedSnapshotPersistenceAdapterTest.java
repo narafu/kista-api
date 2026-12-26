@@ -41,7 +41,7 @@ class FearGreedSnapshotPersistenceAdapterTest extends DataJpaTestBase {
     @Test
     void findBySourceSince_multipleSnapshots_returnsAscendingWithLatestLast() {
         Instant base = Instant.now().truncatedTo(ChronoUnit.MILLIS).minus(3, ChronoUnit.HOURS);
-        assertThat(snapshotAdapter.findLatestSnapshotDate(FearGreedSource.CRYPTO)).isEmpty(); // 저장 전엔 없음 — CRYPTO는 운영에서 저장하지 않는 출처라 격리용
+        assertThat(snapshotAdapter.findLatest(FearGreedSource.CRYPTO)).isEmpty(); // 저장 전엔 없음 — CRYPTO는 운영에서 저장하지 않는 출처라 격리용
 
         snapshotAdapter.save(FearGreedSnapshot.of(FearGreedSource.CRYPTO, base, 10, FearGreedRating.EXTREME_FEAR));
         snapshotAdapter.save(FearGreedSnapshot.of(FearGreedSource.CRYPTO, base.plus(1, ChronoUnit.HOURS), 50, FearGreedRating.NEUTRAL));
@@ -96,6 +96,6 @@ class FearGreedSnapshotPersistenceAdapterTest extends DataJpaTestBase {
         snapshotAdapter.save(FearGreedSnapshot.of(FearGreedSource.CRYPTO, base.plus(2, ChronoUnit.HOURS), 90, FearGreedRating.EXTREME_GREED));
 
         assertThat(snapshotAdapter.findEarliestSnapshotDate(FearGreedSource.CRYPTO)).contains(base);
-        assertThat(snapshotAdapter.findLatestSnapshotDate(FearGreedSource.CRYPTO)).contains(base.plus(2, ChronoUnit.HOURS));
+        assertThat(snapshotAdapter.findLatest(FearGreedSource.CRYPTO)).map(FearGreedSnapshot::value).contains(90);
     }
 }
