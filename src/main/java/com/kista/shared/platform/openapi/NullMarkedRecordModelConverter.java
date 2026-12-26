@@ -24,7 +24,7 @@ import java.util.Map;
 // jspecify @NullMarked 범위 record의 스키마를 와이어 null성과 맞춘다 — swagger-core는 @NullMarked를 읽지 않고
 // record 컴포넌트의 TYPE_USE @Nullable도 보지 못한다. non-@Nullable 컴포넌트 → required, @Nullable → null 허용(OAS 3.1).
 // springdoc이 ModelConverter 빈을 전역 ModelConverters에 등록한다(ModelConverterRegistrar)
-@ConditionalOnClass(name = "io.swagger.v3.core.converter.ModelConverter") // swagger-core는 compileOnly — springdoc 없는 classpath에선 빠진다
+@ConditionalOnClass(name = "io.swagger.v3.core.converter.ModelConverter") // swagger-core는 springdoc이 전이로 공급한다 — springdoc 없는 classpath에선 빠진다
 public class NullMarkedRecordModelConverter implements ModelConverter {
 
     private static final String REF_PREFIX = "#/components/schemas/"; // 컴포넌트 $ref 접두사

@@ -2,11 +2,10 @@
 spring-boot              = "4.2.0"
 spring-dependency-mgmt   = "1.1.7"
 archunit                 = "1.5.1"
-springdoc                = "3.1.1"
-swagger                  = "2.2.55" # springdoc 3.1.1이 끌어오는 swagger-core 버전과 동일
+springdoc                = "3.3.0"
 lombok                   = "1.18.48"
-firebase-admin           = "9.11.0"
-okhttp                   = "5.5.0"
+firebase-admin           = "9.12.0"
+okhttp                   = "5.5.1"
 # Spring Modulith — Boot 자체 BOM은 버전 미관리라 별도 BOM platform import 필요. 2.2.x가 Boot 4.2/Spring Framework 7.1 기준으로 빌드됨(2.1.x는 Boot 4.1)
 spring-modulith           = "2.2.0"
 
@@ -26,8 +25,6 @@ spring-boot-starter-flyway     = { module = "org.springframework.boot:spring-boo
 flyway-postgresql              = { module = "org.flywaydb:flyway-database-postgresql" }
 
 # API Documentation
-swagger-annotations            = { module = "io.swagger.core.v3:swagger-annotations-jakarta", version.ref = "swagger" } # shared contract 패키지의 @Schema용
-swagger-core                   = { module = "io.swagger.core.v3:swagger-core-jakarta", version.ref = "swagger" } # shared platform.openapi ModelConverter용(런타임은 springdoc이 공급)
 springdoc-openapi-webmvc-ui    = { module = "org.springdoc:springdoc-openapi-starter-webmvc-ui", version.ref = "springdoc" }
 
 # Observability
