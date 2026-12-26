@@ -4,6 +4,7 @@ import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import com.kista.shared.kernel.OrderDirection;
 import com.kista.shared.kernel.StrategyTicker;
+import com.kista.tradingcore.broker.domain.model.meritz.MeritzApiException;
 import com.kista.tradingcore.calendar.domain.model.UsTradeDates;
 import com.kista.tradingcore.broker.application.port.output.ExecutionPort;
 import com.kista.tradingcore.broker.application.port.output.MarginPort;
@@ -132,10 +133,20 @@ class MeritzTradingApi implements PortfolioPort, MarginPort, SellableQuantityPor
             if (qty <= 0) continue;
             LocalDate usDate = LocalDate.parse(r.orderDate(), DateTimeFormatter.BASIC_ISO_DATE);
             result.add(new Execution(UsTradeDates.toKstTradeDate(usDate), ticker,
-                    "1".equals(r.side()) ? OrderDirection.SELL : OrderDirection.BUY, qty,
+                    directionOf(r), qty,
                     MeritzResponse.decimal(r.filledPrice()), MeritzResponse.decimal(r.filledAmount()), r.orderNo()));
         }
         return result;
+    }
+
+    // 매도매수구분 1 매도 / 2 매수 — 모르는 값을 한쪽으로 넘겨짚으면 원장이 조용히 틀리므로 조회 실패로 올린다
+    private static OrderDirection directionOf(HistoryRow r) {
+        return switch (r.side()) {
+            case "1" -> OrderDirection.SELL;
+            case "2" -> OrderDirection.BUY;
+            case null, default -> throw new MeritzApiException(null, "Meritz 체결 내역의 매도매수구분(seln_byov_clcd)을 알 수 없습니다: " + r.side()
+                    + ", 주문번호=" + r.orderNo() + ", 주문일=" + r.orderDate() + ", 종목=" + r.symbol(), null, false);
+        };
     }
 
     private List<HoldingRow> holdings(BrokerAccountRef account) {

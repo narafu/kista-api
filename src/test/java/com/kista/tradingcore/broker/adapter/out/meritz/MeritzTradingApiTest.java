@@ -1,5 +1,6 @@
 package com.kista.tradingcore.broker.adapter.out.meritz;
 
+import com.kista.tradingcore.broker.domain.model.meritz.MeritzApiException;
 import com.kista.shared.kernel.Broker;
 import com.kista.shared.kernel.OrderDirection;
 import com.kista.shared.kernel.StrategyTicker;
@@ -24,6 +25,8 @@ import java.util.List;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.*;
 import static org.springframework.test.web.client.response.MockRestResponseCreators.withStatus;
@@ -110,6 +113,39 @@ class MeritzTradingApiTest {
             assertThat(e.amount()).isEqualByComparingTo("3817.6000");
             assertThat(e.externalOrderId()).isEqualTo("1295619");
         });
+    }
+
+    // 매도(1)·매수(2) 변환 — 뒤집히면 매도가 매수로 원장에 기록된다
+    @Test
+    void executions_map_sell_and_buy_sides() {
+        expectHistory(historyRow("1", "11"), historyRow("2", "12"));
+
+        assertThat(api.getExecutions(LocalDate.of(2026, 9, 2), LocalDate.of(2026, 9, 2), StrategyTicker.SOXL, ACCOUNT))
+                .extracting(Execution::externalOrderId, Execution::direction)
+                .containsExactly(tuple("11", OrderDirection.SELL), tuple("12", OrderDirection.BUY));
+    }
+
+    // 모르는 값을 매수로 넘겨짚으면 원장이 조용히 틀린다 — 조회 실패로 알린다
+    @Test
+    void executions_reject_unknown_side() {
+        for (String side : new String[]{"\"3\"", "\"\"", "null"}) {
+            server.reset();
+            expectHistory(historyRow("1", "11"), historyRow("2", "12").replace("\"seln_byov_clcd\":\"2\"", "\"seln_byov_clcd\":" + side));
+
+            assertThatThrownBy(() -> api.getExecutions(LocalDate.of(2026, 9, 2), LocalDate.of(2026, 9, 2), StrategyTicker.SOXL, ACCOUNT))
+                    .isInstanceOf(MeritzApiException.class).hasMessageContaining("seln_byov_clcd").hasMessageContaining("주문번호=12"); // 관리자 알림에서 주문을 찾는다
+        }
+    }
+
+    private static String historyRow(String side, String orderNo) {
+        return "{\"oder_date\":\"20260901\",\"oder_no\":" + orderNo + ",\"seln_byov_clcd\":\"" + side + "\",\"iscd\":\"SOXL.AX\","
+                + "\"oder_rctf_cncl_cls_code\":\"0\",\"cntg_dqty\":\"3\",\"cntg_crnc_prc\":\"100\",\"cntg_camt\":\"300\"}";
+    }
+
+    private void expectHistory(String... rows) {
+        server.expect(requestTo(org.hamcrest.Matchers.startsWith(BASE + "/trading/v1/overseas/orders/history")))
+                .andRespond(withStatus(HttpStatus.OK).contentType(MediaType.APPLICATION_JSON)
+                        .body("{\"rsp_cd\":\"5766\",\"data\":[" + String.join(",", rows) + "]}"));
     }
 
     // 스펙: 잔고는 rmnd_clcd(1 일반 / 2 소수 / 3 대출)별 행으로 온다 — 같은 종목이 여러 행일 수 있다
