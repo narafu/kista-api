@@ -5,6 +5,7 @@ import com.kista.shared.kernel.*;
 import com.kista.tradingcore.account.application.port.output.AccountPort;
 import com.kista.tradingcore.matching.domain.model.DcaRule;
 import com.kista.tradingcore.matching.domain.model.DcaStrategyConfig;
+import com.kista.tradingcore.trading.adapter.out.persistence.StrategyCycleStore;
 import com.kista.tradingcore.trading.adapter.out.persistence.StrategyStore;
 import com.kista.tradingcore.trading.domain.model.Strategy;
 import com.kista.tradingcore.trading.domain.model.StrategyVersion;
@@ -33,6 +34,7 @@ class DcaConfigServiceTest {
 
     @Mock StrategyStore strategyStore;
     @Mock AccountPort accountPort;
+    @Mock StrategyCycleStore strategyCycleStore;
 
     DcaConfigService service;
 
@@ -42,7 +44,7 @@ class DcaConfigServiceTest {
 
     @BeforeEach
     void setUp() {
-        service = new DcaConfigService(strategyStore, accountPort);
+        service = new DcaConfigService(strategyStore, accountPort, strategyCycleStore);
         // 시장 규칙 검증용 계좌 — 기존 테스트는 주식(Toss) 계좌
         lenient().when(accountPort.requireOwnedAccount(ACCOUNT_ID, USER_ID))
                 .thenReturn(com.kista.tradingcore.support.TradingFixtures.stockAccount(ACCOUNT_ID, USER_ID));

@@ -4,6 +4,7 @@ import java.util.NoSuchElementException;
 import com.kista.tradingcore.account.domain.model.Account;
 import com.kista.tradingcore.account.application.port.output.AccountPort;
 import com.kista.tradingcore.matching.domain.model.DcaStrategyConfig;
+import com.kista.tradingcore.trading.adapter.out.persistence.StrategyCycleStore;
 import com.kista.tradingcore.trading.adapter.out.persistence.StrategyStore;
 import com.kista.tradingcore.trading.application.service.support.OwnedStrategy;
 import com.kista.tradingcore.trading.domain.model.Strategy;
@@ -22,10 +23,12 @@ public class DcaConfigService {
 
     private final StrategyStore strategyStore;
     private final AccountPort accountPort;
+    private final StrategyCycleStore strategyCycleStore; // 겹친 설정 변경 직렬화 — 같은 버전 번호를 두 번 잡지 않게 한다
 
     // DCA 규칙 설정 변경 — 새 strategy_version + 규칙 행, 사이클 유지. ruleKey null=신규 규칙, 기존 키는 보존(없는 키는 400)
     @Transactional
     public void updateConfig(UUID strategyId, UUID requesterId, DcaStrategyConfig requested) {
+        strategyCycleStore.lockLatestByStrategyId(strategyId); // 읽기·채번보다 먼저 — 기다린 요청은 앞선 요청의 규칙 키와 버전 번호를 본다
         OwnedStrategy owned = OwnedStrategy.load(strategyStore, accountPort, strategyId, requesterId);
         Strategy strategy = owned.strategy();
         Account account = owned.account();
