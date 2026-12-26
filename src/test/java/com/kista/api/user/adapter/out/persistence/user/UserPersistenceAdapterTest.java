@@ -109,4 +109,17 @@ class UserPersistenceAdapterTest extends DataJpaTestBase {
                 id, kakaoId, deletedAt == null ? null : Timestamp.from(deletedAt));
         return id;
     }
+
+    // 탈퇴한 사용자의 이메일·텔레그램 연결 정보는 남길 이유가 없다. 삭제 행은 @SQLRestriction에 가려져 SQL로 읽는다
+    @Test
+    void deleteClearsEmailAndTelegram() {
+        User saved = adapter.save(user("user@example.com", "plain-bot-token"));
+        em.flush();
+
+        adapter.delete(saved.id());
+
+        var raw = jdbc.queryForMap("SELECT email, telegram_bot_token, telegram_chat_id, telegram_bot_username FROM users WHERE id = ?", saved.id());
+        assertThat(raw.values()).containsOnlyNulls();
+        assertThat(jdbc.queryForObject("SELECT deleted_at IS NOT NULL FROM users WHERE id = ?", Boolean.class, saved.id())).isTrue();
+    }
 }

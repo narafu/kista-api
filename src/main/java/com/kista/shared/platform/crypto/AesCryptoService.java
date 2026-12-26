@@ -15,11 +15,16 @@ public class AesCryptoService {
 
     private static final int IV_LENGTH = 12;      // GCM 표준 IV 길이
     private static final int TAG_LENGTH = 128;    // GCM 인증 태그 비트 수
+    private static final int KEY_LENGTH = 32;     // AES-256 키 바이트 수
 
     private final SecretKeySpec secretKey;
 
     public AesCryptoService(@Value("${crypto.aes-key}") String base64Key) {
         byte[] keyBytes = Base64.getDecoder().decode(base64Key);
+        // 16·24바이트는 AES-128·192로 조용히 동작하고, 그 밖의 길이는 첫 암호화에서야 실패한다 — 기동에서 막는다
+        if (keyBytes.length != KEY_LENGTH) {
+            throw new IllegalArgumentException("AES_ENCRYPTION_KEY는 Base64로 인코딩한 32바이트여야 합니다.");
+        }
         this.secretKey = new SecretKeySpec(keyBytes, "AES");
     }
 

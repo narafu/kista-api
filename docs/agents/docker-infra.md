@@ -42,7 +42,7 @@
 - 해결: `Dockerfile` builder 스테이지에 `ENV JAVA_TOOL_OPTIONS="-Xmx768m"` 
 
 ### 로컬 Docker Compose / .env 주의
-- 컨테이너 필수 env: `AES_ENCRYPTION_KEY`(복호화), `JWT_SIGNING_KEY`(JWT 검증) — **빈 문자열로 주입 시 기동 불가** (`AesCryptoService: Empty key`), `.env`에 반드시 실제 값 설정
+- 컨테이너 필수 env: `AES_ENCRYPTION_KEY`(복호화), `JWT_SIGNING_KEY`(JWT 검증) — **빈 문자열로 주입 시 기동 불가**. AES 키는 32바이트가 아니거나 저장된 계좌 암호문을 하나도 풀지 못해도 기동 불가(`AesCryptoService`·`AesKeyStartupCheck`), `.env`에 반드시 실제 값 설정
 - 로컬 `docker-compose.yml`의 postgres는 `env_file: .env`를 그대로 읽는다 — `.env`의 DB 자격증명(`DB_USERNAME=kista` / `DB_PASSWORD=kista`)이 앱 접속 계정과 일치해야 한다. 불일치 시 `FATAL: password authentication failed for user "postgres"`
 
 ### 로컬 포트 할당

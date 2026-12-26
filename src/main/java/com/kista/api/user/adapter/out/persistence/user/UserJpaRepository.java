@@ -34,8 +34,9 @@ interface UserJpaRepository extends JpaRepository<UserEntity, UUID> {
         long getCount();
     }
 
+    // 소프트 삭제와 함께 텔레그램 연결 정보를 비운다 — 탈퇴한 사용자의 비밀값·연락처를 보관할 이유가 없다(계좌 자격증명과 같은 기준)
     @Modifying
-    @Query("UPDATE UserEntity u SET u.deletedAt = :now WHERE u.id = :id")
+    @Query("UPDATE UserEntity u SET u.deletedAt = :now, u.telegramBotToken = NULL, u.telegramChatId = NULL, u.telegramBotUsername = NULL WHERE u.id = :id")
     void softDeleteById(@Param("id") UUID id, @Param("now") Instant now);
 
     // 사용자 행 잠금 — 동의·가입 취소·정리를 한 줄로 세운다. 엔티티 잠금 조회는 이미 읽은 엔티티를 새로 고치지 않을 수 있어 id만 읽는다

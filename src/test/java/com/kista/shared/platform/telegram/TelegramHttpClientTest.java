@@ -5,6 +5,8 @@ import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.HttpStatus;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.client.MockRestServiceServer;
 import org.springframework.mock.http.client.MockClientHttpRequest;
@@ -20,6 +22,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.content;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.requestTo;
+import static org.springframework.test.web.client.response.MockRestResponseCreators.withRawStatus;
 import static org.springframework.test.web.client.response.MockRestResponseCreators.withServerError;
 import static org.springframework.test.web.client.response.MockRestResponseCreators.withStatus;
 import static org.springframework.test.web.client.response.MockRestResponseCreators.withSuccess;
@@ -121,19 +124,32 @@ class TelegramHttpClientTest {
                 .hasMessage("유효하지 않은 Bot Token입니다");
     }
 
+    @ParameterizedTest
+    @ValueSource(ints = {401, 404})
+    void getBotUsername_텔레그램이_토큰을_거절하면_고정_문구로_알린다(int status) {
+        server.expect(requestTo("https://api.telegram.org/bottok/getMe"))
+                .andRespond(withRawStatus(status).contentType(MediaType.APPLICATION_JSON).body("{\"ok\":false,\"description\":\"Unauthorized\"}"));
+
+        assertThatThrownBy(() -> client.getBotUsername("tok"))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessage("유효하지 않은 Bot Token입니다")
+                .hasNoCause();
+    }
+
     @Test
-    void getBotUsername_HTTP_오류는_IllegalArgumentException으로_변환한다() {
+    void getBotUsername_텔레그램_장애는_토큰_오류로_말하지_않는다() {
         server.expect(requestTo("https://api.telegram.org/bottok/getMe")).andRespond(withServerError());
 
         assertThatThrownBy(() -> client.getBotUsername("tok"))
                 .isInstanceOf(IllegalArgumentException.class)
-                .hasMessageStartingWith("유효하지 않은 Bot Token입니다: ");
+                .hasMessage("텔레그램에 연결하지 못했습니다. 잠시 후 다시 시도할 수 있습니다.")
+                .hasNoCause();
     }
 
     @Test
-    void getBotUsername_예외_메시지의_봇_토큰을_마스킹한다() {
+    void getBotUsername_통신_오류_예외에_토큰이_남지_않는다() {
         String token = "123456:SECRET-token";
-        // 전송 계층 I/O 오류 — Spring이 요청 URL(토큰 포함)을 예외 메시지에 넣는 상황을 재현
+        // 전송 계층 I/O 오류 — Spring이 요청 URL(토큰 포함)을 예외 메시지에 넣으므로 cause로도 남기지 않는다
         server.expect(requestTo("https://api.telegram.org/bot" + token + "/getMe"))
                 .andRespond(request -> {
                     throw new java.io.IOException("connect failed: https://api.telegram.org/bot" + token + "/getMe");
@@ -141,9 +157,18 @@ class TelegramHttpClientTest {
 
         assertThatThrownBy(() -> client.getBotUsername(token))
                 .isInstanceOf(IllegalArgumentException.class)
-                .hasMessageStartingWith("유효하지 않은 Bot Token입니다: ")
-                .hasMessageContaining("/bot***")
-                .hasMessageNotContaining(token);
+                .hasMessage("텔레그램에 연결하지 못했습니다. 잠시 후 다시 시도할 수 있습니다.")
+                .hasNoCause();
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"123:AB/SECRET", "123:{SECRET}", "123:AB SECRET", "123:AB?x"})
+    void getBotUsername_토큰에_쓰지_않는_문자가_있으면_호출하지_않는다(String token) {
+        assertThatThrownBy(() -> client.getBotUsername(token))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessage("유효하지 않은 Bot Token입니다");
+
+        server.verify(); // 기대 요청 0건
     }
 
     @Test
