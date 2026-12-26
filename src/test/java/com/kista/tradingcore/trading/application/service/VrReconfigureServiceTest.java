@@ -257,35 +257,31 @@ class VrReconfigureServiceTest {
         verify(strategyCycleStore, times(1)).findFirstByStrategyId(strategyId);
     }
 
-    // --- 6-a) 사이클 행 잠금 — 투자금 추가·인출과 직렬화 ---
+    // --- 6-a) 사이클 행 잠금 — 투자금 추가·인출·롤오버·배치 저장과 직렬화 ---
 
     @Test
-    @DisplayName("사이클 행을 잠근 뒤에 V와 활성 버전을 읽는다")
+    @DisplayName("사이클 행을 잠근 뒤에 최신 사이클·V·활성 버전을 읽는다")
     void reconfigure_locksCycleBeforeReading() {
         stubHappyPathChain();
-        when(strategyCycleStore.findLatestByStrategyId(strategyId)).thenReturn(Optional.of(currentCycle));
 
         service.reconfigure(strategyId, requesterId, reconfigureVr().bandWidth("20.00").build());
 
         InOrder order = inOrder(strategyCycleStore, strategyStore, cycleSnapshotCreator);
-        order.verify(strategyCycleStore).lockForUpdate(cycleId);
+        order.verify(strategyCycleStore).lockLatestByStrategyId(strategyId);
+        order.verify(strategyCycleStore).requireLatestByStrategyId(strategyId);
         order.verify(strategyStore).findActiveVrDetail(strategyId);
         order.verify(strategyCycleStore).findVrDetail(cycleId);
         order.verify(cycleSnapshotCreator).issueVrVersion(any(CycleSnapshotCreator.VrReconfiguration.class));
     }
 
     @Test
-    @DisplayName("잠금을 기다리는 동안 새 사이클이 열렸으면 저장하지 않고 거절한다")
-    void reconfigure_rejectsWhenCycleChangedWhileWaitingForLock() {
+    @DisplayName("검증 전용 경로는 잠그지 않는다")
+    void validate_doesNotLock() {
         stubHappyPathChain();
-        StrategyCycle closedCycle = aStrategyCycle().id(UUID.randomUUID()).strategyId(strategyId).strategyVersionId(strategyVersionId).build();
-        when(strategyCycleStore.findLatestByStrategyId(strategyId)).thenReturn(Optional.of(closedCycle));
 
-        assertThatThrownBy(() -> service.reconfigure(strategyId, requesterId, reconfigureVr().bandWidth("20.00").build()))
-                .isInstanceOf(IllegalStateException.class)
-                .hasMessageContaining("다시 시도");
+        service.validate(strategyId, requesterId, reconfigureVr().bandWidth("20.00").build());
 
-        verifyNoInteractions(cycleSnapshotCreator, eventPublisher);
+        verify(strategyCycleStore, never()).lockLatestByStrategyId(any());
     }
 
     // --- 6-b) 시작 전 재설정 — 첫 사이클 in-place 갱신 ---

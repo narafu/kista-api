@@ -45,6 +45,20 @@ public class StrategyCycleStore implements StrategyCyclePort {
         jpaRepository.lockById(cycleId).ifPresent(entityManager::refresh);
     }
 
+    // 전략의 최신 사이클 행을 잠근다 — 전략 설정 변경(VR 재설정·DCA 규칙)을 배치·투자금 조정·다른 설정 변경과 한 줄로 세운다. 사이클이 없으면 잠그지 않는다
+    // 기다리는 동안 새 사이클이 열렸으면 그 사이클을 다시 잠근다. 호출부가 활성 트랜잭션 안에서 부르고, 읽기·검증은 모두 이 뒤에 한다
+    public void lockLatestByStrategyId(UUID strategyId) {
+        Optional<UUID> expected = findLatestByStrategyId(strategyId).map(StrategyCycle::id);
+        for (int attempt = 0; attempt < 2 && expected.isPresent(); attempt++) {
+            lockForUpdate(expected.get());
+            Optional<UUID> current = findLatestByStrategyId(strategyId).map(StrategyCycle::id);
+            if (current.equals(expected)) return;
+            expected = current;
+        }
+        // 두 번 연속 사이클이 바뀌는 일은 롤오버가 하루 한 번이라 없다 — 생기면 다시 시도하게 한다
+        if (expected.isPresent()) throw new IllegalStateException("진행 중인 사이클이 방금 바뀌어 처리하지 못했습니다. 다시 시도하면 됩니다.");
+    }
+
     // 전략의 현재 사이클 — createdAt 최신 1건
     public Optional<StrategyCycle> findLatestByStrategyId(UUID strategyId) {
         // createdAt 최신 1건

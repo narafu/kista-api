@@ -195,7 +195,7 @@ class TradingServiceTest {
     }
 
     @BeforeEach
-    void setUp() {
+    void setUp() throws Exception {
         // USER(TradingUserProfile) — notificationPrefs 비어있어 isNotificationEnabled()도 기본 true(활성)
 
         // 헬퍼 컴포넌트는 실제 인스턴스로 생성 — 기존 mock(cyclePositionStore, infiniteStrategy 등)이 그대로 동작
@@ -228,12 +228,13 @@ class TradingServiceTest {
                 eventPublisher, mock(DcaExecutionRecorder.class), marketCalendarPort, FIXED);
         // 계획 저장은 잠근 사이클이 그대로 열린 최신 사이클인지 다시 읽는다 — 기본은 방금 잠근 사이클
         ThreadLocal<UUID> lockedCycle = new ThreadLocal<>();
+        Map<UUID, StrategyCycle> plannedCycles = new ConcurrentHashMap<>(); // 배치가 계획한 사이클 — 저장소의 같은 행
         lenient().doAnswer(inv -> {
             lockedCycle.set(inv.getArgument(0));
             return null;
         }).when(strategyCycleStore).lockForUpdate(any());
         lenient().when(strategyCycleStore.requireLatestByStrategyId(any()))
-                .thenAnswer(inv -> aStrategyCycle().id(lockedCycle.get()).strategyId(inv.getArgument(0)).build());
+                .thenAnswer(inv -> plannedCycles.get(lockedCycle.get()));
         // 리포트 마커는 실제 저장소처럼 기억한다 — DONE 판정이 마커를 읽는다. 마감 단계 기본값은 접수 완료
         Set<String> reported = ConcurrentHashMap.newKeySet();
         lenient().doAnswer(inv -> reported.add(inv.getArgument(0) + "/" + inv.getArgument(1))).when(batchRunStore).markReported(any(), any());
@@ -279,10 +280,15 @@ class TradingServiceTest {
         // MarketEventNotifier — TradingUserProfilePort/ApplicationEventPublisher를 직접 주입해 생성
         MarketEventNotifier marketEventNotifier = new MarketEventNotifier(tradingUserProfilePort, eventPublisher);
         TradingBatchGuard batchGuard = new TradingBatchGuard(eventPublisher);
-        TradingCandidatePlanner candidatePlanner = new TradingCandidatePlanner(
+        TradingCandidatePlanner candidatePlanner = spy(new TradingCandidatePlanner(
                 orderStore, orderComputer, orderPlanner, priceCapper, cycleStrategies,
                 ledgerBudget, balanceLoader, eventPublisher, batchGuard, budgetLock, dcaInputCollector, dcaExecutionRecorder, new TradingParallelRunner(0), strategyCycleStore, strategyStore,
-                TransactionOperations.withoutTransaction());
+                TransactionOperations.withoutTransaction()));
+        lenient().doAnswer(inv -> {
+            inv.<List<TradingCandidatePlanner.CyclePlanCandidate>>getArgument(0).stream()
+                    .map(candidate -> candidate.state().ctx().currentCycle()).forEach(cycle -> plannedCycles.put(cycle.id(), cycle));
+            return inv.callRealMethod();
+        }).when(candidatePlanner).saveAllocatedOrders(any(), any());
         lenient().when(strategyStore.lockIfActive(any())).thenReturn(true); // 저장 직전 재확인 — 기본은 여전히 ACTIVE
         serviceWith = parallelRunner -> new TradingService(
                 marketCalendarPort, eventPublisher,

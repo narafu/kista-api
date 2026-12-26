@@ -386,6 +386,10 @@ class TradingCandidatePlanner {
         if (current.isEnded() || !current.id().equals(ctx.currentCycle().id())) {
             throw new IllegalStateException("주문을 계획하는 사이 사이클이 바뀌어 이번 주문을 내지 않습니다.");
         }
+        // 첫 개장 직전에 잠근 시작 전 VR 재설정이 개장 뒤 커밋되면 사이클의 버전이 바뀐다 — 옛 밴드·pool 한도로 계산한 주문은 내지 않는다
+        if (!Objects.equals(current.strategyVersionId(), ctx.currentCycle().strategyVersionId())) {
+            throw new IllegalStateException("주문을 계획하는 사이 전략 설정이 바뀌어 이번 주문을 내지 않습니다.");
+        }
     }
 
     // 사이클 행 잠금 안에서 실행 — 원장·보유를 다시 읽어 판정하고 통과분을 저장한다

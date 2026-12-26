@@ -173,6 +173,28 @@ class VrCycleRolloverServiceTest {
     }
 
     @Test
+    @DisplayName("준비하는 사이 재설정됨 — 새 버전 주기로 롤오버일과 종가를 다시 정해 한 번만 롤오버한다")
+    void reconfiguredBeforeLock_recalculatesWithNewVersion() {
+        // 4주 주기, 시작 6-01, today = 11주 뒤 → 옛 버전이면 8주차(7-27), 1주로 재설정하면 4주 + 1주씩 = 11주차
+        UUID newVersionId = UUID.randomUUID();
+        StrategyVrDetail reconfigured = new StrategyVrDetail(newVersionId, 1, new BigDecimal("20.00"), 0,
+                12, 52, 26, 12, new BigDecimal("0.50"), 52, 26, new BigDecimal("0.50"));
+        LocalDate today = CYCLE_START.plusWeeks(11);
+        when(strategyCycleStore.findVrDetail(CYCLE_ID)).thenReturn(Optional.of(CYCLE_VR));
+        when(strategyStore.findVrDetail(STRATEGY_VERSION_ID)).thenReturn(Optional.of(DETAIL));
+        when(strategyStore.findActiveVrDetail(STRATEGY_ID)).thenReturn(Optional.of(DETAIL), Optional.of(reconfigured));
+
+        service.rollIfDue(ctx, CLOSING_PRICE, today);
+
+        verify(marketData).requireConfirmedClose(StrategyTicker.TQQQ, today.minusDays(1));
+        verify(cycleSnapshotCreator, times(1)).rolloverVrCycle(eq(CYCLE_ID), any(), eq(today), any());
+        CycleSnapshotCreator.VrCycleStart start = created();
+        assertThat(start.strategyVersionId()).isEqualTo(newVersionId);
+        assertThat(start.gradient()).isEqualTo(12);
+        assertThat(start.rampWeeks()).isEqualTo(11);
+    }
+
+    @Test
     @DisplayName("due 지난 후 도래 — 롤오버(종료+새 사이클)는 due일 기준(배치 실행일 아님, 지연 이월)")
     void due_afterDueDate_rollsOver() {
         // 휴장일로 밀린 케이스: today = dueDate + 1일

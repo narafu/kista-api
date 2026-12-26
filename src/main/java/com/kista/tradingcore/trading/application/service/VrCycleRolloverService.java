@@ -19,6 +19,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionOperations;
 
 import java.util.NoSuchElementException;
+import java.util.UUID;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.LocalDate;
@@ -130,6 +131,11 @@ class VrCycleRolloverService {
                         strategy.id(), cycle.id(), current.id(), current.isEnded());
                 return Rollover.HELD;
             }
+            // 바깥에서 읽은 뒤 재설정이 커밋됐으면 활성 버전이 다르다 — 재설정도 같은 행을 잠그므로 여기서 본 버전은 롤오버가 끝날 때까지 바뀌지 않는다
+            UUID activeVersionId = strategyStore.findActiveVrDetail(strategy.id()).orElse(cycleDetail).strategyVersionId();
+            if (!activeVersionId.equals(detail.strategyVersionId())) {
+                return Rollover.RECONFIGURED;
+            }
             AccountBalance balance = cyclePositionStore.findLatestOne(cycle.id())
                     .orElseThrow(() -> new NoSuchElementException("최신 포지션 이력이 없습니다: cycleId=" + cycle.id()))
                     .toBalance();
@@ -138,6 +144,12 @@ class VrCycleRolloverService {
                     .value();
             return rolloverLocked(ctx, detail, balance, value, evaluationClosingPrice, evaluationDate, weeks);
         });
+        // 새 버전의 주기로 롤오버일이 달라지면 그날 종가가 필요하다 — 시세 조회를 트랜잭션 안에서 하지 않으려고 잠금을 풀고 처음부터 다시 한다
+        if (rollover != null && rollover.reconfigured()) {
+            log.info("[strategyId={}] VR 롤오버 — 준비하는 사이 재설정됨, 새 버전으로 다시 계산", strategy.id());
+            rollIfDue(ctx, closingPrice, today);
+            return;
+        }
         if (rollover == null || rollover.held()) {
             return;
         }
@@ -212,7 +224,7 @@ class VrCycleRolloverService {
                 evaluationDate
         ));
         log.info("[strategyId={}] VR 사이클 종료·롤오버 완료: cycleId={}, newValue={}, newPoolLimitRate={}", strategy.id(), cycle.id(), newValue, newPoolLimitRate);
-        return new Rollover(adjustedPool);
+        return new Rollover(adjustedPool, false);
     }
 
     // 롤오버 보류 — 매 거래일 다시 판정하므로 보류가 시작되거나 사유가 바뀔 때만 관리자·사용자에게 알린다(백테스트 warnHold와 같은 규칙)
@@ -225,9 +237,10 @@ class VrCycleRolloverService {
         return Rollover.HELD;
     }
 
-    // 롤오버 결과 — adjustedPool: 새 사이클 개장 예수금(알림용), null이면 보류
-    private record Rollover(@Nullable BigDecimal adjustedPool) {
-        static final Rollover HELD = new Rollover(null);
+    // 롤오버 결과 — adjustedPool: 새 사이클 개장 예수금(알림용), null이면 보류. reconfigured: 준비하는 사이 재설정돼 다시 계산해야 하는지
+    private record Rollover(@Nullable BigDecimal adjustedPool, boolean reconfigured) {
+        static final Rollover HELD = new Rollover(null, false);
+        static final Rollover RECONFIGURED = new Rollover(null, true);
 
         boolean held() {
             return adjustedPool == null;

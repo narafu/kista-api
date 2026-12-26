@@ -209,6 +209,30 @@ class TradingCandidatePlannerLedgerTest {
         saveSellAndBuy(BigDecimal.ZERO, List.of(), 0, DAY, 6, List.of());
     }
 
+    // 첫 개장 직전에 잠근 시작 전 VR 재설정이 사이클 버전을 바꿨으면 옛 설정으로 계산한 주문을 저장하지 않는다
+    @Test
+    void nothingIsSavedWhenCycleVersionChangedWhilePlanning() throws Exception {
+        OrderStore orderStore = mock(OrderStore.class);
+        TradingOrderPlanner orderPlanner = mock(TradingOrderPlanner.class);
+        ApplicationEventPublisher publisher = mock(ApplicationEventPublisher.class);
+        StrategyCycleStore strategyCycleStore = mock(StrategyCycleStore.class);
+        TradingCandidatePlanner planner = new TradingCandidatePlanner(orderStore, null, orderPlanner, null, null, null, null, publisher,
+                new TradingBatchGuard(publisher), new AccountBudgetLock(), null, null, new TradingParallelRunner(0), strategyCycleStore,
+                activeStrategies(), TransactionOperations.withoutTransaction());
+        TradingAccount account = TradingFixtures.tradingAccount(UUID.randomUUID(), UUID.randomUUID());
+        Strategy strategy = aStrategy().accountId(account.id()).build();
+        StrategyCycle planned = aStrategyCycle().strategyId(strategy.id()).strategyVersionId(UUID.randomUUID()).build();
+        BatchContext ctx = new BatchContext(strategy, planned, account, TradingFixtures.tradingUserProfile(account.userId()));
+        when(strategyCycleStore.requireLatestByStrategyId(strategy.id()))
+                .thenReturn(aStrategyCycle().id(planned.id()).strategyId(strategy.id()).strategyVersionId(UUID.randomUUID()).build());
+
+        planner.saveAllocatedOrders(List.of(new TradingCandidatePlanner.CyclePlanCandidate(
+                new TradingCandidatePlanner.CycleState(ctx, new AccountBalance(0, null, new BigDecimal("100")), null, null, null), List.of(BUY), false)), DAY);
+
+        verify(orderPlanner, never()).savePlannedOrders(any(), any(), any());
+        verify(publisher).publishEvent(any(TradingProblemEvent.class)); // 사용자에게 알린다
+    }
+
     // 저장 직전 재확인에서 전략이 여전히 ACTIVE인 저장소
     private static StrategyStore activeStrategies() {
         StrategyStore strategyStore = mock(StrategyStore.class);
