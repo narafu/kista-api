@@ -15,6 +15,7 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doThrow;
@@ -42,8 +43,8 @@ class MarketCalendarRefreshSchedulerTest {
 
         scheduler.onStartup();
 
-        ArgumentCaptor<SchedulerLockService.LockedTask> lockCaptor = ArgumentCaptor.forClass(SchedulerLockService.LockedTask.class);
-        verify(lockService).tryRun(eq("market-calendar-startup"), eq(Duration.ofHours(1)), lockCaptor.capture());
+        ArgumentCaptor<SchedulerLockService.LockedJob> lockCaptor = ArgumentCaptor.forClass(SchedulerLockService.LockedJob.class);
+        verify(lockService).tryRunJob(eq("market-calendar-startup"), eq(Duration.ofHours(1)), lockCaptor.capture());
         lockCaptor.getValue().run();
 
         ArgumentCaptor<Runnable> jobCaptor = ArgumentCaptor.forClass(Runnable.class);
@@ -74,9 +75,10 @@ class MarketCalendarRefreshSchedulerTest {
 
         scheduler.onStartup();
 
-        ArgumentCaptor<SchedulerLockService.LockedTask> lockCaptor = ArgumentCaptor.forClass(SchedulerLockService.LockedTask.class);
-        verify(lockService).tryRun(eq("market-calendar-startup"), eq(Duration.ofHours(1)), lockCaptor.capture());
-        lockCaptor.getValue().run();
+        ArgumentCaptor<SchedulerLockService.LockedJob> lockCaptor = ArgumentCaptor.forClass(SchedulerLockService.LockedJob.class);
+        verify(lockService).tryRunJob(eq("market-calendar-startup"), eq(Duration.ofHours(1)), lockCaptor.capture());
+        // 적재할 것이 없는 기동도 성공 — false면 락이 바로 풀려 완료가 기록되지 않는다
+        assertThat(lockCaptor.getValue().run()).isTrue();
 
         // 3년치 모두 존재 — jobRunner 자체를 호출하지 않아 텔레그램 알림도 발생하지 않음
         verify(jobRunner, never()).run(org.mockito.ArgumentMatchers.anyString(), org.mockito.ArgumentMatchers.any(Runnable.class));
@@ -101,8 +103,8 @@ class MarketCalendarRefreshSchedulerTest {
         when(calendarStore.hasCompleteSessionsForYear(year + 2)).thenReturn(true);
 
         scheduler.onStartup();
-        ArgumentCaptor<SchedulerLockService.LockedTask> lockCaptor = ArgumentCaptor.forClass(SchedulerLockService.LockedTask.class);
-        verify(lockService).tryRun(eq("market-calendar-startup"), eq(Duration.ofHours(1)), lockCaptor.capture());
+        ArgumentCaptor<SchedulerLockService.LockedJob> lockCaptor = ArgumentCaptor.forClass(SchedulerLockService.LockedJob.class);
+        verify(lockService).tryRunJob(eq("market-calendar-startup"), eq(Duration.ofHours(1)), lockCaptor.capture());
         lockCaptor.getValue().run();
         ArgumentCaptor<Runnable> jobCaptor = ArgumentCaptor.forClass(Runnable.class);
         verify(jobRunner).run(eq("기동 시 캘린더 초기 적재"), jobCaptor.capture());
@@ -127,8 +129,8 @@ class MarketCalendarRefreshSchedulerTest {
         doThrow(new IllegalStateException("provider failure")).when(refreshPort).refreshCalendar(year - 1);
 
         scheduler.onStartup();
-        ArgumentCaptor<SchedulerLockService.LockedTask> lockCaptor = ArgumentCaptor.forClass(SchedulerLockService.LockedTask.class);
-        verify(lockService).tryRun(eq("market-calendar-startup"), eq(Duration.ofHours(1)), lockCaptor.capture());
+        ArgumentCaptor<SchedulerLockService.LockedJob> lockCaptor = ArgumentCaptor.forClass(SchedulerLockService.LockedJob.class);
+        verify(lockService).tryRunJob(eq("market-calendar-startup"), eq(Duration.ofHours(1)), lockCaptor.capture());
         lockCaptor.getValue().run();
         ArgumentCaptor<Runnable> jobCaptor = ArgumentCaptor.forClass(Runnable.class);
         verify(jobRunner).run(eq("기동 시 캘린더 초기 적재"), jobCaptor.capture());
@@ -151,8 +153,8 @@ class MarketCalendarRefreshSchedulerTest {
 
         scheduler.refreshForNewYear();
 
-        ArgumentCaptor<SchedulerLockService.LockedTask> lockCaptor = ArgumentCaptor.forClass(SchedulerLockService.LockedTask.class);
-        verify(lockService).tryRun(eq("market-calendar-yearly"), eq(Duration.ofHours(1)), lockCaptor.capture());
+        ArgumentCaptor<SchedulerLockService.LockedJob> lockCaptor = ArgumentCaptor.forClass(SchedulerLockService.LockedJob.class);
+        verify(lockService).tryRunJob(eq("market-calendar-yearly"), eq(Duration.ofHours(1)), lockCaptor.capture());
         lockCaptor.getValue().run();
 
         verify(jobRunner).run(eq("연간 캘린더 갱신 스케쥴러"), org.mockito.ArgumentMatchers.any(Runnable.class));

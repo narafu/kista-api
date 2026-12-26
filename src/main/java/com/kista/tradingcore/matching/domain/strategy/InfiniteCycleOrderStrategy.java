@@ -43,54 +43,21 @@ public class InfiniteCycleOrderStrategy implements CycleOrderStrategy<InfiniteIn
     @Override
     public Class<InfiniteInput> inputType() { return InfiniteInput.class; }
 
+    // 마감 base 주문은 하루에 한 구성(전반 ①②·병합·후반·첫 매수·리버스)만 낸다 — 재계산 사이 현재가(캡 병합)나 원장(투자금 추가·인출)이 바뀌어
+    // 구성이 달라지면 leg 이름이 달라 슬롯 비교로는 못 거르고 1회분을 두 번 사게 된다
+    // 후보에 없는 방향의 기존 주문은 비교하지 않는다(재캡은 BUY만 넘긴다), 같은 구성에서 빠진 leg(취소분)는 다시 낼 수 있다
     @Override
-    public boolean canSkipOrderComputation(List<PlannedOrder> existingOrders, Set<OrderTiming> creatableTimings) {
-        Set<ExistingLegSlot> concreteSlots = existingOrders.stream()
-                .filter(order -> creatableTimings.contains(order.timing()))
-                .map(ExistingLegSlot::of)
-                .collect(Collectors.toSet());
-        if (concreteSlots.isEmpty()) return false;
-
-        boolean hasAtOpenTiming = creatableTimings.contains(OrderTiming.AT_OPEN);
-        boolean hasAtCloseTiming = creatableTimings.contains(OrderTiming.AT_CLOSE);
-        boolean atOpenComplete = !hasAtOpenTiming;
-
-        Set<String> atCloseLegs = existingOrders.stream()
-                .filter(order -> hasAtCloseTiming && order.timing() == OrderTiming.AT_CLOSE)
-                .filter(order -> order.direction() == OrderDirection.BUY)
-                .map(PlannedOrder::orderLeg)
-                .collect(Collectors.toSet());
-
-        boolean earlyComplete = atCloseLegs.contains(InfiniteStrategy.EARLY_AVG_LEG)
-                && atCloseLegs.contains(InfiniteStrategy.EARLY_REF_LEG);
-        boolean earlyMergedComplete = atCloseLegs.contains(InfiniteStrategy.EARLY_MERGED_LEG);
-        boolean lateComplete = atCloseLegs.contains("INFINITE_LATE_REF_BUY")
-                || atCloseLegs.contains(InfiniteStrategy.FIRST_BUY_LEG);
-        boolean correctionComplete = atCloseLegs.contains("INFINITE_CORRECTION_01")
-                && atCloseLegs.contains("INFINITE_CORRECTION_02")
-                && atCloseLegs.contains("INFINITE_CORRECTION_03")
-                && (earlyComplete || earlyMergedComplete || lateComplete);
-        boolean atCloseComplete = !hasAtCloseTiming
-                || correctionComplete
-                || (hasSlot(concreteSlots, OrderTiming.AT_CLOSE, OrderDirection.BUY, ReverseInfiniteStrategy.LOC_BUY_LEG)
-                        && hasSlot(concreteSlots, OrderTiming.AT_CLOSE, OrderDirection.SELL, ReverseInfiniteStrategy.LOC_SELL_LEG));
-
-        return atOpenComplete && atCloseComplete;
+    public boolean conflictsWithExisting(List<PlannedOrder> candidates, List<PlannedOrder> existingOrders) {
+        Set<String> candidateLegs = candidates.stream().filter(InfiniteCycleOrderStrategy::isCloseBase)
+                .map(PlannedOrder::orderLeg).collect(Collectors.toSet());
+        Set<OrderDirection> candidateDirections = candidates.stream().filter(InfiniteCycleOrderStrategy::isCloseBase)
+                .map(PlannedOrder::direction).collect(Collectors.toSet());
+        return existingOrders.stream().filter(InfiniteCycleOrderStrategy::isCloseBase)
+                .anyMatch(o -> candidateDirections.contains(o.direction()) && !candidateLegs.contains(o.orderLeg()));
     }
 
-    private boolean hasSlot(Set<ExistingLegSlot> slots, OrderTiming timing,
-                            OrderDirection direction, String orderLeg) {
-        return slots.contains(new ExistingLegSlot(timing, direction, orderLeg));
-    }
-
-    private record ExistingLegSlot(
-            OrderTiming timing,
-            OrderDirection direction,
-            String orderLeg
-    ) {
-        static ExistingLegSlot of(PlannedOrder order) {
-            return new ExistingLegSlot(order.timing(), order.direction(), order.orderLeg());
-        }
+    private static boolean isCloseBase(PlannedOrder order) {
+        return order.timing() == OrderTiming.AT_CLOSE && !InfiniteStrategy.isCorrectionLeg(order.orderLeg());
     }
 
     @Override
@@ -124,19 +91,17 @@ public class InfiniteCycleOrderStrategy implements CycleOrderStrategy<InfiniteIn
                 ctx.balance(),
                 ctx.ticker(),
                 inputs.divisionCount() != null ? inputs.divisionCount() : StrategyDefaults.DEFAULT_DIVISION_COUNT,
-                inputs.starPointPrice(),
-                inputs.isFirstReverseDay()
+                inputs.starPointPrice()
         );
 
-        List<PlannedOrder> orders = position.isFirstDay()
+        List<PlannedOrder> orders = inputs.isFirstReverseDay()
                 ? reverseStrategy.buildFirstDayOrders(position, ctx.tradeDate())
                 : reverseStrategy.buildOrders(position, ctx.tradeDate());
 
         log.info("[accountId={}] 전략 계산(리버스모드): isFirstDay={}, holdings={}, starPointPrice={}, orders={}",
-                ctx.accountId(), position.isFirstDay(), position.holdings(), position.starPointPrice(), orders.size());
-        // 리버스모드 position은 가격 캡 재산정(쿼터 예산 = 원장 예수금/4) 전용 — ReverseInfinite로 감싸 미리보기 화면에는 내보내지 않는다
-        InfinitePosition capPosition = new InfinitePosition(ctx.balance(), ctx.ticker(), inputs.prevClosePrice(), position.divisionCount());
-        return Optional.of(new OrderPlan(new PlanState.ReverseInfinite(capPosition), orders));
+                ctx.accountId(), inputs.isFirstReverseDay(), position.holdings(), position.starPointPrice(), orders.size());
+        // 캡 재산정(쿼터 예산 = 원장 예수금/4)에 필요한 예수금만 넘긴다 — 일반모드 포지션이 아니므로 미리보기 화면에도 나가지 않는다
+        return Optional.of(new OrderPlan(new PlanState.ReverseInfinite(ctx.balance().deposit()), orders));
     }
 
     @Override
@@ -149,14 +114,19 @@ public class InfiniteCycleOrderStrategy implements CycleOrderStrategy<InfiniteIn
     @Override
     public List<PlannedOrder> capBuyOrders(List<PlannedOrder> buyOrders, BigDecimal cap, PlanState state,
                                             StrategyTicker ticker, LocalDate tradeDate) {
-        InfinitePosition position = capPosition(state);
-        if (position == null) return buyOrders;
+        BigDecimal deposit = switch (state) {
+            case InfinitePosition position -> position.deposit();
+            case PlanState.ReverseInfinite reverse -> reverse.deposit();
+            case null, default -> null;
+        };
+        if (deposit == null) return buyOrders;
         // 리버스 쿼터매수 — 가격만 캡, 수량은 쿼터 예산 ÷ 캡 가격으로 재산정(일반모드 캡과 같은 예산 보존 방식)
-        // 일반모드 사다리 재구성(buildCappedBuyOrders)으로 넘기면 리버스 BUY가 일반모드 주문으로 바뀌므로 먼저 분기한다
+        // 상태가 아니라 leg로 먼저 분기한다 — 접수 전 투자금 추가로 리버스가 풀리면 일반모드 상태로 리버스 BUY가 들어온다
         if (buyOrders.stream().anyMatch(o -> ReverseInfiniteStrategy.LOC_BUY_LEG.equals(o.orderLeg()))) {
-            return buyOrders.stream().map(o -> capReverseQuotaBuy(o, cap, position.deposit())).toList();
+            return buyOrders.stream().map(o -> capReverseQuotaBuy(o, cap, deposit)).toList();
         }
-        return infiniteStrategy.buildCappedBuyOrders(position, tradeDate, buyOrders, cap);
+        return state instanceof InfinitePosition position
+                ? infiniteStrategy.buildCappedBuyOrders(position, tradeDate, buyOrders, cap) : buyOrders;
     }
 
     private static PlannedOrder capReverseQuotaBuy(PlannedOrder order, BigDecimal cap, BigDecimal deposit) {
@@ -172,15 +142,6 @@ public class InfiniteCycleOrderStrategy implements CycleOrderStrategy<InfiniteIn
 
     @Override
     public boolean needsCapCheck(PlanState state) {
-        return capPosition(state) != null;
-    }
-
-    // 캡 재산정 기준 포지션 — 일반모드·리버스모드 모두 같은 InfinitePosition으로 재산정한다(표시 여부만 다르다)
-    private static InfinitePosition capPosition(PlanState state) {
-        return switch (state) {
-            case InfinitePosition position -> position;
-            case PlanState.ReverseInfinite reverse -> reverse.capPosition();
-            case null, default -> null;
-        };
+        return state instanceof InfinitePosition || state instanceof PlanState.ReverseInfinite;
     }
 }

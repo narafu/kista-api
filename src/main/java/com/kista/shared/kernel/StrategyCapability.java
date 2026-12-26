@@ -22,7 +22,7 @@ public record StrategyCapability(
         List<DcaIndicator> conditionIndicators, // DCA 조건 지표 옵션
         Set<Broker> supportedBrokers,         // 등록 가능 증권사 — 빈 집합이면 전체 허용
         boolean requiresCapitalSharePrice,    // 투자금 주식 추가 시 매수단가 필수 여부 (INFINITE·DCA true — 평단이 회차·규칙 계산에 바로 쓰인다; 아니면 비우면 현재가)
-        CycleFlags cycleFlags                 // 배치·원장의 사이클 동작 플래그 7개 — 아래 위임 메서드로 읽는다
+        CycleFlags cycleFlags                 // 배치·원장의 사이클 동작 플래그 8개 — 아래 위임 메서드로 읽는다
 ) {
 
     // 사이클 동작 플래그 — 예전 CycleOrderStrategy default 메서드(구현체별 재정의)를 타입 상수로 옮긴 것 (지침서 03 T2)
@@ -33,6 +33,7 @@ public record StrategyCapability(
             boolean requiresRolloverCheck,  // 포지션 저장 후 N주 롤오버 판정을 하는지 (VR)
             boolean capsIndividualOrders,   // 가격 캡 재산정을 주문 단위로 취소·재저장하는지 (PRIVACY) — 아니면 사다리 전체
             boolean fixesPricesAtPlan,      // 계획 시점 지정가를 고정해 예산 배정 전 재캡을 건너뛰는지 (DCA)
+            boolean buysFormLadder,         // 매수가 단 번호로 이어지는 사다리 한 벌인지 (VR) — 일부 단이 접수되거나 접수 뒤 취소된 날은 다시 만들지 않는다
             boolean recordsRounds           // 규칙 회차 이력을 기록하는지 (DCA) — 회차 입력 수집·skip 이력·예산 거절 기록
     ) {
     }
@@ -45,9 +46,15 @@ public record StrategyCapability(
 
     public boolean requiresRolloverCheck() { return cycleFlags.requiresRolloverCheck(); }
 
+    // 마감 리포트가 날마다 상태를 넘기는지(리버스모드 전이·롤오버 판정) — 주문 0건인 날도 리포트해야 상태가 멈추지 않는다 (INFINITE·VR)
+    public boolean advancesStateOnReport() { return tracksReverseMode() || requiresRolloverCheck(); }
+
     public boolean capsIndividualOrders() { return cycleFlags.capsIndividualOrders(); }
 
     public boolean fixesPricesAtPlan() { return cycleFlags.fixesPricesAtPlan(); }
+
+    // 재캡은 남은 단의 가격만 낮추고(다시 만들면 병합으로 당겨진 단 번호가 접수된 leg와 겹쳐 남은 수량이 빠진다), 재실행은 접수 뒤 취소한 단을 되살리지 않는다
+    public boolean buysFormLadder() { return cycleFlags.buysFormLadder(); }
 
     public boolean recordsRounds() { return cycleFlags.recordsRounds(); }
 

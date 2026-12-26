@@ -76,9 +76,9 @@ flows:
         lane: worker
         to: [db]
         title: 마감 예약·중복 실행 방지
-        desc: 개장 예약이 발화할 때 그 거래일의 실제 마감 시각(us_market_sessions, 조기 마감 포함)에서 30분 전으로 1회 예약하고, 매시 보정과 재기동 시 재개 로직이 다시 등록한다. 예약이 발화하면 개장 배치와 직렬화한 뒤 DB 분산 락(trading-close, TTL 3h)을 잡아 같은 배치가 두 번 돌지 않게 한다.
-        code: [TradingOpenScheduler#register, TradingCloseScheduler#schedule, TradingCloseScheduler#reconcile, MarketCalendarPort#findSession, SchedulerLockService#tryRun]
-        fail: 휴장일이면 예약하지 않는다. 캘린더 미적재·예약 시각 경과·락 획득 실패(DONE 아님)는 관리자에게 알린다.
+        desc: 개장 예약이 발화할 때 그 거래일의 실제 마감 시각(us_market_sessions, 조기 마감 포함)에서 30분 전으로 1회 예약하고, 매시 보정과 재기동 시 재개 로직이 다시 등록한다. 예약이 발화하면 개장 배치와 직렬화한 뒤 DB 분산 락(trading-close, TTL 3h)을 잡아 같은 배치가 두 번 돌지 않게 한다. 배치가 실패하면 락을 바로 풀어 재실행할 수 있다.
+        code: [TradingOpenScheduler#register, TradingCloseScheduler#schedule, TradingCloseScheduler#reconcile, MarketCalendarPort#findSession, SchedulerLockService#tryRunJob]
+        fail: 휴장일이면 예약하지 않는다. 캘린더 미적재·예약 시각 경과·락 획득 실패(PLACED·DONE 아님)는 관리자에게 알린다.
 
       - id: contexts
         lane: worker
@@ -135,7 +135,7 @@ flows:
         to: [broker, db]
         title: 주문 계획·원장 상한 판정
         desc: >-
-          전략 공식으로 주문을 계산하고, 오늘 아직 없는 AT_CLOSE 슬롯만 후보로 남긴다. BUY는 현재가×1.05 cap을 미리 적용한다(INFINITE 리버스 쿼터매수 포함).
+          전략 공식으로 주문을 계산하고, 오늘 아직 없는 AT_CLOSE 슬롯만 후보로 남긴다(재실행 때 INFINITE 주문 구성이 달라졌으면 새로 만들지 않는다). BUY는 현재가×1.05 cap을 미리 적용한다(INFINITE 리버스 쿼터매수 포함).
           각 전략의 BUY를 자기 원장(사이클 예수금, 포지션이 없으면 시작 금액)에서 오늘 이미 저장된 BUY를 뺀 한도와 비교한다. 넘으면 전략이 줄일 수 있는 만큼 줄이고(INFINITE 보정 생략, VR 사다리 꼬리 절단), 그래도 못 담으면 BUY만 제외하며 SELL은 유지한다. DCA도 같은 원장 상한 대상이다(축소 없이 초과하면 BUY 제외). 이 단계에서 모든 전략(DCA 포함)은 브로커 잔고·판매가능수량을 조회하지 않는다(주식 DCA: 매수 상한 = 원장 예수금 − 당일 체결 전 BUY, 매도 상한 = 원장 보유 − 기존 예약분 − 취소된 접수 SELL). 통과한 주문을 PLANNED로 저장한다.
         code: [TradingCandidatePlanner#planAll, StrategyLedgerBudget#fit]
         state: "orders → PLANNED · trading_batch_run → PLANNED"
@@ -207,7 +207,7 @@ flows:
         lane: worker
         to: [db]
         title: 포지션 스냅샷 기록
-        desc: 사이클 포지션(예수금·평단·보유수량·종가)을 한 행 추가하고 리포트 완료 마커를 남긴다. INFINITE는 리버스모드도 함께 판정한다.
+        desc: 사이클 포지션(예수금·평단·보유수량·종가)을 한 행 추가하고 리포트 완료 마커를 남긴다. INFINITE는 리버스모드도 함께 판정한다. 활성 INFINITE·VR은 당일 주문이 0건이어도 이 단계를 거친다.
         code: [CyclePositionPersistor#saveCyclePosition]
         state: "cycle_position +1행 · 리포트 완료 마커"
 
@@ -280,9 +280,9 @@ flows:
         title: 개장 예약·중복 실행 방지
         desc: >-
           매시 :05 보정과 재기동 재개가 오늘·내일 거래일의 개장 시각에 1회 예약한다(실행 단계 판정표 OPEN_PLACE).
-          예약이 발화하면 다음 마감 예약을 먼저 걸고 판정표를 다시 본 뒤 DB 분산 락(trading-open, TTL 2h)을 잡는다.
+          예약이 발화하면 다음 마감 예약을 먼저 걸고 판정표를 다시 본 뒤 DB 분산 락(trading-open, TTL 2h)을 잡는다. 배치가 실패하면 바로 푼다.
           개장 전 기동은 알림 없이 예약만 하고, 창(개장 ~ min(마감 30분 전, 거래일 04:30 KST)) 안 기동이면 재개 알림 후 바로 실행한다.
-        code: [TradingOpenScheduler#reconcile, TradingOpenScheduler#register, TradingBatchStep#decide, TradingBatchResumer#resume, SchedulerLockService#tryRun]
+        code: [TradingOpenScheduler#reconcile, TradingOpenScheduler#register, TradingBatchStep#decide, TradingBatchResumer#resume, SchedulerLockService#tryRunJob]
         fail: >-
           휴장·이미 DONE(수동 실행 포함)이면 건너뛴다. 예약 발화가 창을 지났으면 "[개장 재개 누락]"을 관리자에게 알린다(기동 재개는 조용히 넘긴다).
           세션 조회 실패와 기동 재개의 예약 실패는 관리자에게 알린다(매시 보정의 예약 실패는 같은 :05 마감 보정이 알려 로그만 남긴다).
@@ -824,10 +824,10 @@ flows:
         title: 투자금 추가
         desc: >-
           POST /api/trading-cycles/{id}/capital-injection. 내 전략인지 확인하고 주식 추가에 매수단가가 없으면 INFINITE·DCA는 거절, VR·PRIVACY는 현재가로 채운다(VR은 매수단가를 입력해도 V 가산용 현재가를 조회한다).
-          진행 중인 사이클 행을 잠가 수동 체결 보정과 직렬화한 뒤 사이클을 다시 읽어 종료 여부를 재확인하고, 예수금을 더하고 주식은 가중평균 평단가로 합쳐 최신 포지션 행을 갱신한다(행을 늘리지 않아 INFINITE 리버스 판정·별점가·이력이 그대로다).
+          진행 중인 사이클 행을 잠가 수동 체결 보정과 직렬화한 뒤 사이클을 다시 읽어 종료 여부를 재확인하고, 예수금을 더하고 주식은 가중평균 평단가로 합쳐 최신 포지션 행을 갱신한다(행을 늘리지 않아 INFINITE 별점가·이력이 그대로다). INFINITE는 추가 뒤 소진 상태가 아니면 리버스 모드를 끈다.
           VR은 같은 사이클 안에서 V에 추가 수량×현재가를 더한다(예수금 추가는 V 불변).
         code: [TradingCycleController#injectCapital, CapitalAdjustmentService#inject, CapitalLedgerService#inject, StrategyCyclePort#lockForUpdate, StrategyCyclePort#updateStartAmount, CyclePositionPort#updateBalance, CycleCapitalEventPort#save, StrategyCycleVrPort#save]
-        state: "최신 cycle_position 갱신 · strategy_cycle.start_amount += 추가 원금 · VR은 strategy_cycle_vr.value += 수량×현재가 · cycle_capital_event(INJECT) 이력 추가"
+        state: "최신 cycle_position 갱신 · strategy_cycle.start_amount += 추가 원금 · VR은 strategy_cycle_vr.value += 수량×현재가 · INFINITE는 소진이 아니면 리버스 해제 · cycle_capital_event(INJECT) 이력 추가"
         fail: 입력 누락·0 이하·매수단가만 입력·INFINITE·DCA 주식 추가에 매수단가 없음·금액 자릿수 초과이면 400, 현재가 조회 실패면 502(BROKER_CALL_FAILED, 증권사 타입 오류는 503/422/429), 사이클이 이미 종료됐거나 마감 리포트 진행 중(오늘 postClose 이후·리포트 마커 전)이면 400, 내 전략이 아니면 403, 없으면 404.
       - id: withdraw
         lane: worker
@@ -1413,8 +1413,8 @@ flows:
         to: [db]
         title: 중복 실행 방지 락
         desc: >-
-          scheduler_locks 행을 원자적으로 선점해 같은 이름의 작업이 동시에 두 번 돌지 않게 한다. 성공하면 만료까지 락을 유지하고 실패(예외)하면 즉시 풀어 재시도할 수 있게 한다.
-        code: [SchedulerLockService#tryRun]
+          scheduler_locks 행을 원자적으로 선점해 같은 이름의 작업이 동시에 두 번 돌지 않게 한다. 성공하면 만료까지 락을 유지하고, 작업이 예외를 던지거나 실패(false)를 돌려주면 즉시 풀어 재시도할 수 있게 한다.
+        code: [SchedulerLockService#tryRun, SchedulerLockService#tryRunJob]
 
       - id: bench-run
         lane: worker
@@ -1422,16 +1422,16 @@ flows:
         title: 벤치마크 수집 수동 실행
         desc: >-
           KB부동산 주택 벤치마크·주간 매매가격지수(20년 전체)·ETF 지수 종가 수집은 Caddy가 kista-worker로 보낸 요청을 그 프로세스가 직접 받아 가상 스레드로 실행하고 202를 돌려준다.
-          cron과 같은 락 이름을 공유해 동시 실행되지 않는다.
-        code: [AdminSchedulerController#triggerKbLandHousingBenchmark, AdminSchedulerController#triggerKbLandPriceIndex, AdminSchedulerController#triggerMarketIndexPriceSync, KbLandHousingBenchmarkScheduler#runNow, KbLandPriceIndexScheduler#runNow, MarketIndexPriceSyncScheduler#runNow]
+          cron과 같은 락 이름을 공유해 동시 실행되지 않는다. 수집이 실패하면 락을 바로 풀어 다시 실행할 수 있고, 락에 막히면 실행하지 않고 관리자에게 건너뜀을 알린다.
+        code: [AdminSchedulerController#triggerKbLandHousingBenchmark, AdminSchedulerController#triggerKbLandPriceIndex, AdminSchedulerController#triggerMarketIndexPriceSync, KbLandHousingBenchmarkScheduler#runNow, KbLandPriceIndexScheduler#runNow, MarketIndexPriceSyncScheduler#runNow, LockedJobRunner#runManually]
         fail: 이 컨트롤러는 worker role(kista.role=worker·all) 프로세스에만 있다. kista-web으로 잘못 라우팅되면 503 WRONG_ROLE이 된다.
 
       - id: notify
         lane: worker
         to: [telegram]
-        title: 시작·완료·실패 알림
-        desc: 수집 작업은 시작과 완료를 관리자 텔레그램에 알리고, 실패하면 오류 알림과 오류 로그 저장으로 이어진다(오류 로그 흐름 참고).
-        code: [SchedulerJobRunner#run, SchedulerNotifier#onSchedulerLifecycle]
+        title: 완료·실패·건너뜀 알림
+        desc: 수집 작업은 완료와 수동 실행 건너뜀을 관리자 텔레그램에 알리고(시작은 알리지 않는다), 실패하면 오류 알림과 오류 로그 저장으로 이어진다(오류 로그 흐름 참고).
+        code: [SchedulerJobRunner#run, SchedulerJobRunner#skipped, SchedulerNotifier#onSchedulerLifecycle]
 
   admin-error-logs:
     title: 오류 로그

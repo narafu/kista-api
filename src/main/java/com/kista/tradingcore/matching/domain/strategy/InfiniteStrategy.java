@@ -24,12 +24,20 @@ public class InfiniteStrategy {
     // 장마감 하락 대비 보정 주문 추가 횟수
     private static final int CORRECTION_ORDER_COUNT = 3;
 
-    // 전반 매수①(평단가) / 매수②(기준가) / ①② 동가 병합 leg — canSkipOrderComputation도 같은 상수로 판정
+    // 전반 매수①(평단가) / 매수②(기준가) / ①② 동가 병합 leg
     static final String EARLY_AVG_LEG = "INFINITE_EARLY_AVG_BUY";
     static final String EARLY_REF_LEG = "INFINITE_EARLY_REF_BUY";
     static final String EARLY_MERGED_LEG = "INFINITE_EARLY_MERGED_BUY";
     // 첫 매수(보유 0) 단일 LOC leg — 1회분 전액
     static final String FIRST_BUY_LEG = "INFINITE_FIRST_BUY";
+    // 후반 단일 LOC 매수 leg
+    static final String LATE_REF_LEG = "INFINITE_LATE_REF_BUY";
+    // 매도 leg — 최종회차 MOC / 별지점 LOC / 목표가 지정가(개장 선접수)
+    static final String MOC_SELL_LEG = "INFINITE_MOC_SELL";
+    static final String LOC_SELL_LEG = "INFINITE_LOC_SELL";
+    static final String LIMIT_SELL_LEG = "INFINITE_LIMIT_SELL";
+    // 보정 주문 leg 접두사 — 뒤에 01~03이 붙는다
+    private static final String CORRECTION_LEG = "INFINITE_CORRECTION";
     // 매수① 자리로 식별하는 leg(병합 포함)
     private static final Set<String> AVG_LEGS = Set.of(EARLY_AVG_LEG, EARLY_MERGED_LEG);
 
@@ -47,7 +55,7 @@ public class InfiniteStrategy {
     public List<PlannedOrder> buildCappedBuyOrders(InfinitePosition position, LocalDate tradeDate, List<PlannedOrder> buyOrders, BigDecimal cap) {
         BigDecimal unitAmount = position.unitAmount(); // 단위금액 (실값)
         List<PlannedOrder> baseOrders = buyOrders.stream().filter(order -> !isCorrectionLeg(order)).toList();
-        // base 주문 없이 correction leg만 남은 비정상 상태(부분 저장 실패 등) — 재산정 근거가 없어 보정 없이 원본 유지
+        // base 주문 없이 correction leg만 남은 상태(base 접수 뒤 재실행 등) — 재산정 근거가 없어 원본 유지, 가격 캡은 BuyOrderPriceCapper가 건다
         if (baseOrders.isEmpty()) return buyOrders;
 
         // 원래 BUY 주문의 가격 순서: buy①=averagePrice(또는 currentPrice), buy②=locBuyPrice(별지점 − 0.01)
@@ -138,7 +146,7 @@ public class InfiniteStrategy {
 
     // 저장된 주문(Order.orderLeg)도 같은 기준으로 판별 — 미리보기 필요 예수금의 보정 주문분 산출용
     public static boolean isCorrectionLeg(String orderLeg) {
-        return orderLeg != null && orderLeg.startsWith("INFINITE_CORRECTION_");
+        return orderLeg != null && orderLeg.startsWith(CORRECTION_LEG + "_");
     }
 
     private void addCorrectionOrder(LocalDate tradeDate, InfinitePosition position, List<PlannedOrder> newBuys,
@@ -153,7 +161,7 @@ public class InfiniteStrategy {
         if (adjustedOrderPrice.signum() <= 0) return;
 
         newBuys.add(PlannedOrder.of(tradeDate, position.ticker(), LOC, BUY, 1, adjustedOrderPrice,
-                PlannedOrder.leg("INFINITE_CORRECTION", correctionIndex)));
+                PlannedOrder.leg(CORRECTION_LEG, correctionIndex)));
     }
 
     // 첫 매수(보유 0): 1회분 전액을 별지점(전일종가 × (1+목표수익률)) − 0.01 단일 LOC로 — 체결 확률을 높이는 큰수 가격, 접수 전 cap이 현재가 × 1.05로 낮춘다
@@ -197,14 +205,14 @@ public class InfiniteStrategy {
                 // 최종회차 — 리버스 플래그가 꺼진 채 소진 구간에 들어온 날(보유 有 등록·리버스 종료 직후·장중 인출)
                 // 문헌 4.0은 쿼터손절(1/4) 대신 리버스모드로 넘어가므로 리버스 첫날 규칙(보유 ÷ 분할수/2, 마감 MOC)을 따른다
                 orders.add(PlannedOrder.of(tradeDate, position.ticker(), MOC, SELL, mocSellQuantity,
-                        BigDecimal.ZERO, "INFINITE_MOC_SELL"));
+                        BigDecimal.ZERO, MOC_SELL_LEG));
             }
         } else {
             // LOC 매수 — 별지점 − 0.01
             int buyQuantity = position.calcLateBuyQuantity();
             if (buyQuantity >= 1) {
                 orders.add(PlannedOrder.of(tradeDate, position.ticker(), LOC, BUY, buyQuantity,
-                        position.locBuyPrice(), "INFINITE_LATE_REF_BUY"));
+                        position.locBuyPrice(), LATE_REF_LEG));
             }
 
             orders = withCorrections(tradeDate, position, orders);
@@ -219,14 +227,14 @@ public class InfiniteStrategy {
         if (locSellQuantity >= 1) {
             BigDecimal locSellPrice = position.referencePrice();
             orders.add(PlannedOrder.of(tradeDate, position.ticker(), LOC, SELL, locSellQuantity,
-                    locSellPrice, "INFINITE_LOC_SELL"));
+                    locSellPrice, LOC_SELL_LEG));
         }
 
         // 지정가 매도 (목표가) — 개장 시 선접수
         int limitSellQuantity = position.calcLimitSellQuantity();
         if (limitSellQuantity >= 1) {
             orders.add(PlannedOrder.of(tradeDate, position.ticker(), LIMIT, SELL, limitSellQuantity,
-                    position.targetPrice(), AT_OPEN, "INFINITE_LIMIT_SELL"));
+                    position.targetPrice(), AT_OPEN, LIMIT_SELL_LEG));
         }
     }
 }

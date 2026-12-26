@@ -250,4 +250,13 @@ class TradingUserNotificationAdapterTest {
             verify(push, times(expected)).publishEvent(any(UserPushNotificationRequestedEvent.class));
         }
     }
+
+    @Test
+    void notifyError_긴_오류는_잘라_보내고_오류_로그_안내는_붙이지_않는다() {
+        adapter.notifyError(LINKED_PROFILE, new RuntimeException("y".repeat(10_000)));
+
+        // 사용자는 오류 로그를 볼 수 없다
+        verify(pushNotificationPublisher).publishEvent(new UserPushNotificationRequestedEvent(USER_ID, "매매 오류 발생",
+                "⚠️ 매매 오류 발생\n" + "y".repeat(500) + "…(9500자 생략)"));
+    }
 }

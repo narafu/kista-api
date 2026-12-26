@@ -162,9 +162,9 @@ class TradingService {
         return allowed;
     }
 
-    // 마감 리포트 대상 판정 — 롤오버 판정이 필요한 활성 전략이거나 당일 리포트할 주문이 있는 전략(접수 단계의 마무리와 리포트 단계가 같은 기준을 쓴다)
+    // 마감 리포트 대상 판정 — 리포트가 상태를 넘기는 활성 전략(VR·INFINITE)이거나 당일 리포트할 주문이 있는 전략(접수 단계의 마무리와 리포트 단계가 같은 기준을 쓴다)
     private boolean awaitsReport(BatchContext ctx, LocalDate today) {
-        return ctx.strategy().isActive() && ctx.strategy().type().capability().requiresRolloverCheck()
+        return CloseReportScope.reportsWithoutOrders(ctx.strategy())
                 || CloseReportScope.awaitsCloseReport(ctx.strategy(), orderPort.findByStrategyId(ctx.strategy().id(), today, today));
     }
 
@@ -180,8 +180,8 @@ class TradingService {
     Set<StrategyTicker> reportClose(List<BatchContext> contexts, LocalDate today, boolean notifyClose, boolean alertDeferred) throws InterruptedException {
         Set<StrategyTicker> deferred = new TreeSet<>();
         runState.track(() -> {
-            // 리포트 대상: 당일 주문이 있거나 롤오버 판정이 필요한 활성 전략(planAll과 같은 기준), 정지 전략은 주문이 있을 때만
-            // (롤오버 판정 제외 — 주문 없는 정지 VR에 0체결 스냅샷 방지). PRIVACY 기준 미수신·장중 신규 전략은 원래도 리포트하지 않는다
+            // 리포트 대상: 당일 주문이 있거나 리포트가 상태를 넘기는 활성 전략(planAll과 같은 기준), 정지 전략은 주문이 있을 때만
+            // (주문 없는 정지 전략에 0체결 스냅샷 방지). PRIVACY 기준 미수신·장중 신규 전략은 원래도 리포트하지 않는다
             List<BatchContext> targets = filterScheduledStart(contexts, today).stream()
                     .filter(ctx -> !batchRunPort.isReported(today, ctx.strategy().id()))
                     .filter(ctx -> awaitsReport(ctx, today))

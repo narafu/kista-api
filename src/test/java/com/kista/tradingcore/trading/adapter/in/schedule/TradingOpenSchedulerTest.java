@@ -69,6 +69,7 @@ class TradingOpenSchedulerTest {
 
     TradingOpenScheduler scheduler;
     MutableClock clock;
+    Boolean lockedJobResult; // 락 서비스에 돌려준 성공 여부 — 실행되지 않았으면 null
 
     // 개장 예약 발화 전후를 한 테스트 안에서 오가도록 시각을 바꿀 수 있는 시계
     static final class MutableClock extends Clock {
@@ -125,22 +126,19 @@ class TradingOpenSchedulerTest {
         lenient().when(calendar.findSession(any())).thenReturn(Optional.of(new MarketSessionTimes(OPEN_AT, CLOSE_AT)));
         lenient().doReturn(future).when(taskScheduler).schedule(any(Runnable.class), any(Instant.class));
 
-        lenient().doAnswer((Answer<Boolean>) invocation -> {
-            SchedulerLockService.LockedTask task = invocation.getArgument(2);
+        // 락을 얻은 것으로 보고 작업을 바로 실행 — 돌려준 성공 여부는 lockedJobResult에 남긴다(false면 락이 풀린다)
+        Answer<Boolean> runJob = invocation -> {
+            SchedulerLockService.LockedJob job = invocation.getArgument(2);
             try {
-                task.run();
+                lockedJobResult = job.run();
                 return true;
             } catch (InterruptedException e) {
                 Thread.currentThread().interrupt();
                 throw e;
             }
-        }).when(schedulerLockService).tryRun(any(), any(), any());
-        // 재개 경로(takeOver)도 같은 방식으로 task 즉시 실행
-        lenient().doAnswer((Answer<Boolean>) invocation -> {
-            SchedulerLockService.LockedTask task = invocation.getArgument(2);
-            task.run();
-            return true;
-        }).when(schedulerLockService).takeOver(any(), any(), any());
+        };
+        lenient().doAnswer(runJob).when(schedulerLockService).tryRunJob(any(), any(), any());
+        lenient().doAnswer(runJob).when(schedulerLockService).takeOverJob(any(), any(), any());
     }
 
     // 예약을 등록하고 개장 시각(at)에 발화시킨다
@@ -251,7 +249,7 @@ class TradingOpenSchedulerTest {
         registerAndFireAt(OPEN_AT);
 
         verify(closeScheduler).schedule(TRADE_DATE);
-        verify(schedulerLockService).tryRun(eq("trading-open"), eq(Duration.ofHours(2)), any());
+        verify(schedulerLockService).tryRunJob(eq("trading-open"), eq(Duration.ofHours(2)), any());
         verify(useCase).placeOpen(contexts, TRADE_DATE);
         verify(heartbeatPort).pingOpen();
     }
@@ -302,7 +300,7 @@ class TradingOpenSchedulerTest {
 
     @Test
     void callback_lockNotAcquired_notDone_alertsMissedButSchedulesClose() throws InterruptedException {
-        doReturn(false).when(schedulerLockService).tryRun(any(), any(), any());
+        doReturn(false).when(schedulerLockService).tryRunJob(any(), any(), any());
 
         registerAndFireAt(OPEN_AT);
 
@@ -319,7 +317,7 @@ class TradingOpenSchedulerTest {
         // 판정 때는 미완료였다가 락을 기다리는 사이 다른 실행이 DONE을 남긴 경우 — 빠진 게 아니라 알리지 않는다
         when(batchRunPort.findPhase(TradingBatchJob.OPEN, TRADE_DATE))
                 .thenReturn(Optional.empty(), Optional.empty(), Optional.of(TradingBatchPhase.DONE));
-        doReturn(false).when(schedulerLockService).tryRun(any(), any(), any());
+        doReturn(false).when(schedulerLockService).tryRunJob(any(), any(), any());
 
         registerAndFireAt(OPEN_AT);
 
@@ -336,9 +334,10 @@ class TradingOpenSchedulerTest {
 
         // notify 직접 호출 대신 FAILED 생명주기 이벤트 발행 — 이벤트는 예외 identity가 아닌 message만 담는다
         ArgumentCaptor<SchedulerLifecycleEvent> captor = ArgumentCaptor.forClass(SchedulerLifecycleEvent.class);
-        verify(events, times(2)).publishEvent(captor.capture());
-        assertThat(captor.getAllValues().get(1).phase()).isEqualTo(SchedulerLifecycleEvent.Phase.FAILED);
-        assertThat(captor.getAllValues().get(1).errorMessage()).isEqualTo("Toss API 오류");
+        verify(events).publishEvent(captor.capture());
+        assertThat(lockedJobResult).isFalse(); // 락을 2시간 쥐면 수동 재실행이 막힌다
+        assertThat(captor.getValue().phase()).isEqualTo(SchedulerLifecycleEvent.Phase.FAILED);
+        assertThat(captor.getValue().errorMessage()).isEqualTo("Toss API 오류");
         verify(heartbeatPort, never()).pingOpen(); // 실패한 배치는 완료 신호를 보내지 않는다 — dead-man's switch가 감지
     }
 
@@ -450,7 +449,7 @@ class TradingOpenSchedulerTest {
 
         scheduler.resume(TRADE_DATE);
 
-        verify(schedulerLockService).takeOver(eq("trading-open"), eq(Duration.ofHours(2)), any());
+        verify(schedulerLockService).takeOverJob(eq("trading-open"), eq(Duration.ofHours(2)), any());
         verify(useCase).placeOpen(List.of(), TRADE_DATE);
         verify(heartbeatPort).pingOpen();
     }
@@ -469,6 +468,24 @@ class TradingOpenSchedulerTest {
     }
 
     // 22:35 하트비트 슬롯 — clock은 KST 2026-10-05(월), 다음 거래일은 10-06
+
+    @Test
+    void runNow_실패하면_락에_실패를_전달한다() throws InterruptedException {
+        when(contextFactory.buildAll(any())).thenThrow(new IllegalStateException("DB 오류"));
+
+        scheduler.runNow();
+
+        assertThat(lockedJobResult).isFalse();
+    }
+
+    @Test
+    void resume_실패하면_락에_실패를_전달한다() throws InterruptedException {
+        when(contextFactory.buildAll(any())).thenThrow(new IllegalStateException("DB 오류"));
+
+        scheduler.resume(TRADE_DATE);
+
+        assertThat(lockedJobResult).isFalse();
+    }
 
     @Test
     void heartbeatSlot_holidayWithoutSession_pingsOpen() {

@@ -75,14 +75,14 @@ public class VrStrategy {
     // 예수금(pool)을 그대로 상한으로 대신 쓴다. holdings 여부와 무관 — poolLimit은 사이클 개장 시점에
     // 고정되는 값이라 이후 holdings 변화와 독립적이다. bootstrap(remainingBudget)·사다리(buildBuyLadder)
     // 양쪽이 이 값을 공유해야 두 경로의 "이번 사이클에 쓸 수 있는 예산" 판단이 어긋나지 않는다.
-    private BigDecimal governanceLimit(VrPosition position) {
+    private static BigDecimal governanceLimit(VrPosition position) {
         return position.poolLimit().signum() > 0
                 ? position.poolLimit().subtract(position.poolUsed())
                 : position.pool();
     }
 
     // 이번에 매수에 쓸 수 있는 잔여 예산 — 어느 쪽이든 DB상 예수금(pool)은 넘지 않는다.
-    private BigDecimal remainingBudget(VrPosition position) {
+    static BigDecimal remainingBudget(VrPosition position) {
         return governanceLimit(position).min(position.pool());
     }
 

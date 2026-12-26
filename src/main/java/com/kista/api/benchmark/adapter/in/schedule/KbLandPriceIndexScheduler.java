@@ -1,7 +1,6 @@
 package com.kista.api.benchmark.adapter.in.schedule;
 
-import com.kista.shared.platform.scheduling.SchedulerJobRunner;
-import com.kista.shared.platform.scheduling.SchedulerLockService;
+import com.kista.shared.platform.scheduling.LockedJobRunner;
 import com.kista.shared.platform.time.TimeZones;
 import com.kista.api.benchmark.application.service.HousingBenchmarkService;
 import lombok.RequiredArgsConstructor;
@@ -23,24 +22,19 @@ public class KbLandPriceIndexScheduler {
 
     private static final String LOCK_NAME = "kbland-price-index";
     private static final String LABEL = "KB Land 주간 아파트 매매가격지수 수집 스케쥴러";
+    private static final Duration LOCK_TTL = Duration.ofMinutes(30);
     private static final int YEARS = 20;
 
     private final HousingBenchmarkService housingBenchmarkService;
-    private final SchedulerJobRunner jobRunner;
-    private final SchedulerLockService schedulerLockService;
+    private final LockedJobRunner lockedJobRunner;
 
     @Scheduled(cron = "0 10 8 * * SAT", zone = TimeZones.KST_ID) // 매주 토요일 08:10 KST
     public void run() throws InterruptedException {
-        trigger(LABEL);
+        lockedJobRunner.run(LOCK_NAME, LOCK_TTL, LABEL, () -> housingBenchmarkService.fetchWeeklyIndex(YEARS));
     }
 
     // 수동 트리거 — 크론 대기 없이 즉시 실행. run()과 락 이름을 공유해 크론과 동시 실행되지 않음
     public void runNow() throws InterruptedException {
-        trigger(LABEL + " 수동");
-    }
-
-    private void trigger(String label) throws InterruptedException {
-        schedulerLockService.tryRun(LOCK_NAME, Duration.ofMinutes(30),
-                () -> jobRunner.run(label, () -> housingBenchmarkService.fetchWeeklyIndex(YEARS)));
+        lockedJobRunner.runManually(LOCK_NAME, LOCK_TTL, LABEL, () -> housingBenchmarkService.fetchWeeklyIndex(YEARS));
     }
 }

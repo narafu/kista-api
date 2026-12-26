@@ -38,15 +38,15 @@ public enum StrategyType {
         };
     }
 
-    // 사이클 동작 플래그 — 인자 순서: 전일종가 조회, 청산 시 사이클 종료, 리버스모드 기록, 롤오버 판정, 개별 캡, 계획가 고정, 회차 기록
+    // 사이클 동작 플래그 — 인자 순서: 전일종가 조회, 청산 시 사이클 종료, 리버스모드 기록, 롤오버 판정, 개별 캡, 계획가 고정, 매수 사다리, 회차 기록
     private static final StrategyCapability.CycleFlags INFINITE_FLAGS =
-            new StrategyCapability.CycleFlags(true, true, true, false, false, false, false);
+            new StrategyCapability.CycleFlags(true, true, true, false, false, false, false, false);
     private static final StrategyCapability.CycleFlags PRIVACY_FLAGS =
-            new StrategyCapability.CycleFlags(true, true, false, false, true, false, false);
+            new StrategyCapability.CycleFlags(true, true, false, false, true, false, false, false);
     private static final StrategyCapability.CycleFlags VR_FLAGS = // 전량 청산 후에도 사이클 유지, 롤오버가 사이클을 바꾼다
-            new StrategyCapability.CycleFlags(true, false, false, true, false, false, false);
+            new StrategyCapability.CycleFlags(true, false, false, true, false, false, true, false);
     private static final StrategyCapability.CycleFlags DCA_FLAGS = // 영구 사이클, 계획 시점 캡가 고정, 규칙 회차 기록
-            new StrategyCapability.CycleFlags(false, false, false, false, false, true, true);
+            new StrategyCapability.CycleFlags(false, false, false, false, false, true, false, true);
 
     // INFINITE: MAGX/USD/TQQQ/SOXL, PRIVACY: SOXL 단일, VR: TQQQ 단일 — capability()에 위임
     public Set<StrategyTicker> availableTickers() {
