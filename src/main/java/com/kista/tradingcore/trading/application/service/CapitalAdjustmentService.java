@@ -9,6 +9,7 @@ import com.kista.tradingcore.trading.domain.model.DepositAmounts;
 import com.kista.tradingcore.trading.domain.model.FieldRejectedException;
 import com.kista.tradingcore.trading.domain.model.InjectCapitalCommand;
 import com.kista.tradingcore.trading.domain.model.Strategy;
+import com.kista.tradingcore.trading.domain.model.TradingAccount;
 import com.kista.tradingcore.trading.domain.model.WithdrawCapitalCommand;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -31,6 +32,7 @@ public class CapitalAdjustmentService {
     private final CapitalLedgerService capitalLedger; // 추가·인출 DB 변경 본문(@Transactional)
     private final BrokerPricePort brokerPricePort;    // 주식 추가 현재가(VR V 증분·단가 미입력 대입)
     private final AccountBudgetLock budgetLock;       // 인출과 배치의 원장 판정~주문 저장 직렬화
+    private final FullWithdrawalCycleRestarter cycleRestarter; // 무한매수 전량 인출로 끝난 사이클의 다음 사이클(인출 커밋 뒤)
 
     // 투자금 추가 — 매수단가는 INFINITE·DCA 필수(capability.requiresCapitalSharePrice), VR·PRIVACY는 비우면 현재가
     @Transactional(propagation = Propagation.NOT_SUPPORTED) // 현재가 HTTP 포함 — 트랜잭션 밖
@@ -53,6 +55,7 @@ public class CapitalAdjustmentService {
     }
 
     // 투자금 인출 — 전 전략 예수금·주식 인출, 장부 예수금·보유·startAmount만 차감(브로커 호출 없음)
+    // 무한매수 보유를 모두 인출하면 원장 트랜잭션이 사이클을 끝내고, 커밋 뒤 같은 계좌 락 안에서 새 사이클을 연다(배치가 끝난 사이클을 좀비로 보기 전에)
     @Transactional(propagation = Propagation.NOT_SUPPORTED) // 전일종가 HTTP 포함 — 트랜잭션 밖
     public void withdraw(UUID strategyId, UUID requesterId, WithdrawCapitalCommand cmd) {
         OwnedStrategy owned = OwnedStrategy.load(strategyStore, accountPort, strategyId, requesterId);
@@ -61,7 +64,8 @@ public class CapitalAdjustmentService {
         BigDecimal minSeed = minSeedGuard.minSeed(owned.strategy()); // INFINITE 외·조회 실패는 null(검사 건너뜀)
         // 배치가 원장 잔여를 읽고 주문을 저장하는 사이에 인출이 끼면 둘 다 통과해 원장이 음수가 된다 — 같은 계좌 락으로 한쪽씩 처리한다
         budgetLock.callForRequest(owned.account().id(), () -> {
-            capitalLedger.withdraw(strategyId, requesterId, cmd, minSeed);
+            capitalLedger.withdraw(strategyId, requesterId, cmd, minSeed)
+                    .ifPresent(endedCycle -> cycleRestarter.restart(TradingAccount.from(owned.account()), endedCycle));
             return null;
         });
     }

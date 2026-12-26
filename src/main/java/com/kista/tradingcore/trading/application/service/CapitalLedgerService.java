@@ -38,11 +38,13 @@ import java.time.LocalDate;
 import java.time.ZonedDateTime;
 import java.util.List;
 import java.util.NoSuchElementException;
+import java.util.Optional;
 import java.util.UUID;
 
 // 진행 중 사이클 투자금 추가·인출(전 전략, 예수금·주식) — 같은 사이클 잠금 로직을 공유한다. 인출은 장부만 차감하고 반영은 다음 주문 계산부터다(INFINITE unitAmount·PRIVACY multiple 감소, 넘친 보유분은 adjustBuyQuantities가 매수를 줄여 흡수하며 강제 매도는 없음).
 // 사이클은 유지하고 최신 포지션 행을 in-place 갱신(append하면 리버스 판정·별점가·이력이 왜곡), startAmount에 원가 기준 원금 변화(예수금 + 주식 단가/평단 × 수량)를 더하거나 뺀다 (브로커 호출·주문 취소 없음)
 // VR도 새 사이클을 열지 않는다 — 사이클 VR 상세의 V만 같은 트랜잭션에서 고친다(주식 추가 V += N×현재가, 주식 인출 V × 남은/기존 수량, 현금만이면 V 그대로)
+// 예외: 무한매수 보유를 모두 인출하면(보유 > 0 → 0) 같은 트랜잭션에서 사이클을 끝낸다(종료 원장 = 인출 뒤 예수금). 새 사이클은 커밋 뒤 CapitalAdjustmentService가 연다(decisions.md)
 @Slf4j
 @Service
 @RequiredArgsConstructor
@@ -54,6 +56,7 @@ public class CapitalLedgerService {
     private static final String CYCLE_CHANGED = "진행 중인 사이클이 방금 바뀌어 처리하지 못했습니다. 다시 시도하면 됩니다.";
     private static final String REPORT_WINDOW = "마감 리포트가 끝나기 전에는 투자금을 추가할 수 없습니다.";
     private static final String REPORT_WINDOW_WITHDRAW = "마감 리포트가 끝나기 전에는 투자금을 인출할 수 없습니다.";
+    private static final String PENDING_ORDERS_FULL_WITHDRAW = "체결 전 주문이 있어 보유 주식을 모두 인출할 수 없습니다. 주문이 끝난 뒤 다시 시도하세요.";
 
     // 잠금 후 재조회한 진행 중 사이클과 그 최신 포지션
     private record LockedCycle(StrategyCycle cycle, CyclePosition latest) {}
@@ -120,7 +123,8 @@ public class CapitalLedgerService {
 
     // 인출 DB 변경 본문 — CapitalAdjustmentService(트랜잭션 밖)가 전일종가 HTTP 뒤에 호출한다. 메서드는 public이어야 클래스 레벨 @Transactional 프록시가 적용된다
     // 예수금·주식 중 하나 이상. 주식 인출 원금은 평단 기준(원금 = 예수금 + 평단 × 수량만큼 감소), 실현손익은 생기지 않는다
-    public void withdraw(UUID strategyId, UUID requesterId, WithdrawCapitalCommand cmd, BigDecimal minSeed) {
+    // 반환: 무한매수 보유를 모두 인출해 이 트랜잭션에서 끝낸 사이클(종료 기록·줄어든 시작 금액 반영), 그 밖에는 empty
+    public Optional<StrategyCycle> withdraw(UUID strategyId, UUID requesterId, WithdrawCapitalCommand cmd, BigDecimal minSeed) {
         OwnedStrategy owned = OwnedStrategy.load(strategyStore, accountPort, strategyId, requesterId);
         Strategy strategy = owned.strategy();
         requireValidWithdrawal(cmd, owned.currency());
@@ -137,11 +141,18 @@ public class CapitalLedgerService {
             requireCashAvailable(owned, cycle, latest, dates, amount);
         }
         BigDecimal sharesBd = BigDecimal.valueOf(shares);
+        List<Order> committedOrders = shares > 0
+                ? dates.stream().flatMap(date -> orderStore.findPlannedOrPlacedByCycleAndDate(cycle.id(), date).stream()).toList()
+                : List.of();
         if (shares > 0) {
-            List<Order> committedOrders = dates.stream()
-                    .flatMap(date -> orderStore.findPlannedOrPlacedByCycleAndDate(cycle.id(), date).stream())
-                    .toList();
             requireSharesAvailable(strategy, cycle, old, dates, committedOrders, shares);
+        }
+        // 무한매수 보유를 모두 인출하면 사이클이 끝난다 — 끝난 사이클에 체결이 들어오면 리포트가 새 사이클만 보므로 장부에서 빠진다.
+        // 체결 전 주문과 리포트 전에 취소된 매수의 체결분(모름 포함)이 있으면 막는다(매도 보류 체결분은 위 인출 가능 수량에서 이미 막힌다)
+        boolean closesCycle = strategy.isInfinite() && old.hasHoldings()
+                && old.holdings().compareTo(sharesBd) == 0;
+        if (closesCycle) {
+            requireNoPendingFills(cycle, dates, committedOrders);
         }
 
         // 주식 인출 원금 = 평단 × 수량(원가) — 평단 기록이 없으면 원가 0으로 본다
@@ -176,10 +187,26 @@ public class CapitalLedgerService {
         // 이력 기록 — 인출은 예수금·보유·원금 모두 음수(원금은 평단 원가 기준)
         strategyCycleStore.saveCapitalEvent(new CycleCapitalEvent(null, cycle.id(), latest.id(), CycleCapitalEvent.Kind.WITHDRAW,
                 amount.negate(), sharesBd.negate(), principalOut.negate(), Instant.now(clock)));
+        // 무한매수 전량 인출 — 사이클 종료(종료 원장 = 인출 뒤 예수금, 종료일 = 오늘 KST). 마감 리포트 청산(CyclePositionPersistor)과 같은 기록이고,
+        // 다음 사이클 시드(nextSeed)는 위 최소 시드 검사와 같은 값이다. 인출과 함께 롤백되도록 같은 트랜잭션에 둔다
+        if (closesCycle) {
+            strategyCycleStore.markEnded(cycle.id(), newBalance.deposit(), dates.getFirst());
+        }
 
         eventPublisher.publishEvent(new StrategyCapitalChangedEvent(requesterId));
-        log.info("[strategyId={}] 투자금 인출: amount={}, shares={}, holdings={}, deposit={}, startAmount={}",
-                strategyId, amount, shares, newBalance.holdings(), newBalance.deposit(), newStartAmount);
+        log.info("[strategyId={}] 투자금 인출: amount={}, shares={}, holdings={}, deposit={}, startAmount={}, cycleEnded={}",
+                strategyId, amount, shares, newBalance.holdings(), newBalance.deposit(), newStartAmount, closesCycle);
+        return closesCycle ? Optional.of(strategyCycleStore.requireLatestByStrategyId(strategyId)) : Optional.empty();
+    }
+
+    // 무한매수 전량 인출 전 — 오늘·다음 거래일의 체결 전 주문, 리포트 전 취소 매수의 체결분(체결량 모름 포함)이 없어야 한다
+    private void requireNoPendingFills(StrategyCycle cycle, List<LocalDate> dates, List<Order> committedOrders) {
+        boolean pendingCancelledBuyFill = dates.stream()
+                .flatMap(date -> ledgerBudget.unreportedCancelledBuys(cycle, date).stream())
+                .anyMatch(o -> o.filledQuantity() == null || o.filledQuantity().signum() > 0);
+        if (!committedOrders.isEmpty() || pendingCancelledBuyFill) {
+            throw new FieldRejectedException("shares", PENDING_ORDERS_FULL_WITHDRAW);
+        }
     }
 
     // 추가 전 원금 기준 — 인출로 시작 금액이 0이 된 사이클(원금을 다 뺀 뒤)은 남은 장부가(예수금 + 평단 × 보유)를 원금으로 다시 잡는다.

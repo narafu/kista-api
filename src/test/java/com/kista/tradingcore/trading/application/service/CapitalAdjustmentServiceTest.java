@@ -44,6 +44,7 @@ class CapitalAdjustmentServiceTest {
     @Mock InfiniteMinSeedGuard minSeedGuard;
     @Mock CapitalLedgerService capitalLedger;
     @Mock BrokerPricePort brokerPricePort;
+    @Mock FullWithdrawalCycleRestarter cycleRestarter;
 
     final AccountBudgetLock budgetLock = new AccountBudgetLock();
     CapitalAdjustmentService service;
@@ -55,7 +56,7 @@ class CapitalAdjustmentServiceTest {
 
     @BeforeEach
     void setUp() {
-        service = new CapitalAdjustmentService(strategyStore, accountPort, minSeedGuard, capitalLedger, brokerPricePort, budgetLock);
+        service = new CapitalAdjustmentService(strategyStore, accountPort, minSeedGuard, capitalLedger, brokerPricePort, budgetLock, cycleRestarter);
     }
 
     private StrategyTicker stub(StrategyType type) {

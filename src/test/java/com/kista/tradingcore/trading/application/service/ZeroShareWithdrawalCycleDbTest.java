@@ -23,6 +23,9 @@ import com.kista.tradingcore.trading.domain.model.CyclePositionInfiniteDetail;
 import com.kista.tradingcore.trading.domain.model.Strategy;
 import com.kista.tradingcore.trading.domain.model.StrategyCycle;
 import com.kista.tradingcore.trading.domain.model.WithdrawCapitalCommand;
+import com.kista.tradingcore.trading.application.event.CycleCompletedEvent;
+import com.kista.tradingcore.trading.application.event.NewCycleStartedEvent;
+import com.kista.tradingcore.trading.application.port.output.TradingUserProfilePort;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.parallel.Execution;
@@ -55,11 +58,13 @@ import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
-// 무한매수·PRIVACY 전량 주식 인출(0주) 뒤 마감 리포트가 사이클을 닫지 않고 이어가는지 실 DB로 검증.
-// 인출은 최신 포지션 행을 제자리 갱신하므로 다음 리포트의 "직전 보유" 판정(CyclePositionPersistor)이 0주를 본다 → 청산으로 오인하지 않아야 한다.
-// 이어간 뒤 다시 사서 실제로 전량 매도하면 그때는 사이클이 정상적으로 닫히는지도 함께 본다.
+// 전량 주식 인출(0주) 뒤 사이클 처리를 실 DB로 검증.
+// 무한매수는 인출 트랜잭션이 사이클을 끝내고 커밋 뒤 재시작 정책으로 새 사이클을 연다 — 다음 마감 리포트는 새 사이클의 0회차로 돈다(2026-12-26 결정).
+// PRIVACY는 사이클을 유지한다 — 인출은 최신 포지션 행을 제자리 갱신하므로 다음 리포트의 "직전 보유" 판정(CyclePositionPersistor)이 0주를 본다 → 청산으로 오인하지 않아야 하고,
+// 이어간 뒤 다시 사서 실제로 전량 매도하면 그때는 사이클이 정상적으로 닫힌다.
 @Execution(ExecutionMode.SAME_THREAD)
 @Import(ZeroShareWithdrawalCycleDbTest.AdaptersConfig.class)
 @Transactional(propagation = Propagation.NOT_SUPPORTED)
@@ -99,16 +104,16 @@ class ZeroShareWithdrawalCycleDbTest extends DataJpaTestBase {
     }
 
     @ParameterizedTest
-    @EnumSource(value = StrategyType.class, names = {"INFINITE", "PRIVACY"})
-    @DisplayName("전량 주식 인출 → 다음 마감 리포트는 사이클을 닫지 않고, 다시 산 뒤 전량 매도하면 그때 닫는다")
+    @EnumSource(value = StrategyType.class, names = {"PRIVACY"})
+    @DisplayName("PRIVACY 전량 주식 인출 → 다음 마감 리포트는 사이클을 닫지 않고, 다시 산 뒤 전량 매도하면 그때 닫는다")
     void zeroShareWithdrawal_keepsCycleOpen_untilRealLiquidation(StrategyType type) {
         seed(type);
         CycleRotationService rotation = mock(CycleRotationService.class);
         CyclePositionPersistor persistor = persistor(rotation);
 
-        // 1) 보유 10주 전량 인출 — 실제 인출 서비스 경로(사이클 잠금·약정 검사·제자리 갱신·리버스 해제)
+        // 1) 보유 10주 전량 인출 — 실제 인출 서비스 경로(사이클 잠금·약정 검사·제자리 갱신)
         new TransactionTemplate(txManager).executeWithoutResult(s ->
-                ledgerService().withdraw(strategyId, userId, new WithdrawCapitalCommand(null, 10), null));
+                assertThat(ledgerService().withdraw(strategyId, userId, new WithdrawCapitalCommand(null, 10), null)).isEmpty());
 
         CyclePosition afterWithdraw = cyclePositionStore.findLatestOne(cycleId).orElseThrow();
         assertThat(afterWithdraw.id()).isEqualTo(firstPositionId); // append가 아니라 제자리 갱신
@@ -144,14 +149,95 @@ class ZeroShareWithdrawalCycleDbTest extends DataJpaTestBase {
         verify(rotation, times(1)).rotate(any(), any(), any(), any(), any(), any());
     }
 
+    @org.junit.jupiter.api.Test
+    @DisplayName("무한매수 전량 주식 인출 → 그 자리에서 사이클 종료(종료 원장 = 남은 예수금), 새 사이클 시드 = 재투자 비율 반영, 다음 마감 리포트는 새 사이클 0회차")
+    void zeroShareWithdrawal_infinite_endsCycleAndNextReportRunsNewCycle() {
+        // 시작 금액 1,000, 예수금 5,000, 10주(평단 45) — 수익 난 사이클, 재투자 50%
+        seed(StrategyType.INFINITE, new BigDecimal("5000.00"), true, 50);
+        List<Object> events = new java.util.ArrayList<>();
+        ApplicationEventPublisher publisher = events::add;
+        CycleRotationService rotation = new CycleRotationService(strategyStore, cyclePositionStore,
+                new CycleSnapshotCreator(strategyCycleStore, cyclePositionStore, strategyStore, mock(VrStrategyDetailService.class),
+                        FixedClockTestConfig.FIXED),
+                publisher, strategies());
+        TradingUserProfilePort profiles = mock(TradingUserProfilePort.class);
+        when(profiles.findByUserId(userId)).thenReturn(java.util.Optional.of(TradingFixtures.tradingUserProfile(userId)));
+        ApplicationEventPublisher restartPublisher = mock(ApplicationEventPublisher.class); // 실패 시 관리자 알림
+        FullWithdrawalCycleRestarter restarter = new FullWithdrawalCycleRestarter(strategyStore, cyclePositionStore, profiles,
+                rotation, restartPublisher);
+
+        // 1) 전량 인출 — CapitalAdjustmentService와 같은 순서: 원장 트랜잭션 커밋 뒤 새 사이클
+        StrategyCycle ended = new TransactionTemplate(txManager).execute(s ->
+                ledgerService().withdraw(strategyId, userId, new WithdrawCapitalCommand(null, 10), null)).orElseThrow();
+        assertThat(ended.id()).isEqualTo(cycleId);
+        assertThat(cycleEnded()).isTrue();
+        assertThat(cycleRow("end_amount", BigDecimal.class)).isEqualByComparingTo("5000.00");
+        assertThat(cycleRow("end_date", LocalDate.class)).isEqualTo(DAY1); // 오늘 KST
+        assertThat(cycleRow("start_amount", BigDecimal.class)).isEqualByComparingTo("550.00"); // 1000 − 평단 45 × 10
+        restarter.restart(TradingFixtures.tradingAccount(accountId, userId), ended);
+        verifyNoInteractions(restartPublisher);
+
+        StrategyCycle next = strategyCycleStore.requireLatestByStrategyId(strategyId);
+        assertThat(next.id()).isNotEqualTo(cycleId);
+        assertThat(next.isEnded()).isFalse();
+        // 다음 시드 = 시작 금액 550 + 수익(5,000 − 550) × 50% = 2,775 (마감 리포트 청산과 같은 nextSeed)
+        assertThat(next.startAmount()).isEqualByComparingTo("2775.00");
+        CyclePosition start = cyclePositionStore.findLatestOne(next.id()).orElseThrow();
+        assertThat(start.holdings()).isEqualByComparingTo("0");
+        assertThat(start.deposit()).isEqualByComparingTo("2775.00");
+        // 완료·새 사이클 알림은 한 번씩, 이 순서로
+        assertThat(events).filteredOn(e -> e instanceof CycleCompletedEvent || e instanceof NewCycleStartedEvent)
+                .extracting(Object::getClass).containsExactly(CycleCompletedEvent.class, NewCycleStartedEvent.class);
+
+        // 2) 그날 마감 리포트 — 새 사이클의 시작 스냅샷(0주) 위라 청산으로 보지 않고 0회차로 이어간다
+        CycleRotationService guard = mock(CycleRotationService.class);
+        persistor(guard).saveCyclePosition(DAY1, new AccountBalance(0, null, new BigDecimal("2775.00")), ctx(StrategyType.INFINITE),
+                PRICE, null);
+        verify(guard, never()).rotate(any(), any(), any(), any(), any(), any());
+        assertThat(strategyCycleStore.requireLatestByStrategyId(strategyId).id()).isEqualTo(next.id());
+        assertThat(jdbcTemplate.queryForObject("SELECT count(*) FROM trading.cycle_position WHERE strategy_cycle_id = ?",
+                Integer.class, next.id())).isEqualTo(2);
+        assertThat(positionCount()).isEqualTo(1); // 끝난 사이클에는 더 쌓이지 않는다
+
+        // 3) 다음 날 0회차 매수 체결 — 새 사이클 진행 중, 끝난 사이클은 그대로
+        jdbcTemplate.update("UPDATE trading.cycle_position SET created_at = created_at - interval '1 day' WHERE strategy_cycle_id = ?", next.id());
+        persistor(guard).saveCyclePosition(DAY1.plusDays(1), new AccountBalance(3, new BigDecimal("45.00"), new BigDecimal("2640.00")),
+                ctx(StrategyType.INFINITE), PRICE, null);
+        assertThat(strategyCycleStore.requireLatestByStrategyId(strategyId).isEnded()).isFalse();
+        assertThat(cycleRow("end_amount", BigDecimal.class)).isEqualByComparingTo("5000.00");
+        assertThat(events).filteredOn(e -> e instanceof CycleCompletedEvent || e instanceof NewCycleStartedEvent).hasSize(2);
+    }
+
+    @org.junit.jupiter.api.Test
+    @DisplayName("정지한 무한매수 전략 전량 주식 인출 → 사이클 종료만 남기고 새 사이클·알림은 없다(재개 때 연다)")
+    void zeroShareWithdrawal_infinite_paused_endsOnly() {
+        seed(StrategyType.INFINITE, new BigDecimal("5000.00"), true, 50);
+        jdbcTemplate.update("UPDATE trading.strategy SET status = 'PAUSED' WHERE id = ?", strategyId);
+        CycleRotationService rotation = mock(CycleRotationService.class);
+        FullWithdrawalCycleRestarter restarter = new FullWithdrawalCycleRestarter(strategyStore, cyclePositionStore,
+                mock(TradingUserProfilePort.class), rotation, mock(ApplicationEventPublisher.class));
+
+        StrategyCycle ended = new TransactionTemplate(txManager).execute(s ->
+                ledgerService().withdraw(strategyId, userId, new WithdrawCapitalCommand(null, 10), null)).orElseThrow();
+        restarter.restart(TradingFixtures.tradingAccount(accountId, userId), ended);
+
+        assertThat(cycleEnded()).isTrue();
+        assertThat(strategyCycleStore.requireLatestByStrategyId(strategyId).id()).isEqualTo(cycleId); // 재개(reopenCycleIfEnded)가 이 종료 원장으로 연다
+        verifyNoInteractions(rotation);
+    }
+
     // 계좌·전략·버전·사이클 + 보유 10주(평단 45) 시작 포지션. 무한매수는 리버스모드 진행 중으로 둔다
     private void seed(StrategyType type) {
+        seed(type, new BigDecimal("500.00"), false, 100);
+    }
+
+    private void seed(StrategyType type, BigDecimal deposit, boolean autoStart, int reinvestPercent) {
         jdbcTemplate.update(
                 "INSERT INTO trading.accounts (id, user_id, nickname, broker, account_no, broker_account_code, app_key, secret_key, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, now(), now())",
                 accountId, userId, "테스트계좌", "TOSS", "74420614", "01", "key", "secret");
         jdbcTemplate.update(
-                "INSERT INTO trading.strategy (id, account_id, type, ticker, status, cycle_auto_start, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, now(), now())",
-                strategyId, accountId, type.name(), "SOXL", "ACTIVE", false);
+                "INSERT INTO trading.strategy (id, account_id, type, ticker, status, cycle_auto_start, cycle_reinvest_percent, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, now(), now())",
+                strategyId, accountId, type.name(), "SOXL", "ACTIVE", autoStart, reinvestPercent);
         jdbcTemplate.update("INSERT INTO trading.strategy_version (id, strategy_id, version_no, created_at) VALUES (?, ?, ?, now())",
                 versionId, strategyId, 1);
         jdbcTemplate.update(
@@ -159,7 +245,7 @@ class ZeroShareWithdrawalCycleDbTest extends DataJpaTestBase {
                 cycleId, strategyId, versionId, new BigDecimal("1000.00"), DAY1.minusDays(10));
         jdbcTemplate.update(
                 "INSERT INTO trading.cycle_position (id, strategy_cycle_id, deposit, closing_price, avg_price, holdings, created_at) VALUES (?, ?, ?, ?, ?, ?, now() - interval '5 days')",
-                firstPositionId, cycleId, new BigDecimal("500.00"), PRICE, new BigDecimal("45.00"), new BigDecimal("10"));
+                firstPositionId, cycleId, deposit, PRICE, new BigDecimal("45.00"), new BigDecimal("10"));
         if (type == StrategyType.INFINITE) {
             cyclePositionStore.saveInfiniteDetail(new CyclePositionInfiniteDetail(firstPositionId, true));
         }
@@ -223,19 +309,19 @@ class ZeroShareWithdrawalCycleDbTest extends DataJpaTestBase {
     // ---- 03 T8: 무한매수 0주 인출의 리버스모드 해제 쓰기가 포지션 잔고 갱신 앞으로 옮겨졌다(같은 트랜잭션) — 최종 저장값과 실패 시 롤백을 고정한다
 
     @org.junit.jupiter.api.Test
-    @DisplayName("무한매수 리버스모드 중 전량 주식 인출 — 최종 저장값(포지션·리버스모드·시작 금액)이 저장 순서 변경 전과 같다")
+    @DisplayName("무한매수 리버스모드 중 전량 주식 인출 — 최종 저장값(포지션·리버스모드·시작 금액, 사이클 종료)")
     void zeroShareWithdrawal_infinite_storedRowsSameAsBeforeReorder() {
         seed(StrategyType.INFINITE);
 
         new TransactionTemplate(txManager).executeWithoutResult(s ->
                 ledgerService().withdraw(strategyId, userId, new WithdrawCapitalCommand(null, 10), null));
 
-        // 기대값은 deploy/1230-am(저장 순서 변경 전)에서 같은 시드·같은 인출로 뽑은 덤프
+        // 기대값은 deploy/1230-am(저장 순서 변경 전)에서 같은 시드·같은 인출로 뽑은 덤프 + 2026-12-26 사이클 종료(end_amount = 남은 예수금, end_date = 오늘 KST)
         assertThat(dumpStoredRows()).isEqualTo(EXPECTED_AFTER_ZERO_SHARE_WITHDRAWAL);
     }
 
     @org.junit.jupiter.api.Test
-    @DisplayName("무한매수 전량 주식 인출 중 뒤 단계가 실패하면 리버스모드 해제·잔고·시작 금액이 모두 롤백된다")
+    @DisplayName("무한매수 전량 주식 인출 중 뒤 단계가 실패하면 리버스모드 해제·잔고·시작 금액·사이클 종료가 모두 롤백된다")
     void zeroShareWithdrawal_infinite_rollsBackReverseModeRelease_whenLaterStepFails() {
         seed(StrategyType.INFINITE);
         String before = dumpStoredRows();
@@ -247,12 +333,34 @@ class ZeroShareWithdrawalCycleDbTest extends DataJpaTestBase {
                 .isInstanceOf(IllegalStateException.class);
 
         assertThat(dumpStoredRows()).isEqualTo(before);
+        assertThat(cycleEnded()).isFalse();
         assertThat(latestReverseMode()).isTrue();
         assertThat(cyclePositionStore.findLatestOne(cycleId).orElseThrow().holdings()).isEqualByComparingTo("10");
     }
 
+    @org.junit.jupiter.api.Test
+    @DisplayName("무한매수 전량 주식 인출 — 사이클 종료 뒤 단계가 실패해도 종료·잔고·시작 금액·이력이 함께 롤백된다")
+    void zeroShareWithdrawal_infinite_rollsBackCycleEnd_whenStepAfterEndFails() {
+        seed(StrategyType.INFINITE);
+        String before = dumpStoredRows();
+        StrategyCycleStore failingStore = spy(AopTestUtils.<StrategyCycleStore>getTargetObject(strategyCycleStore));
+        // 잠금 전·후 재조회 두 번은 그대로, 종료 뒤 마지막 재조회에서 실패
+        org.mockito.Mockito.doCallRealMethod().doCallRealMethod().doThrow(new IllegalStateException("재조회 실패"))
+                .when(failingStore).requireLatestByStrategyId(strategyId);
+
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> new TransactionTemplate(txManager).executeWithoutResult(s ->
+                        ledgerService(failingStore).withdraw(strategyId, userId, new WithdrawCapitalCommand(null, 10), null)))
+                .isInstanceOf(IllegalStateException.class).hasMessage("재조회 실패");
+
+        verify(failingStore).markEnded(any(), any(), any());
+        assertThat(dumpStoredRows()).isEqualTo(before);
+        assertThat(cycleEnded()).isFalse();
+        assertThat(jdbcTemplate.queryForObject("SELECT count(*) FROM trading.cycle_capital_event WHERE strategy_cycle_id = ?",
+                Integer.class, cycleId)).isZero();
+    }
+
     private static final String EXPECTED_AFTER_ZERO_SHARE_WITHDRAWAL = """
-            strategy_cycle {end_amount=null, end_date=null, open_amount=0.00, start_amount=550.00, start_date=2025-12-27}
+            strategy_cycle {end_amount=500.00, end_date=2026-01-06, open_amount=0.00, start_amount=550.00, start_date=2025-12-27}
             cycle_position {avg_price=null, closing_price=45.00, deposit=500.00, holdings=0E-8}
             cycle_position_infinite {is_reverse_mode=false}
             """;
