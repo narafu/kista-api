@@ -3,8 +3,8 @@
 ### Gradle 구조
 Gradle 프로젝트 하나(`kista-api`, bootJar 하나). 모든 소스가 `src/{main,test}` 아래 세 루트 패키지로 나뉜다 — `com.kista.api`(그 외), `com.kista.tradingcore`(매매 실행 — trading/matching/broker/account/privacy/calendar 등), `com.kista.shared`(kernel/contract/platform — outbound-zero 공용 어휘·wire 계약·인프라 leaf).
 - 앱 클래스는 `ApiApplication` 하나다(한 애플리케이션 컨텍스트, `kista.role`로 kista-web·kista-worker). web·엔진 모듈 패키지를 목록으로 스캔하고 shared 빈은 `PlatformAutoConfiguration`이 올린다. tradingcore → api 컴파일 의존은 금지다. 모듈 간 wire 타입은 `com.kista.shared.contract`가 선언한다
-- 묶음 방향은 `RootPackageBoundaryTest`가 강제한다(엔진 → web 금지, shared → web·엔진 금지, 모듈 밖 main 클래스는 `ApiApplication`만). 묶음은 모듈 목록 `EngineModules`·`ModuleGroups`(test)로 적는다 — 새 모듈은 여기와 `ApiApplication` 스캔 목록에 넣는다(05 R7). 모듈 경계는 Modulith·ArchUnit만 본다. 컨텍스트 로드는 `ApplicationContextLoadTest`
-Hexagonal Architecture(Port & Adapter) + Spring Modulith 애그리게이트 모듈. 레이어 방향은 `HexagonalArchitectureTest`, 모듈 경계는 `ModulithArchitectureTest`(`ApplicationModules.of(ApiApplication.class).verify()`)가 빌드에서 강제한다.
+- 묶음 방향은 `RootPackageBoundaryTest`가 강제한다(엔진 → web 금지, shared → web·엔진 금지, 모듈 밖 main 클래스는 `ApiApplication`만). 묶음은 모듈 목록 `EngineModules`·`ModuleGroups`(test)로 적는다 — 새 모듈은 여기와 `ApiApplication` 스캔 목록에 넣는다(05 R7). 컨텍스트 로드는 `ApplicationContextLoadTest`
+Hexagonal Architecture(Port & Adapter) + Spring Modulith 애그리게이트 모듈. 레이어 방향은 `HexagonalArchitectureTest`, 모듈 경계는 `ModulithArchitectureTest`가 빌드에서 강제한다.
 
 ### DB 스키마 5분리
 소유 서비스별 5개 — root: `public`·`finance`·`kista_ref`, trading-core: `trading`·`trading_ref`. 신규 테이블은 소유 서비스 기준으로 Entity에 `@Table(schema=...)`를 명시한다(public도 — search_path 첫 스키마가 root는 `finance`, trading은 `trading`이라 생략하면 validate 실패). 다른 서비스 소유 스키마 테이블은 FK 포함 참조 금지. 소유 표·search_path → `flyway.md`.
@@ -34,7 +34,7 @@ calendar        미국 시장 휴장일·세션·거래일 계산        api/eve
 privacy         FIDA 기준 매매표 SSOT                    api
 account         계좌 자격증명·브로커 연결                api/events
 ```
-shared 외 모듈은 전부 CLOSED. 모듈 문서 경로는 `modules/api/<ID>.md`·`modules/shared/<ID>.md`·`modules/tradingcore/<ID>.md`.
+shared 외 모듈은 전부 CLOSED.
 
 ### Spring Modulith 모듈 구성
 모듈 모델은 하나다(`ApplicationModules.of(ApiApplication.class)`, `@Modulithic(additionalPackages = {"com.kista.shared", "com.kista.tradingcore"})`). 감지 전략은 `explicitly-annotated`라 **새 모듈은 `package-info`의 `@ApplicationModule(id = ...)`를 반드시 지정**하고 ID는 전체에서 고유해야 한다.

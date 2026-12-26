@@ -1,9 +1,7 @@
 ## com.kista.tradingcore.trading
 
-- 매매·VR 공식·VR 로직을 건드리기 전 `docs/agents/modules/tradingcore/trading-formulas.md`를 Read한다(자동 로드 안 됨).
-- DCA 작업 시 `docs/agents/modules/tradingcore/dca.md`를 Read한다(자동 로드 안 됨).
+- 자동 로드되지 않으니 먼저 Read한다: 매매·VR 공식과 VR 로직은 `docs/agents/modules/tradingcore/trading-formulas.md`, DCA는 `docs/agents/modules/tradingcore/dca.md`.
 - 매매·스케쥴러·주문 흐름은 `docs/agents/workflow.md` 인덱스, 흐름 원본은 `src/test/resources/architecture/flows.yml`.
-- 결정(유지·기각) 목록은 `docs/agents/decisions.md` — 구조 변경 제안 전에 클래스명으로 grep한다.
 
 ### 구조 규칙
 - 배치·프리뷰·리포트 경로는 `Account` 대신 `TradingAccount` 투영을 쓴다. 소유권 검증이 필요한 요청 경로만 `Account`를 받고 경계에서 변환한다 (가드: `trading_batch_path_must_not_carry_account_aggregate`)
@@ -12,7 +10,7 @@
 ### VR
 공식·bootstrap·가격 캡·롤오버·재설정 규칙은 `trading-formulas.md` "VR 공식"이 SSOT.
 - 보유 0이어도 사이클을 유지하고(`endsCycleOnLiquidation()=false`) 재시작 정책 STOP(자동 시작 끔)을 강제한다 — 사이클 교체는 롤오버가 맡는다
-- 일반 시드 수정은 저장 전에 거부한다. 투자금 변경은 투자금 추가·인출(`POST /api/trading-cycles/{id}/capital-injection`·`capital-withdrawal`)로 하고, VR 재설정(`PUT /api/trading-cycles/{id}/vr-config`)은 밴드·주기·적립금·램프만 바꾼다(투자금 필드는 2026-12-06 제거)
+- 일반 시드 수정은 저장 전에 거부한다. 투자금 변경은 투자금 추가·인출(`POST /api/trading-cycles/{id}/capital-injection`·`capital-withdrawal`)로 하고, VR 재설정(`PUT /api/trading-cycles/{id}/vr-config`)은 밴드·주기·적립금·램프만 바꾼다
 
 ### 투자금 추가·인출·시드 수정
 - 진입은 `CapitalAdjustmentService`(NOT_SUPPORTED, 현재가 조회가 트랜잭션 밖) → `CapitalLedgerService`. 모든 전략(PRIVACY·INFINITE·VR·DCA)이 예수금·주식 추가·인출을 지원한다 — 사이클을 유지하고, 사이클 잠금 후 재조회한 최신 포지션 행을 in-place 갱신하며 `startAmount`도 함께 바꾼다. 원금 변화는 같은 트랜잭션에서 `cycle_capital_event`(INJECT/WITHDRAW/RESET)에 남긴다(통계 원금 → `trading-formulas.md` "통계 원금"). VR 고유 규칙(V 조정)은 `trading-formulas.md` "VR 투자금 추가·인출"
@@ -26,7 +24,7 @@
 
 ### 상태 플래그·검증 엔드포인트
 - 행위 판정 SSOT: `StrategyAction.supports(type)`(종류별 지원 동작)·`StrategyActionJudgment.of(detail)`(`allowedActions`/`blockedActions{action,reasonCode}`). 불변식 allowed ∪ blocked = 지원 전체. 서비스 가드(`DcaConfigService`·`StrategyUpdateWriter`·`VrReconfigureService`)도 `supports()`를 쓴다. 미리보기 `warnings`는 `OrderPreviewWarning`
-- 한계: 마감 리포트 창·당일 주문 반영 전 보관·재개 시 1주 미만 시드은 판정 밖이라 allowed여도 400 가능
+- 한계: 마감 리포트 창·당일 주문 반영 전 보관·재개 시 1주 미만 시드는 판정 밖이라 allowed여도 400 가능
 - 검증 POST `trading-cycle-validations`·`update-validations`·`vr-config-validations`: 통과·거절 모두 200 `{fieldErrors[{field,detail}], warnings[{code,detail}], derived}`. 등록·수정·재설정과 같은 `plan()`을 저장 없이 공유(거절 순서 동일). 경고 `AVAILABLE_CASH_EXCEEDED`(금액은 계좌 통화 `Currency.display`). `update-validations`는 시드 수정(`newSeed`)이면 등록과 같은 시드 미리보기(fail-open)로 `basePrice`·`minSeed`·`skipReason`·`availableCash`를 싣는다(INFINITE `minSeed`는 활성 버전 분할 수 기준, PRIVACY 최소 시드·`NO_PRIVACY_BASE`는 거절하지 않음 — Q-35)
 
 ### Account ↔ Strategy 분리

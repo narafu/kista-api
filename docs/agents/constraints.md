@@ -44,7 +44,6 @@
 - 브로커·시세 실패는 `BrokerCallGuard`: 중단은 `wrap`(증권사 타입 예외는 그대로, 그 외는 502 `BROKER_CALL_FAILED`), 대체값 진행은 `tryGet`. 서비스의 raw `catch (RuntimeException)`은 이벤트 발행·분기가 있을 때만. 벤더 429·한도 코드는 어댑터에서 `BrokerRateLimitException`
 
 ### 영속성
-- 스키마 소유 5분리, 남의 스키마 참조(FK 포함) 금지 → `architecture.md`
 - native SQL·JdbcTemplate SQL의 테이블은 스키마 한정(`trading.orders`)(가드: `NativeSqlSchemaQualifiedTest`)
 - 적용된 마이그레이션은 주석 포함 수정 금지(checksum 크래시). expand/contract(root·trading), enum은 `VARCHAR(20)` + `@Enumerated(STRING)` → `flyway.md`
 - AES 컬럼은 `@Convert(AesStringConverter)`·`length≥512`·조건은 `*_hash`, raw INSERT는 암호문 → `modules/shared/platform.md`
