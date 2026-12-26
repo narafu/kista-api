@@ -63,6 +63,16 @@ class TradingPriceFetcher {
         PriceContext withPrivacyBase(PrivacyTradeBase base) {
             return new PriceContext(cycleTickers, startPriceSnapshots, base);
         }
+
+        // 기준표 종목의 전일종가 — 전일종가는 공용 시세라 어느 계좌의 스냅샷이든 같다(조회 실패 시엔 현재가 대체값). 없으면 null
+        BigDecimal privacyPrevClose() {
+            if (privacyBase == null || privacyBase.trades().isEmpty()) return null;
+            StrategyTicker ticker = privacyBase.trades().getFirst().ticker();
+            return startPriceSnapshots.entrySet().stream()
+                    .filter(e -> e.getKey().ticker() == ticker)
+                    .map(e -> e.getValue().prevClose())
+                    .findFirst().orElse(null);
+        }
     }
 
     // 한 계좌의 현재가 조회 결과 — 요청 종목 중 prices에 없는 종목이 실패분

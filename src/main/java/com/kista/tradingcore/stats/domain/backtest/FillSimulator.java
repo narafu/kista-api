@@ -27,7 +27,7 @@ public final class FillSimulator {
     }
 
     // 백테스트 전용 OHLC 기반 체결 판정 — LIMIT은 고가/저가 터치로 판정(종가 기준 fills와 다름)
-    // LOC는 candle.close() 기준으로 fills()와 동일 조건, LIMIT은 low/high, MOO·MOC는 시가·종가 시장가(캡 있는 매수는 MOO=LIMIT, MOC=LOC와 같은 판정)
+    // LOC·LIMIT_VWAP은 candle.close() 기준으로 fills()와 동일 조건, LIMIT은 low/high, MOO·MOC는 시가·종가 시장가(캡 있는 매수는 MOO=LIMIT, MOC=LOC와 같은 판정)
     // 실물 주문번호가 없으므로 체결에는 계획 주문 leg를 남긴다
     static List<SimulatedFill> simulate(List<PlannedOrder> pendingOrders, DailyCandle candle) {
         List<SimulatedFill> fills = new ArrayList<>();
@@ -46,9 +46,9 @@ public final class FillSimulator {
                 : order.price().max(candle.open());
     }
 
-    // 지정가 계열 — LIMIT_VWAP은 일봉 백테스트에서 LIMIT과 동일하게 근사. 캡 있는 MOO 매수는 운영이 개장 뒤 지정가로 접수한다
+    // 지정가 계열 — LIMIT_VWAP은 마감 30분 전 접수라 넣지 않는다(종가 판정). 캡 있는 MOO 매수는 운영이 개장 뒤 지정가로 접수한다
     private static boolean isLimitLike(PlannedOrder order) {
-        return order.orderType() == OrderType.LIMIT || order.orderType() == OrderType.LIMIT_VWAP
+        return order.orderType() == OrderType.LIMIT
                 || order.orderType() == OrderType.MOO && cappedMarketBuy(order);
     }
 
@@ -57,12 +57,12 @@ public final class FillSimulator {
         return order.direction() == OrderDirection.BUY && order.price() != null && order.price().signum() > 0;
     }
 
-    // 시장가·LOC 체결가 — MOO는 시가, 그 외(MOC/LOC)는 종가
+    // 시장가·LOC 체결가 — MOO는 시가, 그 외(MOC/LOC/LIMIT_VWAP)는 종가
     private static BigDecimal marketFillBasis(PlannedOrder order, DailyCandle candle) {
         return order.orderType() == OrderType.MOO ? candle.open() : candle.close();
     }
 
-    // 주문타입별 OHLC 체결 조건 — LIMIT은 저가/고가 터치, MOO·MOC는 캡 있는 매수가 아니면 항상 체결, LOC는 종가 기준
+    // 주문타입별 OHLC 체결 조건 — LIMIT은 저가/고가 터치, MOO·MOC는 캡 있는 매수가 아니면 항상 체결, LOC·LIMIT_VWAP(마감 30분 전 접수라 장중 터치는 체결이 아니다)은 종가 기준
     // fills()(MOC 항상 체결)와 달리 MOC 매수도 캡을 본다 — 실제 증권사(메리츠·토스)가 MOC 매수를 종가 지정가로 접수하기 때문
     private static boolean fillsOhlc(PlannedOrder order, DailyCandle candle) {
         if (order.orderType() == OrderType.MOC && cappedMarketBuy(order)) return candle.close().compareTo(order.price()) <= 0;

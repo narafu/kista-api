@@ -940,7 +940,7 @@ class BacktestEngineTest {
         // → 01-03 계획에서 사이클 종료·재시작, 개장 자산 = 960
         // 01-04 기준표는 currentCycleStart=96 → 올바르면 배수 960/96 = 10.00 → 10주×10 = 100주
         // 시드(1000)로 잘못 리셋하면 배수 1000/96 = 10.41 → 104주가 되어 값이 어긋난다
-        // 그 100주 LOC 매수(@60 = 6,000)는 예수금 960을 넘어 예산 검증에서 거절된다(recorder는 거절 전 원본을 기록)
+        // 그 100주 LOC 매수(@60 = 6,000)는 예수금 960을 넘어 16주로 줄어 접수되고, 01-04 종가 70이라 체결되지 않는다(recorder는 축소 전 원본을 기록)
         BacktestEngine.Output output = privacyEngine(recorder).run(List.of(
                 flat("2024-01-01", 100),
                 flat("2024-01-02", 100),
@@ -965,25 +965,31 @@ class BacktestEngineTest {
         assertThat(recorder.on("2024-01-03")).singleElement()
                 .satisfies(o -> assertThat(o.quantity()).isEqualTo(100));
         assertThat(output.tradeCount()).isEqualTo(2);
-        assertThat(output.warnings()).containsExactly(
-                "2024-01-04 ~ 2024-01-04(총 1일): 매수 주문 합계가 예수금을 넘어 그날 매수 주문을 모두 거절했습니다.");
+        assertThat(output.warnings()).isEmpty();
     }
 
     @Test
     @DisplayName("가격 캡: cap을 넘는 BUY만 가격이 cap으로 치환되고 수량은 그대로, cap 이하 주문은 원본 그대로다")
     void cap을_넘는_BUY만_가격이_치환되고_수량은_유지된다() {
         RecordingPrivacy recorder = new RecordingPrivacy();
+        Map<LocalDate, PrivacyTradeBase> bases = Map.of(LocalDate.parse("2024-01-04"), privacyBase("1000", 0,
+                trade("2024-01-04", OrderType.LIMIT, OrderDirection.BUY, 1, "200"),
+                trade("2024-01-04", OrderType.LIMIT, OrderDirection.BUY, 1, "50")));
 
         // 01-04 세션 기준표를 01-03에 계획 — 캡 = 01-03 종가 100 × 1.05 = 105.00 → BUY @200은 105.00으로 치환, BUY @50은 그대로
-        // 01-04 저가 40이 두 지정가를 모두 터치, 시가 110은 두 지정가보다 높아 갭 체결 없이 지정가로 체결된다
-        // → 치환된 가격이 그대로 현금에 드러난다
-        BacktestEngine.Output output = privacyEngine(recorder).run(List.of(
-                flat("2024-01-02", 100),
-                flat("2024-01-03", 100),
-                candle("2024-01-04", 110, 110, 40, 100)
-        ), privacyCommand("1000"), SeedMarketInputs.privacy(Map.of(LocalDate.parse("2024-01-04"), privacyBase("1000", 0,
-                trade("2024-01-04", OrderType.LIMIT, OrderDirection.BUY, 1, "200"),
-                trade("2024-01-04", OrderType.LIMIT, OrderDirection.BUY, 1, "50")))));
+        // PRIVACY 지정가는 LIMIT_VWAP이라 종가로 판정한다 — 종가 105는 캡 경계라 1주만 체결된다
+        BacktestEngine.Output atCap = privacyEngine(recorder).run(List.of(
+                flat("2024-01-02", 100), flat("2024-01-03", 100), flat("2024-01-04", 105), flat("2024-01-05", 120)),
+                privacyCommand("1000"), SeedMarketInputs.privacy(bases));
+        // 종가 106은 캡 위 — 캡이 적용되지 않았다면 지정가 200 주문이 종가 106에 체결된다
+        BacktestEngine.Output aboveCap = privacyEngine(new RecordingPrivacy()).run(List.of(
+                flat("2024-01-02", 100), flat("2024-01-03", 100), flat("2024-01-04", 106)),
+                privacyCommand("1000"), SeedMarketInputs.privacy(bases));
+
+        // 종가 50은 두 지정가 이하 — cap 이하 주문(@50)도 수량·가격 그대로 체결된다
+        BacktestEngine.Output bothFilled = privacyEngine(new RecordingPrivacy()).run(List.of(
+                flat("2024-01-02", 100), flat("2024-01-03", 100), flat("2024-01-04", 50), flat("2024-01-05", 60)),
+                privacyCommand("1000"), SeedMarketInputs.privacy(bases));
 
         // 캡 보정 전 원본 — 배수 1.00이라 수량은 둘 다 1주, 가격은 기준표 그대로(BUY는 고가 우선 정렬)
         assertThat(recorder.on("2024-01-03")).satisfiesExactly(
@@ -991,10 +997,13 @@ class BacktestEngineTest {
                 o -> assertThat(o.price()).isEqualByComparingTo("50"));
         assertThat(recorder.on("2024-01-03")).allSatisfy(o -> assertThat(o.quantity()).isEqualTo(1));
 
-        // 01-04 체결액 = 105.00 + 50 = 155.00 → 예수금 845 + 2주×종가 100 = 1045.00
-        // 캡이 적용되지 않았다면 200 + 50 = 250 체결로 750 + 200 = 950.00이 된다(수량이 바뀌면 이 값도 어긋난다)
-        assertThat(output.points().getLast().totalAsset()).isEqualByComparingTo("1045.00");
-        assertThat(output.tradeCount()).isEqualTo(2);
+        // 1주 @105 체결 → 895 + 120 = 1015 (수량이 바뀌면 어긋난다)
+        assertThat(atCap.tradeCount()).isEqualTo(1);
+        assertThat(atCap.points().getLast().totalAsset()).isEqualByComparingTo("1015.00");
+        assertThat(aboveCap.tradeCount()).isZero();
+        // 2주 @50 체결 → 900 + 120 = 1020
+        assertThat(bothFilled.tradeCount()).isEqualTo(2);
+        assertThat(bothFilled.points().getLast().totalAsset()).isEqualByComparingTo("1020.00");
     }
 
     @Test
@@ -1018,30 +1027,30 @@ class BacktestEngineTest {
     }
 
     @Test
-    @DisplayName("매수 예산 거절: BUY 합계가 예수금을 넘는 날은 BUY 전부 거절되고, 연속 3일 거절은 구간당 1건으로 요약된다")
+    @DisplayName("매수 예산 거절: 줄여도 1주를 못 사는 날은 BUY 전부 거절되고, 연속 3일 거절은 구간당 1건으로 요약된다")
     void 매수_합계가_예수금을_넘으면_그날_매수를_모두_거절한다() {
-        // 배수 1.00 고정, 기준표 목표 보유를 크게 잡아(250→400→550) 보유 보정(diff) 매수가 매일 시드를 넘기게 만든다
+        // 배수 1.00 고정, 기준표 목표 보유를 크게 잡아(250→400→550) 보유 보정(diff) 매수가 매일 시드를 넘기게 만든다. 시드 50은 1주 @100도 못 산다
         // 마지막 세션(01-05)까지 기준표를 채워 "결측 구간" 경고가 섞이지 않게 한다
         BacktestEngine.Output output = privacyEngine(new RecordingPrivacy()).run(List.of(
                 flat("2024-01-02", 100),
                 flat("2024-01-03", 100),
                 flat("2024-01-04", 100),
                 flat("2024-01-05", 100)
-        ), privacyCommand("1000"), SeedMarketInputs.privacy(Map.of(
-                LocalDate.parse("2024-01-03"), privacyBase("1000", 250,
+        ), privacyCommand("50"), SeedMarketInputs.privacy(Map.of(
+                LocalDate.parse("2024-01-03"), privacyBase("50", 250,
                         trade("2024-01-03", OrderType.LOC, OrderDirection.BUY, 1, "100")),
-                LocalDate.parse("2024-01-04"), privacyBase("1000", 400,
+                LocalDate.parse("2024-01-04"), privacyBase("50", 400,
                         trade("2024-01-04", OrderType.LOC, OrderDirection.BUY, 1, "100")),
-                LocalDate.parse("2024-01-05"), privacyBase("1000", 550,
+                LocalDate.parse("2024-01-05"), privacyBase("50", 550,
                         trade("2024-01-05", OrderType.LOC, OrderDirection.BUY, 1, "100")))));
 
-        // 01-03·01-04·01-05 세션 매수(251주·401주·551주 @100)가 모두 예수금 1,000을 넘어 거절 — 운영 배치 예산 배정과 동일
+        // 01-03·01-04·01-05 세션 매수(251주·401주·551주 @100)가 모두 예수금 50을 넘고 1주로도 줄일 수 없어 거절 — 운영 배치 예산 배정과 동일
         assertThat(output.warnings()).containsExactly(
                 "2024-01-03 ~ 2024-01-05(총 3일): 매수 주문 합계가 예수금을 넘어 그날 매수 주문을 모두 거절했습니다.");
         assertThat(output.tradeCount()).isZero();
         // 없는 돈으로 산 체결이 없으니 자산은 시드 그대로다
         assertThat(output.points()).extracting(BacktestPoint::totalAsset)
-                .allSatisfy(asset -> assertThat(asset).isEqualByComparingTo("1000"));
+                .allSatisfy(asset -> assertThat(asset).isEqualByComparingTo("50"));
     }
 
     // --- 사이클 재시작 정책 (PRIVACY 청산 시나리오 공용) ---
@@ -1157,13 +1166,12 @@ class BacktestEngineTest {
     @DisplayName("재투자 0%: 시작 금액을 넘는 유휴 현금은 매수 예산에 쓰지 않는다(운영 원장 상한)")
     void 재투자_0퍼센트_유휴_현금은_매수_예산에_쓰지_않는다() {
         RecordingPrivacy recorder = new RecordingPrivacy();
-        // 재시작 후 전략 원장 1,000 + 유휴 50, 20주 @51 = 1,020 > 원장 1,000 → PRIVACY는 축소안이 없어 그날 BUY 전부 거절
+        // 재시작 후 전략 원장 1,000 + 유휴 50, 20주 @51 = 1,020 > 원장 1,000 → 원장 안의 19주(969)로 줄여 접수(유휴 현금을 썼다면 20주)
         BacktestEngine.Output output = runPrivacyExit(recorder, TradingFixtures.REINVEST_NONE, 150, "51", 51, true);
 
-        assertThat(recorder.balances.get(LocalDate.parse("2024-01-04")).deposit()).isEqualByComparingTo("1000");
-        assertThat(output.warnings()).contains(
-                "2024-01-04 ~ 2024-01-04(총 1일): 매수 주문 합계가 예수금을 넘어 그날 매수 주문을 모두 거절했습니다.");
-        // 총자산 = 전략 원장 1,000 + 유휴 50 (체결 없음)
+        assertThat(recorder.balances.get(LocalDate.parse("2024-01-04")).deposit()).isEqualByComparingTo("31");
+        assertThat(output.warnings()).noneMatch(w -> w.contains("모두 거절"));
+        // 총자산 = 전략 원장 31 + 19주 @51 + 유휴 50
         assertThat(output.points().getLast().totalAsset()).isEqualByComparingTo("1050");
     }
 

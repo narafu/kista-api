@@ -990,7 +990,7 @@ class TradingServiceTest {
         StrategyCycle privacyCycle = aStrategyCycle()
                 .strategyId(privacy.id())
                 .strategyVersionId(UUID.randomUUID())
-                .startAmount(new BigDecimal("177.61"))
+                .startAmount(new BigDecimal("100.00"))
                 .startDate(LocalDate.now(FIXED).minusDays(1))
                 .build();
         CyclePosition infiniteHistory = aCyclePosition()
@@ -1004,7 +1004,7 @@ class TradingServiceTest {
         CyclePosition privacyHistory = aCyclePosition()
                 .id(null)
                 .strategyCycleId(privacyCycle.id())
-                .deposit(new BigDecimal("177.61"))
+                .deposit(new BigDecimal("100.00"))
                 .closingPrice(PRICE)
                 .avgPrice(new BigDecimal("20.00"))
                 .holdings(BigDecimal.valueOf(10))
@@ -1020,7 +1020,7 @@ class TradingServiceTest {
                 .timing(OrderTiming.AT_OPEN)
                 .quantity(BigDecimal.valueOf(3))
                 .price(new BigDecimal("101.44"))
-                .build().withLeg("TEST_PRIVACY_BUY"); // 304.32 > 원장 177.61
+                .build().withLeg("TEST_PRIVACY_BUY"); // 1주 101.44 > 원장 100.00 — 줄여도 못 산다
 
         when(marketCalendarPort.isMarketOpen(any())).thenReturn(true);
         stubStartSnapshots(ACCOUNT_REF, Map.of(StrategyTicker.SOXL, new PriceSnapshot(new BigDecimal("100.00"), new BigDecimal("99.00"))));
@@ -1482,13 +1482,13 @@ class TradingServiceTest {
         StrategyCycle privacyCycle = aStrategyCycle()
                 .strategyId(privacy.id())
                 .strategyVersionId(UUID.randomUUID())
-                .startAmount(new BigDecimal("1000.00"))
+                .startAmount(new BigDecimal("10.00"))
                 .startDate(LocalDate.now(FIXED).minusDays(1))
                 .build();
         CyclePosition history = aCyclePosition()
                 .id(null)
                 .strategyCycleId(privacyCycle.id())
-                .deposit(new BigDecimal("1000.00"))
+                .deposit(new BigDecimal("10.00"))
                 .closingPrice(PRICE)
                 .avgPrice(new BigDecimal("20.00"))
                 .holdings(BigDecimal.valueOf(10))
@@ -2122,6 +2122,43 @@ class TradingServiceTest {
         verify(orderPort, never()).saveAll(anyList());
         verify(brokerOrderPort, never()).place(any(), any());
         verify(eventPublisher).publishEvent(argThat((Object ev) -> ev instanceof TradingErrorEvent t && t.userId() == null && t.message().contains("개장 배치") && t.message().contains("MISSING_SELL")));
+    }
+
+    // 전일 종가(19.00)보다 30% 넘게 싼 매도가 — 관리자에게만 알리고 개장 배치는 끝까지 간다
+    @Test
+    void placeOpen_privacySellFarBelowPrevClose_alertsAdminAndCompletes() throws InterruptedException {
+        Strategy privacy = aStrategy().accountId(ACCOUNT.id()).type(StrategyType.PRIVACY).build();
+        StrategyCycle cycle = aStrategyCycle().strategyId(privacy.id()).startDate(LocalDate.now(FIXED).minusDays(1)).build();
+        PrivacyTradeBase base = new PrivacyTradeBase(UUID.randomUUID(), new BigDecimal("20.00"), 10, BigDecimal.ZERO, new BigDecimal("1000.00"),
+                List.of(new PrivacyTradeBase.PrivacyTrade(OPEN_TRADE_DATE, StrategyTicker.SOXL, OrderType.LIMIT, OrderDirection.SELL, 10, new BigDecimal("2.20"))));
+        when(marketCalendarPort.isMarketOpen(any())).thenReturn(true);
+        stubStartSnapshots(ACCOUNT_REF, Map.of(StrategyTicker.SOXL, new PriceSnapshot(PRICE, new BigDecimal("19.00"))));
+        when(cycleHistoryPort.findLatestOneByStrategyId(privacy.id())).thenReturn(Optional.of(NORMAL_HISTORY));
+        when(privacyTradePort.findTodayTrade(any())).thenReturn(Optional.of(base));
+
+        service.placeOpen(List.of(new BatchContext(privacy, cycle, ACCOUNT, USER)), OPEN_TRADE_DATE);
+
+        verify(eventPublisher).publishEvent(argThat((Object ev) -> ev instanceof TradingErrorEvent t && t.userId() == null
+                && t.message().contains("매도가 확인 필요") && t.message().contains("19.00")));
+        verify(privacyStrategy).buildOrders(any(), eq(new BigDecimal("19.00")), any()); // 알림만 — 기준표는 그대로 계획에 쓴다
+        verify(batchRunPort).recordPhase(TradingBatchJob.OPEN, OPEN_TRADE_DATE, TradingBatchPhase.DONE);
+    }
+
+    // 개장 계획 실패 — PRIVACY는 마감 배치가 사용자에게 알리므로 개장 때는 관리자에게만, 다른 전략은 사용자에게도 알린다
+    @ParameterizedTest
+    @EnumSource(value = StrategyType.class, names = {"PRIVACY", "INFINITE"})
+    void placeOpen_planFailure_notifiesUserExceptPrivacy(StrategyType type) throws InterruptedException {
+        Strategy strategy = aStrategy().accountId(ACCOUNT.id()).type(type).build();
+        StrategyCycle cycle = aStrategyCycle().strategyId(strategy.id()).startDate(LocalDate.now(FIXED).minusDays(1)).build();
+        when(marketCalendarPort.isMarketOpen(any())).thenReturn(true);
+        stubStartSnapshots(ACCOUNT_REF, Map.of(StrategyTicker.SOXL, new PriceSnapshot(PRICE, PRICE)));
+        when(cycleHistoryPort.findLatestOneByStrategyId(strategy.id())).thenThrow(new IllegalStateException("원장 조회 실패"));
+
+        service.placeOpen(List.of(new BatchContext(strategy, cycle, ACCOUNT, USER)), OPEN_TRADE_DATE);
+
+        verify(eventPublisher).publishEvent(new TradingErrorEvent(null, "원장 조회 실패"));
+        verify(eventPublisher, times(type == StrategyType.PRIVACY ? 0 : 1)).publishEvent(argThat((Object ev) ->
+                ev instanceof TradingErrorEvent t && USER.userId().equals(t.userId()) && t.message().contains("개장 주문 계획")));
     }
 
     private static com.kista.tradingcore.privacy.domain.model.PrivacyTradeValidationReport missingSellReport() {

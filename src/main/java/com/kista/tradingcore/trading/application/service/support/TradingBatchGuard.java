@@ -27,6 +27,7 @@ public class TradingBatchGuard {
     }
 
     // notifyUser=false: 자동 재시도·재개 실행 — 사용자에게 매시 같은 알림을 보내지 않는다(관리자 알림은 그대로). 재기동 재개처럼 재시도가 첫 실행이면 사용자는 다음 배치의 계획 제외 알림으로 안다
+    // notifyUser=false면 관리자에게만 알린다 — 같은 날 뒤 단계가 같은 사유를 사용자에게 다시 알리는 경우
     public <T> Optional<T> runSafely(String phase, BatchContext ctx, boolean notifyUser, ThrowingSupplier<T> supplier) throws InterruptedException {
         try {
             return Optional.ofNullable(supplier.get());

@@ -15,6 +15,7 @@ import com.kista.tradingcore.broker.adapter.out.marketdata.MarketDataClient;
 import com.kista.tradingcore.broker.domain.model.BrokerCandle;
 import com.kista.tradingcore.broker.domain.model.DailyCandleQuery;
 import com.kista.tradingcore.privacy.application.port.output.PrivacyTradePort;
+import com.kista.tradingcore.privacy.application.service.PrivacyTradeValidationService;
 import com.kista.tradingcore.matching.domain.strategy.CycleOrderStrategies;
 import com.kista.tradingcore.matching.domain.strategy.CycleOrderStrategy;
 import org.junit.jupiter.api.BeforeEach;
@@ -75,7 +76,7 @@ class BacktestServiceTest {
 
     @BeforeEach
     void stubVrPolicy() {
-        service = new BacktestService(candlePort, FixedClockTestConfig.FIXED, privacyTradePort, cycleOrderStrategies,
+        service = new BacktestService(candlePort, FixedClockTestConfig.FIXED, privacyTradePort, new PrivacyTradeValidationService(), cycleOrderStrategies,
                 strategyCreationPolicyPort);
         lenient().when(strategyCreationPolicyPort.find(StrategyType.VR)).thenReturn(Optional.of(VR_SETTINGS));
     }
@@ -430,6 +431,23 @@ class BacktestServiceTest {
         BacktestResult result = service.run(privacy());
 
         assertThat(result.warnings()).noneMatch(w -> w.contains("기준 매매표 데이터가"));
+    }
+
+    @Test
+    void PRIVACY_장전_점검에_걸리는_기준표는_운영처럼_제외하고_경고한다() {
+        when(cycleOrderStrategies.of(StrategyType.PRIVACY)).thenReturn(planner);
+        when(planner.planChecked(any(), any())).thenReturn(Optional.empty());
+        when(candlePort.dailyCandles(anyString(), any())).thenReturn(List.of(candle(1, "100"), candle(3, "100")));
+        // 보유 10주인데 매도 계획이 없다(MISSING_SELL 경고) — 운영 PrivacyBaseGuard가 신규 주문을 막는 표
+        when(privacyTradePort.findTodayTrade(any())).thenReturn(Optional.of(new PrivacyTradeBase(UUID.randomUUID(), bd("100"), 10,
+                BigDecimal.ZERO, bd("100"), baseFor(LocalDate.of(2024, 1, 4)).trades())));
+
+        BacktestResult result = service.run(privacy());
+
+        ArgumentCaptor<PlanInput> input = ArgumentCaptor.forClass(PlanInput.class);
+        verify(planner).planChecked(any(), input.capture());
+        assertThat(((PrivacyInput) input.getValue()).privacyPlan()).isNull();
+        assertThat(result.warnings()).anyMatch(w -> w.contains("점검에 걸린 1일"));
     }
 
     @Test

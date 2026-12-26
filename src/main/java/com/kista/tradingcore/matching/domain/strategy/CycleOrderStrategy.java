@@ -66,7 +66,7 @@ public interface CycleOrderStrategy<I extends PlanInput> {
     // 결과가 비었거나 여전히 budget 초과면 호출부가 거절한다
     // 계약: 입력 BUY의 상대 순서를 유지한 축소본(주문 제외·수량 축소 허용, 새 주문 추가 금지) — allocator.mergeApproved가
     // 원본 후보의 BUY 자리를 이 목록으로 순서대로 교체한다(PriceCapPolicy.replaceBuysPreservingOrder)
-    // INFINITE: 뒤쪽 보정 주문 제외(base 수량은 공식값이라 불변) / VR: 싼 단부터 rung 단위 절단(병합 단 수량 축소 포함)
+    // INFINITE: 뒤쪽 보정 주문 제외(base 수량은 공식값이라 불변) / VR: 싼 단부터 rung 단위 절단(병합 단 수량 축소 포함) / PRIVACY: 비싼 매수부터 수량 축소
     default List<PlannedOrder> fitBuysToBudget(List<PlannedOrder> buyOrders, BigDecimal budget) {
         return buyOrders;
     }

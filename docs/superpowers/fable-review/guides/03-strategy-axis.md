@@ -36,7 +36,7 @@ public sealed interface PlanState permits InfinitePosition, VrPosition, PlanStat
 public interface CycleOrderStrategy<I extends PlanInput> {
     StrategyType cycleType();
     Optional<OrderPlan> plan(PlanCommon common, I input);          // common = balance, ticker, tradeDate, accountId
-    BigDecimal minRequiredDeposit(BigDecimal price, I input);       // 지금은 (price, privacyPlan, divisionCount)
+    BigDecimal minRequiredDeposit(BigDecimal price, PrivacyPlan privacyPlan, int divisionCount); // 유지 — 호출부(등록 미리보기·재등록)에 계획 입력이 없다
     List<PlannedOrder> capBuyOrders(List<PlannedOrder> buys, BigDecimal cap, PlanState state, StrategyTicker ticker, LocalDate tradeDate);
     List<PlannedOrder> fitBuysToBudget(List<PlannedOrder> buys, BigDecimal budget);
     boolean canSkipOrderComputation(List<PlannedOrder> existing, Set<OrderTiming> creatableTimings);

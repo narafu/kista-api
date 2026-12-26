@@ -177,7 +177,7 @@ public class PrivacyStrategy {
             }
         }
 
-        // 버림 결과 quantity=0인 SELL 제거 — BUY의 qty>0 필터(line 86)와 대칭
+        // 버림 결과 quantity=0인 SELL 제거 — BUY의 qty>0 필터와 대칭
         result = new ArrayList<>(result.stream().filter(o -> o.quantity() > 0).toList());
 
         // 명시 SELL 합이 실제 보유수량을 초과하면 가장 싼 SELL부터 차례로 차감 — BUY의 adjustBuyQuantities(보유

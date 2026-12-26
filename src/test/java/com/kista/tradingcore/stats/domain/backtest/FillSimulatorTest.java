@@ -62,6 +62,21 @@ class FillSimulatorTest {
     // --- simulate() 신규 OHLC 분기 ---
 
     @Test
+    @DisplayName("simulate() — LIMIT_VWAP은 마감 직전 체결이라 장중 터치가 아니라 종가로 판정하고 종가에 체결된다")
+    void simulateLimitVwapUsesClose() {
+        PlannedOrder buy = order(OrderType.LIMIT_VWAP, OrderDirection.BUY, new BigDecimal("100.00"));
+        PlannedOrder sell = order(OrderType.LIMIT_VWAP, OrderDirection.SELL, new BigDecimal("105.00"));
+        DailyCandle touchedOnly = new DailyCandle(TRADE_DATE, new BigDecimal("102.00"), new BigDecimal("106.00"),
+                new BigDecimal("99.00"), new BigDecimal("103.00")); // 저가·고가는 닿았지만 종가는 두 지정가 사이
+        DailyCandle closesLow = new DailyCandle(TRADE_DATE, new BigDecimal("102.00"), new BigDecimal("103.00"),
+                new BigDecimal("97.00"), new BigDecimal("98.00"));
+
+        assertThat(FillSimulator.simulate(List.of(buy, sell), touchedOnly)).isEmpty();
+        assertThat(FillSimulator.simulate(List.of(buy, sell), closesLow)).singleElement()
+                .satisfies(e -> assertThat(e.price()).isEqualByComparingTo("98.00"));
+    }
+
+    @Test
     @DisplayName("simulate() — LIMIT 매수는 저가<=지정가면 체결(체결가=지정가), 저가>지정가면 미체결")
     void simulateLimitBuyTouchesLow() {
         PlannedOrder fillable = order(OrderType.LIMIT, OrderDirection.BUY, new BigDecimal("100.00"));

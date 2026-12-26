@@ -18,6 +18,7 @@ import com.kista.tradingcore.broker.domain.model.BrokerCandle;
 import com.kista.tradingcore.broker.domain.model.DailyCandleQuery;
 import com.kista.shared.platform.time.DailyBarSettlement;
 import com.kista.tradingcore.privacy.application.port.output.PrivacyTradePort;
+import com.kista.tradingcore.privacy.application.service.PrivacyTradeValidationService;
 import com.kista.tradingcore.matching.domain.strategy.CycleOrderStrategies;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -39,7 +40,7 @@ public class BacktestService {
 
     private static final String FILL_MODEL_WARNING =
             "체결은 일봉 시가·고가·저가·종가로 판정합니다. 지정가 주문은 장중 가격이 지정가에 닿으면 전량 체결된 것으로 보고"
-                    + "(시가가 더 유리하게 열리면 시가로 체결), LOC·MOC 주문은 종가로 체결합니다. "
+                    + "(시가가 더 유리하게 열리면 시가로 체결), LOC·MOC·지정가 VWAP 주문은 종가로 판정해 체결합니다. "
                     + "부분 체결과 호가 대기열은 반영하지 않아 실제보다 낙관적일 수 있습니다.";
     private static final String ORDER_TIMING_WARNING =
             "일봉 단위 시뮬레이션이라 장 시작/장 마감 접수 시점 구분은 반영되지 않습니다.";
@@ -50,6 +51,7 @@ public class BacktestService {
     private final MarketDataClient marketData;            // 과거 일봉 조달 (공용 시세)
     private final Clock clock;                             // 미확정 당일 봉을 빼는 to 클램프 기준
     private final PrivacyTradePort privacyTradePort;       // PRIVACY 기준 매매표 조회
+    private final PrivacyTradeValidationService privacyTradeValidation; // 운영 장전 점검과 같은 기준표 규칙
     private final CycleOrderStrategies cycleOrderStrategies; // 전략 capability 라우터 (엔진에 그대로 위임)
     private final StrategyCreationPolicyPort strategyCreationPolicyPort; // VR bandWidth/intervalWeeks 허용값 — 운영 등록과 동일 정책
 
@@ -66,7 +68,7 @@ public class BacktestService {
         // 엔진 외부 입력을 미리 조달한다 — 도메인 엔진은 DB·시세 I/O를 할 수 없다
         SeedMarketInputs inputs = SeedMarketInputs.NONE;
         if (command.type().capability().requiresPrivacyBase()) { // PRIVACY: 날짜별 기준 매매표
-            Map<LocalDate, PrivacyTradeBase> privacyBases = loadPrivacyBases(candles);
+            Map<LocalDate, PrivacyTradeBase> privacyBases = loadPrivacyBases(candles, warnings);
             addRangeClampWarning(candles, privacyBases, warnings);
             inputs = SeedMarketInputs.privacy(privacyBases);
         } else if (command.type() == StrategyType.INFINITE) {    // INFINITE: 별지점 창을 채울 시작 전 종가
@@ -188,7 +190,7 @@ public class BacktestService {
 
     // --- PRIVACY 기준 매매표 조달 ---
 
-    private Map<LocalDate, PrivacyTradeBase> loadPrivacyBases(List<DailyCandle> candles) {
+    private Map<LocalDate, PrivacyTradeBase> loadPrivacyBases(List<DailyCandle> candles, List<String> warnings) {
         // 첫 캔들 세션은 엔진이 계획할 전날이 없어 쓰이지 않는다 — 두 번째 캔들부터
         if (candles.size() < 2) return Map.of();
         // 캔들 날짜는 US 세션일이고 포트 키는 KST 거래일이다 — 세션 D에 적용되는 기준표는
@@ -196,11 +198,18 @@ public class BacktestService {
         Map<LocalDate, PrivacyTradeBase> byTradeDate = privacyTradePort.findTradesBetween(
                 PrivacyDates.tradeDateOf(candles.get(1).date()), PrivacyDates.tradeDateOf(candles.getLast().date()));
         Map<LocalDate, PrivacyTradeBase> bases = new HashMap<>();
+        int blockedDays = 0; // 운영이라면 장전 점검에 걸려 신규 주문을 만들지 않았을 날
         for (DailyCandle candle : candles.subList(1, candles.size())) {
             PrivacyTradeBase base = byTradeDate.get(PrivacyDates.tradeDateOf(candle.date()));
-            if (base != null && !base.trades().isEmpty()) { // 주문 없는 표는 무의미
-                bases.put(candle.date(), base); // 맵 키는 엔진이 읽는 캔들 날짜 그대로
+            if (base == null || base.trades().isEmpty()) continue; // 주문 없는 표는 무의미
+            if (privacyTradeValidation.inspect(base).hasIssues()) {
+                blockedDays++; // 운영 PrivacyBaseGuard와 같이 경고 사유도 막는다
+                continue;
             }
+            bases.put(candle.date(), base); // 맵 키는 엔진이 읽는 캔들 날짜 그대로
+        }
+        if (blockedDays > 0) {
+            warnings.add("기준 매매표 점검에 걸린 " + blockedDays + "일은 실제 매매처럼 주문하지 않았습니다.");
         }
         return bases;
     }

@@ -629,7 +629,21 @@ class CycleOrderComputerTest {
         verifyNoInteractions(alpaca);
     }
 
-    private BigDecimal privacyValuationPrice(BigDecimal closingPrice, BigDecimal prevClose) {
+    @Test
+    @DisplayName("PRIVACY 평가가는 전일종가 — 체결가가 섞일 수 있는 cycle_position 종가는 조회하지 않는다")
+    void PRIVACY_평가가는_전일종가() {
+        assertThat(privacyValuationPrice(new BigDecimal("99"))).isEqualByComparingTo("99");
+        verifyNoInteractions(cyclePositionPort);
+    }
+
+    @Test
+    @DisplayName("PRIVACY 전일종가가 없으면 대체하지 않는다 — 커널이 배수 산출 불가로 막는다")
+    void PRIVACY_전일종가가_없으면_대체하지_않는다() {
+        assertThat(privacyValuationPrice(null)).isNull();
+        verifyNoInteractions(cyclePositionPort);
+    }
+
+    private BigDecimal privacyValuationPrice(BigDecimal prevClose) {
         Strategy privacy = aStrategy().accountId(ACCOUNT_ID).type(StrategyType.PRIVACY).build();
         StrategyCycle cycle = aStrategyCycle()
                 .strategyId(privacy.id())
@@ -637,13 +651,6 @@ class CycleOrderComputerTest {
                 .startAmount(new BigDecimal("5000.00"))
                 .startDate(LocalDate.now())
                 .build();
-        when(cyclePositionPort.findLatestOne(cycle.id())).thenReturn(Optional.of(
-                aCyclePosition()
-                        .strategyCycleId(cycle.id())
-                        .deposit(BigDecimal.ONE)
-                        .closingPrice(closingPrice)
-                        .holdings(BigDecimal.ZERO)
-                        .build()));
         when(mockStrategies.of(StrategyType.PRIVACY)).thenReturn(mockPrivacyOrderStrategy);
         CycleOrderComputer c = TestCycleOrderComputers.create(mockStrategies, cyclePositionPort, cyclePositionInfiniteDetailPort,
                 strategyInfiniteDetailPort, strategyCycleVrPort, strategyVrDetailPort, orderPort, alpaca, marketCalendarPort, cycleCapitalEventPort);
@@ -654,18 +661,5 @@ class CycleOrderComputerTest {
         var captor = org.mockito.ArgumentCaptor.forClass(PlanInput.class);
         verify(mockPrivacyOrderStrategy).planChecked(any(), captor.capture());
         return ((PrivacyInput) captor.getValue()).valuationPrice();
-    }
-
-    @Test
-    @DisplayName("PRIVACY 평가가는 최신 cycle_position 종가")
-    void PRIVACY_평가가는_최신_cycle_position_종가() {
-        assertThat(privacyValuationPrice(new BigDecimal("56.20"), new BigDecimal("99")))
-                .isEqualByComparingTo("56.20");
-    }
-
-    @Test
-    @DisplayName("PRIVACY 종가 null이면 prevClose 폴백")
-    void PRIVACY_종가_null이면_prevClose_폴백() {
-        assertThat(privacyValuationPrice(null, new BigDecimal("55.00"))).isEqualByComparingTo("55.00");
     }
 }
