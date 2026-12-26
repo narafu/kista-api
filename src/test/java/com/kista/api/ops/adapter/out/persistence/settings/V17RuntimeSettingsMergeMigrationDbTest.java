@@ -81,7 +81,7 @@ class V17RuntimeSettingsMergeMigrationDbTest extends DataJpaTestBase {
 
     @Test
     void 이미_새_행이_있으면_덮어쓰지_않는다() throws IOException {
-        insertRoot(RuntimeSettingsPersistenceAdapter.SETTING_KEY, "{\"auth\": {\"approvalRequired\": true}}");
+        insertRoot(RuntimeSettingsStore.SETTING_KEY, "{\"auth\": {\"approvalRequired\": true}}");
         insertRoot("runtime", ROOT);
         insertPolicy();
 
@@ -98,6 +98,6 @@ class V17RuntimeSettingsMergeMigrationDbTest extends DataJpaTestBase {
 
     private RuntimeSettings migrateAndLoad() throws IOException {
         jdbc.execute(Files.readString(V17, StandardCharsets.UTF_8));
-        return new RuntimeSettingsPersistenceAdapter(repository, new ObjectMapper()).load();
+        return new RuntimeSettingsStore(repository, new ObjectMapper()).load();
     }
 }

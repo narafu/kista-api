@@ -15,13 +15,13 @@ import static com.kista.api.ops.domain.model.RuntimeSettingsFixtures.withApprova
 import static com.kista.api.ops.domain.model.RuntimeSettingsFixtures.withBroker;
 
 @Tag("integration")
-class RuntimeSettingsPersistenceAdapterIT extends DataJpaTestBase {
+class RuntimeSettingsStoreIT extends DataJpaTestBase {
 
     @Autowired RuntimeSettingsJpaRepository repository; // 실제 PostgreSQL 저장소
 
     @Test
     void savedSettingsRoundTrip() {
-        RuntimeSettingsPersistenceAdapter adapter = new RuntimeSettingsPersistenceAdapter(repository, new ObjectMapper());
+        RuntimeSettingsStore adapter = new RuntimeSettingsStore(repository, new ObjectMapper());
 
         // 승인 정책과 증권사 한 곳을 끈 설정을 저장한 뒤 다시 조회한다.
         RuntimeSettings changed = withApproval(withBroker(RuntimeSettings.defaults(), Broker.TOSS, false), false);
@@ -32,8 +32,8 @@ class RuntimeSettingsPersistenceAdapterIT extends DataJpaTestBase {
 
     // 저장된 benchmarks.etf JSON을 load()·loadForUpdate() 양쪽으로 읽는다
     private RuntimeSettings[] loadBoth(String etfJson) {
-        RuntimeSettingsPersistenceAdapter adapter = new RuntimeSettingsPersistenceAdapter(repository, new ObjectMapper());
-        repository.save(new RuntimeSettingsEntity(RuntimeSettingsPersistenceAdapter.SETTING_KEY,
+        RuntimeSettingsStore adapter = new RuntimeSettingsStore(repository, new ObjectMapper());
+        repository.save(new RuntimeSettingsEntity(RuntimeSettingsStore.SETTING_KEY,
                 "{\"auth\":{\"approvalRequired\":true},\"benchmarks\":{\"etf\":" + etfJson + "}}"));
         return new RuntimeSettings[]{adapter.load(), adapter.loadForUpdate()};
     }

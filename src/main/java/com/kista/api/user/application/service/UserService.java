@@ -101,7 +101,7 @@ public class UserService {
             boolean isAdminSeed = bootstrapProps.isAdmin(kakaoId);
             UserRole role = isAdminSeed ? UserRole.ADMIN : UserRole.USER;
             // 관리자는 항상 활성화하고 일반 사용자는 현재 승인 설정에 따라 초기 상태를 결정한다.
-            // 잠금 조회 필수 — 관리자의 승인설정 OFF 전환(RuntimeSettingsService.updateSettings)과 같은 행을
+            // 잠금 조회 필수 — 관리자의 승인설정 OFF 전환(RuntimeSettingsService.update)과 같은 행을
             // 잠가 직렬화해야, 전환 중 INSERT된 PENDING 사용자가 전환 시점의 일괄 활성화에서 누락되지 않는다
             // (RuntimeSettingsApprovalConcurrencyIT로 검증됨). 처리량보다 "PENDING 누락 없음" 보장이 우선.
             boolean approvalRequired = approvalPolicyPort.approvalRequiredForUpdate();

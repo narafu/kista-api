@@ -1325,7 +1325,7 @@ flows:
         desc: >-
           관리자가 "운영 설정" 화면을 열면 kista-ui가 /api/admin/settings를 보내고 Caddy가 kista-worker(@EngineEndpoint)로 넘긴다. 응답은 캐시하지 않는다.
           가입 승인 필요 여부, 증권사별 신규 등록 허용, 전략 유형별 생성 정책, 벤치마크를 설정 한 행에서 읽어 저장된 모양 그대로 보여준다.
-        code: [AdminSettingsController#getSettings, AdminSettingsService#getSettings, RuntimeSettingsPersistenceAdapter#load]
+        code: [AdminSettingsController#getSettings, AdminSettingsService#getSettings, RuntimeSettingsStore#load]
         fail: 정책 조회가 실패하면 오류를 그대로 드러낸다. 관리자가 기본값을 실제 설정으로 오해하지 않게 하려는 것이다.
 
       - id: save
