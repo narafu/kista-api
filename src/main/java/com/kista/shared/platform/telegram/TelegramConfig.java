@@ -2,7 +2,6 @@ package com.kista.shared.platform.telegram;
 
 import com.kista.shared.platform.http.RestClients;
 import io.micrometer.core.instrument.MeterRegistry;
-import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.core.env.Environment;
@@ -11,7 +10,6 @@ import org.springframework.web.client.RestClient;
 // 두 프로세스(root/trading-core)가 공유하는 텔레그램 인프라 배선 — 빈 이름은 프로세스 무관하게 telegramRestClient/telegramHttpClient.
 // RestClient 빈이 여럿이라 주입 지점은 필드명 telegramRestClient(또는 TelegramHttpClient 타입)로만 받는다
 @Configuration
-@EnableConfigurationProperties(TelegramProperties.class)
 public class TelegramConfig {
 
     @Bean

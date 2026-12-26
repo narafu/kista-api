@@ -67,7 +67,7 @@ sum by (role, target) (telegram_send_failures_total{application="kista-api"} unl
 
 ### M1 관리자 오류 — `kista.app.errors`
 
-관리자 오류 알림과 웹 500을 센다. DB 저장이나 텔레그램 발송이 실패해도 남는다. 배치가 '완료'로 끝나 healthchecks.io에 성공 핑이 가도, 전략별 실패는 `caller="TradingNotifyAdapter"`로 잡힌다. 브라우저 오류 리포트는 세지 않는다.
+관리자 오류 알림과 웹 500을 센다. DB 저장이나 텔레그램 발송이 실패해도 남는다. 배치가 '완료'로 끝나 healthchecks.io에 성공 핑이 가도, 전략별 실패는 `caller="AdminNotifier"`로 잡힌다. 브라우저 오류 리포트는 세지 않는다.
 
 ```promql
 sum by (caller) (increase(kista_app_errors_total{application="kista-api"}[10m])) > 0

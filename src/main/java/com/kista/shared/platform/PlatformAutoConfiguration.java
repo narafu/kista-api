@@ -21,7 +21,6 @@ import com.kista.shared.platform.security.RedisTokenBlacklistReader;
 import com.kista.shared.platform.security.SecurityConfig;
 import com.kista.shared.platform.security.TokenBlacklistPort;
 import com.kista.shared.platform.telegram.TelegramConfig;
-import com.kista.shared.platform.telegram.TelegramProperties;
 import com.kista.shared.platform.web.ErrorCodeOpenApiCustomizer;
 import org.springframework.boot.autoconfigure.AutoConfiguration;
 import org.springframework.boot.autoconfigure.AutoConfigureOrder;
@@ -43,7 +42,7 @@ import java.util.List;
 // InternalApiProperties 등록 — internal.api.token @NotBlank 기동 검증(FIDA 수신 X-Internal-Token)
 @AutoConfiguration
 @AutoConfigureOrder(Ordered.HIGHEST_PRECEDENCE)
-@EnableConfigurationProperties({TelegramProperties.class, InternalApiProperties.class})
+@EnableConfigurationProperties(InternalApiProperties.class)
 @Import({
         SecurityConfig.class, JwtDecoderConfig.class, JwtAuthFilter.class, InternalTokenAuthFilter.class,
         RedisPubSubConfig.class, TelegramConfig.class, MetricsConfig.class, SchedulerMetricsListener.class,

@@ -93,10 +93,6 @@ server:
   port: 8080
   shutdown: graceful
 
-telegram: # 빈 기본값 — @ConfigurationProperties는 해석 안 되는 ${X}를 문자열 그대로 바인딩하므로, 누락을 ""로 만들어 record @NotBlank가 기동 실패시키게 한다
-  bot-token: ${TELEGRAM_BOT_TOKEN:}
-  chat-id: ${TELEGRAM_CHAT_ID:}
-
 crypto:
   aes-key: ${AES_ENCRYPTION_KEY}
 

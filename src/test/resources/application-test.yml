@@ -19,10 +19,6 @@ spring:
       ddl-auto: validate
     show-sql: false
 
-telegram:
-  bot-token: test-bot-token
-  chat-id: "12345678"
-
 crypto:
   aes-key: dGVzdC1hZXMtMzItYnl0ZXMta2V5LXBhZGRpbmchISE=
 

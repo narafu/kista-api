@@ -34,7 +34,7 @@
 - 로컬 승인: `curl -s -X POST http://localhost:8080/api/auth/dev-approve/<UUID>` (`DevAuthController`, `@Profile("local")` 전용)
 
 ### Telegram Webhook 없음
-- 앱은 텔레그램 Update를 받지 않는다(웹훅·봇 명령·승인 버튼 없음, `decisions.md`). 관리자 봇에 웹훅이 남아 있으면 `curl -X POST "https://api.telegram.org/bot{TOKEN}/deleteWebhook"`로 지운다. 확인: `getWebhookInfo`의 `url`이 빈 문자열
+- 앱은 텔레그램 Update를 받지 않는다(웹훅·봇 명령·승인 버튼 없음, `decisions.md`). 등록한 봇에 웹훅이 남아 있으면 `curl -X POST "https://api.telegram.org/bot{TOKEN}/deleteWebhook"`로 지운다. 확인: `getWebhookInfo`의 `url`이 빈 문자열
 
 ### Docker 빌드 OOM
 - `gradle.properties`는 Dockerfile에 복사되지 않음 — JVM이 컨테이너 메모리 ~25%를 힙으로 자동 할당해 BuildKit OOM 유발
@@ -98,7 +98,7 @@ gh workflow run "Server Deploy" --repo narafu/kista-api          # 수동 재배
 cd ../kista-infra
 sops edit secrets/kista-api.env      # $EDITOR로 열기 → 저장 시 바뀐 값만 재암호화 → commit/push하면 다음 배포에 반영
 ```
-- 필수/선택 키 전체 목록은 이 저장소 루트 `.env.example` 참고(JWT_SIGNING_KEY·AES_ENCRYPTION_KEY·ADMIN_KAKAO_IDS·INTERNAL_API_TOKEN·카카오 OAuth·텔레그램 봇·DB_URL/USERNAME/PASSWORD·CORS_ALLOWED_ORIGINS·HEARTBEAT_URL·GRAFANA_CLOUD_OTLP_* 등).
+- 필수/선택 키 전체 목록은 이 저장소 루트 `.env.example` 참고(JWT_SIGNING_KEY·AES_ENCRYPTION_KEY·ADMIN_KAKAO_IDS·INTERNAL_API_TOKEN·카카오 OAuth·DB_URL/USERNAME/PASSWORD·CORS_ALLOWED_ORIGINS·HEARTBEAT_URL·GRAFANA_CLOUD_OTLP_* 등).
 - 프로세스 경계 Redis 경로는 `trade.event` Pub/Sub만 남는다(체결 푸시·사용자 이벤트·알림 프로필은 한 컨텍스트라 이벤트·직접 호출). 내부 HTTP·`INTERNAL_API_BASE_URL`은 없다(단계 X 제거, `INTERNAL_API_TOKEN`은 FIDA 경로용). **배포는 kista-web·kista-worker를 같은 이미지로 함께 한다** — 단계 X가 worker 내부 엔드포인트를 지워서 옛 web 단독 롤백·SHA 어긋남은 관리자 화면·캔들·투자 지점을 실패시킨다
 - `SPRING_PROFILES_ACTIVE=prod`는 `deploy/server/docker-compose.yml`의 `environment:`에 고정
 - 편집한 시크릿은 push해야 서버에 반영된다 — kista-infra 배포 워크플로가 `/opt/kista-api/.env`를 렌더링·덮어쓰고 내용이 바뀌면 `reconcile.sh kista-api current`로 재적용한다(위 GitHub Secrets 항목)
@@ -194,7 +194,7 @@ WHERE id = (SELECT p.id FROM trading.cycle_position p JOIN trading.strategy_cycl
 ### 복구 뒤 앱 쪽 확인
 1. 복원 명령은 `kista-infra/README.md` "백업/복구"를 따른다
 2. 복원 후 두 이력 테이블 `flyway_schema_history_api`(root)·`flyway_schema_history_trading`(trading)의 최신 버전이 각각 배포 코드의 `db/migration`·`db/migration-trading` 버전과 일치하는지 확인 — 불일치 시 앱 기동 실패. 2026-11-16 이전 덤프에 남은 옛 공용 `public.flyway_schema_history`는 쓰지 않는 테이블이라 검증 대상이 아니다
-3. 앱 재기동 후 `/actuator/health` 200 확인 + 텔레그램 시작 알림 수신 확인
+3. 앱 재기동 후 `/actuator/health` 200 확인
 
 ### 키 백업 (분실 시 복구 불가 — DB 백업과 별도 보관 필수)
 - `AES_ENCRYPTION_KEY` — 분실 시 accounts의 암호화 컬럼(계좌번호·API 키) 전체 복호화 불가 → 사용자 재등록 필요
