@@ -90,6 +90,8 @@ class HexagonalArchitectureTest {
                     "finance·notify·ops가 주입 — 구현(UserPersistenceAdapter)을 노출하지 않기 위해 유지"),
             Map.entry("com.kista.api.user.application.port.output.UserSettingsPort",
                     "notify가 주입 — 구현(UserSettingsPersistenceAdapter)을 노출하지 않기 위해 유지"),
+            Map.entry("com.kista.api.user.application.port.output.AdminNotificationSettingsPort",
+                    "notify가 주입 — 구현(AdminNotificationSettingsPersistenceAdapter)을 노출하지 않기 위해 유지"),
             Map.entry("com.kista.api.user.application.port.output.UserSummaryPort",
                     "finance·ops가 주입 — 구현(UserSummaryAdapter)을 노출하지 않기 위해 유지"),
             Map.entry("com.kista.tradingcore.account.application.port.output.AccountPort",

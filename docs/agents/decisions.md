@@ -46,7 +46,7 @@ CLOSED 모듈의 NamedInterface는 타입 단위 `api`(바깥이 쓰는 타입�
 stats·ops가 부르는 읽기 메서드만 둔다. trading 안에서는 포트를 쓰지 않고 `*Store`를 직접 주입한다. 바깥에 새 조회가 필요하면 포트에 그 메서드만 더한다.
 이유: `MarketCalendarPort`와 같다. 바깥이 adapter/out 구현을 직접 참조하지 않게 한다. 재검토 조건: 바깥이 주입할 trading 읽기 서비스로 바꿀 때. (2026-12-24, fable 02 T6 + 01 단계 C)
 
-### 바깥이 주입하는 단일 구현 포트 유지(`UserPort`·`UserSettingsPort`·`UserSummaryPort`·`AccountPort`·`AccountTokenEvictionPort`·`PrivacyTradePort`)
+### 바깥이 주입하는 단일 구현 포트 유지(`UserPort`·`UserSettingsPort`·`AdminNotificationSettingsPort`·`UserSummaryPort`·`AccountPort`·`AccountTokenEvictionPort`·`PrivacyTradePort`)
 이유: `MarketCalendarPort`와 같다. 선언 모듈 밖에서 주입하므로 지우면 바깥이 adapter/out 구현을 직접 참조한다. 모듈 안에서만 쓰던 포트는 지우고 구현(`*Store`·외부 연동 어댑터)을 직접 주입한다. `TelegramBotInfoPort`·`FearGreedIndexPort`는 구현이 다른 모듈에 있는 포트 역전이라 가드가 구현 위치로 판정해 통과시킨다. 재검토 조건: 바깥이 주입할 읽기 서비스가 생길 때. (2026-12-24, fable 01 단계 C)
 
 ### 브로커 capability 포트는 유지한다
