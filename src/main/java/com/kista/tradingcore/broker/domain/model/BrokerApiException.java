@@ -26,11 +26,22 @@ public abstract class BrokerApiException extends RuntimeException {
         this.rejected = rejected;
     }
 
-    // 주문 접수 실패의 확정 거절 판정 SSOT — 자격증명·토큰 한도 예외는 토큰 발급 단계(송신 전)라 타입으로 확정 거절
+    // 주문 접수 실패의 확정 거절 판정 SSOT(첫 전송용, 재요청은 isOrderRefusal) — 자격증명·토큰 한도 예외는 토큰 발급 단계(송신 전)라 타입으로 확정 거절
     public static boolean isRejection(Throwable e) {
         return (e instanceof BrokerApiException b && b.rejected)
                 || e instanceof BrokerCredentialException
                 || e instanceof BrokerRateLimitException;
+    }
+
+    // 같은 멱등키 재요청의 거절 판정 — 증권사가 주문 내용을 업무 규칙으로 거부한 응답만. 토큰·한도·송신 전 실패는
+    // 재요청이 처리되지 않았다는 뜻일 뿐, 이미 접수됐을 수 있는 원 주문의 결과가 아니다
+    public static boolean isOrderRefusal(Throwable e) {
+        return e instanceof BrokerApiException b && b.rejected && b.orderRefused();
+    }
+
+    // 증권사가 주문 내용을 거부했음을 어댑터가 응답 코드로 식별했는지 — 멱등키 재요청을 지원하는 벤더만 재정의한다
+    protected boolean orderRefused() {
+        return false;
     }
 
     // 잔고·가능수량 부족 확정 거절 판정 — BUY(예수금)·SELL(보유 수량) 공통

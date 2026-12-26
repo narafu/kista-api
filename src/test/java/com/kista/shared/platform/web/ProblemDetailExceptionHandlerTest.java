@@ -5,9 +5,12 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.support.DefaultListableBeanFactory;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
 import org.springframework.http.ProblemDetail;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
+import org.springframework.web.HttpMediaTypeNotAcceptableException;
+import org.springframework.web.HttpMediaTypeNotSupportedException;
 import org.springframework.web.HttpRequestMethodNotSupportedException;
 import org.springframework.web.bind.MissingServletRequestParameterException;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
@@ -173,6 +176,22 @@ class ProblemDetailExceptionHandlerTest {
         var p = handle(new HttpRequestMethodNotSupportedException("GET"));
         assertThat(p.getStatus()).isEqualTo(405);
         assertThat(p.getDetail()).isEqualTo("지원하지 않는 요청 방식입니다.");
+        assertThat(reported).isEmpty();
+    }
+
+    @Test
+    void unsupported_media_type_maps_to_415_not_500() {
+        var p = handle(new HttpMediaTypeNotSupportedException(MediaType.TEXT_PLAIN, List.of(MediaType.APPLICATION_JSON)));
+        assertThat(p.getStatus()).isEqualTo(415);
+        assertThat(p.getDetail()).isEqualTo("지원하지 않는 요청 본문 형식입니다.");
+        assertThat(reported).isEmpty();
+    }
+
+    @Test
+    void not_acceptable_media_type_maps_to_406_not_500() {
+        var p = handle(new HttpMediaTypeNotAcceptableException(List.of(MediaType.APPLICATION_JSON)));
+        assertThat(p.getStatus()).isEqualTo(406);
+        assertThat(p.getDetail()).isEqualTo("지원하지 않는 응답 형식입니다.");
         assertThat(reported).isEmpty();
     }
 }

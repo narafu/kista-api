@@ -4,6 +4,8 @@ import com.kista.shared.kernel.Broker;
 import com.kista.tradingcore.trading.domain.model.OrderStatus;
 import com.kista.tradingcore.broker.application.port.output.BrokerOrderCorrectionPort;
 import com.kista.tradingcore.broker.domain.model.BrokerAccountRef;
+import com.kista.tradingcore.broker.domain.model.BrokerCredentialException;
+import com.kista.tradingcore.broker.domain.model.BrokerRateLimitException;
 import com.kista.tradingcore.broker.domain.model.OrderInstruction;
 import com.kista.tradingcore.broker.domain.model.OrderResult;
 import com.kista.tradingcore.support.StubBrokerApiException;
@@ -147,15 +149,35 @@ class OrderSubmissionReconcilerTest {
     }
 
     @Test
-    @DisplayName("재요청이 확정 거절이면 FAILED")
+    @DisplayName("재요청에서 증권사가 주문 내용을 거부하면 FAILED")
     void toss_resendRejected_marksFailed() {
         Order order = stubLeftover(Duration.ofMinutes(3));
         when(orderPort.findById(order.id())).thenReturn(Optional.of(order));
-        when(brokerPort.place(any(), any())).thenThrow(StubBrokerApiException.rejected("주문가능금액 초과"));
+        when(brokerPort.place(any(), any())).thenThrow(StubBrokerApiException.orderRefused("주문가능금액 초과"));
 
         reconciler().reconcile(CYCLE_ID, TRADE_DATE, TOSS);
 
         verify(orderPort).markFailed(order.id());
+    }
+
+    // 첫 접수라면 확정 거절인 실패도 재요청에서는 원 주문의 결과를 말해 주지 않는다 — FAILED로 쓰면 살아 있는 주문이 원장에서 빠지고 중복 접수된다
+    @Test
+    @DisplayName("재요청이 토큰·한도·송신 전 실패면 SUBMITTING 유지 + 알림")
+    void toss_resendNotDelivered_keepsAndAlerts() {
+        for (RuntimeException failure : List.of(
+                new BrokerCredentialException(),
+                new BrokerRateLimitException(),
+                StubBrokerApiException.rejected("토큰 확보 실패(송신 전)"))) {
+            reset(orderPort, brokerPort, eventPublisher);
+            Order order = stubLeftover(Duration.ofMinutes(3));
+            when(orderPort.findById(order.id())).thenReturn(Optional.of(order));
+            when(brokerPort.place(any(), any())).thenThrow(failure);
+
+            reconciler().reconcile(CYCLE_ID, TRADE_DATE, TOSS);
+
+            verify(orderPort, never()).markFailed(any());
+            expectUnresolvedAlert(order);
+        }
     }
 
     @Test

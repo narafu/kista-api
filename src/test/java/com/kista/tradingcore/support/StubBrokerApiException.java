@@ -28,6 +28,16 @@ public class StubBrokerApiException extends BrokerApiException {
         return new StubBrokerApiException(message, true, true);
     }
 
+    // 증권사가 주문 내용을 업무 규칙으로 거부한 응답 — 같은 멱등키 재요청 분류 시나리오용
+    public static StubBrokerApiException orderRefused(String message) {
+        return new StubBrokerApiException(message, true) {
+            @Override
+            protected boolean orderRefused() {
+                return true;
+            }
+        };
+    }
+
     // 증권사가 접수하지 않았음이 확실한 실패(확정 거절) — 주문 접수 분류 시나리오용
     public static StubBrokerApiException rejected(String message) {
         return new StubBrokerApiException(message, true);
