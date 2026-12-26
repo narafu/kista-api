@@ -15,7 +15,7 @@ import java.util.stream.Stream;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-// 두 프로세스를 한 커넥션 풀로 합치면 search_path가 하나뿐이라 public·trading의 동명 테이블(scheduler_locks 등)이 갈린다
+// 커넥션 풀의 search_path가 하나(finance, kista_ref, public)뿐이라 trading 테이블을 스키마 없이 쓰면 찾지 못한다
 // → main의 native SQL·JdbcTemplate SQL은 테이블에 스키마를 붙인다(테스트 SQL은 대상 아님). 스캔: main 소스(api·tradingcore·shared 세 루트 패키지 전체) 문자열 리터럴
 class NativeSqlSchemaQualifiedTest {
 
