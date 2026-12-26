@@ -46,6 +46,7 @@ class TradingReporter {
     private final BrokerOrderCorrectionPort brokerOrderCorrectionPort;
     private final OrderPort orderPort;                              // 주문 체결 상태 갱신
     private final CyclePositionPersistor cyclePositionPersistor;   // 포지션 스냅샷 저장 위임
+    private final TradingBatchRunPort batchRunPort;                 // 리포트 완료 마커 — 원장 저장이 끝났는지 판정
     private final ApplicationEventPublisher eventPublisher;        // 리포트/SSE 알림 이벤트 발행
     private final Clock clock;                                     // 지난 거래일 재리포트 판정
 
@@ -53,7 +54,6 @@ class TradingReporter {
                          BigDecimal closingPrice, List<Order> mainOrders, PrivacyTradeBase privacyBase) {
         Strategy strategy = ctx.strategy();
         TradingAccount account = ctx.account();
-        TradingUserProfile userProfile = ctx.userProfile();
         warnLeftoverSubmitting(today, ctx);
         // 장마감 후에도 체결 가능한 잔여 PLACED 주문을 취소 — 애프터마켓 체결이 CANCELLED로 오기록되는 것을 방지
         // 취소는 그 거래일의 미국 날짜가 끝나기 전에만 — 이후엔 주문이 이미 만료됐고, 주문번호가 일자별 채번이라 같은 번호의 새 거래일 주문을 취소할 수 있다
@@ -82,7 +82,29 @@ class TradingReporter {
         // rotation 실패가 예외로 끝나도 주문이 PLACED로 남지 않게 한다 (리포트 마커가 이미 찍혀 재개로도 복구되지 않음)
         markFilledOrders(mainOrders, cancelledOrders, executions);
 
-        cyclePositionPersistor.saveCyclePosition(today, postBalance, ctx, closingPrice, privacyBase);
+        try {
+            cyclePositionPersistor.saveCyclePosition(today, postBalance, ctx, closingPrice, privacyBase);
+        } catch (RuntimeException e) {
+            publishReportIfLedgerSaved(today, ctx, executions, e);
+            throw e;
+        }
+        publishReport(today, ctx, executions);
+    }
+
+    // 원장 저장(마커 커밋) 뒤의 실패(사이클 재등록·VR 롤오버)는 다시 리포트되지 않으므로 여기서 보낸다. 저장 전 실패는 재시도가 보낸다
+    private void publishReportIfLedgerSaved(LocalDate today, BatchContext ctx, List<Execution> executions, RuntimeException cause) {
+        try {
+            if (batchRunPort.isReported(today, ctx.strategy().id())) publishReport(today, ctx, executions);
+        } catch (RuntimeException e) {
+            log.warn("[strategyId={}] 매매 리포트 발행 실패: {}", ctx.strategy().id(), e.getMessage());
+            cause.addSuppressed(e); // 발송 실패가 원래 원인을 가리지 않게 한다
+        }
+    }
+
+    private void publishReport(LocalDate today, BatchContext ctx, List<Execution> executions) {
+        Strategy strategy = ctx.strategy();
+        TradingAccount account = ctx.account();
+        TradingUserProfile userProfile = ctx.userProfile();
 
         // 리포트/SSE 알림 이벤트 발행 — 실제 발송은 TradingReportNotifier에 위임
         TradingReport report = buildReport(today, strategy.type(), strategy.ticker(), executions);
