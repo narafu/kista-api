@@ -35,25 +35,16 @@ public record NextOrdersResponse(
         @Schema(description = "계좌 내 타 전략의 당일 PLANNED BUY 합계 (USD)")
         BigDecimal otherStrategiesPlannedBuyUsd,       // 계좌 내 타 전략 당일 PLANNED BUY 합계
         @Schema(description = "전략 원장 대비 BUY 경고 (DCA·신규 BUY 없음·skip이면 null)")
-        @Nullable LedgerCheckSummary ledgerCheck,
+        @Nullable LedgerCheckPreview ledgerCheck,
         @Schema(description = "계좌 주문가능 USD 대비 오늘 BUY 경고 — 계좌 단위(계좌 내 모든 전략 동일 값), 조회 시점 추정, 경고 전용. MOCK·필요 BUY 없음·증권사 조회 실패면 null")
-        @Nullable AccountCashCheckSummary accountCashCheck,
+        @Nullable AccountCashCheckPreview accountCashCheck,
         @Schema(description = "계좌 보유(판매 가능) 수량 대비 오늘 SELL 경고 — (계좌, 종목) 단위(같은 종목 전략 동일 값), 조회 시점 추정, 경고 전용. MOCK·필요 SELL 없음·증권사 조회 실패면 null")
-        @Nullable AccountHoldingsCheckSummary accountHoldingsCheck,
+        @Nullable AccountHoldingsCheckPreview accountHoldingsCheck,
         @Schema(description = "서버 판정 경고 목록 (원장 부족·계좌 예수금 부족/부분 부족·보유 수량 부족·방향별 미접수 순, 없으면 빈 목록) — ledgerCheck·accountCashCheck·accountHoldingsCheck와 주문 목록에서 파생")
-        List<Warning> warnings,
+        List<OrderPreviewWarning> warnings,
         @Schema(description = "true면 다음 거래일(KST)이 휴장이라 tradeDate를 그다음 개장일로 넘겨 계산한 예상 주문")
         boolean marketClosedToday
 ) {
-    // 미리보기 경고 하나 — 코드 라벨은 메타 orderPreviewWarningCodes. OpenAPI 스키마 이름은 다른 Warning 레코드와 겹치지 않게 명시
-    @Schema(name = "NextOrderWarning")
-    public record Warning(
-            @Schema(description = "경고 코드", example = "LEDGER_SHORTFALL")
-            OrderPreviewWarning.Code code,
-            @Schema(description = "한국어 안내 문장")
-            String detail
-    ) {}
-
     public record PositionSnapshot(
             @Schema(description = "거래 종목")
             StrategyTicker ticker,           // 거래 종목
@@ -146,52 +137,6 @@ public record NextOrdersResponse(
         }
     }
 
-    // 전략 원장(cycle_position.deposit) 대비 BUY 판정 — 배치와 같은 StrategyLedgerBudget 산출
-    public record LedgerCheckSummary(
-            @Schema(description = "전략 원장 잔여 (같은 날 저장된 BUY 차감 후, USD)")
-            BigDecimal remainingLedger,
-            @Schema(description = "오늘 신규 BUY 원본 합계 (USD)")
-            BigDecimal requiredBuyUsd,
-            @Schema(description = "false면 원장 부족으로 BUY 전체가 거절된다")
-            boolean sufficient,
-            @Schema(description = "true면 원장에 맞춰 BUY가 축소돼 저장된다")
-            boolean trimmed
-    ) {
-        public static LedgerCheckSummary from(LedgerCheckPreview p) {
-            return new LedgerCheckSummary(p.remainingLedger(), p.requiredBuyUsd(), p.sufficient(), p.trimmed());
-        }
-    }
-
-    // 계좌 실제 주문가능 USD 대비 BUY 경고 — 계좌 단위
-    public record AccountCashCheckSummary(
-            @Schema(description = "증권사 USD 주문가능금액 (조회 시점, 접수 완료 주문은 증권사가 차감)")
-            BigDecimal availableUsd,
-            @Schema(description = "계좌 전체 오늘 BUY 필요 금액 (PLANNED·SUBMITTING BUY + 전략별 원장 반영 후 신규 BUY, USD) — SUBMITTING은 증권사 차감 여부가 불확실해 보수적으로 포함")
-            BigDecimal requiredBuyUsd,
-            @Schema(description = "requiredBuyUsd 중 INFINITE 보정 주문(LOC 1주) 지정가 합계 — 보정 제외 금액은 requiredBuyUsd − correctionBuyUsd. 접수 시에는 지정가 전체가 주문가능금액에서 묶이지만 실제 체결은 전략별 단위금액 안에서 끝난다. 보정 주문이 없으면 0")
-            BigDecimal correctionBuyUsd,
-            @Schema(description = "false면 배치 접수 시 증권사가 BUY를 거절할 수 있다")
-            boolean sufficient
-    ) {
-        public static AccountCashCheckSummary from(AccountCashCheckPreview p) {
-            return new AccountCashCheckSummary(p.availableUsd(), p.requiredBuyUsd(), p.correctionBuyUsd(), p.sufficient());
-        }
-    }
-
-    // 계좌 실제 보유(판매 가능) 수량 대비 SELL 경고 — (계좌, 종목) 단위
-    public record AccountHoldingsCheckSummary(
-            @Schema(description = "증권사 판매 가능 수량 (조회 시점, 미체결 매도 차감 전 보유 수량)")
-            BigDecimal availableQuantity,
-            @Schema(description = "종목 전체 오늘 SELL 필요 수량 (PLANNED·SUBMITTING·PLACED SELL + 신규 SELL) — 판매 가능 수량이 미체결 매도를 차감하기 전 보유 수량이라 접수 완료(PLACED) SELL도 포함한다. 장중 일부 체결된 PLACED SELL은 주문 수량 전체로 세므로 보수적으로(부족 쪽으로) 표시될 수 있다")
-            BigDecimal requiredSellQuantity,
-            @Schema(description = "false면 배치 접수 시 증권사가 SELL을 거절할 수 있다")
-            boolean sufficient
-    ) {
-        public static AccountHoldingsCheckSummary from(AccountHoldingsCheckPreview p) {
-            return new AccountHoldingsCheckSummary(p.availableQuantity(), p.requiredSellQuantity(), p.sufficient());
-        }
-    }
-
     public static NextOrdersResponse from(NextOrdersPreview result) {
         return new NextOrdersResponse(
                 result.tradeDate(),
@@ -200,10 +145,10 @@ public record NextOrdersResponse(
                 result.skipReason(),
                 result.todayOrders().stream().map(TodayOrderItem::from).toList(),
                 result.otherStrategiesPlannedBuyUsd(),
-                result.ledgerCheck() == null ? null : LedgerCheckSummary.from(result.ledgerCheck()),
-                result.accountCashCheck() == null ? null : AccountCashCheckSummary.from(result.accountCashCheck()),
-                result.accountHoldingsCheck() == null ? null : AccountHoldingsCheckSummary.from(result.accountHoldingsCheck()),
-                OrderPreviewWarning.of(result).stream().map(w -> new Warning(w.code(), w.detail())).toList(),
+                result.ledgerCheck(),
+                result.accountCashCheck(),
+                result.accountHoldingsCheck(),
+                OrderPreviewWarning.of(result),
                 result.marketClosedToday()
         );
     }

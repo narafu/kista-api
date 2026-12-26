@@ -32,7 +32,7 @@ class NextOrdersResponseTest {
         NextOrdersPreview preview = new NextOrdersPreview(
                 LocalDate.now(), null, List.of(), null, List.of(), BigDecimal.ZERO, check, null, null, false);
 
-        NextOrdersResponse.LedgerCheckSummary summary = NextOrdersResponse.from(preview).ledgerCheck();
+        LedgerCheckPreview summary = NextOrdersResponse.from(preview).ledgerCheck();
 
         assertThat(summary.remainingLedger()).isEqualByComparingTo("177.61");
         assertThat(summary.requiredBuyUsd()).isEqualByComparingTo("304.32");
