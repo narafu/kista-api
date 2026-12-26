@@ -2,6 +2,7 @@ package com.kista.api.user.application.service;
 
 import com.kista.shared.platform.crypto.Sha256;
 import com.kista.api.user.application.event.UserSessionsEndedEvent;
+import com.kista.api.user.application.event.UserSessionsRevokedEvent;
 import com.kista.api.user.domain.auth.InvalidRefreshTokenException;
 import com.kista.api.user.domain.auth.RefreshToken;
 import com.kista.api.user.domain.auth.TokenConstants;
@@ -44,7 +45,7 @@ public class TokenService {
     private final UserPort userPort;
     private final Clock clock; // 현재 시각 기준 — 테스트에서 Clock.fixed 주입
     private final RefreshTokenSuccessorDeriver successorDeriver; // RTR 후계 RT 결정적 유도
-    private final ApplicationEventPublisher eventPublisher; // 세션 종료 통지 — 열린 체결 스트림을 닫게 한다
+    private final ApplicationEventPublisher eventPublisher; // 세션 종료 통지 — 받는 쪽이 체결 스트림을 닫고 푸시 등록을 지운다
 
     // 로그인 성공 후 RT 발급 — rawToken 반환 (컨트롤러가 쿠키로 전달)
     public String issueRefreshToken(UUID userId, String userAgentHeader) {
@@ -200,6 +201,7 @@ public class TokenService {
         refreshTokenPort.deleteAllByUserId(userId);
         blockAtOrLog(() -> blacklistPort.markClaimsChanged(userId, TokenConstants.REVOCATION_TTL), "[userId=" + userId + "] [RT]", "");
         eventPublisher.publishEvent(new UserSessionsEndedEvent(userId));
+        eventPublisher.publishEvent(new UserSessionsRevokedEvent(userId)); // 모든 기기의 푸시 등록 삭제
         return new InvalidRefreshTokenException("유효하지 않은 refresh token");
     }
 
