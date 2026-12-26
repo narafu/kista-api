@@ -151,7 +151,7 @@ class StatsServicesTest {
 
         assertThat(summary.totalRealizedPnl()).isEqualByComparingTo("50.00");
         StrategyTypeStats infinite = summary.byType().getFirst();
-        assertThat(infinite.type()).isEqualTo(StrategyType.INFINITE);
+        assertThat(infinite.type()).isEqualTo("INFINITE");
         assertThat(infinite.closedCycleCount()).isEqualTo(2);
         assertThat(infinite.avgDurationDays()).isEqualByComparingTo("20.0");
     }
@@ -234,6 +234,8 @@ class StatsServicesTest {
         CyclePerformance performance = perfPage(List.of(cycle), STRATEGY).items().getFirst();
 
         assertThat(performance.currency()).isEqualTo(Currency.USD);
+        assertThat(performance.strategyType()).isEqualTo(STRATEGY.type().name());
+        assertThat(performance.ticker()).isEqualTo(STRATEGY.ticker().name());
     }
 
     @Test
@@ -616,7 +618,7 @@ class StatsServicesTest {
 
         StatsSummary summary = statsService.getSummary(USER_ID, Currency.USD);
 
-        assertThat(summary.byType()).extracting(StrategyTypeStats::type).containsExactly(StrategyType.DCA);
+        assertThat(summary.byType()).extracting(StrategyTypeStats::type).containsExactly("DCA");
         assertThat(summary.activePrincipal()).isEqualByComparingTo("100.00"); // 시드 = 시작 원금
         assertThat(summary.totalUnrealizedPnl()).isEqualByComparingTo("30.00"); // 평가 130 - 원금 100
     }
