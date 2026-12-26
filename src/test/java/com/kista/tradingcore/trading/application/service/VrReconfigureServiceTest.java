@@ -9,6 +9,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.catchThrowable;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
@@ -40,6 +41,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
+import org.mockito.InOrder;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.context.ApplicationEventPublisher;
@@ -253,6 +255,37 @@ class VrReconfigureServiceTest {
         assertThat(captured.initialGradient()).isEqualTo(12);
         // 최초 사이클 조회는 시작 판정(최초 사이클이면 첫 개장 시각까지 시작 전)에 한 번 — 레거시 램프 폴백에는 쓰지 않는다
         verify(strategyCycleStore, times(1)).findFirstByStrategyId(strategyId);
+    }
+
+    // --- 6-a) 사이클 행 잠금 — 투자금 추가·인출과 직렬화 ---
+
+    @Test
+    @DisplayName("사이클 행을 잠근 뒤에 V와 활성 버전을 읽는다")
+    void reconfigure_locksCycleBeforeReading() {
+        stubHappyPathChain();
+        when(strategyCycleStore.findLatestByStrategyId(strategyId)).thenReturn(Optional.of(currentCycle));
+
+        service.reconfigure(strategyId, requesterId, reconfigureVr().bandWidth("20.00").build());
+
+        InOrder order = inOrder(strategyCycleStore, strategyStore, cycleSnapshotCreator);
+        order.verify(strategyCycleStore).lockForUpdate(cycleId);
+        order.verify(strategyStore).findActiveVrDetail(strategyId);
+        order.verify(strategyCycleStore).findVrDetail(cycleId);
+        order.verify(cycleSnapshotCreator).issueVrVersion(any(CycleSnapshotCreator.VrReconfiguration.class));
+    }
+
+    @Test
+    @DisplayName("잠금을 기다리는 동안 새 사이클이 열렸으면 저장하지 않고 거절한다")
+    void reconfigure_rejectsWhenCycleChangedWhileWaitingForLock() {
+        stubHappyPathChain();
+        StrategyCycle closedCycle = aStrategyCycle().id(UUID.randomUUID()).strategyId(strategyId).strategyVersionId(strategyVersionId).build();
+        when(strategyCycleStore.findLatestByStrategyId(strategyId)).thenReturn(Optional.of(closedCycle));
+
+        assertThatThrownBy(() -> service.reconfigure(strategyId, requesterId, reconfigureVr().bandWidth("20.00").build()))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("다시 시도");
+
+        verifyNoInteractions(cycleSnapshotCreator, eventPublisher);
     }
 
     // --- 6-b) 시작 전 재설정 — 첫 사이클 in-place 갱신 ---
