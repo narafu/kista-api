@@ -1236,11 +1236,11 @@
             "type" : "integer"
           },
           "totalDeposited" : {
-            "description" : "회차마다 입금한 금액 합계 (USD, 시작 예수금 제외). 매수 지정가(기준가 1.05배)만큼 모자란 부족분 충전 포함",
+            "description" : "회차마다 입금한 금액 합계 (USD, 시작 예수금 제외). 계획 수량 × 기준가에 모자란 부족분 충전 포함",
             "type" : "number"
           },
           "unfilledCount" : {
-            "description" : "기준가 1.05배 지정가를 넘어 체결되지 않은 주문 수",
+            "description" : "체결 가격이 지정가(기준가 1.05배, 예수금이 모자라면 낮춘 값)를 넘어 체결되지 않은 주문 수",
             "format" : "int32",
             "type" : "integer"
           }

@@ -3,6 +3,7 @@
 ## 회차 실행 (다중 규칙)
 - DCA 전략 1개 = 규칙 1~10개(`DcaStrategyConfig.rules`). 주문 leg는 `"DCA_" + ruleKey`(서버 발급 UUID 문자열)이고 같은 시점에 발동한 규칙은 각자 주문한다. 판정·주문 생성은 `DcaCycleOrderStrategy.decideRule`이고, 조건은 `matching.DcaConditions.check`를 공유한다.
 - 매수 기준가 = max(전일 종가, 배치 시작 시점 현재가)(수량·캡 지정가·`reference_price`가 이 값을 쓴다). 조건 평가는 전일 종가. 마지막 봉이 직전 US 개장일이 아니면 `DATA_UNAVAILABLE`.
+- 매수 수량·지정가(수량 지키기, 2026-12-26): 수량 = floor(회차 금액 ÷ 기준가). 가용 예수금 ≥ 수량 × 캡가(기준가 × 1.05)면 캡가, 모자라면 지정가를 floor(가용 ÷ 수량, 센트)로 낮춰 같은 수량을 낸다. 낮춘 값이 기준가보다 작을 때만 부족 정책: REJECT는 `INSUFFICIENT_BALANCE`(문구는 수량 × 기준가), PARTIAL은 floor(가용 ÷ 캡가)주를 캡가로. 같은 배치 매수 규칙이 둘 이상이고 전부를 캡가로는 못 사지만 기준가로는 살 수 있으면 공통 지정가 = floor(가용 ÷ 수량 합계)(기준가가 다르면 같은 비율)로 모두 계획 수량을 낸다 — 앞 규칙이 캡가로 예수금을 먼저 써서 뒤 규칙만 줄지 않게(`DcaCycleOrderStrategy.SharedBuyPrice`). 체결 판정은 지정가 그대로다(MOO = 저가 ≤ 지정가, MOC = 종가 ≤ 지정가).
 - 전 전략이 원장만 본다 — 브로커 잔고·판매가능수량은 조회하지 않는다(MOCK 포함). 상한 계산식은 `workflow-ledger-price.md` "전략별 원장 상한"이 SSOT.
 - `CONDITION_NOT_MET`은 정상 대기라 이력(`dca_execution` UNIQUE 전략+규칙+거래일)만 남기고 이벤트를 발행하지 않는다. 그 외 skip은 이력 삽입에 성공했을 때만 `DcaRoundSkippedEvent`를 발행한다.
 - 등록 시 `ruleKey`를 보내면 400. 수정 시 기존 키 재전송 = 유지(같은 날 재발동 방지), 생략 = 신규, 현재 버전에 없는 키 = 400.

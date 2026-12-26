@@ -20,6 +20,8 @@ import com.kista.tradingcore.matching.domain.model.DcaRuleDecision;
 import com.kista.tradingcore.matching.domain.model.DcaSizing;
 import com.kista.tradingcore.matching.domain.model.PlannedOrder;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
@@ -72,7 +74,7 @@ class DcaCycleOrderStrategyTest {
     void 주식_BUY_REJECT은_가용_부족이면_INSUFFICIENT_BALANCE() {
         DcaRuleDecision d = decideBuyWithCash(DcaShortfallPolicy.REJECT, "500", CAP_100.toPlainString());
         assertThat(((DcaRuleDecision.Skipped) d).reason()).isEqualTo(DcaSkipReason.INSUFFICIENT_BALANCE);
-        assertThat(((DcaRuleDecision.Skipped) d).detail()).isEqualTo("필요 $525.00(기준가의 105%) > 가용 $105.00");
+        assertThat(((DcaRuleDecision.Skipped) d).detail()).isEqualTo("필요 $500.00(기준가 기준) > 가용 $105.00");
     }
 
     @Test
@@ -85,6 +87,79 @@ class DcaCycleOrderStrategyTest {
     void 주식_BUY_가용_충분하면_그대로_주문() {
         DcaRuleDecision d = decideBuyWithCash(DcaShortfallPolicy.REJECT, "500", "100000");
         assertThat(((DcaRuleDecision.Planned) d).quantity()).isEqualByComparingTo("5");
+    }
+
+    // 수량 지키기(2026-12-26) — 회차 1,000, 기준가 100 → 계획 10주, 캡가 105.00
+    @ParameterizedTest(name = "{0} 예수금 {1} → {2}주 @{3}")
+    @CsvSource({
+            "REJECT, 1000, 10, 100.00", "PARTIAL, 1000, 10, 100.00",       // (a) 예수금 = 회차 금액 → 기준가까지 낮춘다
+            "REJECT, 1049.99, 10, 104.99", "PARTIAL, 1049.99, 10, 104.99", // (b) 센트 내림
+            "REJECT, 1050, 10, 105.00", "PARTIAL, 1050, 10, 105.00",       // (d) 캡가로 충분
+            "REJECT, 5000, 10, 105.00", "PARTIAL, 5000, 10, 105.00",
+            "PARTIAL, 999, 9, 105.00"                                      // (c) 기준가로도 모자라면 지금 규칙
+    })
+    void 주식_BUY는_예수금이_모자라면_지정가를_낮춰_수량을_지킨다(DcaShortfallPolicy policy, String cash, int quantity, String limit) {
+        DcaRuleDecision.Planned p = (DcaRuleDecision.Planned) decideBuyWithCash(policy, "1000", cash);
+        assertThat(p.quantity()).isEqualByComparingTo(BigDecimal.valueOf(quantity));
+        assertThat(p.limitPrice()).isEqualByComparingTo(limit);
+        assertThat(p.referencePrice()).isEqualByComparingTo("100");
+    }
+
+    @Test
+    void 주식_BUY_REJECT은_기준가로도_모자라면_건너뛴다() { // (c)
+        DcaRuleDecision.Skipped s = (DcaRuleDecision.Skipped) decideBuyWithCash(DcaShortfallPolicy.REJECT, "1000", "999");
+        assertThat(s.reason()).isEqualTo(DcaSkipReason.INSUFFICIENT_BALANCE);
+        assertThat(s.detail()).isEqualTo("필요 $1,000.00(기준가 기준) > 가용 $999.00");
+    }
+
+    @Test
+    void 주식_BUY_기준가가_센트_아래_자리면_올린_가격까지만_낮춘다() { // 기준가 100.005 → 9주, 낮출 수 있는 최저 지정가 100.01
+        assertThat(decideBuyAt("100.005", "900.09")).isEqualTo(new DcaRuleDecision.Planned(KEY, OrderDirection.BUY,
+                new BigDecimal("9"), new BigDecimal("100.005"), new BigDecimal("100.01")));
+        assertThat(decideBuyAt("100.005", "900.08")).isInstanceOf(DcaRuleDecision.Skipped.class); // floor(900.08 / 9) = 100.00 < 기준가
+    }
+
+    private DcaRuleDecision decideBuyAt(String prevClose, String cash) {
+        DcaRule r = new DcaRule(KEY, OrderDirection.BUY, DcaFrequency.DAILY, null, null, OrderType.MOC,
+                new DcaSizing(DcaSizingType.AMOUNT, new BigDecimal("1000"), null), DcaShortfallPolicy.REJECT, List.of());
+        return strategy.decideRule(new DcaCycleOrderStrategy.DcaRuleInputs(r, Currency.USD,
+                List.of(new BigDecimal(prevClose)), null, null, null, null, new BigDecimal(cash)), BigDecimal.ZERO);
+    }
+
+    @ParameterizedTest(name = "규칙 둘(1,000 + 1,000), 예수금 {0} → 각 10주 @{1}")
+    @CsvSource({"2000, 100.00", "2050, 102.50", "2099.99, 104.99", "2100, 105.00"})
+    void plan은_매수_규칙_여럿이면_공통_지정가로_모두_계획_수량을_낸다(String cash, String limit) { // (e)
+        var plan = planTwoBuys("1000", "1000", cash, DcaShortfallPolicy.REJECT);
+        assertThat(plan.orders()).extracting(PlannedOrder::quantity).containsExactly(10, 10);
+        assertThat(plan.orders()).extracting(PlannedOrder::price).allSatisfy(p -> assertThat(p).isEqualByComparingTo(limit));
+        assertThat(plan.skips()).isEmpty();
+    }
+
+    @Test
+    void plan_공통_지정가는_규칙_금액이_달라도_같다() { // 10주 + 5주, 예수금 1,500 → 15주 @100.00
+        var plan = planTwoBuys("1000", "500", "1500", DcaShortfallPolicy.REJECT);
+        assertThat(plan.orders()).extracting(PlannedOrder::quantity).containsExactly(10, 5);
+        assertThat(plan.orders()).extracting(PlannedOrder::price).allSatisfy(p -> assertThat(p).isEqualByComparingTo("100.00"));
+    }
+
+    @Test
+    void plan_매수_규칙_여럿이_기준가로도_모자라면_차례로_지금_규칙을_쓴다() { // 예수금 1,999 < 20 × 100 → 앞 10주 @105, 뒤 REJECT
+        var plan = planTwoBuys("1000", "1000", "1999", DcaShortfallPolicy.REJECT);
+        assertThat(plan.orders()).extracting(PlannedOrder::quantity).containsExactly(10);
+        assertThat(plan.orders().getFirst().price()).isEqualByComparingTo("105.00");
+        assertThat(plan.skips()).extracting(DcaRuleDecision.Skipped::reason).containsExactly(DcaSkipReason.INSUFFICIENT_BALANCE);
+    }
+
+    private CycleOrderStrategy.OrderPlan planTwoBuys(String amount1, String amount2, String cash, DcaShortfallPolicy policy) {
+        DcaRule r1 = new DcaRule("11111111-1111-1111-1111-111111111111", OrderDirection.BUY, DcaFrequency.DAILY, null, null, OrderType.MOC,
+                new DcaSizing(DcaSizingType.AMOUNT, new BigDecimal(amount1), null), policy, List.of());
+        DcaRule r2 = new DcaRule("22222222-2222-2222-2222-222222222222", OrderDirection.BUY, DcaFrequency.DAILY, null, null, OrderType.MOC,
+                new DcaSizing(DcaSizingType.AMOUNT, new BigDecimal(amount2), null), policy, List.of());
+        List<DcaCycleOrderStrategy.DcaRuleInputs> due = List.of(r1, r2).stream()
+                .map(r -> new DcaCycleOrderStrategy.DcaRuleInputs(r, Currency.USD, List.of(new BigDecimal("100")), null,
+                        null, null, null, new BigDecimal(cash))).toList();
+        return strategy.plan(new PlanCommon(new AccountBalance(0, null, BigDecimal.ZERO), StrategyTicker.UPRO, DAY, null),
+                new DcaInput(due)).orElseThrow();
     }
 
     @Test

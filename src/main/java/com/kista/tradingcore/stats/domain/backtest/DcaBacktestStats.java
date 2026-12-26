@@ -16,7 +16,7 @@ public record DcaBacktestStats(
         DcaCashFlowMode cashFlowMode,             // 적용한 현금 흐름 방식
         @Schema(description = "원금 대비 수익률 = (최종 자산 − 원금) ÷ 원금, 비율(0.15 = +15%). 원금이 0이면 null")
         @Nullable BigDecimal principalReturnRate, // 원금 대비 수익률 = (최종 자산 − 원금) ÷ 원금 (0.15 = +15%), 원금 0이면 null
-        @Schema(description = "회차마다 입금한 금액 합계 (USD, 시작 예수금 제외). 매수 지정가(기준가 1.05배)만큼 모자란 부족분 충전 포함")
+        @Schema(description = "회차마다 입금한 금액 합계 (USD, 시작 예수금 제외). 계획 수량 × 기준가에 모자란 부족분 충전 포함")
         BigDecimal totalDeposited,                // 회차마다 입금한 금액 합계 (시작 예수금 제외, 부족분 충전 포함)
         @Schema(description = "마지막 날 남은 현금 (USD) — 조건 미충족 회차 입금·매도 대금이 쌓인 예수금")
         BigDecimal endingCash,                    // 마지막 날 남은 예수금 — 조건 미충족 회차 입금·매도 대금이 쌓인 현금
@@ -32,8 +32,8 @@ public record DcaBacktestStats(
         int orderedCount,                         // 낸 주문 수
         @Schema(description = "체결된 주문 수")
         int filledCount,                          // 체결된 주문 수
-        @Schema(description = "기준가 1.05배 지정가를 넘어 체결되지 않은 주문 수")
-        int unfilledCount,                        // 체결 가격이 캡 지정가를 넘어 체결되지 않은 주문 수(MOC 매수)
+        @Schema(description = "체결 가격이 지정가(기준가 1.05배, 예수금이 모자라면 낮춘 값)를 넘어 체결되지 않은 주문 수")
+        int unfilledCount,                        // 체결 가격이 지정가를 넘어 체결되지 않은 주문 수(매수)
         @Schema(description = "건너뜀 사유별 건수 — 건수 있는 사유만 (reason은 meta dcaSkipReasons)")
         List<SkipCount> skips,                    // 건너뜀 사유별 건수 (건수 있는 사유만)
         @Schema(description = "규칙별 집계 — 요청 규칙 순서")

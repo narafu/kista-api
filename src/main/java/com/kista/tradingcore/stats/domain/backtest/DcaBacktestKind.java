@@ -124,15 +124,16 @@ final class DcaBacktestKind extends BacktestKind {
         return plan;
     }
 
-    // 부족분 충전 — 매수 주문은 수량 × 캡가(기준가 1.05배)를 예수금에 잡아야 나가므로 회차 금액만 넣으면 수량이 모자란다
-    // 예수금 제한 없이 판정해 낼 수 있는 매수 주문의 필요 금액을 구하고, 모자란 만큼 더 입금한 뒤 원장 예수금으로 다시 판정한다
+    // 부족분 충전 — 매수 주문은 예수금이 수량 × 기준가 이상이면 지정가를 낮춰 계획 수량을 낸다(수량 지키기)
+    // 예수금 제한 없이 판정해 낼 수 있는 매수 주문의 수량 × 기준가를 필요 금액으로 잡고, 모자란 만큼 더 입금한 뒤 원장 예수금으로 다시 판정한다
+    // 회차 금액 입금만으로 대개 충분해 충전은 기준가가 회차 금액을 정확히 나누지 못하는 센트 올림 정도만 남는다
     // (조건 미충족·결측 규칙은 필요 금액이 없어 충전하지 않는다 — 회차 금액 입금은 prepareDay가 일정대로 한다)
     private DcaInput topUpShortfall(DcaCycleOrderStrategy kernel, DcaInput input) {
         BigDecimal required = BigDecimal.ZERO;
         for (DcaCycleOrderStrategy.DcaRuleInputs in : input.dueRules()) {
             if (in.rule().direction() != BUY) continue;
             if (kernel.decideRule(withCash(in, UNLIMITED_CASH), BigDecimal.ZERO) instanceof DcaRuleDecision.Planned p) {
-                required = required.add(p.quantity().multiply(p.limitPrice()));
+                required = required.add(p.quantity().multiply(DcaCycleOrderStrategy.lowestBuyLimit(p.referencePrice())));
             }
         }
         BigDecimal shortfall = required.subtract(balance.deposit());
@@ -160,7 +161,7 @@ final class DcaBacktestKind extends BacktestKind {
     void finish(List<String> warnings) {
         dataGaps.flush(warnings);
         if (topUpRounds > 0) {
-            warnings.add("매수 주문은 기준가의 1.05배로 예수금을 잡아 회차 금액만으로는 계획 수량을 살 수 없어, "
+            warnings.add("회차 금액이 계획 수량 × 기준가에 모자라 "
                     + topUpRounds + "회 회차에 부족분 총 " + topUpAmount.setScale(Currency.USD.amountScale(), HALF_UP).toPlainString()
                     + "달러를 더 입금했습니다(입금 합계·원금에 포함).");
         }

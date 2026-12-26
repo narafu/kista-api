@@ -366,7 +366,7 @@ class TradingCandidatePlanner {
                 if (fit.rejected() && recordsRounds(ctx)) {
                     dropped.add(new DroppedOrders(ctx, ordersOf(fresh.get(), OrderDirection.BUY), DcaSkipReason.INSUFFICIENT_BALANCE,
                             "매수 합계 필요 " + Currency.USD.display(fit.requiredBuyUsd())
-                                    + "(기준가의 105%) > 가용 " + Currency.USD.display(result.remaining().max(BigDecimal.ZERO))));
+                                    + "(지정가 기준) > 가용 " + Currency.USD.display(result.remaining().max(BigDecimal.ZERO))));
                 } else if (fit.rejected()) {
                     rejected.add(ctx);
                 }
