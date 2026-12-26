@@ -80,14 +80,15 @@ class StrategyLedgerBudget {
         return holdings.subtract(reserved).subtract(pendingFilled);
     }
 
-    // 계획 뒤 보유가 줄어(주식 인출) SELL 합계가 남은 가용 수량을 넘는지 — 보유가 그대로면 항상 false
-    boolean sellsExceedReducedHoldings(StrategyCycle cycle, LocalDate tradeDate, BigDecimal plannedHoldings, List<PlannedOrder> orders) {
+    // 신규 SELL 합계가 지금 팔 수 있는 수량을 넘는지 — 최신 원장 보유에서 이미 낸 SELL과 같은 날 취소한 SELL의 체결분(리포트 전이라 원장에 남아 있다)을 뺀 수량과 비교한다
+    // 넘는 경우: 개장 매도 접수 뒤 주식 인출·수동 보정(계획 앞뒤 무관), 부분 체결 뒤 취소하고 재실행
+    boolean sellsExceedAvailable(StrategyCycle cycle, LocalDate tradeDate, List<PlannedOrder> orders) {
         int sellTotal = orders.stream().filter(o -> o.direction() == OrderDirection.SELL).mapToInt(PlannedOrder::quantity).sum();
         if (sellTotal == 0) return false;
-        BigDecimal holdings = cyclePositionPort.findLatestOne(cycle.id()).map(CyclePosition::holdings).orElse(plannedHoldings);
-        if (holdings.compareTo(plannedHoldings) >= 0) return false;
-        BigDecimal available = withdrawableShares(holdings, orderPort.findPlannedOrPlacedByCycleAndDate(cycle.id(), tradeDate),
-                unreportedCancelledSells(cycle, tradeDate));
+        BigDecimal holdings = cyclePositionPort.findLatestOne(cycle.id()).map(CyclePosition::holdings).orElse(BigDecimal.ZERO);
+        // 열린 주문을 먼저 읽는다 — 두 조회 사이에 취소된 주문이 양쪽에서 빠지지 않고 겹쳐 잡히게(덜 파는 쪽)
+        List<Order> openOrders = orderPort.findPlannedOrPlacedByCycleAndDate(cycle.id(), tradeDate);
+        BigDecimal available = withdrawableShares(holdings, openOrders, unreportedCancelledSells(cycle, tradeDate));
         return BigDecimal.valueOf(sellTotal).compareTo(available) > 0;
     }
 

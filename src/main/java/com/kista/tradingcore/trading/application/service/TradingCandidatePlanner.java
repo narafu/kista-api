@@ -230,7 +230,7 @@ class TradingCandidatePlanner {
         Map<UUID, List<Slot>> slotsByAccount = new LinkedHashMap<>();
         candidates.stream()
                 .filter(candidate -> !candidate.creatableOrders().isEmpty())
-                .map(candidate -> new Slot(candidate.state().ctx(), candidate.state().balance(), candidate.creatableOrders()))
+                .map(candidate -> new Slot(candidate.state().ctx(), candidate.creatableOrders()))
                 .forEach(slot -> slotsByAccount
                         .computeIfAbsent(slot.ctx().account().id(), _ -> new ArrayList<>())
                         .add(slot));
@@ -259,7 +259,7 @@ class TradingCandidatePlanner {
                 if (recordsRounds(dropped.ctx())) {
                     recordDcaDropped(dropped, tradeDate, dcaReferencePrices.getOrDefault(dropped.ctx(), Map.of()));
                 } else {
-                    batchGuard.notifyUser(dropped.ctx(), "주문 계획 뒤 보유 수량이 줄어 이번 매도 주문을 내지 않았습니다.");
+                    batchGuard.notifyUser(dropped.ctx(), "팔 수 있는 수량이 부족해 이번 매도 주문을 내지 않았습니다.");
                 }
             }
             for (BatchContext ctx : accountAllocation.rejectedContexts()) {
@@ -303,8 +303,8 @@ class TradingCandidatePlanner {
         return orders.stream().filter(order -> order.direction() == direction).toList();
     }
 
-    // 원장 판정 대상 슬롯 — 사이클(ctx), 계획에 쓴 잔고, 신규 생성 가능한 주문
-    private record Slot(BatchContext ctx, AccountBalance balance, List<PlannedOrder> orders) {}
+    // 원장 판정 대상 슬롯 — 사이클(ctx), 신규 생성 가능한 주문
+    private record Slot(BatchContext ctx, List<PlannedOrder> orders) {}
 
     // 저장 직전 판정에서 빠진 주문 — DCA의 BUY·SELL, 그 외 전략은 SELL만(BUY 거절은 rejectedContexts)
     private record DroppedOrders(BatchContext ctx, List<PlannedOrder> orders, DcaSkipReason reason, String detail) {}
@@ -372,9 +372,8 @@ class TradingCandidatePlanner {
     // 사이클 행 잠금 안에서 실행 — 원장·보유를 다시 읽어 판정하고 통과분을 저장한다
     private SlotFit fitAndSave(Slot slot, List<PlannedOrder> fresh, LocalDate tradeDate) {
         BatchContext ctx = slot.ctx();
-        // 계획(락 밖) 뒤 주식 인출로 보유가 줄어 못 파는 매도면 SELL을 모두 뺀다
-        boolean sellsDropped = ledgerBudget.sellsExceedReducedHoldings(
-                ctx.currentCycle(), tradeDate, slot.balance().holdings(), fresh);
+        // 이미 낸 SELL까지 더해 보유를 넘으면(장중 주식 인출·수동 보정, 같은 날 취소한 SELL의 체결) SELL을 모두 뺀다
+        boolean sellsDropped = ledgerBudget.sellsExceedAvailable(ctx.currentCycle(), tradeDate, fresh);
         List<PlannedOrder> candidates = sellsDropped ? ordersOf(fresh, OrderDirection.BUY) : fresh;
         // 저장 직전 원장 잔여 — 이미 저장된 슬롯을 뺀 신규 주문만 판정하므로 remaining에서 한 번만 빠진다
         BigDecimal remaining = ledgerBudget.remaining(ctx.currentCycle(), tradeDate);
@@ -385,6 +384,6 @@ class TradingCandidatePlanner {
         return new SlotFit(fit, remaining, sellsDropped);
     }
 
-    // 슬롯 하나의 판정 결과 — remaining: 판정에 쓴 원장 잔여, sellsDropped: 보유가 줄어 SELL을 뺐는지
+    // 슬롯 하나의 판정 결과 — remaining: 판정에 쓴 원장 잔여, sellsDropped: 팔 수 있는 수량을 넘어 SELL을 뺐는지
     private record SlotFit(StrategyLedgerBudget.LedgerFit fit, BigDecimal remaining, boolean sellsDropped) {}
 }
