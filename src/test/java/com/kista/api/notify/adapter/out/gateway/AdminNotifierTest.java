@@ -109,6 +109,24 @@ class AdminNotifierTest {
         verify(telegramHttpClient).sendMessage(ADMIN, "telegram-chat", "DB 장애", "telegram-token");
     }
 
+    // 관리자 알림이 며칠씩 없는 프로세스(kista-web)도 첫 알림 전에 DB가 멈추면 보낼 곳을 알아야 한다
+    @Test
+    void 기동_때_읽어_둔_목록으로_첫_알림부터_보낸다() {
+        notifier.onReady();
+        doThrow(new RuntimeException("DB down")).when(settingsPort).findActiveAdmins();
+
+        notifier.notifyInfo(AdminNotificationType.ERROR, "DB 장애");
+
+        verify(telegramHttpClient).sendMessage(ADMIN, "telegram-chat", "DB 장애", "telegram-token");
+    }
+
+    @Test
+    void 기동_때_조회가_실패해도_예외를_내지_않는다() {
+        when(settingsPort.findActiveAdmins()).thenThrow(new RuntimeException("DB down"));
+
+        assertThatCode(notifier::onReady).doesNotThrowAnyException();
+    }
+
     @Test
     void 한_번도_조회하지_못했으면_보내지_않고_예외도_내지_않는다() {
         when(settingsPort.findActiveAdmins()).thenThrow(new RuntimeException("DB down"));

@@ -8,6 +8,7 @@ import com.kista.shared.kernel.AppErrorRaisedEvent;
 import com.kista.shared.platform.telegram.TelegramHttpClient;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.boot.context.event.ApplicationReadyEvent;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.context.event.EventListener;
 import org.springframework.stereotype.Component;
@@ -32,6 +33,12 @@ public class AdminNotifier {
     private final ApplicationEventPublisher eventPublisher;   // 오류 보고 이벤트 발행 — ops 리스너가 app_error_logs에 저장
 
     private volatile List<AdminNotificationSettings> lastKnown = List.of(); // 마지막으로 읽은 받는 사람 — DB가 멈춰도 텔레그램은 보낸다
+
+    // 첫 관리자 알림 전에 DB가 멈춰도 보낼 곳을 알게 목록을 미리 읽는다 — 조회 실패는 recipients()가 삼켜 기동을 막지 않는다
+    @EventListener(ApplicationReadyEvent.class)
+    void onReady() {
+        recipients();
+    }
 
     // 업무 모듈의 관리자 알림 요청 — 동기 @EventListener라 EPR 행을 남기지 않는다
     @EventListener

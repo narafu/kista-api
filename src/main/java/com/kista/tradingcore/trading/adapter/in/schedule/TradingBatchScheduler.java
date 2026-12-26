@@ -99,7 +99,7 @@ public class TradingBatchScheduler {
     @EventListener(ApplicationReadyEvent.class)
     @Order(Ordered.LOWEST_PRECEDENCE) // 캘린더 기동 적재(MarketCalendarRefreshScheduler.onStartup) 뒤 — 첫 배포 시 빈 세션 테이블로 예약이 빠지지 않게
     void onReady() {
-        // local은 상시 기동이 아니라 기동마다 "재개 불가"를 운영과 같은 관리자 봇에 보낸다 — 재개만 끄고 매시 보정·예약은 둔다
+        // local은 상시 기동이 아니라 기동마다 "재개 불가" 알림을 보낸다 — 재개만 끄고 매시 보정·예약은 둔다
         if (environment.matchesProfiles("local")) return;
         Thread.ofVirtual().name("trading-batch-recover").start(this::recover);
     }

@@ -89,7 +89,7 @@ flowchart LR
     end
     subgraph USERIO["인증·알림"]
         KAKAO["Kakao OAuth"]
-        TG["Telegram<br/>관리자 봇 · 사용자 봇"]
+        TG["Telegram<br/>관리자별 봇 · 사용자 봇"]
         FCM["FCM"]
     end
     subgraph OPS["운영 관측·백업"]

@@ -13,11 +13,13 @@ import java.util.stream.Stream;
 import java.util.UUID;
 import java.util.List;
 import com.kista.shared.kernel.UserDeletedEvent;
+import com.kista.shared.platform.scheduling.SchedulerLifecycleEvent;
 import com.kista.shared.platform.telegram.TelegramHttpClient;
 import com.kista.tradingcore.privacy.application.event.PrivacyAlertRaisedEvent;
 import com.kista.tradingcore.trading.domain.model.CycleRestartPolicy;
 import com.kista.tradingcore.trading.application.event.CycleCompletedEvent;
 import com.kista.tradingcore.trading.application.event.MarketOpenEvent;
+import com.kista.tradingcore.trading.application.event.TradingErrorEvent;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.parallel.Execution;
 import org.junit.jupiter.api.parallel.ExecutionMode;
@@ -29,6 +31,7 @@ import org.springframework.modulith.events.FailedEventPublications;
 import org.springframework.modulith.events.ResubmissionOptions;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.transaction.support.TransactionTemplate;
 
 
@@ -56,7 +59,7 @@ class EventPublicationRegistryTest {
     @Autowired FailedEventPublications failedEventPublications;
     @Autowired JdbcTemplate jdbcTemplate;
     @Autowired TransactionTemplate transactionTemplate;
-    @Autowired EventPublicationRegistry eventPublicationRegistry;
+    @MockitoSpyBean EventPublicationRegistry eventPublicationRegistry;
     @Autowired Staleness staleness; // spring.modulith.events.staleness 설정값
     @MockitoBean TelegramHttpClient telegramHttpClient;
     @MockitoBean AuditLogStore auditLogStore; // UserSeedPromotedAuditListener(durable)의 실패를 만든다
@@ -92,6 +95,21 @@ class EventPublicationRegistryTest {
 
         verify(telegramHttpClient).sendMessage(any(), anyString(), contains(marker), anyString());
         assertThat(rows(marker)).isZero();
+    }
+
+    // DB가 멈추면 이벤트 저장이 실패한다 — 관리자 오류 알림이 저장을 거치면 가장 필요할 때 나가지 않는다
+    @Test
+    void 이벤트_저장이_실패해도_관리자_오류_알림은_나간다() {
+        String marker = "DB 장애 " + UUID.randomUUID();
+        when(adminNotificationSettingsPort.findActiveAdmins())
+                .thenReturn(List.of(AdminNotificationSettings.defaultFor(UUID.randomUUID()).withTelegram("token", "chat", "bot")));
+        doThrow(new RuntimeException("DB down")).when(eventPublicationRegistry).store(any(), any());
+
+        eventPublisher.publishEvent(SchedulerLifecycleEvent.failed("마감 매매 스케쥴러", new RuntimeException(marker + " 배치")));
+        eventPublisher.publishEvent(new TradingErrorEvent(marker + " 전략"));
+
+        verify(telegramHttpClient).sendMessage(any(), anyString(), contains(marker + " 배치"), anyString());
+        verify(telegramHttpClient).sendMessage(any(), anyString(), contains(marker + " 전략"), anyString());
     }
 
     @Test
