@@ -110,7 +110,7 @@ public class FinanceTransactionController {
         return new FinanceTransactionListFilter(bounds.from(), bounds.to(), query.type(), query.categoryId(), query.memo(), query.userId());
     }
 
-    @Operation(summary = "거래 기간 요약", description = "수입·소비·저축 한 유형의 합계·건수·전월/전년 비교·월평균. 기준일은 서버 KST 오늘입니다.")
+    @Operation(summary = "거래 기간 요약", description = "수입·소비·저축 한 유형의 합계·건수·전월/전년 비교·월평균. 연간 합계는 올해도 12월 31일까지입니다. 연간 모드에서 올해를 고르면 서버 KST 오늘을 기준으로 전년 비교는 오늘까지, 월평균은 이번 달 말일까지로 계산합니다.")
     @ApiResponses({
             @ApiResponse(responseCode = "200", description = "조회 성공"),
             @ApiResponse(responseCode = "400", description = "잘못된 파라미터(type=ASSET 등)")
@@ -124,7 +124,7 @@ public class FinanceTransactionController {
         return financeFlowQueryService.summary(userId, type, new FlowPeriod(month, mode));
     }
 
-    @Operation(summary = "거래 추이", description = "월간은 월별, 연간은 연도별 합계와 루트 카테고리별 합계. range 생략 시 가장 오래된 거래부터 전체.")
+    @Operation(summary = "거래 추이", description = "월간은 월별, 연간은 연도별(올해도 12월 31일까지) 합계와 루트 카테고리별 합계. range 생략 시 가장 오래된 거래부터 전체.")
     @ApiResponses({
             @ApiResponse(responseCode = "200", description = "조회 성공"),
             @ApiResponse(responseCode = "400", description = "잘못된 파라미터(type=ASSET, range<1 등)")

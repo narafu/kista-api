@@ -20,22 +20,32 @@ class FlowPeriodTest {
     }
 
     @Test
-    @DisplayName("[period.test] periodRange 연간: 올해면 1월 1일~오늘(YTD)")
+    @DisplayName("[period.test] periodRange 연간: 올해도 1월 1일~12월 31일")
     void range_yearly_currentYear() {
-        assertThat(yearly("2026-03").range(TODAY)).isEqualTo(new DateRange(LocalDate.of(2026, 1, 1), TODAY));
+        assertThat(yearly("2026-03").range())
+                .isEqualTo(new DateRange(LocalDate.of(2026, 1, 1), LocalDate.of(2026, 12, 31)));
+    }
+
+    @Test
+    @DisplayName("rangeUntil: 연간 올해만 기준일에서 끝나고, 다른 연도와 월간은 range()와 같다")
+    void rangeUntil() {
+        assertThat(yearly("2026-03").rangeUntil(TODAY)).isEqualTo(new DateRange(LocalDate.of(2026, 1, 1), TODAY));
+        assertThat(yearly("2025-03").rangeUntil(TODAY)).isEqualTo(yearly("2025-03").range());
+        FlowPeriod august = new FlowPeriod(YearMonth.of(2026, 8), Mode.MONTHLY);
+        assertThat(august.rangeUntil(TODAY)).isEqualTo(august.range());
     }
 
     @Test
     @DisplayName("[period.test] periodRange 연간: 과거 연도면 mm과 무관하게 1~12월 전체")
     void range_yearly_pastYear() {
-        assertThat(yearly("2025-03").range(TODAY))
+        assertThat(yearly("2025-03").range())
                 .isEqualTo(new DateRange(LocalDate.of(2025, 1, 1), LocalDate.of(2025, 12, 31)));
     }
 
     @Test
     @DisplayName("[period.test] periodRange 월간: 그 달 1일~말일")
     void range_monthly() {
-        assertThat(new FlowPeriod(YearMonth.of(2024, 2), Mode.MONTHLY).range(TODAY))
+        assertThat(new FlowPeriod(YearMonth.of(2024, 2), Mode.MONTHLY).range())
                 .isEqualTo(new DateRange(LocalDate.of(2024, 2, 1), LocalDate.of(2024, 2, 29)));
     }
 
@@ -68,16 +78,16 @@ class FlowPeriodTest {
     }
 
     @Test
-    @DisplayName("[flowAggregate.test] trendBuckets: 월간은 선택월 포함 limit개월, 연간 올해 버킷은 오늘까지")
+    @DisplayName("[flowAggregate.test] trendBuckets: 월간은 선택월 포함 limit개월, 연간 올해 버킷도 12월 31일까지")
     void buckets() {
-        var monthly = new FlowPeriod(YearMonth.of(2026, 8), Mode.MONTHLY).buckets(TODAY, 2);
+        var monthly = new FlowPeriod(YearMonth.of(2026, 8), Mode.MONTHLY).buckets(2);
         assertThat(monthly).extracting(FlowPeriod.Bucket::label).containsExactly("2026-07", "2026-08");
         assertThat(monthly.getFirst().range()).isEqualTo(new DateRange(LocalDate.of(2026, 7, 1), LocalDate.of(2026, 7, 31)));
 
-        var yearly = yearly("2026-08").buckets(TODAY, 2);
+        var yearly = yearly("2026-08").buckets(2);
         assertThat(yearly).extracting(FlowPeriod.Bucket::label).containsExactly("2025", "2026");
         assertThat(yearly.get(0).range().to()).isEqualTo(LocalDate.of(2025, 12, 31));
-        assertThat(yearly.get(1).range().to()).isEqualTo(TODAY);
+        assertThat(yearly.get(1).range().to()).isEqualTo(LocalDate.of(2026, 12, 31));
     }
 
     @Test
