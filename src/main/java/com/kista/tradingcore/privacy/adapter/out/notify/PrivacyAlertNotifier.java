@@ -1,5 +1,6 @@
 package com.kista.tradingcore.privacy.adapter.out.notify;
 
+import com.kista.shared.kernel.AdminNotificationType;
 import com.kista.shared.kernel.AdminNotificationRequestedEvent;
 import com.kista.shared.platform.telegram.TelegramHttpClient;
 import com.kista.tradingcore.privacy.application.event.PrivacyAlertRaisedEvent;
@@ -23,7 +24,7 @@ class PrivacyAlertNotifier {
         // BLOCKING은 관리자 오류 채널, WARNING은 정보 채널로 라우팅
         eventPublisher.publishEvent(event.severity() == PrivacyAlertRaisedEvent.Severity.BLOCKING
                 ? AdminNotificationRequestedEvent.error(event.message())
-                : AdminNotificationRequestedEvent.info(TelegramHttpClient.escapeHtml(event.message())));
+                : AdminNotificationRequestedEvent.info(AdminNotificationType.ERROR, TelegramHttpClient.escapeHtml(event.message())));
     }
 
     // 차단으로 롤백된 등록의 경보 — 저장되지 않은 기준표의 경고(WARNING)는 보내지 않는다

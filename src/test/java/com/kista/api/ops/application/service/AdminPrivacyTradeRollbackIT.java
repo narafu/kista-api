@@ -1,5 +1,8 @@
 package com.kista.api.ops.application.service;
 
+import static org.mockito.Mockito.when;
+import com.kista.api.user.domain.model.AdminNotificationSettings;
+import com.kista.api.user.application.port.output.AdminNotificationSettingsPort;
 import com.kista.api.ops.adapter.out.persistence.audit.AuditLogStore;
 import com.kista.api.ops.domain.model.PrivacyBaseUpdateRequest;
 import com.kista.shared.contract.privacy.FidaOrderRequest;
@@ -45,6 +48,7 @@ class AdminPrivacyTradeRollbackIT {
     @Autowired PrivacyService privacyService;
     @Autowired JdbcTemplate jdbcTemplate;
     @MockitoBean AuditLogStore auditLogStore;
+    @MockitoBean AdminNotificationSettingsPort adminNotificationSettingsPort; // 관리자 알림을 받을 사람
     @MockitoBean TelegramHttpClient telegramHttpClient; // 관리자 텔레그램 차단·발송 확인
 
     @AfterEach
@@ -55,9 +59,12 @@ class AdminPrivacyTradeRollbackIT {
 
     @Test
     void 등록이_차단돼_롤백돼도_관리자_경보를_보낸다() {
+        when(adminNotificationSettingsPort.findActiveAdmins())
+                .thenReturn(List.of(AdminNotificationSettings.defaultFor(ADMIN_ID).withTelegram("token", "chat", "bot")));
+
         assertThatThrownBy(() -> service.createBase(ADMIN_ID, base(0, sell(1)))).isInstanceOf(IllegalArgumentException.class);
 
-        verify(telegramHttpClient).sendMessage(any(), contains("SELL_WITHOUT_HOLDINGS"), any());
+        verify(telegramHttpClient).sendMessage(any(), any(), contains("SELL_WITHOUT_HOLDINGS"), any());
     }
 
     @Test

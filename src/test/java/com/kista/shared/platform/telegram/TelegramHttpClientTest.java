@@ -18,6 +18,8 @@ import tools.jackson.databind.ObjectMapper;
 
 import java.util.concurrent.atomic.AtomicReference;
 
+import static com.kista.shared.platform.telegram.TelegramHttpClient.Target.ADMIN;
+import static com.kista.shared.platform.telegram.TelegramHttpClient.Target.USER;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.content;
@@ -35,7 +37,7 @@ class TelegramHttpClientTest {
     final SimpleMeterRegistry meters = new SimpleMeterRegistry();
 
     private TelegramHttpClient client(RestClient.Builder builder, String prefix) {
-        return new TelegramHttpClient(builder.build(), prefix, new TelegramProperties("admin", "admin-chat"), meters);
+        return new TelegramHttpClient(builder.build(), prefix, meters);
     }
 
     private double failures(String target, String reason) {
@@ -71,7 +73,7 @@ class TelegramHttpClientTest {
                 .andExpect(content().string(org.hamcrest.Matchers.containsString("\"text\":\"hi\"")))
                 .andRespond(withSuccess("{}", MediaType.APPLICATION_JSON));
 
-        client.sendMessage("c1", "hi", "tok");
+        client.sendMessage(USER, "c1", "hi", "tok");
 
         server.verify();
     }
@@ -85,14 +87,14 @@ class TelegramHttpClientTest {
                 .andExpect(content().string(org.hamcrest.Matchers.containsString("\"text\":\"[LOCAL] hi\"")))
                 .andRespond(withSuccess("{}", MediaType.APPLICATION_JSON));
 
-        local.sendMessage("c1", "hi", "tok");
+        local.sendMessage(USER, "c1", "hi", "tok");
 
         server.verify();
     }
 
     @Test
     void sendMessage_빈_토큰이면_호출하지_않는다() {
-        client.sendMessage("c1", "hi", " ");
+        client.sendMessage(USER, "c1", "hi", " ");
 
         server.verify(); // 기대 요청 0건 — 호출이 있었다면 실패
     }
@@ -101,7 +103,7 @@ class TelegramHttpClientTest {
     void 전송_실패는_예외를_삼킨다() {
         server.expect(requestTo("https://api.telegram.org/bottok/sendMessage")).andRespond(withServerError());
 
-        client.sendMessage("c1", "hi", "tok"); // 예외 전파 없음
+        client.sendMessage(USER, "c1", "hi", "tok"); // 예외 전파 없음
 
         server.verify();
     }
@@ -216,13 +218,13 @@ class TelegramHttpClientTest {
     }
 
     @Test
-    void 실패는_대상과_이유별로_집계한다() {
+    void 실패_지표의_target은_호출자가_정하고_이유별로_집계한다() {
         server.expect(requestTo("https://api.telegram.org/bottok/sendMessage")).andRespond(withServerError());
         server.expect(requestTo("https://api.telegram.org/botadmin/sendMessage"))
                 .andRespond(request -> { throw new java.net.SocketTimeoutException("Read timed out"); });
 
-        client.sendMessage("c1", "hi", "tok");
-        client.sendMessage("c1", "hi", "admin");
+        client.sendMessage(USER, "c1", "hi", "tok");
+        client.sendMessage(ADMIN, "c1", "hi", "admin");
 
         assertThat(failures("user", "500")).isEqualTo(1);
         assertThat(failures("admin", "timeout")).isEqualTo(1);
@@ -233,7 +235,7 @@ class TelegramHttpClientTest {
         server.expect(requestTo("https://api.telegram.org/bottok/sendMessage")).andRespond(tooManyRequests(0));
         server.expect(requestTo("https://api.telegram.org/bottok/sendMessage")).andRespond(withSuccess("{}", MediaType.APPLICATION_JSON));
 
-        client.sendMessage("c1", "hi", "tok");
+        client.sendMessage(USER, "c1", "hi", "tok");
 
         server.verify();
         assertThat(failures("user", "429")).isZero();
@@ -243,7 +245,7 @@ class TelegramHttpClientTest {
     void 재시도도_429면_포기하고_한_번만_집계한다() {
         server.expect(ExpectedCount.twice(), requestTo("https://api.telegram.org/bottok/sendMessage")).andRespond(tooManyRequests(0));
 
-        client.sendMessage("c1", "hi", "tok");
+        client.sendMessage(USER, "c1", "hi", "tok");
 
         server.verify();
         assertThat(failures("user", "429")).isEqualTo(1);
@@ -253,7 +255,7 @@ class TelegramHttpClientTest {
     void 오래_기다려야_하는_429는_재시도하지_않는다() {
         server.expect(ExpectedCount.once(), requestTo("https://api.telegram.org/bottok/sendMessage")).andRespond(tooManyRequests(6));
 
-        client.sendMessage("c1", "hi", "tok");
+        client.sendMessage(USER, "c1", "hi", "tok");
 
         server.verify();
         assertThat(failures("user", "429")).isEqualTo(1);
@@ -263,7 +265,7 @@ class TelegramHttpClientTest {
     void 한도_안의_본문은_HTML_그대로_보낸다() {
         AtomicReference<JsonNode> body = captureBody();
 
-        client.sendMessage("c1", "a".repeat(4_096), "tok");
+        client.sendMessage(USER, "c1", "a".repeat(4_096), "tok");
 
         assertThat(body.get().get("text").asString()).hasSize(4_096);
         assertThat(body.get().get("parse_mode").asString()).isEqualTo("HTML");
@@ -273,7 +275,7 @@ class TelegramHttpClientTest {
     void 한도를_넘으면_태그와_엔티티를_푼_평문_앞부분과_생략_길이를_보낸다() {
         AtomicReference<JsonNode> body = captureBody();
 
-        client.sendMessage("c1", "<b>제목</b>&lt;" + "a".repeat(5_000), "tok");
+        client.sendMessage(USER, "c1", "<b>제목</b>&lt;" + "a".repeat(5_000), "tok");
 
         String text = body.get().get("text").asString();
         assertThat(text).startsWith("제목<a").endsWith("…(939자 생략)").hasSizeLessThanOrEqualTo(4_096);
@@ -284,7 +286,7 @@ class TelegramHttpClientTest {
     void 태그를_지워_한도_안이면_생략_없이_평문으로_보낸다() {
         AtomicReference<JsonNode> body = captureBody();
 
-        client.sendMessage("c1", "<b>" + "a".repeat(4_093) + "</b>", "tok");
+        client.sendMessage(USER, "c1", "<b>" + "a".repeat(4_093) + "</b>", "tok");
 
         assertThat(body.get().get("text").asString()).isEqualTo("a".repeat(4_093));
         assertThat(body.get().has("parse_mode")).isFalse();
@@ -294,7 +296,7 @@ class TelegramHttpClientTest {
     void 이모지_한가운데를_자르지_않는다() {
         AtomicReference<JsonNode> body = captureBody();
 
-        client.sendMessage("c1", "a" + "😀".repeat(3_000), "tok");
+        client.sendMessage(USER, "c1", "a" + "😀".repeat(3_000), "tok");
 
         String kept = body.get().get("text").asString().split("…")[0];
         assertThat(Character.isLowSurrogate(kept.charAt(kept.length() - 1))).isTrue();

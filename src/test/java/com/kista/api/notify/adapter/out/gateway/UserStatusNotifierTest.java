@@ -1,5 +1,6 @@
 package com.kista.api.notify.adapter.out.gateway;
 
+import com.kista.shared.kernel.AdminNotificationType;
 import com.kista.api.support.DomainFixtures;
 import com.kista.api.user.application.event.NewUserRegisteredEvent;
 import com.kista.api.user.application.event.UserApprovedEvent;
@@ -26,7 +27,7 @@ import static org.mockito.Mockito.when;
 class UserStatusNotifierTest {
 
     @Mock UserPort userPort;
-    @Mock TelegramAdapter telegramAdapter;
+    @Mock AdminNotifier adminNotifier;
     @Mock UserChannelNotifier userChannelNotifier;
     @InjectMocks UserStatusNotifier notifier;
 
@@ -37,7 +38,7 @@ class UserStatusNotifierTest {
     }
 
     private void assertAdminNotified(String title, User user) {
-        verify(telegramAdapter).notifyInfo(
+        verify(adminNotifier).notifyInfo(AdminNotificationType.SIGNUP,
                 "🆕 <b>%s</b>\nUID: %s".formatted(title, user.id()));
         verifyNoInteractions(userChannelNotifier);
     }
@@ -60,7 +61,7 @@ class UserStatusNotifierTest {
     void 관리자_seed_가입은_알리지_않는다() {
         User user = stub(UserStatus.ACTIVE, UserRole.ADMIN);
         notifier.onNewUserRegistered(new NewUserRegisteredEvent(user.id()));
-        verifyNoInteractions(telegramAdapter, userChannelNotifier);
+        verifyNoInteractions(adminNotifier, userChannelNotifier);
     }
 
     @Test
@@ -76,7 +77,7 @@ class UserStatusNotifierTest {
         UUID userId = UUID.randomUUID();
         notifier.onUserApproved(new UserApprovedEvent(userId));
         verify(userChannelNotifier).notify(new UserNotificationRequestedEvent(userId, null, "KISTA 알림", "✅ 가입이 승인되었습니다."));
-        verifyNoInteractions(telegramAdapter);
+        verifyNoInteractions(adminNotifier);
     }
 
     @Test
@@ -84,6 +85,6 @@ class UserStatusNotifierTest {
         UUID userId = UUID.randomUUID();
         notifier.onUserRejected(new UserRejectedEvent(userId));
         verify(userChannelNotifier).notify(new UserNotificationRequestedEvent(userId, null, "KISTA 알림", "❌ 가입 신청이 거절되었습니다."));
-        verifyNoInteractions(telegramAdapter);
+        verifyNoInteractions(adminNotifier);
     }
 }

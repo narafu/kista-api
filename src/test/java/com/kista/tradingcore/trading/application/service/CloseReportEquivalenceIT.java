@@ -388,7 +388,7 @@ class CloseReportEquivalenceIT {
                         "s0 c0 AT_CLOSE SELL LOC PRIVACY_SELL_01 price=21 qty=100 FILLED filled=100@21 submitted=true"),
                 with(MARKET_CLOSE,
                         "AppErrorRaisedEvent AppErrorRaisedEvent[errorType=RuntimeException, message=" + guard,
-                        "AdminNotificationRequestedEvent AdminNotificationRequestedEvent[error=true, message=" + guard + "]",
+                        "AdminNotificationRequestedEvent AdminNotificationRequestedEvent[type=ERROR, error=true, message=" + guard + "]",
                         "TradingErrorEvent " + guard,
                         "CycleCompletedEvent CycleCompletedEvent[userId=<id>, accountId=<id>, accountNickname=동등성IT, strategyType=PRIVACY, ticker=SOXL, cycleRestart=CycleRestartPolicy[autoStart=true, reinvestPercent=0], manualCorrection=false]",
                         "NewCycleStartedEvent NewCycleStartedEvent[userId=<id>, accountId=<id>, accountNickname=동등성IT, strategyType=PRIVACY, ticker=SOXL, initialDeposit=7100.00]",
@@ -570,7 +570,7 @@ class CloseReportEquivalenceIT {
                 .map(o -> o.replaceAll(" (FILLED|PARTIALLY_FILLED) filled=\\S+ submitted=true", " PLANNED filled=null@null submitted=false")).toList();
         List<String> placementErrors = List.of(
                 "AppErrorRaisedEvent AppErrorRaisedEvent[errorType=RuntimeException, message=주입된 접수 실패",
-                "AdminNotificationRequestedEvent AdminNotificationRequestedEvent[error=true, message=주입된 접수 실패]",
+                "AdminNotificationRequestedEvent AdminNotificationRequestedEvent[type=ERROR, error=true, message=주입된 접수 실패]",
                 "TradingErrorEvent 주입된 접수 실패",
                 "TradingProblemEvent 매매 오류 발생 [동등성IT SOXL 무한매수법] 증권사 접수 단계에서 오류가 발생했습니다. 관리자가 확인 중입니다.",
                 "UserNotificationRequestedEvent UserNotificationRequestedEvent[userId=<id>, type=PROBLEM_ALERT, title=매매 오류 발생");

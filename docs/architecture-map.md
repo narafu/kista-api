@@ -187,7 +187,7 @@ flowchart LR
     subgraph root["web 쪽 (kista-web)"]
         rUser["user<br/>UserDeletedEvent 발행<br/>TradingUserProfileService(포트 구현)"]
         rAdmin["ops<br/>AppErrorRaisedListener"]
-        rNotify["notify<br/>UserChannelNotifier · TelegramAdapter<br/>RedisTradeEventSubscriber → SSE"]
+        rNotify["notify<br/>UserChannelNotifier · AdminNotifier<br/>RedisTradeEventSubscriber → SSE"]
     end
 
     subgraph tc["worker 쪽 (kista-worker)"]

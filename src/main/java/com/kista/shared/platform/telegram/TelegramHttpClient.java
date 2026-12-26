@@ -13,6 +13,7 @@ import org.springframework.web.client.RestClientResponseException;
 import java.net.SocketTimeoutException;
 import java.time.Duration;
 import java.util.Arrays;
+import java.util.Locale;
 import java.util.Map;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -28,6 +29,9 @@ public class TelegramHttpClient {
     static final int MAX_TEXT_LENGTH = 4_096;              // 텔레그램 sendMessage 본문 한도
     static final String FAILURE_COUNTER = "telegram.send.failures"; // 발송 실패 횟수 — 태그 target(admin·user), reason(http 상태·timeout·io·other)
 
+    // 누구에게 보내는 알림인지 — 실패 지표의 target 태그(소문자)
+    public enum Target { ADMIN, USER }
+
     private static final int OMITTED_NOTE_RESERVE = 32;    // 생략 안내("…(N자 생략)") 자리
     private static final int MAX_RETRY_AFTER_SECONDS = 5;  // 429 대기 상한 — 매매 배치·요청 스레드가 직접 보내므로 더 길면 포기한다
     private static final Pattern RETRY_AFTER_PATTERN = Pattern.compile("\"retry_after\"\\s*:\\s*(\\d{1,9})"); // 429 본문 parameters.retry_after(초)
@@ -39,7 +43,6 @@ public class TelegramHttpClient {
 
     private final RestClient telegramRestClient;
     private final String messagePrefix;        // 모든 발송 메시지 앞에 붙는 문구 — 운영은 빈 문자열
-    private final TelegramProperties adminBot; // 관리자 봇 — 실패 집계에서 관리자·사용자 발송을 가른다
     private final MeterRegistry meterRegistry; // 실패 카운터 등록
 
     // parse_mode=HTML 본문에 넣을 동적 문자열(예외 메시지 등) 이스케이프 — 미이스케이프 '<'·'&'는 텔레그램 400(파싱 실패)으로 알림 유실
@@ -74,7 +77,7 @@ public class TelegramHttpClient {
     }
 
     // 일반 텍스트 메시지 전송 — 실패해도 예외를 던지지 않는다
-    public void sendMessage(String chatId, String text, String botToken) {
+    public void sendMessage(Target target, String chatId, String text, String botToken) {
         if (botToken == null || botToken.isBlank()) return;
         Map<String, Object> body = messageBody(chatId, messagePrefix + text);
         try {
@@ -89,9 +92,9 @@ public class TelegramHttpClient {
             }
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt(); // 종료 신호를 호출자에게 남긴다
-            recordFailure(botToken, e);
+            recordFailure(target, e);
         } catch (Exception e) {
-            recordFailure(botToken, e);
+            recordFailure(target, e);
         }
     }
 
@@ -145,10 +148,10 @@ public class TelegramHttpClient {
     }
 
     // 최종 실패만 집계한다(재시도로 성공하면 세지 않음) — 토큰은 로그·태그에 남기지 않는다
-    private void recordFailure(String botToken, Exception e) {
+    private void recordFailure(Target target, Exception e) {
         log.error("Telegram 메시지 전송 실패: {}", redactToken(e.getMessage()));
         meterRegistry.counter(FAILURE_COUNTER,
-                "target", botToken.equals(adminBot.botToken()) ? "admin" : "user",
+                "target", target.name().toLowerCase(Locale.ROOT),
                 "reason", failureReason(e)).increment();
     }
 

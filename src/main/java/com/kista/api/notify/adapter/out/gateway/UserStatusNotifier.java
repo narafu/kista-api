@@ -1,5 +1,6 @@
 package com.kista.api.notify.adapter.out.gateway;
 
+import com.kista.shared.kernel.AdminNotificationType;
 import com.kista.api.user.application.event.NewUserRegisteredEvent;
 import com.kista.api.user.application.event.UserApprovedEvent;
 import com.kista.api.user.application.event.UserReappliedEvent;
@@ -14,7 +15,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.event.TransactionalEventListener;
 
-// 가입·승인·거절·재신청을 관리자(관리자 봇)와 본인(알림 채널 설정대로)에게 알린다. 승인·거절은 관리자 웹 화면에서만 한다.
+// 가입·승인·거절·재신청을 관리자와 본인(알림 채널 설정대로)에게 알린다. 승인·거절은 관리자 웹 화면에서만 한다.
 // 발행자가 이벤트를 커밋한 뒤에만 실행한다 — 경합으로 롤백된 요청의 알림이 중복되지 않게
 @Component
 @RequiredArgsConstructor
@@ -23,7 +24,7 @@ class UserStatusNotifier {
     private static final String TITLE = "KISTA 알림"; // 푸시 제목
 
     private final UserPort userPort;                       // 이벤트 payload가 ID만 담아 실행 시점 재조회
-    private final TelegramAdapter telegramAdapter;         // 관리자 봇
+    private final AdminNotifier adminNotifier;             // 관리자 알림
     private final UserChannelNotifier userChannelNotifier; // 본인 알림
 
     @TransactionalEventListener(fallbackExecution = true)
@@ -51,6 +52,6 @@ class UserStatusNotifier {
 
     // 닉네임은 넣지 않는다: 대화에 UID와 함께 남으면 탈퇴 뒤 비식별화한 기록을 다시 사람과 이을 수 있다
     private void notifyAdmin(String title, User user) {
-        telegramAdapter.notifyInfo(TelegramHttpClient.html("🆕 <b>%s</b>\nUID: %s", title, user.id()));
+        adminNotifier.notifyInfo(AdminNotificationType.SIGNUP, TelegramHttpClient.html("🆕 <b>%s</b>\nUID: %s", title, user.id()));
     }
 }

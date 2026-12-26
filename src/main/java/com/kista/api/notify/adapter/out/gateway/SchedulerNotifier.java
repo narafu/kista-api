@@ -1,5 +1,6 @@
 package com.kista.api.notify.adapter.out.gateway;
 
+import com.kista.shared.kernel.AdminNotificationType;
 import com.kista.shared.platform.scheduling.SchedulerLifecycleEvent;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
@@ -7,7 +8,7 @@ import org.springframework.transaction.event.TransactionalEventListener;
 
 import java.util.Set;
 
-// SchedulerJobRunner가 발행하는 생명주기 이벤트를 구독해 관리자 봇으로 중계한다.
+// SchedulerJobRunner가 발행하는 생명주기 이벤트를 구독해 관리자 알림으로 중계한다.
 // 스케쥴러는 @Transactional 밖에서 실행되므로 fallbackExecution=true로 발행 시점에 동기 실행되게 한다.
 @Component
 @RequiredArgsConstructor
@@ -26,16 +27,16 @@ public class SchedulerNotifier {
     // 매시 도는 root 잡 — 완료를 알리면 하루 24건이라 실패만 알린다(SignupCleanupScheduler)
     static final Set<String> HOURLY_JOBS = Set.of("동의 전 가입 정리 스케쥴러");
 
-    private final TelegramAdapter telegramAdapter; // 관리자 봇
+    private final AdminNotifier adminNotifier; // 관리자 알림
 
     @TransactionalEventListener(fallbackExecution = true)
     public void onSchedulerLifecycle(SchedulerLifecycleEvent event) {
         if ((TRADING_JOBS.contains(event.jobName()) || HOURLY_JOBS.contains(event.jobName())) && event.phase() != SchedulerLifecycleEvent.Phase.FAILED) return;
         switch (event.phase()) {
-            case COMPLETED -> telegramAdapter.notifyInfo(event.jobName() + " 완료");
-            case SKIPPED -> telegramAdapter.notifyInfo(event.jobName() + " 건너뜀 — 같은 작업이 실행 중이거나 방금 성공해 락이 남아 있어요");
+            case COMPLETED -> adminNotifier.notifyInfo(AdminNotificationType.SYSTEM, event.jobName() + " 완료");
+            case SKIPPED -> adminNotifier.notifyInfo(AdminNotificationType.SYSTEM, event.jobName() + " 건너뜀 — 같은 작업이 실행 중이거나 방금 성공해 락이 남아 있어요");
             // 전체 스택은 SchedulerJobRunner.log.error가 남기므로 여기선 message만 래핑 (EPR 직렬화 안전)
-            case FAILED -> telegramAdapter.notifyError(new RuntimeException("[" + event.jobName() + "] " + event.errorMessage()));
+            case FAILED -> adminNotifier.notifyError(new RuntimeException("[" + event.jobName() + "] " + event.errorMessage()));
         }
     }
 }

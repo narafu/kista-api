@@ -1,5 +1,6 @@
 package com.kista.api.notify.adapter.out.gateway;
 
+import com.kista.shared.kernel.AdminNotificationType;
 import com.kista.shared.kernel.UserDeletedEvent;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -15,18 +16,18 @@ import static org.mockito.Mockito.verify;
 @ExtendWith(MockitoExtension.class)
 class UserDeletedNotifierTest {
 
-    @Mock TelegramAdapter telegramAdapter;
+    @Mock AdminNotifier adminNotifier;
 
     @Test
     void onUserDeleted_notifiesAdminWithUserId() {
-        UserDeletedNotifier notifier = new UserDeletedNotifier(telegramAdapter);
+        UserDeletedNotifier notifier = new UserDeletedNotifier(adminNotifier);
         UUID userId = UUID.randomUUID();
         UserDeletedEvent event = new UserDeletedEvent(userId);
 
         notifier.onUserDeleted(event);
 
         ArgumentCaptor<String> captor = ArgumentCaptor.forClass(String.class);
-        verify(telegramAdapter).notifyInfo(captor.capture());
+        verify(adminNotifier).notifyInfo(org.mockito.ArgumentMatchers.eq(AdminNotificationType.SYSTEM), captor.capture());
         assertThat(captor.getValue()).contains(userId.toString());
     }
 }

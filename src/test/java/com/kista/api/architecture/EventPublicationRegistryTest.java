@@ -1,5 +1,7 @@
 package com.kista.api.architecture;
 
+import com.kista.api.user.domain.model.AdminNotificationSettings;
+import com.kista.api.user.application.port.output.AdminNotificationSettingsPort;
 import com.kista.api.ops.adapter.out.persistence.audit.AuditLogStore;
 import com.kista.api.user.application.event.UserSeedPromotedEvent;
 import com.kista.api.user.application.port.output.UserPort;
@@ -58,6 +60,7 @@ class EventPublicationRegistryTest {
     @Autowired Staleness staleness; // spring.modulith.events.staleness 설정값
     @MockitoBean TelegramHttpClient telegramHttpClient;
     @MockitoBean AuditLogStore auditLogStore; // UserSeedPromotedAuditListener(durable)의 실패를 만든다
+    @MockitoBean AdminNotificationSettingsPort adminNotificationSettingsPort; // 관리자 알림을 받을 사람
     @MockitoBean UserPort userPort; // 수신자 없음 — 알림 리스너가 발송 요청까지 갔는지만 본다
 
     @Test
@@ -81,11 +84,13 @@ class EventPublicationRegistryTest {
     void 알림_리스너는_실패해도_행을_남기지_않는다() {
         String marker = "EPR 검증 " + UUID.randomUUID();
         PrivacyAlertRaisedEvent event = new PrivacyAlertRaisedEvent(PrivacyAlertRaisedEvent.Severity.BLOCKING, marker);
-        doThrow(new RuntimeException("강제 실패")).when(telegramHttpClient).sendMessage(anyString(), contains(marker), anyString());
+        when(adminNotificationSettingsPort.findActiveAdmins())
+                .thenReturn(List.of(AdminNotificationSettings.defaultFor(UUID.randomUUID()).withTelegram("token", "chat", "bot")));
+        doThrow(new RuntimeException("강제 실패")).when(telegramHttpClient).sendMessage(any(), anyString(), contains(marker), anyString());
 
         transactionTemplate.executeWithoutResult(_ -> eventPublisher.publishEvent(event));
 
-        verify(telegramHttpClient).sendMessage(anyString(), contains(marker), anyString());
+        verify(telegramHttpClient).sendMessage(any(), anyString(), contains(marker), anyString());
         assertThat(rows(marker)).isZero();
     }
 

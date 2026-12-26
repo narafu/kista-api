@@ -85,7 +85,7 @@ class UserChannelNotifierTest {
 
         send(user);
 
-        verify(telegramHttpClient).sendMessage(user.telegramChatId(), BODY, user.telegramBotToken());
+        verify(telegramHttpClient).sendMessage(TelegramHttpClient.Target.USER, user.telegramChatId(), BODY, user.telegramBotToken());
         verifyNoInteractions(fcmAdapter);
     }
 
@@ -105,7 +105,7 @@ class UserChannelNotifierTest {
 
         send(user);
 
-        verify(telegramHttpClient).sendMessage(user.telegramChatId(), BODY, user.telegramBotToken());
+        verify(telegramHttpClient).sendMessage(TelegramHttpClient.Target.USER, user.telegramChatId(), BODY, user.telegramBotToken());
         verify(fcmAdapter).send(user.id(), TITLE, BODY);
     }
 
@@ -113,7 +113,7 @@ class UserChannelNotifierTest {
     void 텔레그램이_실패해도_푸시는_시도하고_예외를_전파하지_않는다() {
         User user = stub(NotificationChannel.ALL);
         doThrow(new IllegalStateException("telegram down"))
-                .when(telegramHttpClient).sendMessage(any(), any(), any());
+                .when(telegramHttpClient).sendMessage(any(), any(), any(), any());
 
         assertThatCode(() -> send(user)).doesNotThrowAnyException();
 
@@ -127,7 +127,7 @@ class UserChannelNotifierTest {
 
         assertThatCode(() -> send(user)).doesNotThrowAnyException();
 
-        verify(telegramHttpClient).sendMessage(user.telegramChatId(), BODY, user.telegramBotToken());
+        verify(telegramHttpClient).sendMessage(TelegramHttpClient.Target.USER, user.telegramChatId(), BODY, user.telegramBotToken());
     }
 
     @Test
@@ -145,7 +145,7 @@ class UserChannelNotifierTest {
 
         notifier().notify(new UserNotificationRequestedEvent(user.id(), TYPE, TITLE, "<b>결산</b> — 내 &lt;계좌&gt; &amp; 1"));
 
-        verify(telegramHttpClient).sendMessage(user.telegramChatId(), "<b>결산</b> — 내 &lt;계좌&gt; &amp; 1", user.telegramBotToken());
+        verify(telegramHttpClient).sendMessage(TelegramHttpClient.Target.USER, user.telegramChatId(), "<b>결산</b> — 내 &lt;계좌&gt; &amp; 1", user.telegramBotToken());
         verify(fcmAdapter).send(user.id(), TITLE, "결산 — 내 <계좌> & 1");
     }
 

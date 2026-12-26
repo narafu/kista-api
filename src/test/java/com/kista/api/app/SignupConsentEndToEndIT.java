@@ -1,5 +1,8 @@
 package com.kista.api.app;
 
+import org.junit.jupiter.api.BeforeEach;
+import static org.mockito.ArgumentMatchers.eq;
+import com.kista.api.user.application.port.output.AdminNotificationSettingsPort;
 import com.kista.api.notify.adapter.out.gateway.FcmAdapter;
 import com.kista.api.user.adapter.out.redis.RedisBlacklistAdapter;
 import com.kista.api.user.application.service.ConsentService;
@@ -59,15 +62,28 @@ class SignupConsentEndToEndIT {
     @Autowired RedisBlacklistAdapter redisBlacklistAdapter;
     @Autowired TransactionTemplate transactionTemplate;
     @Autowired JdbcTemplate jdbc;
+    @Autowired AdminNotificationSettingsPort adminNotificationSettingsPort;
     @MockitoBean TelegramHttpClient telegram; // 실제 발송 차단 + 알림 횟수 확인
     @MockitoBean FcmAdapter fcm;
 
+    private static final String ADMIN_CHAT = "signup-it-chat"; // 이 테스트가 만든 관리자의 채팅 ID
+
     private final UUID userId = UUID.randomUUID();
+    private final UUID adminId = UUID.randomUUID(); // 알림을 받을 관리자
     private final ExecutorService executor = Executors.newVirtualThreadPerTaskExecutor();
+
+    // 커밋 뒤 리스너가 실제 DB에서 받는 사람과 봇을 읽는 경로까지 지난다
+    @BeforeEach
+    void insertAdmin() {
+        jdbc.update("INSERT INTO public.users (id, kakao_id, status, role, notification_channel, created_at, updated_at) "
+                + "VALUES (?, ?, 'ACTIVE', 'ADMIN', 'NONE', now(), now())", adminId, "k-" + adminId);
+        adminNotificationSettingsPort.update(adminId, s -> s.withTelegram("admin-token", ADMIN_CHAT, "admin_bot"));
+    }
 
     @AfterEach
     void tearDown() {
         executor.shutdownNow();
+        jdbc.update("DELETE FROM public.users WHERE id = ?", adminId); // 알림 설정은 FK CASCADE로 지워진다
         jdbc.update("DELETE FROM public.event_publication WHERE serialized_event LIKE ?", "%" + userId + "%");
         jdbc.update("DELETE FROM trading.accounts WHERE user_id = ?", userId);
         jdbc.update("DELETE FROM finance.finance_categories WHERE user_id = ?", userId);
@@ -80,7 +96,7 @@ class SignupConsentEndToEndIT {
     void 동의해야_가입_신청이_끝나고_관리자_알림이_간다() {
         User newcomer = register();
         assertThat(consentService.requirementFor(newcomer).kind()).isEqualTo(ConsentKind.SIGNUP);
-        verify(telegram, never()).sendMessage(any(), contains(userId.toString()), any());
+        verify(telegram, never()).sendMessage(eq(TelegramHttpClient.Target.ADMIN), eq(ADMIN_CHAT), contains(userId.toString()), any());
 
         consentService.agree(userId, "v1", ALL);
 
@@ -128,7 +144,7 @@ class SignupConsentEndToEndIT {
         assertThat(userRows()).isZero();
         assertThat(jdbc.queryForObject("SELECT count(*) FROM public.refresh_tokens WHERE user_id = ?", Integer.class, userId)).isZero();
         assertThat(redisBlacklistAdapter.isBlacklisted(userId)).isTrue();
-        verify(telegram, never()).sendMessage(any(), contains(userId.toString()), any());
+        verify(telegram, never()).sendMessage(eq(TelegramHttpClient.Target.ADMIN), eq(ADMIN_CHAT), contains(userId.toString()), any());
     }
 
     @Test
@@ -185,8 +201,8 @@ class SignupConsentEndToEndIT {
     // 문구는 커밋된 새 상태로 정해진다 — 알림 리스너가 동의 전에 읽은 상태를 쓰면 자동 승인인데 승인 신청으로 나간다
     private void verifyNotifiedOnce() {
         boolean active = userService.getById(userId).status() == UserStatus.ACTIVE;
-        verify(telegram, times(1)).sendMessage(any(), contains(userId.toString()), any());
-        verify(telegram, times(1)).sendMessage(any(), contains(active ? "자동 승인" : "신규 가입 신청"), any());
+        verify(telegram, times(1)).sendMessage(eq(TelegramHttpClient.Target.ADMIN), eq(ADMIN_CHAT), contains(userId.toString()), any());
+        verify(telegram, times(1)).sendMessage(eq(TelegramHttpClient.Target.ADMIN), eq(ADMIN_CHAT), contains(active ? "자동 승인" : "신규 가입 신청"), any());
     }
 
     private List<Future<?>> holdingUserRow(Runnable first, Runnable second) throws Exception {

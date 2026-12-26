@@ -61,6 +61,7 @@ landscape:
     steps:
       - {id: admin-approve, title: 가입 승인·반려, flow: signup}
       - {id: admin-runtime, title: 런타임 매매 정책, flow: admin-runtime}
+      - {id: admin-notify-settings, title: 관리자 알림 설정, flow: admin-notify-settings}
       - {id: admin-orders, title: 체결 보정, flow: admin-orders}
       - {id: admin-scheduler, title: 스케쥴러 수동 실행, flow: admin-scheduler}
       - {id: admin-privacy, title: PRIVACY 기준표 수동 보정, flow: fida-receive}
@@ -97,7 +98,7 @@ flows:
         desc: 미국 휴장일 캘린더로 오늘이 거래일인지 확인한다. 이 확인은 배치 전체에서 한 번만 한다.
         code: [TradingService#isMarketOpen, MarketCalendarPort#isMarketOpen, TradingAlertNotifier#onMarketHoliday]
         cond: 휴장일이면
-        fail: 관리자 봇에만 휴장 알림을 보내고 DONE으로 끝낸다(정상 종료, 사용자 알림 없음).
+        fail: 관리자에게만 휴장 알림을 보내고 DONE으로 끝낸다(정상 종료, 사용자 알림 없음).
 
       - id: start-filter
         lane: worker
@@ -314,7 +315,7 @@ flows:
         lane: worker
         to: [db, telegram]
         title: 휴장일 확인
-        desc: 거래일이 미국 휴장일이면 관리자 봇에만 알리고 끝낸다.
+        desc: 거래일이 미국 휴장일이면 관리자에게만 알리고 끝낸다.
         code: [TradingService#isMarketOpen, TradingAlertNotifier#onMarketHoliday]
         cond: 휴장일이면
         fail: DONE으로 정상 종료.
@@ -434,8 +435,8 @@ flows:
         lane: web
         to: [telegram]
         title: 관리자에게 가입 알림
-        desc: PENDING이면 승인 대기 알림을, 승인 불필요라 바로 ACTIVE가 됐으면 자동 승인 알림을 관리자 봇 텔레그램으로 보낸다. 승인·거절은 관리자 화면에서만 한다.
-        code: [UserStatusNotifier#onNewUserRegistered, TelegramAdapter#notifyInfo]
+        desc: PENDING이면 승인 대기 알림을, 승인 불필요라 바로 ACTIVE가 됐으면 자동 승인 알림을 관리자 알림(가입 신청)으로 보낸다. 승인·거절은 관리자 화면에서만 한다.
+        code: [UserStatusNotifier#onNewUserRegistered, AdminNotifier#notifyInfo]
         cond: 신규이고 ADMIN이 아닐 때
 
       - id: pending
@@ -592,10 +593,10 @@ flows:
         to: [db, redis]
         title: 사용자 삭제·세션 종료
         desc: >-
-          한 트랜잭션에서 사용자를 소프트 삭제하면서 텔레그램 연결 정보를 비우고, 사용자 설정·알림 선호도를 지우고, 리프레시 토큰을 모두 지우고,
+          한 트랜잭션에서 사용자를 소프트 삭제하면서 텔레그램 연결 정보를 비우고, 사용자 설정·알림 선호도와 관리자 알림 설정을 지우고, 리프레시 토큰을 모두 지우고,
           무효화 보관 기간(1일) 동안 블랙리스트에 올린 뒤 UserDeletedEvent를 발행한다. 커밋되면 열려 있던 체결 스트림을 모두 닫는다.
-        code: [UserCascadeDeleter#deleteCascade, UserSettingsPort#deleteByUserId, UserSessionsEndedListener#on, TradeSseEmitterRegistry#closeAll]
-        state: "users.deleted_at 설정, 텔레그램 정보 null · user_settings·user_notification_prefs 삭제"
+        code: [UserCascadeDeleter#deleteCascade, UserSettingsPort#deleteByUserId, AdminNotificationSettingsPort#deleteByUserId, UserSessionsEndedListener#on, TradeSseEmitterRegistry#closeAll]
+        state: "users.deleted_at 설정, 텔레그램 정보 null · user_settings·user_notification_prefs·admin_notification_settings 삭제"
 
       - id: root-cleanup
         lane: web
@@ -663,7 +664,7 @@ flows:
         title: 위험 패턴 점검·관리자 알림
         desc: >-
           보유수량과 매도 계획이 맞는지 점검한다. 차단 사유(수량 없는 매수, 보유 중인데 평단 없음, 보유 0인데 매도, 매도 합 > 보유, 수량 없는 매도 2건 이상)면 저장하지 않고,
-          경고 사유(보유 중인데 매도 없음)면 저장은 진행하되, 그날 개장·마감 배치의 장전 점검이 PRIVACY 주문을 막는다. 둘 다 관리자 텔레그램으로 알린다.
+          경고 사유(보유 중인데 매도 없음)면 저장은 진행하되, 그날 개장·마감 배치의 장전 점검이 PRIVACY 주문을 막는다. 둘 다 관리자에게 알린다.
         code: [com.kista.tradingcore.privacy.application.service.PrivacyService#executeFidaOrder, PrivacyTradeValidationService#inspect, PrivacyAlertNotifier#onPrivacyAlert, PrivacyAlertNotifier#onPrivacyAlertRolledBack]
         cond: 경고·차단 이슈가 있을 때 알림
         fail: 차단이면 400, 저장 안 됨.
@@ -1129,7 +1130,7 @@ flows:
           같은 사용자가 여러 기기 토큰을 가질 수 있고, 푸시를 끄면 이 기기 토큰만 삭제한다.
           서버는 토큰 대신 FID(Firebase 설치 ID)도 /api/fcm/installations로 받는다. FID를 등록하면서 옛 토큰을 보내면 그 토큰을 지워 알림이 두 번 가지 않게 한다.
         code: [FcmController#registerToken, FcmController#unregisterToken, FcmController#registerInstallation, FcmController#unregisterInstallation, FcmDeviceTokenStore#save, FcmDeviceTokenStore#saveInstallation]
-        cond: 채널이 푸시 또는 모두일 때
+        cond: 개인 알림이나 관리자 알림의 채널이 푸시 또는 모두일 때(내 정보 응답의 pushEnabled)
         state: "fcm_device_tokens·fcm_installations 등록·삭제"
         fail: 토큰 발급이 막히면(권한 거부 등) 화면이 안내하고 채널을 바꾸지 않는다. 서버 등록 실패 시 화면이 오류 토스트를 띄운다.
 
@@ -1382,6 +1383,38 @@ flows:
         state: "finance_group_invitations → 행 삭제"
         fail: 관리자에게 실패를 알리고 다음 날 다시 지운다.
 
+  admin-notify-settings:
+    title: 관리자 알림 설정
+    trigger: 관리자가 운영 설정 화면에서 자기 관리자 알림의 봇·수단·종류를 바꾼다
+    summary: 관리자 알림은 활성 관리자마다 따로 정한 수단(끄기·푸시·텔레그램·모두)과 종류(오류·경보, 가입 신청, 작업·안내)로 간다. 저장한 적이 없으면 푸시로 모든 종류를 받는다. 개인 알림 설정과는 별개다.
+    steps:
+      - id: view
+        lane: web
+        to: [db]
+        title: 설정 조회
+        desc: 로그인한 관리자 자신의 설정과, 알림을 실제로 받을 수 있는 관리자가 한 명도 없는지(noReachableAdmin)를 준다. 봇 토큰과 채팅 ID는 싣지 않는다.
+        code: [AdminNotificationSettingsController#getAdminNotificationSettings, AdminNotificationSettingsService#noReachableAdmin]
+
+      - id: change
+        lane: web
+        to: [telegram, db]
+        title: 봇·수단·종류 변경
+        desc: >-
+          봇은 텔레그램 getMe로 확인한 뒤 암호화해 저장하고 수단에 텔레그램을 더한다. 해제하면 수단에서 텔레그램을 뺀다.
+          회원 행을 잠그고 읽어 고치므로 스위치를 연달아 눌러도 서로 덮어쓰지 않는다. 관리자에서 내려가거나 탈퇴하면 설정을 지운다.
+        code: [AdminNotificationSettingsService#updateTelegram, AdminNotificationSettingsService#updateChannel, AdminNotificationSettingsService#updateType, AdminNotificationSettingsPort#update, UserService#changeRole]
+        state: "admin_notification_settings → 수단·봇·종류별 enabled"
+        fail: 토큰이 유효하지 않으면 400이고 기존 연결을 그대로 둔다. 봇 없이 텔레그램을 고르거나 모르는 종류면 400.
+
+      - id: deliver
+        lane: worker
+        to: [db, telegram]
+        title: 관리자 알림 발송
+        desc: >-
+          매매 엔진·수집 작업·가입 처리의 알림을 발송 통로 하나가 받아, 활성 관리자마다 켜 둔 종류만 텔레그램(각자의 봇)과 푸시로 보낸다. 가입 알림 등 kista-web에서 난 알림은 kista-web이 보낸다.
+        code: [AdminNotifier#onAdminNotificationRequested, AdminNotifier#notifyError, AdminNotifier#notifyInfo, AdminNotificationSettingsPort#findActiveAdmins, FcmAdapter#send]
+        fail: 관리자별·수단별 실패는 서로 격리하고 발행한 쪽으로 번지지 않는다. 받는 사람 조회가 실패하면(DB 장애) 마지막으로 읽은 목록으로 텔레그램을 보낸다. 모두 꺼도 오류 로그에는 남는다.
+
   admin-runtime:
     title: 런타임 매매 정책
     trigger: 관리자가 운영 설정 화면에서 가입 승인·증권사·전략 생성 정책을 저장한다
@@ -1475,7 +1508,7 @@ flows:
         code: [AdminSchedulerController#triggerOpen, TradingBatchScheduler#runOpenNow, TradingBatchScheduler#runCloseNow, TradingService#placeOpen, TradingService#placeClose]
         state: "trading_batch_run → STARTED 이후 진행"
         fail: >-
-          같은 락을 다른 실행이 쥐고 있으면(cron 배치 진행 중 등) 실행하지 않고 관리자 텔레그램으로 접수 불가를 알린다. 요청자의 응답은 이미 202로 나간 뒤다. 응답과 실행 사이에 창이 지났거나 마감 접수가 이미 끝나 리포트를 기다리는 중(PLACED)이면
+          같은 락을 다른 실행이 쥐고 있으면(cron 배치 진행 중 등) 실행하지 않고 관리자에게 접수 불가를 알린다. 요청자의 응답은 이미 202로 나간 뒤다. 응답과 실행 사이에 창이 지났거나 마감 접수가 이미 끝나 리포트를 기다리는 중(PLACED)이면
           배치를 돌리지 않고 관리자 알림만 보낸다(주문이 다른 세션으로 넘어가 거래일·리포트가 어긋나고, 개장은 DONE이 그 거래일 자동 개장을 건너뛰게 하므로). 실행 중 오류는 로그와 관리자 알림으로만 남는다.
 
       - id: lock
@@ -1500,7 +1533,7 @@ flows:
         lane: worker
         to: [telegram]
         title: 완료·실패·건너뜀 알림
-        desc: 수집 작업은 완료와 수동 실행 건너뜀을 관리자 텔레그램에 알리고(시작은 알리지 않는다), 실패하면 오류 알림과 오류 로그 저장으로 이어진다(오류 로그 흐름 참고).
+        desc: 수집 작업은 완료와 수동 실행 건너뜀을 관리자에게 알리고(시작은 알리지 않는다), 실패하면 오류 알림과 오류 로그 저장으로 이어진다(오류 로그 흐름 참고).
         code: [SchedulerJobRunner#run, SchedulerJobRunner#skipped, SchedulerNotifier#onSchedulerLifecycle]
 
   admin-error-logs:
@@ -1514,8 +1547,8 @@ flows:
         title: kista-web 안에서 오류 발생
         desc: >-
           처리되지 않은 예외(500)와 관리자 알림 발송(notifyError)은 오류 보고 이벤트를 발행한다. 이벤트를 받은 리스너가 같은 프로세스에서 곧바로 오류 로그 행을 저장한다(토큰은 가린다).
-          알림은 관리자 텔레그램으로도 나간다. 이미 매핑된 4xx 예외는 오류 로그에 남기지 않는다.
-        code: [ProblemDetailExceptionHandler#handleAll, ApiExceptionReporter#report, TelegramAdapter#notifyError, AppErrorRaisedListener#on, AppErrorLogStore#save]
+          알림은 관리자마다 정한 수단으로도 나간다(관리자 알림 설정 흐름 참고). 이미 매핑된 4xx 예외는 오류 로그에 남기지 않는다.
+        code: [ProblemDetailExceptionHandler#handleAll, ApiExceptionReporter#report, AdminNotifier#notifyError, AppErrorRaisedListener#on, AppErrorLogStore#save]
         state: "app_error_logs → 행 추가"
         fail: 저장 실패는 삼키고 경고 로그만 남겨 원래 응답을 막지 않는다. 스택트레이스는 앞 30줄만 저장한다.
 
@@ -1525,8 +1558,8 @@ flows:
         title: 매매 엔진에서 오류 발생
         desc: >-
           매매 엔진은 관리자 알림 요청(AdminNotificationRequestedEvent)을 발행하고, 같은 프로세스의 notify가 오류 보고 이벤트를 만든다. 한 애플리케이션이라 ops AppErrorRaisedListener가 바로 받아 저장한다.
-          배치 전체가 실패하면 스케줄러 실패 이벤트를 notify의 SchedulerNotifier가 받아 관리자 텔레그램으로 알리고 같은 오류 보고 이벤트를 만든다.
-        code: [TradingAlertNotifier#onTradingError, TelegramAdapter#onAdminNotificationRequested, SchedulerNotifier#onSchedulerLifecycle, TelegramAdapter#notifyError, AppErrorRaisedListener#on]
+          배치 전체가 실패하면 스케줄러 실패 이벤트를 notify의 SchedulerNotifier가 받아 관리자에게 알리고 같은 오류 보고 이벤트를 만든다.
+        code: [TradingAlertNotifier#onTradingError, AdminNotifier#onAdminNotificationRequested, SchedulerNotifier#onSchedulerLifecycle, AdminNotifier#notifyError, AppErrorRaisedListener#on]
         state: "app_error_logs → 행 추가"
         fail: 저장 실패는 삼키고 경고 로그만 남겨 원래 알림을 막지 않는다.
 
@@ -1534,7 +1567,7 @@ flows:
         lane: ui
         to: [web, telegram]
         title: 브라우저 오류 리포트
-        desc: 로그인 전 화면까지 포함한 kista-ui 오류 바운더리가 /api/client-errors로 오류를 보낸다. 인증 없이 받으며 저장이 실패해도 204로 응답한다. 저장은 앱이 분당 60건·하루 2,000건으로 묶고 넘친 리포트는 버린다. 하루 한도로 처음 버릴 때 관리자 텔레그램으로 한 번 알린다.
+        desc: 로그인 전 화면까지 포함한 kista-ui 오류 바운더리가 /api/client-errors로 오류를 보낸다. 인증 없이 받으며 저장이 실패해도 204로 응답한다. 저장은 앱이 분당 60건·하루 2,000건으로 묶고 넘친 리포트는 버린다. 하루 한도로 처음 버릴 때 관리자에게 한 번 알린다.
         code: [ClientErrorLogController#log]
         cond: 브라우저에서 미처리 오류가 났을 때
 

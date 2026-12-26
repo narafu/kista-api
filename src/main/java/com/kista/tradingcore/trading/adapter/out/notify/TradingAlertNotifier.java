@@ -1,5 +1,6 @@
 package com.kista.tradingcore.trading.adapter.out.notify;
 
+import com.kista.shared.kernel.AdminNotificationType;
 import com.kista.shared.kernel.AdminNotificationRequestedEvent;
 import com.kista.shared.kernel.Currency;
 import com.kista.shared.kernel.NotificationType;
@@ -49,14 +50,14 @@ class TradingAlertNotifier {
 
     @TransactionalEventListener(fallbackExecution = true)
     public void onSeedShortage(SeedShortageEvent e) {
-        eventPublisher.publishEvent(AdminNotificationRequestedEvent.info(TelegramHttpClient.html(
+        eventPublisher.publishEvent(AdminNotificationRequestedEvent.info(AdminNotificationType.ERROR, TelegramHttpClient.html(
                 "투자금 부족: [%s] %s 다음 사이클 투자금 %s — %s", e.accountNickname(), e.ticker().name(), Currency.USD.display(e.seed()),
                 e.started() ? "최소 금액보다 적어 축소된 배수로 사이클을 시작했습니다." : "1주도 살 수 없어 새 사이클을 열지 않고 전략을 일시정지했습니다.")));
     }
 
     @TransactionalEventListener(fallbackExecution = true)
     public void onMarketHoliday(MarketHolidayEvent event) {
-        eventPublisher.publishEvent(AdminNotificationRequestedEvent.info("오늘은 휴장일입니다. 매매를 건너뜁니다."));
+        eventPublisher.publishEvent(AdminNotificationRequestedEvent.info(AdminNotificationType.SYSTEM, "오늘은 휴장일입니다. 매매를 건너뜁니다."));
     }
 
     @TransactionalEventListener(fallbackExecution = true)

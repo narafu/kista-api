@@ -51,7 +51,7 @@ public class UserChannelNotifier {
         // 3단계: 채널 라우팅 — Telegram/FCM 순서 고정, 각 채널 실패는 서로 격리
         if (user.notificationChannel().includesTelegram() && user.hasTelegramBot()) {
             try {
-                telegramHttpClient.sendMessage(user.telegramChatId(), event.html(), user.telegramBotToken());
+                telegramHttpClient.sendMessage(TelegramHttpClient.Target.USER, user.telegramChatId(), event.html(), user.telegramBotToken());
             } catch (Exception e) {
                 log.warn("[userId={}] {} 텔레그램 발송 실패: {}", userId, type, e.getMessage());
             }

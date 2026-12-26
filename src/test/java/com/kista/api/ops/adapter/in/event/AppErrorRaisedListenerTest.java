@@ -51,10 +51,10 @@ class AppErrorRaisedListenerTest {
     void 저장이_실패해도_발행_지점별로_센다() {
         doThrow(new IllegalStateException("DB down")).when(appErrorLogStore).save(any(), any(), any(), any());
 
-        assertThatThrownBy(() -> listener.on(new AppErrorRaisedEvent("E", "m", "s", Map.of("caller", "TelegramAdapter"))))
+        assertThatThrownBy(() -> listener.on(new AppErrorRaisedEvent("E", "m", "s", Map.of("caller", "AdminNotifier"))))
                 .isInstanceOf(IllegalStateException.class);
 
-        assertThat(count("TelegramAdapter")).isEqualTo(1);
+        assertThat(count("AdminNotifier")).isEqualTo(1);
     }
 
     @Test
@@ -68,7 +68,7 @@ class AppErrorRaisedListenerTest {
     @Test
     void 알려진_발행_지점_이름은_실제_클래스와_같다() throws ClassNotFoundException {
         List<String> actual = List.of(
-                Class.forName("com.kista.api.notify.adapter.out.gateway.TelegramAdapter").getSimpleName(),
+                Class.forName("com.kista.api.notify.adapter.out.gateway.AdminNotifier").getSimpleName(),
                 Class.forName("com.kista.api.app.ApiExceptionReporter").getSimpleName());
 
         assertThat(AppErrorRaisedListener.KNOWN_CALLERS).containsExactlyInAnyOrderElementsOf(actual);

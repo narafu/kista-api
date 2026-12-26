@@ -21,11 +21,11 @@ public class TelegramConfig {
     }
 
     // 파라미터명을 빈 이름(telegramRestClient)과 일치시켜 다중 RestClient 빈 중 정확히 이 빈을 주입.
-    // local 프로파일이면 모든 메시지에 [LOCAL] 접두사 — 운영과 같은 관리자 봇을 공유해 출처 구분이 필요
+    // local 프로파일이면 모든 메시지에 [LOCAL] 접두사 — 같은 봇을 운영과 로컬에 함께 연결할 수 있어 출처 구분이 필요
     @Bean
     public TelegramHttpClient telegramHttpClient(RestClient telegramRestClient, Environment environment,
-                                                 TelegramProperties adminBot, MeterRegistry meterRegistry) {
+                                                 MeterRegistry meterRegistry) {
         String prefix = environment.matchesProfiles("local") ? TelegramHttpClient.LOCAL_PREFIX : "";
-        return new TelegramHttpClient(telegramRestClient, prefix, adminBot, meterRegistry);
+        return new TelegramHttpClient(telegramRestClient, prefix, meterRegistry);
     }
 }

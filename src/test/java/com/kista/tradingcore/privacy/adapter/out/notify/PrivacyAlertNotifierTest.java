@@ -1,5 +1,6 @@
 package com.kista.tradingcore.privacy.adapter.out.notify;
 
+import com.kista.shared.kernel.AdminNotificationType;
 import com.kista.shared.kernel.AdminNotificationRequestedEvent;
 import com.kista.tradingcore.privacy.application.event.PrivacyAlertRaisedEvent;
 import org.junit.jupiter.api.Test;
@@ -32,7 +33,7 @@ class PrivacyAlertNotifierTest {
     void warningSeverity_routesToNotifyInfo() {
         notifier().onPrivacyAlert(new PrivacyAlertRaisedEvent(PrivacyAlertRaisedEvent.Severity.WARNING, "수량 < 1 & 경고"));
 
-        verify(publisher).publishEvent(AdminNotificationRequestedEvent.info("수량 &lt; 1 &amp; 경고"));
+        verify(publisher).publishEvent(AdminNotificationRequestedEvent.info(AdminNotificationType.ERROR, "수량 &lt; 1 &amp; 경고"));
     }
 
     // 롤백 뒤에는 차단 경보만 — 저장되지 않은 기준표의 경고는 의미가 없다

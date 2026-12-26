@@ -23,13 +23,13 @@ public class FcmAdapter {
     // 토큰 자체가 무효라는 뜻의 오류만 삭제한다 — UNAVAILABLE·INTERNAL·QUOTA_EXCEEDED 같은 일시 장애로 유효 토큰을 잃지 않게
     private static final Set<MessagingErrorCode> INVALID_TOKEN_CODES = Set.of(
             MessagingErrorCode.UNREGISTERED,        // 앱 삭제·토큰 만료
-            MessagingErrorCode.INVALID_ARGUMENT,    // 형식이 잘못된 토큰(메시지 본문은 고정 title/body)
+            MessagingErrorCode.INVALID_ARGUMENT,    // 형식이 잘못된 토큰 — 본문이 4KB를 넘어도 이 코드라 부르는 쪽이 길이를 지킨다
             MessagingErrorCode.SENDER_ID_MISMATCH); // 다른 Firebase 프로젝트의 토큰
 
     private final FcmDeviceTokenStore fcmDeviceTokenStore;
     private final Optional<FirebaseMessaging> firebaseMessaging; // null-safe — 미설정 시 empty
 
-    // package-private — UserChannelNotifier만 부른다(채널 판정을 한 곳에서)
+    // package-private — UserChannelNotifier와 AdminNotifier만 부른다(채널 판정은 그 둘이 한다)
     void send(UUID userId, String title, String body) {
         if (firebaseMessaging.isEmpty()) {
             return;
