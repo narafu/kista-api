@@ -118,6 +118,20 @@ interface OrderJpaRepository extends JpaRepository<OrderEntity, UUID> {
             @Param("from") LocalDate from,
             @Param("to") LocalDate to);
 
+    // 지금 원장에 반영될 주문 — 진행 중 사이클의 주문. VR은 롤오버가 보유를 새 사이클로 이어 주므로 끝난 사이클의 주문도 포함한다
+    // 주의: 'VR'은 StrategyType enum name() 값 — enum 이름 변경 시 이 쿼리도 수정 필요
+    @Query(value = """
+            SELECT o.* FROM trading.orders o
+            JOIN trading.strategy_cycle sc ON o.strategy_cycle_id = sc.id
+            JOIN trading.strategy s ON sc.strategy_id = s.id
+            WHERE sc.strategy_id = :strategyId
+              AND (sc.end_date IS NULL OR s.type = 'VR')
+              AND o.trade_date = :tradeDate
+            """, nativeQuery = true)
+    List<OrderEntity> findCurrentLedgerOrdersByTradeDate(
+            @Param("strategyId") UUID strategyId,
+            @Param("tradeDate") LocalDate tradeDate);
+
     // AT_OPEN 타이밍 PLANNED 주문 조회 (개장 스케쥴러 즉시 선접수용)
     List<OrderEntity> findByStrategyCycleIdAndTradeDateAndTimingAndStatus(
             UUID strategyCycleId, LocalDate tradeDate, OrderTiming timing, OrderStatus status);

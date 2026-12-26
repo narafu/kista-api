@@ -25,7 +25,9 @@ import com.kista.tradingcore.trading.domain.model.StrategyCycle;
 import com.kista.tradingcore.trading.domain.model.WithdrawCapitalCommand;
 import com.kista.tradingcore.trading.application.event.CycleCompletedEvent;
 import com.kista.tradingcore.trading.application.event.NewCycleStartedEvent;
-import com.kista.tradingcore.trading.application.port.output.TradingUserProfilePort;
+import com.kista.tradingcore.trading.application.event.CycleRotationFailedEvent;
+import com.kista.tradingcore.trading.application.event.StrategyCapitalChangedEvent;
+import com.kista.tradingcore.trading.application.event.TradingErrorEvent;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.parallel.Execution;
@@ -156,15 +158,8 @@ class ZeroShareWithdrawalCycleDbTest extends DataJpaTestBase {
         seed(StrategyType.INFINITE, new BigDecimal("5000.00"), true, 50);
         List<Object> events = new java.util.ArrayList<>();
         ApplicationEventPublisher publisher = events::add;
-        CycleRotationService rotation = new CycleRotationService(strategyStore, cyclePositionStore,
-                new CycleSnapshotCreator(strategyCycleStore, cyclePositionStore, strategyStore, mock(VrStrategyDetailService.class),
-                        FixedClockTestConfig.FIXED),
-                publisher, strategies());
-        TradingUserProfilePort profiles = mock(TradingUserProfilePort.class);
-        when(profiles.findByUserId(userId)).thenReturn(java.util.Optional.of(TradingFixtures.tradingUserProfile(userId)));
-        ApplicationEventPublisher restartPublisher = mock(ApplicationEventPublisher.class); // 실패 시 관리자 알림
-        FullWithdrawalCycleRestarter restarter = new FullWithdrawalCycleRestarter(strategyStore, cyclePositionStore, profiles,
-                rotation, restartPublisher);
+        CycleRotationService rotation = rotation();
+        FullWithdrawalCycleRestarter restarter = restarter(rotation, publisher);
 
         // 1) 전량 인출 — CapitalAdjustmentService와 같은 순서: 원장 트랜잭션 커밋 뒤 새 사이클
         StrategyCycle ended = new TransactionTemplate(txManager).execute(s ->
@@ -174,8 +169,9 @@ class ZeroShareWithdrawalCycleDbTest extends DataJpaTestBase {
         assertThat(cycleRow("end_amount", BigDecimal.class)).isEqualByComparingTo("5000.00");
         assertThat(cycleRow("end_date", LocalDate.class)).isEqualTo(DAY1); // 오늘 KST
         assertThat(cycleRow("start_amount", BigDecimal.class)).isEqualByComparingTo("550.00"); // 1000 − 평단 45 × 10
-        restarter.restart(TradingFixtures.tradingAccount(accountId, userId), ended);
-        verifyNoInteractions(restartPublisher);
+        List<Object> deferred = restarter.restart(TradingFixtures.tradingAccount(accountId, userId), ended);
+        assertThat(events).hasOnlyElementsOfType(StrategyCapitalChangedEvent.class); // 계좌 락 안에서는 알림을 발행하지 않는다
+        restarter.publish(strategyId, deferred);
 
         StrategyCycle next = strategyCycleStore.requireLatestByStrategyId(strategyId);
         assertThat(next.id()).isNotEqualTo(cycleId);
@@ -214,16 +210,107 @@ class ZeroShareWithdrawalCycleDbTest extends DataJpaTestBase {
         seed(StrategyType.INFINITE, new BigDecimal("5000.00"), true, 50);
         jdbcTemplate.update("UPDATE trading.strategy SET status = 'PAUSED' WHERE id = ?", strategyId);
         CycleRotationService rotation = mock(CycleRotationService.class);
-        FullWithdrawalCycleRestarter restarter = new FullWithdrawalCycleRestarter(strategyStore, cyclePositionStore,
-                mock(TradingUserProfilePort.class), rotation, mock(ApplicationEventPublisher.class));
+        FullWithdrawalCycleRestarter restarter = restarter(rotation, mock(ApplicationEventPublisher.class));
 
         StrategyCycle ended = new TransactionTemplate(txManager).execute(s ->
                 ledgerService().withdraw(strategyId, userId, new WithdrawCapitalCommand(null, 10), null)).orElseThrow();
-        restarter.restart(TradingFixtures.tradingAccount(accountId, userId), ended);
+        assertThat(restarter.restart(TradingFixtures.tradingAccount(accountId, userId), ended)).isEmpty();
 
         assertThat(cycleEnded()).isTrue();
         assertThat(strategyCycleStore.requireLatestByStrategyId(strategyId).id()).isEqualTo(cycleId); // 재개(reopenCycleIfEnded)가 이 종료 원장으로 연다
         verifyNoInteractions(rotation);
+    }
+
+    @org.junit.jupiter.api.Test
+    @DisplayName("인출 커밋 뒤 재개가 먼저 새 사이클을 열었으면 물러난다 — 새 사이클 하나, 전략은 진행 중 그대로")
+    void zeroShareWithdrawal_infinite_resumedFirst_keepsActive() {
+        seed(StrategyType.INFINITE, new BigDecimal("5000.00"), true, 50);
+        StrategyCycle ended = new TransactionTemplate(txManager).execute(s ->
+                ledgerService().withdraw(strategyId, userId, new WithdrawCapitalCommand(null, 10), null)).orElseThrow();
+        // 재개가 연 새 사이클(reopenCycleIfEnded와 같은 생성 경로), 전략은 ACTIVE
+        new TransactionTemplate(txManager).executeWithoutResult(s ->
+                snapshotCreator().createCycleAndSnapshot(strategyId, versionId, new BigDecimal("2775.00"), PRICE));
+        UUID resumed = strategyCycleStore.requireLatestByStrategyId(strategyId).id();
+
+        List<Object> deferred = restarter(rotation(), mock(ApplicationEventPublisher.class))
+                .restart(TradingFixtures.tradingAccount(accountId, userId), ended);
+
+        assertThat(deferred).isEmpty();
+        assertThat(strategyCycleStore.requireLatestByStrategyId(strategyId).id()).isEqualTo(resumed);
+        assertThat(strategyStatus()).isEqualTo("ACTIVE");
+    }
+
+    @org.junit.jupiter.api.Test
+    @DisplayName("새 사이클 생성 실패 — 생성 트랜잭션은 롤백되고 정지는 따로 커밋된다(ACTIVE에 끝난 사이클만 남지 않는다)")
+    void zeroShareWithdrawal_infinite_openFailure_pauses() {
+        seed(StrategyType.INFINITE, new BigDecimal("5000.00"), true, 50);
+        StrategyCycle ended = new TransactionTemplate(txManager).execute(s ->
+                ledgerService().withdraw(strategyId, userId, new WithdrawCapitalCommand(null, 10), null)).orElseThrow();
+        CycleSnapshotCreator failing = mock(CycleSnapshotCreator.class);
+        // DB 제약 위반 — 트랜잭션이 중단돼 같은 트랜잭션에서는 정지도 남길 수 없는 경우
+        when(failing.createCycleAndSnapshot(any(), any(), any(), any())).thenAnswer(_ ->
+                jdbcTemplate.update("INSERT INTO trading.strategy_version (id, strategy_id, version_no, created_at) VALUES (?, ?, 1, now())", versionId, strategyId));
+
+        List<Object> deferred = restarter(rotation(failing), mock(ApplicationEventPublisher.class))
+                .restart(TradingFixtures.tradingAccount(accountId, userId), ended);
+
+        assertThat(deferred).extracting(Object::getClass).containsExactly(CycleCompletedEvent.class,
+                CycleRotationFailedEvent.class, TradingErrorEvent.class);
+        assertThat(strategyStatus()).isEqualTo("PAUSED");
+        assertThat(cycleEnded()).isTrue();
+        assertThat(strategyCycleStore.requireLatestByStrategyId(strategyId).id()).isEqualTo(cycleId);
+    }
+
+    @org.junit.jupiter.api.Test
+    @DisplayName("재개 트랜잭션이 끝난 사이클을 쥐고 있으면 커밋을 기다렸다가 물러난다 — 겹쳐 열다 정지하지 않는다")
+    void zeroShareWithdrawal_infinite_waitsForConcurrentResume() throws Exception {
+        seed(StrategyType.INFINITE, new BigDecimal("5000.00"), true, 50);
+        StrategyCycle ended = new TransactionTemplate(txManager).execute(s ->
+                ledgerService().withdraw(strategyId, userId, new WithdrawCapitalCommand(null, 10), null)).orElseThrow();
+        java.util.concurrent.CountDownLatch opened = new java.util.concurrent.CountDownLatch(1);
+        try (var pool = java.util.concurrent.Executors.newSingleThreadExecutor()) {
+            var resume = pool.submit(() -> new TransactionTemplate(txManager).executeWithoutResult(s -> {
+                strategyCycleStore.lockForUpdate(cycleId);
+                snapshotCreator().createCycleAndSnapshot(strategyId, versionId, new BigDecimal("2775.00"), PRICE);
+                opened.countDown();
+                try {
+                    Thread.sleep(500); // 커밋 전 — restart가 잠금에서 기다려야 한다
+                } catch (InterruptedException e) {
+                    throw new IllegalStateException(e);
+                }
+            }));
+            opened.await();
+
+            List<Object> deferred = restarter(rotation(), mock(ApplicationEventPublisher.class))
+                    .restart(TradingFixtures.tradingAccount(accountId, userId), ended);
+
+            resume.get();
+            assertThat(deferred).isEmpty();
+        }
+        assertThat(strategyStatus()).isEqualTo("ACTIVE");
+        assertThat(strategyCycleStore.requireLatestByStrategyId(strategyId).isEnded()).isFalse();
+    }
+
+    private FullWithdrawalCycleRestarter restarter(CycleRotationService rotation, ApplicationEventPublisher publisher) {
+        return new FullWithdrawalCycleRestarter(strategyStore, strategyCycleStore, cyclePositionStore, rotation,
+                new TransactionTemplate(txManager), publisher);
+    }
+
+    private CycleRotationService rotation() {
+        return rotation(snapshotCreator());
+    }
+
+    private CycleRotationService rotation(CycleSnapshotCreator creator) {
+        return new CycleRotationService(strategyStore, cyclePositionStore, creator, mock(ApplicationEventPublisher.class), strategies());
+    }
+
+    private CycleSnapshotCreator snapshotCreator() {
+        return new CycleSnapshotCreator(strategyCycleStore, cyclePositionStore, strategyStore, mock(VrStrategyDetailService.class),
+                FixedClockTestConfig.FIXED);
+    }
+
+    private String strategyStatus() {
+        return jdbcTemplate.queryForObject("SELECT status FROM trading.strategy WHERE id = ?", String.class, strategyId);
     }
 
     // 계좌·전략·버전·사이클 + 보유 10주(평단 45) 시작 포지션. 무한매수는 리버스모드 진행 중으로 둔다

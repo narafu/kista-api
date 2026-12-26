@@ -54,6 +54,7 @@ import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
+import static org.mockito.Mockito.mock;
 import static com.kista.tradingcore.support.TradingFixtures.aStrategy;
 import static com.kista.tradingcore.support.TradingFixtures.aStrategyCycle;
 import static com.kista.tradingcore.support.TradingFixtures.aCyclePosition;
@@ -101,7 +102,7 @@ class CapitalLedgerServiceTest {
         service = newService(FixedClockTestConfig.FIXED);
         withdrawal = new CapitalAdjustmentService(strategyStore, accountPort,
                 new InfiniteMinSeedGuard(marketData, minSeedStrategies, strategyStore), service, brokerPricePort, new AccountBudgetLock(),
-                cycleRestarter);
+                cycleRestarter, mock(FullWithdrawalFillRefresher.class));
         stubAccount(TradingFixtures.stockAccount(accountId, userId)); // 기본: 주식(USD) 계좌
     }
 
@@ -778,7 +779,7 @@ class CapitalLedgerServiceTest {
     private static final String WINDOW_WITHDRAW = "마감 리포트가 끝나기 전에는 투자금을 인출할 수 없습니다.";
 
     private void stubTodayOrder(String leg) {
-        when(orderStore.findByStrategyId(strategyId, TODAY, TODAY)).thenReturn(List.of(
+        when(orderStore.findCurrentLedgerOrders(strategyId, TODAY)).thenReturn(List.of(
                 order(TODAY, OrderDirection.BUY, "10.00", "1").withLeg(leg)));
     }
 
@@ -837,7 +838,7 @@ class CapitalLedgerServiceTest {
     void reportWindow_rejects_whenPausedWithPlacedOrder() {
         stub(StrategyType.PRIVACY, BigDecimal.TEN, new BigDecimal("20.0000"), null);
         stubPausedStrategy();
-        when(orderStore.findByStrategyId(strategyId, TODAY, TODAY)).thenReturn(List.of(
+        when(orderStore.findCurrentLedgerOrders(strategyId, TODAY)).thenReturn(List.of(
                 order(TODAY, OrderDirection.BUY, "10.00", "1").withLeg("LOC_BUY").withPlaced("EXT-1")));
 
         assertThatThrownBy(() -> service.inject(strategyId, userId, new InjectCapitalCommand(BigDecimal.ONE, null, null), null))
@@ -1055,16 +1056,28 @@ class CapitalLedgerServiceTest {
     @DisplayName("무한매수 전량 주식 인출 거절 — 오늘·다음 거래일에 체결 전 주문이 있으면(매수 포함) 막고 아무것도 쓰지 않는다")
     void withdrawAllShares_infinite_rejectedWhileOrdersPending() {
         stub(StrategyType.INFINITE, BigDecimal.TEN, new BigDecimal("20.0000"), null);
-        lenient(orderStore.findPlannedOrPlacedByCycleAndDate(cycleId, TODAY)).thenReturn(List.of());
-        when(orderStore.findPlannedOrPlacedByCycleAndDate(cycleId, NEXT)).thenReturn(List.of(
-                order(NEXT, OrderDirection.BUY, "20.00", "5"))); // 개장 배치가 미리 저장한 다음 거래일 매수
+        lenient(orderStore.findByStrategyId(strategyId, TODAY, TODAY)).thenReturn(List.of());
+        when(orderStore.findByStrategyId(strategyId, NEXT, NEXT)).thenReturn(List.of(
+                order(NEXT, OrderDirection.BUY, "20.00", "5").withLeg("LOC_BUY").withPlaced("EXT-1"))); // 개장 배치가 미리 접수한 다음 거래일 매수
 
         assertThatThrownBy(() -> withdrawal.withdraw(strategyId, userId, new WithdrawCapitalCommand(null, 10)))
                 .isInstanceOf(FieldRejectedException.class)
-                .hasMessage("체결 전 주문이 있어 보유 주식을 모두 인출할 수 없습니다. 주문이 끝난 뒤 다시 시도하세요.");
+                .hasMessage("체결 전 주문이 있어 보유 주식을 모두 인출할 수 없습니다. 주문을 취소하거나 마감 리포트가 끝난 뒤 다시 시도하면 됩니다.");
         verify(cyclePositionStore, never()).updateBalance(any(), any());
         verify(strategyCycleStore, never()).markEnded(any(), any(), any());
         verifyNoInteractions(cycleRestarter);
+    }
+
+    @Test
+    @DisplayName("무한매수 전량 주식 인출 거절 — 리포트가 끝난 날이라도 접수 결과를 모르는 주문이 남아 있으면 막는다")
+    void withdrawAllShares_infinite_rejectedWhileReportedDayOrderLive() {
+        stub(StrategyType.INFINITE, BigDecimal.TEN, new BigDecimal("20.0000"), null);
+        lenient(batchRunStore.isReported(TODAY, strategyId)).thenReturn(true);
+        when(orderStore.findPlannedOrPlacedByCycleAndDate(cycleId, TODAY)).thenReturn(List.of(order(TODAY, OrderDirection.BUY, "20.00", "5")));
+
+        assertThatThrownBy(() -> withdrawal.withdraw(strategyId, userId, new WithdrawCapitalCommand(null, 10)))
+                .isInstanceOf(FieldRejectedException.class).hasMessageStartingWith("체결 전 주문이 있어");
+        verify(strategyCycleStore, never()).markEnded(any(), any(), any());
     }
 
     @Test
@@ -1072,18 +1085,18 @@ class CapitalLedgerServiceTest {
     void withdrawAllShares_infinite_rejectedWhileCancelledBuyFillUnreported() {
         stub(StrategyType.INFINITE, BigDecimal.TEN, new BigDecimal("20.0000"), null);
         Order unknownFill = cancelled(TODAY, OrderDirection.BUY, "20.00", "5", "E1", "LOC_BUY"); // 체결량 모름
-        when(orderStore.findCancelledByCycleAndDate(cycleId, TODAY)).thenReturn(List.of(unknownFill));
+        when(orderStore.findByStrategyId(strategyId, TODAY, TODAY)).thenReturn(List.of(unknownFill));
 
         assertThatThrownBy(() -> withdrawal.withdraw(strategyId, userId, new WithdrawCapitalCommand(null, 10)))
                 .isInstanceOf(FieldRejectedException.class)
-                .hasMessage("체결 전 주문이 있어 보유 주식을 모두 인출할 수 없습니다. 주문이 끝난 뒤 다시 시도하세요.");
+                .hasMessage("취소 전에 체결된 주문이 아직 장부에 반영되지 않아 보유 주식을 모두 인출할 수 없습니다. 마감 리포트가 끝난 뒤 다시 시도하면 됩니다.");
 
-        when(orderStore.findCancelledByCycleAndDate(cycleId, TODAY)).thenReturn(List.of(cancelledFilled(TODAY, "20.00", "5", "2", "20.00")));
+        when(orderStore.findByStrategyId(strategyId, TODAY, TODAY)).thenReturn(List.of(cancelledFilled(TODAY, "20.00", "5", "2", "20.00")));
         assertThatThrownBy(() -> withdrawal.withdraw(strategyId, userId, new WithdrawCapitalCommand(null, 10)))
                 .isInstanceOf(FieldRejectedException.class);
         verify(cyclePositionStore, never()).updateBalance(any(), any());
 
-        when(orderStore.findCancelledByCycleAndDate(cycleId, TODAY)).thenReturn(List.of(cancelledFilled(TODAY, "20.00", "5", "0", null))); // 체결 0으로 확인됨
+        when(orderStore.findByStrategyId(strategyId, TODAY, TODAY)).thenReturn(List.of(cancelledFilled(TODAY, "20.00", "5", "0", null))); // 체결 0으로 확인됨
         withdrawal.withdraw(strategyId, userId, new WithdrawCapitalCommand(null, 10));
         verify(strategyCycleStore).markEnded(eq(cycleId), any(), eq(TODAY));
     }

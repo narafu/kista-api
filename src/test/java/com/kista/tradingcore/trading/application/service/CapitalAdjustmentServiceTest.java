@@ -1,5 +1,9 @@
 package com.kista.tradingcore.trading.application.service;
 
+import com.kista.tradingcore.trading.domain.model.StrategyCycle;
+import java.util.Optional;
+import java.util.concurrent.atomic.AtomicBoolean;
+import org.mockito.InOrder;
 import com.kista.shared.kernel.StrategyTicker;
 import com.kista.shared.kernel.StrategyType;
 import com.kista.tradingcore.account.application.port.output.AccountPort;
@@ -25,6 +29,10 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
+import static com.kista.tradingcore.support.TradingFixtures.aStrategyCycle;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.never;
 import static org.mockito.ArgumentMatchers.any;
 import static com.kista.tradingcore.support.TradingFixtures.aStrategy;
@@ -45,6 +53,7 @@ class CapitalAdjustmentServiceTest {
     @Mock CapitalLedgerService capitalLedger;
     @Mock BrokerPricePort brokerPricePort;
     @Mock FullWithdrawalCycleRestarter cycleRestarter;
+    @Mock FullWithdrawalFillRefresher fillRefresher;
 
     final AccountBudgetLock budgetLock = new AccountBudgetLock();
     CapitalAdjustmentService service;
@@ -56,7 +65,7 @@ class CapitalAdjustmentServiceTest {
 
     @BeforeEach
     void setUp() {
-        service = new CapitalAdjustmentService(strategyStore, accountPort, minSeedGuard, capitalLedger, brokerPricePort, budgetLock, cycleRestarter);
+        service = new CapitalAdjustmentService(strategyStore, accountPort, minSeedGuard, capitalLedger, brokerPricePort, budgetLock, cycleRestarter, fillRefresher);
     }
 
     private StrategyTicker stub(StrategyType type) {
@@ -92,6 +101,51 @@ class CapitalAdjustmentServiceTest {
         request.join(Duration.ofSeconds(5));
 
         verify(capitalLedger).withdraw(strategyId, userId, cmd, null);
+    }
+
+    @Test
+    @DisplayName("무한매수 전량 인출 — 체결 재확인은 원장 처리 전, 새 사이클은 계좌 락 안, 알림 발송은 락을 푼 뒤")
+    void fullWithdrawal_publishesOutsideAccountLock() {
+        stub(StrategyType.INFINITE);
+        WithdrawCapitalCommand cmd = new WithdrawCapitalCommand(null, 10);
+        StrategyCycle ended = aStrategyCycle().strategyId(strategyId).build();
+        List<Object> events = List.of("알림");
+        when(capitalLedger.withdraw(strategyId, userId, cmd, null)).thenReturn(Optional.of(ended));
+        when(cycleRestarter.restart(any(), eq(ended))).thenAnswer(_ -> {
+            assertThat(lockFreeForOthers()).isFalse();
+            return events;
+        });
+        doAnswer(_ -> {
+            assertThat(lockFreeForOthers()).isTrue(); // 텔레그램이 느려도 같은 계좌 배치가 기다리지 않는다
+            return null;
+        }).when(cycleRestarter).publish(strategyId, events);
+
+        service.withdraw(strategyId, userId, cmd);
+
+        InOrder order = inOrder(fillRefresher, capitalLedger, cycleRestarter);
+        order.verify(fillRefresher).refresh(any(), eq(10), any());
+        order.verify(capitalLedger).withdraw(strategyId, userId, cmd, null);
+        order.verify(cycleRestarter).restart(any(), eq(ended));
+        order.verify(cycleRestarter).publish(strategyId, events);
+    }
+
+    // 다른 스레드가 계좌 락을 바로 잡을 수 있는지
+    private boolean lockFreeForOthers() throws InterruptedException {
+        AtomicBoolean acquired = new AtomicBoolean();
+        Thread other = Thread.ofVirtual().start(() -> {
+            try {
+                budgetLock.call(accountId, () -> {
+                    acquired.set(true);
+                    return null;
+                });
+            } catch (InterruptedException _) {
+                // 잡지 못한 채 중단 — acquired false 유지
+            }
+        });
+        other.join(Duration.ofMillis(300));
+        boolean free = acquired.get();
+        other.interrupt();
+        return free;
     }
 
     @Test

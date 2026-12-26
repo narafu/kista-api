@@ -279,6 +279,12 @@ public class OrderStore implements OrderPort {
                 strategyId, from, to));
     }
 
+    // 지금 원장에 반영될 거래일 주문 — 마감 리포트의 집계 대상과 리포트 대기 판정이 함께 쓴다
+    // 청산으로 끝난 사이클의 주문은 새 사이클 원장과 무관해 뺀다. VR은 보유가 이어지므로(늦은 리포트가 롤오버한 뒤 옛 사이클에 접수된 주문) 포함한다
+    public List<Order> findCurrentLedgerOrders(UUID strategyId, LocalDate tradeDate) {
+        return toDomainList(repository.findCurrentLedgerOrdersByTradeDate(strategyId, tradeDate));
+    }
+
     // 전략 기준 주문 내역 keyset 페이지 조회 (trade_date DESC, id DESC) — 필터는 선택, limit건까지
     public List<StrategyOrderView> findPageByStrategy(StrategyOrderPageQuery q) {
         // 필터·커서는 있는 것만 조건으로 붙인다(조건 문자열은 고정 리터럴, 값은 전부 바인딩)
@@ -374,6 +380,20 @@ public class OrderStore implements OrderPort {
             e.setFilledQuantity(filledQuantity);
             e.setFilledPrice(filledPrice);
         });
+    }
+
+    // 취소 주문의 체결량 기록 — 체결은 줄지 않으므로 이미 더 크게 기록된 값이나 리포트가 확정한 체결을 늦게 도착한 조회 결과로 덮지 않는다
+    @Transactional
+    public void recordCancelledFill(UUID orderId, BigDecimal filledQuantity, BigDecimal filledPrice) {
+        OrderEntity e = lockOrConflict(orderId);
+        if (e.getStatus() != OrderStatus.CANCELLED
+                || e.getFilledQuantity() != null && e.getFilledQuantity().compareTo(filledQuantity) > 0) {
+            log.info("[orderId={}] 취소 체결 기록 건너뜀 — 이미 더 최신 기록: status={}, filledQuantity={}", orderId, e.getStatus(), e.getFilledQuantity());
+            return;
+        }
+        e.setFilledQuantity(filledQuantity);
+        e.setFilledPrice(filledPrice);
+        repository.save(e);
     }
 
     // 엔티티 목록 → 도메인 목록 일괄 변환

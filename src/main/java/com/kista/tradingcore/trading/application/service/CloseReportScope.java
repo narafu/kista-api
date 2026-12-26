@@ -42,7 +42,8 @@ final class CloseReportScope {
             return false;
         }
         // 주문 0건이어도 리포트하는 전략은 마감 배치가 리포트를 남겨 둔 동안(PLACED)만 막는다 — 휴장일, 접수가 중단된 날, 배치가 끝난 뒤 등록한 전략은 기다릴 리포트가 없다
-        return awaitsCloseReport(strategy, orderStore.findByStrategyId(strategy.id(), today, today))
+        // 끝난 사이클의 주문은 세지 않는다 — 당일 전량 인출 뒤 연 새 사이클은 오늘 리포트 대상이 아니라 마커가 남지 않아, 세면 자정까지 막힌다
+        return awaitsCloseReport(strategy, orderStore.findCurrentLedgerOrders(strategy.id(), today))
                 || reportsWithoutOrders(strategy) && batchRunStore.findPhase(TradingBatchJob.CLOSE, today)
                         .filter(phase -> phase == TradingBatchPhase.PLACED).isPresent();
     }

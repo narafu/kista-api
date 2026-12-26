@@ -19,6 +19,7 @@ import com.kista.tradingcore.trading.domain.model.DepositAmounts;
 import com.kista.tradingcore.trading.domain.model.FieldRejectedException;
 import com.kista.tradingcore.trading.domain.model.InjectCapitalCommand;
 import com.kista.tradingcore.trading.domain.model.Order;
+import com.kista.tradingcore.trading.domain.model.OrderStatus;
 import com.kista.tradingcore.trading.domain.model.Strategy;
 import com.kista.tradingcore.trading.domain.model.StrategyCycle;
 import com.kista.tradingcore.trading.domain.model.WithdrawCapitalCommand;
@@ -56,7 +57,8 @@ public class CapitalLedgerService {
     private static final String CYCLE_CHANGED = "진행 중인 사이클이 방금 바뀌어 처리하지 못했습니다. 다시 시도하면 됩니다.";
     private static final String REPORT_WINDOW = "마감 리포트가 끝나기 전에는 투자금을 추가할 수 없습니다.";
     private static final String REPORT_WINDOW_WITHDRAW = "마감 리포트가 끝나기 전에는 투자금을 인출할 수 없습니다.";
-    private static final String PENDING_ORDERS_FULL_WITHDRAW = "체결 전 주문이 있어 보유 주식을 모두 인출할 수 없습니다. 주문이 끝난 뒤 다시 시도하세요.";
+    private static final String PENDING_ORDERS_FULL_WITHDRAW = "체결 전 주문이 있어 보유 주식을 모두 인출할 수 없습니다. 주문을 취소하거나 마감 리포트가 끝난 뒤 다시 시도하면 됩니다.";
+    private static final String UNREPORTED_FILL_FULL_WITHDRAW = "취소 전에 체결된 주문이 아직 장부에 반영되지 않아 보유 주식을 모두 인출할 수 없습니다. 마감 리포트가 끝난 뒤 다시 시도하면 됩니다.";
 
     // 잠금 후 재조회한 진행 중 사이클과 그 최신 포지션
     private record LockedCycle(StrategyCycle cycle, CyclePosition latest) {}
@@ -152,7 +154,7 @@ public class CapitalLedgerService {
         boolean closesCycle = strategy.isInfinite() && old.hasHoldings()
                 && old.holdings().compareTo(sharesBd) == 0;
         if (closesCycle) {
-            requireNoPendingFills(cycle, dates, committedOrders);
+            requireNoUnsettledOrders(cycle, dates, committedOrders);
         }
 
         // 주식 인출 원금 = 평단 × 수량(원가) — 평단 기록이 없으면 원가 0으로 본다
@@ -199,14 +201,14 @@ public class CapitalLedgerService {
         return closesCycle ? Optional.of(strategyCycleStore.requireLatestByStrategyId(strategyId)) : Optional.empty();
     }
 
-    // 무한매수 전량 인출 전 — 오늘·다음 거래일의 체결 전 주문, 리포트 전 취소 매수의 체결분(체결량 모름 포함)이 없어야 한다
-    private void requireNoPendingFills(StrategyCycle cycle, List<LocalDate> dates, List<Order> committedOrders) {
-        boolean pendingCancelledBuyFill = dates.stream()
-                .flatMap(date -> ledgerBudget.unreportedCancelledBuys(cycle, date).stream())
-                .anyMatch(o -> o.filledQuantity() == null || o.filledQuantity().signum() > 0);
-        if (!committedOrders.isEmpty() || pendingCancelledBuyFill) {
-            throw new FieldRejectedException("shares", PENDING_ORDERS_FULL_WITHDRAW);
-        }
+    // 무한매수 전량 인출 전 — 오늘·다음 거래일에 원장 미반영 주문이 없어야 한다(판정은 수동 체결 보정 청산과 공용).
+    // 살아 있는 주문(committedOrders)은 리포트가 끝난 날 것도 막는다 — 접수 결과를 모르는 매수가 체결돼 있었으면 끝난 사이클에는 보정할 수 없다.
+    // 살아 있는 주문은 취소하면 풀리고, 취소 전에 체결된 분은 마감 리포트가 장부에 넣어야 풀리므로 안내를 나눈다
+    private void requireNoUnsettledOrders(StrategyCycle cycle, List<LocalDate> dates, List<Order> committedOrders) {
+        List<Order> unsettled = UnsettledOrders.find(cycle, dates, batchRunStore, orderStore);
+        if (committedOrders.isEmpty() && unsettled.isEmpty()) return;
+        boolean onlyCancelled = committedOrders.isEmpty() && unsettled.stream().allMatch(o -> o.status() == OrderStatus.CANCELLED);
+        throw new FieldRejectedException("shares", onlyCancelled ? UNREPORTED_FILL_FULL_WITHDRAW : PENDING_ORDERS_FULL_WITHDRAW);
     }
 
     // 추가 전 원금 기준 — 인출로 시작 금액이 0이 된 사이클(원금을 다 뺀 뒤)은 남은 장부가(예수금 + 평단 × 보유)를 원금으로 다시 잡는다.

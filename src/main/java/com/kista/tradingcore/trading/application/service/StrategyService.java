@@ -139,14 +139,14 @@ public class StrategyService {
     }
 
     // 접수 주문이 마감 리포트에 반영되기 전에 보관하면 체결이 원장에 남지 않는다 — OrderCancelService와 같이 오늘·다음 거래일(개장 배치 tradeDate) 둘 다 본다
-    // 수동 보정 행(UNKNOWN_LEG)은 전략 주문이 아니라 제외
+    // 수동 보정 행(UNKNOWN_LEG)은 전략 주문이 아니라 제외, 끝난 사이클의 주문은 리포트가 집계하지 않아 제외(CloseReportScope와 같은 기준)
     private void requireOrdersReported(UUID strategyId, Account account) {
         ZonedDateTime now = ZonedDateTime.now(clock);
         if (batchRunStore.hasUnreportedBefore(now.withZoneSameInstant(TimeZones.KST).toLocalDate(), strategyId)) {
             throw new IllegalStateException("지난 거래일에 접수된 주문이 마감 반영된 뒤 종료할 수 있습니다.");
         }
         for (LocalDate date : SessionTradeDates.tradeDateCandidates(now)) {
-            boolean hasPlaced = orderStore.findByStrategyId(strategyId, date, date).stream()
+            boolean hasPlaced = orderStore.findCurrentLedgerOrders(strategyId, date).stream()
                     .anyMatch(Order::isBrokerSubmitted);
             if (hasPlaced && !batchRunStore.isReported(date, strategyId)) {
                 throw new IllegalStateException("오늘 접수된 주문이 마감 반영된 뒤 종료할 수 있습니다.");
@@ -177,11 +177,12 @@ public class StrategyService {
         // 대체 사이클을 만든다) — 그 불변식이 깨졌을 때 여기서 VR 상세(strategy_cycle.vr_*) 없는 사이클을
         // 만들어버리는 사고를 막기 위해 명시적으로 제외한다
         if (strategy.isVr()) return;
-        StrategyCycle endedCycle = strategyCycleStore.findLatestByStrategyId(strategy.id()).orElse(null);
-        if (endedCycle == null || !endedCycle.isEnded()) return;
-        // 동시 재개 직렬화 — 종료 사이클 행을 잠근 뒤 다시 읽는다. 먼저 커밋한 재개가 새 사이클을 열었으면 건너뛴다
-        // (잠그지 않으면 둘째 재개가 uq_strategy_cycle_open에 막혀 500). 잠금은 resume 트랜잭션(클래스 @Transactional) 커밋까지 유지된다
-        strategyCycleStore.lockForUpdate(endedCycle.id());
+        StrategyCycle seenCycle = strategyCycleStore.findLatestByStrategyId(strategy.id()).orElse(null);
+        if (seenCycle == null) return;
+        // 최신 사이클 행을 잠근 뒤 종료 여부를 다시 읽는다 — 동시 재개와 무한매수 전량 인출(FullWithdrawalCycleRestarter)이 새 사이클을 이미 열었으면 건너뛴다
+        // (잠그지 않으면 둘째가 uq_strategy_cycle_open에 막힌다). 진행 중으로 보여도 잠근다 — 잠그지 않으면 전량 인출이 막 끝낸 사이클을 놓쳐
+        // ACTIVE에 끝난 사이클만 남는다. 잠금은 resume 트랜잭션(클래스 @Transactional) 커밋까지 유지된다
+        strategyCycleStore.lockForUpdate(seenCycle.id());
         StrategyCycle latestCycle = strategyCycleStore.findLatestByStrategyId(strategy.id()).orElseThrow();
         if (!latestCycle.isEnded()) return;
         StrategyVersion activeVersion = strategyStore.findActiveVersion(strategy.id())

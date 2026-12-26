@@ -1,6 +1,5 @@
 package com.kista.tradingcore.trading.application.service;
 
-import com.kista.tradingcore.trading.domain.model.OrderStatus;
 import com.kista.tradingcore.trading.adapter.out.persistence.OrderStore;
 import com.kista.tradingcore.trading.adapter.out.persistence.StrategyCycleStore;
 import lombok.RequiredArgsConstructor;
@@ -44,7 +43,7 @@ class OrderCancelStateWriter {
 
     @Transactional
     public void recordCancelledFill(UUID orderId, BigDecimal filledQuantity, @Nullable BigDecimal filledPrice) {
-        // 취소 직후 조회한 체결량 기록 — 상태는 CANCELLED 유지(마감 리포트가 같은 호출로 덮어써도 값이 같다)
-        orderStore.markFilled(orderId, filledQuantity, filledPrice, OrderStatus.CANCELLED);
+        // 취소 직후 조회한 체결량 기록 — 상태는 CANCELLED 유지(마감 리포트는 markFilled로 확정하고, 그 뒤 도착한 기록은 덮지 않는다)
+        orderStore.recordCancelledFill(orderId, filledQuantity, filledPrice);
     }
 }
