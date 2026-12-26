@@ -24,7 +24,7 @@ import java.util.stream.Collectors;
 class StrategyCyclePersistenceAdapter implements StrategyCyclePort {
 
     private final StrategyCycleJpaRepository jpaRepository;
-    private final EntityManager entityManager; // 동적 조건 native 조회
+    private final EntityManager entityManager; // 동적 조건 native 조회, 잠금 뒤 재조회
 
     @Override
     public StrategyCycle save(StrategyCycle cycle) {
@@ -34,7 +34,8 @@ class StrategyCyclePersistenceAdapter implements StrategyCyclePort {
     @Override
     public void lockForUpdate(UUID cycleId) {
         // 존재 여부와 무관하게 잠금만 목적 — 호출부가 활성 트랜잭션 안에서 호출해야 잠금이 커밋까지 유지됨
-        jpaRepository.lockById(cycleId);
+        // 잠금 전에 같은 트랜잭션이 이 사이클을 읽었으면 잠금 조회도 옛 값을 돌려준다 — 기다리는 동안 커밋된 버전·시작 금액·종료 여부를 다시 읽는다
+        jpaRepository.lockById(cycleId).ifPresent(entityManager::refresh);
     }
 
     @Override
