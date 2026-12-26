@@ -1,5 +1,7 @@
 package com.kista.api.architecture;
 
+import com.kista.api.ApiApplication;
+import com.tngtech.archunit.core.domain.JavaClass;
 import com.tngtech.archunit.core.domain.JavaClasses;
 import com.tngtech.archunit.core.importer.ClassFileImporter;
 import com.tngtech.archunit.lang.syntax.ArchRuleDefinition;
@@ -9,8 +11,9 @@ import java.nio.file.Path;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-// 한 Gradle 프로젝트의 세 루트 패키지(com.kista.api·tradingcore·shared) 경계를 컴파일 산출물 기준으로 고정한다 —
-// 의존 방향은 shared ← tradingcore ← api(root), shared ← api 단방향만 허용(shared가 leaf)
+// 모듈 묶음(ModuleGroups: 엔진·web·shared) 경계를 컴파일 산출물 기준으로 고정한다 —
+// 의존 방향은 shared ← 엔진 ← web, shared ← web 단방향만 허용(shared가 leaf).
+// 묶음은 처음에 루트 패키지(tradingcore·api·shared)와 같았고, 05 ⑦ 뒤에도 규칙의 뜻을 남기려 모듈 목록으로 적는다
 class RootPackageBoundaryTest {
 
     private static final Path MAIN_CLASSES = Path.of("build/classes/java/main");
@@ -29,39 +32,42 @@ class RootPackageBoundaryTest {
         return classes;
     }
 
-    // tradingcore main이 com.kista.api 전체를 참조하지 않는지 — 이 테스트가 실패하면 tradingcore → api 역방향 의존이 생긴 것
+    // 엔진 main이 web 묶음을 참조하지 않는지 — 이 테스트가 실패하면 엔진 → web 역방향 의존이 생긴 것
     @Test
     void tradingCoreMainMustNotDependOnApi() {
         ArchRuleDefinition.noClasses()
-                .that().resideInAPackage("com.kista.tradingcore..")
-                .should().dependOnClassesThat().resideInAPackage("com.kista.api..")
+                .that().resideInAnyPackage(ModuleGroups.tree(ModuleGroups.ENGINE))
+                .should().dependOnClassesThat().resideInAnyPackage(ModuleGroups.tree(ModuleGroups.WEB))
                 .check(mainClasses());
     }
 
-    // tradingcore·shared 테스트 클래스도 com.kista.api를 참조하지 않는다 — api 테스트 지원 코드(DomainFixtures 등)에 기대면 안 된다
+    // 엔진·shared 테스트 클래스도 web 묶음을 참조하지 않는다 — web 테스트 지원 코드(DomainFixtures 등)·아키텍처 가드에 기대면 안 된다
     @Test
     void tradingCoreAndSharedTestsMustNotDependOnApi() {
         ArchRuleDefinition.noClasses()
-                .that().resideInAnyPackage("com.kista.tradingcore..", "com.kista.shared..")
-                .should().dependOnClassesThat().resideInAPackage("com.kista.api..")
+                .that().resideInAnyPackage(ModuleGroups.tree(ModuleGroups.engineAndShared(),
+                        ModuleGroups.ENGINE_TEST_SUPPORT, ModuleGroups.SHARED_TEST_SUPPORT))
+                .should().dependOnClassesThat().resideInAnyPackage(ModuleGroups.tree(ModuleGroups.WEB,
+                        ModuleGroups.WEB_TEST_SUPPORT, ModuleGroups.ARCHITECTURE_TESTS))
                 .check(testClasses());
     }
 
-    // shared 테스트 클래스도 tradingcore를 참조하지 않는다 — shared가 leaf라는 뜻을 테스트 쪽까지 고정
+    // shared 테스트 클래스도 엔진을 참조하지 않는다 — shared가 leaf라는 뜻을 테스트 쪽까지 고정
     @Test
     void sharedTestsMustNotDependOnTradingCore() {
         ArchRuleDefinition.noClasses()
-                .that().resideInAPackage("com.kista.shared..")
-                .should().dependOnClassesThat().resideInAPackage("com.kista.tradingcore..")
+                .that().resideInAnyPackage(ModuleGroups.tree(ModuleGroups.SHARED, ModuleGroups.SHARED_TEST_SUPPORT))
+                .should().dependOnClassesThat().resideInAnyPackage(ModuleGroups.tree(ModuleGroups.ENGINE, ModuleGroups.ENGINE_TEST_SUPPORT))
                 .check(testClasses());
     }
 
-    // shared(kernel+platform+contract) main이 tradingcore·api를 역참조하지 않는지
+    // shared(kernel+platform+contract) main이 엔진·web을 역참조하지 않는지(앱 진입점 포함)
     @Test
     void sharedMustNotDependOnTradingCoreOrApiModules() {
         ArchRuleDefinition.noClasses()
-                .that().resideInAPackage("com.kista.shared..")
-                .should().dependOnClassesThat().resideInAnyPackage("com.kista.api..", "com.kista.tradingcore..")
+                .that().resideInAnyPackage(ModuleGroups.tree(ModuleGroups.SHARED))
+                .should().dependOnClassesThat(JavaClass.Predicates.resideInAnyPackage(ModuleGroups.tree(ModuleGroups.engineAndWeb()))
+                        .or(JavaClass.Predicates.belongToAnyOf(ApiApplication.class)))
                 .check(mainClasses());
     }
 
@@ -78,32 +84,34 @@ class RootPackageBoundaryTest {
                 .check(mainClasses());
     }
 
-    // tradingcore는 root 내부 API를 호출하지 않는다 — 내부 HTTP 의존은 root→tradingcore 단방향이다. 과거 BrokerEnabledHttpAdapter/
+    // 엔진은 root 내부 API를 호출하지 않는다 — 내부 HTTP 의존은 root→tradingcore 단방향이다. 과거 BrokerEnabledHttpAdapter/
     // StrategyCreationPolicyHttpAdapter/옛 TradingExceptionHandler가 root 내부 API를 동기 호출하던 역방향 의존이 재발하지 않도록
     // 내부 API 클라이언트 패키지(platform.internalapi) 참조 자체를 컴파일 산출물 기준으로 금지한다.
     @Test
     void tradingCoreMustNotCallRootInternalApi() {
         ArchRuleDefinition.noClasses()
-                .that().resideInAPackage("com.kista.tradingcore..")
+                .that().resideInAnyPackage(ModuleGroups.tree(ModuleGroups.ENGINE))
                 .should().dependOnClassesThat().resideInAPackage("com.kista.shared.platform.internalapi..")
                 .check(mainClasses());
     }
 
-    // main 클래스는 세 루트 패키지 아래에만 둔다 — ApiApplication의 스캔 목록(com.kista.api·com.kista.tradingcore)과
-    // PlatformAutoConfiguration(com.kista.shared)이 빈 출처를 루트 패키지 단위로 가르는 근거
+    // main 클래스는 모듈 패키지 아래에만 둔다(앱 진입점 하나만 예외) — ApiApplication의 스캔 목록(엔진·web 모듈)과
+    // PlatformAutoConfiguration(shared)이 빈 출처를 모듈 단위로 가르는 근거. 모듈 밖 클래스는 어떤 스캔에도 안 잡힌다
     @Test
     void mainClassesStayUnderOwnRootPackages() {
-        ArchRuleDefinition.classes().should()
-                .resideInAnyPackage("com.kista.api..", "com.kista.tradingcore..", "com.kista.shared..")
+        ArchRuleDefinition.classes()
+                .that().doNotBelongToAnyOf(ApiApplication.class)
+                .should().resideInAnyPackage(ModuleGroups.tree(ModuleGroups.all()))
                 .check(mainClasses());
     }
 
-    // 테스트 클래스도 같다 — 테스트 부트스트랩 KistaTestApplication(com.kista, 어떤 스캔에도 안 잡힘)만 예외
+    // 테스트 클래스는 모듈 패키지·묶음별 테스트 지원·아키텍처 가드 아래, 또는 앱 진입점 패키지·com.kista 바로 아래(컨텍스트 테스트·테스트 부트스트랩)
     @Test
     void testClassesStayUnderOwnRootPackages() {
         ArchRuleDefinition.classes()
-                .that().doNotHaveFullyQualifiedName("com.kista.KistaTestApplication")
-                .should().resideInAnyPackage("com.kista.api..", "com.kista.tradingcore..", "com.kista.shared..")
+                .that().resideOutsideOfPackages(ModuleGroups.ROOT_TEST_PACKAGES.toArray(String[]::new))
+                .should().resideInAnyPackage(ModuleGroups.tree(ModuleGroups.all(), ModuleGroups.ENGINE_TEST_SUPPORT,
+                        ModuleGroups.WEB_TEST_SUPPORT, ModuleGroups.SHARED_TEST_SUPPORT, ModuleGroups.ARCHITECTURE_TESTS))
                 .check(testClasses());
     }
 }

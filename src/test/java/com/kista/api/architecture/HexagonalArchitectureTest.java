@@ -189,7 +189,7 @@ class HexagonalArchitectureTest {
     @Test
     @DisplayName("main 코드는 시스템 시계를 직접 읽지 않는다 — Clock 빈 주입")
     void main_code_must_not_read_system_clock_directly() {
-        // CQ-17: 정적 now()/Clock.system*() 금지, 앱 루트 ClockConfig 1곳만 예외. now(Clock)은 허용
+        // CQ-17: 정적 now()/Clock.system*() 금지, app 모듈 ClockConfig 1곳만 예외. now(Clock)은 허용
         // 메서드 호출과 메서드 참조(Instant::now 등)를 모두 검사한다
         Set<String> nowTypes = Set.of(LocalDate.class, LocalDateTime.class, LocalTime.class, Instant.class,
                 ZonedDateTime.class, OffsetDateTime.class, YearMonth.class, Year.class, MonthDay.class, OffsetTime.class)
@@ -221,7 +221,7 @@ class HexagonalArchitectureTest {
             }
         };
         ArchRule rule = noClasses()
-                .that().doNotHaveFullyQualifiedName("com.kista.api.ClockConfig")
+                .that().doNotHaveFullyQualifiedName("com.kista.api.app.ClockConfig")
                 .should(readsSystemClock);
         rule.check(mainClasses);
     }
@@ -434,7 +434,7 @@ class HexagonalArchitectureTest {
         Set<String> singleImpl = mainClasses.stream()
                 .filter(c -> c.isInterface() && c.isTopLevelClass() && !c.getSimpleName().equals("package-info"))
                 .filter(c -> (c.getPackageName().contains(".application.port.output") || c.getPackageName().contains(".application.usecase"))
-                        && !c.getPackageName().startsWith("com.kista.shared."))
+                        && ModuleGroups.SHARED.stream().noneMatch(p -> c.getPackageName().startsWith(p + ".")))
                 .filter(c -> c.getAllSubclasses().stream().filter(sub -> !sub.isInterface()).count() < 2)
                 .map(JavaClass::getName)
                 .collect(Collectors.toSet());
@@ -559,7 +559,7 @@ class HexagonalArchitectureTest {
                         return c.getMethods().stream().anyMatch(m -> m.isAnnotatedWith(org.springframework.scheduling.annotation.Scheduled.class));
                     }
                 })
-                .and().resideOutsideOfPackages("..adapter.in.redis..", "com.kista.shared..")
+                .and().resideOutsideOfPackages(Stream.concat(Stream.of("..adapter.in.redis.."), Stream.of(ModuleGroups.tree(ModuleGroups.SHARED))).toArray(String[]::new))
                 .should().beAnnotatedWith(com.kista.shared.platform.role.ConditionalOnWorkerRole.class);
         rule.check(mainClasses);
     }
