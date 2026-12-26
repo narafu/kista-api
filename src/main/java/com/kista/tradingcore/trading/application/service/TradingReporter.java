@@ -19,12 +19,16 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Component;
 
+import com.kista.shared.platform.time.TimeZones;
 import java.math.BigDecimal;
+import java.time.Clock;
 import java.time.LocalDate;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.TreeSet;
 import java.util.UUID;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
@@ -43,6 +47,7 @@ class TradingReporter {
     private final OrderPort orderPort;                              // 주문 체결 상태 갱신
     private final CyclePositionPersistor cyclePositionPersistor;   // 포지션 스냅샷 저장 위임
     private final ApplicationEventPublisher eventPublisher;        // 리포트/SSE 알림 이벤트 발행
+    private final Clock clock;                                     // 지난 거래일 재리포트 판정
 
     void recordAndNotify(LocalDate today, BatchContext ctx, AccountBalance balance,
                          BigDecimal closingPrice, List<Order> mainOrders, PrivacyTradeBase privacyBase) {
@@ -51,7 +56,10 @@ class TradingReporter {
         TradingUserProfile userProfile = ctx.userProfile();
         warnLeftoverSubmitting(today, ctx);
         // 장마감 후에도 체결 가능한 잔여 PLACED 주문을 취소 — 애프터마켓 체결이 CANCELLED로 오기록되는 것을 방지
-        cancelUnresolvedOrders(mainOrders, account);
+        // 취소는 그 거래일의 미국 날짜가 끝나기 전에만 — 이후엔 주문이 이미 만료됐고, 주문번호가 일자별 채번이라 같은 번호의 새 거래일 주문을 취소할 수 있다
+        // (지난 거래일 재리포트뿐 아니라 같은 KST 날짜라도 다음 거래일 개장 뒤에 도는 매시 재시도 포함)
+        boolean cancellable = LocalDate.now(clock.withZone(TimeZones.NY)).isBefore(today);
+        Set<String> filledIds = cancellable ? cancelUnresolvedOrders(mainOrders, account) : Set.of();
 
         // today는 KST — Toss는 KST 날짜 그대로 전달
         List<Execution> executions = executionPort.getExecutions(today, today, strategy.ticker(), account.brokerRef());
@@ -63,6 +71,7 @@ class TradingReporter {
                 .map(Order::externalOrderId).filter(Objects::nonNull).collect(Collectors.toSet());
         executions = executions.stream().filter(e -> ownIds.contains(e.externalOrderId())).toList();
         log.info("[accountId={}] 체결 내역 {}건 조회", account.id(), executions.size());
+        requireUsableFills(filledIds, executions);
 
         // 체결 결과로 매매 후 잔고 계산 (체결 없으면 pre-trade 그대로)
         List<AccountBalance.Fill> fills = executions.stream()
@@ -88,12 +97,15 @@ class TradingReporter {
     // 정규장 지정가 주문은 Toss·Meritz에서 애프터장까지 살아 있어(Meritz 10-29 실측: 06:10 KST 체결) 명시 취소가 필요하고,
     // 장 마감 시 만료되는 주문(LOC 등)은 어댑터가 ALREADY_FILLED/ALREADY_CANCELED로 반환해 조용히 넘긴다(포트 계약).
     // 실패해도 흐름은 계속되며(다음 getExecutions로 실제 상태를 확정), 취소 자체 실패만 관리자에게 알린다.
-    private void cancelUnresolvedOrders(List<Order> mainOrders, TradingAccount account) {
+    // 반환: 증권사가 이미 전량 체결됐다고 답한 주문번호 — 체결 내역과 대조한다
+    private Set<String> cancelUnresolvedOrders(List<Order> mainOrders, TradingAccount account) {
+        Set<String> filledIds = new HashSet<>();
         for (Order order : mainOrders) {
             if (order.status() != OrderStatus.PLACED || order.externalOrderId() == null) continue;
             try {
                 CancelOutcome outcome = brokerOrderCorrectionPort
                         .cancel(new CancelInstruction(order.ticker(), order.externalOrderId()), account.brokerRef());
+                if (outcome == CancelOutcome.ALREADY_FILLED) filledIds.add(order.externalOrderId());
                 boolean cancelled = switch (outcome) {
                     case CANCELLED -> true;
                     case ALREADY_FILLED, ALREADY_CANCELED -> false; // 취소 시점 이미 체결·만료 — 예상된 경합, 관리자 알림 불필요
@@ -109,6 +121,20 @@ class TradingReporter {
                         .formatted(account.nickname(), order.ticker(), order.id(), e.getMessage())));
             }
         }
+        return filledIds;
+    }
+
+    // 원장에 반영할 수 없는 체결 내역이면 실패시켜 다음 리포트 재시도가 이어받게 한다(아직 아무것도 기록하지 않았다)
+    // — 전량 체결됐다는 주문이 내역에 없으면 반영이 늦은 것이고, 체결 금액이 0이면(단가·금액 누락) 평단·예수금이 어긋난다
+    private static void requireUsableFills(Set<String> filledIds, List<Execution> executions) {
+        Set<String> missing = new TreeSet<>(filledIds);
+        executions.forEach(e -> missing.remove(e.externalOrderId()));
+        if (!missing.isEmpty()) {
+            throw new IllegalStateException("주문 " + missing + "은 증권사가 체결 완료로 답했지만 체결 내역에 없습니다.");
+        }
+        executions.stream().filter(e -> e.amount().signum() <= 0).findFirst().ifPresent(e -> {
+            throw new IllegalStateException("주문 " + e.externalOrderId() + "의 체결 금액이 없습니다.");
+        });
     }
 
     // 접수 주문과 실체결 내역을 externalOrderId 기준으로 매칭하여 FILLED / PARTIALLY_FILLED 기록

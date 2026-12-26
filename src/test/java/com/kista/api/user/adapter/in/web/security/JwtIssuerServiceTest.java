@@ -20,6 +20,8 @@ import com.nimbusds.jwt.proc.DefaultJWTProcessor;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.api.parallel.Execution;
+import org.junit.jupiter.api.parallel.ExecutionMode;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.annotation.Import;
 import org.springframework.security.oauth2.jwt.Jwt;
@@ -34,6 +36,7 @@ import com.kista.api.user.domain.model.UserRole;
 
 // 테스트용 EC P-256 JWK (비공개키 포함) — 프로덕션 키와 무관
 @ExtendWith(SpringExtension.class)
+@Execution(ExecutionMode.SAME_THREAD) // 병렬이면 다른 테스트의 트랜잭션을 물려받은 스레드에서 돌아 "Cannot start new transaction"으로 가끔 실패한다
 @Import({JwtIssuerService.class, JwtIssuerServiceTest.RealClockConfig.class})
 @TestPropertySource(properties = {
     "jwt.signing-key={\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"f83OJ3D2xF1Bg8vub9tLe1gHMzV76e8Tus9uPHvRVEU\",\"y\":\"x_FEzRu9m36HLN_tue659LNpXW6pCyStikYjKIWI5a0\",\"d\":\"jpsQnnGQmL-YBIffH1136cspYG6-0iY7X1fCE9-E9LI\",\"use\":\"sig\",\"alg\":\"ES256\",\"kid\":\"test-key-1\"}"

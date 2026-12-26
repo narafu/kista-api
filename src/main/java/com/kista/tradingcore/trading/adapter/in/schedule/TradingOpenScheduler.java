@@ -80,7 +80,7 @@ public class TradingOpenScheduler {
     // 반환: 판정표 결과(재개기가 Run이면 바로 재개한다). 실패는 alertOnFail이면 관리자 알림, 아니면 로그만 남기고 null
     private synchronized TradingBatchStep.Decision register(LocalDate tradeDate, boolean alertOnFail) {
         try {
-            TradingBatchStep.Decision decision = openStep(tradeDate);
+            TradingBatchStep.Decision decision = openStep(tradeDate, TradingBatchStep.Trigger.AUTOMATIC);
             Instant openAt = decision instanceof TradingBatchStep.Decision.Reserve reserve ? reserve.fireAt() : null;
             Reservation existing = reservations.get(tradeDate);
             if (existing != null) {
@@ -148,10 +148,12 @@ public class TradingOpenScheduler {
         serialExecutor.run(() -> {
             Optional<LocalDate> tradeDate = manualTradeDate();
             if (tradeDate.isEmpty()) return;
-            schedulerLockService.tryRunJob(TradingBatchJob.OPEN.lockName(), LOCK_TTL, () ->
+            boolean acquired = schedulerLockService.tryRunJob(TradingBatchJob.OPEN.lockName(), LOCK_TTL, () ->
                     jobRunner.run("장 개시 스케쥴러 수동",
                             () -> contextFactory.buildAll(strategyPort.findAllActive(userProfilePort.findActiveUserIds())),
                             contexts -> useCase.placeOpen(contexts, tradeDate.get())));
+            // 자동 개장이 성공하면 락이 TTL까지 남는다 — 응답은 이미 202라 여기서 알리지 않으면 아무 일도 없었던 것을 모른다
+            if (!acquired) alert("[개장 접수 불가] 이미 실행 중이거나 앞선 실행의 락이 남아 있음(주문 내역 확인) — 거래일 " + tradeDate.get());
         });
     }
 
@@ -221,17 +223,17 @@ public class TradingOpenScheduler {
         }
     }
 
-    // 판정표의 OPEN_PLACE 자동 판정 — 세션·체크포인트·현재 시각만 본다
-    TradingBatchStep.Decision openStep(LocalDate tradeDate) {
+    // 판정표의 OPEN_PLACE 판정 — 세션·체크포인트·현재 시각만 본다
+    private TradingBatchStep.Decision openStep(LocalDate tradeDate, TradingBatchStep.Trigger trigger) {
         return new TradingBatchStep(TradingBatchStep.Kind.OPEN_PLACE, tradeDate).decide(
                 marketCalendarPort.findSession(tradeDate), batchRunPort.findPhase(TradingBatchJob.OPEN, tradeDate),
-                clock.instant(), TradingBatchStep.Trigger.AUTOMATIC);
+                clock.instant(), trigger);
     }
 
     // 세션 조회 실패는 옛 canRun 문구로 관리자 알림 후 null
     private TradingBatchStep.Decision openStepOrReport(LocalDate tradeDate) {
         try {
-            return openStep(tradeDate);
+            return openStep(tradeDate, TradingBatchStep.Trigger.AUTOMATIC);
         } catch (Exception e) {
             report("개장 세션 조회 실패 — " + tradeDate, e);
             return null;

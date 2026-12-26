@@ -6,6 +6,7 @@ import com.kista.tradingcore.trading.application.service.support.TradingBatchGua
 import com.kista.tradingcore.trading.application.service.support.TradingOrderPlanner;
 import com.kista.tradingcore.trading.application.service.support.TradingParallelRunner;
 
+import com.kista.tradingcore.trading.domain.model.StrategyCycle;
 import com.kista.tradingcore.trading.domain.model.TradingAccount;
 import com.kista.tradingcore.broker.domain.model.PriceSnapshot;
 import com.kista.tradingcore.matching.domain.model.*;
@@ -18,6 +19,7 @@ import com.kista.shared.kernel.OrderDirection;
 import com.kista.shared.kernel.OrderTiming;
 import com.kista.tradingcore.trading.application.event.InsufficientBalanceEvent;
 import com.kista.tradingcore.trading.application.port.output.OrderPort;
+import com.kista.tradingcore.trading.application.port.output.StrategyCyclePort;
 import com.kista.tradingcore.trading.domain.model.BatchContext;
 import com.kista.tradingcore.trading.domain.model.Order;
 import com.kista.tradingcore.trading.domain.model.Strategy;
@@ -25,6 +27,7 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Component;
+import org.springframework.transaction.support.TransactionOperations;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
@@ -50,6 +53,8 @@ class TradingCandidatePlanner {
     private final DcaPlanInputCollector dcaInputCollector;      // 회차 판정 전략(DCA) plan 입력 수집 — 부작용 없음
     private final DcaExecutionRecorder dcaExecutionRecorder;    // DCA 회차 이력·skip 알림 기록
     private final TradingParallelRunner parallelRunner;         // 계좌별 원장 판정+저장 병렬 실행
+    private final StrategyCyclePort strategyCyclePort;          // 사이클 행 잠금 — 투자금 인출·보정과 직렬화
+    private final TransactionOperations transactionOperations;  // 원장 판정~계획 저장을 한 트랜잭션으로
 
     // 슬롯별 후보 수집 결과: 전략별 잔고·전략 계산 상태
     record CycleState(
@@ -143,7 +148,11 @@ class TradingCandidatePlanner {
         // (관리자 알림은 TradingPriceFetcher가 배치당 1건, 사용자에겐 계좌·종목만 담은 알림 1건). DCA는 현재가 없이 전일종가로 계획한다
         if (priceSnapshot == null && strategy.type().capability().requiresPrevClose()) {
             log.warn("[strategyId={}] 현재가 없음 — 이번 배치 계획·접수 제외", strategy.id());
-            batchGuard.notifyUser(ctx, "현재가를 받지 못해 이번 주문을 내지 않았습니다. 관리자가 확인 중입니다.");
+            // 어느 배치인지 밝힌다 — 개장 배치만 실패한 날도 마감 주문은 정상으로 나간다. PRIVACY는 개장 주문이 없어 개장 배치에서는 알리지 않는다
+            boolean open = creatableTimings.contains(OrderTiming.AT_OPEN);
+            if (!open || !strategy.isPrivacy()) {
+                batchGuard.notifyUser(ctx, "현재가를 받지 못해 " + (open ? "개장" : "마감") + " 주문을 내지 않았습니다. 관리자가 확인 중입니다.");
+            }
             return null;
         }
         AccountBalance balance = loadBalance(strategy, account);
@@ -321,25 +330,22 @@ class TradingCandidatePlanner {
                 continue;
             }
             Optional<BatchContext> savedCtx = batchGuard.runSafely("원장 판정·계획 주문 저장", ctx, () -> {
-                // 계획(락 밖) 뒤 주식 인출로 보유가 줄어 못 파는 매도면 SELL을 모두 뺀다
-                boolean sellsDropped = ledgerBudget.sellsExceedReducedHoldings(
-                        ctx.currentCycle(), tradeDate, slot.balance().holdings(), fresh.get());
-                List<PlannedOrder> candidates = sellsDropped ? ordersOf(fresh.get(), OrderDirection.BUY) : fresh.get();
-                // 저장 직전 원장 잔여 — 위 재확인으로 걸러진 신규 주문만 판정하므로 이미 저장된 슬롯은 remaining에서 한 번만 빠진다
-                BigDecimal remaining = ledgerBudget.remaining(ctx.currentCycle(), tradeDate);
-                StrategyLedgerBudget.LedgerFit fit = ledgerBudget.fit(ctx.strategy().type(), candidates, remaining);
-                if (!fit.orders().isEmpty()) {
-                    orderPlanner.savePlannedOrders(fit.orders(), ctx.account(), ctx.currentCycle().id());
-                }
-                // 저장 성공 뒤에만 알림 대상으로 — 저장 실패는 runSafely가 별도 알림
-                if (sellsDropped) {
+                // 사이클 행을 잠그고 판정·저장한다 — 투자금 추가·수동 보정·롤오버가 같은 행을 잠가 서로의 결과를 보고 판정한다(순서는 계좌 락 → 사이클 행)
+                SlotFit result = transactionOperations.execute(_ -> {
+                    strategyCyclePort.lockForUpdate(ctx.currentCycle().id());
+                    requireCycleOpen(ctx);
+                    return fitAndSave(slot, fresh.get(), tradeDate);
+                });
+                StrategyLedgerBudget.LedgerFit fit = result.fit();
+                // 커밋 뒤에만 알림 대상으로 — 저장 실패는 runSafely가 별도 알림
+                if (result.sellsDropped()) {
                     dropped.add(new DroppedOrders(ctx, ordersOf(fresh.get(), OrderDirection.SELL),
                             DcaSkipReason.INSUFFICIENT_HOLDINGS, "계획 뒤 보유 수량이 줄어듦"));
                 }
                 if (fit.rejected() && recordsRounds(ctx)) {
-                    dropped.add(new DroppedOrders(ctx, ordersOf(candidates, OrderDirection.BUY), DcaSkipReason.INSUFFICIENT_BALANCE,
+                    dropped.add(new DroppedOrders(ctx, ordersOf(fresh.get(), OrderDirection.BUY), DcaSkipReason.INSUFFICIENT_BALANCE,
                             "매수 합계 필요 " + Currency.USD.round(fit.requiredBuyUsd()).toPlainString()
-                                    + "(기준가의 105%) > 가용 " + Currency.USD.round(remaining.max(BigDecimal.ZERO)).toPlainString()));
+                                    + "(기준가의 105%) > 가용 " + Currency.USD.round(result.remaining().max(BigDecimal.ZERO)).toPlainString()));
                 } else if (fit.rejected()) {
                     rejected.add(ctx);
                 }
@@ -352,4 +358,31 @@ class TradingCandidatePlanner {
         }
         return Optional.of(new AccountAllocation(saved, rejected, dropped));
     }
+
+    // 배치 시작 뒤 수동 보정 청산 등으로 사이클이 끝났으면 저장하지 않는다 — 끝난 사이클의 주문은 리포트되지 않아 체결이 원장에서 빠진다
+    private void requireCycleOpen(BatchContext ctx) {
+        StrategyCycle current = strategyCyclePort.requireLatestByStrategyId(ctx.strategy().id());
+        if (current.isEnded() || !current.id().equals(ctx.currentCycle().id())) {
+            throw new IllegalStateException("주문을 계획하는 사이 사이클이 바뀌어 이번 주문을 내지 않습니다.");
+        }
+    }
+
+    // 사이클 행 잠금 안에서 실행 — 원장·보유를 다시 읽어 판정하고 통과분을 저장한다
+    private SlotFit fitAndSave(Slot slot, List<PlannedOrder> fresh, LocalDate tradeDate) {
+        BatchContext ctx = slot.ctx();
+        // 계획(락 밖) 뒤 주식 인출로 보유가 줄어 못 파는 매도면 SELL을 모두 뺀다
+        boolean sellsDropped = ledgerBudget.sellsExceedReducedHoldings(
+                ctx.currentCycle(), tradeDate, slot.balance().holdings(), fresh);
+        List<PlannedOrder> candidates = sellsDropped ? ordersOf(fresh, OrderDirection.BUY) : fresh;
+        // 저장 직전 원장 잔여 — 이미 저장된 슬롯을 뺀 신규 주문만 판정하므로 remaining에서 한 번만 빠진다
+        BigDecimal remaining = ledgerBudget.remaining(ctx.currentCycle(), tradeDate);
+        StrategyLedgerBudget.LedgerFit fit = ledgerBudget.fit(ctx.strategy().type(), candidates, remaining);
+        if (!fit.orders().isEmpty()) {
+            orderPlanner.savePlannedOrders(fit.orders(), ctx.account(), ctx.currentCycle().id());
+        }
+        return new SlotFit(fit, remaining, sellsDropped);
+    }
+
+    // 슬롯 하나의 판정 결과 — remaining: 판정에 쓴 원장 잔여, sellsDropped: 보유가 줄어 SELL을 뺐는지
+    private record SlotFit(StrategyLedgerBudget.LedgerFit fit, BigDecimal remaining, boolean sellsDropped) {}
 }

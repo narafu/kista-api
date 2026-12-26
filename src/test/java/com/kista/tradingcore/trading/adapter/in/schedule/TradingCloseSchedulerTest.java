@@ -1,5 +1,6 @@
 package com.kista.tradingcore.trading.adapter.in.schedule;
 
+import com.kista.tradingcore.trading.domain.model.UnreportedDay;
 import com.kista.shared.platform.scheduling.SchedulerJobRunner;
 import com.kista.shared.platform.scheduling.SchedulerLifecycleEvent;
 import com.kista.shared.platform.scheduling.SchedulerLockService;
@@ -433,6 +434,17 @@ class TradingCloseSchedulerTest {
         verifyNoInteractions(errorReportPort);
     }
 
+    // 자동 접수가 성공하면 락이 TTL까지 남는다 — 202만 받은 관리자가 실행되지 않은 것을 알 수 있어야 한다
+    @Test
+    void runNow_락을_얻지_못하면_관리자에게_알린다() throws InterruptedException {
+        doReturn(false).when(schedulerLockService).tryRunJob(any(), any(), any());
+
+        runNow(ZonedDateTime.of(2026, 10, 7, 4, 40, 0, 0, TimeZones.KST));
+
+        verifyNoInteractions(useCase);
+        verify(errorReportPort).reportError(argThat(e -> e.getMessage().contains("[마감 접수 불가] 이미 실행 중")));
+    }
+
     @Test
     void runNow_phasePlaced_alertsWithoutPlacing() throws InterruptedException {
         when(batchRunPort.findPhase(any(), eq(DATE))).thenReturn(Optional.of(TradingBatchPhase.PLACED));
@@ -546,6 +558,26 @@ class TradingCloseSchedulerTest {
 
     // --- 보류된 마감 리포트 매시 재시도 — DATE 세션 마감 05:00 KST(= 10-06T20:00Z), 재시도는 05:40 KST부터 ---
 
+    // 마감 접수가 끝나지 않은 날 — 접수된 주문은 리포트하되 핑은 보내지 않아 접수 누락이 가려지지 않게 한다
+    @Test
+    void 접수가_끝나지_않은_날의_리포트는_관리자에게_알리고_핑을_보내지_않는다() throws InterruptedException {
+        when(strategyPort.findAllActive(ACTIVE_USER_IDS)).thenReturn(List.of());
+        when(contextFactory.buildAll(any())).thenReturn(List.of());
+
+        reconcileAt(RETRY_FROM, TradingBatchPhase.PLACING);
+        ArgumentCaptor<Runnable> callback = ArgumentCaptor.forClass(Runnable.class);
+        verify(taskScheduler).schedule(callback.capture(), eq(RETRY_FROM));
+        callback.getValue().run();
+
+        verify(useCase).reportClose(List.of(), DATE, false, true);
+        verify(errorReportPort).reportError(argThat(e -> e.getMessage().contains("[마감 접수 미완료]")));
+
+        // 조기 마감일은 리포트가 하트비트 슬롯(04:35)보다 먼저 DONE을 남긴다 — 그래도 핑하지 않는다
+        when(batchRunPort.findPhase(any(), eq(DATE))).thenReturn(Optional.of(TradingBatchPhase.DONE));
+        scheduler.pingHeartbeatSlot();
+        verify(heartbeatPort, never()).pingClose();
+    }
+
     private static final Instant RETRY_FROM = Instant.parse("2026-10-06T20:40:00Z");
 
     private void reconcileAt(Instant at, TradingBatchPhase phase) {
@@ -573,21 +605,27 @@ class TradingCloseSchedulerTest {
         verify(schedulerLockService, never()).takeOver(any(), any(), any());
     }
 
-    // 보류 리포트가 그 거래일 KST 자정을 넘기면(창 밖, PLACED 그대로) 매시 보류 알림이 멈춘다 — 미반영 사실을 1회 알린다
+    // 지난 거래일 미리포트는 배치 단계와 무관하게 오래된 날부터 그 전략만 다시 리포트한다
     @Test
-    void reconcile_afterCutoffWithDeferredReport_alertsOnce() {
-        Instant afterMidnight = DATE.plusDays(1).atTime(0, 5).atZone(TimeZones.KST).toInstant();
-        reconcileAt(afterMidnight, TradingBatchPhase.PLACED);
-        scheduler.reconcile(); // 다음 매시 보정 — 같은 거래일은 다시 알리지 않는다
+    void reconcile_unreportedPastDays_reportsOldestFirstForThoseStrategiesOnly() throws InterruptedException {
+        LocalDate today = DATE.plusDays(1);
+        Strategy missing = TradingFixtures.aStrategy().build();
+        Strategy healthy = TradingFixtures.aStrategy().build();
+        when(batchRunPort.findUnreportedBefore(today)).thenReturn(List.of(
+                new UnreportedDay(missing.id(), DATE.minusDays(1)), new UnreportedDay(missing.id(), DATE)));
+        when(strategyPort.findAllActive(ACTIVE_USER_IDS)).thenReturn(List.of(missing, healthy));
+        when(contextFactory.buildAll(any())).thenReturn(List.of());
 
-        verify(errorReportPort, times(1)).reportError(argThat(e -> e.getMessage().contains("[마감 리포트 미반영] " + DATE)));
-    }
+        Instant at = today.atTime(0, 5).atZone(TimeZones.KST).toInstant();
+        reconcileAt(at, TradingBatchPhase.DONE);
+        ArgumentCaptor<Runnable> callback = ArgumentCaptor.forClass(Runnable.class);
+        verify(taskScheduler).schedule(callback.capture(), eq(at));
+        callback.getValue().run();
 
-    @Test
-    void reconcile_afterCutoffWithReportDone_doesNotAlert() {
-        reconcileAt(DATE.plusDays(1).atTime(0, 5).atZone(TimeZones.KST).toInstant(), TradingBatchPhase.DONE);
-
-        verify(errorReportPort, never()).reportError(argThat(e -> e.getMessage().contains("[마감 리포트 미반영]")));
+        var order = inOrder(useCase);
+        order.verify(useCase).reportClose(List.of(), DATE.minusDays(1), false, true);
+        order.verify(useCase).reportClose(List.of(), DATE, false, true);
+        verify(contextFactory, times(2)).buildAll(List.of(missing));
     }
 
     @Test
@@ -821,5 +859,44 @@ class TradingCloseSchedulerTest {
 
         verify(errorReportPort).reportError(argThat(e -> e.getMessage().contains("이중 접수 확인 필요")));
         verify(useCase).executeBatchNow(List.of(), DATE);
+    }
+
+    // 접수가 끝나지 않은 날(중단·미실행)도 재시도 대상이다 — 매시 재시도가 이미 접수된 주문의 리포트를 이어받는다
+    @Test
+    void reconcile_placementUnfinished_schedulesRetry() {
+        reconcileAt(RETRY_FROM, TradingBatchPhase.PLACING);
+        verify(taskScheduler).schedule(any(Runnable.class), eq(RETRY_FROM));
+    }
+
+    @Test
+    void reconcile_closeNeverRan_schedulesRetry() {
+        reconcileAt(RETRY_FROM, null);
+        verify(taskScheduler).schedule(any(Runnable.class), eq(RETRY_FROM));
+    }
+
+    // 휴장일은 배치 행이 없어도 기다릴 리포트가 없다
+    @Test
+    void reconcile_holidayWithoutUnreportedDays_schedulesNothing() {
+        doReturn(Optional.empty()).when(calendar).findSession(any());
+        reconcileAt(RETRY_FROM, null);
+        verify(taskScheduler, never()).schedule(any(Runnable.class), any(Instant.class));
+    }
+
+    @Test
+    void reconcile_afterMidnightWithReportDone_doesNotAlert() {
+        reconcileAt(DATE.plusDays(1).atTime(0, 5).atZone(TimeZones.KST).toInstant(), TradingBatchPhase.DONE);
+
+        verify(errorReportPort, never()).reportError(any());
+    }
+
+    // 리포트가 끝나지 않은 채 자정을 넘기면 자동 재시도가 있다는 사실과 함께 1회만 알린다
+    @Test
+    void reconcile_afterMidnightWithUnfinishedReport_alertsOnce() {
+        Instant at = DATE.plusDays(1).atTime(0, 5).atZone(TimeZones.KST).toInstant();
+        reconcileAt(at, TradingBatchPhase.PLACED);
+        scheduler.reconcile();
+
+        verify(errorReportPort, times(1)).reportError(argThat(e -> e.getMessage().startsWith("[마감 리포트 미반영]")
+                && e.getMessage().contains("자동으로 다시 리포트")));
     }
 }

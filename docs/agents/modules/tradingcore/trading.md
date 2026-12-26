@@ -19,8 +19,8 @@
 - 주식 추가 매수단가: `StrategyCapability.requiresCapitalSharePrice`(INFINITE·DCA 필수, VR·PRIVACY 선택 — 비우면 계좌 증권사 현재가). 메타 `strategyTypes[].requiresCapitalSharePrice`로 UI에 내려준다
 - 주식 인출은 평단 원가로 원금을 줄인다(실현손익 없음 — 통계 `CapitalLedgerTimeline`도 인출분 개장 프리미엄을 실현으로 보지 않는다). 인출 가능 수량 = 보유 − 체결 전 SELL − 리포트 전 취소 SELL 기록 체결분. 0주가 되어도 INFINITE·PRIVACY·DCA는 사이클을 유지하고, INFINITE는 리버스 모드를 끈다. VR은 0주 인출을 거절한다
 - INFINITE는 추가 뒤 소진이 아니면 리버스를 끈다
-- 오늘 postClose 이후 리포트 마커 전이고 리포트 대상 주문이 있거나 VR·INFINITE의 마감 배치가 PLACED면 400(`CloseReportScope`). 수동 체결 보정도 같은 창을 거절한다
-- 인출 가능액 = 장부 예수금 − 체결 전 BUY 약정 − 리포트 전 취소 BUY의 기록 체결분(`StrategyLedgerBudget`). 강제 매도 없이 다음 주문 계산부터 반영한다. 인출 후 `startAmount ≤ 0`이 되면 INFINITE만 400(시작 금액이 다음 사이클 시드라서, 메시지에 최대 인출 원금 표시)이고 VR·DCA·PRIVACY는 허용하되 `startAmount`를 0에서 멈춘다(이력 원금은 실제 인출액 그대로). 시작 금액 0인 사이클의 다음 시드(로테이션·재개)는 비율과 무관하게 원장 전액(`CycleRestartPolicy.nextSeed`). 시작 금액 0인 사이클에 추가하면 `startAmount` = 남은 장부가(예수금 + 평단 × 보유) + 추가 원금으로 다시 잡는다(`CapitalLedgerService.principalBase`, 이력 원금은 실제 추가분만) — 0에서 소액만 넣어 다음 시드가 추가액으로 줄지 않게. 원금이 0을 거치지 않은 사이클은 그대로 시작 금액 + 수익 × 재투자 비율(손실이면 원장)이다. INFINITE는 인출 후 시작 금액이 최소 시드(0회차 교착 기준, `InfiniteMinSeedGuard`) 미만이 돼도 400이다
+- 오늘 postClose 이후 리포트 마커 전이고 리포트 대상 주문이 있거나 VR·INFINITE의 마감 배치가 PLACED거나 지난 거래일 미리포트가 있으면 400(`CloseReportScope`). 수동 체결 보정도 같은 창을 거절한다. 배치 저장과 인출은 계좌 락 → 사이클 행 순으로 잠근다
+- 인출 가능액 = 장부 예수금 − 체결 전 BUY 약정 − 리포트 전 취소 BUY의 기록 체결분(`StrategyLedgerBudget`). 강제 매도 없이 다음 주문 계산부터 반영한다. 인출 후 `startAmount ≤ 0`이 되면 INFINITE만 400(시작 금액이 다음 사이클 시드라서, 메시지에 최대 인출 원금 표시)이고 VR·DCA·PRIVACY는 허용하되 `startAmount`를 0에서 멈춘다(이력 원금은 실제 인출액 그대로). 시작 금액 0인 사이클의 다음 시드(로테이션·재개)는 비율과 무관하게 원장 전액(`CycleRestartPolicy.nextSeed`). 시작 금액 0인 사이클에 추가하면 `startAmount` = 남은 장부가(예수금 + 평단 × 보유) + 추가 원금으로 다시 잡는다(`CapitalLedgerService.principalBase`, 이력 원금은 실제 추가분만). INFINITE는 인출 후 장부가로 계산한 다음 시드(`nextSeed`)가 최소 시드(0회차 교착 기준, `InfiniteMinSeedGuard`) 미만이 돼도 400이다(이유 → decisions.md)
 - 시드 수정은 비-VR 진행 중 사이클의 최신 포지션 `holdings=0`일 때만 허용, 종료 사이클이면 400(재개 후 수정). 체결 전 BUY 약정 미만으로 감액하면 400
 - 응답 `ledgerDeposit`이 UI 최대 인출 기준이다(DB·도메인 이름은 `deposit`). 계좌 통화 자릿수로 절사(`Currency.truncate`)해 표시액을 그대로 요청해도 통과하게 하고, `NO_WITHDRAWABLE_BALANCE` 판정도 이 내림값을 쓴다(내부 계산은 원값)
 
@@ -35,7 +35,7 @@
 - 계좌당 종목 1개 전략(DCA 포함 전 전략 공통, 중복 409). 한 종목의 매수·매도는 DCA 한 전략의 규칙으로 표현한다
 
 ### 전략 보관 (ARCHIVED)
-- ACTIVE·PAUSED → ARCHIVED 한 방향이다(해제 없음). 보유 0·당일 접수 주문 마감 반영·미체결 취소 성공을 확인한 뒤 저장하고, 실패하면 PAUSED로 남는다
+- ACTIVE·PAUSED → ARCHIVED 한 방향이다(해제 없음). 보유 0·접수 주문 마감 반영(지난 거래일 포함)·미체결 취소 성공을 확인한 뒤 저장하고, 실패하면 PAUSED로 남는다
 - 보관 전략 변경 거부: `Strategy.requireNotArchived()`를 pause·resume·update·VR 재설정·DCA 설정·투자금 추가·인출·수동 체결 보정에서 호출하고, 관리자 상태 변경(`StrategyService.adminStatusChangeOwner`)은 ARCHIVED 요청과 보관 전략 ACTIVE 요청을 400으로 막는다. 삭제는 보관 전략도 허용한다(소프트 삭제, 통계에서 빠짐)
 - 목록·미리보기 제외는 호출부 필터(`!isArchived()`, `includeArchived`)로 한다. `StrategyPort.findByAccountId(s)`에 필터를 넣지 않는다. 계좌당 종목 중복 검사만 보관을 제외한다
 - 상태 쓰기는 `save(withStatus(...))`가 아니라 조건부 UPDATE(`updateStatusUnlessArchived`·`archiveIfPaused`)로 한다

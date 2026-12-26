@@ -79,6 +79,7 @@ public record TradingBatchStep(Kind kind, LocalDate tradeDate) {
         return new Decision.Run(interrupted);
     }
 
+    // 개장 접수 창의 끝 — min(마감 30분 전, 거래일 04:30 KST)
     private Instant openPlaceEnd(MarketSessionTimes session) {
         Instant cutoff = tradeDate.atTime(OPEN_TRADE_DATE_CUTOFF).atZone(TimeZones.KST).toInstant();
         Instant end = session.closeAt().minus(ORDER_MARGIN);
@@ -106,15 +107,14 @@ public record TradingBatchStep(Kind kind, LocalDate tradeDate) {
         return new Decision.Run(false);
     }
 
-    // 창: 마감 20분 뒤 ~ 거래일 KST 자정, 접수가 끝난(PLACED) 날만
+    // 창: 마감 20분 뒤 ~ 거래일 KST 자정. 접수가 끝나지 않은 날도 돈다 — 개장 접수분·중단 전 접수분의 체결이 원장에서 빠지지 않게(접수 창은 이미 닫혀 겹치지 않는다)
     private Decision closeReport(Instant closeAt, TradingBatchPhase phase, Instant now) {
         if (phase == TradingBatchPhase.DONE) return new Decision.Skip("마감 리포트 완료");
         Instant reportAt = closeAt.plus(REPORT_DELAY);
         if (now.isBefore(reportAt)) return new Decision.Reserve(reportAt);
-        if (phase != TradingBatchPhase.PLACED) return new Decision.Skip("마감 접수 미완료");
         if (!now.isBefore(tradeDate.plusDays(1).atStartOfDay(TimeZones.KST).toInstant())) {
             return new Decision.Missed("[마감 리포트 누락] 거래일 경과 — " + tradeDate, false);
         }
-        return new Decision.Run(false);
+        return new Decision.Run(phase != TradingBatchPhase.PLACED);
     }
 }

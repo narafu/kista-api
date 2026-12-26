@@ -364,6 +364,8 @@ class TradingOpenSchedulerTest {
         when(calendar.findSession(TRADE_DATE.minusDays(1))).thenReturn(Optional.empty()); // KST 월요일 = 미국 일요일
         when(strategyPort.findAllActive(ACTIVE_USER_IDS)).thenReturn(List.of());
         when(contextFactory.buildAll(any())).thenReturn(List.of());
+        lenient().when(batchRunPort.findPhase(any(), any())).thenReturn(Optional.of(TradingBatchPhase.DONE));
+        clock.now = OPEN_AT;
 
         scheduler.runNow();
 
@@ -441,6 +443,18 @@ class TradingOpenSchedulerTest {
         verifyNoInteractions(useCase, schedulerLockService);
     }
 
+    // 개장 전(setUp 시각 22:00) 실행은 DONE을 남겨 그날 자동 개장을 건너뛰게 하므로 접수하지 않는다
+    @Test
+    void runNow_락을_얻지_못하면_관리자에게_알린다() throws InterruptedException {
+        doReturn(false).when(schedulerLockService).tryRunJob(any(), any(), any());
+        clock.now = OPEN_AT;
+
+        scheduler.runNow();
+
+        verifyNoInteractions(useCase);
+        verify(errors).reportError(argThat(e -> e.getMessage().contains("[개장 접수 불가] 이미 실행 중")));
+    }
+
     @Test
     void resume_takesOverOpenLock_runsOpenBatch() throws InterruptedException {
         clock.now = OPEN_AT.plus(Duration.ofMinutes(5));
@@ -472,6 +486,7 @@ class TradingOpenSchedulerTest {
     @Test
     void runNow_실패하면_락에_실패를_전달한다() throws InterruptedException {
         when(contextFactory.buildAll(any())).thenThrow(new IllegalStateException("DB 오류"));
+        clock.now = OPEN_AT;
 
         scheduler.runNow();
 

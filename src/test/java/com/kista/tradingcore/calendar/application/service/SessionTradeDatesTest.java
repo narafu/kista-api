@@ -94,6 +94,18 @@ class SessionTradeDatesTest {
     }
 
     @Test
+    void previousUsSessionSkipsWeekendAndHolidayAndExcludesGivenDay() {
+        // 12-28(월) 직전 개장일은 12-25(금, 휴장)·주말을 건너뛴 12-24(목) — 당일이 개장일이어도 당일은 아니다
+        LocalDate thursday = LocalDate.of(2026, 12, 24);
+        LocalDate monday = LocalDate.of(2026, 12, 28);
+        when(calendar.isUsSessionOpen(monday)).thenReturn(true);
+        when(calendar.isUsSessionOpen(thursday)).thenReturn(true);
+        assertThat(SessionTradeDates.previousUsSession(monday, calendar)).contains(thursday);
+        // 탐색 상한 안에 개장일이 없으면 empty
+        assertThat(SessionTradeDates.previousUsSession(LocalDate.of(2026, 6, 1), calendar)).isEmpty();
+    }
+
+    @Test
     void lastOpenOnOrBeforeReturnsSameDayWhenOpen() {
         // 당일이 거래일이면 당일
         LocalDate date = LocalDate.of(2026, 12, 23);

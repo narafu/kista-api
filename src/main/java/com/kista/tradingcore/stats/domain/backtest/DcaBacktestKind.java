@@ -131,7 +131,7 @@ final class DcaBacktestKind extends BacktestKind {
         BigDecimal required = BigDecimal.ZERO;
         for (DcaCycleOrderStrategy.DcaRuleInputs in : input.dueRules()) {
             if (in.rule().direction() != BUY) continue;
-            if (kernel.decideRule(withCash(in, UNLIMITED_CASH)) instanceof DcaRuleDecision.Planned p) {
+            if (kernel.decideRule(withCash(in, UNLIMITED_CASH), BigDecimal.ZERO) instanceof DcaRuleDecision.Planned p) {
                 required = required.add(p.quantity().multiply(p.limitPrice()));
             }
         }

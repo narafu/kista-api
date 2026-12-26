@@ -82,12 +82,13 @@ class TradingBatchResumerTest {
     }
 
     @Test
-    void close_planned_afterCutoff_alertsOnly() throws Exception {
+    void close_planned_afterCutoff_alertsAndReportsOnly() throws Exception {
         phase(TradingBatchJob.CLOSE, WED, TradingBatchPhase.PLANNED);
 
         resume(kst(10, 7, 4, 55));
 
         verify(closeScheduler, never()).resume();
+        verify(closeScheduler).resumeReport(); // 이미 접수된 주문의 체결은 원장에 반영한다
         verify(errorReportPort).reportError(argThat(e -> e.getMessage().contains("재개 불가")));
     }
 

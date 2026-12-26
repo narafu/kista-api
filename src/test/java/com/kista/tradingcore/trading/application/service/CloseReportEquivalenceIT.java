@@ -1,5 +1,7 @@
 package com.kista.tradingcore.trading.application.service;
 
+import static org.mockito.Mockito.doThrow;
+import com.kista.tradingcore.trading.application.port.output.TradingBatchRunPort;
 import com.kista.shared.kernel.OrderDirection;
 import com.kista.shared.kernel.OrderType;
 import com.kista.shared.kernel.StrategyTicker;
@@ -27,6 +29,9 @@ import com.kista.tradingcore.trading.application.port.output.StrategyCyclePort;
 import com.kista.tradingcore.trading.application.port.output.StrategyPort;
 import com.kista.tradingcore.trading.application.port.output.TradingUserProfilePort;
 import com.kista.tradingcore.trading.domain.model.BatchContext;
+import com.kista.tradingcore.trading.domain.model.TradingBatchJob;
+import com.kista.tradingcore.trading.domain.model.TradingBatchPhase;
+import com.kista.tradingcore.trading.domain.model.WithdrawCapitalCommand;
 import com.kista.tradingcore.trading.domain.model.CycleRestartPolicy;
 import com.kista.tradingcore.trading.domain.model.Strategy;
 import com.kista.tradingcore.trading.domain.model.StrategyCycle;
@@ -36,6 +41,8 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.junit.jupiter.api.parallel.ExecutionMode;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -43,6 +50,7 @@ import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.context.PayloadApplicationEvent;
 import org.springframework.context.event.EventListener;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
@@ -67,15 +75,22 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Function;
 import java.util.function.Supplier;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyCollection;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doReturn;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 // 06 T2 리포트 동등성 IT — 옛 정상 경로(executeBatch)의 결과를 골든으로 고정하고 CLOSE_PLACE→CLOSE_REPORT가 같은 결과를 내는지 본다.
@@ -97,11 +112,14 @@ class CloseReportEquivalenceIT {
     private static final String DCA_RULE_KEY = "11111111-1111-1111-1111-111111111111"; // DCA 주문 leg(DCA_{ruleKey}) 고정
 
     @Autowired TradingService tradingService;
+    @Autowired TradingBatchRunPort batchRunPort;
     @Autowired JdbcTemplate jdbc;
     @Autowired AesCryptoService crypto;
     @Autowired StrategyPort strategyPort;
     @Autowired StrategyCyclePort strategyCyclePort;
     @Autowired AccountPort accountPort;
+    @Autowired CapitalAdjustmentService capitalAdjustment;
+    @Autowired TransactionTemplate transactionTemplate;
     @Autowired Clock clock;
     @Autowired EventCollector collector;
 
@@ -205,7 +223,7 @@ class CloseReportEquivalenceIT {
             jdbc.update("DELETE FROM public.event_publication WHERE serialized_event LIKE ?", "%" + accountId + "%");
             jdbc.update("DELETE FROM trading.accounts WHERE id = ?", accountId); // 전략·버전·사이클·포지션·주문·DCA 회차는 FK CASCADE
         }
-        jdbc.update("DELETE FROM trading.trading_batch_run WHERE trade_date = ?", today);
+        jdbc.update("DELETE FROM trading.trading_batch_run WHERE trade_date IN (?, ?)", today, today.plusDays(1)); // 지난 거래일 시나리오는 today를 하루 당긴다
         jdbc.update("DELETE FROM public.event_publication WHERE serialized_event LIKE ?", "%" + userId + "%");
     }
 
@@ -399,6 +417,141 @@ class CloseReportEquivalenceIT {
 
         assertThat(tradingService.reportClose(contexts(List.of(id)), today, false, true)).isEmpty();
         assertOutcome(outcome(List.of(id)), "DONE", INFINITE_LEDGER, INFINITE_ORDERS, INFINITE_EVENTS);
+    }
+
+    // (e) 체결 조회 실패 — DONE을 남기지 않고 미리포트로 잡히며, 다시 돌리면 골든과 같은 원장이 된다(당일 재시도·지난 거래일 재리포트가 같은 경로)
+    @Test
+    void e_리포트_실패_후_재리포트() throws Exception {
+        UUID id = infiniteWithOpenSell(false, "8000", "100", "19.50");
+        UUID markerOnly = UUID.randomUUID(); // 미리포트 판정 하한(첫 마커 날짜)
+        batchRunPort.markReported(today, markerOnly);
+        try {
+            tradingService.placeClose(contexts(List.of(id)), today);
+            doThrow(new IllegalStateException("주입된 체결 조회 실패")).when(broker).getExecutions(any(), any(), any(), any());
+            assertThat(tradingService.reportClose(contexts(List.of(id)), today, true, false)).containsExactly(StrategyTicker.SOXL);
+            assertThat(outcome(List.of(id)).phase()).isEqualTo("PLACED");
+            assertThat(batchRunPort.hasUnreportedBefore(today.plusDays(1), id)).isTrue();
+
+            doAnswer(inv -> executions(inv.getArgument(0), inv.getArgument(2), inv.getArgument(3))).when(broker).getExecutions(any(), any(), any(), any());
+            assertThat(tradingService.reportClose(contexts(List.of(id)), today, false, true)).isEmpty();
+            Outcome recovered = outcome(List.of(id));
+            assertThat(recovered.ledger()).containsExactlyElementsOf(INFINITE_LEDGER);
+            assertThat(recovered.orders()).containsExactlyInAnyOrderElementsOf(INFINITE_ORDERS);
+            assertThat(recovered.phase()).isEqualTo("DONE");
+            assertThat(batchRunPort.hasUnreportedBefore(today.plusDays(1), id)).isFalse();
+        } finally {
+            jdbc.update("DELETE FROM trading.trading_batch_report WHERE strategy_id = ?", markerOnly);
+        }
+    }
+
+    // (f) 전략 하나만 실패 — 성공한 전략은 다시 반영하지 않고, 실패한 전략만 재시도한 뒤 DONE이 된다
+    @Test
+    void f_전략_하나만_실패하면_그_전략만_재시도하고_DONE() throws Exception {
+        UUID ok = infiniteWithOpenSell(false, "8000", "100", "19.50");
+        UUID failing = infiniteWithOpenSell(false, "8000", "100", "19.50");
+        UUID failingAccount = strategyPort.findById(failing).orElseThrow().accountId();
+        List<UUID> ids = List.of(ok, failing);
+        tradingService.placeClose(contexts(ids), today);
+        doAnswer(inv -> {
+            if (inv.<BrokerAccountRef>getArgument(3).id().equals(failingAccount)) throw new IllegalStateException("주입된 체결 조회 실패");
+            return executions(inv.getArgument(0), inv.getArgument(2), inv.getArgument(3));
+        }).when(broker).getExecutions(any(), any(), any(), any());
+
+        tradingService.reportClose(contexts(ids), today, true, false);
+        assertThat(outcome(List.of(ok)).ledger()).containsExactlyElementsOf(INFINITE_LEDGER);
+        assertThat(outcome(List.of(failing)).ledger()).contains("s0 status=ACTIVE reported=0");
+        assertThat(phase()).isEqualTo("PLACED");
+
+        doAnswer(inv -> executions(inv.getArgument(0), inv.getArgument(2), inv.getArgument(3))).when(broker).getExecutions(any(), any(), any(), any());
+        assertThat(tradingService.reportClose(contexts(ids), today, false, true)).isEmpty();
+        assertThat(outcome(List.of(ok)).ledger()).containsExactlyElementsOf(INFINITE_LEDGER); // 두 번 반영되지 않는다
+        assertThat(outcome(List.of(failing)).ledger()).containsExactlyElementsOf(INFINITE_LEDGER);
+        assertThat(phase()).isEqualTo("DONE");
+    }
+
+    // (g) 지난 거래일 미리포트 — 그날 CLOSE가 DONE이거나 행이 없어도 다시 리포트하고, 그 전까지 계획·투자금 변경이 막혔다가 끝나면 풀린다
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void g_지난_거래일_재리포트(boolean pastDone) throws Exception {
+        LocalDate nextDay = today; // 막히고 풀리는 것을 볼 실제 오늘
+        today = today.minusDays(1);
+        UUID id = infiniteWithOpenSell(false, "8000", "100", "19.50");
+        UUID markerOnly = UUID.randomUUID(); // 미리포트 판정 하한(첫 마커 날짜)
+        batchRunPort.markReported(today, markerOnly);
+        try {
+            tradingService.placeClose(contexts(List.of(id)), today);
+            if (pastDone) batchRunPort.recordPhase(TradingBatchJob.CLOSE, today, TradingBatchPhase.DONE);
+            else jdbc.update("DELETE FROM trading.trading_batch_run WHERE trade_date = ?", today);
+
+            tradingService.placeClose(contexts(List.of(id)), nextDay);
+            assertThat(orderCount(id, nextDay)).isZero();
+            WithdrawCapitalCommand withdrawal = new WithdrawCapitalCommand(new BigDecimal("100"), null);
+            assertThatThrownBy(() -> capitalAdjustment.withdraw(id, userId, withdrawal)).isInstanceOf(IllegalStateException.class);
+
+            for (int i = 0; i < 2; i++) { // 여러 번 돌려도 체결은 한 번만 반영된다
+                assertThat(tradingService.reportClose(contexts(List.of(id)), today, false, true)).isEmpty();
+                assertThat(outcome(List.of(id)).ledger()).containsExactlyElementsOf(INFINITE_LEDGER);
+                assertThat(outcome(List.of(id)).orders()).containsExactlyInAnyOrderElementsOf(INFINITE_ORDERS);
+            }
+            assertThat(phase()).isEqualTo("DONE");
+            verify((BrokerOrderCorrectionPort) broker, never()).cancel(any(), any());
+
+            capitalAdjustment.withdraw(id, userId, withdrawal);
+            tradingService.placeClose(contexts(List.of(id)), nextDay);
+            assertThat(orderCount(id, nextDay)).isPositive();
+        } finally {
+            jdbc.update("DELETE FROM trading.trading_batch_report WHERE strategy_id = ?", markerOnly);
+        }
+    }
+
+    // (h) 배치 계획 저장과 투자금 인출은 계좌 락 → 사이클 행 순서로만 잠근다 — 사이클 행을 쥐거나 기다리는 쪽이 동시에 둘이면 순서가 엇갈려 교착할 수 있다
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void h_배치와_인출의_락_순서(boolean batchFirst) throws Exception {
+        Seeded s = seedInfinite(StrategyTicker.SOXL, "ACTIVE", TradingFixtures.REINVEST_NONE, "10000", "8000", "100", "19.50", false);
+        List<BatchContext> contexts = contexts(List.of(s.strategyId()));
+        Runnable batch = () -> {
+            try {
+                tradingService.placeClose(contexts, today);
+            } catch (InterruptedException e) {
+                throw new IllegalStateException(e);
+            }
+        };
+        Runnable withdraw = () -> capitalAdjustment.withdraw(s.strategyId(), userId, new WithdrawCapitalCommand(new BigDecimal("100"), null));
+        List<Future<?>> running = new ArrayList<>();
+        try (ExecutorService executor = Executors.newVirtualThreadPerTaskExecutor()) {
+            transactionTemplate.executeWithoutResult(_ -> {
+                strategyCyclePort.lockForUpdate(s.cycleId()); // 다른 원장 변경이 사이클 행을 쥔 상황
+                running.add(executor.submit(batchFirst ? batch : withdraw));
+                assertThat(maxRowWaiters(executor, Duration.ofSeconds(10), 1)).isEqualTo(1); // 앞선 쪽은 계좌 락을 쥐고 행을 기다린다
+                running.add(executor.submit(batchFirst ? withdraw : batch));
+                assertThat(maxRowWaiters(executor, Duration.ofSeconds(2), 2)).isEqualTo(1);  // 뒤쪽은 행이 아니라 계좌 락에서 기다린다
+            });
+            for (Future<?> f : running) f.get(20, TimeUnit.SECONDS);
+        }
+        assertThat(orderCount(s.strategyId(), today)).isPositive();
+        assertThat(jdbc.queryForObject("SELECT deposit FROM trading.cycle_position WHERE id = ?", BigDecimal.class, s.positionId())).isEqualByComparingTo("7900");
+    }
+
+    // timeout 동안 이 DB에서 행 잠금을 기다린 세션 수의 최댓값 — target에 닿으면 바로 돌려준다. pg_stat_activity는 트랜잭션 안에서 고정되므로 다른 스레드에서 읽는다
+    private int maxRowWaiters(ExecutorService executor, Duration timeout, int target) {
+        int max = 0;
+        Instant deadline = Instant.now().plus(timeout);
+        try {
+            while (max < target && Instant.now().isBefore(deadline)) {
+                max = Math.max(max, executor.submit(() -> jdbc.queryForObject(
+                        "SELECT count(*) FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock'", Integer.class)).get());
+                Thread.sleep(50);
+            }
+        } catch (Exception e) {
+            throw new IllegalStateException(e);
+        }
+        return max;
+    }
+
+    private long orderCount(UUID strategyId, LocalDate date) {
+        return jdbc.queryForObject("SELECT count(*) FROM trading.orders o JOIN trading.strategy_cycle c ON c.id = o.strategy_cycle_id "
+                + "WHERE c.strategy_id = ? AND o.trade_date = ?", Long.class, strategyId, date);
     }
 
     // (d) 접수 단계 예외 전략(AT_OPEN 지정가 매도 25주 선접수 보유).

@@ -27,7 +27,7 @@ public record StrategyCapability(
 
     // 사이클 동작 플래그 — 예전 CycleOrderStrategy default 메서드(구현체별 재정의)를 타입 상수로 옮긴 것 (지침서 03 T2)
     public record CycleFlags(
-            boolean requiresPrevClose,      // 주문 계획 전에 전일종가를 조회하는지 (INFINITE·PRIVACY·VR)
+            boolean requiresPrevClose,      // 계획에 현재가·전일종가가 필요한지 (INFINITE·PRIVACY·VR) — 배치는 현재가가 없으면 계획에서 뺀다
             boolean endsCycleOnLiquidation, // holdings=0(전량 청산)이면 사이클을 종료하는지 (VR·DCA는 사이클 유지)
             boolean tracksReverseMode,      // 리버스모드 상태를 cycle_position_infinite_detail에 저장하는지 (INFINITE)
             boolean requiresRolloverCheck,  // 포지션 저장 후 N주 롤오버 판정을 하는지 (VR)

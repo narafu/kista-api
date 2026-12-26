@@ -73,7 +73,7 @@ public class DcaCycleOrderStrategy implements CycleOrderStrategy<DcaInput> {
 
     // 규칙 1개 판정 — 데이터 → 조건 → 수량(보유·부족 정책·최소 단위)
     // plannedBefore: 같은 배치 앞 규칙이 이미 쓴 상한 — SELL은 수량, BUY는 금액(수량 × 캡가)
-    DcaRuleDecision decideRule(DcaRuleInputs in, BigDecimal plannedBefore) {
+    public DcaRuleDecision decideRule(DcaRuleInputs in, BigDecimal plannedBefore) {
         DcaRule rule = in.rule();
         List<BigDecimal> closes = in.closes();
         BigDecimal prevClose = closes == null || closes.isEmpty() ? null : closes.getLast();
