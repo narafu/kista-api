@@ -6,6 +6,8 @@ import org.springdoc.core.annotations.ParameterObject;
 import com.kista.tradingcore.trading.application.service.DcaConfigService;
 import com.kista.tradingcore.trading.application.service.DcaExecutionQueryService;
 import com.kista.tradingcore.trading.domain.model.StrategyOrderFilter;
+import com.kista.tradingcore.trading.domain.model.StrategySeedPreview;
+import com.kista.tradingcore.trading.domain.model.StrategyValidation;
 import com.kista.tradingcore.trading.domain.model.OrderStatus;
 import com.kista.shared.kernel.OrderType;
 import com.kista.shared.platform.page.Items;
@@ -17,6 +19,7 @@ import com.kista.tradingcore.trading.application.service.CapitalAdjustmentServic
 import com.kista.tradingcore.trading.application.service.StrategyService;
 import com.kista.tradingcore.trading.application.service.TradingExecutionFacade;
 import com.kista.tradingcore.trading.application.service.VrReconfigureService;
+import com.kista.tradingcore.trading.domain.model.CancelResult;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
@@ -119,31 +122,31 @@ public class TradingCycleController {
     // 등록 검증 전용 — 등록과 같은 body로 저장 없이 해석·검증만, 통과·거절 모두 200
     @Operation(summary = "거래 사이클 등록 검증", description = "등록과 같은 해석·검증 경로를 저장 없이 태운다. 등록이 400·409로 거절할 입력은 fieldErrors로 돌려준다(소유권 실패는 403/404)")
     @PostMapping("/api/accounts/{accountId}/trading-cycle-validations")
-    public StrategyValidationResponse validateRegistration(
+    public StrategyValidation validateRegistration(
             @PathVariable UUID accountId,
             @AuthenticationPrincipal UUID userId,
             @Valid @RequestBody TradingCycleRequest request) {
-        return StrategyValidationResponse.from(tradingCycle.validateRegistration(userId, accountId, request.toRegisterCommand()));
+        return tradingCycle.validateRegistration(userId, accountId, request.toRegisterCommand());
     }
 
     // 수정 검증 전용 — PUT /api/trading-cycles/{id}와 같은 body
     @Operation(summary = "거래 사이클 수정 검증")
     @PostMapping("/api/trading-cycles/{id}/update-validations")
-    public StrategyValidationResponse validateUpdate(
+    public StrategyValidation validateUpdate(
             @PathVariable UUID id,
             @AuthenticationPrincipal UUID userId,
             @RequestBody TradingCycleRequest request) {
-        return StrategyValidationResponse.from(tradingCycle.validateUpdate(id, userId, request.toUpdateCommand()));
+        return tradingCycle.validateUpdate(id, userId, request.toUpdateCommand());
     }
 
     // VR 재설정 검증 전용 — PUT /api/trading-cycles/{id}/vr-config와 같은 body, 현재가 조회 외 외부 호출·저장 없음
     @Operation(summary = "VR 재설정 검증")
     @PostMapping("/api/trading-cycles/{id}/vr-config-validations")
-    public StrategyValidationResponse validateVrConfig(
+    public StrategyValidation validateVrConfig(
             @PathVariable UUID id,
             @AuthenticationPrincipal UUID userId,
             @Valid @RequestBody VrConfigRequest request) {
-        return StrategyValidationResponse.from(vrReconfigure.validate(id, userId, request.toCommand()));
+        return vrReconfigure.validate(id, userId, request.toCommand());
     }
 
     // 진행 중 사이클 투자금 추가 — 모든 전략이 사이클 유지·최신 포지션 갱신(VR은 주식 추가분만큼 V 가산)
@@ -222,10 +225,10 @@ public class TradingCycleController {
     // 오늘 등록된 사이클 주문 전체 취소 — PLANNED 삭제 + PLACED 증권사 취소 (best-effort)
     @Operation(summary = "사이클 주문 전체 취소 (오늘 PLANNED + PLACED 주문 전체)")
     @DeleteMapping("/api/trading-cycles/{id}/execute")
-    public CancelOrdersResponse cancelExecute(
+    public CancelResult cancelExecute(
             @PathVariable UUID id,
             @AuthenticationPrincipal UUID userId) {
-        return CancelOrdersResponse.from(tradingExecution.cancelByCycle(id, userId));
+        return tradingExecution.cancelByCycle(id, userId);
     }
 
     // 전략(사이클) 기준 다음 주문 미리보기 — DB 저장 없음, 휴장·상태 무관 강제 계산
@@ -250,14 +253,13 @@ public class TradingCycleController {
     // 전략 등록/수정 폼용 최소시드·기준가 미리보기
     @Operation(summary = "전략 최소 투자금·기준가 미리보기")
     @GetMapping("/api/accounts/{accountId}/strategy-seed-preview")
-    public StrategySeedPreviewResponse seedPreview(
+    public StrategySeedPreview seedPreview(
             @PathVariable UUID accountId,
             @AuthenticationPrincipal UUID userId,
             @RequestParam StrategyType type,
             @RequestParam StrategyTicker ticker,
             @RequestParam(defaultValue = "20") int divisionCount) {
-        return StrategySeedPreviewResponse.from(
-                tradingCycle.strategySeedPreview(accountId, userId, type, ticker, divisionCount));
+        return tradingCycle.strategySeedPreview(accountId, userId, type, ticker, divisionCount);
     }
 
     // 전략(사이클) 기준 거래 이력 조회 — 커서 기반 페이지네이션
