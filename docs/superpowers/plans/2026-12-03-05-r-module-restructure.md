@@ -59,7 +59,7 @@ r4 5커밋을 main 위로 cherry-pick한 뒤 R5 2커밋. 이벤트 클래스는 
 
 - `AlertNotifier`는 두 이름으로 나눴다(모듈마다 한 클래스, 빈 이름 충돌 회피). `UserChannelNotifier`는 타입 단위 `@NamedInterface("api")`(finance가 쓰는 유일한 notify 타입).
 - 안 옮긴 것: `UserDeletedNotifier`·`CompositeUserNotificationAdapter`·`UserFcmCleanupListener`·tradingcore notifier(05 18절), `SchedulerNotifier`(발행자가 shared.platform).
-- 배포 직전(사용자, 운영 DB): `public`·`trading` 두 테이블에서 `SELECT id, listener_id, publication_date FROM <schema>.event_publication WHERE completion_date IS NULL AND (listener_id LIKE 'com.kista.api.notify.adapter.out.gateway.AlertNotifier.%' OR listener_id LIKE 'com.kista.api.admin.%');` 0행이면 그대로 배포, 남으면 위 표대로 처리하고 완료 위장 금지. web·worker 둘 다 교체된 뒤 같은 쿼리를 다시 본다(`deploy/hooks/epr-orphans.sh`가 남은 고아를 막는다).
+- 배포 직전(사용자, 운영 DB): `SELECT id, listener_id, publication_date FROM public.event_publication WHERE completion_date IS NULL AND (listener_id LIKE 'com.kista.api.notify.adapter.out.gateway.AlertNotifier.%' OR listener_id LIKE 'com.kista.api.admin.%');` 0행이면 그대로 배포, 남으면 위 표대로 처리하고 완료 위장 금지. web·worker 둘 다 교체된 뒤 같은 쿼리를 다시 본다(kista-infra `.github/scripts/epr-orphans.sh`가 남은 고아를 막는다).
 
 ## R6 실행 기록 (2026-12-12, 브랜치 `refactor/r6-public-api-narrowing` — R5 위, main 미반영, push만)
 

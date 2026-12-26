@@ -5,6 +5,6 @@ com.kista.tradingcore.notify/ ← Spring Modulith 모듈(CLOSED) — 매매 알�
 
 **사용자 봇 발송 규칙**: 매매 알림은 trading-core `tradingcore.notify`가 `TradingUserProfilePort`(root `TradingUserProfileService` 구현)가 주는 root 원본 프로필 기준으로 발송하며, 토큰·chatId·텔레그램 채널 중 하나라도 없으면 조용히 건너뛴다.
 
-**EPR 소유**: 한 컨텍스트의 `public.event_publication` 하나를 `kista-worker`만 재발행한다(`REPUBLISH_OUTSTANDING_EVENTS_ON_RESTART=true`, docker-compose.yml. `kista-web`은 false — 둘 다 true면 이중 claim). 매매 알림 리스너는 worker에서 자기 미완료 이벤트를 재기동 시 재발행한다. `trading.event_publication`은 3 role 시절 레거시다.
+**EPR 소유**: 한 컨텍스트의 `public.event_publication` 하나를 `kista-worker`만 재발행한다(`REPUBLISH_OUTSTANDING_EVENTS_ON_RESTART=true`, docker-compose.yml. `kista-web`은 false — 둘 다 true면 이중 claim). 매매 알림 리스너는 worker에서 자기 미완료 이벤트를 재기동 시 재발행한다.
 
 `ApiKeyExpiryNotifier`는 account `ApiKeyExpiringEvent`(`ApiKeyExpiryScheduler` 10:00 KST, D-30/D-7/D-0)를 구독해 `notifyApiKeyExpiring`을 호출하며, 키가 만료되면 매매가 멈추므로 TRADING_ALERT 설정과 무관하게 보낸다. 트랜잭션 밖 발행이라 `fallbackExecution = true`.

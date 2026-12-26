@@ -119,20 +119,20 @@ docker exec kista-api-postgres-1 pg_restore -U kista -d kistadb --data-only --di
 ```
 
 ### 배포 직전 EPR 정리 런북
-**자동 검사**: kista-infra `Reconcile App`이 서버 적용 직전 kista-infra `.github/scripts/pre-apply.sh`를 실행한다(재발행 role이나 이벤트 저장 스키마를 바꾸면 그 스크립트도 함께 고친다) — 이미지가 바뀌는 role이 kista-worker면 `public.event_publication`과 레거시 `trading.event_publication`(3 role 시절 잔여 row)의 미완료 row를 조회해, 이벤트 클래스·리스너 클래스·리스너 메서드가 **그 role의 배포 대상 커밋** 소스에 있는지 확인하고(`epr-orphans.sh`) 없으면 적용을 막는다(조회 실패도 차단). 막히면 아래 절차로 정리한 뒤 앱 커밋의 deploy 잡을 Re-run(또는 kista-infra `Reconcile App` 재실행). 긴급 우회는 kista-infra Actions에서 `Reconcile App`을 직접 실행해 `force=true`와 `config`·`roles`에 목표 SHA를 넣는다(비우면 state 유지라 "변경 없음"으로 끝난다). 이 레포 Server Deploy에는 force 입력이 없다 — App 토큰의 force는 infra가 거부한다. 소스 존재만 보므로 이벤트 필드 구조 변경(역직렬화 불일치)은 잡지 못한다.
+**자동 검사**: kista-infra `Reconcile App`이 서버 적용 직전 kista-infra `.github/scripts/pre-apply.sh`를 실행한다(재발행 role이나 이벤트 저장 스키마를 바꾸면 그 스크립트도 함께 고친다) — 이미지가 바뀌는 role이 kista-worker면 `public.event_publication`의 미완료 row를 조회해, 이벤트 클래스·리스너 클래스·리스너 메서드가 **그 role의 배포 대상 커밋** 소스에 있는지 확인하고(`epr-orphans.sh`) 없으면 적용을 막는다(조회 실패도 차단). 막히면 아래 절차로 정리한 뒤 앱 커밋의 deploy 잡을 Re-run(또는 kista-infra `Reconcile App` 재실행). 긴급 우회는 kista-infra Actions에서 `Reconcile App`을 직접 실행해 `force=true`와 `config`·`roles`에 목표 SHA를 넣는다(비우면 state 유지라 "변경 없음"으로 끝난다). 이 레포 Server Deploy에는 force 입력이 없다 — App 토큰의 force는 infra가 거부한다. 소스 존재만 보므로 이벤트 필드 구조 변경(역직렬화 불일치)은 잡지 못한다.
 
 이벤트 클래스 또는 리스너(`@TransactionalEventListener`/`@EventListener` 메서드 소유 클래스)를 다른 패키지로 옮기거나 개명한 커밋은, 재발행 role(kista-worker, `public.event_publication`)의 이미지 교체 **직전**에 옛 이름으로 남은 미완료 row를 확인·삭제한다. 삭제된 미완료 알림은 유실되므로 필요하면 배포 공지에 명시한다. `completion_date`를 채워 "완료"로 위장하는 방식은 리스너 실행 없이 완료 처리되므로 금지.
 
 ```sql
--- 배포 직전 서버 DB에서 실행 (옛 FQCN을 실제 이관 대상으로 치환. 테이블은 `public.event_publication`, 3 role 시절 잔여분은 `trading.event_publication`도 같이)
-SELECT count(*) FROM event_publication WHERE completion_date IS NULL AND event_type LIKE '<옛 패키지>.%';
+-- 배포 직전 서버 DB에서 실행 (옛 FQCN을 실제 이관 대상으로 치환. 테이블은 `public.event_publication`)
+SELECT count(*) FROM public.event_publication WHERE completion_date IS NULL AND event_type LIKE '<옛 패키지>.%';
 -- 0건이 아니면 배포 전 삭제(재시도 포기 — 해당 미완료 알림은 유실됨을 배포 공지에 명시)
-DELETE FROM event_publication WHERE completion_date IS NULL AND event_type LIKE '<옛 패키지>.%';
+DELETE FROM public.event_publication WHERE completion_date IS NULL AND event_type LIKE '<옛 패키지>.%';
 ```
 
 **리스너만 이동·개명한 경우(이벤트 FQCN·메서드 시그니처 불변, 리스너 멱등)**: 삭제 대신 `listener_id`를 새 id로 UPDATE해 재시도를 유지한다. listener_id 형식은 `FQCN.메서드(이벤트FQCN)`(Spring `ApplicationListenerMethodAdapter` 기본 id, kista-infra `.github/scripts/epr-orphans.sh` 헤더 참고)이고 Modulith 재발행은 이 id로 리스너를 찾는다. 이벤트 클래스를 옮겼거나 리스너가 멱등이 아니면 위처럼 삭제(유실 감수)한다. `public.event_publication` 행은 발행 프로세스(kista-web)가 로드한 리스너 id로 기록되고 kista-worker가 재발행하므로 두 role이 모두 새 이미지로 교체된 뒤 한 번 더 조회·정리한다. 각 이미지 교체 **직전**(매매 시간대 밖) 서버(`ssh kista-server` → `docker exec kista-postgres psql -U kista -d kistadb`)에서 읽기 전용 SELECT로 확인한 뒤 실행하고, 교체 직후 재조회로 blue/green 겹침 동안 옛 id로 쓰인 row가 없는지 확인한다. 옛 id 패턴은 새 코드에 다시 생기지 않으므로 새 이미지 기동 후 재실행해도 무해하다.
 ```sql
-UPDATE <schema>.event_publication SET listener_id = '<새 listener_id>'
+UPDATE public.event_publication SET listener_id = '<새 listener_id>'
  WHERE listener_id = '<옛 listener_id>' AND completion_date IS NULL;
 ```
 
