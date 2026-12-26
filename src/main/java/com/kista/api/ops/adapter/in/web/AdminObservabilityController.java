@@ -5,9 +5,9 @@ import com.kista.shared.platform.web.DateRangeQuery;
 import org.springdoc.core.annotations.ParameterObject;
 import java.time.Clock;
 import com.kista.api.ops.adapter.in.web.dto.AnomaliesResponse;
-import com.kista.api.ops.adapter.in.web.dto.AuditLogResponse;
-import com.kista.api.ops.adapter.in.web.dto.ErrorLogResponse;
 import com.kista.api.ops.domain.model.AdminAnomalies;
+import com.kista.api.ops.domain.model.AppErrorLog;
+import com.kista.api.ops.domain.model.AuditLog;
 import com.kista.api.user.domain.model.UserSummary;
 import com.kista.api.ops.application.service.AdminQueryService;
 import com.kista.api.ops.application.service.AdminService;
@@ -39,23 +39,23 @@ public class AdminObservabilityController {
     // 감사 로그 — 관리자 액션 기록
     @Operation(summary = "감사 로그 조회", description = "[페이지형] 관리자 액션 기록. 정렬: 기록 시각 내림차순, id 내림차순. 필터 from·to(기록일 KST, 둘 다 포함)는 선택이고 생략하면 전체. 기간: range(메타 dateRangePresets) 또는 from·to, 함께 쓰면 400. cursor는 이전 응답의 nextCursor(불투명 값)를 그대로 넘긴다.")
     @GetMapping("/audit")
-    public CursorPage<AuditLogResponse> listAuditLogs(
+    public CursorPage<AuditLog> listAuditLogs(
             @ParameterObject DateRangeQuery period,
             @RequestParam(required = false) String cursor,
             @RequestParam(required = false) Integer size) {
         var bounds = period.resolve(LocalDate.now(clock));
-        return adminQueryService.listAuditLogs(bounds.from(), bounds.to(), PageQuery.of(cursor, size)).map(AuditLogResponse::from);
+        return adminQueryService.listAuditLogs(bounds.from(), bounds.to(), PageQuery.of(cursor, size));
     }
 
     // 오류 로그 — 서버 예외 기록
     @Operation(summary = "오류 로그 조회", description = "[페이지형] 미처리 서버 예외 기록. 정렬: 기록 시각 내림차순, id 내림차순. 필터 from·to(기록일 KST, 둘 다 포함)는 선택이고 생략하면 전체. 기간: range(메타 dateRangePresets) 또는 from·to, 함께 쓰면 400. cursor는 이전 응답의 nextCursor(불투명 값)를 그대로 넘긴다.")
     @GetMapping("/errors")
-    public CursorPage<ErrorLogResponse> listErrorLogs(
+    public CursorPage<AppErrorLog> listErrorLogs(
             @ParameterObject DateRangeQuery period,
             @RequestParam(required = false) String cursor,
             @RequestParam(required = false) Integer size) {
         var bounds = period.resolve(LocalDate.now(clock));
-        return adminQueryService.listErrorLogs(bounds.from(), bounds.to(), PageQuery.of(cursor, size)).map(ErrorLogResponse::from);
+        return adminQueryService.listErrorLogs(bounds.from(), bounds.to(), PageQuery.of(cursor, size));
     }
 
     // 오류 로그 소프트 삭제 — 조치 완료 처리

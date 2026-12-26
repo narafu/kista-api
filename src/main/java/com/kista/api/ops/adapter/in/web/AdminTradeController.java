@@ -1,6 +1,5 @@
 package com.kista.api.ops.adapter.in.web;
 
-import com.kista.api.ops.adapter.in.web.dto.AdminManualTradeCorrectionRequest;
 import com.kista.shared.platform.web.DateRangeQuery;
 import org.springdoc.core.annotations.ParameterObject;
 import java.time.Clock;
@@ -14,6 +13,7 @@ import com.kista.shared.platform.page.CursorPage;
 import com.kista.shared.platform.page.PageQuery;
 import com.kista.api.ops.domain.model.OrderResponse;
 import com.kista.api.ops.domain.model.StrategySummaryResponse;
+import com.kista.api.ops.domain.model.TradeCorrectionRequest;
 import com.kista.api.user.domain.model.UserSummary;
 import com.kista.api.ops.application.service.AdminQueryService;
 import com.kista.api.ops.application.service.AdminTradeCorrectionService;
@@ -76,9 +76,9 @@ public class AdminTradeController {
     @PostMapping("/trades/manual-fills")
     public AdminTradeCorrectionResponse correctManualFills(
             @AuthenticationPrincipal UUID adminId,
-            @RequestBody @Valid AdminManualTradeCorrectionRequest request) {
+            @RequestBody @Valid TradeCorrectionRequest request) {
         return AdminTradeCorrectionResponse.from(
-                adminTradeCorrection.correctManualFills(adminId, request.toCommand()));
+                adminTradeCorrection.correctManualFills(adminId, request));
     }
 
     // accountId → AccountSummaryResponse 전체 매핑 (N+1 방지용 일괄 조회)

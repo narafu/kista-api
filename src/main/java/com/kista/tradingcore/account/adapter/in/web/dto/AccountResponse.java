@@ -27,22 +27,8 @@ public record AccountResponse(
         @Schema(description = "증권사 API 키 만료 시각 (토스·메리츠는 +1년·사용자 입력, 그 외 null)")
         @Nullable Instant apiKeyExpiresAt,
         @Schema(description = "API 키 만료 판정 (KST 날짜 기준 — 남은 일수 0 이하 EXPIRED, 30일 이내 EXPIRING, 만료일 없음 NONE)")
-        ApiKeyExpiryResponse apiKeyExpiry
+        ApiKeyExpiry apiKeyExpiry
 ) {
-    // API 키 만료 판정 응답 — 서버 판정값(ApiKeyExpiry)을 그대로 싣는다
-    public record ApiKeyExpiryResponse(
-            @Schema(description = "만료 상태", example = "EXPIRING")
-            ApiKeyExpiry.Status status,
-            @Schema(description = "만료일 (KST, 만료일 없으면 null)", example = "2026-12-01")
-            @Nullable LocalDate expiresOn,
-            @Schema(description = "오늘(KST)부터 만료일까지 남은 일수 (0=오늘 만료, 음수=지남, 만료일 없으면 null)", example = "6")
-            @Nullable Integer daysLeft
-    ) {
-        static ApiKeyExpiryResponse from(ApiKeyExpiry e) {
-            return new ApiKeyExpiryResponse(e.status(), e.expiresOn(), e.daysLeft());
-        }
-    }
-
     // 목록 항목 — 화면이 가린 번호만 쓰므로 전체 계좌번호를 브라우저까지 내리지 않는다
     public static AccountResponse forList(Account a, LocalDate todayKst) {
         return of(a, null, todayKst);
@@ -64,7 +50,7 @@ public record AccountResponse(
                 a.broker(),
                 a.broker().getCurrency().name(),
                 a.apiKeyExpiresAt(),
-                ApiKeyExpiryResponse.from(ApiKeyExpiry.of(a.apiKeyExpiresAt(), todayKst))
+                ApiKeyExpiry.of(a.apiKeyExpiresAt(), todayKst)
         );
     }
 }

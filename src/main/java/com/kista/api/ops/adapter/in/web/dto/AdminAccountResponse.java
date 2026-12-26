@@ -38,10 +38,7 @@ public record AdminAccountResponse(
     public static AdminAccountResponse from(AccountSummaryResponse a, UserSummary user, List<StrategyResponse> strategies,
                                             AccountLedger ledger) {
         List<AdminStrategyResponse> withLedger = strategies.stream()
-                .map(s -> {
-                    AccountLedger.StrategyLedger sl = ledger.strategies().get(s.id());
-                    return AdminStrategyResponse.from(s, sl == null ? null : AdminStrategyLedgerResponse.from(sl));
-                })
+                .map(s -> AdminStrategyResponse.from(s, ledger.strategies().get(s.id())))
                 .toList();
         return of(a, user, withLedger, AdminAccountLedgerResponse.from(ledger));
     }
