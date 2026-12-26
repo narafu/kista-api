@@ -114,10 +114,23 @@ class StrategyLedgerBudgetTest {
         assertThat(fit.rejected()).isFalse();
     }
 
+    // VR 첫 매수(bootstrap)는 원장 예산 안으로 수량을 줄여 낸다 — 매도는 그대로 둔다
     @Test
-    void vrBootstrapOverLedgerRejected() {
+    void vrBootstrapOverLedgerTrimsQuantity() {
+        PlannedOrder sell = order(OrderDirection.SELL, OrderType.LIMIT, 1, "60.00", "VR_SELL_01");
         StrategyLedgerBudget.LedgerFit fit = budget.fit(StrategyType.VR,
-                List.of(buy(5, "50.00", "VR_BOOTSTRAP_01")), new BigDecimal("100"));
+                List.of(buy(10, "50.00", "VR_BUY_01"), sell), new BigDecimal("480"));
+        assertThat(fit.trimmed()).isTrue();
+        assertThat(fit.rejected()).isFalse();
+        assertThat(fit.requiredBuyUsd()).isEqualByComparingTo("500.00");
+        assertThat(fit.orders()).containsExactly(buy(9, "50.00", "VR_BUY_01"), sell);
+    }
+
+    // 1주도 못 사는 예산이면 BUY 전체를 거절한다
+    @Test
+    void vrBootstrapBelowOneShareRejected() {
+        StrategyLedgerBudget.LedgerFit fit = budget.fit(StrategyType.VR,
+                List.of(buy(5, "50.00", "VR_BOOTSTRAP_01")), new BigDecimal("40"));
         assertThat(fit.rejected()).isTrue();
         assertThat(fit.orders()).isEmpty();
     }

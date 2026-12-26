@@ -71,9 +71,9 @@ public class VrCycleOrderStrategy implements CycleOrderStrategy<VrInput> {
     // 예산 축소 — 싼 단(꼬리)부터 덜어낸다. buildBuyLadder가 pool 예산 초과 시 m 증가 방향으로 break하는 것과 같아
     // "예산이 budget이었다면 사다리가 냈을 결과"를 재현할 뿐 공식은 바뀌지 않는다. 캡 병합 단(1주 rung N개 묶음)은
     // rung 단위로 수량을 줄인다 — 단 통째 제외면 갭다운 시 결과가 비어 캡 없는 원본 사다리가 접수된다
+    // bootstrap(LOC 1건)도 같은 규칙으로 floor(예산 ÷ 주문가)주로 줄인다 — 원장 예산이 조금 모자라 첫 매수가 통째로 빠지지 않게(2026-12-26 결정, decisions.md)
     @Override
     public List<PlannedOrder> fitBuysToBudget(List<PlannedOrder> buyOrders, BigDecimal budget) {
-        if (isVrBootstrapShaped(buyOrders)) return buyOrders;
         List<PlannedOrder> fitted = new ArrayList<>();
         BigDecimal remaining = budget;
         for (PlannedOrder order : buyOrders) {
