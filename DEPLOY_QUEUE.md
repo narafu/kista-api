@@ -2,7 +2,7 @@
 
 **목적: 각 PC가 자기 PC에서 한 작업을 직접 배포하되, 서로 충돌하지 않게 한다.**
 
-- 마지막 갱신: 2026-12-26 (아이맥, #5 배포 완료)
+- 마지막 갱신: 2026-12-26 (맥북, 통합 검증 결과를 5절에 추가)
 - 운영(origin/main): 55b413342
 - 모든 PC가 함께 고치는 문서다. 자기 PC가 맡은 배포는 3절에 직접 추가하고 갱신한다.
 - 공개 저장소다. 계좌, 전략 ID, 보유 수량, 운영 조회 결과, 고치지 않은 결함의 자세한 내용은 적지 않는다.
@@ -240,6 +240,11 @@ ui 일정: kista-ui 저장소에서 같은 명령을 실행한다.
 - **#15-9와 #15-10:** workflow-batch.md에서 충돌하면 두 문장(리포트 발송 조건, DCA 재실행 예외)을 모두 남긴다. deploy/0106-guards 슬롯에서 확인한다.
 - **#15-10과 #20 이후:** scheduler-time-table.md와 workflow-batch.md가 겹친다. #27 이후에는 workflow-orders.md, OrderPort, ManualTradeCorrectionService가, #28 이후에는 trading-formulas.md도 겹친다. OrderPort에 새로 생긴 failUnsubmittedBefore와 이를 부르는 UnsubmittedOrderCleanupScheduler는 #27에서 Store 이름에 맞춘다.
 - **#27-2와 #8, #13, #15, #21, #26, #27:** BacktestEngine, TradingCycleResponse, VrSummary, VrCycleRolloverService, trading-formulas.md, flows.yml, spec-snapshot.json. #27-2 슬롯에서 푼다. #28 이후 브랜치와도 같은 파일이 겹친다.
+- **모든 슬롯(문서 예산):** main에 push하기 전에 `bash .github/scripts/check-doc-budget.sh`를 돌린다. 넘으면 server-deploy.yml의 bats가 실패해 배포가 막힌다. 12-26에 예정 브랜치를 차례로 합쳐 보니 #7-1(platform.md), #9(api/notify.md, trading.md), #12(stats.md), #13(broker.md), #15-7(항상 읽는 문서 합계)부터 넘었고, 뒤에 ops.md와 user.md도 넘었다. 슬롯에서 줄인다.
+- **#27과 앞선 배포(12-26 통합 검증):** StrategyCycleStore.markRolloverHold, StrategyStore.lockIfActive, OrderStore.failUnsubmittedBefore가 옛 클래스와 함께 지워지지 않게 새 Store로 옮긴다. 충돌로 드러나지 않는 옛 포트 이름도 Store로 바꾼다.
+- **#29와 #19(12-26 통합 검증):** StrategyCreationPolicyPort는 지우지 않는다. #19 뒤에는 모듈 방향을 뒤집는 포트다.
+- **#32와 앞선 배포(12-26 통합 검증):** 접수 마감, 증권사 거절, 기준 매매표 없음 사용자 알림은 TradingProblemEvent(userId, "주문 건너뜀", 문장)로 옮긴다. TradingErrorEvent에서 userId만 빼지 않는다. TradingBatchGuard의 notifyUser(ctx, 문장)는 notifySkipped로 바꾼다.
+- **#35와 #27-1, #27-4(12-26 통합 검증):** #27-1이 고친 가입 알림 문구는 UserStatusNotifier로, #27-4가 고친 API 키 만료 문구(daysLeft<0)와 테스트는 ApiKeyExpiryNotifier로 옮긴다. ops package-info에서 `notify :: api`를 지우고, KNOWN_CALLERS와 deploy/grafana/alerts.md에서 TradingNotifyAdapter를 뺀다.
 
 ## 6. 새 작업을 시작할 때
 
