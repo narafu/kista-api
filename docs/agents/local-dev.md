@@ -6,6 +6,7 @@
 ```bash
 docker exec <postgres 컨테이너> psql -U kista -d kistadb -c "CREATE DATABASE kistadb_it OWNER kista;"
 ```
+- `test`·`integration` 모두 `-Dkista.test-db-name=<DB>`로 DB를 바꾼다. 아직 배포하지 않은 마이그레이션이 있는 브랜치는 공용 DB 대신 따로 만든 DB로 돌린다(공용 DB에 적용되면 그 파일이 없는 다른 브랜치의 테스트가 깨질 수 있다). 두 태스크는 명령과 DB를 나눠 돌린다 — 한 DB를 같이 쓰면 IT가 커밋한 행이 `test`의 건수 단언을 깨뜨릴 수 있다.
 
 ### 로컬 dev 토큰 발급 (DevAuthController, local 프로파일 전용)
 ```bash
