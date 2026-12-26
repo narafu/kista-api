@@ -54,22 +54,32 @@ Caddy 라우팅 스니펫(`deploy/server/caddy/kista-api.caddy`)은 이 디렉�
 
 ## 배포 시간 제한
 
-없다 — kista-worker는 재기동 시 진행 중이던 매매 배치를 재개한다(`docs/agents/workflow-batch.md` "재기동 종료·재개"). 전제: kista-worker는 단일 인스턴스·stop-first 교체·`stop_grace_period` ≥ 200s(`.github/tests/compose-invariants.bats`가 잠금). infra compose(postgres·redis) 변경만 kista-infra가 KST 시각 창으로 막는다.
+- **매매 시간**: 제한이 없다 — kista-worker는 재기동 시 진행 중이던 매매 배치를 재개한다(`docs/agents/workflow-batch.md` "재기동 종료·재개"). 전제: kista-worker는 단일 인스턴스·stop-first 교체·`stop_grace_period` ≥ 200s(`.github/tests/compose-invariants.bats`가 잠금).
+- **배포 금지 창**: 매일 07:25~07:40 KST에는 kista-infra가 서버 적용 직전에 막는다(매매 하트비트를 놓치지 않으려고). 원본은 kista-infra `deploy/app-policy`의 `deploy_window`다. 막힌 배포는 창이 끝난 뒤 그 `Reconcile App` run을 다시 실행한다.
+- infra compose(postgres·redis) 변경은 kista-infra가 따로 매매 시각 창으로 막는다.
 
 ## 롤백 Runbook
 
 **자동 롤백**: reconcile 실패 시 그 요청에서 바꾼 role 전부를 직전 release로 되돌린다(exit 1, kista-infra run 실패 + 텔레그램 알림). 롤백한 컨테이너도 헬스 게이트를 거친다 — exit 1은 롤백 뒤 헬스까지 통과했다는 뜻이다. 롤백 불가·롤백 실패·롤백 후 헬스 게이트 실패는 exit 2 — 아래 수동 절차.
 
-**수동 롤백**: 서버에서 `nohup bash /opt/kista-infra/bin/reconcile.sh kista-api <release id>`를 실행한 뒤 kista-infra `state/kista-api.yml`을 실제 적용 SHA로 수동 커밋한다(GHCR이 public이라 정리된 이미지도 다시 pull). 배경은 `kista-infra/README.md` "수동 복구 (reconcile exit 2)". 특정 옛 SHA로 되돌리려면 state를 그 SHA로 수정·커밋한 뒤 kista-infra `Reconcile App`을 workflow_dispatch(app=kista-api, config/roles에 그 SHA)로 실행 — 신선도 병합은 state보다 옛 요청을 무시하므로 state 수정이 먼저다.
+**수동 롤백**: 절차 원본은 kista-infra `docs/runbooks/operations.md`다. 상황에 맞는 절을 따른다.
 
-**Flyway 관련 롤백 주의**: 신규 마이그레이션이 포함된 배포는 `validate-on-migrate: true` 때문에 이전 이미지로 롤백 시 기동 실패할 수 있음. 이 경우 DB 마이그레이션 수동 롤백 후 이미지 롤백 필요. Breaking migration 배포는 별도 주의 필요. 스키마 재편 이행은 2026-09 완료, 절차는 git 태그 `archive/docs-2026-11` 참고. Flyway 이력 테이블은 서비스별로 `flyway_schema_history_api`(root)·`flyway_schema_history_trading`(trading)이다.
+- 자동 롤백이 exit 2로 끝났을 때 → "수동 복구 (reconcile exit 2)". 서버에서 직전 release를 다시 적용한다.
+- 정상으로 뜬 배포를 옛 SHA로 되돌릴 때 → "옛 버전으로 되돌리기". kista-infra Actions에서 `Reconcile App`을 새로 실행하고 `app=kista-api`, `force=true`, `config`와 두 role에 목표 SHA(40자)를 적는다. `state/kista-api.yml`은 고치지 않는다(성공하면 워크플로가 커밋한다). `force=true`가 없으면 옛 SHA는 무시되고 "변경 없음" 성공으로 끝난다. 이 레포의 옛 배포 run을 Re-run해도 되돌아가지 않는다.
+- `force=true`는 배포 전 검사(금지 창·마이그레이션·EPR)를 모두 건너뛰므로, 같은 절의 확인 항목을 먼저 본다.
+
+**Flyway 관련 롤백 주의**: 롤백은 이미지만 되돌리고 DB는 그대로 둔다. DB에 더 새로운 마이그레이션이 있다는 이유로 옛 이미지의 기동이 실패하지는 않는다(Flyway가 `*:future`를 무시한다). 이력 테이블은 `flyway_schema_history_api`(root)·`flyway_schema_history_trading`(trading)이다.
+
+- 뜨지 못하는 경우: 옛 이미지가 쓰는 열·테이블을 지웠거나 타입을 바꿨을 때다(`ddl-auto: validate`). 이때는 옛 이미지로 되돌리지 말고 고친 새 버전을 배포한다. 적용된 마이그레이션 파일과 이력은 고치지 않는다.
+- 뜨지만 값이 어긋나는 경우: 새 열로 옮긴 값을 옛 이미지는 옛 열에만 쓴다. 이미 적용된 백필은 다시 돌지 않는다.
+- 되돌린 뒤 다음 배포: 그사이 적용된 마이그레이션이 있으면 자동 롤백 뒤에도 배포 전 검사가 막는다. 필요한 백필을 새 마이그레이션으로 넣어 push하면 이미지는 만들어지고 서버 적용만 막힌다. 미완료 EPR을 확인한 뒤 그 커밋 SHA로 `Reconcile App`을 `force=true`로 직접 실행한다.
 
 **이미지 디스크 정리 참고**: 적용 성공 시 이 레포 이미지(`ghcr.io/narafu/kista-api`) 중 컨테이너가 쓰지 않는 태그를 `docker rmi`로 지우고 dangling 레이어를 `prune -f`로 정리한다(`prune -a`는 다른 레포가 막 pull한 이미지까지 지울 수 있어 쓰지 않는다).
 
 ## Flyway 배포 주의사항
 
 - **Additive migration** (컬럼 추가, 테이블 추가): 정상 무중단 배포
-- **Breaking migration**: 구 컨테이너가 이미 종료된 후 실행되므로 충돌 없으나, 실패 시 이전 이미지 롤백 불가. 별도 다운타임 계획 필요.
+- **Breaking migration**(열·테이블 삭제, 타입 변경): 옛 이미지가 참조를 끊은 배포가 먼저 나간 뒤에 낸다(expand/contract → `docs/agents/flyway.md`). 적용된 뒤에는 그 열을 쓰던 이미지로 롤백할 수 없다.
 
 ## 모니터링
 
