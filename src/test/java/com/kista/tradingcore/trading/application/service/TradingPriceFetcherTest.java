@@ -4,6 +4,7 @@ import com.kista.shared.kernel.StrategyTicker;
 import com.kista.tradingcore.broker.adapter.out.marketdata.MarketDataClient;
 import com.kista.tradingcore.broker.application.port.output.BrokerPricePort;
 import com.kista.tradingcore.broker.domain.model.BrokerCandle;
+import com.kista.tradingcore.broker.domain.model.MarketDataApiException;
 import com.kista.tradingcore.broker.domain.model.PriceSnapshot;
 import com.kista.tradingcore.calendar.application.port.output.MarketCalendarPort;
 import com.kista.tradingcore.privacy.application.port.output.PrivacyTradePort;
@@ -102,6 +103,34 @@ class TradingPriceFetcherTest {
     }
 
     @Test
+    @DisplayName("일시 장애로 빠진 종목은 한 번 더 조회해 살리고 알림을 보내지 않는다")
+    void 일시_장애로_빠진_종목은_한_번_더_조회해_살린다() throws Exception {
+        when(pricePort.currentPrices(eq(accountA.brokerRef()), any()))
+                .thenThrow(new IllegalStateException("read timed out"))
+                .thenReturn(Map.of(StrategyTicker.SOXL, P_A));
+        when(marketData.closesBefore(anyCollection(), eq(US_SESSION))).thenReturn(Map.of(StrategyTicker.SOXL, PREV));
+
+        var priceCtx = priceFetcher.loadPriceContext(List.of(ctx(accountA, StrategyTicker.SOXL)), KST_TRADE_DATE);
+
+        assertThat(priceCtx.startPriceSnapshots())
+                .containsEntry(new PriceKey(accountA.id(), StrategyTicker.SOXL), new PriceSnapshot(P_A, PREV));
+        verify(pricePort, times(2)).currentPrices(eq(accountA.brokerRef()), eq(List.of(StrategyTicker.SOXL)));
+        verify(eventPublisher, never()).publishEvent(any());
+    }
+
+    @Test
+    @DisplayName("재조회 뒤에도 모든 계좌가 실패하면 알림에 그렇게 적는다")
+    void 재조회_뒤에도_모든_계좌가_실패하면_알림에_적는다() throws Exception {
+        when(pricePort.currentPrices(any(), any())).thenThrow(new IllegalStateException("boom"));
+        when(marketData.closesBefore(anyCollection(), eq(US_SESSION))).thenReturn(Map.of(StrategyTicker.SOXL, PREV));
+
+        priceFetcher.loadPriceContext(List.of(ctx(accountA, StrategyTicker.SOXL), ctx(accountB, StrategyTicker.SOXL)), KST_TRADE_DATE);
+
+        verify(pricePort, times(4)).currentPrices(any(), any()); // 계좌마다 1회 + 재조회 1회
+        assertThat(singleAlertMessage()).contains("계좌 2개").contains("모든 계좌 실패");
+    }
+
+    @Test
     @DisplayName("계좌마다 자기 전략 종목만 조회한다")
     void 계좌마다_자기_전략_종목만_조회한다() throws Exception {
         when(pricePort.currentPrices(accountA.brokerRef(), List.of(StrategyTicker.SOXL))).thenReturn(Map.of(StrategyTicker.SOXL, P_A));
@@ -186,8 +215,9 @@ class TradingPriceFetcherTest {
 
         assertThat(prices).containsOnlyKeys(new PriceKey(accountA.id(), StrategyTicker.SOXL))
                 .containsEntry(new PriceKey(accountA.id(), StrategyTicker.SOXL), P_A);
-        verify(pricePort, times(2)).currentPrices(any(), any());
-        assertThat(singleAlertMessage()).contains("현재가 조회 실패: 계좌 1개 [SOXL]");
+        verify(pricePort, times(3)).currentPrices(any(), any()); // A 1회 + B 1회 + 빠진 B 재조회 1회
+        // 시작 조회와 다른 문구 — 같은 장애가 같은 문장으로 두 번 오지 않는다
+        assertThat(singleAlertMessage()).contains("접수 직전 현재가 재조회 실패(배치 시작가로 접수): 계좌 1개 [SOXL]");
     }
 
     @Test
@@ -197,11 +227,43 @@ class TradingPriceFetcherTest {
                 new BrokerCandle(US_SESSION, P_A, P_A, P_A, new BigDecimal("30.50"), 100)));
 
         Map<StrategyTicker, BigDecimal> closes = priceFetcher.fetchClosingPrices(
-                List.of(StrategyTicker.SOXL, StrategyTicker.TQQQ), KST_TRADE_DATE);
+                List.of(StrategyTicker.SOXL, StrategyTicker.TQQQ), KST_TRADE_DATE).closes();
 
         assertThat(closes).containsOnlyKeys(StrategyTicker.SOXL).containsEntry(StrategyTicker.SOXL, new BigDecimal("30.50"));
         verify(eventPublisher, never()).publishEvent(any());
         verify(pricePort, never()).currentPrices(any(), any());
+    }
+
+    @Test
+    @DisplayName("확정종가 조회가 실패하면 빈 결과와 원인을 돌려준다 — 알림은 호출부 몫")
+    void 확정종가_조회가_실패하면_빈_결과와_원인을_돌려준다() {
+        when(marketData.confirmedBars(anyCollection(), eq(US_SESSION)))
+                .thenThrow(new MarketDataApiException("시세 조회에 실패했습니다.", new IllegalStateException("403 Forbidden")));
+
+        TradingPriceFetcher.ClosingPrices result = priceFetcher.fetchClosingPrices(List.of(StrategyTicker.SOXL), KST_TRADE_DATE);
+
+        assertThat(result.closes()).isEmpty();
+        assertThat(result.failure()).isEqualTo("시세 조회에 실패했습니다. (403 Forbidden)");
+        verify(eventPublisher, never()).publishEvent(any());
+    }
+
+    @Test
+    @DisplayName("전일종가는 달력의 직전 세션 봉만 쓴다 — 그 봉이 없으면 더 오래된 봉 대신 현재가로 대체하고 알린다")
+    void 전일종가는_달력의_직전_세션_봉만_쓴다() throws Exception {
+        LocalDate prevSession = LocalDate.of(2026, 11, 20); // 11-23(월)의 직전 세션은 11-20(금)
+        when(calendar.isUsSessionOpen(any())).thenAnswer(inv -> inv.<LocalDate>getArgument(0).equals(prevSession));
+        when(pricePort.currentPrices(eq(accountA.brokerRef()), any()))
+                .thenReturn(Map.of(StrategyTicker.SOXL, P_A, StrategyTicker.TQQQ, P_B));
+        when(marketData.closesOn(anyCollection(), eq(prevSession))).thenReturn(Map.of(StrategyTicker.SOXL, PREV));
+
+        var priceCtx = priceFetcher.loadPriceContext(
+                List.of(ctx(accountA, StrategyTicker.SOXL), ctx(accountA, StrategyTicker.TQQQ)), KST_TRADE_DATE);
+
+        assertThat(priceCtx.startPriceSnapshots())
+                .containsEntry(new PriceKey(accountA.id(), StrategyTicker.SOXL), new PriceSnapshot(P_A, PREV))
+                .containsEntry(new PriceKey(accountA.id(), StrategyTicker.TQQQ), new PriceSnapshot(P_B, P_B));
+        assertThat(singleAlertMessage()).contains("TQQQ").contains("전일종가 조회 실패(현재가로 대체)");
+        verify(marketData, never()).closesBefore(anyCollection(), any());
     }
 
     @Test

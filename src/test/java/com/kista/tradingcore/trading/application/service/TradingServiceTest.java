@@ -15,6 +15,7 @@ import com.kista.tradingcore.trading.application.event.CycleCompletedEvent;
 import com.kista.tradingcore.trading.application.event.InsufficientBalanceEvent;
 import com.kista.tradingcore.trading.application.event.MarketClosedEvent;
 import com.kista.tradingcore.trading.application.event.TradingErrorEvent;
+import com.kista.tradingcore.broker.domain.model.MarketDataApiException;
 import com.kista.tradingcore.broker.domain.model.BrokerAccountRef;
 import com.kista.tradingcore.trading.domain.model.TradingAccount;
 import com.kista.tradingcore.broker.domain.model.SellableQuantity;
@@ -2287,16 +2288,96 @@ class TradingServiceTest {
     @Test
     void executeBatch_getPricesFails_cycleFailsAndNotifiesAdmin() throws InterruptedException {
         when(tossPricePort.currentPrices(eq(ACCOUNT_REF), anyCollection())).thenThrow(new RuntimeException("API 오류"));
-        // 계좌 현재가 실패 → 대체 없이 snapshot 제외 → price=null + prevClosePrice=null → holdings=0 → IllegalStateException
+        // 계좌 현재가 실패 → 대체 없이 snapshot 제외 → 가격이 필요한 전략(INFINITE)은 계획 전에 제외
         when(marketCalendarPort.isMarketOpen(any())).thenReturn(true);
-        when(cycleHistoryPort.findLatestOneByStrategyId(STRATEGY.id())).thenReturn(Optional.of(FRESH_HISTORY));
 
         service.placeClose(List.of(new BatchContext(STRATEGY, STRATEGY_CYCLE, ACCOUNT, USER)), TODAY);
 
         verify(marketData, never()).latestPrices(any()); // 다른 출처로 대체하지 않는다
-        // 시세 조회 실패 알림 1건 + 사이클 실패 알림 1건
-        verify(eventPublisher, times(2)).publishEvent(argThat((Object ev) -> ev instanceof TradingErrorEvent tee
-                && tee.userId() == null)); // 현재가·전일종가 null → 실패
+        // 관리자에겐 시세 조회 실패 1건만(전략별 실패 알림 없음), 사용자에겐 계좌·종목만 담은 1건
+        verify(eventPublisher, times(1)).publishEvent(argThat((Object ev) -> ev instanceof TradingErrorEvent tee
+                && tee.userId() == null));
+        verify(eventPublisher).publishEvent(argThat((Object ev) -> ev instanceof TradingErrorEvent tee
+                && USER.userId().equals(tee.userId()) && tee.message().contains("현재가를 받지 못해")));
+        verify(cycleHistoryPort, never()).findLatestOneByStrategyId(any()); // 잔고 조회 전에 빠진다
+        verify(orderPort, never()).saveAll(anyList());
+        verify(batchRunPort).recordPhase(TradingBatchJob.CLOSE, TODAY, TradingBatchPhase.DONE); // 리포트할 주문·롤오버가 없다
+    }
+
+    // 보유 중 INFINITE가 현재가 없이 BUY를 캡 없이 저장·접수하던 회귀 — 전략이 계획 전에 빠져야 한다
+    @Test
+    void executeBatch_priceFetchFails_holdingInfinite_skipsWithoutPlacingUncappedBuys() throws InterruptedException {
+        Order template = anOrder().id(null).accountId(null).strategyCycleId(null)
+                .tradeDate(LocalDate.now(FIXED)).quantity(BigDecimal.ONE).price(new BigDecimal("30.00"))
+                .build().withLeg("TEST_NORMAL_BUY");
+        lenient().when(infiniteStrategy.buildOrders(any(InfinitePosition.class), any(LocalDate.class))).thenReturn(List.of(template.toPlanned()));
+        lenient().when(cycleHistoryPort.findLatestOneByStrategyId(STRATEGY.id())).thenReturn(Optional.of(NORMAL_HISTORY));
+        when(tossPricePort.currentPrices(eq(ACCOUNT_REF), anyCollection())).thenThrow(new RuntimeException("API 오류"));
+        lenient().when(marketData.closesBefore(anyCollection(), any(LocalDate.class))).thenReturn(Map.of(StrategyTicker.SOXL, PRICE));
+        when(marketCalendarPort.isMarketOpen(any())).thenReturn(true);
+
+        service.placeClose(List.of(new BatchContext(STRATEGY, STRATEGY_CYCLE, ACCOUNT, USER)), TODAY);
+
+        verify(infiniteStrategy, never()).buildOrders(any(), any());
+        verify(orderPort, never()).saveAll(anyList());
+        verify(brokerOrderPort, never()).place(any(), any());
+    }
+
+    // 지난 거래일 리포트가 끝나지 않아(PLACED) 그날 체결이 원장에 없는 전략은 계획하지 않는다 — 낡은 원장으로 주문하지 않게
+    @Test
+    void executeBatch_unreportedPastDay_excludesStrategyAndAlerts() throws InterruptedException {
+        LocalDate yesterday = TODAY.minusDays(1);
+        lenient().when(batchRunPort.findPhase(any(), any())).thenReturn(Optional.empty());
+        when(batchRunPort.findPhase(TradingBatchJob.CLOSE, yesterday)).thenReturn(Optional.of(TradingBatchPhase.PLACED));
+        Order yesterdayOrder = anOrder().accountId(ACCOUNT.id()).strategyCycleId(STRATEGY_CYCLE.id())
+                .tradeDate(yesterday).externalOrderId("ORD-Y").status(OrderStatus.PLACED).build().withLeg("TEST_NORMAL_BUY");
+        when(orderPort.findByStrategyId(STRATEGY.id(), yesterday, yesterday)).thenReturn(List.of(yesterdayOrder));
+        stubStartSnapshots(ACCOUNT_REF, Map.of(StrategyTicker.SOXL, new PriceSnapshot(PRICE, PRICE)));
+        when(marketCalendarPort.isMarketOpen(any())).thenReturn(true);
+
+        service.placeClose(List.of(new BatchContext(STRATEGY, STRATEGY_CYCLE, ACCOUNT, USER)), TODAY);
+
+        verify(cycleHistoryPort, never()).findLatestOneByStrategyId(any()); // 계획(잔고 조회) 전에 빠진다
+        verify(orderPort, never()).saveAll(anyList());
+        verify(brokerOrderPort, never()).place(any(), any());
+        verify(eventPublisher).publishEvent(argThat((Object ev) -> ev instanceof TradingErrorEvent tee
+                && tee.userId() == null && tee.message().startsWith("[리포트 미반영 전략 제외]")));
+        verify(eventPublisher).publishEvent(argThat((Object ev) -> ev instanceof TradingErrorEvent tee
+                && USER.userId().equals(tee.userId()) && tee.message().contains("장부에 반영되지 않아")));
+    }
+
+    // 그날 리포트 마커가 있으면(다른 종목만 보류) 그 전략은 평소대로 계획한다
+    @Test
+    void executeBatch_unreportedPastDay_reportedStrategyStillPlans() throws InterruptedException {
+        LocalDate yesterday = TODAY.minusDays(1);
+        lenient().when(batchRunPort.findPhase(any(), any())).thenReturn(Optional.empty());
+        when(batchRunPort.findPhase(TradingBatchJob.CLOSE, yesterday)).thenReturn(Optional.of(TradingBatchPhase.PLACED));
+        when(batchRunPort.isReported(yesterday, STRATEGY.id())).thenReturn(true);
+        stubStartSnapshots(ACCOUNT_REF, Map.of(StrategyTicker.SOXL, new PriceSnapshot(PRICE, PRICE)));
+        when(marketCalendarPort.isMarketOpen(any())).thenReturn(true);
+        when(cycleHistoryPort.findLatestOneByStrategyId(STRATEGY.id())).thenReturn(Optional.of(NORMAL_HISTORY));
+
+        service.placeClose(List.of(new BatchContext(STRATEGY, STRATEGY_CYCLE, ACCOUNT, USER)), TODAY);
+
+        verify(cycleHistoryPort).findLatestOneByStrategyId(STRATEGY.id());
+        verify(eventPublisher, never()).publishEvent(argThat((Object ev) -> ev instanceof TradingErrorEvent tee
+                && tee.message().startsWith("[리포트 미반영 전략 제외]")));
+    }
+
+    // 계획에서 빠진 전략에 개장 선접수 주문이 있으면 접수 단계는 PLACED로 끝나 마감 리포트가 그 체결을 이어받는다
+    @Test
+    void executeBatch_priceFetchFails_existingPlacedOrder_leavesPlacedForReport() throws InterruptedException {
+        when(tossPricePort.currentPrices(eq(ACCOUNT_REF), anyCollection())).thenThrow(new RuntimeException("API 오류"));
+        when(marketCalendarPort.isMarketOpen(any())).thenReturn(true);
+        Order openSell = anOrder().accountId(ACCOUNT.id()).strategyCycleId(STRATEGY_CYCLE.id())
+                .tradeDate(TODAY).externalOrderId("ORD-OPEN").status(OrderStatus.PLACED).build().withLeg("TEST_OPEN_SELL");
+        when(orderPort.findByStrategyId(STRATEGY.id(), TODAY, TODAY)).thenReturn(List.of(openSell));
+
+        service.placeClose(List.of(new BatchContext(STRATEGY, STRATEGY_CYCLE, ACCOUNT, USER)), TODAY);
+
+        verify(brokerOrderPort, never()).place(any(), any());
+        verify(batchRunPort).recordPhase(TradingBatchJob.CLOSE, TODAY, TradingBatchPhase.PLACED);
+        verify(batchRunPort, never()).recordPhase(TradingBatchJob.CLOSE, TODAY, TradingBatchPhase.DONE);
     }
 
     // ── 사이클 재시작 정책 재등록 테스트 ─────────────────────────────────
@@ -2902,6 +2983,21 @@ class TradingServiceTest {
         verify(batchRunPort, never()).markReported(today, STRATEGY.id());
         verify(cycleHistoryPort, never()).save(argThat(p -> p.strategyCycleId().equals(STRATEGY_CYCLE.id())));
         verify(batchRunPort).recordPhase(TradingBatchJob.CLOSE, today, TradingBatchPhase.DONE);
+    }
+
+    // 조회 자체가 실패하면(인증 실패·장애) "종가 없음"이 아니라 원인을 알림에 적는다 — 기다려도 풀리지 않는 실패를 가린다
+    @Test
+    void 확정_종가_조회가_실패하면_보류_알림에_원인을_적는다() throws InterruptedException {
+        List<BatchContext> contexts = stubResumeWithTqqqPending();
+        when(marketData.confirmedBars(anyCollection(), any(LocalDate.class)))
+                .thenThrow(new MarketDataApiException("시세 조회에 실패했습니다.", new IllegalStateException("403 Forbidden")));
+
+        Set<StrategyTicker> deferred = service.reportClose(contexts, TODAY, false, true);
+
+        assertThat(deferred).containsExactly(StrategyTicker.TQQQ);
+        verify(batchRunPort, never()).recordPhase(any(), any(), eq(TradingBatchPhase.DONE));
+        verify(eventPublisher).publishEvent(new TradingErrorEvent(null,
+                "[마감 리포트 보류] [TQQQ] 확정 종가 조회 실패: 시세 조회에 실패했습니다. (403 Forbidden) — 매시 정각 5분에 리포트를 다시 시도합니다"));
     }
 
     @Test
