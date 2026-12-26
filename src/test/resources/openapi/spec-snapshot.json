@@ -5738,23 +5738,23 @@
             "type" : "number"
           },
           "rsi14" : {
-            "description" : "RSI(14, Wilder) — 해당 캔들 포함 최근 250개 종가 창 기준 (부족 시 null). 이 응답의 RAW 종가로 DCA 판정과 같은 코드(DcaIndicators)로 계산 — 분할·배당 조정 종가를 쓰는 DCA 판정값과 다를 수 있음",
+            "description" : "RSI(14, Wilder) — 해당 캔들 포함 최근 250개 종가 창 기준 (부족 시 null). 이 응답의 종가로 DCA 판정과 같은 코드(DcaIndicators)로 계산 — 분할·배당 조정 종가를 쓰는 DCA 판정값과 다를 수 있음",
             "type" : [ "number", "null" ]
           },
           "sma120" : {
-            "description" : "단순이동평균 120일 (부족 시 null). 이 응답의 RAW 종가로 DCA 판정과 같은 코드(DcaIndicators)로 계산 — 분할·배당 조정 종가를 쓰는 DCA 판정값과 다를 수 있음",
+            "description" : "단순이동평균 120일 (부족 시 null). 이 응답의 종가로 DCA 판정과 같은 코드(DcaIndicators)로 계산 — 분할·배당 조정 종가를 쓰는 DCA 판정값과 다를 수 있음",
             "type" : [ "number", "null" ]
           },
           "sma20" : {
-            "description" : "단순이동평균 20일 (해당 캔들까지 종가 평균, 부족 시 null, 소수 둘째 자리). 이 응답의 RAW 종가로 DCA 판정과 같은 코드(DcaIndicators)로 계산 — 분할·배당 조정 종가를 쓰는 DCA 판정값과 다를 수 있음",
+            "description" : "단순이동평균 20일 (해당 캔들까지 종가 평균, 부족 시 null, 소수 둘째 자리). 이 응답의 종가로 DCA 판정과 같은 코드(DcaIndicators)로 계산 — 분할·배당 조정 종가를 쓰는 DCA 판정값과 다를 수 있음",
             "type" : [ "number", "null" ]
           },
           "sma200" : {
-            "description" : "단순이동평균 200일 (부족 시 null). 이 응답의 RAW 종가로 DCA 판정과 같은 코드(DcaIndicators)로 계산 — 분할·배당 조정 종가를 쓰는 DCA 판정값과 다를 수 있음",
+            "description" : "단순이동평균 200일 (부족 시 null). 이 응답의 종가로 DCA 판정과 같은 코드(DcaIndicators)로 계산 — 분할·배당 조정 종가를 쓰는 DCA 판정값과 다를 수 있음",
             "type" : [ "number", "null" ]
           },
           "sma50" : {
-            "description" : "단순이동평균 50일 (부족 시 null). 이 응답의 RAW 종가로 DCA 판정과 같은 코드(DcaIndicators)로 계산 — 분할·배당 조정 종가를 쓰는 DCA 판정값과 다를 수 있음",
+            "description" : "단순이동평균 50일 (부족 시 null). 이 응답의 종가로 DCA 판정과 같은 코드(DcaIndicators)로 계산 — 분할·배당 조정 종가를 쓰는 DCA 판정값과 다를 수 있음",
             "type" : [ "number", "null" ]
           },
           "volume" : {
@@ -11764,7 +11764,7 @@
     },
     "/api/market/candles" : {
       "get" : {
-        "description" : "[전량형: count ≤ 600 또는 기간 ≤ 5년] from·to를 함께 주면 기간(양끝 포함, 최대 5년) 조회이고 시작일은 최근 5년 이내여야 합니다. 없으면 최신 count개(최대 600). 전략 종목과 대시보드 차트 종목만 조회할 수 있고 그 밖의 종목은 400입니다.",
+        "description" : "[전량형: count ≤ 600 또는 기간 ≤ 5년] from·to를 함께 주면 기간(양끝 포함, 최대 5년) 조회이고 시작일은 최근 5년 이내여야 합니다. 없으면 최신 count개(최대 600). 기간 조회는 원주가, 최신 count개 조회는 주식분할 조정가입니다. 전략 종목과 대시보드 차트 종목만 조회할 수 있고 그 밖의 종목은 400입니다.",
         "operationId" : "getCandles",
         "parameters" : [ {
           "description" : "종목코드",

@@ -33,6 +33,7 @@ import java.time.LocalDate;
 import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.concurrent.Callable;
 import java.util.concurrent.ExecutorService;
@@ -47,7 +48,7 @@ import static org.mockito.Mockito.mock;
 import static org.springframework.test.web.client.response.MockRestResponseCreators.withStatus;
 import static org.springframework.test.web.client.response.MockRestResponseCreators.withSuccess;
 
-// 공개 캔들 조회가 Alpaca를 종목당 한 번만 부르는지 실제 MarketDataClient와 가짜 Alpaca 서버로 확인한다
+// 공개 캔들 조회가 Alpaca를 종목·조정 방식마다 한 번만 부르는지 실제 MarketDataClient와 가짜 Alpaca 서버로 확인한다
 // HTTP 타입을 쓰므로 application.service가 아니라 모듈 루트에 둔다(HexagonalArchitectureTest)
 class MarketCandleWindowTest {
 
@@ -85,17 +86,17 @@ class MarketCandleWindowTest {
     }
 
     @Test
-    void 기간_50개와_개수_30개를_바꿔_불러도_Alpaca는_종목당_한_번이다() {
+    void 기간_50개와_개수_30개를_바꿔_불러도_Alpaca는_종목과_조정_방식마다_한_번이다() {
         for (int i = 0; i < 50; i++) {
             service.getDailyCandles("SOXL", TODAY.minusYears(5).plusDays(i), TODAY.minusDays(i));
         }
         for (int count = 1; count <= 600; count += 20) {
             service.getDailyCandles("SOXL", count);
         }
-        assertThat(alpacaCalls).hasValue(1);
+        assertThat(alpacaCalls).hasValue(2); // 기간=원시가, 개수=분할 조정가
 
         service.getDailyCandles("QQQ", 600);
-        assertThat(alpacaCalls).hasValue(2);
+        assertThat(alpacaCalls).hasValue(3);
     }
 
     @Test
@@ -118,9 +119,9 @@ class MarketCandleWindowTest {
         for (int count : new int[]{1, 2, 200, 599, 600}) {
             assertThat(service.getDailyCandles("SOXL", count))
                     .hasSize(count)
-                    .isEqualTo(client.dailyCandles("SOXL", DailyCandleQuery.latest(count, Adjustment.RAW)));
+                    .isEqualTo(client.dailyCandles("SOXL", DailyCandleQuery.latest(count, Adjustment.SPLIT)));
         }
-        // 5년 경계, 주말로 시작·끝나는 기간, 하루, 오늘(진행 중인 봉), 미래 종료일
+        // 기간 조회는 원시가 — 5년 경계, 주말로 시작·끝나는 기간, 하루, 오늘(진행 중인 봉), 미래 종료일
         List<LocalDate[]> ranges = List.of(
                 new LocalDate[]{TODAY.minusYears(5), TODAY},
                 new LocalDate[]{LocalDate.of(2025, 1, 4), LocalDate.of(2025, 2, 2)},
@@ -205,7 +206,7 @@ class MarketCandleWindowTest {
         assertThat(alpacaCalls).hasValue(2);
     }
 
-    // start·end·sort·limit을 지키는 가짜 Alpaca — 평일마다 봉이 하나 있다
+    // start·end·sort·limit을 지키는 가짜 Alpaca — 평일마다 봉이 하나 있고, 거래량으로 조정 방식을 구분한다(raw 10, split 30, all 50)
     private ClientHttpResponse respond(ClientHttpRequest request) throws IOException {
         alpacaCalls.incrementAndGet();
         if (mode == Mode.RATE_LIMITED) {
@@ -223,7 +224,8 @@ class MarketCandleWindowTest {
         String bars = mode == Mode.EMPTY ? "" : days.stream()
                 .limit(Long.parseLong(Objects.requireNonNull(params.getFirst("limit"))))
                 .map(day -> """
-                        {"t":"%s","o":1,"h":2,"l":1,"c":%d,"v":10}""".formatted(day.atStartOfDay(TimeZones.NY).toInstant(), day.toEpochDay()))
+                        {"t":"%s","o":1,"h":2,"l":1,"c":%d,"v":%d}""".formatted(day.atStartOfDay(TimeZones.NY).toInstant(), day.toEpochDay(),
+                        Map.of("raw", 10, "split", 30, "all", 50).get(params.getFirst("adjustment"))))
                 .collect(Collectors.joining(","));
         return withSuccess("{\"bars\":{\"" + symbol + "\":[" + bars + "]},\"next_page_token\":null}", MediaType.APPLICATION_JSON).createResponse(request);
     }

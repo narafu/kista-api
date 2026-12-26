@@ -24,15 +24,15 @@ public record TossCandleResponse(
     BigDecimal close,  // 종가
     @Schema(description = "거래량")
     long volume,       // 거래량
-    @Schema(description = "단순이동평균 20일 (해당 캔들까지 종가 평균, 부족 시 null, 소수 둘째 자리). 이 응답의 RAW 종가로 DCA 판정과 같은 코드(DcaIndicators)로 계산 — 분할·배당 조정 종가를 쓰는 DCA 판정값과 다를 수 있음")
+    @Schema(description = "단순이동평균 20일 (해당 캔들까지 종가 평균, 부족 시 null, 소수 둘째 자리). 이 응답의 종가로 DCA 판정과 같은 코드(DcaIndicators)로 계산 — 분할·배당 조정 종가를 쓰는 DCA 판정값과 다를 수 있음")
     @Nullable BigDecimal sma20,
-    @Schema(description = "단순이동평균 50일 (부족 시 null). 이 응답의 RAW 종가로 DCA 판정과 같은 코드(DcaIndicators)로 계산 — 분할·배당 조정 종가를 쓰는 DCA 판정값과 다를 수 있음")
+    @Schema(description = "단순이동평균 50일 (부족 시 null). 이 응답의 종가로 DCA 판정과 같은 코드(DcaIndicators)로 계산 — 분할·배당 조정 종가를 쓰는 DCA 판정값과 다를 수 있음")
     @Nullable BigDecimal sma50,
-    @Schema(description = "단순이동평균 120일 (부족 시 null). 이 응답의 RAW 종가로 DCA 판정과 같은 코드(DcaIndicators)로 계산 — 분할·배당 조정 종가를 쓰는 DCA 판정값과 다를 수 있음")
+    @Schema(description = "단순이동평균 120일 (부족 시 null). 이 응답의 종가로 DCA 판정과 같은 코드(DcaIndicators)로 계산 — 분할·배당 조정 종가를 쓰는 DCA 판정값과 다를 수 있음")
     @Nullable BigDecimal sma120,
-    @Schema(description = "단순이동평균 200일 (부족 시 null). 이 응답의 RAW 종가로 DCA 판정과 같은 코드(DcaIndicators)로 계산 — 분할·배당 조정 종가를 쓰는 DCA 판정값과 다를 수 있음")
+    @Schema(description = "단순이동평균 200일 (부족 시 null). 이 응답의 종가로 DCA 판정과 같은 코드(DcaIndicators)로 계산 — 분할·배당 조정 종가를 쓰는 DCA 판정값과 다를 수 있음")
     @Nullable BigDecimal sma200,
-    @Schema(description = "RSI(14, Wilder) — 해당 캔들 포함 최근 250개 종가 창 기준 (부족 시 null). 이 응답의 RAW 종가로 DCA 판정과 같은 코드(DcaIndicators)로 계산 — 분할·배당 조정 종가를 쓰는 DCA 판정값과 다를 수 있음")
+    @Schema(description = "RSI(14, Wilder) — 해당 캔들 포함 최근 250개 종가 창 기준 (부족 시 null). 이 응답의 종가로 DCA 판정과 같은 코드(DcaIndicators)로 계산 — 분할·배당 조정 종가를 쓰는 DCA 판정값과 다를 수 있음")
     @Nullable BigDecimal rsi14
 ) {
     // 일봉 목록 → 지표 포함 응답 — SMA·RSI는 DCA 판정이 쓰는 DcaIndicators 그대로 호출

@@ -12,5 +12,5 @@ com.kista.api.market/    ← Spring Modulith 모듈(CLOSED, root 전용) — 공
   adapter/out/feargreed/ ← CnnFearGreedAdapter/CryptoFearGreedAdapter(포트 없음, 서비스가 직접 사용)/FearGreedConfig
   adapter/out/persistence/feargreed/ ← FearGreedSnapshotEntity + JpaRepository + PersistenceAdapter
 
-- 캔들 응답 `sma20/50/120/200·rsi14`(`TossCandleResponse`): RAW 종가 기준이며 DCA(수정주가)와 같은 `DcaIndicators` 코드·다른 입력이다. RSI 창 `DcaIndicators.CLOSE_WINDOW`(250)
-- 공개 `GET /api/market/candles`는 배치와 Alpaca 키를 나눠 쓴다. `MarketHolidayService`가 허용 종목(전략 종목 + ui 차트 종목 `CHART_SYMBOLS`, 그 밖은 400)만 받고, 종목당 최근 5년 창 하나를 캐시(정상 1시간·빈 결과 10분·실패 1분)해 기간·개수는 메모리에서 자른다. ui 차트에 종목을 더하면 api를 먼저 배포한다 (가드: `MarketCandleWindowTest`)
+- 캔들 응답 `sma20/50/120/200·rsi14`(`TossCandleResponse`): 응답 종가 기준(개수 조회=SPLIT, 기간 조회=RAW)이며 DCA(ALL)와 같은 `DcaIndicators` 코드·다른 입력이다. RSI 창 `DcaIndicators.CLOSE_WINDOW`(250)
+- 공개 `GET /api/market/candles`는 배치와 Alpaca 키를 나눠 쓴다. `MarketHolidayService`가 허용 종목(전략 종목 + ui 차트 종목 `CHART_SYMBOLS`, 그 밖은 400)만 받고, 종목·조정 방식마다 최근 5년 창 하나를 캐시(정상 1시간·빈 결과 10분·실패 1분)해 기간·개수는 메모리에서 자른다. ui 차트에 종목을 더하면 api를 먼저 배포한다 (가드: `MarketCandleWindowTest`)
