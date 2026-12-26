@@ -3,12 +3,14 @@ package com.kista.api.ops.domain.model;
 import com.kista.shared.kernel.OrderDirection;
 import com.kista.shared.kernel.OrderType;
 import com.kista.tradingcore.privacy.domain.model.PrivacyTradeBaseView;
+import io.swagger.v3.oas.annotations.media.Schema;
+import org.jspecify.annotations.NullMarked;
+import org.jspecify.annotations.Nullable;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.UUID;
-import org.jspecify.annotations.Nullable;
 
 // PRIVACY 기준 매매표 마스터 + 주문 명세 — trading-core PrivacyTradeBaseView를 admin 응답 조립용으로 옮긴 값
 public record PrivacyTradeBaseResponse(
@@ -39,11 +41,19 @@ public record PrivacyTradeBaseResponse(
                 v.currentCycleRealizedPnl(), v.avgPrice(), v.holdings(), orders, v.cycleBoundary(), v.yearlyReset());
     }
 
+    // 주문 명세 행 — AdminPrivacyBaseResponse.orders로 그대로 나간다
+    @Schema(name = "AdminPrivacyBaseOrderLine")
+    @NullMarked // 패키지에 NullMarked 기본값이 없어 타입에 직접 건다 — @Nullable이 아닌 컴포넌트는 OpenAPI required
     public record OrderLine(
-            UUID id,             // 주문 명세 ID
-            OrderDirection direction, // BUY / SELL
-            OrderType orderType,       // LOC / MOC / LIMIT
-            BigDecimal price,    // 주문 가격
-            @Nullable Integer quantity     // 주문 수량 (nullable)
+            @Schema(description = "주문 명세 ID")
+            UUID id,
+            @Schema(description = "매매 방향", example = "BUY")
+            OrderDirection direction,
+            @Schema(description = "주문 유형", example = "LOC")
+            OrderType orderType,
+            @Schema(description = "주문 가격")
+            BigDecimal price,
+            @Schema(description = "주문 수량 (nullable)")
+            @Nullable Integer quantity
     ) {}
 }
