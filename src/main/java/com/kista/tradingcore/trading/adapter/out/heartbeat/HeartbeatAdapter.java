@@ -31,7 +31,8 @@ class HeartbeatAdapter implements HeartbeatPort {
             heartbeatRestClient.get().uri(url).retrieve().body(String.class);
             log.info("heartbeat {} 핑 완료", name);
         } catch (Exception e) {
-            log.warn("heartbeat {} 핑 실패: {}", name, e.getMessage());
+            // 예외 메시지에 핑 URL이 들어갈 수 있어 종류만 남긴다 — URL을 알면 누구나 정상 신호를 보낼 수 있다
+            log.warn("heartbeat {} 핑 실패: {}", name, e.getClass().getSimpleName());
         }
     }
 }
