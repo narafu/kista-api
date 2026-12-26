@@ -1,6 +1,7 @@
 package com.kista.tradingcore.notify.adapter.out.gateway;
 
 import com.kista.tradingcore.privacy.application.event.PrivacyAlertRaisedEvent;
+import com.kista.shared.platform.telegram.TelegramHttpClient;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.event.TransactionPhase;
@@ -21,7 +22,7 @@ public class PrivacyAlertNotifier {
         if (event.severity() == PrivacyAlertRaisedEvent.Severity.BLOCKING) {
             notifyAdapter.notifyError(new RuntimeException(event.message()));
         } else {
-            notifyAdapter.notifyInfo(event.message());
+            notifyAdapter.notifyInfo(TelegramHttpClient.escapeHtml(event.message()));
         }
     }
 

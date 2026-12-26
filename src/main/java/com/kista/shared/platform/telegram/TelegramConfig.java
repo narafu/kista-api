@@ -1,6 +1,7 @@
 package com.kista.shared.platform.telegram;
 
 import com.kista.shared.platform.http.RestClients;
+import io.micrometer.core.instrument.MeterRegistry;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -22,8 +23,9 @@ public class TelegramConfig {
     // 파라미터명을 빈 이름(telegramRestClient)과 일치시켜 다중 RestClient 빈 중 정확히 이 빈을 주입.
     // local 프로파일이면 모든 메시지에 [LOCAL] 접두사 — 운영과 같은 관리자 봇을 공유해 출처 구분이 필요
     @Bean
-    public TelegramHttpClient telegramHttpClient(RestClient telegramRestClient, Environment environment) {
+    public TelegramHttpClient telegramHttpClient(RestClient telegramRestClient, Environment environment,
+                                                 TelegramProperties adminBot, MeterRegistry meterRegistry) {
         String prefix = environment.matchesProfiles("local") ? TelegramHttpClient.LOCAL_PREFIX : "";
-        return new TelegramHttpClient(telegramRestClient, prefix);
+        return new TelegramHttpClient(telegramRestClient, prefix, adminBot, meterRegistry);
     }
 }

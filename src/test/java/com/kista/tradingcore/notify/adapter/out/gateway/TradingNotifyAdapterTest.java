@@ -3,6 +3,7 @@ package com.kista.tradingcore.notify.adapter.out.gateway;
 import com.kista.shared.platform.telegram.TelegramHttpClient;
 import com.kista.shared.platform.telegram.TelegramProperties;
 import com.kista.shared.kernel.StrategyTicker;
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -37,7 +38,7 @@ class TradingNotifyAdapterTest {
 
     @BeforeEach
     void setUp() {
-        TelegramHttpClient httpClient = new TelegramHttpClient(restClient);
+        TelegramHttpClient httpClient = new TelegramHttpClient(restClient, "", PROPS, new SimpleMeterRegistry());
         adapter = new TradingNotifyAdapter(httpClient, PROPS, eventPublisher);
     }
 
@@ -72,7 +73,7 @@ class TradingNotifyAdapterTest {
 
     @Test
     void notifyError_withEmptyToken_skipsRestClientCall() {
-        TelegramHttpClient httpClient = new TelegramHttpClient(restClient);
+        TelegramHttpClient httpClient = new TelegramHttpClient(restClient, "", PROPS, new SimpleMeterRegistry());
         TradingNotifyAdapter noTokenAdapter = new TradingNotifyAdapter(httpClient, EMPTY_PROPS, eventPublisher);
 
         noTokenAdapter.notifyError(new RuntimeException("실패"));

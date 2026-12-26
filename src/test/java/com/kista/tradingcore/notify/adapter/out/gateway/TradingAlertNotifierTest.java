@@ -4,7 +4,6 @@ import com.kista.shared.kernel.OrderDirection;
 import com.kista.tradingcore.trading.application.port.output.TradingUserProfilePort;
 import com.kista.tradingcore.trading.domain.model.TradingUserProfile;
 import com.kista.shared.kernel.StrategyTicker;
-import com.kista.tradingcore.trading.application.event.BatchInterruptedEvent;
 import com.kista.tradingcore.trading.application.event.InsufficientBalanceEvent;
 import com.kista.tradingcore.trading.application.event.MarketClosedEvent;
 import com.kista.tradingcore.trading.application.event.MarketCloseEvent;
@@ -166,15 +165,6 @@ class TradingAlertNotifierTest {
         notifier().onMarketClose(new MarketCloseEvent(userId));
 
         verify(userNotificationAdapter).notifyMarketClose(profile);
-    }
-
-    @Test
-    void onBatchInterrupted_callsUserNotificationPort() {
-        when(userProfilePort.findByUserId(userId)).thenReturn(Optional.of(profile));
-
-        notifier().onBatchInterrupted(new BatchInterruptedEvent(userId, accountId, accountNickname));
-
-        verify(userNotificationAdapter).notifyBatchInterrupted(profile, accountNickname);
     }
 
     @Test

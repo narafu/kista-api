@@ -4,10 +4,12 @@ import org.springframework.context.ApplicationEventPublisher;
 import com.kista.shared.kernel.NotificationChannel;
 import com.kista.shared.kernel.OrderDirection;
 import com.kista.shared.platform.telegram.TelegramHttpClient;
+import com.kista.shared.platform.telegram.TelegramProperties;
 import com.kista.shared.kernel.StrategyTicker;
 import com.kista.shared.kernel.StrategyType;
 import com.kista.shared.kernel.UserPushNotificationRequestedEvent;
 import com.kista.tradingcore.trading.domain.model.TradingUserProfile;
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -43,7 +45,8 @@ class TradingUserNotificationAdapterTest {
 
     @BeforeEach
     void setUp() {
-        TelegramHttpClient httpClient = new TelegramHttpClient(restClient);
+        TelegramHttpClient httpClient = new TelegramHttpClient(restClient, "",
+                new TelegramProperties("admin-token", "admin-chat"), new SimpleMeterRegistry());
         adapter = new TradingUserNotificationAdapter(httpClient, pushNotificationPublisher);
     }
 

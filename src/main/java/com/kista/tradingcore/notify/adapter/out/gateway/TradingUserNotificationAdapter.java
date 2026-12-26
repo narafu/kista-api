@@ -104,14 +104,6 @@ class TradingUserNotificationAdapter {
         notify(profile, "매매 오류 발생", "⚠️ <b>매매 오류 발생</b>\n%s".formatted(TelegramHttpClient.escapeHtml(e.getMessage())));
     }
 
-    public void notifyBatchInterrupted(TradingUserProfile profile, String accountNickname) {
-        String text = """
-                ⏸️ <b>매매 일시 중단</b> — %s\n\
-                시스템 재배포로 오늘 매매가 일시 중단됐습니다. 잠시 후 자동 재시도되거나, 필요 시 관리자에게 문의해주세요.""".formatted(
-                TelegramHttpClient.escapeHtml(accountNickname));
-        notify(profile, "매매 일시 중단", text);
-    }
-
     public void notifyMarketOpen(TradingUserProfile profile) {
         notify(profile, "장 개시", "🟢 미국 장이 열렸습니다.");
     }
@@ -167,12 +159,7 @@ class TradingUserNotificationAdapter {
     // 텔레그램 직접 발송 + FCM은 root PushNotificationRequestedListener(동기 이벤트)에 위임
     private void notify(TradingUserProfile profile, String title, String text) {
         sendIfLinked(profile, text);
-        eventPublisher.publishEvent(new UserPushNotificationRequestedEvent(profile.userId(), title, toPlainText(text)));
-    }
-
-    // FCM은 HTML을 렌더링하지 않는다 — 텔레그램용 태그를 지우고 엔티티를 되돌린다(&amp;는 마지막에 — 이중 해제 방지)
-    static String toPlainText(String html) {
-        return html.replaceAll("<[^>]+>", "").replace("&lt;", "<").replace("&gt;", ">").replace("&amp;", "&");
+        eventPublisher.publishEvent(new UserPushNotificationRequestedEvent(profile.userId(), title, TelegramHttpClient.toPlainText(text)));
     }
 
     private void sendIfLinked(TradingUserProfile profile, String text) {

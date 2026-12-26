@@ -12,7 +12,7 @@ spring:
   modulith:
     events:
       # EPR 재발행 소유자 = worker role 단독. web role은 재발행 안 함
-      # (양쪽 true면 미완료 event_publication 행을 둘 다 claim → 중복 알림)
+      # (양쪽 true면 미완료 event_publication 행을 둘 다 claim → cascade 중복 실행)
       # compose가 worker 서비스에만 SPRING_MODULITH_EVENTS_REPUBLISH_OUTSTANDING_EVENTS_ON_RESTART=true로 되켬
       republish-outstanding-events-on-restart: false
 

@@ -4,11 +4,11 @@ import com.kista.api.ops.application.port.output.AuditLogPort;
 import com.kista.api.ops.domain.model.AuditAction;
 import com.kista.api.user.domain.model.UserRole;
 import com.kista.api.user.application.event.UserSeedPromotedEvent;
+import com.kista.shared.platform.event.DurableEventListener;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
-import org.springframework.transaction.event.TransactionalEventListener;
 
 import java.util.Map;
 
@@ -22,7 +22,7 @@ class UserSeedPromotedAuditListener {
     private final AuditLogPort auditLogPort; // 감사 로그 기록
 
     // AFTER_COMMIT 시점엔 발행 트랜잭션이 이미 커밋돼 REQUIRED 저장이 합류만 하고 반영되지 않는다 — 새 트랜잭션으로 연다
-    @TransactionalEventListener
+    @DurableEventListener
     @Transactional(propagation = Propagation.REQUIRES_NEW)
     void on(UserSeedPromotedEvent event) {
         auditLogPort.log(null, AuditAction.USER_ROLE_CHANGE, event.userId(),

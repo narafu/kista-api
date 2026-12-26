@@ -51,12 +51,13 @@ public class PrivacyService {
             eventPublisher.publishEvent(new PrivacyAlertRaisedEvent(PrivacyAlertRaisedEvent.Severity.BLOCKING, "[FIDA] " + report.summary()));
             throw new IllegalArgumentException(report.blockingMessage());
         }
+        PrivacyTradeSaveResult result = privacyTradePort.saveBaseWithOrders(command);
         if (report.hasIssues()) {
-            // 경고는 저장을 막지 않고 알림만 — 발행 후 정상 저장 진행
+            // 경고는 저장한 뒤에 알린다 — 알림 실패가 저장을 막지 않고, 저장되지 않은 기준표의 경고도 보내지 않는다
             eventPublisher.publishEvent(new PrivacyAlertRaisedEvent(
                     PrivacyAlertRaisedEvent.Severity.WARNING, "[PRIVACY] 기준 매매표 경고: " + report.summary()));
         }
-        return privacyTradePort.saveBaseWithOrders(command);
+        return result;
     }
 
     // ── 관리자 수동 보정 — 수정 결과 전체를 FIDA 저장과 같은 규칙으로 검사하고, 차단 사유가 있으면 되돌린다(400) ──

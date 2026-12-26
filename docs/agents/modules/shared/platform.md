@@ -5,7 +5,7 @@
 - `ProblemDetailAutoConfiguration`(공용 advice)은 `AutoConfiguration.imports`와 `AutoConfigureWebMvc.imports` 양쪽에 올라 `@WebMvcTest` 슬라이스에도 들어간다
 - `@Scheduled`를 쓰는 프로세스는 `@EnableScheduling` 필수 — 빠지면 조용히 무시된다. 실행 시각·락 TTL → `scheduler-time-table.md`
 - `UuidV7.next()`는 `@UuidGenerator`를 못 타는 native INSERT·도메인 부여 id 전용이다. DB 기본값 `gen_random_uuid()`는 v4라 native INSERT는 id를 직접 넘긴다
-- EPR 완료 행은 `completion-mode: delete`로 지운다(`application.yml`).
+- EPR 행은 `completion-mode:`@DurableEventListener` 리스너만 남기고 완료되면 지운다(`application.yml`)
 - `TtlResultCache`는 빈이 아닌 인메모리 캐시이고 단일 인스턴스 전제다(소비자가 각자 `new`)
 - `internalapi` 패키지에는 `InternalApiProperties`(FIDA 경로용 `internal.api.token`)만 남는다.
 - `@EngineEndpoint`(`shared.platform.role`): root 컨트롤러를 엔진(worker) 경로로 분류하는 마커. `@ConditionalOnWorkerRole`과 달리 빈은 두 role에 다 떠 OpenAPI 스펙에 남고, web으로 온 요청만 `RoleRoutingGuard`가 503 `WRONG_ROLE`로 거절한다. 붙이면 Caddy `@trading` 정규식에 경로를 더한다(가드: `CaddyRoutingTest`)

@@ -1,30 +1,41 @@
 package com.kista.shared.platform.telegram;
 
+import io.micrometer.core.instrument.MeterRegistry;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.web.client.HttpClientErrorException;
+import org.springframework.web.client.ResourceAccessException;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientException;
+import org.springframework.web.client.RestClientResponseException;
 
+import java.net.SocketTimeoutException;
+import java.time.Duration;
 import java.util.Map;
+import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
-// 텔레그램 Bot API HTTP 전송 공통 유틸 — root notify·user(봇 등록 getMe)·trading-core notify가 공용으로 사용
+// 텔레그램 Bot API HTTP 전송 공통 유틸 — root notify·user(봇 등록 getMe)·trading-core notify가 공용으로 사용.
+// 발송은 best-effort다: 길이 제한·429 재시도·실패 집계를 여기서 맡고, 그래도 실패하면 로그와 카운터만 남기고 삼킨다
 @Slf4j
 @RequiredArgsConstructor
 public class TelegramHttpClient {
 
     static final String LOCAL_PREFIX = "[LOCAL] "; // local 프로파일 발송 메시지 접두사 — 운영 알림과 구분
 
+    static final int MAX_TEXT_LENGTH = 4_096;              // 텔레그램 sendMessage 본문 한도
+    static final String FAILURE_COUNTER = "telegram.send.failures"; // 발송 실패 횟수 — 태그 target(admin·user), reason(http 상태·timeout·io·other)
+
+    private static final int OMITTED_NOTE_RESERVE = 32;    // 생략 안내("…(N자 생략)") 자리
+    private static final int MAX_RETRY_AFTER_SECONDS = 5;  // 429 대기 상한 — 매매 배치·요청 스레드가 직접 보내므로 더 길면 포기한다
+    private static final Pattern RETRY_AFTER_PATTERN = Pattern.compile("\"retry_after\"\\s*:\\s*(\\d{1,9})"); // 429 본문 parameters.retry_after(초)
     private static final String API_BASE = "https://api.telegram.org";
     private static final Pattern BOT_TOKEN_PATTERN = Pattern.compile("/bot[^/\\s\"']+"); // URL 경로의 봇 토큰 구간
 
     private final RestClient telegramRestClient;
-    private final String messagePrefix; // 모든 발송 메시지 앞에 붙는 문구 — 운영은 빈 문자열
-
-    // 접두사 없는 클라이언트 (운영·테스트)
-    public TelegramHttpClient(RestClient telegramRestClient) {
-        this(telegramRestClient, "");
-    }
+    private final String messagePrefix;        // 모든 발송 메시지 앞에 붙는 문구 — 운영은 빈 문자열
+    private final TelegramProperties adminBot; // 관리자 봇 — 실패 집계에서 관리자·사용자 발송을 가른다
+    private final MeterRegistry meterRegistry; // 실패 카운터 등록
 
     // parse_mode=HTML 본문에 넣을 동적 문자열(예외 메시지 등) 이스케이프 — 미이스케이프 '<'·'&'는 텔레그램 400(파싱 실패)으로 알림 유실
     public static String escapeHtml(String text) {
@@ -32,10 +43,47 @@ public class TelegramHttpClient {
         return text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;");
     }
 
-    // 일반 텍스트 메시지 전송
+    // HTML 본문을 평문으로 — 태그를 지우고 엔티티를 되돌린다(&amp;는 마지막에 — 이중 해제 방지). HTML을 렌더링하지 않는 FCM도 쓴다
+    public static String toPlainText(String html) {
+        return html.replaceAll("<[^>]+>", "").replace("&lt;", "<").replace("&gt;", ">").replace("&amp;", "&");
+    }
+
+    // 일반 텍스트 메시지 전송 — 실패해도 예외를 던지지 않는다
     public void sendMessage(String chatId, String text, String botToken) {
-        post(botToken, "sendMessage", Map.of("chat_id", chatId, "text", messagePrefix + text, "parse_mode", "HTML"),
-                "Telegram 메시지 전송 실패");
+        if (botToken == null || botToken.isBlank()) return;
+        Map<String, Object> body = messageBody(chatId, messagePrefix + text);
+        try {
+            try {
+                post(botToken, body);
+            } catch (HttpClientErrorException.TooManyRequests e) {
+                // 잠깐이면 한 번만 기다렸다 다시 보낸다
+                int retryAfter = retryAfterSeconds(e);
+                if (retryAfter > MAX_RETRY_AFTER_SECONDS) throw e;
+                Thread.sleep(Duration.ofSeconds(retryAfter));
+                post(botToken, body);
+            }
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt(); // 종료 신호를 호출자에게 남긴다
+            recordFailure(botToken, e);
+        } catch (Exception e) {
+            recordFailure(botToken, e);
+        }
+    }
+
+    // 한도를 넘는 본문은 평문으로 앞부분만 보낸다 — HTML을 자르면 태그가 깨져 텔레그램이 400으로 거절한다
+    private static Map<String, Object> messageBody(String chatId, String html) {
+        if (html.length() <= MAX_TEXT_LENGTH) return Map.of("chat_id", chatId, "text", html, "parse_mode", "HTML");
+        String plain = toPlainText(html);
+        if (plain.length() <= MAX_TEXT_LENGTH) return Map.of("chat_id", chatId, "text", plain);
+        int end = MAX_TEXT_LENGTH - OMITTED_NOTE_RESERVE;
+        if (Character.isHighSurrogate(plain.charAt(end - 1))) end--; // 이모지 한가운데(서로게이트 쌍)를 자르지 않는다
+        return Map.of("chat_id", chatId, "text", plain.substring(0, end) + "…(" + (plain.length() - end) + "자 생략)");
+    }
+
+    // 대기 시간을 알 수 없으면 재시도하지 않도록 최댓값을 돌려준다
+    private static int retryAfterSeconds(HttpClientErrorException.TooManyRequests e) {
+        Matcher matcher = RETRY_AFTER_PATTERN.matcher(e.getResponseBodyAsString());
+        return matcher.find() ? Integer.parseInt(matcher.group(1)) : Integer.MAX_VALUE;
     }
 
     // getMe로 봇 username 조회 — 위 발송 메서드와 달리 오류를 삼키지 않고 IllegalArgumentException으로 전파(토큰 검증 용도)
@@ -61,15 +109,24 @@ public class TelegramHttpClient {
         }
     }
 
-    // sendMessage 전송 로직 — 빈 토큰 가드 + POST + 오류 로깅
-    private void post(String botToken, String endpoint, Object body, String errorMessage) {
-        if (botToken == null || botToken.isBlank()) return;
-        try {
-            String url = API_BASE + "/bot" + botToken + "/" + endpoint;
-            telegramRestClient.post().uri(url).body(body).retrieve().body(String.class);
-        } catch (Exception e) {
-            log.error("{}: {}", errorMessage, redactToken(e.getMessage()));
-        }
+    private void post(String botToken, Map<String, Object> body) {
+        telegramRestClient.post().uri(API_BASE + "/bot" + botToken + "/sendMessage").body(body).retrieve().body(String.class);
+    }
+
+    // 최종 실패만 집계한다(재시도로 성공하면 세지 않음) — 토큰은 로그·태그에 남기지 않는다
+    private void recordFailure(String botToken, Exception e) {
+        log.error("Telegram 메시지 전송 실패: {}", redactToken(e.getMessage()));
+        meterRegistry.counter(FAILURE_COUNTER,
+                "target", botToken.equals(adminBot.botToken()) ? "admin" : "user",
+                "reason", failureReason(e)).increment();
+    }
+
+    private static String failureReason(Exception e) {
+        return switch (e) {
+            case RestClientResponseException response -> String.valueOf(response.getStatusCode().value());
+            case ResourceAccessException io -> io.getCause() instanceof SocketTimeoutException ? "timeout" : "io";
+            default -> "other";
+        };
     }
 
     // 예외 메시지 속 요청 URL의 봇 토큰(/bot<token>)을 마스킹 — null-safe
