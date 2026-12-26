@@ -25,6 +25,7 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 import com.kista.tradingcore.trading.application.event.StrategyCapitalChangedEvent;
 import java.math.BigDecimal;
@@ -32,6 +33,7 @@ import java.time.Clock;
 import java.time.LocalDate;
 import java.time.ZonedDateTime;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 
 // VR 전략 운영 중 재설정 — 램프·밴드·주기·적립금 파라미터 교체(새 버전 발급). 투자금 추가·인출은 capital-injection/withdrawal(CapitalLedgerService)이 현재 사이클 안에서 반영한다
@@ -55,8 +57,16 @@ public class VrReconfigureService {
     private final Clock clock; // 현재 시각 기준 — 테스트에서 Clock.fixed 주입
 
     // VR 전략 파라미터 재설정 — 새 버전 발급. 시작 후에는 다음 롤오버부터, 시작 전에는 첫 사이클에 바로 반영
+    // 투자금 추가·인출(CapitalLedgerService)·다른 재설정과 같은 사이클 행 잠금으로 직렬화한다 — 읽기·검증·저장을 모두 잠근 뒤에 해야 서로의 V·버전을 옛 값으로 되돌리지 않는다
+    @Transactional
     public void reconfigure(UUID strategyId, UUID requesterId, ReconfigureVrCommand cmd) {
+        Optional<UUID> lockedCycleId = strategyCyclePort.findLatestByStrategyId(strategyId).map(StrategyCycle::id);
+        lockedCycleId.ifPresent(strategyCyclePort::lockForUpdate);
         Plan plan = plan(strategyId, requesterId, cmd);
+        // 잠금을 기다리는 동안 롤오버가 새 사이클을 열었으면 잠그지 않은 사이클을 고치게 되므로 다시 시도하게 한다
+        if (lockedCycleId.isPresent() && !lockedCycleId.get().equals(plan.reconfiguration().currentCycleId())) {
+            throw new IllegalStateException("진행 중인 사이클이 방금 바뀌어 처리하지 못했습니다. 다시 시도하면 됩니다.");
+        }
         if (plan.beforeStart()) {
             cycleSnapshotCreator.reconfigureVrCycleBeforeStart(plan.reconfiguration());
         } else {
