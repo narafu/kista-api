@@ -192,7 +192,7 @@ class TradingCandidatePlanner {
 
         // 예산 배정 전에 전략별 가격 cap을 반영해 최종 BUY 수량과 correction 주문까지 포함한다.
         List<PlannedOrder> preparedOrders = strategy.type().capability().fixesPricesAtPlan()
-                ? plan.orders() // 계획 시점 캡가 고정 — 현재가 기준 재캡 없음
+                ? plan.orders() // 계획 시점 지정가 고정 — 현재가 기준 재캡 없음
                 : priceCapper.prepareForAllocation(
                         plan.orders(), price, plan.state(), strategy.ticker(),
                         strategy.type(), tradeDate);

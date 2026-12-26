@@ -16,7 +16,7 @@ public record DcaBacktestStats(
         DcaCashFlowMode cashFlowMode,             // 적용한 현금 흐름 방식
         @Schema(description = "원금 대비 수익률 = (최종 자산 − 원금) ÷ 원금, 비율(0.15 = +15%). 원금이 0이면 null")
         @Nullable BigDecimal principalReturnRate, // 원금 대비 수익률 = (최종 자산 − 원금) ÷ 원금 (0.15 = +15%), 원금 0이면 null
-        @Schema(description = "회차마다 입금한 금액 합계 (USD, 시작 예수금 제외). 계획 수량 × 기준가에 모자란 부족분 충전 포함")
+        @Schema(description = "회차마다 입금한 금액 합계 (USD, 시작 예수금 제외). 계획 수량을 내는 데 모자란 부족분 충전 포함")
         BigDecimal totalDeposited,                // 회차마다 입금한 금액 합계 (시작 예수금 제외, 부족분 충전 포함)
         @Schema(description = "마지막 날 남은 현금 (USD) — 조건 미충족 회차 입금·매도 대금이 쌓인 예수금")
         BigDecimal endingCash,                    // 마지막 날 남은 예수금 — 조건 미충족 회차 입금·매도 대금이 쌓인 현금

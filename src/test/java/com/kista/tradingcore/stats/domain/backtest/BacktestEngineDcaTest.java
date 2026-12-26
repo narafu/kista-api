@@ -55,9 +55,9 @@ class BacktestEngineDcaTest {
                 new DcaSizing(DcaSizingType.AMOUNT, new BigDecimal(amount), null), DcaShortfallPolicy.PARTIAL, List.of(conditions));
     }
 
-    private static DcaBacktestCommand command(String seed, DcaCashFlowMode mode, DcaRule rule) {
+    private static DcaBacktestCommand command(String seed, DcaCashFlowMode mode, DcaRule... rules) {
         return new DcaBacktestCommand(StrategyTicker.UPRO, LocalDate.parse("2025-03-03"), LocalDate.parse("2025-03-07"),
-                new BigDecimal(seed), null, null, mode, new DcaStrategyConfig(List.of(rule)));
+                new BigDecimal(seed), null, null, mode, new DcaStrategyConfig(List.of(rules)));
     }
 
     // 지표 일봉 = 체결 일봉(배당 없음), 개장일 = 받은 일봉 날짜
@@ -141,6 +141,31 @@ class BacktestEngineDcaTest {
         assertThat(dca.filledCount()).isEqualTo(5);
         // 앞 두 날은 지정가를 기준가 50으로 낮춰 4주, 갭 뒤는 기준가 60으로 3주(캡가 63)
         assertThat(dca.totalBuyQuantity()).isEqualTo(4 + 4 + 3 + 3 + 3);
+    }
+
+    @Test
+    @DisplayName("개장·마감 매수가 같은 날이면 개장이 캡가로 먼저 잡은 뒤 마감도 계획 수량을 내도록 부족분을 충전한다")
+    void 개장과_마감_매수가_함께면_개장_캡가까지_충전한다() {
+        List<DailyCandle> candles = week(50, 50, 50, 50, 50);
+        DcaRule moo = new DcaRule("rule-2", OrderDirection.BUY, DcaFrequency.DAILY, null, null, OrderType.MOO,
+                new DcaSizing(DcaSizingType.AMOUNT, new BigDecimal("200"), null), DcaShortfallPolicy.REJECT, List.of());
+
+        BacktestEngine.Output output = engine.runDca(candles,
+                command("0", DcaCashFlowMode.DEPOSIT_PER_ROUND, dailyBuy("200"), moo), inputs(candles, Map.of()));
+
+        // 필요 금액 = 개장 4 × 52.5 + 마감 4 × 50 = 410 → 첫 회차만 10을 더 넣고, 체결 뒤 남은 10이 다음 회차 여유가 된다
+        assertThat(output.dca().totalDeposited()).isEqualByComparingTo("2010");
+        assertThat(output.dca().totalBuyQuantity()).isEqualTo(40);
+        assertThat(output.dca().skips()).isEmpty();
+
+        // 마감 규칙이 조건 미충족(공포탐욕 80 ≥ 50)이면 개장은 기준가까지만 있으면 되므로 충전하지 않는다
+        DcaCondition fearful = new DcaCondition(DcaIndicator.FEAR_GREED, DcaOperator.LT, null, new BigDecimal("50"));
+        Map<LocalDate, BigDecimal> greedy = inputs(candles, Map.of()).indicatorCandles().stream()
+                .collect(Collectors.toMap(DailyCandle::date, c -> new BigDecimal("80")));
+        DcaBacktestStats closeSkipped = engine.runDca(candles,
+                command("0", DcaCashFlowMode.DEPOSIT_PER_ROUND, dailyBuy("200", fearful), moo), inputs(candles, greedy)).dca();
+        assertThat(closeSkipped.totalDeposited()).isEqualByComparingTo("2000"); // 5회차 × 400
+        assertThat(closeSkipped.totalBuyQuantity()).isEqualTo(20);
     }
 
     @Test

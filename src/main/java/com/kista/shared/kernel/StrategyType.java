@@ -45,7 +45,7 @@ public enum StrategyType {
             new StrategyCapability.CycleFlags(true, true, false, false, true, false, false, false);
     private static final StrategyCapability.CycleFlags VR_FLAGS = // 전량 청산 후에도 사이클 유지, 롤오버가 사이클을 바꾼다
             new StrategyCapability.CycleFlags(true, false, false, true, false, false, true, false);
-    private static final StrategyCapability.CycleFlags DCA_FLAGS = // 영구 사이클, 계획 시점 캡가 고정, 규칙 회차 기록
+    private static final StrategyCapability.CycleFlags DCA_FLAGS = // 영구 사이클, 계획 시점 지정가 고정, 규칙 회차 기록
             new StrategyCapability.CycleFlags(false, false, false, false, false, true, false, true);
 
     // INFINITE: MAGX/USD/TQQQ/SOXL, PRIVACY: SOXL 단일, VR: TQQQ 단일 — capability()에 위임

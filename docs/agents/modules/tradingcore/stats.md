@@ -38,6 +38,6 @@
 - 한계: 분할 이전 시작일에 당시 원가격으로 `initialAvgPrice`·`vrInitialValue`를 넣으면 분할 수정 시리즈와 어긋난다. 수수료·세금·환전·배당은 미반영(고지함)
 - DCA는 전용 `POST /api/backtest/dca`(`DcaBacktestService` → `BacktestEngine.runDca`)다. GET `/api/backtest`는 400. 결정 → `decisions.md` "DCA 백테스트"
   - 시작일 직전 세션 캔들로 첫 회차를 계획하고(계획 전용), 종료일 뒤 일봉·시장 캘린더로 월말 등 실행일을 판정한다
-  - 지표 창은 운영과 같은 250봉. 배당 수정 종가 × SPLIT(D) ÷ ALL(D)로 맞추고 마지막 값(캡 기준가)은 분할 수정 종가 그대로다. 기준가는매수 기준가의 현재가는 MOO면 그 세션 시가, MOC는 없음(전일 종가다(장중 현재가 없음)종가)이다
+  - 지표 창은 운영과 같은 250봉. 배당 수정 종가 × SPLIT(D) ÷ ALL(D)로 맞추고 마지막 값(캡 기준가)은 분할 수정 종가 그대로다. 매수 기준가의 현재가는 MOO면 그 세션 시가, MOC는 없음(전일 종가만 쓴다)이다
   - 공포탐욕은 root market이 `FearGreedHistoryPort`를 구현한다(포트 역전). 계획일 D에 [D 장 마감, 다음 세션 22:00 KST] 마지막 값을 붙이고(`FearGreedSessions` — 운영은 개장 시각에 판정하지만 백테스트는 22:00 유지), 없으면 그 회차는 DATA_UNAVAILABLE
   - 요약 지수는 전 전략 공통 연쇄 시간가중(`BacktestSummaries.investmentIndices`) — 시드 0이나 자산 0 뒤에 입금해도 정의된다. 원금 대비 수익률·입금(부족분 충전 포함)·남은 현금 등은 응답 `dca` 블록에 싣는다

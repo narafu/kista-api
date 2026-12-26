@@ -4,6 +4,7 @@ import com.kista.shared.kernel.Currency;
 import com.kista.shared.kernel.DcaIndicator;
 import com.kista.shared.kernel.DcaSkipReason;
 import com.kista.shared.kernel.OrderDirection;
+import com.kista.shared.kernel.OrderTiming;
 import com.kista.shared.kernel.OrderType;
 import com.kista.shared.kernel.StrategyType;
 import com.kista.tradingcore.matching.domain.model.DcaIndicators;
@@ -125,17 +126,27 @@ final class DcaBacktestKind extends BacktestKind {
     }
 
     // 부족분 충전 — 매수 주문은 예수금이 수량 × 기준가 이상이면 지정가를 낮춰 계획 수량을 낸다(수량 지키기)
-    // 예수금 제한 없이 판정해 낼 수 있는 매수 주문의 수량 × 기준가를 필요 금액으로 잡고, 모자란 만큼 더 입금한 뒤 원장 예수금으로 다시 판정한다
-    // 회차 금액 입금만으로 대개 충분해 충전은 기준가가 회차 금액을 정확히 나누지 못하는 센트 올림 정도만 남는다
+    // 예수금 제한 없이 판정해 낼 수 있는 매수 주문의 필요 금액을 구하고, 모자란 만큼 더 입금한 뒤 원장 예수금으로 다시 판정한다
+    // 필요 금액 = 수량 × 기준가(센트 올림). 마감(MOC) 매수가 함께 있으면 개장(MOO) 매수는 캡가로 잡는다 — 개장이 캡가까지 먼저 쓰고 남은 돈으로 마감을 판정하기 때문
+    // 회차 금액 입금만으로 대개 충분해 충전은 기준가가 회차 금액을 정확히 나누지 못하는 센트 올림 정도만 남는다(개장·마감 매수가 겹치는 날은 개장 금액의 5%까지)
     // (조건 미충족·결측 규칙은 필요 금액이 없어 충전하지 않는다 — 회차 금액 입금은 prepareDay가 일정대로 한다)
     private DcaInput topUpShortfall(DcaCycleOrderStrategy kernel, DcaInput input) {
-        BigDecimal required = BigDecimal.ZERO;
+        BigDecimal openAtCap = BigDecimal.ZERO;   // 개장 매수 — 수량 × 캡가(예수금이 넉넉할 때 잡는 금액)
+        BigDecimal openAtBasis = BigDecimal.ZERO; // 개장 매수 — 수량 × 기준가
+        BigDecimal closeAtBasis = BigDecimal.ZERO; // 마감 매수 — 수량 × 기준가
         for (DcaCycleOrderStrategy.DcaRuleInputs in : input.dueRules()) {
             if (in.rule().direction() != BUY) continue;
             if (kernel.decideRule(withCash(in, UNLIMITED_CASH), BigDecimal.ZERO) instanceof DcaRuleDecision.Planned p) {
-                required = required.add(p.quantity().multiply(DcaCycleOrderStrategy.lowestBuyLimit(p.referencePrice())));
+                BigDecimal atBasis = p.quantity().multiply(DcaCycleOrderStrategy.lowestBuyLimit(p.referencePrice()));
+                if (in.rule().timing() == OrderTiming.AT_OPEN) {
+                    openAtCap = openAtCap.add(p.quantity().multiply(p.limitPrice())); // 예수금 제한이 없어 지정가 = 캡가
+                    openAtBasis = openAtBasis.add(atBasis);
+                } else {
+                    closeAtBasis = closeAtBasis.add(atBasis);
+                }
             }
         }
+        BigDecimal required = closeAtBasis.signum() > 0 ? openAtCap.add(closeAtBasis) : openAtBasis;
         BigDecimal shortfall = required.subtract(balance.deposit());
         if (shortfall.signum() <= 0) return input;
         deposit(shortfall);
@@ -161,7 +172,7 @@ final class DcaBacktestKind extends BacktestKind {
     void finish(List<String> warnings) {
         dataGaps.flush(warnings);
         if (topUpRounds > 0) {
-            warnings.add("회차 금액이 계획 수량 × 기준가에 모자라 "
+            warnings.add("회차 금액만으로는 계획 수량을 낼 수 없어 "
                     + topUpRounds + "회 회차에 부족분 총 " + topUpAmount.setScale(Currency.USD.amountScale(), HALF_UP).toPlainString()
                     + "달러를 더 입금했습니다(입금 합계·원금에 포함).");
         }

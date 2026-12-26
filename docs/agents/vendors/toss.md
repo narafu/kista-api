@@ -12,7 +12,7 @@
 - TossTokenCache(계좌 access token 메모리 캐시 — client_id(appKey) 키, JVM-local 키별 락, 만료 5분 전 폐기, 최근 발급 2초 보호 구간)
 - TossHoldingsApi(Portfolio·Margin·SellableQuantity)·TossOrderApi(BrokerOrderCorrection·Execution)·TossPriceApi(BrokerPrice)가 Port를 직접 구현하고, `TossConfig.tossCapabilities`가 `BrokerCapabilities` 묶음으로 등록한다
 - Toss 공용 시세·환율 경로는 없다(계좌 토큰만 쓴다). 공용 환율은 Frankfurter, DCA 일봉은 공용 시세(`MarketDataClient.dailyCandles`)다.
-- DCA 주문 가격: Toss: 매수는 캡가(지정가) 기준으로 보정하고, 매도는 0.01 규칙을 적용한다.
+- DCA 주문 가격: Toss: 매수는 계획 지정가(캡가 또는 낮춘 값)를 그대로 보내고, 매도는 0.01 규칙을 적용한다.
 
 ### 계좌번호 포맷
 

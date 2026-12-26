@@ -5,6 +5,7 @@ import com.kista.shared.kernel.DcaSizingType;
 import com.kista.shared.kernel.DcaSkipReason;
 import com.kista.shared.kernel.Currency;
 import com.kista.shared.kernel.OrderDirection;
+import com.kista.shared.kernel.OrderTiming;
 import com.kista.shared.kernel.StrategyType;
 import com.kista.tradingcore.matching.domain.model.AccountBalance;
 import com.kista.tradingcore.matching.domain.model.DcaRule;
@@ -50,28 +51,31 @@ public class DcaCycleOrderStrategy implements CycleOrderStrategy<DcaInput> {
     // BUY 가용 = 수집 시점 원장 예수금 잔여 − 같은 배치 앞 규칙이 계획한 BUY(수량 × 지정가) — 규칙 합계가 원장을 넘지 않게
     // 단, 예수금이 매수 규칙 전부를 캡가로는 못 사도 기준가로는 살 수 있으면 공통 비율로 지정가를 낮춰 모두 계획 수량을 낸다
     // (앞 규칙이 캡가로 예수금을 먼저 써서 뒤 규칙만 줄어들지 않게 — SharedBuyPrice)
+    // 개장(MOO)·마감(MOC) 규칙이 함께 오면(미리보기·백테스트) 운영 배치처럼 개장을 먼저 계획하고, 마감은 개장 계획분을 뺀 가용으로 따로 판정한다
     // 판정할 규칙이 없어도 빈 계획을 돌려준다(전략 차원 skip 아님)
     @Override
     public Optional<OrderPlan> plan(PlanCommon ctx, DcaInput input) {
-        List<DcaRuleInputs> due = input.dueRules();
-        SharedBuyPrice shared = SharedBuyPrice.of(due);
         List<PlannedOrder> orders = new ArrayList<>();
         List<DcaRuleDecision.Skipped> skips = new ArrayList<>();
         Map<String, BigDecimal> referencePrices = new LinkedHashMap<>();
         BigDecimal plannedSell = BigDecimal.ZERO; // 앞 규칙이 계획한 SELL 수량
         BigDecimal plannedBuy = BigDecimal.ZERO; // 앞 규칙이 계획한 BUY 금액(수량 × 지정가)
-        for (DcaRuleInputs in : due) {
-            DcaRule rule = in.rule();
-            boolean sell = rule.direction() == OrderDirection.SELL;
-            switch (decide(in, sell ? plannedSell : plannedBuy, shared)) {
-                case DcaRuleDecision.Planned p -> {
-                    if (sell) plannedSell = plannedSell.add(p.quantity());
-                    else plannedBuy = plannedBuy.add(p.quantity().multiply(p.limitPrice()));
-                    orders.add(PlannedOrder.of(ctx.tradeDate(), ctx.ticker(), rule.orderType(), rule.direction(),
-                            p.quantity().intValueExact(), p.limitPrice(), rule.timing(), rule.orderLeg()));
-                    referencePrices.put(rule.orderLeg(), p.referencePrice());
+        for (OrderTiming timing : List.of(OrderTiming.AT_OPEN, OrderTiming.AT_CLOSE)) {
+            List<DcaRuleInputs> batch = input.dueRules().stream().filter(in -> in.rule().timing() == timing).toList();
+            SharedBuyPrice shared = SharedBuyPrice.of(batch, plannedBuy);
+            for (DcaRuleInputs in : batch) {
+                DcaRule rule = in.rule();
+                boolean sell = rule.direction() == OrderDirection.SELL;
+                switch (decide(in, sell ? plannedSell : plannedBuy, shared)) {
+                    case DcaRuleDecision.Planned p -> {
+                        if (sell) plannedSell = plannedSell.add(p.quantity());
+                        else plannedBuy = plannedBuy.add(p.quantity().multiply(p.limitPrice()));
+                        orders.add(PlannedOrder.of(ctx.tradeDate(), ctx.ticker(), rule.orderType(), rule.direction(),
+                                p.quantity().intValueExact(), p.limitPrice(), rule.timing(), rule.orderLeg()));
+                        referencePrices.put(rule.orderLeg(), p.referencePrice());
+                    }
+                    case DcaRuleDecision.Skipped s -> skips.add(s);
                 }
-                case DcaRuleDecision.Skipped s -> skips.add(s);
             }
         }
         return Optional.of(new OrderPlan(PlanState.NONE, List.copyOf(orders), List.copyOf(skips), Map.copyOf(referencePrices)));
@@ -152,7 +156,7 @@ public class DcaCycleOrderStrategy implements CycleOrderStrategy<DcaInput> {
         // PARTIAL이어도 1주조차 못 사면 INSUFFICIENT_BALANCE — 회차 금액 부족(BELOW_ONE_SHARE)과 구분
         if (rule.shortfall() == DcaShortfallPolicy.REJECT || affordable.signum() == 0) {
             return new DcaRuleDecision.Skipped(rule.ruleKey(), DcaSkipReason.INSUFFICIENT_BALANCE,
-                    "필요 " + in.currency().display(want.multiply(basis)) + "(기준가 기준) > 가용 " + in.currency().display(cash), basis);
+                    "필요 " + in.currency().display(want.multiply(lowestBuyLimit(basis))) + "(기준가 기준) > 가용 " + in.currency().display(cash), basis);
         }
         return new DcaRuleDecision.Planned(rule.ruleKey(), rule.direction(), affordable, basis, cap);
     }
@@ -167,12 +171,13 @@ public class DcaCycleOrderStrategy implements CycleOrderStrategy<DcaInput> {
     // 전부 캡가로 살 수 있거나(차례 판정과 같다) 기준가로도 모자라면(차례 판정의 부족 정책) null
     private record SharedBuyPrice(BigDecimal cash, BigDecimal floorTotal) {
 
-        static @Nullable SharedBuyPrice of(List<DcaRuleInputs> due) {
+        // batch: 접수 시점이 같은 규칙, plannedBefore: 앞 시점(개장) 규칙이 계획한 매수 금액
+        static @Nullable SharedBuyPrice of(List<DcaRuleInputs> batch, BigDecimal plannedBefore) {
             BigDecimal cash = null;
             BigDecimal capTotal = BigDecimal.ZERO;
             BigDecimal floorTotal = BigDecimal.ZERO;
             int count = 0;
-            for (DcaRuleInputs in : due) {
+            for (DcaRuleInputs in : batch) {
                 if (in.rule().direction() != OrderDirection.BUY) continue;
                 Screened screened = screen(in);
                 if (screened.skipped() != null) continue;
@@ -184,7 +189,9 @@ public class DcaCycleOrderStrategy implements CycleOrderStrategy<DcaInput> {
                 floorTotal = floorTotal.add(want.multiply(lowestBuyLimit(screened.basis())));
                 count++;
             }
-            if (count < 2 || cash.compareTo(capTotal) >= 0 || cash.compareTo(floorTotal) < 0) return null;
+            if (count < 2) return null;
+            cash = cash.subtract(plannedBefore).max(BigDecimal.ZERO);
+            if (cash.compareTo(capTotal) >= 0 || cash.compareTo(floorTotal) < 0) return null;
             return new SharedBuyPrice(cash, floorTotal);
         }
 
@@ -222,6 +229,6 @@ public class DcaCycleOrderStrategy implements CycleOrderStrategy<DcaInput> {
     }
 
     @Override
-    public boolean needsCapCheck(PlanState state) { return false; } // 계획 시점 캡가 고정
+    public boolean needsCapCheck(PlanState state) { return false; } // 계획 시점 지정가 고정
 
 }
