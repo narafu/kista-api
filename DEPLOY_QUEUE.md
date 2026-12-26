@@ -2,7 +2,7 @@
 
 **목적: 각 PC가 자기 PC에서 한 작업을 직접 배포하되, 서로 충돌하지 않게 한다.**
 
-- 마지막 갱신: 2026-12-26 (맥북, #42 등록)
+- 마지막 갱신: 2026-12-26 (맥북, #42-1 등록)
 - 운영(origin/main): a454bcf7a
 - 모든 PC가 함께 고치는 문서다. 자기 PC가 맡은 배포는 3절에 직접 추가하고 갱신한다.
 - 공개 저장소다. 계좌, 전략 ID, 보유 수량, 운영 조회 결과, 고치지 않은 결함의 자세한 내용은 적지 않는다.
@@ -151,6 +151,7 @@ ui 일정: kista-ui 저장소에서 같은 명령을 실행한다.
 | 40 | 2-16(화) 10:17 | 아이맥 | 예정 | refactor/01-d-trading-facade (37ab05e8f) | 위임만 하던 TradingExecutionFacade를 지우고 스케줄러와 컨트롤러가 서비스를 직접 부르게 한다. 주문 계산과 접수 동작은 그대로지만 매매 배치의 진입점이라 단독으로 낸다. #36 위에 쌓여 있어 그 뒤에만 나가고, #39가 정상일 때 낸다. 2-15는 미국 휴장이다. 마이그레이션, 스펙 변경, 짝 ui가 없다. 고유 커밋 하나만 새 패키지 이름으로 옮긴다. 슬롯 deploy/0216-facade는 2-15 13:17에 만든다. 2-17 아침에 확인하고 아이맥 대기열을 마친다. |
 | 41 | 2-18(목) 10:17 | 맥북 | 예정 | fix/report-error-message (b57d4e59b) | 마감 리포트가 원장 저장 뒤에 실패하면 사용자에게 결산은 끝났다고 알린다. 사용자 알림 문구만 바뀌고 재시도, 원장, 관리자 알림은 그대로다. 알림 코드를 고치는 #32~#36과 매매 배치를 고치는 #40이 끝난 뒤가 옮기기 쉬워 #40 확인(2-17 아침) 뒤에 단독으로 낸다. #15-9 뒤에만 나간다. #40이 밀리면 함께 미룬다. 마이그레이션, 스펙 변경, 짝 ui가 없다. 고유 커밋 b57d4e59b만 새 패키지 이름으로 옮긴다. 슬롯 deploy/0218-report-message. 2-19 아침에 확인한다. |
 | 42 | 2-20(토) 10:17 | 맥북 | 예정 | feat/admin-notification-settings (e98a31ccc) | 관리자마다 텔레그램 봇, 알림 수단, 알림 종류를 정하게 하고 kista-api에서 TELEGRAM_BOT_TOKEN, TELEGRAM_CHAT_ID를 없앤다. 테이블 하나를 추가한다(root V23, 직전 이미지와 호환). **#35, #36, #37, #39(root V22), #41이 모두 나간 뒤에만 낸다.** #41 확인(2-19 아침) 뒤 단독으로 내고, 앞 일정이 밀리면 함께 미룬다. 매매 계산과 무관하다. web·worker를 같은 이미지로 함께 배포한다. **배포부터 관리자가 봇을 등록할 때까지 관리자 텔레그램이 오지 않는다. 푸시 기기가 등록된 활성 관리자가 있는지 배포 직전에 읽기로 확인하고, 없으면 내지 않고 사용자에게 묻는다.** API 스펙 변경 있음(추가만). 짝 ui는 아직 구현 전이고 **이 api가 먼저 나가야 한다.** 되돌릴 때는 ui를 먼저, api를 나중에 되돌린다. infra의 kista-api용 TELEGRAM_* 값은 정상 확인 뒤에 지운다(먼저 지우면 이전 이미지로 되돌릴 수 없다). 고유 커밋 9개(64c707e21..e98a31ccc)만 옮기고 기준 브랜치는 병합하지 않는다. 슬롯 deploy/0220-admin-notify. 2-21 아침에 확인한다. |
+| 42-1 | 2-20(토) 10:17 | 맥북 | 예정 | fix/admin-notification-followup (fba4be79a) | #42의 보완이다. DB에 접속하지 못할 때 관리자 알림을 텔레그램으로만 보내고, 관리자 역할이 바뀌면 남은 관리자 알림 설정을 지운다. #42 위에 쌓여 있어 #42의 9개 다음에 고유 커밋 52163afe7, fba4be79a를 순서대로 옮기고 한 번에 push한다(슬롯 deploy/0220-admin-notify). #42가 밀리면 함께 밀리고 #42 없이 따로 내지 않는다. 마이그레이션, 스펙 변경, 짝 ui가 없다. |
 | 38 | 2-22(월) 10:17 | 맥북 | 예정 | 브랜치와 SHA 미정. #37 배포 뒤 최신 main에서 만들어 여기에 적는다 | 약관 동의 기능을 켜는 설정이다. application.yml의 `terms.versions`에 version "2027-03-01", effective-at 2027-03-01T00:00:00+09:00을 넣는다. 배포해도 3-1 0시(KST) 전에는 동작이 바뀌지 않는다. **약관 본문이 확정되고, 본문이 든 짝 ui 배포(2-14 15:00 예정)를 확인한 뒤에만 낸다. 3-1 0시 전에 끝나야 한다.** 본문이 늦어지면 시행일, version, 이 배포를 함께 미룬다. 사용자가 12-26에 맥북 api 배포를 모두 사전 승인했다. 위 조건이 하나라도 맞지 않으면 내지 않고 묻는다. 매매 계산과 무관하고 마이그레이션과 스펙 변경이 없다. web·worker가 모두 재기동된다. 슬롯 deploy/0222-terms. 2-23 아침과 시행 직후인 3-1 아침에 확인한다. |
 | 38-1 | 2-22(월) 10:17 | 맥북 | 예정 | test/order-path-gaps (c3f896988) | 주문 접수 마감, 토스 페이지 조회, 주문 상태 경합 테스트를 보강한다. 테스트와 문서, compose 주석만 바뀌어 운영 동작이 같다. #40 위에 쌓여 있어 그 뒤에만 나간다. 따로 재기동하지 않도록 #38과 한 번에 push하고(슬롯 deploy/0222-terms), #38이 밀리면 함께 밀린다. 고유 커밋 c3f896988만 새 패키지 이름으로 옮긴다. |
 | 38-2 | 2-22(월) 10:17 | 맥북 | 예정 | docs/toss-fee-decision (88bc05360) | 수수료 결정 문서(decisions.md) 한 항목만 고친다. 고칠 항목이 #13에 들어 있어 그 뒤에만 나간다. #38, #38-1과 한 번에 push하고(슬롯 deploy/0222-terms), #38이 밀리면 함께 밀린다. 고유 커밋 88bc05360만 옮긴다. |
@@ -249,6 +250,7 @@ ui 일정: kista-ui 저장소에서 같은 명령을 실행한다.
 - **#32와 앞선 배포(12-26 통합 검증):** 접수 마감, 증권사 거절, 기준 매매표 없음 사용자 알림은 TradingProblemEvent(userId, "주문 건너뜀", 문장)로 옮긴다. TradingErrorEvent에서 userId만 빼지 않는다. TradingBatchGuard의 notifyUser(ctx, 문장)는 notifySkipped로 바꾼다.
 - **#35와 #27-1, #27-4(12-26 통합 검증):** #27-1이 고친 가입 알림 문구는 UserStatusNotifier로, #27-4가 고친 API 키 만료 문구(daysLeft<0)와 테스트는 ApiKeyExpiryNotifier로 옮긴다. ops package-info에서 `notify :: api`를 지우고, KNOWN_CALLERS와 deploy/grafana/alerts.md에서 TradingNotifyAdapter를 뺀다.
 - **#42와 앞선 배포:** TelegramAdapter를 AdminNotifier로 바꿨다. 앞 배포가 TelegramAdapter나 그 테스트를 고쳤으면 AdminNotifier로 옮긴다. AdminNotificationRequestedEvent.info는 첫 인자로 AdminNotificationType을(오류·경보 ERROR, 가입 SIGNUP, 작업·안내 SYSTEM), TelegramHttpClient.sendMessage는 첫 인자로 Target(ADMIN/USER)을 받는다. 텍스트 충돌 없이 컴파일만 깨질 수 있다. TelegramProperties와 application.yml, application-test.yml의 telegram 블록은 삭제 쪽을 남긴다. spec-snapshot.json은 OpenApiSpecSnapshotTest로 다시 만든다. ApplicationContextLoadTest의 리포지토리 수는 그때 값에 1을 더한다. 오류 지표의 caller 값도 AdminNotifier로 바뀌므로 이름으로 거르는 경보가 있으면 함께 고친다.
+- **#42-1과 앞선 배포:** UserService.changeRole, AdminSeedPromoter(생성자에 AdminNotificationSettingsPort 추가), UserServiceTest의 captureLogs, flows.yml이 충돌할 수 있다. changeRole은 역할과 관계없이 항상 deleteByUserId를 부르는 쪽을 남긴다.
 - **#42와 #38, #38-1, #38-2:** decisions.md와 flows.yml이 겹칠 수 있다. deploy/0222-terms 슬롯에서 풀고 양쪽을 모두 남긴다. application.yml의 terms.versions는 #42가 지우는 telegram 블록과 다른 자리다.
 
 ## 6. 새 작업을 시작할 때
