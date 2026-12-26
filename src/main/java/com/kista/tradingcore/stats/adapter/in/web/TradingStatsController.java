@@ -8,10 +8,10 @@ import org.springdoc.core.annotations.ParameterObject;
 import java.time.Clock;
 import com.kista.shared.platform.page.CursorPage;
 import com.kista.shared.platform.page.PageQuery;
-import com.kista.tradingcore.stats.adapter.in.web.dto.CyclePerformanceResponse;
-import com.kista.tradingcore.stats.adapter.in.web.dto.EquityCurveResponse;
 import com.kista.tradingcore.stats.adapter.in.web.dto.StatsSummaryResponse;
+import com.kista.tradingcore.stats.domain.model.CyclePerformance;
 import com.kista.tradingcore.stats.domain.model.CycleStatusFilter;
+import com.kista.tradingcore.stats.domain.model.EquityCurve;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import lombok.RequiredArgsConstructor;
@@ -47,19 +47,19 @@ class TradingStatsController {
 
     @Operation(summary = "누적 자산 곡선", description = "일별 전략 운용 자산·원금. 기간: range(메타 dateRangePresets) 또는 from·to, 함께 쓰면 400.")
     @GetMapping("/equity-curve")
-    public EquityCurveResponse getEquityCurve(
+    public EquityCurve getEquityCurve(
             @AuthenticationPrincipal UUID userId,
             @RequestParam(defaultValue = "USD") Currency currency,
             @RequestParam(required = false) StrategyType type,
             @ParameterObject DateRangeQuery period) {
         var bounds = period.resolve(LocalDate.now(clock));
-        return EquityCurveResponse.from(equityCurve.getEquityCurve(userId, currency, type, bounds.from(), bounds.to()));
+        return equityCurve.getEquityCurve(userId, currency, type, bounds.from(), bounds.to());
     }
 
     @Operation(summary = "사이클 성과 목록",
             description = "[페이지형] 종료·진행 중 사이클의 손익/수익률/소요일. 정렬: 사이클 생성 시각 내림차순, id 내림차순. type/accountId/ticker/status는 AND 조합(status 생략 시 전체), 타 사용자 accountId는 빈 결과. cursor는 이전 응답의 nextCursor(불투명 값)를 그대로 넘긴다.")
     @GetMapping("/cycles")
-    public CursorPage<CyclePerformanceResponse> getCycles(
+    public CursorPage<CyclePerformance> getCycles(
             @AuthenticationPrincipal UUID userId,
             @RequestParam(required = false) StrategyType type,
             @RequestParam(required = false) UUID accountId,
@@ -67,7 +67,6 @@ class TradingStatsController {
             @RequestParam(required = false) CycleStatusFilter status,
             @RequestParam(required = false) String cursor,
             @RequestParam(required = false) Integer size) {
-        return cyclePerformance.getCyclePerformances(userId, type, accountId, ticker, status, PageQuery.of(cursor, size))
-                .map(CyclePerformanceResponse::from);
+        return cyclePerformance.getCyclePerformances(userId, type, accountId, ticker, status, PageQuery.of(cursor, size));
     }
 }

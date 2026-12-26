@@ -1,11 +1,11 @@
 package com.kista.tradingcore.stats.adapter.in.web;
 
 import com.kista.tradingcore.stats.adapter.in.web.dto.BacktestQuery;
-import com.kista.tradingcore.stats.adapter.in.web.dto.BacktestResponse;
 import com.kista.tradingcore.stats.adapter.in.web.dto.DcaBacktestCoverageResponse;
 import com.kista.tradingcore.stats.adapter.in.web.dto.DcaBacktestRequest;
 import com.kista.tradingcore.stats.application.service.BacktestService;
 import com.kista.tradingcore.stats.application.service.DcaBacktestService;
+import com.kista.tradingcore.stats.domain.backtest.BacktestResult;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import lombok.RequiredArgsConstructor;
@@ -36,10 +36,10 @@ public class BacktestController {
             + "cycleAutoStart·cycleReinvestPercent(INFINITE/PRIVACY): cycleAutoStart=false면 첫 사이클 종료 후 매매 중단(기본 true), "
             + "cycleReinvestPercent=새 사이클에 넣을 수익 비율 0~100(기본 100=전액 이월, 0=시작 금액 유지 — 넣지 않은 수익은 유휴 현금).")
     @GetMapping
-    public BacktestResponse run(
+    public BacktestResult run(
             @AuthenticationPrincipal UUID userId, // 로그인 확인 전용 — 백테스트는 계좌와 무관해 소유권 검증 없음
             @Valid @ParameterObject BacktestQuery query) {
-        return BacktestResponse.from(backtestService.run(query.toCommand()));
+        return backtestService.run(query.toCommand());
     }
 
     @Operation(summary = "DCA 백테스트", description = "DCA 규칙(운영 등록과 같은 모양, 규칙 키 없음)으로 과거 일봉을 시뮬레이션한다. "
@@ -48,10 +48,10 @@ public class BacktestController {
             + "공포탐욕 조건이 있으면 시작일이 GET /api/backtest/dca/coverage의 fearGreedFrom 이후여야 한다(아니면 400). "
             + "응답 summary의 수익률·MDD는 입금을 뺀 시간가중 지수 기준이고, 넣은 돈 대비 결과는 dca.principalReturnRate다.")
     @PostMapping("/dca")
-    public BacktestResponse runDca(
+    public BacktestResult runDca(
             @AuthenticationPrincipal UUID userId, // 로그인 확인 전용 — 백테스트는 계좌와 무관해 소유권 검증 없음
             @Valid @RequestBody DcaBacktestRequest request) {
-        return BacktestResponse.from(dcaBacktestService.run(request.toCommand()));
+        return dcaBacktestService.run(request.toCommand());
     }
 
     @Operation(summary = "DCA 백테스트 데이터 범위", description = "공포탐욕 조건을 쓸 수 있는 가장 이른 시작일. 이력이 없으면 null")

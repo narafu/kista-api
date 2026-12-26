@@ -211,3 +211,10 @@ Spring Data JDBC로 바꾸면 record를 그대로 저장해 Entity 44개와 변�
 - 스키마 이름 충돌 가드는 `@NullMarked`를 직접 단 도메인 record까지 본다.
 
 배포: T5·T6은 원장 저장 경로를 건드리지만 동작은 같다. 승인 대상은 아니고 매매 시간대 밖에 배포한 뒤 다음 마감 리포트의 원장 행(보유 수량·평단·예수금)을 전날 방식과 대조한다.
+
+### T7 실행 결과 (2026-12-25, 브랜치 `refactor/02-t7-stats-views` — `deploy/1226-bt` 위)
+
+- stats의 결과 record가 그대로 응답이다(`EquityCurve`·`EquityPoint`, `CyclePerformance`, `StrategyTypeStats`, `BacktestResult`·`BacktestPoint`·`BacktestSummary`·`DcaBacktestStats`). 스키마 이름은 `@Schema(name)`으로 유지해 스냅샷이 그대로다.
+- `CyclePerformance`의 `strategyType`·`ticker`와 `StrategyTypeStats`의 `type`은 문자열이다. enum으로 두면 스펙에 값 목록이 생겨 9절 중단 조건에 걸리므로 C-28의 enum 통일을 따르지 않았다.
+- 남긴 것: 합계 필드를 더하는 `StatsSummaryResponse`, 모양이 다른 `DailyTransactionResponse`·`PortfolioSummaryResponse`·`MultiPriceResponse`. 이력 사본(`CycleHistoryResponse`)은 T5가 지운다.
+- privacy에는 지울 사본이 없다(`FidaOrderResponse`는 외부 계약, 관리자 응답은 T4).
