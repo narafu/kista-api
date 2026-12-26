@@ -315,3 +315,22 @@ WHERE cp.reverse_mode IS DISTINCT FROM i.is_reverse_mode;
 ```
 
 2단계(다음 배포, 2거래일 관찰과 위 비교 0건 뒤): 옛 테이블 쓰기·Entity 4개·JpaRepository 4개를 지우고 테이블 4개를 drop한다. 직전 이미지가 옛 테이블에 쓰므로 `-- contract-ok`로 두 role을 함께 배포한다. `scripts/dev-seed/dev-seed.sql`의 옛 테이블 INSERT와 `StrategyVrSchemaTest`·`DetailColumnsDualWriteDbTest`도 그때 고친다. `findVrDetail` 전체 값 비교 두 줄(버전·사이클)은 남긴다(07의 10절).
+
+## 13. T7 2단계 실행 기록 (2026-12-26, 브랜치 `duet/chore/11-t7-drop-detail-tables`)
+
+마이그레이션 `V34__drop_detail_tables.sql`(trading, contract). 옛 상세 테이블 4개를 지우고, Store 3개의 이중 쓰기와 옛 Entity·JpaRepository 4개씩을 지웠다. 부모 컬럼과 V32의 값 범위 CHECK는 그대로다. 주문 계산, 원장 값, API 스펙은 바뀌지 않는다.
+
+12절과 다르게 한 것:
+
+- V34가 지우기 전에 12절의 비교 SELECT 3개를 다시 돌려, 다른 행이 있으면 오류로 멈춘다. 확인한 뒤 값이 어긋나거나 1단계를 되돌린 동안 옛 테이블에만 쓴 값이 남아 있어도 지우지 않는다. 멈추면 V34는 적용되지 않고 테이블도 남아 직전 이미지로 되돌릴 수 있다.
+- `DetailColumnsDualWriteDbTest`를 `DetailColumnsDbTest`로 바꿨다. 이중 쓰기와 V32 백필 검사를 지우고, 부모 컬럼의 저장·조회·보존·잠금·제약 검사를 남겼다.
+- `V28VrRampWeeksBackfillMigrationDbTest`를 지웠다. V28의 백필 SQL을 옛 테이블에 다시 돌리는 테스트라 대상이 없다. V28은 이미 적용돼 다시 돌지 않는다.
+- `PauseDuringPlanningIT`는 옛 테이블에만 상세를 넣고 있었다. 1단계부터 분할 수가 없는 전략으로 돌던 것이라 부모 컬럼에 넣게 고쳤다.
+- `flows.yml`에는 옛 테이블이나 Entity를 가리키는 곳이 없어 고치지 않았다.
+
+배포 조건:
+
+- 1단계 배포 뒤 2거래일을 관찰했고, 배포 직전에 12절의 비교 SELECT 3개가 모두 0이다. **0이 아니면 12절의 백필을 바로 다시 돌리지 말고 다른 행마다 어느 쪽이 맞는지 먼저 본다.** 1단계를 되돌린 적이 없으면 코드가 읽는 부모가 원본이라, 백필하면 맞는 V를 옛 값으로 덮어 주문이 달라질 수 있다.
+- trading V33이 운영에 적용됐다. 1단계를 되돌려 백필이 V33을 쓰고 설정 테이블 삭제가 V34로 밀리면 이 파일은 V35로 바꾼다.
+- web·worker를 같은 이미지로 함께 배포한다. worker를 먼저 교체하므로 새 worker가 V34를 적용할 때 옛 web이 아직 떠 있다. 옛 web은 이 테이블을 읽지 않는다. 쓰는 경로(전략 등록·재설정·투자금 조정, 마감 배치의 포지션 저장·롤오버)는 모두 worker에서만 돈다. HTTP 요청은 Caddy `@trading`이 worker로 보내고 web에 잘못 와도 `RoleRoutingGuard`가 503으로 거절하며, 배치는 `@ConditionalOnWorkerRole`이다. 외래키 때문에 DROP은 부모 테이블 3개에도 짧게 배타 잠금을 건다. 옛 web의 긴 조회가 있으면 끝날 때까지 기다린다.
+- **V34가 적용되면 앞선 이미지로 되돌릴 수 없다.** 앞선 이미지는 기동할 때 Entity 검증에서 실패한다. 자동 롤백도 마찬가지라, V34 적용 뒤 헬스 게이트가 실패하면 되돌리지 말고 고쳐서 다시 배포한다. 배포 전에 사용자 승인을 따로 받는다.

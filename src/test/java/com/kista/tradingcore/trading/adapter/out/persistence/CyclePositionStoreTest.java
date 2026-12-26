@@ -89,18 +89,13 @@ class CyclePositionStoreTest extends DataJpaTestBase {
                 Integer.class,
                 saved.id());
         Integer detailRows = jdbcTemplate.queryForObject(
-                "SELECT COUNT(*) FROM trading.cycle_position_infinite WHERE cycle_position_id = ? AND is_reverse_mode = true",
-                Integer.class,
-                saved.id());
-        Integer auditedRows = jdbcTemplate.queryForObject(
-                "SELECT COUNT(*) FROM trading.cycle_position_infinite WHERE cycle_position_id = ? AND created_at IS NOT NULL",
+                "SELECT COUNT(*) FROM trading.cycle_position WHERE id = ? AND reverse_mode = true",
                 Integer.class,
                 saved.id());
 
         assertThat(saved.id()).isNotNull();
         assertThat(positionRows).isEqualTo(1);
         assertThat(detailRows).isEqualTo(1);
-        assertThat(auditedRows).isEqualTo(1);
     }
 
     @Test
@@ -372,26 +367,6 @@ class CyclePositionStoreTest extends DataJpaTestBase {
     @Test
     void findLatestDetailByCycleIds_emptyCollection_returnsEmptyMap() {
         assertThat(cyclePositionStore.findLatestInfiniteDetailsByCycleIds(List.of())).isEmpty();
-    }
-
-    @Test
-    void cyclePositionInfiniteSchema_followAuditConventionWithoutDeletedAt() throws Exception {
-        assertThat(jdbcTemplate.queryForList("""
-                SELECT column_name
-                FROM information_schema.columns
-                WHERE table_schema = 'trading' AND table_name = 'cycle_position_infinite'
-                ORDER BY ordinal_position
-                """, String.class))
-                .containsExactly("cycle_position_id", "is_reverse_mode", "created_at");
-
-        assertThat(jdbcTemplate.queryForList("""
-                SELECT column_name || ':' || data_type || ':' || is_nullable
-                FROM information_schema.columns
-                WHERE table_schema = 'trading' AND table_name = 'cycle_position_infinite'
-                  AND column_name IN ('is_reverse_mode')
-                ORDER BY column_name
-                """, String.class))
-                .containsExactly("is_reverse_mode:boolean:NO");
     }
 
     // ===== 범위 조회 픽스처 — raw JDBC로 FK 체인·created_at·루트 deleted_at을 직접 통제 =====

@@ -85,7 +85,7 @@ class StrategyCycleStoreVrDetailTest extends DataJpaTestBase {
                 .extracting(StrategyCycleVrDetail::rampWeeks).isEqualTo(16L);
         assertThat(strategyCycleStore.findVrDetail(legacy.id())).get()
                 .extracting(StrategyCycleVrDetail::rampWeeks).isNull();
-        assertThat(jdbcTemplate.queryForObject("SELECT ramp_weeks FROM trading.strategy_cycle_vr WHERE strategy_cycle_id = ?",
+        assertThat(jdbcTemplate.queryForObject("SELECT vr_ramp_weeks FROM trading.strategy_cycle WHERE id = ?",
                 Integer.class, scheduled.id())).isEqualTo(16);
     }
 
@@ -134,12 +134,10 @@ class StrategyCycleStoreVrDetailTest extends DataJpaTestBase {
         assertThat(found.get().value()).isEqualByComparingTo(new BigDecimal("6000.00"));
         assertThat(updated.gradient()).isEqualTo(20);
 
-        // JPA 1차 캐시를 DB에 반영 후 native 쿼리로 중복 저장 여부 확인
+        // 1차 캐시가 아니라 DB에 갱신된 값이 있는지 확인
         entityManager.flush();
-        Integer count = jdbcTemplate.queryForObject(
-                "SELECT COUNT(*) FROM trading.strategy_cycle_vr WHERE strategy_cycle_id = ?",
-                Integer.class, cycle.id());
-        assertThat(count).isEqualTo(1);
+        assertThat(jdbcTemplate.queryForObject("SELECT vr_gradient FROM trading.strategy_cycle WHERE id = ?",
+                Integer.class, cycle.id())).isEqualTo(20);
     }
 
     @Test

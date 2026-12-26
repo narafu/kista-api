@@ -31,7 +31,6 @@ public class CyclePositionStore implements CyclePositionPort {
     private final CyclePositionJpaRepository positionRepo;
     private final StrategyCycleJpaRepository cycleRepo; // strategy_cycle 조인: 현재 사이클 조회
     private final StrategyStore strategyStore;          // ticker 조회: strategy_cycle → strategy
-    private final CyclePositionInfiniteJpaRepository infiniteRepository; // 옛 상세 테이블 — 쓰기 전용
 
     public CyclePosition save(CyclePosition position) {
         return toDomain(positionRepo.save(toEntity(position)));
@@ -214,26 +213,18 @@ public class CyclePositionStore implements CyclePositionPort {
                 .collect(Collectors.toMap(CyclePositionEntity::getStrategyCycleId, this::infiniteDetailOf));
     }
 
-    // 포지션 행과 옛 상세 테이블에 함께 쓴다 — 옛 테이블은 직전 이미지로 되돌릴 때 필요하고 다음 배포에서 지운다
+    // INFINITE 상세 저장 — 이미 있는 포지션 행의 컬럼을 채운다
     @Transactional
     public CyclePositionInfiniteDetail saveInfiniteDetail(CyclePositionInfiniteDetail detail) {
         CyclePositionEntity position = positionRepo.findById(detail.cyclePositionId())
                 .orElseThrow(() -> new NoSuchElementException("포지션 이력이 없습니다."));
         position.setReverseMode(detail.isReverseMode());
         positionRepo.save(position);
-        infiniteRepository.save(toEntity(detail));
         return detail;
     }
 
     // reverse_mode가 있는 행만 넘긴다
     private CyclePositionInfiniteDetail infiniteDetailOf(CyclePositionEntity position) {
         return new CyclePositionInfiniteDetail(position.getId(), position.getReverseMode());
-    }
-
-    private CyclePositionInfiniteEntity toEntity(CyclePositionInfiniteDetail detail) {
-        CyclePositionInfiniteEntity entity = PersistenceSupport.findOrCreate(detail.cyclePositionId(), infiniteRepository, CyclePositionInfiniteEntity::new);
-        entity.setCyclePositionId(detail.cyclePositionId());
-        entity.setReverseMode(detail.isReverseMode());
-        return entity;
     }
 }

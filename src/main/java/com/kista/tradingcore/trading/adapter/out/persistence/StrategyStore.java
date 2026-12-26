@@ -38,8 +38,6 @@ public class StrategyStore implements StrategyPort {
     private final StrategyJpaRepository jpaRepository;
     private final Clock clock; // 현재 시각 기준 — 테스트에서 Clock.fixed 주입
     private final StrategyVersionJpaRepository versionRepository;
-    private final StrategyInfiniteJpaRepository infiniteRepository; // 옛 상세 테이블 — 쓰기 전용
-    private final StrategyVrVersionJpaRepository vrRepository;       // 옛 상세 테이블 — 쓰기 전용
     private final StrategyDcaRuleJpaRepository dcaRuleRepository;
     private final StrategyDcaConditionJpaRepository dcaConditionRepository; // 규칙별 조건
 
@@ -244,13 +242,12 @@ public class StrategyStore implements StrategyPort {
                 .collect(Collectors.toMap(StrategyInfiniteDetail::strategyVersionId, d -> d));
     }
 
-    // 버전 행과 옛 상세 테이블에 함께 쓴다 — 옛 테이블은 직전 이미지로 되돌릴 때 필요하고 다음 배포에서 지운다
+    // INFINITE 상세 저장 — 이미 있는 버전 행의 컬럼을 채운다
     @Transactional
     public StrategyInfiniteDetail saveInfiniteDetail(StrategyInfiniteDetail detail) {
         StrategyVersionEntity version = requireVersion(detail.strategyVersionId());
         version.setDivisionCount(detail.divisionCount());
         versionRepository.save(version);
-        infiniteRepository.save(toEntity(detail));
         return detail;
     }
 
@@ -258,16 +255,9 @@ public class StrategyStore implements StrategyPort {
         return Optional.ofNullable(version.getDivisionCount()).map(n -> new StrategyInfiniteDetail(version.getId(), n));
     }
 
-    private StrategyInfiniteEntity toEntity(StrategyInfiniteDetail detail) {
-        StrategyInfiniteEntity entity = PersistenceSupport.findOrCreate(detail.strategyVersionId(), infiniteRepository, StrategyInfiniteEntity::new);
-        entity.setStrategyVersionId(detail.strategyVersionId());
-        entity.setDivisionCount(detail.divisionCount());
-        return entity;
-    }
-
     // --- VR 버전 상세 (strategy_version의 VR 컬럼) ---
 
-    // VR 상세 저장 — 버전 행과 옛 상세 테이블에 함께 쓴다(saveInfiniteDetail과 같은 이유)
+    // VR 상세 저장 — 이미 있는 버전 행의 컬럼을 채운다
     @Transactional
     public StrategyVrDetail saveVrDetail(StrategyVrDetail detail) {
         StrategyVersionEntity version = requireVersion(detail.strategyVersionId());
@@ -283,7 +273,6 @@ public class StrategyStore implements StrategyPort {
         version.setPStepWeeks(detail.pStepWeeks());
         version.setPoolLimitFloor(detail.poolLimitFloor());
         versionRepository.save(version);
-        vrRepository.save(toEntity(detail));
         return detail;
     }
 
@@ -327,25 +316,6 @@ public class StrategyStore implements StrategyPort {
                 version.getPStepWeeks(),
                 version.getPoolLimitFloor()
         ));
-    }
-
-    private StrategyVrVersionEntity toEntity(StrategyVrDetail detail) {
-        // find-or-create upsert — strategy_version_id PK 기준
-        StrategyVrVersionEntity entity = PersistenceSupport.findOrCreate(
-                detail.strategyVersionId(), vrRepository, StrategyVrVersionEntity::new);
-        entity.setStrategyVersionId(detail.strategyVersionId());
-        entity.setIntervalWeeks(detail.intervalWeeks());
-        entity.setBandWidth(detail.bandWidth());
-        entity.setRecurringAmount(detail.recurringAmount());
-        entity.setInitialGradient(detail.initialGradient());
-        entity.setGGraceWeeks(detail.gGraceWeeks());
-        entity.setGStepWeeks(detail.gStepWeeks());
-        entity.setGMax(detail.gMax());
-        entity.setInitialPoolLimitRate(detail.initialPoolLimitRate());
-        entity.setPGraceWeeks(detail.pGraceWeeks());
-        entity.setPStepWeeks(detail.pStepWeeks());
-        entity.setPoolLimitFloor(detail.poolLimitFloor());
-        return entity;
     }
 
     // --- DCA 버전 규칙·조건 (strategy_dca_rule·strategy_dca_condition) ---

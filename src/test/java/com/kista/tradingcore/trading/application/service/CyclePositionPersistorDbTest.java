@@ -118,7 +118,7 @@ class CyclePositionPersistorDbTest extends DataJpaTestBase {
         persistor(batchRunStore).saveCyclePosition(TODAY, balance(), ctx(), new BigDecimal("50.00"), null);
 
         assertThat(count("trading.cycle_position WHERE strategy_cycle_id = ?", cycleId)).isEqualTo(1);
-        assertThat(count("trading.cycle_position_infinite WHERE cycle_position_id IN (SELECT id FROM trading.cycle_position WHERE strategy_cycle_id = ?)", cycleId)).isEqualTo(1);
+        assertThat(count("trading.cycle_position WHERE strategy_cycle_id = ? AND reverse_mode IS NOT NULL", cycleId)).isEqualTo(1);
         assertThat(count("trading.trading_batch_report WHERE strategy_id = ?", strategyId)).isEqualTo(1);
     }
 

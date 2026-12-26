@@ -79,14 +79,9 @@ SELECT md5('dev-seed:toss:strategy')::uuid, a.id, 'INFINITE', 'SOXL', 'PAUSED', 
 FROM trading.accounts a WHERE a.id = md5('dev-seed:toss:account')::uuid
 ON CONFLICT (id) DO NOTHING;
 
-INSERT INTO trading.strategy_version (id, strategy_id, version_no)
-SELECT md5('dev-seed:toss:version')::uuid, s.id, 1
+INSERT INTO trading.strategy_version (id, strategy_id, version_no, division_count)
+SELECT md5('dev-seed:toss:version')::uuid, s.id, 1, 20
 FROM trading.strategy s WHERE s.id = md5('dev-seed:toss:strategy')::uuid
-ON CONFLICT DO NOTHING;
-
-INSERT INTO trading.strategy_infinite_version (strategy_version_id, division_count)
-SELECT v.id, 20
-FROM trading.strategy_version v WHERE v.id = md5('dev-seed:toss:version')::uuid
 ON CONFLICT DO NOTHING;
 
 INSERT INTO trading.strategy_cycle (id, strategy_id, strategy_version_id, start_amount, open_amount, start_date, created_at)
@@ -96,14 +91,10 @@ CROSS JOIN LATERAL (SELECT (now() AT TIME ZONE 'Asia/Seoul')::date - 60 AS start
 WHERE v.id = md5('dev-seed:toss:version')::uuid
 ON CONFLICT (id) DO NOTHING;
 
-INSERT INTO trading.cycle_position (id, strategy_cycle_id, deposit, closing_price, avg_price, holdings, created_at)
-SELECT md5('dev-seed:toss:pos:open')::uuid, c.id, 3000, 30.00, NULL, 0, c.created_at
+INSERT INTO trading.cycle_position (id, strategy_cycle_id, deposit, closing_price, avg_price, holdings, created_at, reverse_mode)
+SELECT md5('dev-seed:toss:pos:open')::uuid, c.id, 3000, 30.00, NULL, 0, c.created_at, false
 FROM trading.strategy_cycle c WHERE c.id = md5('dev-seed:toss:cycle')::uuid
 ON CONFLICT (id) DO NOTHING;
-
-INSERT INTO trading.cycle_position_infinite (cycle_position_id, is_reverse_mode)
-SELECT p.id, false FROM trading.cycle_position p WHERE p.id = md5('dev-seed:toss:pos:open')::uuid
-ON CONFLICT (cycle_position_id) DO NOTHING;
 
 DO $$ BEGIN
     IF NOT EXISTS (SELECT 1 FROM trading.accounts WHERE user_id = '00000000-0000-0000-0000-000000000001'
@@ -128,13 +119,10 @@ WHERE a.user_id = '00000000-0000-0000-0000-000000000001' AND a.broker = 'TOSS'
   AND c.end_date IS NULL AND s.deleted_at IS NULL AND a.deleted_at IS NULL
   AND extract(isodow FROM d) < 6;
 
-INSERT INTO trading.cycle_position (id, strategy_cycle_id, deposit, closing_price, avg_price, holdings, created_at)
-SELECT id, cycle_id, deposit, closing_price, 30.00, 100, created_at FROM seed_positions
+-- reverse_mode는 INFINITE 포지션에만 있다(다른 종류는 NULL)
+INSERT INTO trading.cycle_position (id, strategy_cycle_id, deposit, closing_price, avg_price, holdings, created_at, reverse_mode)
+SELECT id, cycle_id, deposit, closing_price, 30.00, 100, created_at, CASE WHEN type = 'INFINITE' THEN false END FROM seed_positions
 ON CONFLICT (id) DO NOTHING;
-
-INSERT INTO trading.cycle_position_infinite (cycle_position_id, is_reverse_mode)
-SELECT id, false FROM seed_positions WHERE type = 'INFINITE'
-ON CONFLICT (cycle_position_id) DO NOTHING;
 
 -- ── 관리자 주문 관리용: 토스 [시드] 전략의 최근 10 평일 종결 주문 ──
 -- 종결 상태(FILLED·CANCELLED·FAILED)만 — PLACED/PLANNED는 증권사 대상 동기화·취소 경로가 실호출할 수 있어 넣지 않는다
@@ -176,16 +164,10 @@ WHERE a.user_id = '00000000-0000-0000-0000-000000000001' AND a.broker = 'MOCK'
                   WHERE s.account_id = a.id AND s.ticker = t.ticker AND s.deleted_at IS NULL)
 ON CONFLICT (id) DO NOTHING;
 
-INSERT INTO trading.strategy_version (id, strategy_id, version_no)
-SELECT md5('dev-seed:cycles:version:' || t.ticker)::uuid, s.id, 1
+INSERT INTO trading.strategy_version (id, strategy_id, version_no, division_count)
+SELECT md5('dev-seed:cycles:version:' || t.ticker)::uuid, s.id, 1, 20
 FROM seed_cycle_tickers t
 JOIN trading.strategy s ON s.id = md5('dev-seed:cycles:strategy:' || t.ticker)::uuid
-ON CONFLICT DO NOTHING;
-
-INSERT INTO trading.strategy_infinite_version (strategy_version_id, division_count)
-SELECT v.id, 20
-FROM seed_cycle_tickers t
-JOIN trading.strategy_version v ON v.id = md5('dev-seed:cycles:version:' || t.ticker)::uuid
 ON CONFLICT DO NOTHING;
 
 -- i = 1..closed_n은 3주 간격 종료 사이클(손익 -8%~+12%), i = closed_n+1은 2주 전 시작한 진행 중 사이클
@@ -213,20 +195,8 @@ FROM seed_cycle_tickers t
 JOIN trading.strategy_cycle c ON c.id = md5('dev-seed:cycles:cycle:' || t.ticker || ':' || (t.closed_n + 1))::uuid
 CROSS JOIN (VALUES ('open', 6000, 1.00, 0), ('latest', 4200, 1.04, 30)) AS p(kind, deposit, price_rate, holdings);
 
-INSERT INTO trading.cycle_position (id, strategy_cycle_id, deposit, closing_price, avg_price, holdings, created_at)
-SELECT id, cycle_id, deposit, closing_price, avg_price, holdings, created_at FROM seed_open_positions
+INSERT INTO trading.cycle_position (id, strategy_cycle_id, deposit, closing_price, avg_price, holdings, created_at, reverse_mode)
+SELECT id, cycle_id, deposit, closing_price, avg_price, holdings, created_at, false FROM seed_open_positions
 ON CONFLICT (id) DO NOTHING;
-
-INSERT INTO trading.cycle_position_infinite (cycle_position_id, is_reverse_mode)
-SELECT id, false FROM seed_open_positions
-ON CONFLICT (cycle_position_id) DO NOTHING;
-
--- 상세 값은 부모 컬럼에서 읽는다 — 위에서 넣은 옛 상세 테이블 값을 부모로 복사한다(비어 있는 행만)
-UPDATE trading.strategy_version sv SET division_count = d.division_count
-FROM trading.strategy_infinite_version d
-WHERE d.strategy_version_id = sv.id AND sv.division_count IS NULL;
-UPDATE trading.cycle_position cp SET reverse_mode = d.is_reverse_mode
-FROM trading.cycle_position_infinite d
-WHERE d.cycle_position_id = cp.id AND cp.reverse_mode IS NULL;
 
 COMMIT;

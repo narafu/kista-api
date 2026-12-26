@@ -119,7 +119,7 @@ class StrategyStoreTest extends DataJpaTestBase {
     }
 
     @Test
-    void save_infiniteStrategy_persistsCommonAndDetailRows() {
+    void save_infiniteStrategy_persistsStrategyAndVersionDetail() {
         Strategy strategy = aStrategy().id(null).accountId(accountId).build();
 
         Strategy saved = strategyStore.save(strategy);
@@ -132,18 +132,13 @@ class StrategyStoreTest extends DataJpaTestBase {
                 Integer.class,
                 saved.id());
         Integer detailRows = jdbcTemplate.queryForObject(
-                "SELECT COUNT(*) FROM trading.strategy_infinite_version WHERE strategy_version_id = ? AND division_count = 20",
-                Integer.class,
-                version.id());
-        Integer auditedRows = jdbcTemplate.queryForObject(
-                "SELECT COUNT(*) FROM trading.strategy_infinite_version WHERE strategy_version_id = ? AND created_at IS NOT NULL AND updated_at IS NOT NULL ",
+                "SELECT COUNT(*) FROM trading.strategy_version WHERE id = ? AND division_count = 20",
                 Integer.class,
                 version.id());
 
         assertThat(saved.id()).isNotNull();
         assertThat(strategyRows).isEqualTo(1);
         assertThat(detailRows).isEqualTo(1);
-        assertThat(auditedRows).isEqualTo(1);
         assertThat(strategyStore.findInfiniteDetail(version.id()))
                 .contains(new StrategyInfiniteDetail(version.id(), 20));
         assertThat(strategyStore.findActiveInfiniteDetail(saved.id()))
@@ -174,26 +169,6 @@ class StrategyStoreTest extends DataJpaTestBase {
     @Test
     void findByStrategyVersionIds_emptyCollection_returnsEmptyMap() {
         assertThat(strategyStore.findInfiniteDetails(List.of())).isEmpty();
-    }
-
-    @Test
-    void strategyInfiniteSchema_followAuditConventionWithoutDeletedAt() throws Exception {
-        assertThat(jdbcTemplate.queryForList("""
-                SELECT column_name
-                FROM information_schema.columns
-                WHERE table_schema = 'trading' AND table_name = 'strategy_infinite_version'
-                ORDER BY ordinal_position
-                """, String.class))
-                .containsExactly("strategy_version_id", "division_count", "created_at", "updated_at");
-
-        assertThat(jdbcTemplate.queryForList("""
-                SELECT column_name || ':' || data_type || ':' || is_nullable
-                FROM information_schema.columns
-                WHERE table_schema = 'trading' AND table_name = 'strategy_infinite_version'
-                  AND column_name IN ('division_count')
-                ORDER BY column_name
-                """, String.class))
-                .containsExactly("division_count:integer:NO");
     }
 
     private static final LocalDate TRADE_DATE = LocalDate.of(2026, 11, 3);

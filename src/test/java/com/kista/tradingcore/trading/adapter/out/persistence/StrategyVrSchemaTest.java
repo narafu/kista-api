@@ -14,63 +14,37 @@ class StrategyVrSchemaTest extends DataJpaTestBase {
 
     @Autowired JdbcTemplate jdbcTemplate;
 
+    // 상세가 없는 종류의 행은 NULL이라 모든 상세 컬럼이 NULL을 허용한다 — 종류별 필수 여부는 Store가 맡는다
     @Test
-    void strategyVrVersionSchema_followAuditConventionWithoutDeletedAt() throws Exception {
-        assertThat(jdbcTemplate.queryForList("""
-                SELECT column_name
-                FROM information_schema.columns
-                WHERE table_schema = 'trading' AND table_name = 'strategy_vr_version'
-                ORDER BY ordinal_position
-                """, String.class))
-                .containsExactly(
-                        "strategy_version_id",
-                        "interval_weeks",
-                        "band_width",
-                        "recurring_amount",
-                        "initial_gradient",
-                        "g_grace_weeks",
-                        "g_step_weeks",
-                        "g_max",
-                        "initial_pool_limit_rate",
-                        "p_grace_weeks",
-                        "p_step_weeks",
-                        "pool_limit_floor",
-                        "created_at",
-                        "updated_at"
-                );
-
-        assertThat(columnSpecs("strategy_vr_version", "recurring_amount", "g_max"))
-                .containsExactly("g_max:integer:NO", "recurring_amount:integer:NO");
-        assertThat(checkConstraints("strategy_vr_version"))
+    void strategyVersion_holdsVrDetailColumns() {
+        assertThat(columnSpecs("strategy_version", "interval_weeks", "band_width", "recurring_amount", "initial_gradient", "g_grace_weeks",
+                "g_step_weeks", "g_max", "initial_pool_limit_rate", "p_grace_weeks", "p_step_weeks", "pool_limit_floor"))
+                .containsExactly("band_width:numeric:YES", "g_grace_weeks:integer:YES", "g_max:integer:YES", "g_step_weeks:integer:YES",
+                        "initial_gradient:integer:YES", "initial_pool_limit_rate:numeric:YES", "interval_weeks:integer:YES",
+                        "p_grace_weeks:integer:YES", "p_step_weeks:integer:YES", "pool_limit_floor:numeric:YES", "recurring_amount:integer:YES");
+        assertThat(checkConstraints("strategy_version"))
                 .anyMatch(d -> d.contains("interval_weeks > 0"))
                 .anyMatch(d -> d.contains("g_max >= initial_gradient"));
     }
 
     @Test
-    void strategyCycleVrSchema_followAuditConventionWithoutDeletedAt() throws Exception {
-        assertThat(jdbcTemplate.queryForList("""
-                SELECT column_name
-                FROM information_schema.columns
-                WHERE table_schema = 'trading' AND table_name = 'strategy_cycle_vr'
-                ORDER BY ordinal_position
-                """, String.class))
-                .containsExactly(
-                        "strategy_cycle_id",
-                        "value",
-                        "gradient",
-                        "pool_limit_rate",
-                        "created_at",
-                        "updated_at",
-                        "ramp_weeks", // ADD COLUMN은 맨 뒤 — 컬럼 순서 수용 예외(V28)
-                        "rollover_hold_reason" // V30 — 같은 예외
-                );
+    void strategyCycle_holdsVrDetailColumns() {
+        assertThat(columnSpecs("strategy_cycle", "vr_value", "vr_gradient", "vr_pool_limit_rate", "vr_ramp_weeks", "vr_rollover_hold_reason"))
+                .containsExactly("vr_gradient:integer:YES", "vr_pool_limit_rate:numeric:YES", "vr_ramp_weeks:integer:YES",
+                        "vr_rollover_hold_reason:character varying:YES", "vr_value:numeric:YES");
+        assertThat(checkConstraints("strategy_cycle"))
+                .anyMatch(d -> d.contains("vr_gradient > 0"))
+                .anyMatch(d -> d.contains("vr_ramp_weeks >= 0"))
+                .anyMatch(d -> d.contains("vr_pool_limit_rate > (0)::numeric") && d.contains("vr_pool_limit_rate <= (1)::numeric"));
+    }
 
-        assertThat(columnSpecs("strategy_cycle_vr", "pool_limit_rate", "ramp_weeks", "rollover_hold_reason"))
-                .containsExactly("pool_limit_rate:numeric:NO", "ramp_weeks:integer:YES", "rollover_hold_reason:character varying:YES"); // expand 단계 — 직전 이미지가 만든 행은 NULL
-        assertThat(checkConstraints("strategy_cycle_vr"))
-                .anyMatch(d -> d.contains("gradient > 0"))
-                .anyMatch(d -> d.contains("ramp_weeks >= 0"))
-                .anyMatch(d -> d.contains("pool_limit_rate > (0)::numeric") && d.contains("pool_limit_rate <= (1)::numeric"));
+    @Test
+    void detailTables_areDropped() {
+        assertThat(jdbcTemplate.queryForList("""
+                SELECT table_name FROM information_schema.tables
+                WHERE table_schema = 'trading'
+                  AND table_name IN ('strategy_infinite_version', 'strategy_vr_version', 'strategy_cycle_vr', 'cycle_position_infinite')
+                """, String.class)).isEmpty();
     }
 
     // 컬럼 "이름:타입:NULL허용" — 파일 텍스트가 아닌 실제 DB 카탈로그로 규약을 검사한다

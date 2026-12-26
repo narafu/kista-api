@@ -145,12 +145,10 @@ class StrategyStoreVrDetailTest extends DataJpaTestBase {
         assertThat(found.get().intervalWeeks()).isEqualTo(8);
         assertThat(updated.bandWidth()).isEqualByComparingTo(new BigDecimal("25.00"));
 
-        // JPA 1차 캐시를 DB에 반영 후 native 쿼리로 중복 저장 여부 확인
+        // 1차 캐시가 아니라 DB에 갱신된 값이 있는지 확인
         entityManager.flush();
-        Integer count = jdbcTemplate.queryForObject(
-                "SELECT COUNT(*) FROM trading.strategy_vr_version WHERE strategy_version_id = ?",
-                Integer.class, version.id());
-        assertThat(count).isEqualTo(1);
+        assertThat(jdbcTemplate.queryForObject("SELECT interval_weeks FROM trading.strategy_version WHERE id = ?",
+                Integer.class, version.id())).isEqualTo(8);
     }
 
     @Test

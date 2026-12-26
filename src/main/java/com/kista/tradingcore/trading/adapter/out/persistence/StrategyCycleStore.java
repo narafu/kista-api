@@ -31,7 +31,6 @@ public class StrategyCycleStore implements StrategyCyclePort {
 
     private final StrategyCycleJpaRepository jpaRepository;
     private final EntityManager entityManager; // 동적 조건 native 조회, 잠금 뒤 재조회
-    private final StrategyCycleVrJpaRepository vrRepository; // 옛 상세 테이블 — 쓰기 전용
     private final CycleCapitalEventJpaRepository capitalEventRepository;
 
     public StrategyCycle save(StrategyCycle cycle) {
@@ -189,7 +188,7 @@ public class StrategyCycleStore implements StrategyCyclePort {
 
     // --- VR 사이클 상세 (strategy_cycle의 vr_* 컬럼) ---
 
-    // VR 사이클 상세 저장 — 사이클 행과 옛 상세 테이블에 함께 쓴다. 옛 테이블은 직전 이미지로 되돌릴 때 필요하고 다음 배포에서 지운다
+    // VR 사이클 상세 저장 — 이미 있는 사이클 행의 컬럼을 채운다(보류 사유는 건드리지 않는다)
     @Transactional
     public StrategyCycleVrDetail saveVrDetail(StrategyCycleVrDetail detail) {
         StrategyCycleEntity cycle = jpaRepository.findById(detail.strategyCycleId())
@@ -199,7 +198,6 @@ public class StrategyCycleStore implements StrategyCyclePort {
         cycle.setVrPoolLimitRate(detail.poolLimitRate());
         cycle.setVrRampWeeks(rampWeeksOf(detail));
         jpaRepository.save(cycle);
-        vrRepository.save(toEntity(detail));
         return detail;
     }
 
@@ -212,11 +210,6 @@ public class StrategyCycleStore implements StrategyCyclePort {
         if (cycle.getVrRolloverHoldReason() == reason) return false;
         cycle.setVrRolloverHoldReason(reason);
         jpaRepository.save(cycle);
-        // 옛 상세 테이블에도 같은 사유를 남긴다
-        vrRepository.findById(strategyCycleId).ifPresent(old -> {
-            old.setRolloverHoldReason(reason);
-            vrRepository.save(old);
-        });
         return true;
     }
 
@@ -242,18 +235,6 @@ public class StrategyCycleStore implements StrategyCyclePort {
 
     private static Integer rampWeeksOf(StrategyCycleVrDetail detail) {
         return detail.rampWeeks() != null ? Math.toIntExact(detail.rampWeeks()) : null;
-    }
-
-    private StrategyCycleVrEntity toEntity(StrategyCycleVrDetail detail) {
-        // find-or-create upsert — strategy_cycle_id PK 기준
-        StrategyCycleVrEntity entity = PersistenceSupport.findOrCreate(
-                detail.strategyCycleId(), vrRepository, StrategyCycleVrEntity::new);
-        entity.setStrategyCycleId(detail.strategyCycleId());
-        entity.setValue(detail.value());
-        entity.setGradient(detail.gradient());
-        entity.setPoolLimitRate(detail.poolLimitRate());
-        entity.setRampWeeks(rampWeeksOf(detail));
-        return entity;
     }
 
     // --- 투자금 변경 이력 (cycle_capital_event) ---

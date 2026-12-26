@@ -1,6 +1,5 @@
 package com.kista.tradingcore.trading.application.service;
 
-import com.kista.tradingcore.trading.adapter.out.persistence.DetailColumnsDualWriteDbTest;
 import com.kista.tradingcore.trading.adapter.out.persistence.CyclePositionStore;
 import com.kista.tradingcore.trading.adapter.out.persistence.StrategyStore;
 import com.kista.tradingcore.trading.adapter.out.persistence.StrategyCycleStore;
@@ -257,15 +256,13 @@ class ZeroShareWithdrawalCycleDbTest extends DataJpaTestBase {
             cycle_position_infinite {is_reverse_mode=false}
             """;
 
-    // 저장값 덤프(행 id·FK·시각 열 제외) — 사이클·포지션·리버스모드 행. 부모에 접힌 상세 컬럼(V32)은 열에서 빼고 옛 테이블과의 일치로 확인한다
+    // 저장값 덤프(행 id·FK·시각 열 제외) — 사이클·포지션·리버스모드 행. 포지션 행에 담긴 리버스모드는 값이 있을 때만 따로 한 줄로 낸다(이름은 기대 문자열을 뽑을 때의 테이블·열 이름)
     private static final String[][] DUMP_TABLES = {
             {"strategy_cycle", "SELECT t.start_amount, t.open_amount, t.end_amount, t.start_date, t.end_date FROM trading.strategy_cycle t WHERE t.strategy_id = ?"},
             {"cycle_position", "SELECT t.deposit, t.closing_price, t.avg_price, t.holdings FROM trading.cycle_position t JOIN trading.strategy_cycle sc ON sc.id = t.strategy_cycle_id WHERE sc.strategy_id = ? ORDER BY t.created_at"},
-            {"cycle_position_infinite", "SELECT t.* FROM trading.cycle_position_infinite t JOIN trading.cycle_position cp ON cp.id = t.cycle_position_id JOIN trading.strategy_cycle sc ON sc.id = cp.strategy_cycle_id WHERE sc.strategy_id = ?"}};
+            {"cycle_position_infinite", "SELECT t.reverse_mode AS is_reverse_mode FROM trading.cycle_position t JOIN trading.strategy_cycle sc ON sc.id = t.strategy_cycle_id WHERE sc.strategy_id = ? AND t.reverse_mode IS NOT NULL ORDER BY t.created_at"}};
 
     private String dumpStoredRows() {
-        // 부모에 접힌 상세 컬럼은 옛 상세 테이블과 같다(상세 없는 종류는 NULL)
-        assertThat(DetailColumnsDualWriteDbTest.MISMATCH_COUNTS).allSatisfy(sql -> assertThat(jdbcTemplate.queryForObject(sql, Integer.class)).isZero());
         StringBuilder sb = new StringBuilder();
         for (String[] t : DUMP_TABLES) {
             for (java.util.Map<String, Object> row : jdbcTemplate.queryForList(t[1], strategyId)) {

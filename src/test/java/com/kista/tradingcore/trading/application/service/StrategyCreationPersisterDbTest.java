@@ -1,6 +1,5 @@
 package com.kista.tradingcore.trading.application.service;
 
-import com.kista.tradingcore.trading.adapter.out.persistence.DetailColumnsDualWriteDbTest;
 import com.kista.tradingcore.trading.application.service.kind.CreationDraft;
 import com.kista.tradingcore.trading.application.service.kind.StrategyKinds;
 import com.kista.tradingcore.trading.application.service.kind.dca.DcaKind;
@@ -163,7 +162,7 @@ class StrategyCreationPersisterDbTest extends DataJpaTestBase {
         verify(vrStrategyDetailService).saveVersionDetail(any(), eq(2), eq(new BigDecimal("15.00")), eq(250), eq(ramp));
         verify(vrStrategyDetailService).saveInitialCycleDetail(any(), eq(new BigDecimal("2500")), eq(vrDetail));
         verify(cyclePositionStore, never()).saveInfiniteDetail(any());
-        assertThat(countRows("trading.strategy_infinite_version", "strategy_version_id")).isZero();
+        assertThat(countInfiniteVersions()).isZero();
         assertThat(countRows("trading.strategy_dca_rule", "strategy_version_id")).isZero();
     }
 
@@ -174,7 +173,7 @@ class StrategyCreationPersisterDbTest extends DataJpaTestBase {
                 new BigDecimal("1000"), BigDecimal.ZERO, null, null, new BigDecimal("1000"), new BigDecimal("1000"), null, LocalDate.now(), null));
 
         assertThat(countStrategyRows()).isEqualTo(1);
-        assertThat(countRows("trading.strategy_infinite_version", "strategy_version_id")).isZero();
+        assertThat(countInfiniteVersions()).isZero();
         assertThat(countRows("trading.strategy_dca_rule", "strategy_version_id")).isZero();
         verify(cyclePositionStore, never()).saveInfiniteDetail(any());
         verifyNoInteractions(vrStrategyDetailService);
@@ -211,6 +210,12 @@ class StrategyCreationPersisterDbTest extends DataJpaTestBase {
     private Integer countRows(String table, String versionColumn) {
         return jdbcTemplate.queryForObject("SELECT count(*) FROM " + table + " d JOIN trading.strategy_version sv ON sv.id = d."
                 + versionColumn + " JOIN trading.strategy s ON s.id = sv.strategy_id WHERE s.account_id = ?", Integer.class, accountId);
+    }
+
+    // 분할 수(INFINITE 상세)가 있는 버전 수
+    private Integer countInfiniteVersions() {
+        return jdbcTemplate.queryForObject("SELECT count(*) FROM trading.strategy_version sv JOIN trading.strategy s ON s.id = sv.strategy_id "
+                + "WHERE s.account_id = ? AND sv.division_count IS NOT NULL", Integer.class, accountId);
     }
 
     private Integer countStrategyRows() {
@@ -303,18 +308,17 @@ class StrategyCreationPersisterDbTest extends DataJpaTestBase {
                 """);
     }
 
-    // ---- 저장값 덤프(행 id·FK·시각 열 제외) — 저장 순서 변경 전후 최종 저장값 비교용. 부모에 접힌 상세 컬럼(V32)은 열에서 빼고 옛 테이블과의 일치로 확인한다
+    // ---- 저장값 덤프(행 id·FK·시각 열 제외) — 저장 순서 변경 전후 최종 저장값 비교용. 부모 행에 담긴 종류별 상세는 값이 있을 때만 따로 한 줄로 낸다(이름은 기대 문자열을 뽑을 때의 테이블 이름)
     private static final String[][] DUMP_TABLES = {
             {"strategy", "SELECT t.* FROM trading.strategy t WHERE t.account_id = ?"},
             {"strategy_version", "SELECT t.version_no FROM trading.strategy_version t JOIN trading.strategy s ON s.id = t.strategy_id WHERE s.account_id = ?"},
-            {"strategy_infinite_version", "SELECT t.* FROM trading.strategy_infinite_version t JOIN trading.strategy_version sv ON sv.id = t.strategy_version_id JOIN trading.strategy s ON s.id = sv.strategy_id WHERE s.account_id = ?"},
+            {"strategy_infinite_version", "SELECT t.division_count FROM trading.strategy_version t JOIN trading.strategy s ON s.id = t.strategy_id WHERE s.account_id = ? AND t.division_count IS NOT NULL"},
+            {"strategy_vr_version", "SELECT t.interval_weeks, t.band_width FROM trading.strategy_version t JOIN trading.strategy s ON s.id = t.strategy_id WHERE s.account_id = ? AND t.interval_weeks IS NOT NULL"},
             {"strategy_dca_rule", "SELECT t.* FROM trading.strategy_dca_rule t JOIN trading.strategy_version sv ON sv.id = t.strategy_version_id JOIN trading.strategy s ON s.id = sv.strategy_id WHERE s.account_id = ? ORDER BY t.sort_order"},
             {"strategy_cycle", "SELECT t.start_amount, t.open_amount, t.end_amount, t.start_date, t.end_date FROM trading.strategy_cycle t JOIN trading.strategy s ON s.id = t.strategy_id WHERE s.account_id = ?"},
             {"cycle_position", "SELECT t.deposit, t.closing_price, t.avg_price, t.holdings FROM trading.cycle_position t JOIN trading.strategy_cycle sc ON sc.id = t.strategy_cycle_id JOIN trading.strategy s ON s.id = sc.strategy_id WHERE s.account_id = ?"}};
 
     private String dumpStoredRows() {
-        // 부모에 접힌 상세 컬럼은 옛 상세 테이블과 같다(상세 없는 종류는 NULL)
-        assertThat(DetailColumnsDualWriteDbTest.MISMATCH_COUNTS).allSatisfy(sql -> assertThat(jdbcTemplate.queryForObject(sql, Integer.class)).isZero());
         StringBuilder sb = new StringBuilder();
         for (String[] t : DUMP_TABLES) {
             for (java.util.Map<String, Object> row : jdbcTemplate.queryForList(t[1], accountId)) {

@@ -82,13 +82,11 @@ class PauseDuringPlanningIT {
                 accountId, userId, crypto.encrypt("12345678-01"), crypto.encrypt("key"), crypto.encrypt("secret"));
         jdbc.update("INSERT INTO trading.strategy (id, account_id, type, ticker, status, created_at) VALUES (?, ?, 'INFINITE', 'SOXL', 'ACTIVE', now())",
                 strategyId, accountId);
-        jdbc.update("INSERT INTO trading.strategy_version (id, strategy_id, version_no, created_at) VALUES (?, ?, 1, now())", versionId, strategyId);
-        jdbc.update("INSERT INTO trading.strategy_infinite_version (strategy_version_id, division_count) VALUES (?, 20)", versionId);
+        jdbc.update("INSERT INTO trading.strategy_version (id, strategy_id, version_no, division_count, created_at) VALUES (?, ?, 1, 20, now())", versionId, strategyId);
         jdbc.update("INSERT INTO trading.strategy_cycle (id, strategy_id, strategy_version_id, start_amount, open_amount, start_date, created_at) "
                 + "VALUES (?, ?, ?, 1000.00, 1000.00, ?, now())", cycleId, strategyId, versionId, today.minusDays(1));
-        jdbc.update("INSERT INTO trading.cycle_position (id, strategy_cycle_id, deposit, closing_price, avg_price, holdings, created_at) VALUES (?, ?, 1000.00, 20.00, NULL, 0, now())",
+        jdbc.update("INSERT INTO trading.cycle_position (id, strategy_cycle_id, deposit, closing_price, avg_price, holdings, reverse_mode, created_at) VALUES (?, ?, 1000.00, 20.00, NULL, 0, false, now())",
                 positionId, cycleId);
-        jdbc.update("INSERT INTO trading.cycle_position_infinite (cycle_position_id, is_reverse_mode) VALUES (?, false)", positionId);
 
         TradingAccount account = TradingFixtures.tradingAccount(accountId, userId);
         ctx = new BatchContext(strategyStore.findByIdOrThrow(strategyId), strategyCycleStore.requireLatestByStrategyId(strategyId),

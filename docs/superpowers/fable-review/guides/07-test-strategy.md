@@ -185,13 +185,13 @@ grep -rc "@Test" --include='*.java' src/test trading-core/src/test | awk -F: '{s
 
 | 지운 테스트 | 대신 잡는 테스트 |
 |---|---|
-| `StrategyStoreVrDetailTest.save_andFindByVersionId_roundTrip`·`…_withActiveRamp` | `DetailColumnsDualWriteDbTest.상세_저장은_부모와_옛_테이블에_같은_값을_남긴다`(램프 계산은 커널 테스트) |
+| `StrategyStoreVrDetailTest.save_andFindByVersionId_roundTrip`·`…_withActiveRamp` | `DetailColumnsDbTest.상세는_부모_행에_저장되고_그대로_읽힌다`(램프 계산은 커널 테스트) |
 | `StrategyCycleStoreVrDetailTest.save_andFindByCycleId_roundTrip` | 같은 테스트 |
-| `…HasNoDeletedAt_confirmedBySchema` 2건 | `StrategyVrSchemaTest`(두 테이블의 컬럼 전체를 고정) |
+| `…HasNoDeletedAt_confirmedBySchema` 2건 | `StrategyVrSchemaTest`(11 T7 2단계 뒤에는 대상 테이블이 없어 필요 없다. 이 테스트는 옮긴 컬럼의 타입과 제약, 옛 테이블이 없음을 본다) |
 | `FearGreedSnapshotStoreTest.save_thenFindBySourceSince_returnsSavedSnapshot` | 같은 클래스의 `findBySourceSince_*` |
 | `BrokerTokenStoreTest.saveToken_thenFindValidToken_returnsToken`·`findValidToken_unknownAccount_returnsEmpty` | `saveToken_sameAccountAgain_upsertsToLatestValue`·`invalidateToken_staleAccessToken_preservesFreshToken`·`findValidToken_expiredToken_returnsEmpty` |
 
-11 T7의 2단계(옛 테이블 삭제)에서 `DetailColumnsDualWriteDbTest`를 고칠 때 `findVrDetail` 전체 값 비교 두 줄(버전·사이클)은 다른 테스트로 옮겨서라도 남긴다. VR 상세 필드 전체의 저장·조회를 보는 곳이 거기뿐이다.
+11 T7의 2단계(옛 테이블 삭제)에서 `DetailColumnsDualWriteDbTest`를 `DetailColumnsDbTest`로 고쳤다. `findVrDetail` 전체 값 비교 두 줄(버전·사이클)은 지우지 않는다. VR 상세 필드 전체의 저장·조회를 보는 곳이 거기뿐이다.
 
 변이 4종(VR 유예 주수 뒤바꿈, 사이클 기울기 +1, 공포탐욕 등급 고정, 토큰 값 변형)을 남은 테스트가 모두 잡았다.
 
