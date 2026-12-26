@@ -2,7 +2,7 @@
 
 **목적: 각 PC가 자기 PC에서 한 작업을 직접 배포하되, 서로 충돌하지 않게 한다.**
 
-- 마지막 갱신: 2026-12-26 (맥북, 5절 문서 예산 정정)
+- 마지막 갱신: 2026-12-26 (맥북, #16-4 등록)
 - 운영(origin/main): 55b413342
 - 모든 PC가 함께 고치는 문서다. 자기 PC가 맡은 배포는 3절에 직접 추가하고 갱신한다.
 - 공개 저장소다. 계좌, 전략 ID, 보유 수량, 운영 조회 결과, 고치지 않은 결함의 자세한 내용은 적지 않는다.
@@ -91,6 +91,7 @@ ui 일정: kista-ui 저장소에서 같은 명령을 실행한다.
 | 16-1 | 12-27(일) 12:17 | 아이맥 | 예정 | duet/chore/drop-legacy-tables (17e837d8f) | 쓰지 않는 테이블 2개를 지운다(root V18, trading V31). **V16(#18), V17(#19), V30(#6-1)이 운영에 적용된 뒤에만 낸다.** 먼저 나가면 그 번호를 실은 이미지가 기동하지 못한다. 셋 중 하나라도 밀리면 이것도 미룬다. 필요한 kista-infra 변경은 12-24에 반영됐다(7624303). 매매 계산과 무관하고 스펙 변경과 짝 ui가 없다. 지운 테이블은 되돌릴 수 없지만 직전 이미지도 쓰지 않아 이미지 롤백은 된다. #16 뒤에 하루를 비우려고 #16보다 먼저 낸다. 슬롯 deploy/1227-drop(#14-1 위). 슬롯 테스트는 공유 테스트 DB의 이력을 확인한 뒤 돌린다. |
 | 16 | 12-27(일) 13:47 | 아이맥 | 예정 | duet/chore/actions-minor-patch (1aad158f6) | 배포 워크플로가 바뀌므로 다음 배포까지 하루 이상 남는 날 낸다. #16-1이 정상일 때 낸다. 다음 실제 배포는 12-28 14:17 #16-2다. 앱은 재배포되지 않는다. push 뒤 build_only 수동 실행으로 GHCR 로그인을 확인한다. |
 | 16-2 | 12-28(월) 14:17 | 맥북 | 예정 | fix/toss-failure-classification (fda6c78ab) | 토스 인증 실패와 일시 장애를 구분하고, 재요청의 거절 판정을 좁힌다. 지원하지 않는 요청·응답 형식은 415·406으로 응답한다. 주문 계산은 바뀌지 않고 마이그레이션, 스펙 변경, 짝 ui가 없다. 매매에 닿는 곳은 토스 경로뿐이라 #5의 첫 세션과 원인을 가를 수 있다. #16-1과 #16이 모두 정상일 때만 낸다. #16 뒤 첫 앱 배포라 배포 잡의 토큰 발급과 서버 적용 요청도 확인한다. 고유 커밋 dd6fcc02c, fda6c78ab. 슬롯 deploy/1228-toss. |
+| 16-4 | 12-28(월) 14:17 | 맥북 | 예정 | docs/rollback-runbook (a12b2d4ce) | 되돌리기 절차와 배포 금지 창(매일 07:25~07:40 KST) 문서를 지금 kista-infra 동작에 맞춘다. 문서 두 개(deploy/server/README.md, docs/agents/docker-infra.md)만 바뀐다. 따로 내지 않고 #16-2와 한 번에 push한다. #16-2가 밀리면 다음 맥북 배포에 싣는다. 고유 커밋 a12b2d4ce. |
 | 16-3 | 12-28(월) 15:17 | 아이맥 | 예정 | fix/finance-yearly-full-year (6fc57573d) | 가계부의 올해 연간 집계(요약, 추이, 예산 대비 실적)를 오늘까지에서 12월 31일까지로 넓힌다. 올해 예산 배정액은 12개월치, 월평균은 이번 달 말일까지로 계산한다. 응답에 comparableTotal을 추가한다(API 스펙 변경). 매매 코드와 마이그레이션은 바뀌지 않는다. #16-2가 끝난 뒤에 낸다. **짝 ui(kista-ui feat/finance-yearly-full-year)를 바로 이어서 낸다. 그날 14:50까지 짝 ui가 준비되지 않으면 이 배포도 함께 미룬다.** 되돌릴 때는 api를 먼저, ui를 바로 이어서 되돌린다. ui만 되돌리지 않는다. 고유 커밋 cefc282de, 6fc57573d. 슬롯 deploy/1228-finance. |
 | 7-1 | 12-29(화) 08:47 | 아이맥 | 예정 | fix/notify-delivery (c3c1b5ca2) | 03 첫 미국 세션(12-28 밤)은 기존 알림 방식으로 관찰한다. #9, #10과 충돌하므로 그 앞에 넣는다. #8-0과 한 번에 push한다(슬롯 deploy/1229-notify). |
 | 8-0 | 12-29(화) 08:47 | 아이맥 | 예정 | feat/notification-groups의 5f2f5b232 (설계 문서 6feb185c6 포함) | #7-1 위에 쌓여 있어 같은 push에 넣는다. 짝 ui(ui #6)가 있다. |
@@ -227,6 +228,7 @@ ui 일정: kista-ui 저장소에서 같은 명령을 실행한다.
 - **#16-1과 #7-1, #8-0, #20~#24:** modules/tradingcore/notify.md의 EPR 소유 문단. 레거시 trading.event_publication 문장은 지운다.
 - **#15-3과 #9~#15-2, #20~#24:** PlatformAutoConfiguration의 @Import 목록이 충돌한다. SchedulerMetricsListener와 LockedJobRunner를 모두 남긴다. #9 뒤에는 STARTED가 없으므로 SchedulerMetricsListener의 "started" 비교 줄을 지운다. R7에서는 AppErrorRaisedListenerTest의 Class.forName 문자열 3개도 바꾼다.
 - **#16-2와 #15-3:** TossHttpClient와 TossHttpClientTest. 오류 분류는 #16-2의 `TossApiException.clientError`를 남기고 #15-3의 집계를 얹는다. #29-1, #36과는 OrderSubmissionReconcilerTest가 겹친다.
+- **#16-4와 #27-3, #27-4:** deploy/server/README.md. 메리츠 토큰 롤백 주의 문단과 #16-4의 "수동 롤백" 목록, "Flyway 관련 롤백 주의"를 모두 남긴다. 다른 배포에서 docker-infra.md의 "2-role 배포"와 "Flyway 마이그레이션 backward-compat" 줄이 충돌하면 #16-4의 문장을 바탕으로 푼다.
 - **#15-5와 #15, #15-3:** TradingCandidatePlanner와 테스트 3개(생성자 인자). #15-5 슬롯에서 푼다. #27 이후에는 StrategyPort의 `lockIfActive`를 Store로 옮긴다.
 - **#15-6과 #13:** PlatformJsonConfig와 테스트. 양쪽을 모두 살린다. #15-3(1-7 슬롯), #29-1, #36, #37과는 TossAuthApiTest가 겹친다.
 - **#38-1과 #24-1:** TradingOrderExecutorTest. 충돌하면 #24-1의 도우미를 남기고 #38-1의 새 테스트만 더한다. deploy/0222-terms 슬롯에서 푼다.
