@@ -238,7 +238,7 @@ class TradingCandidatePlanner {
         Map<UUID, List<Slot>> slotsByAccount = new LinkedHashMap<>();
         candidates.stream()
                 .filter(candidate -> !candidate.creatableOrders().isEmpty())
-                .map(candidate -> new Slot(candidate.state().ctx(), candidate.creatableOrders()))
+                .map(candidate -> new Slot(candidate.state().ctx(), candidate.creatableOrders(), candidate.state().planState()))
                 .forEach(slot -> slotsByAccount
                         .computeIfAbsent(slot.ctx().account().id(), _ -> new ArrayList<>())
                         .add(slot));
@@ -316,8 +316,8 @@ class TradingCandidatePlanner {
         return orders.stream().filter(order -> order.direction() == direction).toList();
     }
 
-    // 원장 판정 대상 슬롯 — 사이클(ctx), 신규 생성 가능한 주문
-    private record Slot(BatchContext ctx, List<PlannedOrder> orders) {}
+    // 원장 판정 대상 슬롯 — 사이클(ctx), 신규 생성 가능한 주문, 계획 상태(VR 사이클 매수 한도 판정용)
+    private record Slot(BatchContext ctx, List<PlannedOrder> orders, PlanState planState) {}
 
     // 저장 직전 판정에서 빠진 주문 — DCA의 BUY·SELL, 그 외 전략은 SELL만(BUY 거절은 rejectedContexts)
     private record DroppedOrders(BatchContext ctx, List<PlannedOrder> orders, DcaSkipReason reason, String detail) {}
@@ -395,8 +395,13 @@ class TradingCandidatePlanner {
         boolean sellsDropped = ledgerBudget.sellsExceedAvailable(ctx.currentCycle(), tradeDate, fresh);
         List<PlannedOrder> candidates = sellsDropped ? ordersOf(fresh, OrderDirection.BUY) : fresh;
         // 저장 직전 원장 잔여 — 이미 저장된 슬롯을 뺀 신규 주문만 판정하므로 remaining에서 한 번만 빠진다
-        BigDecimal remaining = ledgerBudget.remaining(ctx.currentCycle(), tradeDate);
+        BigDecimal remaining = ledgerBudget.remainingWithinCycleLimit(ctx.currentCycle(), tradeDate, ctx.strategy().type(), slot.planState());
         StrategyLedgerBudget.LedgerFit fit = ledgerBudget.fit(ctx.strategy().type(), candidates, remaining);
+        if (fit.trimmed()) {
+            log.info("[strategyId={}] BUY 원장 예산 내 축소: budget={}, 수량 {}→{}주, 금액 {}→{}", ctx.strategy().id(), remaining,
+                    AccountBalance.buyQuantity(candidates), AccountBalance.buyQuantity(fit.orders()),
+                    fit.requiredBuyUsd(), AccountBalance.buyTotal(fit.orders()));
+        }
         if (!fit.orders().isEmpty()) {
             orderPlanner.savePlannedOrders(fit.orders(), ctx.account(), ctx.currentCycle().id());
         }

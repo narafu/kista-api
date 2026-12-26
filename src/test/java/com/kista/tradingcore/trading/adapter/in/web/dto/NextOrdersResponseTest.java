@@ -28,7 +28,7 @@ class NextOrdersResponseTest {
     @Test
     void from_mapsLedgerCheckFields() {
         LedgerCheckPreview check = new LedgerCheckPreview(
-                new BigDecimal("177.61"), new BigDecimal("304.32"), false, true);
+                new BigDecimal("177.61"), new BigDecimal("304.32"), false, true, 8, 2);
         NextOrdersPreview preview = new NextOrdersPreview(
                 LocalDate.now(), null, List.of(), null, List.of(), BigDecimal.ZERO, check, 0, null, null, false);
 
@@ -38,6 +38,8 @@ class NextOrdersResponseTest {
         assertThat(summary.requiredBuyUsd()).isEqualByComparingTo("304.32");
         assertThat(summary.sufficient()).isFalse();
         assertThat(summary.trimmed()).isTrue();
+        assertThat(summary.requiredBuyQuantity()).isEqualTo(8);
+        assertThat(summary.fittedBuyQuantity()).isEqualTo(2);
     }
 
     @Test

@@ -91,7 +91,7 @@ class TradingAlertNotifier {
         String text = e.failedCount() > 0
                 ? TelegramHttpClient.html("⚠️ <b>증권사 주문 가능 금액 부족</b> — %s %s 매수 %d건 실패%s. 예수금 확인 바랍니다.",
                         e.accountNickname(), strategy, e.failedCount(), partial)
-                : TelegramHttpClient.html("⚠️ <b>전략 원장 예수금 부족</b> — %s %s 오늘 매수 주문을 내지 않았습니다.", e.accountNickname(), strategy);
+                : TelegramHttpClient.html("⚠️ <b>전략 매수 가능 금액 부족</b> — %s %s 오늘 매수 주문을 내지 않았습니다.", e.accountNickname(), strategy);
         notifyUser(e.userId(), NotificationType.PROBLEM_ALERT, "예수금 부족", text);
     }
 

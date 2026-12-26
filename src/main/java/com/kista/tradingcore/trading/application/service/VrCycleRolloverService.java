@@ -166,7 +166,7 @@ class VrCycleRolloverService {
                             "인출 금액이 예수금보다 커서 다음 주기로 넘어가지 못했습니다. 인출 금액을 조정해 주세요.");
                 }
                 case NON_POSITIVE_VALUE -> {
-                    log.warn("[strategyId={}] VR 롤오버 보류 — V′≤0 (newValue={})", strategy.id(), held.newValue());
+                    log.warn("[strategyId={}] VR 롤오버 보류 — V′≤0 (value={}, newValue={})", strategy.id(), value, held.newValue());
                     yield hold(ctx, held.reason(),
                             "VR V′≤0 — 롤오버 보류: strategyId=" + strategy.id() + " newValue=" + held.newValue(),
                             "다음 주기 목표 평가금(V)이 0 이하로 계산돼 다음 주기로 넘어가지 못했습니다. 설정을 조정해 주세요.");

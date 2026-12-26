@@ -56,6 +56,14 @@ public record AccountBalance(
                 .reduce(BigDecimal.ZERO, BigDecimal::add);
     }
 
+    // 주문 목록 중 BUY 합계 수량(주)
+    public static int buyQuantity(List<PlannedOrder> orders) {
+        return orders.stream()
+                .filter(o -> o.direction() == OrderDirection.BUY)
+                .mapToInt(PlannedOrder::quantity)
+                .sum();
+    }
+
     // 장부가 = 예수금 + 보유 × 평단(평단 기록이 없으면 원가 0) — 반올림하지 않는다
     public BigDecimal bookValue() {
         return avgPrice == null ? deposit : deposit.add(holdings.multiply(avgPrice));

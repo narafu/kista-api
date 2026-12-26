@@ -751,7 +751,7 @@ class TradingCycleControllerTest {
                 com.kista.shared.kernel.StrategyTicker.SOXL, OrderType.LOC, OrderDirection.BUY, 1, new BigDecimal("100"));
         var preview = new com.kista.tradingcore.trading.domain.model.NextOrdersPreview(
                 LocalDate.of(2026, 1, 5), null, List.of(buy), null, List.of(), BigDecimal.ZERO,
-                new com.kista.tradingcore.trading.domain.model.LedgerCheckPreview(new BigDecimal("50"), new BigDecimal("100"), false, false),
+                new com.kista.tradingcore.trading.domain.model.LedgerCheckPreview(new BigDecimal("50"), new BigDecimal("100"), false, false, 1, 0),
                 0, null, null, false);
         when(tradingPreview.preview(eq(CYCLE_ID), any())).thenReturn(preview);
 
@@ -759,7 +759,7 @@ class TradingCycleControllerTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.warnings.length()").value(1))
                 .andExpect(jsonPath("$.warnings[0].code").value("LEDGER_SHORTFALL"))
-                .andExpect(jsonPath("$.warnings[0].detail").value("전략 원장 예수금 $50.00로는 매수 $100.00를 접수할 수 없습니다."));
+                .andExpect(jsonPath("$.warnings[0].detail").value("전략이 매수에 쓸 수 있는 금액 $50.00로는 매수 $100.00를 접수할 수 없습니다."));
     }
 
     // --- 검증 전용 엔드포인트 — 통과·거절 모두 200 + {fieldErrors, warnings, derived} ---

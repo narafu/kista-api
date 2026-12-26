@@ -68,6 +68,12 @@ public class VrCycleOrderStrategy implements CycleOrderStrategy<VrInput> {
         return vrStrategy.buildCappedBuyOrders(vrPosition, ticker, tradeDate, cap);
     }
 
+    // poolLimit − poolUsed(예수금 이내) — 주문을 만들 때 쓴 잔여 예산과 같은 값
+    @Override
+    public Optional<BigDecimal> remainingCycleBuyLimit(PlanState state) {
+        return state instanceof VrPosition vrPosition ? Optional.of(VrStrategy.remainingBudget(vrPosition)) : Optional.empty();
+    }
+
     // 예산 축소 — 싼 단(꼬리)부터 덜어낸다. buildBuyLadder가 pool 예산 초과 시 m 증가 방향으로 break하는 것과 같아
     // "예산이 budget이었다면 사다리가 냈을 결과"를 재현할 뿐 공식은 바뀌지 않는다. 캡 병합 단(1주 rung N개 묶음)은
     // rung 단위로 수량을 줄인다 — 단 통째 제외면 갭다운 시 결과가 비어 캡 없는 원본 사다리가 접수된다
@@ -95,8 +101,8 @@ public class VrCycleOrderStrategy implements CycleOrderStrategy<VrInput> {
                                                    PlanState state) {
         if (!(state instanceof VrPosition vrPosition)) return missing;
         Set<OrderTiming> timings = candidates.stream().filter(VrCycleOrderStrategy::isBuy).map(PlannedOrder::timing).collect(Collectors.toSet());
-        int remaining = buyQuantity(candidates)
-                - buyQuantity(existing.stream().filter(order -> timings.contains(order.timing())).toList()); // 사다리와 bootstrap은 시점이 다른 별개 매수
+        int remaining = AccountBalance.buyQuantity(candidates)
+                - AccountBalance.buyQuantity(existing.stream().filter(order -> timings.contains(order.timing())).toList()); // 사다리와 bootstrap은 시점이 다른 별개 매수
         // 캡이 달라진 사다리는 수량 상한만으로 사이클 매수 한도를 넘을 수 있어 저장된 매수 금액을 뺀 잔여 한도로도 제한한다
         // 부분 체결 뒤 취소한 단은 poolUsed와 겹쳐 두 번 빠진다 — 덜 사는 쪽이라 그대로 둔다
         BigDecimal budget = VrStrategy.remainingBudget(vrPosition).subtract(AccountBalance.buyTotal(existing));
@@ -118,10 +124,6 @@ public class VrCycleOrderStrategy implements CycleOrderStrategy<VrInput> {
 
     private static boolean isBuy(PlannedOrder order) {
         return order.direction() == OrderDirection.BUY;
-    }
-
-    private static int buyQuantity(List<PlannedOrder> orders) {
-        return orders.stream().filter(VrCycleOrderStrategy::isBuy).mapToInt(PlannedOrder::quantity).sum();
     }
 
     @Override

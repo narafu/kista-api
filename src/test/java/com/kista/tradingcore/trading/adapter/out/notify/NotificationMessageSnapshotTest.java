@@ -181,9 +181,9 @@ class NotificationMessageSnapshotTest {
     @DisplayName("notifyInsufficientBalance — 전략 원장 상한 거절(failedCount=0)")
     void notifyInsufficientBalanceLedgerCap() {
         alerts.onInsufficientBalance(new InsufficientBalanceEvent(USER_ID, ACCOUNT_ID, NICK, StrategyTicker.SOXL, StrategyType.INFINITE, 0, false, OrderDirection.BUY));
-        assertSent(NotificationType.PROBLEM_ALERT, "⚠️ <b>전략 원장 예수금 부족</b> — 내 &lt;계좌&gt; &amp; 1 SOXL 무한매수법 오늘 매수 주문을 내지 않았습니다.",
+        assertSent(NotificationType.PROBLEM_ALERT, "⚠️ <b>전략 매수 가능 금액 부족</b> — 내 &lt;계좌&gt; &amp; 1 SOXL 무한매수법 오늘 매수 주문을 내지 않았습니다.",
                 "예수금 부족",
-                "⚠️ 전략 원장 예수금 부족 — 내 <계좌> & 1 SOXL 무한매수법 오늘 매수 주문을 내지 않았습니다.");
+                "⚠️ 전략 매수 가능 금액 부족 — 내 <계좌> & 1 SOXL 무한매수법 오늘 매수 주문을 내지 않았습니다.");
     }
 
     @Test

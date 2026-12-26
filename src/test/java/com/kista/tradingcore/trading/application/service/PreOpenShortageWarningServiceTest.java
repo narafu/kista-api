@@ -77,7 +77,7 @@ class PreOpenShortageWarningServiceTest {
     private static final AccountHoldingsCheckPreview HOLDINGS_SHORT =
             new AccountHoldingsCheckPreview(new BigDecimal("3"), new BigDecimal("5"), false);
     private static final LedgerCheckPreview LEDGER_SHORT =
-            new LedgerCheckPreview(new BigDecimal("40"), new BigDecimal("100"), false, false);
+            new LedgerCheckPreview(new BigDecimal("40"), new BigDecimal("100"), false, false, 1, 0);
 
     @Test
     @DisplayName("계좌 예수금 부족은 전략마다 붙어도 계좌 줄 하나로, 보유 수량·원장 부족은 전략 줄로 모아 계좌당 1건 발행한다")

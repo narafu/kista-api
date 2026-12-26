@@ -10,10 +10,13 @@ import com.kista.shared.kernel.OrderDirection;
 import com.kista.shared.kernel.OrderTiming;
 import com.kista.shared.kernel.OrderType;
 import com.kista.shared.kernel.StrategyTicker;
+import com.kista.shared.kernel.StrategyType;
 import com.kista.tradingcore.matching.domain.model.AccountBalance;
 import com.kista.tradingcore.matching.domain.model.PlannedOrder;
+import com.kista.tradingcore.matching.domain.model.VrPosition;
 import com.kista.tradingcore.matching.domain.strategy.CycleOrderStrategies;
 import com.kista.tradingcore.matching.domain.strategy.InfiniteCycleOrderStrategy;
+import com.kista.tradingcore.matching.domain.strategy.VrCycleOrderStrategy;
 import com.kista.tradingcore.support.TradingFixtures;
 import com.kista.tradingcore.trading.application.event.InsufficientBalanceEvent;
 import com.kista.tradingcore.trading.adapter.out.persistence.CyclePositionStore;
@@ -207,6 +210,54 @@ class TradingCandidatePlannerLedgerTest {
     @Test
     void nothingIsSavedWhenCycleEndedWhilePlanning() throws Exception {
         saveSellAndBuy(BigDecimal.ZERO, List.of(), 0, DAY, 6, List.of());
+    }
+
+    // VR 한도 750에서 체결량을 모르는 취소 매수(cancelledAmount)가 있을 때 신규 bootstrap 7주 @10 저장 — 원장은 2000이라 넉넉하다
+    private void saveVrBootstrap(String cancelledAmount, int expectedQuantity) throws Exception {
+        OrderStore orderStore = mock(OrderStore.class);
+        CyclePositionStore cyclePositionStore = mock(CyclePositionStore.class);
+        TradingOrderPlanner orderPlanner = mock(TradingOrderPlanner.class);
+        ApplicationEventPublisher publisher = mock(ApplicationEventPublisher.class);
+        StrategyCycleStore strategyCycleStore = mock(StrategyCycleStore.class);
+        CycleOrderStrategies strategies = new CycleOrderStrategies(List.of(new VrCycleOrderStrategy(null)));
+        TradingCandidatePlanner planner = new TradingCandidatePlanner(orderStore, null, orderPlanner, null, strategies,
+                new StrategyLedgerBudget(cyclePositionStore, orderStore, mock(TradingBatchRunStore.class), strategies), null, publisher,
+                new TradingBatchGuard(publisher), new AccountBudgetLock(), null, null, new TradingParallelRunner(0), strategyCycleStore,
+                activeStrategies(), TransactionOperations.withoutTransaction());
+        TradingAccount account = TradingFixtures.tradingAccount(UUID.randomUUID(), UUID.randomUUID());
+        Strategy strategy = aStrategy().accountId(account.id()).type(StrategyType.VR).ticker(StrategyTicker.TQQQ).build();
+        StrategyCycle cycle = aStrategyCycle().strategyId(strategy.id()).startDate(DAY.minusDays(1)).build();
+        BatchContext ctx = new BatchContext(strategy, cycle, account, TradingFixtures.tradingUserProfile(account.userId()));
+        when(strategyCycleStore.requireLatestByStrategyId(strategy.id())).thenReturn(cycle);
+        when(cyclePositionStore.findLatestOne(cycle.id())).thenReturn(Optional.of(aCyclePosition().id(null).strategyCycleId(cycle.id())
+                .deposit(new BigDecimal("2000")).holdings(BigDecimal.ZERO).build()));
+        when(orderStore.findCancelledByCycleAndDate(cycle.id(), DAY)).thenReturn(List.of(anOrder().tradeDate(DAY)
+                .direction(OrderDirection.BUY).orderLeg("VR_BUY_01").quantity(BigDecimal.ONE).price(new BigDecimal(cancelledAmount))
+                .status(OrderStatus.CANCELLED).externalOrderId("E1").filledQuantity(null).build()));
+        AccountBalance balance = new AccountBalance(0, null, new BigDecimal("2000"));
+        VrPosition position = new VrPosition(balance, BigDecimal.ZERO, new BigDecimal("15"), new BigDecimal("750"), BigDecimal.ZERO);
+        PlannedOrder bootstrap = PlannedOrder.of(DAY, StrategyTicker.TQQQ, OrderType.LOC, OrderDirection.BUY, 7,
+                new BigDecimal("10"), OrderTiming.AT_CLOSE, "VR_BUY_01");
+
+        planner.saveAllocatedOrders(List.of(new TradingCandidatePlanner.CyclePlanCandidate(
+                new TradingCandidatePlanner.CycleState(ctx, balance, position, null, null), List.of(bootstrap), false)), DAY);
+
+        if (expectedQuantity > 0) {
+            verify(orderPlanner).savePlannedOrders(List.of(bootstrap.withQuantity(expectedQuantity)), account, cycle.id());
+        } else {
+            verify(orderPlanner, never()).savePlannedOrders(any(), any(), any());
+        }
+        verify(publisher, times(expectedQuantity > 0 ? 0 : 1)).publishEvent(any(InsufficientBalanceEvent.class));
+    }
+
+    @Test
+    void vrBuyIsTrimmedToCycleLimitWhenCancelledFillIsUnknown() throws Exception {
+        saveVrBootstrap("700", 5); // 한도 750 − 700 = 50 → 5주
+    }
+
+    @Test
+    void vrBuyIsRejectedWhenUnknownCancelledFillUsesUpCycleLimit() throws Exception {
+        saveVrBootstrap("750", 0);
     }
 
     // 저장 직전 재확인에서 전략이 여전히 ACTIVE인 저장소

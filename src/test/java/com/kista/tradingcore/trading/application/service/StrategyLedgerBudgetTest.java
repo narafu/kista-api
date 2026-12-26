@@ -6,7 +6,10 @@ import com.kista.shared.kernel.OrderTiming;
 import com.kista.shared.kernel.OrderType;
 import com.kista.shared.kernel.StrategyTicker;
 import com.kista.shared.kernel.StrategyType;
+import com.kista.tradingcore.matching.domain.model.AccountBalance;
+import com.kista.tradingcore.matching.domain.model.PlanState;
 import com.kista.tradingcore.matching.domain.model.PlannedOrder;
+import com.kista.tradingcore.matching.domain.model.VrPosition;
 import com.kista.tradingcore.matching.domain.strategy.CycleOrderStrategies;
 import com.kista.tradingcore.matching.domain.strategy.DcaCycleOrderStrategy;
 import com.kista.tradingcore.matching.domain.strategy.InfiniteCycleOrderStrategy;
@@ -248,5 +251,46 @@ class StrategyLedgerBudgetTest {
         when(orderStore.findPlannedOrPlacedByCycleAndDate(c.id(), DAY)).thenReturn(List.of(saved(c, OrderDirection.BUY, OrderStatus.PLACED, 10, "10")));
         when(orderStore.findCancelledByCycleAndDate(c.id(), DAY)).thenReturn(List.of(cancelledBuy(c, 10, "10.00", "E1", "L", "0", null)));
         assertThat(budget.remaining(c, DAY)).isEqualByComparingTo("900");
+    }
+
+    // 체결량을 모르는 취소 매수는 poolUsed에 없으므로 사이클 매수 한도(750 − 사용 100)에서도 주문 금액 전체를 뺀다
+    private BigDecimal remainingWithCancelled(StrategyType type, PlanState state, String ledger, String cancelledFilledQuantity, Order... open) {
+        StrategyCycle c = cycle("2000");
+        when(cyclePositionStore.findLatestOne(c.id())).thenReturn(Optional.of(
+                aCyclePosition().id(null).strategyCycleId(c.id()).deposit(new BigDecimal(ledger)).holdings(BigDecimal.ZERO).build()));
+        when(orderStore.findPlannedOrPlacedByCycleAndDate(c.id(), DAY)).thenReturn(List.of(open));
+        when(orderStore.findCancelledByCycleAndDate(c.id(), DAY)).thenReturn(List.of(anOrder().strategyCycleId(c.id()).tradeDate(DAY)
+                .direction(OrderDirection.BUY).quantity(BigDecimal.valueOf(5)).price(new BigDecimal("100")).status(OrderStatus.CANCELLED)
+                .externalOrderId("E1").orderLeg("VR_BUY_01").filledPrice(new BigDecimal("100"))
+                .filledQuantity(cancelledFilledQuantity == null ? null : new BigDecimal(cancelledFilledQuantity)).build()));
+        return budget.remainingWithinCycleLimit(c, DAY, type, state);
+    }
+
+    private static final VrPosition VR_POSITION = new VrPosition(new AccountBalance(0, null, new BigDecimal("2000.00")),
+            BigDecimal.ZERO, new BigDecimal("15.00"), new BigDecimal("750.00"), new BigDecimal("100.00"));
+
+    @Test
+    void unknownCancelledFillIsSubtractedFromVrCycleLimit() {
+        // 원장 2000 − 500 = 1500이지만 사이클 한도는 650 − 500 = 150
+        assertThat(remainingWithCancelled(StrategyType.VR, VR_POSITION, "2000", null)).isEqualByComparingTo("150");
+        // 같은 날 열린 매수 60도 한도에서 뺀다
+        assertThat(remainingWithCancelled(StrategyType.VR, VR_POSITION, "2000", null,
+                saved(cycle("1"), OrderDirection.BUY, OrderStatus.PLACED, 2, "30"))).isEqualByComparingTo("90");
+        // 원장이 더 작으면 원장을 쓴다
+        assertThat(remainingWithCancelled(StrategyType.VR, VR_POSITION, "600", null)).isEqualByComparingTo("100");
+    }
+
+    @Test
+    void exhaustedCycleLimitIsZeroNotNegative() {
+        // 한도보다 많이 빠져도 음수가 아니다 — 음수면 SELL만 있는 계획까지 BUY 거절로 잡힌다
+        assertThat(remainingWithCancelled(StrategyType.VR, VR_POSITION, "2000", null,
+                saved(cycle("1"), OrderDirection.BUY, OrderStatus.PLACED, 20, "30"))).isEqualByComparingTo("0");
+    }
+
+    @Test
+    void knownCancelledFillOrOtherStrategyKeepsLedgerRemaining() {
+        // 체결량을 알면 poolUsed에 이미 들어 있어 원장에서만 뺀다
+        assertThat(remainingWithCancelled(StrategyType.VR, VR_POSITION, "2000", "1")).isEqualByComparingTo("1900");
+        assertThat(remainingWithCancelled(StrategyType.INFINITE, PlanState.NONE, "2000", null)).isEqualByComparingTo("1500");
     }
 }
