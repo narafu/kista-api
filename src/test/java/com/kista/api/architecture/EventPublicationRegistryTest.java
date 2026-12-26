@@ -16,7 +16,8 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.modulith.events.IncompleteEventPublications;
+import org.springframework.modulith.events.FailedEventPublications;
+import org.springframework.modulith.events.ResubmissionOptions;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -41,7 +42,7 @@ import static org.mockito.Mockito.verify;
 class EventPublicationRegistryTest {
 
     @Autowired ApplicationEventPublisher eventPublisher;
-    @Autowired IncompleteEventPublications incompleteEventPublications;
+    @Autowired FailedEventPublications failedEventPublications;
     @Autowired JdbcTemplate jdbcTemplate;
     @Autowired TransactionTemplate transactionTemplate;
     @MockitoBean TelegramHttpClient telegramHttpClient;
@@ -58,7 +59,7 @@ class EventPublicationRegistryTest {
         transactionTemplate.executeWithoutResult(_ -> eventPublisher.publishEvent(event));
         assertThat(rows(event.userId().toString())).isEqualTo(1);
 
-        incompleteEventPublications.resubmitIncompletePublications(pub -> event.equals(pub.getEvent()));
+        failedEventPublications.resubmit(ResubmissionOptions.defaults().withFilter(pub -> event.equals(pub.getEvent())));
 
         // completion-mode: delete — 완료된 행은 남지 않는다
         assertThat(rows(event.userId().toString())).isZero();

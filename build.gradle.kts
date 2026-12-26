@@ -80,13 +80,10 @@ dependencies {
     testImplementation(libs.spring.security.test)
     testImplementation(libs.spring.boot.starter.security.test)
     testImplementation(libs.archunit.junit5)
-    // Boot 4 기술별 테스트 슬라이스 분리 — @WebMvcTest / @DataJpaTest+@AutoConfigureTestDatabase / TestRestTemplate
+    // Boot 4 기술별 테스트 슬라이스 분리 — @WebMvcTest / @DataJpaTest+@AutoConfigureTestDatabase
     testImplementation(libs.spring.boot.starter.webmvc.test)
     testImplementation(libs.spring.boot.starter.data.jpa.test)
     testImplementation(libs.spring.boot.starter.jdbc.test)
-    testImplementation(libs.spring.boot.resttestclient)
-    testImplementation(libs.spring.boot.http.client)
-    testImplementation(libs.spring.boot.restclient)
     // Spring Modulith 테스트 지원 (ApplicationModuleTest) + 모듈 구조 다이어그램 생성
     testImplementation(libs.spring.modulith.starter.test)
     testImplementation(libs.spring.modulith.docs)
