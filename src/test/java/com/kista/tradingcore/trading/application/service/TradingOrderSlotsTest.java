@@ -40,7 +40,7 @@ class TradingOrderSlotsTest {
             new AccountBalance(10, new BigDecimal("50.00"), new BigDecimal("20000")), StrategyTicker.SOXL, new BigDecimal("50.00"), 20);
     private final VrPosition vrPosition = new VrPosition(
             new AccountBalance(100, new BigDecimal("50.00"), new BigDecimal("50000.00")),
-            new BigDecimal("6000.00"), new BigDecimal("15.00"), new BigDecimal("50000.00"), BigDecimal.ZERO, 0);
+            new BigDecimal("6000.00"), new BigDecimal("15.00"), new BigDecimal("50000.00"), BigDecimal.ZERO);
 
     @Test
     void 무한매수_병합_매수가_접수됐으면_가격이_올라_갈라진_평단_별지점_매수를_다시_만들지_않는다() {
@@ -116,7 +116,7 @@ class TradingOrderSlotsTest {
     void VR_보충분은_사이클_매수_한도를_넘지_않는다() {
         // 보유 1·V 118·밴드 15%·한도 $120 — 1주@100.30 접수 뒤 캡 40이면 사다리가 40×2 + 33.43이 된다
         VrPosition small = new VrPosition(new AccountBalance(1, new BigDecimal("50.00"), new BigDecimal("1000.00")),
-                new BigDecimal("118.00"), new BigDecimal("15.00"), new BigDecimal("120.00"), BigDecimal.ZERO, 0);
+                new BigDecimal("118.00"), new BigDecimal("15.00"), new BigDecimal("120.00"), BigDecimal.ZERO);
         List<PlannedOrder> first = buys(new VrStrategy().buildOrders(small, StrategyTicker.TQQQ, new BigDecimal("50.00"), TODAY));
         assertThat(AccountBalance.buyTotal(first)).isEqualByComparingTo("100.30"); // 전제
         List<PlannedOrder> rerun = vr.capBuyOrders(first, new BigDecimal("40.00"), small, StrategyTicker.TQQQ, TODAY);

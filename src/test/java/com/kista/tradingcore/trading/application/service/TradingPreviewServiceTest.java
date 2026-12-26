@@ -603,7 +603,7 @@ class TradingPreviewServiceTest {
                 new BigDecimal("85.00"), OrderTiming.AT_OPEN, "VR_BUY_01");
         PlannedOrder rung2 = rung1.withPrice(new BigDecimal("77.27")).withLeg("VR_BUY_02");
         VrPosition position = new VrPosition(new AccountBalance(10, new BigDecimal("100.00"), new BigDecimal("1000.00")),
-                new BigDecimal("1000.00"), new BigDecimal("15.00"), new BigDecimal("750.00"), BigDecimal.ZERO, 0);
+                new BigDecimal("1000.00"), new BigDecimal("15.00"), new BigDecimal("750.00"), BigDecimal.ZERO);
         when(orderPort.findPlannedOrPlacedByCycleIdsAndDate(any(), any()))
                 .thenReturn(Map.of(cycle.id(), List.of(Order.fromPlanned(rung2, null, null))));
         when(ledgerBudget.unreportedCancelledBuys(eq(cycle), any())).thenReturn(List.of(Order.fromPlanned(rung1, null, null)));

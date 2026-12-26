@@ -30,17 +30,17 @@ class VrStrategyTypeTest {
 
     // ── 헬퍼 ──────────────────────────────────────────────────────────────────
 
-    // VrPosition 생성 헬퍼 — poolUsed=0, recurringAmount=0 기본값
+    // VrPosition 생성 헬퍼 — poolUsed=0 기본값
     private VrPosition pos(int holdings, BigDecimal pool, BigDecimal value, BigDecimal bandWidth,
                            BigDecimal poolLimit) {
         AccountBalance balance = new AccountBalance(holdings, holdings > 0 ? new BigDecimal("100") : null, pool);
-        return new VrPosition(balance, value, bandWidth, poolLimit, BigDecimal.ZERO, 0);
+        return new VrPosition(balance, value, bandWidth, poolLimit, BigDecimal.ZERO);
     }
 
     private VrPosition pos(int holdings, BigDecimal pool, BigDecimal value, BigDecimal bandWidth,
                            BigDecimal poolLimit, BigDecimal poolUsed) {
         AccountBalance balance = new AccountBalance(holdings, holdings > 0 ? new BigDecimal("100") : null, pool);
-        return new VrPosition(balance, value, bandWidth, poolLimit, poolUsed, 0);
+        return new VrPosition(balance, value, bandWidth, poolLimit, poolUsed);
     }
 
     // ── V=0 bootstrap ─────────────────────────────────────────────────────────
@@ -52,7 +52,7 @@ class VrStrategyTypeTest {
         AccountBalance balance = new AccountBalance(0, null, new BigDecimal("10000"));
         VrPosition position = new VrPosition(
                 balance, BigDecimal.ZERO, new BigDecimal("15.00"),
-                new BigDecimal("7500.00"), BigDecimal.ZERO, 0);
+                new BigDecimal("7500.00"), BigDecimal.ZERO);
 
         List<PlannedOrder> orders = strategy.buildOrders(position, TQQQ, new BigDecimal("100.00"), TODAY);
         PlannedOrder buy = orders.getFirst();
@@ -72,7 +72,7 @@ class VrStrategyTypeTest {
         AccountBalance balance = new AccountBalance(0, null, new BigDecimal("10000"));
         VrPosition position = new VrPosition(
                 balance, BigDecimal.ZERO, new BigDecimal("15.00"),
-                new BigDecimal("7500.00"), new BigDecimal("5000.00"), 0);
+                new BigDecimal("7500.00"), new BigDecimal("5000.00"));
 
         List<PlannedOrder> orders = strategy.buildOrders(position, TQQQ, new BigDecimal("100.00"), TODAY);
         PlannedOrder buy = orders.getFirst();
@@ -87,7 +87,7 @@ class VrStrategyTypeTest {
         AccountBalance balance = new AccountBalance(0, null, new BigDecimal("10000"));
         VrPosition position = new VrPosition(
                 balance, BigDecimal.ZERO, new BigDecimal("15.00"),
-                new BigDecimal("7500.00"), new BigDecimal("7500.00"), 0);
+                new BigDecimal("7500.00"), new BigDecimal("7500.00"));
 
         List<PlannedOrder> orders = strategy.buildOrders(position, TQQQ, new BigDecimal("100.00"), TODAY);
 
@@ -100,7 +100,7 @@ class VrStrategyTypeTest {
         AccountBalance balance = new AccountBalance(0, null, new BigDecimal("10000"));
         VrPosition position = new VrPosition(
                 balance, BigDecimal.ZERO, new BigDecimal("15.00"),
-                new BigDecimal("7500.00"), BigDecimal.ZERO, 0);
+                new BigDecimal("7500.00"), BigDecimal.ZERO);
 
         List<PlannedOrder> orders = strategy.buildOrders(position, TQQQ, null, TODAY);
 
@@ -113,7 +113,7 @@ class VrStrategyTypeTest {
         AccountBalance balance = new AccountBalance(0, null, BigDecimal.ZERO);
         VrPosition position = new VrPosition(
                 balance, BigDecimal.ZERO, new BigDecimal("15.00"),
-                new BigDecimal("7500.00"), BigDecimal.ZERO, 200);
+                new BigDecimal("7500.00"), BigDecimal.ZERO);
 
         List<PlannedOrder> orders = strategy.buildOrders(position, TQQQ, new BigDecimal("100.00"), TODAY);
 
@@ -128,7 +128,7 @@ class VrStrategyTypeTest {
         AccountBalance balance = new AccountBalance(0, null, new BigDecimal("1000.00"));
         VrPosition position = new VrPosition(
                 balance, new BigDecimal("10000"), new BigDecimal("15.00"),
-                new BigDecimal("1000.00"), BigDecimal.ZERO, 0);
+                new BigDecimal("1000.00"), BigDecimal.ZERO);
 
         List<PlannedOrder> orders = strategy.buildOrders(position, TQQQ, new BigDecimal("100.00"), TODAY);
         PlannedOrder buy = orders.getFirst();
@@ -172,7 +172,7 @@ class VrStrategyTypeTest {
         AccountBalance balance = new AccountBalance(2, new BigDecimal("71.05"), new BigDecimal("57.90"));
         VrPosition position = new VrPosition(
                 balance, BigDecimal.ZERO, new BigDecimal("15.00"),
-                new BigDecimal("150.00"), BigDecimal.ZERO, 100);
+                new BigDecimal("150.00"), BigDecimal.ZERO);
 
         List<PlannedOrder> orders = strategy.buildOrders(position, TQQQ, new BigDecimal("69.09"), TODAY);
 
@@ -185,7 +185,7 @@ class VrStrategyTypeTest {
         AccountBalance balance = new AccountBalance(0, null, new BigDecimal("200.00"));
         VrPosition position = new VrPosition(
                 balance, BigDecimal.ZERO, new BigDecimal("15.00"),
-                BigDecimal.ZERO, BigDecimal.ZERO, 200);
+                BigDecimal.ZERO, BigDecimal.ZERO);
 
         List<PlannedOrder> orders = strategy.buildOrders(position, TQQQ, new BigDecimal("100.00"), TODAY);
         PlannedOrder buy = orders.getFirst();
@@ -393,7 +393,7 @@ class VrStrategyTypeTest {
     @Test
     @DisplayName("holdings=0이면 매도 주문 없음 (사다리 첫 단이 예산 내라 bootstrap이 아닌 정상 사다리로 진입)")
     void holdings0_noSellOrders() {
-        // lowerBand=8500 ≤ remainingBudget(min(poolLimit=8500, pool=9000))=8500 → needsBootstrap=false
+        // lowerBand=8500 ≤ remainingBudget(min(poolLimit=8500, pool=9000))=8500 → 사다리 매수
         VrPosition position = pos(0, new BigDecimal("9000"), new BigDecimal("10000"),
                 new BigDecimal("15.00"), new BigDecimal("8500.00"));
 

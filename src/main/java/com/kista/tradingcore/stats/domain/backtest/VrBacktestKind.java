@@ -43,13 +43,11 @@ final class VrBacktestKind extends BacktestKind {
     }
 
     // 롤오버 판정 — 오늘 체결까지 반영한 잔고 기준으로 판정해야 오늘 새 사이클의 첫 주문이 나온다
-    // referencePrice·currentPrice 모두 다음 세션 기준 전일종가(= 오늘 종가)로 채운다 — 백테스트엔 장중 재조회 현재가가 없다(알려진 근사)
+    // referencePrice는 다음 세션 기준 전일종가(= 오늘 종가)로 채운다 — 백테스트엔 장중 재조회 현재가가 없다(알려진 근사)
     @Override
     Optional<PlanInput> prepareDay(DailyCandle candle, @Nullable LocalDate nextSession, List<String> warnings) {
         rolloverIfDue(candle, nextSession, warnings);
-        BigDecimal refClose = candle.close();
-        return Optional.of(new VrInput(
-                value, command.vrBandWidth(), poolLimit, poolUsed, refClose, refClose, command.vrRecurringAmount()));
+        return Optional.of(new VrInput(value, command.vrBandWidth(), poolLimit, poolUsed, candle.close()));
     }
 
     // VR N주 롤오버 — 운영 VrCycleRolloverService와 동일 순서

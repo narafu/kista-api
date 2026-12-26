@@ -23,8 +23,7 @@ class VrPositionTest {
                 value,
                 bandWidth,
                 new BigDecimal("3750"), // poolLimit (임의)
-                BigDecimal.ZERO,         // poolUsed
-                0                        // recurringAmount
+                BigDecimal.ZERO
         );
     }
 
@@ -130,7 +129,7 @@ class VrPositionTest {
         assertThat(result).isEqualByComparingTo("7408.00");
         // 새 V로 첫 매도 단가(상단밴드/89)가 매수가 $80보다 위 — 일괄 매도 없음
         VrPosition next = new VrPosition(new AccountBalance(89, new BigDecimal("80"), new BigDecimal("2880")),
-                result, new BigDecimal("15"), BigDecimal.ZERO, BigDecimal.ZERO, 0);
+                result, new BigDecimal("15"), BigDecimal.ZERO, BigDecimal.ZERO);
         assertThat(next.sellPrice(1)).isGreaterThan(new BigDecimal("80"));
     }
 
