@@ -1,5 +1,6 @@
 package com.kista.tradingcore.account.application.service;
 
+import com.kista.tradingcore.broker.application.port.output.BrokerConnectionTestPort;
 import com.kista.tradingcore.broker.application.port.output.AccountTokenEvictionPort;
 import com.kista.tradingcore.broker.application.service.BrokerConnectionTesters;
 import com.kista.tradingcore.broker.domain.model.BrokerAccountVerification;
@@ -27,7 +28,6 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZonedDateTime;
 import java.util.List;
-import java.util.Objects;
 import java.util.UUID;
 import java.util.concurrent.ThreadLocalRandom;
 
@@ -141,11 +141,9 @@ public class AccountService {
             throw new Account.DuplicateAccountException(cmd.appKey());
         }
         // 키 교체는 신규 등록이 아니라 requireBrokerEnabled를 적용하지 않는다 — 저장된 계좌 소유까지 검증
-        BrokerAccountVerification verified = connectionTesters.of(account.broker())
-                .verifyAccount(cmd.appKey(), cmd.secretKey(), account.accountNo());
-        if (account.broker() == Broker.TOSS && !Objects.equals(verified.brokerAccountCode(), account.brokerAccountCode())) {
-            throw new IllegalArgumentException("등록된 계좌와 다른 계좌의 API 키입니다.");
-        }
+        connectionTesters.of(account.broker())
+                .verifyRegistered(cmd.appKey(), cmd.secretKey(),
+                        new BrokerConnectionTestPort.RegisteredAccount(account.accountNo(), account.brokerAccountCode()));
         // 만료일 결정 — 만료일을 계산하는 증권사(토스·메리츠)는 입력값 → 새 앱키면 다시 계산 → 같은 키면 유지, 그 외 기존 값
         Instant apiKeyExpiresAt = switch (account.broker().getApiKeyExpirySource()) {
             case ESTIMATED -> manual != null ? manual

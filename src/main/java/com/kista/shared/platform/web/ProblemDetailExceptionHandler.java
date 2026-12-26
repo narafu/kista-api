@@ -1,5 +1,6 @@
 package com.kista.shared.platform.web;
 
+import com.kista.shared.platform.BoundedDecimals;
 import jakarta.servlet.http.HttpServletResponse;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.ObjectProvider;
@@ -8,11 +9,14 @@ import org.springframework.http.MediaType;
 import org.springframework.http.ProblemDetail;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.MethodArgumentNotValidException;
+import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.bind.annotation.ExceptionHandler;
+import org.springframework.web.bind.annotation.InitBinder;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.context.request.async.AsyncRequestNotUsableException;
 import org.springframework.web.context.request.async.AsyncRequestTimeoutException;
 
+import java.math.BigDecimal;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -52,6 +56,12 @@ public class ProblemDetailExceptionHandler {
         if (merged.putIfAbsent(type, responder) != null) {
             throw new IllegalStateException(type.getName() + " 예외의 응답 매핑이 두 곳에 있습니다.");
         }
+    }
+
+    // 쿼리 파라미터의 소수도 본문과 같은 자릿수 상한으로 거절한다(400) — advice는 하나만 두는 규칙이라 여기 둔다
+    @InitBinder
+    void bindBoundedDecimals(WebDataBinder binder) {
+        binder.registerCustomEditor(BigDecimal.class, new BoundedDecimals.QueryEditor());
     }
 
     // Bean Validation 위반 — detail은 요약 문장, 필드별 문장은 fieldErrors

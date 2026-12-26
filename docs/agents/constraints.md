@@ -22,6 +22,7 @@
 - 매퍼(`toEntity`/`toDomain`)와 web DTO `toCommand()`는 기본값을 정하지 않는다. 생략은 null로 넘기고 도메인 resolver·팩토리·서비스 한 곳이 정한다(`0` sentinel 금지). 예외: DB 컬럼 자체가 nullable인 레거시 값
 - 금액 자릿수 리터럴 `2`·모듈별 `MONEY_SCALE` 금지. USD 가격은 `Currency.USD.amountScale()`, 원장 금액(통화 무관)은 `AccountBalance.LEDGER_SCALE`, 시장 통화가 정하는 값(주문 금액·DCA 표시)은 `Currency`의 `amountScale()`
 - 원장 금액이 응답으로 나갈 때는 조립 서비스에서 `Currency.round()`. 비율은 반올림 전 값으로 계산. 가격·수량·지표값은 대상 아님
+- 밖에서 들어온 `BigDecimal`은 정수부 18자리·소수 100자리를 넘으면 해석 단계에서 400이다(`BoundedDecimals` — 본문은 전역 매퍼, 쿼리는 공용 advice 바인더). 필드별 지수 방어를 따로 두지 않는다
 
 ### 신규 파일 배치
 모듈(`com.kista.<api|tradingcore|shared>.<module>`) 안에 `domain/model` + `application/{port/output,service}` + `adapter/{in,out}`. 공개 범위는 모듈 문서.

@@ -5,6 +5,9 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import tools.jackson.core.StreamWriteFeature;
 import tools.jackson.databind.DeserializationFeature;
+import tools.jackson.databind.module.SimpleModule;
+
+import java.math.BigDecimal;
 
 // 전역 JSON 직렬화 설정 — PlatformAutoConfiguration이 @Import하고, 자동구성을 로드하지 않는 @WebMvcTest 슬라이스도 직접 @Import한다
 @Configuration(proxyBeanMethods = false)
@@ -21,5 +24,12 @@ public class PlatformJsonConfig {
     @Bean
     public JsonMapperBuilderCustomizer rejectFloatForIntCustomizer() {
         return builder -> builder.disable(DeserializationFeature.ACCEPT_FLOAT_AS_INT);
+    }
+
+    // 자릿수가 지나치게 큰 소수는 400 — 본문은 이 매퍼, 쿼리 파라미터는 공용 advice의 바인더가 같은 기준으로 거절한다
+    @Bean
+    public JsonMapperBuilderCustomizer boundedDecimalCustomizer() {
+        return builder -> builder.addModule(new SimpleModule("bounded-decimal")
+                .addDeserializer(BigDecimal.class, new BoundedDecimals.JsonDeserializer()));
     }
 }

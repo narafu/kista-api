@@ -1,5 +1,6 @@
 package com.kista.tradingcore.broker.adapter.out.toss;
 
+import com.kista.tradingcore.broker.application.port.output.BrokerConnectionTestPort.RegisteredAccount;
 import com.kista.tradingcore.broker.adapter.out.internal.TokenCoordinator;
 import com.kista.tradingcore.broker.domain.model.BrokerCredentialException;
 import com.kista.tradingcore.broker.domain.model.BrokerRateLimitException;
@@ -363,6 +364,77 @@ class TossAuthApiTest {
             assertThatThrownBy(() -> api.verifyAccount(CLIENT_ID, CLIENT_SECRET, null))
                     .isInstanceOf(BrokerCredentialException.class);
             server.verify();
+        }
+
+        @Test
+        @DisplayName("입력한 계좌번호와 같은 계좌의 accountSeq를 고른다 — 하이픈은 무시")
+        void verifyAccount_picksMatchingAccount() {
+            expectOAuthToken("temp-token", 86400L);
+            expectAccountsList("""
+                    {"result":[{"accountSeq":1,"accountNo":"99999999999"},{"accountSeq":42,"accountNo":"12345678901"}]}
+                    """);
+
+            assertThat(api.verifyAccount(CLIENT_ID, CLIENT_SECRET, "123-45-678901").brokerAccountCode()).isEqualTo("42");
+            server.verify();
+        }
+
+        @Test
+        @DisplayName("가려진 계좌번호는 보이는 자리만 대조한다")
+        void verifyAccount_maskedAccountNo_comparesVisibleDigits() {
+            expectOAuthToken("temp-token", 86400L);
+            expectAccountsList("""
+                    {"result":[{"accountSeq":1,"accountNo":"123-45-****99"},{"accountSeq":42,"accountNo":"123-45-****01"}]}
+                    """);
+
+            assertThat(api.verifyAccount(CLIENT_ID, CLIENT_SECRET, "123-45-678901").brokerAccountCode()).isEqualTo("42");
+        }
+
+        @Test
+        @DisplayName("가려진 번호가 여러 계좌와 맞으면 아무 계좌나 고르지 않고 거절한다")
+        void verifyAccount_ambiguousMask_rejected() {
+            expectOAuthToken("temp-token", 86400L);
+            expectAccountsList("""
+                    {"result":[{"accountSeq":1,"accountNo":"*******8901"},{"accountSeq":42,"accountNo":"*******8901"}]}
+                    """);
+
+            assertThatThrownBy(() -> api.verifyAccount(CLIENT_ID, CLIENT_SECRET, "123-45-678901"))
+                    .isInstanceOf(IllegalArgumentException.class);
+        }
+
+        @Test
+        @DisplayName("이 키의 계좌가 아닌 계좌번호는 거절하고, 문구에 실제 번호를 싣지 않는다")
+        void verifyAccount_noMatchingAccount_rejected() {
+            expectOAuthToken("temp-token", 86400L);
+            expectAccountsList("""
+                    {"result":[{"accountSeq":42,"accountNo":"12345678901"}]}
+                    """);
+
+            assertThatThrownBy(() -> api.verifyAccount(CLIENT_ID, CLIENT_SECRET, "123-45-000000"))
+                    .isInstanceOf(IllegalArgumentException.class)
+                    .hasMessageContaining("계좌번호")
+                    .hasMessageNotContaining("12345678901");
+        }
+
+        @Test
+        @DisplayName("키 교체 검증은 새 키의 계좌 중 accountSeq와 계좌번호가 모두 같은 것이 있을 때만 통과한다 — accountSeq는 사용자마다 1부터 매긴 순번일 수 있다")
+        void verifyRegistered_requiresSameSeqAndAccountNo() {
+            RegisteredAccount registered = new RegisteredAccount("123-45-678901", "1");
+            stubAccounts("{\"accountSeq\":1,\"accountNo\":\"12345678901\"}");
+            api.verifyRegistered(CLIENT_ID, CLIENT_SECRET, registered);
+
+            // 다른 사람의 키 — 순번은 같고 번호가 다르다 / 같은 번호인데 순번이 다르다
+            for (String other : List.of("{\"accountSeq\":1,\"accountNo\":\"99999999999\"}", "{\"accountSeq\":2,\"accountNo\":\"12345678901\"}")) {
+                server.reset();
+                stubAccounts(other);
+                assertThatThrownBy(() -> api.verifyRegistered(CLIENT_ID, CLIENT_SECRET, registered))
+                        .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("다른 계좌")
+                        .hasMessageNotContaining("99999999999");
+            }
+        }
+
+        private void stubAccounts(String account) {
+            expectOAuthToken("temp-token", 86400L);
+            expectAccountsList("{\"result\":[" + account + "]}");
         }
 
         @Test

@@ -446,7 +446,6 @@ class AccountServiceTest {
         when(accountPort.requireOwnedAccount(accountId, userId)).thenReturn(meritzAccount(accountId, userId));
         when(accountPort.existsByDedupeKey("new-ak")).thenReturn(false);
         when(connectionTesters.of(Broker.MERITZ)).thenReturn(connectionTester);
-        when(connectionTester.verifyAccount("new-ak", "new-sk", null)).thenReturn(new BrokerAccountVerification(null));
         when(accountPort.save(any())).thenThrow(new org.springframework.dao.DataIntegrityViolationException("x", new RuntimeException("value too long for type character varying(512)")));
 
         assertThatThrownBy(() -> accountService.updateCredentials(accountId, userId, new UpdateCredentialsCommand("new-ak", "new-sk", null)))
@@ -460,7 +459,6 @@ class AccountServiceTest {
         when(accountPort.requireOwnedAccount(accountId, userId)).thenReturn(meritzAccount(accountId, userId));
         when(accountPort.existsByDedupeKey("new-ak")).thenReturn(false);
         when(connectionTesters.of(Broker.MERITZ)).thenReturn(connectionTester);
-        when(connectionTester.verifyAccount("new-ak", "new-sk", null)).thenReturn(new BrokerAccountVerification(null));
         when(accountPort.save(any())).thenThrow(new org.springframework.dao.DataIntegrityViolationException("dup", new RuntimeException("duplicate key value violates unique constraint \"uq_accounts_account_no_hash\"")));
 
         assertThatThrownBy(() -> accountService.updateCredentials(accountId, userId, new UpdateCredentialsCommand("new-ak", "new-sk", null)))
@@ -468,13 +466,18 @@ class AccountServiceTest {
         verifyNoInteractions(accountTokenEvictionPort);
     }
 
+    // TradingFixtures.tossAccount의 저장값
+    private static final com.kista.tradingcore.broker.application.port.output.BrokerConnectionTestPort.RegisteredAccount TOSS_REGISTERED =
+            new com.kista.tradingcore.broker.application.port.output.BrokerConnectionTestPort.RegisteredAccount(
+                    TradingFixtures.tossAccount(UUID.randomUUID(), UUID.randomUUID()).accountNo(), "1");
+
     @Test
     @DisplayName("키 수정: 연결 테스트 실패면 저장하지 않는다")
     void updateCredentials_verificationFails_doesNotSave() {
         when(accountPort.requireOwnedAccount(accountId, userId)).thenReturn(activeAccount(userId));
         when(connectionTesters.of(Broker.TOSS)).thenReturn(connectionTester);
-        when(connectionTester.verifyAccount("bad", "bad", "74420614"))
-                .thenThrow(new com.kista.tradingcore.broker.domain.model.BrokerCredentialException());
+        doThrow(new com.kista.tradingcore.broker.domain.model.BrokerCredentialException())
+                .when(connectionTester).verifyRegistered(eq("bad"), eq("bad"), any());
 
         assertThatThrownBy(() -> accountService.updateCredentials(accountId, userId, new UpdateCredentialsCommand("bad", "bad", null)))
                 .isInstanceOf(com.kista.tradingcore.broker.domain.model.BrokerCredentialException.class);
@@ -487,7 +490,6 @@ class AccountServiceTest {
     void updateCredentials_toss_savesAndEvictsTokenCache() {
         when(accountPort.requireOwnedAccount(accountId, userId)).thenReturn(TradingFixtures.tossAccount(accountId, userId)); // brokerAccountCode "1"
         when(connectionTesters.of(Broker.TOSS)).thenReturn(connectionTester);
-        when(connectionTester.verifyAccount("cid", "cs", "123-45-678901")).thenReturn(new BrokerAccountVerification("1"));
         when(accountPort.save(any())).thenAnswer(inv -> inv.getArgument(0));
 
         accountService.updateCredentials(accountId, userId, new UpdateCredentialsCommand("cid", "cs", null));
@@ -495,6 +497,7 @@ class AccountServiceTest {
         InOrder order = inOrder(accountPort, accountTokenEvictionPort);
         order.verify(accountPort).save(any());
         order.verify(accountTokenEvictionPort).evict(List.of(accountId));
+        verify(connectionTester).verifyRegistered("cid", "cs", TOSS_REGISTERED); // 저장된 계좌번호·accountSeq로 같은 계좌인지 확인
     }
 
     @Test
@@ -502,7 +505,8 @@ class AccountServiceTest {
     void updateCredentials_toss_differentAccountSeq_rejected() {
         when(accountPort.requireOwnedAccount(accountId, userId)).thenReturn(TradingFixtures.tossAccount(accountId, userId)); // brokerAccountCode "1"
         when(connectionTesters.of(Broker.TOSS)).thenReturn(connectionTester);
-        when(connectionTester.verifyAccount("cid", "cs", "123-45-678901")).thenReturn(new BrokerAccountVerification("2"));
+        doThrow(new IllegalArgumentException("등록된 계좌와 다른 계좌의 API 키입니다."))
+                .when(connectionTester).verifyRegistered("cid", "cs", TOSS_REGISTERED);
 
         assertThatThrownBy(() -> accountService.updateCredentials(accountId, userId, new UpdateCredentialsCommand("cid", "cs", null)))
                 .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("다른 계좌");
@@ -570,7 +574,6 @@ class AccountServiceTest {
     private void stubTossRotation(Account account) {
         when(accountPort.requireOwnedAccount(accountId, userId)).thenReturn(account);
         when(connectionTesters.of(Broker.TOSS)).thenReturn(connectionTester);
-        when(connectionTester.verifyAccount(any(), any(), any())).thenReturn(new BrokerAccountVerification(null));
         when(accountPort.save(any())).thenAnswer(inv -> inv.getArgument(0));
     }
 
