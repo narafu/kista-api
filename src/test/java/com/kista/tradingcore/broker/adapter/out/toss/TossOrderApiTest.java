@@ -20,6 +20,8 @@ import org.springframework.web.client.HttpClientErrorException;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.provider.NullSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.mockito.ArgumentCaptor;
@@ -139,15 +141,18 @@ class TossOrderApiTest {
         verifyNoInteractions(tossHttpClient);
     }
 
-    @Test
-    @DisplayName("응답 orderId null → TossApiException")
-    void place_nullOrderId_throwsTossApiException() {
+    // 2xx 응답이라 증권사가 접수했을 수 있다 — 거절로 기록하면 재실행이 같은 주문을 또 낸다
+    @ParameterizedTest
+    @NullSource
+    @ValueSource(strings = {"", "  "})
+    @DisplayName("응답 orderId 없음·공백 → 확정 거절이 아닌 결과 불명")
+    void place_missingOrderId_isUnknownNotRejected(String orderId) {
         OrderInstruction instruction = locBuyInstruction();
         when(tossHttpClient.post(anyString(), any(), any(), any(ParameterizedTypeReference.class)))
-            .thenReturn(new TossResult<>(new TossOrderApi.OrderResponse(null)));
+            .thenReturn(new TossResult<>(new TossOrderApi.OrderResponse(orderId)));
 
         assertThatThrownBy(() -> tossOrderApi.place(instruction, ACCOUNT))
-            .isInstanceOfSatisfying(TossApiException.class, e -> assertThat(BrokerApiException.isRejection(e)).isTrue());
+            .isInstanceOfSatisfying(TossApiException.class, e -> assertThat(BrokerApiException.isRejection(e)).isFalse());
     }
 
     @Test

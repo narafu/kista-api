@@ -28,7 +28,7 @@ INFINITE/PRIVACY/VR 세 전략 모두 대상이며, 단일 진입점 `BuyOrderPr
   - INFINITE(`conflictsWithExisting`): 마감 base 매수·매도 구성이 같은 방향의 기존 주문과 다르면 마감 후보(보정·매도 포함)를 모두 내지 않고 기존 주문을 유지한다. 구성이 같으면 빠진 leg(취소분 포함)를 보충한다. 전반 ①②의 한쪽만 접수·잔존한 채 병합으로 바뀌면 나머지 절반은 그날 사지 않는다. 매도까지 보는 이유: 투자금 추가로 리버스가 풀린 날 리버스 매도와 일반 매도가 함께 나가지 않게 한다
   - VR(`excludeCoveredBuys`): 캡 병합으로 단 번호가 밀리므로 leg가 겹치는 단을 뺀 나머지에 총수량 상한(이번 사다리 수량 − 같은 접수 시점의 저장된 수량)과 금액 상한(`remainingBudget` − 저장된 BUY 금액, 사이클 매수 한도 `poolLimit` 초과 방지)을 걸어 비싼 단부터 낸다
   - 재캡: 다시 만들 수 없으면(`cannotRebuild` — INFINITE는 접수된 leg와 재산정 구성이 다르거나 기본 매수 없이 보정 매수만 PLANNED로 남았을 때, VR은 같은 접수 시점의 단이 일부 접수된 뒤 — 접수 뒤 취소 포함) 남은 PLANNED 주문의 가격만 캡으로 낮춘다(leg·수량 유지). VR을 다시 만들면 병합으로 당겨진 단 번호가 접수된 leg와 겹쳐 남은 수량이 빠진다
-  - VR 취소 단: 증권사 접수 뒤 취소된 단은 같은 시점의 다른 매수가 열려 있으면 이미 낸 몫으로 보아 재실행·재캡·미리보기가 되살리지 않는다(`TradingOrderSlots.withCancelledRungs`, `StrategyCapability.buysFormLadder`). 열린 매수가 하나도 없으면(정지·일괄 취소 뒤 재개) 사다리를 새로 낸다. 정지 때 이미 체결됐거나 취소에 실패한 단이 PLACED·SUBMITTING으로 남아 있으면 개별 취소와 구분할 수 없어 그날은 나머지를 내지 않는다. 접수 전(PLANNED) 취소는 재캡의 취소와 구분되지 않아 대상이 아니다. INFINITE·PRIVACY·DCA는 취소한 leg를 재실행이 다시 낸다
+  - VR 취소 단: 증권사 접수 뒤 취소된 단은 같은 시점의 다른 매수가 열려 있으면 이미 낸 몫으로 보아 재실행·재캡·미리보기가 되살리지 않는다(`TradingOrderSlots.withCancelledRungs`, `StrategyCapability.buysFormLadder`). 열린 매수가 하나도 없으면(정지·일괄 취소 뒤 재개) 사다리를 새로 낸다. 정지 때 이미 체결됐거나 취소에 실패한 단이 PLACED·SUBMITTING으로 남아 있으면 개별 취소와 구분할 수 없어 그날은 나머지를 내지 않는다. 접수 전(PLANNED) 취소는 재캡의 취소와 구분되지 않아 대상이 아니다. INFINITE·PRIVACY는 취소한 leg를 재실행이 다시 낸다. DCA는 다시 내지 않는다 — 규칙마다 거래일당 한 번만 판정하고(`dca_execution`), 그 주문이 취소·거절돼도 그날은 건너뛴다
 - INFINITE BUY는 항상 AT_CLOSE라 `capIfNeeded(StrategyType.INFINITE, atOpen=true, ...)`은 실질 no-op — 전략별 분기 대칭성 유지 목적으로만 존재
 
 #### PRIVACY 전략 (StrategyType.PRIVACY)

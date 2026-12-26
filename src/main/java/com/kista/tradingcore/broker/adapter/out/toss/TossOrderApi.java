@@ -60,9 +60,9 @@ class TossOrderApi implements BrokerOrderCorrectionPort, ExecutionPort {
                 tossHttpClient.post(ORDER_PATH, account, body,
                         new ParameterizedTypeReference<TossResult<OrderResponse>>() {}));
 
-        // orderId 없으면 비즈니스 실패 처리
-        if (resp.orderId() == null) {
-            throw TossApiException.rejected("Toss 주문 실패: 응답에 orderId 없음", null);
+        // 2xx인데 orderId가 없으면 접수됐을 수 있다 — 거절이 아니라 결과 불명으로 올려 재접수를 막는다
+        if (resp.orderId() == null || resp.orderId().isBlank()) {
+            throw new TossApiException("Toss 주문 결과 불명: 응답에 orderId 없음", null);
         }
 
         // broker는 결과만 반환 — id=null, DB PLACED 기록은 trading 호출부(order.withPlaced())가 담당

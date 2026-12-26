@@ -149,7 +149,7 @@ SELECT id, account_id, trade_date, ticker, direction, order_type, quantity, pric
 FROM trading.orders WHERE status = 'SUBMITTING' ORDER BY updated_at;
 -- 2. 증권사 앱·당일 주문 조회로 (종목·방향·수량·가격·시각) 주문 존재 여부 확인 후 둘 중 하나
 UPDATE trading.orders SET status = 'PLACED', external_order_id = '<증권사 주문번호>' WHERE id = '<id>' AND status = 'SUBMITTING'; -- 접수됨
-UPDATE trading.orders SET status = 'FAILED' WHERE id = '<id>' AND status = 'SUBMITTING';                                          -- 미접수(같은 날 재실행이 leg를 다시 만든다)
+UPDATE trading.orders SET status = 'FAILED' WHERE id = '<id>' AND status = 'SUBMITTING';                                          -- 미접수(같은 날 재실행이 leg를 다시 만든다, DCA는 그날 건너뜀)
 ```
 - 리포트가 이미 지난 거래일에 PLACED로 정정했고 실제 체결됐다면, 그날 리포트 마커(`trading_batch_report`)가 있을 때만 관리자 수동 체결 보정으로 포지션을 반영한다. 마커가 없으면 다음 매시 :05 자동 재리포트가 반영하므로 보정하지 않는다(이중 반영). 접수 도중 끊긴 날도 같다 — 정정만 하면 매시 :05 리포트가 이어받는다.
 

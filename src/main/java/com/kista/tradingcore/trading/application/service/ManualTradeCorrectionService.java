@@ -99,6 +99,7 @@ public class ManualTradeCorrectionService {
                 if (!isLastFill) {
                     throw new IllegalArgumentException("청산 이후 추가 체결은 같은 요청에서 처리할 수 없습니다.");
                 }
+                rejectClosingWithUnsettledOrders(strategy, currentCycle);
                 updatedStrategy = CycleCloser.closeIfExhausted(strategyCyclePort, strategyPort,
                         updatedStrategy, currentCycle, balance, fill.tradeDate()).strategy();
                 cycleEnded = true;
@@ -141,6 +142,30 @@ public class ManualTradeCorrectionService {
         if (CloseReportScope.inReportWindow(strategy, clock, batchRunPort, orderPort, marketCalendarPort)) {
             throw new IllegalStateException("마감 리포트가 끝나기 전에는 수동 체결 보정을 할 수 없습니다.");
         }
+    }
+
+    // 원장에 반영되지 않은 주문이 있으면 사이클을 끝내는 보정 거절 — 종료된 사이클의 주문은 마감 리포트가 집계하지 않아 체결이 원장에서 빠진다
+    // 리포트가 끝난 거래일은 다시 집계하지 않으므로 보지 않는다(접수 결과를 뒤늦게 PLACED로 정정한 날의 보정을 막지 않는다)
+    private void rejectClosingWithUnsettledOrders(Strategy strategy, StrategyCycle currentCycle) {
+        boolean unsettled = SessionTradeDates.tradeDateCandidates(ZonedDateTime.now(clock)).stream()
+                .filter(date -> !batchRunPort.isReported(date, strategy.id()))
+                .flatMap(date -> orderPort.findByStrategyId(strategy.id(), date, date).stream())
+                .anyMatch(o -> currentCycle.id().equals(o.strategyCycleId()) && o.isStrategyOrder() && mayHaveUnsettledFill(o));
+        if (unsettled) {
+            throw new IllegalStateException("원장에 반영되지 않은 주문이 있어 사이클을 종료하는 보정을 할 수 없습니다. "
+                    + "전략을 일시정지해 미체결 주문을 정리하거나, 그래도 남으면 그 거래일의 마감 리포트가 끝난 뒤 다시 시도해야 합니다. "
+                    + "접수 결과가 확인되지 않은 주문은 먼저 접수 결과를 정정해야 합니다.");
+        }
+    }
+
+    // 살아 있는 주문이거나, 취소됐지만 부분 체결이 있거나 확인되지 않은(null) 주문
+    private static boolean mayHaveUnsettledFill(Order order) {
+        return switch (order.status()) {
+            case PLANNED, SUBMITTING, PLACED -> true;
+            case CANCELLED -> order.externalOrderId() != null
+                    && (order.filledQuantity() == null || order.filledQuantity().signum() > 0);
+            case FILLED, PARTIALLY_FILLED, FAILED -> false;
+        };
     }
 
     // 같은 체결 재반영 방지 — 타임아웃 후 재요청 등으로 cycle_position·orders가 이중 반영되지 않게 한다

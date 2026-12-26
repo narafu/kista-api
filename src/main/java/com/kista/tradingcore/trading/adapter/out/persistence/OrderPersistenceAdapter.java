@@ -217,6 +217,12 @@ class OrderPersistenceAdapter implements OrderPort {
 
     @Override
     @Transactional
+    public int failUnsubmittedBefore(LocalDate before) {
+        return repository.failPlannedBefore(before);
+    }
+
+    @Override
+    @Transactional
     public int deletePlannedByCycleAndDate(UUID strategyCycleId, LocalDate tradeDate) {
         // PLANNED 주문만 정리 — 접수 중 PLACED로 바뀐 행은 건드리지 않음, 실제 삭제 건수 반환
         return repository.deleteAllByStrategyCycleIdAndTradeDateAndStatus(
