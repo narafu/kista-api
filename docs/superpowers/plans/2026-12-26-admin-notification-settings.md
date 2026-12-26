@@ -101,6 +101,7 @@ CREATE TABLE public.admin_notification_settings (
 ### Task 2: 설정 API와 권한 변경 정리
 
 **Files:**
+- Create: `src/main/java/com/kista/api/user/application/port/output/PushDevicePort.java`, 구현 `src/main/java/com/kista/api/notify/adapter/out/gateway/PushDeviceAdapter.java`(user가 notify를 몰라야 해서 `TelegramBotInfoPort`처럼 뒤집는다)
 - Create: `src/main/java/com/kista/api/user/application/service/AdminNotificationSettingsService.java`
 - Create: `src/main/java/com/kista/api/user/adapter/in/web/AdminNotificationSettingsController.java`, `dto/AdminNotificationSettingsResponse.java`, `dto/NotificationTypeEnabledRequest.java`
 - Modify: `UserService.java`(`changeRole`), `UserCascadeDeleter.java`(중복 import 2줄도 정리), `AuthController.java`, `dto/UserResponse.java`, `api/app/MetaEnumRegistry.java`, `api/app/dto/MetaBundle.java`, OpenAPI 스냅샷, `SecurityRouteTableTest`
@@ -110,9 +111,12 @@ CREATE TABLE public.admin_notification_settings (
 - Consumes: Task 1 전부, `TelegramBotInfoPort.getUsername(String)`, 기존 요청 DTO `TelegramUpdateRequest`·`NotificationChannelRequest`
 - Produces:
 ```java
+@NamedInterface("api") public interface PushDevicePort {
+    Set<UUID> findUserIdsWithDevice(Collection<UUID> userIds); // 토큰이나 FID가 1개 이상인 회원
+}
 public class AdminNotificationSettingsService {
     AdminNotificationSettings get(UUID adminId);
-    boolean allAdminsOff();                 // findActiveAdmins()가 모두 isOff()
+    boolean noReachableAdmin();             // 받을 수 있는 활성 관리자가 0명(설계 5절 기준)
     void updateTelegram(UUID adminId, String botToken, String chatId); // NOT_SUPPORTED — HTTP 포함
     void removeTelegram(UUID adminId);
     void updateChannel(UUID adminId, NotificationChannel channel);
@@ -120,27 +124,28 @@ public class AdminNotificationSettingsService {
     boolean pushEnabled(User user);         // 개인 수단이 FCM 포함 || (ADMIN && 관리자 수단이 FCM 포함)
 }
 record AdminNotificationSettingsResponse(NotificationChannel channel, boolean hasTelegram, @Nullable String telegramBotUsername,
-        Map<String, Boolean> types, boolean allAdminsOff) // types는 세 종류를 항상 모두 담는다
+        Map<String, Boolean> types, boolean noReachableAdmin) // types는 세 종류를 항상 모두 담는다
 record NotificationTypeEnabledRequest(@NotNull Boolean enabled)
 ```
 
 - [ ] **Step 1: 실패하는 서비스 테스트**
   - `봇_검증에_실패하면_기존_연결을_그대로_둔다`: `getUsername`이 IAE → `save` 호출 없음
   - `봇을_연결하면_수단에_텔레그램을_더해_저장한다`
-  - `활성_관리자가_모두_꺼야_allAdminsOff다`: [꺼짐, 켜짐] false, [꺼짐, 꺼짐] true
+  - `받을_수_있는_관리자가_없으면_noReachableAdmin이다`: 모두 NONE → true, FCM인데 기기 없음 → true, FCM이고 기기 있음 → false, TELEGRAM이고 봇 연결 → false, 기기는 있지만 모든 종류 꺼짐 → true
+  - `PushDeviceAdapter`: 토큰만, FID만, 둘 다 없음 → 앞의 둘만 돌려준다(`DataJpaTestBase`)
   - `pushEnabled는_개인이나_관리자_수단_중_하나라도_푸시면_참이다`: (NONE, ADMIN FCM) true, (FCM, ADMIN NONE) true, (NONE, ADMIN TELEGRAM) false, (NONE, USER) false이고 USER면 설정을 조회하지 않는다
 - [ ] **Step 2:** 실행 → 실패. **Step 3:** 서비스 구현 → PASS. 로그는 `[userId={}]`로 시작하고 토큰과 채팅 ID를 남기지 않는다
 - [ ] **Step 4: 실패하는 컨트롤러 테스트** (`@Import({SecurityConfig.class, JwtAuthFilter.class})`, principal은 UUID)
   - `GET`: 200, `Cache-Control: no-store`, 본문에 `botToken`·`chatId`가 없다, `types`에 ERROR·SIGNUP·SYSTEM
   - `PUT /telegram`·`DELETE /telegram`·`PATCH /channel`·`PATCH /types/SYSTEM`: 204, 로그인한 관리자 id로 서비스 호출
-  - `PATCH /types/NOPE`, `PATCH /channel` 값 `NOPE`, `enabled` 누락: 400
+  - `PATCH /types/NOPE`, `PATCH /channel` 값 `NOPE`, `enabled` 누락: 400. `PUT /telegram` 빈 값: 400과 `fieldErrors`의 `botToken`·`chatId`
   - `ROLE_USER`로 다섯 경로 모두 403
 - [ ] **Step 5:** 컨트롤러 구현(`/api/admin/notification-settings`, `@EngineEndpoint` 없음, 오류 응답은 기존 advice) → PASS
 - [ ] **Step 6: 실패하는 정리·응답 테스트**
   - `UserServiceTest`: ADMIN→USER면 `deleteByUserId` 호출, USER→ADMIN이면 호출 없음
   - 탈퇴 테스트: `deleteCascade`가 `deleteByUserId`를 부른다
   - `AuthControllerTest`: `/me`와 카카오 로그인 응답에 `pushEnabled`
-- [ ] **Step 7:** `UserService.changeRole`과 `UserCascadeDeleter`에서 같은 트랜잭션으로 삭제. `UserResponse.from(..., boolean pushEnabled)` 추가. 메타 `adminNotificationTypes` 등록. 스냅샷 갱신
+- [ ] **Step 7:** `UserService.changeRole`과 `UserCascadeDeleter`에서 같은 트랜잭션으로 삭제. `UserResponse.from(..., boolean pushEnabled)` 추가(스펙에서 필수 필드). 메타 `adminNotificationTypes` 등록. 스냅샷 갱신
 - [ ] **Step 8:** `--tests 'com.kista.api.user.*' --tests 'com.kista.api.app.*' --tests 'com.kista.api.architecture.*' --tests '*OpenApiSpecSnapshotTest'` → PASS
 - [ ] **Step 9: 커밋** `feat(user): 관리자가 자기 알림 수단과 종류를 정하는 API를 추가한다`
 
@@ -198,4 +203,4 @@ class TelegramHttpClient { enum Target { ADMIN, USER } void sendMessage(Target t
 - [ ] **Step 1:** 브랜치 전체(`premerge/final-with-secret..HEAD`)를 별도 검토자에게 맡기고 지적을 고친다
 - [ ] **Step 2:** 로컬에서 앱을 띄워 관리자 토큰으로 다섯 경로를 부르고, 텔레그램 환경변수 없이 기동되는지 본다. 운영 봇은 쓰지 않는다
 - [ ] **Step 3:** ui 세션에 확정된 스펙과 SHA를 알린다
-- [ ] **Step 4:** api-deploy 세션에 등록을 요청한다: 고유 커밋, 기준 SHA, root V23, 스펙 변경(추가만), 짝 ui, 선행 #35·#36·#37·#39·#41, 희망 2027-02-20 10:17, 배포부터 봇 등록까지 관리자 텔레그램이 오지 않는 점, infra 환경변수 제거는 배포 확인 뒤라는 점. push는 사용자 승인 뒤에 한다
+- [ ] **Step 4:** api-deploy 세션에 등록을 요청한다: 배포 전 활성 관리자의 푸시 기기 확인(읽기, 없으면 사용자에게 묻기), 고유 커밋, 기준 SHA, root V23, 스펙 변경(추가만), 짝 ui, 선행 #35·#36·#37·#39·#41, 희망 2027-02-20 10:17, 배포부터 봇 등록까지 관리자 텔레그램이 오지 않는 점, infra 환경변수 제거는 배포 확인 뒤라는 점. push는 사용자 승인 뒤에 한다
