@@ -60,16 +60,16 @@ class HeartbeatAdapterTest {
         logs.start();
         logger.addAppender(logs);
         HeartbeatAdapter adapter = new HeartbeatAdapter(heartbeatRestClient,
-                new HeartbeatProperties(null, "https://hc-ping.com/secret-uuid"));
+                new HeartbeatProperties("https://hc-ping.com/secret-uuid"));
         when(heartbeatRestClient.get().uri(anyString()).retrieve().body(String.class))
                 .thenThrow(new ResourceAccessException("I/O error on GET request for \"https://hc-ping.com/secret-uuid\": timeout"));
         try {
-            adapter.pingClose();
+            adapter.ping();
         } finally {
             logger.detachAppender(logs);
         }
         assertThat(logs.list).extracting(ILoggingEvent::getFormattedMessage)
-                .contains("heartbeat close 핑 실패: ResourceAccessException")
+                .contains("heartbeat 핑 실패: ResourceAccessException")
                 .noneMatch(m -> m.contains("secret-uuid"));
     }
 }
