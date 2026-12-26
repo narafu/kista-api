@@ -45,6 +45,7 @@ import com.kista.tradingcore.trading.application.port.output.StrategyVrDetailPor
 import com.kista.tradingcore.trading.domain.creation.*;
 import com.kista.tradingcore.matching.domain.strategy.*;
 import com.kista.tradingcore.support.TradingFixtures;
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -227,7 +228,7 @@ class TradingServiceTest {
         lenient().when(marketCalendarPort.usSessionDateOf(any())).thenAnswer(inv -> inv.<LocalDate>getArgument(0).minusDays(1));
         StrategyLedgerBudget ledgerBudget = new StrategyLedgerBudget(cycleHistoryPort, orderPort, mock(TradingBatchRunPort.class), cycleStrategies);
         TradingOrderExecutor orderExecutor = new TradingOrderExecutor(orderPort, priceCapper, cycleStrategies, ledgerBudget,
-                new AccountBudgetLock(), new OrderSubmitter(orderPort, brokerOrderPort, eventPublisher),
+                new AccountBudgetLock(), new OrderSubmitter(orderPort, brokerOrderPort, eventPublisher, new SimpleMeterRegistry()),
                 new OrderSubmissionReconciler(orderPort, brokerOrderPort, eventPublisher, FIXED),
                 eventPublisher, mock(DcaExecutionRecorder.class), marketCalendarPort, FIXED);
         // 계획 저장은 잠근 사이클이 그대로 열린 최신 사이클인지 다시 읽는다 — 기본은 방금 잠근 사이클

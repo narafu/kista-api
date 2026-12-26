@@ -6,6 +6,7 @@ import com.kista.tradingcore.broker.domain.model.BrokerAccountRef;
 import com.kista.tradingcore.broker.domain.model.BrokerRateLimitException;
 import com.kista.tradingcore.broker.domain.model.toss.TossApiException;
 import com.kista.shared.kernel.Broker;
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import java.util.Map;
@@ -74,6 +75,7 @@ class TossHttpClientTest {
 
     RestClient.Builder restClientBuilder;
     MockRestServiceServer server;
+    private final SimpleMeterRegistry registry = new SimpleMeterRegistry();
 
     private void setUpServer() {
         // baseUrl은 이제 RestClient(=TossConfig 빈)에 고정 — 테스트도 TossConfig와 동일하게 builder에 설정
@@ -83,7 +85,7 @@ class TossHttpClientTest {
 
     private TossHttpClient newClient() {
         setUpServer();
-        return new TossHttpClient(restClientBuilder.build(), tossAuthApi, new ObjectMapper());
+        return new TossHttpClient(restClientBuilder.build(), tossAuthApi, new ObjectMapper(), registry);
     }
 
     private void expectGet(String bearerToken, HttpStatus status, String body) {
@@ -119,6 +121,7 @@ class TossHttpClientTest {
         verify(tossAuthApi, never()).recoverToken(eq(ACCOUNT.id()), eq("cid"), eq("csecret"), anyString(), eq(true));
         verify(tossAuthApi).getToken(eq(ACCOUNT.id()), anyString(), anyString());
         server.verify();
+        assertCounted("ok", 1);
     }
 
     @Test
@@ -175,6 +178,7 @@ class TossHttpClientTest {
         verify(tossAuthApi, never()).recoverToken(eq(ACCOUNT.id()), eq("cid"), eq("csecret"), anyString(), eq(true));
         verify(tossAuthApi).getToken(eq(ACCOUNT.id()), anyString(), anyString());
         server.verify();
+        assertCounted("token_rejected", 1);
     }
 
     @Test
@@ -231,6 +235,7 @@ class TossHttpClientTest {
 
         verify(tossAuthApi, never()).recoverToken(any(), anyString(), anyString(), anyString(), anyBoolean());
         server.verify();
+        assertCounted("rate_limited", 1);
     }
 
     @Test
@@ -336,7 +341,7 @@ class TossHttpClientTest {
             return textResponse(HttpStatus.OK, "C:" + authorization.substring("Bearer ".length()));
         });
         TossAuthApi realAuthApi = new TossAuthApi(sharedClient, tokenCoordinator);
-        TossHttpClient client = new TossHttpClient(sharedClient, realAuthApi, new ObjectMapper());
+        TossHttpClient client = new TossHttpClient(sharedClient, realAuthApi, new ObjectMapper(), registry);
 
         AtomicReference<String> requestAResult = new AtomicReference<>();
         AtomicReference<String> requestCResult = new AtomicReference<>();
@@ -468,6 +473,7 @@ class TossHttpClientTest {
         when(tossAuthApi.getToken(any(), anyString(), anyString())).thenReturn("token-0");
         expectPost(withStatus(HttpStatus.BAD_REQUEST).body("{\"error\":{\"code\":\"invalid-request\"}}"));
         assertThat(BrokerApiException.isRejection(postFailure(client))).isTrue();
+        assertCounted("rejected", 1);
     }
 
     @Test
@@ -488,6 +494,7 @@ class TossHttpClientTest {
         when(tossAuthApi.getToken(any(), anyString(), anyString())).thenReturn("token-0");
         expectPost(request -> { throw new java.io.IOException("read timed out"); });
         assertThat(BrokerApiException.isRejection(postFailure(client))).isFalse();
+        assertCounted("io_error", 1);
     }
 
     @Test
@@ -497,6 +504,7 @@ class TossHttpClientTest {
         when(tossAuthApi.getToken(any(), anyString(), anyString())).thenReturn("token-0");
         expectPost(withStatus(HttpStatus.BAD_GATEWAY));
         assertThat(BrokerApiException.isRejection(postFailure(client))).isFalse();
+        assertCounted("io_error", 1);
     }
 
     @Test
@@ -505,5 +513,43 @@ class TossHttpClientTest {
         TossHttpClient client = newClient();
         when(tossAuthApi.getToken(any(), anyString(), anyString())).thenThrow(new TossApiException("redis down", null));
         assertThat(BrokerApiException.isRejection(postFailure(client))).isTrue();
+        assertCounted("token_rejected", 1);
+    }
+
+    @Test
+    @DisplayName("401 뒤 토큰 복구 실패는 token_rejected로 센다")
+    void tokenRecoveryFails_countsTokenRejected() {
+        TossHttpClient client = newClient();
+        when(tossAuthApi.getToken(any(), anyString(), anyString())).thenReturn("token-0");
+        when(tossAuthApi.recoverToken(any(), anyString(), anyString(), anyString(), anyBoolean()))
+                .thenThrow(new TossApiException("issue failed", null));
+        expectPost(withUnauthorizedRequest());
+
+        postFailure(client);
+
+        assertCounted("token_rejected", 1);
+    }
+
+    @Test
+    @DisplayName("통신 실패가 아닌 예외는 error로 센다 — 토큰 복구 뒤에도 token_rejected로 남지 않는다")
+    void unexpectedFailureAfterRecovery_countsError() {
+        TossHttpClient client = newClient();
+        when(tossAuthApi.getToken(any(), anyString(), anyString())).thenReturn("token-0");
+        when(tossAuthApi.recoverToken(any(), anyString(), anyString(), anyString(), anyBoolean()))
+                .thenReturn(new TokenCoordinator.RecoveredToken("token-1", false));
+        expectPost(withUnauthorizedRequest());
+        expectPost(request -> { throw new IllegalStateException("unexpected"); });
+
+        assertThatThrownBy(() -> client.post(PATH, ACCOUNT, java.util.Map.of(), String.class))
+                .isInstanceOf(IllegalStateException.class);
+
+        assertCounted("error", 1);
+    }
+
+    // 증권사 호출 지표 — 이 결과가 기대 횟수이고 다른 결과로는 세지 않았는지(재시도 중복 집계 방지)
+    private void assertCounted(String outcome, int times) {
+        assertThat(registry.get("kista.broker.calls").tags("broker", "toss", "outcome", outcome).counter().count()).isEqualTo(times);
+        assertThat(registry.get("kista.broker.calls").counters()).hasSize(6) // 결과 6종이 기동 때 0으로 등록된다
+                .extracting(c -> c.count()).satisfies(counts -> assertThat(counts.stream().mapToDouble(Double::doubleValue).sum()).isEqualTo(times));
     }
 }

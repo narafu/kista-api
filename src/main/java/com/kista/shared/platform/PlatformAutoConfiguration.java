@@ -4,6 +4,7 @@ import com.kista.shared.platform.crypto.AccountNoHasher;
 import com.kista.shared.platform.crypto.AesCryptoService;
 import com.kista.shared.platform.internalapi.InternalApiProperties;
 import com.kista.shared.platform.metrics.MetricsConfig;
+import com.kista.shared.platform.metrics.SchedulerMetricsListener;
 import com.kista.shared.platform.openapi.NullMarkedRecordModelConverter;
 import com.kista.shared.platform.persistence.JpaAuditingConfig;
 import com.kista.shared.platform.persistence.KistaFlywayConfig;
@@ -45,7 +46,7 @@ import java.util.List;
 @EnableConfigurationProperties({TelegramProperties.class, InternalApiProperties.class})
 @Import({
         SecurityConfig.class, JwtDecoderConfig.class, JwtAuthFilter.class, InternalTokenAuthFilter.class,
-        RedisPubSubConfig.class, TelegramConfig.class, MetricsConfig.class,
+        RedisPubSubConfig.class, TelegramConfig.class, MetricsConfig.class, SchedulerMetricsListener.class,
         AesCryptoService.class, AccountNoHasher.class, SchedulerJobRunner.class, SchedulerLockService.class, LockedJobRunner.class,
         JpaAuditingConfig.class, KistaFlywayConfig.class, NullMarkedRecordModelConverter.class, PlatformJsonConfig.class,
         ErrorCodeOpenApiCustomizer.class,

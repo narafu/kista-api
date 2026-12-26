@@ -15,6 +15,7 @@ import com.kista.tradingcore.trading.application.port.output.OrderPort;
 import com.kista.tradingcore.trading.application.service.OrderSubmitter.Outcome;
 import com.kista.tradingcore.trading.domain.model.Order;
 import com.kista.tradingcore.trading.domain.model.OrderStateConflictException;
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -44,6 +45,8 @@ class OrderSubmitterTest {
     @Mock BrokerOrderCorrectionPort brokerPort;
     @Mock ApplicationEventPublisher eventPublisher;
 
+    private final SimpleMeterRegistry registry = new SimpleMeterRegistry();
+
     static final BrokerAccountRef ACCOUNT_REF = new BrokerAccountRef(
             UUID.randomUUID(), "key", "secret", "74420614", null, Broker.TOSS);
     static final UUID ORDER_ID = UUID.randomUUID();
@@ -56,7 +59,7 @@ class OrderSubmitterTest {
             .build();
 
     private OrderSubmitter submitter() {
-        return new OrderSubmitter(orderPort, brokerPort, eventPublisher);
+        return new OrderSubmitter(orderPort, brokerPort, eventPublisher, registry);
     }
 
     private void expectAlert(String fragment) {
@@ -77,6 +80,7 @@ class OrderSubmitterTest {
         inOrder.verify(orderPort).markPlaced(ORDER_ID, "EXT");
         assertThat(result.outcome()).isEqualTo(Outcome.PLACED);
         assertThat(result.externalOrderId()).isEqualTo("EXT");
+        assertCounted("placed");
     }
 
     @Test
@@ -88,6 +92,7 @@ class OrderSubmitterTest {
 
         assertThat(result.outcome()).isEqualTo(Outcome.SKIPPED);
         verify(brokerPort, never()).place(any(), any());
+        assertCounted(null);
     }
 
     @Test
@@ -112,6 +117,7 @@ class OrderSubmitterTest {
         assertThat(result.outcome()).isEqualTo(Outcome.REJECTED);
         verify(orderPort).markFailed(ORDER_ID);
         expectAlert("접수 실패");
+        assertCounted("rejected");
     }
 
     @Test
@@ -124,6 +130,7 @@ class OrderSubmitterTest {
         assertThat(result.outcome()).isEqualTo(Outcome.INSUFFICIENT_FUNDS);
         verify(orderPort).markFailed(ORDER_ID);
         verify(eventPublisher, never()).publishEvent(any(TradingErrorEvent.class));
+        assertCounted("insufficient_funds");
     }
 
     @Test
@@ -166,6 +173,7 @@ class OrderSubmitterTest {
         assertThat(result.outcome()).isEqualTo(Outcome.UNKNOWN);
         verify(orderPort, never()).markFailed(any());
         expectAlert("[접수 결과 불명]");
+        assertCounted("unknown");
     }
 
     @Test
@@ -186,6 +194,7 @@ class OrderSubmitterTest {
         assertThat(submitter().submit(ORDER, ACCOUNT_REF, "계좌").outcome()).isEqualTo(Outcome.PLACED);
         verify(orderPort, times(2)).markPlaced(ORDER_ID, "EXT");
         verify(eventPublisher, never()).publishEvent(any(TradingErrorEvent.class));
+        assertCounted("placed");
     }
 
     @Test
@@ -196,6 +205,7 @@ class OrderSubmitterTest {
 
         assertThat(submitter().submit(ORDER, ACCOUNT_REF, "계좌").outcome()).isEqualTo(Outcome.UNKNOWN);
         expectAlert("자동 재접수되지 않음");
+        assertCounted("record_failed");
     }
 
     @Test
@@ -209,6 +219,7 @@ class OrderSubmitterTest {
         verify(brokerPort).cancel(new CancelInstruction(ORDER.ticker(), "EXT"), ACCOUNT_REF);
         verify(orderPort, times(1)).markPlaced(ORDER_ID, "EXT");
         expectAlert("취소 경합");
+        assertCounted("cancel_after_change_failed");
     }
 
     @Test
@@ -220,6 +231,7 @@ class OrderSubmitterTest {
 
         assertThat(submitter().submit(ORDER, ACCOUNT_REF, "계좌").outcome()).isEqualTo(Outcome.SKIPPED);
         expectAlert("DB 정정 필요");
+        assertCounted("cancel_after_change_failed");
     }
 
     @Test
@@ -231,6 +243,7 @@ class OrderSubmitterTest {
 
         assertThat(submitter().submit(ORDER, ACCOUNT_REF, "계좌").outcome()).isEqualTo(Outcome.SKIPPED);
         verify(eventPublisher, never()).publishEvent(any(TradingErrorEvent.class));
+        assertCounted(null);
     }
 
     @Test
@@ -259,6 +272,7 @@ class OrderSubmitterTest {
         assertThat(result.outcome()).isEqualTo(Outcome.SKIPPED);
         verify(brokerPort, never()).place(any(), any());
         expectAlert("선점 실패");
+        assertCounted("claim_failed");
     }
 
     @Test
@@ -269,6 +283,7 @@ class OrderSubmitterTest {
 
         assertThat(submitter().submit(ORDER, ACCOUNT_REF, "계좌").outcome()).isEqualTo(Outcome.UNKNOWN);
         expectAlert("[접수 결과 불명]");
+        assertCounted("unknown");
     }
 
     @Test
@@ -285,5 +300,15 @@ class OrderSubmitterTest {
         } finally {
             Thread.interrupted();
         }
+    }
+
+    // 접수 결과 지표 — 이 결과만 1번 셌는지, null이면 아무것도 세지 않았는지
+    private void assertCounted(String outcome) {
+        if (outcome != null) {
+            assertThat(registry.get(OrderSubmitter.METRIC).tags("broker", "toss", "outcome", outcome).counter().count()).isEqualTo(1);
+        }
+        var counters = registry.get(OrderSubmitter.METRIC).counters();
+        assertThat(counters).hasSize(Broker.values().length * OrderSubmitter.Metric.values().length); // 조합마다 0으로 미리 등록된다
+        assertThat(counters.stream().mapToDouble(c -> c.count()).sum()).isEqualTo(outcome == null ? 0 : 1);
     }
 }

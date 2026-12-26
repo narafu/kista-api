@@ -31,6 +31,7 @@ import com.kista.tradingcore.matching.domain.strategy.CycleOrderStrategies;
 import com.kista.tradingcore.matching.domain.strategy.InfiniteCycleOrderStrategy;
 import com.kista.tradingcore.matching.domain.strategy.PrivacyCycleOrderStrategy;
 import com.kista.tradingcore.matching.domain.strategy.VrCycleOrderStrategy;
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -114,7 +115,7 @@ class TradingOrderExecutorTest {
         lenient().when(marketCalendarPort.findSession(any())).thenReturn(Optional.of(
                 new MarketSessionTimes(now.minusSeconds(3600), now.plusSeconds(1800))));
         return new TradingOrderExecutor(orderPort, buyOrderPriceCapper, CYCLE_STRATEGIES, ledgerBudget,
-                new AccountBudgetLock(), new OrderSubmitter(orderPort, brokerPort, eventPublisher), reconciler,
+                new AccountBudgetLock(), new OrderSubmitter(orderPort, brokerPort, eventPublisher, new SimpleMeterRegistry()), reconciler,
                 eventPublisher, dcaRecorder, marketCalendarPort, Clock.fixed(now, ZoneOffset.UTC));
     }
 

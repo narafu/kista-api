@@ -1,9 +1,13 @@
 package com.kista.tradingcore.broker.adapter.out.meritz;
 
+import com.kista.shared.kernel.Broker;
+import com.kista.tradingcore.broker.adapter.out.internal.BrokerCallCounter;
+import com.kista.tradingcore.broker.adapter.out.internal.BrokerCallCounter.Outcome;
 import com.kista.tradingcore.broker.adapter.out.internal.CallIntervalGate;
 import com.kista.tradingcore.broker.domain.model.BrokerAccountRef;
 import com.kista.tradingcore.broker.domain.model.BrokerRateLimitException;
 import com.kista.tradingcore.broker.domain.model.meritz.MeritzApiException;
+import io.micrometer.core.instrument.MeterRegistry;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpHeaders;
@@ -38,19 +42,21 @@ class MeritzHttpClient {
     private final ObjectMapper objectMapper;   // 본문 파싱·행 변환
     private final CallIntervalGate callGate;   // 앱키 단위 최소 간격(110ms ≈ 9 TPS, 최대 대기 20s)
     private final long backoffBaseMillis;      // EGW00200 백오프 기준(1s → 2s) — 테스트에서 축소
+    private final BrokerCallCounter callCounter; // 호출 최종 결과 지표
 
     @Autowired // 생성자 2개 — 누락 시 빈 생성 실패
-    MeritzHttpClient(RestClient meritzRestClient, MeritzAuthApi authApi, ObjectMapper objectMapper) {
-        this(meritzRestClient, authApi, objectMapper, new CallIntervalGate(110, 20_000), 1_000);
+    MeritzHttpClient(RestClient meritzRestClient, MeritzAuthApi authApi, ObjectMapper objectMapper, MeterRegistry registry) {
+        this(meritzRestClient, authApi, objectMapper, new CallIntervalGate(110, 20_000), 1_000, registry);
     }
 
     MeritzHttpClient(RestClient meritzRestClient, MeritzAuthApi authApi, ObjectMapper objectMapper,
-                     CallIntervalGate callGate, long backoffBaseMillis) {
+                     CallIntervalGate callGate, long backoffBaseMillis, MeterRegistry registry) {
         this.meritzRestClient = meritzRestClient;
         this.authApi = authApi;
         this.objectMapper = objectMapper;
         this.callGate = callGate;
         this.backoffBaseMillis = backoffBaseMillis;
+        this.callCounter = new BrokerCallCounter(registry, Broker.MERITZ);
     }
 
     // 공통 헤더 — 토큰을 직접 가진 호출부(MeritzAuthApi.verifyAccount)도 사용
@@ -114,33 +120,49 @@ class MeritzHttpClient {
     }
 
     private MeritzResponse execute(String action, BrokerAccountRef account, boolean idempotent, Function<String, String> call) {
-        String token = obtainToken(account);
-        boolean tokenRetried = false;
-        int rateLimitRetries = 0;
-        while (true) {
-            awaitSlot(account); // 매 시도 전 간격 확보 — 토큰 복구가 캐시 적중으로 즉시 끝나도 밀착 발사 방지
-            MeritzResponse res = send(action, call, token);
-            String code = res.rspCd();
-            if (MeritzResponse.TOKEN_INVALID_CODES.contains(code)) {
-                // 토큰 거절은 게이트웨이 단계라 미접수 확정 — POST도 1회 재전송 안전
-                if (tokenRetried) throw MeritzApiException.rejected(code, "Meritz " + action + " 토큰 재발급 후에도 거절: rsp_cd=" + code);
-                log.warn("[accountId={}] Meritz {} 토큰 무효({}) — 재발급 후 재시도", account.id(), action, code);
-                token = recoverToken(account, token);
-                tokenRetried = true;
-                continue;
+        Outcome outcome = Outcome.TOKEN_REJECTED; // 최종 결과 — 토큰 확보 전에 실패하면 이 값으로 센다
+        try {
+            String token = obtainToken(account);
+            outcome = Outcome.ERROR;
+            boolean tokenRetried = false;
+            int rateLimitRetries = 0;
+            while (true) {
+                awaitSlot(account); // 매 시도 전 간격 확보 — 토큰 복구가 캐시 적중으로 즉시 끝나도 밀착 발사 방지
+                MeritzResponse res = send(action, call, token);
+                String code = res.rspCd();
+                if (MeritzResponse.TOKEN_INVALID_CODES.contains(code)) {
+                    // 토큰 거절은 게이트웨이 단계라 미접수 확정 — POST도 1회 재전송 안전
+                    outcome = Outcome.TOKEN_REJECTED;
+                    if (tokenRetried) throw MeritzApiException.rejected(code, "Meritz " + action + " 토큰 재발급 후에도 거절: rsp_cd=" + code);
+                    log.warn("[accountId={}] Meritz {} 토큰 무효({}) — 재발급 후 재시도", account.id(), action, code);
+                    token = recoverToken(account, token);
+                    tokenRetried = true;
+                    outcome = Outcome.ERROR;
+                    continue;
+                }
+                if (MeritzResponse.RATE_LIMITED.equals(code)) {
+                    if (!idempotent || rateLimitRetries >= MAX_RATE_LIMIT_RETRIES) throw new BrokerRateLimitException();
+                    log.warn("[accountId={}] Meritz {} 초당 한도(EGW00200) — 백오프 후 재시도 {}/{}",
+                            account.id(), action, rateLimitRetries + 1, MAX_RATE_LIMIT_RETRIES);
+                    sleepBackoff(rateLimitRetries++, action);
+                    continue;
+                }
+                if (!res.success()) {
+                    log.warn("Meritz {} 실패: rsp_cd={}, msg={} / {}", action, code, res.rspMsg(), res.rspSubMsg());
+                    outcome = Outcome.REJECTED;
+                    throw res.failure(action);
+                }
+                outcome = Outcome.OK;
+                return res;
             }
-            if (MeritzResponse.RATE_LIMITED.equals(code)) {
-                if (!idempotent || rateLimitRetries >= MAX_RATE_LIMIT_RETRIES) throw new BrokerRateLimitException();
-                log.warn("[accountId={}] Meritz {} 초당 한도(EGW00200) — 백오프 후 재시도 {}/{}",
-                        account.id(), action, rateLimitRetries + 1, MAX_RATE_LIMIT_RETRIES);
-                sleepBackoff(rateLimitRetries++, action);
-                continue;
-            }
-            if (!res.success()) {
-                log.warn("Meritz {} 실패: rsp_cd={}, msg={} / {}", action, code, res.rspMsg(), res.rspSubMsg());
-                throw res.failure(action);
-            }
-            return res;
+        } catch (BrokerRateLimitException e) {
+            outcome = Outcome.RATE_LIMITED; // 토큰 발급 한도도 포함
+            throw e;
+        } catch (MeritzApiException e) {
+            if (e.getCause() instanceof RestClientException) outcome = Outcome.IO_ERROR; // send()의 통신 실패만 원인을 보존한다
+            throw e;
+        } finally {
+            callCounter.increment(outcome); // 재시도와 무관하게 호출 1건당 한 번
         }
     }
 

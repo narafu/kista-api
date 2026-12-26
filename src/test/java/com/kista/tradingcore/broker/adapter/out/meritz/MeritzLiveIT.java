@@ -12,6 +12,7 @@ import com.kista.tradingcore.broker.domain.model.CancelInstruction;
 import com.kista.tradingcore.broker.domain.model.OrderInstruction;
 import com.kista.tradingcore.broker.domain.model.OrderResult;
 import com.kista.tradingcore.broker.domain.model.meritz.MeritzApiException;
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -62,7 +63,7 @@ class MeritzLiveIT {
         RestClient rest = new MeritzConfig().meritzRestClient("https://openapi.imeritz.com:9443");
         JsonMapper mapper = JsonMapper.builder().build();
         authApi = new MeritzAuthApi(rest, mapper, new DbTokenCoordinator(cache, CLOCK), CLOCK);
-        http = new MeritzHttpClient(rest, authApi, mapper);
+        http = new MeritzHttpClient(rest, authApi, mapper, new SimpleMeterRegistry());
         MeritzExchangeRegistry registry = new MeritzExchangeRegistry();
         trading = new MeritzTradingApi(http);
         orders = new MeritzOrderApi(http, registry, CLOCK);

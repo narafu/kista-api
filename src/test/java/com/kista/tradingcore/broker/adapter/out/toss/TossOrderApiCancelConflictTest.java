@@ -6,6 +6,7 @@ import com.kista.tradingcore.broker.domain.model.BrokerAccountRef;
 import com.kista.tradingcore.broker.domain.model.CancelInstruction;
 import com.kista.tradingcore.broker.domain.model.CancelOutcome;
 import com.kista.tradingcore.broker.domain.model.toss.TossApiException;
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -49,7 +50,7 @@ class TossOrderApiCancelConflictTest {
         RestClient.Builder builder = RestClient.builder().baseUrl(BASE_URL);
         server = MockRestServiceServer.bindTo(builder).build();
         when(tossAuthApi.getToken(any(), anyString(), anyString())).thenReturn("token-0");
-        return new TossOrderApi(new TossHttpClient(builder.build(), tossAuthApi, new ObjectMapper()));
+        return new TossOrderApi(new TossHttpClient(builder.build(), tossAuthApi, new ObjectMapper(), new SimpleMeterRegistry()));
     }
 
     @ParameterizedTest
