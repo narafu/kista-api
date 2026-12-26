@@ -10,7 +10,7 @@ import com.kista.tradingcore.trading.domain.model.StrategyCycle;
 import com.kista.tradingcore.trading.domain.model.StrategyCycleVrDetail;
 import com.kista.tradingcore.trading.domain.model.StrategyInfiniteDetail;
 import com.kista.tradingcore.trading.domain.model.StrategyVersion;
-import com.kista.tradingcore.trading.domain.model.VrRolloverHoldReason;
+import com.kista.tradingcore.matching.domain.model.VrRolloverHoldReason;
 import jakarta.persistence.EntityManager;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;

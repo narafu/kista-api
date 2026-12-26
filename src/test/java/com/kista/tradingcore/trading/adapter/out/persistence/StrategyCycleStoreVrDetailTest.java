@@ -4,7 +4,7 @@ import com.kista.tradingcore.support.TradingFixtures;
 import com.kista.tradingcore.trading.domain.model.Strategy;
 import com.kista.tradingcore.trading.domain.model.StrategyCycle;
 import com.kista.tradingcore.trading.domain.model.StrategyCycleVrDetail;
-import com.kista.tradingcore.trading.domain.model.VrRolloverHoldReason;
+import com.kista.tradingcore.matching.domain.model.VrRolloverHoldReason;
 import com.kista.tradingcore.trading.domain.model.StrategyVersion;
 import com.kista.shared.support.DataJpaTestBase;
 import jakarta.persistence.EntityManager;

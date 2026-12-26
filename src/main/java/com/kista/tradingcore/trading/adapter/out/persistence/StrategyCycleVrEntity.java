@@ -1,7 +1,7 @@
 package com.kista.tradingcore.trading.adapter.out.persistence;
 
 import com.kista.shared.platform.persistence.BaseAuditEntity;
-import com.kista.tradingcore.trading.domain.model.VrRolloverHoldReason;
+import com.kista.tradingcore.matching.domain.model.VrRolloverHoldReason;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;

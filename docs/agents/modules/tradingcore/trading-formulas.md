@@ -104,7 +104,7 @@ sellPrice(s) = upperBand ÷ (holdings − s + 1)  (scale=2, HALF_UP, s=1..20)
 V' = V + pool/G + recurringAmount + (평가금 − V) / (2√G)  (scale=2 HALF_UP, 중간 scale=10 — VrPosition.nextValue)
 - V=0이면 기준 V를 평가금으로 대신한다 → V' = 평가금 + pool/G + recurringAmount(괴리항 0). 현금만으로 시작해 bootstrap으로 보유가 생긴 첫 롤오버에서 V'가 평가금보다 훨씬 작아져 다음 날 매도 사다리가 보유분 대부분에 시장가 아래 매도를 거는 문제를 막는다. 보유 0이면 평가금 0이라 결과가 같다. 운영 롤오버와 BacktestEngine이 같은 식을 쓴다
      평가금 = holdings × 종가
-     pool = 적립·인출 반영 전 예수금(`VrCycleRolloverService`)
+     pool = 적립·인출 반영 전 예수금(`VrRollover.decide`)
 ```
 - **gradient(G)·poolLimitRate 램프**: 전략 최초 사이클 startDate부터 경과한 주수(weeks)에 따라 바뀐다. 값·기본값은 4절.
   - `gradientAt(weeks)`: `weeks < gGraceWeeks` → `initialGradient`; 이후 `gStepWeeks`마다 `+1`(고정, `StrategyVrDetail.G_STEP`), `gMax` 상한
@@ -119,6 +119,7 @@ V' = V + pool/G + recurringAmount + (평가금 − V) / (2√G)  (scale=2 HALF_U
   - 장기 정지나 보류로 롤오버일이 여러 번 지났으면 가장 최근에 지난 롤오버일 하나로 한 번에 넘긴다(`VrRolloverSchedule`) — 평가는 그날 종가, 적립·인출은 1회만, 램프 주수는 지난 주기만큼 일정대로 더한다. 첫 주기는 사이클 버전, 그 뒤는 활성 버전 주기로 직전 롤오버일부터 이어 센다(쉬지 않고 돌렸을 때와 같은 날짜). 예정값 조회와 백테스트도 같은 규칙
   - 종가 누락으로 롤오버가 밀리면 다음 매매일에 재시도하되 평가일은 롤오버일로 고정한다. 보류 해제, 정지 후 재개, 배치 실패로 롤오버일보다 늦게 실행될 때도 같다. 늦게 실행되면 롤오버일 종가에 실행일 보유량을 곱하는 근사가 남는다(→ `decisions.md` "밀린 VR 롤오버의 평가는 근사를 유지한다")
   - 백테스트(`VrBacktestKind.rolloverIfDue`)도 같은 규칙: 오늘 캔들이 due일 이후이거나 다음 캔들이 due일을 넘으면 오늘 롤오버
+- 롤오버 판정 규칙의 위치: 보류 두 가지, V′, 적립·인출 반영 예수금, 새 G·poolLimitRate는 `VrRollover.decide`(matching 도메인) 한 곳에서 정하고 운영(`VrCycleRolloverService`, 잠금·조회·저장·알림)과 백테스트(`VrBacktestKind`, 상태 갱신·경고)가 함께 쓴다. 순서: 예수금 + 적립액 < 0 → 보류(`NEGATIVE_DEPOSIT`) → V′ 계산 → V′ ≤ 0 → 보류(`NON_POSITIVE_VALUE`) → 진행. 롤오버일 판정과 밀린 주기 처리는 각자 둔다(`VrRolloverSchedule`, 백테스트 `rolloverReached`)
 - V′ ≤ 0이면 롤오버 보류 — 사이클 유지, 관리자·사용자 알림. V=0·holdings=0인 채로 롤오버가 진행되는 경우도 `nextValue()` 결과를 그대로 쓴다(예전 존재했던 "V 강제 0 유지" 가드는 폐기됨) — `pool/G+recurringAmount` 항으로 다음 사이클 V가 자연 성장하고, 실제 매수는 항상 pool/poolLimit 실측 잔고 한도 내에서만 이뤄지므로 과다지출 위험이 없다
 - 롤오버 보류 알림: 보류 사유(인출 반영 후 예수금 음수, V′ ≤ 0)는 매 거래일 다시 판정하지만 알림은 보류가 시작되거나 사유가 바뀔 때만 관리자·사용자에게 보낸다. 마지막 사유는 `strategy_cycle.vr_rollover_hold_reason`에 저장하고 새 사이클은 NULL로 시작한다. 백테스트 경고도 같은 규칙
 

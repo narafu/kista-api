@@ -149,52 +149,41 @@ class VrCycleRolloverService {
     }
 
     // 잠금 안에서 다시 읽은 잔고(balance)·V(value)로 V′ 계산 후 사이클 교체 — 보류 사유가 있으면 HELD
+    // 보류·V′·적립 반영·램프 재계산 규칙은 VrRollover.decide(백테스트와 공용)가 정하고, 여기서는 로그·알림·저장만 한다
     private Rollover rolloverLocked(BatchContext ctx, StrategyVrDetail detail,
                                     AccountBalance balance, BigDecimal value, BigDecimal evaluationClosingPrice, LocalDate evaluationDate, long weeks) {
         StrategyCycle cycle = ctx.currentCycle();
         Strategy strategy = ctx.strategy();
-        // 적립/인출 반영 pool — recurringAmount(양수=적립·음수=인출)를 실측 예수금에 실제로 더해 다음 사이클의 실 현금으로 승계
-        int recurringAmount = detail.recurringAmount();
-        BigDecimal adjustedPool = balance.deposit()
-                .add(BigDecimal.valueOf(recurringAmount)).setScale(Currency.USD.amountScale(), RoundingMode.HALF_UP);
-        if (adjustedPool.compareTo(BigDecimal.ZERO) < 0) {
-            log.warn("[strategyId={}] VR 롤오버 보류 — 인출 반영 후 예수금 음수 (pool={}, recurringAmount={})",
-                    strategy.id(), balance.deposit(), recurringAmount);
-            return hold(ctx, VrRolloverHoldReason.NEGATIVE_DEPOSIT,
-                    "VR 인출 반영 후 예수금 음수 — 롤오버 보류: strategyId=" + strategy.id() + " adjustedPool=" + adjustedPool,
-                    "인출 금액이 예수금보다 커서 다음 주기로 넘어가지 못했습니다. 인출 금액을 조정해 주세요.");
+        VrRollover decision = VrRollover.decide(value, balance.deposit(), balance.holdings(), evaluationClosingPrice, weeks, detail);
+        if (decision instanceof VrRollover.Held held) {
+            return switch (held.reason()) {
+                case NEGATIVE_DEPOSIT -> {
+                    BigDecimal adjustedPool = held.adjustedDeposit().setScale(Currency.USD.amountScale(), RoundingMode.HALF_UP);
+                    log.warn("[strategyId={}] VR 롤오버 보류 — 인출 반영 후 예수금 음수 (pool={}, recurringAmount={})",
+                            strategy.id(), balance.deposit(), detail.recurringAmount());
+                    yield hold(ctx, held.reason(),
+                            "VR 인출 반영 후 예수금 음수 — 롤오버 보류: strategyId=" + strategy.id() + " adjustedPool=" + adjustedPool,
+                            "인출 금액이 예수금보다 커서 다음 주기로 넘어가지 못했습니다. 인출 금액을 조정해 주세요.");
+                }
+                case NON_POSITIVE_VALUE -> {
+                    log.warn("[strategyId={}] VR 롤오버 보류 — V′≤0 (newValue={})", strategy.id(), held.newValue());
+                    yield hold(ctx, held.reason(),
+                            "VR V′≤0 — 롤오버 보류: strategyId=" + strategy.id() + " newValue=" + held.newValue(),
+                            "다음 주기 목표 평가금(V)이 0 이하로 계산돼 다음 주기로 넘어가지 못했습니다. 설정을 조정해 주세요.");
+                }
+            };
         }
-
-        // V′ 계산: evaluation = holdings × due일 기준 확정 종가, gradient는 경과 주수 기준 램프 재계산값 사용
-        // pool은 적립/인출 반영 전 원래 예수금 사용 — 공식은 V′=V+pool/G+(E-V)/(2√G)±적립금 (recurringAmount는 별도 항)
-        BigDecimal evaluation = balance.holdings().multiply(evaluationClosingPrice);
-        BigDecimal newValue = VrPosition.nextValue(
-                value,
-                balance.deposit(),
-                detail.gradientAt(weeks),
-                recurringAmount,
-                evaluation
-        );
+        VrRollover.Proceed proceed = (VrRollover.Proceed) decision;
+        BigDecimal newValue = proceed.newValue();
         log.info("[strategyId={}] VR 롤오버 V′ 계산: value={} → newValue={}", strategy.id(), value, newValue);
-
-        // V′ ≤ 0이면 롤오버 보류 — 사이클 유지, 사용자에게 설정 조정 유도 알림
-        // (과거 recurringBootstrapWithoutValue 가드는 제거됨 — nextValue() 결과를 그대로 쓴다.
-        //  V=0인 채로도 롤오버가 진행되면 pool/G+recurringAmount 항으로 다음 사이클 V가 자연 성장하고,
-        //  실제 매수는 항상 pool/poolLimit 실측 잔고 한도 내에서만 이뤄지므로 과다지출 위험이 없다)
-        if (newValue.compareTo(BigDecimal.ZERO) <= 0) {
-            log.warn("[strategyId={}] VR 롤오버 보류 — V′≤0 (newValue={})", strategy.id(), newValue);
-            return hold(ctx, VrRolloverHoldReason.NON_POSITIVE_VALUE,
-                    "VR V′≤0 — 롤오버 보류: strategyId=" + strategy.id() + " newValue=" + newValue,
-                    "다음 주기 목표 평가금(V)이 0 이하로 계산돼 다음 주기로 넘어가지 못했습니다. 설정을 조정해 주세요.");
-        }
 
         // 사이클 종료 — 종료금액=마감 후 예수금+보유분 종가 평가액, 종료일자=evaluationDate(due일 기준 실제 거래일 — 배치 실행일 아님)
         // ponytail: 평가일 종가 × 실행일 매매 후 잔고 — 평소엔 평가일 = 실행일이지만, 종가 누락 재시도로 롤오버가 밀리면 그 사이 체결이 옛 사이클 평가에 섞인다.
         // 정확히 하려면 평가일 이후 체결을 역산해 평가일 잔고를 재구성
-        BigDecimal endAmount = balance.deposit().add(evaluation)
+        BigDecimal endAmount = balance.deposit().add(proceed.evaluation())
                 .setScale(Currency.USD.amountScale(), RoundingMode.HALF_UP);
-        // 새 poolLimitRate — 경과 주수 기준 램프 재계산값 (달러 파생은 조회 시점에 개장 pool×rate로 수행)
-        BigDecimal newPoolLimitRate = detail.poolLimitRateAt(weeks);
+        // 적립/인출 반영 pool — 새 사이클의 실 현금으로 승계(원장 금액 스케일로 맞춘다)
+        BigDecimal adjustedPool = proceed.adjustedDeposit().setScale(Currency.USD.amountScale(), RoundingMode.HALF_UP);
 
         // 옛 사이클 종료 + 새 사이클 + holdings 승계 스냅샷 단일 트랜잭션 — pool은 적립/인출 반영된 실 현금(adjustedPool)으로 개장
         // 시작일은 evaluationDate(롤오버일, 캘린더가 있으면 실제 거래일)로 고정 — dueDate(휴장일일 수 있음) 그대로 쓰면 시작일이 비거래일이 되고,
@@ -206,12 +195,12 @@ class VrCycleRolloverService {
                 newCycleBalance,
                 evaluationClosingPrice,
                 newValue,
-                detail.gradientAt(weeks),  // 램프 재계산 G (스냅샷 이월 폐기)
-                newPoolLimitRate,
+                proceed.gradient(),        // 램프 재계산 G (스냅샷 이월 폐기)
+                proceed.poolLimitRate(),   // 램프 재계산 poolLimitRate (달러 파생은 조회 시점에 개장 pool×rate로 수행)
                 weeks,                     // 새 사이클 램프 주수 — 다음 롤오버가 여기에 주기를 더한다
                 evaluationDate
         ));
-        log.info("[strategyId={}] VR 사이클 종료·롤오버 완료: cycleId={}, newValue={}, newPoolLimitRate={}", strategy.id(), cycle.id(), newValue, newPoolLimitRate);
+        log.info("[strategyId={}] VR 사이클 종료·롤오버 완료: cycleId={}, newValue={}, newPoolLimitRate={}", strategy.id(), cycle.id(), newValue, proceed.poolLimitRate());
         return new Rollover(adjustedPool);
     }
 

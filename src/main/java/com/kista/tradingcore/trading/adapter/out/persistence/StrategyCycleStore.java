@@ -5,7 +5,7 @@ import com.kista.tradingcore.trading.domain.model.CycleCapitalEvent;
 import com.kista.tradingcore.trading.domain.model.StrategyCycle;
 import com.kista.tradingcore.trading.domain.model.StrategyCyclePageQuery;
 import com.kista.tradingcore.trading.domain.model.StrategyCycleVrDetail;
-import com.kista.tradingcore.trading.domain.model.VrRolloverHoldReason;
+import com.kista.tradingcore.matching.domain.model.VrRolloverHoldReason;
 import jakarta.persistence.EntityManager;
 import lombok.AccessLevel;
 import lombok.RequiredArgsConstructor;
