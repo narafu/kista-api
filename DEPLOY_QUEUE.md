@@ -2,7 +2,7 @@
 
 **목적: 각 PC가 자기 PC에서 한 작업을 직접 배포하되, 서로 충돌하지 않게 한다.**
 
-- 마지막 갱신: 2026-12-26 (맥북, #43 등록)
+- 마지막 갱신: 2026-12-26 (맥북, #13-1 등록)
 - 운영(origin/main): a454bcf7a
 - 모든 PC가 함께 고치는 문서다. 자기 PC가 맡은 배포는 3절에 직접 추가하고 갱신한다.
 - 공개 저장소다. 계좌, 전략 ID, 보유 수량, 운영 조회 결과, 고치지 않은 결함의 자세한 내용은 적지 않는다.
@@ -106,6 +106,7 @@ ui 일정: kista-ui 저장소에서 같은 명령을 실행한다.
 | 11-1 | 12-30(수) 14:17 | 아이맥 | 예정 | refactor/01-c-runtime-settings-store (4177b623e) | 구현이 하나뿐인 RuntimeSettingsPort를 지운다. #19 위에 쌓여 있어 #19 관찰(12-29 아침) 뒤에 낸다. #8-2, #11과 한 번에 push한다(슬롯 deploy/1230-fgvr). 동작 변경, 마이그레이션, 스펙 변경, 짝 ui가 없다. 고유 커밋은 4177b623e 하나다. |
 | 12 | 12-31(목) 10:17 | 아이맥 | 예정 | fix/dca-review (f910ddaa5) | #8-2와 #9의 커밋 대부분을 품고 있다. #9 첫 세션을 확인한 뒤 낸다. |
 | 13 | 12-31(목) 14:17 | 아이맥 | 예정 | fix/manual-run-lock-alert (266ce855f, fix/price-failure-followups 2d99275bc와 fix/ledger-report-completeness cad2af093 포함) | #12 위에 있다. 따로 되돌릴 수 있게 #12와 나눠 push한다. 준비가 늦으면 1-5 10:17로 옮기고 #15는 1-6 10:17로 미룬다. 슬롯에서 #15-11(dedf58e0a)의 decisions.md 문장을 미리 넣는다. |
+| 13-1 | 1-1(금) 10:17 | 맥북 | 예정 | fix/vr-reconfigure-race (5703dd3df) | VR 재설정을 투자금 추가·인출과 같은 사이클 잠금으로 처리한다. 주문 계산식은 바뀌지 않지만 공용 사이클 잠금을 고치므로 매매 경로 변경으로 보고 단독으로 낸다. #13 첫 세션 확인(1-1 아침)이 정상일 때만 낸다. #13이 밀리면 함께 미루고 날짜를 다시 정하되 R7(#14) 전에 낸다. 1-1은 미국 휴장이라 첫 세션은 1-4 밤이고, #10과 같은 세션에 처음 관찰된다. 1-5 아침에 VR 롤오버, 투자금 조정, 주문 재보정을 따로 확인해 원인을 가른다. 마이그레이션, 스펙 변경, 짝 ui가 없고 직전 이미지로 되돌릴 수 있다. 고유 커밋 5703dd3df. 슬롯 deploy/0101-vr-lock. #10과 #17 슬롯은 이 배포 뒤의 main에 맞춘다. |
 | 10 | 1-2(토) 10:17 | 아이맥 | 예정 | duet/chore/boot-4.2.0 (b90f7c59a) | 프레임워크 변경이라 단독으로, 미국 장이 없는 주말에 낸다. |
 | 17 | 1-2(토) 14:17 | 아이맥 | 예정 | duet/chore/springdoc-3.3.0 (13f893b4e, duet/chore/deps-after-boot-4.2 290c6dc6b 포함) | #10을 품고 있다. 따로 되돌릴 수 있게 #10과 나눠 push한다. 슬롯 deploy/0102-deps. |
 | 15 | 1-5(화) 10:17 | 아이맥 | 예정 | duet/fix/privacy-review-followups (cf7906505, duet/fix/privacy-valuation-and-budget 73292ba69 포함) | #8-1과 #13 뒤에 낸다. Boot 첫 세션(1-4)을 확인한 뒤 낸다. R7 전에 내면 이름을 맞출 일이 없다. cf7906505는 백테스트와 모의계좌의 체결 판정만 바꾼다. 슬롯 deploy/0105-privacy. |
@@ -256,6 +257,7 @@ ui 일정: kista-ui 저장소에서 같은 명령을 실행한다.
 - **#42-1과 앞선 배포:** UserService.changeRole, AdminSeedPromoter(생성자에 AdminNotificationSettingsPort 추가), UserServiceTest의 captureLogs, flows.yml이 충돌할 수 있다. changeRole은 역할과 관계없이 항상 deleteByUserId를 부르는 쪽을 남긴다.
 - **#42와 #38, #38-1, #38-2:** decisions.md와 flows.yml이 겹칠 수 있다. deploy/0222-terms 슬롯에서 풀고 양쪽을 모두 남긴다. application.yml의 terms.versions는 #42가 지우는 telegram 블록과 다른 자리다.
 - **#43과 #28~#40, #38-1:** ApplicationContextLoadTest의 리포지토리 수는 그때 값에서 4를 뺀다. CyclePositionStoreTest, PauseDuringPlanningIT, fable-review 문서 3개도 충돌한다. deploy/0224-drop-detail 슬롯에서 푼다. #28 뒤에 옛 상세 테이블이나 Entity를 쓰는 코드를 새로 넣지 않는다.
+- **#13-1과 뒤 배포:** #15-10과는 trading-formulas.md가 충돌하며 양쪽 문장을 모두 남긴다. #27에서는 StrategyCyclePersistenceAdapter.lockForUpdate의 변경을 StrategyCycleStore로 옮기고 VrReconfigureServiceTest를 맞춘다. #28의 lockForUpdate도 잠근 뒤 다시 읽으므로 한쪽만 남긴다. #13-1의 IT는 옛 상세 테이블을 직접 쓰므로 #28 슬롯에서 부모 컬럼에도 넣고 읽게, #43 슬롯에서 옛 테이블 사용을 모두 없애게 고친다. #29에서는 지워진 포트 이름을 Store로 바꾼다.
 
 ## 6. 새 작업을 시작할 때
 
