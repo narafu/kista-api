@@ -46,13 +46,13 @@ public class FinanceFlowQueryService {
         requireFlowType(type);
         LocalDate today = LocalDate.now(clock);
         boolean monthly = period.mode() == FlowPeriod.Mode.MONTHLY;
-        DateRange range = period.range(today);
-        // 연 평균 기준일: 월간은 선택월 말일, 연간은 오늘
-        LocalDate refDate = monthly ? period.month().atEndOfMonth() : today;
+        DateRange range = period.range();
+        // 연 평균 기준일: 월간은 선택월 말일, 연간은 이번 달 말일(이번 달을 한 달로 세므로 오늘 이후 거래도 넣는다)
+        LocalDate refDate = (monthly ? period.month() : YearMonth.from(today)).atEndOfMonth();
         FlowPeriod yearPeriod = new FlowPeriod(YearMonth.of(period.month().getYear(), 1), FlowPeriod.Mode.YEARLY);
-        DateRange yearRange = yearPeriod.range(refDate);
+        DateRange yearRange = yearPeriod.rangeUntil(refDate);
         DateRange previous = monthly
-                ? new FlowPeriod(period.month().minusMonths(1), FlowPeriod.Mode.MONTHLY).range(today)
+                ? new FlowPeriod(period.month().minusMonths(1), FlowPeriod.Mode.MONTHLY).range()
                 : period.previousYearRange(today);
 
         // 필요한 범위를 한 번에 조회한 뒤 메모리에서 자른다
@@ -75,7 +75,7 @@ public class FinanceFlowQueryService {
         long incomeTotal = income ? total : sum(all, index, FinanceCategory.Type.INCOME, range);
         BigDecimal incomeRatio = !income && incomeTotal > 0 ? ratio(total, incomeTotal) : null;
         return new FlowSummary(total, count, monthly ? previousSum : null, monthly ? null : previousSum,
-                average, remaining, incomeRatio);
+                monthly ? null : sum(all, index, type, period.rangeUntil(today)), average, remaining, incomeRatio);
     }
 
     // 수입·소비·저축 추이. range(버킷 수)가 null이면 가장 오래된 거래가 속한 월/연도부터 전체.
@@ -84,10 +84,9 @@ public class FinanceFlowQueryService {
         if (range != null && (range < 1 || range > 120)) {
             throw new IllegalArgumentException("조회 기간은 1 이상 120 이하여야 합니다.");
         }
-        LocalDate today = LocalDate.now(clock);
         FinanceScope scope = FinanceAccessSupport.scopeOf(userId, financeGroupStore);
-        LocalDate last = period.buckets(today, 1).getFirst().range().to();
-        List<FlowPeriod.Bucket> buckets = range != null ? period.buckets(today, range) : null;
+        LocalDate last = period.range().to();
+        List<FlowPeriod.Bucket> buckets = range != null ? period.buckets(range) : null;
         // 전체 조회는 하한 없이 가져와 가장 오래된 그 유형 거래로 버킷 수를 정한다
         List<FinanceTransaction> all = transactionStore.findMyScope(scope,
                 buckets != null ? buckets.getFirst().range().from() : null, last);
@@ -96,7 +95,7 @@ public class FinanceFlowQueryService {
         if (buckets == null) {
             int limit = typed.stream().map(FinanceTransaction::transactionDate).min(Comparator.naturalOrder())
                     .map(period::bucketCountSince).orElse(1);
-            buckets = period.buckets(today, limit);
+            buckets = period.buckets(limit);
         }
         Collator collator = Collator.getInstance(Locale.KOREAN);
         // 루트 정렬순서(sortOrder, 동순위 가나다) 순
@@ -115,8 +114,7 @@ public class FinanceFlowQueryService {
     // 예산 대비 실적 트리 + 예산 없는 실적 카테고리
     public BudgetProgress budgetProgress(UUID userId, FinanceCategory.Type type, FlowPeriod period) {
         requireFlowType(type);
-        LocalDate today = LocalDate.now(clock);
-        DateRange range = period.range(today);
+        DateRange range = period.range();
         FinanceScope scope = FinanceAccessSupport.scopeOf(userId, financeGroupStore);
         List<FinanceTransaction> periodTransactions = transactionStore.findMyScope(scope, range.from(), range.to());
         List<FinanceBudget> budgets = budgetStore.findMyScope(scope, null, null);
@@ -135,7 +133,7 @@ public class FinanceFlowQueryService {
         Map<UUID, Long> amountOf = periodTransactions.stream().filter(typeIs(index, type)).collect(
                         Collectors.groupingBy(FinanceTransaction::categoryId, Collectors.summingLong(FinanceTransaction::amount)));
 
-        // 예산 유효 개월 수 구간 — 연간은 1월부터, 끝은 기간 끝의 월(올해면 오늘 달)
+        // 예산 유효 개월 수 구간 — 연간은 올해도 1~12월, 월간은 그 달 하나
         YearMonth fromMonth = period.mode() == FlowPeriod.Mode.YEARLY ? YearMonth.of(period.month().getYear(), 1) : period.month();
         YearMonth toMonth = YearMonth.from(range.to());
         // 카테고리별 배정액 = 유효 예산마다 월 금액 × 유효 개월 수의 합(유효 개월 0이면 제외), 대표 예산은 적용 시작일이 가장 늦은 것

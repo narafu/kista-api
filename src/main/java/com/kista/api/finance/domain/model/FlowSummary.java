@@ -10,7 +10,7 @@ import java.math.BigDecimal;
 @NullMarked
 @Schema(name = "FlowSummaryResponse")
 public record FlowSummary(
-        @Schema(description = "기간 내 합계 (원화 정수)", example = "3500000")
+        @Schema(description = "기간 내 합계 (원화 정수). 연간 모드는 올해도 1월 1일~12월 31일", example = "3500000")
         long total,
         @Schema(description = "기간 내 거래 건수", example = "12")
         int count,
@@ -18,7 +18,9 @@ public record FlowSummary(
         @Nullable Long previousTotal,
         @Schema(description = "전년 동기간 합 (연간 모드만)")
         @Nullable Long previousYearTotal,
-        @Schema(description = "선택 연도 월평균 (원화 정수, 반올림)", example = "3200000")
+        @Schema(description = "전년 동기간 합(previousYearTotal)과 비교할 선택 연도 합 — 올해면 1월 1일~오늘, 그 밖의 연도면 전체 (연간 모드만)")
+        @Nullable Long comparableTotal,
+        @Schema(description = "선택 연도 월평균 (원화 정수, 반올림). 월간 모드는 선택월 말일까지, 연간 모드의 올해는 이번 달 말일까지의 합으로 계산", example = "3200000")
         long yearlyAverage,
         @Schema(description = "수입 - 소비 - 저축 (수입 유형만)")
         @Nullable Long remaining,

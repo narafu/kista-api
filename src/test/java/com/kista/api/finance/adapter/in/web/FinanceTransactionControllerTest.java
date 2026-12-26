@@ -198,7 +198,7 @@ class FinanceTransactionControllerTest {
     void summary_returns200WithShape() throws Exception {
         when(financeFlowQueryService.summary(eq(USER_ID), eq(FinanceCategory.Type.EXPENSE),
                 eq(new FlowPeriod(YearMonth.of(2026, 8), FlowPeriod.Mode.MONTHLY))))
-                .thenReturn(new FlowSummary(3_500_000L, 12, 3_000_000L, null, 3_200_000L, null, new BigDecimal("0.4521")));
+                .thenReturn(new FlowSummary(3_500_000L, 12, 3_000_000L, null, null, 3_200_000L, null, new BigDecimal("0.4521")));
 
         mockMvc.perform(get("/api/finance/transactions/summary")
                         .param("type", "EXPENSE").param("mode", "MONTHLY").param("month", "2026-08")
@@ -208,6 +208,7 @@ class FinanceTransactionControllerTest {
                 .andExpect(jsonPath("$.count").value(12))
                 .andExpect(jsonPath("$.previousTotal").value(3_000_000))
                 .andExpect(jsonPath("$.previousYearTotal").value(nullValue()))
+                .andExpect(jsonPath("$.comparableTotal").value(nullValue()))
                 .andExpect(jsonPath("$.yearlyAverage").value(3_200_000))
                 .andExpect(jsonPath("$.remaining").value(nullValue()))
                 .andExpect(jsonPath("$.incomeRatio").value(0.4521));
