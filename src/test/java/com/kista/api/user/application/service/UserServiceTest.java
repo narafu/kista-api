@@ -3,6 +3,7 @@ package com.kista.api.user.application.service;
 import com.kista.api.user.config.TermsProperties;
 import com.kista.api.user.domain.model.SignupIncompleteException;
 import com.kista.api.support.DomainFixtures;
+import ch.qos.logback.classic.Level;
 import ch.qos.logback.classic.Logger;
 import ch.qos.logback.classic.spi.ILoggingEvent;
 import ch.qos.logback.core.read.ListAppender;
@@ -627,6 +628,7 @@ class UserServiceTest {
     // 다른 테스트가 같은 로거에 동시에 남긴 로그가 섞일 수 있다 — 읽기 전에 떼어 목록이 더 바뀌지 않게 한다
     private static List<String> captureLogs(Runnable action) {
         Logger logger = (Logger) LoggerFactory.getLogger(UserService.class);
+        logger.setLevel(Level.DEBUG); // 기본 수준은 먼저 뜬 Spring 컨텍스트에 따라 달라진다 — 단독 실행에서도 debug 로그를 잡는다
         ListAppender<ILoggingEvent> appender = new ListAppender<>();
         appender.start();
         logger.addAppender(appender);
