@@ -139,7 +139,7 @@ public class FinanceTransactionController {
         return new FlowTrendResponse(financeFlowQueryService.trend(userId, type, new FlowPeriod(month, mode), range));
     }
 
-    @Operation(summary = "예산 대비 실적", description = "예산 카테고리 트리(소계 포함)와 예산 없는 실적 카테고리.")
+    @Operation(summary = "예산 대비 실적", description = "예산 카테고리 트리(소계 포함), 예산 없는 실적 카테고리, 전체 총계.")
     @ApiResponses({
             @ApiResponse(responseCode = "200", description = "조회 성공"),
             @ApiResponse(responseCode = "400", description = "잘못된 파라미터(type=ASSET 등)")
