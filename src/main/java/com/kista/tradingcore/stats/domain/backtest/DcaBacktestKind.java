@@ -4,6 +4,7 @@ import com.kista.shared.kernel.Currency;
 import com.kista.shared.kernel.DcaIndicator;
 import com.kista.shared.kernel.DcaSkipReason;
 import com.kista.shared.kernel.OrderDirection;
+import com.kista.shared.kernel.OrderType;
 import com.kista.shared.kernel.StrategyType;
 import com.kista.tradingcore.matching.domain.model.DcaIndicators;
 import com.kista.tradingcore.matching.domain.model.DcaRule;
@@ -26,6 +27,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.stream.Collectors;
 
 import static com.kista.shared.kernel.OrderDirection.BUY;
 import static java.math.RoundingMode.HALF_UP;
@@ -40,6 +42,7 @@ final class DcaBacktestKind extends BacktestKind {
     private final DcaBacktestCommand command; // 규칙 목록·현금 흐름 방식
     private final DcaMarketInputs inputs;     // 지표 일봉·공포탐욕지수·거래일 판정·직전 세션 캔들
     private final IndicatorWindow window;     // 지표용 종가 창
+    private final Map<LocalDate, BigDecimal> opens; // 세션별 시가(분할 수정) — 개장 배치가 보는 현재가 대용
 
     BigDecimal totalDeposited = BigDecimal.ZERO; // 회차마다 입금한 누계(부족분 충전 포함)
     BigDecimal buyAmount = BigDecimal.ZERO;      // 매수 체결 금액 누계
@@ -54,11 +57,12 @@ final class DcaBacktestKind extends BacktestKind {
     private final GapSummary dataGaps = new GapSummary((from, to, rounds) ->
             from + " ~ " + to + " 사이 " + rounds + "건은 종가·지표·공포탐욕지수 데이터가 없어 주문하지 않았습니다.");
 
-    DcaBacktestKind(DcaBacktestCommand command, DcaMarketInputs inputs, BigDecimal day0Close) {
-        super(command.ticker(), command.seed(), command.initialHoldings(), command.initialAvgPrice(), day0Close);
+    DcaBacktestKind(DcaBacktestCommand command, DcaMarketInputs inputs, List<DailyCandle> candles) {
+        super(command.ticker(), command.seed(), command.initialHoldings(), command.initialAvgPrice(), candles.getFirst().close());
         this.command = command;
         this.inputs = inputs;
         this.window = new IndicatorWindow(inputs.indicatorCandles());
+        this.opens = candles.stream().collect(Collectors.toMap(DailyCandle::date, DailyCandle::open));
     }
 
     @Override
@@ -88,11 +92,12 @@ final class DcaBacktestKind extends BacktestKind {
         List<DcaCycleOrderStrategy.DcaRuleInputs> dueInputs = due.stream()
                 .map(rule -> {
                     boolean sell = rule.direction() == OrderDirection.SELL;
-                    // 백테스트엔 기존 예약 주문·체결 전 약정·장중 현재가가 없다 — 상한은 원장 그대로, 기준가는 전일 종가
+                    // 백테스트엔 기존 예약 주문·체결 전 약정이 없다 — 상한은 원장 그대로
+                    // 현재가: MOO는 운영 개장 배치가 개장 시각에 보는 값 = 그 세션 시가. MOC는 마감 30분 전 가격이 일봉에 없어 전일 종가로만 계산한다
                     return new DcaCycleOrderStrategy.DcaRuleInputs(rule, Currency.USD, closes, balance,
                             sell ? balance.holdings() : null,
                             rule.hasIndicator(DcaIndicator.FEAR_GREED) ? fearGreed : null,
-                            null, sell ? null : balance.deposit());
+                            rule.orderType() == OrderType.MOO ? opens.get(nextSession) : null, sell ? null : balance.deposit());
                 })
                 .toList();
         return Optional.of(new DcaInput(dueInputs));

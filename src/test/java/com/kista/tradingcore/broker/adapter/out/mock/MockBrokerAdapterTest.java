@@ -102,7 +102,7 @@ class MockBrokerAdapterTest {
     // --- getExecutions() 체결 시뮬레이션 규칙표 ---
 
     @Test
-    @DisplayName("MOO 주문은 항상 체결되며 체결가는 시가다")
+    @DisplayName("MOO 매수는 시가가 캡 지정가 이하면 시가에 체결된다")
     void mooOrderFillsAtOpen() {
         stubTqqqCycle();
         PlacedOrderView order = placedOrder(OrderType.MOO, OrderDirection.BUY, 3,
@@ -116,22 +116,45 @@ class MockBrokerAdapterTest {
     }
 
     @Test
-    @DisplayName("MOO 매수는 시가가 캡 지정가를 넘으면 체결되지 않는다")
-    void mooBuyAboveCapDoesNotFill() {
+    @DisplayName("MOO 매수는 개장 뒤 지정가로 접수되므로 시가가 캡을 넘어도 장중 저가가 캡에 닿으면 캡 가격에 체결된다")
+    void mooBuyFillsAtCapWhenLowTouches() {
         stubTqqqCycle();
         when(mockSimulationDataPort.findPlacedOrders(CYCLE_ID, TRADE_DATE)).thenReturn(List.of(
-                placedOrder(OrderType.MOO, OrderDirection.BUY, 3, new BigDecimal("100.00"), "MOCK-O2")));
+                placedOrder(OrderType.MOO, OrderDirection.BUY, 3, new BigDecimal("100.00"), "MOCK-O2"),
+                placedOrder(OrderType.MOO, OrderDirection.BUY, 3, new BigDecimal("98.99"), "MOCK-O3")));
         stubCandle("101.00", "110.00", "99.00", "105.00");
 
-        assertThat(adapter().getExecutions(TRADE_DATE, TRADE_DATE, StrategyTicker.TQQQ, ACCOUNT)).isEmpty();
+        List<Execution> executions = adapter().getExecutions(TRADE_DATE, TRADE_DATE, StrategyTicker.TQQQ, ACCOUNT);
+
+        assertThat(executions).singleElement().satisfies(e -> {
+            assertThat(e.externalOrderId()).isEqualTo("MOCK-O2");
+            assertThat(e.price()).isEqualByComparingTo("100.00");
+        });
     }
 
     @Test
-    @DisplayName("MOC 주문은 지정가와 무관하게 항상 체결되며 체결가는 종가다")
-    void mocOrderAlwaysFills() {
+    @DisplayName("MOC 매수는 종가 지정가로 접수되므로 종가가 캡 이하일 때만 종가에 체결된다")
+    void mocBuyRespectsCap() {
         stubTqqqCycle();
-        PlacedOrderView order = placedOrder(OrderType.MOC, OrderDirection.BUY, 10,
-                new BigDecimal("100.00"), "MOCK-1");
+        when(mockSimulationDataPort.findPlacedOrders(CYCLE_ID, TRADE_DATE)).thenReturn(List.of(
+                placedOrder(OrderType.MOC, OrderDirection.BUY, 3, new BigDecimal("105.00"), "MOCK-C1"),
+                placedOrder(OrderType.MOC, OrderDirection.BUY, 3, new BigDecimal("104.99"), "MOCK-C2")));
+        stubCandle("101.00", "110.00", "99.00", "105.00");
+
+        List<Execution> executions = adapter().getExecutions(TRADE_DATE, TRADE_DATE, StrategyTicker.TQQQ, ACCOUNT);
+
+        assertThat(executions).singleElement().satisfies(e -> {
+            assertThat(e.externalOrderId()).isEqualTo("MOCK-C1");
+            assertThat(e.price()).isEqualByComparingTo("105.00");
+        });
+    }
+
+    @Test
+    @DisplayName("MOC 매도는 가격과 무관하게 항상 체결되며 체결가는 종가다")
+    void mocSellAlwaysFills() {
+        stubTqqqCycle();
+        PlacedOrderView order = placedOrder(OrderType.MOC, OrderDirection.SELL, 10,
+                new BigDecimal("9999.00"), "MOCK-1");
         when(mockSimulationDataPort.findPlacedOrders(CYCLE_ID, TRADE_DATE)).thenReturn(List.of(order));
         stubCandle("999.99", "999.99", "999.99", "999.99");
 
@@ -141,7 +164,7 @@ class MockBrokerAdapterTest {
         Execution execution = executions.getFirst();
         assertThat(execution.price()).isEqualByComparingTo("999.99");
         assertThat(execution.quantity()).isEqualTo(10);
-        assertThat(execution.direction()).isEqualTo(OrderDirection.BUY);
+        assertThat(execution.direction()).isEqualTo(OrderDirection.SELL);
         assertThat(execution.externalOrderId()).isEqualTo("MOCK-1");
     }
 

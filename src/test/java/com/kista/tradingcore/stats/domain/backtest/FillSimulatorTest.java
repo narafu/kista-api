@@ -149,7 +149,7 @@ class FillSimulatorTest {
     // --- simulate() 시장가(MOO·MOC) 매수 캡 — DCA 백테스트 ---
 
     @Test
-    @DisplayName("simulate() — MOO는 시가에 체결되고, 매수는 시가가 캡 지정가 이하일 때만 체결된다")
+    @DisplayName("simulate() — MOO 매수는 시가가 캡 이하면 시가, 넘으면 장중 저가가 캡에 닿을 때 캡 가격에 체결된다")
     void simulateMooBuyFillsAtOpenWithinCap() {
         DailyCandle candle = new DailyCandle(TRADE_DATE, new BigDecimal("100.00"), new BigDecimal("110.00"),
                 new BigDecimal("95.00"), new BigDecimal("108.00"));
@@ -157,8 +157,10 @@ class FillSimulatorTest {
         List<SimulatedFill> filled = FillSimulator.simulate(List.of(order(OrderType.MOO, OrderDirection.BUY, new BigDecimal("100.00"))), candle);
         assertThat(filled).singleElement().satisfies(e -> assertThat(e.price()).isEqualByComparingTo("100.00"));
 
-        // 시가가 캡을 넘으면 장중 저가가 캡 아래여도 미체결 — 시가 지정가 주문이라 개장 순간만 본다
-        assertThat(FillSimulator.simulate(List.of(order(OrderType.MOO, OrderDirection.BUY, new BigDecimal("99.99"))), candle)).isEmpty();
+        // 운영은 개장 뒤 정규장 지정가로 접수하므로 시가가 캡을 넘어도 장중에 닿으면 체결된다
+        assertThat(FillSimulator.simulate(List.of(order(OrderType.MOO, OrderDirection.BUY, new BigDecimal("99.99"))), candle))
+                .singleElement().satisfies(e -> assertThat(e.price()).isEqualByComparingTo("99.99"));
+        assertThat(FillSimulator.simulate(List.of(order(OrderType.MOO, OrderDirection.BUY, new BigDecimal("94.99"))), candle)).isEmpty();
     }
 
     @Test

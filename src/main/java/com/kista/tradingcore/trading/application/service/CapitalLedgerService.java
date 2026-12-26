@@ -38,7 +38,6 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZonedDateTime;
 import java.util.List;
-import java.util.Optional;
 import java.util.NoSuchElementException;
 import java.util.UUID;
 
@@ -136,14 +135,14 @@ public class CapitalLedgerService {
 
         // 오늘 마감 전 주문과 개장 배치가 미리 저장한 다음 거래일 주문이 장부로 체결되므로 두 날짜를 모두 본다(StrategyLedgerBudget.remaining과 같은 약정 정의)
         List<LocalDate> dates = SessionTradeDates.tradeDateCandidates(ZonedDateTime.now(clock));
-        List<Order> committedOrders = dates.stream()
-                .flatMap(date -> orderPort.findPlannedOrPlacedByCycleAndDate(cycle.id(), date).stream())
-                .toList();
         if (amount.signum() > 0) {
-            requireCashAvailable(owned, cycle, latest, dates, committedOrders, amount);
+            requireCashAvailable(owned, cycle, latest, dates, amount);
         }
         BigDecimal sharesBd = BigDecimal.valueOf(shares);
         if (shares > 0) {
+            List<Order> committedOrders = dates.stream()
+                    .flatMap(date -> orderPort.findPlannedOrPlacedByCycleAndDate(cycle.id(), date).stream())
+                    .toList();
             requireSharesAvailable(strategy, cycle, old, dates, committedOrders, shares);
         }
 
@@ -205,13 +204,10 @@ public class CapitalLedgerService {
 
     // 인출 가능 예수금 = 장부 예수금 − 체결 전 BUY 약정 − 장중 취소 BUY의 보류 체결분
     private void requireCashAvailable(OwnedStrategy owned, StrategyCycle cycle, CyclePosition latest,
-                                      List<LocalDate> dates, List<Order> committedOrders, BigDecimal amount) {
+                                      List<LocalDate> dates, BigDecimal amount) {
         // 장중 일부 체결 후 취소된 BUY의 체결분은 마감 리포트 전까지 장부에 없다 — 취소 직후 기록된 체결분을 빼고, 체결 조회가 실패해 기록이 없는(null) 건은 주문 금액 전체를 상한으로 뺀다.
         // 리포트가 끝난 날짜는 체결분이 이미 장부에 반영돼 이중 차감이므로 제외한다(unreportedCancelledBuys).
-        List<Order> cancelledOrders = dates.stream()
-                .flatMap(date -> ledgerBudget.unreportedCancelledBuys(cycle, date).stream())
-                .toList();
-        BigDecimal available = ledgerBudget.remaining(cycle, Optional.of(latest), committedOrders, cancelledOrders);
+        BigDecimal available = ledgerBudget.remaining(cycle, latest, dates);
         if (amount.compareTo(available) > 0) {
             // 금액 표기는 Currency.display(USD $#,##0.00, 그 외 15,000원). 음수 가용액은 0, 표시액을 그대로 요청해도 통과하도록 내림
             BigDecimal shown = owned.currency().truncate(available.max(BigDecimal.ZERO));

@@ -12,7 +12,7 @@ public enum DcaSkipReason {
     NO_HOLDINGS("보유 수량 없음"),
     INSUFFICIENT_HOLDINGS("보유 수량 부족"), // 매도 REJECT 정책 — 가용 보유가 계획 수량보다 적음
     INSUFFICIENT_BALANCE("예수금 부족"),
-    BELOW_ONE_SHARE("1주 미만 금액");
+    BELOW_ONE_SHARE("1주 미만");
 
     private final String label; // 한국어 표시 이름
 }

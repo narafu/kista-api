@@ -20,10 +20,13 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 import java.math.BigDecimal;
+import java.time.Duration;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
+import static org.mockito.Mockito.never;
+import static org.mockito.ArgumentMatchers.any;
 import static com.kista.tradingcore.support.TradingFixtures.aStrategy;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -42,6 +45,7 @@ class CapitalAdjustmentServiceTest {
     @Mock CapitalLedgerService capitalLedger;
     @Mock BrokerPricePort brokerPricePort;
 
+    final AccountBudgetLock budgetLock = new AccountBudgetLock();
     CapitalAdjustmentService service;
     Account account;
 
@@ -51,7 +55,7 @@ class CapitalAdjustmentServiceTest {
 
     @BeforeEach
     void setUp() {
-        service = new CapitalAdjustmentService(strategyPort, accountPort, minSeedGuard, capitalLedger, brokerPricePort);
+        service = new CapitalAdjustmentService(strategyPort, accountPort, minSeedGuard, capitalLedger, brokerPricePort, budgetLock);
     }
 
     private StrategyTicker stub(StrategyType type) {
@@ -69,6 +73,24 @@ class CapitalAdjustmentServiceTest {
 
     private void stubPrice(StrategyTicker ticker, String price) {
         when(brokerPricePort.currentPrices(account.toBrokerRef(), List.of(ticker))).thenReturn(Map.of(ticker, new BigDecimal(price)));
+    }
+
+    @Test
+    @DisplayName("인출 — 배치가 같은 계좌의 원장 판정~주문 저장 락을 쥐고 있으면 끝날 때까지 원장을 건드리지 않는다")
+    void withdraw_waits_for_account_budget_lock() throws Exception {
+        stub(StrategyType.VR);
+        WithdrawCapitalCommand cmd = new WithdrawCapitalCommand(new BigDecimal("100"), null);
+        Thread request = Thread.ofVirtual().unstarted(() -> service.withdraw(strategyId, userId, cmd));
+
+        budgetLock.call(accountId, () -> {
+            request.start();
+            request.join(Duration.ofMillis(300));
+            verify(capitalLedger, never()).withdraw(any(), any(), any(), any());
+            return null;
+        });
+        request.join(Duration.ofSeconds(5));
+
+        verify(capitalLedger).withdraw(strategyId, userId, cmd, null);
     }
 
     @Test

@@ -107,7 +107,7 @@ class CapitalLedgerServiceTest {
     void setUp() {
         service = newService(FixedClockTestConfig.FIXED);
         withdrawal = new CapitalAdjustmentService(strategyPort, accountPort,
-                new InfiniteMinSeedGuard(marketData, minSeedStrategies, strategyInfiniteDetailPort), service, brokerPricePort);
+                new InfiniteMinSeedGuard(marketData, minSeedStrategies, strategyInfiniteDetailPort), service, brokerPricePort, new AccountBudgetLock());
         stubAccount(TradingFixtures.stockAccount(accountId, userId)); // 기본: 주식(USD) 계좌
     }
 
