@@ -3,7 +3,7 @@
 Spring Modulith 모듈(CLOSED) — 가입·승인·프로필·설정 + JWT/RefreshToken/블랙리스트/카카오 OAuth. "events" NamedInterface + 타입 단위 "api"(`UserService`·`UserSummaryPort`·`UserSummary`·`TelegramBotInfoPort`·`User.AlreadyActiveException`), 나머지 service·adapter·config internal.
 
 - 기본 알림 채널은 `User.DEFAULT_CHANNEL`만 쓴다(하드코딩 금지).
-- 관리자 알림 설정은 개인 설정과 별개다. 변경은 `AdminNotificationSettingsPort.update`가 ADMIN 행을 잠그고 적용하고, 강등·탈퇴가 같은 트랜잭션에서 지운다. ui는 `UserResponse.pushEnabled`로 기기 등록을 정한다.
+- 관리자 알림 설정은 개인 설정과 별개다. 변경은 `AdminNotificationSettingsPort.update`가 ADMIN 행을 잠그고 적용하고, 역할 변경(강등·승격·seed 승격)과 탈퇴가 같은 트랜잭션에서 지운다. ui는 `UserResponse.pushEnabled`로 기기 등록을 정한다.
 - `UserService.changeRole`은 역할 저장과 `RedisBlacklistAdapter.markClaimsChanged`(기존 AT 무효화)를 user가 캡슐화한다. 승인·반려·재신청·시드 승격(`AdminSeedPromoter`)도 같은 장치를 쓴다(AT `status` 클레임, 반려는 RT 유지). 거절은 PENDING만, 역할 변경은 ACTIVE만 받고, 마지막 ACTIVE ADMIN의 강등·삭제·탈퇴는 관리자 행을 비관적 잠금으로 세어(`UserPort.lockAndCountActiveAdmins`) 막는다. 본인 강등·감사 로그는 ops `AdminService` 몫이다.
 - `ApprovalPolicyPort`(가입 승인 필요 여부 FOR UPDATE 락 조회)는 user가 정의하고 admin이 구현하는 포트 역전이다. `ApprovalRequirementDisabledEvent`는 admin이 발행하고 user `ApprovalRequirementDisabledListener`(AFTER_COMMIT, REQUIRES_NEW)가 PENDING 사용자를 `UserService.approve`로 전원 승인한다(이벤트 소유 이유는 `package-info`).
 - `UserCascadeDeleter`(`deleteMe`/`AdminService.deleteUser` 공통)는 cascade를 전부 `UserDeletedEvent`로 처리한다(직접 포트 호출 0 — 모듈 순환 제거, EPR 재시도). trading-core 쪽은 커밋 뒤 돌아 탈퇴 응답 때 계좌 삭제가 미완료일 수 있다. `users` 소프트 삭제는 텔레그램 토큰·chatId·봇 이름을 NULL로 비운다.

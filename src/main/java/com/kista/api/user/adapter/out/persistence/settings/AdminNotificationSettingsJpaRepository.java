@@ -1,6 +1,7 @@
 package com.kista.api.user.adapter.out.persistence.settings;
 
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
@@ -19,4 +20,9 @@ interface AdminNotificationSettingsJpaRepository extends JpaRepository<AdminNoti
     // 관리자 행 잠금 — 설정 변경을 강등·탈퇴와 한 줄로 세운다
     @Query(nativeQuery = true, value = "SELECT id FROM public.users WHERE id = :id AND role = 'ADMIN' AND deleted_at IS NULL FOR UPDATE")
     Optional<UUID> lockAdminById(@Param("id") UUID id);
+
+    // JPQL 벌크 delete — deleteById는 SELECT 뒤 지워 동시 요청이 먼저 지우면 ObjectOptimisticLockingFailureException이 난다(RefreshTokenJpaRepository와 같은 이유)
+    @Modifying
+    @Query("DELETE FROM AdminNotificationSettingsEntity e WHERE e.userId = :userId")
+    void deleteByUserId(@Param("userId") UUID userId);
 }

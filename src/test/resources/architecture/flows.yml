@@ -1401,8 +1401,8 @@ flows:
         title: 봇·수단·종류 변경
         desc: >-
           봇은 텔레그램 getMe로 확인한 뒤 암호화해 저장하고 수단에 텔레그램을 더한다. 해제하면 수단에서 텔레그램을 뺀다.
-          회원 행을 잠그고 읽어 고치므로 스위치를 연달아 눌러도 서로 덮어쓰지 않는다. 관리자에서 내려가거나 탈퇴하면 설정을 지운다.
-        code: [AdminNotificationSettingsService#updateTelegram, AdminNotificationSettingsService#updateChannel, AdminNotificationSettingsService#updateType, AdminNotificationSettingsPort#update, UserService#changeRole]
+          회원 행을 잠그고 읽어 고치므로 스위치를 연달아 눌러도 서로 덮어쓰지 않는다. 관리자에서 내려가거나 다시 관리자가 되거나 탈퇴하면 설정을 지운다.
+        code: [AdminNotificationSettingsService#updateTelegram, AdminNotificationSettingsService#updateChannel, AdminNotificationSettingsService#updateType, AdminNotificationSettingsPort#update, UserService#changeRole, AdminSeedPromoter#promote]
         state: "admin_notification_settings → 수단·봇·종류별 enabled"
         fail: 토큰이 유효하지 않으면 400이고 기존 연결을 그대로 둔다. 봇 없이 텔레그램을 고르거나 모르는 종류면 400.
 

@@ -34,10 +34,10 @@ public class AdminNotifier {
 
     private volatile List<AdminNotificationSettings> lastKnown = List.of(); // 마지막으로 읽은 받는 사람 — DB가 멈춰도 텔레그램은 보낸다
 
-    // 첫 관리자 알림 전에 DB가 멈춰도 보낼 곳을 알게 목록을 미리 읽는다 — 조회 실패는 recipients()가 삼켜 기동을 막지 않는다
+    // 첫 관리자 알림 전에 DB가 멈춰도 보낼 곳을 알게 목록을 미리 읽는다 — 조회 실패는 refreshRecipients()가 삼켜 기동을 막지 않는다
     @EventListener(ApplicationReadyEvent.class)
     void onReady() {
-        recipients();
+        refreshRecipients();
     }
 
     // 업무 모듈의 관리자 알림 요청 — 동기 @EventListener라 EPR 행을 남기지 않는다
@@ -71,22 +71,26 @@ public class AdminNotifier {
     }
 
     private void send(AdminNotificationType type, String html) {
-        for (AdminNotificationSettings admin : recipients()) {
-            if (admin.isEnabled(type)) sendTo(admin, type, html);
+        boolean refreshed = refreshRecipients();
+        for (AdminNotificationSettings admin : lastKnown) {
+            if (admin.isEnabled(type)) sendTo(admin, type, html, refreshed);
         }
     }
 
-    private List<AdminNotificationSettings> recipients() {
+    // 받는 사람을 다시 읽는다 — 실패하면 false, lastKnown은 마지막 목록 그대로
+    private boolean refreshRecipients() {
         try {
             lastKnown = settingsPort.findActiveAdmins();
+            return true;
         } catch (Exception e) {
-            log.warn("관리자 알림 받는 사람 조회 실패 — 마지막 목록 {}명으로 보냄: {}", lastKnown.size(), e.getMessage());
+            log.warn("관리자 알림 받는 사람 조회 실패 — 마지막 목록 {}명 사용(텔레그램만): {}", lastKnown.size(), e.getMessage());
+            return false;
         }
-        return lastKnown;
     }
 
-    // Telegram/FCM 순서 고정, 관리자별·수단별 실패는 서로 격리
-    private void sendTo(AdminNotificationSettings admin, AdminNotificationType type, String html) {
+    // Telegram/FCM 순서 고정, 관리자별·수단별 실패는 서로 격리.
+    // pushAvailable=false면 푸시를 건너뛴다 — 기기도 DB에 있어 조회가 커넥션 대기만큼 다음 관리자와 발행 스레드를 막는다
+    private void sendTo(AdminNotificationSettings admin, AdminNotificationType type, String html, boolean pushAvailable) {
         if (admin.channel().includesTelegram() && admin.hasTelegramBot()) {
             try {
                 telegramHttpClient.sendMessage(TelegramHttpClient.Target.ADMIN, admin.telegramChatId(), html, admin.telegramBotToken());
@@ -94,7 +98,7 @@ public class AdminNotifier {
                 log.warn("[userId={}] 관리자 알림({}) 텔레그램 발송 실패: {}", admin.userId(), type, e.getMessage());
             }
         }
-        if (admin.channel().includesFcm()) {
+        if (pushAvailable && admin.channel().includesFcm()) {
             try {
                 fcmAdapter.send(admin.userId(), PUSH_TITLE, pushBody(html));
             } catch (Exception e) {

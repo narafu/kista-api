@@ -19,6 +19,6 @@ public interface AdminNotificationSettingsPort {
     // 회원 행을 잠그고 저장된 값(없으면 기본값)에 change를 적용한다 — 동시 변경이 서로 덮어쓰지 않는다. 관리자가 아니면 IllegalStateException
     void update(UUID userId, UnaryOperator<AdminNotificationSettings> change);
 
-    // 권한 해제·탈퇴 정리 — 행이 없으면 no-op
+    // 역할 변경(승격 포함)·탈퇴 정리 — 행이 없으면 no-op
     void deleteByUserId(UUID userId);
 }

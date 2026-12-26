@@ -6,6 +6,7 @@ import org.springframework.context.ApplicationEventPublisher;
 import com.kista.api.user.domain.model.UserRole;
 import com.kista.api.user.domain.model.UserStatus;
 import com.kista.api.support.DomainFixtures;
+import com.kista.api.user.application.port.output.AdminNotificationSettingsPort;
 import com.kista.api.user.application.port.output.UserPort;
 import com.kista.api.user.domain.auth.TokenConstants;
 import com.kista.api.user.domain.model.User;
@@ -30,6 +31,7 @@ import static org.mockito.Mockito.when;
 class AdminSeedPromoterTest {
 
     @Mock UserPort userPort;
+    @Mock AdminNotificationSettingsPort adminNotificationSettingsPort;
     @Mock ApplicationEventPublisher eventPublisher;
     @Mock RedisBlacklistAdapter redisBlacklistAdapter;
 
@@ -47,6 +49,8 @@ class AdminSeedPromoterTest {
         assertThat(result.status()).isEqualTo(UserStatus.ACTIVE);
         assertThat(result.role()).isEqualTo(UserRole.ADMIN);
 
+        // 설정을 모르는 이전 이미지에서 강등됐으면 옛 봇이 남아 있다
+        verify(adminNotificationSettingsPort).deleteByUserId(userId);
         // 상태·역할 변경 시각 기록 — 이전 AT 무효화
         verify(redisBlacklistAdapter).markClaimsChanged(userId, TokenConstants.REVOCATION_TTL);
         // 감사 로그용 승격 이벤트 발행

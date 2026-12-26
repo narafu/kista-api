@@ -109,6 +109,20 @@ class AdminNotifierTest {
         verify(telegramHttpClient).sendMessage(ADMIN, "telegram-chat", "DB 장애", "telegram-token");
     }
 
+    // 푸시 기기도 DB에 있다 — 조회하면 커넥션 대기(20초)만큼 다음 관리자의 텔레그램과 발행한 매매 스레드가 멈춘다
+    @Test
+    void 받는_사람_조회가_실패하면_푸시는_시도하지_않는다() {
+        when(settingsPort.findActiveAdmins()).thenReturn(List.of(allAdmin, pushAdmin, telegramAdmin));
+        notifier.onReady();
+        doThrow(new RuntimeException("DB down")).when(settingsPort).findActiveAdmins();
+
+        notifier.notifyInfo(AdminNotificationType.ERROR, "DB 장애");
+
+        verify(telegramHttpClient).sendMessage(ADMIN, "all-chat", "DB 장애", "all-token");
+        verify(telegramHttpClient).sendMessage(ADMIN, "telegram-chat", "DB 장애", "telegram-token");
+        verifyNoInteractions(fcmAdapter);
+    }
+
     // 관리자 알림이 며칠씩 없는 프로세스(kista-web)도 첫 알림 전에 DB가 멈추면 보낼 곳을 알아야 한다
     @Test
     void 기동_때_읽어_둔_목록으로_첫_알림부터_보낸다() {

@@ -43,6 +43,6 @@ class AdminNotificationSettingsPersistenceAdapter implements AdminNotificationSe
 
     @Override
     public void deleteByUserId(UUID userId) {
-        repository.deleteById(userId); // 행이 없으면 no-op
+        repository.deleteByUserId(userId); // 행이 없으면 no-op
     }
 }

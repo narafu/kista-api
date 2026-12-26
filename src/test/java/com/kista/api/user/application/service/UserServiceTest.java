@@ -379,7 +379,8 @@ class UserServiceTest {
         assertThat(userService.changeRole(userId, UserRole.ADMIN)).isTrue();
 
         verify(userPort).save(argThat(u -> u.role() == UserRole.ADMIN));
-        verifyNoInteractions(adminNotificationSettingsPort);
+        // 설정을 모르는 이전 이미지에서 강등됐으면 옛 봇이 남아 있다 — 승격 때도 지워 기본값에서 시작한다
+        verify(adminNotificationSettingsPort).deleteByUserId(userId);
         verify(redisBlacklistAdapter).markClaimsChanged(userId, TokenConstants.REVOCATION_TTL);
     }
 
