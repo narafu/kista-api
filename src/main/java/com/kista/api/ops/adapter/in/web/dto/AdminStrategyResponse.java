@@ -1,5 +1,6 @@
 package com.kista.api.ops.adapter.in.web.dto;
 
+import com.kista.tradingcore.trading.domain.model.AccountLedger.StrategyLedger;
 import com.kista.tradingcore.trading.domain.model.StrategyStatus;
 import com.kista.api.ops.domain.model.StrategyResponse;
 import io.swagger.v3.oas.annotations.media.Schema;
@@ -22,13 +23,13 @@ public record AdminStrategyResponse(
         @Schema(description = "새 사이클에 넣는 직전 사이클 수익 비율(%) 0~100", example = "100")
         int cycleReinvestPercent,
         @Schema(description = "최신 원장 (보유·평단가·예수금·평가금) — 계좌 목록 조회에서만 채우고 그 외 응답은 null")
-        @Nullable AdminStrategyLedgerResponse ledger
+        @Nullable StrategyLedger ledger
 ) {
     public static AdminStrategyResponse from(StrategyResponse strategy) {
         return from(strategy, null);
     }
 
-    public static AdminStrategyResponse from(StrategyResponse strategy, @Nullable AdminStrategyLedgerResponse ledger) {
+    public static AdminStrategyResponse from(StrategyResponse strategy, @Nullable StrategyLedger ledger) {
         return new AdminStrategyResponse(
                 strategy.id(),
                 strategy.type().name(),
