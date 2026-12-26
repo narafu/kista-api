@@ -41,6 +41,7 @@ public class UserService {
 
     private final UserPort userPort;
     private final UserCascadeDeleter userCascadeDeleter;
+    private final AdminNotificationSettingsPort adminNotificationSettingsPort; // 강등 시 관리자 알림 설정 삭제
     private final ApplicationEventPublisher eventPublisher; // 트랜잭션 커밋 후 이벤트 발행용
     private final AdminBootstrapProperties bootstrapProps; // ADMIN seed 목록
     private final KakaoOAuthAdapter kakaoOAuthAdapter; // 카카오 OAuth 토큰 교환 + 사용자 정보 조회
@@ -185,6 +186,8 @@ public class UserService {
         requireAnotherAdmin(user);
         // 1단계: 역할 저장
         userPort.save(user.withRole(role));
+        // 관리자에서 내려가면 알림 설정을 지운다 — 다시 관리자가 되면 옛 봇이 아니라 기본값에서 시작한다
+        if (role != UserRole.ADMIN) adminNotificationSettingsPort.deleteByUserId(userId);
         // 2단계: 기존 AT 무효화 — 변경 시각 이전 발급 토큰은 JwtAuthFilter가 401 처리 (refresh로 새 role AT 발급)
         redisBlacklistAdapter.markClaimsChanged(userId, TokenConstants.REVOCATION_TTL);
         return true;

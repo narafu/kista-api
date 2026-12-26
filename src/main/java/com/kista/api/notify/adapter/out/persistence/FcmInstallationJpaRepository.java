@@ -5,10 +5,14 @@ import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
+import java.util.Collection;
 import java.util.List;
 import java.util.UUID;
 
 interface FcmInstallationJpaRepository extends JpaRepository<FcmInstallationEntity, UUID> {
+    @Query("SELECT DISTINCT d.userId FROM FcmInstallationEntity d WHERE d.userId IN :userIds")
+    List<UUID> findUserIdsIn(@Param("userIds") Collection<UUID> userIds);
+
     @Query("SELECT i.fid FROM FcmInstallationEntity i WHERE i.userId = :userId ORDER BY i.id")
     List<String> findFidsByUserId(@Param("userId") UUID userId);
 

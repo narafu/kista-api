@@ -11,6 +11,7 @@ import com.kista.api.user.domain.model.ConsentItem;
 import com.kista.api.user.domain.model.ConsentKind;
 import com.kista.api.user.domain.model.ConsentRequirement;
 import com.kista.api.user.domain.model.User;
+import com.kista.api.user.application.service.AdminNotificationSettingsService;
 import com.kista.api.user.application.service.UserSettingsService;
 import com.kista.api.user.application.service.TokenService;
 import com.kista.api.user.application.service.UserService;
@@ -60,6 +61,7 @@ class AuthControllerTokenTest {
     @MockitoBean JwtIssuerService jwtIssuerService;
     @MockitoBean JwtDecoder jwtDecoder;
     @MockitoBean TokenBlacklistPort tokenBlacklistPort;
+    @MockitoBean AdminNotificationSettingsService adminNotificationSettingsService;
     @MockitoBean UserSettingsService userSettingsService;
 
     private static final UUID USER_ID = UUID.randomUUID();
@@ -236,6 +238,27 @@ class AuthControllerTokenTest {
 
     private static final ConsentRequirement CONSENT = new ConsentRequirement(ConsentKind.EXISTING, "v1",
             List.of(ConsentItem.TERMS), Instant.parse("2027-03-30T15:00:00Z"));
+
+    // ui가 푸시 기기를 등록·해지할지 정하는 값 — 로그인 직후와 새로고침 모두 같아야 한다
+    @Test
+    void 로그인과_내_정보_응답에_pushEnabled를_싣는다() throws Exception {
+        User user = stubUser(USER_ID);
+        given(userService.login(any(), any())).willReturn(user);
+        given(userService.getById(USER_ID)).willReturn(user);
+        given(tokenService.issueRefreshToken(any(), any(), any())).willReturn("rt");
+        given(jwtIssuerService.issue(any(), any(), any(), any())).willReturn("at");
+        given(userSettingsService.getByUserId(USER_ID)).willReturn(UserSettings.defaultFor(USER_ID));
+        given(adminNotificationSettingsService.pushEnabled(user)).willReturn(true);
+
+        mockMvc.perform(post("/api/auth/kakao/callback").contentType("application/json")
+                        .content("{\"code\":\"c\",\"redirectUri\":\"https://app/callback\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.user.pushEnabled").value(true));
+        mockMvc.perform(get("/api/auth/me").with(org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors
+                        .authentication(com.kista.shared.support.WebMvcTestSupport.userTokenWithRole(USER_ID))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.pushEnabled").value(true));
+    }
 
     // 갱신은 로그인해 있는 기존 회원의 AT에 동의 클레임이 붙는 유일한 경로다
     @Test

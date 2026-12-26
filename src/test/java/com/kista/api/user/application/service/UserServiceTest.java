@@ -54,6 +54,7 @@ class UserServiceTest {
 
     @Mock UserPort userPort;
     @Mock UserCascadeDeleter userCascadeDeleter;
+    @Mock AdminNotificationSettingsPort adminNotificationSettingsPort;
     @Mock ApplicationEventPublisher eventPublisher;
     @Mock AdminBootstrapProperties bootstrapProps;
     @Mock KakaoOAuthAdapter kakaoOAuthAdapter;
@@ -67,7 +68,7 @@ class UserServiceTest {
 
     @BeforeEach
     void setUpRuntimeSettings() {
-        userService = new UserService(userPort, userCascadeDeleter, eventPublisher, bootstrapProps,
+        userService = new UserService(userPort, userCascadeDeleter, adminNotificationSettingsPort, eventPublisher, bootstrapProps,
                 kakaoOAuthAdapter, redisBlacklistAdapter, approvalPolicyPort, userServiceProvider,
                 adminSeedPromoter, new TermsProperties(List.of(), Duration.ofDays(30)), FixedClockTestConfig.FIXED);
         lenient().when(approvalPolicyPort.approvalRequiredForUpdate()).thenReturn(true);
@@ -377,6 +378,7 @@ class UserServiceTest {
         assertThat(userService.changeRole(userId, UserRole.ADMIN)).isTrue();
 
         verify(userPort).save(argThat(u -> u.role() == UserRole.ADMIN));
+        verifyNoInteractions(adminNotificationSettingsPort);
         verify(redisBlacklistAdapter).markClaimsChanged(userId, TokenConstants.REVOCATION_TTL);
     }
 
@@ -429,6 +431,7 @@ class UserServiceTest {
         assertThat(userService.changeRole(userId, UserRole.USER)).isTrue();
 
         verify(userPort).save(argThat(u -> u.role() == UserRole.USER));
+        verify(adminNotificationSettingsPort).deleteByUserId(userId); // 다시 관리자가 되면 기본값에서 시작한다
     }
 
     @Test
@@ -709,7 +712,7 @@ class UserServiceTest {
 
     private UserService termsInForce() {
         Instant effectiveAt = Instant.now(FixedClockTestConfig.FIXED).minusSeconds(1);
-        return new UserService(userPort, userCascadeDeleter, eventPublisher, bootstrapProps, kakaoOAuthAdapter, redisBlacklistAdapter,
+        return new UserService(userPort, userCascadeDeleter, adminNotificationSettingsPort, eventPublisher, bootstrapProps, kakaoOAuthAdapter, redisBlacklistAdapter,
                 approvalPolicyPort, userServiceProvider, adminSeedPromoter,
                 new TermsProperties(List.of(new TermsProperties.Version("v1", effectiveAt)), Duration.ofDays(30)), FixedClockTestConfig.FIXED);
     }

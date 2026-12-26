@@ -8,7 +8,10 @@ import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.Collection;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 import java.util.UUID;
 
 @Component
@@ -65,6 +68,14 @@ public class FcmDeviceTokenStore {
                 .map(FcmDeviceTokenEntity::getToken)
                 .distinct()
                 .toList();
+    }
+
+    // userIds 중 토큰이나 FID가 1개 이상인 회원
+    @Transactional(readOnly = true)
+    public Set<UUID> findUserIdsWithDevice(Collection<UUID> userIds) {
+        Set<UUID> found = new HashSet<>(repository.findUserIdsIn(userIds));
+        found.addAll(installationRepository.findUserIdsIn(userIds));
+        return found;
     }
 
     private static String normalizePlatform(String platform) {

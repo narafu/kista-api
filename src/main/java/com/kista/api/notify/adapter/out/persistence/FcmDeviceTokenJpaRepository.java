@@ -5,10 +5,14 @@ import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
+import java.util.Collection;
 import java.util.List;
 import java.util.UUID;
 
 interface FcmDeviceTokenJpaRepository extends JpaRepository<FcmDeviceTokenEntity, UUID> {
+    @Query("SELECT DISTINCT d.userId FROM FcmDeviceTokenEntity d WHERE d.userId IN :userIds")
+    List<UUID> findUserIdsIn(@Param("userIds") Collection<UUID> userIds);
+
     List<FcmDeviceTokenEntity> findAllByUserId(UUID userId);
     void deleteByUserIdAndToken(UUID userId, String token);
     // FID로 바뀐 기기의 옛 토큰 삭제 — 다른 사용자가 쓰던 기기일 수 있어 소유자를 보지 않는다(토큰 upsert가 소유자를 옮기는 것과 같다)

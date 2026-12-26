@@ -10,6 +10,7 @@ import com.kista.api.user.domain.model.ConsentRequirement;
 import com.kista.api.user.domain.model.User;
 import com.kista.api.user.domain.model.UserSettings;
 import com.kista.api.user.application.service.UserSettingsService;
+import com.kista.api.user.application.service.AdminNotificationSettingsService;
 import com.kista.api.user.application.service.ConsentService;
 import com.kista.api.user.application.service.TokenService;
 import com.kista.api.user.application.service.UserService;
@@ -43,6 +44,7 @@ public class AuthController {
     private final JwtDecoder jwtDecoder; // AT 파싱용 — logout 시 jti 추출
     private final RefreshTokenCookieHelper cookieHelper;
     private final UserSettingsService userSettingsService; // UserResponse 알림 설정·추천 목록 조회용
+    private final AdminNotificationSettingsService adminNotificationSettingsService; // UserResponse의 pushEnabled
     private final ConsentService consentService; // AT 클레임·UserResponse의 동의 필요 여부
 
 
@@ -61,7 +63,8 @@ public class AuthController {
         httpResponse.addHeader(HttpHeaders.SET_COOKIE, cookieHelper.issue(rawRt).toString());
         String at = jwtIssuerService.issue(user.id(), user.role(), user.status(), consent);
         UserSettings settings = userSettingsService.getByUserId(user.id());
-        return new KakaoLoginResponse(at, "bearer", jwtIssuerService.expiresInSeconds(), UserResponse.from(user, settings, userService.reapplyAvailableAt(user), consent));
+        return new KakaoLoginResponse(at, "bearer", jwtIssuerService.expiresInSeconds(), UserResponse.from(user, settings, userService.reapplyAvailableAt(user), consent,
+                adminNotificationSettingsService.pushEnabled(user)));
     }
 
     // RT 쿠키로 새 AT + RT 발급 (RTR)
@@ -119,7 +122,8 @@ public class AuthController {
     public UserResponse me(@AuthenticationPrincipal UUID userId) {
         User user = userService.getById(userId);
         UserSettings settings = userSettingsService.getByUserId(userId);
-        return UserResponse.from(user, settings, userService.reapplyAvailableAt(user), consentService.requirementFor(user));
+        return UserResponse.from(user, settings, userService.reapplyAvailableAt(user), consentService.requirementFor(user),
+                adminNotificationSettingsService.pushEnabled(user));
     }
 
     // REJECTED(24h)/PENDING(1h) 쿨다운 후 재신청 — CooldownException→429, IllegalStateException→400은 ProblemDetailExceptionHandler 처리

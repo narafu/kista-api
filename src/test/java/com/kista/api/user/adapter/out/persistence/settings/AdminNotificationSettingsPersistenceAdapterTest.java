@@ -12,10 +12,11 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.annotation.Import;
 import org.springframework.jdbc.core.JdbcTemplate;
 
-import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 @Import(AdminNotificationSettingsPersistenceAdapter.class)
 @Execution(ExecutionMode.SAME_THREAD)
@@ -27,7 +28,7 @@ class AdminNotificationSettingsPersistenceAdapterTest extends DataJpaTestBase {
 
     @Test
     void 저장한_값을_그대로_읽고_DB에는_암호문이_있다() {
-        UUID admin = insertUser("ADMIN", "ACTIVE", false);
+        UUID admin = insertAdmin();
         AdminNotificationSettings settings = linked(admin).withType(AdminNotificationType.SYSTEM, false);
         save(settings);
 
@@ -39,7 +40,7 @@ class AdminNotificationSettingsPersistenceAdapterTest extends DataJpaTestBase {
     // 다시 저장해도 행은 하나이고 만든 시각은 그대로다
     @Test
     void 이미_있는_설정은_고친다() {
-        UUID admin = insertUser("ADMIN", "ACTIVE", false);
+        UUID admin = insertAdmin();
         save(linked(admin));
         var created = createdAt(admin);
 
@@ -51,21 +52,50 @@ class AdminNotificationSettingsPersistenceAdapterTest extends DataJpaTestBase {
 
     @Test
     void 활성_관리자만_돌려주고_행이_없으면_기본값이다() {
-        UUID withRow = insertUser("ADMIN", "ACTIVE", false);
-        UUID withoutRow = insertUser("ADMIN", "ACTIVE", false);
-        UUID pending = insertUser("ADMIN", "PENDING", false);
-        UUID normal = insertUser("USER", "ACTIVE", false);
-        UUID withdrawn = insertUser("ADMIN", "ACTIVE", true);
-        List.of(withRow, pending, normal, withdrawn).forEach(id -> save(linked(id)));
+        UUID withRow = insertAdmin();
+        UUID withoutRow = insertAdmin();
+        // 설정을 저장한 뒤 관리자 알림 대상이 아니게 된 사람들
+        Map<UUID, String> excluded = Map.of(
+                insertAdmin(), "status = 'PENDING'",
+                insertAdmin(), "role = 'USER'",
+                insertAdmin(), "deleted_at = now()",
+                insertAdmin(), "signup_pending_at = now()");
+        save(linked(withRow));
+        excluded.forEach((id, change) -> {
+            save(linked(id));
+            jdbc.update("UPDATE public.users SET " + change + " WHERE id = ?", id);
+        });
 
         assertThat(adapter.findActiveAdmins())
-                .filteredOn(s -> List.of(withRow, withoutRow, pending, normal, withdrawn).contains(s.userId()))
+                .filteredOn(s -> s.userId().equals(withRow) || s.userId().equals(withoutRow) || excluded.containsKey(s.userId()))
                 .containsExactlyInAnyOrder(linked(withRow), AdminNotificationSettings.defaultFor(withoutRow));
+    }
+
+    // 강등·탈퇴와 겹친 저장이 지운 행을 되살리면 다시 관리자가 됐을 때 옛 봇으로 간다
+    @Test
+    void 관리자가_아니면_저장하지_않는다() {
+        UUID demoted = insertAdmin();
+        jdbc.update("UPDATE public.users SET role = 'USER' WHERE id = ?", demoted);
+
+        assertThatThrownBy(() -> save(linked(demoted))).isInstanceOf(IllegalStateException.class);
+        assertThat(adapter.findOrDefault(demoted)).isEqualTo(AdminNotificationSettings.defaultFor(demoted));
+    }
+
+    @Test
+    void 바꾸는_함수는_저장된_값을_받는다() {
+        UUID admin = insertAdmin();
+        save(linked(admin));
+
+        adapter.update(admin, s -> s.withType(AdminNotificationType.SIGNUP, false));
+        em.flush();
+        em.clear();
+
+        assertThat(adapter.findOrDefault(admin)).isEqualTo(linked(admin).withType(AdminNotificationType.SIGNUP, false));
     }
 
     @Test
     void 삭제하면_기본값으로_돌아가고_없는_행_삭제는_무시한다() {
-        UUID admin = insertUser("ADMIN", "ACTIVE", false);
+        UUID admin = insertAdmin();
         save(linked(admin));
 
         adapter.deleteByUserId(admin);
@@ -81,7 +111,7 @@ class AdminNotificationSettingsPersistenceAdapterTest extends DataJpaTestBase {
     }
 
     private void save(AdminNotificationSettings settings) {
-        adapter.save(settings);
+        adapter.update(settings.userId(), _ -> settings);
         em.flush();
         em.clear();
     }
@@ -91,10 +121,10 @@ class AdminNotificationSettingsPersistenceAdapterTest extends DataJpaTestBase {
                 java.sql.Timestamp.class, userId);
     }
 
-    private UUID insertUser(String role, String status, boolean withdrawn) {
+    private UUID insertAdmin() {
         UUID id = UUID.randomUUID();
-        jdbc.update("INSERT INTO public.users (id, kakao_id, nickname, status, role, notification_channel, created_at, updated_at, deleted_at) "
-                + "VALUES (?, ?, '관리자', ?, ?, 'FCM', now(), now(), " + (withdrawn ? "now()" : "NULL") + ")", id, "kakao-" + id, status, role);
+        jdbc.update("INSERT INTO public.users (id, kakao_id, nickname, status, role, notification_channel, created_at, updated_at) "
+                + "VALUES (?, ?, '관리자', 'ACTIVE', 'ADMIN', 'FCM', now(), now())", id, "kakao-" + id);
         return id;
     }
 }

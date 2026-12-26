@@ -37,10 +37,12 @@ public record UserResponse(
         @Schema(description = "재신청 가능 시각 (쿨다운 중이면 해제 시각, 아니면 null)")
         @Nullable Instant reapplyAvailableAt,
         @Schema(description = "지금 받아야 할 약관 동의 (필요 없으면 null)")
-        @Nullable ConsentResponse consent
+        @Nullable ConsentResponse consent,
+        @Schema(description = "푸시 기기를 등록해 둬야 하는지 — 개인 알림이나 관리자 알림 중 하나라도 푸시를 쓰면 true", example = "true")
+        boolean pushEnabled
 ) {
     public static UserResponse from(User user, UserSettings settings, @Nullable Instant reapplyAvailableAt,
-                                    @Nullable ConsentRequirement consent) {
+                                    @Nullable ConsentRequirement consent, boolean pushEnabled) {
         // notificationPrefs — enum key를 String으로 변환하여 JSON 직렬화
         Map<String, Boolean> prefs = settings.notificationPrefs().entrySet().stream()
                 .collect(Collectors.toMap(e -> e.getKey().name(), Map.Entry::getValue));
@@ -55,7 +57,8 @@ public record UserResponse(
                 prefs,
                 settings.strategySuggestions(),
                 reapplyAvailableAt,
-                ConsentResponse.from(consent)
+                ConsentResponse.from(consent),
+                pushEnabled
         );
     }
 }

@@ -3,6 +3,7 @@ package com.kista.api.user.adapter.in.web;
 import com.kista.api.user.adapter.in.web.security.JwtIssuerService;
 import com.kista.api.user.adapter.in.web.security.RefreshTokenCookieHelper;
 import com.kista.api.user.domain.model.User;
+import com.kista.api.user.application.service.AdminNotificationSettingsService;
 import com.kista.api.user.application.service.UserSettingsService;
 import com.kista.api.user.application.service.TokenService;
 import com.kista.api.user.application.service.UserService;
@@ -50,6 +51,7 @@ class AuthControllerTest {
     @MockitoBean RefreshTokenCookieHelper cookieHelper; // RT 쿠키 헬퍼 의존성
     @MockitoBean JwtDecoder jwtDecoder; // JwtDecoderConfig bean — WebMvcTest에서 명시 필요
     @MockitoBean JwtIssuerService jwtIssuerService;   // JWT 발급 서비스
+    @MockitoBean AdminNotificationSettingsService adminNotificationSettingsService; // pushEnabled 판정
     @MockitoBean UserSettingsService userSettingsService; // AuthController.me() / kakaoCallback() 의존성
 
     private static final UUID USER_ID = UUID.fromString("00000000-0000-0000-0000-000000000001");

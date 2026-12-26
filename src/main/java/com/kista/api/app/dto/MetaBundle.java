@@ -69,6 +69,8 @@ public record MetaBundle(
         List<EnumMeta> notificationChannels,   // 알림 채널 목록
         @Schema(description = "알림 종류 목록")
         List<EnumMeta> notificationTypes,      // 알림 종류 목록
+        @Schema(description = "관리자 알림 종류 목록")
+        List<EnumMeta> adminNotificationTypes, // 관리자 알림 종류 목록
         @Schema(description = "벤치마크 자산 종류 목록")
         List<EnumMeta> benchmarkAssetTypes,    // 벤치마크 자산 종류 목록
         @Schema(description = "ETF 벤치마크 심볼 목록 (label=티커)")

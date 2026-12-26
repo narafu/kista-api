@@ -4,8 +4,7 @@ import com.kista.shared.kernel.UserDeletedEvent;
 import com.kista.api.user.application.event.UserSessionsEndedEvent;
 import com.kista.api.user.adapter.out.redis.RedisBlacklistAdapter;
 import com.kista.api.user.adapter.out.persistence.auth.RefreshTokenStore;
-import com.kista.api.user.adapter.out.redis.RedisBlacklistAdapter;
-import com.kista.shared.kernel.UserDeletedEvent;
+import com.kista.api.user.application.port.output.AdminNotificationSettingsPort;
 import com.kista.api.user.application.port.output.UserPort;
 import com.kista.api.user.application.port.output.UserSettingsPort;
 import org.junit.jupiter.api.DisplayName;
@@ -29,6 +28,7 @@ class UserCascadeDeleterTest {
 
     @Mock UserPort userPort;
     @Mock UserSettingsPort userSettingsPort;
+    @Mock AdminNotificationSettingsPort adminNotificationSettingsPort;
     @Mock RefreshTokenStore refreshTokenStore;
     @Mock RedisBlacklistAdapter redisBlacklistAdapter;
     @Mock ApplicationEventPublisher eventPublisher;
@@ -44,6 +44,7 @@ class UserCascadeDeleterTest {
 
         verify(userPort).delete(userId);
         verify(userSettingsPort).deleteByUserId(userId);
+        verify(adminNotificationSettingsPort).deleteByUserId(userId);
         verify(refreshTokenStore).deleteAllByUserId(userId);
         verify(redisBlacklistAdapter).add(eq(userId), any(Duration.class));
         verify(eventPublisher).publishEvent(new UserDeletedEvent(userId));
