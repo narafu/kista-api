@@ -42,7 +42,8 @@ interface FinanceAccountJpaRepository extends JpaRepository<FinanceAccountEntity
     @Query("UPDATE FinanceAccountEntity e SET e.userId = :toUserId WHERE e.groupId = :groupId AND e.userId = :fromUserId")
     void reassignGroupOwned(@Param("groupId") UUID groupId, @Param("fromUserId") UUID fromUserId, @Param("toUserId") UUID toUserId);
 
+    // 회원 탈퇴 — 계좌번호·해시도 비운다. 탈퇴 전에 따로 지운 계좌도 대상이고 그 삭제 시각은 유지한다(단건 삭제는 실행 취소가 있어 비우지 않는다)
     @Modifying
-    @Query("UPDATE FinanceAccountEntity a SET a.deletedAt = :now WHERE a.userId = :userId AND a.deletedAt IS NULL")
+    @Query("UPDATE FinanceAccountEntity a SET a.deletedAt = COALESCE(a.deletedAt, :now), a.accountNo = NULL, a.accountNoHash = NULL WHERE a.userId = :userId")
     void softDeleteByUserId(@Param("userId") UUID userId, @Param("now") Instant now);
 }

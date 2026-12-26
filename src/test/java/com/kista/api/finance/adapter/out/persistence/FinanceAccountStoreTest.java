@@ -194,6 +194,35 @@ class FinanceAccountStoreTest extends DataJpaTestBase {
         assertThat(adapter.findActiveById(others.id())).isPresent();
     }
 
+    // 탈퇴 정리는 계좌번호·해시를 비운다 — 탈퇴 전에 따로 지운 계좌도 포함하고, 그 삭제 시각은 바꾸지 않는다
+    @Test
+    void softDeleteByUserId_clearsAccountNo_includingAlreadyDeleted() {
+        FinanceAccount active = adapter.save(personalAccount(userId, "내계좌", "111"));
+        FinanceAccount deletedBefore = adapter.save(personalAccount(userId, "지운계좌", "222"));
+        FinanceAccount others = adapter.save(personalAccount(otherUserId, "타인계좌", "333"));
+        jdbcTemplate.update("UPDATE finance_accounts SET deleted_at = '2026-01-01T00:00:00Z' WHERE id = ?", deletedBefore.id());
+
+        adapter.softDeleteByUserId(userId);
+
+        assertThat(jdbcTemplate.queryForObject("SELECT count(*) FROM finance_accounts WHERE user_id = ? AND deleted_at IS NOT NULL "
+                + "AND account_no IS NULL AND account_no_hash IS NULL", Integer.class, userId)).isEqualTo(2);
+        assertThat(jdbcTemplate.queryForObject("SELECT deleted_at = '2026-01-01T00:00:00Z' FROM finance_accounts WHERE id = ?",
+                Boolean.class, deletedBefore.id())).isTrue();
+        assertThat(adapter.findActiveById(active.id())).isEmpty();
+        assertThat(adapter.findActiveById(others.id()).orElseThrow().accountNo()).isEqualTo("333");
+    }
+
+    // 단건 삭제는 실행 취소가 있어 계좌번호를 남긴다
+    @Test
+    void softDelete_keepsAccountNoForRestore() {
+        FinanceAccount saved = adapter.save(personalAccount(userId, "내계좌", "111"));
+
+        adapter.softDelete(saved.id());
+        adapter.restore(saved.id());
+
+        assertThat(adapter.findActiveById(saved.id()).orElseThrow().accountNo()).isEqualTo("111");
+    }
+
     @Test
     void restore_bringsSoftDeletedAccountBackIntoMyScope() {
         FinanceAccount saved = adapter.save(groupAccount("삭제예정계좌", null));
