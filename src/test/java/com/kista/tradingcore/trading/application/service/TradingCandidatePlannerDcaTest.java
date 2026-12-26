@@ -2,6 +2,7 @@ package com.kista.tradingcore.trading.application.service;
 
 import org.springframework.transaction.support.TransactionOperations;
 import com.kista.tradingcore.trading.application.port.output.StrategyCyclePort;
+import com.kista.tradingcore.trading.application.port.output.StrategyPort;
 import com.kista.tradingcore.matching.domain.strategy.DcaInput;
 import com.kista.shared.kernel.DcaSkipReason;
 import com.kista.shared.kernel.OrderDirection;
@@ -86,7 +87,7 @@ class TradingCandidatePlannerDcaTest {
         planner = new TradingCandidatePlanner(orderPort, null, orderPlanner, null, STRATEGIES, ledgerBudget, null,
                 publisher, new TradingBatchGuard(publisher), new AccountBudgetLock(), mock(DcaPlanInputCollector.class), recorder,
                 new TradingParallelRunner(0), cyclePort,
-                TransactionOperations.withoutTransaction());
+                activeStrategies(), TransactionOperations.withoutTransaction());
         TradingAccount account = TradingFixtures.tradingAccount(UUID.randomUUID(), UUID.randomUUID());
         Strategy strategy = aStrategy()
                 .accountId(account.id())
@@ -127,7 +128,7 @@ class TradingCandidatePlannerDcaTest {
         return new TradingCandidatePlanner(orderPort, computer, orderPlanner, null, STRATEGIES, ledgerBudget,
                 balanceLoader, publisher, new TradingBatchGuard(publisher), new AccountBudgetLock(), collector, recorder,
                 new TradingParallelRunner(0), cyclePort,
-                TransactionOperations.withoutTransaction());
+                activeStrategies(), TransactionOperations.withoutTransaction());
     }
 
     private void stubCollected(Map<String, Order> recoveries, DcaRule... rules) {
@@ -277,5 +278,12 @@ class TradingCandidatePlannerDcaTest {
         verify(orderPlanner).savePlannedOrders(List.of(planned), ctx.account(), ctx.currentCycle().id());
         verify(recorder).recordOrdered(ctx, DAY, KEY, saved, REFERENCE);
         verify(publisher, never()).publishEvent(any(InsufficientBalanceEvent.class));
+    }
+
+    // 저장 직전 재확인에서 전략이 여전히 ACTIVE인 저장소
+    private static StrategyPort activeStrategies() {
+        StrategyPort strategyPort = mock(StrategyPort.class);
+        when(strategyPort.lockIfActive(any())).thenReturn(true);
+        return strategyPort;
     }
 }

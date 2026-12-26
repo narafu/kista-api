@@ -20,6 +20,7 @@ import com.kista.shared.kernel.OrderTiming;
 import com.kista.tradingcore.trading.application.event.InsufficientBalanceEvent;
 import com.kista.tradingcore.trading.application.port.output.OrderPort;
 import com.kista.tradingcore.trading.application.port.output.StrategyCyclePort;
+import com.kista.tradingcore.trading.application.port.output.StrategyPort;
 import com.kista.tradingcore.trading.domain.model.BatchContext;
 import com.kista.tradingcore.trading.domain.model.Order;
 import com.kista.tradingcore.trading.domain.model.Strategy;
@@ -54,6 +55,7 @@ class TradingCandidatePlanner {
     private final DcaExecutionRecorder dcaExecutionRecorder;    // DCA 회차 이력·skip 알림 기록
     private final TradingParallelRunner parallelRunner;         // 계좌별 원장 판정+저장 병렬 실행
     private final StrategyCyclePort strategyCyclePort;          // 사이클 행 잠금 — 투자금 인출·보정과 직렬화
+    private final StrategyPort strategyPort;                    // 저장 직전 ACTIVE 재확인 — 정지·삭제와 직렬화
     private final TransactionOperations transactionOperations;  // 원장 판정~계획 저장을 한 트랜잭션으로
 
     // 슬롯별 후보 수집 결과: 전략별 잔고·전략 계산 상태
@@ -335,9 +337,15 @@ class TradingCandidatePlanner {
                 // 사이클 행을 잠그고 판정·저장한다 — 투자금 추가·수동 보정·롤오버가 같은 행을 잠가 서로의 결과를 보고 판정한다(순서는 계좌 락 → 사이클 행)
                 SlotFit result = transactionOperations.execute(_ -> {
                     strategyCyclePort.lockForUpdate(ctx.currentCycle().id());
+                    // 배치가 읽은 뒤 정지·보관·삭제됐으면 저장하지 않는다. 저장이 먼저면 정지가 이 커밋을 기다렸다가 PLANNED를 지운다
+                    if (!strategyPort.lockIfActive(ctx.strategy().id())) return null;
                     requireCycleOpen(ctx);
                     return fitAndSave(slot, fresh.get(), tradeDate);
                 });
+                if (result == null) {
+                    log.info("[strategyId={}] 계획 뒤 정지·삭제됨 — 주문 저장 생략", ctx.strategy().id());
+                    return null;
+                }
                 StrategyLedgerBudget.LedgerFit fit = result.fit();
                 // 커밋 뒤에만 알림 대상으로 — 저장 실패는 runSafely가 별도 알림
                 if (result.sellsDropped()) {

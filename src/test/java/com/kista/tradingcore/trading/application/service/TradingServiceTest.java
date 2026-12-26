@@ -102,7 +102,7 @@ class TradingServiceTest {
     @Mock OrderPort orderPort;
     @Mock CyclePositionPort cycleHistoryPort;
     @Mock CyclePositionInfiniteDetailPort cyclePositionInfiniteDetailPort;
-    @Mock StrategyPort cyclePort; // CycleRotationService 전용 — 시스템 자동 일시중지
+    @Mock StrategyPort cyclePort; // CycleRotationService의 시스템 자동 일시중지, 계획 저장 직전 ACTIVE 재확인
     @Mock StrategyVersionPort strategyVersionPort;
     @Mock StrategyInfiniteDetailPort strategyInfiniteDetailPort;
     @Mock StrategyCyclePort strategyCyclePort;
@@ -286,8 +286,9 @@ class TradingServiceTest {
         TradingBatchGuard batchGuard = new TradingBatchGuard(eventPublisher);
         TradingCandidatePlanner candidatePlanner = new TradingCandidatePlanner(
                 orderPort, orderComputer, orderPlanner, priceCapper, cycleStrategies,
-                ledgerBudget, balanceLoader, eventPublisher, batchGuard, budgetLock, dcaInputCollector, dcaExecutionRecorder, new TradingParallelRunner(0), strategyCyclePort,
+                ledgerBudget, balanceLoader, eventPublisher, batchGuard, budgetLock, dcaInputCollector, dcaExecutionRecorder, new TradingParallelRunner(0), strategyCyclePort, cyclePort,
                 TransactionOperations.withoutTransaction());
+        lenient().when(cyclePort.lockIfActive(any())).thenReturn(true); // 저장 직전 재확인 — 기본은 여전히 ACTIVE
         serviceWith = parallelRunner -> new TradingService(
                 marketCalendarPort, eventPublisher,
                 orderPort,

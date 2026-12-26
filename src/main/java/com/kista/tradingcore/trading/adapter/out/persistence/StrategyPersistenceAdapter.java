@@ -71,6 +71,11 @@ class StrategyPersistenceAdapter implements StrategyPort {
     }
 
     @Override
+    public boolean lockIfActive(UUID id) {
+        return jpaRepository.lockActiveById(id).isPresent(); // 호출부의 트랜잭션 안에서만 잠금이 유지된다
+    }
+
+    @Override
     @Transactional
     public boolean updateCycleRestartUnlessArchived(UUID id, CycleRestartPolicy cycleRestart) {
         return jpaRepository.updateCycleRestartUnlessArchived(id, cycleRestart.autoStart(), cycleRestart.reinvestPercent(),

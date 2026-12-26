@@ -37,6 +37,8 @@ public interface StrategyPort {
 
     // 상태만 조건부 갱신 — 보관(ARCHIVED) 행은 건드리지 않는다. 오래된 스냅샷 save가 보관을 덮어쓰는 경합 방지. 갱신됐으면 true
     boolean updateStatusUnlessArchived(UUID id, StrategyStatus status);
+    // ACTIVE·미삭제면 true — 현재 트랜잭션이 끝날 때까지 공유 잠금을 쥐어 그 사이 정지·보관·삭제가 커밋되지 못하게 한다(잠금 순서: 사이클 행 → 전략 행)
+    boolean lockIfActive(UUID id);
     // 재시작 정책만 갱신 — 오래된 스냅샷 save가 status 등 다른 컬럼을 덮어쓰지 않게 한다(보관 행은 건드리지 않는다). 갱신됐으면 true
     boolean updateCycleRestartUnlessArchived(UUID id, CycleRestartPolicy cycleRestart);
     void delete(UUID id);

@@ -9,6 +9,7 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.util.Collection;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 import com.kista.tradingcore.trading.domain.model.StrategyStatus;
 import com.kista.shared.kernel.StrategyTicker;
@@ -67,6 +68,11 @@ interface StrategyJpaRepository extends JpaRepository<StrategyEntity, UUID> {
     @Modifying
     @Query("UPDATE StrategyEntity s SET s.status = :status, s.updatedAt = :now WHERE s.id = :id AND s.status <> com.kista.tradingcore.trading.domain.model.StrategyStatus.ARCHIVED")
     int updateStatusUnlessArchived(@Param("id") UUID id, @Param("status") StrategyStatus status, @Param("now") Instant now);
+
+    // ACTIVE 확인 + 공유 잠금 — 진행 중인 정지·삭제 UPDATE가 있으면 기다렸다가 바뀐 행으로 조건을 다시 본다(native라 1차 캐시를 거치지 않는다)
+    // FOR UPDATE가 아닌 이유: 버전·사이클 INSERT의 FK 잠금(KEY SHARE)까지 막을 필요가 없다
+    @Query(value = "SELECT s.id FROM trading.strategy s WHERE s.id = :id AND s.status = 'ACTIVE' AND s.deleted_at IS NULL FOR SHARE", nativeQuery = true)
+    Optional<UUID> lockActiveById(@Param("id") UUID id);
 
     // 재시작 정책(자동 시작 여부·재투자 비율)만 조건부 갱신 — 보관(ARCHIVED) 행은 건드리지 않는다(벌크 UPDATE라 updatedAt 직접 설정)
     @Modifying
