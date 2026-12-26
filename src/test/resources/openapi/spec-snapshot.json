@@ -12950,7 +12950,7 @@
     },
     "/api/trading-cycles/{id}/pause" : {
       "patch" : {
-        "description" : "오늘 미체결 주문을 정리(PLANNED 삭제·PLACED 증권사 취소)한 뒤 PAUSED로 바꾼다. 취소 실패분은 관리자에게 알리고 일시중지는 진행.",
+        "description" : "오늘 미체결 주문을 정리(PLANNED 삭제·PLACED 증권사 취소)한 뒤 PAUSED로 바꾼다. 취소 실패분은 관리자에게 알리고 일시중지는 진행하며, 취소·실패 건수를 응답에 담는다.",
         "operationId" : "pause",
         "parameters" : [ {
           "in" : "path",
@@ -12962,11 +12962,47 @@
           }
         } ],
         "responses" : {
-          "204" : {
-            "description" : "No Content"
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/CancelOrdersResponse"
+                }
+              }
+            },
+            "description" : "OK"
           }
         },
         "summary" : "거래 사이클 일시중지",
+        "tags" : [ "거래 사이클" ]
+      }
+    },
+    "/api/trading-cycles/{id}/paused-orders" : {
+      "delete" : {
+        "description" : "PAUSED 전략의 오늘 미체결 주문을 다시 정리한다(PLANNED 삭제·PLACED 증권사 취소). PAUSED가 아니면 아무것도 취소하지 않고 409. 처리 도중 재개돼도 재개 뒤 나온 주문은 취소하지 않는다.",
+        "operationId" : "cancelPausedOrders",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/CancelOrdersResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "일시중지된 전략의 남은 주문 취소",
         "tags" : [ "거래 사이클" ]
       }
     },

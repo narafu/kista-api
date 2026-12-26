@@ -45,6 +45,11 @@ public class TradingExecutionFacade {
         return orderCancelService.cancelByCycle(strategyId, requesterId);
     }
 
+    // 정지 전략의 남은 주문 다시 취소 — PAUSED가 아니면 409
+    public CancelResult cancelPausedOrders(UUID strategyId, UUID requesterId) {
+        return orderCancelService.cancelPausedOrders(strategyId, requesterId);
+    }
+
     // 특정 주문 1건 취소
     public void cancelOrder(UUID orderId, UUID requesterId) {
         orderCancelService.cancelOrder(orderId, requesterId);

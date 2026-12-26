@@ -74,6 +74,10 @@ interface StrategyJpaRepository extends JpaRepository<StrategyEntity, UUID> {
     @Query(value = "SELECT s.id FROM trading.strategy s WHERE s.id = :id AND s.status = 'ACTIVE' AND s.deleted_at IS NULL FOR SHARE", nativeQuery = true)
     Optional<UUID> lockActiveById(@Param("id") UUID id);
 
+    // PAUSED 확인 + 공유 잠금 — 진행 중인 재개 UPDATE가 있으면 기다렸다가 바뀐 행으로 조건을 다시 본다(잠금 방식은 lockActiveById와 같다)
+    @Query(value = "SELECT s.id FROM trading.strategy s WHERE s.id = :id AND s.status = 'PAUSED' AND s.deleted_at IS NULL FOR SHARE", nativeQuery = true)
+    Optional<UUID> lockPausedById(@Param("id") UUID id);
+
     // 재시작 정책(자동 시작 여부·재투자 비율)만 조건부 갱신 — 보관(ARCHIVED) 행은 건드리지 않는다(벌크 UPDATE라 updatedAt 직접 설정)
     @Modifying
     @Query("UPDATE StrategyEntity s SET s.cycleAutoStart = :autoStart, s.cycleReinvestPercent = :reinvestPercent, s.updatedAt = :now WHERE s.id = :id AND s.status <> com.kista.tradingcore.trading.domain.model.StrategyStatus.ARCHIVED")

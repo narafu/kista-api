@@ -11,6 +11,8 @@ import com.kista.tradingcore.trading.domain.model.OrderCancelException;
 import com.kista.tradingcore.trading.domain.model.OrderStateConflictException;
 import com.kista.tradingcore.trading.domain.model.Strategy;
 import com.kista.tradingcore.trading.domain.model.StrategyCycle;
+import com.kista.tradingcore.trading.domain.model.StrategyStatusConflictException;
+import com.kista.tradingcore.trading.domain.model.SubmittingOrder;
 import com.kista.tradingcore.trading.application.event.OrderCancelFailedEvent;
 import com.kista.tradingcore.account.application.port.output.AccountPort;
 import com.kista.tradingcore.trading.application.port.output.OrderPort;
@@ -39,6 +41,8 @@ import java.util.List;
 import java.util.NoSuchElementException;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -61,6 +65,7 @@ class OrderCancelServiceTest {
     @Mock ApplicationEventPublisher eventPublisher;
     @Mock CancelledOrderFillRecorder fillRecorder;
     @Mock SubmittingOrderAwaiter awaiter; // 기본 mock은 잔류 없음(빈 목록)
+    private final AccountBudgetLock budgetLock = new AccountBudgetLock();
     OrderCancelService service;
 
     private final UUID requesterId = UUID.randomUUID();
@@ -86,12 +91,13 @@ class OrderCancelServiceTest {
                 .build();
         // @InjectMocks 대신 수동 생성 — stateWriter는 실제 인스턴스에 mock orderPort를 위임해 기존 verify(orderPort) 검증 유지
         service = new OrderCancelService(orderPort, brokerPort, accountPort, cyclePort, strategyCyclePort,
-                eventPublisher, new OrderCancelStateWriter(orderPort, strategyCyclePort), awaiter, fillRecorder, FIXED);
+                eventPublisher, new OrderCancelStateWriter(orderPort, strategyCyclePort, cyclePort), awaiter, fillRecorder, budgetLock, FIXED);
         // 취소 범위는 오늘(KST)·다음 거래일 둘 다 — 기본은 오늘 주문 없음, 각 테스트가 다음 거래일(또는 오늘)을 따로 stub
         LocalDate today = LocalDate.now(FIXED);
         lenient().when(orderPort.deletePlannedByCycleAndDate(any(), eq(today))).thenReturn(0);
         lenient().when(orderPort.findPlacedByCycleAndDate(any(), eq(today))).thenReturn(List.of());
         lenient().when(awaiter.awaitCycle(any(), eq(today))).thenReturn(List.of());
+        lenient().when(orderPort.findSubmittingByCycleAndDate(any(), eq(today))).thenReturn(List.of());
     }
 
     private static CancelInstruction cancelOf(Order order) {
@@ -141,6 +147,74 @@ class OrderCancelServiceTest {
         verify(brokerPort).cancel(eq(cancelOf(todayOrder)), eq(ownedAccount.toBrokerRef()));
         verify(orderPort).markCancelled(todayOrder.id());
         verify(fillRecorder).record(List.of(todayOrder), ownedAccount.toBrokerRef()); // 취소 성공분만 모아 1회 기록
+    }
+
+    // --- cancelPausedOrders ---
+
+    @Test
+    @DisplayName("cancelPausedOrders: PAUSED가 아니면 아무 주문도 건드리지 않고 StrategyStatusConflictException")
+    void cancelPausedOrders_notPaused_touchesNothing() {
+        when(cyclePort.findByIdOrThrow(cycleId)).thenReturn(cycle);
+        when(accountPort.requireOwnedAccount(accountId, requesterId)).thenReturn(ownedAccount);
+        when(strategyCyclePort.findLatestByStrategyId(cycleId)).thenReturn(Optional.of(currentCycle));
+        when(cyclePort.lockIfPaused(cycleId)).thenReturn(false);
+
+        assertThatThrownBy(() -> service.cancelPausedOrders(cycleId, requesterId))
+                .isInstanceOf(StrategyStatusConflictException.class);
+
+        verifyNoInteractions(orderPort, brokerPort, awaiter, eventPublisher);
+    }
+
+    @Test
+    @DisplayName("cancelPausedOrders: 대상 확정은 계좌 락 안에서, 증권사 취소는 락 밖에서 한다(시드 수정과 교착 방지)")
+    void cancelPausedOrders_claimsInsideAccountLock_cancelsOutside() {
+        Order placed = placedOrder(UUID.randomUUID(), "ORD_1");
+        when(cyclePort.findByIdOrThrow(cycleId)).thenReturn(cycle);
+        when(accountPort.requireOwnedAccount(accountId, requesterId)).thenReturn(ownedAccount);
+        when(strategyCyclePort.findLatestByStrategyId(cycleId)).thenReturn(Optional.of(currentCycle));
+        when(orderPort.findPlacedByCycleAndDate(strategyCycleId, LocalDate.now(FIXED))).thenReturn(List.of(placed));
+        CountDownLatch otherAcquired = new CountDownLatch(1); // 다른 요청이 같은 계좌 락을 얻은 시점
+        when(cyclePort.lockIfPaused(cycleId)).thenAnswer(_ -> {
+            Thread.startVirtualThread(() -> budgetLock.callForRequest(accountId, () -> {
+                otherAcquired.countDown();
+                return null;
+            }));
+            assertThat(otherAcquired.await(200, TimeUnit.MILLISECONDS)).isFalse();
+            return true;
+        });
+        doAnswer(_ -> {
+            assertThat(otherAcquired.await(5, TimeUnit.SECONDS)).isTrue();
+            return CancelOutcome.CANCELLED;
+        }).when(brokerPort).cancel(any(), any());
+
+        assertThat(service.cancelPausedOrders(cycleId, requesterId)).isEqualTo(new CancelResult(1, 0));
+    }
+
+    @Test
+    @DisplayName("cancelPausedOrders: 삭제한 PLANNED·접수 완료·접수 중이던 주문을 합산하고 미확정 접수는 실패로 센다")
+    void cancelPausedOrders_countsAllTargets() {
+        LocalDate next = DstInfo.nextTradeDate(ZonedDateTime.now(FIXED));
+        Order placed = placedOrder(UUID.randomUUID(), "ORD_1");
+        Order settled = placedOrder(UUID.randomUUID(), "ORD_2");
+        Order settling = anOrder().id(settled.id()).status(OrderStatus.SUBMITTING).build();
+        Order stuck = anOrder().id(UUID.randomUUID()).status(OrderStatus.SUBMITTING).build();
+        when(cyclePort.findByIdOrThrow(cycleId)).thenReturn(cycle);
+        when(accountPort.requireOwnedAccount(accountId, requesterId)).thenReturn(ownedAccount);
+        when(strategyCyclePort.findLatestByStrategyId(cycleId)).thenReturn(Optional.of(currentCycle));
+        when(cyclePort.lockIfPaused(cycleId)).thenReturn(true);
+        when(orderPort.deletePlannedByCycleAndDate(strategyCycleId, next)).thenReturn(1);
+        when(orderPort.findSubmittingByCycleAndDate(strategyCycleId, next)).thenReturn(List.of(
+                new SubmittingOrder(settling, FIXED.instant()), new SubmittingOrder(stuck, FIXED.instant())));
+        when(orderPort.findPlacedByCycleAndDate(strategyCycleId, next)).thenReturn(List.of(placed, settled)); // settled는 두 조회 사이에 접수 완료
+        when(awaiter.awaitOrder(settling)).thenReturn(settled);
+        when(awaiter.awaitOrder(stuck)).thenReturn(stuck);
+
+        CancelResult result = service.cancelPausedOrders(cycleId, requesterId);
+
+        assertThat(result).isEqualTo(new CancelResult(3, 1, 0));
+        verify(brokerPort, times(1)).cancel(eq(cancelOf(placed)), any());
+        verify(brokerPort, times(1)).cancel(eq(cancelOf(settled)), any()); // 양쪽 조회에 잡혀도 한 번만
+        verify(eventPublisher).publishEvent(any(OrderCancelFailedEvent.class));
     }
 
     @Test

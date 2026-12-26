@@ -73,6 +73,7 @@ import static com.kista.tradingcore.support.TradingFixtures.anOrder;
 import static com.kista.tradingcore.support.TradingFixtures.aStrategy;
 import com.kista.shared.kernel.StrategyType;
 import com.kista.tradingcore.trading.domain.model.StrategyStatus;
+import com.kista.tradingcore.trading.domain.model.StrategyStatusConflictException;
 import com.kista.shared.kernel.StrategyTicker;
 import com.kista.tradingcore.trading.domain.model.CycleRestartPolicy;
 
@@ -113,6 +114,40 @@ class TradingCycleControllerTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.cancelledCount").value(2))
                 .andExpect(jsonPath("$.failedCount").value(1));
+    }
+
+    @Test
+    void pause_returnsCancelResult() throws Exception {
+        when(tradingCycle.pause(CYCLE_ID, USER_ID)).thenReturn(new CancelResult(2, 2, 1));
+
+        mockMvc.perform(patch("/api/trading-cycles/{id}/pause", CYCLE_ID)
+                        .with(csrf()).with(authentication(userToken(USER_ID))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.cancelledCount").value(2))
+                .andExpect(jsonPath("$.failedCount").value(2))
+                .andExpect(jsonPath("$.credentialFailedCount").value(1));
+    }
+
+    @Test
+    void cancelPausedOrders_returnsCancelResult() throws Exception {
+        when(tradingExecution.cancelPausedOrders(CYCLE_ID, USER_ID)).thenReturn(new CancelResult(1, 0));
+
+        mockMvc.perform(delete("/api/trading-cycles/{id}/paused-orders", CYCLE_ID)
+                        .with(csrf()).with(authentication(userToken(USER_ID))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.cancelledCount").value(1))
+                .andExpect(jsonPath("$.failedCount").value(0));
+    }
+
+    @Test
+    void cancelPausedOrders_notPaused_returns409() throws Exception {
+        when(tradingExecution.cancelPausedOrders(CYCLE_ID, USER_ID))
+                .thenThrow(new StrategyStatusConflictException("일시중지된 전략만 남은 주문을 취소할 수 있습니다."));
+
+        mockMvc.perform(delete("/api/trading-cycles/{id}/paused-orders", CYCLE_ID)
+                        .with(csrf()).with(authentication(userToken(USER_ID))))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.detail").value("일시중지된 전략만 남은 주문을 취소할 수 있습니다."));
     }
 
     @Test

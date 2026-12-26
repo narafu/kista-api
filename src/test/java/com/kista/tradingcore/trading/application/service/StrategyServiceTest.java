@@ -388,7 +388,7 @@ class StrategyServiceTest {
         when(accountPort.requireOwnedAccount(ACCOUNT_ID, USER_ID)).thenReturn(account);
         when(orderCancelService.cancelOpenOrders(STRATEGY_ID, account)).thenReturn(new CancelResult(1, 1));
 
-        strategyService.pause(STRATEGY_ID, USER_ID);
+        assertThat(strategyService.pause(STRATEGY_ID, USER_ID)).isEqualTo(new CancelResult(1, 1)); // 응답에 담을 취소 결과
 
         // PAUSED를 먼저 기록해 이후 배치가 새 주문을 만들지 않게 한 뒤 취소한다
         var inOrder = inOrder(strategyPort, orderCancelService);

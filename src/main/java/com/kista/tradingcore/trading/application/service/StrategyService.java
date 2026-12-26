@@ -89,7 +89,7 @@ public class StrategyService {
     }
 
     @Transactional(propagation = Propagation.NOT_SUPPORTED) // 증권사 주문 취소 HTTP 포함 — DB 쓰기는 StrategyStateWriter 짧은 트랜잭션
-    public void pause(UUID strategyId, UUID requesterId) {
+    public CancelResult pause(UUID strategyId, UUID requesterId) {
         OwnedStrategy owned = OwnedStrategy.load(strategyPort, accountPort, strategyId, requesterId);
         Strategy strategy = owned.strategy();
         Account account = owned.account();
@@ -106,6 +106,7 @@ public class StrategyService {
         CancelResult cancelled = orderCancelService.cancelOpenOrders(strategyId, account);
         log.info("[strategyId={}] 전략 일시중지: cancelledOrders={}, failedOrders={}",
                 strategyId, cancelled.cancelledCount(), cancelled.failedCount());
+        return cancelled;
     }
 
     @Transactional(propagation = Propagation.NOT_SUPPORTED) // 증권사 주문 취소 HTTP 포함 — DB 쓰기는 StrategyStateWriter 짧은 트랜잭션

@@ -190,13 +190,12 @@ public class TradingCycleController {
     }
 
     // 거래 사이클 일시중지 (ACTIVE → PAUSED)
-    @Operation(summary = "거래 사이클 일시중지", description = "오늘 미체결 주문을 정리(PLANNED 삭제·PLACED 증권사 취소)한 뒤 PAUSED로 바꾼다. 취소 실패분은 관리자에게 알리고 일시중지는 진행.")
+    @Operation(summary = "거래 사이클 일시중지", description = "오늘 미체결 주문을 정리(PLANNED 삭제·PLACED 증권사 취소)한 뒤 PAUSED로 바꾼다. 취소 실패분은 관리자에게 알리고 일시중지는 진행하며, 취소·실패 건수를 응답에 담는다.")
     @PatchMapping("/api/trading-cycles/{id}/pause")
-    @ResponseStatus(HttpStatus.NO_CONTENT)
-    public void pause(
+    public CancelOrdersResponse pause(
             @PathVariable UUID id,
             @AuthenticationPrincipal UUID userId) {
-        tradingCycle.pause(id, userId);
+        return CancelOrdersResponse.from(tradingCycle.pause(id, userId));
     }
 
     // 거래 사이클 보관 (→ ARCHIVED, 해제 없음)
@@ -226,6 +225,15 @@ public class TradingCycleController {
             @PathVariable UUID id,
             @AuthenticationPrincipal UUID userId) {
         return CancelOrdersResponse.from(tradingExecution.cancelByCycle(id, userId));
+    }
+
+    // 일시중지 때 취소하지 못한 주문 다시 취소 — PAUSED일 때만(운영 중 전략의 주문은 건드리지 않는다)
+    @Operation(summary = "일시중지된 전략의 남은 주문 취소", description = "PAUSED 전략의 오늘 미체결 주문을 다시 정리한다(PLANNED 삭제·PLACED 증권사 취소). PAUSED가 아니면 아무것도 취소하지 않고 409. 처리 도중 재개돼도 재개 뒤 나온 주문은 취소하지 않는다.")
+    @DeleteMapping("/api/trading-cycles/{id}/paused-orders")
+    public CancelOrdersResponse cancelPausedOrders(
+            @PathVariable UUID id,
+            @AuthenticationPrincipal UUID userId) {
+        return CancelOrdersResponse.from(tradingExecution.cancelPausedOrders(id, userId));
     }
 
     // 전략(사이클) 기준 다음 주문 미리보기 — DB 저장 없음, 휴장·상태 무관 강제 계산
