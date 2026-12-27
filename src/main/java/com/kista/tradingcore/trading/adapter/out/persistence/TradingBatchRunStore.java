@@ -61,6 +61,17 @@ public class TradingBatchRunStore {
                 """, tradeDate, strategyId);
     }
 
+    // 리포트하지 않고 닫는 마커 — 주식분할을 환산한 원장에 분할 전 체결을 더하지 않게 한다. 기록 시각을 환산 시각으로 남겨 되돌리기 절차가 이 마커만 찾아 지운다
+    // 첫 마커보다 앞선 날짜는 넣지 않는다 — findUnreportedBefore의 하한이 당겨져 다른 전략의 옛 거래일이 미리포트로 보인다(그날은 재리포트 대상도 아니다)
+    public void markClosedBySplit(LocalDate tradeDate, UUID strategyId, Instant appliedAt) {
+        jdbcTemplate.update("""
+                INSERT INTO trading.trading_batch_report (trade_date, strategy_id, created_at)
+                SELECT d.trade_date, ?, ? FROM (SELECT CAST(? AS date) AS trade_date) d
+                WHERE d.trade_date >= COALESCE((SELECT MIN(trade_date) FROM trading.trading_batch_report), d.trade_date)
+                ON CONFLICT (trade_date, strategy_id) DO NOTHING
+                """, strategyId, Timestamp.from(appliedAt), tradeDate);
+    }
+
     // 하한은 첫 리포트 마커 날짜 — 마커 도입 전 거래일은 마커가 없어도 리포트된 날이라 제외한다
     // tradeDate보다 앞선 미리포트 거래일(오래된 순) — "지난 거래일 체결이 원장에 있는가" 판정의 단일 출처.
     // 진행 중 사이클의 증권사 접수 주문만 보고, 주문 상태(PLACED·FILLED)와 배치 단계(CLOSE DONE)는 보지 않는다

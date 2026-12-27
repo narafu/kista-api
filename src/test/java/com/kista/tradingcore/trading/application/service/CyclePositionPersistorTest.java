@@ -95,7 +95,7 @@ class CyclePositionPersistorTest {
                 cyclePositionStore, strategyStore,
                 strategyCycleStore, cycleRotationService,
                 vrCycleRolloverService, batchRunStore,
-                org.springframework.transaction.support.TransactionOperations.withoutTransaction());
+                org.springframework.transaction.support.TransactionOperations.withoutTransaction(), mock(SplitGuard.class));
     }
 
     // --- VR 전략 테스트 ---
@@ -128,7 +128,7 @@ class CyclePositionPersistorTest {
         AccountBalance balance = new AccountBalance(0, null, new BigDecimal("1050.00"));
         BatchContext batchCtx = new BatchContext(strategy, cycle, ACCOUNT, USER);
 
-        persistor.saveCyclePosition(TODAY, balance, batchCtx, PRICE, null);
+        persistor.saveCyclePosition(TODAY, balance, batchCtx, PRICE, null, null);
 
         // VR은 holdings=0에도 사이클 종료 발동 안 됨
         verify(strategyCycleStore, never()).markEnded(any(), any(), any());
@@ -156,7 +156,7 @@ class CyclePositionPersistorTest {
         AccountBalance balance = new AccountBalance(10, new BigDecimal("45.00"), new BigDecimal("1000.00"));
         BatchContext batchCtx = new BatchContext(strategy, cycle, ACCOUNT, USER);
 
-        persistor.saveCyclePosition(TODAY, balance, batchCtx, PRICE, null);
+        persistor.saveCyclePosition(TODAY, balance, batchCtx, PRICE, null, null);
 
         verify(strategyCycleStore, never()).markEnded(any(), any(), any());
         verify(vrCycleRolloverService).rollIfDue(batchCtx, PRICE, TODAY);
@@ -180,7 +180,7 @@ class CyclePositionPersistorTest {
         AccountBalance balance = new AccountBalance(10, new BigDecimal("45.00"), new BigDecimal("1000.00"));
         BatchContext batchCtx = new BatchContext(strategy, cycle, ACCOUNT, USER);
 
-        persistor.saveCyclePosition(TODAY, balance, batchCtx, PRICE, null);
+        persistor.saveCyclePosition(TODAY, balance, batchCtx, PRICE, null, null);
 
         InOrder inOrder = inOrder(cyclePositionStore, batchRunStore);
         inOrder.verify(cyclePositionStore).save(any());
@@ -221,7 +221,7 @@ class CyclePositionPersistorTest {
         AccountBalance balance = new AccountBalance(0, null, new BigDecimal("1050.00"));
         BatchContext batchCtx = new BatchContext(strategy, cycle, ACCOUNT, USER);
 
-        persistor.saveCyclePosition(TODAY, balance, batchCtx, PRICE, null);
+        persistor.saveCyclePosition(TODAY, balance, batchCtx, PRICE, null, null);
 
         // INFINITE: markEnded + rotate 호출
         verify(strategyCycleStore).markEnded(CYCLE_ID, balance.deposit(), TODAY);
@@ -253,7 +253,7 @@ class CyclePositionPersistorTest {
         AccountBalance balance = new AccountBalance(0, null, new BigDecimal("1000.00"));
         BatchContext batchCtx = new BatchContext(strategy, cycle, ACCOUNT, USER);
 
-        persistor.saveCyclePosition(TODAY, balance, batchCtx, PRICE, null);
+        persistor.saveCyclePosition(TODAY, balance, batchCtx, PRICE, null, null);
 
         verify(strategyCycleStore, never()).markEnded(any(), any(), any());
         verify(cycleRotationService, never()).rotate(any(), any(), any(), any(), any(), any());
@@ -285,7 +285,7 @@ class CyclePositionPersistorTest {
                 .build());
         AccountBalance balance = new AccountBalance(0, null, new BigDecimal("1050.00"));
 
-        persistor.saveCyclePosition(TODAY, balance, new BatchContext(strategy, cycle, ACCOUNT, USER), PRICE, null);
+        persistor.saveCyclePosition(TODAY, balance, new BatchContext(strategy, cycle, ACCOUNT, USER), PRICE, null, null);
 
         verify(cyclePositionStore).save(any());
         verify(batchRunStore).markReported(TODAY, STRATEGY_ID);
@@ -309,7 +309,7 @@ class CyclePositionPersistorTest {
                 .build());
         AccountBalance balance = new AccountBalance(10, new BigDecimal("45.00"), new BigDecimal("1000.00"));
 
-        persistor.saveCyclePosition(TODAY, balance, new BatchContext(strategy, cycle, ACCOUNT, USER), PRICE, null);
+        persistor.saveCyclePosition(TODAY, balance, new BatchContext(strategy, cycle, ACCOUNT, USER), PRICE, null, null);
 
         verify(cyclePositionStore).save(any());
         verifyNoInteractions(vrCycleRolloverService);

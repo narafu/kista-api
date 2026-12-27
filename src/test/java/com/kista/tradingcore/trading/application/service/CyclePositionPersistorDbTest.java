@@ -7,6 +7,7 @@ import com.kista.tradingcore.trading.adapter.out.persistence.TradingBatchRunStor
 import com.kista.shared.support.DataJpaTestBase;
 import com.kista.tradingcore.matching.domain.model.AccountBalance;
 import com.kista.tradingcore.support.TradingFixtures;
+import com.kista.tradingcore.trading.domain.model.CyclePosition;
 import com.kista.tradingcore.trading.domain.model.BatchContext;
 import com.kista.tradingcore.trading.domain.model.CycleRestartPolicy;
 import com.kista.tradingcore.trading.domain.model.Strategy;
@@ -106,7 +107,7 @@ class CyclePositionPersistorDbTest extends DataJpaTestBase {
             throw new IllegalStateException("주입된 실패");
         }).when(failing).markReported(any(), any());
 
-        assertThatThrownBy(() -> persistor(failing).saveCyclePosition(TODAY, balance(), ctx(), new BigDecimal("50.00"), null))
+        assertThatThrownBy(() -> persistor(failing).saveCyclePosition(TODAY, balance(), ctx(), new BigDecimal("50.00"), null, latest()))
                 .isInstanceOf(IllegalStateException.class);
 
         assertThat(count("trading.cycle_position WHERE strategy_cycle_id = ?", cycleId)).isZero();
@@ -115,7 +116,7 @@ class CyclePositionPersistorDbTest extends DataJpaTestBase {
 
     @Test
     void saveCyclePosition_commitsPositionDetailAndMarker_whenAllSucceed() {
-        persistor(batchRunStore).saveCyclePosition(TODAY, balance(), ctx(), new BigDecimal("50.00"), null);
+        persistor(batchRunStore).saveCyclePosition(TODAY, balance(), ctx(), new BigDecimal("50.00"), null, latest());
 
         assertThat(count("trading.cycle_position WHERE strategy_cycle_id = ?", cycleId)).isEqualTo(1);
         assertThat(count("trading.cycle_position WHERE strategy_cycle_id = ? AND reverse_mode IS NOT NULL", cycleId)).isEqualTo(1);
@@ -131,7 +132,7 @@ class CyclePositionPersistorDbTest extends DataJpaTestBase {
         doAnswer(inv -> { throw new IllegalStateException("주입된 실패"); }).when(failingCycles).markEnded(any(), any(), any());
 
         assertThatThrownBy(() -> persistor(batchRunStore, failingCycles).saveCyclePosition(TODAY,
-                new AccountBalance(0, null, new BigDecimal("1050.00")), ctx(), new BigDecimal("50.00"), null))
+                new AccountBalance(0, null, new BigDecimal("1050.00")), ctx(), new BigDecimal("50.00"), null, latest()))
                 .isInstanceOf(IllegalStateException.class);
 
         assertThat(count("trading.cycle_position WHERE strategy_cycle_id = ?", cycleId)).isEqualTo(1); // 사전 삽입 행만 남음
@@ -148,7 +149,7 @@ class CyclePositionPersistorDbTest extends DataJpaTestBase {
                 .when(rotation).rotate(any(), any(), any(), any(), any(), any());
 
         assertThatThrownBy(() -> persistor(batchRunStore, strategyCycleStore, rotation).saveCyclePosition(TODAY,
-                new AccountBalance(0, null, new BigDecimal("1050.00")), ctx(), new BigDecimal("50.00"), null))
+                new AccountBalance(0, null, new BigDecimal("1050.00")), ctx(), new BigDecimal("50.00"), null, latest()))
                 .isInstanceOf(IllegalStateException.class).hasMessageContaining("rotate");
 
         // 커밋된 상태: 청산 스냅샷(사전 1 + 신규 1), 사이클 종료일·종료금액, 리포트 마커
@@ -167,10 +168,27 @@ class CyclePositionPersistorDbTest extends DataJpaTestBase {
                 mock(ApplicationEventPublisher.class), mock());
 
         persistor(batchRunStore, strategyCycleStore, rotation).saveCyclePosition(TODAY,
-                new AccountBalance(0, null, new BigDecimal("1050.00")), ctx(CycleRestartPolicy.STOP), new BigDecimal("50.00"), null);
+                new AccountBalance(0, null, new BigDecimal("1050.00")), ctx(CycleRestartPolicy.STOP), new BigDecimal("50.00"), null, latest());
 
         assertThat(count("trading.strategy_cycle WHERE id = ? AND end_date IS NOT NULL", cycleId)).isEqualTo(1);
         assertThat(count("trading.strategy WHERE id = ? AND status = 'PAUSED'", strategyId)).isEqualTo(1);
+    }
+
+    // 주식분할 반영이 리포트를 기다리지 않고 그날을 닫은 경우 — 분할 전 잔고로 환산한 원장을 덮지 않는다
+    @Test
+    void 이미_닫은_거래일이면_원장을_쓰지_않는다() {
+        batchRunStore.markReported(TODAY, ctx().strategy().id());
+        int before = jdbcTemplate.queryForObject("SELECT count(*) FROM trading.cycle_position", Integer.class);
+
+        assertThatThrownBy(() -> persistor(batchRunStore).saveCyclePosition(TODAY, balance(), ctx(), new BigDecimal("50.00"), null, latest()))
+                .isInstanceOf(IllegalStateException.class).hasMessage("이미 리포트를 끝낸 거래일이라 원장을 쓰지 않았습니다.");
+
+        assertThat(jdbcTemplate.queryForObject("SELECT count(*) FROM trading.cycle_position", Integer.class)).isEqualTo(before);
+    }
+
+    // 리포트가 잔고를 읽은 최신 원장 행
+    private CyclePosition latest() {
+        return cyclePositionStore.findLatestOne(cycleId).orElse(null);
     }
 
     private CyclePositionPersistor persistor(TradingBatchRunStore batchRun) {
@@ -185,7 +203,7 @@ class CyclePositionPersistorDbTest extends DataJpaTestBase {
                                              CycleRotationService rotation) {
         return new CyclePositionPersistor(cyclePositionStore, mock(StrategyStore.class),
                 cycles, rotation,
-                mock(VrCycleRolloverService.class), batchRun, new TransactionTemplate(txManager));
+                mock(VrCycleRolloverService.class), batchRun, new TransactionTemplate(txManager), mock(SplitGuard.class));
     }
 
     private AccountBalance balance() {

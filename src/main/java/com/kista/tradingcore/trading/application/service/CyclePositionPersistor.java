@@ -11,12 +11,14 @@ import com.kista.tradingcore.matching.domain.model.*;
 import com.kista.shared.kernel.StrategyCapability;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.support.TransactionOperations;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.List;
+import java.util.Objects;
 
 // 사이클 포지션 스냅샷 저장 + 리버스모드 판정 + 사이클 종료·rotation 처리 (TradingReporter에서 분리)
 @Component
@@ -31,10 +33,12 @@ class CyclePositionPersistor {
     private final VrCycleRolloverService vrCycleRolloverService; // VR N주 롤오버
     private final TradingBatchRunStore batchRunStore;            // 전략별 당일 리포트 완료 마커 (재개 시 중복 리포트 방지)
     private final TransactionOperations transactionOperations;   // 포지션·상세·리포트 마커 원자 커밋
+    private final SplitGuard splitGuard;                         // 분할 전 거래일을 환산한 원장에 쓰지 않게 막는다
 
     // execute() 종료 시 포지션 1건 적재, holdings==0이면 사이클 rotation 정책 처리
+    // readPosition: balance를 계산할 때 읽은 최신 원장 행(없었으면 null) — 저장 직전에 그대로인지 본다
     void saveCyclePosition(LocalDate today, AccountBalance balance, BatchContext ctx,
-                           BigDecimal price, PrivacyTradeBase privacyBase) {
+                           BigDecimal price, PrivacyTradeBase privacyBase, @Nullable CyclePosition readPosition) {
         Strategy strategy = ctx.strategy();
         StrategyCycle currentCycle = ctx.currentCycle();
         // INFINITE 전략: cycle_position 최신 행을 기반으로 상태 머신으로 새 모드 결정
@@ -55,6 +59,19 @@ class CyclePositionPersistor {
         // 포지션·상세·리포트 마커를 한 트랜잭션으로 — 사이에서 중단되면 재개가 체결을 이중 반영한다
         // 리포트 완료 마커는 rotation이 새 사이클을 만들어도 재개 판정이 유지되도록 전략 키 (저장 직후·rotation 전)
         transactionOperations.executeWithoutResult(status -> {
+            // 주식분할 반영(StockSplitService)·투자금 조정과 같은 사이클 행을 잠가 한 줄로 선 뒤, 읽어 둔 잔고로 써도 되는지 본다
+            strategyCycleStore.lockForUpdate(currentCycle.id());
+            if (batchRunStore.isReported(today, strategy.id())) {
+                throw new LedgerClosedException("이미 리포트를 끝낸 거래일이라 원장을 쓰지 않았습니다.");
+            }
+            // 분할 전 체결을 환산한 원장에 더하지 않는다 — 환산할 때 이 리포트를 몰랐으면(정지한 전략) 마커가 없다
+            if (!splitGuard.convertedAfter(List.of(strategy.id()), today).isEmpty()) {
+                throw new LedgerClosedException("분할 전 거래일인데 원장이 이미 분할 뒤 기준이라 쓰지 않았습니다.");
+            }
+            // 잔고를 읽은 뒤 새 행이 생겼거나 같은 행이 바뀌었으면 그 변경을 덮는다 — 던지면 매시 재시도가 새 원장으로 다시 계산한다
+            if (!Objects.equals(readPosition, cyclePositionStore.findLatestOne(currentCycle.id()).orElse(null))) {
+                throw new IllegalStateException("리포트하는 사이 원장이 바뀌어 쓰지 않았습니다. 다시 리포트해야 합니다.");
+            }
             CyclePosition savedPosition = cyclePositionStore.save(position);
             if (capability.tracksReverseMode()) {
                 cyclePositionStore.saveInfiniteDetail(new CyclePositionInfiniteDetail(savedPosition.id(), reverseMode));

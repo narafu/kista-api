@@ -15,6 +15,7 @@ import com.kista.shared.kernel.OrderTiming;
 import com.kista.shared.kernel.OrderDirection;
 import com.kista.tradingcore.matching.domain.model.AccountBalance;
 import com.kista.tradingcore.trading.domain.model.BatchContext;
+import com.kista.tradingcore.trading.domain.model.CyclePosition;
 import com.kista.tradingcore.trading.domain.model.Strategy;
 import com.kista.tradingcore.trading.domain.model.StrategyCycle;
 import com.kista.shared.kernel.StrategyTicker;
@@ -40,6 +41,7 @@ import java.time.LocalDate;
 import java.util.List;
 import java.util.UUID;
 
+import static com.kista.tradingcore.support.TradingFixtures.aCyclePosition;
 import static com.kista.tradingcore.support.TradingFixtures.aStrategy;
 import static com.kista.tradingcore.support.TradingFixtures.aStrategyCycle;
 import static com.kista.tradingcore.support.TradingFixtures.anOrder;
@@ -75,6 +77,8 @@ class TradingReporterTest {
     static final TradingUserProfile USER = TradingFixtures.tradingUserProfile(ACCOUNT.userId());
     static final BatchContext CTX = new BatchContext(STRATEGY, CYCLE, ACCOUNT, USER);
     static final AccountBalance BALANCE = new AccountBalance(10, new BigDecimal("20.00"), new BigDecimal("1000.00"));
+
+    static final CyclePosition LEDGER = aCyclePosition().strategyCycleId(CYCLE.id()).build(); // 잔고를 읽은 원장 행
 
     // 취소 검증 테스트 중 Toss 시나리오용 계좌
     static final TradingAccount TOSS_ACCOUNT = TradingFixtures.tossTradingAccount(UUID.randomUUID(), UUID.randomUUID());
@@ -139,7 +143,7 @@ class TradingReporterTest {
         when(executionPort.getExecutions(TODAY, TODAY, StrategyTicker.SOXL, ACCOUNT_REF))
                 .thenReturn(List.of(buyExecution("E-FILLED", 3, "20.00")));
 
-        reporter.recordAndNotify(TODAY, CTX, BALANCE, CLOSE, orders, null);
+        reporter.recordAndNotify(TODAY, CTX, BALANCE, CLOSE, orders, null, LEDGER);
 
         verify(orderStore).markCancelled(unfilledId);
         verify(orderStore).markFilled(filledId, BigDecimal.valueOf(3), new BigDecimal("20.00"), OrderStatus.FILLED);
@@ -151,10 +155,10 @@ class TradingReporterTest {
         when(executionPort.getExecutions(TODAY, TODAY, StrategyTicker.SOXL, ACCOUNT_REF))
                 .thenReturn(List.of(buyExecution("E-FILLED", 3, "20.00")));
         doThrow(new IllegalStateException("rotation 실패")).when(cyclePositionPersistor)
-                .saveCyclePosition(any(), any(), any(), any(), any());
+                .saveCyclePosition(any(), any(), any(), any(), any(), any());
 
         assertThatThrownBy(() -> reporter.recordAndNotify(TODAY, CTX, BALANCE, CLOSE,
-                List.of(placedOrder(filledId, "E-FILLED", 3)), null))
+                List.of(placedOrder(filledId, "E-FILLED", 3)), null, LEDGER))
                 .isInstanceOf(IllegalStateException.class);
 
         // 리포트 마커가 이미 찍혀 재개로도 복구되지 않으므로 PLACED로 남지 않아야 한다
@@ -167,15 +171,32 @@ class TradingReporterTest {
         when(executionPort.getExecutions(TODAY, TODAY, StrategyTicker.SOXL, ACCOUNT_REF))
                 .thenReturn(List.of(buyExecution("E-FILLED", 3, "20.00")));
         IllegalStateException cause = new IllegalStateException("rotation 실패");
-        doThrow(cause).when(cyclePositionPersistor).saveCyclePosition(any(), any(), any(), any(), any());
+        doThrow(cause).when(cyclePositionPersistor).saveCyclePosition(any(), any(), any(), any(), any(), any());
         when(batchRunStore.isReported(TODAY, STRATEGY.id())).thenReturn(true);
 
         assertThatThrownBy(() -> reporter.recordAndNotify(TODAY, CTX, BALANCE, CLOSE,
-                List.of(placedOrder(UUID.randomUUID(), "E-FILLED", 3)), null)).isSameAs(cause);
+                List.of(placedOrder(UUID.randomUUID(), "E-FILLED", 3)), null, LEDGER)).isSameAs(cause);
 
         ArgumentCaptor<TradingReportReadyEvent> event = ArgumentCaptor.forClass(TradingReportReadyEvent.class);
         verify(eventPublisher).publishEvent(event.capture());
         assertThat(event.getValue().report().totalBoughtUsd()).isEqualByComparingTo("60.00");
+    }
+
+    // 주식분할을 반영하면서 닫은 날 — 마커는 있지만 체결이 원장에 들어가지 않았으므로 평소 리포트를 보내면 안 된다
+    @Test
+    void 이미_닫힌_거래일이면_리포트를_보내지_않고_체결이_빠졌다고_알린다() {
+        when(executionPort.getExecutions(TODAY, TODAY, StrategyTicker.SOXL, ACCOUNT_REF))
+                .thenReturn(List.of(buyExecution("E-FILLED", 3, "20.00")));
+        LedgerClosedException cause = new LedgerClosedException("이미 닫힌 거래일입니다.");
+        doThrow(cause).when(cyclePositionPersistor).saveCyclePosition(any(), any(), any(), any(), any(), any());
+        lenient().when(batchRunStore.isReported(TODAY, STRATEGY.id())).thenReturn(true);
+
+        assertThatThrownBy(() -> reporter.recordAndNotify(TODAY, CTX, BALANCE, CLOSE,
+                List.of(placedOrder(UUID.randomUUID(), "E-FILLED", 3)), null, LEDGER)).isSameAs(cause);
+
+        verify(eventPublisher, never()).publishEvent(any(TradingReportReadyEvent.class));
+        verify(eventPublisher).publishEvent(new TradingErrorEvent("[체결 원장 미반영] %s SOXL 거래일 %s 매수 $60.00 · 매도 $0.00 — 이미 닫힌 거래일입니다."
+                .formatted(ACCOUNT.nickname(), TODAY)));
     }
 
     // 리포트 발행까지 실패해도 관리자 알림·로그가 보는 예외는 원래 원인이다
@@ -183,10 +204,10 @@ class TradingReporterTest {
     void recordAndNotify_reportPublishAlsoFails_keepsOriginalCause() {
         IllegalStateException cause = new IllegalStateException("rotation 실패");
         IllegalStateException markerFailure = new IllegalStateException("마커 조회 실패");
-        doThrow(cause).when(cyclePositionPersistor).saveCyclePosition(any(), any(), any(), any(), any());
+        doThrow(cause).when(cyclePositionPersistor).saveCyclePosition(any(), any(), any(), any(), any(), any());
         when(batchRunStore.isReported(TODAY, STRATEGY.id())).thenThrow(markerFailure);
 
-        assertThatThrownBy(() -> reporter.recordAndNotify(TODAY, CTX, BALANCE, CLOSE, List.of(), null))
+        assertThatThrownBy(() -> reporter.recordAndNotify(TODAY, CTX, BALANCE, CLOSE, List.of(), null, LEDGER))
                 .isSameAs(cause).hasSuppressedException(markerFailure);
     }
 
@@ -196,10 +217,10 @@ class TradingReporterTest {
         when(executionPort.getExecutions(TODAY, TODAY, StrategyTicker.SOXL, ACCOUNT_REF))
                 .thenReturn(List.of(buyExecution("E-FILLED", 3, "20.00")));
         doThrow(new IllegalStateException("저장 실패")).when(cyclePositionPersistor)
-                .saveCyclePosition(any(), any(), any(), any(), any());
+                .saveCyclePosition(any(), any(), any(), any(), any(), any());
 
         assertThatThrownBy(() -> reporter.recordAndNotify(TODAY, CTX, BALANCE, CLOSE,
-                List.of(placedOrder(UUID.randomUUID(), "E-FILLED", 3)), null)).isInstanceOf(IllegalStateException.class);
+                List.of(placedOrder(UUID.randomUUID(), "E-FILLED", 3)), null, LEDGER)).isInstanceOf(IllegalStateException.class);
 
         verify(eventPublisher, never()).publishEvent(any(TradingReportReadyEvent.class));
     }
@@ -212,7 +233,7 @@ class TradingReporterTest {
         when(executionPort.getExecutions(TODAY, TODAY, StrategyTicker.SOXL, ACCOUNT_REF))
                 .thenReturn(List.of(buyExecution("E1", 3, "20.00"), buyExecution("E1", 2, "21.00")));
 
-        reporter.recordAndNotify(TODAY, CTX, BALANCE, CLOSE, orders, null);
+        reporter.recordAndNotify(TODAY, CTX, BALANCE, CLOSE, orders, null, LEDGER);
 
         verify(orderStore).markFilled(orderId, BigDecimal.valueOf(5), new BigDecimal("20.40"), OrderStatus.PARTIALLY_FILLED);
     }
@@ -224,7 +245,7 @@ class TradingReporterTest {
         List<Order> orders = List.of(placedOrder(orderId, "E1", 5));
         when(executionPort.getExecutions(TODAY, TODAY, StrategyTicker.SOXL, ACCOUNT_REF)).thenReturn(List.of());
 
-        reporter.recordAndNotify(TODAY, CTX, BALANCE, CLOSE, orders, null);
+        reporter.recordAndNotify(TODAY, CTX, BALANCE, CLOSE, orders, null, LEDGER);
 
         verify(orderStore).markCancelled(orderId);
         verify(orderStore, never()).markFilled(any(), any(BigDecimal.class), any(), any());
@@ -236,7 +257,7 @@ class TradingReporterTest {
                 .thenReturn(List.of(buyExecution("E1", 3, "20.00"), buyExecution("E2", 2, "21.00")));
 
         reporter.recordAndNotify(TODAY, CTX, BALANCE, CLOSE,
-                List.of(placedOrder(UUID.randomUUID(), "E1", 3), placedOrder(UUID.randomUUID(), "E2", 2)), null);
+                List.of(placedOrder(UUID.randomUUID(), "E1", 3), placedOrder(UUID.randomUUID(), "E2", 2)), null, LEDGER);
 
         ArgumentCaptor<TradingReportReadyEvent> captor = ArgumentCaptor.forClass(TradingReportReadyEvent.class);
         verify(eventPublisher).publishEvent(captor.capture());
@@ -248,7 +269,7 @@ class TradingReporterTest {
     // 저장된 포지션의 보유수량 캡처
     private BigDecimal savedHoldings() {
         ArgumentCaptor<AccountBalance> c = ArgumentCaptor.forClass(AccountBalance.class);
-        verify(cyclePositionPersistor).saveCyclePosition(eq(TODAY), c.capture(), eq(CTX), eq(CLOSE), isNull());
+        verify(cyclePositionPersistor).saveCyclePosition(eq(TODAY), c.capture(), eq(CTX), eq(CLOSE), isNull(), same(LEDGER));
         return c.getValue().holdings();
     }
 
@@ -258,7 +279,7 @@ class TradingReporterTest {
         when(executionPort.getExecutions(TODAY, TODAY, StrategyTicker.SOXL, ACCOUNT_REF))
                 .thenReturn(List.of(buyExecution("A1", 3, "20.00"), buyExecution("EXT9", 5, "20.00")));
 
-        reporter.recordAndNotify(TODAY, CTX, BALANCE, CLOSE, List.of(placedOrder(UUID.randomUUID(), "A1", 3)), null);
+        reporter.recordAndNotify(TODAY, CTX, BALANCE, CLOSE, List.of(placedOrder(UUID.randomUUID(), "A1", 3)), null, LEDGER);
 
         assertThat(savedHoldings()).isEqualByComparingTo("13");
         // 리포트 알림도 필터된 체결로만 만든다
@@ -274,7 +295,7 @@ class TradingReporterTest {
         when(executionPort.getExecutions(TODAY, TODAY, StrategyTicker.SOXL, ACCOUNT_REF))
                 .thenReturn(List.of(buyExecution("C1", 2, "20.00")));
 
-        reporter.recordAndNotify(TODAY, CTX, BALANCE, CLOSE, List.of(correction), null);
+        reporter.recordAndNotify(TODAY, CTX, BALANCE, CLOSE, List.of(correction), null, LEDGER);
 
         assertThat(savedHoldings()).isEqualByComparingTo("12");
     }
@@ -297,7 +318,7 @@ class TradingReporterTest {
         when(executionPort.getExecutions(TODAY, TODAY, StrategyTicker.SOXL, ACCOUNT_REF))
                 .thenReturn(List.of(buyExecution("X1", 2, "20.00")));
 
-        reporter.recordAndNotify(TODAY, CTX, BALANCE, CLOSE, List.of(), null);
+        reporter.recordAndNotify(TODAY, CTX, BALANCE, CLOSE, List.of(), null, LEDGER);
 
         assertThat(savedHoldings()).isEqualByComparingTo("12");
         // 원금 집계(filled_quantity > 0)도 같은 체결을 보도록 상태는 CANCELLED 유지한 채 체결분 기록
@@ -322,7 +343,7 @@ class TradingReporterTest {
         when(executionPort.getExecutions(TODAY, TODAY, StrategyTicker.SOXL, ACCOUNT_REF))
                 .thenReturn(List.of(buyExecution("X1", 2, "20.00")));
 
-        reporter.recordAndNotify(TODAY, CTX, BALANCE, CLOSE, List.of(cancelled), null);
+        reporter.recordAndNotify(TODAY, CTX, BALANCE, CLOSE, List.of(cancelled), null, LEDGER);
 
         assertThat(savedHoldings()).isEqualByComparingTo("12");
         verify(orderStore).markFilled(cancelled.id(), BigDecimal.valueOf(2), new BigDecimal("20.00"), OrderStatus.CANCELLED);
@@ -335,7 +356,7 @@ class TradingReporterTest {
         when(executionPort.getExecutions(TODAY, TODAY, StrategyTicker.SOXL, ACCOUNT_REF))
                 .thenReturn(List.of(buyExecution("M1", 4, "20.00")));
 
-        reporter.recordAndNotify(TODAY, CTX, BALANCE, CLOSE, List.of(), null);
+        reporter.recordAndNotify(TODAY, CTX, BALANCE, CLOSE, List.of(), null, LEDGER);
 
         assertThat(savedHoldings()).isEqualByComparingTo("10");
     }
@@ -344,7 +365,7 @@ class TradingReporterTest {
     void 체결_없는_자기_주문은_원장_불변() {
         when(executionPort.getExecutions(TODAY, TODAY, StrategyTicker.SOXL, ACCOUNT_REF)).thenReturn(List.of());
 
-        reporter.recordAndNotify(TODAY, CTX, BALANCE, CLOSE, List.of(placedOrder(UUID.randomUUID(), "A1", 3)), null);
+        reporter.recordAndNotify(TODAY, CTX, BALANCE, CLOSE, List.of(placedOrder(UUID.randomUUID(), "A1", 3)), null, LEDGER);
 
         assertThat(savedHoldings()).isEqualByComparingTo("10");
     }
@@ -365,7 +386,7 @@ class TradingReporterTest {
         when(executionPort.getExecutions(TODAY, TODAY, StrategyTicker.SOXL, ACCOUNT_REF))
                 .thenReturn(List.of(buyExecution("O1", 4, "20.00")));
 
-        reporter.recordAndNotify(TODAY, CTX, BALANCE, CLOSE, List.of(open), null);
+        reporter.recordAndNotify(TODAY, CTX, BALANCE, CLOSE, List.of(open), null, LEDGER);
 
         assertThat(savedHoldings()).isEqualByComparingTo("14");
     }
@@ -381,11 +402,11 @@ class TradingReporterTest {
         when(executionPort.getExecutions(TODAY, TODAY, StrategyTicker.SOXL, ACCOUNT_REF))
                 .thenReturn(List.of(buyExecution("B-1", 3, "20.00"), foreignSell));
 
-        reporter.recordAndNotify(TODAY, dcaCtx, BALANCE, CLOSE, orders, null);
+        reporter.recordAndNotify(TODAY, dcaCtx, BALANCE, CLOSE, orders, null, LEDGER);
 
         // 10주@20 + 3주@20 → 13주@20, DCA도 시드를 점유해 예수금 1000에서 매수 60이 빠진다
         ArgumentCaptor<AccountBalance> balanceCaptor = ArgumentCaptor.forClass(AccountBalance.class);
-        verify(cyclePositionPersistor).saveCyclePosition(eq(TODAY), balanceCaptor.capture(), eq(dcaCtx), eq(CLOSE), isNull());
+        verify(cyclePositionPersistor).saveCyclePosition(eq(TODAY), balanceCaptor.capture(), eq(dcaCtx), eq(CLOSE), isNull(), same(LEDGER));
         assertThat(balanceCaptor.getValue().wholeShares()).isEqualTo(13);
         assertThat(balanceCaptor.getValue().avgPrice()).isEqualByComparingTo("20.00");
         assertThat(balanceCaptor.getValue().deposit()).isEqualByComparingTo("940.00");
@@ -401,10 +422,10 @@ class TradingReporterTest {
     void 시드를_점유하는_전략은_deposit을_유지한다() {
         when(executionPort.getExecutions(TODAY, TODAY, StrategyTicker.SOXL, ACCOUNT_REF)).thenReturn(List.of());
 
-        reporter.recordAndNotify(TODAY, CTX, BALANCE, CLOSE, List.of(), null);
+        reporter.recordAndNotify(TODAY, CTX, BALANCE, CLOSE, List.of(), null, LEDGER);
 
         ArgumentCaptor<AccountBalance> balanceCaptor = ArgumentCaptor.forClass(AccountBalance.class);
-        verify(cyclePositionPersistor).saveCyclePosition(eq(TODAY), balanceCaptor.capture(), eq(CTX), eq(CLOSE), isNull());
+        verify(cyclePositionPersistor).saveCyclePosition(eq(TODAY), balanceCaptor.capture(), eq(CTX), eq(CLOSE), isNull(), same(LEDGER));
         assertThat(balanceCaptor.getValue().deposit()).isEqualByComparingTo("1000.00");
     }
 
@@ -414,7 +435,7 @@ class TradingReporterTest {
         Order order = tossPlacedOrder(orderId, "E1", 5);
         when(executionPort.getExecutions(TODAY, TODAY, StrategyTicker.SOXL, TOSS_ACCOUNT_REF)).thenReturn(List.of());
 
-        reporter.recordAndNotify(TODAY, TOSS_CTX, BALANCE, CLOSE, List.of(order), null);
+        reporter.recordAndNotify(TODAY, TOSS_CTX, BALANCE, CLOSE, List.of(order), null, LEDGER);
 
         InOrder inOrder = inOrder(brokerOrderPort, executionPort);
         inOrder.verify(brokerOrderPort).cancel(new CancelInstruction(order.ticker(), order.externalOrderId()), TOSS_ACCOUNT_REF);
@@ -429,7 +450,7 @@ class TradingReporterTest {
         when(executionPort.getExecutions(TODAY, TODAY, StrategyTicker.SOXL, TOSS_ACCOUNT_REF))
                 .thenReturn(List.of(buyExecution("E1", 5, "20.00")));
 
-        reporter.recordAndNotify(TODAY, TOSS_CTX, BALANCE, CLOSE, List.of(order), null);
+        reporter.recordAndNotify(TODAY, TOSS_CTX, BALANCE, CLOSE, List.of(order), null, LEDGER);
 
         verify(eventPublisher).publishEvent(any(TradingErrorEvent.class));
         verify(orderStore).markFilled(orderId, BigDecimal.valueOf(5), new BigDecimal("20.00"), OrderStatus.FILLED);
@@ -443,7 +464,7 @@ class TradingReporterTest {
         when(executionPort.getExecutions(TODAY, TODAY, StrategyTicker.SOXL, TOSS_ACCOUNT_REF))
                 .thenReturn(List.of(buyExecution("E1", 5, "20.00")));
 
-        reporter.recordAndNotify(TODAY, TOSS_CTX, BALANCE, CLOSE, List.of(order), null);
+        reporter.recordAndNotify(TODAY, TOSS_CTX, BALANCE, CLOSE, List.of(order), null, LEDGER);
 
         verify(eventPublisher, never()).publishEvent(any(TradingErrorEvent.class));
         verify(orderStore).markFilled(orderId, BigDecimal.valueOf(5), new BigDecimal("20.00"), OrderStatus.FILLED);
@@ -456,7 +477,7 @@ class TradingReporterTest {
         doReturn(CancelOutcome.ALREADY_FILLED).when(brokerOrderPort).cancel(new CancelInstruction(order.ticker(), order.externalOrderId()), TOSS_ACCOUNT_REF);
         when(executionPort.getExecutions(TODAY, TODAY, StrategyTicker.SOXL, TOSS_ACCOUNT_REF)).thenReturn(List.of());
 
-        assertThatThrownBy(() -> reporter.recordAndNotify(TODAY, TOSS_CTX, BALANCE, CLOSE, List.of(order), null))
+        assertThatThrownBy(() -> reporter.recordAndNotify(TODAY, TOSS_CTX, BALANCE, CLOSE, List.of(order), null, LEDGER))
                 .isInstanceOf(IllegalStateException.class).hasMessageContaining("E1");
 
         verify(orderStore, never()).markCancelled(any());
@@ -471,11 +492,11 @@ class TradingReporterTest {
                 .thenReturn(List.of(buyExecution("E1", 5, "0")))
                 .thenReturn(List.of(buyExecution("E1", 5, "20.00"), buyExecution("외부", 1, "0")));
 
-        assertThatThrownBy(() -> reporter.recordAndNotify(TODAY, TOSS_CTX, BALANCE, CLOSE, List.of(order), null))
+        assertThatThrownBy(() -> reporter.recordAndNotify(TODAY, TOSS_CTX, BALANCE, CLOSE, List.of(order), null, LEDGER))
                 .isInstanceOf(IllegalStateException.class);
         verifyNoInteractions(cyclePositionPersistor);
 
-        reporter.recordAndNotify(TODAY, TOSS_CTX, BALANCE, CLOSE, List.of(order), null);
+        reporter.recordAndNotify(TODAY, TOSS_CTX, BALANCE, CLOSE, List.of(order), null, LEDGER);
         verify(orderStore).markFilled(order.id(), BigDecimal.valueOf(5), new BigDecimal("20.00"), OrderStatus.FILLED);
     }
 
@@ -485,7 +506,7 @@ class TradingReporterTest {
         Order order = placedOrder(orderId, "E1", 5);
         when(executionPort.getExecutions(TODAY, TODAY, StrategyTicker.SOXL, ACCOUNT_REF)).thenReturn(List.of());
 
-        reporter.recordAndNotify(TODAY, CTX, BALANCE, CLOSE, List.of(order), null);
+        reporter.recordAndNotify(TODAY, CTX, BALANCE, CLOSE, List.of(order), null, LEDGER);
 
         verify(brokerOrderPort).cancel(new CancelInstruction(order.ticker(), order.externalOrderId()), ACCOUNT_REF);
     }
@@ -498,7 +519,7 @@ class TradingReporterTest {
                 .when(brokerOrderPort).cancel(new CancelInstruction(order.ticker(), order.externalOrderId()), ACCOUNT_REF);
         when(executionPort.getExecutions(TODAY, TODAY, StrategyTicker.SOXL, ACCOUNT_REF)).thenReturn(List.of());
 
-        reporter.recordAndNotify(TODAY, CTX, BALANCE, CLOSE, List.of(order), null);
+        reporter.recordAndNotify(TODAY, CTX, BALANCE, CLOSE, List.of(order), null, LEDGER);
 
         verify(eventPublisher, never()).publishEvent(any(TradingErrorEvent.class));
     }
@@ -511,7 +532,7 @@ class TradingReporterTest {
                 .thenReturn(List.of(new com.kista.tradingcore.trading.domain.model.SubmittingOrder(leftover, java.time.Instant.now())));
         when(executionPort.getExecutions(TODAY, TODAY, StrategyTicker.SOXL, ACCOUNT_REF)).thenReturn(List.of());
 
-        reporter.recordAndNotify(TODAY, CTX, BALANCE, CLOSE, List.of(), null);
+        reporter.recordAndNotify(TODAY, CTX, BALANCE, CLOSE, List.of(), null, LEDGER);
 
         verify(eventPublisher).publishEvent(argThat((Object ev) -> ev instanceof TradingErrorEvent tee
                 && tee.message().contains("리포트 제외") && tee.message().contains(leftover.id().toString())));
@@ -520,7 +541,7 @@ class TradingReporterTest {
     // 지난 거래일 재리포트 — 만료된 주문을 취소하지 않는다(일자별 채번이라 같은 번호의 오늘 주문을 취소할 수 있다)
     @Test
     void recordAndNotify_pastTradeDate_doesNotCancelOrders() {
-        reporter.recordAndNotify(TODAY.minusDays(1), CTX, BALANCE, CLOSE, List.of(placedOrder(UUID.randomUUID(), "E-PAST", 3)), null);
+        reporter.recordAndNotify(TODAY.minusDays(1), CTX, BALANCE, CLOSE, List.of(placedOrder(UUID.randomUUID(), "E-PAST", 3)), null, LEDGER);
 
         verify(brokerOrderPort, never()).cancel(any(), any());
     }
@@ -531,7 +552,7 @@ class TradingReporterTest {
         TradingReporter evening = new TradingReporter(executionPort, brokerOrderPort, orderStore, cyclePositionPersistor, batchRunStore, eventPublisher,
                 Clock.fixed(TODAY.atTime(22, 35).atZone(TimeZones.KST).toInstant(), TimeZones.KST));
 
-        evening.recordAndNotify(TODAY, CTX, BALANCE, CLOSE, List.of(placedOrder(UUID.randomUUID(), "E-LATE", 3)), null);
+        evening.recordAndNotify(TODAY, CTX, BALANCE, CLOSE, List.of(placedOrder(UUID.randomUUID(), "E-LATE", 3)), null, LEDGER);
 
         verify(brokerOrderPort, never()).cancel(any(), any());
     }

@@ -279,6 +279,11 @@ public class OrderStore implements OrderPort {
                 strategyId, from, to));
     }
 
+    // 전략의 끝나지 않은 주문(PLANNED·SUBMITTING·PLACED) — 거래일을 가리지 않는다
+    public List<Order> findOpenByStrategyId(UUID strategyId) {
+        return toDomainList(repository.findByStrategyIdAndStatusIn(strategyId, OPEN_STATUSES.stream().map(Enum::name).toList()));
+    }
+
     // 지금 원장에 반영될 거래일 주문 — 마감 리포트의 집계 대상과 리포트 대기 판정이 함께 쓴다
     // 청산으로 끝난 사이클의 주문은 새 사이클 원장과 무관해 뺀다. VR은 보유가 이어지므로(늦은 리포트가 롤오버한 뒤 옛 사이클에 접수된 주문) 포함한다
     public List<Order> findCurrentLedgerOrders(UUID strategyId, LocalDate tradeDate) {

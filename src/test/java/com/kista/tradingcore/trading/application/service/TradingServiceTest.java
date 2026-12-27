@@ -249,7 +249,7 @@ class TradingServiceTest {
         CyclePositionPersistor positionPersistor = new CyclePositionPersistor(
                 cyclePositionStore, strategyStore,
                 strategyCycleStore, rotationService, vrRolloverService, batchRunStore,
-                TransactionOperations.withoutTransaction());
+                TransactionOperations.withoutTransaction(), splitGuard);
         reporter = spy(new TradingReporter(
                 tossExecutionPort, brokerOrderPort, orderStore,
                 positionPersistor, batchRunStore, eventPublisher, FIXED));
@@ -2554,7 +2554,7 @@ class TradingServiceTest {
                 .price(new BigDecimal("25.00")).build().withLeg("TEST_VR_SELL");
         givenMarketOpen();
         givenStartPrice(StrategyTicker.SOXL, PRICE, PRICE);
-        // 잔고: VR도 cycle_position DB 이력에서 로드 (TradingBalanceLoader.loadBalanceOrThrow)
+        // 잔고: VR도 cycle_position DB 이력에서 로드 (TradingBalanceLoader.loadPositionOrThrow)
         givenLedger(vrStrat, vrHistory);
         when(cyclePositionStore.findFirstOne(vrCycle.id())).thenReturn(Optional.of(vrOpening));
         when(orderStore.findPlannedOrPlacedByCycleAndDate(eq(vrCycle.id()), any())).thenReturn(List.of());
@@ -2934,7 +2934,7 @@ class TradingServiceTest {
     void 확정_종가가_없는_종목의_전략은_리포트하지_않고_알림도_DONE도_남기지_않는다() throws InterruptedException {
         LocalDate today = LocalDate.now(FIXED);
         List<BatchContext> contexts = stubResumeWithTqqqPending();
-        when(batchRunStore.isReported(today, STRATEGY.id())).thenReturn(false, true); // 대상 선정 때는 미리포트, 마무리 때는 완료
+        when(batchRunStore.isReported(today, STRATEGY.id())).thenReturn(false, false, true); // 대상 선정과 원장 저장 때는 미리포트, 마무리 때는 완료
         // SOXL(STRATEGY)도 리포트 대상으로 만든다 — 종가는 SOXL만 있고 TQQQ 확정 봉 없음
         when(orderStore.findCurrentLedgerOrders(STRATEGY.id(), today)).thenReturn(List.of(anOrder()
                 .accountId(ACCOUNT.id())
@@ -3287,6 +3287,25 @@ class TradingServiceTest {
                         : "체결 리포트 단계에서 오류가 발생했습니다. 관리자가 확인 중입니다.")));
     }
 
+    // 분할을 반영하면서 닫은 날은 마커가 있어도 결산한 것이 아니다
+    @Test
+    void 리포트하는_사이_분할로_닫힌_날은_결산이_끝났다고_말하지_않는다() throws InterruptedException {
+        List<BatchContext> contexts = stubActiveReportTarget();
+        // 대상 선정 때는 환산 전이고, 체결을 조회하는 사이 환산이 그날을 닫는다
+        when(tossExecutionPort.getExecutions(any(), any(), any(), eq(ACCOUNT_REF))).thenAnswer(_ -> {
+            when(splitGuard.convertedAfter(List.of(STRATEGY.id()), TODAY)).thenReturn(Set.of(STRATEGY.id()));
+            batchRunStore.markReported(TODAY, STRATEGY.id());
+            return List.of();
+        });
+
+        service.reportClose(contexts, TODAY, true, false);
+
+        verify(cyclePositionStore, never()).save(any());
+        verify(eventPublisher, never()).publishEvent(any(TradingReportReadyEvent.class));
+        verify(eventPublisher).publishEvent(new TradingProblemEvent(USER.userId(), "매매 오류 발생", "[%s SOXL %s] %s".formatted(ACCOUNT.nickname(),
+                STRATEGY.type().getDescription(), "주식분할을 먼저 반영해 이 거래일의 체결을 원장에 기록하지 않았습니다. 관리자가 확인 중입니다.")));
+    }
+
     // 저장 여부를 확인하지 못하면 결산이 끝났다고 말하지 않는다 — 관리자에게는 원래 원인이 간다
     @Test
     void reportClose_ledgerStateUnknown_keepsStageMessage() throws InterruptedException {
@@ -3392,7 +3411,7 @@ class TradingServiceTest {
     void reportClose_unusablePrivacyBase_passesNullBaseWithoutGuardAlert() throws InterruptedException {
         runPrivacyReport(missingSellReport());
 
-        verify(reporter).recordAndNotify(eq(TODAY), any(), any(), any(), anyList(), isNull()); // 기준표 null로 리포트
+        verify(reporter).recordAndNotify(eq(TODAY), any(), any(), any(), anyList(), isNull(), any()); // 기준표 null로 리포트
         verify(eventPublisher, never()).publishEvent(argThat((Object e) -> e instanceof TradingErrorEvent t
                 && t.message().contains("장전 가드 발동"))); // screen 알림은 내지 않는다
     }
@@ -3401,7 +3420,7 @@ class TradingServiceTest {
     void reportClose_usablePrivacyBase_passesBaseToReporter() throws InterruptedException {
         PrivacyTradeBase base = runPrivacyReport(new com.kista.tradingcore.privacy.domain.model.PrivacyTradeValidationReport(List.of()));
 
-        verify(reporter).recordAndNotify(eq(TODAY), any(), any(), any(), anyList(), eq(base)); // 양성 대조
+        verify(reporter).recordAndNotify(eq(TODAY), any(), any(), any(), anyList(), eq(base), any()); // 양성 대조
     }
 
     // --- 정지 전략 마감 리포트 (CQ-25) ---

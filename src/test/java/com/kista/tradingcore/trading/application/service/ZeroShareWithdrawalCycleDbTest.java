@@ -126,7 +126,7 @@ class ZeroShareWithdrawalCycleDbTest extends DataJpaTestBase {
         }
 
         // 2) 그날 마감 리포트 — 체결 없음, 보유 0. 직전 행도 0주이므로 청산으로 보지 않는다
-        persistor.saveCyclePosition(DAY1, new AccountBalance(0, null, new BigDecimal("500.00")), ctx(type), PRICE, null);
+        persistor.saveCyclePosition(DAY1, new AccountBalance(0, null, new BigDecimal("500.00")), ctx(type), PRICE, null, latest());
 
         assertThat(cycleEnded()).isFalse();
         verify(rotation, never()).rotate(any(), any(), any(), any(), any(), any());
@@ -138,13 +138,13 @@ class ZeroShareWithdrawalCycleDbTest extends DataJpaTestBase {
         // 3) 다음 날 같은 사이클에서 다시 매수 — 여전히 진행 중
         backdatePositions();
         persistor.saveCyclePosition(DAY1.plusDays(1), new AccountBalance(3, new BigDecimal("40.00"), new BigDecimal("380.00")),
-                ctx(type), new BigDecimal("40.00"), null);
+                ctx(type), new BigDecimal("40.00"), null, latest());
         assertThat(cycleEnded()).isFalse();
 
         // 4) 그다음 날 전량 매도 — 직전 보유 3주 → 0주라 이번에는 사이클 종료와 재시작 정책이 돈다
         backdatePositions();
         persistor.saveCyclePosition(DAY1.plusDays(2), new AccountBalance(0, null, new BigDecimal("515.00")),
-                ctx(type), new BigDecimal("45.00"), null);
+                ctx(type), new BigDecimal("45.00"), null, latest());
         assertThat(cycleEnded()).isTrue();
         assertThat(cycleRow("end_amount", BigDecimal.class)).isEqualByComparingTo("515.00");
         verify(rotation, times(1)).rotate(any(), any(), any(), any(), any(), any());
@@ -187,7 +187,7 @@ class ZeroShareWithdrawalCycleDbTest extends DataJpaTestBase {
         // 2) 그날 마감 리포트 — 새 사이클의 시작 스냅샷(0주) 위라 청산으로 보지 않고 0회차로 이어간다
         CycleRotationService guard = mock(CycleRotationService.class);
         persistor(guard).saveCyclePosition(DAY1, new AccountBalance(0, null, new BigDecimal("2775.00")), ctx(StrategyType.INFINITE),
-                PRICE, null);
+                PRICE, null, latest());
         verify(guard, never()).rotate(any(), any(), any(), any(), any(), any());
         assertThat(strategyCycleStore.requireLatestByStrategyId(strategyId).id()).isEqualTo(next.id());
         assertThat(jdbcTemplate.queryForObject("SELECT count(*) FROM trading.cycle_position WHERE strategy_cycle_id = ?",
@@ -197,7 +197,7 @@ class ZeroShareWithdrawalCycleDbTest extends DataJpaTestBase {
         // 3) 다음 날 0회차 매수 체결 — 새 사이클 진행 중, 끝난 사이클은 그대로
         jdbcTemplate.update("UPDATE trading.cycle_position SET created_at = created_at - interval '1 day' WHERE strategy_cycle_id = ?", next.id());
         persistor(guard).saveCyclePosition(DAY1.plusDays(1), new AccountBalance(3, new BigDecimal("45.00"), new BigDecimal("2640.00")),
-                ctx(StrategyType.INFINITE), PRICE, null);
+                ctx(StrategyType.INFINITE), PRICE, null, latest());
         assertThat(strategyCycleStore.requireLatestByStrategyId(strategyId).isEnded()).isFalse();
         assertThat(cycleRow("end_amount", BigDecimal.class)).isEqualByComparingTo("5000.00");
         assertThat(events).filteredOn(e -> e instanceof CycleCompletedEvent || e instanceof NewCycleStartedEvent).hasSize(2);
@@ -354,10 +354,15 @@ class ZeroShareWithdrawalCycleDbTest extends DataJpaTestBase {
                         mock(MarketCalendarPort.class)));
     }
 
+    // 리포트가 잔고를 읽은 최신 원장 행
+    private CyclePosition latest() {
+        return cyclePositionStore.findLatestOne(strategyCycleStore.requireLatestByStrategyId(strategyId).id()).orElseThrow();
+    }
+
     private CyclePositionPersistor persistor(CycleRotationService rotation) {
         return new CyclePositionPersistor(cyclePositionStore, mock(StrategyStore.class),
                 strategyCycleStore, rotation, mock(VrCycleRolloverService.class), batchRunStore,
-                new TransactionTemplate(txManager));
+                new TransactionTemplate(txManager), mock(SplitGuard.class));
     }
 
     private static CycleOrderStrategies strategies() {

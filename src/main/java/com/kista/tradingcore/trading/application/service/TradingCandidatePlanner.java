@@ -6,6 +6,7 @@ import com.kista.tradingcore.trading.application.service.support.TradingBatchGua
 import com.kista.tradingcore.trading.application.service.support.TradingOrderPlanner;
 import com.kista.tradingcore.trading.application.service.support.TradingParallelRunner;
 
+import com.kista.tradingcore.trading.domain.model.CyclePosition;
 import com.kista.tradingcore.trading.domain.model.StrategyCycle;
 import com.kista.tradingcore.trading.domain.model.TradingAccount;
 import com.kista.tradingcore.broker.domain.model.PriceSnapshot;
@@ -26,6 +27,7 @@ import com.kista.tradingcore.trading.domain.model.Order;
 import com.kista.tradingcore.trading.domain.model.Strategy;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.jspecify.annotations.Nullable;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.support.TransactionOperations;
@@ -78,10 +80,11 @@ class TradingCandidatePlanner {
             CycleState state,
             List<PlannedOrder> creatableOrders,
             boolean hasExistingOrders,
-            Map<String, BigDecimal> dcaReferencePrices // DCA 신규 계획만 — 주문 leg → 주문 기준가(이력 reference_price 기록용)
+            Map<String, BigDecimal> dcaReferencePrices, // DCA 신규 계획만 — 주문 leg → 주문 기준가(이력 reference_price 기록용)
+            @Nullable UUID positionId                   // 계획에 쓴 원장 행 — 저장 직전 최신 행과 다르면 내지 않는다(신규 주문이 없으면 null)
     ) {
         CyclePlanCandidate(CycleState state, List<PlannedOrder> creatableOrders, boolean hasExistingOrders) {
-            this(state, creatableOrders, hasExistingOrders, Map.of());
+            this(state, creatableOrders, hasExistingOrders, Map.of(), null);
         }
     }
 
@@ -125,11 +128,11 @@ class TradingCandidatePlanner {
     }
 
     // 잔고 로드 — 모든 증권사 cycle_position DB 이력 사용 (전략 공식 기준)
-    private AccountBalance loadBalance(Strategy strategy, TradingAccount account) {
-        AccountBalance balance = balanceLoader.loadBalanceOrThrow(strategy);
+    private CyclePosition loadPosition(Strategy strategy, TradingAccount account) {
+        CyclePosition position = balanceLoader.loadPositionOrThrow(strategy);
         log.info("[accountId={}] 잔고 조회: {} {}주, 통합주문가능금액 ${}",
-                account.id(), strategy.ticker().name(), balance.holdings(), balance.deposit());
-        return balance;
+                account.id(), strategy.ticker().name(), position.holdings(), position.deposit());
+        return position;
     }
 
     // creatableTimings 필터 후 TradingOrderSlots로 기존 주문과 동일 슬롯을 제외한다 (TradingPreviewService와 공유 기준)
@@ -159,7 +162,8 @@ class TradingCandidatePlanner {
             }
             return null;
         }
-        AccountBalance balance = loadBalance(strategy, account);
+        CyclePosition position = loadPosition(strategy, account);
+        AccountBalance balance = position.toBalance();
         BigDecimal price = PriceSnapshot.currentOrNull(priceSnapshot);
         BigDecimal prevClosePrice = PriceSnapshot.prevCloseOrNull(priceSnapshot);
         List<Order> existingOrders = orderStore.findPlannedOrPlacedByCycleAndDate(ctx.currentCycle().id(), tradeDate);
@@ -204,7 +208,7 @@ class TradingCandidatePlanner {
                         () -> ledgerBudget.unreportedCancelledBuys(ctx.currentCycle(), tradeDate)),
                 creatableTimings, plan.state());
         CycleState state = new CycleState(ctx, balance, plan.state(), price, privacyBase);
-        return new CyclePlanCandidate(state, creatableOrders, !existingOrders.isEmpty(), plan.referencePrices());
+        return new CyclePlanCandidate(state, creatableOrders, !existingOrders.isEmpty(), plan.referencePrices(), position.id());
     }
 
     // 규칙 skip 판정 이력 기록 — 방향은 판정 입력의 규칙에서 찾는다(ruleKey는 버전 내 유일)
@@ -238,7 +242,7 @@ class TradingCandidatePlanner {
         Map<UUID, List<Slot>> slotsByAccount = new LinkedHashMap<>();
         candidates.stream()
                 .filter(candidate -> !candidate.creatableOrders().isEmpty())
-                .map(candidate -> new Slot(candidate.state().ctx(), candidate.creatableOrders(), candidate.state().planState()))
+                .map(candidate -> new Slot(candidate.state().ctx(), candidate.creatableOrders(), candidate.state().planState(), candidate.positionId()))
                 .forEach(slot -> slotsByAccount
                         .computeIfAbsent(slot.ctx().account().id(), _ -> new ArrayList<>())
                         .add(slot));
@@ -316,8 +320,8 @@ class TradingCandidatePlanner {
         return orders.stream().filter(order -> order.direction() == direction).toList();
     }
 
-    // 원장 판정 대상 슬롯 — 사이클(ctx), 신규 생성 가능한 주문, 계획 상태(VR 사이클 매수 한도 판정용)
-    private record Slot(BatchContext ctx, List<PlannedOrder> orders, PlanState planState) {}
+    // 원장 판정 대상 슬롯 — 사이클(ctx), 신규 생성 가능한 주문, 계획 상태(VR 사이클 매수 한도 판정용), 계획에 쓴 원장 행
+    private record Slot(BatchContext ctx, List<PlannedOrder> orders, PlanState planState, @Nullable UUID positionId) {}
 
     // 저장 직전 판정에서 빠진 주문 — DCA의 BUY·SELL, 그 외 전략은 SELL만(BUY 거절은 rejectedContexts)
     private record DroppedOrders(BatchContext ctx, List<PlannedOrder> orders, DcaSkipReason reason, String detail) {}
@@ -351,6 +355,10 @@ class TradingCandidatePlanner {
                     // 배치가 읽은 뒤 정지·보관·삭제됐으면 저장하지 않는다. 저장이 먼저면 정지가 이 커밋을 기다렸다가 PLANNED를 지운다
                     if (!strategyStore.lockIfActive(ctx.strategy().id())) return null;
                     requireCycleOpen(ctx);
+                    // 계획 뒤 새 원장 행(주식분할 반영, 수동 체결 보정)이 생겼으면 옛 수량·가격으로 계산한 주문이다. 투자금 조정은 같은 행을 고치므로 아래에서 다시 판정한다
+                    if (slot.positionId() != null && !slot.positionId().equals(balanceLoader.loadPositionOrThrow(ctx.strategy()).id())) {
+                        throw new IllegalStateException("주문을 계획하는 사이 원장이 바뀌어 이번 주문을 내지 않습니다.");
+                    }
                     return fitAndSave(slot, fresh.get(), tradeDate);
                 });
                 if (result == null) {

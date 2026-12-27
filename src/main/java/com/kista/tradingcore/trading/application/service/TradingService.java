@@ -354,7 +354,7 @@ public class TradingService {
         for (BatchContext ctx : targets) {
             batchGuard.runSafely("리포트 준비", ctx, notifyUser, () -> placedStates.add(new CyclePlacedState(
                     new TradingCandidatePlanner.CycleState(ctx,
-                            balanceLoader.loadBalanceOrThrow(ctx.strategy()),
+                            balanceLoader.loadPositionOrThrow(ctx.strategy()).toBalance(),
                             PlanState.NONE, null,
                             privacyBase), // PRIVACY 외 전략은 CycleState가 비운다
                     // PLACED만 보면 체결 기록(markFilledOrders) 후 포지션 저장 전에 중단된 전략의 주문이 빠져
@@ -419,11 +419,12 @@ public class TradingService {
                         () -> batchGuard.runSafely("체결 리포트", ps.state().ctx(), notifyUser, () -> reportFailureMessage(today, ps.state().ctx()), () -> {
                             // 계획 시점 잔고는 메모리에 오래 남아 그 사이 append된 스냅샷(투자금 추가·수동 보정)을 덮어쓰므로 최신 행으로 재조회
                             // ponytail: 재조회~스냅샷 저장 사이에 브로커 호출(미체결 취소·체결 조회)로 수 초 창이 있다. 투자금 추가·인출(CapitalLedgerService)과 수동 체결 보정(ManualTradeCorrectionService)도 같은 창(postClose~리포트 마커)에 거절한다.
-                            AccountBalance reportBalance = cyclePositionStore.findLatestOne(ps.state().ctx().currentCycle().id())
-                                    .map(CyclePosition::toBalance).orElse(ps.state().balance());
+                            // 그 창에 원장이 바뀌면(주식분할 반영, 창 검사를 지난 투자금 조정) 저장을 거절하도록 읽은 행을 함께 넘긴다 — 다음 매시 재시도가 다시 계산한다
+                            CyclePosition readPosition = cyclePositionStore.findLatestOne(ps.state().ctx().currentCycle().id()).orElse(null);
+                            AccountBalance reportBalance = readPosition == null ? ps.state().balance() : readPosition.toBalance();
                             reporter.recordAndNotify(today, ps.state().ctx(), reportBalance,
                                     closingPrices.get(ps.state().ctx().strategy().ticker()),
-                                    ps.mainOrders(), ps.state().privacyBase());
+                                    ps.mainOrders(), ps.state().privacyBase(), readPosition);
                             return null;
                         })))
                 .toList();
@@ -432,8 +433,12 @@ public class TradingService {
     }
 
     // 원장 저장(리포트 마커 커밋) 뒤의 실패면 결산은 끝났다고 알린다 — 마커를 읽지 못하면 단정하지 않고 기본 문구를 쓴다
+    // 분할을 반영하면서 닫은 날은 마커가 있어도 체결이 원장에 없으므로 먼저 가른다
     private String reportFailureMessage(LocalDate today, BatchContext ctx) {
         try {
+            if (!splitGuard.convertedAfter(List.of(ctx.strategy().id()), today).isEmpty()) {
+                return "주식분할을 먼저 반영해 이 거래일의 체결을 원장에 기록하지 않았습니다. 관리자가 확인 중입니다.";
+            }
             if (batchRunStore.isReported(today, ctx.strategy().id())) return "결산은 끝났지만 후속 처리에서 오류가 발생했습니다. 관리자가 확인 중입니다.";
         } catch (RuntimeException e) {
             log.warn("[strategyId={}] 리포트 마커 조회 실패: {}", ctx.strategy().id(), e.getMessage());

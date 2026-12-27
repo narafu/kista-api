@@ -22,6 +22,8 @@ import lombok.extern.slf4j.Slf4j;
 import org.jspecify.annotations.Nullable;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Component;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
@@ -213,6 +215,8 @@ public class SplitGuard {
 
     // 판정과 보정만 하고 제외하지 않는다. 실패는 알리고 넘어간다
     // 시세는 언제나 지금 세션 기준이라 날짜를 받지 않는다 — 지난 거래일로 판정하면 그 뒤의 등록된 분할이 안 보여, 조정이 끝난 시세를 새 분할로 잘못 등록한다
+    // HTTP가 있어 트랜잭션 밖에서 돈다 — 커밋 직후(afterCommit)에 불려도 새로 감지한 분할이 끝난 트랜잭션에 묻혀 사라지지 않는다
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
     void refreshPrices(Collection<StrategyTicker> tickers) {
         if (tickers.isEmpty()) return;
         try {
@@ -405,8 +409,8 @@ public class SplitGuard {
                 .orElseThrow(() -> new IllegalStateException("등록한 주식분할을 다시 읽지 못했습니다."));
         String detail = "거래일 " + tradeDate + " " + ticker + " 분할일 " + exDate + ", 관측 비율(" + observed + ")";
         if (stored.status() == StockSplitStatus.DISMISSED) {
-            // 해제한 분할로 설명되지 않는다 — 해제 기록은 그대로 두고 배치마다 막는다
-            alertAdmin("[주식분할 비율 확인] " + detail + " — 해제한 분할로 설명되지 않아 이 종목의 주문을 막습니다. 실제 분할일 때만 그 분할의 날짜와 비율을 바로잡으세요. 전략마다 분할 반영까지 마쳐야 주문이 다시 나갑니다");
+            // 해제 기록은 그대로 두고 배치마다 막는다
+            alertAdmin("[주식분할 비율 확인] " + detail + " — 해제한 분할이 있는데 시세가 분할처럼 움직여 이 종목의 주문을 막습니다. 실제 분할이면 날짜와 비율을 다시 확정하고 전략별 반영까지 마쳐야 주문이 나갑니다");
             return;
         }
         ensurePending(stored);
@@ -431,7 +435,7 @@ public class SplitGuard {
     }
 
     // 대상은 분할일 뉴욕 0시 전에 만든 전략이다
-    private void ensurePending(StockSplit split) {
+    void ensurePending(StockSplit split) {
         splitStore.ensurePending(split, split.exDate().atStartOfDay(TimeZones.NY).toInstant());
     }
 

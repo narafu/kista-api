@@ -23,12 +23,6 @@ public record SplitConversion(
                 convertPrice(latest.closingPrice(), ratio), Quantities.normalize(exact.subtract(whole)));
     }
 
-    // 환산 값을 담은 새 포지션 행 — 예수금·사이클은 그대로
-    public CyclePosition toPosition(CyclePosition latest) {
-        return new CyclePosition(null, latest.strategyCycleId(), latest.deposit(), closingPrice, avgPrice,
-                holdings, null);
-    }
-
     private static @Nullable BigDecimal convertPrice(@Nullable BigDecimal price, SplitRatio ratio) {
         return price == null ? null : Currency.USD.round(ratio.divide(price));
     }

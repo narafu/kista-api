@@ -8,6 +8,7 @@ import com.kista.tradingcore.trading.domain.model.TradeLegSummary;
 import com.kista.tradingcore.trading.application.event.TradingErrorEvent;
 import com.kista.tradingcore.broker.domain.model.Execution;
 import com.kista.tradingcore.matching.domain.model.AccountBalance;
+import com.kista.shared.kernel.Currency;
 import com.kista.shared.kernel.OrderDirection;
 import com.kista.tradingcore.privacy.domain.model.PrivacyTradeBase;
 import com.kista.tradingcore.trading.domain.model.*;
@@ -17,6 +18,7 @@ import com.kista.tradingcore.broker.application.port.output.BrokerOrderCorrectio
 import com.kista.tradingcore.broker.application.port.output.ExecutionPort;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.jspecify.annotations.Nullable;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Component;
 
@@ -51,8 +53,9 @@ class TradingReporter {
     private final ApplicationEventPublisher eventPublisher;        // 리포트/SSE 알림 이벤트 발행
     private final Clock clock;                                     // 지난 거래일 재리포트 판정
 
-    void recordAndNotify(LocalDate today, BatchContext ctx, AccountBalance balance,
-                         BigDecimal closingPrice, List<Order> mainOrders, PrivacyTradeBase privacyBase) {
+    // readPosition: balance의 근거가 된 최신 원장 행(없었으면 null)
+    void recordAndNotify(LocalDate today, BatchContext ctx, AccountBalance balance, BigDecimal closingPrice,
+                         List<Order> mainOrders, PrivacyTradeBase privacyBase, @Nullable CyclePosition readPosition) {
         Strategy strategy = ctx.strategy();
         TradingAccount account = ctx.account();
         warnLeftoverSubmitting(today, ctx);
@@ -84,22 +87,32 @@ class TradingReporter {
         markFilledOrders(mainOrders, cancelledOrders, executions);
 
         try {
-            cyclePositionPersistor.saveCyclePosition(today, postBalance, ctx, closingPrice, privacyBase);
+            cyclePositionPersistor.saveCyclePosition(today, postBalance, ctx, closingPrice, privacyBase, readPosition);
         } catch (RuntimeException e) {
-            publishReportIfLedgerSaved(today, ctx, executions, e);
+            publishAfterFailure(today, ctx, executions, e);
             throw e;
         }
         publishReport(today, ctx, executions);
     }
 
     // 원장 저장(마커 커밋) 뒤의 실패(사이클 재등록·VR 롤오버)는 다시 리포트되지 않으므로 여기서 보낸다. 저장 전 실패는 재시도가 보낸다
-    private void publishReportIfLedgerSaved(LocalDate today, BatchContext ctx, List<Execution> executions, RuntimeException cause) {
+    // 이미 닫힌 날이면 마커가 있어도 이 체결이 원장에 없다 — 리포트 대신 빠진 체결을 관리자에게 알린다
+    private void publishAfterFailure(LocalDate today, BatchContext ctx, List<Execution> executions, RuntimeException cause) {
         try {
-            if (batchRunStore.isReported(today, ctx.strategy().id())) publishReport(today, ctx, executions);
+            if (cause instanceof LedgerClosedException) alertUnrecordedFills(today, ctx, executions, cause);
+            else if (batchRunStore.isReported(today, ctx.strategy().id())) publishReport(today, ctx, executions);
         } catch (RuntimeException e) {
             log.warn("[strategyId={}] 매매 리포트 발행 실패: {}", ctx.strategy().id(), e.getMessage());
             cause.addSuppressed(e); // 발송 실패가 원래 원인을 가리지 않게 한다
         }
+    }
+
+    private void alertUnrecordedFills(LocalDate today, BatchContext ctx, List<Execution> executions, RuntimeException cause) {
+        if (executions.isEmpty()) return; // 빠진 체결이 없다 — 실패 자체는 배치 가드가 알린다
+        TradingReport fills = buildReport(today, ctx.strategy().type(), ctx.strategy().ticker(), executions);
+        log.warn("[strategyId={}] 거래일 {} 체결 {}건을 원장에 반영하지 못했습니다: {}", ctx.strategy().id(), today, executions.size(), cause.getMessage());
+        eventPublisher.publishEvent(new TradingErrorEvent("[체결 원장 미반영] %s %s 거래일 %s 매수 %s · 매도 %s — %s".formatted(ctx.account().nickname(),
+                ctx.strategy().ticker(), today, Currency.USD.display(fills.totalBoughtUsd()), Currency.USD.display(fills.totalSoldUsd()), cause.getMessage())));
     }
 
     private void publishReport(LocalDate today, BatchContext ctx, List<Execution> executions) {

@@ -1,6 +1,7 @@
 package com.kista.tradingcore.trading.application.service.support;
 
 import java.util.NoSuchElementException;
+import com.kista.tradingcore.trading.domain.model.CyclePosition;
 import com.kista.tradingcore.trading.domain.model.NextOrdersPreview.SkipReason;
 import com.kista.tradingcore.matching.domain.model.AccountBalance;
 import com.kista.tradingcore.trading.domain.model.Strategy;
@@ -28,10 +29,9 @@ public class TradingBalanceLoader {
                 .orElse(new BalanceLoad(null, SkipReason.NO_CYCLE_HISTORY));
     }
 
-    // 잔고 로드 — execute용: 이력 없음은 데이터 무결성 오류 → NoSuchElementException
-    public AccountBalance loadBalanceOrThrow(Strategy strategy) {
+    // 최신 원장 행 로드 — execute용: 이력 없음은 데이터 무결성 오류 → NoSuchElementException
+    public CyclePosition loadPositionOrThrow(Strategy strategy) {
         return cyclePositionStore.findLatestOneByStrategyId(strategy.id())
-                .orElseThrow(() -> new NoSuchElementException("전략 이력이 없습니다: " + strategy.id()))
-                .toBalance();
+                .orElseThrow(() -> new NoSuchElementException("전략 이력이 없습니다: " + strategy.id()));
     }
 }

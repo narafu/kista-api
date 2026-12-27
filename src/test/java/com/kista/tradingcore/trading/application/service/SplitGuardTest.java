@@ -291,7 +291,7 @@ class SplitGuardTest {
 
         verify(store, never()).ensurePending(any(), any());
         verify(store, never()).save(any());
-        assertThat(adminAlerts()).filteredOn(m -> m.contains("TQQQ") && m.contains("실제 분할일 때만") && m.contains("반영까지")).hasSize(2);
+        assertThat(adminAlerts()).filteredOn(m -> m.contains("TQQQ") && m.contains("해제한 분할이 있는데 시세가 분할처럼 움직여") && m.contains("다시 확정하고 전략별 반영까지")).hasSize(2);
         assertThat(userAlerts()).hasSize(2).allSatisfy(e -> assertThat(e.toString()).contains("주식분할 여부를 확인하지 못해"));
     }
 
@@ -733,7 +733,7 @@ class SplitGuardTest {
 
         verify(store, never()).ensurePending(any(), any());
         verify(store, never()).save(any());
-        assertThat(adminAlerts()).anyMatch(m -> m.contains("[주식분할 비율 확인]") && m.contains("TQQQ") && m.contains("실제 분할일 때만") && m.contains("반영까지"));
+        assertThat(adminAlerts()).anyMatch(m -> m.contains("[주식분할 비율 확인]") && m.contains("TQQQ") && m.contains("해제한 분할이 있는데 시세가 분할처럼 움직여") && m.contains("다시 확정하고 전략별 반영까지"));
     }
 
     @Test

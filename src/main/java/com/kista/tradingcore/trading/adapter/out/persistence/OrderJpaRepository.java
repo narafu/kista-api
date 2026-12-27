@@ -118,6 +118,15 @@ interface OrderJpaRepository extends JpaRepository<OrderEntity, UUID> {
             @Param("from") LocalDate from,
             @Param("to") LocalDate to);
 
+    // 전략의 끝나지 않은 주문 — 거래일과 사이클을 가리지 않는다
+    @Query(value = """
+            SELECT o.* FROM trading.orders o
+            JOIN trading.strategy_cycle sc ON o.strategy_cycle_id = sc.id
+            WHERE sc.strategy_id = :strategyId AND o.status IN (:statuses)
+            ORDER BY o.trade_date, o.created_at
+            """, nativeQuery = true)
+    List<OrderEntity> findByStrategyIdAndStatusIn(@Param("strategyId") UUID strategyId, @Param("statuses") Collection<String> statuses);
+
     // 지금 원장에 반영될 주문 — 진행 중 사이클의 주문. VR은 롤오버가 보유를 새 사이클로 이어 주므로 끝난 사이클의 주문도 포함한다
     // 주의: 'VR'은 StrategyType enum name() 값 — enum 이름 변경 시 이 쿼리도 수정 필요
     @Query(value = """

@@ -43,11 +43,8 @@ class SplitConversionTest {
 
     @Test
     void 이대일_분할() {
-        CyclePosition latest = position("117", "100.01", "110.00", "500");
-        SplitConversion c = SplitConversion.of(latest, ratio("1", "2"));
-
-        assertConversion(c, "234", "50.01", "55.00", "0");
-        assertThat(c.toPosition(latest).deposit()).isEqualByComparingTo("500");
+        assertConversion(SplitConversion.of(position("117", "100.01", "110.00", "500"), ratio("1", "2")),
+                "234", "50.01", "55.00", "0");
     }
 
     @Test
@@ -88,20 +85,6 @@ class SplitConversionTest {
         assertThat(SplitConversion.of(position("10", "10.00", "10.00", "0"), ratio("3", "1")).holdings())
                 .isEqualByComparingTo("3");
         assertThat(ratio("1", "3").divide(bd("10"))).isEqualByComparingTo("3.3333333333");
-    }
-
-    @Test
-    void 새_포지션_행은_id와_생성시각이_없다() {
-        CyclePosition latest = position("117", "100.01", "110.00", "500");
-        CyclePosition converted = SplitConversion.of(latest, ratio("1", "2")).toPosition(latest);
-
-        assertThat(converted.id()).isNull();
-        assertThat(converted.createdAt()).isNull();
-        assertThat(converted.strategyCycleId()).isEqualTo(latest.strategyCycleId());
-        assertThat(converted.deposit()).isEqualByComparingTo(latest.deposit());
-        assertThat(converted.holdings()).isEqualByComparingTo("234");
-        assertThat(converted.avgPrice()).isEqualByComparingTo("50.01");
-        assertThat(converted.closingPrice()).isEqualByComparingTo("55.00");
     }
 
     @Test

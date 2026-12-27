@@ -39,6 +39,18 @@ class SplitTimes {
         return session(exDate).closeAt();
     }
 
+    // 분할일 세션의 실제 개장
+    Instant openAt(LocalDate exDate) {
+        return session(exDate).openAt();
+    }
+
+    // 두 분할일이 10개 세션 안에 있는지 — 달력으로 이미 멀면 캘린더를 읽지 않는다
+    boolean isNear(LocalDate one, LocalDate other) {
+        LocalDate earlier = one.isBefore(other) ? one : other;
+        LocalDate later = one.isBefore(other) ? other : one;
+        return earlier.isAfter(later.minusDays(MAX_LOOKBACK_DAYS)) && earlier.isAfter(lookbackStart(later));
+    }
+
     // 분할일 세션의 KST 거래일
     LocalDate firstTradeDate(LocalDate exDate) {
         return calendar.kstTradeDateOf(exDate);

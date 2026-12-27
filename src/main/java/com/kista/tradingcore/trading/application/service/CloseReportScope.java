@@ -36,7 +36,8 @@ final class CloseReportScope {
         return awaitsReportToday(strategy, clock, batchRunStore, orderStore);
     }
 
-    private static boolean awaitsReportToday(Strategy strategy, Clock clock, TradingBatchRunStore batchRunStore, OrderStore orderStore) {
+    // 오늘(KST) 리포트가 아직 원장을 쓸 전략인지
+    static boolean awaitsReportToday(Strategy strategy, Clock clock, TradingBatchRunStore batchRunStore, OrderStore orderStore) {
         LocalDate today = Instant.now(clock).atZone(TimeZones.KST).toLocalDate();
         if (batchRunStore.isReported(today, strategy.id())) {
             return false;

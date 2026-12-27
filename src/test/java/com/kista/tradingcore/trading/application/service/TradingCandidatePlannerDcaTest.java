@@ -40,6 +40,8 @@ import com.kista.tradingcore.trading.domain.model.StrategyCycle;
 import com.kista.tradingcore.trading.domain.model.TradingAccount;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.context.ApplicationEventPublisher;
 
 import java.math.BigDecimal;
@@ -50,6 +52,7 @@ import java.util.Optional;
 import java.util.UUID;
 
 import static org.mockito.Mockito.doThrow;
+import static com.kista.tradingcore.support.TradingFixtures.aCyclePosition;
 import static com.kista.tradingcore.support.TradingFixtures.aStrategy;
 import static com.kista.tradingcore.support.TradingFixtures.aStrategyCycle;
 import static com.kista.tradingcore.support.TradingFixtures.anOrder;
@@ -62,6 +65,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import java.util.Arrays;
@@ -113,7 +117,7 @@ class TradingCandidatePlannerDcaTest {
 
     private TradingCandidatePlanner.CyclePlanCandidate candidate() {
         return new TradingCandidatePlanner.CyclePlanCandidate(
-                new TradingCandidatePlanner.CycleState(ctx, LEDGER, null, null, null), List.of(planned), false, Map.of("DCA_" + KEY, REFERENCE));
+                new TradingCandidatePlanner.CycleState(ctx, LEDGER, null, null, null), List.of(planned), false, Map.of("DCA_" + KEY, REFERENCE), null);
     }
 
     static final CycleOrderStrategies STRATEGIES = new CycleOrderStrategies(List.of(new DcaCycleOrderStrategy()));
@@ -133,8 +137,31 @@ class TradingCandidatePlannerDcaTest {
                 activeStrategies(), TransactionOperations.withoutTransaction());
     }
 
+    // 원장 LEDGER를 담은 새 행
+    private CyclePosition position() {
+        return aCyclePosition().strategyCycleId(ctx.currentCycle().id()).deposit(LEDGER.deposit())
+                .holdings(LEDGER.holdings()).avgPrice(LEDGER.avgPrice()).build();
+    }
+
+    // 계획 뒤 주식분할을 반영하면 새 원장 행이 생긴다 — 옛 수량·가격으로 계산한 주문은 저장하지 않는다
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void 계획_뒤_원장에_새_행이_생겼으면_주문을_저장하지_않는다(boolean appended) throws Exception {
+        stubCollected(Map.of(), stockDcaRule(KEY2, OrderDirection.SELL, "300", OrderType.MOO));
+        stubLedgerHoldings(10);
+        CyclePosition planned = position();
+        when(balanceLoader.loadPositionOrThrow(ctx.strategy())).thenReturn(planned);
+        List<TradingCandidatePlanner.CyclePlanCandidate> candidates = collectOpen();
+        if (appended) when(balanceLoader.loadPositionOrThrow(ctx.strategy())).thenReturn(position()); // 값이 같아도 다른 행이다
+
+        wiredPlanner().saveAllocatedOrders(candidates, DAY);
+
+        verify(orderPlanner, times(appended ? 0 : 1)).savePlannedOrders(any(), any(), any());
+        verify(publisher, times(appended ? 1 : 0)).publishEvent(any(TradingProblemEvent.class));
+    }
+
     private void stubCollected(Map<String, Order> recoveries, DcaRule... rules) {
-        when(balanceLoader.loadBalanceOrThrow(ctx.strategy())).thenReturn(LEDGER);
+        when(balanceLoader.loadPositionOrThrow(ctx.strategy())).thenReturn(position());
         when(orderStore.findPlannedOrPlacedByCycleAndDate(ctx.currentCycle().id(), DAY)).thenReturn(List.of());
         List<DcaCycleOrderStrategy.DcaRuleInputs> due = Arrays.stream(rules)
                 .map(r -> new DcaCycleOrderStrategy.DcaRuleInputs(r, Currency.USD, List.of(REFERENCE), LEDGER,
@@ -227,7 +254,7 @@ class TradingCandidatePlannerDcaTest {
         PlannedOrder sell = PlannedOrder.of(DAY, StrategyTicker.UPRO, OrderType.MOC, OrderDirection.SELL, quantity,
                 REFERENCE, OrderTiming.AT_CLOSE, "DCA_" + KEY2);
         return new TradingCandidatePlanner.CyclePlanCandidate(
-                new TradingCandidatePlanner.CycleState(ctx, LEDGER, null, null, null), List.of(sell), false, Map.of("DCA_" + KEY2, REFERENCE));
+                new TradingCandidatePlanner.CycleState(ctx, LEDGER, null, null, null), List.of(sell), false, Map.of("DCA_" + KEY2, REFERENCE), null);
     }
 
     private void stubLedgerHoldings(int holdings) {
