@@ -86,6 +86,7 @@ import static org.mockito.Mockito.verifyNoInteractions;
 class SplitGuardTest {
 
     private static final LocalDate EX_DATE = LocalDate.of(2026, 11, 16);
+    private static final LocalDate NEXT_SESSION = LocalDate.of(2026, 11, 17); // 이번 세션 다음 날
     private static final LocalDate TRADE_DATE = LocalDate.of(2026, 11, 17);
     private static final Instant BEFORE_OPEN = Instant.parse("2026-11-16T13:30:00Z");
     private static final SplitRatio ONE_TO_TWO = new SplitRatio(BigDecimal.ONE, BigDecimal.TWO);
@@ -691,6 +692,48 @@ class SplitGuardTest {
 
         assertThat(excludeAbnormal(current)).containsExactly(tqqq, soxl);
 
+        verifyNoInteractions(publisher);
+    }
+
+    // 등록된 분할일이 실제보다 하루 늦으면 증권사 가격은 이미 분할 뒤다 — 조정 전 전일 종가 100에 대해 3:2는 67, 4:3은 75, 2:3 병합은 150 근처다
+    @ParameterizedTest
+    @CsvSource({"2, 3, 66.67", "2, 3, 73", "2, 3, 81.64", "3, 4, 75", "3, 4, 86.60", "3, 2, 150", "3, 2, 122.48"})
+    void 분할일_직전_세션에_현재가가_이미_분할_뒤_가격에_가까우면_빼고_분할일을_확인하게_한다(BigDecimal from, BigDecimal to, String current) {
+        register(split(TQQQ, NEXT_SESSION, new SplitRatio(from, to), StockSplitStatus.DETECTED));
+
+        assertThat(excludeAbnormal(current)).containsExactly(soxl);
+
+        verify(store, never()).insertIfAbsent(any());
+        assertThat(adminAlerts()).anyMatch(m -> m.contains("[주식분할 날짜 확인]") && m.contains("TQQQ") && m.contains("늦게 등록"));
+    }
+
+    @ParameterizedTest
+    @CsvSource({"2, 3, 81.65", "2, 3, 100", "2, 3, 120", "3, 4, 86.61", "3, 2, 122.47", "3, 2, 85"})
+    void 분할일_직전_세션의_보통_등락은_통과한다(BigDecimal from, BigDecimal to, String current) {
+        register(split(TQQQ, NEXT_SESSION, new SplitRatio(from, to), StockSplitStatus.DETECTED));
+
+        assertThat(excludeAbnormal(current)).containsExactly(tqqq, soxl);
+
+        verifyNoInteractions(publisher);
+    }
+
+    @Test
+    void 금요일_세션도_월요일_분할일이_늦게_등록됐는지_본다() {
+        register(split(TQQQ, EX_DATE, new SplitRatio(new BigDecimal("2"), new BigDecimal("3")), StockSplitStatus.DETECTED));
+
+        assertThat(guard.excludeAbnormalPrices(List.of(tqqq, soxl), prices(Map.of(tqqq, "67", soxl, "100")), LocalDate.of(2026, 11, 14))).containsExactly(soxl);
+
+        assertThat(adminAlerts()).anyMatch(m -> m.contains("늦게 등록"));
+    }
+
+    @Test
+    void 해제했거나_비율_미정이거나_더_뒤의_분할이면_이미_분할_뒤_가격인지_보지_않는다() {
+        SplitRatio threeForTwo = new SplitRatio(new BigDecimal("2"), new BigDecimal("3"));
+        for (StockSplit other : List.of(split(TQQQ, NEXT_SESSION, threeForTwo, StockSplitStatus.DISMISSED), split(TQQQ, NEXT_SESSION, null, StockSplitStatus.DETECTED),
+                split(TQQQ, NEXT_SESSION.plusDays(1), threeForTwo, StockSplitStatus.DETECTED))) {
+            register(other);
+            assertThat(excludeAbnormal("67")).containsExactly(tqqq, soxl);
+        }
         verifyNoInteractions(publisher);
     }
 

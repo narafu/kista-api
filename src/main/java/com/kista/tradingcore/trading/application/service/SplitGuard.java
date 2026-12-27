@@ -130,7 +130,7 @@ public class SplitGuard {
     }
 
     // 증권사 현재가가 전일 종가와 크게 다르면 비율 미정 분할로 등록하고 그 종목의 전략을 모두 뺀다 — 공시와 공용 시세가 함께 틀린 경우를 잡는다
-    // 분할일인데 아직 분할 전 가격이어도 뺀다 — 3:2처럼 작은 비율은 위 기준에 걸리지 않는다
+    // 분할일인데 아직 분할 전 가격이거나, 분할일 직전 세션인데 이미 분할 뒤 가격이어도 뺀다 — 3:2처럼 작은 비율은 위 기준에 걸리지 않는다
     // 전일 종가를 현재가로 대체한 종목은 비율이 늘 1이라 이상이 가려진다 — 직전 세션에 리포트한 원장 종가로 판정한다
     // 현재가가 없으면 판정하지 않는다(기존 처리에 맡긴다)
     List<BatchContext> excludeAbnormalPrices(List<BatchContext> contexts, TradingPriceFetcher.PriceContext prices, LocalDate tradeDate) {
@@ -145,6 +145,7 @@ public class SplitGuard {
                 if (ledgerClose == null) continue; // 같은 종목의 다른 전략으로 판정했거나 보유가 없다
                 price = new PriceSnapshot(price.current(), ledgerClose);
             }
+            PriceSnapshot compared = price; // 아래 람다에서 쓴다
             try {
                 if (isOutside(price, ABNORMAL_BELOW, ABNORMAL_ABOVE)) {
                     if (isDismissed(ticker, tradeDate)) {
@@ -160,7 +161,11 @@ public class SplitGuard {
                 if (today != null && isStillPreSplit(today, price)) {
                     blocked.add(ticker);
                     alertAdmin("[주식분할 날짜 확인] 거래일 " + tradeDate + " " + ticker + " 분할일 " + today.exDate() + ", 현재가 ÷ 분할 뒤 기준 전일 종가 " + priceRatio(price)
-                            + " — 현재가가 아직 분할 전 가격에 가까워 이 종목의 주문을 막습니다. 분할일이 실제보다 이르게 등록됐을 수 있으니 분할일을 확인하세요. 실제 가격 변동이면 이 배치만 건너뜁니다");
+                            + " — 현재가가 아직 분할 전 가격에 가까워 이 종목의 주문을 막습니다. 분할일이 잘못(보통 실제보다 이르게 등록) 적혔을 수 있으니 분할일을 확인하세요. 실제 가격 변동이면 이 배치만 건너뜁니다");
+                } else if (splitsAfter(ticker, tradeDate).stream().anyMatch(next -> isAlreadyPostSplit(next, compared))) {
+                    blocked.add(ticker);
+                    alertAdmin("[주식분할 날짜 확인] 거래일 " + tradeDate + " " + ticker + " 다음 세션이 분할일로 등록돼 있는데 현재가 ÷ 전일 종가 " + priceRatio(price)
+                            + " — 현재가가 이미 분할 뒤 가격에 가까워 이 종목의 주문을 막습니다. 분할일이 실제보다 늦게 등록됐을 수 있으니 분할일을 확인하세요. 실제 가격 변동이면 이 배치만 건너뜁니다");
                 } else if (!isInside(price, NEAR_BELOW, NEAR_ABOVE)) {
                     log.warn("[accountId={}] {} 현재가 ÷ 전일 종가 {} — 분할 기준에 가깝습니다(거래일 {})",
                             ctx.account().id(), ticker, priceRatio(price), tradeDate);
@@ -219,6 +224,22 @@ public class SplitGuard {
     private Optional<StockSplit> splitOn(StrategyTicker ticker, LocalDate tradeDate) {
         LocalDate session = calendar.usSessionDateOf(tradeDate);
         return splitStore.findByTickersSince(List.of(ticker), session).stream().filter(split -> split.exDate().equals(session)).findFirst();
+    }
+
+    // 분할일이 이번 세션 바로 다음 세션인 분할 — 이번 세션 마감에 발효한다
+    private List<StockSplit> splitsAfter(StrategyTicker ticker, LocalDate tradeDate) {
+        LocalDate session = calendar.usSessionDateOf(tradeDate);
+        return splitStore.findByTickersSince(List.of(ticker), session.plusDays(1)).stream()
+                .filter(split -> times.isEffective(split.exDate(), times.settledAt(session))).toList();
+    }
+
+    // 현재가가 전일 종가보다 분할 뒤 종가(= 전일 종가 ÷ 비율)에 비율로 더 가까운지 — isStillPreSplit의 반대쪽. 전일 종가는 분할 전 기준이다(공급자가 먼저 조정했으면 excludeBlocked가 이미 뺐다. 그 시세 검사만 실패하고 전일 종가는 읽혔으면 비율이 1이라 잡지 못한다)
+    // 분할일 직전 세션의 실제 등락이 이만큼 크면 잘못 막는다: 3:2는 -18.4%, 4:3은 -13.4%, 2:3 병합은 +22.5%를 넘을 때다. 그 배치의 주문만 빠진다
+    private static boolean isAlreadyPostSplit(StockSplit split, PriceSnapshot price) {
+        if (split.status() == StockSplitStatus.DISMISSED || split.ratio() == null) return false;
+        SplitRatio ratio = split.ratio();
+        int side = price.current().pow(2).multiply(ratio.to()).compareTo(price.prevClose().pow(2).multiply(ratio.from()));
+        return ratio.isReverse() ? side > 0 : side < 0;
     }
 
     // 현재가가 분할 뒤 기준 전일 종가보다 분할 전 종가(= 전일 종가 × 비율)에 비율로 더 가까운지. 현재가 ÷ 전일 종가가 비율의 제곱근을 넘는지와 같아 제곱해 비교한다
